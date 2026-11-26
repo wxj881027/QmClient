@@ -1344,8 +1344,11 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			const char *pCmd = GameClient()->m_Binds.Get(Placement.m_DdnetKey, State.m_ModifierMask);
 			if(pCmd != nullptr && pCmd[0] != '\0')
 			{
+				const auto Split = qm_bind_editor::SplitCommands(pCmd);
 				Info.m_Bound = true;
-				Info.m_MultiCommand = qm_bind_editor::SplitCommands(pCmd).m_vCommands.size() > 1;
+				Info.m_MultiCommand = Split.m_vCommands.size() > 1;
+				if(!Split.m_vCommands.empty())
+					str_copy(Info.m_aBindHint, Split.m_vCommands[0].c_str());
 			}
 			Info.m_Selected = (State.m_Selected.m_Key == Placement.m_DdnetKey);
 		}
@@ -1353,6 +1356,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	};
 
 	const uint64_t BindRev = GameClient()->m_Binds.Revision() ^ (static_cast<uint64_t>(State.m_ModifierMask) << 32);
+	g_BindKeyboard3DRenderer.SetStorage(Storage());
 	g_BindKeyboard3DRenderer.Render(
 		Graphics(),
 		Screen,

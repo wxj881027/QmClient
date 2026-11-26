@@ -132,11 +132,17 @@ namespace qm_keyboard3d
 	{
 		EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
 		EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
+		EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
 		float m_TiltRad = 0.0f;
+		float m_AssemblyOffsetY = 0.0f;
 		float m_DistScale = 1.0f;
 		vec3 m_BoundingMin = vec3(0.0f, 0.0f, 0.0f);
 		vec3 m_BoundingMax = vec3(0.0f, 0.0f, 0.0f);
+		std::vector<GL_SVertex3D> m_vDeskVertices;
 		std::vector<GL_SVertex3D> m_vCaseVertices;
+		std::vector<GL_SVertex3D> m_vPcbVertices;
+		std::vector<GL_SVertex3D> m_vPlateVertices;
+		std::vector<GL_SVertex3D> m_vSwitchVertices;
 		std::vector<GL_SVertex3D> m_vDiffuserVertices;
 		std::vector<GL_SVertex3D> m_vKeySkirtVertices;
 		std::vector<GL_SVertex3D> m_vKeyTopVertices;
@@ -145,10 +151,18 @@ namespace qm_keyboard3d
 	};
 
 	inline constexpr float KEY_UNIT = 0.56f;
-	inline constexpr float KEY_GAP = 0.036f;
-	inline constexpr float CASE_HEIGHT = 0.48f;
+	inline constexpr float KEY_GAP = 0.042f;
+	inline constexpr float CASE_HEIGHT = 0.46f;
 	inline constexpr int ATLAS_COLS = 16;
 	inline constexpr int ATLAS_ROWS = 8;
+
+	// 负数 m_KeyIndex 用于在着色器内区分 PBR 材质响应（保持顶点格式零改动）。
+	inline constexpr float MAT_CNC_CASE = -1.0f;
+	inline constexpr float MAT_BRASS = -2.0f;
+	inline constexpr float MAT_MATTE_RUBBER = -3.0f;
+	inline constexpr float MAT_DIFFUSER = -4.0f;
+	inline constexpr float MAT_PLATE = -5.0f;
+	inline constexpr float MAT_DESK_MAT = -6.0f;
 
 	SKeyboardModelSpec BuildKeyboardModelSpec(EKeyboardModelId Id);
 	const SFinishPalette &FinishPaletteSpec(EMaterialFinishId Id);
@@ -157,8 +171,8 @@ namespace qm_keyboard3d
 	ColorRGBA SamplePastelRainbowColor(float T);
 	void ResolveKeycapPaletteColors(const SKeyDef &Key, const SFinishPalette &Palette, float LayoutNormX, ColorRGBA &OutCapColor, ColorRGBA &OutLegendColor);
 
-	// 构建完整的 3D 机械键盘组件网格（底座、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry);
+	// 构建完整的 3D 机械键盘组件网格（底座、PCB、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO);
 
 	// 对倾斜后的键盘局部坐标系执行射线-AABB 拾取，返回命中的最近键索引，未命中返回 -1。
 	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f);

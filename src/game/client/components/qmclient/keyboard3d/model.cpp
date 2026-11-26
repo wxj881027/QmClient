@@ -75,13 +75,19 @@ namespace qm_keyboard3d
 			}
 		}
 
-		// 从 +Y 俯视沿逆时针采样圆角矩形外圈点，保证后续侧壁与顶底面三角绕向一致向外。
-		std::vector<vec2> SampleRoundedRectRingXZ(float Width, float Depth, float Radius, int CornerSegs)
+		// 从 +Y 俯视沿逆时针采样圆角矩形外圈点与对应的平滑 XZ 外法线。
+		struct SRingSample2D
+		{
+			vec2 m_Pos;
+			vec2 m_Normal;
+		};
+
+		std::vector<SRingSample2D> SampleRoundedRectRingXZ(float Width, float Depth, float Radius, int CornerSegs)
 		{
 			const float R = std::clamp(Radius, 0.0f, std::min(Width, Depth) * 0.48f);
 			const float Hx = std::max(0.0f, Width * 0.5f - R);
 			const float Hz = std::max(0.0f, Depth * 0.5f - R);
-			std::vector<vec2> vPts;
+			std::vector<SRingSample2D> vPts;
 			vPts.reserve(static_cast<size_t>(4 * (CornerSegs + 1)));
 			const std::array<vec2, 4> aCenters = {
 				vec2(Hx, -Hz),
@@ -96,13 +102,15 @@ namespace qm_keyboard3d
 				for(int Seg = 0; Seg <= CornerSegs; ++Seg)
 				{
 					const float A = A0 + (static_cast<float>(Seg) / static_cast<float>(CornerSegs)) * (PI_F * 0.5f);
-					vPts.emplace_back(Center.x + R * std::cos(A), Center.y - R * std::sin(A));
+					const float Nx = std::cos(A);
+					const float Nz = -std::sin(A);
+					vPts.push_back({vec2(Center.x + R * Nx, Center.y + R * Nz), vec2(Nx, Nz)});
 				}
 			}
 			return vPts;
 		}
 
-		void EmitClosedRoundedPrism(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float Width, float Depth, float Height, float Radius, float BevelSize, float BevelHeight, int CornerSegs, const ColorRGBA &Color, bool RainbowGradient = false)
+		void EmitClosedRoundedPrism(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float Width, float Depth, float Height, float Radius, float BevelSize, float BevelHeight, int CornerSegs, const ColorRGBA &Color, float MatId, bool RainbowGradient = false)
 		{
 			struct SProfileRing
 			{
@@ -110,24 +118,36 @@ namespace qm_keyboard3d
 				float m_D;
 				float m_R;
 				float m_Y;
+				float m_Ny;
 			};
 			const float HalfH = Height * 0.5f;
 			const float Bh = std::min(BevelHeight, HalfH * 0.45f);
 			const float Bs = std::min(BevelSize, std::min(Width, Depth) * 0.15f);
 			const std::array<SProfileRing, 4> aProfile = {{
-				{Width - Bs * 2.0f, Depth - Bs * 2.0f, std::max(0.01f, Radius - Bs), -HalfH},
-				{Width, Depth, Radius, -HalfH + Bh},
-				{Width, Depth, Radius, HalfH - Bh},
-				{Width - Bs * 2.0f, Depth - Bs * 2.0f, std::max(0.01f, Radius - Bs), HalfH},
+				{Width - Bs * 2.0f, Depth - Bs * 2.0f, std::max(0.01f, Radius - Bs), -HalfH, -0.58f},
+				{Width, Depth, Radius, -HalfH + Bh, -0.18f},
+				{Width, Depth, Radius, HalfH - Bh, 0.18f},
+				{Width - Bs * 2.0f, Depth - Bs * 2.0f, std::max(0.01f, Radius - Bs), HalfH, 0.58f},
 			}};
 
-			std::vector<std::vector<vec3>> vvRings(aProfile.size());
+			struct SRingVert3D
+			{
+				vec3 m_Pos;
+				vec3 m_SmoothNorm;
+			};
+
+			std::vector<std::vector<SRingVert3D>> vvRings(aProfile.size());
 			for(size_t RingIdx = 0; RingIdx < aProfile.size(); ++RingIdx)
 			{
 				const auto vPts = SampleRoundedRectRingXZ(aProfile[RingIdx].m_W, aProfile[RingIdx].m_D, aProfile[RingIdx].m_R, CornerSegs);
 				vvRings[RingIdx].reserve(vPts.size());
-				for(const vec2 &Pt : vPts)
-					vvRings[RingIdx].emplace_back(Center.x + Pt.x, Center.y + aProfile[RingIdx].m_Y, Center.z + Pt.y);
+				const float Ny = aProfile[RingIdx].m_Ny;
+				const float Horiz = std::sqrt(std::max(0.05f, 1.0f - Ny * Ny));
+				for(const auto &Pt : vPts)
+				{
+					const vec3 Nrm = normalize(vec3(Pt.m_Normal.x * Horiz, Ny, Pt.m_Normal.y * Horiz));
+					vvRings[RingIdx].push_back({vec3(Center.x + Pt.m_Pos.x, Center.y + aProfile[RingIdx].m_Y, Center.z + Pt.m_Pos.y), Nrm});
+				}
 			}
 
 			const size_t N = vvRings[0].size();
@@ -139,22 +159,26 @@ namespace qm_keyboard3d
 				return ToGlColor(SamplePastelRainbowColor(T));
 			};
 
-			// 侧面（三圈分段，自带上下倒角高光过渡）。
+			// 侧面（平滑圆角与倒角高光过渡）。
 			for(size_t RingIdx = 0; RingIdx + 1 < vvRings.size(); ++RingIdx)
 			{
 				for(size_t i = 0; i < N; ++i)
 				{
 					const size_t Next = (i + 1) % N;
-					const vec3 &A0 = vvRings[RingIdx][i];
-					const vec3 &A1 = vvRings[RingIdx][Next];
-					const vec3 &B0 = vvRings[RingIdx + 1][i];
-					const vec3 &B1 = vvRings[RingIdx + 1][Next];
-					vec3 RawN = cross(A1 - A0, B0 - A0);
-					const float Len = length(RawN);
-					const vec3 Nrm = Len > 1e-6f ? (RawN / Len) : vec3(0.0f, 1.0f, 0.0f);
-					const GL_SColor C0 = ColorAtPos(A0);
-					EmitTri(vOut, A0, Nrm, vec2(0.0f, 0.0f), A1, Nrm, vec2(1.0f, 0.0f), B0, Nrm, vec2(0.0f, 1.0f), C0, -1.0f);
-					EmitTri(vOut, A1, Nrm, vec2(1.0f, 0.0f), B1, Nrm, vec2(1.0f, 1.0f), B0, Nrm, vec2(0.0f, 1.0f), C0, -1.0f);
+					const auto &A0 = vvRings[RingIdx][i];
+					const auto &A1 = vvRings[RingIdx][Next];
+					const auto &B0 = vvRings[RingIdx + 1][i];
+					const auto &B1 = vvRings[RingIdx + 1][Next];
+					const GL_SColor CA0 = ColorAtPos(A0.m_Pos);
+					const GL_SColor CA1 = ColorAtPos(A1.m_Pos);
+					const GL_SColor CB0 = ColorAtPos(B0.m_Pos);
+					const GL_SColor CB1 = ColorAtPos(B1.m_Pos);
+					vOut.push_back({A0.m_Pos, A0.m_SmoothNorm, vec2(0.0f, 0.0f), CA0, MatId});
+					vOut.push_back({A1.m_Pos, A1.m_SmoothNorm, vec2(1.0f, 0.0f), CA1, MatId});
+					vOut.push_back({B0.m_Pos, B0.m_SmoothNorm, vec2(0.0f, 1.0f), CB0, MatId});
+					vOut.push_back({A1.m_Pos, A1.m_SmoothNorm, vec2(1.0f, 0.0f), CA1, MatId});
+					vOut.push_back({B1.m_Pos, B1.m_SmoothNorm, vec2(1.0f, 1.0f), CB1, MatId});
+					vOut.push_back({B0.m_Pos, B0.m_SmoothNorm, vec2(0.0f, 1.0f), CB0, MatId});
 				}
 			}
 
@@ -166,26 +190,26 @@ namespace qm_keyboard3d
 			for(size_t i = 0; i < N; ++i)
 			{
 				const size_t Next = (i + 1) % N;
-				const vec3 &T0 = vvRings.back()[i];
-				const vec3 &T1 = vvRings.back()[Next];
-				EmitTri(vOut, TopCenter, UpN, vec2(0.5f, 0.5f), T0, UpN, vec2(0.0f, 0.0f), T1, UpN, vec2(1.0f, 0.0f), ColorAtPos(T0), -1.0f);
+				const vec3 &T0 = vvRings.back()[i].m_Pos;
+				const vec3 &T1 = vvRings.back()[Next].m_Pos;
+				EmitTri(vOut, TopCenter, UpN, vec2(0.5f, 0.5f), T0, UpN, vec2(0.0f, 0.0f), T1, UpN, vec2(1.0f, 0.0f), ColorAtPos(T0), MatId);
 
-				const vec3 &D0 = vvRings.front()[i];
-				const vec3 &D1 = vvRings.front()[Next];
-				EmitTri(vOut, BotCenter, DownN, vec2(0.5f, 0.5f), D1, DownN, vec2(1.0f, 0.0f), D0, DownN, vec2(0.0f, 0.0f), ColorAtPos(D0), -1.0f);
+				const vec3 &D0 = vvRings.front()[i].m_Pos;
+				const vec3 &D1 = vvRings.front()[Next].m_Pos;
+				EmitTri(vOut, BotCenter, DownN, vec2(0.5f, 0.5f), D1, DownN, vec2(1.0f, 0.0f), D0, DownN, vec2(0.0f, 0.0f), ColorAtPos(D0), MatId);
 			}
 		}
 
-		// 一体式 CNC 上盖框：带键盘内凹切槽，同步按相同角度段采样外框与内框以保证水密闭合。
-		void EmitHollowFramePrism(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float OuterW, float OuterD, float InnerW, float InnerD, float YBottom, float YTop, float OuterRadius, float InnerRadius, int CornerSegs, const ColorRGBA &Color)
+		// 一体式 CNC 上盖框：带键盘内凹切槽，圆角与倒角采用平滑法线以呈现拉丝金属高光带。
+		void EmitHollowFramePrism(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float OuterW, float OuterD, float InnerW, float InnerD, float YBottom, float YTop, float OuterRadius, float InnerRadius, int CornerSegs, const ColorRGBA &Color, float MatId)
 		{
 			const auto vOuterPts = SampleRoundedRectRingXZ(OuterW, OuterD, OuterRadius, CornerSegs);
 			const auto vInnerPts = SampleRoundedRectRingXZ(InnerW, InnerD, InnerRadius, CornerSegs);
 			const size_t N = vOuterPts.size();
 			const GL_SColor Col = ToGlColor(Color);
-			const GL_SColor DarkerCol = ToGlColor(ScaleColorRgb(Color, 0.90f));
+			const GL_SColor DarkerCol = ToGlColor(ScaleColorRgb(Color, 0.86f));
 
-			const float Bevel = 0.028f;
+			const float Bevel = 0.030f;
 			const float YBevelBottom = YTop - Bevel;
 			const auto vOuterTopBevel = SampleRoundedRectRingXZ(OuterW - Bevel * 2.0f, OuterD - Bevel * 2.0f, std::max(0.01f, OuterRadius - Bevel), CornerSegs);
 			const auto vInnerTopBevel = SampleRoundedRectRingXZ(InnerW + Bevel * 1.4f, InnerD + Bevel * 1.4f, std::max(0.01f, InnerRadius + Bevel * 0.5f), CornerSegs);
@@ -196,76 +220,68 @@ namespace qm_keyboard3d
 			for(size_t i = 0; i < N; ++i)
 			{
 				const size_t Next = (i + 1) % N;
+				const vec3 OutN0(vOuterPts[i].m_Normal.x, 0.0f, vOuterPts[i].m_Normal.y);
+				const vec3 OutN1(vOuterPts[Next].m_Normal.x, 0.0f, vOuterPts[Next].m_Normal.y);
+				const vec3 OutBevN0 = normalize(vec3(vOuterPts[i].m_Normal.x * 0.72f, 0.69f, vOuterPts[i].m_Normal.y * 0.72f));
+				const vec3 OutBevN1 = normalize(vec3(vOuterPts[Next].m_Normal.x * 0.72f, 0.69f, vOuterPts[Next].m_Normal.y * 0.72f));
 
 				// 外直壁
-				const vec3 OL0(Center.x + vOuterPts[i].x, YBottom, Center.z + vOuterPts[i].y);
-				const vec3 OL1(Center.x + vOuterPts[Next].x, YBottom, Center.z + vOuterPts[Next].y);
-				const vec3 OM0(Center.x + vOuterPts[i].x, YBevelBottom, Center.z + vOuterPts[i].y);
-				const vec3 OM1(Center.x + vOuterPts[Next].x, YBevelBottom, Center.z + vOuterPts[Next].y);
-				{
-					vec3 RawN = cross(OL1 - OL0, OM0 - OL0);
-					const float L = length(RawN);
-					const vec3 Nrm = L > 1e-6f ? (RawN / L) : vec3(0.0f, 0.0f, 1.0f);
-					EmitTri(vOut, OL0, Nrm, vec2(0.0f, 0.0f), OL1, Nrm, vec2(1.0f, 0.0f), OM0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
-					EmitTri(vOut, OL1, Nrm, vec2(1.0f, 0.0f), OM1, Nrm, vec2(1.0f, 1.0f), OM0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
-				}
+				const vec3 OL0(Center.x + vOuterPts[i].m_Pos.x, YBottom, Center.z + vOuterPts[i].m_Pos.y);
+				const vec3 OL1(Center.x + vOuterPts[Next].m_Pos.x, YBottom, Center.z + vOuterPts[Next].m_Pos.y);
+				const vec3 OM0(Center.x + vOuterPts[i].m_Pos.x, YBevelBottom, Center.z + vOuterPts[i].m_Pos.y);
+				const vec3 OM1(Center.x + vOuterPts[Next].m_Pos.x, YBevelBottom, Center.z + vOuterPts[Next].m_Pos.y);
+				EmitTri(vOut, OL0, OutN0, vec2(0.0f, 0.0f), OL1, OutN1, vec2(1.0f, 0.0f), OM0, OutN0, vec2(0.0f, 1.0f), Col, MatId);
+				EmitTri(vOut, OL1, OutN1, vec2(1.0f, 0.0f), OM1, OutN1, vec2(1.0f, 1.0f), OM0, OutN0, vec2(0.0f, 1.0f), Col, MatId);
 
-				// 外顶边斜倒角
-				const vec3 OT0(Center.x + vOuterTopBevel[i].x, YTop, Center.z + vOuterTopBevel[i].y);
-				const vec3 OT1(Center.x + vOuterTopBevel[Next].x, YTop, Center.z + vOuterTopBevel[Next].y);
-				{
-					vec3 RawN = cross(OM1 - OM0, OT0 - OM0);
-					const float L = length(RawN);
-					const vec3 Nrm = L > 1e-6f ? (RawN / L) : UpN;
-					EmitTri(vOut, OM0, Nrm, vec2(0.0f, 0.0f), OM1, Nrm, vec2(1.0f, 0.0f), OT0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
-					EmitTri(vOut, OM1, Nrm, vec2(1.0f, 0.0f), OT1, Nrm, vec2(1.0f, 1.0f), OT0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
-				}
+				// 外顶边 CNC 高光斜倒角
+				const vec3 OT0(Center.x + vOuterTopBevel[i].m_Pos.x, YTop, Center.z + vOuterTopBevel[i].m_Pos.y);
+				const vec3 OT1(Center.x + vOuterTopBevel[Next].m_Pos.x, YTop, Center.z + vOuterTopBevel[Next].m_Pos.y);
+				EmitTri(vOut, OM0, OutBevN0, vec2(0.0f, 0.0f), OM1, OutBevN1, vec2(1.0f, 0.0f), OT0, OutBevN0, vec2(0.0f, 1.0f), Col, MatId);
+				EmitTri(vOut, OM1, OutBevN1, vec2(1.0f, 0.0f), OT1, OutBevN1, vec2(1.0f, 1.0f), OT0, OutBevN0, vec2(0.0f, 1.0f), Col, MatId);
 
 				// 内切槽顶边斜倒角
-				const vec3 IT0(Center.x + vInnerTopBevel[i].x, YTop, Center.z + vInnerTopBevel[i].y);
-				const vec3 IT1(Center.x + vInnerTopBevel[Next].x, YTop, Center.z + vInnerTopBevel[Next].y);
-				const vec3 IM0(Center.x + vInnerPts[i].x, YBevelBottom, Center.z + vInnerPts[i].y);
-				const vec3 IM1(Center.x + vInnerPts[Next].x, YBevelBottom, Center.z + vInnerPts[Next].y);
-				{
-					vec3 RawN = cross(IT0 - IM0, IM1 - IM0);
-					const float L = length(RawN);
-					const vec3 Nrm = L > 1e-6f ? (RawN / L) : UpN;
-					EmitTri(vOut, IM0, Nrm, vec2(0.0f, 0.0f), IT0, Nrm, vec2(0.0f, 1.0f), IM1, Nrm, vec2(1.0f, 0.0f), DarkerCol, -1.0f);
-					EmitTri(vOut, IM1, Nrm, vec2(1.0f, 0.0f), IT0, Nrm, vec2(0.0f, 1.0f), IT1, Nrm, vec2(1.0f, 1.0f), DarkerCol, -1.0f);
-				}
+				const vec3 InN0(-vInnerPts[i].m_Normal.x, 0.0f, -vInnerPts[i].m_Normal.y);
+				const vec3 InN1(-vInnerPts[Next].m_Normal.x, 0.0f, -vInnerPts[Next].m_Normal.y);
+				const vec3 InBevN0 = normalize(vec3(InN0.x * 0.70f, 0.71f, InN0.z * 0.70f));
+				const vec3 InBevN1 = normalize(vec3(InN1.x * 0.70f, 0.71f, InN1.z * 0.70f));
+				const vec3 IT0(Center.x + vInnerTopBevel[i].m_Pos.x, YTop, Center.z + vInnerTopBevel[i].m_Pos.y);
+				const vec3 IT1(Center.x + vInnerTopBevel[Next].m_Pos.x, YTop, Center.z + vInnerTopBevel[Next].m_Pos.y);
+				const vec3 IM0(Center.x + vInnerPts[i].m_Pos.x, YBevelBottom, Center.z + vInnerPts[i].m_Pos.y);
+				const vec3 IM1(Center.x + vInnerPts[Next].m_Pos.x, YBevelBottom, Center.z + vInnerPts[Next].m_Pos.y);
+				EmitTri(vOut, IM0, InBevN0, vec2(0.0f, 0.0f), IT0, InBevN0, vec2(0.0f, 1.0f), IM1, InBevN1, vec2(1.0f, 0.0f), DarkerCol, MatId);
+				EmitTri(vOut, IM1, InBevN1, vec2(1.0f, 0.0f), IT0, InBevN0, vec2(0.0f, 1.0f), IT1, InBevN1, vec2(1.0f, 1.0f), DarkerCol, MatId);
 
 				// 内框壁面（朝向内槽中心）
-				const vec3 IL0(Center.x + vInnerPts[i].x, YBottom, Center.z + vInnerPts[i].y);
-				const vec3 IL1(Center.x + vInnerPts[Next].x, YBottom, Center.z + vInnerPts[Next].y);
-				{
-					vec3 RawN = cross(IM0 - IL0, IL1 - IL0);
-					const float L = length(RawN);
-					const vec3 Nrm = L > 1e-6f ? (RawN / L) : vec3(0.0f, 0.0f, -1.0f);
-					EmitTri(vOut, IL0, Nrm, vec2(0.0f, 0.0f), IM0, Nrm, vec2(0.0f, 1.0f), IL1, Nrm, vec2(1.0f, 0.0f), DarkerCol, -1.0f);
-					EmitTri(vOut, IL1, Nrm, vec2(1.0f, 0.0f), IM0, Nrm, vec2(0.0f, 1.0f), IM1, Nrm, vec2(1.0f, 1.0f), DarkerCol, -1.0f);
-				}
+				const vec3 IL0(Center.x + vInnerPts[i].m_Pos.x, YBottom, Center.z + vInnerPts[i].m_Pos.y);
+				const vec3 IL1(Center.x + vInnerPts[Next].m_Pos.x, YBottom, Center.z + vInnerPts[Next].m_Pos.y);
+				EmitTri(vOut, IL0, InN0, vec2(0.0f, 0.0f), IM0, InN0, vec2(0.0f, 1.0f), IL1, InN1, vec2(1.0f, 0.0f), DarkerCol, MatId);
+				EmitTri(vOut, IL1, InN1, vec2(1.0f, 0.0f), IM0, InN0, vec2(0.0f, 1.0f), IM1, InN1, vec2(1.0f, 1.0f), DarkerCol, MatId);
 
 				// 上表面环带（内圆角顶边 -> 外圆角顶边）
-				EmitTri(vOut, IT0, UpN, vec2(0.0f, 0.0f), OT0, UpN, vec2(0.0f, 1.0f), IT1, UpN, vec2(1.0f, 0.0f), Col, -1.0f);
-				EmitTri(vOut, OT0, UpN, vec2(0.0f, 1.0f), OT1, UpN, vec2(1.0f, 1.0f), IT1, UpN, vec2(1.0f, 0.0f), Col, -1.0f);
+				EmitTri(vOut, IT0, UpN, vec2(0.0f, 0.0f), OT0, UpN, vec2(0.0f, 1.0f), IT1, UpN, vec2(1.0f, 0.0f), Col, MatId);
+				EmitTri(vOut, OT0, UpN, vec2(0.0f, 1.0f), OT1, UpN, vec2(1.0f, 1.0f), IT1, UpN, vec2(1.0f, 0.0f), Col, MatId);
 
 				// 下表面环带
-				EmitTri(vOut, OL0, DownN, vec2(0.0f, 0.0f), IL0, DownN, vec2(0.0f, 1.0f), IL1, DownN, vec2(1.0f, 0.0f), DarkerCol, -1.0f);
-				EmitTri(vOut, OL0, DownN, vec2(0.0f, 0.0f), IL1, DownN, vec2(1.0f, 0.0f), OL1, DownN, vec2(1.0f, 1.0f), DarkerCol, -1.0f);
+				EmitTri(vOut, OL0, DownN, vec2(0.0f, 0.0f), IL0, DownN, vec2(0.0f, 1.0f), IL1, DownN, vec2(1.0f, 0.0f), DarkerCol, MatId);
+				EmitTri(vOut, OL0, DownN, vec2(0.0f, 0.0f), IL1, DownN, vec2(1.0f, 0.0f), OL1, DownN, vec2(1.0f, 1.0f), DarkerCol, MatId);
 			}
 		}
 
-		void EmitCylinderY(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float RadiusTop, float RadiusBottom, float Height, int Sides, bool Fluted, const ColorRGBA &Color)
+		void EmitCylinderY(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float RadiusTop, float RadiusBottom, float Height, int Sides, bool Fluted, const ColorRGBA &Color, float MatId)
 		{
 			const float HalfH = Height * 0.5f;
 			const GL_SColor Col = ToGlColor(Color);
 			const int Steps = Fluted ? Sides * 2 : Sides;
 			std::vector<vec2> vPts(Steps);
+			std::vector<vec3> vSideNorms(Steps);
 			for(int i = 0; i < Steps; ++i)
 			{
 				const float A = (static_cast<float>(i) / static_cast<float>(Steps)) * (PI_F * 2.0f);
 				const float RScale = (Fluted && (i % 2) != 0) ? 0.935f : 1.0f;
-				vPts[i] = vec2(std::cos(A) * RScale, -std::sin(A) * RScale);
+				const float Ca = std::cos(A);
+				const float Sa = -std::sin(A);
+				vPts[i] = vec2(Ca * RScale, Sa * RScale);
+				vSideNorms[i] = normalize(vec3(Ca, 0.0f, Sa));
 			}
 			const vec3 TopC(Center.x, Center.y + HalfH, Center.z);
 			const vec3 BotC(Center.x, Center.y - HalfH, Center.z);
@@ -276,18 +292,28 @@ namespace qm_keyboard3d
 				const vec3 B1(Center.x + vPts[Next].x * RadiusBottom, Center.y - HalfH, Center.z + vPts[Next].y * RadiusBottom);
 				const vec3 T0(Center.x + vPts[i].x * RadiusTop, Center.y + HalfH, Center.z + vPts[i].y * RadiusTop);
 				const vec3 T1(Center.x + vPts[Next].x * RadiusTop, Center.y + HalfH, Center.z + vPts[Next].y * RadiusTop);
-				vec3 RawN = cross(B1 - B0, T0 - B0);
-				const float Len = length(RawN);
-				const vec3 Nrm = Len > 1e-6f ? (RawN / Len) : vec3(1.0f, 0.0f, 0.0f);
-				EmitTri(vOut, B0, Nrm, vec2(0.0f, 0.0f), B1, Nrm, vec2(1.0f, 0.0f), T0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
-				EmitTri(vOut, B1, Nrm, vec2(1.0f, 0.0f), T1, Nrm, vec2(1.0f, 1.0f), T0, Nrm, vec2(0.0f, 1.0f), Col, -1.0f);
+				const vec3 &N0 = vSideNorms[i];
+				const vec3 &N1 = vSideNorms[Next];
+				if(Fluted)
+				{
+					vec3 RawN = cross(B1 - B0, T0 - B0);
+					const float Len = length(RawN);
+					const vec3 FaceN = Len > 1e-6f ? (RawN / Len) : N0;
+					EmitTri(vOut, B0, FaceN, vec2(0.0f, 0.0f), B1, FaceN, vec2(1.0f, 0.0f), T0, FaceN, vec2(0.0f, 1.0f), Col, MatId);
+					EmitTri(vOut, B1, FaceN, vec2(1.0f, 0.0f), T1, FaceN, vec2(1.0f, 1.0f), T0, FaceN, vec2(0.0f, 1.0f), Col, MatId);
+				}
+				else
+				{
+					EmitTri(vOut, B0, N0, vec2(0.0f, 0.0f), B1, N1, vec2(1.0f, 0.0f), T0, N0, vec2(0.0f, 1.0f), Col, MatId);
+					EmitTri(vOut, B1, N1, vec2(1.0f, 0.0f), T1, N1, vec2(1.0f, 1.0f), T0, N0, vec2(0.0f, 1.0f), Col, MatId);
+				}
 
-				EmitTri(vOut, TopC, vec3(0.0f, 1.0f, 0.0f), vec2(0.5f, 0.5f), T0, vec3(0.0f, 1.0f, 0.0f), vec2(0.0f, 0.0f), T1, vec3(0.0f, 1.0f, 0.0f), vec2(1.0f, 0.0f), Col, -1.0f);
-				EmitTri(vOut, BotC, vec3(0.0f, -1.0f, 0.0f), vec2(0.5f, 0.5f), B1, vec3(0.0f, -1.0f, 0.0f), vec2(1.0f, 0.0f), B0, vec3(0.0f, -1.0f, 0.0f), vec2(0.0f, 0.0f), Col, -1.0f);
+				EmitTri(vOut, TopC, vec3(0.0f, 1.0f, 0.0f), vec2(0.5f, 0.5f), T0, vec3(0.0f, 1.0f, 0.0f), vec2(0.0f, 0.0f), T1, vec3(0.0f, 1.0f, 0.0f), vec2(1.0f, 0.0f), Col, MatId);
+				EmitTri(vOut, BotC, vec3(0.0f, -1.0f, 0.0f), vec2(0.5f, 0.5f), B1, vec3(0.0f, -1.0f, 0.0f), vec2(1.0f, 0.0f), B0, vec3(0.0f, -1.0f, 0.0f), vec2(0.0f, 0.0f), Col, MatId);
 			}
 		}
 
-		// 从 wuqiexuanzhao/Keyboards 的 4 环注塑裙边 + 同心内凹指腹槽水密网格，含解析光滑法线与图集平面 UV。
+		// 从 Keyboards-main 的 4 环注塑裙边 + 同心内凹指腹槽水密网格，圆角平滑法线 + 解析顶面法线 + 图集平面 UV。
 		void AppendSculptedKeycap(
 			std::vector<GL_SVertex3D> &vSkirtOut,
 			std::vector<GL_SVertex3D> &vTopOut,
@@ -303,7 +329,7 @@ namespace qm_keyboard3d
 			float U1,
 			float V1)
 		{
-			constexpr int CornerSegs = 3;
+			constexpr int CornerSegs = 4;
 			const float TiltSlope = RowProfile == 1 ? 0.045f : (RowProfile == 2 ? 0.025f : (RowProfile == 3 ? 0.0f : -0.02f));
 			const float TopShrinkX = std::min(0.115f, Width * 0.14f);
 			const float TopShrinkZ = std::min(0.125f, Depth * 0.16f);
@@ -318,47 +344,54 @@ namespace qm_keyboard3d
 				float m_R;
 				float m_Y;
 				float m_SlopeScale;
+				float m_NormalY;
 			};
 			const std::array<SRingDef, 4> aRingDefs = {{
-				{Width, Depth, 0.042f, 0.0f, 0.0f},
-				{Width - TopShrinkX * 0.42f, Depth - TopShrinkZ * 0.42f, 0.048f, Height * 0.56f, 0.40f},
-				{TopW + 0.022f, TopD + 0.022f, 0.052f, Height * 0.90f, 0.92f},
-				{TopW, TopD, TopCornerR, Height, 1.0f},
+				{Width, Depth, 0.042f, 0.0f, 0.0f, 0.10f},
+				{Width - TopShrinkX * 0.42f, Depth - TopShrinkZ * 0.42f, 0.048f, Height * 0.56f, 0.40f, 0.22f},
+				{TopW + 0.022f, TopD + 0.022f, 0.052f, Height * 0.90f, 0.92f, 0.52f},
+				{TopW, TopD, TopCornerR, Height, 1.0f, 0.74f},
 			}};
 
-			std::vector<std::vector<vec3>> vvRings(aRingDefs.size());
+			struct SSkirtVert
+			{
+				vec3 m_Pos;
+				vec3 m_Normal;
+			};
+
+			std::vector<std::vector<SSkirtVert>> vvRings(aRingDefs.size());
 			for(size_t R = 0; R < aRingDefs.size(); ++R)
 			{
 				const auto vPts = SampleRoundedRectRingXZ(aRingDefs[R].m_W, aRingDefs[R].m_D, aRingDefs[R].m_R, CornerSegs);
 				vvRings[R].reserve(vPts.size());
 				const float HalfD = std::max(0.01f, aRingDefs[R].m_D * 0.5f);
-				for(const vec2 &Pt : vPts)
+				const float Ny = aRingDefs[R].m_NormalY;
+				const float Horiz = std::sqrt(std::max(0.05f, 1.0f - Ny * Ny));
+				for(const auto &Pt : vPts)
 				{
-					const float ZTilt = (-Pt.y / HalfD) * TiltSlope * aRingDefs[R].m_SlopeScale;
-					vvRings[R].emplace_back(BasePos.x + Pt.x, BasePos.y + aRingDefs[R].m_Y + ZTilt, BasePos.z + Pt.y);
+					const float ZTilt = (-Pt.m_Pos.y / HalfD) * TiltSlope * aRingDefs[R].m_SlopeScale;
+					const vec3 Nrm = normalize(vec3(Pt.m_Normal.x * Horiz, Ny, Pt.m_Normal.y * Horiz));
+					vvRings[R].push_back({vec3(BasePos.x + Pt.m_Pos.x, BasePos.y + aRingDefs[R].m_Y + ZTilt, BasePos.z + Pt.m_Pos.y), Nrm});
 				}
 			}
 
 			const size_t RingLen = vvRings[0].size();
 			const float KeyIndexF = static_cast<float>(KeyIndex);
-			const GL_SColor SkirtColor = ToGlColor(ScaleColorRgb(CapColor, 0.90f));
+			const GL_SColor SkirtColor = ToGlColor(ScaleColorRgb(CapColor, 0.92f));
 			const GL_SColor TopBaseColor(255, 255, 255, 255);
 
-			// 侧面裙边（略压暗形成自然自遮蔽质感）
+			// 侧面裙边（平滑法线让注塑键帽圆角倒角呈现柔和肩部高光）
 			for(size_t R = 0; R + 1 < vvRings.size(); ++R)
 			{
 				for(size_t i = 0; i < RingLen; ++i)
 				{
 					const size_t Next = (i + 1) % RingLen;
-					const vec3 &A0 = vvRings[R][i];
-					const vec3 &A1 = vvRings[R][Next];
-					const vec3 &B0 = vvRings[R + 1][i];
-					const vec3 &B1 = vvRings[R + 1][Next];
-					vec3 RawN = cross(A1 - A0, B0 - A0);
-					const float Len = length(RawN);
-					const vec3 Nrm = Len > 1e-6f ? (RawN / Len) : vec3(0.0f, 1.0f, 0.0f);
-					EmitTri(vSkirtOut, A0, Nrm, vec2(0.0f, 0.0f), A1, Nrm, vec2(1.0f, 0.0f), B0, Nrm, vec2(0.0f, 1.0f), SkirtColor, KeyIndexF);
-					EmitTri(vSkirtOut, A1, Nrm, vec2(1.0f, 0.0f), B1, Nrm, vec2(1.0f, 1.0f), B0, Nrm, vec2(0.0f, 1.0f), SkirtColor, KeyIndexF);
+					const auto &A0 = vvRings[R][i];
+					const auto &A1 = vvRings[R][Next];
+					const auto &B0 = vvRings[R + 1][i];
+					const auto &B1 = vvRings[R + 1][Next];
+					EmitTri(vSkirtOut, A0.m_Pos, A0.m_Normal, vec2(0.0f, 0.0f), A1.m_Pos, A1.m_Normal, vec2(1.0f, 0.0f), B0.m_Pos, B0.m_Normal, vec2(0.0f, 1.0f), SkirtColor, KeyIndexF);
+					EmitTri(vSkirtOut, A1.m_Pos, A1.m_Normal, vec2(1.0f, 0.0f), B1.m_Pos, B1.m_Normal, vec2(1.0f, 1.0f), B0.m_Pos, B0.m_Normal, vec2(0.0f, 1.0f), SkirtColor, KeyIndexF);
 				}
 			}
 
@@ -368,7 +401,7 @@ namespace qm_keyboard3d
 			const float HalfTopD = TopD * 0.5f;
 			const float InvHalfW = 1.0f / std::max(0.05f, HalfTopW);
 			const float InvHalfD = 1.0f / std::max(0.05f, HalfTopD);
-			constexpr float DishDepth = 0.018f;
+			constexpr float DishDepth = 0.022f;
 
 			struct SDishVertex
 			{
@@ -380,7 +413,7 @@ namespace qm_keyboard3d
 			const auto MakeDishVertex = [&](float X, float Z, float ScaleFactor) -> SDishVertex {
 				const float Nx = std::clamp(X * InvHalfW, -1.0f, 1.0f);
 				const float Nz = std::clamp(Z * InvHalfD, -1.0f, 1.0f);
-				const float Scoop = ScaleFactor >= 0.999f ? 0.0f : (1.0f - Nx * Nx) * (1.0f - Nz * Nz) * 0.022f;
+				const float Scoop = ScaleFactor >= 0.999f ? 0.0f : (1.0f - Nx * Nx) * (1.0f - Nz * Nz) * DishDepth;
 				const float ZTilt = (-Z / std::max(0.001f, HalfTopD)) * TiltSlope;
 				const float Y = Height + ZTilt - Scoop;
 
@@ -403,8 +436,8 @@ namespace qm_keyboard3d
 				const float S = aDishScales[R];
 				const auto vPts = SampleRoundedRectRingXZ(TopW * S, TopD * S, TopCornerR * S, CornerSegs);
 				vvDishRings[R].reserve(vPts.size());
-				for(const vec2 &Pt : vPts)
-					vvDishRings[R].push_back(MakeDishVertex(Pt.x, Pt.y, S));
+				for(const auto &Pt : vPts)
+					vvDishRings[R].push_back(MakeDishVertex(Pt.m_Pos.x, Pt.m_Pos.y, S));
 			}
 
 			for(size_t R = 0; R + 1 < vvDishRings.size(); ++R)
@@ -434,11 +467,11 @@ namespace qm_keyboard3d
 
 		void AppendRgbHaloOctagon(std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float HalfW, float HalfD, int KeyIndex)
 		{
-			constexpr int Segments = 12;
+			constexpr int Segments = 16;
 			const float KeyIndexF = static_cast<float>(KeyIndex);
 			const vec3 UpN(0.0f, 1.0f, 0.0f);
 			// RGB 发光垫基色置零：消除高光/环境漫反射冲刷，只由着色器叠加纯净 uKeyColor[KeyIndex] 发光并按 alpha 径向衰减。
-			const GL_SColor InnerColor(0, 0, 0, 225);
+			const GL_SColor InnerColor(0, 0, 0, 235);
 			const GL_SColor OuterColor(0, 0, 0, 0);
 			for(int i = 0; i < Segments; ++i)
 			{
@@ -449,6 +482,164 @@ namespace qm_keyboard3d
 				EmitTri(vOut, Center, UpN, vec2(0.5f, 0.5f), P0, UpN, vec2(0.0f, 0.0f), P1, UpN, vec2(1.0f, 0.0f), InnerColor, KeyIndexF);
 				vOut[vOut.size() - 2].m_Color = OuterColor;
 				vOut[vOut.size() - 1].m_Color = OuterColor;
+			}
+		}
+
+		// 烘焙每颗按键下方的定位板接触 AO 阴影腔体 + 边框内缘阴翳（避免定位板呈平涂色块）。
+		void AppendSwitchPlateWithAo(
+			std::vector<GL_SVertex3D> &vOut,
+			const std::vector<SKeyDef> &vKeys,
+			float OriginX,
+			float OriginZ,
+			float PlateW,
+			float PlateD,
+			float PlateY,
+			const ColorRGBA &PlateColor)
+		{
+			EmitBox(vOut, vec3(0.0f, PlateY - 0.0225f, 0.0f), vec3(PlateW, 0.045f, PlateD), ScaleColorRgb(PlateColor, 0.55f), MAT_PLATE);
+
+			constexpr int GridX = 48;
+			constexpr int GridZ = 20;
+			const float HalfW = PlateW * 0.5f;
+			const float HalfD = PlateD * 0.5f;
+			const float TopY = PlateY + 0.001f;
+			const vec3 UpN(0.0f, 1.0f, 0.0f);
+
+			const auto EvalVertexColor = [&](float X, float Z) -> GL_SColor {
+				// 边框内缘软阴影
+				const float EdgeDistX = HalfW - std::abs(X);
+				const float EdgeDistZ = HalfD - std::abs(Z);
+				const float EdgeMin = std::min(EdgeDistX, EdgeDistZ);
+				float Ao = std::clamp(0.45f + EdgeMin * 2.4f, 0.45f, 1.0f);
+
+				// 每颗键帽底裙在定位板上投射的接触 AO 腔体
+				for(const SKeyDef &K : vKeys)
+				{
+					const float Kx = OriginX + (K.m_X + K.m_W * 0.5f) * KEY_UNIT;
+					const float Kz = OriginZ + (K.m_Y + K.m_H * 0.5f) * KEY_UNIT;
+					const float Rx = std::max(0.18f, K.m_W * KEY_UNIT * 0.46f);
+					const float Rz = std::max(0.18f, K.m_H * KEY_UNIT * 0.46f);
+					const float Dx = (X - Kx) / Rx;
+					const float Dz = (Z - Kz) / Rz;
+					const float D2 = Dx * Dx + Dz * Dz;
+					if(D2 < 1.35f)
+					{
+						const float Cavity = 1.0f - 0.72f * std::exp(-D2 * 1.9f);
+						Ao = std::min(Ao, Cavity);
+					}
+				}
+				return ToGlColor(ScaleColorRgb(PlateColor, Ao));
+			};
+
+			std::vector<GL_SColor> vGridColors(static_cast<size_t>((GridX + 1) * (GridZ + 1)));
+			for(int gz = 0; gz <= GridZ; ++gz)
+			{
+				const float Tz = static_cast<float>(gz) / static_cast<float>(GridZ);
+				const float Z = -HalfD + Tz * PlateD;
+				for(int gx = 0; gx <= GridX; ++gx)
+				{
+					const float Tx = static_cast<float>(gx) / static_cast<float>(GridX);
+					const float X = -HalfW + Tx * PlateW;
+					vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx)] = EvalVertexColor(X, Z);
+				}
+			}
+
+			for(int gz = 0; gz < GridZ; ++gz)
+			{
+				const float Z0 = -HalfD + (static_cast<float>(gz) / static_cast<float>(GridZ)) * PlateD;
+				const float Z1 = -HalfD + (static_cast<float>(gz + 1) / static_cast<float>(GridZ)) * PlateD;
+				for(int gx = 0; gx < GridX; ++gx)
+				{
+					const float X0 = -HalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * PlateW;
+					const float X1 = -HalfW + (static_cast<float>(gx + 1) / static_cast<float>(GridX)) * PlateW;
+					const GL_SColor &C00 = vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx)];
+					const GL_SColor &C10 = vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx + 1)];
+					const GL_SColor &C01 = vGridColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx)];
+					const GL_SColor &C11 = vGridColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx + 1)];
+
+					// +Y 朝上 CCW: (X0, Z1) -> (X1, Z1) -> (X1, Z0)
+					vOut.push_back({vec3(X0, TopY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_PLATE});
+					vOut.push_back({vec3(X1, TopY, Z1), UpN, vec2(1.0f, 1.0f), C11, MAT_PLATE});
+					vOut.push_back({vec3(X1, TopY, Z0), UpN, vec2(1.0f, 0.0f), C10, MAT_PLATE});
+
+					vOut.push_back({vec3(X0, TopY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_PLATE});
+					vOut.push_back({vec3(X1, TopY, Z0), UpN, vec2(1.0f, 0.0f), C10, MAT_PLATE});
+					vOut.push_back({vec3(X0, TopY, Z0), UpN, vec2(0.0f, 0.0f), C00, MAT_PLATE});
+				}
+			}
+		}
+
+		// 商业影棚桌垫平面 + 双重软衰减接触阴影（将悬浮机身稳稳落在桌面上）。
+		void AppendStudioDeskMatAndShadow(
+			std::vector<GL_SVertex3D> &vOut,
+			float CaseW,
+			float CaseD,
+			EStudioPresetId LightingPreset)
+		{
+			const bool IsLight = LightingPreset == EStudioPresetId::SOFT_DAY;
+			const ColorRGBA CenterCol = IsLight ? ColorFromHexRgb(0xf1ecf0) : (LightingPreset == EStudioPresetId::WARM_DESK ? ColorFromHexRgb(0x201b16) : ColorFromHexRgb(0x161b24));
+			const ColorRGBA EdgeCol = IsLight ? ColorFromHexRgb(0xdcd4dc) : (LightingPreset == EStudioPresetId::WARM_DESK ? ColorFromHexRgb(0x12100e) : ColorFromHexRgb(0x0b0e14));
+
+			constexpr int GridX = 28;
+			constexpr int GridZ = 24;
+			const float DeskHalfW = std::max(14.0f, CaseW * 1.9f);
+			const float DeskHalfD = std::max(11.0f, CaseD * 2.5f);
+			const float DeskY = -0.02f;
+			const vec3 UpN(0.0f, 1.0f, 0.0f);
+
+			const float ShadowHalfW = CaseW * 0.53f;
+			const float ShadowHalfD = CaseD * 0.54f;
+
+			const auto EvalDeskVertex = [&](float X, float Z) -> GL_SColor {
+				const float Rn = std::hypot(X / (DeskHalfW * 0.65f), Z / (DeskHalfD * 0.65f));
+				const float SpotT = std::clamp(Rn, 0.0f, 1.0f);
+				ColorRGBA Base(
+					CenterCol.r + (EdgeCol.r - CenterCol.r) * SpotT,
+					CenterCol.g + (EdgeCol.g - CenterCol.g) * SpotT,
+					CenterCol.b + (EdgeCol.b - CenterCol.b) * SpotT,
+					1.0f);
+
+				// 双重软衰减接触阴影直接烘焙到桌面（零透明排序问题）
+				const float Sx = std::abs(X) / std::max(0.2f, ShadowHalfW);
+				const float Sz = std::abs(Z) / std::max(0.2f, ShadowHalfD);
+				const float BoxDist = std::max(0.0f, std::hypot(std::max(0.0f, Sx - 0.85f), std::max(0.0f, Sz - 0.85f)));
+				const float Penumbra = 1.0f - 0.72f * std::exp(-BoxDist * BoxDist * 4.8f);
+				const float Umbra = (Sx < 0.96f && Sz < 0.96f) ? 0.22f : 1.0f;
+				const float ShadowFactor = std::min(Penumbra, 0.25f + 0.75f * Umbra);
+				return ToGlColor(ScaleColorRgb(Base, ShadowFactor));
+			};
+
+			std::vector<GL_SColor> vColors(static_cast<size_t>((GridX + 1) * (GridZ + 1)));
+			for(int gz = 0; gz <= GridZ; ++gz)
+			{
+				const float Z = -DeskHalfD + (static_cast<float>(gz) / static_cast<float>(GridZ)) * (DeskHalfD * 2.0f);
+				for(int gx = 0; gx <= GridX; ++gx)
+				{
+					const float X = -DeskHalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
+					vColors[static_cast<size_t>(gz * (GridX + 1) + gx)] = EvalDeskVertex(X, Z);
+				}
+			}
+
+			for(int gz = 0; gz < GridZ; ++gz)
+			{
+				const float Z0 = -DeskHalfD + (static_cast<float>(gz) / static_cast<float>(GridZ)) * (DeskHalfD * 2.0f);
+				const float Z1 = -DeskHalfD + (static_cast<float>(gz + 1) / static_cast<float>(GridZ)) * (DeskHalfD * 2.0f);
+				for(int gx = 0; gx < GridX; ++gx)
+				{
+					const float X0 = -DeskHalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
+					const float X1 = -DeskHalfW + (static_cast<float>(gx + 1) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
+					const GL_SColor &C00 = vColors[static_cast<size_t>(gz * (GridX + 1) + gx)];
+					const GL_SColor &C10 = vColors[static_cast<size_t>(gz * (GridX + 1) + gx + 1)];
+					const GL_SColor &C01 = vColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx)];
+					const GL_SColor &C11 = vColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx + 1)];
+					vOut.push_back({vec3(X0, DeskY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_DESK_MAT});
+					vOut.push_back({vec3(X1, DeskY, Z1), UpN, vec2(1.0f, 1.0f), C11, MAT_DESK_MAT});
+					vOut.push_back({vec3(X1, DeskY, Z0), UpN, vec2(1.0f, 0.0f), C10, MAT_DESK_MAT});
+
+					vOut.push_back({vec3(X0, DeskY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_DESK_MAT});
+					vOut.push_back({vec3(X1, DeskY, Z0), UpN, vec2(1.0f, 0.0f), C10, MAT_DESK_MAT});
+					vOut.push_back({vec3(X0, DeskY, Z0), UpN, vec2(0.0f, 0.0f), C00, MAT_DESK_MAT});
+				}
 			}
 		}
 
@@ -920,13 +1111,24 @@ namespace qm_keyboard3d
 		{
 			if(Key.m_Category == EKeyCategory::ACCENT)
 			{
-				OutCapColor = ColorFromHexRgb(Palette.m_AccentCapHex);
-				OutLegendColor = ColorFromHexRgb(Palette.m_AccentLegendHex);
+				OutCapColor = ColorFromHexRgb(LayoutNormX < 0.5f ? 0xe0729d : 0x9a7be0);
+				OutLegendColor = ColorFromHexRgb(0xfff8fc);
+			}
+			else if(Key.m_Category == EKeyCategory::MODIFIER || Key.m_Category == EKeyCategory::FUNCTION || Key.m_Category == EKeyCategory::NAV)
+			{
+				OutCapColor = ScaleColorRgb(SamplePastelRainbowColor(LayoutNormX), 0.91f);
+				OutLegendColor = ColorFromHexRgb(0x312642);
 			}
 			else
 			{
-				OutCapColor = SamplePastelRainbowColor(LayoutNormX);
-				OutLegendColor = ColorFromHexRgb(Palette.m_AlphaLegendHex);
+				const ColorRGBA Base = SamplePastelRainbowColor(LayoutNormX);
+				const ColorRGBA Cream = ColorFromHexRgb(0xf8f4f8);
+				OutCapColor = ColorRGBA(
+					Base.r + (Cream.r - Base.r) * 0.24f,
+					Base.g + (Cream.g - Base.g) * 0.24f,
+					Base.b + (Cream.b - Base.b) * 0.24f,
+					1.0f);
+				OutLegendColor = ColorFromHexRgb(0x312642);
 			}
 			return;
 		}
@@ -961,11 +1163,12 @@ namespace qm_keyboard3d
 		}
 	}
 
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry)
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset)
 	{
 		OutGeometry = {};
 		OutGeometry.m_ModelId = ModelId;
 		OutGeometry.m_FinishId = FinishId;
+		OutGeometry.m_LightingPreset = LightingPreset;
 
 		const SKeyboardModelSpec Spec = BuildKeyboardModelSpec(ModelId);
 		const SFinishPalette &Palette = FinishPaletteSpec(FinishId);
@@ -986,17 +1189,21 @@ namespace qm_keyboard3d
 		const float DepthU = std::max(1.0f, MaxY - MinY);
 		const float InnerW = WidthU * KEY_UNIT;
 		const float InnerD = DepthU * KEY_UNIT;
-		const float CaseW = InnerW + Spec.m_CasePaddingX * 2.0f;
-		const float CaseD = InnerD + Spec.m_CasePaddingY * 2.0f;
+		// 严格对齐 Keyboards-main：casePaddingX/Y 以 U 为单位（需乘以 KEY_UNIT）。
+		const float CaseW = InnerW + Spec.m_CasePaddingX * 2.0f * KEY_UNIT;
+		const float CaseD = InnerD + Spec.m_CasePaddingY * 2.0f * KEY_UNIT;
 		const float CaseH = CASE_HEIGHT;
 		const float OriginX = -((MinX + MaxX) * 0.5f) * KEY_UNIT;
 		const float OriginZ = -((MinY + MaxY) * 0.5f) * KEY_UNIT;
 
-		const float EffectiveSpan = std::max(CaseW, CaseD * 1.65f);
-		OutGeometry.m_DistScale = std::clamp(EffectiveSpan / 8.7f, 0.58f, 1.52f);
+		OutGeometry.m_AssemblyOffsetY = std::sin(OutGeometry.m_TiltRad) * (CaseD * 0.5f) + 0.055f;
+
+		const float TotalDepthWithRest = CaseD + (Spec.m_HasWristRest ? 1.65f : 0.0f);
+		const float EffectiveSpan = std::max(CaseW, TotalDepthWithRest * 1.65f);
+		OutGeometry.m_DistScale = std::clamp(EffectiveSpan / 8.7f, 0.62f, 1.52f);
 
 		const ColorRGBA CaseColor = ColorFromHexRgb(Palette.m_CaseColor);
-		const ColorRGBA LowerCaseColor = ScaleColorRgb(CaseColor, 0.85f);
+		const ColorRGBA LowerCaseColor = ScaleColorRgb(CaseColor, 0.78f);
 		const ColorRGBA PlateColor = ColorFromHexRgb(Palette.m_PlateColor);
 		const ColorRGBA PcbColor = ColorFromHexRgb(Palette.m_PcbColor);
 		const ColorRGBA BrassColor = ColorFromHexRgb(Palette.m_BrassColor);
@@ -1006,15 +1213,18 @@ namespace qm_keyboard3d
 		const ColorRGBA UsbMetalColor = ColorFromHexRgb(0x9aa3b2);
 		const ColorRGBA DiffuserColor = BacklightEnabled ? ColorFromHexRgb(Palette.m_UnderglowHex) : ColorFromHexRgb(0x252a33);
 
+		// 0: 影棚桌面与双层软衰减接触阴影
+		AppendStudioDeskMatAndShadow(OutGeometry.m_vDeskVertices, CaseW, TotalDepthWithRest, LightingPreset);
+
 		// 1A: 两段式 CNC 铝合金底壳（内缩悬浮底座）
-		EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.22f, 0.0f), CaseW - 0.10f, CaseD - 0.10f, CaseH * 0.44f, 0.20f, 0.036f, 0.032f, 4, LowerCaseColor);
+		EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.22f, 0.0f), CaseW - 0.10f, CaseD - 0.10f, CaseH * 0.44f, 0.20f, 0.036f, 0.032f, 5, LowerCaseColor, MAT_CNC_CASE);
 
 		// 1B: 亚克力导光环带
-		EmitClosedRoundedPrism(OutGeometry.m_vDiffuserVertices, vec3(0.0f, CaseH * 0.47f, 0.0f), CaseW - 0.03f, CaseD - 0.03f, 0.044f, 0.21f, 0.008f, 0.008f, 3, DiffuserColor, Palette.m_RainbowPastel && BacklightEnabled);
+		EmitClosedRoundedPrism(OutGeometry.m_vDiffuserVertices, vec3(0.0f, CaseH * 0.495f, 0.0f), CaseW - 0.03f, CaseD - 0.03f, 0.042f, 0.21f, 0.008f, 0.008f, 4, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER, Palette.m_RainbowPastel && BacklightEnabled);
 
-		// 1C: 一体式无接缝上盖边框（内含键区沉孔与倒角）
+		// 1C: 一体式无接缝 CNC 上盖边框（内含键区沉孔与倒角）
 		const float BezelDepth = 0.29f;
-		EmitHollowFramePrism(OutGeometry.m_vCaseVertices, vec3(0.0f, 0.0f, 0.0f), CaseW, CaseD, InnerW + 0.06f, InnerD + 0.06f, CaseH * 0.50f, CaseH * 0.50f + BezelDepth, 0.22f, 0.06f, 4, CaseColor);
+		EmitHollowFramePrism(OutGeometry.m_vCaseVertices, vec3(0.0f, 0.0f, 0.0f), CaseW, CaseD, InnerW + 0.06f, InnerD + 0.06f, CaseH * 0.52f, CaseH * 0.52f + BezelDepth, 0.22f, 0.06f, 5, CaseColor, MAT_CNC_CASE);
 
 		// 1D: 底部防滑橡胶脚垫
 		const std::array<vec2, 4> aFootPos = {
@@ -1024,51 +1234,56 @@ namespace qm_keyboard3d
 			vec2(CaseW * 0.42f, CaseD * 0.38f),
 		};
 		for(const vec2 &Fp : aFootPos)
-			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(Fp.x, -0.02f, Fp.y), 0.14f, 0.16f, 0.055f, 16, false, RubberColor);
+			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(Fp.x, -0.02f, Fp.y), 0.14f, 0.16f, 0.055f, 18, false, RubberColor, MAT_MATTE_RUBBER);
 
 		// 1E: 右上边框三颗状态指示灯微孔
 		for(int i = 0; i < 3; ++i)
 		{
-			const vec3 LedPos(CaseW * 0.5f - 0.34f - static_cast<float>(i) * 0.11f, CaseH * 0.50f + BezelDepth + 0.01f, -CaseD * 0.5f + 0.14f);
-			EmitCylinderY(OutGeometry.m_vCaseVertices, LedPos, 0.024f, 0.024f, 0.022f, 10, false, i == 0 ? ColorFromHexRgb(Palette.m_UnderglowHex) : SwitchHousingColor);
+			const vec3 LedPos(CaseW * 0.5f - 0.30f - static_cast<float>(i) * 0.10f, CaseH * 0.52f + BezelDepth + 0.008f, -CaseD * 0.5f + 0.12f);
+			EmitCylinderY(OutGeometry.m_vCaseVertices, LedPos, 0.022f, 0.022f, 0.018f, 12, false, i == 0 ? ColorFromHexRgb(Palette.m_UnderglowHex) : SwitchHousingColor, i == 0 ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
 		}
 
-		// 1F: 后缘倒角黄铜配重条 & Type-C 接口护套
+		// 1F: 后缘倒角黄铜配重饰条（紧贴底壳后缘内嵌倒角，避免俯视角突出）与 Type-C 接口护套
 		if(Spec.m_HasBrassWeight)
 		{
-			const float WeightW = std::min(CaseW * 0.48f, 3.6f);
-			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.48f, -CaseD * 0.5f - 0.04f), WeightW, 0.13f, 0.12f, 0.03f, 0.012f, 0.012f, 3, BrassColor);
+			const float WeightW = std::min(CaseW * 0.44f, 3.2f);
+			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.34f, -CaseD * 0.5f + 0.01f), WeightW, 0.06f, 0.11f, 0.024f, 0.010f, 0.010f, 4, BrassColor, MAT_BRASS);
 		}
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f - 0.01f), vec3(0.38f, 0.13f, 0.14f), UsbMetalColor);
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f - 0.025f), vec3(0.24f, 0.055f, 0.13f), RubberColor);
+		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f + 0.02f), vec3(0.36f, 0.11f, 0.06f), UsbMetalColor, MAT_CNC_CASE);
+		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f + 0.012f), vec3(0.22f, 0.048f, 0.06f), RubberColor, MAT_MATTE_RUBBER);
 
 		// 1G: 单手键盘前方人体工学掌托
 		if(Spec.m_HasWristRest)
-			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, 0.16f, CaseD * 0.5f + 0.80f), CaseW * 0.96f, 1.64f, 0.28f, 0.24f, 0.05f, 0.05f, 4, RubberColor);
+			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, 0.15f, CaseD * 0.5f + 0.80f), CaseW * 0.96f, 1.64f, 0.28f, 0.24f, 0.05f, 0.05f, 5, RubberColor, MAT_MATTE_RUBBER);
 
-		// 2 & 3: PCB 底板与定位板
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.50f, 0.0f), vec3(InnerW + 0.14f, 0.05f, InnerD + 0.14f), PcbColor);
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.62f, 0.0f), vec3(InnerW + 0.08f, 0.045f, InnerD + 0.08f), PlateColor);
+		// 2: 内层热插拔 PCB（独立图层以支持爆炸视图）
+		EmitBox(OutGeometry.m_vPcbVertices, vec3(0.0f, CaseH * 0.50f, 0.0f), vec3(InnerW + 0.12f, 0.05f, InnerD + 0.12f), PcbColor, MAT_MATTE_RUBBER);
 
-		// 6: 滚花金属 CNC 旋钮与 OLED 状态屏
+		// 3: 金属定位板（独立图层 + 烘焙逐键接触 AO 腔体）
+		AppendSwitchPlateWithAo(OutGeometry.m_vPlateVertices, Spec.m_vKeys, OriginX, OriginZ, InnerW + 0.06f, InnerD + 0.06f, CaseH * 0.62f + 0.0225f, PlateColor);
+
+		// 6: 滚花金属 CNC 旋钮与 OLED 状态屏（严格匹配 Keyboards-main 比例与质感）
 		if(Spec.m_HasRotaryKnob)
 		{
 			const float KnobX = OriginX + Spec.m_KnobPos.x * KEY_UNIT;
 			const float KnobZ = OriginZ + Spec.m_KnobPos.y * KEY_UNIT;
-			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, CaseH * 0.72f, KnobZ), 0.29f, 0.30f, 0.10f, 20, false, SwitchHousingColor);
-			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, CaseH * 0.96f, KnobZ), 0.23f, 0.24f, 0.32f, 22, true, BrassColor);
-			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, CaseH * 1.29f, KnobZ), 0.20f, 0.23f, 0.04f, 22, false, ScaleColorRgb(BrassColor, 1.05f));
+			const float KnobBaseY = CaseH * 0.72f;
+			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, KnobBaseY + 0.045f, KnobZ), 0.24f, 0.255f, 0.09f, 24, false, LowerCaseColor, MAT_CNC_CASE);
+			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, KnobBaseY + 0.26f, KnobZ), 0.215f, 0.215f, 0.34f, 26, true, BrassColor, MAT_BRASS);
+			EmitCylinderY(OutGeometry.m_vCaseVertices, vec3(KnobX, KnobBaseY + 0.44f, KnobZ), 0.165f, 0.175f, 0.035f, 24, false, CaseColor, MAT_CNC_CASE);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(KnobX, KnobBaseY + 0.456f, KnobZ - 0.09f), vec3(0.025f, 0.02f, 0.08f), BrassColor, MAT_BRASS);
 		}
 		if(Spec.m_HasOledBar)
 		{
 			const float OledX = OriginX + Spec.m_OledPosWidth.x * KEY_UNIT;
 			const float OledZ = OriginZ + Spec.m_OledPosWidth.y * KEY_UNIT;
 			const float OledW = Spec.m_OledPosWidth.z * KEY_UNIT;
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.70f, OledZ), vec3(OledW + 0.06f, 0.06f, 0.28f), CaseColor);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.74f, OledZ), vec3(OledW, 0.02f, 0.22f), ColorFromHexRgb(0x101824));
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f, OledZ), vec3(OledW + 0.05f, 0.14f, 0.15f), LowerCaseColor, MAT_CNC_CASE);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.072f, OledZ), vec3(OledW - 0.01f, 0.01f, 0.10f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.18f, CaseH * 0.84f + 0.078f, OledZ), vec3(OledW * 0.46f, 0.008f, 0.022f), ColorFromHexRgb(Palette.m_BoundBarHex), MAT_DIFFUSER);
 		}
 
-		// 4 & 5: 轴体 + 独立模塑键帽 + 单键 RGB 光晕
+		// 4 & 5: 机械轴体（独立图层 + 十字轴心）+ 独立模塑键帽 + 单键 RGB 光晕
 		const size_t MaxBuildKeys = std::min<size_t>(Spec.m_vKeys.size(), IGraphics::S3DView::MAX_KEYS);
 		OutGeometry.m_vKeys.reserve(MaxBuildKeys);
 		OutGeometry.m_BoundingMin = vec3(-CaseW * 0.5f, -0.05f, -CaseD * 0.5f);
@@ -1082,9 +1297,10 @@ namespace qm_keyboard3d
 			const float Wz = OriginZ + (KeyDef.m_Y + KeyDef.m_H * 0.5f) * KEY_UNIT;
 			const float LayoutNormX = std::clamp((KeyDef.m_X + KeyDef.m_W * 0.5f - MinX) / WidthU, 0.0f, 1.0f);
 
-			// 轴体底座与十字轴心（不随键帽下移，保证按压露出轴心）
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(Wx, CaseH * 0.70f, Wz), vec3(0.32f, 0.15f, 0.32f), SwitchHousingColor);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(Wx, CaseH * 0.83f, Wz), vec3(0.13f, 0.12f, 0.13f), SwitchStemColor);
+			// 轴体底座与十字轴心（不随键帽下移，保证按压/爆炸视图露出真实轴心）
+			EmitBox(OutGeometry.m_vSwitchVertices, vec3(Wx, CaseH * 0.70f, Wz), vec3(0.32f, 0.15f, 0.32f), SwitchHousingColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vSwitchVertices, vec3(Wx, CaseH * 0.83f, Wz), vec3(0.145f, 0.12f, 0.044f), SwitchStemColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vSwitchVertices, vec3(Wx, CaseH * 0.83f, Wz), vec3(0.044f, 0.12f, 0.145f), SwitchStemColor, MAT_MATTE_RUBBER);
 
 			const float CapW = KeyDef.m_W * KEY_UNIT - KEY_GAP;
 			const float CapD = KeyDef.m_H * KEY_UNIT - KEY_GAP;
@@ -1092,7 +1308,7 @@ namespace qm_keyboard3d
 			const float BaseY = CaseH * 0.74f;
 
 			// 单键底灯散射垫（使用 additive 透明混合与独立 uKeyColor[KeyIndex]）
-			AppendRgbHaloOctagon(OutGeometry.m_vRgbHaloVertices, vec3(Wx, CaseH * 0.678f, Wz), KeyDef.m_W * KEY_UNIT * 0.56f, KeyDef.m_H * KEY_UNIT * 0.56f, KeyIndex);
+			AppendRgbHaloOctagon(OutGeometry.m_vRgbHaloVertices, vec3(Wx, CaseH * 0.678f, Wz), KeyDef.m_W * KEY_UNIT * 0.60f, KeyDef.m_H * KEY_UNIT * 0.60f, KeyIndex);
 
 			const int AtlasCol = KeyIndex % ATLAS_COLS;
 			const int AtlasRow = KeyIndex / ATLAS_COLS;

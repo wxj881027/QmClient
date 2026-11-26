@@ -15,10 +15,11 @@ namespace qm_keyboard3d
 		bool m_MultiCommand = false;
 		bool m_Selected = false;
 		bool m_Hovered = false;
+		char m_aBindHint[24] = {};
 	};
 
 	// 为 16x8 网格（最多 128 颗键）离线光栅化双色注塑键帽图集 RGBA8 像素数据。
-	// 纯 CPU、零外部字体/文件 I/O，OpenGL 与 Vulkan 共用同一份像素源。
+	// 纯 CPU、零外部文件 I/O（可选传入内存 TTF 字体字节以启用 FreeType 抗锯齿字形），OpenGL 与 Vulkan 共用同一份像素源。
 	struct SKeycapAtlasData
 	{
 		int m_Width = 0;
@@ -33,7 +34,9 @@ namespace qm_keyboard3d
 		ELegendMode LegendMode,
 		const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo,
 		SKeycapAtlasData &OutAtlas,
-		int CellSize = 80);
+		int CellSize = 128,
+		const uint8_t *pFontData = nullptr,
+		size_t FontDataSize = 0);
 } // namespace qm_keyboard3d
 
 #endif

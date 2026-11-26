@@ -24,14 +24,21 @@ TEST(Keyboard3DModelTest, AllSixLayoutsProduceValidWatertightGeometryAndDdnetBin
 	{
 		qm_keyboard3d::SKeyboardGeometry Geom;
 		qm_keyboard3d::BuildKeyboardGeometry(ModelId, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+		EXPECT_FALSE(Geom.m_vDeskVertices.empty());
 		EXPECT_FALSE(Geom.m_vCaseVertices.empty());
+		EXPECT_FALSE(Geom.m_vPcbVertices.empty());
+		EXPECT_FALSE(Geom.m_vPlateVertices.empty());
+		EXPECT_FALSE(Geom.m_vSwitchVertices.empty());
 		EXPECT_FALSE(Geom.m_vKeySkirtVertices.empty());
 		EXPECT_FALSE(Geom.m_vKeyTopVertices.empty());
 		EXPECT_FALSE(Geom.m_vRgbHaloVertices.empty());
 		EXPECT_FALSE(Geom.m_vKeys.empty());
+		EXPECT_GT(Geom.m_AssemblyOffsetY, 0.05f);
 		EXPECT_LE(Geom.m_vKeys.size(), static_cast<size_t>(IGraphics::S3DView::MAX_KEYS));
 		EXPECT_EQ(Geom.m_vKeyTopVertices.size() % 3, 0u);
 		EXPECT_EQ(Geom.m_vCaseVertices.size() % 3, 0u);
+		EXPECT_EQ(Geom.m_vPlateVertices.size() % 3, 0u);
+		EXPECT_EQ(Geom.m_vSwitchVertices.size() % 3, 0u);
 		EXPECT_GE(qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_ESCAPE), 0);
 
 		for(const auto &V : Geom.m_vKeyTopVertices)
@@ -118,4 +125,30 @@ TEST(Keyboard3DModelTest, RgbZonesClassifyKeysAndAnimateWaves)
 
 	const vec3 Dimmed = qm_keyboard3d::EvaluateZoneRgb(Zone, 0, 0.25f, 0.5f);
 	EXPECT_FLOAT_EQ(length(Dimmed), 0.0f);
+}
+
+TEST(Keyboard3DModelTest, Pro75CasePaddingScalesByKeyUnitAndSeparatesPbrMaterials)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+
+	// 16.25U * 0.56 + 2 * 0.48 * 0.56 ≈ 9.6376 (not 10.06 from unscaled padding)
+	const float CaseWidth = Geom.m_BoundingMax.x - Geom.m_BoundingMin.x;
+	EXPECT_NEAR(CaseWidth, 16.25f * qm_keyboard3d::KEY_UNIT + 2.0f * 0.48f * qm_keyboard3d::KEY_UNIT, 0.02f);
+
+	bool HasBrass = false;
+	bool HasCncCase = false;
+	for(const auto &V : Geom.m_vCaseVertices)
+	{
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_BRASS)
+			HasBrass = true;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_CNC_CASE)
+			HasCncCase = true;
+	}
+	EXPECT_TRUE(HasBrass);
+	EXPECT_TRUE(HasCncCase);
+	for(const auto &V : Geom.m_vPlateVertices)
+		EXPECT_FLOAT_EQ(V.m_KeyIndex, qm_keyboard3d::MAT_PLATE);
+	for(const auto &V : Geom.m_vDeskVertices)
+		EXPECT_FLOAT_EQ(V.m_KeyIndex, qm_keyboard3d::MAT_DESK_MAT);
 }

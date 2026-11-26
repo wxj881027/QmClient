@@ -1,9 +1,11 @@
 #include "renderer.h"
 
 #include <engine/keys.h>
+#include <engine/storage.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace qm_keyboard3d
@@ -18,11 +20,20 @@ namespace qm_keyboard3d
 		}
 	} // namespace
 
+	void CKeyboard3DRenderer::SetStorage(IStorage *pStorage)
+	{
+		m_pStorage = pStorage;
+	}
+
 	void CKeyboard3DRenderer::Release(IGraphics *pGraphics)
 	{
 		if(pGraphics != nullptr)
 		{
+			DeleteMeshSafe(pGraphics, m_DeskMeshId);
 			DeleteMeshSafe(pGraphics, m_CaseMeshId);
+			DeleteMeshSafe(pGraphics, m_PcbMeshId);
+			DeleteMeshSafe(pGraphics, m_PlateMeshId);
+			DeleteMeshSafe(pGraphics, m_SwitchMeshId);
 			DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
 			DeleteMeshSafe(pGraphics, m_SkirtMeshId);
 			DeleteMeshSafe(pGraphics, m_TopMeshId);
@@ -32,7 +43,11 @@ namespace qm_keyboard3d
 			if(m_Target.IsValid())
 				pGraphics->DestroyRenderTarget(&m_Target);
 		}
+		m_DeskMeshId = -1;
 		m_CaseMeshId = -1;
+		m_PcbMeshId = -1;
+		m_PlateMeshId = -1;
+		m_SwitchMeshId = -1;
 		m_DiffuserMeshId = -1;
 		m_SkirtMeshId = -1;
 		m_TopMeshId = -1;
@@ -70,7 +85,11 @@ namespace qm_keyboard3d
 
 	void CKeyboard3DRenderer::SetLightingPreset(EStudioPresetId PresetId)
 	{
-		m_LightingPreset = PresetId;
+		if(m_LightingPreset != PresetId)
+		{
+			m_LightingPreset = PresetId;
+			m_MeshDirty = true;
+		}
 	}
 
 	void CKeyboard3DRenderer::SetCameraPreset(ECameraPresetId PresetId)
@@ -159,20 +178,24 @@ namespace qm_keyboard3d
 		const float CosY = std::cos(m_CamYaw);
 		OutCameraPos = m_CamTarget + vec3(EffectiveDist * CosP * SinY, EffectiveDist * SinP, EffectiveDist * CosP * CosY);
 		const TMat4 ViewMat = Mat4LookAt(OutCameraPos, m_CamTarget, vec3(0.0f, 1.0f, 0.0f));
-		const TMat4 ProjMat = Mat4Perspective(0.628f, Aspect, 0.1f, 60.0f);
+		const TMat4 ProjMat = Mat4Perspective(0.5934f, Aspect, 0.1f, 60.0f);
 		OutViewProj = Mat4Multiply(ProjMat, ViewMat);
 	}
 
 	void CKeyboard3DRenderer::RebuildMeshes(IGraphics *pGraphics)
 	{
+		DeleteMeshSafe(pGraphics, m_DeskMeshId);
 		DeleteMeshSafe(pGraphics, m_CaseMeshId);
+		DeleteMeshSafe(pGraphics, m_PcbMeshId);
+		DeleteMeshSafe(pGraphics, m_PlateMeshId);
+		DeleteMeshSafe(pGraphics, m_SwitchMeshId);
 		DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
 		DeleteMeshSafe(pGraphics, m_SkirtMeshId);
 		DeleteMeshSafe(pGraphics, m_TopMeshId);
 		DeleteMeshSafe(pGraphics, m_HaloMeshId);
 
 		const float OldScale = m_Geometry.m_DistScale;
-		BuildKeyboardGeometry(m_ModelId, m_FinishId, m_BacklightEnabled, m_Geometry);
+		BuildKeyboardGeometry(m_ModelId, m_FinishId, m_BacklightEnabled, m_Geometry, m_LightingPreset);
 		if(!m_CameraInitialized)
 		{
 			ApplyCameraPresetImmediate(m_CameraPreset);
@@ -183,8 +206,16 @@ namespace qm_keyboard3d
 			m_TargetLook = m_CamTarget;
 		}
 
+		if(!m_Geometry.m_vDeskVertices.empty())
+			m_DeskMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDeskVertices.data(), static_cast<int>(m_Geometry.m_vDeskVertices.size()));
 		if(!m_Geometry.m_vCaseVertices.empty())
 			m_CaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vCaseVertices.data(), static_cast<int>(m_Geometry.m_vCaseVertices.size()));
+		if(!m_Geometry.m_vPcbVertices.empty())
+			m_PcbMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPcbVertices.data(), static_cast<int>(m_Geometry.m_vPcbVertices.size()));
+		if(!m_Geometry.m_vPlateVertices.empty())
+			m_PlateMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPlateVertices.data(), static_cast<int>(m_Geometry.m_vPlateVertices.size()));
+		if(!m_Geometry.m_vSwitchVertices.empty())
+			m_SwitchMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vSwitchVertices.data(), static_cast<int>(m_Geometry.m_vSwitchVertices.size()));
 		if(!m_Geometry.m_vDiffuserVertices.empty())
 			m_DiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vDiffuserVertices.size()));
 		if(!m_Geometry.m_vKeySkirtVertices.empty())
@@ -202,8 +233,38 @@ namespace qm_keyboard3d
 		if(m_AtlasTexture.IsValid())
 			pGraphics->UnloadTexture(&m_AtlasTexture);
 
+		if(!m_FontLoadedAttempted && m_pStorage != nullptr)
+		{
+			m_FontLoadedAttempted = true;
+			static constexpr const char *s_apFontCandidates[] = {
+				"fonts/Poppins/Poppins-Bold.ttf",
+				"fonts/Inter/Inter_24pt-SemiBold.ttf",
+				"fonts/DejaVuSans.ttf",
+			};
+			for(const char *pFontPath : s_apFontCandidates)
+			{
+				void *pRaw = nullptr;
+				unsigned RawLen = 0;
+				if(m_pStorage->ReadFile(pFontPath, IStorage::TYPE_ALL, &pRaw, &RawLen) && pRaw != nullptr && RawLen > 0)
+				{
+					const auto *pBytes = static_cast<const uint8_t *>(pRaw);
+					m_vAtlasFontBytes.assign(pBytes, pBytes + RawLen);
+					std::free(pRaw);
+					break;
+				}
+				std::free(pRaw);
+			}
+		}
+
 		SKeycapAtlasData Atlas;
-		BuildKeycapLegendAtlas(m_Geometry, m_LegendMode, QueryBindInfo, Atlas, 80);
+		BuildKeycapLegendAtlas(
+			m_Geometry,
+			m_LegendMode,
+			QueryBindInfo,
+			Atlas,
+			128,
+			m_vAtlasFontBytes.empty() ? nullptr : m_vAtlasFontBytes.data(),
+			m_vAtlasFontBytes.size());
 		if(Atlas.m_Width > 0 && Atlas.m_Height > 0 && !Atlas.m_vRgba.empty())
 		{
 			CImageInfo Image;
@@ -233,7 +294,11 @@ namespace qm_keyboard3d
 			m_AtlasTexture.Invalidate();
 			m_TargetWidth = 0;
 			m_TargetHeight = 0;
+			m_DeskMeshId = -1;
 			m_CaseMeshId = -1;
+			m_PcbMeshId = -1;
+			m_PlateMeshId = -1;
+			m_SwitchMeshId = -1;
 			m_DiffuserMeshId = -1;
 			m_SkirtMeshId = -1;
 			m_TopMeshId = -1;
@@ -332,7 +397,10 @@ namespace qm_keyboard3d
 			const float NdcY = 1.0f - ((MouseY - ViewportRect.y) / ViewportRect.h) * 2.0f;
 			vec3 RayOrigin, RayDir;
 			if(ScreenToWorldRay(m_LastViewProj, NdcX, NdcY, RayOrigin, RayDir))
-				m_HoverKeyIndex = Inside ? PickKeyByWorldRay(m_Geometry, RayOrigin, RayDir, m_LastAssemblyModel, m_aKeyPress.data(), 0.075f) : -1;
+			{
+				const TMat4 KeycapModel = Mat4Multiply(m_LastAssemblyModel, Mat4Translate(vec3(0.0f, 1.85f * m_ExplodedCurrent, 0.0f)));
+				m_HoverKeyIndex = Inside ? PickKeyByWorldRay(m_Geometry, RayOrigin, RayDir, KeycapModel, m_aKeyPress.data(), 0.075f) : -1;
+			}
 			else
 				m_HoverKeyIndex = -1;
 		}
@@ -421,7 +489,7 @@ namespace qm_keyboard3d
 			vec3 CameraPos{};
 			ComputeCameraMatrices(PixelW, PixelH, ViewProj, CameraPos);
 
-			const TMat4 AssemblyTilt = Mat4RotateX(m_Geometry.m_TiltRad);
+			const TMat4 AssemblyTilt = Mat4Multiply(Mat4Translate(vec3(0.0f, m_Geometry.m_AssemblyOffsetY, 0.0f)), Mat4RotateX(m_Geometry.m_TiltRad));
 			m_LastViewProj = ViewProj;
 			m_LastAssemblyModel = AssemblyTilt;
 			m_HasValidViewProj = true;
@@ -462,26 +530,48 @@ namespace qm_keyboard3d
 					return Mat4Multiply(AssemblyTilt, Mat4Translate(vec3(0.0f, ExtraY, 0.0f)));
 				};
 
-				// 1. 底座/CNC 边框/定位板/轴体
-				IGraphics::S3DMeshDrawOptions CaseOptions{};
+				// 0. 影棚桌垫与接触阴影（平置桌面 y = 0）
+				IGraphics::S3DMeshDrawOptions BaseOptions{};
+				BaseOptions.m_aModel = Mat4Identity();
+				BaseOptions.m_DepthTest = true;
+				BaseOptions.m_DepthWrite = true;
+				BaseOptions.m_Additive = false;
+				BaseOptions.m_CullBackface = true;
+				BaseOptions.m_UseAtlas = false;
+				if(m_DeskMeshId >= 0)
+					pGraphics->DrawMesh3D(m_DeskMeshId, BaseOptions);
+
+				// 1. CNC 底座/边框/旋钮/OLED
+				IGraphics::S3DMeshDrawOptions CaseOptions = BaseOptions;
 				CaseOptions.m_aModel = AssemblyTilt;
-				CaseOptions.m_DepthTest = true;
-				CaseOptions.m_DepthWrite = true;
-				CaseOptions.m_Additive = false;
-				CaseOptions.m_CullBackface = true;
-				CaseOptions.m_UseAtlas = false;
 				pGraphics->DrawMesh3D(m_CaseMeshId, CaseOptions);
 
 				// 2. 亚克力导光中框
 				if(m_DiffuserMeshId >= 0)
+					pGraphics->DrawMesh3D(m_DiffuserMeshId, CaseOptions);
+
+				// 3. 热插拔 PCB、定位板（含烘焙 AO）与机械轴体（按爆炸图层次分离）
+				if(m_PcbMeshId >= 0)
 				{
-					IGraphics::S3DMeshDrawOptions DiffuserOptions = CaseOptions;
-					DiffuserOptions.m_aModel = MakeModelWithYOffset(-0.08f * m_ExplodedCurrent);
-					pGraphics->DrawMesh3D(m_DiffuserMeshId, DiffuserOptions);
+					IGraphics::S3DMeshDrawOptions PcbOptions = CaseOptions;
+					PcbOptions.m_aModel = MakeModelWithYOffset(0.42f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_PcbMeshId, PcbOptions);
+				}
+				if(m_PlateMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions PlateOptions = CaseOptions;
+					PlateOptions.m_aModel = MakeModelWithYOffset(0.85f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_PlateMeshId, PlateOptions);
+				}
+				if(m_SwitchMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions SwitchOptions = CaseOptions;
+					SwitchOptions.m_aModel = MakeModelWithYOffset(1.28f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_SwitchMeshId, SwitchOptions);
 				}
 
-				// 3. 注塑键帽裙边 + 带字符烘培图集的指腹顶面
-				const float KeycapExplodeY = 0.65f * m_ExplodedCurrent;
+				// 4. 注塑键帽裙边 + 带 FreeType 烘培图集的指腹顶面
+				const float KeycapExplodeY = 1.85f * m_ExplodedCurrent;
 				if(m_SkirtMeshId >= 0)
 				{
 					IGraphics::S3DMeshDrawOptions SkirtOptions = CaseOptions;
@@ -497,11 +587,11 @@ namespace qm_keyboard3d
 					pGraphics->DrawMesh3D(m_TopMeshId, TopOptions);
 				}
 
-				// 4. 每键独立 RGB 底部漫射光晕（深度测试开启但不写深度，透明叠加）
+				// 5. 每键独立 RGB 底部漫射光晕（深度测试开启但不写深度，透明叠加在定位板上）
 				if(m_HaloMeshId >= 0 && m_BacklightEnabled && m_RgbProfile.m_Enabled)
 				{
 					IGraphics::S3DMeshDrawOptions HaloOptions{};
-					HaloOptions.m_aModel = MakeModelWithYOffset(0.14f * m_ExplodedCurrent);
+					HaloOptions.m_aModel = MakeModelWithYOffset(0.85f * m_ExplodedCurrent);
 					HaloOptions.m_DepthTest = true;
 					HaloOptions.m_DepthWrite = false;
 					HaloOptions.m_Additive = true;

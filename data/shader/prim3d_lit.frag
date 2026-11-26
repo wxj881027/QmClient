@@ -29,12 +29,45 @@ vec3 AcesFilm(vec3 x)
 	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
+vec3 StudioSoftboxReflect(vec3 N, vec3 V, float Roughness, vec3 F0)
+{
+	vec3 R = reflect(-V, N);
+	float NdotV = max(dot(N, V), 0.001);
+	vec3 Fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+
+	// 影棚顶部柔光箱 + 左冷轮廓灯 + 右前补光灯带（还原商业产品摄影金属高光带）
+	vec3 TopSoftbox = normalize(vec3(0.0, 1.0, -0.12));
+	vec3 FrontStrip = normalize(vec3(0.15, 0.48, 0.86));
+	vec3 LeftRim = normalize(vec3(-0.72, 0.46, -0.52));
+
+	float SharpExp = mix(128.0, 14.0, clamp(Roughness, 0.05, 1.0));
+	float SoftExp = mix(28.0, 5.0, clamp(Roughness, 0.05, 1.0));
+
+	float SpecTop = pow(max(dot(R, TopSoftbox), 0.0), SoftExp) * 0.42;
+	float SpecFront = pow(max(dot(R, FrontStrip), 0.0), SharpExp) * 0.55;
+	float SpecRim = pow(max(dot(R, LeftRim), 0.0), SharpExp * 0.7) * 0.48;
+
+	vec3 EnvColor = vec3(1.0, 0.97, 0.94) * (SpecTop + SpecFront) + vec3(0.62, 0.78, 1.0) * SpecRim;
+	return Fresnel * EnvColor * (1.15 - Roughness * 0.75);
+}
+
 void main()
 {
 	vec3 N = normalize(vNormal);
 	vec3 L = normalize(uLightDir);
 	vec3 V = normalize(uCameraPos - vWorldPos);
 	vec3 H = normalize(L + V);
+
+	// RGB 底部漫射光晕（vColor.rgb == 0）：纯发光叠加，不参与表面漫反射
+	if(vKeyIndex >= 0 && vKeyIndex < 128 && dot(vColor.rgb, vec3(1.0)) < 0.005)
+	{
+		vec4 KeyRgba = uKeyColor[vKeyIndex];
+		vec3 LinearKey = pow(max(KeyRgba.rgb, vec3(0.0)), vec3(2.2));
+		vec3 Glow = LinearKey * (KeyRgba.a * uKeyBrightness * 1.25);
+		vec3 MappedGlow = AcesFilm(Glow * max(uExposure, 0.01));
+		FragClr = vec4(pow(MappedGlow, vec3(1.0 / 2.2)), vColor.a);
+		return;
+	}
 
 	vec3 Albedo = pow(max(vColor.rgb, vec3(0.0)), vec3(2.2));
 	if(uUseAtlas != 0)
@@ -44,23 +77,80 @@ void main()
 		Albedo = mix(Albedo, Legend, AtlasSample.a);
 	}
 
-	float NdotL = max(dot(N, L), 0.0);
-	vec3 Ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5) * 0.55;
-	vec3 Diffuse = uLightColor * NdotL;
-	float Spec = pow(max(dot(N, H), 0.0), 48.0) * 0.35 * step(0.005, dot(vColor.rgb, vec3(1.0)));
+	// 按材质 ID 解析金属度与粗糙度
+	float Metalness = 0.04;
+	float Roughness = 0.58;
+	float DiffuserGlow = 0.0;
+	if(vKeyIndex == -1) // MAT_CNC_CASE
+	{
+		Metalness = 0.86;
+		Roughness = 0.24;
+	}
+	else if(vKeyIndex == -2) // MAT_BRASS
+	{
+		Metalness = 0.94;
+		Roughness = 0.18;
+	}
+	else if(vKeyIndex == -3) // MAT_MATTE_RUBBER
+	{
+		Metalness = 0.02;
+		Roughness = 0.88;
+	}
+	else if(vKeyIndex == -4) // MAT_DIFFUSER
+	{
+		Metalness = 0.05;
+		Roughness = 0.32;
+		DiffuserGlow = 0.85;
+	}
+	else if(vKeyIndex == -5) // MAT_PLATE
+	{
+		Metalness = 0.74;
+		Roughness = 0.30;
+	}
+	else if(vKeyIndex == -6) // MAT_DESK_MAT
+	{
+		Metalness = 0.0;
+		Roughness = 0.96;
+	}
 
-	vec3 Emissive = vec3(0.0);
+	vec3 F0 = mix(vec3(0.04), Albedo, Metalness);
+	vec3 DiffuseAlbedo = Albedo * (1.0 - Metalness * 0.78);
+
+	float NdotL = max(dot(N, L), 0.0);
+	vec3 RimDir = normalize(vec3(-0.72, 0.45, -0.52));
+	vec3 FillDir = normalize(vec3(0.75, 0.36, 0.54));
+	float RimDiff = max(dot(N, RimDir), 0.0) * 0.28;
+	float FillDiff = max(dot(N, FillDir), 0.0) * 0.22;
+
+	vec3 Ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5) * 0.48;
+	vec3 Diffuse = uLightColor * NdotL + vec3(0.55, 0.72, 1.0) * RimDiff + vec3(1.0, 0.90, 0.78) * FillDiff;
+
+	float SpecExp = mix(96.0, 12.0, Roughness);
+	float SpecNorm = (SpecExp + 8.0) * 0.032;
+	float NdotH = max(dot(N, H), 0.0);
+	vec3 DirectSpec = F0 * (pow(NdotH, SpecExp) * SpecNorm * NdotL) * uLightColor;
+	vec3 StudioSpec = StudioSoftboxReflect(N, V, Roughness, F0);
+	if(vKeyIndex == -6)
+	{
+		DirectSpec = vec3(0.0);
+		StudioSpec = vec3(0.0);
+	}
+
+	vec3 Emissive = Albedo * DiffuserGlow;
 	if(vKeyIndex >= 0 && vKeyIndex < 128)
 	{
 		vec4 KeyRgba = uKeyColor[vKeyIndex];
-		Emissive = KeyRgba.rgb * (KeyRgba.a * uKeyBrightness);
+		vec3 LinearKey = pow(max(KeyRgba.rgb, vec3(0.0)), vec3(2.2));
+		// 仅保留克制的键帽表面物理反光染色，杜绝把不透明 PBT 键帽烤成霓虹灯管
+		float BounceScale = uUseAtlas != 0 ? 0.055 : 0.022;
+		Emissive += LinearKey * (KeyRgba.a * uKeyBrightness * BounceScale);
 		if(vKeyIndex == uSelectedKey)
-			Emissive += vec3(0.18, 0.28, 0.45);
+			Emissive += vec3(0.05, 0.04, 0.015);
 		else if(vKeyIndex == uHoverKey)
-			Emissive += vec3(0.10, 0.12, 0.16);
+			Emissive += vec3(0.035, 0.04, 0.05);
 	}
 
-	vec3 LinearColor = Albedo * (Ambient + Diffuse) + vec3(Spec) + Emissive;
+	vec3 LinearColor = DiffuseAlbedo * (Ambient + Diffuse) + DirectSpec + StudioSpec + Emissive;
 	vec3 Mapped = AcesFilm(LinearColor * max(uExposure, 0.01));
 	vec3 Srgb = pow(Mapped, vec3(1.0 / 2.2));
 	FragClr = vec4(Srgb, vColor.a);

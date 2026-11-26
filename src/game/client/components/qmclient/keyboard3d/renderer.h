@@ -15,6 +15,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <vector>
+
+class IStorage;
 
 namespace qm_keyboard3d
 {
@@ -34,6 +37,7 @@ namespace qm_keyboard3d
 	class CKeyboard3DRenderer
 	{
 	public:
+		void SetStorage(IStorage *pStorage);
 		void Release(IGraphics *pGraphics);
 
 		void SetModel(EKeyboardModelId ModelId);
@@ -118,12 +122,19 @@ namespace qm_keyboard3d
 		IGraphics::CTextureHandle m_AtlasTexture;
 		int m_TargetWidth = 0;
 		int m_TargetHeight = 0;
+		int m_DeskMeshId = -1;
 		int m_CaseMeshId = -1;
+		int m_PcbMeshId = -1;
+		int m_PlateMeshId = -1;
+		int m_SwitchMeshId = -1;
 		int m_DiffuserMeshId = -1;
 		int m_SkirtMeshId = -1;
 		int m_TopMeshId = -1;
 		int m_HaloMeshId = -1;
 		uint32_t m_GraphicsResetVersion = 0;
+		IStorage *m_pStorage = nullptr;
+		bool m_FontLoadedAttempted = false;
+		std::vector<uint8_t> m_vAtlasFontBytes;
 
 		bool m_CameraInitialized = false;
 		float m_CamYaw = 0.48f;
