@@ -22,6 +22,7 @@ class CGLSLMediaIslandSdfProgram;
 class CGLSLRoundedRectSdfProgram;
 class CGLSLProceduralRingProgram;
 class CGLSLGaussianBlurProgram;
+class CGLSLRender3DProgram;
 
 #define MAX_STREAM_BUFFER_COUNT 10
 
@@ -64,6 +65,17 @@ protected:
 	bool m_ProceduralRingProgramValid = false;
 	CGLSLGaussianBlurProgram *m_pGaussianBlurProgram = nullptr;
 	bool m_GaussianBlurProgramValid = false;
+	CGLSLRender3DProgram *m_pRender3DProgram = nullptr;
+	bool m_Render3DProgramValid = false;
+	bool m_In3DPass = false;
+
+	struct SMesh3DGl
+	{
+		TWGLuint m_Vao = 0;
+		TWGLuint m_Vbo = 0;
+		int m_VertexCount = 0;
+	};
+	std::vector<SMesh3DGl> m_vMeshes3D;
 
 	TWGLuint m_LastProgramId = 0;
 
@@ -135,6 +147,11 @@ protected:
 	void Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand) override;
 	void Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand) override;
 	void Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand) override;
+	void Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand) override;
+	void Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand) override;
+	void Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand) override;
+	void Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand) override;
+	void Cmd_End3D(const CCommandBuffer::SCommand_End3D *pCommand) override;
 	void Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand) override;
 	void Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand) override;
 	void Cmd_RenderTarget_CaptureBackbuffer(const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *pCommand) override;

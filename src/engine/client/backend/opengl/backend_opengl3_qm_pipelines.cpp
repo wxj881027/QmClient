@@ -35,6 +35,9 @@ void CCommandProcessorFragment_OpenGL3_3::AllocateQmPrograms()
 	m_ProceduralRingProgramValid = false;
 	m_pGaussianBlurProgram = new CGLSLGaussianBlurProgram;
 	m_GaussianBlurProgramValid = false;
+	m_pRender3DProgram = new CGLSLRender3DProgram;
+	m_Render3DProgramValid = false;
+	m_In3DPass = false;
 }
 
 void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pCommand, CGLSLCompiler &ShaderCompiler, int ShaderMajor, int ShaderMinor, int ShaderPatch)
@@ -156,6 +159,44 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 		}
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = pCommand->m_pCapabilities->m_RenderTargets && m_GaussianBlurProgramValid;
 	}
+#ifndef BACKEND_AS_OPENGL_ES
+	{
+		CGLSL VertexShader;
+		CGLSL FragmentShader;
+		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
+		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/prim3d_lit.vert", GL_VERTEX_SHADER);
+		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/prim3d_lit.frag", GL_FRAGMENT_SHADER);
+		ShaderCompiler.ClearDefines();
+
+		const bool Linked = AttachProgramStages(*m_pRender3DProgram, VertexShader, FragmentShader) && m_pRender3DProgram->LinkProgram();
+		if(Linked)
+		{
+			UseProgram(m_pRender3DProgram);
+			m_pRender3DProgram->m_LocViewProj = m_pRender3DProgram->GetUniformLoc("uViewProj");
+			m_pRender3DProgram->m_LocModel = m_pRender3DProgram->GetUniformLoc("uModel");
+			m_pRender3DProgram->m_LocPressScale = m_pRender3DProgram->GetUniformLoc("uPressScale");
+			m_pRender3DProgram->m_LocKeyPress = m_pRender3DProgram->GetUniformLoc("uKeyPress[0]");
+			m_pRender3DProgram->m_LocCameraPos = m_pRender3DProgram->GetUniformLoc("uCameraPos");
+			m_pRender3DProgram->m_LocLightDir = m_pRender3DProgram->GetUniformLoc("uLightDir");
+			m_pRender3DProgram->m_LocLightColor = m_pRender3DProgram->GetUniformLoc("uLightColor");
+			m_pRender3DProgram->m_LocSkyColor = m_pRender3DProgram->GetUniformLoc("uSkyColor");
+			m_pRender3DProgram->m_LocGroundColor = m_pRender3DProgram->GetUniformLoc("uGroundColor");
+			m_pRender3DProgram->m_LocExposure = m_pRender3DProgram->GetUniformLoc("uExposure");
+			m_pRender3DProgram->m_LocKeyBrightness = m_pRender3DProgram->GetUniformLoc("uKeyBrightness");
+			m_pRender3DProgram->m_LocHoverKey = m_pRender3DProgram->GetUniformLoc("uHoverKey");
+			m_pRender3DProgram->m_LocSelectedKey = m_pRender3DProgram->GetUniformLoc("uSelectedKey");
+			m_pRender3DProgram->m_LocUseAtlas = m_pRender3DProgram->GetUniformLoc("uUseAtlas");
+			m_pRender3DProgram->m_LocAtlas = m_pRender3DProgram->GetUniformLoc("uAtlas");
+			m_pRender3DProgram->m_LocKeyColor = m_pRender3DProgram->GetUniformLoc("uKeyColor[0]");
+			m_Render3DProgramValid = m_pRender3DProgram->m_LocViewProj >= 0 && m_pRender3DProgram->m_LocModel >= 0;
+			if(m_Render3DProgramValid && m_pRender3DProgram->m_LocAtlas >= 0)
+				m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocAtlas, 0);
+		}
+		pCommand->m_pCapabilities->m_Render3D.store(m_Render3DProgramValid, std::memory_order_release);
+	}
+#else
+	pCommand->m_pCapabilities->m_Render3D.store(false, std::memory_order_release);
+#endif
 	GLint BackbufferSamples = 0;
 	GLint RedBits = 0;
 	GLint GreenBits = 0;
@@ -187,6 +228,18 @@ void CCommandProcessorFragment_OpenGL3_3::FreeQmPrograms()
 	delete m_pGaussianBlurProgram;
 	m_pGaussianBlurProgram = nullptr;
 	m_GaussianBlurProgramValid = false;
+	delete m_pRender3DProgram;
+	m_pRender3DProgram = nullptr;
+	m_Render3DProgramValid = false;
+	m_In3DPass = false;
+	for(SMesh3DGl &Mesh : m_vMeshes3D)
+	{
+		if(Mesh.m_Vao != 0)
+			glDeleteVertexArrays(1, &Mesh.m_Vao);
+		if(Mesh.m_Vbo != 0)
+			glDeleteBuffers(1, &Mesh.m_Vbo);
+	}
+	m_vMeshes3D.clear();
 }
 
 void CCommandProcessorFragment_OpenGL3_3::BindRenderTargetTexture(TWGLuint Texture)
@@ -315,6 +368,241 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 	}
 	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
 	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand)
+{
+	GL_SVertex3D *pVertices = pCommand->m_pVertices;
+	auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pVertices, pCommand->m_DeletePointer);
+	if(pCommand->m_MeshId < 0 || pVertices == nullptr || pCommand->m_VertexCount <= 0)
+		return;
+
+	const size_t MeshIndex = static_cast<size_t>(pCommand->m_MeshId);
+	if(MeshIndex >= m_vMeshes3D.size())
+		m_vMeshes3D.resize(MeshIndex + 1);
+
+	SMesh3DGl &Slot = m_vMeshes3D[MeshIndex];
+	if(Slot.m_Vao != 0)
+	{
+		glDeleteVertexArrays(1, &Slot.m_Vao);
+		Slot.m_Vao = 0;
+	}
+	if(Slot.m_Vbo != 0)
+	{
+		glDeleteBuffers(1, &Slot.m_Vbo);
+		Slot.m_Vbo = 0;
+	}
+	Slot.m_VertexCount = 0;
+
+	GLint PreviousVao = 0;
+	GLint PreviousVbo = 0;
+	glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &PreviousVao);
+	glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &PreviousVbo);
+
+	TWGLuint Vao = 0;
+	TWGLuint Vbo = 0;
+	glGenVertexArrays(1, &Vao);
+	glGenBuffers(1, &Vbo);
+	if(Vao == 0 || Vbo == 0)
+	{
+		if(Vao != 0)
+			glDeleteVertexArrays(1, &Vao);
+		if(Vbo != 0)
+			glDeleteBuffers(1, &Vbo);
+		glBindVertexArray(PreviousVao);
+		glBindBuffer(GL_ARRAY_BUFFER, PreviousVbo);
+		return;
+	}
+
+	glBindVertexArray(Vao);
+	glBindBuffer(GL_ARRAY_BUFFER, Vbo);
+	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(pCommand->m_VertexCount) * sizeof(GL_SVertex3D), pVertices, GL_STATIC_DRAW);
+
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(GL_SVertex3D), reinterpret_cast<const void *>(offsetof(GL_SVertex3D, m_Pos)));
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(GL_SVertex3D), reinterpret_cast<const void *>(offsetof(GL_SVertex3D, m_Normal)));
+	glEnableVertexAttribArray(2);
+	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(GL_SVertex3D), reinterpret_cast<const void *>(offsetof(GL_SVertex3D, m_Tex)));
+	glEnableVertexAttribArray(3);
+	glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GL_SVertex3D), reinterpret_cast<const void *>(offsetof(GL_SVertex3D, m_Color)));
+	glEnableVertexAttribArray(4);
+	glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(GL_SVertex3D), reinterpret_cast<const void *>(offsetof(GL_SVertex3D, m_KeyIndex)));
+
+	glBindVertexArray(PreviousVao);
+	glBindBuffer(GL_ARRAY_BUFFER, PreviousVbo);
+
+	Slot.m_Vao = Vao;
+	Slot.m_Vbo = Vbo;
+	Slot.m_VertexCount = pCommand->m_VertexCount;
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand)
+{
+	if(pCommand->m_MeshId < 0 || static_cast<size_t>(pCommand->m_MeshId) >= m_vMeshes3D.size())
+		return;
+	SMesh3DGl &Slot = m_vMeshes3D[pCommand->m_MeshId];
+	if(Slot.m_Vao != 0)
+		glDeleteVertexArrays(1, &Slot.m_Vao);
+	if(Slot.m_Vbo != 0)
+		glDeleteBuffers(1, &Slot.m_Vbo);
+	Slot = SMesh3DGl{};
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand)
+{
+	if(!m_Render3DProgramValid || m_pRender3DProgram == nullptr || pCommand->m_pView == nullptr)
+	{
+		m_In3DPass = false;
+		return;
+	}
+
+	m_In3DPass = true;
+	UseProgram(m_pRender3DProgram);
+
+	if(pCommand->m_State.m_ClipEnable)
+	{
+		SetClipRect(pCommand->m_State);
+		glEnable(GL_SCISSOR_TEST);
+		m_LastClipEnable = true;
+	}
+	else if(m_LastClipEnable)
+	{
+		glDisable(GL_SCISSOR_TEST);
+		m_LastClipEnable = false;
+	}
+
+	const CCommandBuffer::S3DViewUniformData &View = *pCommand->m_pView;
+	if(m_pRender3DProgram->m_LocViewProj >= 0)
+		m_pRender3DProgram->SetUniformMat4(m_pRender3DProgram->m_LocViewProj, 1, View.m_aViewProj.data());
+	if(m_pRender3DProgram->m_LocCameraPos >= 0)
+		m_pRender3DProgram->SetUniformVec3(m_pRender3DProgram->m_LocCameraPos, 1, &View.m_CameraPos.x);
+	if(m_pRender3DProgram->m_LocLightDir >= 0)
+		m_pRender3DProgram->SetUniformVec3(m_pRender3DProgram->m_LocLightDir, 1, &View.m_LightDir.x);
+	if(m_pRender3DProgram->m_LocLightColor >= 0)
+		m_pRender3DProgram->SetUniformVec3(m_pRender3DProgram->m_LocLightColor, 1, &View.m_LightColor.x);
+	if(m_pRender3DProgram->m_LocSkyColor >= 0)
+		m_pRender3DProgram->SetUniformVec3(m_pRender3DProgram->m_LocSkyColor, 1, &View.m_SkyColor.x);
+	if(m_pRender3DProgram->m_LocGroundColor >= 0)
+		m_pRender3DProgram->SetUniformVec3(m_pRender3DProgram->m_LocGroundColor, 1, &View.m_GroundColor.x);
+	if(m_pRender3DProgram->m_LocExposure >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocExposure, View.m_Exposure);
+	if(m_pRender3DProgram->m_LocPressScale >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocPressScale, View.m_PressScale);
+	if(m_pRender3DProgram->m_LocKeyBrightness >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocKeyBrightness, View.m_KeyBrightness);
+	if(m_pRender3DProgram->m_LocHoverKey >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocHoverKey, View.m_HoverKey);
+	if(m_pRender3DProgram->m_LocSelectedKey >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocSelectedKey, View.m_SelectedKey);
+	if(m_pRender3DProgram->m_LocKeyPress >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocKeyPress, IGraphics::S3DView::MAX_KEYS, View.m_aKeyPress.data());
+	if(m_pRender3DProgram->m_LocKeyColor >= 0)
+		m_pRender3DProgram->SetUniformVec4(m_pRender3DProgram->m_LocKeyColor, IGraphics::S3DView::MAX_KEYS, reinterpret_cast<const float *>(View.m_aKeyColor.data()));
+
+	const bool HasAtlas = View.m_AtlasTexture >= 0 && static_cast<size_t>(View.m_AtlasTexture) < m_vTextures.size() && m_vTextures[View.m_AtlasTexture].m_Tex != 0;
+	if(m_pRender3DProgram->m_LocUseAtlas >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, HasAtlas ? 1 : 0);
+	if(HasAtlas)
+	{
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, m_vTextures[View.m_AtlasTexture].m_Tex);
+		glBindSampler(0, m_vTextures[View.m_AtlasTexture].m_Sampler);
+	}
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand)
+{
+	if(!m_In3DPass || !m_Render3DProgramValid || m_pRender3DProgram == nullptr)
+		return;
+	if(pCommand->m_MeshId < 0 || static_cast<size_t>(pCommand->m_MeshId) >= m_vMeshes3D.size())
+		return;
+	const SMesh3DGl &Mesh = m_vMeshes3D[pCommand->m_MeshId];
+	if(Mesh.m_Vao == 0 || Mesh.m_VertexCount <= 0)
+		return;
+
+	if(pCommand->m_Options.m_DepthTest)
+		glEnable(GL_DEPTH_TEST);
+	else
+		glDisable(GL_DEPTH_TEST);
+	glDepthMask(pCommand->m_Options.m_DepthWrite ? GL_TRUE : GL_FALSE);
+
+	if(pCommand->m_Options.m_CullBackface)
+	{
+		glEnable(GL_CULL_FACE);
+		glCullFace(GL_BACK);
+		glFrontFace(GL_CCW);
+	}
+	else
+	{
+		glDisable(GL_CULL_FACE);
+	}
+
+	const EBlendMode DesiredBlend = pCommand->m_Options.m_Additive ? EBlendMode::ADDITIVE : EBlendMode::NONE;
+	if(DesiredBlend != m_LastBlendMode)
+	{
+		if(DesiredBlend == EBlendMode::ADDITIVE)
+		{
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		}
+		else
+		{
+			glDisable(GL_BLEND);
+		}
+		m_LastBlendMode = DesiredBlend;
+	}
+
+	if(m_pRender3DProgram->m_LocModel >= 0)
+		m_pRender3DProgram->SetUniformMat4(m_pRender3DProgram->m_LocModel, 1, pCommand->m_Options.m_aModel.data());
+
+	glBindVertexArray(Mesh.m_Vao);
+	glDrawArrays(GL_TRIANGLES, 0, Mesh.m_VertexCount);
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_End3D(const CCommandBuffer::SCommand_End3D *pCommand)
+{
+	m_In3DPass = false;
+	// 强制恢复 2D UI 管线的不变量：禁止深度测试、深度写入和面剔除泄漏到后续 UI。
+	glDisable(GL_DEPTH_TEST);
+	glDepthMask(GL_FALSE);
+	glDisable(GL_CULL_FACE);
+	glBindVertexArray(0);
+
+	if(pCommand->m_State.m_BlendMode != m_LastBlendMode)
+	{
+		switch(pCommand->m_State.m_BlendMode)
+		{
+		case EBlendMode::NONE:
+			glDisable(GL_BLEND);
+			break;
+		case EBlendMode::ALPHA:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			break;
+		case EBlendMode::ADDITIVE:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			break;
+		default:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			break;
+		}
+		m_LastBlendMode = pCommand->m_State.m_BlendMode;
+	}
+
+	if(pCommand->m_State.m_ClipEnable)
+	{
+		SetClipRect(pCommand->m_State);
+		glEnable(GL_SCISSOR_TEST);
+		m_LastClipEnable = true;
+	}
+	else if(m_LastClipEnable)
+	{
+		glDisable(GL_SCISSOR_TEST);
+		m_LastClipEnable = false;
+	}
 }
 
 void CCommandProcessorFragment_OpenGL3_3::DestroyBackbufferCaptureResolveTarget()

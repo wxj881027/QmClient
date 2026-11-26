@@ -163,6 +163,15 @@ struct GL_SVertexTex3DStream
 	GL_STexCoord3D m_Tex;
 };
 
+struct GL_SVertex3D
+{
+	vec3 m_Pos;
+	vec3 m_Normal;
+	vec2 m_Tex;
+	GL_SColor m_Color;
+	float m_KeyIndex = -1.0f;
+};
+
 static constexpr size_t gs_GraphicsMaxQuadsRenderCount = 256;
 static constexpr size_t gs_GraphicsMaxParticlesRenderCount = 512;
 
@@ -717,6 +726,14 @@ public:
 		(void)SampleCount;
 		return CreateRenderTarget(Width, Height);
 	}
+	// 创建带深度附件的离屏目标（供 3D 渲染通道使用）；不支持时返回无效句柄。
+	virtual CRenderTargetHandle CreateRenderTargetWithDepth(int Width, int Height, int SampleCount = 1)
+	{
+		(void)Width;
+		(void)Height;
+		(void)SampleCount;
+		return CRenderTargetHandle();
+	}
 	virtual void DestroyRenderTarget(CRenderTargetHandle *pTarget) = 0;
 	virtual bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) = 0;
 	virtual void EndRenderTarget() = 0;
@@ -869,6 +886,64 @@ public:
 	virtual void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) = 0;
 	// 绘制不依赖图集的解析环形扇区。
 	virtual void RenderProceduralRing(const SProceduralRingParams &Params) = 0;
+
+	// 实时 3D 几何渲染通道（阶段 0–7 逐步打通 GL3 / Metal / Vulkan）
+	struct S3DView
+	{
+		static constexpr int MAX_KEYS = 128;
+		std::array<float, 16> m_aViewProj = {
+			1.0f, 0.0f, 0.0f, 0.0f,
+			0.0f, 1.0f, 0.0f, 0.0f,
+			0.0f, 0.0f, 1.0f, 0.0f,
+			0.0f, 0.0f, 0.0f, 1.0f};
+		vec3 m_CameraPos = vec3(0.0f, 0.0f, 1.0f);
+		vec3 m_LightDir = vec3(0.4f, 0.8f, 0.5f);
+		vec3 m_LightColor = vec3(1.0f, 0.98f, 0.95f);
+		vec3 m_SkyColor = vec3(0.55f, 0.62f, 0.72f);
+		vec3 m_GroundColor = vec3(0.18f, 0.18f, 0.22f);
+		float m_Exposure = 1.0f;
+		float m_PressScale = 1.0f;
+		float m_KeyBrightness = 1.0f;
+		int m_HoverKey = -1;
+		int m_SelectedKey = -1;
+		CTextureHandle m_AtlasTexture;
+		int m_KeyCount = 0;
+		std::array<float, MAX_KEYS> m_aKeyPress{};
+		std::array<vec4, MAX_KEYS> m_aKeyColor{};
+	};
+
+	struct S3DMeshDrawOptions
+	{
+		std::array<float, 16> m_aModel = {
+			1.0f, 0.0f, 0.0f, 0.0f,
+			0.0f, 1.0f, 0.0f, 0.0f,
+			0.0f, 0.0f, 1.0f, 0.0f,
+			0.0f, 0.0f, 0.0f, 1.0f};
+		bool m_DepthTest = true;
+		bool m_DepthWrite = true;
+		bool m_Additive = false;
+		bool m_CullBackface = true;
+	};
+
+	virtual bool HasRender3D() { return false; }
+	virtual int CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices)
+	{
+		(void)pVertices;
+		(void)NumVertices;
+		return -1;
+	}
+	virtual void DeleteMesh3D(int MeshId) { (void)MeshId; }
+	virtual bool Begin3D(const S3DView &View)
+	{
+		(void)View;
+		return false;
+	}
+	virtual void DrawMesh3D(int MeshId, const S3DMeshDrawOptions &Options = S3DMeshDrawOptions())
+	{
+		(void)MeshId;
+		(void)Options;
+	}
+	virtual void End3D() {}
 
 	// opengl 3.3 functions
 

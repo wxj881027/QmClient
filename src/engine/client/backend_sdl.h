@@ -186,7 +186,9 @@ struct SBackendCapabilities
 	// 圆角容器采样纹理的能力由后端发布。
 	std::atomic<bool> m_RoundedRectSdfTexture{false};
 	std::atomic<bool> m_ProceduralRing{false};
+	std::atomic<bool> m_Render3D{false};
 	bool m_RenderTargets = false;
+	bool m_RenderTargetDepth = false;
 	bool m_RenderTargetGaussianBlur = false;
 	bool m_BackbufferCapture = false;
 	bool m_RenderTargetMSAA = false;
@@ -228,7 +230,9 @@ struct SBackendCapabilities
 		m_RoundedRectSdf.store(false, std::memory_order_release);
 		m_RoundedRectSdfTexture.store(false, std::memory_order_release);
 		m_ProceduralRing.store(false, std::memory_order_relaxed);
+		m_Render3D.store(false, std::memory_order_release);
 		m_RenderTargets = false;
+		m_RenderTargetDepth = false;
 		m_RenderTargetGaussianBlur = false;
 		m_BackbufferCapture = false;
 		m_RenderTargetMSAA = false;
@@ -410,6 +414,8 @@ public:
 	bool HasRoundedRectSdf() override { return m_Capabilities.m_RoundedRectSdf.load(std::memory_order_acquire); }
 	bool HasRoundedRectSdfTexture() override { return m_Capabilities.m_RoundedRectSdfTexture.load(std::memory_order_acquire); }
 	bool HasProceduralRing() override { return m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire); }
+	bool HasRender3D() override { return m_Capabilities.m_Render3D.load(std::memory_order_acquire); }
+	bool HasRenderTargetDepth() override { return m_Capabilities.m_RenderTargetDepth; }
 	bool UseTrianglesAsQuad() override { return m_Capabilities.m_TrianglesAsQuads; }
 	bool HasTileBuffering() override { return m_Capabilities.m_TileBuffering; }
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }

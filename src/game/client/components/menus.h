@@ -3527,6 +3527,7 @@ private:
 	// 绑定一览点一行时，把焦点交给键盘卡片的这个键（Key+Modifier）。
 	void FocusBindKey(int Key, int Modifier);
 	void RenderSettingsQmClientBindCard(CUIRect &Content, bool ReadOnly);
+	void ReleaseBindKeyboard3DPreview();
 	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly);
 	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly);
 	static CUi::EPopupMenuFunctionResult PopupQmBindCommands(void *pContext, CUIRect View, bool Active);

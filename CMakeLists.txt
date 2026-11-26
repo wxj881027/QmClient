@@ -2293,6 +2293,8 @@ set(EXPECTED_DATA
   shader/pipeline.vert
   shader/prim.frag
   shader/prim.vert
+  shader/prim3d_lit.frag
+  shader/prim3d_lit.vert
   shader/primex.frag
   shader/primex.vert
   shader/quad.frag
@@ -3728,6 +3730,10 @@ if(CLIENT)
     components/qmclient/bind_mouse_diagram.h
     components/qmclient/bind_overview.h
     components/qmclient/bind_settings.cpp
+    components/qmclient/keyboard3d/math3d.h
+    components/qmclient/keyboard3d/preview.cpp
+    components/qmclient/keyboard3d/preview.h
+    components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
     components/qmclient/bind_workshop_ui.cpp
@@ -5603,6 +5609,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_editor_console_test.cpp
     src/test/unit/qmclient/client/qm_bind_editor_test.cpp
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp

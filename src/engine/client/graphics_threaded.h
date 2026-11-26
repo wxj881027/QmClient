@@ -205,6 +205,11 @@ public:
 		CMD_RENDER_MEDIA_ISLAND_SDF,
 		CMD_RENDER_ROUNDED_RECT_SDF,
 		CMD_RENDER_PROCEDURAL_RING,
+		CMD_CREATE_MESH_3D,
+		CMD_DELETE_MESH_3D,
+		CMD_BEGIN_3D,
+		CMD_DRAW_MESH_3D,
+		CMD_END_3D,
 
 		CMD_COUNT,
 	};
@@ -311,6 +316,65 @@ public:
 		SVertex *m_pVertices = nullptr;
 	};
 
+	struct SCommand_CreateMesh3D : public SCommand_Upload
+	{
+		SCommand_CreateMesh3D() :
+			SCommand_Upload(CMD_CREATE_MESH_3D) {}
+		int m_MeshId = -1;
+		int m_VertexCount = 0;
+		bool m_DeletePointer = false;
+		mutable GL_SVertex3D *m_pVertices = nullptr;
+	};
+
+	struct SCommand_DeleteMesh3D : public SCommand
+	{
+		SCommand_DeleteMesh3D() :
+			SCommand(CMD_DELETE_MESH_3D) {}
+		int m_MeshId = -1;
+	};
+
+	struct S3DViewUniformData
+	{
+		std::array<float, 16> m_aViewProj{};
+		vec3 m_CameraPos{};
+		vec3 m_LightDir{};
+		vec3 m_LightColor{};
+		vec3 m_SkyColor{};
+		vec3 m_GroundColor{};
+		float m_Exposure = 1.0f;
+		float m_PressScale = 1.0f;
+		float m_KeyBrightness = 1.0f;
+		int m_HoverKey = -1;
+		int m_SelectedKey = -1;
+		int m_AtlasTexture = -1;
+		int m_KeyCount = 0;
+		std::array<float, IGraphics::S3DView::MAX_KEYS> m_aKeyPress{};
+		std::array<vec4, IGraphics::S3DView::MAX_KEYS> m_aKeyColor{};
+	};
+
+	struct SCommand_Begin3D : public SCommand
+	{
+		SCommand_Begin3D() :
+			SCommand(CMD_BEGIN_3D) {}
+		SState m_State;
+		S3DViewUniformData *m_pView = nullptr;
+	};
+
+	struct SCommand_DrawMesh3D : public SCommand
+	{
+		SCommand_DrawMesh3D() :
+			SCommand(CMD_DRAW_MESH_3D) {}
+		int m_MeshId = -1;
+		IGraphics::S3DMeshDrawOptions m_Options{};
+	};
+
+	struct SCommand_End3D : public SCommand
+	{
+		SCommand_End3D() :
+			SCommand(CMD_END_3D) {}
+		SState m_State;
+	};
+
 	struct SCommand_RenderTex3D : public SCommand
 	{
 		SCommand_RenderTex3D() :
@@ -329,6 +393,7 @@ public:
 		int m_Width = 0;
 		int m_Height = 0;
 		int m_SampleCount = 1;
+		bool m_WithDepth = false;
 	};
 
 	struct SCommand_RenderTarget_Destroy : public SCommand
@@ -933,6 +998,13 @@ public:
 					ReleaseData(pUpload->m_pUploadData);
 				break;
 			}
+			case CMD_CREATE_MESH_3D:
+			{
+				const auto *pUpload = static_cast<const SCommand_CreateMesh3D *>(pCommand);
+				if(pUpload->m_DeletePointer)
+					ReleaseData(pUpload->m_pVertices);
+				break;
+			}
 			default: break;
 			}
 		}
@@ -1074,6 +1146,8 @@ public:
 	virtual bool HasRoundedRectSdf() { return false; }
 	virtual bool HasRoundedRectSdfTexture() { return false; }
 	virtual bool HasProceduralRing() { return false; }
+	virtual bool HasRender3D() { return false; }
+	virtual bool HasRenderTargetDepth() { return false; }
 	virtual bool UseTrianglesAsQuad() { return false; }
 	virtual bool HasTileBuffering() { return false; }
 	virtual bool HasQuadBuffering() { return false; }
@@ -1256,6 +1330,8 @@ class CGraphics_Threaded : public IEngineGraphics
 	CBufferContainerPool<> m_BufferContainers;
 
 	CBufferObjectPool<> m_BufferObjects;
+	CBufferObjectPool<> m_Meshes3D;
+	bool m_In3DPass = false;
 
 	struct SQuadContainer
 	{
@@ -1327,6 +1403,7 @@ class CGraphics_Threaded : public IEngineGraphics
 
 	void KickCommandBuffer();
 	void FlushPendingBufferObjectDeletes();
+	void FlushPendingMesh3DDeletes();
 
 	void AddBackEndWarningIfExists();
 
@@ -1403,6 +1480,8 @@ public:
 	const char *RenderTargetSupportReason() const override;
 	CRenderTargetHandle CreateRenderTarget(int Width, int Height) override;
 	CRenderTargetHandle CreateRenderTarget(int Width, int Height, int SampleCount) override;
+	CRenderTargetHandle CreateRenderTargetWithDepth(int Width, int Height, int SampleCount = 1) override;
+	CRenderTargetHandle CreateRenderTargetInternal(int Width, int Height, int SampleCount, bool WithDepth);
 	void DestroyRenderTarget(CRenderTargetHandle *pTarget) override;
 	bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) override;
 	void EndRenderTarget() override;
@@ -1712,6 +1791,11 @@ public:
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;
 	void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) override;
 	void RenderProceduralRing(const IGraphics::SProceduralRingParams &Params) override;
+	int CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices) override;
+	void DeleteMesh3D(int MeshId) override;
+	bool Begin3D(const IGraphics::S3DView &View) override;
+	void DrawMesh3D(int MeshId, const IGraphics::S3DMeshDrawOptions &Options = IGraphics::S3DMeshDrawOptions()) override;
+	void End3D() override;
 
 	// modern GL functions
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override;
@@ -1797,6 +1881,7 @@ public:
 	bool HasRoundedRectSdf() override { return m_pBackend->HasRoundedRectSdf(); }
 	bool HasRoundedRectSdfTexture() override { return m_pBackend->HasRoundedRectSdfTexture(); }
 	bool HasProceduralRing() override { return m_pBackend->HasProceduralRing(); }
+	bool HasRender3D() override { return m_pBackend != nullptr && m_pBackend->HasRender3D(); }
 	bool IsTileBufferingEnabled() override { return m_GLTileBufferingEnabled; }
 	bool IsQuadBufferingEnabled() override { return m_GLQuadBufferingEnabled; }
 	bool IsTextBufferingEnabled() override { return m_GLTextBufferingEnabled; }

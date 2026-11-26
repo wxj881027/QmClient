@@ -7,6 +7,7 @@
 #include <game/client/QmUi/SettingsCardDeck.h>
 #include <game/client/QmUi/SettingsContentColumns.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -18,6 +19,7 @@
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_mouse_diagram.h>
+#include <game/client/components/qmclient/keyboard3d/preview.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/localization.h>
@@ -194,6 +196,12 @@ namespace
 	// 就能把具体那颗键再滚一次；渲染结束立刻清空，搜索页等其它入口复用这张卡时
 	// 不会拿别的页面的滚动区去滚。
 	CScrollRegion *g_pBindDeckScrollRegion = nullptr;
+	qm_keyboard3d::CKeyboard3DPreview g_BindKeyboard3DPreview;
+}
+
+void CMenus::ReleaseBindKeyboard3DPreview()
+{
+	g_BindKeyboard3DPreview.Release(Graphics());
 }
 
 void CMenus::FocusBindKey(int Key, int Modifier)
@@ -700,6 +708,35 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 		if(Flow.Control("bind-mouse-diagram", qm_bind_mouse::DiagramHeight(LineHeight), MouseBlock))
 			RenderMouseDiagram(MouseBlock);
 		Flow.Space(LineSpacing);
+		CUIRect PreviewToggleRow;
+		if(Flow.Control("bind-3d-preview-toggle", LineHeight, PreviewToggleRow, LineSpacing))
+		{
+			if(DoSettingsButton_CheckBox(SETTINGS_CONTROLS, -1, -1, &g_Config.m_QmKeyboard3dMode, "bind-3d-preview", Localize("3D preview"), g_Config.m_QmKeyboard3dMode, &PreviewToggleRow, SLabelProperties{}, !ReadOnly, BodySize) && !ReadOnly && Flow.Input())
+				g_Config.m_QmKeyboard3dMode = g_Config.m_QmKeyboard3dMode ? 0 : 1;
+		}
+		static SettingsDependentRows s_PreviewRows;
+		const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+		if(const auto PreviewRows = s_PreviewRows.Reveal(Ui(), Flow, g_Config.m_QmKeyboard3dMode != 0, FrameDt, g_Config.m_QmUiMotionLevel))
+		{
+			Flow.Space(LineSpacing * 0.5f);
+			CUIRect PreviewRect;
+			if(Flow.Control("bind-3d-preview-canvas", LineHeight * 7.5f, PreviewRect))
+			{
+				const bool DrawPreviewContent = !ReadOnly || Ui()->BackgroundRender();
+				if(DrawPreviewContent)
+				{
+					const float PreviewRadius = ui_token::radius::CARD;
+					DrawRoundedSurface(Ui(), PreviewRect, ui_token::color::SURFACE_OVERLAY, ui_token::color::COLOR_TRANSPARENT, PreviewRadius);
+					g_BindKeyboard3DPreview.Render(Graphics(), PreviewRect, ui_token::color::SURFACE_OVERLAY, PreviewRadius, QmEffectiveCornerSmoothing(), (float)g_Config.m_QmUiCornerCurve, QmEffectiveCapsuleSeam(), Ui()->ControlAlphaScale(), FrameDt, g_Config.m_QmUiMotionLevel, !ReadOnly);
+					DrawRoundedSurface(Ui(), PreviewRect, ui_token::color::COLOR_TRANSPARENT, ui_token::color::BORDER_SUBTLE, PreviewRadius, ui_token::feedback::ICON_BORDER_WIDTH);
+				}
+			}
+			Flow.Space(LineSpacing);
+		}
+		else if(!ReadOnly)
+		{
+			g_BindKeyboard3DPreview.Release(Graphics());
+		}
 		if(!ReadOnly)
 			State.m_KeyboardRect = {KeyboardStart.x, KeyboardStart.y, KeyboardStart.w, Left.y - KeyboardStart.y};
 	};

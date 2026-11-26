@@ -406,3 +406,98 @@ TEST(OpenGLRenderTargetResolve, SingleSampleFallbackDoesNotChangeScissorOrCopy)
 	EXPECT_FALSE(ScissorChanged);
 	EXPECT_FALSE(Blitted);
 }
+
+namespace
+{
+	class CDepthOperations : public COperations
+	{
+	public:
+		bool m_FailDepthRenderbuffer = false;
+		int m_DepthRenderbufferCreates = 0;
+		int m_DepthDeletesCount = 0;
+		std::array<TWGLuint, 8> m_aDeletedRenderbuffers{};
+
+		TWGLuint CreateDepthRenderbuffer(int Width, int Height) noexcept override
+		{
+			if(m_FailDepthRenderbuffer)
+				return 0;
+			++m_DepthRenderbufferCreates;
+			const TWGLuint Id = 30u + static_cast<TWGLuint>(m_DepthRenderbufferCreates);
+			m_Bindings.m_Renderbuffer = Id;
+			return Id;
+		}
+
+		void DeleteRenderbuffer(TWGLuint Id) noexcept override
+		{
+			if(m_DepthDeletesCount < static_cast<int>(m_aDeletedRenderbuffers.size()))
+				m_aDeletedRenderbuffers[m_DepthDeletesCount++] = Id;
+			COperations::DeleteRenderbuffer(Id);
+		}
+
+		bool CreateMultisample(STarget &Target, int Samples) noexcept override
+		{
+			const bool Ok = COperations::CreateMultisample(Target, Samples);
+			if(Target.m_HasDepth && Target.m_MultisampleFramebuffer != 0)
+				Target.m_MultisampleDepthRenderbuffer = 30u + static_cast<TWGLuint>(++m_DepthRenderbufferCreates);
+			return Ok;
+		}
+	};
+} // namespace
+
+TEST(OpenGLRenderTargetDepthCreate, AttachesDepthRenderbufferAndReplacesPreviousDepthAttachment)
+{
+	std::vector<STarget> vTargets = {OLD};
+	CDepthOperations Ops;
+
+	ASSERT_TRUE(opengl_render_target::Create(vTargets, 0, 64, 48, Ops, 1, true));
+	EXPECT_TRUE(vTargets[0].m_HasDepth);
+	EXPECT_EQ(vTargets[0].m_DepthRenderbuffer, 31u);
+	EXPECT_EQ(vTargets[0].m_MultisampleDepthRenderbuffer, 0u);
+	EXPECT_EQ(Ops.m_DepthRenderbufferCreates, 1);
+
+	// 当调用前绑定着旧深度 renderbuffer 时，替换后应重映射并释放旧对象。
+	Ops.m_Bindings.m_Renderbuffer = 31u;
+	ASSERT_TRUE(opengl_render_target::Create(vTargets, 0, 128, 96, Ops, 1, true));
+	EXPECT_EQ(vTargets[0].m_DepthRenderbuffer, 32u);
+	EXPECT_EQ(Ops.m_Bindings.m_Renderbuffer, 32u);
+	ASSERT_EQ(Ops.m_RenderbufferDeletes, 1);
+	EXPECT_EQ(Ops.m_LastDeletedRenderbuffer, 31u);
+}
+
+TEST(OpenGLRenderTargetDepthCreate, RollsBackCandidateTextureAndDepthOnFailure)
+{
+	std::vector<STarget> vTargets = {OLD};
+	CDepthOperations Ops;
+	Ops.m_FailDepthRenderbuffer = true;
+	EXPECT_FALSE(opengl_render_target::Create(vTargets, 0, 64, 48, Ops, 1, true));
+	EXPECT_EQ(vTargets[0].m_Framebuffer, OLD.m_Framebuffer);
+	EXPECT_FALSE(vTargets[0].m_HasDepth);
+	EXPECT_EQ(Ops.m_TextureDeletes, 1);
+	EXPECT_EQ(Ops.m_FramebufferDeletes, 1);
+
+	CDepthOperations IncompleteOps;
+	IncompleteOps.m_Complete = false;
+	EXPECT_FALSE(opengl_render_target::Create(vTargets, 0, 64, 48, IncompleteOps, 1, true));
+	EXPECT_EQ(IncompleteOps.m_RenderbufferDeletes, 1);
+	EXPECT_EQ(IncompleteOps.m_LastDeletedRenderbuffer, 31u);
+	EXPECT_EQ(IncompleteOps.m_TextureDeletes, 1);
+	EXPECT_EQ(IncompleteOps.m_FramebufferDeletes, 1);
+}
+
+TEST(OpenGLRenderTargetDepthCreate, MultisampleDepthFallbackReleasesMultisampleDepthAndKeepsSingleSampleDepth)
+{
+	std::vector<STarget> vTargets = {OLD};
+	CDepthOperations Ops;
+	Ops.m_MultisampleComplete = false;
+
+	ASSERT_TRUE(opengl_render_target::Create(vTargets, 0, 64, 48, Ops, 4, true));
+	EXPECT_EQ(vTargets[0].m_SampleCount, 1);
+	EXPECT_TRUE(vTargets[0].m_HasDepth);
+	EXPECT_EQ(vTargets[0].m_DepthRenderbuffer, 31u);
+	EXPECT_EQ(vTargets[0].m_MultisampleFramebuffer, 0u);
+	EXPECT_EQ(vTargets[0].m_MultisampleRenderbuffer, 0u);
+	EXPECT_EQ(vTargets[0].m_MultisampleDepthRenderbuffer, 0u);
+	// 24 (multisample color) 与 32 (multisample depth) 均应被释放。
+	EXPECT_EQ(Ops.m_RenderbufferDeletes, 2);
+	EXPECT_EQ(Ops.m_LastDeletedRenderbuffer, 32u);
+}

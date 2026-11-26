@@ -7448,6 +7448,7 @@ void CMenus::OnShutdown()
 	ClearSettingsAssetPreviewResources();
 	ClearSettingsTeePreviewCache();
 	ClearSettingsLanguageRowCache();
+	ReleaseBindKeyboard3DPreview();
 	ResetDemoScreenshotPreview();
 	m_ScreenshotManager.ClearThumbnails(Graphics());
 	m_CommunityIcons.Shutdown();
