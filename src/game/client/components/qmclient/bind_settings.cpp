@@ -10,6 +10,7 @@
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -201,6 +202,51 @@ namespace
 	float g_PendingBindWheelDelta = 0.0f;
 	int g_WorkspaceInspectorTab = 0; // 0 = Inspector, 1 = Overview, 2 = RGB
 	int g_SelectedRgbPreset = 0;
+
+	int RenderStudioOptionStrip(
+		CUi *pUi,
+		ITextRender *pTextRender,
+		CTooltips *pTooltips,
+		CButtonContainer *pButtons,
+		const char *const *ppShortLabels,
+		const char *const *ppTooltipLabels,
+		int Count,
+		int CurrentIndex,
+		const CUIRect &Rect,
+		float FontSize,
+		float Scale,
+		bool TriggerOnSame = false)
+	{
+		if(Count <= 0 || Rect.w <= 1.0f || Rect.h <= 1.0f)
+			return -1;
+		DrawRoundedSurface(pUi, Rect, ui_token::color::SURFACE_ELEVATED, ui_token::color::BORDER_SUBTLE, ui_token::radius::BASE, 1.0f);
+		CUIRect Inner = Rect;
+		Inner.Margin(2.0f * Scale, &Inner);
+		const float Gap = 2.0f * Scale;
+		const float ItemW = std::max(8.0f, (Inner.w - Gap * static_cast<float>(Count - 1)) / static_cast<float>(Count));
+		int Selected = -1;
+		for(int i = 0; i < Count; ++i)
+		{
+			CUIRect Item{Inner.x + static_cast<float>(i) * (ItemW + Gap), Inner.y, ItemW, Inner.h};
+			const bool Active = i == CurrentIndex;
+			ui_widget::SButtonSurfaceOptions Opt;
+			Opt.m_Selected = Active;
+			Opt.m_TransparentInactive = true;
+			Opt.m_Radius = std::max(ui_token::radius::TIGHT, ui_token::radius::BASE - 2.0f);
+			const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(pUi), &pButtons[i], Item, Opt);
+			CUiScopedSurfaceText SurfaceText(pTextRender, Fill);
+			SLabelProperties Props;
+			Props.m_MaxWidth = std::max(1.0f, Item.w - 4.0f * Scale);
+			Props.m_EllipsisAtEnd = true;
+			Props.m_MinimumFontSize = std::max(7.5f, FontSize * 0.78f);
+			pUi->DoLabel(&Item, ppShortLabels[i], FontSize, TEXTALIGN_MC, Props);
+			if(ppTooltipLabels != nullptr && ppTooltipLabels[i] != nullptr && ppTooltipLabels[i][0] != '\0')
+				pTooltips->DoToolTip(&pButtons[i], &Item, ppTooltipLabels[i]);
+			if(pUi->DoButtonLogic(&pButtons[i], Active, &Item, BUTTONFLAG_LEFT) && (TriggerOnSame || !Active))
+				Selected = i;
+		}
+		return Selected;
+	}
 }
 
 void CMenus::ReleaseBindKeyboard3DPreview()
@@ -1125,6 +1171,9 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 	if(!m_BindEditorWorkspaceActive)
 		return false;
 
+	if(GameClient()->m_GameConsole.IsActive())
+		return false;
+
 	if(GameClient()->m_KeyBinder.IsActive())
 		return false;
 
@@ -1177,19 +1226,17 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(Screen.w);
 	const float Scale = Metrics.m_UiScale;
 	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	const float Pad = ui_token::spacing::MD * Scale;
-	const float Gap = ui_token::spacing::MD * Scale;
+	const float Gap = ui_token::panel::GAP * Scale;
 	const float HeaderH = 44.0f * Scale;
 	const float LineH = Metrics.m_LineHeight;
 	const float SmallSize = Metrics.m_SmallSize;
 	const float BodySize = Metrics.m_BodySize;
 
-	const ui_widget::SCapsuleTabBarStyle WorkspaceCapsuleStyle = CapsuleTabBarStyleFor(ui_token::color::SURFACE_GLASS);
 	IUiContext Ctx = SettingsUiContext("qm_bind_workspace", Scale);
 
-	// 全屏工作区铺底，彻底覆盖底层界面
-	DrawRoundedSurface(Ui(), Screen, ui_token::color::SURFACE_BACKDROP.WithAlpha(0.96f), ui_token::color::COLOR_TRANSPARENT, 0.0f);
-	Screen.Margin(Pad, &Screen);
+	// 100% 不透明全屏工作区铺底，对标地图编辑器消除任何背景主题或底层透出
+	DrawRoundedSurface(Ui(), Screen, ui_token::color::SURFACE_BACKDROP.WithAlpha(1.0f), ui_token::color::COLOR_TRANSPARENT, 0.0f);
+	Screen.Margin(Gap, &Screen);
 
 	// ==== 1. 顶部工具栏 ====
 	CUIRect HeaderBar, BodyArea;
@@ -1210,15 +1257,17 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	HeaderInner.VSplitLeft(Gap, nullptr, &HeaderInner);
 
 	CUIRect IconRect, TitleRect;
-	HeaderInner.VSplitLeft(HeaderInner.h, &IconRect, &HeaderInner);
+	const float TitleSize = ui_token::font::HEADLINE * Scale;
+	HeaderInner.VSplitLeft(TitleSize * 1.35f, &IconRect, &HeaderInner);
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->TextColor(BindEditorAccent(Ui()));
-	Ui()->DoLabel(&IconRect, FontIcons::FONT_ICON_KEYBOARD, std::min(IconRect.h * 0.72f, BodySize * 1.15f), TEXTALIGN_MC);
+	Ui()->DoLabel(&IconRect, FontIcons::FONT_ICON_KEYBOARD, TitleSize, TEXTALIGN_MC);
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
-	HeaderInner.VSplitLeft(155.0f * Scale, &TitleRect, &HeaderInner);
-	Ui()->DoLabel(&TitleRect, Localize("Bind editor"), Metrics.m_HeadlineSize, TEXTALIGN_ML);
+	HeaderInner.VSplitLeft(ui_token::spacing::XS * Scale, nullptr, &HeaderInner);
+	HeaderInner.VSplitLeft(140.0f * Scale, &TitleRect, &HeaderInner);
+	Ui()->DoLabel(&TitleRect, Localize("Bind editor"), TitleSize, TEXTALIGN_ML);
 
 	// 修饰键切换组（Ctrl / Alt / Shift / Win）
 	static constexpr std::array<const char *, 4> s_apModLabels = {"Ctrl", "Alt", "Shift", "Win"};
@@ -1226,7 +1275,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	for(size_t Idx = 0; Idx < s_apModLabels.size(); ++Idx)
 	{
 		CUIRect ModBtn;
-		HeaderInner.VSplitLeft(52.0f * Scale, &ModBtn, &HeaderInner);
+		HeaderInner.VSplitLeft(50.0f * Scale, &ModBtn, &HeaderInner);
 		const bool Checked = (State.m_ModifierMask & ModifierBit(s_aModIds[Idx])) != 0;
 		ui_widget::SButtonSurfaceOptions Opt;
 		Opt.m_Selected = Checked;
@@ -1243,7 +1292,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		HeaderInner.VSplitLeft(4.0f * Scale, nullptr, &HeaderInner);
 	}
 
-	// 右侧工具：字符模式 + 爆炸分解 + 背光总开关 + 撤销
+	// 右侧工具：撤销 + 爆炸分解 + 背光开关 + 字符模式直选条
 	CUIRect UndoBtnRect;
 	HeaderInner.VSplitRight(HeaderInner.h, &HeaderInner, &UndoBtnRect);
 	{
@@ -1275,17 +1324,37 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	}
 	HeaderInner.VSplitRight(6.0f * Scale, &HeaderInner, nullptr);
 
+	CUIRect BacklightBtnRect;
+	HeaderInner.VSplitRight(64.0f * Scale, &HeaderInner, &BacklightBtnRect);
+	static CButtonContainer s_HeaderBacklightButton;
+	{
+		const bool BacklightOn = g_BindKeyboard3DRenderer.BacklightEnabled();
+		ui_widget::SButtonSurfaceOptions Opt;
+		Opt.m_Selected = BacklightOn;
+		const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), &s_HeaderBacklightButton, BacklightBtnRect, Opt);
+		CUiScopedSurfaceText SurfaceText(TextRender(), Fill);
+		Ui()->DoLabel(&BacklightBtnRect, "RGB", SmallSize, TEXTALIGN_MC);
+		GameClient()->m_Tooltips.DoToolTip(&s_HeaderBacklightButton, &BacklightBtnRect, BacklightOn ? Localize("Backlight: On") : Localize("Backlight: Off"));
+		if(Ui()->DoButtonLogic(&s_HeaderBacklightButton, BacklightOn, &BacklightBtnRect, BUTTONFLAG_LEFT))
+		{
+			g_BindKeyboard3DRenderer.SetBacklightEnabled(!BacklightOn);
+			g_BindKeyboard3DRenderer.RgbProfileMutable().m_Enabled = !BacklightOn;
+		}
+	}
+	HeaderInner.VSplitRight(6.0f * Scale, &HeaderInner, nullptr);
+
 	CUIRect LegendSegRect;
-	HeaderInner.VSplitRight(std::min(210.0f * Scale, HeaderInner.w), &HeaderInner, &LegendSegRect);
+	HeaderInner.VSplitRight(std::min(176.0f * Scale, std::max(90.0f * Scale, HeaderInner.w)), &HeaderInner, &LegendSegRect);
 	{
 		static CButtonContainer s_aLegendBtns[3];
-		const char *apLegendLabels[3] = {
+		const char *apShort[3] = {"Std", "Cfg", "Min"};
+		const char *apFull[3] = {
 			qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::STANDARD),
 			qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::DDNET_CFG),
 			qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::COMPACT),
 		};
 		const int CurLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
-		const int NextLegend = DoSegmentedChoice(s_aLegendBtns, apLegendLabels, 3, CurLegend, LegendSegRect, ui_token::radius::PILL, &WorkspaceCapsuleStyle, SmallSize);
+		const int NextLegend = RenderStudioOptionStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLegendBtns, apShort, apFull, 3, CurLegend, LegendSegRect, SmallSize * 0.9f, Scale);
 		if(NextLegend >= 0 && NextLegend < 3 && NextLegend != CurLegend)
 			g_BindKeyboard3DRenderer.SetLegendMode(static_cast<qm_keyboard3d::ELegendMode>(NextLegend));
 	}
@@ -1396,7 +1465,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
-	// ---- 2B. 底部控制坞（型号切换 + 8色材质球 + 相机视角 + 影棚灯效 + RGB 预设） ----
+	// ---- 2B. 底部控制坞（型号直选条 + 8色材质球 + 相机视角 + 影棚灯效 + RGB 预设） ----
 	DrawRoundedSurface(Ui(), DockCard, ui_token::color::SURFACE_GLASS, ui_token::color::BORDER_SUBTLE, ui_token::radius::CARD, ui_token::feedback::ICON_BORDER_WIDTH);
 	{
 		CUIRect DockInner = DockCard;
@@ -1405,13 +1474,13 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		DockInner.HSplitTop(DockInner.h * 0.5f - 2.0f * Scale, &DockRow1, &DockRow2);
 		DockRow2.HSplitTop(4.0f * Scale, nullptr, &DockRow2);
 
-		// 行 1 左：6 款键盘配列（75% / Numpad / 100% / 60% / 80% / 单手）
+		// 行 1 左：6 款键盘配列（75% / 21 / 100% / 60% / 80% / 单手）
 		CUIRect ModelStrip, SwatchStrip;
-		DockRow1.VSplitLeft(std::min(DockRow1.w * 0.60f, 440.0f * Scale), &ModelStrip, &SwatchStrip);
+		DockRow1.VSplitLeft(std::min(DockRow1.w * 0.52f, 340.0f * Scale), &ModelStrip, &SwatchStrip);
 		SwatchStrip.VSplitLeft(Gap, nullptr, &SwatchStrip);
 		{
 			static CButtonContainer s_aModelBtns[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)];
-			const char *apModelLabels[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
+			const char *apModelShort[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
 				qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pShortLabel,
 				qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::NUMPAD_21).m_pShortLabel,
 				qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104).m_pShortLabel,
@@ -1419,20 +1488,46 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pShortLabel,
 				qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pShortLabel,
 			};
+			const char *apModelFull[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pLabel),
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::NUMPAD_21).m_pLabel),
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104).m_pLabel),
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::COMPACT_60).m_pLabel),
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pLabel),
+				Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pLabel),
+			};
 			const int CurModel = static_cast<int>(g_BindKeyboard3DRenderer.ModelId());
-			const int NextModel = DoSegmentedChoice(s_aModelBtns, apModelLabels, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS), CurModel, ModelStrip, ui_token::radius::BASE, &WorkspaceCapsuleStyle, SmallSize * 0.92f);
+			const int NextModel = RenderStudioOptionStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aModelBtns, apModelShort, apModelFull, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS), CurModel, ModelStrip, SmallSize * 0.88f, Scale);
 			if(NextModel >= 0 && NextModel < static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) && NextModel != CurModel)
 				g_BindKeyboard3DRenderer.SetModel(static_cast<qm_keyboard3d::EKeyboardModelId>(NextModel));
 		}
 
-		// 行 1 右：8 套工业配色材质球
+		// 行 1 右：8 套工业配色材质球 + 当前材质名
 		{
 			static CButtonContainer s_aFinishBtns[static_cast<size_t>(qm_keyboard3d::EMaterialFinishId::NUM_FINISHES)];
-			const float SwatchSize = std::min(DockRow1.h * 0.82f, 28.0f * Scale);
-			const float SwatchGap = 6.0f * Scale;
+			const float SwatchSize = std::min(DockRow1.h * 0.78f, 26.0f * Scale);
+			const float SwatchGap = 5.0f * Scale;
 			const float TotalSwatchesW = SwatchSize * 8.0f + SwatchGap * 7.0f;
-			float Sx = SwatchStrip.x + std::max(0.0f, SwatchStrip.w - TotalSwatchesW);
-			const float Sy = SwatchStrip.y + (SwatchStrip.h - SwatchSize) * 0.5f;
+			CUIRect FinishLabelRect, ChipsRect;
+			if(SwatchStrip.w > TotalSwatchesW + 90.0f * Scale)
+			{
+				SwatchStrip.VSplitRight(TotalSwatchesW, &FinishLabelRect, &ChipsRect);
+				FinishLabelRect.VSplitRight(6.0f * Scale, &FinishLabelRect, nullptr);
+				const auto &CurPalette = qm_keyboard3d::FinishPaletteSpec(g_BindKeyboard3DRenderer.FinishId());
+				TextRender()->TextColor(ui_token::color::TEXT_TIP);
+				SLabelProperties FinishProps;
+				FinishProps.m_MaxWidth = std::max(1.0f, FinishLabelRect.w);
+				FinishProps.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&FinishLabelRect, Localize(CurPalette.m_pName), SmallSize * 0.88f, TEXTALIGN_MR, FinishProps);
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+			}
+			else
+			{
+				ChipsRect = SwatchStrip;
+			}
+
+			float Sx = ChipsRect.x + std::max(0.0f, ChipsRect.w - TotalSwatchesW);
+			const float Sy = ChipsRect.y + (ChipsRect.h - SwatchSize) * 0.5f;
 			for(int Idx = 0; Idx < static_cast<int>(qm_keyboard3d::EMaterialFinishId::NUM_FINISHES); ++Idx)
 			{
 				const auto FinishId = static_cast<qm_keyboard3d::EMaterialFinishId>(Idx);
@@ -1450,7 +1545,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			}
 		}
 
-		// 行 2：相机视角（等轴/俯视/低仰/侧视） + 影棚灯效（商业/暗调/暖光/白棚） + RGB 方案
+		// 行 2：相机视角（等轴/俯视/低仰/侧视） + 影棚灯效（商业/暗调/暖光/白棚） + RGB 预设（全部直选，不折叠）
 		CUIRect CamStrip, LightStrip, RgbStrip;
 		const float ThirdW = (DockRow2.w - 2.0f * Gap) / 3.0f;
 		DockRow2.VSplitLeft(ThirdW, &CamStrip, &LightStrip);
@@ -1459,39 +1554,42 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		RgbStrip.VSplitLeft(Gap, nullptr, &RgbStrip);
 		{
 			static CButtonContainer s_aCamBtns[4];
-			const char *apCamLabels[4] = {
+			const char *apCamShort[4] = {"Iso", "Top", "Front", "Side"};
+			const char *apCamFull[4] = {
 				qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::ISOMETRIC).m_pLabel,
 				qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::TOP).m_pLabel,
 				qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::FRONT).m_pLabel,
 				qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::SIDE).m_pLabel,
 			};
 			const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
-			const int NextCam = DoSegmentedChoice(s_aCamBtns, apCamLabels, 4, CurCam, CamStrip, ui_token::radius::BASE, &WorkspaceCapsuleStyle, SmallSize * 0.88f);
+			const int NextCam = RenderStudioOptionStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamShort, apCamFull, 4, CurCam, CamStrip, SmallSize * 0.85f, Scale, true);
 			if(NextCam >= 0 && NextCam < 4)
 				g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
 		}
 		{
 			static CButtonContainer s_aLightBtns[4];
-			const char *apLightLabels[4] = {
+			const char *apLightShort[4] = {"Studio", "Dark", "Warm", "Day"};
+			const char *apLightFull[4] = {
 				qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::STUDIO).m_pLabel,
 				qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::DRAMATIC).m_pLabel,
 				qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::WARM_DESK).m_pLabel,
 				qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::SOFT_DAY).m_pLabel,
 			};
 			const int CurLight = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
-			const int NextLight = DoSegmentedChoice(s_aLightBtns, apLightLabels, 4, CurLight, LightStrip, ui_token::radius::BASE, &WorkspaceCapsuleStyle, SmallSize * 0.88f);
+			const int NextLight = RenderStudioOptionStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLightBtns, apLightShort, apLightFull, 4, CurLight, LightStrip, SmallSize * 0.85f, Scale);
 			if(NextLight >= 0 && NextLight < 4 && NextLight != CurLight)
 				g_BindKeyboard3DRenderer.SetLightingPreset(static_cast<qm_keyboard3d::EStudioPresetId>(NextLight));
 		}
 		{
 			static CButtonContainer s_aRgbBtns[qm_keyboard3d::NUM_RGB_PRESETS];
-			const char *apRgbLabels[qm_keyboard3d::NUM_RGB_PRESETS] = {
+			const char *apRgbShort[qm_keyboard3d::NUM_RGB_PRESETS] = {"Cyber", "Wave", "Heat", "Pure"};
+			const char *apRgbFull[qm_keyboard3d::NUM_RGB_PRESETS] = {
 				qm_keyboard3d::RgbPresetLabel(0),
 				qm_keyboard3d::RgbPresetLabel(1),
 				qm_keyboard3d::RgbPresetLabel(2),
 				qm_keyboard3d::RgbPresetLabel(3),
 			};
-			const int NextRgb = DoSegmentedChoice(s_aRgbBtns, apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, ui_token::radius::BASE, &WorkspaceCapsuleStyle, SmallSize * 0.88f);
+			const int NextRgb = RenderStudioOptionStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aRgbBtns, apRgbShort, apRgbFull, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, SmallSize * 0.85f, Scale);
 			if(NextRgb >= 0 && NextRgb < qm_keyboard3d::NUM_RGB_PRESETS && NextRgb != g_SelectedRgbPreset)
 			{
 				g_SelectedRgbPreset = NextRgb;
@@ -1512,9 +1610,14 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	{
 		static CButtonContainer s_aInspectorTabs[3];
 		const char *apTabLabels[3] = {Localize("Bind"), Localize("Bind overview"), Localize("RGB")};
-		const int PickedTab = DoSegmentedChoice(s_aInspectorTabs, apTabLabels, 3, g_WorkspaceInspectorTab, TabRow, ui_token::radius::BASE, &WorkspaceCapsuleStyle, SmallSize);
-		if(PickedTab >= 0 && PickedTab < 3)
-			g_WorkspaceInspectorTab = PickedTab;
+		CUIRect aTabSlots[3];
+		const float SlotW = TabRow.w / 3.0f;
+		for(int i = 0; i < 3; ++i)
+			aTabSlots[i] = {TabRow.x + static_cast<float>(i) * SlotW, TabRow.y, SlotW, TabRow.h};
+		const ui_widget::SCapsuleTabBarStyle InspectorStyle = CapsuleTabBarStyleFor(ui_token::color::SURFACE_GLASS);
+		g_WorkspaceInspectorTab = ui_widget::CapsuleTabBar(Ctx, MakeUiScopeHash("qm_bind_workspace_inspector_tabs"), aTabSlots, 3, g_WorkspaceInspectorTab, InspectorStyle);
+		for(int i = 0; i < 3; ++i)
+			DoButton_MenuTab(&s_aInspectorTabs[i], apTabLabels[i], g_WorkspaceInspectorTab == i, &aTabSlots[i], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, ui_token::radius::BASE, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	}
 
 	static CScrollRegion s_InspectorScroll;

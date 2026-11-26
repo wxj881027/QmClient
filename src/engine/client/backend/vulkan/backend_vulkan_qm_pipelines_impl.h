@@ -233,7 +233,8 @@ inline bool CCommandProcessorFragment_Vulkan::CreateRender3DGraphicsPipelines()
 						   true,
 						   false,
 						   pDepthStencil,
-						   CullMode))
+						   CullMode,
+						   VK_FRONT_FACE_COUNTER_CLOCKWISE))
 					{
 						return false;
 					}

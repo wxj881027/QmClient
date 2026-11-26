@@ -3240,12 +3240,15 @@ int CGraphics_Threaded::CreateMesh3D(const GL_SVertex3D *pVertices, int NumVerti
 		{
 			Cmd.m_DeletePointer = false;
 			Cmd.m_pVertices = static_cast<GL_SVertex3D *>(AllocCommandBufferData(DataSize));
+			mem_copy(Cmd.m_pVertices, pVertices, DataSize);
 			AddCmd(Cmd, [&] {
 				Cmd.m_pVertices = static_cast<GL_SVertex3D *>(m_pCommandBuffer->AllocData(DataSize));
-				return Cmd.m_pVertices != nullptr;
+				if(Cmd.m_pVertices == nullptr)
+					return false;
+				mem_copy(Cmd.m_pVertices, pVertices, DataSize);
+				return true;
 			});
 			Creation.Accepted();
-			mem_copy(Cmd.m_pVertices, pVertices, DataSize);
 		}
 		else
 		{
@@ -3284,31 +3287,36 @@ bool CGraphics_Threaded::Begin3D(const IGraphics::S3DView &View)
 	if(m_NumVertices > 0)
 		FlushVertices();
 
+	const auto FillViewUniform = [&](CCommandBuffer::S3DViewUniformData &Dst) {
+		Dst.m_aViewProj = View.m_aViewProj;
+		Dst.m_CameraPos = View.m_CameraPos;
+		Dst.m_LightDir = View.m_LightDir;
+		Dst.m_LightColor = View.m_LightColor;
+		Dst.m_SkyColor = View.m_SkyColor;
+		Dst.m_GroundColor = View.m_GroundColor;
+		Dst.m_Exposure = View.m_Exposure;
+		Dst.m_PressScale = View.m_PressScale;
+		Dst.m_KeyBrightness = View.m_KeyBrightness;
+		Dst.m_HoverKey = View.m_HoverKey;
+		Dst.m_SelectedKey = View.m_SelectedKey;
+		Dst.m_AtlasTexture = IsTextureHandleAllocated(View.m_AtlasTexture) ? View.m_AtlasTexture.Id() : -1;
+		Dst.m_KeyCount = std::clamp(View.m_KeyCount, 0, IGraphics::S3DView::MAX_KEYS);
+		Dst.m_aKeyPress = View.m_aKeyPress;
+		Dst.m_aKeyColor = View.m_aKeyColor;
+	};
+
 	auto *pViewData = static_cast<CCommandBuffer::S3DViewUniformData *>(AllocCommandBufferData(sizeof(CCommandBuffer::S3DViewUniformData)));
+	FillViewUniform(*pViewData);
 	CCommandBuffer::SCommand_Begin3D Cmd;
 	Cmd.m_State = m_State;
 	Cmd.m_pView = pViewData;
 	AddCmd(Cmd, [&] {
 		Cmd.m_pView = static_cast<CCommandBuffer::S3DViewUniformData *>(m_pCommandBuffer->AllocData(sizeof(CCommandBuffer::S3DViewUniformData)));
-		return Cmd.m_pView != nullptr;
+		if(Cmd.m_pView == nullptr)
+			return false;
+		FillViewUniform(*Cmd.m_pView);
+		return true;
 	});
-
-	CCommandBuffer::S3DViewUniformData &Dst = *Cmd.m_pView;
-	Dst.m_aViewProj = View.m_aViewProj;
-	Dst.m_CameraPos = View.m_CameraPos;
-	Dst.m_LightDir = View.m_LightDir;
-	Dst.m_LightColor = View.m_LightColor;
-	Dst.m_SkyColor = View.m_SkyColor;
-	Dst.m_GroundColor = View.m_GroundColor;
-	Dst.m_Exposure = View.m_Exposure;
-	Dst.m_PressScale = View.m_PressScale;
-	Dst.m_KeyBrightness = View.m_KeyBrightness;
-	Dst.m_HoverKey = View.m_HoverKey;
-	Dst.m_SelectedKey = View.m_SelectedKey;
-	Dst.m_AtlasTexture = IsTextureHandleAllocated(View.m_AtlasTexture) ? View.m_AtlasTexture.Id() : -1;
-	Dst.m_KeyCount = std::clamp(View.m_KeyCount, 0, IGraphics::S3DView::MAX_KEYS);
-	Dst.m_aKeyPress = View.m_aKeyPress;
-	Dst.m_aKeyColor = View.m_aKeyColor;
 
 	m_In3DPass = true;
 	return true;

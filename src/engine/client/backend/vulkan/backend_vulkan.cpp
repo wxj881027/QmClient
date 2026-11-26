@@ -6083,7 +6083,7 @@ public:
 		std::array<VkDescriptorSetLayout, DescrArraySize> &aSetLayouts, std::array<VkPushConstantRange, PushArraySize> &aPushConstants, EVulkanBackendTextureModes TexMode,
 		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false, VkRenderPass RenderPass = VK_NULL_HANDLE,
 		VkSampleCountFlagBits SampleCount = VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, bool EnableBlending = true, bool ReportError = true,
-		const VkPipelineDepthStencilStateCreateInfo *pDepthStencil = nullptr, VkCullModeFlags CullMode = VK_CULL_MODE_NONE)
+		const VkPipelineDepthStencilStateCreateInfo *pDepthStencil = nullptr, VkCullModeFlags CullMode = VK_CULL_MODE_NONE, VkFrontFace FrontFace = VK_FRONT_FACE_CLOCKWISE)
 	{
 		VkPipelineShaderStageCreateInfo aShaderStages[2];
 		SShaderModule Module;
@@ -6116,6 +6116,7 @@ public:
 		GetStandardPipelineInfo(InputAssembly, Viewport, Scissor, ViewportState, Rasterizer, Multisampling, ColorBlendAttachment, ColorBlending);
 		InputAssembly.topology = IsLinePrim ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 		Rasterizer.cullMode = CullMode;
+		Rasterizer.frontFace = FrontFace;
 		if(SampleCount != VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM)
 			Multisampling.rasterizationSamples = SampleCount;
 		if(!EnableBlending || BlendMode == VULKAN_BACKEND_BLEND_MODE_NONE)
