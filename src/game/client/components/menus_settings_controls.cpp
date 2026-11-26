@@ -119,23 +119,15 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 		m_Tab = static_cast<ETab>(SelectedTab);
 	static CButtonContainer s_aControlsTabs[static_cast<size_t>(ETab::NUM)] = {};
 	// 选中态由 CapsuleTabBar 的滑块承担，DoButton_MenuTab 只负责文字与 hover 反馈。
-	const char *const apTabLabels[] = {Localize("Controls"), Localize("Bind"), Localize("Command Workshop"), Localize("Blueprint")};
+	const char *const apTabLabels[] = {Localize("Controls"), Localize("Command Workshop"), Localize("Blueprint")};
 	static_assert(sizeof(apTabLabels) / sizeof(apTabLabels[0]) == static_cast<size_t>(ETab::NUM), "control tab labels must match ETab");
 	for(size_t Index = 0; Index < static_cast<size_t>(ETab::NUM); ++Index)
 		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
 
 	if(m_Tab != ETab::CONTROLS)
 	{
-		// 三个卡片页签的渲染入口签名保持不变，各自负责自己的卡片骨架与滚动区。
 		switch(m_Tab)
 		{
-		case ETab::BIND:
-			// deck 自己已有卡片骨架（工具条 + 键位键盘 + 独立滚动区），「绑定」页
-			// 直接把内容区整块交给它：底部键位占用条带已经删除，不再为它留任何高度。
-			// 那份「键 → 命令」数据在 Bind 一览卡和键面冲突标记里已经各有一份，
-			// 条带只会带来重复与第二层滚动。
-			GameClient()->m_Menus.RenderSettingsQmClientBindDeck(MainView, ReadOnly);
-			break;
 		case ETab::WORKSHOP:
 			GameClient()->m_Menus.RenderSettingsBindWorkshop(MainView, ReadOnly);
 			break;

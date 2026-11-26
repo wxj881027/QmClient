@@ -1,0 +1,168 @@
+#ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_KEYBOARD3D_MODEL_H
+#define GAME_CLIENT_COMPONENTS_QMCLIENT_KEYBOARD3D_MODEL_H
+
+#include "lighting.h"
+#include "math3d.h"
+
+#include <base/color.h>
+#include <base/vmath.h>
+
+#include <engine/graphics.h>
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace qm_keyboard3d
+{
+	enum class EKeyboardModelId
+	{
+		PRO_75 = 0,
+		NUMPAD_21,
+		FULL_104,
+		COMPACT_60,
+		TKL_80,
+		KEYPAD_LEFT,
+		NUM_MODELS,
+	};
+
+	enum class EMaterialFinishId
+	{
+		OBSIDIAN = 0,
+		TITANIUM,
+		RETRO,
+		TACTICAL,
+		SAKURA_DOLL,
+		SWEET_MACARON,
+		LILAC_DREAM,
+		PASTEL_RAINBOW,
+		NUM_FINISHES,
+	};
+
+	enum class EKeyCategory
+	{
+		ALPHA = 0,
+		MODIFIER,
+		ACCENT,
+		FUNCTION,
+		NAV,
+	};
+
+	enum class ELegendMode
+	{
+		STANDARD = 0,
+		DDNET_CFG,
+		COMPACT,
+		NUM_MODES,
+	};
+
+	struct SKeyDef
+	{
+		std::string m_Code;
+		std::string m_Label;
+		std::string m_SubLabel;
+		int m_DdnetKey = 0;
+		float m_X = 0.0f;
+		float m_Y = 0.0f;
+		float m_W = 1.0f;
+		float m_H = 1.0f;
+		int m_RowProfile = 1;
+		EKeyCategory m_Category = EKeyCategory::ALPHA;
+		bool m_HomingBar = false;
+	};
+
+	struct SKeyboardModelSpec
+	{
+		EKeyboardModelId m_Id = EKeyboardModelId::PRO_75;
+		const char *m_pLabel = "";
+		const char *m_pShortLabel = "";
+		float m_TiltDegrees = 6.5f;
+		float m_CasePaddingX = 0.48f;
+		float m_CasePaddingY = 0.45f;
+		bool m_HasRotaryKnob = false;
+		vec2 m_KnobPos = vec2(0.0f, 0.0f);
+		bool m_HasOledBar = false;
+		vec3 m_OledPosWidth = vec3(0.0f, 0.0f, 0.85f);
+		bool m_HasBrassWeight = true;
+		bool m_HasWristRest = false;
+		std::vector<SKeyDef> m_vKeys;
+	};
+
+	struct SFinishPalette
+	{
+		EMaterialFinishId m_Id = EMaterialFinishId::OBSIDIAN;
+		const char *m_pName = "";
+		bool m_RainbowPastel = false;
+		uint32_t m_SwatchHex = 0x1a1e26;
+		uint32_t m_CaseColor = 0x1a1e26;
+		uint32_t m_PlateColor = 0xb99345;
+		uint32_t m_AlphaCapHex = 0x252a34;
+		uint32_t m_AlphaLegendHex = 0xdfe4ec;
+		uint32_t m_ModCapHex = 0x1b1f28;
+		uint32_t m_ModLegendHex = 0xa6b1c2;
+		uint32_t m_AccentCapHex = 0xc2741a;
+		uint32_t m_AccentLegendHex = 0xfff6eb;
+		uint32_t m_BoundBarHex = 0xe59524;
+		uint32_t m_SwitchStemColor = 0xd95632;
+		uint32_t m_PcbColor = 0x13201a;
+		uint32_t m_BrassColor = 0xc9a04c;
+		uint32_t m_UnderglowHex = 0xffa63b;
+	};
+
+	struct SKeyPlacement
+	{
+		int m_KeyIndex = 0;
+		int m_DdnetKey = 0;
+		SKeyDef m_Def;
+		vec3 m_CenterPos = vec3(0.0f, 0.0f, 0.0f);
+		vec3 m_BoundsMin = vec3(0.0f, 0.0f, 0.0f);
+		vec3 m_BoundsMax = vec3(0.0f, 0.0f, 0.0f);
+		float m_NormX = 0.0f;
+		ERgbZoneId m_RgbZone = ERgbZoneId::ALPHAS;
+		float m_TopWidth = 0.45f;
+		float m_TopDepth = 0.45f;
+		float m_UvU0 = 0.0f;
+		float m_UvV0 = 0.0f;
+		float m_UvU1 = 1.0f;
+		float m_UvV1 = 1.0f;
+	};
+
+	struct SKeyboardGeometry
+	{
+		EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
+		EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
+		float m_TiltRad = 0.0f;
+		float m_DistScale = 1.0f;
+		vec3 m_BoundingMin = vec3(0.0f, 0.0f, 0.0f);
+		vec3 m_BoundingMax = vec3(0.0f, 0.0f, 0.0f);
+		std::vector<GL_SVertex3D> m_vCaseVertices;
+		std::vector<GL_SVertex3D> m_vDiffuserVertices;
+		std::vector<GL_SVertex3D> m_vKeySkirtVertices;
+		std::vector<GL_SVertex3D> m_vKeyTopVertices;
+		std::vector<GL_SVertex3D> m_vRgbHaloVertices;
+		std::vector<SKeyPlacement> m_vKeys;
+	};
+
+	inline constexpr float KEY_UNIT = 0.56f;
+	inline constexpr float KEY_GAP = 0.036f;
+	inline constexpr float CASE_HEIGHT = 0.48f;
+	inline constexpr int ATLAS_COLS = 16;
+	inline constexpr int ATLAS_ROWS = 8;
+
+	SKeyboardModelSpec BuildKeyboardModelSpec(EKeyboardModelId Id);
+	const SFinishPalette &FinishPaletteSpec(EMaterialFinishId Id);
+	const char *LegendModeLabel(ELegendMode Mode);
+	ColorRGBA ColorFromHexRgb(uint32_t Hex, float Alpha = 1.0f);
+	ColorRGBA SamplePastelRainbowColor(float T);
+	void ResolveKeycapPaletteColors(const SKeyDef &Key, const SFinishPalette &Palette, float LayoutNormX, ColorRGBA &OutCapColor, ColorRGBA &OutLegendColor);
+
+	// 构建完整的 3D 机械键盘组件网格（底座、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry);
+
+	// 对倾斜后的键盘局部坐标系执行射线-AABB 拾取，返回命中的最近键索引，未命中返回 -1。
+	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f);
+	int FindKeyIndexByDdnetKey(const SKeyboardGeometry &Geometry, int DdnetKey);
+} // namespace qm_keyboard3d
+
+#endif

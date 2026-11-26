@@ -110,3 +110,21 @@ TEST(Keyboard3DMathTest, BuildCubeMeshProduces36CcwOutwardTriangles)
 	ASSERT_EQ(vFallback.size(), 36u);
 	EXPECT_FLOAT_EQ(std::abs(vFallback[0].m_Pos.x), 0.5f);
 }
+
+TEST(Keyboard3DMathTest, InverseScreenRayIntersectsTargetBoxAndMissesOffset)
+{
+	const auto View = qm_keyboard3d::Mat4LookAt(vec3(0.0f, 3.0f, 6.0f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f));
+	const auto Proj = qm_keyboard3d::Mat4Perspective(0.8f, 16.0f / 9.0f, 0.5f, 30.0f);
+	const auto ViewProj = qm_keyboard3d::Mat4Multiply(Proj, View);
+
+	vec3 Origin, Dir;
+	ASSERT_TRUE(qm_keyboard3d::ScreenToWorldRay(ViewProj, 0.0f, 0.0f, Origin, Dir));
+	float HitT = 0.0f;
+	EXPECT_TRUE(qm_keyboard3d::RayIntersectsAabb(Origin, Dir, vec3(-0.5f, -0.5f, -0.5f), vec3(0.5f, 0.5f, 0.5f), HitT));
+	EXPECT_GT(HitT, 0.0f);
+
+	vec3 FarOrigin, FarDir;
+	ASSERT_TRUE(qm_keyboard3d::ScreenToWorldRay(ViewProj, 0.95f, 0.95f, FarOrigin, FarDir));
+	float MissT = 0.0f;
+	EXPECT_FALSE(qm_keyboard3d::RayIntersectsAabb(FarOrigin, FarDir, vec3(-0.25f, -0.25f, -0.25f), vec3(0.25f, 0.25f, 0.25f), MissT));
+}

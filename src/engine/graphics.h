@@ -923,6 +923,7 @@ public:
 		bool m_DepthWrite = true;
 		bool m_Additive = false;
 		bool m_CullBackface = true;
+		bool m_UseAtlas = false;
 	};
 
 	virtual bool HasRender3D() { return false; }

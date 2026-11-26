@@ -595,6 +595,10 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		uint32_t m_Width = 0;
 		uint32_t m_Height = 0;
 		uint32_t m_SampleCount = 1;
+		VkImage m_DepthImage = VK_NULL_HANDLE;
+		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_DepthImageMem;
+		VkImageView m_DepthImageView = VK_NULL_HANDLE;
+		bool m_HasDepth = false;
 		std::array<SDeviceDescriptorSet, 2> m_aVKStandardTexturedDescrSets;
 	};
 
@@ -1379,6 +1383,44 @@ private:
 	bool m_ProceduralRingPipelineRequired = false;
 	SPipelineContainer m_GaussianBlurPipeline;
 	bool m_GaussianBlurPipelineValid = false;
+	struct SMesh3DVk
+	{
+		SMemoryBlock<VERTEX_BUFFER_CACHE_ID> m_Mem;
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		VkDeviceSize m_Offset = 0;
+		uint32_t m_VertexCount = 0;
+		bool m_Valid = false;
+	};
+	struct SUniformRender3DPush
+	{
+		float m_aModel[16];
+		float m_PressScale;
+		int32_t m_UseAtlas;
+		int32_t m_Pad0;
+		int32_t m_Pad1;
+	};
+	struct SUniformRender3DView
+	{
+		float m_aViewProj[16];
+		float m_aCameraPosExposure[4];
+		float m_aLightDirKeyBrightness[4];
+		float m_aLightColorHoverKey[4];
+		float m_aSkyColorSelectedKey[4];
+		float m_aGroundColorPad[4];
+		float m_aKeyPress[32][4];
+		float m_aKeyColor[128][4];
+	};
+	// 3D 管线矩阵：[是否 MSAA][是否背面剔除][深度模式: 0=无深度RT, 1=深度RT关闭测试, 2=深度RT读写, 3=深度RT只读不写]
+	std::array<std::array<std::array<SPipelineContainer, 4>, 2>, 2> m_aaaRender3DPipelines;
+	bool m_Render3DPipelinesValid = false;
+	bool m_In3DPass = false;
+	SUniformRender3DView m_Active3DViewUniform{};
+	SDeviceDescriptorSet m_Active3DViewDescriptorSet{};
+	CCommandBuffer::SState m_Active3DState{};
+	float m_Active3DPressScale = 1.0f;
+	int m_Active3DAtlasTexture = -1;
+	std::vector<SMesh3DVk> m_vMeshes3D;
+	CTexture m_Render3DFallbackTexture;
 	bool m_QmMediaIslandSdfPipelineValid = false;
 	bool m_QmRoundedRectSdfPipelineValid = false;
 	bool m_QmRoundedRectSdfTexturePipelineValid = false;
@@ -1405,6 +1447,9 @@ private:
 	VkRenderPass m_VKRenderPassLoadDiscard = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetMsaaRenderPass = VK_NULL_HANDLE;
+	VkRenderPass m_VKRenderTargetDepthRenderPass = VK_NULL_HANDLE;
+	VkRenderPass m_VKRenderTargetDepthMsaaRenderPass = VK_NULL_HANDLE;
+	VkFormat m_VKDepthFormat = VK_FORMAT_UNDEFINED;
 
 	VkSurfaceFormatKHR m_VKSurfFormat;
 
@@ -1704,6 +1749,13 @@ protected:
 	void CleanupQmRenderTargets();
 	void RegisterQmPipelineCommands();
 	void RegisterQmRenderTargetCommands();
+	[[nodiscard]] bool CreateRender3DGraphicsPipelines();
+	[[nodiscard]] bool EnsureRender3DFallbackTexture();
+	[[nodiscard]] bool Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand);
+	[[nodiscard]] bool Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand);
+	[[nodiscard]] bool Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand);
+	[[nodiscard]] bool Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand);
+	[[nodiscard]] bool Cmd_End3D(const CCommandBuffer::SCommand_End3D *pCommand);
 
 	void RegisterCommands()
 	{
@@ -3645,14 +3697,14 @@ protected:
 		return m_aSamplers[SamplerType];
 	}
 
-	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount)
+	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount, VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT)
 	{
 		VkImageViewCreateInfo ViewCreateInfo{};
 		ViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		ViewCreateInfo.image = Image;
 		ViewCreateInfo.viewType = ViewType;
 		ViewCreateInfo.format = Format;
-		ViewCreateInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		ViewCreateInfo.subresourceRange.aspectMask = AspectMask;
 		ViewCreateInfo.subresourceRange.baseMipLevel = 0;
 		ViewCreateInfo.subresourceRange.levelCount = MipMapLevelCount;
 		ViewCreateInfo.subresourceRange.baseArrayLayer = 0;
@@ -5693,6 +5745,9 @@ public:
 	}
 
 	[[nodiscard]] VkFormat RenderTargetReadbackFormat() const;
+	[[nodiscard]] VkFormat SelectDepthFormat() const;
+	[[nodiscard]] bool SupportsRenderTargetDepth() const;
+	[[nodiscard]] bool CreateRenderTargetDepthRenderPass(VkRenderPass &RenderPass, bool Multisampled, VkFormat ColorFormat, VkFormat DepthFormat);
 
 	[[nodiscard]] bool CreateRenderPass(VkRenderPass &RenderPass, bool ClearAttachments, bool LoadAttachments = false, VkImageLayout FinalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VkImageLayout InitialLayout = VK_IMAGE_LAYOUT_UNDEFINED, bool ForceSingleSample = false, VkFormat AttachmentFormat = VK_FORMAT_UNDEFINED, bool PreserveMultisampling = true)
 	{
@@ -5781,10 +5836,17 @@ public:
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetRenderPass, nullptr);
 		if(m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE)
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetMsaaRenderPass, nullptr);
+		if(m_VKRenderTargetDepthRenderPass != VK_NULL_HANDLE)
+			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetDepthRenderPass, nullptr);
+		if(m_VKRenderTargetDepthMsaaRenderPass != VK_NULL_HANDLE)
+			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetDepthMsaaRenderPass, nullptr);
 		m_VKRenderPass = VK_NULL_HANDLE;
 		m_VKRenderPassLoad = VK_NULL_HANDLE;
 		m_VKRenderTargetRenderPass = VK_NULL_HANDLE;
 		m_VKRenderTargetMsaaRenderPass = VK_NULL_HANDLE;
+		m_VKRenderTargetDepthRenderPass = VK_NULL_HANDLE;
+		m_VKRenderTargetDepthMsaaRenderPass = VK_NULL_HANDLE;
+		m_VKDepthFormat = VK_FORMAT_UNDEFINED;
 	}
 
 	[[nodiscard]] bool CreateFramebuffers()
@@ -6020,7 +6082,8 @@ public:
 	[[nodiscard]] bool CreateGraphicsPipeline(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, uint32_t Stride, std::array<VkVertexInputAttributeDescription, ArraySize> &aInputAttr,
 		std::array<VkDescriptorSetLayout, DescrArraySize> &aSetLayouts, std::array<VkPushConstantRange, PushArraySize> &aPushConstants, EVulkanBackendTextureModes TexMode,
 		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false, VkRenderPass RenderPass = VK_NULL_HANDLE,
-		VkSampleCountFlagBits SampleCount = VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, bool EnableBlending = true, bool ReportError = true)
+		VkSampleCountFlagBits SampleCount = VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, bool EnableBlending = true, bool ReportError = true,
+		const VkPipelineDepthStencilStateCreateInfo *pDepthStencil = nullptr, VkCullModeFlags CullMode = VK_CULL_MODE_NONE)
 	{
 		VkPipelineShaderStageCreateInfo aShaderStages[2];
 		SShaderModule Module;
@@ -6052,10 +6115,18 @@ public:
 
 		GetStandardPipelineInfo(InputAssembly, Viewport, Scissor, ViewportState, Rasterizer, Multisampling, ColorBlendAttachment, ColorBlending);
 		InputAssembly.topology = IsLinePrim ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+		Rasterizer.cullMode = CullMode;
 		if(SampleCount != VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM)
 			Multisampling.rasterizationSamples = SampleCount;
 		if(!EnableBlending || BlendMode == VULKAN_BACKEND_BLEND_MODE_NONE)
 			ColorBlendAttachment.blendEnable = VK_FALSE;
+		if(BlendMode == VULKAN_BACKEND_BLEND_MODE_ADDITATIVE)
+		{
+			ColorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+			ColorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+			ColorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+			ColorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		}
 
 		VkPipelineLayoutCreateInfo PipelineLayoutInfo{};
 		PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -6068,7 +6139,7 @@ public:
 		VkPipelineLayout &PipeLayout = GetPipeLayout(PipeContainer, HasSampler, size_t(BlendMode), size_t(DynamicMode));
 		VkPipeline &Pipeline = PipeContainer.m_aaaPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
 		VkPipeline &TargetPipeline = PipeContainer.m_aaaRenderTargetPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
-		PipeContainer.m_RenderTargetOnly = RenderPass == m_VKRenderTargetRenderPass;
+		PipeContainer.m_RenderTargetOnly = RenderPass == m_VKRenderTargetRenderPass || RenderPass == m_VKRenderTargetDepthRenderPass || RenderPass == m_VKRenderTargetDepthMsaaRenderPass;
 
 		const VkResult LayoutResult = vkCreatePipelineLayout(m_VKDevice, &PipelineLayoutInfo, nullptr, &PipeLayout);
 		if(LayoutResult != VK_SUCCESS)
@@ -6088,6 +6159,7 @@ public:
 		PipelineInfo.pViewportState = &ViewportState;
 		PipelineInfo.pRasterizationState = &Rasterizer;
 		PipelineInfo.pMultisampleState = &Multisampling;
+		PipelineInfo.pDepthStencilState = pDepthStencil;
 		PipelineInfo.pColorBlendState = &ColorBlending;
 		PipelineInfo.layout = PipeLayout;
 		PipelineInfo.renderPass = RenderPass != VK_NULL_HANDLE ? RenderPass : m_VKRenderPass;
@@ -6887,6 +6959,16 @@ public:
 				DestroyTexture(Texture);
 			}
 			CleanupQmRenderTargets();
+			DestroyTexture(m_Render3DFallbackTexture);
+			m_Render3DFallbackTexture = {};
+			for(auto &Mesh : m_vMeshes3D)
+			{
+				if(Mesh.m_Valid)
+					FreeVertexMemBlock(Mesh.m_Mem);
+				Mesh = {};
+			}
+			m_vMeshes3D.clear();
+			m_In3DPass = false;
 			DestroyPresentedSnapshot();
 
 			for(auto &BufferObject : m_vBufferObjects)
@@ -7604,9 +7686,18 @@ public:
 		// 结束时 resolve 到单采样图像，模糊/合成只读取该图像，文字随后直接写交换链。
 		if(HasMultiSampling() && !CreateRenderPass(m_VKRenderTargetMsaaRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false, m_VKSurfFormat.format, false))
 			return -1;
+		m_VKDepthFormat = SelectDepthFormat();
+		if(m_VKDepthFormat != VK_FORMAT_UNDEFINED)
+		{
+			if(!CreateRenderTargetDepthRenderPass(m_VKRenderTargetDepthRenderPass, false, RenderTargetReadbackFormat(), m_VKDepthFormat))
+				return -1;
+			if(HasMultiSampling() && !CreateRenderTargetDepthRenderPass(m_VKRenderTargetDepthMsaaRenderPass, true, m_VKSurfFormat.format, m_VKDepthFormat))
+				return -1;
+		}
 		if(m_pBackendCapabilities != nullptr)
 		{
 			m_pBackendCapabilities->m_RenderTargetMSAA = m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE;
+			m_pBackendCapabilities->m_RenderTargetDepth = SupportsRenderTargetDepth();
 			// Vulkan 的离屏 MSAA 通道目前与交换链同采样数（通道只在窗口开 FSAA 时创建），
 			// 因此离屏目标上限 = 当前交换链采样数；窗口不开 FSAA 时离屏多采样不可用。
 			m_pBackendCapabilities->m_RenderTargetMaxSamples = m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE ? (int)GetSampleCount() : 1;
@@ -8632,6 +8723,8 @@ public:
 		pCommand->m_pCapabilities->m_MediaIslandSdf = false;
 		pCommand->m_pCapabilities->m_RoundedRectSdf = false;
 		pCommand->m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		pCommand->m_pCapabilities->m_Render3D.store(false, std::memory_order_release);
+		pCommand->m_pCapabilities->m_RenderTargetDepth = false;
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = false;
 		pCommand->m_pCapabilities->m_BackbufferCapture = false;
 		pCommand->m_pCapabilities->m_RenderTargetMSAA = false;
@@ -8688,6 +8781,8 @@ public:
 		pCommand->m_pCapabilities->m_RoundedRectSdf.store(m_QmRoundedRectSdfPipelineValid, std::memory_order_release);
 		SyncProceduralRingCapability();
 		pCommand->m_pCapabilities->m_RenderTargets = SupportsRenderTargetReadback();
+		pCommand->m_pCapabilities->m_RenderTargetDepth = SupportsRenderTargetDepth();
+		pCommand->m_pCapabilities->m_Render3D.store(m_Render3DPipelinesValid && SupportsRenderTargetDepth(), std::memory_order_release);
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = SupportsRenderTargetGaussianBlur();
 		pCommand->m_pCapabilities->m_BackbufferCapture = SupportsBackbufferCapture();
 		pCommand->m_pCapabilities->m_pRenderTargetSupportReason = RenderTargetReadbackSupportReason();

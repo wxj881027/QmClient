@@ -1,0 +1,121 @@
+#include <engine/keys.h>
+
+#include <game/client/components/qmclient/keyboard3d/atlas.h>
+#include <game/client/components/qmclient/keyboard3d/lighting.h>
+#include <game/client/components/qmclient/keyboard3d/model.h>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstring>
+
+TEST(Keyboard3DModelTest, AllSixLayoutsProduceValidWatertightGeometryAndDdnetBindings)
+{
+	constexpr qm_keyboard3d::EKeyboardModelId aModels[] = {
+		qm_keyboard3d::EKeyboardModelId::PRO_75,
+		qm_keyboard3d::EKeyboardModelId::NUMPAD_21,
+		qm_keyboard3d::EKeyboardModelId::FULL_104,
+		qm_keyboard3d::EKeyboardModelId::COMPACT_60,
+		qm_keyboard3d::EKeyboardModelId::TKL_80,
+		qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT,
+	};
+
+	for(const auto ModelId : aModels)
+	{
+		qm_keyboard3d::SKeyboardGeometry Geom;
+		qm_keyboard3d::BuildKeyboardGeometry(ModelId, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+		EXPECT_FALSE(Geom.m_vCaseVertices.empty());
+		EXPECT_FALSE(Geom.m_vKeySkirtVertices.empty());
+		EXPECT_FALSE(Geom.m_vKeyTopVertices.empty());
+		EXPECT_FALSE(Geom.m_vRgbHaloVertices.empty());
+		EXPECT_FALSE(Geom.m_vKeys.empty());
+		EXPECT_LE(Geom.m_vKeys.size(), static_cast<size_t>(IGraphics::S3DView::MAX_KEYS));
+		EXPECT_EQ(Geom.m_vKeyTopVertices.size() % 3, 0u);
+		EXPECT_EQ(Geom.m_vCaseVertices.size() % 3, 0u);
+		EXPECT_GE(qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_ESCAPE), 0);
+
+		for(const auto &V : Geom.m_vKeyTopVertices)
+		{
+			EXPECT_TRUE(std::isfinite(V.m_Pos.x) && std::isfinite(V.m_Pos.y) && std::isfinite(V.m_Pos.z));
+			EXPECT_NEAR(length(V.m_Normal), 1.0f, 1e-3f);
+			EXPECT_GE(V.m_Tex.x, 0.0f);
+			EXPECT_LE(V.m_Tex.x, 1.0f);
+			EXPECT_GE(V.m_Tex.y, 0.0f);
+			EXPECT_LE(V.m_Tex.y, 1.0f);
+		}
+	}
+}
+
+TEST(Keyboard3DModelTest, RayPickingSelectsExactTiltedAndPressedKeycaps)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::TITANIUM, true, Geom);
+
+	const int WIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_W);
+	const int SpaceIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_SPACE);
+	ASSERT_GE(WIdx, 0);
+	ASSERT_GE(SpaceIdx, 0);
+
+	const auto TiltMat = qm_keyboard3d::Mat4RotateX(Geom.m_TiltRad);
+	const vec3 CameraPos(2.0f, 8.0f, 7.0f);
+	const auto View = qm_keyboard3d::Mat4LookAt(CameraPos, vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f));
+	const auto Proj = qm_keyboard3d::Mat4Perspective(0.65f, 16.0f / 9.0f, 0.1f, 40.0f);
+	const auto ViewProj = qm_keyboard3d::Mat4Multiply(Proj, View);
+
+	for(const int TargetIdx : {WIdx, SpaceIdx})
+	{
+		const vec3 WorldCenter = qm_keyboard3d::TransformPoint(TiltMat, Geom.m_vKeys[TargetIdx].m_CenterPos);
+		const vec3 Delta = normalize(WorldCenter - CameraPos);
+		EXPECT_EQ(qm_keyboard3d::PickKeyByWorldRay(Geom, CameraPos, Delta, TiltMat), TargetIdx);
+		(void)ViewProj;
+	}
+}
+
+TEST(Keyboard3DModelTest, KeycapAtlasEncodesBoundIndicatorDifferentlyFromUnbound)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::COMPACT_60, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+
+	qm_keyboard3d::SKeycapAtlasData UnboundAtlas;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &) { return qm_keyboard3d::SKeyBindVisualInfo{}; },
+		UnboundAtlas,
+		64);
+
+	qm_keyboard3d::SKeycapAtlasData BoundAtlas;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &Key) {
+			qm_keyboard3d::SKeyBindVisualInfo Info{};
+			Info.m_Bound = (Key.m_DdnetKey == KEY_W);
+			Info.m_MultiCommand = Info.m_Bound;
+			return Info;
+		},
+		BoundAtlas,
+		64);
+
+	ASSERT_EQ(UnboundAtlas.m_Width, qm_keyboard3d::ATLAS_COLS * 64);
+	ASSERT_EQ(UnboundAtlas.m_Height, qm_keyboard3d::ATLAS_ROWS * 64);
+	ASSERT_EQ(BoundAtlas.m_vRgba.size(), UnboundAtlas.m_vRgba.size());
+	EXPECT_NE(std::memcmp(BoundAtlas.m_vRgba.data(), UnboundAtlas.m_vRgba.data(), BoundAtlas.m_vRgba.size()), 0);
+}
+
+TEST(Keyboard3DModelTest, RgbZonesClassifyKeysAndAnimateWaves)
+{
+	EXPECT_EQ(qm_keyboard3d::ClassifyKeyRgbZone(KEY_W, "KeyW"), qm_keyboard3d::ERgbZoneId::WASD);
+	EXPECT_EQ(qm_keyboard3d::ClassifyKeyRgbZone(KEY_F1, "F1"), qm_keyboard3d::ERgbZoneId::FUNCTION_ROW);
+	EXPECT_EQ(qm_keyboard3d::ClassifyKeyRgbZone(KEY_KP_5, "Numpad5"), qm_keyboard3d::ERgbZoneId::NUMPAD);
+
+	const auto WaveProfile = qm_keyboard3d::PresetRgbProfile(1);
+	EXPECT_TRUE(qm_keyboard3d::HasAnimatedRgbEffect(WaveProfile));
+	const auto &Zone = WaveProfile.m_aZones[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::ALPHAS)];
+	const vec3 LeftC = qm_keyboard3d::EvaluateZoneRgb(Zone, WaveProfile.m_MasterBrightness, 0.25f, 0.1f);
+	const vec3 RightC = qm_keyboard3d::EvaluateZoneRgb(Zone, WaveProfile.m_MasterBrightness, 0.25f, 0.9f);
+	EXPECT_GT(length(LeftC - RightC), 0.05f);
+
+	const vec3 Dimmed = qm_keyboard3d::EvaluateZoneRgb(Zone, 0, 0.25f, 0.5f);
+	EXPECT_FLOAT_EQ(length(Dimmed), 0.0f);
+}

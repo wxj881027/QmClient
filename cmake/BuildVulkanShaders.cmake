@@ -89,6 +89,10 @@ generate_shader_file("" "" "prim3d.vert" "prim3d.vert.spv")
 generate_shader_file("-DTW_TEXTURED" "" "prim3d.frag" "prim3d_textured.frag.spv")
 generate_shader_file("-DTW_TEXTURED" "" "prim3d.vert" "prim3d_textured.vert.spv")
 
+# Lit 3D geometry pipeline (keyboard 3D workspace)
+generate_shader_file("" "" "prim3d_lit.frag" "prim3d_lit.frag.spv")
+generate_shader_file("" "" "prim3d_lit.vert" "prim3d_lit.vert.spv")
+
 # Text
 generate_shader_file("" "" "text.frag" "text.frag.spv")
 generate_shader_file("" "" "text.vert" "text.vert.spv")

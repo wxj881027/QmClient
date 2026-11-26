@@ -1091,5 +1091,3 @@ MACRO_CONFIG_INT(QmUiCapsuleStyle, qm_ui_capsule_style, 0, 0, 2, CFGFLAG_CLIENT 
 // 和卡片的圆角不是同一类形状，共用一个滑杆两边都调不准。
 // 100% = 原生 iOS 胶囊实测的肩部（直边提前 0.4154 R 起弯），0% = 正半圆端帽。
 MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)")
-// 绑定设置卡片中的实时 3D 键盘预览通道开关（0 = 关闭，1 = 开启，默认关闭）。
-MACRO_CONFIG_INT(QmKeyboard3dMode, qm_keyboard3d_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show real-time 3D keyboard preview in Bind settings (0 = off, 1 = on)")

@@ -501,8 +501,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCom
 		m_pRender3DProgram->SetUniformVec4(m_pRender3DProgram->m_LocKeyColor, IGraphics::S3DView::MAX_KEYS, reinterpret_cast<const float *>(View.m_aKeyColor.data()));
 
 	const bool HasAtlas = View.m_AtlasTexture >= 0 && static_cast<size_t>(View.m_AtlasTexture) < m_vTextures.size() && m_vTextures[View.m_AtlasTexture].m_Tex != 0;
+	m_HasActive3DAtlas = HasAtlas;
 	if(m_pRender3DProgram->m_LocUseAtlas >= 0)
-		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, HasAtlas ? 1 : 0);
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, 0);
 	if(HasAtlas)
 	{
 		glActiveTexture(GL_TEXTURE0);
@@ -555,6 +556,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_DrawMesh3D(const CCommandBuffer::S
 
 	if(m_pRender3DProgram->m_LocModel >= 0)
 		m_pRender3DProgram->SetUniformMat4(m_pRender3DProgram->m_LocModel, 1, pCommand->m_Options.m_aModel.data());
+	if(m_pRender3DProgram->m_LocUseAtlas >= 0)
+		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, (m_HasActive3DAtlas && pCommand->m_Options.m_UseAtlas) ? 1 : 0);
 
 	glBindVertexArray(Mesh.m_Vao);
 	glDrawArrays(GL_TRIANGLES, 0, Mesh.m_VertexCount);

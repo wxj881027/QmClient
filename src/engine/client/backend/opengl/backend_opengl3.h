@@ -68,6 +68,7 @@ protected:
 	CGLSLRender3DProgram *m_pRender3DProgram = nullptr;
 	bool m_Render3DProgramValid = false;
 	bool m_In3DPass = false;
+	bool m_HasActive3DAtlas = false;
 
 	struct SMesh3DGl
 	{

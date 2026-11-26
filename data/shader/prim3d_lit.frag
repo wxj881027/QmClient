@@ -47,7 +47,7 @@ void main()
 	float NdotL = max(dot(N, L), 0.0);
 	vec3 Ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5) * 0.55;
 	vec3 Diffuse = uLightColor * NdotL;
-	float Spec = pow(max(dot(N, H), 0.0), 48.0) * 0.35;
+	float Spec = pow(max(dot(N, H), 0.0), 48.0) * 0.35 * step(0.005, dot(vColor.rgb, vec3(1.0)));
 
 	vec3 Emissive = vec3(0.0);
 	if(vKeyIndex >= 0 && vKeyIndex < 128)

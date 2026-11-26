@@ -2810,28 +2810,43 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	const float MenubarItemGap = 4.0f;
 	const ColorRGBA QuitButtonDefault = MenuDangerTabDefaultColor();
 	const ColorRGBA QuitButtonHover = MenuDangerTabHoverColor();
-	// 新 UI 右侧图标簇（截图/回放/编辑器/设置/退出）为滑块式胶囊导航，
+	// 新 UI 右侧图标簇（截图/回放/[Bind 编辑器]/编辑器/设置/退出）为滑块式胶囊导航，
 	// 离线与在线（游戏内 ESC）共用：槽位先收集、再画胶囊与滑块、最后画图标。
-	CUIRect aRightNavSlots[5];
+	const int NavSlotCount = MobileSpectator ? 5 : 6;
+	const int SlotBindEditor = MobileSpectator ? -1 : 2;
+	const int SlotEditor = MobileSpectator ? 2 : 3;
+	const int SlotSettings = NavSlotCount - 2;
+	const int SlotQuit = NavSlotCount - 1;
+	CUIRect aRightNavSlots[6];
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_QuitButton;
 	// 退出按钮并入右侧滑块导航（最右槽位），统一绘制在槽位收集完成后。
-	aRightNavSlots[4] = Button;
+	aRightNavSlots[SlotQuit] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &Button, Localize("Quit"));
 
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_SettingsButton;
 	// 设置按钮并入右侧滑块导航，统一绘制在槽位收集完成后。
-	aRightNavSlots[3] = Button;
+	aRightNavSlots[SlotSettings] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &Button, Localize("Settings"));
 
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_EditorButton;
 	// 编辑器按钮并入右侧滑块导航，统一绘制在槽位收集完成后。
-	aRightNavSlots[2] = Button;
+	aRightNavSlots[SlotEditor] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &Button, MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
+
+	static CButtonContainer s_BindEditorButton;
+	if(SlotBindEditor >= 0)
+	{
+		Box.VSplitRight(MenubarIconGap, &Box, nullptr);
+		Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
+		// 独立 3D Bind 编辑器紧邻地图编辑器左侧。
+		aRightNavSlots[SlotBindEditor] = Button;
+		GameClient()->m_Tooltips.DoToolTip(&s_BindEditorButton, &Button, Localize("Bind editor"));
+	}
 
 	// 截图/回放并入滑块导航槽位（离线与在线同构）。
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
@@ -2843,10 +2858,10 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	aRightNavSlots[0] = Button;
 
 	const IUiContext NavigationCtx = TabBarUiContext();
-	const int PressedRight = ui_widget::CapsuleTabBarPressedIndex(NavigationCtx, aRightNavSlots, std::size(aRightNavSlots));
+	const int PressedRight = ui_widget::CapsuleTabBarPressedIndex(NavigationCtx, aRightNavSlots, NavSlotCount);
 	if(PressedRight == 0 || PressedRight == 1)
 		NewPage = PAGE_DEMOS;
-	else if(PressedRight == 3)
+	else if(PressedRight == SlotSettings)
 		NewPage = PAGE_SETTINGS;
 
 	if(ClientState == IClient::STATE_OFFLINE)
@@ -3101,12 +3116,12 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	const bool DemoBrowserReplaysActive = FeedbackPage == PAGE_DEMOS && !BrowsingScreenshots;
 	int ActiveRightNavTab = -1;
 	if(FeedbackPage == PAGE_SETTINGS)
-		ActiveRightNavTab = 3;
+		ActiveRightNavTab = SlotSettings;
 	else if(FeedbackPage == PAGE_DEMOS)
 		ActiveRightNavTab = DemoBrowserScreenshotsActive ? 0 : 1;
 	ColorRGBA aRightNavTintColors[std::size(aRightNavSlots)] = {};
-	aRightNavTintColors[4] = QuitButtonDefault;
-	ui_widget::CapsuleTabBarChrome(NavigationCtx, MakeUiScopeHash("menubar_capsule_right_nav"), aRightNavSlots, std::size(aRightNavSlots), ActiveRightNavTab, MenuCapsuleTabBarStyle(), aRightNavTintColors);
+	aRightNavTintColors[SlotQuit] = QuitButtonDefault;
+	ui_widget::CapsuleTabBarChrome(NavigationCtx, MakeUiScopeHash("menubar_capsule_right_nav"), aRightNavSlots, NavSlotCount, ActiveRightNavTab, MenuCapsuleTabBarStyle(), aRightNavTintColors);
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
@@ -3116,12 +3131,17 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	static CButtonContainer s_DemoButton;
 	DoMenuTabV2_QmIcon(&s_DemoButton, EQmIcon::CLAPPERBOARD, FONT_ICON_CLAPPERBOARD, DemoBrowserReplaysActive, &aRightNavSlots[1], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
 	GameClient()->m_Tooltips.DoToolTip(&s_DemoButton, &aRightNavSlots[1], Localize("Demos"));
-	DoMenuTabV2_QmIcon(&s_EditorButton, MobileSpectator ? EQmIcon::VIDEO : EQmIcon::PEN_TO_SQUARE, MobileSpectator ? FONT_ICON_VIDEO : FONT_ICON_PEN_TO_SQUARE, false, &aRightNavSlots[2], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &aRightNavSlots[2], MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
-	DoMenuTabV2_QmIcon(&s_SettingsButton, EQmIcon::GEAR, FONT_ICON_GEAR, FeedbackPage == PAGE_SETTINGS, &aRightNavSlots[3], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &aRightNavSlots[3], Localize("Settings"));
-	DoMenuTabV2_QmIcon(&s_QuitButton, EQmIcon::POWER_OFF, FONT_ICON_POWER_OFF, false, &aRightNavSlots[4], IGraphics::CORNER_ALL, &QuitButtonDefault, nullptr, &QuitButtonHover, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &aRightNavSlots[4], Localize("Quit"));
+	if(SlotBindEditor >= 0)
+	{
+		DoMenuTabV2_QmIcon(&s_BindEditorButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, m_BindEditorWorkspaceActive, &aRightNavSlots[SlotBindEditor], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+		GameClient()->m_Tooltips.DoToolTip(&s_BindEditorButton, &aRightNavSlots[SlotBindEditor], Localize("Bind editor"));
+	}
+	DoMenuTabV2_QmIcon(&s_EditorButton, MobileSpectator ? EQmIcon::VIDEO : EQmIcon::PEN_TO_SQUARE, MobileSpectator ? FONT_ICON_VIDEO : FONT_ICON_PEN_TO_SQUARE, false, &aRightNavSlots[SlotEditor], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &aRightNavSlots[SlotEditor], MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
+	DoMenuTabV2_QmIcon(&s_SettingsButton, EQmIcon::GEAR, FONT_ICON_GEAR, FeedbackPage == PAGE_SETTINGS, &aRightNavSlots[SlotSettings], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &aRightNavSlots[SlotSettings], Localize("Settings"));
+	DoMenuTabV2_QmIcon(&s_QuitButton, EQmIcon::POWER_OFF, FONT_ICON_POWER_OFF, false, &aRightNavSlots[SlotQuit], IGraphics::CORNER_ALL, &QuitButtonDefault, nullptr, &QuitButtonHover, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &aRightNavSlots[SlotQuit], Localize("Quit"));
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
@@ -3131,14 +3151,16 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		m_ControlPageOpening = true;
 	if(PressedRight == 0 || PressedRight == 1)
 		SetDemoBrowserSource(PressedRight == 0 ? DEMO_BROWSER_SOURCE_SCREENSHOTS : DEMO_BROWSER_SOURCE_DEMOS);
-	else if(PressedRight == 2)
+	else if(SlotBindEditor >= 0 && PressedRight == SlotBindEditor)
+		OpenBindEditorWorkspace();
+	else if(PressedRight == SlotEditor)
 	{
 		if(MobileSpectator)
 			GameClient()->m_QmMobileSpectator.ShowMediaFiles(true);
 		else
 			g_Config.m_ClEditor = 1;
 	}
-	else if(PressedRight == 4)
+	else if(PressedRight == SlotQuit)
 	{
 		if(GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
 			m_Popup = POPUP_QUIT;
@@ -3153,7 +3175,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		else
 			SetGamePage(NewPage);
 	}
-	return PressedRight == 2;
+	return PressedRight == SlotEditor || (SlotBindEditor >= 0 && PressedRight == SlotBindEditor);
 }
 
 void CMenus::StartLoading(int Total)
@@ -4867,6 +4889,27 @@ void CMenus::Render()
 	std::optional<CUiScopedBackgroundRender> BackgroundRender;
 	if(SecondaryOverlay)
 		BackgroundRender.emplace(Ui());
+
+	if(m_BindEditorWorkspaceActive &&
+		(ClientState == IClient::STATE_OFFLINE || ClientState == IClient::STATE_ONLINE || ClientState == IClient::STATE_DEMOPLAYBACK))
+	{
+		if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+		{
+			CPerfTimer StageTimer;
+			RenderPopupFullscreen(Screen);
+			LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
+		}
+		else
+		{
+			CPerfTimer StageTimer;
+			RenderBindEditorWorkspace(Screen);
+			LogPerfStage(Client(), "bind_editor_workspace", StageTimer.ElapsedMs());
+		}
+		const double TotalDurationMs = RenderTimer.ElapsedMs();
+		LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "page=bind_editor_workspace");
+		RecordSettingsPerfWindowFrame(TotalDurationMs);
+		return;
+	}
 
 	switch(ClientState)
 	{
@@ -7060,10 +7103,8 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	}
 	else if(str_comp(pTab, "bind") == 0 || str_comp(pTab, "qmclient-bind") == 0 || str_comp(pTab, "bind-official") == 0)
 	{
-		// 原来的「官方」子页签已改名为「绑定」并升为一级页签：bind 与旧链接
-		// bind-official 都落在同一个一级页签上，命令名保持不变。
-		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
-		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::BIND);
+		// Bind 已升级为独立全屏 3D 编辑工作区，不再留在 设置-控制 页内；旧深链接直接打开独立工作区。
+		OpenBindEditorWorkspace();
 	}
 	else if(str_comp(pTab, "bind-workshop") == 0)
 	{
@@ -9944,11 +9985,17 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	// 点菜单外面关闭：这里只登记，判定放到本帧绘制之后（见 OnRender 末尾）——
 	// 「移动 + 点击」落在同一帧时 HotItem 还是上一帧的值，当场判定会把点按钮误判成点外部。
 	// 只在游戏内壳层启用：离线主菜单没有「打开」动作，点空白把它关掉会闪一下。
-	if(m_MenuActive && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK) &&
+	if(m_MenuActive && !m_BindEditorWorkspaceActive && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK) &&
 		Event.m_Key == KEY_MOUSE_1 && (Event.m_Flags & IInput::FLAG_PRESS))
 	{
 		m_MenuOutsideClickPending = true;
 		m_MenuOutsideClickHadPopup = m_Popup != POPUP_NONE || Ui()->IsPopupOpen();
+	}
+
+	if(m_BindEditorWorkspaceActive && IsActive() && HandleBindEditorWorkspaceInput(Event))
+	{
+		MarkMenuInteraction();
+		return true;
 	}
 
 	// Escape key is always handled to activate/deactivate menu
@@ -9963,6 +10010,7 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 
 void CMenus::OnStateChange(int NewState, int OldState)
 {
+	CloseBindEditorWorkspace();
 	Ui()->CancelTouchInput();
 	if(m_DemoPlayerState == DEMOPLAYER_SLICE_SAVE)
 	{

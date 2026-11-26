@@ -2319,6 +2319,8 @@ set(EXPECTED_DATA
   shader/vulkan/prim.vert
   shader/vulkan/prim3d.frag
   shader/vulkan/prim3d.vert
+  shader/vulkan/prim3d_lit.frag
+  shader/vulkan/prim3d_lit.vert
   shader/vulkan/primex.frag
   shader/vulkan/primex.vert
   shader/vulkan/quad.frag
@@ -3730,9 +3732,15 @@ if(CLIENT)
     components/qmclient/bind_mouse_diagram.h
     components/qmclient/bind_overview.h
     components/qmclient/bind_settings.cpp
+    components/qmclient/keyboard3d/atlas.cpp
+    components/qmclient/keyboard3d/atlas.h
+    components/qmclient/keyboard3d/lighting.cpp
+    components/qmclient/keyboard3d/lighting.h
     components/qmclient/keyboard3d/math3d.h
-    components/qmclient/keyboard3d/preview.cpp
-    components/qmclient/keyboard3d/preview.h
+    components/qmclient/keyboard3d/model.cpp
+    components/qmclient/keyboard3d/model.h
+    components/qmclient/keyboard3d/renderer.cpp
+    components/qmclient/keyboard3d/renderer.h
     components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
@@ -5610,6 +5618,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_editor_test.cpp
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
     src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
@@ -6504,6 +6513,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
+    src/game/client/components/qmclient/keyboard3d/atlas.cpp
+    src/game/client/components/qmclient/keyboard3d/lighting.cpp
+    src/game/client/components/qmclient/keyboard3d/model.cpp
     src/game/client/components/qmclient/wheel_presets.cpp
     src/game/client/components/qmclient/settings_resource_preview.cpp
     src/game/client/components/qmclient/tee_hue_cycle.cpp

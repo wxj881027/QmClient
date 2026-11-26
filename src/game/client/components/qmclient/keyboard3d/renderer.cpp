@@ -1,0 +1,533 @@
+#include "renderer.h"
+
+#include <engine/keys.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace qm_keyboard3d
+{
+	namespace
+	{
+		void DeleteMeshSafe(IGraphics *pGraphics, int &MeshId)
+		{
+			if(pGraphics != nullptr && MeshId >= 0)
+				pGraphics->DeleteMesh3D(MeshId);
+			MeshId = -1;
+		}
+	} // namespace
+
+	void CKeyboard3DRenderer::Release(IGraphics *pGraphics)
+	{
+		if(pGraphics != nullptr)
+		{
+			DeleteMeshSafe(pGraphics, m_CaseMeshId);
+			DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
+			DeleteMeshSafe(pGraphics, m_SkirtMeshId);
+			DeleteMeshSafe(pGraphics, m_TopMeshId);
+			DeleteMeshSafe(pGraphics, m_HaloMeshId);
+			if(m_AtlasTexture.IsValid())
+				pGraphics->UnloadTexture(&m_AtlasTexture);
+			if(m_Target.IsValid())
+				pGraphics->DestroyRenderTarget(&m_Target);
+		}
+		m_CaseMeshId = -1;
+		m_DiffuserMeshId = -1;
+		m_SkirtMeshId = -1;
+		m_TopMeshId = -1;
+		m_HaloMeshId = -1;
+		m_AtlasTexture.Invalidate();
+		m_Target.Invalidate();
+		m_TargetWidth = 0;
+		m_TargetHeight = 0;
+		m_MeshDirty = true;
+		m_AtlasDirty = true;
+		m_HoverKeyIndex = -1;
+	}
+
+	void CKeyboard3DRenderer::SetModel(EKeyboardModelId ModelId)
+	{
+		if(m_ModelId != ModelId)
+		{
+			m_ModelId = ModelId;
+			m_MeshDirty = true;
+			m_AtlasDirty = true;
+			m_HoverKeyIndex = -1;
+			m_aKeyPress.fill(0.0f);
+		}
+	}
+
+	void CKeyboard3DRenderer::SetFinish(EMaterialFinishId FinishId)
+	{
+		if(m_FinishId != FinishId)
+		{
+			m_FinishId = FinishId;
+			m_MeshDirty = true;
+			m_AtlasDirty = true;
+		}
+	}
+
+	void CKeyboard3DRenderer::SetLightingPreset(EStudioPresetId PresetId)
+	{
+		m_LightingPreset = PresetId;
+	}
+
+	void CKeyboard3DRenderer::SetCameraPreset(ECameraPresetId PresetId)
+	{
+		m_CameraPreset = PresetId;
+		const SCameraPresetSpec &Spec = CameraPresetSpec(PresetId);
+		const vec3 Offset = Spec.m_Position - Spec.m_Target;
+		const float Dist = std::max(3.0f, length(Offset));
+		const float Horiz = std::sqrt(Offset.x * Offset.x + Offset.z * Offset.z);
+		m_TargetYaw = std::atan2(Offset.x, Offset.z);
+		m_TargetPitch = std::clamp(std::atan2(Offset.y, std::max(0.01f, Horiz)), 0.14f, 1.48f);
+		m_TargetDistance = Dist;
+		m_TargetLook = Spec.m_Target;
+		m_CameraInitialized = true;
+	}
+
+	void CKeyboard3DRenderer::ApplyCameraPresetImmediate(ECameraPresetId PresetId)
+	{
+		SetCameraPreset(PresetId);
+		m_CamYaw = m_TargetYaw;
+		m_CamPitch = m_TargetPitch;
+		m_CamDistance = m_TargetDistance;
+		m_CamTarget = m_TargetLook;
+	}
+
+	void CKeyboard3DRenderer::SetLegendMode(ELegendMode Mode)
+	{
+		if(m_LegendMode != Mode)
+		{
+			m_LegendMode = Mode;
+			m_AtlasDirty = true;
+		}
+	}
+
+	void CKeyboard3DRenderer::SetBacklightEnabled(bool Enabled)
+	{
+		if(m_BacklightEnabled != Enabled)
+		{
+			m_BacklightEnabled = Enabled;
+			m_MeshDirty = true;
+		}
+	}
+
+	void CKeyboard3DRenderer::SetExploded(float ExplodedTarget)
+	{
+		m_ExplodedTarget = std::clamp(ExplodedTarget, 0.0f, 1.0f);
+	}
+
+	void CKeyboard3DRenderer::SetRgbProfile(const SRgbProfile &Profile)
+	{
+		m_RgbProfile = Profile;
+	}
+
+	void CKeyboard3DRenderer::InvalidateAtlas()
+	{
+		m_AtlasDirty = true;
+	}
+
+	void CKeyboard3DRenderer::PulseKeyPress(int DdnetKey, float Strength)
+	{
+		const int KeyIndex = FindKeyIndexByDdnetKey(m_Geometry, DdnetKey);
+		if(KeyIndex >= 0)
+			PulseKeyIndexPress(KeyIndex, Strength);
+	}
+
+	void CKeyboard3DRenderer::PulseKeyIndexPress(int KeyIndex, float Strength)
+	{
+		if(KeyIndex >= 0 && KeyIndex < static_cast<int>(m_aKeyPress.size()))
+			m_aKeyPress[KeyIndex] = std::max(m_aKeyPress[KeyIndex], std::clamp(Strength, 0.0f, 1.2f));
+	}
+
+	int CKeyboard3DRenderer::HoveredDdnetKey() const
+	{
+		if(m_HoverKeyIndex >= 0 && m_HoverKeyIndex < static_cast<int>(m_Geometry.m_vKeys.size()))
+			return m_Geometry.m_vKeys[m_HoverKeyIndex].m_DdnetKey;
+		return KEY_UNKNOWN;
+	}
+
+	void CKeyboard3DRenderer::ComputeCameraMatrices(int PixelW, int PixelH, TMat4 &OutViewProj, vec3 &OutCameraPos) const
+	{
+		const float Aspect = static_cast<float>(std::max(1, PixelW)) / static_cast<float>(std::max(1, PixelH));
+		const float EffectiveDist = m_CamDistance * std::max(0.58f, m_Geometry.m_DistScale);
+		const float CosP = std::cos(m_CamPitch);
+		const float SinP = std::sin(m_CamPitch);
+		const float SinY = std::sin(m_CamYaw);
+		const float CosY = std::cos(m_CamYaw);
+		OutCameraPos = m_CamTarget + vec3(EffectiveDist * CosP * SinY, EffectiveDist * SinP, EffectiveDist * CosP * CosY);
+		const TMat4 ViewMat = Mat4LookAt(OutCameraPos, m_CamTarget, vec3(0.0f, 1.0f, 0.0f));
+		const TMat4 ProjMat = Mat4Perspective(0.628f, Aspect, 0.1f, 60.0f);
+		OutViewProj = Mat4Multiply(ProjMat, ViewMat);
+	}
+
+	void CKeyboard3DRenderer::RebuildMeshes(IGraphics *pGraphics)
+	{
+		DeleteMeshSafe(pGraphics, m_CaseMeshId);
+		DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
+		DeleteMeshSafe(pGraphics, m_SkirtMeshId);
+		DeleteMeshSafe(pGraphics, m_TopMeshId);
+		DeleteMeshSafe(pGraphics, m_HaloMeshId);
+
+		const float OldScale = m_Geometry.m_DistScale;
+		BuildKeyboardGeometry(m_ModelId, m_FinishId, m_BacklightEnabled, m_Geometry);
+		if(!m_CameraInitialized)
+		{
+			ApplyCameraPresetImmediate(m_CameraPreset);
+		}
+		else if(std::abs(OldScale - m_Geometry.m_DistScale) > 0.01f)
+		{
+			m_CamTarget = CameraPresetSpec(m_CameraPreset).m_Target;
+			m_TargetLook = m_CamTarget;
+		}
+
+		if(!m_Geometry.m_vCaseVertices.empty())
+			m_CaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vCaseVertices.data(), static_cast<int>(m_Geometry.m_vCaseVertices.size()));
+		if(!m_Geometry.m_vDiffuserVertices.empty())
+			m_DiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vDiffuserVertices.size()));
+		if(!m_Geometry.m_vKeySkirtVertices.empty())
+			m_SkirtMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeySkirtVertices.data(), static_cast<int>(m_Geometry.m_vKeySkirtVertices.size()));
+		if(!m_Geometry.m_vKeyTopVertices.empty())
+			m_TopMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeyTopVertices.data(), static_cast<int>(m_Geometry.m_vKeyTopVertices.size()));
+		if(!m_Geometry.m_vRgbHaloVertices.empty())
+			m_HaloMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vRgbHaloVertices.data(), static_cast<int>(m_Geometry.m_vRgbHaloVertices.size()));
+
+		m_MeshDirty = false;
+	}
+
+	void CKeyboard3DRenderer::RebuildAtlas(IGraphics *pGraphics, const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo)
+	{
+		if(m_AtlasTexture.IsValid())
+			pGraphics->UnloadTexture(&m_AtlasTexture);
+
+		SKeycapAtlasData Atlas;
+		BuildKeycapLegendAtlas(m_Geometry, m_LegendMode, QueryBindInfo, Atlas, 80);
+		if(Atlas.m_Width > 0 && Atlas.m_Height > 0 && !Atlas.m_vRgba.empty())
+		{
+			CImageInfo Image;
+			Image.m_Width = Atlas.m_Width;
+			Image.m_Height = Atlas.m_Height;
+			Image.m_Format = CImageInfo::FORMAT_RGBA;
+			Image.m_pData = Atlas.m_vRgba.data();
+			m_AtlasTexture = pGraphics->LoadTextureRaw(Image, 0, "qm_keycap_atlas");
+		}
+		m_AtlasDirty = false;
+	}
+
+	bool CKeyboard3DRenderer::EnsureResources(
+		IGraphics *pGraphics,
+		int TargetWidth,
+		int TargetHeight,
+		uint64_t BindRevision,
+		const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo)
+	{
+		if(pGraphics == nullptr || !pGraphics->HasRender3D())
+			return false;
+
+		const uint32_t ResetVersion = pGraphics->GraphicsResourcesResetVersion();
+		if(m_GraphicsResetVersion != ResetVersion)
+		{
+			m_Target.Invalidate();
+			m_AtlasTexture.Invalidate();
+			m_TargetWidth = 0;
+			m_TargetHeight = 0;
+			m_CaseMeshId = -1;
+			m_DiffuserMeshId = -1;
+			m_SkirtMeshId = -1;
+			m_TopMeshId = -1;
+			m_HaloMeshId = -1;
+			m_MeshDirty = true;
+			m_AtlasDirty = true;
+			m_GraphicsResetVersion = ResetVersion;
+		}
+
+		if(!m_Target.IsValid() || m_TargetWidth != TargetWidth || m_TargetHeight != TargetHeight)
+		{
+			if(m_Target.IsValid())
+				pGraphics->DestroyRenderTarget(&m_Target);
+			const int Samples = pGraphics->IsMultisampleRenderTargetSupported() ? std::min(4, std::max(1, pGraphics->MaxMultisampleRenderTargetSamples())) : 1;
+			m_Target = pGraphics->CreateRenderTargetWithDepth(TargetWidth, TargetHeight, Samples);
+			if(!m_Target.IsValid())
+			{
+				m_TargetWidth = 0;
+				m_TargetHeight = 0;
+				return false;
+			}
+			m_TargetWidth = TargetWidth;
+			m_TargetHeight = TargetHeight;
+		}
+
+		if(m_MeshDirty)
+			RebuildMeshes(pGraphics);
+
+		if(m_AtlasDirty || m_LastBindRevision != BindRevision || !m_AtlasTexture.IsValid())
+		{
+			m_LastBindRevision = BindRevision;
+			RebuildAtlas(pGraphics, QueryBindInfo);
+		}
+
+		return m_CaseMeshId >= 0 && m_TopMeshId >= 0;
+	}
+
+	SViewportInteractionResult CKeyboard3DRenderer::HandlePointer(
+		const CUIRect &ViewportRect,
+		float MouseX,
+		float MouseY,
+		bool MouseDown,
+		bool MousePressed,
+		bool MouseReleased,
+		float WheelDelta,
+		bool AllowInput)
+	{
+		SViewportInteractionResult Result;
+		if(!AllowInput || ViewportRect.w <= 2.0f || ViewportRect.h <= 2.0f)
+		{
+			m_HoverKeyIndex = -1;
+			m_PointerDownInside = false;
+			m_DraggingOrbit = false;
+			return Result;
+		}
+
+		const bool Inside = MouseX >= ViewportRect.x && MouseX <= ViewportRect.x + ViewportRect.w &&
+				    MouseY >= ViewportRect.y && MouseY <= ViewportRect.y + ViewportRect.h;
+
+		if(Inside && std::abs(WheelDelta) > 0.01f)
+		{
+			m_TargetDistance = std::clamp(m_TargetDistance * (WheelDelta > 0.0f ? 0.90f : 1.11f), 4.0f, 18.0f);
+			Result.m_OrbitedOrZoomed = true;
+		}
+
+		if(MousePressed && Inside)
+		{
+			m_PointerDownInside = true;
+			m_DraggingOrbit = false;
+			m_DragStartX = MouseX;
+			m_DragStartY = MouseY;
+			m_LastMouseX = MouseX;
+			m_LastMouseY = MouseY;
+		}
+
+		if(m_PointerDownInside && MouseDown)
+		{
+			const float TotalDist = std::hypot(MouseX - m_DragStartX, MouseY - m_DragStartY);
+			if(TotalDist > 4.0f)
+				m_DraggingOrbit = true;
+			if(m_DraggingOrbit)
+			{
+				const float Dx = MouseX - m_LastMouseX;
+				const float Dy = MouseY - m_LastMouseY;
+				m_TargetYaw -= Dx * 0.0085f;
+				m_TargetPitch = std::clamp(m_TargetPitch + Dy * 0.0075f, 0.14f, 1.48f);
+				Result.m_OrbitedOrZoomed = true;
+			}
+			m_LastMouseX = MouseX;
+			m_LastMouseY = MouseY;
+		}
+
+		if((Inside || m_PointerDownInside) && !m_DraggingOrbit && m_HasValidViewProj)
+		{
+			const float NdcX = ((MouseX - ViewportRect.x) / ViewportRect.w) * 2.0f - 1.0f;
+			const float NdcY = 1.0f - ((MouseY - ViewportRect.y) / ViewportRect.h) * 2.0f;
+			vec3 RayOrigin, RayDir;
+			if(ScreenToWorldRay(m_LastViewProj, NdcX, NdcY, RayOrigin, RayDir))
+				m_HoverKeyIndex = Inside ? PickKeyByWorldRay(m_Geometry, RayOrigin, RayDir, m_LastAssemblyModel, m_aKeyPress.data(), 0.075f) : -1;
+			else
+				m_HoverKeyIndex = -1;
+		}
+		else if(!Inside)
+		{
+			m_HoverKeyIndex = -1;
+		}
+
+		if(MouseReleased)
+		{
+			if(m_PointerDownInside && !m_DraggingOrbit && Inside && m_HoverKeyIndex >= 0 && m_HoverKeyIndex < static_cast<int>(m_Geometry.m_vKeys.size()))
+			{
+				const auto &Key = m_Geometry.m_vKeys[m_HoverKeyIndex];
+				PulseKeyIndexPress(m_HoverKeyIndex, 1.0f);
+				Result.m_KeyClicked = true;
+				Result.m_ClickedKeyIndex = m_HoverKeyIndex;
+				Result.m_ClickedDdnetKey = Key.m_DdnetKey;
+			}
+			m_PointerDownInside = false;
+			m_DraggingOrbit = false;
+		}
+
+		Result.m_HoveredKeyIndex = m_HoverKeyIndex;
+		Result.m_HoveredDdnetKey = HoveredDdnetKey();
+		return Result;
+	}
+
+	void CKeyboard3DRenderer::Render(
+		IGraphics *pGraphics,
+		const CUIRect &Rect,
+		int SelectedDdnetKey,
+		uint64_t BindRevision,
+		const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo,
+		float Alpha,
+		float FrameDt,
+		bool InteractivePass,
+		float Radius,
+		float CornerSmoothing,
+		float CornerCurve,
+		float CornerSeam)
+	{
+		if(pGraphics == nullptr || Rect.w <= 1.0f || Rect.h <= 1.0f || !pGraphics->HasRender3D())
+			return;
+
+		const int SelectedKeyIdx = FindKeyIndexByDdnetKey(m_Geometry, SelectedDdnetKey);
+		if(m_LastSelectedKeyForAtlas != SelectedKeyIdx)
+		{
+			m_LastSelectedKeyForAtlas = SelectedKeyIdx;
+			m_AtlasDirty = true;
+		}
+
+		if(InteractivePass)
+		{
+			const float Dt = std::clamp(FrameDt, 0.0f, 0.05f);
+			m_RgbTimeSec += Dt;
+			const float Damp = 1.0f - std::exp(-Dt * 12.0f);
+			m_CamYaw += (m_TargetYaw - m_CamYaw) * Damp;
+			m_CamPitch += (m_TargetPitch - m_CamPitch) * Damp;
+			m_CamDistance += (m_TargetDistance - m_CamDistance) * Damp;
+			m_CamTarget = m_CamTarget + (m_TargetLook - m_CamTarget) * Damp;
+			m_ExplodedCurrent += (m_ExplodedTarget - m_ExplodedCurrent) * Damp;
+
+			const float KeyDecay = 1.0f - std::exp(-Dt * 18.0f);
+			for(float &Press : m_aKeyPress)
+			{
+				Press *= (1.0f - KeyDecay);
+				if(Press < 0.002f)
+					Press = 0.0f;
+			}
+		}
+
+		float ScreenX0 = 0.0f, ScreenY0 = 0.0f, ScreenX1 = 1.0f, ScreenY1 = 1.0f;
+		pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+		const float ScreenSpanW = std::max(1.0f, ScreenX1 - ScreenX0);
+		const float ScreenSpanH = std::max(1.0f, ScreenY1 - ScreenY0);
+		const int PixelW = std::clamp(static_cast<int>(std::round(Rect.w * static_cast<float>(pGraphics->ScreenWidth()) / ScreenSpanW)), 128, 2560);
+		const int PixelH = std::clamp(static_cast<int>(std::round(Rect.h * static_cast<float>(pGraphics->ScreenHeight()) / ScreenSpanH)), 128, 1600);
+
+		if(!EnsureResources(pGraphics, PixelW, PixelH, BindRevision, QueryBindInfo))
+			return;
+
+		const SStudioPresetSpec &Studio = StudioPresetSpec(m_LightingPreset);
+		if(pGraphics->BeginRenderTarget(m_Target, Studio.m_Backdrop))
+		{
+			TMat4 ViewProj{};
+			vec3 CameraPos{};
+			ComputeCameraMatrices(PixelW, PixelH, ViewProj, CameraPos);
+
+			const TMat4 AssemblyTilt = Mat4RotateX(m_Geometry.m_TiltRad);
+			m_LastViewProj = ViewProj;
+			m_LastAssemblyModel = AssemblyTilt;
+			m_HasValidViewProj = true;
+
+			IGraphics::S3DView View{};
+			View.m_aViewProj = ViewProj;
+			View.m_CameraPos = CameraPos;
+			View.m_LightDir = Studio.m_LightDir;
+			View.m_LightColor = Studio.m_LightColor;
+			View.m_SkyColor = Studio.m_SkyColor;
+			View.m_GroundColor = Studio.m_GroundColor;
+			View.m_Exposure = Studio.m_Exposure;
+			View.m_PressScale = 0.075f;
+			View.m_KeyBrightness = (m_BacklightEnabled && m_RgbProfile.m_Enabled) ? 1.15f : 0.0f;
+			View.m_HoverKey = m_HoverKeyIndex;
+			View.m_SelectedKey = FindKeyIndexByDdnetKey(m_Geometry, SelectedDdnetKey);
+			View.m_AtlasTexture = m_AtlasTexture;
+			View.m_KeyCount = static_cast<int>(m_Geometry.m_vKeys.size());
+			View.m_aKeyPress = m_aKeyPress;
+
+			for(const SKeyPlacement &Placement : m_Geometry.m_vKeys)
+			{
+				if(m_BacklightEnabled && m_RgbProfile.m_Enabled)
+				{
+					const SRgbZoneConfig &Zone = m_RgbProfile.m_aZones[static_cast<size_t>(Placement.m_RgbZone)];
+					const vec3 Rgb = EvaluateZoneRgb(Zone, m_RgbProfile.m_MasterBrightness, m_RgbTimeSec, Placement.m_NormX);
+					View.m_aKeyColor[Placement.m_KeyIndex] = vec4(Rgb.x, Rgb.y, Rgb.z, 1.0f);
+				}
+				else
+				{
+					View.m_aKeyColor[Placement.m_KeyIndex] = vec4(0.0f, 0.0f, 0.0f, 0.0f);
+				}
+			}
+
+			if(pGraphics->Begin3D(View))
+			{
+				const auto MakeModelWithYOffset = [&](float ExtraY) -> TMat4 {
+					return Mat4Multiply(AssemblyTilt, Mat4Translate(vec3(0.0f, ExtraY, 0.0f)));
+				};
+
+				// 1. 底座/CNC 边框/定位板/轴体
+				IGraphics::S3DMeshDrawOptions CaseOptions{};
+				CaseOptions.m_aModel = AssemblyTilt;
+				CaseOptions.m_DepthTest = true;
+				CaseOptions.m_DepthWrite = true;
+				CaseOptions.m_Additive = false;
+				CaseOptions.m_CullBackface = true;
+				CaseOptions.m_UseAtlas = false;
+				pGraphics->DrawMesh3D(m_CaseMeshId, CaseOptions);
+
+				// 2. 亚克力导光中框
+				if(m_DiffuserMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions DiffuserOptions = CaseOptions;
+					DiffuserOptions.m_aModel = MakeModelWithYOffset(-0.08f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_DiffuserMeshId, DiffuserOptions);
+				}
+
+				// 3. 注塑键帽裙边 + 带字符烘培图集的指腹顶面
+				const float KeycapExplodeY = 0.65f * m_ExplodedCurrent;
+				if(m_SkirtMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions SkirtOptions = CaseOptions;
+					SkirtOptions.m_aModel = MakeModelWithYOffset(KeycapExplodeY);
+					SkirtOptions.m_UseAtlas = false;
+					pGraphics->DrawMesh3D(m_SkirtMeshId, SkirtOptions);
+				}
+				if(m_TopMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions TopOptions = CaseOptions;
+					TopOptions.m_aModel = MakeModelWithYOffset(KeycapExplodeY);
+					TopOptions.m_UseAtlas = m_AtlasTexture.IsValid();
+					pGraphics->DrawMesh3D(m_TopMeshId, TopOptions);
+				}
+
+				// 4. 每键独立 RGB 底部漫射光晕（深度测试开启但不写深度，透明叠加）
+				if(m_HaloMeshId >= 0 && m_BacklightEnabled && m_RgbProfile.m_Enabled)
+				{
+					IGraphics::S3DMeshDrawOptions HaloOptions{};
+					HaloOptions.m_aModel = MakeModelWithYOffset(0.14f * m_ExplodedCurrent);
+					HaloOptions.m_DepthTest = true;
+					HaloOptions.m_DepthWrite = false;
+					HaloOptions.m_Additive = true;
+					HaloOptions.m_CullBackface = false;
+					HaloOptions.m_UseAtlas = false;
+					pGraphics->DrawMesh3D(m_HaloMeshId, HaloOptions);
+				}
+
+				pGraphics->End3D();
+			}
+			pGraphics->EndRenderTarget();
+		}
+
+		IGraphics::SRenderTargetDrawParams DrawParams{};
+		DrawParams.m_X = Rect.x;
+		DrawParams.m_Y = Rect.y;
+		DrawParams.m_W = Rect.w;
+		DrawParams.m_H = Rect.h;
+		DrawParams.m_Alpha = std::clamp(Alpha, 0.0f, 1.0f);
+		DrawParams.m_NativeTextureCoordinates = true;
+		DrawParams.m_Opaque = true;
+		DrawParams.m_Corners = IGraphics::CORNER_ALL;
+		DrawParams.m_Rounding = Radius;
+		DrawParams.m_CornerSmoothing = CornerSmoothing;
+		DrawParams.m_CornerCurve = CornerCurve;
+		DrawParams.m_CornerSeam = CornerSeam;
+		pGraphics->DrawRenderTarget(m_Target, DrawParams);
+	}
+} // namespace qm_keyboard3d
