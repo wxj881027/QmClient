@@ -601,6 +601,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：颜色 `ui_token::replay::{CARD_*, TRANSPORT_BAR, CONTROL_FILL, CONTROL_FILL_SUBTLE, DISPLAY_BASE, SEEK_TRACK, PLAYHEAD, MARKER_SHADOW, LIVE_*, POPUP_BACKDROP}`（`src/game/client/QmUi/UiTokens.h`）与强调色 `Ui()->QmControlTheme().m_Accent`；尺寸 `qm_demo_ui::{CARD_*, PLAYER_PANEL_HEIGHT, PLAYER_MARGIN, NAME_BAR_HEIGHT, NAME_LABEL_FONT_SIZE, SEEK_BAR_HEIGHT, SEEK_ROUNDING, PLAYHEAD_RADIUS, TIME_BAR_HEIGHT, BUTTON_BAR_HEIGHT, CONTROL_RADIUS, CONTROL_FONT_SIZE, LIVE_ICON_SIZE, CUT_BAR_GAP, CUT_BAR_HEIGHT, CUT_SECTION_HEIGHT, CONTROL_MARGIN, POPUP_RADIUS}`（`src/game/client/components/qmclient/demo_ui.h`）；绘制入口 `CMenus::RenderDemoCard` / `CMenus::RenderDemoPlayer`（`src/game/client/components/menus_demo.cpp`）；Esc/隐藏状态 `COnlineReplayUiState`（`src/game/client/components/qmclient/online_replay_player.h`）。
 - 禁止的反面写法：在 `menus_demo.cpp` 写 `ColorRGBA(...)` 字面量或第二份回放强调色（`DEMO_ACCENT`）；把控制卡高度、按钮上限、进度条圆角各写一份；查看模式仍显示切片/导出等 demo 专属入口；Esc 面板与点击外部关闭各维护一套状态。
 
+### 3.22 3D Bind 工作室灵动岛与悬停抽屉（3D Bind Studio islands and hover drawer）
+
+- 定义：独立全屏 3D Bind 工作室的画面优先悬浮层：3D 键盘独占完整画布正中，顶部与底部默认收折为紧凑摘要灵动岛（悬停或固定时平滑展开完整控制条），右侧默认收起为窄边缘药丸（悬停右边缘或点选 3D 键帽时平滑滑出透明玻璃检视抽屉）。全部字号、行距、圆角、玻璃态表面与弹簧阻尼取专用紧凑令牌，脱离设置页卡片大号尺阶。
+- 唯一实现：工作室令牌 `ui_token::bind_studio::{FONT_*, EDGE_MARGIN, ISLAND_*, DRAWER_*, ROW_HEIGHT, BUTTON_HEIGHT, SWATCH_SIZE, HOVER_ZONE_*, RADIUS_*, SURFACE_*, BORDER_*, STATUS_ERROR, ISLAND_SPRING, DRAWER_SPRING}`（`src/game/client/QmUi/UiTokens.h`）；纯布局与悬停/固定状态求解 `qm_bind_studio::{ResolveBindStudioScale, ResolveBindStudioMetrics, ComputeBindStudioLayout, EvaluateBindStudioTargets}`（`src/game/client/components/qmclient/bind_studio_layout.h`）；绘制入口 `CMenus::RenderBindEditorWorkspace`（`src/game/client/components/qmclient/bind_settings.cpp`），并向 `CMenus::RenderQmBindCommandEditor` / `CMenus::RenderQmBindOverviewContent`（`src/game/client/QmUi/cards/QmCardCatalogBind.cpp`）显式传入紧凑度量。
+- 禁止的反面写法：把 3D 键盘关进局部左上方盒子并让右侧面板常驻抢占主舞台；在 3D 工作室控件里复用设置页 `ResolveSettingsContentMetrics` 大字阶；手写局部 `Lerp` 驱动灵动岛与抽屉开合；指针在悬浮岛或抽屉上时仍把拖拽/滚轮透传给 3D 视口。
+
 ## 四、后续更新维护协议
 
 1. **新增或重构组件/Token 时必须同轮更新本文件。** 每次在 `src/game/client/QmUi/` 新增、重构或废弃通用组件、布局原语、行级模式或 `ui_token::` 命名空间，必须在同一次 Git 提交内按「标题（英文名） / 一句话定义 / 唯一实现 / 禁止的反面写法」四项格式增删改对应条目，缺一项视为未完成。

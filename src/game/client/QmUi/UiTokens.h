@@ -1871,4 +1871,72 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
+// 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
+// 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
+namespace ui_token::bind_studio
+{
+	// 紧凑工作室字阶（面向 ~600 虚拟屏高：显著小于设置页的 12/14/16 档）。
+	inline constexpr float FONT_TITLE = 10.0f;
+	inline constexpr float FONT_BODY = 9.0f;
+	inline constexpr float FONT_SMALL = 8.0f;
+	inline constexpr float FONT_MICRO = 7.0f;
+
+	// 画布边缘留白、悬浮岛内边距与芯片间距。
+	inline constexpr float EDGE_MARGIN = 8.0f;
+	inline constexpr float ISLAND_GAP = 6.0f;
+	inline constexpr float ISLAND_PADDING = 4.0f;
+	inline constexpr float DRAWER_PADDING = 8.0f;
+	inline constexpr float CHIP_GAP = 3.0f;
+	inline constexpr float ROW_GAP = 3.5f;
+
+	// 顶部/底部灵动岛折叠与展开尺寸。
+	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
+	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 260.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 580.0f;
+	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 50.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 310.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 610.0f;
+
+	// 右侧悬停抽屉与折叠边缘窄条。
+	inline constexpr float DRAWER_WIDTH = 264.0f;
+	inline constexpr float DRAWER_MAX_WIDTH = 296.0f;
+	inline constexpr float DRAWER_WIDTH_RATIO = 0.25f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 22.0f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_HEIGHT = 96.0f;
+	inline constexpr float DRAWER_TAB_HEIGHT = 20.0f;
+
+	// 抽屉内部微控件高度与圆角。
+	inline constexpr float ROW_HEIGHT = 17.0f;
+	inline constexpr float BUTTON_HEIGHT = 18.0f;
+	inline constexpr float BADGE_HEIGHT = 13.0f;
+	inline constexpr float SWATCH_SIZE = 13.0f;
+	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
+
+	// 悬浮唤醒触发带宽度（靠近顶/底/右侧边缘即展开）。
+	inline constexpr float HOVER_ZONE_TOP = 38.0f;
+	inline constexpr float HOVER_ZONE_BOTTOM = 38.0f;
+	inline constexpr float HOVER_ZONE_RIGHT = 38.0f;
+
+	inline constexpr float RADIUS_ISLAND = 12.0f;
+	inline constexpr float RADIUS_DRAWER = 12.0f;
+	inline constexpr float RADIUS_CHIP = 5.5f;
+	inline constexpr float BORDER_WIDTH = 1.0f;
+	inline constexpr float INLINE_HINT_ALPHA = 0.62f;
+
+	// 工作室深色磨砂玻璃表面与极细描边（独立角色色，不随设置页卡色膨胀）。
+	inline constexpr ColorRGBA SURFACE_ISLAND{0.075f, 0.090f, 0.120f, 0.80f};
+	inline constexpr ColorRGBA SURFACE_ISLAND_EXPANDED{0.085f, 0.100f, 0.135f, 0.90f};
+	inline constexpr ColorRGBA SURFACE_DRAWER{0.075f, 0.088f, 0.118f, 0.88f};
+	inline constexpr ColorRGBA SURFACE_CHIP{1.0f, 1.0f, 1.0f, 0.055f};
+	inline constexpr ColorRGBA SURFACE_CHIP_HOVER{1.0f, 1.0f, 1.0f, 0.110f};
+	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.10f};
+	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.20f};
+	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
+
+	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
+	inline constexpr SUiSpringConfig ISLAND_SPRING{1.0f, 520.0f, 40.0f, 0.005f, 0.02f};
+	inline constexpr SUiSpringConfig DRAWER_SPRING{1.0f, 460.0f, 38.0f, 0.005f, 0.02f};
+} // namespace ui_token::bind_studio
+
 #endif

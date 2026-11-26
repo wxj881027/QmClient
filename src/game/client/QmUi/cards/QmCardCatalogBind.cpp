@@ -269,10 +269,10 @@ CUi::EPopupMenuFunctionResult CMenus::PopupQmBindCommands(void *pContext, CUIRec
 	return CUi::POPUP_KEEP_OPEN;
 }
 
-void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly)
+void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
 {
 	SBindCommandEditorState &State = CommandEditorState();
-	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(Content.w);
+	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 	if(!ReadOnly && State.m_Slot != Slot)
 	{
@@ -586,11 +586,11 @@ namespace
 	}
 } // namespace
 
-void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
+void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
 {
 	SBindOverviewState &State = BindOverviewState();
 	const CBinds *pBinds = &GameClient()->m_Binds;
-	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(Content.w);
+	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 
 	// 绑定变化时重建条目；过滤与排序每帧重算，绑定数量小，测量与绘制共享结果。
@@ -616,17 +616,18 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 	if(Flow.Control("bind-overview-toolbar", Metrics.m_ButtonHeight, Toolbar))
 	{
 		const float Scale = Metrics.m_UiScale;
+		const bool CompactToolbar = Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Scale;
 		char aMultiLabel[96];
 		str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);
 		CUIRect Filter, Sort, Copy, Conflicts;
-		Toolbar.VSplitRight(96.0f * Scale, &Toolbar, &Copy);
+		const float CopyW = CompactToolbar ? Metrics.m_ButtonHeight : 96.0f * Scale;
+		const float SortW = CompactToolbar ? std::min(76.0f * Scale, Toolbar.w * 0.34f) : 130.0f * Scale;
+		Toolbar.VSplitRight(CopyW, &Toolbar, &Copy);
 		Toolbar.VSplitRight(4.0f * Scale, &Toolbar, nullptr);
-		Toolbar.VSplitRight(130.0f * Scale, &Toolbar, &Sort);
+		Toolbar.VSplitRight(SortW, &Toolbar, &Sort);
 		Toolbar.VSplitRight(4.0f * Scale, &Toolbar, nullptr);
-		// 「只看多动作」胶囊排在排序按钮左边；卡片太窄时让位给搜索框，保证输入框至少留一行宽度。
-		const float ConflictWidth = std::min(
-			std::clamp(TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 22.0f * Scale, 104.0f * Scale, 200.0f * Scale),
-			std::max(0.0f, Toolbar.w - 140.0f * Scale));
+		// 「只看多动作」胶囊排在排序按钮左边；卡片太窄时移到第二行，保证搜索框至少留一行宽度。
+		const float ConflictWidth = CompactToolbar ? 0.0f : std::min(std::clamp(TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 22.0f * Scale, 104.0f * Scale, 200.0f * Scale), std::max(0.0f, Toolbar.w - 140.0f * Scale));
 		if(ConflictWidth >= 48.0f * Scale)
 		{
 			Toolbar.VSplitRight(ConflictWidth, &Toolbar, &Conflicts);
@@ -683,6 +684,32 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 		FilterOptions.m_ProcessInput = Enabled;
 		FilterOptions.m_FontSize = Metrics.m_BodySize;
 		(void)ui_widget::InputField(InputCtx, &State.m_Filter, Filter, FilterOptions);
+	}
+	if(Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Metrics.m_UiScale && State.m_MultiActionCount > 0)
+	{
+		CUIRect CompactConflictRow;
+		if(Flow.Control("bind-overview-compact-conflicts", Metrics.m_ButtonHeight, CompactConflictRow, ui_token::settings::SubRowGap(Metrics.m_LineSpacing)))
+		{
+			char aMultiLabel[96];
+			str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);
+			const float PillW = std::min(CompactConflictRow.w, std::max(96.0f * Metrics.m_UiScale, TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 18.0f * Metrics.m_UiScale));
+			CUIRect Pill{CompactConflictRow.x, CompactConflictRow.y, PillW, CompactConflictRow.h};
+			ui_widget::SButtonSurfaceOptions ConflictOptions;
+			ConflictOptions.m_Enabled = true;
+			ConflictOptions.m_Selected = State.m_OnlyMultiAction;
+			ConflictOptions.m_Radius = ui_token::radius::PILL;
+			const ColorRGBA ConflictFill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), &State.m_MultiActionButton, Pill, ConflictOptions);
+			CUiScopedSurfaceText SurfaceText(TextRender(), ConflictFill);
+			SLabelProperties ConflictProps;
+			ConflictProps.m_MaxWidth = std::max(1.0f, Pill.w - 8.0f * Metrics.m_UiScale);
+			ConflictProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&Pill, aMultiLabel, Metrics.m_SmallSize, TEXTALIGN_MC, ConflictProps);
+			if(Enabled && Ui()->DoButtonLogic(&State.m_MultiActionButton, State.m_OnlyMultiAction ? 1 : 0, &Pill, BUTTONFLAG_LEFT) != 0)
+			{
+				State.m_OnlyMultiAction = !State.m_OnlyMultiAction;
+				RefreshBindOverviewFilter(State);
+			}
+		}
 	}
 	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
 
