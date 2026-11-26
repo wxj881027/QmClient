@@ -303,6 +303,7 @@ inline bool CCommandProcessorFragment_Vulkan::EnsureRender3DFallbackTexture()
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand)
 {
+	const GL_SVertex3D *pVertices = pCommand->m_pVertices;
 	auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pVertices, pCommand->m_DeletePointer);
 	if(pCommand->m_MeshId < 0)
 		return true;
@@ -315,12 +316,12 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_CreateMesh3D(const CCommandBuf
 		FreeVertexMemBlock(Mesh.m_Mem);
 	Mesh = {};
 
-	if(pOwnedUpload.get() == nullptr || pCommand->m_VertexCount <= 0)
+	if(pVertices == nullptr || pCommand->m_VertexCount <= 0)
 		return true;
 
 	const VkDeviceSize BufferDataSize = (VkDeviceSize)pCommand->m_VertexCount * sizeof(GL_SVertex3D);
 	SMemoryBlock<STAGING_BUFFER_CACHE_ID> StagingBuffer;
-	if(!GetStagingBuffer(StagingBuffer, pOwnedUpload.get(), BufferDataSize))
+	if(!GetStagingBuffer(StagingBuffer, pVertices, BufferDataSize))
 		return false;
 	UploadAndFreeStagingMemBlock(StagingBuffer);
 

@@ -3526,10 +3526,14 @@ private:
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsBindBlueprint(CUIRect MainView, bool PrewarmOnly = false);
+
+public:
 	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。
 	void OpenBindEditorWorkspace(int FocusKey = 0, int ModifierMask = 0);
 	void CloseBindEditorWorkspace();
 	bool BindEditorWorkspaceActive() const { return m_BindEditorWorkspaceActive; }
+
+private:
 	void RenderBindEditorWorkspace(CUIRect Screen);
 	bool HandleBindEditorWorkspaceInput(const IInput::CEvent &Event);
 	// 绑定一览点一行时，把焦点交给键盘/3D 工作区的这个键（Key+Modifier）。
