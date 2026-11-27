@@ -298,7 +298,7 @@ namespace
 			return;
 
 		static ISound *s_pBoundSound = nullptr;
-		static int s_aSampleIds[3] = {-1, -1, -1};
+		static int s_aSampleIds[4] = {-1, -1, -1, -1};
 		ISound *pSound = pGameClient->Sound();
 		if(s_pBoundSound != pSound || s_aSampleIds[0] < 0)
 		{
@@ -310,10 +310,13 @@ namespace
 			s_aSampleIds[0] = LoadVariant(qm_keyboard3d::ESwitchSoundVariant::ALPHA, "qm_key3d_alpha");
 			s_aSampleIds[1] = LoadVariant(qm_keyboard3d::ESwitchSoundVariant::MODIFIER, "qm_key3d_mod");
 			s_aSampleIds[2] = LoadVariant(qm_keyboard3d::ESwitchSoundVariant::SPACE_THOCK, "qm_key3d_space");
+			s_aSampleIds[3] = LoadVariant(qm_keyboard3d::ESwitchSoundVariant::MOUSE_MICROSWITCH, "qm_key3d_mouse");
 		}
 
 		int VariantIdx = 0;
-		if(DdnetKey == KEY_SPACE || DdnetKey == KEY_RETURN || DdnetKey == KEY_BACKSPACE)
+		if(DdnetKey >= KEY_MOUSE_1 && DdnetKey <= KEY_MOUSE_WHEEL_RIGHT)
+			VariantIdx = 3;
+		else if(DdnetKey == KEY_SPACE || DdnetKey == KEY_RETURN || DdnetKey == KEY_BACKSPACE || DdnetKey == KEY_KP_ENTER)
 			VariantIdx = 2;
 		else if(DdnetKey == KEY_TAB || DdnetKey == KEY_CAPSLOCK || DdnetKey == KEY_ESCAPE || (DdnetKey >= KEY_LCTRL && DdnetKey <= KEY_RGUI))
 			VariantIdx = 1;
@@ -321,6 +324,37 @@ namespace
 		const int SampleId = s_aSampleIds[VariantIdx] >= 0 ? s_aSampleIds[VariantIdx] : s_aSampleIds[0];
 		if(SampleId >= 0)
 			pGameClient->m_Sounds.PlaySample(CSounds::CHN_GUI, SampleId, 0, 0.42f);
+	}
+
+	void StudioToolTip(CTooltips *pTooltips, const void *pId, const CUIRect *pRect, const char *pText)
+	{
+		if(pTooltips == nullptr || pId == nullptr || pRect == nullptr || pText == nullptr || pText[0] == '\0')
+			return;
+		// 工作室统一通过矩形悬浮触发（禁用按钮同样可提示）并统一悬停延迟与动画曲线。
+		pTooltips->DoToolTipForRect(pId, pRect, pText);
+		pTooltips->SetFadeTime(pId, ui_token::bind_studio::TOOLTIP_DELAY_SECONDS);
+	}
+
+	int RenderStudioIconButton(CUi *pUi, CButtonContainer *pButton, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, bool Enabled = true)
+	{
+		return ui_widget::DoIconButton(
+			ui_widget::ControlContext(pUi),
+			pButton,
+			Icon,
+			pFallbackIcon,
+			Checked,
+			Rect,
+			BUTTONFLAG_LEFT,
+			IGraphics::CORNER_ALL,
+			Enabled,
+			std::nullopt,
+			false,
+			true,
+			nullptr,
+			nullptr,
+			-1.0f,
+			std::nullopt,
+			false);
 	}
 
 	bool RenderStudioChipButton(
@@ -395,7 +429,7 @@ namespace
 			Props.m_MinimumFontSize = std::max(6.5f, FontSize * 0.78f);
 			pUi->DoLabel(&Item, ppShortLabels[i], FontSize, TEXTALIGN_MC, Props);
 			if(ppTooltipLabels != nullptr && ppTooltipLabels[i] != nullptr && ppTooltipLabels[i][0] != '\0')
-				pTooltips->DoToolTip(&pButtons[i], &Item, ppTooltipLabels[i]);
+				StudioToolTip(pTooltips, &pButtons[i], &Item, ppTooltipLabels[i]);
 			if(pUi->DoButtonLogic(&pButtons[i], Active ? 1 : 0, &Item, BUTTONFLAG_LEFT) && (TriggerOnSame || !Active))
 				Selected = i;
 		}
@@ -993,11 +1027,12 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 
 	char aActiveKeyName[128];
 	GameClient()->m_Binds.GetKeyBindName(ActiveSlot.m_Key, ActiveSlot.m_ModifierMask, aActiveKeyName, sizeof(aActiveKeyName));
+	const std::string FormattedActiveKey = qm_bind_editor::FormatStandardBindKeyName(ActiveSlot.m_Key, ActiveSlot.m_ModifierMask, aActiveKeyName);
 	CUIRect HeadingGap;
 	Flow.Control("bind-actions-top-gap", LineHeight * 0.35f, HeadingGap);
 	CUIRect SelectedLabel;
 	if(Flow.Control("bind-selected-key", LineHeight, SelectedLabel))
-		DoSettingsMenuLabel(SETTINGS_CONTROLS, -1, -1, "qm-bind-editor-selected-key", &SelectedLabel, aActiveKeyName, BodySize, TEXTALIGN_ML, {}, (int)SelectedLabel.w);
+		DoSettingsMenuLabel(SETTINGS_CONTROLS, -1, -1, "qm-bind-editor-selected-key", &SelectedLabel, FormattedActiveKey.c_str(), BodySize, TEXTALIGN_ML, {}, (int)SelectedLabel.w);
 	CUIRect CaptureRow;
 	if(Flow.Control("bind-key-capture", LineHeight, CaptureRow))
 	{
@@ -1085,8 +1120,18 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 		const float UndoSize = std::max(LineHeight, LineHeight * Metrics.m_UiScale);
 		BoundHeader.VSplitRight(std::min(UndoSize, BoundHeader.w * 0.4f), &BoundHeader, &UndoRect);
 		DoSettingsMenuLabel(SETTINGS_CONTROLS, -1, -1, "qm-bind-editor-current", &BoundHeader, Localize("Bound functions"), BodySize, TEXTALIGN_ML, {}, (int)BoundHeader.w);
-		const bool UndoClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_UndoButton, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, State.m_vBindUndo.empty() ? -1 : 0, UndoRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-		GameClient()->m_Tooltips.DoToolTip(&State.m_UndoButton, &UndoRect, Localize("Undo"));
+		const bool CanUndo = !State.m_vBindUndo.empty();
+		bool UndoClicked = false;
+		if(m_BindEditorWorkspaceActive)
+		{
+			UndoClicked = RenderStudioIconButton(Ui(), &State.m_UndoButton, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, 0, UndoRect, CanUndo) != 0;
+			StudioToolTip(&GameClient()->m_Tooltips, &State.m_UndoButton, &UndoRect, CanUndo ? Localize("Undo") : Localize("Nothing to undo"));
+		}
+		else
+		{
+			UndoClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_UndoButton, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, CanUndo ? 0 : -1, UndoRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
+			GameClient()->m_Tooltips.DoToolTip(&State.m_UndoButton, &UndoRect, Localize("Undo"));
+		}
 		if(UndoClicked && ApplyBindUndo(State.m_vBindUndo, GameClient()->m_Binds))
 		{
 			Ui()->ReleaseActiveTextInput(&State.m_EditActionInput);
@@ -1222,11 +1267,22 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				bool CancelRow = false;
 				if(ContentDraw)
 				{
-					Commit = Commit || ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_EditActionCommit, EQmIcon::CHECK, "\xEE\x86\x82", 0, ConfirmIcon, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-					CancelRow = (!Ui()->RenderOnly() && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)) ||
-						    ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_EditActionCancel, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, 0, CancelIcon, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-					GameClient()->m_Tooltips.DoToolTip(&State.m_EditActionCommit, &ConfirmIcon, Localize("Save"));
-					GameClient()->m_Tooltips.DoToolTip(&State.m_EditActionCancel, &CancelIcon, Localize("Cancel"));
+					if(m_BindEditorWorkspaceActive)
+					{
+						Commit = Commit || RenderStudioIconButton(Ui(), &State.m_EditActionCommit, EQmIcon::CHECK, "\xEE\x86\x82", 0, ConfirmIcon) != 0;
+						CancelRow = (!Ui()->RenderOnly() && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)) ||
+							    RenderStudioIconButton(Ui(), &State.m_EditActionCancel, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, 0, CancelIcon) != 0;
+						StudioToolTip(&GameClient()->m_Tooltips, &State.m_EditActionCommit, &ConfirmIcon, Localize("Save"));
+						StudioToolTip(&GameClient()->m_Tooltips, &State.m_EditActionCancel, &CancelIcon, Localize("Cancel"));
+					}
+					else
+					{
+						Commit = Commit || ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_EditActionCommit, EQmIcon::CHECK, "\xEE\x86\x82", 0, ConfirmIcon, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
+						CancelRow = (!Ui()->RenderOnly() && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)) ||
+							    ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_EditActionCancel, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, 0, CancelIcon, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
+						GameClient()->m_Tooltips.DoToolTip(&State.m_EditActionCommit, &ConfirmIcon, Localize("Save"));
+						GameClient()->m_Tooltips.DoToolTip(&State.m_EditActionCancel, &CancelIcon, Localize("Cancel"));
+					}
 				}
 				if(Commit)
 				{
@@ -1282,9 +1338,19 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			}
 			if(pControls != nullptr)
 			{
-				const bool RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveAvailable ? 0 : -1, Remove, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
-				GameClient()->m_Tooltips.DoToolTip(&pControls->m_Remove, &Remove, Localize("Delete"));
+				bool RemoveClicked = false;
+				if(m_BindEditorWorkspaceActive)
+				{
+					RemoveClicked = RenderStudioIconButton(Ui(), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, 0, Remove, RemoveAvailable) != 0;
+					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &Remove, Localize("Delete"));
+				}
+				else
+				{
+					RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveAvailable ? 0 : -1, Remove, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
+					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					GameClient()->m_Tooltips.DoToolTip(&pControls->m_Remove, &Remove, Localize("Delete"));
+				}
 				if(RemoveClicked && CanRemoveNow && RemoveRow < 0)
 					RemoveRow = (int)Index;
 			}
@@ -1357,6 +1423,11 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 			CloseBindEditorWorkspace();
 			return true;
 		}
+		if(Input()->ModifierIsPressed() && Input()->ShiftIsPressed() && Event.m_Key == KEY_P)
+		{
+			g_Config.m_ClShowPerf ^= 1;
+			return true;
+		}
 		if(Input()->ModifierIsPressed() && Event.m_Key == KEY_Z)
 		{
 			SBindEditorUiState &State = BindEditorState();
@@ -1420,9 +1491,12 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const float DrawerProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 3), EUiAnimProperty::ALPHA,
 		Targets.m_DrawerVisible ? 1.0f : 0.0f, ui_token::bind_studio::DRAWER_SPRING, 2, 0.005f);
+	const float SubIslandProgress = ResolveUiPresentationStateValue(
+		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 4), EUiAnimProperty::ALPHA,
+		g_BindKeyboard3DRenderer.IsCameraModified() ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
 
 	const auto Layout = qm_bind_studio::ComputeBindStudioLayout(
-		Screen, Scale, TopProgress, BottomProgress, DrawerProgress, Ui()->MouseX(), Ui()->MouseY());
+		Screen, Scale, TopProgress, BottomProgress, DrawerProgress, Ui()->MouseX(), Ui()->MouseY(), SubIslandProgress);
 	g_BindStudioLayout = Layout;
 
 	// ==== 1. 全屏满画布 3D 键盘渲染与交互（绝对 C 位） ====
@@ -1435,9 +1509,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	g_PendingBindWheelDelta = 0.0f;
 
 	const bool RightMouseDown = Ui()->MouseButton(1) != 0;
+	const bool MiddleMouseDown = Ui()->MouseButton(2) != 0;
 	const auto Interaction = g_BindKeyboard3DRenderer.HandlePointer(
 		Screen, Ui()->MouseX(), Ui()->MouseY(),
-		MouseDown, MousePressed, MouseReleased, WheelDelta, CanInteract3D, RightMouseDown);
+		MouseDown, MousePressed, MouseReleased, WheelDelta, CanInteract3D, RightMouseDown, MiddleMouseDown);
 	if(Interaction.m_KeyClicked && Interaction.m_ClickedDdnetKey != KEY_UNKNOWN)
 	{
 		State.m_Selected = CBindSlot(Interaction.m_ClickedDdnetKey, State.m_ModifierMask);
@@ -1531,11 +1606,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 
 		if(TopProgress < 0.35f)
 		{
-			// 折叠态：极简中心状态药丸（当前键 · 绑定 + 展开提示图标）
-			CUIRect ExpandBtnRect, SummaryRect;
-			Inner.VSplitRight(Inner.h, &SummaryRect, &ExpandBtnRect);
-			SummaryRect.VSplitRight(ChipGap, &SummaryRect, nullptr);
-
+			// 折叠态：极简中心状态药丸（当前键 · 绑定，悬停顶部自动展开，无冗余折叠按钮）
+			CUIRect SummaryRect = Inner;
 			CUIRect KeyIconRect;
 			SummaryRect.VSplitLeft(Inner.h * 0.9f, &KeyIconRect, &SummaryRect);
 			TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
@@ -1551,9 +1623,6 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				CUiScopedSurfaceText SurfaceText(TextRender(), IslandFill);
 				Ui()->DoLabel(&SummaryRect, aHudSummary, SmallSize, TEXTALIGN_ML, Props);
 			}
-			static CButtonContainer s_TopExpandBtn;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_TopExpandBtn, EQmIcon::CHEVRON_DOWN, FontIcons::FONT_ICON_CHEVRON_DOWN, 0, ExpandBtnRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
-				g_BindStudioChrome.m_TopPinned = true;
 		}
 		else
 		{
@@ -1580,14 +1649,15 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			Inner.VSplitRight(IconSquare, &Inner, &PinBtnRect);
 			Inner.VSplitRight(ChipGap, &Inner, nullptr);
 			static CButtonContainer s_TopPinBtn;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_TopPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_TopPinned ? 1 : 0, PinBtnRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
+			if(RenderStudioIconButton(Ui(), &s_TopPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_TopPinned ? 1 : 0, PinBtnRect) != 0)
 				g_BindStudioChrome.m_TopPinned = !g_BindStudioChrome.m_TopPinned;
-			GameClient()->m_Tooltips.DoToolTip(&s_TopPinBtn, &PinBtnRect, Localize("Lock"));
+			StudioToolTip(&GameClient()->m_Tooltips, &s_TopPinBtn, &PinBtnRect, g_BindStudioChrome.m_TopPinned ? Localize("Unlock") : Localize("Lock"));
 
 			Inner.VSplitRight(IconSquare, &Inner, &UndoBtnRect);
 			Inner.VSplitRight(ChipGap, &Inner, nullptr);
-			const bool UndoClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &State.m_UndoButton, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, State.m_vBindUndo.empty() ? -1 : 0, UndoBtnRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-			GameClient()->m_Tooltips.DoToolTip(&State.m_UndoButton, &UndoBtnRect, Localize("Undo"));
+			const bool CanUndo = !State.m_vBindUndo.empty();
+			const bool UndoClicked = RenderStudioIconButton(Ui(), &State.m_UndoButton, EQmIcon::ARROW_ROTATE_LEFT, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, 0, UndoBtnRect, CanUndo) != 0;
+			StudioToolTip(&GameClient()->m_Tooltips, &State.m_UndoButton, &UndoBtnRect, CanUndo ? Localize("Undo") : Localize("Nothing to undo"));
 			if(UndoClicked && ApplyBindUndo(State.m_vBindUndo, GameClient()->m_Binds))
 			{
 				Ui()->ReleaseActiveTextInput(&State.m_EditActionInput);
@@ -1613,7 +1683,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindKeyboard3DRenderer.SetBacklightEnabled(!BacklightOn);
 				g_BindKeyboard3DRenderer.RgbProfileMutable().m_Enabled = !BacklightOn;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_HeaderBacklightButton, &BacklightBtnRect, BacklightOn ? Localize("Backlight: On") : Localize("Backlight: Off"));
+			StudioToolTip(&GameClient()->m_Tooltips, &s_HeaderBacklightButton, &BacklightBtnRect, BacklightOn ? Localize("Backlight: On") : Localize("Backlight: Off"));
 
 			Inner.VSplitRight(std::min(144.0f * Scale, std::max(64.0f * Scale, Inner.w)), &Inner, &LegendSegRect);
 			static CButtonContainer s_aLegendBtns[3];
@@ -1633,6 +1703,23 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindKeyboard3DRenderer.SetLegendMode(static_cast<qm_keyboard3d::ELegendMode>(NextLegend));
 		}
 		Ui()->ClipDisable();
+	}
+
+	// ==== 2.5 顶部副灵动岛（拖拽/缩放偏离相机预设时弹出视角重置胶囊，回归预设自动收回） ====
+	if(Layout.m_SubIslandAlpha > 0.02f && Layout.m_TopSubIsland.w > 4.0f)
+	{
+		const CUIRect &SubRect = Layout.m_TopSubIsland;
+		const bool HoveredSub = Ui()->MouseInside(&SubRect);
+		const ColorRGBA SubFill = StudioHudSurface(ui_token::bind_studio::SURFACE_ALPHA_COLLAPSED * Layout.m_SubIslandAlpha);
+		const ColorRGBA SubBorder = (HoveredSub ? ui_token::bind_studio::BORDER_GLASS_HOVER : ui_token::bind_studio::BORDER_GLASS).WithMultipliedAlpha(Layout.m_SubIslandAlpha);
+		DrawStudioGlassPanel(Ui(), SubRect, SubFill, SubBorder, SubRect.h * 0.5f);
+
+		CUIRect ResetBtnRect = SubRect;
+		ResetBtnRect.Margin(2.0f * Scale, &ResetBtnRect);
+		static CButtonContainer s_ResetCamBtn;
+		if(RenderStudioIconButton(Ui(), &s_ResetCamBtn, EQmIcon::ARROWS_ROTATE, FontIcons::FONT_ICON_ARROW_ROTATE_LEFT, 0, ResetBtnRect) != 0)
+			g_BindKeyboard3DRenderer.ResetCameraView();
+		StudioToolTip(&GameClient()->m_Tooltips, &s_ResetCamBtn, &SubRect, Localize("Reset camera view"));
 	}
 
 	// ==== 3. 底部悬浮控制灵动岛（折叠时是一枚单行苹果胶囊，悬停/点击平滑展成双排材质/视角/RGB 坞） ====
@@ -1656,8 +1743,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			const auto CurLightId = g_BindKeyboard3DRenderer.LightingPreset();
 			const int RgbIdx = std::clamp(g_SelectedRgbPreset, 0, qm_keyboard3d::NUM_RGB_PRESETS - 1);
 
-			CUIRect ExpandChevron, SwatchDot, SummaryLabel;
-			DockInner.VSplitRight(DockInner.h, &SummaryLabel, &ExpandChevron);
+			CUIRect SwatchDot;
+			CUIRect SummaryLabel = DockInner;
 			SummaryLabel.VSplitLeft(ui_token::bind_studio::SWATCH_SIZE * Scale, &SwatchDot, &SummaryLabel);
 			SummaryLabel.VSplitLeft(ChipGap * 1.5f, nullptr, &SummaryLabel);
 
@@ -1677,9 +1764,6 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				CUiScopedSurfaceText SurfaceText(TextRender(), IslandFill);
 				Ui()->DoLabel(&SummaryLabel, aDockSummary, SmallSize, TEXTALIGN_MC, Props);
 			}
-			static CButtonContainer s_BottomExpandBtn;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_BottomExpandBtn, EQmIcon::CHEVRON_UP, FontIcons::FONT_ICON_CHEVRON_UP, 0, ExpandChevron, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
-				g_BindStudioChrome.m_BottomPinned = true;
 		}
 		else
 		{
@@ -1691,9 +1775,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			DockRow1.VSplitRight(DockRow1.h, &DockRow1, &PinRect);
 			DockRow1.VSplitRight(ChipGap, &DockRow1, nullptr);
 			static CButtonContainer s_BottomPinBtn;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_BottomPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_BottomPinned ? 1 : 0, PinRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
+			if(RenderStudioIconButton(Ui(), &s_BottomPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_BottomPinned ? 1 : 0, PinRect) != 0)
 				g_BindStudioChrome.m_BottomPinned = !g_BindStudioChrome.m_BottomPinned;
-			GameClient()->m_Tooltips.DoToolTip(&s_BottomPinBtn, &PinRect, Localize("Lock"));
+			StudioToolTip(&GameClient()->m_Tooltips, &s_BottomPinBtn, &PinRect, g_BindStudioChrome.m_BottomPinned ? Localize("Unlock") : Localize("Lock"));
 
 			CUIRect ModelStrip, SwatchStrip;
 			DockRow1.VSplitLeft(std::min(DockRow1.w * 0.55f, 290.0f * Scale), &ModelStrip, &SwatchStrip);
@@ -1758,7 +1842,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 								 HoveredChip  ? ui_token::bind_studio::BORDER_GLASS_HOVER.WithMultipliedAlpha(BottomProgress) :
 										ui_token::bind_studio::BORDER_GLASS.WithMultipliedAlpha(BottomProgress);
 					DrawRoundedSurface(Ui(), Chip, ChipColor, Border, SwatchSize * 0.5f, ActiveFinish ? 2.0f : 1.0f);
-					GameClient()->m_Tooltips.DoToolTip(&s_aFinishBtns[Idx], &Chip, Localize(Palette.m_pName));
+					StudioToolTip(&GameClient()->m_Tooltips, &s_aFinishBtns[Idx], &Chip, Localize(Palette.m_pName));
 					if(Ui()->DoButtonLogic(&s_aFinishBtns[Idx], ActiveFinish, &Chip, BUTTONFLAG_LEFT))
 						g_BindKeyboard3DRenderer.SetFinish(FinishId);
 					Sx += SwatchSize + SwatchGap;
@@ -1770,29 +1854,32 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			DockRow2.VSplitRight(ChipGap, &DockRow2, nullptr);
 			static CButtonContainer s_RgbTuneBtn;
 			const bool RgbInspectorOpen = g_BindStudioChrome.m_DrawerPinned && g_WorkspaceInspectorTab == 2;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_RgbTuneBtn, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, RgbInspectorOpen ? 1 : 0, RgbTuneRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
+			if(RenderStudioIconButton(Ui(), &s_RgbTuneBtn, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, RgbInspectorOpen ? 1 : 0, RgbTuneRect) != 0)
 			{
 				g_WorkspaceInspectorTab = 2;
 				g_BindStudioChrome.m_DrawerPinned = true;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_RgbTuneBtn, &RgbTuneRect, Localize("Customize RGB lighting"));
+			StudioToolTip(&GameClient()->m_Tooltips, &s_RgbTuneBtn, &RgbTuneRect, Localize("Customize RGB lighting"));
 
-			const float ThirdW = (DockRow2.w - 2.0f * ChipGap) / 3.0f;
-			DockRow2.VSplitLeft(ThirdW, &CamStrip, &LightStrip);
+			const float UsableRow2W = std::max(60.0f, DockRow2.w - 2.0f * ChipGap);
+			const float CamW = UsableRow2W * 0.40f;
+			const float LightW = UsableRow2W * 0.30f;
+			DockRow2.VSplitLeft(CamW, &CamStrip, &LightStrip);
 			LightStrip.VSplitLeft(ChipGap, nullptr, &LightStrip);
-			LightStrip.VSplitLeft(ThirdW, &LightStrip, &RgbStrip);
+			LightStrip.VSplitLeft(LightW, &LightStrip, &RgbStrip);
 			RgbStrip.VSplitLeft(ChipGap, nullptr, &RgbStrip);
 			{
-				static CButtonContainer s_aCamBtns[4];
-				const char *apCamLabels[4] = {
+				static CButtonContainer s_aCamBtns[5];
+				const char *apCamLabels[5] = {
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::ISOMETRIC).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::TOP).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::FRONT).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::SIDE).m_pLabel),
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::MOUSE).m_pLabel),
 				};
 				const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
-				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamLabels, apCamLabels, 4, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
-				if(NextCam >= 0 && NextCam < 4)
+				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamLabels, apCamLabels, 5, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
+				if(NextCam >= 0 && NextCam < 5)
 					g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
 			}
 			{
@@ -1873,14 +1960,12 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		CUIRect InspectorInner = DrawerRect;
 		InspectorInner.Margin(ui_token::bind_studio::DRAWER_PADDING * Scale, &InspectorInner);
 
-		// 抽屉顶行：当前键位标签 + 图钉固定 + 折叠收起
+		// 抽屉顶行：当前键位标签 + 图钉固定（悬停/外部点击自动收起，无冗余折叠按钮）
 		CUIRect DrawerHeader, TabRow, ScrollViewport;
 		InspectorInner.HSplitTop(ui_token::bind_studio::DRAWER_TAB_HEIGHT * Scale, &DrawerHeader, &InspectorInner);
 		InspectorInner.HSplitTop(ChipGap * 1.2f, nullptr, &InspectorInner);
 		{
-			CUIRect PinBtn, CollapseBtn, KeyTitleRect;
-			DrawerHeader.VSplitRight(DrawerHeader.h, &DrawerHeader, &CollapseBtn);
-			DrawerHeader.VSplitRight(ChipGap, &DrawerHeader, nullptr);
+			CUIRect PinBtn, KeyTitleRect;
 			DrawerHeader.VSplitRight(DrawerHeader.h, &DrawerHeader, &PinBtn);
 			DrawerHeader.VSplitRight(ChipGap, &DrawerHeader, nullptr);
 			KeyTitleRect = DrawerHeader;
@@ -1893,16 +1978,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				Ui()->DoLabel(&KeyTitleRect, aHudSummary, TitleSize, TEXTALIGN_ML, TitleProps);
 			}
 
-			static CButtonContainer s_DrawerPinBtn, s_DrawerCollapseBtn;
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_DrawerPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_DrawerPinned ? 1 : 0, PinBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
+			static CButtonContainer s_DrawerPinBtn;
+			if(RenderStudioIconButton(Ui(), &s_DrawerPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_DrawerPinned ? 1 : 0, PinBtn) != 0)
 				g_BindStudioChrome.m_DrawerPinned = !g_BindStudioChrome.m_DrawerPinned;
-			GameClient()->m_Tooltips.DoToolTip(&s_DrawerPinBtn, &PinBtn, Localize("Lock"));
-
-			if(ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &s_DrawerCollapseBtn, EQmIcon::CHEVRON_RIGHT, FontIcons::FONT_ICON_CHEVRON_RIGHT, 0, CollapseBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0)
-			{
-				g_BindStudioChrome.m_DrawerPinned = false;
-				g_BindStudioChrome.m_DrawerHeldByKeyClick = false;
-			}
+			StudioToolTip(&GameClient()->m_Tooltips, &s_DrawerPinBtn, &PinBtn, g_BindStudioChrome.m_DrawerPinned ? Localize("Unlock") : Localize("Lock"));
 		}
 
 		InspectorInner.HSplitTop(ui_token::bind_studio::DRAWER_TAB_HEIGHT * Scale, &TabRow, &ScrollViewport);
@@ -1953,11 +2032,15 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				const bool SelectedM = State.m_Selected.m_Key == MKey;
 				const char *pBound = GameClient()->m_Binds.Get(MKey, State.m_ModifierMask);
 				const bool BoundM = pBound != nullptr && pBound[0] != '\0';
+				const std::string MouseFullLabel = qm_bind_editor::FormatStandardBindKeyName(MKey, State.m_ModifierMask);
+				StudioToolTip(&GameClient()->m_Tooltips, &s_aMouseBtns[i], &Btn, MouseFullLabel.c_str());
 				if(RenderStudioChipButton(Ui(), TextRender(), &s_aMouseBtns[i], s_aMouseQuickKeys[i].second, Btn, MicroSize, Scale, SelectedM, Layout.m_DrawerAlpha))
 				{
 					State.m_Selected = CBindSlot(MKey, State.m_ModifierMask);
 					State.m_HasSelected = true;
 					State.m_Error.clear();
+					g_BindKeyboard3DRenderer.PulseKeyPress(MKey, 1.0f);
+					PlayBindStudioKeySound(GameClient(), MKey);
 				}
 				if(BoundM)
 				{
@@ -2160,7 +2243,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 						CUiScopedSurfaceText PickerText(TextRender(), CurZoneColor);
 						Ui()->DoLabel(&CustomSw, "#", MicroSize * 0.9f, TEXTALIGN_MC);
 					}
-					GameClient()->m_Tooltips.DoToolTip(&s_aZonePackedHsla[Z], &CustomSw, Localize("Custom color"));
+					StudioToolTip(&GameClient()->m_Tooltips, &s_aZonePackedHsla[Z], &CustomSw, Localize("Custom color"));
 					const unsigned int PrevPacked = s_aZonePackedHsla[Z];
 					const ColorHSLA PickedHsla = DoButton_ColorPickerLogic(&CustomSw, &s_aZonePackedHsla[Z], false, false);
 					if(PickerActive || s_aZonePackedHsla[Z] != PrevPacked)

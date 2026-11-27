@@ -1896,7 +1896,7 @@ namespace ui_token::bind_studio
 	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 620.0f;
 	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 52.0f;
 	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 330.0f;
-	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 650.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 690.0f;
 
 	// 右侧悬停抽屉与折叠边缘窄条。
 	inline constexpr float DRAWER_WIDTH = 272.0f;
@@ -1930,6 +1930,7 @@ namespace ui_token::bind_studio
 	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
 	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
 	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
+	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
 
 	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
 	inline constexpr SUiSpringConfig ISLAND_SPRING{1.0f, 520.0f, 40.0f, 0.005f, 0.02f};

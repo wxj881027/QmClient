@@ -62,20 +62,25 @@ TEST(QmBindStudioLayout, FloatingIslandsStayWithinBoundsAndNeverOverlapAcrossExt
 				for(const float DrawerP : aProgress)
 				{
 					const auto Layout = qm_bind_studio::ComputeBindStudioLayout(
-						Screen, Scale, TopP, BotP, DrawerP, Screen.x + Screen.w * 0.5f, Screen.y + Screen.h * 0.5f);
+						Screen, Scale, TopP, BotP, DrawerP, Screen.x + Screen.w * 0.5f, Screen.y + Screen.h * 0.5f, 1.0f);
 					EXPECT_TRUE(RectInsideScreen(Layout.m_TopIsland, Screen));
+					EXPECT_TRUE(RectInsideScreen(Layout.m_TopSubIsland, Screen));
 					EXPECT_TRUE(RectInsideScreen(Layout.m_BottomIsland, Screen));
 					EXPECT_TRUE(RectInsideScreen(Layout.m_RightCollapsedTab, Screen));
+					EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_TopSubIsland));
+					EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_BottomIsland));
 					EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_BottomIsland));
 					if(DrawerP >= 0.99f)
 					{
 						EXPECT_TRUE(RectInsideScreen(Layout.m_RightDrawer, Screen));
 						EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_RightDrawer));
+						EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_RightDrawer));
 						EXPECT_FALSE(RectsOverlap(Layout.m_BottomIsland, Layout.m_RightDrawer));
 					}
 					else if(DrawerP <= 0.01f)
 					{
 						EXPECT_FALSE(RectsOverlap(Layout.m_TopIsland, Layout.m_RightCollapsedTab));
+						EXPECT_FALSE(RectsOverlap(Layout.m_TopSubIsland, Layout.m_RightCollapsedTab));
 						EXPECT_FALSE(RectsOverlap(Layout.m_BottomIsland, Layout.m_RightCollapsedTab));
 					}
 				}
@@ -123,4 +128,13 @@ TEST(QmBindStudioLayout, HoverRevealPinAndActiveInputControlDrawerAndIslandTarge
 	// 抽屉完全展开时指针落在抽屉内会屏蔽底层 3D 视口交互
 	const auto OpenLayout = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 1.0f, Screen.w - 40.0f, Screen.h * 0.5f);
 	EXPECT_TRUE(OpenLayout.m_PointerOccludes3D);
+
+	// 副灵动岛弹出时指针悬停其上同样屏蔽 3D 视口交互
+	const auto SubProbe = qm_bind_studio::ComputeBindStudioLayout(Screen, Scale, 0.0f, 0.0f, 0.0f, 500.0f, 300.0f, 1.0f);
+	const auto SubHover = qm_bind_studio::ComputeBindStudioLayout(
+		Screen, Scale, 0.0f, 0.0f, 0.0f,
+		SubProbe.m_TopSubIsland.x + SubProbe.m_TopSubIsland.w * 0.5f,
+		SubProbe.m_TopSubIsland.y + SubProbe.m_TopSubIsland.h * 0.5f,
+		1.0f);
+	EXPECT_TRUE(SubHover.m_PointerOccludes3D);
 }

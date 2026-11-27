@@ -54,6 +54,8 @@ namespace qm_keyboard3d
 		void SetFinish(EMaterialFinishId FinishId);
 		void SetLightingPreset(EStudioPresetId PresetId);
 		void SetCameraPreset(ECameraPresetId PresetId);
+		void ResetCameraView();
+		bool IsCameraModified() const;
 		void SetLegendMode(ELegendMode Mode);
 		void SetBacklightEnabled(bool Enabled);
 		void SetExploded(float ExplodedTarget);
@@ -82,7 +84,8 @@ namespace qm_keyboard3d
 			bool MouseReleased,
 			float WheelDelta,
 			bool AllowInput,
-			bool RightMouseDown = false);
+			bool RightMouseDown = false,
+			bool MiddleMouseDown = false);
 
 		void Render(
 			IGraphics *pGraphics,
@@ -117,6 +120,7 @@ namespace qm_keyboard3d
 			std::vector<uint8_t> m_vFallbackFontBytes;
 			SKeyboardGeometry m_ExistingGeometry;
 			std::vector<SKeyBindVisualInfo> m_vKeyBindInfos;
+			std::array<std::pair<int, SKeyBindVisualInfo>, 7> m_aMouseBindInfos{};
 			SOledDisplayInfo m_OledInfo;
 		};
 
@@ -140,6 +144,15 @@ namespace qm_keyboard3d
 		void StartWorkerIfNeeded();
 		void StopWorker();
 		void WorkerLoop();
+		struct SCameraTargetPose
+		{
+			float m_Yaw = 0.48f;
+			float m_Pitch = 0.64f;
+			float m_Distance = 10.2f;
+			vec3 m_Look = vec3(0.0f, 0.0f, 0.45f);
+		};
+
+		SCameraTargetPose ExpectedCameraPose(ECameraPresetId PresetId) const;
 		void UploadGeometryMeshes(IGraphics *pGraphics);
 		void UploadAtlasPixels(IGraphics *pGraphics, const SKeycapAtlasData &Atlas);
 		void ApplyCameraPresetImmediate(ECameraPresetId PresetId);
@@ -174,6 +187,12 @@ namespace qm_keyboard3d
 		int m_SkirtMeshId = -1;
 		int m_TopMeshId = -1;
 		int m_HaloMeshId = -1;
+		int m_MouseCaseMeshId = -1;
+		int m_MouseDiffuserMeshId = -1;
+		int m_MousePcbMeshId = -1;
+		int m_MouseSwitchMeshId = -1;
+		int m_MouseSkirtMeshId = -1;
+		int m_MouseTopMeshId = -1;
 		uint32_t m_GraphicsResetVersion = 0;
 		IStorage *m_pStorage = nullptr;
 		bool m_FontLoadedAttempted = false;

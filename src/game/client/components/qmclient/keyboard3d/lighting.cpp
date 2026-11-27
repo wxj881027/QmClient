@@ -122,10 +122,11 @@ namespace qm_keyboard3d
 	const SCameraPresetSpec &CameraPresetSpec(ECameraPresetId Id)
 	{
 		static const std::array<SCameraPresetSpec, static_cast<size_t>(ECameraPresetId::NUM_PRESETS)> s_aPresets = {{
-			{ECameraPresetId::ISOMETRIC, Localizable("Isometric"), vec3(4.9f, 7.6f, 9.5f), vec3(0.0f, 0.05f, 0.72f)},
-			{ECameraPresetId::TOP, Localizable("Top"), vec3(0.0f, 12.6f, 1.8f), vec3(0.0f, 0.0f, 0.65f)},
-			{ECameraPresetId::FRONT, Localizable("Front"), vec3(0.0f, 2.9f, 10.8f), vec3(0.0f, 0.22f, 0.45f)},
-			{ECameraPresetId::SIDE, Localizable("Side"), vec3(11.2f, 3.6f, 3.4f), vec3(0.0f, 0.20f, 0.35f)},
+			{ECameraPresetId::ISOMETRIC, Localizable("Isometric"), vec3(4.9f, 7.6f, 9.5f), vec3(0.45f, 0.05f, 0.65f)},
+			{ECameraPresetId::TOP, Localizable("Top"), vec3(0.0f, 12.6f, 1.8f), vec3(0.45f, 0.0f, 0.60f)},
+			{ECameraPresetId::FRONT, Localizable("Front"), vec3(0.0f, 2.9f, 10.8f), vec3(0.45f, 0.22f, 0.45f)},
+			{ECameraPresetId::SIDE, Localizable("Side"), vec3(11.2f, 3.6f, 3.4f), vec3(0.45f, 0.20f, 0.35f)},
+			{ECameraPresetId::MOUSE, Localizable("Mouse"), vec3(2.2f, 3.5f, 4.3f), vec3(0.0f, 0.22f, 0.15f)},
 		}};
 		const size_t Index = std::min(static_cast<size_t>(Id), s_aPresets.size() - 1);
 		return s_aPresets[Index];

@@ -570,26 +570,31 @@ namespace qm_keyboard3d
 			}
 		}
 
-		// 商业影棚桌垫平面 + 双重软衰减接触阴影（将悬浮机身稳稳落在桌面上）。
+		// 商业影棚桌垫平面 + 双重软衰减接触阴影（将键盘与右侧人体工学鼠标稳稳落在桌面上）。
 		void AppendStudioDeskMatAndShadow(
 			std::vector<GL_SVertex3D> &vOut,
 			float CaseW,
 			float CaseD,
+			const vec3 &MouseCenter,
+			float MouseW,
+			float MouseD,
 			EStudioPresetId LightingPreset)
 		{
 			const bool IsLight = LightingPreset == EStudioPresetId::SOFT_DAY;
 			const ColorRGBA CenterCol = IsLight ? ColorFromHexRgb(0xf1ecf0) : (LightingPreset == EStudioPresetId::WARM_DESK ? ColorFromHexRgb(0x201b16) : ColorFromHexRgb(0x161b24));
 			const ColorRGBA EdgeCol = IsLight ? ColorFromHexRgb(0xdcd4dc) : (LightingPreset == EStudioPresetId::WARM_DESK ? ColorFromHexRgb(0x12100e) : ColorFromHexRgb(0x0b0e14));
 
-			constexpr int GridX = 28;
+			constexpr int GridX = 34;
 			constexpr int GridZ = 24;
-			const float DeskHalfW = std::max(28.0f, CaseW * 3.2f);
+			const float DeskHalfW = std::max(30.0f, CaseW * 3.4f);
 			const float DeskHalfD = std::max(24.0f, CaseD * 3.8f);
 			const float DeskY = -0.02f;
 			const vec3 UpN(0.0f, 1.0f, 0.0f);
 
 			const float ShadowHalfW = CaseW * 0.53f;
 			const float ShadowHalfD = CaseD * 0.54f;
+			const float MouseShadowHalfW = MouseW * 0.54f;
+			const float MouseShadowHalfD = MouseD * 0.54f;
 
 			const auto EvalDeskVertex = [&](float X, float Z) -> GL_SColor {
 				const float Rn = std::hypot(X / (DeskHalfW * 0.65f), Z / (DeskHalfD * 0.65f));
@@ -606,7 +611,14 @@ namespace qm_keyboard3d
 				const float BoxDist = std::max(0.0f, std::hypot(std::max(0.0f, Sx - 0.85f), std::max(0.0f, Sz - 0.85f)));
 				const float Penumbra = 1.0f - 0.72f * std::exp(-BoxDist * BoxDist * 4.8f);
 				const float Umbra = (Sx < 0.96f && Sz < 0.96f) ? 0.22f : 1.0f;
-				const float ShadowFactor = std::min(Penumbra, 0.25f + 0.75f * Umbra);
+				float ShadowFactor = std::min(Penumbra, 0.25f + 0.75f * Umbra);
+
+				const float Mx = std::abs(X - MouseCenter.x) / std::max(0.2f, MouseShadowHalfW);
+				const float Mz = std::abs(Z - MouseCenter.z) / std::max(0.2f, MouseShadowHalfD);
+				const float MouseDist = std::max(0.0f, std::hypot(std::max(0.0f, Mx - 0.65f), std::max(0.0f, Mz - 0.65f)));
+				const float MousePenumbra = 1.0f - 0.68f * std::exp(-MouseDist * MouseDist * 4.6f);
+				const float MouseUmbra = (Mx < 0.90f && Mz < 0.90f) ? 0.26f : 1.0f;
+				ShadowFactor = std::min(ShadowFactor, std::min(MousePenumbra, 0.28f + 0.72f * MouseUmbra));
 				return ToGlColor(ScaleColorRgb(Base, ShadowFactor));
 			};
 
@@ -1211,8 +1223,12 @@ namespace qm_keyboard3d
 		OutGeometry.m_AssemblyOffsetY = std::sin(OutGeometry.m_TiltRad) * (CaseD * 0.5f) + 0.055f;
 
 		const float TotalDepthWithRest = CaseD + (Spec.m_HasWristRest ? 1.65f : 0.0f);
-		const float EffectiveSpan = std::max(CaseW, TotalDepthWithRest * 1.65f);
-		OutGeometry.m_DistScale = std::clamp(EffectiveSpan / 8.7f, 0.62f, 1.52f);
+		constexpr float MouseW = 1.88f;
+		constexpr float MouseD = 3.26f;
+		const vec3 MouseCenter(CaseW * 0.5f + 1.85f, 0.0f, 0.15f);
+		OutGeometry.m_MouseCenter = MouseCenter;
+		const float EffectiveSpan = std::max(CaseW + 3.2f, TotalDepthWithRest * 1.65f);
+		OutGeometry.m_DistScale = std::clamp(EffectiveSpan / 9.4f, 0.66f, 1.56f);
 
 		const ColorRGBA CaseColor = ColorFromHexRgb(Palette.m_CaseColor);
 		const ColorRGBA LowerCaseColor = ScaleColorRgb(CaseColor, 0.78f);
@@ -1226,7 +1242,7 @@ namespace qm_keyboard3d
 		const ColorRGBA DiffuserColor = BacklightEnabled ? ColorFromHexRgb(Palette.m_UnderglowHex) : ColorFromHexRgb(0x252a33);
 
 		// 0: 影棚桌面与双层软衰减接触阴影
-		AppendStudioDeskMatAndShadow(OutGeometry.m_vDeskVertices, CaseW, TotalDepthWithRest, LightingPreset);
+		AppendStudioDeskMatAndShadow(OutGeometry.m_vDeskVertices, CaseW, TotalDepthWithRest, MouseCenter, MouseW, MouseD, LightingPreset);
 
 		// 1A: 两段式 CNC 铝合金底壳（内缩悬浮底座，严格错开导光环 Y 范围避免共面闪烁）
 		EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.21f, 0.0f), CaseW - 0.10f, CaseD - 0.10f, CaseH * 0.42f, 0.20f, 0.036f, 0.032f, 5, LowerCaseColor, MAT_CNC_CASE);
@@ -1294,9 +1310,37 @@ namespace qm_keyboard3d
 			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.075f, OledZ), vec3(OledW - 0.01f, 0.008f, 0.11f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
 		}
 
-		// 4 & 5: 等比纹理行打包（按物理键帽宽高比分配图集像素，消除空格等长键横向模糊）+ 机械轴体 + 独立模塑键帽 + 单键 RGB 光晕
-		const size_t MaxBuildKeys = std::min<size_t>(Spec.m_vKeys.size(), IGraphics::S3DView::MAX_KEYS);
-		OutGeometry.m_vKeys.reserve(MaxBuildKeys);
+		// 4 & 5: 等比纹理行打包（键盘按键 + 右侧 5 键人体工学鼠标 + OLED 屏，按物理宽高比分配像素）
+		struct SMouseButtonBlueprint
+		{
+			const char *m_pCode;
+			const char *m_pLabel;
+			const char *m_pSubLabel;
+			int m_DdnetKey;
+			float m_CenterOffX;
+			float m_CenterOffZ;
+			float m_Width;
+			float m_Depth;
+			float m_BaseY;
+			float m_Height;
+			float m_FrontSlope;
+			bool m_Accent;
+			bool m_WheelCylinder;
+		};
+		static constexpr std::array<SMouseButtonBlueprint, 7> s_aMouseBlueprints = {{
+			{"Mouse1", "M1", "Left Click", KEY_MOUSE_1, -0.50f, -0.76f, 0.72f, 1.44f, 0.36f, 0.30f, -0.11f, false, false},
+			{"Mouse2", "M2", "Right Click", KEY_MOUSE_2, 0.50f, -0.76f, 0.72f, 1.44f, 0.36f, 0.30f, -0.11f, false, false},
+			{"WheelUp", "WU", "", KEY_MOUSE_WHEEL_UP, 0.0f, -1.19f, 0.24f, 0.24f, 0.50f, 0.14f, -0.02f, true, false},
+			{"Mouse3", "M3", "Mid", KEY_MOUSE_3, 0.0f, -0.79f, 0.23f, 0.42f, 0.50f, 0.24f, 0.0f, true, true},
+			{"WheelDown", "WD", "", KEY_MOUSE_WHEEL_DOWN, 0.0f, -0.40f, 0.24f, 0.24f, 0.52f, 0.14f, 0.02f, true, false},
+			{"Mouse5", "M5", "Fwd", KEY_MOUSE_5, -0.92f, -0.42f, 0.18f, 0.44f, 0.33f, 0.19f, 0.0f, true, false},
+			{"Mouse4", "M4", "Back", KEY_MOUSE_4, -0.92f, 0.10f, 0.18f, 0.44f, 0.33f, 0.19f, 0.0f, true, false},
+		}};
+
+		const size_t MouseBtnCount = s_aMouseBlueprints.size();
+		const size_t MaxBuildKeys = std::min<size_t>(Spec.m_vKeys.size(), IGraphics::S3DView::MAX_KEYS - MouseBtnCount);
+		const size_t TotalKeyItems = MaxBuildKeys + MouseBtnCount;
+		OutGeometry.m_vKeys.reserve(TotalKeyItems);
 		OutGeometry.m_BoundingMin = vec3(-CaseW * 0.5f, -0.05f, -CaseD * 0.5f);
 		OutGeometry.m_BoundingMax = vec3(CaseW * 0.5f, CaseH + BezelDepth + 0.35f, CaseD * 0.5f + (Spec.m_HasWristRest ? 1.65f : 0.0f));
 
@@ -1307,7 +1351,7 @@ namespace qm_keyboard3d
 			float m_U1 = 1.0f;
 			float m_V1 = 1.0f;
 		};
-		std::vector<float> vItemWidths(MaxBuildKeys + (Spec.m_HasOledBar ? 1u : 0u), 1.0f);
+		std::vector<float> vItemWidths(TotalKeyItems + (Spec.m_HasOledBar ? 1u : 0u), 1.0f);
 		for(size_t Idx = 0; Idx < MaxBuildKeys; ++Idx)
 		{
 			const SKeyDef &K = Spec.m_vKeys[Idx];
@@ -1317,8 +1361,13 @@ namespace qm_keyboard3d
 			const float TopD = std::max(0.16f, CapD - std::min(0.125f, CapD * 0.16f));
 			vItemWidths[Idx] = std::max(0.70f, TopW / TopD);
 		}
+		for(size_t m = 0; m < MouseBtnCount; ++m)
+		{
+			const auto &Mb = s_aMouseBlueprints[m];
+			vItemWidths[MaxBuildKeys + m] = std::clamp(Mb.m_Width / std::max(0.16f, Mb.m_Depth), 0.72f, 1.65f);
+		}
 		if(Spec.m_HasOledBar)
-			vItemWidths[MaxBuildKeys] = 3.2f;
+			vItemWidths[TotalKeyItems] = 3.2f;
 
 		constexpr float PackGap = 0.10f;
 		const auto TryPackShelves = [&](float CapW, std::vector<SPackedUvRect> &vRects, float &OutTotalW, float &OutTotalH) {
@@ -1375,7 +1424,7 @@ namespace qm_keyboard3d
 			R.m_V1 /= NormH;
 		}
 
-		if(Spec.m_HasOledBar && vPackedRaw.size() > MaxBuildKeys)
+		if(Spec.m_HasOledBar && vPackedRaw.size() > TotalKeyItems)
 		{
 			const float OledX = OriginX + Spec.m_OledPosWidth.x * KEY_UNIT;
 			const float OledZ = OriginZ + Spec.m_OledPosWidth.y * KEY_UNIT;
@@ -1383,7 +1432,7 @@ namespace qm_keyboard3d
 			const float ScreenW = std::max(0.18f, OledW - 0.03f);
 			const float ScreenD = 0.095f;
 			const float ScreenY = CaseH * 0.84f + 0.084f;
-			const SPackedUvRect &OledUv = vPackedRaw[MaxBuildKeys];
+			const SPackedUvRect &OledUv = vPackedRaw[TotalKeyItems];
 			OutGeometry.m_HasOledDisplay = true;
 			OutGeometry.m_OledUvU0 = OledUv.m_U0;
 			OutGeometry.m_OledUvV0 = OledUv.m_V0;
@@ -1457,9 +1506,100 @@ namespace qm_keyboard3d
 			Placement.m_UvV1 = V1;
 			OutGeometry.m_vKeys.push_back(std::move(Placement));
 		}
+
+		// 7: 右侧 5 键人体工学无线游戏鼠标（脚贴底壳、RGB 底光带、光学传感器 PCB、微动开关、高背掌托及 7 个可交互绑定触发区）
+		{
+			const ColorRGBA MouseShellColor = CaseColor;
+			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
+			const ColorRGBA MouseAccentColor = ColorFromHexRgb(Palette.m_AccentCapHex);
+
+			// 7A: PTFE 脚贴与底盘基座
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z - 1.10f), MouseW * 0.62f, 0.56f, 0.045f, 0.22f, 0.01f, 0.01f, 4, ColorFromHexRgb(0xd9dde6), MAT_MATTE_RUBBER);
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z + 1.14f), MouseW * 0.68f, 0.60f, 0.045f, 0.24f, 0.01f, 0.01f, 4, ColorFromHexRgb(0xd9dde6), MAT_MATTE_RUBBER);
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.11f, MouseCenter.z), MouseW - 0.12f, MouseD - 0.12f, 0.15f, 0.68f, 0.04f, 0.035f, 5, LowerCaseColor, MAT_CNC_CASE);
+
+			// 7B: 底盘绕边 RGB 氛围导光条
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseDiffuserVertices, vec3(MouseCenter.x, 0.215f, MouseCenter.z), MouseW - 0.04f, MouseD - 0.04f, 0.042f, 0.72f, 0.008f, 0.008f, 5, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER, Palette.m_RainbowPastel && BacklightEnabled);
+
+			// 7C: 内部传感器 PCB 与欧姆龙微动开关（爆炸视图浮现）
+			EmitBox(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.265f, MouseCenter.z + 0.04f), vec3(1.22f, 0.05f, 2.38f), PcbColor, MAT_MATTE_RUBBER);
+			EmitCylinderY(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.295f, MouseCenter.z + 0.12f), 0.16f, 0.16f, 0.06f, 16, false, RubberColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.46f, 0.34f, MouseCenter.z - 0.86f), vec3(0.24f, 0.12f, 0.38f), SwitchHousingColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.46f, 0.41f, MouseCenter.z - 0.88f), vec3(0.08f, 0.04f, 0.08f), SwitchStemColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.46f, 0.34f, MouseCenter.z - 0.86f), vec3(0.24f, 0.12f, 0.38f), SwitchHousingColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.46f, 0.41f, MouseCenter.z - 0.88f), vec3(0.08f, 0.04f, 0.08f), SwitchStemColor, MAT_MATTE_RUBBER);
+
+			// 7D: 后半部流线型掌托背壳与滚轮桥槽
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.48f, MouseCenter.z + 0.72f), MouseW, 1.78f, 0.48f, 0.78f, 0.16f, 0.18f, 6, MouseShellColor, MAT_CNC_CASE);
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.74f, MouseCenter.z + 0.56f), MouseW * 0.78f, 1.18f, 0.22f, 0.56f, 0.16f, 0.11f, 6, MouseShellColor, MAT_CNC_CASE);
+			EmitBox(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.42f, MouseCenter.z - 0.78f), vec3(0.26f, 0.16f, 1.56f), LowerCaseColor, MAT_CNC_CASE);
+			EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.86f, MouseCenter.z + 0.12f), 0.036f, 0.036f, 0.018f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
+
+			// 7E: 7 个带独立按压下沉与 Atlas UV 显示的鼠标交互部件
+			for(size_t m = 0; m < MouseBtnCount; ++m)
+			{
+				const auto &Mb = s_aMouseBlueprints[m];
+				const size_t PlacementIdx = MaxBuildKeys + m;
+				const int KeyIndex = static_cast<int>(PlacementIdx);
+				const float Wx = MouseCenter.x + Mb.m_CenterOffX;
+				const float Wz = MouseCenter.z + Mb.m_CenterOffZ;
+				const SPackedUvRect &Uv = vPackedRaw[PlacementIdx];
+				const ColorRGBA PartColor = Mb.m_Accent ? MouseAccentColor : MouseTriggerColor;
+
+				if(Mb.m_WheelCylinder)
+				{
+					EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.45f, Wz), Mb.m_Width, Mb.m_Depth, Mb.m_Height, 0.08f, 0.03f, 0.05f, 5, RubberColor, static_cast<float>(KeyIndex));
+				}
+				else
+				{
+					EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.45f, Wz), Mb.m_Width, Mb.m_Depth, Mb.m_Height, std::min(Mb.m_Width, Mb.m_Depth) * 0.22f, 0.025f, 0.035f, 4, PartColor, static_cast<float>(KeyIndex));
+				}
+
+				// 顶面 Atlas UV 贴图面板（斜向跟随按键坡度，确保正视角清晰展示 Mouse 1 / Mouse 2 / +fire）
+				const float TopYFront = Mb.m_BaseY + Mb.m_Height - 0.02f + Mb.m_FrontSlope;
+				const float TopYBack = Mb.m_BaseY + Mb.m_Height - 0.02f - Mb.m_FrontSlope;
+				const float Hx = Mb.m_Width * 0.42f;
+				const float Hz = Mb.m_Depth * 0.42f;
+				const vec3 Nrm = normalize(vec3(0.0f, 1.0f, (TopYFront - TopYBack) / std::max(0.1f, Hz * 2.0f)));
+				const vec3 P0(Wx - Hx, TopYFront, Wz + Hz);
+				const vec3 P1(Wx + Hx, TopYFront, Wz + Hz);
+				const vec3 P2(Wx + Hx, TopYBack, Wz - Hz);
+				const vec3 P3(Wx - Hx, TopYBack, Wz - Hz);
+				const GL_SColor WhiteCol(255, 255, 255, 255);
+				EmitTri(OutGeometry.m_vMouseTopVertices, P0, Nrm, vec2(Uv.m_U0, Uv.m_V1), P1, Nrm, vec2(Uv.m_U1, Uv.m_V1), P2, Nrm, vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+				EmitTri(OutGeometry.m_vMouseTopVertices, P0, Nrm, vec2(Uv.m_U0, Uv.m_V1), P2, Nrm, vec2(Uv.m_U1, Uv.m_V0), P3, Nrm, vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+
+				SKeyDef MouseDef;
+				MouseDef.m_Code = Mb.m_pCode;
+				MouseDef.m_Label = Mb.m_pLabel;
+				MouseDef.m_SubLabel = Mb.m_pSubLabel;
+				MouseDef.m_DdnetKey = Mb.m_DdnetKey;
+				MouseDef.m_W = Mb.m_Width / KEY_UNIT;
+				MouseDef.m_H = Mb.m_Depth / KEY_UNIT;
+				MouseDef.m_Category = Mb.m_Accent ? EKeyCategory::ACCENT : EKeyCategory::ALPHA;
+
+				SKeyPlacement Placement;
+				Placement.m_KeyIndex = KeyIndex;
+				Placement.m_DdnetKey = Mb.m_DdnetKey;
+				Placement.m_Def = MouseDef;
+				Placement.m_CenterPos = vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.7f, Wz);
+				Placement.m_BoundsMin = vec3(Wx - Mb.m_Width * 0.52f, Mb.m_BaseY, Wz - Mb.m_Depth * 0.52f);
+				Placement.m_BoundsMax = vec3(Wx + Mb.m_Width * 0.52f, Mb.m_BaseY + Mb.m_Height + 0.06f, Wz + Mb.m_Depth * 0.52f);
+				Placement.m_NormX = 1.0f;
+				Placement.m_RgbZone = ERgbZoneId::ALPHAS;
+				Placement.m_IsMouseButton = true;
+				Placement.m_TopWidth = Mb.m_Width * 0.84f;
+				Placement.m_TopDepth = Mb.m_Depth * 0.84f;
+				Placement.m_UvU0 = Uv.m_U0;
+				Placement.m_UvV0 = Uv.m_V0;
+				Placement.m_UvU1 = Uv.m_U1;
+				Placement.m_UvV1 = Uv.m_V1;
+				OutGeometry.m_vKeys.push_back(std::move(Placement));
+			}
+		}
 	}
 
-	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress, float PressScale)
+	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress, float PressScale, float MouseShellExplodeY)
 	{
 		TMat4 InvAssembly{};
 		if(!Mat4Inverse(AssemblyTransform, InvAssembly))
@@ -1478,13 +1618,27 @@ namespace qm_keyboard3d
 		for(const SKeyPlacement &Placement : Geometry.m_vKeys)
 		{
 			const float PressY = pKeyPress != nullptr ? pKeyPress[Placement.m_KeyIndex] * PressScale : 0.0f;
-			const vec3 BMin(Placement.m_BoundsMin.x, Placement.m_BoundsMin.y - PressY, Placement.m_BoundsMin.z);
-			const vec3 BMax(Placement.m_BoundsMax.x, Placement.m_BoundsMax.y - PressY, Placement.m_BoundsMax.z);
-			float HitT = 0.0f;
-			if(RayIntersectsAabb(LocalOrigin, LocalDir, BMin, BMax, HitT) && HitT < BestT)
+			if(Placement.m_IsMouseButton)
 			{
-				BestT = HitT;
-				BestKeyIndex = Placement.m_KeyIndex;
+				const vec3 BMin(Placement.m_BoundsMin.x, Placement.m_BoundsMin.y + MouseShellExplodeY - PressY, Placement.m_BoundsMin.z);
+				const vec3 BMax(Placement.m_BoundsMax.x, Placement.m_BoundsMax.y + MouseShellExplodeY - PressY, Placement.m_BoundsMax.z);
+				float HitT = 0.0f;
+				if(RayIntersectsAabb(WorldRayOrigin, WorldRayDir, BMin, BMax, HitT) && HitT < BestT)
+				{
+					BestT = HitT;
+					BestKeyIndex = Placement.m_KeyIndex;
+				}
+			}
+			else
+			{
+				const vec3 BMin(Placement.m_BoundsMin.x, Placement.m_BoundsMin.y - PressY, Placement.m_BoundsMin.z);
+				const vec3 BMax(Placement.m_BoundsMax.x, Placement.m_BoundsMax.y - PressY, Placement.m_BoundsMax.z);
+				float HitT = 0.0f;
+				if(RayIntersectsAabb(LocalOrigin, LocalDir, BMin, BMax, HitT) && HitT < BestT)
+				{
+					BestT = HitT;
+					BestKeyIndex = Placement.m_KeyIndex;
+				}
 			}
 		}
 		return BestKeyIndex;

@@ -462,6 +462,7 @@ namespace
 	struct SBindOverviewEntryUi
 	{
 		std::string m_KeyName;
+		std::string m_DisplayKeyName;
 		std::string m_Command;
 		EBindOptionGroup m_Group;
 		// 纯逻辑层的占用标记（OCCUPANCY_*），由 BuildOccupancy 一次给出，本卡不再自行判定。
@@ -539,6 +540,7 @@ namespace
 		{
 			SBindOverviewEntryUi Entry;
 			Entry.m_KeyName = Occupancy.m_KeyName;
+			Entry.m_DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Occupancy.m_Slot.m_Key, Occupancy.m_Slot.m_ModifierMask, Occupancy.m_KeyName.c_str());
 			Entry.m_Command = Occupancy.m_Command;
 			Entry.m_Group = qm_bind_overview::GroupForCommand(Occupancy.m_Command.c_str());
 			Entry.m_Flags = Occupancy.m_Flags;
@@ -566,6 +568,7 @@ namespace
 			if(State.m_OnlyMultiAction && (Entry.m_Flags & qm_bind_workshop::OCCUPANCY_MULTI_ACTION) == 0)
 				continue;
 			if(pFilter[0] == '\0' ||
+				str_utf8_find_nocase(Entry.m_DisplayKeyName.c_str(), pFilter) != nullptr ||
 				str_utf8_find_nocase(Entry.m_KeyName.c_str(), pFilter) != nullptr ||
 				str_utf8_find_nocase(Entry.m_Command.c_str(), pFilter) != nullptr)
 				State.m_vFiltered.push_back((int)Index);
@@ -580,7 +583,7 @@ namespace
 		else
 		{
 			std::sort(State.m_vFiltered.begin(), State.m_vFiltered.end(), [&](int Left, int Right) {
-				return str_utf8_comp_nocase(State.m_vEntries[Left].m_KeyName.c_str(), State.m_vEntries[Right].m_KeyName.c_str()) < 0;
+				return str_utf8_comp_nocase(State.m_vEntries[Left].m_DisplayKeyName.c_str(), State.m_vEntries[Right].m_DisplayKeyName.c_str()) < 0;
 			});
 		}
 	}
@@ -662,7 +665,15 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 			State.m_SortByCommand = !State.m_SortByCommand;
 		// 禁用态交给 DoButton_QmIcon 的 Enabled 形参：外观与命中一起关闭，不再用 0 旗标绕过。
 		const bool CopyClicked = Ui()->DoButton_QmIcon(&State.m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, 0, &Copy, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled) != 0;
-		GameClient()->m_Tooltips.DoToolTip(&State.m_CopyButton, &Copy, Localize("Copy all"));
+		if(m_BindEditorWorkspaceActive)
+		{
+			GameClient()->m_Tooltips.DoToolTipForRect(&State.m_CopyButton, &Copy, Localize("Copy all"));
+			GameClient()->m_Tooltips.SetFadeTime(&State.m_CopyButton, ui_token::bind_studio::TOOLTIP_DELAY_SECONDS);
+		}
+		else
+		{
+			GameClient()->m_Tooltips.DoToolTip(&State.m_CopyButton, &Copy, Localize("Copy all"));
+		}
 		if(CopyClicked && Enabled)
 		{
 			std::vector<qm_bind_overview::SBindOverviewEntry> vCopyEntries;
@@ -778,8 +789,12 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 				CUIRect Columns = Row, Badge;
 				Columns.VSplitRight(BadgeColumn, &Columns, &Badge);
 				CUIRect KeyRect, CommandRect;
-				Columns.VSplitLeft(std::min(Columns.w * 0.4f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
-				Ui()->DoLabel(&KeyRect, Entry.m_KeyName.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+				Columns.VSplitLeft(std::min(Columns.w * 0.42f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
+				KeyRect.VSplitRight(4.0f * Metrics.m_UiScale, &KeyRect, nullptr);
+				SLabelProperties KeyProps;
+				KeyProps.m_MaxWidth = std::max(1.0f, KeyRect.w);
+				KeyProps.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&KeyRect, Entry.m_DisplayKeyName.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, KeyProps);
 				SLabelProperties Props;
 				Props.m_MaxWidth = std::max(1.0f, CommandRect.w);
 				Props.m_EllipsisAtEnd = true;

@@ -86,6 +86,15 @@ namespace qm_keyboard3d
 			if(!pGeomForAtlas->m_vKeys.empty())
 			{
 				const auto LookupBind = [&Job](const SKeyPlacement &Placement) -> SKeyBindVisualInfo {
+					if(Placement.m_IsMouseButton)
+					{
+						for(const auto &Pair : Job.m_aMouseBindInfos)
+						{
+							if(Pair.first == Placement.m_DdnetKey)
+								return Pair.second;
+						}
+						return SKeyBindVisualInfo{};
+					}
 					if(Placement.m_KeyIndex >= 0 && static_cast<size_t>(Placement.m_KeyIndex) < Job.m_vKeyBindInfos.size())
 						return Job.m_vKeyBindInfos[static_cast<size_t>(Placement.m_KeyIndex)];
 					return SKeyBindVisualInfo{};
@@ -133,6 +142,12 @@ namespace qm_keyboard3d
 			DeleteMeshSafe(pGraphics, m_SkirtMeshId);
 			DeleteMeshSafe(pGraphics, m_TopMeshId);
 			DeleteMeshSafe(pGraphics, m_HaloMeshId);
+			DeleteMeshSafe(pGraphics, m_MouseCaseMeshId);
+			DeleteMeshSafe(pGraphics, m_MouseDiffuserMeshId);
+			DeleteMeshSafe(pGraphics, m_MousePcbMeshId);
+			DeleteMeshSafe(pGraphics, m_MouseSwitchMeshId);
+			DeleteMeshSafe(pGraphics, m_MouseSkirtMeshId);
+			DeleteMeshSafe(pGraphics, m_MouseTopMeshId);
 			if(m_AtlasTexture.IsValid())
 				pGraphics->UnloadTexture(&m_AtlasTexture);
 			if(m_Target.IsValid())
@@ -148,6 +163,12 @@ namespace qm_keyboard3d
 		m_SkirtMeshId = -1;
 		m_TopMeshId = -1;
 		m_HaloMeshId = -1;
+		m_MouseCaseMeshId = -1;
+		m_MouseDiffuserMeshId = -1;
+		m_MousePcbMeshId = -1;
+		m_MouseSwitchMeshId = -1;
+		m_MouseSkirtMeshId = -1;
+		m_MouseTopMeshId = -1;
 		m_AtlasTexture.Invalidate();
 		m_Target.Invalidate();
 		m_TargetWidth = 0;
@@ -189,18 +210,60 @@ namespace qm_keyboard3d
 		}
 	}
 
-	void CKeyboard3DRenderer::SetCameraPreset(ECameraPresetId PresetId)
+	CKeyboard3DRenderer::SCameraTargetPose CKeyboard3DRenderer::ExpectedCameraPose(ECameraPresetId PresetId) const
 	{
-		m_CameraPreset = PresetId;
+		SCameraTargetPose Pose;
+		if(PresetId == ECameraPresetId::MOUSE)
+		{
+			const vec3 MousePos = m_Geometry.m_vKeys.empty() ? vec3(6.2f, 0.0f, 0.15f) : m_Geometry.m_MouseCenter;
+			Pose.m_Look = vec3(MousePos.x, 0.25f, MousePos.z);
+			Pose.m_Yaw = 0.42f;
+			Pose.m_Pitch = 0.62f;
+			Pose.m_Distance = 4.3f / std::max(0.58f, m_Geometry.m_DistScale);
+			return Pose;
+		}
 		const SCameraPresetSpec &Spec = CameraPresetSpec(PresetId);
 		const vec3 Offset = Spec.m_Position - Spec.m_Target;
 		const float Dist = std::max(3.0f, length(Offset));
 		const float Horiz = std::sqrt(Offset.x * Offset.x + Offset.z * Offset.z);
-		m_TargetYaw = std::atan2(Offset.x, Offset.z);
-		m_TargetPitch = std::clamp(std::atan2(Offset.y, std::max(0.01f, Horiz)), 0.14f, 1.48f);
-		m_TargetDistance = Dist;
-		m_TargetLook = Spec.m_Target;
+		Pose.m_Yaw = std::atan2(Offset.x, Offset.z);
+		Pose.m_Pitch = std::clamp(std::atan2(Offset.y, std::max(0.01f, Horiz)), 0.14f, 1.48f);
+		Pose.m_Distance = Dist;
+		Pose.m_Look = Spec.m_Target;
+		return Pose;
+	}
+
+	void CKeyboard3DRenderer::SetCameraPreset(ECameraPresetId PresetId)
+	{
+		m_CameraPreset = PresetId;
+		const SCameraTargetPose Pose = ExpectedCameraPose(PresetId);
+		m_TargetYaw = Pose.m_Yaw;
+		m_TargetPitch = Pose.m_Pitch;
+		m_TargetDistance = Pose.m_Distance;
+		m_TargetLook = Pose.m_Look;
 		m_CameraInitialized = true;
+	}
+
+	void CKeyboard3DRenderer::ResetCameraView()
+	{
+		SetCameraPreset(m_CameraPreset);
+	}
+
+	bool CKeyboard3DRenderer::IsCameraModified() const
+	{
+		if(!m_CameraInitialized)
+			return false;
+		const SCameraTargetPose Base = ExpectedCameraPose(m_CameraPreset);
+		const auto AngleDiff = [](float A, float B) -> float {
+			float D = std::fmod(A - B + 3.14159265f, 6.2831853f);
+			if(D < 0.0f)
+				D += 6.2831853f;
+			return std::abs(D - 3.14159265f);
+		};
+		return AngleDiff(m_TargetYaw, Base.m_Yaw) > 0.025f ||
+		       std::abs(m_TargetPitch - Base.m_Pitch) > 0.025f ||
+		       std::abs(m_TargetDistance - Base.m_Distance) > 0.12f ||
+		       length(m_TargetLook - Base.m_Look) > 0.06f;
 	}
 
 	void CKeyboard3DRenderer::ApplyCameraPresetImmediate(ECameraPresetId PresetId)
@@ -325,6 +388,12 @@ namespace qm_keyboard3d
 		DeleteMeshSafe(pGraphics, m_SkirtMeshId);
 		DeleteMeshSafe(pGraphics, m_TopMeshId);
 		DeleteMeshSafe(pGraphics, m_HaloMeshId);
+		DeleteMeshSafe(pGraphics, m_MouseCaseMeshId);
+		DeleteMeshSafe(pGraphics, m_MouseDiffuserMeshId);
+		DeleteMeshSafe(pGraphics, m_MousePcbMeshId);
+		DeleteMeshSafe(pGraphics, m_MouseSwitchMeshId);
+		DeleteMeshSafe(pGraphics, m_MouseSkirtMeshId);
+		DeleteMeshSafe(pGraphics, m_MouseTopMeshId);
 
 		if(!m_Geometry.m_vDeskVertices.empty())
 			m_DeskMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDeskVertices.data(), static_cast<int>(m_Geometry.m_vDeskVertices.size()));
@@ -346,6 +415,18 @@ namespace qm_keyboard3d
 			m_TopMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeyTopVertices.data(), static_cast<int>(m_Geometry.m_vKeyTopVertices.size()));
 		if(!m_Geometry.m_vRgbHaloVertices.empty())
 			m_HaloMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vRgbHaloVertices.data(), static_cast<int>(m_Geometry.m_vRgbHaloVertices.size()));
+		if(!m_Geometry.m_vMouseCaseVertices.empty())
+			m_MouseCaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseCaseVertices.data(), static_cast<int>(m_Geometry.m_vMouseCaseVertices.size()));
+		if(!m_Geometry.m_vMouseDiffuserVertices.empty())
+			m_MouseDiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vMouseDiffuserVertices.size()));
+		if(!m_Geometry.m_vMousePcbVertices.empty())
+			m_MousePcbMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMousePcbVertices.data(), static_cast<int>(m_Geometry.m_vMousePcbVertices.size()));
+		if(!m_Geometry.m_vMouseSwitchVertices.empty())
+			m_MouseSwitchMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseSwitchVertices.data(), static_cast<int>(m_Geometry.m_vMouseSwitchVertices.size()));
+		if(!m_Geometry.m_vMouseSkirtVertices.empty())
+			m_MouseSkirtMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseSkirtVertices.data(), static_cast<int>(m_Geometry.m_vMouseSkirtVertices.size()));
+		if(!m_Geometry.m_vMouseTopVertices.empty())
+			m_MouseTopMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseTopVertices.data(), static_cast<int>(m_Geometry.m_vMouseTopVertices.size()));
 	}
 
 	void CKeyboard3DRenderer::UploadAtlasPixels(IGraphics *pGraphics, const SKeycapAtlasData &Atlas)
@@ -391,6 +472,12 @@ namespace qm_keyboard3d
 			m_SkirtMeshId = -1;
 			m_TopMeshId = -1;
 			m_HaloMeshId = -1;
+			m_MouseCaseMeshId = -1;
+			m_MouseDiffuserMeshId = -1;
+			m_MousePcbMeshId = -1;
+			m_MouseSwitchMeshId = -1;
+			m_MouseSkirtMeshId = -1;
+			m_MouseTopMeshId = -1;
 			m_MeshDirty = true;
 			m_AtlasDirty = true;
 			m_BuildInFlight = false;
@@ -436,15 +523,21 @@ namespace qm_keyboard3d
 				if(Completed.m_HasGeometry)
 				{
 					const float OldScale = m_Geometry.m_DistScale;
+					const bool WasAtPreset = !IsCameraModified();
 					m_Geometry = std::move(Completed.m_Geometry);
 					if(!m_CameraInitialized)
 					{
 						ApplyCameraPresetImmediate(m_CameraPreset);
 					}
+					else if(WasAtPreset)
+					{
+						SetCameraPreset(m_CameraPreset);
+					}
 					else if(std::abs(OldScale - m_Geometry.m_DistScale) > 0.01f)
 					{
-						m_CamTarget = CameraPresetSpec(m_CameraPreset).m_Target;
-						m_TargetLook = m_CamTarget;
+						const SCameraTargetPose Pose = ExpectedCameraPose(m_CameraPreset);
+						m_CamTarget = Pose.m_Look;
+						m_TargetLook = Pose.m_Look;
 					}
 					UploadGeometryMeshes(pGraphics);
 				}
@@ -479,6 +572,32 @@ namespace qm_keyboard3d
 					OledInfo.m_SelectedKeyLabel = ResolveKeyDisplayLegend(Temp, m_LegendMode, m_ModelId);
 			}
 
+			static constexpr int s_aMouseKeys[7] = {
+				KEY_MOUSE_1,
+				KEY_MOUSE_2,
+				KEY_MOUSE_WHEEL_UP,
+				KEY_MOUSE_3,
+				KEY_MOUSE_WHEEL_DOWN,
+				KEY_MOUSE_5,
+				KEY_MOUSE_4,
+			};
+			std::array<std::pair<int, SKeyBindVisualInfo>, 7> aMouseBindInfos{};
+			for(size_t i = 0; i < std::size(s_aMouseKeys); ++i)
+			{
+				SKeyPlacement MousePlacement;
+				MousePlacement.m_KeyIndex = static_cast<int>(KeyCount + i);
+				MousePlacement.m_DdnetKey = s_aMouseKeys[i];
+				MousePlacement.m_IsMouseButton = true;
+				MousePlacement.m_Def.m_DdnetKey = s_aMouseKeys[i];
+				aMouseBindInfos[i].first = s_aMouseKeys[i];
+				if(QueryBindInfo)
+					aMouseBindInfos[i].second = QueryBindInfo(MousePlacement);
+				if(aMouseBindInfos[i].second.m_Bound)
+					++OledInfo.m_BoundKeyCount;
+				if(s_aMouseKeys[i] == SelectedDdnetKey)
+					OledInfo.m_SelectedKeyLabel = ResolveKeyDisplayLegend(MousePlacement, m_LegendMode, m_ModelId);
+			}
+
 			SBuildJobRequest Req;
 			Req.m_Gen = m_LatestGen.fetch_add(1, std::memory_order_acq_rel) + 1;
 			Req.m_RebuildGeometry = NeedGeometry;
@@ -490,6 +609,7 @@ namespace qm_keyboard3d
 			Req.m_vFontBytes = m_vAtlasFontBytes;
 			Req.m_vFallbackFontBytes = m_vAtlasFallbackFontBytes;
 			Req.m_vKeyBindInfos = std::move(vBindSnapshots);
+			Req.m_aMouseBindInfos = aMouseBindInfos;
 			Req.m_OledInfo = std::move(OledInfo);
 			if(!NeedGeometry)
 			{
@@ -530,7 +650,8 @@ namespace qm_keyboard3d
 		bool MouseReleased,
 		float WheelDelta,
 		bool AllowInput,
-		bool RightMouseDown)
+		bool RightMouseDown,
+		bool MiddleMouseDown)
 	{
 		SViewportInteractionResult Result;
 		if(!AllowInput || ViewportRect.w <= 2.0f || ViewportRect.h <= 2.0f)
@@ -551,7 +672,8 @@ namespace qm_keyboard3d
 			Result.m_OrbitedOrZoomed = true;
 		}
 
-		if(RightMouseDown)
+		const bool PanButtonDown = RightMouseDown || MiddleMouseDown;
+		if(PanButtonDown)
 		{
 			if(!m_DraggingPan && Inside)
 			{
@@ -571,7 +693,7 @@ namespace qm_keyboard3d
 					const vec3 RightAxis(CosY, 0.0f, -SinY);
 					const vec3 ForwardXZ(-SinY, 0.0f, -CosY);
 					m_TargetLook = m_TargetLook - RightAxis * (Dx * PanScale) - ForwardXZ * (Dy * PanScale);
-					m_TargetLook.x = std::clamp(m_TargetLook.x, -6.0f, 6.0f);
+					m_TargetLook.x = std::clamp(m_TargetLook.x, -6.0f, 9.5f);
 					m_TargetLook.z = std::clamp(m_TargetLook.z, -4.0f, 4.0f);
 					Result.m_OrbitedOrZoomed = true;
 				}
@@ -619,7 +741,7 @@ namespace qm_keyboard3d
 			if(ScreenToWorldRay(m_LastViewProj, NdcX, NdcY, RayOrigin, RayDir))
 			{
 				const TMat4 KeycapModel = Mat4Multiply(m_LastAssemblyModel, Mat4Translate(vec3(0.0f, 1.85f * m_ExplodedCurrent, 0.0f)));
-				m_HoverKeyIndex = Inside ? PickKeyByWorldRay(m_Geometry, RayOrigin, RayDir, KeycapModel, m_aKeyPress.data(), 0.075f) : -1;
+				m_HoverKeyIndex = Inside ? PickKeyByWorldRay(m_Geometry, RayOrigin, RayDir, KeycapModel, m_aKeyPress.data(), 0.075f, 0.78f * m_ExplodedCurrent) : -1;
 			}
 			else
 				m_HoverKeyIndex = -1;
@@ -822,6 +944,50 @@ namespace qm_keyboard3d
 					TopOptions.m_aModel = MakeModelWithYOffset(KeycapExplodeY);
 					TopOptions.m_UseAtlas = m_AtlasTexture.IsValid();
 					pGraphics->DrawMesh3D(m_TopMeshId, TopOptions);
+				}
+
+				// 4.5 桌面右侧 5 键人体工学游戏鼠标（平置桌面，支持爆炸图壳层分离与 M1~M5/滚轮拾取）
+				const auto MakeMouseModelWithYOffset = [](float ExtraY) -> TMat4 {
+					return Mat4Translate(vec3(0.0f, ExtraY, 0.0f));
+				};
+				if(m_MouseCaseMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MouseBase = BaseOptions;
+					MouseBase.m_aModel = Mat4Identity();
+					pGraphics->DrawMesh3D(m_MouseCaseMeshId, MouseBase);
+				}
+				if(m_MouseDiffuserMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MouseDiff = BaseOptions;
+					MouseDiff.m_aModel = MakeMouseModelWithYOffset(0.15f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_MouseDiffuserMeshId, MouseDiff);
+				}
+				if(m_MousePcbMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MousePcb = BaseOptions;
+					MousePcb.m_aModel = MakeMouseModelWithYOffset(0.32f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_MousePcbMeshId, MousePcb);
+				}
+				if(m_MouseSwitchMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MouseSw = BaseOptions;
+					MouseSw.m_aModel = MakeMouseModelWithYOffset(0.50f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_MouseSwitchMeshId, MouseSw);
+				}
+				const float MouseShellExplodeY = 0.78f * m_ExplodedCurrent;
+				if(m_MouseSkirtMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MouseSkirt = BaseOptions;
+					MouseSkirt.m_aModel = MakeMouseModelWithYOffset(MouseShellExplodeY);
+					MouseSkirt.m_UseAtlas = false;
+					pGraphics->DrawMesh3D(m_MouseSkirtMeshId, MouseSkirt);
+				}
+				if(m_MouseTopMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions MouseTop = BaseOptions;
+					MouseTop.m_aModel = MakeMouseModelWithYOffset(MouseShellExplodeY);
+					MouseTop.m_UseAtlas = m_AtlasTexture.IsValid();
+					pGraphics->DrawMesh3D(m_MouseTopMeshId, MouseTop);
 				}
 
 				// 5. 每键独立 RGB 底部漫射光晕（深度测试开启但不写深度，透明叠加在定位板上）

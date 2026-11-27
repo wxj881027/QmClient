@@ -24,6 +24,7 @@ namespace qm_keyboard3d
 		TOP,
 		FRONT,
 		SIDE,
+		MOUSE,
 		NUM_PRESETS,
 	};
 

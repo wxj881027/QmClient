@@ -5469,7 +5469,7 @@ void CClient::Run()
 		if(CtrlShiftKey(KEY_G, LastG))
 			g_Config.m_ClShowPerf ^= 1;
 
-		if(CtrlShiftKey(KEY_E, LastE))
+		if(CtrlShiftKey(KEY_E, LastE) && !GameClient()->IsBindEditorActive())
 		{
 			if(g_Config.m_ClEditor)
 				m_pEditor->OnClose();

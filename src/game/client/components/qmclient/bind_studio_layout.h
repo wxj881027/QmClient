@@ -28,9 +28,11 @@ namespace qm_bind_studio
 	struct SLayoutRects
 	{
 		CUIRect m_TopIsland{};
+		CUIRect m_TopSubIsland{};
 		CUIRect m_BottomIsland{};
 		CUIRect m_RightCollapsedTab{};
 		CUIRect m_RightDrawer{};
+		float m_SubIslandAlpha = 0.0f;
 		float m_DrawerAlpha = 0.0f;
 		float m_CollapsedTabAlpha = 1.0f;
 		bool m_PointerOccludes3D = false;
@@ -84,7 +86,8 @@ namespace qm_bind_studio
 		float BottomProgress,
 		float DrawerProgress,
 		float MouseX,
-		float MouseY)
+		float MouseY,
+		float SubIslandProgress = 0.0f)
 	{
 		SLayoutRects Out;
 		if(Screen.w <= 1.0f || Screen.h <= 1.0f)
@@ -94,6 +97,7 @@ namespace qm_bind_studio
 		const float TopT = std::clamp(TopProgress, 0.0f, 1.0f);
 		const float BottomT = std::clamp(BottomProgress, 0.0f, 1.0f);
 		const float DrawerT = std::clamp(DrawerProgress, 0.0f, 1.0f);
+		const float SubT = std::clamp(SubIslandProgress, 0.0f, 1.0f);
 
 		const float Margin = std::min(ui_token::bind_studio::EDGE_MARGIN * ClampedScale, std::min(Screen.w, Screen.h) * 0.08f);
 		const float Gap = ui_token::bind_studio::ISLAND_GAP * ClampedScale;
@@ -129,11 +133,32 @@ namespace qm_bind_studio
 		const float RightBound = std::clamp(DrawerBarrierX - Gap, LeftBound + 80.0f, Screen.x + Screen.w - Margin);
 		const float AvailHorizontalW = std::max(80.0f, RightBound - LeftBound);
 
+		const float TopH = std::min(std::max(18.0f, Screen.h * 0.25f), LerpFloat(ui_token::bind_studio::ISLAND_HEIGHT_COMPACT * ClampedScale, ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED * ClampedScale, TopT));
+		const float SubGap = SubT > 0.01f ? (5.0f * ClampedScale) : 0.0f;
+		const float SubW = SubT > 0.01f ? (TopH * SubT) : 0.0f;
+		const float TopAvailW = std::max(60.0f, AvailHorizontalW - (SubW > 0.0f ? (SubW + SubGap) : 0.0f));
 		const float TopCompactW = ui_token::bind_studio::TOP_ISLAND_WIDTH_COMPACT * ClampedScale;
 		const float TopExpandedW = ui_token::bind_studio::TOP_ISLAND_WIDTH_EXPANDED * ClampedScale;
-		const float TopW = std::min(AvailHorizontalW, LerpFloat(TopCompactW, TopExpandedW, TopT));
-		const float TopH = std::min(std::max(18.0f, Screen.h * 0.25f), LerpFloat(ui_token::bind_studio::ISLAND_HEIGHT_COMPACT * ClampedScale, ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED * ClampedScale, TopT));
-		const float TopX = std::clamp(Screen.x + (Screen.w - TopW) * 0.5f, LeftBound, std::max(LeftBound, RightBound - TopW));
+		const float TopW = std::min(TopAvailW, LerpFloat(TopCompactW, TopExpandedW, TopT));
+		float TopX = std::clamp(Screen.x + (Screen.w - TopW) * 0.5f, LeftBound, std::max(LeftBound, RightBound - TopW));
+		if(SubW > 0.5f)
+		{
+			// 优先右侧分裂副灵动岛；右侧接近抽屉边界时自动顺移主岛或改落左侧，严禁重叠或出屏。
+			if(TopX + TopW + SubGap + SubW <= RightBound + 0.01f)
+			{
+				Out.m_TopSubIsland = {TopX + TopW + SubGap, Screen.y + Margin, SubW, TopH};
+			}
+			else if(TopX - SubGap - SubW >= LeftBound - 0.01f)
+			{
+				Out.m_TopSubIsland = {TopX - SubGap - SubW, Screen.y + Margin, SubW, TopH};
+			}
+			else
+			{
+				TopX = std::clamp(RightBound - SubW - SubGap - TopW, LeftBound, std::max(LeftBound, RightBound - SubW - SubGap - TopW));
+				Out.m_TopSubIsland = {TopX + TopW + SubGap, Screen.y + Margin, SubW, TopH};
+			}
+		}
+		Out.m_SubIslandAlpha = SubT;
 		Out.m_TopIsland = {TopX, Screen.y + Margin, TopW, TopH};
 
 		const float BotCompactW = ui_token::bind_studio::BOTTOM_ISLAND_WIDTH_COMPACT * ClampedScale;
@@ -146,10 +171,11 @@ namespace qm_bind_studio
 		Out.m_BottomIsland = {BotX, BotY, BotW, BotH};
 
 		const bool OverTop = PointInRect(Out.m_TopIsland, MouseX, MouseY);
+		const bool OverSub = Out.m_SubIslandAlpha > 0.05f && PointInRect(Out.m_TopSubIsland, MouseX, MouseY);
 		const bool OverBottom = PointInRect(Out.m_BottomIsland, MouseX, MouseY);
 		const bool OverTab = Out.m_CollapsedTabAlpha > 0.05f && PointInRect(Out.m_RightCollapsedTab, MouseX, MouseY);
 		const bool OverDrawer = DrawerT > 0.05f && PointInRect(Out.m_RightDrawer, MouseX, MouseY);
-		Out.m_PointerOccludes3D = OverTop || OverBottom || OverTab || OverDrawer;
+		Out.m_PointerOccludes3D = OverTop || OverSub || OverBottom || OverTab || OverDrawer;
 		return Out;
 	}
 

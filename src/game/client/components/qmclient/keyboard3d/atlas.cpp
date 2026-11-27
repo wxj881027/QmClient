@@ -508,6 +508,16 @@ namespace qm_keyboard3d
 			}
 			if(K == KEY_KP_0)
 				return "kp_0";
+			if(K >= KEY_MOUSE_1 && K <= KEY_MOUSE_9)
+			{
+				char aBuf[12];
+				str_format(aBuf, sizeof(aBuf), "mouse%d", K - KEY_MOUSE_1 + 1);
+				return aBuf;
+			}
+			if(K == KEY_MOUSE_WHEEL_UP)
+				return "mousewheelup";
+			if(K == KEY_MOUSE_WHEEL_DOWN)
+				return "mousewheeldown";
 			std::string Lower = Placement.m_Def.m_Label;
 			for(char &C : Lower)
 			{
@@ -541,6 +551,19 @@ namespace qm_keyboard3d
 			if(Mode == ELegendMode::DDNET_CFG)
 			{
 				Out.m_Primary = ResolveCfgName(Placement);
+				return Out;
+			}
+
+			if(Placement.m_IsMouseButton)
+			{
+				if(Code == "WheelUp")
+					Out.m_Primary = "WU ↑";
+				else if(Code == "WheelDown")
+					Out.m_Primary = "WD ↓";
+				else
+					Out.m_Primary = Placement.m_Def.m_Label;
+				if(Mode == ELegendMode::STANDARD && !Placement.m_Def.m_SubLabel.empty())
+					Out.m_Secondary = Placement.m_Def.m_SubLabel;
 				return Out;
 			}
 
@@ -651,6 +674,20 @@ namespace qm_keyboard3d
 
 	std::string ResolveKeyDisplayLegend(const SKeyPlacement &Placement, ELegendMode Mode, EKeyboardModelId ModelId)
 	{
+		if(Placement.m_IsMouseButton && Mode != ELegendMode::DDNET_CFG)
+		{
+			switch(Placement.m_DdnetKey)
+			{
+			case KEY_MOUSE_1: return "Mouse 1";
+			case KEY_MOUSE_2: return "Mouse 2";
+			case KEY_MOUSE_3: return "Mouse 3";
+			case KEY_MOUSE_4: return "Mouse 4";
+			case KEY_MOUSE_5: return "Mouse 5";
+			case KEY_MOUSE_WHEEL_UP: return "Wheel Up";
+			case KEY_MOUSE_WHEEL_DOWN: return "Wheel Down";
+			default: break;
+			}
+		}
 		const SResolvedLegend Legend = ResolveLegend(Placement, Mode, ModelId);
 		if(!Legend.m_Primary.empty())
 			return Legend.m_Primary;

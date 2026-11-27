@@ -120,6 +120,7 @@ namespace qm_keyboard3d
 		vec3 m_BoundsMax = vec3(0.0f, 0.0f, 0.0f);
 		float m_NormX = 0.0f;
 		ERgbZoneId m_RgbZone = ERgbZoneId::ALPHAS;
+		bool m_IsMouseButton = false;
 		float m_TopWidth = 0.45f;
 		float m_TopDepth = 0.45f;
 		float m_UvU0 = 0.0f;
@@ -153,6 +154,13 @@ namespace qm_keyboard3d
 		float m_OledUvV0 = 0.0f;
 		float m_OledUvU1 = 0.0f;
 		float m_OledUvV1 = 0.0f;
+		vec3 m_MouseCenter = vec3(0.0f, 0.0f, 0.0f);
+		std::vector<GL_SVertex3D> m_vMouseCaseVertices;
+		std::vector<GL_SVertex3D> m_vMouseDiffuserVertices;
+		std::vector<GL_SVertex3D> m_vMousePcbVertices;
+		std::vector<GL_SVertex3D> m_vMouseSwitchVertices;
+		std::vector<GL_SVertex3D> m_vMouseSkirtVertices;
+		std::vector<GL_SVertex3D> m_vMouseTopVertices;
 		std::vector<SKeyPlacement> m_vKeys;
 	};
 
@@ -181,8 +189,8 @@ namespace qm_keyboard3d
 	// 构建完整的 3D 机械键盘组件网格（底座、PCB、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
 	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO);
 
-	// 对倾斜后的键盘局部坐标系执行射线-AABB 拾取，返回命中的最近键索引，未命中返回 -1。
-	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f);
+	// 对倾斜后的键盘与平置桌面鼠标分别执行射线-AABB 拾取，返回命中的最近交互索引，未命中返回 -1。
+	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f, float MouseShellExplodeY = 0.0f);
 	int FindKeyIndexByDdnetKey(const SKeyboardGeometry &Geometry, int DdnetKey);
 } // namespace qm_keyboard3d
 

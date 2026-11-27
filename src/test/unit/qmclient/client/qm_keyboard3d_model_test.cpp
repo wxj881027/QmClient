@@ -310,13 +310,63 @@ TEST(Keyboard3DModelTest, SynthesizedSwitchAudioProducesValidNonSilentPcmFrames)
 	const auto vAlpha = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::ALPHA, 48000);
 	const auto vMod = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::MODIFIER, 48000);
 	const auto vSpace = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::SPACE_THOCK, 48000);
+	const auto vMouse = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::MOUSE_MICROSWITCH, 48000);
 	EXPECT_GT(vAlpha.size(), 1000u);
 	EXPECT_EQ(vAlpha.size(), vMod.size());
 	EXPECT_EQ(vAlpha.size(), vSpace.size());
+	EXPECT_GT(vMouse.size(), 500u);
 
 	int MaxAmp = 0;
 	for(const int16_t S : vSpace)
 		MaxAmp = std::max(MaxAmp, std::abs(static_cast<int>(S)));
 	EXPECT_GT(MaxAmp, 2000);
 	EXPECT_NE(vAlpha, vSpace);
+
+	int MouseMaxAmp = 0;
+	for(const int16_t S : vMouse)
+		MouseMaxAmp = std::max(MouseMaxAmp, std::abs(static_cast<int>(S)));
+	EXPECT_GT(MouseMaxAmp, 1500);
+}
+
+TEST(Keyboard3DModelTest, CompanionGamingMouseSupportsAllButtonsExplodedPickingAndCameraPreset)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+
+	EXPECT_FALSE(Geom.m_vMouseCaseVertices.empty());
+	EXPECT_FALSE(Geom.m_vMouseDiffuserVertices.empty());
+	EXPECT_FALSE(Geom.m_vMousePcbVertices.empty());
+	EXPECT_FALSE(Geom.m_vMouseSwitchVertices.empty());
+	EXPECT_FALSE(Geom.m_vMouseSkirtVertices.empty());
+	EXPECT_FALSE(Geom.m_vMouseTopVertices.empty());
+	EXPECT_GT(Geom.m_MouseCenter.x, Geom.m_BoundingMax.x);
+
+	const int M1Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_1);
+	const int M2Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_2);
+	const int M3Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_3);
+	const int WuIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_WHEEL_UP);
+	const int WdIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_WHEEL_DOWN);
+	const int M4Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_4);
+	const int M5Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_5);
+	for(const int Idx : {M1Idx, M2Idx, M3Idx, WuIdx, WdIdx, M4Idx, M5Idx})
+	{
+		ASSERT_GE(Idx, 0);
+		EXPECT_TRUE(Geom.m_vKeys[Idx].m_IsMouseButton);
+	}
+	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[M1Idx], qm_keyboard3d::ELegendMode::STANDARD, Geom.m_ModelId), "Mouse 1");
+	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[WuIdx], qm_keyboard3d::ELegendMode::STANDARD, Geom.m_ModelId), "Wheel Up");
+	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[M1Idx], qm_keyboard3d::ELegendMode::DDNET_CFG, Geom.m_ModelId), "mouse1");
+	EXPECT_STREQ(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::MOUSE).m_pLabel, "Mouse");
+
+	const auto KeyboardTiltMat = qm_keyboard3d::Mat4RotateX(Geom.m_TiltRad);
+	const vec3 CamPos = Geom.m_MouseCenter + vec3(0.0f, 6.0f, 1.8f);
+	for(const float ExplodeY : {0.0f, 0.78f})
+	{
+		for(const int TargetIdx : {M1Idx, M4Idx})
+		{
+			const vec3 TargetWorld = Geom.m_vKeys[TargetIdx].m_CenterPos + vec3(0.0f, ExplodeY, 0.0f);
+			const vec3 Dir = normalize(TargetWorld - CamPos);
+			EXPECT_EQ(qm_keyboard3d::PickKeyByWorldRay(Geom, CamPos, Dir, KeyboardTiltMat, nullptr, 0.075f, ExplodeY), TargetIdx);
+		}
+	}
 }
