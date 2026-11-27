@@ -3526,14 +3526,10 @@ private:
 	void RenderSettingsQmClientFunctionDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsBindBlueprint(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsBindBlueprintInStudio(CUIRect MainView, const CBindSlot &TargetSlot, const std::function<void(const CBindSlot &, const char *)> &OnApplyBind, bool ReadOnly = false);
-	void RenderSettingsBindBlueprintImpl(CUIRect MainView, bool PrewarmOnly, const CBindSlot *pTargetSlot, const std::function<void(const CBindSlot &, const char *)> *pOnApplyBind);
-	// CFG 专属文本编辑器：当前选中键槽的 bind 行可直接改文本并写回。
-	void RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &TargetSlot, const std::function<void(const CBindSlot &, const char *)> &OnApplyBind, bool ReadOnly = false);
-	// 工作室当前选中的键槽：CFG 编辑器在设置页没有独立选键入口时沿用它，
-	// 保证「设置页改的」与「工作室选中的」永远是同一个键。
-	CBindSlot BindStudioSelectedSlot() const;
+	// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本并落盘（cfg 之间可 exec 嵌套）。
+	// BindTarget 有效时提供「绑定到该键」；pApplyBind 为空则直接写绑定表。
+	void RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget = EMPTY_BIND_SLOT,
+		const std::function<void(const CBindSlot &, const char *)> *pApplyBind = nullptr, bool ReadOnly = false);
 
 public:
 	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。

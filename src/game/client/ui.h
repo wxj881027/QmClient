@@ -1474,7 +1474,8 @@ public:
 			m_DrawBackground(true),
 			m_pHitRect(nullptr),
 			m_ReleaseFocusOnEnter(true),
-			m_ProcessInput(true)
+			m_ProcessInput(true),
+			m_pColorSplits(nullptr)
 		{
 		}
 
@@ -1484,6 +1485,9 @@ public:
 		bool m_ReleaseFocusOnEnter;
 		// 输入权限与文字排版分离，禁用编辑仍使用相同内边距和滚动偏移。
 		bool m_ProcessInput;
+		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
+		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
+		const std::vector<STextColorSplit> *m_pColorSplits;
 	};
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;

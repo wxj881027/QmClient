@@ -212,8 +212,7 @@ namespace
 	enum class EBindStudioCanvasMode
 	{
 		KEYBOARD_3D = 0,
-		BLUEPRINT,
-		// CFG 文本编辑器：当前键槽的 bind 行直接以文本编辑并写回。
+		// CFG 文本编辑器：qm_bind 下的 cfg 文件直接编辑并落盘（可 exec 嵌套）。
 		CFG_EDITOR,
 		NUM_MODES,
 	};
@@ -1567,9 +1566,8 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 	if(GameClient()->m_KeyBinder.IsActive())
 		return false;
 
-	const bool InBlueprint = (g_BindStudioCanvasMode == EBindStudioCanvasMode::BLUEPRINT);
 	const bool InCfgEditor = (g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR);
-	const bool InsideViewport3D = !InBlueprint && !InCfgEditor &&
+	const bool InsideViewport3D = !InCfgEditor &&
 				      Ui()->MouseX() >= g_BindViewport3DRect.x && Ui()->MouseX() <= g_BindViewport3DRect.x + g_BindViewport3DRect.w &&
 				      Ui()->MouseY() >= g_BindViewport3DRect.y && Ui()->MouseY() <= g_BindViewport3DRect.y + g_BindViewport3DRect.h &&
 				      !g_BindStudioLayout.m_PointerOccludes3D;
@@ -1626,14 +1624,6 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 	return true;
 }
 
-CBindSlot CMenus::BindStudioSelectedSlot() const
-{
-	const SBindEditorUiState &State = BindEditorState();
-	if(State.m_Selected.m_Key != KEY_UNKNOWN)
-		return State.m_Selected;
-	return CBindSlot(KEY_H, KeyModifier::NONE);
-}
-
 void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 {
 	AddMenuHitRegion(Screen);
@@ -1665,10 +1655,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		TextInputActive, KeyBinderActive, PopupOpen,
 		FrameDt, &g_BindStudioChrome);
 
-	const bool InBlueprint = (g_BindStudioCanvasMode == EBindStudioCanvasMode::BLUEPRINT);
 	const bool InCfgEditor = (g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR);
-	// 文稿型工作区（蓝图 / CFG 文本）：3D 视口与底部材质坞都不出现。
-	const bool InDocumentMode = InBlueprint || InCfgEditor;
+	// 文稿型工作区（CFG 文本）：3D 视口与底部材质坞都不出现。
+	const bool InDocumentMode = InCfgEditor;
 	const float TopProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 1), EUiAnimProperty::ALPHA,
 		Targets.m_TopExpanded ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
@@ -1686,7 +1675,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		Screen, Scale, TopProgress, BottomProgress, DrawerProgress, Ui()->MouseX(), Ui()->MouseY(), SubIslandProgress);
 	g_BindStudioLayout = Layout;
 
-	// ==== 1. 主画布：全屏 3D 键盘鼠标视口 / 嵌入式蓝图节点编排画布 / CFG 文本编辑器 ====
+	// ==== 1. 主画布：全屏 3D 键盘鼠标视口 / CFG 文本编辑器 ====
 	qm_keyboard3d::SViewportInteractionResult Interaction{};
 	if(InDocumentMode)
 	{
@@ -1699,8 +1688,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			std::max(120.0f, Screen.w - SideMargin * 2.0f),
 			std::max(120.0f, Screen.h - TopReserve - SideMargin),
 		};
-		const CBindSlot TargetSlot = State.m_Selected.m_Key != KEY_UNKNOWN ? State.m_Selected : CBindSlot(KEY_H, State.m_ModifierMask);
-		const auto OnApplyDocumentBind = [this, &State](const CBindSlot &Slot, const char *pCmd) {
+		// 「绑定 exec 到该键」走工作室撤销栈，与键面点击写回同一条路径。
+		const std::function<void(const CBindSlot &, const char *)> OnApplyDocumentBind = [this, &State](const CBindSlot &Slot, const char *pCmd) {
 			if(Slot.m_Key <= 0 || Slot.m_Key >= KEY_LAST)
 				return;
 			RecordBindUndo(State.m_vBindUndo, GameClient()->m_Binds, Slot);
@@ -1711,10 +1700,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			g_BindKeyboard3DRenderer.InvalidateAtlas();
 			g_BindKeyboard3DRenderer.PulseKeyPress(Slot.m_Key, 1.0f);
 		};
-		if(InBlueprint)
-			RenderSettingsBindBlueprintInStudio(DocumentRect, TargetSlot, OnApplyDocumentBind, Ui()->RenderOnly());
-		else
-			RenderSettingsBindCfgEditor(DocumentRect, TargetSlot, OnApplyDocumentBind, Ui()->RenderOnly());
+		const CBindSlot BindTarget = State.m_Selected.m_Key != KEY_UNKNOWN ? State.m_Selected : CBindSlot(KEY_UNKNOWN, KeyModifier::NONE);
+		RenderSettingsBindCfgEditor(DocumentRect, BindTarget, &OnApplyDocumentBind, Ui()->RenderOnly());
 	}
 	else
 	{
@@ -1800,7 +1787,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	else
 		str_copy(aHudSummary, Localize("Bind editor"));
 
-	// ==== 2. 顶部悬浮灵动岛（左副岛为返回左箭头、主岛支持 3D/蓝图切换与快捷操控、右副岛为视角重置） ====
+	// ==== 2. 顶部悬浮灵动岛（左副岛为返回左箭头、主岛支持 3D/CFG 切换与快捷操控、右副岛为视角重置） ====
 	{
 		const CUIRect &LeftSubRect = Layout.m_TopLeftSubIsland;
 		if(LeftSubRect.w > 4.0f)
@@ -1852,9 +1839,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
 			char aTopLabel[280];
-			if(InBlueprint)
-				str_format(aTopLabel, sizeof(aTopLabel), "%s · %s", aHudKeyName[0] != '\0' ? aHudKeyName : "H", Localize("Blueprint"));
-			else if(InCfgEditor)
+			if(InCfgEditor)
 				str_format(aTopLabel, sizeof(aTopLabel), "%s · %s", aHudKeyName[0] != '\0' ? aHudKeyName : "H", Localize("CFG"));
 			else
 				str_copy(aTopLabel, aHudSummary);
@@ -1881,20 +1866,20 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			Inner.VSplitRight(ChipGap, &Inner, nullptr);
 			{
 				static CButtonContainer s_aModeBtns[static_cast<size_t>(EBindStudioCanvasMode::NUM_MODES)];
-				const char *apModeLabels[static_cast<size_t>(EBindStudioCanvasMode::NUM_MODES)] = {"3D", Localize("Blueprint"), Localize("CFG")};
+				const char *apModeLabels[static_cast<size_t>(EBindStudioCanvasMode::NUM_MODES)] = {"3D", Localize("CFG")};
 				const int CurMode = static_cast<int>(g_BindStudioCanvasMode);
 				const int NextMode = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_mode_strip"), s_aModeBtns, apModeLabels,
 					static_cast<int>(EBindStudioCanvasMode::NUM_MODES), CurMode, ModeSegRect, IslandFill, SmallSize, TopProgress);
 				if(NextMode >= 0 && NextMode < static_cast<int>(EBindStudioCanvasMode::NUM_MODES) && NextMode != CurMode)
 				{
 					g_BindStudioCanvasMode = static_cast<EBindStudioCanvasMode>(NextMode);
-					// 蓝图/CFG 都是「文稿型」工作区：切进去时把导出/写回目标固定在当前键槽上。
+					// CFG 是「文稿型」工作区：切进去时把「绑定到该键」的目标固定在当前键槽上。
 					if(g_BindStudioCanvasMode != EBindStudioCanvasMode::KEYBOARD_3D)
 						g_BindStudioChrome.m_DrawerPinned = false;
 				}
 			}
 
-			if(InBlueprint || InCfgEditor)
+			if(InCfgEditor)
 			{
 				SLabelProperties TargetProps;
 				TargetProps.m_MaxWidth = std::max(1.0f, Inner.w);
@@ -2264,7 +2249,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			}
 
 			static CButtonContainer s_DrawerCfgBtn;
-			// 抽屉头第二个模式入口：在 3D 与蓝图之外补一条直达 CFG 文本编辑器的路径，
+			// 抽屉头第二个模式入口：在 3D 之外补一条直达 CFG 文本编辑器的路径，
 			// 与主岛的模式条指向同一份状态。
 			if(RenderStudioChipButton(Ui(), TextRender(), &s_DrawerCfgBtn, Localize("CFG"), BlueprintBtn, MicroSize, Scale, InCfgEditor, Layout.m_DrawerAlpha))
 				g_BindStudioCanvasMode = InCfgEditor ? EBindStudioCanvasMode::KEYBOARD_3D : EBindStudioCanvasMode::CFG_EDITOR;

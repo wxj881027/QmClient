@@ -132,8 +132,7 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 			GameClient()->m_Menus.RenderSettingsBindWorkshop(MainView, ReadOnly);
 			break;
 		case ETab::CFG_EDITOR:
-			// 设置页没有独立选键入口：沿用工作室当前选中键槽，两处的目标永远一致。
-			GameClient()->m_Menus.RenderSettingsBindCfgEditor(MainView, GameClient()->m_Menus.BindStudioSelectedSlot(), {}, ReadOnly);
+			GameClient()->m_Menus.RenderSettingsBindCfgEditor(MainView, EMPTY_BIND_SLOT, nullptr, ReadOnly);
 			break;
 		default:
 			break;

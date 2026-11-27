@@ -277,6 +277,331 @@ namespace qm_cfg_editor
 		return qm_bind_editor::BindCommand(KeyName, Command) + "\n";
 	}
 
+	std::string SanitizeCfgFileName(const std::string_view Name)
+	{
+		std::string Stem;
+		bool LastDash = false;
+		for(const char Character : Name)
+		{
+			const unsigned char Byte = static_cast<unsigned char>(Character);
+			const bool Alnum = (Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9');
+			if(Alnum || Byte == '_' || Byte == '-')
+			{
+				Stem.push_back(static_cast<char>(std::tolower(Byte)));
+				LastDash = false;
+			}
+			else if(Byte == '.')
+			{
+				// 点只保留在名字内部：既保住 .cfg 后缀，又不产出 ".cfg" / ".." 这类名字。
+				if(!Stem.empty() && Stem.back() != '-' && Stem.back() != '.')
+					Stem.push_back('.');
+			}
+			else if(!LastDash && !Stem.empty())
+			{
+				Stem.push_back('-');
+				LastDash = true;
+			}
+		}
+		while(!Stem.empty() && (Stem.back() == '-' || Stem.back() == '.'))
+			Stem.pop_back();
+		if(Stem.empty())
+			return {};
+		// 已有 .cfg 后缀就保留，否则补一个；其它后缀按名字的一部分处理。
+		if(Stem.size() >= 4 && Stem.compare(Stem.size() - 4, 4, ".cfg") == 0)
+			return Stem;
+		return Stem + ".cfg";
+	}
+
+	std::string BuildCfgPath(const std::string_view Name)
+	{
+		std::string_view Stem = Name;
+		// 允许直接传「qm_bind/x.cfg」：只取文件名部分，目录一律由本层给。
+		const size_t Slash = Stem.find_last_of("/\\");
+		if(Slash != std::string_view::npos)
+			Stem = Stem.substr(Slash + 1);
+		const std::string FileName = SanitizeCfgFileName(Stem);
+		if(FileName.empty())
+			return {};
+		return std::string(CFG_FOLDER) + "/" + FileName;
+	}
+
+	bool IsOwnedCfgPath(const std::string_view Path)
+	{
+		if(Path.empty())
+			return false;
+		if(Path.find('\\') != std::string_view::npos || Path.find("..") != std::string_view::npos)
+			return false;
+		if(Path.front() == '/' || (Path.size() > 1 && Path[1] == ':'))
+			return false;
+		// 前缀只认 qm_bind/：拼成一个 std::string 再比较，string_view 没有 operator+。
+		const std::string Prefix = std::string(CFG_FOLDER) + "/";
+		if(Path.size() <= Prefix.size() || Path.compare(0, Prefix.size(), Prefix) != 0)
+			return false;
+		const std::string_view Leaf = Path.substr(Prefix.size());
+		if(Leaf.empty() || Leaf.find('/') != std::string_view::npos)
+			return false;
+		return Leaf.size() > 4 && Leaf.compare(Leaf.size() - 4, 4, ".cfg") == 0;
+	}
+
+	std::string ExecCommandForPath(const std::string_view Path)
+	{
+		if(!IsOwnedCfgPath(Path))
+			return {};
+		return "exec " + std::string(Path);
+	}
+
+	namespace
+	{
+		bool IsWordChar(const unsigned char Byte)
+		{
+			return (Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9') ||
+			       Byte == '_' || Byte == '-' || Byte == '.' || Byte == '/' || Byte == '+' || Byte == ':';
+		}
+	} // namespace
+
+	std::string WordAt(const std::string_view Text, const size_t Cursor, size_t &rWordStart)
+	{
+		const size_t Offset = std::min(Cursor, Text.size());
+		size_t Start = Offset;
+		while(Start > 0 && IsWordChar(static_cast<unsigned char>(Text[Start - 1])))
+			--Start;
+		rWordStart = Start;
+		return std::string(Text.substr(Start, Offset - Start));
+	}
+
+	bool MatchesCompletion(const std::string_view Candidate, const std::string_view Prefix)
+	{
+		if(Prefix.empty() || Candidate.size() < Prefix.size())
+			return false;
+		return EqualsNoCase(Candidate.substr(0, Prefix.size()), Prefix);
+	}
+
+	std::string ApplyCompletion(const std::string_view Text, const size_t WordStart, const size_t Cursor, const std::string_view Suggestion)
+	{
+		const size_t Start = std::min(WordStart, Text.size());
+		const size_t End = std::min(Cursor, Text.size());
+		std::string Result;
+		Result.reserve(Text.size() - (End - Start) + Suggestion.size());
+		Result.append(Text.substr(0, Start));
+		Result.append(Suggestion);
+		Result.append(Text.substr(End));
+		return Result;
+	}
+
+	std::vector<SExecRef> CollectExecRefs(const std::string_view Text)
+	{
+		std::vector<SExecRef> vRefs;
+		auto Collect = [&vRefs](const std::string_view Raw, const size_t LineNumber) {
+			size_t Begin = 0;
+			while(Begin < Raw.size() && IsSpace(Raw[Begin]))
+				++Begin;
+			if(Begin >= Raw.size() || Raw[Begin] == '#')
+				return;
+			const STokenList Tokens = Tokenize(Raw.substr(Begin));
+			// 引号没闭合的行控制台不会执行，这里也就不算一条引用。
+			if(Tokens.m_UnterminatedQuote)
+				return;
+			// exec 可以出现在行首（exec x.cfg），也可以写在 bind 的引号里
+			// （bind h "exec x.cfg" 在切词后是一个整 token「exec x.cfg」）：
+			// 两种写法都会把另一个 cfg 拉进来，所以两种都要认。
+			for(size_t Index = 0; Index < Tokens.m_vTokens.size(); ++Index)
+			{
+				const std::string &Token = Tokens.m_vTokens[Index];
+				if(EqualsNoCase(Token, "exec"))
+				{
+					if(Index + 1 < Tokens.m_vTokens.size() && !Tokens.m_vTokens[Index + 1].empty())
+						vRefs.push_back({LineNumber, Tokens.m_vTokens[Index + 1]});
+					continue;
+				}
+				const size_t Space = Token.find(' ');
+				if(Space == std::string::npos || !EqualsNoCase(std::string_view(Token).substr(0, Space), "exec"))
+					continue;
+				size_t PathBegin = Space;
+				while(PathBegin < Token.size() && Token[PathBegin] == ' ')
+					++PathBegin;
+				if(PathBegin < Token.size())
+					vRefs.push_back({LineNumber, Token.substr(PathBegin)});
+			}
+		};
+		ForEachLine(Text, Collect);
+		return vRefs;
+	}
+
+	bool ExecsItself(const std::string_view Text, const std::string_view OwnPath)
+	{
+		if(OwnPath.empty())
+			return false;
+		const std::string_view OwnName = OwnPath.substr(OwnPath.find_last_of("/\\") == std::string_view::npos ? 0 : OwnPath.find_last_of("/\\") + 1);
+		for(const SExecRef &Ref : CollectExecRefs(Text))
+		{
+			// 控制台从 SAVE 根解析相对路径：'qm_bind/x.cfg' 与裸 'x.cfg' 是同一个文件。
+			const std::string_view TargetName = std::string_view(Ref.m_Path).substr(Ref.m_Path.find_last_of("/\\") == std::string::npos ? 0 : Ref.m_Path.find_last_of("/\\") + 1);
+			if(EqualsNoCase(TargetName, OwnName))
+				return true;
+		}
+		return false;
+	}
+
+	namespace
+	{
+		bool IsCfgWordChar(const unsigned char Byte)
+		{
+			return (Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9') ||
+			       Byte == '_' || Byte == '-' || Byte == '.' || Byte == '/' || Byte == '+' || Byte == ':';
+		}
+
+		bool EndsWithCfg(const std::string_view Word)
+		{
+			return Word.size() > 4 && EqualsNoCase(Word.substr(Word.size() - 4), ".cfg");
+		}
+	} // namespace
+
+	std::vector<SSyntaxSpan> SyntaxSpans(const std::string_view Text)
+	{
+		std::vector<SSyntaxSpan> vSpans;
+		// 文本渲染器的字符序号按「实际渲染出的字形」计，换行不占序号；
+		// 这里按同一口径累加，多字节注释才不会让后续行的着色整体后移。
+		size_t Glyph = 0;
+		const char *pCursor = Text.data();
+		const char *pEnd = Text.data() + Text.size();
+		bool InComment = false;
+		bool InQuotes = false;
+		size_t StringStart = 0;
+		// 当前行已经出现过的词数：第 1 个决定整行语法，第 2 个在 bind/unbind 里是键名。
+		int LineWordIndex = 0;
+		bool LineIsBind = false;
+		bool LineIsExec = false;
+
+		const auto CloseString = [&]() {
+			if(InQuotes)
+			{
+				InQuotes = false;
+				vSpans.push_back({StringStart, Glyph - StringStart, ESyntaxKind::STRING});
+			}
+		};
+
+		while(pCursor < pEnd)
+		{
+			const unsigned char Byte = static_cast<unsigned char>(*pCursor);
+			if(Byte == '\n')
+			{
+				// 引号跨行不合法，行尾强制收口，避免整段后面全被涂成字符串色。
+				CloseString();
+				InComment = false;
+				LineWordIndex = 0;
+				LineIsBind = false;
+				LineIsExec = false;
+				++pCursor;
+				continue;
+			}
+			if(Byte == '\r')
+			{
+				++pCursor;
+				continue;
+			}
+			if(InComment)
+			{
+				// 非 ASCII 注释也要按「一个字」计数，否则后面的行整体错位。
+				if(Byte >= 0x80)
+					str_utf8_decode(&pCursor);
+				else
+					++pCursor;
+				++Glyph;
+				continue;
+			}
+			if(Byte == ' ' || Byte == '\t')
+			{
+				++Glyph;
+				++pCursor;
+				continue;
+			}
+			if(Byte == '#')
+			{
+				CloseString();
+				InComment = true;
+				const size_t Start = Glyph;
+				for(; pCursor < pEnd && *pCursor != '\n' && *pCursor != '\r';)
+				{
+					if(static_cast<unsigned char>(*pCursor) >= 0x80)
+						str_utf8_decode(&pCursor);
+					else
+						++pCursor;
+					++Glyph;
+				}
+				vSpans.push_back({Start, Glyph - Start, ESyntaxKind::COMMENT});
+				continue;
+			}
+			if(Byte == '"')
+			{
+				if(InQuotes)
+				{
+					// 先吃掉收尾引号再收口：两侧引号与正文同色，边界不会露出一个默认色字符。
+					++Glyph;
+					++pCursor;
+					CloseString();
+				}
+				else
+				{
+					InQuotes = true;
+					StringStart = Glyph;
+					++Glyph;
+					++pCursor;
+				}
+				continue;
+			}
+			if(InQuotes)
+			{
+				if(Byte >= 0x80)
+					str_utf8_decode(&pCursor);
+				else
+					++pCursor;
+				++Glyph;
+				continue;
+			}
+			if(IsCfgWordChar(Byte))
+			{
+				const size_t Start = Glyph;
+				const char *pWordStart = pCursor;
+				while(pCursor < pEnd)
+				{
+					const unsigned char Inner = static_cast<unsigned char>(*pCursor);
+					if(Inner == '\n' || Inner == '\r' || Inner == ' ' || Inner == '\t' || Inner == '#' || Inner == '"' || !IsCfgWordChar(Inner))
+						break;
+					++Glyph;
+					++pCursor;
+				}
+				const std::string_view Word(pWordStart, static_cast<size_t>(pCursor - pWordStart));
+				++LineWordIndex;
+				if(LineWordIndex == 1)
+				{
+					LineIsBind = EqualsNoCase(Word, "bind") || EqualsNoCase(Word, "unbind");
+					LineIsExec = EqualsNoCase(Word, "exec");
+					vSpans.push_back({Start, Word.size(), ESyntaxKind::KEYWORD});
+				}
+				else if(LineWordIndex == 2)
+				{
+					if(LineIsBind)
+						vSpans.push_back({Start, Word.size(), ESyntaxKind::KEY});
+					else if(LineIsExec || EndsWithCfg(Word))
+						vSpans.push_back({Start, Word.size(), ESyntaxKind::PATH});
+				}
+				else if(EndsWithCfg(Word))
+				{
+					vSpans.push_back({Start, Word.size(), ESyntaxKind::PATH});
+				}
+				continue;
+			}
+			// 标点、转义等其余字节原样跳过：只影响序号，不着色。
+			if(Byte >= 0x80)
+				str_utf8_decode(&pCursor);
+			else
+				++pCursor;
+			++Glyph;
+		}
+		CloseString();
+		return vSpans;
+	}
+
 	SKeySlot ParseKeySlot(const std::string_view KeyName, const FFindKey &FindKey)
 	{
 		SKeySlot Slot;

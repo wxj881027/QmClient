@@ -7492,7 +7492,6 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_benchmark_main.cpp
     src/test/benchmark/qm_online_replay_benchmark.cpp
     src/test/benchmark/qm_route_render_cache_benchmark.cpp
-    src/test/benchmark/qm_bind_blueprint_benchmark.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_editor.cpp
     src/test/benchmark/qm_str_benchmark.cpp

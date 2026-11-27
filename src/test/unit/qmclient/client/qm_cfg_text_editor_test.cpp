@@ -166,3 +166,121 @@ TEST(QmCfgTextEditor, UnknownPrefixIsTreatedAsPartOfTheKeyName)
 	// 「space」里没有 '+'，仍按裸键名解析。
 	EXPECT_EQ(ParseKeySlot("space", FakeFindKey).m_Key, 3);
 }
+
+TEST(QmCfgTextEditor, SanitizesFileNamesIntoTheOwnedFolder)
+{
+	EXPECT_EQ(SanitizeCfgFileName("Keys"), "keys.cfg");
+	EXPECT_EQ(SanitizeCfgFileName("my keys.cfg"), "my-keys.cfg");
+	EXPECT_EQ(SanitizeCfgFileName("  spaced  out  "), "spaced-out.cfg");
+	EXPECT_EQ(SanitizeCfgFileName(""), "");
+	EXPECT_EQ(SanitizeCfgFileName("///"), "");
+	// 目录前缀只取文件名部分，目录一律由本层给。
+	EXPECT_EQ(BuildCfgPath("qm_bind/keys.cfg"), "qm_bind/keys.cfg");
+	EXPECT_EQ(BuildCfgPath("../../etc/passwd"), "qm_bind/passwd.cfg");
+}
+
+TEST(QmCfgTextEditor, OnlyOwnedCfgPathsAreAccepted)
+{
+	EXPECT_TRUE(IsOwnedCfgPath("qm_bind/keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a/b.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/keys.txt"));
+	EXPECT_FALSE(IsOwnedCfgPath("../qm_bind/keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("C:/qm_bind/keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("/qm_bind/keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind\\keys.cfg"));
+	EXPECT_EQ(ExecCommandForPath("qm_bind/keys.cfg"), "exec qm_bind/keys.cfg");
+	EXPECT_TRUE(ExecCommandForPath("elsewhere.cfg").empty());
+}
+
+TEST(QmCfgTextEditor, WordAtStopsAtSpacesAndQuotes)
+{
+	size_t Start = 0;
+	EXPECT_EQ(WordAt("bind ctrl+h", 11, Start), "ctrl+h");
+	EXPECT_EQ(Start, 5u);
+	EXPECT_EQ(WordAt("bind \"cl_showhud 1\"", 16, Start), "cl_showhud");
+	EXPECT_EQ(Start, 6u);
+	EXPECT_EQ(WordAt("exec qm_bind/", 14, Start), "qm_bind/");
+	EXPECT_EQ(Start, 5u);
+	// 光标在词中间时只取到光标为止的前缀。
+	EXPECT_EQ(WordAt("toggle cl_dummy", 13, Start), "cl_dum");
+	// 光标停在引号外侧时不属于任何词，补全列表据此收起。
+	EXPECT_EQ(WordAt("bind \"cl_showhud 1\"", 19, Start), "");
+}
+
+TEST(QmCfgTextEditor, CompletionMatchesPrefixCaseInsensitivelyAndReplacesTheWord)
+{
+	EXPECT_TRUE(MatchesCompletion("cl_showhud", "cl_sh"));
+	EXPECT_TRUE(MatchesCompletion("CTRL", "ct"));
+	EXPECT_FALSE(MatchesCompletion("cl_showhud", ""));
+	EXPECT_FALSE(MatchesCompletion("cl_showhud", "showhud"));
+	// 只替换光标处那个词，后面的内容原样保留。
+	EXPECT_EQ(ApplyCompletion("bind cl_sh\nsay hi", 5, 10, "cl_showhud"), "bind cl_showhud\nsay hi");
+}
+
+TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
+{
+	// exec 就是嵌套：一个文件可以把别的 cfg 拉进来，注释里的不算。
+	const std::vector<SExecRef> vRefs = CollectExecRefs(
+		"# exec qm_bind/commented.cfg\n"
+		"bind h \"exec qm_bind/hammer.cfg\"\n"
+		"exec qm_bind/extra.cfg  # trailing comment\n"
+		"echo done\n");
+	ASSERT_EQ(vRefs.size(), 2u);
+	EXPECT_EQ(vRefs[0].m_Line, 2u);
+	EXPECT_EQ(vRefs[0].m_Path, "qm_bind/hammer.cfg");
+	EXPECT_EQ(vRefs[1].m_Line, 3u);
+	EXPECT_EQ(vRefs[1].m_Path, "qm_bind/extra.cfg");
+
+	// 引号没闭合的行控制台不执行，也就算不上一条嵌套。
+	EXPECT_TRUE(CollectExecRefs("exec \"qm_bind/broken.cfg\n").empty());
+
+	// 自引用一定是死循环：目录前缀与裸文件名指同一个文件。
+	EXPECT_TRUE(ExecsItself("exec qm_bind/keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_TRUE(ExecsItself("exec keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("exec qm_bind/other.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("exec keys.cfg\n", ""));
+}
+
+TEST(QmCfgTextEditor, SyntaxSpansCoverKeywordsKeysPathsAndComments)
+{
+	const std::string Text =
+		"# a comment\n"
+		"bind ctrl+h \"exec qm_bind/hammer.cfg\"\n"
+		"say hello\n";
+
+	const std::vector<SSyntaxSpan> vSpans = SyntaxSpans(Text);
+	// 渲染序号按字形计：换行不占位，注释行之后的 bind 从第 11 个字形开始。
+	const auto Find = [&vSpans](const ESyntaxKind Kind) {
+		for(const SSyntaxSpan &Span : vSpans)
+			if(Span.m_Kind == Kind)
+				return Span;
+		return SSyntaxSpan{};
+	};
+
+	const SSyntaxSpan Comment = Find(ESyntaxKind::COMMENT);
+	EXPECT_EQ(Comment.m_CharIndex, 0u);
+	EXPECT_EQ(Comment.m_Length, 11u);
+
+	const SSyntaxSpan Bind = Find(ESyntaxKind::KEYWORD);
+	EXPECT_EQ(Bind.m_CharIndex, 11u);
+	EXPECT_EQ(Bind.m_Length, 4u);
+
+	const SSyntaxSpan Key = Find(ESyntaxKind::KEY);
+	EXPECT_EQ(Key.m_CharIndex, 16u);
+	EXPECT_EQ(Key.m_Length, 6u);
+
+	// 字符串区间含两侧引号：着色和 STextColorSplit 一样按字形覆盖。
+	const SSyntaxSpan String = Find(ESyntaxKind::STRING);
+	EXPECT_EQ(String.m_CharIndex, 23u);
+	EXPECT_EQ(String.m_Length, 25u);
+
+	// 区间按出现顺序排列、互不重叠：底色只覆盖有语义的词。
+	for(size_t Index = 1; Index < vSpans.size(); ++Index)
+		EXPECT_LE(vSpans[Index - 1].m_CharIndex + vSpans[Index - 1].m_Length, vSpans[Index].m_CharIndex);
+
+	// 注释行里的关键字不着色：整行只有一个注释区间。
+	const std::vector<SSyntaxSpan> vOnlyComment = SyntaxSpans("# bind a \"b\"\n");
+	ASSERT_EQ(vOnlyComment.size(), 1u);
+	EXPECT_EQ(vOnlyComment[0].m_Kind, ESyntaxKind::COMMENT);
+}

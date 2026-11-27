@@ -2636,7 +2636,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 		if(RenderOptions.m_DrawBackground)
 			DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), ui_token::radius::TIGHT);
 		ClipEnable(pRect);
-		pLineInput->Render(&Textbox, FontSize, TextAlign, false, LineWidth, LineSpacing, {}, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+		pLineInput->Render(&Textbox, FontSize, TextAlign, false, LineWidth, LineSpacing,
+			RenderOptions.m_pColorSplits != nullptr ? *RenderOptions.m_pColorSplits : std::vector<STextColorSplit>{},
+			PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
 		ClipDisable();
 		return false;
 	}
@@ -2713,7 +2715,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	float ScrollOffsetY = pLineInput->GetScrollOffsetY();
 	float ScrollOffsetYChange = pLineInput->GetScrollOffsetYChange();
 	ClipEnable(pRect);
-	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, TextAlign, Changed || CursorChanged, LineWidth, LineSpacing, {}, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, TextAlign, Changed || CursorChanged, LineWidth, LineSpacing,
+		RenderOptions.m_pColorSplits != nullptr ? *RenderOptions.m_pColorSplits : std::vector<STextColorSplit>{},
+		PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
 	ClipDisable();
 
 	// 滚动到光标：沿用单行输入「本帧定位、平滑逼近」的做法。只有光标真的离开

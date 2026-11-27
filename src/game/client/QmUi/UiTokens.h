@@ -1871,24 +1871,6 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
-// 蓝图节点编排画布（3D Bind 工作室内的第二工作区）：字阶与 CFG 编辑器同档、
-// 比设置卡片小一圈——节点正文与命令在 1080p 下仍可读，但不再像设置页那样占版面。
-namespace ui_token::blueprint
-{
-	inline constexpr float FONT_TITLE = 11.0f;
-	inline constexpr float FONT_BODY = 10.0f;
-	inline constexpr float FONT_SMALL = 9.0f;
-	inline constexpr float FONT_TIP = 8.5f;
-	// 左侧流程库 / 右侧检视器宽度。
-	inline constexpr float LEFT_WIDTH = 188.0f;
-	inline constexpr float RIGHT_WIDTH = 316.0f;
-	// 节点头部高度与端口直径（站点式接点，缩放由画布 zoom 统一承担）。
-	inline constexpr float NODE_HEADER_HEIGHT = 26.0f;
-	inline constexpr float PORT_DIAMETER = 10.0f;
-	inline constexpr float LIBRARY_ROW_HEIGHT = 34.0f;
-	inline constexpr float CANVAS_GRID_STEP = 24.0f;
-} // namespace ui_token::blueprint
-
 // 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
 // 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
 namespace ui_token::bind_studio
@@ -1955,36 +1937,44 @@ namespace ui_token::bind_studio
 	inline constexpr SUiSpringConfig DRAWER_SPRING{1.0f, 460.0f, 38.0f, 0.005f, 0.02f};
 } // namespace ui_token::bind_studio
 
-// CFG 专属文本编辑器（3D Bind 工作室内的第三工作区）：
-// 参照 VS Code 的紧凑代码编辑器观感——更小字阶、等距行高、行号槽与底栏，
-// 所有尺寸只在这里定义，编辑器 UI 不写裸浮点。
+// CFG 文本编辑器（3D Bind 工作室内的文稿工作区）：
+// 只放「尺寸」——字号、行高、行号槽与工具条高度。颜色一律取当前界面主题
+// （ResolveConfiguredInterfaceSurface / ResolveConfiguredAccentColor / SUiTheme），
+// 编辑器不得自带一套硬编码深色皮肤。
 namespace ui_token::cfg_editor
 {
 	// 代码正文与行号共用同一档字号；行距按字号倍数给，保证行号与正文逐行对齐。
-	inline constexpr float FONT_CODE = 9.0f;
-	inline constexpr float FONT_UI = 8.0f;
-	inline constexpr float LINE_SPACING_RATIO = 0.42f;
-	// 行号槽宽度按「4 位数字 + 两侧内边距」给，5 位以上自动按实测宽度收。
-	inline constexpr float GUTTER_MIN_WIDTH = 26.0f;
-	inline constexpr float GUTTER_PADDING = 5.0f;
-	// 正文左右内边距、顶部工具条与底部状态栏高度。
-	inline constexpr float CODE_PADDING_X = 7.0f;
-	inline constexpr float CODE_PADDING_Y = 5.0f;
-	inline constexpr float TOOLBAR_HEIGHT = 22.0f;
-	inline constexpr float STATUS_HEIGHT = 16.0f;
-	inline constexpr float TOOLBAR_GAP = 4.0f;
-	inline constexpr float TOOLBAR_BUTTON_WIDTH = 74.0f;
-	// 编辑器表面与语法角色色：正文、注释、键名、命令、错误行。
-	inline constexpr ColorRGBA SURFACE{0.09f, 0.10f, 0.12f, 0.94f};
-	inline constexpr ColorRGBA GUTTER_SURFACE{0.06f, 0.07f, 0.08f, 0.96f};
-	inline constexpr ColorRGBA BORDER{1.0f, 1.0f, 1.0f, 0.10f};
-	inline constexpr ColorRGBA CARET_LINE{1.0f, 1.0f, 1.0f, 0.05f};
-	inline constexpr ColorRGBA GUTTER_TEXT{1.0f, 1.0f, 1.0f, 0.34f};
-	inline constexpr ColorRGBA CODE_TEXT{0.86f, 0.88f, 0.91f, 1.0f};
-	inline constexpr ColorRGBA COMMENT_TEXT{0.52f, 0.58f, 0.55f, 1.0f};
-	inline constexpr ColorRGBA KEYWORD_TEXT{0.98f, 0.60f, 0.78f, 1.0f};
-	inline constexpr ColorRGBA ERROR_TEXT{1.0f, 0.45f, 0.35f, 1.0f};
-	inline constexpr ColorRGBA STATUS_TEXT{1.0f, 1.0f, 1.0f, 0.62f};
+	inline constexpr float FONT_CODE = 10.0f;
+	inline constexpr float FONT_UI = 9.0f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+	// 行号槽宽度按「4 位数字 + 两侧内边距」给，超出时按实测宽度收。
+	inline constexpr float GUTTER_MIN_WIDTH = 28.0f;
+	inline constexpr float GUTTER_PADDING = 6.0f;
+	// 正文内边距、顶部工具条与底部状态栏高度。
+	inline constexpr float CODE_PADDING_X = 8.0f;
+	inline constexpr float CODE_PADDING_Y = 6.0f;
+	inline constexpr float TOOLBAR_HEIGHT = 26.0f;
+	inline constexpr float STATUS_HEIGHT = 18.0f;
+	inline constexpr float TOOLBAR_GAP = 5.0f;
+	inline constexpr float TOOLBAR_BUTTON_WIDTH = 76.0f;
+	// 左侧 cfg 文件栏：与工作室抽屉同一档宽度语义，窄窗口按比例收。
+	inline constexpr float FILE_RAIL_WIDTH = 168.0f;
+	inline constexpr float FILE_RAIL_RATIO = 0.24f;
+	inline constexpr float FILE_ROW_HEIGHT = 20.0f;
+	// 补全浮层：最多几行、每行高度与宽度上限。
+	inline constexpr int MAX_COMPLETION_ROWS = 8;
+	inline constexpr float COMPLETION_ROW_HEIGHT = 16.0f;
+	inline constexpr float COMPLETION_MAX_WIDTH = 260.0f;
+	// 右侧 exec 引用栏：列出正文里 exec 到的其它 cfg（嵌套关系），点击直接打开。
+	inline constexpr float EXEC_RAIL_WIDTH = 152.0f;
+	inline constexpr float EXEC_RAIL_RATIO = 0.22f;
+	inline constexpr float EXEC_ROW_HEIGHT = 18.0f;
+	// 当前行高亮与语法着色的透明度档（叠在主题表面上，不定义颜色）。
+	inline constexpr float CURRENT_LINE_ALPHA = 0.06f;
+	inline constexpr float GUTTER_ALPHA = 0.55f;
+	// 注释与字符串的字面压暗：注释最淡，字符串保留可读强度。
+	inline constexpr float COMMENT_ALPHA = 0.58f;
+	inline constexpr float STRING_ALPHA = 0.92f;
 } // namespace ui_token::cfg_editor
 
 #endif

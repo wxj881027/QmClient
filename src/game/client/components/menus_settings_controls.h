@@ -58,12 +58,12 @@ public:
 class CMenusSettingsControls : public CComponentInterfaces
 {
 public:
-	// 控制页签移除了已升级为独立 3D 编辑页面的「绑定」，保留「控制 / 指令工坊 / 蓝图」三栏。
+	// 控制页签移除了已升级为独立 3D 编辑页面的「绑定」，保留「控制 / 指令工坊 / CFG」三栏。
 	enum class ETab
 	{
 		CONTROLS,
 		WORKSHOP,
-		// CFG 文本编辑器：把当前键槽的 bind 行当文本改并写回（取代旧的蓝图页签）。
+		// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本，可运行、可绑定 exec（取代旧的蓝图页签）。
 		CFG_EDITOR,
 		NUM,
 	};
