@@ -20,6 +20,7 @@
 #include <game/client/components/key_binder.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/bind_editor.h>
+#include <game/client/components/qmclient/bind_studio_layout.h>
 #include <game/client/components/qmclient/bind_workshop.h>
 #include <game/client/gameclient.h>
 #include <game/client/lineinput.h>
@@ -1567,9 +1568,9 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	const bool EditingText = CLineInput::GetActiveInput() != nullptr;
 
 	// 版式仍然只来自纯逻辑层的骨架函数，UI 层不再自己连锁 HSplit。
+	// 正文区不再切固定三栏：画布铺满，左右抽屉从边缘胶囊滑出。
 	const SWorkshopLayoutFrame Layout = ResolveWorkshopLayout(MainView, Scale);
 	const CUIRect &Toolbar = Layout.m_Toolbar;
-	const CUIRect &BodyArea = Layout.m_Body;
 	const CUIRect &Footer = Layout.m_Footer;
 
 	CFlowCollection &Flows = State.m_Flows;
@@ -1736,29 +1737,73 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		}
 	}
 
-	// ---- 三栏：流程库 / 画布 / 检视器（玻璃卡片 + 苹果圆角，与 3D 工作室同一视觉语言） ----
-	CUIRect Library, Canvas, Inspector, Body = BodyArea;
-	Body.VSplitLeft(ui_token::blueprint::LEFT_WIDTH * Scale, &Library, &Body);
-	Body.VSplitLeft(Gap, nullptr, &Body);
-	Body.VSplitRight(ui_token::blueprint::RIGHT_WIDTH * Scale, &Body, &Inspector);
-	Body.VSplitRight(Gap, &Body, nullptr);
-	Canvas = Body;
+	// ---- 灵动岛外壳：画布铺满，流程库与检视器收进左右悬停抽屉 ----
+	static bool s_LibraryPinned = false;
+	static bool s_InspectorPinned = false;
+	static float s_LibraryAlpha = 0.0f;
+	static float s_InspectorAlpha = 0.0f;
+	CUiV2AnimationRuntime &ChromeAnim = *AnimationRuntime(Ctx);
+	const uint64_t ChromeScope = MakeUiScopeHash("qm_blueprint_chrome");
+	const float EdgeTabW = ui_token::bind_studio::DRAWER_COLLAPSED_TAB_WIDTH * Scale;
+	const float EdgeTabH = ui_token::bind_studio::DRAWER_COLLAPSED_TAB_HEIGHT * Scale;
+	const float ChromeTop = Toolbar.y + Toolbar.h + ui_token::spacing::SM * Scale;
+	const float ChromeBottom = std::max(ChromeTop + EdgeTabH, Footer.y - ui_token::spacing::SM * Scale);
+	const float ChromeH = ChromeBottom - ChromeTop;
+	const CUIRect LeftTabRect{MainView.x, ChromeTop + (ChromeH - EdgeTabH) * 0.5f, EdgeTabW, EdgeTabH};
+	const CUIRect RightTabRect{MainView.x + MainView.w - EdgeTabW, LeftTabRect.y, EdgeTabW, EdgeTabH};
+	const float LeftDrawerW = std::min(ui_token::blueprint::LEFT_WIDTH * Scale, MainView.w * 0.44f);
+	const float RightDrawerW = std::min(ui_token::blueprint::RIGHT_WIDTH * Scale, MainView.w * 0.48f);
+	const float DrawerHoverPad = 6.0f * Scale;
+	const auto PointInPadded = [&](const CUIRect &Rect, float Pad) -> bool {
+		if(g_pUi == nullptr)
+			return false;
+		const CUIRect Padded = qm_bind_studio::PadRect(Rect, Pad, Pad);
+		return g_pUi->MouseInside(&Padded);
+	};
+	const CUIRect LeftDrawerProbe{LeftTabRect.x, ChromeTop, LeftDrawerW, ChromeH};
+	const CUIRect RightDrawerProbe{RightTabRect.x + RightTabRect.w - RightDrawerW, ChromeTop, RightDrawerW, ChromeH};
+	// 抽屉已滑出时，指针必须落在「实际画出来的抽屉区域」才继续保持打开；
+	// 用固定尺寸的探测器会把左侧画布也当成抽屉，指针移进画布抽屉也不收回。
+	const CUIRect LibraryShown{LeftDrawerProbe.x + LeftDrawerW * (s_LibraryAlpha - 1.0f), ChromeTop, LeftDrawerW, ChromeH};
+	const CUIRect InspectorShown{RightDrawerProbe.x + RightDrawerW * (1.0f - s_InspectorAlpha), ChromeTop, RightDrawerW, ChromeH};
+	const bool LibraryHot = s_LibraryPinned || PointInPadded(LeftTabRect, DrawerHoverPad) ||
+				(s_LibraryAlpha > 0.06f && PointInPadded(LibraryShown, 0.0f));
+	const bool InspectorHot = s_InspectorPinned || PointInPadded(RightTabRect, DrawerHoverPad) ||
+				  (s_InspectorAlpha > 0.06f && PointInPadded(InspectorShown, 0.0f));
+	const float LeftAlpha = ResolveUiPresentationStateValue(ChromeAnim, BuildUiAnimNodeKey(ChromeScope, 1), EUiAnimProperty::ALPHA,
+		LibraryHot ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
+	const float RightAlpha = ResolveUiPresentationStateValue(ChromeAnim, BuildUiAnimNodeKey(ChromeScope, 2), EUiAnimProperty::ALPHA,
+		InspectorHot ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
+	s_LibraryAlpha = LeftAlpha;
+	s_InspectorAlpha = RightAlpha;
+
+	const CUIRect CanvasBackdrop{MainView.x, ChromeTop, MainView.w, ChromeH};
+	// 画布始终铺满正文区：抽屉是压在画布之上的浮层，不做推挤，
+	// 否则抽屉开合会改变 ToCanvas 换算，正在拖的节点会跟着跳。
+	const CUIRect Canvas = CanvasBackdrop;
+	// 抽屉按弹簧进度横向滑入/滑出：内容被自己的矩形裁剪，不会半透明浮在画布上。
+	CUIRect Library{MainView.x + LeftDrawerW * (LeftAlpha - 1.0f), ChromeTop, LeftDrawerW, ChromeH};
+	CUIRect Inspector{MainView.x + MainView.w - RightDrawerW * RightAlpha, ChromeTop, RightDrawerW, ChromeH};
 
 	const float CardRadius = ui_token::radius::CARD * Scale;
 	const float PanelInset = ui_token::spacing::MD * Scale;
-	DrawPanel(Library, PanelSurface, CardRadius, GlassBorder);
-	DrawPanel(Canvas, CanvasSurface, CardRadius, GlassBorder);
-	DrawPanel(Inspector, PanelSurface, CardRadius, GlassBorder);
-	// 左栏：流程库。每行一个内置流程，点一下就切过去。
-
+	DrawPanel(CanvasBackdrop, CanvasSurface, CardRadius, GlassBorder);
+	// 左栏：流程库，只在悬停/固定时以玻璃抽屉滑出。
+	if(LeftAlpha > 0.02f)
 	{
+		DrawPanel(Library, PanelSurface.WithMultipliedAlpha(LeftAlpha), CardRadius, GlassBorder.WithMultipliedAlpha(LeftAlpha));
+	}
+
+	if(LeftAlpha > 0.02f)
+	{
+		Ui()->ClipEnable(&Library);
 		CUIRect Inner = Library;
 		Inner.VMargin(PanelInset, &Inner);
 		Inner.HMargin(PanelInset, &Inner);
 		CUIRect Head, Rows = Inner;
 		Rows.HSplitTop(18.0f * Scale, &Head, &Rows);
 		Rows.HSplitTop(ui_token::spacing::SM * Scale, nullptr, &Rows);
-		DrawLabel(Head, Localize("Flow library"), BpTipSize, TEXTALIGN_ML, ui_token::color::TEXT_TIP);
+		DrawLabel(Head, Localize("Flow library"), BpTipSize, TEXTALIGN_ML, ui_token::color::TEXT_TIP, LeftAlpha);
 
 		const std::vector<SPreset> &vPresets = BuiltinPresets();
 		for(size_t Index = 0; Index < vPresets.size() && Index < 7; ++Index)
@@ -1774,7 +1819,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 				SelectedRow ? GlassBorderHover : (Hovered ? GlassBorderHover : ColorRGBA()));
 			CUIRect Text = Row;
 			Text.VMargin(ui_token::spacing::MD * Scale, &Text);
-			DrawLabel(Text, Localize(vPresets[Index].m_pTitle), BpSmallSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
+			DrawLabel(Text, Localize(vPresets[Index].m_pTitle), BpSmallSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY, LeftAlpha);
 			if(Enabled && Ui()->MouseButtonClicked(0) && Hovered)
 			{
 				PushUndo();
@@ -1811,7 +1856,8 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		Hint.VMargin(PanelInset, &Hint);
 		Hint.HMargin(PanelInset, &Hint);
 		const SWrappedText HintText = WrapText(Localize("No delay: same-frame only"), Hint.w, BpTipSize, 2);
-		DrawWrapped(Hint, HintText, BpTipSize, BpTipSize * 1.5f, TEXTALIGN_ML, ui_token::color::TEXT_TIP, 1.0f);
+		DrawWrapped(Hint, HintText, BpTipSize, BpTipSize * 1.5f, TEXTALIGN_ML, ui_token::color::TEXT_TIP, LeftAlpha);
+		Ui()->ClipDisable();
 	}
 
 	// ---- 画布坐标换算 ----
@@ -1825,7 +1871,10 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		return std::pair<float, float>{(ScreenX - Canvas.x) / State.m_Zoom + State.m_PanX, (ScreenY - Canvas.y) / State.m_Zoom + State.m_PanY};
 	};
 
-	const bool HoverCanvas = Enabled && !State.m_HelpOpen && Ui()->MouseHovered(&Canvas);
+	const bool PointerOverLibrary = LeftAlpha > 0.02f && Ui()->MouseInside(&Library);
+	const bool PointerOverInspector = RightAlpha > 0.02f && Ui()->MouseInside(&Inspector);
+	const bool HoverCanvas = Enabled && !State.m_HelpOpen && Ui()->MouseHovered(&Canvas) &&
+				 !PointerOverLibrary && !PointerOverInspector;
 	const auto [PointerCanvasX, PointerCanvasY] = ToCanvas(Ui()->MouseX(), Ui()->MouseY());
 	if(HoverCanvas)
 	{
@@ -2553,13 +2602,18 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		}
 	}
 
-	// ---- 右栏上：常用逻辑卡片（点一下就在画布光标处生成节点） ----
+	// ---- 右栏：检视器，同样只在悬停/固定时滑出 ----
+	if(RightAlpha > 0.02f)
+	{
+		DrawPanel(Inspector, PanelSurface.WithMultipliedAlpha(RightAlpha), CardRadius, GlassBorder.WithMultipliedAlpha(RightAlpha));
+	}
 	CUIRect Right = Inspector;
 	Right.VMargin(PanelInset, &Right);
 	Right.HMargin(PanelInset, &Right);
 	CUIRect ApplyRect, RightBody = Right;
 	RightBody.HSplitBottom(ButtonHeight, &RightBody, &ApplyRect);
 	RightBody.HSplitBottom(ui_token::spacing::SM * Scale, &RightBody, nullptr);
+	Ui()->ClipEnable(&Inspector);
 
 	// 图标题：每张图各有标题，导出文件名由标题派生（标签栏同名时自动加序号）。
 	{
@@ -2898,6 +2952,26 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 			GameClient()->m_Binds.Bind(ActiveSlot.m_Key, Compile.m_Command.c_str(), false, ActiveSlot.m_ModifierMask);
 		SetStatus(State.m_Status, State.m_StatusTime, Client(), Localize("Bind applied"));
 	}
+	Ui()->ClipDisable();
+
+	// ---- 左右边缘胶囊把手：悬停滑出抽屉，点击固定/取消固定 ----
+	static CButtonContainer s_LeftTabBtn, s_RightTabBtn;
+	const auto DrawEdgeTab = [&](const CUIRect &TabRect, bool Pinned, const char *pGlyph, const char *pTooltip, float Alpha, CButtonContainer *pBtn, bool *pPinnedFlag) -> void {
+		const bool Hovered = Ui()->MouseInside(&TabRect);
+		const ColorRGBA Fill = PanelSurface.WithMultipliedAlpha(0.86f);
+		const ColorRGBA Border = Hovered || Pinned ? GlassBorderHover : GlassBorder;
+		DrawPanel(TabRect, Fill, TabRect.w * 0.5f, Border);
+		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
+		TextRender()->TextColor(Pinned ? ui_token::color::ACCENT_PRIMARY : TextRender()->DefaultTextColor().WithAlpha(Alpha));
+		Ui()->DoLabel(&TabRect, pGlyph, SmallSize, TEXTALIGN_MC);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+		if(Ui()->DoButtonLogic(pBtn, Pinned ? 1 : 0, &TabRect, BUTTONFLAG_LEFT))
+			*pPinnedFlag = !*pPinnedFlag;
+		GameClient()->m_Tooltips.DoToolTip(pBtn, &TabRect, pTooltip);
+	};
+	DrawEdgeTab(LeftTabRect, s_LibraryPinned, FontIcons::FONT_ICON_CHEVRON_RIGHT, Localize("Flow library"), LeftAlpha, &s_LeftTabBtn, &s_LibraryPinned);
+	DrawEdgeTab(RightTabRect, s_InspectorPinned, FontIcons::FONT_ICON_CHEVRON_LEFT, Localize("Inspector"), RightAlpha, &s_RightTabBtn, &s_InspectorPinned);
 
 	// ---- 页脚：左侧瞬时状态（含导出路径），右侧节点/边计数与操作提示 ----
 	{
