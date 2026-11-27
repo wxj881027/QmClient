@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == 모든 또는 하나의 튜닝 변수를 기본값으로 초기화
 
+Reset camera view
+== 카메라 시점 초기화
+
 Reset chat completion appearance
 == 채팅 자동 완성 모양 초기화
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == Rank 고스트 해제
+
+Unlock
+== 잠금 해제
 
 Unlock a team
 == 팀 잠금 해제

@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Сбросить все или одну переменную тюнинга до значения по умолчанию
 
+Reset camera view
+== Сбросить вид камеры
+
 Reset chat completion appearance
 == Сбросить оформление автодополнения в чате
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == Выгрузить ghost ранга
+
+Unlock
+== Разблокировать
 
 Unlock a team
 == Разблокировать команду

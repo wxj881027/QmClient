@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == 將全部或單個調參變量重置為默認值
 
+Reset camera view
+== 重設相機視角
+
 Reset chat completion appearance
 == 恢復聊天補全預設外觀
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == 卸載 Rank 影子
+
+Unlock
+== 解鎖
 
 Unlock a team
 == 解鎖隊伍

@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Tüm veya tek bir ayar değişkenini varsayılana sıfırla
 
+Reset camera view
+== Kamera görünümünü sıfırla
+
 Reset chat completion appearance
 == Sohbet tamamlama görünümünü sıfırla
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == Rank hayaletini kaldır
+
+Unlock
+== Kilidi aç
 
 Unlock a team
 == Bir takımın kilidini aç

@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Reiniciar todas ou uma variável de afinação para o padrão
 
+Reset camera view
+== Repor vista da câmara
+
 Reset chat completion appearance
 == Repor aspeto da conclusão da conversa
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == Descarregar o fantasma de rank
+
+Unlock
+== Desbloquear
 
 Unlock a team
 == Desbloquear uma equipa

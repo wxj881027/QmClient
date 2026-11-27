@@ -12551,6 +12551,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == すべての、または1つのチューニング変数をデフォルトにリセット
 
+Reset camera view
+== カメラ視点をリセット
+
 Reset chat completion appearance
 == チャット補完の外観をリセット
 
@@ -17374,6 +17377,9 @@ Unlimited
 
 Unload the rank ghost
 == Rankゴーストを解除
+
+Unlock
+== ロック解除
 
 Unlock a team
 == チームのロックを解除

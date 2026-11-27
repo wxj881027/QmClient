@@ -4342,6 +4342,7 @@ Reset All
 Reset all drawings on the background
 Reset all or one tuning variable to default
 Reset both
+Reset camera view
 Reset chat completion appearance
 Reset chat on escape
 Reset column widths
@@ -6005,6 +6006,7 @@ Unknown status
 Unknown title style
 Unlimited
 Unload the rank ghost
+Unlock
 Unlock a team
 Unlock the team
 Unmute

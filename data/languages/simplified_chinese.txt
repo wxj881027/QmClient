@@ -13025,6 +13025,9 @@ Reset all or one tuning variable to default
 Reset both
 == 全部重置
 
+Reset camera view
+== 重置相机视角
+
 Reset chat completion appearance
 == 恢复聊天补全默认外观
 
@@ -17980,6 +17983,9 @@ Unlimited
 
 Unload the rank ghost
 == 卸载 Rank 影子
+
+Unlock
+== 解锁
 
 Unlock a team
 == 解锁队伍

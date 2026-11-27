@@ -1307,14 +1307,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 972
+      "line": 984
     },
     {
       "key": "100% Full Size",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 971
+      "line": 983
     },
     {
       "key": "128 player id <-> 64 player id map update rate",
@@ -1328,7 +1328,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 984
+      "line": 996
     },
     {
       "key": "3D background",
@@ -1384,42 +1384,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 806
+      "line": 818
     },
     {
       "key": "60% Compact",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 805
+      "line": 817
     },
     {
       "key": "75%",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 850
+      "line": 862
     },
     {
       "key": "75% Rotary Knob",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 849
+      "line": 861
     },
     {
       "key": "80%",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 910
+      "line": 922
     },
     {
       "key": "80% TKL",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 909
+      "line": 921
     },
     {
       "key": "9+ new mentions",
@@ -4128,7 +4128,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 139
+      "line": 140
     },
     {
       "key": "Already first (none is the fixed fallback group)",
@@ -6893,7 +6893,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1517
+      "line": 1599
     },
     {
       "key": "Back",
@@ -7292,35 +7292,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1609
+      "line": 1686
     },
     {
       "key": "Backlight: Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 2006
+      "line": 2096
     },
     {
       "key": "Backlight: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1609
+      "line": 1686
     },
     {
       "key": "Backlight: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 2006
+      "line": 2096
     },
     {
       "key": "Badges are informational: a bind can chain several commands, and one command can be bound to several keys.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 607
+      "line": 610
     },
     {
       "key": "Baidu Translate",
@@ -7656,14 +7656,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1850
+      "line": 1944
     },
     {
       "key": "Bind",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1905
+      "line": 1991
     },
     {
       "key": "Bind \"Zen mode key\" before you need it: while Zen mode is on, hidden HUD, chat and scoreboard stay hidden.",
@@ -7754,14 +7754,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1499
+      "line": 1581
     },
     {
       "key": "Bind key to execute a command or view keybindings",
       "category": "register_help",
       "source": "src/game/client/components/binds.cpp",
       "context": "",
-      "line": 447
+      "line": 457
     },
     {
       "key": "Bind menu layout: 0 = radial wheel, 1 = rounded panel",
@@ -7810,7 +7810,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 833
+      "line": 848
     },
     {
       "key": "Bind overview",
@@ -7824,7 +7824,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1905
+      "line": 1991
     },
     {
       "key": "Bind scoreboard, emote, and console actions",
@@ -7992,7 +7992,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 154
+      "line": 155
     },
     {
       "key": "Blink the active local tee",
@@ -8377,7 +8377,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1080
+      "line": 1122
     },
     {
       "key": "Bound nickname (leave empty for any name)",
@@ -8419,7 +8419,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 153
+      "line": 154
     },
     {
       "key": "Bright backgrounds reduce text contrast; keep the overlay dark enough.",
@@ -9084,7 +9084,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1222
+      "line": 1276
+    },
+    {
+      "key": "Cancel",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1284
     },
     {
       "key": "Cancel",
@@ -9623,7 +9630,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1103
+      "line": 1115
     },
     {
       "key": "cfg installed",
@@ -9812,7 +9819,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 506
+      "line": 507
     },
     {
       "key": "Chat",
@@ -12346,7 +12353,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1211
+      "line": 1263
     },
     {
       "key": "Command",
@@ -14166,7 +14173,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 722
+      "line": 733
     },
     {
       "key": "Copied",
@@ -14243,7 +14250,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 665
+      "line": 670
+    },
+    {
+      "key": "Copy all",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
+      "context": "",
+      "line": 675
     },
     {
       "key": "Copy friend code",
@@ -14782,7 +14796,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1090
+      "line": 1102
     },
     {
       "key": "Create",
@@ -15489,7 +15503,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 229
+      "line": 230
     },
     {
       "key": "Custom API key",
@@ -15545,7 +15559,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 2156
+      "line": 2246
     },
     {
       "key": "Custom colors",
@@ -15608,7 +15622,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_editor.cpp",
       "context": "",
-      "line": 92
+      "line": 94
     },
     {
       "key": "Custom community list fetch URL (must be https, leave empty to disable)",
@@ -15853,7 +15867,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1771
+      "line": 1862
     },
     {
       "key": "Customize the position jump hint",
@@ -15958,7 +15972,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 225
+      "line": 226
     },
     {
       "key": "Cycle custom Tee hue",
@@ -17337,7 +17351,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1280
+      "line": 1346
+    },
+    {
+      "key": "Delete",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1352
     },
     {
       "key": "Delete",
@@ -19773,7 +19794,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 507
+      "line": 508
     },
     {
       "key": "Dummy",
@@ -24456,7 +24477,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1597
+      "line": 1674
     },
     {
       "key": "EXPLODING BULLET: Bounces off the walls with explosion. Touching the bullet works like FREEZE tile (freezes for 3 seconds by default).",
@@ -28222,7 +28243,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 141
+      "line": 142
     },
     {
       "key": "Functions",
@@ -34599,7 +34620,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1006
+      "line": 1018
     },
     {
       "key": "Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.",
@@ -35684,7 +35705,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1005
+      "line": 1017
     },
     {
       "key": "Left jump",
@@ -35950,7 +35971,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1091
+      "line": 1103
     },
     {
       "key": "Limit cursor to game window",
@@ -37196,21 +37217,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1578
+      "line": 1654
     },
     {
       "key": "Lock",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1689
+      "line": 1780
     },
     {
       "key": "Lock",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1892
+      "line": 1984
     },
     {
       "key": "Lock",
@@ -39107,7 +39128,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "Bind keyboard key",
-      "line": 945
+      "line": 986
     },
     {
       "key": "Menu",
@@ -39429,7 +39450,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1104
+      "line": 1116
     },
     {
       "key": "Minimize the client",
@@ -39639,7 +39660,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 508
+      "line": 509
     },
     {
       "key": "Miscellaneous",
@@ -39786,7 +39807,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 140
+      "line": 141
     },
     {
       "key": "Modules snap to screen edges, center lines and other HUD modules while dragging",
@@ -39898,7 +39919,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 954
+      "line": 995
+    },
+    {
+      "key": "Mouse",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
+      "context": "",
+      "line": 129
     },
     {
       "key": "Mouse distance",
@@ -40087,7 +40115,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 503
+      "line": 504
     },
     {
       "key": "Movement",
@@ -40150,14 +40178,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 519
+      "line": 520
     },
     {
       "key": "Multi",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 730
+      "line": 741
     },
     {
       "key": "Multi",
@@ -41207,7 +41235,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 142
+      "line": 143
     },
     {
       "key": "Need to have started the map to swap with a player.",
@@ -42271,7 +42299,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1158
+      "line": 1210
     },
     {
       "key": "No image selected.",
@@ -42642,7 +42670,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 815
+      "line": 830
     },
     {
       "key": "No results",
@@ -43543,6 +43571,20 @@
     {
       "key": "Nothing to undo",
       "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1128
+    },
+    {
+      "key": "Nothing to undo",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1660
+    },
+    {
+      "key": "Nothing to undo",
+      "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_workshop_ui.cpp",
       "context": "",
       "line": 897
@@ -43804,14 +43846,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 143
+      "line": 144
     },
     {
       "key": "Numpad",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 985
+      "line": 997
     },
     {
       "key": "NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.",
@@ -43832,7 +43874,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1085
+      "line": 1097
     },
     {
       "key": "occupied",
@@ -44329,14 +44371,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 621
+      "line": 624
     },
     {
       "key": "Only multi-action",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 694
+      "line": 705
     },
     {
       "key": "Only one press event is allowed",
@@ -45232,7 +45274,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 509
+      "line": 510
     },
     {
       "key": "Other",
@@ -46289,7 +46331,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1092
+      "line": 1104
     },
     {
       "key": "Path to CA certificate for verifying the MySQL/MariaDB server certificate",
@@ -49691,7 +49733,7 @@
       "category": "register_help",
       "source": "src/game/client/components/binds.cpp",
       "context": "",
-      "line": 448
+      "line": 458
     },
     {
       "key": "Print command executed by this name or all chat binds",
@@ -51133,7 +51175,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 226
+      "line": 227
     },
     {
       "key": "Rainbow weapons",
@@ -54237,6 +54279,13 @@
       "line": 664
     },
     {
+      "key": "Reset camera view",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1722
+    },
+    {
       "key": "Reset chat completion appearance",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogChatCompletion.cpp",
@@ -54675,7 +54724,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1087
+      "line": 1099
     },
     {
       "key": "Retry",
@@ -54878,7 +54927,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1905
+      "line": 1991
     },
     {
       "key": "Rifle",
@@ -55396,14 +55445,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 227
+      "line": 228
     },
     {
       "key": "Sakura Pink",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1089
+      "line": 1101
     },
     {
       "key": "Same as \"vote no\"",
@@ -55431,14 +55480,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 524
+      "line": 525
     },
     {
       "key": "Same function",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 732
+      "line": 743
     },
     {
       "key": "Same group full map listening",
@@ -55571,7 +55620,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1221
+      "line": 1275
+    },
+    {
+      "key": "Save",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1283
     },
     {
       "key": "Save",
@@ -56803,7 +56859,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 681
+      "line": 692
     },
     {
       "key": "Search",
@@ -59876,7 +59932,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1114
+      "line": 1126
     },
     {
       "key": "Show DDNet config variables",
@@ -61122,7 +61178,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1113
+      "line": 1125
     },
     {
       "key": "Show key press counts",
@@ -61353,7 +61409,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1115
+      "line": 1127
     },
     {
       "key": "Show moving tiles in entities",
@@ -64804,7 +64860,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 661
+      "line": 664
     },
     {
       "key": "Sort by favorites",
@@ -64825,7 +64881,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 661
+      "line": 664
     },
     {
       "key": "Sort by number of friends",
@@ -65931,7 +65987,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "Bind Studio legend",
-      "line": 1102
+      "line": 1114
     },
     {
       "key": "Star",
@@ -66183,7 +66239,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 152
+      "line": 153
     },
     {
       "key": "Statistics",
@@ -67639,7 +67695,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 2026
+      "line": 2116
     },
     {
       "key": "Sync Workshop Assets",
@@ -67786,14 +67842,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 228
+      "line": 229
     },
     {
       "key": "Tactical Olive",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1088
+      "line": 1100
     },
     {
       "key": "Tag examples:",
@@ -69690,7 +69746,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1105
+      "line": 1157
     },
     {
       "key": "The display scope controls both tee colors and icons. Each icon has its own switch, independent of the direction keys.",
@@ -70376,28 +70432,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1072
+      "line": 1114
     },
     {
       "key": "This bind contains an unfinished quote and cannot be edited safely.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1100
+      "line": 1152
     },
     {
       "key": "This bind is already over the local config line limit.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1055
+      "line": 1097
     },
     {
       "key": "This bind is already over the local config line limit.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1118
+      "line": 1170
     },
     {
       "key": "This connection cannot change names while connected. Reconnect with the saved names first.",
@@ -71279,7 +71335,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "context": "",
-      "line": 1086
+      "line": 1098
     },
     {
       "key": "Title",
@@ -73883,21 +73939,21 @@
       "category": "register_help",
       "source": "src/game/client/components/binds.cpp",
       "context": "",
-      "line": 450
+      "line": 460
     },
     {
       "key": "Unbind key",
       "category": "register_help",
       "source": "src/game/client/components/binds.cpp",
       "context": "",
-      "line": 449
+      "line": 459
     },
     {
       "key": "Unbound",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1497
+      "line": 1579
     },
     {
       "key": "Uncertainty duration",
@@ -73974,14 +74030,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1082
+      "line": 1128
     },
     {
       "key": "Undo",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
       "context": "",
-      "line": 1583
+      "line": 1133
+    },
+    {
+      "key": "Undo",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1660
     },
     {
       "key": "Undo",
@@ -74514,6 +74577,27 @@
       "source": "src/game/client/components/qmclient/rank_ghost.cpp",
       "context": "",
       "line": 240
+    },
+    {
+      "key": "Unlock",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1654
+    },
+    {
+      "key": "Unlock",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1780
+    },
+    {
+      "key": "Unlock",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/bind_settings.cpp",
+      "context": "",
+      "line": 1984
     },
     {
       "key": "Unlock a team",
@@ -76879,7 +76963,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 505
+      "line": 506
     },
     {
       "key": "Voting",
@@ -77145,7 +77229,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 138
+      "line": 139
     },
     {
       "key": "Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.",
@@ -77187,7 +77271,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/keyboard3d/lighting.cpp",
       "context": "",
-      "line": 155
+      "line": 156
     },
     {
       "key": "Weak hook",
@@ -77271,7 +77355,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
-      "line": 504
+      "line": 505
     },
     {
       "key": "Weapon",
