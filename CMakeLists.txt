@@ -3747,6 +3747,10 @@ if(CLIENT)
     components/qmclient/bind_workshop_ui.cpp
     components/qmclient/bind_workshop_layout.cpp
     components/qmclient/browser_friend_actions.h
+    components/qmclient/cfg_editor_ui.cpp
+    components/qmclient/cfg_text_editor.cpp
+    components/qmclient/cfg_text_editor.h
+    components/qmclient/browser_status_layout.h
     components/qmclient/browser_map_preview.h
     components/qmclient/browser_map_preview_loader.h
     components/qmclient/browser_score.h
@@ -5623,6 +5627,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
+    src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp
     src/test/integration/qmclient/client/qm_bind_workshop_cfg_file_test.cpp
     src/test/unit/qmclient/client/qm_background_particles_test.cpp
     src/test/unit/qmclient/client/qm_outline_neighbors_test.cpp
@@ -6514,6 +6519,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
+    src/game/client/components/qmclient/cfg_text_editor.cpp
     src/game/client/components/qmclient/keyboard3d/atlas.cpp
     src/game/client/components/qmclient/keyboard3d/lighting.cpp
     src/game/client/components/qmclient/keyboard3d/model.cpp

@@ -7111,10 +7111,10 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
 		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::WORKSHOP);
 	}
-	else if(str_comp(pTab, "bind-blueprint") == 0)
+	else if(str_comp(pTab, "bind-cfg") == 0 || str_comp(pTab, "bind-blueprint") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
-		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::BLUEPRINT);
+		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CFG_EDITOR);
 	}
 	else if(str_comp(pTab, "tclient-bind-wheel") == 0)
 	{

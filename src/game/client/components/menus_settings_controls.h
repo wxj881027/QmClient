@@ -63,7 +63,8 @@ public:
 	{
 		CONTROLS,
 		WORKSHOP,
-		BLUEPRINT,
+		// CFG 文本编辑器：把当前键槽的 bind 行当文本改并写回（取代旧的蓝图页签）。
+		CFG_EDITOR,
 		NUM,
 	};
 

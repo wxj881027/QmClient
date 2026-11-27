@@ -98,16 +98,16 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	PrepareSettingsCards(ResolveSettingsContentMetrics(MainView.w), ReadOnly, Ui()->MeasurementOnly() ? nullptr : &m_SettingsScrollRegion);
 	LogControlsPerfStage(GameClient()->Client(), "controls_tab_shell", ShellTimer.ElapsedMs(), false, "page=controls");
 
-	// 控制页只有一行四个并列页签：「控制 / 绑定 / 指令工坊 / 蓝图」。
+	// 控制页只有一行三个并列页签：「控制 / 指令工坊 / CFG」。
 	// 绑定编辑卡（键盘、参数与配置持久化）作为第二个页签承载，标准控制卡片里
-	// 不再复制一套绑定状态；指令工坊与蓝图则直接复用各自的页面入口。
+	// 不再复制一套绑定状态；指令工坊与 CFG 文本编辑器则直接复用各自的页面入口。
 	// 页签行沿用其他设置页的高度与上下间距，只在最外层解析一次子页签布局：
 	// 页签行以下就是内容区，不再有第二行页签，也就没有第二份高度与间距。
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, m_CardMetrics.m_UiScale);
 	CUIRect TabBar = SubTabs.m_TabBarRect;
 	MainView = SubTabs.m_ContentRect;
-	// 四个页签整行等分：等宽是胶囊滑块与槽位逐格对齐的前提，也保证页签始终排在
-	// 同一行 —— 按文字宽度排版会让「指令工坊」把后面两个页签挤到下一行。
+	// 三个页签整行等分：等宽是胶囊滑块与槽位逐格对齐的前提，也保证页签始终排在
+	// 同一行 —— 按文字宽度排版会让「指令工坊」把后面的页签挤到下一行。
 	CUIRect aTabSlots[static_cast<size_t>(ETab::NUM)];
 	CUIRect TabRemainder = TabBar;
 	const float TabWidth = std::max(0.0f, TabBar.w) / static_cast<float>(ETab::NUM);
@@ -119,7 +119,7 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 		m_Tab = static_cast<ETab>(SelectedTab);
 	static CButtonContainer s_aControlsTabs[static_cast<size_t>(ETab::NUM)] = {};
 	// 选中态由 CapsuleTabBar 的滑块承担，DoButton_MenuTab 只负责文字与 hover 反馈。
-	const char *const apTabLabels[] = {Localize("Controls"), Localize("Command Workshop"), Localize("Blueprint")};
+	const char *const apTabLabels[] = {Localize("Controls"), Localize("Command Workshop"), Localize("CFG")};
 	static_assert(sizeof(apTabLabels) / sizeof(apTabLabels[0]) == static_cast<size_t>(ETab::NUM), "control tab labels must match ETab");
 	for(size_t Index = 0; Index < static_cast<size_t>(ETab::NUM); ++Index)
 		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
@@ -131,8 +131,9 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 		case ETab::WORKSHOP:
 			GameClient()->m_Menus.RenderSettingsBindWorkshop(MainView, ReadOnly);
 			break;
-		case ETab::BLUEPRINT:
-			GameClient()->m_Menus.RenderSettingsBindBlueprint(MainView, ReadOnly);
+		case ETab::CFG_EDITOR:
+			// 设置页没有独立选键入口：沿用工作室当前选中键槽，两处的目标永远一致。
+			GameClient()->m_Menus.RenderSettingsBindCfgEditor(MainView, GameClient()->m_Menus.BindStudioSelectedSlot(), {}, ReadOnly);
 			break;
 		default:
 			break;

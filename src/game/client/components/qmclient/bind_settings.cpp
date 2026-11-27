@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <deque>
 #include <initializer_list>
 #include <iterator>
@@ -212,6 +213,9 @@ namespace
 	{
 		KEYBOARD_3D = 0,
 		BLUEPRINT,
+		// CFG 文本编辑器：当前键槽的 bind 行直接以文本编辑并写回。
+		CFG_EDITOR,
+		NUM_MODES,
 	};
 	EBindStudioCanvasMode g_BindStudioCanvasMode = EBindStudioCanvasMode::KEYBOARD_3D;
 	qm_bind_studio::SChromeState g_BindStudioChrome{};
@@ -396,51 +400,156 @@ namespace
 		return Enabled && pUi->DoButtonLogic(pButton, Selected ? 1 : 0, &Rect, BUTTONFLAG_LEFT) != 0;
 	}
 
-	int RenderStudioMiniStrip(
-		CUi *pUi,
-		ITextRender *pTextRender,
-		CTooltips *pTooltips,
+	// 工作室抽屉里的数值：统一走 IntegerField（输入框 + 提交回落 + 范围夹紧），
+	// 不再用「- / 值 / +」三段胶囊。单位占右侧固定槽，输入框本体不动。
+	// 返回 true 表示本帧值发生了变化。
+	bool RenderStudioNumberField(
+		const IUiContext &Ctx,
+		CLineInputNumber *pInput,
+		int *pValue,
+		int Min,
+		int Max,
+		const CUIRect &Rect,
+		const char *pSuffix,
+		float FontSize,
+		float Alpha,
+		bool Enabled = true)
+	{
+		if(Ctx.m_pUi == nullptr || pInput == nullptr || pValue == nullptr || Rect.w <= 1.0f || Rect.h <= 1.0f)
+			return false;
+		CUiScopedControlAlphaScale AlphaScope(Ctx.m_pUi, Alpha);
+		const float FieldSize = std::min(FontSize, Rect.h * CUi::ms_FontmodHeight);
+		CUIRect FieldRect = Rect;
+		CUIRect SuffixRect;
+		if(pSuffix != nullptr && pSuffix[0] != '\0')
+		{
+			const float SuffixW = std::max(15.0f * Ctx.m_UiScale, FieldSize * 1.9f);
+			Rect.VSplitRight(SuffixW, &FieldRect, &SuffixRect);
+		}
+		ui_widget::STextFieldOptions Options;
+		Options.m_FontSize = FieldSize;
+		Options.m_TextAlign = TEXTALIGN_MC;
+		const int Before = *pValue;
+		if(Enabled && !Ctx.m_pUi->RenderOnly())
+			ui_widget::IntegerField(Ctx, pInput, pValue, Min, Max, FieldRect, Options);
+		if(SuffixRect.w > 0.0f)
+		{
+			ITextRender *pTextRender = Ctx.m_pUi->TextRender();
+			pTextRender->TextColor(ui_token::color::TEXT_TIP);
+			Ctx.m_pUi->DoLabel(&SuffixRect, pSuffix, FieldSize, TEXTALIGN_MC);
+			pTextRender->TextColor(pTextRender->DefaultTextColor());
+		}
+		return *pValue != Before;
+	}
+
+	// 小数数值（灯效频率 0.2–4.0Hz）：整数输入框无法表达一位小数，
+	// 这里走文本输入 + 提交时解析，失焦/回车才写回，输入过程中不覆盖用户按键。
+	bool RenderStudioDecimalField(
+		const IUiContext &Ctx,
+		CLineInputBuffered<32> *pInput,
+		float *pValue,
+		float Min,
+		float Max,
+		const CUIRect &Rect,
+		const char *pSuffix,
+		float FontSize,
+		float Alpha,
+		bool Enabled = true)
+	{
+		if(Ctx.m_pUi == nullptr || pInput == nullptr || pValue == nullptr || Rect.w <= 1.0f || Rect.h <= 1.0f)
+			return false;
+		CUiScopedControlAlphaScale AlphaScope(Ctx.m_pUi, Alpha);
+		const float FieldSize = std::min(FontSize, Rect.h * CUi::ms_FontmodHeight);
+		CUIRect FieldRect = Rect;
+		CUIRect SuffixRect;
+		if(pSuffix != nullptr && pSuffix[0] != '\0')
+		{
+			const float SuffixW = std::max(15.0f * Ctx.m_UiScale, FieldSize * 1.9f);
+			Rect.VSplitRight(SuffixW, &FieldRect, &SuffixRect);
+		}
+
+		char aFormatted[32];
+		str_format(aFormatted, sizeof(aFormatted), "%.1f", std::clamp(*pValue, Min, Max));
+		// 未聚焦时只显示「一位小数」的规范值；聚焦时把用户输入原样交给输入框，
+		// 不再回写格式化文本（否则每敲一个字符都会被改回上一位小数）。
+		if(!pInput->IsActive() && str_comp(pInput->GetString(), aFormatted) != 0)
+			pInput->Set(aFormatted);
+
+		const bool Editable = Enabled && !Ctx.m_pUi->RenderOnly();
+		ui_widget::SInputFieldOptions Options;
+		Options.m_FontSize = FieldSize;
+		Options.m_TextAlign = TEXTALIGN_MC;
+		Options.m_ProcessInput = Editable;
+		ui_widget::InputField(Ctx, pInput, FieldRect, Options);
+
+		bool Changed = false;
+		// 边打边解析：文本是合法数字且落在范围内才写回；空串、只有小数点这类
+		// 中断态保持不动，避免用户刚输入「0.」就被夹到下限。
+		if(Editable && pInput->IsActive())
+		{
+			const char *pText = pInput->GetString();
+			bool Parsable = pText[0] != '\0';
+			for(const char *pCursor = pText; Parsable && *pCursor != '\0'; ++pCursor)
+				Parsable = (*pCursor >= '0' && *pCursor <= '9') || *pCursor == '.' || *pCursor == '-' || *pCursor == '+';
+			if(Parsable)
+			{
+				const float Parsed = static_cast<float>(strtod(pText, nullptr));
+				if(std::isfinite(Parsed))
+				{
+					const float Clamped = std::round(std::clamp(Parsed, Min, Max) * 10.0f) * 0.1f;
+					if(std::abs(Clamped - *pValue) > 0.001f)
+					{
+						*pValue = Clamped;
+						Changed = true;
+					}
+				}
+			}
+		}
+		if(SuffixRect.w > 0.0f)
+		{
+			ITextRender *pTextRender = Ctx.m_pUi->TextRender();
+			pTextRender->TextColor(ui_token::color::TEXT_TIP);
+			Ctx.m_pUi->DoLabel(&SuffixRect, pSuffix, FieldSize, TEXTALIGN_MC);
+			pTextRender->TextColor(pTextRender->DefaultTextColor());
+		}
+		return Changed;
+	}
+
+	// 工作室里「一排等分选项」统一走胶囊滑块：容器与滑块由 CapsuleTabBar 画，
+	// 文字、悬浮与按下反馈由 DoButton_MenuTab（CapsuleTab=true）画——同一件视觉
+	// 在抽屉、灵动岛与设置页里必须来自同一处，不再自绘一排按钮。
+	// Alpha 用于灵动岛展开/收起时整排一起淡入淡出。
+	int RenderStudioCapsuleStrip(
+		CMenus &Menus,
+		const IUiContext &Ctx,
+		uint64_t GroupId,
 		CButtonContainer *pButtons,
-		const char *const *ppShortLabels,
-		const char *const *ppTooltipLabels,
+		const char *const *ppLabels,
 		int Count,
 		int CurrentIndex,
 		const CUIRect &Rect,
+		const ColorRGBA &SurfaceColor,
 		float FontSize,
-		float Scale,
-		float Alpha = 1.0f,
-		bool TriggerOnSame = false)
+		float Alpha = 1.0f)
 	{
-		if(Count <= 0 || Rect.w <= 1.0f || Rect.h <= 1.0f)
-			return -1;
-		const ColorRGBA TrackFill = StudioControlSurface(pUi, false, false, Alpha);
-		DrawRoundedSurface(pUi, Rect, TrackFill, ui_token::bind_studio::BORDER_GLASS.WithMultipliedAlpha(Alpha), ui_token::bind_studio::RADIUS_PILL, ui_token::bind_studio::BORDER_WIDTH);
-		CUIRect Inner = Rect;
-		Inner.Margin(1.5f * Scale, &Inner);
-		const float Gap = 1.5f * Scale;
-		const float ItemW = std::max(8.0f, (Inner.w - Gap * static_cast<float>(Count - 1)) / static_cast<float>(Count));
-		int Selected = -1;
-		for(int i = 0; i < Count; ++i)
-		{
-			CUIRect Item{Inner.x + static_cast<float>(i) * (ItemW + Gap), Inner.y, ItemW, Inner.h};
-			const bool Active = i == CurrentIndex;
-			const bool Hovered = pUi->MouseInside(&Item);
-			const ColorRGBA Fill = (Active || Hovered) ? StudioControlSurface(pUi, Active, Hovered, Alpha) : ui_token::color::COLOR_TRANSPARENT;
-			if(Fill.a > 0.0f)
-				DrawRoundedSurface(pUi, Item, Fill, ui_token::color::COLOR_TRANSPARENT, ui_token::bind_studio::RADIUS_PILL);
-			CUiScopedSurfaceText SurfaceText(pTextRender, Active ? Fill : TrackFill);
-			SLabelProperties Props;
-			Props.m_MaxWidth = std::max(1.0f, Item.w - 3.0f * Scale);
-			Props.m_EllipsisAtEnd = true;
-			Props.m_MinimumFontSize = std::max(6.5f, FontSize * 0.78f);
-			pUi->DoLabel(&Item, ppShortLabels[i], FontSize, TEXTALIGN_MC, Props);
-			if(ppTooltipLabels != nullptr && ppTooltipLabels[i] != nullptr && ppTooltipLabels[i][0] != '\0')
-				StudioToolTip(pTooltips, &pButtons[i], &Item, ppTooltipLabels[i]);
-			if(pUi->DoButtonLogic(&pButtons[i], Active ? 1 : 0, &Item, BUTTONFLAG_LEFT) && (TriggerOnSame || !Active))
-				Selected = i;
-		}
-		return Selected;
+		if(Ctx.m_pUi == nullptr || pButtons == nullptr || ppLabels == nullptr || Count <= 0 || Count > 16 ||
+			Rect.w <= 1.0f || Rect.h <= 1.0f)
+			return CurrentIndex;
+		CUIRect aSlots[16];
+		CUIRect Remainder = Rect;
+		const float SlotWidth = Rect.w / static_cast<float>(Count);
+		for(int Index = 0; Index < Count; ++Index)
+			Remainder.VSplitLeft(SlotWidth, &aSlots[Index], &Remainder);
+
+		CUiScopedControlAlphaScale AlphaScope(Ctx.m_pUi, Alpha);
+		const ui_widget::SCapsuleTabBarStyle Style = Menus.CapsuleTabBarStyleFor(SurfaceColor);
+		const int Next = ui_widget::CapsuleTabBar(Ctx, GroupId, aSlots, Count, CurrentIndex, Style);
+		for(int Index = 0; Index < Count; ++Index)
+			Menus.DoButton_MenuTab(&pButtons[Index], ppLabels[Index], Next == Index, &aSlots[Index], IGraphics::CORNER_ALL,
+				nullptr, nullptr, nullptr, nullptr, ui_token::bind_studio::RADIUS_PILL, nullptr, nullptr, FontSize, true);
+		return Next;
 	}
+
 	void LoadBindStudioConfig()
 	{
 		const auto ModelId = static_cast<qm_keyboard3d::EKeyboardModelId>(std::clamp(g_Config.m_QmBindStudioModel, 0, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) - 1));
@@ -1459,7 +1568,8 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 		return false;
 
 	const bool InBlueprint = (g_BindStudioCanvasMode == EBindStudioCanvasMode::BLUEPRINT);
-	const bool InsideViewport3D = !InBlueprint &&
+	const bool InCfgEditor = (g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR);
+	const bool InsideViewport3D = !InBlueprint && !InCfgEditor &&
 				      Ui()->MouseX() >= g_BindViewport3DRect.x && Ui()->MouseX() <= g_BindViewport3DRect.x + g_BindViewport3DRect.w &&
 				      Ui()->MouseY() >= g_BindViewport3DRect.y && Ui()->MouseY() <= g_BindViewport3DRect.y + g_BindViewport3DRect.h &&
 				      !g_BindStudioLayout.m_PointerOccludes3D;
@@ -1475,7 +1585,8 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 	{
 		if(Event.m_Key == KEY_ESCAPE)
 		{
-			if(InBlueprint)
+			// 文稿型工作区先退回 3D 视口，再按一次才退出工作室。
+			if(g_BindStudioCanvasMode != EBindStudioCanvasMode::KEYBOARD_3D)
 			{
 				g_BindStudioCanvasMode = EBindStudioCanvasMode::KEYBOARD_3D;
 				g_BindStudioChrome.m_TopPinned = false;
@@ -1491,7 +1602,7 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 			g_Config.m_ClShowPerf ^= 1;
 			return true;
 		}
-		if(!InBlueprint && Input()->ModifierIsPressed() && Event.m_Key == KEY_Z)
+		if(g_BindStudioCanvasMode == EBindStudioCanvasMode::KEYBOARD_3D && Input()->ModifierIsPressed() && Event.m_Key == KEY_Z)
 		{
 			SBindEditorUiState &State = BindEditorState();
 			if(ApplyBindUndo(State.m_vBindUndo, GameClient()->m_Binds))
@@ -1504,7 +1615,7 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 			}
 			return true;
 		}
-		if(!InBlueprint && Event.m_Key > KEY_UNKNOWN && Event.m_Key < KEY_MOUSE_1)
+		if(g_BindStudioCanvasMode == EBindStudioCanvasMode::KEYBOARD_3D && Event.m_Key > KEY_UNKNOWN && Event.m_Key < KEY_MOUSE_1)
 		{
 			g_BindKeyboard3DRenderer.PulseKeyPress(Event.m_Key, 1.0f);
 			PlayBindStudioKeySound(GameClient(), Event.m_Key);
@@ -1513,6 +1624,14 @@ bool CMenus::HandleBindEditorWorkspaceInput(const IInput::CEvent &Event)
 
 	Ui()->OnInput(Event);
 	return true;
+}
+
+CBindSlot CMenus::BindStudioSelectedSlot() const
+{
+	const SBindEditorUiState &State = BindEditorState();
+	if(State.m_Selected.m_Key != KEY_UNKNOWN)
+		return State.m_Selected;
+	return CBindSlot(KEY_H, KeyModifier::NONE);
 }
 
 void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
@@ -1547,38 +1666,41 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		FrameDt, &g_BindStudioChrome);
 
 	const bool InBlueprint = (g_BindStudioCanvasMode == EBindStudioCanvasMode::BLUEPRINT);
+	const bool InCfgEditor = (g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR);
+	// 文稿型工作区（蓝图 / CFG 文本）：3D 视口与底部材质坞都不出现。
+	const bool InDocumentMode = InBlueprint || InCfgEditor;
 	const float TopProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 1), EUiAnimProperty::ALPHA,
 		Targets.m_TopExpanded ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
 	const float BottomProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 2), EUiAnimProperty::ALPHA,
-		(!InBlueprint && Targets.m_BottomExpanded) ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
+		(!InDocumentMode && Targets.m_BottomExpanded) ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
 	const float DrawerProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 3), EUiAnimProperty::ALPHA,
-		(!InBlueprint && Targets.m_DrawerVisible) ? 1.0f : 0.0f, ui_token::bind_studio::DRAWER_SPRING, 2, 0.005f);
+		(!InDocumentMode && Targets.m_DrawerVisible) ? 1.0f : 0.0f, ui_token::bind_studio::DRAWER_SPRING, 2, 0.005f);
 	const float SubIslandProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 4), EUiAnimProperty::ALPHA,
-		(!InBlueprint && g_BindKeyboard3DRenderer.IsCameraModified()) ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
+		(!InDocumentMode && g_BindKeyboard3DRenderer.IsCameraModified()) ? 1.0f : 0.0f, ui_token::bind_studio::ISLAND_SPRING, 2, 0.005f);
 
 	const auto Layout = qm_bind_studio::ComputeBindStudioLayout(
 		Screen, Scale, TopProgress, BottomProgress, DrawerProgress, Ui()->MouseX(), Ui()->MouseY(), SubIslandProgress);
 	g_BindStudioLayout = Layout;
 
-	// ==== 1. 主画布：全屏 3D 键盘鼠标视口 / 嵌入式蓝图节点编排画布 ====
+	// ==== 1. 主画布：全屏 3D 键盘鼠标视口 / 嵌入式蓝图节点编排画布 / CFG 文本编辑器 ====
 	qm_keyboard3d::SViewportInteractionResult Interaction{};
-	if(InBlueprint)
+	if(InDocumentMode)
 	{
 		g_BindViewport3DRect = {};
 		const float TopReserve = (ui_token::bind_studio::EDGE_MARGIN + ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED + 8.0f) * Scale;
 		const float SideMargin = ui_token::bind_studio::EDGE_MARGIN * Scale;
-		CUIRect BlueprintRect{
+		CUIRect DocumentRect{
 			Screen.x + SideMargin,
 			Screen.y + TopReserve,
 			std::max(120.0f, Screen.w - SideMargin * 2.0f),
 			std::max(120.0f, Screen.h - TopReserve - SideMargin),
 		};
 		const CBindSlot TargetSlot = State.m_Selected.m_Key != KEY_UNKNOWN ? State.m_Selected : CBindSlot(KEY_H, State.m_ModifierMask);
-		const auto OnApplyBlueprintBind = [this, &State](const CBindSlot &Slot, const char *pCmd) {
+		const auto OnApplyDocumentBind = [this, &State](const CBindSlot &Slot, const char *pCmd) {
 			if(Slot.m_Key <= 0 || Slot.m_Key >= KEY_LAST)
 				return;
 			RecordBindUndo(State.m_vBindUndo, GameClient()->m_Binds, Slot);
@@ -1589,7 +1711,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			g_BindKeyboard3DRenderer.InvalidateAtlas();
 			g_BindKeyboard3DRenderer.PulseKeyPress(Slot.m_Key, 1.0f);
 		};
-		RenderSettingsBindBlueprintInStudio(BlueprintRect, TargetSlot, OnApplyBlueprintBind, Ui()->RenderOnly());
+		if(InBlueprint)
+			RenderSettingsBindBlueprintInStudio(DocumentRect, TargetSlot, OnApplyDocumentBind, Ui()->RenderOnly());
+		else
+			RenderSettingsBindCfgEditor(DocumentRect, TargetSlot, OnApplyDocumentBind, Ui()->RenderOnly());
 	}
 	else
 	{
@@ -1690,7 +1815,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			static CButtonContainer s_BackButton;
 			if(RenderStudioIconButton(Ui(), &s_BackButton, EQmIcon::ARROW_LEFT, FontIcons::FONT_ICON_CHEVRON_LEFT, 0, BackIconRect) != 0)
 			{
-				if(InBlueprint)
+				if(g_BindStudioCanvasMode != EBindStudioCanvasMode::KEYBOARD_3D)
 				{
 					g_BindStudioCanvasMode = EBindStudioCanvasMode::KEYBOARD_3D;
 					g_BindStudioChrome.m_TopPinned = false;
@@ -1729,6 +1854,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			char aTopLabel[280];
 			if(InBlueprint)
 				str_format(aTopLabel, sizeof(aTopLabel), "%s · %s", aHudKeyName[0] != '\0' ? aHudKeyName : "H", Localize("Blueprint"));
+			else if(InCfgEditor)
+				str_format(aTopLabel, sizeof(aTopLabel), "%s · %s", aHudKeyName[0] != '\0' ? aHudKeyName : "H", Localize("CFG"));
 			else
 				str_copy(aTopLabel, aHudSummary);
 			SLabelProperties Props;
@@ -1750,18 +1877,24 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindStudioChrome.m_TopPinned = !g_BindStudioChrome.m_TopPinned;
 			StudioToolTip(&GameClient()->m_Tooltips, &s_TopPinBtn, &PinBtnRect, g_BindStudioChrome.m_TopPinned ? Localize("Unlock") : Localize("Lock"));
 
-			Inner.VSplitRight(std::min(90.0f * Scale, Inner.w * 0.28f), &Inner, &ModeSegRect);
+			Inner.VSplitRight(std::min(120.0f * Scale, Inner.w * 0.34f), &Inner, &ModeSegRect);
 			Inner.VSplitRight(ChipGap, &Inner, nullptr);
 			{
-				static CButtonContainer s_aModeBtns[2];
-				const char *apModeLabels[2] = {"3D", Localize("Blueprint")};
+				static CButtonContainer s_aModeBtns[static_cast<size_t>(EBindStudioCanvasMode::NUM_MODES)];
+				const char *apModeLabels[static_cast<size_t>(EBindStudioCanvasMode::NUM_MODES)] = {"3D", Localize("Blueprint"), Localize("CFG")};
 				const int CurMode = static_cast<int>(g_BindStudioCanvasMode);
-				const int NextMode = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aModeBtns, apModeLabels, apModeLabels, 2, CurMode, ModeSegRect, SmallSize, Scale, TopProgress);
-				if(NextMode >= 0 && NextMode < 2 && NextMode != CurMode)
+				const int NextMode = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_mode_strip"), s_aModeBtns, apModeLabels,
+					static_cast<int>(EBindStudioCanvasMode::NUM_MODES), CurMode, ModeSegRect, IslandFill, SmallSize, TopProgress);
+				if(NextMode >= 0 && NextMode < static_cast<int>(EBindStudioCanvasMode::NUM_MODES) && NextMode != CurMode)
+				{
 					g_BindStudioCanvasMode = static_cast<EBindStudioCanvasMode>(NextMode);
+					// 蓝图/CFG 都是「文稿型」工作区：切进去时把导出/写回目标固定在当前键槽上。
+					if(g_BindStudioCanvasMode != EBindStudioCanvasMode::KEYBOARD_3D)
+						g_BindStudioChrome.m_DrawerPinned = false;
+				}
 			}
 
-			if(InBlueprint)
+			if(InBlueprint || InCfgEditor)
 			{
 				SLabelProperties TargetProps;
 				TargetProps.m_MaxWidth = std::max(1.0f, Inner.w);
@@ -1830,13 +1963,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::DDNET_CFG), "Bind Studio legend"),
 					Localize(qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::COMPACT), "Bind Studio legend"),
 				};
-				const char *apLegendTooltips[3] = {
-					Localize(qm_keyboard3d::LegendModeTooltip(qm_keyboard3d::ELegendMode::STANDARD), "Bind Studio legend"),
-					Localize(qm_keyboard3d::LegendModeTooltip(qm_keyboard3d::ELegendMode::DDNET_CFG), "Bind Studio legend"),
-					Localize(qm_keyboard3d::LegendModeTooltip(qm_keyboard3d::ELegendMode::COMPACT), "Bind Studio legend"),
-				};
 				const int CurLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
-				const int NextLegend = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLegendBtns, apLegendLabels, apLegendTooltips, 3, CurLegend, LegendSegRect, SmallSize, Scale, TopProgress);
+				const int NextLegend = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_legend_strip"), s_aLegendBtns,
+					apLegendLabels, 3, CurLegend, LegendSegRect, IslandFill, SmallSize, TopProgress);
 				if(NextLegend >= 0 && NextLegend < 3 && NextLegend != CurLegend)
 				{
 					g_BindKeyboard3DRenderer.SetLegendMode(static_cast<qm_keyboard3d::ELegendMode>(NextLegend));
@@ -1847,7 +1976,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		Ui()->ClipDisable();
 	}
 
-	if(InBlueprint)
+	if(InDocumentMode)
 		return;
 
 	// ==== 2.5 顶部右副灵动岛（拖拽/缩放偏离相机预设时弹出视角重置胶囊，回归预设自动收回） ====
@@ -1937,16 +2066,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pShortLabel),
 					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pShortLabel),
 				};
-				const char *apModelFull[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pLabel),
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::NUMPAD_21).m_pLabel),
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104).m_pLabel),
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::COMPACT_60).m_pLabel),
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pLabel),
-					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pLabel),
-				};
 				const int CurModel = static_cast<int>(g_BindKeyboard3DRenderer.ModelId());
-				const int NextModel = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aModelBtns, apModelShort, apModelFull, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS), CurModel, ModelStrip, SmallSize, Scale, BottomProgress);
+				const int NextModel = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_model_strip"), s_aModelBtns,
+					apModelShort, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS), CurModel, ModelStrip, IslandFill, SmallSize, BottomProgress);
 				if(NextModel >= 0 && NextModel < static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) && NextModel != CurModel)
 				{
 					g_BindKeyboard3DRenderer.SetModel(static_cast<qm_keyboard3d::EKeyboardModelId>(NextModel));
@@ -2029,7 +2151,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::MOUSE).m_pLabel),
 				};
 				const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
-				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamLabels, apCamLabels, 5, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
+				const int NextCam = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_cam_strip"), s_aCamBtns,
+					apCamLabels, 5, CurCam, CamStrip, IslandFill, MicroSize, BottomProgress);
 				if(NextCam >= 0 && NextCam < 5)
 				{
 					g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
@@ -2045,7 +2168,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::SOFT_DAY).m_pLabel),
 				};
 				const int CurLight = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
-				const int NextLight = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLightBtns, apLightLabels, apLightLabels, 4, CurLight, LightStrip, MicroSize, Scale, BottomProgress);
+				const int NextLight = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_light_strip"), s_aLightBtns,
+					apLightLabels, 4, CurLight, LightStrip, IslandFill, MicroSize, BottomProgress);
 				if(NextLight >= 0 && NextLight < 4 && NextLight != CurLight)
 				{
 					g_BindKeyboard3DRenderer.SetLightingPreset(static_cast<qm_keyboard3d::EStudioPresetId>(NextLight));
@@ -2060,7 +2184,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::RgbPresetLabel(2)),
 					Localize(qm_keyboard3d::RgbPresetLabel(3)),
 				};
-				const int NextRgb = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aRgbBtns, apRgbLabels, apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, MicroSize, Scale, BottomProgress);
+				const int NextRgb = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_bottom_rgb_strip"), s_aRgbBtns,
+					apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, IslandFill, MicroSize, BottomProgress);
 				if(NextRgb >= 0 && NextRgb < qm_keyboard3d::NUM_RGB_PRESETS && NextRgb != g_SelectedRgbPreset)
 				{
 					g_SelectedRgbPreset = NextRgb;
@@ -2138,9 +2263,11 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				Ui()->DoLabel(&KeyTitleRect, aHudSummary, TitleSize, TEXTALIGN_ML, TitleProps);
 			}
 
-			static CButtonContainer s_DrawerBlueprintBtn;
-			if(RenderStudioChipButton(Ui(), TextRender(), &s_DrawerBlueprintBtn, Localize("Blueprint"), BlueprintBtn, MicroSize, Scale, false, Layout.m_DrawerAlpha))
-				g_BindStudioCanvasMode = EBindStudioCanvasMode::BLUEPRINT;
+			static CButtonContainer s_DrawerCfgBtn;
+			// 抽屉头第二个模式入口：在 3D 与蓝图之外补一条直达 CFG 文本编辑器的路径，
+			// 与主岛的模式条指向同一份状态。
+			if(RenderStudioChipButton(Ui(), TextRender(), &s_DrawerCfgBtn, Localize("CFG"), BlueprintBtn, MicroSize, Scale, InCfgEditor, Layout.m_DrawerAlpha))
+				g_BindStudioCanvasMode = InCfgEditor ? EBindStudioCanvasMode::KEYBOARD_3D : EBindStudioCanvasMode::CFG_EDITOR;
 
 			static CButtonContainer s_DrawerPinBtn;
 			if(RenderStudioIconButton(Ui(), &s_DrawerPinBtn, EQmIcon::LOCK, FontIcons::FONT_ICON_LOCK, g_BindStudioChrome.m_DrawerPinned ? 1 : 0, PinBtn) != 0)
@@ -2197,7 +2324,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					Localize(qm_keyboard3d::RgbPresetLabel(2)),
 					Localize(qm_keyboard3d::RgbPresetLabel(3)),
 				};
-				const int NextRgb = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aDrawerRgbBtns, apRgbLabels, apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, PresetRow, MicroSize, Scale, Layout.m_DrawerAlpha);
+				const int NextRgb = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_drawer_rgb_strip"), s_aDrawerRgbBtns,
+					apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, PresetRow, DrawerFill, SmallSize, Layout.m_DrawerAlpha);
 				if(NextRgb >= 0 && NextRgb < qm_keyboard3d::NUM_RGB_PRESETS && NextRgb != g_SelectedRgbPreset)
 				{
 					g_SelectedRgbPreset = NextRgb;
@@ -2207,18 +2335,18 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				}
 			}
 
-			// 全局总开关 + 总亮度
+			// 全局总开关 + 总亮度（亮度是输入框，不再是 -/+ 步进）
 			CUIRect MasterRow;
 			ScrollContent.HSplitTop(Metrics.m_ButtonHeight, &MasterRow, &ScrollContent);
 			ScrollContent.HSplitTop(Metrics.m_LineSpacing, nullptr, &ScrollContent);
 
-			CUIRect EnableBtnRect, BrightDownRect, BrightValRect, BrightUpRect;
-			MasterRow.VSplitLeft(MasterRow.w * 0.50f, &EnableBtnRect, &MasterRow);
+			CUIRect EnableBtnRect, MasterBrightRect;
+			MasterRow.VSplitLeft(MasterRow.w * 0.46f, &EnableBtnRect, &MasterRow);
 			MasterRow.VSplitLeft(ChipGap * 1.5f, nullptr, &MasterRow);
-			MasterRow.VSplitLeft(MasterRow.h, &BrightDownRect, &MasterRow);
-			MasterRow.VSplitRight(MasterRow.h, &BrightValRect, &BrightUpRect);
+			MasterBrightRect = MasterRow;
 
-			static CButtonContainer s_MasterEnableBtn, s_BrightDownBtn, s_BrightUpBtn, s_SyncUnderglowBtn;
+			static CButtonContainer s_MasterEnableBtn, s_SyncUnderglowBtn;
+			static CLineInputNumber s_MasterBrightInput;
 			const bool ActiveBg = g_BindKeyboard3DRenderer.BacklightEnabled() && Profile.m_Enabled;
 			if(RenderStudioChipButton(Ui(), TextRender(), &s_MasterEnableBtn, ActiveBg ? Localize("Backlight: On") : Localize("Backlight: Off"), EnableBtnRect, SmallSize, Scale, ActiveBg, Layout.m_DrawerAlpha))
 			{
@@ -2226,22 +2354,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindKeyboard3DRenderer.SetBacklightEnabled(Profile.m_Enabled);
 				RgbDirty = true;
 			}
-			if(RenderStudioChipButton(Ui(), TextRender(), &s_BrightDownBtn, "-", BrightDownRect, SmallSize, Scale, false, Layout.m_DrawerAlpha))
-			{
-				Profile.m_MasterBrightness = std::max(0, Profile.m_MasterBrightness - 10);
+			if(RenderStudioNumberField(Ctx, &s_MasterBrightInput, &Profile.m_MasterBrightness, 0, 100, MasterBrightRect, "%", SmallSize, Layout.m_DrawerAlpha))
 				RgbDirty = true;
-			}
-			{
-				CUiScopedSurfaceText BrightText(TextRender(), DrawerFill);
-				char aBrightBuf[16];
-				str_format(aBrightBuf, sizeof(aBrightBuf), "%d%%", Profile.m_MasterBrightness);
-				Ui()->DoLabel(&BrightValRect, aBrightBuf, MicroSize, TEXTALIGN_MC);
-			}
-			if(RenderStudioChipButton(Ui(), TextRender(), &s_BrightUpBtn, "+", BrightUpRect, SmallSize, Scale, false, Layout.m_DrawerAlpha))
-			{
-				Profile.m_MasterBrightness = std::min(100, Profile.m_MasterBrightness + 10);
-				RgbDirty = true;
-			}
 
 			// 底灯同步开关
 			CUIRect UnderglowRow;
@@ -2254,13 +2368,19 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			}
 
 			static CButtonContainer s_aZoneToggleBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
-			static CButtonContainer s_aZoneEffectBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
-			static CButtonContainer s_aZoneBrightDownBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
-			static CButtonContainer s_aZoneBrightUpBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
-			static CButtonContainer s_aZoneSpeedDownBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
-			static CButtonContainer s_aZoneSpeedUpBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
+			static CUi::SDropDownState s_aZoneEffectStates[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
+			static CLineInputNumber s_aZoneBrightInputs[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
+			static CLineInputBuffered<32> s_aZoneSpeedInputs[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
 			static CButtonContainer s_aaZoneColorBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)][qm_keyboard3d::NUM_RGB_ZONE_SWATCHES];
 			static unsigned int s_aZonePackedHsla[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)]{};
+
+			// 灯效选项表只列一次：下拉框与展示文案共用同一份 RgbEffectLabel。
+			static const char *s_apEffectLabels[static_cast<size_t>(qm_keyboard3d::ERgbEffect::NUM_EFFECTS)] = {
+				Localize(qm_keyboard3d::RgbEffectLabel(qm_keyboard3d::ERgbEffect::STATIC)),
+				Localize(qm_keyboard3d::RgbEffectLabel(qm_keyboard3d::ERgbEffect::BREATHE)),
+				Localize(qm_keyboard3d::RgbEffectLabel(qm_keyboard3d::ERgbEffect::BLINK)),
+				Localize(qm_keyboard3d::RgbEffectLabel(qm_keyboard3d::ERgbEffect::WAVE)),
+			};
 
 			for(size_t Z = 0; Z < static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES); ++Z)
 			{
@@ -2281,9 +2401,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				RowMid.HSplitTop(RowH, &RowMid, &RowBot);
 				RowBot.HSplitTop(2.0f * Scale, nullptr, &RowBot);
 
-				// 第一行：分区分区开关 + 灯效模式循环
-				CUIRect NameToggle, EffectBtn;
-				RowTop.VSplitRight(std::min(72.0f * Scale, RowTop.w * 0.42f), &NameToggle, &EffectBtn);
+				// 第一行：分区开关 + 灯效模式下拉框
+				CUIRect NameToggle, EffectDropDown;
+				RowTop.VSplitRight(std::min(88.0f * Scale, RowTop.w * 0.5f), &NameToggle, &EffectDropDown);
 				NameToggle.VSplitRight(ChipGap, &NameToggle, nullptr);
 
 				if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneToggleBtns[Z], Localize(qm_keyboard3d::RgbZoneLabel(ZoneId)), NameToggle, MicroSize, Scale, Zone.m_Enabled, Layout.m_DrawerAlpha))
@@ -2292,63 +2412,39 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					g_SelectedRgbPreset = -1;
 					RgbDirty = true;
 				}
-				if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneEffectBtns[Z], Localize(qm_keyboard3d::RgbEffectLabel(Zone.m_Effect)), EffectBtn, MicroSize, Scale, false, Layout.m_DrawerAlpha))
 				{
-					const int NextEff = (static_cast<int>(Zone.m_Effect) + 1) % static_cast<int>(qm_keyboard3d::ERgbEffect::NUM_EFFECTS);
-					Zone.m_Effect = static_cast<qm_keyboard3d::ERgbEffect>(NextEff);
-					if(Zone.m_BlinkHz < 0.2f && Zone.m_Effect != qm_keyboard3d::ERgbEffect::STATIC)
-						Zone.m_BlinkHz = 1.0f;
-					g_SelectedRgbPreset = -1;
-					RgbDirty = true;
+					CUi::SDropDownProperties Props;
+					Props.m_FontSize = MicroSize;
+					Props.m_Enabled = !Ui()->RenderOnly();
+					// 触发器仍须在抽屉内可见；弹层可以离开抽屉，但不能越过整屏安全区。
+					Props.m_pAnchorViewport = &DrawerRect;
+					Props.m_pPopupViewport = Ui()->Screen();
+					const int PrevEffect = static_cast<int>(Zone.m_Effect);
+					const int NextEffect = Ui()->DoDropDown(&EffectDropDown, PrevEffect, s_apEffectLabels,
+						static_cast<int>(qm_keyboard3d::ERgbEffect::NUM_EFFECTS), s_aZoneEffectStates[Z], Props);
+					if(NextEffect != PrevEffect && NextEffect >= 0 && NextEffect < static_cast<int>(qm_keyboard3d::ERgbEffect::NUM_EFFECTS))
+					{
+						Zone.m_Effect = static_cast<qm_keyboard3d::ERgbEffect>(NextEffect);
+						if(Zone.m_BlinkHz < 0.2f && Zone.m_Effect != qm_keyboard3d::ERgbEffect::STATIC)
+							Zone.m_BlinkHz = 1.0f;
+						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
+					}
 				}
 
-				// 第二行：分区亮度 -/+ 与动态速率 -/+ Hz
+				// 第二行：分区亮度与动态速率都是输入框（速率仅动态灯效可用）
 				CUIRect ZBrightArea, ZSpeedArea;
 				RowMid.VSplitLeft((RowMid.w - ChipGap) * 0.5f, &ZBrightArea, &ZSpeedArea);
 				ZSpeedArea.VSplitLeft(ChipGap, nullptr, &ZSpeedArea);
+				if(RenderStudioNumberField(Ctx, &s_aZoneBrightInputs[Z], &Zone.m_Brightness, 0, 100, ZBrightArea, "%", MicroSize, Layout.m_DrawerAlpha, Zone.m_Enabled))
 				{
-					CUIRect DownRect, ValRect, UpRect;
-					ZBrightArea.VSplitLeft(ZBrightArea.h, &DownRect, &ZBrightArea);
-					ZBrightArea.VSplitRight(ZBrightArea.h, &ValRect, &UpRect);
-					if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneBrightDownBtns[Z], "-", DownRect, MicroSize, Scale, false, Layout.m_DrawerAlpha, Zone.m_Enabled))
-					{
-						Zone.m_Brightness = std::max(0, Zone.m_Brightness - 10);
-						g_SelectedRgbPreset = -1;
-						RgbDirty = true;
-					}
-					{
-						CUiScopedSurfaceText ZoneText(TextRender(), ZoneCardBg);
-						char aBuf[16];
-						str_format(aBuf, sizeof(aBuf), "%d%%", Zone.m_Brightness);
-						Ui()->DoLabel(&ValRect, aBuf, MicroSize, TEXTALIGN_MC);
-					}
-					if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneBrightUpBtns[Z], "+", UpRect, MicroSize, Scale, false, Layout.m_DrawerAlpha, Zone.m_Enabled))
-					{
-						Zone.m_Brightness = std::min(100, Zone.m_Brightness + 10);
-						g_SelectedRgbPreset = -1;
-						RgbDirty = true;
-					}
+					g_SelectedRgbPreset = -1;
+					RgbDirty = true;
 				}
 				{
 					const bool SpeedActive = Zone.m_Enabled && Zone.m_Effect != qm_keyboard3d::ERgbEffect::STATIC;
-					CUIRect DownRect, ValRect, UpRect;
-					ZSpeedArea.VSplitLeft(ZSpeedArea.h, &DownRect, &ZSpeedArea);
-					ZSpeedArea.VSplitRight(ZSpeedArea.h, &ValRect, &UpRect);
-					if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneSpeedDownBtns[Z], "-", DownRect, MicroSize, Scale, false, Layout.m_DrawerAlpha, SpeedActive))
+					if(RenderStudioDecimalField(Ctx, &s_aZoneSpeedInputs[Z], &Zone.m_BlinkHz, 0.2f, 4.0f, ZSpeedArea, "Hz", MicroSize, Layout.m_DrawerAlpha, SpeedActive))
 					{
-						Zone.m_BlinkHz = std::clamp(Zone.m_BlinkHz - 0.3f, 0.2f, 4.0f);
-						g_SelectedRgbPreset = -1;
-						RgbDirty = true;
-					}
-					{
-						CUiScopedSurfaceText ZoneText(TextRender(), ZoneCardBg);
-						char aBuf[16];
-						str_format(aBuf, sizeof(aBuf), "%.1fHz", std::clamp(Zone.m_BlinkHz, 0.2f, 4.0f));
-						Ui()->DoLabel(&ValRect, aBuf, MicroSize, TEXTALIGN_MC);
-					}
-					if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneSpeedUpBtns[Z], "+", UpRect, MicroSize, Scale, false, Layout.m_DrawerAlpha, SpeedActive))
-					{
-						Zone.m_BlinkHz = std::clamp(Zone.m_BlinkHz + 0.3f, 0.2f, 4.0f);
 						g_SelectedRgbPreset = -1;
 						RgbDirty = true;
 					}
