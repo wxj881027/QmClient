@@ -296,7 +296,9 @@ namespace qm_keyboard3d
 				const uint8_t *pFontData,
 				size_t FontDataSize,
 				const uint8_t *pFallbackFontData,
-				size_t FallbackFontDataSize)
+				size_t FallbackFontDataSize,
+				int MainFaceIndex = 0,
+				int FallbackFaceIndex = -1)
 			{
 				if(pFontData == nullptr || FontDataSize == 0)
 					return;
@@ -305,7 +307,7 @@ namespace qm_keyboard3d
 					m_Library = nullptr;
 					return;
 				}
-				if(FT_New_Memory_Face(m_Library, pFontData, static_cast<FT_Long>(FontDataSize), 0, &m_Face) != 0)
+				if(FT_New_Memory_Face(m_Library, pFontData, static_cast<FT_Long>(FontDataSize), std::max(0, MainFaceIndex), &m_Face) != 0)
 				{
 					m_Face = nullptr;
 					FT_Done_FreeType(m_Library);
@@ -316,44 +318,48 @@ namespace qm_keyboard3d
 
 				if(pFallbackFontData != nullptr && FallbackFontDataSize > 0)
 				{
-					FT_Face ProbeFace = nullptr;
-					if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), 0, &ProbeFace) == 0)
+					if(FallbackFaceIndex >= 0)
 					{
-						const FT_Long NumFaces = std::max<FT_Long>(1, ProbeFace->num_faces);
-						FT_Long BestIdx = 0;
-						for(FT_Long i = 0; i < NumFaces; ++i)
-						{
-							FT_Face Candidate = (i == 0) ? ProbeFace : nullptr;
-							if(i > 0 && FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), i, &Candidate) != 0)
-								continue;
-							const char *pFamily = Candidate->family_name != nullptr ? Candidate->family_name : "";
-							const char *pStyle = Candidate->style_name != nullptr ? Candidate->style_name : "";
-							const bool IsSc = str_find_nocase(pFamily, " SC") != nullptr || str_comp_nocase(pStyle, "SC") == 0;
-							if(i > 0)
-								FT_Done_Face(Candidate);
-							if(IsSc)
-							{
-								BestIdx = i;
-								break;
-							}
-						}
-						if(BestIdx == 0)
-						{
-							m_FallbackFace = ProbeFace;
-						}
-						else
-						{
-							FT_Done_Face(ProbeFace);
-							if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), BestIdx, &m_FallbackFace) != 0)
-								m_FallbackFace = nullptr;
-						}
-						if(m_FallbackFace != nullptr)
-							FT_Select_Charmap(m_FallbackFace, FT_ENCODING_UNICODE);
+						if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), FallbackFaceIndex, &m_FallbackFace) != 0)
+							m_FallbackFace = nullptr;
 					}
 					else
 					{
-						m_FallbackFace = nullptr;
+						FT_Face ProbeFace = nullptr;
+						if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), 0, &ProbeFace) == 0)
+						{
+							const FT_Long NumFaces = std::max<FT_Long>(1, ProbeFace->num_faces);
+							FT_Long BestIdx = 0;
+							for(FT_Long i = 0; i < NumFaces; ++i)
+							{
+								FT_Face Candidate = (i == 0) ? ProbeFace : nullptr;
+								if(i > 0 && FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), i, &Candidate) != 0)
+									continue;
+								const char *pFamily = Candidate->family_name != nullptr ? Candidate->family_name : "";
+								const char *pStyle = Candidate->style_name != nullptr ? Candidate->style_name : "";
+								const bool IsSc = str_find_nocase(pFamily, " SC") != nullptr || str_comp_nocase(pStyle, "SC") == 0;
+								if(i > 0)
+									FT_Done_Face(Candidate);
+								if(IsSc)
+								{
+									BestIdx = i;
+									break;
+								}
+							}
+							if(BestIdx == 0)
+							{
+								m_FallbackFace = ProbeFace;
+							}
+							else
+							{
+								FT_Done_Face(ProbeFace);
+								if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), BestIdx, &m_FallbackFace) != 0)
+									m_FallbackFace = nullptr;
+							}
+						}
 					}
+					if(m_FallbackFace != nullptr)
+						FT_Select_Charmap(m_FallbackFace, FT_ENCODING_UNICODE);
 				}
 			}
 
@@ -479,8 +485,19 @@ namespace qm_keyboard3d
 				return true;
 			}
 
+			static bool IsCjkCodepoint(FT_ULong Cp)
+			{
+				return (Cp >= 0x2E80 && Cp <= 0x9FFF) ||
+				       (Cp >= 0xF900 && Cp <= 0xFAFF) ||
+				       (Cp >= 0x3000 && Cp <= 0x30FF) ||
+				       (Cp >= 0xFF00 && Cp <= 0xFFEF) ||
+				       (Cp >= 0xAC00 && Cp <= 0xD7AF);
+			}
+
 			FT_Face ResolveFace(FT_ULong Codepoint) const
 			{
+				if(IsCjkCodepoint(Codepoint) && m_FallbackFace != nullptr && FT_Get_Char_Index(m_FallbackFace, Codepoint) != 0)
+					return m_FallbackFace;
 				if(FT_Get_Char_Index(m_Face, Codepoint) != 0)
 					return m_Face;
 				if(m_FallbackFace != nullptr && FT_Get_Char_Index(m_FallbackFace, Codepoint) != 0)
@@ -746,7 +763,9 @@ namespace qm_keyboard3d
 		size_t FontDataSize,
 		const uint8_t *pFallbackFontData,
 		size_t FallbackFontDataSize,
-		const SOledDisplayInfo *pOledInfo)
+		const SOledDisplayInfo *pOledInfo,
+		int MainFaceIndex,
+		int FallbackFaceIndex)
 	{
 		const int ClampedCell = std::clamp(CellSize, 32, 256);
 		OutAtlas.m_CellWidth = ClampedCell;
@@ -759,7 +778,7 @@ namespace qm_keyboard3d
 		const ColorRGBA BoundBarColor = ColorFromHexRgb(Palette.m_BoundBarHex);
 		const ColorRGBA SelectedRimColor = ColorFromHexRgb(0xf59e0b);
 
-		CKeycapFontRasterizer Font(pFontData, FontDataSize, pFallbackFontData, FallbackFontDataSize);
+		CKeycapFontRasterizer Font(pFontData, FontDataSize, pFallbackFontData, FallbackFontDataSize, MainFaceIndex, FallbackFaceIndex);
 		const bool UseTrueType = Font.IsReady();
 
 		for(const SKeyPlacement &Placement : Geometry.m_vKeys)

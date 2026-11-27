@@ -405,3 +405,43 @@ TEST(Keyboard3DModelTest, RgbProfileSerializationRoundTripsCustomZonesAndRejects
 	EXPECT_FALSE(qm_keyboard3d::DeserializeRgbProfile("", Sentinel));
 	EXPECT_FALSE(qm_keyboard3d::DeserializeRgbProfile("invalid|payload", Sentinel));
 }
+
+TEST(Keyboard3DModelTest, WarmDeskLightingIsBrightWarmWoodRatherThanBlack)
+{
+	const auto &WarmSpec = qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::WARM_DESK);
+	EXPECT_GT(WarmSpec.m_Backdrop.r, 0.70f);
+	EXPECT_GT(WarmSpec.m_Backdrop.g, 0.60f);
+	EXPECT_GT(WarmSpec.m_Backdrop.b, 0.50f);
+
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom, qm_keyboard3d::EStudioPresetId::WARM_DESK);
+	ASSERT_FALSE(Geom.m_vDeskVertices.empty());
+	const size_t MidIdx = Geom.m_vDeskVertices.size() / 2;
+	const auto &MidCol = Geom.m_vDeskVertices[MidIdx].m_Color;
+	EXPECT_GT(MidCol.r, 150);
+	EXPECT_GT(MidCol.g, 130);
+}
+
+TEST(Keyboard3DModelTest, MouseCaseAndTriggersHaveOutwardWindingConsistentWithNormals)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::SAKURA_DOLL, true, Geom);
+	ASSERT_EQ(Geom.m_vMouseCaseVertices.size() % 3, 0u);
+	ASSERT_EQ(Geom.m_vMouseSkirtVertices.size() % 3, 0u);
+
+	for(const auto *pvVerts : {&Geom.m_vMouseCaseVertices, &Geom.m_vMouseSkirtVertices})
+	{
+		for(size_t i = 0; i < pvVerts->size(); i += 3)
+		{
+			const vec3 &P0 = (*pvVerts)[i + 0].m_Pos;
+			const vec3 &P1 = (*pvVerts)[i + 1].m_Pos;
+			const vec3 &P2 = (*pvVerts)[i + 2].m_Pos;
+			const vec3 FaceCross = cross(P1 - P0, P2 - P0);
+			if(length(FaceCross) > 1e-7f)
+			{
+				const vec3 AvgN = (*pvVerts)[i + 0].m_Normal + (*pvVerts)[i + 1].m_Normal + (*pvVerts)[i + 2].m_Normal;
+				EXPECT_GE(dot(FaceCross, AvgN), 0.0f) << "Inverted triangle winding at index " << i;
+			}
+		}
+	}
+}

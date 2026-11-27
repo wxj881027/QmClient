@@ -99,12 +99,12 @@ namespace qm_keyboard3d
 			{
 				EStudioPresetId::WARM_DESK,
 				Localizable("Warm Desk"),
-				HexColor(0x141210),
+				HexColor(0xdcc6ac),
 				normalize(vec3(-5.5f, 10.5f, 6.5f)),
-				HexVec3(0xffe4be, 1.28f),
-				HexVec3(0xffe9cc, 0.88f),
-				HexVec3(0x211a14, 0.68f),
-				1.05f,
+				HexVec3(0xffdfb8, 1.15f),
+				HexVec3(0xfff1dc, 1.05f),
+				HexVec3(0xc29e7a, 0.85f),
+				0.98f,
 			},
 			{
 				EStudioPresetId::SOFT_DAY,

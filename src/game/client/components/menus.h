@@ -86,6 +86,7 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <new>
@@ -3526,6 +3527,8 @@ private:
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsBindBlueprint(CUIRect MainView, bool PrewarmOnly = false);
+	void RenderSettingsBindBlueprintInStudio(CUIRect MainView, const CBindSlot &TargetSlot, const std::function<void(const CBindSlot &, const char *)> &OnApplyBind, bool ReadOnly = false);
+	void RenderSettingsBindBlueprintImpl(CUIRect MainView, bool PrewarmOnly, const CBindSlot *pTargetSlot, const std::function<void(const CBindSlot &, const char *)> *pOnApplyBind);
 
 public:
 	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。

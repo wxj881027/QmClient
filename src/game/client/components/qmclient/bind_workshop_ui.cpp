@@ -1528,6 +1528,16 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 // ---------------------------------------------------------------------------
 void CMenus::RenderSettingsBindBlueprint(CUIRect MainView, const bool PrewarmOnly)
 {
+	RenderSettingsBindBlueprintImpl(MainView, PrewarmOnly, nullptr, nullptr);
+}
+
+void CMenus::RenderSettingsBindBlueprintInStudio(CUIRect MainView, const CBindSlot &TargetSlot, const std::function<void(const CBindSlot &, const char *)> &OnApplyBind, const bool ReadOnly)
+{
+	RenderSettingsBindBlueprintImpl(MainView, ReadOnly, &TargetSlot, &OnApplyBind);
+}
+
+void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool PrewarmOnly, const CBindSlot *pTargetSlot, const std::function<void(const CBindSlot &, const char *)> *pOnApplyBind)
+{
 	g_pUi = Ui();
 	g_pTextRender = TextRender();
 	const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();
@@ -1545,6 +1555,11 @@ void CMenus::RenderSettingsBindBlueprint(CUIRect MainView, const bool PrewarmOnl
 	const float ButtonHeight = 26.0f * Scale;
 	(void)HeadlineSize;
 
+	const CBindSlot ActiveSlot = (pTargetSlot != nullptr && pTargetSlot->m_Key > 0 && pTargetSlot->m_Key < KEY_LAST) ? *pTargetSlot : CBindSlot(KEY_H, KeyModifier::NONE);
+	char aTargetKeyBuf[64] = {};
+	GameClient()->m_Binds.GetKeyBindName(ActiveSlot.m_Key, ActiveSlot.m_ModifierMask, aTargetKeyBuf, sizeof(aTargetKeyBuf));
+	const std::string TargetKeyCfg = aTargetKeyBuf[0] != '\0' ? std::string(aTargetKeyBuf) : std::string(BLUEPRINT_KEY_NAME);
+
 	SBlueprintState &State = BlueprintState();
 	ResetButtonCursor(State);
 	const bool Enabled = !ReadOnly && !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
@@ -1561,7 +1576,7 @@ void CMenus::RenderSettingsBindBlueprint(CUIRect MainView, const bool PrewarmOnl
 	const size_t ActiveFlow = Flows.ActiveIndex();
 	CBlueprintGraph &Graph = Flows.Graph(ActiveFlow);
 	const std::string FlowFileName = Flows.FileName(ActiveFlow);
-	const SCompileResult Compile = Graph.Compile(BLUEPRINT_KEY_NAME);
+	const SCompileResult Compile = Graph.Compile(TargetKeyCfg);
 	// 任何会改图的动作之前先记一笔；没有变化的动作不会走到这里。
 	const auto PushUndo = [&Flows]() { Flows.RecordEdit(); };
 	const auto ClearSelection = [&State]() {
@@ -1680,14 +1695,14 @@ void CMenus::RenderSettingsBindBlueprint(CUIRect MainView, const bool PrewarmOnl
 		if(ui_widget::SecondaryButton(Ctx, NextButton(State), Localize("Export cfg"), ExportRect, !Enabled || !Compile.Ok()))
 		{
 			std::string Message;
-			if(WriteCfgBundle(Storage(), Flows.BuildCfg(ActiveFlow, BLUEPRINT_KEY_NAME), Message))
+			if(WriteCfgBundle(Storage(), Flows.BuildCfg(ActiveFlow, TargetKeyCfg), Message))
 				SetStatus(State.m_Status, State.m_StatusTime, Client(), Message.c_str());
 			else
 				SetStatus(State.m_Status, State.m_StatusTime, Client(), Localize("Export failed"));
 		}
 		if(ui_widget::SecondaryButton(Ctx, NextButton(State), Localize("Export all"), ExportAllRect, !Enabled))
 		{
-			const std::vector<SCfgBundle> vBundles = Flows.BuildAllCfg(BLUEPRINT_KEY_NAME);
+			const std::vector<SCfgBundle> vBundles = Flows.BuildAllCfg(TargetKeyCfg);
 			size_t Written = 0;
 			std::string LastMessage;
 			for(const SCfgBundle &Bundle : vBundles)
@@ -2861,7 +2876,10 @@ void CMenus::RenderSettingsBindBlueprint(CUIRect MainView, const bool PrewarmOnl
 	// 唯一主操作：先看输出与校验，再落笔。
 	if(ui_widget::PrimaryButton(Ctx, NextButton(State), Localize("Apply to key"), ApplyRect, !Enabled || !Compile.Ok()))
 	{
-		GameClient()->m_Binds.Bind(KEY_H, Compile.m_Command.c_str(), false, KeyModifier::NONE);
+		if(pOnApplyBind != nullptr && *pOnApplyBind)
+			(*pOnApplyBind)(ActiveSlot, Compile.m_Command.c_str());
+		else
+			GameClient()->m_Binds.Bind(ActiveSlot.m_Key, Compile.m_Command.c_str(), false, ActiveSlot.m_ModifierMask);
 		SetStatus(State.m_Status, State.m_StatusTime, Client(), Localize("Bind applied"));
 	}
 

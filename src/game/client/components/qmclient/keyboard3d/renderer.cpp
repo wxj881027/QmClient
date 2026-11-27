@@ -2,6 +2,7 @@
 
 #include <engine/keys.h>
 #include <engine/storage.h>
+#include <engine/textrender.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,16 @@ namespace qm_keyboard3d
 	void CKeyboard3DRenderer::SetStorage(IStorage *pStorage)
 	{
 		m_pStorage = pStorage;
+	}
+
+	void CKeyboard3DRenderer::SetTextRender(ITextRender *pTextRender)
+	{
+		if(m_pTextRender != pTextRender)
+		{
+			m_pTextRender = pTextRender;
+			m_FontLoadedAttempted = false;
+			m_LastTextFontRevision = 0;
+		}
 	}
 
 	void CKeyboard3DRenderer::StartWorkerIfNeeded()
@@ -110,7 +121,9 @@ namespace qm_keyboard3d
 					Job.m_vFontBytes.size(),
 					Job.m_vFallbackFontBytes.empty() ? nullptr : Job.m_vFallbackFontBytes.data(),
 					Job.m_vFallbackFontBytes.size(),
-					&Job.m_OledInfo);
+					&Job.m_OledInfo,
+					Job.m_FontFaceIndex,
+					Job.m_FallbackFaceIndex);
 			}
 
 			if(Job.m_Gen != m_LatestGen.load(std::memory_order_acquire))
@@ -344,35 +357,66 @@ namespace qm_keyboard3d
 
 	void CKeyboard3DRenderer::EnsureFontsLoaded()
 	{
-		if(!m_FontLoadedAttempted && m_pStorage != nullptr)
+		if(m_pTextRender != nullptr)
+		{
+			const uint64_t Rev = m_pTextRender->GlyphAtlasRevision();
+			if(Rev != m_LastTextFontRevision)
+			{
+				m_LastTextFontRevision = Rev;
+				m_FontLoadedAttempted = false;
+			}
+		}
+		if(!m_FontLoadedAttempted)
 		{
 			m_FontLoadedAttempted = true;
-			const auto LoadFirstAvailable = [this](const char *const *apCandidates, size_t Count, std::vector<uint8_t> &OutBytes) {
-				for(size_t i = 0; i < Count; ++i)
-				{
-					void *pRaw = nullptr;
-					unsigned RawLen = 0;
-					if(m_pStorage->ReadFile(apCandidates[i], IStorage::TYPE_ALL, &pRaw, &RawLen) && pRaw != nullptr && RawLen > 0)
+			std::vector<uint8_t> MainBytes;
+			int MainIdx = 0;
+			std::vector<uint8_t> CjkBytes;
+			int CjkIdx = -1;
+			if(m_pTextRender != nullptr && m_pTextRender->QmCopyActiveFontBytes(MainBytes, MainIdx, CjkBytes, CjkIdx))
+			{
+				m_vAtlasFontBytes = std::move(MainBytes);
+				m_AtlasFontFaceIndex = MainIdx;
+				m_vAtlasFallbackFontBytes = std::move(CjkBytes);
+				m_AtlasFallbackFaceIndex = CjkIdx;
+			}
+			else if(m_pStorage != nullptr)
+			{
+				const auto LoadFirstAvailable = [this](const char *const *apCandidates, size_t Count, std::vector<uint8_t> &OutBytes) {
+					for(size_t i = 0; i < Count; ++i)
 					{
-						const auto *pBytes = static_cast<const uint8_t *>(pRaw);
-						OutBytes.assign(pBytes, pBytes + RawLen);
+						void *pRaw = nullptr;
+						unsigned RawLen = 0;
+						if(m_pStorage->ReadFile(apCandidates[i], IStorage::TYPE_ALL, &pRaw, &RawLen) && pRaw != nullptr && RawLen > 0)
+						{
+							const auto *pBytes = static_cast<const uint8_t *>(pRaw);
+							OutBytes.assign(pBytes, pBytes + RawLen);
+							std::free(pRaw);
+							return;
+						}
 						std::free(pRaw);
-						return;
 					}
-					std::free(pRaw);
+				};
+				if(m_vAtlasFontBytes.empty())
+				{
+					static constexpr const char *s_apFontCandidates[] = {
+						"fonts/Poppins/Poppins-Bold.ttf",
+						"fonts/Inter/Inter_24pt-SemiBold.ttf",
+						"fonts/DejaVuSans.ttf",
+					};
+					LoadFirstAvailable(s_apFontCandidates, std::size(s_apFontCandidates), m_vAtlasFontBytes);
+					m_AtlasFontFaceIndex = 0;
 				}
-			};
-			static constexpr const char *s_apFontCandidates[] = {
-				"fonts/Poppins/Poppins-Bold.ttf",
-				"fonts/Inter/Inter_24pt-SemiBold.ttf",
-				"fonts/DejaVuSans.ttf",
-			};
-			static constexpr const char *s_apFallbackCandidates[] = {
-				"fonts/SourceHanSans.ttc",
-				"fonts/DejaVuSans.ttf",
-			};
-			LoadFirstAvailable(s_apFontCandidates, std::size(s_apFontCandidates), m_vAtlasFontBytes);
-			LoadFirstAvailable(s_apFallbackCandidates, std::size(s_apFallbackCandidates), m_vAtlasFallbackFontBytes);
+				if(m_vAtlasFallbackFontBytes.empty())
+				{
+					static constexpr const char *s_apFallbackCandidates[] = {
+						"fonts/SourceHanSans.ttc",
+						"fonts/DejaVuSans.ttf",
+					};
+					LoadFirstAvailable(s_apFallbackCandidates, std::size(s_apFallbackCandidates), m_vAtlasFallbackFontBytes);
+					m_AtlasFallbackFaceIndex = -1;
+				}
+			}
 		}
 	}
 
@@ -546,10 +590,11 @@ namespace qm_keyboard3d
 			}
 		}
 
+		const bool FontRevisionChanged = (m_pTextRender != nullptr && m_pTextRender->GlyphAtlasRevision() != m_LastTextFontRevision);
 		const bool BindChanged = (m_LastBindRevision != BindRevision);
 		const bool NeedGeometry = m_MeshDirty || m_Geometry.m_ModelId != m_ModelId || m_Geometry.m_FinishId != m_FinishId || m_Geometry.m_LightingPreset != m_LightingPreset || m_Geometry.m_vKeys.empty();
-		const bool NeedAtlas = m_AtlasDirty || BindChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
-		if(m_MeshDirty || m_AtlasDirty || BindChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
+		const bool NeedAtlas = m_AtlasDirty || BindChanged || FontRevisionChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
+		if(m_MeshDirty || m_AtlasDirty || BindChanged || FontRevisionChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
 		{
 			EnsureFontsLoaded();
 			StartWorkerIfNeeded();
@@ -607,7 +652,9 @@ namespace qm_keyboard3d
 			Req.m_BacklightEnabled = m_BacklightEnabled;
 			Req.m_LegendMode = m_LegendMode;
 			Req.m_vFontBytes = m_vAtlasFontBytes;
+			Req.m_FontFaceIndex = m_AtlasFontFaceIndex;
 			Req.m_vFallbackFontBytes = m_vAtlasFallbackFontBytes;
+			Req.m_FallbackFaceIndex = m_AtlasFallbackFaceIndex;
 			Req.m_vKeyBindInfos = std::move(vBindSnapshots);
 			Req.m_aMouseBindInfos = aMouseBindInfos;
 			Req.m_OledInfo = std::move(OledInfo);

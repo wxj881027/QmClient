@@ -22,6 +22,7 @@
 #include <vector>
 
 class IStorage;
+class ITextRender;
 
 namespace qm_keyboard3d
 {
@@ -48,6 +49,7 @@ namespace qm_keyboard3d
 		CKeyboard3DRenderer &operator=(const CKeyboard3DRenderer &) = delete;
 
 		void SetStorage(IStorage *pStorage);
+		void SetTextRender(ITextRender *pTextRender);
 		void Release(IGraphics *pGraphics);
 
 		void SetModel(EKeyboardModelId ModelId);
@@ -117,7 +119,9 @@ namespace qm_keyboard3d
 			bool m_BacklightEnabled = true;
 			ELegendMode m_LegendMode = ELegendMode::STANDARD;
 			std::vector<uint8_t> m_vFontBytes;
+			int m_FontFaceIndex = 0;
 			std::vector<uint8_t> m_vFallbackFontBytes;
+			int m_FallbackFaceIndex = -1;
 			SKeyboardGeometry m_ExistingGeometry;
 			std::vector<SKeyBindVisualInfo> m_vKeyBindInfos;
 			std::array<std::pair<int, SKeyBindVisualInfo>, 7> m_aMouseBindInfos{};
@@ -195,9 +199,13 @@ namespace qm_keyboard3d
 		int m_MouseTopMeshId = -1;
 		uint32_t m_GraphicsResetVersion = 0;
 		IStorage *m_pStorage = nullptr;
+		ITextRender *m_pTextRender = nullptr;
+		uint64_t m_LastTextFontRevision = 0;
 		bool m_FontLoadedAttempted = false;
 		std::vector<uint8_t> m_vAtlasFontBytes;
+		int m_AtlasFontFaceIndex = 0;
 		std::vector<uint8_t> m_vAtlasFallbackFontBytes;
+		int m_AtlasFallbackFaceIndex = -1;
 
 		std::mutex m_WorkerMutex;
 		std::condition_variable m_WorkerCv;

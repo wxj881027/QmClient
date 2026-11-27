@@ -619,6 +619,18 @@ public:
 	// 图集重排或配置字体解析变化时递增；普通上传及保留像素 UV 的扩容不失效。
 	virtual uint64_t GlyphAtlasRevision() const = 0;
 
+	// QmClient: 拷贝当前设置生效的主字体与 CJK 字体内存字节与 face_index，供 3D 键帽保持与设置一致的字体。
+	virtual bool QmCopyActiveFontBytes(
+		std::vector<uint8_t> &OutMainBytes, int &OutMainFaceIndex,
+		std::vector<uint8_t> &OutCjkBytes, int &OutCjkFaceIndex) const
+	{
+		OutMainBytes.clear();
+		OutMainFaceIndex = 0;
+		OutCjkBytes.clear();
+		OutCjkFaceIndex = 0;
+		return false;
+	}
+
 	ColorRGBA DefaultTextColor() const { return ColorRGBA(1, 1, 1, 1); }
 	ColorRGBA DefaultTextOutlineColor() const { return ColorRGBA(0, 0, 0, 0.3f); }
 	ColorRGBA DefaultTextSelectionColor() const { return ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f); }

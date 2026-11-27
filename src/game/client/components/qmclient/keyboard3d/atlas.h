@@ -50,7 +50,9 @@ namespace qm_keyboard3d
 		size_t FontDataSize = 0,
 		const uint8_t *pFallbackFontData = nullptr,
 		size_t FallbackFontDataSize = 0,
-		const SOledDisplayInfo *pOledInfo = nullptr);
+		const SOledDisplayInfo *pOledInfo = nullptr,
+		int MainFaceIndex = 0,
+		int FallbackFaceIndex = -1);
 } // namespace qm_keyboard3d
 
 #endif
