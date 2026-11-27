@@ -26,7 +26,8 @@ namespace qm_keyboard3d
 		int m_BoundKeyCount = 0;
 	};
 
-	// 为键帽与 Pro75 OLED 离线光栅化 RGBA8 像素图集（按物理宽高比等比行打包，最高 4096x2048）。
+	// 为键帽与 Pro75 OLED 离线光栅化 RGBA8 像素图集（按物理宽高比等比行打包）。
+	// CellSize 决定每个 UV 单元的像素密度：384 时图集为 6144x3072，兼顾长文本（bind 提示）锐度与显存占用。
 	// 纯 CPU、零外部文件 I/O（可选传入内存 TTF 字体字节以启用 FreeType 抗锯齿字形），OpenGL 与 Vulkan 共用同一份像素源。
 	struct SKeycapAtlasData
 	{

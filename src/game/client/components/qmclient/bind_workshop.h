@@ -306,15 +306,16 @@ namespace qm_bind_workshop
 	std::vector<SOccupancyEntry> BuildOccupancy(const FGetCommand &GetCommand, const FGetKeyName &GetKeyName);
 
 	// ---- 蓝图：可编译节点集合 ----
-	// 节点尺寸：命令最多 25 个 ASCII 字符，168 宽刚好两行放完，不出现半截单词。
+	// 节点尺寸：命令最多 25 个 ASCII 字符，200 宽可两行放完且留出内边距，
+	// 78 高让标题 + 两行正文都有呼吸空间（旧 168x62 正文只剩一行）。
 	// 分组框是唯一的例外，尺寸跟着内容走，由 GROUP_WIDTH / GROUP_HEIGHT 给默认值。
-	inline constexpr float NODE_WIDTH = 168.0f;
-	inline constexpr float NODE_HEIGHT = 62.0f;
-	inline constexpr float GROUP_WIDTH = 380.0f;
-	inline constexpr float GROUP_HEIGHT = 240.0f;
+	inline constexpr float NODE_WIDTH = 200.0f;
+	inline constexpr float NODE_HEIGHT = 78.0f;
+	inline constexpr float GROUP_WIDTH = 420.0f;
+	inline constexpr float GROUP_HEIGHT = 264.0f;
 	// 分组框拖角时的下限：再小就框不住内容，也不方便再抓住角。
-	inline constexpr float GROUP_MIN_WIDTH = 160.0f;
-	inline constexpr float GROUP_MIN_HEIGHT = 100.0f;
+	inline constexpr float GROUP_MIN_WIDTH = 180.0f;
+	inline constexpr float GROUP_MIN_HEIGHT = 110.0f;
 	// 对齐吸附阈值与连线曲线采样段数。
 	inline constexpr float ALIGN_SNAP_DISTANCE = 7.0f;
 	inline constexpr int EDGE_CURVE_SEGMENTS = 16;

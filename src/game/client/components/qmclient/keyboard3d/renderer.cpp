@@ -116,7 +116,7 @@ namespace qm_keyboard3d
 					Job.m_LegendMode,
 					LookupBind,
 					Out.m_Atlas,
-					256,
+					384,
 					Job.m_vFontBytes.empty() ? nullptr : Job.m_vFontBytes.data(),
 					Job.m_vFontBytes.size(),
 					Job.m_vFallbackFontBytes.empty() ? nullptr : Job.m_vFallbackFontBytes.data(),

@@ -13,6 +13,8 @@
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContainers.h>
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiSurfaceText.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/key_binder.h>
@@ -80,10 +82,8 @@ namespace
 	constexpr int MAX_PRESETS = 64;
 	constexpr int MAX_BLUEPRINT_BUTTONS = 96;
 
-	// 蓝图一次只编译成一条 bind，键名在蓝图页固定为 h（与官方页/工坊页一致）。
+	// 蓝图一次只编译成一条 bind；设置页入口固定写 h，工作室入口传入当前选中键。
 	constexpr const char *BLUEPRINT_KEY_NAME = "h";
-	constexpr float BLUEPRINT_LEFT_WIDTH = 176.0f;
-	constexpr float BLUEPRINT_RIGHT_WIDTH = 300.0f;
 	constexpr size_t MAX_FLOW_TABS = 5;
 
 	// 卡片网格：3 列定宽，行高固定，纵向滚动代替分页。行高来自纯逻辑层的
@@ -1547,13 +1547,13 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	const uint64_t Scope = MakeUiScopeHash("settings_bind_blueprint");
 	const float Gap = ui_token::spacing::MD * Scale;
 	const float Pad = ui_token::spacing::MD * Scale;
-	const float HeadlineSize = ui_token::font::HEADLINE * Scale;
-	const float SmallSize = ui_token::font::SMALL * Scale;
-	const float TipSize = ui_token::font::TIP * Scale;
-	const float SmallLine = SmallSize * 1.45f;
-	const float RowHeight = 22.0f * Scale;
-	const float ButtonHeight = 26.0f * Scale;
-	(void)HeadlineSize;
+	// 蓝图工作区专用字阶：比设置卡片大一档，节点正文/检视器在 1080p 与 4K 下都可读。
+	const float HeadlineSize = ui_token::blueprint::FONT_TITLE * Scale;
+	const float SmallSize = ui_token::blueprint::FONT_SMALL * Scale;
+	const float TipSize = ui_token::blueprint::FONT_TIP * Scale;
+	const float SmallLine = SmallSize * 1.5f;
+	const float RowHeight = std::max(SmallLine + ui_token::spacing::XS * Scale, 26.0f * Scale);
+	const float ButtonHeight = 28.0f * Scale;
 
 	const CBindSlot ActiveSlot = (pTargetSlot != nullptr && pTargetSlot->m_Key > 0 && pTargetSlot->m_Key < KEY_LAST) ? *pTargetSlot : CBindSlot(KEY_H, KeyModifier::NONE);
 	char aTargetKeyBuf[64] = {};
@@ -1577,6 +1577,16 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	CBlueprintGraph &Graph = Flows.Graph(ActiveFlow);
 	const std::string FlowFileName = Flows.FileName(ActiveFlow);
 	const SCompileResult Compile = Graph.Compile(TargetKeyCfg);
+	// 章节标题与行高都跟着新字阶走，避免字号变大后行距反而挤在一起。
+	const float BpSmallSize = SmallSize;
+	const float BpTipSize = TipSize;
+	const float BpLineHeight = SmallLine;
+	// 玻璃表面与 3D 工作室共用同一套解析入口：跟随 qm_ui_color / qm_ui_opacity。
+	const ColorRGBA PanelSurface = ResolveConfiguredInterfaceSurface(0.95f, ui_token::panel::SURFACE_COLOR_SCALE);
+	const ColorRGBA CanvasSurface = ResolveConfiguredInterfaceSurface(0.88f, ui_token::panel::SURFACE_COLOR_SCALE * 0.62f);
+	const ColorRGBA NodeSurface = ResolveConfiguredInterfaceSurface(0.98f, ui_token::panel::SURFACE_COLOR_SCALE * 2.1f);
+	const ColorRGBA GlassBorder = ui_token::bind_studio::BORDER_GLASS;
+	const ColorRGBA GlassBorderHover = ui_token::bind_studio::BORDER_GLASS_HOVER;
 	// 任何会改图的动作之前先记一笔；没有变化的动作不会走到这里。
 	const auto PushUndo = [&Flows]() { Flows.RecordEdit(); };
 	const auto ClearSelection = [&State]() {
@@ -1612,8 +1622,10 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	const std::vector<SCommandSnippet> &vSnippets = CommandSnippets();
 
 	// ---- 工具条：左侧图标签，右侧缩放 / 校验 / 导出。主操作不在工具条。 ----
+	DrawPanel(Toolbar, PanelSurface.WithAlpha(0.55f), ui_token::radius::CARD * Scale, GlassBorder);
 	{
 		CUIRect TabRow = Toolbar;
+		TabRow.VMargin(ui_token::spacing::SM * Scale, &TabRow);
 		// 右侧固定留出校验/导出/缩放那一排，页签从左端排起也不会压过去、抢点击。
 		TabRow.VSplitRight(470.0f * Scale, &TabRow, nullptr);
 		// 标签栏高度对齐按钮，垂直居中。
@@ -1667,6 +1679,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 
 	{
 		CUIRect Tools = Toolbar;
+		Tools.VMargin(ui_token::spacing::SM * Scale, &Tools);
 		Tools.VSplitLeft(Toolbar.w - 470.0f * Scale, nullptr, &Tools);
 		Tools.y += (Tools.h - ButtonHeight) * 0.5f;
 		Tools.h = ButtonHeight;
@@ -1723,43 +1736,45 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		}
 	}
 
-	// ---- 三栏：流程库 / 画布 / 常用逻辑卡片 + 检视器 ----
+	// ---- 三栏：流程库 / 画布 / 检视器（玻璃卡片 + 苹果圆角，与 3D 工作室同一视觉语言） ----
 	CUIRect Library, Canvas, Inspector, Body = BodyArea;
-	Body.VSplitLeft(BLUEPRINT_LEFT_WIDTH * Scale, &Library, &Body);
+	Body.VSplitLeft(ui_token::blueprint::LEFT_WIDTH * Scale, &Library, &Body);
 	Body.VSplitLeft(Gap, nullptr, &Body);
-	Body.VSplitRight(BLUEPRINT_RIGHT_WIDTH * Scale, &Body, &Inspector);
+	Body.VSplitRight(ui_token::blueprint::RIGHT_WIDTH * Scale, &Body, &Inspector);
 	Body.VSplitRight(Gap, &Body, nullptr);
 	Canvas = Body;
 
-	DrawPanel(Library, ui_token::color::SURFACE_HIGHLIGHT, ui_token::radius::BASE * Scale);
-	DrawPanel(Canvas, workshop_color::BLUEPRINT_CANVAS, ui_token::radius::BASE * Scale, ui_token::color::CONTAINER_BORDER);
-	DrawPanel(Inspector, ui_token::color::SURFACE_HIGHLIGHT, ui_token::radius::BASE * Scale);
+	const float CardRadius = ui_token::radius::CARD * Scale;
+	const float PanelInset = ui_token::spacing::MD * Scale;
+	DrawPanel(Library, PanelSurface, CardRadius, GlassBorder);
+	DrawPanel(Canvas, CanvasSurface, CardRadius, GlassBorder);
+	DrawPanel(Inspector, PanelSurface, CardRadius, GlassBorder);
 	// 左栏：流程库。每行一个内置流程，点一下就切过去。
 
 	{
 		CUIRect Inner = Library;
-		Inner.VMargin(ui_token::spacing::MD * Scale, &Inner);
-		Inner.HMargin(ui_token::spacing::MD * Scale, &Inner);
+		Inner.VMargin(PanelInset, &Inner);
+		Inner.HMargin(PanelInset, &Inner);
 		CUIRect Head, Rows = Inner;
-		Rows.HSplitTop(16.0f * Scale, &Head, &Rows);
+		Rows.HSplitTop(18.0f * Scale, &Head, &Rows);
 		Rows.HSplitTop(ui_token::spacing::SM * Scale, nullptr, &Rows);
-		DrawLabel(Head, Localize("Flow library"), TipSize, TEXTALIGN_ML, ui_token::color::TEXT_TIP);
+		DrawLabel(Head, Localize("Flow library"), BpTipSize, TEXTALIGN_ML, ui_token::color::TEXT_TIP);
 
 		const std::vector<SPreset> &vPresets = BuiltinPresets();
 		for(size_t Index = 0; Index < vPresets.size() && Index < 7; ++Index)
 		{
 			CUIRect Row;
-			Rows.HSplitTop(30.0f * Scale, &Row, &Rows);
-			if(Row.h < 30.0f * Scale - 0.5f)
+			Rows.HSplitTop(ui_token::blueprint::LIBRARY_ROW_HEIGHT * Scale, &Row, &Rows);
+			if(Row.h < ui_token::blueprint::LIBRARY_ROW_HEIGHT * Scale - 0.5f)
 				break;
 			Rows.HSplitTop(ui_token::spacing::XS * Scale, nullptr, &Rows);
 			const bool SelectedRow = static_cast<int>(Index) == State.m_LibraryIndex;
 			const bool Hovered = Enabled && Ui()->MouseHovered(&Row);
-			DrawPanel(Row, SelectedRow ? ui_token::color::LIST_ITEM_SELECTED : (Hovered ? ui_token::color::LIST_ITEM_HOVER : ui_token::color::SURFACE_HIGHLIGHT), ui_token::radius::TIGHT * Scale,
-				SelectedRow ? workshop_color::SOFT_BORDER : ColorRGBA());
+			DrawPanel(Row, SelectedRow ? ui_token::color::LIST_ITEM_SELECTED : (Hovered ? ui_token::color::LIST_ITEM_HOVER : ui_token::color::SURFACE_HIGHLIGHT), ui_token::radius::BASE * Scale,
+				SelectedRow ? GlassBorderHover : (Hovered ? GlassBorderHover : ColorRGBA()));
 			CUIRect Text = Row;
-			Text.VMargin(ui_token::spacing::SM * Scale, &Text);
-			DrawLabel(Text, Localize(vPresets[Index].m_pTitle), SmallSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
+			Text.VMargin(ui_token::spacing::MD * Scale, &Text);
+			DrawLabel(Text, Localize(vPresets[Index].m_pTitle), BpSmallSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
 			if(Enabled && Ui()->MouseButtonClicked(0) && Hovered)
 			{
 				PushUndo();
@@ -1774,8 +1789,8 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		}
 
 		CUIRect NewFlow;
-		Rows.HSplitTop(30.0f * Scale, &NewFlow, &Rows);
-		if(ui_widget::SecondaryButton(Ctx, NextButton(State), Localize("New flow"), NewFlow, !Enabled))
+		Rows.HSplitTop(ui_token::blueprint::LIBRARY_ROW_HEIGHT * Scale, &NewFlow, &Rows);
+		if(ui_widget::SecondaryButton(Ctx, NextButton(State), Localize("New flow"), NewFlow, !Enabled, EUiButtonGeometry::CONTROL))
 		{
 			PushUndo();
 			ResetGraphInteraction();
@@ -1792,11 +1807,11 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 
 		// 底部约束说明：蓝图的语义边界，常驻而不是藏进提示。
 		CUIRect Hint;
-		Library.HSplitBottom(46.0f * Scale, nullptr, &Hint);
-		Hint.VMargin(ui_token::spacing::MD * Scale, &Hint);
-		Hint.HMargin(ui_token::spacing::MD * Scale, &Hint);
-		const SWrappedText HintText = WrapText(Localize("No delay: same-frame only"), Hint.w, TipSize, 2);
-		DrawWrapped(Hint, HintText, TipSize, TipSize * 1.5f, TEXTALIGN_ML, ui_token::color::TEXT_TIP, 1.0f);
+		Library.HSplitBottom(52.0f * Scale, nullptr, &Hint);
+		Hint.VMargin(PanelInset, &Hint);
+		Hint.HMargin(PanelInset, &Hint);
+		const SWrappedText HintText = WrapText(Localize("No delay: same-frame only"), Hint.w, BpTipSize, 2);
+		DrawWrapped(Hint, HintText, BpTipSize, BpTipSize * 1.5f, TEXTALIGN_ML, ui_token::color::TEXT_TIP, 1.0f);
 	}
 
 	// ---- 画布坐标换算 ----
@@ -2165,7 +2180,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	Ui()->ClipEnable(&Canvas);
 
 	// 网格：密度随缩放收敛，避免缩小后变成一片噪点。
-	const float GridStep = 24.0f * State.m_Zoom;
+	const float GridStep = ui_token::blueprint::CANVAS_GRID_STEP * State.m_Zoom;
 	if(GridStep >= 10.0f)
 	{
 		std::vector<IGraphics::CLineItem> vGridLines;
@@ -2176,7 +2191,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		if(!vGridLines.empty())
 		{
 			Graphics()->LinesBegin();
-			Graphics()->SetColor(ui_token::color::SURFACE_HIGHLIGHT);
+			Graphics()->SetColor(ui_token::bind_studio::BORDER_GLASS.WithAlpha(0.55f));
 			Graphics()->LinesDraw(vGridLines.data(), vGridLines.size());
 			Graphics()->LinesEnd();
 		}
@@ -2289,11 +2304,11 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		// 分组框：只有一层半透明底和左上角标题，没有命令、没有端口。
 		if(pNode->m_Type == ENodeType::GROUP)
 		{
-			DrawPanel(NodeRect, ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.10f * Alpha), ui_token::radius::BASE * Scale,
+			DrawPanel(NodeRect, ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.10f * Alpha), CardRadius,
 				Selected ? ui_token::color::BORDER_FOCUS : ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.45f));
 			CUIRect Label = NodeRect;
-			Label.HSplitTop(22.0f * Scale, &Label, nullptr);
-			Label.VMargin(ui_token::spacing::SM * Scale, &Label);
+			Label.HSplitTop(26.0f * Scale, &Label, nullptr);
+			Label.VMargin(ui_token::spacing::MD * Scale, &Label);
 			// 右下角改尺寸手柄：常驻一点亮色，指针附近时更亮。
 			const float Handle = 10.0f * Scale;
 			CUIRect HandleRect = {NodeRect.x + NodeRect.w - Handle, NodeRect.y + NodeRect.h - Handle, Handle, Handle};
@@ -2302,28 +2317,28 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 					       PointerCanvasY >= pNode->m_Y + pNode->m_H - ResizeHandleSize / State.m_Zoom;
 			DrawPanel(HandleRect, HandleHot ? ui_token::color::NEUTRAL_WHITE.WithAlpha(0.85f) : ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.55f), 2.0f, ColorRGBA());
 			const char *pTitle = pNode->m_Comment.empty() ? Localize("Group") : pNode->m_Comment.c_str();
-			DrawLabel(Label, pTitle, SmallSize, TEXTALIGN_ML, ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.95f), Alpha);
+			DrawLabel(Label, pTitle, BpSmallSize, TEXTALIGN_ML, ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.95f), Alpha);
 			continue;
 		}
 
-		DrawPanel(NodeRect, ui_token::color::SURFACE_ELEVATED.WithAlpha(0.96f * Alpha), ui_token::radius::BASE * Scale,
-			Selected ? ui_token::color::BORDER_FOCUS : (LinkTarget ? ui_token::color::SUCCESS.WithAlpha(0.90f) : ui_token::color::LIST_ITEM_SELECTED));
+		DrawPanel(NodeRect, NodeSurface.WithAlpha(0.98f * Alpha), CardRadius,
+			Selected ? ui_token::color::BORDER_FOCUS : (LinkTarget ? ui_token::color::SUCCESS.WithAlpha(0.90f) : GlassBorder));
 
 		CUIRect Header = NodeRect, NodeBody;
-		const float HeaderHeight = std::min(NodeRect.h * 0.42f, 24.0f * Scale * State.m_Zoom);
+		const float HeaderHeight = std::min(NodeRect.h * 0.42f, ui_token::blueprint::NODE_HEADER_HEIGHT * Scale * State.m_Zoom);
 		Header.h = HeaderHeight;
 		NodeBody = NodeRect;
 		NodeBody.y += HeaderHeight;
 		NodeBody.h -= HeaderHeight;
 		DrawRoundedSurface(Ui(), Header, ColorRGBA(HeaderColor.r, HeaderColor.g, HeaderColor.b, 0.92f * Alpha), ColorRGBA(),
-			ui_token::radius::BASE * Scale, 0.0f, IGraphics::CORNER_TL | IGraphics::CORNER_TR);
+			CardRadius, 0.0f, IGraphics::CORNER_TL | IGraphics::CORNER_TR);
 		CUIRect HeaderText = Header;
-		HeaderText.VMargin(ui_token::spacing::SM * Scale, &HeaderText);
-		DrawLabel(HeaderText, Localize(NodeTypeLabel(pNode->m_Type)), SmallSize, TEXTALIGN_ML, ui_token::color::TEXT_ON_ACCENT, Alpha);
+		HeaderText.VMargin(ui_token::spacing::MD * Scale, &HeaderText);
+		DrawLabel(HeaderText, Localize(NodeTypeLabel(pNode->m_Type)), BpSmallSize, TEXTALIGN_ML, ui_token::color::TEXT_ON_ACCENT, Alpha);
 
 		CUIRect BodyText = NodeBody;
-		BodyText.VMargin(ui_token::spacing::SM * Scale, &BodyText);
-		BodyText.HMargin(ui_token::spacing::XS * Scale, &BodyText);
+		BodyText.VMargin(ui_token::spacing::MD * Scale, &BodyText);
+		BodyText.HMargin(ui_token::spacing::SM * Scale, &BodyText);
 		const std::string_view Content = pNode->m_Type == ENodeType::NOTE ?
 							 (pNode->m_Comment.empty() ? std::string_view(Localize("(no note)")) : std::string_view(pNode->m_Comment)) :
 							 (pNode->m_Command.empty() ? std::string_view(Localize("(no command)")) : std::string_view(pNode->m_Command));
@@ -2331,14 +2346,15 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		// 因此把备注卡片拖高后下半截会被文字铺满，而不是留一大片空。
 		// 行用完了不补省略号（Ellipsis = false）；真放不下就靠节点裁剪兜住，
 		// 想看全把节点拉高即可，文字绝不会跑到节点外。
-		const int BodyLines = std::max(1, static_cast<int>(std::floor(BodyText.h / SmallLine)));
-		const SWrappedText Wrapped = WrapText(Content, BodyText.w, SmallSize, BodyLines, pNode->m_Type != ENodeType::NOTE);
+		const float NodeBodyLine = BpLineHeight;
+		const int BodyLines = std::max(1, static_cast<int>(std::floor(BodyText.h / NodeBodyLine)));
+		const SWrappedText Wrapped = WrapText(Content, BodyText.w, BpSmallSize, BodyLines, pNode->m_Type != ENodeType::NOTE);
 		Ui()->ClipEnable(&NodeBody);
-		DrawWrapped(BodyText, Wrapped, SmallSize, SmallLine, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY, Alpha);
+		DrawWrapped(BodyText, Wrapped, BpSmallSize, NodeBodyLine, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY, Alpha);
 		Ui()->ClipDisable();
 
 		// 端口：左右各一个圆形接点。悬停/合法目标时放大，明确「这里能落」。
-		const float PortSize = 9.0f * Scale;
+		const float PortSize = ui_token::blueprint::PORT_DIAMETER * Scale;
 		const bool HoverOut = PointerHit.m_NodeId == Id && PointerHit.m_Part == ECanvasPart::OUT_PORT;
 		const bool HoverIn = (PointerHit.m_NodeId == Id && PointerHit.m_Part == ECanvasPart::IN_PORT) || LinkTarget;
 		const float OutPortSize = HoverOut || State.m_LinkFrom == Id ? PortSize + 4.0f * Scale : PortSize;
@@ -2377,11 +2393,11 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	const SCanvasBounds Bounds = GraphBounds(Graph);
 	if(Bounds.m_HasNodes)
 	{
-		const float MapW = 150.0f * Scale;
-		const float MapH = 96.0f * Scale;
-		const float MapPad = 6.0f * Scale;
-		CUIRect Map = {Canvas.x + Canvas.w - MapW - 12.0f * Scale, Canvas.y + Canvas.h - MapH - 12.0f * Scale, MapW, MapH};
-		DrawPanel(Map, workshop_color::PANEL_SURFACE.WithAlpha(0.86f), ui_token::radius::BASE * Scale, ui_token::color::CONTAINER_BORDER);
+		const float MapW = 168.0f * Scale;
+		const float MapH = 108.0f * Scale;
+		const float MapPad = 8.0f * Scale;
+		CUIRect Map = {Canvas.x + Canvas.w - MapW - 14.0f * Scale, Canvas.y + Canvas.h - MapH - 14.0f * Scale, MapW, MapH};
+		DrawPanel(Map, PanelSurface.WithAlpha(0.92f), ui_token::radius::CARD * Scale, GlassBorder);
 		const float Fit = std::min((MapW - 2.0f * MapPad) / std::max(Bounds.Width(), 1.0f),
 			(MapH - 2.0f * MapPad) / std::max(Bounds.Height(), 1.0f));
 		const float OffsetX = Map.x + MapPad + ((MapW - 2.0f * MapPad) - Bounds.Width() * Fit) * 0.5f;
@@ -2425,7 +2441,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	// ---- 节点类型菜单（双击空白处） ----
 	if(State.m_TypeMenuOpen)
 	{
-		DrawPanel(TypeMenuRect, workshop_color::PANEL_SURFACE, ui_token::radius::BASE * Scale, workshop_color::SOFT_BORDER);
+		DrawPanel(TypeMenuRect, PanelSurface, CardRadius, GlassBorderHover);
 		CUIRect Inner = TypeMenuRect;
 		Inner.VMargin(ui_token::spacing::XS * Scale, &Inner);
 		Inner.HMargin(ui_token::spacing::XS * Scale, &Inner);
@@ -2471,7 +2487,7 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 		{
 			const int ContextId = pContext->m_Id;
 			const ENodeType ContextType = pContext->m_Type;
-			DrawPanel(ContextMenuRect, workshop_color::PANEL_SURFACE, ui_token::radius::BASE * Scale, workshop_color::SOFT_BORDER);
+			DrawPanel(ContextMenuRect, PanelSurface, CardRadius, GlassBorderHover);
 			CUIRect Inner = ContextMenuRect;
 			Inner.VMargin(ui_token::spacing::XS * Scale, &Inner);
 			Inner.HMargin(ui_token::spacing::XS * Scale, &Inner);
@@ -2539,8 +2555,8 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 
 	// ---- 右栏上：常用逻辑卡片（点一下就在画布光标处生成节点） ----
 	CUIRect Right = Inspector;
-	Right.VMargin(Pad, &Right);
-	Right.HMargin(Pad, &Right);
+	Right.VMargin(PanelInset, &Right);
+	Right.HMargin(PanelInset, &Right);
 	CUIRect ApplyRect, RightBody = Right;
 	RightBody.HSplitBottom(ButtonHeight, &RightBody, &ApplyRect);
 	RightBody.HSplitBottom(ui_token::spacing::SM * Scale, &RightBody, nullptr);
@@ -2920,18 +2936,18 @@ void CMenus::RenderSettingsBindBlueprintImpl(CUIRect MainView, const bool Prewar
 	{
 		if(Ui()->Input()->KeyPress(KEY_ESCAPE))
 			State.m_HelpOpen = false;
-		DrawPanel(Canvas, workshop_color::BLUEPRINT_CANVAS_DIM, 0.0f, ColorRGBA());
-		const float PanelW = std::min(std::max(380.0f * Scale, Canvas.w * 0.48f), Canvas.w - 24.0f * Scale);
-		const float PanelH = std::min(std::max(300.0f * Scale, Canvas.h * 0.66f), Canvas.h - 24.0f * Scale);
-		CUIRect PanelRect = {Canvas.x + (Canvas.w - PanelW) * 0.5f, Canvas.y + (Canvas.h - PanelH) * 0.5f, PanelW, PanelH};
-		DrawPanel(PanelRect, workshop_color::PANEL_SURFACE, ui_token::radius::BASE * Scale, workshop_color::SOFT_BORDER);
+		DrawPanel(Canvas, CanvasSurface.WithAlpha(0.88f), 0.0f, ColorRGBA());
+		const float HelpW = std::min(std::max(420.0f * Scale, Canvas.w * 0.52f), Canvas.w - 24.0f * Scale);
+		const float HelpH = std::min(std::max(340.0f * Scale, Canvas.h * 0.70f), Canvas.h - 24.0f * Scale);
+		CUIRect PanelRect = {Canvas.x + (Canvas.w - HelpW) * 0.5f, Canvas.y + (Canvas.h - HelpH) * 0.5f, HelpW, HelpH};
+		DrawPanel(PanelRect, PanelSurface, CardRadius, GlassBorderHover);
 		CUIRect Inner = PanelRect;
 		Inner.HMargin(ui_token::spacing::MD * Scale, &Inner);
 		Inner.VMargin(ui_token::spacing::MD * Scale, &Inner);
 
 		CUIRect TitleRow, CloseRect;
-		Inner.HSplitTop(20.0f * Scale, &TitleRow, &Inner);
-		TitleRow.VSplitRight(20.0f * Scale, &TitleRow, &CloseRect);
+		Inner.HSplitTop(22.0f * Scale, &TitleRow, &Inner);
+		TitleRow.VSplitRight(22.0f * Scale, &TitleRow, &CloseRect);
 		DrawLabel(CloseRect, "x", SmallSize, TEXTALIGN_MC, ui_token::color::TEXT_SECONDARY);
 		if(Ui()->DoButtonLogic(NextButton(State), 0, &CloseRect, BUTTONFLAG_LEFT))
 			State.m_HelpOpen = false;

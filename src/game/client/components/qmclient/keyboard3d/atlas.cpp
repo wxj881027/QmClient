@@ -767,7 +767,7 @@ namespace qm_keyboard3d
 		int MainFaceIndex,
 		int FallbackFaceIndex)
 	{
-		const int ClampedCell = std::clamp(CellSize, 32, 256);
+		const int ClampedCell = std::clamp(CellSize, 32, 512);
 		OutAtlas.m_CellWidth = ClampedCell;
 		OutAtlas.m_CellHeight = ClampedCell;
 		OutAtlas.m_Width = ATLAS_COLS * ClampedCell;
@@ -953,11 +953,11 @@ namespace qm_keyboard3d
 					const float HintMaxW = std::max(10.0f, CellWF - PadX * 2.0f - MultiReserveW);
 					if(UseTrueType)
 					{
-						float HintPxH = CellHF * 0.135f;
+						float HintPxH = CellHF * 0.165f;
 						const float W = Font.MeasureWidth(Hint, HintPxH, Aspect);
 						if(W > HintMaxW && W > 1.0f)
-							HintPxH = std::max(8.0f, HintPxH * (HintMaxW / W));
-						Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, PadX, CellHF - CellHF * 0.285f, HintPxH, Aspect, Hint, BoundBarColor, 0.96f);
+							HintPxH = std::max(10.0f, HintPxH * (HintMaxW / W));
+						Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, PadX, CellHF - CellHF * 0.245f, HintPxH, Aspect, Hint, BoundBarColor, 0.96f);
 					}
 					else
 					{

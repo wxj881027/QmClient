@@ -1871,6 +1871,24 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
+// 蓝图节点编排画布（3D Bind 工作室内的第二工作区）：字阶比设置卡片略大一档，
+// 保证节点正文与命令可读；列宽与节点尺寸只在 bind_workshop 里使用。
+namespace ui_token::blueprint
+{
+	inline constexpr float FONT_TITLE = 14.0f;
+	inline constexpr float FONT_BODY = 12.0f;
+	inline constexpr float FONT_SMALL = 11.0f;
+	inline constexpr float FONT_TIP = 10.0f;
+	// 左侧流程库 / 右侧检视器宽度。
+	inline constexpr float LEFT_WIDTH = 188.0f;
+	inline constexpr float RIGHT_WIDTH = 316.0f;
+	// 节点头部高度与端口直径（站点式接点，缩放由画布 zoom 统一承担）。
+	inline constexpr float NODE_HEADER_HEIGHT = 26.0f;
+	inline constexpr float PORT_DIAMETER = 10.0f;
+	inline constexpr float LIBRARY_ROW_HEIGHT = 34.0f;
+	inline constexpr float CANVAS_GRID_STEP = 24.0f;
+} // namespace ui_token::blueprint
+
 // 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
 // 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
 namespace ui_token::bind_studio
