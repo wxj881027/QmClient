@@ -15,7 +15,7 @@ namespace qm_keyboard3d
 		bool m_MultiCommand = false;
 		bool m_Selected = false;
 		bool m_Hovered = false;
-		char m_aBindHint[24] = {};
+		char m_aBindHint[48] = {};
 	};
 
 	// 为 16x8 网格（最多 128 颗键）离线光栅化双色注塑键帽图集 RGBA8 像素数据。
@@ -36,7 +36,9 @@ namespace qm_keyboard3d
 		SKeycapAtlasData &OutAtlas,
 		int CellSize = 128,
 		const uint8_t *pFontData = nullptr,
-		size_t FontDataSize = 0);
+		size_t FontDataSize = 0,
+		const uint8_t *pFallbackFontData = nullptr,
+		size_t FallbackFontDataSize = 0);
 } // namespace qm_keyboard3d
 
 #endif

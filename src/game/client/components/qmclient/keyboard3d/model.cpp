@@ -496,13 +496,14 @@ namespace qm_keyboard3d
 			float PlateY,
 			const ColorRGBA &PlateColor)
 		{
-			EmitBox(vOut, vec3(0.0f, PlateY - 0.0225f, 0.0f), vec3(PlateW, 0.045f, PlateD), ScaleColorRgb(PlateColor, 0.55f), MAT_PLATE);
+			// 底板与上层 AO 网格严格错开 Y 高度（避免透视投影深度缓冲 Z-fighting 闪烁黑斑）。
+			EmitBox(vOut, vec3(0.0f, PlateY - 0.030f, 0.0f), vec3(PlateW, 0.036f, PlateD), ScaleColorRgb(PlateColor, 0.55f), MAT_PLATE);
 
-			constexpr int GridX = 48;
-			constexpr int GridZ = 20;
+			constexpr int GridX = 56;
+			constexpr int GridZ = 24;
 			const float HalfW = PlateW * 0.5f;
 			const float HalfD = PlateD * 0.5f;
-			const float TopY = PlateY + 0.001f;
+			const float TopY = PlateY;
 			const vec3 UpN(0.0f, 1.0f, 0.0f);
 
 			const auto EvalVertexColor = [&](float X, float Z) -> GL_SColor {
@@ -582,8 +583,8 @@ namespace qm_keyboard3d
 
 			constexpr int GridX = 28;
 			constexpr int GridZ = 24;
-			const float DeskHalfW = std::max(14.0f, CaseW * 1.9f);
-			const float DeskHalfD = std::max(11.0f, CaseD * 2.5f);
+			const float DeskHalfW = std::max(28.0f, CaseW * 3.2f);
+			const float DeskHalfD = std::max(24.0f, CaseD * 3.8f);
 			const float DeskY = -0.02f;
 			const vec3 UpN(0.0f, 1.0f, 0.0f);
 
@@ -1216,11 +1217,11 @@ namespace qm_keyboard3d
 		// 0: 影棚桌面与双层软衰减接触阴影
 		AppendStudioDeskMatAndShadow(OutGeometry.m_vDeskVertices, CaseW, TotalDepthWithRest, LightingPreset);
 
-		// 1A: 两段式 CNC 铝合金底壳（内缩悬浮底座）
-		EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.22f, 0.0f), CaseW - 0.10f, CaseD - 0.10f, CaseH * 0.44f, 0.20f, 0.036f, 0.032f, 5, LowerCaseColor, MAT_CNC_CASE);
+		// 1A: 两段式 CNC 铝合金底壳（内缩悬浮底座，严格错开导光环 Y 范围避免共面闪烁）
+		EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.21f, 0.0f), CaseW - 0.10f, CaseD - 0.10f, CaseH * 0.42f, 0.20f, 0.036f, 0.032f, 5, LowerCaseColor, MAT_CNC_CASE);
 
-		// 1B: 亚克力导光环带
-		EmitClosedRoundedPrism(OutGeometry.m_vDiffuserVertices, vec3(0.0f, CaseH * 0.495f, 0.0f), CaseW - 0.03f, CaseD - 0.03f, 0.042f, 0.21f, 0.008f, 0.008f, 4, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER, Palette.m_RainbowPastel && BacklightEnabled);
+		// 1B: 亚克力导光环带（与底壳、上盖留出安全间隙）
+		EmitClosedRoundedPrism(OutGeometry.m_vDiffuserVertices, vec3(0.0f, CaseH * 0.47f, 0.0f), CaseW - 0.03f, CaseD - 0.03f, 0.038f, 0.21f, 0.008f, 0.008f, 4, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER, Palette.m_RainbowPastel && BacklightEnabled);
 
 		// 1C: 一体式无接缝 CNC 上盖边框（内含键区沉孔与倒角）
 		const float BezelDepth = 0.29f;
@@ -1247,10 +1248,10 @@ namespace qm_keyboard3d
 		if(Spec.m_HasBrassWeight)
 		{
 			const float WeightW = std::min(CaseW * 0.44f, 3.2f);
-			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.34f, -CaseD * 0.5f + 0.01f), WeightW, 0.06f, 0.11f, 0.024f, 0.010f, 0.010f, 4, BrassColor, MAT_BRASS);
+			EmitClosedRoundedPrism(OutGeometry.m_vCaseVertices, vec3(0.0f, CaseH * 0.34f, -CaseD * 0.5f - 0.008f), WeightW, 0.056f, 0.11f, 0.024f, 0.010f, 0.010f, 4, BrassColor, MAT_BRASS);
 		}
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f + 0.02f), vec3(0.36f, 0.11f, 0.06f), UsbMetalColor, MAT_CNC_CASE);
-		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f + 0.012f), vec3(0.22f, 0.048f, 0.06f), RubberColor, MAT_MATTE_RUBBER);
+		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f + 0.015f), vec3(0.36f, 0.11f, 0.06f), UsbMetalColor, MAT_CNC_CASE);
+		EmitBox(OutGeometry.m_vCaseVertices, vec3(-CaseW * 0.28f, CaseH * 0.34f, -CaseD * 0.5f - 0.010f), vec3(0.22f, 0.048f, 0.03f), RubberColor, MAT_MATTE_RUBBER);
 
 		// 1G: 单手键盘前方人体工学掌托
 		if(Spec.m_HasWristRest)
@@ -1278,9 +1279,12 @@ namespace qm_keyboard3d
 			const float OledX = OriginX + Spec.m_OledPosWidth.x * KEY_UNIT;
 			const float OledZ = OriginZ + Spec.m_OledPosWidth.y * KEY_UNIT;
 			const float OledW = Spec.m_OledPosWidth.z * KEY_UNIT;
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f, OledZ), vec3(OledW + 0.05f, 0.14f, 0.15f), LowerCaseColor, MAT_CNC_CASE);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.072f, OledZ), vec3(OledW - 0.01f, 0.01f, 0.10f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.18f, CaseH * 0.84f + 0.078f, OledZ), vec3(OledW * 0.46f, 0.008f, 0.022f), ColorFromHexRgb(Palette.m_BoundBarHex), MAT_DIFFUSER);
+			const ColorRGBA AccentCol = ColorFromHexRgb(Palette.m_BoundBarHex);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f, OledZ), vec3(OledW + 0.05f, 0.14f, 0.16f), LowerCaseColor, MAT_CNC_CASE);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.076f, OledZ), vec3(OledW - 0.01f, 0.008f, 0.11f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.14f, CaseH * 0.84f + 0.084f, OledZ - 0.024f), vec3(OledW * 0.56f, 0.004f, 0.016f), AccentCol, MAT_DIFFUSER);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.22f, CaseH * 0.84f + 0.084f, OledZ + 0.016f), vec3(OledW * 0.32f, 0.004f, 0.012f), ColorFromHexRgb(0xe2e8f0), MAT_DIFFUSER);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX + OledW * 0.26f, CaseH * 0.84f + 0.084f, OledZ + 0.016f), vec3(OledW * 0.18f, 0.004f, 0.018f), ScaleColorRgb(AccentCol, 0.85f), MAT_DIFFUSER);
 		}
 
 		// 4 & 5: 机械轴体（独立图层 + 十字轴心）+ 独立模塑键帽 + 单键 RGB 光晕
@@ -1307,8 +1311,8 @@ namespace qm_keyboard3d
 			const float ProfileHeight = KeyDef.m_RowProfile == 1 ? 0.305f : (KeyDef.m_RowProfile == 2 ? 0.265f : (KeyDef.m_RowProfile == 3 ? 0.245f : 0.275f));
 			const float BaseY = CaseH * 0.74f;
 
-			// 单键底灯散射垫（使用 additive 透明混合与独立 uKeyColor[KeyIndex]）
-			AppendRgbHaloOctagon(OutGeometry.m_vRgbHaloVertices, vec3(Wx, CaseH * 0.678f, Wz), KeyDef.m_W * KEY_UNIT * 0.60f, KeyDef.m_H * KEY_UNIT * 0.60f, KeyIndex);
+			// 单键底灯散射垫（高于定位板顶面 6mm，消除任何斜视角深度冲突）
+			AppendRgbHaloOctagon(OutGeometry.m_vRgbHaloVertices, vec3(Wx, CaseH * 0.62f + 0.0285f, Wz), KeyDef.m_W * KEY_UNIT * 0.60f, KeyDef.m_H * KEY_UNIT * 0.60f, KeyIndex);
 
 			const int AtlasCol = KeyIndex % ATLAS_COLS;
 			const int AtlasRow = KeyIndex / ATLAS_COLS;

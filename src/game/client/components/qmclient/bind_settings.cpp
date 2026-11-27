@@ -1320,9 +1320,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const float WheelDelta = g_PendingBindWheelDelta;
 	g_PendingBindWheelDelta = 0.0f;
 
+	const bool RightMouseDown = Ui()->MouseButton(1) != 0;
 	const auto Interaction = g_BindKeyboard3DRenderer.HandlePointer(
 		Screen, Ui()->MouseX(), Ui()->MouseY(),
-		MouseDown, MousePressed, MouseReleased, WheelDelta, CanInteract3D);
+		MouseDown, MousePressed, MouseReleased, WheelDelta, CanInteract3D, RightMouseDown);
 	if(Interaction.m_KeyClicked && Interaction.m_ClickedDdnetKey != KEY_UNKNOWN)
 	{
 		State.m_Selected = CBindSlot(Interaction.m_ClickedDdnetKey, State.m_ModifierMask);
@@ -1348,7 +1349,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				Info.m_Bound = true;
 				Info.m_MultiCommand = Split.m_vCommands.size() > 1;
 				if(!Split.m_vCommands.empty())
+				{
 					str_copy(Info.m_aBindHint, Split.m_vCommands[0].c_str());
+					str_utf8_fix_truncation(Info.m_aBindHint);
+				}
 			}
 			Info.m_Selected = (State.m_Selected.m_Key == Placement.m_DdnetKey);
 		}
@@ -1494,16 +1498,15 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			}
 			GameClient()->m_Tooltips.DoToolTip(&s_HeaderBacklightButton, &BacklightBtnRect, BacklightOn ? Localize("Backlight: On") : Localize("Backlight: Off"));
 
-			Inner.VSplitRight(std::min(108.0f * Scale, std::max(54.0f * Scale, Inner.w)), &Inner, &LegendSegRect);
+			Inner.VSplitRight(std::min(126.0f * Scale, std::max(60.0f * Scale, Inner.w)), &Inner, &LegendSegRect);
 			static CButtonContainer s_aLegendBtns[3];
-			const char *apShort[3] = {"Std", "Cfg", "Min"};
-			const char *apFull[3] = {
-				qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::STANDARD),
-				qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::DDNET_CFG),
-				qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::COMPACT),
+			const char *apLegendLabels[3] = {
+				Localize(qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::STANDARD)),
+				Localize(qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::DDNET_CFG)),
+				Localize(qm_keyboard3d::LegendModeLabel(qm_keyboard3d::ELegendMode::COMPACT)),
 			};
 			const int CurLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
-			const int NextLegend = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLegendBtns, apShort, apFull, 3, CurLegend, LegendSegRect, SmallSize, Scale, TopProgress);
+			const int NextLegend = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLegendBtns, apLegendLabels, apLegendLabels, 3, CurLegend, LegendSegRect, SmallSize, Scale, TopProgress);
 			if(NextLegend >= 0 && NextLegend < 3 && NextLegend != CurLegend)
 				g_BindKeyboard3DRenderer.SetLegendMode(static_cast<qm_keyboard3d::ELegendMode>(NextLegend));
 		}
@@ -1526,11 +1529,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 
 		if(BottomProgress < 0.35f)
 		{
-			static const char *s_apCamShort[4] = {"Iso", "Top", "Front", "Side"};
-			static const char *s_apLightShort[4] = {"Studio", "Dark", "Warm", "Day"};
-			static const char *s_apRgbShort[qm_keyboard3d::NUM_RGB_PRESETS] = {"Cyber", "Wave", "Heat", "Pure"};
-			const int CamIdx = std::clamp(static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset()), 0, 3);
-			const int LightIdx = std::clamp(static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset()), 0, 3);
+			const auto CurCamId = g_BindKeyboard3DRenderer.CameraPreset();
+			const auto CurLightId = g_BindKeyboard3DRenderer.LightingPreset();
 			const int RgbIdx = std::clamp(g_SelectedRgbPreset, 0, qm_keyboard3d::NUM_RGB_PRESETS - 1);
 
 			CUIRect ExpandChevron, SwatchDot, SummaryLabel;
@@ -1543,7 +1543,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 
 			char aDockSummary[128];
 			str_format(aDockSummary, sizeof(aDockSummary), "%s · %s · %s · %s",
-				CurModelSpec.m_pShortLabel, s_apCamShort[CamIdx], s_apLightShort[LightIdx], s_apRgbShort[RgbIdx]);
+				Localize(CurModelSpec.m_pShortLabel),
+				Localize(qm_keyboard3d::CameraPresetSpec(CurCamId).m_pLabel),
+				Localize(qm_keyboard3d::StudioPresetSpec(CurLightId).m_pLabel),
+				Localize(qm_keyboard3d::RgbPresetLabel(RgbIdx)));
 			SLabelProperties Props;
 			Props.m_MaxWidth = std::max(1.0f, SummaryLabel.w);
 			Props.m_EllipsisAtEnd = true;
@@ -1575,12 +1578,12 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			{
 				static CButtonContainer s_aModelBtns[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)];
 				const char *apModelShort[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pShortLabel,
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::NUMPAD_21).m_pShortLabel,
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104).m_pShortLabel,
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::COMPACT_60).m_pShortLabel,
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pShortLabel,
-					qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pShortLabel,
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pShortLabel),
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::NUMPAD_21).m_pShortLabel),
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::FULL_104).m_pShortLabel),
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::COMPACT_60).m_pShortLabel),
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::TKL_80).m_pShortLabel),
+					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::KEYPAD_LEFT).m_pShortLabel),
 				};
 				const char *apModelFull[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
 					Localize(qm_keyboard3d::BuildKeyboardModelSpec(qm_keyboard3d::EKeyboardModelId::PRO_75).m_pLabel),
@@ -1646,42 +1649,39 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			RgbStrip.VSplitLeft(ChipGap, nullptr, &RgbStrip);
 			{
 				static CButtonContainer s_aCamBtns[4];
-				const char *apCamShort[4] = {"Iso", "Top", "Front", "Side"};
-				const char *apCamFull[4] = {
-					qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::ISOMETRIC).m_pLabel,
-					qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::TOP).m_pLabel,
-					qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::FRONT).m_pLabel,
-					qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::SIDE).m_pLabel,
+				const char *apCamLabels[4] = {
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::ISOMETRIC).m_pLabel),
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::TOP).m_pLabel),
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::FRONT).m_pLabel),
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::SIDE).m_pLabel),
 				};
 				const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
-				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamShort, apCamFull, 4, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
+				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamLabels, apCamLabels, 4, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
 				if(NextCam >= 0 && NextCam < 4)
 					g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
 			}
 			{
 				static CButtonContainer s_aLightBtns[4];
-				const char *apLightShort[4] = {"Studio", "Dark", "Warm", "Day"};
-				const char *apLightFull[4] = {
-					qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::STUDIO).m_pLabel,
-					qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::DRAMATIC).m_pLabel,
-					qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::WARM_DESK).m_pLabel,
-					qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::SOFT_DAY).m_pLabel,
+				const char *apLightLabels[4] = {
+					Localize(qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::STUDIO).m_pLabel),
+					Localize(qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::DRAMATIC).m_pLabel),
+					Localize(qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::WARM_DESK).m_pLabel),
+					Localize(qm_keyboard3d::StudioPresetSpec(qm_keyboard3d::EStudioPresetId::SOFT_DAY).m_pLabel),
 				};
 				const int CurLight = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
-				const int NextLight = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLightBtns, apLightShort, apLightFull, 4, CurLight, LightStrip, MicroSize, Scale, BottomProgress);
+				const int NextLight = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLightBtns, apLightLabels, apLightLabels, 4, CurLight, LightStrip, MicroSize, Scale, BottomProgress);
 				if(NextLight >= 0 && NextLight < 4 && NextLight != CurLight)
 					g_BindKeyboard3DRenderer.SetLightingPreset(static_cast<qm_keyboard3d::EStudioPresetId>(NextLight));
 			}
 			{
 				static CButtonContainer s_aRgbBtns[qm_keyboard3d::NUM_RGB_PRESETS];
-				const char *apRgbShort[qm_keyboard3d::NUM_RGB_PRESETS] = {"Cyber", "Wave", "Heat", "Pure"};
-				const char *apRgbFull[qm_keyboard3d::NUM_RGB_PRESETS] = {
-					qm_keyboard3d::RgbPresetLabel(0),
-					qm_keyboard3d::RgbPresetLabel(1),
-					qm_keyboard3d::RgbPresetLabel(2),
-					qm_keyboard3d::RgbPresetLabel(3),
+				const char *apRgbLabels[qm_keyboard3d::NUM_RGB_PRESETS] = {
+					Localize(qm_keyboard3d::RgbPresetLabel(0)),
+					Localize(qm_keyboard3d::RgbPresetLabel(1)),
+					Localize(qm_keyboard3d::RgbPresetLabel(2)),
+					Localize(qm_keyboard3d::RgbPresetLabel(3)),
 				};
-				const int NextRgb = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aRgbBtns, apRgbShort, apRgbFull, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, MicroSize, Scale, BottomProgress);
+				const int NextRgb = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aRgbBtns, apRgbLabels, apRgbLabels, qm_keyboard3d::NUM_RGB_PRESETS, g_SelectedRgbPreset, RgbStrip, MicroSize, Scale, BottomProgress);
 				if(NextRgb >= 0 && NextRgb < qm_keyboard3d::NUM_RGB_PRESETS && NextRgb != g_SelectedRgbPreset)
 				{
 					g_SelectedRgbPreset = NextRgb;
@@ -1717,7 +1717,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		KeyProps.m_MaxWidth = std::max(1.0f, KeyGlyph.w - 4.0f * Scale);
 		KeyProps.m_EllipsisAtEnd = true;
 		TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(Layout.m_CollapsedTabAlpha));
-		Ui()->DoLabel(&KeyGlyph, aShortKey[0] != '\0' ? aShortKey : "Bind", MicroSize, TEXTALIGN_MC, KeyProps);
+		Ui()->DoLabel(&KeyGlyph, aShortKey[0] != '\0' ? aShortKey : Localize("Bind"), MicroSize, TEXTALIGN_MC, KeyProps);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
 		static CButtonContainer s_EdgeTabBtn;

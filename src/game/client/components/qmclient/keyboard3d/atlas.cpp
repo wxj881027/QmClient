@@ -1,5 +1,7 @@
 #include "atlas.h"
 
+#include <base/str.h>
+
 #include <engine/keys.h>
 
 #include <ft2build.h>
@@ -290,7 +292,11 @@ namespace qm_keyboard3d
 		class CKeycapFontRasterizer
 		{
 		public:
-			CKeycapFontRasterizer(const uint8_t *pFontData, size_t FontDataSize)
+			CKeycapFontRasterizer(
+				const uint8_t *pFontData,
+				size_t FontDataSize,
+				const uint8_t *pFallbackFontData,
+				size_t FallbackFontDataSize)
 			{
 				if(pFontData == nullptr || FontDataSize == 0)
 					return;
@@ -307,10 +313,20 @@ namespace qm_keyboard3d
 					return;
 				}
 				FT_Select_Charmap(m_Face, FT_ENCODING_UNICODE);
+
+				if(pFallbackFontData != nullptr && FallbackFontDataSize > 0)
+				{
+					if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), 0, &m_FallbackFace) == 0)
+						FT_Select_Charmap(m_FallbackFace, FT_ENCODING_UNICODE);
+					else
+						m_FallbackFace = nullptr;
+				}
 			}
 
 			~CKeycapFontRasterizer()
 			{
+				if(m_FallbackFace != nullptr)
+					FT_Done_Face(m_FallbackFace);
 				if(m_Face != nullptr)
 					FT_Done_Face(m_Face);
 				if(m_Library != nullptr)
@@ -324,14 +340,23 @@ namespace qm_keyboard3d
 				if(!IsReady() || Text.empty())
 					return 0.0f;
 				const FT_UInt PxH = static_cast<FT_UInt>(std::max(6.0f, std::round(PixelH)));
-				const FT_UInt PxW = static_cast<FT_UInt>(std::max(4.0f, std::round(PixelH / std::max(0.75f, Aspect))));
-				if(FT_Set_Pixel_Sizes(m_Face, PxW, PxH) != 0)
+				if(!PrepareFace(m_Face, PxH, Aspect))
 					return 0.0f;
+				if(m_FallbackFace != nullptr)
+					PrepareFace(m_FallbackFace, PxH, Aspect);
+
 				float TotalW = 0.0f;
-				for(unsigned char Ch : Text)
+				const char *pCursor = Text.c_str();
+				while(*pCursor != '\0')
 				{
-					if(FT_Load_Char(m_Face, static_cast<FT_ULong>(Ch), FT_LOAD_DEFAULT) == 0)
-						TotalW += static_cast<float>(m_Face->glyph->advance.x) / 64.0f;
+					const int Cp = str_utf8_decode(&pCursor);
+					if(Cp == 0)
+						break;
+					if(Cp < 0)
+						continue;
+					FT_Face Face = ResolveFace(static_cast<FT_ULong>(Cp));
+					if(FT_Load_Char(Face, static_cast<FT_ULong>(Cp), FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0)
+						TotalW += static_cast<float>(Face->glyph->advance.x) / 64.0f;
 				}
 				return TotalW;
 			}
@@ -354,20 +379,28 @@ namespace qm_keyboard3d
 				if(!IsReady() || Text.empty())
 					return;
 				const FT_UInt PxH = static_cast<FT_UInt>(std::max(6.0f, std::round(PixelH)));
-				const FT_UInt PxW = static_cast<FT_UInt>(std::max(4.0f, std::round(PixelH / std::max(0.75f, Aspect))));
-				if(FT_Set_Pixel_Sizes(m_Face, PxW, PxH) != 0)
+				if(!PrepareFace(m_Face, PxH, Aspect))
 					return;
+				if(m_FallbackFace != nullptr)
+					PrepareFace(m_FallbackFace, PxH, Aspect);
 
 				const float TotalW = MeasureWidth(Text, PixelH, Aspect);
 				float PenX = AlignRight ? (OriginX - TotalW) : OriginX;
 				const float Ascender = static_cast<float>(m_Face->size->metrics.ascender) / 64.0f;
 				const float BaselineY = OriginY + Ascender * 0.86f;
 
-				for(unsigned char Ch : Text)
+				const char *pCursor = Text.c_str();
+				while(*pCursor != '\0')
 				{
-					if(FT_Load_Char(m_Face, static_cast<FT_ULong>(Ch), FT_LOAD_RENDER | FT_LOAD_TARGET_NORMAL) != 0)
+					const int Cp = str_utf8_decode(&pCursor);
+					if(Cp == 0)
+						break;
+					if(Cp < 0)
 						continue;
-					const FT_GlyphSlot Slot = m_Face->glyph;
+					FT_Face Face = ResolveFace(static_cast<FT_ULong>(Cp));
+					if(FT_Load_Char(Face, static_cast<FT_ULong>(Cp), FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT) != 0)
+						continue;
+					const FT_GlyphSlot Slot = Face->glyph;
 					const FT_Bitmap &Bmp = Slot->bitmap;
 					const int DrawX0 = static_cast<int>(std::round(PenX)) + Slot->bitmap_left;
 					const int DrawY0 = static_cast<int>(std::round(BaselineY)) - Slot->bitmap_top;
@@ -394,8 +427,35 @@ namespace qm_keyboard3d
 			}
 
 		private:
+			bool PrepareFace(FT_Face Face, FT_UInt PxH, float Aspect) const
+			{
+				if(Face == nullptr)
+					return false;
+				if(FT_Set_Pixel_Sizes(Face, 0, PxH) != 0)
+					return false;
+				// 用矢量仿射变换做非均匀宽键水平压缩，避免整数字号 PxW >= 4 下限把空格键字符压糊。
+				const double ScaleX = 1.0 / std::max(0.75, static_cast<double>(Aspect));
+				FT_Matrix Mat{};
+				Mat.xx = static_cast<FT_Fixed>(std::round(ScaleX * 65536.0));
+				Mat.xy = 0;
+				Mat.yx = 0;
+				Mat.yy = 65536;
+				FT_Set_Transform(Face, &Mat, nullptr);
+				return true;
+			}
+
+			FT_Face ResolveFace(FT_ULong Codepoint) const
+			{
+				if(FT_Get_Char_Index(m_Face, Codepoint) != 0)
+					return m_Face;
+				if(m_FallbackFace != nullptr && FT_Get_Char_Index(m_FallbackFace, Codepoint) != 0)
+					return m_FallbackFace;
+				return m_Face;
+			}
+
 			FT_Library m_Library = nullptr;
 			FT_Face m_Face = nullptr;
+			FT_Face m_FallbackFace = nullptr;
 		};
 
 		std::string ResolveCfgName(const SKeyPlacement &Placement)
@@ -555,10 +615,27 @@ namespace qm_keyboard3d
 			if(pHint == nullptr || pHint[0] == '\0')
 				return {};
 			const char *pStart = pHint[0] == '+' ? (pHint + 1) : pHint;
-			const size_t MaxLen = KeyW >= 1.5f ? 12u : 7u;
-			std::string Clean(pStart);
-			if(Clean.size() > MaxLen)
-				Clean.resize(MaxLen);
+			const float MaxCols = KeyW >= 4.0f ? 22.0f : (KeyW >= 1.5f ? 12.0f : 7.5f);
+
+			std::string Clean;
+			float UsedCols = 0.0f;
+			const char *pCur = pStart;
+			while(*pCur != '\0')
+			{
+				const char *pPrev = pCur;
+				const int Cp = str_utf8_decode(&pCur);
+				if(Cp == 0)
+					break;
+				if(Cp < 0)
+					break;
+				const float CharCols = Cp >= 0x1100 ? 1.85f : 1.0f;
+				if(!Clean.empty() && UsedCols + CharCols > MaxCols)
+					break;
+				Clean.append(pPrev, static_cast<size_t>(pCur - pPrev));
+				UsedCols += CharCols;
+			}
+			while(!Clean.empty() && Clean.back() == ' ')
+				Clean.pop_back();
 			return Clean;
 		}
 	} // namespace
@@ -570,9 +647,11 @@ namespace qm_keyboard3d
 		SKeycapAtlasData &OutAtlas,
 		int CellSize,
 		const uint8_t *pFontData,
-		size_t FontDataSize)
+		size_t FontDataSize,
+		const uint8_t *pFallbackFontData,
+		size_t FallbackFontDataSize)
 	{
-		const int ClampedCell = std::clamp(CellSize, 32, 192);
+		const int ClampedCell = std::clamp(CellSize, 32, 256);
 		OutAtlas.m_CellWidth = ClampedCell;
 		OutAtlas.m_CellHeight = ClampedCell;
 		OutAtlas.m_Width = ATLAS_COLS * ClampedCell;
@@ -583,7 +662,7 @@ namespace qm_keyboard3d
 		const ColorRGBA BoundBarColor = ColorFromHexRgb(Palette.m_BoundBarHex);
 		const ColorRGBA SelectedRimColor = ColorFromHexRgb(0xf59e0b);
 
-		CKeycapFontRasterizer Font(pFontData, FontDataSize);
+		CKeycapFontRasterizer Font(pFontData, FontDataSize, pFallbackFontData, FallbackFontDataSize);
 		const bool UseTrueType = Font.IsReady();
 
 		for(const SKeyPlacement &Placement : Geometry.m_vKeys)
@@ -621,7 +700,7 @@ namespace qm_keyboard3d
 			const float Aspect = std::max(0.75f, Placement.m_TopWidth / std::max(0.16f, Placement.m_TopDepth));
 			const float CellF = static_cast<float>(ClampedCell);
 			const float PadY = CellF * 0.15f;
-			const float PadX = PadY / Aspect;
+			const float PadX = std::max(CellF * 0.024f, PadY / Aspect);
 			const float BarThickness = std::max(2.5f, CellF * 0.038f);
 
 			// 选中态琥珀描边框或已绑定底部状态灯条

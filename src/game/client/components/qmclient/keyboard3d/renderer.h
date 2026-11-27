@@ -71,7 +71,8 @@ namespace qm_keyboard3d
 			bool MousePressed,
 			bool MouseReleased,
 			float WheelDelta,
-			bool AllowInput);
+			bool AllowInput,
+			bool RightMouseDown = false);
 
 		void Render(
 			IGraphics *pGraphics,
@@ -135,6 +136,7 @@ namespace qm_keyboard3d
 		IStorage *m_pStorage = nullptr;
 		bool m_FontLoadedAttempted = false;
 		std::vector<uint8_t> m_vAtlasFontBytes;
+		std::vector<uint8_t> m_vAtlasFallbackFontBytes;
 
 		bool m_CameraInitialized = false;
 		float m_CamYaw = 0.48f;
@@ -151,6 +153,7 @@ namespace qm_keyboard3d
 
 		bool m_PointerDownInside = false;
 		bool m_DraggingOrbit = false;
+		bool m_DraggingPan = false;
 		float m_DragStartX = 0.0f;
 		float m_DragStartY = 0.0f;
 		float m_LastMouseX = 0.0f;

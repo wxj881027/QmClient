@@ -152,3 +152,78 @@ TEST(Keyboard3DModelTest, Pro75CasePaddingScalesByKeyUnitAndSeparatesPbrMaterial
 	for(const auto &V : Geom.m_vDeskVertices)
 		EXPECT_FLOAT_EQ(V.m_KeyIndex, qm_keyboard3d::MAT_DESK_MAT);
 }
+
+TEST(Keyboard3DModelTest, SwitchPlateLayersAreSeparatedToPreventZFighting)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::FULL_104, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+
+	std::vector<float> vUniqueUpYs;
+	for(const auto &V : Geom.m_vPlateVertices)
+	{
+		if(V.m_Normal.y <= 0.9f)
+			continue;
+		const bool Seen = std::any_of(vUniqueUpYs.begin(), vUniqueUpYs.end(), [&](float Existing) {
+			return std::abs(Existing - V.m_Pos.y) < 1e-4f;
+		});
+		if(!Seen)
+			vUniqueUpYs.push_back(V.m_Pos.y);
+	}
+	ASSERT_GE(vUniqueUpYs.size(), 2u);
+	std::sort(vUniqueUpYs.begin(), vUniqueUpYs.end());
+	for(size_t i = 1; i < vUniqueUpYs.size(); ++i)
+	{
+		EXPECT_GE(vUniqueUpYs[i] - vUniqueUpYs[i - 1], 0.01f);
+	}
+
+	const float PlateTopY = vUniqueUpYs.back();
+	ASSERT_FALSE(Geom.m_vRgbHaloVertices.empty());
+	for(const auto &HaloV : Geom.m_vRgbHaloVertices)
+	{
+		EXPECT_GT(HaloV.m_Pos.y, PlateTopY + 0.003f);
+	}
+}
+
+TEST(Keyboard3DModelTest, KeycapAtlasSupports256CellAndSafeUtf8BindHints)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::SAKURA_DOLL, true, Geom);
+
+	qm_keyboard3d::SKeycapAtlasData CleanAtlas;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &Key) {
+			qm_keyboard3d::SKeyBindVisualInfo Info{};
+			if(Key.m_DdnetKey == KEY_9 || Key.m_DdnetKey == KEY_SPACE)
+			{
+				Info.m_Bound = true;
+				str_copy(Info.m_aBindHint, "echo ", sizeof(Info.m_aBindHint));
+			}
+			return Info;
+		},
+		CleanAtlas,
+		256);
+
+	ASSERT_EQ(CleanAtlas.m_Width, qm_keyboard3d::ATLAS_COLS * 256);
+	ASSERT_EQ(CleanAtlas.m_Height, qm_keyboard3d::ATLAS_ROWS * 256);
+
+	qm_keyboard3d::SKeycapAtlasData BrokenTailAtlas;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &Key) {
+			qm_keyboard3d::SKeyBindVisualInfo Info{};
+			if(Key.m_DdnetKey == KEY_9 || Key.m_DdnetKey == KEY_SPACE)
+			{
+				Info.m_Bound = true;
+				// 构造末尾被半截截断的多字节 UTF-8（0xE4 0xB8），FormatBindHint 应安全忽略残余字节而不乱码输出
+				std::memcpy(Info.m_aBindHint, "echo \xE4\xB8", 8);
+			}
+			return Info;
+		},
+		BrokenTailAtlas,
+		256);
+
+	EXPECT_EQ(BrokenTailAtlas.m_vRgba, CleanAtlas.m_vRgba);
+}

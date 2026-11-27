@@ -42,26 +42,27 @@ vec3 AcesFilm(vec3 x)
 	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
-vec3 StudioSoftboxReflect(vec3 N, vec3 V, float Roughness, vec3 F0)
+vec3 StudioSoftboxReflect(vec3 N, vec3 V, float Roughness, vec3 F0, vec3 SkyCol, vec3 GroundCol)
 {
 	vec3 R = reflect(-V, N);
 	float NdotV = max(dot(N, V), 0.001);
 	vec3 Fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
 
-	// 影棚顶部柔光箱 + 左冷轮廓灯 + 右前补光灯带（还原商业产品摄影金属高光带）
+	// 影棚顶部柔光箱 + 左冷轮廓灯 + 右前补光灯带 + 天地环境反射（近似 Keyboards-main PMREM 商业灯棚）
 	vec3 TopSoftbox = normalize(vec3(0.0, 1.0, -0.12));
 	vec3 FrontStrip = normalize(vec3(0.15, 0.48, 0.86));
 	vec3 LeftRim = normalize(vec3(-0.72, 0.46, -0.52));
 
-	float SharpExp = mix(128.0, 14.0, clamp(Roughness, 0.05, 1.0));
-	float SoftExp = mix(28.0, 5.0, clamp(Roughness, 0.05, 1.0));
+	float SharpExp = mix(72.0, 12.0, clamp(Roughness, 0.05, 1.0));
+	float SoftExp = mix(24.0, 5.0, clamp(Roughness, 0.05, 1.0));
 
 	float SpecTop = pow(max(dot(R, TopSoftbox), 0.0), SoftExp) * 0.42;
-	float SpecFront = pow(max(dot(R, FrontStrip), 0.0), SharpExp) * 0.55;
-	float SpecRim = pow(max(dot(R, LeftRim), 0.0), SharpExp * 0.7) * 0.48;
+	float SpecFront = pow(max(dot(R, FrontStrip), 0.0), SharpExp) * 0.52;
+	float SpecRim = pow(max(dot(R, LeftRim), 0.0), SharpExp * 0.7) * 0.46;
 
-	vec3 EnvColor = vec3(1.0, 0.97, 0.94) * (SpecTop + SpecFront) + vec3(0.62, 0.78, 1.0) * SpecRim;
-	return Fresnel * EnvColor * (1.15 - Roughness * 0.75);
+	vec3 EnvAmbient = mix(GroundCol, SkyCol, clamp(R.y * 0.5 + 0.5, 0.0, 1.0)) * 0.36;
+	vec3 EnvColor = EnvAmbient + vec3(1.0, 0.97, 0.94) * (SpecTop + SpecFront) + vec3(0.62, 0.78, 1.0) * SpecRim;
+	return Fresnel * EnvColor * (1.18 - Roughness * 0.72);
 }
 
 void main()
@@ -127,9 +128,22 @@ void main()
 		Metalness = 0.0;
 		Roughness = 0.96;
 	}
+	else if(vKeyIndex >= 0) // 磨砂 PBT 键帽微纹理（低频平滑微扰，零走样）
+	{
+		float Grain = sin(vWorldPos.x * 95.0 + vWorldPos.z * 67.0) * sin(vWorldPos.z * 113.0 - vWorldPos.x * 59.0);
+		Roughness = clamp(Roughness + Grain * 0.035, 0.45, 0.72);
+	}
+
+	// CNC 拉丝金属横纹与微粗糙度变化（复刻 Keyboards-main 金属拉丝触感）
+	if(vKeyIndex == -1 || vKeyIndex == -2 || vKeyIndex == -5)
+	{
+		float Brush = sin(vWorldPos.z * 180.0 + sin(vWorldPos.x * 9.0) * 1.6) * 0.5 + 0.5;
+		Roughness = clamp(Roughness + (Brush - 0.5) * 0.045, 0.14, 0.42);
+		Albedo *= (0.98 + Brush * 0.04);
+	}
 
 	vec3 F0 = mix(vec3(0.04), Albedo, Metalness);
-	vec3 DiffuseAlbedo = Albedo * (1.0 - Metalness * 0.78);
+	vec3 DiffuseAlbedo = Albedo * (1.0 - Metalness * 0.88);
 
 	float NdotL = max(dot(N, L), 0.0);
 	vec3 RimDir = normalize(vec3(-0.72, 0.45, -0.52));
@@ -144,7 +158,7 @@ void main()
 	float SpecNorm = (SpecExp + 8.0) * 0.032;
 	float NdotH = max(dot(N, H), 0.0);
 	vec3 DirectSpec = F0 * (pow(NdotH, SpecExp) * SpecNorm * NdotL) * gView.uLightColor_HoverKey.xyz;
-	vec3 StudioSpec = StudioSoftboxReflect(N, V, Roughness, F0);
+	vec3 StudioSpec = StudioSoftboxReflect(N, V, Roughness, F0, gView.uSkyColor_SelectedKey.xyz, gView.uGroundColor_Pad.xyz);
 	if(vKeyIndex == -6)
 	{
 		DirectSpec = vec3(0.0);

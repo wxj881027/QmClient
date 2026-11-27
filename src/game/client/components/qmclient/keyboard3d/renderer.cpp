@@ -236,24 +236,32 @@ namespace qm_keyboard3d
 		if(!m_FontLoadedAttempted && m_pStorage != nullptr)
 		{
 			m_FontLoadedAttempted = true;
+			const auto LoadFirstAvailable = [this](const char *const *apCandidates, size_t Count, std::vector<uint8_t> &OutBytes) {
+				for(size_t i = 0; i < Count; ++i)
+				{
+					void *pRaw = nullptr;
+					unsigned RawLen = 0;
+					if(m_pStorage->ReadFile(apCandidates[i], IStorage::TYPE_ALL, &pRaw, &RawLen) && pRaw != nullptr && RawLen > 0)
+					{
+						const auto *pBytes = static_cast<const uint8_t *>(pRaw);
+						OutBytes.assign(pBytes, pBytes + RawLen);
+						std::free(pRaw);
+						return;
+					}
+					std::free(pRaw);
+				}
+			};
 			static constexpr const char *s_apFontCandidates[] = {
 				"fonts/Poppins/Poppins-Bold.ttf",
 				"fonts/Inter/Inter_24pt-SemiBold.ttf",
 				"fonts/DejaVuSans.ttf",
 			};
-			for(const char *pFontPath : s_apFontCandidates)
-			{
-				void *pRaw = nullptr;
-				unsigned RawLen = 0;
-				if(m_pStorage->ReadFile(pFontPath, IStorage::TYPE_ALL, &pRaw, &RawLen) && pRaw != nullptr && RawLen > 0)
-				{
-					const auto *pBytes = static_cast<const uint8_t *>(pRaw);
-					m_vAtlasFontBytes.assign(pBytes, pBytes + RawLen);
-					std::free(pRaw);
-					break;
-				}
-				std::free(pRaw);
-			}
+			static constexpr const char *s_apFallbackCandidates[] = {
+				"fonts/霞鹜文楷/LXGWWenKai-Medium.ttf",
+				"fonts/DejaVuSans.ttf",
+			};
+			LoadFirstAvailable(s_apFontCandidates, std::size(s_apFontCandidates), m_vAtlasFontBytes);
+			LoadFirstAvailable(s_apFallbackCandidates, std::size(s_apFallbackCandidates), m_vAtlasFallbackFontBytes);
 		}
 
 		SKeycapAtlasData Atlas;
@@ -262,9 +270,11 @@ namespace qm_keyboard3d
 			m_LegendMode,
 			QueryBindInfo,
 			Atlas,
-			128,
+			256,
 			m_vAtlasFontBytes.empty() ? nullptr : m_vAtlasFontBytes.data(),
-			m_vAtlasFontBytes.size());
+			m_vAtlasFontBytes.size(),
+			m_vAtlasFallbackFontBytes.empty() ? nullptr : m_vAtlasFallbackFontBytes.data(),
+			m_vAtlasFallbackFontBytes.size());
 		if(Atlas.m_Width > 0 && Atlas.m_Height > 0 && !Atlas.m_vRgba.empty())
 		{
 			CImageInfo Image;
@@ -314,6 +324,10 @@ namespace qm_keyboard3d
 				pGraphics->DestroyRenderTarget(&m_Target);
 			const int Samples = pGraphics->IsMultisampleRenderTargetSupported() ? std::min(4, std::max(1, pGraphics->MaxMultisampleRenderTargetSamples())) : 1;
 			m_Target = pGraphics->CreateRenderTargetWithDepth(TargetWidth, TargetHeight, Samples);
+			if(!m_Target.IsValid() && Samples > 1)
+				m_Target = pGraphics->CreateRenderTargetWithDepth(TargetWidth, TargetHeight, 1);
+			if(!m_Target.IsValid())
+				m_Target = pGraphics->CreateRenderTargetWithDepth(std::max(128, TargetWidth / 2), std::max(128, TargetHeight / 2), 1);
 			if(!m_Target.IsValid())
 			{
 				m_TargetWidth = 0;
@@ -344,7 +358,8 @@ namespace qm_keyboard3d
 		bool MousePressed,
 		bool MouseReleased,
 		float WheelDelta,
-		bool AllowInput)
+		bool AllowInput,
+		bool RightMouseDown)
 	{
 		SViewportInteractionResult Result;
 		if(!AllowInput || ViewportRect.w <= 2.0f || ViewportRect.h <= 2.0f)
@@ -352,6 +367,7 @@ namespace qm_keyboard3d
 			m_HoverKeyIndex = -1;
 			m_PointerDownInside = false;
 			m_DraggingOrbit = false;
+			m_DraggingPan = false;
 			return Result;
 		}
 
@@ -362,6 +378,39 @@ namespace qm_keyboard3d
 		{
 			m_TargetDistance = std::clamp(m_TargetDistance * (WheelDelta > 0.0f ? 0.90f : 1.11f), 4.0f, 18.0f);
 			Result.m_OrbitedOrZoomed = true;
+		}
+
+		if(RightMouseDown)
+		{
+			if(!m_DraggingPan && Inside)
+			{
+				m_DraggingPan = true;
+				m_LastMouseX = MouseX;
+				m_LastMouseY = MouseY;
+			}
+			else if(m_DraggingPan)
+			{
+				const float Dx = MouseX - m_LastMouseX;
+				const float Dy = MouseY - m_LastMouseY;
+				if(std::abs(Dx) > 0.01f || std::abs(Dy) > 0.01f)
+				{
+					const float PanScale = 0.0022f * m_TargetDistance;
+					const float CosY = std::cos(m_CamYaw);
+					const float SinY = std::sin(m_CamYaw);
+					const vec3 RightAxis(CosY, 0.0f, -SinY);
+					const vec3 ForwardXZ(-SinY, 0.0f, -CosY);
+					m_TargetLook = m_TargetLook - RightAxis * (Dx * PanScale) - ForwardXZ * (Dy * PanScale);
+					m_TargetLook.x = std::clamp(m_TargetLook.x, -6.0f, 6.0f);
+					m_TargetLook.z = std::clamp(m_TargetLook.z, -4.0f, 4.0f);
+					Result.m_OrbitedOrZoomed = true;
+				}
+				m_LastMouseX = MouseX;
+				m_LastMouseY = MouseY;
+			}
+		}
+		else
+		{
+			m_DraggingPan = false;
 		}
 
 		if(MousePressed && Inside)
@@ -391,7 +440,7 @@ namespace qm_keyboard3d
 			m_LastMouseY = MouseY;
 		}
 
-		if((Inside || m_PointerDownInside) && !m_DraggingOrbit && m_HasValidViewProj)
+		if((Inside || m_PointerDownInside) && !m_DraggingOrbit && !m_DraggingPan && m_HasValidViewProj)
 		{
 			const float NdcX = ((MouseX - ViewportRect.x) / ViewportRect.w) * 2.0f - 1.0f;
 			const float NdcY = 1.0f - ((MouseY - ViewportRect.y) / ViewportRect.h) * 2.0f;
@@ -456,12 +505,14 @@ namespace qm_keyboard3d
 		{
 			const float Dt = std::clamp(FrameDt, 0.0f, 0.05f);
 			m_RgbTimeSec += Dt;
-			const float Damp = 1.0f - std::exp(-Dt * 12.0f);
-			m_CamYaw += (m_TargetYaw - m_CamYaw) * Damp;
-			m_CamPitch += (m_TargetPitch - m_CamPitch) * Damp;
-			m_CamDistance += (m_TargetDistance - m_CamDistance) * Damp;
-			m_CamTarget = m_CamTarget + (m_TargetLook - m_CamTarget) * Damp;
-			m_ExplodedCurrent += (m_ExplodedTarget - m_ExplodedCurrent) * Damp;
+			// 高阻尼响应旋转与平移，消除慢速拖尾残影感；爆炸视图保持顺滑过渡
+			const float CamDamp = 1.0f - std::exp(-Dt * 26.0f);
+			const float MorphDamp = 1.0f - std::exp(-Dt * 15.0f);
+			m_CamYaw += (m_TargetYaw - m_CamYaw) * CamDamp;
+			m_CamPitch += (m_TargetPitch - m_CamPitch) * CamDamp;
+			m_CamDistance += (m_TargetDistance - m_CamDistance) * CamDamp;
+			m_CamTarget = m_CamTarget + (m_TargetLook - m_CamTarget) * CamDamp;
+			m_ExplodedCurrent += (m_ExplodedTarget - m_ExplodedCurrent) * MorphDamp;
 
 			const float KeyDecay = 1.0f - std::exp(-Dt * 18.0f);
 			for(float &Press : m_aKeyPress)
@@ -476,8 +527,13 @@ namespace qm_keyboard3d
 		pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		const float ScreenSpanW = std::max(1.0f, ScreenX1 - ScreenX0);
 		const float ScreenSpanH = std::max(1.0f, ScreenY1 - ScreenY0);
-		const int PixelW = std::clamp(static_cast<int>(std::round(Rect.w * static_cast<float>(pGraphics->ScreenWidth()) / ScreenSpanW)), 128, 2560);
-		const int PixelH = std::clamp(static_cast<int>(std::round(Rect.h * static_cast<float>(pGraphics->ScreenHeight()) / ScreenSpanH)), 128, 1600);
+		const int BasePixelW = std::clamp(static_cast<int>(std::round(Rect.w * static_cast<float>(pGraphics->ScreenWidth()) / ScreenSpanW)), 128, 2560);
+		const int BasePixelH = std::clamp(static_cast<int>(std::round(Rect.h * static_cast<float>(pGraphics->ScreenHeight()) / ScreenSpanH)), 128, 1600);
+		const int Samples = pGraphics->IsMultisampleRenderTargetSupported() ? std::min(4, std::max(1, pGraphics->MaxMultisampleRenderTargetSamples())) : 1;
+		// 即使未开启 gfx_fsaa，也在离屏 RenderTarget 启用超采样抗锯齿（SSAA），保证边缘倒角与小字号丝滑锐利。
+		const float SuperSample = Samples > 1 ? 1.5f : 2.0f;
+		const int PixelW = std::clamp(static_cast<int>(std::round(static_cast<float>(BasePixelW) * SuperSample)), 256, 3840);
+		const int PixelH = std::clamp(static_cast<int>(std::round(static_cast<float>(BasePixelH) * SuperSample)), 256, 2160);
 
 		if(!EnsureResources(pGraphics, PixelW, PixelH, BindRevision, QueryBindInfo))
 			return;
