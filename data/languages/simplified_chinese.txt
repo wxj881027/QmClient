@@ -337,8 +337,17 @@
 0-51, empty = default
 == 0-51，留空 = 默认
 
+100%
+== 100%
+
+100% Full Size
+== 100% 全尺寸
+
 128 player id <-> 64 player id map update rate
 == 128 玩家 ID <-> 64 玩家 ID 地图更新速率
+
+20-Key Numpad
+== 20 键数字区
 
 3D background
 == 3D 背景
@@ -357,6 +366,24 @@
 
 4:4:4 (best details)
 == 4:4:4（细节最好）
+
+60%
+== 60%
+
+60% Compact
+== 60% 紧凑型
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% 旋钮版
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL
 
 === All Local Saves ===
 == === 所有本地存档 ===
@@ -953,6 +980,9 @@ Allows maps to render with more detail
 
 Alpha
 == 透明度
+
+Alphas
+== 字母区
 
 Already first (none is the fixed fallback group)
 == 已在最前（none 固定为兜底组）
@@ -1755,6 +1785,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == 设置卡片的背景、边框与标题效果
 
+Backlight: Off
+== 背光：关
+
+Backlight: On
+== 背光：开
+
 Badges are informational: a bind can chain several commands, and one command can be bound to several keys.
 == 徽标只是说明：一条绑定可以串多个命令，同一个命令也可以同时绑在别的键上。
 
@@ -1866,6 +1902,9 @@ Bind command line too long
 Bind dummy control and copy actions
 == 绑定分身控制和复制操作
 
+Bind editor
+== 按键绑定编辑器
+
 Bind key to execute a command or view keybindings
 == 绑定按键以执行命令或查看按键绑定
 
@@ -1922,6 +1961,9 @@ Blend mode
 
 Blend strength
 == 混合强度
+
+Blink
+== 眨眼
 
 Blink the active local tee
 == 让当前本地角色闪烁
@@ -2012,6 +2054,9 @@ Bounding box of the whole selection; edit geometry with a single node selected.
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 方括号头衔颜色：0 = 跟随服务器，1 = 单色，2 = 彩虹
+
+Breathe
+== 呼吸
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用纯色或暗色地图背景能保持文字对比度；开启地图细节后如果菜单字发灰，先加深背景色。背景实体只影响观感，性能紧张时可以关掉。
@@ -2282,6 +2327,9 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == 中心线宽度（需启用 qm_show_center）
+
+CFG
+== CFG
 
 cfg installed
 == cfg 已安装
@@ -3588,6 +3636,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == 疯狂霰弹枪子弹声音开/关
 
+Cream Macaron
+== 奶油马卡龙
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == 配置档保存名称、战队、皮肤、颜色、表情、国旗和部分聊天设置；切换时把这些字段写回当前配置并重新加载外观。加载是覆盖式的，不会合并两个配置档。
 
@@ -3788,6 +3839,9 @@ Cut segments
 
 Cute:
 == 可爱：
+
+Cyber
+== 赛博
 
 Cycle custom Tee hue
 == 循环自定义 Tee 色调
@@ -4604,6 +4658,8 @@ Dragger Outline Color
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 在其他玩家的服务器位置画出影子，方便和本地预测的位置对照。
+Dramatic
+== 暗调曜黑
 
 Draw a glow around tees colored by their race team
 == 按比赛队伍颜色为 Tee 绘制外发光
@@ -5820,6 +5876,9 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 实验性：未启用 KCP 且服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。
 
+Explode
+== 爆炸视图
+
 Export
 == 导出
 
@@ -6558,6 +6617,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == 仅限好友
 
+Front
+== 正面
+
 Frozen color darkening
 == 冻结时颜色变暗强度
 
@@ -6602,6 +6664,9 @@ Fully block enemy players
 
 Fun
 == 娱乐
+
+Function row
+== 功能键行
 
 Functions
 == 功能
@@ -7962,6 +8027,9 @@ Invite to team
 Invites are disabled
 == 本服务器已禁用队伍邀请
 
+Isometric
+== 等轴测
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == 只在排查卡顿时打开，并保持较低不透明度；看帧时间而不是单看 FPS，持续高于参考线才说明渲染超预算。
 
@@ -8183,6 +8251,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == 关键帧间隔 (GOP):
+
+Keypad
+== 单手键盘
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移动、跳跃、开火和钩子的按键，还有镜头缩放和显示相关的快捷键。
@@ -8439,6 +8510,9 @@ Leave the pose session
 Left
 == 左
 
+Left FPS Keypad
+== 左侧单手键盘
+
 Left jump
 == 左跳
 
@@ -8492,6 +8566,9 @@ LibreTranslate endpoint
 
 Light
 == 轻体
+
+Lilac Dream
+== 丁香幻梦
 
 Limit cursor to game window
 == 限制光标在游戏窗口内
@@ -9474,6 +9551,9 @@ Modern terminal
 Modified
 == 仅已修改
 
+Modifiers
+== 修饰键
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == 拖动时模块会吸附到屏幕边缘、中线和其他 HUD 模块
 
@@ -9836,6 +9916,9 @@ Names are sent to the server and shown to other players.
 
 Native scale (1.0)
 == 原生缩放 (1.0)
+
+Navigation
+== 导航键区
 
 Need to have started the map to swap with a player.
 == 你需要先开始地图，才能和其他玩家交换位置
@@ -10416,11 +10499,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == 每 tick 发送的投票选项数量
 
+Numpad
+== 数字区
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == NVIDIA 硬件编码器不接受 1，会自动降到 2（隔帧关键帧），并在日志里提示；需要严格全帧内请用软件编码器。
 
 o = Send rate
 == o = 发送速率
+
+Obsidian Black
+== 曜石黑
 
 occupied
 == 已占用
@@ -10589,6 +10678,9 @@ Open settings
 
 Open spectator mode selector
 == 打开旁观者模式选择器
+
+Open standalone 3D bind editor workspace
+== 打开独立 3D 按键绑定编辑器工作区
 
 Open TClient configuration file locations
 == 打开 TClient 配置文件位置
@@ -10946,6 +11038,9 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 粘贴浏览器中的 sp_dc cookie
+
+Pastel Rainbow
+== 马卡龙彩虹
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == 用于验证 MySQL/MariaDB 服务器证书的 CA 证书路径
@@ -12186,6 +12281,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == 彩虹色 Tee
 
+Rainbow Wave
+== 彩虹波浪
+
 Rainbow weapons
 == 彩虹色武器
 
@@ -13062,6 +13160,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == 优先选标题完全匹配的结果；跳到卡片后确认副标题和控件，避免同名功能进错页面。
 
+Retro Beige
+== 复古米灰
+
 Retry
 == 重试
 
@@ -13106,6 +13207,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 回溯练习世界
+
+RGB
+== RGB
 
 Rifle
 == 步枪
@@ -13238,6 +13342,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 运行属于你自己的地图副本，服务器保留你进入时的真实角色；附带本次用时与练习命令绑定。
+
+Sakura
+== 樱粉
+
+Sakura Pink
+== 樱花粉
 
 Same as "vote no"
 == 与“投反对票”相同
@@ -15237,6 +15347,9 @@ Shut down
 Shutdown server when empty
 == 一旦没有人在服务器上就关闭服务器
 
+Side
+== 侧面
+
 Silently disconnect from the current server while keeping Tee timeout protection
 == 静默断开当前服务器连接，用于保留 Tee 超时保护
 
@@ -15494,6 +15607,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == 柔和
+
+Soft Day
+== 柔光白昼
 
 Solid
 == 纯色
@@ -15840,6 +15956,9 @@ State - Toggle
 State - Toggle restore
 == 状态 · 切换复原
 
+Static
+== 静止
+
 Statistics
 == 统计数据
 
@@ -16020,6 +16139,9 @@ Strong Weak Hook
 Stuck input display scope
 == 显示范围
 
+Studio
+== 影棚
+
 Style
 == 样式
 
@@ -16199,6 +16321,12 @@ System message text gradient color
 
 System prompt text color
 == 系统提示文字颜色
+
+Tactical
+== 战术
+
+Tactical Olive
+== 战术橄榄绿
 
 Tag examples:
 == 标签示例：
@@ -17022,6 +17150,9 @@ Timestamp
 Tiny Tee Size
 == 迷你 Tee 大小
 
+Titanium Silver
+== 钛空银
+
 Title
 == 标题
 
@@ -17264,6 +17395,9 @@ Tooltip preview
 
 Tooltips
 == 提示气泡
+
+Top
+== 俯视
 
 Top left
 == 左上
@@ -17729,6 +17863,9 @@ Unbind all keys
 
 Unbind key
 == 解除按键绑定
+
+Unbound
+== 未绑定
 
 Uncertainty duration
 == 不确定性持续时间
@@ -18528,6 +18665,9 @@ War List
 Warlist
 == 敌对列表
 
+Warm Desk
+== 暖光桌面
+
 Warmup
 == 热身
 
@@ -18540,6 +18680,9 @@ Warn about team balance
 Warning
 == 警告
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == 盯着你的好友列表，在好友上线或进入你所在地图时提醒你，还可以自动打招呼。
 
@@ -18548,6 +18691,9 @@ Watermark
 
 Watermark editor
 == 水印编辑器
+
+Wave
+== 波浪
 
 Weak hook
 == 弱钩

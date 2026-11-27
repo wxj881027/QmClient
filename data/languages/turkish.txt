@@ -331,8 +331,17 @@
 0-51, empty = default
 == 0-51, boş = varsayılan
 
+100%
+== 100%
+
+100% Full Size
+== 100% Tam Boyut
+
 128 player id <-> 64 player id map update rate
 == 128 <-> 64 oyuncu kimliği harita güncelleme hızı
+
+20-Key Numpad
+== 20 Tuşlu Sayısal Tuş Takımı
 
 3D background
 == 3D arka plan
@@ -348,6 +357,24 @@
 
 4:4:4 (best details)
 == 4:4:4 (en iyi detay)
+
+60%
+== 60%
+
+60% Compact
+== 60% Kompakt
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% Döner Düğmeli
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL
 
 === All Local Saves ===
 == === Tüm yerel saveler ===
@@ -926,6 +953,9 @@ Allows maps to render with more detail
 
 Alpha
 == Alfa
+
+Alphas
+== Harf Tuşları
 
 Already first (none is the fixed fallback group)
 == Zaten ilk sırada (none sabit yedek gruptur)
@@ -1710,6 +1740,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Ayar kartlarının arka plan, kenarlık ve başlık efektleri
 
+Backlight: Off
+== Arka Aydınlatma: Kapalı
+
+Backlight: On
+== Arka Aydınlatma: Açık
+
 Baidu Translate
 == Baidu çevirisi
 
@@ -1809,6 +1845,9 @@ Bind chat, team chat, and history actions
 Bind dummy control and copy actions
 == Bind dummy control and copy actions
 
+Bind editor
+== Tuş Atama Düzenleyicisi
+
 Bind key to execute a command or view keybindings
 == Bir komutu yürütmek için tuş bağla veya tuş bağlantılarını görüntüle
 
@@ -1865,6 +1904,9 @@ Blend mode
 
 Blend strength
 == Karıştırma gücü
+
+Blink
+== Göz kırpma
 
 Blink the active local tee
 == Etkin yerel karakteri yanıp söndür
@@ -1946,6 +1988,9 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Köşeli parantezli unvan rengi: 0 = sunucuyu takip et, 1 = tek renk, 2 = gökkuşağı
+
+Breathe
+== Nefes
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Parlak arka planlar metin kontrastını düşürür; katmanı yeterince koyu tutun.
@@ -2195,6 +2240,9 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == Merkez çizgisi genişliği (qm_show_center gerektirir)
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == Renkleri ve stil seçeneklerini değiştirin, ardından önizlemeyle karşılaştırın.
@@ -3474,6 +3522,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Çılgın pompalı tüfek mermi sesi açık/kapalı
 
+Cream Macaron
+== Krem Makaron
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Bir profil oluştur, düzenle ve başka bir sunucuda oynamadan önce profil değiştir.
 
@@ -3668,6 +3719,9 @@ Cut segments
 
 Cute:
 == Sevimli:
+
+Cyber
+== Siber
 
 Cycle custom Tee hue
 == Özel Tee tonunu döngüye al
@@ -4448,6 +4502,8 @@ Dragger Outline Color
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Diğer teelerin sunucudaki konumunda bir hayalet göstererek tahmin edilen konumla karşılaştırmanızı sağlar.
+Dramatic
+== Dramatik
 
 Draw a glow around tees colored by their race team
 == Tee'lerin etrafına takım renklerinde parlama çiz
@@ -5634,6 +5690,9 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Deneysel: KCP kapalıyken ve PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir.
 
+Explode
+== Patlatılmış Görünüm
+
 Export
 == Dışa aktar
 
@@ -6333,6 +6392,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Yalnızca arkadaşlar
 
+Front
+== Ön
+
 Frozen color darkening
 == Donma rengi koyulaştırması
 
@@ -6374,6 +6436,9 @@ Fully block enemy players
 
 Fun
 == Eğlence
+
+Function row
+== İşlev Satırı
 
 Functions
 == İşlevler
@@ -7692,6 +7757,9 @@ Invite to team
 Invites are disabled
 == Davetiyeler devre dışı
 
+Isometric
+== İzometrik
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == Bu bir tanılama katmanıdır, oyun verisi değildir; haritayı kapladığında saydamlığı azalt.
 
@@ -7907,6 +7975,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == Anahtar kare aralığı (GOP):
+
+Keypad
+== Tuş Takımı
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Hareket, zıplama, ateş etme ve kanca tuşlarının yanı sıra kamera yakınlaştırma ve görünürlük kısayolları.
@@ -8157,6 +8228,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Poz oturumundan ayrıl
 
+Left FPS Keypad
+== Sol FPS Tuş Takımı
+
 Left jump
 == Sol zıplama
 
@@ -8207,6 +8281,9 @@ LibreTranslate endpoint
 
 Light
 == Hafif
+
+Lilac Dream
+== Leylak Rüyası
 
 Limit cursor to game window
 == İmleci oyun penceresiyle sınırla
@@ -9135,6 +9212,9 @@ Modern terminal
 Modified
 == Değiştirilmiş
 
+Modifiers
+== Değiştirici Tuşlar
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Modüller sürüklerken ekran kenarlarına, orta çizgilere ve diğer HUD modüllerine yapışır
 
@@ -9491,6 +9571,9 @@ Names are sent to the server and shown to other players.
 
 Native scale (1.0)
 == Yerel ölçek (1.0)
+
+Navigation
+== Gezinme Tuşları
 
 Need to have started the map to swap with a player.
 == Bir oyuncuyla yer değiştirmek için haritayı başlatmış olmanız gerekir.
@@ -9999,11 +10082,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == Tick başına gönderilen oylama seçeneği sayısı
 
+Numpad
+== Sayısal Tuşlar
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == NVIDIA donanım kodlayıcıları 1 değerini kabul etmez ve günlüğe not düşerek 2'ye düşer; gerçek tam iç gerekiyorsa yazılım kodlayıcı kullan.
 
 o = Send rate
 == o = Gönderme hızı
+
+Obsidian Black
+== Obsidyen Siyah
 
 Off
 == Kapalı
@@ -10163,6 +10252,9 @@ Open settings
 
 Open spectator mode selector
 == İzleyici modu seçiciyi aç
+
+Open standalone 3D bind editor workspace
+== Bağımsız 3D tuş atama çalışma alanını aç
 
 Open TClient configuration file locations
 == Open TClient configuration file locations
@@ -10505,6 +10597,9 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Tarayıcıdan sp_dc çerezini yapıştırın
+
+Pastel Rainbow
+== Pastel Gökkuşağı
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB sunucu sertifikasını doğrulamak için CA sertifikasının yolu
@@ -11721,6 +11816,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Gökkuşağı Teeleri
 
+Rainbow Wave
+== Gökkuşağı Dalgası
+
 Rainbow weapons
 == Gökkuşağı silahları
 
@@ -12579,6 +12677,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == Sonuçlar diğer sayfalardaki kartları da içerir; sekme otomatik olarak değişir.
 
+Retro Beige
+== Retro Bej
+
 Retry
 == Yeniden dene
 
@@ -12623,6 +12724,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Pratik dünyasını geri sar
+
+RGB
+== RGB
 
 Rifle
 == Tüfek
@@ -12749,6 +12853,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Siz girerken sunucu gerçek Tee'nizi girdiğiniz yerde tutarken kendi harita kopyanızı çalıştırır; tur süresi ve pratik komut tuşlarıyla birlikte.
+
+Sakura
+== Kiraz Çiçeği
+
+Sakura Pink
+== Kiraz Pembesi
 
 Same as "vote no"
 == "hayır oyu" ile aynı
@@ -14718,6 +14828,9 @@ Shut down
 Shutdown server when empty
 == Sunucu boşken kapat
 
+Side
+== Yan
+
 Silently disconnect from the current server while keeping Tee timeout protection
 == Tee zaman aşımı korumasını korurken geçerli sunucudan sessizce bağlantıyı kes
 
@@ -14972,6 +15085,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Yumuşak
+
+Soft Day
+== Yumuşak Gün Işığı
 
 Solid
 == Düz
@@ -15306,6 +15422,9 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 Statboard
 == İstatistik Tablosu
 
+Static
+== Sabit
+
 Statistics
 == İstatistikler
 
@@ -15480,6 +15599,9 @@ Strong Weak Hook
 Stuck input display scope
 == Gösterim kapsamı
 
+Studio
+== Stüdyo
+
 Style
 == Stil
 
@@ -15647,6 +15769,12 @@ System message text gradient color
 
 System prompt text color
 == Sistem istemi metin rengi
+
+Tactical
+== Taktik
+
+Tactical Olive
+== Taktik Zeytin
 
 Take a screenshot
 == Ekran görüntüsü al
@@ -16437,6 +16565,9 @@ Timestamp
 Tiny Tee Size
 == Minik Tee Boyutu
 
+Titanium Silver
+== Titanyum Gümüş
+
 Title
 == Başlık
 
@@ -16664,6 +16795,9 @@ Tooltip preview
 
 Tooltips
 == Araç ipuçları
+
+Top
+== Üst
 
 Top left
 == Sol üst
@@ -17129,6 +17263,9 @@ Unbind all keys
 
 Unbind key
 == Tuş bağlantısını çöz
+
+Unbound
+== Atanmamış
 
 Uncertainty duration
 == Belirsizlik süresi
@@ -17889,6 +18026,9 @@ War List
 Warlist
 == Savaş Listesi
 
+Warm Desk
+== Sıcak Masa
+
 Warmup
 == Isınma
 
@@ -17901,6 +18041,9 @@ Warn about team balance
 Warning
 == Uyarı
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Arkadaş listeni izler, bir arkadaş çevrimiçi olduğunda veya haritana girdiğinde haber verir; isteğe bağlı otomatik selamlama da var.
 
@@ -17909,6 +18052,9 @@ Watermark
 
 Watermark editor
 == Filigran düzenleyici
+
+Wave
+== Dalga
 
 Weak hook
 == Zayıf kanca

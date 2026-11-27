@@ -331,8 +331,17 @@
 0-51, empty = default
 == 0-51, 비우면 기본값
 
+100%
+== 100%
+
+100% Full Size
+== 100% 풀사이즈
+
 128 player id <-> 64 player id map update rate
 == 128 플레이어 ID와 64 플레이어 ID 맵 업데이트 속도
+
+20-Key Numpad
+== 20키 넘패드
 
 3D background
 == 3D 배경
@@ -348,6 +357,24 @@
 
 4:4:4 (best details)
 == 4:4:4 (세부 묘사 최고)
+
+60%
+== 60%
+
+60% Compact
+== 60% 콤팩트
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% 로터리 노브
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL
 
 === All Local Saves ===
 == === 모든 로컬 저장 ===
@@ -926,6 +953,9 @@ Allows maps to render with more detail
 
 Alpha
 == 알파
+
+Alphas
+== 문자열 키
 
 Already first (none is the fixed fallback group)
 == 이미 맨 앞입니다 (none은 고정된 기본 그룹)
@@ -1710,6 +1740,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == 설정 카드의 배경, 테두리, 제목 효과
 
+Backlight: Off
+== 백라이트: 끔
+
+Backlight: On
+== 백라이트: 켬
+
 Baidu Translate
 == Baidu 번역
 
@@ -1809,6 +1845,9 @@ Bind chat, team chat, and history actions
 Bind dummy control and copy actions
 == Bind dummy control and copy actions
 
+Bind editor
+== 바인드 편집기
+
 Bind key to execute a command or view keybindings
 == 키를 바인딩하여 명령을 실행하거나 키바인딩을 확인합니다
 
@@ -1865,6 +1904,9 @@ Blend mode
 
 Blend strength
 == 혼합 강도
+
+Blink
+== 눈 깜빡임
 
 Blink the active local tee
 == 활성 로컬 캐릭터를 깜박이게 합니다
@@ -1946,6 +1988,9 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 대괄호 칭호 색상: 0 = 서버 설정 따르기, 1 = 단색, 2 = 무지개
+
+Breathe
+== 숨쉬기
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 밝은 배경은 글자 대비를 떨어뜨리니, 오버레이는 충분히 어둡게 유지하세요.
@@ -2195,6 +2240,9 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == 중심선 두께 (qm_show_center 필요)
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == 색상과 스타일 옵션을 바꾼 뒤 미리보기와 비교하세요.
@@ -3474,6 +3522,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == 크레이지 산탄총 총알 소리 켜기/끄기
 
+Cream Macaron
+== 크림 마카롱
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == 프로필을 만들고 편집한 뒤, 다른 서버에서 플레이하기 전에 프로필을 전환하세요.
 
@@ -3668,6 +3719,9 @@ Cut segments
 
 Cute:
 == 귀여움:
+
+Cyber
+== 사이버
 
 Cycle custom Tee hue
 == 사용자 지정 Tee 색조 순환
@@ -4448,6 +4502,8 @@ Dragger Outline Color
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 다른 티의 서버 위치에 잔상을 표시해 예측 위치와 비교할 수 있습니다.
+Dramatic
+== 드라마틱
 
 Draw a glow around tees colored by their race team
 == 레이스 팀 색상으로 티 외곽 발광 그리기
@@ -5634,6 +5690,9 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 실험 기능: KCP가 꺼져 있고 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다.
 
+Explode
+== 분해 보기
+
 Export
 == 내보내기
 
@@ -6333,6 +6392,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == 친구만
 
+Front
+== 정면
+
 Frozen color darkening
 == 얼음 색 어둡게
 
@@ -6374,6 +6436,9 @@ Fully block enemy players
 
 Fun
 == 재미
+
+Function row
+== 기능 키 행
 
 Functions
 == 기능
@@ -7692,6 +7757,9 @@ Invite to team
 Invites are disabled
 == 초대가 비활성화되었습니다
 
+Isometric
+== 등각 투영
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == 이것은 진단용 오버레이일 뿐 게임플레이 데이터가 아니므로 지도를 가리면 불투명도를 낮추세요.
 
@@ -7907,6 +7975,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == 키프레임 간격 (GOP):
+
+Keypad
+== 한손 키패드
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 이동, 점프, 발사, 갈고리 키와 카메라 줌, 표시 관련 단축키입니다.
@@ -8157,6 +8228,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == 포즈 세션 나가기
 
+Left FPS Keypad
+== 왼손 FPS 키패드
+
 Left jump
 == 왼쪽 점프
 
@@ -8207,6 +8281,9 @@ LibreTranslate endpoint
 
 Light
 == 라이트
+
+Lilac Dream
+== 라일락 드림
 
 Limit cursor to game window
 == 커서를 게임 창 안으로 제한
@@ -9135,6 +9212,9 @@ Modern terminal
 Modified
 == 수정됨
 
+Modifiers
+== 보조 키
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == 모듈을 드래그하면 화면 가장자리, 중심선 및 기타 HUD 모듈에 스냅됩니다
 
@@ -9491,6 +9571,9 @@ Names are sent to the server and shown to other players.
 
 Native scale (1.0)
 == 네이티브 스케일 (1.0)
+
+Navigation
+== 탐색 키
 
 Need to have started the map to swap with a player.
 == 플레이어와 교환하려면 맵을 시작해야 합니다.
@@ -9999,11 +10082,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == 틱당 전송되는 투표 옵션 수
 
+Numpad
+== 숫자 패드
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == NVIDIA 하드웨어 인코더는 1을 받아들이지 않고 2로 낮추며 로그에 남깁니다. 완전한 전체 프레임 내가 필요하면 소프트웨어 인코더를 쓰세요.
 
 o = Send rate
 == o = 전송 속도
+
+Obsidian Black
+== 옵시디언 블랙
 
 Off
 == 끄기
@@ -10163,6 +10252,9 @@ Open settings
 
 Open spectator mode selector
 == 관전자 모드 선택기 열기
+
+Open standalone 3D bind editor workspace
+== 독립형 3D 바인드 편집 작업 공간 열기
 
 Open TClient configuration file locations
 == Open TClient configuration file locations
@@ -10505,6 +10597,9 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == 브라우저의 sp_dc 쿠키 붙여넣기
+
+Pastel Rainbow
+== 파스텔 레인보우
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB 서버 인증서 확인에 사용할 CA 인증서 경로
@@ -11721,6 +11816,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == 무지개 티
 
+Rainbow Wave
+== 레인보우 웨이브
+
 Rainbow weapons
 == 무지개 무기
 
@@ -12579,6 +12677,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == 결과에는 다른 페이지의 카드도 포함되며, 탭이 자동으로 전환됩니다.
 
+Retro Beige
+== 레트로 베이지
+
 Retry
 == 다시 시도
 
@@ -12623,6 +12724,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 연습 세계 되돌리기
+
+RGB
+== RGB
 
 Rifle
 == 라이플
@@ -12749,6 +12853,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 자신만의 맵 복사본을 실행하고 서버의 실제 Tee는 입장했던 위치에 남습니다. 이번 시간 표시와 연습 명령 키 지정도 함께 제공합니다.
+
+Sakura
+== 사쿠라
+
+Sakura Pink
+== 사쿠라 핑크
 
 Same as "vote no"
 == "투표 반대"와 동일
@@ -14718,6 +14828,9 @@ Shut down
 Shutdown server when empty
 == 서버가 비어 있으면 종료
 
+Side
+== 측면
+
 Silently disconnect from the current server while keeping Tee timeout protection
 == 티 타임아웃 보호를 유지하면서 현재 서버에서 조용히 연결 해제
 
@@ -14972,6 +15085,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == 부드럽게
+
+Soft Day
+== 소프트 데이
 
 Solid
 == 단색
@@ -15306,6 +15422,9 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 Statboard
 == 통계판
 
+Static
+== 정지
+
 Statistics
 == 통계 데이터
 
@@ -15480,6 +15599,9 @@ Strong Weak Hook
 Stuck input display scope
 == 표시 대상
 
+Studio
+== 스튜디오
+
 Style
 == 스타일
 
@@ -15647,6 +15769,12 @@ System message text gradient color
 
 System prompt text color
 == 시스템 프롬프트 텍스트 색상
+
+Tactical
+== 택티컬
+
+Tactical Olive
+== 택티컬 올리브
 
 Take a screenshot
 == 스크린샷 찍기
@@ -16437,6 +16565,9 @@ Timestamp
 Tiny Tee Size
 == 아주 작은 Tee 크기
 
+Titanium Silver
+== 티타늄 실버
+
 Title
 == 제목
 
@@ -16664,6 +16795,9 @@ Tooltip preview
 
 Tooltips
 == 도움말 풍선
+
+Top
+== 상단
 
 Top left
 == 왼쪽 위
@@ -17129,6 +17263,9 @@ Unbind all keys
 
 Unbind key
 == 키 바인딩 해제
+
+Unbound
+== 미지정
 
 Uncertainty duration
 == 불확실성 지속 시간
@@ -17889,6 +18026,9 @@ War List
 Warlist
 == 전쟁 목록
 
+Warm Desk
+== 따뜻한 데스크
+
 Warmup
 == 워밍업
 
@@ -17901,6 +18041,9 @@ Warn about team balance
 Warning
 == 경고
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == 친구 목록을 지켜보다가 친구가 접속하거나 같은 맵에 들어오면 알려 주고, 자동 인사도 할 수 있습니다.
 
@@ -17909,6 +18052,9 @@ Watermark
 
 Watermark editor
 == 워터마크 편집기
+
+Wave
+== 웨이브
 
 Weak hook
 == 약한 갈고리

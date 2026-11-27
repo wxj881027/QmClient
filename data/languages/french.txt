@@ -331,8 +331,17 @@
 0-51, empty = default
 == 0-51, vide = par défaut
 
+100%
+== 100%
+
+100% Full Size
+== 100% pleine taille
+
 128 player id <-> 64 player id map update rate
 == Fréquence de mise à jour de la carte des ID de joueurs 128 <-> 64
+
+20-Key Numpad
+== Pavé numérique 20 touches
 
 3D background
 == Arrière-plan 3D
@@ -348,6 +357,24 @@
 
 4:4:4 (best details)
 == 4:4:4 (meilleur détail)
+
+60%
+== 60%
+
+60% Compact
+== 60% compact
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% molette rotative
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL
 
 === All Local Saves ===
 == === Tous les saves locaux ===
@@ -926,6 +953,9 @@ Allows maps to render with more detail
 
 Alpha
 == Alpha
+
+Alphas
+== Touches alphabétiques
 
 Already first (none is the fixed fallback group)
 == Déjà en premier (none est le groupe de repli fixe)
@@ -1710,6 +1740,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Effets de fond, de bordure et de titre des cartes de réglages
 
+Backlight: Off
+== Rétroéclairage : Désactivé
+
+Backlight: On
+== Rétroéclairage : Activé
+
 Baidu Translate
 == Traduction Baidu
 
@@ -1809,6 +1845,9 @@ Bind chat, team chat, and history actions
 Bind dummy control and copy actions
 == Bind dummy control and copy actions
 
+Bind editor
+== Éditeur de raccourcis
+
 Bind key to execute a command or view keybindings
 == Lier une touche pour exécuter une commande ou afficher les touches liées
 
@@ -1865,6 +1904,9 @@ Blend mode
 
 Blend strength
 == Intensité du mélange
+
+Blink
+== Clignement
 
 Blink the active local tee
 == Faire clignoter le personnage local actif
@@ -1946,6 +1988,9 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Couleur du titre entre crochets : 0 = suivre le serveur, 1 = couleur unique, 2 = arc-en-ciel
+
+Breathe
+== Respiration
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Un fond clair réduit le contraste du texte ; garde l'overlay assez sombre.
@@ -2195,6 +2240,9 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == Largeur de la ligne centrale (nécessite qm_show_center)
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == Change les couleurs et les options de style, puis compare avec l'aperçu.
@@ -3474,6 +3522,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Son des balles du fusil à pompe fou activé/désactivé
 
+Cream Macaron
+== Macaron crème
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Crée un profil, modifie-le, puis change de profil avant de jouer sur un autre serveur.
 
@@ -3668,6 +3719,9 @@ Cut segments
 
 Cute:
 == Mignon :
+
+Cyber
+== Cybernétique
 
 Cycle custom Tee hue
 == Faire tourner la teinte personnalisée du Tee
@@ -4448,6 +4502,8 @@ Dragger Outline Color
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Affiche un fantôme à la position serveur des autres tees pour la comparer à leur position prédite.
+Dramatic
+== Dramatique
 
 Draw a glow around tees colored by their race team
 == Dessiner une lueur autour des tees de la couleur de leur équipe
@@ -5634,6 +5690,9 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Expérimental : sans KCP et avec prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles.
 
+Explode
+== Vue éclatée
+
 Export
 == Exporter
 
@@ -6333,6 +6392,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Amis uniquement
 
+Front
+== Face
+
 Frozen color darkening
 == Assombrissement de la couleur de gel
 
@@ -6374,6 +6436,9 @@ Fully block enemy players
 
 Fun
 == Fun
+
+Function row
+== Rangée de fonction
 
 Functions
 == Fonctions
@@ -7692,6 +7757,9 @@ Invite to team
 Invites are disabled
 == Les invitations sont désactivées
 
+Isometric
+== Isométrique
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == C'est une surcouche de diagnostic, pas des données de jeu ; baisse l'opacité quand elle couvre la map.
 
@@ -7907,6 +7975,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == Intervalle d’images clés (GOP) :
+
+Keypad
+== Pavé de jeu
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Touches pour se déplacer, sauter, tirer et crocheter, plus le zoom caméra et les raccourcis d'affichage.
@@ -8157,6 +8228,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == quitter la session de poses
 
+Left FPS Keypad
+== Pavé FPS gauche
+
 Left jump
 == Saut gauche
 
@@ -8207,6 +8281,9 @@ LibreTranslate endpoint
 
 Light
 == Léger
+
+Lilac Dream
+== Rêve lilas
 
 Limit cursor to game window
 == Limiter le curseur à la fenêtre de jeu
@@ -9135,6 +9212,9 @@ Modern terminal
 Modified
 == Modifié
 
+Modifiers
+== Modificateurs
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Les modules s'alignent sur les bords de l'écran, les lignes centrales et les autres modules HUD lors du glissement
 
@@ -9491,6 +9571,9 @@ Names are sent to the server and shown to other players.
 
 Native scale (1.0)
 == Échelle native (1.0)
+
+Navigation
+== Touches de navigation
 
 Need to have started the map to swap with a player.
 == Vous devez avoir commencé la carte pour échanger avec un joueur.
@@ -9999,11 +10082,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == Nombre d'options de vote envoyées par tick
 
+Numpad
+== Pavé numérique
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == Les encodeurs matériels NVIDIA refusent 1 et reviennent à 2, avec une note dans le journal ; utilise un encodeur logiciel pour un vrai tout intra.
 
 o = Send rate
 == o = Taux d'envoi
+
+Obsidian Black
+== Noir obsidienne
 
 Off
 == Désactivé
@@ -10163,6 +10252,9 @@ Open settings
 
 Open spectator mode selector
 == Ouvrir le sélecteur de mode spectateur
+
+Open standalone 3D bind editor workspace
+== Ouvrir l'espace indépendant de l'éditeur de binds 3D
 
 Open TClient configuration file locations
 == Open TClient configuration file locations
@@ -10505,6 +10597,9 @@ Paste friend code
 
 Paste sp_dc from Spotify web cookies
 == Coller le cookie sp_dc du navigateur
+
+Pastel Rainbow
+== Arc-en-ciel pastel
 
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Chemin vers le certificat CA pour vérifier le certificat du serveur MySQL/MariaDB
@@ -11721,6 +11816,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Tees arc-en-ciel
 
+Rainbow Wave
+== Vague arc-en-ciel
+
 Rainbow weapons
 == Armes arc-en-ciel
 
@@ -12579,6 +12677,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == Les résultats incluent les cartes des autres pages ; l'onglet bascule automatiquement.
 
+Retro Beige
+== Beige rétro
+
 Retry
 == Réessayer
 
@@ -12623,6 +12724,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Rembobiner le monde d'entraînement
+
+RGB
+== RGB
 
 Rifle
 == Fusil
@@ -12749,6 +12853,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Lance votre propre copie de la carte pendant que le serveur garde votre vrai Tee là où vous êtes entré, avec un chronomètre et des touches pour les commandes de pratique.
+
+Sakura
+== Cerisier
+
+Sakura Pink
+== Rose cerisier
 
 Same as "vote no"
 == Identique à "vote non"
@@ -14718,6 +14828,9 @@ Shut down
 Shutdown server when empty
 == Arrêter le serveur quand il est vide
 
+Side
+== Côté
+
 Silently disconnect from the current server while keeping Tee timeout protection
 == Se déconnecter silencieusement du serveur actuel tout en conservant la protection contre les timeouts du Tee
 
@@ -14972,6 +15085,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Doux
+
+Soft Day
+== Lumière du jour douce
 
 Solid
 == Plein
@@ -15306,6 +15422,9 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 Statboard
 == Tableau des stats
 
+Static
+== Statique
+
 Statistics
 == Statistiques
 
@@ -15480,6 +15599,9 @@ Strong Weak Hook
 Stuck input display scope
 == Périmètre d’affichage
 
+Studio
+== Studio photo
+
 Style
 == Apparence
 
@@ -15647,6 +15769,12 @@ System message text gradient color
 
 System prompt text color
 == Couleur du texte d'invite système
+
+Tactical
+== Tactique
+
+Tactical Olive
+== Olive tactique
 
 Take a screenshot
 == Prendre une capture d'écran
@@ -16437,6 +16565,9 @@ Timestamp
 Tiny Tee Size
 == Taille du mini tee
 
+Titanium Silver
+== Argent titane
+
 Title
 == Titre
 
@@ -16664,6 +16795,9 @@ Tooltip preview
 
 Tooltips
 == Infobulles
+
+Top
+== Dessus
 
 Top left
 == En haut à gauche
@@ -17129,6 +17263,9 @@ Unbind all keys
 
 Unbind key
 == Délier une touche
+
+Unbound
+== Non assigné
 
 Uncertainty duration
 == Durée d'incertitude
@@ -17889,6 +18026,9 @@ War List
 Warlist
 == Liste de guerre
 
+Warm Desk
+== Bureau chaleureux
+
 Warmup
 == Échauffement
 
@@ -17901,6 +18041,9 @@ Warn about team balance
 Warning
 == Avertissement
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Surveille ta liste d'amis et signale quand un ami se connecte ou rejoint ta map, avec un salut automatique en option.
 
@@ -17909,6 +18052,9 @@ Watermark
 
 Watermark editor
 == Éditeur de filigranes
+
+Wave
+== Vague
 
 Weak hook
 == Grappin faible
