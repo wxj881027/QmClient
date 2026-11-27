@@ -316,10 +316,44 @@ namespace qm_keyboard3d
 
 				if(pFallbackFontData != nullptr && FallbackFontDataSize > 0)
 				{
-					if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), 0, &m_FallbackFace) == 0)
-						FT_Select_Charmap(m_FallbackFace, FT_ENCODING_UNICODE);
+					FT_Face ProbeFace = nullptr;
+					if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), 0, &ProbeFace) == 0)
+					{
+						const FT_Long NumFaces = std::max<FT_Long>(1, ProbeFace->num_faces);
+						FT_Long BestIdx = 0;
+						for(FT_Long i = 0; i < NumFaces; ++i)
+						{
+							FT_Face Candidate = (i == 0) ? ProbeFace : nullptr;
+							if(i > 0 && FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), i, &Candidate) != 0)
+								continue;
+							const char *pFamily = Candidate->family_name != nullptr ? Candidate->family_name : "";
+							const char *pStyle = Candidate->style_name != nullptr ? Candidate->style_name : "";
+							const bool IsSc = str_find_nocase(pFamily, " SC") != nullptr || str_comp_nocase(pStyle, "SC") == 0;
+							if(i > 0)
+								FT_Done_Face(Candidate);
+							if(IsSc)
+							{
+								BestIdx = i;
+								break;
+							}
+						}
+						if(BestIdx == 0)
+						{
+							m_FallbackFace = ProbeFace;
+						}
+						else
+						{
+							FT_Done_Face(ProbeFace);
+							if(FT_New_Memory_Face(m_Library, pFallbackFontData, static_cast<FT_Long>(FallbackFontDataSize), BestIdx, &m_FallbackFace) != 0)
+								m_FallbackFace = nullptr;
+						}
+						if(m_FallbackFace != nullptr)
+							FT_Select_Charmap(m_FallbackFace, FT_ENCODING_UNICODE);
+					}
 					else
+					{
 						m_FallbackFace = nullptr;
+					}
 				}
 			}
 
@@ -562,8 +596,6 @@ namespace qm_keyboard3d
 					Out.m_Primary = "WD ↓";
 				else
 					Out.m_Primary = Placement.m_Def.m_Label;
-				if(Mode == ELegendMode::STANDARD && !Placement.m_Def.m_SubLabel.empty())
-					Out.m_Secondary = Placement.m_Def.m_SubLabel;
 				return Out;
 			}
 
@@ -885,12 +917,12 @@ namespace qm_keyboard3d
 				}
 			}
 
-			// F / J 盲文定位凸条
+			// F / J 盲文定位凸条（居中留白，避免与键帽底缘 bind 命令文本重叠）
 			if(Placement.m_Def.m_HomingBar)
 			{
 				const float BarW = CellHF * 0.26f / Aspect;
 				const float BarH = std::max(2.0f, CellHF * 0.036f);
-				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellWF - BarW) * 0.5f, CellHF * 0.78f, BarW, BarH, LegendColor, 0.65f);
+				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellWF - BarW) * 0.5f, CellHF * 0.56f, BarW, BarH, LegendColor, 0.65f);
 			}
 
 			// 已绑定命令微缩标签（底部左侧，自动为多命令徽标留白）

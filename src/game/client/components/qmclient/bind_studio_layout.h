@@ -16,6 +16,12 @@ namespace qm_bind_studio
 		bool m_BottomPinned = false;
 		bool m_DrawerPinned = false;
 		bool m_DrawerHeldByKeyClick = false;
+		bool m_TopHoverLatched = false;
+		bool m_BottomHoverLatched = false;
+		float m_TopEnterDwell = 0.0f;
+		float m_TopLeaveGrace = 0.0f;
+		float m_BottomEnterDwell = 0.0f;
+		float m_BottomLeaveGrace = 0.0f;
 	};
 
 	struct SLayoutTargets
@@ -27,6 +33,7 @@ namespace qm_bind_studio
 
 	struct SLayoutRects
 	{
+		CUIRect m_TopLeftSubIsland{};
 		CUIRect m_TopIsland{};
 		CUIRect m_TopSubIsland{};
 		CUIRect m_BottomIsland{};
@@ -43,6 +50,13 @@ namespace qm_bind_studio
 		return Rect.w > 0.0f && Rect.h > 0.0f &&
 		       X >= Rect.x && X <= Rect.x + Rect.w &&
 		       Y >= Rect.y && Y <= Rect.y + Rect.h;
+	}
+
+	inline CUIRect PadRect(const CUIRect &Rect, float PadX, float PadY)
+	{
+		if(Rect.w <= 0.0f || Rect.h <= 0.0f)
+			return Rect;
+		return {Rect.x - PadX, Rect.y - PadY, Rect.w + 2.0f * PadX, Rect.h + 2.0f * PadY};
 	}
 
 	inline float LerpFloat(float A, float B, float T)
@@ -134,30 +148,21 @@ namespace qm_bind_studio
 		const float AvailHorizontalW = std::max(80.0f, RightBound - LeftBound);
 
 		const float TopH = std::min(std::max(18.0f, Screen.h * 0.25f), LerpFloat(ui_token::bind_studio::ISLAND_HEIGHT_COMPACT * ClampedScale, ui_token::bind_studio::TOP_ISLAND_HEIGHT_EXPANDED * ClampedScale, TopT));
+		const float LeftSubGap = 5.0f * ClampedScale;
+		const float LeftSubW = TopH;
 		const float SubGap = SubT > 0.01f ? (5.0f * ClampedScale) : 0.0f;
 		const float SubW = SubT > 0.01f ? (TopH * SubT) : 0.0f;
-		const float TopAvailW = std::max(60.0f, AvailHorizontalW - (SubW > 0.0f ? (SubW + SubGap) : 0.0f));
+		const float SideTotalW = LeftSubW + LeftSubGap + (SubW > 0.0f ? (SubW + SubGap) : 0.0f);
+		const float TopAvailW = std::max(60.0f, AvailHorizontalW - SideTotalW);
 		const float TopCompactW = ui_token::bind_studio::TOP_ISLAND_WIDTH_COMPACT * ClampedScale;
 		const float TopExpandedW = ui_token::bind_studio::TOP_ISLAND_WIDTH_EXPANDED * ClampedScale;
 		const float TopW = std::min(TopAvailW, LerpFloat(TopCompactW, TopExpandedW, TopT));
-		float TopX = std::clamp(Screen.x + (Screen.w - TopW) * 0.5f, LeftBound, std::max(LeftBound, RightBound - TopW));
+		const float MinTopX = LeftBound + LeftSubW + LeftSubGap;
+		const float MaxTopX = std::max(MinTopX, RightBound - TopW - (SubW > 0.5f ? (SubW + SubGap) : 0.0f));
+		const float TopX = std::clamp(Screen.x + (Screen.w - TopW) * 0.5f, MinTopX, MaxTopX);
+		Out.m_TopLeftSubIsland = {TopX - LeftSubGap - LeftSubW, Screen.y + Margin, LeftSubW, TopH};
 		if(SubW > 0.5f)
-		{
-			// 优先右侧分裂副灵动岛；右侧接近抽屉边界时自动顺移主岛或改落左侧，严禁重叠或出屏。
-			if(TopX + TopW + SubGap + SubW <= RightBound + 0.01f)
-			{
-				Out.m_TopSubIsland = {TopX + TopW + SubGap, Screen.y + Margin, SubW, TopH};
-			}
-			else if(TopX - SubGap - SubW >= LeftBound - 0.01f)
-			{
-				Out.m_TopSubIsland = {TopX - SubGap - SubW, Screen.y + Margin, SubW, TopH};
-			}
-			else
-			{
-				TopX = std::clamp(RightBound - SubW - SubGap - TopW, LeftBound, std::max(LeftBound, RightBound - SubW - SubGap - TopW));
-				Out.m_TopSubIsland = {TopX + TopW + SubGap, Screen.y + Margin, SubW, TopH};
-			}
-		}
+			Out.m_TopSubIsland = {TopX + TopW + SubGap, Screen.y + Margin, SubW, TopH};
 		Out.m_SubIslandAlpha = SubT;
 		Out.m_TopIsland = {TopX, Screen.y + Margin, TopW, TopH};
 
@@ -170,12 +175,13 @@ namespace qm_bind_studio
 		const float BotY = std::max(Out.m_TopIsland.y + Out.m_TopIsland.h + Gap, Screen.y + Screen.h - Margin - BotH);
 		Out.m_BottomIsland = {BotX, BotY, BotW, BotH};
 
+		const bool OverLeftSub = PointInRect(Out.m_TopLeftSubIsland, MouseX, MouseY);
 		const bool OverTop = PointInRect(Out.m_TopIsland, MouseX, MouseY);
 		const bool OverSub = Out.m_SubIslandAlpha > 0.05f && PointInRect(Out.m_TopSubIsland, MouseX, MouseY);
 		const bool OverBottom = PointInRect(Out.m_BottomIsland, MouseX, MouseY);
 		const bool OverTab = Out.m_CollapsedTabAlpha > 0.05f && PointInRect(Out.m_RightCollapsedTab, MouseX, MouseY);
 		const bool OverDrawer = DrawerT > 0.05f && PointInRect(Out.m_RightDrawer, MouseX, MouseY);
-		Out.m_PointerOccludes3D = OverTop || OverSub || OverBottom || OverTab || OverDrawer;
+		Out.m_PointerOccludes3D = OverLeftSub || OverTop || OverSub || OverBottom || OverTab || OverDrawer;
 		return Out;
 	}
 
@@ -188,7 +194,9 @@ namespace qm_bind_studio
 		float MouseY,
 		bool TextInputActive,
 		bool KeyBinderActive,
-		bool PopupOpen)
+		bool PopupOpen,
+		float FrameDt = 0.25f,
+		SChromeState *pMutableState = nullptr)
 	{
 		SLayoutTargets Targets;
 		if(Screen.w <= 1.0f || Screen.h <= 1.0f)
@@ -196,31 +204,108 @@ namespace qm_bind_studio
 
 		const float ClampedScale = std::clamp(Scale, 0.5f, 2.0f);
 		const float Margin = std::min(ui_token::bind_studio::EDGE_MARGIN * ClampedScale, std::min(Screen.w, Screen.h) * 0.08f);
+		const float Dt = std::clamp(FrameDt, 0.0f, 0.25f);
+		const float EnterPad = 4.0f * ClampedScale;
+		const float LeavePad = 7.0f * ClampedScale;
+		constexpr float ENTER_DWELL_SECONDS = 0.11f;
+		constexpr float LEAVE_GRACE_SECONDS = 0.24f;
 
-		// 顶部灵动岛触发区：现有灵动岛矩形或顶部中央悬停唤醒带。
-		const float TopZoneW = std::min(Screen.w - 2.0f * Margin, ui_token::bind_studio::TOP_ISLAND_WIDTH_EXPANDED * ClampedScale);
-		const CUIRect TopZone{
-			Screen.x + (Screen.w - TopZoneW) * 0.5f,
-			Screen.y,
-			TopZoneW,
-			std::min(Screen.h, ui_token::bind_studio::HOVER_ZONE_TOP * ClampedScale),
-		};
-		Targets.m_TopExpanded = State.m_TopPinned ||
-					PointInRect(PrevLayout.m_TopIsland, MouseX, MouseY) ||
-					PointInRect(TopZone, MouseX, MouseY);
+		// 顶部灵动岛触发区：
+		// - 未展开态仅响应紧凑主岛自身（加 4px 缓冲 + 悬停防抖），不抢左/右副岛也不被空白顶部误触；
+		// - 已展开态扩大为覆盖「左副岛 <-> 主岛 <-> 右副岛」的连续桥接集群，并保留离开缓冲，
+		//   确保指针在主岛与副岛之间滑动时不会突然回缩移位。
+		const bool InTopMain = PointInRect(PadRect(PrevLayout.m_TopIsland, EnterPad, EnterPad), MouseX, MouseY);
+		CUIRect TopClusterRect = PadRect(PrevLayout.m_TopIsland, LeavePad, LeavePad);
+		if(PrevLayout.m_TopLeftSubIsland.w > 0.0f)
+		{
+			const float NewX0 = std::min(TopClusterRect.x, PrevLayout.m_TopLeftSubIsland.x - LeavePad);
+			const float NewX1 = std::max(TopClusterRect.x + TopClusterRect.w, PrevLayout.m_TopLeftSubIsland.x + PrevLayout.m_TopLeftSubIsland.w + LeavePad);
+			TopClusterRect.x = NewX0;
+			TopClusterRect.w = NewX1 - NewX0;
+		}
+		if(PrevLayout.m_SubIslandAlpha > 0.02f && PrevLayout.m_TopSubIsland.w > 0.0f)
+		{
+			const float NewX0 = std::min(TopClusterRect.x, PrevLayout.m_TopSubIsland.x - LeavePad);
+			const float NewX1 = std::max(TopClusterRect.x + TopClusterRect.w, PrevLayout.m_TopSubIsland.x + PrevLayout.m_TopSubIsland.w + LeavePad);
+			TopClusterRect.x = NewX0;
+			TopClusterRect.w = NewX1 - NewX0;
+		}
+		const bool InTopCluster = PointInRect(TopClusterRect, MouseX, MouseY);
 
-		// 底部灵动岛触发区：现有灵动岛矩形或底部中央悬停唤醒带。
-		const float BotZoneW = std::min(Screen.w - 2.0f * Margin, ui_token::bind_studio::BOTTOM_ISLAND_WIDTH_EXPANDED * ClampedScale);
-		const float BotZoneH = std::min(Screen.h, ui_token::bind_studio::HOVER_ZONE_BOTTOM * ClampedScale);
-		const CUIRect BottomZone{
-			Screen.x + (Screen.w - BotZoneW) * 0.5f,
-			Screen.y + Screen.h - BotZoneH,
-			BotZoneW,
-			BotZoneH,
-		};
-		Targets.m_BottomExpanded = State.m_BottomPinned ||
-					   PointInRect(PrevLayout.m_BottomIsland, MouseX, MouseY) ||
-					   PointInRect(BottomZone, MouseX, MouseY);
+		if(pMutableState != nullptr)
+		{
+			if(pMutableState->m_TopPinned)
+			{
+				pMutableState->m_TopHoverLatched = true;
+				pMutableState->m_TopEnterDwell = ENTER_DWELL_SECONDS;
+				pMutableState->m_TopLeaveGrace = LEAVE_GRACE_SECONDS;
+			}
+			else if(!pMutableState->m_TopHoverLatched)
+			{
+				pMutableState->m_TopEnterDwell = InTopMain ? (pMutableState->m_TopEnterDwell + Dt) : 0.0f;
+				if(pMutableState->m_TopEnterDwell >= ENTER_DWELL_SECONDS)
+				{
+					pMutableState->m_TopHoverLatched = true;
+					pMutableState->m_TopLeaveGrace = LEAVE_GRACE_SECONDS;
+				}
+			}
+			else
+			{
+				if(InTopCluster)
+					pMutableState->m_TopLeaveGrace = LEAVE_GRACE_SECONDS;
+				else
+					pMutableState->m_TopLeaveGrace = std::max(0.0f, pMutableState->m_TopLeaveGrace - Dt);
+				if(pMutableState->m_TopLeaveGrace <= 0.0f)
+				{
+					pMutableState->m_TopHoverLatched = false;
+					pMutableState->m_TopEnterDwell = 0.0f;
+				}
+			}
+			Targets.m_TopExpanded = pMutableState->m_TopPinned || pMutableState->m_TopHoverLatched;
+		}
+		else
+		{
+			Targets.m_TopExpanded = State.m_TopPinned || (State.m_TopHoverLatched ? InTopCluster : InTopMain);
+		}
+
+		// 底部灵动岛：同样仅在紧凑主岛边缘悬停防抖后展开，展开后保留离开宽限。
+		const bool InBotEnter = PointInRect(PadRect(PrevLayout.m_BottomIsland, EnterPad, EnterPad), MouseX, MouseY);
+		const bool InBotLeave = PointInRect(PadRect(PrevLayout.m_BottomIsland, LeavePad, LeavePad), MouseX, MouseY);
+		if(pMutableState != nullptr)
+		{
+			if(pMutableState->m_BottomPinned)
+			{
+				pMutableState->m_BottomHoverLatched = true;
+				pMutableState->m_BottomEnterDwell = ENTER_DWELL_SECONDS;
+				pMutableState->m_BottomLeaveGrace = LEAVE_GRACE_SECONDS;
+			}
+			else if(!pMutableState->m_BottomHoverLatched)
+			{
+				pMutableState->m_BottomEnterDwell = InBotEnter ? (pMutableState->m_BottomEnterDwell + Dt) : 0.0f;
+				if(pMutableState->m_BottomEnterDwell >= ENTER_DWELL_SECONDS)
+				{
+					pMutableState->m_BottomHoverLatched = true;
+					pMutableState->m_BottomLeaveGrace = LEAVE_GRACE_SECONDS;
+				}
+			}
+			else
+			{
+				if(InBotLeave)
+					pMutableState->m_BottomLeaveGrace = LEAVE_GRACE_SECONDS;
+				else
+					pMutableState->m_BottomLeaveGrace = std::max(0.0f, pMutableState->m_BottomLeaveGrace - Dt);
+				if(pMutableState->m_BottomLeaveGrace <= 0.0f)
+				{
+					pMutableState->m_BottomHoverLatched = false;
+					pMutableState->m_BottomEnterDwell = 0.0f;
+				}
+			}
+			Targets.m_BottomExpanded = pMutableState->m_BottomPinned || pMutableState->m_BottomHoverLatched;
+		}
+		else
+		{
+			Targets.m_BottomExpanded = State.m_BottomPinned || (State.m_BottomHoverLatched ? InBotLeave : InBotEnter);
+		}
 
 		// 右侧悬停抽屉触发区：图钉固定 / 点击键帽持有 / 输入弹窗保活 / 指针停在右边缘或抽屉内部。
 		const float RightEdgeW = std::min(Screen.w, ui_token::bind_studio::HOVER_ZONE_RIGHT * ClampedScale);

@@ -368,7 +368,7 @@ namespace qm_keyboard3d
 				"fonts/DejaVuSans.ttf",
 			};
 			static constexpr const char *s_apFallbackCandidates[] = {
-				"fonts/霞鹜文楷/LXGWWenKai-Medium.ttf",
+				"fonts/SourceHanSans.ttc",
 				"fonts/DejaVuSans.ttf",
 			};
 			LoadFirstAvailable(s_apFontCandidates, std::size(s_apFontCandidates), m_vAtlasFontBytes);

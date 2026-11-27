@@ -435,6 +435,49 @@ namespace
 		}
 		return Selected;
 	}
+	void LoadBindStudioConfig()
+	{
+		const auto ModelId = static_cast<qm_keyboard3d::EKeyboardModelId>(std::clamp(g_Config.m_QmBindStudioModel, 0, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) - 1));
+		const auto FinishId = static_cast<qm_keyboard3d::EMaterialFinishId>(std::clamp(g_Config.m_QmBindStudioFinish, 0, static_cast<int>(qm_keyboard3d::EMaterialFinishId::NUM_FINISHES) - 1));
+		const auto LightId = static_cast<qm_keyboard3d::EStudioPresetId>(std::clamp(g_Config.m_QmBindStudioLighting, 0, static_cast<int>(qm_keyboard3d::EStudioPresetId::NUM_PRESETS) - 1));
+		const auto CamId = static_cast<qm_keyboard3d::ECameraPresetId>(std::clamp(g_Config.m_QmBindStudioCamera, 0, static_cast<int>(qm_keyboard3d::ECameraPresetId::NUM_PRESETS) - 1));
+		const auto LegendId = static_cast<qm_keyboard3d::ELegendMode>(std::clamp(g_Config.m_QmBindStudioLegend, 0, static_cast<int>(qm_keyboard3d::ELegendMode::COMPACT)));
+		const bool BacklightOn = g_Config.m_QmBindStudioBacklight != 0;
+
+		g_BindKeyboard3DRenderer.SetModel(ModelId);
+		g_BindKeyboard3DRenderer.SetFinish(FinishId);
+		g_BindKeyboard3DRenderer.SetLightingPreset(LightId);
+		g_BindKeyboard3DRenderer.SetCameraPreset(CamId);
+		g_BindKeyboard3DRenderer.SetLegendMode(LegendId);
+		g_BindKeyboard3DRenderer.SetBacklightEnabled(BacklightOn);
+
+		g_SelectedRgbPreset = std::clamp(g_Config.m_QmBindStudioRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
+		qm_keyboard3d::SRgbProfile Profile = qm_keyboard3d::PresetRgbProfile(std::max(0, g_SelectedRgbPreset));
+		if(g_SelectedRgbPreset < 0)
+		{
+			qm_keyboard3d::SRgbProfile CustomProfile;
+			if(qm_keyboard3d::DeserializeRgbProfile(g_Config.m_QmBindStudioRgbZones, CustomProfile))
+				Profile = CustomProfile;
+		}
+		Profile.m_Enabled = BacklightOn;
+		g_BindKeyboard3DRenderer.SetRgbProfile(Profile);
+	}
+
+	void SaveBindStudioConfig()
+	{
+		g_Config.m_QmBindStudioModel = static_cast<int>(g_BindKeyboard3DRenderer.ModelId());
+		g_Config.m_QmBindStudioFinish = static_cast<int>(g_BindKeyboard3DRenderer.FinishId());
+		g_Config.m_QmBindStudioLighting = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
+		g_Config.m_QmBindStudioCamera = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
+		g_Config.m_QmBindStudioLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
+		g_Config.m_QmBindStudioBacklight = g_BindKeyboard3DRenderer.BacklightEnabled() ? 1 : 0;
+		g_Config.m_QmBindStudioRgbPreset = std::clamp(g_SelectedRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
+		if(g_SelectedRgbPreset < 0)
+		{
+			const std::string Serialized = qm_keyboard3d::SerializeRgbProfile(g_BindKeyboard3DRenderer.RgbProfile());
+			str_copy(g_Config.m_QmBindStudioRgbZones, Serialized.c_str(), sizeof(g_Config.m_QmBindStudioRgbZones));
+		}
+	}
 }
 
 void CMenus::ReleaseBindKeyboard3DPreview()
@@ -449,6 +492,7 @@ void CMenus::OpenBindEditorWorkspace(int FocusKey, int ModifierMask)
 		m_BindEditorReturnToStart = m_ShowStart;
 		g_BindStudioChrome = {};
 		g_BindStudioLayout = {};
+		LoadBindStudioConfig();
 	}
 	m_BindEditorWorkspaceActive = true;
 	m_ShowStart = false;
@@ -475,6 +519,7 @@ void CMenus::CloseBindEditorWorkspace()
 {
 	if(!m_BindEditorWorkspaceActive)
 		return;
+	SaveBindStudioConfig();
 	SBindEditorUiState &State = BindEditorState();
 	if(Ui() != nullptr)
 		Ui()->ReleaseActiveTextInput(&State.m_EditActionInput);
@@ -1480,7 +1525,8 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const auto Targets = qm_bind_studio::EvaluateBindStudioTargets(
 		Screen, Scale, g_BindStudioChrome, g_BindStudioLayout,
 		Ui()->MouseX(), Ui()->MouseY(),
-		TextInputActive, KeyBinderActive, PopupOpen);
+		TextInputActive, KeyBinderActive, PopupOpen,
+		FrameDt, &g_BindStudioChrome);
 
 	const float TopProgress = ResolveUiPresentationStateValue(
 		AnimRuntime, BuildUiAnimNodeKey(AnimScope, 1), EUiAnimProperty::ALPHA,
@@ -1580,8 +1626,27 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	else
 		str_copy(aHudSummary, Localize("Bind editor"));
 
-	// ==== 2. 顶部悬浮灵动岛（日常折叠为极小苹果胶囊，悬停/固定平滑展开工具栏） ====
+	// ==== 2. 顶部悬浮灵动岛（左副岛为返回左箭头、主岛常态仅展示键位摘要、右副岛为视角重置） ====
 	{
+		const CUIRect &LeftSubRect = Layout.m_TopLeftSubIsland;
+		if(LeftSubRect.w > 4.0f)
+		{
+			const bool HoveredLeftSub = Ui()->MouseInside(&LeftSubRect);
+			const ColorRGBA LeftSubFill = StudioHudSurface(ui_token::bind_studio::SURFACE_ALPHA_COLLAPSED);
+			const ColorRGBA LeftSubBorder = HoveredLeftSub ? ui_token::bind_studio::BORDER_GLASS_HOVER : ui_token::bind_studio::BORDER_GLASS;
+			DrawStudioGlassPanel(Ui(), LeftSubRect, LeftSubFill, LeftSubBorder, LeftSubRect.h * 0.5f);
+
+			CUIRect BackIconRect = LeftSubRect;
+			BackIconRect.Margin(2.0f * Scale, &BackIconRect);
+			static CButtonContainer s_BackButton;
+			if(RenderStudioIconButton(Ui(), &s_BackButton, EQmIcon::ARROW_LEFT, FontIcons::FONT_ICON_CHEVRON_LEFT, 0, BackIconRect) != 0)
+			{
+				CloseBindEditorWorkspace();
+				return;
+			}
+			StudioToolTip(&GameClient()->m_Tooltips, &s_BackButton, &LeftSubRect, Localize("Back"));
+		}
+
 		const CUIRect &TopRect = Layout.m_TopIsland;
 		const ColorRGBA IslandFill = StudioHudSurface(qm_bind_studio::LerpFloat(ui_token::bind_studio::SURFACE_ALPHA_COLLAPSED, ui_token::bind_studio::SURFACE_ALPHA_EXPANDED, TopProgress));
 		const ColorRGBA IslandBorder = Targets.m_TopExpanded ? ui_token::bind_studio::BORDER_GLASS_HOVER : ui_token::bind_studio::BORDER_GLASS;
@@ -1592,21 +1657,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		CUIRect Inner = TopRect;
 		Inner.Margin(ui_token::bind_studio::ISLAND_PADDING * Scale, &Inner);
 
-		CUIRect BackRect;
-		const float BackW = std::min(Inner.w * 0.28f, 52.0f * Scale);
-		Inner.VSplitLeft(BackW, &BackRect, &Inner);
-		static CButtonContainer s_BackButton;
-		if(RenderStudioChipButton(Ui(), TextRender(), &s_BackButton, Localize("Back"), BackRect, SmallSize, Scale, false))
-		{
-			Ui()->ClipDisable();
-			CloseBindEditorWorkspace();
-			return;
-		}
-		Inner.VSplitLeft(ChipGap, nullptr, &Inner);
-
 		if(TopProgress < 0.35f)
 		{
-			// 折叠态：极简中心状态药丸（当前键 · 绑定，悬停顶部自动展开，无冗余折叠按钮）
+			// 折叠态：极简中心状态药丸（仅图标 + 当前键 · 绑定，返回交给左副岛左箭头按钮）
 			CUIRect SummaryRect = Inner;
 			CUIRect KeyIconRect;
 			SummaryRect.VSplitLeft(Inner.h * 0.9f, &KeyIconRect, &SummaryRect);
@@ -1682,6 +1735,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			{
 				g_BindKeyboard3DRenderer.SetBacklightEnabled(!BacklightOn);
 				g_BindKeyboard3DRenderer.RgbProfileMutable().m_Enabled = !BacklightOn;
+				SaveBindStudioConfig();
 			}
 			StudioToolTip(&GameClient()->m_Tooltips, &s_HeaderBacklightButton, &BacklightBtnRect, BacklightOn ? Localize("Backlight: On") : Localize("Backlight: Off"));
 
@@ -1700,12 +1754,15 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			const int CurLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
 			const int NextLegend = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLegendBtns, apLegendLabels, apLegendTooltips, 3, CurLegend, LegendSegRect, SmallSize, Scale, TopProgress);
 			if(NextLegend >= 0 && NextLegend < 3 && NextLegend != CurLegend)
+			{
 				g_BindKeyboard3DRenderer.SetLegendMode(static_cast<qm_keyboard3d::ELegendMode>(NextLegend));
+				SaveBindStudioConfig();
+			}
 		}
 		Ui()->ClipDisable();
 	}
 
-	// ==== 2.5 顶部副灵动岛（拖拽/缩放偏离相机预设时弹出视角重置胶囊，回归预设自动收回） ====
+	// ==== 2.5 顶部右副灵动岛（拖拽/缩放偏离相机预设时弹出视角重置胶囊，回归预设自动收回） ====
 	if(Layout.m_SubIslandAlpha > 0.02f && Layout.m_TopSubIsland.w > 4.0f)
 	{
 		const CUIRect &SubRect = Layout.m_TopSubIsland;
@@ -1741,7 +1798,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		{
 			const auto CurCamId = g_BindKeyboard3DRenderer.CameraPreset();
 			const auto CurLightId = g_BindKeyboard3DRenderer.LightingPreset();
-			const int RgbIdx = std::clamp(g_SelectedRgbPreset, 0, qm_keyboard3d::NUM_RGB_PRESETS - 1);
+			const int RgbIdx = std::clamp(g_SelectedRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
 
 			CUIRect SwatchDot;
 			CUIRect SummaryLabel = DockInner;
@@ -1803,7 +1860,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				const int CurModel = static_cast<int>(g_BindKeyboard3DRenderer.ModelId());
 				const int NextModel = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aModelBtns, apModelShort, apModelFull, static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS), CurModel, ModelStrip, SmallSize, Scale, BottomProgress);
 				if(NextModel >= 0 && NextModel < static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) && NextModel != CurModel)
+				{
 					g_BindKeyboard3DRenderer.SetModel(static_cast<qm_keyboard3d::EKeyboardModelId>(NextModel));
+					SaveBindStudioConfig();
+				}
 			}
 
 			{
@@ -1844,7 +1904,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					DrawRoundedSurface(Ui(), Chip, ChipColor, Border, SwatchSize * 0.5f, ActiveFinish ? 2.0f : 1.0f);
 					StudioToolTip(&GameClient()->m_Tooltips, &s_aFinishBtns[Idx], &Chip, Localize(Palette.m_pName));
 					if(Ui()->DoButtonLogic(&s_aFinishBtns[Idx], ActiveFinish, &Chip, BUTTONFLAG_LEFT))
+					{
 						g_BindKeyboard3DRenderer.SetFinish(FinishId);
+						SaveBindStudioConfig();
+					}
 					Sx += SwatchSize + SwatchGap;
 				}
 			}
@@ -1880,7 +1943,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
 				const int NextCam = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aCamBtns, apCamLabels, apCamLabels, 5, CurCam, CamStrip, MicroSize, Scale, BottomProgress, true);
 				if(NextCam >= 0 && NextCam < 5)
+				{
 					g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
+					SaveBindStudioConfig();
+				}
 			}
 			{
 				static CButtonContainer s_aLightBtns[4];
@@ -1893,7 +1959,10 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				const int CurLight = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
 				const int NextLight = RenderStudioMiniStrip(Ui(), TextRender(), &GameClient()->m_Tooltips, s_aLightBtns, apLightLabels, apLightLabels, 4, CurLight, LightStrip, MicroSize, Scale, BottomProgress);
 				if(NextLight >= 0 && NextLight < 4 && NextLight != CurLight)
+				{
 					g_BindKeyboard3DRenderer.SetLightingPreset(static_cast<qm_keyboard3d::EStudioPresetId>(NextLight));
+					SaveBindStudioConfig();
+				}
 			}
 			{
 				static CButtonContainer s_aRgbBtns[qm_keyboard3d::NUM_RGB_PRESETS];
@@ -1909,6 +1978,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					g_SelectedRgbPreset = NextRgb;
 					g_BindKeyboard3DRenderer.SetRgbProfile(qm_keyboard3d::PresetRgbProfile(NextRgb));
 					g_BindKeyboard3DRenderer.SetBacklightEnabled(true);
+					SaveBindStudioConfig();
 				}
 			}
 		}
@@ -2010,45 +2080,6 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 
 		if(g_WorkspaceInspectorTab == 0)
 		{
-			static constexpr std::array<std::pair<int, const char *>, 7> s_aMouseQuickKeys = {{
-				{KEY_MOUSE_1, "M1"},
-				{KEY_MOUSE_2, "M2"},
-				{KEY_MOUSE_3, "M3"},
-				{KEY_MOUSE_WHEEL_UP, "WU"},
-				{KEY_MOUSE_WHEEL_DOWN, "WD"},
-				{KEY_MOUSE_4, "M4"},
-				{KEY_MOUSE_5, "M5"},
-			}};
-			static CButtonContainer s_aMouseBtns[s_aMouseQuickKeys.size()];
-			CUIRect MouseRow;
-			ScrollContent.HSplitTop(Metrics.m_LineHeight, &MouseRow, &ScrollContent);
-			ScrollContent.HSplitTop(Metrics.m_LineSpacing, nullptr, &ScrollContent);
-			const float BtnGap = ChipGap;
-			const float BtnW = std::max(10.0f, (MouseRow.w - BtnGap * 6.0f) / 7.0f);
-			for(size_t i = 0; i < s_aMouseQuickKeys.size(); ++i)
-			{
-				CUIRect Btn{MouseRow.x + static_cast<float>(i) * (BtnW + BtnGap), MouseRow.y, BtnW, MouseRow.h};
-				const int MKey = s_aMouseQuickKeys[i].first;
-				const bool SelectedM = State.m_Selected.m_Key == MKey;
-				const char *pBound = GameClient()->m_Binds.Get(MKey, State.m_ModifierMask);
-				const bool BoundM = pBound != nullptr && pBound[0] != '\0';
-				const std::string MouseFullLabel = qm_bind_editor::FormatStandardBindKeyName(MKey, State.m_ModifierMask);
-				StudioToolTip(&GameClient()->m_Tooltips, &s_aMouseBtns[i], &Btn, MouseFullLabel.c_str());
-				if(RenderStudioChipButton(Ui(), TextRender(), &s_aMouseBtns[i], s_aMouseQuickKeys[i].second, Btn, MicroSize, Scale, SelectedM, Layout.m_DrawerAlpha))
-				{
-					State.m_Selected = CBindSlot(MKey, State.m_ModifierMask);
-					State.m_HasSelected = true;
-					State.m_Error.clear();
-					g_BindKeyboard3DRenderer.PulseKeyPress(MKey, 1.0f);
-					PlayBindStudioKeySound(GameClient(), MKey);
-				}
-				if(BoundM)
-				{
-					CUIRect Bar{Btn.x + Btn.w * 0.22f, Btn.y + Btn.h - 2.5f * Scale, Btn.w * 0.56f, 1.5f * Scale};
-					DrawRoundedSurface(Ui(), Bar, BindEditorAccent(Ui()), ui_token::color::COLOR_TRANSPARENT, 0.75f);
-				}
-			}
-
 			RenderQmBindKeyInspectorColumn(ScrollContent, Metrics, Ui()->RenderOnly());
 		}
 		else if(g_WorkspaceInspectorTab == 1)
@@ -2058,6 +2089,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 		else
 		{
 			qm_keyboard3d::SRgbProfile &Profile = g_BindKeyboard3DRenderer.RgbProfileMutable();
+			bool RgbDirty = false;
 
 			// 快捷灯效预设条
 			CUIRect PresetRow;
@@ -2077,6 +2109,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					g_SelectedRgbPreset = NextRgb;
 					g_BindKeyboard3DRenderer.SetRgbProfile(qm_keyboard3d::PresetRgbProfile(NextRgb));
 					g_BindKeyboard3DRenderer.SetBacklightEnabled(true);
+					RgbDirty = true;
 				}
 			}
 
@@ -2097,9 +2130,13 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			{
 				Profile.m_Enabled = !ActiveBg;
 				g_BindKeyboard3DRenderer.SetBacklightEnabled(Profile.m_Enabled);
+				RgbDirty = true;
 			}
 			if(RenderStudioChipButton(Ui(), TextRender(), &s_BrightDownBtn, "-", BrightDownRect, SmallSize, Scale, false, Layout.m_DrawerAlpha))
+			{
 				Profile.m_MasterBrightness = std::max(0, Profile.m_MasterBrightness - 10);
+				RgbDirty = true;
+			}
 			{
 				CUiScopedSurfaceText BrightText(TextRender(), DrawerFill);
 				char aBrightBuf[16];
@@ -2107,14 +2144,20 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				Ui()->DoLabel(&BrightValRect, aBrightBuf, MicroSize, TEXTALIGN_MC);
 			}
 			if(RenderStudioChipButton(Ui(), TextRender(), &s_BrightUpBtn, "+", BrightUpRect, SmallSize, Scale, false, Layout.m_DrawerAlpha))
+			{
 				Profile.m_MasterBrightness = std::min(100, Profile.m_MasterBrightness + 10);
+				RgbDirty = true;
+			}
 
 			// 底灯同步开关
 			CUIRect UnderglowRow;
 			ScrollContent.HSplitTop(Metrics.m_ButtonHeight, &UnderglowRow, &ScrollContent);
 			ScrollContent.HSplitTop(Metrics.m_LineSpacing, nullptr, &ScrollContent);
 			if(RenderStudioChipButton(Ui(), TextRender(), &s_SyncUnderglowBtn, Localize("Sync underglow"), UnderglowRow, SmallSize, Scale, Profile.m_SyncUnderglow, Layout.m_DrawerAlpha))
+			{
 				Profile.m_SyncUnderglow = !Profile.m_SyncUnderglow;
+				RgbDirty = true;
+			}
 
 			static CButtonContainer s_aZoneToggleBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
 			static CButtonContainer s_aZoneEffectBtns[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::NUM_ZONES)];
@@ -2153,6 +2196,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				{
 					Zone.m_Enabled = !Zone.m_Enabled;
 					g_SelectedRgbPreset = -1;
+					RgbDirty = true;
 				}
 				if(RenderStudioChipButton(Ui(), TextRender(), &s_aZoneEffectBtns[Z], Localize(qm_keyboard3d::RgbEffectLabel(Zone.m_Effect)), EffectBtn, MicroSize, Scale, false, Layout.m_DrawerAlpha))
 				{
@@ -2161,6 +2205,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					if(Zone.m_BlinkHz < 0.2f && Zone.m_Effect != qm_keyboard3d::ERgbEffect::STATIC)
 						Zone.m_BlinkHz = 1.0f;
 					g_SelectedRgbPreset = -1;
+					RgbDirty = true;
 				}
 
 				// 第二行：分区亮度 -/+ 与动态速率 -/+ Hz
@@ -2175,6 +2220,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					{
 						Zone.m_Brightness = std::max(0, Zone.m_Brightness - 10);
 						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
 					}
 					{
 						CUiScopedSurfaceText ZoneText(TextRender(), ZoneCardBg);
@@ -2186,6 +2232,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					{
 						Zone.m_Brightness = std::min(100, Zone.m_Brightness + 10);
 						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
 					}
 				}
 				{
@@ -2197,6 +2244,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					{
 						Zone.m_BlinkHz = std::clamp(Zone.m_BlinkHz - 0.3f, 0.2f, 4.0f);
 						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
 					}
 					{
 						CUiScopedSurfaceText ZoneText(TextRender(), ZoneCardBg);
@@ -2208,6 +2256,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 					{
 						Zone.m_BlinkHz = std::clamp(Zone.m_BlinkHz + 0.3f, 0.2f, 4.0f);
 						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
 					}
 				}
 
@@ -2229,6 +2278,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 						Zone.m_Color = SwVec;
 						Zone.m_Enabled = true;
 						g_SelectedRgbPreset = -1;
+						RgbDirty = true;
 					}
 					Sx += SwSize + 4.0f * Scale;
 				}
@@ -2252,9 +2302,14 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 						Zone.m_Color = vec3(PickedRgba.r, PickedRgba.g, PickedRgba.b);
 						Zone.m_Enabled = true;
 						g_SelectedRgbPreset = -1;
+						if(s_aZonePackedHsla[Z] != PrevPacked)
+							RgbDirty = true;
 					}
 				}
 			}
+
+			if(RgbDirty)
+				SaveBindStudioConfig();
 		}
 
 		const CUIRect ScrollBounds{ScrollViewport.x, InitialContentY, ScrollViewport.w, std::max(1.0f, ScrollContent.y - InitialContentY)};

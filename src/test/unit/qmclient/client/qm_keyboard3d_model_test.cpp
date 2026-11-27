@@ -370,3 +370,38 @@ TEST(Keyboard3DModelTest, CompanionGamingMouseSupportsAllButtonsExplodedPickingA
 		}
 	}
 }
+
+TEST(Keyboard3DModelTest, RgbProfileSerializationRoundTripsCustomZonesAndRejectsMalformed)
+{
+	qm_keyboard3d::SRgbProfile Original = qm_keyboard3d::PresetRgbProfile(1);
+	Original.m_Enabled = false;
+	Original.m_MasterBrightness = 63;
+	Original.m_SyncUnderglow = false;
+	auto &KeyZone = Original.m_aZones[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::ALPHAS)];
+	KeyZone.m_Enabled = true;
+	KeyZone.m_Effect = qm_keyboard3d::ERgbEffect::BREATHE;
+	KeyZone.m_Brightness = 72;
+	KeyZone.m_BlinkHz = 2.4f;
+	KeyZone.m_Color = vec3(0.25f, 0.75f, 0.50f);
+
+	const std::string Encoded = qm_keyboard3d::SerializeRgbProfile(Original);
+	EXPECT_FALSE(Encoded.empty());
+
+	qm_keyboard3d::SRgbProfile Decoded;
+	ASSERT_TRUE(qm_keyboard3d::DeserializeRgbProfile(Encoded.c_str(), Decoded));
+	EXPECT_EQ(Decoded.m_Enabled, Original.m_Enabled);
+	EXPECT_EQ(Decoded.m_MasterBrightness, Original.m_MasterBrightness);
+	EXPECT_EQ(Decoded.m_SyncUnderglow, Original.m_SyncUnderglow);
+	const auto &DecodedKeyZone = Decoded.m_aZones[static_cast<size_t>(qm_keyboard3d::ERgbZoneId::ALPHAS)];
+	EXPECT_EQ(DecodedKeyZone.m_Enabled, KeyZone.m_Enabled);
+	EXPECT_EQ(DecodedKeyZone.m_Effect, KeyZone.m_Effect);
+	EXPECT_EQ(DecodedKeyZone.m_Brightness, KeyZone.m_Brightness);
+	EXPECT_NEAR(DecodedKeyZone.m_BlinkHz, KeyZone.m_BlinkHz, 0.05f);
+	EXPECT_NEAR(DecodedKeyZone.m_Color.x, KeyZone.m_Color.x, 0.01f);
+	EXPECT_NEAR(DecodedKeyZone.m_Color.y, KeyZone.m_Color.y, 0.01f);
+	EXPECT_NEAR(DecodedKeyZone.m_Color.z, KeyZone.m_Color.z, 0.01f);
+
+	qm_keyboard3d::SRgbProfile Sentinel = qm_keyboard3d::PresetRgbProfile(0);
+	EXPECT_FALSE(qm_keyboard3d::DeserializeRgbProfile("", Sentinel));
+	EXPECT_FALSE(qm_keyboard3d::DeserializeRgbProfile("invalid|payload", Sentinel));
+}

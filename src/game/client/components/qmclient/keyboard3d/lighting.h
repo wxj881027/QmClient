@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 namespace qm_keyboard3d
 {
@@ -100,6 +101,8 @@ namespace qm_keyboard3d
 	ERgbZoneId ClassifyKeyRgbZone(int DdnetKey, const char *pCode);
 	vec3 EvaluateZoneRgb(const SRgbZoneConfig &Zone, int MasterBrightness, float TimeSec, float NormX);
 	bool HasAnimatedRgbEffect(const SRgbProfile &Profile);
+	std::string SerializeRgbProfile(const SRgbProfile &Profile);
+	bool DeserializeRgbProfile(const char *pText, SRgbProfile &OutProfile);
 } // namespace qm_keyboard3d
 
 #endif

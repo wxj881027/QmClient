@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace qm_keyboard3d
@@ -291,5 +293,81 @@ namespace qm_keyboard3d
 				return true;
 		}
 		return false;
+	}
+
+	std::string SerializeRgbProfile(const SRgbProfile &Profile)
+	{
+		char aBuf[256];
+		int Offset = std::snprintf(aBuf, sizeof(aBuf), "%d,%d,%d",
+			Profile.m_Enabled ? 1 : 0,
+			std::clamp(Profile.m_MasterBrightness, 0, 100),
+			Profile.m_SyncUnderglow ? 1 : 0);
+		if(Offset < 0 || static_cast<size_t>(Offset) >= sizeof(aBuf))
+			return "";
+		for(size_t i = 0; i < Profile.m_aZones.size(); ++i)
+		{
+			const SRgbZoneConfig &Z = Profile.m_aZones[i];
+			const unsigned R = static_cast<unsigned>(std::clamp(std::lround(Z.m_Color.x * 255.0f), 0L, 255L));
+			const unsigned G = static_cast<unsigned>(std::clamp(std::lround(Z.m_Color.y * 255.0f), 0L, 255L));
+			const unsigned B = static_cast<unsigned>(std::clamp(std::lround(Z.m_Color.z * 255.0f), 0L, 255L));
+			const unsigned Hex = (R << 16) | (G << 8) | B;
+			const int HzTenths = std::clamp(static_cast<int>(std::lround(Z.m_BlinkHz * 10.0f)), 0, 40);
+			const int Written = std::snprintf(aBuf + Offset, sizeof(aBuf) - static_cast<size_t>(Offset),
+				"%c%d,%d,%d,%d,%06x",
+				i == 0 ? '|' : ';',
+				Z.m_Enabled ? 1 : 0,
+				static_cast<int>(Z.m_Effect),
+				std::clamp(Z.m_Brightness, 0, 100),
+				HzTenths,
+				Hex);
+			if(Written < 0 || static_cast<size_t>(Offset + Written) >= sizeof(aBuf))
+				break;
+			Offset += Written;
+		}
+		return std::string(aBuf);
+	}
+
+	bool DeserializeRgbProfile(const char *pText, SRgbProfile &OutProfile)
+	{
+		if(pText == nullptr || pText[0] == '\0')
+			return false;
+		const char *pPipe = std::strchr(pText, '|');
+		if(pPipe == nullptr)
+			return false;
+
+		int Enabled = 1;
+		int Master = 88;
+		int Sync = 1;
+		if(std::sscanf(pText, "%d,%d,%d", &Enabled, &Master, &Sync) != 3)
+			return false;
+
+		SRgbProfile Parsed = DefaultRgbProfile();
+		Parsed.m_Enabled = Enabled != 0;
+		Parsed.m_MasterBrightness = std::clamp(Master, 0, 100);
+		Parsed.m_SyncUnderglow = Sync != 0;
+
+		const char *pCursor = pPipe + 1;
+		for(size_t i = 0; i < Parsed.m_aZones.size(); ++i)
+		{
+			if(pCursor == nullptr || pCursor[0] == '\0')
+				return false;
+			int ZEn = 1;
+			int ZEff = 0;
+			int ZBr = 85;
+			int ZHzTenths = 0;
+			unsigned int ZHex = 0xffffff;
+			if(std::sscanf(pCursor, "%d,%d,%d,%d,%x", &ZEn, &ZEff, &ZBr, &ZHzTenths, &ZHex) != 5)
+				return false;
+			SRgbZoneConfig &Z = Parsed.m_aZones[i];
+			Z.m_Enabled = ZEn != 0;
+			Z.m_Effect = static_cast<ERgbEffect>(std::clamp(ZEff, 0, static_cast<int>(ERgbEffect::NUM_EFFECTS) - 1));
+			Z.m_Brightness = std::clamp(ZBr, 0, 100);
+			Z.m_BlinkHz = std::clamp(static_cast<float>(ZHzTenths) * 0.1f, 0.0f, 4.0f);
+			Z.m_Color = HexVec3(ZHex);
+			const char *pSemi = std::strchr(pCursor, ';');
+			pCursor = pSemi != nullptr ? (pSemi + 1) : nullptr;
+		}
+		OutProfile = Parsed;
+		return true;
 	}
 } // namespace qm_keyboard3d

@@ -1507,94 +1507,432 @@ namespace qm_keyboard3d
 			OutGeometry.m_vKeys.push_back(std::move(Placement));
 		}
 
-		// 7: 右侧 5 键人体工学无线游戏鼠标（脚贴底壳、RGB 底光带、光学传感器 PCB、微动开关、高背掌托及 7 个可交互绑定触发区）
+		// 7: 右侧商业电竞人体工学无线鼠标（参考 G Pro X Superlight / Viper V3 Pro 连续曲面轮廓 + 分体微槽触发键 + 真实滚轮 + 贴合侧键）
 		{
 			const ColorRGBA MouseShellColor = CaseColor;
 			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
 			const ColorRGBA MouseAccentColor = ColorFromHexRgb(Palette.m_AccentCapHex);
+			const ColorRGBA PtfeColor = ColorFromHexRgb(0xe8ecf4);
 
-			// 7A: PTFE 脚贴与底盘基座
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z - 1.10f), MouseW * 0.62f, 0.56f, 0.045f, 0.22f, 0.01f, 0.01f, 4, ColorFromHexRgb(0xd9dde6), MAT_MATTE_RUBBER);
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z + 1.14f), MouseW * 0.68f, 0.60f, 0.045f, 0.24f, 0.01f, 0.01f, 4, ColorFromHexRgb(0xd9dde6), MAT_MATTE_RUBBER);
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.11f, MouseCenter.z), MouseW - 0.12f, MouseD - 0.12f, 0.15f, 0.68f, 0.04f, 0.035f, 5, LowerCaseColor, MAT_CNC_CASE);
+			const float MouseLen = 3.44f;
+			const float MouseSpan = 1.78f;
 
-			// 7B: 底盘绕边 RGB 氛围导光条
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseDiffuserVertices, vec3(MouseCenter.x, 0.215f, MouseCenter.z), MouseW - 0.04f, MouseD - 0.04f, 0.042f, 0.72f, 0.008f, 0.008f, 5, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER, Palette.m_RainbowPastel && BacklightEnabled);
+			const auto MouseHalfWidth = [&](float T) -> float {
+				const float ClampedT = std::clamp(T, 0.0f, 1.0f);
+				if(ClampedT < 0.18f)
+				{
+					const float S = ClampedT / 0.18f;
+					return MouseSpan * 0.48f * std::pow(std::sin(S * PI_F * 0.5f), 0.58f);
+				}
+				if(ClampedT < 0.43f)
+				{
+					const float K = (ClampedT - 0.18f) / 0.25f;
+					return MouseSpan * (0.48f - 0.065f * (0.5f - 0.5f * std::cos(K * PI_F)));
+				}
+				if(ClampedT <= 0.74f)
+				{
+					const float K = (ClampedT - 0.43f) / 0.31f;
+					return MouseSpan * (0.415f + 0.090f * (0.5f - 0.5f * std::cos(K * PI_F)));
+				}
+				const float S = (1.0f - ClampedT) / 0.26f;
+				return MouseSpan * 0.505f * std::pow(std::sin(S * PI_F * 0.5f), 0.62f);
+			};
 
-			// 7C: 内部传感器 PCB 与欧姆龙微动开关（爆炸视图浮现）
-			EmitBox(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.265f, MouseCenter.z + 0.04f), vec3(1.22f, 0.05f, 2.38f), PcbColor, MAT_MATTE_RUBBER);
-			EmitCylinderY(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.295f, MouseCenter.z + 0.12f), 0.16f, 0.16f, 0.06f, 16, false, RubberColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.46f, 0.34f, MouseCenter.z - 0.86f), vec3(0.24f, 0.12f, 0.38f), SwitchHousingColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.46f, 0.41f, MouseCenter.z - 0.88f), vec3(0.08f, 0.04f, 0.08f), SwitchStemColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.46f, 0.34f, MouseCenter.z - 0.86f), vec3(0.24f, 0.12f, 0.38f), SwitchHousingColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.46f, 0.41f, MouseCenter.z - 0.88f), vec3(0.08f, 0.04f, 0.08f), SwitchStemColor, MAT_MATTE_RUBBER);
+			const auto MouseSpineHeight = [](float T) -> float {
+				const float ClampedT = std::clamp(T, 0.0f, 1.0f);
+				if(ClampedT < 0.56f)
+				{
+					const float S = ClampedT / 0.56f;
+					return 0.23f + 0.81f * std::sin(S * PI_F * 0.5f) * (0.68f + 0.32f * S);
+				}
+				const float S = (ClampedT - 0.56f) / 0.44f;
+				return 0.25f + 0.79f * std::cos(S * PI_F * 0.5f);
+			};
 
-			// 7D: 后半部流线型掌托背壳与滚轮桥槽
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.48f, MouseCenter.z + 0.72f), MouseW, 1.78f, 0.48f, 0.78f, 0.16f, 0.18f, 6, MouseShellColor, MAT_CNC_CASE);
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.74f, MouseCenter.z + 0.56f), MouseW * 0.78f, 1.18f, 0.22f, 0.56f, 0.16f, 0.11f, 6, MouseShellColor, MAT_CNC_CASE);
-			EmitBox(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.42f, MouseCenter.z - 0.78f), vec3(0.26f, 0.16f, 1.56f), LowerCaseColor, MAT_CNC_CASE);
-			EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, 0.86f, MouseCenter.z + 0.12f), 0.036f, 0.036f, 0.018f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
+			const auto MouseEdgeHeight = [](float T) -> float {
+				return 0.22f + 0.13f * std::sin(std::clamp(T, 0.0f, 1.0f) * PI_F);
+			};
 
-			// 7E: 7 个带独立按压下沉与 Atlas UV 显示的鼠标交互部件
-			for(size_t m = 0; m < MouseBtnCount; ++m)
+			const auto MouseSurfacePoint = [&](float T, float U, bool IncludeGrooves = true) -> vec3 {
+				const float Hw = MouseHalfWidth(T);
+				const float X = MouseCenter.x + Hw * U;
+				const float Z = MouseCenter.z + (T - 0.5f) * MouseLen;
+				const float Spine = MouseSpineHeight(T);
+				const float EdgeY = MouseEdgeHeight(T);
+				const float AbsU = std::min(1.0f, std::abs(U));
+				const float Crown = std::max(0.0f, 1.0f - std::pow(AbsU, 2.35f));
+				float OffsetY = 0.0f;
+				if(IncludeGrooves)
+				{
+					const float GrooveZ = std::sin(std::clamp((T - 0.03f) / 0.33f, 0.0f, 1.0f) * PI_F);
+					const float GrooveU = std::exp(-std::pow((AbsU - 0.52f) / 0.26f, 2.0f));
+					OffsetY -= 0.042f * GrooveZ * GrooveU;
+
+					const float ChannelU = 1.0f - std::clamp(AbsU / 0.165f, 0.0f, 1.0f);
+					const float ChannelZ = std::sin(std::clamp((T - 0.04f) / 0.30f, 0.0f, 1.0f) * PI_F);
+					OffsetY -= 0.105f * ChannelU * ChannelU * ChannelZ;
+				}
+				const float Y = EdgeY + (Spine - EdgeY) * Crown + OffsetY;
+				return vec3(X, Y, Z);
+			};
+
+			const auto MouseSurfaceNormal = [&](float T, float U, bool IncludeGrooves = true) -> vec3 {
+				constexpr float Eps = 0.008f;
+				const vec3 PtT0 = MouseSurfacePoint(std::max(0.0f, T - Eps), U, IncludeGrooves);
+				const vec3 PtT1 = MouseSurfacePoint(std::min(1.0f, T + Eps), U, IncludeGrooves);
+				const vec3 PtU0 = MouseSurfacePoint(T, std::max(-1.0f, U - Eps), IncludeGrooves);
+				const vec3 PtU1 = MouseSurfacePoint(T, std::min(1.0f, U + Eps), IncludeGrooves);
+				const vec3 Nrm = cross(PtT1 - PtT0, PtU1 - PtU0);
+				const float Len = length(Nrm);
+				return Len > 1e-6f ? (Nrm / Len) : vec3(0.0f, 1.0f, 0.0f);
+			};
+
+			// 7A: PTFE 前后弧形脚贴 + 贴合机身底廓的底壳与底面封口
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z - MouseLen * 0.33f), MouseSpan * 0.56f, 0.42f, 0.04f, 0.18f, 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
+			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z + MouseLen * 0.32f), MouseSpan * 0.62f, 0.50f, 0.04f, 0.22f, 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
+
 			{
-				const auto &Mb = s_aMouseBlueprints[m];
-				const size_t PlacementIdx = MaxBuildKeys + m;
-				const int KeyIndex = static_cast<int>(PlacementIdx);
-				const float Wx = MouseCenter.x + Mb.m_CenterOffX;
-				const float Wz = MouseCenter.z + Mb.m_CenterOffZ;
-				const SPackedUvRect &Uv = vPackedRaw[PlacementIdx];
-				const ColorRGBA PartColor = Mb.m_Accent ? MouseAccentColor : MouseTriggerColor;
+				constexpr int SegT = 26;
+				constexpr int SegArc = 16;
+				const float FloorY = 0.045f;
+				const vec3 DownN(0.0f, -1.0f, 0.0f);
+				const vec3 UpN(0.0f, 1.0f, 0.0f);
+				const GL_SColor BaseCol = ToGlColor(LowerCaseColor);
+				const GL_SColor RimCol = ToGlColor(ScaleColorRgb(LowerCaseColor, 0.85f));
+				const GL_SColor DiffCol = ToGlColor(DiffuserColor);
+				const float DiffMat = BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER;
+				const bool Rainbow = Palette.m_RainbowPastel && BacklightEnabled;
 
-				if(Mb.m_WheelCylinder)
+				// 围绕闭合轮廓采样底盘侧壁、窄条 RGB 底光带与底盖
+				std::vector<vec2> vContour;
+				vContour.reserve((SegT + 1) * 2);
+				for(int i = 0; i <= SegT; ++i)
 				{
-					EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.45f, Wz), Mb.m_Width, Mb.m_Depth, Mb.m_Height, 0.08f, 0.03f, 0.05f, 5, RubberColor, static_cast<float>(KeyIndex));
+					const float T = static_cast<float>(i) / static_cast<float>(SegT);
+					vContour.emplace_back(T, 1.0f);
 				}
-				else
+				for(int i = SegT; i >= 0; --i)
 				{
-					EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.45f, Wz), Mb.m_Width, Mb.m_Depth, Mb.m_Height, std::min(Mb.m_Width, Mb.m_Depth) * 0.22f, 0.025f, 0.035f, 4, PartColor, static_cast<float>(KeyIndex));
+					const float T = static_cast<float>(i) / static_cast<float>(SegT);
+					vContour.emplace_back(T, -1.0f);
 				}
+				(void)SegArc;
+				const size_t RingN = vContour.size();
+				for(size_t i = 0; i < RingN; ++i)
+				{
+					const size_t Next = (i + 1) % RingN;
+					const float T0 = vContour[i].x, U0 = vContour[i].y;
+					const float T1 = vContour[Next].x, U1 = vContour[Next].y;
+					const float W0 = MouseHalfWidth(T0);
+					const float W1 = MouseHalfWidth(T1);
+					const float Z0 = MouseCenter.z + (T0 - 0.5f) * MouseLen;
+					const float Z1 = MouseCenter.z + (T1 - 0.5f) * MouseLen;
+					const float RimY0 = MouseEdgeHeight(T0);
+					const float RimY1 = MouseEdgeHeight(T1);
 
-				// 顶面 Atlas UV 贴图面板（斜向跟随按键坡度，确保正视角清晰展示 Mouse 1 / Mouse 2 / +fire）
-				const float TopYFront = Mb.m_BaseY + Mb.m_Height - 0.02f + Mb.m_FrontSlope;
-				const float TopYBack = Mb.m_BaseY + Mb.m_Height - 0.02f - Mb.m_FrontSlope;
-				const float Hx = Mb.m_Width * 0.42f;
-				const float Hz = Mb.m_Depth * 0.42f;
-				const vec3 Nrm = normalize(vec3(0.0f, 1.0f, (TopYFront - TopYBack) / std::max(0.1f, Hz * 2.0f)));
-				const vec3 P0(Wx - Hx, TopYFront, Wz + Hz);
-				const vec3 P1(Wx + Hx, TopYFront, Wz + Hz);
-				const vec3 P2(Wx + Hx, TopYBack, Wz - Hz);
-				const vec3 P3(Wx - Hx, TopYBack, Wz - Hz);
-				const GL_SColor WhiteCol(255, 255, 255, 255);
-				EmitTri(OutGeometry.m_vMouseTopVertices, P0, Nrm, vec2(Uv.m_U0, Uv.m_V1), P1, Nrm, vec2(Uv.m_U1, Uv.m_V1), P2, Nrm, vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
-				EmitTri(OutGeometry.m_vMouseTopVertices, P0, Nrm, vec2(Uv.m_U0, Uv.m_V1), P2, Nrm, vec2(Uv.m_U1, Uv.m_V0), P3, Nrm, vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+					const vec3 B0(MouseCenter.x + W0 * 0.86f * U0, FloorY, Z0);
+					const vec3 B1(MouseCenter.x + W1 * 0.86f * U1, FloorY, Z1);
+					const vec3 M0(MouseCenter.x + W0 * 0.98f * U0, 0.11f, Z0);
+					const vec3 M1(MouseCenter.x + W1 * 0.98f * U1, 0.11f, Z1);
+					const vec3 T0Pt(MouseCenter.x + W0 * 0.99f * U0, RimY0, Z0);
+					const vec3 T1Pt(MouseCenter.x + W1 * 0.99f * U1, RimY1, Z1);
 
-				SKeyDef MouseDef;
-				MouseDef.m_Code = Mb.m_pCode;
-				MouseDef.m_Label = Mb.m_pLabel;
-				MouseDef.m_SubLabel = Mb.m_pSubLabel;
-				MouseDef.m_DdnetKey = Mb.m_DdnetKey;
-				MouseDef.m_W = Mb.m_Width / KEY_UNIT;
-				MouseDef.m_H = Mb.m_Depth / KEY_UNIT;
-				MouseDef.m_Category = Mb.m_Accent ? EKeyCategory::ACCENT : EKeyCategory::ALPHA;
+					vec3 SideN = cross(B1 - B0, M0 - B0);
+					const float SideLen = length(SideN);
+					SideN = SideLen > 1e-5f ? (SideN / SideLen) : vec3(U0, 0.0f, 0.0f);
+					const vec3 BevelN = normalize(vec3(SideN.x * 0.72f, -0.68f, SideN.z * 0.72f));
 
-				SKeyPlacement Placement;
-				Placement.m_KeyIndex = KeyIndex;
-				Placement.m_DdnetKey = Mb.m_DdnetKey;
-				Placement.m_Def = MouseDef;
-				Placement.m_CenterPos = vec3(Wx, Mb.m_BaseY + Mb.m_Height * 0.7f, Wz);
-				Placement.m_BoundsMin = vec3(Wx - Mb.m_Width * 0.52f, Mb.m_BaseY, Wz - Mb.m_Depth * 0.52f);
-				Placement.m_BoundsMax = vec3(Wx + Mb.m_Width * 0.52f, Mb.m_BaseY + Mb.m_Height + 0.06f, Wz + Mb.m_Depth * 0.52f);
-				Placement.m_NormX = 1.0f;
-				Placement.m_RgbZone = ERgbZoneId::ALPHAS;
-				Placement.m_IsMouseButton = true;
-				Placement.m_TopWidth = Mb.m_Width * 0.84f;
-				Placement.m_TopDepth = Mb.m_Depth * 0.84f;
-				Placement.m_UvU0 = Uv.m_U0;
-				Placement.m_UvV0 = Uv.m_V0;
-				Placement.m_UvU1 = Uv.m_U1;
-				Placement.m_UvV1 = Uv.m_V1;
-				OutGeometry.m_vKeys.push_back(std::move(Placement));
+					EmitTri(OutGeometry.m_vMouseCaseVertices, B0, BevelN, vec2(0.0f, 0.0f), B1, BevelN, vec2(1.0f, 0.0f), M0, SideN, vec2(0.0f, 1.0f), RimCol, MAT_CNC_CASE);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, B1, BevelN, vec2(1.0f, 0.0f), M1, SideN, vec2(1.0f, 1.0f), M0, SideN, vec2(0.0f, 1.0f), RimCol, MAT_CNC_CASE);
+
+					EmitTri(OutGeometry.m_vMouseCaseVertices, M0, SideN, vec2(0.0f, 0.0f), M1, SideN, vec2(1.0f, 0.0f), T0Pt, SideN, vec2(0.0f, 1.0f), BaseCol, MAT_CNC_CASE);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, M1, SideN, vec2(1.0f, 0.0f), T1Pt, SideN, vec2(1.0f, 1.0f), T0Pt, SideN, vec2(0.0f, 1.0f), BaseCol, MAT_CNC_CASE);
+
+					// 细窄贴边 RGB 氛围线（y = 0.085..0.118）
+					const vec3 D0B(MouseCenter.x + W0 * 0.97f * U0, 0.085f, Z0);
+					const vec3 D1B(MouseCenter.x + W1 * 0.97f * U1, 0.085f, Z1);
+					const vec3 D0T(MouseCenter.x + W0 * 1.005f * U0, 0.118f, Z0);
+					const vec3 D1T(MouseCenter.x + W1 * 1.005f * U1, 0.118f, Z1);
+					const GL_SColor StripCol = Rainbow ? ToGlColor(SamplePastelRainbowColor(T0)) : DiffCol;
+					EmitTri(OutGeometry.m_vMouseDiffuserVertices, D0B, SideN, vec2(0.0f, 0.0f), D1B, SideN, vec2(1.0f, 0.0f), D0T, SideN, vec2(0.0f, 1.0f), StripCol, DiffMat);
+					EmitTri(OutGeometry.m_vMouseDiffuserVertices, D1B, SideN, vec2(1.0f, 0.0f), D1T, SideN, vec2(1.0f, 1.0f), D0T, SideN, vec2(0.0f, 1.0f), StripCol, DiffMat);
+
+					// 底板封口 & 顶面收口
+					const vec3 BotCenter(MouseCenter.x, FloorY, MouseCenter.z);
+					const vec3 TopInner0(MouseCenter.x + W0 * 0.70f * U0, 0.24f, Z0);
+					const vec3 TopInner1(MouseCenter.x + W1 * 0.70f * U1, 0.24f, Z1);
+					const vec3 MidCenter(MouseCenter.x, 0.24f, MouseCenter.z);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, BotCenter, DownN, vec2(0.5f, 0.5f), B1, DownN, vec2(1.0f, 0.0f), B0, DownN, vec2(0.0f, 0.0f), RimCol, MAT_CNC_CASE);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, T0Pt, UpN, vec2(0.0f, 0.0f), T1Pt, UpN, vec2(1.0f, 0.0f), TopInner0, UpN, vec2(0.0f, 1.0f), BaseCol, MAT_CNC_CASE);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, T1Pt, UpN, vec2(1.0f, 0.0f), TopInner1, UpN, vec2(1.0f, 1.0f), TopInner0, UpN, vec2(0.0f, 1.0f), BaseCol, MAT_CNC_CASE);
+					EmitTri(OutGeometry.m_vMouseCaseVertices, MidCenter, UpN, vec2(0.5f, 0.5f), TopInner0, UpN, vec2(0.0f, 0.0f), TopInner1, UpN, vec2(1.0f, 0.0f), RimCol, MAT_CNC_CASE);
+				}
+			}
+
+			// 7B: 内部光学传感器 PCB 与欧姆龙微动开关（爆炸视图展开时现身）
+			EmitClosedRoundedPrism(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.26f, MouseCenter.z + 0.06f), 1.02f, 2.28f, 0.045f, 0.38f, 0.008f, 0.008f, 4, PcbColor, MAT_MATTE_RUBBER);
+			EmitCylinderY(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.29f, MouseCenter.z + 0.14f), 0.16f, 0.16f, 0.05f, 16, false, RubberColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.42f, 0.34f, MouseCenter.z - 0.88f), vec3(0.20f, 0.12f, 0.36f), SwitchHousingColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.42f, 0.415f, MouseCenter.z - 0.90f), vec3(0.06f, 0.04f, 0.06f), SwitchStemColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.42f, 0.34f, MouseCenter.z - 0.88f), vec3(0.20f, 0.12f, 0.36f), SwitchHousingColor, MAT_MATTE_RUBBER);
+			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.42f, 0.415f, MouseCenter.z - 0.90f), vec3(0.06f, 0.04f, 0.06f), SwitchStemColor, MAT_MATTE_RUBBER);
+
+			// 7C: 一体成型超轻量化流畅背壳（后半部 t=0.375..1.0 + 前鼻缘收口 + 中脊滚轮桥）
+			{
+				const auto EmitCurvedGrid = [&](std::vector<GL_SVertex3D> &vDest, float TStart, float TEnd, float UStart, float UEnd, int StepsT, int StepsU, float LiftY, bool IncludeGrooves, const ColorRGBA &SurfColor, float MatOrKey, bool AddThicknessSkirt) {
+					const GL_SColor TopCol = ToGlColor(SurfColor);
+					const GL_SColor EdgeCol = ToGlColor(ScaleColorRgb(SurfColor, 0.86f));
+					for(int it = 0; it < StepsT; ++it)
+					{
+						const float Ta = TStart + (TEnd - TStart) * (static_cast<float>(it) / static_cast<float>(StepsT));
+						const float Tb = TStart + (TEnd - TStart) * (static_cast<float>(it + 1) / static_cast<float>(StepsT));
+						for(int iu = 0; iu < StepsU; ++iu)
+						{
+							const float Ua = UStart + (UEnd - UStart) * (static_cast<float>(iu) / static_cast<float>(StepsU));
+							const float Ub = UStart + (UEnd - UStart) * (static_cast<float>(iu + 1) / static_cast<float>(StepsU));
+							const vec3 P00 = MouseSurfacePoint(Ta, Ua, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 P10 = MouseSurfacePoint(Tb, Ua, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 P11 = MouseSurfacePoint(Tb, Ub, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 P01 = MouseSurfacePoint(Ta, Ub, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 N00 = MouseSurfaceNormal(Ta, Ua, IncludeGrooves);
+							const vec3 N10 = MouseSurfaceNormal(Tb, Ua, IncludeGrooves);
+							const vec3 N11 = MouseSurfaceNormal(Tb, Ub, IncludeGrooves);
+							const vec3 N01 = MouseSurfaceNormal(Ta, Ub, IncludeGrooves);
+							EmitTri(vDest, P00, N00, vec2(0.0f, 0.0f), P10, N10, vec2(0.0f, 1.0f), P11, N11, vec2(1.0f, 1.0f), TopCol, MatOrKey);
+							EmitTri(vDest, P00, N00, vec2(0.0f, 0.0f), P11, N11, vec2(1.0f, 1.0f), P01, N01, vec2(1.0f, 0.0f), TopCol, MatOrKey);
+						}
+					}
+					if(AddThicknessSkirt)
+					{
+						constexpr float SkirtDrop = 0.055f;
+						const auto EmitSkirtEdge = [&](float Ta, float Ua, float Tb, float Ub, const vec3 &SideDir) {
+							const vec3 A0 = MouseSurfacePoint(Ta, Ua, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 A1 = MouseSurfacePoint(Tb, Ub, IncludeGrooves) + vec3(0.0f, LiftY, 0.0f);
+							const vec3 B0 = A0 - vec3(0.0f, SkirtDrop, 0.0f);
+							const vec3 B1 = A1 - vec3(0.0f, SkirtDrop, 0.0f);
+							EmitTri(vDest, B0, SideDir, vec2(0.0f, 0.0f), B1, SideDir, vec2(1.0f, 0.0f), A0, SideDir, vec2(0.0f, 1.0f), EdgeCol, MatOrKey);
+							EmitTri(vDest, B1, SideDir, vec2(1.0f, 0.0f), A1, SideDir, vec2(1.0f, 1.0f), A0, SideDir, vec2(0.0f, 1.0f), EdgeCol, MatOrKey);
+						};
+						for(int it = 0; it < StepsT; ++it)
+						{
+							const float Ta = TStart + (TEnd - TStart) * (static_cast<float>(it) / static_cast<float>(StepsT));
+							const float Tb = TStart + (TEnd - TStart) * (static_cast<float>(it + 1) / static_cast<float>(StepsT));
+							EmitSkirtEdge(Tb, UStart, Ta, UStart, vec3(-1.0f, 0.0f, 0.0f));
+							EmitSkirtEdge(Ta, UEnd, Tb, UEnd, vec3(1.0f, 0.0f, 0.0f));
+						}
+						for(int iu = 0; iu < StepsU; ++iu)
+						{
+							const float Ua = UStart + (UEnd - UStart) * (static_cast<float>(iu) / static_cast<float>(StepsU));
+							const float Ub = UStart + (UEnd - UStart) * (static_cast<float>(iu + 1) / static_cast<float>(StepsU));
+							EmitSkirtEdge(TStart, Ua, TStart, Ub, vec3(0.0f, 0.0f, -1.0f));
+							EmitSkirtEdge(TEnd, Ub, TEnd, Ua, vec3(0.0f, 0.0f, 1.0f));
+						}
+					}
+				};
+
+				// 一体顺滑后背掌托壳体 + 前中脊桥（无阶梯拼接）
+				EmitCurvedGrid(OutGeometry.m_vMouseSkirtVertices, 0.382f, 1.0f, -1.0f, 1.0f, 18, 22, 0.0f, false, MouseShellColor, MAT_CNC_CASE, true);
+				EmitCurvedGrid(OutGeometry.m_vMouseSkirtVertices, 0.0f, 0.032f, -1.0f, 1.0f, 3, 14, 0.0f, true, MouseShellColor, MAT_CNC_CASE, true);
+				EmitCurvedGrid(OutGeometry.m_vMouseSkirtVertices, 0.032f, 0.382f, -0.145f, 0.145f, 10, 6, -0.015f, true, LowerCaseColor, MAT_CNC_CASE, true);
+				EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, MouseSpineHeight(0.365f) + 0.005f, MouseCenter.z + (0.365f - 0.5f) * MouseLen), 0.024f, 0.024f, 0.015f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
+
+				// 7D: 7 个商业鼠标交互件（分体微槽曲面左右键 M1/M2、带轮齿横置滚轮 M3/WU/WD、流线贴合侧键 M4/M5）
+				const auto EmitGroovedWheelX = [&](std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float Radius, float Width, int KeyIndex) {
+					constexpr int Teeth = 22;
+					constexpr int Steps = Teeth * 2;
+					const float HalfW = Width * 0.5f;
+					const GL_SColor TireCol = ToGlColor(RubberColor);
+					const GL_SColor HubCol = ToGlColor(UsbMetalColor);
+					const vec3 LeftC(Center.x - HalfW, Center.y, Center.z);
+					const vec3 RightC(Center.x + HalfW, Center.y, Center.z);
+					const vec3 LeftN(-1.0f, 0.0f, 0.0f);
+					const vec3 RightN(1.0f, 0.0f, 0.0f);
+					for(int i = 0; i < Steps; ++i)
+					{
+						const int Next = (i + 1) % Steps;
+						const float A0 = (static_cast<float>(i) / static_cast<float>(Steps)) * (PI_F * 2.0f);
+						const float A1 = (static_cast<float>(Next) / static_cast<float>(Steps)) * (PI_F * 2.0f);
+						const float R0 = ((i % 2) != 0) ? Radius * 0.92f : Radius;
+						const float R1 = ((Next % 2) != 0) ? Radius * 0.92f : Radius;
+						const vec3 L0(Center.x - HalfW, Center.y + std::cos(A0) * R0, Center.z + std::sin(A0) * R0);
+						const vec3 L1(Center.x - HalfW, Center.y + std::cos(A1) * R1, Center.z + std::sin(A1) * R1);
+						const vec3 RR0(Center.x + HalfW, Center.y + std::cos(A0) * R0, Center.z + std::sin(A0) * R0);
+						const vec3 RR1(Center.x + HalfW, Center.y + std::cos(A1) * R1, Center.z + std::sin(A1) * R1);
+						vec3 N0 = cross(RR0 - L0, L1 - L0);
+						const float Len = length(N0);
+						N0 = Len > 1e-6f ? (N0 / Len) : normalize(vec3(0.0f, std::cos(A0), std::sin(A0)));
+						EmitTri(vOut, L0, N0, vec2(0.0f, 0.0f), L1, N0, vec2(0.0f, 1.0f), RR0, N0, vec2(1.0f, 0.0f), TireCol, static_cast<float>(KeyIndex));
+						EmitTri(vOut, RR0, N0, vec2(1.0f, 0.0f), L1, N0, vec2(0.0f, 1.0f), RR1, N0, vec2(1.0f, 1.0f), TireCol, static_cast<float>(KeyIndex));
+						EmitTri(vOut, LeftC, LeftN, vec2(0.5f, 0.5f), L1, LeftN, vec2(0.0f, 1.0f), L0, LeftN, vec2(0.0f, 0.0f), HubCol, static_cast<float>(KeyIndex));
+						EmitTri(vOut, RightC, RightN, vec2(0.5f, 0.5f), RR0, RightN, vec2(0.0f, 0.0f), RR1, RightN, vec2(0.0f, 1.0f), HubCol, static_cast<float>(KeyIndex));
+					}
+				};
+
+				for(size_t m = 0; m < MouseBtnCount; ++m)
+				{
+					const auto &Mb = s_aMouseBlueprints[m];
+					const size_t PlacementIdx = MaxBuildKeys + m;
+					const int KeyIndex = static_cast<int>(PlacementIdx);
+					const SPackedUvRect &Uv = vPackedRaw[PlacementIdx];
+					const ColorRGBA PartColor = Mb.m_Accent ? MouseAccentColor : MouseTriggerColor;
+
+					float BoundMinX = 0.0f, BoundMinY = 0.0f, BoundMinZ = 0.0f;
+					float BoundMaxX = 0.0f, BoundMaxY = 0.0f, BoundMaxZ = 0.0f;
+					vec3 CenterPt(MouseCenter.x, 0.5f, MouseCenter.z);
+
+					if(Mb.m_DdnetKey == KEY_MOUSE_1 || Mb.m_DdnetKey == KEY_MOUSE_2)
+					{
+						const bool IsLeft = Mb.m_DdnetKey == KEY_MOUSE_1;
+						const float U0 = IsLeft ? -0.985f : 0.165f;
+						const float U1 = IsLeft ? -0.165f : 0.985f;
+						const float T0 = 0.022f;
+						const float T1 = 0.372f;
+						EmitCurvedGrid(OutGeometry.m_vMouseSkirtVertices, T0, T1, U0, U1, 10, 8, 0.014f, true, PartColor, static_cast<float>(KeyIndex), true);
+
+						// 弯曲 Atlas UV 贴图面板无缝贴合在指腹受力曲面上
+						constexpr int DecalT = 6;
+						constexpr int DecalU = 6;
+						const float Dt0 = 0.065f, Dt1 = 0.335f;
+						const float Du0 = IsLeft ? -0.84f : 0.24f;
+						const float Du1 = IsLeft ? -0.24f : 0.84f;
+						const GL_SColor WhiteCol(255, 255, 255, 255);
+						for(int it = 0; it < DecalT; ++it)
+						{
+							const float Ft0 = static_cast<float>(it) / static_cast<float>(DecalT);
+							const float Ft1 = static_cast<float>(it + 1) / static_cast<float>(DecalT);
+							const float Ta = Dt0 + (Dt1 - Dt0) * Ft0;
+							const float Tb = Dt0 + (Dt1 - Dt0) * Ft1;
+							const float Vv0 = Uv.m_V0 + (Uv.m_V1 - Uv.m_V0) * Ft0;
+							const float Vv1 = Uv.m_V0 + (Uv.m_V1 - Uv.m_V0) * Ft1;
+							for(int iu = 0; iu < DecalU; ++iu)
+							{
+								const float Fu0 = static_cast<float>(iu) / static_cast<float>(DecalU);
+								const float Fu1 = static_cast<float>(iu + 1) / static_cast<float>(DecalU);
+								const float Ua = Du0 + (Du1 - Du0) * Fu0;
+								const float Ub = Du0 + (Du1 - Du0) * Fu1;
+								const float Uu0 = Uv.m_U0 + (Uv.m_U1 - Uv.m_U0) * Fu0;
+								const float Uu1 = Uv.m_U0 + (Uv.m_U1 - Uv.m_U0) * Fu1;
+								const vec3 Q00 = MouseSurfacePoint(Ta, Ua, true) + vec3(0.0f, 0.0175f, 0.0f);
+								const vec3 Q10 = MouseSurfacePoint(Tb, Ua, true) + vec3(0.0f, 0.0175f, 0.0f);
+								const vec3 Q11 = MouseSurfacePoint(Tb, Ub, true) + vec3(0.0f, 0.0175f, 0.0f);
+								const vec3 Q01 = MouseSurfacePoint(Ta, Ub, true) + vec3(0.0f, 0.0175f, 0.0f);
+								const vec3 N00 = MouseSurfaceNormal(Ta, Ua, true);
+								const vec3 N10 = MouseSurfaceNormal(Tb, Ua, true);
+								const vec3 N11 = MouseSurfaceNormal(Tb, Ub, true);
+								const vec3 N01 = MouseSurfaceNormal(Ta, Ub, true);
+								EmitTri(OutGeometry.m_vMouseTopVertices, Q00, N00, vec2(Uu0, Vv0), Q10, N10, vec2(Uu0, Vv1), Q11, N11, vec2(Uu1, Vv1), WhiteCol, static_cast<float>(KeyIndex));
+								EmitTri(OutGeometry.m_vMouseTopVertices, Q00, N00, vec2(Uu0, Vv0), Q11, N11, vec2(Uu1, Vv1), Q01, N01, vec2(Uu1, Vv0), WhiteCol, static_cast<float>(KeyIndex));
+							}
+						}
+
+						const vec3 MidPt = MouseSurfacePoint((T0 + T1) * 0.5f, (U0 + U1) * 0.5f, true);
+						const vec3 FrontEdge = MouseSurfacePoint(T0, IsLeft ? -0.5f : 0.5f, true);
+						const vec3 BackEdge = MouseSurfacePoint(T1, IsLeft ? -0.5f : 0.5f, true);
+						const vec3 InnerEdge = MouseSurfacePoint(0.20f, IsLeft ? U1 : U0, true);
+						const vec3 OuterEdge = MouseSurfacePoint(0.22f, IsLeft ? U0 : U1, true);
+						BoundMinX = std::min(InnerEdge.x, OuterEdge.x);
+						BoundMaxX = std::max(InnerEdge.x, OuterEdge.x);
+						BoundMinZ = FrontEdge.z;
+						BoundMaxZ = BackEdge.z;
+						BoundMinY = 0.24f;
+						BoundMaxY = BackEdge.y + 0.05f;
+						CenterPt = MidPt;
+					}
+					else if(Mb.m_DdnetKey == KEY_MOUSE_3)
+					{
+						const float WheelT = 0.175f;
+						const float WheelZ = MouseCenter.z + (WheelT - 0.5f) * MouseLen;
+						const float WheelY = MouseSpineHeight(WheelT) + 0.045f;
+						const float WheelR = 0.20f;
+						const float WheelW = 0.155f;
+						EmitGroovedWheelX(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, WheelY, WheelZ), WheelR, WheelW, KeyIndex);
+						BoundMinX = MouseCenter.x - WheelW * 0.55f;
+						BoundMaxX = MouseCenter.x + WheelW * 0.55f;
+						BoundMinY = WheelY - WheelR * 0.5f;
+						BoundMaxY = WheelY + WheelR + 0.03f;
+						BoundMinZ = WheelZ - WheelR * 0.72f;
+						BoundMaxZ = WheelZ + WheelR * 0.72f;
+						CenterPt = vec3(MouseCenter.x, WheelY + WheelR * 0.65f, WheelZ);
+					}
+					else if(Mb.m_DdnetKey == KEY_MOUSE_WHEEL_UP || Mb.m_DdnetKey == KEY_MOUSE_WHEEL_DOWN)
+					{
+						const bool IsUp = Mb.m_DdnetKey == KEY_MOUSE_WHEEL_UP;
+						const float Wt = IsUp ? 0.072f : 0.278f;
+						const float Wz = MouseCenter.z + (Wt - 0.5f) * MouseLen;
+						const float Wy = MouseSurfacePoint(Wt, 0.0f, true).y + 0.015f;
+						EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, Wy, Wz), 0.16f, 0.19f, 0.036f, 0.04f, 0.008f, 0.008f, 4, PartColor, static_cast<float>(KeyIndex));
+						const float Hx = 0.072f, Hz = 0.082f, TopY = Wy + 0.020f;
+						const vec3 UpN(0.0f, 1.0f, 0.0f);
+						const GL_SColor WhiteCol(255, 255, 255, 255);
+						const vec3 P0(MouseCenter.x - Hx, TopY, Wz + Hz);
+						const vec3 P1(MouseCenter.x + Hx, TopY, Wz + Hz);
+						const vec3 P2(MouseCenter.x + Hx, TopY, Wz - Hz);
+						const vec3 P3(MouseCenter.x - Hx, TopY, Wz - Hz);
+						EmitTri(OutGeometry.m_vMouseTopVertices, P0, UpN, vec2(Uv.m_U0, Uv.m_V1), P1, UpN, vec2(Uv.m_U1, Uv.m_V1), P2, UpN, vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+						EmitTri(OutGeometry.m_vMouseTopVertices, P0, UpN, vec2(Uv.m_U0, Uv.m_V1), P2, UpN, vec2(Uv.m_U1, Uv.m_V0), P3, UpN, vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+						BoundMinX = MouseCenter.x - 0.095f;
+						BoundMaxX = MouseCenter.x + 0.095f;
+						BoundMinY = Wy - 0.04f;
+						BoundMaxY = TopY + 0.06f;
+						BoundMinZ = Wz - 0.11f;
+						BoundMaxZ = Wz + 0.11f;
+						CenterPt = vec3(MouseCenter.x, TopY, Wz);
+					}
+					else
+					{
+						// 贴合左侧腰线的细长倒角侧键（Mouse 5 前侧键 / Mouse 4 后侧键）
+						const bool IsFwd = Mb.m_DdnetKey == KEY_MOUSE_5;
+						const float SideT = IsFwd ? 0.365f : 0.495f;
+						const float SideW = MouseHalfWidth(SideT);
+						const float SideZ = MouseCenter.z + (SideT - 0.5f) * MouseLen;
+						const float SideX = MouseCenter.x - SideW + 0.01f;
+						const float SideY = MouseEdgeHeight(SideT) + 0.085f;
+						EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(SideX, SideY, SideZ), 0.09f, 0.40f, 0.115f, 0.036f, 0.015f, 0.015f, 4, PartColor, static_cast<float>(KeyIndex));
+						const vec3 LeftN(-1.0f, 0.0f, 0.0f);
+						const float Ox = SideX - 0.048f, Hy = 0.042f, Hz = 0.165f;
+						const GL_SColor WhiteCol(255, 255, 255, 255);
+						const vec3 P0(Ox, SideY - Hy, SideZ - Hz);
+						const vec3 P1(Ox, SideY - Hy, SideZ + Hz);
+						const vec3 P2(Ox, SideY + Hy, SideZ + Hz);
+						const vec3 P3(Ox, SideY + Hy, SideZ - Hz);
+						EmitTri(OutGeometry.m_vMouseTopVertices, P0, LeftN, vec2(Uv.m_U0, Uv.m_V1), P1, LeftN, vec2(Uv.m_U1, Uv.m_V1), P2, LeftN, vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+						EmitTri(OutGeometry.m_vMouseTopVertices, P0, LeftN, vec2(Uv.m_U0, Uv.m_V1), P2, LeftN, vec2(Uv.m_U1, Uv.m_V0), P3, LeftN, vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex));
+						BoundMinX = SideX - 0.08f;
+						BoundMaxX = SideX + 0.08f;
+						BoundMinY = SideY - 0.07f;
+						BoundMaxY = SideY + 0.08f;
+						BoundMinZ = SideZ - 0.21f;
+						BoundMaxZ = SideZ + 0.21f;
+						CenterPt = vec3(SideX, SideY, SideZ);
+					}
+
+					SKeyDef MouseDef;
+					MouseDef.m_Code = Mb.m_pCode;
+					MouseDef.m_Label = Mb.m_pLabel;
+					MouseDef.m_SubLabel = Mb.m_pSubLabel;
+					MouseDef.m_DdnetKey = Mb.m_DdnetKey;
+					MouseDef.m_W = Mb.m_Width / KEY_UNIT;
+					MouseDef.m_H = Mb.m_Depth / KEY_UNIT;
+					MouseDef.m_Category = Mb.m_Accent ? EKeyCategory::ACCENT : EKeyCategory::ALPHA;
+
+					SKeyPlacement Placement;
+					Placement.m_KeyIndex = KeyIndex;
+					Placement.m_DdnetKey = Mb.m_DdnetKey;
+					Placement.m_Def = MouseDef;
+					Placement.m_CenterPos = CenterPt;
+					Placement.m_BoundsMin = vec3(BoundMinX, BoundMinY, BoundMinZ);
+					Placement.m_BoundsMax = vec3(BoundMaxX, BoundMaxY, BoundMaxZ);
+					Placement.m_NormX = 1.0f;
+					Placement.m_RgbZone = ERgbZoneId::ALPHAS;
+					Placement.m_IsMouseButton = true;
+					Placement.m_TopWidth = Mb.m_Width * 0.86f;
+					Placement.m_TopDepth = Mb.m_Depth * 0.86f;
+					Placement.m_UvU0 = Uv.m_U0;
+					Placement.m_UvV0 = Uv.m_V0;
+					Placement.m_UvU1 = Uv.m_U1;
+					Placement.m_UvV1 = Uv.m_V1;
+					OutGeometry.m_vKeys.push_back(std::move(Placement));
+				}
 			}
 		}
 	}
