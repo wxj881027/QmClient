@@ -383,7 +383,7 @@
 == 80%
 
 80% TKL
-== 80% TKL
+== 80% TKL 配列
 
 === All Local Saves ===
 == === 所有本地存档 ===
@@ -2328,9 +2328,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == 中心线宽度（需启用 qm_show_center）
 
-CFG
-== CFG
-
 cfg installed
 == cfg 已安装
 
@@ -3815,6 +3812,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == 自定义栖梦客户端的视觉与特效
+
+Customize RGB lighting
+== 自定义 RGB 灯效
 
 Customize the position jump hint
 == 自定义位置跳跃提示
@@ -16292,6 +16292,9 @@ Sync
 Sync remote stats
 == 同步远程统计
 
+Sync underglow
+== 同步底灯
+
 Sync Workshop Assets
 == 同步商店资源
 
@@ -19652,6 +19655,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == 是否跳过主菜单、菜单背景地图、启动时崩溃报告，以及设置、存档和主题目录的入口。
+[Bind Studio legend]
+CFG
+== CFG 键名
+
+[Bind Studio legend]
+Minimal
+== 极简
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== 显示 .cfg 脚本使用的 DDNet 配置键名
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 显示键帽主字符、Shift 副符号及已绑定的指令提示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 仅显示简洁的主字符刻印，隐藏绑定提示与次级符号
+
+[Bind Studio legend]
+Standard
+== 标准
 
 [Collision hitbox]
 All players

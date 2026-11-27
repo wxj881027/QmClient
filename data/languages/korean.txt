@@ -374,7 +374,7 @@
 == 80%
 
 80% TKL
-== 80% TKL
+== 80% 텐키리스
 
 === All Local Saves ===
 == === 모든 로컬 저장 ===
@@ -2241,9 +2241,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == 중심선 두께 (qm_show_center 필요)
 
-CFG
-== CFG
-
 Change colors and style options, then compare the preview.
 == 색상과 스타일 옵션을 바꾼 뒤 미리보기와 비교하세요.
 
@@ -3695,6 +3692,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == QmClient 시각 효과 사용자 지정
+
+Customize RGB lighting
+== RGB 조명 세부 설정
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -15740,6 +15740,9 @@ Switching back to default output
 Sync remote stats
 == 원격 통계 동기화
 
+Sync underglow
+== 언더글로우 동기화
+
 Sync Workshop Assets
 == 워크샵 자산 동기화
 
@@ -18995,6 +18998,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == 메인 메뉴 건너뛰기, 커뮤니티 지도 태그, 시작 시 충돌 보고서 표시, 설정/저장/테마 폴더 열기 항목입니다.
+[Bind Studio legend]
+CFG
+== CFG 명
+
+[Bind Studio legend]
+Minimal
+== 최소
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== .cfg 스크립트용 DDNet 설정 키 이름 표시
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 키 각인, Shift 기호 및 바인딩된 명령을 표시
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 간결한 기본 키 각인만 표시
+
+[Bind Studio legend]
+Standard
+== 표준
 
 [Collision hitbox]
 All players

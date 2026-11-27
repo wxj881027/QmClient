@@ -374,7 +374,7 @@
 == 80%
 
 80% TKL
-== 80% TKL
+== 80% TKL 配列
 
 === All Local Saves ===
 == === 所有本地存檔 ===
@@ -2241,9 +2241,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == 中心線寬度（需啟用 qm_show_center）
 
-CFG
-== CFG
-
 Change colors and style options, then compare the preview.
 == 預覽用本地玩家和分身皮膚重繪鉤子輔助線，顯示線寬、透明度、三種終點顏色和末端色；它按當前設定實時更新，但不模擬真實地圖碰撞，因此只能檢查配色和粗細是否易讀。
 
@@ -3695,6 +3692,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == 自訂 QmClient 視覺與特效
+
+Customize RGB lighting
+== 自訂 RGB 燈效
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -15740,6 +15740,9 @@ Switching back to default output
 Sync remote stats
 == 同步遠程統計
 
+Sync underglow
+== 同步底燈
+
 Sync Workshop Assets
 == 同步商店資源
 
@@ -18995,6 +18998,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == 是否跳過主選單、選單背景地圖、啟動時崩潰報告，以及設定、存檔和主題目錄的入口。
+[Bind Studio legend]
+CFG
+== CFG 鍵名
+
+[Bind Studio legend]
+Minimal
+== 極簡
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== 顯示 .cfg 腳本使用的 DDNet 設定鍵名
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 顯示鍵帽主字元、Shift 副符號及已綁定的指令提示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 僅顯示簡潔的主字元刻印，隱藏綁定提示與次級符號
+
+[Bind Studio legend]
+Standard
+== 標準
 
 [Collision hitbox]
 All players

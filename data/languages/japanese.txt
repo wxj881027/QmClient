@@ -374,7 +374,7 @@
 == 80%
 
 80% TKL
-== 80% TKL
+== 80% テンキーレス
 
 === All Local Saves ===
 == === すべてのローカルセーブ ===
@@ -2241,9 +2241,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == センターラインの幅（qm_show_center が必要）
 
-CFG
-== CFG
-
 Change colors and style options, then compare the preview.
 == 色とスタイルのオプションを変えて、プレビューと見比べます。
 
@@ -3695,6 +3692,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == QmClient の表示とエフェクトをカスタマイズ
+
+Customize RGB lighting
+== RGB ライティングを調整
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -15740,6 +15740,9 @@ Switching back to default output
 Sync remote stats
 == リモート統計を同期
 
+Sync underglow
+== アンダーグロー同期
+
 Sync Workshop Assets
 == ワークショップアセットを同期
 
@@ -18995,6 +18998,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == メインメニューをスキップするか、コミュニティのマップタグ、起動時のクラッシュレポート、設定・セーブ・テーマのフォルダを開く入口です。
+[Bind Studio legend]
+CFG
+== CFG 名
+
+[Bind Studio legend]
+Minimal
+== 最小
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== .cfg スクリプト用の DDNet 設定キー名を表示
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== キー刻印、Shift 記号、割り当て済みコマンドを表示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== シンプルな主刻印のみを表示
+
+[Bind Studio legend]
+Standard
+== 標準
 
 [Collision hitbox]
 All players

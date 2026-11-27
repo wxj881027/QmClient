@@ -2241,9 +2241,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Merkez çizgisi genişliği (qm_show_center gerektirir)
 
-CFG
-== CFG
-
 Change colors and style options, then compare the preview.
 == Renkleri ve stil seçeneklerini değiştirin, ardından önizlemeyle karşılaştırın.
 
@@ -3695,6 +3692,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == QmClient görsellerini ve efektlerini özelleştir
+
+Customize RGB lighting
+== RGB aydınlatmayı özelleştir
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -15740,6 +15740,9 @@ Switching back to default output
 Sync remote stats
 == Uzak istatistikleri senkronize et
 
+Sync underglow
+== Alt ışığı eşitle
+
 Sync Workshop Assets
 == Workshop Varlıklarını Senkronize Et
 
@@ -18995,6 +18998,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == Ana menünün atlanması, topluluk harita etiketleri, açılışta çökme raporları ve ayarlar/kayıtlar/temalar klasörleri.
+[Bind Studio legend]
+CFG
+== CFG Adı
+
+[Bind Studio legend]
+Minimal
+== Basit
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== .cfg betikleri için DDNet yapılandırma tuş adlarını göster
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== Tuş yazılarını, Shift simgelerini ve atanmış komutları göster
+
+[Bind Studio legend]
+Show minimal primary legends only
+== Yalnızca sade ana tuş yazılarını göster
+
+[Bind Studio legend]
+Standard
+== Stand.
 
 [Collision hitbox]
 All players

@@ -776,7 +776,6 @@ Censor replacement character
 Censor word list (comma-separated)
 Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
-CFG
 cfg installed
 Change colors and style options, then compare the preview.
 Change indicator offset based on distance to other tees
@@ -1273,6 +1272,7 @@ Customize animated rainbow colors
 Customize interface appearance and previews
 Customize laser shape and effects
 Customize QmClient visuals and effects
+Customize RGB lighting
 Customize the position jump hint
 Customize vote display and interaction
 Custom…
@@ -5439,6 +5439,7 @@ Switching back to default input
 Switching back to default output
 Sync
 Sync remote stats
+Sync underglow
 Sync Workshop Assets
 Syncing
 Syncing remote stats
@@ -6524,6 +6525,12 @@ Zoom to current mouse target
 [Axiom map difficulty]	Solo
 [Axiom map difficulty]	Train
 [Bind keyboard key]	Menu
+[Bind Studio legend]	CFG
+[Bind Studio legend]	Minimal
+[Bind Studio legend]	Show DDNet config key names for .cfg scripts
+[Bind Studio legend]	Show key legends, shift symbols, and bound commands
+[Bind Studio legend]	Show minimal primary legends only
+[Bind Studio legend]	Standard
 [Collision hitbox]	All players
 [Config help]	%s (default: "%s", max length: %d)
 [Config help]	%s (default: $%0*X)

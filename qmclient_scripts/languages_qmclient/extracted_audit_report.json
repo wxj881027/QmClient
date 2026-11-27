@@ -1,9 +1,9 @@
 {
   "summary": {
-    "must_i18n": 11411,
-    "business_data": 13892,
-    "test_only": 9578,
-    "needs_review": 5162,
+    "must_i18n": 11417,
+    "business_data": 13915,
+    "test_only": 9580,
+    "needs_review": 5163,
     "violation": 0
   },
   "must_i18n": [
@@ -57269,225 +57269,246 @@
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 188,
+      "line": 192,
       "text": "Delete command",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 188,
+      "line": 192,
       "text": "Undo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 839,
+      "line": 945,
       "text": "Menu",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 848,
+      "line": 954,
       "text": "Mouse",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 949,
+      "line": 1055,
       "text": "This bind is already over the local config line limit.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 966,
+      "line": 1072,
       "text": "This bind contains an unfinished quote and cannot be edited safely.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 974,
+      "line": 1080,
       "text": "Bound functions",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 976,
+      "line": 1082,
       "text": "Undo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 994,
+      "line": 1100,
       "text": "This bind contains an unfinished quote and cannot be edited safely.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 999,
+      "line": 1105,
       "text": "The command is empty, incomplete, or exceeds the local config line limit.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1012,
+      "line": 1118,
       "text": "This bind is already over the local config line limit.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1052,
+      "line": 1158,
       "text": "No functions bound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1105,
+      "line": 1211,
       "text": "Command",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1115,
+      "line": 1221,
       "text": "Save",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1116,
+      "line": 1222,
       "text": "Cancel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1174,
+      "line": 1280,
       "text": "Delete",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1388,
+      "line": 1497,
       "text": "Unbound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1390,
+      "line": 1499,
       "text": "Bind editor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1407,
+      "line": 1517,
       "text": "Back",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1468,
+      "line": 1578,
       "text": "Lock",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1473,
+      "line": 1583,
       "text": "Undo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1487,
+      "line": 1597,
       "text": "Explode",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1499,
+      "line": 1609,
       "text": "Backlight: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1499,
+      "line": 1609,
       "text": "Backlight: On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1574,
+      "line": 1689,
       "text": "Lock",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1721,
+      "line": 1771,
+      "text": "Customize RGB lighting",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1850,
       "text": "Bind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1761,
+      "line": 1892,
       "text": "Lock",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1774,
+      "line": 1905,
       "text": "Bind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1774,
+      "line": 1905,
       "text": "Bind overview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1774,
+      "line": 1905,
       "text": "RGB",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1852,
+      "line": 2006,
       "text": "Backlight: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1852,
+      "line": 2006,
       "text": "Backlight: On",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2026,
+      "text": "Sync underglow",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2156,
+      "text": "Custom color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -63696,7 +63717,28 @@
     {
       "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "line": 1104,
-      "text": "Compact",
+      "text": "Minimal",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1113,
+      "text": "Show key legends, shift symbols, and bound commands",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1114,
+      "text": "Show DDNet config key names for .cfg scripts",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1115,
+      "text": "Show minimal primary legends only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -129441,364 +129483,469 @@
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 181,
+      "line": 185,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 188,
+      "line": 192,
       "text": "%s · %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 363,
+      "line": 303,
+      "text": "qm_key3d_alpha",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 304,
+      "text": "qm_key3d_mod",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 305,
+      "text": "qm_key3d_space",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 469,
       "text": "qm:bind_editor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 373,
+      "line": 479,
       "text": "settings_controls_bind",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 386,
+      "line": 492,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 602,
+      "line": 708,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 775,
+      "line": 881,
       "text": "bind-keyboard-row-%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 804,
+      "line": 910,
       "text": "*",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 804,
+      "line": 910,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 804,
+      "line": 910,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 805,
+      "line": 911,
       "text": "1",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 805,
+      "line": 911,
       "text": "2",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 805,
+      "line": 911,
       "text": "3",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 806,
+      "line": 912,
       "text": "4",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 806,
+      "line": 912,
       "text": "5",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 806,
+      "line": 912,
       "text": "6",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 806,
+      "line": 912,
       "text": "7",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 806,
+      "line": 912,
       "text": "8",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 807,
+      "line": 913,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 807,
+      "line": 913,
       "text": "0",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 807,
+      "line": 913,
       "text": "9",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 811,
+      "line": 917,
       "text": "7",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 811,
+      "line": 917,
       "text": "8",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 811,
+      "line": 917,
       "text": "9",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 812,
+      "line": 918,
       "text": "+",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 819,
+      "line": 925,
       "text": "4",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 819,
+      "line": 925,
       "text": "5",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 819,
+      "line": 925,
       "text": "6",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 826,
+      "line": 932,
       "text": "1",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 826,
+      "line": 932,
       "text": "2",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 826,
+      "line": 932,
       "text": "3",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 831,
+      "line": 937,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 832,
+      "line": 938,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 832,
+      "line": 938,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 836,
+      "line": 942,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 836,
+      "line": 942,
       "text": "0",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 839,
+      "line": 945,
       "text": "Bind keyboard key",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 848,
+      "line": 954,
       "text": "qm-bind-editor-mouse",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 912,
+      "line": 1018,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 974,
+      "line": 1080,
       "text": "qm-bind-editor-current",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1059,
+      "line": 1165,
       "text": "qm_bind_editor_action_edit",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1081,
+      "line": 1187,
       "text": "bind-flow-node-%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1285,
+      "line": 1392,
       "text": "qm_bind_workspace",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1287,
+      "line": 1394,
       "text": "bind_editor_studio",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1380,
+      "line": 1489,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1383,
+      "line": 1492,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1388,
+      "line": 1497,
       "text": "%s · %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1714,
+      "line": 1614,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1615,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1616,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1619,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1620,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1621,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 1841,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1780,
+      "line": 1911,
       "text": "qm_bind_workspace_inspector_tabs",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1857,
+      "line": 2011,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1861,
+      "line": 2016,
       "text": "%d%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1864,
+      "line": 2019,
+      "text": "+",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2084,
+      "text": "-",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2092,
+      "text": "%d%%",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2095,
+      "text": "+",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2106,
+      "text": "-",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2114,
+      "text": "%.1fHz",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/bind_settings.cpp",
+      "line": 2117,
       "text": "+",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -138079,14 +138226,7 @@
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 560,
-      "text": " : ",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 564,
+      "line": 561,
       "text": " : ",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -138094,20 +138234,6 @@
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
       "line": 565,
-      "text": " || Code == ",
-      "category": "business_data",
-      "reason": "source expression string fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 566,
-      "text": " && H < 2.0f) ? ",
-      "category": "business_data",
-      "reason": "source expression string fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 566,
       "text": " : ",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -138115,30 +138241,58 @@
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
       "line": 566,
-      "text": " : ((IsNarrow && H < 2.0f) ? ",
+      "text": " || Code == ",
       "category": "business_data",
       "reason": "source expression string fragment"
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
       "line": 567,
+      "text": " && H < 2.0f) ? ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
+      "line": 567,
+      "text": " : ",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
+      "line": 567,
+      "text": " : ((IsNarrow && H < 2.0f) ? ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
+      "line": 568,
       "text": " || Code == ",
       "category": "business_data",
       "reason": "source expression string fragment"
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 569,
+      "line": 570,
       "text": " || Code == ",
       "category": "business_data",
       "reason": "source expression string fragment"
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
-      "line": 573,
+      "line": 574,
       "text": " || Code == ",
       "category": "business_data",
       "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
+      "line": 647,
+      "text": " : ",
+      "category": "business_data",
+      "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/atlas.h",
@@ -139220,7 +139374,56 @@
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1102,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1103,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1104,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
       "line": 1105,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1113,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1114,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1115,
+      "text": "Bind Studio legend",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/keyboard3d/model.cpp",
+      "line": 1116,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -139269,7 +139472,7 @@
     },
     {
       "file": "src/game/client/components/qmclient/keyboard3d/renderer.cpp",
-      "line": 285,
+      "line": 362,
       "text": "qm_keycap_atlas",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -227695,15 +227898,29 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp",
-      "line": 201,
+      "line": 202,
       "text": "echo ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp",
-      "line": 221,
+      "line": 222,
       "text": "echo ä¸",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp",
+      "line": 269,
+      "text": "say /lock team please",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp",
+      "line": 292,
+      "text": "say /lock team please",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -259001,91 +259218,91 @@
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 643,
+      "line": 749,
       "text": "Mouse 1",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 643,
+      "line": 749,
       "text": "Mouse 2",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Mouse 1",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Mouse 2",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Mouse 3",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Mouse 4",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Mouse 5",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Wheel down",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Wheel left",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Wheel right",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 644,
+      "line": 750,
       "text": "Wheel up",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1386,
+      "line": 1495,
       "text": "%s · %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/bind_settings.cpp",
-      "line": 1546,
+      "line": 1661,
       "text": "%s · %s · %s · %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -260960,8 +261177,15 @@
       "reason": "unclassified human-readable client string"
     },
     {
+      "file": "src/game/client/components/qmclient/keyboard3d/atlas.cpp",
+      "line": 911,
+      "text": " + pOledInfo->m_SelectedKeyLabel) : ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
       "file": "src/game/client/components/qmclient/keyboard3d/renderer.cpp",
-      "line": 260,
+      "line": 308,
       "text": "fonts/霞鹜文楷/LXGWWenKai-Medium.ttf",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

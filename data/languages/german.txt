@@ -2241,9 +2241,6 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 == Breite der Mittellinie (erfordert qm_show_center)
 
-CFG
-== CFG
-
 Change colors and style options, then compare the preview.
 == Ändere Farben und Stiloptionen und vergleiche mit der Vorschau.
 
@@ -3695,6 +3692,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == QmClient-Optik und -Effekte anpassen
+
+Customize RGB lighting
+== RGB-Beleuchtung anpassen
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -15740,6 +15740,9 @@ Switching back to default output
 Sync remote stats
 == Remote-Statistiken synchronisieren
 
+Sync underglow
+== Unterbodenlicht synchron.
+
 Sync Workshop Assets
 == Workshop-Assets synchronisieren
 
@@ -18995,6 +18998,29 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == Ob das Hauptmenü übersprungen wird, Community-Map-Tags, Absturzberichte beim Start sowie die Ordner für Einstellungen, Spielstände und Themes.
+[Bind Studio legend]
+CFG
+== CFG-Key
+
+[Bind Studio legend]
+Minimal
+== Kurz
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== DDNet-Konfigurationsnamen für .cfg-Skripte anzeigen
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== Tastenbeschriftungen, Shift-Symbole und gebundene Befehle anzeigen
+
+[Bind Studio legend]
+Show minimal primary legends only
+== Nur minimale Hauptbeschriftungen anzeigen
+
+[Bind Studio legend]
+Standard
+== Norm.
 
 [Collision hitbox]
 All players
