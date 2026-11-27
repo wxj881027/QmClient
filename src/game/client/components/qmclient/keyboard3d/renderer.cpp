@@ -454,10 +454,9 @@ namespace qm_keyboard3d
 		}
 
 		const bool BindChanged = (m_LastBindRevision != BindRevision);
-		const bool SelectionChanged = (m_LastSelectedKeyForAtlas != SelectedDdnetKey);
 		const bool NeedGeometry = m_MeshDirty || m_Geometry.m_ModelId != m_ModelId || m_Geometry.m_FinishId != m_FinishId || m_Geometry.m_LightingPreset != m_LightingPreset || m_Geometry.m_vKeys.empty();
-		const bool NeedAtlas = m_AtlasDirty || BindChanged || SelectionChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
-		if(m_MeshDirty || m_AtlasDirty || BindChanged || SelectionChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
+		const bool NeedAtlas = m_AtlasDirty || BindChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
+		if(m_MeshDirty || m_AtlasDirty || BindChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
 		{
 			EnsureFontsLoaded();
 			StartWorkerIfNeeded();
@@ -516,7 +515,6 @@ namespace qm_keyboard3d
 			m_MeshDirty = false;
 			m_AtlasDirty = false;
 			m_LastBindRevision = BindRevision;
-			m_LastSelectedKeyForAtlas = SelectedDdnetKey;
 			m_BuildInFlight = true;
 		}
 
