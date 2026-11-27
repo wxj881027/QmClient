@@ -13,8 +13,12 @@
 #include <game/client/ui_rect.h>
 
 #include <array>
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 class IStorage;
@@ -37,6 +41,12 @@ namespace qm_keyboard3d
 	class CKeyboard3DRenderer
 	{
 	public:
+		CKeyboard3DRenderer() = default;
+		~CKeyboard3DRenderer();
+
+		CKeyboard3DRenderer(const CKeyboard3DRenderer &) = delete;
+		CKeyboard3DRenderer &operator=(const CKeyboard3DRenderer &) = delete;
+
 		void SetStorage(IStorage *pStorage);
 		void Release(IGraphics *pGraphics);
 
@@ -94,14 +104,44 @@ namespace qm_keyboard3d
 		IGraphics::CRenderTargetHandle Target() const { return m_Target; }
 
 	private:
+		struct SBuildJobRequest
+		{
+			uint64_t m_Gen = 0;
+			bool m_RebuildGeometry = false;
+			EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
+			EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
+			EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
+			bool m_BacklightEnabled = true;
+			ELegendMode m_LegendMode = ELegendMode::STANDARD;
+			std::vector<uint8_t> m_vFontBytes;
+			std::vector<uint8_t> m_vFallbackFontBytes;
+			SKeyboardGeometry m_ExistingGeometry;
+			std::vector<SKeyBindVisualInfo> m_vKeyBindInfos;
+			SOledDisplayInfo m_OledInfo;
+		};
+
+		struct SBuildJobResult
+		{
+			uint64_t m_Gen = 0;
+			bool m_HasGeometry = false;
+			SKeyboardGeometry m_Geometry;
+			bool m_HasAtlas = false;
+			SKeycapAtlasData m_Atlas;
+		};
+
 		bool EnsureResources(
 			IGraphics *pGraphics,
 			int TargetWidth,
 			int TargetHeight,
+			int SelectedDdnetKey,
 			uint64_t BindRevision,
 			const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo);
-		void RebuildMeshes(IGraphics *pGraphics);
-		void RebuildAtlas(IGraphics *pGraphics, const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo);
+		void EnsureFontsLoaded();
+		void StartWorkerIfNeeded();
+		void StopWorker();
+		void WorkerLoop();
+		void UploadGeometryMeshes(IGraphics *pGraphics);
+		void UploadAtlasPixels(IGraphics *pGraphics, const SKeycapAtlasData &Atlas);
 		void ApplyCameraPresetImmediate(ECameraPresetId PresetId);
 		void ComputeCameraMatrices(int PixelW, int PixelH, TMat4 &OutViewProj, vec3 &OutCameraPos) const;
 
@@ -115,6 +155,7 @@ namespace qm_keyboard3d
 
 		bool m_MeshDirty = true;
 		bool m_AtlasDirty = true;
+		bool m_BuildInFlight = false;
 		uint64_t m_LastBindRevision = 0;
 		int m_LastSelectedKeyForAtlas = -1;
 
@@ -125,6 +166,7 @@ namespace qm_keyboard3d
 		int m_TargetHeight = 0;
 		int m_DeskMeshId = -1;
 		int m_CaseMeshId = -1;
+		int m_OledMeshId = -1;
 		int m_PcbMeshId = -1;
 		int m_PlateMeshId = -1;
 		int m_SwitchMeshId = -1;
@@ -137,6 +179,16 @@ namespace qm_keyboard3d
 		bool m_FontLoadedAttempted = false;
 		std::vector<uint8_t> m_vAtlasFontBytes;
 		std::vector<uint8_t> m_vAtlasFallbackFontBytes;
+
+		std::mutex m_WorkerMutex;
+		std::condition_variable m_WorkerCv;
+		std::thread m_WorkerThread;
+		bool m_WorkerStop = false;
+		bool m_HasPendingJob = false;
+		SBuildJobRequest m_PendingJob;
+		bool m_HasCompletedJob = false;
+		SBuildJobResult m_CompletedJob;
+		std::atomic<uint64_t> m_LatestGen{0};
 
 		bool m_CameraInitialized = false;
 		float m_CamYaw = 0.48f;

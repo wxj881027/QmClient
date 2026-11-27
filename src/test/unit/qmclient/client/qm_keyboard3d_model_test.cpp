@@ -3,6 +3,7 @@
 #include <game/client/components/qmclient/keyboard3d/atlas.h>
 #include <game/client/components/qmclient/keyboard3d/lighting.h>
 #include <game/client/components/qmclient/keyboard3d/model.h>
+#include <game/client/components/qmclient/keyboard3d/switch_sound.h>
 
 #include <gtest/gtest.h>
 
@@ -226,4 +227,96 @@ TEST(Keyboard3DModelTest, KeycapAtlasSupports256CellAndSafeUtf8BindHints)
 		256);
 
 	EXPECT_EQ(BrokenTailAtlas.m_vRgba, CleanAtlas.m_vRgba);
+}
+
+TEST(Keyboard3DModelTest, IsotropicAtlasPackingPro75OledDisplayAndMultiCommandBadge)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::TITANIUM, true, Geom);
+
+	EXPECT_TRUE(Geom.m_HasOledDisplay);
+	EXPECT_FALSE(Geom.m_vOledScreenVertices.empty());
+	EXPECT_GT(Geom.m_OledUvU1, Geom.m_OledUvU0);
+	EXPECT_GT(Geom.m_OledUvV1, Geom.m_OledUvV0);
+
+	const int WIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_W);
+	const int SpaceIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_SPACE);
+	const int MIdx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_M);
+	ASSERT_GE(WIdx, 0);
+	ASSERT_GE(SpaceIdx, 0);
+	ASSERT_GE(MIdx, 0);
+
+	const float WWidthU = Geom.m_vKeys[WIdx].m_UvU1 - Geom.m_vKeys[WIdx].m_UvU0;
+	const float SpaceWidthU = Geom.m_vKeys[SpaceIdx].m_UvU1 - Geom.m_vKeys[SpaceIdx].m_UvU0;
+	EXPECT_GT(WWidthU, 0.0f);
+	EXPECT_GT(SpaceWidthU / WWidthU, 4.0f);
+
+	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[MIdx], qm_keyboard3d::ELegendMode::STANDARD, Geom.m_ModelId), "M");
+	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[SpaceIdx], qm_keyboard3d::ELegendMode::STANDARD, Geom.m_ModelId), "Space");
+
+	qm_keyboard3d::SOledDisplayInfo OledA{"M", 3};
+	qm_keyboard3d::SOledDisplayInfo OledB{"ESC", 12};
+	qm_keyboard3d::SKeycapAtlasData AtlasA;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &Key) {
+			qm_keyboard3d::SKeyBindVisualInfo Info{};
+			if(Key.m_DdnetKey == KEY_7)
+			{
+				Info.m_Bound = true;
+				Info.m_CommandCount = 1;
+				str_copy(Info.m_aBindHint, "say /lock team please", sizeof(Info.m_aBindHint));
+			}
+			return Info;
+		},
+		AtlasA,
+		128,
+		nullptr,
+		0,
+		nullptr,
+		0,
+		&OledA);
+
+	qm_keyboard3d::SKeycapAtlasData AtlasB;
+	qm_keyboard3d::BuildKeycapLegendAtlas(
+		Geom,
+		qm_keyboard3d::ELegendMode::STANDARD,
+		[](const qm_keyboard3d::SKeyPlacement &Key) {
+			qm_keyboard3d::SKeyBindVisualInfo Info{};
+			if(Key.m_DdnetKey == KEY_7)
+			{
+				Info.m_Bound = true;
+				Info.m_MultiCommand = true;
+				Info.m_CommandCount = 3;
+				str_copy(Info.m_aBindHint, "say /lock team please", sizeof(Info.m_aBindHint));
+			}
+			return Info;
+		},
+		AtlasB,
+		128,
+		nullptr,
+		0,
+		nullptr,
+		0,
+		&OledB);
+
+	ASSERT_EQ(AtlasA.m_vRgba.size(), AtlasB.m_vRgba.size());
+	EXPECT_NE(AtlasA.m_vRgba, AtlasB.m_vRgba);
+}
+
+TEST(Keyboard3DModelTest, SynthesizedSwitchAudioProducesValidNonSilentPcmFrames)
+{
+	const auto vAlpha = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::ALPHA, 48000);
+	const auto vMod = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::MODIFIER, 48000);
+	const auto vSpace = qm_keyboard3d::SynthesizeSwitchClickPcm(qm_keyboard3d::ESwitchSoundVariant::SPACE_THOCK, 48000);
+	EXPECT_GT(vAlpha.size(), 1000u);
+	EXPECT_EQ(vAlpha.size(), vMod.size());
+	EXPECT_EQ(vAlpha.size(), vSpace.size());
+
+	int MaxAmp = 0;
+	for(const int16_t S : vSpace)
+		MaxAmp = std::max(MaxAmp, std::abs(static_cast<int>(S)));
+	EXPECT_GT(MaxAmp, 2000);
+	EXPECT_NE(vAlpha, vSpace);
 }

@@ -117,6 +117,7 @@ protected:
 	std::vector<TWGLuint> m_vBufferObjectIndices;
 
 	CCommandBuffer::SColorf m_ClearColor;
+	float m_MaxTextureAnisotropy = 1.0f;
 
 	void AllocateQmPrograms();
 	void LoadQmPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &ShaderCompiler, int ShaderMajor, int ShaderMinor, int ShaderPatch);

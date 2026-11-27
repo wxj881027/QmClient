@@ -603,9 +603,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.22 3D Bind 工作室灵动岛与悬停抽屉（3D Bind Studio islands and hover drawer）
 
-- 定义：独立全屏 3D Bind 工作室的画面优先悬浮层：3D 键盘独占完整画布正中，顶部与底部默认收折为紧凑摘要灵动岛（悬停或固定时平滑展开完整控制条），右侧默认收起为窄边缘药丸（悬停右边缘或点选 3D 键帽时平滑滑出透明玻璃检视抽屉）。全部字号、行距、圆角、玻璃态表面与弹簧阻尼取专用紧凑令牌，脱离设置页卡片大号尺阶。
-- 唯一实现：工作室令牌 `ui_token::bind_studio::{FONT_*, EDGE_MARGIN, ISLAND_*, DRAWER_*, ROW_HEIGHT, BUTTON_HEIGHT, SWATCH_SIZE, HOVER_ZONE_*, RADIUS_*, SURFACE_*, BORDER_*, STATUS_ERROR, ISLAND_SPRING, DRAWER_SPRING}`（`src/game/client/QmUi/UiTokens.h`）；纯布局与悬停/固定状态求解 `qm_bind_studio::{ResolveBindStudioScale, ResolveBindStudioMetrics, ComputeBindStudioLayout, EvaluateBindStudioTargets}`（`src/game/client/components/qmclient/bind_studio_layout.h`）；绘制入口 `CMenus::RenderBindEditorWorkspace`（`src/game/client/components/qmclient/bind_settings.cpp`），并向 `CMenus::RenderQmBindCommandEditor` / `CMenus::RenderQmBindOverviewContent`（`src/game/client/QmUi/cards/QmCardCatalogBind.cpp`）显式传入紧凑度量。
-- 禁止的反面写法：把 3D 键盘关进局部左上方盒子并让右侧面板常驻抢占主舞台；在 3D 工作室控件里复用设置页 `ResolveSettingsContentMetrics` 大字阶；手写局部 `Lerp` 驱动灵动岛与抽屉开合；指针在悬浮岛或抽屉上时仍把拖拽/滚轮透传给 3D 视口。
+- 定义：独立全屏 3D Bind 工作室的画面优先悬浮层：3D 键盘独占完整画布正中，顶部与底部默认收折为紧凑摘要灵动岛（悬停或固定时平滑展开完整控制条），右侧默认收起为窄边缘胶囊（悬停右边缘或点选 3D 键帽时平滑滑出玻璃检视抽屉）。全部字号与行距取专用紧凑令牌，胶囊/圆角卡片弧度、苹果曲率与表面毛玻璃底色跟随游戏内 UI 设置。
+- 唯一实现：工作室令牌 `ui_token::bind_studio::{FONT_*, EDGE_MARGIN, ISLAND_*, DRAWER_*, ROW_HEIGHT, BUTTON_HEIGHT, SWATCH_SIZE, HOVER_ZONE_*, RADIUS_PILL, RADIUS_CARD, SURFACE_ALPHA_*, BORDER_*, STATUS_ERROR, ISLAND_SPRING, DRAWER_SPRING}`（`src/game/client/QmUi/UiTokens.h`）；表面色解析走 `ResolveConfiguredInterfaceSurface`（`UiTheme.h`）、控件主题走 `CUi::QmControlTheme()`、模糊与苹果圆角/胶囊走 `CUIRect::DrawRectBackdrop` + `DrawRoundedSurface`（`UiSurface.h`）；纯布局与悬停/固定状态求解 `qm_bind_studio::{ResolveBindStudioScale, ResolveBindStudioMetrics, ComputeBindStudioLayout, EvaluateBindStudioTargets}`（`src/game/client/components/qmclient/bind_studio_layout.h`）；绘制入口 `CMenus::RenderBindEditorWorkspace`（`src/game/client/components/qmclient/bind_settings.cpp`），并向 `CMenus::RenderQmBindCommandEditor` / `CMenus::RenderQmBindOverviewContent`（`src/game/client/QmUi/cards/QmCardCatalogBind.cpp`）显式传入紧凑度量。
+- 禁止的反面写法：把 3D 键盘关进局部左上方盒子并让右侧面板常驻抢占主舞台；在 3D 工作室 HUD 里写死不吃 `qm_ui_color` / `qm_ui_opacity` / `qm_ui_corner_curve` / `qm_ui_capsule_style` 的硬编码底色与圆角；在 3D 工作室控件里复用设置页 `ResolveSettingsContentMetrics` 大字阶；手写局部 `Lerp` 驱动灵动岛与抽屉开合；指针在悬浮岛或抽屉上时仍把拖拽/滚轮透传给 3D 视口。
 
 ## 四、后续更新维护协议
 

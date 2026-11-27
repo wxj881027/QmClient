@@ -1099,9 +1099,20 @@ namespace qm_keyboard3d
 	{
 		switch(Mode)
 		{
-		case ELegendMode::STANDARD: return Localizable("Standard");
-		case ELegendMode::DDNET_CFG: return Localizable("CFG");
-		case ELegendMode::COMPACT: return Localizable("Compact");
+		case ELegendMode::STANDARD: return Localizable("Standard", "Bind Studio legend");
+		case ELegendMode::DDNET_CFG: return Localizable("CFG", "Bind Studio legend");
+		case ELegendMode::COMPACT: return Localizable("Minimal", "Bind Studio legend");
+		default: return "";
+		}
+	}
+
+	const char *LegendModeTooltip(ELegendMode Mode)
+	{
+		switch(Mode)
+		{
+		case ELegendMode::STANDARD: return Localizable("Show key legends, shift symbols, and bound commands", "Bind Studio legend");
+		case ELegendMode::DDNET_CFG: return Localizable("Show DDNet config key names for .cfg scripts", "Bind Studio legend");
+		case ELegendMode::COMPACT: return Localizable("Show minimal primary legends only", "Bind Studio legend");
 		default: return "";
 		}
 	}
@@ -1279,19 +1290,117 @@ namespace qm_keyboard3d
 			const float OledX = OriginX + Spec.m_OledPosWidth.x * KEY_UNIT;
 			const float OledZ = OriginZ + Spec.m_OledPosWidth.y * KEY_UNIT;
 			const float OledW = Spec.m_OledPosWidth.z * KEY_UNIT;
-			const ColorRGBA AccentCol = ColorFromHexRgb(Palette.m_BoundBarHex);
 			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f, OledZ), vec3(OledW + 0.05f, 0.14f, 0.16f), LowerCaseColor, MAT_CNC_CASE);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.076f, OledZ), vec3(OledW - 0.01f, 0.008f, 0.11f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.14f, CaseH * 0.84f + 0.084f, OledZ - 0.024f), vec3(OledW * 0.56f, 0.004f, 0.016f), AccentCol, MAT_DIFFUSER);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX - OledW * 0.22f, CaseH * 0.84f + 0.084f, OledZ + 0.016f), vec3(OledW * 0.32f, 0.004f, 0.012f), ColorFromHexRgb(0xe2e8f0), MAT_DIFFUSER);
-			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX + OledW * 0.26f, CaseH * 0.84f + 0.084f, OledZ + 0.016f), vec3(OledW * 0.18f, 0.004f, 0.018f), ScaleColorRgb(AccentCol, 0.85f), MAT_DIFFUSER);
+			EmitBox(OutGeometry.m_vCaseVertices, vec3(OledX, CaseH * 0.84f + 0.075f, OledZ), vec3(OledW - 0.01f, 0.008f, 0.11f), ColorFromHexRgb(0x0b0e14), MAT_MATTE_RUBBER);
 		}
 
-		// 4 & 5: 机械轴体（独立图层 + 十字轴心）+ 独立模塑键帽 + 单键 RGB 光晕
+		// 4 & 5: 等比纹理行打包（按物理键帽宽高比分配图集像素，消除空格等长键横向模糊）+ 机械轴体 + 独立模塑键帽 + 单键 RGB 光晕
 		const size_t MaxBuildKeys = std::min<size_t>(Spec.m_vKeys.size(), IGraphics::S3DView::MAX_KEYS);
 		OutGeometry.m_vKeys.reserve(MaxBuildKeys);
 		OutGeometry.m_BoundingMin = vec3(-CaseW * 0.5f, -0.05f, -CaseD * 0.5f);
 		OutGeometry.m_BoundingMax = vec3(CaseW * 0.5f, CaseH + BezelDepth + 0.35f, CaseD * 0.5f + (Spec.m_HasWristRest ? 1.65f : 0.0f));
+
+		struct SPackedUvRect
+		{
+			float m_U0 = 0.0f;
+			float m_V0 = 0.0f;
+			float m_U1 = 1.0f;
+			float m_V1 = 1.0f;
+		};
+		std::vector<float> vItemWidths(MaxBuildKeys + (Spec.m_HasOledBar ? 1u : 0u), 1.0f);
+		for(size_t Idx = 0; Idx < MaxBuildKeys; ++Idx)
+		{
+			const SKeyDef &K = Spec.m_vKeys[Idx];
+			const float CapW = K.m_W * KEY_UNIT - KEY_GAP;
+			const float CapD = K.m_H * KEY_UNIT - KEY_GAP;
+			const float TopW = std::max(0.16f, CapW - std::min(0.115f, CapW * 0.14f));
+			const float TopD = std::max(0.16f, CapD - std::min(0.125f, CapD * 0.16f));
+			vItemWidths[Idx] = std::max(0.70f, TopW / TopD);
+		}
+		if(Spec.m_HasOledBar)
+			vItemWidths[MaxBuildKeys] = 3.2f;
+
+		constexpr float PackGap = 0.10f;
+		const auto TryPackShelves = [&](float CapW, std::vector<SPackedUvRect> &vRects, float &OutTotalW, float &OutTotalH) {
+			vRects.resize(vItemWidths.size());
+			float CursorX = PackGap;
+			float CursorY = PackGap;
+			float MaxRowW = CapW;
+			for(size_t i = 0; i < vItemWidths.size(); ++i)
+			{
+				const float W = vItemWidths[i];
+				if(CursorX > PackGap && CursorX + W + PackGap > CapW)
+				{
+					MaxRowW = std::max(MaxRowW, CursorX);
+					CursorX = PackGap;
+					CursorY += 1.0f + PackGap;
+				}
+				vRects[i] = {CursorX, CursorY, CursorX + W, CursorY + 1.0f};
+				CursorX += W + PackGap;
+				MaxRowW = std::max(MaxRowW, CursorX);
+			}
+			OutTotalW = MaxRowW;
+			OutTotalH = CursorY + 1.0f + PackGap;
+		};
+
+		float BestCap = 14.0f;
+		float LoCap = 6.5f;
+		float HiCap = 36.0f;
+		std::vector<SPackedUvRect> vPackedRaw;
+		float PackW = 16.0f;
+		float PackH = 8.0f;
+		for(int Iter = 0; Iter < 16; ++Iter)
+		{
+			const float Mid = (LoCap + HiCap) * 0.5f;
+			TryPackShelves(Mid, vPackedRaw, PackW, PackH);
+			// 图集物理宽高比固定为 2:1 (ATLAS_COLS:ATLAS_ROWS = 16:8)，求 H / W <= 0.50 的最小行宽以榨干像素密度
+			if(PackH <= PackW * 0.50f)
+			{
+				BestCap = Mid;
+				HiCap = Mid;
+			}
+			else
+			{
+				LoCap = Mid;
+			}
+		}
+		TryPackShelves(BestCap, vPackedRaw, PackW, PackH);
+		const float NormW = PackW;
+		const float NormH = std::max(PackH, PackW * 0.50f);
+		for(SPackedUvRect &R : vPackedRaw)
+		{
+			R.m_U0 /= NormW;
+			R.m_U1 /= NormW;
+			R.m_V0 /= NormH;
+			R.m_V1 /= NormH;
+		}
+
+		if(Spec.m_HasOledBar && vPackedRaw.size() > MaxBuildKeys)
+		{
+			const float OledX = OriginX + Spec.m_OledPosWidth.x * KEY_UNIT;
+			const float OledZ = OriginZ + Spec.m_OledPosWidth.y * KEY_UNIT;
+			const float OledW = Spec.m_OledPosWidth.z * KEY_UNIT;
+			const float ScreenW = std::max(0.18f, OledW - 0.03f);
+			const float ScreenD = 0.095f;
+			const float ScreenY = CaseH * 0.84f + 0.084f;
+			const SPackedUvRect &OledUv = vPackedRaw[MaxBuildKeys];
+			OutGeometry.m_HasOledDisplay = true;
+			OutGeometry.m_OledUvU0 = OledUv.m_U0;
+			OutGeometry.m_OledUvV0 = OledUv.m_V0;
+			OutGeometry.m_OledUvU1 = OledUv.m_U1;
+			OutGeometry.m_OledUvV1 = OledUv.m_V1;
+
+			const vec3 UpN(0.0f, 1.0f, 0.0f);
+			const GL_SColor WhiteCol(255, 255, 255, 255);
+			const float Hx = ScreenW * 0.5f;
+			const float Hz = ScreenD * 0.5f;
+			const vec3 P0(OledX - Hx, ScreenY, OledZ + Hz);
+			const vec3 P1(OledX + Hx, ScreenY, OledZ + Hz);
+			const vec3 P2(OledX + Hx, ScreenY, OledZ - Hz);
+			const vec3 P3(OledX - Hx, ScreenY, OledZ - Hz);
+			EmitTri(OutGeometry.m_vOledScreenVertices, P0, UpN, vec2(OledUv.m_U0, OledUv.m_V1), P1, UpN, vec2(OledUv.m_U1, OledUv.m_V1), P2, UpN, vec2(OledUv.m_U1, OledUv.m_V0), WhiteCol, MAT_DIFFUSER);
+			EmitTri(OutGeometry.m_vOledScreenVertices, P0, UpN, vec2(OledUv.m_U0, OledUv.m_V1), P2, UpN, vec2(OledUv.m_U1, OledUv.m_V0), P3, UpN, vec2(OledUv.m_U0, OledUv.m_V0), WhiteCol, MAT_DIFFUSER);
+		}
 
 		for(size_t Idx = 0; Idx < MaxBuildKeys; ++Idx)
 		{
@@ -1314,12 +1423,11 @@ namespace qm_keyboard3d
 			// 单键底灯散射垫（高于定位板顶面 6mm，消除任何斜视角深度冲突）
 			AppendRgbHaloOctagon(OutGeometry.m_vRgbHaloVertices, vec3(Wx, CaseH * 0.62f + 0.0285f, Wz), KeyDef.m_W * KEY_UNIT * 0.60f, KeyDef.m_H * KEY_UNIT * 0.60f, KeyIndex);
 
-			const int AtlasCol = KeyIndex % ATLAS_COLS;
-			const int AtlasRow = KeyIndex / ATLAS_COLS;
-			const float U0 = static_cast<float>(AtlasCol) / static_cast<float>(ATLAS_COLS);
-			const float U1 = static_cast<float>(AtlasCol + 1) / static_cast<float>(ATLAS_COLS);
-			const float V0 = static_cast<float>(AtlasRow) / static_cast<float>(ATLAS_ROWS);
-			const float V1 = static_cast<float>(AtlasRow + 1) / static_cast<float>(ATLAS_ROWS);
+			const SPackedUvRect &Uv = vPackedRaw[Idx];
+			const float U0 = Uv.m_U0;
+			const float U1 = Uv.m_U1;
+			const float V0 = Uv.m_V0;
+			const float V1 = Uv.m_V1;
 
 			ColorRGBA CapColor, LegendColor;
 			ResolveKeycapPaletteColors(KeyDef, Palette, LayoutNormX, CapColor, LegendColor);

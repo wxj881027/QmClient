@@ -20,17 +20,112 @@ namespace qm_keyboard3d
 		}
 	} // namespace
 
+	CKeyboard3DRenderer::~CKeyboard3DRenderer()
+	{
+		StopWorker();
+	}
+
 	void CKeyboard3DRenderer::SetStorage(IStorage *pStorage)
 	{
 		m_pStorage = pStorage;
 	}
 
+	void CKeyboard3DRenderer::StartWorkerIfNeeded()
+	{
+		if(m_WorkerThread.joinable())
+			return;
+		m_WorkerStop = false;
+		m_WorkerThread = std::thread(&CKeyboard3DRenderer::WorkerLoop, this);
+	}
+
+	void CKeyboard3DRenderer::StopWorker()
+	{
+		{
+			const std::lock_guard<std::mutex> Lock(m_WorkerMutex);
+			m_WorkerStop = true;
+			m_HasPendingJob = false;
+			m_HasCompletedJob = false;
+		}
+		m_WorkerCv.notify_all();
+		if(m_WorkerThread.joinable())
+			m_WorkerThread.join();
+	}
+
+	void CKeyboard3DRenderer::WorkerLoop()
+	{
+		for(;;)
+		{
+			SBuildJobRequest Job;
+			{
+				std::unique_lock<std::mutex> Lock(m_WorkerMutex);
+				m_WorkerCv.wait(Lock, [this]() { return m_WorkerStop || m_HasPendingJob; });
+				if(m_WorkerStop)
+					return;
+				Job = std::move(m_PendingJob);
+				m_HasPendingJob = false;
+			}
+
+			// 若主线程已经提交更新一代请求，直接丢弃陈旧任务避免白算
+			if(Job.m_Gen != m_LatestGen.load(std::memory_order_acquire))
+				continue;
+
+			SBuildJobResult Out;
+			Out.m_Gen = Job.m_Gen;
+
+			const SKeyboardGeometry *pGeomForAtlas = &Job.m_ExistingGeometry;
+			if(Job.m_RebuildGeometry)
+			{
+				Out.m_HasGeometry = true;
+				BuildKeyboardGeometry(Job.m_ModelId, Job.m_FinishId, Job.m_BacklightEnabled, Out.m_Geometry, Job.m_LightingPreset);
+				pGeomForAtlas = &Out.m_Geometry;
+			}
+
+			if(Job.m_Gen != m_LatestGen.load(std::memory_order_acquire))
+				continue;
+
+			if(!pGeomForAtlas->m_vKeys.empty())
+			{
+				const auto LookupBind = [&Job](const SKeyPlacement &Placement) -> SKeyBindVisualInfo {
+					if(Placement.m_KeyIndex >= 0 && static_cast<size_t>(Placement.m_KeyIndex) < Job.m_vKeyBindInfos.size())
+						return Job.m_vKeyBindInfos[static_cast<size_t>(Placement.m_KeyIndex)];
+					return SKeyBindVisualInfo{};
+				};
+				Out.m_HasAtlas = true;
+				BuildKeycapLegendAtlas(
+					*pGeomForAtlas,
+					Job.m_LegendMode,
+					LookupBind,
+					Out.m_Atlas,
+					256,
+					Job.m_vFontBytes.empty() ? nullptr : Job.m_vFontBytes.data(),
+					Job.m_vFontBytes.size(),
+					Job.m_vFallbackFontBytes.empty() ? nullptr : Job.m_vFallbackFontBytes.data(),
+					Job.m_vFallbackFontBytes.size(),
+					&Job.m_OledInfo);
+			}
+
+			if(Job.m_Gen != m_LatestGen.load(std::memory_order_acquire))
+				continue;
+
+			{
+				const std::lock_guard<std::mutex> Lock(m_WorkerMutex);
+				if(!m_WorkerStop && Out.m_Gen == m_LatestGen.load(std::memory_order_acquire))
+				{
+					m_CompletedJob = std::move(Out);
+					m_HasCompletedJob = true;
+				}
+			}
+		}
+	}
+
 	void CKeyboard3DRenderer::Release(IGraphics *pGraphics)
 	{
+		StopWorker();
 		if(pGraphics != nullptr)
 		{
 			DeleteMeshSafe(pGraphics, m_DeskMeshId);
 			DeleteMeshSafe(pGraphics, m_CaseMeshId);
+			DeleteMeshSafe(pGraphics, m_OledMeshId);
 			DeleteMeshSafe(pGraphics, m_PcbMeshId);
 			DeleteMeshSafe(pGraphics, m_PlateMeshId);
 			DeleteMeshSafe(pGraphics, m_SwitchMeshId);
@@ -45,6 +140,7 @@ namespace qm_keyboard3d
 		}
 		m_DeskMeshId = -1;
 		m_CaseMeshId = -1;
+		m_OledMeshId = -1;
 		m_PcbMeshId = -1;
 		m_PlateMeshId = -1;
 		m_SwitchMeshId = -1;
@@ -58,6 +154,7 @@ namespace qm_keyboard3d
 		m_TargetHeight = 0;
 		m_MeshDirty = true;
 		m_AtlasDirty = true;
+		m_BuildInFlight = false;
 		m_HoverKeyIndex = -1;
 	}
 
@@ -178,61 +275,12 @@ namespace qm_keyboard3d
 		const float CosY = std::cos(m_CamYaw);
 		OutCameraPos = m_CamTarget + vec3(EffectiveDist * CosP * SinY, EffectiveDist * SinP, EffectiveDist * CosP * CosY);
 		const TMat4 ViewMat = Mat4LookAt(OutCameraPos, m_CamTarget, vec3(0.0f, 1.0f, 0.0f));
-		const TMat4 ProjMat = Mat4Perspective(0.5934f, Aspect, 0.1f, 60.0f);
+		const TMat4 ProjMat = Mat4Perspective(0.5934f, Aspect, 0.06f, 80.0f);
 		OutViewProj = Mat4Multiply(ProjMat, ViewMat);
 	}
 
-	void CKeyboard3DRenderer::RebuildMeshes(IGraphics *pGraphics)
+	void CKeyboard3DRenderer::EnsureFontsLoaded()
 	{
-		DeleteMeshSafe(pGraphics, m_DeskMeshId);
-		DeleteMeshSafe(pGraphics, m_CaseMeshId);
-		DeleteMeshSafe(pGraphics, m_PcbMeshId);
-		DeleteMeshSafe(pGraphics, m_PlateMeshId);
-		DeleteMeshSafe(pGraphics, m_SwitchMeshId);
-		DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
-		DeleteMeshSafe(pGraphics, m_SkirtMeshId);
-		DeleteMeshSafe(pGraphics, m_TopMeshId);
-		DeleteMeshSafe(pGraphics, m_HaloMeshId);
-
-		const float OldScale = m_Geometry.m_DistScale;
-		BuildKeyboardGeometry(m_ModelId, m_FinishId, m_BacklightEnabled, m_Geometry, m_LightingPreset);
-		if(!m_CameraInitialized)
-		{
-			ApplyCameraPresetImmediate(m_CameraPreset);
-		}
-		else if(std::abs(OldScale - m_Geometry.m_DistScale) > 0.01f)
-		{
-			m_CamTarget = CameraPresetSpec(m_CameraPreset).m_Target;
-			m_TargetLook = m_CamTarget;
-		}
-
-		if(!m_Geometry.m_vDeskVertices.empty())
-			m_DeskMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDeskVertices.data(), static_cast<int>(m_Geometry.m_vDeskVertices.size()));
-		if(!m_Geometry.m_vCaseVertices.empty())
-			m_CaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vCaseVertices.data(), static_cast<int>(m_Geometry.m_vCaseVertices.size()));
-		if(!m_Geometry.m_vPcbVertices.empty())
-			m_PcbMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPcbVertices.data(), static_cast<int>(m_Geometry.m_vPcbVertices.size()));
-		if(!m_Geometry.m_vPlateVertices.empty())
-			m_PlateMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPlateVertices.data(), static_cast<int>(m_Geometry.m_vPlateVertices.size()));
-		if(!m_Geometry.m_vSwitchVertices.empty())
-			m_SwitchMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vSwitchVertices.data(), static_cast<int>(m_Geometry.m_vSwitchVertices.size()));
-		if(!m_Geometry.m_vDiffuserVertices.empty())
-			m_DiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vDiffuserVertices.size()));
-		if(!m_Geometry.m_vKeySkirtVertices.empty())
-			m_SkirtMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeySkirtVertices.data(), static_cast<int>(m_Geometry.m_vKeySkirtVertices.size()));
-		if(!m_Geometry.m_vKeyTopVertices.empty())
-			m_TopMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeyTopVertices.data(), static_cast<int>(m_Geometry.m_vKeyTopVertices.size()));
-		if(!m_Geometry.m_vRgbHaloVertices.empty())
-			m_HaloMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vRgbHaloVertices.data(), static_cast<int>(m_Geometry.m_vRgbHaloVertices.size()));
-
-		m_MeshDirty = false;
-	}
-
-	void CKeyboard3DRenderer::RebuildAtlas(IGraphics *pGraphics, const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo)
-	{
-		if(m_AtlasTexture.IsValid())
-			pGraphics->UnloadTexture(&m_AtlasTexture);
-
 		if(!m_FontLoadedAttempted && m_pStorage != nullptr)
 		{
 			m_FontLoadedAttempted = true;
@@ -263,34 +311,63 @@ namespace qm_keyboard3d
 			LoadFirstAvailable(s_apFontCandidates, std::size(s_apFontCandidates), m_vAtlasFontBytes);
 			LoadFirstAvailable(s_apFallbackCandidates, std::size(s_apFallbackCandidates), m_vAtlasFallbackFontBytes);
 		}
+	}
 
-		SKeycapAtlasData Atlas;
-		BuildKeycapLegendAtlas(
-			m_Geometry,
-			m_LegendMode,
-			QueryBindInfo,
-			Atlas,
-			256,
-			m_vAtlasFontBytes.empty() ? nullptr : m_vAtlasFontBytes.data(),
-			m_vAtlasFontBytes.size(),
-			m_vAtlasFallbackFontBytes.empty() ? nullptr : m_vAtlasFallbackFontBytes.data(),
-			m_vAtlasFallbackFontBytes.size());
+	void CKeyboard3DRenderer::UploadGeometryMeshes(IGraphics *pGraphics)
+	{
+		DeleteMeshSafe(pGraphics, m_DeskMeshId);
+		DeleteMeshSafe(pGraphics, m_CaseMeshId);
+		DeleteMeshSafe(pGraphics, m_OledMeshId);
+		DeleteMeshSafe(pGraphics, m_PcbMeshId);
+		DeleteMeshSafe(pGraphics, m_PlateMeshId);
+		DeleteMeshSafe(pGraphics, m_SwitchMeshId);
+		DeleteMeshSafe(pGraphics, m_DiffuserMeshId);
+		DeleteMeshSafe(pGraphics, m_SkirtMeshId);
+		DeleteMeshSafe(pGraphics, m_TopMeshId);
+		DeleteMeshSafe(pGraphics, m_HaloMeshId);
+
+		if(!m_Geometry.m_vDeskVertices.empty())
+			m_DeskMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDeskVertices.data(), static_cast<int>(m_Geometry.m_vDeskVertices.size()));
+		if(!m_Geometry.m_vCaseVertices.empty())
+			m_CaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vCaseVertices.data(), static_cast<int>(m_Geometry.m_vCaseVertices.size()));
+		if(!m_Geometry.m_vOledScreenVertices.empty())
+			m_OledMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vOledScreenVertices.data(), static_cast<int>(m_Geometry.m_vOledScreenVertices.size()));
+		if(!m_Geometry.m_vPcbVertices.empty())
+			m_PcbMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPcbVertices.data(), static_cast<int>(m_Geometry.m_vPcbVertices.size()));
+		if(!m_Geometry.m_vPlateVertices.empty())
+			m_PlateMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vPlateVertices.data(), static_cast<int>(m_Geometry.m_vPlateVertices.size()));
+		if(!m_Geometry.m_vSwitchVertices.empty())
+			m_SwitchMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vSwitchVertices.data(), static_cast<int>(m_Geometry.m_vSwitchVertices.size()));
+		if(!m_Geometry.m_vDiffuserVertices.empty())
+			m_DiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vDiffuserVertices.size()));
+		if(!m_Geometry.m_vKeySkirtVertices.empty())
+			m_SkirtMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeySkirtVertices.data(), static_cast<int>(m_Geometry.m_vKeySkirtVertices.size()));
+		if(!m_Geometry.m_vKeyTopVertices.empty())
+			m_TopMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vKeyTopVertices.data(), static_cast<int>(m_Geometry.m_vKeyTopVertices.size()));
+		if(!m_Geometry.m_vRgbHaloVertices.empty())
+			m_HaloMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vRgbHaloVertices.data(), static_cast<int>(m_Geometry.m_vRgbHaloVertices.size()));
+	}
+
+	void CKeyboard3DRenderer::UploadAtlasPixels(IGraphics *pGraphics, const SKeycapAtlasData &Atlas)
+	{
+		if(m_AtlasTexture.IsValid())
+			pGraphics->UnloadTexture(&m_AtlasTexture);
 		if(Atlas.m_Width > 0 && Atlas.m_Height > 0 && !Atlas.m_vRgba.empty())
 		{
 			CImageInfo Image;
 			Image.m_Width = Atlas.m_Width;
 			Image.m_Height = Atlas.m_Height;
 			Image.m_Format = CImageInfo::FORMAT_RGBA;
-			Image.m_pData = Atlas.m_vRgba.data();
+			Image.m_pData = const_cast<uint8_t *>(Atlas.m_vRgba.data());
 			m_AtlasTexture = pGraphics->LoadTextureRaw(Image, 0, "qm_keycap_atlas");
 		}
-		m_AtlasDirty = false;
 	}
 
 	bool CKeyboard3DRenderer::EnsureResources(
 		IGraphics *pGraphics,
 		int TargetWidth,
 		int TargetHeight,
+		int SelectedDdnetKey,
 		uint64_t BindRevision,
 		const std::function<SKeyBindVisualInfo(const SKeyPlacement &)> &QueryBindInfo)
 	{
@@ -306,6 +383,7 @@ namespace qm_keyboard3d
 			m_TargetHeight = 0;
 			m_DeskMeshId = -1;
 			m_CaseMeshId = -1;
+			m_OledMeshId = -1;
 			m_PcbMeshId = -1;
 			m_PlateMeshId = -1;
 			m_SwitchMeshId = -1;
@@ -315,6 +393,7 @@ namespace qm_keyboard3d
 			m_HaloMeshId = -1;
 			m_MeshDirty = true;
 			m_AtlasDirty = true;
+			m_BuildInFlight = false;
 			m_GraphicsResetVersion = ResetVersion;
 		}
 
@@ -338,13 +417,107 @@ namespace qm_keyboard3d
 			m_TargetHeight = TargetHeight;
 		}
 
-		if(m_MeshDirty)
-			RebuildMeshes(pGraphics);
-
-		if(m_AtlasDirty || m_LastBindRevision != BindRevision || !m_AtlasTexture.IsValid())
+		// 消费后台 worker 已计算完的网格/图集，仅在主线程做轻量级 GPU 上传
 		{
+			SBuildJobResult Completed;
+			bool HasCompleted = false;
+			{
+				const std::lock_guard<std::mutex> Lock(m_WorkerMutex);
+				if(m_HasCompletedJob)
+				{
+					Completed = std::move(m_CompletedJob);
+					m_HasCompletedJob = false;
+					HasCompleted = true;
+				}
+			}
+			if(HasCompleted && Completed.m_Gen == m_LatestGen.load(std::memory_order_acquire))
+			{
+				m_BuildInFlight = false;
+				if(Completed.m_HasGeometry)
+				{
+					const float OldScale = m_Geometry.m_DistScale;
+					m_Geometry = std::move(Completed.m_Geometry);
+					if(!m_CameraInitialized)
+					{
+						ApplyCameraPresetImmediate(m_CameraPreset);
+					}
+					else if(std::abs(OldScale - m_Geometry.m_DistScale) > 0.01f)
+					{
+						m_CamTarget = CameraPresetSpec(m_CameraPreset).m_Target;
+						m_TargetLook = m_CamTarget;
+					}
+					UploadGeometryMeshes(pGraphics);
+				}
+				if(Completed.m_HasAtlas)
+					UploadAtlasPixels(pGraphics, Completed.m_Atlas);
+			}
+		}
+
+		const bool BindChanged = (m_LastBindRevision != BindRevision);
+		const bool SelectionChanged = (m_LastSelectedKeyForAtlas != SelectedDdnetKey);
+		const bool NeedGeometry = m_MeshDirty || m_Geometry.m_ModelId != m_ModelId || m_Geometry.m_FinishId != m_FinishId || m_Geometry.m_LightingPreset != m_LightingPreset || m_Geometry.m_vKeys.empty();
+		const bool NeedAtlas = m_AtlasDirty || BindChanged || SelectionChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
+		if(m_MeshDirty || m_AtlasDirty || BindChanged || SelectionChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
+		{
+			EnsureFontsLoaded();
+			StartWorkerIfNeeded();
+
+			const SKeyboardModelSpec Spec = BuildKeyboardModelSpec(m_ModelId);
+			const size_t KeyCount = std::min<size_t>(Spec.m_vKeys.size(), IGraphics::S3DView::MAX_KEYS);
+			std::vector<SKeyBindVisualInfo> vBindSnapshots(KeyCount);
+			SOledDisplayInfo OledInfo;
+			for(size_t Idx = 0; Idx < KeyCount; ++Idx)
+			{
+				SKeyPlacement Temp;
+				Temp.m_KeyIndex = static_cast<int>(Idx);
+				Temp.m_DdnetKey = Spec.m_vKeys[Idx].m_DdnetKey;
+				Temp.m_Def = Spec.m_vKeys[Idx];
+				if(QueryBindInfo)
+					vBindSnapshots[Idx] = QueryBindInfo(Temp);
+				if(vBindSnapshots[Idx].m_Bound)
+					++OledInfo.m_BoundKeyCount;
+				if(Temp.m_DdnetKey != KEY_UNKNOWN && Temp.m_DdnetKey == SelectedDdnetKey)
+					OledInfo.m_SelectedKeyLabel = ResolveKeyDisplayLegend(Temp, m_LegendMode, m_ModelId);
+			}
+
+			SBuildJobRequest Req;
+			Req.m_Gen = m_LatestGen.fetch_add(1, std::memory_order_acq_rel) + 1;
+			Req.m_RebuildGeometry = NeedGeometry;
+			Req.m_ModelId = m_ModelId;
+			Req.m_FinishId = m_FinishId;
+			Req.m_LightingPreset = m_LightingPreset;
+			Req.m_BacklightEnabled = m_BacklightEnabled;
+			Req.m_LegendMode = m_LegendMode;
+			Req.m_vFontBytes = m_vAtlasFontBytes;
+			Req.m_vFallbackFontBytes = m_vAtlasFallbackFontBytes;
+			Req.m_vKeyBindInfos = std::move(vBindSnapshots);
+			Req.m_OledInfo = std::move(OledInfo);
+			if(!NeedGeometry)
+			{
+				Req.m_ExistingGeometry.m_ModelId = m_Geometry.m_ModelId;
+				Req.m_ExistingGeometry.m_FinishId = m_Geometry.m_FinishId;
+				Req.m_ExistingGeometry.m_LightingPreset = m_Geometry.m_LightingPreset;
+				Req.m_ExistingGeometry.m_HasOledDisplay = m_Geometry.m_HasOledDisplay;
+				Req.m_ExistingGeometry.m_OledUvU0 = m_Geometry.m_OledUvU0;
+				Req.m_ExistingGeometry.m_OledUvV0 = m_Geometry.m_OledUvV0;
+				Req.m_ExistingGeometry.m_OledUvU1 = m_Geometry.m_OledUvU1;
+				Req.m_ExistingGeometry.m_OledUvV1 = m_Geometry.m_OledUvV1;
+				Req.m_ExistingGeometry.m_vKeys = m_Geometry.m_vKeys;
+			}
+
+			{
+				const std::lock_guard<std::mutex> Lock(m_WorkerMutex);
+				m_PendingJob = std::move(Req);
+				m_HasPendingJob = true;
+				m_HasCompletedJob = false;
+			}
+			m_WorkerCv.notify_one();
+
+			m_MeshDirty = false;
+			m_AtlasDirty = false;
 			m_LastBindRevision = BindRevision;
-			RebuildAtlas(pGraphics, QueryBindInfo);
+			m_LastSelectedKeyForAtlas = SelectedDdnetKey;
+			m_BuildInFlight = true;
 		}
 
 		return m_CaseMeshId >= 0 && m_TopMeshId >= 0;
@@ -376,7 +549,7 @@ namespace qm_keyboard3d
 
 		if(Inside && std::abs(WheelDelta) > 0.01f)
 		{
-			m_TargetDistance = std::clamp(m_TargetDistance * (WheelDelta > 0.0f ? 0.90f : 1.11f), 4.0f, 18.0f);
+			m_TargetDistance = std::clamp(m_TargetDistance * (WheelDelta > 0.0f ? 0.86f : 1.16f), 1.8f, 28.0f);
 			Result.m_OrbitedOrZoomed = true;
 		}
 
@@ -535,7 +708,7 @@ namespace qm_keyboard3d
 		const int PixelW = std::clamp(static_cast<int>(std::round(static_cast<float>(BasePixelW) * SuperSample)), 256, 3840);
 		const int PixelH = std::clamp(static_cast<int>(std::round(static_cast<float>(BasePixelH) * SuperSample)), 256, 2160);
 
-		if(!EnsureResources(pGraphics, PixelW, PixelH, BindRevision, QueryBindInfo))
+		if(!EnsureResources(pGraphics, PixelW, PixelH, SelectedDdnetKey, BindRevision, QueryBindInfo))
 			return;
 
 		const SStudioPresetSpec &Studio = StudioPresetSpec(m_LightingPreset);
@@ -597,14 +770,24 @@ namespace qm_keyboard3d
 				if(m_DeskMeshId >= 0)
 					pGraphics->DrawMesh3D(m_DeskMeshId, BaseOptions);
 
-				// 1. CNC 底座/边框/旋钮/OLED
+				// 1. CNC 底座/边框/旋钮与 OLED 动态屏
 				IGraphics::S3DMeshDrawOptions CaseOptions = BaseOptions;
 				CaseOptions.m_aModel = AssemblyTilt;
 				pGraphics->DrawMesh3D(m_CaseMeshId, CaseOptions);
+				if(m_OledMeshId >= 0)
+				{
+					IGraphics::S3DMeshDrawOptions OledOptions = CaseOptions;
+					OledOptions.m_UseAtlas = m_AtlasTexture.IsValid();
+					pGraphics->DrawMesh3D(m_OledMeshId, OledOptions);
+				}
 
-				// 2. 亚克力导光中框
+				// 2. 亚克力导光中框（爆炸视图中与底座轻微分层）
 				if(m_DiffuserMeshId >= 0)
-					pGraphics->DrawMesh3D(m_DiffuserMeshId, CaseOptions);
+				{
+					IGraphics::S3DMeshDrawOptions DiffOptions = CaseOptions;
+					DiffOptions.m_aModel = MakeModelWithYOffset(0.20f * m_ExplodedCurrent);
+					pGraphics->DrawMesh3D(m_DiffuserMeshId, DiffOptions);
+				}
 
 				// 3. 热插拔 PCB、定位板（含烘焙 AO）与机械轴体（按爆炸图层次分离）
 				if(m_PcbMeshId >= 0)

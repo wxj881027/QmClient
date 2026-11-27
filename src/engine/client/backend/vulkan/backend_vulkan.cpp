@@ -1073,6 +1073,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	VkDeviceSize m_OptimalImageCopyMemAlignment;
 	uint32_t m_MaxTextureSize;
 	uint32_t m_MaxSamplerAnisotropy;
+	bool m_SamplerAnisotropyEnabled = false;
 	VkSampleCountFlags m_MaxMultiSample;
 
 	uint32_t m_MinUniformAlign;
@@ -3654,8 +3655,8 @@ protected:
 		SamplerInfo.addressModeU = AddrModeU;
 		SamplerInfo.addressModeV = AddrModeV;
 		SamplerInfo.addressModeW = AddrModeW;
-		SamplerInfo.anisotropyEnable = VK_FALSE;
-		SamplerInfo.maxAnisotropy = m_MaxSamplerAnisotropy;
+		SamplerInfo.anisotropyEnable = m_SamplerAnisotropyEnabled ? VK_TRUE : VK_FALSE;
+		SamplerInfo.maxAnisotropy = m_SamplerAnisotropyEnabled ? std::min(16.0f, static_cast<float>(m_MaxSamplerAnisotropy)) : 1.0f;
 		SamplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
 		SamplerInfo.unnormalizedCoordinates = VK_FALSE;
 		SamplerInfo.compareEnable = VK_FALSE;
@@ -5149,6 +5150,13 @@ public:
 		VKQueueCreateInfo.pNext = NULL;
 		VKQueueCreateInfo.flags = 0;
 
+		VkPhysicalDeviceFeatures SupportedFeatures{};
+		vkGetPhysicalDeviceFeatures(m_VKGPU, &SupportedFeatures);
+		VkPhysicalDeviceFeatures EnabledFeatures{};
+		m_SamplerAnisotropyEnabled = (SupportedFeatures.samplerAnisotropy == VK_TRUE && m_MaxSamplerAnisotropy > 1);
+		if(m_SamplerAnisotropyEnabled)
+			EnabledFeatures.samplerAnisotropy = VK_TRUE;
+
 		VkDeviceCreateInfo VKCreateInfo;
 		VKCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 		VKCreateInfo.queueCreateInfoCount = 1;
@@ -5158,7 +5166,7 @@ public:
 		VKCreateInfo.ppEnabledExtensionNames = vDevPropCNames.data();
 		VKCreateInfo.enabledExtensionCount = static_cast<uint32_t>(vDevPropCNames.size());
 		VKCreateInfo.pNext = NULL;
-		VKCreateInfo.pEnabledFeatures = NULL;
+		VKCreateInfo.pEnabledFeatures = &EnabledFeatures;
 		VKCreateInfo.flags = 0;
 
 #ifdef VK_EXT_device_fault

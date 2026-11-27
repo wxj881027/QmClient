@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace qm_keyboard3d
@@ -13,12 +14,19 @@ namespace qm_keyboard3d
 	{
 		bool m_Bound = false;
 		bool m_MultiCommand = false;
+		int m_CommandCount = 0;
 		bool m_Selected = false;
 		bool m_Hovered = false;
-		char m_aBindHint[48] = {};
+		char m_aBindHint[64] = {};
 	};
 
-	// 为 16x8 网格（最多 128 颗键）离线光栅化双色注塑键帽图集 RGBA8 像素数据。
+	struct SOledDisplayInfo
+	{
+		std::string m_SelectedKeyLabel;
+		int m_BoundKeyCount = 0;
+	};
+
+	// 为键帽与 Pro75 OLED 离线光栅化 RGBA8 像素图集（按物理宽高比等比行打包，最高 4096x2048）。
 	// 纯 CPU、零外部文件 I/O（可选传入内存 TTF 字体字节以启用 FreeType 抗锯齿字形），OpenGL 与 Vulkan 共用同一份像素源。
 	struct SKeycapAtlasData
 	{
@@ -29,6 +37,9 @@ namespace qm_keyboard3d
 		std::vector<uint8_t> m_vRgba;
 	};
 
+	// 解析用于 UI 胶囊/摘要展示的标准按键字符名（与实体键帽同源，保持大写如 "M"、"Space"）。
+	std::string ResolveKeyDisplayLegend(const SKeyPlacement &Placement, ELegendMode Mode, EKeyboardModelId ModelId);
+
 	void BuildKeycapLegendAtlas(
 		const SKeyboardGeometry &Geometry,
 		ELegendMode LegendMode,
@@ -38,7 +49,8 @@ namespace qm_keyboard3d
 		const uint8_t *pFontData = nullptr,
 		size_t FontDataSize = 0,
 		const uint8_t *pFallbackFontData = nullptr,
-		size_t FallbackFontDataSize = 0);
+		size_t FallbackFontDataSize = 0,
+		const SOledDisplayInfo *pOledInfo = nullptr);
 } // namespace qm_keyboard3d
 
 #endif

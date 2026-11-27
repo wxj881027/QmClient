@@ -167,19 +167,19 @@ namespace qm_keyboard3d
 			}
 		}
 
-		void DrawInsetBorder(std::vector<uint8_t> &vRgba, int AtlasW, int CellX, int CellY, float CellF, float Aspect, const ColorRGBA &Color, float Opacity)
+		void DrawInsetBorder(std::vector<uint8_t> &vRgba, int AtlasW, int CellX, int CellY, float CellW, float CellH, float Aspect, const ColorRGBA &Color, float Opacity)
 		{
-			const float InsetY = CellF * 0.085f;
-			const float InsetX = InsetY / std::max(0.75f, Aspect);
-			const float ThickY = std::max(2.5f, CellF * 0.045f);
-			const float ThickX = std::max(2.0f, ThickY / std::max(0.75f, Aspect));
-			const float InnerW = CellF - InsetX * 2.0f;
-			const float InnerH = CellF - InsetY * 2.0f;
+			const float InsetY = CellH * 0.085f;
+			const float InsetX = std::max(2.0f, InsetY / std::max(0.65f, Aspect));
+			const float ThickY = std::max(2.5f, CellH * 0.042f);
+			const float ThickX = std::max(2.0f, ThickY / std::max(0.65f, Aspect));
+			const float InnerW = std::max(1.0f, CellW - InsetX * 2.0f);
+			const float InnerH = std::max(1.0f, CellH - InsetY * 2.0f);
 
 			FillRoundedBar(vRgba, AtlasW, CellX, CellY, InsetX, InsetY, InnerW, ThickY, Color, Opacity);
-			FillRoundedBar(vRgba, AtlasW, CellX, CellY, InsetX, CellF - InsetY - ThickY, InnerW, ThickY, Color, Opacity);
+			FillRoundedBar(vRgba, AtlasW, CellX, CellY, InsetX, CellH - InsetY - ThickY, InnerW, ThickY, Color, Opacity);
 			FillRoundedBar(vRgba, AtlasW, CellX, CellY, InsetX, InsetY + ThickY, ThickX, std::max(0.0f, InnerH - ThickY * 2.0f), Color, Opacity);
-			FillRoundedBar(vRgba, AtlasW, CellX, CellY, CellF - InsetX - ThickX, InsetY + ThickY, ThickX, std::max(0.0f, InnerH - ThickY * 2.0f), Color, Opacity);
+			FillRoundedBar(vRgba, AtlasW, CellX, CellY, CellW - InsetX - ThickX, InsetY + ThickY, ThickX, std::max(0.0f, InnerH - ThickY * 2.0f), Color, Opacity);
 		}
 
 		float DistToSegment(vec2 P, vec2 A, vec2 B)
@@ -192,7 +192,7 @@ namespace qm_keyboard3d
 		}
 
 		// 抗锯齿矢量箭头（用于方向键与小键盘副字符，与宽高比解耦，不变形）。
-		void DrawVectorArrow(std::vector<uint8_t> &vRgba, int AtlasW, int CellX, int CellY, int CellSize, float Cx, float Cy, float SizePx, float Aspect, EArrowDir Dir, const ColorRGBA &Color, float Opacity)
+		void DrawVectorArrow(std::vector<uint8_t> &vRgba, int AtlasW, int CellX, int CellY, int CellW, int CellH, float Cx, float Cy, float SizePx, float Aspect, EArrowDir Dir, const ColorRGBA &Color, float Opacity)
 		{
 			if(Dir == EArrowDir::NONE)
 				return;
@@ -208,7 +208,7 @@ namespace qm_keyboard3d
 					R = vec2(-P.x, -P.y);
 				else if(Dir == EArrowDir::LEFT)
 					R = vec2(P.y, -P.x);
-				return vec2(Cx + R.x / std::max(0.75f, Aspect), Cy + R.y);
+				return vec2(Cx + R.x / std::max(0.65f, Aspect), Cy + R.y);
 			};
 
 			const vec2 S0 = RotatePt(vec2(0.0f, Half));
@@ -218,9 +218,9 @@ namespace qm_keyboard3d
 
 			const int BoundR = static_cast<int>(std::ceil(SizePx * 0.7f + StrokeR + 2.0f));
 			const int XMin = std::max(0, static_cast<int>(std::floor(Cx)) - BoundR);
-			const int XMax = std::min(CellSize - 1, static_cast<int>(std::ceil(Cx)) + BoundR);
+			const int XMax = std::min(CellW - 1, static_cast<int>(std::ceil(Cx)) + BoundR);
 			const int YMin = std::max(0, static_cast<int>(std::floor(Cy)) - BoundR);
-			const int YMax = std::min(CellSize - 1, static_cast<int>(std::ceil(Cy)) + BoundR);
+			const int YMax = std::min(CellH - 1, static_cast<int>(std::ceil(Cy)) + BoundR);
 
 			for(int Y = YMin; Y <= YMax; ++Y)
 			{
@@ -228,11 +228,11 @@ namespace qm_keyboard3d
 				{
 					// 在非均匀宽高比下把像素差值拉回各向同性距离空间
 					const vec2 P(static_cast<float>(X) + 0.5f, static_cast<float>(Y) + 0.5f);
-					const vec2 IsoP(Cx + (P.x - Cx) * std::max(0.75f, Aspect), P.y);
-					const vec2 IsoS0(Cx + (S0.x - Cx) * std::max(0.75f, Aspect), S0.y);
-					const vec2 IsoTip(Cx + (Tip.x - Cx) * std::max(0.75f, Aspect), Tip.y);
-					const vec2 IsoWL(Cx + (WingL.x - Cx) * std::max(0.75f, Aspect), WingL.y);
-					const vec2 IsoWR(Cx + (WingR.x - Cx) * std::max(0.75f, Aspect), WingR.y);
+					const vec2 IsoP(Cx + (P.x - Cx) * std::max(0.65f, Aspect), P.y);
+					const vec2 IsoS0(Cx + (S0.x - Cx) * std::max(0.65f, Aspect), S0.y);
+					const vec2 IsoTip(Cx + (Tip.x - Cx) * std::max(0.65f, Aspect), Tip.y);
+					const vec2 IsoWL(Cx + (WingL.x - Cx) * std::max(0.65f, Aspect), WingL.y);
+					const vec2 IsoWR(Cx + (WingR.x - Cx) * std::max(0.65f, Aspect), WingR.y);
 
 					const float D = std::min({
 						DistToSegment(IsoP, IsoS0, IsoTip),
@@ -366,7 +366,8 @@ namespace qm_keyboard3d
 				int AtlasW,
 				int CellX,
 				int CellY,
-				int CellSize,
+				int CellW,
+				int CellH,
 				float OriginX,
 				float OriginY,
 				float PixelH,
@@ -408,12 +409,12 @@ namespace qm_keyboard3d
 					for(unsigned int Row = 0; Row < Bmp.rows; ++Row)
 					{
 						const int Py = DrawY0 + static_cast<int>(Row);
-						if(Py < 0 || Py >= CellSize)
+						if(Py < 0 || Py >= CellH)
 							continue;
 						for(unsigned int Col = 0; Col < Bmp.width; ++Col)
 						{
 							const int Px = DrawX0 + static_cast<int>(Col);
-							if(Px < 0 || Px >= CellSize)
+							if(Px < 0 || Px >= CellW)
 								continue;
 							const uint8_t CovByte = Bmp.buffer[Row * static_cast<unsigned int>(std::abs(Bmp.pitch)) + Col];
 							if(CovByte == 0)
@@ -615,30 +616,56 @@ namespace qm_keyboard3d
 			if(pHint == nullptr || pHint[0] == '\0')
 				return {};
 			const char *pStart = pHint[0] == '+' ? (pHint + 1) : pHint;
-			const float MaxCols = KeyW >= 4.0f ? 22.0f : (KeyW >= 1.5f ? 12.0f : 7.5f);
+			const float MaxCols = KeyW >= 4.0f ? 32.0f : (KeyW >= 1.5f ? 17.0f : 11.5f);
 
 			std::string Clean;
 			float UsedCols = 0.0f;
 			const char *pCur = pStart;
+			bool Truncated = false;
 			while(*pCur != '\0')
 			{
 				const char *pPrev = pCur;
 				const int Cp = str_utf8_decode(&pCur);
-				if(Cp == 0)
-					break;
-				if(Cp < 0)
+				if(Cp == 0 || Cp < 0)
 					break;
 				const float CharCols = Cp >= 0x1100 ? 1.85f : 1.0f;
 				if(!Clean.empty() && UsedCols + CharCols > MaxCols)
+				{
+					// 检查余下是否只剩空白；有实质文本时追加省略尾标，避免像 say /lo 这样生硬断字
+					const char *pTail = pPrev;
+					while(*pTail == ' ')
+						++pTail;
+					Truncated = (*pTail != '\0');
 					break;
+				}
 				Clean.append(pPrev, static_cast<size_t>(pCur - pPrev));
 				UsedCols += CharCols;
 			}
 			while(!Clean.empty() && Clean.back() == ' ')
 				Clean.pop_back();
+			if(Truncated && !Clean.empty())
+				Clean += (KeyW >= 1.5f ? "..." : "..");
 			return Clean;
 		}
 	} // namespace
+
+	std::string ResolveKeyDisplayLegend(const SKeyPlacement &Placement, ELegendMode Mode, EKeyboardModelId ModelId)
+	{
+		const SResolvedLegend Legend = ResolveLegend(Placement, Mode, ModelId);
+		if(!Legend.m_Primary.empty())
+			return Legend.m_Primary;
+		if(Legend.m_IsSpaceBar)
+			return "SPACE";
+		switch(Legend.m_ArrowDir)
+		{
+		case EArrowDir::UP: return "UP";
+		case EArrowDir::DOWN: return "DOWN";
+		case EArrowDir::LEFT: return "LEFT";
+		case EArrowDir::RIGHT: return "RIGHT";
+		default: break;
+		}
+		return Placement.m_Def.m_Label;
+	}
 
 	void BuildKeycapLegendAtlas(
 		const SKeyboardGeometry &Geometry,
@@ -649,7 +676,8 @@ namespace qm_keyboard3d
 		const uint8_t *pFontData,
 		size_t FontDataSize,
 		const uint8_t *pFallbackFontData,
-		size_t FallbackFontDataSize)
+		size_t FallbackFontDataSize,
+		const SOledDisplayInfo *pOledInfo)
 	{
 		const int ClampedCell = std::clamp(CellSize, 32, 256);
 		OutAtlas.m_CellWidth = ClampedCell;
@@ -667,24 +695,25 @@ namespace qm_keyboard3d
 
 		for(const SKeyPlacement &Placement : Geometry.m_vKeys)
 		{
-			const int Col = Placement.m_KeyIndex % ATLAS_COLS;
-			const int Row = Placement.m_KeyIndex / ATLAS_COLS;
-			const int CellX = Col * ClampedCell;
-			const int CellY = Row * ClampedCell;
+			const int CellX = std::clamp(static_cast<int>(std::floor(Placement.m_UvU0 * static_cast<float>(OutAtlas.m_Width))), 0, OutAtlas.m_Width - 1);
+			const int CellY = std::clamp(static_cast<int>(std::floor(Placement.m_UvV0 * static_cast<float>(OutAtlas.m_Height))), 0, OutAtlas.m_Height - 1);
+			const int CellX1 = std::clamp(static_cast<int>(std::ceil(Placement.m_UvU1 * static_cast<float>(OutAtlas.m_Width))), CellX + 1, OutAtlas.m_Width);
+			const int CellY1 = std::clamp(static_cast<int>(std::ceil(Placement.m_UvV1 * static_cast<float>(OutAtlas.m_Height))), CellY + 1, OutAtlas.m_Height);
+			const int CellW = CellX1 - CellX;
+			const int CellH = CellY1 - CellY;
 
 			ColorRGBA CapColor, LegendColor;
 			ResolveKeycapPaletteColors(Placement.m_Def, Palette, Placement.m_NormX, CapColor, LegendColor);
 			const SKeyBindVisualInfo VisualInfo = QueryBindInfo ? QueryBindInfo(Placement) : SKeyBindVisualInfo{};
 
 			// 双色注塑键帽指腹微凹晕影 + 顶边柔光唇边（复刻 Keyboards-main 的 paintDynamicKeycapTexture）
-			for(int Y = 0; Y < ClampedCell; ++Y)
+			for(int Y = 0; Y < CellH; ++Y)
 			{
-				const float Fy = (static_cast<float>(Y) + 0.5f) / static_cast<float>(ClampedCell);
-				const float Ny = Fy * 2.0f - 1.0f;
+				const float Fy = (static_cast<float>(Y) + 0.5f) / static_cast<float>(CellH);
 				const float TopLipBoost = Fy < 0.14f ? (1.0f - Fy / 0.14f) * 0.08f : (Fy > 0.88f ? -((Fy - 0.88f) / 0.12f) * 0.11f : 0.0f);
-				for(int X = 0; X < ClampedCell; ++X)
+				for(int X = 0; X < CellW; ++X)
 				{
-					const float Fx = (static_cast<float>(X) + 0.5f) / static_cast<float>(ClampedCell);
+					const float Fx = (static_cast<float>(X) + 0.5f) / static_cast<float>(CellW);
 					const float Nx = Fx * 2.0f - 1.0f;
 					const float Dist = std::hypot(Nx, (Fy - 0.54f) * 2.0f);
 					const float DishShade = 0.87f + std::clamp(Dist * 0.21f, 0.0f, 0.21f);
@@ -697,74 +726,96 @@ namespace qm_keyboard3d
 				}
 			}
 
-			const float Aspect = std::max(0.75f, Placement.m_TopWidth / std::max(0.16f, Placement.m_TopDepth));
-			const float CellF = static_cast<float>(ClampedCell);
-			const float PadY = CellF * 0.15f;
-			const float PadX = std::max(CellF * 0.024f, PadY / Aspect);
-			const float BarThickness = std::max(2.5f, CellF * 0.038f);
+			const float PhysAspect = std::max(0.65f, Placement.m_TopWidth / std::max(0.16f, Placement.m_TopDepth));
+			const float CellWF = static_cast<float>(CellW);
+			const float CellHF = static_cast<float>(CellH);
+			const float TexelAspect = CellWF / std::max(1.0f, CellHF);
+			// 行打包后 PhysAspect / TexelAspect 接近 1:1，确保空格/Shift/Enter 等宽键像素各向同性不拉伸模糊
+			const float Aspect = std::max(0.65f, PhysAspect / TexelAspect);
+			const float PadY = CellHF * 0.14f;
+			const float PadX = std::max(CellHF * 0.14f / Aspect, 3.0f);
+			const float BarThickness = std::max(2.5f, CellHF * 0.036f);
+
+			const int MultiCount = VisualInfo.m_CommandCount > 1 ? VisualInfo.m_CommandCount : (VisualInfo.m_MultiCommand ? 2 : 1);
+			const bool HasMultiBadge = VisualInfo.m_Bound && MultiCount > 1;
+			std::string MultiBadgeText;
+			float MultiReserveW = 0.0f;
+			if(HasMultiBadge)
+			{
+				MultiBadgeText = "+" + std::to_string(MultiCount);
+				MultiReserveW = UseTrueType ? (Font.MeasureWidth(MultiBadgeText, CellHF * 0.125f, Aspect) + CellHF * 0.10f) : (CellHF * 0.24f / Aspect);
+			}
 
 			// 选中态琥珀描边框或已绑定底部状态灯条
 			if(VisualInfo.m_Selected)
 			{
-				DrawInsetBorder(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellF, Aspect, SelectedRimColor, 0.96f);
+				DrawInsetBorder(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellWF, CellHF, Aspect, SelectedRimColor, 0.96f);
 			}
 			else if(VisualInfo.m_Bound)
 			{
-				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, PadX, CellF - CellF * 0.125f, std::max(4.0f, CellF - PadX * 2.0f), BarThickness, BoundBarColor, 0.95f);
-				if(VisualInfo.m_MultiCommand)
+				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, PadX, CellHF - CellHF * 0.120f, std::max(4.0f, CellWF - PadX * 2.0f), BarThickness, BoundBarColor, 0.95f);
+			}
+			if(HasMultiBadge && LegendMode != ELegendMode::COMPACT)
+			{
+				if(UseTrueType)
 				{
-					const float DotH = CellF * 0.095f;
-					const float DotW = DotH / Aspect;
-					FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellF - PadX - DotW, CellF - CellF * 0.125f - DotH * 1.45f, DotW, DotH, BoundBarColor, 0.95f);
+					Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, CellWF - PadX, CellHF - CellHF * 0.275f, CellHF * 0.118f, Aspect, MultiBadgeText, BoundBarColor, 0.94f, true);
+				}
+				else
+				{
+					const float BadgeScaleY = 1.25f * (CellHF / 80.0f);
+					const float BadgeScaleX = BadgeScaleY / Aspect;
+					const float BadgeW = static_cast<float>(MultiBadgeText.size()) * 6.2f * BadgeScaleX;
+					DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellWF - PadX - BadgeW, CellHF - CellHF * 0.26f, BadgeScaleX, BadgeScaleY, MultiBadgeText, BoundBarColor, 0.94f);
 				}
 			}
 
 			const SResolvedLegend Legend = ResolveLegend(Placement, LegendMode, Geometry.m_ModelId);
-			const float MaxTextW = std::max(12.0f, CellF - PadX * 2.0f - ((!Legend.m_Secondary.empty() || Legend.m_SecondaryArrowDir != EArrowDir::NONE) ? (CellF * 0.22f / Aspect) : 0.0f));
+			const float MaxTextW = std::max(12.0f, CellWF - PadX * 2.0f - ((!Legend.m_Secondary.empty() || Legend.m_SecondaryArrowDir != EArrowDir::NONE) ? (CellHF * 0.24f / Aspect) : 0.0f));
 
 			if(LegendMode == ELegendMode::COMPACT)
 			{
 				if(Legend.m_ArrowDir != EArrowDir::NONE)
 				{
-					DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, CellF * 0.5f, CellF * 0.48f, CellF * 0.28f, Aspect, Legend.m_ArrowDir, LegendColor, 0.78f);
+					DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, CellWF * 0.5f, CellHF * 0.48f, CellHF * 0.28f, Aspect, Legend.m_ArrowDir, LegendColor, 0.78f);
 				}
 				else if(UseTrueType)
 				{
-					float PxH = CellF * 0.22f;
+					float PxH = CellHF * 0.23f;
 					const float W = Font.MeasureWidth(Legend.m_Primary, PxH, Aspect);
 					if(W > MaxTextW && W > 1.0f)
 						PxH *= MaxTextW / W;
-					Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, PadX, PadY, PxH, Aspect, Legend.m_Primary, LegendColor, 0.78f);
+					Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, PadX, PadY, PxH, Aspect, Legend.m_Primary, LegendColor, 0.78f);
 				}
 				else
 				{
-					const float ScaleY = 1.65f * (CellF / 80.0f);
+					const float ScaleY = 1.65f * (CellHF / 80.0f);
 					DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, PadX, PadY, ScaleY / Aspect, ScaleY, Legend.m_Primary, LegendColor, 0.78f);
 				}
 			}
 			else if(Legend.m_IsSpaceBar)
 			{
-				const float BarW = CellF * 0.24f;
-				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellF - BarW) * 0.5f, CellF * 0.46f, BarW, BarThickness, VisualInfo.m_Bound ? BoundBarColor : LegendColor, VisualInfo.m_Bound ? 0.94f : 0.30f);
+				const float BarW = std::min(CellWF * 0.45f, CellHF * 1.45f);
+				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellWF - BarW) * 0.5f, CellHF * 0.36f, BarW, BarThickness, VisualInfo.m_Bound ? BoundBarColor : LegendColor, VisualInfo.m_Bound ? 0.94f : 0.32f);
 			}
 			else if(Legend.m_ArrowDir != EArrowDir::NONE)
 			{
-				DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, CellF * 0.5f, CellF * 0.46f, CellF * 0.35f, Aspect, Legend.m_ArrowDir, LegendColor, 0.96f);
+				DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, CellWF * 0.5f, CellHF * 0.46f, CellHF * 0.35f, Aspect, Legend.m_ArrowDir, LegendColor, 0.96f);
 			}
 			else if(UseTrueType)
 			{
 				const size_t Len = Legend.m_Primary.size();
 				const bool IsCfg = LegendMode == ELegendMode::DDNET_CFG;
 				float Ratio = IsCfg ? (Len >= 8 ? 0.14f : (Len >= 5 ? 0.17f : 0.22f)) : (Len >= 6 ? 0.185f : (Len >= 3 ? 0.22f : (Len == 2 ? 0.275f : 0.32f)));
-				float PxH = CellF * Ratio;
+				float PxH = CellHF * Ratio;
 				const float Measured = Font.MeasureWidth(Legend.m_Primary, PxH, Aspect);
 				if(Measured > MaxTextW && Measured > 1.0f)
 					PxH = std::max(8.0f, PxH * (MaxTextW / Measured));
-				Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, PadX, PadY, PxH, Aspect, Legend.m_Primary, LegendColor, 0.96f);
+				Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, PadX, PadY, PxH, Aspect, Legend.m_Primary, LegendColor, 0.96f);
 			}
 			else
 			{
-				const float BaseScale = CellF / 80.0f;
+				const float BaseScale = CellHF / 80.0f;
 				float MainScaleY = Legend.m_Primary.size() <= 1 ? (3.45f * BaseScale) : (Legend.m_Primary.size() <= 3 ? (2.45f * BaseScale) : (1.95f * BaseScale));
 				float MainScaleX = MainScaleY / Aspect;
 				const float TextW = static_cast<float>(Legend.m_Primary.size()) * 6.2f * MainScaleX;
@@ -780,56 +831,97 @@ namespace qm_keyboard3d
 			// 副字符 / Shift 符号 / 小键盘功能标注
 			if(Legend.m_SecondaryArrowDir != EArrowDir::NONE)
 			{
-				DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, CellF - PadX - (CellF * 0.08f / Aspect), PadY + CellF * 0.09f, CellF * 0.18f, Aspect, Legend.m_SecondaryArrowDir, LegendColor, 0.58f);
+				DrawVectorArrow(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, CellWF - PadX - (CellHF * 0.08f / Aspect), PadY + CellHF * 0.09f, CellHF * 0.18f, Aspect, Legend.m_SecondaryArrowDir, LegendColor, 0.58f);
 			}
 			else if(!Legend.m_Secondary.empty())
 			{
 				if(UseTrueType)
 				{
-					Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, CellF - PadX, PadY + CellF * 0.01f, CellF * 0.135f, Aspect, Legend.m_Secondary, LegendColor, 0.58f, true);
+					Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, CellWF - PadX, PadY + CellHF * 0.01f, CellHF * 0.135f, Aspect, Legend.m_Secondary, LegendColor, 0.58f, true);
 				}
 				else
 				{
-					const float SubScaleY = 1.65f * (CellF / 80.0f);
+					const float SubScaleY = 1.65f * (CellHF / 80.0f);
 					const float SubScaleX = SubScaleY / Aspect;
 					const float SubW = static_cast<float>(Legend.m_Secondary.size()) * 6.2f * SubScaleX;
-					DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellF - PadX - SubW, PadY, SubScaleX, SubScaleY, Legend.m_Secondary, LegendColor, 0.58f);
+					DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellWF - PadX - SubW, PadY, SubScaleX, SubScaleY, Legend.m_Secondary, LegendColor, 0.58f);
 				}
 			}
 
 			// F / J 盲文定位凸条
 			if(Placement.m_Def.m_HomingBar)
 			{
-				const float BarW = CellF * 0.26f;
-				const float BarH = std::max(2.0f, CellF * 0.038f);
-				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellF - BarW) * 0.5f, CellF * 0.78f, BarW, BarH, LegendColor, 0.65f);
+				const float BarW = CellHF * 0.26f / Aspect;
+				const float BarH = std::max(2.0f, CellHF * 0.036f);
+				FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, (CellWF - BarW) * 0.5f, CellHF * 0.78f, BarW, BarH, LegendColor, 0.65f);
 			}
 
-			// 已绑定命令微缩标签（底部左侧）
+			// 已绑定命令微缩标签（底部左侧，自动为多命令徽标留白）
 			if(VisualInfo.m_Bound && VisualInfo.m_aBindHint[0] != '\0' && LegendMode != ELegendMode::COMPACT)
 			{
 				const std::string Hint = FormatBindHint(VisualInfo.m_aBindHint, Placement.m_Def.m_W);
 				if(!Hint.empty())
 				{
-					const float HintMaxW = std::max(10.0f, CellF - PadX * 2.0f);
+					const float HintMaxW = std::max(10.0f, CellWF - PadX * 2.0f - MultiReserveW);
 					if(UseTrueType)
 					{
-						float HintPxH = CellF * 0.125f;
+						float HintPxH = CellHF * 0.135f;
 						const float W = Font.MeasureWidth(Hint, HintPxH, Aspect);
 						if(W > HintMaxW && W > 1.0f)
-							HintPxH = std::max(7.0f, HintPxH * (HintMaxW / W));
-						Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, ClampedCell, PadX, CellF - CellF * 0.28f, HintPxH, Aspect, Hint, BoundBarColor, 0.94f);
+							HintPxH = std::max(8.0f, HintPxH * (HintMaxW / W));
+						Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, CellW, CellH, PadX, CellHF - CellHF * 0.285f, HintPxH, Aspect, Hint, BoundBarColor, 0.96f);
 					}
 					else
 					{
-						const float HintScaleY = 1.35f * (CellF / 80.0f);
+						const float HintScaleY = 1.35f * (CellHF / 80.0f);
 						float HintScaleX = HintScaleY / Aspect;
 						const float W = static_cast<float>(Hint.size()) * 6.2f * HintScaleX;
 						if(W > HintMaxW && W > 1.0f)
 							HintScaleX *= HintMaxW / W;
-						DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, PadX, CellF - CellF * 0.26f, HintScaleX, HintScaleY, Hint, BoundBarColor, 0.94f);
+						DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, CellX, CellY, PadX, CellHF - CellHF * 0.26f, HintScaleX, HintScaleY, Hint, BoundBarColor, 0.96f);
 					}
 				}
+			}
+		}
+
+		// Pro75 顶部 OLED 实时动态像素显示区
+		if(Geometry.m_HasOledDisplay && Geometry.m_OledUvU1 > Geometry.m_OledUvU0 && Geometry.m_OledUvV1 > Geometry.m_OledUvV0)
+		{
+			const int Ox0 = std::clamp(static_cast<int>(std::floor(Geometry.m_OledUvU0 * static_cast<float>(OutAtlas.m_Width))), 0, OutAtlas.m_Width - 1);
+			const int Oy0 = std::clamp(static_cast<int>(std::floor(Geometry.m_OledUvV0 * static_cast<float>(OutAtlas.m_Height))), 0, OutAtlas.m_Height - 1);
+			const int Ox1 = std::clamp(static_cast<int>(std::ceil(Geometry.m_OledUvU1 * static_cast<float>(OutAtlas.m_Width))), Ox0 + 1, OutAtlas.m_Width);
+			const int Oy1 = std::clamp(static_cast<int>(std::ceil(Geometry.m_OledUvV1 * static_cast<float>(OutAtlas.m_Height))), Oy0 + 1, OutAtlas.m_Height);
+			const int Ow = Ox1 - Ox0;
+			const int Oh = Oy1 - Oy0;
+			for(int Y = 0; Y < Oh; ++Y)
+			{
+				for(int X = 0; X < Ow; ++X)
+				{
+					const size_t Off = (static_cast<size_t>(Oy0 + Y) * static_cast<size_t>(OutAtlas.m_Width) + static_cast<size_t>(Ox0 + X)) * 4;
+					OutAtlas.m_vRgba[Off + 0] = 10;
+					OutAtlas.m_vRgba[Off + 1] = 14;
+					OutAtlas.m_vRgba[Off + 2] = 22;
+					OutAtlas.m_vRgba[Off + 3] = 255;
+				}
+			}
+			const float OwF = static_cast<float>(Ow);
+			const float OhF = static_cast<float>(Oh);
+			FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, 0.0f, 0.0f, OwF, std::max(2.0f, OhF * 0.06f), BoundBarColor, 0.65f);
+			FillRoundedBar(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, OhF * 0.14f, OhF * 0.50f, OwF - OhF * 0.28f, std::max(2.0f, OhF * 0.03f), BoundBarColor, 0.45f);
+			const ColorRGBA OledInkColor = ColorFromHexRgb(0xf2f7ff);
+			const std::string TopLine = (pOledInfo != nullptr && !pOledInfo->m_SelectedKeyLabel.empty()) ? ("KEY: " + pOledInfo->m_SelectedKeyLabel) : "QMSTUDIO";
+			const int BoundCnt = pOledInfo != nullptr ? pOledInfo->m_BoundKeyCount : 0;
+			const std::string BotLine = std::to_string(BoundCnt) + " BINDS";
+			if(UseTrueType)
+			{
+				Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, Ow, Oh, OhF * 0.16f, OhF * 0.14f, OhF * 0.24f, 1.0f, TopLine, OledInkColor, 0.96f);
+				Font.DrawString(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, Ow, Oh, OhF * 0.16f, OhF * 0.60f, OhF * 0.20f, 1.0f, BotLine, BoundBarColor, 0.96f);
+			}
+			else
+			{
+				const float S = 1.6f * (OhF / 80.0f);
+				DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, OhF * 0.16f, OhF * 0.14f, S, S, TopLine, OledInkColor, 0.96f);
+				DrawBitmapLegend(OutAtlas.m_vRgba, OutAtlas.m_Width, Ox0, Oy0, OhF * 0.16f, OhF * 0.60f, S, S, BotLine, BoundBarColor, 0.96f);
 			}
 		}
 	}

@@ -147,6 +147,12 @@ namespace qm_keyboard3d
 		std::vector<GL_SVertex3D> m_vKeySkirtVertices;
 		std::vector<GL_SVertex3D> m_vKeyTopVertices;
 		std::vector<GL_SVertex3D> m_vRgbHaloVertices;
+		std::vector<GL_SVertex3D> m_vOledScreenVertices;
+		bool m_HasOledDisplay = false;
+		float m_OledUvU0 = 0.0f;
+		float m_OledUvV0 = 0.0f;
+		float m_OledUvU1 = 0.0f;
+		float m_OledUvV1 = 0.0f;
 		std::vector<SKeyPlacement> m_vKeys;
 	};
 
@@ -167,6 +173,7 @@ namespace qm_keyboard3d
 	SKeyboardModelSpec BuildKeyboardModelSpec(EKeyboardModelId Id);
 	const SFinishPalette &FinishPaletteSpec(EMaterialFinishId Id);
 	const char *LegendModeLabel(ELegendMode Mode);
+	const char *LegendModeTooltip(ELegendMode Mode);
 	ColorRGBA ColorFromHexRgb(uint32_t Hex, float Alpha = 1.0f);
 	ColorRGBA SamplePastelRainbowColor(float T);
 	void ResolveKeycapPaletteColors(const SKeyDef &Key, const SFinishPalette &Palette, float LayoutNormX, ColorRGBA &OutCapColor, ColorRGBA &OutLegendColor);

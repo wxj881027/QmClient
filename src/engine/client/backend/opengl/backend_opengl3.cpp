@@ -94,6 +94,14 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		return FailOpenGLInit(pCommand, "OpenGL does not provide enough vertex uniforms for quad rendering.");
 
 	m_OpenGLTextureLodBIAS = g_Config.m_GfxGLTextureLODBIAS;
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT)
+	if(!m_IsOpenGLES && GLEW_EXT_texture_filter_anisotropic)
+	{
+		GLfloat MaxAniso = 1.0f;
+		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &MaxAniso);
+		m_MaxTextureAnisotropy = std::clamp(static_cast<float>(MaxAniso), 1.0f, 16.0f);
+	}
+#endif
 
 	glActiveTexture(GL_TEXTURE0);
 
@@ -569,6 +577,10 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 		{
 			glSamplerParameteri(m_vTextures[Slot].m_Sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			glSamplerParameteri(m_vTextures[Slot].m_Sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GL_TEXTURE_MAX_ANISOTROPY_EXT)
+			if(m_MaxTextureAnisotropy > 1.0f && !m_IsOpenGLES)
+				glSamplerParameterf(m_vTextures[Slot].m_Sampler, GL_TEXTURE_MAX_ANISOTROPY_EXT, m_MaxTextureAnisotropy);
+#endif
 
 #ifndef BACKEND_AS_OPENGL_ES
 			if(m_OpenGLTextureLodBIAS != 0 && !m_IsOpenGLES)

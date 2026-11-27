@@ -1889,20 +1889,20 @@ namespace ui_token::bind_studio
 	inline constexpr float CHIP_GAP = 3.0f;
 	inline constexpr float ROW_GAP = 3.5f;
 
-	// 顶部/底部灵动岛折叠与展开尺寸。
+	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
 	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
 	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;
-	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 260.0f;
-	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 580.0f;
-	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 50.0f;
-	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 310.0f;
-	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 610.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 270.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 620.0f;
+	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 52.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 330.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 650.0f;
 
 	// 右侧悬停抽屉与折叠边缘窄条。
-	inline constexpr float DRAWER_WIDTH = 264.0f;
-	inline constexpr float DRAWER_MAX_WIDTH = 296.0f;
+	inline constexpr float DRAWER_WIDTH = 272.0f;
+	inline constexpr float DRAWER_MAX_WIDTH = 308.0f;
 	inline constexpr float DRAWER_WIDTH_RATIO = 0.25f;
-	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 22.0f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 24.0f;
 	inline constexpr float DRAWER_COLLAPSED_TAB_HEIGHT = 96.0f;
 	inline constexpr float DRAWER_TAB_HEIGHT = 20.0f;
 
@@ -1918,20 +1918,17 @@ namespace ui_token::bind_studio
 	inline constexpr float HOVER_ZONE_BOTTOM = 38.0f;
 	inline constexpr float HOVER_ZONE_RIGHT = 38.0f;
 
-	inline constexpr float RADIUS_ISLAND = 12.0f;
-	inline constexpr float RADIUS_DRAWER = 12.0f;
-	inline constexpr float RADIUS_CHIP = 5.5f;
+	// 胶囊与圆角卡片统一引用全局 radius::PILL / radius::CARD，表面底色遵循 ResolveConfiguredInterfaceSurface。
+	inline constexpr float RADIUS_PILL = radius::PILL;
+	inline constexpr float RADIUS_CARD = radius::CARD;
 	inline constexpr float BORDER_WIDTH = 1.0f;
 	inline constexpr float INLINE_HINT_ALPHA = 0.62f;
 
-	// 工作室深色磨砂玻璃表面与极细描边（独立角色色，不随设置页卡色膨胀）。
-	inline constexpr ColorRGBA SURFACE_ISLAND{0.075f, 0.090f, 0.120f, 0.80f};
-	inline constexpr ColorRGBA SURFACE_ISLAND_EXPANDED{0.085f, 0.100f, 0.135f, 0.90f};
-	inline constexpr ColorRGBA SURFACE_DRAWER{0.075f, 0.088f, 0.118f, 0.88f};
-	inline constexpr ColorRGBA SURFACE_CHIP{1.0f, 1.0f, 1.0f, 0.055f};
-	inline constexpr ColorRGBA SURFACE_CHIP_HOVER{1.0f, 1.0f, 1.0f, 0.110f};
-	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.10f};
-	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.20f};
+	inline constexpr float SURFACE_ALPHA_COLLAPSED = 0.86f;
+	inline constexpr float SURFACE_ALPHA_EXPANDED = 0.94f;
+	inline constexpr float SURFACE_ALPHA_DRAWER = 0.92f;
+	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
+	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
 	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
 
 	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
