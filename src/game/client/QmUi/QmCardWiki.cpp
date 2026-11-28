@@ -821,6 +821,12 @@ namespace
 			Localizable("Trails add drawing work, so lower the length on low-end machines."),
 		},
 		{
+			"tclient:tile-outlines",
+			Localizable("Draws outlines around map tiles so block edges are easier to see."),
+			Localizable("Enable the outlines, choose color and thickness, then test on a map with many different tiles."),
+			Localizable("Outlines can be distracting in fast maps; lower the opacity instead of disabling them."),
+		},
+		{
 			"tclient:visual-effects",
 			Localizable("Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation."),
 			Localizable("Enable the effects you like; turn tiny Tees off if distant players become hard to see."),

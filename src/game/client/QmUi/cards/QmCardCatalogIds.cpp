@@ -251,12 +251,18 @@ namespace qm_card_catalog
 		// RunTClientMainCard 的空分支、卡片变成 0 高的空壳。
 		if(IsStandardCard(pStableId))
 			return false;
+		// 归属页可以跨到外观页（例如墙体轮廓），但同页的 `qm:` 卡不是 TClient 实现，
+		// 不能只按 tab 判断，否则 `qm:entity_overlay` 会被误送进 TClient 构建器。
+		if(pStableId == nullptr || str_startswith(pStableId, "qm:") != nullptr)
+			return false;
 		const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
 		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
 			return false;
 		constexpr const char *s_apTabs[] = {"tclient", "tclient-bind-wheel", "tclient-chat-binds", "tclient-warlist", "tclient-status-bar", "tclient-profiles", "tclient-configs",
 			// 已迁到 DDNet 页「网络补偿」子页签的三张卡：实现仍在 TClient 模块，按实现归属分派。
-			"ddnet-prediction"};
+			"ddnet-prediction",
+			// 墙体轮廓卡住在外观页「实体层」子页签，实现仍是 TClient 卡。
+			"appearance-entity"};
 		for(const char *pTab : s_apTabs)
 			if(str_comp(pDefault->m_pDefaultTab, pTab) == 0)
 				return true;

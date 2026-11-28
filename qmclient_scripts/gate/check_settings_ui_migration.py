@@ -34,6 +34,7 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-hook-collision-main",
 		"deck:appearance-hook-collision-preview",
 		"qm:entity_overlay",
+		"tclient:tile-outlines",
 		"deck:appearance-info-messages",
 		"deck:appearance-laser-enhanced",
 		"deck:appearance-laser-colors",

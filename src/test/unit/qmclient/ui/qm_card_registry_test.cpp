@@ -650,14 +650,13 @@ TEST(QmCardRegistry, PageDefaultPlacementSurvivesSerialization)
 	}
 }
 
-// 意图：实体层卡（实体透明度 + 墙体轮廓）必须归到外观页「实体层」子页签，
-// 可被目录页取到，且具备 deck 渲染器。
+// 意图：实体层调整卡必须归到外观页「实体层」子页签，可被目录页取到，且具备 deck 渲染器。
 TEST(QmCardRegistry, EntityLayerBelongsToAppearanceEntityPage)
 {
 	const auto *pCard = qm_card_registry::FindByStableId("qm:entity_overlay");
 	ASSERT_NE(pCard, nullptr);
 	EXPECT_STREQ(pCard->m_pDefaultTab, "appearance-entity");
-	EXPECT_STREQ(pCard->m_pTitle, "Entity layer");
+	EXPECT_STREQ(pCard->m_pTitle, "Entity layer adjustments");
 	const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement("qm:entity_overlay");
 	ASSERT_NE(pPlacement, nullptr);
 	EXPECT_STREQ(pPlacement->m_pDefaultTab, "appearance-entity");
@@ -669,6 +668,22 @@ TEST(QmCardRegistry, EntityLayerBelongsToAppearanceEntityPage)
 	const auto &vVisualCards = qm_card_catalog::VisualCardStableIds();
 	EXPECT_EQ(std::find_if(vVisualCards.begin(), vVisualCards.end(), [](const char *pStableId) { return std::string(pStableId) == "qm:entity_overlay"; }), vVisualCards.end());
 	EXPECT_TRUE(qm_card_catalog::HasCardModule("qm:entity_overlay"));
+}
+
+// 意图：墙体轮廓是独立 TClient 卡，但归属外观页「实体层」子页签，且必须与实体层卡同页可见。
+TEST(QmCardRegistry, TileOutlinesBelongsToAppearanceEntityPage)
+{
+	const auto *pCard = qm_card_registry::FindByStableId("tclient:tile-outlines");
+	ASSERT_NE(pCard, nullptr);
+	EXPECT_STREQ(pCard->m_pDefaultTab, "appearance-entity");
+	EXPECT_STREQ(pCard->m_pTitle, "Tile outlines");
+	const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement("tclient:tile-outlines");
+	ASSERT_NE(pPlacement, nullptr);
+	EXPECT_STREQ(pPlacement->m_pDefaultTab, "appearance-entity");
+	const auto &vAppearanceCards = qm_card_catalog::CatalogPageStableIds("appearance-entity");
+	EXPECT_NE(std::find_if(vAppearanceCards.begin(), vAppearanceCards.end(), [](const char *pStableId) { return std::string(pStableId) == "tclient:tile-outlines"; }), vAppearanceCards.end());
+	EXPECT_TRUE(qm_card_catalog::IsTClientCard("tclient:tile-outlines"));
+	EXPECT_FALSE(qm_card_catalog::IsTClientCard("qm:entity_overlay"));
 }
 
 // 意图：旧存档把实体层卡留在视觉页或 DDNet 页时，加载迁移必须把它放回
@@ -953,6 +968,7 @@ TEST(QmCardRegistry, AppearanceDeckDefaultsUseSubPagePlacements)
 		{"deck:appearance-hook-collision-preview", "appearance-hook-collision"},
 		{"deck:appearance-info-messages", "appearance-hud"},
 		{"qm:entity_overlay", "appearance-entity"},
+		{"tclient:tile-outlines", "appearance-entity"},
 		{"deck:appearance-laser-enhanced", "appearance-laser"},
 		{"deck:appearance-laser-colors", "appearance-laser"},
 		{"deck:appearance-laser-preview", "appearance-laser"},

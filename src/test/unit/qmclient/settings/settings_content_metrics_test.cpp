@@ -60,6 +60,9 @@ TEST(SettingsContentMetrics, ColorRowsUseCanonicalControlHeightAndSpacing)
 	EXPECT_FLOAT_EQ(Layout.m_LabelRect.h, Metrics.m_ButtonHeight);
 	EXPECT_FLOAT_EQ(Layout.m_ColorButtonRect.h, Metrics.m_ButtonHeight);
 	EXPECT_FLOAT_EQ(Layout.m_ResetButtonRect.h, Metrics.m_ButtonHeight);
+	EXPECT_FLOAT_EQ(Layout.m_ColorButtonRect.w, Layout.m_ColorButtonRect.h);
+	EXPECT_FLOAT_EQ(Layout.m_ResetButtonRect.w, Layout.m_ResetButtonRect.h);
+	EXPECT_FLOAT_EQ(Layout.m_ColorButtonRect.w, Layout.m_ResetButtonRect.w);
 	EXPECT_FLOAT_EQ(Layout.m_ConsumedHeight, Metrics.m_ButtonHeight + Metrics.m_LineSpacing);
 	EXPECT_LE(Layout.m_LabelRect.x + Layout.m_LabelRect.w, Layout.m_ColorButtonRect.x);
 	EXPECT_LE(Layout.m_ColorButtonRect.x + Layout.m_ColorButtonRect.w, Layout.m_ResetButtonRect.x);
@@ -68,6 +71,8 @@ TEST(SettingsContentMetrics, ColorRowsUseCanonicalControlHeightAndSpacing)
 	EXPECT_GT(Indented.m_LabelRect.x, Layout.m_LabelRect.x);
 	EXPECT_FLOAT_EQ(Indented.m_ColorButtonRect.h, Layout.m_ColorButtonRect.h);
 	EXPECT_FLOAT_EQ(Indented.m_ResetButtonRect.h, Layout.m_ResetButtonRect.h);
+	EXPECT_FLOAT_EQ(Indented.m_ColorButtonRect.w, Indented.m_ColorButtonRect.h);
+	EXPECT_FLOAT_EQ(Indented.m_ResetButtonRect.w, Indented.m_ResetButtonRect.h);
 
 	const CUIRect NarrowView{10.0f, 20.0f, 100.0f, 200.0f};
 	const SSettingsColorRowLayout Narrow = ResolveSettingsColorRowLayout(NarrowView, Metrics, false);

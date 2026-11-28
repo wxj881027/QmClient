@@ -44,7 +44,7 @@ namespace
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-demo", deck_ddnet_demo);
 }
 
-// 声明式搜索索引：实体层显示、分层透明度与墙体轮廓由外观页「实体层」同一张卡片提供。
+// 声明式搜索索引：实体层显示与分层透明度由同一张卡片提供。
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
@@ -59,28 +59,15 @@ namespace
 		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
 		{Localizable("Show text entities"), nullptr, "显示文本实体"},
 		{Localizable("Size"), nullptr, "大小"},
-		{Localizable("Show all enabled outlines"), nullptr, "墙体轮廓 显示所有启用的轮廓"},
-		{Localizable("Only show outlines in the entities layer"), nullptr, "仅在实体层中显示轮廓"},
-		{Localizable("Outline opacity"), nullptr, "描边不透明度 轮廓不透明度"},
-		{Localizable("Solid tile outline opacity"), nullptr, "墙体轮廓不透明度 实心砖轮廓不透明度"},
 		{Localizable("CP opacity"), nullptr, "CP 点不透明度"},
 		{Localizable("Death opacity"), nullptr, "死亡不透明度"},
 		{Localizable("Deep freeze opacity"), nullptr, "深度冻结不透明度"},
 		{Localizable("Deep unfreeze opacity"), nullptr, "深度解冻不透明度"},
-		{Localizable("Deep freeze"), nullptr, "轮廓 深度冻结"},
-		{Localizable("Deep unfreeze"), nullptr, "轮廓 深度解冻"},
 		{Localizable("Freeze opacity"), nullptr, "冻结不透明度"},
 		{Localizable("Freeze tile color"), nullptr, "冻结颜色"},
-		{Localizable("Freeze"), nullptr, "轮廓 冻结"},
-		{Localizable("Hookable tiles"), nullptr, "可钩墙体 轮廓"},
-		{Localizable("Kill"), nullptr, "轮廓 自杀"},
 		{Localizable("Switch opacity"), nullptr, "开关不透明度"},
-		{Localizable("Tele"), nullptr, "轮廓 传送"},
 		{Localizable("Teleport opacity"), nullptr, "传送不透明度"},
-		{Localizable("Unhookable tiles"), nullptr, "不可钩墙体 轮廓"},
-		{Localizable("Unfreeze"), nullptr, "轮廓 解冻"},
 		{Localizable("Unfreeze opacity"), nullptr, "解冻不透明度"},
-		{Localizable("Width", "Outlines"), nullptr, "轮廓宽度", "Outlines"},
 		{nullptr, "cl_overlay_entities", nullptr},
 		{nullptr, "cl_text_entities", nullptr},
 		{nullptr, "cl_text_entities_size", nullptr},
@@ -95,30 +82,6 @@ namespace
 		{nullptr, "qm_entity_overlay_tele_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_tele_checkpoint_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_unfreeze_alpha", nullptr},
-		{nullptr, "qm_outline", nullptr},
-		{nullptr, "qm_outline_alpha", nullptr},
-		{nullptr, "qm_outline_color_deep_freeze", nullptr},
-		{nullptr, "qm_outline_color_deep_unfreeze", nullptr},
-		{nullptr, "qm_outline_color_freeze", nullptr},
-		{nullptr, "qm_outline_color_kill", nullptr},
-		{nullptr, "qm_outline_color_solid", nullptr},
-		{nullptr, "qm_outline_color_tele", nullptr},
-		{nullptr, "qm_outline_color_unfreeze", nullptr},
-		{nullptr, "qm_outline_freeze", nullptr},
-		{nullptr, "qm_outline_in_entities", nullptr},
-		{nullptr, "qm_outline_kill", nullptr},
-		{nullptr, "qm_outline_solid", nullptr},
-		{nullptr, "qm_outline_solid_alpha", nullptr},
-		{nullptr, "qm_outline_tele", nullptr},
-		{nullptr, "qm_outline_unfreeze", nullptr},
-		{nullptr, "qm_outline_width_deep_freeze", nullptr},
-		{nullptr, "qm_outline_width_deep_unfreeze", nullptr},
-		{nullptr, "qm_outline_width_freeze", nullptr},
-		{nullptr, "qm_outline_width_kill", nullptr},
-		{nullptr, "qm_outline_width_nohook", nullptr},
-		{nullptr, "qm_outline_width_solid", nullptr},
-		{nullptr, "qm_outline_width_tele", nullptr},
-		{nullptr, "qm_outline_width_unfreeze", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:entity_overlay", qm_entity_overlay);
 }
