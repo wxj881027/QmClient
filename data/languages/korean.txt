@@ -346,6 +346,30 @@
 3D background
 == 3D 배경
 
+3D Bind Studio camera preset
+== 3D 바인드 스튜디오 시점 프리셋
+
+3D Bind Studio keyboard layout preset
+== 3D 바인드 스튜디오 배열 프리셋
+
+3D Bind Studio keycap legend mode
+== 3D 바인드 스튜디오 키캡 각인 모드
+
+3D Bind Studio lighting preset
+== 3D 바인드 스튜디오 조명 프리셋
+
+3D Bind Studio material finish preset
+== 3D 바인드 스튜디오 재질 프리셋
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== 3D 바인드 스튜디오 마우스 색상 프리셋 (0 = 키보드 따르기)
+
+3D Bind Studio mouse mold preset
+== 3D 바인드 스튜디오 마우스 형상 프리셋
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== 3D 바인드 스튜디오 RGB 조명 프리셋 (-1 = 사용자 지정)
+
 45° Aim
 == 45° 조준
 
@@ -407,6 +431,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == 조용히 플레이하는 모드로, 선택한 HUD·이름·효과·채팅·소리를 숨겨 화면에 게임만 남깁니다.
+
+A cfg with that name already exists
+== 해당 이름의 cfg 파일이 이미 있습니다
 
 A crowded HUD hides the game, so start with one element and add more if needed.
 == HUD가 복잡하면 게임이 가려지니, 하나부터 켜고 필요하면 더 추가하세요.
@@ -1064,6 +1091,9 @@ AntiPing: predict other players
 
 AntiPing: predict weapons
 == 안티핑: 무기 예측
+
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== 아무 콘솔 명령이나 사용할 수 있습니다. 예: +fire, say gg, exec qm_bind/x.cfg
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == 창보다 작은 크기는 슈퍼샘플링이 됩니다. 창 해상도로 그린 뒤 줄이기 때문에 1080p에서 720p로 내보내면 경계가 더 부드럽습니다. 창보다 큰 크기는 무시됩니다.
@@ -1869,6 +1899,9 @@ Bind overview
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to key
+== 이 키에 바인드
+
 Bind voting and server browser actions
 == Bind voting and server browser actions
 
@@ -1964,6 +1997,9 @@ Both
 
 Both sides of keyword rules must be filled
 == 키워드 규칙의 양쪽을 모두 입력해야 합니다
+
+Bottom
+== 바닥
 
 Bottom left
 == 왼쪽 아래
@@ -2154,6 +2190,9 @@ Candidate files
 Candy gradient
 == 캔디 그라데이션
 
+Cannot delete cfg file
+== cfg 파일을 삭제할 수 없습니다
+
 Cannot import: invalid data or too many friends or categories.
 == 가져올 수 없습니다. 데이터가 잘못되었거나 친구 또는 그룹 수가 한도를 초과했습니다.
 
@@ -2174,6 +2213,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == Wiki 파일을 삭제할 수 없습니다
+
+Cannot rename cfg file
+== cfg 파일 이름을 바꿀 수 없습니다
 
 Cannot swap: the other player is not in your team
 == 스왑할 수 없음: 상대방이 당신의 팀에 없습니다
@@ -2240,6 +2282,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == 중심선 두께 (qm_show_center 필요)
+
+Ceramic White
+== 세라믹 화이트
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == 색상과 스타일 옵션을 바꾼 뒤 미리보기와 비교하세요.
@@ -2855,6 +2903,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 
 Colors too close to the map background are hard to read while moving.
 == 맵 배경과 너무 비슷한 색은 움직이는 동안 보기 어렵습니다.
+
+Column
+== 열
 
 Comic dialogue
 == 만화 대화
@@ -3678,6 +3729,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == 사용자 지정 워터마크 텍스트
 
+Custom zone RGB profile for 3D Bind Studio
+== 3D 바인드 스튜디오 사용자 지정 구역 RGB 프로필
+
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3782,6 +3836,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet (포터블)
 
 DDNet / Total CPU
 == DDNet / 전체 CPU
@@ -4029,8 +4086,14 @@ Delete
 Delete "%s"?
 == "%s"을(를) 삭제할까요?
 
+Delete %s? This cannot be undone.
+== %s을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.
+
 Delete category
 == 카테고리 삭제
+
+Delete cfg
+== cfg 삭제
 
 Delete command
 == 명령어 삭제
@@ -4058,6 +4121,9 @@ Delete selected items
 
 Delete this preset
 == 이 프리셋 삭제
+
+Deleted
+== 삭제됨
 
 Deleted "%s"
 == "%s"을(를) 삭제했습니다
@@ -4383,6 +4449,9 @@ Door laser outline color
 Double-click to edit note
 == 더블 클릭하여 메모 편집
 
+Double-click to rename
+== 두 번 클릭하여 이름 변경
+
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == 지정한 키를 400밀리초 안에 두 번 눌러 현재 가사를 전체 채팅으로 보냅니다
 
@@ -4500,10 +4569,11 @@ Dragger laser outline color
 Dragger Outline Color
 == 드래거 외곽선 색상
 
-Draw a ghost at the server position of other tees so you can compare it with their predicted position.
-== 다른 티의 서버 위치에 잔상을 표시해 예측 위치와 비교할 수 있습니다.
 Dramatic
 == 드라마틱
+
+Draw a ghost at the server position of other tees so you can compare it with their predicted position.
+== 다른 티의 서버 위치에 잔상을 표시해 예측 위치와 비교할 수 있습니다.
 
 Draw a glow around tees colored by their race team
 == 레이스 팀 색상으로 티 외곽 발광 그리기
@@ -5255,6 +5325,9 @@ Enable repeat function
 Enable replays
 == 리플레이 활성화
 
+Enable RGB backlighting in 3D Bind Studio
+== 3D 바인드 스튜디오에서 RGB 백라이트 사용
+
 Enable rotation
 == 순환 활성화
 
@@ -5636,8 +5709,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == 제외
 
-exec
-== exec
+Execs itself
+== 자신을 exec
 
 Execute before connecting
 == 연결 전 실행
@@ -5692,6 +5765,9 @@ Experimental: without KCP and with PingEx support, use main connection probe rep
 
 Explode
 == 분해 보기
+
+EXPLORER
+== EXPLORER
 
 Export
 == 내보내기
@@ -6100,6 +6176,9 @@ First page in console
 
 Fit view
 == 화면에 맞추기
+
+Fix the problems in this cfg before applying it
+== 적용하기 전에 이 cfg의 문제를 해결하세요
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 많은 인원의 서버에서는 행 높이를 고정하고 마우스 휠로 스크롤하여 표시합니다
@@ -6763,6 +6842,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == 그래픽 추적 수준: 0 = 끄기, 1 = 주기적 요약, 2 = 요약 및 느린 프레임, 3 = 상세 백엔드 추적
+
+Graphite Grey
+== 그래파이트 그레이
 
 Greek
 == 그리스 문자
@@ -8306,6 +8388,9 @@ Linear
 Linear gradient
 == 선형 그라데이션
 
+Lines
+== 줄 수
+
 Lines %d - %d (%s)
 == %d행 - %d행 (%s)
 
@@ -8885,6 +8970,9 @@ Match by
 Match ghost by map version instead of map name
 == 맵 이름 대신 맵 버전으로 고스트 일치
 
+Match keyboard
+== 키보드 따르기
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 가사 섬 너비를 다이내믹 아일랜드 본체에 맞추고 보조 섬은 제외
 
@@ -9410,6 +9498,9 @@ n = Prediction latency
 Name
 == 이름
 
+Name must be a plain .cfg file name
+== 이름은 .cfg 파일 이름만 사용해야 합니다
+
 Name Plate
 == 이름표
 
@@ -9623,6 +9714,9 @@ New button
 New category name
 == 새 카테고리 이름
 
+New cfg
+== 새 cfg
+
 New features
 == 새 기능
 
@@ -9724,6 +9818,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == 검색과 일치하는 후보 파일이 없습니다.
+
+No cfg files yet
+== 아직 cfg 파일이 없습니다
 
 No changes since last save
 == 마지막 저장 이후 변경 사항 없음
@@ -10601,6 +10698,9 @@ Paste sp_dc from Spotify web cookies
 Pastel Rainbow
 == 파스텔 레인보우
 
+Path must stay inside qm_bind/
+== 경로는 qm_bind/ 안에 있어야 합니다
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB 서버 인증서 확인에 사용할 CA 인증서 경로
 
@@ -10708,6 +10808,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == 여기서 글꼴 패밀리와 굵기를 고르세요. 큰 화면에서 포인터를 더 쉽게 보려면 커서 배율을 사용하세요.
+
+Pick a key and edit the bind command
+== 키를 선택하고 바인드 명령을 편집하세요
 
 Pick a map or a solid color, then adjust brightness and blur.
 == 맵이나 단색을 고른 뒤 밝기와 흐림을 조절합니다.
@@ -11498,6 +11601,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 얼음 채팅 메시지 전송 확률 (0-100%)
 
+Problem
+== 문제
+
 Process UDP receive (estimated)
 == 프로세스 UDP 수신 (추정)
 
@@ -12059,6 +12165,9 @@ Reflected gradient
 Refresh
 == 새로고침
 
+Refresh file list
+== 파일 목록 새로 고침
+
 Refresh interval
 == 새로 고침 간격
 
@@ -12316,6 +12425,9 @@ Rename screenshot
 
 Rename: %s
 == 이름 바꾸기: %s
+
+Renamed
+== 이름 변경됨
 
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 결승점에 가까워지면 Tee 이름을 자동으로 바꿔서, 준비해 둔 이름으로 결승 기록이 남습니다.
@@ -12713,6 +12825,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == 반대 줌 키를 누르면 즉시 방향 전환 (0=기존 부드러운 줌 유지)
 
+Revert
+== 되돌리기
+
 Review and edit custom key bindings
 == Review and edit custom key bindings
 
@@ -12890,11 +13005,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == 편집기를 끄기 전에 모든 변경 사항을 저장하시겠습니까?
 
+Save and apply
+== 저장 후 적용
+
 Save asset before closing?
 == 닫기 전에 에셋을 저장하시겠습니까?
 
 Save banlist in a file
 == 금지 목록을 파일에 저장
+
+Save before renaming
+== 이름을 바꾸기 전에 저장하세요
 
 Save changes
 == 변경 사항 저장
@@ -12962,6 +13083,9 @@ Save the best demo of each race
 Save the current team
 == 현재 팀 저장
 
+Save the file first
+== 먼저 파일을 저장하세요
+
 Save the team as %s
 == 팀을 %s(으)로 저장
 
@@ -12991,6 +13115,9 @@ Save/Load Skin
 
 Saved
 == 저장했습니다
+
+Saved and applied %d binds
+== %d개 바인드를 저장하고 적용했습니다
 
 Saved with your title and shared with other QmClient players.
 == 칭호와 함께 저장되며 다른 QmClient 플레이어에게 공유됩니다.
@@ -16184,6 +16311,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient를 지원해 주셔서 감사합니다
 
+That cfg file does not exist yet
+== 해당 cfg 파일이 아직 없습니다
+
 The audio device couldn't be initialised.
 == 오디오 장치를 초기화할 수 없습니다.
 
@@ -16348,6 +16478,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 
 This bind is already over the local config line limit.
 == 이 지정은 로컬 설정 줄 제한을 초과했습니다.
+
+This cfg execs itself and would loop forever
+== 이 cfg는 자신을 exec 하므로 무한 반복됩니다
+
+This cfg runs
+== 이 cfg가 실행하는 내용
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 이 연결에서는 접속 중 이름을 변경할 수 없습니다. 저장된 이름으로 다시 접속하세요.
@@ -17435,6 +17571,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 Untitled
 == 제목 없음
 
+untitled.cfg
+== untitled.cfg
+
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 일반적이지 않은 재생률은 티어링을 일으킬 수 있으니 모니터의 기본 재생률을 사용하는 것이 좋습니다.
 
@@ -18413,9 +18552,6 @@ Writing item %d failed
 Written %d items
 == %d개 항목 작성됨
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / 전체 CPU%
 
@@ -18424,9 +18560,6 @@ X alignment color
 
 X alignment hint with me
 == 나와 X 정렬 힌트
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = DDNet 메모리 사용량
@@ -18937,6 +19070,30 @@ Train
 Menu
 == 메뉴 키
 
+[Bind Studio legend]
+CFG
+== CFG 명
+
+[Bind Studio legend]
+Minimal
+== 최소
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== .cfg 스크립트용 DDNet 설정 키 이름 표시
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 키 각인, Shift 기호 및 바인딩된 명령을 표시
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 간결한 기본 키 각인만 표시
+
+[Bind Studio legend]
+Standard
+== 표준
+
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 == 끔, 간소, 전체 중에서 고르세요. 모든 애니메이션이 이 하나의 스위치로 동작합니다. 이어서 설정, 콘솔, 채팅 입력 필드의 커서 모양을 고르세요.
@@ -19004,29 +19161,6 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == 메인 메뉴 건너뛰기, 커뮤니티 지도 태그, 시작 시 충돌 보고서 표시, 설정/저장/테마 폴더 열기 항목입니다.
-[Bind Studio legend]
-CFG
-== CFG 명
-
-[Bind Studio legend]
-Minimal
-== 최소
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== .cfg 스크립트용 DDNet 설정 키 이름 표시
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== 키 각인, Shift 기호 및 바인딩된 명령을 표시
-
-[Bind Studio legend]
-Show minimal primary legends only
-== 간결한 기본 키 각인만 표시
-
-[Bind Studio legend]
-Standard
-== 표준
 
 [Collision hitbox]
 All players

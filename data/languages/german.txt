@@ -346,6 +346,30 @@
 3D background
 == 3D-Hintergrund
 
+3D Bind Studio camera preset
+== 3D-Bind-Studio-Kamera-Voreinstellung
+
+3D Bind Studio keyboard layout preset
+== 3D-Bind-Studio-Layout-Voreinstellung
+
+3D Bind Studio keycap legend mode
+== 3D-Bind-Studio-Tastenkappen-Beschriftung
+
+3D Bind Studio lighting preset
+== 3D-Bind-Studio-Beleuchtungs-Voreinstellung
+
+3D Bind Studio material finish preset
+== 3D-Bind-Studio-Material-Voreinstellung
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== 3D-Bind-Studio-Mausfarben-Voreinstellung (0 = wie Tastatur)
+
+3D Bind Studio mouse mold preset
+== 3D-Bind-Studio-Mausform-Voreinstellung
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== 3D-Bind-Studio-RGB-Beleuchtungs-Voreinstellung (-1 = eigenes)
+
 45° Aim
 == 45°-Zielen
 
@@ -407,6 +431,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == Ein ruhiger Spielmodus: Er blendet gewählte HUD-Teile, Namen, Effekte, Chat und Geräusche aus, sodass nur das Spiel zu sehen bleibt.
+
+A cfg with that name already exists
+== Eine cfg-Datei mit diesem Namen existiert bereits
 
 A crowded HUD hides the game, so start with one element and add more if needed.
 == Ein überfülltes HUD verdeckt das Spiel; starte mit einem Element und ergänze bei Bedarf.
@@ -1064,6 +1091,9 @@ AntiPing: predict other players
 
 AntiPing: predict weapons
 == AntiPing: Waffen vorhersagen
+
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== Jeder Konsolenbefehl funktioniert, z. B. +fire, say gg oder exec qm_bind/x.cfg
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == Kleiner als das Fenster bedeutet Supersampling: Das Bild wird in Fenstergröße gerendert und verkleinert, daher liefert 1080p auf 720p glattere Kanten. Größen über dem Fenster werden ignoriert.
@@ -1869,6 +1899,9 @@ Bind overview
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to key
+== An Taste binden
+
 Bind voting and server browser actions
 == Bind voting and server browser actions
 
@@ -1964,6 +1997,9 @@ Both
 
 Both sides of keyword rules must be filled
 == Beide Seiten der Schlüsselwortregeln müssen ausgefüllt sein
+
+Bottom
+== Unten
 
 Bottom left
 == Unten links
@@ -2154,6 +2190,9 @@ Candidate files
 Candy gradient
 == Bonbon-Farbverlauf
 
+Cannot delete cfg file
+== cfg-Datei kann nicht gelöscht werden
+
 Cannot import: invalid data or too many friends or categories.
 == Import nicht möglich: ungültige Daten oder zu viele Freunde oder Gruppen.
 
@@ -2174,6 +2213,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == Wiki-Datei kann nicht entfernt werden
+
+Cannot rename cfg file
+== cfg-Datei kann nicht umbenannt werden
 
 Cannot swap: the other player is not in your team
 == Tausch nicht möglich: der andere Spieler ist nicht in deinem Team
@@ -2240,6 +2282,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == Breite der Mittellinie (erfordert qm_show_center)
+
+Ceramic White
+== Keramikweiß
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == Ändere Farben und Stiloptionen und vergleiche mit der Vorschau.
@@ -2855,6 +2903,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 
 Colors too close to the map background are hard to read while moving.
 == Farben zu nah am Kartenhintergrund sind in Bewegung schwer zu erkennen.
+
+Column
+== Spalte
 
 Comic dialogue
 == Comic-Dialog
@@ -3678,6 +3729,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Benutzerdefinierter Wasserzeichentext
 
+Custom zone RGB profile for 3D Bind Studio
+== Eigenes Zonen-RGB-Profil für 3D Bind Studio
+
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3782,6 +3836,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet (portabel)
 
 DDNet / Total CPU
 == DDNet / Gesamt-CPU
@@ -4029,8 +4086,14 @@ Delete
 Delete "%s"?
 == "%s" löschen?
 
+Delete %s? This cannot be undone.
+== %s löschen? Das kann nicht rückgängig gemacht werden.
+
 Delete category
 == Kategorie löschen
+
+Delete cfg
+== cfg löschen
 
 Delete command
 == Befehl löschen
@@ -4058,6 +4121,9 @@ Delete selected items
 
 Delete this preset
 == Dieses Preset löschen
+
+Deleted
+== Gelöscht
 
 Deleted "%s"
 == "%s" gelöscht
@@ -4383,6 +4449,9 @@ Door laser outline color
 Double-click to edit note
 == Notiz per Doppelklick bearbeiten
 
+Double-click to rename
+== Doppelklick zum Umbenennen
+
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == Drücke die belegte Taste innerhalb von 400 ms zweimal, um die aktuelle Liedzeile in den öffentlichen Chat zu senden
 
@@ -4500,10 +4569,11 @@ Dragger laser outline color
 Dragger Outline Color
 == Schlepper-Außenfarbe
 
-Draw a ghost at the server position of other tees so you can compare it with their predicted position.
-== Zeigt an der Serverposition anderer Tees einen Geist zum Vergleich mit der vorhergesagten Position.
 Dramatic
 == Dramatisch
+
+Draw a ghost at the server position of other tees so you can compare it with their predicted position.
+== Zeigt an der Serverposition anderer Tees einen Geist zum Vergleich mit der vorhergesagten Position.
 
 Draw a glow around tees colored by their race team
 == Glühen um Tees in Teamfarbe zeichnen
@@ -5255,6 +5325,9 @@ Enable repeat function
 Enable replays
 == Wiederholungen aktivieren
 
+Enable RGB backlighting in 3D Bind Studio
+== RGB-Hintergrundbeleuchtung in 3D Bind Studio aktivieren
+
 Enable rotation
 == Rotation aktivieren
 
@@ -5636,8 +5709,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == Ausschließen
 
-exec
-== exec
+Execs itself
+== Führt sich selbst aus
 
 Execute before connecting
 == Vor dem Verbinden ausführen
@@ -5692,6 +5765,9 @@ Experimental: without KCP and with PingEx support, use main connection probe rep
 
 Explode
 == Explosionsansicht
+
+EXPLORER
+== EXPLORER
 
 Export
 == Exportieren
@@ -6100,6 +6176,9 @@ First page in console
 
 Fit view
 == Ansicht anpassen
+
+Fix the problems in this cfg before applying it
+== Behebe zuerst die Probleme in dieser cfg, bevor du sie anwendest
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Bei vollen Servern haben die Scoreboard-Zeilen eine feste Höhe; scrollen Sie mit dem Mausrad
@@ -6763,6 +6842,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Grafik-Trace-Stufe: 0 = aus, 1 = regelmäßige Zusammenfassung, 2 = Zusammenfassung und langsame Frames, 3 = detaillierter Backend-Trace
+
+Graphite Grey
+== Graphitgrau
 
 Greek
 == Griechisch
@@ -8306,6 +8388,9 @@ Linear
 Linear gradient
 == Linearer Verlauf
 
+Lines
+== Zeilen
+
 Lines %d - %d (%s)
 == Zeilen %d - %d (%s)
 
@@ -8885,6 +8970,9 @@ Match by
 Match ghost by map version instead of map name
 == Ghost nach Kartenversion statt nach Kartennamen abgleichen
 
+Match keyboard
+== Wie Tastatur
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Liedtextinsel an die Breite der Hauptinsel von Dynamic Island anpassen, ohne Nebeninseln
 
@@ -9410,6 +9498,9 @@ n = Prediction latency
 Name
 == Name
 
+Name must be a plain .cfg file name
+== Der Name muss ein reiner .cfg-Dateiname sein
+
 Name Plate
 == Namensschild
 
@@ -9623,6 +9714,9 @@ New button
 New category name
 == Neuer Kategoriename
 
+New cfg
+== Neue cfg
+
 New features
 == Neue Funktionen
 
@@ -9724,6 +9818,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == Keine Kandidatendateien entsprechen dieser Suche.
+
+No cfg files yet
+== Noch keine cfg-Dateien
 
 No changes since last save
 == Keine Änderungen seit dem letzten Speichern
@@ -10601,6 +10698,9 @@ Paste sp_dc from Spotify web cookies
 Pastel Rainbow
 == Pastell-Regenbogen
 
+Path must stay inside qm_bind/
+== Der Pfad muss innerhalb von qm_bind/ bleiben
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Pfad zum CA-Zertifikat zur Überprüfung des MySQL/MariaDB-Serverzertifikats
 
@@ -10708,6 +10808,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == Wähle hier Schriftfamilie und Schriftschnitt; mit der Cursor-Skalierung ist der Zeiger auf großen Bildschirmen besser zu sehen.
+
+Pick a key and edit the bind command
+== Wähle eine Taste und bearbeite den Bind-Befehl
 
 Pick a map or a solid color, then adjust brightness and blur.
 == Wähle eine Karte oder eine Volltonfarbe und stelle dann Helligkeit und Weichzeichnen ein.
@@ -11498,6 +11601,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Wahrscheinlichkeit des Sendens einer Freeze-Chat-Nachricht (0-100%)
 
+Problem
+== Problem
+
 Process UDP receive (estimated)
 == UDP-Empfang des Prozesses (geschätzt)
 
@@ -12059,6 +12165,9 @@ Reflected gradient
 Refresh
 == Aktualisieren
 
+Refresh file list
+== Dateiliste aktualisieren
+
 Refresh interval
 == Aktualisierungsintervall
 
@@ -12316,6 +12425,9 @@ Rename screenshot
 
 Rename: %s
 == Umbenennen: %s
+
+Renamed
+== Umbenannt
 
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Benennt deinen Tee automatisch um, sobald du dich dem Ziel näherst, damit der Zieleinlauf unter dem vorbereiteten Namen erfasst wird.
@@ -12713,6 +12825,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == Zoomrichtung beim Drücken der Gegentaste sofort umkehren (0=ursprüngliches weiches Zoomen beibehalten)
 
+Revert
+== Zurücksetzen
+
 Review and edit custom key bindings
 == Review and edit custom key bindings
 
@@ -12890,11 +13005,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == Alle Änderungen speichern, bevor der Editor ausgeschaltet wird?
 
+Save and apply
+== Speichern und anwenden
+
 Save asset before closing?
 == Asset vor dem Schließen speichern?
 
 Save banlist in a file
 == Bannliste in einer Datei speichern
+
+Save before renaming
+== Vor dem Umbenennen speichern
 
 Save changes
 == Änderungen speichern
@@ -12962,6 +13083,9 @@ Save the best demo of each race
 Save the current team
 == Aktuelles Team speichern
 
+Save the file first
+== Zuerst die Datei speichern
+
 Save the team as %s
 == Team als %s speichern
 
@@ -12991,6 +13115,9 @@ Save/Load Skin
 
 Saved
 == Gespeichert
+
+Saved and applied %d binds
+== Gespeichert und %d Binds angewendet
 
 Saved with your title and shared with other QmClient players.
 == Wird mit deinem Titel gespeichert und mit anderen QmClient-Spielern geteilt.
@@ -16184,6 +16311,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Danke für deine Unterstützung von QmClient
 
+That cfg file does not exist yet
+== Diese cfg-Datei existiert noch nicht
+
 The audio device couldn't be initialised.
 == Das Audiogerät konnte nicht initialisiert werden.
 
@@ -16348,6 +16478,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 
 This bind is already over the local config line limit.
 == Diese Belegung überschreitet die maximale Länge einer lokalen Konfigurationszeile.
+
+This cfg execs itself and would loop forever
+== Diese cfg führt sich selbst aus und würde endlos laufen
+
+This cfg runs
+== Was diese cfg ausführt
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Diese Verbindung erlaubt keine Namensänderung während der Verbindung. Zuerst mit den gespeicherten Namen neu verbinden.
@@ -17435,6 +17571,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 Untitled
 == Unbenannt
 
+untitled.cfg
+== untitled.cfg
+
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Ungewöhnliche Bildwiederholfrequenzen können Tearing verursachen; nutze lieber die native Frequenz des Monitors.
 
@@ -18413,9 +18552,6 @@ Writing item %d failed
 Written %d items
 == %d Elemente geschrieben
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / Gesamt CPU%
 
@@ -18424,9 +18560,6 @@ X alignment color
 
 X alignment hint with me
 == X-Ausrichtungshinweis mit mir
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = DDNet Speichernutzung
@@ -18937,6 +19070,30 @@ Train
 Menu
 == Menütaste
 
+[Bind Studio legend]
+CFG
+== CFG-Key
+
+[Bind Studio legend]
+Minimal
+== Kurz
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== DDNet-Konfigurationsnamen für .cfg-Skripte anzeigen
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== Tastenbeschriftungen, Shift-Symbole und gebundene Befehle anzeigen
+
+[Bind Studio legend]
+Show minimal primary legends only
+== Nur minimale Hauptbeschriftungen anzeigen
+
+[Bind Studio legend]
+Standard
+== Norm.
+
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 == Wähle Aus, Reduziert oder Voll; dieser eine Schalter steuert alle Animationen. Danach die Cursorform für Einstellungen, Konsole und Chat wählen.
@@ -19004,29 +19161,6 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == Ob das Hauptmenü übersprungen wird, Community-Map-Tags, Absturzberichte beim Start sowie die Ordner für Einstellungen, Spielstände und Themes.
-[Bind Studio legend]
-CFG
-== CFG-Key
-
-[Bind Studio legend]
-Minimal
-== Kurz
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== DDNet-Konfigurationsnamen für .cfg-Skripte anzeigen
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== Tastenbeschriftungen, Shift-Symbole und gebundene Befehle anzeigen
-
-[Bind Studio legend]
-Show minimal primary legends only
-== Nur minimale Hauptbeschriftungen anzeigen
-
-[Bind Studio legend]
-Standard
-== Norm.
 
 [Collision hitbox]
 All players

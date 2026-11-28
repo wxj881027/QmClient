@@ -346,6 +346,30 @@
 3D background
 == 3D 背景
 
+3D Bind Studio camera preset
+== 3D 綁定工作室視角預設
+
+3D Bind Studio keyboard layout preset
+== 3D 綁定工作室鍵盤配列預設
+
+3D Bind Studio keycap legend mode
+== 3D 綁定工作室鍵帽字元模式
+
+3D Bind Studio lighting preset
+== 3D 綁定工作室燈光預設
+
+3D Bind Studio material finish preset
+== 3D 綁定工作室材質預設
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== 3D 綁定工作室滑鼠配色預設（0 = 跟隨鍵盤）
+
+3D Bind Studio mouse mold preset
+== 3D 綁定工作室滑鼠模具預設
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== 3D 綁定工作室 RGB 燈效預設（-1 = 自訂）
+
 45° Aim
 == 45°瞄準
 
@@ -407,6 +431,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == 一個安靜遊玩的模式：依你的選擇隱藏 HUD、名字、特效、聊天和聲音，螢幕上只留下遊戲本身。
+
+A cfg with that name already exists
+== 該名稱的 cfg 檔案已存在
 
 A crowded HUD hides the game, so start with one element and add more if needed.
 == HUD 裡只開中心參考線和最近通知即可；迷你除錯和迷你投票在需要時開。旁觀游標透明度不要太高，避免遮擋觀戰畫面。
@@ -1064,6 +1091,9 @@ AntiPing: predict other players
 
 AntiPing: predict weapons
 == 延遲補償：預測武器
+
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== 任意主控台指令都可以，例如 +fire、say gg 或 exec qm_bind/x.cfg
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == 比視窗小的尺寸相當於超取樣：畫面先按視窗解析度畫出來再縮小，所以 1080p 匯出 720p 會得到更平滑的邊緣。比視窗更大的尺寸會被忽略。
@@ -1869,6 +1899,9 @@ Bind overview
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to key
+== 綁定到該鍵
+
 Bind voting and server browser actions
 == Bind voting and server browser actions
 
@@ -1964,6 +1997,9 @@ Both
 
 Both sides of keyword rules must be filled
 == 關鍵詞規則的兩側都必須填寫
+
+Bottom
+== 底部
 
 Bottom left
 == 左下
@@ -2154,6 +2190,9 @@ Candidate files
 Candy gradient
 == 糖果漸層
 
+Cannot delete cfg file
+== 無法刪除 cfg 檔案
+
 Cannot import: invalid data or too many friends or categories.
 == 無法匯入：資料無效，或好友、群組數量超出上限。
 
@@ -2174,6 +2213,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == 無法刪除 Wiki 檔案
+
+Cannot rename cfg file
+== 無法重新命名 cfg 檔案
 
 Cannot swap: the other player is not in your team
 == 無法交換：對方不在你的隊伍中
@@ -2240,6 +2282,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == 中心線寬度（需啟用 qm_show_center）
+
+Ceramic White
+== 陶瓷白
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == 預覽用本地玩家和分身皮膚重繪鉤子輔助線，顯示線寬、透明度、三種終點顏色和末端色；它按當前設定實時更新，但不模擬真實地圖碰撞，因此只能檢查配色和粗細是否易讀。
@@ -2855,6 +2903,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 
 Colors too close to the map background are hard to read while moving.
 == 先在預覽裡確認三種終點顏色彼此可分，再進遊戲看地圖背景上的效果；深色地圖上不要用低透明度，移動時容易看不見。
+
+Column
+== 縱列
 
 Comic dialogue
 == 漫畫對白
@@ -3678,6 +3729,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == 自訂浮水印文字
 
+Custom zone RGB profile for 3D Bind Studio
+== 3D 綁定工作室的自訂分區 RGB 方案
+
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3782,6 +3836,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet（可攜版）
 
 DDNet / Total CPU
 == DDNet / 總 CPU
@@ -4029,8 +4086,14 @@ Delete
 Delete "%s"?
 == 刪除"%s"？
 
+Delete %s? This cannot be undone.
+== 刪除 %s？此操作無法復原。
+
 Delete category
 == 刪除分類
+
+Delete cfg
+== 刪除 cfg
 
 Delete command
 == 刪除命令
@@ -4058,6 +4121,9 @@ Delete selected items
 
 Delete this preset
 == 刪除該預設
+
+Deleted
+== 已刪除
 
 Deleted "%s"
 == 已刪除"%s"
@@ -4383,6 +4449,9 @@ Door laser outline color
 Double-click to edit note
 == 雙擊修改備註
 
+Double-click to rename
+== 雙擊重新命名
+
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == 在 400 毫秒內連按兩次綁定按鍵，將目前這句歌詞傳送到公開聊天
 
@@ -4500,10 +4569,11 @@ Dragger laser outline color
 Dragger Outline Color
 == 光索外框顏色
 
-Draw a ghost at the server position of other tees so you can compare it with their predicted position.
-== 在其他玩家的伺服器位置畫出影子，方便和本機預測的位置對照。
 Dramatic
 == 暗調曜黑
+
+Draw a ghost at the server position of other tees so you can compare it with their predicted position.
+== 在其他玩家的伺服器位置畫出影子，方便和本機預測的位置對照。
 
 Draw a glow around tees colored by their race team
 == 按比賽隊伍顏色為 Tee 繪製外發光
@@ -5255,6 +5325,9 @@ Enable repeat function
 Enable replays
 == 啟用短時回放
 
+Enable RGB backlighting in 3D Bind Studio
+== 在 3D 綁定工作室中啟用 RGB 背光
+
 Enable rotation
 == 啟用輪換
 
@@ -5636,8 +5709,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == 排除
 
-exec
-== exec
+Execs itself
+== exec 自身
 
 Execute before connecting
 == 連接前執行
@@ -5692,6 +5765,9 @@ Experimental: without KCP and with PingEx support, use main connection probe rep
 
 Explode
 == 爆炸視圖
+
+EXPLORER
+== EXPLORER
 
 Export
 == 導出
@@ -6100,6 +6176,9 @@ First page in console
 
 Fit view
 == 適配取景
+
+Fix the problems in this cfg before applying it
+== 請先修正此 cfg 中的問題再套用
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
@@ -6763,6 +6842,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == 圖形追蹤等級：0 = 關閉，1 = 定期摘要，2 = 摘要與慢影格，3 = 詳細後端追蹤
+
+Graphite Grey
+== 石墨灰
 
 Greek
 == 希臘文
@@ -8306,6 +8388,9 @@ Linear
 Linear gradient
 == 線性漸層
 
+Lines
+== 行數
+
 Lines %d - %d (%s)
 == 行 %d - %d (%s)
 
@@ -8885,6 +8970,9 @@ Match by
 Match ghost by map version instead of map name
 == 按地圖版本而不是僅按地圖名稱匹配鬼魂
 
+Match keyboard
+== 跟隨鍵盤
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 讓歌詞島始終與靈動島主島等寬，不包含眼睛等附島
 
@@ -9410,6 +9498,9 @@ n = Prediction latency
 Name
 == 名稱
 
+Name must be a plain .cfg file name
+== 名稱必須是純 .cfg 檔名
+
 Name Plate
 == 暱稱板塊
 
@@ -9623,6 +9714,9 @@ New button
 New category name
 == 新分類名稱
 
+New cfg
+== 新增 cfg
+
 New features
 == 新功能
 
@@ -9724,6 +9818,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == 沒有符合目前搜尋的候選檔案。
+
+No cfg files yet
+== 尚無 cfg 檔案
 
 No changes since last save
 == 自上次保存後沒有更改
@@ -10601,6 +10698,9 @@ Paste sp_dc from Spotify web cookies
 Pastel Rainbow
 == 馬卡龍彩虹
 
+Path must stay inside qm_bind/
+== 路徑必須位於 qm_bind/ 之內
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == 用於驗證 MySQL/MariaDB 伺服器憑證的 CA 憑證路徑
 
@@ -10708,6 +10808,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == 這張卡把介面字型與遊戲內游標放在一起：字型族、中文字型、圖示字型和字重決定文字排版，游標縮放與旋轉決定指標繪製。兩者都不影響命中判定。
+
+Pick a key and edit the bind command
+== 選擇一個鍵並編輯綁定指令
 
 Pick a map or a solid color, then adjust brightness and blur.
 == 「背景地圖」決定選單背後載入哪張地圖或純色；「背景顏色」「實體顏色」分別給純色背景和實體層著色。「背景實體」控制是否繪製地圖實體，「顯示地圖細節」決定是否疊加普通 tile 圖層。地圖背景按選單場景渲染，不進入伺服器。
@@ -11498,6 +11601,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 發送凍結聊天消息的概率（0-100%）
 
+Problem
+== 問題
+
 Process UDP receive (estimated)
 == 行程 UDP 接收（估算）
 
@@ -12059,6 +12165,9 @@ Reflected gradient
 Refresh
 == 刷新
 
+Refresh file list
+== 重新整理檔案清單
+
 Refresh interval
 == 刷新間隔
 
@@ -12316,6 +12425,9 @@ Rename screenshot
 
 Rename: %s
 == 改名：%s
+
+Renamed
+== 已重新命名
 
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近終點時自動幫你的 Tee 改名，讓這次終點成績記在你事先準備好的名字下。
@@ -12713,6 +12825,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == 反向按鍵時立即反向縮放（0=保留原有平滑縮放）
 
+Revert
+== 還原
+
 Review and edit custom key bindings
 == Review and edit custom key bindings
 
@@ -12890,11 +13005,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == 是否在關閉編輯器前保存更改？
 
+Save and apply
+== 儲存並套用
+
 Save asset before closing?
 == 關閉前保存材質嗎？
 
 Save banlist in a file
 == 將禁止列表保存在文件中
+
+Save before renaming
+== 重新命名前請先儲存
 
 Save changes
 == 保存更改
@@ -12962,6 +13083,9 @@ Save the best demo of each race
 Save the current team
 == 保存當前隊伍
 
+Save the file first
+== 請先儲存檔案
+
 Save the team as %s
 == 將隊伍保存為 %s
 
@@ -12991,6 +13115,9 @@ Save/Load Skin
 
 Saved
 == 已儲存
+
+Saved and applied %d binds
+== 已儲存並套用 %d 條綁定
 
 Saved with your title and shared with other QmClient players.
 == 隨頭銜一起儲存，並同步給其他 QmClient 玩家。
@@ -16184,6 +16311,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == 感謝您為 QmClient 做出的貢獻
 
+That cfg file does not exist yet
+== 該 cfg 檔案還不存在
+
 The audio device couldn't be initialised.
 == 初始化音頻設備失敗。
 
@@ -16348,6 +16478,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 
 This bind is already over the local config line limit.
 == 此綁定已超過本機設定行限制。
+
+This cfg execs itself and would loop forever
+== 該 cfg 會 exec 自身，將無限循環
+
+This cfg runs
+== 此 cfg 執行的內容
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 此連線不支援線上改名，請使用存檔中的名字重新連線。
@@ -17435,6 +17571,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 Untitled
 == 未命名
 
+untitled.cfg
+== untitled.cfg
+
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 優先選顯示器原生解析度和重新整理率，非整數縮放會讓畫面發軟；高刷屏確認線材和顯示器都支援後再選。視窗化全螢幕切換最快，獨佔全螢幕更適合需要最低延遲的場景。
 
@@ -18413,9 +18552,6 @@ Writing item %d failed
 Written %d items
 == 已寫入 %d 項
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / 總 CPU%
 
@@ -18424,9 +18560,6 @@ X alignment color
 
 X alignment hint with me
 == 與我 X 對齊提示
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = DDNet 內存佔用
@@ -18937,6 +19070,30 @@ Train
 Menu
 == 選單鍵
 
+[Bind Studio legend]
+CFG
+== CFG 鍵名
+
+[Bind Studio legend]
+Minimal
+== 極簡
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== 顯示 .cfg 腳本使用的 DDNet 設定鍵名
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 顯示鍵帽主字元、Shift 副符號及已綁定的指令提示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 僅顯示簡潔的主字元刻印，隱藏綁定提示與次級符號
+
+[Bind Studio legend]
+Standard
+== 標準
+
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 == 「動畫強度」是全域性開關：關閉後過渡、卡片入場和重排立即完成，降低後縮短時長並減少位移，完整保留全部動效；它作用於所有 QmUi 動畫，不逐個元件配置。「游標樣式」在豎線、下劃線和方塊之間切換，三種樣式佔用同一個字元格，不改變輸入邏輯。
@@ -19004,29 +19161,6 @@ Use cl_show_perf 1 to show the panel.
 [card-wiki]
 Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
 == 是否跳過主選單、選單背景地圖、啟動時崩潰報告，以及設定、存檔和主題目錄的入口。
-[Bind Studio legend]
-CFG
-== CFG 鍵名
-
-[Bind Studio legend]
-Minimal
-== 極簡
-
-[Bind Studio legend]
-Show DDNet config key names for .cfg scripts
-== 顯示 .cfg 腳本使用的 DDNet 設定鍵名
-
-[Bind Studio legend]
-Show key legends, shift symbols, and bound commands
-== 顯示鍵帽主字元、Shift 副符號及已綁定的指令提示
-
-[Bind Studio legend]
-Show minimal primary legends only
-== 僅顯示簡潔的主字元刻印，隱藏綁定提示與次級符號
-
-[Bind Studio legend]
-Standard
-== 標準
 
 [Collision hitbox]
 All players
