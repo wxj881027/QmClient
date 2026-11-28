@@ -87,7 +87,7 @@ namespace qm_keyboard3d
 			if(Job.m_RebuildGeometry)
 			{
 				Out.m_HasGeometry = true;
-				BuildKeyboardGeometry(Job.m_ModelId, Job.m_FinishId, Job.m_BacklightEnabled, Out.m_Geometry, Job.m_LightingPreset, Job.m_MouseMold);
+				BuildKeyboardGeometry(Job.m_ModelId, Job.m_FinishId, Job.m_BacklightEnabled, Out.m_Geometry, Job.m_LightingPreset, Job.m_MouseMold, Job.m_MouseFinish);
 				pGeomForAtlas = &Out.m_Geometry;
 			}
 
@@ -222,6 +222,15 @@ namespace qm_keyboard3d
 			m_MeshDirty = true;
 			m_HoverKeyIndex = -1;
 			m_aKeyPress.fill(0.0f);
+		}
+	}
+
+	void CKeyboard3DRenderer::SetMouseFinish(EMouseFinishId FinishId)
+	{
+		if(m_MouseFinish != FinishId)
+		{
+			m_MouseFinish = FinishId;
+			m_MeshDirty = true;
 		}
 	}
 
@@ -605,7 +614,7 @@ namespace qm_keyboard3d
 
 		const bool FontRevisionChanged = (m_pTextRender != nullptr && m_pTextRender->GlyphAtlasRevision() != m_LastTextFontRevision);
 		const bool BindChanged = (m_LastBindRevision != BindRevision);
-		const bool NeedGeometry = m_MeshDirty || m_Geometry.m_ModelId != m_ModelId || m_Geometry.m_FinishId != m_FinishId || m_Geometry.m_LightingPreset != m_LightingPreset || m_Geometry.m_vKeys.empty();
+		const bool NeedGeometry = m_MeshDirty || m_Geometry.m_ModelId != m_ModelId || m_Geometry.m_FinishId != m_FinishId || m_Geometry.m_MouseMold != m_MouseMold || m_Geometry.m_MouseFinish != m_MouseFinish || m_Geometry.m_LightingPreset != m_LightingPreset || m_Geometry.m_vKeys.empty();
 		const bool NeedAtlas = m_AtlasDirty || BindChanged || FontRevisionChanged || (!m_AtlasTexture.IsValid() && !m_BuildInFlight);
 		if(m_MeshDirty || m_AtlasDirty || BindChanged || FontRevisionChanged || (NeedGeometry && !m_BuildInFlight) || NeedAtlas)
 		{
@@ -662,6 +671,7 @@ namespace qm_keyboard3d
 			Req.m_ModelId = m_ModelId;
 			Req.m_FinishId = m_FinishId;
 			Req.m_MouseMold = m_MouseMold;
+			Req.m_MouseFinish = m_MouseFinish;
 			Req.m_LightingPreset = m_LightingPreset;
 			Req.m_BacklightEnabled = m_BacklightEnabled;
 			Req.m_LegendMode = m_LegendMode;
@@ -677,6 +687,7 @@ namespace qm_keyboard3d
 				Req.m_ExistingGeometry.m_ModelId = m_Geometry.m_ModelId;
 				Req.m_ExistingGeometry.m_FinishId = m_Geometry.m_FinishId;
 				Req.m_ExistingGeometry.m_MouseMold = m_Geometry.m_MouseMold;
+				Req.m_ExistingGeometry.m_MouseFinish = m_Geometry.m_MouseFinish;
 				Req.m_ExistingGeometry.m_LightingPreset = m_Geometry.m_LightingPreset;
 				Req.m_ExistingGeometry.m_HasOledDisplay = m_Geometry.m_HasOledDisplay;
 				Req.m_ExistingGeometry.m_OledUvU0 = m_Geometry.m_OledUvU0;

@@ -1098,6 +1098,7 @@ MACRO_CONFIG_INT(QmBindStudioFinish, qm_bind_studio_finish, 0, 0, 7, CFGFLAG_CLI
 MACRO_CONFIG_INT(QmBindStudioLighting, qm_bind_studio_lighting, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio lighting preset")
 MACRO_CONFIG_INT(QmBindStudioCamera, qm_bind_studio_camera, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio camera preset")
 MACRO_CONFIG_INT(QmBindStudioMouseMold, qm_bind_studio_mouse_mold, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse mold preset")
+MACRO_CONFIG_INT(QmBindStudioMouseFinish, qm_bind_studio_mouse_finish, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse colour preset (0 = follow keyboard)")
 MACRO_CONFIG_INT(QmBindStudioLegend, qm_bind_studio_legend, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keycap legend mode")
 MACRO_CONFIG_INT(QmBindStudioBacklight, qm_bind_studio_rgb, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable RGB backlighting in 3D Bind Studio")
 MACRO_CONFIG_INT(QmBindStudioRgbPreset, qm_bind_studio_rgb_preset, 0, -1, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio RGB lighting preset (-1 = custom)")

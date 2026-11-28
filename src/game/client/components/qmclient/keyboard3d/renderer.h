@@ -55,6 +55,7 @@ namespace qm_keyboard3d
 		void SetModel(EKeyboardModelId ModelId);
 		void SetFinish(EMaterialFinishId FinishId);
 		void SetMouseMold(EMouseMoldId MoldId);
+		void SetMouseFinish(EMouseFinishId FinishId);
 		void SetLightingPreset(EStudioPresetId PresetId);
 		void SetCameraPreset(ECameraPresetId PresetId);
 		void ResetCameraView();
@@ -68,6 +69,7 @@ namespace qm_keyboard3d
 		EKeyboardModelId ModelId() const { return m_ModelId; }
 		EMaterialFinishId FinishId() const { return m_FinishId; }
 		EMouseMoldId MouseMold() const { return m_MouseMold; }
+		EMouseFinishId MouseFinish() const { return m_MouseFinish; }
 		EStudioPresetId LightingPreset() const { return m_LightingPreset; }
 		ECameraPresetId CameraPreset() const { return m_CameraPreset; }
 		ELegendMode LegendMode() const { return m_LegendMode; }
@@ -118,6 +120,7 @@ namespace qm_keyboard3d
 			EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
 			EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
 			EMouseMoldId m_MouseMold = EMouseMoldId::RAPOO_MAX;
+			EMouseFinishId m_MouseFinish = EMouseFinishId::MATCH_KEYBOARD;
 			EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
 			bool m_BacklightEnabled = true;
 			ELegendMode m_LegendMode = ELegendMode::STANDARD;
@@ -168,6 +171,7 @@ namespace qm_keyboard3d
 		EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
 		EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
 		EMouseMoldId m_MouseMold = EMouseMoldId::RAPOO_MAX;
+		EMouseFinishId m_MouseFinish = EMouseFinishId::MATCH_KEYBOARD;
 		EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
 		ECameraPresetId m_CameraPreset = ECameraPresetId::ISOMETRIC;
 		ELegendMode m_LegendMode = ELegendMode::STANDARD;

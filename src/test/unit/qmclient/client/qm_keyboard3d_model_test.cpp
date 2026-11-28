@@ -154,6 +154,95 @@ TEST(Keyboard3DModelTest, Pro75CasePaddingScalesByKeyUnitAndSeparatesPbrMaterial
 		EXPECT_FLOAT_EQ(V.m_KeyIndex, qm_keyboard3d::MAT_DESK_MAT);
 }
 
+// 鼠标是塑料件：外壳与主键必须是类肤涂层（MAT_SOFT_TOUCH），侧键与底壳是哑光
+// 注塑（MAT_SATIN_PLASTIC）。只要有一件被退回 CNC 金属档，实机就会变成一块
+// 亮面金属鼠标 —— 正是这一轮要修的反面。
+TEST(Keyboard3DModelTest, MouseShellIsSoftTouchPlasticNotMachinedMetal)
+{
+	qm_keyboard3d::SKeyboardGeometry Geom;
+	qm_keyboard3d::BuildKeyboardGeometry(qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EMaterialFinishId::OBSIDIAN, true, Geom);
+
+	bool HasSoftTouch = false;
+	bool HasSatin = false;
+	size_t CaseVerts = 0;
+	size_t CaseMetalVerts = 0;
+	for(const auto &V : Geom.m_vMouseCaseVertices)
+	{
+		++CaseVerts;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_CNC_CASE)
+			++CaseMetalVerts;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_SOFT_TOUCH)
+			HasSoftTouch = true;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_SATIN_PLASTIC)
+			HasSatin = true;
+	}
+	ASSERT_GT(CaseVerts, 1000u);
+	EXPECT_TRUE(HasSoftTouch) << "鼠标外壳没有类肤涂层";
+	EXPECT_TRUE(HasSatin) << "鼠标底壳没有哑光注塑";
+	// 金属只允许留在 Type-C 外壳这种小件上；外壳主体不许是 CNC 金属。
+	EXPECT_LT(static_cast<float>(CaseMetalVerts) / static_cast<float>(CaseVerts), 0.06f) << "鼠标外壳主体还是金属";
+
+	size_t SkirtVerts = 0;
+	size_t SkirtMetalVerts = 0;
+	bool SkirtSoftTouch = false;
+	for(const auto &V : Geom.m_vMouseSkirtVertices)
+	{
+		++SkirtVerts;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_CNC_CASE)
+			++SkirtMetalVerts;
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_SOFT_TOUCH)
+			SkirtSoftTouch = true;
+	}
+	EXPECT_TRUE(SkirtSoftTouch) << "鼠标主键没有类肤涂层";
+	const size_t SkirtDenom = SkirtVerts > 0 ? SkirtVerts : 1;
+	EXPECT_LT(static_cast<float>(SkirtMetalVerts) / static_cast<float>(SkirtDenom), 0.10f) << "鼠标主键还是金属";
+
+	// 键盘本体仍然是金属机箱：不能为了鼠标把整台设备改成塑料。
+	bool KeyboardCaseIsMetal = false;
+	for(const auto &V : Geom.m_vCaseVertices)
+	{
+		if(V.m_KeyIndex == qm_keyboard3d::MAT_CNC_CASE)
+			KeyboardCaseIsMetal = true;
+	}
+	EXPECT_TRUE(KeyboardCaseIsMetal) << "键盘机箱应当是 CNC 金属";
+}
+
+// 鼠标配色可以脱离键盘材质板：陶瓷白与曜石黑的壳色必须真的不同，且不与
+// 「跟随键盘」撞色；跟随档要能取到键盘当前的机箱 / 键帽 / 强调色。
+TEST(Keyboard3DModelTest, MouseColourPresetsAreIndependentFromTheKeyboardFinish)
+{
+	const auto &KeyboardPalette = qm_keyboard3d::FinishPaletteSpec(qm_keyboard3d::EMaterialFinishId::OBSIDIAN);
+	const auto Follow = qm_keyboard3d::MouseFinishPaletteSpec(qm_keyboard3d::EMouseFinishId::MATCH_KEYBOARD, KeyboardPalette);
+	EXPECT_EQ(Follow.m_ShellHex, KeyboardPalette.m_CaseColor);
+	EXPECT_EQ(Follow.m_ButtonHex, KeyboardPalette.m_AlphaCapHex);
+	EXPECT_EQ(Follow.m_AccentHex, KeyboardPalette.m_AccentCapHex);
+
+	const auto White = qm_keyboard3d::MouseFinishPaletteSpec(qm_keyboard3d::EMouseFinishId::CERAMIC_WHITE, KeyboardPalette);
+	const auto Black = qm_keyboard3d::MouseFinishPaletteSpec(qm_keyboard3d::EMouseFinishId::OBSIDIAN_BLACK, KeyboardPalette);
+	EXPECT_NE(White.m_ShellHex, Black.m_ShellHex) << "陶瓷白与曜石黑不能是同一个颜色";
+	EXPECT_GT(White.m_ShellHex & 0xffu, Black.m_ShellHex & 0xffu) << "白色外壳的蓝通道应当高于黑色";
+
+	// 换键盘材质不该改变独立鼠标配色的任何一个通道。
+	const auto &Titanium = qm_keyboard3d::FinishPaletteSpec(qm_keyboard3d::EMaterialFinishId::TITANIUM);
+	const auto WhiteOnTitanium = qm_keyboard3d::MouseFinishPaletteSpec(qm_keyboard3d::EMouseFinishId::CERAMIC_WHITE, Titanium);
+	EXPECT_EQ(White.m_ShellHex, WhiteOnTitanium.m_ShellHex);
+	EXPECT_EQ(White.m_ButtonHex, WhiteOnTitanium.m_ButtonHex);
+	EXPECT_EQ(White.m_AccentHex, WhiteOnTitanium.m_AccentHex);
+	EXPECT_EQ(White.m_BaseHex, WhiteOnTitanium.m_BaseHex);
+
+	// 每个预设都要有独立的名字与至少「壳体比主键亮」的层次。
+	for(int i = 0; i < static_cast<int>(qm_keyboard3d::EMouseFinishId::NUM_FINISHES); ++i)
+	{
+		const auto Id = static_cast<qm_keyboard3d::EMouseFinishId>(i);
+		const auto Palette = qm_keyboard3d::MouseFinishPaletteSpec(Id, KeyboardPalette);
+		ASSERT_NE(Palette.m_pName, nullptr);
+		ASSERT_NE(Palette.m_pName[0], '\0');
+	}
+	const auto Grey = qm_keyboard3d::MouseFinishPaletteSpec(qm_keyboard3d::EMouseFinishId::GRAPHITE_GREY, KeyboardPalette);
+	EXPECT_GT(Grey.m_ShellHex, Black.m_ShellHex) << "石墨灰应当比曜石黑亮";
+	EXPECT_LT(Grey.m_ShellHex, White.m_ShellHex) << "石墨灰应当比陶瓷白暗";
+}
+
 TEST(Keyboard3DModelTest, SwitchPlateLayersAreSeparatedToPreventZFighting)
 {
 	qm_keyboard3d::SKeyboardGeometry Geom;

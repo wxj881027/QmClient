@@ -142,12 +142,35 @@ namespace qm_keyboard3d
 		float m_UvV1 = 1.0f;
 	};
 
+	// 鼠标配色：与键盘材质板分开。鼠标是「手在摸」的东西，配色不该跟着键盘走；
+	// 默认跟随键盘（旧行为），另给陶瓷白与曜石黑两套独立配色。
+	enum class EMouseFinishId
+	{
+		MATCH_KEYBOARD = 0,
+		CERAMIC_WHITE,
+		OBSIDIAN_BLACK,
+		GRAPHITE_GREY,
+		NUM_FINISHES,
+	};
+
+	struct SMouseFinishPalette
+	{
+		EMouseFinishId m_Id = EMouseFinishId::MATCH_KEYBOARD;
+		const char *m_pName = "";
+		// 壳体（上盖 + 掌根穹顶）、主键、侧键与底部装饰、底壳
+		uint32_t m_ShellHex = 0x000000;
+		uint32_t m_ButtonHex = 0x000000;
+		uint32_t m_AccentHex = 0x000000;
+		uint32_t m_BaseHex = 0x000000;
+	};
+
 	struct SKeyboardGeometry
 	{
 		EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
 		EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
 		EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
 		EMouseMoldId m_MouseMold = EMouseMoldId::RAPOO_MAX;
+		EMouseFinishId m_MouseFinish = EMouseFinishId::MATCH_KEYBOARD;
 		float m_TiltRad = 0.0f;
 		float m_AssemblyOffsetY = 0.0f;
 		float m_DistScale = 1.0f;
@@ -191,9 +214,16 @@ namespace qm_keyboard3d
 	inline constexpr float MAT_DIFFUSER = -4.0f;
 	inline constexpr float MAT_PLATE = -5.0f;
 	inline constexpr float MAT_DESK_MAT = -6.0f;
+	// 类肤涂层：低金属度 + 中等粗糙 + 较强细颗粒，手指按上去那种微涩的哑光。
+	inline constexpr float MAT_SOFT_TOUCH = -7.0f;
+	// 哑光注塑：比类肤更硬更平，用于侧键、底壳、脚贴框等不带涂层的外壳件。
+	inline constexpr float MAT_SATIN_PLASTIC = -8.0f;
 
 	SKeyboardModelSpec BuildKeyboardModelSpec(EKeyboardModelId Id);
 	const SFinishPalette &FinishPaletteSpec(EMaterialFinishId Id);
+	// 鼠标配色：MATCH_KEYBOARD 这一档在求值时读键盘调色板，其余几档自带完整色表。
+	// 按值返回：跟随键盘那档需要现算四支颜色，不能返回静态表的引用。
+	const SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette);
 	const char *LegendModeLabel(ELegendMode Mode);
 	const char *LegendModeTooltip(ELegendMode Mode);
 	ColorRGBA ColorFromHexRgb(uint32_t Hex, float Alpha = 1.0f);
@@ -201,7 +231,7 @@ namespace qm_keyboard3d
 	void ResolveKeycapPaletteColors(const SKeyDef &Key, const SFinishPalette &Palette, float LayoutNormX, ColorRGBA &OutCapColor, ColorRGBA &OutLegendColor);
 
 	// 构建完整的 3D 机械键盘组件网格（底座、PCB、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO, EMouseMoldId MouseMold = EMouseMoldId::RAPOO_MAX);
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO, EMouseMoldId MouseMold = EMouseMoldId::RAPOO_MAX, EMouseFinishId MouseFinish = EMouseFinishId::MATCH_KEYBOARD);
 
 	// 对倾斜后的键盘与平置桌面鼠标分别执行射线-AABB 拾取，返回命中的最近交互索引，未命中返回 -1。
 	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f, float MouseShellExplodeY = 0.0f);

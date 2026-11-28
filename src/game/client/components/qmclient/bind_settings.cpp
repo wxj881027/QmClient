@@ -558,6 +558,7 @@ namespace
 		const auto CamId = static_cast<qm_keyboard3d::ECameraPresetId>(std::clamp(g_Config.m_QmBindStudioCamera, 0, static_cast<int>(qm_keyboard3d::ECameraPresetId::NUM_PRESETS) - 1));
 		const auto LegendId = static_cast<qm_keyboard3d::ELegendMode>(std::clamp(g_Config.m_QmBindStudioLegend, 0, static_cast<int>(qm_keyboard3d::ELegendMode::COMPACT)));
 		const auto MoldId = static_cast<qm_keyboard3d::EMouseMoldId>(std::clamp(g_Config.m_QmBindStudioMouseMold, 0, static_cast<int>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS) - 1));
+		const auto MouseFinishId = static_cast<qm_keyboard3d::EMouseFinishId>(std::clamp(g_Config.m_QmBindStudioMouseFinish, 0, static_cast<int>(qm_keyboard3d::EMouseFinishId::NUM_FINISHES) - 1));
 		const bool BacklightOn = g_Config.m_QmBindStudioBacklight != 0;
 
 		g_BindKeyboard3DRenderer.SetModel(ModelId);
@@ -566,6 +567,7 @@ namespace
 		g_BindKeyboard3DRenderer.SetCameraPreset(CamId);
 		g_BindKeyboard3DRenderer.SetLegendMode(LegendId);
 		g_BindKeyboard3DRenderer.SetMouseMold(MoldId);
+		g_BindKeyboard3DRenderer.SetMouseFinish(MouseFinishId);
 		g_BindKeyboard3DRenderer.SetBacklightEnabled(BacklightOn);
 
 		g_SelectedRgbPreset = std::clamp(g_Config.m_QmBindStudioRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
@@ -588,6 +590,7 @@ namespace
 		g_Config.m_QmBindStudioCamera = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
 		g_Config.m_QmBindStudioLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
 		g_Config.m_QmBindStudioMouseMold = static_cast<int>(g_BindKeyboard3DRenderer.MouseMold());
+		g_Config.m_QmBindStudioMouseFinish = static_cast<int>(g_BindKeyboard3DRenderer.MouseFinish());
 		g_Config.m_QmBindStudioBacklight = g_BindKeyboard3DRenderer.BacklightEnabled() ? 1 : 0;
 		g_Config.m_QmBindStudioRgbPreset = std::clamp(g_SelectedRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
 		if(g_SelectedRgbPreset < 0)
@@ -2025,9 +2028,11 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			DrawRoundedSurface(Ui(), SwatchDot, qm_keyboard3d::ColorFromHexRgb(CurPalette.m_SwatchHex), BindEditorAccent(Ui()), SwatchDot.w * 0.5f, 1.5f);
 
 			char aDockSummary[128];
-			str_format(aDockSummary, sizeof(aDockSummary), "%s · %s · %s · %s · %s",
+			const qm_keyboard3d::SMouseFinishPalette CurMousePalette = qm_keyboard3d::MouseFinishPaletteSpec(g_BindKeyboard3DRenderer.MouseFinish(), CurPalette);
+			str_format(aDockSummary, sizeof(aDockSummary), "%s · %s · %s · %s · %s · %s",
 				Localize(CurModelSpec.m_pShortLabel),
 				qm_mouse_shape::PresetCode(static_cast<qm_mouse_shape::EPreset>(static_cast<int>(g_BindKeyboard3DRenderer.MouseMold()))),
+				Localize(CurMousePalette.m_pName),
 				Localize(qm_keyboard3d::CameraPresetSpec(CurCamId).m_pLabel),
 				Localize(qm_keyboard3d::StudioPresetSpec(CurLightId).m_pLabel),
 				Localize(qm_keyboard3d::RgbPresetLabel(RgbIdx)));
@@ -2053,13 +2058,22 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindStudioChrome.m_BottomPinned = !g_BindStudioChrome.m_BottomPinned;
 			StudioToolTip(&GameClient()->m_Tooltips, &s_BottomPinBtn, &PinRect, g_BindStudioChrome.m_BottomPinned ? Localize("Unlock") : Localize("Lock"));
 
-			// 第一排：键盘配列 + 鼠标模具 + 材质色板。鼠标模具与键盘配列同属
-			// 「换哪一只」的选择，放同一排；两者各自留固定份额，色板吃剩下的宽度。
-			CUIRect ModelStrip, MoldStrip, SwatchStrip, Row1Rest;
-			DockRow1.VSplitLeft(std::min(DockRow1.w * 0.30f, 190.0f * Scale), &ModelStrip, &Row1Rest);
+			// 第一排：键盘配列 + 鼠标模具 + 鼠标配色 + 键盘材质板。配列与模具同属
+			// 「换哪一只」，鼠标配色紧跟模具（换完形状就换颜色），色板吃剩下的宽度。
+			CUIRect ModelStrip, MoldStrip, MouseColorStrip, SwatchStrip, Row1Rest;
+			DockRow1.VSplitLeft(std::min(DockRow1.w * 0.26f, 176.0f * Scale), &ModelStrip, &Row1Rest);
 			Row1Rest.VSplitLeft(ChipGap, nullptr, &Row1Rest);
-			Row1Rest.VSplitLeft(std::min(Row1Rest.w * 0.36f, 228.0f * Scale), &MoldStrip, &SwatchStrip);
-			SwatchStrip.VSplitLeft(ChipGap, nullptr, &SwatchStrip);
+			Row1Rest.VSplitLeft(std::min(Row1Rest.w * 0.34f, 214.0f * Scale), &MoldStrip, &Row1Rest);
+			Row1Rest.VSplitLeft(ChipGap, nullptr, &Row1Rest);
+			{
+				// 鼠标配色只占四个小圆片：跟随键盘 / 陶瓷白 / 曜石黑 / 石墨灰。
+				constexpr int MouseFinishCount = static_cast<int>(qm_keyboard3d::EMouseFinishId::NUM_FINISHES);
+				const float ChipSize = std::min(DockRow1.h * 0.80f, ui_token::bind_studio::SWATCH_SIZE * Scale);
+				const float ChipSpace = ChipSize * static_cast<float>(MouseFinishCount) + ChipGap * static_cast<float>(MouseFinishCount - 1);
+				Row1Rest.VSplitLeft(std::min(ChipSpace, Row1Rest.w), &MouseColorStrip, &Row1Rest);
+				Row1Rest.VSplitLeft(ChipGap, nullptr, &Row1Rest);
+				SwatchStrip = Row1Rest;
+			}
 			{
 				static CButtonContainer s_aModelBtns[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)];
 				const char *apModelShort[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)] = {
@@ -2097,6 +2111,50 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				{
 					g_BindKeyboard3DRenderer.SetMouseMold(static_cast<qm_keyboard3d::EMouseMoldId>(NextMold));
 					SaveBindStudioConfig();
+				}
+			}
+
+			{
+				// 鼠标配色：四个小圆片。鼠标是独立的塑料件，配色与键盘材质板解耦，
+				// 「跟随键盘」那一档才去读键盘调色板。
+				const float ChipSize = std::min(DockRow1.h * 0.80f, ui_token::bind_studio::SWATCH_SIZE * Scale);
+				const float ChipStep = ChipSize + ChipGap;
+				static CButtonContainer s_aMouseFinishBtns[static_cast<size_t>(qm_keyboard3d::EMouseFinishId::NUM_FINISHES)];
+				const int CurMouseFinish = static_cast<int>(g_BindKeyboard3DRenderer.MouseFinish());
+				for(int Idx = 0; Idx < static_cast<int>(qm_keyboard3d::EMouseFinishId::NUM_FINISHES); ++Idx)
+				{
+					const auto FinishId = static_cast<qm_keyboard3d::EMouseFinishId>(Idx);
+					const qm_keyboard3d::SMouseFinishPalette MousePalette = qm_keyboard3d::MouseFinishPaletteSpec(FinishId, CurPalette);
+					const bool ActiveChip = CurMouseFinish == Idx;
+					CUIRect Chip{
+						MouseColorStrip.x + static_cast<float>(Idx) * ChipStep,
+						MouseColorStrip.y + (MouseColorStrip.h - ChipSize) * 0.5f,
+						ChipSize,
+						ChipSize};
+					if(Chip.x + Chip.w > MouseColorStrip.x + MouseColorStrip.w + 0.5f)
+						break;
+					const bool HoveredChip = Ui()->MouseInside(&Chip);
+					const ColorRGBA ChipColor = qm_keyboard3d::ColorFromHexRgb(MousePalette.m_ShellHex).WithMultipliedAlpha(BottomProgress);
+					const ColorRGBA ChipBorder = ActiveChip  ? BindEditorAccent(Ui()).WithMultipliedAlpha(BottomProgress) :
+								     HoveredChip ? ui_token::bind_studio::BORDER_GLASS_HOVER.WithMultipliedAlpha(BottomProgress) :
+										   ui_token::bind_studio::BORDER_GLASS.WithMultipliedAlpha(BottomProgress);
+					DrawRoundedSurface(Ui(), Chip, ChipColor, ChipBorder, ChipSize * 0.5f, ActiveChip ? 2.0f : 1.0f);
+					// 「跟随键盘」那档画一枚细小的高光缺口，提示它不是固定色。
+					if(FinishId == qm_keyboard3d::EMouseFinishId::MATCH_KEYBOARD)
+					{
+						CUIRect Dot = Chip;
+						Dot.w = ChipSize * 0.30f;
+						Dot.h = ChipSize * 0.30f;
+						Dot.x += ChipSize * 0.35f;
+						Dot.y += ChipSize * 0.35f;
+						DrawRoundedSurface(Ui(), Dot, ui_token::bind_studio::BORDER_GLASS_HOVER.WithMultipliedAlpha(BottomProgress * 0.85f), ColorRGBA(0, 0, 0, 0), Dot.w * 0.5f, 0.0f);
+					}
+					StudioToolTip(&GameClient()->m_Tooltips, &s_aMouseFinishBtns[Idx], &Chip, Localize(MousePalette.m_pName));
+					if(Ui()->DoButtonLogic(&s_aMouseFinishBtns[Idx], ActiveChip, &Chip, BUTTONFLAG_LEFT))
+					{
+						g_BindKeyboard3DRenderer.SetMouseFinish(FinishId);
+						SaveBindStudioConfig();
+					}
 				}
 			}
 

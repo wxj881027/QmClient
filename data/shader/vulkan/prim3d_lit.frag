@@ -65,6 +65,42 @@ vec3 StudioSoftboxReflect(vec3 N, vec3 V, float Roughness, vec3 F0, vec3 SkyCol,
 	return Fresnel * EnvColor * (1.18 - Roughness * 0.72);
 }
 
+// 三维值噪声：没有方向性。用二维 sin 组合做拉丝会在平整大面上按相位拍出
+// 等距条纹（相机一斜就非常明显），这里改成哈希插值噪声，只有颗粒感没有条纹。
+float Hash13(vec3 P)
+{
+	P = fract(P * 0.1031);
+	P += dot(P, P.yzx + 33.33);
+	return fract((P.x + P.y) * P.z);
+}
+
+float ValueNoise(vec3 X)
+{
+	vec3 I = floor(X);
+	vec3 F = fract(X);
+	F = F * F * (3.0 - 2.0 * F);
+	float N000 = Hash13(I + vec3(0.0, 0.0, 0.0));
+	float N100 = Hash13(I + vec3(1.0, 0.0, 0.0));
+	float N010 = Hash13(I + vec3(0.0, 1.0, 0.0));
+	float N110 = Hash13(I + vec3(1.0, 1.0, 0.0));
+	float N001 = Hash13(I + vec3(0.0, 0.0, 1.0));
+	float N101 = Hash13(I + vec3(1.0, 0.0, 1.0));
+	float N011 = Hash13(I + vec3(0.0, 1.0, 1.0));
+	float N111 = Hash13(I + vec3(1.0, 1.0, 1.0));
+	float NX00 = mix(N000, N100, F.x);
+	float NX10 = mix(N010, N110, F.x);
+	float NX01 = mix(N001, N101, F.x);
+	float NX11 = mix(N011, N111, F.x);
+	return mix(mix(NX00, NX10, F.y), mix(NX01, NX11, F.y), F.z);
+}
+
+// 两个八度的表面颗粒：金属是「细密机加工砂面」，塑料是「磨砂粉粒」，
+// 都只调制粗糙度与极轻的明度，不改变材质底色。
+float SurfaceGrain(vec3 P)
+{
+	return ValueNoise(P * 23.0) * 0.62 + ValueNoise(P * 67.0) * 0.38;
+}
+
 void main()
 {
 	vec3 N = normalize(vNormal);
@@ -93,24 +129,29 @@ void main()
 		Albedo = mix(Albedo, Legend, AtlasSample.a);
 	}
 
-	// 按材质 ID 解析金属度与粗糙度
+	// 按材质 ID 解析金属度与粗糙度。每个材质带一个颗粒幅度 GrainAmt：
+	// 0 表示完全光滑（桌面、导光板），金属是机加工砂面，塑料是注塑磨砂。
 	float Metalness = 0.04;
 	float Roughness = 0.58;
 	float DiffuserGlow = 0.0;
-	if(vKeyIndex == -1) // MAT_CNC_CASE
+	float GrainAmt = 0.0;
+	if(vKeyIndex == -1) // MAT_CNC_CASE：CNC 铝合金机箱
 	{
-		Metalness = 0.86;
-		Roughness = 0.24;
+		Metalness = 0.88;
+		Roughness = 0.26;
+		GrainAmt = 0.05;
 	}
 	else if(vKeyIndex == -2) // MAT_BRASS
 	{
 		Metalness = 0.94;
-		Roughness = 0.18;
+		Roughness = 0.20;
+		GrainAmt = 0.03;
 	}
 	else if(vKeyIndex == -3) // MAT_MATTE_RUBBER
 	{
 		Metalness = 0.02;
-		Roughness = 0.88;
+		Roughness = 0.90;
+		GrainAmt = 0.02;
 	}
 	else if(vKeyIndex == -4) // MAT_DIFFUSER
 	{
@@ -120,26 +161,41 @@ void main()
 	}
 	else if(vKeyIndex == -5) // MAT_PLATE
 	{
-		Metalness = 0.74;
-		Roughness = 0.30;
+		Metalness = 0.76;
+		Roughness = 0.32;
+		GrainAmt = 0.04;
 	}
 	else if(vKeyIndex == -6) // MAT_DESK_MAT
 	{
 		Metalness = 0.0;
 		Roughness = 0.96;
 	}
-	else if(vKeyIndex >= 0) // 磨砂 PBT 键帽微纹理（低频平滑微扰，零走样）
+	else if(vKeyIndex == -7) // MAT_SOFT_TOUCH：类肤涂层（鼠标壳体与主键）
 	{
-		float Grain = sin(vWorldPos.x * 95.0 + vWorldPos.z * 67.0) * sin(vWorldPos.z * 113.0 - vWorldPos.x * 59.0);
-		Roughness = clamp(Roughness + Grain * 0.035, 0.45, 0.72);
+		Metalness = 0.0;
+		Roughness = 0.66;
+		GrainAmt = 0.11;
+	}
+	else if(vKeyIndex == -8) // MAT_SATIN_PLASTIC：哑光注塑（鼠标侧键、底壳、底盘件）
+	{
+		Metalness = 0.03;
+		Roughness = 0.46;
+		GrainAmt = 0.06;
+	}
+	else if(vKeyIndex >= 0) // 磨砂 PBT 键帽
+	{
+		Roughness = 0.58;
+		GrainAmt = 0.07;
 	}
 
-	// CNC 拉丝金属横纹与微粗糙度变化（复刻 Keyboards-main 金属拉丝触感）
-	if(vKeyIndex == -1 || vKeyIndex == -2 || vKeyIndex == -5)
+	// 表面颗粒：方向无关的哈希噪声。旧版用 sin(x*a+z*b) 叠乘做纹理，在平整大面
+	// 上会按相位拍出等距斜条纹（金属漆面尤其明显），正是实机看到的「有条纹」。
+	// 颗粒只调制粗糙度与极轻的明度，不改底色、不产生任何方向性。
+	if(GrainAmt > 0.0)
 	{
-		float Brush = sin(vWorldPos.z * 180.0 + sin(vWorldPos.x * 9.0) * 1.6) * 0.5 + 0.5;
-		Roughness = clamp(Roughness + (Brush - 0.5) * 0.045, 0.14, 0.42);
-		Albedo *= (0.98 + Brush * 0.04);
+		const float Grain = SurfaceGrain(vWorldPos);
+		Roughness = clamp(Roughness + (Grain - 0.5) * GrainAmt, 0.12, 0.95);
+		Albedo *= 1.0 + (Grain - 0.5) * GrainAmt * 0.18;
 	}
 
 	vec3 F0 = mix(vec3(0.04), Albedo, Metalness);

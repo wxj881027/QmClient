@@ -1124,6 +1124,37 @@ namespace qm_keyboard3d
 		return s_aPalettes[Index];
 	}
 
+	const SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette)
+	{
+		// 三档独立配色都按「类肤外壳 + 同色主键 + 深一档侧键/底壳」的层次给色，
+		// 不跟键盘材质板走：鼠标是手在摸的东西，浅色键盘配黑鼠标也应当成立。
+		static const std::array<SMouseFinishPalette, static_cast<size_t>(EMouseFinishId::NUM_FINISHES)> s_aPalettes = {{
+			// MATCH_KEYBOARD 这档的四个字段在下面现算覆盖，这里只是占位。
+			{EMouseFinishId::MATCH_KEYBOARD, Localizable("Match keyboard"), 0x000000, 0x000000, 0x000000, 0x000000},
+			// 陶瓷白：外壳近纯白，主键同色但略冷，侧键与底壳退到暖灰，避免整只白成一片。
+			{EMouseFinishId::CERAMIC_WHITE, Localizable("Ceramic White"), 0xf2f1ee, 0xecebe7, 0xd8d6d1, 0xcfcdc7},
+			// 曜石黑：外壳哑黑，主键比壳体再暗一档（按键是独立的注塑件），侧键灰黑。
+			{EMouseFinishId::OBSIDIAN_BLACK, Localizable("Obsidian Black"), 0x2a2c31, 0x1f2126, 0x55585f, 0x1a1c20},
+			// 石墨灰：中灰外壳 + 深灰主键，介于白黑之间，适合金属灰键盘。
+			{EMouseFinishId::GRAPHITE_GREY, Localizable("Graphite Grey"), 0x7b7e85, 0x6f7279, 0x3f4147, 0x35373c},
+		}};
+		const size_t Index = std::min(static_cast<size_t>(Id), s_aPalettes.size() - 1);
+		if(Id != EMouseFinishId::MATCH_KEYBOARD)
+			return s_aPalettes[Index];
+
+		// 跟随键盘：壳体用键盘本体的 CNC 色，主键用该材质板的字母区键帽色，
+		// 侧键用强调色，底壳用压暗后的壳体色 —— 与旧版行为一致。
+		SMouseFinishPalette Follow = s_aPalettes[Index];
+		Follow.m_ShellHex = KeyboardPalette.m_CaseColor;
+		Follow.m_ButtonHex = KeyboardPalette.m_AlphaCapHex;
+		Follow.m_AccentHex = KeyboardPalette.m_AccentCapHex;
+		const ColorRGBA Base = ScaleColorRgb(ColorFromHexRgb(KeyboardPalette.m_CaseColor), 0.62f);
+		Follow.m_BaseHex = (static_cast<uint32_t>(Base.r * 255.0f + 0.5f) << 16) |
+				   (static_cast<uint32_t>(Base.g * 255.0f + 0.5f) << 8) |
+				   static_cast<uint32_t>(Base.b * 255.0f + 0.5f);
+		return Follow;
+	}
+
 	const char *LegendModeLabel(ELegendMode Mode)
 	{
 		switch(Mode)
@@ -1204,13 +1235,14 @@ namespace qm_keyboard3d
 		}
 	}
 
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset, EMouseMoldId MouseMold)
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset, EMouseMoldId MouseMold, EMouseFinishId MouseFinish)
 	{
 		OutGeometry = {};
 		OutGeometry.m_ModelId = ModelId;
 		OutGeometry.m_FinishId = FinishId;
 		OutGeometry.m_LightingPreset = LightingPreset;
 		OutGeometry.m_MouseMold = MouseMold;
+		OutGeometry.m_MouseFinish = MouseFinish;
 
 		const SKeyboardModelSpec Spec = BuildKeyboardModelSpec(ModelId);
 		const SFinishPalette &Palette = FinishPaletteSpec(FinishId);
@@ -1545,9 +1577,12 @@ namespace qm_keyboard3d
 		// 进 skirt（跟随壳体一起爆炸），底光带进 diffuser。鼠标上不再贴图集，
 		// 所以按键上不会出现 M1/M2 或 bind 文本 —— 图集那一份只服务键盘键帽。
 		{
-			const ColorRGBA MouseShellColor = CaseColor;
-			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
-			const ColorRGBA MouseAccentColor = ColorFromHexRgb(Palette.m_AccentCapHex);
+			// 鼠标配色有自己的色表：默认跟随键盘，也可独立选陶瓷白 / 曜石黑 / 石墨灰。
+			const SMouseFinishPalette MousePalette = MouseFinishPaletteSpec(MouseFinish, Palette);
+			const ColorRGBA MouseShellColor = ColorFromHexRgb(MousePalette.m_ShellHex);
+			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(MousePalette.m_ButtonHex);
+			const ColorRGBA MouseAccentColor = ColorFromHexRgb(MousePalette.m_AccentHex);
+			const ColorRGBA MouseBaseColor = ColorFromHexRgb(MousePalette.m_BaseHex);
 
 			const qm_mouse_shape::SParams MsP = qm_mouse_shape::PresetParams(static_cast<qm_mouse_shape::EPreset>(MouseMold));
 			const float MsScale = qm_mouse_shape::Scale(MsP);
@@ -1558,7 +1593,11 @@ namespace qm_keyboard3d
 				return vec3(MouseCenter.x + X * MsScale, Y * MsScale, MouseCenter.z + Z * MsScale);
 			};
 
-			// 角色 → 颜色与材质。材质键沿用 3D 渲染器的既有分档，不新建一套。
+			// 角色 → 颜色与材质。鼠标是塑料件，不能沿用键盘的 CNC 金属分档：
+			// 外壳与左右主键是类肤涂层（MAT_SOFT_TOUCH，哑光 + 细颗粒），
+			// 侧键 / 底壳 / 底部功能件是哑光注塑（MAT_SATIN_PLASTIC），
+			// 滚轮胶圈、脚贴、传感器镜片、分型缝胶条是橡胶（MAT_MATTE_RUBBER），
+			// 只有 Type-C 外壳与滚轮毂保留金属。
 			struct SRoleStyle
 			{
 				GL_SColor m_Color;
@@ -1567,19 +1606,19 @@ namespace qm_keyboard3d
 			const auto RoleStyle = [&](const qm_mouse_mesh::ERole Role) -> SRoleStyle {
 				switch(Role)
 				{
-				case qm_mouse_mesh::ERole::SHELL: return {ToGlColor(MouseShellColor), MAT_CNC_CASE};
-				case qm_mouse_mesh::ERole::BUTTON: return {ToGlColor(MouseTriggerColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::SHELL: return {ToGlColor(MouseShellColor), MAT_SOFT_TOUCH};
+				case qm_mouse_mesh::ERole::BUTTON: return {ToGlColor(MouseTriggerColor), MAT_SOFT_TOUCH};
 				case qm_mouse_mesh::ERole::WHEEL_TIRE: return {ToGlColor(ScaleColorRgb(RubberColor, 1.08f)), MAT_MATTE_RUBBER};
-				case qm_mouse_mesh::ERole::WHEEL_CORE: return {ToGlColor(UsbMetalColor), MAT_MATTE_RUBBER};
-				case qm_mouse_mesh::ERole::SIDE_BUTTON: return {ToGlColor(MouseAccentColor), MAT_CNC_CASE};
-				case qm_mouse_mesh::ERole::ACCENT_TRIM: return {ToGlColor(ScaleColorRgb(LowerCaseColor, 0.42f)), MAT_MATTE_RUBBER};
-				case qm_mouse_mesh::ERole::BASE: return {ToGlColor(ScaleColorRgb(LowerCaseColor, 0.62f)), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::WHEEL_CORE: return {ToGlColor(UsbMetalColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::SIDE_BUTTON: return {ToGlColor(MouseAccentColor), MAT_SATIN_PLASTIC};
+				case qm_mouse_mesh::ERole::ACCENT_TRIM: return {ToGlColor(ScaleColorRgb(MouseBaseColor, 0.30f)), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::BASE: return {ToGlColor(MouseBaseColor), MAT_SATIN_PLASTIC};
 				case qm_mouse_mesh::ERole::SKATE: return {ToGlColor(ColorFromHexRgb(0xf2f4f7)), MAT_MATTE_RUBBER};
 				case qm_mouse_mesh::ERole::SENSOR_LENS: return {ToGlColor(ColorFromHexRgb(0x101820)), MAT_MATTE_RUBBER};
 				case qm_mouse_mesh::ERole::PORT_METAL: return {ToGlColor(UsbMetalColor), MAT_CNC_CASE};
-				case qm_mouse_mesh::ERole::BOTTOM_ACCENT: return {ToGlColor(MouseAccentColor), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::BOTTOM_ACCENT: return {ToGlColor(MouseAccentColor), MAT_SATIN_PLASTIC};
 				}
-				return {ToGlColor(MouseShellColor), MAT_CNC_CASE};
+				return {ToGlColor(MouseShellColor), MAT_SOFT_TOUCH};
 			};
 
 			// 零件 → 目标网格。壳体、底壳、脚贴、镜片、USB-C、底部功能件进 case；
@@ -1655,7 +1694,7 @@ namespace qm_keyboard3d
 						Vert.m_Normal = vec3(Part.m_vNormals[Idx * 3 + 0], Part.m_vNormals[Idx * 3 + 1], Part.m_vNormals[Idx * 3 + 2]);
 						Vert.m_Tex = vec2(Part.m_vUvs[Idx * 2 + 0], Part.m_vUvs[Idx * 2 + 1]);
 						Vert.m_Color = Style.m_Color;
-						Vert.m_KeyIndex = -1.0f;
+						Vert.m_KeyIndex = Style.m_Mat;
 						vDest.push_back(Vert);
 					}
 				}
