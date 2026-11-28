@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == 영어 글꼴:
 
+Enhanced
+== 강화
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == /practice 모드를 입력하거나 재시작하세요. 그렇지 않으면 60초 후에 팀 전체가 사망합니다
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == 엔티티 레이어 조정
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== 엔티티 레이어 움직임: 0=끔, 1=표준, 2=강화
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=절차적 채우기, 2=절차적 채우기(경량)
+
+Entity motion
+== 엔티티 움직임
+
 Entity Preview
 == 엔티티 미리보기
+
+Entity render style
+== 엔티티 렌더 스타일
 
 Entity wall outline opacity
 == 엔티티 벽 외곽선 불투명도
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == 디스플레이 따름
+
+Follow entity skin
+== 엔티티 스킨 따르기
 
 Follow graphics setting
 == 그래픽 설정 따르기
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == 맵 브라우저: 즐겨찾는 맵만 표시
+
+Map color inheritance
+== 맵 기본 색상 상속
 
 Map data unavailable; server votes remain available
 == 맵 정보를 불러올 수 없습니다. 서버 투표는 이용할 수 있습니다
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == 얼음 채팅 메시지 전송 확률 (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== 절차적 엔티티 채우기가 맵 엔티티 기본 색상을 상속합니다 (0-100)
+
+Procedural fill
+== 절차적 채우기
+
+Procedural fill (light)
+== 절차적 채우기(경량)
 
 Process UDP receive (estimated)
 == 프로세스 UDP 수신 (추정)

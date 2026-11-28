@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == Englische Schrift:
 
+Enhanced
+== Verstärkt
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == Gib /practice ein oder starte neu, sonst wird das gesamte Team in 60 Sekunden getötet
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == Anpassung der Entitätsebene
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Entity-Ebenen-Animation: 0=aus, 1=standard, 2=verstärkt
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== Darstellungsstil der Entity-Ebene: 0=Entity-Skin folgen, 1=prozedurale Füllung, 2=prozedurale Füllung (leicht)
+
+Entity motion
+== Entity-Animation
+
 Entity Preview
 == Entitäten-Vorschau
+
+Entity render style
+== Entity-Darstellungsstil
 
 Entity wall outline opacity
 == Deckkraft der Entity-Wandumrisse
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == Monitor folgen
+
+Follow entity skin
+== Entity-Skin folgen
 
 Follow graphics setting
 == Grafikeinstellung übernehmen
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == Kartenbrowser: nur Lieblingskarten anzeigen
+
+Map color inheritance
+== Kartenhauptfarbe übernehmen
 
 Map data unavailable; server votes remain available
 == Kartendaten nicht verfügbar; Serverabstimmungen sind weiterhin möglich
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == Wahrscheinlichkeit des Sendens einer Freeze-Chat-Nachricht (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== Prozedurale Entity-Füllung übernimmt die Hauptfarbe der Karten-Entities (0–100)
+
+Procedural fill
+== Prozedurale Füllung
+
+Procedural fill (light)
+== Prozedurale Füllung (leicht)
 
 Process UDP receive (estimated)
 == UDP-Empfang des Prozesses (geschätzt)

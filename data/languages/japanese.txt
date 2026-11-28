@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == 英語フォント：
 
+Enhanced
+== 強化
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == /practice モードに入るか再起動してください。そうしないと 60 秒後にチーム全員が処刑されます
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == エンティティレイヤーの調整
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== エンティティレイヤーのモーション：0=オフ、1=標準、2=強化
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== エンティティレイヤーの描画スタイル：0=エンティティスキンに従う、1=プロシージャル塗りつぶし、2=プロシージャル塗りつぶし（軽量）
+
+Entity motion
+== エンティティモーション
+
 Entity Preview
 == エンティティプレビュー
+
+Entity render style
+== エンティティ描画スタイル
 
 Entity wall outline opacity
 == エンティティ壁アウトラインの不透明度
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == ディスプレイに追従
+
+Follow entity skin
+== エンティティスキンに従う
 
 Follow graphics setting
 == グラフィック設定に従う
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == マップブラウザー：お気に入りマップのみ表示
+
+Map color inheritance
+== マップのメインカラーを継承
 
 Map data unavailable; server votes remain available
 == マップ情報を取得できません。サーバーの投票項目は利用できます
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == フリーズチャットメッセージを送信する確率 (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== プロシージャルなエンティティ塗りつぶしがマップのエンティティメインカラーを継承します（0～100）
+
+Procedural fill
+== プロシージャル塗りつぶし
+
+Procedural fill (light)
+== プロシージャル塗りつぶし（軽量）
 
 Process UDP receive (estimated)
 == プロセスの UDP 受信（推定）

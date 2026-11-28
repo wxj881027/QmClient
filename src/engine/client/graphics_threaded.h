@@ -205,6 +205,7 @@ public:
 		CMD_RENDER_MEDIA_ISLAND_SDF,
 		CMD_RENDER_ROUNDED_RECT_SDF,
 		CMD_RENDER_PROCEDURAL_RING,
+		CMD_RENDER_PROCEDURAL_ENTITY_BATCH,
 
 		CMD_COUNT,
 	};
@@ -306,6 +307,17 @@ public:
 			SCommand(CMD_RENDER_PROCEDURAL_RING) {}
 		SState m_State;
 		vec4 m_RingParams{};
+		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
+		unsigned m_PrimCount = 1;
+		SVertex *m_pVertices = nullptr;
+	};
+
+	struct SCommand_RenderProceduralEntityBatch : public SCommand
+	{
+		SCommand_RenderProceduralEntityBatch() :
+			SCommand(CMD_RENDER_PROCEDURAL_ENTITY_BATCH) {}
+		SState m_State;
+		IGraphics::SProceduralEntityBatchParams m_Params{};
 		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
 		unsigned m_PrimCount = 1;
 		SVertex *m_pVertices = nullptr;
@@ -1074,6 +1086,7 @@ public:
 	virtual bool HasRoundedRectSdf() { return false; }
 	virtual bool HasRoundedRectSdfTexture() { return false; }
 	virtual bool HasProceduralRing() { return false; }
+	virtual bool HasProceduralEntityBatch() { return false; }
 	virtual bool UseTrianglesAsQuad() { return false; }
 	virtual bool HasTileBuffering() { return false; }
 	virtual bool HasQuadBuffering() { return false; }
@@ -1712,6 +1725,7 @@ public:
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;
 	void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) override;
 	void RenderProceduralRing(const IGraphics::SProceduralRingParams &Params) override;
+	void RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override;
 
 	// modern GL functions
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override;
@@ -1797,6 +1811,7 @@ public:
 	bool HasRoundedRectSdf() override { return m_pBackend->HasRoundedRectSdf(); }
 	bool HasRoundedRectSdfTexture() override { return m_pBackend->HasRoundedRectSdfTexture(); }
 	bool HasProceduralRing() override { return m_pBackend->HasProceduralRing(); }
+	bool HasProceduralEntityBatch() override { return m_pBackend->HasProceduralEntityBatch(); }
 	bool IsTileBufferingEnabled() override { return m_GLTileBufferingEnabled; }
 	bool IsQuadBufferingEnabled() override { return m_GLQuadBufferingEnabled; }
 	bool IsTextBufferingEnabled() override { return m_GLTextBufferingEnabled; }

@@ -94,6 +94,7 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
 	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
 	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
+	static int s_QmEntityMapColorInputId;
 	static int s_ClOverlayEntitiesInputId;
 	s_QmEntityRenderStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityRenderStyleDropDownScrollRegion;
 	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
@@ -127,6 +128,7 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 		if(CanCommit && NewMotion != Motion)
 			g_Config.m_QmEntityMotionLevel = NewMotion;
 	}
+	RenderSlider(&s_QmEntityMapColorInputId, &g_Config.m_QmEntityMapColor, "m_QmEntityMapColor", Localize("Map color inheritance"));
 	// 显示实体层和原来的叠层不透明度共用配置，合并后只保留一个控件。
 	RenderSlider(&s_ClOverlayEntitiesInputId, &g_Config.m_ClOverlayEntities, "m_ClOverlayEntities", Localize("Overlay entities"));
 	CUIRect Row;

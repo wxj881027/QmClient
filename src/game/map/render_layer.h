@@ -107,6 +107,7 @@ public:
 	int m_EntityOverlayVal;
 	float m_EntityTime = 0.0f;
 	vec2 m_EntityLocalPos{};
+	int m_EntityCheckpoint = 0;
 	vec2 m_Center;
 	float m_Zoom;
 	bool m_RenderText;
@@ -385,8 +386,19 @@ protected:
 		std::optional<CTileLayerVisuals> &Finish);
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
+	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
+	struct SQmEntityBatchPalette
+	{
+		std::array<ColorRGBA, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aCategories{};
+		std::array<ColorRGBA, 4> m_aDigits{};
+	};
+	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed);
+	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
+	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
+	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
 	std::vector<int> m_vProceduralGrid;
+	std::vector<GL_SVertex> m_vProceduralEntityVertices;
 	ivec2 m_ProceduralGridSize{};
 	IGraphics::CTextureHandle m_ProceduralTexture;
 	bool m_ProceduralTextureAttempted = false;
@@ -456,6 +468,9 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTeleNumbers;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointNumbers;
 	CTeleTile *m_pTeleTiles;
+	int m_LastCheckpoint = 0;
+	float m_CheckpointChangeTime = 0.0f;
+	bool m_CheckpointInitialized = false;
 };
 
 class CRenderLayerEntitySpeedup final : public CRenderLayerEntityBase

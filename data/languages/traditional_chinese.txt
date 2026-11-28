@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == 英文字型：
 
+Enhanced
+== 強化
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == 請輸入 /practice 或重新開始，否則整隊將在 60 秒後被處死
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == 實體層調整
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== 實體層動效：0=關閉，1=標準，2=強化
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== 實體層渲染風格：0=跟隨實體面板，1=程序化填滿，2=程序化填滿（輕量）
+
+Entity motion
+== 實體動效
+
 Entity Preview
 == 實體層預覽
+
+Entity render style
+== 實體渲染風格
 
 Entity wall outline opacity
 == 實體牆輪廓透明度
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == 跟隨顯示器
+
+Follow entity skin
+== 跟隨實體面板
 
 Follow graphics setting
 == 跟隨圖形設定
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == 地圖瀏覽器：僅顯示收藏地圖
+
+Map color inheritance
+== 地圖主色繼承
 
 Map data unavailable; server votes remain available
 == 地圖資料暫不可用，仍可使用伺服器投票
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == 發送凍結聊天消息的概率（0-100%）
+
+Procedural entity fill inherits map entity main color (0-100)
+== 程序化實體填滿繼承地圖實體主色（0-100）
+
+Procedural fill
+== 程序化填滿
+
+Procedural fill (light)
+== 程序化填滿（輕量）
 
 Process UDP receive (estimated)
 == 行程 UDP 接收（估算）

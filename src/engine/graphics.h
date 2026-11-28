@@ -524,6 +524,21 @@ public:
 		float m_RingEndAngle = 0.0f;
 	};
 
+	// 实体层的批量程序化填充。顶点沿用 GL_SVertex：
+	// m_Tex.xy 是格内 0..1 坐标，m_Tex.z 是打包后的类别/圆角/方向位，
+	// m_Color 是该格最终填充色。整层只提交一条命令，避免逐格 draw call。
+	struct SProceduralEntityBatchParams
+	{
+		// x = 游戏时间（秒），y = 屏幕缩放，z = 动效等级，w = 噪点强度
+		vec4 m_Params0{};
+		// x = 渐变强度，y = 本地玩家 x，z = 本地玩家 y，w = 预留
+		vec4 m_Params1{};
+		// 7 类实体填充色，顺序与 CQmEntityOverlayBuildPlan::ECategory 一致。
+		vec4 m_aCategoryColors[7]{};
+		// 数字透明/已触发/下一检查点/未来检查点 4 种颜色。
+		vec4 m_aDigitColors[4]{};
+	};
+
 	class CRenderTargetHandle
 	{
 		friend class IGraphics;
@@ -869,6 +884,8 @@ public:
 	virtual void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) = 0;
 	// 绘制不依赖图集的解析环形扇区。
 	virtual void RenderProceduralRing(const SProceduralRingParams &Params) = 0;
+	// 批量提交实体层程序化填充；四个顶点描述一格，m_Tex.z 携带打包位。
+	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) = 0;
 
 	// opengl 3.3 functions
 
@@ -906,6 +923,7 @@ public:
 	// 不可用时调用方回退到 CPU 预烘焙的圆角 alpha（放大后仍会露方角）。
 	virtual bool HasRoundedRectSdfTexture() = 0;
 	virtual bool HasProceduralRing() = 0;
+	virtual bool HasProceduralEntityBatch() = 0;
 	virtual bool IsTileBufferingEnabled() = 0;
 	virtual bool IsQuadBufferingEnabled() = 0;
 	virtual bool IsTextBufferingEnabled() = 0;

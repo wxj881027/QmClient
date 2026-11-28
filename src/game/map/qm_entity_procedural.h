@@ -41,6 +41,39 @@ struct SQmEntityMaterial
 	float m_Rotation = 0.0f;
 };
 
+// 七段数字位：a=1,b=2,c=4,d=8,e=16,f=32,g=64。
+inline unsigned QmEntitySevenSegmentMask(int Digit)
+{
+	static constexpr unsigned s_aMasks[10] = {
+		0x3Fu, // 0: a b c d e f
+		0x06u, // 1: b c
+		0x5Bu, // 2: a b d e g
+		0x4Fu, // 3: a b c d g
+		0x66u, // 4: b c f g
+		0x6Du, // 5: a c d f g
+		0x7Du, // 6: a c d e f g
+		0x07u, // 7: a b c
+		0x7Fu, // 8: a b c d e f g
+		0x6Fu, // 9: a b c d f g
+	};
+	return Digit >= 0 && Digit <= 9 ? s_aMasks[Digit] : 0u;
+}
+
+// 顶点颜色的低 16 位打包：低 4 位圆角，接着 3 位类别，第 7/8 位方向与翻转，
+// 高 7 位在实体类里是亮度百分比，在数字类里是颜色变体。SVertex 没有额外属性，
+// 因此用 R/G 两个字节承载，B/A 保持 255。
+inline unsigned QmEntityPackCellBits(unsigned RoundedCorners, int Category, bool Horizontal = false, bool Reverse = false, unsigned Variant = 100)
+{
+	unsigned Packed = RoundedCorners & 0xFu;
+	Packed |= ((unsigned)Category & 0x7u) << 4;
+	if(Horizontal)
+		Packed |= 1u << 7;
+	if(Reverse)
+		Packed |= 1u << 8;
+	Packed |= (Variant & 0x7Fu) << 9;
+	return Packed;
+}
+
 // 纹理坐标不再逐顶点取模：四边形跨周期边界时，取模会让相邻顶点跳到 0 附近，
 // 插值后整格被拉成一整张纹理。材质本身可平铺，交给采样器的 REPEAT 处理即可。
 inline vec2 QmEntityMaterialUV(vec2 Position, const SQmEntityMaterial &Material)

@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == Английский шрифт:
 
+Enhanced
+== Усиленный
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == Войдите в режим /practice или перезапуститесь, чтобы избежать убийства всей команды через 60 секунд.
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == Настройка слоя сущностей
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Анимация слоя сущностей: 0=выкл., 1=стандартная, 2=усиленная
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== Стиль отрисовки слоя сущностей: 0=как скин сущностей, 1=процедурная заливка, 2=процедурная заливка (лёгкая)
+
+Entity motion
+== Анимация сущностей
+
 Entity Preview
 == Предпросмотр сущностей
+
+Entity render style
+== Стиль отрисовки сущностей
 
 Entity wall outline opacity
 == Непрозрачность контуров стен-сущностей
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == По монитору
+
+Follow entity skin
+== Как у скина сущностей
 
 Follow graphics setting
 == Как в настройках графики
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == Браузер карт: показывать только избранные карты
+
+Map color inheritance
+== Наследование основного цвета карты
 
 Map data unavailable; server votes remain available
 == Данные карт недоступны; голосования сервера доступны
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == Вероятность отправки сообщения о заморозке в чат (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== Процедурная заливка сущностей наследует основной цвет сущностей карты (0–100)
+
+Procedural fill
+== Процедурная заливка
+
+Procedural fill (light)
+== Процедурная заливка (лёгкая)
 
 Process UDP receive (estimated)
 == Приём UDP процессом (оценка)

@@ -13,6 +13,7 @@
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <new>
@@ -96,6 +97,8 @@ class CMapImages : public CComponent, public IMapImages
 	int m_Count;
 
 	char m_aEntitiesPath[IO_MAX_PATH_LENGTH];
+	std::array<ColorRGBA, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aEntityCategoryColors{};
+	std::array<bool, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aEntityCategoryColorValid{};
 	// 当前生效的透明状态：选中 blank 且关闭自动回退时造全透明层。
 	bool m_EntitiesIsBlank = false;
 
@@ -116,6 +119,7 @@ public:
 
 	// DDRace
 	IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType EntityLayerType) override;
+	ColorRGBA GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory Category) const override;
 	// 实体纹理跨地图保留；worker 只做 CPU 解码/复制/着色，主线程逐层提交
 	// 纹理上传，避免首次进服或加载画面出现一次性 219ms 阻塞。
 	void PrewarmEntities();

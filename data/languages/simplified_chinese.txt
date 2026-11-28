@@ -5598,6 +5598,9 @@ Endpoint (optional)
 English font:
 == 英文字体：
 
+Enhanced
+== 强化
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == 请输入 /practice 或重新开始，否则整队将在 60 秒后被处死
 
@@ -5667,8 +5670,20 @@ Entity layer
 Entity layer adjustments
 == 实体层调整
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== 实体层动效：0=关闭，1=标准，2=强化
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== 实体层渲染风格：0=跟随实体皮肤，1=程序化填充，2=程序化填充（轻量）
+
+Entity motion
+== 实体动效
+
 Entity Preview
 == 实体层预览
+
+Entity render style
+== 实体渲染风格
 
 Entity wall outline opacity
 == 实体墙轮廓透明度
@@ -6308,6 +6323,9 @@ Follow a player across servers for this session
 
 Follow display
 == 跟随显示器
+
+Follow entity skin
+== 跟随实体皮肤
 
 Follow graphics setting
 == 跟随图形设置
@@ -8981,6 +8999,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == 地图浏览器：仅显示收藏地图
+
+Map color inheritance
+== 地图主色继承
 
 Map data unavailable; server votes remain available
 == 地图数据暂不可用，仍可使用服务器投票
@@ -11864,6 +11885,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == 发送冻结聊天消息的概率（0-100%）
+
+Procedural entity fill inherits map entity main color (0-100)
+== 程序化实体填充继承地图实体主色（0-100）
+
+Procedural fill
+== 程序化填充
+
+Procedural fill (light)
+== 程序化填充（轻量）
 
 Process UDP receive (estimated)
 == 进程 UDP 接收（估算）

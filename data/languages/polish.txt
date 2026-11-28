@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == Czcionka angielska:
 
+Enhanced
+== Wzmocniony
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == Wpisz /practice lub uruchom ponownie, aby uniknąć śmierci całej drużyny za 60 sekund
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == Ustawienia warstwy encji
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Ruch warstwy encji: 0=wyłączony, 1=standardowy, 2=wzmocniony
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== Styl renderowania warstwy encji: 0=użyj skina encji, 1=wypełnienie procesowe, 2=wypełnienie procesowe (lekkie)
+
+Entity motion
+== Ruch encji
+
 Entity Preview
 == Podgląd encji
+
+Entity render style
+== Styl renderowania encji
 
 Entity wall outline opacity
 == Nieprzezroczystość konturu ściany jednostki
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == Według ekranu
+
+Follow entity skin
+== Użyj skina encji
 
 Follow graphics setting
 == Zgodnie z ustawieniami grafiki
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == Przeglądarka map: pokazuj tylko ulubione mapy
+
+Map color inheritance
+== Dziedziczenie głównego koloru mapy
 
 Map data unavailable; server votes remain available
 == Dane map niedostępne; głosowania serwera są nadal dostępne
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == Prawdopodobieństwo wysłania wiadomości o zamrożeniu (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== Procesowe wypełnienie encji dziedziczy główny kolor encji mapy (0-100)
+
+Procedural fill
+== Wypełnienie procesowe
+
+Procedural fill (light)
+== Wypełnienie procesowe (lekkie)
 
 Process UDP receive (estimated)
 == Ruch UDP odebrany przez proces (szac.)

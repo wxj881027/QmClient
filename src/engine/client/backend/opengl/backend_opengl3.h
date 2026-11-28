@@ -21,6 +21,7 @@ class CGLSLTextProgram;
 class CGLSLMediaIslandSdfProgram;
 class CGLSLRoundedRectSdfProgram;
 class CGLSLProceduralRingProgram;
+class CGLSLProceduralEntityProgram;
 class CGLSLGaussianBlurProgram;
 
 #define MAX_STREAM_BUFFER_COUNT 10
@@ -62,6 +63,8 @@ protected:
 	bool m_RoundedRectSdfTexturedProgramValid = false;
 	CGLSLProceduralRingProgram *m_pProceduralRingProgram = nullptr;
 	bool m_ProceduralRingProgramValid = false;
+	CGLSLProceduralEntityProgram *m_pProceduralEntityProgram = nullptr;
+	bool m_ProceduralEntityProgramValid = false;
 	CGLSLGaussianBlurProgram *m_pGaussianBlurProgram = nullptr;
 	bool m_GaussianBlurProgramValid = false;
 
@@ -135,6 +138,7 @@ protected:
 	void Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand) override;
 	void Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand) override;
 	void Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand) override;
+	void Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand) override;
 	void Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand) override;
 	void Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand) override;
 	void Cmd_RenderTarget_CaptureBackbuffer(const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *pCommand) override;

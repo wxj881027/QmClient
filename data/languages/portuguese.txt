@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == Tipo de letra inglês:
 
+Enhanced
+== Reforçado
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == Entre em modo /practice ou reinicie para evitar que toda a equipa seja morta em 60 segundos
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == Ajustes da camada de entidades
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Movimento da camada de entidades: 0=desligado, 1=padrão, 2=reforçado
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== Estilo de renderização da camada de entidades: 0=seguir skin de entidade, 1=preenchimento procedural, 2=preenchimento procedural (leve)
+
+Entity motion
+== Movimento das entidades
+
 Entity Preview
 == Pré-visualização de entidades
+
+Entity render style
+== Estilo de renderização de entidades
 
 Entity wall outline opacity
 == Opacidade do contorno da parede de entidades
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == Seguir monitor
+
+Follow entity skin
+== Seguir skin de entidade
 
 Follow graphics setting
 == Seguir as definições gráficas
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == Navegador de mapas: mostrar apenas mapas favoritos
+
+Map color inheritance
+== Herança da cor principal do mapa
 
 Map data unavailable; server votes remain available
 == Dados dos mapas indisponíveis; as votações do servidor continuam disponíveis
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == Probabilidade de enviar mensagem de chat de congelamento (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== O preenchimento procedural de entidades herda a cor principal das entidades do mapa (0-100)
+
+Procedural fill
+== Preenchimento procedural
+
+Procedural fill (light)
+== Preenchimento procedural (leve)
 
 Process UDP receive (estimated)
 == Receção UDP do processo (estimativa)

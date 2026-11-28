@@ -1377,6 +1377,9 @@ private:
 	SPipelineContainer m_ProceduralRingPipeline;
 	bool m_ProceduralRingPipelineValid = false;
 	bool m_ProceduralRingPipelineRequired = false;
+	SPipelineContainer m_ProceduralEntityBatchPipeline;
+	bool m_ProceduralEntityBatchPipelineValid = false;
+	bool m_ProceduralEntityBatchPipelineRequired = false;
 	SPipelineContainer m_GaussianBlurPipeline;
 	bool m_GaussianBlurPipelineValid = false;
 	bool m_QmMediaIslandSdfPipelineValid = false;
@@ -1394,6 +1397,7 @@ private:
 	void ApplyDeferredQmDeviceLoss() noexcept;
 
 	void SyncProceduralRingCapability();
+	void SyncProceduralEntityBatchCapability();
 
 	std::vector<VkPipeline> m_vLastPipeline;
 
@@ -6557,6 +6561,7 @@ public:
 	[[nodiscard]] bool CreateRoundedRectSdfTextureGraphicsPipeline(const char *pVertName, const char *pFragName);
 
 	[[nodiscard]] bool CreateProceduralRingGraphicsPipeline(const char *pVertName, const char *pFragName);
+	[[nodiscard]] bool CreateProceduralEntityBatchGraphicsPipeline(const char *pVertName, const char *pFragName);
 
 	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(const char *pVertName, const char *pFragName);
 
@@ -8632,6 +8637,7 @@ public:
 		pCommand->m_pCapabilities->m_MediaIslandSdf = false;
 		pCommand->m_pCapabilities->m_RoundedRectSdf = false;
 		pCommand->m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = false;
 		pCommand->m_pCapabilities->m_BackbufferCapture = false;
 		pCommand->m_pCapabilities->m_RenderTargetMSAA = false;
@@ -8905,12 +8911,14 @@ public:
 	void Cmd_RenderRoundedRectSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand);
 
 	void Cmd_RenderProceduralRing_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralRing *pCommand);
+	void Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand);
 
 	[[nodiscard]] bool Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
+	[[nodiscard]] bool Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{

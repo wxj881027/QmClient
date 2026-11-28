@@ -5421,6 +5421,9 @@ Endpoint (optional)
 English font:
 == İngilizce yazı tipi:
 
+Enhanced
+== Güçlendirilmiş
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == /practice yazın veya yeniden başlatın, aksi takdirde tüm takım 60 saniye içinde öldürülecek
 
@@ -5490,8 +5493,20 @@ Entity layer
 Entity layer adjustments
 == Varlık katmanı ayarları
 
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Varlık katmanı hareketi: 0=kapalı, 1=standart, 2=güçlendirilmiş
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+== Varlık katmanı görünüm stili: 0=varlık skinini takip et, 1=prosedürel dolgu, 2=prosedürel dolgu (hafif)
+
+Entity motion
+== Varlık hareketi
+
 Entity Preview
 == Varlık Önizlemesi
+
+Entity render style
+== Varlık görünüm stili
 
 Entity wall outline opacity
 == Varlık duvarı ana hattı opaklığı
@@ -6083,6 +6098,9 @@ Follow a player across servers for this session
 
 Follow display
 == Ekranı izle
+
+Follow entity skin
+== Varlık skinini takip et
 
 Follow graphics setting
 == Grafik ayarını izle
@@ -8651,6 +8669,9 @@ Map browser: show empty servers only
 
 Map browser: show favorite maps only
 == Harita tarayıcısı: yalnızca favori haritaları göster
+
+Map color inheritance
+== Harita ana rengini devral
 
 Map data unavailable; server votes remain available
 == Harita verileri alınamıyor; sunucu oylamaları kullanılabilir
@@ -11402,6 +11423,15 @@ Privately shows you your current time in this current running race in the broadc
 
 Probability of sending freeze chat message (0-100%)
 == Donma sohbet mesajı gönderme olasılığı (0-100%)
+
+Procedural entity fill inherits map entity main color (0-100)
+== Prosedürel varlık dolgusu, harita varlıklarının ana rengini devralır (0-100)
+
+Procedural fill
+== Prosedürel dolgu
+
+Procedural fill (light)
+== Prosedürel dolgu (hafif)
 
 Process UDP receive (estimated)
 == İşlemin aldığı UDP trafiği (tahmini)

@@ -3206,6 +3206,35 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 #endif
 }
 
+void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads)
+{
+	if(pVertices == nullptr || NumQuads <= 0)
+		return;
+
+	if(m_NumVertices > 0)
+		FlushVertices();
+
+	CCommandBuffer::SCommand_RenderProceduralEntityBatch Cmd;
+	Cmd.m_State = m_State;
+	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Cmd.m_State.m_Texture = -1;
+	Cmd.m_Params = Params;
+	Cmd.m_PrimCount = (unsigned)NumQuads;
+
+	const size_t VertexCount = (size_t)NumQuads * 4;
+	if(VertexCount > std::numeric_limits<size_t>::max() / sizeof(GL_SVertex))
+		return;
+	const size_t VertexDataSize = VertexCount * sizeof(GL_SVertex);
+	Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VertexDataSize);
+	AddCmd(Cmd, [&] {
+		Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VertexDataSize);
+		return Cmd.m_pVertices != nullptr;
+	});
+	mem_copy(Cmd.m_pVertices, pVertices, VertexDataSize);
+	m_pCommandBuffer->AddRenderCalls(1);
+}
+
 bool CGraphics_Threaded::IsQuadContainerIndexValid(int ContainerIndex) const
 {
 	return ContainerIndex >= 0 && (size_t)ContainerIndex < m_vQuadContainers.size() &&

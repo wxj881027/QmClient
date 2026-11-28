@@ -1864,6 +1864,7 @@ Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 Endpoint
 Endpoint (optional)
 English font:
+Enhanced
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
@@ -1887,7 +1888,11 @@ Entity assets
 Entity Background Image
 Entity layer
 Entity layer adjustments
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
+Entity motion
 Entity Preview
+Entity render style
 Entity wall outline opacity
 entity_bg (Workshop)
 Entrance overshoot
@@ -2101,6 +2106,7 @@ Folder Link
 Follow
 Follow a player across servers for this session
 Follow display
+Follow entity skin
 Follow graphics setting
 Follow main island width
 Follow option color
@@ -2992,6 +2998,7 @@ Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficul
 Map browser difficulty star filter bitmask (bits 1-5)
 Map browser: show empty servers only
 Map browser: show favorite maps only
+Map color inheritance
 Map data unavailable; server votes remain available
 Map download failed, click to retry
 Map download send window
@@ -3953,6 +3960,9 @@ Prioritize outgoing game traffic on Windows (best effort)
 Privately messages someone's current time in this current running race (your time by default)
 Privately shows you your current time in this current running race in the broadcast message
 Probability of sending freeze chat message (0-100%)
+Procedural entity fill inherits map entity main color (0-100)
+Procedural fill
+Procedural fill (light)
 Process UDP receive (estimated)
 Process UDP RX (est.)
 Process UDP send (estimated)

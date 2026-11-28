@@ -30,6 +30,9 @@
 #include <game/map/qm_entity_overlay_tint.h>
 #include <game/mapitems.h>
 
+#include <array>
+#include <vector>
+
 static bool ImageDataSizeValid(const CImageInfo &Image, size_t &DataSize)
 {
 	return Image.DataSize(DataSize) && DataSize != 0;
@@ -51,6 +54,66 @@ static void ApplyEntityOverlayTintToTile(CImageInfo &Image, size_t OffsetX, size
 				continue;
 			Image.SetPixelColor(PixelX, PixelY, QmTintEntityOverlayPixel(Source, Tint));
 		}
+	}
+}
+
+struct SQmEntityColorHistogram
+{
+	std::array<uint32_t, 32> m_aRed{};
+	std::array<uint32_t, 32> m_aGreen{};
+	std::array<uint32_t, 32> m_aBlue{};
+	uint64_t m_Total = 0;
+};
+
+static void AccumulateEntityTileColor(const CImageInfo &Image, size_t OffsetX, size_t OffsetY, size_t Width, size_t Height, SQmEntityColorHistogram &Histogram)
+{
+	for(size_t y = 0; y < Height; ++y)
+	{
+		for(size_t x = 0; x < Width; ++x)
+		{
+			const ColorRGBA Color = Image.PixelColor(OffsetX + x, OffsetY + y);
+			if(Color.a < 0.25f)
+				continue;
+			const float Luma = Color.r * 0.2126f + Color.g * 0.7152f + Color.b * 0.0722f;
+			// 纯黑轮廓和纯白数字会把中位色拉偏，只统计中间调。
+			if(Luma < 0.035f || Luma > 0.965f)
+				continue;
+			const uint32_t Weight = (uint32_t)std::max(1.0f, Color.a * 255.0f);
+			Histogram.m_aRed[std::clamp((int)(Color.r * 31.0f + 0.5f), 0, 31)] += Weight;
+			Histogram.m_aGreen[std::clamp((int)(Color.g * 31.0f + 0.5f), 0, 31)] += Weight;
+			Histogram.m_aBlue[std::clamp((int)(Color.b * 31.0f + 0.5f), 0, 31)] += Weight;
+			Histogram.m_Total += Weight;
+		}
+	}
+}
+
+static uint32_t EntityHistogramMedian(const std::array<uint32_t, 32> &Histogram, uint64_t Total)
+{
+	if(Total == 0)
+		return 0;
+	const uint64_t Half = Total / 2;
+	uint64_t Accumulated = 0;
+	for(size_t i = 0; i < Histogram.size(); ++i)
+	{
+		Accumulated += Histogram[i];
+		if(Accumulated >= Half)
+			return (uint32_t)i;
+	}
+	return 31;
+}
+
+static std::vector<int> QmEntityCategoryTiles(CQmEntityOverlayBuildPlan::ECategory Category)
+{
+	switch(Category)
+	{
+	case CQmEntityOverlayBuildPlan::DEATH: return {TILE_DEATH};
+	case CQmEntityOverlayBuildPlan::FREEZE: return {TILE_FREEZE, TILE_LFREEZE};
+	case CQmEntityOverlayBuildPlan::UNFREEZE: return {TILE_UNFREEZE, TILE_LUNFREEZE};
+	case CQmEntityOverlayBuildPlan::DEEP_FREEZE: return {TILE_DFREEZE};
+	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: return {TILE_DUNFREEZE};
+	case CQmEntityOverlayBuildPlan::START: return {TILE_START};
+	case CQmEntityOverlayBuildPlan::FINISH: return {TILE_FINISH};
+	default: return {};
 	}
 }
 
@@ -829,6 +892,7 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 			ConvertToGrayscaleRect(ImgInfo, TuneTileX, TuneTileY, CopyWidth, CopyHeight);
 
 			const ColorRGBA FreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
+			m_aEntityCategoryColorValid.fill(false);
 
 			// build game layer
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
@@ -853,6 +917,27 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 						BuildImageInfo.CopyRectFrom(ImgInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, OffsetX, OffsetY);
 						if(QmIsFreezeEntityOverlayTile(i))
 							ApplyEntityOverlayTintToTile(BuildImageInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, FreezeTint);
+					}
+				}
+
+				if(LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH)
+				{
+					for(int Category = 0; Category < CQmEntityOverlayBuildPlan::NUM_CATEGORIES; ++Category)
+					{
+						SQmEntityColorHistogram Histogram;
+						for(const int TileIndex : QmEntityCategoryTiles(static_cast<CQmEntityOverlayBuildPlan::ECategory>(Category)))
+						{
+							const size_t OffsetX = (size_t)(TileIndex % 16) * CopyWidth;
+							const size_t OffsetY = (size_t)(TileIndex / 16) * CopyHeight;
+							AccumulateEntityTileColor(BuildImageInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, Histogram);
+						}
+						if(Histogram.m_Total == 0)
+							continue;
+						const float Red = (EntityHistogramMedian(Histogram.m_aRed, Histogram.m_Total) + 0.5f) / 32.0f;
+						const float Green = (EntityHistogramMedian(Histogram.m_aGreen, Histogram.m_Total) + 0.5f) / 32.0f;
+						const float Blue = (EntityHistogramMedian(Histogram.m_aBlue, Histogram.m_Total) + 0.5f) / 32.0f;
+						m_aEntityCategoryColors[Category] = ColorRGBA(Red, Green, Blue, 1.0f);
+						m_aEntityCategoryColorValid[Category] = true;
 					}
 				}
 
@@ -903,6 +988,14 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	}
 
 	return m_aaEntitiesTextures[EntityTextureSlot][EntityLayerType];
+}
+
+ColorRGBA CMapImages::GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory Category) const
+{
+	const int Index = (int)Category;
+	if(Index < 0 || Index >= CQmEntityOverlayBuildPlan::NUM_CATEGORIES || !m_aEntityCategoryColorValid[Index])
+		return ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
+	return m_aEntityCategoryColors[Index];
 }
 
 void CMapImages::PrewarmEntities()

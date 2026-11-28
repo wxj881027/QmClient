@@ -33,6 +33,8 @@ void CCommandProcessorFragment_OpenGL3_3::AllocateQmPrograms()
 	m_RoundedRectSdfTexturedProgramValid = false;
 	m_pProceduralRingProgram = new CGLSLProceduralRingProgram;
 	m_ProceduralRingProgramValid = false;
+	m_pProceduralEntityProgram = new CGLSLProceduralEntityProgram;
+	m_ProceduralEntityProgramValid = false;
 	m_pGaussianBlurProgram = new CGLSLGaussianBlurProgram;
 	m_GaussianBlurProgramValid = false;
 }
@@ -137,6 +139,24 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 	{
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
+		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
+		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/procedural_entities.vert", GL_VERTEX_SHADER);
+		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/procedural_entities.frag", GL_FRAGMENT_SHADER);
+		ShaderCompiler.ClearDefines();
+
+		const bool Linked = AttachProgramStages(*m_pProceduralEntityProgram, VertexShader, FragmentShader) && m_pProceduralEntityProgram->LinkProgram();
+		if(Linked)
+		{
+			UseProgram(m_pProceduralEntityProgram);
+			m_pProceduralEntityProgram->m_LocPos = m_pProceduralEntityProgram->GetUniformLoc("gPos");
+			m_pProceduralEntityProgram->m_LocParams = m_pProceduralEntityProgram->GetUniformLoc("gEntityParams[0]");
+			m_ProceduralEntityProgramValid = m_pProceduralEntityProgram->m_LocPos >= 0 && m_pProceduralEntityProgram->m_LocParams >= 0;
+		}
+		pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityProgramValid, std::memory_order_release);
+	}
+	{
+		CGLSL VertexShader;
+		CGLSL FragmentShader;
 		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/gaussian_blur.vert", GL_VERTEX_SHADER);
 		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/gaussian_blur.frag", GL_FRAGMENT_SHADER);
 
@@ -184,6 +204,9 @@ void CCommandProcessorFragment_OpenGL3_3::FreeQmPrograms()
 	delete m_pProceduralRingProgram;
 	m_pProceduralRingProgram = nullptr;
 	m_ProceduralRingProgramValid = false;
+	delete m_pProceduralEntityProgram;
+	m_pProceduralEntityProgram = nullptr;
+	m_ProceduralEntityProgramValid = false;
 	delete m_pGaussianBlurProgram;
 	m_pGaussianBlurProgram = nullptr;
 	m_GaussianBlurProgramValid = false;
@@ -283,6 +306,25 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CComman
 	UseProgram(m_pProceduralRingProgram);
 	SetState(pCommand->m_State, m_pProceduralRingProgram);
 	m_pProceduralRingProgram->SetUniformVec4(m_pProceduralRingProgram->m_LocParams, 1, (const float *)&pCommand->m_RingParams);
+	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
+	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+	{
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
+	}
+	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
+	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+}
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand)
+{
+	if(!m_ProceduralEntityProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pProceduralEntityProgram == nullptr)
+		return;
+
+	UseProgram(m_pProceduralEntityProgram);
+	SetState(pCommand->m_State, m_pProceduralEntityProgram);
+	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 13, (const float *)&pCommand->m_Params);
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
 	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)

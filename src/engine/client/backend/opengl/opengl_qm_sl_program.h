@@ -45,6 +45,17 @@ public:
 	int m_LocParams;
 };
 
+class CGLSLProceduralEntityProgram : public CGLSLTWProgram
+{
+public:
+	CGLSLProceduralEntityProgram() :
+		m_LocParams(-1)
+	{
+	}
+
+	int m_LocParams;
+};
+
 class CGLSLGaussianBlurProgram : public CGLSLTWProgram
 {
 public:

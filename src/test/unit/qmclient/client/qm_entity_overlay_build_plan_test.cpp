@@ -210,3 +210,62 @@ TEST(QmEntityProcedural, MaterialVariantsDifferentiateFreezeAndUnfreeze)
 		EXPECT_LT(Material.m_Phase.y, 1.0f);
 	}
 }
+
+TEST(QmEntityOverlayBuildPlan, CheckpointStateFollowsCurrentNumber)
+{
+	using EState = EQmEntityCheckpointState;
+	EXPECT_EQ(QmEntityCheckpointState(0, 5), EState::UNKNOWN);
+	EXPECT_EQ(QmEntityCheckpointState(5, 0), EState::UNKNOWN);
+	EXPECT_EQ(QmEntityCheckpointState(3, 5), EState::PASSED);
+	EXPECT_EQ(QmEntityCheckpointState(5, 5), EState::PASSED);
+	EXPECT_EQ(QmEntityCheckpointState(6, 5), EState::NEXT);
+	EXPECT_EQ(QmEntityCheckpointState(9, 5), EState::FUTURE);
+}
+
+TEST(QmEntityOverlayBuildPlan, CheckpointTintKeepsSemanticAlpha)
+{
+	const ColorRGBA Base(1.0f, 1.0f, 1.0f, 0.4f);
+	const ColorRGBA Next = QmEntityCheckpointTint(EQmEntityCheckpointState::NEXT, Base);
+	const ColorRGBA Passed = QmEntityCheckpointTint(EQmEntityCheckpointState::PASSED, Base, 1.0f);
+	const ColorRGBA Transition = QmEntityCheckpointTint(EQmEntityCheckpointState::PASSED, Base, 0.0f);
+	EXPECT_FLOAT_EQ(Next.a, Base.a);
+	EXPECT_LT(Passed.a, Base.a);
+	EXPECT_GT(Passed.g, Passed.r);
+	// 刚触发时仍是金色，400ms 内才转绿。
+	EXPECT_GT(Transition.r, Transition.g);
+}
+
+TEST(QmEntityOverlayBuildPlan, MapColorMixPreservesPaletteAlphaAndSemanticBrightness)
+{
+	const ColorRGBA Palette(0.84f, 0.27f, 0.27f, 0.23f);
+	const ColorRGBA Map(0.0f, 1.0f, 0.0f, 1.0f);
+	EXPECT_EQ(QmMixEntityMapColor(Palette, Map, 0).r, Palette.r);
+	const ColorRGBA Mixed = QmMixEntityMapColor(Palette, Map, 100);
+	EXPECT_FLOAT_EQ(Mixed.a, Palette.a);
+	EXPECT_LT(Mixed.r, 0.2f);
+	EXPECT_GT(Mixed.g, 0.3f);
+	EXPECT_LT(Mixed.g, 0.8f);
+	// 无效地图色必须原样回退。
+	const ColorRGBA Missing = QmMixEntityMapColor(Palette, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), 100);
+	EXPECT_EQ(Missing.r, Palette.r);
+}
+
+TEST(QmEntityProcedural, PackedCellBitsRoundTrip)
+{
+	const unsigned Packed = QmEntityPackCellBits(5, (int)CPlan::FINISH, true, true, 100);
+	EXPECT_EQ(Packed & 0xFu, 5u);
+	EXPECT_EQ((Packed >> 4) & 0x7u, (unsigned)CPlan::FINISH);
+	EXPECT_NE(Packed & (1u << 7), 0u);
+	EXPECT_NE(Packed & (1u << 8), 0u);
+	EXPECT_EQ((Packed >> 9) & 0x7Fu, 100u);
+}
+
+TEST(QmEntityProcedural, SevenSegmentDigitsCoverEverySegment)
+{
+	EXPECT_EQ(QmEntitySevenSegmentMask(0), 0x3Fu);
+	EXPECT_EQ(QmEntitySevenSegmentMask(8), 0x7Fu);
+	EXPECT_EQ(QmEntitySevenSegmentMask(-1), 0u);
+	EXPECT_EQ(QmEntitySevenSegmentMask(10), 0u);
+	for(int Digit = 0; Digit <= 9; ++Digit)
+		EXPECT_NE(QmEntitySevenSegmentMask(Digit), 0u);
+}

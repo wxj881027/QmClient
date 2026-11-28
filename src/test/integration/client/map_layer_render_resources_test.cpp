@@ -73,6 +73,7 @@ namespace
 		IGraphics::CTextureHandle Get(int) const override { return m_Image; }
 		int Num() const override { return 1; }
 		IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType) override { return {}; }
+		ColorRGBA GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory) const override { return ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f); }
 		IGraphics::CTextureHandle GetSpeedupArrow() override { return m_Arrow; }
 		IGraphics::CTextureHandle GetTuneColors() override { return {}; }
 		IGraphics::CTextureHandle GetOverlayBottom() override { return m_Bottom; }
