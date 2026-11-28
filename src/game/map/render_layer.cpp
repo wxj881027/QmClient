@@ -2336,12 +2336,13 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 	};
 
 	Graphics()->BlendNormal();
-	// 圆角填充用三角扇，三角形模式同时兼容 quad-as-triangle 后端。
-	Graphics()->TrianglesBegin();
+	// 纹理绑定必须在 begin 之前：Graphics 的绘制状态在 begin 后锁定。
 	if(Textured && Graphics()->IsTextureHandleAllocated(m_ProceduralTexture))
 		Graphics()->TextureSet(m_ProceduralTexture);
 	else
 		Graphics()->TextureClear();
+	// 圆角填充用三角扇，三角形模式同时兼容 quad-as-triangle 后端。
+	Graphics()->TrianglesBegin();
 
 	for(int Y = StartY; Y < EndY; ++Y)
 	{
