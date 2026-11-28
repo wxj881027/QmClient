@@ -1483,7 +1483,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const SScoreboardRowRenderDetail RowDetail = ResolveScoreboardRowRenderDetail();
 	const bool ShowClientBrand = RowDetail.m_ShowClientBrand && g_Config.m_QmClientShowBadge;
 	const float ClientBrandLength = ShowClientBrand ? maximum(TextRender()->TextWidth(FontSize, "Qm"), TextRender()->TextWidth(FontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
-	const float ClientBrandOffset = Scoreboard.x + 10.0f;
+	const float ClientBrandOffset = Scoreboard.x + QmScoreboardRowInsetX;
 	const float ScoreOffset = Scoreboard.x + 20.0f + ClientBrandLength;
 	// 0.6 服务器带毫秒完赛数据时，时间列要为「.000」留出宽度；
 	// 小数按 0.7 倍字号绘制，与 RenderTime 的排版一致。
@@ -1515,7 +1515,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const float CountryFlagSize = TeeSizeMod * 5.0f;
 	const float CountryLength = (LineHeight - Spacing - CountryFlagSize) * 2.0f;
 	constexpr float PingLength = 27.5f;
-	const float PingOffset = Scoreboard.x + Scoreboard.w - PingLength - 10.0f;
+	const float PingOffset = Scoreboard.x + Scoreboard.w - PingLength - QmScoreboardRowInsetX;
 	const float CountryOffset = RowDetail.m_ShowCountry ? PingOffset - CountryLength : PingOffset;
 	float NameLength = RowDetail.m_ShowClan ? (LowScoreboardWidth ? 90.0f : 150.0f) - TeeLength : maximum(0.0f, PingOffset - NameOffset - 5.0f);
 	if(RowDetail.m_ShowClan)
@@ -2703,7 +2703,7 @@ void CScoreboard::OnRender()
 		SScoreboardEntryAlphaScope EntryAlpha(m_AnimContentAlpha,
 			ScoreboardTextEntryFade(m_TextEntryElapsedSec, SCOREBOARD_TEXT_ENTRY_FOOTER_INDEX, g_Config.m_QmUiMotionLevel, NumPlayers));
 		RenderSoundMuteBar(ScoreboardContent);
-		m_MediaControls.Render(*Ui(), *TextRender(), GameClient()->m_Tooltips, GameClient()->m_SystemMediaControls, ScoreboardContent,
+		m_MediaControls.Render(*Ui(), *TextRender(), GameClient()->m_Tooltips, GameClient()->m_SystemMediaControls, Scoreboard,
 			ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha, ScoreboardUiColorSurface(m_AnimContentAlpha));
 
 		CUIRect Spectators = {ScoreboardContent.x, ScoreboardContent.y + ScoreboardContent.h + 5.0f, ScoreboardContent.w, 100.0f};

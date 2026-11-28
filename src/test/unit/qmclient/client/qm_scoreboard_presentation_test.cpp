@@ -58,12 +58,16 @@ TEST(QmScoreboardPresentation, BottomPaddingIsReservedOnlyWhenColumnEndsWithATea
 	EXPECT_LE(Height + Padding, 400.001f);
 }
 
-TEST(QmScoreboardPresentation, SelectedTeamRowClearsTheBandCorners)
+TEST(QmScoreboardPresentation, SelectedTeamRowKeepsTrailingPingClearOfTheCapsule)
 {
-	const CUIRect Row{10.0f, 20.0f, 240.0f, 20.0f};
+	// 默认密度行高 30、右侧延迟内边距 10：胶囊不能按圆角半径整体内收，
+	// 否则延迟数字会落到胶囊右端半圆弧之外。
+	const CUIRect Row{10.0f, 20.0f, 240.0f, 30.0f};
 	const auto Highlight = QmScoreboardSelectedRowRect(Row, true);
-	EXPECT_GE(Highlight.x, Row.x + 10.0f);
-	EXPECT_LE(Highlight.x + Highlight.w, Row.x + Row.w - 10.0f);
+	const float RightInset = Row.x + Row.w - (Highlight.x + Highlight.w);
+	EXPECT_GT(RightInset, 0.0f);
+	EXPECT_LT(RightInset, QmScoreboardRowInsetX);
+	EXPECT_GE(QmScoreboardRowInsetX - RightInset, ui_token::dropdown::ENTRY_INSET_X_MIN);
 	EXPECT_FLOAT_EQ(Highlight.y, Row.y);
 	EXPECT_FLOAT_EQ(Highlight.h, Row.h);
 	EXPECT_FLOAT_EQ(QmScoreboardSelectedRowRect(Row, false).w, Row.w);
