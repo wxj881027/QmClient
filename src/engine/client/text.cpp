@@ -2893,6 +2893,32 @@ public:
 		return vec2(0.0f, 0.0f);
 	}
 
+	bool RasterizeGlyphSdf(int Codepoint, int FontSize, unsigned char *pPixels, int CellSize, ivec2 &BitmapSize)
+	{
+#if FREETYPE_MAJOR > 2 || (FREETYPE_MAJOR == 2 && FREETYPE_MINOR >= 11)
+		FT_Face pFace = nullptr;
+		const FT_UInt Glyph = GetCharGlyph(Codepoint, &pFace, false);
+		if(!pPixels || CellSize <= 0 || Glyph == 0 || !EnsureFacePixelSize(pFace, FontSize) ||
+			FT_Load_Glyph(pFace, Glyph, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING) ||
+			FT_Render_Glyph(pFace->glyph, FT_RENDER_MODE_SDF))
+			return false;
+		const FT_Bitmap &Bitmap = pFace->glyph->bitmap;
+		const size_t Pitch = Bitmap.pitch < 0 ? static_cast<size_t>(-static_cast<int64_t>(Bitmap.pitch)) : Bitmap.pitch;
+		if(Bitmap.pixel_mode != FT_PIXEL_MODE_GRAY || !Bitmap.buffer || Bitmap.width == 0 || Bitmap.rows == 0 ||
+			Bitmap.width >= static_cast<unsigned>(CellSize) || Bitmap.rows >= static_cast<unsigned>(CellSize) || Pitch < Bitmap.width)
+			return false;
+		for(unsigned Row = 0; Row < Bitmap.rows; ++Row)
+		{
+			const size_t SourceRow = Bitmap.pitch < 0 ? Bitmap.rows - 1 - Row : Row;
+			mem_copy(pPixels + static_cast<size_t>(Row) * CellSize, Bitmap.buffer + SourceRow * Pitch, Bitmap.width);
+		}
+		BitmapSize = ivec2(Bitmap.width, Bitmap.rows);
+		return true;
+#else
+		return false;
+#endif
+	}
+
 	void UploadEntityLayerText(const CImageInfo &TextImage, int TexSubWidth, int TexSubHeight, const char *pText, int Length, float x, float y, int FontSize)
 	{
 		if(FontSize < 1 || pText == nullptr || Length <= 0 || TextImage.m_pData == nullptr ||
@@ -4064,6 +4090,11 @@ class CTextRender : public IEngineTextRender
 	uint64_t GlyphAtlasRevision() const override
 	{
 		return m_pGlyphMap != nullptr ? m_pGlyphMap->GlyphAtlasRevision() : 0;
+	}
+
+	bool RasterizeGlyphSdf(int Codepoint, int FontSize, unsigned char *pPixels, int CellSize, ivec2 &BitmapSize) override
+	{
+		return m_pGlyphMap && m_pGlyphMap->RasterizeGlyphSdf(Codepoint, FontSize, pPixels, CellSize, BitmapSize);
 	}
 
 	unsigned GetRenderFlags() const override

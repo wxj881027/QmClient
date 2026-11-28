@@ -264,7 +264,8 @@ void COutlines::OnRender()
 				continue;
 			}
 			// 程序化样式由实体层自己画区域描边，这里跳过同类轮廓避免双线。
-			if(QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)))
+			if(QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)) ||
+				(Type == OUTLINE_TELE && g_Config.m_ClOverlayEntities && QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle)))
 				continue;
 			const COutlineConfig &Config = aConfigs[Type];
 			const ColorRGBA &OutlineColor = aColors[Type];

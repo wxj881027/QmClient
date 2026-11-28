@@ -9,6 +9,8 @@
 #include <test/support/qm_test_engine.h>
 #include <test/test.h>
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <new>
 
@@ -127,6 +129,25 @@ TEST_F(QmTextInitialization, RejectedInitializationCanRetryAndLoadFonts)
 	ASSERT_TRUE(m_pText->LoadFonts());
 	EXPECT_GT(m_pText->CalculateTextWidth("A", 1, 0, 16), 0);
 	EXPECT_EQ(m_Graphics.m_LiveTextures, 2);
+}
+
+TEST_F(QmTextInitialization, EntityGlyphRasterizesSignedDistancesFromLoadedFont)
+{
+	ASSERT_TRUE(m_pText->Init());
+	ASSERT_TRUE(m_pText->LoadFonts());
+	constexpr int CellSize = 64;
+	std::array<unsigned char, CellSize * CellSize> aPixels{};
+	ivec2 Size;
+	const bool Rasterized = m_pText->RasterizeGlyphSdf('8', 40, aPixels.data(), CellSize, Size);
+#if !defined(CONF_FAMILY_WINDOWS)
+	if(!Rasterized)
+		GTEST_SKIP() << "FreeType SDF renderer unavailable";
+#endif
+	ASSERT_TRUE(Rasterized);
+	EXPECT_GT(Size.x, 16);
+	EXPECT_GT(Size.y, 16);
+	EXPECT_GT(*std::max_element(aPixels.begin(), aPixels.end()), 128);
+	EXPECT_TRUE(std::any_of(aPixels.begin(), aPixels.end(), [](unsigned char Pixel) { return Pixel > 0 && Pixel < 128; }));
 }
 
 TEST_F(QmTextInitialization, UploadExceptionBecomesAnInitializationFailure)

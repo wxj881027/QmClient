@@ -198,6 +198,7 @@ protected:
 	T *GetData() const;
 
 	virtual ColorRGBA GetRenderColor(const CRenderLayerParams &Params) const;
+	virtual bool RenderTileLayerProcedural(const CRenderLayerParams &Params) { return false; }
 	virtual bool InitTileData();
 	virtual void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const;
 	IGraphics::CTextureHandle GetTexture() const override { return m_TextureHandle; }
@@ -465,15 +466,24 @@ public:
 
 protected:
 	bool InitTileData() override;
+	bool RenderTileLayerProcedural(const CRenderLayerParams &Params) override;
 	void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 	void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 	void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const override;
 
 private:
+	static constexpr char TELE_GLYPHS[] = "0123456789!CHINOPTUW";
+	static constexpr int TELE_GLYPH_CELL = 64;
+	static constexpr int TELE_GLYPH_COLUMNS = 8;
+	bool PrepareGlyphSdf();
+	bool DrawGlyphSdfLabel(const char *pLabel, vec2 Center, float FontSize, float PixelSize, ColorRGBA Color);
+	std::array<ivec2, sizeof(TELE_GLYPHS) - 1> m_aGlyphSizes{};
+	IGraphics::CTextureHandle m_GlyphSdf;
+	std::optional<uint64_t> m_GlyphSdfRevision;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointTiles;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTeleNumbers;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointNumbers;
-	CTeleTile *m_pTeleTiles;
+	CTeleTile *m_pTeleTiles = nullptr;
 	int m_LastCheckpoint = 0;
 	float m_CheckpointChangeTime = 0.0f;
 	bool m_CheckpointInitialized = false;

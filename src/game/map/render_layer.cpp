@@ -11,6 +11,7 @@
 #include <engine/map.h>
 #include <engine/shared/config.h>
 #include <engine/storage.h>
+#include <engine/textrender.h>
 
 #include <game/localization.h>
 #include <game/map/map_render_items.h>
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <new>
@@ -611,15 +613,14 @@ ColorRGBA CRenderLayerTile::GetRenderColor(const CRenderLayerParams &Params) con
 
 void CRenderLayerTile::Render(const CRenderLayerParams &Params)
 {
-	UseTexture(GetTexture());
-	ColorRGBA Color = GetRenderColor(Params);
-	if(Graphics()->IsTileBufferingEnabled() && m_TileAndQuadBuffering)
+	if(!RenderTileLayerProcedural(Params))
 	{
-		RenderTileLayerWithTileBuffer(Color, Params);
-	}
-	else
-	{
-		RenderTileLayerNoTileBuffer(Color, Params);
+		UseTexture(GetTexture());
+		const ColorRGBA Color = GetRenderColor(Params);
+		if(Graphics()->IsTileBufferingEnabled() && m_TileAndQuadBuffering)
+			RenderTileLayerWithTileBuffer(Color, Params);
+		else
+			RenderTileLayerNoTileBuffer(Color, Params);
 	}
 
 	if(Params.m_DebugRenderTileClips && m_LayerClip.has_value())
@@ -3415,6 +3416,9 @@ bool CRenderLayerEntityTele::InitTileData()
 void CRenderLayerEntityTele::Unload()
 {
 	CRenderLayerTile::Unload();
+	if(m_GlyphSdf.IsValid())
+		Graphics()->UnloadTexture(&m_GlyphSdf);
+	m_GlyphSdfRevision.reset();
 	if(m_VisualTeleNumbers.has_value())
 	{
 		m_VisualTeleNumbers->Unload();
@@ -3432,13 +3436,123 @@ void CRenderLayerEntityTele::Unload()
 	}
 }
 
-void CRenderLayerEntityTele::RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params)
+bool CRenderLayerEntityTele::PrepareGlyphSdf()
 {
-	(void)Color;
+	const uint64_t Revision = TextRender()->GlyphAtlasRevision();
+	if(m_GlyphSdfRevision == Revision)
+	{
+		if(!m_GlyphSdf.IsValid() || m_GlyphSdf.IsNullTexture())
+			return false;
+		if(Graphics()->IsTextureHandleAllocated(m_GlyphSdf))
+			return true;
+	}
+	if(m_GlyphSdf.IsValid())
+		Graphics()->UnloadTexture(&m_GlyphSdf);
+	m_GlyphSdfRevision = Revision;
+
+	constexpr int AtlasSize = TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL;
+	static_assert(sizeof(TELE_GLYPHS) - 1 <= TELE_GLYPH_COLUMNS * TELE_GLYPH_COLUMNS);
+	CImageInfo Image;
+	Image.m_Width = AtlasSize;
+	Image.m_Height = AtlasSize;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = static_cast<uint8_t *>(calloc(AtlasSize * AtlasSize, 4));
+	if(!Image.m_pData)
+		return false;
+
+	for(size_t Index = 0; Index < m_aGlyphSizes.size(); ++Index)
+	{
+		std::array<unsigned char, TELE_GLYPH_CELL * TELE_GLYPH_CELL> aPixels{};
+		ivec2 Size;
+		if(!TextRender()->RasterizeGlyphSdf(TELE_GLYPHS[Index], 40, aPixels.data(), TELE_GLYPH_CELL, Size))
+		{
+			Image.Free();
+			return false;
+		}
+		m_aGlyphSizes[Index] = Size;
+		const size_t Offset = Index / TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL * AtlasSize + Index % TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL;
+		for(int Row = 0; Row < Size.y; ++Row)
+			for(int Column = 0; Column < Size.x; ++Column)
+				Image.m_pData[(Offset + Row * AtlasSize + Column) * 4] = aPixels[Row * TELE_GLYPH_CELL + Column];
+	}
+	m_GlyphSdf = Graphics()->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "tele-glyph-sdf");
+	return m_GlyphSdf.IsValid() && !m_GlyphSdf.IsNullTexture();
+}
+
+bool CRenderLayerEntityTele::DrawGlyphSdfLabel(const char *pLabel, vec2 Center, float FontSize, float PixelSize, ColorRGBA Color)
+{
+	constexpr float Spread = 8.0f;
+	constexpr float Gap = 3.0f;
+	constexpr float SpaceWidth = 10.0f;
+	constexpr float AtlasSize = TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL;
+	float Width = 0.0f;
+	for(const char *pChar = pLabel; *pChar; ++pChar)
+	{
+		if(*pChar == ' ')
+		{
+			Width += SpaceWidth;
+			continue;
+		}
+		const char *pGlyph = std::strchr(TELE_GLYPHS, *pChar);
+		if(!pGlyph)
+			return false;
+		Width += m_aGlyphSizes[pGlyph - TELE_GLYPHS].x - Spread * 2.0f + Gap;
+	}
+	Width -= Gap;
+	if(Width <= 0.0f)
+		return false;
+	const float Scale = std::min(FontSize / 40.0f, 26.0f / Width);
+	float Left = Center.x - Width * Scale * 0.5f;
+	Graphics()->TextureSet(m_GlyphSdf);
+	for(const char *pChar = pLabel; *pChar; ++pChar)
+	{
+		if(*pChar == ' ')
+		{
+			Left += SpaceWidth * Scale;
+			continue;
+		}
+		const size_t Index = std::strchr(TELE_GLYPHS, *pChar) - TELE_GLYPHS;
+		const ivec2 Size = m_aGlyphSizes[Index];
+		const float U = (Index % TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL + Size.x * 0.5f) / AtlasSize;
+		const float V = (Index / TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL + Size.y * 0.5f) / AtlasSize;
+		const float GlyphWidth = Size.x * Scale;
+		const float GlyphHeight = Size.y * Scale;
+		IGraphics::SRoundedRectSdfParams Glyph;
+		Glyph.m_Rect = vec4(Left - Spread * Scale, Center.y - GlyphHeight * 0.5f, GlyphWidth, GlyphHeight);
+		Glyph.m_FillColor = vec4(Color.r, Color.g, Color.b, Color.a);
+		Glyph.m_Params.y = PixelSize;
+		Glyph.m_TextureParams0 = vec4(2.0f, 1.0f / (AtlasSize * Scale), 1.0f / (AtlasSize * Scale), U);
+		Glyph.m_TextureParams1 = vec4(V, 1.0f, 2.0f * Spread / AtlasSize, 0.0f);
+		Graphics()->RenderRoundedRectSdf(Glyph);
+		Left += (Size.x - Spread * 2.0f + Gap) * Scale;
+	}
+	Graphics()->TextureClear();
+	return true;
+}
+
+bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams &Params)
+{
+	if(!QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle))
+		return false;
+	if(m_pTeleTiles == nullptr)
+		return true;
+
 	const float TeleAlpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayTeleAlpha);
-	const ColorRGBA TeleColor(1.0f, 1.0f, 1.0f, TeleAlpha);
 	const float CheckpointAlpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayTeleCheckpointAlpha);
-	const ColorRGBA CheckpointColor(1.0f, 1.0f, 1.0f, CheckpointAlpha);
+	if(TeleAlpha <= 0.0f && CheckpointAlpha <= 0.0f)
+		return true;
+
+	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+	const auto Range = MapRenderScreen::TileRange(ScreenX0, ScreenY0, ScreenX1, ScreenY1, 32.0f, MapRenderScreen::ETileRangeMode::IMMEDIATE);
+	if(!Range)
+		return true;
+	const int Width = m_pLayerTilemap->m_Width;
+	const int StartX = std::max(Range->m_X0, 0);
+	const int StartY = std::max(Range->m_Y0, 0);
+	const int EndX = std::min(Range->m_X1, Width);
+	const int EndY = std::min(Range->m_Y1, m_pLayerTilemap->m_Height);
+
 	if(!m_CheckpointInitialized)
 	{
 		m_CheckpointInitialized = true;
@@ -3451,67 +3565,148 @@ void CRenderLayerEntityTele::RenderTileLayerWithTileBuffer(const ColorRGBA &Colo
 		m_CheckpointChangeTime = Params.m_EntityTime;
 	}
 	const float PassedTransition = std::clamp((Params.m_EntityTime - m_CheckpointChangeTime) / 0.4f, 0.0f, 1.0f);
-	const bool SdfDigits = QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle) && Params.m_RenderText && Graphics()->HasProceduralEntityBatch() && m_pTeleTiles != nullptr;
+	const bool CustomOutline = g_Config.m_QmOutline && g_Config.m_QmOutlineTele;
+	const ColorRGBA OutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmOutlineColorTele));
+	const float OutlineOpacity = std::clamp(g_Config.m_QmOutlineAlpha / 100.0f, 0.0f, 1.0f);
+	const float OutlineWidth = CustomOutline ? std::clamp((float)g_Config.m_QmOutlineWidthTele, 1.0f, 16.0f) : 2.0f;
+	const bool Sdf = Graphics()->HasRoundedRectSdf();
+	const float PixelSize = (ScreenX1 - ScreenX0) / std::max(Graphics()->ScreenWidth(), 1);
+	auto *pTextRender = TextRender();
+	const int TextOverlayLimit = std::max(g_Config.m_GfxTextOverlay, 1);
+	const bool DrawLabels = pTextRender != nullptr && (ScreenX1 - ScreenX0) / 32.0f <= Graphics()->ScreenWidth() / TextOverlayLimit &&
+				(ScreenY1 - ScreenY0) / 32.0f <= Graphics()->ScreenHeight() / TextOverlayLimit;
+	const bool GlyphSdf = DrawLabels && Sdf && Graphics()->HasRoundedRectSdfTexture() && PrepareGlyphSdf();
+	const ColorRGBA PreviousTextColor = DrawLabels ? pTextRender->GetTextColor() : ColorRGBA();
+	const ColorRGBA PreviousOutlineColor = DrawLabels ? pTextRender->GetTextOutlineColor() : ColorRGBA();
+	Graphics()->TextureClear();
+	Graphics()->BlendNormal();
 
+	for(int Y = StartY; Y < EndY; ++Y)
+	{
+		for(int X = StartX; X < EndX; ++X)
+		{
+			const CTeleTile &Tile = m_pTeleTiles[(size_t)Y * Width + X];
+			const char *pMark;
+			unsigned AccentRgb;
+			switch(Tile.m_Type)
+			{
+			case TILE_TELEIN:
+				pMark = "IN";
+				AccentRgb = 0x66D5F4;
+				break;
+			case TILE_TELEINEVIL:
+				pMark = "IN!";
+				AccentRgb = 0xFF9385;
+				break;
+			case TILE_TELEOUT:
+				pMark = "OUT";
+				AccentRgb = 0x84E3A8;
+				break;
+			case TILE_TELEINWEAPON:
+				pMark = "W";
+				AccentRgb = 0xFFD47D;
+				break;
+			case TILE_TELEINHOOK:
+				pMark = "H";
+				AccentRgb = 0xA6AAFF;
+				break;
+			case TILE_TELECHECK:
+				pMark = "CP";
+				AccentRgb = 0xFFCE7D;
+				break;
+			case TILE_TELECHECKOUT:
+				pMark = "CP OUT";
+				AccentRgb = 0x87E5B1;
+				break;
+			case TILE_TELECHECKIN:
+				pMark = "CP IN";
+				AccentRgb = 0x86BFFF;
+				break;
+			case TILE_TELECHECKINEVIL:
+				pMark = "CP IN!";
+				AccentRgb = 0xFFA465;
+				break;
+			default: continue;
+			}
+			const bool NumberedCheckpoint = IsTeleCheckpointAlphaTile(Tile.m_Type);
+			const bool Checkpoint = NumberedCheckpoint || Tile.m_Type == TILE_TELECHECKIN || Tile.m_Type == TILE_TELECHECKINEVIL;
+			const float Alpha = Checkpoint ? CheckpointAlpha : TeleAlpha;
+			if(Alpha <= 0.0f)
+				continue;
+			ColorRGBA Accent(AccentRgb, false);
+			Accent.a = Alpha;
+			if(NumberedCheckpoint && g_Config.m_QmEntityCheckpointLink)
+			{
+				const auto State = QmEntityCheckpointState(Tile.m_Number, Params.m_EntityCheckpoint);
+				Accent = QmEntityCheckpointTint(State, Accent, Tile.m_Number == m_LastCheckpoint ? PassedTransition : 1.0f);
+			}
+			const ColorRGBA Fill(Accent.r * 0.28f, Accent.g * 0.28f, Accent.b * 0.28f, Alpha * 0.78f);
+			ColorRGBA Border = CustomOutline ? OutlineColor : Accent;
+			Border.a = Accent.a * (CustomOutline ? OutlineOpacity : 0.95f);
+			const float Left = X * 32.0f;
+			const float Top = Y * 32.0f;
+			constexpr float Radius = 6.0f;
+			if(Sdf)
+			{
+				IGraphics::SRoundedRectSdfParams Rect;
+				Rect.m_Rect = vec4(Left, Top, 32.0f, 32.0f);
+				Rect.m_CornerRadii = vec4(Radius, Radius, Radius, Radius);
+				Rect.m_FillColor = vec4(Fill.r, Fill.g, Fill.b, Fill.a);
+				Rect.m_BorderColor = vec4(Border.r, Border.g, Border.b, Border.a);
+				Rect.m_Params = vec4(Border.a > 0.0f ? OutlineWidth : 0.0f, PixelSize, PixelSize * 2.0f, 0.0f);
+				Graphics()->RenderRoundedRectSdf(Rect);
+			}
+			else
+			{
+				Graphics()->DrawRect(Left, Top, 32.0f, 32.0f, Fill, IGraphics::CORNER_ALL, Radius);
+				if(Border.a > 0.0f)
+				{
+					Graphics()->QuadsBegin();
+					QmEntityDrawCellOutline(Graphics(), Left, Top, true, true, true, true, 15, 15, 0, OutlineWidth, 0.0f, 0.0f, Border);
+					Graphics()->QuadsEnd();
+				}
+			}
+			if(!DrawLabels)
+				continue;
+			const bool ShowNumber = Params.m_RenderText && Tile.m_Number != 0 && IsTeleTileNumberUsedAny(Tile.m_Type);
+			auto DrawLabel = [&](const char *pLabel, float CenterY, float FontSize, ColorRGBA TextColor) {
+				if(GlyphSdf && DrawGlyphSdfLabel(pLabel, vec2(Left + 16.0f, Top + CenterY), FontSize, PixelSize, TextColor))
+					return;
+				const float TextWidth = pTextRender->TextWidth(FontSize, pLabel);
+				const float Fit = TextWidth > 0.0f ? std::min(1.0f, 26.0f / TextWidth) : 1.0f;
+				pTextRender->TextColor(TextColor);
+				pTextRender->TextOutlineColor(ColorRGBA(0.0f, 0.0f, 0.0f, Alpha * 0.65f));
+				pTextRender->Text(Left + 16.0f - TextWidth * Fit * 0.5f, Top + CenterY - FontSize * Fit * 0.5f, FontSize * Fit, pLabel);
+			};
+			DrawLabel(pMark, ShowNumber ? 9.0f : 16.0f, 9.0f, Accent);
+			if(ShowNumber)
+			{
+				char aNumber[4];
+				str_format(aNumber, sizeof(aNumber), "%u", (unsigned)Tile.m_Number);
+				DrawLabel(aNumber, 21.0f, 15.0f, ColorRGBA(1.0f, 1.0f, 1.0f, Alpha));
+			}
+		}
+	}
+	if(DrawLabels)
+	{
+		pTextRender->TextColor(PreviousTextColor);
+		pTextRender->TextOutlineColor(PreviousOutlineColor);
+	}
+	return true;
+}
+
+void CRenderLayerEntityTele::RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params)
+{
+	(void)Color;
+	const float TeleAlpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayTeleAlpha);
+	const ColorRGBA TeleColor(1.0f, 1.0f, 1.0f, TeleAlpha);
+	const float CheckpointAlpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayTeleCheckpointAlpha);
+	const ColorRGBA CheckpointColor(1.0f, 1.0f, 1.0f, CheckpointAlpha);
 	if(TeleAlpha > 0.0f)
 		RenderTileLayer(TeleColor, Params);
 	if(CheckpointAlpha > 0.0f && m_VisualCheckpointTiles.has_value())
 		RenderTileLayer(CheckpointColor, Params, &QmCheckedOptional(m_VisualCheckpointTiles));
-	if(SdfDigits)
-	{
-		SQmEntityBatchPalette Palette;
-		Palette.m_aDigits[0] = ColorRGBA(1.0f, 1.0f, 1.0f, TeleAlpha);
-		if(g_Config.m_QmEntityCheckpointLink)
-		{
-			Palette.m_aDigits[1] = QmEntityCheckpointTint(EQmEntityCheckpointState::NEXT, ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha), 1.0f);
-			Palette.m_aDigits[2] = QmEntityCheckpointTint(EQmEntityCheckpointState::PASSED, ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha), PassedTransition);
-			Palette.m_aDigits[3] = QmEntityCheckpointTint(EQmEntityCheckpointState::FUTURE, ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha), 1.0f);
-		}
-		else
-		{
-			Palette.m_aDigits[1] = ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha);
-			Palette.m_aDigits[2] = ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha);
-			Palette.m_aDigits[3] = ColorRGBA(1.0f, 1.0f, 1.0f, CheckpointAlpha);
-		}
-
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		const auto Range = MapRenderScreen::TileRange(ScreenX0, ScreenY0, ScreenX1, ScreenY1, 32.0f, MapRenderScreen::ETileRangeMode::IMMEDIATE);
-		if(Range)
-		{
-			const int Width = m_pLayerTilemap->m_Width;
-			const int Height = m_pLayerTilemap->m_Height;
-			const int StartX = std::max(Range->m_X0, 0);
-			const int StartY = std::max(Range->m_Y0, 0);
-			const int EndX = std::min(Range->m_X1, Width);
-			const int EndY = std::min(Range->m_Y1, Height);
-			for(int Y = StartY; Y < EndY; ++Y)
-			{
-				for(int X = StartX; X < EndX; ++X)
-				{
-					const CTeleTile &Tile = m_pTeleTiles[(size_t)Y * Width + X];
-					if(!IsValidTeleTile(Tile.m_Type) || !IsTeleTileNumberUsedAny(Tile.m_Type) || Tile.m_Number <= 0)
-						continue;
-					int Variant = 0;
-					if(IsTeleCheckpointAlphaTile(Tile.m_Type))
-					{
-						const EQmEntityCheckpointState State = QmEntityCheckpointState(Tile.m_Number, Params.m_EntityCheckpoint);
-						if(State == EQmEntityCheckpointState::NEXT)
-							Variant = 1;
-						else if(State == EQmEntityCheckpointState::PASSED)
-							Variant = 2;
-						else if(State == EQmEntityCheckpointState::FUTURE)
-							Variant = 3;
-					}
-					if(Palette.m_aDigits[Variant].a <= 0.0f)
-						continue;
-					RenderSdfDigits(Tile.m_Number, X * 32.0f + 16.0f, Y * 32.0f + 16.0f, 18.0f, Variant, Params);
-				}
-			}
-		}
-		FlushProceduralEntityBatch(Params, Palette);
-	}
-	else if(Params.m_RenderText && BindTileNumberTexture(*Graphics(), m_pMapImages->GetOverlayCenter()))
+	if(Params.m_RenderText && BindTileNumberTexture(*Graphics(), m_pMapImages->GetOverlayCenter()))
 	{
 		if(TeleAlpha > 0.0f && m_VisualTeleNumbers.has_value())
 			RenderTileLayer(TeleColor, Params, &QmCheckedOptional(m_VisualTeleNumbers));
