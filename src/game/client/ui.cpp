@@ -2835,6 +2835,7 @@ int CUi::DoButton_Menu(CUIElement &UIElement, const CButtonContainer *pId, const
 	SurfaceOptions.m_Enabled = Props.m_Enabled && Props.m_Checked >= 0;
 	SurfaceOptions.m_Selected = Props.m_Checked > 0;
 	SurfaceOptions.m_Corners = Props.m_Corners;
+	SurfaceOptions.m_CornerRadiusScale = Props.m_CornerRadiusScale;
 	SurfaceOptions.m_Radius = Props.m_Rounding;
 	SurfaceOptions.m_Color = Props.m_Color;
 	const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(this), pId, *pRect, SurfaceOptions);
@@ -3075,7 +3076,7 @@ int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pTex
 	else
 		DoLabel(&EntryLabel, pText, Size, Align);
 
-	return Enabled ? DoButtonLogic(pButtonContainer, 0, pRect, BUTTONFLAG_LEFT) : 0;
+	return Enabled && pButtonContainer != nullptr ? DoButtonLogic(pButtonContainer, 0, pRect, BUTTONFLAG_LEFT) : 0;
 }
 
 int64_t CUi::DoValueSelector(const void *pId, const CUIRect *pRect, const char *pLabel, int64_t Current, int64_t Min, int64_t Max, const SValueSelectorProperties &Props)

@@ -577,6 +577,38 @@ TEST_F(QmUiBlurGraphics, LogicalCloseStopsContentCallbacksWhileExitRemainsVisibl
 	EXPECT_FALSE(m_Ui.IsPopupVisible(&Id));
 }
 
+TEST_F(QmUiBlurGraphics, ClosingPopupGroupKeepsAnchoredDrawerVisibleWithoutCallingContent)
+{
+	CScopedQmFullMotion FullMotion;
+	g_Config.m_QmGaussianBlur = 0;
+	SPopupMenuId Id;
+	int Calls = 0;
+	SPopupMenuProperties Props;
+	Props.m_Animate = true;
+	Props.m_AutoReposition = false;
+	Props.m_HasAnchorSurface = true;
+	Props.m_AnchorSurface = {20, 10, 100, 20};
+	m_Ui.DoPopupMenu(&Id, 20, 30, 100, 60, &Calls, [](void *pContext, CUIRect, bool) {
+		++*static_cast<int *>(pContext);
+		return CUi::POPUP_KEEP_OPEN; }, Props);
+	m_Ui.RenderPopupMenus();
+	for(int Frame = 0; Frame < 20; ++Frame)
+		m_Client.AdvanceFrame();
+	m_Ui.RenderPopupMenus();
+	ASSERT_GT(Calls, 0);
+	const int CallsBeforeClose = Calls;
+	m_Ui.ClosePopupMenus(true, true);
+	EXPECT_FALSE(m_Ui.IsPopupOpen(&Id));
+	EXPECT_TRUE(m_Ui.IsPopupVisible(&Id));
+	for(int Frame = 0; Frame < 20; ++Frame)
+	{
+		m_Client.AdvanceFrame();
+		m_Ui.RenderPopupMenus();
+	}
+	EXPECT_EQ(Calls, CallsBeforeClose);
+	EXPECT_FALSE(m_Ui.IsPopupVisible(&Id));
+}
+
 TEST_F(QmUiBlurGraphics, CenteredAnimatedPanelKeepsContentSizeAcrossEntranceFrames)
 {
 	struct SProbe

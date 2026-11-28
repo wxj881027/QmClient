@@ -69,6 +69,7 @@ struct SRoundedSurfaceParams
 	float m_ShapeExpand = 0.0f;
 	// 连续缩放的表面保留小数几何；抗锯齿仍使用真实物理像素大小。
 	bool m_AlignToPixel = true;
+	vec4 m_CornerRadiusScale{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 struct SRoundedSurfacePlan
@@ -78,6 +79,8 @@ struct SRoundedSurfacePlan
 	float m_BorderWidth = 0.0f;
 	float m_PixelSize = 0.0001f;
 	vec4 m_CornerRadii{};
+	vec4 m_CornerRadiusScale{1.0f, 1.0f, 1.0f, 1.0f};
+	float m_CornerRadiusOffset = 0.0f;
 	// 形状外扩：m_Rect 已经按它向外放大，着色器再用同一个值把形状本身外扩。
 	float m_Expand = 0.0f;
 	bool m_UseSdf = false;
@@ -126,7 +129,8 @@ inline SRoundedSurfacePlan ResolveRoundedSurfacePlan(const CUIRect &Rect, const 
 		Plan.m_Rect.w += Plan.m_Expand * 2.0f;
 		Plan.m_Rect.h += Plan.m_Expand * 2.0f;
 	}
-	Plan.m_CornerRadii = ResolveRoundedSurfaceCornerRadii(Plan.m_Radius, ResolveRoundedSurfaceCorners(Params.m_Radius, Params.m_Corners));
+	Plan.m_CornerRadiusScale = Params.m_CornerRadiusScale;
+	Plan.m_CornerRadii = ResolveRoundedSurfaceCornerRadii(Plan.m_Radius, ResolveRoundedSurfaceCorners(Params.m_Radius, Params.m_Corners)) * Plan.m_CornerRadiusScale;
 	Plan.m_UseSdf = HasSdf && Plan.m_Rect.w > 0.0f && Plan.m_Rect.h > 0.0f;
 	return Plan;
 }
@@ -141,13 +145,16 @@ inline std::array<vec2, ROUNDED_SURFACE_OUTLINE_POINTS> ResolveRoundedSurfaceOut
 	int Curve, float Smoothing, float Seam)
 {
 	std::array<vec2, ROUNDED_SURFACE_OUTLINE_POINTS> aOutline{};
-	const SRoundedCornerShape Shape = ResolveRoundedCornerShape(
-		Plan.m_Radius, Plan.m_Rect.w, Plan.m_Rect.h, Smoothing, Curve, Seam);
+	const float aScales[] = {Plan.m_CornerRadiusScale.x, Plan.m_CornerRadiusScale.y, Plan.m_CornerRadiusScale.z, Plan.m_CornerRadiusScale.w};
 	const int aCornerFlags[] = {IGraphics::CORNER_TL, IGraphics::CORNER_TR, IGraphics::CORNER_BR, IGraphics::CORNER_BL};
 	for(int Corner = 0; Corner < 4; ++Corner)
 	{
 		const bool Right = Corner == 1 || Corner == 2;
 		const bool Bottom = Corner >= 2;
+		const float ScaledRadius = Plan.m_Radius * aScales[Corner];
+		const SRoundedCornerShape Shape = ResolveRoundedCornerShape(
+			aScales[Corner] > 0.0f ? std::max(0.0f, ScaledRadius + Plan.m_CornerRadiusOffset) : 0.0f,
+			Plan.m_Rect.w, Plan.m_Rect.h, Smoothing, Curve, Seam);
 		const float Radius = Corners & aCornerFlags[Corner] ? Shape.m_Radius : 0.0f;
 		const vec2 Center(Plan.m_Rect.x + (Right ? Plan.m_Rect.w - Radius : Radius),
 			Plan.m_Rect.y + (Bottom ? Plan.m_Rect.h - Radius : Radius));
@@ -178,7 +185,7 @@ inline std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> Reso
 	InnerPlan.m_Rect.y += Plan.m_BorderWidth;
 	InnerPlan.m_Rect.w = std::max(0.0f, Plan.m_Rect.w - 2.0f * Plan.m_BorderWidth);
 	InnerPlan.m_Rect.h = std::max(0.0f, Plan.m_Rect.h - 2.0f * Plan.m_BorderWidth);
-	InnerPlan.m_Radius = std::max(0.0f, Plan.m_Radius - Plan.m_BorderWidth);
+	InnerPlan.m_CornerRadiusOffset -= Plan.m_BorderWidth;
 	const auto aInner = ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
 	std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aMesh;
 	for(size_t i = 0; i < aMesh.size(); ++i)

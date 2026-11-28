@@ -589,6 +589,17 @@ bool CMenus::ProcessSettingsTeeEditorInput(CUIRect Content, const SSettingsConte
 	return true;
 }
 
+void CMenus::RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics)
+{
+	CUIRect ModeLabel, ModeControl;
+	SplitSettingsControlRow(Row, Metrics, &ModeLabel, &ModeControl, ESettingsControlWidth::SHORT_CHOICE);
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-preview-mode", &ModeLabel, Localize("Preview"), Metrics.m_BodySize, TEXTALIGN_ML);
+	const char *apModes[] = {Localize("Normal"), Localize("Freeze")};
+	const int Mode = DoSegmentedChoice(gs_TeeEditorState.m_aPreviewModes.data(), apModes, std::size(apModes), gs_TeeEditorState.m_FrozenPreview, ModeControl, ui_token::radius::BASE, nullptr, Metrics.m_BodySize);
+	if(!Ui()->RenderOnly() && !Ui()->MeasurementOnly())
+		gs_TeeEditorState.m_FrozenPreview = Mode == 1;
+}
+
 void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &TeeMetrics)
 {
 	const float UiScale = TeeMetrics.m_UiScale;
@@ -607,15 +618,6 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 	CompactLabel.m_DisallowNewline = true;
 	CompactLabel.m_StopAtEnd = true;
 	CompactLabel.m_MinimumFontSize = BodySize;
-	CUIRect ModeLabel, ModeControl;
-	SplitSettingsControlRow(Layout.m_PreviewMode, TeeMetrics, &ModeLabel, &ModeControl, ESettingsControlWidth::SHORT_CHOICE);
-	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-preview-mode", &ModeLabel, Localize("Preview"), BodySize, TEXTALIGN_ML);
-	const char *apModes[] = {Localize("Normal"), Localize("Freeze")};
-	const int Mode = DoSegmentedChoice(gs_TeeEditorState.m_aPreviewModes.data(), apModes, std::size(apModes), gs_TeeEditorState.m_FrozenPreview, ModeControl, ui_token::radius::BASE, nullptr, BodySize);
-	if(!Ui()->RenderOnly() && !Ui()->MeasurementOnly())
-		gs_TeeEditorState.m_FrozenPreview = Mode == 1;
-	if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), g_Config.m_ClShowNinja, &Layout.m_ShowNinja) && !Ui()->RenderOnly())
-		g_Config.m_ClShowNinja ^= 1;
 	float TeeScale = 1.0f;
 	float TeeAlphaScale = 1.0f;
 	if(g_Config.m_QmUiMotionLevel > 0 && m_TeeEntranceStartTime > 0)

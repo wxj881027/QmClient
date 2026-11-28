@@ -7,6 +7,32 @@
 
 #include <cmath>
 
+TEST(QmRoundedSurface, SeamCornersRestoreThroughIntermediateBorderGeometry)
+{
+	SRoundedSurfaceParams Params;
+	Params.m_Radius = 10.0f;
+	Params.m_BorderWidth = 2.0f;
+	Params.m_PixelSize = 1.0f;
+	for(const bool Below : {false, true})
+	{
+		const int SeamCorners = Below ? IGraphics::CORNER_B : IGraphics::CORNER_T;
+		const int SeamIndex = Below ? 2 : 1;
+		const int FixedIndex = Below ? 1 : 2;
+		for(const float Progress : {1.0f, 0.5f, 0.0f, 0.5f, 1.0f})
+		{
+			Params.m_CornerRadiusScale = vec4(1.0f, 1.0f, 1.0f, 1.0f) - ResolveRoundedSurfaceCornerRadii(Progress, SeamCorners);
+			const auto Plan = ResolveRoundedSurfacePlan({0, 0, 100, 20}, Params, true);
+			const auto Mesh = ResolveRoundedSurfaceBorderMesh(Plan, IGraphics::CORNER_ALL);
+			const auto &SeamTangent = Mesh[SeamIndex * (ROUNDED_SURFACE_CORNER_SEGMENTS + 1) + (Below ? ROUNDED_SURFACE_CORNER_SEGMENTS : 0)];
+			const auto &FixedTangent = Mesh[FixedIndex * (ROUNDED_SURFACE_CORNER_SEGMENTS + 1) + (Below ? 0 : ROUNDED_SURFACE_CORNER_SEGMENTS)];
+			EXPECT_FLOAT_EQ(SeamTangent.m_X0, Progress == 1.0f ? 100.0f : Progress == 0.0f ? 90.0f :
+													 95.0f);
+			EXPECT_FLOAT_EQ(FixedTangent.m_X0, 90.0f);
+			EXPECT_FLOAT_EQ(Below ? Plan.m_CornerRadii.z : Plan.m_CornerRadii.y, 100.0f - SeamTangent.m_X0);
+		}
+	}
+}
+
 TEST(QmRoundedSurface, BorderMeshStaysInsideTinyAndNarrowSurfaces)
 {
 	for(const vec2 Size : {vec2(1, 1), vec2(2, 40), vec2(160, 24)})

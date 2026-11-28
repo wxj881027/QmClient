@@ -61,8 +61,6 @@ inline SSettingsTeeIdentityFieldsLayout ResolveSettingsTeeIdentityFieldsLayout(c
 struct SSettingsTeeEditorLayout
 {
 	std::array<CUIRect, 2> m_aPreviews;
-	CUIRect m_PreviewMode;
-	CUIRect m_ShowNinja;
 	CUIRect m_TargetLabel;
 	CUIRect m_Identity;
 	CUIRect m_SkinLabel;
@@ -125,8 +123,6 @@ inline SSettingsTeeEditorLayout ResolveSettingsTeeEditorLayout(const CUIRect &Vi
 	};
 	if(!Wide)
 		Previews = NextRow(112.0f * Metrics.m_UiScale);
-	Layout.m_PreviewMode = NextRow(Metrics.m_LineHeight);
-	Layout.m_ShowNinja = NextRow(Metrics.m_LineHeight);
 	Layout.m_TargetLabel = NextRow(Metrics.m_LineHeight);
 	Layout.m_StackIdentity = Editor.w < 460.0f * Metrics.m_UiScale;
 	const float IdentityHeight = ResolveSettingsTeeIdentityFieldsLayout({Editor.x, Y, Editor.w, 0.0f}, Metrics, Layout.m_StackIdentity).m_Height;

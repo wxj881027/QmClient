@@ -40,6 +40,7 @@ namespace ui_widget
 		// 避免填充缩进而共用外框停在原始尺寸。
 		bool m_SuppressGeometryAnimation = false;
 		int m_Corners = IGraphics::CORNER_ALL;
+		vec4 m_CornerRadiusScale{1.0f, 1.0f, 1.0f, 1.0f};
 		float m_Radius = ui_token::radius::BASE;
 		float m_BorderWidth = ui_token::feedback::ICON_BORDER_WIDTH;
 		std::optional<ColorRGBA> m_Color;

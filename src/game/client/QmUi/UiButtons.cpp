@@ -137,7 +137,14 @@ namespace ui_widget
 			// 只把半径抬到半高，Corners 保持调用点值，否则引擎按方块绘制。
 			ShapeRadius = std::min(DrawRect.w, DrawRect.h) * 0.5f;
 		}
-		DrawRoundedSurface(Ctx, DrawRect, Fill, pUi->ScaleControlAlpha(Style.m_Border), ShapeRadius, Options.m_BorderWidth, ShapeCorners, Options.m_AlignToPixel);
+		SRoundedSurfaceParams Surface;
+		Surface.m_Radius = ShapeRadius;
+		Surface.m_BorderWidth = Options.m_BorderWidth;
+		Surface.m_Corners = ShapeCorners;
+		Surface.m_AlignToPixel = Options.m_AlignToPixel;
+		Surface.m_PixelSize = pUi->PixelSize();
+		Surface.m_CornerRadiusScale = Options.m_CornerRadiusScale;
+		DrawRoundedSurface(Ctx, DrawRect, Fill, pUi->ScaleControlAlpha(Style.m_Border), Surface);
 		return Fill;
 	}
 

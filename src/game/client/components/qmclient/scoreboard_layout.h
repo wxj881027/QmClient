@@ -40,6 +40,13 @@ inline SRoundedSurfaceParams QmScoreboardTeamBandSurface(int PreviousTeam, int N
 	return Surface;
 }
 
+inline CUIRect QmScoreboardSelectedRowRect(CUIRect Row, bool HasTeamBand)
+{
+	if(HasTeamBand)
+		Row.VMargin(std::min(Row.w * 0.5f, ui_token::list::RowRadius(Row.h)), &Row);
+	return Row;
+}
+
 struct SQmScoreboardRowMetrics
 {
 	float m_LineHeight = 20.0f;

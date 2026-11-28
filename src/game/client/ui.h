@@ -517,6 +517,7 @@ enum EButtonFlags : unsigned
 
 struct SMenuButtonProperties
 {
+	vec4 m_CornerRadiusScale{1.0f, 1.0f, 1.0f, 1.0f};
 	int m_Checked = 0;
 	bool m_Enabled = true;
 	bool m_HintRequiresStringCheck = false;
@@ -1036,6 +1037,17 @@ private:
 		CUIRect m_Rect;
 		void *m_pContext;
 		FPopupMenuFunction m_pfnFunc;
+		struct SExitLabel
+		{
+			CUIRect m_Rect;
+			std::string m_Text;
+			float m_FontSize;
+			float m_MinimumFontSize;
+			float m_Padding;
+			std::optional<ColorRGBA> m_Color;
+		};
+		std::vector<SExitLabel> m_vExitLabels;
+		CUIRect m_ExitListViewport{};
 		// 转场动画由引擎 ALPHA 轨道驱动（键 = PopupAnimKey(m_pId)，见
 		// ui_popups.cpp）：开场目标 1、出场目标 0，MERGE_TARGET 打断带速度
 		// 续接。m_Closing 表示逻辑已关闭、正在播放出场动画（期间不参与任何
@@ -1597,7 +1609,7 @@ public:
 	void RefreshPopupMenuSource(const SPopupMenuId *pId, bool RequireRefresh, uint64_t Frame);
 	// 输入阶段关闭最上层，避免所属组件延迟绘制前 Escape 泄漏给菜单。
 	bool CloseTopPopupMenu();
-	void ClosePopupMenus(bool RestoreFocus = true);
+	void ClosePopupMenus(bool RestoreFocus = true, bool Animate = false);
 	bool IsPopupOpen() const;
 	bool IsPopupOpen(const SPopupMenuId *pId) const;
 	// 包含退场中的弹层，供独立绘制入口延续公共动画生命周期。

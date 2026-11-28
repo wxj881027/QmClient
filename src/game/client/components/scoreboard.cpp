@@ -1668,7 +1668,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			(GameClient()->m_Snap.m_SpecInfo.m_Active && pInfo->m_ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId))
 		{
 			CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
-			Row.Draw(ScoreboardDecorationColor(Ui()->QmControlTheme().m_Selected.WithMultipliedAlpha(ItemAlpha)), IGraphics::CORNER_ALL, RoundRadius);
+			const CUIRect Highlight = QmScoreboardSelectedRowRect(Row, DDTeam != TEAM_FLOCK);
+			Highlight.Draw(ScoreboardDecorationColor(Ui()->QmControlTheme().m_Selected.WithMultipliedAlpha(ItemAlpha)), IGraphics::CORNER_ALL, QmDropdownEntryRadius(Highlight.h));
 		}
 
 		const int ClientId = pInfo->m_ClientId;
@@ -2351,6 +2352,8 @@ void CScoreboard::OnRender()
 	}
 	CUIRect ScoreboardContent = Scoreboard;
 	ScoreboardContent.y += ContentOffset;
+	ScoreboardContent.h = std::max(0.0f, ScoreboardContent.h - std::max(0.0f, ContentOffset));
+	ScoreboardContent.VMargin(std::min(ScoreboardContent.w * 0.5f, SCOREBOARD_PANEL_RADIUS), &ScoreboardContent);
 	CScoreboardRenderState RenderState{};
 	static CButtonContainer s_ScoreboardSortButton;
 	const float SortButtonFontSize = QmScoreboardHeaderFontSize;

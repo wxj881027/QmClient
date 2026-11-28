@@ -2515,6 +2515,7 @@ private:
 	bool ProcessSettingsTeeEditorInput(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void CommitSettingsTeeSkinEdits();
 	void RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &Metrics);
+	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void AdvanceSettingsTeeSkinListOffscreen();

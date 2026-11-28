@@ -57,3 +57,15 @@ TEST(QmScoreboardPresentation, BottomPaddingIsReservedOnlyWhenColumnEndsWithATea
 		Metrics.m_FontSize / 1.5f, minimum(SCOREBOARD_TEAM_MODE_ICON_SIZE, Metrics.m_FontSize));
 	EXPECT_LE(Height + Padding, 400.001f);
 }
+
+TEST(QmScoreboardPresentation, SelectedTeamRowClearsTheBandCorners)
+{
+	const CUIRect Row{10.0f, 20.0f, 240.0f, 20.0f};
+	const auto Highlight = QmScoreboardSelectedRowRect(Row, true);
+	EXPECT_GE(Highlight.x, Row.x + 10.0f);
+	EXPECT_LE(Highlight.x + Highlight.w, Row.x + Row.w - 10.0f);
+	EXPECT_FLOAT_EQ(Highlight.y, Row.y);
+	EXPECT_FLOAT_EQ(Highlight.h, Row.h);
+	EXPECT_FLOAT_EQ(QmScoreboardSelectedRowRect(Row, false).w, Row.w);
+	EXPECT_GE(QmScoreboardSelectedRowRect({Row.x, Row.y, 5.0f, Row.h}, true).w, 0.0f);
+}

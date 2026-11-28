@@ -536,6 +536,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：触发器 + 浮层列表，浮层底色属于「弹层」层，触发器底色属于「控件」层，搜索与分页由组件内部完成。
 - 唯一实现：`CQmDropdownState` / `CQmDropdownSearch` / `SQmDropdownVisualStyle` / `SQmDropdownPopupPolicy` / `QmDropdownFixedHeight`（`src/game/client/QmUi/QmDropdown.h`）、`QmSettingsDropdownVisualStyle`、`CUi::DoSettingsDropDown`、`ui_token::dropdown::EntryInsetX`。
+- 锚点下拉沿触发器接缝展开和收起，表面、描边和选项共用弹层动画进度。触发器靠接缝的两个圆角也随该进度连续变化，由 `SRoundedSurfaceParams::m_CornerRadiusScale` 统一传给着色器和几何回退，填充与描边共用同一形状。退场只回绘弹层持有的选项快照，不继续执行内容回调。
 - 禁止的反面写法：自绘展开列表；复制一份弹层配色；触发器与浮层各用一份透明度。
 
 ### 3.14 提示（Tooltip）
