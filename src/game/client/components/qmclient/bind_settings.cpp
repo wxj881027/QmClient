@@ -1386,7 +1386,10 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 	}
 	else
 	{
-		const float NodeHeight = std::max(LineHeight * 1.55f, LineHeight + LineSpacing);
+		// 已绑定功能行必须与下方「添加功能」下拉、命令输入框同高：旧版把它单独
+		// 放大到 1.55×行高，于是每一条 hook 都比输入框高出一截，右侧 ✕ 也跟着
+		// 撑大。行高统一取 Metrics.m_LineHeight。
+		const float NodeHeight = LineHeight;
 		const bool CanEditRows = ContentDraw && Parsed.m_Complete && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive();
 		IUiContext ActionCtx = SettingsUiContext("qm_bind_editor_action_edit", Metrics.m_UiScale);
 		if(ReadOnly)
@@ -1408,7 +1411,7 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 		int RemoveRow = -1;
 		for(size_t Index = 0; Index < Parsed.m_vCommands.size(); ++Index)
 		{
-			CUIRect Row, Remove;
+			CUIRect Row;
 			char aId[64];
 			str_format(aId, sizeof(aId), "bind-flow-node-%d", (int)Index);
 			const bool HasRow = Flow.Control(aId, NodeHeight, Row);
@@ -1418,12 +1421,13 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			SBindEditorUiState::SActionControls *pControls = Index < State.m_vActionControls.size() ? &State.m_vActionControls[Index] : nullptr;
 			if(State.m_EditActionIndex == (int)Index && State.m_EditActionSlot == ActiveSlot)
 			{
-				DrawRoundedSurface(Ui(), Row, ui_token::color::SURFACE_ELEVATED, ui_token::color::BORDER_SUBTLE, ui_token::radius::BASE);
+				// 编辑态 = 「一条输入框 + 两个同高图标按钮」，不再给整行套一层行底、
+				// 再给输入框描一圈强调色（旧版两层轮廓叠在一起，读成一个臃肿的深色块）。
+				// 输入框自己带外壳与焦点环，行底留给非编辑态。
 				State.m_EditActionRect = Row;
 				State.m_EditActionRectValid = true;
-				const float Scale = Metrics.m_UiScale;
-				const float IconButtonSize = std::max(LineHeight, NodeHeight - ui_token::spacing::XS * Scale);
-				const float IconGap = ui_token::spacing::XS * Scale;
+				const float IconButtonSize = NodeHeight;
+				const float IconGap = ui_token::spacing::XS * Metrics.m_UiScale;
 				CUIRect InputRect, ActionArea, ConfirmIcon, CancelIcon;
 				Row.VSplitRight(2.0f * IconButtonSize + 2.0f * IconGap, &InputRect, &ActionArea);
 				ActionArea.VSplitLeft(IconGap, nullptr, &ActionArea);
@@ -1433,10 +1437,11 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				ui_widget::SInputFieldOptions EditOptions;
 				EditOptions.m_FontSize = BodySize;
 				EditOptions.m_ProcessInput = true;
-				EditOptions.m_Clearable = true;
+				// 编辑行右侧已经有独立的取消按钮：输入框再挂一个清除 ✕ 就是两个
+				// 长得一样的叉，玩家分不清哪个是「清空正文」哪个是「放弃这次编辑」。
+				EditOptions.m_Clearable = false;
 				EditOptions.m_pPlaceholder = Localize("Command");
 				const ui_widget::SInputFieldResult EditResult = ui_widget::InputField(ActionCtx, &State.m_EditActionInput, InputRect, EditOptions);
-				DrawRoundedSurface(Ui(), InputRect, ui_token::color::COLOR_TRANSPARENT, BindEditorAccent(Ui()), ui_token::radius::BASE, ui_token::feedback::ICON_BORDER_WIDTH);
 				bool Commit = EditResult.m_Submitted;
 				bool CancelRow = false;
 				if(ContentDraw)
@@ -1471,36 +1476,44 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				}
 				continue;
 			}
-			Row.VSplitRight(LineHeight, &Row, &Remove);
-			const bool RemoveAvailable = Parsed.m_Complete && !GameClient()->m_KeyBinder.IsActive();
-			const bool CanRemoveNow = RemoveAvailable && !Ui()->IsPopupOpen();
-			if(Index > 0)
-			{
-				CUIRect Connector{Row.x + LineHeight * 0.28f, Row.y - LineSpacing * 0.35f, 2.0f, LineSpacing * 0.7f};
-				DrawRoundedSurface(Ui(), Connector, BindEditorAccent(Ui()).WithMultipliedAlpha(0.55f), ui_token::color::COLOR_TRANSPARENT, 1.0f);
-			}
-			CUIRect Node;
-			Row.VMargin(2.0f, &Node);
-			const ColorRGBA NodeSurface = ui_token::color::SURFACE_ELEVATED;
-			const bool RowEditing = State.m_EditActionIndex == (int)Index && State.m_EditActionSlot == ActiveSlot;
+			// 行胶囊占满整行（含右侧删除键位）：删除键是行内动作，不能落在胶囊外面
+			// 自成一块，否则同一行会出现两个高度不同的表面。
+			CUIRect Node = Row;
+			const float NodeRadius = ui_token::list::RowRadius(Node.h);
+			// 行底与「添加功能」下拉、命令输入框同一层：都取控件底 token，圆角都取列表
+			// 胶囊档，行高不再自己收内退——早先这里用 SURFACE_ELEVATED + radius::BASE
+			// 并 VMargin 掉 4px，于是同一条命令比输入框矮一截、底色也深一档。
+			DrawRoundedSurface(Ui(), Node, ResolveConfiguredControlSurface(), ui_token::color::COLOR_TRANSPARENT, NodeRadius);
 			const bool RowHovered = Ui()->MouseInside(&Node);
-			DrawRoundedSurface(Ui(), Node, NodeSurface, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
 			if(RowHovered)
-				DrawRoundedSurface(Ui(), Node, ui_token::color::TINT_ROW_ACTIVE, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
-			const ColorRGBA RowBorder = RowEditing ? BindEditorAccent(Ui()) : RowHovered ? ui_token::feedback::ACTIVE_BORDER :
-												       ui_token::color::BORDER_SUBTLE;
-			DrawRoundedSurface(Ui(), Node, ui_token::color::COLOR_TRANSPARENT, RowBorder, ui_token::radius::BASE, ui_token::feedback::ICON_BORDER_WIDTH);
-			CUIRect Marker, Label;
-			Node.VSplitLeft(LineHeight * 0.55f, &Marker, &Label);
-			Marker.VMargin(LineHeight * 0.30f, &Marker);
+			{
+				DrawRoundedSurface(Ui(), Node, ui_token::color::TINT_ROW_ACTIVE, ui_token::color::COLOR_TRANSPARENT, NodeRadius);
+				DrawRoundedSurface(Ui(), Node, ui_token::color::COLOR_TRANSPARENT, ui_token::feedback::ACTIVE_BORDER, NodeRadius, ui_token::feedback::ICON_BORDER_WIDTH);
+			}
+			// 正文与「命令」输入框同一条内退：输入框正文从 PadX 起排，行这里先退 PadX
+			// 再放强调点，两行左缘因此落在同一条竖线上。
+			const float PadX = ui_token::control::PadX(BodySize);
+			CUIRect Content, Marker, Label, RemoveSlot;
+			Node.VSplitLeft(PadX, nullptr, &Content);
+			Content.VSplitRight(Node.h, &Content, &RemoveSlot);
+			Content.VSplitLeft(LineHeight * 0.30f, &Marker, &Label);
+			Label.VSplitLeft(ui_token::control::IconTextGap(BodySize), nullptr, &Label);
+			Label.VSplitRight(PadX * 0.5f, &Label, nullptr);
+			// 强调点是一条竖向小胶囊：HMargin 才是纵向收（VMargin 改的是 x/w），
+			// 写成 VMargin 会把它横向压扁、高度仍是整行高。
+			Marker.HMargin(LineHeight * 0.30f, &Marker);
 			DrawRoundedSurface(Ui(), Marker, BindEditorAccent(Ui()), ui_token::color::COLOR_TRANSPARENT, Marker.w * 0.5f);
-			Label.VMargin(LineSpacing * 0.6f, &Label);
 			SLabelProperties Props;
-			Props.m_MaxWidth = std::max(1.0f, Label.w - LineSpacing);
+			Props.m_MaxWidth = std::max(1.0f, Label.w);
 			Props.m_EllipsisAtEnd = true;
 			Props.m_MinimumFontSize = std::max(8.0f, BodySize * 0.82f);
+			// 行底是控件表面，正文颜色必须按该表面解析；直接用默认字色会在浅色主题下
+			// 变成一块深底上的浅字。
+			CUiScopedSurfaceText RowText(TextRender(), ResolveConfiguredControlSurface());
 			Ui()->DoLabel(&Label, Parsed.m_vCommands[Index].c_str(), BodySize, TEXTALIGN_ML, Props);
-			if(pControls != nullptr && CanEditRows && Ui()->DoButtonLogic(&pControls->m_Row, 0, &Node, BUTTONFLAG_LEFT) && Ui()->MouseHovered(&Node))
+			// 整行点击的命中区必须排除删除槽：胶囊把删除键包进来了，用整条 Node
+			// 做命中会让「点删除」先被判成「进入编辑」，删除永远点不到。
+			if(pControls != nullptr && CanEditRows && Ui()->DoButtonLogic(&pControls->m_Row, 0, &Content, BUTTONFLAG_LEFT) && Ui()->MouseHovered(&Content))
 			{
 				State.m_EditActionIndex = (int)Index;
 				State.m_EditActionSlot = ActiveSlot;
@@ -1510,21 +1523,15 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 				Ui()->SetActiveItem(&State.m_EditActionInput);
 				State.m_Error.clear();
 			}
+			// 删除键与「添加功能」的 chevron 同一条口径：圆形图标按钮、透明底，
+			// 静止态不描边；整行胶囊已经把删除槽包在里面。
+			const bool RemoveAvailable = Parsed.m_Complete && !GameClient()->m_KeyBinder.IsActive();
+			const bool CanRemoveNow = RemoveAvailable && !Ui()->IsPopupOpen();
 			if(pControls != nullptr)
 			{
-				bool RemoveClicked = false;
-				if(m_BindEditorWorkspaceActive)
-				{
-					RemoveClicked = RenderStudioIconButton(Ui(), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, 0, Remove, RemoveAvailable) != 0;
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
-					StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &Remove, Localize("Delete"));
-				}
-				else
-				{
-					RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveAvailable ? 0 : -1, Remove, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) != 0;
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
-					GameClient()->m_Tooltips.DoToolTip(&pControls->m_Remove, &Remove, Localize("Delete"));
-				}
+				const bool RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, 0, RemoveSlot, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, RemoveAvailable, std::nullopt, false, true) != 0;
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &RemoveSlot, Localize("Delete"));
 				if(RemoveClicked && CanRemoveNow && RemoveRow < 0)
 					RemoveRow = (int)Index;
 			}
@@ -1789,6 +1796,15 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			(float)g_Config.m_QmUiCornerCurve,
 			QmEffectiveCapsuleSeam());
 	}
+
+	// ==== 玻璃岛的模糊源：3D 视口自己的离屏目标 ====
+	// 3D 工作区铺满整屏，CMenus::RenderBackgroundLayer 在该模式下直接 return，
+	// 所以菜单壳层那条「背景层 → 降采样 → blur」的链路在这里根本没有源；只开
+	// blur scope 而不给源，玻璃岛只会拿到交换链上一帧的内容（或干脆不模糊）。
+	// 视口目标此刻已经把本帧 3D 画完（CKeyboard3DRenderer::Render 内部 EndRenderTarget
+	// 已 resolve），正是岛上玻璃要模糊的那一层。
+	if(!InDocumentMode && g_BindKeyboard3DRenderer.Target().IsValid())
+		Ui()->PrepareGaussianBlurFromTarget(g_BindKeyboard3DRenderer.Target());
 
 	// 实时键值摘要（供顶部灵动岛与右侧抽屉头共用）
 	const int HudKey = Interaction.m_HoveredDdnetKey != KEY_UNKNOWN ? Interaction.m_HoveredDdnetKey : State.m_Selected.m_Key;

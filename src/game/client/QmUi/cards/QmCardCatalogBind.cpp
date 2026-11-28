@@ -54,7 +54,6 @@ namespace
 		CMenus *m_pMenus = nullptr;
 		SPopupMenuId m_PopupId;
 		CButtonContainer m_PickerButton;
-		CButtonContainer m_DropdownButton;
 		CButtonContainer m_AddButton;
 		std::array<CButtonContainer, s_apCategoryLabels.size()> m_aCategoryButtons;
 		ECommandCategory m_Category = ECommandCategory::ALL;
@@ -284,29 +283,26 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 	bool OpenPicker = false;
 	if(Flow.Control("bind-command-selector", Metrics.m_LineHeight, Selector))
 	{
-		CUIRect SelectorLabel, Arrow;
-		Selector.VSplitRight(Metrics.m_LineHeight, &SelectorLabel, &Arrow);
-		const char *pSelection = State.m_SelectedLabel.empty() ? Localize("Add function") : Localize(State.m_SelectedLabel.c_str());
-		const unsigned SelectorFlags = BUTTONFLAG_LEFT | (Enabled ? BUTTONFLAG_CURRENT_HIT : BUTTONFLAG_NONE);
-		const bool Pick = DoButton_Menu(&State.m_PickerButton, "", Enabled ? 0 : -1, &SelectorLabel, SelectorFlags);
-		CUIRect SelectionText;
-		SelectorLabel.VMargin(4.0f, &SelectionText);
-		SLabelProperties SelectionProps;
-		SelectionProps.m_MaxWidth = SelectionText.w;
-		SelectionProps.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&SelectionText, pSelection, Metrics.m_BodySize, TEXTALIGN_ML, SelectionProps);
-		// 弹层展开时箭头翻到朝上：与选择器弹层同一拍（0.22s），点下去不会瞬间翻面。
-		IUiContext PickerIconCtx = SettingsUiContext("settings_bind_command_picker_icon");
-		ui_widget::SIconSwapBinding PickerIcon = ui_widget::ResolveIconSwapBinding(
-			PickerIconCtx, EQmIconSwapPair::CHEVRON,
-			EQmIcon::CHEVRON_DOWN, FontIcons::FONT_ICON_CHEVRON_DOWN,
-			EQmIcon::CHEVRON_UP, FontIcons::FONT_ICON_CHEVRON_UP,
-			Ui()->IsPopupOpen(&State.m_PopupId) ? 1.0f : 0.0f, str_quickhash("bind-command-picker-icon"), &State.m_DropdownButton, 0.22f);
-		ui_widget::SIconButtonIconDraw PickerIconDraw{&ui_widget::DrawIconSwapBinding, &PickerIcon};
-		const bool Drop = Ui()->DoButton_QmIcon(&State.m_DropdownButton, EQmIcon::COUNT, nullptr, Enabled ? 0 : -1, &Arrow, SelectorFlags, IGraphics::CORNER_ALL, true, std::nullopt, false, false, &PickerIconDraw);
+		const bool PickerOpen = Ui()->IsPopupOpen(&State.m_PopupId);
+		const char *pSelection = State.m_SelectedLabel.empty() ? nullptr : Localize(State.m_SelectedLabel.c_str());
+		// 「添加功能」是一枚下拉触发器：与下方「命令」输入框同一高度、同一层底色、
+		// 同一个胶囊圆角。旧版把它拆成「整条按钮 + 旁边独立圆箭头」，于是出现两种
+		// 底色、两个高度，箭头还比文字大一圈。
+		ui_widget::SDropdownTriggerOptions TriggerOptions;
+		TriggerOptions.m_Enabled = Enabled;
+		TriggerOptions.m_Open = PickerOpen;
+		TriggerOptions.m_pPlaceholder = Localize("Add function");
+		TriggerOptions.m_FontSize = Metrics.m_BodySize;
+		IUiContext TriggerCtx = SettingsUiContext("settings_bind_command_picker", Metrics.m_UiScale);
+		if(ReadOnly)
+		{
+			TriggerCtx.m_pAnim = nullptr;
+			TriggerCtx.m_pTree = nullptr;
+		}
+		ui_widget::DropdownTrigger(TriggerCtx, &State.m_PickerButton, Selector, pSelection, TriggerOptions);
 		if(!ReadOnly)
-			GameClient()->m_Tooltips.DoToolTip(&State.m_DropdownButton, &Arrow, Localize("Add function"));
-		OpenPicker = Enabled && (Pick || Drop);
+			GameClient()->m_Tooltips.DoToolTip(&State.m_PickerButton, &Selector, Localize("Add function"));
+		OpenPicker = Enabled && Ui()->DoButtonLogic(&State.m_PickerButton, PickerOpen ? 1 : 0, &Selector, BUTTONFLAG_LEFT);
 		if(OpenPicker)
 		{
 			OpenPicker = TryPrepareCardData([&] { PopulateOptions(*Console(), State); });

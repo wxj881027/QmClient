@@ -5187,6 +5187,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_media_cover_spin_test.cpp
     src/test/unit/qmclient/ui/qm_media_session_pick_test.cpp
     src/test/unit/qmclient/ui/qm_button_surface_radius_test.cpp
+    src/test/unit/qmclient/ui/qm_dropdown_trigger_layout_test.cpp
     src/test/contract/qmclient/client/qm_afk_presentation_contract_test.cpp
     src/test/unit/qmclient/client/qm_blank_asset_fallback_test.cpp
     src/test/unit/qmclient/client/qm_spectator_selector_layout_test.cpp

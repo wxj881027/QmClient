@@ -4733,9 +4733,10 @@ void CMenus::Render()
 	const float MenuSlideY = SlideApplies ? MenuSlideOffset(GameClient()->UiRuntimeV2()->AnimRuntime(), false) : 0.0f;
 	// 菜单首帧先显示界面，避免首次创建模糊 render target、捕获 backbuffer
 	// 和执行 blur pass 阻塞 ESC 打开路径；下一帧再恢复完整的半透明模糊效果。
-	// 独立 Bind 编辑器工作区的 3D 视口自己铺满整屏、不捕获背景；但 CFG 文稿工作区
-	// 要压在主题地图背景上，因此仍需要背景层与高斯模糊。
-	CUiScopedGaussianBlur GaussianBlurScope(Ui(), (MenuOpenFrame == 0 || (m_BindEditorWorkspaceActive && !BindEditorWorkspaceUsesMenuBackground())) ? 0.0f : 1.0f);
+	// 独立 Bind 编辑器的 3D 视口不经过背景层，但它自己会把视口离屏目标交给
+	// CUi::PrepareGaussianBlurFromTarget 当模糊源（见 RenderBindEditorWorkspace），
+	// 所以这里不必再按模式把 alpha 压成 0 —— 压成 0 等于玻璃岛永远不模糊。
+	CUiScopedGaussianBlur GaussianBlurScope(Ui(), MenuOpenFrame == 0 ? 0.0f : 1.0f);
 	CPerfTimer RenderTimer;
 	m_MenuUiPerfScrollActive = false;
 	Ui()->MapScreen();

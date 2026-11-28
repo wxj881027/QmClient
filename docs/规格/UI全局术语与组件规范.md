@@ -561,6 +561,19 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`CQmDropdownState` / `CQmDropdownSearch` / `SQmDropdownVisualStyle` / `SQmDropdownPopupPolicy` / `QmDropdownFixedHeight`（`src/game/client/QmUi/QmDropdown.h`）、`QmSettingsDropdownVisualStyle`、`CUi::DoSettingsDropDown`、`ui_token::dropdown::EntryInsetX`。
 - 禁止的反面写法：自绘展开列表；复制一份弹层配色；触发器与浮层各用一份透明度。
 
+### 3.13b 下拉触发器（Dropdown trigger）
+
+- 定义：**一枚胶囊**，左端是当前选中文案（为空时显示占位），右端是同一条胶囊里的内联 chevron，展开态翻面。用于「点开一个列表」但列表由调用方自己弹（自绘 picker / 二级面板 / 就地候选）的入口。
+- 唯一实现：`ui_widget::DropdownTrigger` + `ui_widget::SDropdownTriggerOptions` + `ui_widget::ResolveDropdownTriggerLayout` / `SDropdownTriggerLayout`（`src/game/client/QmUi/UiButtons.h` / `.cpp`）。底色走 `DrawButtonSurface` 的 `EUiButtonRole::SECONDARY`（即 `ResolveConfiguredControlSurface()`，与输入框、按钮同一份配置）；圆角取 `ui_token::list::RowRadius(Rect.h)`；文案与 chevron 共用 `ui_token::dropdown::EntryInsetX(FontSize, Rect.h)` 这一条内退；几何只在 `ResolveDropdownTriggerLayout` 里算一次（纯函数、头内内联，单测 `qm_dropdown_trigger_layout_test.cpp` 直接验它）。高度由调用方给 `SSettingsContentMetrics::m_LineHeight`。落地调用点：Bind 工作室「添加功能」（`QmCardCatalogBind.cpp` 的 `RenderQmBindCommandEditor`）。
+- 禁止的反面写法：**拆成「一个按钮 + 旁边一个独立圆箭头」**（两种底色、两个高度，箭头还比文字大一圈）；chevron 单独走 `DoButton_QmIcon` / `DoButton_Menu`；触发器自己算一套左右内退或圆角；触发器高度不等于同一列输入框的高度；展开态不给 `m_Open`（箭头不翻面，玩家看不出列表已经开了）。
+
+### 3.13c 背景模糊来源（blur source）
+
+- 定义：`CUIRect::Draw` 在 `Color.a ∈ (0,1)` 时会向「本帧的模糊源」取一张已模糊的图。菜单壳层默认从背景层（`CMenus::RenderBackgroundLayer` 产出的 `m_BackgroundLayerTarget`）降采样；**整屏 3D 画布不经过背景层**，必须由画布自己把离屏目标交上去。
+- 唯一实现：`CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle)`（`src/game/client/ui.h` / `.cpp`）。调用时机是「该目标本帧内容已写入（`EndRenderTarget` 已 resolve）之后、任何半透明面板绘制之前」；内部做一次 1/4 降采样再跑同一条 blur pass，并把来源句柄记进 `m_GaussianBlurSourceTarget`，同一帧后续 `PrepareGaussianBlur()` 会直接复用（不会再去捕获背景层）。落地调用点：`CMenus::RenderBindEditorWorkspace` 在 `g_BindKeyboard3DRenderer.Render(...)` 之后立刻交视口目标。
+- 禁止的反面写法：**只开 `CUiScopedGaussianBlur` 而不给源**（3D 工作区没有背景层，面板要么不模糊、要么模糊到交换链上一帧的内容）；按模式把作用域 alpha 压成 `0.0f` 来「避免问题」（等于玻璃面板永远不模糊）；让玻璃面板自己去 `CaptureBackbufferToRenderTarget`（会把已经画好的文字一起糊进去）。
+
+
 ### 3.14 提示（Tooltip）
 
 - 定义：悬停后的补充说明，默认不常显、不占布局；配置项默认使用配置描述。带文字的布尔开关由 `ui_switch_tip::Fallback`（`src/game/client/QmUi/UiSwitchTipPolicy.h`）过滤只复述标签或卡片标题的兜底说明；普通页不弹空提示，功能搜索仍显示命令名。机制说明仅在当前译文与标签逐字相同时省略。逐行开关优先显示临时接管原因，其次是提供额外信息的条目说明，最后取配置说明。筛选胶囊在输入趟绑定命令与标签。图标按钮保留动作提示。
@@ -601,6 +614,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 组件 | 打开方式 | 布局占位 | 关闭条件 | 唯一实现 |
 | --- | --- | --- | --- | --- |
 | 下拉浮层 | 点触发器 | 覆盖在内容上，不撑开布局 | 选中、点外部、Esc、触发器失焦 | `CQmDropdownState` + `CUi::DoSettingsDropDown` |
+| 自绘 picker 的下拉触发器 | 点触发器 | 内容列里占一行，与输入框同高 | 弹层展开由调用方管，Esc/选中/点外部同一套 | `ui_widget::DropdownTrigger` |
 | 二级菜单 | 点父项 | 覆盖，带 `m_BlockUnderlyingPointerInput` 语义 | 点外部、Esc、父项切换、父容器销毁 | `CSecondaryPanel` + `SPopupMenuProperties` |
 | 模态确认 | 操作请求 | 居中遮罩 | 确认/取消/Esc | `CUi::DoPopupMenu` + `SConfirmPopupContext` |
 | 轻提示 | 事件 | 角落浮层 | 计时结束 | `ui_widget::Toast` |
@@ -626,9 +640,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.22 3D Bind 工作室灵动岛与悬停抽屉（3D Bind Studio islands and hover drawer）
 
-- 定义：独立全屏 3D Bind 工作室的画面优先悬浮层：3D 键盘及右侧桌面配套鼠标独占完整画布正中，并支持在顶部主灵动岛或检视抽屉一键切换「3D 键盘 / CFG 文本编辑器」两种工作区模式；顶部常驻左箭头返回副灵动岛 `m_TopLeftSubIsland`（文稿模式下退回 3D 视口，3D 模式下退出工作室），主灵动岛与底部灵动岛默认收折为紧凑摘要胶囊（紧凑触发区需 4px 缓冲且悬停驻留 `0.11s` 才展开，展开后覆盖 `m_TopLeftSubIsland`–`m_TopIsland`–`m_TopSubIsland` 整簇包络并带 `0.24s` 离开宽限，防止跨岛移入时提前回缩；镜头拖拽/缩放偏离预设时弹出重置视角右副灵动岛 `m_TopSubIsland`，回归预设自动收回），右侧默认收起为窄边缘胶囊（悬停右边缘或点选 3D 键帽/鼠标按键时平滑滑出玻璃检视抽屉）。全部字号与行距取专用紧凑令牌，图标按钮常态透明无背景且禁用态仅降透明而不画斜杠，悬停提示统一按矩形区域与工作室延迟计时触发，胶囊/圆角卡片弧度、苹果曲率与表面毛玻璃底色跟随游戏内 UI 设置，3D 键帽文字与中文提示直接读取设置页当前自定义字体（`ITextRender::QmCopyActiveFontBytes`），工作室选型/灯光配置自动写入 `QmBindStudio*` 配置项持久化。
+- 定义：独立全屏 3D Bind 工作室的画面优先悬浮层：3D 键盘及右侧桌面配套鼠标独占完整画布正中，并支持在顶部主灵动岛或检视抽屉一键切换「3D 键盘 / CFG 文本编辑器」两种工作区模式；顶部常驻左箭头返回副灵动岛 `m_TopLeftSubIsland`（文稿模式下退回 3D 视口，3D 模式下退出工作室），主灵动岛与底部灵动岛默认收折为紧凑摘要胶囊（紧凑触发区需 4px 缓冲且悬停驻留 `0.11s` 才展开，展开后覆盖 `m_TopLeftSubIsland`–`m_TopIsland`–`m_TopSubIsland` 整簇包络并带 `0.24s` 离开宽限，防止跨岛移入时提前回缩；镜头拖拽/缩放偏离预设时弹出重置视角右副灵动岛 `m_TopSubIsland`，回归预设自动收回），右侧默认收起为窄边缘胶囊（悬停右边缘或点选 3D 键帽/鼠标按键时平滑滑出玻璃检视抽屉）。全部字号与行距取专用紧凑令牌，图标按钮常态透明无背景且禁用态仅降透明而不画斜杠，悬停提示统一按矩形区域与工作室延迟计时触发，胶囊/圆角卡片弧度、苹果曲率与表面毛玻璃底色跟随游戏内 UI 设置，3D 键帽文字与中文提示直接读取设置页当前自定义字体（`ITextRender::QmCopyActiveFontBytes`），工作室选型/灯光配置自动写入 `QmBindStudio*` 配置项持久化。**检视抽屉里的行制只有一套**：已绑定功能行、「添加功能」下拉触发器、参数行与「命令」输入框一律取 `SSettingsContentMetrics::m_LineHeight` 与 `ResolveConfiguredControlSurface()` 控件底，圆角统一 `ui_token::list::RowRadius(行高)`，行胶囊占满整行（删除键在胶囊之内），正文左缘与输入框正文同一条 `PadX` 内退；编辑态是「一条输入框 + 两个同高图标按钮」，不再给整行套行底再给输入框描第二圈强调色。**玻璃岛的模糊源是 3D 视口自己的离屏目标**：该模式不产出菜单背景层，`CMenus::RenderBindEditorWorkspace` 在 `g_BindKeyboard3DRenderer.Render(...)` 之后立刻调用 `CUi::PrepareGaussianBlurFromTarget(g_BindKeyboard3DRenderer.Target())`，壳层不需要再按模式把 blur 作用域 alpha 压成 0。
 - 唯一实现：工作室令牌 `ui_token::bind_studio::{FONT_*, EDGE_MARGIN, ISLAND_*, DRAWER_*, ROW_HEIGHT, BUTTON_HEIGHT, SWATCH_SIZE, HOVER_ZONE_*, RADIUS_PILL, RADIUS_CARD, SURFACE_ALPHA_*, BORDER_*, STATUS_ERROR, TOOLTIP_DELAY_SECONDS, ISLAND_SPRING, DRAWER_SPRING}`（`src/game/client/QmUi/UiTokens.h`）；表面色解析走 `ResolveConfiguredInterfaceSurface`（`UiTheme.h`）、控件主题走 `CUi::QmControlTheme()`、模糊与苹果圆角/胶囊走 `CUIRect::DrawRectBackdrop` + `DrawRoundedSurface`（`UiSurface.h`）；工作室无背景斜杠透明图标按钮走 `ui_widget::DoIconButton(..., TransparentInactive = true, ..., SlashWhenDisabled = false)`（`UiButtons.h`）；一排等分选项（3D/CFG 模式条、图例、模型、视角、灯光、RGB 预设）统一走 `RenderStudioCapsuleStrip`（`bind_settings.cpp`，内部 `ui_widget::CapsuleTabBar` + `CMenus::DoButton_MenuTab(..., CapsuleTab = true)`），数值走 `RenderStudioNumberField` / `RenderStudioDecimalField`（`ui_widget::IntegerField` / `ui_widget::InputField` + 右端单位槽），灯效模式走 `CUi::DoDropDown` 并显式传 `m_pAnchorViewport = &DrawerRect`、`m_pPopupViewport = Ui()->Screen()`；统一矩形悬停延迟提示走 `CTooltips::DoToolTipForRect` + `CTooltips::SetFadeTime(..., ui_token::bind_studio::TOOLTIP_DELAY_SECONDS)`（`bind_settings.cpp` 内 `StudioToolTip`）；纯布局与悬停滞回/副灵动岛簇状态求解 `qm_bind_studio::{ResolveBindStudioScale, ResolveBindStudioMetrics, ComputeBindStudioLayout, EvaluateBindStudioTargets}`（`src/game/client/components/qmclient/bind_studio_layout.h`）；持久化配置读写 `LoadBindStudioConfig` / `SaveBindStudioConfig`（`config_variables_qmclient.h` 中 `QmBindStudio*`）；字体同步 `ITextRender::QmCopyActiveFontBytes`；绘制入口 `CMenus::RenderBindEditorWorkspace`（`src/game/client/components/qmclient/bind_settings.cpp`），并向 `CMenus::RenderQmBindCommandEditor` / `CMenus::RenderQmBindOverviewContent`（`src/game/client/QmUi/cards/QmCardCatalogBind.cpp`）显式传入紧凑度量。
-- 禁止的反面写法：把 3D 键盘关进局部左上方盒子并让右侧面板常驻抢占主舞台；在 3D 工作室 HUD 里写死不吃 `qm_ui_color` / `qm_ui_opacity` / `qm_ui_corner_curve` / `qm_ui_capsule_style` 的硬编码底色与圆角；对顶部收折态复用完整展开宽度的悬停热区导致指针刚离开主岛移向副灵动岛就瞬间收缩；在右侧检视抽屉中重复堆放与 3D 鼠标冗余的快捷按键排；在悬浮岛上保留无效的折叠箭头按钮或给图标按钮画禁用红斜杠（`SlashWhenDisabled = true`）与常驻圆形底；对禁用按钮改用仅靠 `HotItem` 的 `DoToolTip` 导致无悬停提示，或各按钮出现时间/动画不一致；把一排选项自绘成一排胶囊再逐个 `DoButtonLogic`（应走 `RenderStudioCapsuleStrip`）；给亮度/频率保留 `-` / `+` 三段步进（应走输入框）；在 3D 工作室控件里复用设置页 `ResolveSettingsContentMetrics` 大字阶；手写局部 `Lerp` 驱动灵动岛与抽屉开合；指针在悬浮岛、左右副灵动岛或抽屉上时仍把拖拽/滚轮透传给 3D 视口。
+- 禁止的反面写法：把 3D 键盘关进局部左上方盒子并让右侧面板常驻抢占主舞台；在 3D 工作室 HUD 里写死不吃 `qm_ui_color` / `qm_ui_opacity` / `qm_ui_corner_curve` / `qm_ui_capsule_style` 的硬编码底色与圆角；对顶部收折态复用完整展开宽度的悬停热区导致指针刚离开主岛移向副灵动岛就瞬间收缩；在右侧检视抽屉中重复堆放与 3D 鼠标冗余的快捷按键排；在悬浮岛上保留无效的折叠箭头按钮或给图标按钮画禁用红斜杠（`SlashWhenDisabled = true`）与常驻圆形底；对禁用按钮改用仅靠 `HotItem` 的 `DoToolTip` 导致无悬停提示，或各按钮出现时间/动画不一致；把一排选项自绘成一排胶囊再逐个 `DoButtonLogic`（应走 `RenderStudioCapsuleStrip`）；给亮度/频率保留 `-` / `+` 三段步进（应走输入框）；在 3D 工作室控件里复用设置页 `ResolveSettingsContentMetrics` 大字阶；手写局部 `Lerp` 驱动灵动岛与抽屉开合；指针在悬浮岛、左右副灵动岛或抽屉上时仍把拖拽/滚轮透传给 3D 视口；**让已绑定功能行 / 下拉触发器 / 输入框各用一套行高或各取一份底色**（同一条命令比输入框高或深一档，读成两个层级）；**把「添加功能」拆成按钮 + 旁边独立圆箭头**（见 §3.13b）；**只开 blur scope 而不给 3D 视口当模糊源**（玻璃岛要么不模糊，要么糊到交换链上一帧的内容）。
 
 ### 3.23 CFG 文本编辑器（cfg text editor）
 
