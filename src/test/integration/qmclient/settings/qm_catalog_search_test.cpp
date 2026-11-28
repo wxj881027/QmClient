@@ -232,6 +232,21 @@ TEST(QmCatalogSearch, TileOutlinesResolveToTheirAppearanceEntityCard)
 	}
 }
 
+TEST(QmCatalogSearch, TileOutlinesKeepTheirTClientRendererInTheAppearanceEntityPage)
+{
+	using qm_card_catalog::ETClientCardFamily;
+	using qm_card_catalog::TClientCardFamily;
+
+	EXPECT_EQ(TClientCardFamily("tclient:tile-outlines"), ETClientCardFamily::MAIN);
+	EXPECT_EQ(TClientCardFamily("qm:entity_overlay"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("deck:appearance-entity-render"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("tclient:input"), ETClientCardFamily::MAIN);
+	EXPECT_EQ(TClientCardFamily("deck:ddnet-prediction"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("deck:tclient-bind-wheel-editor"), ETClientCardFamily::BIND_WHEEL);
+	EXPECT_EQ(TClientCardFamily(nullptr), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("tclient:unknown"), ETClientCardFamily::NONE);
+}
+
 TEST(QmCatalogSearch, ActionButtonTextDoesNotMatchCards)
 {
 	qm_card_order::CModel Model;

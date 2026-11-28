@@ -64,30 +64,31 @@ namespace qm_card_catalog
 	STClientCardResult QmCardRenderHook::RunTClientCard(const SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, ETClientCardPass Pass)
 	{
 		CMenus *pMenus = Ctx.m_pMenus;
-		const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
-		if(pMenus == nullptr || pDefault == nullptr || !IsTClientCard(pStableId))
+		const ETClientCardFamily Family = TClientCardFamily(pStableId);
+		if(pMenus == nullptr || Family == ETClientCardFamily::NONE)
 			return {};
 		std::optional<qm_tclient_cards::CUiRenderOnlyGuard> ReadOnlyGuard;
 		if((Ctx.m_ReadOnly || Pass != ETClientCardPass::RENDER) && !pMenus->Ui()->RenderOnly())
 			ReadOnlyGuard.emplace(pMenus->Ui());
-		const char *pTab = pDefault->m_pDefaultTab;
-		if(str_comp(pTab, "tclient") == 0)
+		switch(Family)
+		{
+		case ETClientCardFamily::MAIN:
 			return pMenus->RunTClientMainCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-bind-wheel") == 0)
+		case ETClientCardFamily::BIND_WHEEL:
 			return pMenus->RunTClientBindWheelCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-chat-binds") == 0)
+		case ETClientCardFamily::CHAT_BINDS:
 			return pMenus->RunTClientChatBindsCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-warlist") == 0)
+		case ETClientCardFamily::WARLIST:
 			return pMenus->RunTClientWarListCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-status-bar") == 0)
+		case ETClientCardFamily::STATUS_BAR:
 			return pMenus->RunTClientStatusBarCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-profiles") == 0)
+		case ETClientCardFamily::PROFILES:
 			return pMenus->RunTClientProfilesCard(Ctx, pStableId, Content, Pass);
-		if(str_comp(pTab, "tclient-configs") == 0)
+		case ETClientCardFamily::CONFIGS:
 			return pMenus->RunTClientConfigsCard(Ctx, pStableId, Content, Pass);
-		// 迁到 DDNet 页「网络补偿」子页签的 TClient 卡：实现不变，仍由 TClient 主卡分派器按 stableId 取卡。
-		if(str_comp(pTab, "ddnet-prediction") == 0)
-			return pMenus->RunTClientMainCard(Ctx, pStableId, Content, Pass);
+		case ETClientCardFamily::NONE:
+			break;
+		}
 		return {};
 	}
 
