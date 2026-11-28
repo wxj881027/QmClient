@@ -70,7 +70,6 @@ namespace
 		bool m_Dirty = false;
 
 		// 树形展开状态：根与 qm_bind 都可以收折，和 Obsidian 一样点箭头收起。
-		bool m_RootExpanded = true;
 		bool m_FolderExpanded = true;
 
 		std::vector<std::string> m_vFiles;
@@ -84,6 +83,7 @@ namespace
 		std::vector<qm_cfg_editor::SExecRef> m_vExecRefs;
 		std::vector<CButtonContainer> m_vExecRows;
 
+		CButtonContainer m_RefreshButton;
 		CButtonContainer m_SaveButton;
 		CButtonContainer m_RevertButton;
 		CButtonContainer m_BindButton;
@@ -489,9 +489,25 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		}
 		else
 		{
-			LoadCfgDocument(State, std::string(qm_cfg_editor::CFG_FOLDER) + "/keys.cfg",
+			// 目录里还没有文件：把示例脚本真正落盘，再打开它。
+			// 只在内存里摆一份示例正文的话，左侧文件树里根本没有这一项 ——
+			// 实机看到的就是「我正在编辑一个树上不存在的文件」（文件栏一片空）。
+			const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/keys.cfg";
+			const char *pTemplate =
 				"// cfg 之间可以互相 exec：一个文件就是一段可嵌套的按键脚本。\n"
-				"// 例子：bind h \"exec qm_bind/hammer.cfg\"\n");
+				"// 例子：bind h \"exec qm_bind/hammer.cfg\"\n";
+			LoadCfgDocument(State, Path, pTemplate);
+			if(EnsureCfgFolder(pStorage) && qm_bind_workshop::SaveCfgFile(*pStorage, Path.c_str(), pTemplate))
+			{
+				ScanCfgFiles(State, pStorage);
+				State.m_LoadedHash = HashText(State.m_Editor.GetString());
+				State.m_Dirty = false;
+			}
+			else
+			{
+				// 落盘失败（只读目录等）：仍按未保存的新文件处理，保存时再报错。
+				State.m_Dirty = true;
+			}
 		}
 		State.m_Initialized = true;
 	}
@@ -512,8 +528,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// ==== 内边距 ====
 	// 内容不能贴着面板边缘：上一版正文直接铺到圆角上，顶边看起来没有留白。
+	// 内边距取面板级令牌（不是正文的 CODE_PADDING_X），工具条、三栏与状态栏
+	// 都从这一圈之内起排，四条边才是同一个留白。
+	const float PanelPad = ui_token::cfg_editor::PANEL_PADDING * Scale;
 	CUIRect Body = MainView;
-	Body.Margin(PadX, &Body);
+	Body.Margin(PanelPad, &Body);
 	CUIRect Toolbar, Status, Work;
 	Body.HSplitTop(RowH, &Toolbar, &Body);
 	Body.HSplitTop(Gap, nullptr, &Body);
@@ -522,7 +541,6 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// 树形行的 id 与工具提示 id 必须跨帧稳定：栈上地址每帧都变会让 hover 闪烁。
 	static const char s_RootTreeRow = 0;
-	static const char s_RootChevron = 0;
 	static const char s_FolderTreeRow = 0;
 	static const char s_FolderChevron = 0;
 	static const char s_RootPathTooltipId = 0;
@@ -563,11 +581,38 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		State.m_FolderExpanded = true;
 	};
 
+	// 面板标题「EXPLORER」与树本体的排版在 VS Code 里是两行：标题一行、
+	// 根目录一行。这里把标题单独拎出来，根目录才不会被误读成「可折叠的标题」。
 	{
-		static CScrollRegion s_TreeScroll;
 		CUIRect RailInner = Rail;
 		RailInner.Margin(Gap * 0.5f, &RailInner);
+		CUIRect HeaderRow, RailBody;
+		RailInner.HSplitTop(RowH, &HeaderRow, &RailBody);
+		RailBody.HSplitTop(Gap * 0.5f, nullptr, &RailBody);
 
+		{
+			// 标题行：左侧「EXPLORER」，右侧两个动作（新建文件 / 刷新）。
+			CUIRect NewBtn, RefreshBtn, TitleRect = HeaderRow;
+			HeaderRow.VSplitRight(RowH, &TitleRect, &RefreshBtn);
+			TitleRect.VSplitRight(RowH, &TitleRect, &NewBtn);
+			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
+				   !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
+				CreateCfg();
+			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
+			if(ui_widget::DoIconButton(Ctx, &State.m_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, RefreshBtn, BUTTONFLAG_LEFT,
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+				!RenderOnly)
+				ScanCfgFiles(State, pStorage);
+			GameClient()->m_Tooltips.DoToolTip(&State.m_RefreshButton, &RefreshBtn, Localize("Refresh file list"));
+			SLabelProperties TitleProps;
+			TitleProps.m_MaxWidth = std::max(1.0f, TitleRect.w);
+			TitleProps.m_EllipsisAtEnd = true;
+			TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.62f));
+			Ui()->DoLabel(&TitleRect, Localize("EXPLORER"), Metrics.m_SmallSize, TEXTALIGN_ML, TitleProps);
+			TextRender()->TextColor(TextRender()->DefaultTextColor());
+		}
+
+		static CScrollRegion s_TreeScroll;
 		CScrollRegionParams ScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::SMALL, Scale);
 		ScrollParams.m_ScrollbarThickness = ui_token::list::SCROLLBAR_WIDTH;
 		ScrollParams.m_ScrollbarMargin = ui_token::list::SCROLLBAR_MARGIN;
@@ -577,175 +622,186 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		ScrollParams.m_ScrollbarTrackInset = ui_token::radius::BASE;
 		ScrollParams.m_WheelOwnerPriority = EUiWheelOwnerPriority::PAGE;
 		vec2 ScrollOffset;
-		s_TreeScroll.Begin(&RailInner, &ScrollOffset, &ScrollParams);
+		s_TreeScroll.Begin(&RailBody, &ScrollOffset, &ScrollParams);
 
-		CUIRect RailList = RailInner;
+		CUIRect RailList = RailBody;
 		RailList.y += ScrollOffset.y;
 		RailList.w = std::max(1.0f, RailList.w - ui_token::list::OverlayRailReserve());
 
 		float RowY = RailList.y;
 		const auto PlaceRow = [&](CUIRect *pRow) {
 			*pRow = CUIRect{RailList.x, RowY, RailList.w, RowH};
-			RowY += RowH + Gap * 0.5f;
+			RowY += RowH;
 			s_TreeScroll.AddRect(*pRow);
+			return *pRow;
 		};
+		const float ChevronW = ui_token::cfg_editor::TREE_CHEVRON_WIDTH * Scale;
 
 		char aRootFull[IO_MAX_PATH_LENGTH];
 		pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aRootFull, sizeof(aRootFull));
 		char aRootName[96];
 		str_format(aRootName, sizeof(aRootName), "%s", IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"));
 
-		// ---- 第 1 层：DDNet 根目录（只读，不可改名）----
+		// ---- 根目录：DDNet（整行不可改名，仅用于说明文件真实落点）----
+		// 这一行没有展开箭头：它下面只有一个 qm_bind，点了没有第二个去处
+		// （实机反馈「DDNet 左边的展开折叠图标是干啥的」）。图标本身仍然占
+		// 第 0 层的位置，下面的层级才有缩进参照。
 		{
 			CUIRect RootRow;
 			PlaceRow(&RootRow);
-			CUIRect Chevron;
-			RootRow.VSplitLeft(RowH, &Chevron, &RootRow);
-			if(ui_widget::DoIconButton(Ctx, &s_RootChevron, EQmIcon::CHEVRON_DOWN, State.m_RootExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT,
-				   0, Chevron, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
-				State.m_RootExpanded = !State.m_RootExpanded;
 			ui_widget::SListItemProps RootProps;
-			RootProps.m_pLeadingIcon = State.m_RootExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
-			if(!RenderOnly && ui_widget::ListItem(Ctx, &s_RootTreeRow, aRootName, RootRow, RootProps))
-				State.m_RootExpanded = !State.m_RootExpanded;
-			else if(RenderOnly)
-				ui_widget::ListItem(Ctx, &s_RootTreeRow, aRootName, RootRow, RootProps);
+			RootProps.m_pLeadingIcon = FONT_ICON_FOLDER;
+			// 根目录不可点：ListItem 只为它画行胶囊与图标排版，点击不改变任何东西。
+			ui_widget::ListItem(Ctx, &s_RootTreeRow, aRootName, RootRow, RootProps);
 			GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &RootRow, aRootFull);
 		}
 
-		if(State.m_RootExpanded)
+		// ---- qm_bind：唯一可折叠的目录（箭头 + 文件夹图标 + 名字 + 新建）----
 		{
-			// ---- 第 2 层：qm_bind（文件都挂在这里）----
+			CUIRect FolderRow;
+			PlaceRow(&FolderRow);
+			// 第 1 层：箭头占掉一层缩进，图标与名字自然右移一格。
+			CUIRect Chevron, NewBtn;
+			FolderRow.VSplitLeft(ChevronW, &Chevron, &FolderRow);
+			FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
+			if(ui_widget::DoIconButton(Ctx, &s_FolderChevron, State.m_FolderExpanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
+				   State.m_FolderExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
+				State.m_FolderExpanded = !State.m_FolderExpanded;
+			ui_widget::SListItemProps FolderProps;
+			FolderProps.m_pLeadingIcon = State.m_FolderExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
+			if(ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps) && !RenderOnly)
+				State.m_FolderExpanded = !State.m_FolderExpanded;
+			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT,
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+				!RenderOnly)
+				CreateCfg();
+			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
+		}
+
+		// ---- 文件行：缩进两层（根 + qm_bind），名字左对齐成一条竖线 ----
+		if(State.m_FolderExpanded)
+		{
+			while(State.m_vFileRows.size() < State.m_vFiles.size())
 			{
-				CUIRect FolderRow;
-				PlaceRow(&FolderRow);
-				CUIRect Chevron;
-				FolderRow.VSplitLeft(RowH, &Chevron, &FolderRow);
-				if(ui_widget::DoIconButton(Ctx, &s_FolderChevron, EQmIcon::CHEVRON_DOWN, State.m_FolderExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT,
-					   0, Chevron, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
-					State.m_FolderExpanded = !State.m_FolderExpanded;
-				CUIRect NewBtn;
-				FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
-				ui_widget::SListItemProps FolderProps;
-				FolderProps.m_pLeadingIcon = State.m_FolderExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
-				if(ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps) && !RenderOnly)
-					State.m_FolderExpanded = !State.m_FolderExpanded;
-				if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
-					   !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
-					CreateCfg();
-				GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
+				State.m_vFileRows.emplace_back();
+				State.m_vRenameButtons.emplace_back();
+				State.m_vDeleteButtons.emplace_back();
 			}
-
-			// ---- 第 3 层：文件行（悬停/选中出现改名与删除）----
-			if(State.m_FolderExpanded)
+			for(size_t Index = 0; Index < State.m_vFiles.size(); ++Index)
 			{
-				while(State.m_vFileRows.size() < State.m_vFiles.size())
+				const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles[Index];
+				CUIRect Row;
+				PlaceRow(&Row);
+				const bool Selected = Path == State.m_LoadedPath;
+				const bool Renaming = State.m_RenamePath == Path;
+
+				CUIRect Indent, RowBody = Row;
+				// 选中行左缘的强调条：它就是「当前正在编辑的是哪一个」的答案。
+				// ListItem 的选中底是整行淡色，缩进之后左缘已经没有别的视觉锚点。
+				if(Selected)
 				{
-					State.m_vFileRows.emplace_back();
-					State.m_vRenameButtons.emplace_back();
-					State.m_vDeleteButtons.emplace_back();
+					CUIRect Bar{Row.x, Row.y + Row.h * 0.22f, ui_token::cfg_editor::TREE_ACTIVE_BAR * Scale, Row.h * 0.56f};
+					DrawRoundedSurface(Ui(), Bar, Accent, ColorRGBA(), Bar.w * 0.5f);
 				}
-				for(size_t Index = 0; Index < State.m_vFiles.size(); ++Index)
+				CUIRect RenameRect, DeleteRect;
+				// 缩进：与 qm_bind 的箭头列等宽，名字才和父目录图标后的文字对齐。
+				// 缩进两层：根目录一层、qm_bind 再一层，文件图标才落在这条竖线上。
+				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
+				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
+				const bool RowHovered = !RenderOnly && Ui()->MouseInside(&Row);
+				// 动作列只在真的会画按钮时才让位。无条件预留两格会把文件名压成
+				// 「...」，窄栏里连自己正在编辑哪个文件都看不出来。
+				const bool ShowActions = RowHovered || Selected;
+				if(ShowActions)
 				{
-					const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles[Index];
-					CUIRect Row;
-					PlaceRow(&Row);
-					const bool Selected = Path == State.m_LoadedPath;
-					const bool Renaming = State.m_RenamePath == Path;
+					RowBody.VSplitRight(RowH, &RowBody, &DeleteRect);
+					RowBody.VSplitRight(RowH, &RowBody, &RenameRect);
+				}
+				else
+				{
+					DeleteRect = CUIRect{RowBody.x + RowBody.w, RowBody.y, 0.0f, RowBody.h};
+					RenameRect = DeleteRect;
+				}
 
-					CUIRect Actions, RowBody = Row;
-					CUIRect RenameRect, DeleteRect;
-					Actions = RowBody;
-					Actions.VSplitRight(RowH, &RowBody, &DeleteRect);
-					Actions = RowBody;
-					Actions.VSplitRight(RowH, &RowBody, &RenameRect);
-					const bool RowHovered = !RenderOnly && Ui()->MouseInside(&Row);
-
-					if(Renaming)
+				if(Renaming)
+				{
+					ui_widget::SInlineEditOptions RenameOptions;
+					RenameOptions.m_FontSize = UiSize;
+					RenameOptions.m_MinWidth = std::max(RowH * 3.0f, RowBody.w * 0.5f);
+					RenameOptions.m_HitOnlyText = false;
+					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, State.m_vFiles[Index].c_str(), RowBody, RenameOptions);
+					if(RenameResult == ui_widget::EInlineEditResult::COMMITTED)
 					{
-						// 就地改名：缩进与行胶囊都由组件自己管，宽度跟着文字走。
-						CUIRect Field = RowBody;
-						Field.VMargin(-Gap * 0.25f, &Field);
-						ui_widget::SInlineEditOptions RenameOptions;
-						RenameOptions.m_FontSize = UiSize;
-						RenameOptions.m_MinWidth = std::max(RowH * 3.0f, RowBody.w * 0.5f);
-						RenameOptions.m_HitOnlyText = false;
-						const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, State.m_vFiles[Index].c_str(), Field, RenameOptions);
-						if(RenameResult == ui_widget::EInlineEditResult::COMMITTED)
-						{
-							CommitRename(State, pStorage, Path, State.m_RenameEdit.m_Input.GetString());
-							State.m_RenamePath.clear();
-						}
-						else if(RenameResult == ui_widget::EInlineEditResult::CANCELED)
-						{
-							State.m_RenamePath.clear();
-						}
+						CommitRename(State, pStorage, Path, State.m_RenameEdit.m_Input.GetString());
+						State.m_RenamePath.clear();
 					}
-					else
+					else if(RenameResult == ui_widget::EInlineEditResult::CANCELED)
 					{
-						ui_widget::SListItemProps Props;
-						Props.m_Selected = Selected;
-						Props.m_pLeadingIcon = FONT_ICON_FILE;
-						Props.m_pTrailingText = Selected ? Localize("editing") : nullptr;
-						CUIRect LabelRow = RowBody;
-						LabelRow.VMargin(-Gap * 0.5f, &LabelRow);
-						if(ui_widget::ListItem(Ctx, &State.m_vFileRows[Index], State.m_vFiles[Index].c_str(), LabelRow, Props) && !RenderOnly)
-						{
-							std::string Text;
-							ReadCfgText(pStorage, Path, Text);
-							LoadCfgDocument(State, Path, Text);
-						}
-						// 双击行名改名：和 VSCode 的「慢双击重命名」同一套手感。
-						if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&State.m_vFileRows[Index]))
+						State.m_RenamePath.clear();
+					}
+				}
+				else
+				{
+					ui_widget::SListItemProps Props;
+					Props.m_Selected = Selected;
+					Props.m_pLeadingIcon = FONT_ICON_FILE;
+					// 行尾不再写「editing」：左缘的强调条 + 高亮底已经指出当前文件，
+					// 再占一格文字只会把文件名挤成省略号。
+					if(ui_widget::ListItem(Ctx, &State.m_vFileRows[Index], State.m_vFiles[Index].c_str(), RowBody, Props) && !RenderOnly)
+					{
+						std::string Text;
+						ReadCfgText(pStorage, Path, Text);
+						LoadCfgDocument(State, Path, Text);
+					}
+					// 双击行名改名：和 VSCode 的「慢双击重命名」同一套手感。
+					if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&State.m_vFileRows[Index]))
+					{
+						State.m_RenamePath = Path;
+						ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
+					}
+					if(ShowActions)
+					{
+						if(ui_widget::DoIconButton(Ctx, &State.m_vRenameButtons[Index], EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
+							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+							!RenderOnly)
 						{
 							State.m_RenamePath = Path;
 							ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
 						}
-						if(RowHovered || Selected)
+						if(ui_widget::DoIconButton(Ctx, &State.m_vDeleteButtons[Index], EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
+							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+							!RenderOnly)
 						{
-							if(ui_widget::DoIconButton(Ctx, &State.m_vRenameButtons[Index], EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
-								   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
-								!RenderOnly)
-							{
-								State.m_RenamePath = Path;
-								ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
-							}
-							if(ui_widget::DoIconButton(Ctx, &State.m_vDeleteButtons[Index], EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
-								   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
-								!RenderOnly)
-							{
-								s_DeletePath = Path;
-								s_DeleteConfirm.Reset();
-								s_DeleteConfirm.DefaultButtons();
-								s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-								str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete cfg"));
-								char aMessage[256];
-								str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), State.m_vFiles[Index].c_str());
-								str_copy(s_DeleteConfirm.m_aMessage, aMessage);
-								Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
-							}
-						}
-						if(RowHovered)
-						{
-							GameClient()->m_Tooltips.DoToolTip(&State.m_vRenameButtons[Index], &RenameRect, Localize("Rename"));
-							GameClient()->m_Tooltips.DoToolTip(&State.m_vDeleteButtons[Index], &DeleteRect, Localize("Delete"));
+							s_DeletePath = Path;
+							s_DeleteConfirm.Reset();
+							s_DeleteConfirm.DefaultButtons();
+							s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
+							str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete cfg"));
+							char aMessage[256];
+							str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), State.m_vFiles[Index].c_str());
+							str_copy(s_DeleteConfirm.m_aMessage, aMessage);
+							Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
 						}
 					}
+					if(RowHovered)
+					{
+						GameClient()->m_Tooltips.DoToolTip(&State.m_vRenameButtons[Index], &RenameRect, Localize("Rename"));
+						GameClient()->m_Tooltips.DoToolTip(&State.m_vDeleteButtons[Index], &DeleteRect, Localize("Delete"));
+					}
 				}
-				if(State.m_vFiles.empty())
-				{
-					CUIRect EmptyRow;
-					PlaceRow(&EmptyRow);
-					CUIRect Label = EmptyRow;
-					Label.x += RowH;
-					Label.w = std::max(1.0f, Label.w - RowH);
-					SLabelProperties EmptyProps;
-					EmptyProps.m_MaxWidth = std::max(1.0f, Label.w);
-					EmptyProps.m_EllipsisAtEnd = true;
-					TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.55f));
-					Ui()->DoLabel(&Label, Localize("No cfg files yet"), Metrics.m_SmallSize, TEXTALIGN_ML, EmptyProps);
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
-				}
+			}
+			if(State.m_vFiles.empty())
+			{
+				CUIRect EmptyRow;
+				PlaceRow(&EmptyRow);
+				EmptyRow.VSplitLeft(ChevronW * 2.0f, nullptr, &EmptyRow);
+				SLabelProperties EmptyProps;
+				EmptyProps.m_MaxWidth = std::max(1.0f, EmptyRow.w);
+				EmptyProps.m_EllipsisAtEnd = true;
+				TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.55f));
+				Ui()->DoLabel(&EmptyRow, Localize("No cfg files yet"), Metrics.m_SmallSize, TEXTALIGN_ML, EmptyProps);
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		}
 		s_TreeScroll.End();
@@ -893,9 +949,12 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	}
 
 	// ==== 正文：行号槽 + 当前行高亮 + 语法着色 + 多行输入 ====
+	// 首行的起点必须比圆角再往里一档：顶边贴圆角起排会读成「没有上边距」。
+	const float CodeTopInset = ui_token::cfg_editor::CODE_TOP_INSET * Scale;
 	CUIRect Gutter, TextArea;
 	Editor.VSplitLeft(ui_token::cfg_editor::GUTTER_MIN_WIDTH * Scale, &Gutter, &TextArea);
-	TextArea.VMargin(ui_token::cfg_editor::CODE_PADDING_Y * Scale, &TextArea);
+	TextArea.HSplitTop(CodeTopInset, nullptr, &TextArea);
+	TextArea.HSplitBottom(ui_token::cfg_editor::CODE_PADDING_Y * Scale, &TextArea, nullptr);
 	TextArea.VSplitRight(PadX, &TextArea, nullptr);
 	// 行号槽与正文之间留半档缝：紧贴时两位行号看起来像正文的第一列。
 	TextArea.VSplitLeft(PadX * 0.5f, nullptr, &TextArea);
@@ -907,8 +966,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	State.m_CachedRowStep = RowStep;
 
 	// 编辑区底板：比面板沉一档的同一主题表面，描边与输入框同源。
-	// 两个表面都先夹进编辑区再画：行号槽是一条贯穿整高的窄带，不夹的话它的
-	// 直角会从面板圆角外侧露出来（实机看到的「背景溢出」）。
+	// 正文自身也夹进 Editor：行号槽与正文的裁剪、底板的圆角、输入框的裁剪
+	// 三者必须同源，否则正文会从底板圆角外侧露出来（实机看到的背景溢出）。
 	Ui()->ClipEnable(&Editor);
 	DrawRoundedSurface(Ui(), Editor, CodeSurface, Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
 	DrawRoundedSurface(Ui(), Gutter, ResolveConfiguredControlSurface().WithMultipliedAlpha(0.55f), ColorRGBA(), ui_token::radius::BASE);
@@ -1010,7 +1069,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			TextRender()->TextColor(HasIssue ? ui_token::color::DANGER : TextColor.WithMultipliedAlpha(ui_token::cfg_editor::GUTTER_ALPHA));
 			char aNumber[16];
 			str_format(aNumber, sizeof(aNumber), "%zu", Index + 1);
-			Ui()->DoLabel(&NumberRect, aNumber, CodeSize, TEXTALIGN_MR);
+			// 必须和正文一样顶部对齐：TEXTALIGN_MR 会把行号在行内垂直居中，
+			// 与顶对齐的代码行错开半个行高（实机反馈的「序号和编辑行高度不匹配」）。
+			Ui()->DoLabel(&NumberRect, aNumber, CodeSize, TEXTALIGN_TR);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		}
 		Ui()->ClipDisable();

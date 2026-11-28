@@ -1953,13 +1953,18 @@ namespace ui_token::cfg_editor
 	// 正文内边距、顶部工具条与底部状态栏高度。
 	inline constexpr float CODE_PADDING_X = 8.0f;
 	inline constexpr float CODE_PADDING_Y = 6.0f;
+	// 正文首行的上内边距。必须明显大于圆角半径，否则第一行字会贴着编辑区
+	// 顶部的圆角起排（实机反馈「最上边一行的边距呢」）。
+	inline constexpr float CODE_TOP_INSET = 12.0f;
 	inline constexpr float TOOLBAR_HEIGHT = 26.0f;
 	inline constexpr float STATUS_HEIGHT = 18.0f;
 	inline constexpr float TOOLBAR_GAP = 5.0f;
 	inline constexpr float TOOLBAR_BUTTON_WIDTH = 76.0f;
 	// 左侧 cfg 文件栏：与工作室抽屉同一档宽度语义，窄窗口按比例收。
-	inline constexpr float FILE_RAIL_WIDTH = 168.0f;
-	inline constexpr float FILE_RAIL_RATIO = 0.24f;
+	// 宽度要够放下「两级缩进 + 文件图标 + 文件名 + 两个行内动作」：上一版 168
+	// 在选中行会让出两格动作位，文件名被压成「...」（实机反馈「左边显示不出来」）。
+	inline constexpr float FILE_RAIL_WIDTH = 208.0f;
+	inline constexpr float FILE_RAIL_RATIO = 0.26f;
 	inline constexpr float FILE_ROW_HEIGHT = 20.0f;
 	// 补全浮层：最多几行、每行高度与宽度上限。
 	inline constexpr int MAX_COMPLETION_ROWS = 8;
@@ -1978,6 +1983,14 @@ namespace ui_token::cfg_editor
 	// DoEditBoxMultiLine 内部给正文加的上下内边距。行号槽与当前行高亮必须
 	// 叠加同一值，否则行号和正文整体错开一行的高度（上一版就是这样错位的）。
 	inline constexpr float EDITBOX_V_SPACING = 2.0f;
+	// 面板内容四周的内边距：内容贴到圆角上会读成「没有边距」（实机反馈
+	// 「最上边一行的边距呢」）。工具条、三栏与状态栏都从这一圈之内起排。
+	inline constexpr float PANEL_PADDING = 12.0f;
+	// 文件树的箭头列宽：文件行让出这一列后，文件图标才会与父目录图标对齐，
+	// 否则整棵树看起来是平的（实机反馈「都没有缩进呢」）。
+	inline constexpr float TREE_CHEVRON_WIDTH = 16.0f;
+	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
+	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
 } // namespace ui_token::cfg_editor
 
 #endif
