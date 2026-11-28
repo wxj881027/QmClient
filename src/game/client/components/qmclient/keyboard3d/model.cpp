@@ -1604,9 +1604,23 @@ namespace qm_keyboard3d
 				return Dir.y < 0.0f ? (-Dir) : Dir;
 			};
 
-			// 7A: PTFE 前后弧形脚贴 + 严丝合缝的外翻轮廓底盘 + 内衬承托甲板（彻底消除侧面透空）
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z - MouseLen * 0.33f), MouseSpan * 0.56f, 0.42f, 0.04f, 0.18f, 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
-			EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, 0.01f, MouseCenter.z + MouseLen * 0.32f), MouseSpan * 0.62f, 0.50f, 0.04f, 0.22f, 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
+			// 7A: PTFE 前后弧形脚贴。脚贴必须完全藏在壳体投影里：
+			// 壳体底面从 FloorY 起，脚贴若压到 0 以下、或宽度超过该处半宽，
+			// 从低角度看就会从壳体下沿戳出一块「小啾啾」。这里按所在 T 处的
+			// 实际半宽和底环高度同时收窄抬高。
+			{
+				const auto EmitFootPad = [&](float T, float SpanRatio, float Depth) {
+					const float FootHalfW = MouseHalfWidth(T) * SpanRatio;
+					const float FootZ = MouseCenter.z + (T - 0.5f) * MouseLen;
+					// 顶面贴住壳体底面，底面留 0.004 余量：脚贴只表现为一圈浅色垫脚。
+					const float FootH = 0.028f;
+					const float FootY = 0.004f + FootH * 0.5f;
+					EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, FootY, FootZ),
+						FootHalfW * 2.0f, Depth, FootH, std::min(FootHalfW * 0.6f, 0.14f), 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
+				};
+				EmitFootPad(0.17f, 0.62f, 0.34f);
+				EmitFootPad(0.82f, 0.70f, 0.40f);
+			}
 
 			{
 				constexpr int SegT = 28;
@@ -1773,7 +1787,8 @@ namespace qm_keyboard3d
 
 				// 一体闭合掌托主壳 + 前唇包边 + 中脊滚轮槽桥（侧裙深度严密压合底盘无任何缝隙）
 				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.376f, 1.0f, -1.0f, 1.0f, 20, 24, 0.0f, 0.068f, false, MouseShellColor, MAT_CNC_CASE);
-				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.0f, 0.028f, -1.0f, 1.0f, 3, 14, 0.0f, 0.072f, true, MouseShellColor, MAT_CNC_CASE);
+				// 前唇从 0.012 起而不是 0：T=0 是鼻尖，法线退化，薄壳在那里会翻出细尖。
+				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.012f, 0.028f, -1.0f, 1.0f, 3, 14, 0.0f, 0.072f, true, MouseShellColor, MAT_CNC_CASE);
 				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.028f, 0.376f, -0.155f, 0.155f, 12, 6, -0.014f, 0.068f, true, LowerCaseColor, MAT_CNC_CASE);
 				// DPI 微指示点
 				EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, MouseSpineHeight(0.362f) + 0.004f, MouseCenter.z + (0.362f - 0.5f) * MouseLen), 0.022f, 0.022f, 0.012f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);

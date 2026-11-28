@@ -651,6 +651,12 @@ void CMenus::CloseBindEditorWorkspace()
 		m_ShowStart = true;
 }
 
+bool CMenus::BindEditorWorkspaceUsesMenuBackground() const
+{
+	// 只有 CFG 文稿工作区压在主题地图上；3D 视口自己铺满整屏。
+	return m_BindEditorWorkspaceActive && g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR;
+}
+
 void CMenus::FocusBindKey(int Key, int Modifier)
 {
 	if(Key <= 0 || Key >= KEY_LAST)
@@ -1643,8 +1649,12 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 	const uint64_t AnimScope = MakeUiScopeHash("bind_editor_studio");
 
-	// 100% 不透明全屏背景铺底，消除主菜单背景透出，让 3D 机械键盘占据整个画面 C 位。
-	DrawRoundedSurface(Ui(), Screen, ui_token::color::SURFACE_BACKDROP.WithAlpha(1.0f), ui_token::color::COLOR_TRANSPARENT, 0.0f);
+	// 3D 视口需要不透明铺底，否则主菜单背景会从机械键盘周围透出来；
+	// CFG 文稿工作区反过来要压在主题地图背景上（由编辑器自己叠模糊+二级面板底），
+	// 所以这里只在 3D 模式铺底。
+	const bool InCfgEditorMode = (g_BindStudioCanvasMode == EBindStudioCanvasMode::CFG_EDITOR);
+	if(!InCfgEditorMode)
+		DrawRoundedSurface(Ui(), Screen, ui_token::color::SURFACE_BACKDROP.WithAlpha(1.0f), ui_token::color::COLOR_TRANSPARENT, 0.0f);
 
 	const bool TextInputActive = CLineInput::GetActiveInput() != nullptr;
 	const bool KeyBinderActive = GameClient()->m_KeyBinder.IsActive();
@@ -1701,7 +1711,7 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			g_BindKeyboard3DRenderer.PulseKeyPress(Slot.m_Key, 1.0f);
 		};
 		const CBindSlot BindTarget = State.m_Selected.m_Key != KEY_UNKNOWN ? State.m_Selected : CBindSlot(KEY_UNKNOWN, KeyModifier::NONE);
-		RenderSettingsBindCfgEditor(DocumentRect, BindTarget, &OnApplyDocumentBind, Ui()->RenderOnly());
+		RenderSettingsBindCfgEditor(DocumentRect, BindTarget, &OnApplyDocumentBind, Ui()->RenderOnly(), true);
 	}
 	else
 	{

@@ -1,5 +1,6 @@
 #include <base/system.h>
 
+#include <engine/client/qm_storage_mode.h>
 #include <engine/console.h>
 #include <engine/graphics.h>
 #include <engine/input.h>
@@ -9,6 +10,7 @@
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -17,6 +19,7 @@
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
+#include <game/client/components/key_binder.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_studio_layout.h>
@@ -24,6 +27,7 @@
 #include <game/client/components/qmclient/cfg_text_editor.h>
 #include <game/client/gameclient.h>
 #include <game/client/lineinput.h>
+#include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 
 #include <algorithm>
@@ -33,6 +37,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+using namespace FontIcons;
 
 namespace
 {
@@ -51,7 +57,8 @@ namespace
 	struct SCfgEditorState
 	{
 		CLineInputBuffered<CFG_EDITOR_CAPACITY> m_Editor;
-		// 路径本身可编辑：左上角就是这份 cfg 在 qm_bind/ 下的文件名。
+		// 只有文件名可改：DDNet 根目录由存储层决定（安装版/便携包各不相同），
+		// qm_bind/ 是本库固定脚本目录，两者都不允许玩家改。
 		CLineInputBuffered<192> m_FileName;
 		std::string m_LoadedPath;
 		uint64_t m_LoadedHash = 0;
@@ -96,6 +103,26 @@ namespace
 		static SCfgEditorState s_State;
 		return s_State;
 	}
+
+	// 「绑定到该键」二级面板：选按键 + 编辑要写入的 bind 命令。
+	// Bind 不是「把 cfg 贴到某个键」这么一件事：DDNet 里 bind <key> <command> 的
+	// command 可以是任意控制台命令串（含 exec 另一个 cfg），所以这里既要能改键，
+	// 也要能改命令正文。
+	class CBindCfgPopup : public SPopupMenuId
+	{
+	public:
+		CMenus *m_pMenus = nullptr;
+		// 按值拷贝调用方的写回回调：弹层在本帧稍后渲染，栈上的引用会失效。
+		std::function<void(const CBindSlot &, const char *)> m_ApplyBind;
+		CBindSlot m_Slot = EMPTY_BIND_SLOT;
+		CLineInputBuffered<512> m_Command;
+		CButtonContainer m_ReaderButton;
+		CButtonContainer m_ReaderClearButton;
+		CButtonContainer m_ConfirmButton;
+		CButtonContainer m_CancelButton;
+		bool m_PendingOpen = false;
+	};
+	CBindCfgPopup g_BindCfgPopup;
 
 	uint64_t HashText(const char *pText)
 	{
@@ -152,13 +179,27 @@ namespace
 		return true;
 	}
 
+	std::string LeafName(const std::string_view Path)
+	{
+		const size_t Slash = Path.find_last_of("/\\");
+		return std::string(Slash == std::string_view::npos ? Path : Path.substr(Slash + 1));
+	}
+
+	// 便携包的存档根目录跟着程序走，标签必须能区分，否则玩家会以为写进了系统目录。
+	void BuildRootLabel(char *pBuf, const size_t Size)
+	{
+		str_format(pBuf, Size, "%s / %s",
+			IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"),
+			qm_cfg_editor::CFG_FOLDER);
+	}
+
 	void LoadCfgDocument(SCfgEditorState &State, const std::string &Path, const std::string &Text)
 	{
 		State.m_LoadedPath = Path;
 		State.m_Editor.Set(Text.c_str());
 		State.m_Editor.SetScrollOffsetY(0.0f);
 		State.m_Editor.SetScrollOffsetYChange(0.0f);
-		State.m_FileName.Set(Path.c_str());
+		State.m_FileName.Set(LeafName(Path).c_str());
 		State.m_LoadedHash = HashText(State.m_Editor.GetString());
 		State.m_Dirty = false;
 		State.m_Message.clear();
@@ -298,9 +339,18 @@ namespace
 		}
 		return BodyText;
 	}
+
+	void OpenBindPopup(CMenus *pMenus, const CBindSlot &Slot, const std::function<void(const CBindSlot &, const char *)> *pApplyBind, const std::string &DefaultCommand)
+	{
+		g_BindCfgPopup.m_pMenus = pMenus;
+		g_BindCfgPopup.m_ApplyBind = pApplyBind != nullptr ? *pApplyBind : std::function<void(const CBindSlot &, const char *)>();
+		g_BindCfgPopup.m_Slot = Slot;
+		g_BindCfgPopup.m_Command.Set(DefaultCommand.c_str());
+		g_BindCfgPopup.m_PendingOpen = true;
+	}
 } // namespace
 
-void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget, const std::function<void(const CBindSlot &, const char *)> *pApplyBind, const bool ReadOnly)
+void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget, const std::function<void(const CBindSlot &, const char *)> *pApplyBind, const bool ReadOnly, const bool BlurBackdrop)
 {
 	if(MainView.w <= 4.0f || MainView.h <= 4.0f)
 		return;
@@ -311,15 +361,16 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	IInput *pInput = Input();
 	const bool RenderOnly = ReadOnly || Ui()->RenderOnly();
 	const IUiContext Ctx = ui_widget::ControlContext(Ui());
-	// 与工作室同一套视口缩放：同屏并排的两块 UI 不能各用一把尺子。
-	const float Scale = qm_bind_studio::ResolveBindStudioMetrics(MainView.w).m_UiScale;
+	// 工具条、按钮与行高与设置页同源：同一屏里不能出现两套控件尺度。
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(MainView.w);
+	const float Scale = Metrics.m_UiScale;
+	const float RowH = Metrics.m_LineHeight;
 	const float CodeSize = ui_token::cfg_editor::FONT_CODE * Scale;
 	const float UiSize = ui_token::cfg_editor::FONT_UI * Scale;
 	const float LineSpacing = CodeSize * ui_token::cfg_editor::LINE_SPACING_RATIO;
 	const float RowStep = CodeSize + LineSpacing;
 	const float PadX = ui_token::cfg_editor::CODE_PADDING_X * Scale;
 	const float Gap = ui_token::cfg_editor::TOOLBAR_GAP * Scale;
-	const float RowH = ui_token::cfg_editor::FILE_ROW_HEIGHT * Scale;
 
 	if(!State.m_Initialized)
 	{
@@ -340,20 +391,23 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		State.m_Initialized = true;
 	}
 
-	// ==== 外壳：表面、描边、强调色、文字色全部取当前界面主题 ====
-	const SUiTheme &Theme = Ui()->QmControlTheme();
-	const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(1.0f, ui_token::panel::SURFACE_COLOR_SCALE);
+	// ==== 外壳：二级面板主题 + 背景模糊，压在主题地图上 ====
+	// 设置页与二级菜单用的就是这一套（弹层底色 + 卡片描边 + 高斯模糊），
+	// 不再用 HUD 那一档 0.16 表面系数把整页压成黑块。
+	const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 	const ColorRGBA TextColor = ResolveConfiguredTextColor();
-	const ColorRGBA Accent = Theme.m_Accent;
+	const ColorRGBA Accent = Ui()->QmControlTheme().m_Accent;
 	const ColorRGBA CodeSurface = ResolveConfiguredInputSurface();
 	// 正文基础色与 DoEditBoxMultiLine 内部的行为一致：取输入表面的前景色。
 	const ColorRGBA CodeText = ResolveUiSurfaceForeground(CodeSurface);
-	DrawRoundedSurface(Ui(), MainView, Surface, Theme.m_Border, ui_token::radius::CARD, ui_token::bind_studio::BORDER_WIDTH);
+	if(BlurBackdrop)
+		Ui()->RenderGaussianBlur(MainView, 1.0f, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	DrawRoundedSurface(Ui(), MainView, Theme.m_Surface, Theme.m_Border, ui_token::radius::CARD, ui_token::bind_studio::BORDER_WIDTH);
 	Ui()->ClipEnable(&MainView);
 
 	CUIRect Body = MainView;
 	CUIRect Toolbar, Status, Work;
-	Body.HSplitTop(ui_token::cfg_editor::TOOLBAR_HEIGHT * Scale, &Toolbar, &Body);
+	Body.HSplitTop(RowH + PadX * 2.0f, &Toolbar, &Body);
 	Body.HSplitBottom(ui_token::cfg_editor::STATUS_HEIGHT * Scale, &Work, &Status);
 
 	// ==== 左侧文件栏：qm_bind/*.cfg ====
@@ -361,7 +415,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// ==== 右侧 exec 引用栏：这份脚本嵌套了哪些 cfg ====
 	// 窄窗口先撤这一栏：文件栏与正文是编辑器的底线，嵌套关系只是辅助信息。
 	const float ExecRailWidthRaw = std::min(ui_token::cfg_editor::EXEC_RAIL_WIDTH * Scale, MainView.w * ui_token::cfg_editor::EXEC_RAIL_RATIO);
-	const float ExecRailWidth = (Work.w - RailWidth - ExecRailWidthRaw) >= ui_token::cfg_editor::FONT_CODE * Scale * 12.0f ? ExecRailWidthRaw : 0.0f;
+	const float ExecRailWidth = (Work.w - RailWidth - ExecRailWidthRaw) >= CodeSize * 12.0f ? ExecRailWidthRaw : 0.0f;
 	CUIRect Rail, Editor, ExecRail;
 	Work.VSplitLeft(RailWidth, &Rail, &Work);
 	if(ExecRailWidth > 0.0f)
@@ -376,17 +430,18 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		RailInner.HSplitTop(RowH, &RailHeader, &RailList);
 		RailInner.HSplitTop(Gap, nullptr, &RailList);
 
+		// 标题 + 图标按钮：新建是图标动作，不占一整条文字按钮的宽度。
 		CUIRect RailTitle, NewBtn;
-		RailHeader.VSplitRight(RowH * 1.6f, &RailTitle, &NewBtn);
+		RailHeader.VSplitRight(RowH, &RailTitle, &NewBtn);
 		RailHeader.VSplitRight(Gap, &RailTitle, nullptr);
-		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.68f));
+		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.72f));
 		SLabelProperties RailProps;
 		RailProps.m_MaxWidth = std::max(1.0f, RailTitle.w);
 		RailProps.m_EllipsisAtEnd = true;
 		Ui()->DoLabel(&RailTitle, Localize("CFG files"), UiSize, TEXTALIGN_ML, RailProps);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
-		if(ui_widget::SecondaryButton(Ctx, &State.m_NewButton, Localize("New"), NewBtn, RenderOnly))
+		if(ui_widget::IconButton(Ctx, &State.m_NewButton, EQmIcon::PLUS, FONT_ICON_PLUS, NewBtn, false))
 		{
 			// 新建：挑一个没被占用的名字，直接进入编辑态。
 			std::string Name = "new.cfg";
@@ -399,6 +454,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			LoadCfgDocument(State, std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name, "");
 			State.m_Dirty = true;
 		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_NewButton, &NewBtn, Localize("New"));
 
 		Ui()->ClipEnable(&RailList);
 		float RowY = RailList.y;
@@ -425,42 +481,70 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	Editor.VSplitLeft(PadX, nullptr, &Editor);
 
-	// ==== 工具条：可编辑路径 + 保存 / 还原 / 运行 / 绑定 ====
+	// 工具提示的 id 必须跨帧稳定：栈上矩形的地址每帧都变，会让提示闪烁。
+	static const char s_RootPathTooltipId = 0;
+
+	// ==== 工具条：固定根目录 + 只改文件名 + 胶囊/图标动作 ====
+	bool RequestBindPopup = false;
 	{
 		CUIRect Inner = Toolbar;
 		Inner.Margin(PadX, &Inner);
-		CUIRect PathRect, SaveRect, RevertRect, RunRect, BindRect;
-		const float ButtonW = ui_token::cfg_editor::TOOLBAR_BUTTON_WIDTH * Scale;
-		const bool HasBindTarget = BindTarget.m_Key > 0 && BindTarget.m_Key < KEY_LAST;
-		Inner.VSplitRight(ButtonW, &Inner, &SaveRect);
+		CUIRect RootRect, PathRect, SaveRect, RevertRect, RunRect, BindRect;
+		const float BindWidth = std::min(Inner.w * 0.3f, Metrics.m_BodySize * 10.0f);
+		Inner.VSplitRight(RowH, &Inner, &SaveRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
-		Inner.VSplitRight(ButtonW * 0.66f, &Inner, &RevertRect);
+		Inner.VSplitRight(RowH, &Inner, &RunRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
-		Inner.VSplitRight(ButtonW * 0.74f, &Inner, &RunRect);
+		Inner.VSplitRight(RowH, &Inner, &RevertRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
-		if(HasBindTarget)
-		{
-			Inner.VSplitRight(ButtonW * 0.92f, &Inner, &BindRect);
-			Inner.VSplitRight(Gap, &Inner, nullptr);
-		}
+		// 「绑定到该键」始终可用：面板里自己选键，不依赖进入编辑器时选没选中键。
+		Inner.VSplitRight(BindWidth, &Inner, &BindRect);
+		Inner.VSplitRight(Gap, &Inner, nullptr);
+		// 根目录按标签实测宽度给：便携包标签更长，不能按固定比例裁。
+		char aRoot[128];
+		BuildRootLabel(aRoot, sizeof(aRoot));
+		const float RootWidth = std::min(TextRender()->TextWidth(UiSize, aRoot, -1, -1.0f) + PadX * 2.0f, Inner.w * 0.42f);
+		Inner.VSplitLeft(RootWidth, &RootRect, &Inner);
+		Inner.VSplitLeft(Gap, nullptr, &Inner);
 		PathRect = Inner;
+
+		// 固定根：只读胶囊，点不开、改不了；悬停给出真实绝对路径，
+		// 便携包与安装版写在哪里一眼可辨。
+		DrawRoundedSurface(Ui(), RootRect, ResolveConfiguredControlSurface().WithMultipliedAlpha(0.85f), Theme.m_Border, RootRect.h * 0.5f);
+		{
+			CUIRect RootLabel = RootRect;
+			const float RootPad = std::min(PadX, RootLabel.w * 0.2f);
+			RootLabel.VMargin(0.0f, &RootLabel);
+			RootLabel.x += RootPad;
+			RootLabel.w = std::max(0.0f, RootLabel.w - RootPad * 2.0f);
+			SLabelProperties RootProps;
+			RootProps.m_MaxWidth = std::max(1.0f, RootLabel.w);
+			RootProps.m_EllipsisAtEnd = true;
+			TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.82f));
+			Ui()->DoLabel(&RootLabel, aRoot, UiSize, TEXTALIGN_ML, RootProps);
+			TextRender()->TextColor(TextRender()->DefaultTextColor());
+		}
+		char aFullPath[IO_MAX_PATH_LENGTH];
+		pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aFullPath, sizeof(aFullPath));
+		GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &RootRect, aFullPath);
 
 		ui_widget::STextFieldOptions PathOptions;
 		PathOptions.m_FontSize = std::min(UiSize, PathRect.h * CUi::ms_FontmodHeight);
 		PathOptions.m_TextAlign = TEXTALIGN_ML;
 		PathOptions.m_CornerRadius = ui_token::bind_studio::RADIUS_PILL;
-		PathOptions.m_pPlaceholder = "qm_bind/keys.cfg";
+		PathOptions.m_pPlaceholder = "keys.cfg";
 		ui_widget::InputField(Ctx, &State.m_FileName, PathRect, PathOptions);
 
 		State.m_Dirty = HashText(State.m_Editor.GetString()) != State.m_LoadedHash;
 		const bool CanSave = !RenderOnly && State.m_Dirty;
 
-		if(ui_widget::SecondaryButton(Ctx, &State.m_RevertButton, Localize("Revert"), RevertRect, !CanSave, EUiButtonGeometry::CONTROL))
+		if(ui_widget::IconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, RevertRect, !CanSave))
 		{
 			std::string Text;
 			ReadCfgText(pStorage, State.m_LoadedPath, Text);
 			LoadCfgDocument(State, State.m_LoadedPath, Text);
 		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_RevertButton, &RevertRect, Localize("Revert"));
 
 		// 运行 = 先落盘再 exec：玩家点「运行」看到的效果必须就是他屏幕上这份脚本。
 		const auto SaveNow = [&](const char *pSuccessMessage) {
@@ -476,7 +560,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 				return false;
 			}
 			State.m_LoadedPath = Path;
-			State.m_FileName.Set(Path.c_str());
+			State.m_FileName.Set(LeafName(Path).c_str());
 			State.m_LoadedHash = HashText(State.m_Editor.GetString());
 			State.m_Dirty = false;
 			ScanCfgFiles(State, pStorage);
@@ -484,7 +568,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			return true;
 		};
 
-		if(ui_widget::SecondaryButton(Ctx, &State.m_RunButton, Localize("Run"), RunRect, RenderOnly, EUiButtonGeometry::CONTROL))
+		if(ui_widget::IconButton(Ctx, &State.m_RunButton, EQmIcon::PLAY, FONT_ICON_PLAY, RunRect, false))
 		{
 			if(SaveNow(Localize("Executed")))
 			{
@@ -494,25 +578,17 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					pConsole->ExecuteLine(Command.c_str());
 			}
 		}
-		if(HasBindTarget && ui_widget::SecondaryButton(Ctx, &State.m_BindButton, Localize("Bind to key"), BindRect, RenderOnly, EUiButtonGeometry::CONTROL))
-		{
-			const std::string Path = qm_cfg_editor::BuildCfgPath(State.m_FileName.GetString());
-			if(!qm_cfg_editor::IsOwnedCfgPath(Path))
-			{
-				SetMessage(State, Localize("Path must stay inside qm_bind/"), true);
-			}
-			else
-			{
-				const std::string Command = qm_cfg_editor::ExecCommandForPath(Path);
-				if(pApplyBind != nullptr && *pApplyBind)
-					(*pApplyBind)(BindTarget, Command.c_str());
-				else
-					GameClient()->m_Binds.Bind(BindTarget.m_Key, Command.c_str(), false, BindTarget.m_ModifierMask);
-				SetMessage(State, Localize("Bound exec to the selected key"), false);
-			}
-		}
-		if(ui_widget::PrimaryButton(Ctx, &State.m_SaveButton, Localize("Save"), SaveRect, !CanSave))
+		GameClient()->m_Tooltips.DoToolTip(&State.m_RunButton, &RunRect, Localize("Save and run"));
+
+		if(ui_widget::IconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, SaveRect, !CanSave))
 			SaveNow(Localize("Saved"));
+		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, Localize("Save"));
+
+		// 「绑定到该键」是文字动作，按胶囊按钮呈现（长条自动取胶囊端头），
+		// 点开的是选键 + 写命令的二级面板。
+		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, Localize("Bind to key"), BindRect, false))
+			RequestBindPopup = true;
+		GameClient()->m_Tooltips.DoToolTip(&State.m_BindButton, &BindRect, Localize("Pick a key and edit the bind command"));
 	}
 
 	// ==== 正文：行号槽 + 当前行高亮 + 语法着色 + 多行输入 ====
@@ -636,7 +712,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		CUIRect RailHeader, RailList;
 		RailInner.HSplitTop(RowH, &RailHeader, &RailList);
 		RailInner.HSplitTop(Gap, nullptr, &RailList);
-		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.68f));
+		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.72f));
 		SLabelProperties RailProps;
 		RailProps.m_MaxWidth = std::max(1.0f, RailHeader.w);
 		RailProps.m_EllipsisAtEnd = true;
@@ -660,7 +736,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		}
 		for(size_t Index = 0; Index < State.m_vExecRefs.size(); ++Index)
 		{
-			CUIRect Row{RailList.x, RowY, RailList.w, ui_token::cfg_editor::EXEC_ROW_HEIGHT * Scale};
+			CUIRect Row{RailList.x, RowY, RailList.w, RowH};
 			if(RowY + Row.h > RailList.y + RailList.h)
 				break;
 			// 只跳「本库 cfg 目录里真实存在」的目标：外部 cfg 不是编辑器能打开的东西。
@@ -765,4 +841,112 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	}
 
 	Ui()->ClipDisable();
+
+	// ==== 绑定到按键的二级面板 ====
+	if(RequestBindPopup && !RenderOnly)
+	{
+		const std::string Path = qm_cfg_editor::BuildCfgPath(State.m_FileName.GetString());
+		const std::string Command = qm_cfg_editor::ExecCommandForPath(Path);
+		OpenBindPopup(this, BindTarget, pApplyBind, Command.empty() ? std::string() : Command);
+	}
+	if(g_BindCfgPopup.m_PendingOpen)
+	{
+		g_BindCfgPopup.m_PendingOpen = false;
+		const CUIRect *pScreen = Ui()->Screen();
+		const float Width = std::min(420.0f * Scale, std::max(240.0f, pScreen->w - 40.0f));
+		const float Height = std::min(230.0f * Scale, std::max(160.0f, pScreen->h - 40.0f));
+		auto Props = ui_widget::SecondaryPanelProperties();
+		Props.m_OnClosed = [pMenus = this] { pMenus->Ui()->ReleaseActiveTextInput(&g_BindCfgPopup.m_Command); };
+		Ui()->DoPopupMenu(&g_BindCfgPopup, pScreen->x + (pScreen->w - Width) * 0.5f, pScreen->y + (pScreen->h - Height) * 0.5f,
+			Width, Height, &g_BindCfgPopup, PopupBindCfgToKey, Props);
+	}
+}
+
+// 二级面板：选按键（KeyBinder 读键）+ 编辑要写入的 bind 命令。
+CUi::EPopupMenuFunctionResult CMenus::PopupBindCfgToKey(void *pContext, CUIRect View, bool Active)
+{
+	auto *pPopup = static_cast<CBindCfgPopup *>(pContext);
+	CMenus *pMenus = pPopup->m_pMenus;
+	if(pMenus == nullptr)
+		return CUi::POPUP_CLOSE_CURRENT;
+
+	const SSettingsContentMetrics Metrics = pMenus->CurrentSettingsContentMetrics();
+	const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
+	IUiContext Ctx = pMenus->SettingsUiContext("qm_bind_cfg_to_key", Metrics.m_UiScale);
+	Ctx.m_pTheme = &Theme;
+	const CUiScopedSurfaceText SurfaceText(pMenus->TextRender(), Theme.m_Surface);
+	static ui_widget::SSecondaryPanelLabel s_TitleLabel;
+	static CButtonContainer s_CloseButton;
+	ui_widget::CSecondaryPanel Panel(Ctx, View, Active, ui_widget::ResolveSecondaryPanelMetrics(pMenus->Ui()->Screen()->w, ESettingsSecondaryPanelKind::LIBRARY, Metrics.m_UiScale), {});
+	if(Panel.Header(s_TitleLabel, s_CloseButton, Localize("Bind to key")))
+		return CUi::POPUP_CLOSE_CURRENT;
+	View = Panel.ContentRect();
+
+	CUIRect KeyRow, CommandRow, HintRow, Footer;
+	const float RowGap = Metrics.m_LineSpacing;
+	const float ButtonH = Metrics.m_ButtonHeight;
+	View.HSplitBottom(ButtonH, &View, &Footer);
+	View.HSplitBottom(RowGap, &View, nullptr);
+	View.HSplitTop(Metrics.m_LineHeight, &KeyRow, &View);
+	View.HSplitTop(RowGap, nullptr, &View);
+	View.HSplitTop(Metrics.m_LineHeight, &CommandRow, &View);
+	View.HSplitTop(RowGap, nullptr, &View);
+	View.HSplitTop(Metrics.m_SmallSize * 2.4f, &HintRow, &View);
+
+	const bool Interactive = Active && !pMenus->Ui()->RenderOnly();
+
+	// 键位：左键名（点一下开始读键）、右清除（垃圾桶），与工坊同一套分段控件。
+	CUIRect KeySlot = KeyRow;
+	const CKeyBinder::CKeyReaderResult KeyResult = pMenus->GameClient()->m_KeyBinder.DoKeyReader(
+		&pPopup->m_ReaderButton, &pPopup->m_ReaderClearButton, &KeySlot, pPopup->m_Slot, false, Metrics.m_BodySize);
+	if(Interactive && !pPopup->m_PendingOpen && KeyResult.m_Bind != pPopup->m_Slot)
+	{
+		// 读键结果直接落到本地槽位；确认时才写回绑定表。
+		if(KeyResult.m_Bind.m_Key > 0 && KeyResult.m_Bind.m_Key < KEY_LAST)
+			pPopup->m_Slot = KeyResult.m_Bind;
+		else if(KeyResult.m_Bind.m_Key == KEY_UNKNOWN)
+			pPopup->m_Slot = EMPTY_BIND_SLOT;
+	}
+
+	// 命令正文：默认 exec 本 cfg，也可以换成任意命令（如 +fire / say gg）。
+	ui_widget::STextFieldOptions CommandOptions;
+	CommandOptions.m_FontSize = Metrics.m_BodySize;
+	CommandOptions.m_TextAlign = TEXTALIGN_ML;
+	CommandOptions.m_CornerRadius = ui_token::radius::BASE;
+	CommandOptions.m_pPlaceholder = "exec qm_bind/keys.cfg";
+	ui_widget::InputField(Ctx, &pPopup->m_Command, CommandRow, CommandOptions);
+
+	{
+		SLabelProperties HintProps;
+		HintProps.m_MaxWidth = std::max(1.0f, HintRow.w);
+		HintProps.m_EllipsisAtEnd = true;
+		pMenus->TextRender()->TextColor(ResolveConfiguredTextColor().WithMultipliedAlpha(0.62f));
+		pMenus->Ui()->DoLabel(&HintRow, Localize("Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg"), Metrics.m_SmallSize, TEXTALIGN_TL, HintProps);
+		pMenus->TextRender()->TextColor(pMenus->TextRender()->DefaultTextColor());
+	}
+
+	CUIRect CancelRect, ConfirmRect;
+	const float ButtonWidth = std::min(Footer.w * 0.5f, Metrics.m_BodySize * 9.0f);
+	Footer.VSplitRight(ButtonWidth, &Footer, &ConfirmRect);
+	Footer.VSplitRight(RowGap, &Footer, nullptr);
+	Footer.VSplitRight(ButtonWidth, &Footer, &CancelRect);
+
+	const bool HasKey = pPopup->m_Slot.m_Key > 0 && pPopup->m_Slot.m_Key < KEY_LAST;
+	const bool HasCommand = !pPopup->m_Command.IsEmpty();
+	const bool CanConfirm = Interactive && HasKey && HasCommand;
+
+	if(ui_widget::SecondaryButton(Ctx, &pPopup->m_CancelButton, Localize("Cancel"), CancelRect, !Interactive))
+		return CUi::POPUP_CLOSE_CURRENT;
+	if(ui_widget::PrimaryButton(Ctx, &pPopup->m_ConfirmButton, Localize("Apply"), ConfirmRect, !CanConfirm))
+	{
+		if(HasKey && HasCommand)
+		{
+			if(pPopup->m_ApplyBind)
+				pPopup->m_ApplyBind(pPopup->m_Slot, pPopup->m_Command.GetString());
+			else
+				pMenus->GameClient()->m_Binds.Bind(pPopup->m_Slot.m_Key, pPopup->m_Command.GetString(), false, pPopup->m_Slot.m_ModifierMask);
+			return CUi::POPUP_CLOSE_CURRENT;
+		}
+	}
+	return CUi::POPUP_KEEP_OPEN;
 }

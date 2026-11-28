@@ -4733,8 +4733,9 @@ void CMenus::Render()
 	const float MenuSlideY = SlideApplies ? MenuSlideOffset(GameClient()->UiRuntimeV2()->AnimRuntime(), false) : 0.0f;
 	// 菜单首帧先显示界面，避免首次创建模糊 render target、捕获 backbuffer
 	// 和执行 blur pass 阻塞 ESC 打开路径；下一帧再恢复完整的半透明模糊效果。
-	// 独立 Bind 编辑器工作区与地图编辑器一样全屏无背景主题，不执行高斯模糊捕获。
-	CUiScopedGaussianBlur GaussianBlurScope(Ui(), (MenuOpenFrame == 0 || m_BindEditorWorkspaceActive) ? 0.0f : 1.0f);
+	// 独立 Bind 编辑器工作区的 3D 视口自己铺满整屏、不捕获背景；但 CFG 文稿工作区
+	// 要压在主题地图背景上，因此仍需要背景层与高斯模糊。
+	CUiScopedGaussianBlur GaussianBlurScope(Ui(), (MenuOpenFrame == 0 || (m_BindEditorWorkspaceActive && !BindEditorWorkspaceUsesMenuBackground())) ? 0.0f : 1.0f);
 	CPerfTimer RenderTimer;
 	m_MenuUiPerfScrollActive = false;
 	Ui()->MapScreen();
@@ -10442,7 +10443,7 @@ void CMenus::RenderBackgroundLayer()
 	ms_ColorTabbarInactive = ms_ColorTabbarInactiveOutgame;
 	ms_ColorTabbarActive = ms_ColorTabbarActiveOutgame;
 	ms_ColorTabbarHover = ms_ColorTabbarHoverOutgame;
-	if(m_BindEditorWorkspaceActive)
+	if(m_BindEditorWorkspaceActive && !BindEditorWorkspaceUsesMenuBackground())
 		return;
 	if(!GameClient()->m_MenuBackground.Render())
 		RenderBackground();

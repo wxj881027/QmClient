@@ -89,6 +89,7 @@ namespace FontIcons
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_STAR = "\xEE\x91\xAA";
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_XMARK = "\xEE\x93\xB6";
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_CIRCLE = "\xEE\x86\x8A";
+	[[maybe_unused]] inline constexpr const char *FONT_ICON_CHECK = "\xEE\x86\x82";
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_ARROW_ROTATE_LEFT = "\xEE\x80\xB8";
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_ARROW_ROTATE_RIGHT = "\xEE\x80\xB6";
 	[[maybe_unused]] inline constexpr const char *FONT_ICON_FLAG_CHECKERED = "\xEE\xA8\xB8";
@@ -206,6 +207,7 @@ namespace FontIcons
 		FONT_ICON_STAR,
 		FONT_ICON_XMARK,
 		FONT_ICON_CIRCLE,
+		FONT_ICON_CHECK,
 		FONT_ICON_ARROW_ROTATE_LEFT,
 		FONT_ICON_ARROW_ROTATE_RIGHT,
 		FONT_ICON_FLAG_CHECKERED,

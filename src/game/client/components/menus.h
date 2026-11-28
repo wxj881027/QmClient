@@ -3527,15 +3527,21 @@ private:
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
 	// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本并落盘（cfg 之间可 exec 嵌套）。
-	// BindTarget 有效时提供「绑定到该键」；pApplyBind 为空则直接写绑定表。
+	// BlurBackdrop 为 true 时先对背后做高斯模糊（工作室里压在主题地图上），
+	// 设置页里背后是卡片，不能二次模糊。
 	void RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget = EMPTY_BIND_SLOT,
-		const std::function<void(const CBindSlot &, const char *)> *pApplyBind = nullptr, bool ReadOnly = false);
+		const std::function<void(const CBindSlot &, const char *)> *pApplyBind = nullptr, bool ReadOnly = false, bool BlurBackdrop = false);
+	// 「绑定到该键」的二级面板：选按键 + 编辑 bind 代码，确认后写回绑定表。
+	static CUi::EPopupMenuFunctionResult PopupBindCfgToKey(void *pContext, CUIRect View, bool Active);
 
 public:
 	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。
 	void OpenBindEditorWorkspace(int FocusKey = 0, int ModifierMask = 0);
 	void CloseBindEditorWorkspace();
 	bool BindEditorWorkspaceActive() const { return m_BindEditorWorkspaceActive; }
+	// 工作室是否以菜单背景（主题地图）打底：只有 CFG 文稿工作区需要，
+	// 3D 视口自己铺满整屏，不能透出菜单背景。
+	bool BindEditorWorkspaceUsesMenuBackground() const;
 
 private:
 	void RenderBindEditorWorkspace(CUIRect Screen);
