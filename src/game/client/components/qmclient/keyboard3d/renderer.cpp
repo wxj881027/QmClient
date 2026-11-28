@@ -157,8 +157,6 @@ namespace qm_keyboard3d
 			DeleteMeshSafe(pGraphics, m_HaloMeshId);
 			DeleteMeshSafe(pGraphics, m_MouseCaseMeshId);
 			DeleteMeshSafe(pGraphics, m_MouseDiffuserMeshId);
-			DeleteMeshSafe(pGraphics, m_MousePcbMeshId);
-			DeleteMeshSafe(pGraphics, m_MouseSwitchMeshId);
 			DeleteMeshSafe(pGraphics, m_MouseSkirtMeshId);
 			DeleteMeshSafe(pGraphics, m_MouseTopMeshId);
 			if(m_AtlasTexture.IsValid())
@@ -178,8 +176,6 @@ namespace qm_keyboard3d
 		m_HaloMeshId = -1;
 		m_MouseCaseMeshId = -1;
 		m_MouseDiffuserMeshId = -1;
-		m_MousePcbMeshId = -1;
-		m_MouseSwitchMeshId = -1;
 		m_MouseSkirtMeshId = -1;
 		m_MouseTopMeshId = -1;
 		m_AtlasTexture.Invalidate();
@@ -456,8 +452,6 @@ namespace qm_keyboard3d
 		DeleteMeshSafe(pGraphics, m_HaloMeshId);
 		DeleteMeshSafe(pGraphics, m_MouseCaseMeshId);
 		DeleteMeshSafe(pGraphics, m_MouseDiffuserMeshId);
-		DeleteMeshSafe(pGraphics, m_MousePcbMeshId);
-		DeleteMeshSafe(pGraphics, m_MouseSwitchMeshId);
 		DeleteMeshSafe(pGraphics, m_MouseSkirtMeshId);
 		DeleteMeshSafe(pGraphics, m_MouseTopMeshId);
 
@@ -485,10 +479,6 @@ namespace qm_keyboard3d
 			m_MouseCaseMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseCaseVertices.data(), static_cast<int>(m_Geometry.m_vMouseCaseVertices.size()));
 		if(!m_Geometry.m_vMouseDiffuserVertices.empty())
 			m_MouseDiffuserMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseDiffuserVertices.data(), static_cast<int>(m_Geometry.m_vMouseDiffuserVertices.size()));
-		if(!m_Geometry.m_vMousePcbVertices.empty())
-			m_MousePcbMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMousePcbVertices.data(), static_cast<int>(m_Geometry.m_vMousePcbVertices.size()));
-		if(!m_Geometry.m_vMouseSwitchVertices.empty())
-			m_MouseSwitchMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseSwitchVertices.data(), static_cast<int>(m_Geometry.m_vMouseSwitchVertices.size()));
 		if(!m_Geometry.m_vMouseSkirtVertices.empty())
 			m_MouseSkirtMeshId = pGraphics->CreateMesh3D(m_Geometry.m_vMouseSkirtVertices.data(), static_cast<int>(m_Geometry.m_vMouseSkirtVertices.size()));
 		if(!m_Geometry.m_vMouseTopVertices.empty())
@@ -540,8 +530,6 @@ namespace qm_keyboard3d
 			m_HaloMeshId = -1;
 			m_MouseCaseMeshId = -1;
 			m_MouseDiffuserMeshId = -1;
-			m_MousePcbMeshId = -1;
-			m_MouseSwitchMeshId = -1;
 			m_MouseSkirtMeshId = -1;
 			m_MouseTopMeshId = -1;
 			m_MeshDirty = true;
@@ -1034,18 +1022,6 @@ namespace qm_keyboard3d
 					IGraphics::S3DMeshDrawOptions MouseDiff = BaseOptions;
 					MouseDiff.m_aModel = MakeMouseModelWithYOffset(0.15f * m_ExplodedCurrent);
 					pGraphics->DrawMesh3D(m_MouseDiffuserMeshId, MouseDiff);
-				}
-				if(m_MousePcbMeshId >= 0)
-				{
-					IGraphics::S3DMeshDrawOptions MousePcb = BaseOptions;
-					MousePcb.m_aModel = MakeMouseModelWithYOffset(0.32f * m_ExplodedCurrent);
-					pGraphics->DrawMesh3D(m_MousePcbMeshId, MousePcb);
-				}
-				if(m_MouseSwitchMeshId >= 0)
-				{
-					IGraphics::S3DMeshDrawOptions MouseSw = BaseOptions;
-					MouseSw.m_aModel = MakeMouseModelWithYOffset(0.50f * m_ExplodedCurrent);
-					pGraphics->DrawMesh3D(m_MouseSwitchMeshId, MouseSw);
 				}
 				const float MouseShellExplodeY = 0.78f * m_ExplodedCurrent;
 				if(m_MouseSkirtMeshId >= 0)

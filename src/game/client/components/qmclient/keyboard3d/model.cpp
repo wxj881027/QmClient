@@ -1740,25 +1740,10 @@ namespace qm_keyboard3d
 				}
 			}
 
-			// 内部光学传感器 PCB 与微动开关：MouseCAD 的模型只有外壳，这两块是本库
-			// 为「爆炸视图」保留的内部结构，位置跟着新外形（板落在脚贴面上的底壳腔里，
-			// 微动在左右键正下方）。
-			{
-				const float PcbY = qm_mouse_shape::BASE_LIP_Y_MM * MsScale * 0.5f;
-				const float BoxHalfW = 26.0f * MsScale;
-				const float BoxDepth = 52.0f * MsScale;
-				const float SwitchX = 20.0f * MsScale;
-				const float SwitchZ = -26.0f * MsScale;
-				EmitClosedRoundedPrism(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, PcbY, MouseCenter.z + 2.0f * MsScale),
-					BoxHalfW * 2.0f, BoxDepth, 1.6f * MsScale, 6.0f * MsScale, 0.4f * MsScale, 0.3f * MsScale, 4, PcbColor, MAT_MATTE_RUBBER);
-				for(const float Side : {-1.0f, 1.0f})
-				{
-					EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + Side * SwitchX, PcbY + 2.2f * MsScale, MouseCenter.z + SwitchZ),
-						vec3(7.0f * MsScale, 3.2f * MsScale, 12.0f * MsScale), SwitchHousingColor, MAT_MATTE_RUBBER);
-					EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + Side * SwitchX, PcbY + 4.4f * MsScale, MouseCenter.z + SwitchZ - 0.6f * MsScale),
-						vec3(2.2f * MsScale, 1.6f * MsScale, 2.2f * MsScale), SwitchStemColor, MAT_MATTE_RUBBER);
-				}
-			}
+			// 爆炸视图只拆真实零件：MouseCAD 那 15 件里没有 PCB，也没有微动开关。
+			// 早先为「爆炸图要有内部结构」手写的一块 52mm 宽 PCB 加两个微动盒，两者
+			// 都超出鼠标轮廓，相机拉近时读成一块贴在壳体上的深色大面板。鼠标模型
+			// 必须 1:1 等于用户做好的那份，不自己加件。
 
 			// ---- 七个鼠标键位的拾取盒 ----
 			// 左右键 / 滚轮 / 侧键直接用零件包围盒：零件本来就是真实外形，按键板

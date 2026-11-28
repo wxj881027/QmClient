@@ -424,8 +424,8 @@ TEST(Keyboard3DModelTest, CompanionGamingMouseSupportsAllButtonsExplodedPickingA
 
 	EXPECT_FALSE(Geom.m_vMouseCaseVertices.empty());
 	EXPECT_FALSE(Geom.m_vMouseDiffuserVertices.empty());
-	EXPECT_FALSE(Geom.m_vMousePcbVertices.empty());
-	EXPECT_FALSE(Geom.m_vMouseSwitchVertices.empty());
+	// 鼠标只由 MouseCAD 那 15 件真实零件构成；本库不额外塞手写 PCB / 微动盒，
+	// 那两块以前会伸出鼠标轮廓、在近景里读成一块贴在壳体上的深色面板。
 	EXPECT_FALSE(Geom.m_vMouseSkirtVertices.empty());
 	// 鼠标不贴键帽图集：它上面不该再有任何 M1/M2 或 bind 文本层。
 	EXPECT_TRUE(Geom.m_vMouseTopVertices.empty()) << "鼠标顶面不该再有图集贴图层";

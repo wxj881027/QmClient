@@ -194,8 +194,7 @@ namespace qm_keyboard3d
 		vec3 m_MouseCenter = vec3(0.0f, 0.0f, 0.0f);
 		std::vector<GL_SVertex3D> m_vMouseCaseVertices;
 		std::vector<GL_SVertex3D> m_vMouseDiffuserVertices;
-		std::vector<GL_SVertex3D> m_vMousePcbVertices;
-		std::vector<GL_SVertex3D> m_vMouseSwitchVertices;
+		// 鼠标没有 PCB / 微动盒通道：MouseCAD 那 15 件就是全部，不自己加件。
 		std::vector<GL_SVertex3D> m_vMouseSkirtVertices;
 		std::vector<GL_SVertex3D> m_vMouseTopVertices;
 		std::vector<SKeyPlacement> m_vKeys;

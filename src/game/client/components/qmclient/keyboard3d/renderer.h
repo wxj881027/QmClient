@@ -201,8 +201,6 @@ namespace qm_keyboard3d
 		int m_HaloMeshId = -1;
 		int m_MouseCaseMeshId = -1;
 		int m_MouseDiffuserMeshId = -1;
-		int m_MousePcbMeshId = -1;
-		int m_MouseSwitchMeshId = -1;
 		int m_MouseSkirtMeshId = -1;
 		int m_MouseTopMeshId = -1;
 		uint32_t m_GraphicsResetVersion = 0;
