@@ -338,7 +338,7 @@ void CQmMonitoring::UpdatePerformanceMetrics(SQmPerformanceMetrics &Perf)
 		{
 			char aPayload[384];
 			str_format(aPayload, sizeof(aPayload),
-				"event=sample gpu_util_percent=%.3f gpu_dedicated_vram_mb=%.3f gpu_dedicated_vram_budget_mb=%.3f gpu_shared_vram_mb=%.3f cpu_process_percent=%.3f cpu_total_percent=%.3f memory_process_mb=%.3f disk_read_mb_s=%.3f sample_available=%d",
+				"event=sample gpu_util_percent=%.3f gpu_memory_scope=process gpu_process_local_memory_mib=%.3f gpu_process_local_budget_mib=%.3f gpu_process_nonlocal_memory_mib=%.3f cpu_process_percent=%.3f cpu_total_percent=%.3f memory_process_mb=%.3f disk_read_mb_s=%.3f sample_available=%d",
 				Perf.m_GpuUtilPct,
 				Perf.m_GpuDedicatedVramMb,
 				Perf.m_GpuDedicatedVramBudgetMb,

@@ -101,6 +101,18 @@ function testReportIncludesInteractionAndDeviceSections() {
   assert.match(html, /Section Top-10/);
 }
 
+function testDeviceReportLabelsCurrentAndLegacyGpuMemoryAsProcessValues() {
+  const entries = parseLog([
+    '2026-06-04 12:00:00 I perf/device: event=sample gpu_dedicated_vram_mb=412.5 gpu_dedicated_vram_budget_mb=1976 gpu_shared_vram_mb=17',
+    '2026-06-04 12:00:01 I perf/device: event=sample gpu_memory_scope=process gpu_process_local_memory_mib=513.5 gpu_process_local_budget_mib=2048 gpu_process_nonlocal_memory_mib=-1',
+  ].join('\n'));
+  const html = generateReport(entries, 'gpu-memory.log', null);
+  assert.match(html, /进程 GPU 本地预算/);
+  assert.match(html, /整卡用量与剩余容量未采集/);
+  assert.match(html, /"gpuProcessLocalMiB":412\.5,"gpuProcessLocalBudgetMiB":1976,"gpuProcessNonlocalMiB":17/);
+  assert.match(html, /"gpuProcessLocalMiB":513\.5,"gpuProcessLocalBudgetMiB":2048,"gpuProcessNonlocalMiB":""/);
+}
+
 function testReportShowsGenerationDuration() {
   const entries = parseLog(readFixture('sample.log'));
   const html = generateReport(entries, 'sample.log', null, undefined, 123.456);
@@ -1561,6 +1573,7 @@ testParseKeepsEventOnlyPerfLines();
 testParseSupportsJsonLinesEvents();
 testParseLogWithDiagnosticsCountsInvalidLines();
 testReportIncludesInteractionAndDeviceSections();
+testDeviceReportLabelsCurrentAndLegacyGpuMemoryAsProcessValues();
 testReportShowsGenerationDuration();
 testReportAttributesPagePerformanceEvents();
 testServerBrowserListFrameAttributionUsesRowCounts();
