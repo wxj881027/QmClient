@@ -384,6 +384,39 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						DoLine_ColorPicker(&s_FriendsListClanColor, AppearanceMetrics, &ColorRow, Localize("Clan color in friends list"), &g_Config.m_ClFriendsListClanColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClFriendsListClanColor)), false);
 				}
 			});
+			// 消息样式原本是独立子页签，现归入 HUD 页；卡内行与 stable id 保持不变。
+			AddCard(10, 0.0f, [=, this](CUIRect ContentRect) mutable {
+				CUIRect LeftView = ContentRect;
+				CSettingsContentLayoutFlow Flow(LeftView);
+
+				if(Flow.Control("appearance-show-kill-messages", LineSize, Button, RowSpacing))
+				{
+					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowKillMessages, "appearance-show-kill-messages", Localize("Show kill messages"), g_Config.m_ClShowKillMessages, &Button))
+					{
+						g_Config.m_ClShowKillMessages ^= 1;
+					}
+				}
+
+				if(Flow.Control("appearance-show-finish-messages", LineSize, Button, RowSpacing))
+				{
+					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowFinishMessages, "appearance-show-finish-messages", Localize("Show finish messages"), g_Config.m_ClShowFinishMessages, &Button))
+					{
+						g_Config.m_ClShowFinishMessages ^= 1;
+					}
+				}
+
+				static CButtonContainer s_KillMessageNormalColorId, s_KillMessageHighlightColorId;
+				{
+					CUIRect ColorRow;
+					if(Flow.Control("appearance-color-ClKillMessageNormalColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
+						DoLine_ColorPicker(&s_KillMessageNormalColorId, AppearanceMetrics, &ColorRow, Localize("Normal Color"), &g_Config.m_ClKillMessageNormalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageNormalColor)), false);
+				}
+				{
+					CUIRect ColorRow;
+					if(Flow.Control("appearance-color-ClKillMessageHighlightColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
+						DoLine_ColorPicker(&s_KillMessageHighlightColorId, AppearanceMetrics, &ColorRow, Localize("Highlight Color"), &g_Config.m_ClKillMessageHighlightColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageHighlightColor)), false);
+				}
+			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_CHAT)
 		{
@@ -1356,42 +1389,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				RightView.HSplitTop(LineSize, &Button, &RightView);
 				if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_HookCollPressed, "appearance-preview-hook-collisions-pressed", Localize("Preview 'Hook collisions' being pressed"), s_HookCollPressed, &Button))
 					s_HookCollPressed = !s_HookCollPressed;
-			});
-		}
-		else if(AppearanceTab == APPEARANCE_TAB_INFO_MESSAGES)
-		{
-			AddCard(10, 0.0f, [=, this](CUIRect ContentRect) mutable {
-				CUIRect LeftView = ContentRect;
-				CSettingsContentLayoutFlow Flow(LeftView);
-
-				// General info messages settings
-				if(Flow.Control("appearance-show-kill-messages", LineSize, Button, RowSpacing))
-				{
-					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_INFO_MESSAGES, &g_Config.m_ClShowKillMessages, "appearance-show-kill-messages", Localize("Show kill messages"), g_Config.m_ClShowKillMessages, &Button))
-					{
-						g_Config.m_ClShowKillMessages ^= 1;
-					}
-				}
-
-				if(Flow.Control("appearance-show-finish-messages", LineSize, Button, RowSpacing))
-				{
-					if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_INFO_MESSAGES, &g_Config.m_ClShowFinishMessages, "appearance-show-finish-messages", Localize("Show finish messages"), g_Config.m_ClShowFinishMessages, &Button))
-					{
-						g_Config.m_ClShowFinishMessages ^= 1;
-					}
-				}
-
-				static CButtonContainer s_KillMessageNormalColorId, s_KillMessageHighlightColorId;
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClKillMessageNormalColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
-						DoLine_ColorPicker(&s_KillMessageNormalColorId, AppearanceMetrics, &ColorRow, Localize("Normal Color"), &g_Config.m_ClKillMessageNormalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageNormalColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClKillMessageHighlightColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
-						DoLine_ColorPicker(&s_KillMessageHighlightColorId, AppearanceMetrics, &ColorRow, Localize("Highlight Color"), &g_Config.m_ClKillMessageHighlightColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageHighlightColor)), false);
-				}
 			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_LASER)

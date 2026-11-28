@@ -2762,7 +2762,7 @@ public:
 		APPEARANCE_TAB_CHAT = 1,
 		APPEARANCE_TAB_NAME_PLATE = 2,
 		APPEARANCE_TAB_HOOK_COLLISION = 3,
-		APPEARANCE_TAB_INFO_MESSAGES = 4,
+		APPEARANCE_TAB_ENTITY = 4,
 		APPEARANCE_TAB_LASER = 5,
 		NUMBER_OF_APPEARANCE_TABS = 6,
 	};
@@ -3450,7 +3450,6 @@ private:
 	float LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientTeeStatusBarCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
-	float LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientGhostToolsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);

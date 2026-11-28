@@ -180,11 +180,11 @@ TEST(QmCatalogSearch, CollisionHitboxAliasesFindTheMergedSetting)
 	}
 }
 
-TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheirDDNetCard)
+TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheAppearanceEntityCard)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const char *pQuery : {"实体层调整", "Overlay entities", "Show text entities", "冻结颜色", "cl_overlay_entities", "cl_text_entities", "cl_text_entities_size", "qm_entity_overlay_freeze_color", "qm_entity_overlay_freeze_alpha"})
+	for(const char *pQuery : {"实体层调整", "实体层轮廓", "墙体轮廓", "Tile outlines", "Overlay entities", "Show text entities", "冻结颜色", "描边不透明度", "Outline opacity", "cl_overlay_entities", "cl_text_entities", "cl_text_entities_size", "qm_entity_overlay_freeze_color", "qm_entity_overlay_freeze_alpha", "qm_outline", "qm_outline_alpha", "qm_outline_width_solid"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_catalog::SearchResultEntries(pQuery, Model);
@@ -192,7 +192,7 @@ TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheirDDNetCard)
 			return std::string(Result.m_pStableId) == "qm:entity_overlay";
 		});
 		ASSERT_NE(It, Results.end());
-		EXPECT_STREQ(It->m_pTab, "ddnet");
+		EXPECT_STREQ(It->m_pTab, "appearance-entity");
 		EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
 		EXPECT_TRUE(std::none_of(Results.begin(), Results.end(), [](const auto &Result) {
 			return std::string(Result.m_pStableId) == "deck:ddnet-gameplay";

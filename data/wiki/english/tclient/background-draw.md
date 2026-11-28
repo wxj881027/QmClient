@@ -23,5 +23,5 @@ A background brush: hold the bound key and the mouse leaves strokes on the map b
 
 ## Related
 
-- [Tile outlines](tclient:tile-outlines)
+- [Entity layer](qm:entity_overlay)
 - [3D background](qm:background_3d)

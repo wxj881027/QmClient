@@ -7155,8 +7155,14 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	}
 	else if(str_comp(pTab, "appearance-info-messages") == 0)
 	{
+		// 旧「消息」子页签已并入 HUD 页，保留旧深链接直达 HUD。
 		g_Config.m_UiSettingsPage = SETTINGS_APPEARANCE;
-		m_AppearanceSettingsTab = APPEARANCE_TAB_INFO_MESSAGES;
+		m_AppearanceSettingsTab = APPEARANCE_TAB_HUD;
+	}
+	else if(str_comp(pTab, "appearance-entity") == 0)
+	{
+		g_Config.m_UiSettingsPage = SETTINGS_APPEARANCE;
+		m_AppearanceSettingsTab = APPEARANCE_TAB_ENTITY;
 	}
 	else if(str_comp(pTab, "appearance-laser") == 0)
 	{

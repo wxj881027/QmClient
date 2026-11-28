@@ -23,7 +23,6 @@ TEST(QmCardRegistryMigrationAllocation, RejectedPreparationKeepsLegacyColumnsAnd
 		"tclient:pet",
 		"tclient:hud",
 		"tclient:tee-status-bar",
-		"tclient:tile-outlines",
 		"tclient:ghost-tools",
 		"tclient:rainbow",
 		"tclient:tee-trails",

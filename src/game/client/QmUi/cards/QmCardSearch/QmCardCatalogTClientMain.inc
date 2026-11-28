@@ -320,48 +320,6 @@ namespace
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_tile_outlines[] = {
-		{Localizable("Deep freeze"), nullptr, "深度冻结"},
-		{Localizable("Deep unfreeze"), nullptr, "深度解冻"},
-		{Localizable("Freeze"), nullptr, "冻结"},
-		{Localizable("Kill"), nullptr, "自杀"},
-		{Localizable("Only show outlines in the entities layer"), nullptr, "仅在实体层中显示轮廓"},
-		{Localizable("Outline opacity"), nullptr, "描边不透明度"},
-		{Localizable("Show all enabled outlines"), nullptr, "显示所有启用的轮廓"},
-		{Localizable("Solid"), nullptr, "纯色"},
-		{Localizable("Solid tile outline opacity"), nullptr, "墙体轮廓不透明度"},
-		{Localizable("Tele"), nullptr, "传送轮廓"},
-		{Localizable("Tile outlines"), nullptr, "墙体轮廓"},
-		{Localizable("Unfreeze"), nullptr, "解冻"},
-		{Localizable("Width", "Outlines"), nullptr, "宽度", "Outlines"},
-		{nullptr, "qm_outline", nullptr},
-		{nullptr, "qm_outline_alpha", nullptr},
-		{nullptr, "qm_outline_color_deep_freeze", nullptr},
-		{nullptr, "qm_outline_color_deep_unfreeze", nullptr},
-		{nullptr, "qm_outline_color_freeze", nullptr},
-		{nullptr, "qm_outline_color_kill", nullptr},
-		{nullptr, "qm_outline_color_solid", nullptr},
-		{nullptr, "qm_outline_color_tele", nullptr},
-		{nullptr, "qm_outline_color_unfreeze", nullptr},
-		{nullptr, "qm_outline_freeze", nullptr},
-		{nullptr, "qm_outline_in_entities", nullptr},
-		{nullptr, "qm_outline_kill", nullptr},
-		{nullptr, "qm_outline_solid", nullptr},
-		{nullptr, "qm_outline_solid_alpha", nullptr},
-		{nullptr, "qm_outline_tele", nullptr},
-		{nullptr, "qm_outline_unfreeze", nullptr},
-		{nullptr, "qm_outline_width_freeze", nullptr},
-		{nullptr, "qm_outline_width_kill", nullptr},
-		{nullptr, "qm_outline_width_solid", nullptr},
-		{nullptr, "qm_outline_width_tele", nullptr},
-		{nullptr, "qm_outline_width_unfreeze", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:tile-outlines", tclient_tile_outlines);
-}
-
-// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_visual_effects[] = {
 		{Localizable("All"), nullptr, "全体"},
 		{Localizable("Blue"), nullptr, "蓝色"},

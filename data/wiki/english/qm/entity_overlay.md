@@ -28,4 +28,3 @@ The last one, "Overlay entities", is DDNet's own setting: it dims the normal ter
 ## Related
 
 - [Collision hitboxes](qm:collision_hitbox)
-- [Tile outlines](tclient:tile-outlines)

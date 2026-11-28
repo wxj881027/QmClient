@@ -132,7 +132,7 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	CUIRect Row;
 	if(Flow.Control("text-entities", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
-		if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
+		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
 			g_Config.m_ClTextEntities ^= 1;
 	}
 	static CSettingsConditionalRows s_TextEntitiesSizeRows;
@@ -151,6 +151,14 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 				GameClient()->m_MapImages.SetTextureScale(g_Config.m_ClTextEntitiesSize);
 		}
 	}
+	// 墙体轮廓与实体层共用一张卡：主行只放全卡级开关与透明度，类型细调收进同一个折叠区。
+	CUIRect OutlineRow;
+	if(Flow.Control("entity-outline-enabled", LineHeight, OutlineRow, ui_token::settings::RowGap(LineSpacing)))
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "entity-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &OutlineRow, LineHeight, 0.0f, BodySize);
+	if(Flow.Control("entity-outline-entities-only", LineHeight, OutlineRow, ui_token::settings::RowGap(LineSpacing)))
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "entity-outline-entities-only", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &OutlineRow, LineHeight, 0.0f, BodySize);
+	RenderSlider(&g_Config.m_QmOutlineAlpha, &g_Config.m_QmOutlineAlpha, "entity-outline-opacity", Localize("Outline opacity"));
+	RenderSlider(&g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, "entity-outline-solid-opacity", Localize("Solid tile outline opacity"));
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:entity_overlay", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
 		return;
@@ -170,6 +178,63 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	RenderSlider(&s_QmEntityOverlayTeleAlphaInputId, &g_Config.m_QmEntityOverlayTeleAlpha, "m_QmEntityOverlayTeleAlpha", Localize("Teleport opacity"));
 	RenderSlider(&s_QmEntityOverlayTeleCheckpointAlphaInputId, &g_Config.m_QmEntityOverlayTeleCheckpointAlpha, "m_QmEntityOverlayTeleCheckpointAlpha", Localize("CP opacity"));
 	RenderSlider(&s_QmEntityOverlaySwitchAlphaInputId, &g_Config.m_QmEntityOverlaySwitchAlpha, "m_QmEntityOverlaySwitchAlpha", Localize("Switch opacity"));
+
+	static CButtonContainer s_aOutlineResetButtons[8];
+	static CSettingsRowReveal s_aOutlineTypeReveal[8];
+	const float SubIndent = ui_token::settings::row::SUB.m_Indent * CurrentSettingsContentMetrics().m_UiScale;
+	const int MotionLevel = g_Config.m_QmUiMotionLevel;
+	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	const auto OutlineType = [&](const int Index, const char *pId, const char *pName, int &Enabled, int &Width, unsigned int &Color, const unsigned int ColorDefault) {
+		CUIRect TypeRow;
+		if(Flow.Control(pId, LineHeight, TypeRow, ui_token::settings::row::PRIMARY.m_Spacing))
+		{
+			const float Side = std::min(TypeRow.h, ui_token::control::IconBox(BodySize));
+			CUIRect Reset, Swatch, Control;
+			TypeRow.VSplitRight(Side, &Control, &Reset);
+			Control.VSplitRight(ui_token::spacing::XS, &Control, nullptr);
+			Control.VSplitRight(Side, &Control, &Swatch);
+			Control.VSplitRight(ui_token::spacing::SM, &Control, nullptr);
+
+			const int Checked = Enabled != 0;
+			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &Control) && CanCommit)
+				Enabled ^= 1;
+			// 轮廓颜色不开放 alpha：透明度由本卡的全局 / Solid 滑条统一控制。
+			DoButton_ColorPicker(&Swatch, &Color, false);
+			if(Ui()->DoButton_QmIcon(&s_aOutlineResetButtons[Index], EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &Reset, IGraphics::CORNER_ALL) && CanCommit)
+				Color = ColorDefault;
+			GameClient()->m_Tooltips.DoToolTip(&s_aOutlineResetButtons[Index], &Reset, Localize("Reset"));
+		}
+		if(!s_aOutlineTypeReveal[Index].Update(Enabled != 0, FrameDt, MotionLevel))
+			return;
+		const SQmListEntryVisual RevealVisual = s_aOutlineTypeReveal[Index].Visual(MotionLevel);
+		const std::string WidthId = std::string(pId) + "-width";
+		char aWidthLabel[128];
+		str_format(aWidthLabel, sizeof(aWidthLabel), "%s · %s", pName, Localize("Width", "Outlines"));
+		Flow.BeginReveal(RevealVisual.m_Fade);
+		std::optional<CUiScopedControlAlphaScale> RevealFade;
+		if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
+			RevealFade.emplace(Ui(), RevealVisual.m_Fade);
+		if(Flow.Control(WidthId.c_str(), LineHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
+		{
+			TypeRow.h = LineHeight;
+			TypeRow.x += SubIndent;
+			TypeRow.w = std::max(0.0f, TypeRow.w - SubIndent);
+			CUIRect LabelColumn, ControlColumn;
+			SplitSettingsControlRow(TypeRow, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			Ui()->DoLabel(&LabelColumn, aWidthLabel, BodySize, TEXTALIGN_ML);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Width, &TypeRow, &Width, &LabelColumn);
+			RenderQmSettingsSliderWithValueInput(&Width, ControlColumn, &Width, 1, 16, "", PrewarmOnly);
+		}
+		Flow.EndReveal();
+	};
+	OutlineType(0, "solid", Localize("Hookable tiles"), g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid, DefaultConfig::QmOutlineColorSolid);
+	OutlineType(1, "nohook", Localize("Unhookable tiles"), g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook, DefaultConfig::QmOutlineColorNoHook);
+	OutlineType(2, "freeze", Localize("Freeze"), g_Config.m_QmOutlineFreeze, g_Config.m_QmOutlineWidthFreeze, g_Config.m_QmOutlineColorFreeze, DefaultConfig::QmOutlineColorFreeze);
+	OutlineType(3, "deep-freeze", Localize("Deep freeze"), g_Config.m_QmOutlineDeepFreeze, g_Config.m_QmOutlineWidthDeepFreeze, g_Config.m_QmOutlineColorDeepFreeze, DefaultConfig::QmOutlineColorDeepFreeze);
+	OutlineType(4, "unfreeze", Localize("Unfreeze"), g_Config.m_QmOutlineUnfreeze, g_Config.m_QmOutlineWidthUnfreeze, g_Config.m_QmOutlineColorUnfreeze, DefaultConfig::QmOutlineColorUnfreeze);
+	OutlineType(5, "deep-unfreeze", Localize("Deep unfreeze"), g_Config.m_QmOutlineDeepUnfreeze, g_Config.m_QmOutlineWidthDeepUnfreeze, g_Config.m_QmOutlineColorDeepUnfreeze, DefaultConfig::QmOutlineColorDeepUnfreeze);
+	OutlineType(6, "kill", Localize("Kill"), g_Config.m_QmOutlineKill, g_Config.m_QmOutlineWidthKill, g_Config.m_QmOutlineColorKill, DefaultConfig::QmOutlineColorKill);
+	OutlineType(7, "tele", Localize("Tele"), g_Config.m_QmOutlineTele, g_Config.m_QmOutlineWidthTele, g_Config.m_QmOutlineColorTele, DefaultConfig::QmOutlineColorTele);
 }
 
 void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)

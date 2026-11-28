@@ -105,8 +105,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientMainCard(const qm_card_cat
 		return {LayoutTClientPlayerIndicatorCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:tee-status-bar") == 0)
 		return {LayoutTClientTeeStatusBarCard(Ctx, Content, Render), Revision};
-	if(str_comp(pStableId, "tclient:tile-outlines") == 0)
-		return {LayoutTClientTileOutlinesCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:ghost-tools") == 0)
 		return {LayoutTClientGhostToolsCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:rainbow") == 0)

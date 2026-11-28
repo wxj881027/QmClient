@@ -1706,7 +1706,7 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 			Localizable("Chat"),
 			Localizable("Name Plate"),
 			Localizable("Hook Collisions"),
-			Localizable("Info Messages"),
+			Localizable("Entity layer"),
 			Localizable("Laser"),
 		});
 
@@ -1723,7 +1723,7 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 		DoButton_MenuTab(&s_aPageTabs[Tab], s_AppearanceTabNames.Get(Tab), m_AppearanceSettingsTab == Tab, &aAppearanceTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
 	}
 
-	static const char *const s_apTabs[] = {"appearance-hud", "appearance-chat", "appearance-name-plate", "appearance-hook-collision", "appearance-info-messages", "appearance-laser"};
+	static const char *const s_apTabs[] = {"appearance-hud", "appearance-chat", "appearance-name-plate", "appearance-hook-collision", "appearance-entity", "appearance-laser"};
 	RenderSettingsCatalogPage(MainView, s_apTabs[std::clamp(m_AppearanceSettingsTab, 0, NUMBER_OF_APPEARANCE_TABS - 1)]);
 }
 
