@@ -1698,24 +1698,15 @@ static ColorRGBA QmEntityApplyBrightness(ColorRGBA Color, float Brightness)
 	return Color;
 }
 
-static vec2 QmEntityMaterialUV(vec2 Position, float Period, vec2 Phase)
-{
-	float U = Position.x / Period + Phase.x;
-	float V = Position.y / Period + Phase.y;
-	U -= std::floor(U);
-	V -= std::floor(V);
-	return vec2(U, V);
-}
-
-static void QmEntityDrawQuad(IGraphics *pGraphics, const std::array<vec2, 4> &aPoints, const ColorRGBA &Color, bool Textured, float Period, vec2 Phase)
+static void QmEntityDrawQuad(IGraphics *pGraphics, const std::array<vec2, 4> &aPoints, const ColorRGBA &Color, const SQmEntityMaterial &Material)
 {
 	pGraphics->SetColor(Color);
-	if(Textured)
+	if(Material.m_Textured)
 	{
-		const vec2 UV0 = QmEntityMaterialUV(aPoints[0], Period, Phase);
-		const vec2 UV1 = QmEntityMaterialUV(aPoints[1], Period, Phase);
-		const vec2 UV2 = QmEntityMaterialUV(aPoints[2], Period, Phase);
-		const vec2 UV3 = QmEntityMaterialUV(aPoints[3], Period, Phase);
+		const vec2 UV0 = QmEntityMaterialUV(aPoints[0], Material);
+		const vec2 UV1 = QmEntityMaterialUV(aPoints[1], Material);
+		const vec2 UV2 = QmEntityMaterialUV(aPoints[2], Material);
+		const vec2 UV3 = QmEntityMaterialUV(aPoints[3], Material);
 		pGraphics->QuadsSetSubsetFree(UV0.x, UV0.y, UV1.x, UV1.y, UV2.x, UV2.y, UV3.x, UV3.y);
 	}
 	else
@@ -1796,7 +1787,7 @@ static SQmEntityFillet QmEntityFilletGeometry(float X, float Y, unsigned EmptyQu
 	return Fillet;
 }
 
-static void QmEntityDrawFilletFill(IGraphics *pGraphics, float X, float Y, unsigned EmptyQuadrant, const ColorRGBA &Color, bool Textured, float Period, vec2 Phase)
+static void QmEntityDrawFilletFill(IGraphics *pGraphics, float X, float Y, unsigned EmptyQuadrant, const ColorRGBA &Color, const SQmEntityMaterial &Material)
 {
 	if(EmptyQuadrant == 0)
 		return;
@@ -1813,7 +1804,7 @@ static void QmEntityDrawFilletFill(IGraphics *pGraphics, float X, float Y, unsig
 	for(int i = 0; i < Segments; ++i)
 	{
 		const std::array<vec2, 4> Triangle = {Fillet.m_Corner, aArc[i], aArc[i + 1], aArc[i + 1]};
-		QmEntityDrawQuad(pGraphics, Triangle, Color, Textured, Period, Phase);
+		QmEntityDrawQuad(pGraphics, Triangle, Color, Material);
 	}
 }
 
@@ -1842,13 +1833,13 @@ static void QmEntityDrawFilletOutline(IGraphics *pGraphics, float X, float Y, un
 	}
 }
 
-static void QmEntityDrawCellFill(IGraphics *pGraphics, float X, float Y, unsigned RoundedCorners, const ColorRGBA &Color, bool Textured, float Period, vec2 Phase)
+static void QmEntityDrawCellFill(IGraphics *pGraphics, float X, float Y, unsigned RoundedCorners, const ColorRGBA &Color, const SQmEntityMaterial &Material)
 {
 	// 直段内部没有圆角，退化为单格 quad，避免每格都拆成三角扇。
 	if(RoundedCorners == 0)
 	{
 		const std::array<vec2, 4> Quad = {vec2(X, Y), vec2(X + 32.0f, Y), vec2(X + 32.0f, Y + 32.0f), vec2(X, Y + 32.0f)};
-		QmEntityDrawQuad(pGraphics, Quad, Color, Textured, Period, Phase);
+		QmEntityDrawQuad(pGraphics, Quad, Color, Material);
 		return;
 	}
 	std::array<vec2, 24> aPoints;
@@ -1860,11 +1851,11 @@ static void QmEntityDrawCellFill(IGraphics *pGraphics, float X, float Y, unsigne
 	{
 		// 三角形模式下第四点重复第三点，后端只保留一个三角形。
 		const std::array<vec2, 4> Triangle = {Center, aPoints[i], aPoints[(i + 1) % Count], aPoints[(i + 1) % Count]};
-		QmEntityDrawQuad(pGraphics, Triangle, Color, Textured, Period, Phase);
+		QmEntityDrawQuad(pGraphics, Triangle, Color, Material);
 	}
 }
 
-static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool Top, bool Right, bool Bottom, bool Left, unsigned InBoundsNeighbors, unsigned RoundedCorners, unsigned ConcaveCorners, float Width, const ColorRGBA &Color)
+static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool Top, bool Right, bool Bottom, bool Left, unsigned InBoundsNeighbors, unsigned RoundedCorners, unsigned ConcaveCorners, float Width, float DashLength, float GapLength, const ColorRGBA &Color)
 {
 	constexpr float Radius = 6.0f;
 	constexpr float FilletRadius = 4.0f;
@@ -1894,6 +1885,18 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 	const bool EndAtRight = HasEnd && (InBoundsNeighbors & QM_ENTITY_NEIGHBOR_LEFT) != 0;
 	const bool EndAtTop = HasEnd && (InBoundsNeighbors & QM_ENTITY_NEIGHBOR_BOTTOM) != 0;
 	const bool EndAtBottom = HasEnd && (InBoundsNeighbors & QM_ENTITY_NEIGHBOR_TOP) != 0;
+	// 解冻用虚线框，和冻结的实线框在灰度下也能区分；圆角仍保持实线过渡。
+	auto DashedSpan = [&](float Start, float End, auto &&Emit) {
+		if(End <= Start)
+			return;
+		if(DashLength <= 0.0f || GapLength < 0.0f)
+		{
+			Emit(Start, End);
+			return;
+		}
+		for(float Position = Start; Position < End; Position += DashLength + GapLength)
+			Emit(Position, std::min(Position + DashLength, End));
+	};
 
 	if(Top)
 	{
@@ -1903,8 +1906,9 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 			X0 = X + EndInset + W;
 		if(EndAtRight)
 			X1 = X + TileSize - EndInset - W;
-		if(X0 < X1)
-			Quad(vec2(X0, Y), vec2(X1, Y), vec2(X1, Y + W), vec2(X0, Y + W));
+		DashedSpan(X0, X1, [&](float A0, float A1) {
+			Quad(vec2(A0, Y), vec2(A1, Y), vec2(A1, Y + W), vec2(A0, Y + W));
+		});
 	}
 	if(Right)
 	{
@@ -1915,8 +1919,9 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 			Y0 = Y + EndInset + W;
 		if(EndAtBottom)
 			Y1 = Y + TileSize - EndInset - W;
-		if(Y0 < Y1)
-			Quad(vec2(X1 - W, Y0), vec2(X1, Y0), vec2(X1, Y1), vec2(X1 - W, Y1));
+		DashedSpan(Y0, Y1, [&](float A0, float A1) {
+			Quad(vec2(X1 - W, A0), vec2(X1, A0), vec2(X1, A1), vec2(X1 - W, A1));
+		});
 	}
 	if(Bottom)
 	{
@@ -1927,8 +1932,9 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 			X0 = X + EndInset + W;
 		if(EndAtRight)
 			X1 = X + TileSize - EndInset - W;
-		if(X0 < X1)
-			Quad(vec2(X0, Y1 - W), vec2(X1, Y1 - W), vec2(X1, Y1), vec2(X0, Y1));
+		DashedSpan(X0, X1, [&](float A0, float A1) {
+			Quad(vec2(A0, Y1 - W), vec2(A1, Y1 - W), vec2(A1, Y1), vec2(A0, Y1));
+		});
 	}
 	if(Left)
 	{
@@ -1939,8 +1945,9 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 			Y0 = Y + EndInset + W;
 		if(EndAtBottom)
 			Y1 = Y + TileSize - EndInset - W;
-		if(Y0 < Y1)
-			Quad(vec2(X0, Y0), vec2(X0 + W, Y0), vec2(X0 + W, Y1), vec2(X0, Y1));
+		DashedSpan(Y0, Y1, [&](float A0, float A1) {
+			Quad(vec2(X0, A0), vec2(X0 + W, A0), vec2(X0 + W, A1), vec2(X0, A1));
+		});
 	}
 
 	auto Arc = [&](bool Rounded, float CenterX, float CenterY, float StartDegrees, float EndDegrees) {
@@ -1965,23 +1972,36 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 	Arc(BottomLeft, X + Radius, Y + TileSize - Radius, 90.0f, 180.0f);
 }
 
-static void QmEntityDrawStart(IGraphics *pGraphics, float X, float Y, unsigned char Flags, const ColorRGBA &Color, bool Textured, float Period, vec2 Phase, const SQmEntityMotion &Motion, bool Animate)
+static void QmEntityDrawStart(IGraphics *pGraphics, float X, float Y, unsigned char Flags, const ColorRGBA &Color, const SQmEntityMaterial &Material, const SQmEntityMotion &Motion, bool Animate)
 {
 	constexpr float TileSize = 32.0f;
+	constexpr float BandWidth = 12.8f;
+	constexpr int BandSlices = 9;
 	const bool Horizontal = (Flags & TILEFLAG_ROTATE) != 0;
-	const float aWidths[] = {2.0f, 2.0f, 4.8f, 2.0f, 2.0f};
-	const float aAlphas[] = {0.20f, 0.45f, 1.0f, 0.45f, 0.20f};
-	float Offset = -6.4f;
-	for(int i = 0; i < (int)std::size(aWidths); ++i)
+	// 起点是一条带羽化边缘的窄光带，而不是五根离散竖条；分片越多，
+	// 在 1x/2x zoom 下越不会重新读成“条纹”。
+	for(int i = 0; i < BandSlices; ++i)
 	{
+		const float T0 = -1.0f + 2.0f * i / (float)BandSlices;
+		const float T1 = -1.0f + 2.0f * (i + 1) / (float)BandSlices;
+		const float Mid = (T0 + T1) * 0.5f;
+		const float Alpha = std::clamp(1.0f - Mid * Mid, 0.0f, 1.0f);
 		ColorRGBA BandColor = Color;
-		BandColor.a *= aAlphas[i];
+		BandColor.a *= Alpha;
 		if(Horizontal)
-			QmEntityDrawQuad(pGraphics, {vec2(X, Y + 16.0f + Offset), vec2(X + TileSize, Y + 16.0f + Offset), vec2(X + TileSize, Y + 16.0f + Offset + aWidths[i]), vec2(X, Y + 16.0f + Offset + aWidths[i])}, BandColor, Textured, Period, Phase);
+			QmEntityDrawQuad(pGraphics, {vec2(X, Y + 16.0f + T0 * BandWidth * 0.5f), vec2(X + TileSize, Y + 16.0f + T0 * BandWidth * 0.5f), vec2(X + TileSize, Y + 16.0f + T1 * BandWidth * 0.5f), vec2(X, Y + 16.0f + T1 * BandWidth * 0.5f)}, BandColor, Material);
 		else
-			QmEntityDrawQuad(pGraphics, {vec2(X + 16.0f + Offset, Y), vec2(X + 16.0f + Offset + aWidths[i], Y), vec2(X + 16.0f + Offset + aWidths[i], Y + TileSize), vec2(X + 16.0f + Offset, Y + TileSize)}, BandColor, Textured, Period, Phase);
-		Offset += aWidths[i];
+			QmEntityDrawQuad(pGraphics, {vec2(X + 16.0f + T0 * BandWidth * 0.5f, Y), vec2(X + 16.0f + T1 * BandWidth * 0.5f, Y), vec2(X + 16.0f + T1 * BandWidth * 0.5f, Y + TileSize), vec2(X + 16.0f + T0 * BandWidth * 0.5f, Y + TileSize)}, BandColor, Material);
 	}
+	ColorRGBA CoreColor = Color;
+	CoreColor.r = std::clamp(CoreColor.r * 1.18f, 0.0f, 1.0f);
+	CoreColor.g = std::clamp(CoreColor.g * 1.18f, 0.0f, 1.0f);
+	CoreColor.b = std::clamp(CoreColor.b * 1.18f, 0.0f, 1.0f);
+	CoreColor.a = std::min(1.0f, Color.a * 1.45f);
+	if(Horizontal)
+		QmEntityDrawQuad(pGraphics, {vec2(X, Y + 15.0f), vec2(X + TileSize, Y + 15.0f), vec2(X + TileSize, Y + 17.0f), vec2(X, Y + 17.0f)}, CoreColor, Material);
+	else
+		QmEntityDrawQuad(pGraphics, {vec2(X + 15.0f, Y), vec2(X + 17.0f, Y), vec2(X + 17.0f, Y + TileSize), vec2(X + 15.0f, Y + TileSize)}, CoreColor, Material);
 
 	if(!Animate)
 		return;
@@ -1994,30 +2014,33 @@ static void QmEntityDrawStart(IGraphics *pGraphics, float X, float Y, unsigned c
 	if(Horizontal)
 	{
 		const float ScanX = X + Sweep * (TileSize - 3.0f);
-		QmEntityDrawQuad(pGraphics, {vec2(ScanX, Y + 9.6f), vec2(ScanX + 3.0f, Y + 9.6f), vec2(ScanX + 3.0f, Y + 22.4f), vec2(ScanX, Y + 22.4f)}, ScanColor, Textured, Period, Phase);
+		QmEntityDrawQuad(pGraphics, {vec2(ScanX, Y + 9.6f), vec2(ScanX + 3.0f, Y + 9.6f), vec2(ScanX + 3.0f, Y + 22.4f), vec2(ScanX, Y + 22.4f)}, ScanColor, Material);
 	}
 	else
 	{
 		const float ScanY = Y + Sweep * (TileSize - 3.0f);
-		QmEntityDrawQuad(pGraphics, {vec2(X + 9.6f, ScanY), vec2(X + 22.4f, ScanY), vec2(X + 22.4f, ScanY + 3.0f), vec2(X + 9.6f, ScanY + 3.0f)}, ScanColor, Textured, Period, Phase);
+		QmEntityDrawQuad(pGraphics, {vec2(X + 9.6f, ScanY), vec2(X + 22.4f, ScanY), vec2(X + 22.4f, ScanY + 3.0f), vec2(X + 9.6f, ScanY + 3.0f)}, ScanColor, Material);
 	}
 }
 
-static void QmEntityDrawFinish(IGraphics *pGraphics, float X, float Y, unsigned char Flags, const ColorRGBA &Color, bool Textured, float Period, vec2 Phase, const SQmEntityMotion &Motion, bool Animate)
+static void QmEntityDrawFinish(IGraphics *pGraphics, float X, float Y, unsigned char Flags, const ColorRGBA &Color, const SQmEntityMaterial &Material, const SQmEntityMotion &Motion, bool Animate)
 {
 	constexpr float TileSize = 32.0f;
+	constexpr int CurtainSlices = 9;
 	const bool Horizontal = (Flags & TILEFLAG_ROTATE) != 0;
-	const float aAlphas[] = {0.50f, 0.80f, 1.0f, 0.80f, 0.50f};
-	for(int i = 0; i < (int)std::size(aAlphas); ++i)
+	// 终点是整格光幕：中心亮、两侧/上下渐暗，和起点的窄光带在形态上分开。
+	for(int i = 0; i < CurtainSlices; ++i)
 	{
-		ColorRGBA StripColor = Color;
-		StripColor.a *= aAlphas[i];
-		const float A0 = i * TileSize / (float)std::size(aAlphas);
-		const float A1 = (i + 1) * TileSize / (float)std::size(aAlphas);
+		const float T0 = -1.0f + 2.0f * i / (float)CurtainSlices;
+		const float T1 = -1.0f + 2.0f * (i + 1) / (float)CurtainSlices;
+		const float Mid = (T0 + T1) * 0.5f;
+		const float Alpha = 0.35f + 0.65f * std::clamp(1.0f - std::pow(std::abs(Mid), 1.6f), 0.0f, 1.0f);
+		ColorRGBA SliceColor = Color;
+		SliceColor.a *= Alpha;
 		if(Horizontal)
-			QmEntityDrawQuad(pGraphics, {vec2(X + A0, Y), vec2(X + A1, Y), vec2(X + A1, Y + TileSize), vec2(X + A0, Y + TileSize)}, StripColor, Textured, Period, Phase);
+			QmEntityDrawQuad(pGraphics, {vec2(X, Y + 16.0f + T0 * 16.0f), vec2(X + TileSize, Y + 16.0f + T0 * 16.0f), vec2(X + TileSize, Y + 16.0f + T1 * 16.0f), vec2(X, Y + 16.0f + T1 * 16.0f)}, SliceColor, Material);
 		else
-			QmEntityDrawQuad(pGraphics, {vec2(X, Y + A0), vec2(X + TileSize, Y + A0), vec2(X + TileSize, Y + A1), vec2(X, Y + A1)}, StripColor, Textured, Period, Phase);
+			QmEntityDrawQuad(pGraphics, {vec2(X + 16.0f + T0 * 16.0f, Y), vec2(X + 16.0f + T1 * 16.0f, Y), vec2(X + 16.0f + T1 * 16.0f, Y + TileSize), vec2(X + 16.0f + T0 * 16.0f, Y + TileSize)}, SliceColor, Material);
 	}
 
 	if(!Animate)
@@ -2030,13 +2053,13 @@ static void QmEntityDrawFinish(IGraphics *pGraphics, float X, float Y, unsigned 
 	ScanColor.a *= 0.22f;
 	if(Horizontal)
 	{
-		const float ScanY = Y + Sweep * (TileSize - 5.0f);
-		QmEntityDrawQuad(pGraphics, {vec2(X, ScanY), vec2(X + TileSize, ScanY), vec2(X + TileSize, ScanY + 5.0f), vec2(X, ScanY + 5.0f)}, ScanColor, Textured, Period, Phase);
+		const float ScanX = X + Sweep * (TileSize - 5.0f);
+		QmEntityDrawQuad(pGraphics, {vec2(ScanX, Y), vec2(ScanX + 5.0f, Y), vec2(ScanX + 5.0f, Y + TileSize), vec2(ScanX, Y + TileSize)}, ScanColor, Material);
 	}
 	else
 	{
-		const float ScanX = X + Sweep * (TileSize - 5.0f);
-		QmEntityDrawQuad(pGraphics, {vec2(ScanX, Y), vec2(ScanX + 5.0f, Y), vec2(ScanX + 5.0f, Y + TileSize), vec2(ScanX, Y + TileSize)}, ScanColor, Textured, Period, Phase);
+		const float ScanY = Y + Sweep * (TileSize - 5.0f);
+		QmEntityDrawQuad(pGraphics, {vec2(X, ScanY), vec2(X + TileSize, ScanY), vec2(X + TileSize, ScanY + 5.0f), vec2(X, ScanY + 5.0f)}, ScanColor, Material);
 	}
 }
 
@@ -2223,7 +2246,40 @@ void CRenderLayerEntityBase::EnsureProceduralTexture()
 		return;
 	m_ProceduralTextureAttempted = true;
 
-	constexpr int TextureSize = 64;
+	// 低对比、低频的可平铺值噪声。旧材质由两条高频正弦叠加，单格只覆盖
+	// 不到一个周期，32px 一格看起来就是斜向三角；这里把基频降到 4/8/16 格，
+	// 并把亮度压到 200–255，让填充读成“一块带细微颗粒的底色”。
+	auto HashLattice = [](int X, int Y, unsigned Seed) {
+		uint32_t H = (uint32_t)X * 374761393u + (uint32_t)Y * 668265263u + Seed * 1442695041u;
+		H = (H ^ (H >> 13)) * 1274126177u;
+		H ^= H >> 16;
+		return (H & 0xFFFFFFu) / 16777215.0f;
+	};
+	auto ValueNoise = [&](float U, float V, int Cells, unsigned Seed) {
+		const float X = U * Cells;
+		const float Y = V * Cells;
+		const int X0 = (int)std::floor(X);
+		const int Y0 = (int)std::floor(Y);
+		const float FX = X - X0;
+		const float FY = Y - Y0;
+		const float SX = FX * FX * (3.0f - 2.0f * FX);
+		const float SY = FY * FY * (3.0f - 2.0f * FY);
+		auto Wrap = [Cells](int Value) {
+			Value %= Cells;
+			return Value < 0 ? Value + Cells : Value;
+		};
+		const int XA = Wrap(X0);
+		const int XB = Wrap(X0 + 1);
+		const int YA = Wrap(Y0);
+		const int YB = Wrap(Y0 + 1);
+		const float A = HashLattice(XA, YA, Seed);
+		const float B = HashLattice(XB, YA, Seed);
+		const float C = HashLattice(XA, YB, Seed);
+		const float D = HashLattice(XB, YB, Seed);
+		return (A + (B - A) * SX) * (1.0f - SY) + (C + (D - C) * SX) * SY;
+	};
+
+	constexpr int TextureSize = 128;
 	std::array<uint8_t, TextureSize * TextureSize * 4> aPixels{};
 	for(int y = 0; y < TextureSize; ++y)
 	{
@@ -2231,9 +2287,10 @@ void CRenderLayerEntityBase::EnsureProceduralTexture()
 		{
 			const float U = x / (float)TextureSize;
 			const float V = y / (float)TextureSize;
-			const float Noise = 0.5f + 0.25f * std::sin(2.0f * 3.14159265358979323846f * (U * 3.0f + V)) +
-					    0.25f * std::sin(2.0f * 3.14159265358979323846f * (U * 7.0f - V * 4.0f) + 1.3f);
-			const uint8_t Value = (uint8_t)std::clamp(155.0f + Noise * 70.0f, 0.0f, 255.0f);
+			const float Noise = 0.55f * ValueNoise(U, V, 4, 11u) +
+					    0.30f * ValueNoise(U, V, 8, 37u) +
+					    0.15f * ValueNoise(U, V, 16, 73u);
+			const uint8_t Value = (uint8_t)std::clamp(200.0f + Noise * 55.0f, 0.0f, 255.0f);
 			const size_t Index = ((size_t)y * TextureSize + x) * 4;
 			aPixels[Index + 0] = Value;
 			aPixels[Index + 1] = Value;
@@ -2324,7 +2381,6 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 			Mask |= QM_ENTITY_NEIGHBOR_BOTTOM;
 		return Mask;
 	};
-	const float Period = 256.0f;
 	const bool Animate = Style == 1 && g_Config.m_QmEntityMotionLevel > 0;
 	// 距离响应按格边界计算，而不是格中心，贴合“距边界 3 格内”的口径。
 	auto DistanceToCell = [&](int X, int Y) {
@@ -2357,11 +2413,11 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 
 			const SQmEntityMotion Motion = QmResolveEntityMotion(Style, g_Config.m_QmEntityMotionLevel, Category, Params.m_EntityTime, DistanceToCell(X, Y));
 			Color = QmEntityApplyBrightness(Color, QmEntityFillBrightness(Category, Motion));
-			const vec2 Phase((int)Category * 0.173f + Motion.m_ScrollX, (int)Category * 0.117f + Motion.m_ScrollY);
+			const SQmEntityMaterial Material = QmEntityMaterialForCategory(Textured, Category, Motion);
 
 			if(QmEntityIsBlockCategory(Category))
 			{
-				QmEntityDrawCellFill(Graphics(), X * 32.0f, Y * 32.0f, QmEntityRoundedCornerMask(CardinalBlockMask(X, Y)), Color, Textured, Period, Phase);
+				QmEntityDrawCellFill(Graphics(), X * 32.0f, Y * 32.0f, QmEntityRoundedCornerMask(CardinalBlockMask(X, Y)), Color, Material);
 				// 2x2 只有一个空格时，由空格的斜对角格向空角补 4px 圆角。
 				const unsigned aCornerBits[] = {QM_ENTITY_CORNER_TOP_LEFT, QM_ENTITY_CORNER_TOP_RIGHT, QM_ENTITY_CORNER_BOTTOM_RIGHT, QM_ENTITY_CORNER_BOTTOM_LEFT};
 				const int aCornerX[] = {X, X + 1, X + 1, X};
@@ -2369,16 +2425,16 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 				for(int Corner = 0; Corner < 4; ++Corner)
 				{
 					if(QmEntityConcaveEmptyQuadrant(aCornerX[Corner], aCornerY[Corner], GetBlock) == aCornerBits[Corner])
-						QmEntityDrawFilletFill(Graphics(), aCornerX[Corner] * 32.0f, aCornerY[Corner] * 32.0f, aCornerBits[Corner], Color, Textured, Period, Phase);
+						QmEntityDrawFilletFill(Graphics(), aCornerX[Corner] * 32.0f, aCornerY[Corner] * 32.0f, aCornerBits[Corner], Color, Material);
 				}
 			}
 			else if(Category == CQmEntityOverlayBuildPlan::START)
 			{
-				QmEntityDrawStart(Graphics(), X * 32.0f, Y * 32.0f, m_pTiles[(size_t)Y * Width + X].m_Flags, Color, Textured, Period, Phase, Motion, Animate);
+				QmEntityDrawStart(Graphics(), X * 32.0f, Y * 32.0f, m_pTiles[(size_t)Y * Width + X].m_Flags, Color, Material, Motion, Animate);
 			}
 			else if(Category == CQmEntityOverlayBuildPlan::FINISH)
 			{
-				QmEntityDrawFinish(Graphics(), X * 32.0f, Y * 32.0f, m_pTiles[(size_t)Y * Width + X].m_Flags, Color, Textured, Period, Phase, Motion, Animate);
+				QmEntityDrawFinish(Graphics(), X * 32.0f, Y * 32.0f, m_pTiles[(size_t)Y * Width + X].m_Flags, Color, Material, Motion, Animate);
 			}
 		}
 	}
@@ -2420,8 +2476,20 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 				if(EmptyQuadrant == aCornerBits[Corner])
 					QmEntityDrawFilletOutline(Graphics(), aCornerX[Corner] * 32.0f, aCornerY[Corner] * 32.0f, EmptyQuadrant, Outline.m_Width, OutlineColor);
 			}
+			float DashLength = 0.0f;
+			float GapLength = 0.0f;
+			if(Category == CQmEntityOverlayBuildPlan::UNFREEZE)
+			{
+				DashLength = 6.0f;
+				GapLength = 4.0f;
+			}
+			else if(Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE)
+			{
+				DashLength = 3.5f;
+				GapLength = 2.5f;
+			}
 			QmEntityDrawCellOutline(Graphics(), X * 32.0f, Y * 32.0f, Top, Right, Bottom, Left,
-				InBoundsNeighborMask(X, Y), QmEntityRoundedCornerMask(CardinalBlockMask(X, Y)), ConcaveCorners, Outline.m_Width, OutlineColor);
+				InBoundsNeighborMask(X, Y), QmEntityRoundedCornerMask(CardinalBlockMask(X, Y)), ConcaveCorners, Outline.m_Width, DashLength, GapLength, OutlineColor);
 		}
 	}
 	Graphics()->QuadsEnd();

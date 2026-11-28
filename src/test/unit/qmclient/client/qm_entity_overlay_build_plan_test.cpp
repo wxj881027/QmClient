@@ -174,3 +174,39 @@ TEST(QmEntityProcedural, MotionLevelAndDeathDistanceControlBrightness)
 	EXPECT_EQ(QmEntityFillBrightness(CPlan::FREEZE, FreezePulse), FreezePulse.m_Brightness);
 	EXPECT_EQ(QmEntityFillBrightness(CPlan::DEATH, NearDeath), 1.0f);
 }
+
+TEST(QmEntityProcedural, MaterialUvKeepsWorldSpaceContinuousAcrossRepeatBoundary)
+{
+	SQmEntityMaterial Material;
+	Material.m_Period = 256.0f;
+	Material.m_Phase = vec2(0.0f, 0.0f);
+	const vec2 Before = QmEntityMaterialUV(vec2(255.0f, 0.0f), Material);
+	const vec2 After = QmEntityMaterialUV(vec2(257.0f, 0.0f), Material);
+	// 跨周期时 UV 只能随世界坐标继续前进，不能跳回 0；跳回会把四边形的
+	// 一整段插值拉成斜向条纹。
+	EXPECT_NEAR(After.x - Before.x, 2.0f / Material.m_Period, 1.0e-5f);
+	EXPECT_EQ(After.y, Before.y);
+}
+
+TEST(QmEntityProcedural, MaterialVariantsDifferentiateFreezeAndUnfreeze)
+{
+	const SQmEntityMotion Motion;
+	const auto Freeze = QmEntityMaterialForCategory(true, CPlan::FREEZE, Motion);
+	const auto Unfreeze = QmEntityMaterialForCategory(true, CPlan::UNFREEZE, Motion);
+	const auto DeepFreeze = QmEntityMaterialForCategory(true, CPlan::DEEP_FREEZE, Motion);
+	const auto Light = QmEntityMaterialForCategory(false, CPlan::FREEZE, Motion);
+
+	EXPECT_TRUE(Freeze.m_Textured);
+	EXPECT_FALSE(Light.m_Textured);
+	EXPECT_FLOAT_EQ(Freeze.m_Scale.x, 1.0f);
+	EXPECT_FLOAT_EQ(Freeze.m_Scale.y, 1.0f);
+	EXPECT_GT(Unfreeze.m_Scale.y, Unfreeze.m_Scale.x);
+	EXPECT_NE(DeepFreeze.m_Rotation, 0.0f);
+	for(const auto &Material : {Freeze, Unfreeze, DeepFreeze})
+	{
+		EXPECT_GE(Material.m_Phase.x, 0.0f);
+		EXPECT_LT(Material.m_Phase.x, 1.0f);
+		EXPECT_GE(Material.m_Phase.y, 0.0f);
+		EXPECT_LT(Material.m_Phase.y, 1.0f);
+	}
+}

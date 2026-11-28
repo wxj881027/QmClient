@@ -1,6 +1,8 @@
 #ifndef GAME_MAP_QM_ENTITY_PROCEDURAL_H
 #define GAME_MAP_QM_ENTITY_PROCEDURAL_H
 
+#include <base/math.h>
+
 #include <game/map/qm_entity_overlay_build_plan.h>
 
 #include <algorithm>
@@ -29,6 +31,63 @@ struct SQmEntityMotion
 	float m_ScrollY = 0.0f;
 	float m_Sweep = 0.0f;
 };
+
+struct SQmEntityMaterial
+{
+	bool m_Textured = false;
+	float m_Period = 256.0f;
+	vec2 m_Phase{};
+	vec2 m_Scale{1.0f, 1.0f};
+	float m_Rotation = 0.0f;
+};
+
+// 纹理坐标不再逐顶点取模：四边形跨周期边界时，取模会让相邻顶点跳到 0 附近，
+// 插值后整格被拉成一整张纹理。材质本身可平铺，交给采样器的 REPEAT 处理即可。
+inline vec2 QmEntityMaterialUV(vec2 Position, const SQmEntityMaterial &Material)
+{
+	vec2 P(Position.x / Material.m_Period, Position.y / Material.m_Period);
+	if(Material.m_Rotation != 0.0f)
+	{
+		const float Cos = std::cos(Material.m_Rotation);
+		const float Sin = std::sin(Material.m_Rotation);
+		P = vec2(P.x * Cos - P.y * Sin, P.x * Sin + P.y * Cos);
+	}
+	P.x *= Material.m_Scale.x;
+	P.y *= Material.m_Scale.y;
+	return P + Material.m_Phase;
+}
+
+inline SQmEntityMaterial QmEntityMaterialForCategory(bool Textured, CQmEntityOverlayBuildPlan::ECategory Category, const SQmEntityMotion &Motion)
+{
+	constexpr float Pi = 3.14159265358979323846f;
+	SQmEntityMaterial Material;
+	Material.m_Textured = Textured;
+	Material.m_Phase = vec2((int)Category * 0.173f + Motion.m_ScrollX, (int)Category * 0.117f + Motion.m_ScrollY);
+	Material.m_Phase.x -= std::floor(Material.m_Phase.x);
+	Material.m_Phase.y -= std::floor(Material.m_Phase.y);
+	switch(Category)
+	{
+	case CQmEntityOverlayBuildPlan::UNFREEZE:
+		// 横向波纹：纵向采样更快，和冻结的无方向颗粒拉开。
+		Material.m_Scale = vec2(0.45f, 2.4f);
+		break;
+	case CQmEntityOverlayBuildPlan::DEEP_FREEZE:
+		Material.m_Scale = vec2(1.7f, 1.7f);
+		Material.m_Rotation = Pi * 0.25f;
+		break;
+	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE:
+		Material.m_Scale = vec2(0.55f, 3.0f);
+		Material.m_Rotation = Pi * 0.25f;
+		break;
+	case CQmEntityOverlayBuildPlan::DEATH:
+		Material.m_Scale = vec2(1.2f, 1.2f);
+		Material.m_Rotation = Pi * 0.25f;
+		break;
+	default:
+		break;
+	}
+	return Material;
+}
 
 inline float QmEntityMotionScale(int MotionLevel)
 {
