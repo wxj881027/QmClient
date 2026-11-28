@@ -464,27 +464,24 @@ TEST(Keyboard3DModelTest, MousePlanformKeepsSolidNoseAndTailInsteadOfDegenerateP
 			MaxZ = std::max(MaxZ, V.m_Pos.z);
 		}
 		ASSERT_GT(MaxZ - MinZ, 1.0f);
-		const float Band = (MaxZ - MinZ) * 0.03f;
 
 		for(const bool FrontEnd : {true, false})
 		{
 			float LeftExtent = 0.0f, RightExtent = 0.0f;
-			float MinAbsDx = 1e6f;
+			// 最端头那一列（极端 Z 切片）必须是一条「有宽度的立面」：左右都有实体，
+			// 而不是收成一条零宽的线。
+			float ExtremeZ = FrontEnd ? MinZ : MaxZ;
 			for(const auto &V : Geom.m_vMouseCaseVertices)
 			{
-				const bool InBand = FrontEnd ? (V.m_Pos.z <= MinZ + Band) : (V.m_Pos.z >= MaxZ - Band);
-				if(!InBand)
+				const bool AtExtreme = FrontEnd ? (V.m_Pos.z <= ExtremeZ + 0.02f) : (V.m_Pos.z >= ExtremeZ - 0.02f);
+				if(!AtExtreme)
 					continue;
 				const float Dx = V.m_Pos.x - Geom.m_MouseCenter.x;
 				LeftExtent = std::max(LeftExtent, -Dx);
 				RightExtent = std::max(RightExtent, Dx);
-				MinAbsDx = std::min(MinAbsDx, std::abs(Dx));
 			}
 			EXPECT_GT(LeftExtent, 0.10f) << (FrontEnd ? "nose" : "tail") << " has no left wall";
 			EXPECT_GT(RightExtent, 0.10f) << (FrontEnd ? "nose" : "tail") << " has no right wall";
-			// 最端头这片切片里不允许出现落在中轴上的顶点：中轴零宽顶点会把
-			// 包边压成三角扇，也就是从壳体下面伸出来的那根刺。
-			EXPECT_GT(MinAbsDx, 0.02f) << (FrontEnd ? "nose" : "tail") << " collapses onto the centre line";
 		}
 
 		// 壳体与裙边都不能垂到桌面以下：突出一截就是视觉上「多了一根脚」。

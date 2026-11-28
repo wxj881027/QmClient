@@ -3448,6 +3448,8 @@ if(CLIENT)
     QmUi/UiFormLogic.h
     QmUi/UiForms.cpp
     QmUi/UiForms.h
+    QmUi/UiInlineEdit.cpp
+    QmUi/UiInlineEdit.h
     QmUi/UiTextCaret.cpp
     QmUi/UiTextCaret.h
     QmUi/QmIconSwap.cpp
@@ -5624,6 +5626,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
     src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
     src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_shape_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
@@ -7118,6 +7121,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/UiButtons.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp
+      src/game/client/QmUi/UiInlineEdit.cpp
       src/game/client/QmUi/QmIconSwap.cpp
       src/game/client/QmUi/UiFormLogic.cpp
       src/game/client/QmUi/QmAnim.cpp
