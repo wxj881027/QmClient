@@ -783,6 +783,11 @@ namespace qm_keyboard3d
 
 		for(const SKeyPlacement &Placement : Geometry.m_vKeys)
 		{
+			// 鼠标键位不画图集：公模鼠标是实体零件，顶面不放 M1/M2 或 bind 文本。
+			// 图集只服务键盘键帽，鼠标那几个键位仅用于拾取与检视列表。
+			if(Placement.m_IsMouseButton)
+				continue;
+
 			const int CellX = std::clamp(static_cast<int>(std::floor(Placement.m_UvU0 * static_cast<float>(OutAtlas.m_Width))), 0, OutAtlas.m_Width - 1);
 			const int CellY = std::clamp(static_cast<int>(std::floor(Placement.m_UvV0 * static_cast<float>(OutAtlas.m_Height))), 0, OutAtlas.m_Height - 1);
 			const int CellX1 = std::clamp(static_cast<int>(std::ceil(Placement.m_UvU1 * static_cast<float>(OutAtlas.m_Width))), CellX + 1, OutAtlas.m_Width);

@@ -460,6 +460,26 @@ namespace qm_mouse_shape
 		return Clamp(Lo, InnerMin, 0.975f);
 	}
 
+	// 二分求纵向 T 处顶面高度等于 TargetY 的左侧/右侧 |U|，也就是该高度上的侧壁
+	// 横向位置。顶面高度对 |U| 严格单调递减（中脊 -> 肩部圆弧 -> 侧裙 -> BASE_LIP_Y），
+	// 所以可以直接二分。贴壁的侧键、包边、槽口都用它取真实壁面，而不是猜一个 X。
+	inline float SolveUAtHeight(const SParams &P, const bool RightSide, const float T, const float TargetY)
+	{
+		const float Sign = RightSide ? 1.0f : -1.0f;
+		float Lo = 0.0f;
+		float Hi = 1.0f;
+		for(int i = 0; i < 18; ++i)
+		{
+			const float Mid = 0.5f * (Lo + Hi);
+			const vec3 Pt = EvalSurface(P, T, Sign * Mid, false, false);
+			if(Pt.y > TargetY)
+				Lo = Mid;
+			else
+				Hi = Mid;
+		}
+		return 0.5f * (Lo + Hi);
+	}
+
 	// 点 (T, U) 是否落在左右键上盖区域（分型腰线之上、发丝缝之外的整块上盖）。
 	inline bool IsOnButtonCap(const SParams &P, const float T, const float U, const float ClearanceMm = 0.36f)
 	{

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16...3.27.4)
+﻿cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -3741,6 +3741,8 @@ if(CLIENT)
     components/qmclient/keyboard3d/math3d.h
     components/qmclient/keyboard3d/model.cpp
     components/qmclient/keyboard3d/model.h
+    components/qmclient/keyboard3d/mouse_mesh.cpp
+    components/qmclient/keyboard3d/mouse_mesh.h
     components/qmclient/keyboard3d/renderer.cpp
     components/qmclient/keyboard3d/renderer.h
     components/qmclient/browser_score.h
@@ -5626,6 +5628,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
     src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
     src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_mesh_test.cpp
     src/test/unit/qmclient/client/qm_mouse_shape_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
@@ -6527,6 +6530,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/keyboard3d/atlas.cpp
     src/game/client/components/qmclient/keyboard3d/lighting.cpp
     src/game/client/components/qmclient/keyboard3d/model.cpp
+    src/game/client/components/qmclient/keyboard3d/mouse_mesh.cpp
     src/game/client/components/qmclient/wheel_presets.cpp
     src/game/client/components/qmclient/settings_resource_preview.cpp
     src/game/client/components/qmclient/tee_hue_cycle.cpp

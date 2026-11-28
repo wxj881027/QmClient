@@ -1,5 +1,6 @@
 ﻿#include "model.h"
 
+#include "mouse_mesh.h"
 #include "mouse_shape.h"
 
 #include <engine/keys.h>
@@ -1525,18 +1526,22 @@ namespace qm_keyboard3d
 			OutGeometry.m_vKeys.push_back(std::move(Placement));
 		}
 
-		// 7: 右侧公模右手鼠标（1:1 移植 MouseCAD 参数化模型）
+		// 7: 右侧公模右手鼠标（MouseCAD 十四件实体模型的宿主）
 		//
-		// 外形、按键分型线、滚轮槽、侧键位置全部来自 qm_mouse_shape（毫米制，见
-		// keyboard3d/mouse_shape.h）。这里只负责把曲面铺成闭环实体。每一行 T 的截面
-		// 分三段：
-		//   顶面   中线 -> 分型腰线（解析法线，含滚轮槽与指腹浅槽）
-		//   侧壁   腰线 -> 轮廓最外沿（BASE_LIP_Y），带一点向外的外鼓
-		//   圆角   最外沿 -> 脚贴沿（内收 6%），四分之一圆
-		// 一圈圈从鼻尖扫到尾端，底面用一张扇面封口。上一版把壳体拆成「侧裙环 + 底封口
-		// + 顶面内承台 + 贴边发光带」四层薄壳，层间只差零点几个单位，深度测试在同一
-		// 像素上来回胜出 —— 侧壁里侧那圈闪动的锯齿就是这么来的。这一版每处表面只生成
-		// 一次，底光带只是侧壁同一批位置的另一段材质，不额外叠面。
+		// 外形、零件边界、倒角、包边、UV 全部来自 qm_mouse_mesh（mouse_mesh.cpp，
+		// 毫米制），这一块只做三件事：把零件换成世界坐标、按角色取色、把它们分派到
+		// 现有的绘制网格里，并顺手给七个鼠标键位算出拾取盒。
+		//
+		// 上一版是自己按顶面糊了一张壳再手摆按键板与滚轮，比例和分缝都要靠猜；
+		// 这一版直接用 MouseCAD 生成的 14 个零件：主板壳（Patch A 下裙 + Patch B
+		// 掌根穹顶 + 分型唇边）、左右主键（与顶面齐平的悬浮厚板）、滚轮槽内衬、
+		// 滚轮胎与轮毂、前后侧键、底壳、传感器镜片、底部 DIY 键与电源开关、
+		// 特氟龙脚贴、前置 Type-C。零件之间本来就有 0.3~1.6mm 的真实间隙，
+		// 不需要再靠「挪开一点」避免共面闪烁。
+		//
+		// 零件 → 绘制网格：不透明壳体与底壳类进 case，按键 / 滚轮 / 侧键 / 内衬
+		// 进 skirt（跟随壳体一起爆炸），底光带进 diffuser。鼠标上不再贴图集，
+		// 所以按键上不会出现 M1/M2 或 bind 文本 —— 图集那一份只服务键盘键帽。
 		{
 			const ColorRGBA MouseShellColor = CaseColor;
 			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
@@ -1544,515 +1549,193 @@ namespace qm_keyboard3d
 
 			const qm_mouse_shape::SParams &MsP = qm_mouse_shape::DefaultParams();
 			const float MsScale = qm_mouse_shape::Scale(MsP);
-			const float SkateY = qm_mouse_shape::SKATE_HEIGHT_MM * MsScale;
-			const float CapLiftMm = 0.30f;
-			const float CapThicknessMm = 1.45f;
-			const float BeltClearance = 0.36f;
-			// 底面与分型线共用的俯视中心（毫米）
-			const float MsZCenterMm = (MsP.m_ButtonSplitT - 0.5f) * MsP.m_Length;
+			const qm_mouse_mesh::SModel MsModel = qm_mouse_mesh::Generate(MsP, qm_mouse_mesh::ELod::MEDIUM);
 
-			const auto MsWorld = [&](const vec3 &Pm) -> vec3 {
-				return vec3(MouseCenter.x + Pm.x * MsScale, Pm.y * MsScale, MouseCenter.z + Pm.z * MsScale);
-			};
-			const auto MsSurface = [&](float T, float U, bool Grooves, bool Wheel) -> vec3 {
-				return qm_mouse_shape::EvalSurface(MsP, T, U, Grooves, Wheel);
-			};
-			const auto MsPoint = [&](float T, float U, bool Grooves = true, bool Wheel = true) -> vec3 {
-				return MsWorld(MsSurface(T, U, Grooves, Wheel));
-			};
-			// 顶面法线：中心差分后统一朝上，避免跨过槽底时翻面。
-			const auto MsNormal = [&](float T, float U, bool Grooves, bool Wheel) -> vec3 {
-				constexpr float Eps = 1.0f / 256.0f;
-				const vec3 Pm0 = MsSurface(std::max(0.0f, T - Eps), U, Grooves, Wheel);
-				const vec3 Pm1 = MsSurface(std::min(1.0f, T + Eps), U, Grooves, Wheel);
-				const vec3 Pu0 = MsSurface(T, std::max(-1.0f, U - Eps), Grooves, Wheel);
-				const vec3 Pu1 = MsSurface(T, std::min(1.0f, U + Eps), Grooves, Wheel);
-				vec3 N = cross(Pu1 - Pu0, Pm1 - Pm0);
-				const float Len = length(N);
-				if(Len <= 1e-9f)
-					return vec3(0.0f, 1.0f, 0.0f);
-				N = N / Len;
-				return N.y < 0.0f ? (-N) : N;
+			// 毫米制零件 → 世界坐标：桌面在 y = 0，鼠标俯视中心对齐 MouseCenter。
+			const auto MsWorld = [&](const float X, const float Y, const float Z) -> vec3 {
+				return vec3(MouseCenter.x + X * MsScale, Y * MsScale, MouseCenter.z + Z * MsScale);
 			};
 
-			struct SMsGrid
+			// 角色 → 颜色与材质。材质键沿用 3D 渲染器的既有分档，不新建一套。
+			struct SRoleStyle
 			{
-				int m_Rows = 0;
-				int m_Cols = 0;
-				std::vector<vec3> m_vPos;
-				std::vector<vec3> m_vNormal;
-				size_t Index(const int R, const int C) const { return static_cast<size_t>(R) * m_Cols + C; }
-				vec3 At(const int R, const int C) const { return m_vPos[Index(R, C)]; }
-				vec3 NAt(const int R, const int C) const { return m_vNormal[Index(R, C)]; }
-				void Resize(const int Rows, const int Cols)
+				GL_SColor m_Color;
+				float m_Mat;
+			};
+			const auto RoleStyle = [&](const qm_mouse_mesh::ERole Role) -> SRoleStyle {
+				switch(Role)
 				{
-					m_Rows = Rows;
-					m_Cols = Cols;
-					m_vPos.assign(static_cast<size_t>(Rows) * Cols, vec3(0.0f, 0.0f, 0.0f));
-					m_vNormal.assign(static_cast<size_t>(Rows) * Cols, vec3(0.0f, 1.0f, 0.0f));
+				case qm_mouse_mesh::ERole::SHELL: return {ToGlColor(MouseShellColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::BUTTON: return {ToGlColor(MouseTriggerColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::WHEEL_TIRE: return {ToGlColor(ScaleColorRgb(RubberColor, 1.08f)), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::WHEEL_CORE: return {ToGlColor(UsbMetalColor), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::SIDE_BUTTON: return {ToGlColor(MouseAccentColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::ACCENT_TRIM: return {ToGlColor(ScaleColorRgb(LowerCaseColor, 0.42f)), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::BASE: return {ToGlColor(ScaleColorRgb(LowerCaseColor, 0.62f)), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::SKATE: return {ToGlColor(ColorFromHexRgb(0xf2f4f7)), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::SENSOR_LENS: return {ToGlColor(ColorFromHexRgb(0x101820)), MAT_MATTE_RUBBER};
+				case qm_mouse_mesh::ERole::PORT_METAL: return {ToGlColor(UsbMetalColor), MAT_CNC_CASE};
+				case qm_mouse_mesh::ERole::BOTTOM_ACCENT: return {ToGlColor(MouseAccentColor), MAT_MATTE_RUBBER};
+				}
+				return {ToGlColor(MouseShellColor), MAT_CNC_CASE};
+			};
+
+			// 零件 → 目标网格。壳体、底壳、脚贴、镜片、USB-C、底部功能件进 case；
+			// 按键、滚轮、侧键、内衬进 skirt（跟随壳体爆炸位移）。
+			const auto RoleTarget = [&](const qm_mouse_mesh::ERole Role) -> std::vector<GL_SVertex3D> & {
+				switch(Role)
+				{
+				case qm_mouse_mesh::ERole::BUTTON:
+				case qm_mouse_mesh::ERole::WHEEL_TIRE:
+				case qm_mouse_mesh::ERole::WHEEL_CORE:
+				case qm_mouse_mesh::ERole::SIDE_BUTTON:
+				case qm_mouse_mesh::ERole::ACCENT_TRIM:
+					return OutGeometry.m_vMouseSkirtVertices;
+				default:
+					return OutGeometry.m_vMouseCaseVertices;
 				}
 			};
 
-			// 只发射给定行列区间的四边形，便于把侧壁底光带切到 diffuser 网格（位置共享）。
-			// ColTo / RowTo 是「四边形列/行」的上界，最多到 m_Cols-1 / m_Rows-1。
-			const auto EmitGridRange = [&](std::vector<GL_SVertex3D> &vDest, const SMsGrid &G,
-							   const int RowFrom, const int RowTo, const int ColFrom, const int ColTo,
-							   const GL_SColor &Col, const float MatKey) {
-				const float ColSpan = static_cast<float>(std::max(1, G.m_Cols - 1));
-				const float RowSpan = static_cast<float>(std::max(1, G.m_Rows - 1));
-				const int RowLimit = std::min(RowTo, G.m_Rows - 1);
-				const int ColLimit = std::min(ColTo, G.m_Cols - 1);
-				for(int R = std::max(0, RowFrom); R < RowLimit; ++R)
+			// 直接三角化：零件自带位置 / 法线 / UV，按索引三元组铺进目标网格。
+			// 面积极小的退化三角（曲面在端头收口处必然产生几条）直接丢弃：它们
+			// 既画不出像素，也会让绕序检查在 1e-6 量级上判成翻面。
+			const auto EmitPart = [&](const qm_mouse_mesh::SRawMesh &Part) {
+				if(Part.Empty())
+					return;
+				const SRoleStyle Style = RoleStyle(Part.m_Role);
+				std::vector<GL_SVertex3D> &vDest = RoleTarget(Part.m_Role);
+				const size_t TriCount = Part.m_vIndices.size() / 3;
+				vDest.reserve(vDest.size() + TriCount * 3);
+
+				const auto ReadPos = [&](const size_t Idx, vec3 &Out) -> bool {
+					if((Idx + 1) * 3 > Part.m_vPositions.size())
+						return false;
+					Out = vec3(Part.m_vPositions[Idx * 3 + 0], Part.m_vPositions[Idx * 3 + 1], Part.m_vPositions[Idx * 3 + 2]);
+					return true;
+				};
+
+				for(size_t i = 0; i + 2 < Part.m_vIndices.size(); i += 3)
 				{
-					const float V0 = static_cast<float>(R) / RowSpan;
-					const float V1 = static_cast<float>(R + 1) / RowSpan;
-					for(int C = std::max(0, ColFrom); C < ColLimit; ++C)
-					{
-						const float S0 = static_cast<float>(C) / ColSpan;
-						const float S1 = static_cast<float>(C + 1) / ColSpan;
-						const vec3 P00 = G.At(R, C), P10 = G.At(R + 1, C);
-						const vec3 P11 = G.At(R + 1, C + 1), P01 = G.At(R, C + 1);
-						const vec3 N00 = G.NAt(R, C), N10 = G.NAt(R + 1, C);
-						const vec3 N11 = G.NAt(R + 1, C + 1), N01 = G.NAt(R, C + 1);
-						EmitOrientedTri(vDest, P00, P10, P11, N00, N10, N11,
-							vec2(S0, V0), vec2(S0, V1), vec2(S1, V1), Col, MatKey, N00 + N10 + N11);
-						EmitOrientedTri(vDest, P00, P11, P01, N00, N11, N01,
-							vec2(S0, V0), vec2(S1, V1), vec2(S1, V0), Col, MatKey, N00 + N11 + N01);
-					}
-				}
-			};
-
-			const GL_SColor BodyTopCol = ToGlColor(MouseShellColor);
-			const GL_SColor BodyWallCol = ToGlColor(ScaleColorRgb(LowerCaseColor, 0.95f));
-			const GL_SColor BodyBaseCol = ToGlColor(ScaleColorRgb(LowerCaseColor, 0.62f));
-			const GL_SColor GlowCol = ToGlColor(DiffuserColor);
-			const float GlowMat = BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER;
-			const bool Rainbow = Palette.m_RainbowPastel && BacklightEnabled;
-			(void)BodyWallCol;
-
-			// 截面列划分：从左侧脚贴沿绕过顶面到右侧脚贴沿的一条闭合弧。
-			// 每一列由 q = C / MsQuadCols 参数化，s = 2q - 1 是带符号的横向位置：
-			// |s| <= MsTopFrac 走解析顶面（肩部圆弧、侧裙内收、横向倾角全由 EvalSurface
-			// 给出），之后走四分之一圆底圆角落到脚贴面。左右严格镜像，中线独占一列。
-			constexpr int MsRows = 52;
-			constexpr int MsTopCols = 24;
-			constexpr int MsFilletCols = 3;
-			constexpr int MsQuadCols = 2 * (MsTopCols + MsFilletCols);
-			constexpr int MsCols = MsQuadCols + 1;
-			constexpr float MsTopFrac = static_cast<float>(MsTopCols) / static_cast<float>(MsTopCols + MsFilletCols);
-			// 底光带：两侧最外 2 段顶面（侧裙下沿），与顶面同批位置
-			constexpr int MsGlowQuads = 2;
-
-			// 左右键的纵向覆盖范围（顶面下沉与按键板本身共用同一份）。
-			// 前唇位置 = 中脊顶面正好升到分型腰线的那一点。
-			const float CapFrontT = qm_mouse_shape::SolveFrontLipT(MsP, BeltClearance);
-			const float CapRearT = qm_mouse_shape::SplitSeamCurveT(MsP, 0.45f) - 0.007f;
-			// 纵向采样区间：MouseCAD 的顶面宽度在 t = 0 / t = 1 收到 0.35mm 保底，
-			// 直接采到端点会得到一个针尖。窗口收在保险杠与尾跟之内，两端各补一张
-			// 端面，读起来才是圆钝的鼻头与后跟。
-			constexpr float MsTStart = 0.020f;
-			constexpr float MsTEnd = 0.982f;
-
-			struct SMsRow
-			{
-				float m_T = 0.0f;
-				float m_CapOuterU = 1.0f;
-				vec3 m_EdgeMm = vec3(0.0f, 0.0f, 0.0f);
-				vec3 m_BaseMm = vec3(0.0f, 0.0f, 0.0f);
-				// 按键区顶面下沉量（毫米）：左右键才是那一块真正的外表面，壳体在它们
-				// 下面是内凹的微动支架。不沉下去，两片共面就会闪烁。
-				float m_TopDropMm = 0.0f;
-			};
-
-			std::vector<SMsRow> vRows(static_cast<size_t>(MsRows) + 1);
-			for(int R = 0; R <= MsRows; ++R)
-			{
-				const float F = static_cast<float>(R) / static_cast<float>(MsRows);
-				const float T = qm_mouse_shape::Lerp(MsTStart, MsTEnd, F);
-				SMsRow &Row = vRows[R];
-				Row.m_T = T;
-				Row.m_CapOuterU = std::max(0.30f, std::min(
-									  qm_mouse_shape::SolveOuterUAtBelt(MsP, false, T, BeltClearance),
-									  qm_mouse_shape::SolveOuterUAtBelt(MsP, true, T, BeltClearance)));
-				Row.m_EdgeMm = MsSurface(T, 1.0f, false, false);
-				// 底圆角低点：轮廓内收 6%，落到脚贴面
-				Row.m_BaseMm = vec3(Row.m_EdgeMm.x * 0.94f, qm_mouse_shape::SKATE_HEIGHT_MM,
-					MsZCenterMm + (Row.m_EdgeMm.z - MsZCenterMm) * 0.986f);
-				// 下沉只在左右键真正盖住的纵向区间内，两端各留一段过渡，避免台阶
-				const float DropIn = qm_mouse_shape::SmoothStep(CapFrontT, CapFrontT + 0.018f, T);
-				const float DropOut = 1.0f - qm_mouse_shape::SmoothStep(CapRearT - 0.018f, CapRearT, T);
-				Row.m_TopDropMm = 1.30f * DropIn * DropOut;
-			}
-
-			SMsGrid MsBody;
-			MsBody.Resize(MsRows + 1, MsCols);
-			std::vector<bool> vAnalyticNormal(static_cast<size_t>(MsRows + 1) * MsCols, false);
-
-			for(int R = 0; R <= MsRows; ++R)
-			{
-				const SMsRow &Row = vRows[R];
-				const float T = Row.m_T;
-				for(int C = 0; C <= MsQuadCols; ++C)
-				{
-					const float Sg = 2.0f * (static_cast<float>(C) / static_cast<float>(MsQuadCols)) - 1.0f;
-					const float AbsS = std::abs(Sg);
-					const float Side = Sg < 0.0f ? -1.0f : 1.0f;
-					vec3 Pm;
-					if(AbsS <= MsTopFrac)
-					{
-						// 顶面：中线 -> 轮廓最外沿。列按 |U| = a^1.14 分布：X 按 |U|^0.88
-						// 缩放，反解后边缘采样更密，肩部圆弧与侧裙下沿才不会被拉成折线。
-						const float AbsU = std::pow(AbsS / MsTopFrac, 1.14f);
-						Pm = MsSurface(T, Side * AbsU, true, true);
-						// 按键覆盖区间下沉；越靠外壳沿下沉越少，壳沿始终留在 BASE_LIP_Y。
-						const float CapU = std::min(Row.m_CapOuterU, 0.92f);
-						const float RimFade = 1.0f - qm_mouse_shape::SmoothStep(CapU - 0.06f, CapU, AbsU);
-						const float Drop = Row.m_TopDropMm * RimFade;
-						Pm.y = std::max(qm_mouse_shape::BASE_LIP_Y_MM, Pm.y - Drop);
-						if(Drop <= 1e-4f)
-						{
-							MsBody.m_vNormal[MsBody.Index(R, C)] = MsNormal(T, Side * AbsU, true, true);
-							vAnalyticNormal[MsBody.Index(R, C)] = true;
-						}
-					}
-					else
-					{
-						// 底圆角：壳沿 -> 脚贴沿，四分之一圆内收
-						const float Ff = (AbsS - MsTopFrac) / (1.0f - MsTopFrac);
-						const float Angle = Ff * (PI_F * 0.5f);
-						const float Horiz = std::sin(Angle);
-						const float Vert = 1.0f - std::cos(Angle);
-						Pm = vec3(qm_mouse_shape::Lerp(Row.m_BaseMm.x, Row.m_EdgeMm.x, Horiz) * Side,
-							qm_mouse_shape::Lerp(Row.m_BaseMm.y, qm_mouse_shape::BASE_LIP_Y_MM, Vert),
-							qm_mouse_shape::Lerp(Row.m_BaseMm.z, Row.m_EdgeMm.z, Horiz));
-					}
-					MsBody.m_vPos[MsBody.Index(R, C)] = MsWorld(Pm);
-				}
-			}
-
-			// 下沉段与底圆角用位置差分算法线；顶面其余列保留解析法线，于是分型腰线
-			// 与肩部圆弧都保持真实的曲率。
-			for(int R = 0; R <= MsRows; ++R)
-			{
-				for(int C = 0; C < MsCols; ++C)
-				{
-					if(vAnalyticNormal[MsBody.Index(R, C)])
+					const size_t I0 = static_cast<size_t>(Part.m_vIndices[i + 0]);
+					const size_t I1 = static_cast<size_t>(Part.m_vIndices[i + 1]);
+					const size_t I2 = static_cast<size_t>(Part.m_vIndices[i + 2]);
+					vec3 P0, P1, P2;
+					if(!ReadPos(I0, P0) || !ReadPos(I1, P1) || !ReadPos(I2, P2))
 						continue;
-					const int R0 = std::max(0, R - 1), R1 = std::min(MsRows, R + 1);
-					const int C0 = std::max(0, C - 1), C1 = std::min(MsCols - 1, C + 1);
-					const vec3 Dr = MsBody.At(R1, C) - MsBody.At(R0, C);
-					const vec3 Dc = MsBody.At(R, C1) - MsBody.At(R, C0);
-					vec3 N = cross(Dc, Dr);
-					const float Len = length(N);
-					if(Len <= 1e-9f)
+					// 退化薄片直接丢弃：曲面在收口、倒角处必然产生极扁三角，它们既画不出
+					// 像素，也会让「绕序 vs 法线」的检查在 1e-6 量级上误判。用「面积 /
+					// 最长边²」这个无量纲量筛，换缩放或参数都不会失效。
+					const vec3 Cross = cross(P1 - P0, P2 - P0);
+					const float CrossLen = length(Cross);
+					const float Longest = std::max({length(P1 - P0), length(P2 - P1), length(P0 - P2)});
+					if(CrossLen <= 1e-9f || Longest <= 1e-9f || CrossLen <= 1e-3f * Longest * Longest)
 						continue;
-					N = N / Len;
-					const vec3 P = MsBody.At(R, C);
-					const vec3 OutW(P.x - MouseCenter.x, 0.0f, P.z - MouseCenter.z);
-					if(dot(N, OutW) < 0.0f)
-						N = -N;
-					MsBody.m_vNormal[MsBody.Index(R, C)] = N;
-				}
-			}
 
-			// 机身：顶面 + 底圆角（跳开底光带那两段）
-			{
-				EmitGridRange(OutGeometry.m_vMouseCaseVertices, MsBody, 0, MsRows, 0, MsGlowQuads, BodyTopCol, MAT_CNC_CASE);
-				EmitGridRange(OutGeometry.m_vMouseCaseVertices, MsBody, 0, MsRows, MsGlowQuads, MsQuadCols - MsGlowQuads, BodyTopCol, MAT_CNC_CASE);
-				EmitGridRange(OutGeometry.m_vMouseCaseVertices, MsBody, 0, MsRows, MsQuadCols - MsGlowQuads, MsQuadCols, BodyTopCol, MAT_CNC_CASE);
-			}
+					// 绕序对齐法线：MouseCAD 在浏览器里靠双面材质，部分零件（滚轮胎面、
+					// 脚贴侧壁、Type-C 内套）的索引绕序与顶点法线相反。渲染器开着背面
+					// 剔除，所以这里按顶点法线判一次方向，反了就换两个顶点 —— 否则那些
+					// 面在实机上是一块块空洞。
+					const vec3 NSum(Part.m_vNormals[I0 * 3 + 0] + Part.m_vNormals[I1 * 3 + 0] + Part.m_vNormals[I2 * 3 + 0],
+						Part.m_vNormals[I0 * 3 + 1] + Part.m_vNormals[I1 * 3 + 1] + Part.m_vNormals[I2 * 3 + 1],
+						Part.m_vNormals[I0 * 3 + 2] + Part.m_vNormals[I1 * 3 + 2] + Part.m_vNormals[I2 * 3 + 2]);
+					const bool bFlip = dot(Cross, NSum) < 0.0f;
+					const size_t aOrder[3] = {I0, bFlip ? I2 : I1, bFlip ? I1 : I2};
 
-			// 底光带：同一批位置换漫射体材质，不与外壳叠面，也就不会有深度竞争
-			{
-				if(Rainbow)
-				{
-					for(int R = 0; R < MsRows; ++R)
+					for(const size_t Idx : aOrder)
 					{
-						const GL_SColor RowCol = ToGlColor(SamplePastelRainbowColor(static_cast<float>(R) / static_cast<float>(MsRows)));
-						EmitGridRange(OutGeometry.m_vMouseDiffuserVertices, MsBody, R, R + 1, 0, MsGlowQuads, RowCol, GlowMat);
-						EmitGridRange(OutGeometry.m_vMouseDiffuserVertices, MsBody, R, R + 1, MsQuadCols - MsGlowQuads, MsQuadCols, RowCol, GlowMat);
+						if((Idx + 1) * 2 > Part.m_vUvs.size())
+							continue;
+						GL_SVertex3D Vert;
+						Vert.m_Pos = MsWorld(Part.m_vPositions[Idx * 3 + 0], Part.m_vPositions[Idx * 3 + 1], Part.m_vPositions[Idx * 3 + 2]);
+						Vert.m_Normal = vec3(Part.m_vNormals[Idx * 3 + 0], Part.m_vNormals[Idx * 3 + 1], Part.m_vNormals[Idx * 3 + 2]);
+						Vert.m_Tex = vec2(Part.m_vUvs[Idx * 2 + 0], Part.m_vUvs[Idx * 2 + 1]);
+						Vert.m_Color = Style.m_Color;
+						Vert.m_KeyIndex = -1.0f;
+						vDest.push_back(Vert);
 					}
 				}
-				else
-				{
-					EmitGridRange(OutGeometry.m_vMouseDiffuserVertices, MsBody, 0, MsRows, 0, MsGlowQuads, GlowCol, GlowMat);
-					EmitGridRange(OutGeometry.m_vMouseDiffuserVertices, MsBody, 0, MsRows, MsQuadCols - MsGlowQuads, MsQuadCols, GlowCol, GlowMat);
-				}
-			}
-
-			// 鼻头 / 后跟端面：把首末两行的截面用一张扇面封住。MouseCAD 的保险杠与尾跟
-			// 就是这样收口的（外侧向前/向后微凸 0.6mm，读起来是圆钝的壳口而不是一刀切）。
-			for(const int EndRow : {0, MsRows})
-			{
-				const bool Front = EndRow == 0;
-				vec3 Apex(0.0f, 0.0f, 0.0f);
-				for(int C = 0; C <= MsQuadCols; ++C)
-					Apex = Apex + MsBody.At(EndRow, C);
-				Apex = Apex / static_cast<float>(MsQuadCols + 1);
-				Apex.z += (Front ? -0.60f : 0.60f) * MsScale;
-				const vec3 RefN(0.0f, 0.0f, Front ? -1.0f : 1.0f);
-				for(int C = 0; C < MsQuadCols; ++C)
-				{
-					const vec3 P0 = MsBody.At(EndRow, C);
-					const vec3 P1 = MsBody.At(EndRow, C + 1);
-					EmitOrientedTri(OutGeometry.m_vMouseCaseVertices, Apex, P0, P1, RefN, RefN, RefN,
-						vec2(0.5f, 0.5f), vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), BodyWallCol, MAT_CNC_CASE, RefN);
-				}
-			}
-
-			// 底面：底圆角低点一圈到中心的一张扇面（与圆角共享同一批位置）。
-			// 环直接按行取点，行数改了也不会和底圆角错位。
-			{
-				const vec3 DownN(0.0f, -1.0f, 0.0f);
-				const vec3 BaseCenter(MouseCenter.x, SkateY, MouseCenter.z);
-				std::vector<vec3> vRing;
-				vRing.reserve(static_cast<size_t>(MsRows) * 2 + 2);
-				for(int i = 0; i <= MsRows; ++i)
-					vRing.push_back(MsWorld(vRows[i].m_BaseMm));
-				for(int i = MsRows; i >= 1; --i)
-				{
-					const SMsRow &Row = vRows[i];
-					vRing.push_back(MsWorld(vec3(-Row.m_BaseMm.x, Row.m_BaseMm.y, Row.m_BaseMm.z)));
-				}
-				for(size_t i = 0; i < vRing.size(); ++i)
-				{
-					const vec3 &A = vRing[i];
-					const vec3 &B = vRing[(i + 1) % vRing.size()];
-					EmitOrientedTri(OutGeometry.m_vMouseCaseVertices, BaseCenter, A, B, DownN, DownN, DownN,
-						vec2(0.5f, 0.5f), vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), BodyBaseCol, MAT_CNC_CASE, DownN);
-				}
-			}
-
-			// ---- 左右键：悬浮 0.30mm 的独立厚板，外缘压住分型腰线 ----
-			struct SMouseCapInfo
-			{
-				vec3 m_Min;
-				vec3 m_Max;
-				vec3 m_Center;
 			};
-			SMouseCapInfo aCapInfo[2];
 
-			for(int SideIdx = 0; SideIdx < 2; ++SideIdx)
+			for(const qm_mouse_mesh::SRawMesh &Part : MsModel.m_vParts)
+				EmitPart(Part);
+
+			// 底光带：MouseCAD 没有发光件，这里沿侧裙下沿贴一条窄环，位置全部取自
+			// 曲面本身（同一 T 上按高度反解 |U|），因此不会凸出轮廓，也不会和壳体共面。
 			{
-				const bool IsLeft = SideIdx == 0;
-				const float Side = IsLeft ? -1.0f : 1.0f;
-				const int KeyIndex = static_cast<int>(MaxBuildKeys + (IsLeft ? 0 : 1));
-				const GL_SColor CapCol = ToGlColor(MouseTriggerColor);
-				const GL_SColor CapRimCol = ToGlColor(ScaleColorRgb(MouseTriggerColor, 0.86f));
-				const GL_SColor CapBotCol = ToGlColor(ScaleColorRgb(MouseTriggerColor, 0.72f));
-
-				const float CapRearTSide = qm_mouse_shape::SplitSeamCurveT(MsP, Side * 0.45f) - 0.007f;
-				constexpr int CapRows = 18;
-				constexpr int CapCols = 10;
-				SMsGrid CapTop;
-				CapTop.Resize(CapRows + 1, CapCols + 1);
-				SMsGrid CapBottom;
-				CapBottom.Resize(CapRows + 1, CapCols + 1);
-
-				for(int R = 0; R <= CapRows; ++R)
+				const float GlowMat = BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER;
+				const bool Rainbow = Palette.m_RainbowPastel && BacklightEnabled;
+				constexpr int GlowSegs = 72;
+				constexpr float BandLoMm = qm_mouse_shape::BASE_LIP_Y_MM + 0.55f;
+				constexpr float BandHiMm = qm_mouse_shape::BASE_LIP_Y_MM + 1.05f;
+				for(int i = 0; i < GlowSegs; ++i)
 				{
-					const float RF = static_cast<float>(R) / static_cast<float>(CapRows);
-					const float T = qm_mouse_shape::Lerp(CapFrontT, CapRearTSide, RF);
-					const float UIn = qm_mouse_shape::InnerButtonEdgeU(T) + 0.004f;
-					const float UBelt = std::max(qm_mouse_shape::SolveOuterUAtBelt(MsP, !IsLeft, T, BeltClearance), UIn + 0.05f);
-					for(int C = 0; C <= CapCols; ++C)
+					const float T0 = 0.055f + (0.890f * static_cast<float>(i) / static_cast<float>(GlowSegs));
+					const float T1 = 0.055f + (0.890f * static_cast<float>(i + 1) / static_cast<float>(GlowSegs));
+					const GL_SColor Col = Rainbow ? ToGlColor(SamplePastelRainbowColor(static_cast<float>(i) / static_cast<float>(GlowSegs))) : ToGlColor(DiffuserColor);
+					for(const bool Right : {false, true})
 					{
-						const float CF = static_cast<float>(C) / static_cast<float>(CapCols);
-						const float AbsU = qm_mouse_shape::Lerp(UIn, std::min(UBelt, 0.99f), CF);
-						const vec3 Pm = MsSurface(T, Side * AbsU, true, true);
-						const vec3 N = MsNormal(T, Side * AbsU, true, true);
-						// 顶面抬 0.30mm；底面下沉一块厚度，但绝不穿到分型腰线以下
-						const float BeltFloor = qm_mouse_shape::ButtonBeltY(MsP, T, Side * AbsU) - 0.10f;
-						CapTop.m_vPos[CapTop.Index(R, C)] = MsWorld(vec3(Pm.x, Pm.y + CapLiftMm, Pm.z));
-						CapTop.m_vNormal[CapTop.Index(R, C)] = N;
-						CapBottom.m_vPos[CapBottom.Index(R, C)] = MsWorld(vec3(Pm.x, std::max(BeltFloor, Pm.y - CapThicknessMm), Pm.z));
-						CapBottom.m_vNormal[CapBottom.Index(R, C)] = -N;
-					}
-				}
-
-				EmitGridRange(OutGeometry.m_vMouseSkirtVertices, CapTop, 0, CapRows, 0, CapCols, CapCol, static_cast<float>(KeyIndex));
-				EmitGridRange(OutGeometry.m_vMouseSkirtVertices, CapBottom, 0, CapRows, 0, CapCols, CapBotCol, static_cast<float>(KeyIndex));
-
-				// 四周包边：外缘（压分型线）/ 内缘（发丝缝）/ 前唇 / 后缝
-				{
-					const vec3 OutN(Side, 0.0f, 0.0f);
-					const vec3 InN(-Side, 0.0f, 0.0f);
-					const vec3 FrontN(0.0f, 0.0f, -1.0f);
-					const vec3 RearN(0.0f, 0.0f, 1.0f);
-					const auto EmitCapWallCol = [&](const int Col, const vec3 &RefN) {
-						for(int R = 0; R < CapRows; ++R)
-						{
-							const vec3 T0 = CapTop.At(R, Col), T1 = CapTop.At(R + 1, Col);
-							const vec3 B0 = CapBottom.At(R, Col), B1 = CapBottom.At(R + 1, Col);
-							EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, B0, T0, T1, RefN, RefN, RefN,
-								vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 1.0f), CapRimCol, static_cast<float>(KeyIndex), RefN);
-							EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, B0, T1, B1, RefN, RefN, RefN,
-								vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), vec2(1.0f, 0.0f), CapRimCol, static_cast<float>(KeyIndex), RefN);
-						}
-					};
-					const auto EmitCapWallRow = [&](const int Row, const vec3 &RefN) {
-						for(int C = 0; C < CapCols; ++C)
-						{
-							const vec3 T0 = CapTop.At(Row, C), T1 = CapTop.At(Row, C + 1);
-							const vec3 B0 = CapBottom.At(Row, C), B1 = CapBottom.At(Row, C + 1);
-							EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, B0, T0, T1, RefN, RefN, RefN,
-								vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 1.0f), CapRimCol, static_cast<float>(KeyIndex), RefN);
-							EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, B0, T1, B1, RefN, RefN, RefN,
-								vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), vec2(1.0f, 0.0f), CapRimCol, static_cast<float>(KeyIndex), RefN);
-						}
-					};
-					EmitCapWallCol(CapCols, OutN);
-					EmitCapWallCol(0, InN);
-					EmitCapWallRow(0, FrontN);
-					EmitCapWallRow(CapRows, RearN);
-				}
-
-				// 拾取盒：直接取按键板顶面的实际包络
-				vec3 MinP(1e6f, 1e6f, 1e6f), MaxP(-1e6f, -1e6f, -1e6f);
-				for(int R = 0; R <= CapRows; ++R)
-				{
-					for(int C = 0; C <= CapCols; ++C)
-					{
-						const vec3 P = CapTop.At(R, C);
-						MinP = vec3(std::min(MinP.x, P.x), std::min(MinP.y, P.y), std::min(MinP.z, P.z));
-						MaxP = vec3(std::max(MaxP.x, P.x), std::max(MaxP.y, P.y), std::max(MaxP.z, P.z));
-					}
-				}
-				aCapInfo[SideIdx].m_Min = MinP;
-				aCapInfo[SideIdx].m_Max = MaxP;
-				aCapInfo[SideIdx].m_Center = (MinP + MaxP) * 0.5f;
-
-				// 指腹图集贴图：沿按键板顶面弯曲贴合，抬到按键板上方避免与壳体 z-fighting
-				const size_t PlacementIdx = MaxBuildKeys + (IsLeft ? 0 : 1);
-				const SPackedUvRect &CapUv = vPackedRaw[PlacementIdx];
-				{
-					constexpr int DecalT = 6;
-					constexpr int DecalU = 6;
-					const float Dt0 = 0.090f, Dt1 = 0.320f;
-					const float Du0 = IsLeft ? -0.82f : 0.25f;
-					const float Du1 = IsLeft ? -0.25f : 0.82f;
-					const GL_SColor WhiteCol(255, 255, 255, 255);
-					// 贴图面板浮在按键板顶面之上 0.12mm：既压得住 z-fighting，又不会读成
-					// 一块浮起来的塑料片（旧实现是 0.0155 世界单位，按当前缩放约 0.12mm）。
-					const vec3 Lift(0.0f, (CapLiftMm + 0.12f) * MsScale, 0.0f);
-					for(int it = 0; it < DecalT; ++it)
-					{
-						const float Ft0 = static_cast<float>(it) / static_cast<float>(DecalT);
-						const float Ft1 = static_cast<float>(it + 1) / static_cast<float>(DecalT);
-						const float Ta = Dt0 + (Dt1 - Dt0) * Ft0;
-						const float Tb = Dt0 + (Dt1 - Dt0) * Ft1;
-						const float Vv0 = CapUv.m_V0 + (CapUv.m_V1 - CapUv.m_V0) * Ft0;
-						const float Vv1 = CapUv.m_V0 + (CapUv.m_V1 - CapUv.m_V0) * Ft1;
-						for(int iu = 0; iu < DecalU; ++iu)
-						{
-							const float Fu0 = static_cast<float>(iu) / static_cast<float>(DecalU);
-							const float Fu1 = static_cast<float>(iu + 1) / static_cast<float>(DecalU);
-							const float Ua = Du0 + (Du1 - Du0) * Fu0;
-							const float Ub = Du0 + (Du1 - Du0) * Fu1;
-							const float Uu0 = CapUv.m_U0 + (CapUv.m_U1 - CapUv.m_U0) * Fu0;
-							const float Uu1 = CapUv.m_U0 + (CapUv.m_U1 - CapUv.m_U0) * Fu1;
-							const vec3 Q00 = MsPoint(Ta, Ua, true, true) + Lift;
-							const vec3 Q10 = MsPoint(Tb, Ua, true, true) + Lift;
-							const vec3 Q11 = MsPoint(Tb, Ub, true, true) + Lift;
-							const vec3 Q01 = MsPoint(Ta, Ub, true, true) + Lift;
-							const vec3 N00 = MsNormal(Ta, Ua, true, true);
-							const vec3 N10 = MsNormal(Tb, Ua, true, true);
-							const vec3 N11 = MsNormal(Tb, Ub, true, true);
-							const vec3 N01 = MsNormal(Ta, Ub, true, true);
-							EmitOrientedTri(OutGeometry.m_vMouseTopVertices, Q00, Q10, Q11, N00, N10, N11,
-								vec2(Uu0, Vv0), vec2(Uu0, Vv1), vec2(Uu1, Vv1), WhiteCol, static_cast<float>(KeyIndex), N00);
-							EmitOrientedTri(OutGeometry.m_vMouseTopVertices, Q00, Q11, Q01, N00, N11, N01,
-								vec2(Uu0, Vv0), vec2(Uu1, Vv1), vec2(Uu1, Vv0), WhiteCol, static_cast<float>(KeyIndex), N00);
-						}
+						const float Sign = Right ? 1.0f : -1.0f;
+						const vec3 OutW(Right ? 1.0f : -1.0f, 0.0f, 0.0f);
+						const float U0Lo = qm_mouse_shape::SolveUAtHeight(MsP, Right, T0, BandLoMm) * Sign;
+						const float U0Hi = qm_mouse_shape::SolveUAtHeight(MsP, Right, T0, BandHiMm) * Sign;
+						const float U1Lo = qm_mouse_shape::SolveUAtHeight(MsP, Right, T1, BandLoMm) * Sign;
+						const float U1Hi = qm_mouse_shape::SolveUAtHeight(MsP, Right, T1, BandHiMm) * Sign;
+						const vec3 Pm00 = qm_mouse_shape::EvalSurface(MsP, T0, U0Lo, false, false);
+						const vec3 Pm10 = qm_mouse_shape::EvalSurface(MsP, T1, U1Lo, false, false);
+						const vec3 Pm11 = qm_mouse_shape::EvalSurface(MsP, T1, U1Hi, false, false);
+						const vec3 Pm01 = qm_mouse_shape::EvalSurface(MsP, T0, U0Hi, false, false);
+						const vec3 A0 = MsWorld(Pm00.x, Pm00.y, Pm00.z);
+						const vec3 A1 = MsWorld(Pm10.x, Pm10.y, Pm10.z);
+						const vec3 B1 = MsWorld(Pm11.x, Pm11.y, Pm11.z);
+						const vec3 B0 = MsWorld(Pm01.x, Pm01.y, Pm01.z);
+						EmitOrientedTri(OutGeometry.m_vMouseDiffuserVertices, A0, A1, B1, OutW, OutW, OutW,
+							vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), Col, GlowMat, OutW);
+						EmitOrientedTri(OutGeometry.m_vMouseDiffuserVertices, A0, B1, B0, OutW, OutW, OutW,
+							vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), Col, GlowMat, OutW);
 					}
 				}
 			}
 
-			// 内部光学传感器 PCB 与微动开关（只在爆炸视图展开时现身）
-			EmitClosedRoundedPrism(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.25f, MouseCenter.z + 0.06f), 1.02f, 2.28f, 0.045f, 0.38f, 0.008f, 0.008f, 4, PcbColor, MAT_MATTE_RUBBER);
-			EmitCylinderY(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, 0.28f, MouseCenter.z + 0.14f), 0.16f, 0.16f, 0.05f, 16, false, RubberColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.42f, 0.33f, MouseCenter.z - 0.88f), vec3(0.20f, 0.12f, 0.36f), SwitchHousingColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x - 0.42f, 0.405f, MouseCenter.z - 0.90f), vec3(0.06f, 0.04f, 0.06f), SwitchStemColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.42f, 0.33f, MouseCenter.z - 0.88f), vec3(0.20f, 0.12f, 0.36f), SwitchHousingColor, MAT_MATTE_RUBBER);
-			EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + 0.42f, 0.405f, MouseCenter.z - 0.90f), vec3(0.06f, 0.04f, 0.06f), SwitchStemColor, MAT_MATTE_RUBBER);
-
-			// DPI 微指示点（落在滚轮后方中脊上）
+			// 内部光学传感器 PCB 与微动开关：MouseCAD 的模型只有外壳，这两块是本库
+			// 为「爆炸视图」保留的内部结构，位置跟着新外形（板落在脚贴面上的底壳腔里，
+			// 微动在左右键正下方）。
 			{
-				const vec3 DpiPt = MsPoint(0.362f, 0.0f, true, true);
-				EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(DpiPt.x, DpiPt.y + 0.004f, DpiPt.z), 0.022f, 0.022f, 0.012f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
+				const float PcbY = qm_mouse_shape::BASE_LIP_Y_MM * MsScale * 0.5f;
+				const float BoxHalfW = 26.0f * MsScale;
+				const float BoxDepth = 52.0f * MsScale;
+				const float SwitchX = 20.0f * MsScale;
+				const float SwitchZ = -26.0f * MsScale;
+				EmitClosedRoundedPrism(OutGeometry.m_vMousePcbVertices, vec3(MouseCenter.x, PcbY, MouseCenter.z + 2.0f * MsScale),
+					BoxHalfW * 2.0f, BoxDepth, 1.6f * MsScale, 6.0f * MsScale, 0.4f * MsScale, 0.3f * MsScale, 4, PcbColor, MAT_MATTE_RUBBER);
+				for(const float Side : {-1.0f, 1.0f})
+				{
+					EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + Side * SwitchX, PcbY + 2.2f * MsScale, MouseCenter.z + SwitchZ),
+						vec3(7.0f * MsScale, 3.2f * MsScale, 12.0f * MsScale), SwitchHousingColor, MAT_MATTE_RUBBER);
+					EmitBox(OutGeometry.m_vMouseSwitchVertices, vec3(MouseCenter.x + Side * SwitchX, PcbY + 4.4f * MsScale, MouseCenter.z + SwitchZ - 0.6f * MsScale),
+						vec3(2.2f * MsScale, 1.6f * MsScale, 2.2f * MsScale), SwitchStemColor, MAT_MATTE_RUBBER);
+				}
 			}
 
-			// 商业级静音微纹电竞滚轮（毫米尺寸来自 qm_mouse_shape）
-			const auto EmitCommercialScrollWheel = [&](std::vector<GL_SVertex3D> &vOut, const vec3 &Center, float Radius, float Width, int KeyIndex) {
-				constexpr int Segs = 48;
-				const float HalfW = Width * 0.5f;
-				const float ChamferW = HalfW * 0.80f;
-				const float BevelR = Radius * 0.90f;
-				const float HubOuterR = Radius * 0.72f;
-				const float HubInnerR = Radius * 0.44f;
-
-				const GL_SColor TireCol = ToGlColor(ScaleColorRgb(RubberColor, 1.08f));
-				const GL_SColor ShoulderCol = ToGlColor(ScaleColorRgb(RubberColor, 0.92f));
-				const GL_SColor HubRingCol = ToGlColor(UsbMetalColor);
-				const GL_SColor HubCenterCol = ToGlColor(ScaleColorRgb(LowerCaseColor, 0.95f));
-				const vec3 LeftC(Center.x - ChamferW, Center.y, Center.z);
-				const vec3 RightC(Center.x + ChamferW, Center.y, Center.z);
-				const vec3 LeftN(-1.0f, 0.0f, 0.0f);
-				const vec3 RightN(1.0f, 0.0f, 0.0f);
-
-				for(int i = 0; i < Segs; ++i)
+			// ---- 七个鼠标键位的拾取盒 ----
+			// 左右键 / 滚轮 / 侧键直接用零件包围盒：零件本来就是真实外形，按键板
+			// 换参数时盒子自动跟着走，不会再出现「盒子和模型错位」。
+			const auto PartBounds = [&](const char *pPartId, vec3 &OutMin, vec3 &OutMax) -> bool {
+				const qm_mouse_mesh::SRawMesh *pPart = qm_mouse_mesh::FindPart(MsModel, pPartId);
+				if(pPart == nullptr || pPart->m_vPositions.empty())
+					return false;
+				float MinX = 1e30f, MaxX = -1e30f, MinY = 1e30f, MaxY = -1e30f, MinZ = 1e30f, MaxZ = -1e30f;
+				for(size_t i = 0; i + 2 < pPart->m_vPositions.size(); i += 3)
 				{
-					const int Next = (i + 1) % Segs;
-					const float A0 = (static_cast<float>(i) / static_cast<float>(Segs)) * (PI_F * 2.0f);
-					const float A1 = (static_cast<float>(Next) / static_cast<float>(Segs)) * (PI_F * 2.0f);
-					const float Tread0 = 1.0f - 0.016f * (0.5f - 0.5f * std::cos(A0 * 24.0f));
-					const float Tread1 = 1.0f - 0.016f * (0.5f - 0.5f * std::cos(A1 * 24.0f));
-					const float R0 = Radius * Tread0;
-					const float R1 = Radius * Tread1;
-
-					const vec3 N0 = normalize(vec3(0.0f, std::cos(A0), std::sin(A0)));
-					const vec3 N1 = normalize(vec3(0.0f, std::cos(A1), std::sin(A1)));
-					const vec3 ShN0L = normalize(vec3(-0.55f, std::cos(A0), std::sin(A0)));
-					const vec3 ShN1L = normalize(vec3(-0.55f, std::cos(A1), std::sin(A1)));
-					const vec3 ShN0R = normalize(vec3(0.55f, std::cos(A0), std::sin(A0)));
-					const vec3 ShN1R = normalize(vec3(0.55f, std::cos(A1), std::sin(A1)));
-
-					const vec3 TL0(Center.x - ChamferW, Center.y + std::cos(A0) * R0, Center.z + std::sin(A0) * R0);
-					const vec3 TL1(Center.x - ChamferW, Center.y + std::cos(A1) * R1, Center.z + std::sin(A1) * R1);
-					const vec3 TR0(Center.x + ChamferW, Center.y + std::cos(A0) * R0, Center.z + std::sin(A0) * R0);
-					const vec3 TR1(Center.x + ChamferW, Center.y + std::cos(A1) * R1, Center.z + std::sin(A1) * R1);
-					const vec3 BL0(Center.x - HalfW, Center.y + std::cos(A0) * BevelR, Center.z + std::sin(A0) * BevelR);
-					const vec3 BL1(Center.x - HalfW, Center.y + std::cos(A1) * BevelR, Center.z + std::sin(A1) * BevelR);
-					const vec3 BR0(Center.x + HalfW, Center.y + std::cos(A0) * BevelR, Center.z + std::sin(A0) * BevelR);
-					const vec3 BR1(Center.x + HalfW, Center.y + std::cos(A1) * BevelR, Center.z + std::sin(A1) * BevelR);
-					const vec3 HL0(Center.x - HalfW, Center.y + std::cos(A0) * HubOuterR, Center.z + std::sin(A0) * HubOuterR);
-					const vec3 HL1(Center.x - HalfW, Center.y + std::cos(A1) * HubOuterR, Center.z + std::sin(A1) * HubOuterR);
-					const vec3 HR0(Center.x + HalfW, Center.y + std::cos(A0) * HubOuterR, Center.z + std::sin(A0) * HubOuterR);
-					const vec3 HR1(Center.x + HalfW, Center.y + std::cos(A1) * HubOuterR, Center.z + std::sin(A1) * HubOuterR);
-					const vec3 CL0(Center.x - ChamferW * 0.88f, Center.y + std::cos(A0) * HubInnerR, Center.z + std::sin(A0) * HubInnerR);
-					const vec3 CL1(Center.x - ChamferW * 0.88f, Center.y + std::cos(A1) * HubInnerR, Center.z + std::sin(A1) * HubInnerR);
-					const vec3 CR0(Center.x + ChamferW * 0.88f, Center.y + std::cos(A0) * HubInnerR, Center.z + std::sin(A0) * HubInnerR);
-					const vec3 CR1(Center.x + ChamferW * 0.88f, Center.y + std::cos(A1) * HubInnerR, Center.z + std::sin(A1) * HubInnerR);
-
-					EmitOrientedTri(vOut, TL0, TL1, TR0, N0, N1, N0, vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 0.0f), TireCol, static_cast<float>(KeyIndex), N0);
-					EmitOrientedTri(vOut, TR0, TL1, TR1, N0, N1, N1, vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 1.0f), TireCol, static_cast<float>(KeyIndex), N0);
-					EmitOrientedTri(vOut, BL0, BL1, TL0, ShN0L, ShN1L, N0, vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), ShN0L);
-					EmitOrientedTri(vOut, BL1, TL1, TL0, ShN1L, N1, N0, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), ShN0L);
-					EmitOrientedTri(vOut, TR0, TR1, BR0, N0, N1, ShN0R, vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), ShN0R);
-					EmitOrientedTri(vOut, TR1, BR1, BR0, N1, ShN1R, ShN0R, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), ShN0R);
-
-					EmitOrientedTri(vOut, BL0, HL0, BL1, LeftN, LeftN, LeftN, vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 0.0f), ShoulderCol, static_cast<float>(KeyIndex), LeftN);
-					EmitOrientedTri(vOut, BL1, HL0, HL1, LeftN, LeftN, LeftN, vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), LeftN);
-					EmitOrientedTri(vOut, HL0, CL0, HL1, LeftN, LeftN, LeftN, vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 0.0f), HubRingCol, static_cast<float>(KeyIndex), LeftN);
-					EmitOrientedTri(vOut, HL1, CL0, CL1, LeftN, LeftN, LeftN, vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), vec2(1.0f, 1.0f), HubRingCol, static_cast<float>(KeyIndex), LeftN);
-					EmitOrientedTri(vOut, LeftC, CL1, CL0, LeftN, LeftN, LeftN, vec2(0.5f, 0.5f), vec2(0.0f, 1.0f), vec2(0.0f, 0.0f), HubCenterCol, static_cast<float>(KeyIndex), LeftN);
-
-					EmitOrientedTri(vOut, BR0, BR1, HR0, RightN, RightN, RightN, vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), RightN);
-					EmitOrientedTri(vOut, BR1, HR1, HR0, RightN, RightN, RightN, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), ShoulderCol, static_cast<float>(KeyIndex), RightN);
-					EmitOrientedTri(vOut, HR0, HR1, CR0, RightN, RightN, RightN, vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), HubRingCol, static_cast<float>(KeyIndex), RightN);
-					EmitOrientedTri(vOut, HR1, CR1, CR0, RightN, RightN, RightN, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), HubRingCol, static_cast<float>(KeyIndex), RightN);
-					EmitOrientedTri(vOut, RightC, CR0, CR1, RightN, RightN, RightN, vec2(0.5f, 0.5f), vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), HubCenterCol, static_cast<float>(KeyIndex), RightN);
+					MinX = std::min(MinX, pPart->m_vPositions[i + 0]);
+					MaxX = std::max(MaxX, pPart->m_vPositions[i + 0]);
+					MinY = std::min(MinY, pPart->m_vPositions[i + 1]);
+					MaxY = std::max(MaxY, pPart->m_vPositions[i + 1]);
+					MinZ = std::min(MinZ, pPart->m_vPositions[i + 2]);
+					MaxZ = std::max(MaxZ, pPart->m_vPositions[i + 2]);
 				}
+				OutMin = MsWorld(MinX, MinY, MinZ);
+				OutMax = MsWorld(MaxX, MaxY, MaxZ);
+				return true;
 			};
 
 			for(size_t m = 0; m < MouseBtnCount; ++m)
@@ -2061,139 +1744,69 @@ namespace qm_keyboard3d
 				const size_t PlacementIdx = MaxBuildKeys + m;
 				const int KeyIndex = static_cast<int>(PlacementIdx);
 				const SPackedUvRect &Uv = vPackedRaw[PlacementIdx];
-				const ColorRGBA PartColor = Mb.m_Accent ? MouseAccentColor : MouseTriggerColor;
 
 				float BoundMinX = 0.0f, BoundMinY = 0.0f, BoundMinZ = 0.0f;
 				float BoundMaxX = 0.0f, BoundMaxY = 0.0f, BoundMaxZ = 0.0f;
 				vec3 CenterPt(MouseCenter.x, 0.5f, MouseCenter.z);
+				vec3 BMin, BMax;
 
 				if(Mb.m_DdnetKey == KEY_MOUSE_1 || Mb.m_DdnetKey == KEY_MOUSE_2)
 				{
-					// 左右键的网格与拾取盒在上面按 cap 生成时就已算好，这里只取包络。
-					const SMouseCapInfo &Info = aCapInfo[Mb.m_DdnetKey == KEY_MOUSE_1 ? 0 : 1];
-					BoundMinX = Info.m_Min.x;
-					BoundMinY = Info.m_Min.y - 0.02f;
-					BoundMinZ = Info.m_Min.z;
-					BoundMaxX = Info.m_Max.x;
-					BoundMaxY = Info.m_Max.y + 0.02f;
-					BoundMaxZ = Info.m_Max.z;
-					CenterPt = Info.m_Center;
+					const bool IsLeft = Mb.m_DdnetKey == KEY_MOUSE_1;
+					if(PartBounds(IsLeft ? "button_left" : "button_right", BMin, BMax))
+					{
+						BoundMinX = BMin.x;
+						BoundMinY = BMin.y - 0.01f;
+						BoundMinZ = BMin.z;
+						BoundMaxX = BMax.x;
+						BoundMaxY = BMax.y + 0.01f;
+						BoundMaxZ = BMax.z;
+						CenterPt = (BMin + BMax) * 0.5f;
+					}
 				}
 				else if(Mb.m_DdnetKey == KEY_MOUSE_3)
 				{
-					const float WheelT = (qm_mouse_shape::WHEEL_SLOT_T_START + qm_mouse_shape::WHEEL_SLOT_T_END) * 0.5f;
-					const vec3 DeckPt = MsPoint(WheelT, 0.0f, false, false);
-					const float WheelR = qm_mouse_shape::WHEEL_RADIUS_MM * MsScale;
-					const float WheelW = qm_mouse_shape::WHEEL_TIRE_WIDTH_MM * MsScale;
-					const float WheelY = DeckPt.y + (qm_mouse_shape::WHEEL_ABOVE_DECK_MM - qm_mouse_shape::WHEEL_RADIUS_MM) * MsScale;
-					const float WheelZ = DeckPt.z;
-					EmitCommercialScrollWheel(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, WheelY, WheelZ), WheelR, WheelW, KeyIndex);
-					BoundMinX = MouseCenter.x - WheelW * 0.55f;
-					BoundMaxX = MouseCenter.x + WheelW * 0.55f;
-					BoundMinY = WheelY - WheelR * 0.35f;
-					BoundMaxY = WheelY + WheelR + 0.03f;
-					BoundMinZ = WheelZ - WheelR * 0.72f;
-					BoundMaxZ = WheelZ + WheelR * 0.72f;
-					CenterPt = vec3(MouseCenter.x, WheelY + WheelR * 0.65f, WheelZ);
+					if(PartBounds("scroll_wheel_tire", BMin, BMax))
+					{
+						BoundMinX = BMin.x - 0.01f;
+						BoundMinY = BMin.y;
+						BoundMinZ = BMin.z - 0.01f;
+						BoundMaxX = BMax.x + 0.01f;
+						BoundMaxY = BMax.y + 0.01f;
+						BoundMaxZ = BMax.z + 0.01f;
+						CenterPt = vec3((BMin.x + BMax.x) * 0.5f, BMax.y, (BMin.z + BMax.z) * 0.5f);
+					}
 				}
 				else if(Mb.m_DdnetKey == KEY_MOUSE_WHEEL_UP || Mb.m_DdnetKey == KEY_MOUSE_WHEEL_DOWN)
 				{
 					const bool IsUp = Mb.m_DdnetKey == KEY_MOUSE_WHEEL_UP;
-					const float Wt = IsUp ? 0.068f : 0.286f;
-					const vec3 DeckPt = MsPoint(Wt, 0.0f, false, false);
-					const float Wz = DeckPt.z;
-					const float Wy = DeckPt.y + 0.008f;
-					EmitClosedRoundedPrism(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, Wy, Wz), 0.135f, 0.155f, 0.024f, 0.035f, 0.006f, 0.006f, 4, PartColor, static_cast<float>(KeyIndex));
-					const float Hx = 0.060f, Hz = 0.068f, TopY = Wy + 0.014f;
-					const vec3 UpN(0.0f, 1.0f, 0.0f);
-					const GL_SColor WhiteCol(255, 255, 255, 255);
-					const vec3 P0(MouseCenter.x - Hx, TopY, Wz + Hz);
-					const vec3 P1(MouseCenter.x + Hx, TopY, Wz + Hz);
-					const vec3 P2(MouseCenter.x + Hx, TopY, Wz - Hz);
-					const vec3 P3(MouseCenter.x - Hx, TopY, Wz - Hz);
-					EmitOrientedTri(OutGeometry.m_vMouseTopVertices, P0, P1, P2, UpN, UpN, UpN, vec2(Uv.m_U0, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex), UpN);
-					EmitOrientedTri(OutGeometry.m_vMouseTopVertices, P0, P2, P3, UpN, UpN, UpN, vec2(Uv.m_U0, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V0), vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex), UpN);
-					BoundMinX = MouseCenter.x - 0.085f;
-					BoundMaxX = MouseCenter.x + 0.085f;
-					BoundMinY = Wy - 0.03f;
-					BoundMaxY = TopY + 0.05f;
-					BoundMinZ = Wz - 0.095f;
-					BoundMaxZ = Wz + 0.095f;
-					CenterPt = vec3(MouseCenter.x, TopY, Wz);
+					const float WheelT = IsUp ? 0.068f : 0.286f;
+					const vec3 Deck = qm_mouse_shape::EvalSurface(MsP, WheelT, 0.0f, false, false);
+					const vec3 Center = MsWorld(0.0f, Deck.y + 1.2f, Deck.z);
+					const float HalfW = 3.2f * MsScale;
+					const float HalfD = 2.6f * MsScale;
+					const float HalfH = 1.4f * MsScale;
+					BoundMinX = Center.x - HalfW;
+					BoundMaxX = Center.x + HalfW;
+					BoundMinY = Center.y - HalfH;
+					BoundMaxY = Center.y + HalfH;
+					BoundMinZ = Center.z - HalfD;
+					BoundMaxZ = Center.z + HalfD;
+					CenterPt = Center;
 				}
 				else
 				{
-					// 贴合左侧腰线的细长倒角侧键（Mouse 5 前侧键 / Mouse 4 后侧键）。
-					// 位置与尺寸取自 qm_mouse_shape 的侧键常量，与壳体同一套参数。
 					const bool IsFwd = Mb.m_DdnetKey == KEY_MOUSE_5;
-					const float SideT = IsFwd ? qm_mouse_shape::SIDE_BUTTON_T_FORWARD : qm_mouse_shape::SIDE_BUTTON_T_BACK;
-					const vec3 AnchorMm = MsSurface(SideT, qm_mouse_shape::SIDE_BUTTON_U, false, false);
-					const float HalfLenT = (qm_mouse_shape::SIDE_BUTTON_LEN_MM * 0.5f) / MsP.m_Length;
-					const float HalfH = qm_mouse_shape::SIDE_BUTTON_HEIGHT_MM * 0.5f;
-					const float OuterXMm = AnchorMm.x - qm_mouse_shape::SIDE_BUTTON_PROTRUDE_MM;
-					const float InnerXMm = AnchorMm.x + 1.15f;
-					constexpr int SideSegs = 24;
-					std::vector<vec3> vOuterRing, vInnerRing;
-					vOuterRing.reserve(SideSegs);
-					vInnerRing.reserve(SideSegs);
-					for(int i = 0; i < SideSegs; ++i)
+					if(PartBounds(IsFwd ? "side_btn_forward" : "side_btn_back", BMin, BMax))
 					{
-						const float A = (static_cast<float>(i) / static_cast<float>(SideSegs)) * (PI_F * 2.0f);
-						// 圆角矩形轮廓：竖向按 6 次方收圆，端部再压 0.35 次方，与 MouseCAD 侧键一致
-						const float Cz = std::cos(A);
-						const float Cy = std::sin(A);
-						const float EndRound = std::pow(std::max(0.06f, 1.0f - std::pow(std::abs(Cy), 6.0f)), 0.35f);
-						const float LocalT = SideT + HalfLenT * Cz;
-						const float LocalY = AnchorMm.y + 1.05f + HalfH * Cy * EndRound;
-						const vec3 Base = MsSurface(LocalT, qm_mouse_shape::SIDE_BUTTON_U, false, false);
-						vOuterRing.push_back(MsWorld(vec3(OuterXMm, LocalY, Base.z)));
-						vInnerRing.push_back(MsWorld(vec3(InnerXMm, LocalY, Base.z)));
+						BoundMinX = BMin.x - 0.01f;
+						BoundMinY = BMin.y - 0.01f;
+						BoundMinZ = BMin.z - 0.01f;
+						BoundMaxX = BMax.x + 0.02f;
+						BoundMaxY = BMax.y + 0.01f;
+						BoundMaxZ = BMax.z + 0.01f;
+						CenterPt = vec3(BMin.x, (BMin.y + BMax.y) * 0.5f, (BMin.z + BMax.z) * 0.5f);
 					}
-					const vec3 LeftN(-1.0f, 0.0f, 0.0f);
-					const vec3 SideRimN(-0.35f, 0.0f, 0.0f);
-					const GL_SColor SideCol = ToGlColor(PartColor);
-					const GL_SColor SideRimCol = ToGlColor(ScaleColorRgb(PartColor, 0.82f));
-					const vec3 FaceCenter = MsWorld(vec3(OuterXMm, AnchorMm.y + 1.05f, AnchorMm.z));
-					for(int i = 0; i < SideSegs; ++i)
-					{
-						const vec3 &A = vOuterRing[i];
-						const vec3 &B = vOuterRing[(i + 1) % SideSegs];
-						const vec3 &IA = vInnerRing[i];
-						const vec3 &IB = vInnerRing[(i + 1) % SideSegs];
-						EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, FaceCenter, A, B, LeftN, LeftN, LeftN,
-							vec2(0.5f, 0.5f), vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), SideCol, static_cast<float>(KeyIndex), LeftN);
-						EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, A, IA, IB, SideRimN, SideRimN, SideRimN,
-							vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), SideRimCol, static_cast<float>(KeyIndex), SideRimN);
-						EmitOrientedTri(OutGeometry.m_vMouseSkirtVertices, A, IB, B, SideRimN, SideRimN, SideRimN,
-							vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), SideRimCol, static_cast<float>(KeyIndex), SideRimN);
-					}
-					vec3 MinP(1e6f, 1e6f, 1e6f), MaxP(-1e6f, -1e6f, -1e6f);
-					for(const vec3 &P : vOuterRing)
-					{
-						MinP = vec3(std::min(MinP.x, P.x), std::min(MinP.y, P.y), std::min(MinP.z, P.z));
-						MaxP = vec3(std::max(MaxP.x, P.x), std::max(MaxP.y, P.y), std::max(MaxP.z, P.z));
-					}
-					BoundMinX = MinP.x - 0.01f;
-					BoundMaxX = MaxP.x + 0.05f;
-					BoundMinY = MinP.y - 0.01f;
-					BoundMaxY = MaxP.y + 0.01f;
-					BoundMinZ = MinP.z - 0.01f;
-					BoundMaxZ = MaxP.z + 0.01f;
-					CenterPt = (MinP + MaxP) * 0.5f;
-
-					// 图集贴图面（贴在侧键外表面上）
-					const float Ox = MinP.x - 0.006f;
-					const float Hy = (MaxP.y - MinP.y) * 0.4f;
-					const float Hz = (MaxP.z - MinP.z) * 0.4f;
-					const float Cz = (MinP.z + MaxP.z) * 0.5f;
-					const float Cy = (MinP.y + MaxP.y) * 0.5f;
-					const GL_SColor WhiteCol(255, 255, 255, 255);
-					const vec3 P0(Ox, Cy - Hy, Cz - Hz);
-					const vec3 P1(Ox, Cy - Hy, Cz + Hz);
-					const vec3 P2(Ox, Cy + Hy, Cz + Hz);
-					const vec3 P3(Ox, Cy + Hy, Cz - Hz);
-					EmitOrientedTri(OutGeometry.m_vMouseTopVertices, P0, P1, P2, LeftN, LeftN, LeftN, vec2(Uv.m_U0, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex), LeftN);
-					EmitOrientedTri(OutGeometry.m_vMouseTopVertices, P0, P2, P3, LeftN, LeftN, LeftN, vec2(Uv.m_U0, Uv.m_V1), vec2(Uv.m_U1, Uv.m_V0), vec2(Uv.m_U0, Uv.m_V0), WhiteCol, static_cast<float>(KeyIndex), LeftN);
 				}
 
 				SKeyDef MouseDef;

@@ -1033,7 +1033,9 @@ namespace qm_keyboard3d
 				{
 					IGraphics::S3DMeshDrawOptions MouseTop = BaseOptions;
 					MouseTop.m_aModel = MakeMouseModelWithYOffset(MouseShellExplodeY);
-					MouseTop.m_UseAtlas = m_AtlasTexture.IsValid();
+					// 鼠标不贴键帽图集：它上面只有滚轮上下两片垫片，没有任何
+					// M1/M2 或 bind 文本。图集那一份只服务键盘键帽。
+					MouseTop.m_UseAtlas = false;
 					pGraphics->DrawMesh3D(m_MouseTopMeshId, MouseTop);
 				}
 

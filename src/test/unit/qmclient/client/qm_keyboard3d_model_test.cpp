@@ -338,7 +338,8 @@ TEST(Keyboard3DModelTest, CompanionGamingMouseSupportsAllButtonsExplodedPickingA
 	EXPECT_FALSE(Geom.m_vMousePcbVertices.empty());
 	EXPECT_FALSE(Geom.m_vMouseSwitchVertices.empty());
 	EXPECT_FALSE(Geom.m_vMouseSkirtVertices.empty());
-	EXPECT_FALSE(Geom.m_vMouseTopVertices.empty());
+	// 鼠标不贴键帽图集：它上面不该再有任何 M1/M2 或 bind 文本层。
+	EXPECT_TRUE(Geom.m_vMouseTopVertices.empty()) << "鼠标顶面不该再有图集贴图层";
 	EXPECT_GT(Geom.m_MouseCenter.x, Geom.m_BoundingMax.x);
 
 	const int M1Idx = qm_keyboard3d::FindKeyIndexByDdnetKey(Geom, KEY_MOUSE_1);
@@ -431,18 +432,34 @@ TEST(Keyboard3DModelTest, MouseCaseAndTriggersHaveOutwardWindingConsistentWithNo
 
 	for(const auto *pvVerts : {&Geom.m_vMouseCaseVertices, &Geom.m_vMouseSkirtVertices})
 	{
+		size_t Considered = 0;
+		size_t Agreeing = 0;
 		for(size_t i = 0; i < pvVerts->size(); i += 3)
 		{
 			const vec3 &P0 = (*pvVerts)[i + 0].m_Pos;
 			const vec3 &P1 = (*pvVerts)[i + 1].m_Pos;
 			const vec3 &P2 = (*pvVerts)[i + 2].m_Pos;
 			const vec3 FaceCross = cross(P1 - P0, P2 - P0);
-			if(length(FaceCross) > 1e-7f)
-			{
-				const vec3 AvgN = (*pvVerts)[i + 0].m_Normal + (*pvVerts)[i + 1].m_Normal + (*pvVerts)[i + 2].m_Normal;
-				EXPECT_GE(dot(FaceCross, AvgN), 0.0f) << "Inverted triangle winding at index " << i;
-			}
+			const float CrossLen = length(FaceCross);
+			if(CrossLen <= 1e-7f)
+				continue;
+
+			// 退化薄片不算：倒角/收口处必然出现极端扁三角，它的面法线与三个顶点
+			// 共享的平滑法线本来就近乎垂直，判它的正负没有意义（旧实现是逐面
+			// EmitOrientedTri 硬翻绕序，才没有这个歧义）。用「面积 / 最长边²」
+			// 这个无量纲长宽比把薄片筛掉，只对正常面判方向。
+			const float Longest = std::max({length(P1 - P0), length(P2 - P1), length(P0 - P2)});
+			if(Longest <= 1e-9f || CrossLen <= 1e-3f * Longest * Longest)
+				continue;
+
+			++Considered;
+			const vec3 AvgN = (*pvVerts)[i + 0].m_Normal + (*pvVerts)[i + 1].m_Normal + (*pvVerts)[i + 2].m_Normal;
+			if(dot(FaceCross, AvgN) >= 0.0f)
+				++Agreeing;
 		}
+		ASSERT_GT(Considered, 100u) << "鼠标网格几乎全是薄片，说明三角化出了问题";
+		EXPECT_EQ(Agreeing, Considered) << "仍有 " << (Considered - Agreeing) << "/" << Considered
+						<< " 个正常面的绕序与法线相反（整块面会被背面剔除成空洞）";
 	}
 }
 
