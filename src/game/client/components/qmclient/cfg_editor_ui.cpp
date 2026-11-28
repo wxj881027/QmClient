@@ -73,7 +73,6 @@ namespace
 
 		CButtonContainer m_SaveButton;
 		CButtonContainer m_RevertButton;
-		CButtonContainer m_RunButton;
 		CButtonContainer m_BindButton;
 		CButtonContainer m_NewButton;
 
@@ -409,8 +408,16 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	CUIRect Toolbar, Status, Work;
 	Body.HSplitTop(RowH + PadX * 2.0f, &Toolbar, &Body);
 	Body.HSplitBottom(ui_token::cfg_editor::STATUS_HEIGHT * Scale, &Work, &Status);
+	// 工具条与正文共用一个左边距：上一版工具条从面板边缘起、正文从文件栏之后起，
+	// 两条竖线错开一栏宽，看起来像两套布局拼在一起。
+	Work.Margin(PadX, &Work);
 
-	// ==== 左侧文件栏：qm_bind/*.cfg ====
+	// 树形行的 id 与工具提示 id 必须跨帧稳定：栈上地址每帧都变会让 hover 闪烁。
+	static const char s_RootTreeRow = 0;
+	static const char s_FolderTreeRow = 0;
+	static const char s_RootPathTooltipId = 0;
+
+	// ==== 左侧文件栏：DDNet → qm_bind → *.cfg 树 ====
 	const float RailWidth = std::min(ui_token::cfg_editor::FILE_RAIL_WIDTH * Scale, MainView.w * ui_token::cfg_editor::FILE_RAIL_RATIO);
 	// ==== 右侧 exec 引用栏：这份脚本嵌套了哪些 cfg ====
 	// 窄窗口先撤这一栏：文件栏与正文是编辑器的底线，嵌套关系只是辅助信息。
@@ -424,24 +431,36 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		ExecRail = CUIRect{Work.x + Work.w, Work.y, 0.0f, Work.h};
 	Editor = Work;
 	{
+		// 树行自带胶囊底色，贴到面板边缘会读成「面板被切了一块」。
 		CUIRect RailInner = Rail;
-		RailInner.Margin(PadX, &RailInner);
+		RailInner.VMargin(Gap * 0.5f, &RailInner);
 		CUIRect RailHeader, RailList;
 		RailInner.HSplitTop(RowH, &RailHeader, &RailList);
-		RailInner.HSplitTop(Gap, nullptr, &RailList);
+		RailList.HSplitTop(Gap, nullptr, &RailList);
 
-		// 标题 + 图标按钮：新建是图标动作，不占一整条文字按钮的宽度。
-		CUIRect RailTitle, NewBtn;
-		RailHeader.VSplitRight(RowH, &RailTitle, &NewBtn);
-		RailHeader.VSplitRight(Gap, &RailTitle, nullptr);
-		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.72f));
-		SLabelProperties RailProps;
-		RailProps.m_MaxWidth = std::max(1.0f, RailTitle.w);
-		RailProps.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&RailTitle, Localize("CFG files"), UiSize, TEXTALIGN_ML, RailProps);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		// 树形结构：根目录（DDNet）→ qm_bind → 文件列表。
+		// 上一版只有一行「CFG files」标题，玩家看不出这些文件到底躺在哪。
+		char aRoot[128];
+		BuildRootLabel(aRoot, sizeof(aRoot));
+		char aRootName[96];
+		str_format(aRootName, sizeof(aRootName), "%s", IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"));
+		// 新建按钮挂在树的第一行右侧：它是「往这个文件夹里加东西」，跟着文件夹走。
+		// 只占行尾那一格正方形：铺满整行会把根目录行的点击区连同 tooltip 一起吃掉。
+		CUIRect RootRow = RailHeader;
+		CUIRect NewBtn;
+		RootRow.VSplitRight(RowH + Gap, &RootRow, &NewBtn);
+		NewBtn.VSplitLeft(Gap, nullptr, &NewBtn);
 
-		if(ui_widget::IconButton(Ctx, &State.m_NewButton, EQmIcon::PLUS, FONT_ICON_PLUS, NewBtn, false))
+		{
+			ui_widget::SListItemProps RootProps;
+			RootProps.m_pLeadingIcon = FONT_ICON_FOLDER_OPEN;
+			if(ui_widget::ListItem(Ctx, &s_RootTreeRow, aRootName, RootRow, RootProps))
+			{
+				// 点根目录不跳转：只有一个子目录，点它没有第二个去处。
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_RootTreeRow, &RootRow, aRoot);
+		}
+		if(ui_widget::DoIconButton(Ctx, &State.m_NewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
 		{
 			// 新建：挑一个没被占用的名字，直接进入编辑态。
 			std::string Name = "new.cfg";
@@ -456,6 +475,17 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		}
 		GameClient()->m_Tooltips.DoToolTip(&State.m_NewButton, &NewBtn, Localize("New"));
 
+		// 第二层：qm_bind。缩进由 ListItem 的 m_Depth 统一给，不在调用点写像素。
+		{
+			CUIRect FolderRow;
+			RailList.HSplitTop(RowH, &FolderRow, &RailList);
+			RailList.HSplitTop(Gap * 0.5f, nullptr, &RailList);
+			ui_widget::SListItemProps FolderProps;
+			FolderProps.m_pLeadingIcon = FONT_ICON_FOLDER;
+			FolderProps.m_Depth = 1;
+			ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps);
+		}
+
 		Ui()->ClipEnable(&RailList);
 		float RowY = RailList.y;
 		while(State.m_vFileRows.size() < State.m_vFiles.size())
@@ -468,6 +498,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles[Index];
 			ui_widget::SListItemProps Props;
 			Props.m_Selected = Path == State.m_LoadedPath;
+			Props.m_pLeadingIcon = FONT_ICON_FILE;
+			Props.m_Depth = 2;
 			if(ui_widget::ListItem(Ctx, &State.m_vFileRows[Index], State.m_vFiles[Index].c_str(), Row, Props))
 			{
 				std::string Text;
@@ -481,19 +513,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	Editor.VSplitLeft(PadX, nullptr, &Editor);
 
-	// 工具提示的 id 必须跨帧稳定：栈上矩形的地址每帧都变，会让提示闪烁。
-	static const char s_RootPathTooltipId = 0;
-
 	// ==== 工具条：固定根目录 + 只改文件名 + 胶囊/图标动作 ====
 	bool RequestBindPopup = false;
 	{
 		CUIRect Inner = Toolbar;
 		Inner.Margin(PadX, &Inner);
-		CUIRect RootRect, PathRect, SaveRect, RevertRect, RunRect, BindRect;
+		CUIRect RootRect, PathRect, SaveRect, RevertRect, BindRect;
 		const float BindWidth = std::min(Inner.w * 0.3f, Metrics.m_BodySize * 10.0f);
 		Inner.VSplitRight(RowH, &Inner, &SaveRect);
-		Inner.VSplitRight(Gap, &Inner, nullptr);
-		Inner.VSplitRight(RowH, &Inner, &RunRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 		Inner.VSplitRight(RowH, &Inner, &RevertRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
@@ -538,7 +565,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		State.m_Dirty = HashText(State.m_Editor.GetString()) != State.m_LoadedHash;
 		const bool CanSave = !RenderOnly && State.m_Dirty;
 
-		if(ui_widget::IconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, RevertRect, !CanSave))
+		// 图标按钮的禁用态用「压暗」而不是红色斜线：斜线是「不可用/被禁止」的
+		// 强语义，在没有改动时的「还原/保存」上会读成「这两个功能坏了」。
+		if(ui_widget::DoIconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, 0, RevertRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, false, nullptr, nullptr, -1.0f, std::nullopt, false))
 		{
 			std::string Text;
 			ReadCfgText(pStorage, State.m_LoadedPath, Text);
@@ -568,21 +597,30 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			return true;
 		};
 
-		if(ui_widget::IconButton(Ctx, &State.m_RunButton, EQmIcon::PLAY, FONT_ICON_PLAY, RunRect, false))
+		if(ui_widget::DoIconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, 0, SaveRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, false, nullptr, nullptr, -1.0f, std::nullopt, false))
 		{
-			if(SaveNow(Localize("Executed")))
+			// 保存 = 落盘 + exec。cfg 的存在意义就是「被应用」，只写盘不生效
+			// 等于让玩家再找一个入口把同一件事做第二遍（上一版那个 Run 按钮）。
+			// 有校验问题时先拦住：半份脚本执行只会把绑定表改坏。
+			if(!State.m_vIssues.empty())
 			{
-				// 运行走控制台：cfg 里的 exec 嵌套因此按玩家输入的语义展开。
+				SetMessage(State, Localize("Fix the problems in this cfg before applying it"), true);
+			}
+			else if(SaveNow(nullptr))
+			{
 				const std::string Command = qm_cfg_editor::ExecCommandForPath(State.m_LoadedPath);
 				if(pConsole != nullptr && !Command.empty())
 					pConsole->ExecuteLine(Command.c_str());
+				// exec 走控制台，本身没有任何可见回执：状态栏报出「这份脚本里有多少条
+				// bind 已生效」，玩家才知道这几十行到底动了几颗键。键面图集与绑定的
+				// 3D 标签会随 CBinds 的 Revision 变化自动重烘，这里不再手动触发。
+				const size_t BindCount = qm_cfg_editor::CollectBindRequests(State.m_Editor.GetString()).size();
+				char aMessage[128];
+				str_format(aMessage, sizeof(aMessage), BindCount > 0 ? Localize("Saved and applied %d binds") : Localize("Saved"), static_cast<int>(BindCount));
+				SetMessage(State, aMessage, false);
 			}
 		}
-		GameClient()->m_Tooltips.DoToolTip(&State.m_RunButton, &RunRect, Localize("Save and run"));
-
-		if(ui_widget::IconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, SaveRect, !CanSave))
-			SaveNow(Localize("Saved"));
-		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, Localize("Save"));
+		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, Localize("Save and apply"));
 
 		// 「绑定到该键」是文字动作，按胶囊按钮呈现（长条自动取胶囊端头），
 		// 点开的是选键 + 写命令的二级面板。
@@ -596,6 +634,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	Editor.VSplitLeft(ui_token::cfg_editor::GUTTER_MIN_WIDTH * Scale, &Gutter, &TextArea);
 	TextArea.VMargin(ui_token::cfg_editor::CODE_PADDING_Y * Scale, &TextArea);
 	TextArea.VSplitRight(PadX, &TextArea, nullptr);
+	// 行号槽与正文之间留半档缝：紧贴时两位行号看起来像正文的第一列。
+	TextArea.VSplitLeft(PadX * 0.5f, nullptr, &TextArea);
 	CUIRect EditRect = TextArea;
 
 	// 编辑区底板：比面板沉一档的同一主题表面，描边与输入框同源。
@@ -659,7 +699,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	if(CaretLine >= 1 && CaretLine <= State.m_vVisualRowOfLine.size())
 	{
 		const float ScrollY = State.m_Editor.GetScrollOffsetY();
-		const float LineY = EditRect.y - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[CaretLine - 1]) * RowStep;
+		const float LineY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[CaretLine - 1]) * RowStep;
 		CUIRect LineRect{Gutter.x, LineY, Editor.w, RowStep};
 		DrawRoundedSurface(Ui(), LineRect, Accent.WithMultipliedAlpha(ui_token::cfg_editor::CURRENT_LINE_ALPHA), ColorRGBA(), ui_token::radius::TIGHT);
 	}
@@ -682,7 +722,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Ui()->ClipEnable(&Gutter);
 		for(size_t Index = 0; Index < State.m_vVisualRowOfLine.size(); ++Index)
 		{
-			const float NumberY = EditRect.y - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[Index]) * RowStep;
+			const float NumberY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[Index]) * RowStep;
 			if(NumberY + RowStep < Gutter.y || NumberY > Gutter.y + Gutter.h)
 				continue;
 			bool HasIssue = false;
@@ -711,12 +751,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		RailInner.Margin(PadX, &RailInner);
 		CUIRect RailHeader, RailList;
 		RailInner.HSplitTop(RowH, &RailHeader, &RailList);
-		RailInner.HSplitTop(Gap, nullptr, &RailList);
+		// 必须从 RailList 继续切：从 RailInner 再切一次会把列表起点拉回标题行，
+		// 标题与第一行叠在一起（上一版右侧 exec 栏的「Execs」就被压住了）。
+		RailList.HSplitTop(Gap, nullptr, &RailList);
 		TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.72f));
 		SLabelProperties RailProps;
 		RailProps.m_MaxWidth = std::max(1.0f, RailHeader.w);
 		RailProps.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&RailHeader, Localize("Execs"), UiSize, TEXTALIGN_ML, RailProps);
+		Ui()->DoLabel(&RailHeader, Localize("This cfg runs"), Metrics.m_SmallSize, TEXTALIGN_ML, RailProps);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
 		Ui()->ClipEnable(&RailList);
@@ -744,8 +786,13 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			const bool Owned = qm_cfg_editor::IsOwnedCfgPath(Target);
 			ui_widget::SListItemProps Props;
 			Props.m_Disabled = !Owned;
-			const std::string Label = std::string("L") + std::to_string(State.m_vExecRefs[Index].m_Line) + "  " + State.m_vExecRefs[Index].m_Path;
-			if(ui_widget::ListItem(Ctx, &State.m_vExecRows[Index], Label.c_str(), Row, Props) && Owned)
+			Props.m_pLeadingIcon = FONT_ICON_FILE;
+			// 行号走 trailing，正文只留文件名：右侧栏窄，整条 qm_bind/xxx.cfg
+			// 从前缀就被裁掉，剩下的半截比行号还没用。
+			char aLine[16];
+			str_format(aLine, sizeof(aLine), "L%zu", State.m_vExecRefs[Index].m_Line);
+			Props.m_pTrailingText = aLine;
+			if(ui_widget::ListItem(Ctx, &State.m_vExecRows[Index], LeafName(State.m_vExecRefs[Index].m_Path).c_str(), Row, Props) && Owned)
 			{
 				std::string Text;
 				if(ReadCfgText(pStorage, Target, Text))

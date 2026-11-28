@@ -1975,6 +1975,9 @@ namespace ui_token::cfg_editor
 	// 注释与字符串的字面压暗：注释最淡，字符串保留可读强度。
 	inline constexpr float COMMENT_ALPHA = 0.58f;
 	inline constexpr float STRING_ALPHA = 0.92f;
+	// DoEditBoxMultiLine 内部给正文加的上下内边距。行号槽与当前行高亮必须
+	// 叠加同一值，否则行号和正文整体错开一行的高度（上一版就是这样错位的）。
+	inline constexpr float EDITBOX_V_SPACING = 2.0f;
 } // namespace ui_token::cfg_editor
 
 #endif

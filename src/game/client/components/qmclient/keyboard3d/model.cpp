@@ -1526,30 +1526,46 @@ namespace qm_keyboard3d
 			const ColorRGBA MouseShellColor = CaseColor;
 			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
 			const ColorRGBA MouseAccentColor = ColorFromHexRgb(Palette.m_AccentCapHex);
-			const ColorRGBA PtfeColor = ColorFromHexRgb(0xe8ecf4);
 
 			const float MouseLen = 3.44f;
 			const float MouseSpan = 1.78f;
 
+			// 平面轮廓按真实鼠标的比例拼三段：前段圆形鼻弧、中段最宽腰线、后段宽钝
+			// 尾弧。上一版两端用 sin^k 收到 0 → 端头是零宽截面，包边退化成三角扇，
+			// 底部那片「小啾啾」就是从这里长出来的；而且中段是三段常数拼的折线，
+			// 侧影能数出棱。现在每段都用圆弧/升余弦，接缝处导数为 0（C1 连续），
+			// 只在最端头保留 1 像素级的实宽弦，保证四边面不退化。
+			constexpr float MOUSE_TIP_FLOOR = 0.13f; // 端点保底半宽（占该端峰值半宽的比例）
+			constexpr float NOSE_T = 0.30f;
+			constexpr float NOSE_W = 0.470f;
+			constexpr float BELLY_T = 0.55f;
+			constexpr float BELLY_W = 0.528f;
+			constexpr float TAIL_T = 0.78f;
+			constexpr float TAIL_W = 0.505f;
+			// 端点用椭圆弧：S=0 在端点、S=1 在切口，sqrt(1-(1-S)^2) 是切线与轴线
+			// 垂直的椭圆截面，宽度在极短距离内就涨到可观值 —— 侧影是圆钝头而不是
+			// 尖角。最后再和 TIP_FLOOR 取大值：椭圆的端点本身仍是零宽，包边在那里
+			// 会退化成三角扇（「小啾啾」的成因），保底宽度把它压成一小段正面圆头。
+			const auto ArcHalfWidth = [&](const float S, const float Peak) {
+				const float Back = 1.0f - std::clamp(S, 0.0f, 1.0f);
+				const float Ellipse = std::sqrt(std::max(0.0f, 1.0f - Back * Back));
+				return Peak * std::max(Ellipse, MOUSE_TIP_FLOOR);
+			};
 			const auto MouseHalfWidth = [&](float T) -> float {
-				const float ClampedT = std::clamp(T, 0.0f, 1.0f);
-				if(ClampedT < 0.18f)
+				const float Ct = std::clamp(T, 0.0f, 1.0f);
+				if(Ct < NOSE_T)
+					return MouseSpan * ArcHalfWidth(Ct / NOSE_T, NOSE_W);
+				if(Ct < BELLY_T)
 				{
-					const float S = ClampedT / 0.18f;
-					return MouseSpan * 0.48f * std::pow(std::sin(S * PI_F * 0.5f), 0.58f);
+					const float Ease = 0.5f - 0.5f * std::cos((Ct - NOSE_T) / (BELLY_T - NOSE_T) * PI_F);
+					return MouseSpan * (NOSE_W + (BELLY_W - NOSE_W) * Ease);
 				}
-				if(ClampedT < 0.43f)
+				if(Ct < TAIL_T)
 				{
-					const float K = (ClampedT - 0.18f) / 0.25f;
-					return MouseSpan * (0.48f - 0.065f * (0.5f - 0.5f * std::cos(K * PI_F)));
+					const float Ease = 0.5f - 0.5f * std::cos((Ct - BELLY_T) / (TAIL_T - BELLY_T) * PI_F);
+					return MouseSpan * (BELLY_W - (BELLY_W - TAIL_W) * Ease);
 				}
-				if(ClampedT <= 0.74f)
-				{
-					const float K = (ClampedT - 0.43f) / 0.31f;
-					return MouseSpan * (0.415f + 0.090f * (0.5f - 0.5f * std::cos(K * PI_F)));
-				}
-				const float S = (1.0f - ClampedT) / 0.26f;
-				return MouseSpan * 0.505f * std::pow(std::sin(S * PI_F * 0.5f), 0.62f);
+				return MouseSpan * ArcHalfWidth((1.0f - Ct) / (1.0f - TAIL_T), TAIL_W);
 			};
 
 			const auto MouseSpineHeight = [](float T) -> float {
@@ -1604,26 +1620,8 @@ namespace qm_keyboard3d
 				return Dir.y < 0.0f ? (-Dir) : Dir;
 			};
 
-			// 7A: PTFE 前后弧形脚贴。脚贴必须完全藏在壳体投影里：
-			// 壳体底面从 FloorY 起，脚贴若压到 0 以下、或宽度超过该处半宽，
-			// 从低角度看就会从壳体下沿戳出一块「小啾啾」。这里按所在 T 处的
-			// 实际半宽和底环高度同时收窄抬高。
 			{
-				const auto EmitFootPad = [&](float T, float SpanRatio, float Depth) {
-					const float FootHalfW = MouseHalfWidth(T) * SpanRatio;
-					const float FootZ = MouseCenter.z + (T - 0.5f) * MouseLen;
-					// 顶面贴住壳体底面，底面留 0.004 余量：脚贴只表现为一圈浅色垫脚。
-					const float FootH = 0.028f;
-					const float FootY = 0.004f + FootH * 0.5f;
-					EmitClosedRoundedPrism(OutGeometry.m_vMouseCaseVertices, vec3(MouseCenter.x, FootY, FootZ),
-						FootHalfW * 2.0f, Depth, FootH, std::min(FootHalfW * 0.6f, 0.14f), 0.01f, 0.01f, 4, PtfeColor, MAT_MATTE_RUBBER);
-				};
-				EmitFootPad(0.17f, 0.62f, 0.34f);
-				EmitFootPad(0.82f, 0.70f, 0.40f);
-			}
-
-			{
-				constexpr int SegT = 28;
+				constexpr int SegT = 96;
 				const float FloorY = 0.042f;
 				const vec3 DownN(0.0f, -1.0f, 0.0f);
 				const vec3 UpN(0.0f, 1.0f, 0.0f);
@@ -1643,7 +1641,10 @@ namespace qm_keyboard3d
 
 				const size_t RingN = vContour.size();
 				const vec3 BotCenter(MouseCenter.x, FloorY, MouseCenter.z);
-				const vec3 DeckCenter(MouseCenter.x, 0.23f, MouseCenter.z);
+				// 内承台中心必须压在整圈裙边之下：原先固定 0.23 高于鼻尖/尾部
+				// （MouseEdgeHeight 两端只有 0.18），扇面会从薄壳顶面戳出来，
+				// 低角度看就是鼻子下方那片放射状三角。
+				const vec3 DeckCenter(MouseCenter.x, MouseEdgeHeight(0.0f) - 0.015f, MouseCenter.z);
 				for(size_t i = 0; i < RingN; ++i)
 				{
 					const size_t Next = (i + 1) % RingN;
@@ -1686,10 +1687,13 @@ namespace qm_keyboard3d
 					EmitOrientedTri(OutGeometry.m_vMouseCaseVertices, M1, T1Pt, T0Pt, SideN, SideN, SideN, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), BaseCol, MAT_CNC_CASE, SideN);
 
 					// 细窄贴边 RGB 底光带（y = 0.088..0.114，严格朝外）
-					const vec3 D0B(MouseCenter.x + W0 * 0.965f * U0, 0.088f, Z0);
-					const vec3 D1B(MouseCenter.x + W1 * 0.965f * U1, 0.088f, Z1);
-					const vec3 D0T(MouseCenter.x + W0 * 1.002f * U0, 0.114f, Z0);
-					const vec3 D1T(MouseCenter.x + W1 * 1.002f * U1, 0.114f, Z1);
+					// 发光带绝不能比外壳轮廓更外扩：上一版上沿取 1.002W，在两端大曲率
+					// 处这颗白色自发光面直接戳出轮廓外，斜看就是尾巴上挂着一片放射状
+					// 亮条。现在上沿收在 0.998W，始终躲在外壳之内。
+					const vec3 D0B(MouseCenter.x + W0 * 0.955f * U0, 0.088f, Z0);
+					const vec3 D1B(MouseCenter.x + W1 * 0.955f * U1, 0.088f, Z1);
+					const vec3 D0T(MouseCenter.x + W0 * 0.998f * U0, 0.114f, Z0);
+					const vec3 D1T(MouseCenter.x + W1 * 0.998f * U1, 0.114f, Z1);
 					const GL_SColor StripCol = Rainbow ? ToGlColor(SamplePastelRainbowColor(T0)) : DiffCol;
 					EmitOrientedTri(OutGeometry.m_vMouseDiffuserVertices, D0B, D1B, D0T, SideN, SideN, SideN, vec2(0.0f, 0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f), StripCol, DiffMat, SideN);
 					EmitOrientedTri(OutGeometry.m_vMouseDiffuserVertices, D1B, D1T, D0T, SideN, SideN, SideN, vec2(1.0f, 0.0f), vec2(1.0f, 1.0f), vec2(0.0f, 1.0f), StripCol, DiffMat, SideN);
@@ -1786,10 +1790,17 @@ namespace qm_keyboard3d
 				};
 
 				// 一体闭合掌托主壳 + 前唇包边 + 中脊滚轮槽桥（侧裙深度严密压合底盘无任何缝隙）
-				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.376f, 1.0f, -1.0f, 1.0f, 20, 24, 0.0f, 0.068f, false, MouseShellColor, MAT_CNC_CASE);
-				// 前唇从 0.012 起而不是 0：T=0 是鼻尖，法线退化，薄壳在那里会翻出细尖。
-				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.012f, 0.028f, -1.0f, 1.0f, 3, 14, 0.0f, 0.072f, true, MouseShellColor, MAT_CNC_CASE);
-				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.028f, 0.376f, -0.155f, 0.155f, 12, 6, -0.014f, 0.068f, true, LowerCaseColor, MAT_CNC_CASE);
+				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.376f, 1.0f, -1.0f, 1.0f, 44, 36, 0.0f, 0.068f, false, MouseShellColor, MAT_CNC_CASE);
+				// 前唇：新轮廓在 T=0 处 dW/dT = 0（升余弦起点），法线不再退化，
+				// 可以直接从 0 起铺，鼻尖不再需要靠内衬去补一条 0.03 深的缝。
+				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.0f, 0.030f, -1.0f, 1.0f, 10, 40, 0.0f, 0.072f, true, MouseShellColor, MAT_CNC_CASE);
+				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.030f, 0.376f, -0.155f, 0.155f, 24, 12, -0.014f, 0.068f, true, LowerCaseColor, MAT_CNC_CASE);
+				// 内衬全幅甲板：顶层由「前唇 / 左右微动板 / 中脊桥」三块拼成，接缝处
+				// （鼻尖前一窄条、两侧 U≈±0.16 的竖缝）必然留缝。没有这层内衬时，
+				// 从斜上方就能顺着缝看见壳体内腔和底部封口扇面，读起来就是鼻头下
+				// 挂着一片带放射线的「小啾啾」。内衬整体下沉 0.03，任何角度都不外露，
+				// 只负责把缝堵死。
+				EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, 0.004f, 0.996f, -0.985f, 0.985f, 40, 32, -0.030f, 0.0f, false, MouseShellColor, MAT_CNC_CASE);
 				// DPI 微指示点
 				EmitCylinderY(OutGeometry.m_vMouseSkirtVertices, vec3(MouseCenter.x, MouseSpineHeight(0.362f) + 0.004f, MouseCenter.z + (0.362f - 0.5f) * MouseLen), 0.022f, 0.022f, 0.012f, 12, false, DiffuserColor, BacklightEnabled ? MAT_DIFFUSER : MAT_MATTE_RUBBER);
 
@@ -1892,7 +1903,7 @@ namespace qm_keyboard3d
 						const float T0 = 0.025f;
 						const float T1 = 0.372f;
 						// 实体厚壁分体微动板（底部与承托甲板重叠咬合，彻底避免侧视下出现缝隙）
-						EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, T0, T1, U0, U1, 12, 10, 0.012f, 0.056f, true, PartColor, static_cast<float>(KeyIndex));
+						EmitSolidCurvedShell(OutGeometry.m_vMouseSkirtVertices, T0, T1, U0, U1, 24, 20, 0.012f, 0.056f, true, PartColor, static_cast<float>(KeyIndex));
 
 						// 弯曲 Atlas UV 贴图面板无缝贴合在指腹舒适区平面
 						constexpr int DecalT = 6;

@@ -445,3 +445,51 @@ TEST(Keyboard3DModelTest, MouseCaseAndTriggersHaveOutwardWindingConsistentWithNo
 		}
 	}
 }
+
+// 鼠标平面轮廓的两端必须是「有宽度的圆钝头」。上一版把半宽收到 0，包边在零宽
+// 截面处退化成三角扇，低角度看就是壳体底部垂下一根细刺（实机反馈的「小啾啾」）。
+// 这里直接从几何顶点验证：鼻尖与尾部切片里必须同时存在左右两侧的实体顶点。
+TEST(Keyboard3DModelTest, MousePlanformKeepsSolidNoseAndTailInsteadOfDegeneratePoints)
+{
+	for(const auto ModelId : {qm_keyboard3d::EKeyboardModelId::PRO_75, qm_keyboard3d::EKeyboardModelId::TKL_80})
+	{
+		qm_keyboard3d::SKeyboardGeometry Geom;
+		qm_keyboard3d::BuildKeyboardGeometry(ModelId, qm_keyboard3d::EMaterialFinishId::SAKURA_DOLL, true, Geom);
+		ASSERT_FALSE(Geom.m_vMouseCaseVertices.empty());
+
+		float MinZ = 1e6f, MaxZ = -1e6f;
+		for(const auto &V : Geom.m_vMouseCaseVertices)
+		{
+			MinZ = std::min(MinZ, V.m_Pos.z);
+			MaxZ = std::max(MaxZ, V.m_Pos.z);
+		}
+		ASSERT_GT(MaxZ - MinZ, 1.0f);
+		const float Band = (MaxZ - MinZ) * 0.03f;
+
+		for(const bool FrontEnd : {true, false})
+		{
+			float LeftExtent = 0.0f, RightExtent = 0.0f;
+			float MinAbsDx = 1e6f;
+			for(const auto &V : Geom.m_vMouseCaseVertices)
+			{
+				const bool InBand = FrontEnd ? (V.m_Pos.z <= MinZ + Band) : (V.m_Pos.z >= MaxZ - Band);
+				if(!InBand)
+					continue;
+				const float Dx = V.m_Pos.x - Geom.m_MouseCenter.x;
+				LeftExtent = std::max(LeftExtent, -Dx);
+				RightExtent = std::max(RightExtent, Dx);
+				MinAbsDx = std::min(MinAbsDx, std::abs(Dx));
+			}
+			EXPECT_GT(LeftExtent, 0.10f) << (FrontEnd ? "nose" : "tail") << " has no left wall";
+			EXPECT_GT(RightExtent, 0.10f) << (FrontEnd ? "nose" : "tail") << " has no right wall";
+			// 最端头这片切片里不允许出现落在中轴上的顶点：中轴零宽顶点会把
+			// 包边压成三角扇，也就是从壳体下面伸出来的那根刺。
+			EXPECT_GT(MinAbsDx, 0.02f) << (FrontEnd ? "nose" : "tail") << " collapses onto the centre line";
+		}
+
+		// 壳体与裙边都不能垂到桌面以下：突出一截就是视觉上「多了一根脚」。
+		for(const auto *pvVerts : {&Geom.m_vMouseCaseVertices, &Geom.m_vMouseSkirtVertices, &Geom.m_vMouseDiffuserVertices})
+			for(const auto &V : *pvVerts)
+				EXPECT_GE(V.m_Pos.y, 0.0f) << "mouse geometry dips below the desk plane";
+	}
+}

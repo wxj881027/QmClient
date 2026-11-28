@@ -2622,7 +2622,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
 
-	constexpr float VSpacing = 2.0f;
+	// 上下内边距由 ui_token::cfg_editor::EDITBOX_V_SPACING 统一给：行号槽与
+	// 当前行高亮要叠加同一个值才能和正文逐行对齐，所以不能在这里各写一份 2.0f。
+	const float VSpacing = ui_token::cfg_editor::EDITBOX_V_SPACING;
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
 	const float LineWidth = Textbox.w;

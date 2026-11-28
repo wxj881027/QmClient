@@ -269,6 +269,12 @@ namespace ui_widget
 		// Content layout
 		CUIRect Content;
 		Rect.VMargin(ui_token::spacing::SM, &Content);
+		// 树形层级：每层缩进半行高，超过可用宽度时收到 0，避免窄栏把文字挤没。
+		if(Props.m_Depth > 0)
+		{
+			const float Indent = std::min(Rect.h * 0.5f * static_cast<float>(Props.m_Depth), std::max(0.0f, Content.w * 0.4f));
+			Content.VSplitLeft(Indent, nullptr, &Content);
+		}
 
 		if(Props.m_pLeadingIcon != nullptr)
 		{
@@ -285,7 +291,12 @@ namespace ui_widget
 			Ctx.m_pUi->DoLabel(&Trailing, Props.m_pTrailingText, ui_token::font::CAPTION, TEXTALIGN_MR);
 		}
 
-		Ctx.m_pUi->DoLabel(&Content, pText, ui_token::font::BODY, TEXTALIGN_ML);
+		// 列表行必须自己收省略号：调用方给的是「相对路径/文件名」，窄栏里
+		// 溢出到相邻栏会让两段文字叠在一起（右侧 exec 栏曾经就是这样）。
+		SLabelProperties TextProps;
+		TextProps.m_MaxWidth = maximum(0.0f, Content.w - 2.0f);
+		TextProps.m_EllipsisAtEnd = true;
+		Ctx.m_pUi->DoLabel(&Content, pText, ui_token::font::BODY, TEXTALIGN_ML, TextProps);
 
 		return Result != 0;
 	}
