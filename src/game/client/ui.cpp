@@ -2487,6 +2487,9 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	const float VSpacing = 2.0f;
 	const float EditBoxRounding = ui_token::radius::BASE;
 	const CUIRect *pHitRect = RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect;
+	// 左右内边距归调用方：UiForms::InputField 传进来的已是 ShellRect 内退过
+	// control::PadX 的内容框，这里再加一层就是双重留白。需要留白的调用点
+	// （例如就地编辑标题）自己在外面缩一次矩形。
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
 	if(MeasurementOnly())

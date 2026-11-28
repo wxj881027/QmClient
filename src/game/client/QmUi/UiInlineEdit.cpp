@@ -61,12 +61,18 @@ namespace ui_widget
 		}
 
 		// 编辑态：输入框宽度跟着文字走（有最小值、有上限），不铺满整行。
+		// 外壳矩形含左右内边距，另用一个内退过的矩形交给 DoEditBox：
+		// DoEditBox 自身只做纵向留白，不再缩一次，否则第一个字符会贴在
+		// 胶囊边框上（实机反馈「输入框左侧边距呢」）。
 		const float TextWidth = pUi->TextRender()->TextWidth(Options.m_FontSize, pState->m_Input.GetString());
 		const float MaxWidth = std::max(Options.m_MinWidth, Row.w * Options.m_MaxWidthRatio);
 		float Width = std::clamp(TextWidth + Options.m_Padding * 2.0f, Options.m_MinWidth, MaxWidth);
 		Width = std::min(Width, Row.w);
 		const float FieldHeight = std::min(Row.h, Options.m_FontSize * 2.0f);
 		const CUIRect Field{Row.x, Row.y + (Row.h - FieldHeight) * 0.5f, Width, FieldHeight};
+		const float TextPadX = std::min(Options.m_Padding, std::max(0.0f, Field.w * 0.35f));
+		CUIRect TextRect = Field;
+		TextRect.HMargin(TextPadX, &TextRect);
 
 		CUi::SEditBoxRenderOptions RenderOptions;
 		RenderOptions.m_DrawBackground = false;
@@ -77,11 +83,10 @@ namespace ui_widget
 		const ColorRGBA Ring = Ctx.m_pTheme != nullptr ? Ctx.m_pTheme->m_FocusRing : ui_token::color::ACCENT_PRIMARY;
 		const float RingWidth = Ctx.m_pTheme != nullptr ? Ctx.m_pTheme->m_FocusRingWidth : 1.0f;
 		const bool HoveredField = pUi->MouseInside(&Field);
-		if(!RenderOnly && HoveredField)
-			DrawRoundedSurface(pUi, Field, ResolveConfiguredInputSurface(), Ring, Field.h * 0.5f, RingWidth);
-		pUi->DoEditBox(&pState->m_Input, &Field, Options.m_FontSize, IGraphics::CORNER_ALL, {}, TEXTALIGN_ML, RenderOptions);
+		// 编辑态常驻外壳：上一版只在悬停时画，编辑中反而是「裸文本框」。
 		if(!RenderOnly)
-			pUi->SetHotItem(&pState->m_Input);
+			DrawRoundedSurface(pUi, Field, ResolveConfiguredInputSurface(), Ring, Field.h * 0.5f, RingWidth);
+		pUi->DoEditBox(&pState->m_Input, &TextRect, Options.m_FontSize, IGraphics::CORNER_ALL, {}, TEXTALIGN_ML, RenderOptions);
 
 		if(pState->m_JustEntered && !RenderOnly)
 		{

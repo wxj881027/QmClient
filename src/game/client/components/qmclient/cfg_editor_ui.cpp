@@ -231,19 +231,29 @@ namespace
 		State.m_MessageIsError = IsError;
 	}
 
-	// 一行在屏幕上的真实步进。正文字形按像素对齐后，行距会被取整到物理像素，
-	// 直接拿 FontSize + LineSpacing 算出来的行号位置会逐行累积偏移（上一版行号
-	// 越往下错得越多的原因）。这里用「两行文本的包围盒高差」反解同一条步进，
-	// 与 TextRender 内部完全同源。
-	float ResolveRowStep(ITextRender *pTextRender, const float FontSize, const float LineSpacing, const float LineWidth)
+	// 一行在屏幕上的真实步进。必须与 text.cpp 的绘制推进完全同源：
+	//   DrawY += m_AlignedFontSize + m_AlignedLineSpacing
+	// 其中两项都是「按物理像素取整后再换算回 UI 单位」的值。
+	// 不能用 TextBoundingBox 的高度差反解 —— 包围盒量的是字体自然高度
+	// （约为字号的 1.1~1.2 倍），推进用的是字号本身，两者每行差一两像素，
+	// 累积十几行就是肉眼可见的错位（实机反馈的「行还是没有对齐」）。
+	float ResolveRowStep(CUi *pUi, IGraphics *pGraphics, const float FontSize, const float LineSpacing)
 	{
-		if(pTextRender == nullptr)
-			return FontSize + LineSpacing;
-		const float Width = std::max(1.0f, LineWidth);
-		const STextBoundingBox One = pTextRender->TextBoundingBox(FontSize, "A", -1, Width, LineSpacing);
-		const STextBoundingBox Two = pTextRender->TextBoundingBox(FontSize, "A\nA", -1, Width, LineSpacing);
-		const float Step = Two.m_H - One.m_H;
-		return Step > FontSize * 0.5f ? Step : FontSize + LineSpacing;
+		float PixelScale = 1.0f;
+		if(pUi != nullptr && pGraphics != nullptr)
+		{
+			const float ScreenHeight = pUi->Screen()->h;
+			const float GraphicsHeight = static_cast<float>(pGraphics->ScreenHeight());
+			if(ScreenHeight > 0.0f && std::isfinite(ScreenHeight) && GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight))
+				PixelScale = GraphicsHeight / ScreenHeight;
+		}
+		if(!(PixelScale > 0.0f) || !std::isfinite(PixelScale))
+			PixelScale = 1.0f;
+		// round_truncate 是截断取整，与 text.cpp 里 ActualSize / AlignedLineSpacing 同一函数。
+		const int ActualSize = std::max(1, round_truncate(FontSize * PixelScale));
+		const int ActualSpacing = round_truncate(LineSpacing * PixelScale);
+		const float Step = static_cast<float>(ActualSize + ActualSpacing) / PixelScale;
+		return Step > 0.0f ? Step : FontSize + LineSpacing;
 	}
 
 	bool CfgNameTaken(const SCfgEditorState &State, const std::string &Leaf, const std::string &ExceptLeaf)
@@ -861,7 +871,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		ui_widget::SInlineEditOptions TitleOptions;
 		TitleOptions.m_FontSize = UiSize;
 		TitleOptions.m_MinWidth = RowH * 4.0f;
-		TitleOptions.m_Padding = PadX;
+		// 内边距取 INPUT_TEXT_PADDING_X 的两倍：一半给胶囊左侧留白，一半给
+		// 文字与右边框。直接给 PadX(8) 时，胶囊里的字看起来仍然贴边。
+		TitleOptions.m_Padding = ui_token::cfg_editor::INPUT_TEXT_PADDING_X * Scale * 2.0f;
 		TitleOptions.m_HitOnlyText = true;
 		TitleOptions.m_MaxWidthRatio = 0.9f;
 		const std::string LoadedLeaf = State.m_LoadedPath.empty() ? std::string(Localize("untitled.cfg")) : LeafName(State.m_LoadedPath);
@@ -952,18 +964,27 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// 首行的起点必须比圆角再往里一档：顶边贴圆角起排会读成「没有上边距」。
 	const float CodeTopInset = ui_token::cfg_editor::CODE_TOP_INSET * Scale;
 	CUIRect Gutter, TextArea;
-	Editor.VSplitLeft(ui_token::cfg_editor::GUTTER_MIN_WIDTH * Scale, &Gutter, &TextArea);
-	TextArea.HSplitTop(CodeTopInset, nullptr, &TextArea);
-	TextArea.HSplitBottom(ui_token::cfg_editor::CODE_PADDING_Y * Scale, &TextArea, nullptr);
+	// 行号槽必须与正文共用同一条上下边界：只给正文加 CODE_TOP_INSET 会让
+	// 行号槽从编辑区最顶上起画，序号整体比正文高一截（实机反馈的错位）。
+	// 这里先把整块内容区上下各退一档，再在它内部切行号槽与正文。
+	CUIRect ContentArea;
+	Editor.HSplitTop(CodeTopInset, nullptr, &ContentArea);
+	ContentArea.HSplitBottom(ui_token::cfg_editor::CODE_PADDING_Y * Scale, &ContentArea, nullptr);
+	ContentArea.VSplitLeft(ui_token::cfg_editor::GUTTER_MIN_WIDTH * Scale, &Gutter, &TextArea);
 	TextArea.VSplitRight(PadX, &TextArea, nullptr);
 	// 行号槽与正文之间留半档缝：紧贴时两位行号看起来像正文的第一列。
 	TextArea.VSplitLeft(PadX * 0.5f, nullptr, &TextArea);
 	CUIRect EditRect = TextArea;
-	// 行号 / 当前行高亮必须用「TextRender 实际步进」：字形按像素对齐后行距会被
-	// 取整，拿 FontSize + LineSpacing 算出来的位置会逐行累积偏移（上一版行号
-	// 越往下错得越多）。
-	const float RowStep = ResolveRowStep(TextRender(), CodeSize, LineSpacing, EditRect.w);
+	// 行号 / 当前行高亮必须用「TextRender 实际步进」：绘制推进是
+	// AlignedFontSize + AlignedLineSpacing（两项都按物理像素截断取整），
+	// 拿 FontSize + LineSpacing 或包围盒高度差算都会逐行漂移。
+	const float RowStep = ResolveRowStep(Ui(), Graphics(), CodeSize, LineSpacing);
 	State.m_CachedRowStep = RowStep;
+	// 正文首行的基线偏移。DoEditBoxMultiLine 内部先给矩形做 VMargin(VSpacing)，
+	// 但 QmApplyMultilineScrollY 在内容溢出时会把光标重新锚定到内退后的矩形
+	// 顶端 —— 两种情形下的首行起点差了这一个 VSpacing。行号必须跟同一套规则走，
+	// 否则「内容刚好填满」与「需要滚动」两态下会错开 2px。
+	const float TextOriginY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING;
 
 	// 编辑区底板：比面板沉一档的同一主题表面，描边与输入框同源。
 	// 正文自身也夹进 Editor：行号槽与正文的裁剪、底板的圆角、输入框的裁剪
@@ -1030,7 +1051,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	if(CaretLine >= 1 && CaretLine <= State.m_vVisualRowOfLine.size())
 	{
 		const float ScrollY = State.m_Editor.GetScrollOffsetY();
-		const float LineY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[CaretLine - 1]) * RowStep;
+		const float LineY = TextOriginY - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[CaretLine - 1]) * RowStep;
 		CUIRect LineRect{Gutter.x, LineY, Editor.w, RowStep};
 		DrawRoundedSurface(Ui(), LineRect, Accent.WithMultipliedAlpha(ui_token::cfg_editor::CURRENT_LINE_ALPHA), ColorRGBA(), ui_token::radius::TIGHT);
 	}
@@ -1053,7 +1074,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Ui()->ClipEnable(&Gutter);
 		for(size_t Index = 0; Index < State.m_vVisualRowOfLine.size(); ++Index)
 		{
-			const float NumberY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[Index]) * RowStep;
+			const float NumberY = TextOriginY - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[Index]) * RowStep;
 			if(NumberY + RowStep < Gutter.y || NumberY > Gutter.y + Gutter.h)
 				continue;
 			bool HasIssue = false;

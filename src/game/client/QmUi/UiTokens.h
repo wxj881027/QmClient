@@ -1956,6 +1956,9 @@ namespace ui_token::cfg_editor
 	// 正文首行的上内边距。必须明显大于圆角半径，否则第一行字会贴着编辑区
 	// 顶部的圆角起排（实机反馈「最上边一行的边距呢」）。
 	inline constexpr float CODE_TOP_INSET = 12.0f;
+	// 单行输入的左右内边距。DoEditBox 自身只做 VMargin，不含水平留白；
+	// 不给这一档，第一个字符会直接贴在胶囊边框上（实机反馈「输入框左侧边距呢」）。
+	inline constexpr float INPUT_TEXT_PADDING_X = 9.0f;
 	inline constexpr float TOOLBAR_HEIGHT = 26.0f;
 	inline constexpr float STATUS_HEIGHT = 18.0f;
 	inline constexpr float TOOLBAR_GAP = 5.0f;
@@ -1989,6 +1992,8 @@ namespace ui_token::cfg_editor
 	// 文件树的箭头列宽：文件行让出这一列后，文件图标才会与父目录图标对齐，
 	// 否则整棵树看起来是平的（实机反馈「都没有缩进呢」）。
 	inline constexpr float TREE_CHEVRON_WIDTH = 16.0f;
+	// 树行胶囊的左右内边距：图标与文件名不能贴着胶囊边缘起排。
+	inline constexpr float TREE_ROW_PADDING = 6.0f;
 	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
 	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
 } // namespace ui_token::cfg_editor
