@@ -744,9 +744,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == Настройте параметры табличек и сравните с предпросмотром.
 
-Adjust opacity of entity layers
-== Регулировка прозрачности слоёв объектов
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -761,6 +758,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == Настройте параметры отображения; перед заходом на оживлённый сервер откройте голосование и проверьте вид.
+
+Adjust the opacity of entity overlays
+== Настройка непрозрачности наложений сущностей.
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == Здесь настраиваются размер шрифта и анимация подсказки. Фон берётся из цвета слоя всплывающих окон.
@@ -2408,6 +2408,9 @@ Checking for updates...
 
 Checking Steam...
 == Проверка Steam…
+
+Checkpoint status colors
+== Цвета состояний контрольных точек
 
 China rank
 == Рейтинг китайских серверов
@@ -5490,14 +5493,17 @@ Entity Background Image
 Entity layer
 == Слой сущностей
 
-Entity layer adjustments
-== Настройка слоя сущностей
-
 Entity layer motion: 0=off, 1=standard, 2=enhanced
 == Анимация слоя сущностей: 0=выкл., 1=стандартная, 2=усиленная
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
-== Стиль отрисовки слоя сущностей: 0=как скин сущностей, 1=процедурная заливка, 2=процедурная заливка (лёгкая)
+Entity layer opacity
+== Непрозрачность слоя сущностей
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill
+== Стиль отрисовки слоя сущностей: 0=как скин сущностей, 1=процедурная заливка
+
+Entity layer rendering
+== Отрисовка слоя сущностей
 
 Entity motion
 == Анимация сущностей
@@ -6672,6 +6678,9 @@ Gradient range
 Gradient settings
 == Настройки градиента
 
+Gradient strength
+== Сила градиента
+
 Gradient type
 == Тип градиента
 
@@ -7130,6 +7139,9 @@ Hookable tile outline width
 
 Hookable tiles
 == Блоки, за которые можно зацепиться
+
+Hookable wall fill color
+== Цвет заливки стен с крюком
 
 Hooking L/R: %.0f%%/%.0f%%
 == Зацеп крюком В/П: %.0f%%/%.0f%%
@@ -8837,6 +8849,9 @@ Matched personal best
 
 Matched with callable peer
 == Найден вызываемый пир
+
+Material noise
+== Шум материала
 
 Max attempts for remote console authentication
 == Максимальное количество попыток аутентификации удаленной консоли
@@ -11424,14 +11439,29 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Вероятность отправки сообщения о заморозке в чат (0-100%)
 
+Procedural entity fill gradient strength (0-100)
+== Сила градиента процедурной заливки сущностей (0–100)
+
 Procedural entity fill inherits map entity main color (0-100)
 == Процедурная заливка сущностей наследует основной цвет сущностей карты (0–100)
+
+Procedural entity fill material noise strength (0-100)
+== Сила шума материала процедурной заливки сущностей (0–100)
 
 Procedural fill
 == Процедурная заливка
 
-Procedural fill (light)
-== Процедурная заливка (лёгкая)
+Procedural hookable wall fill color
+== Цвет процедурной заливки стен с крюком
+
+Procedural unhookable wall fill color
+== Цвет процедурной заливки стен без крюка
+
+Procedural wall fill
+== Процедурная заливка стен
+
+Procedural wall fill opacity (0-100)
+== Непрозрачность процедурной заливки стен (0–100)
 
 Process UDP receive (estimated)
 == Приём UDP процессом (оценка)
@@ -12342,6 +12372,12 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == Заменить всех друзей
 
+Replace entity and wall textures with procedural fills and effects
+== Заменяет текстуры сущностей и стен процедурной заливкой и эффектами.
+
+Replace hookable and unhookable wall textures with procedural fills
+== Заменяет текстуры стен с крюком и без него процедурной заливкой.
+
 Replace mode
 == Заменить имена не-друзей на ID
 
@@ -12371,6 +12407,9 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == Ответить дамми
+
+Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
+== Заменяет текстуры сущностей и стен процедурной заливкой: скруглённые углы, градиент, шум материала, наследование цвета карты и цвета состояний контрольных точек.
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == Заменяет или скрывает строки чата, совпавшие со словами из вашего списка, ещё до показа.
@@ -12705,11 +12744,17 @@ Round
 Round %d/%d
 == Раунд %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== Скругляет внешние углы процедурных заливок сущностей и стен.
+
 Round-trip time
 == Время кругового обхода
 
 Rounded caps
 == Скруглённые концы
+
+Rounded outer corners
+== Скруглённые внешние углы
 
 Route Echo messages to notifications
 == Направлять сообщения Echo в уведомления
@@ -13421,6 +13466,9 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Задайте режим показа: по клавише или всегда, затем включите линию пистолета и предсказание пути ниндзя, а также настройте цвет, толщину и непрозрачность.
+
+Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
+== Установите для «Стиля отрисовки сущностей» значение «Процедурная заливка», затем настройте «Силу градиента», «Шум материала» и «Анимацию сущностей»; включите «Процедурную заливку стен», чтобы покрыть текстуры стен с крюком и без него двумя цветами стен.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == Для прицеливания задайте чувствительность мыши (игра), для меню — чувств. мыши UI, а затем ограничьте курсор минимальным и максимальным расстоянием курсора.
@@ -16464,6 +16512,9 @@ Timer isn't displayed.
 Timestamp
 == Временная метка
 
+Tint procedural checkpoint numbers by current checkpoint state
+== Окрашивает процедурные номера контрольных точек по текущему состоянию.
+
 Tiny Tee Size
 == Размер мини-ти
 
@@ -17226,6 +17277,9 @@ Unhookable tile outline width
 Unhookable tiles
 == Блоки, за которые нельзя зацепиться
 
+Unhookable wall fill color
+== Цвет заливки стен без крюка
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == Единое качество экспорта (шкала CRF/CQ/QP 0-51, -1 = использовать cl_video_crf); отображается на собственный параметр каждого кодировщика
 
@@ -17906,6 +17960,12 @@ Waiting to open input device
 
 Waiting to open output device
 == Ожидание открытия устройства вывода
+
+Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
+== Заливка стен по умолчанию непрозрачна, поэтому треугольники исходного тайлсета исчезают; уменьшайте «Непрозрачность заливки стен», только если хотите видеть художественное оформление карты. Цвета и толщина контуров остаются в карточке «Контуры тайлов».
+
+Wall fill opacity
+== Непрозрачность заливки стен
 
 War Entries
 == Записи врагов

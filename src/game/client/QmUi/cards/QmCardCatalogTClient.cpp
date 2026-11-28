@@ -8,6 +8,8 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/UiButtons.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
 #include <game/localization.h>
 
@@ -113,6 +115,27 @@ namespace qm_card_catalog
 		pStableId = pDefault->m_pStableId;
 		Out = {};
 		Out.m_Spec = {pStableId, Localize(pDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pDefault)};
+		if(str_comp(pStableId, "tclient:tile-outlines") == 0)
+		{
+			Out.m_LeadingHeaderActionWidth = ui_token::settings::CARD_HANDLE_SIZE * Ctx.m_Metrics.m_UiScale;
+			Out.m_LeadingHeaderAction = [UiCtx = Ctx.m_UiContext, pStableId, FontSize = Ctx.m_Metrics.m_SmallSize](const SSettingsCardFrame &Frame, bool) {
+				const CUIRect Button = QmUiSquareIconButtonRect(Frame.m_LeadingHeaderActionRect);
+				if(Button.w <= 0.0f)
+					return;
+				ui_widget::DrawToggle(UiCtx, pStableId, g_Config.m_QmOutline != 0, Button, true, false, &Button);
+				if(UiCtx.m_pTooltips != nullptr)
+					UiCtx.m_pTooltips->DoSmallToolTip(pStableId, &Button, Localize("Show all enabled outlines"), FontSize);
+			};
+			Out.m_LeadingHeaderInput = [pUi = Ctx.m_pMenus->Ui(), pStableId, ReadOnly = Ctx.m_ReadOnly](const SSettingsCardFrame &Frame, bool) {
+				if(ReadOnly || !pUi->PreLayoutInput() || pUi->RenderOnly() || pUi->IsPopupOpen())
+					return false;
+				const CUIRect Button = QmUiSquareIconButtonRect(Frame.m_LeadingHeaderActionRect);
+				if(Button.w <= 0.0f || !pUi->DoButtonLogic(pStableId, 0, &Button, BUTTONFLAG_LEFT))
+					return false;
+				g_Config.m_QmOutline ^= 1;
+				return true;
+			};
+		}
 		auto pRegions = std::make_shared<qm_tclient_cards::SDeclaredRegions>();
 		pRegions->m_pUi = Ctx.m_pMenus->Ui();
 		pRegions->m_pText = Ctx.m_pMenus->TextRender();

@@ -744,9 +744,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == 이름표 옵션을 조정하고 미리보기와 비교하세요.
 
-Adjust opacity of entity layers
-== 엔티티 레이어 불투명도 조정
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -761,6 +758,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == 표시 옵션을 조정하세요. 붐비는 서버에 접속하기 전에 투표를 열어 배치를 확인하세요.
+
+Adjust the opacity of entity overlays
+== 엔티티 오버레이 불투명도를 조정합니다
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == 여기서 툴팁 글자 크기와 튕김 애니메이션을 조정합니다. 배경은 팝업 레이어 색을 따릅니다.
@@ -2408,6 +2408,9 @@ Checking for updates...
 
 Checking Steam...
 == Steam 확인 중…
+
+Checkpoint status colors
+== 체크포인트 상태 색상
 
 China rank
 == 중국 순위
@@ -5490,14 +5493,17 @@ Entity Background Image
 Entity layer
 == 엔티티 레이어
 
-Entity layer adjustments
-== 엔티티 레이어 조정
-
 Entity layer motion: 0=off, 1=standard, 2=enhanced
 == 엔티티 레이어 움직임: 0=끔, 1=표준, 2=강화
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
-== 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=절차적 채우기, 2=절차적 채우기(경량)
+Entity layer opacity
+== 엔티티 레이어 불투명도
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill
+== 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=절차적 채우기
+
+Entity layer rendering
+== 엔티티 레이어 렌더링
 
 Entity motion
 == 엔티티 움직임
@@ -6672,6 +6678,9 @@ Gradient range
 Gradient settings
 == 그라데이션 설정
 
+Gradient strength
+== 그라데이션 강도
+
 Gradient type
 == 그라데이션 유형
 
@@ -7130,6 +7139,9 @@ Hookable tile outline width
 
 Hookable tiles
 == 갈고리 가능 타일
+
+Hookable wall fill color
+== 갈고리 가능한 벽 채우기 색상
 
 Hooking L/R: %.0f%%/%.0f%%
 == 갈고리 L/R: %.0f%%/%.0f%%
@@ -8837,6 +8849,9 @@ Matched personal best
 
 Matched with callable peer
 == 통화 가능 피어와 매칭됨
+
+Material noise
+== 재질 노이즈
 
 Max attempts for remote console authentication
 == 원격 콘솔 인증 최대 시도 횟수
@@ -11424,14 +11439,29 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 얼음 채팅 메시지 전송 확률 (0-100%)
 
+Procedural entity fill gradient strength (0-100)
+== 절차적 엔티티 채우기 그라데이션 강도 (0-100)
+
 Procedural entity fill inherits map entity main color (0-100)
 == 절차적 엔티티 채우기가 맵 엔티티 기본 색상을 상속합니다 (0-100)
+
+Procedural entity fill material noise strength (0-100)
+== 절차적 엔티티 채우기 재질 노이즈 강도 (0-100)
 
 Procedural fill
 == 절차적 채우기
 
-Procedural fill (light)
-== 절차적 채우기(경량)
+Procedural hookable wall fill color
+== 절차적 갈고리 가능 벽 채우기 색상
+
+Procedural unhookable wall fill color
+== 절차적 갈고리 불가능 벽 채우기 색상
+
+Procedural wall fill
+== 절차적 벽 채우기
+
+Procedural wall fill opacity (0-100)
+== 절차적 벽 채우기 불투명도 (0-100)
 
 Process UDP receive (estimated)
 == 프로세스 UDP 수신 (추정)
@@ -12342,6 +12372,12 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == 모든 친구 교체
 
+Replace entity and wall textures with procedural fills and effects
+== 엔티티와 벽 텍스처를 절차적 채우기와 효과로 대체합니다
+
+Replace hookable and unhookable wall textures with procedural fills
+== 갈고리 가능/불가능 벽 텍스처를 절차적 채우기로 대체합니다
+
 Replace mode
 == 교체 모드
 
@@ -12371,6 +12407,9 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == 교체 문자
+
+Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
+== 엔티티와 벽 텍스처를 절차적 채우기로 대체하고 둥근 모서리, 그라데이션, 재질 노이즈, 맵 색상 상속, 체크포인트 상태 색상을 제공합니다.
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == 직접 만든 단어 목록과 일치하는 채팅 줄을 보여 주기 전에 바꾸거나 숨깁니다.
@@ -12705,11 +12744,17 @@ Round
 Round %d/%d
 == 라운드 %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== 절차적 엔티티 및 벽 채우기의 바깥 모서리를 둥글게 합니다
+
 Round-trip time
 == 왕복 시간
 
 Rounded caps
 == 둥근 끝
+
+Rounded outer corners
+== 바깥 모서리 둥글게
 
 Route Echo messages to notifications
 == Echo 메시지를 알림으로 전달
@@ -13421,6 +13466,9 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 표시 방식을 키를 누를 때와 항상 표시 중에서 고르고, 권총 안내선과 닌자 경로 예측을 선택한 뒤 색, 선 두께, 불투명도를 조절하세요.
+
+Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
+== "엔티티 렌더 스타일"을 "절차적 채우기"로 설정한 뒤 "그라데이션 강도", "재질 노이즈", "엔티티 움직임"을 조정하세요. "절차적 벽 채우기"를 켜면 두 가지 벽 색상으로 갈고리 가능/불가능 벽 텍스처를 덮습니다.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == 조준은 게임 내 마우스 감도, 메뉴는 UI 마우스 감도로 설정한 뒤 최소 커서 거리와 최대 커서 거리로 커서 위치를 제한합니다.
@@ -16464,6 +16512,9 @@ Timer isn't displayed.
 Timestamp
 == 타임스탬프
 
+Tint procedural checkpoint numbers by current checkpoint state
+== 현재 체크포인트 상태에 따라 절차적 번호의 색을 바꿉니다
+
 Tiny Tee Size
 == 아주 작은 Tee 크기
 
@@ -17226,6 +17277,9 @@ Unhookable tile outline width
 Unhookable tiles
 == 갈고리 불가 타일
 
+Unhookable wall fill color
+== 갈고리 불가능한 벽 채우기 색상
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == 통합 내보내기 품질 (CRF/CQ/QP 척도 0-51, -1 = cl_video_crf 사용). 각 인코더의 고유 매개변수로 매핑됩니다
 
@@ -17906,6 +17960,12 @@ Waiting to open input device
 
 Waiting to open output device
 == 출력 장치 열기 대기 중
+
+Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
+== 벽 채우기는 기본적으로 불투명하여 원본 타일셋의 삼각형이 사라집니다. 맵 아트를 비추고 싶을 때만 "벽 채우기 불투명도"를 낮추세요. 윤곽선 색상과 두께는 "타일 윤곽선" 카드에 있습니다.
+
+Wall fill opacity
+== 벽 채우기 불투명도
 
 War Entries
 == 전쟁 항목

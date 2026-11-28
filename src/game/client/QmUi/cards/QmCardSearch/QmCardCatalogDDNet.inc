@@ -44,21 +44,49 @@ namespace
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-demo", deck_ddnet_demo);
 }
 
-// 声明式搜索索引：实体层显示与分层透明度由同一张卡片提供。
+// 声明式搜索索引：自渲染外观与分层不透明度已拆成两张卡片。
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_entity_render[] = {
 		{Localizable("Entity render style"), nullptr, "实体渲染样式"},
 		{Localizable("Follow entity skin"), nullptr, "跟随实体皮肤"},
 		{Localizable("Procedural fill"), nullptr, "程序化填充"},
-		{Localizable("Procedural fill (light)"), nullptr, "程序化填充 轻量"},
 		{Localizable("Entity motion"), nullptr, "实体动效"},
 		{Localizable("Off"), nullptr, "关闭"},
 		{Localizable("Standard"), nullptr, "标准"},
 		{Localizable("Enhanced"), nullptr, "强化"},
-		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
+		{Localizable("Rounded outer corners"), nullptr, "圆角"},
+		{Localizable("Checkpoint status colors"), nullptr, "检查点状态颜色"},
+		{Localizable("Gradient strength"), nullptr, "渐变强度"},
+		{Localizable("Material noise"), nullptr, "材质噪点"},
+		{Localizable("Map color inheritance"), nullptr, "地图主色继承"},
+		{Localizable("Procedural wall fill"), nullptr, "程序化墙体填充"},
+		{Localizable("Wall fill opacity"), nullptr, "墙体填充不透明度"},
+		{Localizable("Hookable wall fill color"), nullptr, "可钩墙体填充颜色"},
+		{Localizable("Unhookable wall fill color"), nullptr, "不可钩墙体填充颜色"},
 		{Localizable("Show text entities"), nullptr, "显示文本实体"},
 		{Localizable("Size"), nullptr, "大小"},
+		{nullptr, "qm_entity_render_style", nullptr},
+		{nullptr, "qm_entity_motion_level", nullptr},
+		{nullptr, "qm_entity_gradient", nullptr},
+		{nullptr, "qm_entity_noise", nullptr},
+		{nullptr, "qm_entity_rounded_corners", nullptr},
+		{nullptr, "qm_entity_checkpoint_link", nullptr},
+		{nullptr, "qm_entity_map_color", nullptr},
+		{nullptr, "qm_entity_wall_fill", nullptr},
+		{nullptr, "qm_entity_wall_alpha", nullptr},
+		{nullptr, "qm_entity_wall_color_solid", nullptr},
+		{nullptr, "qm_entity_wall_color_nohook", nullptr},
+		{nullptr, "cl_text_entities", nullptr},
+		{nullptr, "cl_text_entities_size", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:appearance-entity-render", deck_appearance_entity_render);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
+		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
 		{Localizable("CP opacity"), nullptr, "CP 点不透明度"},
 		{Localizable("Death opacity"), nullptr, "死亡不透明度"},
 		{Localizable("Deep freeze opacity"), nullptr, "深度冻结不透明度"},
@@ -69,10 +97,6 @@ namespace
 		{Localizable("Teleport opacity"), nullptr, "传送不透明度"},
 		{Localizable("Unfreeze opacity"), nullptr, "解冻不透明度"},
 		{nullptr, "cl_overlay_entities", nullptr},
-		{nullptr, "cl_text_entities", nullptr},
-		{nullptr, "cl_text_entities_size", nullptr},
-		{nullptr, "qm_entity_render_style", nullptr},
-		{nullptr, "qm_entity_motion_level", nullptr},
 		{nullptr, "qm_entity_overlay_death_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_freeze_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_unfreeze_alpha", nullptr},

@@ -324,7 +324,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const 
 
 	UseProgram(m_pProceduralEntityProgram);
 	SetState(pCommand->m_State, m_pProceduralEntityProgram);
-	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 13, (const float *)&pCommand->m_Params);
+	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 15, (const float *)&pCommand->m_Params);
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
 	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)

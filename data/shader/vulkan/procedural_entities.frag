@@ -2,7 +2,7 @@
 #extension GL_ARB_separate_shader_objects : enable
 
 layout (set = 0, binding = 0) uniform SEntityParams {
-	vec4 gEntityParams[13];
+	vec4 gEntityParams[15];
 } gEntityParamsBO;
 
 layout (location = 0) in vec2 vTexCoord;
@@ -60,11 +60,15 @@ float CellDistance(vec2 UV, int Packed)
 	return length(max(Q, vec2(0.0))) + min(max(Q.x, Q.y), 0.0) - Radius;
 }
 
-float MaterialNoise(int Category, vec2 World, float Time)
+float MaterialNoise(int Category, bool Wall, vec2 World, float Time)
 {
 	vec2 Point = World;
 	float Frequency = 1.0;
-	if(Category == CATEGORY_DEEP_FREEZE)
+	if(Wall)
+	{
+		Frequency = 0.85;
+	}
+	else if(Category == CATEGORY_DEEP_FREEZE)
 	{
 		const float C = 0.70710678;
 		const float S = 0.70710678;
@@ -78,7 +82,7 @@ float MaterialNoise(int Category, vec2 World, float Time)
 	}
 
 	float Noise = 0.0;
-	if(Category == CATEGORY_DEATH)
+	if(!Wall && Category == CATEGORY_DEATH)
 	{
 		Noise = 0.5 + 0.5 * sin((World.x + World.y) * 0.09 - Time * 0.9);
 	}
@@ -96,11 +100,18 @@ void main()
 	int Packed = int(vTint.r * 255.0 + 0.5) | (int(vTint.g * 255.0 + 0.5) << 8);
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
-	bool Reverse = (Packed & 256) != 0;
+	bool Wall = (Packed & 256) != 0;
+	bool Reverse = (Packed & 256) != 0 && !Wall;
 	int Variant = (Packed >> 9) & 127;
 	float Motion = gEntityParamsBO.gEntityParams[0].z;
 	float Animation = Motion > 0.5 ? gEntityParamsBO.gEntityParams[0].x : 0.0;
-	vec4 Base = Category == 7 ? gEntityParamsBO.gEntityParams[9 + clamp(Variant, 0, 3)] : gEntityParamsBO.gEntityParams[2 + Category];
+	vec4 Base;
+	if(Wall)
+		Base = gEntityParamsBO.gEntityParams[13 + clamp(Category, 0, 1)];
+	else if(Category == 7)
+		Base = gEntityParamsBO.gEntityParams[9 + clamp(Variant, 0, 3)];
+	else
+		Base = gEntityParamsBO.gEntityParams[2 + Category];
 	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
 	Base.rgb = clamp(Base.rgb * Brightness, vec3(0.0), vec3(1.0));
 
@@ -149,7 +160,7 @@ void main()
 	float Footprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.y));
 	float NoiseFade = 1.0 - smoothstep(0.85, 1.9, Footprint);
 	float NoiseAmount = clamp(gEntityParamsBO.gEntityParams[0].w, 0.0, 1.0) * NoiseFade;
-	float Noise = (MaterialNoise(Category, vWorldPos, Animation) - 0.5) * NoiseAmount;
+	float Noise = (MaterialNoise(Category, Wall, vWorldPos, Animation) - 0.5) * NoiseAmount;
 	float Glow = exp(min(Distance, 0.0) / 8.0);
 	float Body = clamp(0.86 + 0.26 * Glow, 0.0, 1.15);
 	vec3 Color = clamp(Base.rgb * Gradient * (1.0 + 0.18 * Glow + 0.22 * Noise), vec3(0.0), vec3(1.0));

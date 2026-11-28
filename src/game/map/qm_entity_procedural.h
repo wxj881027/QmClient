@@ -24,6 +24,25 @@ enum
 	QM_ENTITY_CORNER_BOTTOM_LEFT = 1 << 3,
 };
 
+// 程序化网格的低 4 位保存类型编号：1..7 对应实体分类，8/9 对应
+// 可钩 / 不可钩墙体。墙体沿用同一套邻域缓存，轮廓与填充不会各算一套。
+enum
+{
+	QM_ENTITY_GRID_NONE = 0,
+	QM_ENTITY_GRID_WALL_SOLID = 8,
+	QM_ENTITY_GRID_WALL_NOHOOK = 9,
+};
+
+inline bool QmEntityGridIsWallType(int Type)
+{
+	return Type == QM_ENTITY_GRID_WALL_SOLID || Type == QM_ENTITY_GRID_WALL_NOHOOK;
+}
+
+inline int QmEntityWallCategory(int Type)
+{
+	return Type == QM_ENTITY_GRID_WALL_NOHOOK ? 1 : 0;
+}
+
 struct SQmEntityMotion
 {
 	float m_Brightness = 1.0f;

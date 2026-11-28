@@ -66,10 +66,117 @@ void CMenus::RenderQmVisualStreamerContent(CUIRect &Content, float LineHeight, f
 	RenderQmWordFilterFileContent(Content, true, LineHeight, LineSpacing, Metrics.m_BodySize);
 }
 
+void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+{
+	CSettingsContentLayoutFlow Flow(Content);
+	const SSettingsContentMetrics Metrics = CurrentSettingsContentMetrics();
+	const bool CanCommit = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly();
+	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle) {
+		CUIRect Row, LabelColumn, ControlColumn;
+		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		if(!HasRow)
+			return;
+		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+		Ui()->DoLabel(&LabelColumn, pTitle, BodySize, TEXTALIGN_ML);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
+		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, 0, 100, "%", PrewarmOnly);
+	};
+	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pTitle, int *pValue) {
+		CUIRect Row;
+		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			return;
+		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, pId, pTextId, pTitle, *pValue, &Row) && CanCommit)
+			*pValue ^= 1;
+	};
+
+	static CUi::SDropDownState s_QmEntityRenderStyleDropDownState;
+	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
+	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
+	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
+	static int s_QmEntityMapColorInputId;
+	static int s_QmEntityGradientInputId;
+	static int s_QmEntityNoiseInputId;
+	static int s_QmEntityWallAlphaInputId;
+	static int s_ClTextEntitiesSizeInputId;
+	static CButtonContainer s_QmEntityWallColorSolidId;
+	static CButtonContainer s_QmEntityWallColorNoHookId;
+	s_QmEntityRenderStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityRenderStyleDropDownScrollRegion;
+	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
+
+	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
+	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(StyleRow, Metrics, &StyleLabelColumn, &StyleControlColumn);
+		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
+		const char *apStyleNames[] = {
+			Localize("Follow entity skin"),
+			Localize("Procedural fill"),
+		};
+		const int Style = std::clamp(g_Config.m_QmEntityRenderStyle, 0, (int)std::size(apStyleNames) - 1);
+		const int NewStyle = DoSettingsDropDown(&StyleControlColumn, Style, apStyleNames, (int)std::size(apStyleNames), s_QmEntityRenderStyleDropDownState, {}, &g_Config.m_QmEntityRenderStyle, nullptr, &StyleRow);
+		if(CanCommit && NewStyle != Style)
+			g_Config.m_QmEntityRenderStyle = NewStyle;
+	}
+	CUIRect MotionRow, MotionLabelColumn, MotionControlColumn;
+	if(Flow.Control("entity-motion-level", LineHeight, MotionRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(MotionRow, Metrics, &MotionLabelColumn, &MotionControlColumn);
+		Ui()->DoLabel(&MotionLabelColumn, Localize("Entity motion"), BodySize, TEXTALIGN_ML);
+		const char *apMotionNames[] = {
+			Localize("Off"),
+			Localize("Standard"),
+			Localize("Enhanced"),
+		};
+		const int Motion = std::clamp(g_Config.m_QmEntityMotionLevel, 0, (int)std::size(apMotionNames) - 1);
+		const int NewMotion = DoSettingsDropDown(&MotionControlColumn, Motion, apMotionNames, (int)std::size(apMotionNames), s_QmEntityMotionLevelDropDownState, {}, &g_Config.m_QmEntityMotionLevel, nullptr, &MotionRow);
+		if(CanCommit && NewMotion != Motion)
+			g_Config.m_QmEntityMotionLevel = NewMotion;
+	}
+	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
+	RenderToggle(&g_Config.m_QmEntityCheckpointLink, "entity-checkpoint-link", Localize("Checkpoint status colors"), &g_Config.m_QmEntityCheckpointLink);
+	RenderSlider(&s_QmEntityGradientInputId, &g_Config.m_QmEntityGradient, "m_QmEntityGradient", Localize("Gradient strength"));
+	RenderSlider(&s_QmEntityNoiseInputId, &g_Config.m_QmEntityNoise, "m_QmEntityNoise", Localize("Material noise"));
+	RenderSlider(&s_QmEntityMapColorInputId, &g_Config.m_QmEntityMapColor, "m_QmEntityMapColor", Localize("Map color inheritance"));
+
+	RenderToggle(&g_Config.m_QmEntityWallFill, "entity-wall-fill", Localize("Procedural wall fill"), &g_Config.m_QmEntityWallFill);
+	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
+	CUIRect WallColorRow;
+	if(Flow.Control("entity-wall-color-solid", LineHeight, WallColorRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		DoLine_ColorPicker(&s_QmEntityWallColorSolidId, Metrics, &WallColorRow, Localize("Hookable wall fill color"), &g_Config.m_QmEntityWallColorSolid, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityWallColorSolid)), false);
+	}
+	if(Flow.Control("entity-wall-color-nohook", LineHeight, WallColorRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		DoLine_ColorPicker(&s_QmEntityWallColorNoHookId, Metrics, &WallColorRow, Localize("Unhookable wall fill color"), &g_Config.m_QmEntityWallColorNoHook, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityWallColorNoHook)), false);
+	}
+
+	CUIRect Row;
+	if(Flow.Control("text-entities", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	{
+		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
+			g_Config.m_ClTextEntities ^= 1;
+	}
+	static CSettingsConditionalRows s_TextEntitiesSizeRows;
+	if(s_TextEntitiesSizeRows.Update(g_Config.m_ClTextEntities, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	{
+		const CSettingsContentRevealScope TextEntitiesSizeRevealScope(Ui(), Flow, s_TextEntitiesSizeRows.Fade(g_Config.m_QmUiMotionLevel));
+		if(Flow.Control("text-entities-size", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		{
+			CUIRect LabelColumn, ControlColumn;
+			SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+			RenderQmVisualLabel("ddnet-text-entities-size", &LabelColumn, Localize("Size"), BodySize);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_ClTextEntitiesSize, &Row, &g_Config.m_ClTextEntitiesSize, &LabelColumn);
+			const int PreviousSize = g_Config.m_ClTextEntitiesSize;
+			RenderQmSettingsSliderWithValueInput(&s_ClTextEntitiesSizeInputId, ControlColumn, &g_Config.m_ClTextEntitiesSize, 20, 100, "", PrewarmOnly, CUi::SCROLLBAR_OPTION_DELAYUPDATE);
+			if(CanCommit && PreviousSize != g_Config.m_ClTextEntitiesSize)
+				GameClient()->m_MapImages.SetTextureScale(g_Config.m_ClTextEntitiesSize);
+		}
+	}
+}
+
 void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	const bool CanCommit = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly();
 	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle) {
 		CUIRect Row, LabelColumn, ControlColumn;
 		// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
@@ -90,69 +197,9 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	static int s_QmEntityOverlayTeleAlphaInputId;
 	static int s_QmEntityOverlayTeleCheckpointAlphaInputId;
 	static int s_QmEntityOverlaySwitchAlphaInputId;
-	static CUi::SDropDownState s_QmEntityRenderStyleDropDownState;
-	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
-	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
-	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
-	static int s_QmEntityMapColorInputId;
 	static int s_ClOverlayEntitiesInputId;
-	s_QmEntityRenderStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityRenderStyleDropDownScrollRegion;
-	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
-	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
-	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(StyleRow, CurrentSettingsContentMetrics(), &StyleLabelColumn, &StyleControlColumn);
-		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
-		const char *apStyleNames[] = {
-			Localize("Follow entity skin"),
-			Localize("Procedural fill"),
-			Localize("Procedural fill (light)"),
-		};
-		const int Style = std::clamp(g_Config.m_QmEntityRenderStyle, 0, (int)std::size(apStyleNames) - 1);
-		const int NewStyle = DoSettingsDropDown(&StyleControlColumn, Style, apStyleNames, (int)std::size(apStyleNames), s_QmEntityRenderStyleDropDownState, {}, &g_Config.m_QmEntityRenderStyle, nullptr, &StyleRow);
-		if(CanCommit && NewStyle != Style)
-			g_Config.m_QmEntityRenderStyle = NewStyle;
-	}
-	CUIRect MotionRow, MotionLabelColumn, MotionControlColumn;
-	if(Flow.Control("entity-motion-level", LineHeight, MotionRow, ui_token::settings::RowGap(LineSpacing)))
-	{
-		SplitSettingsControlRow(MotionRow, CurrentSettingsContentMetrics(), &MotionLabelColumn, &MotionControlColumn);
-		Ui()->DoLabel(&MotionLabelColumn, Localize("Entity motion"), BodySize, TEXTALIGN_ML);
-		const char *apMotionNames[] = {
-			Localize("Off"),
-			Localize("Standard"),
-			Localize("Enhanced"),
-		};
-		const int Motion = std::clamp(g_Config.m_QmEntityMotionLevel, 0, (int)std::size(apMotionNames) - 1);
-		const int NewMotion = DoSettingsDropDown(&MotionControlColumn, Motion, apMotionNames, (int)std::size(apMotionNames), s_QmEntityMotionLevelDropDownState, {}, &g_Config.m_QmEntityMotionLevel, nullptr, &MotionRow);
-		if(CanCommit && NewMotion != Motion)
-			g_Config.m_QmEntityMotionLevel = NewMotion;
-	}
-	RenderSlider(&s_QmEntityMapColorInputId, &g_Config.m_QmEntityMapColor, "m_QmEntityMapColor", Localize("Map color inheritance"));
 	// 显示实体层和原来的叠层不透明度共用配置，合并后只保留一个控件。
 	RenderSlider(&s_ClOverlayEntitiesInputId, &g_Config.m_ClOverlayEntities, "m_ClOverlayEntities", Localize("Overlay entities"));
-	CUIRect Row;
-	if(Flow.Control("text-entities", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
-			g_Config.m_ClTextEntities ^= 1;
-	}
-	static CSettingsConditionalRows s_TextEntitiesSizeRows;
-	if(s_TextEntitiesSizeRows.Update(g_Config.m_ClTextEntities, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
-	{
-		const CSettingsContentRevealScope TextEntitiesSizeRevealScope(Ui(), Flow, s_TextEntitiesSizeRows.Fade(g_Config.m_QmUiMotionLevel));
-		if(Flow.Control("text-entities-size", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			CUIRect LabelColumn, ControlColumn;
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			RenderQmVisualLabel("ddnet-text-entities-size", &LabelColumn, Localize("Size"), BodySize);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_ClTextEntitiesSize, &Row, &g_Config.m_ClTextEntitiesSize, &LabelColumn);
-			const int PreviousSize = g_Config.m_ClTextEntitiesSize;
-			RenderQmSettingsSliderWithValueInput(&g_Config.m_ClTextEntitiesSize, ControlColumn, &g_Config.m_ClTextEntitiesSize, 20, 100, "", PrewarmOnly, CUi::SCROLLBAR_OPTION_DELAYUPDATE);
-			if(CanCommit && PreviousSize != g_Config.m_ClTextEntitiesSize)
-				GameClient()->m_MapImages.SetTextureScale(g_Config.m_ClTextEntitiesSize);
-		}
-	}
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:entity_overlay", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
 		return;

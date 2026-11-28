@@ -744,9 +744,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == Ajuste as opções das placas de nome e compare com a prévia.
 
-Adjust opacity of entity layers
-== Ajustar opacidade das camadas de entidades
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -761,6 +758,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == Ajuste as opções de exibição; abra uma votação para conferir o layout antes de entrar em um servidor cheio.
+
+Adjust the opacity of entity overlays
+== Ajusta a opacidade das sobreposições de entidades.
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == Ajuste aqui o tamanho da fonte e a animação de salto das dicas. O fundo segue a cor da camada de pop-ups.
@@ -2408,6 +2408,9 @@ Checking for updates...
 
 Checking Steam...
 == Verificando Steam…
+
+Checkpoint status colors
+== Cores do estado dos checkpoints
 
 China rank
 == Ranking chinês
@@ -5490,14 +5493,17 @@ Entity Background Image
 Entity layer
 == Camada de entidades
 
-Entity layer adjustments
-== Ajustes da camada de entidades
-
 Entity layer motion: 0=off, 1=standard, 2=enhanced
 == Movimento da camada de entidades: 0=desligado, 1=padrão, 2=reforçado
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)
-== Estilo de renderização da camada de entidades: 0=seguir skin de entidade, 1=preenchimento procedural, 2=preenchimento procedural (leve)
+Entity layer opacity
+== Opacidade da camada de entidades
+
+Entity layer render style: 0=follow entity skin, 1=procedural fill
+== Estilo de renderização da camada de entidades: 0=seguir skin de entidade, 1=preenchimento procedural
+
+Entity layer rendering
+== Renderização da camada de entidades
 
 Entity motion
 == Movimento das entidades
@@ -6672,6 +6678,9 @@ Gradient range
 Gradient settings
 == Configurações do gradiente
 
+Gradient strength
+== Intensidade do gradiente
+
 Gradient type
 == Tipo de gradiente
 
@@ -7130,6 +7139,9 @@ Hookable tile outline width
 
 Hookable tiles
 == Blocos gancháveis
+
+Hookable wall fill color
+== Cor de preenchimento de paredes gancháveis
 
 Hooking L/R: %.0f%%/%.0f%%
 == Gancho E/D: %.0f%%/%.0f%%
@@ -8837,6 +8849,9 @@ Matched personal best
 
 Matched with callable peer
 == Correspondido com par chamável
+
+Material noise
+== Ruído do material
 
 Max attempts for remote console authentication
 == Máximo de tentativas para autenticação no console remoto
@@ -11424,14 +11439,29 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Probabilidade de enviar mensagem de chat ao congelar (0-100%)
 
+Procedural entity fill gradient strength (0-100)
+== Intensidade do gradiente do preenchimento procedural de entidades (0-100)
+
 Procedural entity fill inherits map entity main color (0-100)
 == O preenchimento procedural de entidades herda a cor principal das entidades do mapa (0-100)
+
+Procedural entity fill material noise strength (0-100)
+== Intensidade do ruído do material do preenchimento procedural de entidades (0-100)
 
 Procedural fill
 == Preenchimento procedural
 
-Procedural fill (light)
-== Preenchimento procedural (leve)
+Procedural hookable wall fill color
+== Cor do preenchimento procedural de paredes gancháveis
+
+Procedural unhookable wall fill color
+== Cor do preenchimento procedural de paredes não gancháveis
+
+Procedural wall fill
+== Preenchimento procedural de paredes
+
+Procedural wall fill opacity (0-100)
+== Opacidade do preenchimento procedural de paredes (0-100)
 
 Process UDP receive (estimated)
 == Recebimento UDP do processo (estimativa)
@@ -12342,6 +12372,12 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == Substituir todos os amigos
 
+Replace entity and wall textures with procedural fills and effects
+== Substitui as texturas de entidades e paredes por preenchimentos e efeitos procedurais.
+
+Replace hookable and unhookable wall textures with procedural fills
+== Substitui as texturas de paredes gancháveis e não gancháveis por preenchimentos procedurais.
+
 Replace mode
 == Modo de substituição
 
@@ -12371,6 +12407,9 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == Caracteres de substituição
+
+Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
+== Substitui as texturas de entidades e paredes por preenchimentos procedurais: cantos arredondados, gradiente, ruído de material, herança da cor do mapa e cores de estado de checkpoint.
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == Substitui ou oculta linhas de chat que batem com a sua lista de palavras antes de você vê-las.
@@ -12705,11 +12744,17 @@ Round
 Round %d/%d
 == Rodada %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== Arredonda os cantos externos dos preenchimentos procedurais de entidades e paredes.
+
 Round-trip time
 == Tempo de ida e volta
 
 Rounded caps
 == Pontas arredondadas
+
+Rounded outer corners
+== Cantos externos arredondados
 
 Route Echo messages to notifications
 == Rotear mensagens Echo para notificações
@@ -13421,6 +13466,9 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Defina o modo de exibição como mostrar na tecla ou sempre mostrar, escolha a linha guia da pistola e a previsão do ninja, e ajuste cor, espessura e opacidade.
+
+Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
+== Defina «Estilo de renderização da camada de entidades» como «Preenchimento procedural», ajuste «Intensidade do gradiente», «Ruído do material» e «Movimento das entidades»; ative «Preenchimento procedural de paredes» para cobrir as texturas de paredes gancháveis e não gancháveis com as duas cores de parede.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == Ajuste a sensibilidade do mouse no jogo para mirar e a sensibilidade do mouse na interface para os menus, depois limite o cursor com a distância mínima e máxima do cursor.
@@ -16464,6 +16512,9 @@ Timer isn't displayed.
 Timestamp
 == Carimbo de data/hora
 
+Tint procedural checkpoint numbers by current checkpoint state
+== Colore os números procedurais de checkpoint conforme o estado atual.
+
 Tiny Tee Size
 == Tamanho do Tee Minúsculo
 
@@ -17226,6 +17277,9 @@ Unhookable tile outline width
 Unhookable tiles
 == Blocos não gancháveis
 
+Unhookable wall fill color
+== Cor de preenchimento de paredes não gancháveis
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == Qualidade de exportação unificada (escala CRF/CQ/QP 0-51, -1 = usar cl_video_crf); mapeada para o parâmetro nativo de cada codificador
 
@@ -17906,6 +17960,12 @@ Waiting to open input device
 
 Waiting to open output device
 == Aguardando abertura do dispositivo de saída
+
+Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
+== O preenchimento de paredes é opaco por padrão para que os triângulos do tileset original desapareçam; reduza «Opacidade do preenchimento de paredes» apenas se quiser ver a arte do mapa. As cores e larguras de contorno ficam no cartão «Contornos de ladrilhos».
+
+Wall fill opacity
+== Opacidade do preenchimento de paredes
 
 War Entries
 == Entradas de Guerra

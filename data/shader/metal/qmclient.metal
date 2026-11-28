@@ -158,11 +158,15 @@ static float QmEntityCellDistance(float2 UV, int Packed)
 	return length(max(Q, float2(0.0))) + min(max(Q.x, Q.y), 0.0) - Radius;
 }
 
-static float QmEntityMaterialNoise(int Category, float2 World, float Time)
+static float QmEntityMaterialNoise(int Category, bool Wall, float2 World, float Time)
 {
 	float2 Point = World;
 	float Frequency = 1.0;
-	if(Category == 3)
+	if(Wall)
+	{
+		Frequency = 0.85;
+	}
+	else if(Category == 3)
 	{
 		const float C = 0.70710678;
 		const float S = 0.70710678;
@@ -174,7 +178,7 @@ static float QmEntityMaterialNoise(int Category, float2 World, float Time)
 		Point = float2(World.x * 0.45, World.y * 2.4);
 		Frequency = 1.1;
 	}
-	if(Category == 0)
+	if(!Wall && Category == 0)
 		return 0.5 + 0.5 * sin((World.x + World.y) * 0.09 - Time * 0.9);
 	float2 Scroll = float2(Time * 0.035, -Time * 0.022);
 	float Noise = 0.65 * QmEntityValueNoise(Point * 0.031 * Frequency + Scroll);
@@ -187,10 +191,17 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 	int Packed = int(round(Input.m_Color.r * 255.0)) | (int(round(Input.m_Color.g * 255.0)) << 8);
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
-	bool Reverse = (Packed & 256) != 0;
+	bool Wall = (Packed & 256) != 0;
+	bool Reverse = (Packed & 256) != 0 && !Wall;
 	int Variant = (Packed >> 9) & 127;
 	float Animation = Params[0].z > 0.5 ? Params[0].x : 0.0;
-	float4 Base = Category == 7 ? Params[9 + clamp(Variant, 0, 3)] : Params[2 + Category];
+	float4 Base;
+	if(Wall)
+		Base = Params[13 + clamp(Category, 0, 1)];
+	else if(Category == 7)
+		Base = Params[9 + clamp(Variant, 0, 3)];
+	else
+		Base = Params[2 + Category];
 	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
 	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
 
@@ -230,7 +241,7 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 	float Footprint = max(fwidth(Input.m_WorldPos.x), fwidth(Input.m_WorldPos.y));
 	float NoiseFade = 1.0 - smoothstep(0.85, 1.9, Footprint);
 	float NoiseAmount = clamp(Params[0].w, 0.0, 1.0) * NoiseFade;
-	float Noise = (QmEntityMaterialNoise(Category, Input.m_WorldPos, Animation) - 0.5) * NoiseAmount;
+	float Noise = (QmEntityMaterialNoise(Category, Wall, Input.m_WorldPos, Animation) - 0.5) * NoiseAmount;
 	float Glow = exp(min(Distance, 0.0) / 8.0);
 	float Body = clamp(0.86 + 0.26 * Glow, 0.0, 1.15);
 	float3 Color = clamp(Base.rgb * Gradient * (1.0 + 0.18 * Glow + 0.22 * Noise), float3(0.0), float3(1.0));

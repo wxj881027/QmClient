@@ -129,7 +129,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 		return ui_widget::NumericField(AppearanceCardCtx, GetSettingsNumericFieldState(pId), pId, pOption, Min, Max, Rect, Options);
 	};
 	const char *const aAppearanceIds[] = {
-		"deck:appearance-hud-main", "deck:appearance-hud-ddrace", "deck:appearance-scoreboard", "deck:appearance-chat-settings", "deck:appearance-chat-messages", "deck:appearance-chat-preview", "deck:appearance-name-plate-settings", "deck:appearance-name-plate-preview", "deck:appearance-hook-collision-main", "deck:appearance-hook-collision-preview", "deck:appearance-info-messages", "deck:appearance-laser-enhanced", "deck:appearance-laser-colors", "deck:appearance-laser-preview"};
+		"deck:appearance-hud-main", "deck:appearance-hud-ddrace", "deck:appearance-scoreboard", "deck:appearance-chat-settings", "deck:appearance-chat-messages", "deck:appearance-chat-preview", "deck:appearance-name-plate-settings", "deck:appearance-name-plate-preview", "deck:appearance-hook-collision-main", "deck:appearance-hook-collision-preview", "deck:appearance-info-messages", "deck:appearance-laser-enhanced", "deck:appearance-laser-colors", "deck:appearance-laser-preview", "deck:appearance-entity-render"};
 	std::array<const qm_card_registry::SCardDefault *, std::size(aAppearanceIds)> aAppearanceDefaults{};
 	for(size_t i = 0; i < std::size(aAppearanceIds); ++i)
 	{
@@ -1058,6 +1058,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				int Dummy = g_Config.m_ClDummy != (m_DummyNamePlatePreview ? 1 : 0);
 				GameClient()->m_NamePlates.RenderNamePlatePreview(PreviewArea, Dummy); });
+		}
+		else if(AppearanceTab == APPEARANCE_TAB_ENTITY)
+		{
+			AddCard(14, 0.0f, [=, this](CUIRect ContentRect) mutable {
+				qm_card_catalog::QmCardRenderHook::RenderQmVisualEntityRenderContent(this, ContentRect, LineSize, AppearanceBodySize, RowSpacing, Ctx.m_LabelWidth, RenderOnly);
+			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_HOOK_COLLISION)
 		{

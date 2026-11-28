@@ -35,6 +35,12 @@ namespace
 			Localizable("Wide chat lines cover the game; keep the width to what you actually read."),
 		},
 		{
+			"deck:appearance-entity-render",
+			Localizable("Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors."),
+			Localizable("Set \"Entity render style\" to \"Procedural fill\", then tune \"Gradient strength\", \"Material noise\" and \"Entity motion\"; turn on \"Procedural wall fill\" to cover hookable and unhookable wall textures with the two wall colors."),
+			Localizable("Wall fill is opaque by default so the original tileset triangles disappear; lower \"Wall fill opacity\" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card."),
+		},
+		{
 			"deck:appearance-hook-collision-main",
 			Localizable("Configures the hook range and collision guide lines drawn around your Tee."),
 			Localizable("Enable the guide line, then set its length, style and colors."),

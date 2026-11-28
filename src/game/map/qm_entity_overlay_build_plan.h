@@ -69,11 +69,11 @@ private:
 	std::array<bool, NUM_CATEGORIES> m_aPresent{};
 };
 
-// 样式 1 使用完整程序化材质与动效；样式 2 仅保留底色和描边，方便低配与
-// 竞技场景关闭高频纹理。
+// 样式 1 使用完整程序化材质与动效。轻量档已从用户可见风格中移除，
+// 低配需求由渐变 / 噪点强度与动效等级承担，不再额外维护第二套“轻量”外观。
 inline bool QmEntityRenderStyleUsesProceduralFill(int Style)
 {
-	return std::clamp(Style, 0, 2) != 0;
+	return std::clamp(Style, 0, 1) != 0;
 }
 
 inline bool QmEntityProceduralFillReplacesCategory(int Style, CQmEntityOverlayBuildPlan::ECategory Category)

@@ -387,10 +387,14 @@ protected:
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
+	bool ShouldRenderProceduralWallFill() const;
+	void UpdateWallTilesetVisibility(bool Hide);
+	void RenderProceduralWallFills(const CRenderLayerParams &Params);
 	struct SQmEntityBatchPalette
 	{
 		std::array<ColorRGBA, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aCategories{};
 		std::array<ColorRGBA, 4> m_aDigits{};
+		std::array<ColorRGBA, 2> m_aWalls{};
 	};
 	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed);
 	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
@@ -403,6 +407,8 @@ protected:
 	IGraphics::CTextureHandle m_ProceduralTexture;
 	bool m_ProceduralTextureAttempted = false;
 	bool m_ProceduralGridBuilt = false;
+	bool m_WallTilesetHidden = false;
+	bool m_HasWallTiles = false;
 };
 
 class CRenderLayerEntityGame final : public CRenderLayerEntityBase

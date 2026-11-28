@@ -656,7 +656,7 @@ TEST(QmCardRegistry, EntityLayerBelongsToAppearanceEntityPage)
 	const auto *pCard = qm_card_registry::FindByStableId("qm:entity_overlay");
 	ASSERT_NE(pCard, nullptr);
 	EXPECT_STREQ(pCard->m_pDefaultTab, "appearance-entity");
-	EXPECT_STREQ(pCard->m_pTitle, "Entity layer adjustments");
+	EXPECT_STREQ(pCard->m_pTitle, "Entity layer opacity");
 	const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement("qm:entity_overlay");
 	ASSERT_NE(pPlacement, nullptr);
 	EXPECT_STREQ(pPlacement->m_pDefaultTab, "appearance-entity");
@@ -684,6 +684,24 @@ TEST(QmCardRegistry, TileOutlinesBelongsToAppearanceEntityPage)
 	EXPECT_NE(std::find_if(vAppearanceCards.begin(), vAppearanceCards.end(), [](const char *pStableId) { return std::string(pStableId) == "tclient:tile-outlines"; }), vAppearanceCards.end());
 	EXPECT_TRUE(qm_card_catalog::IsTClientCard("tclient:tile-outlines"));
 	EXPECT_FALSE(qm_card_catalog::IsTClientCard("qm:entity_overlay"));
+}
+
+// 意图：自渲染外观与分层不透明度拆成两张卡，且和墙体轮廓同在外观页「实体层」子页签。
+TEST(QmCardRegistry, EntityRenderCardIsSeparateFromOpacity)
+{
+	const auto *pRender = qm_card_registry::FindByStableId("deck:appearance-entity-render");
+	ASSERT_NE(pRender, nullptr);
+	EXPECT_STREQ(pRender->m_pDefaultTab, "appearance-entity");
+	const auto *pOpacity = qm_card_registry::FindByStableId("qm:entity_overlay");
+	ASSERT_NE(pOpacity, nullptr);
+	EXPECT_STRNE(pRender->m_pStableId, pOpacity->m_pStableId);
+	const auto &vAppearanceCards = qm_card_catalog::CatalogPageStableIds("appearance-entity");
+	const auto HasCard = [&vAppearanceCards](const char *pStableId) {
+		return std::any_of(vAppearanceCards.begin(), vAppearanceCards.end(), [pStableId](const char *pCandidate) { return std::string(pCandidate) == pStableId; });
+	};
+	EXPECT_TRUE(HasCard("deck:appearance-entity-render"));
+	EXPECT_TRUE(HasCard("qm:entity_overlay"));
+	EXPECT_TRUE(HasCard("tclient:tile-outlines"));
 }
 
 // 意图：旧存档把实体层卡留在视觉页或 DDNet 页时，加载迁移必须把它放回

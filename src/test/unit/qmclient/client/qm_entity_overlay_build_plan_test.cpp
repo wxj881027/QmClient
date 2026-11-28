@@ -260,6 +260,19 @@ TEST(QmEntityProcedural, PackedCellBitsRoundTrip)
 	EXPECT_EQ((Packed >> 9) & 0x7Fu, 100u);
 }
 
+TEST(QmEntityProcedural, WallGridTypesStayOutsideEntityCategories)
+{
+	// 墙体复用同一张类型网格，但类型编号必须落在实体分类之外。
+	EXPECT_FALSE(QmEntityGridIsWallType(0));
+	EXPECT_FALSE(QmEntityGridIsWallType((int)CPlan::FREEZE + 1));
+	EXPECT_TRUE(QmEntityGridIsWallType(QM_ENTITY_GRID_WALL_SOLID));
+	EXPECT_TRUE(QmEntityGridIsWallType(QM_ENTITY_GRID_WALL_NOHOOK));
+	EXPECT_EQ(QmEntityWallCategory(QM_ENTITY_GRID_WALL_SOLID), 0);
+	EXPECT_EQ(QmEntityWallCategory(QM_ENTITY_GRID_WALL_NOHOOK), 1);
+	// 墙体色板只有两项，任意其它类型都必须落到可钩色而不是越界。
+	EXPECT_EQ(QmEntityWallCategory((int)CPlan::FINISH + 1), 0);
+}
+
 TEST(QmEntityProcedural, SevenSegmentDigitsCoverEverySegment)
 {
 	EXPECT_EQ(QmEntitySevenSegmentMask(0), 0x3Fu);

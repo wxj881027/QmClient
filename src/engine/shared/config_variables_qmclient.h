@@ -357,9 +357,19 @@ MACRO_CONFIG_COL(QmHitboxColorWeapon, qm_hitbox_color_weapon, 0x002BFF80, CFGFLA
 
 // Entity Overlay / 实体叠加
 MACRO_CONFIG_COL(QmEntityOverlayFreezeColor, qm_entity_overlay_freeze_color, 0xFFFFFFFF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Freeze/deep freeze tile entity tint color")
-MACRO_CONFIG_INT(QmEntityRenderStyle, qm_entity_render_style, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)")
+MACRO_CONFIG_INT(QmEntityRenderStyle, qm_entity_render_style, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Entity layer render style: 0=follow entity skin, 1=procedural fill")
 MACRO_CONFIG_INT(QmEntityMotionLevel, qm_entity_motion_level, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Entity layer motion: 0=off, 1=standard, 2=enhanced")
 MACRO_CONFIG_INT(QmEntityMapColor, qm_entity_map_color, 60, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural entity fill inherits map entity main color (0-100)")
+MACRO_CONFIG_INT(QmEntityGradient, qm_entity_gradient, 60, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural entity fill gradient strength (0-100)")
+MACRO_CONFIG_INT(QmEntityNoise, qm_entity_noise, 45, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural entity fill material noise strength (0-100)")
+MACRO_CONFIG_INT(QmEntityRoundedCorners, qm_entity_rounded_corners, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Round the outer corners of procedural entity and wall fills")
+MACRO_CONFIG_INT(QmEntityCheckpointLink, qm_entity_checkpoint_link, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tint procedural checkpoint numbers by current checkpoint state")
+MACRO_CONFIG_INT(QmEntityWallFill, qm_entity_wall_fill, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Replace hookable and unhookable wall textures with procedural fills")
+MACRO_CONFIG_INT(QmEntityWallAlpha, qm_entity_wall_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural wall fill opacity (0-100)")
+// 颜色配置使用 HSL 打包（与既有 qm_entity_overlay_freeze_color 一致），
+// 默认值分别对应偏冷的石板灰与偏暖的棕灰，避免墙体抢走实体层的语义色。
+MACRO_CONFIG_COL(QmEntityWallColorSolid, qm_entity_wall_color_solid, 0x944C4DFF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural hookable wall fill color")
+MACRO_CONFIG_COL(QmEntityWallColorNoHook, qm_entity_wall_color_nohook, 0x1C2A43FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural unhookable wall fill color")
 MACRO_CONFIG_INT(QmEntityOverlayDeathAlpha, qm_entity_overlay_death_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Death Tile Entity Alpha (0-100)")
 MACRO_CONFIG_INT(QmEntityOverlayFreezeAlpha, qm_entity_overlay_freeze_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Freeze Tile Entity Alpha (0-100)")
 MACRO_CONFIG_INT(QmEntityOverlayUnfreezeAlpha, qm_entity_overlay_unfreeze_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Entity Alpha for Unfreeze Tiles (0-100)")

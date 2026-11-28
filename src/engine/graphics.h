@@ -537,6 +537,8 @@ public:
 		vec4 m_aCategoryColors[7]{};
 		// 数字透明/已触发/下一检查点/未来检查点 4 种颜色。
 		vec4 m_aDigitColors[4]{};
+		// 程序化墙体填充色：0 = 可钩，1 = 不可钩。
+		vec4 m_aWallColors[2]{};
 	};
 
 	class CRenderTargetHandle

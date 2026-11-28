@@ -139,8 +139,8 @@
   </div>
   <div class="card">
     <div class="swatch" style="background:linear-gradient(90deg,#94a3b8,#cbd5e1)"></div>
-    <strong>不做</strong>
-    <p style="margin:6px 0 0;font-size:13.5px">Solid / Nohook 复用既有轮廓，并补圆角与内部填充；不替换 tileset 贴图。Through 系列不可见本身是玩法信息。</p>
+    <strong>可选</strong>
+    <p style="margin:6px 0 0;font-size:13.5px">Solid / Nohook 复用既有轮廓，并可选程序化填充覆盖 tileset；关闭填充即恢复原贴图。Through 系列不可见本身是玩法信息。</p>
   </div>
   <div class="card">
     <div class="swatch" style="background:linear-gradient(90deg,#2f9e63,#c9a227)"></div>
@@ -172,7 +172,7 @@
   </tbody>
 </table>
 
-<blockquote>术语约定：本文说"实体层"指 <code>CRenderLayerEntity*</code> 这一族渲染对象，视觉上叠在地图美术之上、飘在背景之下；说"墙体"指 Solid / Nohook，其观感由地图 tileset 与实体皮肤共同决定，不属于本节讨论范围。</blockquote>
+<blockquote>术语约定：本文说"实体层"指 <code>CRenderLayerEntity*</code> 这一族渲染对象，视觉上叠在地图美术之上、飘在背景之下；说"墙体"指 Solid / Nohook，默认由地图 tileset 决定，开启程序化墙体填充后改由实体层同一套材质参数绘制。</blockquote>
 
 <h2 id="s2">2. 现状架构</h2>
 
@@ -326,7 +326,7 @@
     <tr><td>Unfreeze / LUNFREEZE / DeepUnfreeze</td><td><span style="color:var(--ok)">是，第一批</span></td><td>与 Freeze 必须成对设计，否则边界处冷暖对比失衡</td></tr>
     <tr><td>Death</td><td><span style="color:var(--ok)">是，第一批</span></td><td>危险提示的主要载体，需要随距离变化的强度</td></tr>
     <tr><td>Start / Finish</td><td><span style="color:var(--ok)">是，第一批</span></td><td>高速通过时需要一眼读到判定线；贴图在运动中糊成一团</td></tr>
-    <tr><td>Solid / Nohook</td><td><span style="color:var(--warn)">只复用轮廓</span></td><td>不替换 tileset 贴图（那是地图美术本体），但轮廓已由 <code>qm_outline_solid / _nohook</code> 提供；本方案只把它的线宽/颜色纳入统一风格，不新增另一套墙体绘制</td></tr>
+    <tr><td>Solid / Nohook</td><td><span style="color:var(--warn)">轮廓 + 可选填充</span></td><td>轮廓由 <code>qm_outline_solid / _nohook</code> 提供；<code>qm_entity_wall_fill</code> 打开时用程序化材质覆盖 tileset，关闭即恢复原贴图。填充色、透明度、圆角与噪点复用实体层同一套参数</td></tr>
     <tr><td>Through / ThroughCut / ThroughAll / ThroughDir</td><td><span style="color:var(--danger)">否</span></td><td>原版刻意不可见。可见化等于给出可穿行位置信息，属于玩法信息优势</td></tr>
     <tr><td>Tele / Speedup / Switch / Tune</td><td><span style="color:var(--warn)">二期，仅编号</span></td><td>只做数字与延迟的矢量表达，底色仍走皮肤；它们的开关状态是服务端同步的，动效必须跟状态而非动画循环</td></tr>
     <tr><td>计时检查点 1–25</td><td><span style="color:var(--warn)">二期</span></td><td>编号在 tile 索引里，可直接映射；但"是否已过"只有传送检查点的最高编号可用，不能逐点精确</td></tr>
@@ -773,7 +773,12 @@
 <table>
   <thead><tr><th>配置</th><th>类型 / 范围</th><th>默认</th><th>说明</th></tr></thead>
   <tbody>
-    <tr><td><code>qm_entity_render_style</code></td><td>int 0–2</td><td>0</td><td>0 = 跟随实体皮肤，1 = 程序化，2 = 程序化（轻量，仅底色 + 描边）</td></tr>
+    <tr><td><code>qm_entity_render_style</code></td><td>int 0–1</td><td>0</td><td>0 = 跟随实体皮肤，1 = 程序化</td></tr>
+    <tr><td><code>qm_entity_gradient</code> / <code>qm_entity_noise</code></td><td>int 0–100</td><td>60 / 45</td><td>内部渐变与材质噪点强度</td></tr>
+    <tr><td><code>qm_entity_rounded_corners</code></td><td>int 0–1</td><td>1</td><td>区域外角圆角；关闭后退回方角</td></tr>
+    <tr><td><code>qm_entity_checkpoint_link</code></td><td>int 0–1</td><td>1</td><td>检查点编号随当前状态着色</td></tr>
+    <tr><td><code>qm_entity_wall_fill</code> / <code>qm_entity_wall_alpha</code></td><td>int 0–1 / 0–100</td><td>1 / 100</td><td>程序化墙体填充总开关与不透明度；透明度为 0 时保留原贴图</td></tr>
+    <tr><td><code>qm_entity_wall_color_solid</code> / <code>_nohook</code></td><td>color</td><td>石板灰 / 棕灰</td><td>可钩与不可钩墙体的内部填充色</td></tr>
     <tr><td><code>qm_entity_motion_level</code></td><td>int 0–2</td><td>1</td><td>0 = 关闭循环动效，1 = 标准，2 = 强化（仅供录制/展示）</td></tr>
     <tr><td><code>qm_entity_overlay_*_alpha</code></td><td>沿用</td><td>100</td><td>不变，乘在最终 alpha 上</td></tr>
     <tr><td><code>qm_outline_*</code></td><td>沿用</td><td>现有值</td><td>线宽与颜色继续由轮廓自己的配置决定，填充只读取它，不复制一套</td></tr>
