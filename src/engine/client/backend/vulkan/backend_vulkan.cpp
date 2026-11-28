@@ -7914,6 +7914,13 @@ public:
 	template<typename TStreamMemName, typename TInstanceTypeName, size_t InstanceTypeCount, size_t BufferCreateCount, bool UsesCurrentCountOffset>
 	[[nodiscard]] bool CreateStreamBuffer(size_t RenderThreadIndex, TStreamMemName *&pBufferMem, TNewMemFunc &&NewMemFunc, SStreamMemory<TStreamMemName> &StreamUniformBuffer, VkBufferUsageFlagBits Usage, VkBuffer &NewBuffer, SDeviceMemoryBlock &NewBufferMem, size_t &BufferOffset, const void *pData, size_t DataSize)
 	{
+		constexpr VkDeviceSize NewBufferSingleSize = sizeof(TInstanceTypeName) * InstanceTypeCount;
+		if(DataSize > NewBufferSingleSize)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
+			return false;
+		}
+
 		VkBuffer Buffer = VK_NULL_HANDLE;
 		SDeviceMemoryBlock BufferMem;
 		size_t Offset = 0;
@@ -7945,7 +7952,6 @@ public:
 			// create memory
 			VkBuffer StreamBuffer;
 			SDeviceMemoryBlock StreamBufferMemory;
-			const VkDeviceSize NewBufferSingleSize = sizeof(TInstanceTypeName) * InstanceTypeCount;
 			const VkDeviceSize NewBufferSize = NewBufferSingleSize * BufferCreateCount;
 			if(!CreateBuffer(NewBufferSize, MEMORY_BLOCK_USAGE_STREAM, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, StreamBuffer, StreamBufferMemory))
 				return false;
@@ -7991,9 +7997,9 @@ public:
 		}
 
 		// Offset here is the offset in the buffer
-		if(BufferMem.m_Size - Offset < DataSize)
+		if(Offset > BufferMem.m_Size || BufferMem.m_Size - Offset < DataSize)
 		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Stream buffers are limited to CCommandBuffer::MAX_VERTICES. Exceeding it is a bug in the high level code.");
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
 			return false;
 		}
 

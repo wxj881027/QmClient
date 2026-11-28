@@ -296,6 +296,41 @@ TEST_F(CGraphicsFrontendTest, UnloadingOneMissingSpriteKeepsTheOtherSpriteOnTheB
 	EXPECT_EQ(pRender->m_State.m_Texture, Second.Id());
 }
 
+TEST_F(CGraphicsFrontendTest, OversizedProceduralEntityBatchPreservesQuadOrderAcrossCommands)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / 4;
+	constexpr int TotalQuads = MaxQuads + 17;
+	std::vector<GL_SVertex> vVertices(TotalQuads * 4);
+	for(size_t Index = 0; Index < vVertices.size(); ++Index)
+		vVertices[Index].m_Pos.x = static_cast<float>(Index);
+	IGraphics::SProceduralEntityBatchParams Params{};
+	Params.m_Params0.x = 42.0f;
+	m_pGraphics->RenderProceduralEntityBatch(Params, vVertices.data(), TotalQuads);
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	size_t SeenVertices = 0;
+	int SeenCommands = 0;
+	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand != nullptr; pCommand = pCommand->m_pNext)
+	{
+		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH)
+			continue;
+		const auto *pBatch = static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pCommand);
+		ASSERT_GT(pBatch->m_PrimCount, 0u);
+		ASSERT_LE(pBatch->m_PrimCount, static_cast<unsigned>(MaxQuads));
+		const size_t VertexCount = static_cast<size_t>(pBatch->m_PrimCount) * 4;
+		ASSERT_LE(SeenVertices + VertexCount, vVertices.size());
+		EXPECT_FLOAT_EQ(pBatch->m_Params.m_Params0.x, Params.m_Params0.x);
+		for(size_t Index = 0; Index < VertexCount; ++Index)
+			ASSERT_FLOAT_EQ(pBatch->m_pVertices[Index].m_Pos.x, vVertices[SeenVertices + Index].m_Pos.x);
+		SeenVertices += VertexCount;
+		++SeenCommands;
+	}
+	EXPECT_EQ(SeenCommands, 2);
+	EXPECT_EQ(SeenVertices, vVertices.size());
+}
+
 TEST_F(CGraphicsFrontendTest, MovedTextureWithUnrepresentableWidthIsRejected)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

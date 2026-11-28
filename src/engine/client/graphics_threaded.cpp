@@ -3220,19 +3220,27 @@ void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProcedura
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	Cmd.m_State.m_Texture = -1;
 	Cmd.m_Params = Params;
-	Cmd.m_PrimCount = (unsigned)NumQuads;
-
-	const size_t VertexCount = (size_t)NumQuads * 4;
-	if(VertexCount > std::numeric_limits<size_t>::max() / sizeof(GL_SVertex))
+	constexpr int VerticesPerQuad = 4;
+	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / VerticesPerQuad;
+	constexpr size_t BytesPerQuad = VerticesPerQuad * sizeof(GL_SVertex);
+	static_assert(MaxQuads * BytesPerQuad <= CMD_BUFFER_DATA_BUFFER_SIZE);
+	if(static_cast<size_t>(NumQuads) > std::numeric_limits<size_t>::max() / BytesPerQuad)
 		return;
-	const size_t VertexDataSize = VertexCount * sizeof(GL_SVertex);
-	Cmd.m_pVertices = (CCommandBuffer::SVertex *)AllocCommandBufferData(VertexDataSize);
-	AddCmd(Cmd, [&] {
-		Cmd.m_pVertices = (CCommandBuffer::SVertex *)m_pCommandBuffer->AllocData(VertexDataSize);
-		return Cmd.m_pVertices != nullptr;
-	});
-	mem_copy(Cmd.m_pVertices, pVertices, VertexDataSize);
-	m_pCommandBuffer->AddRenderCalls(1);
+
+	for(int FirstQuad = 0; FirstQuad < NumQuads;)
+	{
+		const int BatchQuads = std::min(MaxQuads, NumQuads - FirstQuad);
+		const size_t VertexDataSize = BatchQuads * BytesPerQuad;
+		Cmd.m_PrimCount = static_cast<unsigned>(BatchQuads);
+		Cmd.m_pVertices = static_cast<CCommandBuffer::SVertex *>(AllocCommandBufferData(VertexDataSize));
+		AddCmd(Cmd, [&] {
+			Cmd.m_pVertices = static_cast<CCommandBuffer::SVertex *>(m_pCommandBuffer->AllocData(VertexDataSize));
+			return Cmd.m_pVertices != nullptr;
+		});
+		mem_copy(Cmd.m_pVertices, pVertices + static_cast<size_t>(FirstQuad) * VerticesPerQuad, VertexDataSize);
+		m_pCommandBuffer->AddRenderCalls(1);
+		FirstQuad += BatchQuads;
+	}
 }
 
 bool CGraphics_Threaded::IsQuadContainerIndexValid(int ContainerIndex) const
