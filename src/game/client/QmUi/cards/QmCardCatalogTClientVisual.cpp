@@ -378,6 +378,10 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	const float RowSpacing = Metrics.m_LineSpacing;
 	const float BodySize = Metrics.m_BodySize;
 	CUIRect Row;
+	if(Flow.Control("outline-enabled", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+	{
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, LineSize, 0.0f, BodySize);
+	}
 	if(Flow.Control("outline-entities", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 	{
 		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, LineSize, 0.0f, BodySize);
@@ -439,22 +443,17 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 		}
 		Flow.EndReveal();
 	};
-	// 细调参数收进“个性调整”折叠行：它是配置层，不能和上面的功能开关长得一样。
-	float SectionReveal = 0.0f;
-	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:tile-outlines", Metrics, &SectionReveal, Ctx.m_ReadOnly))
-	{
-		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-		// 每个图块种类一行、各自开关/宽度/颜色：可钩与不可钩墙体分开，冻结与深度冻结、
-		// 解冻与深度解冻也分开，不用再靠“某类型 · 深度颜色”这种隐藏子项。
-		OutlineType(0, "solid", Localize("Hookable tiles"), g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid, DefaultConfig::QmOutlineColorSolid);
-		OutlineType(1, "nohook", Localize("Unhookable tiles"), g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook, DefaultConfig::QmOutlineColorNoHook);
-		OutlineType(2, "freeze", Localize("Freeze"), g_Config.m_QmOutlineFreeze, g_Config.m_QmOutlineWidthFreeze, g_Config.m_QmOutlineColorFreeze, DefaultConfig::QmOutlineColorFreeze);
-		OutlineType(3, "deep-freeze", Localize("Deep freeze"), g_Config.m_QmOutlineDeepFreeze, g_Config.m_QmOutlineWidthDeepFreeze, g_Config.m_QmOutlineColorDeepFreeze, DefaultConfig::QmOutlineColorDeepFreeze);
-		OutlineType(4, "unfreeze", Localize("Unfreeze"), g_Config.m_QmOutlineUnfreeze, g_Config.m_QmOutlineWidthUnfreeze, g_Config.m_QmOutlineColorUnfreeze, DefaultConfig::QmOutlineColorUnfreeze);
-		OutlineType(5, "deep-unfreeze", Localize("Deep unfreeze"), g_Config.m_QmOutlineDeepUnfreeze, g_Config.m_QmOutlineWidthDeepUnfreeze, g_Config.m_QmOutlineColorDeepUnfreeze, DefaultConfig::QmOutlineColorDeepUnfreeze);
-		OutlineType(6, "kill", Localize("Kill"), g_Config.m_QmOutlineKill, g_Config.m_QmOutlineWidthKill, g_Config.m_QmOutlineColorKill, DefaultConfig::QmOutlineColorKill);
-		OutlineType(7, "tele", Localize("Tele"), g_Config.m_QmOutlineTele, g_Config.m_QmOutlineWidthTele, g_Config.m_QmOutlineColorTele, DefaultConfig::QmOutlineColorTele);
-	}
+	// 每个图块种类一行、各自开关/宽度/颜色：可钩与不可钩墙体分开，冻结与深度冻结、
+	// 解冻与深度解冻也分开，不用再靠“某类型 · 深度颜色”这种隐藏子项。
+	// 类型开关是这张卡的主功能，必须直接可见，不能再收进“个性调整”折叠行。
+	OutlineType(0, "solid", Localize("Hookable tiles"), g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid, DefaultConfig::QmOutlineColorSolid);
+	OutlineType(1, "nohook", Localize("Unhookable tiles"), g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook, DefaultConfig::QmOutlineColorNoHook);
+	OutlineType(2, "freeze", Localize("Freeze"), g_Config.m_QmOutlineFreeze, g_Config.m_QmOutlineWidthFreeze, g_Config.m_QmOutlineColorFreeze, DefaultConfig::QmOutlineColorFreeze);
+	OutlineType(3, "deep-freeze", Localize("Deep freeze"), g_Config.m_QmOutlineDeepFreeze, g_Config.m_QmOutlineWidthDeepFreeze, g_Config.m_QmOutlineColorDeepFreeze, DefaultConfig::QmOutlineColorDeepFreeze);
+	OutlineType(4, "unfreeze", Localize("Unfreeze"), g_Config.m_QmOutlineUnfreeze, g_Config.m_QmOutlineWidthUnfreeze, g_Config.m_QmOutlineColorUnfreeze, DefaultConfig::QmOutlineColorUnfreeze);
+	OutlineType(5, "deep-unfreeze", Localize("Deep unfreeze"), g_Config.m_QmOutlineDeepUnfreeze, g_Config.m_QmOutlineWidthDeepUnfreeze, g_Config.m_QmOutlineColorDeepUnfreeze, DefaultConfig::QmOutlineColorDeepUnfreeze);
+	OutlineType(6, "kill", Localize("Kill"), g_Config.m_QmOutlineKill, g_Config.m_QmOutlineWidthKill, g_Config.m_QmOutlineColorKill, DefaultConfig::QmOutlineColorKill);
+	OutlineType(7, "tele", Localize("Tele"), g_Config.m_QmOutlineTele, g_Config.m_QmOutlineWidthTele, g_Config.m_QmOutlineColorTele, DefaultConfig::QmOutlineColorTele);
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;
