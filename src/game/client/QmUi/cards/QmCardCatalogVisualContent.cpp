@@ -90,7 +90,43 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	static int s_QmEntityOverlayTeleAlphaInputId;
 	static int s_QmEntityOverlayTeleCheckpointAlphaInputId;
 	static int s_QmEntityOverlaySwitchAlphaInputId;
+	static CUi::SDropDownState s_QmEntityRenderStyleDropDownState;
+	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
+	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
+	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
 	static int s_ClOverlayEntitiesInputId;
+	s_QmEntityRenderStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityRenderStyleDropDownScrollRegion;
+	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
+	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
+	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(StyleRow, CurrentSettingsContentMetrics(), &StyleLabelColumn, &StyleControlColumn);
+		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
+		const char *apStyleNames[] = {
+			Localize("Follow entity skin"),
+			Localize("Procedural fill"),
+			Localize("Procedural fill (light)"),
+		};
+		const int Style = std::clamp(g_Config.m_QmEntityRenderStyle, 0, (int)std::size(apStyleNames) - 1);
+		const int NewStyle = DoSettingsDropDown(&StyleControlColumn, Style, apStyleNames, (int)std::size(apStyleNames), s_QmEntityRenderStyleDropDownState, {}, &g_Config.m_QmEntityRenderStyle, nullptr, &StyleRow);
+		if(CanCommit && NewStyle != Style)
+			g_Config.m_QmEntityRenderStyle = NewStyle;
+	}
+	CUIRect MotionRow, MotionLabelColumn, MotionControlColumn;
+	if(Flow.Control("entity-motion-level", LineHeight, MotionRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(MotionRow, CurrentSettingsContentMetrics(), &MotionLabelColumn, &MotionControlColumn);
+		Ui()->DoLabel(&MotionLabelColumn, Localize("Entity motion"), BodySize, TEXTALIGN_ML);
+		const char *apMotionNames[] = {
+			Localize("Off"),
+			Localize("Standard"),
+			Localize("Enhanced"),
+		};
+		const int Motion = std::clamp(g_Config.m_QmEntityMotionLevel, 0, (int)std::size(apMotionNames) - 1);
+		const int NewMotion = DoSettingsDropDown(&MotionControlColumn, Motion, apMotionNames, (int)std::size(apMotionNames), s_QmEntityMotionLevelDropDownState, {}, &g_Config.m_QmEntityMotionLevel, nullptr, &MotionRow);
+		if(CanCommit && NewMotion != Motion)
+			g_Config.m_QmEntityMotionLevel = NewMotion;
+	}
 	// 显示实体层和原来的叠层不透明度共用配置，合并后只保留一个控件。
 	RenderSlider(&s_ClOverlayEntitiesInputId, &g_Config.m_ClOverlayEntities, "m_ClOverlayEntities", Localize("Overlay entities"));
 	CUIRect Row;

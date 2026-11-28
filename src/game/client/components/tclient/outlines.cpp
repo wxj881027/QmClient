@@ -6,10 +6,11 @@
 #include <engine/shared/config.h>
 
 #include <game/client/animstate.h>
-#include <game/client/components/tclient/qm_outline_neighbors.h>
 #include <game/client/components/tclient/qm_outline_viewport.h>
 #include <game/client/gameclient.h>
 #include <game/client/render.h>
+#include <game/map/qm_entity_neighbors.h>
+#include <game/map/qm_entity_overlay_build_plan.h>
 #include <game/mapitems.h>
 
 #include <array>
@@ -132,6 +133,19 @@ public:
 static constexpr COutLineLayer OUTLINE_LAYERS[] = {{OutlineLayer::TELE}, {OutlineLayer::GAME}, {OutlineLayer::FRONT}};
 static constexpr size_t MAX_OUTLINE_MAP_TILES = 4096 * 4096;
 
+static CQmEntityOverlayBuildPlan::ECategory QmOutlineCategory(int Type)
+{
+	switch(Type)
+	{
+	case OUTLINE_FREEZE: return CQmEntityOverlayBuildPlan::FREEZE;
+	case OUTLINE_DEEPUNFREEZE: return CQmEntityOverlayBuildPlan::DEEP_UNFREEZE;
+	case OUTLINE_DEEPFREEZE: return CQmEntityOverlayBuildPlan::DEEP_FREEZE;
+	case OUTLINE_UNFREEZE: return CQmEntityOverlayBuildPlan::UNFREEZE;
+	case OUTLINE_KILL: return CQmEntityOverlayBuildPlan::DEATH;
+	default: return CQmEntityOverlayBuildPlan::NUM_CATEGORIES;
+	}
+}
+
 void COutlines::OnMapLoad()
 {
 	QmPrepareOutlineMapCache(m_MapDataSize, m_vMapData, [&] {
@@ -195,7 +209,7 @@ void COutlines::OnRender()
 	auto GetTile = [&](int x, int y) {
 		x = std::clamp(x, 0, m_MapDataSize.x - 1);
 		y = std::clamp(y, 0, m_MapDataSize.y - 1);
-		// 必须掩掉高位：邻接缓存把 8 邻域位写在 tile 高位（见 qm_outline_neighbors.h），
+		// 必须掩掉高位：邻接缓存把 8 邻域位写在 tile 高位（见 qm_entity_neighbors.h），
 		// 不掩码会让 `GetTile(...) >= Type` 的邻域比较被缓存位污染。
 		return m_vMapData[y * m_MapDataSize.x + x] & 15;
 	};
@@ -249,6 +263,9 @@ void COutlines::OnRender()
 				}
 				continue;
 			}
+			// 程序化样式由实体层自己画区域描边，这里跳过同类轮廓避免双线。
+			if(QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)))
+				continue;
 			const COutlineConfig &Config = aConfigs[Type];
 			const ColorRGBA &OutlineColor = aColors[Type];
 			if(!Config.m_Enable || Config.m_Width <= 0 || OutlineColor.a <= 0.0f)

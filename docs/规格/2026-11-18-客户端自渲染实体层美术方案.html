@@ -640,7 +640,7 @@
 <h2 id="s5">5. 技术契约</h2>
 
 <h3>5.1 单格的四边掩码</h3>
-<p>外观的"连续外轮廓"不靠合并几何，而靠每格的 8 邻域判断：只有当某个方向没有同类相邻格时，才在那个方向画描边。<strong>这套判断在 2.2 的实现里已经存在</strong>——<code>qm_outline_neighbors.h</code> 把邻域位懒缓存进类型网格的高位；P0 直接复用，P2 若走着色器路径再把它改写成顶点属性。</p>
+<p>外观的"连续外轮廓"不靠合并几何，而靠每格的 8 邻域判断：只有当某个方向没有同类相邻格时，才在那个方向画描边。<strong>这套判断在 2.2 的实现里已经存在</strong>——<code>qm_entity_neighbors.h</code> 把邻域位懒缓存进类型网格的高位；P0 直接复用，P2 若走着色器路径再把它改写成顶点属性。</p>
 <p>两种承载方式的取舍：复用缓存 → 每帧逐格判断，零新缓冲；写进顶点属性 → 每帧零判断，但要么新开顶点布局，要么重建整层缓冲。以当前可见格数量（1080p 约 2&nbsp;000 格、4K 约 8&nbsp;000 格）计，前者足够，后者属于 P2 的优化空间。</p>
 
 <figure>
@@ -855,7 +855,7 @@
     <tr><td>着色器源与构建</td><td><code>data/shader/</code>、<code>data/shader/metal/qmclient.metal</code>、<code>cmake/BuildVulkanShaders.cmake</code></td></tr>
     <tr><td>碰撞描边（既有近似功能）</td><td><code>src/game/client/components/qmclient/collision_hitbox.cpp</code></td></tr>
     <tr><td>TClient 墙体轮廓（P0 复用对象）</td><td><code>src/game/client/components/tclient/outlines.cpp</code></td></tr>
-    <tr><td>轮廓邻域缓存</td><td><code>src/game/client/components/tclient/qm_outline_neighbors.h</code></td></tr>
+    <tr><td>轮廓邻域缓存</td><td><code>src/game/map/qm_entity_neighbors.h</code></td></tr>
     <tr><td>轮廓配置项</td><td><code>src/engine/shared/config_variables_tclient.h</code>（<code>qm_outline_*</code>）</td></tr>
     <tr><td>轮廓设置卡片</td><td><code>src/game/client/QmUi/cards/QmCardCatalogTClientVisual.cpp</code></td></tr>
   </tbody>

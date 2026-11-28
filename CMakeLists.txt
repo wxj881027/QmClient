@@ -4213,7 +4213,6 @@ if(CLIENT)
     components/tclient/trails.h
     components/tclient/warlist.cpp
     components/tclient/warlist.h
-    components/tclient/qm_outline_neighbors.h
     components/theme_scan.h
     components/tooltips.cpp
     components/tooltips.h
@@ -4407,7 +4406,9 @@ if(CLIENT)
     map_load_task.h
     map_renderer.cpp
     map_renderer.h
+    qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
+    qm_entity_procedural.h
     render_component.cpp
     render_component.h
     render_interfaces.h

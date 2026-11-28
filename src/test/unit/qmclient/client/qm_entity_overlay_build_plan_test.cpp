@@ -1,4 +1,5 @@
 #include <game/map/qm_entity_overlay_build_plan.h>
+#include <game/map/qm_entity_procedural.h>
 
 #include <gtest/gtest.h>
 
@@ -66,4 +67,110 @@ TEST(QmEntityOverlayBuildPlan, FreezeCategoriesDoNotScheduleDeathOrOrdinaryTiles
 	for(const int Index : {TILE_DEATH, TILE_FREEZE, TILE_SWITCHTIMEDOPEN, TILE_LUNFREEZE})
 		Plan.Record(Index, false);
 	EXPECT_EQ(ScheduledCategories(Plan), (std::vector<CPlan::ECategory>{CPlan::FREEZE, CPlan::UNFREEZE}));
+}
+
+TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
+{
+	for(const int Style : {0, 1, 2})
+	{
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::DEATH), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::FREEZE), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::UNFREEZE), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::DEEP_FREEZE), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::DEEP_UNFREEZE), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::START), Style != 0);
+		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::FINISH), Style != 0);
+	}
+	EXPECT_TRUE(QmEntityProceduralFillReplacesCategory(99, CPlan::FREEZE));
+}
+
+TEST(QmEntityOverlayBuildPlan, ProceduralFillColorUsesSpecifiedTintAndComposedOpacity)
+{
+	const auto Death = QmEntityProceduralFillColor(1, CPlan::DEATH, 100, 100);
+	EXPECT_NEAR(Death.r, 0xD6 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Death.g, 0x45 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Death.b, 0x45 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Death.a, 0.16f, 0.0001f);
+
+	const auto Freeze = QmEntityProceduralFillColor(2, CPlan::FREEZE, 50, 40);
+	EXPECT_NEAR(Freeze.r, 0x5A / 255.0f, 0.0001f);
+	EXPECT_NEAR(Freeze.g, 0xA9 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Freeze.b, 0xE6 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Freeze.a, 0.22f * 0.5f * 0.4f, 0.0001f);
+
+	EXPECT_EQ(QmEntityProceduralFillColor(1, CPlan::NUM_CATEGORIES, 100, 100).a, 0.0f);
+	EXPECT_EQ(QmEntityProceduralFillColor(0, CPlan::FREEZE, 100, 100).a, 0.0f);
+	EXPECT_EQ(QmEntityProceduralFillColor(1, CPlan::FREEZE, -50, 500).a, 0.0f);
+	EXPECT_NEAR(QmEntityProceduralFillColor(1, CPlan::FREEZE, 500, 500).a, 0.22f, 0.0001f);
+}
+
+TEST(QmEntityOverlayBuildPlan, StartAndFinishUseTheirOwnProceduralCategories)
+{
+	CPlan Plan;
+	Plan.Record(TILE_START);
+	Plan.Record(TILE_FINISH);
+	EXPECT_EQ(ScheduledCategories(Plan), (std::vector<CPlan::ECategory>{CPlan::START, CPlan::FINISH}));
+
+	const auto Start = QmEntityProceduralFillColor(1, CPlan::START, 100, 100);
+	EXPECT_NEAR(Start.r, 0x2F / 255.0f, 0.0001f);
+	EXPECT_NEAR(Start.g, 0x9E / 255.0f, 0.0001f);
+	EXPECT_NEAR(Start.b, 0x63 / 255.0f, 0.0001f);
+	EXPECT_NEAR(Start.a, 0.20f, 0.0001f);
+}
+
+TEST(QmEntityProcedural, RoundedCornersOnlyApplyToRegionOuterCorners)
+{
+	EXPECT_EQ(QmEntityRoundedCornerMask(0), QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT | QM_ENTITY_CORNER_BOTTOM_LEFT);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT), 0);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_TOP), QM_ENTITY_CORNER_BOTTOM_RIGHT);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT), 0);
+}
+
+TEST(QmEntityProcedural, ConcaveFilletNeedsExactlyOneEmptyCornerQuadrant)
+{
+	auto Grid = [](bool NW, bool NE, bool SE, bool SW) {
+		return [=](int X, int Y) {
+			if(X == 0 && Y == 0)
+				return NW;
+			if(X == 1 && Y == 0)
+				return NE;
+			if(X == 1 && Y == 1)
+				return SE;
+			if(X == 0 && Y == 1)
+				return SW;
+			return false;
+		};
+	};
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(false, true, true, true)), QM_ENTITY_CORNER_TOP_LEFT);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(true, false, true, true)), QM_ENTITY_CORNER_TOP_RIGHT);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(true, true, false, true)), QM_ENTITY_CORNER_BOTTOM_RIGHT);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(true, true, true, false)), QM_ENTITY_CORNER_BOTTOM_LEFT);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(true, true, true, true)), 0u);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(false, false, true, true)), 0u);
+	EXPECT_EQ(QmEntityConcaveEmptyQuadrant(1, 1, Grid(false, false, false, true)), 0u);
+}
+
+TEST(QmEntityProcedural, MotionLevelAndDeathDistanceControlBrightness)
+{
+	const auto Still = QmResolveEntityMotion(1, 0, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_EQ(Still.m_Brightness, 1.0f);
+	EXPECT_EQ(Still.m_ScrollX, 0.0f);
+
+	const auto Standard = QmResolveEntityMotion(1, 1, CPlan::FREEZE, 1.0f, 0.0f);
+	const auto Enhanced = QmResolveEntityMotion(1, 2, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_GT(Enhanced.m_ScrollX, Standard.m_ScrollX);
+
+	// 轻量样式只保留底色和描边，纹理与动效都必须关闭。
+	const auto Light = QmResolveEntityMotion(2, 2, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_EQ(Light.m_Brightness, 1.0f);
+	EXPECT_EQ(Light.m_ScrollX, 0.0f);
+	EXPECT_EQ(Light.m_ScrollY, 0.0f);
+
+	const auto FarDeath = QmResolveEntityMotion(1, 1, CPlan::DEATH, 0.4f, 10.0f);
+	const auto NearDeath = QmResolveEntityMotion(1, 1, CPlan::DEATH, 0.4f, 0.0f);
+	EXPECT_GT(std::abs(NearDeath.m_Brightness - 1.0f), std::abs(FarDeath.m_Brightness - 1.0f));
+
+	const auto FreezePulse = QmResolveEntityMotion(1, 2, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_EQ(QmEntityFillBrightness(CPlan::FREEZE, FreezePulse), FreezePulse.m_Brightness);
+	EXPECT_EQ(QmEntityFillBrightness(CPlan::DEATH, NearDeath), 1.0f);
 }

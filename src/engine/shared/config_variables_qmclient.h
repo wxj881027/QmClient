@@ -357,6 +357,8 @@ MACRO_CONFIG_COL(QmHitboxColorWeapon, qm_hitbox_color_weapon, 0x002BFF80, CFGFLA
 
 // Entity Overlay / 实体叠加
 MACRO_CONFIG_COL(QmEntityOverlayFreezeColor, qm_entity_overlay_freeze_color, 0xFFFFFFFF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Freeze/deep freeze tile entity tint color")
+MACRO_CONFIG_INT(QmEntityRenderStyle, qm_entity_render_style, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Entity layer render style: 0=follow entity skin, 1=procedural fill, 2=procedural fill (light)")
+MACRO_CONFIG_INT(QmEntityMotionLevel, qm_entity_motion_level, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Entity layer motion: 0=off, 1=standard, 2=enhanced")
 MACRO_CONFIG_INT(QmEntityOverlayDeathAlpha, qm_entity_overlay_death_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Death Tile Entity Alpha (0-100)")
 MACRO_CONFIG_INT(QmEntityOverlayFreezeAlpha, qm_entity_overlay_freeze_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Freeze Tile Entity Alpha (0-100)")
 MACRO_CONFIG_INT(QmEntityOverlayUnfreezeAlpha, qm_entity_overlay_unfreeze_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override Entity Alpha for Unfreeze Tiles (0-100)")

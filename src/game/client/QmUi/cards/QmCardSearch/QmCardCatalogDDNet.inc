@@ -48,6 +48,14 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
+		{Localizable("Entity render style"), nullptr, "实体渲染样式"},
+		{Localizable("Follow entity skin"), nullptr, "跟随实体皮肤"},
+		{Localizable("Procedural fill"), nullptr, "程序化填充"},
+		{Localizable("Procedural fill (light)"), nullptr, "程序化填充 轻量"},
+		{Localizable("Entity motion"), nullptr, "实体动效"},
+		{Localizable("Off"), nullptr, "关闭"},
+		{Localizable("Standard"), nullptr, "标准"},
+		{Localizable("Enhanced"), nullptr, "强化"},
 		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
 		{Localizable("Show text entities"), nullptr, "显示文本实体"},
 		{Localizable("Size"), nullptr, "大小"},
@@ -63,6 +71,8 @@ namespace
 		{nullptr, "cl_overlay_entities", nullptr},
 		{nullptr, "cl_text_entities", nullptr},
 		{nullptr, "cl_text_entities_size", nullptr},
+		{nullptr, "qm_entity_render_style", nullptr},
+		{nullptr, "qm_entity_motion_level", nullptr},
 		{nullptr, "qm_entity_overlay_death_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_freeze_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_unfreeze_alpha", nullptr},

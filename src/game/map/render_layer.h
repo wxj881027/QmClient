@@ -105,6 +105,8 @@ class CRenderLayerParams
 public:
 	int m_RenderType;
 	int m_EntityOverlayVal;
+	float m_EntityTime = 0.0f;
+	vec2 m_EntityLocalPos{};
 	vec2 m_Center;
 	float m_Zoom;
 	bool m_RenderText;
@@ -369,6 +371,26 @@ protected:
 	IGraphics::CTextureHandle GetTexture() const override;
 	// 实体层在运行期仍要读取 tile 数据，不能在上传 GPU 后释放。
 	bool IsDesignLayer() const override { return false; }
+	void BuildProceduralGrid();
+	void EnsureProceduralTexture();
+	void UnloadProceduralTexture();
+	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
+		const ColorRGBA &BaseColor,
+		std::optional<CTileLayerVisuals> &Death,
+		std::optional<CTileLayerVisuals> &Freeze,
+		std::optional<CTileLayerVisuals> &Unfreeze,
+		std::optional<CTileLayerVisuals> &DeepFreeze,
+		std::optional<CTileLayerVisuals> &DeepUnfreeze,
+		std::optional<CTileLayerVisuals> &Start,
+		std::optional<CTileLayerVisuals> &Finish);
+	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
+	void RenderProceduralEntities(const CRenderLayerParams &Params);
+
+	std::vector<int> m_vProceduralGrid;
+	ivec2 m_ProceduralGridSize{};
+	IGraphics::CTextureHandle m_ProceduralTexture;
+	bool m_ProceduralTextureAttempted = false;
+	bool m_ProceduralGridBuilt = false;
 };
 
 class CRenderLayerEntityGame final : public CRenderLayerEntityBase
@@ -389,6 +411,8 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
+	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
+	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
 };
 
 class CRenderLayerEntityFront final : public CRenderLayerEntityBase
@@ -409,6 +433,8 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
+	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
+	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
 };
 
 class CRenderLayerEntityTele final : public CRenderLayerEntityBase
