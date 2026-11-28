@@ -111,6 +111,17 @@ namespace qm_cfg_editor
 	// bind 到按键时写入的命令：exec qm_bind/<文件名>（控制台从 SAVE 目录解析）。
 	std::string ExecCommandForPath(std::string_view Path);
 
+	// 一行在屏幕上的真实步进（UI 单位）。
+	// 必须与 text.cpp 的绘制推进完全同源：DrawY += AlignedFontSize + AlignedLineSpacing，
+	// 其中两项都是 round_truncate(值 × PixelScale) / PixelScale。
+	// 行号槽、当前行高亮、可视行映射全部用它；用 FontSize + LineSpacing 会逐行漂移。
+	// PixelScale <= 0 时按 1 处理（无图形上下文时的兜底）。
+	float RowStepFor(float FontSize, float LineSpacing, float PixelScale);
+
+	// 第 RowIndex 行（按可视行计）的上沿 Y，给定首行起点与滚动偏移。
+	// 抽成函数只是为了让「行号与当前行高亮必须同式」这条契约可被单测锁住。
+	float RowTopFor(float FirstRowTopY, float ScrollOffsetY, int RowIndex, float RowStep);
+
 	// 光标所在的「词」：字母数字、下划线、连字符、点、斜杠、加号、冒号都算词内字符，
 	// 这样 bind Ctrl+、qm_bind/、cl_showhud 都能整段补全。rWordStart 是词首偏移。
 	std::string WordAt(std::string_view Text, size_t Cursor, size_t &rWordStart);

@@ -350,6 +350,25 @@ namespace qm_cfg_editor
 		return "exec " + std::string(Path);
 	}
 
+	float RowStepFor(const float FontSize, const float LineSpacing, const float PixelScale)
+	{
+		// 与 text.cpp 的 ActualSize / AlignedLineSpacing 同一函数、同一顺序：
+		// 先乘像素比例，再 round_truncate（截断），最后除以像素比例换回 UI 单位。
+		const float Scale = PixelScale > 0.0f && std::isfinite(PixelScale) ? PixelScale : 1.0f;
+		const int ActualSize = std::max(1, round_truncate(FontSize * Scale));
+		const int ActualSpacing = round_truncate(LineSpacing * Scale);
+		const float Step = static_cast<float>(ActualSize + ActualSpacing) / Scale;
+		// 截断取整在像素比 < 1 时会把步进压到字号以下（10 × 0.75 截断成 7）。
+		// 行距缩到字号以内会让相邻行互相压住、行号被上一行覆盖，所以下限锁在字号。
+		const float Minimum = FontSize + std::max(0.0f, LineSpacing) * 0.5f;
+		return std::max(Step > 0.0f ? Step : FontSize + LineSpacing, Minimum);
+	}
+
+	float RowTopFor(const float FirstRowTopY, const float ScrollOffsetY, const int RowIndex, const float RowStep)
+	{
+		return FirstRowTopY - ScrollOffsetY + static_cast<float>(RowIndex) * RowStep;
+	}
+
 	namespace
 	{
 		bool IsWordChar(const unsigned char Byte)

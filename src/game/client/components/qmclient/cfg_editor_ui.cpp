@@ -231,29 +231,16 @@ namespace
 		State.m_MessageIsError = IsError;
 	}
 
-	// 一行在屏幕上的真实步进。必须与 text.cpp 的绘制推进完全同源：
-	//   DrawY += m_AlignedFontSize + m_AlignedLineSpacing
-	// 其中两项都是「按物理像素取整后再换算回 UI 单位」的值。
-	// 不能用 TextBoundingBox 的高度差反解 —— 包围盒量的是字体自然高度
-	// （约为字号的 1.1~1.2 倍），推进用的是字号本身，两者每行差一两像素，
-	// 累积十几行就是肉眼可见的错位（实机反馈的「行还是没有对齐」）。
-	float ResolveRowStep(CUi *pUi, IGraphics *pGraphics, const float FontSize, const float LineSpacing)
+	// 像素比例：TextRender 内部用「物理像素 / UI 像素」把字号与行距截断取整。
+	float CurrentPixelScale(CUi *pUi, IGraphics *pGraphics)
 	{
-		float PixelScale = 1.0f;
-		if(pUi != nullptr && pGraphics != nullptr)
-		{
-			const float ScreenHeight = pUi->Screen()->h;
-			const float GraphicsHeight = static_cast<float>(pGraphics->ScreenHeight());
-			if(ScreenHeight > 0.0f && std::isfinite(ScreenHeight) && GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight))
-				PixelScale = GraphicsHeight / ScreenHeight;
-		}
-		if(!(PixelScale > 0.0f) || !std::isfinite(PixelScale))
-			PixelScale = 1.0f;
-		// round_truncate 是截断取整，与 text.cpp 里 ActualSize / AlignedLineSpacing 同一函数。
-		const int ActualSize = std::max(1, round_truncate(FontSize * PixelScale));
-		const int ActualSpacing = round_truncate(LineSpacing * PixelScale);
-		const float Step = static_cast<float>(ActualSize + ActualSpacing) / PixelScale;
-		return Step > 0.0f ? Step : FontSize + LineSpacing;
+		if(pUi == nullptr || pGraphics == nullptr)
+			return 1.0f;
+		const float ScreenHeight = pUi->Screen()->h;
+		const float GraphicsHeight = static_cast<float>(pGraphics->ScreenHeight());
+		if(ScreenHeight > 0.0f && std::isfinite(ScreenHeight) && GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight))
+			return GraphicsHeight / ScreenHeight;
+		return 1.0f;
 	}
 
 	bool CfgNameTaken(const SCfgEditorState &State, const std::string &Leaf, const std::string &ExceptLeaf)
@@ -978,7 +965,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// 行号 / 当前行高亮必须用「TextRender 实际步进」：绘制推进是
 	// AlignedFontSize + AlignedLineSpacing（两项都按物理像素截断取整），
 	// 拿 FontSize + LineSpacing 或包围盒高度差算都会逐行漂移。
-	const float RowStep = ResolveRowStep(Ui(), Graphics(), CodeSize, LineSpacing);
+	const float RowStep = qm_cfg_editor::RowStepFor(CodeSize, LineSpacing, CurrentPixelScale(Ui(), Graphics()));
 	State.m_CachedRowStep = RowStep;
 	// 正文首行的基线偏移。DoEditBoxMultiLine 内部先给矩形做 VMargin(VSpacing)，
 	// 但 QmApplyMultilineScrollY 在内容溢出时会把光标重新锚定到内退后的矩形
@@ -1051,9 +1038,47 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	if(CaretLine >= 1 && CaretLine <= State.m_vVisualRowOfLine.size())
 	{
 		const float ScrollY = State.m_Editor.GetScrollOffsetY();
-		const float LineY = TextOriginY - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[CaretLine - 1]) * RowStep;
+		const float LineY = qm_cfg_editor::RowTopFor(TextOriginY, ScrollY, State.m_vVisualRowOfLine[CaretLine - 1], RowStep);
 		CUIRect LineRect{Gutter.x, LineY, Editor.w, RowStep};
 		DrawRoundedSurface(Ui(), LineRect, Accent.WithMultipliedAlpha(ui_token::cfg_editor::CURRENT_LINE_ALPHA), ColorRGBA(), ui_token::radius::TIGHT);
+	}
+
+	// ==== 补全：光标所在词 → 候选浮层 ====
+	// 键盘处理必须放在正文输入之**前**：Enter 在多行输入里会先被
+	// CLineInput 当成换行写进缓冲区，之后再想「用 Enter 接受候选」就已经
+	// 插入了一个空行。这里先于 DoEditBoxMultiLine 消费掉导航与确认键，
+	// 输入框本帧就收不到它们。
+	// 鼠标移入只改高亮、不抢键盘焦点：这条规则由「本帧是否按了方向键」决定，
+	// 否则指针停在浮层上不动时，方向键刚选中的项会被悬停判定逐帧覆盖回去
+	// （这就是「方向键选了但没反应」的直接原因）。
+	LoadCompletionSources(State, pConsole, pInput);
+	UpdateCompletion(State);
+	if(State.m_Completion.m_Open && !RenderOnly)
+	{
+		const int Count = static_cast<int>(State.m_Completion.m_vCandidates.size());
+		const bool NavUp = Ui()->ConsumeHotkey(CUi::HOTKEY_UP);
+		const bool NavDown = Ui()->ConsumeHotkey(CUi::HOTKEY_DOWN);
+		// Esc 只在真的有候选浮层时才独占，否则会把「失焦/关闭页面」吞掉。
+		const bool NavCancel = Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+		const bool NavAcceptTab = pInput != nullptr && pInput->KeyPress(KEY_TAB);
+		const bool NavAcceptEnter = Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
+		if(NavCancel)
+		{
+			State.m_Completion.m_Open = false;
+		}
+		else if(Count > 0)
+		{
+			if(NavDown)
+				State.m_Completion.m_Active = (State.m_Completion.m_Active + 1) % Count;
+			if(NavUp)
+				State.m_Completion.m_Active = (State.m_Completion.m_Active + Count - 1) % Count;
+			if(NavAcceptTab || NavAcceptEnter)
+			{
+				const int Pick = std::clamp(State.m_Completion.m_Active, 0, Count - 1);
+				ApplyCompletionAt(State, State.m_Completion.m_WordStart, State.m_Editor.GetCursorOffset(), State.m_Completion.m_vCandidates[Pick]);
+				State.m_Completion.m_Open = false;
+			}
+		}
 	}
 
 	CUi::SEditBoxRenderOptions EditOptions;
@@ -1070,11 +1095,13 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// 行号与正文共用同一条滚动偏移；有问题的行号标红。
 	{
+		// 滚动值必须在正文绘制之后重新读：DoEditBoxMultiLine 内部会做平滑滚动
+		// 推进并写回新的 ScrollOffsetY，用绘制前的旧值会让行号比正文滞后一帧。
 		const float ScrollY = State.m_Editor.GetScrollOffsetY();
 		Ui()->ClipEnable(&Gutter);
 		for(size_t Index = 0; Index < State.m_vVisualRowOfLine.size(); ++Index)
 		{
-			const float NumberY = TextOriginY - ScrollY + static_cast<float>(State.m_vVisualRowOfLine[Index]) * RowStep;
+			const float NumberY = qm_cfg_editor::RowTopFor(TextOriginY, ScrollY, State.m_vVisualRowOfLine[Index], RowStep);
 			if(NumberY + RowStep < Gutter.y || NumberY > Gutter.y + Gutter.h)
 				continue;
 			bool HasIssue = false;
@@ -1086,13 +1113,55 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					break;
 				}
 			}
+			// 行号矩形与正文行框同高、同顶边；文字水平右对齐到槽内，垂直取 TOP。
+			// 字号必须与正文完全一致（CodeSize），任何字号差都会让基线再错一次。
 			CUIRect NumberRect{Gutter.x, NumberY, Gutter.w - ui_token::cfg_editor::GUTTER_PADDING * Scale, RowStep};
 			TextRender()->TextColor(HasIssue ? ui_token::color::DANGER : TextColor.WithMultipliedAlpha(ui_token::cfg_editor::GUTTER_ALPHA));
 			char aNumber[16];
 			str_format(aNumber, sizeof(aNumber), "%zu", Index + 1);
-			// 必须和正文一样顶部对齐：TEXTALIGN_MR 会把行号在行内垂直居中，
-			// 与顶对齐的代码行错开半个行高（实机反馈的「序号和编辑行高度不匹配」）。
+			// TEXTALIGN_TR：顶对齐 + 右对齐。离屏行不参与绘制，避免长文件每帧
+			// 为几千个不可见行创建文本容器。
 			Ui()->DoLabel(&NumberRect, aNumber, CodeSize, TEXTALIGN_TR);
+			TextRender()->TextColor(TextRender()->DefaultTextColor());
+		}
+		Ui()->ClipDisable();
+	}
+
+	// ==== 补全浮层：正文之后绘制，才能用到渲染后的真实光标位置 ====
+	if(State.m_Completion.m_Open && !RenderOnly && !State.m_Completion.m_vCandidates.empty())
+	{
+		const int Count = static_cast<int>(State.m_Completion.m_vCandidates.size());
+		const int VisibleRows = std::min(Count, ui_token::cfg_editor::MAX_COMPLETION_ROWS);
+		const vec2 Caret = State.m_Editor.GetCaretPosition();
+		const float CompRowH = ui_token::cfg_editor::COMPLETION_ROW_HEIGHT * Scale;
+		const float PanelW = std::min(ui_token::cfg_editor::COMPLETION_MAX_WIDTH * Scale, Editor.w);
+		const float PanelX = std::clamp(Caret.x, Editor.x, Editor.x + Editor.w - PanelW);
+		const float PanelH = CompRowH * static_cast<float>(VisibleRows);
+		float PanelY = Caret.y + RowStep;
+		if(PanelY + PanelH > Editor.y + Editor.h)
+			PanelY = std::max(Editor.y, Caret.y - PanelH);
+		CUIRect Panel{PanelX, PanelY, PanelW, PanelH};
+		DrawRoundedSurface(Ui(), Panel, ResolveConfiguredDropdownSurface(), Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
+		// 高亮项必须能看见：候选多于可见行时，把窗口跟着选中项滚动。
+		const int FirstRow = State.m_Completion.m_Active >= VisibleRows ? State.m_Completion.m_Active - VisibleRows + 1 : 0;
+		Ui()->ClipEnable(&Panel);
+		for(int Row = 0; Row < VisibleRows; ++Row)
+		{
+			const int Index = FirstRow + Row;
+			if(Index >= Count)
+				break;
+			CUIRect RowRect{Panel.x, Panel.y + CompRowH * static_cast<float>(Row), Panel.w, CompRowH};
+			if(Ui()->MouseInside(&RowRect))
+				State.m_Completion.m_Active = Index;
+			if(Index == State.m_Completion.m_Active)
+				DrawRoundedSurface(Ui(), RowRect, Accent.WithMultipliedAlpha(0.22f), ColorRGBA(), ui_token::radius::TIGHT);
+			CUIRect Label = RowRect;
+			Label.VMargin(ui_token::cfg_editor::GUTTER_PADDING * Scale, &Label);
+			SLabelProperties RowProps;
+			RowProps.m_MaxWidth = std::max(1.0f, Label.w);
+			RowProps.m_EllipsisAtEnd = true;
+			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(Index == State.m_Completion.m_Active ? 1.0f : 0.8f));
+			Ui()->DoLabel(&Label, State.m_Completion.m_vCandidates[Index].c_str(), UiSize, TEXTALIGN_ML, RowProps);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		}
 		Ui()->ClipDisable();
@@ -1157,44 +1226,6 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			RowY += Row.h + Gap * 0.5f;
 		}
 		Ui()->ClipDisable();
-	}
-
-	// ==== 补全：光标所在词 → 候选浮层，Tab 接受当前项 ====
-	LoadCompletionSources(State, pConsole, pInput);
-	UpdateCompletion(State);
-	if(State.m_Completion.m_Open && !RenderOnly)
-	{
-		if(pInput != nullptr && pInput->KeyPress(KEY_TAB))
-		{
-			ApplyCompletionAt(State, State.m_Completion.m_WordStart, State.m_Editor.GetCursorOffset(), State.m_Completion.m_vCandidates[State.m_Completion.m_Active]);
-			State.m_Completion.m_Open = false;
-		}
-		else
-		{
-			const vec2 Caret = State.m_Editor.GetCaretPosition();
-			const int Count = static_cast<int>(State.m_Completion.m_vCandidates.size());
-			const float CompRowH = ui_token::cfg_editor::COMPLETION_ROW_HEIGHT * Scale;
-			const float PanelW = std::min(ui_token::cfg_editor::COMPLETION_MAX_WIDTH * Scale, Editor.w);
-			const float PanelX = std::clamp(Caret.x, Editor.x, Editor.x + Editor.w - PanelW);
-			float PanelY = Caret.y + RowStep;
-			if(PanelY + CompRowH * static_cast<float>(Count) > Editor.y + Editor.h)
-				PanelY = std::max(Editor.y, Caret.y - CompRowH * static_cast<float>(Count));
-			CUIRect Panel{PanelX, PanelY, PanelW, CompRowH * static_cast<float>(Count)};
-			DrawRoundedSurface(Ui(), Panel, ResolveConfiguredDropdownSurface(), Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
-			for(int Index = 0; Index < Count; ++Index)
-			{
-				CUIRect Row{Panel.x, Panel.y + CompRowH * static_cast<float>(Index), Panel.w, CompRowH};
-				if(Ui()->MouseInside(&Row))
-					State.m_Completion.m_Active = Index;
-				if(Index == State.m_Completion.m_Active)
-					DrawRoundedSurface(Ui(), Row, Accent.WithMultipliedAlpha(0.22f), ColorRGBA(), ui_token::radius::TIGHT);
-				CUIRect Label = Row;
-				Label.VMargin(ui_token::cfg_editor::GUTTER_PADDING * Scale, &Label);
-				TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(Index == State.m_Completion.m_Active ? 1.0f : 0.8f));
-				Ui()->DoLabel(&Label, State.m_Completion.m_vCandidates[Index].c_str(), UiSize, TEXTALIGN_ML);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
-			}
-		}
 	}
 
 	// ==== 状态栏：行列 / 行数 / 字节 / 脏标记 / 校验结果 / 操作反馈 ====
