@@ -24,6 +24,7 @@
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_mouse_diagram.h>
 #include <game/client/components/qmclient/bind_studio_layout.h>
+#include <game/client/components/qmclient/keyboard3d/mouse_shape.h>
 #include <game/client/components/qmclient/keyboard3d/renderer.h>
 #include <game/client/components/qmclient/keyboard3d/switch_sound.h>
 #include <game/client/components/sounds.h>
@@ -556,6 +557,7 @@ namespace
 		const auto LightId = static_cast<qm_keyboard3d::EStudioPresetId>(std::clamp(g_Config.m_QmBindStudioLighting, 0, static_cast<int>(qm_keyboard3d::EStudioPresetId::NUM_PRESETS) - 1));
 		const auto CamId = static_cast<qm_keyboard3d::ECameraPresetId>(std::clamp(g_Config.m_QmBindStudioCamera, 0, static_cast<int>(qm_keyboard3d::ECameraPresetId::NUM_PRESETS) - 1));
 		const auto LegendId = static_cast<qm_keyboard3d::ELegendMode>(std::clamp(g_Config.m_QmBindStudioLegend, 0, static_cast<int>(qm_keyboard3d::ELegendMode::COMPACT)));
+		const auto MoldId = static_cast<qm_keyboard3d::EMouseMoldId>(std::clamp(g_Config.m_QmBindStudioMouseMold, 0, static_cast<int>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS) - 1));
 		const bool BacklightOn = g_Config.m_QmBindStudioBacklight != 0;
 
 		g_BindKeyboard3DRenderer.SetModel(ModelId);
@@ -563,6 +565,7 @@ namespace
 		g_BindKeyboard3DRenderer.SetLightingPreset(LightId);
 		g_BindKeyboard3DRenderer.SetCameraPreset(CamId);
 		g_BindKeyboard3DRenderer.SetLegendMode(LegendId);
+		g_BindKeyboard3DRenderer.SetMouseMold(MoldId);
 		g_BindKeyboard3DRenderer.SetBacklightEnabled(BacklightOn);
 
 		g_SelectedRgbPreset = std::clamp(g_Config.m_QmBindStudioRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
@@ -584,6 +587,7 @@ namespace
 		g_Config.m_QmBindStudioLighting = static_cast<int>(g_BindKeyboard3DRenderer.LightingPreset());
 		g_Config.m_QmBindStudioCamera = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
 		g_Config.m_QmBindStudioLegend = static_cast<int>(g_BindKeyboard3DRenderer.LegendMode());
+		g_Config.m_QmBindStudioMouseMold = static_cast<int>(g_BindKeyboard3DRenderer.MouseMold());
 		g_Config.m_QmBindStudioBacklight = g_BindKeyboard3DRenderer.BacklightEnabled() ? 1 : 0;
 		g_Config.m_QmBindStudioRgbPreset = std::clamp(g_SelectedRgbPreset, -1, qm_keyboard3d::NUM_RGB_PRESETS - 1);
 		if(g_SelectedRgbPreset < 0)
@@ -2021,8 +2025,9 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			DrawRoundedSurface(Ui(), SwatchDot, qm_keyboard3d::ColorFromHexRgb(CurPalette.m_SwatchHex), BindEditorAccent(Ui()), SwatchDot.w * 0.5f, 1.5f);
 
 			char aDockSummary[128];
-			str_format(aDockSummary, sizeof(aDockSummary), "%s · %s · %s · %s",
+			str_format(aDockSummary, sizeof(aDockSummary), "%s · %s · %s · %s · %s",
 				Localize(CurModelSpec.m_pShortLabel),
+				qm_mouse_shape::PresetCode(static_cast<qm_mouse_shape::EPreset>(static_cast<int>(g_BindKeyboard3DRenderer.MouseMold()))),
 				Localize(qm_keyboard3d::CameraPresetSpec(CurCamId).m_pLabel),
 				Localize(qm_keyboard3d::StudioPresetSpec(CurLightId).m_pLabel),
 				Localize(qm_keyboard3d::RgbPresetLabel(RgbIdx)));
@@ -2048,8 +2053,12 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				g_BindStudioChrome.m_BottomPinned = !g_BindStudioChrome.m_BottomPinned;
 			StudioToolTip(&GameClient()->m_Tooltips, &s_BottomPinBtn, &PinRect, g_BindStudioChrome.m_BottomPinned ? Localize("Unlock") : Localize("Lock"));
 
-			CUIRect ModelStrip, SwatchStrip;
-			DockRow1.VSplitLeft(std::min(DockRow1.w * 0.55f, 290.0f * Scale), &ModelStrip, &SwatchStrip);
+			// 第一排：键盘配列 + 鼠标模具 + 材质色板。鼠标模具与键盘配列同属
+			// 「换哪一只」的选择，放同一排；两者各自留固定份额，色板吃剩下的宽度。
+			CUIRect ModelStrip, MoldStrip, SwatchStrip, Row1Rest;
+			DockRow1.VSplitLeft(std::min(DockRow1.w * 0.30f, 190.0f * Scale), &ModelStrip, &Row1Rest);
+			Row1Rest.VSplitLeft(ChipGap, nullptr, &Row1Rest);
+			Row1Rest.VSplitLeft(std::min(Row1Rest.w * 0.36f, 228.0f * Scale), &MoldStrip, &SwatchStrip);
 			SwatchStrip.VSplitLeft(ChipGap, nullptr, &SwatchStrip);
 			{
 				static CButtonContainer s_aModelBtns[static_cast<size_t>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS)];
@@ -2067,6 +2076,26 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 				if(NextModel >= 0 && NextModel < static_cast<int>(qm_keyboard3d::EKeyboardModelId::NUM_MODELS) && NextModel != CurModel)
 				{
 					g_BindKeyboard3DRenderer.SetModel(static_cast<qm_keyboard3d::EKeyboardModelId>(NextModel));
+					SaveBindStudioConfig();
+				}
+			}
+
+			{
+				static CButtonContainer s_aMoldBtns[static_cast<size_t>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS)];
+				const char *apMoldShort[static_cast<size_t>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS)] = {
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::RAPOO_MAX),
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::GPW),
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::VIPER),
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::XM2),
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::EC),
+					qm_mouse_shape::PresetCode(qm_mouse_shape::EPreset::DEATHADDER),
+				};
+				const int CurMold = static_cast<int>(g_BindKeyboard3DRenderer.MouseMold());
+				const int NextMold = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_mold_strip"), s_aMoldBtns,
+					apMoldShort, static_cast<int>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS), CurMold, MoldStrip, IslandFill, SmallSize, BottomProgress);
+				if(NextMold >= 0 && NextMold < static_cast<int>(qm_keyboard3d::EMouseMoldId::NUM_MOLDS) && NextMold != CurMold)
+				{
+					g_BindKeyboard3DRenderer.SetMouseMold(static_cast<qm_keyboard3d::EMouseMoldId>(NextMold));
 					SaveBindStudioConfig();
 				}
 			}
@@ -2137,18 +2166,19 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 			LightStrip.VSplitLeft(LightW, &LightStrip, &RgbStrip);
 			RgbStrip.VSplitLeft(ChipGap, nullptr, &RgbStrip);
 			{
-				static CButtonContainer s_aCamBtns[5];
-				const char *apCamLabels[5] = {
+				static CButtonContainer s_aCamBtns[6];
+				const char *apCamLabels[6] = {
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::ISOMETRIC).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::TOP).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::FRONT).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::SIDE).m_pLabel),
 					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::MOUSE).m_pLabel),
+					Localize(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::BOTTOM).m_pLabel),
 				};
 				const int CurCam = static_cast<int>(g_BindKeyboard3DRenderer.CameraPreset());
 				const int NextCam = RenderStudioCapsuleStrip(*this, Ctx, MakeUiScopeHash("qm_bind_studio_cam_strip"), s_aCamBtns,
-					apCamLabels, 5, CurCam, CamStrip, IslandFill, MicroSize, BottomProgress);
-				if(NextCam >= 0 && NextCam < 5)
+					apCamLabels, 6, CurCam, CamStrip, IslandFill, MicroSize, BottomProgress);
+				if(NextCam >= 0 && NextCam < 6)
 				{
 					g_BindKeyboard3DRenderer.SetCameraPreset(static_cast<qm_keyboard3d::ECameraPresetId>(NextCam));
 					SaveBindStudioConfig();

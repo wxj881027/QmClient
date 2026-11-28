@@ -1204,12 +1204,13 @@ namespace qm_keyboard3d
 		}
 	}
 
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset)
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset, EMouseMoldId MouseMold)
 	{
 		OutGeometry = {};
 		OutGeometry.m_ModelId = ModelId;
 		OutGeometry.m_FinishId = FinishId;
 		OutGeometry.m_LightingPreset = LightingPreset;
+		OutGeometry.m_MouseMold = MouseMold;
 
 		const SKeyboardModelSpec Spec = BuildKeyboardModelSpec(ModelId);
 		const SFinishPalette &Palette = FinishPaletteSpec(FinishId);
@@ -1241,7 +1242,8 @@ namespace qm_keyboard3d
 
 		const float TotalDepthWithRest = CaseD + (Spec.m_HasWristRest ? 1.65f : 0.0f);
 		// 桌面阴影与相机取景必须按鼠标的真实俯视尺寸给，否则阴影框和机体对不上。
-		const qm_mouse_shape::SParams &DeskMsP = qm_mouse_shape::DefaultParams();
+		// 六种模具的长宽不同（123×66 ~ 128×68），所以这里取当前模具的参数。
+		const qm_mouse_shape::SParams DeskMsP = qm_mouse_shape::PresetParams(static_cast<qm_mouse_shape::EPreset>(MouseMold));
 		const float MouseW = DeskMsP.m_Width * qm_mouse_shape::Scale(DeskMsP);
 		const float MouseD = DeskMsP.m_Length * qm_mouse_shape::Scale(DeskMsP);
 		const vec3 MouseCenter(CaseW * 0.5f + 1.85f, 0.0f, 0.15f);
@@ -1547,7 +1549,7 @@ namespace qm_keyboard3d
 			const ColorRGBA MouseTriggerColor = ColorFromHexRgb(Palette.m_AlphaCapHex);
 			const ColorRGBA MouseAccentColor = ColorFromHexRgb(Palette.m_AccentCapHex);
 
-			const qm_mouse_shape::SParams &MsP = qm_mouse_shape::DefaultParams();
+			const qm_mouse_shape::SParams MsP = qm_mouse_shape::PresetParams(static_cast<qm_mouse_shape::EPreset>(MouseMold));
 			const float MsScale = qm_mouse_shape::Scale(MsP);
 			const qm_mouse_mesh::SModel MsModel = qm_mouse_mesh::Generate(MsP, qm_mouse_mesh::ELod::MEDIUM);
 
@@ -1581,9 +1583,12 @@ namespace qm_keyboard3d
 			};
 
 			// 零件 → 目标网格。壳体、底壳、脚贴、镜片、USB-C、底部功能件进 case；
-			// 按键、滚轮、侧键、内衬进 skirt（跟随壳体爆炸位移）。
-			const auto RoleTarget = [&](const qm_mouse_mesh::ERole Role) -> std::vector<GL_SVertex3D> & {
-				switch(Role)
+			// 按键、滚轮、侧键、内衬进 skirt（跟随壳体爆炸位移）。分型缝胶条的根
+			// 长在下裙顶沿上，爆炸时必须跟着壳体走，否则会留在半空。
+			const auto RoleTarget = [&](const qm_mouse_mesh::SRawMesh &Part) -> std::vector<GL_SVertex3D> & {
+				if(Part.m_PartId == "seam_gasket")
+					return OutGeometry.m_vMouseCaseVertices;
+				switch(Part.m_Role)
 				{
 				case qm_mouse_mesh::ERole::BUTTON:
 				case qm_mouse_mesh::ERole::WHEEL_TIRE:
@@ -1603,7 +1608,7 @@ namespace qm_keyboard3d
 				if(Part.Empty())
 					return;
 				const SRoleStyle Style = RoleStyle(Part.m_Role);
-				std::vector<GL_SVertex3D> &vDest = RoleTarget(Part.m_Role);
+				std::vector<GL_SVertex3D> &vDest = RoleTarget(Part);
 				const size_t TriCount = Part.m_vIndices.size() / 3;
 				vDest.reserve(vDest.size() + TriCount * 3);
 

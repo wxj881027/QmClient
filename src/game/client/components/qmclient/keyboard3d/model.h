@@ -27,6 +27,19 @@ namespace qm_keyboard3d
 		NUM_MODELS,
 	};
 
+	// 鼠标模具：与 MouseCAD 内置的六个预设一一对应。参数表在
+	// qm_mouse_shape::PresetParams，这里只做枚举与配置项的对应。
+	enum class EMouseMoldId
+	{
+		RAPOO_MAX = 0,
+		GPW,
+		VIPER,
+		XM2,
+		EC,
+		DEATHADDER,
+		NUM_MOLDS,
+	};
+
 	enum class EMaterialFinishId
 	{
 		OBSIDIAN = 0,
@@ -134,6 +147,7 @@ namespace qm_keyboard3d
 		EKeyboardModelId m_ModelId = EKeyboardModelId::PRO_75;
 		EMaterialFinishId m_FinishId = EMaterialFinishId::OBSIDIAN;
 		EStudioPresetId m_LightingPreset = EStudioPresetId::STUDIO;
+		EMouseMoldId m_MouseMold = EMouseMoldId::RAPOO_MAX;
 		float m_TiltRad = 0.0f;
 		float m_AssemblyOffsetY = 0.0f;
 		float m_DistScale = 1.0f;
@@ -187,7 +201,7 @@ namespace qm_keyboard3d
 	void ResolveKeycapPaletteColors(const SKeyDef &Key, const SFinishPalette &Palette, float LayoutNormX, ColorRGBA &OutCapColor, ColorRGBA &OutLegendColor);
 
 	// 构建完整的 3D 机械键盘组件网格（底座、PCB、定位板、轴体、CNC旋钮、水密注塑键帽与 RGB 发光垫）。
-	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO);
+	void BuildKeyboardGeometry(EKeyboardModelId ModelId, EMaterialFinishId FinishId, bool BacklightEnabled, SKeyboardGeometry &OutGeometry, EStudioPresetId LightingPreset = EStudioPresetId::STUDIO, EMouseMoldId MouseMold = EMouseMoldId::RAPOO_MAX);
 
 	// 对倾斜后的键盘与平置桌面鼠标分别执行射线-AABB 拾取，返回命中的最近交互索引，未命中返回 -1。
 	int PickKeyByWorldRay(const SKeyboardGeometry &Geometry, const vec3 &WorldRayOrigin, const vec3 &WorldRayDir, const TMat4 &AssemblyTransform, const float *pKeyPress = nullptr, float PressScale = 0.075f, float MouseShellExplodeY = 0.0f);

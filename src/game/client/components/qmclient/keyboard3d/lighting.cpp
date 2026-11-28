@@ -129,6 +129,9 @@ namespace qm_keyboard3d
 			{ECameraPresetId::FRONT, Localizable("Front"), vec3(0.0f, 2.9f, 10.8f), vec3(0.45f, 0.22f, 0.45f)},
 			{ECameraPresetId::SIDE, Localizable("Side"), vec3(11.2f, 3.6f, 3.4f), vec3(0.45f, 0.20f, 0.35f)},
 			{ECameraPresetId::MOUSE, Localizable("Mouse"), vec3(2.2f, 3.5f, 4.3f), vec3(0.0f, 0.22f, 0.15f)},
+			// 仰视：相机压在桌面下方朝上看，鼠标与键盘的底面（脚贴、传感器、
+			// 底壳、Type-C）正好铺满画面。
+			{ECameraPresetId::BOTTOM, Localizable("Bottom"), vec3(0.45f, -7.4f, 6.4f), vec3(0.45f, 0.30f, 0.35f)},
 		}};
 		const size_t Index = std::min(static_cast<size_t>(Id), s_aPresets.size() - 1);
 		return s_aPresets[Index];

@@ -537,6 +537,67 @@ namespace qm_mouse_mesh
 			}
 		};
 
+		// ---- 分型缝密封条 ----
+		// MouseCAD 在浏览器里靠内凹的微动支架挡住分型缝，缝里看不到壳体。本库的
+		// 下裙顶沿（腰线 -0.32mm）与按键底面外沿（腰线 +0.14mm）之间既有一道
+		// 0.46mm 的竖向开口、又有约 1.6mm 的横向台阶：低角度看过去会透过缝看到
+		// 下裙内侧的亮色回折唇，读成一个「切口」。
+		//
+		// 这里按同一套等弧长采样取两条 beltline（下裙顶沿 / 按键底面外沿），
+		// 逐段拉成一条斜向暗色胶条，把台阶与开口一起封住。它只在缝里可见，
+		// 外轮廓与按键、壳体的任何一条边都不改动。
+		SRawMesh BuildSeamGasket(const SParams &P)
+		{
+			SMeshBuilder Builder;
+			constexpr int Steps = 136;
+			constexpr float ShellClearance = -0.32f;
+			constexpr float ButtonClearance = 0.14f;
+			const std::vector<SBeltSample> vInner = SampleBeltline(P, ShellClearance, Steps);
+			const std::vector<SBeltSample> vOuter = SampleBeltline(P, ButtonClearance, Steps);
+
+			for(int K = 0; K < Steps; ++K)
+			{
+				const SBeltSample &A = vInner[static_cast<size_t>(K)];
+				const SBeltSample &B = vInner[static_cast<size_t>(K + 1)];
+				const SBeltSample &OA = vOuter[static_cast<size_t>(K)];
+				const SBeltSample &OB = vOuter[static_cast<size_t>(K + 1)];
+
+				// 按键底面外沿必须真的高于下裙顶沿，否则这一段没有缝可封
+				// （前唇整段、鼻端收口处就是这种情况）。
+				if(OA.m_Y <= A.m_Y + 1e-3f && OB.m_Y <= B.m_Y + 1e-3f)
+					continue;
+
+				const vec3 A0(A.m_X, A.m_Y, A.m_Z);
+				const vec3 A1(B.m_X, B.m_Y, B.m_Z);
+				const vec3 B0(OA.m_X, std::max(A.m_Y, OA.m_Y), OA.m_Z);
+				const vec3 B1(OB.m_X, std::max(B.m_Y, OB.m_Y), OB.m_Z);
+
+				// 朝向缝外（沿 beltline 的水平外法线），保证从缝里看过去是正面
+				const vec3 RefN(A.m_Nx, 0.0f, A.m_Nz);
+				const vec3 FaceN = cross(A1 - A0, B1 - A0);
+				const float UvStep = static_cast<float>(K) / static_cast<float>(Steps);
+				const float UvStepNext = static_cast<float>(K + 1) / static_cast<float>(Steps);
+				if(dot(FaceN, RefN) >= 0.0f)
+				{
+					const int I0 = Builder.AddVertex(A0.x, A0.y, A0.z, UvStep, 0.0f);
+					const int I1 = Builder.AddVertex(A1.x, A1.y, A1.z, UvStepNext, 0.0f);
+					const int I2 = Builder.AddVertex(B1.x, B1.y, B1.z, UvStepNext, 1.0f);
+					const int I3 = Builder.AddVertex(B0.x, B0.y, B0.z, UvStep, 1.0f);
+					Builder.AddQuad(I0, I1, I2, I3);
+				}
+				else
+				{
+					const int I0 = Builder.AddVertex(A0.x, A0.y, A0.z, UvStep, 0.0f);
+					const int I1 = Builder.AddVertex(B0.x, B0.y, B0.z, UvStep, 1.0f);
+					const int I2 = Builder.AddVertex(B1.x, B1.y, B1.z, UvStepNext, 1.0f);
+					const int I3 = Builder.AddVertex(A1.x, A1.y, A1.z, UvStepNext, 0.0f);
+					Builder.AddQuad(I0, I1, I2, I3);
+				}
+			}
+
+			return Builder.Build("seam_gasket", ERole::ACCENT_TRIM);
+		}
+
 		// ---- 左右主键：与顶面 100% 齐平的悬浮厚板 + 滚轮圆角切口 ----
 		void AddFlushTriggerButtonShell(SMeshBuilder &Builder, const SParams &P, const bool Right,
 			const int TSteps, const int USteps, const float Thickness)
@@ -1432,6 +1493,7 @@ namespace qm_mouse_mesh
 		SModel Model;
 
 		Model.m_vParts.push_back(BuildMainShell(Params, Res));
+		Model.m_vParts.push_back(BuildSeamGasket(Params));
 		Model.m_vParts.push_back(BuildMainButton(Params, Res, false));
 		Model.m_vParts.push_back(BuildMainButton(Params, Res, true));
 		Model.m_vParts.push_back(BuildWheelWellLiner(Params));

@@ -26,8 +26,16 @@ namespace qm_keyboard3d
 		FRONT,
 		SIDE,
 		MOUSE,
+		// 桌面以下仰视：看脚贴、传感器镜片、底壳与 Type-C。
+		BOTTOM,
 		NUM_PRESETS,
 	};
+
+	// 轨道相机的俯仰范围（弧度）。上限 1.48 接近正俯视；下限为负值，允许相机
+	// 沉到桌面以下仰视鼠标与键盘的底面 —— 桌面单面朝上，从下面看是被剔除的，
+	// 不会挡住视线。
+	inline constexpr float CAMERA_PITCH_MIN = -1.25f;
+	inline constexpr float CAMERA_PITCH_MAX = 1.48f;
 
 	enum class ERgbZoneId
 	{

@@ -87,7 +87,7 @@ namespace qm_keyboard3d
 			if(Job.m_RebuildGeometry)
 			{
 				Out.m_HasGeometry = true;
-				BuildKeyboardGeometry(Job.m_ModelId, Job.m_FinishId, Job.m_BacklightEnabled, Out.m_Geometry, Job.m_LightingPreset);
+				BuildKeyboardGeometry(Job.m_ModelId, Job.m_FinishId, Job.m_BacklightEnabled, Out.m_Geometry, Job.m_LightingPreset, Job.m_MouseMold);
 				pGeomForAtlas = &Out.m_Geometry;
 			}
 
@@ -214,6 +214,17 @@ namespace qm_keyboard3d
 		}
 	}
 
+	void CKeyboard3DRenderer::SetMouseMold(EMouseMoldId MoldId)
+	{
+		if(m_MouseMold != MoldId)
+		{
+			m_MouseMold = MoldId;
+			m_MeshDirty = true;
+			m_HoverKeyIndex = -1;
+			m_aKeyPress.fill(0.0f);
+		}
+	}
+
 	void CKeyboard3DRenderer::SetLightingPreset(EStudioPresetId PresetId)
 	{
 		if(m_LightingPreset != PresetId)
@@ -240,7 +251,9 @@ namespace qm_keyboard3d
 		const float Dist = std::max(3.0f, length(Offset));
 		const float Horiz = std::sqrt(Offset.x * Offset.x + Offset.z * Offset.z);
 		Pose.m_Yaw = std::atan2(Offset.x, Offset.z);
-		Pose.m_Pitch = std::clamp(std::atan2(Offset.y, std::max(0.01f, Horiz)), 0.14f, 1.48f);
+		// 俯仰角允许为负：相机要能绕到桌面以下看鼠标底面（脚贴、传感器、底壳）。
+		// 下限 -1.25 rad ≈ -72°，再多就会穿过桌面看到外景。
+		Pose.m_Pitch = std::clamp(std::atan2(Offset.y, std::max(0.01f, Horiz)), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
 		Pose.m_Distance = Dist;
 		Pose.m_Look = Spec.m_Target;
 		return Pose;
@@ -648,6 +661,7 @@ namespace qm_keyboard3d
 			Req.m_RebuildGeometry = NeedGeometry;
 			Req.m_ModelId = m_ModelId;
 			Req.m_FinishId = m_FinishId;
+			Req.m_MouseMold = m_MouseMold;
 			Req.m_LightingPreset = m_LightingPreset;
 			Req.m_BacklightEnabled = m_BacklightEnabled;
 			Req.m_LegendMode = m_LegendMode;
@@ -662,6 +676,7 @@ namespace qm_keyboard3d
 			{
 				Req.m_ExistingGeometry.m_ModelId = m_Geometry.m_ModelId;
 				Req.m_ExistingGeometry.m_FinishId = m_Geometry.m_FinishId;
+				Req.m_ExistingGeometry.m_MouseMold = m_Geometry.m_MouseMold;
 				Req.m_ExistingGeometry.m_LightingPreset = m_Geometry.m_LightingPreset;
 				Req.m_ExistingGeometry.m_HasOledDisplay = m_Geometry.m_HasOledDisplay;
 				Req.m_ExistingGeometry.m_OledUvU0 = m_Geometry.m_OledUvU0;
@@ -773,7 +788,7 @@ namespace qm_keyboard3d
 				const float Dx = MouseX - m_LastMouseX;
 				const float Dy = MouseY - m_LastMouseY;
 				m_TargetYaw -= Dx * 0.0085f;
-				m_TargetPitch = std::clamp(m_TargetPitch + Dy * 0.0075f, 0.14f, 1.48f);
+				m_TargetPitch = std::clamp(m_TargetPitch + Dy * 0.0075f, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
 				Result.m_OrbitedOrZoomed = true;
 			}
 			m_LastMouseX = MouseX;

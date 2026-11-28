@@ -359,6 +359,15 @@ TEST(Keyboard3DModelTest, CompanionGamingMouseSupportsAllButtonsExplodedPickingA
 	EXPECT_EQ(qm_keyboard3d::ResolveKeyDisplayLegend(Geom.m_vKeys[M1Idx], qm_keyboard3d::ELegendMode::DDNET_CFG, Geom.m_ModelId), "mouse1");
 	EXPECT_STREQ(qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::MOUSE).m_pLabel, "Mouse");
 
+	// 相机必须能绕到桌面以下：俯仰下限为负，且有一个明确的 Bottom 预设。
+	EXPECT_LT(qm_keyboard3d::CAMERA_PITCH_MIN, 0.0f) << "俯仰下限锁在水平线以上就看得到底面";
+	EXPECT_GT(qm_keyboard3d::CAMERA_PITCH_MAX, qm_keyboard3d::CAMERA_PITCH_MIN);
+	{
+		const qm_keyboard3d::SCameraPresetSpec &Bottom = qm_keyboard3d::CameraPresetSpec(qm_keyboard3d::ECameraPresetId::BOTTOM);
+		EXPECT_LT(Bottom.m_Position.y, Bottom.m_Target.y) << "Bottom 预设的相机必须压在目标点下方";
+		EXPECT_EQ(static_cast<int>(qm_keyboard3d::ECameraPresetId::NUM_PRESETS), 6);
+	}
+
 	const auto KeyboardTiltMat = qm_keyboard3d::Mat4RotateX(Geom.m_TiltRad);
 	const vec3 CamPos = Geom.m_MouseCenter + vec3(0.0f, 6.0f, 1.8f);
 	for(const float ExplodeY : {0.0f, 0.78f})

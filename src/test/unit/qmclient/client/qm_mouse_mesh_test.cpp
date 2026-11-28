@@ -1,4 +1,4 @@
-// 公模鼠标的十四件实体：与 MouseCAD 生成结果逐件对齐。
+// 公模鼠标的 14 件 MouseCAD 零件 + 1 条分型缝密封条：
 // 这里钉住的是「同一份参数 => 同样多的顶点/三角面、同样的包围盒」，
 // 任何一件零件被悄悄简化或换了采样密度，这条都会失败。
 #include <game/client/components/qmclient/keyboard3d/mouse_mesh.h>
@@ -37,11 +37,11 @@ namespace
 	}
 } // namespace
 
-// 十四件零件全部生成，且角色与 MouseCAD 的 materialRole 一一对应。
-TEST(QmMouseMesh, ProducesAllFourteenMouseCadParts)
+// 十四件 MouseCAD 零件 + 一条分型缝密封胶条全部生成，角色与 materialRole 一一对应。
+TEST(QmMouseMesh, ProducesAllMouseCadPartsAndTheSeamGasket)
 {
 	const SModel &M = MediumModel();
-	ASSERT_EQ(M.m_vParts.size(), 14u);
+	ASSERT_EQ(M.m_vParts.size(), 15u);
 
 	ExpectPart("shell_body", ERole::SHELL, 8601, 15816);
 	ExpectPart("button_left", ERole::BUTTON, 2374, 4208);
@@ -57,6 +57,13 @@ TEST(QmMouseMesh, ProducesAllFourteenMouseCadParts)
 	ExpectPart("power_switch", ERole::WHEEL_TIRE, 122, 160);
 	ExpectPart("ptfe_skates", ERole::SKATE, 676, 992);
 	ExpectPart("usbc_port", ERole::PORT_METAL, 136, 202);
+
+	// 密封胶条不是 MouseCAD 的零件，是本库补的：下裙顶沿与按键底面之间那道
+	// 0.46mm 的开口必须被填住，否则低角度看过去是一个透光的「切口」。
+	const SRawMesh &Gasket = Part("seam_gasket");
+	EXPECT_EQ(Gasket.m_Role, ERole::ACCENT_TRIM);
+	EXPECT_FALSE(Gasket.Empty()) << "分型缝没有密封胶条，会漏出下裙内侧";
+	EXPECT_GT(Gasket.m_vIndices.size() / 3, 100u) << "胶条只盖住了小半圈缝";
 }
 
 // 整只鼠标的毫米包围盒：长 123（Z ±61.5）、宽 66（X ±33）、高 42（Y 0..~44）。
@@ -127,13 +134,47 @@ TEST(QmMouseMesh, LodChangesDetailButNotTheSilhouette)
 	for(const ELod Lod : {ELod::LOW, ELod::MEDIUM, ELod::HIGH})
 	{
 		const SModel M = Generate(qm_mouse_shape::DefaultParams(), Lod);
-		ASSERT_EQ(M.m_vParts.size(), 14u);
+		ASSERT_EQ(M.m_vParts.size(), 15u);
 		EXPECT_NEAR(M.m_MaxZ, 61.50f, 0.15f);
 		EXPECT_NEAR(M.m_MaxX, 32.63f, 0.15f);
 	}
 	const SModel Low = Generate(qm_mouse_shape::DefaultParams(), ELod::LOW);
 	const SModel High = Generate(qm_mouse_shape::DefaultParams(), ELod::HIGH);
 	EXPECT_LT(FindPart(Low, "shell_body")->m_vIndices.size(), FindPart(High, "shell_body")->m_vIndices.size());
+}
+
+// 六个模具必须真的生成六种不同的机体：不是同一只鼠标换个配色。
+TEST(QmMouseMesh, EachMoldProducesADistinctSilhouette)
+{
+	float aWidth[static_cast<size_t>(qm_mouse_shape::EPreset::NUM_PRESETS)] = {};
+	float aLength[static_cast<size_t>(qm_mouse_shape::EPreset::NUM_PRESETS)] = {};
+	for(int i = 0; i < static_cast<int>(qm_mouse_shape::EPreset::NUM_PRESETS); ++i)
+	{
+		const qm_mouse_shape::SParams P = qm_mouse_shape::PresetParams(static_cast<qm_mouse_shape::EPreset>(i));
+		const SModel M = Generate(P, ELod::LOW);
+		ASSERT_FALSE(M.m_vParts.empty()) << "模具 " << i << " 没有生成任何零件";
+		aWidth[i] = M.m_MaxX - M.m_MinX;
+		aLength[i] = M.m_MaxZ - M.m_MinZ;
+	}
+
+	// 六组尺寸两两不能相同（宽度或长度至少差 0.5mm）
+	for(int i = 0; i < static_cast<int>(qm_mouse_shape::EPreset::NUM_PRESETS); ++i)
+	{
+		for(int j = i + 1; j < static_cast<int>(qm_mouse_shape::EPreset::NUM_PRESETS); ++j)
+		{
+			const bool bSameWidth = std::abs(aWidth[i] - aWidth[j]) < 0.5f;
+			const bool bSameLength = std::abs(aLength[i] - aLength[j]) < 0.5f;
+			EXPECT_FALSE(bSameWidth && bSameLength) << "模具 " << i << " 与 " << j << " 尺寸完全相同";
+		}
+	}
+
+	// 右手人体工学那几个模具必须真的有不对称（左半宽 != 右半宽）
+	for(const auto Mold : {qm_mouse_shape::EPreset::RAPOO_MAX, qm_mouse_shape::EPreset::EC, qm_mouse_shape::EPreset::DEATHADDER})
+	{
+		const qm_mouse_shape::SParams P = qm_mouse_shape::PresetParams(Mold);
+		const qm_mouse_shape::SHalfWidths Hw = qm_mouse_shape::EvalHalfWidths(P, 0.43f);
+		EXPECT_LT(Hw.m_Left, Hw.m_Right - 0.5f) << qm_mouse_shape::PresetName(Mold) << " 丢了拇指凹槽";
+	}
 }
 
 // 参数一变，模型跟着变：把宽度压到 58mm，最宽处必须相应收窄。

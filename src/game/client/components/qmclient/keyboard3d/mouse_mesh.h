@@ -7,12 +7,15 @@
 #include <string>
 #include <vector>
 
-// 公模鼠标的十四件实体网格：MouseCAD 的 mesh 生成函数的逐条移植。
+// 公模鼠标的十四个 MouseCAD 实体 + 一条分型缝密封条：mesh 生成函数的逐条移植。
 //
 // mouse_shape.h 只给「曲面」，这一层给「零件」——机身主壳、左右主键、滚轮
 // 槽内衬、滚轮胎与轮毂、前后侧键、底壳、传感器镜片、底部 DIY 键与电源开关、
 // 特氟龙脚贴、前置 Type-C。零件边界、倒角、包边、UV 全部照抄 TS 版，
-// 不做「按图片重画」的近似。
+// 不做「按图片重画」的近似。seam_gasket 是本库补的第十五件：MouseCAD 靠不参与
+// 渲染的内部微动支架挡住下裙顶沿与按键底面之间那道 0.46mm 的开口，本库没有
+// 那层内构件，低角度会透过缝看到下裙内侧的回折唇，所以沿整圈腰线补一条暗色
+// 胶条把缝封住；它不改变任何外轮廓。
 //
 // 输出是毫米制的独立零件缓冲，调用方负责换世界单位、取色与合并到渲染网格。
 namespace qm_mouse_mesh
@@ -63,7 +66,8 @@ namespace qm_mouse_mesh
 		HIGH,
 	};
 
-	// 生成整只鼠标（14 个零件，毫米制）。同一份参数下结果确定，可重复调用。
+	// 生成整只鼠标（14 件 MouseCAD 零件 + 1 条分型缝密封条，毫米制）。
+	// 同一份参数下结果确定，可重复调用。
 	SModel Generate(const qm_mouse_shape::SParams &Params, const ELod Lod = ELod::MEDIUM);
 
 	// 按 partId 找零件，找不到返回 nullptr。调用方用它取某个按键的拾取盒。

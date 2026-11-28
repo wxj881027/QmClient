@@ -204,6 +204,38 @@ namespace qm_mouse_shape
 		return s_Params;
 	}
 
+	// 模具的短代号：胶囊条上每个格子只有几十像素，用代号而不是全名。
+	inline const char *PresetCode(const EPreset Preset)
+	{
+		switch(Preset)
+		{
+		case EPreset::GPW: return "GPW";
+		case EPreset::VIPER: return "VIPER";
+		case EPreset::XM2: return "XM2";
+		case EPreset::EC: return "EC";
+		case EPreset::DEATHADDER: return "DA";
+		case EPreset::RAPOO_MAX:
+		case EPreset::NUM_PRESETS:
+		default: return "VT3";
+		}
+	}
+
+	// 模具的完整名称（用于 tooltip）。
+	inline const char *PresetName(const EPreset Preset)
+	{
+		switch(Preset)
+		{
+		case EPreset::GPW: return "Symmetric pebble (GPW-style)";
+		case EPreset::VIPER: return "Low-back symmetric (Viper-style)";
+		case EPreset::XM2: return "Rear-hump claw grip (XM2-style)";
+		case EPreset::EC: return "Classic ergonomic (EC-style)";
+		case EPreset::DEATHADDER: return "Large ergonomic (DeathAdder-style)";
+		case EPreset::RAPOO_MAX:
+		case EPreset::NUM_PRESETS:
+		default: return "Asymmetric right-hand ergonomic (VT3 MAX-style)";
+		}
+	}
+
 	// 毫米 → 世界单位。整只鼠标按总长等比缩放，宽高比例由参数保持。
 	inline float Scale(const SParams &P = DefaultParams())
 	{
