@@ -38,7 +38,10 @@ if not defined FALLBACK_PYTHON (
 	)
 )
 
-call "%VSDEVCMD%" -arch=x64 -host_arch=x64 >nul
+rem Target arch defaults to x64. For a Windows ARM64 cross build set
+rem QM_MSVC_ARCH=arm64 in the caller: same VsDevCmd, arm64 tools, x64 host.
+if not defined QM_MSVC_ARCH set "QM_MSVC_ARCH=x64"
+call "%VSDEVCMD%" -arch=%QM_MSVC_ARCH% -host_arch=x64 >nul
 if errorlevel 1 exit /b %errorlevel%
 
 if defined VSINSTALLDIR (
@@ -70,4 +73,5 @@ exit /b %errorlevel%
 echo Usage: qmclient_scripts\cmake-windows.cmd [cmake arguments]
 echo Daily build: qmclient_scripts\cmake-windows.cmd --build cmake-build-release --target game-client -j 6
 echo First-time configure: qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
+echo Cross-build Windows ARM64: set QM_MSVC_ARCH=arm64 then run this script
 exit /b 1
