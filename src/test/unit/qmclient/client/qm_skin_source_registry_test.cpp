@@ -46,6 +46,49 @@ TEST(QmSkinSourceRegistry, IgnoresUnknownAndLocalSources)
 	EXPECT_TRUE(Registry.Empty());
 }
 
+TEST(QmSkinSourceRegistry, BackgroundSaveUsesSnapshotAndPreservesNewerChanges)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	ASSERT_TRUE(pStorage->CreateFolder("downloadedskins", IStorage::TYPE_SAVE));
+	CSkinSourceRegistry Registry;
+	ASSERT_TRUE(Registry.Set("Alpha", ESkinSource::DDSTATS));
+	auto pSave = std::make_shared<CSkinSourceSaveJob>(pStorage.get(), Registry);
+	ASSERT_TRUE(Registry.Set("Alpha", ESkinSource::COMMUNITY));
+
+	CJobPool Jobs;
+	Jobs.Init(1);
+	ASSERT_TRUE(Jobs.TryAdd(pSave));
+	Jobs.Shutdown();
+	ASSERT_TRUE(pSave->Saved());
+
+	CSkinSourceRegistry Loaded;
+	Loaded.Load(pStorage.get());
+	EXPECT_EQ(Loaded.Find("alpha"), ESkinSource::DDSTATS);
+	ASSERT_TRUE(Registry.Save(pStorage.get()));
+	Loaded.Load(pStorage.get());
+	EXPECT_EQ(Loaded.Find("alpha"), ESkinSource::COMMUNITY);
+}
+
+TEST(QmSkinSourceRegistry, BackgroundSaveReportsWriteFailure)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CSkinSourceRegistry Registry;
+	ASSERT_TRUE(Registry.Set("Alpha", ESkinSource::DDSTATS));
+	auto pSave = std::make_shared<CSkinSourceSaveJob>(pStorage.get(), Registry);
+	CJobPool Jobs;
+	Jobs.Init(1);
+	ASSERT_TRUE(Jobs.TryAdd(pSave));
+	Jobs.Shutdown();
+	EXPECT_TRUE(pSave->Finished());
+	EXPECT_FALSE(pSave->Saved());
+	ASSERT_TRUE(pStorage->CreateFolder("downloadedskins", IStorage::TYPE_SAVE));
+	EXPECT_TRUE(Registry.Save(pStorage.get()));
+}
+
 TEST(QmSkinSourceRegistry, FirstChangeSavesImmediately)
 {
 	EXPECT_TRUE(SkinSourceSaveShouldFlush(true, false, 500, 0, 1000));

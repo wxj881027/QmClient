@@ -1573,6 +1573,7 @@ void CSkins::OnInit()
 void CSkins::OnShutdown()
 {
 	m_SkinSources.Save(Storage());
+	m_pSkinSourcesSaveJob.reset();
 	if(m_pSkinDirectoryScanJob)
 	{
 		m_pSkinDirectoryScanJob->Abort();
@@ -2734,13 +2735,30 @@ void CSkins::RecordSkinSource(CSkinContainer *pSkinContainer, ESkinSource Source
 
 void CSkins::FlushSkinSourcesSave(std::chrono::nanoseconds Now)
 {
+	if(m_pSkinSourcesSaveJob)
+	{
+		if(!m_pSkinSourcesSaveJob->Finished())
+			return;
+		m_SkinSourcesSavePending |= !m_pSkinSourcesSaveJob->Saved();
+		m_pSkinSourcesSaveJob.reset();
+	}
 	const bool HasPreviousSave = m_SkinSourcesSaveLast.has_value();
 	const int64_t LastNs = HasPreviousSave ? m_SkinSourcesSaveLast.value().count() : 0;
 	if(!SkinSourceSaveShouldFlush(m_SkinSourcesSavePending, HasPreviousSave, Now.count(), LastNs, SKIN_SOURCES_SAVE_INTERVAL_NS))
 		return;
-	if(m_SkinSources.Save(Storage()))
-		m_SkinSourcesSavePending = false;
 	m_SkinSourcesSaveLast = Now;
+	try
+	{
+		auto pJob = std::make_shared<CSkinSourceSaveJob>(Storage(), m_SkinSources);
+		if(Engine()->TryAddJob(pJob))
+		{
+			m_pSkinSourcesSaveJob = std::move(pJob);
+			m_SkinSourcesSavePending = false;
+		}
+	}
+	catch(const std::bad_alloc &)
+	{
+	}
 }
 
 const std::vector<std::string> &CSkins::SettingsSkinNameSnapshot(const std::list<std::string> &Names, bool Reverse)

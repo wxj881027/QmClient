@@ -112,3 +112,15 @@ bool CSkinSourceRegistry::Set(const char *pName, ESkinSource Source)
 	m_Dirty = true;
 	return true;
 }
+
+CSkinSourceSaveJob::CSkinSourceSaveJob(IStorage *pStorage, const CSkinSourceRegistry &Registry) :
+	m_pStorage(pStorage),
+	m_Snapshot(Registry)
+{
+}
+
+void CSkinSourceSaveJob::Run()
+{
+	m_Saved = m_Snapshot.Save(m_pStorage);
+	m_Snapshot = {};
+}

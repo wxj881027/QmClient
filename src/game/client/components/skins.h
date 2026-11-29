@@ -1262,6 +1262,7 @@ private:
 	SSettingsSkinThroughputControllerOutput m_SettingsThroughputControllerOutput;
 	bool m_SettingsTeePageActiveLastUpdate = false;
 	bool m_SkinSourcesSavePending = false;
+	std::shared_ptr<CSkinSourceSaveJob> m_pSkinSourcesSaveJob;
 	std::optional<std::chrono::nanoseconds> m_SkinSourcesSaveLast;
 	bool m_SkinListRefreshPending = false;
 	std::optional<std::chrono::nanoseconds> m_SkinListRefreshDirtyAt;

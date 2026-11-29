@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_SOURCE_REGISTRY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_SOURCE_REGISTRY_H
 
+#include <engine/shared/jobs.h>
+
 #include <game/client/components/qmclient/skin_name_index.h>
 #include <game/client/components/qmclient/skin_source.h>
 
@@ -35,6 +37,19 @@ public:
 private:
 	std::unordered_map<std::string, ESkinSource, SSkinNameHash, SSkinNameEqual> m_Sources;
 	bool m_Dirty = false;
+};
+
+class CSkinSourceSaveJob : public IJob
+{
+	IStorage *m_pStorage;
+	CSkinSourceRegistry m_Snapshot;
+	bool m_Saved = false;
+
+	void Run() override;
+
+public:
+	CSkinSourceSaveJob(IStorage *pStorage, const CSkinSourceRegistry &Registry);
+	bool Saved() const { return State() == STATE_DONE && m_Saved; }
 };
 
 #endif
