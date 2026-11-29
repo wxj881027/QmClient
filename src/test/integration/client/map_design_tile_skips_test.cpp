@@ -35,7 +35,7 @@ namespace
 	}
 }
 
-TEST(MapDesignTileSkips, LivePreparationKeepsGameTileSkipsAndResumesDesignRows)
+TEST(MapDesignTileSkips, DeferredGameAndDesignPreparationCanResume)
 {
 	CTestInfo Info;
 	auto pStorage = Info.CreateTestStorage();
@@ -47,7 +47,8 @@ TEST(MapDesignTileSkips, LivePreparationKeepsGameTileSkipsAndResumesDesignRows)
 	Writer.AddItem(MAPITEMTYPE_VERSION, 0, sizeof(Version), &Version);
 	// 引擎加载器要求 tile 层至少 2 行，game 层同样受这条校验约束。
 	const int GameIndex = WriteLayer(Writer, 0, TILESLAYERFLAG_GAME, 2);
-	const int DesignIndex = WriteLayer(Writer, 1, 0, 256);
+	constexpr int DesignHeight = 4096;
+	const int DesignIndex = WriteLayer(Writer, 1, 0, DesignHeight);
 	CMapItemGroup Group{};
 	Group.m_Version = 3;
 	Group.m_NumLayers = 2;
@@ -57,19 +58,23 @@ TEST(MapDesignTileSkips, LivePreparationKeepsGameTileSkipsAndResumesDesignRows)
 	std::unique_ptr<IEngineMap> pMap(CreateEngineMap(pStorage.get()));
 	ASSERT_TRUE(pMap->Load("layers.map", IStorage::TYPE_SAVE));
 	CLayers Layers;
-	Layers.Init(pMap.get(), false, true, true);
+	Layers.Init(pMap.get(), false, false, true);
 	const auto *pGame = static_cast<const CTile *>(pMap->GetData(GameIndex));
 	const auto *pDesign = static_cast<const CTile *>(pMap->GetData(DesignIndex));
 	ASSERT_NE(pGame, nullptr);
 	ASSERT_NE(pDesign, nullptr);
+	EXPECT_EQ(pGame[1].m_Skip, 0);
+	auto GameTask = Layers.PrepareGameTileSkips();
+	EXPECT_FALSE(GameTask.Done());
+	GameTask.Finish();
 	EXPECT_EQ(pGame[1].m_Skip, 3);
 	EXPECT_EQ(pDesign[1].m_Skip, 0);
 	auto Task = Layers.PrepareDesignTileSkips();
-	for(int Step = 0; Step < 8 && pDesign[1].m_Skip == 0; ++Step)
-		ASSERT_FALSE(Task.RunUntil(CMapLoadTask::TClock::time_point::min()));
+	ASSERT_FALSE(Task.RunUntil(CMapLoadTask::TClock::time_point::min()));
+	const bool DesignDone = Task.RunUntil(CMapLoadTask::TClock::time_point::min());
 	EXPECT_EQ(pDesign[1].m_Skip, 3);
-	EXPECT_EQ(pDesign[255 * 128 + 1].m_Skip, 0);
+	EXPECT_EQ(pDesign[(DesignHeight - 1) * 128 + 1].m_Skip, DesignDone ? 3 : 0);
 	Task.Finish();
-	EXPECT_EQ(pDesign[255 * 128 + 1].m_Skip, 3);
-	EXPECT_EQ(pDesign[255 * 128 + 5].m_Index, TILE_SOLID);
+	EXPECT_EQ(pDesign[(DesignHeight - 1) * 128 + 1].m_Skip, 3);
+	EXPECT_EQ(pDesign[(DesignHeight - 1) * 128 + 5].m_Index, TILE_SOLID);
 }

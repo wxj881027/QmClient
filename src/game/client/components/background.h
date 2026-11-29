@@ -7,12 +7,14 @@
 #include <engine/shared/map.h>
 
 #include <game/client/components/maplayers.h>
+#include <game/map/map_load_task.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <stdexcept>
@@ -40,6 +42,7 @@ struct IMFSourceReader;
 
 class CLayers;
 class CMapImages;
+class IJob;
 // Special value to use background of current map
 #define CURRENT_MAP "%current%"
 
@@ -293,6 +296,7 @@ class CBackground : public CMapLayers
 	bool ResetMapBackground();
 	bool HandleMapBackgroundLoadResult(EntityBackgroundMap::ELoadResult Result);
 	bool TryAdvanceMapBackground();
+	void CancelMapBackgroundLoad();
 
 protected:
 	IEngineMap *m_pMap;
@@ -342,6 +346,9 @@ protected:
 	CBackgroundEngineMap *m_pBackgroundMap = nullptr;
 	CLayers *m_pBackgroundLayers;
 	CMapImages *m_pBackgroundImages;
+	std::shared_ptr<IJob> m_pBackgroundMapLoadJob;
+	bool m_BackgroundImagesLoading = false;
+	CMapLoadTask m_BackgroundGameTileSkips;
 
 	virtual CBackgroundEngineMap *CreateBGMap();
 	void ClearImageBackground(bool UnloadTexture = true);

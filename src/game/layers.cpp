@@ -120,6 +120,11 @@ void CLayers::Unload()
 	m_pTuneLayer = nullptr;
 }
 
+CMapLoadTask CLayers::PrepareGameTileSkips()
+{
+	return InitTilemapSkip(true, false);
+}
+
 CMapLoadTask CLayers::PrepareDesignTileSkips()
 {
 	return InitTilemapSkip(false, true);

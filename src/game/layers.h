@@ -15,6 +15,7 @@ class CLayers
 public:
 	CLayers();
 	void Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip = true, bool DeferDesignTileSkips = false);
+	CMapLoadTask PrepareGameTileSkips();
 	CMapLoadTask PrepareDesignTileSkips();
 	void Unload();
 
