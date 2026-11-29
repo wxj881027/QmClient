@@ -2810,28 +2810,43 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	const float MenubarItemGap = 4.0f;
 	const ColorRGBA QuitButtonDefault = MenuDangerTabDefaultColor();
 	const ColorRGBA QuitButtonHover = MenuDangerTabHoverColor();
-	// 新 UI 右侧图标簇（截图/回放/编辑器/设置/退出）为滑块式胶囊导航，
+	// 新 UI 右侧图标簇（截图/回放/[Bind 编辑器]/编辑器/设置/退出）为滑块式胶囊导航，
 	// 离线与在线（游戏内 ESC）共用：槽位先收集、再画胶囊与滑块、最后画图标。
-	CUIRect aRightNavSlots[5];
+	const int NavSlotCount = MobileSpectator ? 5 : 6;
+	const int SlotBindEditor = MobileSpectator ? -1 : 2;
+	const int SlotEditor = MobileSpectator ? 2 : 3;
+	const int SlotSettings = NavSlotCount - 2;
+	const int SlotQuit = NavSlotCount - 1;
+	CUIRect aRightNavSlots[6];
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_QuitButton;
 	// 退出按钮并入右侧滑块导航（最右槽位），统一绘制在槽位收集完成后。
-	aRightNavSlots[4] = Button;
+	aRightNavSlots[SlotQuit] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &Button, Localize("Quit"));
 
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_SettingsButton;
 	// 设置按钮并入右侧滑块导航，统一绘制在槽位收集完成后。
-	aRightNavSlots[3] = Button;
+	aRightNavSlots[SlotSettings] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &Button, Localize("Settings"));
 
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
 	Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
 	static CButtonContainer s_EditorButton;
 	// 编辑器按钮并入右侧滑块导航，统一绘制在槽位收集完成后。
-	aRightNavSlots[2] = Button;
+	aRightNavSlots[SlotEditor] = Button;
 	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &Button, MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
+
+	static CButtonContainer s_BindEditorButton;
+	if(SlotBindEditor >= 0)
+	{
+		Box.VSplitRight(MenubarIconGap, &Box, nullptr);
+		Box.VSplitRight(MenubarIconButtonSize, &Box, &Button);
+		// 独立 3D Bind 编辑器紧邻地图编辑器左侧。
+		aRightNavSlots[SlotBindEditor] = Button;
+		GameClient()->m_Tooltips.DoToolTip(&s_BindEditorButton, &Button, Localize("Bind editor"));
+	}
 
 	// 截图/回放并入滑块导航槽位（离线与在线同构）。
 	Box.VSplitRight(MenubarIconGap, &Box, nullptr);
@@ -2843,10 +2858,10 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	aRightNavSlots[0] = Button;
 
 	const IUiContext NavigationCtx = TabBarUiContext();
-	const int PressedRight = ui_widget::CapsuleTabBarPressedIndex(NavigationCtx, aRightNavSlots, std::size(aRightNavSlots));
+	const int PressedRight = ui_widget::CapsuleTabBarPressedIndex(NavigationCtx, aRightNavSlots, NavSlotCount);
 	if(PressedRight == 0 || PressedRight == 1)
 		NewPage = PAGE_DEMOS;
-	else if(PressedRight == 3)
+	else if(PressedRight == SlotSettings)
 		NewPage = PAGE_SETTINGS;
 
 	if(ClientState == IClient::STATE_OFFLINE)
@@ -3101,12 +3116,12 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	const bool DemoBrowserReplaysActive = FeedbackPage == PAGE_DEMOS && !BrowsingScreenshots;
 	int ActiveRightNavTab = -1;
 	if(FeedbackPage == PAGE_SETTINGS)
-		ActiveRightNavTab = 3;
+		ActiveRightNavTab = SlotSettings;
 	else if(FeedbackPage == PAGE_DEMOS)
 		ActiveRightNavTab = DemoBrowserScreenshotsActive ? 0 : 1;
 	ColorRGBA aRightNavTintColors[std::size(aRightNavSlots)] = {};
-	aRightNavTintColors[4] = QuitButtonDefault;
-	ui_widget::CapsuleTabBarChrome(NavigationCtx, MakeUiScopeHash("menubar_capsule_right_nav"), aRightNavSlots, std::size(aRightNavSlots), ActiveRightNavTab, MenuCapsuleTabBarStyle(), aRightNavTintColors);
+	aRightNavTintColors[SlotQuit] = QuitButtonDefault;
+	ui_widget::CapsuleTabBarChrome(NavigationCtx, MakeUiScopeHash("menubar_capsule_right_nav"), aRightNavSlots, NavSlotCount, ActiveRightNavTab, MenuCapsuleTabBarStyle(), aRightNavTintColors);
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
@@ -3116,12 +3131,17 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	static CButtonContainer s_DemoButton;
 	DoMenuTabV2_QmIcon(&s_DemoButton, EQmIcon::CLAPPERBOARD, FONT_ICON_CLAPPERBOARD, DemoBrowserReplaysActive, &aRightNavSlots[1], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
 	GameClient()->m_Tooltips.DoToolTip(&s_DemoButton, &aRightNavSlots[1], Localize("Demos"));
-	DoMenuTabV2_QmIcon(&s_EditorButton, MobileSpectator ? EQmIcon::VIDEO : EQmIcon::PEN_TO_SQUARE, MobileSpectator ? FONT_ICON_VIDEO : FONT_ICON_PEN_TO_SQUARE, false, &aRightNavSlots[2], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &aRightNavSlots[2], MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
-	DoMenuTabV2_QmIcon(&s_SettingsButton, EQmIcon::GEAR, FONT_ICON_GEAR, FeedbackPage == PAGE_SETTINGS, &aRightNavSlots[3], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &aRightNavSlots[3], Localize("Settings"));
-	DoMenuTabV2_QmIcon(&s_QuitButton, EQmIcon::POWER_OFF, FONT_ICON_POWER_OFF, false, &aRightNavSlots[4], IGraphics::CORNER_ALL, &QuitButtonDefault, nullptr, &QuitButtonHover, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
-	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &aRightNavSlots[4], Localize("Quit"));
+	if(SlotBindEditor >= 0)
+	{
+		DoMenuTabV2_QmIcon(&s_BindEditorButton, EQmIcon::KEYBOARD, FONT_ICON_KEYBOARD, m_BindEditorWorkspaceActive, &aRightNavSlots[SlotBindEditor], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+		GameClient()->m_Tooltips.DoToolTip(&s_BindEditorButton, &aRightNavSlots[SlotBindEditor], Localize("Bind editor"));
+	}
+	DoMenuTabV2_QmIcon(&s_EditorButton, MobileSpectator ? EQmIcon::VIDEO : EQmIcon::PEN_TO_SQUARE, MobileSpectator ? FONT_ICON_VIDEO : FONT_ICON_PEN_TO_SQUARE, false, &aRightNavSlots[SlotEditor], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_EditorButton, &aRightNavSlots[SlotEditor], MobileSpectator ? Localize("Videos directory") : Localize("Editor"));
+	DoMenuTabV2_QmIcon(&s_SettingsButton, EQmIcon::GEAR, FONT_ICON_GEAR, FeedbackPage == PAGE_SETTINGS, &aRightNavSlots[SlotSettings], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_SettingsButton, &aRightNavSlots[SlotSettings], Localize("Settings"));
+	DoMenuTabV2_QmIcon(&s_QuitButton, EQmIcon::POWER_OFF, FONT_ICON_POWER_OFF, false, &aRightNavSlots[SlotQuit], IGraphics::CORNER_ALL, &QuitButtonDefault, nullptr, &QuitButtonHover, nullptr, nullptr, MENU_MENUBAR_CONTENT_SCALE_NEW, true);
+	GameClient()->m_Tooltips.DoToolTip(&s_QuitButton, &aRightNavSlots[SlotQuit], Localize("Quit"));
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
@@ -3131,14 +3151,16 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		m_ControlPageOpening = true;
 	if(PressedRight == 0 || PressedRight == 1)
 		SetDemoBrowserSource(PressedRight == 0 ? DEMO_BROWSER_SOURCE_SCREENSHOTS : DEMO_BROWSER_SOURCE_DEMOS);
-	else if(PressedRight == 2)
+	else if(SlotBindEditor >= 0 && PressedRight == SlotBindEditor)
+		OpenBindEditorWorkspace();
+	else if(PressedRight == SlotEditor)
 	{
 		if(MobileSpectator)
 			GameClient()->m_QmMobileSpectator.ShowMediaFiles(true);
 		else
 			g_Config.m_ClEditor = 1;
 	}
-	else if(PressedRight == 4)
+	else if(PressedRight == SlotQuit)
 	{
 		if(GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
 			m_Popup = POPUP_QUIT;
@@ -3153,7 +3175,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		else
 			SetGamePage(NewPage);
 	}
-	return PressedRight == 2;
+	return PressedRight == SlotEditor || (SlotBindEditor >= 0 && PressedRight == SlotBindEditor);
 }
 
 void CMenus::StartLoading(int Total)
@@ -4711,6 +4733,9 @@ void CMenus::Render()
 	const float MenuSlideY = SlideApplies ? MenuSlideOffset(GameClient()->UiRuntimeV2()->AnimRuntime(), false) : 0.0f;
 	// 菜单首帧先显示界面，避免首次创建模糊 render target、捕获 backbuffer
 	// 和执行 blur pass 阻塞 ESC 打开路径；下一帧再恢复完整的半透明模糊效果。
+	// 独立 Bind 编辑器的 3D 视口不经过背景层，但它自己会把视口离屏目标交给
+	// CUi::PrepareGaussianBlurFromTarget 当模糊源（见 RenderBindEditorWorkspace），
+	// 所以这里不必再按模式把 alpha 压成 0 —— 压成 0 等于玻璃岛永远不模糊。
 	CUiScopedGaussianBlur GaussianBlurScope(Ui(), MenuOpenFrame == 0 ? 0.0f : 1.0f);
 	CPerfTimer RenderTimer;
 	m_MenuUiPerfScrollActive = false;
@@ -4868,393 +4893,413 @@ void CMenus::Render()
 	if(SecondaryOverlay)
 		BackgroundRender.emplace(Ui());
 
-	switch(ClientState)
+	const bool RenderStandaloneBindWorkspace = m_BindEditorWorkspaceActive &&
+						   (ClientState == IClient::STATE_OFFLINE || ClientState == IClient::STATE_ONLINE || ClientState == IClient::STATE_DEMOPLAYBACK);
+	if(RenderStandaloneBindWorkspace)
 	{
-	case IClient::STATE_QUITTING:
-	case IClient::STATE_RESTARTING:
-		// Render nothing except menu background. This should not happen for more than one frame.
-		{
-			const double TotalDurationMs = RenderTimer.ElapsedMs();
-			LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=shutdown");
-			RecordSettingsPerfWindowFrame(TotalDurationMs);
-		}
-		return;
-
-	case IClient::STATE_CONNECTING:
-	{
-		CPerfTimer StageTimer;
-		RenderPopupConnecting(Screen);
-		LogPerfStage(Client(), "popup_connecting", StageTimer.ElapsedMs());
-	}
-	break;
-
-	case IClient::STATE_LOADING:
-	{
-		CPerfTimer StageTimer;
-		RenderPopupLoading(Screen);
-		LogPerfStage(Client(), "popup_loading", StageTimer.ElapsedMs());
-	}
-	break;
-
-	case IClient::STATE_OFFLINE:
 		if(m_Popup != POPUP_NONE && !SecondaryOverlay)
 		{
 			CPerfTimer StageTimer;
 			RenderPopupFullscreen(Screen);
 			LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
 		}
-		else if(m_ShowStart)
-		{
-			CPerfTimer StageTimer;
-			m_MenusStart.RenderStartMenu(Screen);
-			LogPerfStage(Client(), "start_menu", StageTimer.ElapsedMs());
-		}
 		else
 		{
-			CPerfTimer ShellTimer;
-			const int64_t QmShellStart = time_get();
-			CUIRect TabBar, MainView;
-			Screen.HSplitTop(MENU_MENUBAR_HEIGHT_NEW, &TabBar, &MainView);
-			// 手机端所有菜单页统一对齐设置页壳层：导航栏与内容区一起内缩，
-			// 只动布局矩形，触摸映射仍按整屏换算。
-			QmApplyMenuPageSideInset(&TabBar, Screen.w + 16.0f);
-			QmApplyMenuPageSideInset(&MainView, Screen.w + 16.0f);
-			bool NavigationHandedOff;
-			{
-				CPerfTimer StageTimer;
-				NavigationHandedOff = RenderMenubar(TabBar, ClientState);
-				char aMenubarExtra[128];
-				str_format(aMenubarExtra, sizeof(aMenubarExtra), "page=%s state=%s", MenuPageName(m_MenuPage), ClientStateName(ClientState));
-				LogPerfStage(Client(), "menu_menubar", StageTimer.ElapsedMs(), false, aMenubarExtra);
-			}
-			if(Client()->State() != ClientState)
+			CPerfTimer StageTimer;
+			RenderBindEditorWorkspace(*Ui()->Screen());
+			LogPerfStage(Client(), "bind_editor_workspace", StageTimer.ElapsedMs());
+		}
+	}
+	else
+	{
+		switch(ClientState)
+		{
+		case IClient::STATE_QUITTING:
+		case IClient::STATE_RESTARTING:
+			// Render nothing except menu background. This should not happen for more than one frame.
 			{
 				const double TotalDurationMs = RenderTimer.ElapsedMs();
-				LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_offline_navigation");
+				LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=shutdown");
 				RecordSettingsPerfWindowFrame(TotalDurationMs);
-				return;
 			}
-			if(NavigationHandedOff)
-				break;
-			if(m_Popup != POPUP_NONE && !SecondaryOverlay)
-			{
-				RenderPopupFullscreen(Screen);
-				break;
-			}
-			if(m_ShowStart)
-			{
-				m_MenusStart.RenderStartMenu(Screen);
-				break;
-			}
-			const CUIRect MainViewClip = MainView;
-			const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("menu_page_switch"));
-			if(PerfDebugEnabled() && TransitionStrength > 0.0f)
-			{
-				char aPayload[160];
-				str_format(aPayload, sizeof(aPayload), "event=menu_switch_strength value=%.5f node=menu_page_switch", TransitionStrength);
-				QmPerfLogPayload("perf/menu-switch", aPayload, Client(), "menu");
-			}
-			const bool TransitionActive = TransitionStrength > 0.0f && m_MenuPageTransitionDirection != 0.0f;
-			const bool ContentTransitionActive = TransitionActive && m_MenuPage != PAGE_SETTINGS;
-			const char *pPageName = MenuPageName(m_MenuPage);
-			if(m_MenuPage != PAGE_SETTINGS)
-				PrepareSettingsTabLabelCache(MainView.w);
-			// 过渡期间内容按动画中的偏移绘制，命中必须在目标矩形上结算；
-			// 内容趟内挂起指针输入，导航栏（已渲染）不受影响。
-			CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), ContentTransitionActive);
-			if(ContentTransitionActive)
-			{
-				const float RelOffset = 0.015f;
-				const float MinOffset = 6.0f;
-				const float MaxOffset = 16.0f;
-				ApplyUiSwitchOffset(MainView, TransitionStrength, m_MenuPageTransitionDirection, false, RelOffset, MinOffset, MaxOffset);
-				Ui()->ClipEnable(&MainViewClip);
-			}
+			return;
 
-			std::optional<CScopedMenuTextVisibleGuard> TextVisibleGuard;
-			if(m_MenuPage == PAGE_SETTINGS)
-			{
-				// 窗口首帧的 resize 会触发 CUi::OnElementsReset 把已预建的容器全部
-				// 重置，而 OnUpdate 的补建早于这次重置。绘制入口前再补一次有界预算，
-				// 保证真正进入可见 Render 时容器已经是热的。
-				if(m_MenuOpenFrame <= 2 || m_SettingsTextVisibleLatencyActive)
-					PrebuildVisibleSettingsMenuTextPool(64);
-				TextVisibleGuard.emplace(this);
-			}
-
-			CPerfTimer ContentTimer;
-			const bool ScrollInputActive =
-				Input()->KeyPress(KEY_MOUSE_WHEEL_UP) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
-			const bool CanPrewarmSettings = SettingsRuntimeWarmupShouldRun(
-				g_Config.m_QmSettingsPrewarm != 0,
-				m_MenuPage == PAGE_SETTINGS,
-				Ui()->ActiveItem() != nullptr,
-				ScrollInputActive,
-				m_SettingsPageSwitchActive || TransitionActive,
-				m_SettingsScrollActive);
-			double QmPrewarmMs = 0.0;
-			if(CanPrewarmSettings && MenuOpenFrame > 0)
-			{
-				const int64_t QmPrewarmStart = time_get();
-				PrewarmVisibleSettingsResources(MainView);
-				QmPrewarmMs = (time_get() - QmPrewarmStart) * 1000.0 / time_freq();
-			}
-			if(m_MenuPage == PAGE_NEWS)
-			{
-				RenderNews(MainView);
-			}
-			else if(m_MenuPage == PAGE_STATS)
-			{
-				RenderStatistics(MainView);
-			}
-			else if((m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) || m_MenuPage == PAGE_FAVORITE_MAPS)
-			{
-				RenderServerbrowser(MainView, true);
-			}
-			else if(m_MenuPage == PAGE_DEMOS)
-			{
-				RenderDemoBrowser(MainView);
-			}
-			else if(m_MenuPage == PAGE_SETTINGS)
-			{
-				RenderSettings(MainView);
-			}
-			else
-			{
-				dbg_assert_failed("Invalid m_MenuPage: %d", m_MenuPage);
-			}
-			char aContentExtra[128];
-			str_format(aContentExtra, sizeof(aContentExtra), "page=%s transition=%d", pPageName, TransitionActive ? 1 : 0);
-			LogPerfStage(Client(), "offline_page_content", ContentTimer.ElapsedMs(), TransitionActive, aContentExtra);
-			{
-				const double QmTotalMs = (time_get() - QmShellStart) * 1000.0 / time_freq();
-				if(QmTotalMs > 20.0)
-					dbg_msg("perf/gap", "shell_total=%.1fms prewarm=%.1fms content=%.1fms page=%s", QmTotalMs, QmPrewarmMs, ContentTimer.ElapsedMs(), pPageName);
-			}
-			if(Client()->State() != ClientState)
-			{
-				if(ContentTransitionActive)
-					Ui()->ClipDisable();
-				const double TotalDurationMs = RenderTimer.ElapsedMs();
-				LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_offline_content");
-				RecordSettingsPerfWindowFrame(TotalDurationMs);
-				return;
-			}
-
-			if(ContentTransitionActive)
-			{
-				Ui()->ClipDisable();
-			}
+		case IClient::STATE_CONNECTING:
+		{
+			CPerfTimer StageTimer;
+			RenderPopupConnecting(Screen);
+			LogPerfStage(Client(), "popup_connecting", StageTimer.ElapsedMs());
 		}
 		break;
 
-	case IClient::STATE_ONLINE:
-		if(GameClient()->ReplaySessionStatus().ViewMode() && !IsActive())
+		case IClient::STATE_LOADING:
 		{
-			RenderDemoPlayer(Screen);
+			CPerfTimer StageTimer;
+			RenderPopupLoading(Screen);
+			LogPerfStage(Client(), "popup_loading", StageTimer.ElapsedMs());
+		}
+		break;
+
+		case IClient::STATE_OFFLINE:
+			if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+			{
+				CPerfTimer StageTimer;
+				RenderPopupFullscreen(Screen);
+				LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
+			}
+			else if(m_ShowStart)
+			{
+				CPerfTimer StageTimer;
+				m_MenusStart.RenderStartMenu(Screen);
+				LogPerfStage(Client(), "start_menu", StageTimer.ElapsedMs());
+			}
+			else
+			{
+				CPerfTimer ShellTimer;
+				const int64_t QmShellStart = time_get();
+				CUIRect TabBar, MainView;
+				Screen.HSplitTop(MENU_MENUBAR_HEIGHT_NEW, &TabBar, &MainView);
+				// 手机端所有菜单页统一对齐设置页壳层：导航栏与内容区一起内缩，
+				// 只动布局矩形，触摸映射仍按整屏换算。
+				QmApplyMenuPageSideInset(&TabBar, Screen.w + 16.0f);
+				QmApplyMenuPageSideInset(&MainView, Screen.w + 16.0f);
+				bool NavigationHandedOff;
+				{
+					CPerfTimer StageTimer;
+					NavigationHandedOff = RenderMenubar(TabBar, ClientState);
+					char aMenubarExtra[128];
+					str_format(aMenubarExtra, sizeof(aMenubarExtra), "page=%s state=%s", MenuPageName(m_MenuPage), ClientStateName(ClientState));
+					LogPerfStage(Client(), "menu_menubar", StageTimer.ElapsedMs(), false, aMenubarExtra);
+				}
+				if(Client()->State() != ClientState)
+				{
+					const double TotalDurationMs = RenderTimer.ElapsedMs();
+					LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_offline_navigation");
+					RecordSettingsPerfWindowFrame(TotalDurationMs);
+					return;
+				}
+				if(NavigationHandedOff)
+					break;
+				if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+				{
+					RenderPopupFullscreen(Screen);
+					break;
+				}
+				if(m_ShowStart)
+				{
+					m_MenusStart.RenderStartMenu(Screen);
+					break;
+				}
+				const CUIRect MainViewClip = MainView;
+				const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("menu_page_switch"));
+				if(PerfDebugEnabled() && TransitionStrength > 0.0f)
+				{
+					char aPayload[160];
+					str_format(aPayload, sizeof(aPayload), "event=menu_switch_strength value=%.5f node=menu_page_switch", TransitionStrength);
+					QmPerfLogPayload("perf/menu-switch", aPayload, Client(), "menu");
+				}
+				const bool TransitionActive = TransitionStrength > 0.0f && m_MenuPageTransitionDirection != 0.0f;
+				const bool ContentTransitionActive = TransitionActive && m_MenuPage != PAGE_SETTINGS;
+				const char *pPageName = MenuPageName(m_MenuPage);
+				if(m_MenuPage != PAGE_SETTINGS)
+					PrepareSettingsTabLabelCache(MainView.w);
+				// 过渡期间内容按动画中的偏移绘制，命中必须在目标矩形上结算；
+				// 内容趟内挂起指针输入，导航栏（已渲染）不受影响。
+				CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), ContentTransitionActive);
+				if(ContentTransitionActive)
+				{
+					const float RelOffset = 0.015f;
+					const float MinOffset = 6.0f;
+					const float MaxOffset = 16.0f;
+					ApplyUiSwitchOffset(MainView, TransitionStrength, m_MenuPageTransitionDirection, false, RelOffset, MinOffset, MaxOffset);
+					Ui()->ClipEnable(&MainViewClip);
+				}
+
+				std::optional<CScopedMenuTextVisibleGuard> TextVisibleGuard;
+				if(m_MenuPage == PAGE_SETTINGS)
+				{
+					// 窗口首帧的 resize 会触发 CUi::OnElementsReset 把已预建的容器全部
+					// 重置，而 OnUpdate 的补建早于这次重置。绘制入口前再补一次有界预算，
+					// 保证真正进入可见 Render 时容器已经是热的。
+					if(m_MenuOpenFrame <= 2 || m_SettingsTextVisibleLatencyActive)
+						PrebuildVisibleSettingsMenuTextPool(64);
+					TextVisibleGuard.emplace(this);
+				}
+
+				CPerfTimer ContentTimer;
+				const bool ScrollInputActive =
+					Input()->KeyPress(KEY_MOUSE_WHEEL_UP) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
+				const bool CanPrewarmSettings = SettingsRuntimeWarmupShouldRun(
+					g_Config.m_QmSettingsPrewarm != 0,
+					m_MenuPage == PAGE_SETTINGS,
+					Ui()->ActiveItem() != nullptr,
+					ScrollInputActive,
+					m_SettingsPageSwitchActive || TransitionActive,
+					m_SettingsScrollActive);
+				double QmPrewarmMs = 0.0;
+				if(CanPrewarmSettings && MenuOpenFrame > 0)
+				{
+					const int64_t QmPrewarmStart = time_get();
+					PrewarmVisibleSettingsResources(MainView);
+					QmPrewarmMs = (time_get() - QmPrewarmStart) * 1000.0 / time_freq();
+				}
+				if(m_MenuPage == PAGE_NEWS)
+				{
+					RenderNews(MainView);
+				}
+				else if(m_MenuPage == PAGE_STATS)
+				{
+					RenderStatistics(MainView);
+				}
+				else if((m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) || m_MenuPage == PAGE_FAVORITE_MAPS)
+				{
+					RenderServerbrowser(MainView, true);
+				}
+				else if(m_MenuPage == PAGE_DEMOS)
+				{
+					RenderDemoBrowser(MainView);
+				}
+				else if(m_MenuPage == PAGE_SETTINGS)
+				{
+					RenderSettings(MainView);
+				}
+				else
+				{
+					dbg_assert_failed("Invalid m_MenuPage: %d", m_MenuPage);
+				}
+				char aContentExtra[128];
+				str_format(aContentExtra, sizeof(aContentExtra), "page=%s transition=%d", pPageName, TransitionActive ? 1 : 0);
+				LogPerfStage(Client(), "offline_page_content", ContentTimer.ElapsedMs(), TransitionActive, aContentExtra);
+				{
+					const double QmTotalMs = (time_get() - QmShellStart) * 1000.0 / time_freq();
+					if(QmTotalMs > 20.0)
+						dbg_msg("perf/gap", "shell_total=%.1fms prewarm=%.1fms content=%.1fms page=%s", QmTotalMs, QmPrewarmMs, ContentTimer.ElapsedMs(), pPageName);
+				}
+				if(Client()->State() != ClientState)
+				{
+					if(ContentTransitionActive)
+						Ui()->ClipDisable();
+					const double TotalDurationMs = RenderTimer.ElapsedMs();
+					LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_offline_content");
+					RecordSettingsPerfWindowFrame(TotalDurationMs);
+					return;
+				}
+
+				if(ContentTransitionActive)
+				{
+					Ui()->ClipDisable();
+				}
+			}
+			break;
+
+		case IClient::STATE_ONLINE:
+			if(GameClient()->ReplaySessionStatus().ViewMode() && !IsActive())
+			{
+				RenderDemoPlayer(Screen);
+				break;
+			}
+			if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+			{
+				CPerfTimer StageTimer;
+				RenderPopupFullscreen(Screen);
+				LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
+			}
+			else
+			{
+				CPerfTimer ShellTimer;
+				CUIRect TabBar, MainView;
+				Screen.HSplitTop(MENU_MENUBAR_HEIGHT_NEW, &TabBar, &MainView);
+				// 手机端所有菜单页统一对齐设置页壳层：导航栏与内容区一起内缩，
+				// 只动布局矩形，触摸映射仍按整屏换算。
+				QmApplyMenuPageSideInset(&TabBar, Screen.w + 16.0f);
+				QmApplyMenuPageSideInset(&MainView, Screen.w + 16.0f);
+				// ESC 菜单滑入/滑出：导航栏与内容区共用一个纵向偏移，读作「一整块面板」
+				// 从屏幕上方落下；只动布局矩形，绘制与命中检测同步偏移（所见即所点）。
+				TabBar.y += MenuSlideY;
+				MainView.y += MenuSlideY;
+				// 记录导航栏命中矩形（含偏移）：点它内部属于点菜单自身，不算「点外部」。
+				AddMenuHitRegion(TabBar);
+				bool NavigationHandedOff;
+				{
+					CPerfTimer StageTimer;
+					NavigationHandedOff = RenderMenubar(TabBar, ClientState);
+					char aMenubarExtra[128];
+					str_format(aMenubarExtra, sizeof(aMenubarExtra), "page=%s state=%s", GamePageName(m_GamePage), ClientStateName(ClientState));
+					LogPerfStage(Client(), "menu_menubar", StageTimer.ElapsedMs(), false, aMenubarExtra);
+				}
+				if(Client()->State() != ClientState)
+				{
+					const double TotalDurationMs = RenderTimer.ElapsedMs();
+					LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_ingame_navigation");
+					RecordSettingsPerfWindowFrame(TotalDurationMs);
+					return;
+				}
+				if(NavigationHandedOff)
+					break;
+				if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+				{
+					RenderPopupFullscreen(Screen);
+					break;
+				}
+				const CUIRect MainViewClip = MainView;
+				const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("game_page_switch"));
+				const bool TransitionActive = TransitionStrength > 0.0f && m_GamePageTransitionDirection != 0.0f;
+				const bool ContentTransitionActive = TransitionActive && m_GamePage != PAGE_SETTINGS;
+				const char *pPageName = GamePageName(m_GamePage);
+				const char *pOperationName = SettingsPerfActiveOperation();
+				if(pOperationName == nullptr || pOperationName[0] == '\0' || str_comp(pOperationName, "none") == 0)
+					pOperationName = "ingame_esc_open";
+				char aEscPerfExtra[160];
+				str_format(aEscPerfExtra, sizeof(aEscPerfExtra), "operation=%s context=online page=%s tab=none frame=%" PRIu64, pOperationName, pPageName, Client()->PerfFrame());
+				if(m_GamePage != PAGE_SETTINGS)
+					PrepareSettingsTabLabelCache(MainView.w);
+				// 同离线页：过渡趟只允许绘制，指针命中回到目标位置。
+				CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), ContentTransitionActive);
+				if(ContentTransitionActive)
+				{
+					const float RelOffset = 0.015f;
+					const float MinOffset = 6.0f;
+					const float MaxOffset = 16.0f;
+					ApplyUiSwitchOffset(MainView, TransitionStrength, m_GamePageTransitionDirection, false, RelOffset, MinOffset, MaxOffset);
+					Ui()->ClipEnable(&MainViewClip);
+				}
+
+				std::optional<CScopedMenuTextVisibleGuard> TextVisibleGuard;
+				if(m_GamePage == PAGE_SETTINGS)
+					TextVisibleGuard.emplace(this);
+				LogPerfStage(Client(), "ingame_esc_menu_shell", ShellTimer.ElapsedMs(), false, aEscPerfExtra);
+
+				CPerfTimer ContentTimer;
+				const bool ScrollInputActive =
+					Input()->KeyPress(KEY_MOUSE_WHEEL_UP) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) ||
+					Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
+				const bool CanPrewarmSettings = SettingsRuntimeWarmupShouldRun(
+					g_Config.m_QmSettingsPrewarm != 0,
+					m_GamePage == PAGE_SETTINGS,
+					Ui()->ActiveItem() != nullptr,
+					ScrollInputActive,
+					m_SettingsPageSwitchActive || TransitionActive,
+					m_SettingsScrollActive);
+				if(CanPrewarmSettings && MenuOpenFrame > 0)
+					PrewarmVisibleSettingsResources(MainView);
+				if(m_GamePage != PAGE_CALLVOTE)
+					m_QmVoteMenu.m_Loader.Suspend();
+				if(m_GamePage == PAGE_GAME)
+				{
+					CPerfTimer StageTimer;
+					RenderGame(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_PLAYERS)
+				{
+					CPerfTimer StageTimer;
+					RenderPlayers(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_SERVER_INFO)
+				{
+					CPerfTimer StageTimer;
+					RenderServerInfo(MainView);
+					const double StageDurationMs = StageTimer.ElapsedMs();
+					LogPerfStage(Client(), "ingame_server_info_layout", StageDurationMs, TransitionActive, aEscPerfExtra);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageDurationMs, TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_NETWORK)
+				{
+					CPerfTimer StageTimer;
+					RenderInGameNetwork(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_GHOST)
+				{
+					CPerfTimer StageTimer;
+					RenderGhost(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_RANK_DEMO)
+				{
+					CPerfTimer StageTimer;
+					RenderRankDemo(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_UNFINISHED_MAPS)
+				{
+					CPerfTimer StageTimer;
+					RenderUnfinishedMaps(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_CALLVOTE)
+				{
+					CPerfTimer StageTimer;
+					RenderServerControl(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_DEMOS)
+				{
+					CPerfTimer StageTimer;
+					RenderDemoBrowser(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_SETTINGS)
+				{
+					CPerfTimer StageTimer;
+					if(m_MenuOpenFrame <= 2 || m_SettingsTextVisibleLatencyActive)
+						PrebuildVisibleSettingsMenuTextPool(64);
+					RenderSettings(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else
+				{
+					dbg_assert_failed("Invalid m_GamePage: %d", m_GamePage);
+				}
+				char aContentExtra[128];
+				str_format(aContentExtra, sizeof(aContentExtra), "page=%s transition=%d", pPageName, TransitionActive ? 1 : 0);
+				LogPerfStage(Client(), "ingame_page_content", ContentTimer.ElapsedMs(), TransitionActive, aContentExtra);
+				if(Client()->State() != ClientState)
+				{
+					if(ContentTransitionActive)
+						Ui()->ClipDisable();
+					const double TotalDurationMs = RenderTimer.ElapsedMs();
+					LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_ingame_content");
+					RecordSettingsPerfWindowFrame(TotalDurationMs);
+					return;
+				}
+
+				if(ContentTransitionActive)
+				{
+					Ui()->ClipDisable();
+				}
+			}
+			break;
+
+		case IClient::STATE_DEMOPLAYBACK:
+			if(m_Popup != POPUP_NONE && !SecondaryOverlay)
+			{
+				CPerfTimer StageTimer;
+				RenderPopupFullscreen(Screen);
+				LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
+			}
+			else
+			{
+				CPerfTimer StageTimer;
+				RenderDemoPlayer(Screen);
+				// 合影预览自带的 HUD：只在会话里出现，菜单页不铺，因此和回放 HUD 同层。
+				RenderQmPoseHud(Screen);
+				LogPerfStage(Client(), "demo_player", StageTimer.ElapsedMs());
+			}
 			break;
 		}
-		if(m_Popup != POPUP_NONE && !SecondaryOverlay)
-		{
-			CPerfTimer StageTimer;
-			RenderPopupFullscreen(Screen);
-			LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
-		}
-		else
-		{
-			CPerfTimer ShellTimer;
-			CUIRect TabBar, MainView;
-			Screen.HSplitTop(MENU_MENUBAR_HEIGHT_NEW, &TabBar, &MainView);
-			// 手机端所有菜单页统一对齐设置页壳层：导航栏与内容区一起内缩，
-			// 只动布局矩形，触摸映射仍按整屏换算。
-			QmApplyMenuPageSideInset(&TabBar, Screen.w + 16.0f);
-			QmApplyMenuPageSideInset(&MainView, Screen.w + 16.0f);
-			// ESC 菜单滑入/滑出：导航栏与内容区共用一个纵向偏移，读作「一整块面板」
-			// 从屏幕上方落下；只动布局矩形，绘制与命中检测同步偏移（所见即所点）。
-			TabBar.y += MenuSlideY;
-			MainView.y += MenuSlideY;
-			// 记录导航栏命中矩形（含偏移）：点它内部属于点菜单自身，不算「点外部」。
-			AddMenuHitRegion(TabBar);
-			bool NavigationHandedOff;
-			{
-				CPerfTimer StageTimer;
-				NavigationHandedOff = RenderMenubar(TabBar, ClientState);
-				char aMenubarExtra[128];
-				str_format(aMenubarExtra, sizeof(aMenubarExtra), "page=%s state=%s", GamePageName(m_GamePage), ClientStateName(ClientState));
-				LogPerfStage(Client(), "menu_menubar", StageTimer.ElapsedMs(), false, aMenubarExtra);
-			}
-			if(Client()->State() != ClientState)
-			{
-				const double TotalDurationMs = RenderTimer.ElapsedMs();
-				LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_ingame_navigation");
-				RecordSettingsPerfWindowFrame(TotalDurationMs);
-				return;
-			}
-			if(NavigationHandedOff)
-				break;
-			if(m_Popup != POPUP_NONE && !SecondaryOverlay)
-			{
-				RenderPopupFullscreen(Screen);
-				break;
-			}
-			const CUIRect MainViewClip = MainView;
-			const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("game_page_switch"));
-			const bool TransitionActive = TransitionStrength > 0.0f && m_GamePageTransitionDirection != 0.0f;
-			const bool ContentTransitionActive = TransitionActive && m_GamePage != PAGE_SETTINGS;
-			const char *pPageName = GamePageName(m_GamePage);
-			const char *pOperationName = SettingsPerfActiveOperation();
-			if(pOperationName == nullptr || pOperationName[0] == '\0' || str_comp(pOperationName, "none") == 0)
-				pOperationName = "ingame_esc_open";
-			char aEscPerfExtra[160];
-			str_format(aEscPerfExtra, sizeof(aEscPerfExtra), "operation=%s context=online page=%s tab=none frame=%" PRIu64, pOperationName, pPageName, Client()->PerfFrame());
-			if(m_GamePage != PAGE_SETTINGS)
-				PrepareSettingsTabLabelCache(MainView.w);
-			// 同离线页：过渡趟只允许绘制，指针命中回到目标位置。
-			CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), ContentTransitionActive);
-			if(ContentTransitionActive)
-			{
-				const float RelOffset = 0.015f;
-				const float MinOffset = 6.0f;
-				const float MaxOffset = 16.0f;
-				ApplyUiSwitchOffset(MainView, TransitionStrength, m_GamePageTransitionDirection, false, RelOffset, MinOffset, MaxOffset);
-				Ui()->ClipEnable(&MainViewClip);
-			}
-
-			std::optional<CScopedMenuTextVisibleGuard> TextVisibleGuard;
-			if(m_GamePage == PAGE_SETTINGS)
-				TextVisibleGuard.emplace(this);
-			LogPerfStage(Client(), "ingame_esc_menu_shell", ShellTimer.ElapsedMs(), false, aEscPerfExtra);
-
-			CPerfTimer ContentTimer;
-			const bool ScrollInputActive =
-				Input()->KeyPress(KEY_MOUSE_WHEEL_UP) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
-			const bool CanPrewarmSettings = SettingsRuntimeWarmupShouldRun(
-				g_Config.m_QmSettingsPrewarm != 0,
-				m_GamePage == PAGE_SETTINGS,
-				Ui()->ActiveItem() != nullptr,
-				ScrollInputActive,
-				m_SettingsPageSwitchActive || TransitionActive,
-				m_SettingsScrollActive);
-			if(CanPrewarmSettings && MenuOpenFrame > 0)
-				PrewarmVisibleSettingsResources(MainView);
-			if(m_GamePage != PAGE_CALLVOTE)
-				m_QmVoteMenu.m_Loader.Suspend();
-			if(m_GamePage == PAGE_GAME)
-			{
-				CPerfTimer StageTimer;
-				RenderGame(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_PLAYERS)
-			{
-				CPerfTimer StageTimer;
-				RenderPlayers(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_SERVER_INFO)
-			{
-				CPerfTimer StageTimer;
-				RenderServerInfo(MainView);
-				const double StageDurationMs = StageTimer.ElapsedMs();
-				LogPerfStage(Client(), "ingame_server_info_layout", StageDurationMs, TransitionActive, aEscPerfExtra);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageDurationMs, TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_NETWORK)
-			{
-				CPerfTimer StageTimer;
-				RenderInGameNetwork(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_GHOST)
-			{
-				CPerfTimer StageTimer;
-				RenderGhost(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_RANK_DEMO)
-			{
-				CPerfTimer StageTimer;
-				RenderRankDemo(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_UNFINISHED_MAPS)
-			{
-				CPerfTimer StageTimer;
-				RenderUnfinishedMaps(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_CALLVOTE)
-			{
-				CPerfTimer StageTimer;
-				RenderServerControl(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_DEMOS)
-			{
-				CPerfTimer StageTimer;
-				RenderDemoBrowser(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else if(m_GamePage == PAGE_SETTINGS)
-			{
-				CPerfTimer StageTimer;
-				if(m_MenuOpenFrame <= 2 || m_SettingsTextVisibleLatencyActive)
-					PrebuildVisibleSettingsMenuTextPool(64);
-				RenderSettings(MainView);
-				LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
-			}
-			else
-			{
-				dbg_assert_failed("Invalid m_GamePage: %d", m_GamePage);
-			}
-			char aContentExtra[128];
-			str_format(aContentExtra, sizeof(aContentExtra), "page=%s transition=%d", pPageName, TransitionActive ? 1 : 0);
-			LogPerfStage(Client(), "ingame_page_content", ContentTimer.ElapsedMs(), TransitionActive, aContentExtra);
-			if(Client()->State() != ClientState)
-			{
-				if(ContentTransitionActive)
-					Ui()->ClipDisable();
-				const double TotalDurationMs = RenderTimer.ElapsedMs();
-				LogPerfStage(Client(), "menus_render_total", TotalDurationMs, true, "state=changed_during_ingame_content");
-				RecordSettingsPerfWindowFrame(TotalDurationMs);
-				return;
-			}
-
-			if(ContentTransitionActive)
-			{
-				Ui()->ClipDisable();
-			}
-		}
-		break;
-
-	case IClient::STATE_DEMOPLAYBACK:
-		if(m_Popup != POPUP_NONE && !SecondaryOverlay)
-		{
-			CPerfTimer StageTimer;
-			RenderPopupFullscreen(Screen);
-			LogPerfStage(Client(), "popup_fullscreen", StageTimer.ElapsedMs());
-		}
-		else
-		{
-			CPerfTimer StageTimer;
-			RenderDemoPlayer(Screen);
-			// 合影预览自带的 HUD：只在会话里出现，菜单页不铺，因此和回放 HUD 同层。
-			RenderQmPoseHud(Screen);
-			LogPerfStage(Client(), "demo_player", StageTimer.ElapsedMs());
-		}
-		break;
 	}
 
 	BackgroundRender.reset();
 
 	// 启动赞助提醒浮层：只在主菜单静止时出现，避免盖住交互中的菜单内容。
-	if(ClientState == IClient::STATE_OFFLINE && m_Popup == POPUP_NONE && !m_ShowStart)
+	if(!RenderStandaloneBindWorkspace && ClientState == IClient::STATE_OFFLINE && m_Popup == POPUP_NONE && !m_ShowStart)
 	{
 		CPerfTimer StageTimer;
 		RenderSponsorNudge(Screen);
@@ -7060,20 +7105,18 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	}
 	else if(str_comp(pTab, "bind") == 0 || str_comp(pTab, "qmclient-bind") == 0 || str_comp(pTab, "bind-official") == 0)
 	{
-		// 原来的「官方」子页签已改名为「绑定」并升为一级页签：bind 与旧链接
-		// bind-official 都落在同一个一级页签上，命令名保持不变。
-		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
-		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::BIND);
+		// Bind 已升级为独立全屏 3D 编辑工作区，不再留在 设置-控制 页内；旧深链接直接打开独立工作区。
+		OpenBindEditorWorkspace();
 	}
 	else if(str_comp(pTab, "bind-workshop") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
 		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::WORKSHOP);
 	}
-	else if(str_comp(pTab, "bind-blueprint") == 0)
+	else if(str_comp(pTab, "bind-cfg") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
-		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::BLUEPRINT);
+		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CFG_EDITOR);
 	}
 	else if(str_comp(pTab, "tclient-bind-wheel") == 0)
 	{
@@ -7448,6 +7491,7 @@ void CMenus::OnShutdown()
 	ClearSettingsAssetPreviewResources();
 	ClearSettingsTeePreviewCache();
 	ClearSettingsLanguageRowCache();
+	ReleaseBindKeyboard3DPreview();
 	ResetDemoScreenshotPreview();
 	m_ScreenshotManager.ClearThumbnails(Graphics());
 	m_CommunityIcons.Shutdown();
@@ -9943,11 +9987,17 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	// 点菜单外面关闭：这里只登记，判定放到本帧绘制之后（见 OnRender 末尾）——
 	// 「移动 + 点击」落在同一帧时 HotItem 还是上一帧的值，当场判定会把点按钮误判成点外部。
 	// 只在游戏内壳层启用：离线主菜单没有「打开」动作，点空白把它关掉会闪一下。
-	if(m_MenuActive && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK) &&
+	if(m_MenuActive && !m_BindEditorWorkspaceActive && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK) &&
 		Event.m_Key == KEY_MOUSE_1 && (Event.m_Flags & IInput::FLAG_PRESS))
 	{
 		m_MenuOutsideClickPending = true;
 		m_MenuOutsideClickHadPopup = m_Popup != POPUP_NONE || Ui()->IsPopupOpen();
+	}
+
+	if(m_BindEditorWorkspaceActive && IsActive() && HandleBindEditorWorkspaceInput(Event))
+	{
+		MarkMenuInteraction();
+		return true;
 	}
 
 	// Escape key is always handled to activate/deactivate menu
@@ -9962,6 +10012,7 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 
 void CMenus::OnStateChange(int NewState, int OldState)
 {
+	CloseBindEditorWorkspace();
 	Ui()->CancelTouchInput();
 	if(m_DemoPlayerState == DEMOPLAYER_SLICE_SAVE)
 	{
@@ -10326,7 +10377,7 @@ void CMenus::OnRender()
 		// ESC 在任何时刻都立刻生效、并且可以中途折返：
 		// 打开中按下 → 立刻转成收起；收起中按下 → 立刻从当前位置弹回打开态。
 		// 两者都只改轨道目标（REPLACE 从当前值续接），不重置起点，所以狂按也不会跳帧。
-		if(Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+		if(!m_BindEditorWorkspaceActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
 		{
 			if(m_MenuClosing)
 			{
@@ -10393,6 +10444,8 @@ void CMenus::RenderBackgroundLayer()
 	ms_ColorTabbarInactive = ms_ColorTabbarInactiveOutgame;
 	ms_ColorTabbarActive = ms_ColorTabbarActiveOutgame;
 	ms_ColorTabbarHover = ms_ColorTabbarHoverOutgame;
+	if(m_BindEditorWorkspaceActive && !BindEditorWorkspaceUsesMenuBackground())
+		return;
 	if(!GameClient()->m_MenuBackground.Render())
 		RenderBackground();
 }

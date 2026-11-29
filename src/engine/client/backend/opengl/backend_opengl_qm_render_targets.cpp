@@ -88,6 +88,23 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Create(const CCommandBuf
 			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Texture, 0);
 			return Framebuffer;
 		}
+		TWGLuint CreateDepthRenderbuffer(int Width, int Height) noexcept override
+		{
+			if(!m_SeparateBindings)
+				return 0;
+			TWGLuint Renderbuffer = 0;
+			glGenRenderbuffers(1, &Renderbuffer);
+			if(Renderbuffer == 0)
+				return 0;
+			glBindRenderbuffer(GL_RENDERBUFFER, Renderbuffer);
+#if defined(BACKEND_AS_OPENGL_ES) && !defined(CONF_BACKEND_OPENGL_ES3)
+			glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, Width, Height);
+#else
+			glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, Width, Height);
+#endif
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, Renderbuffer);
+			return Renderbuffer;
+		}
 		bool IsFramebufferComplete() noexcept override
 		{
 			m_FramebufferChecked = true;
@@ -119,6 +136,19 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Create(const CCommandBuf
 			glRenderbufferStorageMultisample(GL_RENDERBUFFER, Samples, GL_RGBA8, Target.m_Width, Target.m_Height);
 			glBindFramebuffer(GL_FRAMEBUFFER, Target.m_MultisampleFramebuffer);
 			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, Target.m_MultisampleRenderbuffer);
+			if(Target.m_HasDepth)
+			{
+				glGenRenderbuffers(1, &Target.m_MultisampleDepthRenderbuffer);
+				if(Target.m_MultisampleDepthRenderbuffer == 0)
+					return false;
+				glBindRenderbuffer(GL_RENDERBUFFER, Target.m_MultisampleDepthRenderbuffer);
+#if defined(BACKEND_AS_OPENGL_ES) && !defined(CONF_BACKEND_OPENGL_ES3)
+				glRenderbufferStorageMultisample(GL_RENDERBUFFER, Samples, GL_DEPTH_COMPONENT16, Target.m_Width, Target.m_Height);
+#else
+				glRenderbufferStorageMultisample(GL_RENDERBUFFER, Samples, GL_DEPTH_COMPONENT24, Target.m_Width, Target.m_Height);
+#endif
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, Target.m_MultisampleDepthRenderbuffer);
+			}
 			m_MultisampleStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
 			m_MultisampleFailed = m_MultisampleStatus != GL_FRAMEBUFFER_COMPLETE;
 			return !m_MultisampleFailed;
@@ -129,7 +159,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Create(const CCommandBuf
 	};
 
 	COperations Operations(IsNewApi());
-	if(!opengl_render_target::Create(m_vRenderTargets, pCommand->m_TargetId, pCommand->m_Width, pCommand->m_Height, Operations, pCommand->m_SampleCount) &&
+	if(!opengl_render_target::Create(m_vRenderTargets, pCommand->m_TargetId, pCommand->m_Width, pCommand->m_Height, Operations, pCommand->m_SampleCount, pCommand->m_WithDepth) &&
 		Operations.m_FramebufferChecked && Operations.m_Status != GL_FRAMEBUFFER_COMPLETE)
 		dbg_msg("opengl", "render target %d incomplete: 0x%x", pCommand->m_TargetId, Operations.m_Status);
 	if(Operations.m_MultisampleFailed)
@@ -145,8 +175,12 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Destroy(const CCommandBu
 		glDeleteFramebuffers(1, &Target.m_MultisampleFramebuffer);
 	if(Target.m_MultisampleRenderbuffer != 0)
 		glDeleteRenderbuffers(1, &Target.m_MultisampleRenderbuffer);
+	if(Target.m_MultisampleDepthRenderbuffer != 0)
+		glDeleteRenderbuffers(1, &Target.m_MultisampleDepthRenderbuffer);
 	if(Target.m_Framebuffer != 0)
 		glDeleteFramebuffers(1, &Target.m_Framebuffer);
+	if(Target.m_DepthRenderbuffer != 0)
+		glDeleteRenderbuffers(1, &Target.m_DepthRenderbuffer);
 	if(Target.m_Texture != 0)
 		glDeleteTextures(1, &Target.m_Texture);
 	Target = SOpenGLRenderTarget{};
@@ -182,7 +216,16 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 	glDisable(GL_SCISSOR_TEST);
 	m_LastClipEnable = false;
 	glClearColor(pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a);
-	glClear(GL_COLOR_BUFFER_BIT);
+	if(Target.m_HasDepth)
+	{
+		glDepthMask(GL_TRUE);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glDepthMask(GL_FALSE);
+	}
+	else
+	{
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_End(const CCommandBuffer::SCommand_RenderTarget_End *pCommand)

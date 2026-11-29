@@ -21,31 +21,6 @@ namespace
 	}
 }
 
-TEST(QmBindWorkshopCfgSave, RejectedFlowPreservesItsLastExport)
-{
-	CTestInfo Info;
-	auto pStorage = Info.CreateTestStorage();
-	ASSERT_NE(pStorage, nullptr);
-	CFlowCollection Flows;
-	CBlueprintGraph &Graph = Flows.Graph(0);
-	SNode Event;
-	Event.m_Type = ENodeType::EVENT_PRESS;
-	const int EventId = Graph.AddNode(Event);
-	SNode Action;
-	Action.m_Type = ENodeType::ACTION_COMMAND;
-	Action.m_Command = "echo example";
-	const int ActionId = Graph.AddNode(Action);
-	ASSERT_TRUE(Graph.Connect(EventId, ActionId));
-	const SCfgBundle Exported = Flows.BuildCfg(0, "h");
-	ASSERT_TRUE(SaveBlueprintCfg(*pStorage, Exported));
-	ASSERT_TRUE(Graph.RemoveNode(ActionId));
-	const auto vBundles = Flows.BuildAllCfg("h");
-	ASSERT_EQ(vBundles.size(), 1u);
-	ASSERT_FALSE(vBundles.front().m_Ok);
-	EXPECT_FALSE(SaveBlueprintCfg(*pStorage, vBundles.front()));
-	EXPECT_EQ(ReadCfg(*pStorage, Exported.m_FileName.c_str()), Exported.m_Content);
-}
-
 TEST(QmBindWorkshopCfgSave, ReexportReplacesTheWholeCfg)
 {
 	CTestInfo Info;

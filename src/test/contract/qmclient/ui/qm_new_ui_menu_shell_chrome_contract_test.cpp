@@ -44,6 +44,17 @@ TEST(QmNewUiMenuShellChromeContract, MenuDefersGaussianBlurPreparationOnFirstOpe
 	const std::string Render = FunctionBody(Source, "void CMenus::Render()");
 
 	EXPECT_NE(Render.find("const int MenuOpenFrame = m_MenuOpenFrame++;"), std::string::npos);
-	EXPECT_NE(Render.find("CUiScopedGaussianBlur GaussianBlurScope(Ui(), MenuOpenFrame == 0 ? 0.0f : 1.0f);"), std::string::npos);
+
+	// 首帧必须把模糊缩放给 0（推迟到第二帧才准备），其余帧给 1。这里只钉住这条
+	// 语义：具体条件后面还会加（例如 Bind 工作室用自己的背景，不再叠菜单模糊），
+	// 逐字匹配整行会把每次合理扩展都判成回归。
+	const std::size_t ScopePos = Render.find("CUiScopedGaussianBlur GaussianBlurScope(");
+	ASSERT_NE(ScopePos, std::string::npos);
+	const std::size_t LineEnd = Render.find(';', ScopePos);
+	ASSERT_NE(LineEnd, std::string::npos);
+	const std::string ScopeLine = Render.substr(ScopePos, LineEnd - ScopePos);
+	EXPECT_NE(ScopeLine.find("MenuOpenFrame == 0"), std::string::npos) << ScopeLine;
+	EXPECT_NE(ScopeLine.find("? 0.0f : 1.0f"), std::string::npos) << ScopeLine;
+
 	EXPECT_NE(Render.find("if(CanPrewarmSettings && MenuOpenFrame > 0)"), std::string::npos);
 }

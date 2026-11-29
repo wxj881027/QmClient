@@ -4307,6 +4307,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		case CCommandBuffer::CMD_RENDER_ROUNDED_RECT_SDF:
 		case CCommandBuffer::CMD_RENDER_PROCEDURAL_RING:
 		case CCommandBuffer::CMD_RENDER_TEX3D:
+		case CCommandBuffer::CMD_BEGIN_3D:
+		case CCommandBuffer::CMD_DRAW_MESH_3D:
+		case CCommandBuffer::CMD_END_3D:
 		case CCommandBuffer::CMD_RENDER_TARGET_BEGIN:
 		case CCommandBuffer::CMD_RENDER_TARGET_END:
 		case CCommandBuffer::CMD_RENDER_TARGET_DRAW:
@@ -4562,6 +4565,19 @@ public:
 					SetUnsupportedCommandError(pBaseCommand);
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;
 			}
+			case CCommandBuffer::CMD_CREATE_MESH_3D:
+			{
+				const auto *pCommand = static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pBaseCommand);
+				auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pVertices, pCommand->m_DeletePointer);
+				SetUnsupportedCommandError(pBaseCommand);
+				return RUN_COMMAND_COMMAND_ERROR;
+			}
+			case CCommandBuffer::CMD_DELETE_MESH_3D:
+			case CCommandBuffer::CMD_BEGIN_3D:
+			case CCommandBuffer::CMD_DRAW_MESH_3D:
+			case CCommandBuffer::CMD_END_3D:
+				SetUnsupportedCommandError(pBaseCommand);
+				return RUN_COMMAND_COMMAND_ERROR;
 			case CCommandBuffer::CMD_RENDER_TARGET_CREATE:
 			{
 				const bool Success = Cmd_RenderTarget_Create(static_cast<const CCommandBuffer::SCommand_RenderTarget_Create *>(pBaseCommand));

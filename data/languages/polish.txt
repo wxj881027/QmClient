@@ -331,11 +331,44 @@
 0-51, empty = default
 == 0-51, puste = domyślne
 
+100%
+== 100%
+
+100% Full Size
+== 100% pełny rozmiar
+
 128 player id <-> 64 player id map update rate
 == Częstotliwość aktualizacji mapy identyfikatorów graczy 128 <-> 64
 
+20-Key Numpad
+== 20-klawiszowy blok numeryczny
+
 3D background
 == Tło 3D
+
+3D Bind Studio camera preset
+== Ustawienie wstępne kamery 3D Bind Studio
+
+3D Bind Studio keyboard layout preset
+== Ustawienie wstępne układu 3D Bind Studio
+
+3D Bind Studio keycap legend mode
+== Tryb opisów klawiszy 3D Bind Studio
+
+3D Bind Studio lighting preset
+== Ustawienie wstępne oświetlenia 3D Bind Studio
+
+3D Bind Studio material finish preset
+== Ustawienie wstępne materiału 3D Bind Studio
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== Ustawienie wstępne koloru myszy 3D Bind Studio (0 = jak klawiatura)
+
+3D Bind Studio mouse mold preset
+== Ustawienie wstępne kształtu myszy 3D Bind Studio
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== Ustawienie wstępne podświetlenia RGB 3D Bind Studio (-1 = własne)
 
 45° Aim
 == Celowanie 45°
@@ -348,6 +381,24 @@
 
 4:4:4 (best details)
 == 4:4:4 (najlepsze detale)
+
+60%
+== 60%
+
+60% Compact
+== 60% kompaktowy
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% z pokrętłem
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL
 
 === All Local Saves ===
 == === Wszystkie lokalne save'y ===
@@ -380,6 +431,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == Tryb spokojnej gry: ukrywa wybrane elementy HUD, nazwy, efekty, czat i dźwięki, zostawiając na ekranie tylko samą grę.
+
+A cfg with that name already exists
+== Plik cfg o tej nazwie już istnieje
 
 A crowded HUD hides the game, so start with one element and add more if needed.
 == Zatłoczony HUD zasłania grę, więc zacznij od jednego elementu i dodawaj kolejne w razie potrzeby.
@@ -927,6 +981,9 @@ Allows maps to render with more detail
 Alpha
 == Alfa
 
+Alphas
+== Klawisze literowe
+
 Already first (none is the fixed fallback group)
 == Już na pierwszym miejscu (none to stała grupa zapasowa)
 
@@ -1034,6 +1091,9 @@ AntiPing: predict other players
 
 AntiPing: predict weapons
 == AntiPing: przewiduj broń
+
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== Działa dowolna komenda konsoli, np. +fire, say gg lub exec qm_bind/x.cfg
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == Rozmiar mniejszy niż okno daje nadpróbkowanie: klatka jest rysowana w rozmiarze okna i zmniejszana, więc 1080p do 720p daje gładsze krawędzie. Rozmiary większe niż okno są ignorowane.
@@ -1710,6 +1770,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == Efekty tła, obramowania i tytułu kart ustawień
 
+Backlight: Off
+== Podświetlenie: Wył.
+
+Backlight: On
+== Podświetlenie: Wł.
+
 Baidu Translate
 == Tłumaczenie Baidu
 
@@ -1809,6 +1875,9 @@ Bind chat, team chat, and history actions
 Bind dummy control and copy actions
 == Bind dummy control and copy actions
 
+Bind editor
+== Edytor przypisań
+
 Bind key to execute a command or view keybindings
 == Przypisz klawisz do wykonania polecenia lub wyświetl przypisania klawiszy
 
@@ -1829,6 +1898,9 @@ Bind overview
 
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
+
+Bind to key
+== Przypisz do klawisza
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -1865,6 +1937,9 @@ Blend mode
 
 Blend strength
 == Siła mieszania
+
+Blink
+== Mruganie
 
 Blink the active local tee
 == Mignij aktywną lokalną postacią
@@ -1923,6 +1998,9 @@ Both
 Both sides of keyword rules must be filled
 == Obie strony reguł słów kluczowych muszą być wypełnione
 
+Bottom
+== Dół
+
 Bottom left
 == Lewy dół
 
@@ -1946,6 +2024,9 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == Kolor tytułu w nawiasach: 0 = zgodnie z serwerem, 1 = jeden kolor, 2 = tęcza
+
+Breathe
+== Oddychanie
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Jasne tła zmniejszają kontrast tekstu; utrzymuj nakładkę dostatecznie ciemną.
@@ -2109,6 +2190,9 @@ Candidate files
 Candy gradient
 == Cukierkowy gradient
 
+Cannot delete cfg file
+== Nie można usunąć pliku cfg
+
 Cannot import: invalid data or too many friends or categories.
 == Nie można zaimportować: nieprawidłowe dane lub zbyt wielu znajomych albo grup.
 
@@ -2129,6 +2213,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == Nie można usunąć pliku Wiki
+
+Cannot rename cfg file
+== Nie można zmienić nazwy pliku cfg
 
 Cannot swap: the other player is not in your team
 == Nie można zamienić: drugi gracz nie jest w twojej drużynie
@@ -2195,6 +2282,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == Szerokość linii środkowej (wymaga qm_show_center)
+
+Ceramic White
+== Biel ceramiczna
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == Zmień kolory i opcje stylu, a potem porównaj z podglądem.
@@ -2810,6 +2903,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 
 Colors too close to the map background are hard to read while moving.
 == Kolory zbyt bliskie tłu mapy są trudne do odczytania w ruchu.
+
+Column
+== Kolumna
 
 Comic dialogue
 == Dialog komiksowy
@@ -3474,6 +3570,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == Dźwięk pocisku szalonej strzelby włączony/wyłączony
 
+Cream Macaron
+== Kremowy makaronik
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Utwórz profil, edytuj go i przełącz profil przed grą na innym serwerze.
 
@@ -3630,6 +3729,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == Niestandardowy tekst znaku wodnego
 
+Custom zone RGB profile for 3D Bind Studio
+== Własny profil RGB stref dla 3D Bind Studio
+
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3644,6 +3746,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == Dostosuj wygląd i efekty QmClient
+
+Customize RGB lighting
+== Dostosuj podświetlenie RGB
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -3668,6 +3773,9 @@ Cut segments
 
 Cute:
 == Słodkie:
+
+Cyber
+== Cybernetyczny
 
 Cycle custom Tee hue
 == Cyklicznie zmieniaj odcień własnego Tee
@@ -3728,6 +3836,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet (wersja przenośna)
 
 DDNet / Total CPU
 == DDNet / całe CPU
@@ -3975,8 +4086,14 @@ Delete
 Delete "%s"?
 == Usunąć "%s"?
 
+Delete %s? This cannot be undone.
+== Usunąć %s? Tej operacji nie można cofnąć.
+
 Delete category
 == Usuń kategorię
+
+Delete cfg
+== Usuń cfg
 
 Delete command
 == Usuń komendę
@@ -4004,6 +4121,9 @@ Delete selected items
 
 Delete this preset
 == Usuń ten preset
+
+Deleted
+== Usunięto
 
 Deleted "%s"
 == Usunięto "%s"
@@ -4329,6 +4449,9 @@ Door laser outline color
 Double-click to edit note
 == Kliknij dwukrotnie, aby edytować notatkę
 
+Double-click to rename
+== Kliknij dwukrotnie, aby zmienić nazwę
+
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == Naciśnij dwukrotnie przypisany klawisz w ciągu 400 ms, aby wysłać bieżący wers piosenki na czat publiczny
 
@@ -4445,6 +4568,9 @@ Dragger laser outline color
 
 Dragger Outline Color
 == Kolor konturu przeciągacza
+
+Dramatic
+== Dramatyczny
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == Pokazuje ducha w pozycji innych tee podanej przez serwer, aby można było porównać ją z przewidywaną.
@@ -5199,6 +5325,9 @@ Enable repeat function
 Enable replays
 == Włącz powtórki
 
+Enable RGB backlighting in 3D Bind Studio
+== Włącz podświetlenie RGB w 3D Bind Studio
+
 Enable rotation
 == Włącz rotację
 
@@ -5580,8 +5709,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == Wyklucz
 
-exec
-== exec
+Execs itself
+== Wywołuje sam siebie
 
 Execute before connecting
 == Wykonaj przed połączeniem
@@ -5633,6 +5762,12 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == Eksperymentalne: bez KCP i przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy.
+
+Explode
+== Widok rozstrzelony
+
+EXPLORER
+== EXPLORER
 
 Export
 == Eksportuj
@@ -6042,6 +6177,9 @@ First page in console
 Fit view
 == Dopasuj widok
 
+Fix the problems in this cfg before applying it
+== Napraw problemy w tym cfg przed zastosowaniem
+
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Na pełnych serwerach wiersze tabeli wyników mają stałą wysokość; przewijaj kółkiem myszy, aby zobaczyć pozostałych
 
@@ -6333,6 +6471,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Tylko znajomi
 
+Front
+== Przód
+
 Frozen color darkening
 == Przyciemnienie koloru zamrożenia
 
@@ -6374,6 +6515,9 @@ Fully block enemy players
 
 Fun
 == Zabawa
+
+Function row
+== Rząd funkcyjny
 
 Functions
 == Funkcje
@@ -6698,6 +6842,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == Poziom śledzenia grafiki: 0 = wyłączone, 1 = okresowe podsumowanie, 2 = podsumowanie i wolne klatki, 3 = szczegółowe śledzenie backendu
+
+Graphite Grey
+== Grafitowy szary
 
 Greek
 == Grecki
@@ -7692,6 +7839,9 @@ Invite to team
 Invites are disabled
 == Zaproszenia są wyłączone
 
+Isometric
+== Izometryczny
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == To nakładka diagnostyczna, nie dane rozgrywki; zmniejsz krycie, gdy zasłania mapę.
 
@@ -7907,6 +8057,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == Interwał klatek kluczowych (GOP):
+
+Keypad
+== Klawiatura pomocnicza
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Klawisze ruchu, skoku, strzału i haka oraz zoom kamery i skróty widoczności.
@@ -8157,6 +8310,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == Opuść sesję poz
 
+Left FPS Keypad
+== Lewa klawiatura FPS
+
 Left jump
 == Lewy skok
 
@@ -8208,6 +8364,9 @@ LibreTranslate endpoint
 Light
 == Lekki
 
+Lilac Dream
+== Liliowy sen
+
 Limit cursor to game window
 == Ogranicz kursor do okna gry
 
@@ -8228,6 +8387,9 @@ Linear
 
 Linear gradient
 == Gradient liniowy
+
+Lines
+== Linie
 
 Lines %d - %d (%s)
 == Linie %d - %d (%s)
@@ -8808,6 +8970,9 @@ Match by
 Match ghost by map version instead of map name
 == Dopasuj ducha według wersji mapy zamiast nazwy mapy
 
+Match keyboard
+== Jak klawiatura
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == Dopasuj szerokość wyspy tekstu do głównej części Dynamic Island, bez wysp pomocniczych
 
@@ -9135,6 +9300,9 @@ Modern terminal
 Modified
 == Zmodyfikowane
 
+Modifiers
+== Modyfikatory
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == Moduły przyciągają się do krawędzi ekranu, linii środkowych i innych modułów HUD podczas przeciągania
 
@@ -9330,6 +9498,9 @@ n = Prediction latency
 Name
 == Nazwa
 
+Name must be a plain .cfg file name
+== Nazwa musi być zwykłą nazwą pliku .cfg
+
 Name Plate
 == Tabliczka z nazwą
 
@@ -9492,6 +9663,9 @@ Names are sent to the server and shown to other players.
 Native scale (1.0)
 == Natywna skala (1.0)
 
+Navigation
+== Nawigacja
+
 Need to have started the map to swap with a player.
 == Musisz rozpocząć mapę, aby zamienić się miejscami z graczem.
 
@@ -9539,6 +9713,9 @@ New button
 
 New category name
 == Nowa nazwa kategorii
+
+New cfg
+== Nowy cfg
 
 New features
 == Nowe funkcje
@@ -9641,6 +9818,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == Żadne pliki kandydatów nie pasują do tego wyszukiwania.
+
+No cfg files yet
+== Brak plików cfg
 
 No changes since last save
 == Brak zmian od ostatniego zapisu
@@ -9999,11 +10179,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == Liczba opcji głosowania wysyłanych na tick
 
+Numpad
+== Blok numeryczny
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == Sprzętowe kodery NVIDIA odrzucają 1 i wracają do 2, zostawiając wpis w logu; do prawdziwego trybu wewnątrzklatkowego użyj kodera programowego.
 
 o = Send rate
 == o = Szybkość wysyłania
+
+Obsidian Black
+== Obsydianowa czerń
 
 Off
 == Wył.
@@ -10163,6 +10349,9 @@ Open settings
 
 Open spectator mode selector
 == Otwórz selektor trybu obserwacji
+
+Open standalone 3D bind editor workspace
+== Otwórz niezależną przestrzeń edytora przypisań 3D
 
 Open TClient configuration file locations
 == Open TClient configuration file locations
@@ -10506,6 +10695,12 @@ Paste friend code
 Paste sp_dc from Spotify web cookies
 == Wklej ciasteczko sp_dc z przeglądarki
 
+Pastel Rainbow
+== Pastelowa tęcza
+
+Path must stay inside qm_bind/
+== Ścieżka musi pozostać w qm_bind/
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == Ścieżka do certyfikatu CA używanego do weryfikacji certyfikatu serwera MySQL/MariaDB
 
@@ -10613,6 +10808,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == Wybierz tutaj rodzinę i grubość czcionki; użyj skali kursora, aby wskaźnik był lepiej widoczny na dużych ekranach.
+
+Pick a key and edit the bind command
+== Wybierz klawisz i edytuj komendę przypisania
 
 Pick a map or a solid color, then adjust brightness and blur.
 == Wybierz mapę lub jednolity kolor, a potem dostosuj jasność i rozmycie.
@@ -11403,6 +11601,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Prawdopodobieństwo wysłania wiadomości o zamrożeniu (0-100%)
 
+Problem
+== Problem
+
 Process UDP receive (estimated)
 == Ruch UDP odebrany przez proces (szac.)
 
@@ -11721,6 +11922,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == Tęczowe tee
 
+Rainbow Wave
+== Tęczowa fala
+
 Rainbow weapons
 == Tęczowa broń
 
@@ -11960,6 +12164,9 @@ Reflected gradient
 
 Refresh
 == Odśwież
+
+Refresh file list
+== Odśwież listę plików
 
 Refresh interval
 == Interwał odświeżania
@@ -12219,6 +12426,9 @@ Rename screenshot
 Rename: %s
 == Zmień nazwę: %s
 
+Renamed
+== Zmieniono nazwę
+
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Automatycznie zmienia nazwę twojego Tee, gdy zbliżasz się do mety, dzięki czemu meta zostaje zapisana pod przygotowaną nazwą.
 
@@ -12453,6 +12663,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == Zresetuj wszystkie lub jedną zmienną strojenia do domyślnej
 
+Reset camera view
+== Resetuj widok kamery
+
 Reset chat completion appearance
 == Przywróć wygląd uzupełniania na czacie
 
@@ -12579,6 +12792,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == Wyniki obejmują karty na innych stronach; zakładka przełącza się automatycznie.
 
+Retro Beige
+== Beż retro
+
 Retry
 == Ponów
 
@@ -12609,6 +12825,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == Natychmiastowa zmiana kierunku zoomu przeciwnym klawiszem (0=zachowaj płynny zoom)
 
+Revert
+== Przywróć
+
 Review and edit custom key bindings
 == Review and edit custom key bindings
 
@@ -12623,6 +12842,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == Przewiń świat ćwiczeń
+
+RGB
+== RGB
 
 Rifle
 == Karabin
@@ -12750,6 +12972,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Uruchamia własną kopię mapy, a serwer zostawia twojego prawdziwego Tee tam, gdzie wszedłeś; w zestawie czas przejazdu i klawisze komend praktyki.
 
+Sakura
+== Wiśnia
+
+Sakura Pink
+== Róż wiśniowy
+
 Same as "vote no"
 == To samo co „głosuj nie”
 
@@ -12777,11 +13005,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == Zapisać wszystkie zmiany przed wyłączeniem edytora?
 
+Save and apply
+== Zapisz i zastosuj
+
 Save asset before closing?
 == Zapisać zasób przed zamknięciem?
 
 Save banlist in a file
 == Zapisz listę banów w pliku
+
+Save before renaming
+== Zapisz przed zmianą nazwy
 
 Save changes
 == Zapisz zmiany
@@ -12849,6 +13083,9 @@ Save the best demo of each race
 Save the current team
 == Zapisz bieżącą drużynę
 
+Save the file first
+== Najpierw zapisz plik
+
 Save the team as %s
 == Zapisz drużynę jako %s
 
@@ -12878,6 +13115,9 @@ Save/Load Skin
 
 Saved
 == Zapisano
+
+Saved and applied %d binds
+== Zapisano i zastosowano %d przypisań
 
 Saved with your title and shared with other QmClient players.
 == Zapisywany wraz z tytułem i udostępniany innym graczom QmClient.
@@ -14718,6 +14958,9 @@ Shut down
 Shutdown server when empty
 == Wyłącz serwer, gdy jest pusty
 
+Side
+== Bok
+
 Silently disconnect from the current server while keeping Tee timeout protection
 == Cicho rozłącz się z bieżącym serwerem, zachowując ochronę przed timeoutem Tee
 
@@ -14972,6 +15215,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == Łagodnie
+
+Soft Day
+== Miękkie światło dzienne
 
 Solid
 == Jednolity
@@ -15306,6 +15552,9 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 Statboard
 == Tablica statystyk
 
+Static
+== Statyczny
+
 Statistics
 == Statystyki
 
@@ -15480,6 +15729,9 @@ Strong Weak Hook
 Stuck input display scope
 == Zakres wyświetlania
 
+Studio
+== Studio foto
+
 Style
 == Styl
 
@@ -15618,6 +15870,9 @@ Switching back to default output
 Sync remote stats
 == Synchronizuj statystyki zdalne
 
+Sync underglow
+== Synchronizuj spód
+
 Sync Workshop Assets
 == Synchronizuj zasoby Warsztatu
 
@@ -15647,6 +15902,12 @@ System message text gradient color
 
 System prompt text color
 == Kolor tekstu komunikatu systemowego
+
+Tactical
+== Taktyczny
+
+Tactical Olive
+== Taktyczna oliwka
 
 Take a screenshot
 == Zrób zrzut ekranu
@@ -16050,6 +16311,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Dziękujemy za wsparcie QmClient
 
+That cfg file does not exist yet
+== Ten plik cfg jeszcze nie istnieje
+
 The audio device couldn't be initialised.
 == Nie można zainicjować urządzenia audio.
 
@@ -16214,6 +16478,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 
 This bind is already over the local config line limit.
 == To przypisanie przekracza limit wiersza lokalnej konfiguracji.
+
+This cfg execs itself and would loop forever
+== Ten cfg wywołuje sam siebie i zapętli się w nieskończoność
+
+This cfg runs
+== Co uruchamia ten cfg
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == To połączenie nie pozwala zmieniać nazw w trakcie sesji. Połącz się ponownie z zapisanymi nazwami.
@@ -16436,6 +16706,9 @@ Timestamp
 
 Tiny Tee Size
 == Rozmiar małego tee
+
+Titanium Silver
+== Tytanowe srebro
 
 Title
 == Tytuł
@@ -16664,6 +16937,9 @@ Tooltip preview
 
 Tooltips
 == Podpowiedzi
+
+Top
+== Góra
 
 Top left
 == Lewy górny
@@ -17130,6 +17406,9 @@ Unbind all keys
 Unbind key
 == Odwiąż klawisz
 
+Unbound
+== Nieprzypisane
+
 Uncertainty duration
 == Czas trwania niepewności
 
@@ -17235,6 +17514,9 @@ Unlimited
 Unload the rank ghost
 == Wyładuj ducha rangi
 
+Unlock
+== Odblokuj
+
 Unlock a team
 == Odblokuj drużynę
 
@@ -17288,6 +17570,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Bez tytułu
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Nietypowe częstotliwości odświeżania mogą powodować rozrywanie obrazu; wybierz natywną częstotliwość monitora.
@@ -17889,6 +18174,9 @@ War List
 Warlist
 == Lista wrogów
 
+Warm Desk
+== Ciepłe biurko
+
 Warmup
 == Rozgrzewka
 
@@ -17901,6 +18189,9 @@ Warn about team balance
 Warning
 == Ostrzeżenie
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == Obserwuje listę znajomych i informuje, gdy znajomy wejdzie online lub na twoją mapę, z opcjonalnym automatycznym powitaniem.
 
@@ -17909,6 +18200,9 @@ Watermark
 
 Watermark editor
 == Edytor znaków wodnych
+
+Wave
+== Fala
 
 Weak hook
 == Słaby hak
@@ -18258,9 +18552,6 @@ Writing item %d failed
 Written %d items
 == Zapisano %d elementów
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / całkowity CPU%
 
@@ -18269,9 +18560,6 @@ X alignment color
 
 X alignment hint with me
 == Wskazówka wyrównania X ze mną
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = użycie pamięci DDNet
@@ -18781,6 +19069,30 @@ Train
 [Bind keyboard key]
 Menu
 == Klawisz menu
+
+[Bind Studio legend]
+CFG
+== Nazwy CFG
+
+[Bind Studio legend]
+Minimal
+== Proste
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== Pokaż nazwy klawiszy DDNet dla skryptów .cfg
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== Pokaż oznaczenia klawiszy, symbole Shift i przypisane komendy
+
+[Bind Studio legend]
+Show minimal primary legends only
+== Pokaż tylko minimalne główne oznaczenia
+
+[Bind Studio legend]
+Standard
+== Stand.
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

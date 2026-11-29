@@ -510,6 +510,7 @@ class CTClient : public CComponent
 	void UpdateLocalSaveRestore();
 	void CompleteLocalSaveLoad(bool Success);
 	static void ConSaveList(IConsole::IResult *pResult, void *pUserData);
+	static void ConBindEditor(IConsole::IResult *pResult, void *pUserData);
 
 	// 复读功能
 	char m_aLastChatMessage[2048] = ""; // 最新一条公屏或队伍聊天消息

@@ -88,7 +88,6 @@
 (Follow Chinese font)
 (Follow English font)
 (no command)
-(no note)
 +%s Rank
 - Save codes in order:
 - Save owners in order:
@@ -111,13 +110,30 @@
 0 disables timed rotation; skins only switch on random start events
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 0-51, empty = default
+100%
+100% Full Size
 128 player id <-> 64 player id map update rate
+20-Key Numpad
 3D background
+3D Bind Studio camera preset
+3D Bind Studio keyboard layout preset
+3D Bind Studio keycap legend mode
+3D Bind Studio lighting preset
+3D Bind Studio material finish preset
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+3D Bind Studio mouse mold preset
+3D Bind Studio RGB lighting preset (-1 = custom)
 45 Degree Angle
 45° Aim
 4:2:0 (most compatible)
 4:2:2 (editing)
 4:4:4 (best details)
+60%
+60% Compact
+75%
+75% Rotary Knob
+80%
+80% TKL
 === All Local Saves ===
 === Saves for '%s' ===
 ?!Stuck keys!?
@@ -128,16 +144,15 @@ a = View angle
 A bar too close to the edge is cut on unusual aspect ratios.
 A big "Team tee glow halo size" can wash out outlines and map detail, so start low and raise it slowly.
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
+A cfg with that name already exists
 A crowded HUD hides the game, so start with one element and add more if needed.
 A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 A folder with this name already exists
-A group frame carries the nodes inside it: drag the frame and the whole group moves with it.
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
-A node cannot link to itself
 A pack missing files falls back to the default sounds.
 a player
 A player name is required.
@@ -316,6 +331,7 @@ Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
 Allows maps to render with more detail
 Alpha
+Alphas
 Already first (none is the fixed fallback group)
 Already last
 Also apply to dummy
@@ -353,7 +369,7 @@ Antiping prediction offset, ignored when using antiping limit
 AntiPing: predict grenade path
 AntiPing: predict other players
 AntiPing: predict weapons
-Any console command or bind command.
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 API key
 APP ID
@@ -583,6 +599,8 @@ Background opacity
 Background stroke color
 Background stroke width
 Background, border and title effects of the settings cards
+Backlight: Off
+Backlight: On
 Badges are informational: a bind can chain several commands, and one command can be bound to several keys.
 Baidu Translate
 Balance master, music, and game volume
@@ -620,6 +638,7 @@ Bind applied - undo available
 Bind chat, team chat, and history actions
 Bind command line too long
 Bind dummy control and copy actions
+Bind editor
 Bind key to execute a command or view keybindings
 Bind menu layout: 0 = radial wheel, 1 = rounded panel
 Bind Menus
@@ -627,6 +646,7 @@ Bind movement, jump, hook, and fire actions
 Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 Bind scoreboard, emote, and console actions
+Bind to key
 Bind voting and server browser actions
 Bind weapon selection and switching actions
 Binds
@@ -639,6 +659,7 @@ Blank material
 Blank: hides this asset
 Blend mode
 Blend strength
+Blink
 Blink the active local tee
 Block
 Block enemy chat
@@ -660,6 +681,7 @@ Border range
 Borderless window (not for fullscreen)
 Both
 Both sides of keyword rules must be filled
+Bottom
 Bottom left
 Bottom right
 Bounce
@@ -667,8 +689,8 @@ Bouncy
 Bound functions
 Bound nickname (leave empty for any name)
 Bounded capture frame queue depth for demo export (higher values use more memory)
-Bounding box of the whole selection; edit geometry with a single node selected.
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
+Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 Brightness shift
 Broadcast message
@@ -696,7 +718,6 @@ By clan name
 By player
 By player name
 By row
-Bytes in the generated bind line; over the limit the server rejects it.
 Bytes per update
 c = Player position
 Calculate unfinished maps for player in certain mode
@@ -726,6 +747,7 @@ Cancel your swap request
 Candidate files
 Candy gradient
 Cannot create the qm_bind folder in the config directory
+Cannot delete cfg file
 Cannot import: invalid data or too many friends or categories.
 Cannot install cfg: storage is not ready
 Cannot join the target player's team
@@ -735,6 +757,7 @@ Cannot prepare word list. Previous words remain active.
 Cannot read complete word list file. Previous words remain active.
 Cannot read the wiki file
 Cannot remove the wiki file
+Cannot rename cfg file
 Cannot submit this tag. Please retry later.
 Cannot swap: the other player is not in your team
 Cannot update public words. Previous words remain active.
@@ -759,6 +782,8 @@ Censor replacement character
 Censor word list (comma-separated)
 Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
+Ceramic White
+CFG
 cfg installed
 Change colors and style options, then compare the preview.
 Change indicator offset based on distance to other tees
@@ -968,6 +993,7 @@ Colors for chat command and emoji completion
 Colors of the hook collision line, in case of a possible collision with:
 Colors the scoreboard rows: authenticated players, players of the same clan, friends, and clan members in the friends list.
 Colors too close to the map background are hard to read while moving.
+Column
 Comic dialogue
 Comma-separated list of banned clients to be kicked on join
 Command
@@ -1080,7 +1106,6 @@ Connection Problems…
 Connection Quality
 Connection quality
 Connection severely abnormal
-connections removed
 Connlimit: number of connections allowed per IP in a time period
 Connlimit: time window for IP connection count
 Consecutive wheel ticks carry their velocity into one continuous glide
@@ -1194,6 +1219,7 @@ CP border overlay alpha (0-100)
 CP guide
 CP opacity
 Crazy shotgun bullet sound on/off
+Cream Macaron
 Create a profile, edit it, then switch profiles before playing on a different server.
 Create a random skin
 Create category
@@ -1205,7 +1231,6 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 Crosshair opacity in free spectate
 Ctrl+right-click a tile to select its layer in editor
-Ctrl+Z to undo
 Cube
 Current
 Current aspect ratio:
@@ -1248,11 +1273,13 @@ Custom text color
 Custom title
 Custom translation prompt (overrides built-in)
 Custom watermark text
+Custom zone RGB profile for 3D Bind Studio
 Customize additional nameplate text
 Customize animated rainbow colors
 Customize interface appearance and previews
 Customize laser shape and effects
 Customize QmClient visuals and effects
+Customize RGB lighting
 Customize the position jump hint
 Customize vote display and interaction
 Custom…
@@ -1261,6 +1288,7 @@ Cut length
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 Cut segments
 Cute:
+Cyber
 Cycle custom Tee hue
 Cycle custom Tee hue for dummy simultaneously
 Cycle custom Tee hue for main
@@ -1282,6 +1310,7 @@ DDmaX Next
 DDmaX Nut
 DDmaX Pro
 DDNet
+DDNet (portable)
 DDNet / Total CPU
 DDNet Archive Share
 DDNet Client needs to be restarted to complete update!
@@ -1365,10 +1394,11 @@ Delay before reduction
 Delay between rescues (seconds)
 Delay between SQL queries for a single player (in seconds)
 Delay in seconds before loading a saved game or swapping
-Delay note
 Delete
 Delete "%s"?
+Delete %s? This cannot be undone.
 Delete category
+Delete cfg
 Delete command
 Delete demo
 Delete entry
@@ -1379,6 +1409,7 @@ Delete selected
 Delete selected items
 Delete this preset
 Delete this tag
+Deleted
 Deleted "%s"
 Demo
 Demo cut saved, but its camera path could not be saved
@@ -1487,9 +1518,8 @@ Door laser inner color
 Door Laser Outline Color
 Door laser outline color
 Double Hammer Fire
-Double-click empty canvas to add a node
-Double-click empty space to add a node, right-click a link to delete it, Delete removes the selection, Ctrl+Z undoes.
 Double-click to edit note
+Double-click to rename
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 Download
 Download "%s"?
@@ -1516,10 +1546,7 @@ Downscaled (0.78)
 Draft file is empty
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
-Drag empty space to box-select
-Drag from the dot on the right of one node to the dot on the left of the next to link them.
 Drag HUD modules with the left mouse button
-Drag its bottom-right corner to resize. It is never compiled and never appears in the cfg.
 Drag options here to hide them
 Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
@@ -1532,6 +1559,7 @@ Dragger Inner Color
 Dragger laser inner color
 Dragger laser outline color
 Dragger Outline Color
+Dramatic
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 Draw a glow around tees colored by their race team
 Draw lines showing screen/clickbox center
@@ -1554,7 +1582,6 @@ Drift and dynamic FOV are cosmetic and can make aiming feel floaty, so start wit
 Drift direction
 Drift intensity
 Drift smoothness
-Drop on an input port to link
 Droplet
 Drown deaths
 Dual Kawase
@@ -1648,7 +1675,6 @@ Dynamic island connection icon custom color
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 Ease in out quad
 Ease out cubic
-Echo
 Echo follows the original chat color
 Echo text color when not inheriting chat color
 Echo the config value in chat window
@@ -1790,6 +1816,7 @@ Enable regular chat sound
 Enable repeat
 Enable repeat function
 Enable replays
+Enable RGB backlighting in 3D Bind Studio
 Enable rotation
 Enable saving games (/save and /load)
 Enable self-kill protection
@@ -1912,14 +1939,13 @@ Event - Press
 Every click applies the skin at once, so star the ones you like before you start browsing.
 Every wheel tick restarts from rest, matching the original client
 Example /help settings will display the help about /settings
-Example flow
 Example of usage
 Example: /emote surprise 10 for 10 seconds or /emote surprise (default 1 second)
 Example: /map adr3 to call vote for Adrenaline 3. This means that the map name must start with 'a' and contain the characters 'd', 'r' and '3' in that order
 Example: A|B|C,D|E (C: main, D: dummy)
 Exchange (ProRes 422 HQ / MOV)
 Exclude
-exec
+Execs itself
 Execute before connecting
 Execute files on key press/release
 Execute hovered bindwheel bind
@@ -1938,8 +1964,9 @@ Expand
 Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+Explode
+EXPLORER
 Export
-Export all
 Export cfg
 Export configuration package
 Export cut as a separate demo
@@ -1958,7 +1985,6 @@ Export range (seconds):
 Export selected
 Export to clipboard
 Export to downloads
-Exported
 Exported %d chat messages
 Exported to %s
 Exporting chat images: %d
@@ -2082,6 +2108,7 @@ Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
 Fit view
+Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag captured
 Flag dropped
@@ -2092,8 +2119,6 @@ Flags are cosmetic and can be hidden by other clients.
 Flip:
 Flow library
 Flow loaded
-Flow title
-flows exported
 Fluid
 Flying
 Folder
@@ -2184,6 +2209,7 @@ Friends
 Friends imported and saved.
 Friends imported for this session, but saving settings failed.
 Friends only
+Front
 Frozen color darkening
 Frozen fire attempt
 Frozen prediction margin
@@ -2199,6 +2225,7 @@ Full: uses the complete transition everywhere
 Fullscreen
 Fully block enemy players
 Fun
+Function row
 Functions
 Game
 Game / predicted tick
@@ -2307,6 +2334,7 @@ Graphics mode
 Graphics mode: -1=use backend setting, 0=compatibility, 1=performance (default)
 Graphics settings sub-tab: 0=display, 1=visual effects
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
+Graphite Grey
 Greek
 Greeting text
 Grenade
@@ -2314,9 +2342,7 @@ Grenade explosion
 Grenade launch
 Grenade pickup
 Ground jump
-Group
 Group color
-Group frame
 Group name
 Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
@@ -2467,12 +2493,10 @@ How far the tractor tracks a tee
 How it works
 How long expression lasts
 How long the server message of the day is displayed
-How many cfg files this flow goes through by exec; five at most.
 How many seconds players stay frozen (applies to all except delay freeze in switch layer and deep freeze).
 How much color detail is kept, and the setting that matters most for editing. 4:2:0 is smallest and most compatible, 4:2:2 is the common editing middle ground, 4:4:4 keeps thin lines and small colored text sharp.
 How often a keyframe is written. Cut points can only land on keyframes: 0 uses the encoder default, 1 makes every frame a keyframe, and 60 leaves one keyframe per second at 60 fps.
 How often the broadcast time updates
-How the blueprint works
 How to handle inactive players (0 = move to spectators, 1 = move to free spec slot/kick, 2 = kick)
 HTTP is not available
 HTTP map download: connection phase timeout (in ms, 0=disabled)
@@ -2652,6 +2676,7 @@ Invite a person to a locked team
 Invite team option color
 Invite to team
 Invites are disabled
+Isometric
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 It only appears in Gores mode; enable "Include Team 0" to count players without a team.
 It only appears with a connected dummy and renders an extra scene each frame, so lower "Dummy window size" if FPS drops.
@@ -2726,6 +2751,7 @@ Keyframe %d/%d: %s
 Keyframe interval (GOP)
 Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-intra, 60 = recommended)
 Keyframe interval (GOP):
+Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
@@ -2811,8 +2837,8 @@ Leave spectating when another player hammers your active tee awake. A thawing ti
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 Leave the pose session
 Left
+Left FPS Keypad
 Left jump
-Left-drag empty space to box-select, middle-drag to pan, wheel to zoom.
 Left/right channel width
 Legacy bind script
 Legacy option: connections that skip TLS verification are rejected
@@ -2829,22 +2855,18 @@ Lht.
 LibreTranslate API Key
 LibreTranslate endpoint
 Light
+Lilac Dream
 Limit cursor to game window
 Limit information in spectator mode
 Limiter threshold (percent)
 Line
 Line length
-Line length: bytes of the bind line that will be written.
 Line width
 Linear
 Linear gradient
+Lines
 Lines %d - %d (%s)
-Link deleted
-Link failed
-Link source is gone
 Link style
-Linked
-Links and gestures
 Links open in the system browser.
 Links to related project and community websites.
 List all commands that are available in practice mode
@@ -2958,7 +2980,6 @@ Main view
 Main-world ghost opacity
 Maintains the list of hostile players and groups plus the rules used to display them.
 Make frozen players look more like volleyballs (0=Disabled, 1=Only volleyball maps, 2=Always)
-Make press event
 Make sure the backend supports OpenAI-compatible thinking parameters
 Make sure you use the same name as you had when saving. 
 Makes you a ninja
@@ -3045,6 +3066,7 @@ Master server URL to register
 Match %d of %d
 Match by
 Match ghost by map version instead of map name
+Match keyboard
 Match lyrics island width to the main Dynamic Island, excluding satellites
 Matched personal best
 Matched with callable peer
@@ -3121,7 +3143,6 @@ Microphone
 Microphone permission denied by system
 Microphone volume
 Microphone volume (percent)
-Middle-drag to pan
 Milliseconds to apply quick input early
 Min size
 Mini features
@@ -3156,6 +3177,7 @@ Moderate
 Moderator alert
 Modern terminal
 Modified
+Modifiers
 Modules snap to screen edges, center lines and other HUD modules while dragging
 Monospace
 Moon
@@ -3165,7 +3187,6 @@ Morph
 MOTD
 Motion and focus feedback
 Mouse
-Mouse distance
 Mouse sensitivity
 Mouse sensitivity in menu/editor
 Mouse size
@@ -3223,6 +3244,7 @@ MyMemory (free)
 MyMemory needs no registration (anonymous daily quota)
 n = Prediction latency
 Name
+Name must be a plain .cfg file name
 Name Plate
 Name plate clan line X offset
 Name plate clan line Y offset
@@ -3277,11 +3299,10 @@ Nameplate X alignment hint highlight color
 Nameplates
 Names are sent to the server and shown to other players.
 Native scale (1.0)
+Navigation
 Need to have started the map to swap with a player.
 Needs cfg file - install writes it into your config folder
 Negative stability buffer
-Nesting depth
-Nesting depth: how many cfg files the flow goes through by exec, five at most.
 Net
 Netease hook heartbeat timeout (milliseconds)
 Netease hook helper path (empty=beside QmClient)
@@ -3296,6 +3317,7 @@ Network timeout protection
 new
 New button
 New category name
+New cfg
 New features
 New features (unread)
 New flow
@@ -3314,7 +3336,6 @@ News
 Next
 Next page in console
 Next track
-Next type
 Next weapon
 Nickname
 Ninja
@@ -3334,6 +3355,7 @@ No callable peer found
 No camera keyframes
 No candidate file selected.
 No candidate files match this search.
+No cfg files yet
 No changes since last save
 No chat log selected
 No chat message available to repeat
@@ -3412,13 +3434,7 @@ No such savegame for this map
 No tee nearby
 No unfinished maps available
 Node
-Node cards
-Node created
-Node deleted
-Node duplicated
-Node types
 Nodes
-nodes selected
 Noise reduction mode
 Noise suppression mode (0=off 1=simple 2=RNNoise)
 Noise suppression strength (percent)
@@ -3442,8 +3458,6 @@ Not requested
 Note
 Note:
 Nothing hookable
-Nothing is exported until every check passes.
-Nothing to redo
 Nothing to undo
 Notification animation duration (ms)
 Notification animation type (0=Fade+Slide, 1=Fade only, 2=No animation)
@@ -3470,8 +3484,10 @@ Number of slots reserved for spectators
 Number of threads backend can use for rendering (Note: value may be ignored by backend)
 Number of video pixel-format conversion threads for demo export (2-4 recommended)
 Number of vote options sent per tick
+Numpad
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 o = Send rate
+Obsidian Black
 occupied
 Off
 Off: disables every interface animation
@@ -3528,6 +3544,7 @@ Open pie menu
 Open rename dialog
 Open settings
 Open spectator mode selector
+Open standalone 3D bind editor workspace
 Open TClient configuration file locations
 Open the card and enable only the elements you want; each option explains what it draws.
 Open the custom bind menu
@@ -3584,7 +3601,6 @@ Outline global opacity
 Outline opacity
 Outline where freeze, deep freeze and death tiles take effect
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
-Output
 Output device
 Output device not found
 Output device open failed
@@ -3595,7 +3611,6 @@ Output resolution
 Output switch
 Output voice debug log
 Output:
-Output: exactly the line that lands in the cfg file.
 Overall sponsor title badge color
 Overlay entities
 Overlay game tiles with opacity percentage
@@ -3647,6 +3662,8 @@ Past year
 Paste a friend code first.
 Paste friend code
 Paste sp_dc from Spotify web cookies
+Pastel Rainbow
+Path must stay inside qm_bind/
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 Path to client certificate for the MySQL/MariaDB SSL connection
 Path to client key for the MySQL/MariaDB SSL connection
@@ -3683,6 +3700,7 @@ Pick a color preset or a custom color, then choose regular or bold weight.
 Pick a country for each player.
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
+Pick a key and edit the bind command
 Pick a map or a solid color, then adjust brightness and blur.
 Pick a mode from the list; unsupported modes are not offered.
 Pick a pack to activate it; samples are reloaded when the selection changes.
@@ -3693,7 +3711,6 @@ Pick a text color mode first; the custom color row only appears for the custom m
 Pick a text style or a moon or sun badge, check the preview, then press "Save" to share the style with other players.
 Pick each color row and choose a color; the authed and same-clan colors apply to the scoreboard, the two list colors apply to the friends list.
 Pick result: %s
-Pick the key that starts this flow.
 Pick the mode first, then the monitor and resolution. "Render frame rate limit" caps how many frames are drawn when V-Sync is off; "Client update rate" caps how often game logic and input are processed and throttles rendering with it. "Present mode" only appears on Vulkan: "Auto" follows V-Sync (on: FIFO, off: Immediate, or Mailbox on macOS), "Immediate" presents the newest frame right away and may tear, "Mailbox" replaces the waiting frame without blocking so tearing is rarer but one more frame stays queued, and "FIFO" waits for the next display refresh so it never tears but adds up to one frame of latency.
 Pick the parts to colorize, then choose a gradient mode and colors.
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
@@ -3889,14 +3906,11 @@ Present mode
 Preset %d
 Preset bar
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
-Presets
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 Press '%s' to show cursor.
-Press a key, do a command: drag from the right dot of one node to the left dot of the next. Double-click a node to edit it, right-click a link to delete it, Ctrl+Z to undo.
 Press a key…
 Press ESC to close. Watch the scale-in spring on open.
 Press Esc to exit the HUD editor
-Press event
 Press F2, log in, then use: change_map map_name
 Pressed hammer icon color
 Pressed hook collision line color when hitting a tee
@@ -3953,6 +3967,7 @@ Prioritize outgoing game traffic on Windows (best effort)
 Privately messages someone's current time in this current running race (your time by default)
 Privately shows you your current time in this current running race in the broadcast message
 Probability of sending freeze chat message (0-100%)
+Problem
 Process UDP receive (estimated)
 Process UDP RX (est.)
 Process UDP send (estimated)
@@ -4060,6 +4075,7 @@ Rainbow ring
 Rainbow speed
 Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
+Rainbow Wave
 Rainbow weapons
 Random
 Random Colors
@@ -4135,12 +4151,12 @@ Redeem
 Redeem your code and customize your title
 Redeem your sponsor code to unlock a custom title, shown in chat and on your nameplate.
 Redeems a sponsor code, sets the custom title it unlocks and picks how that title looks in chat.
-Redo
 Reduce prediction while frozen
 Reduced
 Reduced: uses shorter transitions everywhere
 Reflected gradient
 Refresh
+Refresh file list
 Refresh interval
 Refresh isolated serverlist consumer
 Refresh the demo list
@@ -4227,6 +4243,7 @@ Rename group
 Rename queue
 Rename screenshot
 Rename: %s
+Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 Render
 Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
@@ -4307,6 +4324,7 @@ Reset All
 Reset all drawings on the background
 Reset all or one tuning variable to default
 Reset both
+Reset camera view
 Reset chat completion appearance
 Reset chat on escape
 Reset column widths
@@ -4352,6 +4370,7 @@ Restored previous bind
 Restored the built-in content
 Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
+Retro Beige
 Retry
 Retry details
 Retry remote stats
@@ -4362,11 +4381,13 @@ Reverse gradient colors
 Reverse IME gradient colors
 Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
+Revert
 Review and edit custom key bindings
 Review and reset changed configuration values
 Review the entries and change only what you understand; defaults are tuned for normal play.
 Reviews configuration values that differ from their defaults and resets them.
 Rewind practice world
+RGB
 Rifle
 Rifle Laser Inner Color
 Rifle laser inner color
@@ -4404,13 +4425,14 @@ Rule line 9.
 Rule list
 Run "hot_reload" on local server with rcon auth on map save
 Run chai script
-Run command
 Run on join
 Run profiler to check 3D/2D array texture sampling works correctly
 Run selected commands after joining a server
 Run server
 Runs commands automatically when you connect to a server, split into a connect part and a join part.
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
+Sakura
+Sakura Pink
 Same as "vote no"
 Same clan color in scoreboard
 Same function
@@ -4421,8 +4443,10 @@ Save
 Save a replay of the last defined amount of seconds
 Save all changes before switching selected button?
 Save all changes before turning off the editor?
+Save and apply
 Save asset before closing?
 Save banlist in a file
+Save before renaming
 Save changes
 Save changes back to this preset
 Save configuration
@@ -4445,6 +4469,7 @@ Save skin
 Save team with code r.
 Save the best demo of each race
 Save the current team
+Save the file first
 Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
@@ -4455,6 +4480,7 @@ Save/Load Flag
 Save/Load Name
 Save/Load Skin
 Saved
+Saved and applied %d binds
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
@@ -4592,7 +4618,6 @@ Sending, waiting for peer echo
 Sends a command to the antibot
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 Sends an automatic chat reply when someone whispers you while you are muted or away.
-Sensitivity
 Sensitivity only
 Separate Dynamic Island
 Separate with commas
@@ -5077,6 +5102,7 @@ Shrug:
 Shuffle skin queue
 Shut down
 Shutdown server when empty
+Side
 Silently disconnect from the current server while keeping Tee timeout protection
 Silky capsule
 Simple
@@ -5163,6 +5189,7 @@ Social
 SodaMusic hook heartbeat timeout (milliseconds)
 SodaMusic hook helper path (empty=beside QmClient)
 Soft
+Soft Day
 Solid
 Solid favorite icon
 Solid friend icon
@@ -5261,7 +5288,6 @@ Start and connect to local server
 Start at a random queue position on every map join
 Start dummy skin queue from a random position when entering a map
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
-Start from the flow library, or create a new flow
 Start here to quickly diagnose if the issue is with device, server, or room
 Start holding the hook before loading the savegame to keep the hook
 Start marker of replay slice
@@ -5278,6 +5304,7 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 Statboard
 State - Toggle
 State - Toggle restore
+Static
 Statistics
 Stats
 Stats notes
@@ -5294,7 +5321,6 @@ Status bar text color
 Status bar text opacity
 Status normal, check details below if still experiencing issues
 Status Scheme:
-Status: every check has to pass before anything is exported.
 Steam client path
 Steam client path (leave empty to detect automatically)
 Steam integration
@@ -5338,6 +5364,7 @@ Strong hook
 Strong hook color
 Strong Weak Hook
 Stuck input display scope
+Studio
 Style
 Style chat names, text, and message colors
 Style kill, finish, and system messages
@@ -5388,6 +5415,7 @@ Switching back to default input
 Switching back to default output
 Sync
 Sync remote stats
+Sync underglow
 Sync Workshop Assets
 Syncing
 Syncing remote stats
@@ -5398,6 +5426,8 @@ System message
 System message color
 System message text gradient color
 System prompt text color
+Tactical
+Tactical Olive
 Tag examples:
 Tag submitted for review.
 Take a screenshot
@@ -5538,11 +5568,10 @@ Text is too long for the selected translation service.
 Texture memory
 Thank you for your company and trust. This is what gives me the courage to keep going.
 Thanks for supporting QmClient
-That link would close a loop
+That cfg file does not exist yet
 The audio device couldn't be initialised.
 The auth level you need to tele others
 The bind menu is full.
-The blueprint never runs by itself: it only writes the bind line at the bottom right.
 The card only appears while such a bind exists; click its key field to change the key, and the row label is the command it runs.
 The command is empty, incomplete, or exceeds the local config line limit.
 The downloaded file is not a valid demo
@@ -5595,6 +5624,8 @@ Thinking mode requires a reasoning model
 Thinking parameters
 This bind contains an unfinished quote and cannot be edited safely.
 This bind is already over the local config line limit.
+This cfg execs itself and would loop forever
+This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 This friend has no player name. Switch to By clan to add them.
 This ID is not connected
@@ -5625,7 +5656,6 @@ This team started already
 This team was disbanded because there are more players than allowed in the team.
 This text is already in the target language.
 This tooltip is provided by ui_widget::Tooltip — a thin shim over CTooltips.
-Those nodes are already linked
 Tick "Auto-connect dummy" to connect the dummy for you, then bind "Solo split key" to toggle, or use the enter and leave keys.
 Tick "Dynamic Camera" to turn it on; "Smooth Dynamic Camera" adds glide to its movement, and the weapon switches are separate rows below.
 Tick "Enable 3D background particles", pick a "Particle type", then set "Particle count", "Particle speed" and "Particle color".
@@ -5672,6 +5702,7 @@ Timer is displayed in %s
 Timer isn't displayed.
 Timestamp
 Tiny Tee Size
+Titanium Silver
 Title
 Title bob angular speed in 1/100 rad/s
 Title bob wavelength in pixels
@@ -5718,10 +5749,8 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 Toggle receiving whispers
 Toggle remote console
-Toggle restore
 Toggle scoreboard cursor
 Toggle solo split mode
-Toggle state
 Toggle team between team 0 and team mode. This mode will make your team behave like team 0.
 Toggle team lock so no one else can join and so the team restarts when a player dies. /lock 0 to unlock, /lock 1 to lock
 Toggle tune variable
@@ -5753,6 +5782,7 @@ Tooltip bounce animation
 Tooltip font size
 Tooltip preview
 Tooltips
+Top
 Top left
 Top right
 Total
@@ -5908,6 +5938,7 @@ Unban ip range
 Unban ip/banlist entry
 Unbind all keys
 Unbind key
+Unbound
 Uncertainty duration
 Unclassified audio issue
 Underscore
@@ -5945,6 +5976,7 @@ Unknown title style
 Unknown UUID
 Unlimited
 Unload the rank ghost
+Unlock
 Unlock a team
 Unlock the team
 Unmute
@@ -5966,6 +5998,7 @@ Untick "Show other players' large emoticons" or "Show other players' launched em
 Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
 Untitled
 Untitled flow
+untitled.cfg
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 Update
 Update a rcon key
@@ -6066,7 +6099,6 @@ VAD release delay (ms)
 Valid
 Validate
 Validation
-Validation and output
 Validation passed
 Vanilla skins only
 Variable custom font weight for Chinese/CJK text
@@ -6174,13 +6206,16 @@ War Entries
 War Groups
 War List
 Warlist
+Warm Desk
 Warmup
 Warmup time before round (in seconds)
 Warn about team balance
 Warning
+WASD
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 Watermark
 Watermark editor
+Wave
 Weak hook
 Weak hook color
 Weak network test: server receive extra reorder probability percentage
@@ -6301,11 +6336,9 @@ Write the reply text; choose whether it triggers for muted players and whether t
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 Writing item %d failed
 Written %d items
-X
 x = DDNet CPU% / total CPU%
 X alignment color
 X alignment hint with me
-Y
 y = DDNet memory usage
 Yes
 You and other player need to have started the map
@@ -6466,6 +6499,12 @@ Zoom to current mouse target
 [Axiom map difficulty]	Solo
 [Axiom map difficulty]	Train
 [Bind keyboard key]	Menu
+[Bind Studio legend]	CFG
+[Bind Studio legend]	Minimal
+[Bind Studio legend]	Show DDNet config key names for .cfg scripts
+[Bind Studio legend]	Show key legends, shift symbols, and bound commands
+[Bind Studio legend]	Show minimal primary legends only
+[Bind Studio legend]	Standard
 [card-wiki]	Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 [card-wiki]	Client-side prediction and latency compensation: prediction margin, AntiPing and its predicted entities, predicted events, upstream packet redundancy and DSCP traffic marking.
 [card-wiki]	Convenience options for chat, the scoreboard and tune zones.

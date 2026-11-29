@@ -267,25 +267,52 @@ namespace ui_widget
 		const int Result = Props.m_Disabled || RenderOnly ? 0 : Ctx.m_pUi->DoButtonLogic(pId, 0, &Rect, BUTTONFLAG_LEFT);
 
 		// Content layout
+		// 上下内退必须小于字号的余量：只用 VMargin(spacing::SM) 时，26 高的行会被
+		// 压成 10 高的内容框，而正文是 12 号，文字和图标都会溢出自己的框，
+		// 于是图标与文字看起来「各对一处、彼此不对齐」。这里横向给一档内边距、
+		// 纵向只退 XS，内容框始终高过字号。
 		CUIRect Content;
-		Rect.VMargin(ui_token::spacing::SM, &Content);
+		Rect.Margin(vec2(ui_token::spacing::SM, ui_token::spacing::XS), &Content);
+		// 树形层级：每层缩进半行高，超过可用宽度时收到 0，避免窄栏把文字挤没。
+		if(Props.m_Depth > 0)
+		{
+			const float Indent = std::min(Rect.h * 0.5f * static_cast<float>(Props.m_Depth), std::max(0.0f, Content.w * 0.4f));
+			Content.VSplitLeft(Indent, nullptr, &Content);
+		}
 
 		if(Props.m_pLeadingIcon != nullptr)
 		{
+			// 图标格宽取内容框高度而不是整行高度：行高包含外退的留白，
+			// 按整行高取宽会让图标比文字高出一截、把文件名挤到右边。
 			CUIRect Icon;
-			Content.VSplitLeft(Rect.h, &Icon, &Content);
+			Content.VSplitLeft(Content.h, &Icon, &Content);
 			Ctx.m_pUi->DoLabel(&Icon, Props.m_pLeadingIcon, ui_token::font::BODY, TEXTALIGN_MC);
 			Content.VSplitLeft(ui_token::spacing::XS, nullptr, &Content);
 		}
 
 		if(Props.m_pTrailingText != nullptr)
 		{
+			// 尾列按实测文字宽 + 一档内边距收，而不是写死 64：
+			// 写死值在窄栏里会吃掉半个文件名的宽度。
 			CUIRect Trailing;
-			Content.VSplitRight(64.0f, &Content, &Trailing);
-			Ctx.m_pUi->DoLabel(&Trailing, Props.m_pTrailingText, ui_token::font::CAPTION, TEXTALIGN_MR);
+			const float TrailingWidth = std::min(Content.w * 0.5f, Ctx.m_pUi->TextRender()->TextWidth(ui_token::font::CAPTION, Props.m_pTrailingText) + ui_token::spacing::SM);
+			Content.VSplitRight(std::max(0.0f, TrailingWidth), &Content, &Trailing);
+			CUIRect TrailingLabel = Trailing;
+			TrailingLabel.VMargin(0.0f, &TrailingLabel);
+			SLabelProperties TrailingProps;
+			TrailingProps.m_MaxWidth = maximum(1.0f, TrailingLabel.w);
+			TrailingProps.m_EllipsisAtEnd = true;
+			Ctx.m_pUi->DoLabel(&TrailingLabel, Props.m_pTrailingText, ui_token::font::CAPTION, TEXTALIGN_MR, TrailingProps);
 		}
 
-		Ctx.m_pUi->DoLabel(&Content, pText, ui_token::font::BODY, TEXTALIGN_ML);
+		// 列表行必须自己收省略号：调用方给的是「相对路径/文件名」，窄栏里
+		// 溢出到相邻栏会让两段文字叠在一起（右侧 exec 栏曾经就是这样）。
+		// 对齐取 ML 而不是 TL：图标用 MC 居中，两者只有在同一套垂直基准上
+		// 才会落在一条线上；内容框已经比字号高，居中不会裁到字形。
+		SLabelProperties TextProps;
+		TextProps.m_MaxWidth = maximum(0.0f, Content.w - 2.0f);
+		TextProps.m_EllipsisAtEnd = true;
+		Ctx.m_pUi->DoLabel(&Content, pText, ui_token::font::BODY, TEXTALIGN_ML, TextProps);
 
 		return Result != 0;
 	}

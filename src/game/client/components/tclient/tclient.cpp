@@ -27,6 +27,7 @@
 #include <game/client/animstate.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/hud_editor.h>
+#include <game/client/components/menus.h>
 #include <game/client/components/qmclient/auto_vote.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/data_version.h>
@@ -1070,6 +1071,8 @@ void CTClient::OnConsoleInit()
 
 	// 本地存档列表命令
 	Console()->Register("savelist", "?s[map]", CFGFLAG_CLIENT, ConSaveList, this, "List local saves for current map (or specified map)");
+	// 打开独立 3D 按键绑定工作区
+	Console()->Register("qm_bind_editor", "", CFGFLAG_CLIENT, ConBindEditor, this, "Open standalone 3D bind editor workspace");
 
 	// 注册保存回调
 	ConfigManager()->RegisterCallback(ConfigSaveFavoriteMaps, this);
@@ -4668,6 +4671,13 @@ void CTClient::MaybeShowLocalSaveJoinHint()
 	}
 
 	str_copy(m_aLastLocalSaveHintMap, pCurrentMap, sizeof(m_aLastLocalSaveHintMap));
+}
+
+void CTClient::ConBindEditor(IConsole::IResult *pResult, void *pUserData)
+{
+	(void)pResult;
+	CTClient *pThis = static_cast<CTClient *>(pUserData);
+	pThis->GameClient()->m_Menus.OpenBindEditorWorkspace();
 }
 
 void CTClient::ConSaveList(IConsole::IResult *pResult, void *pUserData)

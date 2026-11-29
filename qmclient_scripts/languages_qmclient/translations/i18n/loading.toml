@@ -2813,3 +2813,19 @@ brazilian_portuguese = "Seu apelido '%s' já está em uso (%d pontos). Você ain
 portuguese = "A tua alcunha '%s' já está a ser usada (%d pontos). Ainda queres usá-la?"
 turkish = "'%s' takma adınız zaten kullanılıyor (%d puan). Yine de kullanmak istiyor musunuz?"
 polish = "Twój pseudonim '%s' jest już używany (%d punktów). Czy nadal chcesz go używać?"
+
+[[message]]
+key = "Bind editor"
+[message.translations]
+simplified_chinese = "按键绑定编辑器"
+traditional_chinese = "按鍵綁定編輯器"
+japanese = "バインドエディター"
+korean = "바인드 편집기"
+russian = "Редактор привязок"
+german = "Bind-Editor"
+spanish = "Editor de binds"
+french = "Éditeur de raccourcis"
+brazilian_portuguese = "Editor de binds"
+portuguese = "Editor de binds"
+turkish = "Tuş Atama Düzenleyicisi"
+polish = "Edytor przypisań"

@@ -3,9 +3,11 @@
 #include <base/system.h>
 
 #include <engine/console.h>
+#include <engine/keys.h>
 #include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 
+#include <game/client/components/binds.h>
 #include <game/client/components/qmclient/bind_overview.h>
 
 #include <algorithm>
@@ -265,6 +267,131 @@ namespace qm_bind_editor
 		Result.append(KeyName);
 		Result.push_back(' ');
 		Result += QuoteArgument(Command);
+		return Result;
+	}
+
+	std::string FormatStandardBindKeyName(int Key, int ModifierMask, const char *pFallbackRawName)
+	{
+		std::string Result;
+		if((ModifierMask & (1 << KeyModifier::CTRL)) != 0)
+			Result += "Ctrl+";
+		if((ModifierMask & (1 << KeyModifier::ALT)) != 0)
+			Result += "Alt+";
+		if((ModifierMask & (1 << KeyModifier::SHIFT)) != 0)
+			Result += "Shift+";
+		if((ModifierMask & (1 << KeyModifier::GUI)) != 0)
+			Result += "Win+";
+
+		if(Key >= KEY_A && Key <= KEY_Z)
+		{
+			Result.push_back(static_cast<char>('A' + (Key - KEY_A)));
+			return Result;
+		}
+		if(Key >= KEY_1 && Key <= KEY_9)
+		{
+			Result.push_back(static_cast<char>('1' + (Key - KEY_1)));
+			return Result;
+		}
+		if(Key == KEY_0)
+		{
+			Result.push_back('0');
+			return Result;
+		}
+		if(Key >= KEY_F1 && Key <= KEY_F12)
+		{
+			Result += "F" + std::to_string(Key - KEY_F1 + 1);
+			return Result;
+		}
+		if(Key >= KEY_F13 && Key <= KEY_F24)
+		{
+			Result += "F" + std::to_string(Key - KEY_F13 + 13);
+			return Result;
+		}
+		if(Key >= KEY_KP_1 && Key <= KEY_KP_9)
+		{
+			Result += "Num " + std::to_string(Key - KEY_KP_1 + 1);
+			return Result;
+		}
+		if(Key == KEY_KP_0)
+		{
+			Result += "Num 0";
+			return Result;
+		}
+		if(Key >= KEY_MOUSE_1 && Key <= KEY_MOUSE_9)
+		{
+			Result += "Mouse " + std::to_string(Key - KEY_MOUSE_1 + 1);
+			return Result;
+		}
+
+		const char *pKeyLabel = nullptr;
+		switch(Key)
+		{
+		case KEY_RETURN: pKeyLabel = "Enter"; break;
+		case KEY_ESCAPE: pKeyLabel = "Esc"; break;
+		case KEY_BACKSPACE: pKeyLabel = "Backspace"; break;
+		case KEY_TAB: pKeyLabel = "Tab"; break;
+		case KEY_SPACE: pKeyLabel = "Space"; break;
+		case KEY_MINUS: pKeyLabel = "-"; break;
+		case KEY_EQUALS: pKeyLabel = "="; break;
+		case KEY_LEFTBRACKET: pKeyLabel = "["; break;
+		case KEY_RIGHTBRACKET: pKeyLabel = "]"; break;
+		case KEY_BACKSLASH: pKeyLabel = "\\"; break;
+		case KEY_SEMICOLON: pKeyLabel = ";"; break;
+		case KEY_APOSTROPHE: pKeyLabel = "'"; break;
+		case KEY_GRAVE: pKeyLabel = "`"; break;
+		case KEY_COMMA: pKeyLabel = ","; break;
+		case KEY_PERIOD: pKeyLabel = "."; break;
+		case KEY_SLASH: pKeyLabel = "/"; break;
+		case KEY_CAPSLOCK: pKeyLabel = "Caps"; break;
+		case KEY_PRINTSCREEN: pKeyLabel = "PrtSc"; break;
+		case KEY_SCROLLLOCK: pKeyLabel = "ScrLk"; break;
+		case KEY_PAUSE: pKeyLabel = "Pause"; break;
+		case KEY_INSERT: pKeyLabel = "Insert"; break;
+		case KEY_HOME: pKeyLabel = "Home"; break;
+		case KEY_PAGEUP: pKeyLabel = "Page Up"; break;
+		case KEY_DELETE: pKeyLabel = "Delete"; break;
+		case KEY_END: pKeyLabel = "End"; break;
+		case KEY_PAGEDOWN: pKeyLabel = "Page Down"; break;
+		case KEY_RIGHT: pKeyLabel = "Right"; break;
+		case KEY_LEFT: pKeyLabel = "Left"; break;
+		case KEY_DOWN: pKeyLabel = "Down"; break;
+		case KEY_UP: pKeyLabel = "Up"; break;
+		case KEY_NUMLOCKCLEAR: pKeyLabel = "NumLock"; break;
+		case KEY_KP_DIVIDE: pKeyLabel = "Num /"; break;
+		case KEY_KP_MULTIPLY: pKeyLabel = "Num *"; break;
+		case KEY_KP_MINUS: pKeyLabel = "Num -"; break;
+		case KEY_KP_PLUS: pKeyLabel = "Num +"; break;
+		case KEY_KP_ENTER: pKeyLabel = "Num Enter"; break;
+		case KEY_KP_PERIOD: pKeyLabel = "Num ."; break;
+		case KEY_LCTRL: pKeyLabel = "LCtrl"; break;
+		case KEY_LSHIFT: pKeyLabel = "LShift"; break;
+		case KEY_LALT: pKeyLabel = "LAlt"; break;
+		case KEY_LGUI: pKeyLabel = "LWin"; break;
+		case KEY_RCTRL: pKeyLabel = "RCtrl"; break;
+		case KEY_RSHIFT: pKeyLabel = "RShift"; break;
+		case KEY_RALT: pKeyLabel = "RAlt"; break;
+		case KEY_RGUI: pKeyLabel = "RWin"; break;
+		case KEY_MENU: pKeyLabel = "Menu"; break;
+		case KEY_MOUSE_WHEEL_UP: pKeyLabel = "Wheel Up"; break;
+		case KEY_MOUSE_WHEEL_DOWN: pKeyLabel = "Wheel Down"; break;
+		default: break;
+		}
+		if(pKeyLabel != nullptr)
+		{
+			Result += pKeyLabel;
+			return Result;
+		}
+		if(pFallbackRawName != nullptr && pFallbackRawName[0] != '\0')
+		{
+			const std::string_view RawView(pFallbackRawName);
+			const size_t PlusPos = RawView.rfind('+');
+			std::string Fallback(PlusPos != std::string_view::npos ? RawView.substr(PlusPos + 1) : RawView);
+			if(!Fallback.empty() && Fallback[0] >= 'a' && Fallback[0] <= 'z')
+				Fallback[0] = static_cast<char>(Fallback[0] - 'a' + 'A');
+			Result += Fallback;
+			return Result;
+		}
+		Result += "Key";
 		return Result;
 	}
 

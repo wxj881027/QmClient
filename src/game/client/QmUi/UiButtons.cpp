@@ -189,7 +189,51 @@ namespace ui_widget
 		}
 	}
 
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool ShowSlash, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride)
+	ColorRGBA DropdownTrigger(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, const SDropdownTriggerOptions &Options)
+	{
+		if(Ctx.m_pUi == nullptr || pId == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
+			return ColorRGBA();
+		CUi *pUi = Ctx.m_pUi;
+		const float FontSize = Options.m_FontSize > 0.0f ? Options.m_FontSize : Rect.h * CUi::ms_FontmodHeight * 0.62f;
+		// 非 const：DoLabel / DrawQmIcon 收的是可写矩形指针（它们可能按字宽再收一次）。
+		SDropdownTriggerLayout Layout = ResolveDropdownTriggerLayout(Rect, FontSize);
+
+		SButtonSurfaceOptions SurfaceOptions;
+		SurfaceOptions.m_Role = EUiButtonRole::SECONDARY;
+		SurfaceOptions.m_Enabled = Options.m_Enabled;
+		SurfaceOptions.m_Selected = Options.m_Open;
+		// 触发器与弹层条目同一条胶囊派生：展开前后圆角不跳档。
+		SurfaceOptions.m_Radius = Layout.m_Radius;
+		if(Options.m_Color.has_value())
+			SurfaceOptions.m_Color = Options.m_Color;
+		const ColorRGBA Fill = DrawButtonSurface(Ctx, pId, Rect, SurfaceOptions);
+		if(pUi->DrawingSuppressed())
+			return Fill;
+
+		CUiScopedSurfaceText SurfaceText(pUi->TextRender(), Fill);
+
+		const char *pText = pLabel != nullptr && pLabel[0] != '\0' ? pLabel : Options.m_pPlaceholder;
+		if(!Options.m_Enabled && pUi->TextRender() != nullptr)
+			pUi->TextRender()->TextColor(pUi->TextRender()->GetTextColor().WithMultipliedAlpha(0.65f));
+
+		SLabelProperties Props;
+		Props.m_MaxWidth = std::max(1.0f, Layout.m_Label.w);
+		Props.m_EllipsisAtEnd = true;
+		Props.m_MinimumFontSize = std::max(8.0f, FontSize * 0.80f);
+		if(pText != nullptr)
+			pUi->DoLabel(&Layout.m_Label, pText, FontSize, TEXTALIGN_ML, Props);
+
+		CUIRect Chevron = Layout.m_Chevron;
+		pUi->DrawQmIcon(Chevron,
+			Options.m_Open ? EQmIcon::CHEVRON_UP : EQmIcon::CHEVRON_DOWN,
+			Options.m_Open ? FontIcons::FONT_ICON_CHEVRON_UP : FontIcons::FONT_ICON_CHEVRON_DOWN,
+			ResolveUiSurfaceIconColor(SurfaceText.Surface(), pUi->TextRender()->GetTextColor()));
+		if(!Options.m_Enabled && pUi->TextRender() != nullptr)
+			pUi->TextRender()->TextColor(pUi->TextRender()->DefaultTextColor());
+		return Fill;
+	}
+
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool ShowSlash, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride, bool SlashWhenDisabled)
 	{
 		if(Ctx.m_pUi == nullptr || pId == nullptr || (Ctx.m_pUi->DrawingSuppressed() && !Ctx.m_pUi->PreLayoutInput()))
 			return 0;
@@ -213,7 +257,42 @@ namespace ui_widget
 		if(Radius >= 0.0f)
 			Options.m_Radius = Radius;
 		Options.m_HoveredOverride = HoveredOverride;
-		DrawIconButton(Ctx, pId, Icon, pFallbackIcon, ButtonRect, Options, pIconDraw, 0.0f, ShowSlash);
+		const ColorRGBA SemanticColor = pUi->TextRender()->GetTextColor();
+		const ColorRGBA Fill = DrawButtonSurface(Ctx, pId, ButtonRect, Options);
+		CUiScopedSurfaceText SurfaceText(pUi->TextRender(), Fill);
+		CUIRect Label;
+		ButtonRect.Margin(std::min(2.0f, ButtonRect.h * 0.1f), &Label);
+		ColorRGBA Foreground = ResolveUiSurfaceForeground(SurfaceText.Surface()).WithAlpha(pUi->TextRender()->GetTextColor().a);
+		if(CQmIconSemanticColorScope::Active())
+			Foreground = ResolveUiSurfaceIconColor(SurfaceText.Surface(), SemanticColor);
+		if(!Options.m_Enabled)
+			Foreground.a *= SlashWhenDisabled ? 0.65f : 0.34f;
+		// 自定义图标与默认字形共用同一个 Box 和前景色：换绘制方式不该改变图标在按钮里
+		// 的位置、大小或颜色，否则同一个按钮在静止态和过渡态之间会跳一下。
+		if(pIconDraw != nullptr && pIconDraw->m_pfnDraw != nullptr)
+			pIconDraw->m_pfnDraw(Ctx, Label, Foreground, pIconDraw->m_pUser);
+		else
+			pUi->DrawQmIcon(Label, Icon, pFallbackIcon, Foreground);
+		if((ShowSlash || (!Options.m_Enabled && SlashWhenDisabled)) && Label.w > 0.0f && Label.h > 0.0f)
+		{
+			// 禁用标记使用左上到右下的平头斜线，不依赖字体字形的方向和端点形状。
+			const float Inset = Label.w * 0.16f;
+			const vec2 Start(Label.x + Inset, Label.y + Inset);
+			const vec2 End(Label.x + Label.w - Inset, Label.y + Label.h - Inset);
+			const vec2 Normal = normalize(vec2(-(End.y - Start.y), End.x - Start.x));
+			IGraphics *pGraphics = pUi->Graphics();
+			pGraphics->TextureClear();
+			pGraphics->QuadsBegin();
+			const auto DrawSlash = [&](float Width, ColorRGBA SlashColor) {
+				const vec2 Offset = Normal * Width * 0.5f;
+				const IGraphics::CFreeformItem Quad(Start + Offset, Start - Offset, End + Offset, End - Offset);
+				pGraphics->SetColor(SlashColor);
+				pGraphics->QuadsDrawFreeform(&Quad, 1);
+			};
+			DrawSlash(Label.w * 0.18f, pUi->ScaleControlAlpha(SlashMaskColor));
+			DrawSlash(Label.w * 0.10f, pUi->ScaleControlAlpha(SlashWarnColor));
+			pGraphics->QuadsEnd();
+		}
 		return Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
 	}
 

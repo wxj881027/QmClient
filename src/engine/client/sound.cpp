@@ -29,6 +29,7 @@ extern "C" {
 #include <cinttypes>
 #include <cmath>
 #include <cstdio> // SEEK_*
+#include <cstring>
 #include <limits>
 
 static constexpr int SAMPLE_INDEX_USED = -2;
@@ -846,6 +847,41 @@ int CSound::LoadWVFromMem(const void *pData, unsigned DataSize, bool ForceLoad, 
 		UnloadSample(pSample->m_Index);
 		return -1;
 	}
+
+	if(!RateConvert(*pSample))
+	{
+		UnloadSample(pSample->m_Index);
+		return -1;
+	}
+	return pSample->m_Index;
+}
+
+int CSound::LoadRawPcmFromMem(const short *pSamples, int64_t NumFrames, int SampleRate, int Channels, bool ForceLoad, const char *pContextName)
+{
+	(void)pContextName;
+	if((!m_SoundEnabled && !ForceLoad) || pSamples == nullptr || NumFrames <= 0 || SampleRate <= 0 || (Channels != 1 && Channels != 2))
+		return -1;
+
+	CSample *pSample = AllocSample();
+	if(!pSample)
+		return -1;
+
+	auto pSampleData = QmCreateSoundBuffer<short>(NumFrames, Channels, [&](short *pDecoded, int Count) {
+		std::memcpy(pDecoded, pSamples, static_cast<size_t>(Count) * sizeof(short));
+		return true;
+	});
+	if(!pSampleData)
+	{
+		UnloadSample(pSample->m_Index);
+		return -1;
+	}
+
+	pSample->m_pData = pSampleData.release();
+	pSample->m_NumFrames = NumFrames;
+	pSample->m_Rate = SampleRate;
+	pSample->m_Channels = Channels;
+	pSample->m_LoopStart = 0;
+	pSample->m_PausedAt = 0;
 
 	if(!RateConvert(*pSample))
 	{
