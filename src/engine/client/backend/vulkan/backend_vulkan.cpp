@@ -1319,6 +1319,7 @@ private:
 	std::vector<VkFence> m_vQueueSubmitFences;
 
 	uint64_t m_CurFrame = 0;
+	uint64_t m_ProfileClientFrame = 0;
 	std::vector<uint64_t> m_vImageLastFrameCheck;
 	bool m_CaptureBackbufferProbeDone = false;
 
@@ -2247,7 +2248,7 @@ protected:
 			RetBlock.m_HeapData = AllocatedMem;
 			RetBlock.m_UsedSize = RequiredSize;
 
-			if(RequiresMapping)
+			if(RequiresMapping && pBufferData != nullptr)
 				mem_copy(RetBlock.m_pMappedBuffer, pBufferData, RequiredSize);
 
 			return true;
@@ -2273,7 +2274,8 @@ protected:
 				}
 				m_FrameProfileStats.m_StagingBufferAllocations++;
 				m_FrameProfileStats.m_StagingBufferAllocationBytes += TmpBufferMemory.m_Size;
-				mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
+				if(pBufferData != nullptr)
+					mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
 			}
 
 			RetBlock.m_Buffer = TmpBuffer;
@@ -3401,7 +3403,7 @@ protected:
 
 		if(Requires2DTexture)
 		{
-			if(!CreateTextureImage(ImageIndex, Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, 1, PixelSize, MipMapLevelCount))
+			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false))
 				return false;
 			Texture.m_ImgView = CreateTextureImageView(Texture.m_Img, Format, VK_IMAGE_VIEW_TYPE_2D, 1, MipMapLevelCount);
 			if(Texture.m_ImgView == VK_NULL_HANDLE)
@@ -3440,14 +3442,8 @@ protected:
 					return false;
 			}
 
-			int Image3DWidth, Image3DHeight;
-			CGraphicsUploadData<uint8_t> pTexData3D(static_cast<uint8_t *>(malloc((size_t)PixelSize * ConvertWidth * ConvertHeight)));
-			if(pTexData3D == nullptr)
-				return false;
-			Texture2DTo3D(pData.get(), ConvertWidth, ConvertHeight, PixelSize, 16, 16, pTexData3D.get(), Image3DWidth, Image3DHeight);
-
 			const size_t ImageDepth2DArray = (size_t)16 * 16;
-			VkExtent3D ImgSize{(uint32_t)Image3DWidth, (uint32_t)Image3DHeight, 1};
+			VkExtent3D ImgSize{(uint32_t)(ConvertWidth / 16), (uint32_t)(ConvertHeight / 16), 1};
 			if(RequiresMipMaps)
 			{
 				MipMapLevelCount = ImageMipLevelCount(ImgSize);
@@ -3455,7 +3451,7 @@ protected:
 					MipMapLevelCount = 1;
 			}
 
-			if(!CreateTextureImage(ImageIndex, Texture.m_Img3D, Texture.m_Img3DMem, pTexData3D.get(), Format, Image3DWidth, Image3DHeight, ImageDepth2DArray, PixelSize, MipMapLevelCount))
+			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true))
 			{
 				return false;
 			}
@@ -3561,13 +3557,20 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool CreateTextureImage(size_t ImageIndex, VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, const uint8_t *pData, VkFormat Format, size_t Width, size_t Height, size_t Depth, size_t PixelSize, size_t MipMapLevelCount)
+	[[nodiscard]] bool CreateTextureImage(VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, size_t MipMapLevelCount, bool TileArray)
 	{
-		VkDeviceSize ImageSize = Width * Height * Depth * PixelSize;
+		size_t ImageSize;
+		if(!TextureDataSize(SourceWidth, SourceHeight, 1, PixelSize, ImageSize))
+			return false;
 
 		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-		if(!GetStagingBufferImage(StagingBuffer, pData, ImageSize))
+		if(!GetStagingBufferImage(StagingBuffer, TileArray ? nullptr : pData, ImageSize))
 			return false;
+		int Width = SourceWidth;
+		int Height = SourceHeight;
+		const size_t Depth = TileArray ? 16 * 16 : 1;
+		if(TileArray)
+			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, static_cast<uint8_t *>(StagingBuffer.m_pMappedBuffer), Width, Height);
 		UploadAndFreeStagingImageMemBlock(StagingBuffer);
 
 		VkFormat ImgFormat = Format;
@@ -8132,7 +8135,9 @@ public:
 			return;
 		SFrameProfileStats Stats = CurrentFrameProfileStats();
 		const bool PeriodicSummary = m_CurFrame - m_LastFrameProfileLogFrame >= 120;
-		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= std::chrono::milliseconds(8);
+		constexpr auto CLIENT_FRAME_BUDGET = std::chrono::microseconds(3125);
+		constexpr auto BACKEND_SLOW_FRAME_THRESHOLD = CLIENT_FRAME_BUDGET * 4 / 5;
+		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
 		const bool TraceAllFrames = g_Config.m_QmGraphicsTrace >= 3;
 		if(!TraceAllFrames && !PeriodicSummary && !SlowFrame)
 			return;
@@ -8140,15 +8145,16 @@ public:
 		if(PeriodicSummary)
 			m_LastFrameProfileLogFrame = m_CurFrame;
 		const char *pProfileLogSystem = g_Config.m_QmMacosGraphicsDiagnostics != 0 ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
+		const char *pProfileKind = PeriodicSummary ? "summary" : (SlowFrame ? "slow_frame" : "frame");
 		dbg_msg(pProfileLogSystem,
-			"profile kind=%s trace=%d frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
+			"profile kind=%s trace=%d frame=%" PRIu64 " client_frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
 			"pipeline=%" PRIu64 "/%" PRIu64 " vb=%" PRIu64 "/%" PRIu64 " ib=%" PRIu64 "/%" PRIu64 " dynamic=%" PRIu64 "/%" PRIu64 " descriptors=%" PRIu64 "/%" PRIu64 " "
 			"desc_pool=%" PRIu64 " desc_alloc=%" PRIu64 " desc_update=%" PRIu64 " stream=%" PRIu64 "(%" PRIu64 " KiB) stream_alloc=%" PRIu64 "(%" PRIu64 " KiB) staging=%" PRIu64 "(%" PRIu64 " KiB) staging_alloc=%" PRIu64 "(%" PRIu64 " KiB) "
 			"flush=%" PRIu64 "/%" PRIu64 " invalidate=%" PRIu64 "/%" PRIu64 " readback=%" PRIu64 "(%" PRIu64 " KiB) "
 			"barriers=%" PRIu64 "/%" PRIu64 " submits=%" PRIu64 "/%" PRIu64 " waits=%" PRIu64 " queue_waits=%" PRIu64 " device_waits=%" PRIu64 " "
 			"text_prepare=%" PRIu64 " text_bad_container=%" PRIu64 " text_bad_buffer_object=%" PRIu64 " text_missing_buffer=%" PRIu64 " text_bad_texture=%" PRIu64 " text_missing_descriptor=%" PRIu64 " text_zero_draw=%" PRIu64 " "
 			"cpu=%" PRId64 "us gpu_last=%" PRId64 "us gpu_valid=%d prepare=%" PRId64 "us main_record=%" PRId64 "us thread_record=%" PRId64 "us acquire=%" PRId64 "us fence_wait=%" PRId64 "us submit=%" PRId64 "us present=%" PRId64 "us queue_wait=%" PRId64 "us device_wait=%" PRId64 "us invalidate=%" PRId64 "us",
-			PeriodicSummary ? "summary" : "slow_frame", g_Config.m_QmGraphicsTrace, m_CurFrame,
+			pProfileKind, g_Config.m_QmGraphicsTrace, m_CurFrame, m_ProfileClientFrame,
 			VK_API_VERSION_MAJOR(m_EffectiveApiVersion), VK_API_VERSION_MINOR(m_EffectiveApiVersion), VK_API_VERSION_PATCH(m_EffectiveApiVersion), (int)m_PresentMode, m_SwapChainImageCount,
 			Stats.m_CommandCount, Stats.m_RenderCommands,
 			Stats.m_CommandPrepares, Stats.m_MainCommandRecords, Stats.m_ThreadCommandRecords,
@@ -9087,7 +9093,10 @@ public:
 
 	[[nodiscard]] bool Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand)
 	{
-		return NextFrame();
+		m_ProfileClientFrame = pCommand->m_ClientFrame;
+		const bool Result = NextFrame();
+		m_ProfileClientFrame = 0;
+		return Result;
 	}
 
 	[[nodiscard]] bool Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand)

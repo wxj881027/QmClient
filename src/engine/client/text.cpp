@@ -2816,7 +2816,7 @@ public:
 
 	const SGlyph *GetGlyph(int Chr, int FontSize, bool Nameplate = false, bool Render = true)
 	{
-		FontSize = std::clamp(FontSize, MIN_FONT_SIZE, MAX_FONT_SIZE);
+		FontSize = std::clamp(FontSize, MIN_FONT_SIZE, Nameplate ? QM_NAMEPLATE_MAX_GLYPH_SIZE : MAX_FONT_SIZE);
 		const FT_Face LookupFace = m_SelectedFace != nullptr ? m_SelectedFace : m_PreviewFace;
 		if(const SGlyph *pCached = m_GlyphLookupCache.Find(LookupFace, Chr, FontSize, Nameplate))
 		{

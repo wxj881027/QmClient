@@ -19,7 +19,7 @@ int QmOutlineCachedNeighbors(int &Tile, int X, int Y, int Width, int Height, F &
 		Neighbors |= (GetTile(X + aDx[i], Y + aDy[i]) >= Type) << i;
 	// 地图外的延伸边界依赖原始坐标，不能复用被夹取 tile 的缓存。
 	if(Inside)
-		Tile = Type | (Neighbors << TYPE_BITS) | VALID;
+		Tile = (Tile & ~((255 << TYPE_BITS) | VALID)) | (Neighbors << TYPE_BITS) | VALID;
 	return Neighbors;
 }
 

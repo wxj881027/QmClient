@@ -51,6 +51,7 @@ private:
 	IMapImages *m_pLoadImages = nullptr;
 	bool m_TileAndQuadBuffering = true;
 	std::shared_ptr<CEnvelopeManager> m_pLoadEnvelopeManager;
+	std::shared_ptr<CRenderLayerEntityBase::SSharedSurfaceTopology> m_pSharedSurfaceTopology;
 	std::optional<FCallbackMapRendererInit> m_LoadCallback;
 	std::unique_ptr<CRenderLayer> m_pLoadGroup;
 	std::unique_ptr<CRenderLayer> m_pPreparingLayer;

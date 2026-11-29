@@ -37,6 +37,7 @@
 #include <game/client/qm_icon.h>
 #include <game/client/ui_listbox.h>
 #include <game/localization.h>
+#include <game/map/qm_entity_procedural.h>
 
 #include <algorithm>
 #include <array>
@@ -93,9 +94,6 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
 	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
 	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
-	static int s_QmEntityMapColorInputId;
-	static int s_QmEntityGradientInputId;
-	static int s_QmEntityNoiseInputId;
 	static int s_QmEntityWallAlphaInputId;
 	static int s_ClTextEntitiesSizeInputId;
 	static CButtonContainer s_QmEntityWallColorSolidId;
@@ -132,22 +130,85 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		if(CanCommit && NewMotion != Motion)
 			g_Config.m_QmEntityMotionLevel = NewMotion;
 	}
+	RenderToggle(&g_Config.m_QmEntityCustomColors, "entity-custom-colors", Localize("Custom colors"), &g_Config.m_QmEntityCustomColors);
+	RenderToggle(&g_Config.m_QmEntitySurfaceOutline, "entity-surface-outline", Localize("Show outlines"), &g_Config.m_QmEntitySurfaceOutline);
 	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
 	RenderToggle(&g_Config.m_QmEntityCheckpointLink, "entity-checkpoint-link", Localize("Checkpoint status colors"), &g_Config.m_QmEntityCheckpointLink);
-	RenderSlider(&s_QmEntityGradientInputId, &g_Config.m_QmEntityGradient, "m_QmEntityGradient", Localize("Gradient strength"));
-	RenderSlider(&s_QmEntityNoiseInputId, &g_Config.m_QmEntityNoise, "m_QmEntityNoise", Localize("Material noise"));
-	RenderSlider(&s_QmEntityMapColorInputId, &g_Config.m_QmEntityMapColor, "m_QmEntityMapColor", Localize("Map color inheritance"));
-
-	RenderToggle(&g_Config.m_QmEntityWallFill, "entity-wall-fill", Localize("Procedural wall fill"), &g_Config.m_QmEntityWallFill);
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
-	CUIRect WallColorRow;
-	if(Flow.Control("entity-wall-color-solid", LineHeight, WallColorRow, ui_token::settings::RowGap(LineSpacing)))
+	static CButtonContainer s_aEntityColorIds[9];
+	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
+		CUIRect Row;
+		if(Flow.Control(pKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			DoLine_ColorPicker(&Id, Metrics, &Row, pTitle, &Value, color_cast<ColorRGBA>(ColorHSLA(Default)), false);
+	};
+	static SettingsDependentRows s_ColorRows;
 	{
-		DoLine_ColorPicker(&s_QmEntityWallColorSolidId, Metrics, &WallColorRow, Localize("Hookable wall fill color"), &g_Config.m_QmEntityWallColorSolid, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityWallColorSolid)), false);
+		const auto Reveal = s_ColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+		if(Reveal)
+		{
+			ColorRow(s_aEntityColorIds[0], "entity-death-color", Localize("Kill"), g_Config.m_QmEntityDeathColor, CConfig::ms_QmEntityDeathColor);
+			ColorRow(s_aEntityColorIds[1], "entity-freeze-color", Localize("Freeze"), g_Config.m_QmEntityFreezeColor, CConfig::ms_QmEntityFreezeColor);
+			ColorRow(s_aEntityColorIds[2], "entity-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmEntityUnfreezeColor, CConfig::ms_QmEntityUnfreezeColor);
+			ColorRow(s_aEntityColorIds[3], "entity-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmEntityDeepFreezeColor, CConfig::ms_QmEntityDeepFreezeColor);
+			ColorRow(s_aEntityColorIds[4], "entity-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmEntityDeepUnfreezeColor, CConfig::ms_QmEntityDeepUnfreezeColor);
+			ColorRow(s_aEntityColorIds[5], "entity-start-color", Localize("Start"), g_Config.m_QmEntityStartColor, CConfig::ms_QmEntityStartColor);
+			ColorRow(s_aEntityColorIds[6], "entity-finish-color", Localize("Finish"), g_Config.m_QmEntityFinishColor, CConfig::ms_QmEntityFinishColor);
+			ColorRow(s_aEntityColorIds[7], "entity-tele-color", Localize("Teleporter entrance"), g_Config.m_QmEntityTeleColor, CConfig::ms_QmEntityTeleColor);
+			ColorRow(s_aEntityColorIds[8], "entity-tele-exit-color", Localize("Teleporter exit"), g_Config.m_QmEntityTeleExitColor, CConfig::ms_QmEntityTeleExitColor);
+			ColorRow(s_QmEntityWallColorSolidId, "entity-wall-color-solid", Localize("Hookable wall fill color"), g_Config.m_QmEntityWallColorSolid, CConfig::ms_QmEntityWallColorSolid);
+			ColorRow(s_QmEntityWallColorNoHookId, "entity-wall-color-nohook", Localize("Unhookable wall fill color"), g_Config.m_QmEntityWallColorNoHook, CConfig::ms_QmEntityWallColorNoHook);
+		}
 	}
-	if(Flow.Control("entity-wall-color-nohook", LineHeight, WallColorRow, ui_token::settings::RowGap(LineSpacing)))
+	static SettingsDependentRows s_OutlineRows;
 	{
-		DoLine_ColorPicker(&s_QmEntityWallColorNoHookId, Metrics, &WallColorRow, Localize("Unhookable wall fill color"), &g_Config.m_QmEntityWallColorNoHook, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityWallColorNoHook)), false);
+		const auto Reveal = s_OutlineRows.Reveal(Ui(), Flow, g_Config.m_QmEntitySurfaceOutline != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+		if(Reveal)
+		{
+			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
+			static SettingsDependentRows s_OutlineColorRows;
+			const auto ColorReveal = s_OutlineColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomOutlineColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+			if(ColorReveal)
+			{
+				static CButtonContainer s_aOutlineColorIds[8];
+				ColorRow(s_aOutlineColorIds[0], "entity-outline-solid-color", Localize("Hookable tiles"), g_Config.m_QmOutlineColorSolid, CConfig::ms_QmOutlineColorSolid);
+				ColorRow(s_aOutlineColorIds[1], "entity-outline-nohook-color", Localize("Unhookable tiles"), g_Config.m_QmOutlineColorNoHook, CConfig::ms_QmOutlineColorNoHook);
+				ColorRow(s_aOutlineColorIds[2], "entity-outline-freeze-color", Localize("Freeze"), g_Config.m_QmOutlineColorFreeze, CConfig::ms_QmOutlineColorFreeze);
+				ColorRow(s_aOutlineColorIds[3], "entity-outline-deep-freeze-color", Localize("Deep freeze"), g_Config.m_QmOutlineColorDeepFreeze, CConfig::ms_QmOutlineColorDeepFreeze);
+				ColorRow(s_aOutlineColorIds[4], "entity-outline-unfreeze-color", Localize("Unfreeze"), g_Config.m_QmOutlineColorUnfreeze, CConfig::ms_QmOutlineColorUnfreeze);
+				ColorRow(s_aOutlineColorIds[5], "entity-outline-deep-unfreeze-color", Localize("Deep unfreeze"), g_Config.m_QmOutlineColorDeepUnfreeze, CConfig::ms_QmOutlineColorDeepUnfreeze);
+				ColorRow(s_aOutlineColorIds[6], "entity-outline-death-color", Localize("Kill"), g_Config.m_QmOutlineColorKill, CConfig::ms_QmOutlineColorKill);
+				ColorRow(s_aOutlineColorIds[7], "entity-outline-tele-color", Localize("Tele"), g_Config.m_QmOutlineColorTele, CConfig::ms_QmOutlineColorTele);
+			}
+		}
+	}
+
+	CUIRect PreviewRow;
+	if(Flow.Control("entity-render-preview", LineHeight * 3.0f, PreviewRow, ui_token::settings::RowGap(LineSpacing)) && Flow.Drawing() && !Ui()->DrawingSuppressed())
+	{
+		CUIRect Label, Sample;
+		PreviewRow.HSplitTop(LineHeight, &Label, &Sample);
+		Ui()->DoLabel(&Label, Localize("Preview"), BodySize, TEXTALIGN_ML);
+		const float Cell = std::min(Sample.h, std::max(0.0f, (Sample.w - ui_token::spacing::SM) * 0.25f));
+		const float Top = Sample.y + (Sample.h - Cell) * 0.5f;
+		const float Left = Sample.x + (Sample.w - 4.0f * Cell - ui_token::spacing::SM) * 0.5f;
+		const float Alpha = QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityOverlayTeleAlpha);
+		const bool CustomOutline = g_Config.m_QmEntityCustomOutlineColors != 0;
+		const float BorderWidth = g_Config.m_QmEntitySurfaceOutline ? Cell * (CustomOutline ? g_Config.m_QmOutlineWidthTele : 2.0f) / 32.0f : 0.0f;
+		if(Cell > 0.0f)
+		{
+			for(bool Exit : {false, true})
+			{
+				const auto [Fill, Border] = QmEntityTelePaint(ColorRGBA(Exit ? 0x84E3A8 : 0x66D5F4, false).WithAlpha(Alpha),
+					Exit, g_Config.m_QmEntityCustomColors != 0, Exit ? g_Config.m_QmEntityTeleExitColor : g_Config.m_QmEntityTeleColor,
+					CustomOutline, g_Config.m_QmOutlineColorTele, g_Config.m_QmOutlineAlpha / 100.0f);
+				const float Diameter = Cell * 0.75f;
+				CUIRect Shape{Left + Cell * 0.5f, Top, 2.0f * Cell, Cell};
+				if(Exit)
+					Shape = {Left + 3.0f * Cell + ui_token::spacing::SM + (Cell - Diameter) * 0.5f, Top + (Cell - Diameter) * 0.5f, Diameter, Diameter};
+				const float Radius = Exit ? Shape.h * 0.5f : (g_Config.m_QmEntityRoundedCorners ? Cell * 6.0f / 32.0f : 0.0f);
+				DrawRoundedSurface(Ui(), Shape, Fill, Border, Radius, BorderWidth);
+			}
+		}
 	}
 
 	CUIRect Row;

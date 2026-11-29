@@ -1223,7 +1223,7 @@ public:
 	// 设置页渲染路径。启动阶段调用一次，后续 GetVideoModes 只读缓存。
 	virtual void PrewarmVideoModes() {}
 	virtual bool GetCurrentVideoMode(CVideoMode &CurMode, int Screen) = 0;
-	virtual void Swap() = 0;
+	virtual void Swap(uint64_t ClientFrame = 0) = 0;
 	virtual int GetNumScreens() const = 0;
 	virtual const char *GetScreenName(int Screen) const = 0;
 

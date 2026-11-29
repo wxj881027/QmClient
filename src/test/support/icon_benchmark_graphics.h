@@ -312,7 +312,7 @@ public:
 	void TakeCustomScreenshot(const char *pFilename) override { throw std::logic_error("unexpected graphics boundary: TakeCustomScreenshot"); }
 	int GetVideoModes(CVideoMode *pModes, int MaxModes, int Screen) override { throw std::logic_error("unexpected graphics boundary: GetVideoModes"); }
 	bool GetCurrentVideoMode(CVideoMode &CurMode, int Screen) override { throw std::logic_error("unexpected graphics boundary: GetCurrentVideoMode"); }
-	void Swap() override { throw std::logic_error("unexpected graphics boundary: Swap"); }
+	void Swap(uint64_t ClientFrame = 0) override { throw std::logic_error("unexpected graphics boundary: Swap"); }
 	int GetNumScreens() const override { throw std::logic_error("unexpected graphics boundary: GetNumScreens"); }
 	const char *GetScreenName(int Screen) const override { throw std::logic_error("unexpected graphics boundary: GetScreenName"); }
 	void InsertSignal(class CSemaphore *pSemaphore) override { throw std::logic_error("unexpected graphics boundary: InsertSignal"); }

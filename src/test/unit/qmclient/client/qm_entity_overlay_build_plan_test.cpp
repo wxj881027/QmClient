@@ -69,6 +69,27 @@ TEST(QmEntityOverlayBuildPlan, FreezeCategoriesDoNotScheduleDeathOrOrdinaryTiles
 	EXPECT_EQ(ScheduledCategories(Plan), (std::vector<CPlan::ECategory>{CPlan::FREEZE, CPlan::UNFREEZE}));
 }
 
+TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
+{
+	CQmEntitySurfaceEdges Edges;
+	Edges.Add(2, 0, {0});
+	Edges.Add(0, 1, {0});
+	Edges.Add(1, 1, {QM_ENTITY_INTERIOR_NEIGHBORS});
+	Edges.Add(2, 1, {QM_ENTITY_INTERIOR_NEIGHBORS | (QM_ENTITY_CORNER_TOP_LEFT << 8)});
+	Edges.Add(3, 1, {QM_ENTITY_NEIGHBOR_TOP});
+	Edges.Add(2, 2, {0});
+	Edges.Finish();
+	std::vector<ivec2> vVisible;
+	const auto Visit = [&](int X, int Y) { vVisible.emplace_back(X, Y); };
+	Edges.ForEach(1, 1, 3, 2, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{2, 1}}));
+
+	Edges.Clear();
+	vVisible.clear();
+	Edges.ForEach(1, 1, 3, 2, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
+}
+
 TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 {
 	for(const int Style : {0, 1, 2})
@@ -82,6 +103,29 @@ TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 		EXPECT_EQ(QmEntityProceduralFillReplacesCategory(Style, CPlan::FINISH), Style != 0);
 	}
 	EXPECT_TRUE(QmEntityProceduralFillReplacesCategory(99, CPlan::FREEZE));
+}
+
+TEST(QmEntityOverlayBuildPlan, WallRunsClipToViewAndKeepMaterialAndBoundaryChanges)
+{
+	constexpr unsigned Interior = QM_ENTITY_INTERIOR_NEIGHBORS;
+	constexpr unsigned Boundary = Interior & ~QM_ENTITY_NEIGHBOR_TOP;
+	const int aGrid[] = {8, 8, 8, 8, 9, 9, 0, 8, 8, 8, 8, 8, 8, 8};
+	const uint32_t aSurface[] = {Interior, Interior, Interior, Boundary, Interior, Interior, 0,
+		Interior, Interior, Interior, Interior, Interior, Interior, Interior};
+	CQmEntityWallRuns Runs;
+	Runs.Build(7, 2, aGrid, aSurface);
+	using TSpan = std::array<int, 5>;
+	std::vector<TSpan> vVisible;
+	const auto Collect = [&](int Start, int Row, int End, int Category, unsigned Neighbors) {
+		vVisible.push_back({Start, Row, End, Category, static_cast<int>(Neighbors)});
+	};
+	Runs.ForEach(1, -1, 5, 1, Collect);
+	EXPECT_EQ(vVisible, (std::vector<TSpan>{{1, 0, 3, 0, Interior}, {3, 0, 4, 0, Boundary}, {4, 0, 5, 1, Interior}}));
+	vVisible.clear();
+	Runs.ForEach(2, 1, 6, 9, Collect);
+	EXPECT_EQ(vVisible, (std::vector<TSpan>{{2, 1, 6, 0, Interior}}));
+	Runs.Build(7, 1, aGrid, aSurface);
+	EXPECT_FALSE(Runs.Valid());
 }
 
 TEST(QmEntityOverlayBuildPlan, ProceduralFillColorUsesSpecifiedTintAndComposedOpacity)
@@ -121,7 +165,10 @@ TEST(QmEntityOverlayBuildPlan, StartAndFinishUseTheirOwnProceduralCategories)
 TEST(QmEntityProcedural, RoundedCornersOnlyApplyToRegionOuterCorners)
 {
 	EXPECT_EQ(QmEntityRoundedCornerMask(0), QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT | QM_ENTITY_CORNER_BOTTOM_LEFT);
-	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT), 0);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT), QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_RIGHT), QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_BOTTOM_LEFT);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_TOP), QM_ENTITY_CORNER_BOTTOM_LEFT | QM_ENTITY_CORNER_BOTTOM_RIGHT);
+	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_BOTTOM), QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_TOP_RIGHT);
 	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_TOP), QM_ENTITY_CORNER_BOTTOM_RIGHT);
 	EXPECT_EQ(QmEntityRoundedCornerMask(QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT), 0);
 }
@@ -273,6 +320,22 @@ TEST(QmEntityProcedural, WallGridTypesStayOutsideEntityCategories)
 	EXPECT_EQ(QmEntityWallCategory((int)CPlan::FINISH + 1), 0);
 }
 
+TEST(QmEntityProcedural, RectangularStripsKeepTheirPerimeterInFreeformSubmission)
+{
+	const std::array<vec2, 4> aPerimeter = {vec2(0, 0), vec2(32, 0), vec2(32, 3), vec2(0, 3)};
+	const auto aFreeform = QmEntityFreeformOrder(aPerimeter);
+	EXPECT_EQ(aFreeform[0], vec2(0, 0));
+	EXPECT_EQ(aFreeform[1], vec2(32, 0));
+	EXPECT_EQ(aFreeform[2], vec2(0, 3));
+	EXPECT_EQ(aFreeform[3], vec2(32, 3));
+}
+
+TEST(QmEntityProcedural, BatchBoundaryExcludesSharedEdges)
+{
+	EXPECT_EQ(QmEntityBatchBoundaryMask(QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT), QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM);
+	EXPECT_EQ(QmEntityBatchBoundaryMask(15), 0u);
+}
+
 TEST(QmEntityProcedural, SevenSegmentDigitsCoverEverySegment)
 {
 	EXPECT_EQ(QmEntitySevenSegmentMask(0), 0x3Fu);
@@ -281,4 +344,96 @@ TEST(QmEntityProcedural, SevenSegmentDigitsCoverEverySegment)
 	EXPECT_EQ(QmEntitySevenSegmentMask(10), 0u);
 	for(int Digit = 0; Digit <= 9; ++Digit)
 		EXPECT_NE(QmEntitySevenSegmentMask(Digit), 0u);
+}
+TEST(QmEntityOverlayBuildPlan, RoundedMaterialSeamPreservesTheSharedOutsideContour)
+{
+	const int Freeze = CQmEntityOverlayBuildPlan::FREEZE + 1;
+	const int Unfreeze = CQmEntityOverlayBuildPlan::UNFREEZE + 1;
+	constexpr int Wall = QM_ENTITY_GRID_WALL_SOLID;
+	const auto CheckEnclosed = [&](int Material, int Surround) {
+		std::array<unsigned, 9> aTopology;
+		QmBuildEntitySurfaceTopology(3, 3, aTopology, [&](int X, int Y) {
+			return X == 1 && Y == 1 ? Material : Surround;
+		});
+		return SQmEntityCellTopology{aTopology[4]};
+	};
+	for(const auto Topology : {CheckEnclosed(Wall, Freeze), CheckEnclosed(Unfreeze, Freeze)})
+	{
+		EXPECT_EQ(Topology.Neighbors(), QM_ENTITY_INTERIOR_NEIGHBORS);
+		EXPECT_EQ(Topology.OwnedFillets(), 0u);
+		for(int Corner = 0; Corner < 4; ++Corner)
+			EXPECT_EQ(Topology.SeamMaterial(Corner), Freeze);
+	}
+}
+
+TEST(QmEntityOverlayBuildPlan, MaterialTransitionAlongStraightOutsideEdgeHasNoSeam)
+{
+	const int Freeze = CQmEntityOverlayBuildPlan::FREEZE + 1;
+	constexpr int Wall = QM_ENTITY_GRID_WALL_SOLID;
+	for(const auto Outside : {ivec2(0, -1), ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0)})
+	{
+		const ivec2 Interface(-Outside.y, Outside.x);
+		std::array<unsigned, 25> aTopology;
+		QmBuildEntitySurfaceTopology(5, 5, aTopology, [&](int X, int Y) {
+			if((X - 2) * Outside.x + (Y - 2) * Outside.y > 0)
+				return 0;
+			return (X - 2) * Interface.x + (Y - 2) * Interface.y > 0 ? Freeze : Wall;
+		});
+		const SQmEntityCellTopology WallTopology{aTopology[12]};
+		const SQmEntityCellTopology FreezeTopology{aTopology[12 + Interface.y * 5 + Interface.x]};
+		for(const auto Topology : {WallTopology, FreezeTopology})
+		{
+			EXPECT_EQ(Topology.MaterialSeams(), 0u) << Outside.x << ", " << Outside.y;
+			EXPECT_EQ(QmEntityRoundedCornerMask(Topology.Neighbors()), 0u);
+		}
+	}
+}
+
+TEST(QmEntityOverlayBuildPlan, ThreeMaterialJunctionDoesNotRoundOneSideOfTheSharedEdge)
+{
+	const int Unfreeze = CQmEntityOverlayBuildPlan::UNFREEZE + 1;
+	constexpr int Solid = QM_ENTITY_GRID_WALL_SOLID;
+	constexpr int NoHook = QM_ENTITY_GRID_WALL_NOHOOK;
+	const int aaMaterials[2][2] = {{Solid, Solid}, {NoHook, Unfreeze}};
+	std::array<unsigned, 4> aTopology;
+	QmBuildEntitySurfaceTopology(2, 2, aTopology, [&](int X, int Y) { return aaMaterials[Y][X]; });
+	const SQmEntityCellTopology Wall{aTopology[2]};
+	const SQmEntityCellTopology Other{aTopology[3]};
+	EXPECT_EQ(Wall.SeamMaterial(1), 0);
+	EXPECT_EQ(Other.SeamMaterial(0), 0);
+	EXPECT_EQ(QmEntityRoundedCornerMask(Wall.Neighbors()) & QM_ENTITY_CORNER_TOP_RIGHT, 0u);
+	EXPECT_EQ(QmEntityRoundedCornerMask(Other.Neighbors()) & QM_ENTITY_CORNER_TOP_LEFT, 0u);
+	EXPECT_NE(QmEntityRoundedCornerMask(Other.Neighbors()) & QM_ENTITY_CORNER_BOTTOM_RIGHT, 0u);
+}
+
+TEST(QmEntityOverlayBuildPlan, SharedGridVertexAssignsOneFilletForEveryEmptyQuadrant)
+{
+	constexpr int s_aCorners[] = {2, 3, 1, 0};
+	for(int Empty = 0; Empty < 4; ++Empty)
+	{
+		std::array<unsigned, 4> aTopology;
+		QmBuildEntitySurfaceTopology(2, 2, aTopology, [&](int X, int Y) {
+			return Y * 2 + X == Empty ? 0 : QM_ENTITY_GRID_WALL_SOLID;
+		});
+		for(int Cell = 0; Cell < 4; ++Cell)
+		{
+			const SQmEntityCellTopology Topology{aTopology[Cell]};
+			const unsigned Corner = 1u << s_aCorners[Cell];
+			EXPECT_EQ(Topology.ConcaveCorners(), Cell == Empty ? 0u : Corner);
+			EXPECT_EQ(Topology.OwnedFillets(), Cell == 3 - Empty ? Corner : 0u);
+		}
+	}
+}
+
+TEST(QmEntityOverlayBuildPlan, DiagonalContactLeavesBothOutsideCornersRound)
+{
+	for(int Diagonal = 0; Diagonal < 2; ++Diagonal)
+	{
+		std::array<unsigned, 4> aTopology;
+		QmBuildEntitySurfaceTopology(2, 2, aTopology, [&](int X, int Y) {
+			return (X ^ Y) == Diagonal ? QM_ENTITY_GRID_WALL_NOHOOK : 0;
+		});
+		for(const unsigned Bits : aTopology)
+			EXPECT_EQ(Bits, 0u);
+	}
 }

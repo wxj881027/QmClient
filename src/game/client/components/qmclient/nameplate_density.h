@@ -16,7 +16,7 @@ inline float QmNameplateSmallTextSamplingScale(float FontSize, float PixelsPerUn
 	return 1.0f + 0.25f * std::clamp((12.0f - Pixels) / 4.0f, 0.0f, 1.0f);
 }
 
-// 整块名牌共用一次密度决策：低于当前原版采样需求时恢复，其余动画变化延后；始终占用完整部件预算。
+// 整块名牌共用一次密度决策，缩放结束后再恢复采样密度。
 class CQmNameplateDensity
 {
 	float m_Ratio = 0.0f;
@@ -36,6 +36,8 @@ public:
 		const float Minimum = MinimumRatio == 0.0f ? RequestedRatio : MinimumRatio;
 		if(!std::isfinite(Minimum) || Minimum <= 0.0f || Minimum > RequestedRatio)
 			return false;
+		if(Zooming && m_Ratio > 0.0f)
+			return false;
 		const float PhysicalDensity = RequestedRatio * ReferencePixels;
 		if(!std::isfinite(PhysicalDensity) || PhysicalDensity <= 0.0f)
 			return false;
@@ -48,7 +50,7 @@ public:
 		const bool ReferenceChanged = m_ReferencePixels > 0.0f && std::abs(std::log(ReferencePixels / m_ReferencePixels)) > 0.0001f;
 		// 动画和滞回不能将旧低密度容器永久放大；原版当前视野密度是下限。
 		const bool BelowMinimum = m_Ratio * m_ReferencePixels < Minimum * ReferencePixels;
-		if(m_Ratio > 0.0f && !BelowMinimum && (Zooming || (!ReferenceChanged && std::abs(Drift) <= Grid * 0.65f)))
+		if(m_Ratio > 0.0f && !BelowMinimum && !ReferenceChanged && std::abs(Drift) <= Grid * 0.65f)
 			return false;
 		// 初次内容必须立即出现。超预算名牌在完整预算帧独占一次，避免永久饥饿。
 		const int Charge = std::min(Cost, std::max(0, FrameBudget));

@@ -97,8 +97,6 @@ class CMapImages : public CComponent, public IMapImages
 	int m_Count;
 
 	char m_aEntitiesPath[IO_MAX_PATH_LENGTH];
-	std::array<ColorRGBA, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aEntityCategoryColors{};
-	std::array<bool, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aEntityCategoryColorValid{};
 	// 当前生效的透明状态：选中 blank 且关闭自动回退时造全透明层。
 	bool m_EntitiesIsBlank = false;
 
@@ -119,13 +117,12 @@ public:
 
 	// DDRace
 	IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType EntityLayerType) override;
-	ColorRGBA GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory Category) const override;
 	// 实体纹理跨地图保留；worker 只做 CPU 解码/复制/着色，主线程逐层提交
 	// 纹理上传，避免首次进服或加载画面出现一次性 219ms 阻塞。
 	void PrewarmEntities();
 	// 服务器浏览器已能确定实际 entities 槽位；在连接/地图下载期间按该
 	// 信息预热，不能被 OnReset 清空的默认 GameInfo 覆盖。
-	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo);
+	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool ReplaceLoaded = false);
 	void AdvanceEntitiesPrewarm();
 	bool EntitiesPrewarmFinished() const;
 	IGraphics::CTextureHandle GetSpeedupArrow() override;
@@ -186,6 +183,9 @@ private:
 	std::shared_ptr<CMapImageDecodeJob> m_pQmEntityPrewarmDecode;
 	std::shared_ptr<CImageInfo> m_pQmEntityPrewarmSource;
 	std::shared_ptr<CQmEntityPrewarmBuildJob> m_pQmEntityPrewarmBuildJob;
+	IGraphics::CTextureHandle m_aEntitiesPrewarmTextures[MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
+	IGraphics::CTextureHandle m_EntitiesPrewarmTuneTexture;
+	bool m_EntitiesPrewarmReplaceLoaded = false;
 	char m_aQmEntityPrewarmPath[IO_MAX_PATH_LENGTH] = "";
 	int m_QmEntityPrewarmModType = -1;
 	bool m_QmEntityPrewarmMasked = false;

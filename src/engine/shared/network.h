@@ -830,7 +830,7 @@ public:
 	void Connect7(const NETADDR *pAddr, int NumAddrs);
 
 	// communication
-	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup);
+	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr);
 	int Send(CNetChunk *pChunk);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(IsKcpActive() ? 1 : Copies); }
 

@@ -387,6 +387,9 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	int m_aReceivedSnapshots[NUM_DUMMIES] = {0, 0};
 	SClientSnapshotStats m_aSnapshotStats[NUM_DUMMIES];
 	int64_t m_aLastSnapshotTime[NUM_DUMMIES] = {0, 0};
+	CQmPerfSnapshotGap m_QmPerfSnapshotGap;
+	int m_QmPerfSnapshotGapConn = -1;
+	int64_t m_QmPerfFrameMaxPollGapNs = 0;
 	int m_aLastSnapshotTick[NUM_DUMMIES] = {-1, -1};
 	char m_aaSnapshotIncomingData[NUM_DUMMIES][CSnapshot::MAX_SIZE];
 	int m_aSnapshotIncomingDataSize[NUM_DUMMIES] = {0, 0};

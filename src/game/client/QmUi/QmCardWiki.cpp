@@ -36,9 +36,9 @@ namespace
 		},
 		{
 			"deck:appearance-entity-render",
-			Localizable("Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors."),
-			Localizable("Set \"Entity render style\" to \"Procedural fill\", then tune \"Gradient strength\", \"Material noise\" and \"Entity motion\"; turn on \"Procedural wall fill\" to cover hookable and unhookable wall textures with the two wall colors."),
-			Localizable("Wall fill is opaque by default so the original tileset triangles disappear; lower \"Wall fill opacity\" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card."),
+			Localizable("Replace entity and wall textures with procedural fills and effects"),
+			Localizable("Set \"Entity render style\" to \"Procedural fill\" to replace wall textures. Adjust \"Entity motion\", \"Custom colors\" and \"Custom outline colors\" on the same card."),
+			Localizable("Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card."),
 		},
 		{
 			"deck:appearance-hook-collision-main",

@@ -1,12 +1,11 @@
 uniform vec4 gEntityParams[15];
 
 in vec2 vTexCoord;
-in vec4 vTint;
+flat in int vPacked;
 in vec2 vWorldPos;
 
 out vec4 FragClr;
 
-const int CATEGORY_DEATH = 0;
 const int CATEGORY_FREEZE = 1;
 const int CATEGORY_UNFREEZE = 2;
 const int CATEGORY_DEEP_FREEZE = 3;
@@ -47,13 +46,18 @@ float CornerRadius(int Packed, vec2 UV)
 }
 
 // 负值在格内，0 在外沿；圆角只由区域外角的 4 位掩码决定。
-float CellDistance(vec2 UV, int Packed)
+float CellDistance(vec2 UV, int Packed, int Boundary)
 {
 	vec2 Point = (UV - vec2(0.5)) * 32.0;
 	float Radius = CornerRadius(Packed, UV);
 	vec2 HalfSize = vec2(16.0 - Radius);
 	vec2 Q = abs(Point) - HalfSize;
-	return length(max(Q, vec2(0.0))) + min(max(Q.x, Q.y), 0.0) - Radius;
+	float Distance = max((Boundary & 1) != 0 ? -Point.x - 16.0 : -32.0, (Boundary & 2) != 0 ? Point.x - 16.0 : -32.0);
+	Distance = max(Distance, (Boundary & 4) != 0 ? -Point.y - 16.0 : -32.0);
+	Distance = max(Distance, (Boundary & 8) != 0 ? Point.y - 16.0 : -32.0);
+	if(Radius > 0.0 && Q.x > 0.0 && Q.y > 0.0)
+		Distance = length(Q) - Radius;
+	return Distance;
 }
 
 float MaterialNoise(int Category, bool Wall, vec2 World, float Time)
@@ -77,30 +81,19 @@ float MaterialNoise(int Category, bool Wall, vec2 World, float Time)
 		Frequency = 1.1;
 	}
 
-	float Noise = 0.0;
-	if(!Wall && Category == CATEGORY_DEATH)
-	{
-		Noise = 0.5 + 0.5 * sin((World.x + World.y) * 0.09 - Time * 0.9);
-	}
-	else
-	{
-		vec2 Scroll = vec2(Time * 0.035, -Time * 0.022);
-		Noise = 0.65 * ValueNoise(Point * 0.031 * Frequency + Scroll);
-		Noise += 0.35 * ValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
-	}
+	vec2 Scroll = vec2(Time * 0.035, -Time * 0.022);
+	float Noise = 0.65 * ValueNoise(Point * 0.031 * Frequency + Scroll);
+	Noise += 0.35 * ValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
 	return Noise;
 }
 
 void main()
 {
-	int Packed = int(vTint.r * 255.0 + 0.5) | (int(vTint.g * 255.0 + 0.5) << 8);
+	int Packed = vPacked;
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
-	bool Wall = (Packed & 256) != 0;
-	bool Reverse = (Packed & 256) != 0 && !Wall;
+	bool Wall = Category <= 1 && (Packed & 256) != 0;
 	int Variant = (Packed >> 9) & 127;
-	float Motion = gEntityParams[0].z;
-	float Animation = Motion > 0.5 ? gEntityParams[0].x : 0.0;
 	vec4 Base;
 	if(Wall)
 		Base = gEntityParams[13 + clamp(Category, 0, 1)];
@@ -111,8 +104,25 @@ void main()
 	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
 	Base.rgb = clamp(Base.rgb * Brightness, vec3(0.0), vec3(1.0));
 
+	if(Wall || Category < CATEGORY_START)
+	{
+		float Coverage = 1.0;
+		if((Packed & 15) != 0)
+		{
+			float Radius = CornerRadius(Packed, vTexCoord);
+			vec2 Arc = abs((vTexCoord - vec2(0.5)) * 32.0) - vec2(16.0 - Radius);
+			vec2 ArcPixel = fwidth(vTexCoord) * 32.0;
+			if(Radius > 0.0 && Arc.x > 0.0 && Arc.y > 0.0)
+			{
+				float Feather = max(length(ArcPixel), 0.55);
+				Coverage = 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, length(Arc) - Radius);
+			}
+		}
+		FragClr = vec4(Base.rgb, Base.a * Coverage);
+		return;
+	}
 	vec2 UV = clamp(vTexCoord, vec2(0.0), vec2(1.0));
-	float Distance = CellDistance(UV, Packed);
+	float Distance = CellDistance(UV, Packed, Packed >> 16);
 	float Feather = max(fwidth(Distance), 0.55);
 	float Inside = 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, Distance);
 
@@ -130,40 +140,22 @@ void main()
 
 	if(Category == CATEGORY_START)
 	{
-		// 起点是一条窄光带；横向 tile 把光带转 90°，翻转决定扫描方向。
 		vec2 ShapeUV = Horizontal ? vec2(UV.y, UV.x) : UV;
-		float Offset = abs(ShapeUV.x - 0.5);
-		float Band = 1.0 - smoothstep(0.16, 0.235, Offset);
-		float Core = 1.0 - smoothstep(0.0, 0.032, Offset);
-		float Position = fract(ShapeUV.y + (Reverse ? 0.5 : 0.0) - Animation * 1.25);
-		float Sweep = exp(-pow((Position - 0.5) * 9.5, 2.0));
-		float Shape = Band * (0.68 + 0.32 * Core) + Band * Sweep * 0.38;
-		FragClr = vec4(Base.rgb * (1.0 + 0.22 * Core + 0.30 * Sweep), Base.a * Shape * Inside);
+		vec2 Grid = min(floor(ShapeUV * 8.0), vec2(7.0));
+		float Fade = smoothstep(0.25, 0.65, max(fwidth(ShapeUV.x), fwidth(ShapeUV.y)) * 8.0);
+		float Mosaic = mix(mix(0.28, 1.0, mod(Grid.x + Grid.y, 2.0)), 0.64, Fade);
+		FragClr = vec4(Base.rgb, Base.a * Mosaic * Inside);
 		return;
 	}
 
 	if(Category == CATEGORY_FINISH)
 	{
-		// 终点是整格光幕：中心亮、两侧衰减，扫描相位沿光幕方向推进。
-		vec2 ShapeUV = Horizontal ? vec2(UV.y, UV.x) : UV;
-		float Curtain = clamp(1.0 - abs(ShapeUV.x - 0.5) * 1.55, 0.28, 1.0);
-		float Position = fract(ShapeUV.y + (Reverse ? 0.5 : 0.0) - Animation / 2.2);
-		float Sweep = exp(-pow((Position - 0.5) * 7.5, 2.0));
-		FragClr = vec4(Base.rgb * (0.88 + 0.24 * Curtain + 0.34 * Sweep), Base.a * Curtain * Inside);
+		vec2 Grid = floor(vWorldPos / 8.0);
+		float Fade = smoothstep(2.0, 5.2, max(fwidth(vWorldPos.x), fwidth(vWorldPos.y)));
+		float Mosaic = mix(mix(0.35, 1.0, mod(Grid.x + Grid.y, 2.0)), 0.675, Fade);
+		FragClr = vec4(Base.rgb, Base.a * Mosaic * Inside);
 		return;
 	}
 
-	// 低频空间渐变跨格连续，避免每 32px 重新起一条色带。
-	float GradientStrength = clamp(gEntityParams[1].x, 0.0, 1.0);
-	float Gradient = 1.0 + GradientStrength * 0.10 * sin((vWorldPos.x + vWorldPos.y) * 0.045 + Animation * 0.18);
-	// 拉远时减小噪声幅度，避免高频闪烁；fwidth 直接给出一个屏幕像素覆盖的世界距离。
-	float Footprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.y));
-	float NoiseFade = 1.0 - smoothstep(0.85, 1.9, Footprint);
-	float NoiseAmount = clamp(gEntityParams[0].w, 0.0, 1.0) * NoiseFade;
-	float Noise = (MaterialNoise(Category, Wall, vWorldPos, Animation) - 0.5) * NoiseAmount;
-	float Glow = exp(min(Distance, 0.0) / 8.0);
-	float Body = clamp(0.86 + 0.26 * Glow, 0.0, 1.15);
-	vec3 Color = clamp(Base.rgb * Gradient * (1.0 + 0.18 * Glow + 0.22 * Noise), vec3(0.0), vec3(1.0));
-	float Alpha = clamp(Base.a * Body * (1.0 + 0.35 * Noise), 0.0, 1.0);
-	FragClr = vec4(Color, Alpha * Inside);
+	FragClr = vec4(Base.rgb, Base.a * Inside);
 }

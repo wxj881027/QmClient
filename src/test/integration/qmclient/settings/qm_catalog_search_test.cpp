@@ -197,7 +197,10 @@ TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheAppearanceEntityCard)
 		{"cl_text_entities_size", "deck:appearance-entity-render"},
 		{"Entity render style", "deck:appearance-entity-render"},
 		{"qm_entity_render_style", "deck:appearance-entity-render"},
-		{"qm_entity_wall_fill", "deck:appearance-entity-render"},
+		{"qm_entity_custom_outline_colors", "deck:appearance-entity-render"},
+		{"qm_entity_tele_color", "deck:appearance-entity-render"},
+		{"qm_entity_tele_exit_color", "deck:appearance-entity-render"},
+		{"qm_entity_freeze_color", "deck:appearance-entity-render"},
 	};
 	for(const auto &[pQuery, pExpected] : aQueries)
 	{

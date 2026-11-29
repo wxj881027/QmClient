@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <span>
+#include <vector>
 
 enum
 {
@@ -41,6 +44,32 @@ inline bool QmEntityGridIsWallType(int Type)
 inline int QmEntityWallCategory(int Type)
 {
 	return Type == QM_ENTITY_GRID_WALL_NOHOOK ? 1 : 0;
+}
+
+inline bool QmEntityIsWallTile(int Index)
+{
+	return Index == TILE_SOLID || Index == TILE_NOHOOK;
+}
+
+struct SQmEntityTelePaint
+{
+	ColorRGBA m_Fill;
+	ColorRGBA m_Border;
+};
+
+inline SQmEntityTelePaint QmEntityTelePaint(ColorRGBA Accent, bool Exit, bool CustomFill, unsigned FillHsla, bool CustomOutline, unsigned OutlineHsla, float OutlineOpacity)
+{
+	ColorRGBA Fill = CustomFill ? color_cast<ColorRGBA>(ColorHSLA(FillHsla)) : Accent;
+	if(!CustomFill && !Exit)
+		Fill = ColorRGBA(Accent.r * 0.28f, Accent.g * 0.28f, Accent.b * 0.28f, Accent.a);
+	ColorRGBA Border = CustomOutline ? color_cast<ColorRGBA>(ColorHSLA(OutlineHsla)) : Accent;
+	return {Fill.WithAlpha(Accent.a), Border.WithAlpha(Accent.a * (CustomOutline ? OutlineOpacity : 0.95f))};
+}
+
+template<typename T>
+constexpr std::array<T, 4> QmEntityFreeformOrder(const std::array<T, 4> &aPerimeter)
+{
+	return {aPerimeter[0], aPerimeter[1], aPerimeter[3], aPerimeter[2]};
 }
 
 struct SQmEntityMotion
@@ -91,6 +120,24 @@ inline unsigned QmEntityPackCellBits(unsigned RoundedCorners, int Category, bool
 		Packed |= 1u << 8;
 	Packed |= (Variant & 0x7Fu) << 9;
 	return Packed;
+}
+
+inline unsigned QmEntityBatchBoundaryMask(unsigned Neighbors)
+{
+	return (QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM) & ~Neighbors;
+}
+
+inline int QmEntityArcSegments(float RadiusPixels)
+{
+	if(RadiusPixels <= 1.0f)
+		return 1;
+	if(RadiusPixels <= 4.0f)
+		return 2;
+	if(RadiusPixels <= 16.0f)
+		return 4;
+	if(RadiusPixels <= 64.0f)
+		return 8;
+	return 16;
 }
 
 // 纹理坐标不再逐顶点取模：四边形跨周期边界时，取模会让相邻顶点跳到 0 附近，
@@ -151,18 +198,8 @@ inline float QmEntityMotionScale(int MotionLevel)
 	}
 }
 
-// 单格四角只在区域外角收弧。只有一格宽的端头保持方头，避免把可通行宽度画窄。
 inline unsigned QmEntityRoundedCornerMask(unsigned CardinalMask)
 {
-	const int CardinalCount = ((CardinalMask & QM_ENTITY_NEIGHBOR_LEFT) != 0) +
-				  ((CardinalMask & QM_ENTITY_NEIGHBOR_RIGHT) != 0) +
-				  ((CardinalMask & QM_ENTITY_NEIGHBOR_TOP) != 0) +
-				  ((CardinalMask & QM_ENTITY_NEIGHBOR_BOTTOM) != 0);
-	if(CardinalCount == 0)
-		return QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT | QM_ENTITY_CORNER_BOTTOM_LEFT;
-	if(CardinalCount == 1)
-		return 0;
-
 	unsigned Corners = 0;
 	if((CardinalMask & (QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_TOP)) == 0)
 		Corners |= QM_ENTITY_CORNER_TOP_LEFT;
@@ -194,6 +231,250 @@ unsigned QmEntityConcaveEmptyQuadrant(int CornerX, int CornerY, F &&GetBlock)
 		return QM_ENTITY_CORNER_BOTTOM_RIGHT;
 	return QM_ENTITY_CORNER_BOTTOM_LEFT;
 }
+
+struct SQmEntityCellTopology
+{
+	unsigned m_Bits;
+
+	unsigned Neighbors() const { return m_Bits & 15u; }
+	unsigned ConcaveCorners() const { return (m_Bits >> 4) & 15u; }
+	unsigned OwnedFillets() const { return (m_Bits >> 8) & 15u; }
+	unsigned MaterialSeams() const { return m_Bits >> 12; }
+	int SeamMaterial(int Corner) const { return (MaterialSeams() >> (4 * Corner)) & 15u; }
+};
+
+template<typename F>
+SQmEntityCellTopology QmBuildEntityCellTopology(int X, int Y, F &&GetBlock)
+{
+	unsigned Neighbors = 0;
+	if(GetBlock(X - 1, Y))
+		Neighbors |= QM_ENTITY_NEIGHBOR_LEFT;
+	if(GetBlock(X + 1, Y))
+		Neighbors |= QM_ENTITY_NEIGHBOR_RIGHT;
+	if(GetBlock(X, Y - 1))
+		Neighbors |= QM_ENTITY_NEIGHBOR_TOP;
+	if(GetBlock(X, Y + 1))
+		Neighbors |= QM_ENTITY_NEIGHBOR_BOTTOM;
+	if(Neighbors == 0)
+		return {0};
+
+	constexpr int s_aCornerX[] = {0, 1, 1, 0};
+	constexpr int s_aCornerY[] = {0, 0, 1, 1};
+	unsigned Concave = 0;
+	unsigned Fillets = 0;
+	for(unsigned Corner = 0; Corner < 4; ++Corner)
+	{
+		const unsigned Quadrant = QmEntityConcaveEmptyQuadrant(X + s_aCornerX[Corner], Y + s_aCornerY[Corner], GetBlock);
+		if(Quadrant != 0)
+			Concave |= 1u << Corner;
+		if(Quadrant == (1u << Corner))
+			Fillets |= 1u << Corner;
+	}
+	return {Neighbors | (Concave << 4) | (Fillets << 8)};
+}
+
+template<typename F>
+void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Topology, F &&GetMaterial)
+{
+	if(Width <= 0 || Height <= 0 || Topology.size() / static_cast<size_t>(Width) != static_cast<size_t>(Height) ||
+		Topology.size() % static_cast<size_t>(Width) != 0)
+		return;
+	std::fill(Topology.begin(), Topology.end(), 0u);
+	for(int Y = 0; Y <= Height; ++Y)
+	{
+		int TopLeft = 0;
+		int BottomLeft = 0;
+		for(int X = 0; X <= Width; ++X)
+		{
+			const int TopRight = X < Width && Y > 0 ? GetMaterial(X, Y - 1) : 0;
+			const int BottomRight = X < Width && Y < Height ? GetMaterial(X, Y) : 0;
+			const int aMaterials[] = {TopLeft, TopRight, BottomRight, BottomLeft};
+			TopLeft = TopRight;
+			BottomLeft = BottomRight;
+			const int Occupied = (aMaterials[0] != 0) + (aMaterials[1] != 0) + (aMaterials[2] != 0) + (aMaterials[3] != 0);
+			if(Occupied < 2)
+				continue;
+
+			const int aCellX[] = {X - 1, X, X, X - 1};
+			const int aCellY[] = {Y - 1, Y - 1, Y, Y};
+			constexpr unsigned s_aNextEdge[] = {QM_ENTITY_NEIGHBOR_RIGHT, QM_ENTITY_NEIGHBOR_BOTTOM, QM_ENTITY_NEIGHBOR_LEFT, QM_ENTITY_NEIGHBOR_TOP};
+			constexpr unsigned s_aPrevEdge[] = {QM_ENTITY_NEIGHBOR_BOTTOM, QM_ENTITY_NEIGHBOR_LEFT, QM_ENTITY_NEIGHBOR_TOP, QM_ENTITY_NEIGHBOR_RIGHT};
+			for(int Quadrant = 0; Quadrant < 4; ++Quadrant)
+			{
+				if(aMaterials[Quadrant] == 0)
+					continue;
+				const int Next = aMaterials[(Quadrant + 1) % 4];
+				const int Prev = aMaterials[(Quadrant + 3) % 4];
+				const int Corner = (Quadrant + 2) % 4;
+				const int Diagonal = aMaterials[Corner];
+				unsigned &Bits = Topology[static_cast<size_t>(aCellY[Quadrant]) * Width + aCellX[Quadrant]];
+				if(Next)
+					Bits |= s_aNextEdge[Quadrant];
+				if(Prev)
+					Bits |= s_aPrevEdge[Quadrant];
+				if(Occupied == 3)
+					Bits |= (1u << (4 + Corner)) | (Diagonal == 0 ? 1u << (8 + Corner) : 0u);
+				if(Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
+					!(QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(aMaterials[Quadrant])))
+					Bits |= static_cast<unsigned>(Next) << (12 + 4 * Corner);
+			}
+		}
+	}
+}
+
+constexpr int QM_ENTITY_TOPOLOGY_SHIFT = 13;
+
+inline SQmEntityCellTopology QmCachedEntityCellTopology(int Cell)
+{
+	return {static_cast<unsigned>(Cell) >> QM_ENTITY_TOPOLOGY_SHIFT};
+}
+
+inline constexpr int QM_ENTITY_INTERIOR_NEIGHBORS = QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM;
+
+inline bool QmEntityCanJoinHorizontalRun(unsigned Neighbors)
+{
+	constexpr unsigned Horizontal = QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT;
+	return (Neighbors & Horizontal) == Horizontal;
+}
+
+class CQmEntitySurfaceEdges
+{
+	std::vector<ivec2> m_vCells;
+	bool m_Valid = false;
+
+public:
+	void Clear()
+	{
+		m_vCells.clear();
+		m_Valid = false;
+	}
+
+	void Add(int X, int Y, SQmEntityCellTopology Topology)
+	{
+		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0)
+			m_vCells.emplace_back(X, Y);
+	}
+
+	void Finish() { m_Valid = true; }
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		if(!m_Valid)
+		{
+			for(int Y = StartY; Y < EndY; ++Y)
+				for(int X = StartX; X < EndX; ++X)
+					Visit(X, Y);
+			return;
+		}
+		auto Cell = std::lower_bound(m_vCells.begin(), m_vCells.end(), StartY, [](ivec2 Position, int Row) { return Position.y < Row; });
+		while(Cell != m_vCells.end() && Cell->y < EndY)
+		{
+			const int Row = Cell->y;
+			const auto RowEnd = std::partition_point(Cell, m_vCells.end(), [Row](ivec2 Position) { return Position.y == Row; });
+			Cell = std::lower_bound(Cell, RowEnd, StartX, [](ivec2 Position, int Column) { return Position.x < Column; });
+			for(; Cell != RowEnd && Cell->x < EndX; ++Cell)
+				Visit(Cell->x, Cell->y);
+			Cell = RowEnd;
+		}
+	}
+};
+
+inline int QmEntityInteriorRunEnd(const int *pRow, int Start, int End)
+{
+	const int Key = pRow[Start] & (15 | (15 << QM_ENTITY_TOPOLOGY_SHIFT));
+	int Next = Start + 1;
+	while(Next < End && (pRow[Next] & (15 | (15 << QM_ENTITY_TOPOLOGY_SHIFT))) == Key)
+		++Next;
+	return Next;
+}
+
+class CQmEntityWallRuns
+{
+	struct SRun
+	{
+		int m_Start;
+		int m_End;
+		int m_Category;
+		unsigned m_Neighbors;
+	};
+	std::vector<SRun> m_vRuns;
+	std::vector<size_t> m_vRows;
+
+public:
+	void Clear()
+	{
+		*this = {};
+	}
+
+	template<typename F>
+	static bool ScanRow(std::span<const int> Grid, std::span<const uint32_t> Surface, int StartX, int EndX, F &&Visit)
+	{
+		for(int X = StartX; X < EndX;)
+		{
+			const int Start = X++;
+			const int Type = Grid[Start] & 15;
+			if(!QmEntityGridIsWallType(Type))
+				continue;
+			const unsigned Neighbors = SQmEntityCellTopology{Surface[Start]}.Neighbors();
+			if(QmEntityCanJoinHorizontalRun(Neighbors) && SQmEntityCellTopology{Surface[Start]}.MaterialSeams() == 0)
+			{
+				while(X < EndX && (Grid[X] & 15) == Type &&
+					Surface[X] == Surface[Start])
+					++X;
+			}
+			if(!Visit(Start, X, QmEntityWallCategory(Type), Neighbors))
+				return false;
+		}
+		return true;
+	}
+
+	void Build(int Width, int Height, std::span<const int> Grid, std::span<const uint32_t> Surface)
+	{
+		Clear();
+		if(Width <= 0 || Height <= 0 || Grid.size() / Width != static_cast<size_t>(Height) ||
+			Grid.size() % Width != 0 || Grid.size() != Surface.size())
+			return;
+		m_vRows.reserve(static_cast<size_t>(Height) + 1);
+		for(int Y = 0; Y < Height; ++Y)
+		{
+			m_vRows.push_back(m_vRuns.size());
+			const size_t Row = static_cast<size_t>(Y) * Width;
+			if(!ScanRow(Grid.subspan(Row, Width), Surface.subspan(Row, Width), 0, Width,
+				   [&](int Start, int End, int Category, unsigned Neighbors) {
+					   constexpr size_t MaxRuns = (32 * 1024 * 1024) / sizeof(SRun);
+					   if(m_vRuns.size() == MaxRuns)
+						   return false;
+					   m_vRuns.push_back({Start, End, Category, Neighbors});
+					   return true;
+				   }))
+			{
+				Clear();
+				return;
+			}
+		}
+		m_vRows.push_back(m_vRuns.size());
+	}
+
+	bool Valid() const { return !m_vRows.empty(); }
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		if(!Valid() || StartX >= EndX)
+			return;
+		StartY = std::max(StartY, 0);
+		EndY = std::min(EndY, static_cast<int>(m_vRows.size() - 1));
+		for(int Y = StartY; Y < EndY; ++Y)
+		{
+			const auto End = m_vRuns.begin() + m_vRows[Y + 1];
+			auto Run = std::lower_bound(m_vRuns.begin() + m_vRows[Y], End, StartX,
+				[](const SRun &Candidate, int Left) { return Candidate.m_End <= Left; });
+			for(; Run != End && Run->m_Start < EndX; ++Run)
+				Visit(std::max(StartX, Run->m_Start), Y, std::min(EndX, Run->m_End), Run->m_Category, Run->m_Neighbors);
+		}
+	}
+};
 
 inline SQmEntityMotion QmResolveEntityMotion(int Style, int MotionLevel, CQmEntityOverlayBuildPlan::ECategory Category, float TimeSeconds, float DistanceToLocalTiles)
 {

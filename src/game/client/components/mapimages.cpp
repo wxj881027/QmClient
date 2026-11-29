@@ -12,6 +12,8 @@
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
+#include <engine/input.h>
+#include <engine/keys.h>
 #include <engine/map.h>
 #include <engine/shared/jobs.h>
 #include <engine/storage.h>
@@ -23,7 +25,6 @@
 #include <game/client/components/qmclient/map_image_decode_job.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
-#include <game/client/ui.h>
 #include <game/layers.h>
 #include <game/localization.h>
 #include <game/map/map_render_items.h>
@@ -54,66 +55,6 @@ static void ApplyEntityOverlayTintToTile(CImageInfo &Image, size_t OffsetX, size
 				continue;
 			Image.SetPixelColor(PixelX, PixelY, QmTintEntityOverlayPixel(Source, Tint));
 		}
-	}
-}
-
-struct SQmEntityColorHistogram
-{
-	std::array<uint32_t, 32> m_aRed{};
-	std::array<uint32_t, 32> m_aGreen{};
-	std::array<uint32_t, 32> m_aBlue{};
-	uint64_t m_Total = 0;
-};
-
-static void AccumulateEntityTileColor(const CImageInfo &Image, size_t OffsetX, size_t OffsetY, size_t Width, size_t Height, SQmEntityColorHistogram &Histogram)
-{
-	for(size_t y = 0; y < Height; ++y)
-	{
-		for(size_t x = 0; x < Width; ++x)
-		{
-			const ColorRGBA Color = Image.PixelColor(OffsetX + x, OffsetY + y);
-			if(Color.a < 0.25f)
-				continue;
-			const float Luma = Color.r * 0.2126f + Color.g * 0.7152f + Color.b * 0.0722f;
-			// 纯黑轮廓和纯白数字会把中位色拉偏，只统计中间调。
-			if(Luma < 0.035f || Luma > 0.965f)
-				continue;
-			const uint32_t Weight = (uint32_t)std::max(1.0f, Color.a * 255.0f);
-			Histogram.m_aRed[std::clamp((int)(Color.r * 31.0f + 0.5f), 0, 31)] += Weight;
-			Histogram.m_aGreen[std::clamp((int)(Color.g * 31.0f + 0.5f), 0, 31)] += Weight;
-			Histogram.m_aBlue[std::clamp((int)(Color.b * 31.0f + 0.5f), 0, 31)] += Weight;
-			Histogram.m_Total += Weight;
-		}
-	}
-}
-
-static uint32_t EntityHistogramMedian(const std::array<uint32_t, 32> &Histogram, uint64_t Total)
-{
-	if(Total == 0)
-		return 0;
-	const uint64_t Half = Total / 2;
-	uint64_t Accumulated = 0;
-	for(size_t i = 0; i < Histogram.size(); ++i)
-	{
-		Accumulated += Histogram[i];
-		if(Accumulated >= Half)
-			return (uint32_t)i;
-	}
-	return 31;
-}
-
-static std::vector<int> QmEntityCategoryTiles(CQmEntityOverlayBuildPlan::ECategory Category)
-{
-	switch(Category)
-	{
-	case CQmEntityOverlayBuildPlan::DEATH: return {TILE_DEATH};
-	case CQmEntityOverlayBuildPlan::FREEZE: return {TILE_FREEZE, TILE_LFREEZE};
-	case CQmEntityOverlayBuildPlan::UNFREEZE: return {TILE_UNFREEZE, TILE_LUNFREEZE};
-	case CQmEntityOverlayBuildPlan::DEEP_FREEZE: return {TILE_DFREEZE};
-	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: return {TILE_DUNFREEZE};
-	case CQmEntityOverlayBuildPlan::START: return {TILE_START};
-	case CQmEntityOverlayBuildPlan::FINISH: return {TILE_FINISH};
-	default: return {};
 	}
 }
 
@@ -892,7 +833,6 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 			ConvertToGrayscaleRect(ImgInfo, TuneTileX, TuneTileY, CopyWidth, CopyHeight);
 
 			const ColorRGBA FreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
-			m_aEntityCategoryColorValid.fill(false);
 
 			// build game layer
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
@@ -920,34 +860,13 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 					}
 				}
 
-				if(LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH)
-				{
-					for(int Category = 0; Category < CQmEntityOverlayBuildPlan::NUM_CATEGORIES; ++Category)
-					{
-						SQmEntityColorHistogram Histogram;
-						for(const int TileIndex : QmEntityCategoryTiles(static_cast<CQmEntityOverlayBuildPlan::ECategory>(Category)))
-						{
-							const size_t OffsetX = (size_t)(TileIndex % 16) * CopyWidth;
-							const size_t OffsetY = (size_t)(TileIndex / 16) * CopyHeight;
-							AccumulateEntityTileColor(BuildImageInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, Histogram);
-						}
-						if(Histogram.m_Total == 0)
-							continue;
-						const float Red = (EntityHistogramMedian(Histogram.m_aRed, Histogram.m_Total) + 0.5f) / 32.0f;
-						const float Green = (EntityHistogramMedian(Histogram.m_aGreen, Histogram.m_Total) + 0.5f) / 32.0f;
-						const float Blue = (EntityHistogramMedian(Histogram.m_aBlue, Histogram.m_Total) + 0.5f) / 32.0f;
-						m_aEntityCategoryColors[Category] = ColorRGBA(Red, Green, Blue, 1.0f);
-						m_aEntityCategoryColorValid[Category] = true;
-					}
-				}
-
 				m_aaEntitiesTextures[(EntitiesModType * 2) + (int)EntitiesAreMasked][LayerType] = Graphics()->LoadTextureRaw(BuildImageInfo, TextureLoadFlag, aPath);
 			}
 
 			BuildImageInfo.Free();
 
 			// Build one colored tune tile per texture-array index.
-			if(Graphics()->HasTextureArraysSupport())
+			if(Graphics()->HasTextureArraysSupport() && !m_TuneColorsIsLoaded)
 			{
 				CImageInfo TuneMapInfo;
 				TuneMapInfo.m_Width = ImgInfo.m_Width;
@@ -990,14 +909,6 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	return m_aaEntitiesTextures[EntityTextureSlot][EntityLayerType];
 }
 
-ColorRGBA CMapImages::GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory Category) const
-{
-	const int Index = (int)Category;
-	if(Index < 0 || Index >= CQmEntityOverlayBuildPlan::NUM_CATEGORIES || !m_aEntityCategoryColorValid[Index])
-		return ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
-	return m_aEntityCategoryColors[Index];
-}
-
 void CMapImages::PrewarmEntities()
 {
 	if(Engine() == nullptr || Storage() == nullptr)
@@ -1016,7 +927,7 @@ void CMapImages::PrewarmEntities()
 	PrewarmEntitiesForGameInfo(GameClient()->m_GameInfo);
 }
 
-void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo)
+void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool ReplaceLoaded)
 {
 	if(Engine() == nullptr || Storage() == nullptr)
 		return;
@@ -1038,8 +949,10 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo)
 	else if(m_QmEntityPrewarmState != EQmEntityPrewarmState::NONE)
 		CancelEntitiesPrewarm(false);
 
-	if(m_aEntitiesIsLoaded[Slot])
+	if(m_aEntitiesIsLoaded[Slot] && !ReplaceLoaded)
 	{
+		m_QmEntityPrewarmModType = ModType;
+		m_QmEntityPrewarmMasked = Masked;
 		m_QmEntityPrewarmState = EQmEntityPrewarmState::COMPLETE;
 		LogEntityTexturePrewarm(Client(), "reuse", Slot, ModType, Masked, m_EntitiesIsBlank,
 			0, 0, TotalSteps, nullptr, 0.0, 0.0, 0.0, m_aEntitiesPath);
@@ -1073,6 +986,7 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo)
 		m_QmEntityPrewarmModType = ModType;
 		m_QmEntityPrewarmMasked = Masked;
 		m_QmEntityPrewarmFreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
+		m_EntitiesPrewarmReplaceLoaded = ReplaceLoaded;
 		m_QmEntityPrewarmNextStep = 0;
 		m_QmEntityPrewarmTextureLoadFlag = 0;
 		m_QmEntityPrewarmCopyWidth = 0;
@@ -1105,18 +1019,17 @@ void CMapImages::CancelEntitiesPrewarm(bool UnloadPartialTextures)
 		m_pQmEntityPrewarmBuildJob->Abort();
 		m_pQmEntityPrewarmBuildJob.reset();
 	}
-	if(UnloadPartialTextures && m_QmEntityPrewarmState != EQmEntityPrewarmState::COMPLETE &&
-		m_QmEntityPrewarmModType >= 0 && m_QmEntityPrewarmModType < MAP_IMAGE_MOD_TYPE_COUNT)
+	if(UnloadPartialTextures)
 	{
-		const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
-		for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
+		for(auto &Texture : m_aEntitiesPrewarmTextures)
 		{
-			if(m_aaEntitiesTextures[Slot][LayerType].IsValid())
-			{
-				Graphics()->UnloadTexture(&m_aaEntitiesTextures[Slot][LayerType]);
-				m_aaEntitiesTextures[Slot][LayerType].Invalidate();
-			}
+			if(Texture.IsValid())
+				Graphics()->UnloadTexture(&Texture);
+			Texture.Invalidate();
 		}
+		if(m_EntitiesPrewarmTuneTexture.IsValid())
+			Graphics()->UnloadTexture(&m_EntitiesPrewarmTuneTexture);
+		m_EntitiesPrewarmTuneTexture.Invalidate();
 	}
 	m_pQmEntityPrewarmSource.reset();
 	m_pQmEntityPrewarmBuildJob.reset();
@@ -1227,8 +1140,10 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 			if(m_QmEntityPrewarmNextStep < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT)
 			{
 				const int LayerType = m_QmEntityPrewarmNextStep;
-				m_aaEntitiesTextures[Slot][LayerType] = Graphics()->LoadTextureRawMove(
+				m_aEntitiesPrewarmTextures[LayerType] = Graphics()->LoadTextureRawMove(
 					BuildImage, m_QmEntityPrewarmTextureLoadFlag, m_aQmEntityPrewarmPath);
+				if(!m_aEntitiesPrewarmTextures[LayerType].IsValid())
+					throw std::runtime_error("entity texture upload could not be queued");
 				++m_QmEntityPrewarmNextStep;
 				const int64_t NowNs = time_get_nanoseconds().count();
 				LogEntityTexturePrewarm(Client(), "layer", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
@@ -1239,9 +1154,11 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 				return true;
 			}
 
-			m_TuneColorMapTexture = Graphics()->LoadTextureRawMove(BuildImage, m_QmEntityPrewarmTextureLoadFlag);
-			m_TuneColorsIsLoaded = true;
+			m_EntitiesPrewarmTuneTexture = Graphics()->LoadTextureRawMove(BuildImage, m_QmEntityPrewarmTextureLoadFlag);
+			if(!m_EntitiesPrewarmTuneTexture.IsValid())
+				throw std::runtime_error("tune texture upload could not be queued");
 			m_QmEntityPrewarmNextStep = TotalSteps;
+			return true;
 		}
 
 		if(m_QmEntityPrewarmNextStep < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT)
@@ -1256,7 +1173,8 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 			return false;
 		}
 
-		if(Graphics()->HasTextureArraysSupport() && !m_TuneColorsIsLoaded)
+		if(Graphics()->HasTextureArraysSupport() && m_QmEntityPrewarmNextStep < TotalSteps &&
+			(!m_TuneColorsIsLoaded || m_EntitiesPrewarmReplaceLoaded))
 		{
 			auto pJob = std::make_shared<CQmEntityPrewarmBuildJob>(
 				m_pQmEntityPrewarmSource, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked,
@@ -1266,7 +1184,20 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 			m_pQmEntityPrewarmBuildJob = std::move(pJob);
 			return false;
 		}
-		if(!Graphics()->HasTextureArraysSupport())
+		for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
+		{
+			Graphics()->UnloadTexture(&m_aaEntitiesTextures[Slot][LayerType]);
+			m_aaEntitiesTextures[Slot][LayerType] = m_aEntitiesPrewarmTextures[LayerType];
+			m_aEntitiesPrewarmTextures[LayerType].Invalidate();
+		}
+		if(m_EntitiesPrewarmTuneTexture.IsValid())
+		{
+			Graphics()->UnloadTexture(&m_TuneColorMapTexture);
+			m_TuneColorMapTexture = m_EntitiesPrewarmTuneTexture;
+			m_EntitiesPrewarmTuneTexture.Invalidate();
+			m_TuneColorsIsLoaded = true;
+		}
+		else if(!Graphics()->HasTextureArraysSupport())
 		{
 			m_TuneColorMapTexture = m_aaEntitiesTextures[Slot][MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH];
 			m_TuneColorsIsLoaded = true;
@@ -1373,7 +1304,6 @@ IGraphics::CTextureHandle CMapImages::GetOverlayCenter()
 
 void CMapImages::ChangeEntitiesPath(const char *pPath)
 {
-	CancelEntitiesPrewarm();
 	const auto Selection = ResolveEntitiesAssetSelection(pPath, g_Config.m_QmBlankAssetFallback != 0);
 	str_copy(m_aEntitiesPath, Selection.m_Path.c_str());
 	m_EntitiesIsBlank = Selection.m_IsBlank;
@@ -1398,9 +1328,11 @@ void CMapImages::ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pU
 void CMapImages::ReloadEntitiesTextures()
 {
 	CancelEntitiesPrewarm();
+	const CGameInfo &GameInfo = GameClient()->m_GameInfo;
+	const int ActiveSlot = GetEntitiesModType(GameInfo) * 2 + (int)!GameInfo.m_DontMaskEntities;
 	for(int ModType = 0; ModType < MAP_IMAGE_MOD_TYPE_COUNT * 2; ++ModType)
 	{
-		if(m_aEntitiesIsLoaded[ModType])
+		if(ModType != ActiveSlot && m_aEntitiesIsLoaded[ModType])
 		{
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
 			{
@@ -1409,6 +1341,7 @@ void CMapImages::ReloadEntitiesTextures()
 			m_aEntitiesIsLoaded[ModType] = false;
 		}
 	}
+	PrewarmEntitiesForGameInfo(GameInfo, true);
 }
 
 void CMapImages::OnRender()
@@ -1425,7 +1358,7 @@ void CMapImages::OnRender()
 		}
 		// 取色器拖动时每帧都会写配置；等鼠标松开再重建一次图集。
 		const bool TimedOut = m_QmEntityOverlayFreezeColorChangedAt > 0 && time_get() - m_QmEntityOverlayFreezeColorChangedAt > time_freq();
-		if((Ui() == nullptr || !Ui()->MouseButton(0)) || TimedOut)
+		if((Input() == nullptr || !Input()->KeyIsPressed(KEY_MOUSE_1)) || TimedOut)
 		{
 			m_QmEntityOverlayFreezeColor = FreezeColor;
 			m_QmEntityOverlayPendingFreezeColor = FreezeColor;

@@ -46,12 +46,6 @@ public:
 	virtual int Num() const = 0;
 	// DDRace
 	virtual IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType EntityLayerType) = 0;
-	// 地图内嵌实体图的主色；无效时 alpha 为 0，调用方回退到程序化调色板。
-	virtual ColorRGBA GetEntityDominantColor(CQmEntityOverlayBuildPlan::ECategory Category) const
-	{
-		(void)Category;
-		return ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
-	}
 	virtual IGraphics::CTextureHandle GetSpeedupArrow() = 0;
 	virtual IGraphics::CTextureHandle GetTuneColors() = 0;
 

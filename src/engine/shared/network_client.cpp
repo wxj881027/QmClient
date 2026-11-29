@@ -339,8 +339,10 @@ void CNetClient::ResetErrorString()
 	m_Connection.ResetErrorString();
 }
 
-int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup)
+int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained)
 {
+	if(pQueueDrained)
+		*pQueueDrained = false;
 	if(!m_Socket)
 		return 0;
 
@@ -366,7 +368,11 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 
 		// no more packets for now
 		if(Bytes <= 0)
+		{
+			if(pQueueDrained)
+				*pQueueDrained = Bytes == 0 || net_would_block();
 			break;
+		}
 		++NumDatagrams;
 
 		if(m_pStun && m_pStun->OnPacket(Addr, pData, Bytes))

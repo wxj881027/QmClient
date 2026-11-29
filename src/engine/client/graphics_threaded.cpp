@@ -5024,7 +5024,7 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 	WaitForIdle();
 }
 
-void CGraphics_Threaded::Swap()
+void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
 	// 回放菜单可以在渲染中停录。交换窗口前结束被放弃的离屏帧。
 	if(m_VideoFrameActive)
@@ -5057,6 +5057,7 @@ void CGraphics_Threaded::Swap()
 	if(!Swapped)
 	{
 		CCommandBuffer::SCommand_Swap Cmd;
+		Cmd.m_ClientFrame = ClientFrame;
 		AddCmd(Cmd);
 	}
 

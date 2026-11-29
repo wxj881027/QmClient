@@ -23,6 +23,54 @@ struct SQmPerfWireMessage
 	int m_System = -1;
 };
 
+class CQmPerfSnapshotGap
+{
+	int64_t m_LastPollNs = 0;
+	int64_t m_LastProgressNs = 0;
+	int64_t m_LastUncertainNs = 0;
+	bool m_Reported = false;
+
+public:
+	static constexpr int64_t POLL_GAP_NS = 20'000'000;
+	static constexpr int64_t SNAPSHOT_GAP_NS = 120'000'000;
+
+	struct SObservation
+	{
+		int64_t m_PollGapNs = 0;
+		int64_t m_SnapshotGapNs = 0;
+		bool m_Stalled = false;
+		bool m_Recovered = false;
+	};
+
+	bool Stalled() const { return m_Reported; }
+	bool HasProgress() const { return m_LastProgressNs > 0; }
+
+	SObservation Observe(int64_t NowNs, bool Progress, bool QueueDrained)
+	{
+		SObservation Result;
+		if(m_LastPollNs > 0)
+			Result.m_PollGapNs = NowNs - m_LastPollNs;
+		m_LastPollNs = NowNs;
+		if(!QueueDrained || Result.m_PollGapNs >= POLL_GAP_NS)
+			m_LastUncertainNs = NowNs;
+		if(m_LastProgressNs > 0)
+			Result.m_SnapshotGapNs = NowNs - m_LastProgressNs;
+		if(Progress)
+		{
+			Result.m_Recovered = m_Reported;
+			m_Reported = false;
+			m_LastProgressNs = NowNs;
+		}
+		else if(!m_Reported && m_LastProgressNs > 0 &&
+			Result.m_SnapshotGapNs >= SNAPSHOT_GAP_NS && NowNs - m_LastUncertainNs >= SNAPSHOT_GAP_NS)
+		{
+			Result.m_Stalled = true;
+			m_Reported = true;
+		}
+		return Result;
+	}
+};
+
 // 只读取线上的消息编号，不保留包体；未知或损坏的包头保持 unavailable。
 inline SQmPerfWireMessage QmPerfWireMessage(const void *pData, int Size)
 {

@@ -651,6 +651,8 @@ public:
 
 	struct SCommand_Swap : public SCommand
 	{
+		uint64_t m_ClientFrame = 0;
+
 		SCommand_Swap() :
 			SCommand(CMD_SWAP) {}
 	};
@@ -1782,7 +1784,7 @@ public:
 	void TakeCustomScreenshot(const char *pFilename) override;
 	void ReadFramebuffer(CImageInfo &Image);
 	void SetScreenSize(int Width, int Height);
-	void Swap() override;
+	void Swap(uint64_t ClientFrame = 0) override;
 	bool SetVSync(bool State) override;
 	// 垂直同步命令的后端回执：不在界面线程等待，避免重建交换链时卡住动画。
 	bool m_QmVSyncAck = false;

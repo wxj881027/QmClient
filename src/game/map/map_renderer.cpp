@@ -22,6 +22,7 @@ void CMapRenderer::Clear()
 	for(auto &pLayer : m_vpRenderLayers)
 		pLayer->Unload();
 	m_vpRenderLayers.clear();
+	m_pSharedSurfaceTopology.reset();
 	m_pFirstWorldTile = nullptr;
 	m_pLoadGroup.reset();
 	m_pLoadEnvelopeManager.reset();
@@ -146,9 +147,49 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 				switch(LayerType)
 				{
 				case LAYER_DEFAULT_TILESET: pRenderLayer = std::make_unique<CRenderLayerTile>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
-				case LAYER_GAME: pRenderLayer = std::make_unique<CRenderLayerEntityGame>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
-				case LAYER_FRONT: pRenderLayer = std::make_unique<CRenderLayerEntityFront>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
-				case LAYER_TELE: pRenderLayer = std::make_unique<CRenderLayerEntityTele>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
+				case LAYER_GAME:
+				{
+					auto pGame = std::make_unique<CRenderLayerEntityGame>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer);
+					if(pTileLayer == m_pLoadLayers->GameLayer() && m_LoadGroupId == m_GameGroupId && m_LoadLayerId == m_GameLayerId)
+					{
+						for(int LayerId = m_LoadLayerId + 1; LayerId < pGroup->m_NumLayers; ++LayerId)
+						{
+							const CMapItemLayer *pPeerLayer = m_pLoadLayers->GetLayer(pGroup->m_StartLayer + LayerId);
+							const auto *pFrontItem = m_pLoadLayers->FrontLayer();
+							if(pFrontItem && pPeerLayer == &pFrontItem->m_Layer && GetLayerType(pPeerLayer) == LAYER_FRONT)
+							{
+								pGame->SetProceduralSurfacePeer(m_pLoadLayers->FrontLayer());
+								if(pFrontItem->m_Width == pTileLayer->m_Width && pFrontItem->m_Height == pTileLayer->m_Height)
+								{
+									m_pSharedSurfaceTopology = std::make_shared<CRenderLayerEntityBase::SSharedSurfaceTopology>();
+									pGame->SetSharedSurfaceTopology(m_pSharedSurfaceTopology);
+								}
+								break;
+							}
+						}
+					}
+					pRenderLayer = std::move(pGame);
+					break;
+				}
+				case LAYER_FRONT:
+				{
+					auto pFront = std::make_unique<CRenderLayerEntityFront>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer);
+					if(m_LoadGroupId == m_GameGroupId && m_LoadLayerId > m_GameLayerId && pTileLayer == m_pLoadLayers->FrontLayer())
+					{
+						pFront->SetProceduralSurfacePeer(m_pLoadLayers->GameLayer());
+						pFront->SetSharedSurfaceTopology(m_pSharedSurfaceTopology);
+					}
+					pRenderLayer = std::move(pFront);
+					break;
+				}
+				case LAYER_TELE:
+				{
+					auto pTele = std::make_unique<CRenderLayerEntityTele>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer);
+					if(m_LoadGroupId == m_GameGroupId && pTileLayer == m_pLoadLayers->TeleLayer())
+						pTele->SetProceduralSurfacePeers(m_pLoadLayers->GameLayer(), m_pLoadLayers->FrontLayer());
+					pRenderLayer = std::move(pTele);
+					break;
+				}
 				case LAYER_SPEEDUP: pRenderLayer = std::make_unique<CRenderLayerEntitySpeedup>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
 				case LAYER_SWITCH: pRenderLayer = std::make_unique<CRenderLayerEntitySwitch>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;
 				case LAYER_TUNE: pRenderLayer = std::make_unique<CRenderLayerEntityTune>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer); break;

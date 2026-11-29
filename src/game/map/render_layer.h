@@ -14,6 +14,7 @@ using offset_ptr32 = unsigned int;
 
 #include <game/map/envelope_manager.h>
 #include <game/map/map_load_task.h>
+#include <game/map/qm_entity_procedural.h>
 #include <game/map/render_component.h>
 #include <game/map/render_map.h>
 #include <game/mapitems.h>
@@ -286,7 +287,7 @@ protected:
 	};
 
 	using FTileFilter = std::function<bool(unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay)>;
-	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {});
+	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false);
 
 	virtual void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
 	virtual void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
@@ -364,9 +365,16 @@ private:
 class CRenderLayerEntityBase : public CRenderLayerTile
 {
 public:
+	struct SSharedSurfaceTopology
+	{
+		std::vector<unsigned> m_vCells;
+		unsigned m_Visibility = ~0u;
+	};
+
 	CRenderLayerEntityBase(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
 	~CRenderLayerEntityBase() override = default;
 	bool DoRender(const CRenderLayerParams &Params) override;
+	void SetSharedSurfaceTopology(const std::shared_ptr<SSharedSurfaceTopology> &pTopology) { m_pSharedSurfaceTopology = pTopology; }
 
 protected:
 	ColorRGBA GetRenderColor(const CRenderLayerParams &Params) const override { return ColorRGBA(1.0f, 1.0f, 1.0f, Params.m_EntityOverlayVal / 100.0f); }
@@ -374,8 +382,9 @@ protected:
 	// 实体层在运行期仍要读取 tile 数据，不能在上传 GPU 后释放。
 	bool IsDesignLayer() const override { return false; }
 	void BuildProceduralGrid();
-	void EnsureProceduralTexture();
-	void UnloadProceduralTexture();
+	CMapLoadTask PrepareProceduralMarkers();
+	void UpdateProceduralSurfaceTopology();
+	void UnloadProceduralSurfaces();
 	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
 		const ColorRGBA &BaseColor,
 		std::optional<CTileLayerVisuals> &Death,
@@ -388,27 +397,41 @@ protected:
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
-	bool ShouldRenderProceduralWallFill() const;
-	void UpdateWallTilesetVisibility(bool Hide);
+	bool ShouldRenderProceduralWallFill(const CRenderLayerParams &Params);
 	void RenderProceduralWallFills(const CRenderLayerParams &Params);
+	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, bool HasWalls);
+	bool RenderBufferedProceduralSurfaces(const CRenderLayerParams &Params, bool Walls);
+	bool UseProceduralWallSurface() const;
+	void RenderProceduralMarkers(const CRenderLayerParams &Params);
 	struct SQmEntityBatchPalette
 	{
 		std::array<ColorRGBA, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> m_aCategories{};
 		std::array<ColorRGBA, 4> m_aDigits{};
 		std::array<ColorRGBA, 2> m_aWalls{};
 	};
-	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed);
+	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15);
 	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
 	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
 	std::vector<int> m_vProceduralGrid;
+	std::vector<uint32_t> m_vProceduralSurfaceTopology;
+	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;
+	CQmEntitySurfaceEdges m_ProceduralFillCells;
+	CQmEntityWallRuns m_ProceduralWallRuns;
+	std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2> m_aDistantSurfaces;
+	bool m_DistantSurfacesReady = false;
+	std::vector<ivec2> m_vProceduralMarkers;
+	CMapItemLayerTilemap *m_pProceduralSurfacePeer = nullptr;
+	int m_ProceduralSurfacePeerData = -1;
+	bool m_ProceduralSurfacePeerIsFront = false;
+	std::shared_ptr<SSharedSurfaceTopology> m_pSharedSurfaceTopology;
+	unsigned m_ProceduralSurfaceVisibility = ~0u;
+	std::optional<CTileLayerVisuals> m_VisualTilesWithoutWalls;
+	std::optional<CTileLayerVisuals> m_VisualTilesWithoutMarkers;
 	std::vector<GL_SVertex> m_vProceduralEntityVertices;
 	ivec2 m_ProceduralGridSize{};
-	IGraphics::CTextureHandle m_ProceduralTexture;
-	bool m_ProceduralTextureAttempted = false;
 	bool m_ProceduralGridBuilt = false;
-	bool m_WallTilesetHidden = false;
 	bool m_HasWallTiles = false;
 };
 
@@ -416,6 +439,7 @@ class CRenderLayerEntityGame final : public CRenderLayerEntityBase
 {
 public:
 	CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pFront);
 	CMapLoadTask Init() override;
 	void Unload() override;
 
@@ -424,6 +448,7 @@ protected:
 	void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 
 private:
+	void RenderProceduralKillBorder(const CRenderLayerParams &Params);
 	ColorRGBA GetDeathBorderColor() const;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeath;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFreeze;
@@ -438,6 +463,7 @@ class CRenderLayerEntityFront final : public CRenderLayerEntityBase
 {
 public:
 	CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pGame);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -460,6 +486,7 @@ class CRenderLayerEntityTele final : public CRenderLayerEntityBase
 {
 public:
 	CRenderLayerEntityTele(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	void SetProceduralSurfacePeers(const CMapItemLayerTilemap *pGame, const CMapItemLayerTilemap *pFront);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -472,7 +499,7 @@ protected:
 	void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const override;
 
 private:
-	static constexpr char TELE_GLYPHS[] = "0123456789!CHINOPTUW";
+	static constexpr char TELE_GLYPHS[] = "0123456789";
 	static constexpr int TELE_GLYPH_CELL = 64;
 	static constexpr int TELE_GLYPH_COLUMNS = 8;
 	bool PrepareGlyphSdf();
@@ -484,6 +511,9 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTeleNumbers;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointNumbers;
 	CTeleTile *m_pTeleTiles = nullptr;
+	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
+	CQmEntitySurfaceEdges m_ProceduralTeleCells;
+	std::vector<uint16_t> m_vProceduralTeleTopology;
 	int m_LastCheckpoint = 0;
 	float m_CheckpointChangeTime = 0.0f;
 	bool m_CheckpointInitialized = false;
@@ -499,12 +529,20 @@ public:
 
 protected:
 	bool InitTileData() override;
+	bool RenderTileLayerProcedural(const CRenderLayerParams &Params) override;
 	void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 	void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 	void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const override;
 	IGraphics::CTextureHandle GetTexture() const override;
 
 private:
+	struct CProceduralArrow
+	{
+		ivec2 m_Tile;
+		vec2 m_Direction;
+	};
+	void RenderNumbers(const ColorRGBA &Color, const CRenderLayerParams &Params, bool Procedural);
+	std::vector<CProceduralArrow> m_vProceduralArrows;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualForce;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualMaxSpeed;
 	CSpeedupTile *m_pSpeedupTiles;
