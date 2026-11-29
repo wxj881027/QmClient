@@ -914,16 +914,27 @@ public:
 
 	struct S3DMeshDrawOptions
 	{
-		std::array<float, 16> m_aModel = {
-			1.0f, 0.0f, 0.0f, 0.0f,
-			0.0f, 1.0f, 0.0f, 0.0f,
-			0.0f, 0.0f, 1.0f, 0.0f,
-			0.0f, 0.0f, 0.0f, 1.0f};
-		bool m_DepthTest = true;
-		bool m_DepthWrite = true;
-		bool m_Additive = false;
-		bool m_CullBackface = true;
-		bool m_UseAtlas = false;
+		std::array<float, 16> m_aModel;
+		bool m_DepthTest;
+		bool m_DepthWrite;
+		bool m_Additive;
+		bool m_CullBackface;
+		bool m_UseAtlas;
+
+		// 不用默认成员初始化器：GCC 在默认参数处构造本类型时会报
+		// "default member initializer ... required before the end of its enclosing class"。
+		S3DMeshDrawOptions() :
+			m_aModel{1.0f, 0.0f, 0.0f, 0.0f,
+				0.0f, 1.0f, 0.0f, 0.0f,
+				0.0f, 0.0f, 1.0f, 0.0f,
+				0.0f, 0.0f, 0.0f, 1.0f},
+			m_DepthTest(true),
+			m_DepthWrite(true),
+			m_Additive(false),
+			m_CullBackface(true),
+			m_UseAtlas(false)
+		{
+		}
 	};
 
 	virtual bool HasRender3D() { return false; }
