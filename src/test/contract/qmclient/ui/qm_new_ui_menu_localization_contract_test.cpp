@@ -19,8 +19,11 @@ TEST(QmNewUiMenuLocalizationContract, IngameMenuPrimaryActionLabelsUseEnglishKey
 	EXPECT_NE(Source.find("pJoinGameButtonLabel = Localize(\"Join game\")"), std::string::npos);
 	EXPECT_NE(Source.find("pKillButtonLabel = Localize(\"Kill\")"), std::string::npos);
 	EXPECT_NE(Source.find("pPauseButtonLabel = (!Paused && !Spec) ? Localize(\"Pause\") : Localize(\"Join game\")"), std::string::npos);
-	EXPECT_NE(Source.find("pFastPracticeLabel = FastPracticeEnabled ? Localize(\"Stop practice\") : Localize(\"Fast practice\")"), std::string::npos);
 	EXPECT_NE(Source.find("DoToolTip(&s_DummyButton, &Button, Localize(\"Please wait…\"))"), std::string::npos);
+
+	const std::string SharedMenuSource = ReadTextFile("src/game/client/components/menus.cpp");
+	EXPECT_NE(SharedMenuSource.find("Localize(\"Stop practice\")"), std::string::npos);
+	EXPECT_NE(SharedMenuSource.find("Localize(\"Fast practice\")"), std::string::npos);
 }
 
 TEST(QmNewUiMenuLocalizationContract, ConsoleChatExportLabelsUseEnglishKeys)

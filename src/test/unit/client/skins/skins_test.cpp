@@ -823,6 +823,34 @@ TEST(SkinUploadBudget, ActiveTeeRequestsUseShortPollingInterval)
 	EXPECT_EQ(QmSkinContainerUpdateInterval(300ms, false), 300ms);
 }
 
+TEST(SkinUploadBudget, OnlineFrameDefersCheapUploadsAfterAttemptLimit)
+{
+	using namespace std::chrono_literals;
+	CQmSkinUploadFrameBudget Budget;
+	Budget.Reset(1ms, true);
+	for(int Attempt = 0; Attempt < CQmSkinUploadFrameBudget::ONLINE_MAX_ATTEMPTS; ++Attempt)
+	{
+		ASSERT_TRUE(Budget.CanUpload());
+		Budget.RecordUpload(0ns, true, 4096);
+	}
+	EXPECT_FALSE(Budget.CanUpload());
+	Budget.Reset(1ms, true);
+	EXPECT_TRUE(Budget.CanUpload());
+}
+
+TEST(SkinUploadBudget, OnlineFrameMakesProgressWithOversizedSprite)
+{
+	using namespace std::chrono_literals;
+	CQmSkinUploadFrameBudget Budget;
+	Budget.Reset(1ms, true);
+	ASSERT_TRUE(Budget.CanUpload());
+	Budget.RecordUpload(0ns, true, CQmSkinUploadFrameBudget::ONLINE_MAX_PREPARED_BYTES + 1);
+	EXPECT_FALSE(Budget.CanUpload());
+	Budget.Reset();
+	Budget.RecordUpload(0ns, true, CQmSkinUploadFrameBudget::ONLINE_MAX_PREPARED_BYTES + 1);
+	EXPECT_TRUE(Budget.CanUpload());
+}
+
 TEST(Skins, TimeSortKeepsCatalogOrderStableAfterDownload)
 {
 	using EOrder = ESkinSortOrder;

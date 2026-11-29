@@ -3151,14 +3151,16 @@ protected:
 			auto LastFrame = m_vImageLastFrameCheck[FrameImageIndex];
 			if(m_CurFrame - LastFrame > (uint64_t)m_SwapChainImageCount)
 			{
-				VkResult WaitForUnusedFrameFenceResult = WaitForFences(1, &m_vQueueSubmitFences[FrameImageIndex], VK_TRUE, std::numeric_limits<uint64_t>::max());
-				if(WaitForUnusedFrameFenceResult != VK_SUCCESS)
+				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vQueueSubmitFences[FrameImageIndex]);
+				if(UnusedFrameFenceStatus == VK_NOT_READY)
+					continue;
+				if(UnusedFrameFenceStatus != VK_SUCCESS)
 				{
-					const char *pCritErrorMsg = CheckVulkanCriticalError(WaitForUnusedFrameFenceResult);
+					const char *pCritErrorMsg = CheckVulkanCriticalError(UnusedFrameFenceStatus);
 					if(pCritErrorMsg != nullptr)
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for unused frame fence failed.", pCritErrorMsg);
+						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.", pCritErrorMsg);
 					else
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for unused frame fence failed.");
+						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
 					return false;
 				}
 				ReadFrameTimestampQuery(FrameImageIndex);

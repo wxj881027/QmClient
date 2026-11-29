@@ -3046,7 +3046,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			{PAGE_SERVER_INFO, "ingame-tab-server-info", Localize("Server info"), ServerInfoButtonWidth, true},
 			{PAGE_NETWORK, "ingame-tab-browser", Localize("Browser"), BrowserButtonWidth, true},
 			{PAGE_GHOST, "ingame-tab-ghost", Localize("Ghost"), GhostButtonWidth, ShowGhostTab},
-			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", Localize("Rank 1"), RankDemoButtonWidth, ShowGhostTab},
+			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", IngameRankTabLabel(), RankDemoButtonWidth, ShowGhostTab},
 			{PAGE_CALLVOTE, "ingame-tab-call-vote", Localize("Call vote"), CallVoteButtonWidth, true},
 		};
 		static_assert(std::size(aOnlineTabs) == std::size(s_aOnlineTabButtons));
@@ -10065,6 +10065,82 @@ void CMenus::OnWindowResize()
 	InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::WINDOW_OR_SCALE_CHANGED);
 }
 
+const char *CMenus::IngameRankTabLabel()
+{
+	return Localize("Rank 1");
+}
+
+const char *CMenus::IngamePracticeLabel(bool Enabled)
+{
+	return Enabled ? Localize("Stop practice") : Localize("Fast practice");
+}
+
+float CMenus::IngameGameButtonMeasureFontSize() const
+{
+	CUIRect Button{};
+	Button.h = INGAME_GAME_BUTTON_HEIGHT;
+	return MenuButtonLabelSize(Button, 0.1f);
+}
+
+void CMenus::PrewarmIngameMenuGlyphs()
+{
+	if(!g_Config.m_QmSettingsPrewarm || !TextRender()->QmGlyphWorkerEnabled())
+		return;
+
+	const uint64_t Revision = TextRender()->GlyphAtlasRevision();
+	const unsigned Language = str_quickhash(g_Config.m_ClLanguagefile);
+	const int ScreenHeight = Graphics()->ScreenHeight();
+	const int UiScale = g_Config.m_QmUiScale;
+	if(m_IngameGlyphPrewarmRevision != Revision || m_IngameGlyphPrewarmLanguage != Language ||
+		m_IngameGlyphPrewarmScreenHeight != ScreenHeight || m_IngameGlyphPrewarmUiScale != UiScale)
+	{
+		m_IngameGlyphPrewarmRevision = Revision;
+		m_IngameGlyphPrewarmLanguage = Language;
+		m_IngameGlyphPrewarmScreenHeight = ScreenHeight;
+		m_IngameGlyphPrewarmUiScale = UiScale;
+		m_IngameGlyphPrewarmScheduled = 0;
+		m_IngameGlyphPrewarmRetryAt = 0;
+	}
+
+	constexpr unsigned ALL_SCHEDULED = (1u << 5) - 1;
+	if(m_IngameGlyphPrewarmScheduled == ALL_SCHEDULED)
+		return;
+	const int64_t Now = time_get();
+	if(Now < m_IngameGlyphPrewarmRetryAt)
+		return;
+	m_IngameGlyphPrewarmRetryAt = Now + time_freq() / 100;
+
+	CUIRect Button{};
+	Button.h = INGAME_GAME_BUTTON_HEIGHT;
+	const float ButtonMeasureSize = IngameGameButtonMeasureFontSize();
+	const float ButtonDrawSize = MenuButtonLabelSize(Button, 0.0f);
+	const char *pPractice = IngamePracticeLabel(false);
+	const char *pStopPractice = IngamePracticeLabel(true);
+	const std::pair<const char *, float> aLabels[] = {
+		{IngameRankTabLabel(), ui_token::settings::MENU_NAV_FONT_SIZE},
+		{pPractice, ButtonMeasureSize},
+		{pPractice, ButtonDrawSize},
+		{pStopPractice, ButtonMeasureSize},
+		{pStopPractice, ButtonDrawSize},
+	};
+	static_assert(ALL_SCHEDULED == (1u << std::size(aLabels)) - 1);
+	const float MenuHeight = Ui()->Screen()->h;
+	for(unsigned Index = 0; Index < std::size(aLabels); ++Index)
+	{
+		const unsigned Bit = 1u << Index;
+		if(m_IngameGlyphPrewarmScheduled & Bit)
+			continue;
+		const auto &[pLabel, FontSize] = aLabels[Index];
+		const auto PixelSize = SettingsGlyphPixelSize(FontSize, MenuHeight, ScreenHeight);
+		if(!PixelSize)
+			continue;
+		bool AllScheduled = false;
+		TextRender()->QmQueueTextGlyphsForPrewarm(pLabel, *PixelSize, 16, nullptr, &AllScheduled);
+		if(AllScheduled)
+			m_IngameGlyphPrewarmScheduled |= Bit;
+	}
+}
+
 void CMenus::OnUpdate()
 {
 	const int64_t Now = time_get();
@@ -10076,6 +10152,9 @@ void CMenus::OnUpdate()
 		InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::DPI_CHANGED);
 	m_LastSettingsUiScale = UiScale;
 	m_LastSettingsHiDpiMilli = HiDpiMilli;
+	const IClient::EClientState ClientState = Client()->State();
+	if(ClientState == IClient::STATE_LOADING || ClientState == IClient::STATE_ONLINE)
+		PrewarmIngameMenuGlyphs();
 	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
 	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
 	if(DifficultyChanged && g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY)
@@ -10102,7 +10181,6 @@ void CMenus::OnUpdate()
 
 	// 加载阶段只给固定步数，不保证全量设置文本都建完。菜单打开且空闲时继续用
 	// 当前帧刷新率余量补齐，避免用户稍后首次进入设置或切页时在可见帧集中构建。
-	const IClient::EClientState ClientState = Client()->State();
 	// 首屏/切页的可见页容器在 OnUpdate 补齐，Render 只负责绘制。否则容器被
 	// 引擎侧失效后，第一帧会在可见路径里同步重建整页文字。
 	if((ClientState == IClient::STATE_OFFLINE || ClientState == IClient::STATE_ONLINE) &&

@@ -1726,7 +1726,7 @@ void CSkins::OnRender()
 	const int UploadBudgetMs = SettingsSkinUploadTimeBudgetMs(
 		SettingsFrameContextOrDefault(GameClient()), TeeSettingsActive,
 		Client()->RenderFrameTime() * 1000.0f, SettingsSkinTargetFrameMs());
-	m_SkinUploadFrameBudget.Reset(std::chrono::milliseconds(UploadBudgetMs));
+	m_SkinUploadFrameBudget.Reset(std::chrono::milliseconds(UploadBudgetMs), Client()->State() == IClient::STATE_ONLINE);
 	// 终局接管与元数据收尾和上传共用同一份帧余量预算。
 	m_SettingsFinalizeTimeBudget = std::chrono::milliseconds(UploadBudgetMs);
 }

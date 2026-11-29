@@ -2996,6 +2996,17 @@ public:
 	ui_widget::SNumericFieldState *GetSettingsNumericFieldState(const void *pId);
 	bool DoSettingsLine_RadioMenu(int Page, int Tab, int Subtab, CUIRect &View, const char *pLabelTextId, const char *pLabel, std::vector<CButtonContainer> &vButtonContainers, const std::vector<const char *> &vButtonTextIds, const std::vector<const char *> &vLabels, const std::vector<int> &vValues, int &Value, const SSettingsContentMetrics &Metrics, const int *pOverrideSource = nullptr, const void *pConfigValue = nullptr, const void *pSecondConfigValue = nullptr);
 	void BuildIngameMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView);
+	static constexpr float INGAME_GAME_BUTTON_HEIGHT = 25.0f;
+	float IngameGameButtonMeasureFontSize() const;
+	static const char *IngamePracticeLabel(bool Enabled);
+	static const char *IngameRankTabLabel();
+	void PrewarmIngameMenuGlyphs();
+	uint64_t m_IngameGlyphPrewarmRevision = 0;
+	unsigned m_IngameGlyphPrewarmLanguage = 0;
+	int m_IngameGlyphPrewarmScreenHeight = 0;
+	int m_IngameGlyphPrewarmUiScale = 0;
+	unsigned m_IngameGlyphPrewarmScheduled = 0;
+	int64_t m_IngameGlyphPrewarmRetryAt = 0;
 	void BuildVisibleSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView);
 	bool PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOverride);
 	void CollectSettingsMenuTextPlanUnit(const SSettingsMenuTextPlanCollectionUnit &Unit, CUIRect OuterScreen, CUIRect SettingsMainView, std::vector<SMenuTextPlanItem> &vItems);
