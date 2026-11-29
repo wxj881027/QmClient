@@ -420,6 +420,52 @@ TEST(QmEntityOverlayBuildPlan, SharedGridVertexAssignsOneFilletForEveryEmptyQuad
 	}
 }
 
+TEST(QmEntityOverlayBuildPlan, WaterWallJunctionAssignsCurvesToTheCorrectMaterial)
+{
+	constexpr int aCorners[] = {2, 3, 1, 0};
+	const int Water = CQmEntityOverlayBuildPlan::FREEZE + 1;
+	for(int Empty = 0; Empty < 4; ++Empty)
+	{
+		for(int WaterCell = 0; WaterCell < 4; ++WaterCell)
+		{
+			if(WaterCell == Empty)
+				continue;
+			for(const bool WaterVisible : {true, false})
+			{
+				SCOPED_TRACE(Empty);
+				SCOPED_TRACE(WaterCell);
+				SCOPED_TRACE(WaterVisible);
+				std::array<unsigned, 4> aTopology;
+				QmBuildEntitySurfaceTopology(2, 2, aTopology, [&](int X, int Y) -> int {
+					const int Cell = Y * 2 + X;
+					if(Cell == Empty)
+						return 0;
+					if(Cell == WaterCell)
+						return WaterVisible ? Water : 0;
+					return QM_ENTITY_GRID_WALL_NOHOOK;
+				});
+				for(int Cell = 0; Cell < 4; ++Cell)
+				{
+					const SQmEntityCellTopology Topology{aTopology[Cell]};
+					const unsigned Corner = 1u << aCorners[Cell];
+					const bool DiagonalWalls = WaterCell == 3 - Empty;
+					const bool OwnsFillet = WaterVisible && Cell == 3 - Empty;
+					EXPECT_EQ(Topology.ConcaveCorners() & Corner, WaterVisible && Cell != Empty ? Corner : 0u);
+					EXPECT_EQ(Topology.OwnedFillets() & Corner, OwnsFillet ? Corner : 0u);
+					EXPECT_EQ(Topology.CellSeams() & (15u << (4 * aCorners[Cell])), 0u);
+					const int FilletMaterial = DiagonalWalls ? static_cast<int>(QM_ENTITY_GRID_WALL_NOHOOK) : Water;
+					EXPECT_EQ(Topology.SeamMaterial(aCorners[Cell]), OwnsFillet ? FilletMaterial : 0);
+					if(Cell != Empty && (WaterVisible || Cell != WaterCell))
+					{
+						const bool ExposedWallCorner = !WaterVisible && WaterCell == 3 - Empty;
+						EXPECT_EQ(QmEntityRoundedCornerMask(Topology.Neighbors()) & Corner, ExposedWallCorner ? Corner : 0u);
+					}
+				}
+			}
+		}
+	}
+}
+
 TEST(QmEntityOverlayBuildPlan, VisibleTeleEntranceKeepsSharedWallCornersSquare)
 {
 	constexpr int aCorners[] = {2, 3, 1, 0};

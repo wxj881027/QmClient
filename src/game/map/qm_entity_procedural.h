@@ -6,6 +6,7 @@
 #include <game/map/qm_entity_overlay_build_plan.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <span>
@@ -284,6 +285,14 @@ struct SQmEntityCellTopology
 	unsigned OwnedFillets() const { return (m_Bits >> 8) & 15u; }
 	unsigned MaterialSeams() const { return m_Bits >> 12; }
 	int SeamMaterial(int Corner) const { return (MaterialSeams() >> (4 * Corner)) & 15u; }
+	bool IsFillet(int Corner) const { return (OwnedFillets() & (1u << Corner)) != 0; }
+	unsigned CellSeams() const
+	{
+		unsigned Seams = MaterialSeams();
+		for(unsigned Fillets = OwnedFillets(); Fillets != 0; Fillets &= Fillets - 1)
+			Seams &= ~(15u << (4 * std::countr_zero(Fillets)));
+		return Seams;
+	}
 };
 
 template<typename F>
@@ -326,10 +335,38 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 			const int aMaterials[] = {TopLeft, TopRight, BottomRight, BottomLeft};
 			TopLeft = TopRight;
 			BottomLeft = BottomRight;
-			const int Occupied = (aMaterials[0] != 0) + (aMaterials[1] != 0) + (aMaterials[2] != 0) + (aMaterials[3] != 0);
+			const unsigned EmptyMask = static_cast<unsigned>(aMaterials[0] == 0) |
+						   (static_cast<unsigned>(aMaterials[1] == 0) << 1) |
+						   (static_cast<unsigned>(aMaterials[2] == 0) << 2) |
+						   (static_cast<unsigned>(aMaterials[3] == 0) << 3);
+			const int Occupied = 4 - std::popcount(EmptyMask);
 			if(Occupied < 2)
 				continue;
-			const bool HasTeleEntrance = std::ranges::find(aMaterials, QM_ENTITY_SURFACE_TELE_ENTRANCE) != std::ranges::end(aMaterials);
+			bool RoundConcave = false;
+			int FilletMaterial = 0;
+			constexpr int Water = CQmEntityOverlayBuildPlan::FREEZE + 1;
+			if(Occupied == 3)
+			{
+				const int Empty = std::countr_zero(EmptyMask);
+				const int Next = aMaterials[(Empty + 1) % 4];
+				const int Opposite = aMaterials[(Empty + 2) % 4];
+				const int Prev = aMaterials[(Empty + 3) % 4];
+				if(Next == Opposite && Opposite == Prev)
+					RoundConcave = Next != QM_ENTITY_SURFACE_TELE_ENTRANCE;
+				else if(QmEntityGridIsWallType(Opposite))
+				{
+					const bool NextWall = QmEntityGridIsWallType(Next);
+					const bool PrevWall = QmEntityGridIsWallType(Prev);
+					RoundConcave = (NextWall && (PrevWall || Prev == Water)) || (PrevWall && Next == Water);
+					if(RoundConcave && !(NextWall && PrevWall))
+						FilletMaterial = Water;
+				}
+				else if(Opposite == Water && QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(Prev))
+				{
+					RoundConcave = true;
+					FilletMaterial = std::max(Next, Prev);
+				}
+			}
 
 			const int aCellX[] = {X - 1, X, X, X - 1};
 			const int aCellY[] = {Y - 1, Y - 1, Y, Y};
@@ -348,9 +385,12 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 					Bits |= s_aNextEdge[Quadrant];
 				if(Prev)
 					Bits |= s_aPrevEdge[Quadrant];
-				if(!HasTeleEntrance && Occupied == 3)
+				if(RoundConcave)
 					Bits |= (1u << (4 + Corner)) | (Diagonal == 0 ? 1u << (8 + Corner) : 0u);
-				if(!HasTeleEntrance && Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
+				if(FilletMaterial && Diagonal == 0)
+					Bits |= static_cast<unsigned>(FilletMaterial) << (12 + 4 * Corner);
+				if(Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
+					Next != QM_ENTITY_SURFACE_TELE_ENTRANCE && aMaterials[Quadrant] != QM_ENTITY_SURFACE_TELE_ENTRANCE &&
 					!(QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(aMaterials[Quadrant])))
 					Bits |= static_cast<unsigned>(Next) << (12 + 4 * Corner);
 			}
@@ -453,7 +493,7 @@ public:
 			if(!QmEntityGridIsWallType(Type))
 				continue;
 			const unsigned Neighbors = SQmEntityCellTopology{Surface[Start]}.Neighbors();
-			if(QmEntityCanJoinHorizontalRun(Neighbors) && SQmEntityCellTopology{Surface[Start]}.MaterialSeams() == 0)
+			if(QmEntityCanJoinHorizontalRun(Neighbors) && SQmEntityCellTopology{Surface[Start]}.CellSeams() == 0)
 			{
 				while(X < EndX && (Grid[X] & 15) == Type &&
 					Surface[X] == Surface[Start])
