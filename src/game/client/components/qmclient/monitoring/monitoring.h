@@ -116,6 +116,9 @@ struct SQmDevicePerfSample
 	float m_GpuDedicatedVramMb = -1.0f;
 	float m_GpuDedicatedVramBudgetMb = -1.0f;
 	float m_GpuSharedVramMb = -1.0f;
+	float m_GpuAdapterDedicatedUsedMiB = -1.0f;
+	float m_GpuAdapterDedicatedTotalMiB = -1.0f;
+	float m_GpuAdapterDedicatedHeadroomMiB = -1.0f;
 	float m_DiskReadMbPerSec = -1.0f;
 	bool m_Available = false;
 };
