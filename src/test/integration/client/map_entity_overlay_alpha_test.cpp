@@ -30,6 +30,7 @@ namespace
 		std::vector<SDraw> m_vDraws;
 		int m_ProceduralQuads = 0;
 		float m_MaxProceduralQuadWidth = 0.0f;
+		float m_EnamelBatchStyle = 0.0f;
 		bool m_ProceduralBatch = false;
 		bool m_TileBuffering = true;
 		float m_ViewScale = 1.0f;
@@ -44,6 +45,7 @@ namespace
 		std::vector<CFreeformItem> m_vTeleBorders;
 		std::vector<ColorRGBA> m_vFreeformColors;
 		std::vector<unsigned char> m_vProceduralEdges;
+		std::vector<unsigned char> m_vProceduralCorners;
 		ColorRGBA m_FreeformColor;
 
 		CTextureHandle MakeTexture() { return CreateTextureHandle(m_NextId++); }
@@ -84,13 +86,15 @@ namespace
 		{
 			m_BufferedBorderTiles += DrawNum;
 		}
-		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &, const GL_SVertex *pVertices, int NumQuads) override
+		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
 		{
+			m_EnamelBatchStyle = Params.m_Params0.w;
 			m_ProceduralQuads += NumQuads;
 			for(int Quad = 0; Quad < NumQuads; ++Quad)
 			{
 				m_MaxProceduralQuadWidth = std::max(m_MaxProceduralQuadWidth, pVertices[Quad * 4 + 1].m_Pos.x - pVertices[Quad * 4].m_Pos.x);
 				m_vProceduralEdges.push_back(pVertices[Quad * 4].m_Color.b);
+				m_vProceduralCorners.push_back(pVertices[Quad * 4].m_Color.r & 15u);
 			}
 		}
 		void QuadsBegin() override { ++m_GeometryBatches; }
@@ -166,6 +170,9 @@ namespace
 		int m_OldWallAlpha = 100;
 		int m_OldRoundedCorners = g_Config.m_QmEntityRoundedCorners;
 		int m_OldSurfaceOutline = g_Config.m_QmEntitySurfaceOutline;
+		int m_OldEdgeRainbow = g_Config.m_QmEntityEdgeRainbow;
+		int m_OldEdgeFrost = g_Config.m_QmEntityEdgeFrost;
+		int m_OldEdgeHeat = g_Config.m_QmEntityEdgeHeat;
 
 		void SetUp() override
 		{
@@ -177,6 +184,9 @@ namespace
 			m_OldRenderStyle = g_Config.m_QmEntityRenderStyle;
 			m_OldWallAlpha = g_Config.m_QmEntityWallAlpha;
 			g_Config.m_QmEntityRenderStyle = 0;
+			g_Config.m_QmEntityEdgeRainbow = 0;
+			g_Config.m_QmEntityEdgeFrost = 0;
+			g_Config.m_QmEntityEdgeHeat = 0;
 
 			m_pStorage = m_Info.CreateTestStorage();
 			ASSERT_NE(m_pStorage, nullptr);
@@ -265,6 +275,9 @@ namespace
 			g_Config.m_QmEntityWallAlpha = m_OldWallAlpha;
 			g_Config.m_QmEntityRoundedCorners = m_OldRoundedCorners;
 			g_Config.m_QmEntitySurfaceOutline = m_OldSurfaceOutline;
+			g_Config.m_QmEntityEdgeRainbow = m_OldEdgeRainbow;
+			g_Config.m_QmEntityEdgeFrost = m_OldEdgeFrost;
+			g_Config.m_QmEntityEdgeHeat = m_OldEdgeHeat;
 		}
 
 		void Prepare(bool Walls = false, bool Dense = false, bool Spawns = false, bool Joined = false, bool SeparateLayers = false, int RaceMarker = TILE_AIR)
@@ -278,7 +291,7 @@ namespace
 			m_pLayer->Prepare().Finish();
 		}
 
-		void PrepareTele(bool Buffering, bool Adjacent = false, bool Concave = false)
+		void PrepareTele(bool Buffering, bool Adjacent = false, bool Concave = false, bool WallPeer = false)
 		{
 			CDataFileWriter Writer;
 			ASSERT_TRUE(Writer.Open(m_pStorage.get(), "tele-overlay.map"));
@@ -299,6 +312,19 @@ namespace
 			}
 			const int DataIndex = Writer.AddData(sizeof(aTiles), aTiles);
 			ASSERT_GE(DataIndex, 0);
+			if(WallPeer)
+			{
+				CTile aWalls[std::size(aTiles)] = {};
+				aWalls[3].m_Index = TILE_NOHOOK;
+				m_PeerItem.m_Width = std::size(aWalls);
+				m_PeerItem.m_Height = 1;
+				m_PeerItem.m_Data = Writer.AddData(sizeof(aWalls), aWalls);
+				m_PeerItem.m_Image = -1;
+				m_PeerItem.m_Color = CColor(255, 255, 255, 255);
+				m_PeerItem.m_ColorEnv = -1;
+				m_PeerItem.m_Flags = TILESLAYERFLAG_GAME;
+				ASSERT_GE(m_PeerItem.m_Data, 0);
+			}
 			ASSERT_TRUE(Writer.Finish());
 			ASSERT_TRUE(m_Map.GetReader()->Open(m_pStorage.get(), "tele-overlay.map", IStorage::TYPE_SAVE));
 			m_Item.m_Width = Concave ? 2 : std::size(aTiles);
@@ -309,6 +335,15 @@ namespace
 			m_RenderMap.Init(&m_Graphics, nullptr);
 			m_Graphics.m_TileBuffering = Buffering;
 			m_pTeleLayer = std::make_unique<CRenderLayerEntityTele>(0, 0, TILESLAYERFLAG_TELE, &m_Item);
+			if(WallPeer)
+			{
+				m_pTeleLayer->SetProceduralSurfacePeers(&m_PeerItem, nullptr);
+				m_pLayer = std::make_unique<CRenderLayerEntityGame>(0, 1, TILESLAYERFLAG_GAME, &m_PeerItem);
+				m_pLayer->SetProceduralSurfaceTele(&m_Item);
+				m_pLayer->OnInit(&m_Graphics, nullptr, &m_RenderMap, m_pEnvelopes, &m_Map, &m_Images, Buffering);
+				ASSERT_TRUE(m_pLayer->IsValid());
+				m_pLayer->Prepare().Finish();
+			}
 			m_pTeleLayer->OnInit(&m_Graphics, nullptr, &m_RenderMap, m_pEnvelopes, &m_Map, &m_Images, Buffering);
 			ASSERT_TRUE(m_pTeleLayer->IsValid());
 			m_pTeleLayer->Prepare().Finish();
@@ -327,12 +362,17 @@ namespace
 			Params.m_EntityOverlayVal = 80;
 			m_pTeleLayer->Render(Params);
 			EXPECT_TRUE(m_Graphics.m_vTeleRects.empty());
-			ASSERT_EQ(m_Graphics.m_vFreeformColors.size(), 3u);
-			EXPECT_EQ(m_Images.m_EntityTextureRequests, 0);
-			EXPECT_TRUE(m_Graphics.m_vDraws.empty());
-			EXPECT_EQ(m_Graphics.m_LegacyTeleQuads, 0);
+			ASSERT_EQ(m_Graphics.m_vFreeformColors.size(), 2u);
+			EXPECT_EQ(m_Images.m_EntityTextureRequests, 1);
+			if(Buffering)
+			{
+				ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+				EXPECT_EQ(m_Graphics.m_vDraws.front().m_NumIndices, 6u);
+				EXPECT_FLOAT_EQ(m_Graphics.m_vDraws.front().m_Color.a, 0.8f);
+			}
+			else
+				EXPECT_EQ(m_Graphics.m_LegacyTeleQuads, 1);
 			EXPECT_FLOAT_EQ(m_Graphics.m_vFreeformColors[0].a * 2, m_Graphics.m_vFreeformColors[1].a);
-			EXPECT_FLOAT_EQ(m_Graphics.m_vFreeformColors[1].a, m_Graphics.m_vFreeformColors[2].a);
 
 			g_Config.m_QmEntityOverlayTeleCheckpointAlpha = 0;
 			m_Graphics.m_vTeleBorders.clear();
@@ -345,7 +385,7 @@ namespace
 			m_Graphics.m_vTeleRects.clear();
 			m_pTeleLayer->Render(Params);
 			EXPECT_TRUE(m_Graphics.m_vTeleRects.empty());
-			EXPECT_EQ(m_Images.m_EntityTextureRequests, 1);
+			EXPECT_EQ(m_Images.m_EntityTextureRequests, 2);
 		}
 
 		std::vector<ColorRGBA> Draw(int OverlayPercent, bool RenderBorder = false)
@@ -397,12 +437,12 @@ TEST_F(MapEntityOverlayAlphaIntegration, ProceduralKillBorderClipsToTheOutsideOf
 	}
 }
 
-TEST_F(MapEntityOverlayAlphaIntegration, ProceduralTeleBypassesBufferedEntityAtlasWithTextDisabled)
+TEST_F(MapEntityOverlayAlphaIntegration, ProceduralTeleKeepsOnlyCheckpointInBufferedAtlasWithTextDisabled)
 {
 	CheckProceduralTele(true);
 }
 
-TEST_F(MapEntityOverlayAlphaIntegration, ProceduralTeleBypassesImmediateEntityAtlasWithTextDisabled)
+TEST_F(MapEntityOverlayAlphaIntegration, ProceduralTeleKeepsOnlyCheckpointInImmediateAtlasWithTextDisabled)
 {
 	CheckProceduralTele(false);
 }
@@ -529,6 +569,46 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	EXPECT_EQ(m_Graphics.m_GeometryBatches, 2);
 }
 
+TEST_F(MapEntityOverlayAlphaIntegration, TeleEntranceAndWallMeetAtSquareCorners)
+{
+	m_Graphics.m_ProceduralBatch = true;
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityWallAlpha = 100;
+	g_Config.m_QmEntityOverlayTeleAlpha = 100;
+	g_Config.m_QmEntityRoundedCorners = 1;
+	g_Config.m_QmEntitySurfaceOutline = 0;
+	ASSERT_NO_FATAL_FAILURE(PrepareTele(true, true, false, true));
+
+	Draw(100);
+	ASSERT_EQ(m_Graphics.m_vProceduralCorners.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_vProceduralCorners.front(), QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT);
+
+	CRenderLayerParams Params{};
+	Params.m_EntityOverlayVal = 100;
+	const auto TeleTouchesWallCorner = [&] {
+		return std::ranges::any_of(m_Graphics.m_vTeleBorders, [](const auto &Quad) {
+			return (Quad.m_X0 == 96.0f && Quad.m_Y0 == 0.0f) ||
+			       (Quad.m_X1 == 96.0f && Quad.m_Y1 == 0.0f) ||
+			       (Quad.m_X2 == 96.0f && Quad.m_Y2 == 0.0f) ||
+			       (Quad.m_X3 == 96.0f && Quad.m_Y3 == 0.0f);
+		});
+	};
+	m_pTeleLayer->Render(Params);
+	EXPECT_TRUE(TeleTouchesWallCorner());
+
+	g_Config.m_QmEntityWallAlpha = 0;
+	m_Graphics.m_vTeleBorders.clear();
+	m_pTeleLayer->Render(Params);
+	EXPECT_FALSE(TeleTouchesWallCorner());
+
+	g_Config.m_QmEntityWallAlpha = 100;
+	g_Config.m_QmEntityOverlayTeleAlpha = 0;
+	m_Graphics.m_vProceduralCorners.clear();
+	Draw(100);
+	ASSERT_EQ(m_Graphics.m_vProceduralCorners.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_vProceduralCorners.front(), 15u);
+}
+
 TEST_F(MapEntityOverlayAlphaIntegration, CategoryOpacityScalesWithGlobalOverlay)
 {
 	g_Config.m_QmEntityOverlayDeathAlpha = 100;
@@ -623,6 +703,18 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentFinishTilesUseOneContinuousProc
 	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
 	EXPECT_EQ(m_Graphics.m_ProceduralQuads, 1);
 	EXPECT_FLOAT_EQ(m_Graphics.m_MaxProceduralQuadWidth, 64.0f);
+	EXPECT_FLOAT_EQ(m_Graphics.m_EnamelBatchStyle, 0.0f);
+
+	g_Config.m_QmEntityRenderStyle = QM_ENTITY_STYLE_ENAMEL;
+	Draw(100);
+	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+	EXPECT_EQ(m_Graphics.m_ProceduralQuads, 1);
+	EXPECT_FLOAT_EQ(m_Graphics.m_EnamelBatchStyle, 1.0f);
+
+	g_Config.m_QmEntityRenderStyle = QM_ENTITY_STYLE_SOLID;
+	Draw(100);
+	EXPECT_EQ(m_Graphics.m_ProceduralQuads, 1);
+	EXPECT_FLOAT_EQ(m_Graphics.m_EnamelBatchStyle, 0.0f);
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, StartMosaicCoversAllSubcellsInBothOrientations)
@@ -646,13 +738,18 @@ TEST_F(MapEntityOverlayAlphaIntegration, SpawnMarkersReplaceAtlasAndSwitchBackTo
 	g_Config.m_QmEntityRenderStyle = 1;
 	Draw(100);
 	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
-	EXPECT_EQ(m_Graphics.m_SpawnPixels, 10);
+	EXPECT_EQ(m_Graphics.m_vTeleBorders.size(), 10u);
+
+	g_Config.m_QmEntityRenderStyle = QM_ENTITY_STYLE_ENAMEL;
+	Draw(100);
+	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+	EXPECT_EQ(m_Graphics.m_GeometryCircles, 4);
 
 	g_Config.m_QmEntityRenderStyle = 0;
 	Draw(100);
 	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
 	EXPECT_EQ(m_Graphics.m_vDraws.front().m_NumIndices, 12u);
-	EXPECT_EQ(m_Graphics.m_SpawnPixels, 10);
+	EXPECT_EQ(m_Graphics.m_GeometryCircles, 4);
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, WallAndFreezeKeepOnlyTheOutsideEdges)
@@ -669,6 +766,38 @@ TEST_F(MapEntityOverlayAlphaIntegration, WallAndFreezeKeepOnlyTheOutsideEdges)
 	ASSERT_EQ(m_Graphics.m_vProceduralEdges.size(), 2u);
 	EXPECT_EQ(m_Graphics.m_vProceduralEdges[0], QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM);
 	EXPECT_EQ(m_Graphics.m_vProceduralEdges[1], QM_ENTITY_NEIGHBOR_RIGHT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, FreezeEdgeEffectUsesTheExistingFillBatchAndTurnsOffAtDistance)
+{
+	m_Graphics.m_ProceduralBatch = true;
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityOverlayFreezeAlpha = 100;
+	g_Config.m_QmEntityRoundedCorners = 1;
+	g_Config.m_QmEntitySurfaceOutline = 0;
+	ASSERT_NO_FATAL_FAILURE(Prepare(false, false, false, false, false, TILE_FREEZE));
+	m_Graphics.m_TileBuffering = false;
+
+	Draw(100);
+	ASSERT_EQ(m_Graphics.m_vProceduralCorners.size(), 2u);
+	EXPECT_EQ(m_Graphics.m_vProceduralCorners[0], QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_BOTTOM_LEFT);
+	EXPECT_EQ(m_Graphics.m_vProceduralCorners[1], QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT);
+	const auto vPlainEdges = m_Graphics.m_vProceduralEdges;
+
+	g_Config.m_QmEntityEdgeFrost = 1;
+	m_Graphics.m_vProceduralEdges.clear();
+	Draw(100);
+	ASSERT_EQ(m_Graphics.m_vProceduralEdges.size(), vPlainEdges.size());
+	for(size_t Index = 0; Index < vPlainEdges.size(); ++Index)
+	{
+		EXPECT_EQ(m_Graphics.m_vProceduralEdges[Index] & 15u, vPlainEdges[Index]);
+		EXPECT_EQ(m_Graphics.m_vProceduralEdges[Index] >> 4, 2u);
+	}
+
+	m_Graphics.m_ViewScale = 1024.0f;
+	m_Graphics.m_vProceduralEdges.clear();
+	Draw(100);
+	EXPECT_EQ(m_Graphics.m_vProceduralEdges, vPlainEdges);
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, HidingFrontFreezeRestoresTheAdjacentGameWallEdge)

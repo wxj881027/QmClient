@@ -152,6 +152,7 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 					auto pGame = std::make_unique<CRenderLayerEntityGame>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer);
 					if(pTileLayer == m_pLoadLayers->GameLayer() && m_LoadGroupId == m_GameGroupId && m_LoadLayerId == m_GameLayerId)
 					{
+						pGame->SetProceduralSurfaceTele(m_pLoadLayers->TeleLayer());
 						for(int LayerId = m_LoadLayerId + 1; LayerId < pGroup->m_NumLayers; ++LayerId)
 						{
 							const CMapItemLayer *pPeerLayer = m_pLoadLayers->GetLayer(pGroup->m_StartLayer + LayerId);
@@ -176,6 +177,7 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 					auto pFront = std::make_unique<CRenderLayerEntityFront>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pTileLayer);
 					if(m_LoadGroupId == m_GameGroupId && m_LoadLayerId > m_GameLayerId && pTileLayer == m_pLoadLayers->FrontLayer())
 					{
+						pFront->SetProceduralSurfaceTele(m_pLoadLayers->TeleLayer());
 						pFront->SetProceduralSurfacePeer(m_pLoadLayers->GameLayer());
 						pFront->SetSharedSurfaceTopology(m_pSharedSurfaceTopology);
 					}

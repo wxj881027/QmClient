@@ -108,7 +108,6 @@ public:
 	int m_EntityOverlayVal;
 	float m_EntityTime = 0.0f;
 	vec2 m_EntityLocalPos{};
-	int m_EntityCheckpoint = 0;
 	vec2 m_Center;
 	float m_Zoom;
 	bool m_RenderText;
@@ -375,6 +374,7 @@ public:
 	~CRenderLayerEntityBase() override = default;
 	bool DoRender(const CRenderLayerParams &Params) override;
 	void SetSharedSurfaceTopology(const std::shared_ptr<SSharedSurfaceTopology> &pTopology) { m_pSharedSurfaceTopology = pTopology; }
+	void SetProceduralSurfaceTele(const CMapItemLayerTilemap *pTele);
 
 protected:
 	ColorRGBA GetRenderColor(const CRenderLayerParams &Params) const override { return ColorRGBA(1.0f, 1.0f, 1.0f, Params.m_EntityOverlayVal / 100.0f); }
@@ -424,6 +424,7 @@ protected:
 	std::vector<ivec2> m_vProceduralMarkers;
 	CMapItemLayerTilemap *m_pProceduralSurfacePeer = nullptr;
 	int m_ProceduralSurfacePeerData = -1;
+	int m_ProceduralSurfaceTeleData = -1;
 	bool m_ProceduralSurfacePeerIsFront = false;
 	std::shared_ptr<SSharedSurfaceTopology> m_pSharedSurfaceTopology;
 	unsigned m_ProceduralSurfaceVisibility = ~0u;
@@ -510,13 +511,11 @@ private:
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointTiles;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTeleNumbers;
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualCheckpointNumbers;
+	bool m_HasCheckpointTiles = false;
 	CTeleTile *m_pTeleTiles = nullptr;
 	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
 	CQmEntitySurfaceEdges m_ProceduralTeleCells;
 	std::vector<uint16_t> m_vProceduralTeleTopology;
-	int m_LastCheckpoint = 0;
-	float m_CheckpointChangeTime = 0.0f;
-	bool m_CheckpointInitialized = false;
 };
 
 class CRenderLayerEntitySpeedup final : public CRenderLayerEntityBase

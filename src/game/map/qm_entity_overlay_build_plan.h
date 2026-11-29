@@ -69,11 +69,16 @@ private:
 	std::array<bool, NUM_CATEGORIES> m_aPresent{};
 };
 
-// 样式 1 使用完整程序化材质与动效。轻量档已从用户可见风格中移除，
-// 低配需求由渐变 / 噪点强度与动效等级承担，不再额外维护第二套“轻量”外观。
+enum EQmEntityRenderStyle
+{
+	QM_ENTITY_STYLE_SKIN,
+	QM_ENTITY_STYLE_SOLID,
+	QM_ENTITY_STYLE_ENAMEL,
+};
+
 inline bool QmEntityRenderStyleUsesProceduralFill(int Style)
 {
-	return std::clamp(Style, 0, 1) != 0;
+	return Style > QM_ENTITY_STYLE_SKIN;
 }
 
 inline bool QmEntityProceduralFillReplacesCategory(int Style, CQmEntityOverlayBuildPlan::ECategory Category)

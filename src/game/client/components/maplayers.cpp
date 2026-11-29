@@ -8,7 +8,6 @@
 
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
-#include <game/client/prediction/entities/character.h>
 #include <game/localization.h>
 
 #include <algorithm>
@@ -27,29 +26,6 @@ namespace
 		return std::max(0.0f, (Tick + pClient->IntraGameTick(g_Config.m_ClDummy)) / (float)TickSpeed);
 	}
 
-	int QmLocalCheckpoint(CGameClient *pGameClient)
-	{
-		int ClientId = pGameClient->m_Snap.m_LocalClientId;
-		if(pGameClient->m_Snap.m_SpecInfo.m_Active)
-			ClientId = pGameClient->m_Snap.m_SpecInfo.m_SpectatorId;
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			return 0;
-
-		CCharacter *pCharacter = nullptr;
-		if(ClientId == pGameClient->m_Snap.m_LocalClientId && !pGameClient->m_Snap.m_SpecInfo.m_Active)
-			pCharacter = pGameClient->m_PredictedWorld.GetCharacterById(ClientId);
-		if(pCharacter == nullptr)
-			pCharacter = pGameClient->m_GameWorld.GetCharacterById(ClientId);
-		if(pCharacter == nullptr)
-			pCharacter = pGameClient->m_PredictedWorld.GetCharacterById(ClientId);
-		if(pCharacter != nullptr && pCharacter->m_TeleCheckpoint > 0)
-			return pCharacter->m_TeleCheckpoint;
-
-		const auto &Character = pGameClient->m_Snap.m_aCharacters[ClientId];
-		if(Character.m_HasExtendedData && Character.m_ExtendedData.m_TeleCheckpoint > 0)
-			return Character.m_ExtendedData.m_TeleCheckpoint;
-		return 0;
-	}
 }
 
 CMapLayers::CMapLayers(ERenderType Type, bool OnlineOnly)
@@ -140,7 +116,6 @@ void CMapLayers::OnRender()
 	m_Params.m_EntityOverlayVal = m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities;
 	m_Params.m_EntityTime = QmEntityRenderTimeSeconds(Client());
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : GetCurCamera()->m_Center;
-	m_Params.m_EntityCheckpoint = QmLocalCheckpoint(GameClient());
 	m_Params.m_Center = GetCurCamera()->m_Center;
 	m_Params.m_Zoom = GetCurCamera()->m_Zoom;
 	m_Params.m_RenderText = g_Config.m_ClTextEntities;
@@ -239,7 +214,6 @@ void CMapLayers::RenderWithCamera(const vec2 &Center, float Zoom, std::optional<
 					      (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
 	m_Params.m_EntityTime = QmEntityRenderTimeSeconds(Client());
 	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;
-	m_Params.m_EntityCheckpoint = QmLocalCheckpoint(GameClient());
 	m_Params.m_Center = Center;
 	m_Params.m_Zoom = Zoom;
 	m_Params.m_RenderText = g_Config.m_ClTextEntities;

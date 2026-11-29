@@ -190,6 +190,31 @@ static float QmEntityMaterialNoise(int Category, bool Wall, float2 World, float 
 	return Noise;
 }
 
+static float3 QmEntityEdgeColor(float3 Base, float2 UV, float2 World, int Packed, float Time)
+{
+	int Effect = (Packed >> 20) & 3;
+	float Distance = QmEntityCellDistance(UV, Packed, (Packed >> 16) & 15);
+	float Depth = max(-Distance, 0.0f);
+	if(Depth >= 5.0f)
+		return Base;
+
+	float Along = World.x + World.y;
+	float Fade = 1.0f - smoothstep(0.5f, 5.0f, Depth);
+	if(Effect == 1)
+	{
+		float3 Rainbow = 0.5f + 0.5f * cos(Along * 0.012f - Time * 0.7f + float3(0.0f, 2.0944f, 4.1888f));
+		return mix(Base, max(Base, Rainbow), 0.23f * Fade);
+	}
+	if(Effect == 2)
+	{
+		float Branch = abs(fract(Along * 0.08333f) - 0.5f);
+		float Crystal = 1.0f - smoothstep(0.05f, 0.14f, min(Branch, abs(Branch - Depth * 0.14f)));
+		return mix(Base, max(Base, float3(0.73f, 0.88f, 1.0f)), (0.12f + 0.24f * Crystal) * Fade);
+	}
+	float Wave = 0.5f + 0.5f * sin(Along * 0.11f - Time * 1.8f + Depth * 1.3f);
+	return mix(Base, max(Base, float3(1.0f, 0.69f, 0.37f)), Wave * Fade * 0.16f);
+}
+
 fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut Input [[stage_in]], constant float4 *Params [[buffer(1)]])
 {
 	int Packed = Input.m_Packed;
@@ -221,6 +246,8 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 				Coverage = 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, length(Arc) - Radius);
 			}
 		}
+		if((Packed & 0x300000) != 0 && Coverage > 0.0f)
+			Base.rgb = QmEntityEdgeColor(Base.rgb, Input.m_TexCoord, Input.m_WorldPos, Packed, Params[0].x);
 		return float4(Base.rgb, Base.a * Coverage);
 	}
 	float2 UV = clamp(Input.m_TexCoord, float2(0.0), float2(1.0));
@@ -232,6 +259,21 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 
 	if(Category == 7)
 		return float4(Base.rgb, Base.a * Inside);
+
+	if(Params[0].w > 0.5)
+	{
+		float2 Tile = Input.m_WorldPos / 32.0;
+		float2 UVInTile = fract(Tile);
+		float2 Grid = floor(UVInTile * 8.0);
+		float2 Pixel = fwidth(Tile) * 8.0;
+		float Fade = smoothstep(0.25, 0.65, max(Pixel.x, Pixel.y));
+		float Highlight = mix(1.0 - fmod(Grid.x + Grid.y, 2.0), 0.5, Fade);
+		float Dark = float((UVInTile.x < 0.5) != (UVInTile.y < 0.5));
+		Dark = mix(Dark, 0.5, smoothstep(0.25, 0.65, max(Pixel.x, Pixel.y) * 0.25));
+		float3 LightColor = mix(Base.rgb, float3(1.0), 0.12 * Highlight);
+		float3 DarkColor = Base.rgb * mix(0.39, 0.34, Highlight);
+		return float4(mix(LightColor, DarkColor, Dark), Base.a * Inside);
+	}
 
 	if(Category == 5)
 	{

@@ -108,7 +108,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
 		const char *apStyleNames[] = {
 			Localize("Follow entity skin"),
-			Localize("Procedural fill"),
+			"A - Solid",
+			"B - Enamel",
 		};
 		const int Style = std::clamp(g_Config.m_QmEntityRenderStyle, 0, (int)std::size(apStyleNames) - 1);
 		const int NewStyle = DoSettingsDropDown(&StyleControlColumn, Style, apStyleNames, (int)std::size(apStyleNames), s_QmEntityRenderStyleDropDownState, {}, &g_Config.m_QmEntityRenderStyle, nullptr, &StyleRow);
@@ -132,8 +133,11 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	}
 	RenderToggle(&g_Config.m_QmEntityCustomColors, "entity-custom-colors", Localize("Custom colors"), &g_Config.m_QmEntityCustomColors);
 	RenderToggle(&g_Config.m_QmEntitySurfaceOutline, "entity-surface-outline", Localize("Show outlines"), &g_Config.m_QmEntitySurfaceOutline);
+	RenderToggle(&g_Config.m_QmEntityEdgeGlow, "entity-edge-glow", Localize("Entity edge glow"), &g_Config.m_QmEntityEdgeGlow);
+	RenderToggle(&g_Config.m_QmEntityEdgeRainbow, "entity-edge-rainbow", Localize("Rainbow on death edges"), &g_Config.m_QmEntityEdgeRainbow);
+	RenderToggle(&g_Config.m_QmEntityEdgeFrost, "entity-edge-frost", Localize("Ice crystals on freeze edges"), &g_Config.m_QmEntityEdgeFrost);
+	RenderToggle(&g_Config.m_QmEntityEdgeHeat, "entity-edge-heat", Localize("Heat shimmer on unfreeze edges"), &g_Config.m_QmEntityEdgeHeat);
 	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
-	RenderToggle(&g_Config.m_QmEntityCheckpointLink, "entity-checkpoint-link", Localize("Checkpoint status colors"), &g_Config.m_QmEntityCheckpointLink);
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
 	static CButtonContainer s_aEntityColorIds[9];
 	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
@@ -196,13 +200,40 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		const float BorderWidth = g_Config.m_QmEntitySurfaceOutline ? Cell * (CustomOutline ? g_Config.m_QmOutlineWidthTele : 2.0f) / 32.0f : 0.0f;
 		if(Cell > 0.0f)
 		{
+			const bool Enamel = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL;
+			const bool Custom = g_Config.m_QmEntityCustomColors != 0;
+			if(QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle))
+			{
+				const auto Category = CQmEntityOverlayBuildPlan::FINISH;
+				ColorRGBA Finish = QmEntityProceduralFillColor(g_Config.m_QmEntityRenderStyle, Category, 100, 100);
+				if(Custom)
+					Finish = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityFinishColor)).WithAlpha(Finish.a);
+				const ColorRGBA Base = Enamel ? QmEntityEnamelMosaicBase(false, Custom, Finish) : Finish;
+				const int Cells = Enamel ? 8 : 4;
+				const float Step = Cell / Cells;
+				Graphics()->TextureClear();
+				Graphics()->QuadsBegin();
+				for(int Row = 0; Row < Cells; ++Row)
+				{
+					for(int Column = 0; Column < Cells; ++Column)
+					{
+						const bool Alternate = ((Row + Column) & 1) == 0;
+						Graphics()->SetColor(Enamel ?
+									     QmEntityEnamelMosaicCell(Base, (Row < Cells / 2) != (Column < Cells / 2), Alternate) :
+									     Base.WithAlpha(Base.a * (Alternate ? 0.35f : 1.0f)));
+						const IGraphics::CQuadItem Quad(Left + Column * Step, Top + Row * Step, Step, Step);
+						Graphics()->QuadsDrawTL(&Quad, 1);
+					}
+				}
+				Graphics()->QuadsEnd();
+			}
 			for(bool Exit : {false, true})
 			{
-				const auto [Fill, Border] = QmEntityTelePaint(ColorRGBA(Exit ? 0x84E3A8 : 0x66D5F4, false).WithAlpha(Alpha),
+				const auto [Fill, Border] = QmEntityTelePaint(ColorRGBA(Exit ? 0xE7B9C2 : 0x66D5F4, false).WithAlpha(Alpha),
 					Exit, g_Config.m_QmEntityCustomColors != 0, Exit ? g_Config.m_QmEntityTeleExitColor : g_Config.m_QmEntityTeleColor,
 					CustomOutline, g_Config.m_QmOutlineColorTele, g_Config.m_QmOutlineAlpha / 100.0f);
 				const float Diameter = Cell * 0.75f;
-				CUIRect Shape{Left + Cell * 0.5f, Top, 2.0f * Cell, Cell};
+				CUIRect Shape{Left + Cell + ui_token::spacing::SM, Top, 2.0f * Cell, Cell};
 				if(Exit)
 					Shape = {Left + 3.0f * Cell + ui_token::spacing::SM + (Cell - Diameter) * 0.5f, Top + (Cell - Diameter) * 0.5f, Diameter, Diameter};
 				const float Radius = Exit ? Shape.h * 0.5f : (g_Config.m_QmEntityRoundedCorners ? Cell * 6.0f / 32.0f : 0.0f);

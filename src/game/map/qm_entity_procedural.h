@@ -34,7 +34,25 @@ enum
 	QM_ENTITY_GRID_NONE = 0,
 	QM_ENTITY_GRID_WALL_SOLID = 8,
 	QM_ENTITY_GRID_WALL_NOHOOK = 9,
+	QM_ENTITY_SURFACE_TELE_ENTRANCE = 10,
 };
+
+inline bool QmEntityVisibleTeleEntrance(int Type, bool TeleVisible, bool CheckpointVisible)
+{
+	switch(Type)
+	{
+	case TILE_TELEIN:
+	case TILE_TELEINEVIL:
+	case TILE_TELEINWEAPON:
+	case TILE_TELEINHOOK:
+		return TeleVisible;
+	case TILE_TELECHECKIN:
+	case TILE_TELECHECKINEVIL:
+		return CheckpointVisible;
+	default:
+		return false;
+	}
+}
 
 inline bool QmEntityGridIsWallType(int Type)
 {
@@ -56,6 +74,22 @@ struct SQmEntityTelePaint
 	ColorRGBA m_Fill;
 	ColorRGBA m_Border;
 };
+
+inline ColorRGBA QmEntityEnamelMosaicBase(bool Start, bool Custom, ColorRGBA Color)
+{
+	if(!Custom)
+		Color = ColorRGBA(Start ? 0xA0B0C0 : 0xC0A0A0, false).WithAlpha(Color.a);
+	return Color;
+}
+
+inline ColorRGBA QmEntityEnamelMosaicCell(ColorRGBA Base, float Dark, float Highlight)
+{
+	const float LightMix = 0.12f * Highlight;
+	const float DarkScale = mix(0.39f, 0.34f, Highlight);
+	for(int Channel = 0; Channel < 3; ++Channel)
+		Base[Channel] = mix(mix(Base[Channel], 1.0f, LightMix), Base[Channel] * DarkScale, Dark);
+	return Base;
+}
 
 inline SQmEntityTelePaint QmEntityTelePaint(ColorRGBA Accent, bool Exit, bool CustomFill, unsigned FillHsla, bool CustomOutline, unsigned OutlineHsla, float OutlineOpacity)
 {
@@ -212,6 +246,15 @@ inline unsigned QmEntityRoundedCornerMask(unsigned CardinalMask)
 	return Corners;
 }
 
+template<typename F>
+unsigned QmEntityCardinalNeighbors(int X, int Y, F &&Occupied)
+{
+	return (Occupied(X - 1, Y) ? QM_ENTITY_NEIGHBOR_LEFT : 0) |
+	       (Occupied(X + 1, Y) ? QM_ENTITY_NEIGHBOR_RIGHT : 0) |
+	       (Occupied(X, Y - 1) ? QM_ENTITY_NEIGHBOR_TOP : 0) |
+	       (Occupied(X, Y + 1) ? QM_ENTITY_NEIGHBOR_BOTTOM : 0);
+}
+
 // 2x2 四格中恰好一格为空时，格点处是区域的凹角；返回空格所在象限。
 // 少于或多于一个空格都不是单侧补料能处理的拓扑。
 template<typename F>
@@ -246,15 +289,7 @@ struct SQmEntityCellTopology
 template<typename F>
 SQmEntityCellTopology QmBuildEntityCellTopology(int X, int Y, F &&GetBlock)
 {
-	unsigned Neighbors = 0;
-	if(GetBlock(X - 1, Y))
-		Neighbors |= QM_ENTITY_NEIGHBOR_LEFT;
-	if(GetBlock(X + 1, Y))
-		Neighbors |= QM_ENTITY_NEIGHBOR_RIGHT;
-	if(GetBlock(X, Y - 1))
-		Neighbors |= QM_ENTITY_NEIGHBOR_TOP;
-	if(GetBlock(X, Y + 1))
-		Neighbors |= QM_ENTITY_NEIGHBOR_BOTTOM;
+	const unsigned Neighbors = QmEntityCardinalNeighbors(X, Y, GetBlock);
 	if(Neighbors == 0)
 		return {0};
 
@@ -294,6 +329,7 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 			const int Occupied = (aMaterials[0] != 0) + (aMaterials[1] != 0) + (aMaterials[2] != 0) + (aMaterials[3] != 0);
 			if(Occupied < 2)
 				continue;
+			const bool HasTeleEntrance = std::ranges::find(aMaterials, QM_ENTITY_SURFACE_TELE_ENTRANCE) != std::ranges::end(aMaterials);
 
 			const int aCellX[] = {X - 1, X, X, X - 1};
 			const int aCellY[] = {Y - 1, Y - 1, Y, Y};
@@ -312,9 +348,9 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 					Bits |= s_aNextEdge[Quadrant];
 				if(Prev)
 					Bits |= s_aPrevEdge[Quadrant];
-				if(Occupied == 3)
+				if(!HasTeleEntrance && Occupied == 3)
 					Bits |= (1u << (4 + Corner)) | (Diagonal == 0 ? 1u << (8 + Corner) : 0u);
-				if(Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
+				if(!HasTeleEntrance && Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
 					!(QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(aMaterials[Quadrant])))
 					Bits |= static_cast<unsigned>(Next) << (12 + 4 * Corner);
 			}
@@ -479,7 +515,7 @@ public:
 inline SQmEntityMotion QmResolveEntityMotion(int Style, int MotionLevel, CQmEntityOverlayBuildPlan::ECategory Category, float TimeSeconds, float DistanceToLocalTiles)
 {
 	SQmEntityMotion Motion;
-	if(Style != 1 || MotionLevel == 0)
+	if(!QmEntityRenderStyleUsesProceduralFill(Style) || MotionLevel == 0)
 		return Motion;
 
 	const float Amount = QmEntityMotionScale(MotionLevel);
@@ -508,7 +544,7 @@ inline SQmEntityMotion QmResolveEntityMotion(int Style, int MotionLevel, CQmEnti
 	case CQmEntityOverlayBuildPlan::DEATH:
 	{
 		const float Proximity = std::clamp(1.0f - DistanceToLocalTiles / 3.0f, 0.0f, 1.0f);
-		const float Period = 3.0f + (1.4f - 3.0f) * Proximity;
+		const float Period = mix(3.0f, 2.4f, Proximity);
 		Motion.m_Brightness = 1.0f + 0.18f * Amount * Proximity * std::sin(TwoPi * TimeSeconds / Period);
 		Motion.m_ScrollX = TimeSeconds * 0.012f * Amount;
 		Motion.m_ScrollY = TimeSeconds * 0.021f * Amount;
@@ -524,12 +560,6 @@ inline SQmEntityMotion QmResolveEntityMotion(int Style, int MotionLevel, CQmEnti
 		break;
 	}
 	return Motion;
-}
-
-// Death 只让边缘随距离呼吸，底色保持不变（4.4 逐类定义）。
-inline float QmEntityFillBrightness(CQmEntityOverlayBuildPlan::ECategory Category, const SQmEntityMotion &Motion)
-{
-	return Category == CQmEntityOverlayBuildPlan::DEATH ? 1.0f : Motion.m_Brightness;
 }
 
 #endif

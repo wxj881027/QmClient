@@ -207,19 +207,14 @@ TEST(QmEntityProcedural, MotionLevelAndDeathDistanceControlBrightness)
 	const auto Enhanced = QmResolveEntityMotion(1, 2, CPlan::FREEZE, 1.0f, 0.0f);
 	EXPECT_GT(Enhanced.m_ScrollX, Standard.m_ScrollX);
 
-	// 轻量样式只保留底色和描边，纹理与动效都必须关闭。
-	const auto Light = QmResolveEntityMotion(2, 2, CPlan::FREEZE, 1.0f, 0.0f);
-	EXPECT_EQ(Light.m_Brightness, 1.0f);
-	EXPECT_EQ(Light.m_ScrollX, 0.0f);
-	EXPECT_EQ(Light.m_ScrollY, 0.0f);
+	const auto Enamel = QmResolveEntityMotion(QM_ENTITY_STYLE_ENAMEL, 2, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_FLOAT_EQ(Enamel.m_Brightness, Enhanced.m_Brightness);
+	const auto Skin = QmResolveEntityMotion(QM_ENTITY_STYLE_SKIN, 2, CPlan::FREEZE, 1.0f, 0.0f);
+	EXPECT_FLOAT_EQ(Skin.m_Brightness, 1.0f);
 
 	const auto FarDeath = QmResolveEntityMotion(1, 1, CPlan::DEATH, 0.4f, 10.0f);
 	const auto NearDeath = QmResolveEntityMotion(1, 1, CPlan::DEATH, 0.4f, 0.0f);
 	EXPECT_GT(std::abs(NearDeath.m_Brightness - 1.0f), std::abs(FarDeath.m_Brightness - 1.0f));
-
-	const auto FreezePulse = QmResolveEntityMotion(1, 2, CPlan::FREEZE, 1.0f, 0.0f);
-	EXPECT_EQ(QmEntityFillBrightness(CPlan::FREEZE, FreezePulse), FreezePulse.m_Brightness);
-	EXPECT_EQ(QmEntityFillBrightness(CPlan::DEATH, NearDeath), 1.0f);
 }
 
 TEST(QmEntityProcedural, MaterialUvKeepsWorldSpaceContinuousAcrossRepeatBoundary)
@@ -423,6 +418,46 @@ TEST(QmEntityOverlayBuildPlan, SharedGridVertexAssignsOneFilletForEveryEmptyQuad
 			EXPECT_EQ(Topology.OwnedFillets(), Cell == 3 - Empty ? Corner : 0u);
 		}
 	}
+}
+
+TEST(QmEntityOverlayBuildPlan, VisibleTeleEntranceKeepsSharedWallCornersSquare)
+{
+	constexpr int aCorners[] = {2, 3, 1, 0};
+	for(int Wall = 0; Wall < 4; ++Wall)
+	{
+		for(const int Adjacent : {Wall ^ 1, Wall ^ 2})
+		{
+			for(const bool TeleVisible : {false, true})
+			{
+				SCOPED_TRACE(Wall);
+				SCOPED_TRACE(Adjacent);
+				SCOPED_TRACE(TeleVisible);
+				const auto Material = [&](int X, int Y) -> int {
+					if(X < 0 || Y < 0 || X >= 2 || Y >= 2)
+						return 0;
+					const int Index = Y * 2 + X;
+					if(Index == Wall)
+						return QM_ENTITY_GRID_WALL_NOHOOK;
+					return Index == Adjacent && QmEntityVisibleTeleEntrance(TILE_TELEINEVIL, TeleVisible, false) ? QM_ENTITY_SURFACE_TELE_ENTRANCE : 0;
+				};
+				std::array<unsigned, 4> aTopology;
+				QmBuildEntitySurfaceTopology(2, 2, aTopology, Material);
+				const SQmEntityCellTopology WallTopology{aTopology[Wall]};
+				const unsigned WallCorner = 1u << aCorners[Wall];
+				EXPECT_EQ(QmEntityRoundedCornerMask(WallTopology.Neighbors()) & WallCorner, TeleVisible ? 0u : WallCorner);
+				const unsigned TeleNeighbors = QmEntityCardinalNeighbors(Adjacent % 2, Adjacent / 2, Material);
+				EXPECT_EQ(QmEntityRoundedCornerMask(TeleNeighbors) & (1u << aCorners[Adjacent]), 0u);
+			}
+		}
+	}
+}
+
+TEST(QmEntityOverlayBuildPlan, TeleExitDoesNotOccupyAFullSurfaceTile)
+{
+	EXPECT_FALSE(QmEntityVisibleTeleEntrance(TILE_TELEOUT, true, true));
+	EXPECT_FALSE(QmEntityVisibleTeleEntrance(TILE_TELECHECKOUT, true, true));
+	EXPECT_FALSE(QmEntityVisibleTeleEntrance(TILE_TELECHECKIN, true, false));
+	EXPECT_TRUE(QmEntityVisibleTeleEntrance(TILE_TELECHECKIN, false, true));
 }
 
 TEST(QmEntityOverlayBuildPlan, DiagonalContactLeavesBothOutsideCornersRound)
