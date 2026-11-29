@@ -9,6 +9,7 @@
 #include <base/types.h>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -789,7 +790,12 @@ class CNetClient
 	SNetTransportStats m_TransportStats;
 
 	CStun *m_pStun = nullptr;
-	NETQOS m_Qos = nullptr;
+	std::shared_ptr<NETSOCKET_INTERNAL> m_pSocketOwner;
+#if defined(CONF_FAMILY_WINDOWS)
+	class CQosWorker;
+	std::unique_ptr<CQosWorker> m_pQosWorker;
+	bool m_QosResultPending = false;
+#endif
 	bool m_LowLatency = false;
 	bool m_QosAttempted = false;
 	int m_QosAttemptCount = 0;
@@ -806,7 +812,8 @@ class CNetClient
 	CNetClient &operator=(CNetClient &&) = delete;
 
 public:
-	~CNetClient() { Close(); }
+	CNetClient();
+	~CNetClient();
 
 	NETSOCKET m_Socket = nullptr;
 	// openness

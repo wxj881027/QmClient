@@ -4,13 +4,17 @@
 #include "network.h"
 
 #include <base/system.h>
+#include <base/thread.h>
 #include <base/types.h>
 
 #include <engine/shared/protocol7.h>
 
 #include <algorithm>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <new>
+#include <type_traits>
 #include <utility>
 
 static constexpr int CNET_QOS_MAX_ATTEMPTS = 3;
@@ -19,10 +23,122 @@ static constexpr int CNET_QOS_RETRY_DELAY_SECONDS = 2;
 // 达到上限后由下一帧继续读取，UDP socket 本身不会丢弃尚未读取的数据。
 static constexpr int CNET_MAX_DATAGRAMS_PER_RECV = 64;
 
+#if defined(CONF_FAMILY_WINDOWS)
+class CNetClient::CQosWorker
+{
+	std::mutex m_Mutex;
+	std::condition_variable m_Wakeup;
+	void *m_pThread;
+	bool m_Stop = false;
+	uint64_t m_Request = 0;
+	uint64_t m_Completed = 0;
+	std::shared_ptr<NETSOCKET_INTERNAL> m_pRequestedSocket;
+	NETADDR m_Peer = {};
+	ENetQosStatus m_Result = ENetQosStatus::PENDING;
+
+	static void ThreadMain(void *pUser)
+	{
+		static_cast<CQosWorker *>(pUser)->Run();
+	}
+
+	void Run()
+	{
+		std::shared_ptr<NETSOCKET_INTERNAL> pActiveSocket;
+		std::unique_ptr<std::remove_pointer_t<NETQOS>, decltype(&net_qos_remove_socket)> pFlow(nullptr, net_qos_remove_socket);
+		uint64_t Handled = 0;
+		for(;;)
+		{
+			std::shared_ptr<NETSOCKET_INTERNAL> pSocket;
+			NETADDR Peer;
+			{
+				std::unique_lock Lock(m_Mutex);
+				m_Wakeup.wait(Lock, [&] { return m_Stop || m_Request != Handled; });
+				if(m_Stop)
+					return;
+				Handled = m_Request;
+				pSocket = std::move(m_pRequestedSocket);
+				Peer = m_Peer;
+			}
+			pFlow.reset();
+			pActiveSocket = std::move(pSocket);
+			ENetQosStatus Status = ENetQosStatus::DISABLED;
+			if(pActiveSocket)
+			{
+				try
+				{
+					pFlow.reset(net_qos_add_socket(pActiveSocket.get(), &Peer, &Status));
+				}
+				catch(...)
+				{
+					Status = ENetQosStatus::FAILED;
+				}
+				if(!pFlow)
+					pActiveSocket.reset();
+			}
+			{
+				const std::lock_guard Lock(m_Mutex);
+				m_Result = Status;
+				m_Completed = Handled;
+			}
+		}
+	}
+
+public:
+	CQosWorker() :
+		m_pThread(nullptr)
+	{
+		m_pThread = thread_try_init(ThreadMain, this, "net-qos");
+	}
+
+	~CQosWorker()
+	{
+		if(!m_pThread)
+			return;
+		{
+			const std::lock_guard Lock(m_Mutex);
+			m_Stop = true;
+		}
+		m_Wakeup.notify_one();
+		thread_wait(m_pThread);
+	}
+
+	bool Started() const { return m_pThread != nullptr; }
+
+	void Request(std::shared_ptr<NETSOCKET_INTERNAL> pSocket, NETADDR Peer = {})
+	{
+		std::shared_ptr<NETSOCKET_INTERNAL> pSuperseded;
+		{
+			const std::lock_guard Lock(m_Mutex);
+			pSuperseded = std::exchange(m_pRequestedSocket, std::move(pSocket));
+			m_Peer = Peer;
+			++m_Request;
+		}
+		m_Wakeup.notify_one();
+	}
+
+	bool Poll(ENetQosStatus &Status)
+	{
+		const std::lock_guard Lock(m_Mutex);
+		if(m_Completed != m_Request)
+			return false;
+		Status = m_Result;
+		return true;
+	}
+};
+#endif
+
+CNetClient::CNetClient() = default;
+
+CNetClient::~CNetClient()
+{
+	Close();
+}
+
 bool CNetClient::Open(NETADDR BindAddr, bool LowLatency)
 try
 {
-	std::unique_ptr<NETSOCKET_INTERNAL, decltype(&net_udp_close)> pSocket(net_udp_create(BindAddr), net_udp_close);
+	std::unique_ptr<NETSOCKET_INTERNAL, decltype(&net_udp_close)> pNewSocket(net_udp_create(BindAddr), net_udp_close);
+	std::shared_ptr<NETSOCKET_INTERNAL> pSocket(std::move(pNewSocket));
 	if(!pSocket)
 		return false;
 
@@ -33,7 +149,8 @@ try
 	m_RecvBuffer = {};
 	m_TokenCache = {};
 
-	m_Socket = pSocket.release();
+	m_pSocketOwner = std::move(pSocket);
+	m_Socket = m_pSocketOwner.get();
 	m_LowLatency = LowLatency;
 	m_QosStatus = LowLatency ? ENetQosStatus::PENDING : ENetQosStatus::DISABLED;
 	m_pStun = pStun.release();
@@ -61,8 +178,8 @@ void CNetClient::Close()
 		delete m_pStun;
 		m_pStun = nullptr;
 	}
-	net_udp_close(m_Socket);
 	m_Socket = nullptr;
+	m_pSocketOwner.reset();
 }
 
 void CNetClient::Disconnect(const char *pReason)
@@ -85,8 +202,11 @@ void CNetClient::Drop(const char *pReason)
 
 void CNetClient::ResetQos()
 {
-	net_qos_remove_socket(m_Qos);
-	m_Qos = nullptr;
+#if defined(CONF_FAMILY_WINDOWS)
+	if(m_pQosWorker)
+		m_pQosWorker->Request(nullptr);
+	m_QosResultPending = false;
+#endif
 	m_QosAttempted = false;
 	m_QosAttemptCount = 0;
 	m_QosNextAttempt = 0;
@@ -120,6 +240,17 @@ void CNetClient::TryConfigureQos()
 {
 	if(!m_LowLatency || !m_QosPeerValidated || !m_Socket)
 		return;
+#if defined(CONF_FAMILY_WINDOWS)
+	if(m_QosResultPending)
+	{
+		if(!m_pQosWorker->Poll(m_QosStatus))
+			return;
+		m_QosResultPending = false;
+		if(m_QosStatus == ENetQosStatus::FAILED && m_QosAttemptCount < CNET_QOS_MAX_ATTEMPTS)
+			m_QosNextAttempt = time_get() + (int64_t)CNET_QOS_RETRY_DELAY_SECONDS * time_freq();
+		return;
+	}
+#endif
 	if(m_QosAttempted && (m_QosNextAttempt == 0 || time_get() < m_QosNextAttempt))
 		return;
 	if(m_QosAttemptCount >= CNET_QOS_MAX_ATTEMPTS)
@@ -132,9 +263,34 @@ void CNetClient::TryConfigureQos()
 	m_QosAttempted = true;
 	m_QosAttemptCount++;
 	m_QosNextAttempt = 0;
-	m_Qos = net_qos_add_socket(m_Socket, pPeerAddr, &m_QosStatus);
-	if(!m_Qos && m_QosStatus == ENetQosStatus::FAILED && m_QosAttemptCount < CNET_QOS_MAX_ATTEMPTS)
-		m_QosNextAttempt = time_get() + (int64_t)CNET_QOS_RETRY_DELAY_SECONDS * time_freq();
+#if defined(CONF_FAMILY_WINDOWS)
+	if(!m_pQosWorker)
+	{
+		try
+		{
+			auto pWorker = std::make_unique<CQosWorker>();
+			if(pWorker->Started())
+				m_pQosWorker = std::move(pWorker);
+		}
+		catch(const std::bad_alloc &)
+		{
+		}
+	}
+	if(m_pQosWorker)
+	{
+		m_pQosWorker->Request(m_pSocketOwner, *pPeerAddr);
+		m_QosResultPending = true;
+		m_QosStatus = ENetQosStatus::PENDING;
+	}
+	else
+	{
+		m_QosStatus = ENetQosStatus::FAILED;
+		if(m_QosAttemptCount < CNET_QOS_MAX_ATTEMPTS)
+			m_QosNextAttempt = time_get() + (int64_t)CNET_QOS_RETRY_DELAY_SECONDS * time_freq();
+	}
+#else
+	m_QosStatus = ENetQosStatus::UNAVAILABLE;
+#endif
 }
 
 void CNetClient::Update()
