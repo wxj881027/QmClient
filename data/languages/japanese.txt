@@ -331,11 +331,44 @@
 0-51, empty = default
 == 0-51、空 = 既定
 
+100%
+== 100%
+
+100% Full Size
+== 100% フルサイズ
+
 128 player id <-> 64 player id map update rate
 == 128 プレイヤーID と 64 プレイヤーID のマップ更新頻度
 
+20-Key Numpad
+== 20キー テンキー
+
 3D background
 == 3D 背景
+
+3D Bind Studio camera preset
+== 3D バインドスタジオ視点プリセット
+
+3D Bind Studio keyboard layout preset
+== 3D バインドスタジオ配列プリセット
+
+3D Bind Studio keycap legend mode
+== 3D バインドスタジオキーキャップ表示モード
+
+3D Bind Studio lighting preset
+== 3D バインドスタジオ照明プリセット
+
+3D Bind Studio material finish preset
+== 3D バインドスタジオ素材プリセット
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== 3D バインドスタジオマウス配色プリセット (0 = キーボードに合わせる)
+
+3D Bind Studio mouse mold preset
+== 3D バインドスタジオマウス形状プリセット
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== 3D バインドスタジオ RGB 照明プリセット (-1 = カスタム)
 
 45° Aim
 == 45° エイム
@@ -348,6 +381,24 @@
 
 4:4:4 (best details)
 == 4:4:4 (細部優先)
+
+60%
+== 60%
+
+60% Compact
+== 60% コンパクト
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% ロータリーノブ
+
+80%
+== 80%
+
+80% TKL
+== 80% テンキーレス
 
 === All Local Saves ===
 == === すべてのローカルセーブ ===
@@ -380,6 +431,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == 静かに遊ぶためのモードです。選んだHUD、名前、エフェクト、チャット、音を隠し、画面にはゲームだけを残します。
+
+A cfg with that name already exists
+== その名前の cfg ファイルは既に存在します
 
 A crowded HUD hides the game, so start with one element and add more if needed.
 == HUD が混み合うとゲームが見えなくなるので、まず 1 つだけ有効にして、必要なら追加しましょう。
@@ -927,6 +981,9 @@ Allows maps to render with more detail
 Alpha
 == アルファ
 
+Alphas
+== アルファキー
+
 Already first (none is the fixed fallback group)
 == すでに先頭です（none は固定のフォールバックグループ）
 
@@ -1034,6 +1091,9 @@ AntiPing: predict other players
 
 AntiPing: predict weapons
 == AntiPing：武器を予測
+
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== 任意のコンソールコマンドが使えます（例: +fire、say gg、exec qm_bind/x.cfg）
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == ウィンドウより小さいサイズはスーパーサンプリングになります。ウィンドウ解像度で描いてから縮小するため、1080p から 720p にすると輪郭が滑らかになります。ウィンドウより大きいサイズは無視されます。
@@ -1713,6 +1773,12 @@ Background stroke width
 Background, border and title effects of the settings cards
 == 設定カードの背景・枠線・タイトル効果
 
+Backlight: Off
+== バックライト: オフ
+
+Backlight: On
+== バックライト: オン
+
 Baidu Translate
 == Baidu 翻訳
 
@@ -1812,6 +1878,9 @@ Bind chat, team chat, and history actions
 Bind dummy control and copy actions
 == Bind dummy control and copy actions
 
+Bind editor
+== バインドエディター
+
 Bind key to execute a command or view keybindings
 == キーにコマンドをバインド、またはキーバインドを表示
 
@@ -1832,6 +1901,9 @@ Bind overview
 
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
+
+Bind to key
+== このキーに割り当て
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -1868,6 +1940,9 @@ Blend mode
 
 Blend strength
 == ブレンド強度
+
+Blink
+== まばたき
 
 Blink the active local tee
 == 操作中のローカルキャラクターを点滅させる
@@ -1926,6 +2001,9 @@ Both
 Both sides of keyword rules must be filled
 == キーワードルールの両側を入力する必要があります
 
+Bottom
+== 底面
+
 Bottom left
 == 左下
 
@@ -1949,6 +2027,9 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 括弧内の称号の色：0 = サーバーに従う、1 = 単色、2 = 虹色
+
+Breathe
+== ブレス
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 明るい背景は文字のコントラストを下げます。オーバーレイは十分に暗く保ってください。
@@ -2115,6 +2196,9 @@ Candidate files
 Candy gradient
 == キャンディグラデーション
 
+Cannot delete cfg file
+== cfg ファイルを削除できません
+
 Cannot import: invalid data or too many friends or categories.
 == インポートできません。データが無効か、フレンドまたはグループが多すぎます。
 
@@ -2135,6 +2219,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == Wiki ファイルを削除できません
+
+Cannot rename cfg file
+== cfg ファイルの名前を変更できません
 
 Cannot swap: the other player is not in your team
 == 交換できません：相手があなたのチームにいません
@@ -2201,6 +2288,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == センターラインの幅（qm_show_center が必要）
+
+Ceramic White
+== セラミックホワイト
+
+CFG
+== CFG
 
 Change colors and style options, then compare the preview.
 == 色とスタイルのオプションを変えて、プレビューと見比べます。
@@ -2816,6 +2909,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 
 Colors too close to the map background are hard to read while moving.
 == マップの背景に近すぎる色は、動いているときに見分けにくくなります。
+
+Column
+== 列
 
 Comic dialogue
 == 漫画風会話
@@ -3480,6 +3576,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == クレイジーショットガンの弾丸サウンドのオン/オフ
 
+Cream Macaron
+== クリームマカロン
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == プロファイルを作成して編集し、別のサーバーで遊ぶ前にプロファイルを切り替えます。
 
@@ -3636,6 +3735,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == カスタムウォーターマーク
 
+Custom zone RGB profile for 3D Bind Studio
+== 3D バインドスタジオのカスタムゾーン RGB プロファイル
+
 Customize additional nameplate text
 == Customize additional nameplate text
 
@@ -3650,6 +3752,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == QmClient の表示とエフェクトをカスタマイズ
+
+Customize RGB lighting
+== RGB ライティングを調整
 
 Customize the position jump hint
 == Customize the position jump hint
@@ -3674,6 +3779,9 @@ Cut segments
 
 Cute:
 == かわいい：
+
+Cyber
+== サイバー
 
 Cycle custom Tee hue
 == カスタム Tee の色相を切り替え
@@ -3734,6 +3842,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet（ポータブル）
 
 DDNet / Total CPU
 == DDNet / 総 CPU
@@ -3981,8 +4092,14 @@ Delete
 Delete "%s"?
 == 「%s」を削除しますか？
 
+Delete %s? This cannot be undone.
+== %s を削除しますか？この操作は取り消せません。
+
 Delete category
 == カテゴリを削除
+
+Delete cfg
+== cfg を削除
 
 Delete command
 == コマンドを削除
@@ -4010,6 +4127,9 @@ Delete selected items
 
 Delete this preset
 == このプリセットを削除
+
+Deleted
+== 削除しました
 
 Deleted "%s"
 == 「%s」を削除しました
@@ -4335,6 +4455,9 @@ Door laser outline color
 Double-click to edit note
 == ダブルクリックでメモを編集
 
+Double-click to rename
+== ダブルクリックで名前を変更
+
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == 割り当てたキーを400ミリ秒以内に続けて二度押すと、現在の歌詞を全体チャットに送信します
 
@@ -4451,6 +4574,9 @@ Dragger laser outline color
 
 Dragger Outline Color
 == ドラッガー外枠の色
+
+Dramatic
+== ドラマチック
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 他のティーのサーバー位置にゴーストを表示し、予測位置と見比べられるようにします。
@@ -5205,6 +5331,9 @@ Enable repeat function
 Enable replays
 == リプレイを有効化
 
+Enable RGB backlighting in 3D Bind Studio
+== 3D バインドスタジオの RGB バックライトを有効化
+
 Enable rotation
 == ローテーションを有効にする
 
@@ -5586,8 +5715,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == 除外
 
-exec
-== exec
+Execs itself
+== 自身を exec
 
 Execute before connecting
 == 接続前に実行
@@ -5639,6 +5768,12 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 実験的機能。KCP が無効でサーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大3倍になり、下りの損失や遅れて届く複製の影響は残ります。
+
+Explode
+== 分解表示
+
+EXPLORER
+== EXPLORER
 
 Export
 == エクスポート
@@ -6048,6 +6183,9 @@ First page in console
 Fit view
 == 全体を収める
 
+Fix the problems in this cfg before applying it
+== 適用する前にこの cfg の問題を修正してください
+
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
 
@@ -6339,6 +6477,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == フレンドのみ
 
+Front
+== 正面
+
 Frozen color darkening
 == 凍結色の暗さ
 
@@ -6380,6 +6521,9 @@ Fully block enemy players
 
 Fun
 == ファン
+
+Function row
+== ファンクション行
 
 Functions
 == 機能
@@ -6704,6 +6848,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == グラフィックス追跡レベル：0 = オフ、1 = 定期サマリー、2 = サマリーと遅いフレーム、3 = 詳細なバックエンド追跡
+
+Graphite Grey
+== グラファイトグレー
 
 Greek
 == ギリシャ文字
@@ -7698,6 +7845,9 @@ Invite to team
 Invites are disabled
 == 招待は無効です
 
+Isometric
+== アイソメトリック
+
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == これは診断用のオーバーレイで、ゲームプレイのデータではありません。マップを覆うときは不透明度を下げてください。
 
@@ -7913,6 +8063,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == キーフレーム間隔 (GOP):
+
+Keypad
+== 左手用キーパッド
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
@@ -8166,6 +8319,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 Leave the pose session
 == ポーズセッションを離れる
 
+Left FPS Keypad
+== 左手 FPS キーパッド
+
 Left jump
 == 左ジャンプ
 
@@ -8217,6 +8373,9 @@ LibreTranslate endpoint
 Light
 == ライト
 
+Lilac Dream
+== ライラックドリーム
+
 Limit cursor to game window
 == カーソルをゲームウィンドウ内に制限
 
@@ -8237,6 +8396,9 @@ Linear
 
 Linear gradient
 == 線形グラデーション
+
+Lines
+== 行数
 
 Lines %d - %d (%s)
 == 行 %d - %d (%s)
@@ -8817,6 +8979,9 @@ Match by
 Match ghost by map version instead of map name
 == マップ名ではなくマップバージョンでゴーストを一致させる
 
+Match keyboard
+== キーボードに合わせる
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 歌詞アイランドをダイナミックアイランド本体と同じ幅にし、サブアイランドは含めない
 
@@ -9144,6 +9309,9 @@ Modern terminal
 Modified
 == 変更済み
 
+Modifiers
+== 修飾キー
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == ドラッグ中、モジュールは画面端、中央線、および他の HUD モジュールにスナップします
 
@@ -9342,6 +9510,9 @@ n = Prediction latency
 Name
 == 名前
 
+Name must be a plain .cfg file name
+== 名前は .cfg ファイル名のみにしてください
+
 Name Plate
 == ネームプレート
 
@@ -9504,6 +9675,9 @@ Names are sent to the server and shown to other players.
 Native scale (1.0)
 == ネイティブスケール (1.0)
 
+Navigation
+== ナビゲーション
+
 Need to have started the map to swap with a player.
 == プレイヤーと入れ替えるにはマップを開始する必要があります。
 
@@ -9551,6 +9725,9 @@ New button
 
 New category name
 == 新しいカテゴリ名
+
+New cfg
+== 新規 cfg
 
 New features
 == 新機能
@@ -9653,6 +9830,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == 検索に一致する候補ファイルがありません。
+
+No cfg files yet
+== cfg ファイルはまだありません
 
 No changes since last save
 == 最後の保存から変更なし
@@ -10017,11 +10197,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == 1 ティックあたりに送る投票オプション数
 
+Numpad
+== テンキー
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == NVIDIA のハードウェアエンコーダーは 1 を受け付けず 2 に落ち、ログに記録します。厳密な全フレーム内が必要ならソフトウェアエンコーダーを使ってください。
 
 o = Send rate
 == o = 送信レート
+
+Obsidian Black
+== オブシディアンブラック
 
 Off
 == オフ
@@ -10181,6 +10367,9 @@ Open settings
 
 Open spectator mode selector
 == 観戦モードセレクターを開く
+
+Open standalone 3D bind editor workspace
+== 独立した 3D バインド編集ワークスペースを開く
 
 Open TClient configuration file locations
 == Open TClient configuration file locations
@@ -10524,6 +10713,12 @@ Paste friend code
 Paste sp_dc from Spotify web cookies
 == ブラウザの sp_dc クッキーを貼り付け
 
+Pastel Rainbow
+== パステルレインボー
+
+Path must stay inside qm_bind/
+== パスは qm_bind/ 内に収める必要があります
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == MySQL/MariaDB サーバー証明書の検証に使用する CA 証明書のパス
 
@@ -10631,6 +10826,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == ここでフォントファミリーとウェイトを選びます。大きな画面でポインターを見やすくするにはカーソル倍率を使ってください。
+
+Pick a key and edit the bind command
+== キーを選んでバインドコマンドを編集
 
 Pick a map or a solid color, then adjust brightness and blur.
 == マップか単色を選び、明るさとぼかしを調整します。
@@ -11421,6 +11619,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == フリーズチャットメッセージを送信する確率 (0-100%)
 
+Problem
+== 問題
+
 Process UDP receive (estimated)
 == プロセスの UDP 受信（推定）
 
@@ -11739,6 +11940,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == レインボーティー
 
+Rainbow Wave
+== レインボーウェーブ
+
 Rainbow weapons
 == 虹色武器
 
@@ -11984,6 +12188,9 @@ Reflected gradient
 
 Refresh
 == 更新
+
+Refresh file list
+== ファイル一覧を更新
 
 Refresh interval
 == 更新間隔
@@ -12243,6 +12450,9 @@ Rename screenshot
 Rename: %s
 == 名前変更：%s
 
+Renamed
+== 名前を変更しました
+
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == ゴールに近づくと Tee の名前を自動で変更し、準備しておいた名前でゴールが記録されます。
 
@@ -12477,6 +12687,9 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 == すべての、または1つのチューニング変数をデフォルトにリセット
 
+Reset camera view
+== カメラ視点をリセット
+
 Reset chat completion appearance
 == チャット補完の外観をリセット
 
@@ -12603,6 +12816,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == 結果には他のページのカードも含まれ、タブは自動的に切り替わります。
 
+Retro Beige
+== レトロベージュ
+
 Retry
 == 再試行
 
@@ -12636,6 +12852,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == 逆方向キーでズームを即座に反転（0=元の滑らかなズームを維持）
 
+Revert
+== 元に戻す
+
 Review and edit custom key bindings
 == Review and edit custom key bindings
 
@@ -12650,6 +12869,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 練習ワールドを巻き戻す
+
+RGB
+== RGB
 
 Rifle
 == ライフル
@@ -12777,6 +12999,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 自分専用のマップコピーを動かし、サーバー側の本当の Tee は入ったときの位置に残ります。今回のタイムと練習コマンドのキー割り当ても含みます。
 
+Sakura
+== サクラ
+
+Sakura Pink
+== サクラピンク
+
 Same as "vote no"
 == 「vote no」と同じ
 
@@ -12804,11 +13032,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == エディターを閉じる前にすべての変更を保存しますか？
 
+Save and apply
+== 保存して適用
+
 Save asset before closing?
 == 閉じる前にアセットを保存しますか？
 
 Save banlist in a file
 == 禁止リストをファイルに保存
+
+Save before renaming
+== 名前を変更する前に保存してください
 
 Save changes
 == 変更を保存
@@ -12876,6 +13110,9 @@ Save the best demo of each race
 Save the current team
 == 現在のチームを保存
 
+Save the file first
+== 先にファイルを保存してください
+
 Save the team as %s
 == チームを %s として保存
 
@@ -12905,6 +13142,9 @@ Save/Load Skin
 
 Saved
 == 保存しました
+
+Saved and applied %d binds
+== 保存して %d 件のバインドを適用しました
 
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
@@ -14745,6 +14985,9 @@ Shut down
 Shutdown server when empty
 == サーバーが空になったらシャットダウン
 
+Side
+== 側面
+
 Silent disconnect
 == サイレント切断
 
@@ -15027,6 +15270,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 Soft
 == ソフト
 
+Soft Day
+== ソフトデイ
+
 Solid
 == 単色
 
@@ -15288,6 +15534,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Q 弾 Tee 変形強度
 
+Stable
+== Stable
+
 Staging memory
 == ステージングメモリ
 
@@ -15359,6 +15608,9 @@ Starts Steam automatically when the client is launched from outside, so Steam re
 
 Statboard
 == 統計ボード
+
+Static
+== 静止
 
 Statistics
 == 統計データ
@@ -15534,6 +15786,9 @@ Strong Weak Hook
 Stuck input display scope
 == 表示対象
 
+Studio
+== スタジオ
+
 Style
 == スタイル
 
@@ -15672,6 +15927,9 @@ Switching back to default output
 Sync remote stats
 == リモート統計を同期
 
+Sync underglow
+== アンダーグロー同期
+
 Sync Workshop Assets
 == ワークショップアセットを同期
 
@@ -15701,6 +15959,12 @@ System message text gradient color
 
 System prompt text color
 == システムプロンプトテキスト色
+
+Tactical
+== タクティカル
+
+Tactical Olive
+== タクティカルオリーブ
 
 Take a screenshot
 == スクリーンショットを撮影
@@ -16104,6 +16368,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient へのご支援ありがとうございます
 
+That cfg file does not exist yet
+== その cfg ファイルはまだ存在しません
+
 The audio device couldn't be initialised.
 == オーディオデバイスを初期化できませんでした。
 
@@ -16268,6 +16535,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 
 This bind is already over the local config line limit.
 == この割り当てはローカル設定行の上限を超えています。
+
+This cfg execs itself and would loop forever
+== この cfg は自身を exec するため無限ループになります
+
+This cfg runs
+== この cfg が実行する内容
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == この接続では接続中に名前を変更できません。保存された名前で再接続してください。
@@ -16490,6 +16763,9 @@ Timestamp
 
 Tiny Tee Size
 == ミニ Tee のサイズ
+
+Titanium Silver
+== チタニウムシルバー
 
 Title
 == タイトル
@@ -16718,6 +16994,9 @@ Tooltip preview
 
 Tooltips
 == ツールチップ
+
+Top
+== 真上
 
 Top left
 == 左上
@@ -17184,6 +17463,9 @@ Unbind all keys
 Unbind key
 == キーのバインドを解除
 
+Unbound
+== 未割り当て
+
 Uncertainty duration
 == 不確実性の持続時間
 
@@ -17289,6 +17571,9 @@ Unlimited
 Unload the rank ghost
 == Rankゴーストを解除
 
+Unlock
+== ロック解除
+
 Unlock a team
 == チームのロックを解除
 
@@ -17343,6 +17628,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 Untitled
 == 無題
 
+untitled.cfg
+== untitled.cfg
+
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 特殊なリフレッシュレートはティアリングの原因になります。モニターのネイティブなリフレッシュレートをおすすめします。
 
@@ -17354,6 +17642,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 事前ハッシュ化されたデータで rcon キーを更新する
+
+Update channel
+== Update channel
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Update channel: -1 follow the installed build, 0 stable, 1 preview
 
 Update failed
 == 更新に失敗しました
@@ -17943,6 +18237,9 @@ War List
 Warlist
 == 戦争リスト
 
+Warm Desk
+== ウォームデスク
+
 Warmup
 == ウォームアップ
 
@@ -17955,6 +18252,9 @@ Warn about team balance
 Warning
 == 警告
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == フレンドリストを監視し、フレンドがオンラインになったり同じマップに入ったりしたら知らせます。自動あいさつも可能です。
 
@@ -17963,6 +18263,9 @@ Watermark
 
 Watermark editor
 == 透かしエディター
+
+Wave
+== ウェーブ
 
 Weak hook
 == 弱いフック
@@ -18312,9 +18615,6 @@ Writing item %d failed
 Written %d items
 == %d 個のアイテムを書き込みました
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / 合計 CPU%
 
@@ -18323,9 +18623,6 @@ X alignment color
 
 X alignment hint with me
 == 自分と X 軸揃えのヒント
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = DDNet メモリ使用量
@@ -18835,6 +19132,30 @@ Train
 [Bind keyboard key]
 Menu
 == メニューキー
+
+[Bind Studio legend]
+CFG
+== CFG 名
+
+[Bind Studio legend]
+Minimal
+== 最小
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== .cfg スクリプト用の DDNet 設定キー名を表示
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== キー刻印、Shift 記号、割り当て済みコマンドを表示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== シンプルな主刻印のみを表示
+
+[Bind Studio legend]
+Standard
+== 標準
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

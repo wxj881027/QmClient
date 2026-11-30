@@ -40,6 +40,25 @@ static constexpr const char *QMCLIENT_PREVIEW_INFO_URL = "https://api.github.com
 static constexpr int64_t QMCLIENT_UPDATE_MAX_MANIFEST_SIZE = 32 * 1024 * 1024;
 #endif
 
+// ARM64 只发布安装器附件（QmClient-Setup-arm64.exe），附件名按架构区分；
+// x64 继续走 7z / ZIP / Setup 三种通道。
+static constexpr bool IsQmClientArmUpdateBuild()
+{
+#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_ARCH_ARM64)
+	return true;
+#else
+	return false;
+#endif
+}
+
+bool CTClient::UsePreviewUpdateChannel() const
+{
+	// -1 跟随安装包：预览包默认预览通道，正式包默认正式通道。
+	if(g_Config.m_QmUpdatePreviewChannel >= 0)
+		return g_Config.m_QmUpdatePreviewChannel != 0;
+	return QMCLIENT_IS_DEVELOPMENT_BUILD != 0;
+}
+
 void CTClient::ShutdownUpdateLifecycle()
 {
 	ResetUpdateTasks();
@@ -209,8 +228,8 @@ try
 	char aSetupMarker[IO_MAX_PATH_LENGTH];
 	Storage()->GetBinaryPath("QmClient-Setup.ini", aSetupMarker, sizeof(aSetupMarker));
 	const bool SetupInstalled = fs_is_file(aSetupMarker);
-	m_UpdateUseSetup = UseQmClientSetupUpdate(SetupInstalled, m_UpdateRelease, IsQmClientPortableBuild());
-	if(!CanDownloadQmClientRelease(m_UpdateRelease, SetupInstalled, IsQmClientPortableBuild()))
+	m_UpdateUseSetup = UseQmClientSetupUpdate(SetupInstalled, m_UpdateRelease, IsQmClientPortableBuild(), IsQmClientArmUpdateBuild());
+	if(!CanDownloadQmClientRelease(m_UpdateRelease, SetupInstalled, IsQmClientPortableBuild(), IsQmClientArmUpdateBuild()))
 		return;
 	const char *pSignatureUrl = m_UpdateUseSetup ? m_UpdateRelease.m_aSetupSignatureUrl : m_UpdateRelease.m_aPackageSignatureUrl;
 	const double Now = time_get() / static_cast<double>(time_freq());
@@ -503,7 +522,7 @@ void CTClient::FetchQmClientUpdateInfo()
 try
 {
 	m_QmClientUpdateCheckAttempted = true;
-#if !defined(CONF_FAMILY_WINDOWS) || !defined(CONF_ARCH_AMD64)
+#if !defined(CONF_FAMILY_WINDOWS) || (!defined(CONF_ARCH_AMD64) && !defined(CONF_ARCH_ARM64))
 	FailUpdateMetadataCheck(Localizable("Automatic updates require Windows x64"), false);
 	return;
 #else
@@ -517,13 +536,15 @@ try
 	m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_CHECK_INTERVAL;
 	m_UpdateRelease = {};
 	m_UpdateSources.SetRecent(g_Config.m_QmUpdateRecentSource);
-	m_UpdateMetadataRequest.Begin(m_UpdateSources, QMCLIENT_IS_DEVELOPMENT_BUILD ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [](const IHttpRequest &Request) {
+	const bool PreviewChannel = UsePreviewUpdateChannel();
+	const bool ArmUpdateBuild = IsQmClientArmUpdateBuild();
+	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {
 			unsigned char *pResult = nullptr;
 			size_t Size = 0;
 			Request.Result(&pResult, &Size);
 			SQmClientUpdateRelease Release;
 			char aError[256];
-			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), QMCLIENT_IS_DEVELOPMENT_BUILD, IsQmClientPortableBuild()); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
+			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
 	m_pQmClientUpdateInfoTask = m_UpdateMetadataRequest.Request();
 	if(m_UpdateMetadataRequest.State() == qm_update::CUpdateRequest::EState::FAILED || !m_pQmClientUpdateInfoTask)
 	{
@@ -651,7 +672,7 @@ void CTClient::FinishQmClientUpdateInfo()
 	m_pQmClientUpdateInfoTask->Result(&pResult, &ResultSize);
 	char aError[256];
 	SQmClientUpdateRelease Release;
-	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), QMCLIENT_IS_DEVELOPMENT_BUILD, IsQmClientPortableBuild()))
+	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild()))
 	{
 		m_FetchedQmClientUpdateInfo = false;
 		m_UpdateCheckFailed = true;
@@ -664,7 +685,7 @@ void CTClient::FinishQmClientUpdateInfo()
 	m_UpdateRelease = Release;
 	char aSetupMarker[IO_MAX_PATH_LENGTH];
 	Storage()->GetBinaryPath("QmClient-Setup.ini", aSetupMarker, sizeof(aSetupMarker));
-	m_UpdateUseSetup = UseQmClientSetupUpdate(fs_is_file(aSetupMarker), Release, IsQmClientPortableBuild());
+	m_UpdateUseSetup = UseQmClientSetupUpdate(fs_is_file(aSetupMarker), Release, IsQmClientPortableBuild(), IsQmClientArmUpdateBuild());
 	m_FetchedQmClientUpdateInfo = true;
 	m_UpdateCheckFailed = false;
 	m_UpdateNetworkError = false;
@@ -676,7 +697,7 @@ void CTClient::FinishQmClientUpdateInfo()
 
 void CTClient::StartUpdateCheckIfDue()
 {
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_ARCH_AMD64) && !defined(CONF_QMCLIENT_TEST_STORAGE)
+#if defined(CONF_FAMILY_WINDOWS) && (defined(CONF_ARCH_AMD64) || defined(CONF_ARCH_ARM64)) && !defined(CONF_QMCLIENT_TEST_STORAGE)
 	if(m_UpdateInstallerStarted || m_UpdateShutdownRequested || m_UpdateReady || IsUpdateChecking() || IsUpdateDownloading())
 		return;
 	if(m_UpdateNextCheck == 0 || time_get() >= m_UpdateNextCheck)
@@ -778,7 +799,7 @@ void CTClient::FinishUpdateDownloads()
 	}
 
 	SQmClientUpdateManifest Manifest;
-	if(!ParseQmClientUpdateManifest(reinterpret_cast<const char *>(ManifestData.get()), ManifestSize, QMCLIENT_VERSION, Manifest, aError, sizeof(aError), QMCLIENT_IS_DEVELOPMENT_BUILD, m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip) ||
+	if(!ParseQmClientUpdateManifest(reinterpret_cast<const char *>(ManifestData.get()), ManifestSize, QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild()) ||
 		str_comp(Manifest.m_aVersion, m_UpdateRelease.m_aVersion) != 0 ||
 		Manifest.m_PackageSize != SignedPackageSize || mem_comp(Manifest.m_PackageSha256.data, aSignedPackageDigest, sizeof(aSignedPackageDigest)) != 0)
 	{

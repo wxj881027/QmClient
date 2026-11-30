@@ -47,4 +47,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       release_tag: ${{ needs.version.outputs.tag }}
+      # 预览日是「每晚出包」而不是验证门禁：测试在 PR 与 tag 发布里跑，
+      # 这里只构建各平台（含 Windows ARM64）产物，省掉 testrunner 的编译时间。
+      skip_tests: true
     secrets: inherit

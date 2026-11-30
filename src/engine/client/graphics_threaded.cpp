@@ -804,10 +804,22 @@ const char *CGraphics_Threaded::RenderTargetSupportReason() const
 
 IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTarget(int Width, int Height)
 {
-	return CreateRenderTarget(Width, Height, 1);
+	return CreateRenderTargetInternal(Width, Height, 1, false);
 }
 
 IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTarget(int Width, int Height, int SampleCount)
+{
+	return CreateRenderTargetInternal(Width, Height, SampleCount, false);
+}
+
+IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTargetWithDepth(int Width, int Height, int SampleCount)
+{
+	if(!m_pBackend || !m_pBackend->HasRenderTargetDepth())
+		return CRenderTargetHandle();
+	return CreateRenderTargetInternal(Width, Height, SampleCount, true);
+}
+
+IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTargetInternal(int Width, int Height, int SampleCount, bool WithDepth)
 {
 	if(!m_pCommandBuffer || !IsRenderTargetSupported() || Width <= 0 || Height <= 0)
 		return CRenderTargetHandle();
@@ -825,6 +837,7 @@ IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTarget(int Width,
 	Cmd.m_Width = Width;
 	Cmd.m_Height = Height;
 	Cmd.m_SampleCount = Samples;
+	Cmd.m_WithDepth = WithDepth;
 
 	bool Queued = m_pCommandBuffer->AddCommandUnsafe(Cmd);
 	if(!Queued)
@@ -890,6 +903,8 @@ void CGraphics_Threaded::EndRenderTarget()
 {
 	if(!IsRenderTargetSupported() || !m_RenderTargetActive)
 		return;
+	if(m_In3DPass)
+		End3D();
 	FlushVertices();
 	m_State = m_RenderTargetSavedState;
 	CCommandBuffer::SCommand_RenderTarget_End Cmd;
@@ -3210,6 +3225,133 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 #endif
 }
 
+int CGraphics_Threaded::CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices)
+{
+	static_assert(sizeof(GL_SVertex3D) == 40, "GL_SVertex3D must stay tightly packed (40 bytes)");
+	if(!m_pCommandBuffer || !HasRender3D() || pVertices == nullptr || NumVertices <= 0)
+		return -1;
+	if(static_cast<size_t>(NumVertices) > std::numeric_limits<size_t>::max() / sizeof(GL_SVertex3D))
+		return -1;
+
+	const size_t DataSize = static_cast<size_t>(NumVertices) * sizeof(GL_SVertex3D);
+	return m_Meshes3D.Create([&](auto &Creation) {
+		const int MeshId = Creation.Index();
+		CCommandBuffer::SCommand_CreateMesh3D Cmd;
+		Cmd.m_MeshId = MeshId;
+		Cmd.m_VertexCount = NumVertices;
+
+		if(DataSize <= CMD_BUFFER_DATA_BUFFER_SIZE)
+		{
+			Cmd.m_DeletePointer = false;
+			Cmd.m_pVertices = static_cast<GL_SVertex3D *>(AllocCommandBufferData(DataSize));
+			mem_copy(Cmd.m_pVertices, pVertices, DataSize);
+			AddCmd(Cmd, [&] {
+				Cmd.m_pVertices = static_cast<GL_SVertex3D *>(m_pCommandBuffer->AllocData(DataSize));
+				if(Cmd.m_pVertices == nullptr)
+					return false;
+				mem_copy(Cmd.m_pVertices, pVertices, DataSize);
+				return true;
+			});
+			Creation.Accepted();
+		}
+		else
+		{
+			GL_SVertex3D *pHeapVertices = static_cast<GL_SVertex3D *>(std::malloc(DataSize));
+			if(pHeapVertices == nullptr)
+				throw std::bad_alloc();
+			mem_copy(pHeapVertices, pVertices, DataSize);
+			CGraphicsUploadData<void> OwnedUpload(pHeapVertices);
+			Cmd.m_DeletePointer = true;
+			Cmd.m_pVertices = pHeapVertices;
+			AddCmd(Cmd);
+			Creation.Accepted();
+			OwnedUpload.release();
+		}
+	});
+}
+
+void CGraphics_Threaded::DeleteMesh3D(int MeshId)
+{
+	if(MeshId < 0 || !m_pCommandBuffer)
+		return;
+	if(!m_Meshes3D.IsLive(MeshId))
+		return;
+
+	CCommandBuffer::SCommand_DeleteMesh3D Cmd;
+	Cmd.m_MeshId = MeshId;
+	AddCmd(Cmd);
+	m_Meshes3D.Release(MeshId);
+}
+
+bool CGraphics_Threaded::Begin3D(const IGraphics::S3DView &View)
+{
+	if(!m_pCommandBuffer || !HasRender3D() || m_In3DPass)
+		return false;
+
+	if(m_NumVertices > 0)
+		FlushVertices();
+
+	const auto FillViewUniform = [&](CCommandBuffer::S3DViewUniformData &Dst) {
+		Dst.m_aViewProj = View.m_aViewProj;
+		Dst.m_CameraPos = View.m_CameraPos;
+		Dst.m_LightDir = View.m_LightDir;
+		Dst.m_LightColor = View.m_LightColor;
+		Dst.m_SkyColor = View.m_SkyColor;
+		Dst.m_GroundColor = View.m_GroundColor;
+		Dst.m_Exposure = View.m_Exposure;
+		Dst.m_PressScale = View.m_PressScale;
+		Dst.m_KeyBrightness = View.m_KeyBrightness;
+		Dst.m_HoverKey = View.m_HoverKey;
+		Dst.m_SelectedKey = View.m_SelectedKey;
+		Dst.m_AtlasTexture = IsTextureHandleAllocated(View.m_AtlasTexture) ? View.m_AtlasTexture.Id() : -1;
+		Dst.m_KeyCount = std::clamp(View.m_KeyCount, 0, IGraphics::S3DView::MAX_KEYS);
+		Dst.m_aKeyPress = View.m_aKeyPress;
+		Dst.m_aKeyColor = View.m_aKeyColor;
+	};
+
+	auto *pViewData = static_cast<CCommandBuffer::S3DViewUniformData *>(AllocCommandBufferData(sizeof(CCommandBuffer::S3DViewUniformData)));
+	FillViewUniform(*pViewData);
+	CCommandBuffer::SCommand_Begin3D Cmd;
+	Cmd.m_State = m_State;
+	Cmd.m_pView = pViewData;
+	AddCmd(Cmd, [&] {
+		Cmd.m_pView = static_cast<CCommandBuffer::S3DViewUniformData *>(m_pCommandBuffer->AllocData(sizeof(CCommandBuffer::S3DViewUniformData)));
+		if(Cmd.m_pView == nullptr)
+			return false;
+		FillViewUniform(*Cmd.m_pView);
+		return true;
+	});
+
+	m_In3DPass = true;
+	return true;
+}
+
+void CGraphics_Threaded::DrawMesh3D(int MeshId, const IGraphics::S3DMeshDrawOptions &Options)
+{
+	if(!m_pCommandBuffer || !m_In3DPass || !m_Meshes3D.IsLive(MeshId))
+		return;
+
+	CCommandBuffer::SCommand_DrawMesh3D Cmd;
+	Cmd.m_MeshId = MeshId;
+	Cmd.m_Options = Options;
+	AddCmd(Cmd);
+	m_pCommandBuffer->AddRenderCalls(1);
+}
+
+void CGraphics_Threaded::End3D()
+{
+	if(!m_In3DPass || !m_pCommandBuffer)
+	{
+		m_In3DPass = false;
+		return;
+	}
+
+	CCommandBuffer::SCommand_End3D Cmd;
+	Cmd.m_State = m_State;
+	AddCmd(Cmd);
+	m_In3DPass = false;
+}
+
 bool CGraphics_Threaded::IsQuadContainerIndexValid(int ContainerIndex) const
 {
 	return ContainerIndex >= 0 && (size_t)ContainerIndex < m_vQuadContainers.size() &&
@@ -3853,6 +3995,24 @@ void CGraphics_Threaded::FlushPendingBufferObjectDeletes()
 	}
 }
 
+void CGraphics_Threaded::FlushPendingMesh3DDeletes()
+{
+	try
+	{
+		m_Meshes3D.FlushPending([&](int MeshId) {
+			CCommandBuffer::SCommand_DeleteMesh3D Cmd;
+			Cmd.m_MeshId = MeshId;
+			AddCmd(Cmd);
+		});
+	}
+	catch(const std::bad_alloc &)
+	{
+	}
+	catch(const std::length_error &)
+	{
+	}
+}
+
 int CGraphics_Threaded::CreateBufferContainer(SBufferContainerInfo *pContainerInfo)
 {
 	return m_BufferContainers.Create(pContainerInfo->m_VertBufferBindingIndex, [&](int Index) {
@@ -4363,6 +4523,8 @@ int CGraphics_Threaded::Init()
 	m_vQuadContainers.clear();
 	m_FirstFreeQuadContainer = -1;
 	m_BufferObjects.Clear();
+	m_Meshes3D.Clear();
+	m_In3DPass = false;
 	m_BufferContainers.Clear();
 
 	try
@@ -4429,7 +4591,12 @@ void CGraphics_Threaded::Shutdown()
 	if(m_pBackend == nullptr)
 		return;
 	if(m_pCommandBuffer != nullptr)
+	{
+		if(m_In3DPass)
+			End3D();
 		FlushPendingBufferObjectDeletes();
+		FlushPendingMesh3DDeletes();
+	}
 
 	// 游戏与文本模块在关闭时会追加资源销毁命令。先提交并等候，保证命令在 backend
 	// 仍然存活时执行，不能直接丢弃当前 command buffer。
@@ -4475,6 +4642,8 @@ void CGraphics_Threaded::Shutdown()
 	m_TextureSlots.Reset(0);
 	m_State.m_Texture = -1;
 	m_BufferObjects.Clear();
+	m_Meshes3D.Clear();
+	m_In3DPass = false;
 	m_BufferContainers.Clear();
 
 	// delete the command buffers
@@ -4993,11 +5162,14 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 
 void CGraphics_Threaded::Swap()
 {
+	if(m_In3DPass)
+		End3D();
 	// 回放菜单可以在渲染中停录。交换窗口前结束被放弃的离屏帧。
 	if(m_VideoFrameActive)
 		StopVideoFrame();
 
 	FlushPendingBufferObjectDeletes();
+	FlushPendingMesh3DDeletes();
 	if(m_pScreenshotCompletions)
 		m_pScreenshotCompletions->Flush();
 #if defined(CONF_PLATFORM_IOS)

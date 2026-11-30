@@ -61,10 +61,20 @@ bool CBinds::CBindsSpecial::OnInput(const IInput::CEvent &Event)
 		return false;
 
 	// only handle F and composed F binds
-	// do not handle F5 bind while menu is active
-	if(((Event.m_Key >= KEY_F1 && Event.m_Key <= KEY_F12) || (Event.m_Key >= KEY_F13 && Event.m_Key <= KEY_F24)) &&
-		(Event.m_Key != KEY_F5 || !GameClient()->m_Menus.IsActive()))
+	// do not handle F5 bind while menu is active; while standalone 3D Bind Studio is active,
+	// shield console/menu F-key binds (allow only explicit perf overlay toggles like cl_show_perf).
+	if((Event.m_Key >= KEY_F1 && Event.m_Key <= KEY_F12) || (Event.m_Key >= KEY_F13 && Event.m_Key <= KEY_F24))
 	{
+		if(Event.m_Key == KEY_F5 && GameClient()->m_Menus.IsActive())
+			return false;
+		if(GameClient()->m_Menus.BindEditorWorkspaceActive())
+		{
+			const int ModifierMask = m_pBinds->GetModifierMask(GameClient()->Input());
+			const char *pBound = m_pBinds->Get(Event.m_Key, ModifierMask);
+			const bool IsPerfBind = pBound != nullptr && (str_find_nocase(pBound, "cl_show_perf") != nullptr || str_find_nocase(pBound, "qm_perf") != nullptr);
+			if(!IsPerfBind)
+				return false;
+		}
 		return m_pBinds->OnInput(Event);
 	}
 

@@ -593,6 +593,7 @@ void CUi::EndGaussianBlurSuppression()
 void CUi::DestroyGaussianBlurTargets()
 {
 	m_GaussianBlurPrepared = false;
+	m_GaussianBlurSourceTarget.Invalidate();
 	if(m_pGraphics == nullptr)
 		return;
 	Graphics()->DestroyRenderTarget(&m_GaussianBlurSource);
@@ -606,9 +607,92 @@ void CUi::DestroyGaussianBlurTargets()
 	m_GaussianBlurMode = -1;
 }
 
+bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
+{
+	const uint64_t PerfFrame = Client()->PerfFrame();
+	if(!g_Config.m_QmGaussianBlur || m_GaussianBlurSuppressionDepth > 0 || !SourceTarget.IsValid())
+		return false;
+	if(m_pGraphics == nullptr || !Graphics()->IsRenderTargetGaussianBlurSupported())
+		return false;
+	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.Id() == SourceTarget.Id())
+		return true;
+	if(m_GaussianBlurFailedFrame == PerfFrame)
+		return false;
+
+	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
+	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
+	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, 2);
+	if(BlurWidth <= 0 || BlurHeight <= 0)
+		return false;
+	const bool DualKawase = BlurMode == static_cast<int>(IGraphics::EBlurMode::DUAL);
+	const int TemporaryCount = DualKawase ? IGraphics::DUAL_KAWASE_PYRAMID_LEVELS : 1;
+	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
+	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight || BlurMode != m_GaussianBlurMode || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
+	{
+		DestroyGaussianBlurTargets();
+		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
+		for(int Level = 0; Level < TemporaryCount; ++Level)
+		{
+			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
+			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
+			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
+		}
+		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
+		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
+		if(!m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
+		{
+			DestroyGaussianBlurTargets();
+			m_GaussianBlurFailedFrame = PerfFrame;
+			return false;
+		}
+		m_GaussianBlurWidth = BlurWidth;
+		m_GaussianBlurHeight = BlurHeight;
+		m_GaussianBlurMode = BlurMode;
+	}
+
+	FlushQuadBatch();
+	Graphics()->FlushVertices();
+	// 视口目标已经在离屏渲染完成，直接降采样到模糊源；不读交换链，
+	// 否则拿到的会是「上一帧的交换链内容」或还没画玻璃面板之前的世界画面。
+	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+	if(!Graphics()->BeginRenderTarget(m_GaussianBlurSource, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
+	{
+		m_GaussianBlurFailedFrame = PerfFrame;
+		m_GaussianBlurPrepared = false;
+		return false;
+	}
+	Graphics()->MapScreen(0.0f, 0.0f, (float)BlurWidth, (float)BlurHeight);
+	IGraphics::SRenderTargetDrawParams DownsampleParams;
+	DownsampleParams.m_W = (float)BlurWidth;
+	DownsampleParams.m_H = (float)BlurHeight;
+	Graphics()->DrawRenderTarget(SourceTarget, DownsampleParams);
+	Graphics()->EndRenderTarget();
+	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
+
+	IGraphics::SGaussianBlurParams BlurParams;
+	BlurParams.m_Radius = 4;
+	BlurParams.m_Sigma = 2.0f;
+	BlurParams.m_Mode = static_cast<IGraphics::EBlurMode>(BlurMode);
+	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
+	{
+		m_GaussianBlurFailedFrame = PerfFrame;
+		m_GaussianBlurPrepared = false;
+		return false;
+	}
+	m_GaussianBlurPreparedFrame = PerfFrame;
+	m_GaussianBlurPrepared = true;
+	m_GaussianBlurSourceTarget = SourceTarget;
+	return true;
+}
+
 bool CUi::PrepareGaussianBlur()
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
+	// 本帧已经由显式来源（3D 工作区视口）备好模糊：玻璃面板直接复用，
+	// 不能再去降采样背景层，否则面板会模糊到视口以外的内容。
+	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
+		return true;
 	if(m_BackgroundBlurFrame == PerfFrame)
 		return g_Config.m_QmGaussianBlur != 0 && m_GaussianBlurPrepared;
 	if(!g_Config.m_QmGaussianBlur)
@@ -2495,6 +2579,9 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	const float VSpacing = 2.0f;
 	const float EditBoxRounding = ui_token::radius::BASE;
 	const CUIRect *pHitRect = RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect;
+	// 左右内边距归调用方：UiForms::InputField 传进来的已是 ShellRect 内退过
+	// control::PadX 的内容框，这里再加一层就是双重留白。需要留白的调用点
+	// （例如就地编辑标题）自己在外面缩一次矩形。
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
 	if(MeasurementOnly())
@@ -2630,7 +2717,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
 
-	constexpr float VSpacing = 2.0f;
+	// 上下内边距由 ui_token::cfg_editor::EDITBOX_V_SPACING 统一给：行号槽与
+	// 当前行高亮要叠加同一个值才能和正文逐行对齐，所以不能在这里各写一份 2.0f。
+	const float VSpacing = ui_token::cfg_editor::EDITBOX_V_SPACING;
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
 	const float LineWidth = Textbox.w;
@@ -2644,7 +2733,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 		if(RenderOptions.m_DrawBackground)
 			DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), ui_token::radius::TIGHT);
 		ClipEnable(pRect);
-		pLineInput->Render(&Textbox, FontSize, TextAlign, false, LineWidth, LineSpacing, {}, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+		pLineInput->Render(&Textbox, FontSize, TextAlign, false, LineWidth, LineSpacing,
+			RenderOptions.m_pColorSplits != nullptr ? *RenderOptions.m_pColorSplits : std::vector<STextColorSplit>{},
+			PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
 		ClipDisable();
 		return false;
 	}
@@ -2721,7 +2812,9 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	float ScrollOffsetY = pLineInput->GetScrollOffsetY();
 	float ScrollOffsetYChange = pLineInput->GetScrollOffsetYChange();
 	ClipEnable(pRect);
-	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, TextAlign, Changed || CursorChanged, LineWidth, LineSpacing, {}, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, TextAlign, Changed || CursorChanged, LineWidth, LineSpacing,
+		RenderOptions.m_pColorSplits != nullptr ? *RenderOptions.m_pColorSplits : std::vector<STextColorSplit>{},
+		PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
 	ClipDisable();
 
 	// 滚动到光标：沿用单行输入「本帧定位、平滑逼近」的做法。只有光标真的离开

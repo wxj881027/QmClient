@@ -611,3 +611,23 @@ TEST(QmClientReleaseInfo, OptionalNotesRejectNonStringValuesInInformationAndInst
 		EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError)));
 	}
 }
+
+TEST(QmClientReleaseInfo, Arm64ReleaseUsesArchSuffixedSetupAssets)
+{
+	// ARM64 只发布安装器通道，附件名带架构后缀；x64 客户端不应把这些附件当成自己的包。
+	const char *pJson =
+		"{\"tag_name\":\"v3.4-preview.200\",\"draft\":false,\"prerelease\":true,\"body\":\"\",\"assets\":["
+		"{\"name\":\"QmClient-Setup-arm64.exe\",\"browser_download_url\":\"https://github.com/wxj881027/QmClient/releases/download/v3.4-preview.200/QmClient-Setup-arm64.exe\"},"
+		"{\"name\":\"QmClient-Setup-arm64.exe.sig\",\"browser_download_url\":\"https://github.com/wxj881027/QmClient/releases/download/v3.4-preview.200/QmClient-Setup-arm64.exe.sig\"},"
+		"{\"name\":\"QmClient-windows-setup-arm64-update.json\",\"browser_download_url\":\"https://github.com/wxj881027/QmClient/releases/download/v3.4-preview.200/QmClient-windows-setup-arm64-update.json\"},"
+		"{\"name\":\"QmClient-windows-setup-arm64-update.json.sig\",\"browser_download_url\":\"https://github.com/wxj881027/QmClient/releases/download/v3.4-preview.200/QmClient-windows-setup-arm64-update.json.sig\"}"
+		"]}";
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	ASSERT_TRUE(ParseQmClientReleaseInfo(pJson, str_length(pJson), "3.4-preview.100", Release, aError, sizeof(aError), true, false, true)) << aError;
+	EXPECT_TRUE(Release.HasSetup());
+	// ARM64 没有 7z/ZIP 附件，可用性只由 Setup 通道决定。
+	EXPECT_FALSE(Release.m_PackageAvailable);
+	EXPECT_TRUE(CanDownloadQmClientRelease(Release, false, false, true));
+	EXPECT_FALSE(CanDownloadQmClientRelease(Release, false, false, false));
+}

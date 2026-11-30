@@ -45,7 +45,7 @@ def find_iscc() -> str:
 	raise ValueError("Inno Setup ISCC is required to build the installation engine")
 
 
-def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, jobs: int = 6) -> Path:
+def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, jobs: int = 6, output_name: str = "QmClient-Setup.exe") -> Path:
 	numeric = numeric_version(version)
 	identity = setup_identity(app_id)
 	if jobs < 1:
@@ -86,8 +86,8 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	if not native.is_file() or native.stat().st_size == 0:
 		raise RuntimeError("Native build did not produce QmClient-Setup.exe")
 	output.mkdir(parents=True, exist_ok=True)
-	final = output / "QmClient-Setup.exe"
-	staged = output / "QmClient-Setup.exe.publishing"
+	final = output / output_name
+	staged = output / (output_name + ".publishing")
 	shutil.copyfile(native, staged)
 	staged.replace(final)
 	return final
@@ -103,8 +103,15 @@ def main() -> int:
 	parser.add_argument("--iscc")
 	parser.add_argument("--app-id", help="isolated UUID for development installation tests")
 	parser.add_argument("--jobs", type=int, default=6)
+	parser.add_argument(
+		"--output-name",
+		default="QmClient-Setup.exe",
+		help="final installer file name; ARM64 builds use QmClient-Setup-arm64.exe",
+	)
 	args = parser.parse_args()
-	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, jobs=args.jobs))
+	if not re.fullmatch(r"QmClient-Setup(?:-arm64)?\.exe", args.output_name):
+		raise SystemExit("output name must be QmClient-Setup.exe or QmClient-Setup-arm64.exe")
+	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, jobs=args.jobs, output_name=args.output_name))
 	return 0
 
 

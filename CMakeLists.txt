@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16...3.27.4)
+﻿cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -2293,6 +2293,8 @@ set(EXPECTED_DATA
   shader/pipeline.vert
   shader/prim.frag
   shader/prim.vert
+  shader/prim3d_lit.frag
+  shader/prim3d_lit.vert
   shader/primex.frag
   shader/primex.vert
   shader/quad.frag
@@ -2317,6 +2319,8 @@ set(EXPECTED_DATA
   shader/vulkan/prim.vert
   shader/vulkan/prim3d.frag
   shader/vulkan/prim3d.vert
+  shader/vulkan/prim3d_lit.frag
+  shader/vulkan/prim3d_lit.vert
   shader/vulkan/primex.frag
   shader/vulkan/primex.vert
   shader/vulkan/quad.frag
@@ -3450,6 +3454,8 @@ if(CLIENT)
     QmUi/UiFormLogic.h
     QmUi/UiForms.cpp
     QmUi/UiForms.h
+    QmUi/UiInlineEdit.cpp
+    QmUi/UiInlineEdit.h
     QmUi/UiTextCaret.cpp
     QmUi/UiTextCaret.h
     QmUi/QmIconSwap.cpp
@@ -3734,11 +3740,27 @@ if(CLIENT)
     components/qmclient/bind_mouse_diagram.h
     components/qmclient/bind_overview.h
     components/qmclient/bind_settings.cpp
+    components/qmclient/keyboard3d/atlas.cpp
+    components/qmclient/keyboard3d/atlas.h
+    components/qmclient/keyboard3d/lighting.cpp
+    components/qmclient/keyboard3d/lighting.h
+    components/qmclient/keyboard3d/math3d.h
+    components/qmclient/keyboard3d/model.cpp
+    components/qmclient/keyboard3d/model.h
+    components/qmclient/keyboard3d/mouse_mesh.cpp
+    components/qmclient/keyboard3d/mouse_mesh.h
+    components/qmclient/keyboard3d/renderer.cpp
+    components/qmclient/keyboard3d/renderer.h
+    components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
     components/qmclient/bind_workshop_ui.cpp
     components/qmclient/bind_workshop_layout.cpp
     components/qmclient/browser_friend_actions.h
+    components/qmclient/cfg_editor_ui.cpp
+    components/qmclient/cfg_text_editor.cpp
+    components/qmclient/cfg_text_editor.h
+    components/qmclient/browser_status_layout.h
     components/qmclient/browser_map_preview.h
     components/qmclient/browser_map_preview_loader.h
     components/qmclient/browser_score.h
@@ -5171,6 +5193,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_media_cover_spin_test.cpp
     src/test/unit/qmclient/ui/qm_media_session_pick_test.cpp
     src/test/unit/qmclient/ui/qm_button_surface_radius_test.cpp
+    src/test/unit/qmclient/ui/qm_dropdown_trigger_layout_test.cpp
     src/test/contract/qmclient/client/qm_afk_presentation_contract_test.cpp
     src/test/unit/qmclient/client/qm_blank_asset_fallback_test.cpp
     src/test/unit/qmclient/client/qm_spectator_selector_layout_test.cpp
@@ -5303,6 +5326,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/music/qm_music_hook_protocol_test.cpp
     src/test/contract/qmclient/ui/qm_ui_presentation_contract_test.cpp
     src/test/unit/qmclient/ui/QmUiTokensTest.cpp
+    src/test/unit/qmclient/ui/qm_bind_studio_layout_test.cpp
     src/test/unit/qmclient/ui/qm_progress_ring_test.cpp
     src/test/unit/qmclient/ui/qm_ime_candidate_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ime_render_state_test.cpp
@@ -5610,9 +5634,15 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_editor_console_test.cpp
     src/test/unit/qmclient/client/qm_bind_editor_test.cpp
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_mesh_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_shape_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
+    src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp
+    src/test/unit/qmclient/client/qm_cfg_row_metrics_test.cpp
     src/test/integration/qmclient/client/qm_bind_workshop_cfg_file_test.cpp
     src/test/unit/qmclient/client/qm_background_particles_test.cpp
     src/test/unit/qmclient/client/qm_outline_neighbors_test.cpp
@@ -6505,6 +6535,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
+    src/game/client/components/qmclient/cfg_text_editor.cpp
+    src/game/client/components/qmclient/keyboard3d/atlas.cpp
+    src/game/client/components/qmclient/keyboard3d/lighting.cpp
+    src/game/client/components/qmclient/keyboard3d/model.cpp
+    src/game/client/components/qmclient/keyboard3d/mouse_mesh.cpp
     src/game/client/components/qmclient/wheel_presets.cpp
     src/game/client/components/qmclient/settings_resource_preview.cpp
     src/game/client/components/qmclient/tee_hue_cycle.cpp
@@ -7100,6 +7135,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/UiButtons.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp
+      src/game/client/QmUi/UiInlineEdit.cpp
       src/game/client/QmUi/QmIconSwap.cpp
       src/game/client/QmUi/UiFormLogic.cpp
       src/game/client/QmUi/QmAnim.cpp
@@ -7474,7 +7510,6 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_benchmark_main.cpp
     src/test/benchmark/qm_online_replay_benchmark.cpp
     src/test/benchmark/qm_route_render_cache_benchmark.cpp
-    src/test/benchmark/qm_bind_blueprint_benchmark.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_editor.cpp
     src/test/benchmark/qm_str_benchmark.cpp

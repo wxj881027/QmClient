@@ -28,6 +28,12 @@ ERunCommandReturnTypes CCommandProcessorFragment_Null::RunCommand(const CCommand
 	case CCommandBuffer::CMD_SWAP:
 		Cmd_Swap(static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand));
 		break;
+	case CCommandBuffer::CMD_CREATE_MESH_3D:
+	{
+		const auto *pCommand = static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pBaseCommand);
+		TakeGraphicsUpload(pCommand->m_pVertices, pCommand->m_DeletePointer);
+		break;
+	}
 	}
 	return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_HANDLED;
 }
@@ -46,7 +52,9 @@ bool CCommandProcessorFragment_Null::Cmd_Init(const SCommand_Init *pCommand)
 	pCommand->m_pCapabilities->m_2DArrayTexturesAsExtension = false;
 	pCommand->m_pCapabilities->m_ShaderSupport = false;
 	pCommand->m_pCapabilities->m_RenderTargets = false;
+	pCommand->m_pCapabilities->m_RenderTargetDepth = false;
 	pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = false;
+	pCommand->m_pCapabilities->m_Render3D = false;
 	pCommand->m_pCapabilities->m_BackbufferCapture = false;
 	pCommand->m_pCapabilities->m_RenderTargetExternalPassRequiresSingleSample = false;
 

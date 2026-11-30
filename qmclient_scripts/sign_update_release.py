@@ -291,26 +291,29 @@ def sign_release(
 	)
 
 
-def sign_setup_release(*, setup: Path, version: str, private_key_base64: str, output_dir: Path, expected_public_key: bytes = EXPECTED_PUBLIC_KEY) -> None:
+def sign_setup_release(*, setup: Path, version: str, private_key_base64: str, output_dir: Path, expected_public_key: bytes = EXPECTED_PUBLIC_KEY, arm64: bool = False) -> None:
 	setup = setup.resolve(strict=True)
 	size = setup.stat().st_size
-	if setup.name != "QmClient-Setup.exe" or not 0 < size <= MAX_PACKAGE_SIZE:
-		raise ValueError("invalid Setup executable name or size")
+	expected_name = "QmClient-Setup-arm64.exe" if arm64 else "QmClient-Setup.exe"
+	manifest_name = "QmClient-windows-setup-arm64-update.json" if arm64 else "QmClient-windows-setup-update.json"
+	if setup.name != expected_name or not 0 < size <= MAX_PACKAGE_SIZE:
+		raise ValueError(f"invalid Setup executable name or size: {setup.name}")
 	with setup.open("rb") as source:
 		digest = _hash_stream(source)
 	manifest = {"schema": 1, "version": _normalize_version(version), "package": {"name": setup.name, "size": size, "sha256": digest}, "files": []}
 	content = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 	key = _load_private_key(private_key_base64, expected_public_key)
 	output_dir.mkdir(parents=True, exist_ok=True)
-	(output_dir / "QmClient-windows-setup-update.json").write_bytes(content)
-	(output_dir / "QmClient-windows-setup-update.json.sig").write_bytes(key.sign(content))
-	(output_dir / "QmClient-Setup.exe.sig").write_bytes(key.sign(PACKAGE_SIGNATURE_CONTEXT + bytes.fromhex(digest)))
+	(output_dir / manifest_name).write_bytes(content)
+	(output_dir / (manifest_name + ".sig")).write_bytes(key.sign(content))
+	(output_dir / (setup.name + ".sig")).write_bytes(key.sign(PACKAGE_SIGNATURE_CONTEXT + bytes.fromhex(digest)))
 
 
 def main() -> int:
 	parser = argparse.ArgumentParser(description="Create and Ed25519-sign the QmClient Windows update manifest")
 	parser.add_argument("--package", type=Path, required=True)
 	parser.add_argument("--setup", type=Path)
+	parser.add_argument("--setup-arm64", type=Path)
 	parser.add_argument("--sevenzip-package", type=Path)
 	parser.add_argument("--version", required=True)
 	key_group = parser.add_mutually_exclusive_group(required=True)
@@ -334,6 +337,8 @@ def main() -> int:
 		sign_sevenzip_release(package=args.package, sevenzip_package=args.sevenzip_package, version=args.version, private_key_base64=private_key, output_dir=args.output_dir)
 	if args.setup is not None:
 		sign_setup_release(setup=args.setup, version=args.version, private_key_base64=private_key, output_dir=args.output_dir)
+	if args.setup_arm64 is not None:
+		sign_setup_release(setup=args.setup_arm64, version=args.version, private_key_base64=private_key, output_dir=args.output_dir, arm64=True)
 	return 0
 
 

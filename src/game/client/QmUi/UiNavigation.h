@@ -187,6 +187,8 @@ namespace ui_widget
 		const char *m_pTrailingText = nullptr;
 		bool m_Selected = false;
 		bool m_Disabled = false;
+		// 树形列表的层级缩进：每一层缩进「行高的一半」，不要调用点各自写像素。
+		int m_Depth = 0;
 	};
 
 	// Row entry for lists. Hover state cross-fades a background tint; the

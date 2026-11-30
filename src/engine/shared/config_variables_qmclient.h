@@ -185,6 +185,8 @@ MACRO_CONFIG_INT(QmScreenshotWatermarkMap, qm_screenshot_watermark_map, 1, 0, 1,
 MACRO_CONFIG_INT(QmScreenshotWatermarkPosition, qm_screenshot_watermark_position, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Screenshot watermark position: 0=bottom-left, 1=bottom-right, 2=top-left, 3=top-right")
 MACRO_CONFIG_STR(QmScreenshotWatermarkText, qm_screenshot_watermark_text, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Screenshot watermark custom text")
 MACRO_CONFIG_STR(QmUpdateRecentSource, qm_update_recent_source, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Last verified approved update source")
+// 更新通道：-1 跟随安装包（预览包默认预览版），0 正式版，1 预览版。
+MACRO_CONFIG_INT(QmUpdatePreviewChannel, qm_update_preview_channel, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update channel: -1 follow the installed build, 0 stable, 1 preview")
 MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto enable/disable IME on text focus")
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")
@@ -1091,3 +1093,15 @@ MACRO_CONFIG_INT(QmUiCapsuleStyle, qm_ui_capsule_style, 0, 0, 2, CFGFLAG_CLIENT 
 // 和卡片的圆角不是同一类形状，共用一个滑杆两边都调不准。
 // 100% = 原生 iOS 胶囊实测的肩部（直边提前 0.4154 R 起弯），0% = 正半圆端帽。
 MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)")
+
+// 3D Bind 工作室持久化外观与灯效配置（配列/材质/影棚灯光/机位预设/字符模式/RGB 分区）
+MACRO_CONFIG_INT(QmBindStudioModel, qm_bind_studio_model, 1, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keyboard layout preset")
+MACRO_CONFIG_INT(QmBindStudioFinish, qm_bind_studio_finish, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio material finish preset")
+MACRO_CONFIG_INT(QmBindStudioLighting, qm_bind_studio_lighting, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio lighting preset")
+MACRO_CONFIG_INT(QmBindStudioCamera, qm_bind_studio_camera, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio camera preset")
+MACRO_CONFIG_INT(QmBindStudioMouseMold, qm_bind_studio_mouse_mold, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse mold preset")
+MACRO_CONFIG_INT(QmBindStudioMouseFinish, qm_bind_studio_mouse_finish, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse colour preset (0 = follow keyboard)")
+MACRO_CONFIG_INT(QmBindStudioLegend, qm_bind_studio_legend, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keycap legend mode")
+MACRO_CONFIG_INT(QmBindStudioBacklight, qm_bind_studio_rgb, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable RGB backlighting in 3D Bind Studio")
+MACRO_CONFIG_INT(QmBindStudioRgbPreset, qm_bind_studio_rgb_preset, 0, -1, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio RGB lighting preset (-1 = custom)")
+MACRO_CONFIG_STR(QmBindStudioRgbZones, qm_bind_studio_rgb_zones, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom zone RGB profile for 3D Bind Studio")

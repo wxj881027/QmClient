@@ -1997,4 +1997,131 @@ namespace ui_token::list
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
 
+// 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
+// 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
+namespace ui_token::bind_studio
+{
+	// 紧凑工作室字阶（面向 ~600 虚拟屏高：显著小于设置页的 12/14/16 档）。
+	inline constexpr float FONT_TITLE = 10.0f;
+	inline constexpr float FONT_BODY = 9.0f;
+	inline constexpr float FONT_SMALL = 8.0f;
+	inline constexpr float FONT_MICRO = 7.0f;
+
+	// 画布边缘留白、悬浮岛内边距与芯片间距。
+	inline constexpr float EDGE_MARGIN = 8.0f;
+	inline constexpr float ISLAND_GAP = 6.0f;
+	inline constexpr float ISLAND_PADDING = 4.0f;
+	inline constexpr float DRAWER_PADDING = 8.0f;
+	inline constexpr float CHIP_GAP = 3.0f;
+	inline constexpr float ROW_GAP = 3.5f;
+
+	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
+	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
+	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 270.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 620.0f;
+	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 52.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 330.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 690.0f;
+
+	// 右侧悬停抽屉与折叠边缘窄条。
+	inline constexpr float DRAWER_WIDTH = 272.0f;
+	inline constexpr float DRAWER_MAX_WIDTH = 308.0f;
+	inline constexpr float DRAWER_WIDTH_RATIO = 0.25f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 24.0f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_HEIGHT = 96.0f;
+	inline constexpr float DRAWER_TAB_HEIGHT = 20.0f;
+
+	// 抽屉内部微控件高度与圆角。
+	inline constexpr float ROW_HEIGHT = 17.0f;
+	inline constexpr float BUTTON_HEIGHT = 18.0f;
+	inline constexpr float BADGE_HEIGHT = 13.0f;
+	inline constexpr float SWATCH_SIZE = 13.0f;
+	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
+
+	// 悬浮唤醒触发带宽度（靠近顶/底/右侧边缘即展开）。
+	inline constexpr float HOVER_ZONE_TOP = 38.0f;
+	inline constexpr float HOVER_ZONE_BOTTOM = 38.0f;
+	inline constexpr float HOVER_ZONE_RIGHT = 38.0f;
+
+	// 胶囊与圆角卡片统一引用全局 radius::PILL / radius::CARD，表面底色遵循 ResolveConfiguredInterfaceSurface。
+	inline constexpr float RADIUS_PILL = radius::PILL;
+	inline constexpr float RADIUS_CARD = radius::CARD;
+	inline constexpr float BORDER_WIDTH = 1.0f;
+	inline constexpr float INLINE_HINT_ALPHA = 0.62f;
+
+	inline constexpr float SURFACE_ALPHA_COLLAPSED = 0.86f;
+	inline constexpr float SURFACE_ALPHA_EXPANDED = 0.94f;
+	inline constexpr float SURFACE_ALPHA_DRAWER = 0.92f;
+	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
+	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
+	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
+	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
+
+	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
+	inline constexpr SUiSpringConfig ISLAND_SPRING{1.0f, 520.0f, 40.0f, 0.005f, 0.02f};
+	inline constexpr SUiSpringConfig DRAWER_SPRING{1.0f, 460.0f, 38.0f, 0.005f, 0.02f};
+} // namespace ui_token::bind_studio
+
+// CFG 文本编辑器（3D Bind 工作室内的文稿工作区）：
+// 只放「尺寸」——字号、行高、行号槽与工具条高度。颜色一律取当前界面主题
+// （ResolveConfiguredInterfaceSurface / ResolveConfiguredAccentColor / SUiTheme），
+// 编辑器不得自带一套硬编码深色皮肤。
+namespace ui_token::cfg_editor
+{
+	// 代码正文与行号共用同一档字号；行距按字号倍数给，保证行号与正文逐行对齐。
+	inline constexpr float FONT_CODE = 10.0f;
+	inline constexpr float FONT_UI = 9.0f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+	// 行号槽宽度按「4 位数字 + 两侧内边距」给，超出时按实测宽度收。
+	inline constexpr float GUTTER_MIN_WIDTH = 28.0f;
+	inline constexpr float GUTTER_PADDING = 6.0f;
+	// 正文内边距、顶部工具条与底部状态栏高度。
+	inline constexpr float CODE_PADDING_X = 8.0f;
+	inline constexpr float CODE_PADDING_Y = 6.0f;
+	// 正文首行的上内边距。必须明显大于圆角半径，否则第一行字会贴着编辑区
+	// 顶部的圆角起排（实机反馈「最上边一行的边距呢」）。
+	inline constexpr float CODE_TOP_INSET = 12.0f;
+	// 单行输入的左右内边距。DoEditBox 自身只做 VMargin，不含水平留白；
+	// 不给这一档，第一个字符会直接贴在胶囊边框上（实机反馈「输入框左侧边距呢」）。
+	inline constexpr float INPUT_TEXT_PADDING_X = 9.0f;
+	inline constexpr float TOOLBAR_HEIGHT = 26.0f;
+	inline constexpr float STATUS_HEIGHT = 18.0f;
+	inline constexpr float TOOLBAR_GAP = 5.0f;
+	inline constexpr float TOOLBAR_BUTTON_WIDTH = 76.0f;
+	// 左侧 cfg 文件栏：与工作室抽屉同一档宽度语义，窄窗口按比例收。
+	// 宽度要够放下「两级缩进 + 文件图标 + 文件名 + 两个行内动作」：上一版 168
+	// 在选中行会让出两格动作位，文件名被压成「...」（实机反馈「左边显示不出来」）。
+	inline constexpr float FILE_RAIL_WIDTH = 208.0f;
+	inline constexpr float FILE_RAIL_RATIO = 0.26f;
+	inline constexpr float FILE_ROW_HEIGHT = 20.0f;
+	// 补全浮层：最多几行、每行高度与宽度上限。
+	inline constexpr int MAX_COMPLETION_ROWS = 8;
+	inline constexpr float COMPLETION_ROW_HEIGHT = 16.0f;
+	inline constexpr float COMPLETION_MAX_WIDTH = 260.0f;
+	// 右侧 exec 引用栏：列出正文里 exec 到的其它 cfg（嵌套关系），点击直接打开。
+	inline constexpr float EXEC_RAIL_WIDTH = 152.0f;
+	inline constexpr float EXEC_RAIL_RATIO = 0.22f;
+	inline constexpr float EXEC_ROW_HEIGHT = 18.0f;
+	// 当前行高亮与语法着色的透明度档（叠在主题表面上，不定义颜色）。
+	inline constexpr float CURRENT_LINE_ALPHA = 0.06f;
+	inline constexpr float GUTTER_ALPHA = 0.55f;
+	// 注释与字符串的字面压暗：注释最淡，字符串保留可读强度。
+	inline constexpr float COMMENT_ALPHA = 0.58f;
+	inline constexpr float STRING_ALPHA = 0.92f;
+	// DoEditBoxMultiLine 内部给正文加的上下内边距。行号槽与当前行高亮必须
+	// 叠加同一值，否则行号和正文整体错开一行的高度（上一版就是这样错位的）。
+	inline constexpr float EDITBOX_V_SPACING = 2.0f;
+	// 面板内容四周的内边距：内容贴到圆角上会读成「没有边距」（实机反馈
+	// 「最上边一行的边距呢」）。工具条、三栏与状态栏都从这一圈之内起排。
+	inline constexpr float PANEL_PADDING = 12.0f;
+	// 文件树的箭头列宽：文件行让出这一列后，文件图标才会与父目录图标对齐，
+	// 否则整棵树看起来是平的（实机反馈「都没有缩进呢」）。
+	inline constexpr float TREE_CHEVRON_WIDTH = 16.0f;
+	// 树行胶囊的左右内边距：图标与文件名不能贴着胶囊边缘起排。
+	inline constexpr float TREE_ROW_PADDING = 6.0f;
+	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
+	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
+} // namespace ui_token::cfg_editor
+
 #endif

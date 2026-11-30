@@ -17,6 +17,9 @@ namespace opengl_render_target
 		TWGLuint m_MultisampleFramebuffer = 0;
 		TWGLuint m_MultisampleRenderbuffer = 0;
 		int m_SampleCount = 1;
+		TWGLuint m_DepthRenderbuffer = 0;
+		TWGLuint m_MultisampleDepthRenderbuffer = 0;
+		bool m_HasDepth = false;
 	};
 
 	struct SBindings
@@ -35,6 +38,12 @@ namespace opengl_render_target
 		virtual SBindings GetBindings() noexcept = 0;
 		virtual TWGLuint CreateTexture(int Width, int Height) noexcept = 0;
 		virtual TWGLuint CreateFramebuffer(TWGLuint Texture) noexcept = 0;
+		virtual TWGLuint CreateDepthRenderbuffer(int Width, int Height) noexcept
+		{
+			(void)Width;
+			(void)Height;
+			return 0;
+		}
 		virtual bool IsFramebufferComplete() noexcept = 0;
 		virtual bool CreateMultisample(STarget &Target, int Samples) noexcept = 0;
 		virtual void DeleteRenderbuffer(TWGLuint Renderbuffer) noexcept = 0;
@@ -44,7 +53,7 @@ namespace opengl_render_target
 	};
 
 	template<typename TAllocator>
-	bool Create(std::vector<STarget, TAllocator> &vTargets, int Id, int Width, int Height, IOperations &Operations, int Samples = 1) noexcept
+	bool Create(std::vector<STarget, TAllocator> &vTargets, int Id, int Width, int Height, IOperations &Operations, int Samples = 1, bool WithDepth = false) noexcept
 	{
 		if(Id < 0 || Width <= 0 || Height <= 0)
 			return false;
@@ -72,6 +81,8 @@ namespace opengl_render_target
 			Operations.RestoreBindings(Saved);
 			if(Candidate.m_Framebuffer != 0)
 				Operations.DeleteFramebuffer(Candidate.m_Framebuffer);
+			if(Candidate.m_DepthRenderbuffer != 0)
+				Operations.DeleteRenderbuffer(Candidate.m_DepthRenderbuffer);
 			if(Candidate.m_Texture != 0)
 				Operations.DeleteTexture(Candidate.m_Texture);
 			// 新增项都是空的标量状态；失败只恢复 size，保留可复用容量。
@@ -83,11 +94,20 @@ namespace opengl_render_target
 		if(Candidate.m_Texture == 0)
 			return Fail();
 		Candidate.m_Framebuffer = Operations.CreateFramebuffer(Candidate.m_Texture);
-		if(Candidate.m_Framebuffer == 0 || !Operations.IsFramebufferComplete())
+		if(Candidate.m_Framebuffer == 0)
+			return Fail();
+		if(WithDepth)
+		{
+			Candidate.m_DepthRenderbuffer = Operations.CreateDepthRenderbuffer(Width, Height);
+			if(Candidate.m_DepthRenderbuffer == 0)
+				return Fail();
+		}
+		if(!Operations.IsFramebufferComplete())
 			return Fail();
 
 		Candidate.m_Width = Width;
 		Candidate.m_Height = Height;
+		Candidate.m_HasDepth = WithDepth;
 		// 多采样附件失败时保留已完成的单采样目标，沿主分支既有回退。
 		if(Samples > 1)
 		{
@@ -99,7 +119,9 @@ namespace opengl_render_target
 					Operations.DeleteFramebuffer(Candidate.m_MultisampleFramebuffer);
 				if(Candidate.m_MultisampleRenderbuffer != 0)
 					Operations.DeleteRenderbuffer(Candidate.m_MultisampleRenderbuffer);
-				Candidate.m_MultisampleFramebuffer = Candidate.m_MultisampleRenderbuffer = 0;
+				if(Candidate.m_MultisampleDepthRenderbuffer != 0)
+					Operations.DeleteRenderbuffer(Candidate.m_MultisampleDepthRenderbuffer);
+				Candidate.m_MultisampleFramebuffer = Candidate.m_MultisampleRenderbuffer = Candidate.m_MultisampleDepthRenderbuffer = 0;
 			}
 		}
 		SBindings Restored = Saved;
@@ -108,14 +130,22 @@ namespace opengl_render_target
 			Restored.m_Texture = Candidate.m_Texture;
 		if(Previous.m_MultisampleRenderbuffer != 0 && Saved.m_Renderbuffer == Previous.m_MultisampleRenderbuffer)
 			Restored.m_Renderbuffer = Candidate.m_MultisampleRenderbuffer;
+		if(Previous.m_DepthRenderbuffer != 0 && Saved.m_Renderbuffer == Previous.m_DepthRenderbuffer)
+			Restored.m_Renderbuffer = Candidate.m_DepthRenderbuffer;
+		if(Previous.m_MultisampleDepthRenderbuffer != 0 && Saved.m_Renderbuffer == Previous.m_MultisampleDepthRenderbuffer)
+			Restored.m_Renderbuffer = Candidate.m_MultisampleDepthRenderbuffer;
 		Operations.RestoreBindings(Restored);
 		vTargets[Index] = Candidate;
 		if(Previous.m_MultisampleFramebuffer != 0)
 			Operations.DeleteFramebuffer(Previous.m_MultisampleFramebuffer);
 		if(Previous.m_MultisampleRenderbuffer != 0)
 			Operations.DeleteRenderbuffer(Previous.m_MultisampleRenderbuffer);
+		if(Previous.m_MultisampleDepthRenderbuffer != 0)
+			Operations.DeleteRenderbuffer(Previous.m_MultisampleDepthRenderbuffer);
 		if(Previous.m_Framebuffer != 0)
 			Operations.DeleteFramebuffer(Previous.m_Framebuffer);
+		if(Previous.m_DepthRenderbuffer != 0)
+			Operations.DeleteRenderbuffer(Previous.m_DepthRenderbuffer);
 		if(Previous.m_Texture != 0)
 			Operations.DeleteTexture(Previous.m_Texture);
 		return true;

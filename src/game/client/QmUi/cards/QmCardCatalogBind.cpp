@@ -54,7 +54,6 @@ namespace
 		CMenus *m_pMenus = nullptr;
 		SPopupMenuId m_PopupId;
 		CButtonContainer m_PickerButton;
-		CButtonContainer m_DropdownButton;
 		CButtonContainer m_AddButton;
 		std::array<CButtonContainer, s_apCategoryLabels.size()> m_aCategoryButtons;
 		ECommandCategory m_Category = ECommandCategory::ALL;
@@ -269,10 +268,10 @@ CUi::EPopupMenuFunctionResult CMenus::PopupQmBindCommands(void *pContext, CUIRec
 	return CUi::POPUP_KEEP_OPEN;
 }
 
-void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly)
+void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
 {
 	SBindCommandEditorState &State = CommandEditorState();
-	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(Content.w);
+	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 	if(!ReadOnly && State.m_Slot != Slot)
 	{
@@ -284,29 +283,26 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 	bool OpenPicker = false;
 	if(Flow.Control("bind-command-selector", Metrics.m_LineHeight, Selector))
 	{
-		CUIRect SelectorLabel, Arrow;
-		Selector.VSplitRight(Metrics.m_LineHeight, &SelectorLabel, &Arrow);
-		const char *pSelection = State.m_SelectedLabel.empty() ? Localize("Add function") : Localize(State.m_SelectedLabel.c_str());
-		const unsigned SelectorFlags = BUTTONFLAG_LEFT | (Enabled ? BUTTONFLAG_CURRENT_HIT : BUTTONFLAG_NONE);
-		const bool Pick = DoButton_Menu(&State.m_PickerButton, "", Enabled ? 0 : -1, &SelectorLabel, SelectorFlags);
-		CUIRect SelectionText;
-		SelectorLabel.VMargin(4.0f, &SelectionText);
-		SLabelProperties SelectionProps;
-		SelectionProps.m_MaxWidth = SelectionText.w;
-		SelectionProps.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&SelectionText, pSelection, Metrics.m_BodySize, TEXTALIGN_ML, SelectionProps);
-		// 弹层展开时箭头翻到朝上：与选择器弹层同一拍（0.22s），点下去不会瞬间翻面。
-		IUiContext PickerIconCtx = SettingsUiContext("settings_bind_command_picker_icon");
-		ui_widget::SIconSwapBinding PickerIcon = ui_widget::ResolveIconSwapBinding(
-			PickerIconCtx, EQmIconSwapPair::CHEVRON,
-			EQmIcon::CHEVRON_DOWN, FontIcons::FONT_ICON_CHEVRON_DOWN,
-			EQmIcon::CHEVRON_UP, FontIcons::FONT_ICON_CHEVRON_UP,
-			Ui()->IsPopupOpen(&State.m_PopupId) ? 1.0f : 0.0f, str_quickhash("bind-command-picker-icon"), &State.m_DropdownButton, 0.22f);
-		ui_widget::SIconButtonIconDraw PickerIconDraw{&ui_widget::DrawIconSwapBinding, &PickerIcon};
-		const bool Drop = Ui()->DoButton_QmIcon(&State.m_DropdownButton, EQmIcon::COUNT, nullptr, Enabled ? 0 : -1, &Arrow, SelectorFlags, IGraphics::CORNER_ALL, true, std::nullopt, false, false, &PickerIconDraw);
+		const bool PickerOpen = Ui()->IsPopupOpen(&State.m_PopupId);
+		const char *pSelection = State.m_SelectedLabel.empty() ? nullptr : Localize(State.m_SelectedLabel.c_str());
+		// 「添加功能」是一枚下拉触发器：与下方「命令」输入框同一高度、同一层底色、
+		// 同一个胶囊圆角。旧版把它拆成「整条按钮 + 旁边独立圆箭头」，于是出现两种
+		// 底色、两个高度，箭头还比文字大一圈。
+		ui_widget::SDropdownTriggerOptions TriggerOptions;
+		TriggerOptions.m_Enabled = Enabled;
+		TriggerOptions.m_Open = PickerOpen;
+		TriggerOptions.m_pPlaceholder = Localize("Add function");
+		TriggerOptions.m_FontSize = Metrics.m_BodySize;
+		IUiContext TriggerCtx = SettingsUiContext("settings_bind_command_picker", Metrics.m_UiScale);
+		if(ReadOnly)
+		{
+			TriggerCtx.m_pAnim = nullptr;
+			TriggerCtx.m_pTree = nullptr;
+		}
+		ui_widget::DropdownTrigger(TriggerCtx, &State.m_PickerButton, Selector, pSelection, TriggerOptions);
 		if(!ReadOnly)
-			GameClient()->m_Tooltips.DoToolTip(&State.m_DropdownButton, &Arrow, Localize("Add function"));
-		OpenPicker = Enabled && (Pick || Drop);
+			GameClient()->m_Tooltips.DoToolTip(&State.m_PickerButton, &Selector, Localize("Add function"));
+		OpenPicker = Enabled && Ui()->DoButtonLogic(&State.m_PickerButton, PickerOpen ? 1 : 0, &Selector, BUTTONFLAG_LEFT);
 		if(OpenPicker)
 		{
 			OpenPicker = TryPrepareCardData([&] { PopulateOptions(*Console(), State); });
@@ -462,6 +458,7 @@ namespace
 	struct SBindOverviewEntryUi
 	{
 		std::string m_KeyName;
+		std::string m_DisplayKeyName;
 		std::string m_Command;
 		EBindOptionGroup m_Group;
 		// 纯逻辑层的占用标记（OCCUPANCY_*），由 BuildOccupancy 一次给出，本卡不再自行判定。
@@ -539,6 +536,7 @@ namespace
 		{
 			SBindOverviewEntryUi Entry;
 			Entry.m_KeyName = Occupancy.m_KeyName;
+			Entry.m_DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Occupancy.m_Slot.m_Key, Occupancy.m_Slot.m_ModifierMask, Occupancy.m_KeyName.c_str());
 			Entry.m_Command = Occupancy.m_Command;
 			Entry.m_Group = qm_bind_overview::GroupForCommand(Occupancy.m_Command.c_str());
 			Entry.m_Flags = Occupancy.m_Flags;
@@ -566,6 +564,7 @@ namespace
 			if(State.m_OnlyMultiAction && (Entry.m_Flags & qm_bind_workshop::OCCUPANCY_MULTI_ACTION) == 0)
 				continue;
 			if(pFilter[0] == '\0' ||
+				str_utf8_find_nocase(Entry.m_DisplayKeyName.c_str(), pFilter) != nullptr ||
 				str_utf8_find_nocase(Entry.m_KeyName.c_str(), pFilter) != nullptr ||
 				str_utf8_find_nocase(Entry.m_Command.c_str(), pFilter) != nullptr)
 				State.m_vFiltered.push_back((int)Index);
@@ -580,17 +579,17 @@ namespace
 		else
 		{
 			std::sort(State.m_vFiltered.begin(), State.m_vFiltered.end(), [&](int Left, int Right) {
-				return str_utf8_comp_nocase(State.m_vEntries[Left].m_KeyName.c_str(), State.m_vEntries[Right].m_KeyName.c_str()) < 0;
+				return str_utf8_comp_nocase(State.m_vEntries[Left].m_DisplayKeyName.c_str(), State.m_vEntries[Right].m_DisplayKeyName.c_str()) < 0;
 			});
 		}
 	}
 } // namespace
 
-void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
+void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride)
 {
 	SBindOverviewState &State = BindOverviewState();
 	const CBinds *pBinds = &GameClient()->m_Binds;
-	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(Content.w);
+	const SSettingsContentMetrics Metrics = pMetricsOverride != nullptr ? *pMetricsOverride : ResolveSettingsContentMetrics(Content.w);
 	const bool Enabled = (!ReadOnly || Ui()->BackgroundRender()) && !Ui()->IsPopupOpen() && !GameClient()->m_KeyBinder.IsActive() && !GameClient()->m_GameConsole.IsActive();
 
 	// 绑定变化时重建条目；过滤与排序每帧重算，绑定数量小，测量与绘制共享结果。
@@ -616,17 +615,18 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 	if(Flow.Control("bind-overview-toolbar", Metrics.m_ButtonHeight, Toolbar))
 	{
 		const float Scale = Metrics.m_UiScale;
+		const bool CompactToolbar = Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Scale;
 		char aMultiLabel[96];
 		str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);
 		CUIRect Filter, Sort, Copy, Conflicts;
-		Toolbar.VSplitRight(96.0f * Scale, &Toolbar, &Copy);
+		const float CopyW = CompactToolbar ? Metrics.m_ButtonHeight : 96.0f * Scale;
+		const float SortW = CompactToolbar ? std::min(76.0f * Scale, Toolbar.w * 0.34f) : 130.0f * Scale;
+		Toolbar.VSplitRight(CopyW, &Toolbar, &Copy);
 		Toolbar.VSplitRight(4.0f * Scale, &Toolbar, nullptr);
-		Toolbar.VSplitRight(130.0f * Scale, &Toolbar, &Sort);
+		Toolbar.VSplitRight(SortW, &Toolbar, &Sort);
 		Toolbar.VSplitRight(4.0f * Scale, &Toolbar, nullptr);
-		// 「只看多动作」胶囊排在排序按钮左边；卡片太窄时让位给搜索框，保证输入框至少留一行宽度。
-		const float ConflictWidth = std::min(
-			std::clamp(TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 22.0f * Scale, 104.0f * Scale, 200.0f * Scale),
-			std::max(0.0f, Toolbar.w - 140.0f * Scale));
+		// 「只看多动作」胶囊排在排序按钮左边；卡片太窄时移到第二行，保证搜索框至少留一行宽度。
+		const float ConflictWidth = CompactToolbar ? 0.0f : std::min(std::clamp(TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 22.0f * Scale, 104.0f * Scale, 200.0f * Scale), std::max(0.0f, Toolbar.w - 140.0f * Scale));
 		if(ConflictWidth >= 48.0f * Scale)
 		{
 			Toolbar.VSplitRight(ConflictWidth, &Toolbar, &Conflicts);
@@ -661,7 +661,15 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 			State.m_SortByCommand = !State.m_SortByCommand;
 		// 禁用态交给 DoButton_QmIcon 的 Enabled 形参：外观与命中一起关闭，不再用 0 旗标绕过。
 		const bool CopyClicked = Ui()->DoButton_QmIcon(&State.m_CopyButton, EQmIcon::COPY, FontIcons::FONT_ICON_COPY, 0, &Copy, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled) != 0;
-		GameClient()->m_Tooltips.DoToolTip(&State.m_CopyButton, &Copy, Localize("Copy all"));
+		if(m_BindEditorWorkspaceActive)
+		{
+			GameClient()->m_Tooltips.DoToolTipForRect(&State.m_CopyButton, &Copy, Localize("Copy all"));
+			GameClient()->m_Tooltips.SetFadeTime(&State.m_CopyButton, ui_token::bind_studio::TOOLTIP_DELAY_SECONDS);
+		}
+		else
+		{
+			GameClient()->m_Tooltips.DoToolTip(&State.m_CopyButton, &Copy, Localize("Copy all"));
+		}
 		if(CopyClicked && Enabled)
 		{
 			std::vector<qm_bind_overview::SBindOverviewEntry> vCopyEntries;
@@ -683,6 +691,32 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 		FilterOptions.m_ProcessInput = Enabled;
 		FilterOptions.m_FontSize = Metrics.m_BodySize;
 		(void)ui_widget::InputField(InputCtx, &State.m_Filter, Filter, FilterOptions);
+	}
+	if(Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Metrics.m_UiScale && State.m_MultiActionCount > 0)
+	{
+		CUIRect CompactConflictRow;
+		if(Flow.Control("bind-overview-compact-conflicts", Metrics.m_ButtonHeight, CompactConflictRow, ui_token::settings::SubRowGap(Metrics.m_LineSpacing)))
+		{
+			char aMultiLabel[96];
+			str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);
+			const float PillW = std::min(CompactConflictRow.w, std::max(96.0f * Metrics.m_UiScale, TextRender()->TextWidth(Metrics.m_SmallSize, aMultiLabel) + 18.0f * Metrics.m_UiScale));
+			CUIRect Pill{CompactConflictRow.x, CompactConflictRow.y, PillW, CompactConflictRow.h};
+			ui_widget::SButtonSurfaceOptions ConflictOptions;
+			ConflictOptions.m_Enabled = true;
+			ConflictOptions.m_Selected = State.m_OnlyMultiAction;
+			ConflictOptions.m_Radius = ui_token::radius::PILL;
+			const ColorRGBA ConflictFill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), &State.m_MultiActionButton, Pill, ConflictOptions);
+			CUiScopedSurfaceText SurfaceText(TextRender(), ConflictFill);
+			SLabelProperties ConflictProps;
+			ConflictProps.m_MaxWidth = std::max(1.0f, Pill.w - 8.0f * Metrics.m_UiScale);
+			ConflictProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&Pill, aMultiLabel, Metrics.m_SmallSize, TEXTALIGN_MC, ConflictProps);
+			if(Enabled && Ui()->DoButtonLogic(&State.m_MultiActionButton, State.m_OnlyMultiAction ? 1 : 0, &Pill, BUTTONFLAG_LEFT) != 0)
+			{
+				State.m_OnlyMultiAction = !State.m_OnlyMultiAction;
+				RefreshBindOverviewFilter(State);
+			}
+		}
 	}
 	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
 
@@ -751,8 +785,12 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly)
 				CUIRect Columns = Row, Badge;
 				Columns.VSplitRight(BadgeColumn, &Columns, &Badge);
 				CUIRect KeyRect, CommandRect;
-				Columns.VSplitLeft(std::min(Columns.w * 0.4f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
-				Ui()->DoLabel(&KeyRect, Entry.m_KeyName.c_str(), Metrics.m_BodySize, TEXTALIGN_ML);
+				Columns.VSplitLeft(std::min(Columns.w * 0.42f, 160.0f * Metrics.m_UiScale), &KeyRect, &CommandRect);
+				KeyRect.VSplitRight(4.0f * Metrics.m_UiScale, &KeyRect, nullptr);
+				SLabelProperties KeyProps;
+				KeyProps.m_MaxWidth = std::max(1.0f, KeyRect.w);
+				KeyProps.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&KeyRect, Entry.m_DisplayKeyName.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, KeyProps);
 				SLabelProperties Props;
 				Props.m_MaxWidth = std::max(1.0f, CommandRect.w);
 				Props.m_EllipsisAtEnd = true;

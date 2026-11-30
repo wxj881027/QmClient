@@ -46,6 +46,11 @@ on:
       release_tag:
         required: true
         type: string
+      # 预览日构建只出包，不跑测试；tag 发布不传这个输入，默认仍然跑。
+      skip_tests:
+        required: false
+        default: false
+        type: boolean
 
 env:
   RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
@@ -73,6 +78,12 @@ jobs:
         # 同一个「Windows 能否编译」的信号再报一遍，所以在 PR 事件下不排这一格。
         # 发布（tag 推送、预览日构建走的 workflow_call）与手动派发仍需便携包产物。
         #
+        # Windows ARM64 是另一套指令集与另一批 ddnet-libs 预编译库
+        # （windows/libarm64），x64 编译通过不代表它通过，所以所有事件都排。
+        # 它在 x64 runner 上交叉编译（VsDevCmd -arch=arm64 -host_arch=x64），
+        # 与常规 Windows 共用 runner 镜像，省掉一台 arm64 机器的排队时间。
+        # ARM64 只出安装器（QmClient-Setup-arm64.exe），不出 zip/7z。
+        #
         # 为什么不在 build 作业上用 `if: !matrix.release_only` 跳过：按文档
         # jobs.<job_id>.if 只能看到 github/needs/vars/inputs，matrix 不在其中，
         # 引用它会整份工作流被判无效（GitHub 会生成一个以文件名为标题的失败 run）。
@@ -89,6 +100,10 @@ jobs:
                "output_name": "QmClient-windows.zip", "artifact_name": "packaged-windows"},
               {"name": "macOS", "os": "macos-26", "package_ext": "dmg",
                "output_name": "QmClient-macOS.dmg", "artifact_name": "packaged-macos"},
+              {"name": "Windows ARM64", "os": "windows-2022", "package_ext": "zip",
+               "arch": "arm64",
+               "output_name": "QmClient-windows-arm64.zip",
+               "artifact_name": "packaged-windows-arm64"},
           ]
           if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
               legs.insert(2, {"name": "Windows Portable", "os": "windows-2022",
@@ -108,6 +123,9 @@ jobs:
       BUILD_TYPE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') && 'Release' || inputs.build_type || 'Release' }}
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       SCCACHE_GHA_ENABLED: "true"
+      # cmake-windows.cmd 默认加载 -arch=x64，交叉编译 ARM64 时由这里改写；
+      # 非 Windows 腿不使用该变量。
+      QM_MSVC_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -135,6 +153,7 @@ jobs:
           python-version: "3.12"
 
       - name: Setup Inno Setup (Windows)
+        # ARM64 腿在 x64 runner 上交叉编译，同样需要 ISCC 产出安装内核。
         if: runner.os == 'Windows' && !matrix.portable
         shell: pwsh
         run: choco install innosetup --no-progress -y
@@ -149,6 +168,11 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+
+      - name: Install Rust target (Windows ARM64)
+        # 交叉编译时 cargo 需要显式的 aarch64 target；runner 的 host target 是 x86_64。
+        if: matrix.arch == 'arm64'
+        run: rustup target add aarch64-pc-windows-msvc
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc  # v2.9.1
@@ -198,14 +222,22 @@ jobs:
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vsPath) {
             throw "Visual Studio with MSVC tools was not found"
           }
+          if ($env:TARGET_ARCH -eq "arm64") {
+            $armTools = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+            if (-not $armTools) {
+              throw "MSVC ARM64 build tools are not installed on this runner"
+            }
+          }
           $devCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
-          cmd /c "`"$devCmd`" -arch=x64 -host_arch=x64 && set" |
+          cmd /c "`"$devCmd`" -arch=$env:TARGET_ARCH -host_arch=x64 && set" |
             ForEach-Object {
               if ($_ -match "^(.*?)=(.*)$") {
                 "$($matches[1])=$($matches[2])" >> $env:GITHUB_ENV
@@ -296,6 +328,11 @@ jobs:
               if [ -z "${RELEASE_TAG}" ]; then
                 ARGS+=(-DIPO=OFF)
               fi
+              # Rust 必须与 C++ 同目标：runner host 是 x86_64，交叉编译时不给
+              # --target 会产出 x64 静态库，链接期报机器类型不匹配。
+              if [ "${{ matrix.arch }}" = "arm64" ]; then
+                ARGS+=(-DCMAKE_RUST_COMPILER_TARGET=aarch64-pc-windows-msvc)
+              fi
               ;;
           esac
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -336,7 +373,9 @@ jobs:
         id: run-tests
         # Windows Portable 与 Windows 同源同编译器，只差一个「默认用户目录」开关，
         # 测试套件与它无关；重复跑一遍要重新编译 1800+ 个测试 TU，纯属浪费。
-        if: ${{ (env.RELEASE_TAG != '' || !inputs.skip_tests) && !matrix.portable }}
+        # 预览日构建（nightly.yml）显式传 skip_tests 只出包；tag 发布的
+        # workflow_call 不带这个输入，默认仍然跑测试。
+        if: ${{ !inputs.skip_tests && !matrix.portable }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -401,6 +440,8 @@ jobs:
           echo "::endgroup::"
 
       - name: Package
+        # ARM64 也要走一遍打包：安装载荷（QmClient-Updater.exe 等）由 package_default
+        # 的依赖链产出，跳过它会导致 prepare_setup_source 缺文件。
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -412,6 +453,8 @@ jobs:
       - name: Build complete Windows setup
         if: runner.os == 'Windows' && !matrix.portable
         shell: pwsh
+        env:
+          SETUP_OUTPUT_NAME: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'QmClient-Setup.exe' }}
         run: |
           $source = (Resolve-Path build).Path
           $setupSource = Join-Path (Resolve-Path build).Path 'setup-source'
@@ -422,22 +465,36 @@ jobs:
           $preview = [int][regex]::Match($versionHeader, '#define QMCLIENT_PREVIEW_NUMBER (\d+)').Groups[1].Value
           if ($preview -gt 0) { $version += "-preview.$preview" }
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/build_windows_setup.py --source $setupSource --version $version --output $source --build-dir (Join-Path $source 'setup-ui-build') --iscc $compiler
+          # 安装器外壳（src/qm/setup）随 QM_MSVC_ARCH 一起交叉编译成 ARM64，
+          # 内层 Inno 内核仍是 x86 stub，靠 Windows 的 x64 模拟运行。
+          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/build_windows_setup.py --source $setupSource --version $version --output $source --build-dir (Join-Path $source 'setup-ui-build') --iscc $compiler --output-name $env:SETUP_OUTPUT_NAME
           if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed' }
 
       - name: Collect package
         shell: bash
+        env:
+          PACKAGE_BASENAME: ${{ matrix.arch == 'arm64' && 'QmClient-windows-arm64' || (matrix.portable && 'QmClient-windows-portable' || 'QmClient-windows') }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "$RUNNER_OS" = "Windows" ]; then
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            # ARM64 只交付安装器：内层 Inno 内核仍是 x86 stub（靠模拟运行），
+            # 外层安装界面与载荷都是 ARM64，x64 机器上根本起不来。
+            setup_pkg="build/QmClient-Setup-arm64.exe"
+            if [ ! -s "$setup_pkg" ]; then
+              echo "No complete ARM64 installer found at $setup_pkg"
+              exit 1
+            fi
+            cp "$setup_pkg" "dist/QmClient-Setup-arm64.exe"
+            echo "Found: $setup_pkg -> dist/QmClient-Setup-arm64.exe"
+          elif [ "$RUNNER_OS" = "Windows" ]; then
             found=false
             for ext in zip 7z; do
               pkg="$(find build -type f -name "QmClient*.$ext" ! -name "*-src*" 2>/dev/null | head -n 1)"
               [ -z "$pkg" ] && pkg="$(find build -type f -name "*.$ext" ! -name "*-src*" 2>/dev/null | head -n 1)"
               if [ -n "$pkg" ]; then
-                cp "$pkg" "dist/${{ matrix.portable && 'QmClient-windows-portable' || 'QmClient-windows' }}.$ext"
-                echo "Found: $pkg -> dist/${{ matrix.portable && 'QmClient-windows-portable' || 'QmClient-windows' }}.$ext"
+                cp "$pkg" "dist/${PACKAGE_BASENAME}.$ext"
+                echo "Found: $pkg -> dist/${PACKAGE_BASENAME}.$ext"
                 found=true
               fi
             done
@@ -465,7 +522,8 @@ jobs:
           ls -lah dist
 
       - name: Verify Windows update package contents
-        if: runner.os == 'Windows'
+        # 清单校验针对 x64 安装包的运行时/工具集构成；ARM64 腿只出安装器，没有这套清单。
+        if: runner.os == 'Windows' && matrix.arch != 'arm64'
         shell: bash
         env:
           # Windows 运行器的 stdout 是 cp1252，直接打印非 ASCII 文件名会
@@ -536,7 +594,7 @@ jobs:
             echo "- **Status**: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            echo "- **Artifacts**: ${{ matrix.output_name }} and matching 7z${{ !matrix.portable && ', QmClient-Setup.exe' || '' }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Artifacts**: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'zip + 7z' }}${{ !matrix.portable && matrix.arch != 'arm64' && ', QmClient-Setup.exe' || '' }}" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- **Artifact**: ${{ matrix.output_name }}" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -768,7 +826,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          # 发布说明要按「上一个预览 tag」算增量；checkout 默认不拉 tag，
+          # 缺了历史预览 tag 就只能退回最近正式版，说明会再次变成全量累积。
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Check release target and preserve published versions
         env:
@@ -830,6 +891,7 @@ jobs:
             --package release-assets/QmClient-windows.zip \
             --sevenzip-package release-assets/QmClient-windows.7z \
             --setup release-assets/QmClient-Setup.exe \
+            --setup-arm64 release-assets/QmClient-Setup-arm64.exe \
             --version "${RELEASE_TAG}" \
             --private-key-env QM_UPDATE_ED25519_PRIVATE_KEY \
             --normalize-package \
@@ -853,12 +915,15 @@ jobs:
           if ! git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG"; then
             git tag "$RELEASE_TAG" "$GITHUB_SHA"
           fi
-          PREVIOUS_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          python3 qmclient_scripts/generate_release_notes.py \
-            --version "$RELEASE_TAG" \
-            --current-tag "$RELEASE_TAG" \
-            --previous-tag "$PREVIOUS_TAG" \
-            --output release-assets/release-notes.md
+          # 预览版由脚本自己找上一个预览 tag：每个批次只列本批增量。
+          # 用 releases/latest 当起点的话，预览永远停在最近正式版，
+          # 每晚都会把 v3.3 以来的上千个提交重复一遍（preview.171 与 .175 因此几乎一样）。
+          # 正式版仍对齐 releases/latest，不把中间预览批次算进正式版说明。
+          ARGS=(--version "$RELEASE_TAG" --current-tag "$RELEASE_TAG" --output release-assets/release-notes.md)
+          if [[ "$RELEASE_TAG" != *-preview.* ]]; then
+            ARGS+=(--previous-tag "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)")
+          fi
+          python3 qmclient_scripts/generate_release_notes.py "${ARGS[@]}"
 
       - name: Show release notes
         run: cat release-assets/release-notes.md
@@ -876,18 +941,10 @@ jobs:
           generate_release_notes: false
           body_path: release-assets/release-notes.md
           files: |
-            release-assets/QmClient-windows.zip
-            release-assets/QmClient-windows.zip.sig
-            release-assets/QmClient-windows-update.json
-            release-assets/QmClient-windows-update.json.sig
             release-assets/QmClient-windows.7z
             release-assets/QmClient-windows.7z.sig
             release-assets/QmClient-windows-7z-update.json
             release-assets/QmClient-windows-7z-update.json.sig
-            release-assets/QmClient-windows-portable.zip
-            release-assets/QmClient-windows-portable.zip.sig
-            release-assets/QmClient-windows-portable-update.json
-            release-assets/QmClient-windows-portable-update.json.sig
             release-assets/QmClient-windows-portable.7z
             release-assets/QmClient-windows-portable.7z.sig
             release-assets/QmClient-windows-portable-7z-update.json
@@ -896,6 +953,10 @@ jobs:
             release-assets/QmClient-Setup.exe.sig
             release-assets/QmClient-windows-setup-update.json
             release-assets/QmClient-windows-setup-update.json.sig
+            release-assets/QmClient-Setup-arm64.exe
+            release-assets/QmClient-Setup-arm64.exe.sig
+            release-assets/QmClient-windows-setup-arm64-update.json
+            release-assets/QmClient-windows-setup-arm64-update.json.sig
             release-assets/QmClient-ubuntu.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-android.apk
@@ -912,7 +973,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.zip", "QmClient-windows-portable.zip.sig", "QmClient-windows-portable-update.json", "QmClient-windows-portable-update.json.sig", "QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.zip", "QmClient-windows.zip.sig", "QmClient-windows-update.json", "QmClient-windows-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
           assets = {asset["name"]: asset for asset in release["assets"]}
