@@ -54,6 +54,8 @@ namespace QmFinishSummary
 		std::optional<int64_t> m_ChinaRank;
 		std::optional<int64_t> m_ChinaBestTimeMs;
 		bool m_ChinaRankKnown = false;
+		std::optional<int64_t> m_SnapshotChinaRank;
+		std::optional<int64_t> m_SnapshotChinaBestMs;
 		// 同一次查询中的服务器名次优先于可能滞后的网页榜单。
 		std::optional<int64_t> m_ServerRank;
 		std::optional<int64_t> m_ServerChinaRank;
@@ -68,7 +70,7 @@ namespace QmFinishSummary
 		int64_t m_UserId = -1;
 	};
 
-	enum class ESilentRankParseKind
+	enum class ERankMessageKind
 	{
 		NONE,
 		UNRANKED,
@@ -76,9 +78,9 @@ namespace QmFinishSummary
 		RANK_LINE
 	};
 
-	struct SSilentRankParseResult
+	struct SRankMessage
 	{
-		ESilentRankParseKind m_Kind = ESilentRankParseKind::NONE;
+		ERankMessageKind m_Kind = ERankMessageKind::NONE;
 		std::optional<int64_t> m_BestTimeMs;
 		std::optional<int64_t> m_Rank;
 		std::optional<int64_t> m_ChinaRank;
@@ -135,11 +137,13 @@ namespace QmFinishSummary
 	// 返回成功表示已核对响应身份和结构，缺少可选字段仍保留未知状态。
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out);
 	std::optional<int> ParseFinishAward(std::string_view Message);
-	SSilentRankParseResult ParseSilentRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine);
+	SRankMessage ParseRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine);
 	// 首通和刷新纪录时，等待服务器返回不慢于本次完赛的最佳成绩。
-	bool StoreServerRanks(SRemoteData &Data, const SSilentRankParseResult &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs);
+	bool StoreServerRanks(SRemoteData &Data, const SRankMessage &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs);
 	void ApplyServerAward(SSnapshot &Snapshot, std::optional<int64_t> PreviousPoints, int Award);
 	bool ParseDdnetPlayer(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
+	std::string DdqueryChinaRankSql(std::string_view Player, std::string_view Map);
+	bool ParseDdqueryChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
 	bool ParseDdnetChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
 	bool ParseAxiomSearch(const char *pJson, size_t Length, const std::string &Player, SRemoteData &Out);
 	bool ParseAxiomMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out, const char *pMode = nullptr);

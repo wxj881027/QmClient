@@ -349,9 +349,9 @@ namespace QmFinishSummary
 		ApplyGain(Snapshot, PreviousPoints, Award);
 	}
 
-	SSilentRankParseResult ParseSilentRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine)
+	SRankMessage ParseRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine)
 	{
-		SSilentRankParseResult Result;
+		SRankMessage Result;
 		if(Message.empty() || Player.empty())
 			return Result;
 
@@ -361,7 +361,7 @@ namespace QmFinishSummary
 			const std::string_view Rest = Message.substr(Player.size());
 			if(Rest == " is not ranked" || Rest == " 尚未上榜" || Rest == " 未上榜")
 			{
-				Result.m_Kind = ESilentRankParseKind::UNRANKED;
+				Result.m_Kind = ERankMessageKind::UNRANKED;
 				return Result;
 			}
 			// 2) 成绩摘要行："<Player> - <Time> - better than <N>%" / "<Player> - <Time> - 超过 <N>% 的玩家"
@@ -380,7 +380,7 @@ namespace QmFinishSummary
 					{
 						if(const auto BestMs = ParseClockTimeMs(TimePart))
 						{
-							Result.m_Kind = ESilentRankParseKind::SUMMARY_LINE;
+							Result.m_Kind = ERankMessageKind::SUMMARY_LINE;
 							Result.m_BestTimeMs = BestMs;
 							return Result;
 						}
@@ -389,21 +389,7 @@ namespace QmFinishSummary
 			}
 		}
 
-		// 隐藏总榜模式下的单行回包："Your time: <Time>" / "你的时间：<Time>"
-		constexpr std::string_view EN_TIME_PREFIX = "Your time: ";
-		constexpr std::string_view ZH_TIME_PREFIX = "你的时间：";
-		if(Message.starts_with(EN_TIME_PREFIX) || Message.starts_with(ZH_TIME_PREFIX))
-		{
-			const std::string_view TimePart = Message.starts_with(EN_TIME_PREFIX) ? Message.substr(EN_TIME_PREFIX.size()) : Message.substr(ZH_TIME_PREFIX.size());
-			if(const auto BestMs = ParseClockTimeMs(TimePart))
-			{
-				Result.m_Kind = ESilentRankParseKind::SUMMARY_LINE;
-				Result.m_BestTimeMs = BestMs;
-				return Result;
-			}
-		}
-
-		// 3) 排名行（仅在摘要行之后匹配，避免误拦截普通系统提示）
+		// 匿名排名行只匹配紧邻的本人摘要。
 		if(!ExpectRankLine)
 			return Result;
 
@@ -423,7 +409,7 @@ namespace QmFinishSummary
 		const auto GlobalRank = ParsePositiveInt(Tail, Consumed);
 		if(!GlobalRank)
 			return Result;
-		Result.m_Kind = ESilentRankParseKind::RANK_LINE;
+		Result.m_Kind = ERankMessageKind::RANK_LINE;
 		Result.m_Rank = GlobalRank;
 		Tail.remove_prefix(Consumed);
 
@@ -457,7 +443,7 @@ namespace QmFinishSummary
 		return Result;
 	}
 
-	bool StoreServerRanks(SRemoteData &Data, const SSilentRankParseResult &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs)
+	bool StoreServerRanks(SRemoteData &Data, const SRankMessage &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs)
 	{
 		if(!Ranks.m_Rank || !BestMs || (FinishMs && Centiseconds(*BestMs) > Centiseconds(*FinishMs)))
 			return false;
@@ -571,6 +557,49 @@ namespace QmFinishSummary
 				if(!Result.m_ChinaRank || !Result.m_ChinaBestTimeMs)
 					return false;
 			}
+		}
+		Out = std::move(Result);
+		return true;
+	}
+
+	std::string DdqueryChinaRankSql(std::string_view Player, std::string_view Map)
+	{
+		const auto Quote = [](std::string_view Value) {
+			std::string Literal("'");
+			for(char Ch : Value)
+			{
+				Literal += Ch;
+				if(Ch == '\'')
+					Literal += Ch;
+			}
+			return Literal + "'";
+		};
+		return "SELECT variant,map,player,rank,time FROM v_best_country WHERE variant='chn' AND player=" + Quote(Player) + " AND map=" + Quote(Map);
+	}
+
+	bool ParseDdqueryChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out)
+	{
+		const auto Root = Parse(pJson, Length);
+		const auto *pOk = Field(Root.get(), "ok");
+		const auto *pRows = Field(Root.get(), "rows");
+		if(pOk->type != json_boolean || !json_boolean_get(pOk) || pRows->type != json_array || pRows->u.array.length > 1)
+			return false;
+		SRemoteData Result;
+		Result.m_Map = Map;
+		if(pRows->u.array.length == 1)
+		{
+			const auto *pRow = json_array_get(pRows, 0);
+			if(pRow->type != json_array || pRow->u.array.length != 5)
+				return false;
+			std::string Region, RowMap, RowPlayer;
+			if(!Text(json_array_get(pRow, 0), Region) || Region != "chn" ||
+				!Text(json_array_get(pRow, 1), RowMap) || RowMap != Map ||
+				!Text(json_array_get(pRow, 2), RowPlayer) || RowPlayer != Player)
+				return false;
+			Result.m_SnapshotChinaRank = Integer(json_array_get(pRow, 3), 1);
+			Result.m_SnapshotChinaBestMs = TimeMs(json_array_get(pRow, 4));
+			if(!Result.m_SnapshotChinaRank || !Result.m_SnapshotChinaBestMs)
+				return false;
 		}
 		Out = std::move(Result);
 		return true;
@@ -829,6 +858,8 @@ namespace QmFinishSummary
 		Snapshot.m_ChinaRank = RemoteValue(After.m_ChinaRank, Before.m_ChinaRank, RankReflectsFinish(After.m_ChinaBestTimeMs, Snapshot.m_TimeMs, ConfirmedFinish));
 		if(After.m_ChinaRankKnown && !After.m_ChinaRank)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
+		if(!After.m_ChinaRank && After.m_SnapshotChinaRank)
+			Snapshot.m_ChinaRank = RemoteValue(After.m_SnapshotChinaRank, std::nullopt, RankReflectsFinish(After.m_SnapshotChinaBestMs, Snapshot.m_TimeMs, ConfirmedFinish));
 		if(After.m_ServerRank)
 			Snapshot.m_Rank = {*After.m_ServerRank, EStatus::READY};
 		if(After.m_ServerChinaRank)

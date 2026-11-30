@@ -2037,10 +2037,6 @@ void CChat::OnMessage(int MsgType, void *pRawMsg, int SourceConnection)
 		if(Re.error().empty() && Re.test(pMsg->m_pMessage))
 			return;
 
-		// 进图 5 秒后隐性 /rank 查询的服务端回包静默消费，不进聊天、日志或 HUD 通知。
-		if(pMsg->m_ClientId == SERVER_MSG && GameClient()->m_FinishSummary.ConsumeSilentRankMessage(pMsg->m_pMessage))
-			return;
-
 		if(pMsg->m_ClientId == SERVER_MSG && g_Config.m_ClShowChatSystem)
 		{
 			const auto PrintSuppressedServerMessage = [this, pMsg]() {

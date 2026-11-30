@@ -2784,7 +2784,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5138
+      "line": 5134
     },
     {
       "key": "Add one shortcut per message; it is used when the target is on the list.",
@@ -2994,7 +2994,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5163
+      "line": 5159
     },
     {
       "key": "Add to category",
@@ -9896,7 +9896,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5089
+      "line": 5085
     },
     {
       "key": "Chat",
@@ -14236,7 +14236,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5133
+      "line": 5129
     },
     {
       "key": "Copy a .qmconfig file into the package folder, then refresh.",
@@ -14292,7 +14292,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5168
+      "line": 5164
     },
     {
       "key": "Copy name",
@@ -40227,7 +40227,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5158
+      "line": 5154
     },
     {
       "key": "Mute player status sounds",
@@ -53660,7 +53660,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5143
+      "line": 5139
     },
     {
       "key": "Reply content",
@@ -54752,14 +54752,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4886
+      "line": 4882
     },
     {
       "key": "Right-click to enable auto-translate",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4886
+      "line": 4882
     },
     {
       "key": "Ring",
@@ -65028,7 +65028,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5148
+      "line": 5144
     },
     {
       "key": "Spectate",
@@ -72385,7 +72385,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 3175
+      "line": 3171
     },
     {
       "key": "Translated text size",
@@ -77698,7 +77698,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4717
+      "line": 4713
     },
     {
       "key": "Whisper",
@@ -77740,7 +77740,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4791
+      "line": 4787
     },
     {
       "key": "Whisper to %s",

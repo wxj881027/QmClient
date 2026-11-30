@@ -21,6 +21,7 @@ class CQmFinishSummary : public CComponent
 		MAP,
 		PLAYER,
 		CHINA,
+		CHINA_SNAPSHOT,
 		IDENTITY,
 		RANK,
 		POINTS,
@@ -54,6 +55,7 @@ class CQmFinishSummary : public CComponent
 	int m_FinishGameTick = -1;
 	int64_t m_FinishTimestamp = 0;
 	double m_NextRequest = 0.0;
+	double m_NextChinaSnapshot = 0.0;
 	uint64_t m_Generation = 0;
 	std::optional<int64_t> m_PreviousBest;
 	std::optional<int64_t> m_AwardedTotal;
@@ -61,15 +63,9 @@ class CQmFinishSummary : public CComponent
 	bool m_QueriesEnabled = false;
 	std::vector<QmFinishSummary::SOnlineTime> m_vFinishOnlineTimes;
 	bool m_FinishOnlineTimesKnown = false;
-	// 进图查询基线；每次正式完赛单独请求最新排名。
-	double m_MapEnteredAt = 0.0;
-	double m_SilentRankRetryAt = 0.0;
-	double m_SilentRankPendingUntil = 0.0;
-	int m_SilentRankAttempts = 0;
-	bool m_SilentRankSent = false;
-	bool m_SilentRankForFinish = false;
-	std::optional<int64_t> m_SilentRankBestMs;
-	std::string m_SilentRankSuppressedMessage;
+	// 手动查分的两条服务器消息要在同一地图、同一玩家的短窗口内配对。
+	std::optional<int64_t> m_ChatRankBestMs;
+	double m_ChatRankExpires = 0.0;
 
 	bool UpdateContext();
 	void CancelRequests();
@@ -98,7 +94,6 @@ public:
 	const CManagedTeeRenderInfo *TeeRenderInfo() const { return m_pManagedTeeRenderInfo.get(); }
 	IGraphics::CTextureHandle CoverTexture() const;
 	bool SuppressesFinishMessage(int ClientId, int64_t TimeMs) const;
-	bool ConsumeSilentRankMessage(const char *pMessage);
 	bool Visible() const { return m_State.Visible(); }
 	void SetExpanded(bool Expanded) { m_State.SetExpanded(Expanded, Now()); }
 };
