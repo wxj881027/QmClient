@@ -43,7 +43,6 @@ namespace
 	// 与安装器同一套版面：744×434 DIP，左侧 248 宽的品牌卡片。
 	constexpr float WIDTH = 744.0f;
 	constexpr float HEIGHT = 434.0f;
-	constexpr int ID_STATUS = 200;
 	constexpr UINT WM_QM_UPDATE_STATUS = WM_APP + 1;
 	constexpr UINT WM_QM_UPDATE_PROGRESS = WM_APP + 2;
 
@@ -72,7 +71,6 @@ namespace
 	struct SState
 	{
 		HWND m_Window = nullptr;
-		HWND m_Status = nullptr;
 		UINT m_Dpi = 96;
 		bool m_Dark = false;
 		bool m_English = false;
@@ -84,6 +82,11 @@ namespace
 		int m_HoverButton = 0; // 0 无，1 最小化，2 关闭，3 切换主题
 		// 0 = 跟随系统，1 = 强制浅色，2 = 强制深色；只在本次运行内生效。
 		int m_ThemeOverride = 0;
+		// 主题切换的扩散动画：从图标中心长出一个圆，把新配色铺开。
+		bool m_ThemeAnimating = false;
+		bool m_ThemeFromDark = false;
+		ULONGLONG m_ThemeAnimStart = 0;
+		ComPtr<ID2D1EllipseGeometry> m_pRevealGeometry;
 		ULONGLONG m_StartTick = 0;
 		ComPtr<ID2D1Factory> m_pFactory;
 		ComPtr<IDWriteFactory> m_pWrite;
@@ -99,9 +102,11 @@ namespace
 
 	SState g_State;
 
-	// 状态文字由解压线程写入，界面线程落笔。
+	// 状态文字由解压线程写入，界面线程落笔。用自绘而不是 STATIC 子控件：
+	// 子窗口画不进扩散动画的裁剪层，切主题时会整块闪一下。
 	std::mutex g_StatusMutex;
 	std::wstring g_PendingStatus;
+	std::wstring g_StatusText;
 	bool g_PendingIndeterminate = true;
 	bool g_StatusDirty = false;
 
@@ -199,6 +204,7 @@ namespace
 		if(RegGetValueW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", L"Theme", RRF_RT_REG_DWORD, nullptr, &Override, &OverrideSize) == ERROR_SUCCESS)
 			g_State.m_ThemeOverride = Override <= 2 ? static_cast<int>(Override) : 0;
 		g_State.m_Dark = g_State.m_ThemeOverride != 0 ? g_State.m_ThemeOverride == 2 : Light == 0;
+		// 渐变画刷与文字格式都绑在旧配色上，换主题必须整体重建。
 		g_State.m_pHero.Reset();
 		if(g_State.m_BackBrush)
 			DeleteObject(g_State.m_BackBrush);
@@ -228,8 +234,11 @@ namespace
 			g_StatusDirty = false;
 		}
 		g_State.m_Indeterminate = Indeterminate;
-		if(g_State.m_Status)
-			SetWindowTextW(g_State.m_Status, Value.c_str());
+		g_StatusText = Value;
+		{
+			std::lock_guard<std::mutex> Lock(g_StatusMutex);
+			g_StatusDirty = false;
+		}
 		RedrawWindow(g_State.m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 	}
 
@@ -267,21 +276,12 @@ namespace
 		return true;
 	}
 
-	void PlaceControls()
-	{
-		if(g_State.m_Status)
-			SetWindowPos(g_State.m_Status, nullptr, Pixels(296), Pixels(112), Pixels(416), Pixels(48), SWP_NOZORDER | SWP_NOACTIVATE);
-	}
-
 	void Layout()
 	{
 		const HFONT OldFont = g_State.m_Font;
 		g_State.m_Font = CreateFontW(-Pixels(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-		if(g_State.m_Status)
-			SendMessageW(g_State.m_Status, WM_SETFONT, reinterpret_cast<WPARAM>(g_State.m_Font), TRUE);
 		if(OldFont)
 			DeleteObject(OldFont);
-		PlaceControls();
 	}
 
 	void PaintWindowButton(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, int Index, const STheme &Theme)
@@ -305,10 +305,12 @@ namespace
 			// 视觉上就成了一个残缺的加载圈，所以这里全部用实心图形画。
 			if(g_State.m_Dark)
 			{
-				// 月牙 = 大圆减去偏移的小圆：先画大圆，再用背景色的小圆挖掉一块。
+				// 月牙 = 大圆减去偏移的小圆。挖片必须和按钮当前底色完全一致，
+				// 否则会在悬停/非悬停两种底色下露出半圈接缝。
+				const UINT32 Base = Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f);
 				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.2f, 6.2f), pBrush.Get());
 				ComPtr<ID2D1SolidColorBrush> pCut;
-				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f)), &pCut)))
+				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Base), &pCut)))
 					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.4f, CenterY - 2.2f}, 5.6f, 5.6f), pCut.Get());
 			}
 			else
@@ -327,6 +329,81 @@ namespace
 			pTarget->DrawLine({CenterX - 5, CenterY}, {CenterX + 5, CenterY}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
 	}
 
+	// 主题切换动画的时长与缓动：0.45s 三次方缓出，末段慢下来更像系统级过渡。
+	constexpr float THEME_ANIM_SECONDS = 0.45f;
+	float ThemeAnimProgress()
+	{
+		if(!g_State.m_ThemeAnimating)
+			return 1.0f;
+		const float Elapsed = static_cast<float>(GetTickCount64() - g_State.m_ThemeAnimStart) / 1000.0f;
+		const float Linear = std::clamp(Elapsed / THEME_ANIM_SECONDS, 0.0f, 1.0f);
+		const float Inverse = 1.0f - Linear;
+		return 1.0f - Inverse * Inverse * Inverse;
+	}
+
+	// 把一整套界面按指定主题画一遍；动画时先画旧主题，再用圆形裁剪重画新主题。
+	void PaintScene(ID2D1RenderTarget *pTarget, bool Dark)
+	{
+		const STheme Theme{Dark};
+
+		if(!g_State.m_pHero)
+		{
+			const D2D1_GRADIENT_STOP aStops[] = {{0.0f, Color(Theme.HeroTop())}, {1.0f, Color(Theme.HeroBottom())}};
+			ComPtr<ID2D1GradientStopCollection> pStops;
+			if(SUCCEEDED(pTarget->CreateGradientStopCollection(aStops, 2, &pStops)))
+				pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &g_State.m_pHero);
+		}
+		if(g_State.m_pHero)
+			pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), g_State.m_pHero.Get());
+		else
+			Fill(pTarget, {16, 16, 264, 418}, Theme.HeroTop(), 24);
+		Stroke(pTarget, {16.5f, 16.5f, 263.5f, 417.5f}, Theme.HeroBorder(), 24);
+
+		if(g_State.m_pArtwork)
+		{
+			const auto Size = g_State.m_pArtwork->GetSize();
+			const float Scale = std::min(216.0f / Size.width, 274.0f / Size.height);
+			const float ArtWidth = Size.width * Scale;
+			const float ArtHeight = Size.height * Scale;
+			const float Left = 140.0f - ArtWidth * 0.5f;
+			const float Top = 185.0f - ArtHeight * 0.5f;
+			pTarget->DrawBitmap(g_State.m_pArtwork.Get(), {Left, Top, Left + ArtWidth, Top + ArtHeight}, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+		}
+		Text(pTarget, L"QmClient", {36, 340, 244, 377}, 24, Theme.Foreground(), true);
+		if(!g_State.m_Version.empty())
+			Text(pTarget, g_State.m_Version, {36, 380, 244, 402}, 11, Theme.Muted());
+
+		// 右侧只保留进度页：标题 → 状态（原生 STATIC）→ 百分比 → 进度条。
+		Text(pTarget, Tr(L"正在更新", L"Updating"), {296, 52, 712, 96}, 28, Theme.Foreground(), true);
+		const bool HasProgress = g_State.m_HasProgress.load();
+		const float Progress = std::clamp(g_State.m_Progress.load(), 0.0f, 0.99f);
+		if(HasProgress)
+			Text(pTarget, std::to_wstring(static_cast<int>(Progress * 100)) + L"%", {296, 194, 712, 260}, 44, Theme.Foreground(), true);
+		else
+			Text(pTarget, Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, 32, Theme.Foreground(), true);
+
+		const UINT32 Track = Theme.Border();
+		Fill(pTarget, {296, 282, 712, 290}, Track, 4);
+		const UINT32 Rose = Theme.Accent();
+		if(HasProgress)
+		{
+			const float ProgressWidth = 416 * Progress;
+			if(ProgressWidth > 0)
+				Fill(pTarget, {296, 282, 296 + ProgressWidth, 290}, Rose, std::min(4.0f, ProgressWidth * 0.5f));
+		}
+		else if(g_State.m_Indeterminate)
+		{
+			// 与安装器一致的往返扫光：端点速度为零，不会瞬移回起点。
+			const float Phase = static_cast<float>((GetTickCount64() - g_State.m_StartTick) % 2400) / 2400.0f;
+			const float Offset = (1.0f - std::cos(Phase * 6.2831853f)) * 160.0f;
+			Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
+		}
+
+		PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
+		PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
+		PaintWindowButton(pTarget, {WIDTH - 52, 12, WIDTH - 16, 44}, 2, Theme);
+	}
+
 	void Paint()
 	{
 		PAINTSTRUCT PaintInfo{};
@@ -334,66 +411,36 @@ namespace
 		if(EnsureTarget())
 		{
 			ID2D1RenderTarget *pTarget = g_State.m_pTarget.Get();
-			const STheme Theme{g_State.m_Dark};
 			pTarget->BeginDraw();
-			pTarget->Clear(Color(Theme.Background()));
+			const STheme Current{g_State.m_Dark};
+			pTarget->Clear(Color(Current.Background()));
 
-			if(!g_State.m_pHero)
+			if(g_State.m_ThemeAnimating)
 			{
-				const D2D1_GRADIENT_STOP aStops[] = {{0.0f, Color(Theme.HeroTop())}, {1.0f, Color(Theme.HeroBottom())}};
-				ComPtr<ID2D1GradientStopCollection> pStops;
-				if(SUCCEEDED(pTarget->CreateGradientStopCollection(aStops, 2, &pStops)))
-					pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &g_State.m_pHero);
+				// 扩散切换：旧主题铺满整窗，新主题用一个从图标中心长出来的圆裁出来。
+				PaintScene(pTarget, g_State.m_ThemeFromDark);
+				const float Progress = ThemeAnimProgress();
+				const float CenterX = WIDTH - 122.0f;
+				const float CenterY = 28.0f;
+				// 半径覆盖到最远的左下角即可，多一点余量避免边缘露出旧色。
+				const float Radius = Progress * std::hypot(std::max(CenterX, WIDTH - CenterX), HEIGHT);
+				ComPtr<ID2D1EllipseGeometry> pReveal;
+				if(SUCCEEDED(g_State.m_pFactory->CreateEllipseGeometry(D2D1::Ellipse({CenterX, CenterY}, Radius, Radius), &pReveal)))
+				{
+					ComPtr<ID2D1Layer> pLayer;
+					// PushLayer/PopLayer 返回 void，不能套 SUCCEEDED。
+					if(SUCCEEDED(pTarget->CreateLayer(nullptr, &pLayer)))
+					{
+						pTarget->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), pReveal.Get()), pLayer.Get());
+						PaintScene(pTarget, g_State.m_Dark);
+						pTarget->PopLayer();
+					}
+				}
 			}
-			if(g_State.m_pHero)
-				pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), g_State.m_pHero.Get());
 			else
-				Fill(pTarget, {16, 16, 264, 418}, Theme.HeroTop(), 24);
-			Stroke(pTarget, {16.5f, 16.5f, 263.5f, 417.5f}, Theme.HeroBorder(), 24);
-
-			if(g_State.m_pArtwork)
 			{
-				const auto Size = g_State.m_pArtwork->GetSize();
-				const float Scale = std::min(216.0f / Size.width, 274.0f / Size.height);
-				const float ArtWidth = Size.width * Scale;
-				const float ArtHeight = Size.height * Scale;
-				const float Left = 140.0f - ArtWidth * 0.5f;
-				const float Top = 185.0f - ArtHeight * 0.5f;
-				pTarget->DrawBitmap(g_State.m_pArtwork.Get(), {Left, Top, Left + ArtWidth, Top + ArtHeight}, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+				PaintScene(pTarget, g_State.m_Dark);
 			}
-			Text(pTarget, L"QmClient", {36, 340, 244, 377}, 24, Theme.Foreground(), true);
-			if(!g_State.m_Version.empty())
-				Text(pTarget, g_State.m_Version, {36, 380, 244, 402}, 11, Theme.Muted());
-
-			// 右侧只保留进度页：标题 → 状态（原生 STATIC）→ 百分比 → 进度条。
-			Text(pTarget, Tr(L"正在更新", L"Updating"), {296, 52, 712, 96}, 28, Theme.Foreground(), true);
-			const bool HasProgress = g_State.m_HasProgress.load();
-			const float Progress = std::clamp(g_State.m_Progress.load(), 0.0f, 0.99f);
-			if(HasProgress)
-				Text(pTarget, std::to_wstring(static_cast<int>(Progress * 100)) + L"%", {296, 194, 712, 260}, 44, Theme.Foreground(), true);
-			else
-				Text(pTarget, Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, 32, Theme.Foreground(), true);
-
-			const UINT32 Track = Theme.Border();
-			Fill(pTarget, {296, 282, 712, 290}, Track, 4);
-			const UINT32 Rose = Theme.Accent();
-			if(HasProgress)
-			{
-				const float ProgressWidth = 416 * Progress;
-				if(ProgressWidth > 0)
-					Fill(pTarget, {296, 282, 296 + ProgressWidth, 290}, Rose, std::min(4.0f, ProgressWidth * 0.5f));
-			}
-			else if(g_State.m_Indeterminate)
-			{
-				// 与安装器一致的往返扫光：端点速度为零，不会瞬移回起点。
-				const float Phase = static_cast<float>((GetTickCount64() - g_State.m_StartTick) % 2400) / 2400.0f;
-				const float Offset = (1.0f - std::cos(Phase * 6.2831853f)) * 160.0f;
-				Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
-			}
-
-			PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
-			PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
-			PaintWindowButton(pTarget, {WIDTH - 52, 12, WIDTH - 16, 44}, 2, Theme);
 
 			if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
 			{
@@ -477,6 +524,11 @@ namespace
 			{
 				// 只切换本窗口的观感，不改系统设置。
 				g_State.m_ThemeOverride = g_State.m_Dark ? 1 : 2;
+				// 记住切换前的主题，扩散动画要从旧配色铺向新配色。
+				g_State.m_ThemeFromDark = g_State.m_Dark;
+				g_State.m_ThemeAnimating = true;
+				g_State.m_ThemeAnimStart = GetTickCount64();
+				SetTimer(hWnd, 2, 16, nullptr);
 				HKEY Key = nullptr;
 				if(RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", 0, nullptr, 0, KEY_WRITE, nullptr, &Key, nullptr) == ERROR_SUCCESS)
 				{
@@ -487,15 +539,6 @@ namespace
 				ReadTheme();
 			}
 			return 0;
-		}
-		case WM_CTLCOLORSTATIC:
-		{
-			const STheme Theme{g_State.m_Dark};
-			const UINT32 Fg = Theme.Muted();
-			const UINT32 Bg = Theme.Background();
-			SetTextColor(reinterpret_cast<HDC>(wParam), RGB((Fg >> 16) & 255, (Fg >> 8) & 255, Fg & 255));
-			SetBkColor(reinterpret_cast<HDC>(wParam), RGB((Bg >> 16) & 255, (Bg >> 8) & 255, Bg & 255));
-			return reinterpret_cast<LRESULT>(g_State.m_BackBrush);
 		}
 		case WM_SETTINGCHANGE:
 			ReadTheme();
@@ -517,6 +560,15 @@ namespace
 		case WM_TIMER:
 			if(wParam == 1 && g_State.m_Indeterminate && !g_State.m_HasProgress.load())
 				InvalidateRect(hWnd, nullptr, FALSE);
+			else if(wParam == 2)
+			{
+				if(ThemeAnimProgress() >= 1.0f)
+				{
+					g_State.m_ThemeAnimating = false;
+					KillTimer(hWnd, 2);
+				}
+				InvalidateRect(hWnd, nullptr, FALSE);
+			}
 			return 0;
 		case WM_CLOSE:
 			// 写入阶段关窗会留下半个安装目录，此时忽略；其余阶段（等客户端退出、
@@ -530,7 +582,6 @@ namespace
 		case WM_DESTROY:
 			KillTimer(hWnd, 1);
 			g_State.m_Window = nullptr;
-			g_State.m_Status = nullptr;
 			PostQuitMessage(0);
 			return 0;
 		default:
@@ -619,7 +670,6 @@ namespace QmUpdateUi
 		g_State.m_Window = Window;
 		ReadTheme();
 
-		g_State.m_Status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0, Window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_STATUS)), Instance, nullptr);
 		Layout();
 		if(pStatus != nullptr)
 			SetStatus(pStatus, true);
