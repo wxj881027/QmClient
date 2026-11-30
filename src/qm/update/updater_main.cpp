@@ -21,8 +21,10 @@
 #include <atomic>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -38,48 +40,87 @@ namespace
 	bool g_ChineseUi = true;
 	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish) { return g_ChineseUi ? pChinese : pEnglish; }
 	const wchar_t *WindowTitle() { return Tr(L"QmClient 更新", L"QmClient Update"); }
+	// 副标题固定一句话：更新器的每一步都是同一件事的不同阶段，逐阶段换标题反而让人以为换了个程序。
+	const wchar_t *WizardSubtitle() { return Tr(L"正在更新 QmClient，请稍候。", L"Please wait while QmClient is updated."); }
 
 	using THandle = std::unique_ptr<void, decltype(&CloseHandle)>;
 
 	HWND g_hWindow = nullptr;
+	HWND g_hStatus = nullptr;
 	HWND g_hProgress = nullptr;
 	HWND g_hCancel = nullptr;
 	bool g_WaitingForParent = false;
 	bool g_ParentWaitCancelled = false;
+	// 演示模式（--demo / 双击）：只演界面，不算真实更新，关窗直接退出。
+	bool g_DemoMode = false;
 
-	// 更新器窗口按 Inno Setup 向导的版面画：600×400 的白页、顶部标题 + 分隔线、
-	// 正文状态、底部按钮条。两条更新路线因此看到的是同一套界面语言。
-	constexpr int WIZARD_WIDTH = 600;
-	constexpr int WIZARD_HEIGHT = 400;
+	// 更新器窗口按 Inno Setup 向导的版面画：白页 + 顶部标题/副标题 + 分隔线 +
+	// 进度条与状态文字 + 底部灰条按钮区。两条更新路线看到的是同一套界面语言，
+	// 尺寸也跟 Setup 一样是紧凑的 500×330（按 DPI 放大），不留大片空白。
+	constexpr int WIZARD_WIDTH = 500;
+	constexpr int WIZARD_HEIGHT = 330;
 	HFONT g_hTitleFont = nullptr;
 	HFONT g_hBodyFont = nullptr;
-	std::wstring g_StatusText;
-	bool g_IndeterminateProgress = false;
-	RECT g_HeaderRect{};
-	RECT g_BodyRect{};
+	HFONT g_hSubtitleFont = nullptr;
+	RECT g_TitleRect{};
+	RECT g_SubtitleRect{};
 	RECT g_ProgressRect{};
+	int g_HeaderLine = 0;
 	int g_FooterTop = 0;
-	int g_Padding = 20;
+	int g_Padding = 24;
 	int g_Dpi = 96;
 
 	int Scaled(int Value) { return MulDiv(Value, g_Dpi, 96); }
 
+	struct SStatus
+	{
+		std::wstring m_Text;
+		bool m_Indeterminate = true;
+	};
+	// 解压线程也会改状态：跨线程直接动窗口会让旧文字擦不掉、新文字再画一遍，
+	// 界面上看着就是「重影」。统一改成「界面线程记下最新状态 + 投一条消息」，
+	// 由界面线程自己落笔。
+	constexpr UINT WM_QM_STATUS = WM_APP + 1;
+	std::mutex g_StatusMutex;
+	SStatus g_PendingStatus;
+	bool g_StatusDirty = false;
+
 	void SetStatus(const wchar_t *pText, bool Indeterminate)
 	{
-		g_StatusText = pText != nullptr ? pText : L"";
-		g_IndeterminateProgress = Indeterminate;
-		if(g_hProgress)
+		{
+			std::lock_guard<std::mutex> Lock(g_StatusMutex);
+			g_PendingStatus.m_Text = pText != nullptr ? pText : L"";
+			g_PendingStatus.m_Indeterminate = Indeterminate;
+			g_StatusDirty = true;
+		}
+		if(g_hWindow != nullptr)
+			PostMessageW(g_hWindow, WM_QM_STATUS, 0, 0);
+	}
+
+	void ApplyPendingStatus()
+	{
+		SStatus Pending;
+		{
+			std::lock_guard<std::mutex> Lock(g_StatusMutex);
+			if(!g_StatusDirty)
+				return;
+			Pending = g_PendingStatus;
+			g_StatusDirty = false;
+		}
+		if(g_hStatus != nullptr)
+			SetWindowTextW(g_hStatus, Pending.m_Text.c_str());
+		if(g_hProgress != nullptr)
 		{
 			LONG_PTR Style = GetWindowLongPtrW(g_hProgress, GWL_STYLE);
-			if(Indeterminate)
+			if(Pending.m_Indeterminate)
 				Style |= PBS_MARQUEE;
 			else
 				Style &= ~PBS_MARQUEE;
 			SetWindowLongPtrW(g_hProgress, GWL_STYLE, Style);
-			SendMessageW(g_hProgress, PBM_SETMARQUEE, Indeterminate ? TRUE : FALSE, 35);
-			ShowWindow(g_hProgress, SW_SHOW);
+			SendMessageW(g_hProgress, PBM_SETMARQUEE, Pending.m_Indeterminate ? TRUE : FALSE, 35);
+			if(!Pending.m_Indeterminate)
+				SendMessageW(g_hProgress, PBM_SETPOS, 100, 0);
 		}
-		InvalidateRect(g_hWindow, nullptr, TRUE);
 	}
 
 	void SetCancelEnabled(bool Enabled)
@@ -223,6 +264,11 @@ namespace
 		{
 		case WM_CLOSE:
 			// 只有「等客户端退出」这一段可以取消；开始写文件后关窗会留下半个安装目录。
+			if(g_DemoMode)
+			{
+				PostQuitMessage(0);
+				return 0;
+			}
 			if(g_WaitingForParent)
 			{
 				g_ParentWaitCancelled = true;
@@ -239,6 +285,14 @@ namespace
 				}
 			}
 			return 0;
+		case WM_QM_STATUS:
+			ApplyPendingStatus();
+			return 0;
+		case WM_CTLCOLORSTATIC:
+			// 状态文字是子控件：底色要跟白页一致，否则会带一块系统灰。
+			SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);
+			SetTextColor(reinterpret_cast<HDC>(wParam), RGB(20, 20, 20));
+			return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
 		case WM_ERASEBKGND:
 			return 1;
 		case WM_PAINT:
@@ -247,25 +301,33 @@ namespace
 			HDC Dc = BeginPaint(hWnd, &Paint);
 			RECT Client;
 			GetClientRect(hWnd, &Client);
-			// Inno 向导是白页 + 细灰分隔线；先用纯白铺底，再画标题和正文。
+			// Inno 向导是白页 + 标题区 + 浅灰按钮条；先用纯白铺底再画标题与分隔线，
+			// 状态文字交给子控件，避免父窗口反复重画时和新文字叠在一起。
 			FillRect(Dc, &Client, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
 			SetBkMode(Dc, TRANSPARENT);
-			SetTextColor(Dc, RGB(0, 0, 0));
+
 			HFONT Previous = static_cast<HFONT>(SelectObject(Dc, g_hTitleFont));
-			RECT Title = g_HeaderRect;
+			SetTextColor(Dc, RGB(20, 20, 20));
+			RECT Title = g_TitleRect;
 			DrawTextW(Dc, WindowTitle(), -1, &Title, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
-			SelectObject(Dc, g_hBodyFont);
-			RECT Body = g_BodyRect;
-			DrawTextW(Dc, g_StatusText.c_str(), -1, &Body, DT_LEFT | DT_TOP | DT_WORDBREAK);
+
+			SelectObject(Dc, g_hSubtitleFont);
+			SetTextColor(Dc, RGB(96, 96, 96));
+			RECT Subtitle = g_SubtitleRect;
+			DrawTextW(Dc, WizardSubtitle(), -1, &Subtitle, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
 			SelectObject(Dc, Previous);
-			HPEN Divider = CreatePen(PS_SOLID, 1, RGB(200, 200, 200));
-			HPEN PreviousPen = static_cast<HPEN>(SelectObject(Dc, Divider));
-			const int HeaderLine = g_HeaderRect.bottom + Scaled(10);
-			const int FooterLine = g_FooterTop - Scaled(8);
-			MoveToEx(Dc, g_Padding, HeaderLine, nullptr);
-			LineTo(Dc, Client.right - g_Padding, HeaderLine);
-			MoveToEx(Dc, 0, FooterLine, nullptr);
-			LineTo(Dc, Client.right, FooterLine);
+
+			RECT Footer{0, g_FooterTop, Client.right, Client.bottom};
+			const HBRUSH FooterBrush = CreateSolidBrush(RGB(240, 240, 240));
+			FillRect(Dc, &Footer, FooterBrush);
+			DeleteObject(FooterBrush);
+
+			const HPEN Divider = CreatePen(PS_SOLID, 1, RGB(223, 223, 223));
+			const HPEN PreviousPen = static_cast<HPEN>(SelectObject(Dc, Divider));
+			MoveToEx(Dc, 0, g_HeaderLine, nullptr);
+			LineTo(Dc, Client.right, g_HeaderLine);
+			MoveToEx(Dc, 0, g_FooterTop, nullptr);
+			LineTo(Dc, Client.right, g_FooterTop);
 			SelectObject(Dc, PreviousPen);
 			DeleteObject(Divider);
 			EndPaint(hWnd, &Paint);
@@ -273,6 +335,7 @@ namespace
 		}
 		case WM_DESTROY:
 			g_hWindow = nullptr;
+			g_hStatus = nullptr;
 			g_hProgress = nullptr;
 			g_hCancel = nullptr;
 			PostQuitMessage(0);
@@ -285,8 +348,26 @@ namespace
 	{
 		if(g_hTitleFont != nullptr)
 			return;
+		// 字号取 Inno 向导的比例：标题 12pt 半粗，副标题与正文 9~10pt。
 		g_hTitleFont = CreateFontW(-Scaled(16), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-		g_hBodyFont = CreateFontW(-Scaled(10), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		g_hSubtitleFont = CreateFontW(-Scaled(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		g_hBodyFont = CreateFontW(-Scaled(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+	}
+
+	HICON LoadAppIcon()
+	{
+		// 更新器和客户端装在同一个目录：直接借客户端的图标，
+		// 任务栏和标题栏才不是那个通用空白图标。
+		const std::wstring Executable = CurrentExecutablePath();
+		if(!Executable.empty())
+		{
+			std::filesystem::path IconPath(Executable);
+			IconPath.replace_filename(L"DDNet.exe");
+			HICON pIcon = nullptr;
+			if(ExtractIconExW(IconPath.c_str(), 0, &pIcon, nullptr, 1) > 0 && pIcon != nullptr)
+				return pIcon;
+		}
+		return LoadIconW(nullptr, IDI_APPLICATION);
 	}
 
 	HWND CreateStatusWindow(HINSTANCE Instance)
@@ -296,6 +377,7 @@ namespace
 		Class.lpfnWndProc = WindowProc;
 		Class.lpszClassName = WINDOW_CLASS;
 		Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+		Class.hIcon = LoadAppIcon();
 		Class.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
 		if(!RegisterClassW(&Class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
 			return nullptr;
@@ -306,7 +388,7 @@ namespace
 		if(ScreenDc != nullptr)
 			ReleaseDC(nullptr, ScreenDc);
 		LoadWizardFonts();
-		g_Padding = Scaled(20);
+		g_Padding = Scaled(24);
 
 		RECT Frame{0, 0, Scaled(WIZARD_WIDTH), Scaled(WIZARD_HEIGHT)};
 		AdjustWindowRectEx(&Frame, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
@@ -315,28 +397,69 @@ namespace
 		if(!Window)
 			return nullptr;
 		g_hWindow = Window;
+		SendMessageW(Window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(Class.hIcon));
+		SendMessageW(Window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(Class.hIcon));
 
 		RECT Client;
 		GetClientRect(Window, &Client);
-		const int ContentWidth = Client.right - 2 * g_Padding;
-		g_HeaderRect = {g_Padding, g_Padding, g_Padding + ContentWidth, g_Padding + Scaled(28)};
-		g_BodyRect = {g_Padding, g_HeaderRect.bottom + Scaled(24), g_Padding + ContentWidth, g_HeaderRect.bottom + Scaled(24) + Scaled(48)};
-		g_FooterTop = Client.bottom - Scaled(52);
-		g_ProgressRect = {g_Padding, g_BodyRect.bottom + Scaled(8), g_Padding + ContentWidth, g_BodyRect.bottom + Scaled(8) + Scaled(16)};
+		const int ContentRight = Client.right - g_Padding;
+		g_TitleRect = {g_Padding, Scaled(22), ContentRight, Scaled(22) + Scaled(26)};
+		g_SubtitleRect = {g_Padding, Scaled(50), ContentRight, Scaled(50) + Scaled(20)};
+		g_HeaderLine = Scaled(82);
+		g_ProgressRect = {g_Padding, Scaled(104), ContentRight, Scaled(104) + Scaled(15)};
+		const RECT StatusRect{g_Padding, Scaled(126), ContentRight, Scaled(126) + Scaled(48)};
+		g_FooterTop = Client.bottom - Scaled(48);
 
-		const int ButtonWidth = Scaled(84), ButtonHeight = Scaled(26);
+		const int ButtonWidth = Scaled(76), ButtonHeight = Scaled(24);
 		g_hCancel = CreateWindowW(L"BUTTON", Tr(L"取消", L"Cancel"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-			Client.right - g_Padding - ButtonWidth, g_FooterTop, ButtonWidth, ButtonHeight, Window, reinterpret_cast<HMENU>(1), Instance, nullptr);
+			Client.right - g_Padding - ButtonWidth, g_FooterTop + Scaled(12), ButtonWidth, ButtonHeight, Window, reinterpret_cast<HMENU>(1), Instance, nullptr);
 		if(g_hCancel)
 			SendMessageW(g_hCancel, WM_SETFONT, reinterpret_cast<WPARAM>(g_hBodyFont), TRUE);
 		g_hProgress = CreateWindowW(PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE | PBS_MARQUEE,
 			g_ProgressRect.left, g_ProgressRect.top, g_ProgressRect.right - g_ProgressRect.left, g_ProgressRect.bottom - g_ProgressRect.top,
 			Window, nullptr, Instance, nullptr);
 		SendMessageW(g_hProgress, PBM_SETMARQUEE, TRUE, 35);
+		g_hStatus = CreateWindowW(L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+			StatusRect.left, StatusRect.top, StatusRect.right - StatusRect.left, StatusRect.bottom - StatusRect.top,
+			Window, nullptr, Instance, nullptr);
+		if(g_hStatus)
+			SendMessageW(g_hStatus, WM_SETFONT, reinterpret_cast<WPARAM>(g_hBodyFont), TRUE);
 		SetStatus(Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"), true);
+		ApplyPendingStatus();
 		ShowWindow(Window, SW_SHOWNORMAL);
 		UpdateWindow(Window);
 		return Window;
+	}
+
+	// 无参启动（双击）或 --demo：只演一遍向导窗口的各个阶段，方便验收界面，
+	// 不读写任何安装目录。正式调用永远带 --parent-pid/--install 等参数。
+	void RunWizardDemo(HINSTANCE Instance)
+	{
+		g_DemoMode = true;
+		const std::unique_ptr<std::remove_pointer_t<HWND>, void (*)(HWND)> WindowOwner(
+			CreateStatusWindow(Instance), [](HWND hWnd) {
+				if(hWnd)
+					DestroyWindow(hWnd);
+			});
+		if(!WindowOwner)
+			return;
+		const wchar_t *apPhases[] = {
+			Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"),
+			Tr(L"正在验证更新包的签名…", L"Verifying the update signature…"),
+			Tr(L"正在应用更新（7z 覆盖）…", L"Applying the update (7z overlay)…"),
+			Tr(L"更新完成，正在重新启动客户端…", L"Update complete. Restarting the client…"),
+		};
+		// 循环播放，窗口留到用户自己关：验收时不用赶时间。
+		while(PumpMessages())
+		{
+			for(const wchar_t *pPhase : apPhases)
+			{
+				SetStatus(pPhase, true);
+				const ULONGLONG Start = GetTickCount64();
+				while(GetTickCount64() - Start < 1600 && PumpMessages())
+					Sleep(20);
+			}
+		}
 	}
 
 	bool ToUtf8(const std::wstring &Value, std::string &Result)
@@ -495,13 +618,18 @@ namespace
 	}
 }
 
-int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR, int)
+int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR pCmdLine, int)
 try
 {
 	// 中文系统（含简繁）走中文界面，其余语言用英文。
 	g_ChineseUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
 	INITCOMMONCONTROLSEX CommonControls{sizeof(CommonControls), ICC_PROGRESS_CLASS};
 	InitCommonControlsEx(&CommonControls);
+	if(pCmdLine == nullptr || *pCmdLine == L'\0' || wcscmp(pCmdLine, L"--demo") == 0)
+	{
+		RunWizardDemo(Instance);
+		return 0;
+	}
 	QmUpdate::SArguments Arguments;
 	const std::wstring ExecutablePath = CurrentExecutablePath();
 	if(!ParseArguments(Arguments) || ExecutablePath.empty() || !QmUpdate::ValidateSessionPaths(Arguments, ExecutablePath))
