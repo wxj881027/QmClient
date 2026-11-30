@@ -128,7 +128,8 @@ void CQmFinishSummary::OnReset()
 	m_SilentRankPendingUntil = 0.0;
 	m_SilentRankAttempts = 0;
 	m_SilentRankSent = false;
-	m_SilentRankExpectRankLine = false;
+	m_SilentRankForFinish = false;
+	m_SilentRankBestMs.reset();
 	m_SilentRankSuppressedMessage.clear();
 }
 
@@ -443,6 +444,13 @@ void CQmFinishSummary::StartRun(int StartTick)
 	if(m_FinishGameTick < 0 || StartTick <= m_FinishGameTick)
 		return;
 	m_State.StartRun();
+	if(m_SilentRankForFinish)
+	{
+		m_SilentRankForFinish = false;
+		m_SilentRankSent = true;
+		m_SilentRankPendingUntil = 0.0;
+		m_SilentRankBestMs.reset();
+	}
 	m_FinishTimestamp = 0;
 	m_FinishGameTick = -1;
 	if(m_QueriesEnabled)
@@ -496,23 +504,23 @@ void CQmFinishSummary::OnUpdate()
 	if(m_SilentRankPendingUntil > 0.0 && CurrentTime > m_SilentRankPendingUntil)
 	{
 		m_SilentRankPendingUntil = 0.0;
-		m_SilentRankExpectRankLine = false;
-		m_SilentRankSuppressedMessage.clear();
+		m_SilentRankBestMs.reset();
+		if(m_SilentRankForFinish)
+			m_SilentRankSent = false;
 	}
-	if(WantQueries && !m_State.Visible() && !m_SilentRankSent && m_SilentRankAttempts < 3 &&
-		m_MapEnteredAt > 0.0 && CurrentTime - m_MapEnteredAt >= 5.0 && CurrentTime >= m_SilentRankRetryAt)
+	const bool CanQueryRank = m_SilentRankForFinish ? m_State.Visible() && !m_State.ShowingBest() :
+		!m_State.Visible() && m_MapEnteredAt > 0.0 && CurrentTime - m_MapEnteredAt >= 5.0;
+	if(WantQueries && CanQueryRank && !m_SilentRankSent && m_SilentRankAttempts < 3 && CurrentTime >= m_SilentRankRetryAt)
 	{
+		++m_SilentRankAttempts;
 		if(GameClient()->m_Chat.SendAutomaticChat(m_Connection, "/rank"))
 		{
 			m_SilentRankSent = true;
 			m_SilentRankPendingUntil = CurrentTime + 5.0;
-			m_SilentRankExpectRankLine = false;
+			m_SilentRankBestMs.reset();
 		}
 		else
-		{
-			++m_SilentRankAttempts;
-			m_SilentRankRetryAt = CurrentTime + 0.5;
-		}
+			m_SilentRankRetryAt = CurrentTime + 1.0;
 	}
 	const auto *pGameInfo = GameClient()->m_Snap.m_pGameInfoObj;
 	const int StartTick = pGameInfo && (pGameInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME) && pGameInfo->m_WarmupTimer < 0 && pGameInfo->m_WarmupTimer > std::numeric_limits<int>::min() ? -pGameInfo->m_WarmupTimer : -1;
@@ -631,6 +639,12 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	}
 	m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(GameClient()->m_aClients[m_ClientId]);
 	m_Before = m_Data;
+	if(m_Before.m_ServerRank)
+		m_Before.m_Rank = m_Before.m_ServerRank;
+	if(m_Before.m_ServerChinaRank)
+		m_Before.m_ChinaRank = m_Before.m_ServerChinaRank;
+	m_Data.m_ServerRank.reset();
+	m_Data.m_ServerChinaRank.reset();
 	// 精确的服务端历史成绩补足网页基线；积分历史仍按对应社区身份判断。
 	m_Before.m_BestTimeMs = m_PreviousBest;
 	m_Before.m_HistoryKnown = m_PreviousHistoryKnown;
@@ -648,7 +662,19 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 		Summary.m_IsServerBest = true;
 	const bool Show = g_Config.m_QmFinishSummary && !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
 	if(Show)
+	{
 		PrepareRequests(true);
+		if(m_Community == ECommunity::DDNET)
+		{
+			// 避开尚未结束的进图查询，留出服务器写入本次成绩的时间。
+			m_SilentRankRetryAt = std::max(Now() + 1.0, m_SilentRankPendingUntil);
+			m_SilentRankPendingUntil = 0.0;
+			m_SilentRankBestMs.reset();
+			m_SilentRankForFinish = true;
+			m_SilentRankSent = false;
+			m_SilentRankAttempts = 0;
+		}
+	}
 	RefreshSnapshot();
 	if(!Show)
 		m_State.Dismiss();
@@ -707,52 +733,54 @@ void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 		const auto *pMsg = static_cast<const CNetMsg_Sv_Chat *>(pRawMsg);
 		if(pMsg->m_ClientId != -1 || !pMsg->m_pMessage)
 			return;
-		if(m_SilentRankPendingUntil > 0.0 && Now() <= m_SilentRankPendingUntil && !m_Player.empty())
+		if(m_SilentRankPendingUntil > 0.0 && UpdateContext() && Now() <= m_SilentRankPendingUntil)
 		{
-			const SSilentRankParseResult Parsed = ParseSilentRankMessage(pMsg->m_pMessage, m_Player, m_SilentRankExpectRankLine);
+			const auto Parsed = ParseSilentRankMessage(pMsg->m_pMessage, m_Player, m_SilentRankBestMs.has_value());
 			if(Parsed.m_Kind != ESilentRankParseKind::NONE)
 			{
-				const bool CanUpdateBaseline = !m_State.Visible() || m_State.ShowingBest();
-				if(Parsed.m_Kind == ESilentRankParseKind::UNRANKED)
+				const bool Baseline = !m_SilentRankForFinish && (!m_State.Visible() || m_State.ShowingBest());
+				if(Parsed.m_Kind == ESilentRankParseKind::SUMMARY_LINE)
 				{
-					if(CanUpdateBaseline && !m_Data.m_HistoryKnown)
+					m_SilentRankBestMs = Parsed.m_BestTimeMs;
+					if(Baseline && m_SilentRankBestMs)
+					{
+						m_Data.m_HistoryKnown = true;
+						m_Data.m_BestTimeMs = m_SilentRankBestMs;
+						m_PreviousHistoryKnown = true;
+						m_PreviousBest = m_SilentRankBestMs;
+					}
+				}
+				else
+				{
+					const auto *pSnapshot = m_State.Snapshot();
+					const bool Current = m_SilentRankForFinish && m_State.Visible() && pSnapshot;
+					const auto FinishMs = Current ? std::optional<int64_t>(pSnapshot->m_TimeMs) : std::nullopt;
+					const bool GotServerRanks = m_Community == ECommunity::DDNET && (Baseline || Current) &&
+						StoreServerRanks(m_Data, Parsed, m_SilentRankBestMs, FinishMs);
+					if(GotServerRanks)
+						RefreshSnapshot();
+					else if(Baseline && m_Community != ECommunity::DDNET && Parsed.m_Rank)
+						m_Data.m_Rank = Parsed.m_Rank;
+					if(Current && (!GotServerRanks || (Parsed.m_ChinaRankKnown && !Parsed.m_ChinaRank)))
+					{
+						// 首次查询可能早于成绩入库，卡片仍显示时再试。
+						m_SilentRankSent = false;
+						m_SilentRankRetryAt = Now() + 3.0;
+					}
+					else if(Baseline && Parsed.m_Kind == ESilentRankParseKind::UNRANKED && !m_Data.m_HistoryKnown)
 					{
 						m_Data.m_HistoryKnown = true;
 						if(!m_PreviousBest)
 							m_PreviousHistoryKnown = true;
 					}
 					m_SilentRankPendingUntil = 0.0;
-					m_SilentRankExpectRankLine = false;
-				}
-				else if(Parsed.m_Kind == ESilentRankParseKind::SUMMARY_LINE)
-				{
-					if(CanUpdateBaseline && Parsed.m_BestTimeMs)
-					{
-						m_Data.m_BestTimeMs = Parsed.m_BestTimeMs;
-						m_Data.m_HistoryKnown = true;
-						m_PreviousBest = Parsed.m_BestTimeMs;
-						m_PreviousHistoryKnown = true;
-					}
-					m_SilentRankExpectRankLine = true;
-				}
-				else if(Parsed.m_Kind == ESilentRankParseKind::RANK_LINE)
-				{
-					if(CanUpdateBaseline)
-					{
-						if(Parsed.m_Rank)
-							m_Data.m_Rank = Parsed.m_Rank;
-						if(Parsed.m_ChinaRankKnown)
-						{
-							m_Data.m_ChinaRankKnown = true;
-							m_Data.m_ChinaRank = Parsed.m_ChinaRank;
-						}
-					}
-					m_SilentRankPendingUntil = 0.0;
-					m_SilentRankExpectRankLine = false;
+					m_SilentRankBestMs.reset();
 				}
 				m_SilentRankSuppressedMessage = pMsg->m_pMessage;
 				return;
 			}
+			// 排名行没有玩家名，只接收紧随本人摘要的那一行。
+			m_SilentRankBestMs.reset();
 		}
 		if(const auto Award = ParseFinishAward(pMsg->m_pMessage))
 		{

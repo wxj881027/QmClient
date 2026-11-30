@@ -2,8 +2,8 @@
   "summary": {
     "must_i18n": 11387,
     "business_data": 14291,
-    "test_only": 9813,
-    "needs_review": 5606,
+    "test_only": 9819,
+    "needs_review": 5608,
     "violation": 0
   },
   "must_i18n": [
@@ -134586,84 +134586,84 @@
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 231,
+      "line": 232,
       "text": "https://ddnet.org/players/?json2=%s",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 233,
+      "line": 234,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 233,
+      "line": 234,
       "text": "https://ddnet.org/maps/?json=%s%s",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 237,
+      "line": 238,
       "text": "https://api.axiom.teeworlds.cn/v1/open",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 240,
+      "line": 241,
       "text": "%s/map/info?mode=%s&map=%s",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 241,
+      "line": 242,
       "text": "%s/user/info?name=%s",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 242,
+      "line": 243,
       "text": "%s/map/top?mode=%s&map=%s&page=1&limit=200",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 243,
+      "line": 244,
       "text": "%s/user/points?mode=%s&user_id=%lld",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 244,
+      "line": 245,
       "text": "%s/user/difficulty?mode=%s&user_id=%lld",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 245,
+      "line": 246,
       "text": "%s/player/times?mode=%s&map=%s&offset=1",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 505,
+      "line": 516,
       "text": "/rank",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary.cpp",
-      "line": 641,
+      "line": 655,
       "text": "%Y-%m-%d %H:%M",
       "category": "business_data",
       "reason": "display formatting template"
@@ -134726,70 +134726,70 @@
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 363,
+      "line": 369,
       "text": " - ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 368,
+      "line": 374,
       "text": " - ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 425,
+      "line": 431,
       "text": " - ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 516,
+      "line": 534,
       "text": "last_finishes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 574,
+      "line": 592,
       "text": "user_id",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 597,
+      "line": 615,
       "text": "player_best_time",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 662,
+      "line": 680,
       "text": "completed_maps",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 663,
+      "line": 681,
       "text": "total_maps",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 686,
+      "line": 704,
       "text": "recorded_at",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 703,
+      "line": 721,
       "text": "%Y-%m-%d %H:%M",
       "category": "business_data",
       "reason": "display formatting template"
@@ -226686,6 +226686,48 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 796,
+      "text": "Alpha - 51:49.16 - better than 60%",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 797,
+      "text": "Global rank 1900 - CHN rank 1228",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 812,
+      "text": "Global rank 175 - CHN rank 78",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 813,
+      "text": "Alpha - 59.80 - better than 85%",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 818,
+      "text": "Alpha - 58.00 - better than 86%",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp",
+      "line": 826,
+      "text": "Global rank 50 - RUS rank 12",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/unit/qmclient/client/qm_finish_summary_state_test.cpp",
       "line": 11,
       "text": "Test map",
@@ -266792,182 +266834,196 @@
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 322,
+      "line": 328,
       "text": "You earned ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 323,
+      "line": 329,
       "text": "你完成这张地图后获得了 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 334,
+      "line": 340,
       "text": " point for finishing this map!",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 334,
+      "line": 340,
       "text": " points for finishing this map!",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 334,
+      "line": 340,
       "text": " 积分！",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 356,
+      "line": 362,
       "text": " is not ranked",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 356,
+      "line": 362,
       "text": " 尚未上榜",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 356,
+      "line": 362,
       "text": " 未上榜",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 364,
+      "line": 370,
       "text": " - requested by ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 365,
+      "line": 371,
       "text": " - 由 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 373,
+      "line": 379,
       "text": "better than ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 373,
+      "line": 379,
       "text": "超过 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 387,
+      "line": 393,
       "text": "Your time: ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 388,
+      "line": 394,
       "text": "你的时间：",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 405,
-      "text": "Global rank ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 406,
-      "text": "Global rank ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 407,
-      "text": "Ranked ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 408,
-      "text": "Ranked ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 409,
-      "text": "全局排名 ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 410,
-      "text": "全局排名 ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
       "line": 411,
-      "text": "排名 ",
+      "text": "Global rank ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
       "line": 412,
+      "text": "Global rank ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 413,
+      "text": "Ranked ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 414,
+      "text": "Ranked ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 415,
+      "text": "全局排名 ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 416,
+      "text": "全局排名 ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 417,
       "text": "排名 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 437,
-      "text": "ranked ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 438,
-      "text": "ranked ",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 439,
+      "line": 418,
       "text": "排名 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
-      "line": 440,
+      "line": 443,
+      "text": "rank ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 444,
+      "text": "rank ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 445,
+      "text": "ranked ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 446,
+      "text": "ranked ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 447,
+      "text": "排名 ",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/finish_summary_data.cpp",
+      "line": 448,
       "text": "排名 ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

@@ -270,17 +270,23 @@ namespace
 				return std::nullopt;
 			int64_t Val = 0;
 			const auto [pAfter, Error] = std::from_chars(Token.data(), Token.data() + Token.size(), Val);
-			if(Error != std::errc{} || pAfter != Token.data() + Token.size() || Val < 0)
+			if(Error != std::errc{} || pAfter != Token.data() + Token.size() || Val < 0 || Val > MAX_TIME_MS / 1000)
 				return std::nullopt;
 			Parts[PartCount++] = Val;
 			if(Colon == std::string_view::npos)
 				break;
 			Pos = Colon + 1;
 		}
-		if(PartCount < 2)
+		if(PartCount == 0 || Main.back() == ':')
 			return std::nullopt;
 		int64_t TotalSeconds = 0;
-		if(PartCount == 2)
+		if(PartCount == 1)
+		{
+			if(Parts[0] >= 60)
+				return std::nullopt;
+			TotalSeconds = Parts[0];
+		}
+		else if(PartCount == 2)
 		{
 			if(Parts[1] >= 60)
 				return std::nullopt;
@@ -434,7 +440,9 @@ namespace QmFinishSummary
 				{
 					Result.m_ChinaRankKnown = true;
 					std::string_view NumPart;
-					if(RegTail.starts_with("ranked "))
+					if(RegTail.starts_with("rank "))
+						NumPart = RegTail.substr(std::string_view("rank ").size());
+					else if(RegTail.starts_with("ranked "))
 						NumPart = RegTail.substr(std::string_view("ranked ").size());
 					else if(RegTail.starts_with("排名 "))
 						NumPart = RegTail.substr(std::string_view("排名 ").size());
@@ -447,6 +455,16 @@ namespace QmFinishSummary
 			}
 		}
 		return Result;
+	}
+
+	bool StoreServerRanks(SRemoteData &Data, const SSilentRankParseResult &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs)
+	{
+		if(!Ranks.m_Rank || !BestMs || (FinishMs && Centiseconds(*BestMs) > Centiseconds(*FinishMs)))
+			return false;
+		Data.m_ServerRank = Ranks.m_Rank;
+		if(Ranks.m_ChinaRank)
+			Data.m_ServerChinaRank = Ranks.m_ChinaRank;
+		return true;
 	}
 
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out)
@@ -811,6 +829,10 @@ namespace QmFinishSummary
 		Snapshot.m_ChinaRank = RemoteValue(After.m_ChinaRank, Before.m_ChinaRank, RankReflectsFinish(After.m_ChinaBestTimeMs, Snapshot.m_TimeMs, ConfirmedFinish));
 		if(After.m_ChinaRankKnown && !After.m_ChinaRank)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
+		if(After.m_ServerRank)
+			Snapshot.m_Rank = {*After.m_ServerRank, EStatus::READY};
+		if(After.m_ServerChinaRank)
+			Snapshot.m_ChinaRank = {*After.m_ServerChinaRank, EStatus::READY};
 		if(Axiom)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
 		Snapshot.m_RankChange = RankChange(Before.m_Rank, Snapshot.m_Rank);

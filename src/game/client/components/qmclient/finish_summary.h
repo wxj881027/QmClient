@@ -61,13 +61,14 @@ class CQmFinishSummary : public CComponent
 	bool m_QueriesEnabled = false;
 	std::vector<QmFinishSummary::SOnlineTime> m_vFinishOnlineTimes;
 	bool m_FinishOnlineTimesKnown = false;
-	// 进入地图 5 秒后主动做一次隐性 /rank 查询，静默获取上一次排名基线并屏蔽该次服务端回复。
+	// 进图查询基线；每次正式完赛单独请求最新排名。
 	double m_MapEnteredAt = 0.0;
 	double m_SilentRankRetryAt = 0.0;
 	double m_SilentRankPendingUntil = 0.0;
 	int m_SilentRankAttempts = 0;
 	bool m_SilentRankSent = false;
-	bool m_SilentRankExpectRankLine = false;
+	bool m_SilentRankForFinish = false;
+	std::optional<int64_t> m_SilentRankBestMs;
 	std::string m_SilentRankSuppressedMessage;
 
 	bool UpdateContext();

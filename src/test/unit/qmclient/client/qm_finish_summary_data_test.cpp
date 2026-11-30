@@ -789,6 +789,46 @@ TEST(QmFinishSummarySilentRank, ParsesEnglishAndChineseRankMessagesAndRejectsFor
 	EXPECT_EQ(ParseSilentRankMessage("Global rank 125 - CHN ranked 18", "Alpha", false).m_Kind, ESilentRankParseKind::NONE);
 }
 
+TEST(QmFinishSummarySilentRank, ChinaFinishShowsBothServerRanksDespiteLateWebsiteResults)
+{
+	auto Snapshot = Finish();
+	SRemoteData After;
+	const auto Summary = ParseSilentRankMessage("Alpha - 51:49.16 - better than 60%", "Alpha", false);
+	const auto Ranks = ParseSilentRankMessage("Global rank 1900 - CHN rank 1228", "Alpha", Summary.m_BestTimeMs.has_value());
+	Snapshot.m_TimeMs = 3109160;
+	ASSERT_TRUE(StoreServerRanks(After, Ranks, Summary.m_BestTimeMs, Snapshot.m_TimeMs));
+	After.m_Rank = 2400;
+	After.m_ChinaRankKnown = true;
+	ApplyRemote(Snapshot, {}, After, false);
+	EXPECT_EQ(Snapshot.m_Rank.m_Value, 1900);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 1228);
+	EXPECT_EQ(Snapshot.m_Rank.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::READY);
+}
+
+TEST(QmFinishSummarySilentRank, FasterFinishWaitsForUpdatedPersonalBest)
+{
+	SRemoteData Data;
+	const auto Ranks = ParseSilentRankMessage("Global rank 175 - CHN rank 78", "Alpha", true);
+	const auto Old = ParseSilentRankMessage("Alpha - 59.80 - better than 85%", "Alpha", false);
+	ASSERT_EQ(Old.m_BestTimeMs, 59800);
+	EXPECT_FALSE(StoreServerRanks(Data, Ranks, Old.m_BestTimeMs, 58000));
+	EXPECT_FALSE(Data.m_ServerRank);
+	EXPECT_FALSE(Data.m_ServerChinaRank);
+	const auto Updated = ParseSilentRankMessage("Alpha - 58.00 - better than 86%", "Alpha", false);
+	EXPECT_TRUE(StoreServerRanks(Data, Ranks, Updated.m_BestTimeMs, 58000));
+	EXPECT_EQ(Data.m_ServerChinaRank, 78);
+}
+
+TEST(QmFinishSummarySilentRank, OtherRegionsCanSupplyOnlyGlobalPersonalBest)
+{
+	SRemoteData Data;
+	const auto Ranks = ParseSilentRankMessage("Global rank 50 - RUS rank 12", "Alpha", true);
+	ASSERT_TRUE(StoreServerRanks(Data, Ranks, 42000, 60000));
+	EXPECT_EQ(Data.m_ServerRank, 50);
+	EXPECT_FALSE(Data.m_ServerChinaRank);
+}
+
 TEST(QmFinishSummaryRemote, NonFirstFinishRetainsPreviousRankAndPointsBaselines)
 {
 	auto Snapshot = Finish();

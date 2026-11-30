@@ -54,6 +54,9 @@ namespace QmFinishSummary
 		std::optional<int64_t> m_ChinaRank;
 		std::optional<int64_t> m_ChinaBestTimeMs;
 		bool m_ChinaRankKnown = false;
+		// 同一次查询中的服务器名次优先于可能滞后的网页榜单。
+		std::optional<int64_t> m_ServerRank;
+		std::optional<int64_t> m_ServerChinaRank;
 		std::optional<int64_t> m_Points;
 		std::optional<int64_t> m_RankPoints;
 		std::optional<int64_t> m_CompletedMaps;
@@ -133,6 +136,8 @@ namespace QmFinishSummary
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out);
 	std::optional<int> ParseFinishAward(std::string_view Message);
 	SSilentRankParseResult ParseSilentRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine);
+	// 首通和刷新纪录时，等待服务器返回不慢于本次完赛的最佳成绩。
+	bool StoreServerRanks(SRemoteData &Data, const SSilentRankParseResult &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs);
 	void ApplyServerAward(SSnapshot &Snapshot, std::optional<int64_t> PreviousPoints, int Award);
 	bool ParseDdnetPlayer(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
 	bool ParseDdnetChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
