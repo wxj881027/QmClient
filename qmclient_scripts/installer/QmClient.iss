@@ -54,6 +54,15 @@ UninstallLogMode=append
 ; 跟随系统语言：中文用项目自己的完整翻译，其它语言回落到英文并叠加
 ; QmClient-en.isl 里的项目专用文案（标题、任务页说明）。
 Name: "zh_cn"; MessagesFile: "QmClient-zh_CN.isl"
+; 繁体中文系统直接复用简体文案：构建脚本会把简体翻译复制一份、只把 LanguageID 改成
+; $0404，这样 zh-TW 的自动检测能命中，不会因为匹配不到语言而掉到英文。
+; 手工直接调用 iscc 时这个文件不存在，用 FileExists 跳过。
+#ifndef ZhTwMessages
+  #define ZhTwMessages "QmClient-zh_TW.isl"
+#endif
+#if FileExists(ZhTwMessages)
+Name: "zh_tw"; MessagesFile: "{#ZhTwMessages}"
+#endif
 Name: "en"; MessagesFile: "compiler:Default.isl,QmClient-en.isl"
 
 [Tasks]

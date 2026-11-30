@@ -62,9 +62,15 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	setup_arch = "arm64" if output_name.endswith("-arm64.exe") else "x64compatible"
 	engine_output = native_build / "engine"
 	engine_output.mkdir(parents=True, exist_ok=True)
+	# 繁体中文系统用同一份简体文案，只把 LanguageID 改成 $0404 让自动检测命中；
+	# 直接改简体文件会让简体系统匹配不上，所以在构建目录里生成副本。
+	zh_cn = REPO_ROOT / "qmclient_scripts/installer/QmClient-zh_CN.isl"
+	zh_tw = native_build / "QmClient-zh_TW.isl"
+	zh_tw.write_text(re.sub(r"(?m)^LanguageID=\$0804\s*$", "LanguageID=$0404", zh_cn.read_text(encoding="utf-8")), encoding="utf-8")
 	result = subprocess.run([
 		compiler, f"/DSourceDir={source}", f"/DOutputDir={engine_output}", f"/DAppVersion={version}",
 		f"/DSetupArch={setup_arch}",
+		f"/DZhTwMessages={zh_tw}",
 		"/DSetupAppId={{" + identity + "}", str(INSTALLER_SCRIPT),
 	], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 	engine_log = native_build / "engine-compile.log"

@@ -218,7 +218,7 @@ namespace
 			if(!pFormat)
 			{
 				STextFormat Format{Size, Bold, Center, ParagraphAlignment, {}};
-				if(FAILED(m_pWrite->CreateTextFormat(L"Microsoft YaHei UI", nullptr, Bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, Size, L"zh-CN", &Format.m_pFormat)))
+				if(FAILED(m_pWrite->CreateTextFormat(L"Segoe UI", nullptr, Bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, Size, L"zh-CN", &Format.m_pFormat)))
 					return;
 				pFormat = Format.m_pFormat.Get();
 				pFormat->SetTextAlignment(Center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -297,11 +297,13 @@ namespace
 				HWND m_Control;
 				float m_X, m_Y, m_W, m_H;
 			};
+			// 更新/安装只剩一个主操作：没有「取消」，主按钮占满整行。
+			const bool HasSecondary = m_Page == EPage::DONE;
 			const SPlacement aControls[] = {
 				{m_Edit, 310, 212, 278, 26},
 				{m_Browse, 616, 198, 96, 48},
 				{m_Desktop, 292, 266, 420, 36},
-				{m_Primary, 512, 354, 200, 48},
+				{m_Primary, HasSecondary ? 512.0f : 296.0f, 354, HasSecondary ? 200.0f : 416.0f, 48},
 				{m_Secondary, 296, 354, 200, 48},
 				{m_LogButton, 296, 298, 150, 38},
 				{m_Status, 296, 112, 416, m_Page == EPage::FAILED ? 168.0f : 48.0f}};
@@ -320,7 +322,7 @@ namespace
 		void Layout()
 		{
 			const HFONT OldFont = m_Font;
-			m_Font = CreateFontW(-Pixels(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+			m_Font = CreateFontW(-Pixels(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 			for(const HWND Control : {m_Edit, m_Browse, m_Desktop, m_Primary, m_Secondary, m_LogButton, m_Status, m_Minimize, m_CloseButton})
 				SendMessageW(Control, WM_SETFONT, reinterpret_cast<WPARAM>(m_Font), TRUE);
 			if(OldFont)
@@ -349,12 +351,14 @@ namespace
 			for(const HWND Control : {m_Edit, m_Browse, m_Desktop})
 				ShowWindow(Control, Options ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_Primary, Page == EPage::INSTALLING ? SW_HIDE : SW_SHOW);
+			// 安装与更新阶段没有「取消」：中途停下只会留下半个安装目录。
+			// 完成页保留第二个按钮，用来「完成」并直接关窗。
+			ShowWindow(m_Secondary, Page == EPage::DONE ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_LogButton, Page == EPage::FAILED && m_pEngine && !m_pEngine->Log().empty() ? SW_SHOW : SW_HIDE);
 			SetWindowTextW(m_Primary, Page == EPage::DONE ? L"立即启动" : Page == EPage::FAILED ? L"返回安装选项" :
 									      m_Upgrade                     ? L"更新安装" :
 													      L"开始安装");
-			SetWindowTextW(m_Secondary, Page == EPage::DONE ? L"完成" : Page == EPage::FAILED ? L"关闭" :
-													    L"取消");
+			SetWindowTextW(m_Secondary, Page == EPage::DONE ? L"完成" : L"关闭");
 			const wchar_t *pStatus = pFailureStatus ? pFailureStatus : L"";
 			if(Options)
 				pStatus = m_Upgrade ? L"已找到旧版本，确认位置即可更新。" : L"选择安装位置，然后开始安装。";
@@ -365,7 +369,7 @@ namespace
 			SetWindowTextW(m_Status, pStatus);
 			PlaceContent();
 			EnableWindow(m_Secondary, TRUE);
-			SetFocus(Page == EPage::INSTALLING ? m_Secondary : m_Primary);
+			SetFocus(m_Primary);
 			UpdateAnimationTimer();
 			RedrawWindow(m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 		}

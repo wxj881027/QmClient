@@ -1,0 +1,5 @@
+#include <windows.h>
+#pragma code_page(65001)
+1 ICON "@QM_UPDATER_ICON@"
+1 RT_MANIFEST "@QM_UPDATER_MANIFEST@"
+102 RCDATA "@QM_UPDATER_ARTWORK@"
