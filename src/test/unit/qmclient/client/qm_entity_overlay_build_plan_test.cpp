@@ -348,6 +348,7 @@ TEST(QmEntityProcedural, ArcSegmentsScaleWithPixelRadiusAndRejectInvalidInputs)
 	EXPECT_EQ(QmEntityArcSegments(-1.0f), 1);
 	EXPECT_EQ(QmEntityArcSegments(0.0f), 1);
 	EXPECT_EQ(QmEntityArcSegments(std::numeric_limits<float>::infinity()), 16);
+	EXPECT_EQ(QmEntityArcSegments(2.0f), 4);
 
 	int Previous = 0;
 	for(const float Radius : {0.25f, 1.0f, 4.0f, 16.0f, 64.0f, 1000000.0f})
@@ -356,6 +357,7 @@ TEST(QmEntityProcedural, ArcSegmentsScaleWithPixelRadiusAndRejectInvalidInputs)
 		EXPECT_GE(Segments, Previous);
 		EXPECT_GE(Segments, 1);
 		EXPECT_LE(Segments, 16);
+		EXPECT_EQ(16 % Segments, 0);
 		Previous = Segments;
 	}
 }

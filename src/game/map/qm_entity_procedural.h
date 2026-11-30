@@ -170,10 +170,16 @@ inline int QmEntityArcSegments(float RadiusPixels)
 		return 16;
 	constexpr double MaxSagittaPixels = 0.12;
 	const double HalfStep = std::acos(std::clamp(1.0 - MaxSagittaPixels / RadiusPixels, -1.0, 1.0));
-	const double Segments = std::ceil((3.14159265358979323846 * 0.25) / HalfStep);
-	if(!std::isfinite(Segments) || Segments >= 16.0)
+	const double RequiredSegments = std::ceil((3.14159265358979323846 * 0.25) / HalfStep);
+	if(!std::isfinite(RequiredSegments) || RequiredSegments >= 16.0)
 		return 16;
-	return std::max(1, static_cast<int>(Segments));
+	// 圆弧顶点来自每象限 16 段的查表，细分数必须能整除 16。
+	for(const int Segments : {1, 2, 4, 8, 16})
+	{
+		if(Segments >= RequiredSegments)
+			return Segments;
+	}
+	return 16;
 }
 
 // 纹理坐标不再逐顶点取模：四边形跨周期边界时，取模会让相邻顶点跳到 0 附近，
