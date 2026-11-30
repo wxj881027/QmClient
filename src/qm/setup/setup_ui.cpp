@@ -41,6 +41,11 @@ namespace
 		return D2D1::ColorF(Rgb);
 	}
 
+	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish)
+	{
+		return QmSetup::Tr(pChinese, pEnglish);
+	}
+
 	UINT32 Blend(UINT32 From, UINT32 To, float Amount)
 	{
 		Amount = std::clamp(Amount, 0.0f, 1.0f);
@@ -101,6 +106,7 @@ namespace
 		UINT m_Dpi = 96;
 		EPage m_Page = EPage::OPTIONS;
 		bool m_Dark = false;
+		bool m_English = QmSetup::UseEnglish();
 		bool m_Upgrade = false;
 		bool m_CancelRequested = false;
 		float m_Progress = 0;
@@ -218,7 +224,7 @@ namespace
 			if(!pFormat)
 			{
 				STextFormat Format{Size, Bold, Center, ParagraphAlignment, {}};
-				if(FAILED(m_pWrite->CreateTextFormat(L"Segoe UI", nullptr, Bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, Size, L"zh-CN", &Format.m_pFormat)))
+				if(FAILED(m_pWrite->CreateTextFormat(L"Segoe UI", nullptr, Bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, Size, m_English ? L"en-US" : L"zh-CN", &Format.m_pFormat)))
 					return;
 				pFormat = Format.m_pFormat.Get();
 				pFormat->SetTextAlignment(Center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -355,17 +361,18 @@ namespace
 			// 完成页保留第二个按钮，用来「完成」并直接关窗。
 			ShowWindow(m_Secondary, Page == EPage::DONE ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_LogButton, Page == EPage::FAILED && m_pEngine && !m_pEngine->Log().empty() ? SW_SHOW : SW_HIDE);
-			SetWindowTextW(m_Primary, Page == EPage::DONE ? L"立即启动" : Page == EPage::FAILED ? L"返回安装选项" :
-									      m_Upgrade                     ? L"更新安装" :
-													      L"开始安装");
-			SetWindowTextW(m_Secondary, Page == EPage::DONE ? L"完成" : L"关闭");
+			SetWindowTextW(m_Primary, Page == EPage::DONE ? Tr(L"立即启动", L"Launch now") : Page == EPage::FAILED ? Tr(L"返回安装选项", L"Back to options") :
+												 m_Upgrade                     ? Tr(L"更新安装", L"Install update") :
+																 Tr(L"开始安装", L"Install"));
+			SetWindowTextW(m_Secondary, Page == EPage::DONE ? Tr(L"完成", L"Finish") : Tr(L"关闭", L"Close"));
 			const wchar_t *pStatus = pFailureStatus ? pFailureStatus : L"";
 			if(Options)
-				pStatus = m_Upgrade ? L"已找到旧版本，确认位置即可更新。" : L"选择安装位置，然后开始安装。";
+				pStatus = m_Upgrade ? Tr(L"已找到旧版本，确认位置即可更新。", L"An existing installation was found. Confirm the location to update it.") :
+						      Tr(L"选择安装位置，然后开始安装。", L"Choose an installation location, then select Install.");
 			else if(Page == EPage::INSTALLING)
-				pStatus = L"请稍候，完成后即可开始。";
+				pStatus = Tr(L"请稍候，完成后即可开始。", L"Please wait. You can launch QmClient when setup finishes.");
 			else if(Page == EPage::DONE)
-				pStatus = L"QmClient 已安装完成，可以立即启动。";
+				pStatus = Tr(L"QmClient 已安装完成，可以立即启动。", L"QmClient is installed and ready to launch.");
 			SetWindowTextW(m_Status, pStatus);
 			PlaceContent();
 			EnableWindow(m_Secondary, TRUE);
@@ -382,7 +389,7 @@ namespace
 			DWORD Flags = 0;
 			pDialog->GetOptions(&Flags);
 			pDialog->SetOptions(Flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-			pDialog->SetTitle(L"选择 QmClient 安装文件夹");
+			pDialog->SetTitle(Tr(L"选择 QmClient 安装文件夹", L"Choose the QmClient installation folder"));
 			if(SUCCEEDED(pDialog->Show(m_Window)))
 			{
 				ComPtr<IShellItem> pItem;
@@ -414,12 +421,12 @@ namespace
 			catch(const std::exception &)
 			{
 				m_ExitCode = 1;
-				SetWindowTextW(m_Status, L"无法准备安装任务，请重试。");
+				SetWindowTextW(m_Status, Tr(L"无法准备安装任务，请重试。", L"Could not prepare the installation task. Please try again."));
 				return;
 			}
 			if(Directory.empty())
 			{
-				MessageBoxW(m_Window, L"请输入安装位置。", L"QmClient", MB_OK | MB_ICONINFORMATION);
+				MessageBoxW(m_Window, Tr(L"请输入安装位置。", L"Enter an installation location."), L"QmClient", MB_OK | MB_ICONINFORMATION);
 				SetFocus(m_Edit);
 				return;
 			}
@@ -438,7 +445,7 @@ namespace
 			catch(const std::exception &)
 			{
 				m_ExitCode = 1;
-				ShowPage(EPage::FAILED, L"无法创建安装任务，请重新运行安装程序。");
+				ShowPage(EPage::FAILED, Tr(L"无法创建安装任务，请重新运行安装程序。", L"Could not create the installation task. Please run the installer again."));
 			}
 		}
 
@@ -451,13 +458,13 @@ namespace
 			}
 			const auto CanCancel = [this] { return m_Page == EPage::INSTALLING && !m_CancelRequested; };
 			const auto Confirm = [this] {
-				return MessageBoxW(m_Window, L"要取消本次安装吗？安装程序会完成必要的清理后退出安装。", L"取消安装", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+				return MessageBoxW(m_Window, Tr(L"要取消本次安装吗？安装程序会完成必要的清理后退出安装。", L"Cancel this installation? The installer will finish required cleanup and then exit."), Tr(L"取消安装", L"Cancel installation"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 			};
 			if(QmSetup::ConfirmCancellation(CanCancel, Confirm))
 			{
 				m_CancelRequested = true;
-				SetWindowTextW(m_Status, L"正在取消，请稍候。");
-				SetWindowTextW(m_Secondary, L"正在取消");
+				SetWindowTextW(m_Status, Tr(L"正在取消，请稍候。", L"Cancelling. Please wait."));
+				SetWindowTextW(m_Secondary, Tr(L"正在取消", L"Cancelling"));
 				EnableWindow(m_Secondary, FALSE);
 				InvalidateRect(m_Window, nullptr, FALSE);
 				if(m_EngineWindow)
@@ -487,7 +494,7 @@ namespace
 					if(reinterpret_cast<INT_PTR>(ShellExecuteW(m_Window, L"open", Executable.c_str(), nullptr, m_Directory.c_str(), SW_SHOWNORMAL)) > 32)
 						DestroyWindow(m_Window);
 					else
-						MessageBoxW(m_Window, L"客户端未能启动，可以从开始菜单打开 QmClient。", L"QmClient", MB_OK | MB_ICONERROR);
+						MessageBoxW(m_Window, Tr(L"客户端未能启动，可以从开始菜单打开 QmClient。", L"The client could not be launched. You can open QmClient from the Start menu."), L"QmClient", MB_OK | MB_ICONERROR);
 				}
 			}
 		}
@@ -565,14 +572,14 @@ namespace
 				const UINT32 Rose = ContentColor(Accent());
 				if(m_Page == EPage::OPTIONS)
 				{
-					Text(pTarget, m_Upgrade ? L"更新 QmClient" : L"安装 QmClient", {296, 52, 712, 96}, 28, Fg, true);
-					Text(pTarget, L"安装位置", {296, 174, 712, 195}, 12, Secondary);
+					Text(pTarget, m_Upgrade ? Tr(L"更新 QmClient", L"Update QmClient") : Tr(L"安装 QmClient", L"Install QmClient"), {296, 52, 712, 96}, 28, Fg, true);
+					Text(pTarget, Tr(L"安装位置", L"Installation location"), {296, 174, 712, 195}, 12, Secondary);
 					Stroke(pTarget, {296, 198, 604, 246}, GetFocus() == m_Edit ? ContentColor(FocusColor()) : Line, 12);
 				}
 				else if(m_Page == EPage::INSTALLING)
 				{
-					Text(pTarget, m_CancelRequested ? L"正在取消" : L"正在安装", {296, 52, 712, 96}, 28, Fg, true);
-					Text(pTarget, m_Progress > 0 ? std::to_wstring(std::min(99, static_cast<int>(m_Progress * 100))) + L"%" : L"准备中", {296, 194, 712, 260}, m_Progress > 0 ? 44.0f : 32.0f, Fg, true);
+					Text(pTarget, m_CancelRequested ? Tr(L"正在取消", L"Cancelling") : Tr(L"正在安装", L"Installing"), {296, 52, 712, 96}, 28, Fg, true);
+					Text(pTarget, m_Progress > 0 ? std::to_wstring(std::min(99, static_cast<int>(m_Progress * 100))) + L"%" : Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, m_Progress > 0 ? 44.0f : 32.0f, Fg, true);
 					Fill(pTarget, {296, 282, 712, 290}, Line, 4);
 					if(m_Progress > 0)
 					{
@@ -590,16 +597,16 @@ namespace
 				}
 				else if(m_Page == EPage::DONE)
 				{
-					Text(pTarget, L"安装完成", {296, 52, 712, 96}, 28, Fg, true);
+					Text(pTarget, Tr(L"安装完成", L"Installation complete"), {296, 52, 712, 96}, 28, Fg, true);
 					Fill(pTarget, {296, 188, 712, 302}, ContentColor(m_Dark ? 0x35232E : 0xFAEBF0), 16);
 					Fill(pTarget, {316, 208, 348, 240}, Rose, 16);
 					Checkmark(pTarget, {332, 224}, 24, ContentColor(0xFFFFFF), m_Reveal.Value());
-					Text(pTarget, L"安装位置", {362, 212, 692, 239}, 12, Secondary);
+					Text(pTarget, Tr(L"安装位置", L"Installation location"), {362, 212, 692, 239}, 12, Secondary);
 					Text(pTarget, m_Directory, {316, 252, 692, 290}, 12, Fg);
 				}
 				else
 				{
-					Text(pTarget, QmSetup::IsCancelled(m_ExitCode, m_CancelRequested) ? L"安装已取消" : L"安装未完成", {296, 52, 712, 96}, 28, Fg, true);
+					Text(pTarget, QmSetup::IsCancelled(m_ExitCode, m_CancelRequested) ? Tr(L"安装已取消", L"Installation cancelled") : Tr(L"安装未完成", L"Installation did not complete"), {296, 52, 712, 96}, 28, Fg, true);
 				}
 				pTarget->SetTransform(D2D1::Matrix3x2F::Identity());
 				if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
@@ -847,7 +854,7 @@ namespace
 					m_EngineWindow = nullptr;
 					m_ExitCode = static_cast<DWORD>(WParam);
 					const wchar_t *pFailureStatus = QmSetup::IsCancelled(m_ExitCode, m_CancelRequested) ?
-										L"安装已取消。可以返回安装选项后重试。" :
+										Tr(L"安装已取消。可以返回安装选项后重试。", L"Installation was cancelled. Return to the options to try again.") :
 										m_pEngine->Error().c_str();
 					ShowPage(m_ExitCode == 0 ? EPage::DONE : EPage::FAILED, pFailureStatus);
 				}
@@ -941,7 +948,7 @@ namespace
 		{
 			if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, m_pFactory.GetAddressOf())) || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown **>(m_pWrite.GetAddressOf()))))
 			{
-				MessageBoxW(nullptr, L"无法初始化安装界面。", L"QmClient", MB_OK | MB_ICONERROR);
+				MessageBoxW(nullptr, Tr(L"无法初始化安装界面。", L"Could not initialize the installation interface."), L"QmClient", MB_OK | MB_ICONERROR);
 				return 1;
 			}
 			m_pFactory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_pRoundStroke);
@@ -998,7 +1005,7 @@ namespace
 				pAdjustRect(&Rect, Style, FALSE, 0, m_Dpi);
 			else
 				AdjustWindowRectEx(&Rect, Style, FALSE, 0);
-			const std::wstring Title = L"QmClient " QM_SETUP_VERSION L" 安装程序";
+			const std::wstring Title = m_English ? L"QmClient " QM_SETUP_VERSION L" Setup" : L"QmClient " QM_SETUP_VERSION L" 安装程序";
 			RECT WorkArea{0, 0, Pixels(WIDTH), Pixels(HEIGHT)};
 			SystemParametersInfoW(SPI_GETWORKAREA, 0, &WorkArea, 0);
 			const int WindowWidth = Rect.right - Rect.left;
@@ -1014,18 +1021,18 @@ namespace
 			};
 			m_Edit = CreateWindowExW(0, L"EDIT", m_Directory.c_str(), ControlStyle | ES_AUTOHSCROLL, 0, 0, 0, 0, m_Window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_DIRECTORY)), Instance, nullptr);
 			SendMessageW(m_Edit, EM_LIMITTEXT, 32760, 0);
-			m_Browse = Button(ID_BROWSE, L"浏览…", BS_OWNERDRAW);
-			m_Desktop = Button(ID_DESKTOP, L"创建桌面快捷方式", BS_AUTOCHECKBOX);
+			m_Browse = Button(ID_BROWSE, Tr(L"浏览…", L"Browse..."), BS_OWNERDRAW);
+			m_Desktop = Button(ID_DESKTOP, Tr(L"创建桌面快捷方式", L"Create a desktop shortcut"), BS_AUTOCHECKBOX);
 			// 保留原生勾选、键盘与可访问性语义，通过自定义绘制统一外观。
 			SetWindowTheme(m_Desktop, L"Explorer", nullptr);
 			SendMessageW(m_Desktop, BM_SETCHECK, DesktopIcon ? BST_CHECKED : BST_UNCHECKED, 0);
 			m_Check.Snap(DesktopIcon ? 1.0f : 0.0f);
-			m_Primary = Button(IDOK, L"开始安装", BS_OWNERDRAW);
-			m_Secondary = Button(IDCANCEL, L"取消", BS_OWNERDRAW);
-			m_LogButton = Button(ID_LOG, L"查看安装日志", BS_OWNERDRAW);
+			m_Primary = Button(IDOK, Tr(L"开始安装", L"Install"), BS_OWNERDRAW);
+			m_Secondary = Button(IDCANCEL, Tr(L"取消", L"Cancel"), BS_OWNERDRAW);
+			m_LogButton = Button(ID_LOG, Tr(L"查看安装日志", L"View installation log"), BS_OWNERDRAW);
 			m_Status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0, m_Window, nullptr, Instance, nullptr);
-			m_Minimize = Button(ID_MINIMIZE, L"最小化", BS_OWNERDRAW);
-			m_CloseButton = Button(ID_CLOSE, L"关闭安装程序", BS_OWNERDRAW);
+			m_Minimize = Button(ID_MINIMIZE, Tr(L"最小化", L"Minimize"), BS_OWNERDRAW);
+			m_CloseButton = Button(ID_CLOSE, Tr(L"关闭安装程序", L"Close setup"), BS_OWNERDRAW);
 			if(!m_Edit || !m_Browse || !m_Desktop || !m_Primary || !m_Secondary || !m_LogButton || !m_Status || !m_Minimize || !m_CloseButton)
 			{
 				DestroyWindow(m_Window);

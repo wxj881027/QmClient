@@ -30,7 +30,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="$(python3 qmclient_scripts/bump_version.py --ci-preview-tag "$GITHUB_RUN_NUMBER")"
+          BASE="$(python3 qmclient_scripts/bump_version.py --field base)"
+          TAG_ARGS=(--ci-preview-tag "$GITHUB_RUN_NUMBER")
+          if [ "$(gh release view "v$BASE" --json isPrerelease --jq .isPrerelease 2>/dev/null)" = true ]; then
+            TAG_ARGS+=(--base-tag-is-prerelease)
+          fi
+          TAG="$(python3 qmclient_scripts/bump_version.py "${TAG_ARGS[@]}")"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -39,9 +44,9 @@ jobs:
           # nightly 只在分支真的前进了才出包：上一批预览之后没有新提交时，
           # 再发一次只会造出内容完全相同的「新版本」，把预览通道的用户白白拉去更新。
           PREV="$(gh release list --limit 100 --json tagName,isPrerelease \
-            --jq '[.[] | select(.isPrerelease and .tagName != "'"$TAG"'")] | .[0].tagName // ""')"
+            --jq '[.[] | select(.isPrerelease and (.tagName | contains("-preview.")) and .tagName != "'"$TAG"'")] | .[0].tagName // ""')"
           if [ -n "$PREV" ]; then
-            COMMITS="$(gh api "repos/${{ github.repository }}/compare/${PREV}...${{ github.sha }}" --jq '.total_commits' 2>/dev/null || echo unknown)"
+            COMMITS="$(gh api "repos/${{ github.repository }}/compare/${PREV}...${{ github.sha }}" --jq '.total_commits')"
             echo "previous preview: $PREV, commits since then: $COMMITS"
             if [ "$COMMITS" = "0" ]; then
               echo "publish=false" >> "$GITHUB_OUTPUT"

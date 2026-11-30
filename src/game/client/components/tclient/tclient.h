@@ -595,6 +595,8 @@ public:
 	bool PrepareForShutdown(bool Force);
 	const char *UpdateShutdownMessage() const;
 	bool IsPreparingUpdateForShutdown() const { return m_UpdateShutdownRequested; }
+	// 用户明确点了「退出并安装」：一次性的意图，优先于 qm_update_install_on_exit 开关。
+	void RequestQmClientUpdateInstallOnExit() { m_UpdateInstallOnExitRequested = true; }
 
 	std::shared_ptr<IHttpRequest> m_pQmClientUpdateInfoTask = nullptr;
 	qm_update::CDownloadTasks m_UpdateDownloadTasks;
@@ -654,6 +656,7 @@ public:
 	bool m_UpdateSwitchForSpeed = false;
 	bool m_UpdatePopupRequested = false;
 	bool m_UpdateShutdownRequested = false;
+	bool m_UpdateInstallOnExitRequested = false;
 	bool m_UpdateInstallerStarted = false;
 	bool m_UpdateReady = false;
 	bool m_UpdateUseSetup = false;

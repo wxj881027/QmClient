@@ -41,11 +41,6 @@ on:
         required: false
         default: ""
         type: string
-      prerelease:
-        description: "Publish vX.Y as a pre-release (candidate build); -preview. tags are always pre-release"
-        required: false
-        default: false
-        type: boolean
   workflow_call:
     inputs:
       release_tag:
@@ -297,6 +292,9 @@ jobs:
           PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
         run: |
           ARGS=(-G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DDOWNLOAD_GTEST=ON -DPython3_EXECUTABLE="${PYTHON_EXECUTABLE}")
+          if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" != *-preview.* ]]; then
+            ARGS+=(-DQMCLIENT_CANDIDATE_BUILD=ON)
+          fi
           # ccache 只是加速件：只有确实能跑起来才挂到 CMake launcher 上。
           # 少了这个判断，macOS 上 brew 装 ccache 失败会让 Configure 因为
           # 找不到 ccache 可执行文件而中断，把一次缓存抖动放大成整条流水线红。

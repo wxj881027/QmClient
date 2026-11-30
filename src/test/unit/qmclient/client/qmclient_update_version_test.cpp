@@ -58,6 +58,15 @@ TEST(QmClientUpdateVersion, FormalReleaseFollowsEveryPreviewOfTheSameVersion)
 	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.10", "3.9"));
 }
 
+TEST(QmClientUpdateVersion, CandidateCanPromoteToMatchingStableButDoesNotRepeatItself)
+{
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, true, false));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, true, true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, false, true));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.5", "3.4", false, true, true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4-preview.1", "3.4", false, true, false));
+}
+
 TEST(QmClientUpdateVersion, RejectsMalformedPreviewVersions)
 {
 	for(const char *pVersion : {"3-preview.1", "3.3.0-preview.1", "3.3-preview.0", "3.3-preview.01", "3.3-preview.-1", "3.3-preview.2147483648", "3.3-preview.1junk"})

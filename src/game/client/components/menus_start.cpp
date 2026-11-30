@@ -640,7 +640,8 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 				if(Downloading)
 					GameClient()->m_Menus.ShowQmUpdatePopup();
 				else if(Ready)
-					Client()->Quit();
+					// 就绪后这一段就是「退出并安装」：照常过确认框，未保存地图/触控编辑都得拦。
+					GameClient()->m_Menus.ShowQuitPopup(true);
 				else
 					Update.RequestQmClientUpdateDownload();
 			}

@@ -21,8 +21,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate Candidate Version
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Require a canonical formal candidate version
+        env:
+          CANDIDATE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from qmclient_scripts.versioning import parse_version
+
+          value = os.environ["CANDIDATE_VERSION"]
+          if re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value) is None:
+              raise SystemExit("Candidate version must be a canonical X.Y without v or -preview.N")
+          parse_version(value)
+          PY
+
   release:
     name: Publish Preview Candidate
+    needs: validate
     if: github.repository == 'wxj881027/QmClient'
     permissions:
       contents: write

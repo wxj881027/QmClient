@@ -35,6 +35,9 @@ namespace QmSetup
 	};
 
 	std::wstring WindowsError(DWORD Code);
+	// 中文系统（含繁体中文）统一使用简体文案；其他系统使用英文。
+	bool UseEnglish();
+	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish);
 }
 
 #endif // QM_SETUP_SETUP_ENGINE_H

@@ -51,8 +51,11 @@ namespace
 	bool g_WaitingForParent = false;
 	bool g_ParentWaitCancelled = false;
 
+	// 统一的帧泵：需要动画时先出一条帧（Present 会跟进垂直同步，自带节拍），
+	// 再把消息排空。渲染始终在界面线程完成，因此不需要任何跨线程同步。
 	bool PumpMessages()
 	{
+		QmUpdateUi::FrameTick();
 		MSG Message;
 		while(PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
 		{
@@ -62,6 +65,15 @@ namespace
 			DispatchMessageW(&Message);
 		}
 		return true;
+	}
+
+	// 处理一条消息或等到下一拍。动画期间 Present 已经在给节拍，这里不等；
+	// 空闲时阻塞到有消息，CPU 占用为零。
+	void PumpWaitOnce(DWORD TimeoutMs)
+	{
+		if(QmUpdateUi::NeedsFrame())
+			return;
+		MsgWaitForMultipleObjectsEx(0, nullptr, TimeoutMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 	}
 
 	enum class EParentWaitResult
@@ -84,13 +96,19 @@ namespace
 		{
 			if(!PumpMessages() || g_ParentWaitCancelled)
 				return EParentWaitResult::CANCELLED;
-			const DWORD Result = WaitForSingleObject(Parent.get(), 50);
-			if(Result == WAIT_OBJECT_0)
-				return EParentWaitResult::EXITED;
-			if(Result != WAIT_TIMEOUT)
-				return EParentWaitResult::FAILED;
 			if(GetTickCount64() - Start >= PARENT_EXIT_TIMEOUT_MS)
 				return EParentWaitResult::TIMED_OUT;
+			// 动画期间不必再等：FrameTick 里的 Present 已经构成一条帧的节拍。
+			// 空闲时同时等父进程与消息，既不空转也不会错过窗口交互。
+			if(QmUpdateUi::NeedsFrame())
+				continue;
+			const HANDLE aHandles[1] = {Parent.get()};
+			const DWORD Result = MsgWaitForMultipleObjectsEx(1, aHandles, 50, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+			if(Result == WAIT_OBJECT_0)
+				return EParentWaitResult::EXITED;
+			if(Result == WAIT_OBJECT_0 + 1 || Result == WAIT_TIMEOUT)
+				continue;
+			return EParentWaitResult::FAILED;
 		}
 	}
 
@@ -285,8 +303,9 @@ namespace
 	{
 		// 自动更新也要让用户看见安装过程：不带 /SILENT，走正常向导。
 		// 欢迎页与目录选择由 .iss 的 DisableWelcomePage / DisableDirPage=auto 跳过，
-		// 所以实际只停两步：安装进度 → 完成页（可勾选立即启动）。
-		const std::wstring Parameters = L"/NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS " + QuoteArgument(L"/DIR=" + Arguments.m_Install);
+		// 所以实际只停两步：安装进度 → 完成页。/QMAUTOUPDATE=1 让完成页隐藏「立即启动」，
+		// 重启统一交给更新器做，避免和这里的 LaunchClient 双启动。
+		const std::wstring Parameters = L"/NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /QMAUTOUPDATE=1 " + QuoteArgument(L"/DIR=" + Arguments.m_Install);
 		SHELLEXECUTEINFOW Info{};
 		Info.cbSize = sizeof(Info);
 		Info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
@@ -343,7 +362,7 @@ try
 	g_ChineseUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
 	INITCOMMONCONTROLSEX CommonControls{sizeof(CommonControls), ICC_PROGRESS_CLASS};
 	InitCommonControlsEx(&CommonControls);
-	if(pCmdLine == nullptr || *pCmdLine == L'\0' || wcscmp(pCmdLine, L"--demo") == 0)
+	if(pCmdLine == nullptr || *pCmdLine == L'\0' || wcscmp(pCmdLine, L"--demo") == 0 || wcscmp(pCmdLine, L"--demo --soft") == 0)
 	{
 		// 演示时尽量显示本机已安装客户端的版本，方便和安装器并排比对。
 		std::wstring VersionLine;
@@ -352,6 +371,8 @@ try
 		if(GetEnvironmentVariableW(L"LOCALAPPDATA", aLocalAppData, static_cast<DWORD>(std::size(aLocalAppData))) > 0 &&
 			ReadInstalledVersion(std::wstring(aLocalAppData) + L"\\Programs\\QmClient", Installed))
 			VersionLine = L"VERSION " + std::wstring(Installed.begin(), Installed.end());
+		// --soft 强制走 Win7 的 D2D1 软件路径，用来验证降级分支。
+		QmUpdateUi::ForceSoftwareBackend(wcsstr(pCmdLine, L"--soft") != nullptr);
 		QmUpdateUi::RunDemo(Instance, VersionLine.c_str(), !g_ChineseUi);
 		return 0;
 	}
@@ -447,7 +468,9 @@ try
 		while(!Finished.load(std::memory_order_acquire))
 		{
 			PumpMessages();
-			Sleep(20);
+			// 动画期间 Present 已经给了节拍，不能再 Sleep（那会直接掉帧）；
+			// 静止时才阻塞等消息，避免空转。
+			PumpWaitOnce(20);
 		}
 		Worker.join();
 		QmUpdateUi::SetWriting(false);
@@ -498,8 +521,12 @@ try
 			ShowUpdateError(Window, aError, Tr(L"安装程序未能完成更新。", L"The installer did not finish the update."));
 			// 失败时客户端已经不在了：把它拉回来，更新面板里有「重试」。
 			LaunchClient(Arguments.m_Install);
+			return 1;
 		}
-		return Result == QmUpdate::ESetupResult::SUCCEEDED ? 0 : 1;
+		// 成功路径同样把用户送回客户端：自动更新的完成页不再提供启动项，
+		// 由这里统一重启，和 7z 路线的行为保持一致。
+		LaunchClient(Arguments.m_Install);
+		return 0;
 	}
 	if(Success)
 	{
@@ -507,7 +534,13 @@ try
 		SetStatus(Tr(L"更新完成，正在重新启动客户端…", L"Update complete. Restarting the client…"), false);
 		// 重启失败不影响更新结果：文件已经就位，用户可以自己再开。
 		LaunchClient(Arguments.m_Install);
-		Sleep(300);
+		// 停留片刻让「正在重新启动客户端…」这一帧真正显示出来，期间继续泵消息。
+		const ULONGLONG RestartStart = GetTickCount64();
+		while(GetTickCount64() - RestartStart < 300)
+		{
+			PumpMessages();
+			PumpWaitOnce(10);
+		}
 	}
 	else
 	{

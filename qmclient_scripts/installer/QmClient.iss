@@ -184,6 +184,7 @@ Name: "{group}\DDNet Server"; Filename: "{app}\DDNet-Server.exe"; WorkingDir: "{
 Name: "{autodesktop}\QmClient"; Filename: "{app}\DDNet.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\DDNet.exe"; Description: "{cm:LaunchProgram,QmClient}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; 自动更新时隐藏这一项：更新器装完会自己把客户端拉起来。
+Filename: "{app}\DDNet.exe"; Description: "{cm:LaunchProgram,QmClient}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: not QmAutoUpdate
 
 #include "native_bridge.iss"

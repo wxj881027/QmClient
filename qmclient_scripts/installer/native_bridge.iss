@@ -4,6 +4,13 @@ var
   QmNativeWindow: HWND;
   QmNativeProgress: Integer;
 
+{ 自动更新（更新器带 /QMAUTOUPDATE=1 启动）由更新器负责重启客户端，
+  完成页的「立即启动」必须隐藏，否则会和更新器的重启双启动。 }
+function QmAutoUpdate: Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:QMAUTOUPDATE|0}'), '1') = 0;
+end;
+
 procedure InitializeWizard;
 begin
   QmNativeWindow := StrToInt64Def(ExpandConstant('{param:QMNATIVEHWND|0}'), 0);

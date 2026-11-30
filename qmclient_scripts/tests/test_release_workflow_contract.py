@@ -61,6 +61,32 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("--draft=false --prerelease --latest=false", workflow[publish_step:])
 		self.assertIn("--draft=false --prerelease=false --latest", workflow[publish_step:])
 
+	def test_candidate_builds_are_marked_before_cmake_configure(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		configure_step = workflow.index("      - name: Configure")
+		build_step = workflow.index("      - name: Build client")
+		configure = workflow[configure_step:build_step]
+		self.assertIn('if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" != *-preview.* ]]', configure)
+		self.assertIn("ARGS+=(-DQMCLIENT_CANDIDATE_BUILD=ON)", configure)
+		cmake = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+		self.assertIn('option(QMCLIENT_CANDIDATE_BUILD "Mark this build as a manual preview candidate using a formal X.Y version" OFF)', cmake)
+		self.assertIn("target_compile_definitions(game-client PRIVATE QMCLIENT_CANDIDATE_BUILD=1)", cmake)
+
+	def test_candidate_version_is_validated_before_the_build_matrix(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/candidate.yml").read_text(encoding="utf-8")
+		validate = workflow.index("  validate:")
+		release = workflow.index("  release:")
+		self.assertLess(validate, release)
+		self.assertIn("needs: validate", workflow[release:])
+		self.assertIn('re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", value)', workflow[validate:release])
+		self.assertIn("without v or -preview.N", workflow[validate:release])
+
+	def test_nightly_compares_only_against_previous_nightly_releases(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+		self.assertIn('(.tagName | contains("-preview."))', workflow)
+		self.assertIn("--base-tag-is-prerelease", workflow)
+		self.assertNotIn('|| echo unknown', workflow)
+
 	def test_tag_release_uses_a_production_android_key(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
 

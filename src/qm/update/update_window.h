@@ -20,8 +20,17 @@ namespace QmUpdateUi
 	void SetStatus(const wchar_t *pText, bool Indeterminate);
 	void SetProgress(float Progress);
 
+	// 帧泵：调用方的消息循环每轮调一次 NeedsFrame/FrameTick。需要动画时
+	// FrameTick 画一帧并 Present（内部会等垂直同步，自带节拍），静止时什么都不做。
+	bool NeedsFrame();
+	void FrameTick();
+
 	// 本地验收用：循环播放「等待退出 → 校验 → 写入 → 完成」四个阶段。
 	void RunDemo(void *pInstance, const wchar_t *pVersion, bool English);
+
+	// 强制走 Win7 的 D2D1 软件路径（不走 D3D11/DXGI/DirectComposition）。
+	// 正常运行时由后端探测自动决定，这个开关只用于验证降级分支。
+	void ForceSoftwareBackend(bool Force);
 }
 
 #endif // QM_UPDATE_UPDATE_WINDOW_H

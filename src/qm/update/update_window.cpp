@@ -11,6 +11,15 @@
 
 #include <windows.h>
 
+// dcomp.h 依赖 d2d1_1.h 里的 D2D 类型，且自身不受 WIN32_LEAN_AND_MEAN 保护，
+// 必须先于 dcomp.h 引入；顺序写错会得到一堆「IDCompositionDevice 未声明」。
+// 注意：这些头文件要求编译目标 >= Win8，但**运行时不要求**——d3d11.dll 和
+// dcomp.dll 一律动态加载，Win7 上加载失败就退回 D2D1 HwndRenderTarget。
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dcomp.h>
+
 #include <commctrl.h>
 #include <d2d1.h>
 #include <dwmapi.h>
@@ -26,9 +35,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -45,7 +56,6 @@ namespace
 	constexpr float HEIGHT = 434.0f;
 	constexpr UINT WM_QM_UPDATE_STATUS = WM_APP + 1;
 	constexpr UINT WM_QM_UPDATE_PROGRESS = WM_APP + 2;
-
 	struct STheme
 	{
 		bool m_Dark;
@@ -80,24 +90,80 @@ namespace
 		// 写入阶段（解压/安装器运行中）关窗会被忽略。
 		std::atomic<bool> m_Writing{false};
 		int m_HoverButton = 0; // 0 无，1 最小化，2 关闭，3 切换主题
-		// 0 = 跟随系统，1 = 强制浅色，2 = 强制深色；只在本次运行内生效。
+		// 0 = 跟随系统，1 = 强制浅色，2 = 强制深色；切过之后会记住。
 		int m_ThemeOverride = 0;
 		// 主题切换的扩散动画：从图标中心长出一个圆，把新配色铺开。
 		bool m_ThemeAnimating = false;
 		bool m_ThemeFromDark = false;
-		ULONGLONG m_ThemeAnimStart = 0;
-		ComPtr<ID2D1EllipseGeometry> m_pRevealGeometry;
-		ULONGLONG m_StartTick = 0;
+		double m_ThemeAnimStart = 0.0;
+		double m_StartTick = 0.0;
 		ComPtr<ID2D1Factory> m_pFactory;
+		ComPtr<ID2D1Factory1> m_pFactory1;
 		ComPtr<IDWriteFactory> m_pWrite;
-		ComPtr<ID2D1HwndRenderTarget> m_pTarget;
+		// 渲染后端二选一：
+		//   HARDWARE = D3D11 + DXGI 交换链 + DirectComposition（Win8+，跑满刷新率）
+		//   SOFTWARE = D2D1 HwndRenderTarget + WM_PAINT（Win7 兜底，同样能跑）
+		// Win7 上 d3d11/dcomp 可以加载，但 CreateSwapChainForComposition 会失败，
+		// 所以两套都保留，运行时探测决定走哪条。
+		enum class EBackend
+		{
+			NONE,
+			HARDWARE,
+			SOFTWARE,
+		};
+		EBackend m_Backend = EBackend::NONE;
+		// 调试开关：跳过硬件探测，直接走软件路径。
+		bool m_ForceSoftware = false;
+		// 两条后端都建不起来时置位：此时不能再按帧泵反复尝试，否则空转烧 CPU。
+		bool m_BackendFailed = false;
+		ComPtr<ID3D11Device> m_pDevice;
+		ComPtr<IDXGISwapChain1> m_pSwapChain;
+		// DXGI 的帧延迟等待句柄：有它就能在 Present 前先等一个空槽，
+		// 窗口被遮挡时 DWM 不消费帧，这里直接跳过而不会把消息循环卡死。
+		// 句柄归交换链所有，不能 CloseHandle；Win8 上没有，退回 Present(1,0)。
+		HANDLE m_pFrameLatency = nullptr;
+		ComPtr<IDCompositionDevice> m_pCompDevice;
+		ComPtr<IDCompositionTarget> m_pCompTarget;
+		ComPtr<IDCompositionVisual> m_pCompVisual;
+		ComPtr<ID2D1DeviceContext> m_pContext;
+		ComPtr<ID2D1Bitmap1> m_pBackBuffer;
+		// 软件后端的目标（Win7）。
+		ComPtr<ID2D1HwndRenderTarget> m_pSoftTarget;
 		ComPtr<ID2D1Bitmap> m_pArtwork;
-		ComPtr<ID2D1LinearGradientBrush> m_pHero;
+		// 扩散遮罩：只烘焙「静态底图」，进度条/文字等动态内容每帧照常重画，
+		// 否则动画期间进度条会被冻住（旧实现就是把它一起烘焙进位图了）。
+		ComPtr<ID2D1Bitmap1> m_apMask[2];
+		bool m_MaskReady[2] = {false, false};
+		// 两套主题各有一支渐变画刷。以前只有一支、浅色复用深色那支，
+		// 切到浅色时品牌卡片还是酒红渐变，就成了截图里的「颜色错乱」。
+		ComPtr<ID2D1LinearGradientBrush> m_apHero[2];
+		// 画刷按颜色复用。原来每个 Fill/Text 都 CreateSolidColorBrush，
+		// 120Hz 下等于每秒造几千个 COM 对象，帧率根本上不去。
+		std::unordered_map<UINT32, ComPtr<ID2D1SolidColorBrush>> m_Brushes;
+		ComPtr<ID2D1Layer> m_pLayer;
 		ComPtr<ID2D1StrokeStyle> m_pRound;
+		// 文字排版缓存：文字内容与样式不变就复用 IDWriteTextLayout，
+		// 避免每帧重新做 shaping（这是当前最大的单笔开销）。
+		struct SLayoutCacheEntry
+		{
+			std::wstring m_Text;
+			float m_Size;
+			bool m_Bold;
+			bool m_Center;
+			ComPtr<IDWriteTextLayout> m_pLayout;
+		};
+		std::unordered_map<std::wstring, SLayoutCacheEntry> m_Layouts;
+		// 高精度秒表用的缓存常数
+		// 出帧由消息泵直接驱动（见 QmUpdateUi::FrameTick）：画完一帧就 Present，
+		// Present(1,0) 自己会等到下一次垂直同步，帧率天然等于显示器刷新率，
+		// 中间不经过任何 PostMessage/等待线程，不会有一拍以上的排队延迟。
+		// --fps 时在右下角叠加实时帧率，验收用。
+		bool m_ShowFps = false;
+		int m_FrameCount = 0;
+		float m_Fps = 0.0f;
+		double m_FpsStamp = 0.0;
 		std::vector<STextFormat> m_vFormats;
 		std::wstring m_Version;
-		HFONT m_Font = nullptr;
-		HBRUSH m_BackBrush = nullptr;
 	};
 
 	SState g_State;
@@ -127,6 +193,17 @@ namespace
 
 	int Pixels(float Value) { return static_cast<int>(std::lround(Value * g_State.m_Dpi / 96.0f)); }
 
+	// 高精度秒表。GetTickCount64 的精度只有 10–15ms，120Hz 下进度条和扩散动画
+	// 会肉眼可见地一跳一跳，所有动画计时都改用 QPC。
+	double Now()
+	{
+		LARGE_INTEGER Frequency;
+		LARGE_INTEGER Counter;
+		QueryPerformanceFrequency(&Frequency);
+		QueryPerformanceCounter(&Counter);
+		return static_cast<double>(Counter.QuadPart) / static_cast<double>(Frequency.QuadPart);
+	}
+
 	// 从自身版本资源取 FileVersion，形如 "VERSION 3.3"。
 	std::wstring ExecutableVersion()
 	{
@@ -152,18 +229,67 @@ namespace
 
 	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish) { return g_State.m_English ? pEnglish : pChinese; }
 
+	// 颜色画刷缓存：同一种颜色整帧只建一次，跨帧保留（画刷绑在目标上，
+	// 目标重建时统一清空）。返回的指针在下次 ResetBrushes 前有效。
+	ID2D1SolidColorBrush *Brush(ID2D1RenderTarget *pTarget, UINT32 Rgb)
+	{
+		const auto Found = g_State.m_Brushes.find(Rgb);
+		if(Found != g_State.m_Brushes.end())
+			return Found->second.Get();
+		ComPtr<ID2D1SolidColorBrush> pBrush;
+		if(FAILED(pTarget->CreateSolidColorBrush(Color(Rgb), &pBrush)))
+			return nullptr;
+		return g_State.m_Brushes.emplace(Rgb, std::move(pBrush)).first->second.Get();
+	}
+
+	void ResetBrushes()
+	{
+		g_State.m_Brushes.clear();
+		g_State.m_pLayer.Reset();
+		g_State.m_Layouts.clear();
+	}
+
+	// 只清硬件后端资源，供「硬件创建失败 → 退软件」这条路径复用。
+	void ResetHardwareResources()
+	{
+		if(g_State.m_pContext)
+			g_State.m_pContext->SetTarget(nullptr);
+		g_State.m_pBackBuffer.Reset();
+		g_State.m_pContext.Reset();
+		g_State.m_pCompVisual.Reset();
+		g_State.m_pCompTarget.Reset();
+		g_State.m_pCompDevice.Reset();
+		g_State.m_pSwapChain.Reset();
+		g_State.m_pFrameLatency = nullptr;
+		g_State.m_pDevice.Reset();
+		g_State.m_apMask[0].Reset();
+		g_State.m_apMask[1].Reset();
+		g_State.m_MaskReady[0] = false;
+		g_State.m_MaskReady[1] = false;
+	}
+
+	// 设备丢失/交换链失效时整体丢弃，下一帧 EnsureTarget 会重建。
+	void DiscardDeviceResources()
+	{
+		ResetHardwareResources();
+		g_State.m_pSoftTarget.Reset();
+		g_State.m_Backend = SState::EBackend::NONE;
+		ResetBrushes();
+		g_State.m_pArtwork.Reset();
+		g_State.m_apHero[0].Reset();
+		g_State.m_apHero[1].Reset();
+	}
+
 	void Fill(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, UINT32 Rgb, float Radius = 0)
 	{
-		ComPtr<ID2D1SolidColorBrush> pBrush;
-		if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Rgb), &pBrush)))
-			pTarget->FillRoundedRectangle(D2D1::RoundedRect(Rect, Radius, Radius), pBrush.Get());
+		if(ID2D1SolidColorBrush *pBrush = Brush(pTarget, Rgb))
+			pTarget->FillRoundedRectangle(D2D1::RoundedRect(Rect, Radius, Radius), pBrush);
 	}
 
 	void Stroke(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, UINT32 Rgb, float Radius = 0)
 	{
-		ComPtr<ID2D1SolidColorBrush> pBrush;
-		if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Rgb), &pBrush)))
-			pTarget->DrawRoundedRectangle(D2D1::RoundedRect(Rect, Radius, Radius), pBrush.Get());
+		if(ID2D1SolidColorBrush *pBrush = Brush(pTarget, Rgb))
+			pTarget->DrawRoundedRectangle(D2D1::RoundedRect(Rect, Radius, Radius), pBrush);
 	}
 
 	IDWriteTextFormat *TextFormat(float Size, bool Bold, DWRITE_TEXT_ALIGNMENT Alignment)
@@ -182,15 +308,52 @@ namespace
 		return g_State.m_vFormats.back().m_pFormat.Get();
 	}
 
-	void Text(ID2D1RenderTarget *pTarget, const std::wstring &Value, D2D1_RECT_F Rect, float Size, UINT32 Rgb, bool Bold = false, bool Center = false)
+	// 排版结果按「文字 + 字号 + 字重 + 对齐」缓存。原来每帧每段文字都要重新
+	// shaping，一帧 6 段、切主题翻倍，120Hz 下就是每秒上千次排版，这是最大头。
+	IDWriteTextLayout *CachedLayout(const std::wstring &Value, float Size, bool Bold, bool Center, float MaxWidth)
 	{
+		std::wstring Key = Value;
+		Key.push_back(L'\x1F');
+		Key += std::to_wstring(static_cast<int>(Size * 10));
+		Key.push_back(Center ? L'C' : L'L');
+		Key.push_back(Bold ? L'B' : L'N');
+		const auto Found = g_State.m_Layouts.find(Key);
+		if(Found != g_State.m_Layouts.end())
+			return Found->second.m_pLayout.Get();
 		IDWriteTextFormat *pFormat = TextFormat(Size, Bold, Center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
 		if(!pFormat)
+			return nullptr;
+		SState::SLayoutCacheEntry Entry{Value, Size, Bold, Center, {}};
+		if(FAILED(g_State.m_pWrite->CreateTextLayout(Value.c_str(), static_cast<UINT32>(Value.size()), pFormat, MaxWidth, Size * 2.2f, &Entry.m_pLayout)))
+			return nullptr;
+		return g_State.m_Layouts.emplace(std::move(Key), std::move(Entry)).first->second.m_pLayout.Get();
+	}
+
+	void Text(ID2D1RenderTarget *pTarget, const std::wstring &Value, D2D1_RECT_F Rect, float Size, UINT32 Rgb, bool Bold = false, bool Center = false)
+	{
+		IDWriteTextLayout *pLayout = CachedLayout(Value, Size, Bold, Center, Rect.right - Rect.left);
+		if(!pLayout)
 			return;
-		ComPtr<ID2D1SolidColorBrush> pBrush;
-		if(FAILED(pTarget->CreateSolidColorBrush(Color(Rgb), &pBrush)))
+		ID2D1SolidColorBrush *pBrush = Brush(pTarget, Rgb);
+		if(!pBrush)
 			return;
-		pTarget->DrawText(Value.c_str(), static_cast<UINT32>(Value.size()), pFormat, Rect, pBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+		pTarget->DrawTextLayout({Rect.left, Rect.top}, pLayout, pBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+	}
+
+	// 让 DWM 的窗口边框/圆角/深色标题区跟随配色。窗口本身是自绘的，这里只影响
+	// 阴影边缘和任务栏缩略图，取不到就静默跳过。
+	void ApplyDwmTheme()
+	{
+		if(g_State.m_Window == nullptr)
+			return;
+		const STheme Theme{g_State.m_Dark};
+		const BOOL Dark = g_State.m_Dark;
+		DwmSetWindowAttribute(g_State.m_Window, 20, &Dark, sizeof(Dark));
+		const UINT32 Frame = Theme.Border();
+		const COLORREF FrameColor = RGB((Frame >> 16) & 255, (Frame >> 8) & 255, Frame & 255);
+		const DWM_WINDOW_CORNER_PREFERENCE Corners = DWMWCP_ROUND;
+		DwmSetWindowAttribute(g_State.m_Window, DWMWA_BORDER_COLOR, &FrameColor, sizeof(FrameColor));
+		DwmSetWindowAttribute(g_State.m_Window, DWMWA_WINDOW_CORNER_PREFERENCE, &Corners, sizeof(Corners));
 	}
 
 	void ReadTheme()
@@ -205,20 +368,33 @@ namespace
 			g_State.m_ThemeOverride = Override <= 2 ? static_cast<int>(Override) : 0;
 		g_State.m_Dark = g_State.m_ThemeOverride != 0 ? g_State.m_ThemeOverride == 2 : Light == 0;
 		// 渐变画刷与文字格式都绑在旧配色上，换主题必须整体重建。
-		g_State.m_pHero.Reset();
-		if(g_State.m_BackBrush)
-			DeleteObject(g_State.m_BackBrush);
-		const UINT32 Bg = STheme{g_State.m_Dark}.Background();
-		g_State.m_BackBrush = CreateSolidBrush(RGB((Bg >> 16) & 255, (Bg >> 8) & 255, Bg & 255));
-		const STheme Theme{g_State.m_Dark};
-		const BOOL Dark = g_State.m_Dark;
-		DwmSetWindowAttribute(g_State.m_Window, 20, &Dark, sizeof(Dark));
-		const UINT32 Frame = Theme.Border();
-		const COLORREF FrameColor = RGB((Frame >> 16) & 255, (Frame >> 8) & 255, Frame & 255);
-		const DWM_WINDOW_CORNER_PREFERENCE Corners = DWMWCP_ROUND;
-		DwmSetWindowAttribute(g_State.m_Window, DWMWA_BORDER_COLOR, &FrameColor, sizeof(FrameColor));
-		DwmSetWindowAttribute(g_State.m_Window, DWMWA_WINDOW_CORNER_PREFERENCE, &Corners, sizeof(Corners));
-		RedrawWindow(g_State.m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+		g_State.m_apHero[0].Reset();
+		g_State.m_apHero[1].Reset();
+		ApplyDwmTheme();
+		if(g_State.m_Window != nullptr)
+			RedrawWindow(g_State.m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+	}
+
+	// 切换本窗口的明暗观感（不动系统设置），并启动扩散动画。
+	// 标题栏按钮和演示自动化都走这里，保证两条路径行为一致。
+	void ToggleTheme()
+	{
+		g_State.m_ThemeOverride = g_State.m_Dark ? 1 : 2;
+		// 记住切换前的主题，扩散动画要从旧配色铺向新配色。
+		g_State.m_ThemeFromDark = g_State.m_Dark;
+		g_State.m_ThemeAnimating = true;
+		g_State.m_ThemeAnimStart = Now();
+		// 遮罩位图要按新配色重渲，否则扩散出来的还是上一次的旧图。
+		g_State.m_MaskReady[0] = false;
+		g_State.m_MaskReady[1] = false;
+		HKEY Key = nullptr;
+		if(RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", 0, nullptr, 0, KEY_WRITE, nullptr, &Key, nullptr) == ERROR_SUCCESS)
+		{
+			const DWORD Value = static_cast<DWORD>(g_State.m_ThemeOverride);
+			RegSetValueExW(Key, L"Theme", 0, REG_DWORD, reinterpret_cast<const BYTE *>(&Value), sizeof(Value));
+			RegCloseKey(Key);
+		}
+		ReadTheme();
 	}
 
 	void ApplyPendingStatus()
@@ -235,26 +411,186 @@ namespace
 		}
 		g_State.m_Indeterminate = Indeterminate;
 		g_StatusText = Value;
-		{
-			std::lock_guard<std::mutex> Lock(g_StatusMutex);
-			g_StatusDirty = false;
-		}
+		// g_StatusDirty 已在取快照的同一把锁内清除；这里不能再次清除，
+		// 否则两次锁之间 worker 投递的新状态会被吞掉。
 		RedrawWindow(g_State.m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 	}
 
-	bool EnsureTarget()
+	// 建 D3D11 设备 + DXGI 交换链 + DirectComposition 可视化树，再把 D2D1.1
+	// 设备上下文挂到交换链后缓冲上。
+	bool CreateBackBufferBitmap();
+
+	// Win8+ 才有的入口全部动态解析。Win7 上 d3d11.dll/dcomp.dll 里这些导出
+	// 要么不存在要么调用即失败，静态导入会让整个 exe 起不来，所以一律 GetProcAddress。
+	struct SHardwareApi
 	{
-		if(g_State.m_pTarget)
-			return true;
-		if(!g_State.m_pFactory)
+		decltype(&::D3D11CreateDevice) m_pD3D11CreateDevice = nullptr;
+		decltype(&::DCompositionCreateDevice) m_pDCompositionCreateDevice = nullptr;
+		decltype(&::CreateDXGIFactory1) m_pCreateDXGIFactory1 = nullptr;
+		bool m_Available = false;
+
+		bool Load()
+		{
+			if(m_Available)
+				return true;
+			const HMODULE D3d11 = LoadLibraryW(L"d3d11.dll");
+			const HMODULE Dcomp = LoadLibraryW(L"dcomp.dll");
+			const HMODULE Dxgi = LoadLibraryW(L"dxgi.dll");
+			if(D3d11 == nullptr || Dcomp == nullptr || Dxgi == nullptr)
+				return false;
+			m_pD3D11CreateDevice = reinterpret_cast<decltype(m_pD3D11CreateDevice)>(GetProcAddress(D3d11, "D3D11CreateDevice"));
+			m_pDCompositionCreateDevice = reinterpret_cast<decltype(m_pDCompositionCreateDevice)>(GetProcAddress(Dcomp, "DCompositionCreateDevice"));
+			m_pCreateDXGIFactory1 = reinterpret_cast<decltype(m_pCreateDXGIFactory1)>(GetProcAddress(Dxgi, "CreateDXGIFactory1"));
+			m_Available = m_pD3D11CreateDevice != nullptr && m_pDCompositionCreateDevice != nullptr && m_pCreateDXGIFactory1 != nullptr;
+			return m_Available;
+		}
+	};
+
+	SHardwareApi g_HardwareApi;
+
+	// 建 D3D11 设备 + DXGI 交换链 + DirectComposition 可视化树，再把 D2D1.1
+	// 设备上下文挂到交换链后缓冲上。失败返回 false，调用方退回软件渲染。
+	bool CreateSwapChainBackend()
+	{
+		if(!g_HardwareApi.Load() || !g_State.m_pFactory1)
 			return false;
 		RECT Rect{};
 		GetClientRect(g_State.m_Window, &Rect);
-		if(FAILED(g_State.m_pFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(),
-			   D2D1::HwndRenderTargetProperties(g_State.m_Window, D2D1::SizeU(Rect.right, Rect.bottom)), &g_State.m_pTarget)))
+		const UINT Width = static_cast<UINT>(std::max<LONG>(Rect.right - Rect.left, 1));
+		const UINT Height = static_cast<UINT>(std::max<LONG>(Rect.bottom - Rect.top, 1));
+
+		const D3D_FEATURE_LEVEL aLevels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+		UINT Flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+		D3D_FEATURE_LEVEL Level = D3D_FEATURE_LEVEL_10_0;
+		HRESULT Result = g_HardwareApi.m_pD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags, aLevels, static_cast<UINT>(std::size(aLevels)), D3D11_SDK_VERSION, &g_State.m_pDevice, &Level, nullptr);
+		if(FAILED(Result))
+		{
+			// 没独显/远程桌面等场景退回 WARP，保证界面还在。
+			Result = g_HardwareApi.m_pD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, Flags, aLevels, static_cast<UINT>(std::size(aLevels)), D3D11_SDK_VERSION, &g_State.m_pDevice, &Level, nullptr);
+			if(FAILED(Result))
+				return false;
+		}
+
+		ComPtr<IDXGIDevice> pDxgiDevice;
+		if(FAILED(g_State.m_pDevice.As(&pDxgiDevice)))
 			return false;
-		g_State.m_pTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-		// 左侧品牌图跟安装器共用同一张资源（RCDATA 102）。
+		ComPtr<IDXGIAdapter> pAdapter;
+		if(FAILED(pDxgiDevice->GetAdapter(&pAdapter)))
+			return false;
+		ComPtr<IDXGIFactory2> pFactory;
+		if(FAILED(pAdapter->GetParent(IID_PPV_ARGS(&pFactory))))
+			return false;
+
+		DXGI_SWAP_CHAIN_DESC1 Desc{};
+		Desc.Width = Width;
+		Desc.Height = Height;
+		Desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+		Desc.SampleDesc.Count = 1;
+		Desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+		Desc.BufferCount = 2;
+		Desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+		Desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+		// Win8.1+ 支持帧延迟等待对象：拿到它就能做到「等一个空槽再画」，
+		// 窗口被遮挡/息屏时不会阻塞在 Present 里把整个界面卡死。
+		Desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+		if(FAILED(pFactory->CreateSwapChainForComposition(g_State.m_pDevice.Get(), &Desc, nullptr, &g_State.m_pSwapChain)))
+		{
+			// Win8 等老系统不认这个标志，退回普通交换链（Present(1,0) 跟垂直同步）。
+			Desc.Flags = 0;
+			if(FAILED(pFactory->CreateSwapChainForComposition(g_State.m_pDevice.Get(), &Desc, nullptr, &g_State.m_pSwapChain)))
+				return false;
+		}
+		else
+		{
+			ComPtr<IDXGISwapChain2> pSwapChain2;
+			if(SUCCEEDED(g_State.m_pSwapChain.As(&pSwapChain2)) && SUCCEEDED(pSwapChain2->SetMaximumFrameLatency(1)))
+				g_State.m_pFrameLatency = pSwapChain2->GetFrameLatencyWaitableObject();
+		}
+
+		if(FAILED(g_HardwareApi.m_pDCompositionCreateDevice(pDxgiDevice.Get(), IID_PPV_ARGS(&g_State.m_pCompDevice))))
+			return false;
+		if(FAILED(g_State.m_pCompDevice->CreateTargetForHwnd(g_State.m_Window, TRUE, &g_State.m_pCompTarget)))
+			return false;
+		if(FAILED(g_State.m_pCompDevice->CreateVisual(&g_State.m_pCompVisual)))
+			return false;
+		if(FAILED(g_State.m_pCompVisual->SetContent(g_State.m_pSwapChain.Get())))
+			return false;
+		if(FAILED(g_State.m_pCompTarget->SetRoot(g_State.m_pCompVisual.Get())))
+			return false;
+		if(FAILED(g_State.m_pCompDevice->Commit()))
+			return false;
+
+		ComPtr<ID2D1Device> pD2dDevice;
+		if(FAILED(g_State.m_pFactory1->CreateDevice(pDxgiDevice.Get(), &pD2dDevice)))
+			return false;
+		if(FAILED(pD2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g_State.m_pContext)))
+			return false;
+		g_State.m_pContext->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+
+		if(!CreateBackBufferBitmap())
+			return false;
+		return true;
+	}
+
+	// 把后缓冲包成 D2D 位图并设为上下文目标。窗口尺寸变化后要重建。
+	bool CreateBackBufferBitmap()
+	{
+		if(!g_State.m_pSwapChain || !g_State.m_pContext)
+			return false;
+		ComPtr<IDXGISurface> pSurface;
+		if(FAILED(g_State.m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(&pSurface))))
+			return false;
+		const D2D1_BITMAP_PROPERTIES1 Props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+			D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+		g_State.m_pBackBuffer.Reset();
+		if(FAILED(g_State.m_pContext->CreateBitmapFromDxgiSurface(pSurface.Get(), &Props, &g_State.m_pBackBuffer)))
+			return false;
+		g_State.m_pContext->SetTarget(g_State.m_pBackBuffer.Get());
+		return true;
+	}
+
+	// 尺寸变化后重建后端目标。硬件路径 ResizeBuffers，软件路径 Resize。
+	void ResizeBackend()
+	{
+		// 遮罩位图尺寸跟着窗口走，一律作废。
+		g_State.m_apMask[0].Reset();
+		g_State.m_apMask[1].Reset();
+		g_State.m_MaskReady[0] = false;
+		g_State.m_MaskReady[1] = false;
+
+		if(g_State.m_Backend == SState::EBackend::SOFTWARE)
+		{
+			if(g_State.m_pSoftTarget)
+			{
+				RECT Rect{};
+				GetClientRect(g_State.m_Window, &Rect);
+				g_State.m_pSoftTarget->Resize(D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(Rect.right, 1)), static_cast<UINT32>(std::max<LONG>(Rect.bottom, 1))));
+			}
+			return;
+		}
+
+		if(!g_State.m_pSwapChain || !g_State.m_pContext)
+			return;
+		RECT Rect{};
+		GetClientRect(g_State.m_Window, &Rect);
+		const UINT Width = static_cast<UINT>(std::max<LONG>(Rect.right - Rect.left, 1));
+		const UINT Height = static_cast<UINT>(std::max<LONG>(Rect.bottom - Rect.top, 1));
+		g_State.m_pContext->SetTarget(nullptr);
+		g_State.m_pBackBuffer.Reset();
+		const UINT ResizeFlags = g_State.m_pFrameLatency != nullptr ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0;
+		if(FAILED(g_State.m_pSwapChain->ResizeBuffers(2, Width, Height, DXGI_FORMAT_B8G8R8A8_UNORM, ResizeFlags)))
+		{
+			DiscardDeviceResources();
+			return;
+		}
+		CreateBackBufferBitmap();
+	}
+
+	// 左侧品牌图跟安装器共用同一张资源（RCDATA 102）。
+	void LoadArtwork(ID2D1RenderTarget *pTarget)
+	{
+		if(g_State.m_pArtwork || pTarget == nullptr)
+			return;
 		const HMODULE Module = GetModuleHandleW(nullptr);
 		const HRSRC Resource = FindResourceW(Module, MAKEINTRESOURCEW(102), RT_RCDATA);
 		const HGLOBAL Loaded = Resource ? LoadResource(Module, Resource) : nullptr;
@@ -272,61 +608,96 @@ namespace
 			SUCCEEDED(pDecoder->GetFrame(0, &pFrame)) &&
 			SUCCEEDED(pWic->CreateFormatConverter(&pConverter)) &&
 			SUCCEEDED(pConverter->Initialize(pFrame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
-			g_State.m_pTarget->CreateBitmapFromWicBitmap(pConverter.Get(), nullptr, &g_State.m_pArtwork);
+			pTarget->CreateBitmapFromWicBitmap(pConverter.Get(), nullptr, &g_State.m_pArtwork);
+	}
+
+	// Win7 兜底：只依赖基础 D2D1 工厂的 HwndRenderTarget。
+	// DXGI 交换链 + DirectComposition 不可用，所以直接走这条老路。
+	bool CreateSoftwareBackend()
+	{
+		RECT Rect{};
+		GetClientRect(g_State.m_Window, &Rect);
+		if(FAILED(g_State.m_pFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(),
+			   D2D1::HwndRenderTargetProperties(g_State.m_Window, D2D1::SizeU(std::max<LONG>(Rect.right, 1), std::max<LONG>(Rect.bottom, 1))),
+			   &g_State.m_pSoftTarget)))
+			return false;
+		g_State.m_pSoftTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+		g_State.m_Backend = SState::EBackend::SOFTWARE;
+		LoadArtwork(g_State.m_pSoftTarget.Get());
 		return true;
 	}
 
-	void Layout()
+	bool EnsureTarget()
 	{
-		const HFONT OldFont = g_State.m_Font;
-		g_State.m_Font = CreateFontW(-Pixels(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-		if(OldFont)
-			DeleteObject(OldFont);
+		if(g_State.m_Backend == SState::EBackend::HARDWARE && g_State.m_pContext)
+			return true;
+		if(g_State.m_Backend == SState::EBackend::SOFTWARE && g_State.m_pSoftTarget)
+			return true;
+		if(!g_State.m_pFactory)
+			return false;
+		// 先试硬件路径（Win8+），失败再退软件路径（Win7）。两套都失败才放弃。
+		if(!g_State.m_ForceSoftware && CreateSwapChainBackend())
+		{
+			g_State.m_Backend = SState::EBackend::HARDWARE;
+			g_State.m_BackendFailed = false;
+			LoadArtwork(g_State.m_pContext.Get());
+			return true;
+		}
+		ResetHardwareResources();
+		if(CreateSoftwareBackend())
+		{
+			g_State.m_BackendFailed = false;
+			return true;
+		}
+		// 硬件与软件两条路都失败：记下来，帧泵不再空转重试（等消息驱动）。
+		g_State.m_BackendFailed = true;
+		return false;
 	}
 
 	void PaintWindowButton(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, int Index, const STheme &Theme)
 	{
 		const bool Hover = g_State.m_HoverButton == Index;
 		Fill(pTarget, Rect, Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f), 9);
-		ComPtr<ID2D1SolidColorBrush> pBrush;
-		if(FAILED(pTarget->CreateSolidColorBrush(Color(Hover ? Theme.Foreground() : Theme.Muted()), &pBrush)))
+		ID2D1SolidColorBrush *pBrush = Brush(pTarget, Hover ? Theme.Foreground() : Theme.Muted());
+		if(!pBrush)
 			return;
 		const float CenterX = (Rect.left + Rect.right) * 0.5f;
 		const float CenterY = (Rect.top + Rect.bottom) * 0.5f;
 		if(Index == 2)
 		{
-			pTarget->DrawLine({CenterX - 4, CenterY - 4}, {CenterX + 4, CenterY + 4}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
-			pTarget->DrawLine({CenterX + 4, CenterY - 4}, {CenterX - 4, CenterY + 4}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
+			pTarget->DrawLine({CenterX - 4, CenterY - 4}, {CenterX + 4, CenterY + 4}, pBrush, 1.5f, g_State.m_pRound.Get());
+			pTarget->DrawLine({CenterX + 4, CenterY - 4}, {CenterX - 4, CenterY + 4}, pBrush, 1.5f, g_State.m_pRound.Get());
 		}
 		else if(Index == 3)
 		{
 			// 主题切换：浅色画太阳（点一下变深），深色画月亮。
 			// 之前用「整圆 + 背景色椭圆盖掉一半」拼月牙，盖片颜色和按钮悬停底色不一致，
 			// 视觉上就成了一个残缺的加载圈，所以这里全部用实心图形画。
-			if(g_State.m_Dark)
+			// 图标形态跟着传入的 Theme 走，不读 g_State.m_Dark：扩散动画里旧场景
+			// 还在画，若读全局状态图标会先于扩散翻面。
+			if(Theme.m_Dark)
 			{
 				// 月牙 = 大圆减去偏移的小圆。挖片必须和按钮当前底色完全一致，
 				// 否则会在悬停/非悬停两种底色下露出半圈接缝。
 				const UINT32 Base = Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f);
-				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.2f, 6.2f), pBrush.Get());
-				ComPtr<ID2D1SolidColorBrush> pCut;
-				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Base), &pCut)))
-					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.4f, CenterY - 2.2f}, 5.6f, 5.6f), pCut.Get());
+				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.2f, 6.2f), pBrush);
+				if(ID2D1SolidColorBrush *pCut = Brush(pTarget, Base))
+					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.4f, CenterY - 2.2f}, 5.6f, 5.6f), pCut);
 			}
 			else
 			{
-				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 3.6f, 3.6f), pBrush.Get());
+				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 3.6f, 3.6f), pBrush);
 				for(int Ray = 0; Ray < 8; ++Ray)
 				{
 					const float Angle = static_cast<float>(Ray) * 0.7853982f;
 					const float Cos = std::cos(Angle);
 					const float Sin = std::sin(Angle);
-					pTarget->DrawLine({CenterX + Cos * 5.4f, CenterY + Sin * 5.4f}, {CenterX + Cos * 7.2f, CenterY + Sin * 7.2f}, pBrush.Get(), 1.6f, g_State.m_pRound.Get());
+					pTarget->DrawLine({CenterX + Cos * 5.4f, CenterY + Sin * 5.4f}, {CenterX + Cos * 7.2f, CenterY + Sin * 7.2f}, pBrush, 1.6f, g_State.m_pRound.Get());
 				}
 			}
 		}
 		else
-			pTarget->DrawLine({CenterX - 5, CenterY}, {CenterX + 5, CenterY}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
+			pTarget->DrawLine({CenterX - 5, CenterY}, {CenterX + 5, CenterY}, pBrush, 1.5f, g_State.m_pRound.Get());
 	}
 
 	// 主题切换动画的时长与缓动：0.45s 三次方缓出，末段慢下来更像系统级过渡。
@@ -335,26 +706,50 @@ namespace
 	{
 		if(!g_State.m_ThemeAnimating)
 			return 1.0f;
-		const float Elapsed = static_cast<float>(GetTickCount64() - g_State.m_ThemeAnimStart) / 1000.0f;
+		const float Elapsed = static_cast<float>(Now() - g_State.m_ThemeAnimStart);
 		const float Linear = std::clamp(Elapsed / THEME_ANIM_SECONDS, 0.0f, 1.0f);
 		const float Inverse = 1.0f - Linear;
 		return 1.0f - Inverse * Inverse * Inverse;
 	}
 
-	// 把一整套界面按指定主题画一遍；动画时先画旧主题，再用圆形裁剪重画新主题。
-	void PaintScene(ID2D1RenderTarget *pTarget, bool Dark)
+	// 是否需要持续出帧：主题扩散动画，或进度条的往返扫光。
+	// 窗口最小化/不可见时不出帧（Present 在最小化状态下会失败并导致反复重建设备）。
+	bool AnimationActive()
+	{
+		const HWND Window = g_State.m_Window;
+		if(Window == nullptr || !IsWindowVisible(Window) || IsIconic(Window))
+			return false;
+		if(g_State.m_BackendFailed)
+			return false;
+		if(g_State.m_ThemeAnimating)
+			return true;
+		return g_State.m_Indeterminate && !g_State.m_HasProgress.load();
+	}
+
+	// 界面分两层画：
+	//   静态层 PaintStatic —— 底色、品牌卡、吉祥物、标题、按钮。只有主题或尺寸
+	//                         变化才需要重画，扩散动画把它烘焙成遮罩位图。
+	//   动态层 PaintDynamic —— 状态文字、百分比、进度条、FPS。每帧都必须重画，
+	//                         否则动画期间进度条会被冻住（旧实现就是栽在这）。
+	void PaintStatic(ID2D1RenderTarget *pTarget, bool Dark)
 	{
 		const STheme Theme{Dark};
+		const int Slot = Dark ? 1 : 0;
 
-		if(!g_State.m_pHero)
+		// 底色用实心矩形而不是 Clear()：Clear 会无视图层裁剪直接刷满整张目标，
+		// 扩散动画里新主题一画就把整窗背景瞬切了，只剩下卡片和文字在动。
+		Fill(pTarget, {0, 0, WIDTH, HEIGHT}, Theme.Background());
+
+		ComPtr<ID2D1LinearGradientBrush> &pHero = g_State.m_apHero[Slot];
+		if(!pHero)
 		{
 			const D2D1_GRADIENT_STOP aStops[] = {{0.0f, Color(Theme.HeroTop())}, {1.0f, Color(Theme.HeroBottom())}};
 			ComPtr<ID2D1GradientStopCollection> pStops;
 			if(SUCCEEDED(pTarget->CreateGradientStopCollection(aStops, 2, &pStops)))
-				pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &g_State.m_pHero);
+				pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &pHero);
 		}
-		if(g_State.m_pHero)
-			pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), g_State.m_pHero.Get());
+		if(pHero)
+			pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), pHero.Get());
 		else
 			Fill(pTarget, {16, 16, 264, 418}, Theme.HeroTop(), 24);
 		Stroke(pTarget, {16.5f, 16.5f, 263.5f, 417.5f}, Theme.HeroBorder(), 24);
@@ -373,8 +768,27 @@ namespace
 		if(!g_State.m_Version.empty())
 			Text(pTarget, g_State.m_Version, {36, 380, 244, 402}, 11, Theme.Muted());
 
-		// 右侧只保留进度页：标题 → 状态（原生 STATIC）→ 百分比 → 进度条。
 		Text(pTarget, Tr(L"正在更新", L"Updating"), {296, 52, 712, 96}, 28, Theme.Foreground(), true);
+
+		PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
+		PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
+		PaintWindowButton(pTarget, {WIDTH - 52, 12, WIDTH - 16, 44}, 2, Theme);
+	}
+
+	void PaintDynamic(ID2D1RenderTarget *pTarget, bool Dark)
+	{
+		const STheme Theme{Dark};
+
+		// 状态行：标题与百分比之间。以前是原生 STATIC 子控件，自绘化之后
+		// 这里漏掉了绘制，窗口中间就一直是空的。
+		std::wstring Status;
+		{
+			std::lock_guard<std::mutex> Lock(g_StatusMutex);
+			Status = g_StatusText;
+		}
+		if(!Status.empty())
+			Text(pTarget, Status, {296, 112, 712, 172}, 15, Theme.Muted());
+
 		const bool HasProgress = g_State.m_HasProgress.load();
 		const float Progress = std::clamp(g_State.m_Progress.load(), 0.0f, 0.99f);
 		if(HasProgress)
@@ -382,8 +796,7 @@ namespace
 		else
 			Text(pTarget, Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, 32, Theme.Foreground(), true);
 
-		const UINT32 Track = Theme.Border();
-		Fill(pTarget, {296, 282, 712, 290}, Track, 4);
+		Fill(pTarget, {296, 282, 712, 290}, Theme.Border(), 4);
 		const UINT32 Rose = Theme.Accent();
 		if(HasProgress)
 		{
@@ -394,62 +807,191 @@ namespace
 		else if(g_State.m_Indeterminate)
 		{
 			// 与安装器一致的往返扫光：端点速度为零，不会瞬移回起点。
-			const float Phase = static_cast<float>((GetTickCount64() - g_State.m_StartTick) % 2400) / 2400.0f;
+			const float Phase = static_cast<float>(std::fmod(Now() - g_State.m_StartTick, 2.4)) / 2.4f;
 			const float Offset = (1.0f - std::cos(Phase * 6.2831853f)) * 160.0f;
 			Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
 		}
 
-		PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
-		PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
-		PaintWindowButton(pTarget, {WIDTH - 52, 12, WIDTH - 16, 44}, 2, Theme);
+		if(g_State.m_ShowFps)
+		{
+			wchar_t aBuffer[32];
+			swprintf_s(aBuffer, L"%.0f FPS", g_State.m_Fps);
+			Text(pTarget, aBuffer, {600, 396, 712, 418}, 11, Theme.Muted());
+		}
 	}
 
-	void Paint()
+	void PaintScene(ID2D1RenderTarget *pTarget, bool Dark)
 	{
-		PAINTSTRUCT PaintInfo{};
-		BeginPaint(g_State.m_Window, &PaintInfo);
-		if(EnsureTarget())
+		PaintStatic(pTarget, Dark);
+		PaintDynamic(pTarget, Dark);
+	}
+
+	// 把静态层烘焙进遮罩位图（每种主题一张）。动态层不进来：进度条、状态文字
+	// 每帧照常重画，所以切换主题时进度条不会冻住。
+	bool RenderMaskToBitmap(int Slot, bool Dark)
+	{
+		if(!g_State.m_pContext)
+			return false;
+		if(!g_State.m_apMask[Slot])
 		{
-			ID2D1RenderTarget *pTarget = g_State.m_pTarget.Get();
-			pTarget->BeginDraw();
-			const STheme Current{g_State.m_Dark};
-			pTarget->Clear(Color(Current.Background()));
+			RECT Rect{};
+			GetClientRect(g_State.m_Window, &Rect);
+			const D2D1_SIZE_U Size = D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(Rect.right, 1)), static_cast<UINT32>(std::max<LONG>(Rect.bottom, 1)));
+			const D2D1_BITMAP_PROPERTIES1 Props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
+				D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+			if(FAILED(g_State.m_pContext->CreateBitmap(Size, nullptr, 0, &Props, &g_State.m_apMask[Slot])))
+				return false;
+		}
+		g_State.m_pContext->SetTarget(g_State.m_apMask[Slot].Get());
+		g_State.m_pContext->BeginDraw();
+		PaintStatic(g_State.m_pContext.Get(), Dark);
+		const HRESULT Result = g_State.m_pContext->EndDraw();
+		g_State.m_pContext->SetTarget(g_State.m_pBackBuffer.Get());
+		if(FAILED(Result))
+			return false;
+		g_State.m_MaskReady[Slot] = true;
+		return true;
+	}
 
-			if(g_State.m_ThemeAnimating)
-			{
-				// 扩散切换：旧主题铺满整窗，新主题用一个从图标中心长出来的圆裁出来。
-				PaintScene(pTarget, g_State.m_ThemeFromDark);
-				const float Progress = ThemeAnimProgress();
-				const float CenterX = WIDTH - 122.0f;
-				const float CenterY = 28.0f;
-				// 半径覆盖到最远的左下角即可，多一点余量避免边缘露出旧色。
-				const float Radius = Progress * std::hypot(std::max(CenterX, WIDTH - CenterX), HEIGHT);
-				ComPtr<ID2D1EllipseGeometry> pReveal;
-				if(SUCCEEDED(g_State.m_pFactory->CreateEllipseGeometry(D2D1::Ellipse({CenterX, CenterY}, Radius, Radius), &pReveal)))
-				{
-					ComPtr<ID2D1Layer> pLayer;
-					// PushLayer/PopLayer 返回 void，不能套 SUCCEEDED。
-					if(SUCCEEDED(pTarget->CreateLayer(nullptr, &pLayer)))
-					{
-						pTarget->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), pReveal.Get()), pLayer.Get());
-						PaintScene(pTarget, g_State.m_Dark);
-						pTarget->PopLayer();
-					}
-				}
-			}
-			else
-			{
-				PaintScene(pTarget, g_State.m_Dark);
-			}
+	// 扩散动画的一帧：先铺旧主题静态层，再用圆形裁剪叠上新主题静态层，
+	// 最后把动态层（按新主题）完整画在最上面。三步都是位图/少量矢量，
+	// 与场景复杂度无关，也不会冻住进度条。
+	void PaintRevealFrame(ID2D1RenderTarget *pTarget, bool Hardware)
+	{
+		const int FromSlot = g_State.m_ThemeFromDark ? 1 : 0;
+		const int ToSlot = g_State.m_Dark ? 1 : 0;
 
-			if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
+		// 旧主题静态层打底。
+		if(g_State.m_apMask[FromSlot])
+			pTarget->DrawBitmap(g_State.m_apMask[FromSlot].Get(), {0, 0, WIDTH, HEIGHT}, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+		else
+			PaintStatic(pTarget, g_State.m_ThemeFromDark);
+
+		const float Progress = ThemeAnimProgress();
+		const float CenterX = WIDTH - 122.0f;
+		const float CenterY = 28.0f;
+		const float Reach = std::hypot(std::max(CenterX, WIDTH - CenterX), HEIGHT);
+		// 起手给一点基础半径，让圆一开始就盖住图标本身，扩散像是从图标里长出来。
+		const float Radius = 18.0f + Progress * Reach;
+
+		// 圆形裁剪贴新主题静态层。软件后端没有 D2D1.1 的 layer 优化，
+		// 但 ID2D1RenderTarget::PushLayer 两边都支持，代码可以共用。
+		ComPtr<ID2D1EllipseGeometry> pReveal;
+		if(SUCCEEDED(g_State.m_pFactory->CreateEllipseGeometry(D2D1::Ellipse({CenterX, CenterY}, Radius, Radius), &pReveal)))
+		{
+			if(!g_State.m_pLayer)
+				pTarget->CreateLayer(nullptr, &g_State.m_pLayer);
+			if(g_State.m_pLayer)
 			{
-				g_State.m_pArtwork.Reset();
-				g_State.m_pHero.Reset();
-				g_State.m_pTarget.Reset();
+				pTarget->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), pReveal.Get()), g_State.m_pLayer.Get());
+				if(g_State.m_apMask[ToSlot])
+					pTarget->DrawBitmap(g_State.m_apMask[ToSlot].Get(), {0, 0, WIDTH, HEIGHT}, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+				else
+					PaintStatic(pTarget, g_State.m_Dark);
+				pTarget->PopLayer();
 			}
 		}
-		EndPaint(g_State.m_Window, &PaintInfo);
+
+		// 动态层永远画最新的，并且在新主题配色下。
+		PaintDynamic(pTarget, g_State.m_Dark);
+		(void)Hardware;
+	}
+
+	// 帧率统计，每 500ms 折算一次。
+	void TickFps()
+	{
+		g_State.m_FrameCount++;
+		const double Stamp = Now();
+		if(Stamp - g_State.m_FpsStamp >= 0.5)
+		{
+			g_State.m_Fps = static_cast<float>(g_State.m_FrameCount / (Stamp - g_State.m_FpsStamp));
+			g_State.m_FrameCount = 0;
+			g_State.m_FpsStamp = Stamp;
+			// 临时诊断：设了环境变量就把实测帧率追加到文件，用于客观验收。
+			if(const char *pLog = std::getenv("QM_UPDATER_FPS_LOG"))
+				if(FILE *pFile = std::fopen(pLog, "a"))
+				{
+					std::fprintf(pFile, "%.1f\n", g_State.m_Fps);
+					std::fclose(pFile);
+				}
+		}
+	}
+
+	// 硬件后端出帧。返回 false 表示本拍被跳过（没有空槽）或设备已重建。
+	bool RenderFrameHardware()
+	{
+		ID2D1DeviceContext *pTarget = g_State.m_pContext.Get();
+		if(g_State.m_ThemeAnimating)
+		{
+			if(!g_State.m_MaskReady[g_State.m_ThemeFromDark ? 1 : 0])
+				RenderMaskToBitmap(g_State.m_ThemeFromDark ? 1 : 0, g_State.m_ThemeFromDark);
+			if(!g_State.m_MaskReady[g_State.m_Dark ? 1 : 0])
+				RenderMaskToBitmap(g_State.m_Dark ? 1 : 0, g_State.m_Dark);
+		}
+
+		// 先等一个空槽：窗口被遮挡、息屏或远程会话降频时，DWM 不再消费帧，
+		// 没有这一步 Present 会一直阻塞，整个消息循环跟着冻住。
+		// 超时只跳过本拍，界面依然能响应关闭/拖动。
+		if(g_State.m_pFrameLatency != nullptr && WaitForSingleObject(g_State.m_pFrameLatency, 30) != WAIT_OBJECT_0)
+			return false;
+
+		pTarget->SetTarget(g_State.m_pBackBuffer.Get());
+		pTarget->BeginDraw();
+		if(g_State.m_ThemeAnimating)
+			PaintRevealFrame(pTarget, true);
+		else
+			PaintScene(pTarget, g_State.m_Dark);
+		if(FAILED(pTarget->EndDraw()))
+		{
+			DiscardDeviceResources();
+			return false;
+		}
+		// Present(1, 0) 会阻塞到垂直同步。调用方必须保证此时没有别的帧在等，
+		// 否则队列会越积越多，动画看起来像卡住。
+		// 始终按垂直同步提交：帧率锁定刷新率，不会空转烧 GPU。
+		// 上面已经等过空槽，所以这里最多只等一拍的垂直同步。
+		if(FAILED(g_State.m_pSwapChain->Present(1, 0)))
+		{
+			DiscardDeviceResources();
+			return false;
+		}
+		return true;
+	}
+
+	// 软件后端出帧（Win7）：画到 HwndRenderTarget。
+	// 这里没有交换链可以靠垂直同步自节拍，改用 DwmFlush 等下一次桌面合成，
+	// 否则帧泵会以 CPU 极限速度空转。
+	void RenderFrameSoftware()
+	{
+		ID2D1HwndRenderTarget *pTarget = g_State.m_pSoftTarget.Get();
+		pTarget->BeginDraw();
+		if(g_State.m_ThemeAnimating)
+			PaintRevealFrame(pTarget, false);
+		else
+			PaintScene(pTarget, g_State.m_Dark);
+		if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
+		{
+			DiscardDeviceResources();
+			return;
+		}
+		DwmFlush();
+	}
+
+	void RenderFrame()
+	{
+		if(!EnsureTarget())
+			return;
+		if(g_State.m_Backend == SState::EBackend::HARDWARE)
+		{
+			// 没有空槽被跳过的那一拍不算帧，否则遮挡时帧率会虚高。
+			if(RenderFrameHardware())
+				TickFps();
+		}
+		else
+		{
+			RenderFrameSoftware();
+			TickFps();
+		}
 	}
 
 	int HitTestButton(int X, int Y)
@@ -487,10 +1029,15 @@ namespace
 			ApplyPendingStatus();
 			return 0;
 		case WM_QM_UPDATE_PROGRESS:
+			// 进度更新可能来得非常密（解压线程按块上报）。这里只标脏，让 WM_PAINT
+			// 合并成一次绘制；直接在消息处理里 Present 会把消息队列拖成一条长队。
 			InvalidateRect(hWnd, nullptr, FALSE);
 			return 0;
 		case WM_PAINT:
-			Paint();
+			// 所有绘制都在界面线程，硬件/软件后端统一在这里出帧。WM_PAINT 本身
+			// 就是被系统合并过的，是保底的一次性重绘入口。
+			RenderFrame();
+			ValidateRect(hWnd, nullptr);
 			return 0;
 		case WM_ERASEBKGND:
 			return 1;
@@ -500,7 +1047,7 @@ namespace
 			if(Button != g_State.m_HoverButton)
 			{
 				g_State.m_HoverButton = Button;
-				InvalidateRect(hWnd, nullptr, FALSE);
+				RenderFrame();
 			}
 			TRACKMOUSEEVENT Track{sizeof(Track), TME_LEAVE, hWnd, 0};
 			TrackMouseEvent(&Track);
@@ -510,7 +1057,7 @@ namespace
 			if(g_State.m_HoverButton != 0)
 			{
 				g_State.m_HoverButton = 0;
-				InvalidateRect(hWnd, nullptr, FALSE);
+				RenderFrame();
 			}
 			return 0;
 		case WM_LBUTTONUP:
@@ -521,23 +1068,7 @@ namespace
 			else if(Button == 2)
 				PostMessageW(hWnd, WM_CLOSE, 0, 0);
 			else if(Button == 3)
-			{
-				// 只切换本窗口的观感，不改系统设置。
-				g_State.m_ThemeOverride = g_State.m_Dark ? 1 : 2;
-				// 记住切换前的主题，扩散动画要从旧配色铺向新配色。
-				g_State.m_ThemeFromDark = g_State.m_Dark;
-				g_State.m_ThemeAnimating = true;
-				g_State.m_ThemeAnimStart = GetTickCount64();
-				SetTimer(hWnd, 2, 16, nullptr);
-				HKEY Key = nullptr;
-				if(RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", 0, nullptr, 0, KEY_WRITE, nullptr, &Key, nullptr) == ERROR_SUCCESS)
-				{
-					const DWORD Value = static_cast<DWORD>(g_State.m_ThemeOverride);
-					RegSetValueExW(Key, L"Theme", 0, REG_DWORD, reinterpret_cast<const BYTE *>(&Value), sizeof(Value));
-					RegCloseKey(Key);
-				}
-				ReadTheme();
-			}
+				ToggleTheme();
 			return 0;
 		}
 		case WM_SETTINGCHANGE:
@@ -547,27 +1078,26 @@ namespace
 		{
 			g_State.m_Dpi = HIWORD(wParam);
 			const auto *pRect = reinterpret_cast<RECT *>(lParam);
-			if(g_State.m_pTarget)
-				g_State.m_pTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
 			SetWindowPos(hWnd, nullptr, pRect->left, pRect->top, pRect->right - pRect->left, pRect->bottom - pRect->top, SWP_NOZORDER | SWP_NOACTIVATE);
-			Layout();
+			// DPI 变了，遮罩位图与文字排版全部失效，必须整体重建。
+			ResetBrushes();
+			g_State.m_apMask[0].Reset();
+			g_State.m_apMask[1].Reset();
+			g_State.m_MaskReady[0] = false;
+			g_State.m_MaskReady[1] = false;
+			if(g_State.m_pContext)
+				g_State.m_pContext->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+			if(g_State.m_pSoftTarget)
+				g_State.m_pSoftTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
+			ResizeBackend();
+			RenderFrame();
 			return 0;
 		}
 		case WM_SIZE:
-			if(g_State.m_pTarget && wParam != SIZE_MINIMIZED)
-				g_State.m_pTarget->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)));
-			return 0;
-		case WM_TIMER:
-			if(wParam == 1 && g_State.m_Indeterminate && !g_State.m_HasProgress.load())
-				InvalidateRect(hWnd, nullptr, FALSE);
-			else if(wParam == 2)
+			if(wParam != SIZE_MINIMIZED)
 			{
-				if(ThemeAnimProgress() >= 1.0f)
-				{
-					g_State.m_ThemeAnimating = false;
-					KillTimer(hWnd, 2);
-				}
-				InvalidateRect(hWnd, nullptr, FALSE);
+				ResizeBackend();
+				RenderFrame();
 			}
 			return 0;
 		case WM_CLOSE:
@@ -580,7 +1110,6 @@ namespace
 		case WM_QUERYENDSESSION:
 			return FALSE;
 		case WM_DESTROY:
-			KillTimer(hWnd, 1);
 			g_State.m_Window = nullptr;
 			PostQuitMessage(0);
 			return 0;
@@ -611,8 +1140,18 @@ namespace
 			return false;
 		INITCOMMONCONTROLSEX Controls{sizeof(Controls), ICC_STANDARD_CLASSES};
 		InitCommonControlsEx(&Controls);
-		if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_State.m_pFactory.GetAddressOf())))
-			return false;
+		// 硬件后端需要 D2D1.1 工厂；未安装 Win7 平台更新时只创建基础工厂，
+		// 仍可运行 HwndRenderTarget 软件后端，不能因为 D2D1.1 缺失而整窗失败。
+		D2D1_FACTORY_OPTIONS Options{};
+		if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &Options, reinterpret_cast<void **>(g_State.m_pFactory1.GetAddressOf()))))
+		{
+			if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), &Options, reinterpret_cast<void **>(g_State.m_pFactory.GetAddressOf()))))
+				return false;
+		}
+		else
+		{
+			g_State.m_pFactory1.As(&g_State.m_pFactory);
+		}
 		if(FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown **>(g_State.m_pWrite.GetAddressOf()))))
 			return false;
 		D2D1_STROKE_STYLE_PROPERTIES StrokeProperties = D2D1::StrokeStyleProperties();
@@ -634,7 +1173,7 @@ namespace QmUpdateUi
 		// 至少不会是一片空白。
 		g_State.m_Version = pVersion != nullptr && *pVersion != L'\0' ? pVersion : ExecutableVersion();
 		g_State.m_Indeterminate = true;
-		g_State.m_StartTick = GetTickCount64();
+		g_State.m_StartTick = Now();
 		if(!CreateInfrastructure(pInstance))
 			return nullptr;
 
@@ -670,21 +1209,42 @@ namespace QmUpdateUi
 		g_State.m_Window = Window;
 		ReadTheme();
 
-		Layout();
 		if(pStatus != nullptr)
 			SetStatus(pStatus, true);
 		ApplyPendingStatus();
-		SetTimer(Window, 1, 16, nullptr);
 		ShowWindow(Window, SW_SHOWNORMAL);
-		UpdateWindow(Window);
+		RenderFrame();
 		return Window;
+	}
+
+	bool NeedsFrame()
+	{
+		return AnimationActive();
+	}
+
+	// 消息泵每轮调一次：需要动画就出一条帧。Present(1,0) 会阻塞到下一次
+	// 垂直同步，所以这个函数本身自带节拍，调用方不需要任何 Sleep/定时器，
+	// 帧率就等于显示器刷新率。静止时直接返回，CPU 占用为零。
+	void FrameTick()
+	{
+		if(!AnimationActive())
+			return;
+		if(g_State.m_ThemeAnimating && ThemeAnimProgress() >= 1.0f)
+		{
+			g_State.m_ThemeAnimating = false;
+			// 动画结束，遮罩作废，下次切换重新按当时状态烘焙。
+			g_State.m_MaskReady[0] = false;
+			g_State.m_MaskReady[1] = false;
+		}
+		RenderFrame();
 	}
 
 	void SetVersion(const wchar_t *pVersion)
 	{
 		g_State.m_Version = pVersion != nullptr ? pVersion : L"";
-		if(g_State.m_Window != nullptr)
-			InvalidateRect(g_State.m_Window, nullptr, FALSE);
+		// 版本号变了，排版缓存里的旧文本作废。
+		g_State.m_Layouts.clear();
+		RenderFrame();
 	}
 
 	void SetWriting(bool Writing)
@@ -717,24 +1277,33 @@ namespace QmUpdateUi
 			PostMessageW(g_State.m_Window, WM_QM_UPDATE_PROGRESS, 0, 0);
 	}
 
+	void ForceSoftwareBackend(bool Force)
+	{
+		g_State.m_ForceSoftware = Force;
+	}
+
 	void RunDemo(void *pInstance, const wchar_t *pVersion, bool English)
 	{
 		const HWND Window = Create(pInstance, nullptr, pVersion, English);
 		if(Window == nullptr)
 			return;
+		g_State.m_ShowFps = true;
+		g_State.m_FpsStamp = Now();
 		const wchar_t *apPhases[] = {
 			Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"),
 			Tr(L"正在验证更新包的签名…", L"Verifying the update signature…"),
 			Tr(L"正在应用更新…", L"Applying the update…"),
 			Tr(L"更新完成，正在重新启动客户端…", L"Update complete. Restarting the client…"),
 		};
+		// 验收用：设了环境变量就让演示自己来回切主题，便于连续观察扩散动画的帧率。
+		const bool CycleTheme = std::getenv("QM_UPDATER_THEME_CYCLE") != nullptr;
 		bool Running = true;
 		size_t Index = 0;
 		while(Running)
 		{
 			SetStatus(apPhases[Index], true);
-			const ULONGLONG Start = GetTickCount64();
-			while(GetTickCount64() - Start < 1600 && Running)
+			const double Start = Now();
+			while(Now() - Start < 1.6 && Running)
 			{
 				MSG Message;
 				while(PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
@@ -750,10 +1319,17 @@ namespace QmUpdateUi
 						DispatchMessageW(&Message);
 					}
 				}
-				if(Running)
-					Sleep(10);
+				if(!Running)
+					break;
+				// 动画期间每条一帧，Present 自带垂直同步节拍；静止时让出 CPU。
+				if(NeedsFrame())
+					FrameTick();
+				else
+					Sleep(2);
 			}
 			Index = (Index + 1) % std::size(apPhases);
+			if(CycleTheme && Running)
+				ToggleTheme();
 		}
 	}
 }

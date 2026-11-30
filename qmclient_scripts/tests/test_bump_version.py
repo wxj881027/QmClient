@@ -69,6 +69,7 @@ class BumpVersionTest(unittest.TestCase):
 				self.assertEqual(result.count(b"\n"), result.count(newline.encode()))
 				self.assertEqual(version_from_header(result.decode("utf-8")), parse_version("3.3"))
 				self.assertNotIn(b"QMCLIENT_DEV_VERSION", result)
+				self.assertIn(b"#ifndef QMCLIENT_CANDIDATE_BUILD\n#define QMCLIENT_CANDIDATE_BUILD 0\n#endif", result.replace(newline.encode(), b"\n"))
 				self.assertEqual(result.count(b"#define CLIENT_NAME"), 1)
 
 	def test_dry_run_does_not_modify_header(self) -> None:
@@ -101,6 +102,12 @@ class BumpVersionTest(unittest.TestCase):
 		tags = [("v3.4", "released"), ("v3.4-preview.5", "older")]
 		with self.assertRaises(ValueError):
 			preview_tag_for_build(parse_version("3.4"), "head", tags, 812)
+
+	def test_ci_allows_nightly_while_the_base_tag_is_still_a_candidate(self) -> None:
+		tags = [("v3.4", "candidate"), ("v3.4-preview.5", "older")]
+		self.assertEqual(preview_tag_for_build(parse_version("3.4"), "head", tags, 812, True), "v3.4-preview.812")
+		with self.assertRaises(ValueError):
+			preview_tag_for_build(parse_version("3.4"), "head", tags, 812, False)
 
 
 if __name__ == "__main__":

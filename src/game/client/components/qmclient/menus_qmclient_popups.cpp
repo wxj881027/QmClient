@@ -895,7 +895,8 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			Update.CancelQmClientUpdate();
 		}
 		else if(UpdateAction == EQmClientUpdateAction::INSTALL)
-			Client()->Quit();
+			// 走统一的退出确认：显式安装同样要拦住未保存的地图/触控编辑。
+			ShowQuitPopup(true);
 		else if(UpdateAction == EQmClientUpdateAction::DOWNLOAD)
 			Update.RequestQmClientUpdateDownload();
 		else
