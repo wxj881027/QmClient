@@ -1706,6 +1706,13 @@ static ColorRGBA QmEntityApplyBrightness(ColorRGBA Color, float Brightness)
 	return Color;
 }
 
+static ColorRGBA QmEntityApplyPulse(ColorRGBA Color, float Brightness)
+{
+	Color = QmEntityApplyBrightness(Color, Brightness);
+	Color.a = std::clamp(Color.a * Brightness, 0.0f, 1.0f);
+	return Color;
+}
+
 static ColorRGBA QmEntityApplyCustomColor(ColorRGBA Color, CQmEntityOverlayBuildPlan::ECategory Category)
 {
 	if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL)
@@ -1752,6 +1759,26 @@ static int QmEntityMotionLevel()
 	return g_Config.m_QmEntityMotionLevel;
 }
 
+static int QmEntityOutlineEffect(int Type)
+{
+	static const std::array<const int *, QM_ENTITY_EFFECT_TARGET_COUNT> spEffects = {
+		&g_Config.m_QmEntityEffectWallSolid,
+		&g_Config.m_QmEntityEffectWallNoHook,
+		&g_Config.m_QmEntityEffectDeath,
+		&g_Config.m_QmEntityEffectFreeze,
+		&g_Config.m_QmEntityEffectDeepFreeze,
+		&g_Config.m_QmEntityEffectUnfreeze,
+		&g_Config.m_QmEntityEffectDeepUnfreeze,
+		&g_Config.m_QmEntityEffectStart,
+		&g_Config.m_QmEntityEffectFinish,
+		&g_Config.m_QmEntityEffectTeleIn,
+		&g_Config.m_QmEntityEffectTeleOut,
+	};
+	const int Target = QmEntityEffectTargetForType(Type);
+	return Target < 0 ? static_cast<int>(QM_ENTITY_EFFECT_OFF) :
+			    std::clamp(*spEffects[Target], static_cast<int>(QM_ENTITY_EFFECT_OFF), static_cast<int>(QM_ENTITY_EFFECT_PULSE));
+}
+
 static std::pair<ColorRGBA, SQmEntityMaterial> QmEntitySurfaceFill(int Type, const CRenderLayerParams &Params, bool Textured)
 {
 	if(QmEntityGridIsWallType(Type))
@@ -1786,6 +1813,39 @@ static void QmEntityDrawQuad(IGraphics *pGraphics, const std::array<vec2, 4> &aP
 	}
 	const IGraphics::CFreeformItem Item(aFreeform[0], aFreeform[1], aFreeform[2], aFreeform[3]);
 	pGraphics->QuadsDrawFreeform(&Item, 1);
+}
+
+template<typename FMaterial>
+static void QmEntityDrawMapEdgeExtension(IGraphics *pGraphics, const CRenderLayerParams &Params, int Width, int Height, bool Walls, FMaterial &&GetMaterial)
+{
+	if(!Params.m_RenderTileBorder || !g_Config.m_QmEntityMapEdgeExtend || Width <= 0 || Height <= 0)
+		return;
+	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+	pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+	const auto Range = MapRenderScreen::TileRange(ScreenX0, ScreenY0, ScreenX1, ScreenY1, 32.0f, MapRenderScreen::ETileRangeMode::IMMEDIATE);
+	if(!Range)
+		return;
+
+	pGraphics->TextureClear();
+	pGraphics->BlendNormal();
+	pGraphics->QuadsBegin();
+	QmForEachEntityMapEdgeExtension(Width, Height, Range->m_X0, Range->m_Y0, Range->m_X1, Range->m_Y1, GetMaterial, [&](const SQmEntityMapEdgeExtension &Extension) {
+		const int Type = Extension.m_Material;
+		if(QmEntityGridIsWallType(Type) != Walls)
+			return;
+		const auto Category = QmEntityGridCategory(Type);
+		if(!Walls && !QmEntityIsBlockCategory(Category))
+			return;
+		const ColorRGBA Color = QmEntitySurfaceFill(Type, Params, false).first;
+		if(Color.a <= 0.0f)
+			return;
+		const float Left = Extension.m_X * 32.0f;
+		const float Top = Extension.m_Y * 32.0f;
+		const float Right = (Extension.m_X + Extension.m_Width) * 32.0f;
+		const float Bottom = (Extension.m_Y + Extension.m_Height) * 32.0f;
+		QmEntityDrawQuad(pGraphics, {vec2(Left, Top), vec2(Right, Top), vec2(Right, Bottom), vec2(Left, Bottom)}, Color, {});
+	});
+	pGraphics->QuadsEnd();
 }
 
 static constexpr int QM_ENTITY_ARC_SEGMENTS = 16;
@@ -1991,21 +2051,66 @@ static void QmEntityDrawSurfaceFillets(IGraphics *pGraphics, int X, int Y, SQmEn
 	}
 }
 
-static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool Top, bool Right, bool Bottom, bool Left, unsigned InBoundsNeighbors, unsigned RoundedCorners, unsigned ConcaveCorners, float Width, float DashLength, float GapLength, const ColorRGBA &Color, bool InsetEnds = true, int Segments = QM_ENTITY_ARC_SEGMENTS, bool Glow = false)
+static void QmEntityDrawOutlineGlowBand(IGraphics *pGraphics, vec2 From, vec2 To, vec2 Outward, const ColorRGBA &Color, float Spread)
 {
-	if(Glow && Width < 14.0f)
-	{
-		QmEntityDrawCellOutline(pGraphics, X, Y, Top, Right, Bottom, Left, InBoundsNeighbors, RoundedCorners, ConcaveCorners,
-			Width + 2.0f, DashLength, GapLength, ColorRGBA(1.0f, 1.0f, 1.0f, Color.a * 0.08f), InsetEnds, Segments);
-		QmEntityDrawCellOutline(pGraphics, X, Y, Top, Right, Bottom, Left, InBoundsNeighbors, RoundedCorners, ConcaveCorners,
-			Width + 1.0f, DashLength, GapLength, ColorRGBA(1.0f, 1.0f, 1.0f, Color.a * 0.12f), InsetEnds, Segments);
-	}
+	const ColorRGBA Inner = Color.WithAlpha(Color.a * 0.42f);
+	const ColorRGBA Outer = Color.WithAlpha(0.0f);
+	const IGraphics::CColorVertex aVertices[] = {
+		{0, Inner},
+		{1, Inner},
+		{2, Outer},
+		{3, Outer},
+	};
+	pGraphics->SetColorVertex(aVertices, std::size(aVertices));
+	pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+	const IGraphics::CFreeformItem Band(From, To, From + Outward * Spread, To + Outward * Spread);
+	pGraphics->QuadsDrawFreeform(&Band, 1);
+}
+
+static void QmEntityDrawRoundedSdfGlow(IGraphics *pGraphics, float CenterX, float CenterY, float Radius, const ColorRGBA &Color, float Spread, float PixelSize)
+{
+	IGraphics::SRoundedRectSdfParams Glow;
+	Glow.m_Rect = vec4(CenterX - Radius - Spread, CenterY - Radius - Spread, 2.0f * (Radius + Spread), 2.0f * (Radius + Spread));
+	Glow.m_FillColor = vec4(0.0f, 0.0f, 0.0f, 0.0f);
+	const ColorRGBA GlowColor = Color.WithAlpha(Color.a * 0.65f);
+	Glow.m_BorderColor = vec4(GlowColor.r, GlowColor.g, GlowColor.b, GlowColor.a);
+	Glow.m_CornerRadii = vec4(Radius, Radius, Radius, Radius);
+	Glow.m_Params = vec4(Spread, PixelSize, PixelSize * 2.0f, 0.0f);
+	Glow.m_GradientParams2.y = 1.0f;
+	Glow.m_GradientParams2.z = 2.4f;
+	Glow.m_TextureParams1.w = Spread;
+	pGraphics->RenderRoundedRectSdf(Glow);
+}
+
+static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool Top, bool Right, bool Bottom, bool Left, unsigned InBoundsNeighbors, unsigned RoundedCorners, unsigned ConcaveCorners, float Width, float DashLength, float GapLength, const ColorRGBA &Color, bool InsetEnds = true, int Segments = QM_ENTITY_ARC_SEGMENTS, bool Glow = false, float GlowSpread = 4.0f)
+{
 	constexpr float Radius = ENTITY_CORNER_RADIUS;
 	constexpr float FilletRadius = ENTITY_CORNER_RADIUS;
 	constexpr float TileSize = 32.0f;
 	constexpr float EndInset = 2.0f;
 	const float W = std::clamp(Width, 1.0f, 16.0f);
 	auto Quad = [&](vec2 P0, vec2 P1, vec2 P2, vec2 P3) {
+		if(Glow && GlowSpread > 0.0f)
+		{
+			const float OpposingEdges02 = distance(P0, P1) + distance(P2, P3);
+			const float OpposingEdges13 = distance(P1, P2) + distance(P3, P0);
+			const vec2 Center = (P0 + P1 + P2 + P3) * 0.25f;
+			const auto EmitBand = [&](vec2 From, vec2 To) {
+				const vec2 Direction = (From + To) * 0.5f - Center;
+				if(length(Direction) > 0.0f)
+					QmEntityDrawOutlineGlowBand(pGraphics, From, To, normalize(Direction), Color, GlowSpread);
+			};
+			if(OpposingEdges02 >= OpposingEdges13)
+			{
+				EmitBand(P0, P1);
+				EmitBand(P2, P3);
+			}
+			else
+			{
+				EmitBand(P1, P2);
+				EmitBand(P3, P0);
+			}
+		}
 		QmEntityDrawQuad(pGraphics, {P0, P1, P2, P3}, Color, {});
 	};
 	const bool TopLeft = Top && Left && (RoundedCorners & QM_ENTITY_CORNER_TOP_LEFT) != 0;
@@ -2123,19 +2228,15 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 static void QmEntityDrawMosaic(IGraphics *pGraphics, float X, float Y, unsigned char Flags, ColorRGBA Color, bool Start)
 {
 	const bool Enamel = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL;
-	const int Cells = Enamel ? 2 : (Start ? 8 : 4);
+	const int Cells = QmEntityMosaicCells(g_Config.m_QmEntityRenderStyle);
 	const float Size = 32.0f / Cells;
 	const bool Horizontal = Start && (Flags & TILEFLAG_ROTATE) != 0;
-	const float BaseAlpha = Color.a;
-	const ColorRGBA EnamelBase = QmEntityEnamelMosaicBase(Start, g_Config.m_QmEntityCustomColors != 0, Color);
+	const ColorRGBA Base = Enamel ? QmEntityEnamelMosaicBase(Start, g_Config.m_QmEntityCustomColors != 0, Color) : Color;
 	for(int Row = 0; Row < Cells; ++Row)
 	{
 		for(int Column = 0; Column < Cells; ++Column)
 		{
-			const float Mosaic = ((Row + Column) & 1) ? 1.0f : (Start ? 0.28f : 0.35f);
-			ColorRGBA CellColor = Color.WithAlpha(BaseAlpha * Mosaic);
-			if(Enamel)
-				CellColor = QmEntityEnamelMosaicCell(EnamelBase, (Row < 4) != (Column < 4), ((Row + Column) & 1) == 0);
+			const ColorRGBA CellColor = QmEntityMosaicCellColor(g_Config.m_QmEntityRenderStyle, Start, Base, Row, Column);
 			const float Left = X + (Horizontal ? Row : Column) * Size;
 			const float Top = Y + (Horizontal ? Column : Row) * Size;
 			QmEntityDrawQuad(pGraphics, {vec2(Left, Top), vec2(Left + Size, Top), vec2(Left + Size, Top + Size), vec2(Left, Top + Size)}, CellColor, {});
@@ -2179,6 +2280,8 @@ static SQmEntityOutlineStyle QmEntityOutlineStyle(const CRenderLayerParams &Para
 	static constexpr unsigned aSolidOutline[] = {0xE86A6A, 0x8CCFF7, 0xF0A45E, 0xA99CF0, 0xE8C07A};
 	static constexpr unsigned aEnamelOutline[] = {0xFFC9D4, 0x383F4C, 0xFFC9D4, 0xB0BACA, 0xFFF1BF};
 	const unsigned *pOutline = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL ? aEnamelOutline : aSolidOutline;
+	if(Custom && g_Config.m_QmEntityUnifiedOutlineColor)
+		ColorValue = g_Config.m_QmEntityOutlineColor;
 	ColorRGBA Color = Custom ? color_cast<ColorRGBA>(ColorHSLA(ColorValue)) : ColorRGBA(pOutline[Category], false);
 	Color.a = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, Custom ? g_Config.m_QmOutlineAlpha : 85);
 	return {true, static_cast<float>(g_Config.m_QmEntitySurfaceOutlineWidth), Color};
@@ -2193,7 +2296,8 @@ static SQmEntityOutlineStyle QmEntityWallOutlineStyle(const CRenderLayerParams &
 	const float Alpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityWallAlpha);
 	const float OutlineAlpha = Alpha * (Custom ? g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha / 10000.0f : 0.85f);
 	const float Width = g_Config.m_QmEntitySurfaceOutlineWidth;
-	const unsigned ColorValue = Wall == 0 ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook;
+	const unsigned ColorValue = Custom && g_Config.m_QmEntityUnifiedOutlineColor ? g_Config.m_QmEntityOutlineColor :
+								(Wall == 0 ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook);
 	const unsigned DefaultColor = Enamel ? (Wall == 0 ? 0xB7A6A4 : 0xA9B6C7) : (Wall == 0 ? 0xB9D2E6 : 0xC9B08E);
 	const ColorRGBA Color = Custom ? color_cast<ColorRGBA>(ColorHSLA(ColorValue)) : ColorRGBA(DefaultColor, false);
 	return {OutlineAlpha > 0.0f, Width, Color.WithAlpha(OutlineAlpha)};
@@ -2586,7 +2690,12 @@ void CRenderLayerEntityBase::UnloadProceduralSurfaces()
 void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &Params)
 {
 	if(RenderBufferedProceduralSurfaces(Params, false))
+	{
+		QmEntityDrawMapEdgeExtension(Graphics(), Params, m_ProceduralGridSize.x, m_ProceduralGridSize.y, false, [&](int X, int Y) {
+			return QmEntityGridType(m_vProceduralGrid[(size_t)Y * m_ProceduralGridSize.x + X]);
+		});
 		return;
+	}
 	if(!m_ProceduralGridBuilt)
 		BuildProceduralGrid();
 	if(m_vProceduralGrid.empty() || m_pTiles == nullptr || m_ProceduralGridSize.x <= 0 || m_ProceduralGridSize.y <= 0 || Params.m_EntityOverlayVal <= 0)
@@ -2608,8 +2717,6 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 	const int StartY = std::max(Range->m_Y0, 0);
 	const int EndX = std::min(Range->m_X1, m_ProceduralGridSize.x);
 	const int EndY = std::min(Range->m_Y1, m_ProceduralGridSize.y);
-	if(StartX >= EndX || StartY >= EndY)
-		return;
 
 	const int Width = m_ProceduralGridSize.x;
 	UpdateProceduralSurfaceTopology();
@@ -2674,6 +2781,9 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 		}
 	}
 	Graphics()->TrianglesEnd();
+	QmEntityDrawMapEdgeExtension(Graphics(), Params, Width, m_ProceduralGridSize.y, false, [&](int X, int Y) {
+		return QmEntityGridType(m_vProceduralGrid[(size_t)Y * Width + X]);
+	});
 }
 
 void CRenderLayerEntityBase::AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask)
@@ -2814,17 +2924,6 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 	SQmEntityBatchPalette Palette;
 	SQmEntityMotion aMotion[CQmEntityOverlayBuildPlan::NUM_CATEGORIES];
 	const int MotionLevel = QmEntityMotionLevel();
-	const bool EdgeEffectsVisible = (g_Config.m_QmEntityEdgeRainbow || g_Config.m_QmEntityEdgeFrost || g_Config.m_QmEntityEdgeHeat) &&
-					QmEntityPixelsPerWorldUnit(Graphics()) >= 0.5f;
-	const unsigned aEdgeEffects[] = {
-		EdgeEffectsVisible && g_Config.m_QmEntityEdgeRainbow ? 1u : 0u,
-		EdgeEffectsVisible && g_Config.m_QmEntityEdgeFrost ? 2u : 0u,
-		EdgeEffectsVisible && g_Config.m_QmEntityEdgeHeat ? 3u : 0u,
-		EdgeEffectsVisible && g_Config.m_QmEntityEdgeFrost ? 2u : 0u,
-		EdgeEffectsVisible && g_Config.m_QmEntityEdgeHeat ? 3u : 0u,
-		0u,
-		0u,
-	};
 	for(int Category = 0; Category < CQmEntityOverlayBuildPlan::NUM_CATEGORIES; ++Category)
 	{
 		const auto CategoryEnum = static_cast<CQmEntityOverlayBuildPlan::ECategory>(Category);
@@ -2878,8 +2977,7 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 			}
 			const unsigned Packed = QmEntityPackCellBits(RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0, (int)Category);
 			const unsigned Boundary = QmEntityBatchBoundaryMask(Neighbors);
-			const unsigned EdgeEffect = Boundary != 0 ? aEdgeEffects[Category] << 4 : 0;
-			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, (X - CellX) * 32.0f, 32.0f, Packed, Boundary | EdgeEffect);
+			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, (X - CellX) * 32.0f, 32.0f, Packed, Boundary);
 		}
 		else if(Category == CQmEntityOverlayBuildPlan::FINISH)
 		{
@@ -2946,6 +3044,9 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 	}
 
 	Graphics()->TextureClear();
+	QmEntityDrawMapEdgeExtension(Graphics(), Params, Width, Height, false, [&](int X, int Y) {
+		return QmEntityGridType(m_vProceduralGrid[(size_t)Y * Width + X]);
+	});
 }
 
 bool CRenderLayerEntityBase::ShouldRenderProceduralWallFill(const CRenderLayerParams &Params)
@@ -3044,8 +3145,6 @@ void CRenderLayerEntityBase::RenderProceduralWallFills(const CRenderLayerParams 
 	const int StartY = std::max(Range->m_Y0, 0);
 	const int EndX = std::min(Range->m_X1, m_ProceduralGridSize.x);
 	const int EndY = std::min(Range->m_Y1, m_ProceduralGridSize.y);
-	if(StartX >= EndX || StartY >= EndY)
-		return;
 
 	const int Width = m_ProceduralGridSize.x;
 	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
@@ -3144,6 +3243,9 @@ void CRenderLayerEntityBase::RenderProceduralWallFills(const CRenderLayerParams 
 		}
 		Graphics()->TrianglesEnd();
 	}
+	QmEntityDrawMapEdgeExtension(Graphics(), Params, Width, m_ProceduralGridSize.y, true, [&](int X, int Y) {
+		return QmEntityGridType(m_vProceduralGrid[(size_t)Y * Width + X]);
+	});
 }
 
 void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Params)
@@ -3167,7 +3269,7 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 	const float PixelScale = QmEntityPixelsPerWorldUnit(Graphics());
 	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * PixelScale);
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
-	const bool Glow = g_Config.m_QmEntityEdgeGlow && PixelScale >= 0.5f;
+	const float GlowSpread = std::clamp(5.0f / std::max(PixelScale, 0.0001f), 0.25f, 16.0f);
 	const SQmEntityOutlineStyle aWallOutlines[] = {QmEntityWallOutlineStyle(Params, 0), QmEntityWallOutlineStyle(Params, 1)};
 	std::array<SQmEntityOutlineStyle, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> aEntityOutlines;
 	const int MotionLevel = QmEntityMotionLevel();
@@ -3193,6 +3295,7 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 		const auto Category = QmEntityGridCategory(Type);
 		if(Wall ? !DrawWalls : !DrawEntities || !QmEntityIsBlockCategory(Category))
 			return;
+		const int Effect = QmEntityOutlineEffect(Type);
 		const SQmEntityCellTopology Topology{m_vProceduralSurfaceTopology[Index]};
 		const unsigned Neighbors = Topology.Neighbors();
 		const unsigned Fillets = Topology.OwnedFillets();
@@ -3210,6 +3313,8 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 			Outline.m_Color = QmEntityOutlineStyle(Params, Category).m_Color;
 			Outline.m_Color = QmEntityApplyBrightness(Outline.m_Color, Motion.m_Brightness);
 		}
+		if(Effect == QM_ENTITY_EFFECT_PULSE && Outline.m_Enabled)
+			Outline.m_Color = QmEntityApplyPulse(Outline.m_Color, QmEntityPulseBrightness(Params.m_EntityTime));
 		QmEntityDrawSurfaceOutlineJoins(Graphics(), Params, X, Y, Topology, Outline, RoundedCorners, ArcSegments);
 		if(!Outline.m_Enabled)
 			return;
@@ -3220,7 +3325,8 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 		QmEntityDrawCellOutline(Graphics(), X * 32.0f, Y * 32.0f,
 			!(Neighbors & QM_ENTITY_NEIGHBOR_TOP), !(Neighbors & QM_ENTITY_NEIGHBOR_RIGHT),
 			!(Neighbors & QM_ENTITY_NEIGHBOR_BOTTOM), !(Neighbors & QM_ENTITY_NEIGHBOR_LEFT), Neighbors,
-			RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0, RoundedCorners ? Topology.ConcaveCorners() : 0, Outline.m_Width, DashLength, GapLength, Outline.m_Color, false, ArcSegments, Glow);
+			RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0, RoundedCorners ? Topology.ConcaveCorners() : 0, Outline.m_Width, DashLength, GapLength, Outline.m_Color, false, ArcSegments,
+			Effect == QM_ENTITY_EFFECT_GLOW, GlowSpread);
 	});
 	Graphics()->QuadsEnd();
 }
@@ -4026,6 +4132,7 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 	const float OutlineWidth = g_Config.m_QmEntitySurfaceOutlineWidth;
 	const bool Sdf = Graphics()->HasRoundedRectSdf();
 	const float PixelSize = (ScreenX1 - ScreenX0) / std::max(Graphics()->ScreenWidth(), 1);
+	const float GlowSpread = std::clamp(5.0f * PixelSize, 0.25f, 16.0f);
 	auto *pTextRender = TextRender();
 	const int TextOverlayLimit = std::max(g_Config.m_GfxTextOverlay, 1);
 	const bool DrawLabels = Params.m_RenderText && pTextRender != nullptr && (ScreenX1 - ScreenX0) / 32.0f <= Graphics()->ScreenWidth() / TextOverlayLimit &&
@@ -4121,8 +4228,11 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 		Accent.a = Alpha;
 		const bool Exit = Tile.m_Type == TILE_TELEOUT;
 		const bool CustomFill = g_Config.m_QmEntityCustomColors;
-		const auto [Fill, Border] = QmEntityTelePaint(Accent, Exit, CustomFill, Exit ? g_Config.m_QmEntityTeleExitColor : g_Config.m_QmEntityTeleColor,
-			CustomOutline, g_Config.m_QmOutlineColorTele, OutlineOpacity);
+		auto [Fill, Border] = QmEntityTelePaint(Accent, Exit, CustomFill, Exit ? g_Config.m_QmEntityTeleExitColor : g_Config.m_QmEntityTeleColor,
+			CustomOutline, g_Config.m_QmEntityUnifiedOutlineColor ? g_Config.m_QmEntityOutlineColor : g_Config.m_QmOutlineColorTele, OutlineOpacity);
+		const int Effect = QmEntityOutlineEffect(Exit ? TILE_TELEOUT : QM_ENTITY_SURFACE_TELE_ENTRANCE);
+		if(Effect == QM_ENTITY_EFFECT_PULSE)
+			Border = QmEntityApplyPulse(Border, QmEntityPulseBrightness(Params.m_EntityTime));
 		const float Left = X * 32.0f;
 		const float Top = Y * 32.0f;
 		constexpr float ExitRadius = 12.0f;
@@ -4135,6 +4245,8 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 		if(Pass == EPass::FILL && Exit && UseSdfExit)
 		{
 			EndGeometry();
+			if(Effect == QM_ENTITY_EFFECT_GLOW && g_Config.m_QmEntitySurfaceOutline && Border.a > 0.0f)
+				QmEntityDrawRoundedSdfGlow(Graphics(), Left + 16.0f, Top + 16.0f, ExitRadius, Border, GlowSpread, PixelSize);
 			IGraphics::SRoundedRectSdfParams Rect;
 			Rect.m_Rect = vec4(Left + 16.0f - ExitRadius, Top + 16.0f - ExitRadius, 2.0f * ExitRadius, 2.0f * ExitRadius);
 			Rect.m_CornerRadii = vec4(ExitRadius, ExitRadius, ExitRadius, ExitRadius);
@@ -4155,6 +4267,21 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 			{
 				const vec2 Center(Left + 16.0f, Top + 16.0f);
 				const float InnerRadius = std::max(0.0f, ExitRadius - OutlineWidth);
+				if(Effect == QM_ENTITY_EFFECT_GLOW && Border.a > 0.0f)
+				{
+					for(int Quarter = 0; Quarter < 4; ++Quarter)
+					{
+						for(int Segment = 0; Segment < ArcSegments; ++Segment)
+						{
+							const vec2 Start = QmEntityArcPoint(Quarter, Segment, ArcSegments);
+							const vec2 End = QmEntityArcPoint(Quarter, Segment + 1, ArcSegments);
+							const vec2 Outward = normalize(Start + End);
+							QmEntityDrawOutlineGlowBand(Graphics(), Center + Start * ExitRadius, Center + End * ExitRadius, Outward, Border, GlowSpread);
+							if(InnerRadius > 0.0f)
+								QmEntityDrawOutlineGlowBand(Graphics(), Center + End * InnerRadius, Center + Start * InnerRadius, -Outward, Border, GlowSpread);
+						}
+					}
+				}
 				for(int Quarter = 0; Quarter < 4; ++Quarter)
 				{
 					for(int Segment = 0; Segment < ArcSegments; ++Segment)
@@ -4172,18 +4299,22 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 			BeginGeometry();
 			const size_t Index = static_cast<size_t>(Y) * Width + X;
 			const auto Topology = m_vProceduralTeleTopology.empty() ? QmBuildEntityCellTopology(X, Y, Matches) : SQmEntityCellTopology{m_vProceduralTeleTopology[Index]};
-			const unsigned Neighbors = Topology.Neighbors();
+			const auto HasAdjacentSurface = [&](int NeighborX, int NeighborY) {
+				if(NeighborX < 0 || NeighborX >= Width || NeighborY < 0 || NeighborY >= Height)
+					return false;
+				const size_t NeighborIndex = static_cast<size_t>(NeighborY) * Width + NeighborX;
+				return QmEntityVisibleTeleEntrance(m_pTeleTiles[NeighborIndex].m_Type, TeleAlpha > 0.0f, CheckpointAlpha > 0.0f) || HasSurface(NeighborIndex);
+			};
+			const unsigned SurfaceNeighbors = QmEntityCardinalNeighbors(X, Y, HasAdjacentSurface);
+			const unsigned SharedBorderNeighbors = QmEntityCardinalNeighbors(X, Y, [&](int NeighborX, int NeighborY) {
+				if(NeighborX < 0 || NeighborX >= Width || NeighborY < 0 || NeighborY >= Height)
+					return false;
+				const size_t NeighborIndex = static_cast<size_t>(NeighborY) * Width + NeighborX;
+				return Matches(NeighborX, NeighborY) || HasSurface(NeighborIndex);
+			});
 			unsigned Corners = 0;
 			if(RoundedCorners)
-			{
-				const auto HasAdjacentSurface = [&](int NeighborX, int NeighborY) {
-					if(NeighborX < 0 || NeighborX >= Width || NeighborY < 0 || NeighborY >= Height)
-						return false;
-					const size_t NeighborIndex = static_cast<size_t>(NeighborY) * Width + NeighborX;
-					return QmEntityVisibleTeleEntrance(m_pTeleTiles[NeighborIndex].m_Type, TeleAlpha > 0.0f, CheckpointAlpha > 0.0f) || HasSurface(NeighborIndex);
-				};
-				Corners = QmEntityRoundedCornerMask(QmEntityCardinalNeighbors(X, Y, HasAdjacentSurface));
-			}
+				Corners = QmEntityRoundedCornerMask(SurfaceNeighbors);
 			const unsigned Fillets = Topology.OwnedFillets();
 			unsigned RoundedFillets = RoundedCorners ? Topology.ConcaveCorners() : 0;
 			for(unsigned Corner = 0; Corner < 4 && RoundedFillets != 0; ++Corner)
@@ -4219,9 +4350,10 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 			}
 			if(Pass == EPass::OUTLINE)
 				QmEntityDrawCellOutline(Graphics(), Left, Top,
-					(Neighbors & QM_ENTITY_NEIGHBOR_TOP) == 0, (Neighbors & QM_ENTITY_NEIGHBOR_RIGHT) == 0,
-					(Neighbors & QM_ENTITY_NEIGHBOR_BOTTOM) == 0, (Neighbors & QM_ENTITY_NEIGHBOR_LEFT) == 0,
-					Neighbors, Corners, RoundedFillets, OutlineWidth, 0.0f, 0.0f, Border, false, ArcSegments);
+					(SharedBorderNeighbors & QM_ENTITY_NEIGHBOR_TOP) == 0, (SharedBorderNeighbors & QM_ENTITY_NEIGHBOR_RIGHT) == 0,
+					(SharedBorderNeighbors & QM_ENTITY_NEIGHBOR_BOTTOM) == 0, (SharedBorderNeighbors & QM_ENTITY_NEIGHBOR_LEFT) == 0,
+					SurfaceNeighbors, Corners, RoundedFillets, OutlineWidth, 0.0f, 0.0f, Border, false, ArcSegments,
+					Effect == QM_ENTITY_EFFECT_GLOW, GlowSpread);
 		}
 		if(Pass != EPass::LABEL || Tile.m_Number == 0 || !IsTeleTileNumberUsedAny(Tile.m_Type))
 			return;

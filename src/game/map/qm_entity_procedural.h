@@ -4,6 +4,7 @@
 #include <base/math.h>
 
 #include <game/map/qm_entity_overlay_build_plan.h>
+#include <game/map/qm_entity_surface_topology.h>
 
 #include <algorithm>
 #include <bit>
@@ -14,28 +15,28 @@
 
 enum
 {
-	QM_ENTITY_NEIGHBOR_LEFT = 1 << 0,
-	QM_ENTITY_NEIGHBOR_RIGHT = 1 << 1,
-	QM_ENTITY_NEIGHBOR_TOP = 1 << 2,
-	QM_ENTITY_NEIGHBOR_BOTTOM = 1 << 3,
+	QM_ENTITY_NEIGHBOR_LEFT = QM_ENTITY_SURFACE_NEIGHBOR_LEFT,
+	QM_ENTITY_NEIGHBOR_RIGHT = QM_ENTITY_SURFACE_NEIGHBOR_RIGHT,
+	QM_ENTITY_NEIGHBOR_TOP = QM_ENTITY_SURFACE_NEIGHBOR_TOP,
+	QM_ENTITY_NEIGHBOR_BOTTOM = QM_ENTITY_SURFACE_NEIGHBOR_BOTTOM,
 };
 
 enum
 {
-	QM_ENTITY_CORNER_TOP_LEFT = 1 << 0,
-	QM_ENTITY_CORNER_TOP_RIGHT = 1 << 1,
-	QM_ENTITY_CORNER_BOTTOM_RIGHT = 1 << 2,
-	QM_ENTITY_CORNER_BOTTOM_LEFT = 1 << 3,
+	QM_ENTITY_CORNER_TOP_LEFT = QM_ENTITY_SURFACE_CORNER_TOP_LEFT,
+	QM_ENTITY_CORNER_TOP_RIGHT = QM_ENTITY_SURFACE_CORNER_TOP_RIGHT,
+	QM_ENTITY_CORNER_BOTTOM_RIGHT = QM_ENTITY_SURFACE_CORNER_BOTTOM_RIGHT,
+	QM_ENTITY_CORNER_BOTTOM_LEFT = QM_ENTITY_SURFACE_CORNER_BOTTOM_LEFT,
 };
 
 // 程序化网格的低 4 位保存类型编号：1..7 对应实体分类，8/9 对应
 // 可钩 / 不可钩墙体。墙体沿用同一套邻域缓存，轮廓与填充不会各算一套。
 enum
 {
-	QM_ENTITY_GRID_NONE = 0,
-	QM_ENTITY_GRID_WALL_SOLID = 8,
-	QM_ENTITY_GRID_WALL_NOHOOK = 9,
-	QM_ENTITY_SURFACE_TELE_ENTRANCE = 10,
+	QM_ENTITY_GRID_NONE = QM_ENTITY_SURFACE_GRID_NONE,
+	QM_ENTITY_GRID_WALL_SOLID = QM_ENTITY_SURFACE_GRID_WALL_SOLID,
+	QM_ENTITY_GRID_WALL_NOHOOK = QM_ENTITY_SURFACE_GRID_WALL_NOHOOK,
+	QM_ENTITY_SURFACE_TELE_ENTRANCE = QM_ENTITY_SURFACE_GRID_TELE_ENTRANCE,
 };
 
 inline bool QmEntityVisibleTeleEntrance(int Type, bool TeleVisible, bool CheckpointVisible)
@@ -57,7 +58,7 @@ inline bool QmEntityVisibleTeleEntrance(int Type, bool TeleVisible, bool Checkpo
 
 inline bool QmEntityGridIsWallType(int Type)
 {
-	return Type == QM_ENTITY_GRID_WALL_SOLID || Type == QM_ENTITY_GRID_WALL_NOHOOK;
+	return QmEntitySurfaceIsWall(Type);
 }
 
 inline int QmEntityWallCategory(int Type)
@@ -92,6 +93,25 @@ inline ColorRGBA QmEntityEnamelMosaicCell(ColorRGBA Base, float Dark, float High
 	return Base;
 }
 
+inline int QmEntityMosaicCells(int Style)
+{
+	return Style == QM_ENTITY_STYLE_ENAMEL ? 4 : 2;
+}
+
+inline ColorRGBA QmEntityMosaicCellColor(int Style, bool Start, ColorRGBA Base, int Row, int Column)
+{
+	if(Style == QM_ENTITY_STYLE_ENAMEL)
+	{
+		const bool DarkQuadrant = (Row / 2) != (Column / 2);
+		const bool HighlightCell = (Row % 2) == (Column % 2);
+		return QmEntityEnamelMosaicCell(Base, DarkQuadrant, HighlightCell);
+	}
+
+	const float Contrast = Start ? 0.16f / 0.55f : 0.16f / 0.48f;
+	const float Opacity = ((Row + Column) & 1) == 0 ? 1.0f : Contrast;
+	return Base.WithAlpha(Base.a * Opacity);
+}
+
 inline SQmEntityTelePaint QmEntityTelePaint(ColorRGBA Accent, bool Exit, bool CustomFill, unsigned FillHsla, bool CustomOutline, unsigned OutlineHsla, float OutlineOpacity)
 {
 	ColorRGBA Fill = CustomFill ? color_cast<ColorRGBA>(ColorHSLA(FillHsla)) : Accent;
@@ -114,6 +134,63 @@ struct SQmEntityMotion
 	float m_ScrollY = 0.0f;
 	float m_Sweep = 0.0f;
 };
+
+enum
+{
+	QM_ENTITY_EFFECT_OFF,
+	QM_ENTITY_EFFECT_GLOW,
+	QM_ENTITY_EFFECT_PULSE,
+};
+
+enum
+{
+	QM_ENTITY_EFFECT_TARGET_WALL_SOLID,
+	QM_ENTITY_EFFECT_TARGET_WALL_NOHOOK,
+	QM_ENTITY_EFFECT_TARGET_DEATH,
+	QM_ENTITY_EFFECT_TARGET_FREEZE,
+	QM_ENTITY_EFFECT_TARGET_DEEP_FREEZE,
+	QM_ENTITY_EFFECT_TARGET_UNFREEZE,
+	QM_ENTITY_EFFECT_TARGET_DEEP_UNFREEZE,
+	QM_ENTITY_EFFECT_TARGET_START,
+	QM_ENTITY_EFFECT_TARGET_FINISH,
+	QM_ENTITY_EFFECT_TARGET_TELE_IN,
+	QM_ENTITY_EFFECT_TARGET_TELE_OUT,
+	QM_ENTITY_EFFECT_TARGET_COUNT,
+};
+
+inline int QmEntityEffectTargetForType(int Type)
+{
+	switch(Type)
+	{
+	case QM_ENTITY_GRID_WALL_SOLID: return QM_ENTITY_EFFECT_TARGET_WALL_SOLID;
+	case QM_ENTITY_GRID_WALL_NOHOOK: return QM_ENTITY_EFFECT_TARGET_WALL_NOHOOK;
+	case CQmEntityOverlayBuildPlan::DEATH + 1: return QM_ENTITY_EFFECT_TARGET_DEATH;
+	case CQmEntityOverlayBuildPlan::FREEZE + 1: return QM_ENTITY_EFFECT_TARGET_FREEZE;
+	case CQmEntityOverlayBuildPlan::DEEP_FREEZE + 1: return QM_ENTITY_EFFECT_TARGET_DEEP_FREEZE;
+	case CQmEntityOverlayBuildPlan::UNFREEZE + 1: return QM_ENTITY_EFFECT_TARGET_UNFREEZE;
+	case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE + 1: return QM_ENTITY_EFFECT_TARGET_DEEP_UNFREEZE;
+	case CQmEntityOverlayBuildPlan::START + 1: return QM_ENTITY_EFFECT_TARGET_START;
+	case CQmEntityOverlayBuildPlan::FINISH + 1: return QM_ENTITY_EFFECT_TARGET_FINISH;
+	case QM_ENTITY_SURFACE_TELE_ENTRANCE: return QM_ENTITY_EFFECT_TARGET_TELE_IN;
+	case TILE_TELEOUT: return QM_ENTITY_EFFECT_TARGET_TELE_OUT;
+	default: return -1;
+	}
+}
+
+inline int QmEntityEffectForType(int Type, const std::array<int, QM_ENTITY_EFFECT_TARGET_COUNT> &aEffects)
+{
+	const int Target = QmEntityEffectTargetForType(Type);
+	return Target < 0 ? static_cast<int>(QM_ENTITY_EFFECT_OFF) :
+			    std::clamp(aEffects[Target], static_cast<int>(QM_ENTITY_EFFECT_OFF), static_cast<int>(QM_ENTITY_EFFECT_PULSE));
+}
+
+inline float QmEntityPulseBrightness(float TimeSeconds)
+{
+	if(!std::isfinite(TimeSeconds))
+		return 1.0f;
+	constexpr float TwoPi = 6.28318530717958647692f;
+	return 0.68f + 0.32f * std::sin(TwoPi * TimeSeconds / 3.2f);
+}
 
 struct SQmEntityMaterial
 {
@@ -357,68 +434,114 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 			const int aMaterials[] = {TopLeft, TopRight, BottomRight, BottomLeft};
 			TopLeft = TopRight;
 			BottomLeft = BottomRight;
-			const unsigned EmptyMask = static_cast<unsigned>(aMaterials[0] == 0) |
-						   (static_cast<unsigned>(aMaterials[1] == 0) << 1) |
-						   (static_cast<unsigned>(aMaterials[2] == 0) << 2) |
-						   (static_cast<unsigned>(aMaterials[3] == 0) << 3);
-			const int Occupied = 4 - std::popcount(EmptyMask);
-			if(Occupied < 2)
-				continue;
-			bool RoundConcave = false;
-			int FilletMaterial = 0;
-			constexpr int Water = CQmEntityOverlayBuildPlan::FREEZE + 1;
-			if(Occupied == 3)
-			{
-				const int Empty = std::countr_zero(EmptyMask);
-				const int Next = aMaterials[(Empty + 1) % 4];
-				const int Opposite = aMaterials[(Empty + 2) % 4];
-				const int Prev = aMaterials[(Empty + 3) % 4];
-				if(Next == Opposite && Opposite == Prev)
-					RoundConcave = Next != QM_ENTITY_SURFACE_TELE_ENTRANCE;
-				else if(QmEntityGridIsWallType(Opposite))
-				{
-					const bool NextWall = QmEntityGridIsWallType(Next);
-					const bool PrevWall = QmEntityGridIsWallType(Prev);
-					RoundConcave = (NextWall && (PrevWall || Prev == Water)) || (PrevWall && Next == Water);
-					if(RoundConcave && !(NextWall && PrevWall))
-						FilletMaterial = Water;
-				}
-				else if(Opposite == Water && QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(Prev))
-				{
-					RoundConcave = true;
-					FilletMaterial = std::max(Next, Prev);
-				}
-			}
+			const SQmEntitySurfaceVertex Vertex = QmResolveEntitySurfaceVertex({aMaterials[0], aMaterials[1], aMaterials[2], aMaterials[3]});
 
 			const int aCellX[] = {X - 1, X, X, X - 1};
 			const int aCellY[] = {Y - 1, Y - 1, Y, Y};
-			constexpr unsigned s_aNextEdge[] = {QM_ENTITY_NEIGHBOR_RIGHT, QM_ENTITY_NEIGHBOR_BOTTOM, QM_ENTITY_NEIGHBOR_LEFT, QM_ENTITY_NEIGHBOR_TOP};
-			constexpr unsigned s_aPrevEdge[] = {QM_ENTITY_NEIGHBOR_BOTTOM, QM_ENTITY_NEIGHBOR_LEFT, QM_ENTITY_NEIGHBOR_TOP, QM_ENTITY_NEIGHBOR_RIGHT};
 			for(int Quadrant = 0; Quadrant < 4; ++Quadrant)
 			{
 				if(aMaterials[Quadrant] == 0)
 					continue;
 				if(aCellX[Quadrant] < 0 || aCellX[Quadrant] >= Width || aCellY[Quadrant] < 0 || aCellY[Quadrant] >= Height)
 					continue;
-				const int Next = aMaterials[(Quadrant + 1) % 4];
-				const int Prev = aMaterials[(Quadrant + 3) % 4];
 				const int Corner = (Quadrant + 2) % 4;
-				const int Diagonal = aMaterials[Corner];
 				unsigned &Bits = Topology[static_cast<size_t>(aCellY[Quadrant]) * Width + aCellX[Quadrant]];
-				if(Next)
-					Bits |= s_aNextEdge[Quadrant];
-				if(Prev)
-					Bits |= s_aPrevEdge[Quadrant];
-				if(RoundConcave)
-					Bits |= (1u << (4 + Corner)) | (Diagonal == 0 ? 1u << (8 + Corner) : 0u);
-				if(FilletMaterial && Diagonal == 0)
-					Bits |= static_cast<unsigned>(FilletMaterial) << (12 + 4 * Corner);
-				if(Occupied == 4 && Next == Prev && Next == Diagonal && Next != aMaterials[Quadrant] &&
-					Next != QM_ENTITY_SURFACE_TELE_ENTRANCE && aMaterials[Quadrant] != QM_ENTITY_SURFACE_TELE_ENTRANCE &&
-					!(QmEntityGridIsWallType(Next) && QmEntityGridIsWallType(aMaterials[Quadrant])))
-					Bits |= static_cast<unsigned>(Next) << (12 + 4 * Corner);
+				Bits |= Vertex.m_aNeighborEdges[Quadrant];
+				Bits |= Vertex.m_aConcaveCorners[Quadrant] << 4;
+				Bits |= Vertex.m_aOwnedFillets[Quadrant] << 8;
+				Bits |= static_cast<unsigned>(Vertex.m_aaSeamMaterials[Quadrant][Corner]) << (12 + 4 * Corner);
 			}
 		}
+	}
+}
+
+struct SQmEntityMapEdgeExtension
+{
+	int m_X;
+	int m_Y;
+	int m_Width;
+	int m_Height;
+	int m_Material;
+};
+
+template<typename FMaterial, typename FVisit>
+void QmForEachEntityMapEdgeExtension(int Width, int Height, int ViewX0, int ViewY0, int ViewX1, int ViewY1, FMaterial &&GetMaterial, FVisit &&Visit)
+{
+	if(Width <= 0 || Height <= 0 || ViewX0 >= ViewX1 || ViewY0 >= ViewY1 ||
+		(ViewX0 >= 0 && ViewY0 >= 0 && ViewX1 <= Width && ViewY1 <= Height))
+		return;
+
+	auto Sample = [&](int X, int Y) {
+		return static_cast<int>(GetMaterial(std::clamp(X, 0, Width - 1), std::clamp(Y, 0, Height - 1)));
+	};
+	auto EmitHorizontalRun = [&](int StartX, int EndX, int Y, int RunHeight, int FixedMaterial, bool Fixed) {
+		if(StartX >= EndX)
+			return;
+		if(Fixed)
+		{
+			if(FixedMaterial != 0)
+				Visit(SQmEntityMapEdgeExtension{StartX, Y, EndX - StartX, RunHeight, FixedMaterial});
+			return;
+		}
+		int RunStart = StartX;
+		int RunMaterial = Sample(RunStart, Y < 0 ? 0 : Height - 1);
+		for(int X = StartX + 1; X < EndX; ++X)
+		{
+			const int Material = Sample(X, Y < 0 ? 0 : Height - 1);
+			if(Material == RunMaterial)
+				continue;
+			if(RunMaterial != 0)
+				Visit(SQmEntityMapEdgeExtension{RunStart, Y, X - RunStart, RunHeight, RunMaterial});
+			RunStart = X;
+			RunMaterial = Material;
+		}
+		if(RunMaterial != 0)
+			Visit(SQmEntityMapEdgeExtension{RunStart, Y, EndX - RunStart, RunHeight, RunMaterial});
+	};
+	auto EmitHorizontal = [&](int Y, int RunHeight) {
+		const int MaterialY = Y < 0 ? 0 : Height - 1;
+		const int LeftEnd = std::min(ViewX1, 0);
+		if(ViewX0 < LeftEnd)
+			EmitHorizontalRun(ViewX0, LeftEnd, Y, RunHeight, Sample(0, MaterialY), true);
+		EmitHorizontalRun(std::max(ViewX0, 0), std::min(ViewX1, Width), Y, RunHeight, 0, false);
+		const int RightStart = std::max(ViewX0, Width);
+		if(RightStart < ViewX1)
+			EmitHorizontalRun(RightStart, ViewX1, Y, RunHeight, Sample(Width - 1, MaterialY), true);
+	};
+	if(ViewY0 < 0)
+		EmitHorizontal(ViewY0, std::min(ViewY1, 0) - ViewY0);
+	if(ViewY1 > Height)
+	{
+		const int StartY = std::max(ViewY0, Height);
+		EmitHorizontal(StartY, ViewY1 - StartY);
+	}
+
+	auto EmitVertical = [&](int X, int RunWidth) {
+		const int StartY = std::max(ViewY0, 0);
+		const int EndY = std::min(ViewY1, Height);
+		if(StartY >= EndY)
+			return;
+		int RunStart = StartY;
+		int RunMaterial = Sample(X, RunStart);
+		for(int Y = StartY + 1; Y < EndY; ++Y)
+		{
+			const int Material = Sample(X, Y);
+			if(Material == RunMaterial)
+				continue;
+			if(RunMaterial != 0)
+				Visit(SQmEntityMapEdgeExtension{X, RunStart, RunWidth, Y - RunStart, RunMaterial});
+			RunStart = Y;
+			RunMaterial = Material;
+		}
+		if(RunMaterial != 0)
+			Visit(SQmEntityMapEdgeExtension{X, RunStart, RunWidth, EndY - RunStart, RunMaterial});
+	};
+	if(ViewX0 < 0)
+		EmitVertical(ViewX0, std::min(ViewX1, 0) - ViewX0);
+	if(ViewX1 > Width)
+	{
+		const int StartX = std::max(ViewX0, Width);
+		EmitVertical(StartX, ViewX1 - StartX);
 	}
 }
 

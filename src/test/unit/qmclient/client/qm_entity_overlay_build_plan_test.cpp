@@ -163,6 +163,81 @@ TEST(QmEntityOverlayBuildPlan, StartAndFinishUseTheirOwnProceduralCategories)
 	EXPECT_NEAR(Start.a, 0.20f, 0.0001f);
 }
 
+TEST(QmEntityProcedural, SolidStartAndFinishMosaicsUseTwoByTwoReferenceContrast)
+{
+	const ColorRGBA Base(0.4f, 0.6f, 0.8f, 0.5f);
+	EXPECT_EQ(QmEntityMosaicCells(QM_ENTITY_STYLE_SOLID), 2);
+
+	const auto StartBright = QmEntityMosaicCellColor(QM_ENTITY_STYLE_SOLID, true, Base, 0, 0);
+	const auto StartMuted = QmEntityMosaicCellColor(QM_ENTITY_STYLE_SOLID, true, Base, 0, 1);
+	const auto FinishMuted = QmEntityMosaicCellColor(QM_ENTITY_STYLE_SOLID, false, Base, 0, 1);
+	EXPECT_NEAR(StartBright.a, Base.a, 0.0001f);
+	EXPECT_NEAR(StartMuted.a, Base.a * (0.16f / 0.55f), 0.0001f);
+	EXPECT_NEAR(FinishMuted.a, Base.a * (0.16f / 0.48f), 0.0001f);
+}
+
+TEST(QmEntityProcedural, EnamelMosaicUsesFourQuadrantsWithCheckerDetails)
+{
+	const ColorRGBA Base(0.5f, 0.5f, 0.5f, 0.75f);
+	EXPECT_EQ(QmEntityMosaicCells(QM_ENTITY_STYLE_ENAMEL), 4);
+
+	const auto Light = QmEntityMosaicCellColor(QM_ENTITY_STYLE_ENAMEL, true, Base, 0, 0);
+	const auto LightCheck = QmEntityMosaicCellColor(QM_ENTITY_STYLE_ENAMEL, true, Base, 0, 1);
+	const auto Dark = QmEntityMosaicCellColor(QM_ENTITY_STYLE_ENAMEL, true, Base, 0, 2);
+	EXPECT_NEAR(Light.a, Base.a, 0.0001f);
+	EXPECT_NEAR(LightCheck.a, Base.a, 0.0001f);
+	EXPECT_NE(Light.r, LightCheck.r);
+	EXPECT_NE(Light.r, Dark.r);
+	EXPECT_NEAR(Dark.a, Base.a, 0.0001f);
+}
+
+TEST(QmEntityProcedural, BorderPulseHasBoundedLowFrequencyBrightness)
+{
+	EXPECT_NEAR(QmEntityPulseBrightness(0.0f), 0.68f, 0.0001f);
+	EXPECT_NEAR(QmEntityPulseBrightness(0.8f), 1.0f, 0.0001f);
+	EXPECT_NEAR(QmEntityPulseBrightness(2.4f), 0.36f, 0.0001f);
+	EXPECT_NEAR(QmEntityPulseBrightness(3.2f), 0.68f, 0.0001f);
+	EXPECT_EQ(QmEntityPulseBrightness(std::numeric_limits<float>::infinity()), 1.0f);
+}
+
+TEST(QmEntityProcedural, BorderEffectsResolveIndependentlyForEveryRenderedTileType)
+{
+	const std::array<int, QM_ENTITY_EFFECT_TARGET_COUNT> aEffects = {
+		QM_ENTITY_EFFECT_GLOW,
+		QM_ENTITY_EFFECT_PULSE,
+		QM_ENTITY_EFFECT_OFF,
+		QM_ENTITY_EFFECT_GLOW,
+		QM_ENTITY_EFFECT_PULSE,
+		QM_ENTITY_EFFECT_OFF,
+		QM_ENTITY_EFFECT_GLOW,
+		QM_ENTITY_EFFECT_PULSE,
+		QM_ENTITY_EFFECT_OFF,
+		QM_ENTITY_EFFECT_GLOW,
+		QM_ENTITY_EFFECT_PULSE,
+	};
+	const int aTypes[] = {
+		QM_ENTITY_GRID_WALL_SOLID,
+		QM_ENTITY_GRID_WALL_NOHOOK,
+		CPlan::DEATH + 1,
+		CPlan::FREEZE + 1,
+		CPlan::DEEP_FREEZE + 1,
+		CPlan::UNFREEZE + 1,
+		CPlan::DEEP_UNFREEZE + 1,
+		CPlan::START + 1,
+		CPlan::FINISH + 1,
+		QM_ENTITY_SURFACE_TELE_ENTRANCE,
+		TILE_TELEOUT,
+	};
+
+	ASSERT_EQ(std::size(aTypes), std::size(aEffects));
+	for(size_t Index = 0; Index < std::size(aTypes); ++Index)
+	{
+		EXPECT_EQ(QmEntityEffectTargetForType(aTypes[Index]), static_cast<int>(Index));
+		EXPECT_EQ(QmEntityEffectForType(aTypes[Index], aEffects), aEffects[Index]);
+	}
+	EXPECT_EQ(QmEntityEffectForType(TILE_AIR, aEffects), QM_ENTITY_EFFECT_OFF);
+}
+
 TEST(QmEntityProcedural, RoundedCornersOnlyApplyToRegionOuterCorners)
 {
 	EXPECT_EQ(QmEntityRoundedCornerMask(0), QM_ENTITY_CORNER_TOP_LEFT | QM_ENTITY_CORNER_TOP_RIGHT | QM_ENTITY_CORNER_BOTTOM_RIGHT | QM_ENTITY_CORNER_BOTTOM_LEFT);
@@ -487,6 +562,16 @@ TEST(QmEntityOverlayBuildPlan, WaterWallJunctionAssignsCurvesToTheCorrectMateria
 	}
 }
 
+TEST(QmEntityOverlayBuildPlan, SurfaceVertexSolverAssignsDiagonalWallFilletToTheWaterCell)
+{
+	const int Water = CQmEntityOverlayBuildPlan::FREEZE + 1;
+	const auto Vertex = QmResolveEntitySurfaceVertex({0, QM_ENTITY_GRID_WALL_SOLID, Water, QM_ENTITY_GRID_WALL_NOHOOK});
+	EXPECT_EQ(Vertex.m_aOwnedFillets[2], QM_ENTITY_CORNER_TOP_LEFT);
+	EXPECT_EQ(Vertex.m_aaSeamMaterials[2][0], QM_ENTITY_GRID_WALL_NOHOOK);
+	EXPECT_EQ(Vertex.m_aOwnedFillets[1], 0u);
+	EXPECT_EQ(Vertex.m_aOwnedFillets[3], 0u);
+}
+
 TEST(QmEntityOverlayBuildPlan, VisibleTeleEntranceKeepsSharedWallCornersSquare)
 {
 	constexpr int aCorners[] = {2, 3, 1, 0};
@@ -559,4 +644,67 @@ TEST(QmEntityOverlayBuildPlan, MapEdgeModeControlsOutermostSurfaceContour)
 	EXPECT_EQ(Extended.Neighbors(), QM_ENTITY_INTERIOR_NEIGHBORS);
 	EXPECT_EQ(Extended.OwnedFillets(), 0u);
 	EXPECT_EQ(Extended.MaterialSeams(), 0u);
+}
+
+TEST(QmEntityOverlayBuildPlan, MapEdgeExtensionCoversVisibleOutsideStripsAndCorners)
+{
+	constexpr int Width = 2;
+	constexpr int Height = 2;
+	const int aaMaterials[Height][Width] = {
+		{QM_ENTITY_GRID_WALL_SOLID, QM_ENTITY_GRID_WALL_NOHOOK},
+		{QM_ENTITY_GRID_WALL_NOHOOK, QM_ENTITY_GRID_WALL_SOLID},
+	};
+	std::vector<SQmEntityMapEdgeExtension> vExtensions;
+	QmForEachEntityMapEdgeExtension(Width, Height, -1, -1, 3, 3, [&](int X, int Y) {
+		EXPECT_GE(X, 0);
+		EXPECT_LT(X, Width);
+		EXPECT_GE(Y, 0);
+		EXPECT_LT(Y, Height);
+		return aaMaterials[Y][X];
+	}, [&](const SQmEntityMapEdgeExtension &Extension) {
+		vExtensions.push_back(Extension);
+	});
+
+	ASSERT_EQ(vExtensions.size(), 12u);
+	const auto Covers = [&](int X, int Y, int ExpectedMaterial) {
+		const auto Count = std::count_if(vExtensions.begin(), vExtensions.end(), [&](const SQmEntityMapEdgeExtension &Extension) {
+			return X >= Extension.m_X && X < Extension.m_X + Extension.m_Width &&
+			       Y >= Extension.m_Y && Y < Extension.m_Y + Extension.m_Height;
+		});
+		ASSERT_EQ(Count, 1) << X << ", " << Y;
+		const auto Extension = std::find_if(vExtensions.begin(), vExtensions.end(), [&](const SQmEntityMapEdgeExtension &Candidate) {
+			return X >= Candidate.m_X && X < Candidate.m_X + Candidate.m_Width &&
+			       Y >= Candidate.m_Y && Y < Candidate.m_Y + Candidate.m_Height;
+		});
+		EXPECT_EQ(Extension->m_Material, ExpectedMaterial) << X << ", " << Y;
+	};
+	for(int X = -1; X < 3; ++X)
+	{
+		Covers(X, -1, X <= 0 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_WALL_NOHOOK);
+		Covers(X, 2, X <= 0 ? QM_ENTITY_GRID_WALL_NOHOOK : QM_ENTITY_GRID_WALL_SOLID);
+	}
+	for(int Y = 0; Y < Height; ++Y)
+	{
+		Covers(-1, Y, Y == 0 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_WALL_NOHOOK);
+		Covers(2, Y, Y == 0 ? QM_ENTITY_GRID_WALL_NOHOOK : QM_ENTITY_GRID_WALL_SOLID);
+	}
+}
+
+TEST(QmEntityOverlayBuildPlan, MapEdgeExtensionHandlesViewportEntirelyOutsideMap)
+{
+	std::vector<SQmEntityMapEdgeExtension> vExtensions;
+	QmForEachEntityMapEdgeExtension(2, 2, -3, -2, 0, -1, [](int X, int Y) {
+		EXPECT_EQ(X, 0);
+		EXPECT_EQ(Y, 0);
+		return QM_ENTITY_GRID_WALL_SOLID;
+	}, [&](const SQmEntityMapEdgeExtension &Extension) {
+		vExtensions.push_back(Extension);
+	});
+
+	ASSERT_EQ(vExtensions.size(), 1u);
+	EXPECT_EQ(vExtensions[0].m_X, -3);
+	EXPECT_EQ(vExtensions[0].m_Y, -2);
+	EXPECT_EQ(vExtensions[0].m_Width, 3);
+	EXPECT_EQ(vExtensions[0].m_Height, 1);
+	EXPECT_EQ(vExtensions[0].m_Material, QM_ENTITY_GRID_WALL_SOLID);
 }
