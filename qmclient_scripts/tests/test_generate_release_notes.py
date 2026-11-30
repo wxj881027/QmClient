@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from qmclient_scripts.generate_release_notes import (
     CommitNote,
@@ -15,6 +16,8 @@ from qmclient_scripts.generate_release_notes import (
     render_domain,
     render_header,
     render_markdown,
+    resolve_previous_preview_tag,
+    resolve_previous_tag,
 )
 
 
@@ -103,6 +106,74 @@ class RenderHeaderTests(unittest.TestCase):
         )
         self.assertIn("正式版", md)
         self.assertIn("完整变更", md)
+
+
+class PreviewBaselineTests(unittest.TestCase):
+    """预览批次之间只列本批增量，累计变更留链接，不再每晚重复上千条。"""
+
+    _TAGS = "\n".join(
+        [
+            "v3.5-preview.3",
+            "v3.4-preview.175",
+            "v3.4-preview.171",
+            "v3.4-preview.1",
+            "v3.4",
+            "v3.3",
+        ]
+    )
+
+    def test_previous_tag_is_previous_preview_of_same_base(self) -> None:
+        with mock.patch(
+            "qmclient_scripts.generate_release_notes.run_git", return_value=self._TAGS
+        ):
+            self.assertEqual(
+                resolve_previous_preview_tag("v3.4-preview.180"), "v3.4-preview.175"
+            )
+            self.assertEqual(
+                resolve_previous_tag("v3.4-preview.180", "pre-release"),
+                "v3.4-preview.175",
+            )
+
+    def test_other_bases_and_newer_batches_are_ignored(self) -> None:
+        with mock.patch(
+            "qmclient_scripts.generate_release_notes.run_git", return_value=self._TAGS
+        ):
+            # v3.5-preview.3 属于别的基础版本，不能当成 v3.4 的上一批。
+            self.assertEqual(
+                resolve_previous_preview_tag("v3.4-preview.172"), "v3.4-preview.171"
+            )
+            self.assertIsNone(resolve_previous_preview_tag("v3.4-preview.1"))
+
+    def test_first_preview_falls_back_to_recent_stable(self) -> None:
+        with mock.patch(
+            "qmclient_scripts.generate_release_notes.run_git", return_value=self._TAGS
+        ):
+            self.assertEqual(
+                resolve_previous_tag("v3.4-preview.1", "pre-release"), "v3.4"
+            )
+
+    def test_footer_keeps_cumulative_link(self) -> None:
+        md = render_markdown(
+            version="v3.4-preview.176",
+            current_tag="v3.4-preview.176",
+            previous_tag="v3.4-preview.175",
+            notes=[],
+            channel="pre-release",
+            baseline_tag="v3.3",
+        )
+        self.assertIn("`v3.4-preview.175...v3.4-preview.176`", md)
+        self.assertIn("自 `v3.3` 起累计", md)
+
+    def test_footer_skips_redundant_baseline(self) -> None:
+        md = render_markdown(
+            version="v3.4-preview.1",
+            current_tag="v3.4-preview.1",
+            previous_tag="v3.3",
+            notes=[],
+            channel="pre-release",
+            baseline_tag="v3.3",
+        )
+        self.assertNotIn("起累计", md)
 
 
 class TypeLabelTests(unittest.TestCase):

@@ -826,7 +826,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          # 发布说明要按「上一个预览 tag」算增量；checkout 默认不拉 tag，
+          # 缺了历史预览 tag 就只能退回最近正式版，说明会再次变成全量累积。
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Check release target and preserve published versions
         env:
@@ -912,12 +915,15 @@ jobs:
           if ! git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG"; then
             git tag "$RELEASE_TAG" "$GITHUB_SHA"
           fi
-          PREVIOUS_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          python3 qmclient_scripts/generate_release_notes.py \
-            --version "$RELEASE_TAG" \
-            --current-tag "$RELEASE_TAG" \
-            --previous-tag "$PREVIOUS_TAG" \
-            --output release-assets/release-notes.md
+          # 预览版由脚本自己找上一个预览 tag：每个批次只列本批增量。
+          # 用 releases/latest 当起点的话，预览永远停在最近正式版，
+          # 每晚都会把 v3.3 以来的上千个提交重复一遍（preview.171 与 .175 因此几乎一样）。
+          # 正式版仍对齐 releases/latest，不把中间预览批次算进正式版说明。
+          ARGS=(--version "$RELEASE_TAG" --current-tag "$RELEASE_TAG" --output release-assets/release-notes.md)
+          if [[ "$RELEASE_TAG" != *-preview.* ]]; then
+            ARGS+=(--previous-tag "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)")
+          fi
+          python3 qmclient_scripts/generate_release_notes.py "${ARGS[@]}"
 
       - name: Show release notes
         run: cat release-assets/release-notes.md
