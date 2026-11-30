@@ -605,6 +605,8 @@ public:
 	std::shared_ptr<IHttpRequest> CreateUpdateInfoRequest(const std::string &Url, bool Direct = false);
 	void FetchQmClientUpdateInfo();
 	void FinishQmClientUpdateInfo();
+	// 更新通道：配置未指定时跟随安装包（预览包进预览通道，正式包进正式通道）。
+	bool UsePreviewUpdateChannel() const;
 	void ResetQmClientUpdateInfoTask() noexcept;
 	void RequestQmClientUpdateCheck(bool UpdateAfterCheck = false);
 	void RequestQmClientUpdateCheckAndUpdate();

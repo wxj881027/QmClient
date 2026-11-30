@@ -440,8 +440,8 @@ jobs:
           echo "::endgroup::"
 
       - name: Package
-        # ARM64 腿只出安装器：载荷来自构建目录，不需要 zip/7z 归档。
-        if: matrix.arch != 'arm64'
+        # ARM64 也要走一遍打包：安装载荷（QmClient-Updater.exe 等）由 package_default
+        # 的依赖链产出，跳过它会导致 prepare_setup_source 缺文件。
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -888,6 +888,7 @@ jobs:
             --package release-assets/QmClient-windows.zip \
             --sevenzip-package release-assets/QmClient-windows.7z \
             --setup release-assets/QmClient-Setup.exe \
+            --setup-arm64 release-assets/QmClient-Setup-arm64.exe \
             --version "${RELEASE_TAG}" \
             --private-key-env QM_UPDATE_ED25519_PRIVATE_KEY \
             --normalize-package \
@@ -947,6 +948,9 @@ jobs:
             release-assets/QmClient-windows-setup-update.json
             release-assets/QmClient-windows-setup-update.json.sig
             release-assets/QmClient-Setup-arm64.exe
+            release-assets/QmClient-Setup-arm64.exe.sig
+            release-assets/QmClient-windows-setup-arm64-update.json
+            release-assets/QmClient-windows-setup-arm64-update.json.sig
             release-assets/QmClient-ubuntu.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-android.apk
@@ -963,7 +967,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
           assets = {asset["name"]: asset for asset in release["assets"]}

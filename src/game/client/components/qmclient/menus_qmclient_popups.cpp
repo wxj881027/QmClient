@@ -582,8 +582,12 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	const float BodySize = ui_token::font::BODY * Scale;
 	CUIRect Row;
 	CUIRect Buttons;
+	CUIRect ChannelRow;
 	// 底部单行操作区：主操作、次操作与版本发布页；关闭交给标题栏 X 与点击外部。
 	Content.HSplitBottom(BodySize * ui_token::secondary_panel::UPDATE_ACTION_LINE_FACTOR, &Content, &Buttons);
+	Content.HSplitBottom(Gap, &Content, nullptr);
+	// 更新通道固定在操作区上方，发布说明滚动时不会被带走。
+	Content.HSplitBottom(BodySize * 1.9f, &Content, &ChannelRow);
 	Content.HSplitBottom(Gap, &Content, nullptr);
 	// 下载能力固定在操作区上方，说明可独立滚动，缺包提示不会被长说明挤掉。
 #if defined(CONF_QMCLIENT_PORTABLE)
@@ -806,4 +810,20 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	}
 	if(ui_widget::SecondaryButton(Ctx, &s_Manual, Localize("Release page"), Manual))
 		Client()->ViewLink(qm_update::MANUAL_DOWNLOAD_URL);
+
+	// 更新通道：正式版 / 预览版。配置为“跟随安装包”时显示解析后的通道；
+	// 切换后立即重新检查，避免继续使用另一通道的检查结果。
+	CUIRect ChannelLabel, ChannelSegments;
+	ChannelRow.VSplitLeft(ChannelRow.w * 0.45f, &ChannelLabel, &ChannelSegments);
+	ChannelSegments.VSplitLeft(Gap, nullptr, &ChannelSegments);
+	Label(ChannelLabel, Localize("Update channel"), BodySize, TEXTALIGN_ML);
+	static CButtonContainer s_aChannelButtons[2];
+	const char *apChannelLabels[] = {Localize("Stable"), Localize("Preview")};
+	const int CurrentChannel = Update.UsePreviewUpdateChannel() ? 1 : 0;
+	const int NewChannel = DoSegmentedChoice(s_aChannelButtons, apChannelLabels, 2, CurrentChannel, ChannelSegments, ui_token::radius::BASE, nullptr, BodySize);
+	if(NewChannel >= 0 && NewChannel != CurrentChannel && !Update.IsUpdateDownloading())
+	{
+		g_Config.m_QmUpdatePreviewChannel = NewChannel;
+		Update.RequestQmClientUpdateCheck();
+	}
 }

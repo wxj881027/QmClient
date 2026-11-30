@@ -51,7 +51,7 @@ namespace
 		return true;
 	}
 
-	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly)
+	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build)
 	{
 		if(!pRoot || pRoot->type != json_object)
 			return false;
@@ -90,6 +90,11 @@ namespace
 
 		// 各格式独立收集完整四件套；后补的部分 7z 附件不能遮蔽已有可用 ZIP。
 		char aaSevenZipUrls[4][2048] = {};
+		// ARM64 只发布 Setup 通道，附件名带架构后缀，避免与 x64 安装器同名。
+		const char *pSetupName = Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe";
+		const char *pSetupSignatureName = Arm64Build ? "QmClient-Setup-arm64.exe.sig" : "QmClient-Setup.exe.sig";
+		const char *pSetupManifestName = Arm64Build ? "QmClient-windows-setup-arm64-update.json" : "QmClient-windows-setup-update.json";
+		const char *pSetupManifestSignatureName = Arm64Build ? "QmClient-windows-setup-arm64-update.json.sig" : "QmClient-windows-setup-update.json.sig";
 		struct SExpectedAsset
 		{
 			const char *m_pName;
@@ -106,10 +111,10 @@ namespace
 			{PortableBuild ? "QmClient-windows-portable.7z.sig" : "QmClient-windows.7z.sig", aaSevenZipUrls[1], sizeof(aaSevenZipUrls[1])},
 			{PortableBuild ? "QmClient-windows-portable-7z-update.json" : "QmClient-windows-7z-update.json", aaSevenZipUrls[2], sizeof(aaSevenZipUrls[2])},
 			{PortableBuild ? "QmClient-windows-portable-7z-update.json.sig" : "QmClient-windows-7z-update.json.sig", aaSevenZipUrls[3], sizeof(aaSevenZipUrls[3])},
-			{"QmClient-Setup.exe", Release.m_aSetupUrl, sizeof(Release.m_aSetupUrl)},
-			{"QmClient-Setup.exe.sig", Release.m_aSetupSignatureUrl, sizeof(Release.m_aSetupSignatureUrl)},
-			{"QmClient-windows-setup-update.json", Release.m_aSetupManifestUrl, sizeof(Release.m_aSetupManifestUrl)},
-			{"QmClient-windows-setup-update.json.sig", Release.m_aSetupManifestSignatureUrl, sizeof(Release.m_aSetupManifestSignatureUrl)},
+			{pSetupName, Release.m_aSetupUrl, sizeof(Release.m_aSetupUrl)},
+			{pSetupSignatureName, Release.m_aSetupSignatureUrl, sizeof(Release.m_aSetupSignatureUrl)},
+			{pSetupManifestName, Release.m_aSetupManifestUrl, sizeof(Release.m_aSetupManifestUrl)},
+			{pSetupManifestSignatureName, Release.m_aSetupManifestSignatureUrl, sizeof(Release.m_aSetupManifestSignatureUrl)},
 		};
 		for(unsigned Index = 0; Index < pAssets->u.array.length; ++Index)
 		{
@@ -131,6 +136,7 @@ namespace
 			}
 		}
 		Release.m_SevenZip = aExpected[4].m_Found && aExpected[5].m_Found && aExpected[6].m_Found && aExpected[7].m_Found;
+		const bool SetupAvailable = aExpected[8].m_Found && aExpected[9].m_Found && aExpected[10].m_Found && aExpected[11].m_Found;
 		Release.m_PackageAvailable = Release.m_SevenZip || (aExpected[0].m_Found && aExpected[1].m_Found && aExpected[2].m_Found && aExpected[3].m_Found);
 		if(Release.m_SevenZip)
 		{
@@ -148,7 +154,8 @@ namespace
 				SetError(pError, ErrorSize, "GitHub release version is not newer");
 				return false;
 			}
-			if(!Release.m_PackageAvailable)
+			// ARM64 只有 Setup 附件，缺 7z/ZIP 不算缺包。
+			if(!Release.m_PackageAvailable && !(Arm64Build && SetupAvailable))
 			{
 				SetError(pError, ErrorSize, "GitHub release is missing a required update asset");
 				return false;
@@ -159,7 +166,7 @@ namespace
 	}
 }
 
-static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly)
+static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build)
 {
 	Release = {};
 	SetError(pError, ErrorSize, "Invalid GitHub release metadata");
@@ -169,7 +176,7 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	if(!Root)
 		return false;
 	if(Root->type == json_object)
-		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, InfoOnly);
+		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build);
 	if(Root->type != json_array)
 		return false;
 
@@ -179,7 +186,7 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	{
 		SQmClientUpdateRelease Candidate;
 		char aCandidateError[256] = "Invalid GitHub release metadata";
-		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly) &&
+		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build) &&
 			(Release.m_aVersion[0] == '\0' || IsQmClientRemoteVersionNewer(Candidate.m_aVersion, Release.m_aVersion, LocalIsDevelopmentBuild)))
 			Release = Candidate;
 		ValidOlderRelease |= str_comp(aCandidateError, "GitHub release version is not newer") == 0;
@@ -189,17 +196,17 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	return Found;
 }
 
-bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild)
+bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, true);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, true, Arm64Build);
 }
 
-bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild)
+bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false, Arm64Build);
 }
 
-bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage)
+bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build)
 {
 	Manifest = {};
 	SetError(pError, ErrorSize, "Invalid update manifest");
@@ -226,7 +233,7 @@ bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char 
 	const json_value *pName = json_object_get(pPackage, "name");
 	const json_value *pSize = json_object_get(pPackage, "size");
 	const json_value *pSha256 = json_object_get(pPackage, "sha256");
-	if(!pName || !pSize || !pSha256 || pName->type != json_string || str_comp(json_string_get(pName), SetupPackage ? "QmClient-Setup.exe" : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"))) != 0 ||
+	if(!pName || !pSize || !pSha256 || pName->type != json_string || str_comp(json_string_get(pName), SetupPackage ? (Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe") : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"))) != 0 ||
 		pSize->type != json_integer || pSize->u.integer <= 0 || static_cast<uint64_t>(pSize->u.integer) > MAX_UPDATE_PACKAGE_SIZE ||
 		pSha256->type != json_string || sha256_from_str(&Manifest.m_PackageSha256, json_string_get(pSha256)) != 0)
 	{
