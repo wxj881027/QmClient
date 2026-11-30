@@ -2544,8 +2544,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == 请查看 config_directory 下的 ddnet-saves.txt。
 
+Check for client updates automatically in the background
+== 在后台自动检查客户端更新
+
 Check for updates
 == 检查更新
+
+Check for updates automatically
+== 自动检查更新
 
 Check if voice server address is reachable
 == 建议检查语音服务器地址是否可用
@@ -15840,6 +15846,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Q 弹 Tee 形变强度
 
+Stable
+== 正式版
+
 Staging memory
 == 暂存内存
 
@@ -18014,6 +18023,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 使用预哈希数据更新 rcon 密钥
+
+Update channel
+== 更新通道
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 更新通道：-1 跟随已安装的构建，0 正式版，1 预览版
 
 Update failed
 == 更新失败

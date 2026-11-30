@@ -2472,8 +2472,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory の ddnet-saves.txt を確認してください。
 
+Check for client updates automatically in the background
+== バックグラウンドでクライアントの更新を自動確認する
+
 Check for updates
 == 更新を確認
+
+Check for updates automatically
+== 自動的に更新を確認
 
 Check if voice server address is reachable
 == 音声サーバーアドレスに到達可能か確認する
@@ -15480,6 +15486,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Q 弾 Tee 変形強度
 
+Stable
+== 安定版
+
 Staging memory
 == ステージングメモリ
 
@@ -17585,6 +17594,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 事前ハッシュ化されたデータで rcon キーを更新する
+
+Update channel
+== 更新チャンネル
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 更新チャンネル: -1 はインストール済みビルドに従う、0 は安定版、1 はプレビュー版
 
 Update failed
 == 更新に失敗しました

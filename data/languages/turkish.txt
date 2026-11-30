@@ -2472,8 +2472,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory içindeki ddnet-saves.txt dosyasını kontrol edin.
 
+Check for client updates automatically in the background
+== İstemci güncellemelerini arka planda otomatik kontrol et
+
 Check for updates
 == Güncellemeleri kontrol et
+
+Check for updates automatically
+== Güncellemeleri otomatik kontrol et
 
 Check if voice server address is reachable
 == Ses sunucusu adresine erişilebilirliği kontrol edin
@@ -15480,6 +15486,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Zıpzıp Tee deformasyon şiddeti
 
+Stable
+== Kararlı
+
 Staging memory
 == Hazırlama belleği
 
@@ -17585,6 +17594,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == Önceden hashlenmiş veri ile bir rcon anahtarı güncelle
+
+Update channel
+== Güncelleme kanalı
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Güncelleme kanalı: -1 kurulu yapıyı izler, 0 kararlı, 1 önizleme
 
 Update failed
 == Güncelleme başarısız

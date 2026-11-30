@@ -846,7 +846,9 @@ Cheats are disabled on this server
 Cheats are enabled on this server
 Check again
 check ddnet-saves.txt in config_directory.
+Check for client updates automatically in the background
 Check for updates
+Check for updates automatically
 Check if voice server address is reachable
 Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
@@ -5278,6 +5280,7 @@ Spring settle time; lower is snappier, higher feels heavier
 SQL Server name for record table
 Squishy Tee deformation duration
 Squishy Tee deformation intensity
+Stable
 Staging memory
 Standalone
 Standard
@@ -6003,6 +6006,8 @@ Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 Update
 Update a rcon key
 Update a rcon key with prehashed data
+Update channel
+Update channel: -1 follow the installed build, 0 stable, 1 preview
 Update failed
 Update failed. Please try again
 Update keyframe

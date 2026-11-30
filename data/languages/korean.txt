@@ -2472,8 +2472,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory 의 ddnet-saves.txt 를 확인하세요.
 
+Check for client updates automatically in the background
+== 백그라운드에서 클라이언트 업데이트를 자동으로 확인합니다
+
 Check for updates
 == 업데이트 확인
+
+Check for updates automatically
+== 자동으로 업데이트 확인
 
 Check if voice server address is reachable
 == 음성 서버 주소에 연결 가능한지 확인
@@ -15480,6 +15486,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Q 탄 Tee 변형 강도
 
+Stable
+== 정식판
+
 Staging memory
 == 스테이징 메모리
 
@@ -17585,6 +17594,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 사전 해시된 데이터로 rcon 키 업데이트
+
+Update channel
+== 업데이트 채널
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 업데이트 채널: -1은 설치된 빌드를 따름, 0은 정식판, 1은 미리보기판
 
 Update failed
 == 업데이트 실패

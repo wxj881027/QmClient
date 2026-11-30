@@ -2472,8 +2472,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == Prüfe ddnet-saves.txt im config_directory.
 
+Check for client updates automatically in the background
+== Client-Updates automatisch im Hintergrund suchen
+
 Check for updates
 == Nach Updates suchen
+
+Check for updates automatically
+== Automatisch nach Updates suchen
 
 Check if voice server address is reachable
 == Überprüfe, ob die Sprachserveradresse erreichbar ist
@@ -15480,6 +15486,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Federndes Tee-Verformungsstärke
 
+Stable
+== Stabil
+
 Staging memory
 == Staging-Speicher
 
@@ -17585,6 +17594,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == Einen Rcon-Schlüssel mit vorverschlüsselten Daten aktualisieren
+
+Update channel
+== Update-Kanal
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Update-Kanal: -1 folgt der installierten Build, 0 stabil, 1 Vorschau
 
 Update failed
 == Update fehlgeschlagen

@@ -25019,3 +25019,83 @@ brazilian_portuguese = "Antecipa localmente o movimento dos outros tees e dos pr
 portuguese = "Antecipa localmente o movimento dos outros tees e dos projéteis. A posição pode mudar quando chegam dados do servidor."
 turkish = "Diğer teelerin ve mermilerin hareketini yerel olarak öngörüp erken gösterir. Sunucudan güncelleme gelince konumları değişebilir."
 polish = "Przewiduje lokalnie ruch innych tee i pocisków. Po otrzymaniu danych z serwera ich pozycja może się zmienić."
+
+[[message]]
+key = "Check for updates automatically"
+[message.translations]
+simplified_chinese = "自动检查更新"
+traditional_chinese = "自動檢查更新"
+japanese = "自動的に更新を確認"
+korean = "자동으로 업데이트 확인"
+russian = "Автоматически проверять обновления"
+german = "Automatisch nach Updates suchen"
+spanish = "Buscar actualizaciones automáticamente"
+french = "Rechercher les mises à jour automatiquement"
+brazilian_portuguese = "Verificar atualizações automaticamente"
+portuguese = "Verificar atualizações automaticamente"
+turkish = "Güncellemeleri otomatik kontrol et"
+polish = "Automatycznie sprawdzaj aktualizacje"
+
+[[message]]
+key = "Update channel"
+[message.translations]
+simplified_chinese = "更新通道"
+traditional_chinese = "更新通道"
+japanese = "更新チャンネル"
+korean = "업데이트 채널"
+russian = "Канал обновлений"
+german = "Update-Kanal"
+spanish = "Canal de actualizaciones"
+french = "Canal de mise à jour"
+brazilian_portuguese = "Canal de atualizações"
+portuguese = "Canal de atualizações"
+turkish = "Güncelleme kanalı"
+polish = "Kanał aktualizacji"
+
+[[message]]
+key = "Stable"
+[message.translations]
+simplified_chinese = "正式版"
+traditional_chinese = "正式版"
+japanese = "安定版"
+korean = "정식판"
+russian = "Стабильная"
+german = "Stabil"
+spanish = "Estable"
+french = "Stable"
+brazilian_portuguese = "Estável"
+portuguese = "Estável"
+turkish = "Kararlı"
+polish = "Stabilna"
+
+[[message]]
+key = "Check for client updates automatically in the background"
+[message.translations]
+simplified_chinese = "在后台自动检查客户端更新"
+traditional_chinese = "在背景自動檢查用戶端更新"
+japanese = "バックグラウンドでクライアントの更新を自動確認する"
+korean = "백그라운드에서 클라이언트 업데이트를 자동으로 확인합니다"
+russian = "Автоматически проверять обновления клиента в фоне"
+german = "Client-Updates automatisch im Hintergrund suchen"
+spanish = "Buscar actualizaciones del cliente en segundo plano"
+french = "Rechercher les mises à jour du client en arrière-plan"
+brazilian_portuguese = "Verificar atualizações do cliente em segundo plano"
+portuguese = "Verificar atualizações do cliente em segundo plano"
+turkish = "İstemci güncellemelerini arka planda otomatik kontrol et"
+polish = "Automatycznie sprawdzaj aktualizacje klienta w tle"
+
+[[message]]
+key = "Update channel: -1 follow the installed build, 0 stable, 1 preview"
+[message.translations]
+simplified_chinese = "更新通道：-1 跟随已安装的构建，0 正式版，1 预览版"
+traditional_chinese = "更新通道：-1 跟隨已安裝的組建，0 正式版，1 預覽版"
+japanese = "更新チャンネル: -1 はインストール済みビルドに従う、0 は安定版、1 はプレビュー版"
+korean = "업데이트 채널: -1은 설치된 빌드를 따름, 0은 정식판, 1은 미리보기판"
+russian = "Канал обновлений: -1 — как у установленной сборки, 0 — стабильный, 1 — предварительный"
+german = "Update-Kanal: -1 folgt der installierten Build, 0 stabil, 1 Vorschau"
+spanish = "Canal de actualizaciones: -1 sigue la compilación instalada, 0 estable, 1 vista previa"
+french = "Canal de mise à jour : -1 suit la version installée, 0 stable, 1 aperçu"
+brazilian_portuguese = "Canal de atualizações: -1 segue a compilação instalada, 0 estável, 1 prévia"
+portuguese = "Canal de atualizações: -1 segue a compilação instalada, 0 estável, 1 prévia"
+turkish = "Güncelleme kanalı: -1 kurulu yapıyı izler, 0 kararlı, 1 önizleme"
+polish = "Kanał aktualizacji: -1 zgodny z zainstalowaną kompilacją, 0 stabilna, 1 podglądowa"
