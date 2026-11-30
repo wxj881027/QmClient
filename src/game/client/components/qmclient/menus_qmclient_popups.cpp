@@ -583,11 +583,14 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	CUIRect Row;
 	CUIRect Buttons;
 	CUIRect ChannelRow;
+	CUIRect AutoCheckRow;
 	// 底部单行操作区：主操作、次操作与版本发布页；关闭交给标题栏 X 与点击外部。
 	Content.HSplitBottom(BodySize * ui_token::secondary_panel::UPDATE_ACTION_LINE_FACTOR, &Content, &Buttons);
 	Content.HSplitBottom(Gap, &Content, nullptr);
-	// 更新通道固定在操作区上方，发布说明滚动时不会被带走。
+	// 更新通道与自动检查固定在操作区上方，发布说明滚动时不会被带走。
 	Content.HSplitBottom(BodySize * 1.9f, &Content, &ChannelRow);
+	Content.HSplitBottom(Gap, &Content, nullptr);
+	Content.HSplitBottom(BodySize * 1.9f, &Content, &AutoCheckRow);
 	Content.HSplitBottom(Gap, &Content, nullptr);
 	// 下载能力固定在操作区上方，说明可独立滚动，缺包提示不会被长说明挤掉。
 #if defined(CONF_QMCLIENT_PORTABLE)
@@ -810,6 +813,24 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	}
 	if(ui_widget::SecondaryButton(Ctx, &s_Manual, Localize("Release page"), Manual))
 		Client()->ViewLink(qm_update::MANUAL_DOWNLOAD_URL);
+
+	// 自动检查：关掉后后台不再定时联网，弹窗里的「检查更新」仍随时可用。
+	CUIRect AutoCheckLabel, AutoCheckSwitch;
+	AutoCheckRow.VSplitLeft(AutoCheckRow.w * 0.45f, &AutoCheckLabel, &AutoCheckSwitch);
+	AutoCheckSwitch.VSplitLeft(Gap, nullptr, &AutoCheckSwitch);
+	Label(AutoCheckLabel, Localize("Check for updates automatically"), BodySize, TEXTALIGN_ML);
+	const float SwitchWidth = std::min(AutoCheckSwitch.w, BodySize * 2.6f);
+	AutoCheckSwitch.VSplitLeft(SwitchWidth, &AutoCheckSwitch, nullptr);
+	AutoCheckSwitch.VMargin(std::max(0.0f, (AutoCheckSwitch.h - BodySize * 1.2f) * 0.5f), &AutoCheckSwitch);
+	bool AutoCheck = g_Config.m_QmUpdateAutoCheck != 0;
+	static int s_AutoCheckToggleId;
+	if(ui_widget::Toggle(Ctx, &s_AutoCheckToggleId, &AutoCheck, AutoCheckSwitch, !Update.IsUpdateDownloading()))
+	{
+		g_Config.m_QmUpdateAutoCheck = AutoCheck ? 1 : 0;
+		// 重新打开时立即补一次检查，否则要等下一个 6 小时周期。
+		if(AutoCheck)
+			Update.RequestQmClientUpdateCheck();
+	}
 
 	// 更新通道：正式版 / 预览版。配置为“跟随安装包”时显示解析后的通道；
 	// 切换后立即重新检查，避免继续使用另一通道的检查结果。
