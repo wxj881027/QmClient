@@ -18,12 +18,14 @@
 #include <shellapi.h>
 #include <wincodec.h>
 #include <windowsx.h>
+#include <winver.h>
 #include <wrl/client.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <mutex>
 #include <string>
@@ -77,7 +79,11 @@ namespace
 		bool m_Indeterminate = true;
 		std::atomic<float> m_Progress{0.0f};
 		std::atomic<bool> m_HasProgress{false};
-		int m_HoverButton = 0; // 0 无，1 最小化，2 关闭
+		// 写入阶段（解压/安装器运行中）关窗会被忽略。
+		std::atomic<bool> m_Writing{false};
+		int m_HoverButton = 0; // 0 无，1 最小化，2 关闭，3 切换主题
+		// 0 = 跟随系统，1 = 强制浅色，2 = 强制深色；只在本次运行内生效。
+		int m_ThemeOverride = 0;
 		ULONGLONG m_StartTick = 0;
 		ComPtr<ID2D1Factory> m_pFactory;
 		ComPtr<IDWriteFactory> m_pWrite;
@@ -115,6 +121,29 @@ namespace
 	}
 
 	int Pixels(float Value) { return static_cast<int>(std::lround(Value * g_State.m_Dpi / 96.0f)); }
+
+	// 从自身版本资源取 FileVersion，形如 "VERSION 3.3"。
+	std::wstring ExecutableVersion()
+	{
+		wchar_t aPath[MAX_PATH * 2];
+		const DWORD Length = GetModuleFileNameW(nullptr, aPath, static_cast<DWORD>(std::size(aPath)));
+		if(Length == 0 || Length >= std::size(aPath))
+			return L"";
+		DWORD Handle = 0;
+		const DWORD Size = GetFileVersionInfoSizeW(aPath, &Handle);
+		if(Size == 0)
+			return L"";
+		std::vector<BYTE> Data(Size);
+		if(!GetFileVersionInfoW(aPath, 0, Size, Data.data()))
+			return L"";
+		VS_FIXEDFILEINFO *pInfo = nullptr;
+		UINT InfoLength = 0;
+		if(!VerQueryValueW(Data.data(), L"\\", reinterpret_cast<void **>(&pInfo), &InfoLength) || pInfo == nullptr)
+			return L"";
+		wchar_t aBuffer[64];
+		swprintf_s(aBuffer, L"VERSION %u.%u", HIWORD(pInfo->dwFileVersionMS), LOWORD(pInfo->dwFileVersionMS));
+		return aBuffer;
+	}
 
 	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish) { return g_State.m_English ? pEnglish : pChinese; }
 
@@ -164,7 +193,12 @@ namespace
 		DWORD Light = 1;
 		DWORD Bytes = sizeof(Light);
 		RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &Light, &Bytes);
-		g_State.m_Dark = Light == 0;
+		// 记住上次在标题栏切过的主题，下次更新沿用；没设置过就跟随系统。
+		DWORD Override = 0;
+		DWORD OverrideSize = sizeof(Override);
+		if(RegGetValueW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", L"Theme", RRF_RT_REG_DWORD, nullptr, &Override, &OverrideSize) == ERROR_SUCCESS)
+			g_State.m_ThemeOverride = Override <= 2 ? static_cast<int>(Override) : 0;
+		g_State.m_Dark = g_State.m_ThemeOverride != 0 ? g_State.m_ThemeOverride == 2 : Light == 0;
 		g_State.m_pHero.Reset();
 		if(g_State.m_BackBrush)
 			DeleteObject(g_State.m_BackBrush);
@@ -264,6 +298,29 @@ namespace
 			pTarget->DrawLine({CenterX - 4, CenterY - 4}, {CenterX + 4, CenterY + 4}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
 			pTarget->DrawLine({CenterX + 4, CenterY - 4}, {CenterX - 4, CenterY + 4}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
 		}
+		else if(Index == 3)
+		{
+			// 主题切换：当前是深色就画太阳（点一下变浅），浅色就画月亮。
+			if(g_State.m_Dark)
+			{
+				pTarget->DrawEllipse(D2D1::Ellipse({CenterX, CenterY}, 3.4f, 3.4f), pBrush.Get(), 1.5f);
+				for(int Ray = 0; Ray < 8; ++Ray)
+				{
+					const float Angle = static_cast<float>(Ray) * 0.7853982f;
+					const float Cos = std::cos(Angle);
+					const float Sin = std::sin(Angle);
+					pTarget->DrawLine({CenterX + Cos * 5.2f, CenterY + Sin * 5.2f}, {CenterX + Cos * 7.0f, CenterY + Sin * 7.0f}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
+				}
+			}
+			else
+			{
+				// 月牙：外圈整圆 + 用背景色盖掉一侧，比拼贝塞尔稳。
+				pTarget->DrawEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.0f, 6.0f), pBrush.Get(), 1.5f);
+				ComPtr<ID2D1SolidColorBrush> pFill;
+				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f)), &pFill)))
+					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.2f, CenterY - 2.0f}, 5.4f, 5.4f), pFill.Get());
+			}
+		}
 		else
 			pTarget->DrawLine({CenterX - 5, CenterY}, {CenterX + 5, CenterY}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
 	}
@@ -332,6 +389,7 @@ namespace
 				Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
 			}
 
+			PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
 			PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
 			PaintWindowButton(pTarget, {WIDTH - 52, 12, WIDTH - 16, 44}, 2, Theme);
 
@@ -351,6 +409,8 @@ namespace
 		const float DipY = static_cast<float>(Y) * 96.0f / static_cast<float>(g_State.m_Dpi);
 		if(DipY < 12 || DipY > 44)
 			return 0;
+		if(DipX >= WIDTH - 140 && DipX <= WIDTH - 104)
+			return 3;
 		if(DipX >= WIDTH - 96 && DipX <= WIDTH - 60)
 			return 1;
 		if(DipX >= WIDTH - 52 && DipX <= WIDTH - 16)
@@ -411,6 +471,19 @@ namespace
 				ShowWindow(hWnd, SW_MINIMIZE);
 			else if(Button == 2)
 				PostMessageW(hWnd, WM_CLOSE, 0, 0);
+			else if(Button == 3)
+			{
+				// 只切换本窗口的观感，不改系统设置。
+				g_State.m_ThemeOverride = g_State.m_Dark ? 1 : 2;
+				HKEY Key = nullptr;
+				if(RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\QmClient\\UpdateUi", 0, nullptr, 0, KEY_WRITE, nullptr, &Key, nullptr) == ERROR_SUCCESS)
+				{
+					const DWORD Value = static_cast<DWORD>(g_State.m_ThemeOverride);
+					RegSetValueExW(Key, L"Theme", 0, REG_DWORD, reinterpret_cast<const BYTE *>(&Value), sizeof(Value));
+					RegCloseKey(Key);
+				}
+				ReadTheme();
+			}
 			return 0;
 		}
 		case WM_CTLCOLORSTATIC:
@@ -444,7 +517,11 @@ namespace
 				InvalidateRect(hWnd, nullptr, FALSE);
 			return 0;
 		case WM_CLOSE:
-			// 更新没有取消入口：写入阶段关窗会留下半个安装目录，直接忽略。
+			// 写入阶段关窗会留下半个安装目录，此时忽略；其余阶段（等客户端退出、
+			// 演示、失败后停留）允许正常关闭，否则用户只能去任务管理器结束进程。
+			if(g_State.m_Writing)
+				return 0;
+			DestroyWindow(hWnd);
 			return 0;
 		case WM_QUERYENDSESSION:
 			return FALSE;
@@ -500,7 +577,9 @@ namespace QmUpdateUi
 	{
 		const auto Instance = static_cast<HINSTANCE>(pInstance);
 		g_State.m_English = English;
-		g_State.m_Version = pVersion != nullptr ? pVersion : L"";
+		// 左侧品牌区始终显示版本：调用方没给（还没读到已安装版本）时用本程序的版本资源，
+		// 至少不会是一片空白。
+		g_State.m_Version = pVersion != nullptr && *pVersion != L'\0' ? pVersion : ExecutableVersion();
 		g_State.m_Indeterminate = true;
 		g_State.m_StartTick = GetTickCount64();
 		if(!CreateInfrastructure(pInstance))
@@ -554,6 +633,11 @@ namespace QmUpdateUi
 		g_State.m_Version = pVersion != nullptr ? pVersion : L"";
 		if(g_State.m_Window != nullptr)
 			InvalidateRect(g_State.m_Window, nullptr, FALSE);
+	}
+
+	void SetWriting(bool Writing)
+	{
+		g_State.m_Writing = Writing;
 	}
 
 	void SetStatus(const wchar_t *pText, bool Indeterminate)

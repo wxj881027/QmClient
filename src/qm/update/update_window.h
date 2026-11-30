@@ -13,6 +13,9 @@ namespace QmUpdateUi
 	// 左侧品牌区的版本行（例如 "VERSION 3.3"）；传空串就隐藏。
 	void SetVersion(const wchar_t *pVersion);
 
+	// 写入阶段标记：置位后关窗被忽略（中途停下会留下半个安装目录）。
+	void SetWriting(bool Writing);
+
 	// 下面两个函数可以从解压线程调用：内部只记状态并给窗口投消息。
 	void SetStatus(const wchar_t *pText, bool Indeterminate);
 	void SetProgress(float Progress);

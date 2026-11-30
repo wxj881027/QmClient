@@ -435,6 +435,7 @@ try
 	bool Success = false;
 	if(!Arguments.m_Setup || SetupPackage)
 	{
+		QmUpdateUi::SetWriting(true);
 		std::atomic<bool> Finished = false;
 		std::thread Worker([&] {
 			if(Arguments.m_Setup)
@@ -449,6 +450,7 @@ try
 			Sleep(20);
 		}
 		Worker.join();
+		QmUpdateUi::SetWriting(false);
 	}
 	if(!Success && !Arguments.m_Elevated && QmUpdate::IsPermissionError(aError))
 	{
