@@ -300,25 +300,27 @@ namespace
 		}
 		else if(Index == 3)
 		{
-			// 主题切换：当前是深色就画太阳（点一下变浅），浅色就画月亮。
+			// 主题切换：浅色画太阳（点一下变深），深色画月亮。
+			// 之前用「整圆 + 背景色椭圆盖掉一半」拼月牙，盖片颜色和按钮悬停底色不一致，
+			// 视觉上就成了一个残缺的加载圈，所以这里全部用实心图形画。
 			if(g_State.m_Dark)
 			{
-				pTarget->DrawEllipse(D2D1::Ellipse({CenterX, CenterY}, 3.4f, 3.4f), pBrush.Get(), 1.5f);
+				// 月牙 = 大圆减去偏移的小圆：先画大圆，再用背景色的小圆挖掉一块。
+				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.2f, 6.2f), pBrush.Get());
+				ComPtr<ID2D1SolidColorBrush> pCut;
+				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f)), &pCut)))
+					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.4f, CenterY - 2.2f}, 5.6f, 5.6f), pCut.Get());
+			}
+			else
+			{
+				pTarget->FillEllipse(D2D1::Ellipse({CenterX, CenterY}, 3.6f, 3.6f), pBrush.Get());
 				for(int Ray = 0; Ray < 8; ++Ray)
 				{
 					const float Angle = static_cast<float>(Ray) * 0.7853982f;
 					const float Cos = std::cos(Angle);
 					const float Sin = std::sin(Angle);
-					pTarget->DrawLine({CenterX + Cos * 5.2f, CenterY + Sin * 5.2f}, {CenterX + Cos * 7.0f, CenterY + Sin * 7.0f}, pBrush.Get(), 1.5f, g_State.m_pRound.Get());
+					pTarget->DrawLine({CenterX + Cos * 5.4f, CenterY + Sin * 5.4f}, {CenterX + Cos * 7.2f, CenterY + Sin * 7.2f}, pBrush.Get(), 1.6f, g_State.m_pRound.Get());
 				}
-			}
-			else
-			{
-				// 月牙：外圈整圆 + 用背景色盖掉一侧，比拼贝塞尔稳。
-				pTarget->DrawEllipse(D2D1::Ellipse({CenterX, CenterY}, 6.0f, 6.0f), pBrush.Get(), 1.5f);
-				ComPtr<ID2D1SolidColorBrush> pFill;
-				if(SUCCEEDED(pTarget->CreateSolidColorBrush(Color(Blend(Theme.Background(), Theme.HoverTint(), Hover ? 1.0f : 0.0f)), &pFill)))
-					pTarget->FillEllipse(D2D1::Ellipse({CenterX + 3.2f, CenterY - 2.0f}, 5.4f, 5.4f), pFill.Get());
 			}
 		}
 		else
