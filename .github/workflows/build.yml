@@ -95,7 +95,7 @@ jobs:
 
           legs = [
               {"name": "Linux", "os": "ubuntu-24.04", "package_ext": "tar.xz",
-               "output_name": "QmClient-ubuntu.tar.xz", "artifact_name": "packaged-linux"},
+               "output_name": "QmClient-ubuntu-24.04.tar.xz", "artifact_name": "packaged-linux"},
               {"name": "Windows", "os": "windows-2022", "package_ext": "zip",
                "output_name": "QmClient-windows.zip", "artifact_name": "packaged-windows"},
               {"name": "macOS", "os": "macos-26", "package_ext": "dmg",
@@ -957,7 +957,7 @@ jobs:
             release-assets/QmClient-Setup-arm64.exe.sig
             release-assets/QmClient-windows-setup-arm64-update.json
             release-assets/QmClient-windows-setup-arm64-update.json.sig
-            release-assets/QmClient-ubuntu.tar.xz
+            release-assets/QmClient-ubuntu-24.04.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-android.apk
             release-assets/QmClient-android.aab
@@ -973,7 +973,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
           assets = {asset["name"]: asset for asset in release["assets"]}

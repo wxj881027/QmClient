@@ -48,7 +48,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			"QmClient-Setup-arm64.exe.sig",
 			"QmClient-windows-setup-arm64-update.json",
 			"QmClient-windows-setup-arm64-update.json.sig",
-			"QmClient-ubuntu.tar.xz",
+			"QmClient-ubuntu-24.04.tar.xz",
 			"QmClient-macOS.dmg",
 			"QmClient-android.apk",
 			"QmClient-android.aab",
