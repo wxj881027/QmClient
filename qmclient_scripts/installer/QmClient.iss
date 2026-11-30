@@ -27,6 +27,10 @@ AppVersion={#AppVersion}
 UninstallDisplayName=QmClient
 DefaultDirName={localappdata}\Programs\QmClient
 DefaultGroupName=QmClient
+; 自动更新走正常向导（updater 不再传 /SILENT）：跳过欢迎页，
+; 目录页只在首次手动安装时出现，更新时已带 /DIR= 直接跳过。
+DisableWelcomePage=yes
+DisableDirPage=auto
 PrivilegesRequired=lowest
 ArchitecturesAllowed={#SetupArch}
 ArchitecturesInstallIn64BitMode={#SetupArch}

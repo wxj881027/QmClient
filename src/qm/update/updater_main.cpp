@@ -311,7 +311,10 @@ namespace
 
 	QmUpdate::ESetupResult RunSetup(const QmUpdate::SArguments &Arguments, char *pError, size_t ErrorSize)
 	{
-		const std::wstring Parameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS " + QuoteArgument(L"/DIR=" + Arguments.m_Install);
+		// 自动更新也要让用户看见安装过程：不带 /SILENT，走正常向导。
+		// 欢迎页与目录选择由 .iss 的 DisableWelcomePage / DisableDirPage=auto 跳过，
+		// 所以实际只停两步：安装进度 → 完成页（可勾选立即启动）。
+		const std::wstring Parameters = L"/NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS " + QuoteArgument(L"/DIR=" + Arguments.m_Install);
 		SHELLEXECUTEINFOW Info{};
 		Info.cbSize = sizeof(Info);
 		Info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
