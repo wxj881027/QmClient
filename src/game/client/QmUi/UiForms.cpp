@@ -849,6 +849,50 @@ namespace ui_widget
 		DrawRoundedSurface(Ctx, Layout.m_Knob, Ctx.m_pUi->ScaleControlAlpha(Feedback.m_Knob), ColorRGBA(), ui_token::radius::PILL, 0.0f, IGraphics::CORNER_ALL, false);
 	}
 
+	void DrawCircleCheck(const IUiContext &Ctx, const void *pId, bool Selected, const CUIRect &Rect, bool Enabled, bool Animate, const CUIRect *pHitRect)
+	{
+		if(Ctx.m_pUi == nullptr || Ctx.m_pUi->DrawingSuppressed() || Ctx.m_pUi->MeasurementOnly())
+			return;
+		const SCircleCheckLayout Layout = ResolveCircleCheckLayout(Rect);
+		if(Layout.m_Ring.w <= 0.0f)
+			return;
+		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
+		const SUiTheme Theme = ThemeFor(Ctx);
+		const bool Hovered = Enabled && Ctx.m_pUi->Enabled() && Ctx.m_pUi->VisualSurfaceHovered(pHitRect != nullptr ? pHitRect : &Rect);
+		float Progress = Selected ? 1.0f : 0.0f;
+		CUiV2AnimationRuntime *pAnim = Ctx.m_pAnim != nullptr ? Ctx.m_pAnim : Ctx.m_pUi->QmAnimationRuntime();
+		if(Animate && Enabled && pId != nullptr && pAnim != nullptr)
+		{
+			const uint64_t NodeKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x6C6Cull, reinterpret_cast<uint64_t>(pId));
+			if(!Ctx.m_pUi->AnimationsBlocked())
+				Progress = ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::POS_X, Progress, ui_token::motion::TOGGLE);
+			else if(g_Config.m_QmUiMotionLevel > 0)
+				Progress = pAnim->GetValue(NodeKey, EUiAnimProperty::POS_X, Progress);
+		}
+		Progress = std::clamp(Progress, 0.0f, 1.0f);
+		ColorRGBA RingColor;
+		if(!Enabled)
+			RingColor = ui_token::color::TEXT_DISABLED;
+		else if(Progress > 0.0f)
+			RingColor = Theme.m_Selected;
+		else if(Hovered)
+			RingColor = ui_token::feedback::HOVER_BORDER;
+		else
+			RingColor = ui_token::color::TEXT_SECONDARY.WithAlpha(ui_token::control::CIRCLE_CHECK_RING_ALPHA);
+		const float BorderWidth = Layout.m_Ring.w * ui_token::control::CIRCLE_CHECK_BORDER_RATIO;
+		DrawControlSurface(Ctx, Layout.m_Ring, ui_token::color::COLOR_TRANSPARENT, RingColor, ui_token::radius::PILL, BorderWidth);
+		if(Progress <= 0.0f)
+			return;
+		// 内圈随选中进度从圆心放大，避免直接跳成实心块。
+		const float InnerSize = Layout.m_Inner.w * Progress;
+		const CUIRect InnerRect{
+			Layout.m_Inner.x + (Layout.m_Inner.w - InnerSize) * 0.5f,
+			Layout.m_Inner.y + (Layout.m_Inner.h - InnerSize) * 0.5f,
+			InnerSize,
+			InnerSize};
+		DrawControlSurface(Ctx, InnerRect, (Enabled ? Theme.m_Selected : ui_token::color::TEXT_DISABLED).WithAlpha(Progress), ui_token::color::COLOR_TRANSPARENT, ui_token::radius::PILL);
+	}
+
 	// 两端渐隐的细分隔线：分组标题下用它，比整块背景板轻，不会把标题读成按钮。
 	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect)
 	{

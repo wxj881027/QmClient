@@ -448,6 +448,17 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_widget::DrawProgressRing` / `ResolveProgressRingArc`（`src/game/client/QmUi/UiProgressRing.h`）；形状与周期参数分别位于 `ui_token::progress_ring::*`、`ui_token::motion::PROGRESS_RING_PERIOD_NS`。
 - 禁止的反面写法：调用点自绘加载点阵/多段环；将渲染器帧时间作为环动画时钟；绕开组件直接接入渲染器环形管线。
 
+### 3.10b 圆形多选指示器（circle check）
+
+- 定义：列表行内的圆形多选标记，外圈描边常驻、选中时内圈实心并带弹簧放大过渡；只表达“这一行是否被勾选”，不承担整行点击。
+- 唯一实现：`ui_widget::DrawCircleCheck` / `ResolveCircleCheckLayout`（`src/game/client/QmUi/UiForms.h`）；尺寸与描边比例 `ui_token::control::CIRCLE_CHECK_DIAMETER_RATIO` / `CIRCLE_CHECK_BORDER_RATIO` / `CIRCLE_CHECK_INNER_RATIO`，常驻外圈透明度 `CIRCLE_CHECK_RING_ALPHA`，过渡沿用 `ui_token::motion::TOGGLE`。
+- 禁止的反面写法：用 `[x]` / `[ ]` 文本或字形冒充勾选；自绘内外圆；把整行点击热区塞进指示器；为选中态再叠一层描边或另开颜色配置。
+
+| 控件 | 语义 | 形态 | 唯一实现 |
+| --- | --- | --- | --- |
+| 开关 | 二值设置项 | 胶囊轨道 + 滑块 | `ui_widget::DrawToggle` |
+| 圆形多选指示器 | 列表条目的多选标记 | 圆环 + 内实心圆 | `ui_widget::DrawCircleCheck` |
+
 ### 3.11 按钮（Button）
 
 - 定义：按钮底色、描边、按压反馈由同一套样式解析，禁用态只衰减不换色。

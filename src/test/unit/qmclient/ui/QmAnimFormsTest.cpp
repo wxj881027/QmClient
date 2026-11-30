@@ -266,6 +266,28 @@ TEST(ToggleLayout, PressGrowsTheRoundKnobAboutTheRestingCenterInEitherState)
 	}
 }
 
+TEST(CircleCheckLayout, RingStaysInsideTheRowAndScalesWithHeight)
+{
+	for(const CUIRect Rect : {CUIRect{10, 20, 200, 24}, CUIRect{10, 20, 10, 40}, CUIRect{10, 20, 0, 0}})
+	{
+		SCOPED_TRACE(::testing::Message() << "width=" << Rect.w << " height=" << Rect.h);
+		const auto Layout = ui_widget::ResolveCircleCheckLayout(Rect);
+		EXPECT_GE(Layout.m_Ring.w, 0.0f);
+		EXPECT_LE(Layout.m_Ring.w, std::min(Rect.w, Rect.h));
+		EXPECT_GE(Layout.m_Ring.x, Rect.x);
+		EXPECT_LE(Layout.m_Ring.x + Layout.m_Ring.w, Rect.x + Rect.w + 0.001f);
+		EXPECT_GE(Layout.m_Ring.y, Rect.y);
+		EXPECT_LE(Layout.m_Ring.y + Layout.m_Ring.h, Rect.y + Rect.h + 0.001f);
+		EXPECT_LE(Layout.m_Inner.w, Layout.m_Ring.w);
+	}
+	// 直径按行高派生：更高的行圆更大，但不会超过可用宽度。
+	const auto Short = ui_widget::ResolveCircleCheckLayout({10, 20, 200, 20});
+	const auto Tall = ui_widget::ResolveCircleCheckLayout({10, 20, 200, 40});
+	EXPECT_LT(Short.m_Ring.w, Tall.m_Ring.w);
+	EXPECT_FLOAT_EQ(Tall.m_Ring.w, 40.0f * ui_token::control::CIRCLE_CHECK_DIAMETER_RATIO);
+	EXPECT_FLOAT_EQ(Tall.m_Inner.w, Tall.m_Ring.w * ui_token::control::CIRCLE_CHECK_INNER_RATIO);
+}
+
 TEST(ToggleStyle, OnUsesAccentAndOffPreservesConfiguredControlSurface)
 {
 	SUiTheme Theme{};

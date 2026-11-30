@@ -135,6 +135,9 @@ public:
 	void SetTextureScale(int Scale);
 	int GetTextureScale() const;
 
+	// 仅限制用于屏幕渲染的纹理尺寸；0 表示保持地图图片原始分辨率。
+	void SetMaxTextureDimension(int MaxDimension) { m_MaxTextureDimension = MaxDimension; }
+
 	void ChangeEntitiesPath(const char *pPath);
 
 	// 钩子碰撞预览 tile 的取图来源。
@@ -170,6 +173,7 @@ private:
 	IGraphics::CTextureHandle m_OverlayTopTexture;
 	IGraphics::CTextureHandle m_OverlayCenterTexture;
 	int m_TextureScale;
+	int m_MaxTextureDimension = 0;
 
 	enum class EQmEntityPrewarmState
 	{

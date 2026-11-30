@@ -22,6 +22,15 @@ TEST(ThemeScan, UnsupportedFilesAndEmptyNamesAreRejected)
 	EXPECT_FALSE(IsThemeFileCandidate(nullptr));
 }
 
+TEST(ThemeScan, ScanCandidateRestrictsToListedPngAndMap)
+{
+	for(const char *pName : {"autumn.map", "AUTUMN.MAP", "photo.png", "Photo.PNG"})
+		EXPECT_TRUE(IsThemeScanCandidate(pName)) << pName;
+	for(const char *pName : {"autumn.webp", "autumn.mp4", "autumn.jpg", "notes.txt", "themes", ".map", ".png", ""})
+		EXPECT_FALSE(IsThemeScanCandidate(pName)) << pName;
+	EXPECT_FALSE(IsThemeScanCandidate(nullptr));
+}
+
 TEST(ThemeScan, CandidatePathBuilding)
 {
 	EXPECT_EQ(BuildThemeCandidatePath("themes/autumn_night", ".map"), "themes/autumn_night.map");
@@ -32,75 +41,74 @@ TEST(ThemeScan, IconPathMapping)
 {
 	EXPECT_EQ(ThemeIconPathFromName(""), "themes/none.png");
 	EXPECT_EQ(ThemeIconPathFromName("auto"), "themes/auto.png");
+	EXPECT_EQ(ThemeIconPathFromName("auto_day"), "themes/auto.png");
 	EXPECT_EQ(ThemeIconPathFromName("rand"), "themes/rand.png");
 	EXPECT_EQ(ThemeIconPathFromName("autumn.map"), "themes/autumn.png");
 	EXPECT_EQ(ThemeIconPathFromName("autumn_day.map"), "themes/autumn.png");
 	EXPECT_EQ(ThemeIconPathFromName("autumn_night.map"), "themes/autumn.png");
 	EXPECT_EQ(ThemeIconPathFromName("autumn.png"), "themes/autumn.png");
 	EXPECT_EQ(ThemeIconPathFromName("AUTUMN.PNG"), "themes/AUTUMN.PNG");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.webp"), "themes/autumn.webp");
-#if defined(CONF_VIDEORECORDER)
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jpg"), "themes/autumn.jpg");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jpeg"), "themes/autumn.jpeg");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jfif"), "themes/autumn.jfif");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.bmp"), "themes/autumn.bmp");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.tga"), "themes/autumn.tga");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.tiff"), "themes/autumn.tiff");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.gif"), "themes/autumn.gif");
-#else
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jpg"), "themes/autumn.jpg.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jpeg"), "themes/autumn.jpeg.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.jfif"), "themes/autumn.jfif.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.bmp"), "themes/autumn.bmp.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.tga"), "themes/autumn.tga.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.tiff"), "themes/autumn.tiff.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn.gif"), "themes/autumn.gif.png");
-#endif
-	EXPECT_EQ(ThemeIconPathFromName("autumn_day.webp"), "themes/autumn_day.webp");
-#if defined(CONF_VIDEORECORDER)
-	EXPECT_EQ(ThemeIconPathFromName("autumn_day.jpg"), "themes/autumn_day.jpg");
-#else
-	EXPECT_EQ(ThemeIconPathFromName("autumn_day.jpg"), "themes/autumn_day.jpg.png");
-#endif
-	EXPECT_EQ(ThemeIconPathFromName("autumn.mp4"), "themes/autumn.png");
-	EXPECT_EQ(ThemeIconPathFromName("autumn_day.mp4"), "themes/autumn.png");
+	EXPECT_EQ(ThemeIconPathFromName("autumn_day.png"), "themes/autumn_day.png");
 }
 
-TEST(ThemeScan, PreviewImagesRemainIndependentlySelectable)
+TEST(ThemeScan, ReservedBuiltinNamesAreNotSelectableFiles)
 {
 	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "none.png", false);
-	AppendThemeFileEntry(Entries, "auto.png", false);
-	AppendThemeFileEntry(Entries, "rand.png", false);
-	AppendThemeFileEntry(Entries, "autumn.png", false);
-	ASSERT_EQ(Entries.size(), 4u);
-	EXPECT_EQ(Entries[0].m_Name, "none.png");
-	EXPECT_EQ(Entries[1].m_Name, "auto.png");
-	EXPECT_EQ(Entries[2].m_Name, "rand.png");
-	EXPECT_EQ(Entries[3].m_Name, "autumn.png");
-	EXPECT_EQ(Entries[0].m_IconPath, "themes/none.png");
-	EXPECT_EQ(Entries[3].m_IconPath, "themes/autumn.png");
+	for(const char *pName : {"none.png", "auto.png", "auto_day.png", "rand.png", "autumn.png"})
+		AppendThemeFileEntry(Entries, pName, false);
+	// 内置项名称保留给功能主题，同名 png 不能成为独立背景。
+	ASSERT_EQ(Entries.size(), 1u);
+	EXPECT_EQ(Entries[0].m_Name, "autumn");
+	EXPECT_TRUE(Entries[0].m_IsImage);
+	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
 }
 
-TEST(ThemeScan, MapVariantsImagesAndVideosWithTheSameBaseRemainSeparate)
+TEST(ThemeScan, DayNightMapVariantsMergeIntoOneEntry)
 {
 	std::vector<SThemeFileEntry> Entries;
 	AppendThemeFileEntry(Entries, "autumn_night.map", false);
 	AppendThemeFileEntry(Entries, "autumn_day.map", false);
+	ASSERT_EQ(Entries.size(), 1u);
+	const auto &Entry = Entries[0];
+	EXPECT_EQ(Entry.m_Name, "autumn");
+	EXPECT_FALSE(Entry.m_IsImage);
+	EXPECT_TRUE(Entry.m_HasDay);
+	EXPECT_TRUE(Entry.m_HasNight);
+	EXPECT_TRUE(Entry.m_AnyFile.empty());
+	EXPECT_EQ(Entry.m_DayFile, "autumn_day.map");
+	EXPECT_EQ(Entry.m_NightFile, "autumn_night.map");
+	EXPECT_EQ(ResolveThemeEntryFile(Entry, true), "autumn_day.map");
+	EXPECT_EQ(ResolveThemeEntryFile(Entry, false), "autumn_night.map");
+}
+
+TEST(ThemeScan, MapAndImageWithSameBaseStaySeparate)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "autumn_day.map", false);
 	AppendThemeFileEntry(Entries, "autumn.png", false);
-	AppendThemeFileEntry(Entries, "autumn.webp", false);
-	AppendThemeFileEntry(Entries, "autumn.mp4", false);
-	ASSERT_EQ(Entries.size(), 5u);
-	EXPECT_EQ(Entries[0].m_Name, "autumn_night.map");
-	EXPECT_EQ(Entries[1].m_Name, "autumn_day.map");
-	EXPECT_EQ(Entries[2].m_Name, "autumn.png");
-	EXPECT_EQ(Entries[3].m_Name, "autumn.webp");
-	EXPECT_EQ(Entries[4].m_Name, "autumn.mp4");
-	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
-	EXPECT_EQ(Entries[1].m_IconPath, "themes/autumn.png");
-	EXPECT_EQ(Entries[2].m_IconPath, "themes/autumn.png");
-	EXPECT_EQ(Entries[3].m_IconPath, "themes/autumn.webp");
-	EXPECT_EQ(Entries[4].m_IconPath, "themes/autumn.png");
+	ASSERT_EQ(Entries.size(), 2u);
+	EXPECT_EQ(Entries[0].m_Name, "autumn");
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_EQ(Entries[1].m_Name, "autumn");
+	EXPECT_TRUE(Entries[1].m_IsImage);
+}
+
+TEST(ThemeScan, NonDayNightFileServesBothTimes)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "autumn.map", false);
+	ASSERT_EQ(Entries.size(), 1u);
+	EXPECT_EQ(Entries[0].m_AnyFile, "autumn.map");
+	EXPECT_EQ(ResolveThemeEntryFile(Entries[0], true), "autumn.map");
+	EXPECT_EQ(ResolveThemeEntryFile(Entries[0], false), "autumn.map");
+}
+
+TEST(ThemeScan, SingleVariantFallsBackToOtherTime)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "winter_day.map", false);
+	ASSERT_EQ(Entries.size(), 1u);
+	EXPECT_EQ(ResolveThemeEntryFile(Entries[0], false), "winter_day.map");
 }
 
 TEST(ThemeScan, DuplicateFilesAcrossStoragePathsProduceOneEntry)
@@ -111,35 +119,32 @@ TEST(ThemeScan, DuplicateFilesAcrossStoragePathsProduceOneEntry)
 	AppendThemeFileEntry(Entries, "autumn.png", false);
 	AppendThemeFileEntry(Entries, "autumn.png", false);
 	ASSERT_EQ(Entries.size(), 2u);
-	EXPECT_EQ(Entries[0].m_Name, "autumn_day.map");
-	EXPECT_EQ(Entries[1].m_Name, "autumn.png");
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_TRUE(Entries[1].m_IsImage);
+}
+
+TEST(ThemeScan, UnsupportedThemeFormatsAndDirectoriesAreIgnored)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "autumn.webp", false);
+	AppendThemeFileEntry(Entries, "autumn.mp4", false);
+	AppendThemeFileEntry(Entries, "notes.txt", false);
+	AppendThemeFileEntry(Entries, "folder.map", true);
+	AppendThemeFileEntry(Entries, nullptr, false);
+	EXPECT_TRUE(Entries.empty());
 }
 
 TEST(ThemeScan, DiscoveryPreservesCaseAndImagePreviewPath)
 {
 	std::vector<SThemeFileEntry> Entries;
 	AppendThemeFileEntry(Entries, "Desert_DAY.MAP", false);
-	AppendThemeFileEntry(Entries, "Photo.WEBP", false);
+	AppendThemeFileEntry(Entries, "Photo.PNG", false);
 	ASSERT_EQ(Entries.size(), 2u);
-	EXPECT_EQ(Entries[0].m_Name, "Desert_DAY.MAP");
-	EXPECT_EQ(Entries[1].m_Name, "Photo.WEBP");
-	EXPECT_EQ(Entries[1].m_IconPath, "themes/Photo.WEBP");
-#if defined(CONF_VIDEORECORDER)
-	AppendThemeFileEntry(Entries, "Photo.JPEG", false);
-	ASSERT_EQ(Entries.size(), 3u);
-	EXPECT_EQ(Entries[2].m_Name, "Photo.JPEG");
-	EXPECT_EQ(Entries[2].m_IconPath, "themes/Photo.JPEG");
-#endif
-}
-
-TEST(ThemeScan, DirectoriesAndUnsupportedFilesDoNotBecomeThemes)
-{
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "folder.map", true);
-	AppendThemeFileEntry(Entries, "folder.png", true);
-	AppendThemeFileEntry(Entries, "notes.txt", false);
-	AppendThemeFileEntry(Entries, nullptr, false);
-	EXPECT_TRUE(Entries.empty());
+	EXPECT_EQ(Entries[0].m_Name, "Desert");
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_EQ(Entries[1].m_Name, "Photo");
+	EXPECT_TRUE(Entries[1].m_IsImage);
+	EXPECT_EQ(Entries[1].m_IconPath, "themes/Photo.PNG");
 }
 
 TEST(ThemeScan, FreshScanOnlyContainsRemainingFiles)
@@ -150,17 +155,60 @@ TEST(ThemeScan, FreshScanOnlyContainsRemainingFiles)
 	std::vector<SThemeFileEntry> Refreshed;
 	AppendThemeFileEntry(Refreshed, "autumn.png", false);
 	ASSERT_EQ(Refreshed.size(), 1u);
-	EXPECT_EQ(Refreshed[0].m_Name, "autumn.png");
+	EXPECT_EQ(Refreshed[0].m_Name, "autumn");
+	EXPECT_TRUE(Refreshed[0].m_IsImage);
 	EXPECT_EQ(Before.size(), 2u);
 }
 
-TEST(ThemeScan, DisplayNamesPreserveBuiltinsAndFullFileNames)
+TEST(ThemeScan, DisplayNamesUseBuiltinLabelsAndCapitalizedBaseNames)
 {
-	EXPECT_EQ(ThemeDisplayName(""), "(none)");
-	EXPECT_EQ(ThemeDisplayName("auto"), "(seasons)");
-	EXPECT_EQ(ThemeDisplayName("rand"), "(random)");
-	for(const char *pName : {"autumn_day.map", "Desert_NIGHT.MAP", "foo_day_day.map", "custom_night", "My (theme).jpeg", "My (theme).mp4", "auto.png"})
-		EXPECT_EQ(ThemeDisplayName(pName), pName);
+	EXPECT_EQ(ThemeDisplayName(""), "None");
+	EXPECT_EQ(ThemeDisplayName("auto"), "Seasons");
+	EXPECT_EQ(ThemeDisplayName("auto_day"), "Seasons Day");
+	EXPECT_EQ(ThemeDisplayName("rand"), "Random");
+	EXPECT_EQ(ThemeDisplayName("autumn"), "Autumn");
+	EXPECT_EQ(ThemeDisplayName("desert"), "Desert");
+	EXPECT_EQ(ThemeDisplayName("My (theme)"), "My (theme)");
+	EXPECT_EQ(ThemeDisplayName("中文主题"), "中文主题");
+}
+
+TEST(ThemeScan, DisplayNamesKeepExtensionsForUserThemesOnly)
+{
+	EXPECT_EQ(ThemeDisplayName("autumn", false, false), "Autumn.map");
+	EXPECT_EQ(ThemeDisplayName("autumn", false, true), "Autumn.png");
+	EXPECT_EQ(ThemeDisplayName("autumn", true, false), "Autumn");
+	EXPECT_EQ(ThemeDisplayName("autumn", true, true), "Autumn");
+	EXPECT_EQ(ThemeDisplayName("", true, false), "None");
+	EXPECT_EQ(ThemeDisplayName("auto", true, false), "Seasons");
+}
+
+TEST(ThemeScan, EntryMatchesLegacyFileNamesAndBaseName)
+{
+	const SThemeFileEntry Entry{"autumn", false, true, true, "", "autumn_day.map", "autumn_night.map", "themes/autumn.png"};
+	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn"));
+	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn_day.map"));
+	EXPECT_TRUE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn_night.map"));
+	EXPECT_FALSE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), "autumn.png"));
+	EXPECT_FALSE(ThemeEntryMatchesSelection(Entry.m_Name.c_str(), Entry.m_AnyFile.c_str(), Entry.m_DayFile.c_str(), Entry.m_NightFile.c_str(), nullptr));
+}
+
+TEST(ThemeScan, SelectionNameSeparatesSameBaseMapAndImage)
+{
+	EXPECT_TRUE(ThemeEntryMatchesSelection("foo", "", "foo_day.map", "foo_night.map", "foo.map", "foo.map"));
+	EXPECT_FALSE(ThemeEntryMatchesSelection("foo", "", "foo_day.map", "foo_night.map", "foo.png", "foo.map"));
+	EXPECT_TRUE(ThemeEntryMatchesSelection("foo", "foo.png", "", "", "foo.png", "foo.png"));
+	EXPECT_TRUE(ThemeEntryMatchesSelection("foo", "foo.png", "", "", "foo", nullptr));
+}
+
+TEST(ThemeScan, SeasonsUsesDayFileAndSeasonsDayFollowsLocalTime)
+{
+	EXPECT_TRUE(ThemeUsesDaytimeFile("auto", 22));
+	EXPECT_TRUE(ThemeUsesDaytimeFile("auto", 2));
+	EXPECT_FALSE(ThemeUsesDaytimeFile("auto_day", 22));
+	EXPECT_TRUE(ThemeUsesDaytimeFile("auto_day", 12));
+	EXPECT_FALSE(ThemeUsesDaytimeFile("autumn", 22));
+	EXPECT_TRUE(ThemeUsesDaytimeFile("autumn", 12));
+	EXPECT_FALSE(ThemeUsesDaytimeFile(nullptr, 22));
 }
 
 TEST(ThemeScan, ExplicitSelectionKeepsTheChosenFileInEitherTimeOfDay)
@@ -168,7 +216,7 @@ TEST(ThemeScan, ExplicitSelectionKeepsTheChosenFileInEitherTimeOfDay)
 	for(bool IsDaytime : {false, true})
 	{
 		SCOPED_TRACE(IsDaytime);
-		for(const char *pName : {"", "auto", "rand", "autumn_day.map", "autumn_night.map", "autumn.png", "autumn.mp4"})
+		for(const char *pName : {"", "auto", "auto_day", "rand", "autumn_day.map", "autumn_night.map", "autumn.png", "autumn.mp4"})
 			EXPECT_EQ(ResolveThemeSelectionMatch(pName, pName, IsDaytime), EThemeSelectionMatch::EXACT) << pName;
 		EXPECT_EQ(ResolveThemeSelectionMatch("autumn_day.map", "autumn_night.map", IsDaytime), EThemeSelectionMatch::NONE);
 		EXPECT_EQ(ResolveThemeSelectionMatch("autumn.map", "autumn.png", IsDaytime), EThemeSelectionMatch::NONE);

@@ -1079,6 +1079,31 @@ TEST_F(QmBackgroundControlsIntegration, BackgroundDoesNotCreateToggleAnimationSt
 	m_Ui.SetQmAnimationRuntime(nullptr);
 }
 
+TEST_F(QmBackgroundControlsIntegration, CircleCheckDrawsRingAndFillsOnlyWhenSelected)
+{
+	const auto Ctx = ui_widget::ControlContext(&m_Ui);
+	const CUIRect Row{20, 20, 120, 24};
+	const auto Draw = [&](bool Selected) {
+		m_Recording.m_vSurfaces.clear();
+		m_Ui.BeginBackgroundRender();
+		ui_widget::DrawCircleCheck(Ctx, &m_Toggle, Selected, Row, true, false);
+		m_Ui.EndBackgroundRender();
+	};
+	Draw(false);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 1u);
+	EXPECT_GT(m_Recording.m_vSurfaces[0].m_BorderColor.a, 0.0f);
+	EXPECT_FLOAT_EQ(m_Recording.m_vSurfaces[0].m_FillColor.a, 0.0f);
+	Draw(true);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 2u);
+	EXPECT_GT(m_Recording.m_vSurfaces[1].m_FillColor.a, 0.0f);
+	// 零尺寸行不产生任何绘制，避免空矩形进入渲染管线。
+	m_Recording.m_vSurfaces.clear();
+	m_Ui.BeginBackgroundRender();
+	ui_widget::DrawCircleCheck(Ctx, &m_Toggle, true, CUIRect{0, 0, 0, 0}, true, false);
+	m_Ui.EndBackgroundRender();
+	EXPECT_TRUE(m_Recording.m_vSurfaces.empty());
+}
+
 TEST_F(QmBackgroundControlsIntegration, TogglePressExpandsThumbAndHaloBeforeReleaseInCardDrawPass)
 {
 	g_Config.m_QmUiMotionLevel = 2;

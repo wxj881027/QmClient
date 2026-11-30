@@ -1,5 +1,7 @@
 #include "background.h"
 
+#include "qmclient/background_map_load_job.h"
+
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
@@ -72,32 +74,6 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 #endif
-
-class CBackgroundMapLoadJob final : public IJob
-{
-	std::unique_ptr<CBackgroundEngineMap> m_pMap;
-	std::string m_MapPath;
-	bool m_Success = false;
-
-protected:
-	void Run() override
-	{
-		if(State() == STATE_ABORTED)
-			return;
-		m_Success = m_pMap->Load(m_MapPath.c_str(), IStorage::TYPE_ALL);
-	}
-
-public:
-	CBackgroundMapLoadJob(IStorage *pStorage, const char *pMapPath) :
-		m_pMap(std::make_unique<CBackgroundEngineMap>(pStorage)),
-		m_MapPath(pMapPath)
-	{
-		Abortable(true);
-	}
-
-	bool Succeeded() const { return m_Success; }
-	CBackgroundEngineMap *Map() const { return m_pMap.get(); }
-};
 
 namespace
 {

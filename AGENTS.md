@@ -76,7 +76,7 @@ UI 任务另加一条：开工前必读 [UI 全局术语与组件规范](docs/�
 ## 构建入口
 
 - Windows 构建必须使用 `qmclient_scripts/cmake-windows.cmd`，不要直接调用 `cmake --build`；封装脚本会加载 VS/MSVC 环境并调用 `repair_ninja_msvc_prefix.py` 修复 Ninja 依赖前缀。
-- 常用命令：`cmd /c qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target game-client -j 6`；C++ 测试目标 `run_cxx_tests`，Rust 测试目标 `run_rust_tests`。
+- 常用命令：`cmd /c ./qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target game-client -j 6`；C++ 测试目标 `run_cxx_tests`，Rust 测试目标 `run_rust_tests`。
 - 首次配置：`qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release`。
 
 ## 验证与交付

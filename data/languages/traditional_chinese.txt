@@ -645,9 +645,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 規則列表每行儲存關鍵詞、可選正則和回覆文字；聊天命中後按冷卻傳送回覆，可指定由分身傳送。規則按順序匹配，冷卻對所有規則共用。
 
-Add static ice crystals along freeze tile edges
-== 在凍結邊緣加入靜態冰晶
-
 Add team clan:
 == 添加友好戰隊：
 
@@ -984,12 +981,6 @@ Angle:
 Angular gradient
 == 角度漸層
 
-Animate a subtle heat shimmer along unfreeze tile edges
-== 在解凍邊緣繪製輕微熱浪效果
-
-Animate a subtle rainbow along death tile edges
-== 在死亡區域邊緣繪製緩慢彩虹
-
 Animated title style id
 == 頭銜動態風格 ID
 
@@ -1076,6 +1067,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == 為名牌或鉤子等選定元素套用動畫彩虹色彩。
+
+Applies the current season's theme in its daytime version
+== 套用目前季節的主題（白天版本）
 
 Apply
 == 應用
@@ -1545,6 +1539,9 @@ Automatically take game over screenshot
 Automatically take statboard screenshot
 == 自動對統計板截圖
 
+Autumn theme
+== 秋天
+
 Available practice commands: 
 == 可用練習指令：
 
@@ -2001,6 +1998,9 @@ Build the status text shown above Tees
 Built-in
 == 內置
 
+Bundled theme
+== 客戶端自帶的主題
+
 Button browser
 == 按鈕瀏覽器
 
@@ -2219,6 +2219,9 @@ Change map
 
 Change ready state (0.7 only)
 == 更改就緒狀態（僅限 0.7）
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== 變更實體樣式、顏色或描邊設定，然後在此卡片中比較牆體與實體範例。
 
 Change the skip duration
 == 變更指定時長
@@ -2855,6 +2858,12 @@ Common filters
 
 Common key bindings
 == 常見的按鍵綁定
+
+Common outline color
+== 統一邊框顏色
+
+Common procedural entity outline color
+== 統一程序化實體描邊顏色
 
 Communities
 == 社區
@@ -4464,9 +4473,6 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == 按比賽隊伍顏色為 Tee 繪製外發光
 
-Draw a soft highlight along procedural entity boundaries
-== 沿程序化實體邊界繪製柔和高光
-
 Draw lines showing screen/clickbox center
 == 繪製線條顯示屏幕/點擊框中心
 
@@ -5519,6 +5525,12 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 
 Entity layer opacity
 == 實體層不透明度
+
+Entity layer preview
+== 實體層預覽
+
+Entity layer preview background color
+== 實體層預覽背景顏色
 
 Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 == 實體層渲染風格：0=跟隨實體面板，1=純色，2=琺瑯
@@ -6849,8 +6861,8 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == 愛心
 
-Heat shimmer on unfreeze edges
-== 解凍邊緣熱浪效果
+Heavens theme
+== 天空
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 預設關閉增強效果；想用就先把輝光調低、脈衝速度保持 100%，確認團戰幀時間不上升。低端機只開圓頭或大小，不開輝光。
@@ -7289,9 +7301,6 @@ I am away from the game window
 
 I muted you
 == 我屏蔽你了
-
-Ice crystals on freeze edges
-== 凍結邊緣冰晶
 
 Icon and number
 == 圖示與數字
@@ -7877,6 +7886,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == 跳躍提示垂直位置（佔屏幕高度百分比）
+
+Jungle theme
+== 叢林
 
 k = Resend loss
 == k = 重發丟包率
@@ -9648,6 +9660,9 @@ Newest first
 News
 == 新聞
 
+Newyear theme
+== 新年
+
 Next
 == 下一個
 
@@ -9824,6 +9839,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == 沒有找到對應設定。輸入 /settings 可以查看可用設定
+
+No menu background image
+== 不顯示選單背景圖
 
 No noise reduction
 == 不降噪
@@ -10224,6 +10242,9 @@ Open package folder
 Open pie menu
 == 打開餅菜單
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == 打開重命名彈窗
 
@@ -10232,9 +10253,6 @@ Open settings
 
 Open spectator mode selector
 == 打開旁觀者模式選擇器
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == 這組 TClient HUD 包括螢幕中心準星/參考線、迷你除錯資訊、迷你投票提示、最近通知和旁觀游標；每項獨立繪製，位置和顏色分別配置。它們不改變 DDNet 原生 HUD。
@@ -10721,6 +10739,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == 選擇與你使用的音樂客戶端相符的來源並保持播放，歌詞會自動跟隨。
+
+Picks a random theme
+== 每次隨機選擇一個主題
 
 Pickups
 == 拾取物
@@ -11397,6 +11418,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == 預覽玩家名牌
 
+Preview procedural walls and entity tiles with the current appearance settings
+== 預覽目前外觀設定下的程序化牆體與實體圖塊
+
 Preview selected file
 == 試聽已選文件
 
@@ -11432,6 +11456,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == 以目前設定預覽組合後的狀態欄輸出。
+
+Previews the current entity appearance on walls and gameplay tiles.
+== 預覽目前實體外觀在牆體與遊戲實體上的效果。
 
 Previous
 == 上一個
@@ -11472,11 +11499,20 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 發送凍結聊天消息的概率（0-100%）
 
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== 程序化死亡區域邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural death tile color
 == 程序化死亡圖塊顏色
 
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化深度凍結區域邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural deep freeze tile color
 == 程序化深凍圖塊顏色
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化深度解凍區域邊框效果：0=關閉，1=發光，2=脈衝
 
 Procedural deep unfreeze tile color
 == 程序化深解凍圖塊顏色
@@ -11484,17 +11520,35 @@ Procedural deep unfreeze tile color
 Procedural fill
 == 程序化填滿
 
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== 程序化終點邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural finish tile color
 == 程序化終點圖塊顏色
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化凍結區域邊框效果：0=關閉，1=發光，2=脈衝
 
 Procedural freeze fill color
 == 程序化凍結區域填充顏色
 
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== 程序化可鉤牆體邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural hookable wall fill color
 == 程式化可鉤牆體填滿顏色
 
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== 程序化起點邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural start tile color
 == 程序化起點圖塊顏色
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== 程序化傳送入口邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== 程序化傳送出口邊框效果：0=關閉，1=發光，2=脈衝
 
 Procedural teleporter exit fill color
 == 程序化傳送出口填充顏色
@@ -11502,8 +11556,14 @@ Procedural teleporter exit fill color
 Procedural teleporter fill color
 == 程序化傳送填充顏色
 
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化解凍區域邊框效果：0=關閉，1=發光，2=脈衝
+
 Procedural unfreeze tile color
 == 程序化解凍圖塊顏色
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== 程序化不可鉤牆體邊框效果：0=關閉，1=發光，2=脈衝
 
 Procedural unhookable wall fill color
 == 程式化不可鉤牆體填滿顏色
@@ -11813,9 +11873,6 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 彩虹模式（1=彩虹，2=脈衝，3=暗色，4=隨機）
-
-Rainbow on death edges
-== 死亡邊緣彩虹效果
 
 Rainbow others
 == 將彩虹帶給每個人！
@@ -14397,9 +14454,6 @@ Show pause/play indicator when changing
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == 啟動時用視窗顯示待處理的崩潰報告（0 = 僅保留報告檔案並記錄日誌）
 
-Show pending crash reports on startup
-== 啟動時顯示待處理崩潰報告
-
 Show per-character title waves locally
 == 本機顯示頭銜逐字波動
 
@@ -15735,6 +15789,9 @@ Switch weapon when out of ammo
 Switched to
 == 已切換
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== 根據早晚自動切換季節主題的白天/夜晚版本
+
 Switching
 == 正在切換
 
@@ -16209,6 +16266,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 The extra menu with the given number is activated.
 == 指定編號的額外選單已啟用。
 
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== 跟隨實體貼圖樣式會使用已載入的實體貼圖；程序化樣式則預覽目前的填充與描邊設定。
+
 The force pause timer is now over, you can exit with /spec
 == 強制暫停計時已結束，你現在可以用 /spec 退出
 
@@ -16487,6 +16547,9 @@ Tile outlines
 
 Tile watermark
 == 平鋪浮水印
+
+Tiles
+== 圖塊
 
 Time
 == 時間
@@ -17628,6 +17691,12 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 == 使用舊版彩虹隊伍顏色（恢復舊行為）
 
+Use one custom outline color for all procedural entity types
+== 所有程序化實體類型使用相同的自訂描邊顏色
+
+Use one outline color
+== 統一邊框顏色
+
 Use original style
 == 使用原始樣式
 
@@ -18341,6 +18410,9 @@ Windowed borderless
 
 Windowed fullscreen
 == 窗口化全屏
+
+Winter theme
+== 冬天
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == 開啟自由移動後，可在預覽中多選名牌元素，一起拖曳。

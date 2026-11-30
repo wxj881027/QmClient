@@ -645,9 +645,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 규칙 목록에서 규칙을 추가하고 답장 내용에 답을 채운 뒤, 트리거 제한에서 키워드 답장 사용을 켜고 자동 답장 대기 시간을 설정합니다.
 
-Add static ice crystals along freeze tile edges
-== 얼음 타일 가장자리에 고정된 얼음 결정을 추가합니다
-
 Add team clan:
 == 팀 클랜 추가:
 
@@ -984,12 +981,6 @@ Angle:
 Angular gradient
 == 각도 그라데이션
 
-Animate a subtle heat shimmer along unfreeze tile edges
-== 해동 타일 가장자리에 은은한 열기 흔들림을 표시합니다
-
-Animate a subtle rainbow along death tile edges
-== 죽음 타일 가장자리에 은은한 무지개 효과를 표시합니다
-
 Animated title style id
 == 칭호 애니메이션 스타일 ID
 
@@ -1076,6 +1067,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == 이름표나 훅 같은 선택한 요소에 움직이는 무지개 색을 적용합니다.
+
+Applies the current season's theme in its daytime version
+== 현재 계절 테마의 낮 버전을 적용합니다
 
 Apply
 == 적용
@@ -1545,6 +1539,9 @@ Automatically take game over screenshot
 Automatically take statboard screenshot
 == 통계판 스크린샷 자동 촬영
 
+Autumn theme
+== 가을
+
 Available practice commands: 
 == 사용 가능한 연습 명령어: 
 
@@ -2001,6 +1998,9 @@ Build the status text shown above Tees
 Built-in
 == 내장
 
+Bundled theme
+== 클라이언트 기본 테마
+
 Button browser
 == 버튼 브라우저
 
@@ -2219,6 +2219,9 @@ Change map
 
 Change ready state (0.7 only)
 == 준비 상태 변경 (0.7 전용)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== 엔티티 스타일, 색상 또는 윤곽선 설정을 바꾼 다음 이 카드의 벽과 타일 샘플을 비교하세요.
 
 Change the skip duration
 == 건너뛰기 시간 변경
@@ -2855,6 +2858,12 @@ Common filters
 
 Common key bindings
 == 일반적인 키 바인딩
+
+Common outline color
+== 공통 윤곽선 색상
+
+Common procedural entity outline color
+== 절차적 엔티티 공통 윤곽선 색상
 
 Communities
 == 커뮤니티
@@ -4464,9 +4473,6 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == 레이스 팀 색상으로 티 외곽 발광 그리기
 
-Draw a soft highlight along procedural entity boundaries
-== 절차적 엔티티 경계를 따라 부드러운 강조광을 그립니다
-
 Draw lines showing screen/clickbox center
 == 화면/클릭박스 중심을 보여주는 선 그리기
 
@@ -5519,6 +5525,12 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 
 Entity layer opacity
 == 엔티티 레이어 불투명도
+
+Entity layer preview
+== 엔티티 레이어 미리보기
+
+Entity layer preview background color
+== 엔티티 레이어 미리보기 배경색
 
 Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 == 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=단색, 2=에나멜
@@ -6849,8 +6861,8 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == 하트
 
-Heat shimmer on unfreeze edges
-== 해동 가장자리 열기 흔들림
+Heavens theme
+== 하늘
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 강한 발광은 필레이트를 소모합니다. 대규모 교전에서 프레임 시간이 늘어나면 꺼 두세요.
@@ -7289,9 +7301,6 @@ I am away from the game window
 
 I muted you
 == 내가 당신을 음소거했습니다
-
-Ice crystals on freeze edges
-== 얼음 가장자리 결정
 
 Icon and number
 == 아이콘과 숫자
@@ -7877,6 +7886,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == 점프 힌트 세로 위치 (화면 높이 백분율)
+
+Jungle theme
+== 정글
 
 k = Resend loss
 == k = 재전송 손실률
@@ -9648,6 +9660,9 @@ Newest first
 News
 == 뉴스
 
+Newyear theme
+== 새해
+
 Next
 == 다음
 
@@ -9824,6 +9839,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == 해당하는 설정을 찾지 못했습니다. /settings 를 입력하면 확인할 수 있습니다
+
+No menu background image
+== 메뉴 배경 이미지를 표시하지 않습니다
 
 No noise reduction
 == 노이즈 감소 안 함
@@ -10224,6 +10242,9 @@ Open package folder
 Open pie menu
 == 파이 메뉴 열기
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == 이름 바꾸기 대화상자 열기
 
@@ -10232,9 +10253,6 @@ Open settings
 
 Open spectator mode selector
 == 관전자 모드 선택기 열기
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == 카드를 열어 필요한 요소만 켜세요. 각 옵션에는 무엇을 그리는지 설명이 있습니다.
@@ -10721,6 +10739,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == 사용하는 음악 앱에 맞는 소스를 선택하고 재생만 하면 가사가 자동으로 따라옵니다.
+
+Picks a random theme
+== 매번 무작위 테마를 선택합니다
 
 Pickups
 == 아이템 획득
@@ -11397,6 +11418,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == 플레이어 이름표 미리보기
 
+Preview procedural walls and entity tiles with the current appearance settings
+== 현재 모양 설정으로 절차적 벽과 엔티티 타일을 미리 봅니다
+
 Preview selected file
 == 선택한 파일 미리 듣기
 
@@ -11432,6 +11456,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == 현재 설정으로 구성된 상태 표시줄 출력을 미리 보여 줍니다.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== 현재 엔티티 모양을 벽과 게임 타일에서 미리 봅니다.
 
 Previous
 == 이전
@@ -11472,11 +11499,20 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 얼음 채팅 메시지 전송 확률 (0-100%)
 
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== 사망 구역의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural death tile color
 == 죽음 타일 절차적 색상
 
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== 깊은 동결 구역의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural deep freeze tile color
 == 깊은 얼음 타일 절차적 색상
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 깊은 해제 구역의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
 
 Procedural deep unfreeze tile color
 == 깊은 해동 타일 절차적 색상
@@ -11484,17 +11520,35 @@ Procedural deep unfreeze tile color
 Procedural fill
 == 절차적 채우기
 
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== 결승 지점의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural finish tile color
 == 결승 타일 절차적 색상
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== 동결 구역의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
 
 Procedural freeze fill color
 == 얼음 영역 절차적 채우기 색상
 
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== 갈고리 가능 벽의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural hookable wall fill color
 == 절차적 갈고리 가능 벽 채우기 색상
 
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== 시작 지점의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural start tile color
 == 시작 타일 절차적 색상
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== 텔레포터 입구의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== 텔레포터 출구의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
 
 Procedural teleporter exit fill color
 == 텔레포터 출구 절차적 채우기 색상
@@ -11502,8 +11556,14 @@ Procedural teleporter exit fill color
 Procedural teleporter fill color
 == 텔레포터 절차적 채우기 색상
 
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 해제 구역의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
+
 Procedural unfreeze tile color
 == 해동 타일 절차적 색상
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== 갈고리 불가 벽의 절차적 테두리 효과: 0=끔, 1=발광, 2=펄스
 
 Procedural unhookable wall fill color
 == 절차적 갈고리 불가능 벽 채우기 색상
@@ -11813,9 +11873,6 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 무지개 모드 (1=무지개, 2=펄스, 3=어두움, 4=랜덤)
-
-Rainbow on death edges
-== 죽음 가장자리 무지개 효과
 
 Rainbow others
 == 다른 사람에게도 무지개 적용
@@ -14397,9 +14454,6 @@ Show pause/play indicator when changing
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == 시작 시 창으로 미처리 크래시 리포트를 표시합니다(0 = 리포트 파일만 남기고 로그에 기록)
 
-Show pending crash reports on startup
-== 시작 시 대기 중인 충돌 보고서 표시
-
 Show per-character title waves locally
 == 내 화면에서 칭호 글자 물결 효과 표시
 
@@ -15735,6 +15789,9 @@ Switch weapon when out of ammo
 Switched to
 == 전환됨
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== 시간대에 따라 계절 테마의 낮/밤 버전을 전환합니다
+
 Switching
 == 전환 중
 
@@ -16209,6 +16266,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 The extra menu with the given number is activated.
 == 지정된 번호의 추가 메뉴가 활성화됩니다.
 
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== 스킨 따르기 스타일은 로드된 엔티티 텍스처를 사용하고, 절차적 스타일은 현재 채우기와 윤곽선 설정을 미리 봅니다.
+
 The force pause timer is now over, you can exit with /spec
 == 강제 일시정지 타이머가 종료되었습니다. /spec 으로 나갈 수 있습니다
 
@@ -16487,6 +16547,9 @@ Tile outlines
 
 Tile watermark
 == 워터마크 반복 배치
+
+Tiles
+== 타일
 
 Time
 == 시간
@@ -17628,6 +17691,12 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 == 이전 무지개 팀 색상 사용 (이전 동작 복원)
 
+Use one custom outline color for all procedural entity types
+== 모든 절차적 엔티티 유형에 하나의 사용자 지정 윤곽선 색상을 사용합니다
+
+Use one outline color
+== 윤곽선 색상 통일
+
 Use original style
 == 원본 스타일 사용
 
@@ -18341,6 +18410,9 @@ Windowed borderless
 
 Windowed fullscreen
 == 창 전체화면
+
+Winter theme
+== 겨울
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == 자유 이동을 켜면 미리보기에서 이름표 요소를 여러 개 선택해 함께 끌 수 있습니다.

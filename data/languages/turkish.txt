@@ -645,9 +645,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Kural listesinde kural ekleyin, yanıt içeriğine cevabı yazın, sonra tetikleme sınırları altında anahtar sözcük yanıtını etkinleştir seçeneğini açıp otomatik yanıt bekleme süresini ayarlayın.
 
-Add static ice crystals along freeze tile edges
-== Donma karolarının kenarlarına sabit buz kristalleri ekler
-
 Add team clan:
 == Takım klanı ekle:
 
@@ -984,12 +981,6 @@ Angle:
 Angular gradient
 == Açısal gradyan
 
-Animate a subtle heat shimmer along unfreeze tile edges
-== Çözülme karolarının kenarlarında hafif bir ısı titreşimi oluşturur
-
-Animate a subtle rainbow along death tile edges
-== Ölüm karolarının kenarlarında hafif bir gökkuşağı animasyonu gösterir
-
 Animated title style id
 == Animasyonlu unvan stili kimliği
 
@@ -1076,6 +1067,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == İsim etiketleri veya kanca gibi seçili öğelere hareketli gökkuşağı rengi uygular.
+
+Applies the current season's theme in its daytime version
+== Geçerli mevsimin temasını gündüz sürümünde uygular
 
 Apply
 == Uygula
@@ -1545,6 +1539,9 @@ Automatically take game over screenshot
 Automatically take statboard screenshot
 == İstatistik tablosunun otomatik ekran görüntüsünü al
 
+Autumn theme
+== Sonbahar
+
 Available practice commands: 
 == Kullanılabilir alıştırma komutları: 
 
@@ -2001,6 +1998,9 @@ Build the status text shown above Tees
 Built-in
 == Dahili
 
+Bundled theme
+== İstemciyle gelen tema
+
 Button browser
 == Düğme tarayıcısı
 
@@ -2219,6 +2219,9 @@ Change map
 
 Change ready state (0.7 only)
 == Hazır durumunu değiştir (yalnızca 0.7)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== Varlık stilini, renkleri veya dış çizgi ayarlarını değiştirip bu karttaki duvar ve karo örneklerini karşılaştırın.
 
 Change the skip duration
 == Atlama süresini değiştir
@@ -2855,6 +2858,12 @@ Common filters
 
 Common key bindings
 == Yaygın tuş bağlamaları
+
+Common outline color
+== Ortak dış çizgi rengi
+
+Common procedural entity outline color
+== Prosedürel varlıklar için ortak dış çizgi rengi
 
 Communities
 == Topluluklar
@@ -4464,9 +4473,6 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == Tee'lerin etrafına takım renklerinde parlama çiz
 
-Draw a soft highlight along procedural entity boundaries
-== Prosedürel varlık sınırları boyunca yumuşak bir vurgu çizer
-
 Draw lines showing screen/clickbox center
 == Ekran/tıklama kutusu merkezini gösteren çizgiler çiz
 
@@ -5519,6 +5525,12 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 
 Entity layer opacity
 == Varlık katmanı opaklığı
+
+Entity layer preview
+== Varlık katmanı önizlemesi
+
+Entity layer preview background color
+== Varlık katmanı önizleme arka plan rengi
 
 Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 == Varlık katmanı stili: 0=varlık görünümünü izle, 1= düz renk, 2=emaye
@@ -6849,8 +6861,8 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == Kalp
 
-Heat shimmer on unfreeze edges
-== Çözülme kenarlarında ısı titreşimi
+Heavens theme
+== Gökyüzü
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Yoğun parlama dolgu hızını tüketir; büyük çatışmalarda kare süresi artarsa kapatın.
@@ -7289,9 +7301,6 @@ I am away from the game window
 
 I muted you
 == Seni sessize aldım
-
-Ice crystals on freeze edges
-== Donma kenarlarında buz kristalleri
 
 Icon and number
 == Simge ve sayı
@@ -7877,6 +7886,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == Zıplama İpucu Dikey Konumu (Ekran Yüksekliğinin Yüzdesi)
+
+Jungle theme
+== Orman
 
 k = Resend loss
 == k = Yeniden gönderme kaybı
@@ -9648,6 +9660,9 @@ Newest first
 News
 == Haberler
 
+Newyear theme
+== Yeni Yıl
+
 Next
 == Sonraki
 
@@ -9824,6 +9839,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == Eşleşen ayar bulunamadı, görmek için /settings yazın
+
+No menu background image
+== Menü arka plan görselini gösterme
 
 No noise reduction
 == Gürültü azaltma yok
@@ -10224,6 +10242,9 @@ Open package folder
 Open pie menu
 == Pasta menüsünü aç
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == Yeniden adlandırma iletişim kutusunu aç
 
@@ -10232,9 +10253,6 @@ Open settings
 
 Open spectator mode selector
 == İzleyici modu seçiciyi aç
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Kartı açın ve yalnızca istediğiniz öğeleri etkinleştirin; her seçenek ne çizdiğini açıklar.
@@ -10721,6 +10739,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == Müzik uygulamanla eşleşen kaynağı seç ve çalmaya devam et; sözler otomatik olarak takip eder.
+
+Picks a random theme
+== Her seferinde rastgele bir tema seçer
 
 Pickups
 == Toplanabilir öğeler
@@ -11397,6 +11418,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == Oyuncu isim plakasını önizle
 
+Preview procedural walls and entity tiles with the current appearance settings
+== Geçerli görünüm ayarlarıyla prosedürel duvarları ve varlık karolarını önizler
+
 Preview selected file
 == Seçili dosyayı önizle
 
@@ -11432,6 +11456,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == Geçerli ayarlarınla oluşturulan durum çubuğu çıktısının önizlemesini gösterir.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== Geçerli varlık görünümünü duvarlarda ve oyun karolarında önizler.
 
 Previous
 == Önceki
@@ -11472,11 +11499,20 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Donma sohbet mesajı gönderme olasılığı (0-100%)
 
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== Ölüm bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural death tile color
 == Ölüm karosu prosedürel rengi
 
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== Derin donma bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural deep freeze tile color
 == Derin dondurma karosunun prosedürel rengi
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Derin çözülme bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
 
 Procedural deep unfreeze tile color
 == Derin çözülme karosunun prosedürel rengi
@@ -11484,17 +11520,35 @@ Procedural deep unfreeze tile color
 Procedural fill
 == Prosedürel dolgu
 
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== Bitiş bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural finish tile color
 == Bitiş karosunun prosedürel rengi
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== Donma bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
 
 Procedural freeze fill color
 == Donma bölgelerinin prosedürel dolgu rengi
 
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== Kancalanabilir duvarlar için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural hookable wall fill color
 == Prosedürel kancalanabilir duvar dolgu rengi
 
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== Başlangıç bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural start tile color
 == Başlangıç karosunun prosedürel rengi
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== Işınlanma girişleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== Işınlanma çıkışları için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
 
 Procedural teleporter exit fill color
 == Işınlayıcı çıkışının prosedürel dolgu rengi
@@ -11502,8 +11556,14 @@ Procedural teleporter exit fill color
 Procedural teleporter fill color
 == Işınlayıcının prosedürel dolgu rengi
 
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Çözülme bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
 Procedural unfreeze tile color
 == Çözülme karosunun prosedürel rengi
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== Kancalanamaz duvarlar için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
 
 Procedural unhookable wall fill color
 == Prosedürel kancalanamaz duvar dolgu rengi
@@ -11813,9 +11873,6 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Gökkuşağı modu (1=Gökkuşağı, 2=Nabız, 3=Koyu, 4=Rastgele)
-
-Rainbow on death edges
-== Ölüm kenarlarında gökkuşağı
 
 Rainbow others
 == Gökkuşağını herkese göster!
@@ -14397,9 +14454,6 @@ Show pause/play indicator when changing
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == Bekleyen çökme raporlarını başlangıçta pencerede göster (0 = raporu diskte tut ve günlüğe yaz)
 
-Show pending crash reports on startup
-== Başlangıçta bekleyen çökme raporlarını göster
-
 Show per-character title waves locally
 == Unvan harflerini kendi ekranımda dalgalandır
 
@@ -15735,6 +15789,9 @@ Switch weapon when out of ammo
 Switched to
 == Değiştirildi
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== Günün saatine göre mevsim temasının gündüz/gece sürümleri arasında geçiş yapar
+
 Switching
 == Değiştiriliyor
 
@@ -16209,6 +16266,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 The extra menu with the given number is activated.
 == Belirtilen numaraya sahip ekstra menü etkinleştirilir.
 
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== Doku stili yüklenmiş varlık dokularını kullanır; prosedürel stiller geçerli dolgu ve dış çizgi ayarlarını gösterir.
+
 The force pause timer is now over, you can exit with /spec
 == Zorunlu duraklatma süresi doldu, /spec ile çıkabilirsiniz
 
@@ -16487,6 +16547,9 @@ Tile outlines
 
 Tile watermark
 == Filigranı döşe
+
+Tiles
+== Döşemeler
 
 Time
 == Süre
@@ -17628,6 +17691,12 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 == Eski gökkuşağı takım renklerini kullan (eski davranışı geri getirir)
 
+Use one custom outline color for all procedural entity types
+== Tüm prosedürel varlık türleri için tek bir özel dış çizgi rengi kullanır
+
+Use one outline color
+== Tek tip dış çizgi rengi
+
 Use original style
 == Orijinal stili kullan
 
@@ -18341,6 +18410,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Pencereli tam ekran
+
+Winter theme
+== Kış
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == Serbest taşıma açıkken önizlemede birden fazla isim etiketi öğesini seçip birlikte sürükleyebilirsiniz.

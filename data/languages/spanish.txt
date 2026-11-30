@@ -645,9 +645,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Añade reglas en lista de reglas, escribe la respuesta en contenido de la respuesta y, en límites de activación, activa la respuesta por palabra clave y ajusta el enfriamiento de la respuesta automática.
 
-Add static ice crystals along freeze tile edges
-== Añade cristales de hielo estáticos en los bordes de las casillas de congelación
-
 Add team clan:
 == Añadir clan amigo:
 
@@ -984,12 +981,6 @@ Angle:
 Angular gradient
 == Degradado angular
 
-Animate a subtle heat shimmer along unfreeze tile edges
-== Anima un sutil temblor térmico en los bordes de las casillas de descongelación
-
-Animate a subtle rainbow along death tile edges
-== Anima un sutil arcoíris en los bordes de las casillas mortales
-
 Animated title style id
 == ID del estilo de título animado
 
@@ -1076,6 +1067,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == Aplica un color arcoíris animado a los elementos elegidos, como los nombres o el gancho.
+
+Applies the current season's theme in its daytime version
+== Aplica el tema de la estación actual en su versión diurna
 
 Apply
 == Aplicar
@@ -1545,6 +1539,9 @@ Automatically take game over screenshot
 Automatically take statboard screenshot
 == Tomar captura de pantalla de la tabla de estadísticas automáticamente
 
+Autumn theme
+== Otoño
+
 Available practice commands: 
 == Comandos de práctica disponibles: 
 
@@ -2001,6 +1998,9 @@ Build the status text shown above Tees
 Built-in
 == Integrado
 
+Bundled theme
+== Tema incluido
+
 Button browser
 == Navegador de botones
 
@@ -2219,6 +2219,9 @@ Change map
 
 Change ready state (0.7 only)
 == Cambiar estado de preparado (solo 0.7)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== Cambia el estilo, los colores o los contornos y compara las muestras de paredes y casillas.
 
 Change the skip duration
 == Cambiar la duración del salto
@@ -2855,6 +2858,12 @@ Common filters
 
 Common key bindings
 == Atajos de teclado comunes
+
+Common outline color
+== Color común del contorno
+
+Common procedural entity outline color
+== Color común del contorno de entidades procedurales
 
 Communities
 == Comunidades
@@ -4464,9 +4473,6 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == Dibujar un resplandor alrededor de los tees con el color de su equipo
 
-Draw a soft highlight along procedural entity boundaries
-== Dibuja un brillo suave en los límites de las entidades procedurales
-
 Draw lines showing screen/clickbox center
 == Dibujar líneas mostrando el centro de pantalla/zona de clic
 
@@ -5519,6 +5525,12 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 
 Entity layer opacity
 == Opacidad de la capa de entidades
+
+Entity layer preview
+== Vista previa de la capa de entidades
+
+Entity layer preview background color
+== Color de fondo de la vista previa de la capa de entidades
 
 Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 == Estilo de entidad: 0=seguir la skin, 1=color sólido, 2=esmalte
@@ -6849,8 +6861,8 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == Corazón
 
-Heat shimmer on unfreeze edges
-== Temblor térmico en bordes de descongelación
+Heavens theme
+== Cielo
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Un brillo intenso consume tasa de relleno; desactívalo si el tiempo de fotograma sube en peleas grandes.
@@ -7289,9 +7301,6 @@ I am away from the game window
 
 I muted you
 == Te silencié
-
-Ice crystals on freeze edges
-== Cristales de hielo en bordes de congelación
 
 Icon and number
 == Icono y número
@@ -7877,6 +7886,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == Posición vertical del aviso de salto (porcentaje de la altura de la pantalla)
+
+Jungle theme
+== Jungla
 
 k = Resend loss
 == k = Pérdida de reenvío
@@ -9648,6 +9660,9 @@ Newest first
 News
 == Noticias
 
+Newyear theme
+== Año Nuevo
+
 Next
 == Siguiente
 
@@ -9824,6 +9839,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == No se han encontrado ajustes coincidentes, escribe /settings para verlos
+
+No menu background image
+== No mostrar imagen de fondo del menú
 
 No noise reduction
 == Sin reducción de ruido
@@ -10224,6 +10242,9 @@ Open package folder
 Open pie menu
 == Abrir menú circular
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == Abrir diálogo de renombrar
 
@@ -10232,9 +10253,6 @@ Open settings
 
 Open spectator mode selector
 == Abrir selector de modo espectador
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Abre la tarjeta y activa solo los elementos que quieras; cada opción explica qué dibuja.
@@ -10721,6 +10739,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == Elige la fuente que corresponda a tu app de música y deja que suene; la letra se sincroniza sola.
+
+Picks a random theme
+== Elige un tema aleatorio
 
 Pickups
 == Objetos recogibles
@@ -11397,6 +11418,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == Vista previa de la placa de nombre del jugador
 
+Preview procedural walls and entity tiles with the current appearance settings
+== Previsualiza paredes procedurales y casillas de entidad con los ajustes de apariencia actuales
+
 Preview selected file
 == Previsualizar archivo seleccionado
 
@@ -11432,6 +11456,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == Muestra una vista previa de la barra de estado con tu configuración actual.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== Previsualiza la apariencia actual de las entidades en paredes y casillas.
 
 Previous
 == Anterior
@@ -11472,11 +11499,20 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Probabilidad de enviar mensaje de chat al congelarse (0-100%)
 
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de muerte: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural death tile color
 == Color procedural de casilla mortal
 
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de congelación profunda: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural deep freeze tile color
 == Color procedural de casilla de congelación profunda
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de descongelación profunda: 0=desactivado, 1=brillo, 2=pulso
 
 Procedural deep unfreeze tile color
 == Color procedural de casilla de descongelación profunda
@@ -11484,17 +11520,35 @@ Procedural deep unfreeze tile color
 Procedural fill
 == Relleno procedural
 
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de meta: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural finish tile color
 == Color procedural de casilla de meta
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de congelación: 0=desactivado, 1=brillo, 2=pulso
 
 Procedural freeze fill color
 == Color de relleno procedural de zonas congeladas
 
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para muros enganchables: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural hookable wall fill color
 == Color del relleno procedural de muros enganchables
 
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de inicio: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural start tile color
 == Color procedural de casilla de inicio
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para entradas de teletransportador: 0=desactivado, 1=brillo, 2=pulso
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para salidas de teletransportador: 0=desactivado, 1=brillo, 2=pulso
 
 Procedural teleporter exit fill color
 == Color de relleno procedural de salida del teletransportador
@@ -11502,8 +11556,14 @@ Procedural teleporter exit fill color
 Procedural teleporter fill color
 == Color de relleno procedural del teletransportador
 
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para zonas de descongelación: 0=desactivado, 1=brillo, 2=pulso
+
 Procedural unfreeze tile color
 == Color procedural de casilla de descongelación
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== Efecto de borde procedural para muros no enganchables: 0=desactivado, 1=brillo, 2=pulso
 
 Procedural unhookable wall fill color
 == Color del relleno procedural de muros no enganchables
@@ -11813,9 +11873,6 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Modo arcoíris (1=Arcoíris, 2=Pulso, 3=Oscuro, 4=Aleatorio)
-
-Rainbow on death edges
-== Arcoíris en bordes mortales
 
 Rainbow others
 == Arcoíris para todos
@@ -14397,9 +14454,6 @@ Show pause/play indicator when changing
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == Mostrar en una ventana los informes de bloqueo pendientes al iniciar (0 = solo conservar el informe y anotarlo en el registro)
 
-Show pending crash reports on startup
-== Mostrar los informes de fallos pendientes al iniciar
-
 Show per-character title waves locally
 == Mostrar la onda de los títulos solo en mi pantalla
 
@@ -15735,6 +15789,9 @@ Switch weapon when out of ammo
 Switched to
 == Cambiado a
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== Cambia entre la versión diurna y nocturna del tema estacional según la hora
+
 Switching
 == Cambiando
 
@@ -16209,6 +16266,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 The extra menu with the given number is activated.
 == El menú extra con el número dado está activado.
 
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== El estilo de textura usa las texturas de entidad cargadas; los estilos procedurales muestran el relleno y los contornos actuales.
+
 The force pause timer is now over, you can exit with /spec
 == El temporizador de pausa forzada ha terminado, puedes salir con /spec
 
@@ -16487,6 +16547,9 @@ Tile outlines
 
 Tile watermark
 == Repetir marca de agua
+
+Tiles
+== Baldosas
 
 Time
 == Tiempo
@@ -17628,6 +17691,12 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 == Usar colores de equipo arcoíris antiguos (restaura el comportamiento antiguo)
 
+Use one custom outline color for all procedural entity types
+== Usa un único color de contorno personalizado para todos los tipos de entidad procedural
+
+Use one outline color
+== Unificar color del contorno
+
 Use original style
 == Usar estilo original
 
@@ -18341,6 +18410,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Pantalla completa en ventana
+
+Winter theme
+== Invierno
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == Con el movimiento libre activado, puedes seleccionar varios elementos de la placa de nombre en la vista previa y arrastrarlos juntos.

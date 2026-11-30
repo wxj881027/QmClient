@@ -59,6 +59,10 @@ namespace
 		{Localizable("Enhanced"), nullptr, "强化"},
 		{Localizable("Rounded outer corners"), nullptr, "圆角"},
 		{Localizable("Custom outline colors"), nullptr, "自定义边框颜色"},
+		{Localizable("Use one outline color"), "qm_entity_unified_outline_color", "统一边框颜色"},
+		{Localizable("Common outline color"), "qm_entity_outline_color", "公共边框颜色"},
+		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送"},
+		{Localizable("Background color"), "qm_entity_preview_background_color", "预览背景颜色"},
 		{Localizable("Width"), "qm_entity_surface_outline_width", "边框粗细 描边宽度"},
 		{Localizable("Wall fill opacity"), nullptr, "墙体填充不透明度"},
 		{Localizable("Hookable wall fill color"), nullptr, "可钩墙体填充颜色"},
@@ -68,10 +72,17 @@ namespace
 		{nullptr, "qm_entity_render_style", nullptr},
 		{nullptr, "qm_entity_motion_level", nullptr},
 		{nullptr, "qm_entity_custom_outline_colors", nullptr},
-		{Localizable("Entity edge glow"), "qm_entity_edge_glow", "实体边缘光晕"},
-		{Localizable("Rainbow on death edges"), "qm_entity_edge_rainbow", "死亡区域彩虹边缘"},
-		{Localizable("Ice crystals on freeze edges"), "qm_entity_edge_frost", "冻结区域冰晶边缘"},
-		{Localizable("Heat shimmer on unfreeze edges"), "qm_entity_edge_heat", "解冻区域热浪边缘"},
+		{Localizable("Pulse"), "qm_entity_effect_wall_solid", "可钩墙体边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_wall_nohook", "不可钩墙体边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_death", "自杀区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_freeze", "冻结区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_deep_freeze", "深冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_unfreeze", "解冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_deep_unfreeze", "深解冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_start", "起点边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_finish", "终点边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_tele_in", "传送入口边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_tele_out", "传送出口边框光晕 呼吸脉冲"},
 		{nullptr, "qm_entity_tele_color", nullptr},
 		{Localizable("Teleporter entrance"), nullptr, "传送入口"},
 		{Localizable("Teleporter exit"), "qm_entity_tele_exit_color", "传送出口"},
@@ -84,6 +95,16 @@ namespace
 		{nullptr, "cl_text_entities_size", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:appearance-entity-render", deck_appearance_entity_render);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_entity_preview[] = {
+		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送"},
+		{Localizable("Background color"), "qm_entity_preview_background_color", "预览背景颜色"},
+		{nullptr, "qm_entity_preview_background_color", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:appearance-entity-preview", deck_appearance_entity_preview);
 }
 
 namespace

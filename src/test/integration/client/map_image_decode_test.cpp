@@ -40,6 +40,39 @@ TEST(MapImageDecode, CompressedPixelsOutliveTheSourceMap)
 	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, aPixels.data(), aPixels.size()), 0);
 }
 
+TEST(MapImageDecode, MaxDimensionScalesEmbeddedImageInWorker)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	std::array<unsigned char, 8 * 4 * 4> aPixels{};
+	for(size_t i = 0; i < aPixels.size(); i += 4)
+	{
+		aPixels[i] = (unsigned char)i;
+		aPixels[i + 3] = 255;
+	}
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "scaled.map"));
+	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
+	Writer.Finish();
+
+	CMapImageDecodeJob Job(nullptr, "map image", false);
+	CDataFileReader Reader;
+	ASSERT_TRUE(Reader.Open(pStorage.get(), "scaled.map", IStorage::TYPE_SAVE));
+	Job.m_UncompressedSize = Reader.GetDataSize(Index);
+	ASSERT_TRUE(Reader.ReadCompressedData(Index, Job.m_vCompressed));
+	Reader.Close();
+	Job.m_Image.m_Width = 8;
+	Job.m_Image.m_Height = 4;
+	Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Job.m_MaxDimension = 4;
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(Job.m_Image.m_Width, 4);
+	EXPECT_EQ(Job.m_Image.m_Height, 2);
+	EXPECT_EQ(Job.m_Image.DataSize(), 4 * 2 * 4);
+}
+
 TEST(MapImageDecode, ProcessedMapBlocksUseTheMapReader)
 {
 	CTestInfo Info;

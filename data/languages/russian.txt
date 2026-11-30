@@ -645,9 +645,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Добавьте правила в список правил, заполните текст ответа, затем в ограничениях срабатывания включите автоответ по ключевым словам и задайте задержку автоответа.
 
-Add static ice crystals along freeze tile edges
-== Добавлять неподвижные кристаллы льда по краям замороженных тайлов
-
 Add team clan:
 == Добавить дружественный клан:
 
@@ -984,12 +981,6 @@ Angle:
 Angular gradient
 == Угловой градиент
 
-Animate a subtle heat shimmer along unfreeze tile edges
-== Добавлять лёгкое мерцание жара по краям размораживающих тайлов
-
-Animate a subtle rainbow along death tile edges
-== Добавлять лёгкую радужную анимацию по краям смертельных тайлов
-
 Animated title style id
 == Идентификатор анимированного стиля титула
 
@@ -1076,6 +1067,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == Применяет анимированный радужный цвет к выбранным элементам, например к никам или хуку.
+
+Applies the current season's theme in its daytime version
+== Применяет тему текущего сезона в дневном варианте
 
 Apply
 == Применить
@@ -1545,6 +1539,9 @@ Automatically take game over screenshot
 Automatically take statboard screenshot
 == Автоматически делать скриншот статистики
 
+Autumn theme
+== Осень
+
 Available practice commands: 
 == Доступные команды тренировки: 
 
@@ -2001,6 +1998,9 @@ Build the status text shown above Tees
 Built-in
 == Встроенный
 
+Bundled theme
+== Встроенная тема
+
 Button browser
 == Браузер кнопок
 
@@ -2219,6 +2219,9 @@ Change map
 
 Change ready state (0.7 only)
 == Изменить состояние готовности (только 0.7)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== Измените стиль сущностей, цвета или контуры, затем сравните образцы стен и тайлов в этой карточке.
 
 Change the skip duration
 == Изменить длительность пропуска
@@ -2855,6 +2858,12 @@ Common filters
 
 Common key bindings
 == Распространённые привязки клавиш
+
+Common outline color
+== Общий цвет контура
+
+Common procedural entity outline color
+== Общий цвет контура процедурных сущностей
 
 Communities
 == Сообщества
@@ -4464,9 +4473,6 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == Рисовать свечение вокруг ти по цвету команды
 
-Draw a soft highlight along procedural entity boundaries
-== Рисовать мягкое свечение вдоль границ процедурных сущностей
-
 Draw lines showing screen/clickbox center
 == Рисовать линии, показывающие центр экрана/кликбокса
 
@@ -5519,6 +5525,12 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 
 Entity layer opacity
 == Непрозрачность слоя сущностей
+
+Entity layer preview
+== Предпросмотр слоя сущностей
+
+Entity layer preview background color
+== Цвет фона предпросмотра слоя сущностей
 
 Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 == Стиль слоя сущностей: 0=как в скине, 1=сплошной цвет, 2=эмаль
@@ -6849,8 +6861,8 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == Сердце
 
-Heat shimmer on unfreeze edges
-== Мерцание жара на краях размораживания
+Heavens theme
+== Небеса
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Сильное свечение нагружает заливку; отключите его, если в массовых боях растёт время кадра.
@@ -7289,9 +7301,6 @@ I am away from the game window
 
 I muted you
 == Я тебя замьютил
-
-Ice crystals on freeze edges
-== Кристаллы льда на краях заморозки
 
 Icon and number
 == Значок и число
@@ -7877,6 +7886,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == Вертикальное положение подсказки о прыжке (в процентах от высоты экрана)
+
+Jungle theme
+== Джунгли
 
 k = Resend loss
 == k = Потери при повторной отправке
@@ -9648,6 +9660,9 @@ Newest first
 News
 == Новости
 
+Newyear theme
+== Новый год
+
 Next
 == Следующий
 
@@ -9824,6 +9839,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == Подходящих настроек не найдено, введите /settings для просмотра
+
+No menu background image
+== Не показывать фоновое изображение меню
 
 No noise reduction
 == Без шумоподавления
@@ -10224,6 +10242,9 @@ Open package folder
 Open pie menu
 == Открыть круговое меню
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == Открыть диалог переименования
 
@@ -10232,9 +10253,6 @@ Open settings
 
 Open spectator mode selector
 == Открыть выбор режима наблюдателя
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Откройте карточку и включите только нужные элементы; каждая опция поясняет, что она рисует.
@@ -10721,6 +10739,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == Выберите источник, соответствующий вашему музыкальному приложению, и просто включите музыку — текст подтянется сам.
+
+Picks a random theme
+== Выбирает случайную тему
 
 Pickups
 == Подбираемые предметы
@@ -11397,6 +11418,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == Предпросмотр таблички игрока
 
+Preview procedural walls and entity tiles with the current appearance settings
+== Предпросмотр процедурных стен и тайлов сущностей с текущими настройками внешнего вида
+
 Preview selected file
 == Предпросмотр выбранного файла
 
@@ -11432,6 +11456,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == Показывает, как выглядит строка состояния при текущих настройках.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== Предпросмотр текущего оформления сущностей на стенах и игровых тайлах.
 
 Previous
 == Предыдущий
@@ -11472,11 +11499,20 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Вероятность отправки сообщения о заморозке в чат (0-100%)
 
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы зоны смерти: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural death tile color
 == Цвет процедурного тайла смерти
 
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы зоны глубокой заморозки: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural deep freeze tile color
 == Цвет процедурного тайла глубокого замораживания
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы зоны глубокой разморозки: 0=выкл., 1=свечение, 2=пульсация
 
 Procedural deep unfreeze tile color
 == Цвет процедурного тайла глубокого размораживания
@@ -11484,17 +11520,35 @@ Procedural deep unfreeze tile color
 Procedural fill
 == Процедурная заливка
 
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы финиша: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural finish tile color
 == Цвет процедурного тайла финиша
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы зоны заморозки: 0=выкл., 1=свечение, 2=пульсация
 
 Procedural freeze fill color
 == Цвет процедурной заливки области заморозки
 
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы крюкаемой стены: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural hookable wall fill color
 == Цвет процедурной заливки стен с крюком
 
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы старта: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural start tile color
 == Цвет процедурного тайла старта
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы входа телепорта: 0=выкл., 1=свечение, 2=пульсация
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы выхода телепорта: 0=выкл., 1=свечение, 2=пульсация
 
 Procedural teleporter exit fill color
 == Цвет процедурной заливки выхода телепортера
@@ -11502,8 +11556,14 @@ Procedural teleporter exit fill color
 Procedural teleporter fill color
 == Цвет процедурной заливки телепортера
 
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы зоны разморозки: 0=выкл., 1=свечение, 2=пульсация
+
 Procedural unfreeze tile color
 == Цвет процедурного тайла размораживания
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== Процедурный эффект границы некрюкаемой стены: 0=выкл., 1=свечение, 2=пульсация
 
 Procedural unhookable wall fill color
 == Цвет процедурной заливки стен без крюка
@@ -11813,9 +11873,6 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Радужный режим (1=Радуга, 2=Пульс, 3=Тёмный, 4=Случайный)
-
-Rainbow on death edges
-== Радужный эффект на краях смерти
 
 Rainbow others
 == Радуга для всех!
@@ -14397,9 +14454,6 @@ Show pause/play indicator when changing
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == Показывать ожидающие отчёты о сбоях в окне при запуске (0 = только сохранять отчёт и писать строку в журнал)
 
-Show pending crash reports on startup
-== Показывать неотправленные отчёты о сбоях при запуске
-
 Show per-character title waves locally
 == Показывать волнообразное движение букв титула у себя
 
@@ -15735,6 +15789,9 @@ Switch weapon when out of ammo
 Switched to
 == Переключено на
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== Переключает дневную и ночную версии сезонной темы по времени суток
+
 Switching
 == Переключение
 
@@ -16209,6 +16266,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 The extra menu with the given number is activated.
 == Дополнительное меню с указанным номером активировано.
 
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== Стиль с текстурами использует уже загруженные текстуры сущностей; процедурные стили показывают текущие заливку и контуры.
+
 The force pause timer is now over, you can exit with /spec
 == Время принудительной паузы истекло, вы можете выйти с помощью /spec
 
@@ -16487,6 +16547,9 @@ Tile outlines
 
 Tile watermark
 == Повторять водяной знак
+
+Tiles
+== Тайлы
 
 Time
 == Время
@@ -17628,6 +17691,12 @@ Use old chat style
 Use old rainbow team colors (restores old behavior)
 == Использовать старые радужные цвета команды (восстанавливает старое поведение)
 
+Use one custom outline color for all procedural entity types
+== Использовать один пользовательский цвет контура для всех типов процедурных сущностей
+
+Use one outline color
+== Единый цвет контура
+
 Use original style
 == Использовать оригинальный стиль
 
@@ -18341,6 +18410,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Оконный полноэкранный
+
+Winter theme
+== Зима
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == При включённом свободном перемещении можно выбрать несколько элементов таблички имени в предпросмотре и перетащить их вместе.

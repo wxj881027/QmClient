@@ -24,9 +24,9 @@ namespace
 	};
 }
 
-TEST_F(QmThemeSelection, ParentheticalBuiltinsKeepTheirFullGlyphsInsideCardHintScope)
+TEST_F(QmThemeSelection, BuiltinLabelsKeepTheirFullGlyphsInsideCardHintScope)
 {
-	for(const char *pName : {"", "auto", "rand"})
+	for(const char *pName : {"", "auto", "auto_day", "rand"})
 	{
 		const std::string Name = ThemeDisplayName(pName);
 		m_Ui.SetCardLabelHintsEnabled(false);
@@ -58,7 +58,7 @@ TEST_F(QmThemeSelection, EmptyRowsDoNotSubmitUnboundedText)
 	auto *pGraphics = static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 	pGraphics->ResetCounters();
 	DrawThemeSelectionLabel(&m_Ui, {0, 0, 0, 30}, "(none)", 14.0f);
-	DrawThemeSelectionLabel(&m_Ui, {0, 0, 100, 0}, "(seasons)", 14.0f);
+	DrawThemeSelectionLabel(&m_Ui, {0, 0, 100, 0}, "Seasons", 14.0f);
 	EXPECT_EQ(pGraphics->m_Quads, 0u);
 }
 

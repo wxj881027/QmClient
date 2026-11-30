@@ -372,6 +372,8 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
 		}
 
 		const int LoadFlag = (((aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0) ? TextureLoadFlag : 0) | (((aTextureUsedByTileOrQuadLayerFlag[i] & 2) != 0) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
+		// 只有 quad 背景可以做等比缩放；tile 图集的 UV 依赖原始像素尺寸。
+		const int MaxTextureDimension = (aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0 ? 0 : m_MaxTextureDimension;
 		const auto ImageItem = MapRenderItems::ReadImage(*pMap, Start + i);
 		if(!ImageItem)
 		{
@@ -424,7 +426,9 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
 			if(Live)
 			{
 				Decode = TryStartMapImageDecode([&] {
-					return std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace);
+					auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace);
+					pJob->m_MaxDimension = MaxTextureDimension;
+					return pJob;
 				},
 					SubmitDecode);
 			}
@@ -452,6 +456,7 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
 			{
 				Decode = TryStartMapImageDecode([&] {
 					auto pJob = std::make_shared<CMapImageDecodeJob>(nullptr, aTexName, Trace);
+					pJob->m_MaxDimension = MaxTextureDimension;
 					CPerfTimer ReadTimer(Trace);
 					if(pMap->ReadCompressedData(ImageItem->m_ImageData, pJob->m_vCompressed))
 					{

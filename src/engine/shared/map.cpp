@@ -17,8 +17,12 @@
 
 namespace
 {
-	constexpr int MAX_MAP_BLOCK_BYTES = 256 * 1024 * 1024;
-	constexpr int64_t MAX_MAP_DATA_BYTES = 1024LL * 1024 * 1024;
+	// 图片主题可能内嵌 4K/8K 甚至更大的背景图，单块上限不再按瓦片层收紧；
+	// 瓦片层仍受 MAX_MAP_TILE_BYTES 保护，避免压缩瓦片流展开成超大内存。
+	// 单块上限保持在 int 可表示范围内，datafile 的块长度字段是 int。
+	constexpr int MAX_MAP_BLOCK_BYTES = 1920 * 1024 * 1024;
+	constexpr int MAX_MAP_TILE_BYTES = 256 * 1024 * 1024;
+	constexpr int64_t MAX_MAP_DATA_BYTES = 3LL * 1024 * 1024 * 1024;
 
 	bool DataBlockFitsBudget(const CDataFileReader &DataFile, int Index)
 	{
@@ -26,6 +30,14 @@ namespace
 			return false;
 		return DataFile.GetDataSize(Index) <= MAX_MAP_BLOCK_BYTES &&
 		       DataFile.GetStoredDataSize(Index) <= MAX_MAP_BLOCK_BYTES;
+	}
+
+	bool DataBlockFitsTileBudget(const CDataFileReader &DataFile, int Index)
+	{
+		if(!DataFile.IsOpen() || Index < 0 || Index >= DataFile.NumData())
+			return false;
+		return DataFile.GetDataSize(Index) <= MAX_MAP_TILE_BYTES &&
+		       DataFile.GetStoredDataSize(Index) <= MAX_MAP_TILE_BYTES;
 	}
 }
 
@@ -253,7 +265,7 @@ try
 
 	// 立即加载并隐式校验 game 层 tile 数据，因为后续必然用到。
 	// 不预加载其他数据以避免过多内存占用。
-	if(!DataBlockFitsBudget(NewDataFile, pGameLayer->m_Data))
+	if(!DataBlockFitsTileBudget(NewDataFile, pGameLayer->m_Data))
 	{
 		log_error("map/load", "Game layer data exceeds the raw data budget.");
 		return false;
@@ -707,7 +719,7 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 	const bool RequiredData = LayerType == LAYERTYPE_GAME;
 	const int DataSize = NewDataFile.GetDataSize(DataIndex);
 	const int StoredDataSize = NewDataFile.GetStoredDataSize(DataIndex);
-	bool DataOversized = DataSize < 0 || StoredDataSize < 0 || DataSize > MAX_MAP_BLOCK_BYTES || StoredDataSize > MAX_MAP_BLOCK_BYTES;
+	bool DataOversized = DataSize < 0 || StoredDataSize < 0 || DataSize > MAX_MAP_TILE_BYTES || StoredDataSize > MAX_MAP_TILE_BYTES;
 	if(!DataOversized && DataSize > MAX_MAP_DATA_BYTES - MapDataBytes)
 		DataOversized = true;
 	if(DataOversized && RequiredData)
@@ -719,7 +731,7 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 		MapDataBytes += DataSize;
 
 	// datafile 用 int 存储数据块长度，先检查字节数再计算瓦片数量和大小。
-	constexpr size_t MAX_DATA_SIZE = MAX_MAP_BLOCK_BYTES;
+	constexpr size_t MAX_DATA_SIZE = MAX_MAP_TILE_BYTES;
 	const size_t Width = pLayerTilemap->m_Width;
 	const size_t Height = pLayerTilemap->m_Height;
 	if(Width > MAX_DATA_SIZE / TileSize / Height)

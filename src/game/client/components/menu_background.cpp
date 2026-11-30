@@ -28,6 +28,10 @@
 
 using namespace std::chrono_literals;
 
+// 菜单背景只需要覆盖窗口，超大嵌入图在 worker 内先降到该上限再上传，
+// 避免后端把 24000x16000 缩到 12000x8000 后仍以数百 MB 纹理参与每帧采样。
+constexpr int MENU_BACKGROUND_MAX_TEXTURE_DIMENSION = 4096;
+
 std::array<vec2, CMenuBackground::NUM_POS> GenerateMenuBackgroundPositions()
 {
 	std::array<vec2, CMenuBackground::NUM_POS> Positions;
@@ -80,9 +84,14 @@ CMenuBackground::CMenuBackground() :
 void CMenuBackground::InitializeLoadedMap()
 {
 	m_pLayers->Init(m_pMap, true);
+	m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
 	m_pImages->LoadBackground(m_pLayers, m_pMap);
 	CMapLayers::OnMapLoad();
+	ParseLoadedMapPositions();
+}
 
+void CMenuBackground::ParseLoadedMapPositions()
+{
 	CMapItemLayerTilemap *pTLayer = m_pLayers->GameLayer();
 	if(!pTLayer)
 		return;
@@ -106,6 +115,73 @@ void CMenuBackground::InitializeLoadedMap()
 			}
 			x += ((CTile *)pTiles)[y * pTLayer->m_Width + x].m_Skip;
 		}
+	}
+}
+
+void CMenuBackground::BeginLoadedMapAsync()
+{
+	m_pLayers->Init(m_pMap, true);
+	ParseLoadedMapPositions();
+	m_pImages->Unload();
+	m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
+	m_pImages->m_ImageLoad = m_pImages->LoadMapImages(m_pLayers, m_pMap, true);
+	m_MapImagesLoading = true;
+}
+
+void CMenuBackground::CancelMapLoad()
+{
+	if(m_pMapLoadJob)
+	{
+		m_pMapLoadJob->Abort();
+		m_pMapLoadJob.reset();
+	}
+	m_MapLoadPending = false;
+	m_MapImagesLoading = false;
+	if(m_pImages != nullptr)
+		m_pImages->CancelImageLoad();
+}
+
+bool CMenuBackground::TryLoadMenuMap(const char *pPath)
+{
+	if(pPath == nullptr || pPath[0] == '\0')
+		return false;
+
+	int64_t Size = 0;
+	if(IOHANDLE File = Storage()->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL))
+	{
+		Size = io_length(File);
+		io_close(File);
+	}
+
+	// 普通主题继续同步载入，保持启动首帧就有背景；
+	// 巨型地图改走 worker + 分帧图片解码，避免主线程整文件哈希和一次性解压。
+	constexpr int64_t SYNC_MAP_LIMIT = 64LL * 1024 * 1024;
+	if(Size <= SYNC_MAP_LIMIT)
+	{
+		if(!m_pMap->Load(pPath, IStorage::TYPE_ALL))
+			return false;
+		m_Loaded = true;
+		return true;
+	}
+
+	CancelMapLoad();
+	try
+	{
+		auto pJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), pPath);
+		if(!Engine()->TryAddJob(pJob))
+			return false;
+		m_pMapLoadJob = std::move(pJob);
+		m_MapLoadPending = true;
+		m_Loading = true;
+		return true;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	catch(const std::length_error &)
+	{
+		return false;
 	}
 }
 
@@ -140,14 +216,10 @@ void CMenuBackground::OnInit()
 	// 运行时切换主题仍走分帧（那时有 m_pPreviousBackground 顶着）。
 	if(m_Loading)
 	{
-		// 上限仅作保险，正常主题的图层数远小于此。
-		for(int Guard = 0; m_Loading && Guard < 4096; Guard++)
+		// 同步载入的小主题在同一帧完成；巨型地图的 worker 与图片解码
+		// 交给主循环继续推进，启动阶段不空转等待。
+		for(int Guard = 0; m_Loading && !m_MapLoadPending && !m_MapImagesLoading && Guard < 4096; Guard++)
 			AdvanceLoading();
-		if(m_Loading)
-		{
-			log_warn("menuthemes", "menu background layer initialization did not finish during init");
-			m_Loading = false;
-		}
 	}
 
 	m_Camera.m_ZoomSet = false;
@@ -156,6 +228,7 @@ void CMenuBackground::OnInit()
 
 void CMenuBackground::OnShutdown()
 {
+	CancelMapLoad();
 	RefreshThemes();
 	ReleasePreviousBackground();
 	CBackground::OnShutdown();
@@ -165,6 +238,70 @@ void CMenuBackground::AdvanceLoading()
 {
 	if(!m_Loading)
 		return;
+	if(m_MapLoadPending)
+	{
+		if(!m_pMapLoadJob)
+		{
+			m_MapLoadPending = false;
+			m_Loading = false;
+			return;
+		}
+		const IJob::EJobState State = m_pMapLoadJob->State();
+		if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
+			return;
+
+		auto pJob = std::move(m_pMapLoadJob);
+		m_MapLoadPending = false;
+		if(State != IJob::STATE_DONE || !pJob->Succeeded())
+		{
+			log_error("menuthemes", "failed to load menu theme '%s'", m_aMapName);
+			m_Loading = false;
+			return;
+		}
+		try
+		{
+			m_pOwnedBackgroundMap->Adopt(std::move(*pJob->Map()));
+			m_pMap = m_pBackgroundMap;
+			BeginLoadedMapAsync();
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
+			m_Loading = false;
+			return;
+		}
+		catch(const std::length_error &)
+		{
+			m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
+			m_Loading = false;
+			return;
+		}
+	}
+	if(m_MapImagesLoading)
+	{
+		try
+		{
+			if(!m_pImages->ImagesReady())
+				m_pImages->AdvanceImageLoad();
+			if(!m_pImages->ImagesReady())
+				return;
+			m_MapImagesLoading = false;
+			m_Loaded = true;
+			CMapLayers::OnMapLoad();
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
+			m_Loading = false;
+			return;
+		}
+		catch(const std::length_error &)
+		{
+			m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
+			m_Loading = false;
+			return;
+		}
+	}
 	// 非地图背景（图片/视频/加载失败）没有分帧工作，直接结束等待。
 	if(!m_Loaded || m_ImageBackground || m_VideoBackground || m_MapPreparation.Advance(static_cast<CMapLayers &>(*this)) || m_MapPreparation.HasFailed())
 		m_Loading = false;
@@ -189,6 +326,7 @@ bool CMenuBackground::PreserveCurrentBackground()
 			[this](auto &Candidate) {
 				Candidate.m_pRenderer->OnInterfacesInit(GameClient());
 				Candidate.m_pImages->OnInterfacesInit(GameClient());
+				Candidate.m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
 			});
 	}
 	catch(const std::bad_alloc &)
@@ -225,6 +363,7 @@ bool CMenuBackground::ReleasePreviousBackground()
 
 bool CMenuBackground::ReleaseCurrentMapResources()
 {
+	CancelMapLoad();
 	m_Loading = false;
 	if(!m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this)))
 		return false;
@@ -345,7 +484,12 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 	{
 		m_Loading = true;
 
-		if(str_comp(pMenuMap, "auto") == 0)
+		const int HourOfTheDay = time_houroftheday();
+		const bool IsDaytime = ThemeUsesDaytimeFile(pMenuMap, HourOfTheDay);
+		// Seasons 使用季节主题的白天版本；Seasons Day 按本地时间在白天/夜晚版本间切换。
+		const bool SeasonsFixedDay = str_comp(pMenuMap, "auto") == 0;
+		const bool SeasonsTimeOfDay = str_comp(pMenuMap, "auto_day") == 0;
+		if(SeasonsFixedDay || SeasonsTimeOfDay)
 		{
 			const ETimeSeason Season = time_season();
 			switch(Season)
@@ -386,24 +530,16 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 
 		char aBuf[IO_MAX_PATH_LENGTH];
 
-		const int HourOfTheDay = time_houroftheday();
-		const bool IsDaytime = HourOfTheDay >= 6 && HourOfTheDay < 18;
-		// 旧配置可按时段匹配地图，显式选择的完整文件名始终优先。
-		EThemeSelectionMatch BestMatch = EThemeSelectionMatch::NONE;
-		const char *pResolvedMenuMap = nullptr;
+		// 列表条目按基名保存，选中后解析到具体文件；旧配置里的完整文件名继续兼容。
 		for(const auto &Theme : m_vThemes)
 		{
-			const EThemeSelectionMatch Match = ResolveThemeSelectionMatch(Theme.m_Name.c_str(), pMenuMap, IsDaytime);
-			if(Match > BestMatch)
-			{
-				BestMatch = Match;
-				pResolvedMenuMap = Theme.m_Name.c_str();
-				if(Match == EThemeSelectionMatch::EXACT)
-					break;
-			}
+			if(!ThemeEntryMatchesSelection(Theme.m_Name.c_str(), Theme.m_AnyFile.c_str(), Theme.m_DayFile.c_str(), Theme.m_NightFile.c_str(), pMenuMap, Theme.m_SelectionName.c_str()))
+				continue;
+			const std::string &File = ResolveThemeEntryFile(Theme.m_AnyFile, Theme.m_DayFile, Theme.m_NightFile, IsDaytime);
+			if(!File.empty())
+				pMenuMap = File.c_str();
+			break;
 		}
-		if(pResolvedMenuMap != nullptr)
-			pMenuMap = pResolvedMenuMap;
 		const bool HasImageExtension = IsBackgroundImageExtension(pMenuMap);
 		const bool HasVideoExtension = IsBackgroundVideoExtension(pMenuMap);
 		const bool HasMapExtension = str_endswith_nocase(pMenuMap, ".map") != nullptr;
@@ -440,17 +576,11 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 
 		auto TryLoadTheme = [&](const char *pBasePath) -> bool {
 			std::string CandidatePath = BuildThemeCandidatePath(pBasePath, ".map");
-			if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_ALL) && m_pMap->Load(CandidatePath.c_str(), IStorage::TYPE_ALL))
-			{
-				m_Loaded = true;
+			if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_ALL) && TryLoadMenuMap(CandidatePath.c_str()))
 				return true;
-			}
 			char aFound[IO_MAX_PATH_LENGTH];
-			if(FindThemeFile(pBasePath, ".map", aFound, sizeof(aFound)) && m_pMap->Load(aFound, IStorage::TYPE_ALL))
-			{
-				m_Loaded = true;
+			if(FindThemeFile(pBasePath, ".map", aFound, sizeof(aFound)) && TryLoadMenuMap(aFound))
 				return true;
-			}
 			for(const char *pExtension : BACKGROUND_IMAGE_EXTENSIONS)
 			{
 				CandidatePath = BuildThemeCandidatePath(pBasePath, pExtension);
@@ -483,17 +613,11 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 			if(HasMapExtension)
 			{
-				if(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && m_pMap->Load(aBuf, IStorage::TYPE_ALL))
-				{
-					m_Loaded = true;
-				}
-				else
+				if(!(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && TryLoadMenuMap(aBuf)))
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound)) && m_pMap->Load(aFound, IStorage::TYPE_ALL))
-					{
-						m_Loaded = true;
-					}
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound)))
+						TryLoadMenuMap(aFound);
 				}
 			}
 			else if(HasImageExtension)
@@ -526,7 +650,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 					}
 				}
 			}
-			if(!m_Loaded)
+			if(!m_Loaded && !m_MapLoadPending)
 			{
 				str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
 				Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
@@ -538,20 +662,20 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 		{
 			pMenuMap = pMenuMapBase;
 
-			if(!m_Loaded && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
+			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_day" : "_night", sizeof(aBuf));
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded)
+			if(!m_Loaded && !m_MapLoadPending)
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
+			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_night" : "_day", sizeof(aBuf));
@@ -574,7 +698,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
 			}
 		}
-		if(!m_Loaded)
+		if(!m_Loaded && !m_MapLoadPending)
 		{
 			str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
 			Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
@@ -583,7 +707,8 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 		{
 			ReleasePreviousBackground();
 		}
-		m_Loading = m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed();
+		m_Loading = m_MapLoadPending ||
+			(m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed());
 	}
 	else
 	{
@@ -606,22 +731,21 @@ bool CMenuBackground::Render()
 	if(!InterfacesInitialized())
 		return false;
 
+	AdvanceLoading();
 	m_MapPreparation.RetryCleanup(static_cast<CMapLayers &>(*this));
 	if(m_PreviousRetiring)
 		ReleasePreviousBackground();
 	if(!m_Loaded && !CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring))
 		return false;
 
-	if(m_Loaded && RenderBackgroundTexture())
+	if(m_Loaded && !m_Loading && RenderBackgroundTexture())
 	{
 		if(!m_PreviousRetiring)
 			ReleasePreviousBackground();
 		return true;
 	}
 
-	const bool MapReady = m_Loaded && !m_MapPreparation.HasFailed() && m_MapPreparation.Advance(static_cast<CMapLayers &>(*this));
-	if(m_MapPreparation.HasFailed())
-		m_Loading = false;
+	const bool MapReady = m_Loaded && !m_Loading && !m_MapPreparation.HasFailed();
 
 	// 位置未选定且相机处于退化态时，下面的位置插值会变成不动点：
 	// 启动首帧 m_RotationCenter 与 m_Camera.m_Center 都是构造函数里的 (0,0)，

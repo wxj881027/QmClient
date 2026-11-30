@@ -510,6 +510,7 @@ TEST(QmCardRegistry, CoversCurrentSettingsDeckIds)
 		"deck:appearance-laser-enhanced",
 		"deck:appearance-laser-colors",
 		"deck:appearance-laser-preview",
+		"deck:appearance-entity-preview",
 		"deck:controls-mouse",
 		"deck:controls-controller",
 		"deck:controls-movement",
@@ -990,6 +991,7 @@ TEST(QmCardRegistry, AppearanceDeckDefaultsUseSubPagePlacements)
 		{"deck:appearance-laser-enhanced", "appearance-laser"},
 		{"deck:appearance-laser-colors", "appearance-laser"},
 		{"deck:appearance-laser-preview", "appearance-laser"},
+		{"deck:appearance-entity-preview", "appearance-entity"},
 	};
 	for(const SExpectedTab &Expected : aExpected)
 	{
