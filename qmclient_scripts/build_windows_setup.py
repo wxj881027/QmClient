@@ -58,10 +58,13 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	if native_build == output:
 		raise ValueError("native build and final output must be separate directories")
 	compiler = compiler or find_iscc()
+	# ARM64 包只允许装到 ARM64 系统：否则 x64 机器能装上一个跑不起来的客户端。
+	setup_arch = "arm64" if output_name.endswith("-arm64.exe") else "x64compatible"
 	engine_output = native_build / "engine"
 	engine_output.mkdir(parents=True, exist_ok=True)
 	result = subprocess.run([
 		compiler, f"/DSourceDir={source}", f"/DOutputDir={engine_output}", f"/DAppVersion={version}",
+		f"/DSetupArch={setup_arch}",
 		"/DSetupAppId={{" + identity + "}", str(INSTALLER_SCRIPT),
 	], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 	engine_log = native_build / "engine-compile.log"

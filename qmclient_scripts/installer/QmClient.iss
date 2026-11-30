@@ -13,6 +13,12 @@
   #define SetupAppId "{{2FA2A2F9-6225-480D-9B99-250032246A78}"
 #endif
 
+; 目标架构。x64 包用 x64compatible，ARM64 包必须用 arm64：
+; 否则用户把 ARM64 包装到 x64 机器上也能"安装成功"，启动即失败。
+#ifndef SetupArch
+  #define SetupArch "x64compatible"
+#endif
+
 [Setup]
 AppId={#SetupAppId}
 AppName=QmClient
@@ -22,8 +28,8 @@ UninstallDisplayName=QmClient
 DefaultDirName={localappdata}\Programs\QmClient
 DefaultGroupName=QmClient
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#SetupArch}
+ArchitecturesInstallIn64BitMode={#SetupArch}
 OutputDir={#OutputDir}
 OutputBaseFilename=QmClient-Setup
 Compression=lzma2/ultra64
