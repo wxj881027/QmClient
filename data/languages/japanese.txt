@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 読み込むと設定とバインドが置き換わり、その後クライアントが再起動します。先に今の設定を書き出しておきましょう。
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新の準備ができています。今すぐ終了するとインストールされ、完了後にクライアントが自動的に再起動します。
+
 And pick one randomly
 == ランダムに1つ選ぶ
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == 凍結解除時に自動で観戦解除
+
+Auto update on · turn it off in Settings
+== 自動更新オン · 設定でオフにできます
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 最小時間経過後のマップ変更時の自動投票（0=オフ、1=反対、2=賛成）
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == 判定時間
 
+Developer publishing
+== 開発者向け公開
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 下書きファイルが空です
+
+Draft: %d characters · saved as %s
+== 下書き: %d 文字 · ファイル %s
 
 Drag
 == ドラッグ
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == インセイン
+
+Install a downloaded update when the client exits
+== クライアント終了時にダウンロード済みの更新をインストールする
+
+Install downloaded updates when quitting
+== 終了時にダウンロード済みの更新をインストールする
 
 Installed
 == インストール済み
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == インポート待ち：フレンド %d 人、グループ %d 個。
 
+Ready to publish
+== 公開できます
+
 Really? Not even a little?
 == 本当に？少しも考えてくれないんですか？
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == リリースノート
-
-Release page
-== リリースページ
 
 Reload
 == 再読み込み
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == ウィンドウが非アクティブのときの 1 秒あたりの更新回数。0 = 無制限
+
+Updating in the background · turn it off in Settings
+== バックグラウンドで更新中 · 設定でオフにできます
 
 Updating preview…
 == プレビュー更新中…

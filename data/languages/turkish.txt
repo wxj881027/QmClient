@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == İçe aktarma ayarları ve bağlamaları değiştirip istemciyi yeniden başlatır; önce mevcut kurulumunu dışa aktar.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Güncelleme hazır. Şimdi çıkarsanız kurulur ve kurulum bitince istemci yeniden başlar.
+
 And pick one randomly
 == Ve rastgele birini seç
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == Çözülünce otomatik seyirciden çık
+
+Auto update on · turn it off in Settings
+== Otomatik güncelleme açık · Ayarlardan kapatılabilir
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Minimum süre sonunda harita değişikliğinde otomatik oyla (0=Kapalı, 1=Karşı, 2=Kabul)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == Algılama süresi
 
+Developer publishing
+== Geliştirici yayını
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Taslak dosyası boş
+
+Draft: %d characters · saved as %s
+== Taslak: %d karakter · dosya %s
 
 Drag
 == Sürükle
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == Çılgın
+
+Install a downloaded update when the client exits
+== İstemci kapanırken indirilen güncellemeyi kur
+
+Install downloaded updates when quitting
+== Çıkarken indirilen güncellemeleri kur
 
 Installed
 == Yüklü
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == İçe aktarmaya hazır: %d arkadaş, %d grup.
 
+Ready to publish
+== Yayına hazır
+
 Really? Not even a little?
 == Gerçekten mi? Hiç mi düşünmezsin?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == Sürüm notları
-
-Release page
-== Sürüm sayfası
 
 Reload
 == Yeniden yükle
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Pencere etkin değilken saniyedeki güncelleme sayısı; 0 = sınırsız
+
+Updating in the background · turn it off in Settings
+== Arka planda güncelleniyor · Ayarlardan kapatılabilir
 
 Updating preview…
 == Önizleme güncelleniyor…

@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 匯入前先匯出當前配置包備份；只想改一項時直接編輯對應檔案，不要用整包匯入覆蓋。
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新已就緒。現在退出將直接安裝，安裝完成後用戶端會自動重新啟動。
+
 And pick one randomly
 == 並隨機抽取一張
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == 解凍自動取消旁觀
+
+Auto update on · turn it off in Settings
+== 自動更新已開啟 · 可在設定中關閉
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 達到最小時長後自動處理換圖投票（0=關閉，1=反對，2=同意）
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == 判定時間
 
+Developer publishing
+== 開發者發布
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 草稿檔案為空
+
+Draft: %d characters · saved as %s
+== 草稿：%d 個字元 · 檔案 %s
 
 Drag
 == 拖曳
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == 瘋狂
+
+Install a downloaded update when the client exits
+== 用戶端退出時安裝已下載的更新
+
+Install downloaded updates when quitting
+== 退出時安裝已下載的更新
 
 Installed
 == 已安裝
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 待匯入：%d 位好友，%d 個群組。
 
+Ready to publish
+== 可以發布
+
 Really? Not even a little?
 == 真的？一點都不考慮一下嗎？
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == 更新說明
-
-Release page
-== 版本發布頁
 
 Reload
 == 重新加載
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 視窗處於非活動狀態時每秒的更新次數；0 = 不限
+
+Updating in the background · turn it off in Settings
+== 正在背景下更新 · 可在設定中關閉
 
 Updating preview…
 == 正在更新預覽…

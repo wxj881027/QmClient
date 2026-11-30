@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Un import remplace les réglages et les binds puis redémarre le client : exporte d'abord ta configuration actuelle.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== La mise à jour est prête. Quitter l'installera ; le client redémarrera à la fin.
+
 And pick one randomly
 == Et en choisir une au hasard
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == Quitter automatiquement le mode spectateur lors du dégel
+
+Auto update on · turn it off in Settings
+== Mise à jour auto activée · désactivable dans les réglages
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Vote automatique sur le changement de carte après la durée minimale (0=Désactivé, 1=Opposé, 2=D'accord)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == Temps de détection
 
+Developer publishing
+== Publication développeur
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Le brouillon est vide
+
+Draft: %d characters · saved as %s
+== Brouillon : %d caractères · fichier %s
 
 Drag
 == Glisser
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == Insane
+
+Install a downloaded update when the client exits
+== Installer la mise à jour téléchargée à la fermeture du client
+
+Install downloaded updates when quitting
+== Installer les mises à jour téléchargées en quittant
 
 Installed
 == Installée
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Prêt à importer : %d amis, %d groupes.
 
+Ready to publish
+== Prêt à publier
+
 Really? Not even a little?
 == Vraiment ? Même pas un peu ?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == Notes de version
-
-Release page
-== Page de la version
 
 Reload
 == Recharger
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Mises à jour par seconde lorsque la fenêtre est inactive ; 0 = illimité
+
+Updating in the background · turn it off in Settings
+== Mise à jour en arrière-plan · désactivable dans les réglages
 
 Updating preview…
 == Mise à jour de l’aperçu…

@@ -1044,6 +1044,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 导入前先导出当前配置包备份；只想改一项时直接编辑对应文件，不要用整包导入覆盖。
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新已就绪。现在退出将直接安装，安装完成后客户端会自动重新启动。
+
 And pick one randomly
 == 并随机抽取一张
 
@@ -1457,6 +1460,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == 解冻自动取消旁观
+
+Auto update on · turn it off in Settings
+== 自动更新已开启 · 可在设置中关闭
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 达到最小时长后自动处理换图投票（0=关闭，1=反对，2=同意）
@@ -4341,6 +4347,9 @@ Detection distance
 Detection time
 == 判定时间
 
+Developer publishing
+== 开发者发布
+
 DF
 == DF
 
@@ -4643,6 +4652,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 草稿文件为空
+
+Draft: %d characters · saved as %s
+== 草稿：%d 个字符 · 文件 %s
 
 Drag
 == 拖动
@@ -7890,8 +7902,14 @@ Input switch
 Insane
 == 疯狂
 
+Install a downloaded update when the client exits
+== 客户端退出时安装已下载的更新
+
 Install and apply
 == 安装并应用
+
+Install downloaded updates when quitting
+== 退出时安装已下载的更新
 
 Installed
 == 已安装
@@ -12381,6 +12399,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 待导入：%d 位好友，%d 个分组。
 
+Ready to publish
+== 可以发布
+
 Really? Not even a little?
 == 真的？一点都不考虑一下吗？
 
@@ -12524,9 +12545,6 @@ Release date
 
 Release notes
 == 更新说明
-
-Release page
-== 版本发布页
 
 Reload
 == 重新加载
@@ -18062,6 +18080,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 窗口处于非活动状态时每秒的更新次数；0 = 不限
+
+Updating in the background · turn it off in Settings
+== 正在后台更新 · 可在设置中关闭
 
 Updating preview…
 == 正在更新预览…

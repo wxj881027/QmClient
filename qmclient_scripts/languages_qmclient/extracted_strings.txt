@@ -346,6 +346,7 @@ Always translate
 Amount
 An export preset applies an encoder, container and quality combination. Choose Custom to edit each setting.
 An import replaces settings and binds and then restarts the client, so export your current setup first.
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 And pick one randomly
 Angle
 Angle:
@@ -484,6 +485,7 @@ Auto translate sent messages
 Auto unmute when speaking
 Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
+Auto update on · turn it off in Settings
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 Auto weapon switch
 Auto-accept team invites
@@ -1445,6 +1447,7 @@ Detect compatible solo prompts from custom servers
 Detect Steam again
 Detection distance
 Detection time
+Developer publishing
 DF
 Diamond
 Diamond gradient
@@ -1546,6 +1549,7 @@ Downloading update...
 Downloading…
 Downscaled (0.78)
 Draft file is empty
+Draft: %d characters · saved as %s
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
 Drag HUD modules with the left mouse button
@@ -2628,7 +2632,9 @@ Input overlay X position (percent)
 Input overlay Y position (percent)
 Input switch
 Insane
+Install a downloaded update when the client exits
 Install and apply
+Install downloaded updates when quitting
 Installed
 Installed - the cfg file is in your config folder
 Installing update. Please wait...
@@ -4125,6 +4131,7 @@ Ratio threshold for local target language detection
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 Ready
 Ready to import: %d friends, %d categories.
+Ready to publish
 Really? Not even a little?
 Realtime channel heartbeat interval (seconds, 0 uses default)
 Realtime channel reconnect backoff base (ms)
@@ -4173,7 +4180,6 @@ Relative X position of the draggable back button
 Relative Y position of the draggable back button
 Release date
 Release notes
-Release page
 Reload
 Reload map when empty (1 = once, 2 = each time)
 Reload the announcements
@@ -6019,6 +6025,7 @@ Updated this configuration.
 Updated this phrase.
 Updates
 Updates per second while the window is inactive; 0 = unlimited
+Updating in the background · turn it off in Settings
 Updating preview…
 Updating public word list...
 Upload .map files. Server and admin passwords: s.

@@ -5417,7 +5417,11 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	else if(m_Popup == POPUP_QUIT)
 	{
 		pTitle = Localize("Quit");
-		pExtraText = Localize("Are you sure that you want to quit?");
+		// 更新已就绪时，退出会顺手安装：先把这件事讲清楚，别让用户以为是普通退出。
+		if(GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit)
+			pExtraText = Localize("An update is ready. Quitting now installs it; the client will restart when the installer finishes.");
+		else
+			pExtraText = Localize("Are you sure that you want to quit?");
 	}
 	else if(m_Popup == POPUP_FIRST_LAUNCH)
 	{

@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Import zastępuje ustawienia i wiązania, a potem restartuje klienta, więc najpierw wyeksportuj obecną konfigurację.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi się ponownie po zakończeniu.
+
 And pick one randomly
 == I wybierz jedną losowo
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == Automatyczne wyłączanie obserwowania po odmrożeniu
+
+Auto update on · turn it off in Settings
+== Automatyczne aktualizacje włączone · wyłącz w ustawieniach
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Automatyczne głosowanie przy zmianie mapy po minimalnym czasie trwania (0=Wył., 1=Sprzeciw, 2=Zgoda)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == Czas wykrywania
 
+Developer publishing
+== Publikacja deweloperska
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Plik roboczy jest pusty
+
+Draft: %d characters · saved as %s
+== Szkic: %d znaków · plik %s
 
 Drag
 == Przeciągnij
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == Insane
+
+Install a downloaded update when the client exits
+== Instaluj pobraną aktualizację przy zamknięciu klienta
+
+Install downloaded updates when quitting
+== Instaluj pobrane aktualizacje przy zamykaniu
 
 Installed
 == Zainstalowana
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Gotowe do importu: %d znajomych, %d grup.
 
+Ready to publish
+== Gotowe do publikacji
+
 Really? Not even a little?
 == Serio? Ani trochę?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == Informacje o wydaniu
-
-Release page
-== Strona wydania
 
 Reload
 == Przeładuj
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Liczba aktualizacji na sekundę, gdy okno jest nieaktywne; 0 = bez ograniczeń
+
+Updating in the background · turn it off in Settings
+== Aktualizacja w tle · wyłącz w ustawieniach
 
 Updating preview…
 == Aktualizowanie podglądu…

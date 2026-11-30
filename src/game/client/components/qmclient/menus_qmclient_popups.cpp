@@ -21,6 +21,7 @@
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/qm_markdown.h>
 #include <game/client/gameclient.h>
+#include <game/client/qm_icon.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
 #include <game/version.h>
@@ -258,50 +259,77 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	Inner.HSplitBottom(Gap, &Inner, nullptr);
 	if(QmClient.HasDeveloperCredential())
 	{
-		CUIRect DevRow, ReloadDraftRect, PublishRect, OpenFolderRect, DevStatus;
-		Inner.HSplitBottom(ButtonH, &Inner, &DevRow);
+		// 开发者发布区：分隔线 + 小标题 + 状态胶囊 + 草稿摘要 + 一行动作。
+		// 之前三个按钮和状态文字挤在同一行，状态还会被按钮宽度吃掉。
+		CUIRect DevBlock, DevDivider, DevHeader, DevHint, DevButtons;
+		const float DevBlockH = Gap + TipSize * 1.8f + TipSize * 1.7f + ButtonH;
+		Inner.HSplitBottom(DevBlockH, &Inner, &DevBlock);
 		Inner.HSplitBottom(Gap, &Inner, nullptr);
-		static ui_widget::SSettingsActionGroupState s_DevActionWidths;
-		const char *apDevActions[] = {Localize("Reload"), Localize("Publish"), Localize("Open folder")};
-		const auto DevActions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_DevActionWidths, DevRow, apDevActions, 3, ResolveSettingsContentMetrics(DevRow.w), ESettingsActionGroupWidth::CONTENT);
-		ReloadDraftRect = DevActions.m_aButtons[0];
-		PublishRect = DevActions.m_aButtons[1];
-		OpenFolderRect = DevActions.m_aButtons[2];
-		const float ActionsRight = OpenFolderRect.x + OpenFolderRect.w;
-		DevStatus = {ActionsRight, DevRow.y, std::max(0.0f, DevRow.x + DevRow.w - ActionsRight), DevRow.h};
-		DevStatus.VSplitLeft(Gap, nullptr, &DevStatus);
+		DevBlock.HSplitTop(1.0f, &DevDivider, &DevBlock);
+		DrawRoundedSurface(Ctx, DevDivider, PanelTheme.m_Border, ColorRGBA(), 0.0f);
+		DevBlock.HSplitTop(Gap * 0.6f, nullptr, &DevBlock);
+		DevBlock.HSplitTop(TipSize * 1.8f, &DevHeader, &DevBlock);
+		Ui()->DoLabel(&DevHeader, Localize("Developer publishing"), TipSize, TEXTALIGN_ML);
 
+		const bool Publishing = QmClient.QmNewsPublishing();
+		const bool DraftEmpty = QmClient.QmNewsDraft()[0] == '\0';
+		const char *pDevStatus = nullptr;
+		ColorRGBA DevStatusColor = PanelTheme.m_Border;
+		switch(QmClient.QmNewsStatus())
+		{
+		case CQmClient::ENewsStatus::PUBLISHING:
+			pDevStatus = Localize("Publishing…");
+			DevStatusColor = PanelTheme.m_Accent;
+			break;
+		case CQmClient::ENewsStatus::PUBLISHED:
+			pDevStatus = Localize("Published");
+			DevStatusColor = ui_token::color::SUCCESS;
+			break;
+		case CQmClient::ENewsStatus::PUBLISH_DENIED:
+		case CQmClient::ENewsStatus::PUBLISH_TOO_LARGE:
+		case CQmClient::ENewsStatus::PUBLISH_FAILED:
+			pDevStatus = Localize("Publish failed");
+			DevStatusColor = ui_token::color::DANGER;
+			break;
+		default: pDevStatus = DraftEmpty ? Localize("Draft file is empty") : Localize("Ready to publish"); break;
+		}
+		// 状态胶囊贴右：底色是状态色的低透明版本，字用同一颜色。
+		const float ChipTextW = TextRender()->TextWidth(TipSize, pDevStatus);
+		CUIRect Chip;
+		Chip.h = TipSize * 1.5f;
+		Chip.w = ChipTextW + TipSize * 1.6f;
+		Chip.x = DevHeader.x + DevHeader.w - Chip.w;
+		Chip.y = DevHeader.y + (DevHeader.h - Chip.h) * 0.5f;
+		DrawRoundedSurface(Ctx, Chip, DevStatusColor.WithMultipliedAlpha(0.16f), ColorRGBA(), ui_token::radius::PILL);
+		CUIRect ChipLabel = Chip;
+		TextRender()->TextColor(DevStatusColor);
+		Ui()->DoLabel(&ChipLabel, pDevStatus, TipSize, TEXTALIGN_MC, {.m_MaxWidth = ChipLabel.w});
+		TextRender()->TextColor(PanelForeground);
+
+		DevBlock.HSplitTop(TipSize * 1.7f, &DevHint, &DevBlock);
+		size_t DraftBytes = 0, DraftChars = 0;
+		str_utf8_stats(QmClient.QmNewsDraft(), (size_t)-1, (size_t)-1, &DraftBytes, &DraftChars);
+		char aDraftHint[192];
+		str_format(aDraftHint, sizeof(aDraftHint), Localize("Draft: %d characters · saved as %s"), (int)DraftChars, "news.md");
+		TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.65f));
+		Ui()->DoLabel(&DevHint, aDraftHint, TipSize, TEXTALIGN_ML, {.m_MaxWidth = DevHint.w, .m_EllipsisAtEnd = true});
+		TextRender()->TextColor(PanelForeground);
+
+		DevBlock.HSplitBottom(ButtonH, &DevBlock, &DevButtons);
+		static ui_widget::SSettingsActionGroupState s_DevActionWidths;
+		const char *apDevActions[] = {Localize("Reload"), Localize("Open folder"), Localize("Publish")};
+		const auto DevActions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_DevActionWidths, DevButtons, apDevActions, 3, ResolveSettingsContentMetrics(DevButtons.w), ESettingsActionGroupWidth::FILL);
 		static CButtonContainer s_ReloadDraftButton, s_PublishButton, s_OpenFolderButton;
-		if(ui_widget::SecondaryButton(Ctx, &s_ReloadDraftButton, Localize("Reload"), ReloadDraftRect, QmClient.QmNewsPublishing()))
+		if(ui_widget::SecondaryButton(Ctx, &s_ReloadDraftButton, Localize("Reload"), DevActions.m_aButtons[0], Publishing))
 			QmClient.QmNewsReloadDraft();
-		if(ui_widget::PrimaryButton(Ctx, &s_PublishButton, Localize("Publish"), PublishRect, QmClient.QmNewsPublishing() || QmClient.QmNewsDraft()[0] == '\0'))
-			QmClient.QmNewsPublishDraft();
-		if(ui_widget::SecondaryButton(Ctx, &s_OpenFolderButton, Localize("Open folder"), OpenFolderRect))
+		if(ui_widget::SecondaryButton(Ctx, &s_OpenFolderButton, Localize("Open folder"), DevActions.m_aButtons[1]))
 		{
 			char aFolder[IO_MAX_PATH_LENGTH];
 			Storage()->GetCompletePath(IStorage::TYPE_SAVE, qm_storage::CONFIG_DRAFTS_DIR, aFolder, sizeof(aFolder));
 			Client()->ViewFile(aFolder);
 		}
-
-		const char *pDevStatus = nullptr;
-		switch(QmClient.QmNewsStatus())
-		{
-		case CQmClient::ENewsStatus::PUBLISHING: pDevStatus = Localize("Publishing…"); break;
-		case CQmClient::ENewsStatus::PUBLISH_DENIED:
-		case CQmClient::ENewsStatus::PUBLISH_TOO_LARGE:
-		case CQmClient::ENewsStatus::PUBLISH_FAILED: pDevStatus = Localize("Publish failed"); break;
-		case CQmClient::ENewsStatus::PUBLISHED: pDevStatus = Localize("Published"); break;
-		default:
-			if(QmClient.QmNewsDraft()[0] == '\0')
-				pDevStatus = Localize("Draft file is empty");
-			break;
-		}
-		if(pDevStatus != nullptr)
-		{
-			TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.65f));
-			Ui()->DoLabel(&DevStatus, pDevStatus, TipSize, TEXTALIGN_ML);
-			TextRender()->TextColor(PanelForeground);
-		}
+		if(ui_widget::PrimaryButton(Ctx, &s_PublishButton, Localize("Publish"), DevActions.m_aButtons[2], Publishing || DraftEmpty))
+			QmClient.QmNewsPublishDraft();
 	}
 	static ui_widget::SSettingsActionGroupState s_NewsActionWidths;
 	const char *apNewsActions[] = {Localize("Check for updates")};
@@ -554,25 +582,50 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	IUiContext Ctx = SettingsUiContext("qm_update_popup");
 	Ctx.m_pTheme = &PanelTheme;
 	CUiScopedSurfaceText PanelText(TextRender(), PanelTheme.m_Surface);
+	// 分段选择的默认未选中文字是纯白，弹窗面板是浅色半透明时会看不见；
+	// 统一改用面板前景色派生，选中态仍走强调色滑块上的对比色。
+	const ColorRGBA PanelForeground = TextRender()->GetTextColor();
 	const float RequestedScale = std::clamp(QmUiScaleFactor(g_Config.m_QmUiScale), 0.5f, 2.0f);
 	const float ViewportWidth = std::max(0.0f, Ui()->Screen()->w - 16.0f);
 	const CUIRect Panel = Screen;
-	static ui_widget::SSecondaryPanelLabel s_Title, s_TitleCaption;
+	static ui_widget::SSecondaryPanelLabel s_Title;
 	static CButtonContainer s_HeaderClose;
-	ui_widget::CSecondaryPanel PanelHeader(Ctx, Panel, !Ui()->RenderOnly(), ui_widget::ResolveSecondaryPanelMetrics(ViewportWidth, ESettingsSecondaryPanelKind::UPDATE, RequestedScale), {});
-	// 版本与更新状态合并为标题右侧小字；正文只保留进度、说明与操作。
-	char aTitleCaption[160];
-	if(State == static_cast<int>(EQmClientUpdateStatus::CURRENT))
-		str_format(aTitleCaption, sizeof(aTitleCaption), Localize("Current version: %s (up to date)"), CLIENT_RELEASE_VERSION);
-	else if(State == static_cast<int>(EQmClientUpdateStatus::IDLE))
-		str_format(aTitleCaption, sizeof(aTitleCaption), Localize("Current version: %s"), CLIENT_RELEASE_VERSION);
-	else
-		str_copy(aTitleCaption, Update.QmClientUpdateStatusText());
-	if(PanelHeader.Header(s_Title, s_HeaderClose, Localize("Update"), &s_TitleCaption, aTitleCaption))
+	const ui_widget::SSecondaryPanelMetrics PanelMetrics = ui_widget::ResolveSecondaryPanelMetrics(ViewportWidth, ESettingsSecondaryPanelKind::UPDATE, RequestedScale);
+	ui_widget::CSecondaryPanel PanelHeader(Ctx, Panel, !Ui()->RenderOnly(), PanelMetrics, {});
+	if(PanelHeader.Header(s_Title, s_HeaderClose, Localize("Update")))
 	{
 		Update.m_UpdatePopupRequested = false;
 		m_Popup = POPUP_NONE;
 		return;
+	}
+	// 版本发布页收进标题栏：关闭按钮左边的无边框外链图标，正文底部不再占一个文本按钮。
+	{
+		CUIRect HeaderRow = Panel;
+		HeaderRow.Margin(PanelMetrics.m_Margin, &HeaderRow);
+		HeaderRow.HSplitTop(PanelMetrics.m_TitleHeight, &HeaderRow, nullptr);
+		const ui_widget::SSecondaryPanelHeaderLayout HeaderLayout = ui_widget::ResolveSecondaryPanelHeaderLayout(HeaderRow, PanelMetrics.m_Spacing);
+		CUIRect ReleaseIcon = HeaderLayout.m_Close;
+		ReleaseIcon.x -= ReleaseIcon.w + PanelMetrics.m_Spacing;
+		static CButtonContainer s_ReleasePageButton;
+		if(ui_widget::IconButton(Ctx, &s_ReleasePageButton, EQmIcon::ARROW_UP_RIGHT_FROM_SQUARE, FontIcons::FONT_ICON_ARROW_UP_RIGHT_FROM_SQUARE, ReleaseIcon))
+			Client()->ViewLink(qm_update::MANUAL_DOWNLOAD_URL);
+		// 自动检查开着时，后台会在玩家不知情的时候联网与下载：标题右侧点明这件事，
+		// 并直接告诉玩家去设置里关，而不是让他满面板找开关。
+		if(g_Config.m_QmUpdateAutoCheck)
+		{
+			const char *pHint = Update.IsUpdateDownloading() ? Localize("Updating in the background · turn it off in Settings") : Localize("Auto update on · turn it off in Settings");
+			const float HintSize = PanelMetrics.m_FontSize * 0.8f;
+			const float NaturalWidth = TextRender()->TextWidth(HintSize, pHint);
+			const float RightEdge = ReleaseIcon.x - PanelMetrics.m_Spacing;
+			const float HintWidth = std::min(std::max(0.0f, RightEdge - HeaderLayout.m_Title.x), NaturalWidth);
+			if(HintWidth > 0.0f)
+			{
+				const CUIRect HintRect{RightEdge - HintWidth, HeaderLayout.m_Title.y, HintWidth, HeaderLayout.m_Title.h};
+				TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.6f));
+				Ui()->DoLabel(&HintRect, pHint, HintSize, TEXTALIGN_MR, {.m_MaxWidth = HintRect.w, .m_EllipsisAtEnd = true});
+				TextRender()->TextColor(PanelForeground);
+			}
+		}
 	}
 	CUIRect Content = PanelHeader.ContentRect();
 	if(Content.w <= 0.0f || Content.h <= 0.0f)
@@ -580,17 +633,23 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	const float Scale = ui_widget::ResolveUpdatePanelContentScale(Content, RequestedScale);
 	const float Gap = std::min(ui_token::spacing::MD * Scale, ViewportWidth * 0.02f);
 	const float BodySize = ui_token::font::BODY * Scale;
+	// 标题栏右侧留给外链与关闭图标，版本和状态改用正文第一行，避免小字被图标压住。
+	char aVersionLine[192];
+	if(State == static_cast<int>(EQmClientUpdateStatus::CURRENT))
+		str_format(aVersionLine, sizeof(aVersionLine), Localize("Current version: %s (up to date)"), CLIENT_RELEASE_VERSION);
+	else if(State == static_cast<int>(EQmClientUpdateStatus::IDLE))
+		str_format(aVersionLine, sizeof(aVersionLine), Localize("Current version: %s"), CLIENT_RELEASE_VERSION);
+	else
+		str_format(aVersionLine, sizeof(aVersionLine), "%s · %s", CLIENT_RELEASE_VERSION, Update.QmClientUpdateStatusText());
+	CUIRect VersionLine;
+	Content.HSplitTop(BodySize * 1.55f, &VersionLine, &Content);
+	Ui()->DoLabel(&VersionLine, aVersionLine, BodySize * 0.88f, TEXTALIGN_TL, {.m_MaxWidth = VersionLine.w, .m_EllipsisAtEnd = true});
+	Content.HSplitTop(Gap * 0.4f, nullptr, &Content);
 	CUIRect Row;
 	CUIRect Buttons;
-	CUIRect ChannelRow;
-	CUIRect AutoCheckRow;
-	// 底部单行操作区：主操作、次操作与版本发布页；关闭交给标题栏 X 与点击外部。
+	// 底部只留操作区：通道与自动检查已挪到设置页的「客户端」卡片，弹窗回到
+	// 「看状态 → 下载 → 安装」这一件事。关闭交给标题栏 X 与点击外部。
 	Content.HSplitBottom(BodySize * ui_token::secondary_panel::UPDATE_ACTION_LINE_FACTOR, &Content, &Buttons);
-	Content.HSplitBottom(Gap, &Content, nullptr);
-	// 更新通道与自动检查固定在操作区上方，发布说明滚动时不会被带走。
-	Content.HSplitBottom(BodySize * 1.9f, &Content, &ChannelRow);
-	Content.HSplitBottom(Gap, &Content, nullptr);
-	Content.HSplitBottom(BodySize * 1.9f, &Content, &AutoCheckRow);
 	Content.HSplitBottom(Gap, &Content, nullptr);
 	// 下载能力固定在操作区上方，说明可独立滚动，缺包提示不会被长说明挤掉。
 #if defined(CONF_QMCLIENT_PORTABLE)
@@ -684,6 +743,11 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			float m_Height = 0;
 			float m_Indent = 0;
 		};
+		// 说明是「读信息」不是「读正文」：比面板正文小一号、行距收紧，一屏能多看好几段。
+		constexpr float QM_NOTE_SCALE = 0.9f;
+		constexpr float QM_NOTE_LINE_FACTOR = 1.45f;
+		const float NoteBody = BodySize * QM_NOTE_SCALE;
+		const float NoteGap = Gap * 0.45f;
 		static std::vector<SNoteParagraph> s_vNotes;
 		static uint64_t s_NotesRevision = UINT64_MAX, s_FontRevision = UINT64_MAX;
 		static float s_NotesWidth = -1, s_NotesSize = -1;
@@ -733,10 +797,10 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			{
 				for(auto &Paragraph : s_vNotes)
 				{
-					const float Size = BodySize * Paragraph.m_FontScale;
-					Paragraph.m_Indent = Paragraph.m_Marker.empty() ? 0.0f : std::min(Content.w * 0.25f, TextRender()->TextWidth(Size, Paragraph.m_Marker.c_str()) + Gap);
-					Paragraph.m_Height = Paragraph.m_Kind == qm_md::EBlockKind::SEPARATOR ? 1.0f + Gap * 0.5f :
-														QmWrappedLineCount(TextRender(), Size, Paragraph.m_Text.c_str(), std::max(1.0f, Content.w - Paragraph.m_Indent)) * Size * 1.6f + Gap * 0.5f;
+					const float Size = NoteBody * Paragraph.m_FontScale;
+					Paragraph.m_Indent = Paragraph.m_Marker.empty() ? 0.0f : std::min(Content.w * 0.25f, TextRender()->TextWidth(Size, Paragraph.m_Marker.c_str()) + NoteGap);
+					Paragraph.m_Height = Paragraph.m_Kind == qm_md::EBlockKind::SEPARATOR ? 1.0f + NoteGap :
+														QmWrappedLineCount(TextRender(), Size, Paragraph.m_Text.c_str(), std::max(1.0f, Content.w - Paragraph.m_Indent)) * Size * QM_NOTE_LINE_FACTOR + NoteGap;
 				}
 				s_NotesWidth = Content.w;
 				s_NotesSize = BodySize;
@@ -758,20 +822,20 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 				{
 					CUIRect Marker;
 					Row.VSplitLeft(Paragraph.m_Indent, &Marker, &Row);
-					Label(Marker, Paragraph.m_Marker.c_str(), BodySize * Paragraph.m_FontScale, TEXTALIGN_TL);
+					Label(Marker, Paragraph.m_Marker.c_str(), NoteBody * Paragraph.m_FontScale, TEXTALIGN_TL);
 				}
 				const ColorRGBA TextColor = TextRender()->GetTextColor();
 				if(Paragraph.m_Kind == qm_md::EBlockKind::QUOTE)
 					TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.65f));
-				Label(Row, Paragraph.m_Text.c_str(), BodySize * Paragraph.m_FontScale, TEXTALIGN_TL);
+				Label(Row, Paragraph.m_Text.c_str(), NoteBody * Paragraph.m_FontScale, TEXTALIGN_TL);
 				TextRender()->TextColor(TextColor);
 			}
 		}
 	}
 	s_ScrollRegion.End();
 	// 按可用宽度均分按钮；长译文由共享按钮的文本适配处理。
-	CUIRect Action, Recheck, Manual;
-	static CButtonContainer s_Action, s_Recheck, s_Manual;
+	CUIRect Action, Recheck;
+	static CButtonContainer s_Action, s_Recheck;
 	const bool Busy = Update.IsUpdateChecking() || Update.IsUpdateDownloading();
 	// 缺包时仍可重新检查发布者后补的附件；下载能力由生产包选择器阻断。
 	const EQmClientUpdateAction UpdateAction = ResolveQmClientUpdateAction(Busy, Update.m_UpdateReady, Update.m_FetchedQmClientUpdateInfo, Update.m_UpdateCheckFailed, Update.CanDownloadQmClientUpdate());
@@ -784,11 +848,10 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	const char *pRecheck = Update.m_UpdateReady ? Localize("Discard update") : ShowRecheck ? Localize("Check again") :
 												 Localize("New features");
 	static ui_widget::SSettingsActionGroupState s_UpdateActionWidths;
-	const char *apActions[] = {pAction, pRecheck, Localize("Release page")};
-	const auto ActionLayout = ui_widget::PrepareSettingsActionGroup(*Ui(), s_UpdateActionWidths, Buttons, apActions, 3, ResolveSettingsContentMetrics(Buttons.w));
+	const char *apActions[] = {pAction, pRecheck};
+	const auto ActionLayout = ui_widget::PrepareSettingsActionGroup(*Ui(), s_UpdateActionWidths, Buttons, apActions, 2, ResolveSettingsContentMetrics(Buttons.w));
 	Action = ActionLayout.m_aButtons[0];
 	Recheck = ActionLayout.m_aButtons[1];
-	Manual = ActionLayout.m_aButtons[2];
 	if(ui_widget::PrimaryButton(Ctx, &s_Action, pAction, Action, Update.m_UpdateInstallerStarted))
 	{
 		if(UpdateAction == EQmClientUpdateAction::CANCEL)
@@ -810,41 +873,5 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			Update.RequestQmClientUpdateCheck();
 		else
 			ShowQmNewFeaturesPopup();
-	}
-	if(ui_widget::SecondaryButton(Ctx, &s_Manual, Localize("Release page"), Manual))
-		Client()->ViewLink(qm_update::MANUAL_DOWNLOAD_URL);
-
-	// 自动检查：关掉后后台不再定时联网，弹窗里的「检查更新」仍随时可用。
-	CUIRect AutoCheckLabel, AutoCheckSwitch;
-	AutoCheckRow.VSplitLeft(AutoCheckRow.w * 0.45f, &AutoCheckLabel, &AutoCheckSwitch);
-	AutoCheckSwitch.VSplitLeft(Gap, nullptr, &AutoCheckSwitch);
-	Label(AutoCheckLabel, Localize("Check for updates automatically"), BodySize, TEXTALIGN_ML);
-	const float SwitchWidth = std::min(AutoCheckSwitch.w, BodySize * 2.6f);
-	AutoCheckSwitch.VSplitLeft(SwitchWidth, &AutoCheckSwitch, nullptr);
-	AutoCheckSwitch.VMargin(std::max(0.0f, (AutoCheckSwitch.h - BodySize * 1.2f) * 0.5f), &AutoCheckSwitch);
-	bool AutoCheck = g_Config.m_QmUpdateAutoCheck != 0;
-	static int s_AutoCheckToggleId;
-	if(ui_widget::Toggle(Ctx, &s_AutoCheckToggleId, &AutoCheck, AutoCheckSwitch, !Update.IsUpdateDownloading()))
-	{
-		g_Config.m_QmUpdateAutoCheck = AutoCheck ? 1 : 0;
-		// 重新打开时立即补一次检查，否则要等下一个 6 小时周期。
-		if(AutoCheck)
-			Update.RequestQmClientUpdateCheck();
-	}
-
-	// 更新通道：正式版 / 预览版。配置为“跟随安装包”时显示解析后的通道；
-	// 切换后立即重新检查，避免继续使用另一通道的检查结果。
-	CUIRect ChannelLabel, ChannelSegments;
-	ChannelRow.VSplitLeft(ChannelRow.w * 0.45f, &ChannelLabel, &ChannelSegments);
-	ChannelSegments.VSplitLeft(Gap, nullptr, &ChannelSegments);
-	Label(ChannelLabel, Localize("Update channel"), BodySize, TEXTALIGN_ML);
-	static CButtonContainer s_aChannelButtons[2];
-	const char *apChannelLabels[] = {Localize("Stable"), Localize("Preview")};
-	const int CurrentChannel = Update.UsePreviewUpdateChannel() ? 1 : 0;
-	const int NewChannel = DoSegmentedChoice(s_aChannelButtons, apChannelLabels, 2, CurrentChannel, ChannelSegments, ui_token::radius::BASE, nullptr, BodySize);
-	if(NewChannel >= 0 && NewChannel != CurrentChannel && !Update.IsUpdateDownloading())
-	{
-		g_Config.m_QmUpdatePreviewChannel = NewChannel;
-		Update.RequestQmClientUpdateCheck();
 	}
 }

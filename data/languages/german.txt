@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Ein Import ersetzt Einstellungen und Bindungen und startet den Client neu; exportiere vorher dein aktuelles Setup.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Das Update ist bereit. Beim Beenden wird es installiert; danach startet der Client automatisch neu.
+
 And pick one randomly
 == Und eine zufällig auswählen
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == Beim Auftauen automatisch aus Zuschauermodus
+
+Auto update on · turn it off in Settings
+== Automatische Updates an · in den Einstellungen abschaltbar
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Automatisch über Kartenwechsel abstimmen nach Mindestdauer (0=Aus, 1=Dagegen, 2=Dafür)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == Erkennungszeit
 
+Developer publishing
+== Veröffentlichung (Entwickler)
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Entwurfsdatei ist leer
+
+Draft: %d characters · saved as %s
+== Entwurf: %d Zeichen · Datei %s
 
 Drag
 == Ziehen
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == Irrsinnig
+
+Install a downloaded update when the client exits
+== Heruntergeladenes Update beim Beenden des Clients installieren
+
+Install downloaded updates when quitting
+== Heruntergeladene Updates beim Beenden installieren
 
 Installed
 == Installiert
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Bereit zum Import: %d Freunde, %d Gruppen.
 
+Ready to publish
+== Bereit zum Veröffentlichen
+
 Really? Not even a little?
 == Wirklich? Nicht mal ein bisschen?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == Versionshinweise
-
-Release page
-== Veröffentlichungsseite
 
 Reload
 == Neu laden
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Aktualisierungen pro Sekunde, während das Fenster inaktiv ist; 0 = unbegrenzt
+
+Updating in the background · turn it off in Settings
+== Update läuft im Hintergrund · in den Einstellungen abschaltbar
 
 Updating preview…
 == Vorschau wird aktualisiert…

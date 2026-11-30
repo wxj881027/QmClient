@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Импорт заменяет настройки и привязки, а затем перезапускает клиент, поэтому сначала экспортируйте текущую конфигурацию.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Обновление готово. При выходе оно установится, а после установки клиент запустится заново.
+
 And pick one randomly
 == И выбрать одну случайно
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == Автоматически прекращать наблюдение при разморозке
+
+Auto update on · turn it off in Settings
+== Автообновление включено · отключается в настройках
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Автоматическое голосование за смену карты после минимальной длительности (0=Выкл, 1=Против, 2=За)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == Время обнаружения
 
+Developer publishing
+== Публикация для разработчиков
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Файл черновика пуст
+
+Draft: %d characters · saved as %s
+== Черновик: %d символов · файл %s
 
 Drag
 == Перетаскивание
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == Безумие
+
+Install a downloaded update when the client exits
+== Устанавливать скачанное обновление при выходе клиента
+
+Install downloaded updates when quitting
+== Устанавливать скачанное обновление при выходе
 
 Installed
 == Установлен
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Готово к импорту: друзей — %d, групп — %d.
 
+Ready to publish
+== Готово к публикации
+
 Really? Not even a little?
 == Серьёзно? Даже чуть-чуть?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == Примечания к выпуску
-
-Release page
-== Страница выпуска
 
 Reload
 == Перезагрузить
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Число обновлений в секунду, когда окно неактивно; 0 = без ограничения
+
+Updating in the background · turn it off in Settings
+== Обновление в фоне · отключается в настройках
 
 Updating preview…
 == Обновление предпросмотра…

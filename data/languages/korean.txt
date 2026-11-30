@@ -1026,6 +1026,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 가져오기는 설정과 바인드를 덮어쓴 뒤 클라이언트를 다시 시작하니, 먼저 지금 설정을 내보내 두세요.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 업데이트가 준비되었습니다. 지금 종료하면 설치되며, 설치가 끝나면 클라이언트가 자동으로 다시 시작됩니다.
+
 And pick one randomly
 == 무작위로 하나 선택
 
@@ -1427,6 +1430,9 @@ Auto unspec both tees when either is hammered awake
 
 Auto unspec on unfreeze
 == 얼음 해제 시 자동 관전 해제
+
+Auto update on · turn it off in Settings
+== 자동 업데이트 켜짐 · 설정에서 끌 수 있습니다
 
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 최소 시간 후 맵 변경 자동 투표 (0=끄기, 1=반대, 2=찬성)
@@ -4230,6 +4236,9 @@ Detection distance
 Detection time
 == 감지 시간
 
+Developer publishing
+== 개발자 게시
+
 DF
 == DF
 
@@ -4529,6 +4538,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 초안 파일이 비어 있습니다
+
+Draft: %d characters · saved as %s
+== 초안: %d자 · 파일 %s
 
 Drag
 == 드래그
@@ -7703,6 +7715,12 @@ Input switch
 
 Insane
 == 미친
+
+Install a downloaded update when the client exits
+== 클라이언트 종료 시 다운로드한 업데이트 설치
+
+Install downloaded updates when quitting
+== 종료할 때 다운로드한 업데이트 설치
 
 Installed
 == 설치됨
@@ -12072,6 +12090,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 가져오기 준비됨: 친구 %d명, 그룹 %d개.
 
+Ready to publish
+== 게시 가능
+
 Really? Not even a little?
 == 정말요? 조금도 생각해 보실 생각이 없나요?
 
@@ -12215,9 +12236,6 @@ Release date
 
 Release notes
 == 업데이트 내용
-
-Release page
-== 릴리스 페이지
 
 Reload
 == 다시 불러오기
@@ -17633,6 +17651,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 창이 비활성 상태일 때 초당 업데이트 횟수. 0 = 무제한
+
+Updating in the background · turn it off in Settings
+== 백그라운드에서 업데이트 중 · 설정에서 끌 수 있습니다
 
 Updating preview…
 == 미리보기 업데이트 중…

@@ -25,8 +25,13 @@
 namespace
 {
 	constexpr wchar_t WINDOW_CLASS[] = L"QmClientUpdateWindow";
-	constexpr wchar_t WINDOW_TITLE[] = L"QmClient 更新";
 	constexpr ULONGLONG PARENT_EXIT_TIMEOUT_MS = 60'000;
+
+	// 更新器是独立进程，读不到游戏内的语言设置：跟随 Windows 显示语言，
+	// 中文系统走中文，其余一律英文。所有面向用户的文案都从这里取。
+	bool g_ChineseUi = true;
+	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish) { return g_ChineseUi ? pChinese : pEnglish; }
+	const wchar_t *WindowTitle() { return Tr(L"QmClient 更新", L"QmClient Update"); }
 
 	using THandle = std::unique_ptr<void, decltype(&CloseHandle)>;
 
@@ -194,11 +199,11 @@ namespace
 		Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
 		if(!RegisterClassW(&Class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
 			return nullptr;
-		HWND Window = CreateWindowExW(WS_EX_DLGMODALFRAME, WINDOW_CLASS, WINDOW_TITLE, WS_CAPTION | WS_SYSMENU,
+		HWND Window = CreateWindowExW(WS_EX_DLGMODALFRAME, WINDOW_CLASS, WindowTitle(), WS_CAPTION | WS_SYSMENU,
 			CW_USEDEFAULT, CW_USEDEFAULT, 460, 150, nullptr, nullptr, Instance, nullptr);
 		if(!Window)
 			return nullptr;
-		g_hStatus = CreateWindowW(L"STATIC", L"正在等待客户端退出…", WS_CHILD | WS_VISIBLE,
+		g_hStatus = CreateWindowW(L"STATIC", Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"), WS_CHILD | WS_VISIBLE,
 			20, 20, 410, 24, Window, nullptr, Instance, nullptr);
 		g_hProgress = CreateWindowW(PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE | PBS_MARQUEE,
 			20, 60, 410, 22, Window, nullptr, Instance, nullptr);
@@ -224,7 +229,7 @@ namespace
 	{
 		wchar_t aMessage[1024];
 		const bool Converted = *pError && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, pError, -1, aMessage, static_cast<int>(std::size(aMessage))) > 0;
-		MessageBoxW(Window, Converted ? aMessage : pFallback, WINDOW_TITLE, MB_OK | MB_ICONERROR);
+		MessageBoxW(Window, Converted ? aMessage : pFallback, WindowTitle(), MB_OK | MB_ICONERROR);
 	}
 
 	bool ReadInstalledVersion(const std::wstring &InstallPath, std::string &Version)
@@ -353,7 +358,11 @@ namespace
 		}
 		if(ExitCode != 0)
 		{
-			std::snprintf(pError, ErrorSize, "Setup failed or was cancelled (exit code %lu)", ExitCode);
+			// Inno 的退出码：2 = 用户在安装前取消，1602 = 用户中止安装。
+			// 这两种是主动取消，不算更新失败，也不该弹错误框。
+			if(ExitCode == 2 || ExitCode == 1602)
+				return QmUpdate::ESetupResult::CANCELLED;
+			std::snprintf(pError, ErrorSize, "Setup failed (exit code %lu)", ExitCode);
 			return QmUpdate::ESetupResult::FAILED;
 		}
 		return QmUpdate::ESetupResult::SUCCEEDED;
@@ -363,13 +372,15 @@ namespace
 int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR, int)
 try
 {
+	// 中文系统（含简繁）走中文界面，其余语言用英文。
+	g_ChineseUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
 	INITCOMMONCONTROLSEX CommonControls{sizeof(CommonControls), ICC_PROGRESS_CLASS};
 	InitCommonControlsEx(&CommonControls);
 	QmUpdate::SArguments Arguments;
 	const std::wstring ExecutablePath = CurrentExecutablePath();
 	if(!ParseArguments(Arguments) || ExecutablePath.empty() || !QmUpdate::ValidateSessionPaths(Arguments, ExecutablePath))
 	{
-		MessageBoxW(nullptr, L"更新参数无效。", WINDOW_TITLE, MB_OK | MB_ICONERROR);
+		MessageBoxW(nullptr, Tr(L"更新参数无效。", L"Invalid update arguments."), WindowTitle(), MB_OK | MB_ICONERROR);
 		return 2;
 	}
 	CTemporaryFiles TemporaryFiles(Arguments, ExecutablePath);
@@ -385,15 +396,15 @@ try
 		TemporaryFiles.Cleanup();
 		if(ParentResult != EParentWaitResult::CANCELLED)
 		{
-			SetStatus(L"无法等待客户端退出。", false);
+			SetStatus(Tr(L"无法等待客户端退出。", L"Failed to wait for the client to exit."), false);
 			const wchar_t *pMessage = ParentResult == EParentWaitResult::TIMED_OUT ?
-							  L"等待客户端退出超时，更新已取消。" :
-							  L"无法确认客户端已退出，更新已取消。";
-			MessageBoxW(Window, pMessage, WINDOW_TITLE, MB_OK | MB_ICONERROR);
+							  Tr(L"等待客户端退出超时，更新已取消。", L"Timed out waiting for the client to exit. The update was cancelled.") :
+							  Tr(L"无法确认客户端已退出，更新已取消。", L"Could not confirm the client has exited. The update was cancelled.");
+			MessageBoxW(Window, pMessage, WindowTitle(), MB_OK | MB_ICONERROR);
 		}
 		return 1;
 	}
-	SetStatus(L"正在验证并安装更新…", true);
+	SetStatus(Tr(L"正在验证并安装更新…", L"Verifying and installing the update…"), true);
 	char aError[1024] = "";
 	std::string Package;
 	std::string PackageSignature;
@@ -405,22 +416,22 @@ try
 		!ToUtf8(Arguments.m_Manifest, Manifest) || !ToUtf8(Arguments.m_ManifestSignature, ManifestSignature) ||
 		!ToUtf8(Arguments.m_Install, Install))
 	{
-		SetStatus(L"更新路径无效。", false);
-		MessageBoxW(Window, L"更新路径不是有效的 UTF-8。", WINDOW_TITLE, MB_OK | MB_ICONERROR);
+		SetStatus(Tr(L"更新路径无效。", L"Invalid update path."), false);
+		MessageBoxW(Window, Tr(L"更新路径不是有效的 UTF-8。", L"The update path is not valid UTF-8."), WindowTitle(), MB_OK | MB_ICONERROR);
 		return 1;
 	}
 	QmUpdate::CInstallLock InstallLock(Arguments.m_Install);
 	using ELockResult = QmUpdate::CInstallLock::EResult;
 	if(InstallLock.Result() != ELockResult::ACQUIRED)
 	{
-		SetStatus(L"暂时无法开始更新。", false);
-		MessageBoxW(Window, InstallLock.Result() == ELockResult::BUSY ? L"已有更新任务正在处理此安装目录。" : L"无法锁定安装目录，更新已取消。", WINDOW_TITLE, MB_OK | MB_ICONERROR);
+		SetStatus(Tr(L"暂时无法开始更新。", L"Unable to start the update right now."), false);
+		MessageBoxW(Window, InstallLock.Result() == ELockResult::BUSY ? Tr(L"已有更新任务正在处理此安装目录。", L"Another update is already working on this install directory.") : Tr(L"无法锁定安装目录，更新已取消。", L"Could not lock the install directory. The update was cancelled."), WindowTitle(), MB_OK | MB_ICONERROR);
 		return 1;
 	}
 	if(!ReadInstalledVersion(Arguments.m_Install, CurrentVersion))
 	{
-		SetStatus(L"无法验证已安装的客户端。", false);
-		MessageBoxW(Window, L"安装目录中没有可验证的 QmClient 客户端，更新已取消。", WINDOW_TITLE, MB_OK | MB_ICONERROR);
+		SetStatus(Tr(L"无法验证已安装的客户端。", L"Could not verify the installed client."), false);
+		MessageBoxW(Window, Tr(L"安装目录中没有可验证的 QmClient 客户端，更新已取消。", L"No verifiable QmClient client was found in the install directory. The update was cancelled."), WindowTitle(), MB_OK | MB_ICONERROR);
 		TemporaryFiles.Cleanup();
 		return 1;
 	}
@@ -458,32 +469,61 @@ try
 	{
 		const auto Result = QmUpdate::RunSetupSession(
 			[&] { return Success; },
-			[&] { return RunSetup(Arguments, aError, sizeof(aError)); },
+			[&] {
+				// 复验通过就把界面交给安装器：先收起自己的等待窗，否则它会一直盖在
+				// Inno 的安装界面上。安装器失败时再把窗口显示回来，错误框挂在它上面。
+				SetStatus(Tr(L"正在启动安装程序…", L"Starting the installer…"), true);
+				ShowWindow(Window, SW_HIDE);
+				const auto SetupResult = RunSetup(Arguments, aError, sizeof(aError));
+				if(SetupResult != QmUpdate::ESetupResult::SUCCEEDED)
+				{
+					ShowWindow(Window, SW_SHOWNORMAL);
+					SetForegroundWindow(Window);
+				}
+				return SetupResult;
+			},
 			[&] {
 				SetupPackage.reset();
 				TemporaryFiles.Cleanup();
 			});
 		if(Result == QmUpdate::ESetupResult::STILL_RUNNING)
 			TemporaryFiles.Release();
+		if(Result == QmUpdate::ESetupResult::CANCELLED)
+		{
+			// 用户自己关掉了安装向导：保持原版本，给说明而不是错误。
+			MessageBoxW(Window, Tr(L"更新已取消，当前版本保持不变。可以稍后在客户端内重新更新。", L"The update was cancelled and your current version is unchanged. You can update again from the client later."), WindowTitle(), MB_OK | MB_ICONINFORMATION);
+			return 1;
+		}
 		if(Result != QmUpdate::ESetupResult::SUCCEEDED)
-			ShowUpdateError(Window, aError, L"安装程序未能完成更新。");
+			ShowUpdateError(Window, aError, Tr(L"安装程序未能完成更新。", L"The installer did not finish the update."));
 		return Result == QmUpdate::ESetupResult::SUCCEEDED ? 0 : 1;
 	}
 	if(Success)
 	{
-		SetStatus(L"更新完成，客户端即将退出。", false);
-		Sleep(450);
+		// 7z 覆盖不需要安装器界面，装完直接把客户端拉起来，别把用户丢在桌面上。
+		SetStatus(Tr(L"更新完成，正在重新启动客户端…", L"Update complete. Restarting the client…"), false);
+		const std::wstring ClientPath = std::filesystem::path(Arguments.m_Install) / L"DDNet.exe";
+		SHELLEXECUTEINFOW Info{};
+		Info.cbSize = sizeof(Info);
+		Info.fMask = SEE_MASK_FLAG_NO_UI;
+		Info.lpVerb = L"open";
+		Info.lpFile = ClientPath.c_str();
+		Info.lpDirectory = Arguments.m_Install.c_str();
+		Info.nShow = SW_SHOWNORMAL;
+		// 重启失败不影响更新结果：文件已经就位，用户可以自己再开。
+		ShellExecuteExW(&Info);
+		Sleep(300);
 	}
 	else
 	{
-		SetStatus(L"更新失败。", false);
-		ShowUpdateError(Window, aError, L"更新失败。");
+		SetStatus(Tr(L"更新失败。", L"The update failed."), false);
+		ShowUpdateError(Window, aError, Tr(L"更新失败。", L"The update failed."));
 	}
 	TemporaryFiles.Cleanup();
 	return Success ? 0 : 1;
 }
 catch(const std::exception &)
 {
-	MessageBoxW(nullptr, L"无法准备更新。请重新启动客户端后重试。", WINDOW_TITLE, MB_OK | MB_ICONERROR);
+	MessageBoxW(nullptr, Tr(L"无法准备更新。请重新启动客户端后重试。", L"Could not prepare the update. Please restart the client and try again."), WindowTitle(), MB_OK | MB_ICONERROR);
 	return 1;
 }

@@ -46,18 +46,15 @@ UninstallDisplayIcon={app}\DDNet.exe
 CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
-; 交互安装始终允许确认目录，旧安装路径仅用于预填。
-DisableDirPage=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 UninstallLogMode=append
 
 [Languages]
+; 跟随系统语言：中文用项目自己的完整翻译，其它语言回落到英文并叠加
+; QmClient-en.isl 里的项目专用文案（标题、任务页说明）。
 Name: "zh_cn"; MessagesFile: "QmClient-zh_CN.isl"
-
-[Messages]
-SetupWindowTitle=QmClient {#AppVersion} 安装程序
-SelectTasksLabel2=勾选需要的选项，然后点击“下一步”。%n%n安装后可从开始菜单搜索 QmClient、DDNet 或 DDNet Server。
+Name: "en"; MessagesFile: "compiler:Default.isl,QmClient-en.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

@@ -982,7 +982,9 @@ bool CTClient::PrepareForShutdown(bool Force)
 		ShutdownUpdateLifecycle();
 		return false;
 	}
-	if(m_UpdateReady || (Updating && !m_UpdateCheckFailed))
+	// 已下载完成时是否顺手安装由开关决定：关掉后退出只是退出，更新留到下次启动。
+	const bool InstallOnExit = g_Config.m_QmUpdateInstallOnExit != 0;
+	if((m_UpdateReady && InstallOnExit) || (Updating && !m_UpdateCheckFailed))
 	{
 		m_UpdateShutdownRequested = true;
 		return true;
