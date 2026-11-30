@@ -645,6 +645,9 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 규칙 목록에서 규칙을 추가하고 답장 내용에 답을 채운 뒤, 트리거 제한에서 키워드 답장 사용을 켜고 자동 답장 대기 시간을 설정합니다.
 
+Add static ice crystals along freeze tile edges
+== 얼음 타일 가장자리에 고정된 얼음 결정을 추가합니다
+
 Add team clan:
 == 팀 클랜 추가:
 
@@ -980,6 +983,12 @@ Angle:
 
 Angular gradient
 == 각도 그라데이션
+
+Animate a subtle heat shimmer along unfreeze tile edges
+== 해동 타일 가장자리에 은은한 열기 흔들림을 표시합니다
+
+Animate a subtle rainbow along death tile edges
+== 죽음 타일 가장자리에 은은한 무지개 효과를 표시합니다
 
 Animated title style id
 == 칭호 애니메이션 스타일 ID
@@ -2409,9 +2418,6 @@ Checking for updates...
 Checking Steam...
 == Steam 확인 중…
 
-Checkpoint status colors
-== 체크포인트 상태 색상
-
 China rank
 == 중국 순위
 
@@ -3606,6 +3612,9 @@ Custom font for Latin text (family, or family + style)
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == 사용자 지정 글꼴은 포함된 문자만 표시하므로, 중국어 텍스트가 다르게 보이면 CJK를 지원하는 글꼴을 선택하세요.
 
+Custom outline colors
+== 윤곽선 색상 사용자 지정
+
 Custom pressed hook line colors
 == 누른 후 사용자 지정 갈고리선 색
 
@@ -4455,6 +4464,9 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == 레이스 팀 색상으로 티 외곽 발광 그리기
 
+Draw a soft highlight along procedural entity boundaries
+== 절차적 엔티티 경계를 따라 부드러운 강조광을 그립니다
+
 Draw lines showing screen/clickbox center
 == 화면/클릭박스 중심을 보여주는 선 그리기
 
@@ -4469,6 +4481,9 @@ Draw the favorite star icon with the filled icon font style
 
 Draw the friend heart icon with the filled icon font style
 == 아이콘 폰트의 채움 스타일로 친구 하트 아이콘 그리기
+
+Draw the outside border of procedural entity surfaces
+== 절차적 엔티티 표면의 바깥 테두리를 그립니다
 
 Draw tile layers when using custom background (solid)
 == 사용자 정의 배경 (단색) 사용 시 타일 레이어 그리기
@@ -5004,6 +5019,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == 프리즈 시 사용자 정의 예측 여백 활성화
 
+Enable custom procedural entity colors
+== 절차적 엔티티 사용자 지정 색상 사용
+
 Enable Deleting
 == 삭제 활성화
 
@@ -5490,6 +5508,9 @@ Entity assets
 Entity Background Image
 == 엔티티 배경 이미지
 
+Entity edge glow
+== 엔티티 가장자리 발광
+
 Entity layer
 == 엔티티 레이어
 
@@ -5499,8 +5520,8 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 Entity layer opacity
 == 엔티티 레이어 불투명도
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill
-== 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=절차적 채우기
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== 엔티티 레이어 렌더 스타일: 0=엔티티 스킨 따르기, 1=단색, 2=에나멜
 
 Entity layer rendering
 == 엔티티 레이어 렌더링
@@ -5717,6 +5738,9 @@ Exported to %s
 
 Exporting chat images: %d
 == 채팅 이미지 내보내는 중: %d
+
+Extend procedural entity surfaces beyond map edges
+== 절차적 엔티티 표면을 맵 경계 밖으로 확장
 
 External console password. Must be set to enable economy.
 == 외부 콘솔 비밀번호. 경제를 활성화하려면 설정해야 함
@@ -6030,6 +6054,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == 다른 플레이어의 움직임을 부드럽게 만드는 개선된 anti-ping 예측을 미세 조정합니다.
 
+Finish
+== 완료
+
 Finish data source
 == 완료 데이터 소스
 
@@ -6050,6 +6077,9 @@ Finished
 
 Finished maps
 == 완료한 맵
+
+Finite border
+== 유한 경계
 
 Fire
 == 발사
@@ -6678,9 +6708,6 @@ Gradient range
 Gradient settings
 == 그라데이션 설정
 
-Gradient strength
-== 그라데이션 강도
-
 Gradient type
 == 그라데이션 유형
 
@@ -6821,6 +6848,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 
 Heart
 == 하트
+
+Heat shimmer on unfreeze edges
+== 해동 가장자리 열기 흔들림
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 강한 발광은 필레이트를 소모합니다. 대규모 교전에서 프레임 시간이 늘어나면 꺼 두세요.
@@ -7260,6 +7290,9 @@ I am away from the game window
 I muted you
 == 내가 당신을 음소거했습니다
 
+Ice crystals on freeze edges
+== 얼음 가장자리 결정
+
 Icon and number
 == 아이콘과 숫자
 
@@ -7496,6 +7529,9 @@ Indicator size
 
 Indicator transparency
 == 표시기 투명도
+
+Infinite extension
+== 무한 확장
 
 Infinite hook for super players on/off.
 == 슈퍼 플레이어용 무한 갈고리 켜기/끄기
@@ -8682,9 +8718,6 @@ Map browser: show empty servers only
 Map browser: show favorite maps only
 == 맵 브라우저: 즐겨찾는 맵만 표시
 
-Map color inheritance
-== 맵 기본 색상 상속
-
 Map data unavailable; server votes remain available
 == 맵 정보를 불러올 수 없습니다. 서버 투표는 이용할 수 있습니다
 
@@ -8693,6 +8726,9 @@ Map download failed, click to retry
 
 Map download send window
 == 맵 다운로드 전송 창
+
+Map edge handling
+== 맵 경계 처리
 
 Map exceeds the client limit of 64 MiB.
 == 맵이 클라이언트의 64 MiB 제한을 초과합니다.
@@ -8849,9 +8885,6 @@ Matched personal best
 
 Matched with callable peer
 == 통화 가능 피어와 매칭됨
-
-Material noise
-== 재질 노이즈
 
 Max attempts for remote console authentication
 == 원격 콘솔 인증 최대 시도 횟수
@@ -11439,26 +11472,41 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 얼음 채팅 메시지 전송 확률 (0-100%)
 
-Procedural entity fill gradient strength (0-100)
-== 절차적 엔티티 채우기 그라데이션 강도 (0-100)
+Procedural death tile color
+== 죽음 타일 절차적 색상
 
-Procedural entity fill inherits map entity main color (0-100)
-== 절차적 엔티티 채우기가 맵 엔티티 기본 색상을 상속합니다 (0-100)
+Procedural deep freeze tile color
+== 깊은 얼음 타일 절차적 색상
 
-Procedural entity fill material noise strength (0-100)
-== 절차적 엔티티 채우기 재질 노이즈 강도 (0-100)
+Procedural deep unfreeze tile color
+== 깊은 해동 타일 절차적 색상
 
 Procedural fill
 == 절차적 채우기
 
+Procedural finish tile color
+== 결승 타일 절차적 색상
+
+Procedural freeze fill color
+== 얼음 영역 절차적 채우기 색상
+
 Procedural hookable wall fill color
 == 절차적 갈고리 가능 벽 채우기 색상
 
+Procedural start tile color
+== 시작 타일 절차적 색상
+
+Procedural teleporter exit fill color
+== 텔레포터 출구 절차적 채우기 색상
+
+Procedural teleporter fill color
+== 텔레포터 절차적 채우기 색상
+
+Procedural unfreeze tile color
+== 해동 타일 절차적 색상
+
 Procedural unhookable wall fill color
 == 절차적 갈고리 불가능 벽 채우기 색상
-
-Procedural wall fill
-== 절차적 벽 채우기
 
 Procedural wall fill opacity (0-100)
 == 절차적 벽 채우기 불투명도 (0-100)
@@ -11765,6 +11813,9 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 무지개 모드 (1=무지개, 2=펄스, 3=어두움, 4=랜덤)
+
+Rainbow on death edges
+== 죽음 가장자리 무지개 효과
 
 Rainbow others
 == 다른 사람에게도 무지개 적용
@@ -12375,9 +12426,6 @@ Replace all friends
 Replace entity and wall textures with procedural fills and effects
 == 엔티티와 벽 텍스처를 절차적 채우기와 효과로 대체합니다
 
-Replace hookable and unhookable wall textures with procedural fills
-== 갈고리 가능/불가능 벽 텍스처를 절차적 채우기로 대체합니다
-
 Replace mode
 == 교체 모드
 
@@ -12407,9 +12455,6 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == 교체 문자
-
-Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
-== 엔티티와 벽 텍스처를 절차적 채우기로 대체하고 둥근 모서리, 그라데이션, 재질 노이즈, 맵 색상 상속, 체크포인트 상태 색상을 제공합니다.
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == 직접 만든 단어 목록과 일치하는 채팅 줄을 보여 주기 전에 바꾸거나 숨깁니다.
@@ -13467,8 +13512,8 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 표시 방식을 키를 누를 때와 항상 표시 중에서 고르고, 권총 안내선과 닌자 경로 예측을 선택한 뒤 색, 선 두께, 불투명도를 조절하세요.
 
-Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
-== "엔티티 렌더 스타일"을 "절차적 채우기"로 설정한 뒤 "그라데이션 강도", "재질 노이즈", "엔티티 움직임"을 조정하세요. "절차적 벽 채우기"를 켜면 두 가지 벽 색상으로 갈고리 가능/불가능 벽 텍스처를 덮습니다.
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== 벽 텍스처를 대체하려면 '엔티티 렌더 스타일'을 '절차적 채우기'로 설정하세요. 같은 카드에서 '엔티티 움직임', '사용자 지정 색상', '사용자 지정 윤곽선 색상'을 조정할 수 있습니다.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == 조준은 게임 내 마우스 감도, 메뉴는 UI 마우스 감도로 설정한 뒤 최소 커서 거리와 최대 커서 거리로 커서 위치를 제한합니다.
@@ -14321,6 +14366,9 @@ Show others' nameplate coordinates
 
 Show outgoing game traffic QoS status
 == 송신 게임 트래픽 QoS 상태 표시
+
+Show outlines
+== 윤곽선 표시
 
 Show outlines only on entity layer
 == 엔티티 레이어에서만 윤곽선 표시
@@ -15327,6 +15375,9 @@ Star
 Stardust: Constellation
 == 별가루: 별자리
 
+Start
+== 시작
+
 Start (s)
 == 시작 (초)
 
@@ -16020,6 +16071,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == 지정된 좌표로 순간이동합니다. 물결표(~)는 현재 위치를 나타내는 데 사용할 수 있습니다. 예: '/tpxy ~1 ~'는 오른쪽으로 한 칸 순간이동합니다.
 
+Teleporter entrance
+== 텔레포터 입구
+
+Teleporter exit
+== 텔레포터 출구
+
 Teleports player i (or you) to player i (or you to where you look at)
 == 플레이어 i (또는 당신)를 플레이어 i (또는 당신이 바라보는 곳)로 순간이동합니다.
 
@@ -16511,9 +16568,6 @@ Timer isn't displayed.
 
 Timestamp
 == 타임스탬프
-
-Tint procedural checkpoint numbers by current checkpoint state
-== 현재 체크포인트 상태에 따라 절차적 번호의 색을 바꿉니다
 
 Tiny Tee Size
 == 아주 작은 Tee 크기
@@ -17490,6 +17544,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == 설정 변수에 간결한 목록 보기 사용
 
+Use configured outline colors and widths for procedural entities
+== 절차적 엔티티에 설정된 윤곽선 색상과 너비를 사용합니다
+
 Use current map as background
 == 현재 맵을 배경으로 사용
 
@@ -17961,11 +18018,11 @@ Waiting to open input device
 Waiting to open output device
 == 출력 장치 열기 대기 중
 
-Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
-== 벽 채우기는 기본적으로 불투명하여 원본 타일셋의 삼각형이 사라집니다. 맵 아트를 비추고 싶을 때만 "벽 채우기 불투명도"를 낮추세요. 윤곽선 색상과 두께는 "타일 윤곽선" 카드에 있습니다.
-
 Wall fill opacity
 == 벽 채우기 불투명도
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== 벽 채우기 불투명도로 맵 그림이 비치는 정도를 조절합니다. 윤곽선 너비는 '타일 윤곽선' 카드에서 설정합니다.
 
 War Entries
 == 전쟁 항목

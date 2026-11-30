@@ -645,6 +645,9 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Kural listesinde kural ekleyin, yanıt içeriğine cevabı yazın, sonra tetikleme sınırları altında anahtar sözcük yanıtını etkinleştir seçeneğini açıp otomatik yanıt bekleme süresini ayarlayın.
 
+Add static ice crystals along freeze tile edges
+== Donma karolarının kenarlarına sabit buz kristalleri ekler
+
 Add team clan:
 == Takım klanı ekle:
 
@@ -980,6 +983,12 @@ Angle:
 
 Angular gradient
 == Açısal gradyan
+
+Animate a subtle heat shimmer along unfreeze tile edges
+== Çözülme karolarının kenarlarında hafif bir ısı titreşimi oluşturur
+
+Animate a subtle rainbow along death tile edges
+== Ölüm karolarının kenarlarında hafif bir gökkuşağı animasyonu gösterir
 
 Animated title style id
 == Animasyonlu unvan stili kimliği
@@ -2409,9 +2418,6 @@ Checking for updates...
 Checking Steam...
 == Steam kontrol ediliyor…
 
-Checkpoint status colors
-== Kontrol noktası durum renkleri
-
 China rank
 == Çin sıralaması
 
@@ -3606,6 +3612,9 @@ Custom font for Latin text (family, or family + style)
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == Özel yazı tipleri yalnızca içerdikleri karakterleri kapsar; Çince metin farklı görünüyorsa CJK destekli bir yazı tipi seçin.
 
+Custom outline colors
+== Özel dış çizgi renkleri
+
 Custom pressed hook line colors
 == Basınca özel kanca çizgisi renkleri
 
@@ -4455,6 +4464,9 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == Tee'lerin etrafına takım renklerinde parlama çiz
 
+Draw a soft highlight along procedural entity boundaries
+== Prosedürel varlık sınırları boyunca yumuşak bir vurgu çizer
+
 Draw lines showing screen/clickbox center
 == Ekran/tıklama kutusu merkezini gösteren çizgiler çiz
 
@@ -4469,6 +4481,9 @@ Draw the favorite star icon with the filled icon font style
 
 Draw the friend heart icon with the filled icon font style
 == Arkadaş kalp simgesini dolu simge yazı tipi stiliyle çiz
+
+Draw the outside border of procedural entity surfaces
+== Prosedürel varlık yüzeylerinin dış sınırını çizer
 
 Draw tile layers when using custom background (solid)
 == Özel arka plan (düz) kullanılırken döşeme katmanlarını çiz
@@ -5004,6 +5019,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == Donduğunda özel tahmin marjını etkinleştir
 
+Enable custom procedural entity colors
+== Prosedürel varlıklar için özel renkleri etkinleştir
+
 Enable Deleting
 == Silmeyi Etkinleştir
 
@@ -5490,6 +5508,9 @@ Entity assets
 Entity Background Image
 == Varlık Arka Plan Görüntüsü
 
+Entity edge glow
+== Varlık kenar parıltısı
+
 Entity layer
 == Varlık katmanı
 
@@ -5499,8 +5520,8 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 Entity layer opacity
 == Varlık katmanı opaklığı
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill
-== Varlık katmanı görünüm stili: 0=varlık skinini takip et, 1=prosedürel dolgu
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== Varlık katmanı stili: 0=varlık görünümünü izle, 1= düz renk, 2=emaye
 
 Entity layer rendering
 == Varlık katmanı görünümü
@@ -5717,6 +5738,9 @@ Exported to %s
 
 Exporting chat images: %d
 == Sohbet görselleri dışa aktarılıyor: %d
+
+Extend procedural entity surfaces beyond map edges
+== Prosedürel varlık yüzeylerini harita sınırlarının dışına uzat
 
 External console password. Must be set to enable economy.
 == Harici konsol şifresi. Ekonomiyi etkinleştirmek için ayarlanmalıdır.
@@ -6030,6 +6054,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == Diğer oyuncuların hareketini yumuşatan geliştirilmiş anti-ping tahminini ince ayarlar.
 
+Finish
+== Bitiş
+
 Finish data source
 == Bitirme veri kaynağı
 
@@ -6050,6 +6077,9 @@ Finished
 
 Finished maps
 == Bitirilen haritalar
+
+Finite border
+== Sonlu sınır
 
 Fire
 == Ateş et
@@ -6678,9 +6708,6 @@ Gradient range
 Gradient settings
 == Gradyan ayarları
 
-Gradient strength
-== Degrade gücü
-
 Gradient type
 == Gradyan türü
 
@@ -6821,6 +6848,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 
 Heart
 == Kalp
+
+Heat shimmer on unfreeze edges
+== Çözülme kenarlarında ısı titreşimi
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Yoğun parlama dolgu hızını tüketir; büyük çatışmalarda kare süresi artarsa kapatın.
@@ -7260,6 +7290,9 @@ I am away from the game window
 I muted you
 == Seni sessize aldım
 
+Ice crystals on freeze edges
+== Donma kenarlarında buz kristalleri
+
 Icon and number
 == Simge ve sayı
 
@@ -7496,6 +7529,9 @@ Indicator size
 
 Indicator transparency
 == Gösterge şeffaflığı
+
+Infinite extension
+== Sonsuz uzatma
 
 Infinite hook for super players on/off.
 == Süper oyuncular için sonsuz kanca açık/kapalı.
@@ -8682,9 +8718,6 @@ Map browser: show empty servers only
 Map browser: show favorite maps only
 == Harita tarayıcısı: yalnızca favori haritaları göster
 
-Map color inheritance
-== Harita ana rengini devral
-
 Map data unavailable; server votes remain available
 == Harita verileri alınamıyor; sunucu oylamaları kullanılabilir
 
@@ -8693,6 +8726,9 @@ Map download failed, click to retry
 
 Map download send window
 == Harita indirme gönderme penceresi
+
+Map edge handling
+== Harita kenarı işlemi
 
 Map exceeds the client limit of 64 MiB.
 == Harita, istemcinin 64 MiB sınırını aşıyor.
@@ -8849,9 +8885,6 @@ Matched personal best
 
 Matched with callable peer
 == Aranabilir eşle eşleşti
-
-Material noise
-== Malzeme gürültüsü
 
 Max attempts for remote console authentication
 == Uzaktan konsol kimlik doğrulaması için maksimum deneme sayısı
@@ -11439,26 +11472,41 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == Donma sohbet mesajı gönderme olasılığı (0-100%)
 
-Procedural entity fill gradient strength (0-100)
-== Prosedürel varlık dolgusu degrade gücü (0-100)
+Procedural death tile color
+== Ölüm karosu prosedürel rengi
 
-Procedural entity fill inherits map entity main color (0-100)
-== Prosedürel varlık dolgusu, harita varlıklarının ana rengini devralır (0-100)
+Procedural deep freeze tile color
+== Derin dondurma karosunun prosedürel rengi
 
-Procedural entity fill material noise strength (0-100)
-== Prosedürel varlık dolgusu malzeme gürültüsü gücü (0-100)
+Procedural deep unfreeze tile color
+== Derin çözülme karosunun prosedürel rengi
 
 Procedural fill
 == Prosedürel dolgu
 
+Procedural finish tile color
+== Bitiş karosunun prosedürel rengi
+
+Procedural freeze fill color
+== Donma bölgelerinin prosedürel dolgu rengi
+
 Procedural hookable wall fill color
 == Prosedürel kancalanabilir duvar dolgu rengi
 
+Procedural start tile color
+== Başlangıç karosunun prosedürel rengi
+
+Procedural teleporter exit fill color
+== Işınlayıcı çıkışının prosedürel dolgu rengi
+
+Procedural teleporter fill color
+== Işınlayıcının prosedürel dolgu rengi
+
+Procedural unfreeze tile color
+== Çözülme karosunun prosedürel rengi
+
 Procedural unhookable wall fill color
 == Prosedürel kancalanamaz duvar dolgu rengi
-
-Procedural wall fill
-== Prosedürel duvar dolgusu
 
 Procedural wall fill opacity (0-100)
 == Prosedürel duvar dolgusu opaklığı (0-100)
@@ -11765,6 +11813,9 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == Gökkuşağı modu (1=Gökkuşağı, 2=Nabız, 3=Koyu, 4=Rastgele)
+
+Rainbow on death edges
+== Ölüm kenarlarında gökkuşağı
 
 Rainbow others
 == Gökkuşağını herkese göster!
@@ -12375,9 +12426,6 @@ Replace all friends
 Replace entity and wall textures with procedural fills and effects
 == Varlık ve duvar dokularını prosedürel dolgu ve efektlerle değiştirir.
 
-Replace hookable and unhookable wall textures with procedural fills
-== Kancalanabilir ve kancalanamaz duvar dokularını prosedürel dolguyla değiştirir.
-
 Replace mode
 == Değiştirme modu
 
@@ -12407,9 +12455,6 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == Değiştirme karakterleri
-
-Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
-== Varlık ve duvar dokularını prosedürel dolgularla değiştirir: yuvarlatılmış köşeler, degrade, malzeme gürültüsü, harita rengi devralma ve kontrol noktası durum renkleri.
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == Kendi kelime listene uyan sohbet satırlarını sana gösterilmeden önce değiştirir veya gizler.
@@ -13467,8 +13512,8 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Görüntüleme modunu tuşla göster veya her zaman göster yap, tabanca kılavuz çizgisi ile ninja yol tahminini seç, renk, çizgi kalınlığı ve saydamlığı ayarla.
 
-Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
-== "Varlık görünüm stili"ni "Prosedürel dolgu" yapın, ardından "Degrade gücü", "Malzeme gürültüsü" ve "Varlık hareketi"ni ayarlayın; iki duvar rengiyle kancalanabilir ve kancalanamaz duvar dokularını kaplamak için "Prosedürel duvar dolgusu"nu açın.
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== Duvar dokularını değiştirmek için 'Varlık katmanı stili'ni 'Prosedürel dolgu' olarak ayarlayın. Aynı kartta varlık hareketini, özel renkleri ve dış çizgi renklerini düzenleyin.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == Nişan için oyunda fare hassasiyetini, menüler için arayüz fare hassasiyetini ayarla; ardından minimum ve maksimum imleç mesafesiyle imleci sınırla.
@@ -14321,6 +14366,9 @@ Show others' nameplate coordinates
 
 Show outgoing game traffic QoS status
 == Giden oyun trafiğinin QoS durumunu göster
+
+Show outlines
+== Dış çizgileri göster
 
 Show outlines only on entity layer
 == Anahatları yalnızca varlık katmanında göster
@@ -15327,6 +15375,9 @@ Star
 Stardust: Constellation
 == Yıldız tozu: takımyıldız
 
+Start
+== Başlangıç
+
 Start (s)
 == Başlangıç (sn)
 
@@ -16020,6 +16071,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == Kendini belirtilen koordinatlara ışınla. Geçerli konumunu belirtmek için tilde (~) kullanılabilir, örn. bir karo sağa ışınlamak için '/tpxy ~1 ~'
 
+Teleporter entrance
+== Işınlayıcı girişi
+
+Teleporter exit
+== Işınlayıcı çıkışı
+
 Teleports player i (or you) to player i (or you to where you look at)
 == i oyuncusunu (veya seni) i oyuncusuna (veya seni baktığın yere) ışınlar
 
@@ -16511,9 +16568,6 @@ Timer isn't displayed.
 
 Timestamp
 == Zaman damgası
-
-Tint procedural checkpoint numbers by current checkpoint state
-== Prosedürel kontrol noktası numaralarını mevcut duruma göre renklendirir.
 
 Tiny Tee Size
 == Minik Tee Boyutu
@@ -17490,6 +17544,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == Yapılandırma değişkenleri için kompakt liste görünümü kullan
 
+Use configured outline colors and widths for procedural entities
+== Prosedürel varlıklar için yapılandırılan dış çizgi renklerini ve kalınlığını kullanır
+
 Use current map as background
 == Geçerli haritayı arka plan olarak kullan
 
@@ -17961,11 +18018,11 @@ Waiting to open input device
 Waiting to open output device
 == Çıkış cihazının açılması bekleniyor
 
-Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
-== Duvar dolgusu varsayılan olarak opaktır, böylece orijinal döşeme setindeki üçgenler kaybolur; harita sanatını göstermek istiyorsanız yalnızca "Duvar dolgusu opaklığı"nı düşürün. Kontur renkleri ve genişlikleri "Döşeme konturları" kartında kalır.
-
 Wall fill opacity
 == Duvar dolgusu opaklığı
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== Duvar dolgusunun opaklığı, harita görselinin ne kadar görüneceğini belirler. Dış çizgi kalınlığını 'Karo dış çizgileri' kartında ayarlayın.
 
 War Entries
 == Savaş Girişleri

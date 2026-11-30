@@ -221,6 +221,7 @@ Add phrase
 Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
+Add static ice crystals along freeze tile edges
 Add team clan:
 Add team name:
 Add the entire clan '%s' to '%s'
@@ -334,6 +335,8 @@ And pick one randomly
 Angle
 Angle:
 Angular gradient
+Animate a subtle heat shimmer along unfreeze tile edges
+Animate a subtle rainbow along death tile edges
 Animated title style id
 Animates the weapon in your hand when you switch or reload, plus an optional hammer rotation mode.
 Animation
@@ -831,7 +834,6 @@ Check your devices before tweaking thresholds; most silent-mic cases are simply 
 Checking for existing player with your name
 Checking for updates...
 Checking Steam...
-Checkpoint status colors
 China rank
 Chinese (Simplified)
 Chinese (Traditional)
@@ -1240,6 +1242,7 @@ Custom font for Chinese/CJK text (family, or family + style); empty = follow the
 Custom font for icon/symbol glyphs; empty = follow CJK or Latin font
 Custom font for Latin text (family, or family + style)
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
+Custom outline colors
 Custom pressed hook line colors
 Custom prompt template
 Custom Provider API Key
@@ -1535,11 +1538,13 @@ Dragger laser outline color
 Dragger Outline Color
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 Draw a glow around tees colored by their race team
+Draw a soft highlight along procedural entity boundaries
 Draw lines showing screen/clickbox center
 Draw on the in game background
 Draw shadow behind emote
 Draw the favorite star icon with the filled icon font style
 Draw the friend heart icon with the filled icon font style
+Draw the outside border of procedural entity surfaces
 Draw tile layers when using custom background (solid)
 Draw where mouse is
 Draw!
@@ -1725,6 +1730,7 @@ Enable coloring and hearts for friends
 Enable connections from vanilla 0.6 clients
 Enable controller
 Enable custom prediction margin when frozen
+Enable custom procedural entity colors
 Enable Deleting
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
@@ -1887,10 +1893,11 @@ Entities
 Entities background color
 Entity assets
 Entity Background Image
+Entity edge glow
 Entity layer
 Entity layer motion: 0=off, 1=standard, 2=enhanced
 Entity layer opacity
-Entity layer render style: 0=follow entity skin, 1=procedural fill
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
 Entity layer rendering
 Entity motion
 Entity Preview
@@ -1969,6 +1976,7 @@ Exported
 Exported %d chat messages
 Exported to %s
 Exporting chat images: %d
+Extend procedural entity surfaces beyond map edges
 External console password. Must be set to enable economy.
 External links open in the browser.
 External sites are not controlled by the client.
@@ -2076,6 +2084,7 @@ Find CP
 Find QmClient communities and project links
 Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
+Finish
 Finish data source
 Finish Name
 Finish name
@@ -2084,6 +2093,7 @@ Finish or reset the current race before restoring a save.
 Finish this map before submitting tags.
 Finished
 Finished maps
+Finite border
 Fire
 Fire and dummy hammer alternate while the key is held.
 First finish
@@ -2300,7 +2310,6 @@ Gradient direction
 Gradient horizontal position
 Gradient range
 Gradient settings
-Gradient strength
 Gradient type
 Gradient vertical position
 Graphics
@@ -2350,6 +2359,7 @@ HDF
 Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.
 Hear players who transmit by voice activation. With this off, only speakers on your VAD allowlist can use it to reach you.
 Heart
+Heat shimmer on unfreeze edges
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 Hello from ui_widget::Modal
@@ -2504,6 +2514,7 @@ Humming
 i = Receive rate
 I am away from the game window
 I muted you
+Ice crystals on freeze edges
 Icon and number
 Icon symbols:
 Icons
@@ -2584,6 +2595,7 @@ Indicator radius
 Indicator safe color
 Indicator size
 Indicator transparency
+Infinite extension
 Infinite hook for super players on/off.
 Infinity symbol
 Info
@@ -3002,10 +3014,10 @@ Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficul
 Map browser difficulty star filter bitmask (bits 1-5)
 Map browser: show empty servers only
 Map browser: show favorite maps only
-Map color inheritance
 Map data unavailable; server votes remain available
 Map download failed, click to retry
 Map download send window
+Map edge handling
 Map exceeds the client limit of 64 MiB.
 Map folders
 Map name
@@ -3059,7 +3071,6 @@ Match ghost by map version instead of map name
 Match lyrics island width to the main Dynamic Island, excluding satellites
 Matched personal best
 Matched with callable peer
-Material noise
 Max attempts for remote console authentication
 Max CSVs
 Max demos
@@ -3965,13 +3976,18 @@ Prioritize outgoing game traffic on Windows (best effort)
 Privately messages someone's current time in this current running race (your time by default)
 Privately shows you your current time in this current running race in the broadcast message
 Probability of sending freeze chat message (0-100%)
-Procedural entity fill gradient strength (0-100)
-Procedural entity fill inherits map entity main color (0-100)
-Procedural entity fill material noise strength (0-100)
+Procedural death tile color
+Procedural deep freeze tile color
+Procedural deep unfreeze tile color
 Procedural fill
+Procedural finish tile color
+Procedural freeze fill color
 Procedural hookable wall fill color
+Procedural start tile color
+Procedural teleporter exit fill color
+Procedural teleporter fill color
+Procedural unfreeze tile color
 Procedural unhookable wall fill color
-Procedural wall fill
 Procedural wall fill opacity (0-100)
 Process UDP receive (estimated)
 Process UDP RX (est.)
@@ -4075,6 +4091,7 @@ Rainbow
 Rainbow card titles
 Rainbow hook
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
+Rainbow on death edges
 Rainbow others
 Rainbow ring
 Rainbow speed
@@ -4279,7 +4296,6 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 Replace all friends
 Replace entity and wall textures with procedural fills and effects
-Replace hookable and unhookable wall textures with procedural fills
 Replace mode
 Replace mode 0=Regex 1=Full 2=Both
 Replace non-friend names with ID
@@ -4290,7 +4306,6 @@ Replace settings, binds and the listed cfg files, then restart? The current conf
 Replace skin with one having this prefix (e.g. cats, santa)
 Replace your entire friend list, categories, notes and pins with the pasted code?
 Replacement chars
-Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 Replay
 Replay a saved practice ghost group in demo-style view mode
@@ -4657,7 +4672,7 @@ Server-dependent
 Server-side ghost opacity during fast practice (%)
 Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
-Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" and then choose what to predict; the redundancy switch is experimental and only useful on lossy connections.
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
@@ -4945,6 +4960,7 @@ Show others
 Show others (own team only)
 Show others' nameplate coordinates
 Show outgoing game traffic QoS status
+Show outlines
 Show outlines only on entity layer
 Show own coordinates
 Show own hook collision lines (2 always shown)
@@ -5282,6 +5298,7 @@ Standalone
 Standard
 Star
 Stardust: Constellation
+Start
 Start (s)
 Start and connect to local server
 Start at a random queue position on every map join
@@ -5528,6 +5545,8 @@ Teleport yourself to player or to where you are spectating/or looking if no play
 Teleport yourself to the last auto rescue position before you died (use sv_rescue 1 to enable this feature)
 Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
+Teleporter entrance
+Teleporter exit
 Teleports player i (or you) to player i (or you to where you look at)
 Teleports you to checkpoint teleporter i
 Teleports you to teleporter i
@@ -5697,7 +5716,6 @@ Timeout seed
 Timer is displayed in %s
 Timer isn't displayed.
 Timestamp
-Tint procedural checkpoint numbers by current checkpoint state
 Tiny Tee Size
 Title
 Title bob angular speed in 1/100 rad/s
@@ -6034,6 +6052,7 @@ Use alternative world tick calculation making hooks behave as if all players hav
 Use animated title style (overrides qm_title_color_mode)
 Use colored skins for frozen tees
 Use compact list view for config variables
+Use configured outline colors and widths for procedural entities
 Use current map as background
 Use current name
 Use current settings
@@ -6198,8 +6217,8 @@ Waiting for the voice WebSocket connection
 Waiting to open
 Waiting to open input device
 Waiting to open output device
-Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
 Wall fill opacity
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
 War Entries
 War Groups
 War List

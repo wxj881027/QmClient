@@ -669,6 +669,9 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 规则列表每行保存关键词、可选正则和回复文本；聊天命中后按冷却发送回复，可指定由分身发送。规则按顺序匹配，冷却对所有规则共用。
 
+Add static ice crystals along freeze tile edges
+== 在冻结边缘添加静态冰晶
+
 Add team clan:
 == 添加友好战队：
 
@@ -1007,6 +1010,12 @@ Angle:
 
 Angular gradient
 == 角度渐变
+
+Animate a subtle heat shimmer along unfreeze tile edges
+== 在解冻边缘绘制轻微热浪效果
+
+Animate a subtle rainbow along death tile edges
+== 在死亡区域边缘绘制缓慢彩虹
 
 Animated title style id
 == 头衔动态风格 ID
@@ -2499,9 +2508,6 @@ Checking for updates...
 Checking Steam...
 == 正在检测 Steam…
 
-Checkpoint status colors
-== 检查点状态颜色
-
 China rank
 == 国服排名
 
@@ -3726,6 +3732,9 @@ Custom font for Latin text (family, or family + style)
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == 先定中文字体，再调光标大小；字体改完检查设置页和聊天是否截断，光标不要大到遮住小按钮。
 
+Custom outline colors
+== 自定义描边颜色
+
 Custom pressed hook line colors
 == 自定义按下后颜色
 
@@ -4611,6 +4620,9 @@ Draw a ghost at the server position of other tees so you can compare it with the
 Draw a glow around tees colored by their race team
 == 按比赛队伍颜色为 Tee 绘制外发光
 
+Draw a soft highlight along procedural entity boundaries
+== 沿程序化实体边界绘制柔和高光
+
 Draw lines showing screen/clickbox center
 == 绘制线条显示屏幕/碰撞箱中心
 
@@ -4625,6 +4637,9 @@ Draw the favorite star icon with the filled icon font style
 
 Draw the friend heart icon with the filled icon font style
 == 以图标字体的实心样式绘制好友爱心
+
+Draw the outside border of procedural entity surfaces
+== 绘制程序化实体表面的外轮廓
 
 Draw tile layers when using custom background (solid)
 == 使用纯色自定义背景时绘制图块图层
@@ -5181,6 +5196,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == 冻结时启用自定义预测边距
 
+Enable custom procedural entity colors
+== 启用程序化实体自定义颜色
+
 Enable Deleting
 == 启用删除
 
@@ -5667,6 +5685,9 @@ Entity assets
 Entity Background Image
 == 实体层背景图
 
+Entity edge glow
+== 实体边缘辉光
+
 Entity layer
 == 实体层
 
@@ -5676,8 +5697,8 @@ Entity layer motion: 0=off, 1=standard, 2=enhanced
 Entity layer opacity
 == 实体层不透明度
 
-Entity layer render style: 0=follow entity skin, 1=procedural fill
-== 实体层渲染风格：0=跟随实体皮肤，1=程序化填充
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== 实体层渲染风格：0=跟随实体皮肤，1=纯色，2=珐琅
 
 Entity layer rendering
 == 实体层自渲染
@@ -5912,6 +5933,9 @@ Exported to %s
 
 Exporting chat images: %d
 == 正在导出聊天图片：%d
+
+Extend procedural entity surfaces beyond map edges
+== 将程序化实体表面延伸到地图边界之外
 
 External console password. Must be set to enable economy.
 == 外部控制台密码。需要设置此选项才能启用经济。
@@ -6234,6 +6258,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == 微调改进的抗延迟预测，让其他玩家的移动更平滑。
 
+Finish
+== 完成
+
 Finish data source
 == 完成图来源
 
@@ -6257,6 +6284,9 @@ Finished
 
 Finished maps
 == 完成地图次数
+
+Finite border
+== 有限边界
 
 Fire
 == 开火
@@ -6906,9 +6936,6 @@ Gradient range
 Gradient settings
 == 渐变设置
 
-Gradient strength
-== 渐变强度
-
 Gradient type
 == 渐变类型
 
@@ -7055,6 +7082,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 
 Heart
 == 爱心
+
+Heat shimmer on unfreeze edges
+== 解冻边缘热浪效果
 
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 默认关闭增强效果；想用就先把辉光调低、脉冲速度保持 100%，确认团战帧时间不上升。低端机只开圆头或大小，不开辉光。
@@ -7518,6 +7548,9 @@ I am away from the game window
 I muted you
 == 我屏蔽你了
 
+Ice crystals on freeze edges
+== 冻结边缘冰晶
+
 Icon and number
 == 图标与数字
 
@@ -7757,6 +7790,9 @@ Indicator size
 
 Indicator transparency
 == 指示器透明度
+
+Infinite extension
+== 无限延伸
 
 Infinite hook for super players on/off.
 == 超级玩家无限钩子开/关
@@ -9012,9 +9048,6 @@ Map browser: show empty servers only
 Map browser: show favorite maps only
 == 地图浏览器：仅显示收藏地图
 
-Map color inheritance
-== 地图主色继承
-
 Map data unavailable; server votes remain available
 == 地图数据暂不可用，仍可使用服务器投票
 
@@ -9023,6 +9056,9 @@ Map download failed, click to retry
 
 Map download send window
 == 地图下载发送窗口
+
+Map edge handling
+== 地图边缘处理
 
 Map exceeds the client limit of 64 MiB.
 == 地图超过客户端的 64 MiB 上限。
@@ -9182,9 +9218,6 @@ Matched personal best
 
 Matched with callable peer
 == 已匹配到可通话对端
-
-Material noise
-== 材质噪点
 
 Max attempts for remote console authentication
 == 远程控制台身份验证的最大尝试次数
@@ -11901,26 +11934,41 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 发送冻结聊天消息的概率（0-100%）
 
-Procedural entity fill gradient strength (0-100)
-== 程序化实体填充渐变强度（0-100）
+Procedural death tile color
+== 程序化死亡图块颜色
 
-Procedural entity fill inherits map entity main color (0-100)
-== 程序化实体填充继承地图实体主色（0-100）
+Procedural deep freeze tile color
+== 程序化深冻图块颜色
 
-Procedural entity fill material noise strength (0-100)
-== 程序化实体填充材质噪点强度（0-100）
+Procedural deep unfreeze tile color
+== 程序化深解冻图块颜色
 
 Procedural fill
 == 程序化填充
 
+Procedural finish tile color
+== 程序化终点图块颜色
+
+Procedural freeze fill color
+== 程序化冻结区域填充颜色
+
 Procedural hookable wall fill color
 == 程序化可钩墙体填充颜色
 
+Procedural start tile color
+== 程序化起点图块颜色
+
+Procedural teleporter exit fill color
+== 程序化传送出口填充颜色
+
+Procedural teleporter fill color
+== 程序化传送填充颜色
+
+Procedural unfreeze tile color
+== 程序化解冻图块颜色
+
 Procedural unhookable wall fill color
 == 程序化不可钩墙体填充颜色
-
-Procedural wall fill
-== 程序化墙体填充
 
 Procedural wall fill opacity (0-100)
 == 程序化墙体填充不透明度（0-100）
@@ -12230,6 +12278,9 @@ Rainbow hook
 
 Rainbow mode (1=Rainbow, 2=Pulse, 3=Dark, 4=Random)
 == 彩虹模式（1=彩虹，2=脉冲，3=暗色，4=随机）
+
+Rainbow on death edges
+== 死亡边缘彩虹效果
 
 Rainbow others
 == 将彩虹带给每个人！
@@ -12843,9 +12894,6 @@ Replace all friends
 Replace entity and wall textures with procedural fills and effects
 == 用程序化填充与特效替换实体和墙体贴图
 
-Replace hookable and unhookable wall textures with procedural fills
-== 用程序化填充替换可钩和不可钩墙体贴图
-
 Replace mode
 == 替换模式
 
@@ -12875,9 +12923,6 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 
 Replacement chars
 == 替换字符
-
-Replaces entity and wall textures with procedural fills: rounded corners, gradient, material noise, map color inheritance and checkpoint state colors.
-== 用程序化填充替换实体和墙体贴图，并提供圆角、渐变、材质噪点、地图主色继承和检查点状态颜色。
 
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 == 聊天显示给你之前，把命中自建词表的整行替换掉或直接隐藏。
@@ -13977,8 +14022,8 @@ Set "Background color" and "Background opacity", then "Text color", "Selected te
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 轨迹线从武器位置按当前朝向和弹道规则外推，显示手枪引导线或忍者飞行路径；模式可选关闭、按住指定键显示或常显，颜色、线宽和透明度独立。它只做本地预测，不保证命中。
 
-Set "Entity render style" to "Procedural fill", then tune "Gradient strength", "Material noise" and "Entity motion"; turn on "Procedural wall fill" to cover hookable and unhookable wall textures with the two wall colors.
-== 将“实体渲染风格”设为“程序化填充”，再调整“渐变强度”“材质噪点”和“实体动效”；打开“程序化墙体填充”即可用两种墙体颜色覆盖可钩和不可钩墙体贴图。
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== 将“实体渲染风格”设为“程序化填充”以替换墙体贴图。可在同一卡片中调整“实体动效”“自定义颜色”和“自定义描边颜色”。
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == 「游戏鼠标灵敏度」缩放瞄准时的原始鼠标位移，「界面鼠标灵敏度」只作用于菜单和编辑器；「最小/最大光标距离」把光标限制在 Tee 周围的一段半径内，超出后停止外移。「限制在屏幕内」阻止光标跑出窗口，「按缩放调整距离」让限制随镜头缩放变化。
@@ -14840,6 +14885,9 @@ Show others' nameplate coordinates
 
 Show outgoing game traffic QoS status
 == 显示出站游戏流量的 QoS 状态
+
+Show outlines
+== 显示描边
 
 Show outlines only on entity layer
 == 仅在实体层显示轮廓
@@ -15852,6 +15900,9 @@ Star
 Stardust: Constellation
 == 星链：星海连线
 
+Start
+== 开始
+
 Start (s)
 == 开始 (秒)
 
@@ -16590,6 +16641,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == 将自己传送到指定坐标。波浪号 (~) 表示当前位置，例如 '/tpxy ~1 ~' 表示向右传送一格
 
+Teleporter entrance
+== 传送入口
+
+Teleporter exit
+== 传送出口
+
 Teleports player i (or you) to player i (or you to where you look at)
 == 将玩家 i（或你）传送到玩家 i（或将你传送到你所看的位置）
 
@@ -17096,9 +17153,6 @@ Timer isn't displayed.
 
 Timestamp
 == 时间戳
-
-Tint procedural checkpoint numbers by current checkpoint state
-== 按当前检查点状态为程序化检查点编号着色
 
 Tiny Tee Size
 == 迷你 Tee 大小
@@ -18108,6 +18162,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == 对配置变量使用紧凑列表视图
 
+Use configured outline colors and widths for procedural entities
+== 对程序化实体使用已配置的描边颜色和宽度
+
 Use current map as background
 == 使用当前地图作为实体层背景地图
 
@@ -18600,11 +18657,11 @@ Waiting to open input device
 Waiting to open output device
 == 等待打开输出设备
 
-Wall fill is opaque by default so the original tileset triangles disappear; lower "Wall fill opacity" only when you want the map art to show through. Outline colors and widths stay in the Tile outlines card.
-== 墙体填充默认不透明，以遮住原贴图里的三角形；只有想让地图美术透出时才降低“墙体填充不透明度”。轮廓颜色和宽度仍在“墙体轮廓”卡片中调整。
-
 Wall fill opacity
 == 墙体填充不透明度
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== 墙体填充不透明度控制地图美术的透出程度。描边宽度在“墙体轮廓”卡片中设置。
 
 War Entries
 == 敌对条目
