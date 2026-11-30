@@ -41,6 +41,11 @@ on:
         required: false
         default: ""
         type: string
+      prerelease:
+        description: "Publish vX.Y as a pre-release (candidate build); -preview. tags are always pre-release"
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       release_tag:
@@ -51,9 +56,17 @@ on:
         required: false
         default: false
         type: boolean
+      # 候选版：用正式 tag（vX.Y）先以预发布状态发出去，只进预览通道；
+      # 正式发布时把同一个 release 改成非预发布即可，资产不用重传。
+      prerelease:
+        required: false
+        default: false
+        type: boolean
 
 env:
   RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+  # 预览批次永远是预发布；候选版用正式 tag，靠输入显式标记。
+  PRERELEASE: ${{ inputs.prerelease == true || contains(inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '', '-preview.') }}
 
 permissions:
   contents: read
@@ -935,7 +948,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: QmClient ${{ env.RELEASE_TAG }} (${{ env.SHORT_SHA }})
           draft: true
-          prerelease: ${{ contains(env.RELEASE_TAG, '-preview.') }}
+          prerelease: ${{ env.PRERELEASE }}
           make_latest: false
           fail_on_unmatched_files: true
           generate_release_notes: false
@@ -975,14 +988,14 @@ jobs:
           release = json.loads(Path("release-state.json").read_text())
           expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
-          assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
+          assert release["isPrerelease"] == (os.environ["PRERELEASE"] == "true")
           assets = {asset["name"]: asset for asset in release["assets"]}
           assert len(assets) == len(release["assets"]) and set(assets) == expected
           for name in expected:
               assert assets[name]["state"] == "uploaded"
               assert assets[name]["size"] == (Path("release-assets") / name).stat().st_size > 0
           PY
-          if [[ "$RELEASE_TAG" == *-preview.* ]]; then
+          if [[ "$PRERELEASE" == "true" ]]; then
             gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
           else
             gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest

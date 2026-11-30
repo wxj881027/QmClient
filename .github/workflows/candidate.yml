@@ -1,0 +1,36 @@
+name: Preview Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Candidate version, e.g. 3.4 (published as a vX.Y pre-release)"
+        required: true
+        type: string
+      skip_tests:
+        description: "Skip tests"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-candidate-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish Preview Candidate
+    if: github.repository == 'wxj881027/QmClient'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      # 候选版用正式版本号（vX.Y），以预发布状态发出：只进客户端的「预览版」通道，
+      # 不碰 releases/latest，所以正式通道的用户收不到。
+      release_tag: v${{ inputs.version }}
+      prerelease: true
+      skip_tests: ${{ inputs.skip_tests }}
+    secrets: inherit

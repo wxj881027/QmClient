@@ -29,7 +29,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("--normalize-package", workflow[signing_step:release_step])
 		draft_step = workflow[release_step:publish_step]
 		self.assertIn("draft: true", draft_step)
-		self.assertIn("prerelease: ${{ contains(env.RELEASE_TAG, '-preview.') }}", draft_step)
+		# 预发布是两条流：nightly 由 `-preview.` tag 后缀决定，人工候选版由输入显式标记；
+		# 两者都收敛到 env.PRERELEASE，只有正式发布才落到 releases/latest。
+		self.assertIn("env:\n  RELEASE_TAG:", workflow)
+		self.assertIn("PRERELEASE: ${{ inputs.prerelease == true || contains(", workflow)
+		self.assertIn("prerelease: ${{ env.PRERELEASE }}", draft_step)
 		self.assertIn("make_latest: false", draft_step)
 		for asset in (
 			"QmClient-windows.7z",
