@@ -117,6 +117,7 @@ public:
 	bool m_DebugRenderQuadClips;
 	bool m_DebugRenderClusterClips;
 	bool m_DebugRenderTileClips;
+	bool m_DeferEntitySurfaceOutlines = false;
 };
 
 class CRenderLayer : public CRenderComponent
@@ -375,6 +376,7 @@ public:
 	bool DoRender(const CRenderLayerParams &Params) override;
 	void SetSharedSurfaceTopology(const std::shared_ptr<SSharedSurfaceTopology> &pTopology) { m_pSharedSurfaceTopology = pTopology; }
 	void SetProceduralSurfaceTele(const CMapItemLayerTilemap *pTele);
+	void RenderSurfaceOutlines(const CRenderLayerParams &Params);
 
 protected:
 	ColorRGBA GetRenderColor(const CRenderLayerParams &Params) const override { return ColorRGBA(1.0f, 1.0f, 1.0f, Params.m_EntityOverlayVal / 100.0f); }
@@ -399,6 +401,7 @@ protected:
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
 	bool ShouldRenderProceduralWallFill(const CRenderLayerParams &Params);
 	void RenderProceduralWallFills(const CRenderLayerParams &Params);
+	bool UseDistantProceduralSurfaces(bool Walls);
 	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, bool HasWalls);
 	bool RenderBufferedProceduralSurfaces(const CRenderLayerParams &Params, bool Walls);
 	bool UseProceduralWallSurface() const;
@@ -440,6 +443,7 @@ class CRenderLayerEntityGame final : public CRenderLayerEntityBase
 {
 public:
 	CRenderLayerEntityGame(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	void Render(const CRenderLayerParams &Params) override;
 	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pFront);
 	CMapLoadTask Init() override;
 	void Unload() override;
@@ -464,6 +468,7 @@ class CRenderLayerEntityFront final : public CRenderLayerEntityBase
 {
 public:
 	CRenderLayerEntityFront(int GroupId, int LayerId, int Flags, CMapItemLayerTilemap *pLayerTilemap);
+	void Render(const CRenderLayerParams &Params) override;
 	void SetProceduralSurfacePeer(CMapItemLayerTilemap *pGame);
 	int GetDataIndex() const override;
 	CMapLoadTask Init() override;

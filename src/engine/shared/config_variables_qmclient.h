@@ -376,6 +376,7 @@ MACRO_CONFIG_COL(QmEntityDeepUnfreezeColor, qm_entity_deep_unfreeze_color, 0x1AC
 MACRO_CONFIG_COL(QmEntityStartColor, qm_entity_start_color, 0x68A340, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural start tile color")
 MACRO_CONFIG_COL(QmEntityFinishColor, qm_entity_finish_color, 0x20B675, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural finish tile color")
 MACRO_CONFIG_INT(QmEntitySurfaceOutline, qm_entity_surface_outline, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Draw the outside border of procedural entity surfaces")
+MACRO_CONFIG_INT(QmEntitySurfaceOutlineWidth, qm_entity_surface_outline_width, 1, 1, 6, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Width")
 MACRO_CONFIG_INT(QmEntityWallAlpha, qm_entity_wall_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Procedural wall fill opacity (0-100)")
 // 颜色配置使用 HSL 打包（与既有 qm_entity_overlay_freeze_color 一致），
 // 默认值分别对应偏冷的石板灰与偏暖的棕灰，避免墙体抢走实体层的语义色。

@@ -72,7 +72,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	CSettingsContentLayoutFlow Flow(Content);
 	const SSettingsContentMetrics Metrics = CurrentSettingsContentMetrics();
 	const bool CanCommit = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly();
-	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle) {
+	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle, int Min = 0, int Max = 100, const char *pSuffix = "%") {
 		CUIRect Row, LabelColumn, ControlColumn;
 		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
 		if(!HasRow)
@@ -80,7 +80,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
 		Ui()->DoLabel(&LabelColumn, pTitle, BodySize, TEXTALIGN_ML);
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pInputId, &Row, pValue, &LabelColumn);
-		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, 0, 100, "%", PrewarmOnly);
+		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, Min, Max, pSuffix, PrewarmOnly);
 	};
 	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pTitle, int *pValue) {
 		CUIRect Row;
@@ -168,6 +168,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		const auto Reveal = s_OutlineRows.Reveal(Ui(), Flow, g_Config.m_QmEntitySurfaceOutline != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 		if(Reveal)
 		{
+			static int s_OutlineWidthInputId;
+			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 6, "");
 			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
 			static SettingsDependentRows s_OutlineColorRows;
 			const auto ColorReveal = s_OutlineColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomOutlineColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
@@ -197,7 +199,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		const float Left = Sample.x + (Sample.w - 4.0f * Cell - ui_token::spacing::SM) * 0.5f;
 		const float Alpha = QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityOverlayTeleAlpha);
 		const bool CustomOutline = g_Config.m_QmEntityCustomOutlineColors != 0;
-		const float BorderWidth = g_Config.m_QmEntitySurfaceOutline ? Cell * (CustomOutline ? g_Config.m_QmOutlineWidthTele : 2.0f) / 32.0f : 0.0f;
+		const float BorderWidth = g_Config.m_QmEntitySurfaceOutline ? Cell * g_Config.m_QmEntitySurfaceOutlineWidth / 32.0f : 0.0f;
 		if(Cell > 0.0f)
 		{
 			const bool Enamel = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL;

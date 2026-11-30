@@ -3,6 +3,7 @@
 #include <engine/shared/map.h>
 #include <engine/storage.h>
 
+#include <game/map/map_renderer.h>
 #include <game/map/qm_entity_procedural.h>
 #include <game/map/render_layer.h>
 
@@ -47,6 +48,8 @@ namespace
 		std::vector<unsigned char> m_vProceduralEdges;
 		std::vector<unsigned char> m_vProceduralCorners;
 		ColorRGBA m_FreeformColor;
+		bool m_InTriangles = false;
+		std::vector<char> m_vSurfaceCommands;
 
 		CTextureHandle MakeTexture() { return CreateTextureHandle(m_NextId++); }
 		bool IsTileBufferingEnabled() override { return m_TileBuffering; }
@@ -60,6 +63,8 @@ namespace
 		void WrapClamp() override {}
 		void WrapNormal() override {}
 		void TextureSet(CTextureHandle) override {}
+		void ClipDisable() override {}
+		void MapScreen(float, float, float, float) override {}
 		void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
 		{
 			*pX0 = m_ViewX;
@@ -88,6 +93,7 @@ namespace
 		}
 		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
 		{
+			m_vSurfaceCommands.push_back('F');
 			m_EnamelBatchStyle = Params.m_Params0.w;
 			m_ProceduralQuads += NumQuads;
 			for(int Quad = 0; Quad < NumQuads; ++Quad)
@@ -109,14 +115,15 @@ namespace
 		void SetColor(ColorRGBA Color) override { m_FreeformColor = Color; }
 		void QuadsDrawFreeform(const CFreeformItem *pItems, int Count) override
 		{
+			m_vSurfaceCommands.insert(m_vSurfaceCommands.end(), Count, m_InTriangles ? 'F' : 'B');
 			m_vTeleBorders.insert(m_vTeleBorders.end(), pItems, pItems + Count);
 			m_vFreeformColors.insert(m_vFreeformColors.end(), Count, m_FreeformColor);
 		}
 		void QuadsTex3DBegin() override {}
 		void QuadsTex3DEnd() override {}
 		void QuadsTex3DDrawTL(const CQuadItem *, int Count) override { m_LegacyTeleQuads += Count; }
-		void TrianglesBegin() override {}
-		void TrianglesEnd() override {}
+		void TrianglesBegin() override { m_InTriangles = true; }
+		void TrianglesEnd() override { m_InTriangles = false; }
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
 		void SetColorVertex(const CColorVertex *, size_t) override {}
 	};
@@ -170,6 +177,9 @@ namespace
 		int m_OldWallAlpha = 100;
 		int m_OldRoundedCorners = g_Config.m_QmEntityRoundedCorners;
 		int m_OldSurfaceOutline = g_Config.m_QmEntitySurfaceOutline;
+		int m_OldSurfaceOutlineWidth = g_Config.m_QmEntitySurfaceOutlineWidth;
+		int m_OldCustomOutlineColors = g_Config.m_QmEntityCustomOutlineColors;
+		int m_OldEdgeGlow = g_Config.m_QmEntityEdgeGlow;
 		int m_OldEdgeRainbow = g_Config.m_QmEntityEdgeRainbow;
 		int m_OldEdgeFrost = g_Config.m_QmEntityEdgeFrost;
 		int m_OldEdgeHeat = g_Config.m_QmEntityEdgeHeat;
@@ -184,6 +194,7 @@ namespace
 			m_OldRenderStyle = g_Config.m_QmEntityRenderStyle;
 			m_OldWallAlpha = g_Config.m_QmEntityWallAlpha;
 			g_Config.m_QmEntityRenderStyle = 0;
+			g_Config.m_QmEntitySurfaceOutlineWidth = CConfig::ms_QmEntitySurfaceOutlineWidth;
 			g_Config.m_QmEntityEdgeRainbow = 0;
 			g_Config.m_QmEntityEdgeFrost = 0;
 			g_Config.m_QmEntityEdgeHeat = 0;
@@ -275,6 +286,9 @@ namespace
 			g_Config.m_QmEntityWallAlpha = m_OldWallAlpha;
 			g_Config.m_QmEntityRoundedCorners = m_OldRoundedCorners;
 			g_Config.m_QmEntitySurfaceOutline = m_OldSurfaceOutline;
+			g_Config.m_QmEntitySurfaceOutlineWidth = m_OldSurfaceOutlineWidth;
+			g_Config.m_QmEntityCustomOutlineColors = m_OldCustomOutlineColors;
+			g_Config.m_QmEntityEdgeGlow = m_OldEdgeGlow;
 			g_Config.m_QmEntityEdgeRainbow = m_OldEdgeRainbow;
 			g_Config.m_QmEntityEdgeFrost = m_OldEdgeFrost;
 			g_Config.m_QmEntityEdgeHeat = m_OldEdgeHeat;
@@ -513,7 +527,7 @@ TEST_F(MapEntityOverlayAlphaIntegration, ProceduralTeleKeepsConcaveBorderJoinedW
 	EXPECT_TRUE(std::any_of(m_Graphics.m_vTeleBorders.begin(), m_Graphics.m_vTeleBorders.end(), [](const auto &Quad) {
 		const auto [MinX, MaxX] = std::minmax({Quad.m_X0, Quad.m_X1, Quad.m_X2, Quad.m_X3});
 		const auto [MinY, MaxY] = std::minmax({Quad.m_Y0, Quad.m_Y1, Quad.m_Y2, Quad.m_Y3});
-		return MinX == 30.0f && MaxX == 32.0f && MinY == 30.0f && MaxY == 32.0f;
+		return MinX == 31.0f && MaxX == 32.0f && MinY == 31.0f && MaxY == 32.0f;
 	}));
 }
 
@@ -557,8 +571,15 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 		EXPECT_EQ(Exit.m_Rect.z, 24.0f);
 		EXPECT_EQ(Exit.m_Rect.w, 24.0f);
 		EXPECT_EQ(Exit.m_CornerRadii, vec4(12.0f, 12.0f, 12.0f, 12.0f));
-		EXPECT_EQ(Exit.m_Params.x, 2.0f);
+		EXPECT_EQ(Exit.m_Params.x, 1.0f);
 	}
+
+	g_Config.m_QmEntitySurfaceOutlineWidth = 4;
+	m_Graphics.m_vTeleRects.clear();
+	m_pTeleLayer->Render(Params);
+	ASSERT_EQ(m_Graphics.m_vTeleRects.size(), 2u);
+	for(const auto &Exit : m_Graphics.m_vTeleRects)
+		EXPECT_EQ(Exit.m_Params.x, 4.0f);
 
 	m_Graphics.m_ViewScale = 32.0f;
 	m_Graphics.m_vTeleRects.clear();
@@ -766,6 +787,73 @@ TEST_F(MapEntityOverlayAlphaIntegration, WallAndFreezeKeepOnlyTheOutsideEdges)
 	ASSERT_EQ(m_Graphics.m_vProceduralEdges.size(), 2u);
 	EXPECT_EQ(m_Graphics.m_vProceduralEdges[0], QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM);
 	EXPECT_EQ(m_Graphics.m_vProceduralEdges[1], QM_ENTITY_NEIGHBOR_RIGHT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, CrossLayerWaterFilletMeetsWallAtTheConfiguredWidth)
+{
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "water-wall.map"));
+	CMapItemVersion Version{1};
+	Writer.AddItem(MAPITEMTYPE_VERSION, 0, sizeof(Version), &Version);
+	CMapItemGroup Group{};
+	Group.m_Version = 3;
+	Group.m_NumLayers = 2;
+	Group.m_ParallaxX = Group.m_ParallaxY = 100;
+	Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
+	const CTile aGame[] = {{}, {}, {TILE_SOLID}, {TILE_SOLID}};
+	const CTile aFront[] = {{}, {TILE_FREEZE}, {}, {}};
+	CMapItemLayerTilemap Layer{};
+	Layer.m_Layer.m_Type = LAYERTYPE_TILES;
+	Layer.m_Version = 3;
+	Layer.m_Width = Layer.m_Height = 2;
+	Layer.m_Image = Layer.m_ColorEnv = -1;
+	Layer.m_Color = CColor(255, 255, 255, 255);
+	Layer.m_Flags = TILESLAYERFLAG_GAME;
+	Layer.m_Data = Writer.AddData(sizeof(aGame), aGame);
+	Writer.AddItem(MAPITEMTYPE_LAYER, 0, sizeof(Layer), &Layer);
+	Layer.m_Flags = TILESLAYERFLAG_FRONT;
+	Layer.m_Front = Writer.AddData(sizeof(aFront), aFront);
+	Writer.AddItem(MAPITEMTYPE_LAYER, 1, sizeof(Layer), &Layer);
+	ASSERT_TRUE(Writer.Finish());
+	ASSERT_TRUE(m_Map.GetReader()->Open(m_pStorage.get(), "water-wall.map", IStorage::TYPE_SAVE));
+	CLayers Layers;
+	Layers.Init(&m_Map, false, false);
+	m_RenderMap.Init(&m_Graphics, nullptr);
+	CMapRenderer Renderer;
+	Renderer.OnInit(&m_Graphics, nullptr, &m_RenderMap);
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityWallAlpha = g_Config.m_QmEntityOverlayFreezeAlpha = 100;
+	g_Config.m_QmEntityRoundedCorners = g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = g_Config.m_QmEntityEdgeGlow = 0;
+	Renderer.Load(ERenderType::RENDERTYPE_FOREGROUND, &Layers, &m_Images, &m_EnvEval, std::nullopt);
+	CRenderLayerParams Params{};
+	Params.m_RenderType = ERenderType::RENDERTYPE_FOREGROUND;
+	Params.m_EntityOverlayVal = 100;
+	Params.m_Zoom = 1.0f;
+
+	for(bool Gpu : {false, true})
+	{
+		m_Graphics.m_ProceduralBatch = Gpu;
+		for(int Width : {1, 4})
+		{
+			SCOPED_TRACE(::testing::Message() << "Gpu=" << Gpu << " width=" << Width);
+			g_Config.m_QmEntitySurfaceOutlineWidth = Width;
+			m_Graphics.m_vSurfaceCommands.clear();
+			m_Graphics.m_vTeleBorders.clear();
+			Renderer.Render(Params);
+			const auto FirstOutline = std::ranges::find(m_Graphics.m_vSurfaceCommands, 'B');
+			EXPECT_NE(FirstOutline, m_Graphics.m_vSurfaceCommands.end());
+			EXPECT_EQ(std::find(FirstOutline, m_Graphics.m_vSurfaceCommands.end(), 'F'), m_Graphics.m_vSurfaceCommands.end());
+			const auto HasEdge = [&](vec2 From, vec2 To) {
+				return std::count_if(m_Graphics.m_vTeleBorders.begin(), m_Graphics.m_vTeleBorders.end(), [&](const auto &Quad) {
+					const vec2 aPoints[] = {{Quad.m_X0, Quad.m_Y0}, {Quad.m_X1, Quad.m_Y1}, {Quad.m_X2, Quad.m_Y2}, {Quad.m_X3, Quad.m_Y3}};
+					return std::ranges::find(aPoints, From) != std::end(aPoints) && std::ranges::find(aPoints, To) != std::end(aPoints);
+				});
+			};
+			EXPECT_EQ(HasEdge({26.0f, 32.0f}, {26.0f, 32.0f + Width}), 2);
+			EXPECT_EQ(HasEdge({32.0f, 26.0f}, {32.0f + Width, 26.0f}), 2);
+		}
+	}
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, FreezeEdgeEffectUsesTheExistingFillBatchAndTurnsOffAtDistance)

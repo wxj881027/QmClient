@@ -59,6 +59,7 @@ namespace
 		{Localizable("Enhanced"), nullptr, "强化"},
 		{Localizable("Rounded outer corners"), nullptr, "圆角"},
 		{Localizable("Custom outline colors"), nullptr, "自定义边框颜色"},
+		{Localizable("Width"), "qm_entity_surface_outline_width", "边框粗细 描边宽度"},
 		{Localizable("Wall fill opacity"), nullptr, "墙体填充不透明度"},
 		{Localizable("Hookable wall fill color"), nullptr, "可钩墙体填充颜色"},
 		{Localizable("Unhookable wall fill color"), nullptr, "不可钩墙体填充颜色"},
