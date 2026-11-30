@@ -532,7 +532,9 @@ def render_markdown(
     if not notes:
         if channel == "pre-release":
             lines.append("## 说明")
-            lines.append("- 本构建相对上一批次未解析到玩家向提交，或历史深度不足；请以安装包与 commit 为准。")
+            # 预览批次是按提交攒的：没有新提交就说明这批和上一批完全一样，
+            # 别让玩家以为「没解析到提交」是工具出错了。
+            lines.append("- 当前没有新增提交，本预览与上一批次内容相同，无需重复更新。")
             lines.append("")
         else:
             lines.append("## 说明")

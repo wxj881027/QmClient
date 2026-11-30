@@ -715,6 +715,13 @@
       "line": 2449
     },
     {
+      "key": "%s · Up to date",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 656
+    },
+    {
       "key": "%s: %d points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/pie_menu_actions.cpp",
@@ -6032,7 +6039,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 635
+      "line": 639
     },
     {
       "key": "Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)",
@@ -9098,7 +9105,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 868
+      "line": 878
     },
     {
       "key": "Cancel",
@@ -10547,7 +10554,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 874
+      "line": 884
     },
     {
       "key": "check ddnet-saves.txt in config_directory.",
@@ -10582,13 +10589,6 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 348
-    },
-    {
-      "key": "Check for updates",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "context": "",
       "line": 351
     },
     {
@@ -10596,7 +10596,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 872
+      "line": 354
+    },
+    {
+      "key": "Check for updates",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 882
     },
     {
       "key": "Check for updates",
@@ -15275,20 +15282,6 @@
       "line": 550
     },
     {
-      "key": "Current version: %s",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "context": "",
-      "line": 660
-    },
-    {
-      "key": "Current version: %s (up to date)",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
-      "context": "",
-      "line": 658
-    },
-    {
       "key": "Current: Ranks",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
@@ -18471,7 +18464,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 874
+      "line": 884
     },
     {
       "key": "Disconnect",
@@ -19185,14 +19178,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 870
+      "line": 880
     },
     {
       "key": "Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 743
+      "line": 753
     },
     {
       "key": "Downloaded",
@@ -19234,7 +19227,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 701
+      "line": 711
     },
     {
       "key": "Downloading %d%%",
@@ -19318,7 +19311,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 342
+      "line": 345
     },
     {
       "key": "Drag",
@@ -23651,7 +23644,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 517
+      "line": 520
     },
     {
       "key": "Envelope",
@@ -24372,7 +24365,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 869
+      "line": 879
     },
     {
       "key": "Exit editing",
@@ -41263,7 +41256,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 875
+      "line": 885
     },
     {
       "key": "New features (unread)",
@@ -41851,7 +41844,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 685
+      "line": 695
     },
     {
       "key": "No content yet",
@@ -41970,7 +41963,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 684
+      "line": 694
     },
     {
       "key": "No empty team left.",
@@ -42404,7 +42397,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 811
+      "line": 821
     },
     {
       "key": "No results",
@@ -44392,14 +44385,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 412
+      "line": 415
     },
     {
       "key": "Open settings",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 553
+      "line": 556
     },
     {
       "key": "Open spectator mode selector",
@@ -44490,7 +44483,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 333
+      "line": 335
     },
     {
       "key": "Open the folder containing demo files",
@@ -44525,7 +44518,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 630
+      "line": 633
     },
     {
       "key": "Open the saves file",
@@ -49747,7 +49740,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 336
+      "line": 339
     },
     {
       "key": "Published",
@@ -52190,7 +52183,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 820
+      "line": 830
     },
     {
       "key": "Reload",
@@ -52267,7 +52260,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 326
+      "line": 327
     },
     {
       "key": "Reload the map",
@@ -54437,7 +54430,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 871
+      "line": 881
     },
     {
       "key": "Retry details",
@@ -58455,7 +58448,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 515
+      "line": 518
     },
     {
       "key": "Settings",
@@ -74429,7 +74422,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 612
+      "line": 615
+    },
+    {
+      "key": "Update",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
+      "context": "",
+      "line": 663
     },
     {
       "key": "Update",
@@ -74562,7 +74562,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 635
+      "line": 639
     },
     {
       "key": "Updating preview…",
@@ -74681,7 +74681,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_popups.cpp",
       "context": "",
-      "line": 580
+      "line": 583
     },
     {
       "key": "Usage: %s %s",

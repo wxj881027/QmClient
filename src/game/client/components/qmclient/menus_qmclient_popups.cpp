@@ -633,20 +633,42 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			Ctx.m_pTooltips->DoToolTipForRect(&s_ReleasePageButton, &ReleaseIcon, Localize("Open the release page in a browser"));
 		// 自动检查开着时，后台会在玩家不知情的时候联网与下载：标题右侧点明这件事，
 		// 并直接告诉玩家去设置里关，而不是让他满面板找开关。
+		float CaptionRight = ReleaseIcon.x - PanelMetrics.m_Spacing;
 		if(g_Config.m_QmUpdateAutoCheck)
 		{
 			const char *pHint = Update.IsUpdateDownloading() ? Localize("Updating in the background · turn it off in Settings") : Localize("Auto update on · turn it off in Settings");
 			const float HintSize = PanelMetrics.m_FontSize * 0.8f;
 			const float NaturalWidth = TextRender()->TextWidth(HintSize, pHint);
-			const float RightEdge = ReleaseIcon.x - PanelMetrics.m_Spacing;
-			const float HintWidth = std::min(std::max(0.0f, RightEdge - HeaderLayout.m_Title.x), NaturalWidth);
+			const float HintWidth = std::min(std::max(0.0f, CaptionRight - HeaderLayout.m_Title.x), NaturalWidth);
 			if(HintWidth > 0.0f)
 			{
-				const CUIRect HintRect{RightEdge - HintWidth, HeaderLayout.m_Title.y, HintWidth, HeaderLayout.m_Title.h};
+				const CUIRect HintRect{CaptionRight - HintWidth, HeaderLayout.m_Title.y, HintWidth, HeaderLayout.m_Title.h};
 				TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.6f));
 				Ui()->DoLabel(&HintRect, pHint, HintSize, TEXTALIGN_MR, {.m_MaxWidth = HintRect.w, .m_EllipsisAtEnd = true});
 				TextRender()->TextColor(PanelForeground);
+				CaptionRight = HintRect.x - PanelMetrics.m_Spacing;
 			}
+		}
+		// 版本与状态跟标题同一行，字号比标题小一号：正文第一行留给真正的更新内容，
+		// 小字也不会被右侧图标压住（放不下就省略右端）。
+		char aVersionLine[192];
+		if(State == static_cast<int>(EQmClientUpdateStatus::CURRENT))
+			str_format(aVersionLine, sizeof(aVersionLine), Localize("%s · Up to date"), CLIENT_RELEASE_VERSION);
+		else if(State == static_cast<int>(EQmClientUpdateStatus::IDLE))
+			str_copy(aVersionLine, CLIENT_RELEASE_VERSION, sizeof(aVersionLine));
+		else if(Update.m_UpdateRelease.m_aVersion[0] != '\0')
+			str_format(aVersionLine, sizeof(aVersionLine), "%s → %s · %s", CLIENT_RELEASE_VERSION, Update.m_UpdateRelease.m_aVersion, Update.QmClientUpdateStatusText());
+		else
+			str_format(aVersionLine, sizeof(aVersionLine), "%s · %s", CLIENT_RELEASE_VERSION, Update.QmClientUpdateStatusText());
+		const float TitleWidth = TextRender()->TextWidth(PanelMetrics.m_TitleFontSize, Localize("Update"));
+		CUIRect CaptionRect{HeaderLayout.m_Title.x + TitleWidth + PanelMetrics.m_Spacing, HeaderLayout.m_Title.y, 0.0f, HeaderLayout.m_Title.h};
+		CaptionRect.w = std::max(0.0f, CaptionRight - CaptionRect.x);
+		if(CaptionRect.w > 0.0f)
+		{
+			const float CaptionSize = PanelMetrics.m_TitleFontSize * 0.8f;
+			TextRender()->TextColor(PanelForeground.WithMultipliedAlpha(0.6f));
+			Ui()->DoLabel(&CaptionRect, aVersionLine, CaptionSize, TEXTALIGN_ML, {.m_MaxWidth = CaptionRect.w, .m_EllipsisAtEnd = true});
+			TextRender()->TextColor(PanelForeground);
 		}
 	}
 	CUIRect Content = PanelHeader.ContentRect();
@@ -655,21 +677,6 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	const float Scale = ui_widget::ResolveUpdatePanelContentScale(Content, RequestedScale);
 	const float Gap = std::min(ui_token::spacing::MD * Scale, ViewportWidth * 0.02f);
 	const float BodySize = ui_token::font::BODY * Scale;
-	// 标题栏右侧留给外链与关闭图标，版本和状态改用正文第一行，避免小字被图标压住。
-	char aVersionLine[192];
-	if(State == static_cast<int>(EQmClientUpdateStatus::CURRENT))
-		str_format(aVersionLine, sizeof(aVersionLine), Localize("Current version: %s (up to date)"), CLIENT_RELEASE_VERSION);
-	else if(State == static_cast<int>(EQmClientUpdateStatus::IDLE))
-		str_format(aVersionLine, sizeof(aVersionLine), Localize("Current version: %s"), CLIENT_RELEASE_VERSION);
-	else if(Update.m_UpdateRelease.m_aVersion[0] != '\0')
-		// 有目标版本时把「从哪来、到哪去」写在第一行，状态跟在后面。
-		str_format(aVersionLine, sizeof(aVersionLine), "%s → %s · %s", CLIENT_RELEASE_VERSION, Update.m_UpdateRelease.m_aVersion, Update.QmClientUpdateStatusText());
-	else
-		str_format(aVersionLine, sizeof(aVersionLine), "%s · %s", CLIENT_RELEASE_VERSION, Update.QmClientUpdateStatusText());
-	CUIRect VersionLine;
-	Content.HSplitTop(BodySize * 1.55f, &VersionLine, &Content);
-	Ui()->DoLabel(&VersionLine, aVersionLine, BodySize * 0.88f, TEXTALIGN_TL, {.m_MaxWidth = VersionLine.w, .m_EllipsisAtEnd = true});
-	Content.HSplitTop(Gap * 0.4f, nullptr, &Content);
 	CUIRect Row;
 	CUIRect Buttons;
 	// 底部只留操作区：通道与自动检查已挪到设置页的「客户端」卡片，弹窗回到

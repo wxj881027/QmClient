@@ -187,6 +187,9 @@
 %s wins!
 == %s 胜利！
 
+%s · Up to date
+== %s · 已是最新版本
+
 %s: %d points
 == %s：%d 分
 
@@ -3737,12 +3740,6 @@ Current resolution
 
 Current status
 == 当前状态
-
-Current version: %s
-== 当前版本：%s
-
-Current version: %s (up to date)
-== 当前版本：%s（已是最新）
 
 Current: Ranks
 == 当前：查分

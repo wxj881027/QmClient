@@ -187,6 +187,9 @@
 %s wins!
 == %s の勝利！
 
+%s · Up to date
+== %s · 最新です
+
 %s: %d points
 == %s: %d ポイント
 
@@ -3644,12 +3647,6 @@ Current resolution
 
 Current status
 == 現在のステータス
-
-Current version: %s
-== 現在のバージョン：%s
-
-Current version: %s (up to date)
-== 現在のバージョン：%s（最新）
 
 Current: Ranks
 == 現在：ランク

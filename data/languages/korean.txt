@@ -187,6 +187,9 @@
 %s wins!
 == %s가 승리했습니다!
 
+%s · Up to date
+== %s · 최신 버전입니다
+
 %s: %d points
 == %s: %d 포인트
 
@@ -3644,12 +3647,6 @@ Current resolution
 
 Current status
 == 현재 상태
-
-Current version: %s
-== 현재 버전: %s
-
-Current version: %s (up to date)
-== 현재 버전: %s(최신)
 
 Current: Ranks
 == 현재: 순위

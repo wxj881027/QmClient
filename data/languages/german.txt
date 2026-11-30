@@ -187,6 +187,9 @@
 %s wins!
 == %s gewinnt!
 
+%s · Up to date
+== %s · aktuell
+
 %s: %d points
 == %s: %d Punkte
 
@@ -3644,12 +3647,6 @@ Current resolution
 
 Current status
 == Aktueller Status
-
-Current version: %s
-== Aktuelle Version: %s
-
-Current version: %s (up to date)
-== Aktuelle Version: %s (aktuell)
 
 Current: Ranks
 == Aktuell: Ränge

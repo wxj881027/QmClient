@@ -61,6 +61,7 @@
 %s translating to %s
 %s translating to %s before send
 %s wins!
+%s · Up to date
 %s: %d points
 '%s' called for vote to force-pause '%s' for %s seconds (reason: %s)
 '%s' called for vote to kick '%s' (reason: %s)
@@ -1244,8 +1245,6 @@ Current file
 Current rescue mode: %s
 Current resolution
 Current status
-Current version: %s
-Current version: %s (up to date)
 Current: Ranks
 Current: Score
 Current: Time

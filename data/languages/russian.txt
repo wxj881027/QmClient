@@ -187,6 +187,9 @@
 %s wins!
 == %s побеждает!
 
+%s · Up to date
+== %s · актуальная версия
+
 %s: %d points
 == %s: %d очков
 
@@ -3644,12 +3647,6 @@ Current resolution
 
 Current status
 == Текущий статус
-
-Current version: %s
-== Текущая версия: %s
-
-Current version: %s (up to date)
-== Текущая версия: %s (актуальная)
 
 Current: Ranks
 == Текущее: Ранги

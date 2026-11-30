@@ -47,6 +47,22 @@ turkish = "%s（%s sunucusundan）"
 polish = "%s z %s"
 
 [[message]]
+key = "%s · Up to date"
+[message.translations]
+simplified_chinese = "%s · 已是最新版本"
+traditional_chinese = "%s · 已是最新版本"
+japanese = "%s · 最新です"
+korean = "%s · 최신 버전입니다"
+russian = "%s · актуальная версия"
+german = "%s · aktuell"
+spanish = "%s · actualizado"
+french = "%s · à jour"
+brazilian_portuguese = "%s · atualizado"
+portuguese = "%s · atualizado"
+turkish = "%s · güncel"
+polish = "%s · aktualna wersja"
+
+[[message]]
 key = "(Fetching Update Info)"
 [message.translations]
 simplified_chinese = "(正在获取更新信息)"

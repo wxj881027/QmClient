@@ -187,6 +187,9 @@
 %s wins!
 == %s kazandı!
 
+%s · Up to date
+== %s · güncel
+
 %s: %d points
 == %s: %d puan
 
@@ -3644,12 +3647,6 @@ Current resolution
 
 Current status
 == Mevcut durum
-
-Current version: %s
-== Mevcut sürüm: %s
-
-Current version: %s (up to date)
-== Mevcut sürüm: %s (güncel)
 
 Current: Ranks
 == Geçerli: Sıralamalar
