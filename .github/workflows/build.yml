@@ -82,6 +82,7 @@ jobs:
         # （windows/libarm64），x64 编译通过不代表它通过，所以所有事件都排。
         # 它在 x64 runner 上交叉编译（VsDevCmd -arch=arm64 -host_arch=x64），
         # 与常规 Windows 共用 runner 镜像，省掉一台 arm64 机器的排队时间。
+        # ARM64 只出安装器（QmClient-Setup-arm64.exe），不出 zip/7z。
         #
         # 为什么不在 build 作业上用 `if: !matrix.release_only` 跳过：按文档
         # jobs.<job_id>.if 只能看到 github/needs/vars/inputs，matrix 不在其中，
@@ -152,8 +153,8 @@ jobs:
           python-version: "3.12"
 
       - name: Setup Inno Setup (Windows)
-        # Inno Setup 只有 x86 宿主安装包，ARM64 腿不出安装器（发布走 zip）。
-        if: runner.os == 'Windows' && !matrix.portable && matrix.arch != 'arm64'
+        # ARM64 腿在 x64 runner 上交叉编译，同样需要 ISCC 产出安装内核。
+        if: runner.os == 'Windows' && !matrix.portable
         shell: pwsh
         run: choco install innosetup --no-progress -y
 
@@ -439,20 +440,21 @@ jobs:
           echo "::endgroup::"
 
       - name: Package
+        # ARM64 腿只出安装器：载荷来自构建目录，不需要 zip/7z 归档。
+        if: matrix.arch != 'arm64'
         shell: bash
-        env:
-          # ARM64 只发 zip：安装器与 7z 包属于 x64 自动更新通道，这里不出。
-          PACKAGE_TARGET: ${{ matrix.arch == 'arm64' && 'package_zip' || 'package_default' }}
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            MSYS_NO_PATHCONV=1 cmd.exe /c "qmclient_scripts\cmake-windows.cmd" --build build --target "${PACKAGE_TARGET}" --parallel
+            MSYS_NO_PATHCONV=1 cmd.exe /c "qmclient_scripts\cmake-windows.cmd" --build build --target package_default --parallel
           else
             cmake --build build --target package_default --parallel
           fi
 
       - name: Build complete Windows setup
-        if: runner.os == 'Windows' && !matrix.portable && matrix.arch != 'arm64'
+        if: runner.os == 'Windows' && !matrix.portable
         shell: pwsh
+        env:
+          SETUP_OUTPUT_NAME: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'QmClient-Setup.exe' }}
         run: |
           $source = (Resolve-Path build).Path
           $setupSource = Join-Path (Resolve-Path build).Path 'setup-source'
@@ -463,7 +465,9 @@ jobs:
           $preview = [int][regex]::Match($versionHeader, '#define QMCLIENT_PREVIEW_NUMBER (\d+)').Groups[1].Value
           if ($preview -gt 0) { $version += "-preview.$preview" }
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/build_windows_setup.py --source $setupSource --version $version --output $source --build-dir (Join-Path $source 'setup-ui-build') --iscc $compiler
+          # 安装器外壳（src/qm/setup）随 QM_MSVC_ARCH 一起交叉编译成 ARM64，
+          # 内层 Inno 内核仍是 x86 stub，靠 Windows 的 x64 模拟运行。
+          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/build_windows_setup.py --source $setupSource --version $version --output $source --build-dir (Join-Path $source 'setup-ui-build') --iscc $compiler --output-name $env:SETUP_OUTPUT_NAME
           if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed' }
 
       - name: Collect package
@@ -473,7 +477,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "$RUNNER_OS" = "Windows" ]; then
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            # ARM64 只交付安装器：内层 Inno 内核仍是 x86 stub（靠模拟运行），
+            # 外层安装界面与载荷都是 ARM64，x64 机器上根本起不来。
+            setup_pkg="build/QmClient-Setup-arm64.exe"
+            if [ ! -s "$setup_pkg" ]; then
+              echo "No complete ARM64 installer found at $setup_pkg"
+              exit 1
+            fi
+            cp "$setup_pkg" "dist/QmClient-Setup-arm64.exe"
+            echo "Found: $setup_pkg -> dist/QmClient-Setup-arm64.exe"
+          elif [ "$RUNNER_OS" = "Windows" ]; then
             found=false
             for ext in zip 7z; do
               pkg="$(find build -type f -name "QmClient*.$ext" ! -name "*-src*" 2>/dev/null | head -n 1)"
@@ -484,9 +498,7 @@ jobs:
                 found=true
               fi
             done
-            # ARM64 腿不出安装器：Inno Setup 没有 ARM64 载荷，自动更新通道也仍然
-            # 只认 x64 包，这里只交付可解压的 zip。
-            if [ "${{ matrix.portable }}" != "true" ] && [ "${{ matrix.arch }}" != "arm64" ]; then
+            if [ "${{ matrix.portable }}" != "true" ]; then
               setup_pkg="build/QmClient-Setup.exe"
               if [ ! -s "$setup_pkg" ]; then
                 echo "No complete QmClient-Setup.exe found at build/QmClient-Setup.exe"
@@ -510,7 +522,7 @@ jobs:
           ls -lah dist
 
       - name: Verify Windows update package contents
-        # 清单校验针对 x64 安装包的运行时/工具集构成；ARM64 腿只出 zip，没有这套清单。
+        # 清单校验针对 x64 安装包的运行时/工具集构成；ARM64 腿只出安装器，没有这套清单。
         if: runner.os == 'Windows' && matrix.arch != 'arm64'
         shell: bash
         env:
@@ -582,7 +594,7 @@ jobs:
             echo "- **Status**: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            echo "- **Artifacts**: ${{ matrix.output_name }} and matching 7z${{ !matrix.portable && ', QmClient-Setup.exe' || '' }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Artifacts**: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'zip + 7z' }}${{ !matrix.portable && matrix.arch != 'arm64' && ', QmClient-Setup.exe' || '' }}" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- **Artifact**: ${{ matrix.output_name }}" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -922,18 +934,10 @@ jobs:
           generate_release_notes: false
           body_path: release-assets/release-notes.md
           files: |
-            release-assets/QmClient-windows.zip
-            release-assets/QmClient-windows.zip.sig
-            release-assets/QmClient-windows-update.json
-            release-assets/QmClient-windows-update.json.sig
             release-assets/QmClient-windows.7z
             release-assets/QmClient-windows.7z.sig
             release-assets/QmClient-windows-7z-update.json
             release-assets/QmClient-windows-7z-update.json.sig
-            release-assets/QmClient-windows-portable.zip
-            release-assets/QmClient-windows-portable.zip.sig
-            release-assets/QmClient-windows-portable-update.json
-            release-assets/QmClient-windows-portable-update.json.sig
             release-assets/QmClient-windows-portable.7z
             release-assets/QmClient-windows-portable.7z.sig
             release-assets/QmClient-windows-portable-7z-update.json
@@ -942,7 +946,7 @@ jobs:
             release-assets/QmClient-Setup.exe.sig
             release-assets/QmClient-windows-setup-update.json
             release-assets/QmClient-windows-setup-update.json.sig
-            release-assets/QmClient-windows-arm64.zip
+            release-assets/QmClient-Setup-arm64.exe
             release-assets/QmClient-ubuntu.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-android.apk
@@ -959,7 +963,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.zip", "QmClient-windows-portable.zip.sig", "QmClient-windows-portable-update.json", "QmClient-windows-portable-update.json.sig", "QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.zip", "QmClient-windows.zip.sig", "QmClient-windows-update.json", "QmClient-windows-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-windows-arm64.zip", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
           assets = {asset["name"]: asset for asset in release["assets"]}
