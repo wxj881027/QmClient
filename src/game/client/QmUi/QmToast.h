@@ -55,6 +55,7 @@ namespace qm_ui
 		float EntryAlpha(const SEntry &Entry, double NowSec, int MotionLevel) const;
 		// 入场上浮距离（像素）。
 		float EntryOffset(const SEntry &Entry, double NowSec, int MotionLevel) const;
+		float EntryScale(const SEntry &Entry, double NowSec, int MotionLevel) const;
 
 		size_t Size() const { return m_vEntries.size(); }
 		const SEntry &At(size_t Index) const { return m_vEntries[Index]; }

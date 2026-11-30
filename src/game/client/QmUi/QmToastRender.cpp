@@ -72,10 +72,11 @@ namespace qm_ui
 			const float Width = std::min(PreferredWidth, Screen.w);
 
 			CUIRect Rect;
-			Rect.w = Width;
-			Rect.h = TOAST_HEIGHT;
-			Rect.x = Screen.x + (Screen.w - Width) * 0.5f;
-			Rect.y = Bottom - TOAST_HEIGHT + Queue.EntryOffset(Entry, NowSec, MotionLevel);
+			const float Scale = Queue.EntryScale(Entry, NowSec, MotionLevel);
+			Rect.w = Width * Scale;
+			Rect.h = TOAST_HEIGHT * Scale;
+			Rect.x = Screen.x + (Screen.w - Rect.w) * 0.5f;
+			Rect.y = Bottom - (TOAST_HEIGHT + Rect.h) * 0.5f + Queue.EntryOffset(Entry, NowSec, MotionLevel);
 
 			ColorRGBA Surface = ui_token::color::SURFACE_ELEVATED;
 			Surface.a *= Alpha;
@@ -104,7 +105,7 @@ namespace qm_ui
 			{
 				CUIRect ActionRect;
 				Label.VSplitRight(ActionSlotWidth, &Label, &ActionRect);
-				ActionRect.y = Rect.y + (TOAST_HEIGHT - TOAST_ACTION_HEIGHT) * 0.5f;
+				ActionRect.y = Rect.y + (Rect.h - TOAST_ACTION_HEIGHT) * 0.5f;
 				ActionRect.h = TOAST_ACTION_HEIGHT;
 
 				const ColorRGBA PreviousColor = pTextRender->GetTextColor();

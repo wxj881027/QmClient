@@ -61,6 +61,14 @@ class CQmFinishSummary : public CComponent
 	bool m_QueriesEnabled = false;
 	std::vector<QmFinishSummary::SOnlineTime> m_vFinishOnlineTimes;
 	bool m_FinishOnlineTimesKnown = false;
+	// 进入地图 5 秒后主动做一次隐性 /rank 查询，静默获取上一次排名基线并屏蔽该次服务端回复。
+	double m_MapEnteredAt = 0.0;
+	double m_SilentRankRetryAt = 0.0;
+	double m_SilentRankPendingUntil = 0.0;
+	int m_SilentRankAttempts = 0;
+	bool m_SilentRankSent = false;
+	bool m_SilentRankExpectRankLine = false;
+	std::string m_SilentRankSuppressedMessage;
 
 	bool UpdateContext();
 	void CancelRequests();
@@ -72,7 +80,7 @@ class CQmFinishSummary : public CComponent
 	void UpdatePreview();
 	void CollectOnlineTimes(std::vector<QmFinishSummary::SOnlineTime> &vTimes) const;
 	void StartRun(int StartTick);
-	void Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool Structured);
+	void Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool ServerRecord, bool Structured);
 	static double Now();
 
 public:
@@ -89,6 +97,7 @@ public:
 	const CManagedTeeRenderInfo *TeeRenderInfo() const { return m_pManagedTeeRenderInfo.get(); }
 	IGraphics::CTextureHandle CoverTexture() const;
 	bool SuppressesFinishMessage(int ClientId, int64_t TimeMs) const;
+	bool ConsumeSilentRankMessage(const char *pMessage);
 	bool Visible() const { return m_State.Visible(); }
 	void SetExpanded(bool Expanded) { m_State.SetExpanded(Expanded, Now()); }
 };

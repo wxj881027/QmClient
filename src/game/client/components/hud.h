@@ -12,6 +12,9 @@
 #include <game/client/QmUi/QmFinishSummary.h>
 #include <game/client/QmUi/QmFinishSummaryMotion.h>
 #include <game/client/QmUi/QmFinishSummarySurface.h>
+#include <game/client/QmUi/QmIslandIdleEasterEgg.h>
+#include <game/client/QmUi/QmIslandSwapSlice.h>
+#include <game/client/QmUi/QmIslandVotePanel.h>
 #include <game/client/QmUi/QmLayout.h>
 #include <game/client/QmUi/QmLegacyMediaHud.h>
 #include <game/client/QmUi/QmLyricsHud.h>
@@ -24,6 +27,7 @@
 #include <game/client/components/system_media_controls.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
+#include <game/voting.h>
 
 #include <algorithm>
 #include <array>
@@ -171,11 +175,30 @@ class CHud : public CComponent
 		float m_TargetX = 0.0f;
 		float m_TargetWidth = 0.0f;
 		float m_TargetHeight = 0.0f;
+		struct SSwapSlice
+		{
+			bool m_Active = false;
+			int64_t m_CloseStart = 0;
+			float m_Elapsed = 0.0f;
+			qm_island_swap::SSwapWallClock m_WallClock;
+			char m_aFromName[MAX_NAME_LENGTH]{}, m_aToName[MAX_NAME_LENGTH]{};
+			int m_FromClientId = -1, m_ToClientId = -1;
+		} m_SwapSlice;
+		bool m_SwapNeedsPanelWidth = false;
+		bool m_VoteWasActive = false;
+		bool m_VoteActive = false;
+		int64_t m_VoteLastTick = 0;
+		float m_VoteCloseElapsed = 0.0f;
+		char m_aVoteDescription[VOTE_DESC_LENGTH]{}, m_aVoteReason[VOTE_REASON_LENGTH]{};
+		char m_aVoteYesKey[64]{}, m_aVoteNoKey[64]{};
+		std::optional<uint64_t> m_VoteBindRevision;
+		qm_island_vote::SVoteRenderInput m_Vote;
 		uint64_t m_FinishSummaryId = 0;
 		float m_FinishSummaryProgress = 0.0f;
 		float m_FinishSummaryCloseStart = 0.0f;
 		qm_finish_summary::CContentCache m_FinishSummaryContent;
 		qm_finish_summary::CCardMotion m_FinishSummaryMotion;
+		qm_finish_summary::CIslandMorph m_FinishSummaryMorph;
 		float m_TargetTitleAlpha = 0.0f;
 		float m_TargetTitleOffset = 0.0f;
 		float m_TargetSpectatorAlpha = 0.0f;
@@ -195,6 +218,9 @@ class CHud : public CComponent
 		SHudMediaIslandWaveformClock m_WaveformClock;
 		// 圆形封面的自转（播放才转、暂停定格），与计分板媒体条共用同一份状态实现。
 		SQmMediaCoverSpin m_CoverSpin;
+		CQmIslandIdleEasterEgg m_IdleEgg;
+		std::array<int, 14> m_aLastActivity{};
+		vec2 m_LastMouse{};
 		CHudIslandSoftBody m_SoftBody;
 		int64_t m_SoftBodyLastTick = 0;
 		bool m_WaveformWasPlaying = false;
@@ -285,11 +311,20 @@ class CHud : public CComponent
 			m_TargetX = 0.0f;
 			m_TargetWidth = 0.0f;
 			m_TargetHeight = 0.0f;
+			m_SwapSlice = {};
+			m_SwapNeedsPanelWidth = false;
+			m_VoteWasActive = false;
+			m_VoteActive = false;
+			m_VoteLastTick = 0;
+			m_VoteCloseElapsed = 0.0f;
+			m_VoteBindRevision.reset();
+			m_Vote = {};
 			m_FinishSummaryId = 0;
 			m_FinishSummaryProgress = 0.0f;
 			m_FinishSummaryCloseStart = 0.0f;
 			m_FinishSummaryContent = {};
 			m_FinishSummaryMotion = {};
+			m_FinishSummaryMorph.Reset();
 			m_TargetTitleAlpha = 0.0f;
 			m_TargetTitleOffset = 0.0f;
 			m_TargetSpectatorAlpha = 0.0f;
@@ -308,6 +343,9 @@ class CHud : public CComponent
 			m_TargetTrackMetaOutOffset = 0.0f;
 			m_WaveformClock.Reset();
 			m_CoverSpin.Reset();
+			m_IdleEgg = {};
+			m_aLastActivity = {};
+			m_LastMouse = {};
 			m_SoftBody.Reset();
 			m_SoftBodyLastTick = 0;
 			m_WaveformWasPlaying = false;
@@ -491,11 +529,14 @@ class CHud : public CComponent
 	void RenderPlayerState(int ClientId);
 	void EnsureMediaIslandFrameCache() const;
 	bool HasVisibleMediaIsland() const;
+	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
 	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
 	void RenderMediaIsland();
+	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;
 	void RenderLyricsIsland();
+	SQmLyricsIslandVisibility m_LyricsVisibility;
 	CUIRect m_LyricsIslandAnchor{};
 	bool m_LyricsIslandAnchorValid = false;
 

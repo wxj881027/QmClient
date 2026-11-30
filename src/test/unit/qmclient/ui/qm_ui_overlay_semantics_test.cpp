@@ -85,6 +85,36 @@ TEST(QmToastQueue, AlphaFadesInAndOutWhileReducedMotionKeepsFullAlpha)
 	EXPECT_FLOAT_EQ(Queue.EntryAlpha(Entry, 1.0 + qm_ui::CToastQueue::FADE_OUT_SEC, 0), 1.0f);
 }
 
+TEST(QmToastQueue, SpringMotionLiftsAndScalesInFullMotionOnly)
+{
+	qm_ui::CToastQueue Queue;
+	Queue.Push(EQmToastKind::INFO, "Saved", {}, 10.0);
+	const auto &Entry = Queue.At(0);
+	const double End = Entry.m_BornSec + Entry.m_HoldSec + Queue.FADE_OUT_SEC;
+
+	EXPECT_FLOAT_EQ(Queue.EntryOffset(Entry, 10.0, 2), 14.0f);
+	EXPECT_FLOAT_EQ(Queue.EntryScale(Entry, 10.0, 2), 0.94f);
+	EXPECT_LT(Queue.EntryOffset(Entry, 10.08, 2), 14.0f);
+	EXPECT_GT(Queue.EntryOffset(Entry, 10.08, 2), 0.0f);
+	EXPECT_GT(Queue.EntryScale(Entry, 10.08, 2), 0.94f);
+	EXPECT_LT(Queue.EntryScale(Entry, 10.08, 2), 1.0f);
+	EXPECT_LT(Queue.EntryOffset(Entry, 10.22, 2), 0.0f);
+	EXPECT_GT(Queue.EntryScale(Entry, 10.22, 2), 1.0f);
+	EXPECT_FLOAT_EQ(Queue.EntryOffset(Entry, 10.6, 2), 0.0f);
+	EXPECT_FLOAT_EQ(Queue.EntryScale(Entry, 10.6, 2), 1.0f);
+	EXPECT_FLOAT_EQ(Queue.EntryOffset(Entry, End, 2), 9.8f);
+	EXPECT_FLOAT_EQ(Queue.EntryScale(Entry, End, 2), 0.96f);
+
+	for(int MotionLevel : {1, 0})
+	{
+		for(double NowSec : {10.0, 10.08, End})
+		{
+			EXPECT_FLOAT_EQ(Queue.EntryOffset(Entry, NowSec, MotionLevel), 0.0f);
+			EXPECT_FLOAT_EQ(Queue.EntryScale(Entry, NowSec, MotionLevel), 1.0f);
+		}
+	}
+}
+
 TEST(QmPopconfirmLayout, HangsBelowAnchorRightAligned)
 {
 	const CUIRect Anchor = MakeRect(500.0f, 300.0f, 40.0f, 20.0f);

@@ -1596,11 +1596,14 @@ Axiom website
 Axis
 == Eje
 
+Back to server list
+== Volver a la lista de servidores
+
 Backdrop blur
 == Desenfoque de fondo
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== Algoritmo de desenfoque de fondo: 0=Gaussiano, 1=Kawase, 2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== Algoritmo de desenfoque de fondo: 0=Gaussiano, 1=Kawase, 2=Dual Kawase, 3=Ruido
 
 Backend to use (e.g. OpenGL or Vulkan)
 == Backend a usar (por ejemplo, OpenGL o Vulkan)
@@ -1991,6 +1994,9 @@ Build the status text shown above Tees
 
 Built-in
 == Integrado
+
+Built-in Shengyan LLM via QmClient service, no API key required.
+== LLM integrado de Shengyan a través del servicio de QmClient, sin necesidad de clave API.
 
 Button browser
 == Navegador de botones
@@ -8151,6 +8157,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == Sale del modo espectador cuando otro jugador descongela con el martillo a tu tee activo. El deshielo por tiempo no lo activa.
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== Dejar el Tee anterior y reconectar con un puerto nuevo y códigos de tiempo de espera temporales
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Deja la ruta vacía para detectarlo solo; rellénala solo cuando el estado indique que no se encuentra Steam.
 
@@ -8325,8 +8334,8 @@ LLM API
 LLM provider
 == Proveedor de LLM
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== Proveedor de LLM (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Personalizado)
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== Proveedor de LLM (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Personalizado, 4=Shengyan)
 
 LLM translation concurrency (0=auto)
 == Concurrencia de traducción de LLM (0=automático)
@@ -9216,6 +9225,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == Desenfoque multirresolución con un efecto más intenso y un coste de GPU equilibrado.
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== Desenfoque esmerilado multirresolución con grano fino en pantalla para una textura de vidrio mate.
+
 Multi-select move
 == Mover selección múltiple
 
@@ -9798,6 +9810,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Aún no hay demos de rank 1 guardadas. Búscalas y descárgalas desde la página de rank 1.
 
+No reason given
+== No reason given
+
 No recently used skins
 == No hay aspectos usados recientemente
 
@@ -9857,6 +9872,9 @@ No tee nearby
 
 No unfinished maps available
 == No hay mapas no terminados disponibles
+
+Noise
+== Ruido
 
 Noise reduction mode
 == Modo de reducción de ruido
@@ -11901,8 +11919,14 @@ Receiving
 Recent
 == Reciente
 
+Reclaim the last detached main or dummy Tee (default: main)
+== Recuperar el último Tee principal o dummy separado (predeterminado: main)
+
 Recommended settings
 == Ajustes recomendados
+
+Reconnect as new player
+== Reconectar como nuevo jugador
 
 Reconnect in %d sec
 == Reconectar en %d seg
@@ -12593,6 +12617,9 @@ Retrying…
 
 Return to respawn point
 == Volver al punto de reaparición
+
+Return to server
+== Volver al servidor
 
 Reverse chat gradient colors
 == Invertir los colores del degradado (chat)
@@ -14718,8 +14745,35 @@ Shut down
 Shutdown server when empty
 == Apagar servidor cuando esté vacío
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== Desconectarse silenciosamente del servidor actual mientras se mantiene la protección de tiempo de espera del Tee
+Silent disconnect
+== Desconexión silenciosa
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== Desconexión silenciosa (los clientes 0.7 no pueden recuperar Tees protegidos por tiempo de espera)
+
+Silent disconnect (disconnected before entering game)
+== Desconexión silenciosa (desconectado antes de entrar al juego)
+
+Silent disconnect (no timeout code configured)
+== Desconexión silenciosa (no hay código de tiempo de espera configurado)
+
+Silent disconnect (server does not advertise timeout protection)
+== Desconexión silenciosa (el servidor no anuncia protección de tiempo de espera)
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== Desconexión silenciosa (aún no se envió el código de tiempo de espera; el Tee podría no estar protegido)
+
+Silent disconnect (timeout protection active)
+== Desconexión silenciosa (protección de tiempo de espera activa)
+
+Silently disconnect the dummy
+== Desconectar el dummy silenciosamente
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== Desconectar silenciosamente usando all|dummy|reconnect|detach (predeterminado: all)
+
+Silently reconnect using the same local port
+== Reconectar silenciosamente usando el mismo puerto local
 
 Silky capsule
 == Cápsula suave

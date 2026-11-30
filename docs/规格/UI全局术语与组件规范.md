@@ -59,7 +59,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.1 设计 Token（design token）
 
 - 定义：所有尺寸、颜色、圆角、字号、动效参数只有一个来源；调用点选语义，不写数字。
-- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（36 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（44 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）。
 - 禁止的反面写法：`Row.h - 2.0f` 这类就地魔数；为单个组件新开命名空间放通用色；用近似值复制已有 token（`PREVIEW_BACKDROP` 与 `SURFACE_OVERLAY` 二选一时必须复用）。
 
 #### 调试 HUD 字体（debug HUD font）
@@ -71,7 +71,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.1a 组件角色色（component role colors）
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。
-- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字及差值角色色）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
+- 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
+- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
 
 ### 2.1b TClient 页面 Token（TClient page token）
@@ -129,7 +130,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6 动效运行时（animation runtime）
 
 - 定义：所有过渡走同一套轨道解析器，按属性（值/颜色/透明度）补齐；本地时钟动画只在交互趟推进。
-- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。
+- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
 - 禁止的反面写法：手写 `Lerp(Current, Target, 0.2f)`；写死 `0.15f` 时长；在绘制趟推进本地时钟（出图趟跑完动画，交互趟瞬变）；用 `g_Config.m_QmUiMotionLevel` 之外的第二套动效开关。
 
 ### 2.6a 列表换位（slot reflow）
@@ -541,7 +542,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.14 提示（Tooltip）
 
 - 定义：悬停后的补充说明，默认不常显、不占布局；配置项默认使用配置描述。带文字的布尔开关由 `ui_switch_tip::Fallback`（`src/game/client/QmUi/UiSwitchTipPolicy.h`）过滤只复述标签或卡片标题的兜底说明；普通页不弹空提示，功能搜索仍显示命令名。机制说明仅在当前译文与标签逐字相同时省略。逐行开关优先显示临时接管原因，其次是提供额外信息的条目说明，最后取配置说明。筛选胶囊在输入趟绑定命令与标签。图标按钮保留动作提示。
-- 唯一实现：`ui_widget::Tooltip`（`src/game/client/QmUi/UiOverlays.h`）、`GameClient()->m_Tooltips.DoToolTip(...)` / `DoToolTipForRect(...)` / `DoToolTipForRectForced(...)` / `DoSmallToolTip(...)` / `DoSettingsToolTipForConfig(...)`（`CTooltips`，`src/game/client/ui.h`）；设置页按系统鼠标命中，游戏内虚拟光标由调用方完成命中后用 `DoToolTipForRectForced`。尺寸与颜色 `ui_token::tooltip::*`、`ui_token::motion::TOOLTIP_FADE`。
+- 唯一实现：`ui_widget::Tooltip`（`src/game/client/QmUi/UiOverlays.h`）、`GameClient()->m_Tooltips.DoToolTip(...)` / `DoToolTipForRect(...)` / `DoToolTipForRectForced(...)` / `DoSmallToolTip(...)` / `DoSettingsToolTipForConfig(...)`（`CTooltips`，`src/game/client/ui.h`）；设置页按系统鼠标命中，游戏内虚拟光标由调用方完成命中后用 `DoToolTipForRectForced`。尺寸与颜色使用 `ui_token::tooltip::*`，淡入淡出使用 `ui_token::motion::TOOLTIP_FADE`，跨锚点的位置和尺寸由 `CQmTooltipMotionState` 使用 `TOOLTIP_MOVE_SPRING` 推进。
 - 禁止的反面写法：用 tooltip 承载必须常显的信息（应当用行尾说明）；给悬浮提示单设背景色（背景复用 `ResolveConfiguredSecondaryPanelTheme().m_Surface`）；自己画矩形加文字；把长句塞进 tooltip 而不给 `m_MaxWidth`。
 
 ### 3.15 浮层骨架（Secondary panel）
@@ -553,7 +554,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。
+- 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。
 - 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死。
 
 ### 3.17 状态栏角色色（Status bar roles）
@@ -600,6 +601,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：demo 播放与 Rank 1 / 练习组查看模式共用的底部回放控制卡，包含名称栏、进度条、传输按钮、切片行与显示选项；强调色跟随用户界面强调色，表面、投影、描边、进度槽与 Live 指示来自组件内部角色色。
 - 唯一实现：颜色 `ui_token::replay::{CARD_*, TRANSPORT_BAR, CONTROL_FILL, CONTROL_FILL_SUBTLE, DISPLAY_BASE, SEEK_TRACK, PLAYHEAD, MARKER_SHADOW, LIVE_*, POPUP_BACKDROP}`（`src/game/client/QmUi/UiTokens.h`）与强调色 `Ui()->QmControlTheme().m_Accent`；尺寸 `qm_demo_ui::{CARD_*, PLAYER_PANEL_HEIGHT, PLAYER_MARGIN, NAME_BAR_HEIGHT, NAME_LABEL_FONT_SIZE, SEEK_BAR_HEIGHT, SEEK_ROUNDING, PLAYHEAD_RADIUS, TIME_BAR_HEIGHT, BUTTON_BAR_HEIGHT, CONTROL_RADIUS, CONTROL_FONT_SIZE, LIVE_ICON_SIZE, CUT_BAR_GAP, CUT_BAR_HEIGHT, CUT_SECTION_HEIGHT, CONTROL_MARGIN, POPUP_RADIUS}`（`src/game/client/components/qmclient/demo_ui.h`）；绘制入口 `CMenus::RenderDemoCard` / `CMenus::RenderDemoPlayer`（`src/game/client/components/menus_demo.cpp`）；Esc/隐藏状态 `COnlineReplayUiState`（`src/game/client/components/qmclient/online_replay_player.h`）。
 - 禁止的反面写法：在 `menus_demo.cpp` 写 `ColorRGBA(...)` 字面量或第二份回放强调色（`DEMO_ACCENT`）；把控制卡高度、按钮上限、进度条圆角各写一份；查看模式仍显示切片/导出等 demo 专属入口；Esc 面板与点击外部关闭各维护一套状态。
+
+### 3.22 灵动岛换位切片与融合投票（Dynamic island swap slice and vote panel）
+
+- 定义：灵动岛在入站换位最后 10 秒以主缓冲纵向切片滚筒展示双方 Tee 与游戏资源钩爪贴图桥接（贴图缺失时回退程序化链环），并在桌面在线对局中接管投票三行展开与投后单行紧凑条。
+- 唯一实现：换位切片时序与合并裁剪段 `qm_island_swap::{SSwapWallClock, BuildMergedSliceSpans, RenderSliceRoll}`（`src/game/client/QmUi/QmIslandSwapSlice.h`、`src/game/client/QmUi/QmIslandSwapSlice.cpp`），角色色 `ui_token::island_swap::*`；融合投票面板 `qm_island_vote::Render`（`src/game/client/QmUi/QmIslandVotePanel.h`、`src/game/client/QmUi/QmIslandVotePanel.cpp`），角色色与尺寸 `ui_token::island_vote::*`；接入与布局策略 `QmHudMediaIslandPlanLeftWing`、`QmHudIslandVoteRows`（`src/game/client/components/hud_media_island_logic.h`）及 `CHud::RenderMediaIsland`（`src/game/client/components/hud.cpp`）。
+- 禁止的反面写法：在 `CHud::RenderMediaIsland` 中开启离屏 `BeginRenderTarget` 二次重采样文字或打断交换链多采样通道；直接用 50Hz 整数 `GameTick` 驱动切片动画造成高刷阶梯卡顿；在 `QmIslandSwapSlice.cpp` 或 `QmIslandVotePanel.cpp` 中书写裸 `ColorRGBA(...)` 字面量。
 
 ## 四、后续更新维护协议
 

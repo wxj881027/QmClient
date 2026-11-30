@@ -3,6 +3,7 @@
 
 #include "QmAnimResolve.h"
 #include "SettingsCardGeometry.h"
+#include "UiTokens.h"
 
 #include <algorithm>
 #include <array>
@@ -61,8 +62,8 @@ public:
 		}
 		else if(TargetChanged || m_WasActive)
 		{
-			Out.x = ResolveUiAnimValue(*pAnim, NodeKey, EUiAnimProperty::POS_X, Target.x, DurationSec, EEasing::EASE_OUT_QUART);
-			Out.w = ResolveUiAnimValue(*pAnim, NodeKey, EUiAnimProperty::WIDTH, Target.w, DurationSec, EEasing::EASE_OUT_QUART);
+			Out.x = ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::POS_X, Target.x, ui_token::motion::CARD_LAYOUT_SPRING, 2);
+			Out.w = ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::WIDTH, Target.w, ui_token::motion::CARD_LAYOUT_SPRING, 2);
 			m_WasActive = pAnim->HasActiveAnimation(NodeKey, EUiAnimProperty::POS_X) ||
 				      pAnim->HasActiveAnimation(NodeKey, EUiAnimProperty::WIDTH);
 		}

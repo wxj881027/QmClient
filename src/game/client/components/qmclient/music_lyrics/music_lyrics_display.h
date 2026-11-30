@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 #include <string_view>
 
 namespace QmMusicLyrics
@@ -97,6 +98,93 @@ namespace QmMusicLyrics
 							     (static_cast<double>(End) - Source.m_LineStartMs),
 			0.0, 1.0));
 	}
+	struct SHoldResolvedFrame
+	{
+		bool m_Active = false;
+		SDisplayRows m_Rows{};
+		float m_Progress = -1.0f;
+	};
+
+	inline int FindLatestDisplayableLine(const SLyricsData &Data, int64_t PositionMs, int Language)
+	{
+		if(!Data.HasLyrics() || !Data.m_Timeline.m_HasTiming || PositionMs < 0)
+			return -1;
+		const auto &vLines = Data.m_Timeline.m_vLines;
+		auto It = std::upper_bound(vLines.begin(), vLines.end(), PositionMs,
+			[](int64_t Position, const auto &Line) { return Position < Line.m_StartMs; });
+		while(It != vLines.begin())
+		{
+			--It;
+			const int Index = static_cast<int>(It - vLines.begin());
+			if(DisplayRows(It->m_Text, TranslationAt(Data, Index), Language).m_Count > 0)
+				return Index;
+		}
+		return -1;
+	}
+
+	class CLyricDisplayHold
+	{
+		int m_SourceId = 0;
+		uint64_t m_SongId = 0;
+		uint64_t m_Generation = 0;
+		uint32_t m_ProducerPid = 0;
+		bool m_HasHeld = false;
+		std::string m_Original;
+		std::string m_Translation;
+		int64_t m_LineStartMs = -1;
+
+	public:
+		void Reset() { *this = {}; }
+
+		SHoldResolvedFrame Resolve(int SourceId, const SSourceSnapshot &Source, int Language)
+		{
+			if(Source.m_SongId == 0)
+			{
+				Reset();
+				return {};
+			}
+			if(SourceId != m_SourceId || Source.m_SongId != m_SongId || Source.m_Generation != m_Generation || Source.m_ProducerPid != m_ProducerPid)
+			{
+				Reset();
+				m_SourceId = SourceId;
+				m_SongId = Source.m_SongId;
+				m_Generation = Source.m_Generation;
+				m_ProducerPid = Source.m_ProducerPid;
+			}
+
+			std::string_view Original = Source.m_Original;
+			std::string_view Translation = Source.m_Translation;
+			int64_t Start = Source.m_LineStartMs;
+			float Progress = 1.0f;
+			if(Source.m_Active && DisplayRows(Original, Translation, Language).m_Count > 0)
+				Progress = LyricProgress(Source);
+			else if(Source.m_pData && Source.m_pData->HasLyrics() && Source.m_pData->m_Timeline.m_HasTiming && Source.m_PositionMs >= 0)
+			{
+				const int Index = FindLatestDisplayableLine(*Source.m_pData, Source.m_PositionMs, Language);
+				if(Index < 0)
+				{
+					m_HasHeld = false;
+					return {};
+				}
+				const auto &Line = Source.m_pData->m_Timeline.m_vLines[Index];
+				Original = Line.m_Text;
+				Translation = TranslationAt(*Source.m_pData, Index);
+				Start = Line.m_StartMs;
+			}
+			else
+			{
+				if(!m_HasHeld || (Source.m_PositionMs >= 0 && m_LineStartMs >= 0 && Source.m_PositionMs < m_LineStartMs - 500))
+					return {};
+				const auto Rows = DisplayRows(m_Original, m_Translation, Language);
+				return {Rows.m_Count > 0, Rows, 1.0f};
+			}
+			m_Original.assign(Original);
+			m_Translation.assign(Translation);
+			m_LineStartMs = Start;
+			m_HasHeld = true;
+			return {true, DisplayRows(m_Original, m_Translation, Language), Progress};
+		}
+	};
 }
 
 #endif

@@ -213,7 +213,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aGraphicsIconColorButtons[3];
 	static CButtonContainer s_aGraphicsIconWeightButtons[4];
 	static CButtonContainer s_aGraphicsPasswordIconButtons[2];
-	static CButtonContainer s_aGraphicsBlurModeButtons[3];
+	static CButtonContainer s_aGraphicsBlurModeButtons[4];
 	static CButtonContainer s_aGraphicsTextColorModeButtons[4];
 	static CButtonContainer s_aGraphicsSignalColorModeButtons[3];
 	static CButtonContainer s_GraphicsIconCustomColorResetId;
@@ -783,11 +783,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					const float Indent = ui_token::settings::row::SUB.m_Indent * GraphicsMetrics.m_UiScale;
 					BlurModeRow.x += Indent;
 					BlurModeRow.w = maximum(0.0f, BlurModeRow.w - Indent);
-					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase")};
+					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {
 						Localize("Smooth and accurate blur with the highest GPU cost."),
 						Localize("Fast, lightweight blur with a softer approximation."),
 						Localize("Multi-resolution blur with a stronger result and balanced GPU cost."),
+						Localize("Multi-resolution frosted blur with fine screen-space grain for a matte glass texture."),
 					};
 					CUIRect BlurModeLabel, BlurModeSegments;
 					SplitSettingsControlRow(BlurModeRow, GraphicsMetrics, &BlurModeLabel, &BlurModeSegments, ESettingsControlWidth::LONG_CHOICE);

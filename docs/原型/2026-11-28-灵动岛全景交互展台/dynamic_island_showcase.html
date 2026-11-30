@@ -1,0 +1,3921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QmClient 灵动岛</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #ffffff;
+      font-family: "Source Han Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+    }
+
+    .island-stage {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .island-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #sdfCanvas { z-index: 1; pointer-events: none; }
+    #uiCanvas { z-index: 2; pointer-events: none; }
+
+    .ring-zone {
+      position: relative;
+      width: min(46vw, 580px);
+      min-width: 340px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      flex-shrink: 0;
+    }
+
+    .ring-plane {
+      position: relative;
+      width: 580px;
+      height: 580px;
+      transform-origin: center center;
+    }
+
+    .ring-track {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .sw-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid #e2e6ee;
+      background: #ffffff;
+      color: #4b5565;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 24px;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+    }
+
+    .sw-btn:hover {
+      border-color: #b4bccb;
+      color: #111827;
+      transform: translate(-50%, -50%) scale(1.04);
+    }
+
+    .sw-btn.on {
+      background: #0a0d12;
+      border-color: #0a0d12;
+      color: #f9fafb;
+    }
+
+    .sw-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      flex-shrink: 0;
+    }
+
+    .sw-btn.on .sw-dot {
+      background: var(--dot-col, #ffffff);
+    }
+
+    .ring-center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .center-act {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid #e2e6ee;
+      background: #ffffff;
+      color: #64748b;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .center-act:hover {
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <main class="island-stage" id="islandStage">
+    <canvas id="sdfCanvas"></canvas>
+    <canvas id="uiCanvas"></canvas>
+  </main>
+
+  <aside class="ring-zone" id="ringZone">
+    <div class="ring-plane" id="ringPlane">
+      <svg class="ring-track" viewBox="0 0 580 580">
+        <circle cx="290" cy="290" r="244" fill="none" stroke="#eef1f6" stroke-width="1" />
+      </svg>
+      <div id="ringNodes"></div>
+      <div class="ring-center">
+        <button class="center-act" id="btnAllOn">全开</button>
+        <button class="center-act" id="btnAllOff">全关</button>
+        <button class="center-act" id="btnReroll">重随</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const PHOSPHOR_RAW = {"EYE": {"d": "M1004 467Q1003 470 975.5 519.0Q948 568 890 626Q851 665 808 694Q764 724 716.5 744.0Q669 764 617 774Q566 784 512 784Q458 784 407 774Q355 764 307.5 744.0Q260 724 216 694Q173 665 134 626Q76 568 48.5 519.0Q21 470 20 467Q18 463 17.0 458.0Q16 453 16 448Q16 443 17.0 438.0Q18 433 20 428Q21 426 48.5 377.0Q76 328 134 270Q173 231 216 202Q260 172 307.5 152.0Q355 132 407 122Q458 112 512 112Q566 112 617 122Q669 132 716.5 152.0Q764 172 807 202Q851 231 890 270Q948 328 975.5 377.0Q1003 426 1004 428Q1006 433 1007.0 438.0Q1008 443 1008 448Q1008 453 1007.0 458.0Q1006 463 1004 468ZM820 335Q788 304 752 280Q717 256 678.5 240.0Q640 224 598 216Q556 208 512 208Q468 208 426 216Q385 224 346.0 240.0Q307 256 272 280Q237 304 204 336Q180 360 158.5 387.5Q137 415 119 445L118 448Q137 480 158.5 508.0Q180 536 204 560Q237 592 272 616Q307 640 346.0 656.0Q385 672 426 680Q468 688 512 688Q556 688 598 680Q639 672 678.0 656.0Q717 640 752 616Q787 592 820 560Q844 536 865.5 508.5Q887 481 905 451L906 448Q887 416 865.5 388.0Q844 360 820 336ZM512 624Q439 624 387.5 572.5Q336 521 336 448Q336 375 387.5 323.5Q439 272 512 272Q585 272 636.5 323.5Q688 375 688 448Q688 521 636.5 572.5Q585 624 512 624ZM512 368Q479 368 455.5 391.5Q432 415 432 448Q432 481 455.5 504.5Q479 528 512 528Q545 528 568.5 504.5Q592 481 592 448Q592 415 568.5 391.5Q545 368 512 368Z", "b": [16, 112, 1008, 784]}, "EYE_OFF": {"d": "M228 832Q221 840 211.5 844.0Q202 848 192 848Q172 848 158.0 834.0Q144 820 144 800Q144 791 147.5 782.5Q151 774 157 768H156L220 697Q169 663 131 623Q94 584 69.5 550.0Q45 516 33 493Q21 470 20 467Q18 463 17.0 458.0Q16 453 16 448Q16 443 17.0 438.0Q18 433 20 428Q21 426 48.5 377.0Q76 328 134 270Q173 231 216 202Q260 172 307.5 152.0Q355 132 407 122Q458 112 512 112Q513 112 513.5 112.0Q514 112 515 112Q569 112 620.5 122.5Q672 133 719 153L716 152L796 64Q803 57 812.0 52.5Q821 48 831 48Q851 48 865.0 62.0Q879 76 879 96Q879 105 876.0 113.5Q873 122 867 128ZM512 208Q468 208 426 216Q385 224 346.0 240.0Q307 256 272 280Q237 304 204 336Q180 360 158.5 387.5Q137 415 119 445L118 448Q134 476 175.0 529.0Q216 582 286 625L646 229Q617 219 583.0 213.5Q549 208 513 208Q513 208 512.5 208.0Q512 208 512 208ZM1004 428Q1003 426 976.0 377.5Q949 329 892 272Q885 265 876.0 260.5Q867 256 856 256Q836 256 822.0 270.0Q808 284 808 304Q808 314 812.5 323.5Q817 333 824 339Q847 363 867.5 389.5Q888 416 905 445L906 448Q887 480 865.5 508.0Q844 536 820 560Q787 592 752 616Q717 640 678.0 656.0Q639 672 598 680Q556 688 512 688Q502 688 492.0 687.5Q482 687 472 686Q471 686 469.5 686.0Q468 686 467 686Q447 686 433.0 700.0Q419 714 419 734Q419 753 432.0 767.0Q445 781 464 782Q476 783 488.0 783.5Q500 784 512 784Q566 784 617 774Q669 764 716.5 744.0Q764 724 808 694Q851 665 890 626Q948 568 975.5 519.0Q1003 470 1004 467Q1006 463 1007.0 458.0Q1008 453 1008 448Q1008 443 1007.0 438.0Q1006 433 1004 428Z", "b": [16, 48, 1008, 848]}, "MUSIC": {"d": "M862 902Q855 907 847.5 909.5Q840 912 832 912Q829 912 826.0 911.5Q823 911 820 910V911L308 783Q293 779 282.5 766.0Q272 753 272 736V323Q258 329 241.5 332.5Q225 336 208 336Q142 336 95.0 289.0Q48 242 48 176Q48 110 95.0 63.0Q142 16 208 16Q274 16 321.0 63.0Q368 110 368 176Q368 176 368.0 176.0Q368 176 368 176V507L784 611V451Q770 457 753.5 460.5Q737 464 720 464Q654 464 607.0 417.0Q560 370 560 304Q560 238 607.0 191.0Q654 144 720 144Q786 144 833.0 191.0Q880 238 880 304Q880 304 880.0 304.0Q880 304 880 304V864Q880 875 875.0 885.0Q870 895 862 902ZM208 112Q181 112 162.5 130.5Q144 149 144 176Q144 203 162.5 221.5Q181 240 208 240Q235 240 253.5 221.5Q272 203 272 176Q272 149 253.5 130.5Q235 112 208 112ZM368 605V699L784 803V709ZM720 240Q693 240 674.5 258.5Q656 277 656 304Q656 331 674.5 349.5Q693 368 720 368Q747 368 765.5 349.5Q784 331 784 304Q784 277 765.5 258.5Q747 240 720 240Z", "b": [48, 16, 880, 912]}, "USERS": {"d": "M501 332Q543 368 567.5 418.5Q592 469 592 528Q592 581 572 628Q552 674 517.0 709.0Q482 744 436 764Q389 784 336 784Q283 784 236 764Q190 744 155.0 709.0Q120 674 100 628Q80 581 80 528Q80 469 104.5 418.5Q129 368 171 333V332Q123 310 83.5 278.0Q44 246 14 205L13 204Q9 198 6.5 191.0Q4 184 4 176Q4 156 18.0 142.0Q32 128 52 128Q64 128 74.0 133.0Q84 138 91 147Q133 204 197.0 238.0Q261 272 336 272Q411 272 475.0 238.0Q539 204 581 148V147Q588 138 598.0 133.0Q608 128 620 128Q640 128 654.0 142.0Q668 156 668 176Q668 184 665.5 191.0Q663 198 659 204Q628 245 588.5 277.5Q549 310 503 331L501 332ZM176 528Q176 594 223.0 641.0Q270 688 336 688Q402 688 449.0 641.0Q496 594 496 528Q496 462 449.0 415.0Q402 368 336 368Q270 368 223.0 415.0Q176 462 176 528ZM1000 137Q995 133 987.5 130.5Q980 128 972 128Q960 128 950.0 133.5Q940 139 933 147V148Q891 204 827.0 238.0Q763 272 688 272Q668 272 654.0 286.0Q640 300 640 320Q640 340 654.0 354.0Q668 368 688 368Q754 368 801.0 415.0Q848 462 848 528Q848 594 801.0 641.0Q754 688 688 688Q677 688 666.5 686.5Q656 685 646 682L647 683Q644 682 640.5 681.5Q637 681 633 681Q614 681 599.5 695.0Q585 709 585 729Q585 746 595.5 758.5Q606 771 622 775Q637 780 653.5 782.0Q670 784 688 784Q741 784 787 764Q834 744 868.5 709.0Q903 674 924 628Q944 581 944 528Q944 469 919.5 418.5Q895 368 853 333V332Q901 310 940.5 278.0Q980 246 1010 205L1011 204Q1015 198 1017.5 191.0Q1020 184 1020 176Q1020 164 1014.5 154.0Q1009 144 1001 137H1000Z", "b": [4, 128, 1020, 784]}, "SWAP": {"d": "M912 768V352Q912 319 888.5 295.5Q865 272 832 272H452Q457 266 460.5 258.0Q464 250 464 240Q464 221 449.5 206.5Q435 192 416 192Q406 192 397.5 196.0Q389 200 382 206L302 286Q295 293 291.5 301.5Q288 310 288 320Q288 330 291.5 339.0Q295 348 302 354L382 434Q389 441 397.5 444.5Q406 448 416 448Q436 448 450.0 434.0Q464 420 464 400Q464 391 460.5 382.5Q457 374 452 368H816V752H400Q400 732 386.0 718.0Q372 704 352 704Q332 704 318.0 718.0Q304 732 304 752V768Q304 801 327.5 824.5Q351 848 384 848H832Q865 848 888.5 824.5Q912 801 912 768ZM672 192Q652 192 638.0 178.0Q624 164 624 144H208V528H572Q567 522 563.5 514.0Q560 506 560 496Q560 477 574.5 462.5Q589 448 608 448Q618 448 626.5 452.0Q635 456 642 462L722 542Q729 549 732.5 557.5Q736 566 736 576Q736 586 732.5 595.0Q729 604 722 610L642 690Q635 697 626.5 700.5Q618 704 608 704Q588 704 574.0 690.0Q560 676 560 656Q560 647 563.5 638.5Q567 630 572 624H192Q159 624 135.5 600.5Q112 577 112 544V128Q112 95 135.5 71.5Q159 48 192 48H640Q673 48 696.5 71.5Q720 95 720 128V144Q720 164 706.0 178.0Q692 192 672 192Z", "b": [112, 48, 912, 848]}, "SPEAKER_SLASH": {"d": "M228 832Q221 840 211.5 844.0Q202 848 192 848Q172 848 158.0 834.0Q144 820 144 800Q144 791 147.5 782.5Q151 774 157 768H156L258 656H128Q95 656 71.5 632.5Q48 609 48 576V320Q48 287 71.5 263.5Q95 240 128 240H304L579 26Q585 21 592.5 18.5Q600 16 608 16Q628 16 642.0 30.0Q656 44 656 64V218L796 64Q803 57 812.0 52.5Q821 48 832 48Q851 48 865.5 62.5Q880 77 880 96Q880 106 876.5 114.0Q873 122 867 128H868ZM144 560H272V336H144ZM560 162 368 311V535L560 324ZM436 698Q431 704 428.5 711.5Q426 719 426 728Q426 739 431.0 749.0Q436 759 444 765V766L578 870Q585 875 592.5 877.5Q600 880 608 880Q628 880 642.0 866.0Q656 852 656 832V580Q656 560 642.0 546.0Q628 532 608 532Q588 532 574.0 546.0Q560 560 560 580V734L503 690Q497 685 489.5 682.5Q482 680 474 680Q462 680 452.5 685.0Q443 690 436 698ZM732 501Q727 507 724.0 514.5Q721 522 721 531Q721 551 735.0 565.0Q749 579 769 579Q779 579 788.0 575.0Q797 571 804 564Q824 541 836.0 511.0Q848 481 848 448Q848 425 842.0 403.0Q836 381 826 362V363Q820 353 809.0 347.0Q798 341 785 341Q766 341 751.5 355.0Q737 369 737 389Q737 394 738.5 399.5Q740 405 742 410Q747 418 749.5 427.5Q752 437 752 448Q752 448 752.0 448.0Q752 448 752 448Q752 463 746.5 476.5Q741 490 732 501ZM1008 448Q1008 387 987.5 332.5Q967 278 931 234L932 235Q925 226 915.0 221.5Q905 217 894 217Q874 217 860.0 231.0Q846 245 846 265Q846 274 849.0 281.5Q852 289 857 296Q883 326 897.5 365.0Q912 404 912 448Q912 494 895.5 535.0Q879 576 851 608Q845 614 841.5 622.5Q838 631 838 641Q838 661 852.0 675.0Q866 689 886 689Q897 689 906.5 684.5Q916 680 922 672Q962 628 985.0 570.5Q1008 513 1008 448Q1008 448 1008.0 448.0Q1008 448 1008 448Z", "b": [48, 16, 1008, 880]}, "CHECK": {"d": "M930 638 418 126Q411 119 402.5 115.5Q394 112 384 112Q374 112 365.0 115.5Q356 119 350 126L126 350Q119 357 115.5 365.5Q112 374 112 384Q112 404 126.0 418.0Q140 432 160 432Q170 432 178.5 428.5Q187 425 194 418L384 228L862 706Q869 712 877.5 716.0Q886 720 896 720Q916 720 930.0 706.0Q944 692 944 672Q944 662 940.5 653.0Q937 644 930 638Z", "b": [112, 112, 944, 720]}, "ARROW_LEFT": {"d": "M912 448Q912 428 898.0 414.0Q884 400 864 400H276L482 194Q489 187 492.5 178.5Q496 170 496 160Q496 140 482.0 126.0Q468 112 448 112Q438 112 429.5 115.5Q421 119 414 126L126 414Q120 420 116.0 429.0Q112 438 112 448Q112 458 116.0 466.5Q120 475 126 482L414 770Q421 776 429.5 780.0Q438 784 448 784Q468 784 482.0 770.0Q496 756 496 736Q496 726 492.5 717.0Q489 708 482 702L276 496H864Q884 496 898.0 482.0Q912 468 912 448Z", "b": [112, 112, 912, 784]}, "ARROW_RIGHT": {"d": "M898 414 610 126Q603 120 594.5 116.0Q586 112 576 112Q556 112 542.0 126.0Q528 140 528 160Q528 170 531.5 179.0Q535 188 542 194L748 400H160Q140 400 126.0 414.0Q112 428 112 448Q112 468 126.0 482.0Q140 496 160 496H748L542 702Q536 709 532.0 717.5Q528 726 528 736Q528 756 542.0 770.0Q556 784 576 784Q586 784 595.0 780.5Q604 777 610 770L898 482Q905 476 908.5 467.0Q912 458 912 448Q912 438 908.5 429.5Q905 421 898 414Z", "b": [112, 112, 912, 784]}, "CELL_SIGNAL_HIGH": {"d": "M688 672V160Q688 140 674.0 126.0Q660 112 640 112Q620 112 606.0 126.0Q592 140 592 160V672Q592 692 606.0 706.0Q620 720 640 720Q660 720 674.0 706.0Q688 692 688 672ZM480 560Q460 560 446.0 546.0Q432 532 432 512V160Q432 140 446.0 126.0Q460 112 480 112Q500 112 514.0 126.0Q528 140 528 160V512Q528 532 514.0 546.0Q500 560 480 560ZM320 400Q300 400 286.0 386.0Q272 372 272 352V160Q272 140 286.0 126.0Q300 112 320 112Q340 112 354.0 126.0Q368 140 368 160V352Q368 372 354.0 386.0Q340 400 320 400ZM160 240Q140 240 126.0 226.0Q112 212 112 192V160Q112 140 126.0 126.0Q140 112 160 112Q180 112 194.0 126.0Q208 140 208 160V192Q208 212 194.0 226.0Q180 240 160 240Z", "b": [112, 112, 688, 720]}, "CELL_SIGNAL_MEDIUM": {"d": "M528 512V160Q528 140 514.0 126.0Q500 112 480 112Q460 112 446.0 126.0Q432 140 432 160V512Q432 532 446.0 546.0Q460 560 480 560Q500 560 514.0 546.0Q528 532 528 512ZM320 400Q300 400 286.0 386.0Q272 372 272 352V160Q272 140 286.0 126.0Q300 112 320 112Q340 112 354.0 126.0Q368 140 368 160V352Q368 372 354.0 386.0Q340 400 320 400ZM160 240Q140 240 126.0 226.0Q112 212 112 192V160Q112 140 126.0 126.0Q140 112 160 112Q180 112 194.0 126.0Q208 140 208 160V192Q208 212 194.0 226.0Q180 240 160 240Z", "b": [112, 112, 528, 560]}, "CELL_SIGNAL_LOW": {"d": "M368 352V160Q368 140 354.0 126.0Q340 112 320 112Q300 112 286.0 126.0Q272 140 272 160V352Q272 372 286.0 386.0Q300 400 320 400Q340 400 354.0 386.0Q368 372 368 352ZM160 240Q140 240 126.0 226.0Q112 212 112 192V160Q112 140 126.0 126.0Q140 112 160 112Q180 112 194.0 126.0Q208 140 208 160V192Q208 212 194.0 226.0Q180 240 160 240Z", "b": [112, 112, 368, 400]}, "CELL_SIGNAL_NONE": {"d": "M208 192V160Q208 140 194.0 126.0Q180 112 160 112Q140 112 126.0 126.0Q112 140 112 160V192Q112 212 126.0 226.0Q140 240 160 240Q180 240 194.0 226.0Q208 212 208 192Z", "b": [112, 112, 208, 240]}};
+
+    const PHOSPHOR = {};
+    for (const [k, v] of Object.entries(PHOSPHOR_RAW)) {
+      PHOSPHOR[k] = {
+        path: new Path2D(v.d),
+        cx: (v.b[0] + v.b[2]) * 0.5,
+        cy: (v.b[1] + v.b[3]) * 0.5
+      };
+    }
+
+    function drawQmIconRect(ctx, name, rectX, rectY, rectW, rectH, rgbaStr, scaleX = 1, scaleY = 1) {
+      const g = PHOSPHOR[name];
+      if (!g || rectW <= 0 || rectH <= 0) return;
+      const isSignal = name.startsWith('CELL_SIGNAL_');
+      const fontSize = Math.min(rectW, rectH) * 0.8 * (isSignal ? 1.5 : 1.0);
+      const s = fontSize / 1024.0;
+      ctx.save();
+      ctx.translate(rectX + rectW * 0.5, rectY + rectH * 0.5);
+      ctx.scale(s * scaleX, -s * scaleY);
+      ctx.translate(-g.cx, -g.cy);
+      ctx.fillStyle = rgbaStr;
+      ctx.fill(g.path, 'nonzero');
+      ctx.restore();
+    }
+
+    const SWITCHES = [
+      { id: 'mute',        label: '禁言',     dot: '#ff333d', countdown: true, min: 8,  max: 54, total: 60, unit: 's' },
+      { id: 'swapOut',     label: '发起换位', dot: '#1ae6ff', countdown: true, min: 6,  max: 26, total: 30, unit: 's' },
+      { id: 'swapIn',      label: '收到换位', dot: '#1ae6ff', countdown: true, min: 10, max: 14, total: 30, unit: 's' },
+      { id: 'swapDone',    label: '换位就绪', dot: '#33ff6b', countdown: false },
+      { id: 'switch1',     label: '开关',     dot: '#ff8c1a', countdown: true, min: 5,  max: 21, total: 25, unit: 's' },
+      { id: 'switchMulti', label: '多开关',   dot: '#ff8c1a', countdown: true, min: 4,  max: 17, total: 20, unit: 's' },
+      { id: 'timer',       label: '计时器',   dot: '#f8fafc', countdown: false },
+      { id: 'timerCrit',   label: '红字计时', dot: '#ff4040', countdown: false },
+      { id: 'cp',          label: '检查点',   dot: '#dbe3f0', countdown: false },
+      { id: 'media',       label: '媒体播放', dot: '#e2ecf9', countdown: false },
+      { id: 'noCover',     label: '无封面态', dot: '#94a3b8', countdown: false },
+      { id: 'trackInfo',   label: '歌名歌手', dot: '#f8fafc', countdown: false },
+      { id: 'team',        label: '队伍',     dot: '#f8fafc', countdown: false },
+      { id: 'localTime',   label: '本地时间', dot: '#f8fafc', countdown: false },
+      { id: 'lowSignal',   label: '弱网信号', dot: '#ffb84d', countdown: false },
+      { id: 'frozen',      label: '冻结统计', dot: '#dbe6f7', countdown: false },
+      { id: 'recording',   label: '录像状态', dot: '#dbe6f7', countdown: false },
+      { id: 'spectator',   label: '观战人数', dot: '#f8fafc', randomInt: [10, 128] },
+      { id: 'lyricsIn',    label: '岛内歌词', dot: '#f8fafc', countdown: false },
+      { id: 'lyricsSep',   label: '独立歌词', dot: '#f8fafc', countdown: false },
+      { id: 'mapProgress', label: '地图进度', dot: '#24c866', percent: [18, 92] },
+      { id: 'vote',        label: '投票中',   dot: '#34d399', countdown: false },
+      { id: 'voteCast',    label: '已投赞成', dot: '#60a5fa', countdown: false },
+      { id: 'finishCard',  label: '通关结算', dot: '#ffd147', countdown: false },
+      { id: 'finishBest',  label: '本服最高', dot: '#ffbe2e', countdown: false },
+      { id: 'finishFirst', label: '首通地图', dot: '#60a5fa', countdown: false }
+    ];
+
+    const state = {
+      active: new Set(['timer', 'media', 'localTime', 'switch1']),
+      randomVals: {},
+      extraSwitches: [0.72, 0.38],
+      finishScenario: null,
+      voteScenario: null
+    };
+    let animReady = false;
+
+    let votePresetCursor = 0;
+    function rollVoteScenario() {
+      const presets = [
+        { title: '切换地图 · Kobra 4', shortTitle: 'Kobra 4', reason: '换张 Moderate 练练手', total: 16, startYes: 3, startNo: 1, targetYes: 10, targetNo: 3, duration: 25 },
+        { title: '踢出玩家 · TrollGuy', shortTitle: '踢出 TrollGuy', reason: '堵门挂机影响跑图', total: 14, startYes: 4, startNo: 1, targetYes: 9, targetNo: 2, duration: 25 },
+        { title: '开启练习模式', shortTitle: '练习模式', reason: '练终点前双钩段', total: 12, startYes: 2, startNo: 2, targetYes: 7, targetNo: 3, duration: 25 }
+      ];
+      state.voteScenario = { ...presets[votePresetCursor % presets.length] };
+      votePresetCursor++;
+      if (animReady) {
+        anim.voteClock = 0;
+        anim.voteYesSpring.set(state.voteScenario.startYes);
+        anim.voteNoSpring.set(state.voteScenario.startNo);
+      }
+    }
+
+    function rollFinishScenario() {
+      const isBest = state.active.has('finishBest');
+      const isFirst = state.active.has('finishFirst');
+      // 默认预设覆盖：本服/国服/全球减少位数（#105 -> #9 等），总分增加位数（9,992 + 15 -> 10,007）
+      const presets = [
+        {
+          map: 'Kobra 4', mapper: 'Zerodin', category: 'Moderate', stars: 4,
+          timeMajor: '12:34', timeMinor: '.56', diffStr: '进步 -00:14.20',
+          prevLocal: 14, curLocal: isBest ? 1 : 5, localTotal: 18,
+          prevChina: 105, curChina: isBest ? 3 : 9,
+          prevGlobal: 128, curGlobal: isBest ? 12 : 18,
+          rankPointsGained: 18,
+          prevPoints: 9992, gainPoints: 15,
+          completed: 84, totalMaps: 120
+        },
+        {
+          map: 'Multeasymap', mapper: 'Soreu', category: 'Novice', stars: 3,
+          timeMajor: '08:19', timeMinor: '.42', diffStr: '进步 -00:09.85',
+          prevLocal: 102, curLocal: isBest ? 1 : 8, localTotal: 112,
+          prevChina: 24, curChina: isBest ? 2 : 9,
+          prevGlobal: 1042, curGlobal: isBest ? 86 : 94,
+          rankPointsGained: 25,
+          prevPoints: 995, gainPoints: 12,
+          completed: 61, totalMaps: 98
+        },
+        {
+          map: 'Sunny Side Up', mapper: 'Ravie', category: 'Brutal', stars: 2,
+          timeMajor: '24:06', timeMinor: '.18', diffStr: '进步 -00:31.04',
+          prevLocal: 19, curLocal: isBest ? 1 : 4, localTotal: 42,
+          prevChina: 88, curChina: isBest ? 2 : 7,
+          prevGlobal: 412, curGlobal: isBest ? 15 : 29,
+          rankPointsGained: 32,
+          prevPoints: 14980, gainPoints: 24,
+          completed: 47, totalMaps: 90
+        }
+      ];
+      const base = state.finishScenario ? presets[Math.floor(Math.random() * presets.length)] : presets[0];
+      state.finishScenario = {
+        ...base,
+        curLocal: isBest ? 1 : base.curLocal,
+        curChina: isBest ? Math.min(3, base.curChina) : base.curChina,
+        curGlobal: isBest ? Math.min(18, base.curGlobal) : base.curGlobal,
+        curPoints: base.prevPoints + base.gainPoints,
+        isBest,
+        isFirst
+      };
+    }
+
+    let spectatorRollCursor = 0;
+    const SPECTATOR_SAMPLE_POOL = [12, 28, 108, 6, 45, 99, 136, 16];
+
+    function rollRandomFor(sw, fromDirectToggle = false) {
+      if (sw.id === 'swapIn') {
+        const startSec = fromDirectToggle ? 10.0 : 11.6;
+        state.randomVals.swapIn = {
+          sec: Math.ceil(startSec),
+          exactSec: startSec,
+          progress: startSec / sw.total,
+          badge: `${Math.ceil(startSec)}s`
+        };
+        if (animReady) {
+          anim.swapCycleElapsed = 10.0 - startSec; // <0 表示进入最后10s前的预备段，0..10 为10s切片下滚，10..12 为2s归位
+        }
+        return;
+      }
+      if (sw.countdown) {
+        const sec = Math.floor(sw.min + Math.random() * (sw.max - sw.min + 1));
+        state.randomVals[sw.id] = { sec, progress: sec / sw.total, badge: `${sec}s` };
+        if (sw.id === 'switchMulti') {
+          const s1 = Math.floor(11 + Math.random() * 7);
+          const s2 = Math.floor(4 + Math.random() * 6);
+          state.extraSwitches = [s1 / 20, s2 / 20];
+        }
+      } else if (sw.percent) {
+        const p = +(sw.percent[0] + Math.random() * (sw.percent[1] - sw.percent[0])).toFixed(1);
+        state.randomVals[sw.id] = { progress: p / 100, badge: `${p}%` };
+      } else if (sw.id === 'spectator') {
+        const n = SPECTATOR_SAMPLE_POOL[spectatorRollCursor % SPECTATOR_SAMPLE_POOL.length];
+        spectatorRollCursor++;
+        state.randomVals[sw.id] = { count: n, badge: `${n}` };
+      } else if (sw.randomInt) {
+        const n = Math.floor(sw.randomInt[0] + Math.random() * (sw.randomInt[1] - sw.randomInt[0] + 1));
+        state.randomVals[sw.id] = { count: n, badge: `${n}` };
+      } else {
+        state.randomVals[sw.id] = { badge: '' };
+      }
+    }
+
+    function rerollAll() {
+      SWITCHES.forEach(sw => rollRandomFor(sw, false));
+      rollFinishScenario();
+      rollVoteScenario();
+      if (typeof cycleAlbumCover === 'function') {
+        cycleAlbumCover();
+      }
+      if (state.active.has('finishCard')) {
+        restartFinishSequence();
+      }
+      syncRingUI();
+    }
+    SWITCHES.forEach(sw => rollRandomFor(sw, false));
+    rollFinishScenario();
+    rollVoteScenario();
+
+    function restartFinishSequence() {
+      if (!animReady) return;
+      anim.finishSeqTime = 0;
+      anim.finishClosing = false;
+      anim.finishCloseTime = 0;
+      anim.finishCaptured = false;
+      anim.finishSeed = Math.floor(Math.random() * 100000) + 1;
+    }
+
+    const ringNodesEl = document.getElementById('ringNodes');
+    const ringZoneEl = document.getElementById('ringZone');
+    const ringPlaneEl = document.getElementById('ringPlane');
+
+    function buildRing() {
+      ringNodesEl.innerHTML = '';
+      const cx = 290, cy = 290, r = 244;
+      SWITCHES.forEach((sw, i) => {
+        const ang = -Math.PI / 2 + (i / SWITCHES.length) * Math.PI * 2;
+        const x = cx + Math.cos(ang) * r;
+        const y = cy + Math.sin(ang) * r;
+        const btn = document.createElement('button');
+        btn.className = 'sw-btn';
+        btn.dataset.id = sw.id;
+        btn.style.left = `${x.toFixed(1)}px`;
+        btn.style.top = `${y.toFixed(1)}px`;
+        btn.style.setProperty('--dot-col', sw.dot);
+        btn.innerHTML = `<span class="sw-dot"></span><span class="sw-txt"></span>`;
+        btn.addEventListener('click', () => {
+          if (state.active.has(sw.id)) {
+            state.active.delete(sw.id);
+          } else {
+            rollRandomFor(sw, true);
+            state.active.add(sw.id);
+            if ((sw.id === 'lyricsIn' || sw.id === 'lyricsSep') && animReady) {
+              anim.lyricClock = 5.6; // 开启后约 2.4s 自然进入长间奏段，直观展示长间奏保持上一句歌词
+            }
+          }
+          if (sw.id === 'vote') {
+            if (state.active.has('vote')) {
+              rollVoteScenario();
+            } else {
+              state.active.delete('voteCast');
+            }
+          } else if (sw.id === 'voteCast') {
+            if (state.active.has('voteCast') && !state.active.has('vote')) {
+              state.active.add('vote');
+              rollVoteScenario();
+            }
+          } else if (sw.id === 'finishBest' || sw.id === 'finishFirst') {
+            rollFinishScenario();
+            if (state.active.has('finishCard')) {
+              restartFinishSequence();
+            }
+          } else if (sw.id === 'finishCard' && state.active.has('finishCard')) {
+            rollFinishScenario();
+            restartFinishSequence();
+          }
+          syncRingUI();
+        });
+        ringNodesEl.appendChild(btn);
+      });
+      syncRingUI();
+    }
+
+    function syncRingUI() {
+      SWITCHES.forEach(sw => {
+        const btn = ringNodesEl.querySelector(`[data-id="${sw.id}"]`);
+        if (!btn) return;
+        const on = state.active.has(sw.id);
+        btn.classList.toggle('on', on);
+        const rv = state.randomVals[sw.id];
+        const suffix = (on && rv && rv.badge) ? ` ${rv.badge}` : '';
+        btn.querySelector('.sw-txt').textContent = `${sw.label}${suffix}`;
+      });
+    }
+
+    document.getElementById('btnAllOn').addEventListener('click', () => {
+      SWITCHES.forEach(sw => {
+        if (!state.active.has(sw.id)) rollRandomFor(sw);
+        state.active.add(sw.id);
+      });
+      rollFinishScenario();
+      restartFinishSequence();
+      syncRingUI();
+    });
+    document.getElementById('btnAllOff').addEventListener('click', () => {
+      state.active.clear();
+      syncRingUI();
+    });
+    document.getElementById('btnReroll').addEventListener('click', rerollAll);
+
+    function fitRingScale() {
+      const zw = ringZoneEl.clientWidth;
+      const zh = ringZoneEl.clientHeight;
+      const s = Math.min(1, (zw - 20) / 580, (zh - 20) / 580);
+      ringPlaneEl.style.transform = `scale(${Math.max(0.5, s).toFixed(3)})`;
+    }
+    window.addEventListener('resize', fitRingScale);
+    buildRing();
+    fitRingScale();
+
+    const ALBUM_THEMES = [
+      { stops: ['#3b82f6', '#6366f1', '#ec4899'], sun: 'rgba(255, 226, 150, 0.85)', ridge: 'rgba(17, 24, 39, 0.55)' },
+      { stops: ['#10b981', '#06b6d4', '#f59e0b'], sun: 'rgba(254, 243, 199, 0.88)', ridge: 'rgba(15, 23, 42, 0.52)' },
+      { stops: ['#f97316', '#ec4899', '#8b5cf6'], sun: 'rgba(255, 237, 179, 0.86)', ridge: 'rgba(24, 16, 40, 0.56)' },
+      { stops: ['#38bdf8', '#818cf8', '#2dd4bf'], sun: 'rgba(224, 242, 254, 0.85)', ridge: 'rgba(12, 22, 38, 0.54)' }
+    ];
+    let albumThemeIndex = 0;
+    let albumWaveStops = ['#60a5fa', '#818cf8', '#f472b6'];
+
+    function rgbToHsl(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      let h = 0, s = 0;
+      const l = (max + min) * 0.5;
+      if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        switch (max) {
+          case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+          case g: h = (b - r) / d + 2; break;
+          case b: h = (r - g) / d + 4; break;
+        }
+        h /= 6;
+      }
+      return [h, s, l];
+    }
+
+    function hslToRgb(h, s, l) {
+      if (s === 0) {
+        const v = Math.round(l * 255);
+        return [v, v, v];
+      }
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      return [
+        Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+        Math.round(hue2rgb(p, q, h) * 255),
+        Math.round(hue2rgb(p, q, h - 1 / 3) * 255)
+      ];
+    }
+
+    function extractCoverGradientStops(canvas) {
+      const ctx = canvas.getContext('2d');
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const regions = [
+        [14, 14, 42, 42],
+        [44, 44, 84, 84],
+        [82, 36, 118, 92]
+      ];
+      return regions.map(([x0, y0, x1, y1]) => {
+        let sr = 0, sg = 0, sb = 0, wSum = 0;
+        for (let y = y0; y < y1; y += 3) {
+          for (let x = x0; x < x1; x += 3) {
+            const idx = (y * canvas.width + x) * 4;
+            const a = data[idx + 3] / 255;
+            if (a < 0.2) continue;
+            const [, sat, lum] = rgbToHsl(data[idx], data[idx + 1], data[idx + 2]);
+            const weight = a * (0.35 + sat * 1.4) * (lum > 0.14 ? 1.0 : 0.25);
+            sr += data[idx] * weight;
+            sg += data[idx + 1] * weight;
+            sb += data[idx + 2] * weight;
+            wSum += weight;
+          }
+        }
+        if (wSum <= 0.001) return [130, 160, 255];
+        const [h, s, l] = rgbToHsl(sr / wSum, sg / wSum, sb / wSum);
+        return hslToRgb(h, Math.min(0.96, Math.max(0.76, s * 1.15)), Math.min(0.76, Math.max(0.64, l)));
+      });
+    }
+
+    const albumArtCanvas = document.createElement('canvas');
+    albumArtCanvas.width = 128;
+    albumArtCanvas.height = 128;
+    function paintAlbumCover(themeIdx = 0) {
+      const theme = ALBUM_THEMES[themeIdx % ALBUM_THEMES.length];
+      const c = albumArtCanvas.getContext('2d');
+      c.clearRect(0, 0, 128, 128);
+      c.save();
+      c.beginPath();
+      c.arc(64, 64, 64, 0, Math.PI * 2);
+      c.clip();
+      const g = c.createLinearGradient(0, 0, 128, 128);
+      g.addColorStop(0, theme.stops[0]);
+      g.addColorStop(0.55, theme.stops[1]);
+      g.addColorStop(1, theme.stops[2]);
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+      c.fillStyle = theme.sun;
+      c.beginPath();
+      c.arc(42, 42, 22, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = theme.ridge;
+      c.beginPath();
+      c.moveTo(0, 128);
+      c.lineTo(0, 84);
+      c.lineTo(46, 58);
+      c.lineTo(88, 86);
+      c.lineTo(128, 64);
+      c.lineTo(128, 128);
+      c.closePath();
+      c.fill();
+      c.restore();
+      albumWaveStops = extractCoverGradientStops(albumArtCanvas);
+    }
+    function cycleAlbumCover() {
+      albumThemeIndex = (albumThemeIndex + 1) % ALBUM_THEMES.length;
+      paintAlbumCover(albumThemeIndex);
+    }
+    paintAlbumCover(0);
+
+    const mapCoverCanvas = document.createElement('canvas');
+    mapCoverCanvas.width = 256;
+    mapCoverCanvas.height = 128;
+    (function paintBlurredMapCover() {
+      const raw = document.createElement('canvas');
+      raw.width = 256; raw.height = 128;
+      const rc = raw.getContext('2d');
+      const sky = rc.createLinearGradient(0, 0, 256, 128);
+      sky.addColorStop(0, '#2c5282');
+      sky.addColorStop(0.5, '#1e3a5f');
+      sky.addColorStop(1, '#142038');
+      rc.fillStyle = sky;
+      rc.fillRect(0, 0, 256, 128);
+      rc.fillStyle = '#c69358';
+      rc.fillRect(18, 22, 74, 24);
+      rc.fillRect(120, 68, 96, 26);
+      rc.fillStyle = '#68d391';
+      rc.fillRect(18, 92, 84, 18);
+
+      const mc = mapCoverCanvas.getContext('2d');
+      mc.filter = 'blur(12px)';
+      mc.drawImage(raw, -16, -16, 288, 160);
+      mc.filter = 'none';
+      mc.fillStyle = 'rgba(10, 13, 18, 0.58)';
+      mc.fillRect(0, 0, 256, 128);
+    })();
+
+    function smoothStep01(v) {
+      const t = Math.max(0, Math.min(1, v));
+      return t * t * (3 - 2 * t);
+    }
+
+    function liquidSegment(prog, start, end) {
+      if (end <= start) return prog >= end ? 1 : 0;
+      return smoothStep01((prog - start) / (end - start));
+    }
+
+    class UiSpring {
+      constructor(initVal = 0) {
+        this.val = initVal;
+        this.vel = 0;
+        this.inited = false;
+      }
+      set(v) {
+        this.val = v;
+        this.vel = 0;
+        this.inited = true;
+      }
+      resolve(target, dt, stiffness, damping, eps = 0.002, velEps = 0.02) {
+        if (!this.inited) {
+          this.set(target);
+          return this.val;
+        }
+        if (dt <= 0) return this.val;
+        const steps = 3;
+        const h = Math.min(dt, 0.05) / steps;
+        for (let i = 0; i < steps; i++) {
+          const acc = -stiffness * (this.val - target) - damping * this.vel;
+          this.vel += acc * h;
+          this.val += this.vel * h;
+        }
+        if (Math.abs(this.val - target) <= eps && Math.abs(this.vel) <= velEps) {
+          this.val = target;
+          this.vel = 0;
+        }
+        return this.val;
+      }
+    }
+
+    class BlobSpring {
+      constructor() {
+        this.inited = false;
+        this.targetVis = false;
+        this.value = 0;
+        this.velocity = 0;
+        this.stopSec = 0;
+      }
+      advance(dt, targetVisible) {
+        if (!this.inited) {
+          this.inited = true;
+          this.targetVis = targetVisible;
+          this.value = targetVisible ? 0 : 1;
+          this.velocity = 0;
+          this.stopSec = 0;
+        }
+        const target = targetVisible ? 1 : 0;
+        if (targetVisible !== this.targetVis) {
+          this.targetVis = targetVisible;
+          this.stopSec = 0;
+        }
+        if (dt > 0) {
+          if (this.value !== target || this.velocity !== 0) {
+            const wn = 9.0, zeta = 0.60;
+            const decayRate = zeta * wn;
+            const wd = wn * Math.sqrt(1 - zeta * zeta);
+            const disp = this.value - target;
+            const vel = this.velocity;
+            const phase = wd * dt;
+            const decay = Math.exp(-decayRate * dt);
+            const c = Math.cos(phase), s = Math.sin(phase);
+            this.value = target + decay * (disp * c + ((vel + decayRate * disp) / wd) * s);
+            this.velocity = decay * (vel * c - ((decayRate * vel + wn * wn * disp) / wd) * s);
+          }
+          this.stopSec += dt;
+          if (this.stopSec >= 12.0 / 9.0 && Math.abs(this.velocity) <= 0.002 && Math.abs(this.value - target) <= 0.002) {
+            this.value = target;
+            this.velocity = 0;
+          }
+        }
+      }
+      pose() {
+        const travel = Math.max(0, this.value);
+        const radiusScale = smoothStep01(Math.min(1, travel * 1.55));
+        const motion = Math.min(1, Math.abs(this.velocity) / 4.6);
+        const sepProg = Math.min(1, travel / 0.95);
+        const sepStretch = Math.sin(Math.PI * sepProg);
+        const stretchX = 1 + motion * 0.065 + sepStretch * 0.018;
+        const stretchY = 1 - motion * 0.035 - sepStretch * 0.010;
+        const contentAlpha = smoothStep01((radiusScale - 0.25) / 0.75);
+        const detachProg = Math.max(0, Math.min(1, (travel - 0.86) / (0.985 - 0.86)));
+        const conn = 1 - smoothStep01(detachProg);
+        return { travel, velocity: this.velocity, radiusScale, stretchX, stretchY, contentAlpha, conn };
+      }
+      progress() {
+        return Math.max(0, Math.min(1, this.value));
+      }
+    }
+
+    class SoftBody {
+      constructor() {
+        this.prevW = 0; this.prevH = 0;
+        this.dx = 0; this.dy = 0;
+        this.vx = 0; this.vy = 0;
+        this.rippleStrength = 0;
+        this.ripplePhase = 0;
+        this.inited = false;
+      }
+      reset() {
+        this.inited = false;
+        this.dx = 0; this.dy = 0; this.vx = 0; this.vy = 0;
+        this.rippleStrength = 0; this.ripplePhase = 0;
+      }
+      update(dt, w, h, leftVel, rightVel) {
+        if (!this.inited || dt < 0 || dt > 0.25 || w <= 0 || h <= 0) {
+          this.reset();
+          this.prevW = w; this.prevH = h;
+          this.inited = true;
+          return;
+        }
+        if (dt === 0) return;
+        const unit = Math.max(1, h);
+        const svx = (w - this.prevW) / (dt * unit);
+        const svy = (h - this.prevH) / (dt * unit);
+        this.prevW = w; this.prevH = h;
+        const left = Math.max(-1, Math.min(1, leftVel / 4.6));
+        const right = Math.max(-1, Math.min(1, rightVel / 4.6));
+        const tx = Math.max(-1, Math.min(1, svx * 0.10 - svy * 0.16 + (left + right) * 0.35));
+        const ty = Math.max(-1, Math.min(1, right - left));
+
+        const freq = 18.0, dr = freq * 0.55;
+        const wd = Math.sqrt(freq * freq - dr * dr);
+        const dec = Math.exp(-dr * dt);
+        const c = Math.cos(wd * dt), s = Math.sin(wd * dt);
+        const ox = this.dx - tx, oy = this.dy - ty;
+        const vx = this.vx, vy = this.vy;
+        this.dx = tx + (ox * c + ((vx + ox * dr) / wd) * s) * dec;
+        this.vx = (vx * c - ((vx * dr + ox * freq * freq) / wd) * s) * dec;
+        this.dy = ty + (oy * c + ((vy + oy * dr) / wd) * s) * dec;
+        this.vy = (vy * c - ((vy * dr + oy * freq * freq) / wd) * s) * dec;
+
+        const ex = Math.min(1, Math.abs(svx) * 0.08 + Math.abs(svy) * 0.12 + (Math.abs(left) + Math.abs(right)) * 0.5);
+        const rate = ex > this.rippleStrength ? 18.0 : 7.0;
+        this.rippleStrength = ex + (this.rippleStrength - ex) * Math.exp(-rate * dt);
+        if (this.rippleStrength < 0.0001 && ex === 0) {
+          this.rippleStrength = 0; this.ripplePhase = 0;
+        } else {
+          this.ripplePhase = (this.ripplePhase + dt * 12.0) % (Math.PI * 2);
+        }
+      }
+      shellRect(r) {
+        const st = Math.max(-1, Math.min(1, this.dx));
+        const pl = Math.max(-1, Math.min(1, this.dy));
+        const u = Math.min(r.w, r.h);
+        const wc = u * 0.06 * st;
+        const hc = -u * 0.025 * st;
+        return { x: r.x - wc * 0.5 + u * 0.035 * pl, y: r.y, w: r.w + wc, h: r.h + hc };
+      }
+      rippleAmp(r, pxSize) {
+        return Math.min(Math.min(r.w, r.h) * 0.012, pxSize * 0.7) * this.rippleStrength;
+      }
+    }
+
+    const sdfCanvas = document.getElementById('sdfCanvas');
+    const uiCanvas = document.getElementById('uiCanvas');
+    const uiCtx = uiCanvas.getContext('2d');
+    const gl = sdfCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+
+    const VS_SRC = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos;
+        gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0);
+      }
+    `;
+
+    const FS_SRC = `
+      precision highp float;
+      varying vec2 vUv;
+
+      uniform vec2 uViewHudSize;
+      uniform vec2 uViewHudOrigin;
+      uniform float uPixelSize;
+
+      uniform vec4 uMainRect;
+      uniform vec4 uMainParams;
+      uniform float uMainCorners;
+      uniform vec2 uShellRipple;
+      uniform vec4 uBackground;
+      uniform vec2 uShadowParams;
+
+      uniform float uHasRightCapsule;
+      uniform vec4 uCapsuleRect;
+      uniform vec2 uCapsuleParams;
+
+      uniform vec4 uCardRect;
+      uniform vec2 uCardParams;
+
+      uniform int uItemCount;
+      uniform vec4 uItemShape[12];
+      uniform vec4 uItemParams[12];
+      uniform vec4 uItemColor[12];
+
+      const float PI = 3.14159265359;
+      const float TAU = 6.28318530718;
+
+      bool HasCorner(float flags, int bit) {
+        return mod(floor(flags / float(bit)), 2.0) > 0.5;
+      }
+
+      float RoundedRectSdf(vec2 p, vec4 r, float radius, float corners, float disabledRadius) {
+        if (r.z <= 0.0 || r.w <= 0.0) return 1000000.0;
+        vec2 hs = r.zw * 0.5;
+        vec2 local = p - (r.xy + hs);
+        int corner = 8;
+        if (local.x < 0.0) corner = local.y < 0.0 ? 1 : 4;
+        else if (local.y < 0.0) corner = 2;
+        float reqR = HasCorner(corners, corner) ? radius : disabledRadius;
+        float cr = clamp(reqR, 0.0, min(hs.x, hs.y));
+        vec2 di = abs(local) - hs + cr;
+        return length(max(di, vec2(0.0))) + min(max(di.x, di.y), 0.0) - cr;
+      }
+
+      float BlobExponent(vec2 radii) {
+        float mr = max(radii.x, radii.y);
+        float diff = mr > 0.0 ? abs(radii.x - radii.y) / mr : 0.0;
+        return mix(2.0, 5.0, smoothstep(0.0, 0.1, diff));
+      }
+
+      float BlobSdf(vec2 p, vec2 c, vec2 radii) {
+        if (radii.x <= 0.0 || radii.y <= 0.0) return 1000000.0;
+        float e = BlobExponent(radii);
+        vec2 n = abs((p - c) / radii);
+        float nd = pow(pow(n.x, e) + pow(n.y, e), 1.0 / e);
+        return (nd - 1.0) * min(radii.x, radii.y);
+      }
+
+      float SmoothUnion(float a, float b, float k) {
+        if (k <= 0.0) return min(a, b);
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+      }
+
+      float Coverage(float d, float feather) {
+        float f = max(feather, 0.0001);
+        float t = clamp((d + f) / (f * 2.0), 0.0, 1.0);
+        return 1.0 - (t * t * (3.0 - 2.0 * t));
+      }
+
+      float ArcSdf(vec2 p, vec2 c, float r, float ht, float prog) {
+        vec2 rel = p - c;
+        float pr = clamp(prog, 0.0, 1.0);
+        if (pr <= 0.0) return 1000000.0;
+        if (pr >= 0.9999) return abs(length(rel) - r) - ht;
+        float ang = atan(rel.y, rel.x) + PI * 0.5;
+        if (ang < 0.0) ang += TAU;
+        float endAng = pr * TAU;
+        if (ang <= endAng) return abs(length(rel) - r) - ht;
+        vec2 p0 = c + vec2(0.0, -r);
+        vec2 p1 = c + vec2(sin(endAng) * r, -cos(endAng) * r);
+        return min(distance(p, p0), distance(p, p1)) - ht;
+      }
+
+      float RoundedRectPerimeterFraction(vec2 p, vec4 r, float radius) {
+        vec2 hs = max(r.zw * 0.5, vec2(0.0));
+        float cr = clamp(radius, 0.0, min(hs.x, hs.y));
+        float hh = hs.x - cr;
+        float vh = hs.y - cr;
+        float qa = PI * cr * 0.5;
+        float perim = 4.0 * (hh + vh + qa);
+        if (perim <= 0.0001) return 0.0;
+        vec2 local = p - (r.xy + hs);
+        float x = abs(local.x);
+        float along;
+        if (x < hh) along = local.y <= 0.0 ? x : 2.0 * hh + 2.0 * qa + 2.0 * vh - x;
+        else if (local.y < -vh) along = hh + (atan(local.y + vh, x - hh) + PI * 0.5) * cr;
+        else if (local.y > vh) along = hh + qa + 2.0 * vh + atan(local.y - vh, x - hh) * cr;
+        else along = hh + qa + local.y + vh;
+        if (local.x < 0.0) along = perim - along;
+        return fract(along / perim);
+      }
+
+      void Composite(inout vec3 premul, inout float alpha, vec4 col, float cov) {
+        float sa = clamp(col.a * cov, 0.0, 1.0);
+        premul = col.rgb * sa + premul * (1.0 - sa);
+        alpha = sa + alpha * (1.0 - sa);
+      }
+
+      void main() {
+        vec2 Point = uViewHudOrigin + vUv * uViewHudSize;
+        float Feather = max(uPixelSize * 0.85, 0.0001);
+        float MainRadius = uMainParams.x;
+        float MainDistance = RoundedRectSdf(Point, uMainRect, MainRadius, uMainCorners, uMainParams.y);
+
+        if (uShellRipple.x > 0.0 && uMainRect.z > 0.0) {
+          float Along = RoundedRectPerimeterFraction(Point, uMainRect, MainRadius) * TAU;
+          float Wave = 0.7 * sin(Along * 3.0 - uShellRipple.y) + 0.3 * sin(Along * 5.0 + uShellRipple.y);
+          MainDistance -= uShellRipple.x * Wave;
+        }
+
+        float SatelliteDistance = 1000000.0;
+        float ShapeDistance = MainDistance;
+        for (int i = 0; i < 12; i++) {
+          if (i >= uItemCount) break;
+          vec4 ItemShape = uItemShape[i];
+          vec4 ItemParams = uItemParams[i];
+          float ItemDistance = BlobSdf(Point, ItemShape.xy, ItemShape.zw);
+          SatelliteDistance = (i == 0) ? ItemDistance : SmoothUnion(SatelliteDistance, ItemDistance, MainRadius * 0.28);
+          if (ItemParams.x > 0.0) {
+            ShapeDistance = min(ShapeDistance, SmoothUnion(MainDistance, ItemDistance, ItemParams.x));
+          }
+        }
+        ShapeDistance = min(ShapeDistance, SatelliteDistance);
+
+        if (uHasRightCapsule > 0.5 && uCapsuleRect.z > 0.0 && uCapsuleRect.w > 0.0) {
+          float CapsuleDistance = RoundedRectSdf(Point, uCapsuleRect, uCapsuleParams.x, 15.0, 0.0);
+          ShapeDistance = min(ShapeDistance, CapsuleDistance);
+          if (uCapsuleParams.y > 0.0) {
+            ShapeDistance = min(ShapeDistance, SmoothUnion(MainDistance, CapsuleDistance, uCapsuleParams.y));
+          }
+        }
+
+        if (uCardRect.z > 0.0 && uCardRect.w > 0.0) {
+          float CardDistance = RoundedRectSdf(Point, uCardRect, uCardParams.x, 15.0, 0.0);
+          ShapeDistance = min(ShapeDistance, SmoothUnion(MainDistance, CardDistance, uCardParams.y));
+        }
+
+        vec3 PremulColor = vec3(0.0);
+        float Alpha = 0.0;
+        float PanelAlpha = clamp(uBackground.a, 0.0, 1.0);
+        if (uShadowParams.x > 0.0 && uShadowParams.y > 0.0 && PanelAlpha > 0.0) {
+          float OutsideMask = smoothstep(-Feather, Feather, ShapeDistance);
+          float ShadowFalloff = 1.0 - smoothstep(0.0, uShadowParams.x, max(ShapeDistance, 0.0));
+          Composite(PremulColor, Alpha, vec4(0.0, 0.0, 0.0, uShadowParams.y * PanelAlpha), OutsideMask * ShadowFalloff);
+        }
+
+        float ShapeCoverage = Coverage(ShapeDistance, Feather);
+        Composite(PremulColor, Alpha, uBackground, ShapeCoverage);
+
+        for (int i = 0; i < 12; i++) {
+          if (i >= uItemCount) break;
+          vec4 ItemShape = uItemShape[i];
+          vec4 ItemParams = uItemParams[i];
+          if (ItemParams.y > 0.001) {
+            float RingRadius = uMainParams.z * ItemParams.z;
+            float RingThickness = uMainParams.w * ItemParams.z;
+            vec2 Relative = Point - ItemShape.xy;
+            if (abs(Relative.x) <= RingRadius + RingThickness + Feather && abs(Relative.y) <= RingRadius + RingThickness + Feather) {
+              float TrackDistance = abs(length(Relative) - RingRadius) - RingThickness * 0.5;
+              vec4 ItemColor = uItemColor[i];
+              vec4 TrackColor = ItemColor;
+              TrackColor.a *= 0.18 * ItemParams.y;
+              Composite(PremulColor, Alpha, TrackColor, Coverage(TrackDistance, Feather));
+              ItemColor.a *= ItemParams.y;
+              Composite(PremulColor, Alpha, ItemColor, Coverage(ArcSdf(Point, ItemShape.xy, RingRadius, RingThickness * 0.5, ItemParams.w), Feather));
+            }
+          }
+        }
+
+        gl_FragColor = vec4(PremulColor, Alpha);
+      }
+    `;
+
+    let prog = null;
+    const U = {};
+    if (gl) {
+      const compile = (t, src) => {
+        const s = gl.createShader(t);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS_SRC));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS_SRC));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+      [
+        'uViewHudSize', 'uViewHudOrigin', 'uPixelSize',
+        'uMainRect', 'uMainParams', 'uMainCorners', 'uShellRipple', 'uBackground', 'uShadowParams',
+        'uHasRightCapsule', 'uCapsuleRect', 'uCapsuleParams', 'uCardRect', 'uCardParams',
+        'uItemCount', 'uItemShape[0]', 'uItemParams[0]', 'uItemColor[0]'
+      ].forEach(n => { U[n] = gl.getUniformLocation(prog, n); });
+    }
+
+    function drawSdfPass(viewOriginX, viewOriginY, viewW, viewH, pxSize, s) {
+      if (!gl || !prog) return;
+      gl.uniform2f(U.uViewHudOrigin, viewOriginX, viewOriginY);
+      gl.uniform2f(U.uViewHudSize, viewW, viewH);
+      gl.uniform1f(U.uPixelSize, pxSize);
+      gl.uniform4f(U.uMainRect, s.mainRect.x, s.mainRect.y, s.mainRect.w, s.mainRect.h);
+      gl.uniform4f(U.uMainParams, s.mainRadius, s.disabledRadius || 0, s.ringRadius || 0, s.ringThickness || 0);
+      gl.uniform1f(U.uMainCorners, 15.0);
+      gl.uniform2f(U.uShellRipple, s.rippleAmp || 0, s.ripplePhase || 0);
+      gl.uniform4f(U.uBackground, s.bg[0], s.bg[1], s.bg[2], s.bg[3]);
+      gl.uniform2f(U.uShadowParams, s.shadowSize || 0, s.shadowOpacity || 0);
+      gl.uniform1f(U.uHasRightCapsule, s.hasRight ? 1.0 : 0.0);
+      const rc = s.rightRect || { x: 0, y: 0, w: 0, h: 0 };
+      gl.uniform4f(U.uCapsuleRect, rc.x, rc.y, rc.w, rc.h);
+      gl.uniform2f(U.uCapsuleParams, s.rightRadius || 0, s.rightSmooth || 0);
+      const cc = s.cardRect || { x: 0, y: 0, w: 0, h: 0 };
+      gl.uniform4f(U.uCardRect, cc.x, cc.y, cc.w, cc.h);
+      gl.uniform2f(U.uCardParams, s.cardRadius || 0, s.cardSmooth || 0);
+
+      const count = Math.min(12, (s.items || []).length);
+      gl.uniform1i(U.uItemCount, count);
+      const sh = new Float32Array(48), pa = new Float32Array(48), co = new Float32Array(48);
+      for (let i = 0; i < count; i++) {
+        const it = s.items[i];
+        sh.set([it.cx, it.cy, it.rx, it.ry], i * 4);
+        pa.set([it.smooth, it.alpha, it.scale, it.progress], i * 4);
+        co.set(it.color, i * 4);
+      }
+      gl.uniform4fv(U['uItemShape[0]'], sh);
+      gl.uniform4fv(U['uItemParams[0]'], pa);
+      gl.uniform4fv(U['uItemColor[0]'], co);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    const DESIGN_SCALE = 0.7;
+    const S = v => v * DESIGN_SCALE;
+    const BASE_ISLAND_H = S(16.0);
+    const BASE_RADIUS = BASE_ISLAND_H * 0.5;
+    const ISLAND_BG_RGB = [0.03983, 0.04976, 0.06997];
+    const MAP_PROGRESS_FILL = 'rgba(36, 200, 102, 0.95)';
+    const FONT_STACK = '"Source Han Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+
+    // 连续非周期一维平滑价值噪声（无固定循环周期，配合快攻慢放包络模拟真实频谱）
+    function vnoise1D(x) {
+      const xi = Math.floor(x);
+      const xf = x - xi;
+      const u = xf * xf * (3 - 2 * xf);
+      return hash32(xi) * (1 - u) + hash32(xi + 1) * u;
+    }
+
+    const BAR_RATES = [3.17, 4.31, 5.47, 4.79, 6.13, 7.09, 3.89];
+    const BAR_SEEDS = [13.7, 29.3, 47.1, 71.9, 97.4, 131.8, 173.2];
+    const BAR_ARCH  = [0.76, 0.93, 1.00, 0.95, 1.00, 0.89, 0.74];
+
+    function computeOrganicWaveTarget(barIdx, tSec) {
+      const rest = 0.16;
+      const b = barIdx % 7;
+      // 慢速乐句呼吸（黄金比/无理数复合，消除可感知重复）
+      const phrase = 0.58 + 0.42 * (
+        0.62 * vnoise1D(tSec * 0.29 + 7.1) +
+        0.38 * vnoise1D(tSec * 0.469 + 31.4)
+      );
+      // 鼓点/重拍瞬态脉冲
+      const beatRaw = vnoise1D(tSec * 2.23 + 3.9 + b * 0.16);
+      const beatTransient = Math.pow(beatRaw, 2.15);
+      // 各频段独立旋律细节 + 跨频段流动波包
+      const detail = 0.55 * vnoise1D(tSec * BAR_RATES[b] + BAR_SEEDS[b]) +
+                     0.45 * vnoise1D(tSec * (BAR_RATES[b] * 1.618034) + BAR_SEEDS[b] * 2.3);
+      const sweep = vnoise1D(tSec * 1.84 - b * 0.39 + 53.6);
+      const energy = phrase * BAR_ARCH[b] * (0.44 * detail + 0.34 * beatTransient + 0.22 * sweep);
+      return Math.min(1.0, Math.max(rest, rest + (1.0 - rest) * Math.min(1.0, energy * 1.42)));
+    }
+
+    const LYRIC_CYCLE_SEC = 24.0;
+    const LYRIC_TIMELINE = [
+      { start: 0.0,  end: 4.0,  line1: '故事的小黄花 从出生那年就飘着', line2: '童年的荡秋千 随记忆一直晃到现在' },
+      { start: 4.0,  end: 8.0,  line1: '刮风这天 我试过握着你手',       line2: '但偏偏 雨渐渐 大到我看你不见' },
+      // 8.0s ~ 16.5s 为 8.5s 长间奏（包含句尾结束后的空窗与显式空行标记），始终保持上一句歌词而非空白
+      { start: 10.5, end: 16.5, line1: '',                               line2: '' },
+      { start: 16.5, end: 20.4, line1: '还要多久 我才能在你身边',       line2: '等到放晴的那天 也许我会比较好一点' },
+      { start: 20.4, end: 24.0, line1: '从前从前 有个人爱你很久',       line2: '但偏偏 风渐渐 把距离吹得好远' }
+    ];
+
+    function selectActiveLyric(posSec) {
+      const t = ((posSec % LYRIC_CYCLE_SEC) + LYRIC_CYCLE_SEC) % LYRIC_CYCLE_SEC;
+      let latestNonBlank = LYRIC_TIMELINE[0];
+      let inInterlude = false;
+      for (let i = 0; i < LYRIC_TIMELINE.length; i++) {
+        const item = LYRIC_TIMELINE[i];
+        if (item.start <= t) {
+          if (item.line1 && item.line1.trim().length > 0) {
+            latestNonBlank = item;
+            inInterlude = t >= item.end;
+          } else {
+            inInterlude = true;
+          }
+        } else {
+          break;
+        }
+      }
+      const span = Math.max(0.1, latestNonBlank.end - latestNonBlank.start);
+      const lineProgress = inInterlude
+        ? -1
+        : Math.max(0, Math.min(1, (t - latestNonBlank.start) / span));
+      const interludeElapsed = inInterlude ? Math.max(0, t - latestNonBlank.end) : 0;
+      return {
+        line1: latestNonBlank.line1,
+        line2: latestNonBlank.line2,
+        inInterlude,
+        lineProgress,
+        interludeElapsed
+      };
+    }
+
+    function lyricScrollOffset(textWidth, viewWidth, progress, interludeElapsed = 0) {
+      const dist = Math.max(0, textWidth - viewWidth);
+      if (dist <= 0 || viewWidth <= 0) return 0;
+      if (progress >= 0) {
+        const p = Math.max(0, Math.min(1, progress));
+        return Math.max(0, Math.min(dist, textWidth * p - viewWidth * 0.5));
+      }
+      // 间奏保持期间若窄岛内歌词超宽，做柔和往返巡航以便完整阅读
+      const speed = 18.0;
+      const pause = 1.1;
+      const travel = dist / speed;
+      const cycle = (pause + travel) * 2;
+      let tm = interludeElapsed % cycle;
+      if (tm <= pause) return 0;
+      tm -= pause;
+      if (tm <= travel) return Math.min(dist, tm * speed);
+      tm -= travel;
+      if (tm <= pause) return dist;
+      return Math.max(0, dist - (tm - pause) * speed);
+    }
+
+    const headerCaptureCanvas = document.createElement('canvas');
+    const headerCaptureCtx = headerCaptureCanvas.getContext('2d');
+    const swapCaptureCanvas = document.createElement('canvas');
+    const swapCaptureCtx = swapCaptureCanvas.getContext('2d');
+
+    const anim = {
+      dropSpring: new UiSpring(0),
+      expandSpring: new UiSpring(0),
+      capsuleX: new UiSpring(0),
+      capsuleW: new UiSpring(0),
+      capsuleH: new UiSpring(BASE_ISLAND_H),
+      titleAlpha: new UiSpring(0),
+      titleOffset: new UiSpring(S(4.0)),
+      bottomAlpha: new UiSpring(0),
+      statusW: new UiSpring(0),
+      statusAlpha: new UiSpring(0),
+      stackBlend: new UiSpring(0),
+      timerBoxWSpring: new UiSpring(0),
+      specWidthSpring: new UiSpring(BASE_ISLAND_H),
+      sepSpring: new BlobSpring(),
+      sepStandaloneDrop: new UiSpring(0),
+      sepStandaloneExpand: new UiSpring(0),
+      lyricLineSwitchProg: 1.0,
+      lastLyricLineKey: '',
+      waveHeights: new Float32Array([0.24, 0.36, 0.52, 0.44, 0.58, 0.38, 0.26]),
+      lyricClock: 5.6,
+      lastLyricBadgeInterlude: null,
+      swapCycleElapsed: 0,
+      lastSwapBadge: '',
+      secondaryCache: '',
+      layoutInited: false,
+      coverAngle: 0,
+      softBody: new SoftBody(),
+      satellites: new Map(),
+      specSpring: new BlobSpring(),
+      specIconProg: 1.0,
+      specHadWatchers: false,
+      specExitLiquidStart: 0,
+      specExitIconStart: 1.0,
+      specDisplayCount: 12,
+      finishWasOn: false,
+      finishSeqTime: 0,
+      finishClosing: false,
+      finishCloseTime: 0,
+      finishCaptured: false,
+      finishStartRect: null,
+      finishStartRadius: BASE_RADIUS,
+      finishCloseStartRect: null,
+      finishCloseStartRadius: BASE_RADIUS,
+      finishLastRect: null,
+      finishLastRadius: BASE_RADIUS,
+      finishSeed: 42,
+      voteClock: 0,
+      voteYesSpring: new UiSpring(3),
+      voteNoSpring: new UiSpring(1),
+      voteAlphaSpring: new UiSpring(0),
+      voteCompactSpring: new UiSpring(0),
+      lastVoteBadge: ''
+    };
+    anim.dropSpring.set(0);
+    anim.expandSpring.set(0);
+    anim.sepStandaloneDrop.set(0);
+    anim.sepStandaloneExpand.set(0);
+    animReady = true;
+
+    function textW(text, fontSize, weight = 500) {
+      uiCtx.font = `${weight} ${fontSize * 10}px ${FONT_STACK}`;
+      return uiCtx.measureText(text).width / 10;
+    }
+
+    function measureTextInk(text, fontSize, weight = 500) {
+      uiCtx.save();
+      uiCtx.font = `${weight} ${fontSize * 10}px ${FONT_STACK}`;
+      const m = uiCtx.measureText(text || '');
+      uiCtx.restore();
+      const advW = m.width / 10;
+      const left = (m.actualBoundingBoxLeft !== undefined) ? (-m.actualBoundingBoxLeft / 10) : 0;
+      const right = (m.actualBoundingBoxRight !== undefined) ? (m.actualBoundingBoxRight / 10) : advW;
+      const inkW = Math.max(0, right - left);
+      const asc = (m.actualBoundingBoxAscent !== undefined) ? (m.actualBoundingBoxAscent / 10) : fontSize * 0.74;
+      const desc = (m.actualBoundingBoxDescent !== undefined) ? (m.actualBoundingBoxDescent / 10) : fontSize * 0.18;
+      return { advW, left, right, inkW: inkW > 0.01 ? inkW : advW, asc, desc };
+    }
+
+    function drawHudText(ctx, text, x, yTop, fontSize, color, outlineAlpha = 0.42, weight = 500, maxWidth = -1) {
+      if (!text) return;
+      ctx.save();
+      ctx.font = `${weight} ${fontSize}px ${FONT_STACK}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const midY = yTop + fontSize * 0.54;
+
+      let drawStr = text;
+      if (maxWidth > 0 && ctx.measureText(drawStr).width > maxWidth + 0.05) {
+        while (drawStr.length > 1 && ctx.measureText(drawStr + '…').width > maxWidth) {
+          drawStr = drawStr.slice(0, -1);
+        }
+        drawStr += '…';
+      }
+
+      if (outlineAlpha > 0.005) {
+        ctx.strokeStyle = `rgba(0, 0, 0, ${outlineAlpha})`;
+        ctx.lineWidth = Math.max(0.28, fontSize * 0.11);
+        ctx.lineJoin = 'round';
+        ctx.strokeText(drawStr, x, midY);
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(drawStr, x, midY);
+      ctx.restore();
+    }
+
+    function drawDefaultTee(ctx, cx, cy, size, alpha) {
+      const r = size * 0.36;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+      ctx.lineWidth = r * 0.14;
+      ctx.strokeStyle = '#141414';
+
+      ctx.fillStyle = '#9c683e';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.38, r * 0.76, r * 0.44, r * 0.23, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#d69a64';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#efd0b1';
+      ctx.beginPath();
+      ctx.arc(r * 0.14, r * 0.16, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#b57b4c';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.42, r * 0.76, r * 0.44, r * 0.23, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#141414';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.12, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.42, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSwapTee(ctx, cx, cy, size, alpha, role) {
+      const isReq = role === 'requester';
+      const gaze = isReq ? 1 : -1;
+      const palette = isReq
+        ? { backFoot: '#a64d6d', body: '#f48fb1', belly: '#fde4ec', frontFoot: '#d46a8e' }
+        : { backFoot: '#9c683e', body: '#d69a64', belly: '#efd0b1', frontFoot: '#b57b4c' };
+      const r = size * 0.36;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+      ctx.lineWidth = Math.max(0.22, r * 0.14);
+      ctx.strokeStyle = '#141414';
+
+      ctx.fillStyle = palette.backFoot;
+      ctx.beginPath();
+      ctx.ellipse(-gaze * r * 0.38, r * 0.74, r * 0.43, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = palette.body;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = palette.belly;
+      ctx.beginPath();
+      ctx.arc(gaze * r * 0.14, r * 0.16, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = palette.frontFoot;
+      ctx.beginPath();
+      ctx.ellipse(gaze * r * 0.40, r * 0.74, r * 0.43, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#141414';
+      ctx.beginPath();
+      if (gaze > 0) {
+        ctx.ellipse(r * 0.10, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.40, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(-r * 0.40, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(-r * 0.10, -r * 0.08, r * 0.11, r * 0.22, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 按游戏内 data/game.png (SPRITE_HOOK_CHAIN + SPRITE_HOOK_HEAD) 与 players.cpp 24x16 比例矢量复刻 DDNet 钩锁
+    function drawDDNetHookBridge(ctx, startX, endX, cy, hookH, alpha, getLinkSheen) {
+      const spanW = endX - startX;
+      if (spanW <= hookH * 1.4 || alpha <= 0.005) return;
+
+      const ink = '#0d1016';
+      const holeBg = '#0b0e14';
+      const headCellW = hookH * 1.46; // 对应游戏内 24x16 比例
+      const headX = endX - headCellW;
+      const chainSpan = Math.max(hookH * 0.9, headX - startX + headCellW * 0.14);
+      const idealPitch = hookH * 1.34;
+      const linkCount = Math.max(2, Math.round(chainSpan / idealPitch));
+      const pitch = chainSpan / linkCount;
+
+      const ringW = Math.min(pitch * 0.90, hookH * 1.36);
+      const ringH = hookH * 0.70;
+      const ringR = ringH * 0.34;
+      const holeW = ringW * 0.50;
+      const holeH = ringH * 0.42;
+      const holeR = holeH * 0.34;
+      const barH = hookH * 0.25;
+      const barR = barH * 0.48;
+      const strokeW = Math.max(0.45, hookH * 0.115);
+
+      const steelGrad = (x0, y0, x1, y1, bright) => {
+        const b = Math.max(0, Math.min(1, bright));
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        const topR = Math.round(208 + 44 * b), topG = Math.round(214 + 38 * b), topB = Math.round(224 + 31 * b);
+        const midR = Math.round(148 + 42 * b), midG = Math.round(154 + 40 * b), midB = Math.round(166 + 38 * b);
+        const botR = Math.round(96 + 28 * b), botG = Math.round(102 + 28 * b), botB = Math.round(114 + 28 * b);
+        g.addColorStop(0.0, `rgb(${topR},${topG},${topB})`);
+        g.addColorStop(0.48, `rgb(${midR},${midG},${midB})`);
+        g.addColorStop(1.0, `rgb(${botR},${botG},${botB})`);
+        return g;
+      };
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      // Pass 1：逐节绘制 DDNet 正面铁链环（粗黑描边 + 钢灰双面明暗 + 镂空内孔）
+      const ringCenters = [];
+      for (let k = 0; k < linkCount; k++) {
+        const lx = startX + (k + 0.5) * pitch;
+        ringCenters.push(lx);
+        const sh = getLinkSheen ? getLinkSheen(lx, k, linkCount) : 0;
+
+        // 外环实体
+        ctx.fillStyle = steelGrad(lx, cy - ringH * 0.5, lx, cy + ringH * 0.5, sh);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = strokeW;
+        ctx.beginPath();
+        ctx.roundRect(lx - ringW * 0.5, cy - ringH * 0.5, ringW, ringH, ringR);
+        ctx.fill();
+        ctx.stroke();
+
+        // 环顶金属细高光边
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.26 + 0.34 * sh})`;
+        ctx.beginPath();
+        ctx.roundRect(lx - ringW * 0.34, cy - ringH * 0.5 + strokeW * 0.42, ringW * 0.68, Math.max(0.28, ringH * 0.13), ringH * 0.07);
+        ctx.fill();
+
+        // 镂空内孔（透出深色岛底 + 黑边）
+        ctx.fillStyle = holeBg;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = strokeW * 0.88;
+        ctx.beginPath();
+        ctx.roundRect(lx - holeW * 0.5, cy - holeH * 0.5, holeW, holeH, holeR);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Pass 2：绘制 DDNet 标志性倒刺菱形矛头（SPRITE_HOOK_HEAD）
+      const headSheen = getLinkSheen ? getLinkSheen(headX + headCellW * 0.62, linkCount, linkCount) : 0;
+      const uX = u => headX + u * headCellW;
+      const vY = v => cy + (v - 0.5) * hookH;
+
+      // 矛头外轮廓（左颈收束 -> 上下倒刺尖角 -> 微凸圆润矛锋）
+      const traceHeadPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(uX(0.16), vY(0.36));
+        ctx.lineTo(uX(0.37), vY(0.04));
+        ctx.quadraticCurveTo(uX(0.69), vY(0.19), uX(0.99), vY(0.50));
+        ctx.quadraticCurveTo(uX(0.69), vY(0.81), uX(0.37), vY(0.96));
+        ctx.lineTo(uX(0.16), vY(0.64));
+        ctx.closePath();
+      };
+
+      // 矛头金属底色与上下折面明暗
+      ctx.save();
+      traceHeadPath();
+      ctx.fillStyle = steelGrad(uX(0.36), vY(0.04), uX(0.36), vY(0.96), headSheen);
+      ctx.fill();
+      ctx.clip();
+
+      // 上半受光斜面（略亮钛钢色，贴合原版矛头斜坡高光）
+      ctx.fillStyle = `rgba(232, 238, 248, ${0.28 + 0.24 * headSheen})`;
+      ctx.beginPath();
+      ctx.moveTo(uX(0.16), vY(0.36));
+      ctx.lineTo(uX(0.37), vY(0.04));
+      ctx.quadraticCurveTo(uX(0.69), vY(0.19), uX(0.99), vY(0.50));
+      ctx.lineTo(uX(0.16), vY(0.50));
+      ctx.closePath();
+      ctx.fill();
+
+      // 下半阴影折面
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(uX(0.16), vY(0.50));
+      ctx.lineTo(uX(0.99), vY(0.50));
+      ctx.quadraticCurveTo(uX(0.69), vY(0.81), uX(0.37), vY(0.96));
+      ctx.lineTo(uX(0.16), vY(0.64));
+      ctx.closePath();
+      ctx.fill();
+
+      // 上缘极细亮刃
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.34 + 0.30 * headSheen})`;
+      ctx.lineWidth = Math.max(0.32, strokeW * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(uX(0.38), vY(0.11));
+      ctx.quadraticCurveTo(uX(0.66), vY(0.24), uX(0.91), vY(0.47));
+      ctx.stroke();
+      ctx.restore();
+
+      // 矛头粗黑外描边
+      traceHeadPath();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = strokeW * 1.04;
+      ctx.stroke();
+
+      // 矛头根部标志性三角形挂孔（与游戏原图一致）
+      ctx.beginPath();
+      ctx.moveTo(uX(0.28), vY(0.37));
+      ctx.lineTo(uX(0.42), vY(0.50));
+      ctx.lineTo(uX(0.28), vY(0.63));
+      ctx.closePath();
+      ctx.fillStyle = holeBg;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = strokeW * 0.85;
+      ctx.stroke();
+
+      // Pass 3：绘制穿插于相邻铁环之间的侧面横向连销（露出环心招牌“工”字小空隙，并在末节精准咬入矛头挂孔）
+      const drawLinkBar = (x0, x1, sh) => {
+        const bw = x1 - x0;
+        if (bw <= 0.2) return;
+        ctx.fillStyle = steelGrad(x0, cy - barH * 0.5, x0, cy + barH * 0.5, sh);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = strokeW * 0.92;
+        ctx.beginPath();
+        ctx.roundRect(x0, cy - barH * 0.5, bw, barH, barR);
+        ctx.fill();
+        ctx.stroke();
+
+        // 连销上方反光细线
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.30 + 0.35 * sh})`;
+        ctx.beginPath();
+        ctx.roundRect(x0 + barR * 0.6, cy - barH * 0.5 + strokeW * 0.35, Math.max(0.2, bw - barR * 1.2), Math.max(0.24, barH * 0.24), barH * 0.12);
+        ctx.fill();
+      };
+
+      for (let k = 0; k < linkCount - 1; k++) {
+        const x0 = ringCenters[k] + holeW * 0.14;
+        const x1 = ringCenters[k + 1] - holeW * 0.14;
+        const sh = getLinkSheen ? getLinkSheen((x0 + x1) * 0.5, k + 0.5, linkCount) : 0;
+        drawLinkBar(x0, x1, sh);
+      }
+
+      // 末节连销：从最后一节铁环右孔穿过，精准插进矛头根部的三角挂孔
+      const lastBarX0 = ringCenters[linkCount - 1] + holeW * 0.14;
+      const lastBarX1 = uX(0.35);
+      drawLinkBar(lastBarX0, lastBarX1, headSheen);
+
+      ctx.restore();
+    }
+
+    let prevMs = performance.now();
+    let clockSec = 0;
+
+    function frame(nowMs) {
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - prevMs) / 1000));
+      prevMs = nowMs;
+      clockSec += dt;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const cssW = sdfCanvas.clientWidth || 720;
+      const cssH = sdfCanvas.clientHeight || 600;
+      const pxW = Math.round(cssW * dpr);
+      const pxH = Math.round(cssH * dpr);
+      if (sdfCanvas.width !== pxW || sdfCanvas.height !== pxH) {
+        sdfCanvas.width = uiCanvas.width = headerCaptureCanvas.width = swapCaptureCanvas.width = pxW;
+        sdfCanvas.height = uiCanvas.height = headerCaptureCanvas.height = swapCaptureCanvas.height = pxH;
+      }
+
+      if (gl) {
+        gl.viewport(0, 0, pxW, pxH);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      uiCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      uiCtx.clearRect(0, 0, cssW, cssH);
+
+      const on = id => state.active.has(id);
+      const hasMedia = on('media') || on('noCover') || on('trackInfo');
+      const hasCoverImg = !on('noCover');
+      const trackExpanded = on('trackInfo');
+      const showTeam = on('team');
+      const showTimer = on('timer') || on('timerCrit');
+      const isCritTimer = on('timerCrit');
+      const showCP = on('cp');
+      const showLocalTime = on('localTime') || on('lowSignal');
+      const lowSignal = on('lowSignal');
+      const showFrozen = on('frozen');
+      const showRecording = on('recording');
+      const showSpectator = on('spectator');
+      const showLyricsIn = on('lyricsIn');
+      const showLyricsSep = on('lyricsSep');
+      const showMapProgress = on('mapProgress');
+      const showVote = on('vote');
+      const voteCast = on('voteCast') && showVote;
+      const showFinish = on('finishCard');
+
+      // 投票实时倒计时与票数自然增长模拟（25s 倒计时循环演示）
+      const vScen = state.voteScenario || { title: '切换地图 · Kobra 4', shortTitle: 'Kobra 4', reason: '换张 Moderate 练练手', total: 16, startYes: 3, startNo: 1, targetYes: 10, targetNo: 3, duration: 25 };
+      if (showVote && !showFinish) {
+        anim.voteClock += dt;
+        if (anim.voteClock >= vScen.duration + 2.2) {
+          anim.voteClock = 0;
+        }
+        const remV = Math.max(0, vScen.duration - anim.voteClock);
+        const vBadge = remV > 0 ? `${Math.ceil(remV)}s` : '通过';
+        if (anim.lastVoteBadge !== vBadge) {
+          anim.lastVoteBadge = vBadge;
+          if (state.randomVals.vote) state.randomVals.vote.badge = vBadge;
+          syncRingUI();
+        }
+      } else if (anim.lastVoteBadge !== '') {
+        anim.lastVoteBadge = '';
+        if (state.randomVals.vote) state.randomVals.vote.badge = '';
+        syncRingUI();
+      }
+      const voteT = Math.min(1, anim.voteClock / Math.max(1, vScen.duration * 0.72));
+      const simYes = Math.min(vScen.total, Math.round(vScen.startYes + (vScen.targetYes - vScen.startYes) * smoothStep01(voteT)) + (voteCast ? 1 : 0));
+      const simNo = Math.min(vScen.total - simYes, Math.round(vScen.startNo + (vScen.targetNo - vScen.startNo) * smoothStep01(voteT * 0.9)));
+      const voteYesAnim = anim.voteYesSpring.resolve(simYes, dt, 220, 26, 0.01, 0.05);
+      const voteNoAnim = anim.voteNoSpring.resolve(simNo, dt, 220, 26, 0.01, 0.05);
+      const voteAlpha = Math.max(0, Math.min(1, anim.voteAlphaSpring.resolve((showVote && !showFinish) ? 1 : 0, dt, 340, 32)));
+      const voteCompact = Math.max(0, Math.min(1, anim.voteCompactSpring.resolve(voteCast ? 1 : 0, dt, 380, 34)));
+
+      // 频谱条快攻慢放包络更新（消除机械正弦循环感）
+      for (let b = 0; b < 7; b++) {
+        const targetH = hasMedia ? computeOrganicWaveTarget(b, clockSec) : 0.18;
+        const curH = anim.waveHeights[b];
+        const rate = targetH > curH ? 28.0 : 6.4;
+        anim.waveHeights[b] = targetH + (curH - targetH) * Math.exp(-rate * dt);
+      }
+
+      // 歌词时间轴推进：长间奏期间保持上一句歌词而非空白
+      if (showLyricsIn || showLyricsSep || hasMedia) {
+        anim.lyricClock += dt;
+      }
+      const activeLyric = selectActiveLyric(anim.lyricClock);
+      if (anim.lastLyricLineKey !== activeLyric.line1) {
+        if (anim.lastLyricLineKey !== '') {
+          anim.lyricLineSwitchProg = 0.0;
+        }
+        anim.lastLyricLineKey = activeLyric.line1;
+      }
+      if (anim.lyricLineSwitchProg < 1.0) {
+        anim.lyricLineSwitchProg = Math.min(1.0, anim.lyricLineSwitchProg + dt / 0.28);
+      }
+      if (showLyricsIn || showLyricsSep) {
+        const badgeStr = activeLyric.inInterlude ? '间奏' : '';
+        if (anim.lastLyricBadgeInterlude !== activeLyric.inInterlude) {
+          anim.lastLyricBadgeInterlude = activeLyric.inInterlude;
+          if (state.randomVals.lyricsIn) state.randomVals.lyricsIn.badge = badgeStr;
+          if (state.randomVals.lyricsSep) state.randomVals.lyricsSep.badge = badgeStr;
+          syncRingUI();
+        }
+      } else if (anim.lastLyricBadgeInterlude !== null) {
+        anim.lastLyricBadgeInterlude = null;
+        if (state.randomVals.lyricsIn) state.randomVals.lyricsIn.badge = '';
+        if (state.randomVals.lyricsSep) state.randomVals.lyricsSep.badge = '';
+        syncRingUI();
+      }
+
+      // 收到换位实时倒计时与最后10s切片动画 + 2s归位状态机
+      // swapCycleElapsed:
+      //   < 0        : 进入最后10s之前（常规小型文字提示）
+      //   [0, 10)    : 最后10s（灵动岛元素从左到右逐片下滚显露 Tee====>Tee）
+      //   [10, 12)   : 10s结束后（从右到左逐片上滚归位，2s内完成）
+      //   [12, 14.4) : 归位完成后的稳定停留展示，随后循环演示
+      let swapInPre10Prompt = false;
+      let swapInSliceMode = false;
+      if (on('swapIn')) {
+        if (anim.expandSpring.val > 0.92) {
+          anim.swapCycleElapsed += dt;
+        }
+        if (anim.swapCycleElapsed >= 14.4) {
+          anim.swapCycleElapsed = -2.0; // 循环演示：先展示 2s 的 >10s 常规态，再切入 10s 切片动画 + 2s 归位
+        }
+        const el = anim.swapCycleElapsed;
+        let remSec = 0;
+        let badge = '';
+        if (el < 0) {
+          remSec = 10.0 - el;
+          swapInPre10Prompt = true;
+          badge = `${Math.ceil(remSec)}s`;
+        } else if (el < 10.0) {
+          remSec = Math.max(0, 10.0 - el);
+          swapInSliceMode = true;
+          badge = `${Math.max(1, Math.ceil(remSec))}s`;
+        } else if (el < 12.0) {
+          remSec = 0;
+          swapInSliceMode = true;
+          badge = '归位';
+        } else {
+          remSec = 0;
+          badge = '就绪';
+        }
+        state.randomVals.swapIn.progress = Math.max(0, Math.min(1, remSec / 30.0));
+        state.randomVals.swapIn.badge = badge;
+        if (anim.lastSwapBadge !== badge) {
+          anim.lastSwapBadge = badge;
+          syncRingUI();
+        }
+      } else if (anim.lastSwapBadge !== '') {
+        anim.lastSwapBadge = '';
+      }
+
+      const countdownInputs = [];
+      if (on('swapOut')) {
+        countdownInputs.push({ key: 'swap_out', type: 0, color: [0.10, 0.90, 1.0, 1.0], icon: 'ARROW_RIGHT', completed: false, progress: state.randomVals.swapOut.progress });
+      }
+      if (on('swapIn')) {
+        const swapCompleted = anim.swapCycleElapsed >= 10.0;
+        countdownInputs.push({
+          key: 'swap_in',
+          type: 0,
+          color: [0.10, 0.90, 1.0, 1.0],
+          icon: swapCompleted ? 'CHECK' : 'ARROW_LEFT',
+          completed: swapCompleted,
+          progress: state.randomVals.swapIn.progress
+        });
+      }
+      if (on('swapDone')) {
+        countdownInputs.push({ key: 'swap_done', type: 0, color: [0.10, 0.90, 1.0, 1.0], icon: 'CHECK', completed: true, progress: 0.0 });
+      }
+      if (on('switch1')) {
+        countdownInputs.push({ key: 'sw_1', type: 1, color: [1.0, 0.55, 0.10, 1.0], icon: 'SWAP', completed: false, progress: state.randomVals.switch1.progress });
+      }
+      if (on('switchMulti')) {
+        countdownInputs.push({ key: 'sw_m0', type: 1, color: [1.0, 0.55, 0.10, 1.0], icon: 'SWAP', completed: false, progress: state.randomVals.switchMulti.progress });
+        countdownInputs.push({ key: 'sw_m1', type: 1, color: [1.0, 0.55, 0.10, 1.0], icon: 'SWAP', completed: false, progress: state.extraSwitches[0] });
+        if (!on('switch1')) {
+          countdownInputs.push({ key: 'sw_m2', type: 1, color: [1.0, 0.55, 0.10, 1.0], icon: 'SWAP', completed: false, progress: state.extraSwitches[1] });
+        }
+      }
+      if (on('mute')) {
+        countdownInputs.push({ key: 'mute_0', type: 2, color: [1.0, 0.20, 0.24, 1.0], icon: 'SPEAKER_SLASH', completed: false, progress: state.randomVals.mute.progress });
+      }
+
+      const specBefore = anim.specSpring.progress();
+      const animateEyeOpen = showSpectator && !anim.specHadWatchers && specBefore > 0;
+      if (showSpectator) anim.specDisplayCount = state.randomVals.spectator.count || 5;
+      if (!showSpectator && anim.specHadWatchers) {
+        anim.specExitLiquidStart = specBefore;
+        anim.specExitIconStart = anim.specIconProg;
+      }
+      anim.specSpring.advance(dt, showSpectator);
+      if (!showSpectator) {
+        anim.specIconProg = anim.specExitLiquidStart > 0
+          ? anim.specExitIconStart * Math.max(0, Math.min(1, anim.specSpring.progress() / anim.specExitLiquidStart))
+          : 0;
+      } else if (animateEyeOpen) {
+        anim.specIconProg = Math.min(1, anim.specIconProg + dt / 0.18);
+      } else if (!anim.specHadWatchers) {
+        anim.specIconProg = 0.01;
+      } else if (anim.specIconProg < 1) {
+        anim.specIconProg = Math.min(1, anim.specIconProg + dt / 0.18);
+      }
+      anim.specHadWatchers = showSpectator;
+
+      // 通关结算原位变形时序（清内容渐变纯黑 -> 扩宽 -> 向下扩高 -> 内容入场与数字滚动）
+      const FINISH_CLOSE_DUR = 0.56;
+      if (showFinish) {
+        if (!anim.finishWasOn) {
+          anim.finishSeqTime = 0;
+          anim.finishClosing = false;
+          anim.finishCloseTime = 0;
+          anim.finishCaptured = false;
+          anim.finishSeed = Math.floor(Math.random() * 100000) + 1;
+        }
+        anim.finishClosing = false;
+      } else if (anim.finishWasOn && anim.finishCaptured) {
+        anim.finishClosing = true;
+        anim.finishCloseTime = 0;
+        anim.finishCloseStartRect = anim.finishLastRect ? { ...anim.finishLastRect } : null;
+        anim.finishCloseStartRadius = anim.finishLastRadius || BASE_RADIUS;
+      }
+      anim.finishWasOn = showFinish;
+
+      if (anim.finishClosing) {
+        anim.finishCloseTime += dt;
+        if (anim.finishCloseTime >= FINISH_CLOSE_DUR) {
+          anim.finishClosing = false;
+          anim.finishCaptured = false;
+          anim.finishSeqTime = 0;
+        }
+      }
+      const renderFinish = showFinish || anim.finishClosing;
+
+      const showInfoStack = showLocalTime || showFrozen || showRecording;
+      const hasSatPresentation = countdownInputs.length > 0 || anim.satellites.size > 0 || showSpectator || anim.specSpring.progress() > 0;
+      const showTopRow = hasMedia || showInfoStack || showTimer || showSpectator || showTeam;
+      const hasSepAnimTail = anim.sepSpring.progress() > 0.002 || anim.sepStandaloneDrop.val > 0.002 || anim.sepStandaloneExpand.val > 0.002;
+      const islandWanted = showTopRow || showLyricsIn || hasSatPresentation || showMapProgress || showVote || showFinish || renderFinish || showLyricsSep || hasSepAnimTail;
+
+      const dropTarget = (!islandWanted && anim.expandSpring.val <= 0.002) ? 0.0 : 1.0;
+      const dropProg = anim.dropSpring.resolve(dropTarget, dt, 1218.0, 69.8, 0.001, 0.02);
+      const expandTarget = (islandWanted && dropProg >= 0.999) ? 1.0 : 0.0;
+      const expandProg = anim.expandSpring.resolve(expandTarget, dt, 90.0, 16.0, 0.001, 0.02);
+
+      if (!islandWanted && dropProg <= 0.002 && expandProg <= 0.002) {
+        anim.layoutInited = false;
+        anim.softBody.reset();
+        requestAnimationFrame(frame);
+        return;
+      }
+
+      if (hasMedia) {
+        anim.coverAngle = (anim.coverAngle + dt * (Math.PI * 2 / 6.0)) % (Math.PI * 2);
+      }
+
+      const pxPerHud = Math.min(4.2, Math.max(2.6, cssW / 230));
+      const viewHudW = cssW / pxPerHud;
+      const viewHudH = cssH / pxPerHud;
+      const hudCenterX = viewHudW * 0.5;
+      const islandY = 0.0;
+      const screenTopY = -12.0;
+
+      const CoverSize = S(12.0);
+      const PaddingX = S(2.0);
+      const Gap = S(2.0);
+      const SpectatorGap = S(1.0);
+      const SpecSatPadX = S(2.0);
+      const SpecSatIconSize = S(6.4);
+      const SpecSatRestGap = S(3.0);
+      const TitleFontSize = S(5.8);
+      const MetaFontSize = S(5.3);
+      const ScreenPadding = 5.0;
+      const GapToTimer = S(3.0);
+      const TimerToStatusGap = S(3.0);
+      const StatusPadL = S(4.0);
+      const StatusPadR = S(5.0);
+      const StatusFontSize = S(5.3);
+      const StackedStatusFontSize = S(4.4);
+      const InfoStackGap = S(0.8);
+      const WaveformSlotW = S(12.0);
+      const BottomFontSize = S(5.2);
+      const LyricsFontSize = BottomFontSize * 1.2;
+      const BottomRowPadX = S(7.0);
+      const BottomRowLineH = S(7.0);
+      const BottomRowPadY = S(2.5);
+      const BottomRowDivInset = S(7.0);
+
+      const trackTitle = '晴天';
+      const trackMeta = '周杰伦 - 叶惠美';
+      const lyricLine1 = activeLyric.line1;
+      const lyricLine2 = activeLyric.line2;
+      const currentMapName = (state.finishScenario && state.finishScenario.map) ? state.finishScenario.map : 'Kobra 4';
+      const swapReqStr = '';
+      // 10s 之外不再在灵动岛内写“XXX 请求与 XXXX 交换位置”小字，仅由左侧青色倒计时环提示；最后 10s 进入切片进度条。
+      const incomingSwapPromptCount = 0;
+      const inlineSwapCount = 0;
+      const bottomSwapCount = 0;
+      const bottomLineCount = showLyricsIn ? 2 : 0;
+
+      const teamStr = '队伍 3';
+      const teamIconW = MetaFontSize;
+      const teamW = showTeam ? (teamIconW + SpectatorGap + textW(teamStr, MetaFontSize)) : 0;
+
+      // 观战人数真实字形墨迹边界居中 + 半圆端帽曲率光学补偿（保证两位数/三位数符号与数字视觉完全居中对称）
+      const specStr = String(anim.specDisplayCount);
+      const specActiveVis = showSpectator || anim.specSpring.progress() > 0;
+      const specEyeInkRatio = 0.8 * (992.0 / 1024.0); // PHOSPHOR.EYE 在 drawQmIconRect 内的真实可视宽度比例 = 0.775
+      const specEyeInkW = SpecSatIconSize * specEyeInkRatio;
+      const specInkGap = S(1.45);
+      const specInk = specActiveVis ? measureTextInk(specStr, MetaFontSize, 500) : { advW: 0, left: 0, right: 0, inkW: 0, asc: 0, desc: 0 };
+      const specDigitHalfH = (specInk.asc + specInk.desc) * 0.5;
+      const specRightCapInset = Math.max(0, BASE_RADIUS - Math.sqrt(Math.max(0, BASE_RADIUS * BASE_RADIUS - specDigitHalfH * specDigitHalfH)));
+      const specPadL = S(3.55);
+      const specPadR = S(3.55) + specRightCapInset;
+      const specTargetW = Math.max(BASE_ISLAND_H, specPadL + specEyeInkW + specInkGap + specInk.inkW + specPadR);
+      if (!anim.layoutInited) anim.specWidthSpring.set(specTargetW);
+      const specSatW = anim.specWidthSpring.resolve(specTargetW, dt, 420, 36, 0.01, 0.12);
+
+      const now = new Date();
+      const timeClockStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      // 智能三等分左翼补位策略：无媒体播放时，按语义优先级自动平衡左右双翼，避免中区计时器锚定正中后出现左空右重。
+      const frozenOnLeft = !hasMedia && showFrozen;
+      const recOnLeft = !hasMedia && !showTeam && !frozenOnLeft && showRecording;
+      const mapProgOnLeft = !hasMedia && !showTeam && !frozenOnLeft && !recOnLeft && showMapProgress && showTimer;
+      const signalSplitLeft = !hasMedia && !showTeam && !frozenOnLeft && !recOnLeft && !mapProgOnLeft && showTimer && showLocalTime;
+      const hasLeftContent = hasMedia || showTeam || frozenOnLeft || recOnLeft || mapProgOnLeft || signalSplitLeft;
+
+      const leftPingStr = lowSignal ? '148ms' : '28ms';
+      const leftFrozenStr = '3/4';
+      const leftRecStr = '04:28';
+      const leftMapProgVal = state.randomVals.mapProgress.progress ?? 0.426;
+      const leftMapProgStr = `${Math.round(leftMapProgVal * 100)}%`;
+
+      const rightCandidates = [
+        showLocalTime ? timeClockStr : '',
+        (!frozenOnLeft && showFrozen) ? '3/4' : '',
+        (!recOnLeft && showRecording) ? '竞速 04:28' : ''
+      ].filter(Boolean);
+      const infoPrimary = rightCandidates[0] || '';
+      const infoSecondary = rightCandidates.slice(1).join(' · ');
+      const stackHasTwoRows = infoSecondary.length > 0;
+      if (stackHasTwoRows) anim.secondaryCache = infoSecondary;
+      const showRightStatus = rightCandidates.length > 0;
+      const rightShowSignal = !signalSplitLeft;
+
+      const connSlotSize = S(11.2);
+      const connSlotW = connSlotSize + S(1.6);
+      const infoMeasFont = stackHasTwoRows ? StackedStatusFontSize : StatusFontSize;
+      const primW = infoPrimary ? Math.round(textW(infoPrimary, infoMeasFont)) : 0;
+      const secW = stackHasTwoRows ? Math.round(textW(infoSecondary, StackedStatusFontSize)) : 0;
+      const rightPadL = rightShowSignal ? StatusPadL : S(5.0);
+      const rightPadR = S(5.0);
+      let plannedStatusW = showRightStatus
+        ? (rightPadL + (rightShowSignal ? connSlotW : 0) + Math.max(primW, secW) + rightPadR)
+        : 0;
+
+      const timerText = isCritTimer ? '00:42' : '04:28';
+      const timerScaledFont = S(10.0);
+      const timerBaseW = textW('00:00', timerScaledFont, 600);
+      let plannedTimerBoxW = showTimer ? Math.round(timerBaseW + S(4.0) * 2.0) : 0;
+      const swapReqW = incomingSwapPromptCount > 0 ? Math.round(textW(swapReqStr, BottomFontSize)) : 0;
+
+      const showMapProgressRow = showMapProgress && !mapProgOnLeft;
+      const showVotePanel = showVote && !renderFinish;
+      const voteFullH = S(26.5);
+      const voteCompactH = S(9.2);
+      const voteBlockH = showVotePanel ? (voteFullH + (voteCompactH - voteFullH) * voteCompact) : 0;
+      const hasTopOrSat = showTopRow || hasSatPresentation;
+      const progInHeader = showMapProgressRow && !hasTopOrSat && !showVotePanel;
+      const progBelowHeader = showMapProgressRow && (hasTopOrSat || showVotePanel);
+      const progYOffset = progInHeader ? (BASE_ISLAND_H - BottomRowLineH) * 0.5 : (BASE_ISLAND_H + BottomRowPadY);
+      const bottomTextYOffset = BASE_ISLAND_H + BottomRowPadY + (progBelowHeader ? BottomRowLineH : 0);
+      const totalBottomLines = Math.max(0, bottomLineCount) + (progBelowHeader ? 1 : 0);
+      const nonVoteBottomH = totalBottomLines > 0 ? (BottomRowPadY * 2.0 + BottomRowLineH * totalBottomLines) : 0;
+      const voteStandalone = showVotePanel && !showTopRow && !showMapProgressRow && !showLyricsIn && !on('swapIn');
+      const voteSectionTopY = voteStandalone ? S(1.2) : (BASE_ISLAND_H + nonVoteBottomH);
+      const targetBottomH = nonVoteBottomH + (showVotePanel ? (voteBlockH + S(2.0)) : 0);
+      const showBottomRow = targetBottomH > 0;
+
+      // 左翼自然宽度计算
+      const frozenIconW = S(5.4);
+      const frozenW = frozenOnLeft ? (frozenIconW + S(1.3) + textW(leftFrozenStr, MetaFontSize, 600)) : 0;
+      const recDotW = S(3.2);
+      const recLeftW = recOnLeft ? (recDotW + S(1.8) + textW(leftRecStr, MetaFontSize, 600)) : 0;
+      const miniRingSize = S(7.4);
+      const mapLeftW = mapProgOnLeft ? (miniRingSize + S(1.8) + textW(leftMapProgStr, MetaFontSize, 600)) : 0;
+      const sigSplitW = signalSplitLeft ? (connSlotSize + S(1.1) + textW(leftPingStr, MetaFontSize, 500)) : 0;
+
+      let leftInnerW = 0;
+      let baseW = 0;
+      if (hasMedia) {
+        const metaItemCount = (showTeam ? 1 : 0) + 1;
+        baseW = PaddingX + CoverSize;
+        if (metaItemCount > 0) baseW += Gap;
+        if (showTeam) baseW += teamW + Gap;
+        baseW += WaveformSlotW + PaddingX;
+      } else if (hasLeftContent) {
+        const parts = [];
+        if (showTeam) parts.push(teamW);
+        if (frozenOnLeft) parts.push(frozenW);
+        if (recOnLeft) parts.push(recLeftW);
+        if (mapProgOnLeft) parts.push(mapLeftW);
+        if (signalSplitLeft) parts.push(sigSplitW);
+        leftInnerW = parts.reduce((a, b) => a + b, 0) + Math.max(0, parts.length - 1) * S(3.4);
+        baseW = S(5.0) + leftInnerW + S(4.5);
+      }
+
+      // 黄金三等分视觉对称补偿：当左右翼均激活且无超宽歌名展开时，柔和等宽左右两翼，使中区计时器居于视觉绝对中心。
+      if (showTimer && hasLeftContent && showRightStatus && !trackExpanded) {
+        const wingDiff = Math.abs(baseW - plannedStatusW);
+        if (wingDiff <= S(28.0)) {
+          const symWingW = Math.max(baseW, plannedStatusW);
+          baseW = symWingW;
+          plannedStatusW = symWingW;
+        }
+      }
+
+      const hasVisCountdownSat = countdownInputs.length > 0 || anim.satellites.size > 0;
+      const hasMainHost = hasLeftContent || showTimer || showRightStatus || on('swapIn') || (hasVisCountdownSat && !showTimer) || showMapProgressRow || showLyricsIn || showVotePanel || renderFinish;
+      const standaloneSpecOnly = (showSpectator || anim.specSpring.progress() > 0) && !hasMainHost;
+      const standaloneSepOnly = !hasMainHost && !standaloneSpecOnly;
+      if (hasLeftContent || on('swapIn') || (hasVisCountdownSat && !showTimer) || showVotePanel || renderFinish) {
+        baseW = Math.max(baseW, BASE_ISLAND_H);
+      }
+
+      if (inlineSwapCount > 0 && showTimer) {
+        const inlineFont = Math.min(timerScaledFont * 0.40, BASE_ISLAND_H * 0.20);
+        const inlineNeedW = textW(swapReqStr, inlineFont) + BottomRowPadX * 2.0;
+        plannedTimerBoxW = Math.max(plannedTimerBoxW, inlineNeedW);
+      }
+
+      const maxUnifiedW = Math.max(80, viewHudW - ScreenPadding * 2.0);
+      const maxTitleW = Math.max(S(42.0), Math.min(S(88.0), viewHudW * 0.18 * DESIGN_SCALE));
+      const natTitleW = Math.round(Math.max(textW(trackTitle, TitleFontSize, 600), textW(trackMeta, MetaFontSize)));
+      const titleW = (trackExpanded && hasMedia) ? Math.min(natTitleW + 1.5, maxTitleW) : 0;
+
+      let targetW = baseW + ((trackExpanded && titleW > 0) ? (Gap + titleW) : 0);
+      let mainToTimerGap = (targetW > 0 && showTimer) ? GapToTimer : 0;
+      let plannedUnifiedW = showTimer
+        ? (targetW + mainToTimerGap + plannedTimerBoxW + (plannedStatusW > 0 ? TimerToStatusGap + plannedStatusW : 0))
+        : (targetW + (targetW > 0 && plannedStatusW > 0 ? TimerToStatusGap : 0) + plannedStatusW);
+
+      let desiredBottomW = 0;
+      if (bottomSwapCount > 0) {
+        desiredBottomW = Math.max(desiredBottomW, swapReqW + BottomRowPadX * 2.0);
+      }
+      if (on('swapIn') && !showTimer) {
+        desiredBottomW = Math.max(desiredBottomW, S(120.0));
+      }
+      if (on('swapIn') && showTimer && plannedUnifiedW < S(120.0)) {
+        plannedTimerBoxW += (S(120.0) - plannedUnifiedW);
+        plannedUnifiedW = targetW + mainToTimerGap + plannedTimerBoxW + (plannedStatusW > 0 ? TimerToStatusGap + plannedStatusW : 0);
+      }
+      if (showLyricsIn) {
+        const lMax = Math.max(textW(lyricLine1, LyricsFontSize), textW(lyricLine2, LyricsFontSize * 0.9));
+        desiredBottomW = Math.max(desiredBottomW, Math.min(maxTitleW * 1.45, lMax) + BottomRowPadX * 2.0);
+      }
+      if (showMapProgressRow) {
+        const maxMapLblW = S(56.0);
+        const mpLblW = Math.min(maxMapLblW, textW(currentMapName, S(4.4), 500));
+        const mpMin = mpLblW + textW('100.0%', S(4.4)) + S(36.0);
+        desiredBottomW = Math.max(desiredBottomW, mpMin);
+      }
+      if (showVotePanel) {
+        const voteNeedW = S(138.0) + (S(116.0) - S(138.0)) * voteCompact;
+        desiredBottomW = Math.max(desiredBottomW, voteNeedW);
+      }
+      desiredBottomW = Math.min(maxUnifiedW, desiredBottomW);
+
+      if (desiredBottomW > plannedUnifiedW) {
+        targetW += (desiredBottomW - plannedUnifiedW);
+        mainToTimerGap = (targetW > 0 && showTimer) ? GapToTimer : 0;
+        plannedUnifiedW = showTimer
+          ? (targetW + mainToTimerGap + plannedTimerBoxW + (plannedStatusW > 0 ? TimerToStatusGap + plannedStatusW : 0))
+          : (targetW + (targetW > 0 && plannedStatusW > 0 ? TimerToStatusGap : 0) + plannedStatusW);
+      }
+
+      if (!anim.layoutInited) {
+        anim.timerBoxWSpring.set(plannedTimerBoxW);
+      }
+      const timerBoxW = showTimer ? anim.timerBoxWSpring.resolve(plannedTimerBoxW, dt, 400, 36, 0.01, 0.14) : 0;
+      if (!showTimer) anim.timerBoxWSpring.set(0);
+
+      const satCountEst = countdownInputs.length;
+      const satSpanEst = satCountEst > 0 ? (satCountEst * BASE_ISLAND_H + (satCountEst - 1) * S(2.0) + S(3.0)) : 0;
+      let effectiveCenterX = hudCenterX;
+      const estLeftEdge = (showTimer ? (hudCenterX - timerBoxW * 0.5 - targetW - mainToTimerGap) : (hudCenterX - plannedUnifiedW * 0.5)) - satSpanEst;
+      if (estLeftEdge < ScreenPadding) {
+        effectiveCenterX += (ScreenPadding - estLeftEdge);
+      }
+
+      const targetX = showTimer
+        ? (effectiveCenterX - timerBoxW * 0.5 - targetW - mainToTimerGap)
+        : (effectiveCenterX - plannedUnifiedW * 0.5);
+      const targetH = voteStandalone
+        ? Math.max(BASE_ISLAND_H, voteBlockH + S(3.0))
+        : (BASE_ISLAND_H + targetBottomH);
+
+      if (!anim.layoutInited) {
+        anim.capsuleX.set(targetX);
+        anim.capsuleW.set(targetW);
+        anim.capsuleH.set(targetH);
+        anim.titleAlpha.set(trackExpanded && titleW > 0 ? 1 : 0);
+        anim.titleOffset.set(trackExpanded ? 0 : S(4.0));
+        anim.bottomAlpha.set(showBottomRow ? 1 : 0);
+        anim.statusW.set(plannedStatusW);
+        anim.statusAlpha.set(showRightStatus ? 1 : 0);
+        anim.stackBlend.set(stackHasTwoRows ? 1 : 0);
+        anim.layoutInited = true;
+      }
+
+      const islandW = anim.capsuleW.resolve(targetW, dt, 430, 38, 0.01, 0.16);
+      const animIslandH = anim.capsuleH.resolve(targetH, dt, 430, 38, 0.01, 0.16);
+      const curMainToTimerGap = (islandW > 0.05 && showTimer) ? GapToTimer : 0;
+      const timerBoxX = effectiveCenterX - timerBoxW * 0.5;
+      const islandX = showTimer
+        ? (timerBoxX - islandW - curMainToTimerGap)
+        : anim.capsuleX.resolve(targetX, dt, 430, 38, 0.01, 0.16);
+      if (showTimer) anim.capsuleX.set(islandX);
+
+      const titleAlpha = Math.max(0, Math.min(1, anim.titleAlpha.resolve(trackExpanded && titleW > 0 ? 1 : 0, dt, 360, 34)));
+      const titleOffset = anim.titleOffset.resolve(trackExpanded ? 0 : S(4.0), dt, 360, 34);
+      const bottomAlpha = Math.max(0, Math.min(1, anim.bottomAlpha.resolve(showBottomRow ? 1 : 0, dt, 360, 34)));
+
+      const statusAnchorRight = showTimer ? (timerBoxX + timerBoxW) : (islandX + islandW);
+      const statusW = anim.statusW.resolve(plannedStatusW, dt, 360, 34);
+      const statusAlpha = Math.max(0, Math.min(1, anim.statusAlpha.resolve(showRightStatus ? 1 : 0, dt, 360, 34)));
+      const stackBlend = Math.max(0, Math.min(1, anim.stackBlend.resolve(stackHasTwoRows ? 1 : 0, dt, 360, 34)));
+      const renderStatus = statusW > 1.0 && statusAlpha > 0.01;
+      const statusGap = (renderStatus && (showTimer || islandW > 1.0)) ? TimerToStatusGap : 0;
+      const statusSectionX = statusAnchorRight + statusGap;
+      const unifiedRight = statusAnchorRight + (renderStatus ? statusGap + statusW : 0);
+      const unifiedWidth = Math.max(islandW, unifiedRight - islandX);
+
+      const SatDiameter = BASE_RADIUS * 2.0;
+      const SatItemGap = S(2.0);
+      const SatRestGap = S(3.0);
+      const SatCenterY = islandY + BASE_ISLAND_H * 0.5;
+      const activeKeys = new Set(countdownInputs.map(c => c.key));
+
+      countdownInputs.forEach(inp => {
+        if (!anim.satellites.has(inp.key)) {
+          anim.satellites.set(inp.key, {
+            spring: new BlobSpring(),
+            posSpring: new UiSpring(0),
+            nodeInited: false,
+            originX: 0,
+            color: inp.color,
+            icon: inp.icon,
+            completed: inp.completed,
+            progress: inp.progress
+          });
+        }
+        const it = anim.satellites.get(inp.key);
+        it.color = inp.color;
+        it.icon = inp.icon;
+        it.completed = inp.completed;
+        it.progress = inp.progress;
+      });
+
+      const logicalSatW = countdownInputs.length > 0
+        ? (countdownInputs.length * SatDiameter + Math.max(0, countdownInputs.length - 1) * SatItemGap)
+        : 0;
+      let satCursorX = islandX - SatRestGap - logicalSatW;
+      const targetSatCenters = new Map();
+      countdownInputs.forEach(inp => {
+        targetSatCenters.set(inp.key, satCursorX + BASE_RADIUS);
+        satCursorX += SatDiameter + SatItemGap;
+      });
+
+      const satRenderItems = [];
+      let leftShellVel = 0;
+      const countdownUsesTimer = showTimer && !hasLeftContent;
+
+      for (const [key, item] of anim.satellites.entries()) {
+        const isAct = activeKeys.has(key);
+        item.spring.advance(dt, isAct);
+        const pose = item.spring.pose();
+        leftShellVel += pose.velocity;
+        if (!isAct && item.spring.progress() <= 0) {
+          anim.satellites.delete(key);
+          continue;
+        }
+        if (isAct && targetSatCenters.has(key)) {
+          const tc = targetSatCenters.get(key);
+          if (!item.nodeInited) { item.posSpring.set(tc); item.nodeInited = true; }
+          item.originX = item.posSpring.resolve(tc, dt, 500, 39, 0.004, 0.10);
+        }
+        const finalCX = item.originX || (islandX - SatRestGap - BASE_RADIUS);
+        const spawnCX = islandX + BASE_RADIUS * 0.15;
+        const rx = SatDiameter * 0.5 * pose.radiusScale * pose.stretchX;
+        const ry = BASE_RADIUS * pose.radiusScale * pose.stretchY;
+        let cx = spawnCX + (finalCX - spawnCX) * pose.travel;
+        if (countdownUsesTimer) cx = Math.min(cx, islandX - rx);
+        const smooth = BASE_RADIUS * 0.72 * pose.radiusScale * pose.conn;
+
+        satRenderItems.push({
+          cx, cy: SatCenterY, rx, ry, smooth,
+          alpha: pose.contentAlpha,
+          scale: Math.max(0, Math.min(1, pose.radiusScale)),
+          progress: item.progress,
+          color: item.color,
+          icon: item.icon,
+          completed: item.completed
+        });
+      }
+
+      const specBlobPose = anim.specSpring.pose();
+      const specSpawnCX = standaloneSpecOnly ? hudCenterX : (unifiedRight - BASE_RADIUS * 0.15);
+      const specFinalCX = standaloneSpecOnly ? hudCenterX : (unifiedRight + SpecSatRestGap + specSatW * 0.5);
+      const specLerpAmt = Math.max(0, Math.min(1.12, specBlobPose.travel));
+      const specCX = specSpawnCX + (specFinalCX - specSpawnCX) * specLerpAmt;
+      const specBaseW = SatDiameter + (specSatW - SatDiameter) * Math.max(0, Math.min(1, specBlobPose.contentAlpha));
+      const specW = Math.max(0, specBaseW * specBlobPose.radiusScale * specBlobPose.stretchX);
+      const specH = Math.max(0, SatDiameter * specBlobPose.radiusScale * specBlobPose.stretchY);
+      const specRect = { x: specCX - specW * 0.5, y: SatCenterY - specH * 0.5, w: specW, h: specH };
+      const specRadius = Math.min(specW, specH) * 0.5;
+      const specSmooth = standaloneSpecOnly ? 0 : (BASE_RADIUS * 0.72 * specBlobPose.radiusScale * specBlobPose.conn);
+
+      const shapeProg = smoothStep01(expandProg);
+      const initDiam = S(16.0);
+      const initRad = initDiam * 0.5;
+      const dropEase = 1 - Math.pow(1 - Math.max(0, Math.min(1, dropProg)), 3);
+      const targetCenterX = islandX + unifiedWidth * 0.5;
+      const targetCenterY = islandY + animIslandH * 0.5;
+      const dropStartY = screenTopY - initDiam - S(2.0);
+      const dropEndY = targetCenterY - initRad;
+      const dropY = dropStartY + (dropEndY - dropStartY) * dropEase;
+
+      const hideEmptyMainShell = standaloneSpecOnly || standaloneSepOnly;
+      const entW = hideEmptyMainShell ? 0 : (initDiam + (unifiedWidth - initDiam) * shapeProg);
+      const entH = hideEmptyMainShell ? 0 : (initDiam + (animIslandH - initDiam) * shapeProg);
+      const entRect = {
+        x: targetCenterX - entW * 0.5,
+        y: (targetCenterY - entH * 0.5) + (dropY - dropEndY) * (1 - shapeProg),
+        w: entW,
+        h: entH
+      };
+      const tallExpand = smoothStep01((animIslandH - BASE_ISLAND_H) / S(22.0));
+      const dynBaseRadius = BASE_RADIUS + (S(10.8) - BASE_RADIUS) * tallExpand;
+      const entRadius = initRad + (dynBaseRadius - initRad) * shapeProg;
+      const entDisabledRad = initRad * (1 - shapeProg);
+      const entBg = [
+        ISLAND_BG_RGB[0] * shapeProg,
+        ISLAND_BG_RGB[1] * shapeProg,
+        ISLAND_BG_RGB[2] * shapeProg,
+        1.0
+      ];
+      const baseEntContentAlpha = liquidSegment(expandProg, 0.92, 1.0);
+
+      anim.softBody.update(dt, entRect.w, entRect.h, leftShellVel, specBlobPose.velocity);
+      const restShell = anim.softBody.shellRect(entRect);
+
+      const cardTargetW = Math.min(viewHudW * 0.50, 158.0);
+      const cardTargetH = cardTargetW * (216.0 / 480.0);
+      const cardTargetCX = hudCenterX;
+      const cardTargetRect = {
+        x: cardTargetCX - cardTargetW * 0.5,
+        y: islandY,
+        w: cardTargetW,
+        h: cardTargetH
+      };
+      const cardTargetRadius = cardTargetH * 0.08;
+
+      const T_CLEAR = 0.24;
+      const T_WIDTH_START = 0.24;
+      const T_WIDTH_DUR = 0.34;
+      const T_HEIGHT_START = 0.58;
+      const T_HEIGHT_DUR = 0.38;
+      const T_HEIGHT_END = T_HEIGHT_START + T_HEIGHT_DUR;
+
+      const easeOutCubic = u => {
+        const c = Math.max(0, Math.min(1, u));
+        return 1 - Math.pow(1 - c, 3);
+      };
+
+      let hostShell = { ...restShell };
+      let mainDrawRadius = entRadius;
+      let finishClearFactor = 0;
+      let finishBgBlackMix = 0;
+      let finishContentAlpha = 0;
+      let finishHeightReached = false;
+      let finishWidthStarted = false;
+
+      if (showFinish && dropProg >= 0.985) {
+        if (!anim.finishCaptured) {
+          const capW = Math.max(BASE_ISLAND_H, restShell.w);
+          const capH = Math.max(BASE_ISLAND_H, restShell.h);
+          const capCX = restShell.w > 0.5 ? (restShell.x + restShell.w * 0.5) : hudCenterX;
+          anim.finishStartRect = { x: capCX - capW * 0.5, y: islandY, w: capW, h: capH };
+          anim.finishStartRadius = Math.min(BASE_RADIUS, capH * 0.5);
+          anim.finishCaptured = true;
+        }
+        anim.finishSeqTime += dt;
+        const ft = anim.finishSeqTime;
+        const sr = anim.finishStartRect;
+        finishClearFactor = smoothStep01(ft / T_CLEAR);
+        finishBgBlackMix = finishClearFactor;
+        const wProg = easeOutCubic((ft - T_WIDTH_START) / T_WIDTH_DUR);
+        const hProg = easeOutCubic((ft - T_HEIGHT_START) / T_HEIGHT_DUR);
+        finishWidthStarted = ft >= T_WIDTH_START;
+        finishHeightReached = ft >= T_HEIGHT_END;
+
+        const srCX = sr.x + sr.w * 0.5;
+        const curCX = srCX + (cardTargetCX - srCX) * wProg;
+        const curW = sr.w + (cardTargetW - sr.w) * wProg;
+        const curH = sr.h + (cardTargetH - sr.h) * hProg;
+        hostShell = { x: curCX - curW * 0.5, y: islandY, w: curW, h: curH };
+        mainDrawRadius = anim.finishStartRadius + (cardTargetRadius - anim.finishStartRadius) * hProg;
+        finishContentAlpha = baseEntContentAlpha;
+        anim.finishLastRect = { ...hostShell };
+        anim.finishLastRadius = mainDrawRadius;
+      } else if (anim.finishClosing && anim.finishCloseStartRect) {
+        const ct = anim.finishCloseTime;
+        const cs = anim.finishCloseStartRect;
+        const csCX = cs.x + cs.w * 0.5;
+        const dstW = Math.max(BASE_ISLAND_H, restShell.w);
+        const dstH = Math.max(BASE_ISLAND_H, restShell.h);
+        const dstCX = restShell.w > 0.5 ? (restShell.x + restShell.w * 0.5) : hudCenterX;
+
+        const hRev = easeOutCubic((ct - 0.10) / 0.22);
+        const wRev = easeOutCubic((ct - 0.26) / 0.24);
+        const curH = cs.h + (dstH - cs.h) * hRev;
+        const curW = cs.w + (dstW - cs.w) * wRev;
+        const curCX = csCX + (dstCX - csCX) * wRev;
+        hostShell = { x: curCX - curW * 0.5, y: islandY, w: curW, h: curH };
+        mainDrawRadius = anim.finishCloseStartRadius + (BASE_RADIUS - anim.finishCloseStartRadius) * hRev;
+        finishClearFactor = 1 - smoothStep01((ct - 0.34) / 0.22);
+        finishBgBlackMix = 1 - smoothStep01((ct - 0.30) / 0.24);
+        finishContentAlpha = baseEntContentAlpha * (1 - smoothStep01(ct / 0.16));
+      }
+
+      const entContentAlpha = baseEntContentAlpha * (1 - finishClearFactor);
+      const finalBg = [
+        entBg[0] * (1 - finishBgBlackMix),
+        entBg[1] * (1 - finishBgBlackMix),
+        entBg[2] * (1 - finishBgBlackMix),
+        entBg[3]
+      ];
+
+      const viewOriginX = 0.0;
+      const viewOriginY = -14.0;
+      const pixelSizeHud = 1.0 / pxPerHud;
+
+      const specScaledRect = {
+        x: specCX - specRect.w * entContentAlpha * 0.5,
+        y: SatCenterY - specRect.h * entContentAlpha * 0.5,
+        w: specRect.w * entContentAlpha,
+        h: specRect.h * entContentAlpha
+      };
+
+      // 独立歌词入场/退场动画与主岛等宽对齐计算
+      let sepPanel = null;
+      let sepCardInMainPass = false;
+      let sepCardSmooth = 0;
+      let sepTextAlpha = 0;
+      let sepTextSlideY = 0;
+      const sepFullH = 3.5 + 4.9 * 2;
+      const sepGap = 3.5;
+      const sepAnchorHost = hasMainHost ? hostShell : (standaloneSpecOnly ? specScaledRect : null);
+
+      if (sepAnchorHost) {
+        // 存在宿主胶囊时：从宿主底部液态拉丝分离 / 退场回吸融合，落定宽度 1:1 严格对齐宿主宽度
+        anim.sepStandaloneDrop.set(0);
+        anim.sepStandaloneExpand.set(0);
+        const hostReady = hasMainHost ? (expandProg > 0.86) : (anim.specSpring.progress() > 0.80);
+        const sepTargetVisible = showLyricsSep && hostReady;
+        anim.sepSpring.advance(dt, sepTargetVisible);
+        const sepProg = anim.sepSpring.progress();
+        const sepTravel = Math.max(0, anim.sepSpring.value);
+
+        // 分离/回吸瞬间对主灵动岛施加轻微液态垂向牵引回弹
+        if (hasMainHost && !renderFinish && sepProg > 0.001 && sepTravel < 0.96) {
+          const tug = Math.max(-0.7, Math.min(1.15, anim.sepSpring.velocity * 0.16)) * (1.0 - smoothStep01((sepTravel - 0.72) / 0.24));
+          hostShell = { ...hostShell, h: Math.max(BASE_ISLAND_H * 0.85, hostShell.h + tug) };
+        }
+
+        const curAnchor = hasMainHost ? hostShell : sepAnchorHost;
+        if ((sepTargetVisible || sepProg > 0.002) && curAnchor.w > 0.5 && baseEntContentAlpha > 0.01) {
+          const scaleCurve = smoothStep01(Math.min(1, sepTravel * 1.45));
+          const velNorm = Math.min(1, Math.abs(anim.sepSpring.velocity) / 4.8);
+          // 分离到位后锁定 100% 宿主宽度（curAnchor.w），保证左右边缘像素级严格对齐
+          const lockWidth = smoothStep01((sepTravel - 0.86) / 0.14);
+          const widthFactor = (0.54 + 0.46 * scaleCurve) * (1.0 - velNorm * 0.04 * (1.0 - lockWidth));
+          const heightFactor = (0.36 + 0.64 * scaleCurve) * (1.0 + velNorm * 0.06 * (1.0 - lockWidth * 0.5));
+          const curW = Math.max(0, curAnchor.w * (lockWidth >= 0.999 ? 1.0 : widthFactor));
+          const curH = Math.max(0, sepFullH * heightFactor);
+          const spawnCY = curAnchor.y + curAnchor.h - Math.min(sepFullH, curAnchor.h) * 0.5;
+          const restCY = curAnchor.y + curAnchor.h + sepGap + sepFullH * 0.5;
+          const curCY = spawnCY + (restCY - spawnCY) * sepTravel;
+          const curCX = curAnchor.x + curAnchor.w * 0.5;
+
+          sepPanel = {
+            x: curCX - curW * 0.5,
+            y: curCY - curH * 0.5,
+            w: curW,
+            h: curH
+          };
+          const detachFade = 1.0 - smoothStep01((sepTravel - 0.66) / (0.89 - 0.66));
+          sepCardSmooth = (hasMainHost && !renderFinish) ? (5.4 * scaleCurve * detachFade) : 0;
+          sepCardInMainPass = hasMainHost && !renderFinish;
+          const reveal = smoothStep01((Math.min(1, sepTravel) - 0.50) / 0.45);
+          sepTextAlpha = reveal * baseEntContentAlpha;
+          sepTextSlideY = (1.0 - reveal) * -2.2;
+        }
+      } else {
+        // 仅单开独立歌词（无主岛）：走顶部黑球掉落 -> 横向展开胶囊 -> 收拢上滑退场
+        anim.sepSpring.inited = false;
+        anim.sepSpring.value = 0;
+        anim.sepSpring.velocity = 0;
+        const sDropTarget = (!showLyricsSep && anim.sepStandaloneExpand.val <= 0.002) ? 0.0 : 1.0;
+        const sDropProg = anim.sepStandaloneDrop.resolve(sDropTarget, dt, 1218.0, 69.8, 0.001, 0.02);
+        const sExpandTarget = (showLyricsSep && sDropProg >= 0.999) ? 1.0 : 0.0;
+        const sExpandProg = anim.sepStandaloneExpand.resolve(sExpandTarget, dt, 90.0, 16.0, 0.001, 0.02);
+        if (sDropProg > 0.002 || sExpandProg > 0.002) {
+          const sShape = smoothStep01(sExpandProg);
+          const sDropEase = 1 - Math.pow(1 - Math.max(0, Math.min(1, sDropProg)), 3);
+          const standaloneW = Math.min(105.0, Math.max(64.0, viewHudW - 14.0));
+          const curW = initDiam + (standaloneW - initDiam) * sShape;
+          const curH = initDiam + (sepFullH - initDiam) * sShape;
+          const restCenterY = islandY + sepFullH * 0.5;
+          const sStartY = screenTopY - initDiam - S(2.0);
+          const sEndY = restCenterY - initRad;
+          const sDropY = sStartY + (sEndY - sStartY) * sDropEase;
+          sepPanel = {
+            x: hudCenterX - curW * 0.5,
+            y: (restCenterY - curH * 0.5) + (sDropY - sEndY) * (1 - sShape),
+            w: curW,
+            h: curH
+          };
+          sepTextAlpha = liquidSegment(sExpandProg, 0.86, 1.0);
+          sepTextSlideY = (1.0 - sepTextAlpha) * -1.8;
+        }
+      }
+
+      drawSdfPass(viewOriginX, viewOriginY, viewHudW, viewHudH, pixelSizeHud, {
+        mainRect: hostShell,
+        mainRadius: mainDrawRadius,
+        disabledRadius: entDisabledRad,
+        ringRadius: BASE_RADIUS * 0.75,
+        ringThickness: Math.max(S(1.25), BASE_RADIUS * 0.15),
+        rippleAmp: anim.softBody.rippleAmp(entRect, pixelSizeHud) * entContentAlpha,
+        ripplePhase: anim.softBody.ripplePhase,
+        bg: finalBg,
+        shadowSize: 0,
+        shadowOpacity: 0,
+        hasRight: specScaledRect.w > 0 && specScaledRect.h > 0,
+        rightRect: specScaledRect,
+        rightRadius: specRadius * entContentAlpha,
+        rightSmooth: specSmooth * entContentAlpha,
+        cardRect: (sepPanel && sepCardInMainPass) ? sepPanel : { x: 0, y: 0, w: 0, h: 0 },
+        cardRadius: (sepPanel && sepCardInMainPass) ? Math.min(sepPanel.h * 0.5, 4.9) : 0,
+        cardSmooth: (sepPanel && sepCardInMainPass) ? sepCardSmooth : 0,
+        items: satRenderItems.map(it => ({
+          cx: it.cx, cy: it.cy,
+          rx: it.rx * entContentAlpha, ry: it.ry * entContentAlpha,
+          smooth: it.smooth * entContentAlpha,
+          alpha: it.alpha * entContentAlpha,
+          scale: it.scale * entContentAlpha,
+          progress: it.progress,
+          color: it.color
+        }))
+      });
+
+      if (sepPanel && !sepCardInMainPass && sepPanel.w > 0.1 && sepPanel.h > 0.1) {
+        drawSdfPass(viewOriginX, viewOriginY, viewHudW, viewHudH, pixelSizeHud, {
+          mainRect: sepPanel,
+          mainRadius: Math.min(sepPanel.h * 0.5, 4.9),
+          bg: [ISLAND_BG_RGB[0], ISLAND_BG_RGB[1], ISLAND_BG_RGB[2], 1.0],
+          shadowSize: 0,
+          shadowOpacity: 0
+        });
+      }
+
+      uiCtx.save();
+      uiCtx.scale(pxPerHud, pxPerHud);
+      uiCtx.translate(-viewOriginX, -viewOriginY);
+
+      if (entContentAlpha > 0.002) {
+        if (specBlobPose.contentAlpha * entContentAlpha > 0.001 && specRect.w > 0.01) {
+          const cScale = Math.max(0, Math.min(1, specBlobPose.radiusScale)) * entContentAlpha;
+          const iconSz = SpecSatIconSize * cScale;
+          const fSz = MetaFontSize * cScale;
+          const eased = smoothStep01(anim.specIconProg);
+          const baseIconA = 0.88 * specBlobPose.contentAlpha * entContentAlpha;
+
+          // 基于图标与多位数文本真实可视墨迹的精确居中（含右侧半圆端帽曲率光学补偿）
+          const eyeVisW = specEyeInkW * cScale;
+          const gapVisW = specInkGap * cScale;
+          const numVisW = specInk.inkW * cScale;
+          const groupVisW = eyeVisW + gapVisW + numVisW;
+          const opticalShiftX = -specRightCapInset * 0.5 * cScale;
+          const groupInkLeftX = specCX + opticalShiftX - groupVisW * 0.5;
+          const iconBoxX = groupInkLeftX - (iconSz - eyeVisW) * 0.5;
+
+          if (1 - eased > 0.002) {
+            const cs = 1 - 0.12 * eased;
+            drawQmIconRect(uiCtx, 'EYE_OFF', iconBoxX, SatCenterY - iconSz * 0.5, iconSz, iconSz, `rgba(250,252,255,${baseIconA * (1 - eased)})`, cs, cs);
+          }
+          if (eased > 0.002) {
+            const ox = 0.88 + 0.12 * eased;
+            const oy = 0.44 + 0.56 * eased;
+            drawQmIconRect(uiCtx, 'EYE', iconBoxX, SatCenterY - iconSz * 0.5, iconSz, iconSz, `rgba(250,252,255,${baseIconA * eased})`, ox, oy);
+          }
+          const countA = showSpectator ? eased : 0;
+          if (countA > 0.002 && fSz > 0.2) {
+            const countOffX = -S(3.0) * (1 - eased) * cScale;
+            const textDrawX = groupInkLeftX + eyeVisW + gapVisW - specInk.left * cScale + countOffX;
+            const baselineY = SatCenterY + (specInk.asc - specInk.desc) * 0.5 * cScale;
+            const textCol = `rgba(250,252,255,${0.86 * specBlobPose.contentAlpha * entContentAlpha * countA})`;
+            uiCtx.save();
+            uiCtx.font = `500 ${fSz}px ${FONT_STACK}`;
+            uiCtx.textAlign = 'left';
+            uiCtx.textBaseline = 'alphabetic';
+            if (0.42 * entContentAlpha > 0.005) {
+              uiCtx.strokeStyle = `rgba(0, 0, 0, ${0.42 * entContentAlpha * countA})`;
+              uiCtx.lineWidth = Math.max(0.28, fSz * 0.11);
+              uiCtx.lineJoin = 'round';
+              uiCtx.strokeText(specStr, textDrawX, baselineY);
+            }
+            uiCtx.fillStyle = textCol;
+            uiCtx.fillText(specStr, textDrawX, baselineY);
+            uiCtx.restore();
+          }
+        }
+
+        const satIconBase = BASE_RADIUS * 0.94;
+        satRenderItems.forEach(it => {
+          const a = it.alpha * entContentAlpha;
+          if (a <= 0.002 || it.scale <= 0.01) return;
+          const sz = satIconBase * it.scale * entContentAlpha;
+          const col = it.completed
+            ? `rgba(51, 255, 107, ${0.96 * a})`
+            : `rgba(250, 252, 255, ${0.94 * a})`;
+          drawQmIconRect(uiCtx, it.icon, it.cx - sz * 0.5, it.cy - sz * 0.5, sz, sz, col);
+        });
+
+        const swapSliceActive = swapInSliceMode && !renderFinish && unifiedWidth > S(20.0) && expandProg > 0.90;
+        const hdrCtx = swapSliceActive ? headerCaptureCtx : uiCtx;
+        if (swapSliceActive) {
+          headerCaptureCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          headerCaptureCtx.clearRect(0, 0, cssW, cssH);
+          headerCaptureCtx.scale(pxPerHud, pxPerHud);
+          headerCaptureCtx.translate(-viewOriginX, -viewOriginY);
+        }
+
+        // 要求4：队伍显示与媒体播放频率条互换位置（新顺序：封面 -> 歌名歌手 -> 频率条 -> 队伍）
+        const coverX = islandX + PaddingX;
+        const coverY = islandY + (BASE_ISLAND_H - CoverSize) * 0.5;
+        const rightMetaX = islandX + islandW - PaddingX;
+        const metaY = islandY + (BASE_ISLAND_H - MetaFontSize) * 0.5 - S(0.3);
+        const teamX = showTeam ? (rightMetaX - teamW) : rightMetaX;
+        const waveRightBound = showTeam ? (teamX - Gap) : rightMetaX;
+        const waveSlotX = hasMedia ? (waveRightBound - WaveformSlotW) : waveRightBound;
+
+        if (hasMedia && islandW > CoverSize) {
+          const ccx = coverX + CoverSize * 0.5;
+          const ccy = coverY + CoverSize * 0.5;
+          const cr = CoverSize * 0.5;
+          if (hasCoverImg) {
+            hdrCtx.save();
+            hdrCtx.globalAlpha = entContentAlpha;
+            hdrCtx.translate(ccx, ccy);
+            hdrCtx.rotate(anim.coverAngle);
+            hdrCtx.drawImage(albumArtCanvas, -cr, -cr, CoverSize, CoverSize);
+            hdrCtx.restore();
+          } else {
+            hdrCtx.fillStyle = `rgba(255, 255, 255, ${0.08 * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(ccx, ccy, cr, 0, Math.PI * 2);
+            hdrCtx.fill();
+            drawQmIconRect(hdrCtx, 'MUSIC', ccx - MetaFontSize * 0.5, ccy - MetaFontSize * 0.5, MetaFontSize, MetaFontSize, `rgba(255, 255, 255, ${0.35 * entContentAlpha})`);
+          }
+
+          const titleStartX = coverX + CoverSize + Gap + titleOffset;
+          const titleRight = waveSlotX - Gap;
+          const titleAvailW = Math.max(0, titleRight - titleStartX);
+          if (titleAlpha > 0.002 && titleAvailW > S(2.0)) {
+            const renderMeta = titleAvailW > S(12.0);
+            const titleDrawY = renderMeta ? (islandY + S(1.7)) : (islandY + (BASE_ISLAND_H - TitleFontSize) * 0.5);
+            drawHudText(hdrCtx, trackTitle, titleStartX, titleDrawY, TitleFontSize, `rgba(247, 250, 255, ${0.94 * titleAlpha * entContentAlpha})`, 0.42 * titleAlpha * entContentAlpha, 600, titleAvailW);
+            if (renderMeta) {
+              drawHudText(hdrCtx, trackMeta, titleStartX, islandY + S(8.0), MetaFontSize * 0.88, `rgba(217, 224, 240, ${0.68 * titleAlpha * entContentAlpha})`, 0.35 * titleAlpha * entContentAlpha, 500, titleAvailW);
+            }
+          }
+
+          // 要求5：频率条使用专辑封面提取的渐变配色 + 非周期自然律动
+          const comp = (6 * S(1.15) + 5 * S(0.70)) / (7 * S(1.15) + 6 * S(0.70));
+          const barW = S(1.15) * comp;
+          const barGap = S(0.70) * comp;
+          const waveW = 7 * barW + 6 * barGap;
+          const waveX = waveSlotX + (WaveformSlotW - waveW) * 0.5;
+          const waveMaxH = S(7.2);
+          if (hasCoverImg && albumWaveStops.length >= 3) {
+            const wg = hdrCtx.createLinearGradient(waveX, SatCenterY - waveMaxH * 0.5, waveX + waveW, SatCenterY + waveMaxH * 0.5);
+            const [c0, c1, c2] = albumWaveStops;
+            const aWave = 0.94 * entContentAlpha;
+            wg.addColorStop(0.0, `rgba(${c0[0]}, ${c0[1]}, ${c0[2]}, ${aWave})`);
+            wg.addColorStop(0.5, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${aWave})`);
+            wg.addColorStop(1.0, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${aWave})`);
+            hdrCtx.fillStyle = wg;
+          } else {
+            hdrCtx.fillStyle = `rgba(226, 236, 249, ${0.86 * entContentAlpha})`;
+          }
+          for (let b = 0; b < 7; b++) {
+            const bh = waveMaxH * anim.waveHeights[b];
+            hdrCtx.beginPath();
+            hdrCtx.roundRect(waveX + b * (barW + barGap), SatCenterY - bh * 0.5, barW, bh, barW * 0.5);
+            hdrCtx.fill();
+          }
+        }
+
+        if (showTeam && hasMedia && islandW >= teamW) {
+          const tc = `rgba(255, 255, 255, ${0.82 * entContentAlpha})`;
+          drawQmIconRect(hdrCtx, 'USERS', teamX, islandY + (BASE_ISLAND_H - MetaFontSize) * 0.5, MetaFontSize, MetaFontSize, tc);
+          drawHudText(hdrCtx, teamStr, teamX + teamIconW + SpectatorGap, metaY, MetaFontSize, tc, 0.42 * entContentAlpha, 500);
+        }
+
+        // 无媒体播放时的左翼智能对称补位渲染（水平居中于等宽左翼，视觉与右翼完全镜像平衡）
+        if (!hasMedia && hasLeftContent && islandW > S(8.0)) {
+          let curX = islandX + Math.max(S(3.5), (islandW - leftInnerW) * 0.5);
+          const centerY = islandY + BASE_ISLAND_H * 0.5;
+          const partGap = S(3.4);
+
+          if (showTeam) {
+            const tc = `rgba(250, 252, 255, ${0.90 * entContentAlpha})`;
+            drawQmIconRect(hdrCtx, 'USERS', curX, islandY + (BASE_ISLAND_H - MetaFontSize) * 0.5, MetaFontSize, MetaFontSize, tc);
+            drawHudText(hdrCtx, teamStr, curX + teamIconW + SpectatorGap, metaY, MetaFontSize, tc, 0.42 * entContentAlpha, 500);
+            curX += teamW + partGap;
+          }
+
+          if (frozenOnLeft) {
+            // 冰晶雪花矢量图标 + 冻结统计 3/4
+            const icx = curX + frozenIconW * 0.5;
+            const r = frozenIconW * 0.44;
+            hdrCtx.save();
+            hdrCtx.translate(icx, centerY);
+            hdrCtx.strokeStyle = `rgba(125, 211, 252, ${0.95 * entContentAlpha})`;
+            hdrCtx.lineWidth = S(0.78);
+            hdrCtx.lineCap = 'round';
+            for (let k = 0; k < 3; k++) {
+              const a = (k * Math.PI) / 3;
+              hdrCtx.beginPath();
+              hdrCtx.moveTo(-Math.cos(a) * r, -Math.sin(a) * r);
+              hdrCtx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+              hdrCtx.stroke();
+            }
+            hdrCtx.fillStyle = `rgba(224, 242, 254, ${0.95 * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(0, 0, S(0.75), 0, Math.PI * 2);
+            hdrCtx.fill();
+            hdrCtx.restore();
+            drawHudText(hdrCtx, leftFrozenStr, curX + frozenIconW + S(1.3), metaY, MetaFontSize, `rgba(214, 238, 255, ${0.94 * entContentAlpha})`, 0.42 * entContentAlpha, 600);
+            curX += frozenW + partGap;
+          }
+
+          if (recOnLeft) {
+            // 呼吸红点 REC 指示 + 录像时长
+            const pulse = 0.60 + 0.40 * Math.sin(clockSec * 4.4);
+            const rcx = curX + recDotW * 0.5;
+            hdrCtx.save();
+            hdrCtx.fillStyle = `rgba(255, 68, 78, ${0.26 * pulse * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(rcx, centerY, recDotW * 0.85, 0, Math.PI * 2);
+            hdrCtx.fill();
+            hdrCtx.fillStyle = `rgba(255, 72, 82, ${(0.72 + 0.28 * pulse) * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(rcx, centerY, recDotW * 0.46, 0, Math.PI * 2);
+            hdrCtx.fill();
+            hdrCtx.restore();
+            drawHudText(hdrCtx, leftRecStr, curX + recDotW + S(1.8), metaY, MetaFontSize, `rgba(250, 252, 255, ${0.94 * entContentAlpha})`, 0.42 * entContentAlpha, 600);
+            curX += recLeftW + partGap;
+          }
+
+          if (mapProgOnLeft) {
+            // 迷你发光进度环 + 百分比（单行紧凑对称形态）
+            const mcx = curX + miniRingSize * 0.5;
+            const mr = miniRingSize * 0.39;
+            hdrCtx.save();
+            hdrCtx.lineWidth = S(1.18);
+            hdrCtx.lineCap = 'round';
+            hdrCtx.strokeStyle = `rgba(255, 255, 255, ${0.18 * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(mcx, centerY, mr, 0, Math.PI * 2);
+            hdrCtx.stroke();
+            hdrCtx.strokeStyle = `rgba(52, 211, 128, ${0.96 * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.arc(mcx, centerY, mr, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * leftMapProgVal);
+            hdrCtx.stroke();
+            hdrCtx.restore();
+            drawHudText(hdrCtx, leftMapProgStr, curX + miniRingSize + S(1.8), metaY, MetaFontSize, `rgba(220, 252, 231, ${0.94 * entContentAlpha})`, 0.42 * entContentAlpha, 600);
+            curX += mapLeftW + partGap;
+          }
+
+          if (signalSplitLeft) {
+            // 黄金三等分分翼态：左翼 [信号 + 延迟]，中核 [计时器]，右翼 [本地时间]
+            const sigIconY = islandY + Math.max(0, (BASE_ISLAND_H - connSlotSize) * 0.5);
+            const sigGlyph = lowSignal ? 'CELL_SIGNAL_LOW' : 'CELL_SIGNAL_HIGH';
+            const sigCol = lowSignal
+              ? `rgba(255, 184, 77, ${0.94 * entContentAlpha})`
+              : `rgba(110, 231, 183, ${0.92 * entContentAlpha})`;
+            const pingCol = lowSignal
+              ? `rgba(255, 204, 112, ${0.94 * entContentAlpha})`
+              : `rgba(242, 247, 255, ${0.92 * entContentAlpha})`;
+            drawQmIconRect(hdrCtx, sigGlyph, curX, sigIconY, connSlotSize, connSlotSize, sigCol);
+            drawHudText(hdrCtx, leftPingStr, curX + connSlotSize + S(1.1), metaY, MetaFontSize, pingCol, 0.42 * entContentAlpha, 500);
+          }
+        }
+
+        if (showTimer) {
+          if (hasLeftContent) {
+            const divX = timerBoxX - curMainToTimerGap * 0.5;
+            hdrCtx.fillStyle = `rgba(255, 255, 255, ${0.10 * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.roundRect(divX, islandY + S(4.0), S(0.75), BASE_ISLAND_H - S(8.0), S(0.375));
+            hdrCtx.fill();
+          }
+
+          const boxY = 0.65;
+          const raceY = boxY + BASE_ISLAND_H * 0.08;
+          const raceH = BASE_ISLAND_H * 0.60;
+          const raceFont = Math.min(timerScaledFont, raceH);
+          const raceTW = textW(timerText, raceFont, 600);
+          const raceTX = timerBoxX + (timerBoxW - raceTW) * 0.5;
+          const raceCol = isCritTimer
+            ? `rgba(255, 64, 64, ${0.98 * entContentAlpha})`
+            : `rgba(250, 252, 255, ${0.98 * entContentAlpha})`;
+          drawHudText(hdrCtx, timerText, raceTX, raceY, raceFont, raceCol, 0.42 * entContentAlpha, 600);
+
+          if (inlineSwapCount > 0) {
+            const cpH = BASE_ISLAND_H * 0.30;
+            const cpFont = Math.min(timerScaledFont * 0.40, cpH);
+            const cpY = boxY + BASE_ISLAND_H * 0.66;
+            const swTW = textW(swapReqStr, cpFont, 500);
+            const swMaxW = Math.max(0, timerBoxW - BottomRowPadX * 2.0);
+            const swX = swTW <= swMaxW ? (timerBoxX + (timerBoxW - swTW) * 0.5) : (timerBoxX + BottomRowPadX);
+            drawHudText(hdrCtx, swapReqStr, swX, cpY, cpFont, `rgba(219, 240, 255, ${0.92 * entContentAlpha})`, 0.38 * entContentAlpha, 500, swMaxW);
+          } else if (showCP) {
+            const cpStr = 'CP7';
+            const cpH = BASE_ISLAND_H * 0.30;
+            const cpFont = Math.min(timerScaledFont * 0.40, cpH);
+            const cpY = boxY + BASE_ISLAND_H * 0.66;
+            const cpTW = textW(cpStr, cpFont, 500);
+            drawHudText(hdrCtx, cpStr, timerBoxX + Math.max(0, (timerBoxW - cpTW) * 0.5), cpY, cpFont, `rgba(219, 227, 242, ${0.82 * entContentAlpha})`, 0.38 * entContentAlpha, 500);
+          }
+        }
+
+        if (renderStatus) {
+          if (statusGap > 0) {
+            const divX = statusAnchorRight + statusGap * 0.5;
+            hdrCtx.fillStyle = `rgba(255, 255, 255, ${0.10 * statusAlpha * entContentAlpha})`;
+            hdrCtx.beginPath();
+            hdrCtx.roundRect(divX, islandY + S(4.0), S(0.75), BASE_ISLAND_H - S(8.0), S(0.375));
+            hdrCtx.fill();
+          }
+          if (rightShowSignal) {
+            const sigIconY = islandY + Math.max(0, (BASE_ISLAND_H - connSlotSize) * 0.5);
+            const sigGlyph = lowSignal ? 'CELL_SIGNAL_LOW' : 'CELL_SIGNAL_HIGH';
+            const sigCol = lowSignal
+              ? `rgba(255, 184, 77, ${0.92 * statusAlpha * entContentAlpha})`
+              : `rgba(250, 252, 255, ${0.92 * statusAlpha * entContentAlpha})`;
+            drawQmIconRect(hdrCtx, sigGlyph, statusSectionX + rightPadL, sigIconY, connSlotSize, connSlotSize, sigCol);
+          }
+
+          const infoInset = rightPadL + (rightShowSignal ? connSlotW : 0);
+          const primFont = StatusFontSize + (StackedStatusFontSize - StatusFontSize) * stackBlend;
+          const singleCY = islandY + BASE_ISLAND_H * 0.5;
+          const centerOff = (StackedStatusFontSize + InfoStackGap) * 0.5;
+          const primCY = singleCY - centerOff * stackBlend;
+          const secCY = singleCY + centerOff * stackBlend;
+
+          if (infoPrimary) {
+            const tw = textW(infoPrimary, primFont, 500);
+            const tx = statusSectionX + infoInset + Math.max(0, (statusW - infoInset - rightPadR - tw) * 0.5);
+            drawHudText(hdrCtx, infoPrimary, tx, primCY - primFont * 0.52, primFont, `rgba(250, 252, 255, ${0.94 * statusAlpha * entContentAlpha})`, 0.42 * statusAlpha * entContentAlpha, 500);
+          }
+          const secText = stackHasTwoRows ? infoSecondary : anim.secondaryCache;
+          if (stackBlend > 0.003 && secText) {
+            const tw = textW(secText, StackedStatusFontSize, 500);
+            const tx = statusSectionX + infoInset + Math.max(0, (statusW - infoInset - rightPadR - tw) * 0.5);
+            drawHudText(hdrCtx, secText, tx, secCY - StackedStatusFontSize * 0.52, StackedStatusFontSize, `rgba(219, 230, 247, ${0.86 * statusAlpha * entContentAlpha * stackBlend})`, 0.40 * statusAlpha * entContentAlpha * stackBlend, 500);
+          }
+        }
+
+        // 要求7：地图进度的“地图”文案改为当前正在跑的地图名称（左翼迷你态生效时不再重复占底行）
+        if (showMapProgressRow) {
+          const mpCtx = (swapSliceActive && progInHeader) ? headerCaptureCtx : uiCtx;
+          const mpProg = state.randomVals.mapProgress.progress ?? 0.426;
+          const mpRowY = islandY + progYOffset;
+          const mpAlpha = entContentAlpha * (progInHeader ? 1.0 : bottomAlpha);
+          if (mpAlpha > 0.01) {
+            const mpFont = S(4.4);
+            const inset = S(7.0);
+            const g = S(3.0);
+            const maxMapNameW = Math.min(S(56.0), Math.max(S(18.0), unifiedWidth * 0.42));
+            const lblW = Math.min(maxMapNameW, textW(currentMapName, mpFont, 500));
+            const valReserveW = textW('100.0%', mpFont, 500);
+            const cy = mpRowY + BottomRowLineH * 0.5;
+            const trackX = islandX + inset + lblW + g;
+            const valX = islandX + unifiedWidth - inset - valReserveW;
+            const trackW = Math.max(0, valX - g - trackX);
+            if (trackW > 2) {
+              mpCtx.fillStyle = `rgba(255, 255, 255, ${0.18 * mpAlpha})`;
+              mpCtx.beginPath();
+              mpCtx.roundRect(trackX, cy - 0.5 * DESIGN_SCALE, trackW, DESIGN_SCALE, 0.5 * DESIGN_SCALE);
+              mpCtx.fill();
+
+              const fillW = trackW * mpProg;
+              if (fillW > 0.1) {
+                mpCtx.save();
+                mpCtx.globalAlpha = mpAlpha;
+                mpCtx.fillStyle = MAP_PROGRESS_FILL;
+                mpCtx.beginPath();
+                mpCtx.roundRect(trackX, cy - 0.5 * DESIGN_SCALE, fillW, DESIGN_SCALE, Math.min(DESIGN_SCALE, fillW) * 0.5);
+                mpCtx.fill();
+                mpCtx.restore();
+              }
+
+              const valStr = `${(mpProg * 100).toFixed(1)}%`;
+              const valActualW = textW(valStr, mpFont, 500);
+              drawHudText(mpCtx, currentMapName, islandX + inset, cy - mpFont * 0.52, mpFont, `rgba(199, 209, 224, ${mpAlpha})`, 0.38 * mpAlpha, 500, maxMapNameW);
+              drawHudText(mpCtx, valStr, valX + valReserveW - valActualW, cy - mpFont * 0.52, mpFont, `rgba(242, 247, 255, ${mpAlpha})`, 0.38 * mpAlpha, 500);
+            }
+          }
+        }
+
+        // 要求6：收到换位最后10s切片滚动 -> 1:1 物理像素同频滚筒替换（原岛切片下滚 + 分节流光能量块与双方名字同片上入，零重叠）
+        if (swapSliceActive) {
+          const sliceBaseX = islandX;
+          const sliceTotalW = unifiedWidth;
+          const bandH = BASE_ISLAND_H;
+          const targetSliceW = S(3.2);
+          const N = Math.max(14, Math.round(sliceTotalW / targetSliceW));
+          const sliceW = sliceTotalW / N;
+          const teeSize = S(11.4);
+          const nameFont = S(4.55);
+          const reqName = '咩子';
+          const dstName = 'QimenG';
+          const padEdge = S(3.0);
+          const teeBoxW = S(10.4);
+          const nameGap = S(1.4);
+          const maxSideNameW = Math.max(S(10.0), sliceTotalW * 0.22);
+          const reqNameW = Math.min(maxSideNameW, textW(reqName, nameFont, 600));
+          const dstNameW = Math.min(maxSideNameW, textW(dstName, nameFont, 600));
+          const showDstName = sliceTotalW >= S(92.0);
+          const leftAnchorW = padEdge + teeBoxW + nameGap + reqNameW + S(2.6);
+          const rightAnchorW = padEdge + teeBoxW + (showDstName ? (nameGap + dstNameW) : 0) + S(2.6);
+
+          // 向上取整对齐切片边界，确保左右玩家锚区与中间分节能量块严格互斥、永不重叠
+          const kLeft = Math.max(2, Math.min(Math.floor(N * 0.36), Math.ceil(leftAnchorW / sliceW)));
+          const kRight = Math.max(2, Math.min(Math.floor(N * 0.36), Math.ceil(rightAnchorW / sliceW)));
+          const bridgeIdxStart = kLeft;
+          const bridgeIdxEnd = Math.max(bridgeIdxStart + 2, N - kRight);
+          const midCount = Math.max(1, bridgeIdxEnd - bridgeIdxStart);
+          const midCY = islandY + bandH * 0.5;
+
+          const pSlice = new Float32Array(N);
+          let isClosingSwap = false;
+          let dockPulse = 0;
+
+          if (anim.swapCycleElapsed < 10.0) {
+            const t10 = Math.max(0, anim.swapCycleElapsed);
+            const downSpan = 9.36;
+            const rollDur = 0.30;
+            for (let i = 0; i < N; i++) {
+              const startI = (i / Math.max(1, N - 1)) * (downSpan - rollDur);
+              pSlice[i] = easeInOutCubic((t10 - startI) / rollDur);
+            }
+            const rightEndTrig = ((N - 1) / Math.max(1, N - 1)) * (downSpan - rollDur) + rollDur * 0.65;
+            if (t10 >= rightEndTrig) {
+              dockPulse = Math.max(0, Math.min(1, (t10 - rightEndTrig) / 0.55));
+            }
+          } else {
+            isClosingSwap = true;
+            const tUp = Math.max(0, Math.min(2.0, anim.swapCycleElapsed - 10.0));
+            const upSpan = 1.96;
+            const upDur = 0.28;
+            for (let i = 0; i < N; i++) {
+              const r = (N - 1) - i;
+              const upStartI = (r / Math.max(1, N - 1)) * (upSpan - upDur);
+              pSlice[i] = 1.0 - easeInOutCubic((tUp - upStartI) / upDur);
+            }
+          }
+
+          // 先将整条新版换位层（左 Tee+咩子 / 分节流光能量块 / 双重箭头 » / QimenG+右 Tee）完整画入 swapCaptureCanvas
+          swapCaptureCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          swapCaptureCtx.clearRect(0, 0, cssW, cssH);
+          swapCaptureCtx.scale(pxPerHud, pxPerHud);
+          swapCaptureCtx.translate(-viewOriginX, -viewOriginY);
+
+          let litSegCount = 0;
+          for (let i = bridgeIdxStart; i < bridgeIdxEnd; i++) {
+            if (pSlice[i] > 0.5) litSegCount++;
+          }
+          const litFrac = litSegCount / Math.max(1, midCount);
+          const waveSpeed = 7.2 + litFrac * 5.6;
+          const waveSpan = midCount + 5.5;
+          const waveHead = ((clockSec * waveSpeed) % waveSpan) - 2.0;
+
+          // 1) 中间游戏原版比例 DDNet 钩锁（粗黑描边钢灰铁链环 + 交叉横向连销 + 倒刺菱形矛头，由 1:1 垂直切片滚筒逐片展开）
+          const hookStartX = sliceBaseX + leftAnchorW - S(0.6);
+          const hookEndX = sliceBaseX + sliceTotalW - rightAnchorW + S(0.6);
+          const hookH = Math.min(S(7.0), bandH * 0.44);
+          drawDDNetHookBridge(
+            swapCaptureCtx,
+            hookStartX,
+            hookEndX,
+            midCY,
+            hookH,
+            entContentAlpha,
+            (pxHud, kIdx, totalLinks) => {
+              const sIdx = Math.max(0, Math.min(N - 1, Math.floor((pxHud - sliceBaseX) / sliceW)));
+              const ps = pSlice[sIdx];
+              const landGlint = (!isClosingSwap && ps > 0.52 && ps < 0.995)
+                ? Math.sin(((ps - 0.52) / 0.475) * Math.PI)
+                : 0;
+              const sheenPos = (kIdx / Math.max(1, totalLinks)) * midCount;
+              const sheenDist = Math.abs(sheenPos - waveHead);
+              const sheenBoost = (ps > 0.85 && !isClosingSwap)
+                ? Math.max(0, 1.0 - sheenDist / 2.4)
+                : 0;
+              const sheen = sheenBoost * sheenBoost * (3 - 2 * sheenBoost);
+              return Math.min(1, sheen * 0.58 + landGlint * 0.65);
+            }
+          );
+
+          // 2) 左侧请求者：克制柔和圆底 + Tee + 玩家名（咩子）
+          const leftTeeCX = sliceBaseX + padEdge + teeBoxW * 0.5;
+          const bobL = isClosingSwap ? 0 : Math.sin(clockSec * 3.8) * S(0.18);
+          drawSwapTee(swapCaptureCtx, leftTeeCX, midCY + bobL, teeSize, entContentAlpha, 'requester');
+          drawHudText(
+            swapCaptureCtx,
+            reqName,
+            sliceBaseX + padEdge + teeBoxW + nameGap,
+            islandY + (bandH - nameFont) * 0.5 - S(0.25),
+            nameFont,
+            `rgba(255, 236, 243, ${0.95 * entContentAlpha})`,
+            0.46 * entContentAlpha,
+            600,
+            maxSideNameW
+          );
+
+          // 3) 右侧目标者：玩家名（QimenG）+ Tee + 极简挂钩轻触单环
+          const rightTeeCX = sliceBaseX + sliceTotalW - padEdge - teeBoxW * 0.5;
+          const bobR = isClosingSwap ? 0 : Math.sin(clockSec * 3.8 + Math.PI) * S(0.18);
+          if (showDstName) {
+            drawHudText(
+              swapCaptureCtx,
+              dstName,
+              sliceBaseX + sliceTotalW - padEdge - teeBoxW - nameGap - dstNameW,
+              islandY + (bandH - nameFont) * 0.5 - S(0.25),
+              nameFont,
+              `rgba(255, 246, 232, ${0.95 * entContentAlpha})`,
+              0.46 * entContentAlpha,
+              600,
+              maxSideNameW
+            );
+          }
+          if (dockPulse > 0.005 && dockPulse < 0.995) {
+            const pr = S(3.2) + easeOutCubicFn(dockPulse) * S(4.6);
+            const pa = (1.0 - dockPulse) * 0.55 * entContentAlpha;
+            swapCaptureCtx.save();
+            swapCaptureCtx.strokeStyle = `rgba(244, 248, 255, ${pa})`;
+            swapCaptureCtx.lineWidth = S(0.85 * (1.0 - dockPulse * 0.4));
+            swapCaptureCtx.beginPath();
+            swapCaptureCtx.arc(rightTeeCX, midCY + bobR, pr, 0, Math.PI * 2);
+            swapCaptureCtx.stroke();
+            swapCaptureCtx.restore();
+          }
+          drawSwapTee(swapCaptureCtx, rightTeeCX, midCY + bobR, teeSize, entContentAlpha, 'target');
+
+          // 4) 同一套 1:1 物理像素切片滚筒合成：每列像素旧切片下滚 + 新切片紧贴顶部下滚入场，物理上绝无重叠
+          uiCtx.save();
+          uiCtx.beginPath();
+          uiCtx.roundRect(
+            hostShell.x,
+            hostShell.y,
+            hostShell.w,
+            hostShell.h,
+            Math.min(mainDrawRadius, Math.min(hostShell.w, hostShell.h) * 0.5)
+          );
+          uiCtx.clip();
+          uiCtx.beginPath();
+          uiCtx.rect(hostShell.x - 2, islandY, hostShell.w + 4, bandH);
+          uiCtx.clip();
+
+          const hudToPxX = x => (x - viewOriginX) * pxPerHud * dpr;
+          const hudToPxY = y => (y - viewOriginY) * pxPerHud * dpr;
+          const py0 = Math.max(0, Math.floor(hudToPxY(islandY)));
+          const py1 = Math.min(pxH, Math.ceil(hudToPxY(islandY + bandH)));
+          const ph = Math.max(1, py1 - py0);
+          const bandPx = bandH * pxPerHud * dpr;
+
+          uiCtx.save();
+          uiCtx.setTransform(1, 0, 0, 1, 0, 0);
+          for (let i = 0; i < N; i++) {
+            const p = pSlice[i];
+            const px0 = Math.max(0, Math.round(hudToPxX(sliceBaseX + i * sliceW)));
+            const px1 = Math.min(pxW, Math.round(hudToPxX(sliceBaseX + (i + 1) * sliceW)));
+            const pw = px1 - px0;
+            if (pw <= 0) continue;
+
+            if (p < 0.999) {
+              const dyOld = p * bandPx;
+              uiCtx.globalAlpha = 1.0 - 0.28 * p;
+              uiCtx.drawImage(headerCaptureCanvas, px0, py0, pw, ph, px0, py0 + dyOld, pw, ph);
+            }
+            if (p > 0.001) {
+              const dyNew = (p - 1.0) * bandPx;
+              uiCtx.globalAlpha = Math.min(1.0, 0.25 + 0.75 * p);
+              uiCtx.drawImage(swapCaptureCanvas, px0, py0, pw, ph, px0, py0 + dyNew, pw, ph);
+            }
+          }
+          uiCtx.restore();
+          uiCtx.restore();
+        }
+
+        const visBotAlpha = bottomAlpha * entContentAlpha;
+        if (visBotAlpha > 0.01 && (animIslandH > BASE_ISLAND_H + S(0.5) || voteStandalone)) {
+          if (!showMapProgressRow && nonVoteBottomH > 0.5) {
+            const divInset = Math.min(BottomRowDivInset, unifiedWidth * 0.25);
+            const divW = Math.max(0, unifiedWidth - divInset * 2.0);
+            if (divW > 0) {
+              uiCtx.fillStyle = `rgba(255, 255, 255, ${0.08 * visBotAlpha})`;
+              uiCtx.beginPath();
+              uiCtx.roundRect(islandX + divInset, islandY + BASE_ISLAND_H, divW, S(0.75), S(0.375));
+              uiCtx.fill();
+            }
+          }
+
+          const contentX = islandX + BottomRowPadX;
+          const contentW = Math.max(0, unifiedWidth - BottomRowPadX * 2.0);
+          let curRowY = islandY + bottomTextYOffset;
+
+          if (bottomSwapCount > 0 && contentW > 2) {
+            const swW = textW(swapReqStr, BottomFontSize, 500);
+            const sx = swW <= contentW ? (islandX + (unifiedWidth - swW) * 0.5) : contentX;
+            drawHudText(uiCtx, swapReqStr, sx, curRowY + (BottomRowLineH - BottomFontSize) * 0.5, BottomFontSize, `rgba(219, 240, 255, ${0.92 * visBotAlpha})`, 0.40 * visBotAlpha, 500, contentW);
+            curRowY += BottomRowLineH;
+          }
+
+          if (showLyricsIn && contentW > 2) {
+            const lineEase = easeOutCubicFn(anim.lyricLineSwitchProg);
+            const lineSlide = (1.0 - lineEase) * 1.4;
+            const rows = [lyricLine1, lyricLine2];
+            rows.forEach((txt, idx) => {
+              const fSz = Math.min(BottomRowLineH, LyricsFontSize * (idx === 0 ? 1.0 : 0.9));
+              const tw = textW(txt, fSz, 500);
+              const rowY = curRowY + idx * BottomRowLineH;
+              const scrollOff = lyricScrollOffset(tw, contentW, activeLyric.lineProgress, activeLyric.interludeElapsed);
+              const rx = tw <= contentW ? (contentX + (contentW - tw) * 0.5) : (contentX - scrollOff);
+              const ry = rowY + (BottomRowLineH - fSz) * 0.5 + lineSlide;
+              const a = 0.90 * visBotAlpha * (0.35 + 0.65 * lineEase) * (idx === 0 ? 1.0 : 0.8);
+              uiCtx.save();
+              uiCtx.beginPath();
+              uiCtx.rect(contentX, rowY, contentW, BottomRowLineH);
+              uiCtx.clip();
+              drawHudText(uiCtx, txt, rx, ry, fSz, `rgba(247, 250, 255, ${a})`, 0.42 * a, 500, -1);
+              uiCtx.restore();
+            });
+          }
+
+          // 灵动岛原生融合投票面板：未投票时展示完整 3 层实时对抗票条 + F3/F4 键帽；投完赞成后自动收拢为单行迷你票条不挡视野
+          const visVoteA = voteAlpha * entContentAlpha;
+          if (visVoteA > 0.01 && animIslandH > voteSectionTopY + S(4.0)) {
+            const vPadX = S(6.5);
+            const vX = islandX + vPadX;
+            const vW = Math.max(0, unifiedWidth - vPadX * 2.0);
+            const vTop = islandY + voteSectionTopY;
+            const vAvailH = Math.max(0, islandY + animIslandH - vTop - S(1.5));
+            const remSecV = Math.max(0, vScen.duration - anim.voteClock);
+            const isPassed = remSecV <= 0.05 || voteYesAnim > vScen.total * 0.5;
+            const isUrgent = remSecV > 0 && remSecV <= 5.0;
+            const totalV = Math.max(1, vScen.total);
+            const yesFrac = Math.max(0, Math.min(1, voteYesAnim / totalV));
+            const noFrac = Math.max(0, Math.min(1 - yesFrac, voteNoAnim / totalV));
+            const yesDisp = Math.round(voteYesAnim);
+            const noDisp = Math.round(voteNoAnim);
+            const needMore = Math.max(0, Math.floor(totalV * 0.5) + 1 - yesDisp);
+
+            if (vW > S(24.0) && vAvailH > S(4.0)) {
+              uiCtx.save();
+              uiCtx.beginPath();
+              uiCtx.roundRect(hostShell.x, hostShell.y, hostShell.w, hostShell.h, Math.min(mainDrawRadius, Math.min(hostShell.w, hostShell.h) * 0.5));
+              uiCtx.clip();
+
+              // 顶部分隔线（若上方还有行，保持呼吸留白）
+              if (!voteStandalone && (nonVoteBottomH > 0.5 || showTopRow)) {
+                const vDivInset = Math.min(BottomRowDivInset, unifiedWidth * 0.20);
+                const vDivW = Math.max(0, unifiedWidth - vDivInset * 2.0);
+                if (vDivW > 0) {
+                  uiCtx.fillStyle = `rgba(255, 255, 255, ${0.09 * visVoteA})`;
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(islandX + vDivInset, vTop, vDivW, S(0.70), S(0.35));
+                  uiCtx.fill();
+                }
+              }
+
+              const expA = visVoteA * (1.0 - smoothStep01(voteCompact * 1.4));
+              const cmpA = visVoteA * smoothStep01((voteCompact - 0.35) / 0.65);
+
+              // A) 完整展开态（未投票：标题 + 理由 + 倒计时 / 双向对抗票数条 / F3 赞成 & F4 反对键帽）
+              if (expA > 0.01) {
+                const row1Y = vTop + S(2.8);
+                const titleFont = S(5.0);
+                const subFont = S(4.0);
+
+                // 右侧倒计时微胶囊
+                const cdStr = remSecV > 0 ? `${Math.ceil(remSecV)}s` : '已通过';
+                const cdFont = S(4.1);
+                const cdTW = textW(cdStr, cdFont, 600);
+                const cdW = cdTW + S(4.4);
+                const cdH = S(6.2);
+                const cdX = vX + vW - cdW;
+                const cdBg = remSecV <= 0
+                  ? `rgba(52, 211, 153, ${0.24 * expA})`
+                  : (isUrgent ? `rgba(248, 113, 113, ${0.24 * expA})` : `rgba(255, 255, 255, ${0.10 * expA})`);
+                const cdCol = remSecV <= 0
+                  ? `rgba(110, 231, 183, ${0.98 * expA})`
+                  : (isUrgent ? `rgba(252, 165, 165, ${0.98 * expA})` : `rgba(226, 236, 250, ${0.90 * expA})`);
+                uiCtx.fillStyle = cdBg;
+                uiCtx.beginPath();
+                uiCtx.roundRect(cdX, row1Y - S(0.3), cdW, cdH, cdH * 0.5);
+                uiCtx.fill();
+                drawHudText(uiCtx, cdStr, cdX + (cdW - cdTW) * 0.5, row1Y + (cdH - cdFont) * 0.44 - S(0.3), cdFont, cdCol, 0.30 * expA, 600);
+
+                // 左侧小圆点呼吸 + 投票标题 + 理由
+                const dotR = S(1.45);
+                const dotPulse = 0.65 + 0.35 * Math.sin(clockSec * 4.2);
+                uiCtx.fillStyle = isPassed
+                  ? `rgba(52, 211, 153, ${0.95 * expA})`
+                  : `rgba(96, 165, 250, ${dotPulse * expA})`;
+                uiCtx.beginPath();
+                uiCtx.arc(vX + dotR, row1Y + titleFont * 0.52, dotR, 0, Math.PI * 2);
+                uiCtx.fill();
+
+                const titleX = vX + dotR * 2.0 + S(2.2);
+                const titleMaxW = Math.max(S(16.0), cdX - S(3.0) - titleX);
+                const titleW = Math.min(titleMaxW, textW(vScen.title, titleFont, 600));
+                drawHudText(uiCtx, vScen.title, titleX, row1Y, titleFont, `rgba(250, 252, 255, ${0.96 * expA})`, 0.42 * expA, 600, titleMaxW);
+
+                const reasonX = titleX + titleW + S(2.8);
+                const reasonMaxW = cdX - S(3.0) - reasonX;
+                if (vScen.reason && reasonMaxW > S(18.0)) {
+                  drawHudText(uiCtx, vScen.reason, reasonX, row1Y + S(0.6), subFont, `rgba(176, 190, 212, ${0.78 * expA})`, 0.32 * expA, 500, reasonMaxW);
+                }
+
+                // 第 2 行：双向对抗式实时票数条（左绿赞成 vs 右红反对 + 50% 过半白线刻度）
+                const row2Y = vTop + S(11.0);
+                const cntFont = S(4.3);
+                const yesLbl = `✓ ${yesDisp}`;
+                const noLbl = `${noDisp} ✕`;
+                const yesLblW = textW(yesLbl, cntFont, 700);
+                const noLblW = textW(noLbl, cntFont, 700);
+                drawHudText(uiCtx, yesLbl, vX, row2Y, cntFont, `rgba(74, 222, 128, ${0.96 * expA})`, 0.38 * expA, 700);
+                drawHudText(uiCtx, noLbl, vX + vW - noLblW, row2Y, cntFont, `rgba(248, 113, 113, ${0.94 * expA})`, 0.38 * expA, 700);
+
+                const barX = vX + yesLblW + S(3.2);
+                const barW = Math.max(S(16.0), (vX + vW - noLblW - S(3.2)) - barX);
+                const barH = S(3.0);
+                const barY = row2Y + (cntFont - barH) * 0.5 + S(0.35);
+                const barR = barH * 0.5;
+
+                // 底轨
+                uiCtx.fillStyle = `rgba(255, 255, 255, ${0.12 * expA})`;
+                uiCtx.beginPath();
+                uiCtx.roundRect(barX, barY, barW, barH, barR);
+                uiCtx.fill();
+
+                // 绿赞成条（左 -> 右）
+                const yesW = barW * yesFrac;
+                if (yesW > 0.3) {
+                  uiCtx.save();
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(barX, barY, barW, barH, barR);
+                  uiCtx.clip();
+                  const yg = uiCtx.createLinearGradient(barX, barY, barX + yesW, barY);
+                  yg.addColorStop(0, `rgba(16, 185, 129, ${0.95 * expA})`);
+                  yg.addColorStop(1, `rgba(74, 222, 128, ${0.98 * expA})`);
+                  uiCtx.fillStyle = yg;
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(barX, barY, yesW, barH, barR);
+                  uiCtx.fill();
+                  uiCtx.restore();
+                }
+                // 红反对条（右 -> 左）
+                const noW = barW * noFrac;
+                if (noW > 0.3) {
+                  uiCtx.save();
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(barX, barY, barW, barH, barR);
+                  uiCtx.clip();
+                  const ng = uiCtx.createLinearGradient(barX + barW - noW, barY, barX + barW, barY);
+                  ng.addColorStop(0, `rgba(248, 113, 113, ${0.96 * expA})`);
+                  ng.addColorStop(1, `rgba(239, 68, 68, ${0.95 * expA})`);
+                  uiCtx.fillStyle = ng;
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(barX + barW - noW, barY, noW, barH, barR);
+                  uiCtx.fill();
+                  uiCtx.restore();
+                }
+                // 50% 过半通过刻度线
+                const midMarkX = barX + barW * 0.5;
+                uiCtx.fillStyle = `rgba(255, 255, 255, ${(isPassed ? 0.92 : 0.45) * expA})`;
+                uiCtx.fillRect(midMarkX - S(0.35), barY - S(0.75), S(0.70), barH + S(1.5));
+
+                // 第 3 行：F3 赞成 / 中央状态提示 / F4 反对
+                const row3Y = vTop + S(17.6);
+                const pillH = S(6.4);
+                const keyFont = S(3.95);
+                const drawKeyPill = (px, keyStr, actStr, bgCol, brCol, txtCol, alignRight = false) => {
+                  const kw = textW(keyStr, keyFont, 700);
+                  const aw = textW(actStr, keyFont, 600);
+                  const pw = kw + S(2.4) + aw + S(5.2);
+                  const rx = alignRight ? (px - pw) : px;
+                  uiCtx.fillStyle = bgCol;
+                  uiCtx.strokeStyle = brCol;
+                  uiCtx.lineWidth = S(0.55);
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(rx, row3Y, pw, pillH, pillH * 0.5);
+                  uiCtx.fill();
+                  uiCtx.stroke();
+                  drawHudText(uiCtx, keyStr, rx + S(2.6), row3Y + (pillH - keyFont) * 0.44, keyFont, txtCol, 0.25 * expA, 700);
+                  drawHudText(uiCtx, actStr, rx + S(2.6) + kw + S(2.0), row3Y + (pillH - keyFont) * 0.44, keyFont, `rgba(244, 248, 255, ${0.90 * expA})`, 0.25 * expA, 600);
+                  return pw;
+                };
+                drawKeyPill(vX, 'F3', '赞成', `rgba(52, 211, 153, ${0.14 * expA})`, `rgba(74, 222, 128, ${0.38 * expA})`, `rgba(110, 231, 183, ${0.98 * expA})`, false);
+                drawKeyPill(vX + vW, 'F4', '反对', `rgba(248, 113, 113, ${0.13 * expA})`, `rgba(248, 113, 113, ${0.36 * expA})`, `rgba(252, 165, 165, ${0.98 * expA})`, true);
+
+                const hintStr = isPassed ? '已过半 · 即将通过' : `还差 ${needMore} 票通过`;
+                const hintW = textW(hintStr, S(3.9), 500);
+                drawHudText(
+                  uiCtx,
+                  hintStr,
+                  vX + (vW - hintW) * 0.5,
+                  row3Y + (pillH - S(3.9)) * 0.44,
+                  S(3.9),
+                  isPassed ? `rgba(134, 239, 172, ${0.90 * expA})` : `rgba(186, 198, 218, ${0.72 * expA})`,
+                  0.30 * expA,
+                  500
+                );
+              }
+
+              // B) 已投票自动折叠单行迷你票条（省空间不挡跑图视野，同时实时盯进度）
+              if (cmpA > 0.01) {
+                const cRowY = vTop + (vAvailH - S(4.6)) * 0.5;
+                const cFont = S(4.35);
+                const badgeStr = '✓ 已赞成';
+                const badgeW = textW(badgeStr, S(3.9), 700) + S(3.8);
+                const badgeH = S(5.8);
+                const badgeY = vTop + (vAvailH - badgeH) * 0.5;
+                uiCtx.fillStyle = `rgba(52, 211, 153, ${0.22 * cmpA})`;
+                uiCtx.beginPath();
+                uiCtx.roundRect(vX, badgeY, badgeW, badgeH, badgeH * 0.5);
+                uiCtx.fill();
+                drawHudText(uiCtx, badgeStr, vX + S(1.9), badgeY + (badgeH - S(3.9)) * 0.44, S(3.9), `rgba(110, 231, 183, ${0.98 * cmpA})`, 0.25 * cmpA, 700);
+
+                const rightStat = `${yesDisp}:${noDisp} · ${remSecV > 0 ? `${Math.ceil(remSecV)}s` : '通过'}`;
+                const rightStatW = textW(rightStat, cFont, 600);
+                drawHudText(uiCtx, rightStat, vX + vW - rightStatW, cRowY, cFont, `rgba(226, 236, 250, ${0.90 * cmpA})`, 0.35 * cmpA, 600);
+
+                const shortX = vX + badgeW + S(2.6);
+                const shortW = Math.min(S(32.0), textW(vScen.shortTitle, cFont, 600));
+                drawHudText(uiCtx, vScen.shortTitle, shortX, cRowY, cFont, `rgba(246, 250, 255, ${0.92 * cmpA})`, 0.35 * cmpA, 600, S(32.0));
+
+                const miniBarX = shortX + shortW + S(3.2);
+                const miniBarW = Math.max(S(10.0), (vX + vW - rightStatW - S(3.2)) - miniBarX);
+                const miniBarH = S(2.2);
+                const miniBarY = vTop + (vAvailH - miniBarH) * 0.5;
+                if (miniBarW > S(8.0)) {
+                  uiCtx.fillStyle = `rgba(255, 255, 255, ${0.14 * cmpA})`;
+                  uiCtx.beginPath();
+                  uiCtx.roundRect(miniBarX, miniBarY, miniBarW, miniBarH, miniBarH * 0.5);
+                  uiCtx.fill();
+                  if (yesFrac > 0.01) {
+                    uiCtx.fillStyle = `rgba(74, 222, 128, ${0.95 * cmpA})`;
+                    uiCtx.beginPath();
+                    uiCtx.roundRect(miniBarX, miniBarY, miniBarW * yesFrac, miniBarH, miniBarH * 0.5);
+                    uiCtx.fill();
+                  }
+                  if (noFrac > 0.01) {
+                    const nw = miniBarW * noFrac;
+                    uiCtx.fillStyle = `rgba(248, 113, 113, ${0.92 * cmpA})`;
+                    uiCtx.beginPath();
+                    uiCtx.roundRect(miniBarX + miniBarW - nw, miniBarY, nw, miniBarH, miniBarH * 0.5);
+                    uiCtx.fill();
+                  }
+                  uiCtx.fillStyle = `rgba(255, 255, 255, ${0.65 * cmpA})`;
+                  uiCtx.fillRect(miniBarX + miniBarW * 0.5 - S(0.28), miniBarY - S(0.5), S(0.56), miniBarH + S(1.0));
+                }
+              }
+
+              uiCtx.restore();
+            }
+          }
+        }
+
+      }
+
+      if (sepPanel && sepTextAlpha > 0.002 && sepPanel.w > 10.0 && sepPanel.h > 4.0) {
+        const padX = Math.min(4.9, sepPanel.w * 0.14);
+        const tx = sepPanel.x + padX;
+        const twMax = Math.max(0, sepPanel.w - padX * 2.0);
+        const lh = (sepPanel.h - 3.5) * 0.5;
+        const lineEase = easeOutCubicFn(anim.lyricLineSwitchProg);
+        const lineSlide = (1.0 - lineEase) * 1.3;
+        if (twMax > 1.5 && lh > 1.5) {
+          uiCtx.save();
+          uiCtx.beginPath();
+          uiCtx.roundRect(sepPanel.x, sepPanel.y, sepPanel.w, sepPanel.h, Math.min(sepPanel.h * 0.5, 4.9));
+          uiCtx.clip();
+          [lyricLine1, lyricLine2].forEach((txt, idx) => {
+            const fSz = Math.min(lh, 4.368 * (idx === 0 ? 1.0 : 0.9));
+            const tw = textW(txt, fSz, 500);
+            const rowTop = sepPanel.y + 1.75 + idx * lh;
+            const scrollOff = lyricScrollOffset(tw, twMax, activeLyric.lineProgress, activeLyric.interludeElapsed);
+            const lx = tw <= twMax ? (tx + (twMax - tw) * 0.5) : (tx - scrollOff);
+            const ly = rowTop + (lh - fSz) * 0.5 + sepTextSlideY + lineSlide;
+            const a = 0.90 * sepTextAlpha * (0.35 + 0.65 * lineEase) * (idx === 0 ? 1.0 : 0.8);
+            uiCtx.save();
+            uiCtx.beginPath();
+            uiCtx.rect(tx, rowTop - 0.5, twMax, lh + 1.0);
+            uiCtx.clip();
+            drawHudText(uiCtx, txt, lx, ly, fSz, `rgba(247, 250, 255, ${a})`, 0.42 * a, 500, -1);
+            uiCtx.restore();
+          });
+          uiCtx.restore();
+        }
+      }
+
+      if (renderFinish && anim.finishCaptured && finishContentAlpha > 0.002 && hostShell.w > 2 && hostShell.h > 2) {
+        renderFinishSummaryMorphed(
+          uiCtx,
+          hostShell,
+          mainDrawRadius,
+          finishContentAlpha,
+          anim.finishSeqTime,
+          T_WIDTH_START,
+          T_HEIGHT_END,
+          clockSec
+        );
+      }
+
+      uiCtx.restore();
+      requestAnimationFrame(frame);
+    }
+
+    const SCRAMBLE_ASCII = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#/:+-*';
+    const SCRAMBLE_CJK = '零一二三四五六七八九十甲乙丙丁戊己庚辛壬癸星榜名时分秒总';
+
+    function hash32(n) {
+      let x = (n | 0) ^ 0x9e3779b9;
+      x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+      x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+    }
+
+    function isWideChar(ch) {
+      return ch.charCodeAt(0) > 0x2e7f;
+    }
+
+    function pickScrambleGlyph(origCh, key) {
+      const pool = isWideChar(origCh) ? SCRAMBLE_CJK : SCRAMBLE_ASCII;
+      return pool[Math.floor(hash32(key) * pool.length) % pool.length];
+    }
+
+    function scrambleIn(text, progress, seed, nowSec) {
+      const p = Math.max(0, Math.min(1, progress));
+      if (p <= 0) return '';
+      if (p >= 1) return text;
+      const chars = Array.from(text);
+      const len = chars.length;
+      const tick = Math.floor(nowSec * 28);
+      let out = '';
+      for (let i = 0; i < len; i++) {
+        const ch = chars[i];
+        if (ch === ' ' || ch === '·') {
+          out += ch;
+          continue;
+        }
+        const jitter = (hash32(seed + i * 131) - 0.5) * 0.24;
+        const pos = len > 1 ? i / (len - 1) : 0;
+        const appearAt = Math.max(0, pos * 0.42 + jitter * 0.5);
+        const lockAt = Math.min(1, 0.36 + pos * 0.58 + jitter * 0.4);
+        if (p < appearAt) {
+          out += pickScrambleGlyph(ch, seed + i * 37 + tick * 97);
+        } else if (p < lockAt) {
+          out += pickScrambleGlyph(ch, seed + i * 53 + tick * 149);
+        } else {
+          out += ch;
+        }
+      }
+      return out;
+    }
+
+    function scrambleOut(text, progress, seed, nowSec) {
+      const p = Math.max(0, Math.min(1, progress));
+      if (p <= 0) return text;
+      if (p >= 1) return '';
+      const chars = Array.from(text);
+      const len = chars.length;
+      const tick = Math.floor(nowSec * 30);
+      let out = '';
+      for (let i = 0; i < len; i++) {
+        const ch = chars[i];
+        if (ch === ' ') {
+          out += ' ';
+          continue;
+        }
+        const order = hash32(seed + i * 211);
+        const scrambleAt = order * 0.42;
+        const vanishAt = scrambleAt + 0.36 + hash32(seed + i * 73) * 0.20;
+        if (p < scrambleAt) {
+          out += ch;
+        } else if (p < vanishAt) {
+          out += pickScrambleGlyph(ch, seed + i * 89 + tick * 137);
+        } else {
+          out += ' ';
+        }
+      }
+      return out;
+    }
+
+    function easeInOutCubic(u) {
+      const t = Math.max(0, Math.min(1, u));
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function easeOutCubicFn(u) {
+      const t = Math.max(0, Math.min(1, u));
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function easeOutBackSoft(u) {
+      const t = Math.max(0, Math.min(1, u));
+      const c1 = 1.25;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function formatWithCommas(val) {
+      return String(Math.max(0, Math.round(val))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    function buildOdometerPlan(fromVal, toVal) {
+      const aVal = Math.max(0, Math.round(fromVal));
+      const bVal = Math.max(0, Math.round(toVal));
+      const aStr = String(aVal);
+      const bStr = String(bVal);
+      const fromLen = aStr.length;
+      const toLen = bStr.length;
+      const maxDigits = Math.max(fromLen, toLen);
+      const dir = bVal >= aVal ? 1 : -1;
+
+      const fromDigits = [];
+      const toDigits = [];
+      for (let p = 0; p < maxDigits; p++) {
+        fromDigits.push(p < fromLen ? Number(aStr[fromLen - 1 - p]) : null);
+        toDigits.push(p < toLen ? Number(bStr[toLen - 1 - p]) : null);
+      }
+
+      let highestChanged = -1;
+      for (let p = maxDigits - 1; p >= 0; p--) {
+        if (fromDigits[p] !== toDigits[p]) {
+          highestChanged = p;
+          break;
+        }
+      }
+
+      const columns = [];
+      let cursorEnd = 0;
+      for (let p = 0; p < maxDigits; p++) {
+        const fd = fromDigits[p];
+        const td = toDigits[p];
+        const needRoll = (p <= highestChanged) && (fd !== td || p === 0 || (p < highestChanged));
+        const dur = 0.26 + p * 0.095;
+        let start = 0;
+        let end = 0;
+        let seq = [fd];
+
+        if (needRoll) {
+          start = p === 0 ? 0 : Math.max(0, cursorEnd - 0.045);
+          end = start + dur;
+          cursorEnd = end;
+
+          if (fd !== null && td !== null) {
+            let steps = dir > 0 ? ((td - fd + 10) % 10) : ((fd - td + 10) % 10);
+            if (p === 0) {
+              steps += steps < 5 ? 10 : 0;
+              if (steps === 0) steps = 10;
+            } else if (steps === 0) {
+              steps = 0;
+            }
+            seq = [];
+            for (let s = 0; s <= steps; s++) {
+              seq.push(((fd + dir * s) % 10 + 10) % 10);
+            }
+          } else if (fd === null && td !== null) {
+            seq = td > 1 ? [null, 0, td] : [null, td];
+          } else if (fd !== null && td === null) {
+            seq = fd > 1 ? [fd, 0, null] : [fd, null];
+          }
+        }
+        columns.push({ p, fromDigit: fd, toDigit: td, start, end, seq });
+      }
+
+      return { maxDigits, fromLen, toLen, dir, columns, totalDur: cursorEnd };
+    }
+
+    function drawOdometerNumber(ctx, plan, rollElapsed, anchorX, yTop, fontSize, weight, fillStyle, alignRight, opts = {}) {
+      const alpha = opts.alpha ?? 1;
+      if (alpha <= 0.005) return { width: 0, done: false, doneElapsed: 0 };
+      const prefix = opts.prefix || '';
+      const suffix = opts.suffix || '';
+      const useCommas = !!opts.useCommas;
+      const outlineAlpha = opts.outlineAlpha ?? 0.65;
+
+      const digitW = textW('0', fontSize, weight) * 1.02;
+      const commaW = useCommas ? textW(',', fontSize, weight) * 0.92 : 0;
+      const prefixW = prefix ? textW(prefix, fontSize, weight) : 0;
+      const suffixW = suffix ? textW(suffix, fontSize, weight) : 0;
+
+      const done = rollElapsed >= plan.totalDur;
+      const doneElapsed = Math.max(0, rollElapsed - plan.totalDur);
+      const lostDigits = Math.max(0, plan.maxDigits - plan.toLen);
+      const compact = (lostDigits > 0 && done) ? smoothStep01(doneElapsed / 0.24) : 0;
+      const reserveProgress = opts.reserveProgress ?? 1;
+
+      const slots = [];
+      let totalW = prefixW;
+      for (let p = plan.maxDigits - 1; p >= 0; p--) {
+        const col = plan.columns[p];
+        const isVanishedLead = col.toDigit === null;
+        const isAddedLead = col.fromDigit === null;
+        let wScale = 1;
+        if (isVanishedLead) wScale = 1 - compact;
+        else if (isAddedLead) wScale = reserveProgress;
+        const w = digitW * wScale;
+        slots.push({ type: 'digit', col, w, x: totalW });
+        totalW += w;
+        if (useCommas && p > 0 && p % 3 === 0) {
+          const leftCol = plan.columns[p];
+          let cVis = 0;
+          if (leftCol.fromDigit !== null && leftCol.toDigit !== null) {
+            cVis = 1;
+          } else if (leftCol.fromDigit === null && leftCol.toDigit !== null) {
+            cVis = leftCol.end > leftCol.start
+              ? smoothStep01((rollElapsed - leftCol.start) / (leftCol.end - leftCol.start))
+              : (rollElapsed >= leftCol.start ? 1 : 0);
+          } else if (leftCol.fromDigit !== null && leftCol.toDigit === null) {
+            cVis = leftCol.end > leftCol.start
+              ? 1 - smoothStep01((rollElapsed - leftCol.start) / (leftCol.end - leftCol.start))
+              : 0;
+          }
+          const cw = commaW * wScale;
+          slots.push({ type: 'comma', vis: cVis, w: cw, x: totalW });
+          totalW += cw;
+        }
+      }
+      const suffixX = totalW;
+      totalW += suffixW;
+
+      const startX = alignRight ? (anchorX - totalW) : anchorX;
+
+      ctx.save();
+      if (opts.glowColor) {
+        ctx.shadowColor = opts.glowColor;
+        ctx.shadowBlur = fontSize * 0.14;
+      }
+
+      if (prefix) {
+        drawHudText(ctx, prefix, startX, yTop, fontSize, fillStyle, outlineAlpha * alpha, weight);
+      }
+
+      const clipY = yTop - fontSize * 0.06;
+      const clipH = fontSize * 1.18;
+      const rollStride = fontSize * 1.06;
+
+      for (const s of slots) {
+        if (s.w <= 0.05) continue;
+        const sx = startX + s.x;
+        if (s.type === 'comma') {
+          if (s.vis > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = s.vis * alpha;
+            drawHudText(ctx, ',', sx, yTop, fontSize, fillStyle, outlineAlpha * alpha, weight);
+            ctx.restore();
+          }
+          continue;
+        }
+        const col = s.col;
+        let glyphA = col.fromDigit;
+        let glyphB = col.fromDigit;
+        let frac = 0;
+        if (col.seq.length <= 1 || rollElapsed <= col.start) {
+          glyphA = col.fromDigit;
+          glyphB = col.fromDigit;
+          frac = 0;
+        } else if (rollElapsed >= col.end) {
+          glyphA = col.toDigit;
+          glyphB = col.toDigit;
+          frac = 0;
+        } else {
+          const rawU = (rollElapsed - col.start) / Math.max(0.001, col.end - col.start);
+          const u = easeOutCubicFn(rawU);
+          const pos = u * (col.seq.length - 1);
+          const idx = Math.min(col.seq.length - 2, Math.floor(pos));
+          frac = pos - idx;
+          glyphA = col.seq[idx];
+          glyphB = col.seq[idx + 1];
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx - fontSize * 0.08, clipY, s.w + fontSize * 0.16, clipH);
+        ctx.clip();
+
+        if (frac <= 0.001) {
+          if (glyphA !== null) {
+            const ch = String(glyphA);
+            const gw = textW(ch, fontSize, weight);
+            drawHudText(ctx, ch, sx + (s.w - gw) * 0.5, yTop, fontSize, fillStyle, outlineAlpha * alpha, weight);
+          }
+        } else {
+          const offsetA = -plan.dir * frac * rollStride;
+          const offsetB = plan.dir * (1 - frac) * rollStride;
+          if (glyphA !== null) {
+            const ch = String(glyphA);
+            const gw = textW(ch, fontSize, weight);
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - frac * 1.15);
+            drawHudText(ctx, ch, sx + (s.w - gw) * 0.5, yTop + offsetA, fontSize, fillStyle, outlineAlpha * alpha, weight);
+            ctx.restore();
+          }
+          if (glyphB !== null) {
+            const ch = String(glyphB);
+            const gw = textW(ch, fontSize, weight);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, frac * 1.25);
+            drawHudText(ctx, ch, sx + (s.w - gw) * 0.5, yTop + offsetB, fontSize, fillStyle, outlineAlpha * alpha, weight);
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      if (suffix) {
+        drawHudText(ctx, suffix, startX + suffixX, yTop, fontSize, fillStyle, outlineAlpha * alpha, weight);
+      }
+
+      ctx.restore();
+      return { width: totalW, done, doneElapsed };
+    }
+
+    function renderFinishSummaryMorphed(ctx, rect, radius, alpha, seqTime, tWidthStart, tHeightEnd, nowSec) {
+      const scen = state.finishScenario;
+      if (!scen) return;
+      const isBest = state.active.has('finishBest');
+      const isFirst = state.active.has('finishFirst');
+      const seed = anim.finishSeed || 42;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, Math.min(radius, Math.min(rect.w, rect.h) * 0.5));
+      ctx.clip();
+
+      if (isBest && seqTime >= tWidthStart) {
+        const congAppear = smoothStep01((seqTime - tWidthStart) / 0.18);
+        const congDisappear = seqTime >= tHeightEnd ? Math.min(1, (seqTime - tHeightEnd) / 0.34) : 0;
+        if (congDisappear < 1) {
+          const congText = congDisappear > 0
+            ? scrambleOut('Congratulations!', congDisappear, seed + 777, nowSec)
+            : 'Congratulations!';
+          const congAlpha = congAppear * (1 - congDisappear * 0.65) * alpha;
+          const expandRatio = Math.max(0, Math.min(1, (rect.h - BASE_ISLAND_H) / Math.max(1, rect.w * (216 / 480) - BASE_ISLAND_H)));
+          const congSz = Math.min(rect.h * 0.56, (6.4 + 4.4 * expandRatio));
+          const cx = rect.x + rect.w * 0.5;
+          const cy = rect.y + rect.h * 0.5;
+          const cw = textW('Congratulations!', congSz, 700);
+          ctx.save();
+          const cg = ctx.createLinearGradient(cx - cw * 0.5, cy - congSz * 0.5, cx + cw * 0.5, cy + congSz * 0.5);
+          cg.addColorStop(0, `rgba(255, 244, 196, ${congAlpha})`);
+          cg.addColorStop(0.5, `rgba(255, 209, 71, ${congAlpha})`);
+          cg.addColorStop(1, `rgba(255, 174, 38, ${congAlpha})`);
+          ctx.shadowColor = `rgba(255, 209, 71, ${0.55 * congAlpha})`;
+          ctx.shadowBlur = congSz * 0.35;
+          drawHudText(ctx, congText, cx - cw * 0.5, cy - congSz * 0.52, congSz, cg, 0.5 * congAlpha, 700);
+          ctx.restore();
+        }
+      }
+
+      const postH = seqTime - tHeightEnd;
+      if (postH < 0) {
+        ctx.restore();
+        return;
+      }
+
+      const coverAlpha = smoothStep01(postH / 0.52) * 0.90 * alpha;
+      if (coverAlpha > 0.005) {
+        ctx.save();
+        ctx.globalAlpha = coverAlpha;
+        ctx.drawImage(mapCoverCanvas, rect.x, rect.y, rect.w, rect.h);
+        ctx.restore();
+      }
+
+      const sc = Math.min(rect.w / 480.0, rect.h / 216.0);
+      const ox = rect.x + (rect.w - 480.0 * sc) * 0.5;
+      const oy = rect.y + (rect.h - 216.0 * sc) * 0.5;
+      const bx = x => ox + x * sc;
+      const by = y => oy + y * sc;
+
+      const timeAppear = smoothStep01(postH / 0.14);
+      const timeMove = easeInOutCubic((postH - 0.08) / 0.62);
+      const timeAlpha = timeAppear * alpha;
+      if (timeAlpha > 0.005) {
+        const lblText = '完成时间';
+        const timeSz = (36 + (30 - 36) * timeMove) * sc;
+        const majW = textW(scen.timeMajor, timeSz, 700);
+        const minW = textW(scen.timeMinor, timeSz * 0.58, 700);
+        const totalTW = majW + minW;
+        const lblW = textW(lblText, 12 * sc, 500);
+
+        const startLabelX = bx(240) - lblW * 0.5;
+        const endLabelX = bx(464) - lblW;
+        const curLabelX = startLabelX + (endLabelX - startLabelX) * timeMove;
+        const curLabelY = by(146 + (14 - 146) * timeMove);
+
+        const startTimeX = bx(240) - totalTW * 0.5;
+        const endTimeX = bx(464) - totalTW;
+        const curTimeX = startTimeX + (endTimeX - startTimeX) * timeMove;
+        const curTimeY = curLabelY + 18 * sc;
+
+        drawHudText(ctx, lblText, curLabelX, curLabelY, 12 * sc, `rgba(209, 219, 235, ${0.88 * timeAlpha})`, 0.45 * timeAlpha, 500);
+        ctx.save();
+        const tg = ctx.createLinearGradient(curTimeX, curTimeY, curTimeX + totalTW * 0.35, curTimeY + timeSz);
+        tg.addColorStop(0, `rgba(244, 250, 255, ${timeAlpha})`);
+        tg.addColorStop(1, `rgba(255, 224, 107, ${timeAlpha})`);
+        ctx.shadowColor = `rgba(255, 224, 107, ${0.32 * timeAlpha})`;
+        ctx.shadowBlur = timeSz * 0.12;
+        drawHudText(ctx, scen.timeMajor, curTimeX, curTimeY, timeSz, tg, 0.72 * timeAlpha, 700);
+        drawHudText(ctx, scen.timeMinor, curTimeX + majW, curTimeY + timeSz * 0.42, timeSz * 0.58, tg, 0.72 * timeAlpha, 700);
+        ctx.restore();
+      }
+
+      const elemProg = (delay, dur = 0.36) => Math.max(0, Math.min(1, (postH - delay) / dur));
+
+      const pMap = elemProg(0.14, 0.38);
+      if (pMap > 0.005) {
+        const mapStr = scrambleIn(scen.map, pMap, seed + 11, nowSec);
+        drawHudText(ctx, mapStr, bx(16), by(16), 18 * sc, `rgba(250, 252, 255, ${Math.min(1, pMap * 2.2) * alpha})`, 0.55 * alpha, 700);
+      }
+      const pMapper = elemProg(0.22, 0.34);
+      if (pMapper > 0.005) {
+        const mapperStr = scrambleIn(scen.mapper, pMapper, seed + 23, nowSec);
+        drawHudText(ctx, mapperStr, bx(16), by(38), 12 * sc, `rgba(209, 219, 235, ${Math.min(1, pMapper * 2.2) * alpha})`, 0.45 * alpha, 500);
+      }
+      const pType = elemProg(0.30, 0.34);
+      if (pType > 0.005) {
+        const typeLabel = `${scen.category} ·`;
+        const typeStr = scrambleIn(typeLabel, pType, seed + 37, nowSec);
+        const ta = Math.min(1, pType * 2.2) * alpha;
+        drawHudText(ctx, typeStr, bx(16), by(74), 12 * sc, `rgba(250, 252, 255, ${ta})`, 0.45 * ta, 500);
+        const starStartX = bx(16) + textW(typeLabel, 12 * sc, 500) + 4 * sc;
+        const starStep = 13 * sc;
+        for (let i = 0; i < 5; i++) {
+          const sp = smoothStep01((postH - (0.38 + i * 0.05)) / 0.16);
+          if (sp > 0.01) {
+            drawHudText(ctx, i < scen.stars ? '★' : '☆', starStartX + i * starStep, by(74) + (1 - sp) * 2.5 * sc, 12 * sc * (0.76 + 0.24 * sp), `rgba(255, 224, 107, ${sp * alpha})`, 0.4 * sp * alpha, 600);
+          }
+        }
+      }
+      const pDate = elemProg(0.36, 0.32);
+      if (pDate > 0.005) {
+        const dateStr = scrambleIn('2026-11-28 19:17', pDate, seed + 49, nowSec);
+        drawHudText(ctx, dateStr, bx(16), by(94), 12 * sc, `rgba(209, 219, 235, ${Math.min(1, pDate * 2.2) * alpha})`, 0.45 * alpha, 500);
+      }
+
+      const pComp = elemProg(0.40, 0.32);
+      if (pComp > 0.005) {
+        const compLabel = isBest ? '本服最高' : (isFirst ? '首次通关' : '个人最佳');
+        const compStr = scrambleIn(compLabel, pComp, seed + 61, nowSec);
+        const ca = Math.min(1, pComp * 2.2) * alpha;
+        const bw = textW(compLabel, 12 * sc, 600) + 14 * sc;
+        ctx.fillStyle = `rgba(255, 224, 107, ${0.16 * ca})`;
+        ctx.beginPath();
+        ctx.roundRect(bx(464) - bw, by(74), bw, 18 * sc, 9 * sc);
+        ctx.fill();
+        drawHudText(ctx, compStr, bx(464) - bw + 7 * sc, by(76), 12 * sc, `rgba(255, 224, 107, ${ca})`, 0.45 * ca, 600);
+      }
+      const pDiff = elemProg(0.46, 0.30);
+      if (!isFirst && pDiff > 0.005) {
+        const diffStr = scrambleIn(scen.diffStr, pDiff, seed + 73, nowSec);
+        const da = Math.min(1, pDiff * 2.2) * alpha;
+        const dw = textW(scen.diffStr, 12 * sc, 600);
+        drawHudText(ctx, diffStr, bx(464) - dw, by(97), 12 * sc, `rgba(140, 245, 186, ${da})`, 0.55 * da, 600);
+      }
+
+      const pDiv1 = smoothStep01((postH - 0.36) / 0.26);
+      if (pDiv1 > 0.005) {
+        const w1 = 448 * pDiv1 * sc;
+        ctx.fillStyle = `rgba(250, 252, 255, ${0.18 * pDiv1 * alpha})`;
+        ctx.fillRect(bx(240) - w1 * 0.5, by(118), w1, Math.max(0.5, 0.8 * sc));
+      }
+      const pDiv2 = smoothStep01((postH - 0.48) / 0.26);
+      if (pDiv2 > 0.005) {
+        const w2 = 448 * pDiv2 * sc;
+        ctx.fillStyle = `rgba(250, 252, 255, ${0.18 * pDiv2 * alpha})`;
+        ctx.fillRect(bx(240) - w2 * 0.5, by(171), w2, Math.max(0.5, 0.8 * sc));
+      }
+
+      const rankRollStart = 1.12;
+      const rankRollElapsed = Math.max(0, postH - rankRollStart);
+
+      const rankSpecs = [
+        {
+          x: 16, label: '本服排名', delay: 0.44, seedOff: 101,
+          prev: scen.prevLocal, cur: scen.curLocal, suffix: `/${scen.localTotal}`,
+          isGold: true
+        },
+        {
+          x: 174, label: '国服排名', delay: 0.50, seedOff: 131,
+          prev: scen.prevChina, cur: scen.curChina, suffix: '',
+          isGold: false
+        },
+        {
+          x: 332, label: '全球排名', delay: 0.56, seedOff: 167,
+          prev: scen.prevGlobal, cur: scen.curGlobal, suffix: '',
+          isGold: false, showRankGain: true
+        }
+      ];
+
+      rankSpecs.forEach(rk => {
+        const rp = elemProg(rk.delay, 0.34);
+        if (rp <= 0.005) return;
+        const ra = Math.min(1, rp * 2.2) * alpha;
+        const lbl = scrambleIn(rk.label, rp, seed + rk.seedOff, nowSec);
+        drawHudText(ctx, lbl, bx(rk.x), by(126), 12 * sc, `rgba(235, 242, 255, ${0.72 * ra})`, 0.4 * ra, 500);
+
+        const col = rk.isGold ? `rgba(255, 224, 107, ${ra})` : `rgba(250, 252, 255, ${ra})`;
+        if (isFirst) {
+          const finalStr = `#${formatWithCommas(rk.cur)}${rk.suffix}`;
+          const shown = scrambleIn(finalStr, rp, seed + rk.seedOff + 7, nowSec);
+          drawHudText(ctx, shown, bx(rk.x), by(144), 18 * sc, col, 0.65 * ra, 700);
+          if (rk.showRankGain && rp >= 1 && scen.rankPointsGained > 0) {
+            drawRankGainOverlay(ctx, bx, by, sc, Math.max(0, postH - (rk.delay + 0.36)), scen.rankPointsGained, ra);
+          }
+        } else {
+          if (rp < 1 || postH < rankRollStart) {
+            const prevStr = `#${formatWithCommas(rk.prev)}${rk.suffix}`;
+            const shown = rp < 1 ? scrambleIn(prevStr, rp, seed + rk.seedOff + 7, nowSec) : prevStr;
+            drawHudText(ctx, shown, bx(rk.x), by(144), 18 * sc, col, 0.65 * ra, 700);
+          } else {
+            const plan = buildOdometerPlan(rk.prev, rk.cur);
+            const res = drawOdometerNumber(ctx, plan, rankRollElapsed, bx(rk.x), by(144), 18 * sc, 700, col, false, {
+              prefix: '#',
+              suffix: rk.suffix,
+              useCommas: true,
+              alpha: ra,
+              outlineAlpha: 0.65,
+              glowColor: rk.isGold ? `rgba(255, 224, 107, ${0.28 * ra})` : null
+            });
+            const delta = rk.prev - rk.cur;
+            if (res.done && delta !== 0) {
+              const dA = smoothStep01(res.doneElapsed / 0.24) * ra;
+              const dStr = delta > 0 ? `+${delta}` : `${delta}`;
+              const dCol = delta > 0 ? `rgba(140, 245, 186, ${dA})` : `rgba(255, 150, 150, ${dA})`;
+              drawHudText(ctx, dStr, bx(rk.x) + res.width + 5 * sc, by(148), 12 * sc, dCol, 0.45 * dA, 700);
+            }
+            if (rk.showRankGain && res.done && scen.rankPointsGained > 0) {
+              drawRankGainOverlay(ctx, bx, by, sc, res.doneElapsed, scen.rankPointsGained, ra);
+            }
+          }
+        }
+      });
+
+      const pPlayer = elemProg(0.56, 0.34);
+      if (pPlayer > 0.005) {
+        const pa = Math.min(1, pPlayer * 2.0) * alpha;
+        drawDefaultTee(ctx, bx(31), by(193), 30 * sc, pa);
+        const nameStr = scrambleIn('QimenG', pPlayer, seed + 211, nowSec);
+        const clanStr = scrambleIn('QmTeam', pPlayer, seed + 229, nowSec);
+        drawHudText(ctx, nameStr, bx(52), by(177), 13.5 * sc, `rgba(250, 252, 255, ${pa})`, 0.55 * pa, 600);
+        drawHudText(ctx, clanStr, bx(52), by(194), 11 * sc, `rgba(186, 199, 220, ${0.86 * pa})`, 0.42 * pa, 500);
+      }
+
+      const pCompl = elemProg(0.60, 0.34);
+      if (pCompl > 0.005) {
+        const ca = Math.min(1, pCompl * 2.0) * alpha;
+        const compLabel = `${scen.category} 已完成 ${scen.completed}/${scen.totalMaps}`;
+        const compShown = scrambleIn(compLabel, pCompl, seed + 251, nowSec);
+        const cw = textW(compLabel, 12 * sc, 600);
+        drawHudText(ctx, compShown, bx(160) + (162 * sc - cw) * 0.5, by(180), 12 * sc, `rgba(250, 252, 255, ${ca})`, 0.5 * ca, 600);
+        ctx.fillStyle = `rgba(250, 252, 255, ${0.20 * ca})`;
+        ctx.beginPath();
+        ctx.roundRect(bx(160), by(201), 162 * sc, 3 * sc, 1.5 * sc);
+        ctx.fill();
+        const barFill = (scen.completed / scen.totalMaps) * smoothStep01((postH - 0.68) / 0.45);
+        ctx.fillStyle = `rgba(255, 224, 107, ${ca})`;
+        ctx.beginPath();
+        ctx.roundRect(bx(160), by(201), 162 * barFill * sc, 3 * sc, 1.5 * sc);
+        ctx.fill();
+      }
+
+      const pPts = elemProg(0.64, 0.34);
+      if (pPts > 0.005) {
+        const pta = Math.min(1, pPts * 2.0) * alpha;
+        const ptsRollStart = isFirst ? 1.24 : 1.52;
+        const ptsPlan = buildOdometerPlan(scen.prevPoints, scen.curPoints);
+        const ptsRollElapsed = Math.max(0, postH - ptsRollStart);
+        const ptsRollDone = postH >= ptsRollStart && ptsRollElapsed >= ptsPlan.totalDur;
+        const enlargeElapsed = ptsRollDone ? (ptsRollElapsed - ptsPlan.totalDur) : 0;
+        const enlargeEase = ptsRollDone ? easeOutBackSoft(Math.min(1, enlargeElapsed / 0.46)) : 0;
+        const enlargeClamp = ptsRollDone ? smoothStep01(enlargeElapsed / 0.38) : 0;
+
+        const gainFade = postH < ptsRollStart ? 1.0 : Math.max(0, 1 - smoothStep01(ptsRollElapsed / 0.34));
+        if (gainFade > 0.01) {
+          const gLabel = `+${scen.gainPoints}`;
+          const gShown = pPts < 1 ? scrambleIn(gLabel, pPts, seed + 277, nowSec) : gLabel;
+          const gw = textW(gLabel, 12 * sc, 700) + 14 * sc;
+          const gLift = (1 - gainFade) * 8 * sc;
+          const ga = pta * gainFade;
+          ctx.fillStyle = `rgba(255, 224, 107, ${0.90 * ga})`;
+          ctx.beginPath();
+          ctx.roundRect(bx(464) - gw, by(196) - gLift, gw, 16 * sc, 8 * sc);
+          ctx.fill();
+          drawHudText(ctx, gShown, bx(464) - gw + 7 * sc, by(197) - gLift, 12 * sc, `rgba(46, 38, 15, ${ga})`, 0, 700);
+        }
+
+        const rightThirdW = 132 * sc;
+        const finalNumStr = formatWithCommas(scen.curPoints);
+        const probeW = textW(finalNumStr, 26 * sc, 700);
+        const targetBigSz = Math.min(28 * sc, 26 * sc * (rightThirdW / Math.max(1, probeW)));
+        const baseSmallSz = 12 * sc;
+        const curNumSz = baseSmallSz + (targetBigSz - baseSmallSz) * enlargeEase;
+        const reserveProg = smoothStep01((postH - (ptsRollStart - 0.28)) / 0.24);
+
+        if (pPts < 1) {
+          const ptFull = `总分 ${formatWithCommas(scen.prevPoints)}`;
+          const shown = scrambleIn(ptFull, pPts, seed + 263, nowSec);
+          const pw = textW(ptFull, baseSmallSz, 600);
+          drawHudText(ctx, shown, bx(464) - pw, by(179), baseSmallSz, `rgba(250, 252, 255, ${pta})`, 0.5 * pta, 600);
+        } else {
+          const numY = by(179) + (by(183.5) - by(179)) * enlargeClamp;
+          const numGrad = ctx.createLinearGradient(bx(332), numY, bx(464), numY + curNumSz);
+          numGrad.addColorStop(0, `rgba(250, 252, 255, ${pta})`);
+          numGrad.addColorStop(1, enlargeClamp > 0.01
+            ? `rgba(255, ${Math.round(252 + (218 - 252) * enlargeClamp)}, ${Math.round(255 + (92 - 255) * enlargeClamp)}, ${pta})`
+            : `rgba(250, 252, 255, ${pta})`);
+
+          const odoRes = drawOdometerNumber(ctx, ptsPlan, postH >= ptsRollStart ? ptsRollElapsed : 0, bx(464), numY, curNumSz, 700, numGrad, true, {
+            useCommas: true,
+            reserveProgress: reserveProg,
+            alpha: pta,
+            outlineAlpha: 0.65,
+            glowColor: enlargeClamp > 0.05 ? `rgba(255, 218, 92, ${0.40 * enlargeClamp * pta})` : null
+          });
+
+          const lblSz = (12 + (9.5 - 12) * enlargeClamp) * sc;
+          const lblW = textW('总分', lblSz, 600);
+          const lblInlineX = bx(464) - odoRes.width - lblW - 4 * sc;
+          const lblTopX = bx(464) - lblW;
+          const lblX = lblInlineX + (lblTopX - lblInlineX) * enlargeClamp;
+          const lblY = by(179) + (by(173.5) - by(179)) * enlargeClamp;
+          const lblCol = `rgba(218, 228, 244, ${(0.95 - 0.18 * enlargeClamp) * pta})`;
+          drawHudText(ctx, '总分', lblX, lblY, lblSz, lblCol, 0.42 * pta, 600);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawRankGainOverlay(ctx, bx, by, sc, rgAge, gainVal, alpha) {
+      if (rgAge <= 0 || alpha <= 0.01) return;
+      const sweep = Math.min(1, rgAge / 0.18);
+      const settle = Math.max(0, Math.min(1, (rgAge - 0.30) / 0.45));
+      const washA = sweep * ((36 + (12 - 36) * settle) / 255) * alpha;
+      ctx.fillStyle = `rgba(255, 209, 71, ${washA})`;
+      ctx.fillRect(bx(332), by(118), 132 * sc, 53 * sc);
+      const lineA = sweep * ((220 + (90 - 220) * settle) / 255) * alpha;
+      const lh = (2 + (1 - 2) * settle) * sc;
+      ctx.fillStyle = `rgba(255, 209, 71, ${lineA})`;
+      ctx.fillRect(bx(332), by(118) - lh * 0.5, 132 * sc * sweep, lh);
+      ctx.fillRect(bx(332), by(171) - lh * 0.5, 132 * sc * sweep, lh);
+
+      const rev = Math.max(0, Math.min(1, (rgAge - 0.10) / 0.20));
+      if (rev > 0.01) {
+        const ease = 1 - (1 - rev) * (1 - rev);
+        const bs = sc * (0.85 + 0.15 * ease);
+        const rgStr = `+${gainVal} 积分`;
+        const rgW = textW(rgStr, 11 * bs, 600) + 14 * bs;
+        const rgX = bx(464) - rgW;
+        const rgY = by(118) - 8 * bs;
+        const op = alpha * ease;
+        ctx.fillStyle = `rgba(255, 209, 71, ${op})`;
+        ctx.beginPath();
+        ctx.roundRect(rgX, rgY, rgW, 16 * bs, 8 * bs);
+        ctx.fill();
+        ctx.fillStyle = `rgba(36, 27, 5, ${op * 0.90})`;
+        ctx.beginPath();
+        ctx.roundRect(rgX + bs, rgY + bs, rgW - 2 * bs, 16 * bs - 2 * bs, 7 * bs);
+        ctx.fill();
+        drawHudText(ctx, rgStr, rgX + 7 * bs, rgY + 2 * bs, 11 * bs, `rgba(255, 246, 214, ${op})`, 0.4 * op, 600);
+      }
+    }
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

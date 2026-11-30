@@ -2,6 +2,7 @@
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/QmIslandSwapSlice.h>
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/tclient/pet.h>
@@ -12,6 +13,180 @@
 #include <array>
 #include <cstddef>
 #include <string>
+
+TEST(QmHudMediaIslandLayout, LeftWingKeepsTeamAndFrozenTogetherBeforePromotion)
+{
+	const auto Team = QmHudMediaIslandPlanLeftWing(false, true, true, true, true, true, true);
+	EXPECT_TRUE(Team.m_TeamOnLeft);
+	EXPECT_TRUE(Team.m_FrozenOnLeft);
+	EXPECT_FALSE(Team.m_RecordingOnLeft);
+	EXPECT_FALSE(Team.m_MapProgressOnLeft);
+	EXPECT_FALSE(Team.m_SignalSplitLeft);
+	const auto Frozen = QmHudMediaIslandPlanLeftWing(false, false, true, true, true, true, true);
+	EXPECT_TRUE(Frozen.m_FrozenOnLeft);
+	EXPECT_FALSE(Frozen.m_RecordingOnLeft);
+	const auto Recording = QmHudMediaIslandPlanLeftWing(false, false, false, true, true, true, true);
+	EXPECT_TRUE(Recording.m_RecordingOnLeft);
+	EXPECT_FALSE(Recording.m_MapProgressOnLeft);
+	const auto Map = QmHudMediaIslandPlanLeftWing(false, false, false, false, true, true, true);
+	EXPECT_TRUE(Map.m_MapProgressOnLeft);
+	EXPECT_FALSE(Map.m_SignalSplitLeft);
+	EXPECT_TRUE(QmHudMediaIslandPlanLeftWing(false, false, false, false, false, true, true).m_SignalSplitLeft);
+	EXPECT_FALSE(QmHudMediaIslandPlanLeftWing(false, false, false, false, false, true, false).HasNonMediaLeftContent());
+	EXPECT_FALSE(QmHudMediaIslandPlanLeftWing(true, false, true, true, true, true, true).HasNonMediaLeftContent());
+}
+
+TEST(QmHudMediaIslandLayout, EqualizationOnlyPadsComparableOccupiedWings)
+{
+	float Left = 12, Right = 20;
+	QmHudMediaIslandEqualizeWingWidths(false, false, true, true, Left, Right);
+	EXPECT_FLOAT_EQ(Left, 20);
+	EXPECT_FLOAT_EQ(Right, 20);
+	Right = 14;
+	QmHudMediaIslandEqualizeWingWidths(false, false, true, true, Left, Right);
+	EXPECT_FLOAT_EQ(Right, 20);
+	Right = 75;
+	QmHudMediaIslandEqualizeWingWidths(false, false, true, true, Left, Right);
+	EXPECT_FLOAT_EQ(Left, 20);
+	Right = 15;
+	QmHudMediaIslandEqualizeWingWidths(true, true, true, true, Left, Right);
+	EXPECT_FLOAT_EQ(Right, 15);
+	QmHudMediaIslandEqualizeWingWidths(false, false, true, false, Left, Right);
+	EXPECT_FLOAT_EQ(Right, 15);
+}
+
+TEST(QmHudMediaIslandLayout, ExpandedRadiusBlendsAndStopsAtExpandedHeight)
+{
+	EXPECT_FLOAT_EQ(QmHudMediaIslandExpandedRadius(5, 8, 10, 9), 5);
+	EXPECT_NEAR(QmHudMediaIslandExpandedRadius(5, 8, 10, 10 + QmHudMediaIslandScaled(11)), 6.5f, 0.001f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandExpandedRadius(5, 8, 10, 60), 8);
+}
+
+TEST(QmHudMediaIslandVote, OmitsEmptyAndDefaultPracticeReasons)
+{
+	for(const char *pReason : {"", " \t\r\n", "No reason given", "未提供理由"})
+		EXPECT_FALSE(QmHudIslandVoteHasReason(pReason, "未提供理由"));
+	EXPECT_FALSE(QmHudIslandVoteHasReason(nullptr));
+	EXPECT_TRUE(QmHudIslandVoteHasReason("practice the last jump", "未提供理由"));
+}
+
+TEST(QmHudMediaIslandVote, TakesOverOnlyDesktopOnlineOutsideEditor)
+{
+	EXPECT_TRUE(QmHudIslandTakesOverVoteHud(false, false, true, false));
+	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(true, false, true, false));
+	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, true, true, false));
+	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, false, false, false));
+	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, false, true, true));
+}
+
+TEST(QmHudMediaIslandVote, StandaloneReclaimsHeaderAndCompactReclaimsRows)
+{
+	const auto Full = QmHudIslandVoteRows(true, false, false, false, false, 10, 0, 26, 9, 0);
+	EXPECT_TRUE(Full.m_Standalone);
+	EXPECT_LT(Full.m_VoteTopY, 2);
+	EXPECT_FLOAT_EQ(Full.m_TargetIslandHeight, 26 + QmHudMediaIslandScaled(3));
+	const auto Compact = QmHudIslandVoteRows(true, false, false, false, false, 10, 0, 26, 9, 1);
+	EXPECT_FLOAT_EQ(Compact.m_VoteBlockHeight, 9);
+	EXPECT_LT(Compact.m_TargetIslandHeight, Full.m_TargetIslandHeight);
+	const auto Header = QmHudIslandVoteRows(true, true, false, true, false, 10, 6, 26, 9, 0);
+	EXPECT_FALSE(Header.m_Standalone);
+	EXPECT_FLOAT_EQ(Header.m_VoteTopY, 16);
+	EXPECT_FLOAT_EQ(Header.m_TargetIslandHeight, 42 + QmHudMediaIslandScaled(2));
+	EXPECT_FALSE(QmHudIslandVoteRows(true, false, false, false, true, 10, 0, 26, 9, 1).m_Standalone);
+}
+
+TEST(QmHudMediaIslandSwap, WallClockInterpolatesSmoothlyAtHighRefreshAndResyncsOnDrift)
+{
+	qm_island_swap::SSwapWallClock Clock;
+	constexpr int64_t Freq = 1000000;
+	constexpr int TickSpeed = 50;
+	constexpr int64_t EndTick = 1000;
+
+	// 刚进入 10s 窗口（剩余 10.0s -> Elapsed = 0.0s）
+	const float Start = Clock.Advance(7, EndTick, 500, 0.0f, TickSpeed, 2000000, Freq);
+	EXPECT_NEAR(Start, 0.0f, 0.0001f);
+
+	// 240Hz 连续渲染帧：同一整数 GameTick=500 内，即使网络 IntraGameTick 有轻微抖动，墙钟仍按精确帧间隔单调推进
+	float Prev = Start;
+	for(int Frame = 1; Frame <= 4; ++Frame)
+	{
+		const int64_t Now = 2000000 + Frame * (Freq / 240);
+		const float JitteredIntra = Frame == 2 ? 0.10f : 0.25f * Frame;
+		const float Cur = Clock.Advance(7, EndTick, 500, JitteredIntra, TickSpeed, Now, Freq);
+		EXPECT_GT(Cur, Prev);
+		EXPECT_NEAR(Cur, static_cast<float>(Frame) / 240.0f, 0.002f);
+		Prev = Cur;
+	}
+
+	// 服务端发生明显跳变（例如回放快进 1.5s，超过 0.25s 阈值）时自动重锚定
+	const float Resynced = Clock.Advance(7, EndTick, 575, 0.0f, TickSpeed, 2020000, Freq);
+	EXPECT_NEAR(Resynced, 1.5f, 0.001f);
+}
+
+TEST(QmHudMediaIslandSwap, MergedSliceSpansCollapseSettledSidesWithoutPixelGaps)
+{
+	const CUIRect Header{120.0f, 0.0f, 92.4f, 11.2f};
+	const CScreenRect Screen(vec2(0.0f, 0.0f), vec2(533.3333f, 300.0f));
+	const auto Spans = qm_island_swap::BuildMergedSliceSpans(Header, Screen, 1920, 1080, QmHudMediaIslandDesignScale, 4.5f, false, 0.0f, 2);
+
+	// 41 条逻辑列在 4.5s 波峰推进时：左侧已落定区与右侧静止区各自合并为 1 段，整帧总裁剪段远少于逻辑列数
+	ASSERT_GE(Spans.m_Count, 2);
+	EXPECT_LE(Spans.m_Count, 6);
+	EXPECT_EQ(Spans.m_aSpans[0].m_DyPx, Spans.m_aSpans[0].m_FullHeightPx);
+	EXPECT_EQ(Spans.m_aSpans[Spans.m_Count - 1].m_DyPx, 0);
+
+	for(int i = 0; i < Spans.m_Count; ++i)
+	{
+		EXPECT_GT(Spans.m_aSpans[i].WidthPx(), 0);
+		EXPECT_GT(Spans.m_aSpans[i].HeightPx(), 0);
+		if(i > 0)
+			EXPECT_EQ(Spans.m_aSpans[i - 1].m_PxX1, Spans.m_aSpans[i].m_PxX0);
+	}
+}
+
+TEST(QmHudMediaIslandSwap, ActiveEndcapSliceTightensVerticalClipToCapsuleChord)
+{
+	const CUIRect Header{120.0f, 0.0f, 92.4f, 11.2f};
+	const CScreenRect Screen(vec2(0.0f, 0.0f), vec2(533.3333f, 300.0f));
+	const auto Spans = qm_island_swap::BuildMergedSliceSpans(Header, Screen, 1920, 1080, QmHudMediaIslandDesignScale, 0.15f, false, 0.0f, 2);
+	ASSERT_GE(Spans.m_Count, 2);
+	// 最左侧端头切片正处于滚动中（0 < DyPx < FullHeightPx），其纵向裁剪高度受半圆端头弦高约束
+	EXPECT_GT(Spans.m_aSpans[0].m_DyPx, 0);
+	EXPECT_LT(Spans.m_aSpans[0].m_DyPx, Spans.m_aSpans[0].m_FullHeightPx);
+	EXPECT_LT(Spans.m_aSpans[0].HeightPx(), Spans.m_aSpans[0].m_FullHeightPx);
+}
+
+TEST(QmHudMediaIslandSwap, SliceDensityScalesWithTheSurface)
+{
+	using qm_island_swap::ComputeSliceCount;
+	EXPECT_EQ(ComputeSliceCount(5, 1), 14);
+	EXPECT_EQ(ComputeSliceCount(100, 1), 31);
+	EXPECT_EQ(ComputeSliceCount(50, 0.5f), 31);
+	EXPECT_EQ(ComputeSliceCount(350, 1), 64);
+}
+
+TEST(QmHudMediaIslandSwap, RollEntersFromLeftAndClosesFromRight)
+{
+	using qm_island_swap::ComputeSliceRollProgress;
+	EXPECT_NEAR(ComputeSliceRollProgress(0, 20, 0.15f, false, 0, 2), 0.5f, 0.0001f);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(19, 20, 9, false, 0, 2), 0);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(19, 20, 10, false, 0, 2), 1);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(0, 20, 10, true, 0.5f, 2), 1);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(19, 20, 10, true, 0.5f, 2), 0);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(0, 20, 10, true, 1, 2), 0);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(19, 20, 0, false, 0, 0), 1);
+	EXPECT_FLOAT_EQ(ComputeSliceRollProgress(0, 20, 10, true, 0, 0), 0);
+}
+
+TEST(QmHudMediaIslandSwap, DockPulseWaitsForTheLastSlice)
+{
+	using qm_island_swap::ComputeDockPulse;
+	EXPECT_FLOAT_EQ(ComputeDockPulse(9.2f, false, 2), 0);
+	EXPECT_NEAR(ComputeDockPulse(9.53f, false, 2), 0.5f, 0.001f);
+	EXPECT_FLOAT_EQ(ComputeDockPulse(10, false, 2), 1);
+	EXPECT_FLOAT_EQ(ComputeDockPulse(10, true, 2), 0);
+	EXPECT_FLOAT_EQ(ComputeDockPulse(10, false, 0), 0);
+}
 
 TEST(QmHudMediaIslandLayout, CompactHeightIsAboutFortyPixelsAt1080p)
 {

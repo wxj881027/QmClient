@@ -602,3 +602,37 @@ TEST(QmHudIslandSoftBody, RepeatedLargeInputsKeepShellAndRippleSmall)
 		EXPECT_LE(Pose.RippleAmplitude(Layout, 0.25f), 0.25f * 0.7f);
 	}
 }
+
+TEST(QmHudMediaIslandPanelMotion, ExtraWidthStartsOnTheFirstSpringStepAndReversesInFlight)
+{
+	const CScopedTestConfig ConfigScope;
+	g_Config.m_QmUiMotionLevel = 2;
+	CUiV2AnimationRuntime Runtime;
+	const auto Spring = SUiSpringConfig::FromResponse(0.30f, 0.78f);
+	auto Width = [&](float Minimum) {
+		return ResolveUiPresentationStateValue(Runtime, 701, EUiAnimProperty::WIDTH,
+			QmHudMediaIslandTargetHalfPanelExtra(Minimum, 80.0f), Spring, 3, 0.001f);
+	};
+	EXPECT_FLOAT_EQ(QmHudMediaIslandTargetHalfPanelExtra(79.0f, 80.0f), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandTargetHalfPanelExtra(140.0f, 80.0f), 30.0f);
+	SetUiPresentationStateValue(Runtime, 701, EUiAnimProperty::WIDTH, 0.0f);
+	Width(140.0f);
+	Runtime.Advance(1.0f / 60.0f);
+	const float Growing = Width(140.0f);
+	EXPECT_GT(Growing, 0.0f);
+	EXPECT_LT(Growing, 30.0f);
+	EXPECT_FLOAT_EQ(Width(0.0f), Growing);
+	Runtime.Advance(0.003f);
+	EXPECT_GT(Width(0.0f), Growing);
+	g_Config.m_QmUiMotionLevel = 0;
+	EXPECT_FLOAT_EQ(Width(0.0f), 0.0f);
+	EXPECT_FLOAT_EQ(Width(140.0f), 30.0f);
+}
+
+TEST(QmHudMediaIslandPanelMotion, StatusGapFollowsOpacityWhenAnAnchorExists)
+{
+	EXPECT_FLOAT_EQ(QmHudMediaIslandAnimatedStatusGap(3, -1, true), 0);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandAnimatedStatusGap(3, 0.25f, true), 0.75f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandAnimatedStatusGap(3, 1.5f, true), 3);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandAnimatedStatusGap(3, 1, false), 0);
+}

@@ -65,6 +65,23 @@ namespace QmFinishSummary
 		int64_t m_UserId = -1;
 	};
 
+	enum class ESilentRankParseKind
+	{
+		NONE,
+		UNRANKED,
+		SUMMARY_LINE,
+		RANK_LINE
+	};
+
+	struct SSilentRankParseResult
+	{
+		ESilentRankParseKind m_Kind = ESilentRankParseKind::NONE;
+		std::optional<int64_t> m_BestTimeMs;
+		std::optional<int64_t> m_Rank;
+		std::optional<int64_t> m_ChinaRank;
+		bool m_ChinaRankKnown = false;
+	};
+
 	struct SSnapshot
 	{
 		uint64_t m_Id = 0;
@@ -75,6 +92,7 @@ namespace QmFinishSummary
 		std::string m_Thumbnail;
 		std::string m_Category;
 		std::string m_Player;
+		std::string m_Clan;
 		std::string m_FinishedAt;
 		int m_ClientId = -1;
 		int m_Stars = -1;
@@ -82,10 +100,16 @@ namespace QmFinishSummary
 		int64_t m_TimeMs = 0;
 		int64_t m_DifferenceMs = 0;
 		EComparison m_Comparison = EComparison::UNKNOWN;
+		bool m_IsServerBest = false;
+		bool m_IsFirstFinish = false;
 		SValue m_LocalRank;
 		SValue m_LocalRankTotal;
 		SValue m_Rank;
 		SValue m_ChinaRank;
+		std::optional<int64_t> m_PreviousLocalRank;
+		std::optional<int64_t> m_PreviousChinaRank;
+		std::optional<int64_t> m_PreviousRank;
+		std::optional<int64_t> m_PreviousPoints;
 		std::optional<int64_t> m_LocalRankChange;
 		std::optional<int64_t> m_ChinaRankChange;
 		std::optional<int64_t> m_RankChange;
@@ -108,6 +132,7 @@ namespace QmFinishSummary
 	// 返回成功表示已核对响应身份和结构，缺少可选字段仍保留未知状态。
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out);
 	std::optional<int> ParseFinishAward(std::string_view Message);
+	SSilentRankParseResult ParseSilentRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine);
 	void ApplyServerAward(SSnapshot &Snapshot, std::optional<int64_t> PreviousPoints, int Award);
 	bool ParseDdnetPlayer(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);
 	bool ParseDdnetChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out);

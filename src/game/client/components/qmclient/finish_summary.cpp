@@ -123,6 +123,13 @@ void CQmFinishSummary::OnReset()
 	m_PreviousHistoryKnown = false;
 	m_vFinishOnlineTimes.clear();
 	m_FinishOnlineTimesKnown = false;
+	m_MapEnteredAt = 0.0;
+	m_SilentRankRetryAt = 0.0;
+	m_SilentRankPendingUntil = 0.0;
+	m_SilentRankAttempts = 0;
+	m_SilentRankSent = false;
+	m_SilentRankExpectRankLine = false;
+	m_SilentRankSuppressedMessage.clear();
 }
 
 void CQmFinishSummary::OnStateChange(int NewState, int OldState)
@@ -184,6 +191,7 @@ bool CQmFinishSummary::UpdateContext()
 		m_Player = pPlayer;
 		m_ClientId = ClientId;
 		m_Connection = g_Config.m_ClDummy;
+		m_MapEnteredAt = Now();
 	}
 	return true;
 }
@@ -404,6 +412,11 @@ void CQmFinishSummary::RefreshSnapshot()
 		pSnapshot->m_PointsGained = {-1, EStatus::UNAVAILABLE};
 		pSnapshot->m_RankChange.reset();
 		pSnapshot->m_ChinaRankChange.reset();
+		pSnapshot->m_PreviousLocalRank.reset();
+		pSnapshot->m_PreviousChinaRank.reset();
+		pSnapshot->m_PreviousRank.reset();
+		pSnapshot->m_PreviousPoints.reset();
+		pSnapshot->m_IsFirstFinish = true;
 		ApplyBestPreviewDate(*pSnapshot, m_Data);
 	}
 	++pSnapshot->m_Revision;
@@ -480,6 +493,27 @@ void CQmFinishSummary::OnUpdate()
 		m_QueriesEnabled = false;
 	}
 	const double CurrentTime = Now();
+	if(m_SilentRankPendingUntil > 0.0 && CurrentTime > m_SilentRankPendingUntil)
+	{
+		m_SilentRankPendingUntil = 0.0;
+		m_SilentRankExpectRankLine = false;
+		m_SilentRankSuppressedMessage.clear();
+	}
+	if(WantQueries && !m_State.Visible() && !m_SilentRankSent && m_SilentRankAttempts < 3 &&
+		m_MapEnteredAt > 0.0 && CurrentTime - m_MapEnteredAt >= 5.0 && CurrentTime >= m_SilentRankRetryAt)
+	{
+		if(GameClient()->m_Chat.SendAutomaticChat(m_Connection, "/rank"))
+		{
+			m_SilentRankSent = true;
+			m_SilentRankPendingUntil = CurrentTime + 5.0;
+			m_SilentRankExpectRankLine = false;
+		}
+		else
+		{
+			++m_SilentRankAttempts;
+			m_SilentRankRetryAt = CurrentTime + 0.5;
+		}
+	}
 	const auto *pGameInfo = GameClient()->m_Snap.m_pGameInfoObj;
 	const int StartTick = pGameInfo && (pGameInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME) && pGameInfo->m_WarmupTimer < 0 && pGameInfo->m_WarmupTimer > std::numeric_limits<int>::min() ? -pGameInfo->m_WarmupTimer : -1;
 	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && StartTick > 0 && m_RunStartTick != StartTick)
@@ -538,9 +572,13 @@ void CQmFinishSummary::UpdatePreview()
 			Best.m_Community = m_Community;
 			Best.m_Map = m_Map;
 			Best.m_Player = m_Player;
+			char aClan[MAX_CLAN_LENGTH];
+			GameClient()->FormatStreamerClan(m_ClientId, aClan, sizeof(aClan));
+			Best.m_Clan = aClan;
 			Best.m_ClientId = m_ClientId;
 			Best.m_MaxStars = m_Community == ECommunity::AXIOM_GORES ? 3 : 5;
 			Best.m_Comparison = EComparison::BEST;
+			Best.m_IsFirstFinish = true;
 			std::vector<SOnlineTime> vTimes;
 			CollectOnlineTimes(vTimes);
 			ResolveLocalRank(Best, vTimes, std::nullopt, GameClient()->m_ReceivedDDNetPlayerFinishTimes);
@@ -555,7 +593,7 @@ void CQmFinishSummary::UpdatePreview()
 	}
 }
 
-void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool Structured)
+void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool ServerRecord, bool Structured)
 {
 	if(TimeMs <= 0 || !UpdateContext())
 		return;
@@ -563,10 +601,15 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	Snapshot.m_Community = m_Community;
 	Snapshot.m_Map = m_Map;
 	Snapshot.m_Player = m_Player;
+	char aClan[MAX_CLAN_LENGTH];
+	GameClient()->FormatStreamerClan(m_ClientId, aClan, sizeof(aClan));
+	Snapshot.m_Clan = aClan;
 	Snapshot.m_ClientId = m_ClientId;
 	Snapshot.m_MaxStars = m_Community == ECommunity::AXIOM_GORES ? 3 : 5;
 	Snapshot.m_TimeMs = TimeMs;
+	Snapshot.m_IsServerBest = ServerRecord;
 	ResolveComparison(Snapshot, m_PreviousBest, m_PreviousHistoryKnown, Difference, PersonalRecord);
+	Snapshot.m_IsFirstFinish = Snapshot.m_Comparison == EComparison::FIRST;
 	if(!m_State.Begin(std::move(Snapshot), Now(), m_RunStartTick))
 	{
 		if(Structured)
@@ -575,8 +618,12 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 			if(pSnapshot)
 			{
 				pSnapshot->m_TimeMs = TimeMs;
+				pSnapshot->m_IsServerBest = pSnapshot->m_IsServerBest || ServerRecord;
 				ResolveComparison(*pSnapshot, m_Before.m_BestTimeMs, m_Before.m_HistoryKnown, Difference, PersonalRecord);
 				ResolveLocalRank(*pSnapshot, m_vFinishOnlineTimes, m_Before.m_BestTimeMs, m_FinishOnlineTimesKnown);
+				const bool Positive = pSnapshot->m_Comparison == EComparison::FIRST || pSnapshot->m_Comparison == EComparison::BEST || pSnapshot->m_Comparison == EComparison::IMPROVED;
+				if(pSnapshot->m_LocalRank.m_Status == EStatus::READY && pSnapshot->m_LocalRank.m_Value == 1 && pSnapshot->m_LocalRankTotal.m_Value > 1 && Positive)
+					pSnapshot->m_IsServerBest = true;
 				RefreshSnapshot();
 			}
 		}
@@ -596,6 +643,9 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	m_FinishOnlineTimesKnown = GameClient()->m_ReceivedDDNetPlayerFinishTimes;
 	CollectOnlineTimes(m_vFinishOnlineTimes);
 	ResolveLocalRank(Summary, m_vFinishOnlineTimes, m_PreviousBest, m_FinishOnlineTimesKnown);
+	const bool Positive = Summary.m_Comparison == EComparison::FIRST || Summary.m_Comparison == EComparison::BEST || Summary.m_Comparison == EComparison::IMPROVED;
+	if(Summary.m_LocalRank.m_Status == EStatus::READY && Summary.m_LocalRank.m_Value == 1 && Summary.m_LocalRankTotal.m_Value > 1 && Positive)
+		Summary.m_IsServerBest = true;
 	const bool Show = g_Config.m_QmFinishSummary && !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
 	if(Show)
 		PrepareRequests(true);
@@ -631,6 +681,14 @@ bool CQmFinishSummary::SuppressesFinishMessage(int ClientId, int64_t TimeMs) con
 	return m_State.MatchesFinish(ClientId, TimeMs);
 }
 
+bool CQmFinishSummary::ConsumeSilentRankMessage(const char *pMessage)
+{
+	if(!pMessage || m_SilentRankSuppressedMessage.empty() || m_SilentRankSuppressedMessage != pMessage)
+		return false;
+	m_SilentRankSuppressedMessage.clear();
+	return true;
+}
+
 void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
@@ -642,13 +700,60 @@ void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 	{
 		const auto *pMsg = static_cast<const CNetMsg_Sv_RaceFinish *>(pRawMsg);
 		if(pMsg->m_ClientId == LocalId)
-			Finish(pMsg->m_Time, pMsg->m_Diff, pMsg->m_RecordPersonal != 0, true);
+			Finish(pMsg->m_Time, pMsg->m_Diff, pMsg->m_RecordPersonal != 0, pMsg->m_RecordServer != 0, true);
 	}
 	else if(MsgType == NETMSGTYPE_SV_CHAT)
 	{
 		const auto *pMsg = static_cast<const CNetMsg_Sv_Chat *>(pRawMsg);
 		if(pMsg->m_ClientId != -1 || !pMsg->m_pMessage)
 			return;
+		if(m_SilentRankPendingUntil > 0.0 && Now() <= m_SilentRankPendingUntil && !m_Player.empty())
+		{
+			const SSilentRankParseResult Parsed = ParseSilentRankMessage(pMsg->m_pMessage, m_Player, m_SilentRankExpectRankLine);
+			if(Parsed.m_Kind != ESilentRankParseKind::NONE)
+			{
+				const bool CanUpdateBaseline = !m_State.Visible() || m_State.ShowingBest();
+				if(Parsed.m_Kind == ESilentRankParseKind::UNRANKED)
+				{
+					if(CanUpdateBaseline && !m_Data.m_HistoryKnown)
+					{
+						m_Data.m_HistoryKnown = true;
+						if(!m_PreviousBest)
+							m_PreviousHistoryKnown = true;
+					}
+					m_SilentRankPendingUntil = 0.0;
+					m_SilentRankExpectRankLine = false;
+				}
+				else if(Parsed.m_Kind == ESilentRankParseKind::SUMMARY_LINE)
+				{
+					if(CanUpdateBaseline && Parsed.m_BestTimeMs)
+					{
+						m_Data.m_BestTimeMs = Parsed.m_BestTimeMs;
+						m_Data.m_HistoryKnown = true;
+						m_PreviousBest = Parsed.m_BestTimeMs;
+						m_PreviousHistoryKnown = true;
+					}
+					m_SilentRankExpectRankLine = true;
+				}
+				else if(Parsed.m_Kind == ESilentRankParseKind::RANK_LINE)
+				{
+					if(CanUpdateBaseline)
+					{
+						if(Parsed.m_Rank)
+							m_Data.m_Rank = Parsed.m_Rank;
+						if(Parsed.m_ChinaRankKnown)
+						{
+							m_Data.m_ChinaRankKnown = true;
+							m_Data.m_ChinaRank = Parsed.m_ChinaRank;
+						}
+					}
+					m_SilentRankPendingUntil = 0.0;
+					m_SilentRankExpectRankLine = false;
+				}
+				m_SilentRankSuppressedMessage = pMsg->m_pMessage;
+				return;
+			}
+		}
 		if(const auto Award = ParseFinishAward(pMsg->m_pMessage))
 		{
 			if(!UpdateContext() || m_Community != ECommunity::DDNET || m_AwardedTotal)
@@ -668,6 +773,6 @@ void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 		char aName[MAX_NAME_LENGTH];
 		const int TimeMs = CRaceHelper::TimeFromFinishMessage(pMsg->m_pMessage, aName, sizeof(aName));
 		if(TimeMs > 0 && str_comp(aName, GameClient()->m_aClients[LocalId].m_aName) == 0)
-			Finish(TimeMs, std::nullopt, false, false);
+			Finish(TimeMs, std::nullopt, false, false, false);
 	}
 }

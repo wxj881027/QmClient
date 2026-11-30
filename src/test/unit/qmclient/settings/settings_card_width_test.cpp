@@ -52,7 +52,8 @@ TEST_F(CSettingsCardWidthMotionConfig, ToggleAnimatesHorizontalSlotFromItsCurren
 	EXPECT_LT(Middle.w, Full.w);
 	EXPECT_FLOAT_EQ(Middle.y, Half.y);
 
-	Animation.Advance(Duration);
+	EXPECT_TRUE(Motion.IsActive());
+	Animation.Advance(0.6f);
 	const CUIRect Settled = Motion.Update(&Animation, NodeKey, Full, Duration, false);
 	EXPECT_FLOAT_EQ(Settled.x, Full.x);
 	EXPECT_FLOAT_EQ(Settled.w, Full.w);
@@ -77,7 +78,12 @@ TEST_F(CSettingsCardWidthMotionConfig, ReverseToggleContinuesFromThePresentedWid
 	EXPECT_FLOAT_EQ(Reversed.x, BeforeReverse.x);
 	EXPECT_FLOAT_EQ(Reversed.w, BeforeReverse.w);
 
-	Animation.Advance(Duration * 0.2f);
+	Animation.Advance(0.002f);
+	const CUIRect Coasting = Motion.Update(&Animation, NodeKey, Half, Duration, false);
+	EXPECT_LT(Coasting.x, Reversed.x);
+	EXPECT_GT(Coasting.w, Reversed.w);
+
+	Animation.Advance(0.12f);
 	const CUIRect Backward = Motion.Update(&Animation, NodeKey, Half, Duration, false);
 	EXPECT_GT(Backward.x, BeforeReverse.x);
 	EXPECT_LT(Backward.w, BeforeReverse.w);

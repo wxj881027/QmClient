@@ -9,23 +9,26 @@
 
 namespace QmHudMapProgress
 {
-	float MeasureMinimumWidth(ITextRender &TextRender, float Scale)
+	float MeasureMinimumWidth(ITextRender &TextRender, float Scale, const char *pMapName)
 	{
 		const float FontSize = 4.4f * Scale;
-		return MinimumWidth(TextRender.TextWidth(FontSize, Localize("Map")), TextRender.TextWidth(FontSize, "100.0%"), Scale);
+		const float LabelWidth = TextRender.TextWidth(FontSize, ResolveStripLabel(pMapName, Localize("Map")));
+		return MinimumWidth(ClampedMinimumLabelWidth(LabelWidth, Scale), TextRender.TextWidth(FontSize, "100.0%"), Scale);
 	}
 
-	void RenderIslandStrip(IGraphics &Graphics, ITextRender &TextRender, const CUIRect &Row, float Scale, bool HasProgress, float Progress, const ColorRGBA &FillColor, float Alpha)
+	void RenderIslandStrip(IGraphics &Graphics, ITextRender &TextRender, const CUIRect &Row, float Scale, bool HasProgress, float Progress, const ColorRGBA &FillColor, float Alpha, const char *pMapName)
 	{
 		if(Alpha <= 0.01f)
 			return;
 		const float FontSize = 4.4f * Scale;
-		const char *pLabel = Localize("Map");
+		const char *pLabel = ResolveStripLabel(pMapName, Localize("Map"));
 		// 百分比始终预留满进度的宽度，数字位数变化不推动横条。
-		const SStripLayout Layout = StripLayout(Row, TextRender.TextWidth(FontSize, pLabel), TextRender.TextWidth(FontSize, "100.0%"), Scale);
+		const float ReservedValueWidth = TextRender.TextWidth(FontSize, "100.0%");
+		const float LabelWidth = EffectiveStripLabelWidth(Row.w, TextRender.TextWidth(FontSize, pLabel), ReservedValueWidth, Scale);
+		const SStripLayout Layout = StripLayout(Row, LabelWidth, ReservedValueWidth, Scale);
 		if(!Layout.m_Visible)
 			return;
-		Graphics.DrawRect(Layout.m_Track.x, Layout.m_Track.y, Layout.m_Track.w, Layout.m_Track.h, ColorRGBA(1.0f, 1.0f, 1.0f, 0.18f * Alpha), IGraphics::CORNER_ALL, Layout.m_Track.h * 0.5f);
+		Graphics.DrawRect(Layout.m_Track.x, Layout.m_Track.y, Layout.m_Track.w, Layout.m_Track.h, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.18f * Alpha), IGraphics::CORNER_ALL, Layout.m_Track.h * 0.5f);
 		if(HasProgress && Progress > 0.0f)
 		{
 			CUIRect Fill = Layout.m_Track;
@@ -39,7 +42,12 @@ namespace QmHudMapProgress
 			str_copy(aValue, "--");
 		const ColorRGBA PreviousColor = TextRender.GetTextColor();
 		TextRender.TextColor(0.78f, 0.82f, 0.88f, Alpha);
-		TextRender.Text(Layout.m_Label.x, Layout.m_Label.y, FontSize, pLabel);
+		CTextCursor Cursor;
+		Cursor.m_FontSize = FontSize;
+		Cursor.m_LineWidth = Layout.m_Label.w + 0.5f;
+		Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
+		Cursor.SetPosition(vec2(Layout.m_Label.x, Layout.m_Label.y));
+		TextRender.TextEx(&Cursor, pLabel);
 		TextRender.TextColor(0.95f, 0.97f, 1.0f, Alpha);
 		const float ValueWidth = TextRender.TextWidth(FontSize, aValue);
 		TextRender.Text(Layout.m_Value.x + Layout.m_Value.w - ValueWidth, Layout.m_Value.y, FontSize, aValue);

@@ -462,6 +462,8 @@ namespace
 		{Localizable("Translate outgoing messages to"), nullptr, "发送消息译为"},
 		{Localizable("Translate received messages to"), nullptr, "收到消息译为"},
 		{Localizable("Translation service"), nullptr, "翻译服务"},
+		{nullptr, "Shengyan", "声岩"},
+		{Localizable("Built-in Shengyan LLM via QmClient service, no API key required."), nullptr, "内置 Shengyan 大模型翻译（经由 QmClient 服务代理，无需配置 API 密钥）。"},
 		{Localizable("Zhipu AI"), nullptr, "智谱清言"},
 		{Localizable("Zhipu API key"), nullptr, "智谱 API 密钥"},
 		{Localizable("Zhipu free models allow only 1 concurrent request"), nullptr, "智谱免费模型只允许 1 个并发请求"},

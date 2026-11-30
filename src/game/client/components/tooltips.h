@@ -312,10 +312,7 @@ public:
 	}
 };
 
-// 新目标从当前可见矩形接着移动，快速连续切换不会回跳到上一个起点。
-// 2026-10-14 迁移到动画引擎：位置/尺寸四条 tween 轨道由 CQmAnimationBackend
-// 驱动（打断续接 MERGE_TARGET、时长/曲线收口 ui_token::motion::TOOLTIP_MOVE、
-// 动效等级自动响应 ApplyMotionLevel），不再手写插值公式。
+// 切换锚点时，四条弹簧轨道从可见矩形的位置、尺寸和当前速度继续运动。
 class CQmTooltipMotionState
 {
 	CQmAnimationBackend m_Anim;
@@ -349,7 +346,7 @@ class CQmTooltipMotionState
 	}
 
 public:
-	// 兼容引用保留；实际时长/曲线唯一来源是 ui_token::motion::TOOLTIP_MOVE。
+	// 保留旧时长供调用方引用，实际移动由 TOOLTIP_MOVE_SPRING 驱动。
 	static constexpr double MOVE_SECONDS = 0.16;
 
 	CUIRect Update(const CUIRect &Target, double Now, bool Enabled)
@@ -363,17 +360,17 @@ public:
 			return Target;
 		}
 		// 目标变化的那一帧从当前位置启动新轨道（dt=0 不先积分），保证同帧
-		// 返回值连续；后续帧按真实时间推进引擎 tween。
+		// 返回值连续；后续帧按真实时间推进弹簧。
 		const bool TargetChanged = m_Target.x != Target.x || m_Target.y != Target.y || m_Target.w != Target.w || m_Target.h != Target.h;
 		const float Dt = TargetChanged ? 0.0f : static_cast<float>(std::max(0.0, Now - m_LastUpdateAt));
 		m_LastUpdateAt = Now;
 		m_Anim.Advance(Dt);
 		m_Target = Target;
 		const uint64_t NodeKey = MotionNodeKey();
-		(void)ResolveUiAnimValue(m_Anim, NodeKey, EUiAnimProperty::POS_X, Target.x, ui_token::motion::TOOLTIP_MOVE.m_DurationSec, ui_token::motion::TOOLTIP_MOVE.m_Easing);
-		(void)ResolveUiAnimValue(m_Anim, NodeKey, EUiAnimProperty::POS_Y, Target.y, ui_token::motion::TOOLTIP_MOVE.m_DurationSec, ui_token::motion::TOOLTIP_MOVE.m_Easing);
-		(void)ResolveUiAnimValue(m_Anim, NodeKey, EUiAnimProperty::WIDTH, Target.w, ui_token::motion::TOOLTIP_MOVE.m_DurationSec, ui_token::motion::TOOLTIP_MOVE.m_Easing);
-		(void)ResolveUiAnimValue(m_Anim, NodeKey, EUiAnimProperty::HEIGHT, Target.h, ui_token::motion::TOOLTIP_MOVE.m_DurationSec, ui_token::motion::TOOLTIP_MOVE.m_Easing);
+		(void)ResolveUiAnimSpringValue(m_Anim, NodeKey, EUiAnimProperty::POS_X, Target.x, ui_token::motion::TOOLTIP_MOVE_SPRING, 2);
+		(void)ResolveUiAnimSpringValue(m_Anim, NodeKey, EUiAnimProperty::POS_Y, Target.y, ui_token::motion::TOOLTIP_MOVE_SPRING, 2);
+		(void)ResolveUiAnimSpringValue(m_Anim, NodeKey, EUiAnimProperty::WIDTH, Target.w, ui_token::motion::TOOLTIP_MOVE_SPRING, 2);
+		(void)ResolveUiAnimSpringValue(m_Anim, NodeKey, EUiAnimProperty::HEIGHT, Target.h, ui_token::motion::TOOLTIP_MOVE_SPRING, 2);
 		return Sample();
 	}
 

@@ -162,6 +162,9 @@ TEST(GraphicsRenderTargetGaussianBlur, ShadersAccumulateRgbaWithBoundedKernel)
 		EXPECT_NE(Shader.find("gPass"), std::string::npos) << pShaderPath;
 		EXPECT_NE(Shader.find("gMode == 1"), std::string::npos) << pShaderPath;
 		EXPECT_NE(Shader.find("gMode == 2"), std::string::npos) << pShaderPath;
+		EXPECT_NE(Shader.find("gMode == 3"), std::string::npos) << pShaderPath;
+		EXPECT_NE(Shader.find("gPass == 2"), std::string::npos) << pShaderPath;
+		EXPECT_NE(Shader.find("InterleavedGradientNoise"), std::string::npos) << pShaderPath;
 		EXPECT_NE(Shader.find("* 4.0"), std::string::npos) << pShaderPath;
 		EXPECT_NE(Shader.find("/ 8.0"), std::string::npos) << pShaderPath;
 		EXPECT_NE(Shader.find("* 2.0"), std::string::npos) << pShaderPath;

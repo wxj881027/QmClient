@@ -419,6 +419,10 @@ public:
 	int Points() const { return m_Points; }
 	int64_t ReconnectTime() const { return m_ReconnectTime; }
 	void SetReconnectTime(int64_t ReconnectTime) { m_ReconnectTime = ReconnectTime; }
+	virtual bool LastDisconnectWasSilent() const { return false; }
+	virtual bool CanReconnectLastServer() const { return false; }
+	virtual void ReconnectLastServer() {}
+	virtual void ReconnectLastServerDetached() {}
 
 	virtual bool IsSixup() const = 0;
 

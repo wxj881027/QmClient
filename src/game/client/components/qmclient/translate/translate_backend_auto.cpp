@@ -15,16 +15,18 @@ namespace
 	class CTranslateBackendAuto : public ITranslateBackend
 	{
 		std::shared_ptr<IHttpRequest> m_pRequest;
+		const char *m_pProvider;
 
 	public:
-		CTranslateBackendAuto(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest)
+		CTranslateBackendAuto(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest, const char *pProvider = nullptr) :
+			m_pProvider(pProvider)
 		{
-			// 自动服务只接收文本和语言；维护者凭据只保存在服务端。
+			// 中心服负责上游认证，客户端只发送文本、语言和可选的提供商名称。
 			m_pRequest = pCreateRequest("https://qmclient.icu/api/v1/translate");
 			m_pRequest->FailOnErrorStatus(false);
 			m_pRequest->LogProgress(HTTPLOG::FAILURE);
 			m_pRequest->MaxResponseSize(64 * 1024);
-			m_pRequest->Timeout(CTimeout{5000, 11000, 500, 5});
+			m_pRequest->Timeout(m_pProvider ? CTimeout{5000, 22000, 500, 10} : CTimeout{5000, 11000, 500, 5});
 			CJsonStringWriter Writer;
 			Writer.BeginObject();
 			Writer.WriteAttribute("text");
@@ -33,13 +35,21 @@ namespace
 			Writer.WriteStrValue(NormalizeTranslateSource(pSource));
 			Writer.WriteAttribute("target");
 			Writer.WriteStrValue(pTarget);
+			if(m_pProvider)
+			{
+				Writer.WriteAttribute("provider");
+				Writer.WriteStrValue(m_pProvider);
+			}
 			Writer.EndObject();
 			const std::string Body = Writer.GetOutputString();
 			m_pRequest->PostJson(Body.c_str());
 			Http.Run(m_pRequest);
 		}
 		~CTranslateBackendAuto() override { m_pRequest->Abort(); }
-		const char *Name() const override { return "Qm automatic service"; }
+		const char *Name() const override
+		{
+			return m_pProvider && str_comp(m_pProvider, "shengyan") == 0 ? "Shengyan" : "Qm automatic service";
+		}
 		std::optional<bool> Update(CTranslateResponse &Out) override
 		{
 			Out = {};
@@ -98,4 +108,9 @@ namespace
 std::unique_ptr<ITranslateBackend> CreateTranslateBackendAutomatic(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest)
 {
 	return std::make_unique<CTranslateBackendAuto>(Http, pText, pTarget, pSource, pCreateRequest);
+}
+
+std::unique_ptr<ITranslateBackend> CreateTranslateBackendShengyan(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest)
+{
+	return std::make_unique<CTranslateBackendAuto>(Http, pText, pTarget, pSource, pCreateRequest, "shengyan");
 }

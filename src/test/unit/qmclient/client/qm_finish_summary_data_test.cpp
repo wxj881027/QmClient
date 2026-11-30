@@ -743,4 +743,79 @@ TEST(QmFinishSummaryRemote, ConfirmedFirstFinishAccountsForMapAwardWhileProgress
 	EXPECT_EQ(Snapshot.m_Points.m_Status, EStatus::READY);
 	EXPECT_EQ(Snapshot.m_Points.m_Value, 105);
 	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::STALE);
+	EXPECT_TRUE(Snapshot.m_IsFirstFinish);
+	EXPECT_FALSE(Snapshot.m_PreviousRank);
+	EXPECT_FALSE(Snapshot.m_PreviousChinaRank);
+	EXPECT_EQ(Snapshot.m_PreviousPoints, 100);
+}
+
+TEST(QmFinishSummarySilentRank, ParsesEnglishAndChineseRankMessagesAndRejectsForeignReplies)
+{
+	const auto EnSummary = ParseSilentRankMessage("Alpha - 01:40.12 - better than 92%", "Alpha", false);
+	EXPECT_EQ(EnSummary.m_Kind, ESilentRankParseKind::SUMMARY_LINE);
+	EXPECT_EQ(EnSummary.m_BestTimeMs, 100120);
+
+	const auto EnRank = ParseSilentRankMessage("Global rank 125 - CHN ranked 18", "Alpha", true);
+	EXPECT_EQ(EnRank.m_Kind, ESilentRankParseKind::RANK_LINE);
+	EXPECT_EQ(EnRank.m_Rank, 125);
+	EXPECT_TRUE(EnRank.m_ChinaRankKnown);
+	EXPECT_EQ(EnRank.m_ChinaRank, 18);
+
+	const auto ZhSummary = ParseSilentRankMessage("Alpha - 1:02:03.4 - 超过 88% 的玩家", "Alpha", false);
+	EXPECT_EQ(ZhSummary.m_Kind, ESilentRankParseKind::SUMMARY_LINE);
+	EXPECT_EQ(ZhSummary.m_BestTimeMs, 3723400);
+
+	const auto ZhRank = ParseSilentRankMessage("全局排名 88 - chn 排名 9", "Alpha", true);
+	EXPECT_EQ(ZhRank.m_Kind, ESilentRankParseKind::RANK_LINE);
+	EXPECT_EQ(ZhRank.m_Rank, 88);
+	EXPECT_TRUE(ZhRank.m_ChinaRankKnown);
+	EXPECT_EQ(ZhRank.m_ChinaRank, 9);
+
+	const auto EnUnranked = ParseSilentRankMessage("Alpha is not ranked", "Alpha", false);
+	EXPECT_EQ(EnUnranked.m_Kind, ESilentRankParseKind::UNRANKED);
+	const auto ZhUnranked = ParseSilentRankMessage("Alpha 尚未上榜", "Alpha", false);
+	EXPECT_EQ(ZhUnranked.m_Kind, ESilentRankParseKind::UNRANKED);
+
+	const auto EnTimeOnly = ParseSilentRankMessage("Your time: 00:45.67", "Alpha", false);
+	EXPECT_EQ(EnTimeOnly.m_Kind, ESilentRankParseKind::SUMMARY_LINE);
+	EXPECT_EQ(EnTimeOnly.m_BestTimeMs, 45670);
+	const auto ZhTimeOnly = ParseSilentRankMessage("你的时间：00:45.67", "Alpha", false);
+	EXPECT_EQ(ZhTimeOnly.m_Kind, ESilentRankParseKind::SUMMARY_LINE);
+	EXPECT_EQ(ZhTimeOnly.m_BestTimeMs, 45670);
+
+	// 拒绝他人代查回包与未处于 ExpectRankLine 状态的排名行
+	EXPECT_EQ(ParseSilentRankMessage("Alpha - 01:40.12 - better than 92% - requested by Beta", "Alpha", false).m_Kind, ESilentRankParseKind::NONE);
+	EXPECT_EQ(ParseSilentRankMessage("Alpha - 01:40.12 - 超过 92% 的玩家 - 由 Beta 查询", "Alpha", false).m_Kind, ESilentRankParseKind::NONE);
+	EXPECT_EQ(ParseSilentRankMessage("Global rank 125 - CHN ranked 18", "Alpha", false).m_Kind, ESilentRankParseKind::NONE);
+}
+
+TEST(QmFinishSummaryRemote, NonFirstFinishRetainsPreviousRankAndPointsBaselines)
+{
+	auto Snapshot = Finish();
+	ResolveLocalRank(Snapshot, {{"Alpha", 100000, true}, {"Beta", 108000, true}, {"Gamma", 108000, true}}, 110000, true);
+	EXPECT_EQ(Snapshot.m_PreviousLocalRank, 3);
+	EXPECT_EQ(Snapshot.m_LocalRank.m_Value, 1);
+
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_BestTimeMs = 110000;
+	Before.m_Rank = 105;
+	Before.m_ChinaRank = 20;
+	Before.m_Points = 9992;
+
+	SRemoteData After = Before;
+	After.m_BestTimeMs = Snapshot.m_TimeMs;
+	After.m_Rank = 9;
+	After.m_ChinaRank = 3;
+	After.m_ChinaBestTimeMs = Snapshot.m_TimeMs;
+	After.m_Points = 10007;
+
+	ApplyRemote(Snapshot, Before, After, true);
+	EXPECT_FALSE(Snapshot.m_IsFirstFinish);
+	EXPECT_EQ(Snapshot.m_PreviousRank, 105);
+	EXPECT_EQ(Snapshot.m_PreviousChinaRank, 20);
+	EXPECT_EQ(Snapshot.m_PreviousPoints, 9992);
+	EXPECT_EQ(Snapshot.m_Rank.m_Value, 9);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 3);
+	EXPECT_EQ(Snapshot.m_Points.m_Value, 10007);
 }

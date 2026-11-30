@@ -1596,11 +1596,14 @@ Axiom website
 Axis
 == Eksen
 
+Back to server list
+== Sunucu listesine dön
+
 Backdrop blur
 == Arka plan bulanıklığı
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== Arka plan bulanıklığı algoritması: 0=Gauss, 1=Kawase, 2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== Arka plan bulanıklığı algoritması: 0=Gauss, 1=Kawase, 2=Dual Kawase, 3=Gürültü
 
 Backend to use (e.g. OpenGL or Vulkan)
 == Kullanılacak arka uç (örn. OpenGL veya Vulkan)
@@ -1991,6 +1994,9 @@ Build the status text shown above Tees
 
 Built-in
 == Dahili
+
+Built-in Shengyan LLM via QmClient service, no API key required.
+== QmClient hizmeti üzerinden yerleşik Shengyan LLM, API anahtarı gerekmez.
 
 Button browser
 == Düğme tarayıcısı
@@ -8151,6 +8157,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == Başka bir oyuncu etkin tee'nizi çekiçle çözdüğünde izleyici modundan çıkar. Donma süresinin dolması bunu tetiklemez.
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== Eski Tee'yi bırak ve yeni port ile geçici zaman aşımı kodlarıyla yeniden bağlan
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Yolu boş bırakırsan otomatik bulunur; yalnızca durum Steam bulunamadı dediğinde doldur.
 
@@ -8325,8 +8334,8 @@ LLM API
 LLM provider
 == LLM sağlayıcısı
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM Sağlayıcısı (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Özel)
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM Sağlayıcısı (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Özel, 4=Shengyan)
 
 LLM translation concurrency (0=auto)
 == LLM çeviri eşzamanlılık sayısı (0=otomatik)
@@ -9216,6 +9225,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == Daha güçlü sonuç ve dengeli GPU maliyeti sunan çok çözünürlüklü bulanıklık.
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== Mat cam dokusu için ince ekran alanı greni ekleyen çok çözünürlüklü buzlu bulanıklık.
+
 Multi-select move
 == Çoklu seçimi taşı
 
@@ -9798,6 +9810,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Henüz önbelleğe alınmış Rank 1 demosu yok. Rank 1 sayfasından arayıp indirebilirsin.
 
+No reason given
+== No reason given
+
 No recently used skins
 == Son kullanılan görünüm yok
 
@@ -9857,6 +9872,9 @@ No tee nearby
 
 No unfinished maps available
 == Mevcut bitmemiş harita yok
+
+Noise
+== Gürültü
 
 Noise reduction mode
 == Gürültü azaltma modu
@@ -11901,8 +11919,14 @@ Receiving
 Recent
 == Son
 
+Reclaim the last detached main or dummy Tee (default: main)
+== Son ayrılan ana veya kukla Tee'yi geri al (varsayılan: main)
+
 Recommended settings
 == Önerilen ayarlar
+
+Reconnect as new player
+== Yeni oyuncu olarak bağlan
 
 Reconnect in %d sec
 == %d sn sonra yeniden bağlan
@@ -12593,6 +12617,9 @@ Retrying…
 
 Return to respawn point
 == Yeniden doğma noktasına dön
+
+Return to server
+== Sunucuya dön
 
 Reverse chat gradient colors
 == Gradyan renklerini ters çevir (sohbet)
@@ -14718,8 +14745,35 @@ Shut down
 Shutdown server when empty
 == Sunucu boşken kapat
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== Tee zaman aşımı korumasını korurken geçerli sunucudan sessizce bağlantıyı kes
+Silent disconnect
+== Sessiz bağlantı kesme
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== Sessiz bağlantı kesildi (0.7 istemcileri zaman aşımı korumalı Tee'leri geri alamaz)
+
+Silent disconnect (disconnected before entering game)
+== Sessiz bağlantı kesildi (oyuna girmeden önce bağlantı kesildi)
+
+Silent disconnect (no timeout code configured)
+== Sessiz bağlantı kesildi (zaman aşımı kodu yapılandırılmamış)
+
+Silent disconnect (server does not advertise timeout protection)
+== Sessiz bağlantı kesildi (sunucu zaman aşımı korumasını desteklemiyor)
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== Sessiz bağlantı kesildi (zaman aşımı kodu henüz gönderilmedi; Tee korunmuyor olabilir)
+
+Silent disconnect (timeout protection active)
+== Sessiz bağlantı kesildi (zaman aşımı koruması etkin)
+
+Silently disconnect the dummy
+== Kuklanın bağlantısını sessizce kes
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== all|dummy|reconnect|detach kullanarak sessizce bağlantıyı kes (varsayılan: all)
+
+Silently reconnect using the same local port
+== Aynı yerel portu kullanarak sessizce yeniden bağlan
 
 Silky capsule
 == Yumuşak kapsül
