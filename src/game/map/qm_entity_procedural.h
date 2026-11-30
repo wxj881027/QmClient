@@ -164,15 +164,16 @@ inline unsigned QmEntityBatchBoundaryMask(unsigned Neighbors)
 
 inline int QmEntityArcSegments(float RadiusPixels)
 {
-	if(RadiusPixels <= 1.0f)
+	if(std::isnan(RadiusPixels) || RadiusPixels <= 0.0f)
 		return 1;
-	if(RadiusPixels <= 4.0f)
-		return 2;
-	if(RadiusPixels <= 16.0f)
-		return 4;
-	if(RadiusPixels <= 64.0f)
-		return 8;
-	return 16;
+	if(!std::isfinite(RadiusPixels))
+		return 16;
+	constexpr double MaxSagittaPixels = 0.12;
+	const double HalfStep = std::acos(std::clamp(1.0 - MaxSagittaPixels / RadiusPixels, -1.0, 1.0));
+	const double Segments = std::ceil((3.14159265358979323846 * 0.25) / HalfStep);
+	if(!std::isfinite(Segments) || Segments >= 16.0)
+		return 16;
+	return std::max(1, static_cast<int>(Segments));
 }
 
 // 纹理坐标不再逐顶点取模：四边形跨周期边界时，取模会让相邻顶点跳到 0 附近，
@@ -276,16 +277,24 @@ unsigned QmEntityConcaveEmptyQuadrant(int CornerX, int CornerY, F &&GetBlock)
 	return QM_ENTITY_CORNER_BOTTOM_LEFT;
 }
 
-struct SQmEntityCellTopology
+class SQmEntityCellTopology
 {
-	unsigned m_Bits;
+	unsigned m_Packed = 0;
 
-	unsigned Neighbors() const { return m_Bits & 15u; }
-	unsigned ConcaveCorners() const { return (m_Bits >> 4) & 15u; }
-	unsigned OwnedFillets() const { return (m_Bits >> 8) & 15u; }
-	unsigned MaterialSeams() const { return m_Bits >> 12; }
+public:
+	SQmEntityCellTopology(unsigned Packed = 0) :
+		m_Packed(Packed)
+	{
+	}
+
+	unsigned Packed() const { return m_Packed; }
+	unsigned Neighbors() const { return m_Packed & 15u; }
+	unsigned ConcaveCorners() const { return (m_Packed >> 4) & 15u; }
+	unsigned OwnedFillets() const { return (m_Packed >> 8) & 15u; }
+	unsigned MaterialSeams() const { return m_Packed >> 12; }
 	int SeamMaterial(int Corner) const { return (MaterialSeams() >> (4 * Corner)) & 15u; }
 	bool IsFillet(int Corner) const { return (OwnedFillets() & (1u << Corner)) != 0; }
+	void RemoveOwnedFilletsAndMaterialSeams() { m_Packed &= 0xffu; }
 	unsigned CellSeams() const
 	{
 		unsigned Seams = MaterialSeams();
@@ -314,24 +323,31 @@ SQmEntityCellTopology QmBuildEntityCellTopology(int X, int Y, F &&GetBlock)
 		if(Quadrant == (1u << Corner))
 			Fillets |= 1u << Corner;
 	}
-	return {Neighbors | (Concave << 4) | (Fillets << 8)};
+	return SQmEntityCellTopology(Neighbors | (Concave << 4) | (Fillets << 8));
 }
 
 template<typename F>
-void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Topology, F &&GetMaterial)
+void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Topology, F &&GetMaterial, bool ExtendMapBoundary = false)
 {
 	if(Width <= 0 || Height <= 0 || Topology.size() / static_cast<size_t>(Width) != static_cast<size_t>(Height) ||
 		Topology.size() % static_cast<size_t>(Width) != 0)
 		return;
 	std::fill(Topology.begin(), Topology.end(), 0u);
+	auto SampleMaterial = [&](int X, int Y) {
+		if(X >= 0 && X < Width && Y >= 0 && Y < Height)
+			return static_cast<int>(GetMaterial(X, Y));
+		if(!ExtendMapBoundary)
+			return 0;
+		return static_cast<int>(GetMaterial(std::clamp(X, 0, Width - 1), std::clamp(Y, 0, Height - 1)));
+	};
 	for(int Y = 0; Y <= Height; ++Y)
 	{
-		int TopLeft = 0;
-		int BottomLeft = 0;
+		int TopLeft = SampleMaterial(-1, Y - 1);
+		int BottomLeft = SampleMaterial(-1, Y);
 		for(int X = 0; X <= Width; ++X)
 		{
-			const int TopRight = X < Width && Y > 0 ? GetMaterial(X, Y - 1) : 0;
-			const int BottomRight = X < Width && Y < Height ? GetMaterial(X, Y) : 0;
+			const int TopRight = SampleMaterial(X, Y - 1);
+			const int BottomRight = SampleMaterial(X, Y);
 			const int aMaterials[] = {TopLeft, TopRight, BottomRight, BottomLeft};
 			TopLeft = TopRight;
 			BottomLeft = BottomRight;
@@ -375,6 +391,8 @@ void QmBuildEntitySurfaceTopology(int Width, int Height, std::span<unsigned> Top
 			for(int Quadrant = 0; Quadrant < 4; ++Quadrant)
 			{
 				if(aMaterials[Quadrant] == 0)
+					continue;
+				if(aCellX[Quadrant] < 0 || aCellX[Quadrant] >= Width || aCellY[Quadrant] < 0 || aCellY[Quadrant] >= Height)
 					continue;
 				const int Next = aMaterials[(Quadrant + 1) % 4];
 				const int Prev = aMaterials[(Quadrant + 3) % 4];

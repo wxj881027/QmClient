@@ -94,12 +94,15 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	static CScrollRegion s_QmEntityRenderStyleDropDownScrollRegion;
 	static CUi::SDropDownState s_QmEntityMotionLevelDropDownState;
 	static CScrollRegion s_QmEntityMotionLevelDropDownScrollRegion;
+	static CUi::SDropDownState s_QmEntityMapEdgeDropDownState;
+	static CScrollRegion s_QmEntityMapEdgeDropDownScrollRegion;
 	static int s_QmEntityWallAlphaInputId;
 	static int s_ClTextEntitiesSizeInputId;
 	static CButtonContainer s_QmEntityWallColorSolidId;
 	static CButtonContainer s_QmEntityWallColorNoHookId;
 	s_QmEntityRenderStyleDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityRenderStyleDropDownScrollRegion;
 	s_QmEntityMotionLevelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMotionLevelDropDownScrollRegion;
+	s_QmEntityMapEdgeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMapEdgeDropDownScrollRegion;
 
 	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
 	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
@@ -138,6 +141,20 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	RenderToggle(&g_Config.m_QmEntityEdgeFrost, "entity-edge-frost", Localize("Ice crystals on freeze edges"), &g_Config.m_QmEntityEdgeFrost);
 	RenderToggle(&g_Config.m_QmEntityEdgeHeat, "entity-edge-heat", Localize("Heat shimmer on unfreeze edges"), &g_Config.m_QmEntityEdgeHeat);
 	RenderToggle(&g_Config.m_QmEntityRoundedCorners, "entity-rounded-corners", Localize("Rounded outer corners"), &g_Config.m_QmEntityRoundedCorners);
+	CUIRect MapEdgeRow, MapEdgeLabelColumn, MapEdgeControlColumn;
+	if(Flow.Control("entity-map-edge", LineHeight, MapEdgeRow, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(MapEdgeRow, Metrics, &MapEdgeLabelColumn, &MapEdgeControlColumn);
+		Ui()->DoLabel(&MapEdgeLabelColumn, Localize("Map edge handling"), BodySize, TEXTALIGN_ML);
+		const char *apMapEdgeNames[] = {
+			Localize("Finite border"),
+			Localize("Infinite extension"),
+		};
+		const int MapEdge = std::clamp(g_Config.m_QmEntityMapEdgeExtend, 0, (int)std::size(apMapEdgeNames) - 1);
+		const int NewMapEdge = DoSettingsDropDown(&MapEdgeControlColumn, MapEdge, apMapEdgeNames, (int)std::size(apMapEdgeNames), s_QmEntityMapEdgeDropDownState, {}, &g_Config.m_QmEntityMapEdgeExtend, nullptr, &MapEdgeRow);
+		if(CanCommit && NewMapEdge != MapEdge)
+			g_Config.m_QmEntityMapEdgeExtend = NewMapEdge;
+	}
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
 	static CButtonContainer s_aEntityColorIds[9];
 	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
@@ -169,7 +186,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		if(Reveal)
 		{
 			static int s_OutlineWidthInputId;
-			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 6, "");
+			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 16, "");
 			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
 			static SettingsDependentRows s_OutlineColorRows;
 			const auto ColorReveal = s_OutlineColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomOutlineColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
@@ -211,7 +228,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 				if(Custom)
 					Finish = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityFinishColor)).WithAlpha(Finish.a);
 				const ColorRGBA Base = Enamel ? QmEntityEnamelMosaicBase(false, Custom, Finish) : Finish;
-				const int Cells = Enamel ? 8 : 4;
+				const int Cells = Enamel ? 2 : 4;
 				const float Step = Cell / Cells;
 				Graphics()->TextureClear();
 				Graphics()->QuadsBegin();

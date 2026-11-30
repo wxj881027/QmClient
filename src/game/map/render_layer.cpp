@@ -2123,7 +2123,7 @@ static void QmEntityDrawCellOutline(IGraphics *pGraphics, float X, float Y, bool
 static void QmEntityDrawMosaic(IGraphics *pGraphics, float X, float Y, unsigned char Flags, ColorRGBA Color, bool Start)
 {
 	const bool Enamel = g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL;
-	const int Cells = Start || Enamel ? 8 : 4;
+	const int Cells = Enamel ? 2 : (Start ? 8 : 4);
 	const float Size = 32.0f / Cells;
 	const bool Horizontal = Start && (Flags & TILEFLAG_ROTATE) != 0;
 	const float BaseAlpha = Color.a;
@@ -2227,7 +2227,7 @@ static bool QmEntityIsSpawnTile(int Index)
 
 static bool QmEntityIsProceduralMarker(int Index)
 {
-	return QmEntityIsSpawnTile(Index) || Index == TILE_SOLO_ENABLE || Index == TILE_SOLO_DISABLE;
+	return QmEntityIsSpawnTile(Index);
 }
 
 static bool FilterBaseEntityAlphaTileNoWalls(unsigned char Index, void *pUser)
@@ -2398,7 +2398,7 @@ void CRenderLayerEntityBase::BuildProceduralGrid()
 				const int Neighbor = GetType(NeighborX, NeighborY);
 				return Wall ? QmEntityGridIsWallBlock(Neighbor) : QmEntityGridIsBlock(Neighbor);
 			});
-			Cell |= Topology.m_Bits << QM_ENTITY_TOPOLOGY_SHIFT;
+			Cell |= Topology.Packed() << QM_ENTITY_TOPOLOGY_SHIFT;
 		}
 	}
 	m_ProceduralGridSize = {m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height};
@@ -2441,7 +2441,9 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology()
 		Visibility |= (1u << QM_ENTITY_GRID_WALL_SOLID) | (1u << QM_ENTITY_GRID_WALL_NOHOOK);
 	const bool TeleVisible = m_ProceduralSurfaceTeleData >= 0 && g_Config.m_QmEntityOverlayTeleAlpha > 0;
 	const bool CheckpointVisible = m_ProceduralSurfaceTeleData >= 0 && g_Config.m_QmEntityOverlayTeleCheckpointAlpha > 0;
-	Visibility |= (static_cast<unsigned>(TeleVisible) << 16) | (static_cast<unsigned>(CheckpointVisible) << 17);
+	const bool ExtendMapBoundary = g_Config.m_QmEntityMapEdgeExtend != 0;
+	Visibility |= (static_cast<unsigned>(TeleVisible) << 16) | (static_cast<unsigned>(CheckpointVisible) << 17) |
+		      (static_cast<unsigned>(ExtendMapBoundary) << 18);
 	if(Visibility == m_ProceduralSurfaceVisibility)
 		return;
 	m_ProceduralSurfaceVisibility = Visibility;
@@ -2495,7 +2497,7 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology()
 			if(Shared.m_Visibility != Visibility || Shared.m_vCells.size() != m_vProceduralGrid.size())
 			{
 				Shared.m_vCells.resize(m_vProceduralGrid.size());
-				QmBuildEntitySurfaceTopology(Width, Height, Shared.m_vCells, GetMaterial);
+				QmBuildEntitySurfaceTopology(Width, Height, Shared.m_vCells, GetMaterial, ExtendMapBoundary);
 				Shared.m_Visibility = Visibility;
 			}
 			SurfaceTopology = Shared.m_vCells;
@@ -2506,7 +2508,7 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology()
 		}
 	}
 	if(SurfaceTopology.data() == m_vProceduralSurfaceTopology.data())
-		QmBuildEntitySurfaceTopology(Width, Height, m_vProceduralSurfaceTopology, GetMaterial);
+		QmBuildEntitySurfaceTopology(Width, Height, m_vProceduralSurfaceTopology, GetMaterial, ExtendMapBoundary);
 	bool CacheEdges = true;
 	for(int Y = 0; Y < Height; ++Y)
 	{
@@ -2517,8 +2519,8 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology()
 			{
 				auto Topology = SQmEntityCellTopology{SurfaceTopology[Index]};
 				if((Topology.OwnedFillets() || Topology.MaterialSeams()) && GetMaterial(X, Y) != QmEntityGridType(m_vProceduralGrid[Index]))
-					Topology.m_Bits &= 0xffu;
-				m_vProceduralSurfaceTopology[Index] = Topology.m_Bits;
+					Topology.RemoveOwnedFilletsAndMaterialSeams();
+				m_vProceduralSurfaceTopology[Index] = Topology.Packed();
 				if(CacheEdges)
 				{
 					try
@@ -2611,7 +2613,7 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 
 	const int Width = m_ProceduralGridSize.x;
 	UpdateProceduralSurfaceTopology();
-	const int ArcSegments = QmEntityArcSegments(8.0f * QmEntityPixelsPerWorldUnit(Graphics()));
+	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	constexpr bool UseMaterialTexture = false;
 	auto GetCategory = [&](int X, int Y) {
@@ -2804,7 +2806,7 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 	const int Width = m_ProceduralGridSize.x;
 	const int Height = m_ProceduralGridSize.y;
 	UpdateProceduralSurfaceTopology();
-	const int ArcSegments = QmEntityArcSegments(8.0f * QmEntityPixelsPerWorldUnit(Graphics()));
+	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	auto Surface = [&](size_t Index) {
 		return SQmEntityCellTopology{m_vProceduralSurfaceTopology[Index]};
@@ -3006,26 +3008,6 @@ void CRenderLayerEntityBase::RenderProceduralMarkers(const CRenderLayerParams &P
 		const int Index = m_pTiles[(size_t)Marker->y * Width + Marker->x].m_Index;
 		const float Left = Marker->x * 32.0f;
 		const float Top = Marker->y * 32.0f;
-		if(!QmEntityIsSpawnTile(Index))
-		{
-			const bool Enter = Index == TILE_SOLO_ENABLE;
-			const auto Color = ColorRGBA(Enter ? 0xB0D0F0 : 0xF0B0C0, false).WithAlpha(Alpha);
-			const vec2 Center(Left + 16.0f, Top + 16.0f);
-			constexpr float Radius = 12.0f;
-			constexpr float InnerRadius = Radius - 2.25f;
-			for(int Quarter = 0; Quarter < 4; ++Quarter)
-			{
-				for(int Segment = 0; Segment < ArcSegments; ++Segment)
-				{
-					const vec2 Start = QmEntityArcPoint(Quarter, Segment, ArcSegments);
-					const vec2 End = QmEntityArcPoint(Quarter, Segment + 1, ArcSegments);
-					QmEntityDrawQuad(Graphics(), {Center + Start * Radius, Center + End * Radius, Center + End * InnerRadius, Center + Start * InnerRadius}, Color, {});
-				}
-			}
-			Graphics()->SetColor(Color);
-			Graphics()->DrawRectExt(Left + 14.0f, Top + 10.5f, 4.0f, 11.0f, 2.0f, IGraphics::CORNER_ALL);
-			continue;
-		}
 		const ColorRGBA Color = aColors[Index - ENTITY_OFFSET - ENTITY_SPAWN].WithAlpha(Alpha);
 		if(Enamel)
 		{
@@ -3066,7 +3048,7 @@ void CRenderLayerEntityBase::RenderProceduralWallFills(const CRenderLayerParams 
 		return;
 
 	const int Width = m_ProceduralGridSize.x;
-	const int ArcSegments = QmEntityArcSegments(8.0f * QmEntityPixelsPerWorldUnit(Graphics()));
+	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 
 	const float Alpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityWallAlpha);
@@ -3183,7 +3165,7 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 	if(StartX >= EndX || StartY >= EndY)
 		return;
 	const float PixelScale = QmEntityPixelsPerWorldUnit(Graphics());
-	const int ArcSegments = QmEntityArcSegments(8.0f * PixelScale);
+	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * PixelScale);
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	const bool Glow = g_Config.m_QmEntityEdgeGlow && PixelScale >= 0.5f;
 	const SQmEntityOutlineStyle aWallOutlines[] = {QmEntityWallOutlineStyle(Params, 0), QmEntityWallOutlineStyle(Params, 1)};
@@ -3826,7 +3808,7 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 						const CTeleTile &Neighbor = m_pTeleTiles[static_cast<size_t>(NeighborY) * Width + NeighborX];
 						return Neighbor.m_Type == Tile.m_Type && (!IsTeleTileNumberUsedAny(Tile.m_Type) || Neighbor.m_Number == Tile.m_Number);
 					};
-					m_vProceduralTeleTopology[Index] = QmBuildEntityCellTopology(X, Y, Matches).m_Bits;
+					m_vProceduralTeleTopology[Index] = QmBuildEntityCellTopology(X, Y, Matches).Packed();
 				}
 			}
 		}
@@ -4053,7 +4035,7 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 	const ColorRGBA PreviousOutlineColor = DrawLabels ? pTextRender->GetTextOutlineColor() : ColorRGBA();
 	Graphics()->TextureClear();
 	Graphics()->BlendNormal();
-	const int ArcSegments = QmEntityArcSegments(8.0f * QmEntityPixelsPerWorldUnit(Graphics()));
+	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	const bool UseSdfExit = Sdf && PixelSize <= 2.0f;
 	std::array<const CTile *, 2> apSurfacePeers{};

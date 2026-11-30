@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <vector>
 
 namespace
@@ -340,6 +341,24 @@ TEST(QmEntityProcedural, SevenSegmentDigitsCoverEverySegment)
 	for(int Digit = 0; Digit <= 9; ++Digit)
 		EXPECT_NE(QmEntitySevenSegmentMask(Digit), 0u);
 }
+
+TEST(QmEntityProcedural, ArcSegmentsScaleWithPixelRadiusAndRejectInvalidInputs)
+{
+	EXPECT_EQ(QmEntityArcSegments(std::numeric_limits<float>::quiet_NaN()), 1);
+	EXPECT_EQ(QmEntityArcSegments(-1.0f), 1);
+	EXPECT_EQ(QmEntityArcSegments(0.0f), 1);
+	EXPECT_EQ(QmEntityArcSegments(std::numeric_limits<float>::infinity()), 16);
+
+	int Previous = 0;
+	for(const float Radius : {0.25f, 1.0f, 4.0f, 16.0f, 64.0f, 1000000.0f})
+	{
+		const int Segments = QmEntityArcSegments(Radius);
+		EXPECT_GE(Segments, Previous);
+		EXPECT_GE(Segments, 1);
+		EXPECT_LE(Segments, 16);
+		Previous = Segments;
+	}
+}
 TEST(QmEntityOverlayBuildPlan, RoundedMaterialSeamPreservesTheSharedOutsideContour)
 {
 	const int Freeze = CQmEntityOverlayBuildPlan::FREEZE + 1;
@@ -517,4 +536,25 @@ TEST(QmEntityOverlayBuildPlan, DiagonalContactLeavesBothOutsideCornersRound)
 		for(const unsigned Bits : aTopology)
 			EXPECT_EQ(Bits, 0u);
 	}
+}
+
+TEST(QmEntityOverlayBuildPlan, MapEdgeModeControlsOutermostSurfaceContour)
+{
+	std::array<unsigned, 1> aFiniteTopology;
+	std::array<unsigned, 1> aExtendedTopology;
+	const auto Sample = [=](int X, int Y) {
+		EXPECT_EQ(X, 0);
+		EXPECT_EQ(Y, 0);
+		return QM_ENTITY_GRID_WALL_SOLID;
+	};
+
+	QmBuildEntitySurfaceTopology(1, 1, aFiniteTopology, Sample, false);
+	QmBuildEntitySurfaceTopology(1, 1, aExtendedTopology, Sample, true);
+
+	const SQmEntityCellTopology Finite{aFiniteTopology[0]};
+	const SQmEntityCellTopology Extended{aExtendedTopology[0]};
+	EXPECT_EQ(Finite.Neighbors(), 0u);
+	EXPECT_EQ(Extended.Neighbors(), QM_ENTITY_INTERIOR_NEIGHBORS);
+	EXPECT_EQ(Extended.OwnedFillets(), 0u);
+	EXPECT_EQ(Extended.MaterialSeams(), 0u);
 }

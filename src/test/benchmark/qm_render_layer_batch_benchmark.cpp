@@ -210,6 +210,7 @@ BENCHMARK(BM_ProceduralWallVisibleRuns)->ArgName("cached")->Arg(0)->Arg(1)->Unit
 static void BM_ProceduralSurfaceTopologyBuild(benchmark::State &State)
 {
 	const int Width = static_cast<int>(State.range(0));
+	const bool ExtendMapBoundary = State.range(1) != 0;
 	const auto NumCells = static_cast<size_t>(Width) * Width;
 	std::vector<int> vMaterials(NumCells);
 	std::vector<unsigned> vTopology(NumCells);
@@ -223,10 +224,10 @@ static void BM_ProceduralSurfaceTopologyBuild(benchmark::State &State)
 
 	for(auto _ : State)
 	{
-		QmBuildEntitySurfaceTopology(Width, Width, vTopology, [&](int X, int Y) { return vMaterials[static_cast<size_t>(Y) * Width + X]; });
+		QmBuildEntitySurfaceTopology(Width, Width, vTopology, [&](int X, int Y) { return vMaterials[static_cast<size_t>(Y) * Width + X]; }, ExtendMapBoundary);
 		benchmark::DoNotOptimize(vTopology.data());
 		benchmark::ClobberMemory();
 	}
 	State.SetItemsProcessed(State.iterations() * NumCells);
 }
-BENCHMARK(BM_ProceduralSurfaceTopologyBuild)->Arg(128)->Arg(512)->Unit(benchmark::kMicrosecond);
+BENCHMARK(BM_ProceduralSurfaceTopologyBuild)->Args({128, 0})->Args({128, 1})->Args({512, 0})->Args({512, 1})->Unit(benchmark::kMicrosecond);
