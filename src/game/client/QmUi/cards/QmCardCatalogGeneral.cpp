@@ -263,6 +263,9 @@ namespace qm_card_catalog
 					const char *apActions[] = {Localize("Check for updates")};
 					const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_UpdateStatusWidths, StatusRow, apActions, 1, GeneralMetrics, ESettingsActionGroupWidth::CONTENT);
 					UpdateButtonRect = Actions.m_aButtons[0];
+					// 动作组默认从行首排（FILL 用），这里只有一个按钮，必须自己贴右，
+					// 否则会和左侧状态文字叠在同一段像素上。
+					UpdateButtonRect.x = StatusRow.x + std::max(0.0f, StatusRow.w - UpdateButtonRect.w);
 					StatusLabel = StatusRow;
 					StatusLabel.w = std::max(0.0f, StatusRow.w - UpdateButtonRect.w - GeneralMetrics.m_LineSpacing);
 					SLabelProperties Props;

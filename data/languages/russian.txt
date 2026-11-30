@@ -10398,6 +10398,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Открыть папку для добавления пользовательских тем
 
+Open the drafts folder
+== Открыть папку черновиков
+
 Open the folder containing demo files
 == Открыть папку с файлами демо
 
@@ -10409,6 +10412,9 @@ Open the guide
 
 Open the local console appearance settings
 == Открыть настройки внешнего вида локальной консоли
+
+Open the release page in a browser
+== Открыть страницу выпуска в браузере
 
 Open the saves file
 == Открыть файл сохранений
@@ -11694,6 +11700,9 @@ Publish
 Publish failed
 == Не удалось опубликовать
 
+Publish this draft to the news feed
+== Опубликовать черновик в новостях
+
 Published
 == Опубликовано
 
@@ -12248,6 +12257,9 @@ Reload the announcements
 
 Reload the censorlist
 == Перезагрузить список цензуры
+
+Reload the draft from news.md
+== Перезагрузить черновик из news.md
 
 Reload the map
 == Перезагрузить карту

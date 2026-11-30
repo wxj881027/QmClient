@@ -3560,10 +3560,12 @@ Open the directory that contains the configuration and user files
 Open the directory to add custom assets
 Open the directory to add custom skins
 Open the directory to add custom themes
+Open the drafts folder
 Open the folder containing demo files
 Open the folder containing screenshots
 Open the guide
 Open the local console appearance settings
+Open the release page in a browser
 Open the saves file
 Open the selected folder
 Open the selected screenshot
@@ -3998,6 +4000,7 @@ Public words: %d
 Publicly messages everyone your current time in this current running race
 Publish
 Publish failed
+Publish this draft to the news feed
 Published
 Publishing…
 Pulse
@@ -4184,6 +4187,7 @@ Reload
 Reload map when empty (1 = once, 2 = each time)
 Reload the announcements
 Reload the censorlist
+Reload the draft from news.md
 Reload the map
 Reload the map while preserving the state of tees and teams
 Reload the maplist

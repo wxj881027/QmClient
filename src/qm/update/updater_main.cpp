@@ -4,12 +4,18 @@
 
 #include <engine/shared/qm_update.h>
 
+// 全局编译选项带 NOGDI（游戏客户端不需要 GDI），而 wingdi.h 的内容整体被
+// #ifndef NOGDI 包住；更新器的向导样式窗口要自己画，只能在本文件把这层关掉。
+#ifdef NOGDI
+#undef NOGDI
+#endif
 #include <windows.h>
 
 #include <commctrl.h>
 #include <qm/update/updater_arguments.h>
 #include <qm/update/updater_session.h>
 #include <shellapi.h>
+#include <wingdi.h>
 #include <winver.h>
 
 #include <atomic>
@@ -35,15 +41,33 @@ namespace
 
 	using THandle = std::unique_ptr<void, decltype(&CloseHandle)>;
 
-	HWND g_hStatus = nullptr;
+	HWND g_hWindow = nullptr;
 	HWND g_hProgress = nullptr;
+	HWND g_hCancel = nullptr;
 	bool g_WaitingForParent = false;
 	bool g_ParentWaitCancelled = false;
 
+	// 更新器窗口按 Inno Setup 向导的版面画：600×400 的白页、顶部标题 + 分隔线、
+	// 正文状态、底部按钮条。两条更新路线因此看到的是同一套界面语言。
+	constexpr int WIZARD_WIDTH = 600;
+	constexpr int WIZARD_HEIGHT = 400;
+	HFONT g_hTitleFont = nullptr;
+	HFONT g_hBodyFont = nullptr;
+	std::wstring g_StatusText;
+	bool g_IndeterminateProgress = false;
+	RECT g_HeaderRect{};
+	RECT g_BodyRect{};
+	RECT g_ProgressRect{};
+	int g_FooterTop = 0;
+	int g_Padding = 20;
+	int g_Dpi = 96;
+
+	int Scaled(int Value) { return MulDiv(Value, g_Dpi, 96); }
+
 	void SetStatus(const wchar_t *pText, bool Indeterminate)
 	{
-		if(g_hStatus)
-			SetWindowTextW(g_hStatus, pText);
+		g_StatusText = pText != nullptr ? pText : L"";
+		g_IndeterminateProgress = Indeterminate;
 		if(g_hProgress)
 		{
 			LONG_PTR Style = GetWindowLongPtrW(g_hProgress, GWL_STYLE);
@@ -53,9 +77,15 @@ namespace
 				Style &= ~PBS_MARQUEE;
 			SetWindowLongPtrW(g_hProgress, GWL_STYLE, Style);
 			SendMessageW(g_hProgress, PBM_SETMARQUEE, Indeterminate ? TRUE : FALSE, 35);
-			if(!Indeterminate)
-				SendMessageW(g_hProgress, PBM_SETPOS, 100, 0);
+			ShowWindow(g_hProgress, SW_SHOW);
 		}
+		InvalidateRect(g_hWindow, nullptr, TRUE);
+	}
+
+	void SetCancelEnabled(bool Enabled)
+	{
+		if(g_hCancel)
+			EnableWindow(g_hCancel, Enabled ? TRUE : FALSE);
 	}
 
 	bool PumpMessages()
@@ -141,6 +171,21 @@ namespace
 		return Result;
 	}
 
+	// 更新器运行时客户端已经退出；无论成功、失败还是用户取消，都要把用户送回客户端，
+	// 而不是留在桌面上自己找快捷方式。失败时客户端内的更新面板会显示「重试」。
+	bool LaunchClient(const std::wstring &InstallPath)
+	{
+		const std::wstring ClientPath = std::filesystem::path(InstallPath) / L"DDNet.exe";
+		SHELLEXECUTEINFOW Info{};
+		Info.cbSize = sizeof(Info);
+		Info.fMask = SEE_MASK_FLAG_NO_UI;
+		Info.lpVerb = L"open";
+		Info.lpFile = ClientPath.c_str();
+		Info.lpDirectory = InstallPath.c_str();
+		Info.nShow = SW_SHOWNORMAL;
+		return ShellExecuteExW(&Info) != FALSE;
+	}
+
 	bool RelaunchElevated(const QmUpdate::SArguments &Arguments, const std::wstring &ExecutablePath)
 	{
 		std::wstring Parameters = L"--parent-pid 0";
@@ -174,20 +219,74 @@ namespace
 
 	LRESULT CALLBACK WindowProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lParam)
 	{
-		if(Message == WM_CLOSE)
+		switch(Message)
 		{
+		case WM_CLOSE:
+			// 只有「等客户端退出」这一段可以取消；开始写文件后关窗会留下半个安装目录。
 			if(g_WaitingForParent)
+			{
 				g_ParentWaitCancelled = true;
+				return 0;
+			}
+			return 0;
+		case WM_COMMAND:
+			if(LOWORD(wParam) == 1 && HIWORD(wParam) == BN_CLICKED)
+			{
+				if(g_WaitingForParent)
+				{
+					g_ParentWaitCancelled = true;
+					return 0;
+				}
+			}
+			return 0;
+		case WM_ERASEBKGND:
+			return 1;
+		case WM_PAINT:
+		{
+			PAINTSTRUCT Paint;
+			HDC Dc = BeginPaint(hWnd, &Paint);
+			RECT Client;
+			GetClientRect(hWnd, &Client);
+			// Inno 向导是白页 + 细灰分隔线；先用纯白铺底，再画标题和正文。
+			FillRect(Dc, &Client, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+			SetBkMode(Dc, TRANSPARENT);
+			SetTextColor(Dc, RGB(0, 0, 0));
+			HFONT Previous = static_cast<HFONT>(SelectObject(Dc, g_hTitleFont));
+			RECT Title = g_HeaderRect;
+			DrawTextW(Dc, WindowTitle(), -1, &Title, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
+			SelectObject(Dc, g_hBodyFont);
+			RECT Body = g_BodyRect;
+			DrawTextW(Dc, g_StatusText.c_str(), -1, &Body, DT_LEFT | DT_TOP | DT_WORDBREAK);
+			SelectObject(Dc, Previous);
+			HPEN Divider = CreatePen(PS_SOLID, 1, RGB(200, 200, 200));
+			HPEN PreviousPen = static_cast<HPEN>(SelectObject(Dc, Divider));
+			const int HeaderLine = g_HeaderRect.bottom + Scaled(10);
+			const int FooterLine = g_FooterTop - Scaled(8);
+			MoveToEx(Dc, g_Padding, HeaderLine, nullptr);
+			LineTo(Dc, Client.right - g_Padding, HeaderLine);
+			MoveToEx(Dc, 0, FooterLine, nullptr);
+			LineTo(Dc, Client.right, FooterLine);
+			SelectObject(Dc, PreviousPen);
+			DeleteObject(Divider);
+			EndPaint(hWnd, &Paint);
 			return 0;
 		}
-		if(Message == WM_DESTROY)
-		{
-			g_hStatus = nullptr;
+		case WM_DESTROY:
+			g_hWindow = nullptr;
 			g_hProgress = nullptr;
+			g_hCancel = nullptr;
 			PostQuitMessage(0);
 			return 0;
 		}
 		return DefWindowProcW(hWnd, Message, wParam, lParam);
+	}
+
+	void LoadWizardFonts()
+	{
+		if(g_hTitleFont != nullptr)
+			return;
+		g_hTitleFont = CreateFontW(-Scaled(16), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		g_hBodyFont = CreateFontW(-Scaled(10), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 	}
 
 	HWND CreateStatusWindow(HINSTANCE Instance)
@@ -197,17 +296,44 @@ namespace
 		Class.lpfnWndProc = WindowProc;
 		Class.lpszClassName = WINDOW_CLASS;
 		Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+		Class.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
 		if(!RegisterClassW(&Class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
 			return nullptr;
+
+		// 与 Inno 向导同一套外框尺寸；按系统 DPI 等比放大，避免高分屏上一半大一半小。
+		const HDC ScreenDc = GetDC(nullptr);
+		g_Dpi = ScreenDc != nullptr ? GetDeviceCaps(ScreenDc, LOGPIXELSX) : 96;
+		if(ScreenDc != nullptr)
+			ReleaseDC(nullptr, ScreenDc);
+		LoadWizardFonts();
+		g_Padding = Scaled(20);
+
+		RECT Frame{0, 0, Scaled(WIZARD_WIDTH), Scaled(WIZARD_HEIGHT)};
+		AdjustWindowRectEx(&Frame, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
 		HWND Window = CreateWindowExW(WS_EX_DLGMODALFRAME, WINDOW_CLASS, WindowTitle(), WS_CAPTION | WS_SYSMENU,
-			CW_USEDEFAULT, CW_USEDEFAULT, 460, 150, nullptr, nullptr, Instance, nullptr);
+			CW_USEDEFAULT, CW_USEDEFAULT, Frame.right - Frame.left, Frame.bottom - Frame.top, nullptr, nullptr, Instance, nullptr);
 		if(!Window)
 			return nullptr;
-		g_hStatus = CreateWindowW(L"STATIC", Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"), WS_CHILD | WS_VISIBLE,
-			20, 20, 410, 24, Window, nullptr, Instance, nullptr);
+		g_hWindow = Window;
+
+		RECT Client;
+		GetClientRect(Window, &Client);
+		const int ContentWidth = Client.right - 2 * g_Padding;
+		g_HeaderRect = {g_Padding, g_Padding, g_Padding + ContentWidth, g_Padding + Scaled(28)};
+		g_BodyRect = {g_Padding, g_HeaderRect.bottom + Scaled(24), g_Padding + ContentWidth, g_HeaderRect.bottom + Scaled(24) + Scaled(48)};
+		g_FooterTop = Client.bottom - Scaled(52);
+		g_ProgressRect = {g_Padding, g_BodyRect.bottom + Scaled(8), g_Padding + ContentWidth, g_BodyRect.bottom + Scaled(8) + Scaled(16)};
+
+		const int ButtonWidth = Scaled(84), ButtonHeight = Scaled(26);
+		g_hCancel = CreateWindowW(L"BUTTON", Tr(L"取消", L"Cancel"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+			Client.right - g_Padding - ButtonWidth, g_FooterTop, ButtonWidth, ButtonHeight, Window, reinterpret_cast<HMENU>(1), Instance, nullptr);
+		if(g_hCancel)
+			SendMessageW(g_hCancel, WM_SETFONT, reinterpret_cast<WPARAM>(g_hBodyFont), TRUE);
 		g_hProgress = CreateWindowW(PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE | PBS_MARQUEE,
-			20, 60, 410, 22, Window, nullptr, Instance, nullptr);
+			g_ProgressRect.left, g_ProgressRect.top, g_ProgressRect.right - g_ProgressRect.left, g_ProgressRect.bottom - g_ProgressRect.top,
+			Window, nullptr, Instance, nullptr);
 		SendMessageW(g_hProgress, PBM_SETMARQUEE, TRUE, 35);
+		SetStatus(Tr(L"正在等待客户端退出…", L"Waiting for the client to exit…"), true);
 		ShowWindow(Window, SW_SHOWNORMAL);
 		UpdateWindow(Window);
 		return Window;
@@ -385,10 +511,12 @@ try
 	}
 	CTemporaryFiles TemporaryFiles(Arguments, ExecutablePath);
 	g_WaitingForParent = Arguments.m_ParentPid != 0;
-	const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> WindowOwner(CreateStatusWindow(Instance), DestroyWindow);
+	// Setup 路线不显示自己的窗口：验证完直接把界面交给 Inno 向导，
+	// 用户全程只看到一套安装界面。7z 路线没有安装器，才由这个窗口代班。
+	const bool ShowOwnWindow = !Arguments.m_Setup;
+	const std::unique_ptr<std::remove_pointer_t<HWND>, void (*)(HWND)> WindowOwner(
+		ShowOwnWindow ? CreateStatusWindow(Instance) : nullptr, [](HWND hWnd) { if(hWnd) DestroyWindow(hWnd); });
 	const HWND Window = WindowOwner.get();
-	if(!Window)
-		return 3;
 	const EParentWaitResult ParentResult = WaitForParent(Arguments.m_ParentPid);
 	g_WaitingForParent = false;
 	if(ParentResult != EParentWaitResult::EXITED)
@@ -401,6 +529,7 @@ try
 							  Tr(L"等待客户端退出超时，更新已取消。", L"Timed out waiting for the client to exit. The update was cancelled.") :
 							  Tr(L"无法确认客户端已退出，更新已取消。", L"Could not confirm the client has exited. The update was cancelled.");
 			MessageBoxW(Window, pMessage, WindowTitle(), MB_OK | MB_ICONERROR);
+			LaunchClient(Arguments.m_Install);
 		}
 		return 1;
 	}
@@ -418,6 +547,7 @@ try
 	{
 		SetStatus(Tr(L"更新路径无效。", L"Invalid update path."), false);
 		MessageBoxW(Window, Tr(L"更新路径不是有效的 UTF-8。", L"The update path is not valid UTF-8."), WindowTitle(), MB_OK | MB_ICONERROR);
+		LaunchClient(Arguments.m_Install);
 		return 1;
 	}
 	QmUpdate::CInstallLock InstallLock(Arguments.m_Install);
@@ -426,6 +556,7 @@ try
 	{
 		SetStatus(Tr(L"暂时无法开始更新。", L"Unable to start the update right now."), false);
 		MessageBoxW(Window, InstallLock.Result() == ELockResult::BUSY ? Tr(L"已有更新任务正在处理此安装目录。", L"Another update is already working on this install directory.") : Tr(L"无法锁定安装目录，更新已取消。", L"Could not lock the install directory. The update was cancelled."), WindowTitle(), MB_OK | MB_ICONERROR);
+		LaunchClient(Arguments.m_Install);
 		return 1;
 	}
 	if(!ReadInstalledVersion(Arguments.m_Install, CurrentVersion))
@@ -433,12 +564,15 @@ try
 		SetStatus(Tr(L"无法验证已安装的客户端。", L"Could not verify the installed client."), false);
 		MessageBoxW(Window, Tr(L"安装目录中没有可验证的 QmClient 客户端，更新已取消。", L"No verifiable QmClient client was found in the install directory. The update was cancelled."), WindowTitle(), MB_OK | MB_ICONERROR);
 		TemporaryFiles.Cleanup();
+		LaunchClient(Arguments.m_Install);
 		return 1;
 	}
 	THandle SetupPackage = Arguments.m_Setup ? OpenSetupPackage(Arguments.m_Package, aError, sizeof(aError)) : THandle(nullptr, CloseHandle);
 	bool Success = false;
 	if(!Arguments.m_Setup || SetupPackage)
 	{
+		// 开始写文件后取消已经不安全：关掉按钮，避免用户以为能中途停下。
+		SetCancelEnabled(false);
 		std::atomic<bool> Finished = false;
 		std::thread Worker([&] {
 			if(Arguments.m_Setup)
@@ -490,34 +624,32 @@ try
 			TemporaryFiles.Release();
 		if(Result == QmUpdate::ESetupResult::CANCELLED)
 		{
-			// 用户自己关掉了安装向导：保持原版本，给说明而不是错误。
+			// 用户自己关掉了安装向导：保持原版本，给说明而不是错误，并把他送回客户端。
 			MessageBoxW(Window, Tr(L"更新已取消，当前版本保持不变。可以稍后在客户端内重新更新。", L"The update was cancelled and your current version is unchanged. You can update again from the client later."), WindowTitle(), MB_OK | MB_ICONINFORMATION);
+			LaunchClient(Arguments.m_Install);
 			return 1;
 		}
 		if(Result != QmUpdate::ESetupResult::SUCCEEDED)
+		{
 			ShowUpdateError(Window, aError, Tr(L"安装程序未能完成更新。", L"The installer did not finish the update."));
+			// 失败时客户端已经不在了：把它拉回来，更新面板里有「重试」。
+			LaunchClient(Arguments.m_Install);
+		}
 		return Result == QmUpdate::ESetupResult::SUCCEEDED ? 0 : 1;
 	}
 	if(Success)
 	{
 		// 7z 覆盖不需要安装器界面，装完直接把客户端拉起来，别把用户丢在桌面上。
 		SetStatus(Tr(L"更新完成，正在重新启动客户端…", L"Update complete. Restarting the client…"), false);
-		const std::wstring ClientPath = std::filesystem::path(Arguments.m_Install) / L"DDNet.exe";
-		SHELLEXECUTEINFOW Info{};
-		Info.cbSize = sizeof(Info);
-		Info.fMask = SEE_MASK_FLAG_NO_UI;
-		Info.lpVerb = L"open";
-		Info.lpFile = ClientPath.c_str();
-		Info.lpDirectory = Arguments.m_Install.c_str();
-		Info.nShow = SW_SHOWNORMAL;
 		// 重启失败不影响更新结果：文件已经就位，用户可以自己再开。
-		ShellExecuteExW(&Info);
+		LaunchClient(Arguments.m_Install);
 		Sleep(300);
 	}
 	else
 	{
 		SetStatus(Tr(L"更新失败。", L"The update failed."), false);
 		ShowUpdateError(Window, aError, Tr(L"更新失败。", L"The update failed."));
+		LaunchClient(Arguments.m_Install);
 	}
 	TemporaryFiles.Cleanup();
 	return Success ? 0 : 1;

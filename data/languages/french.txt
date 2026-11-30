@@ -10398,6 +10398,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Ouvrir le répertoire pour ajouter des thèmes personnalisés
 
+Open the drafts folder
+== Ouvrir le dossier des brouillons
+
 Open the folder containing demo files
 == Ouvrir le dossier contenant les fichiers de démo
 
@@ -10409,6 +10412,9 @@ Open the guide
 
 Open the local console appearance settings
 == Ouvrir les réglages d'apparence de la console locale
+
+Open the release page in a browser
+== Ouvrir la page de version dans le navigateur
 
 Open the saves file
 == Ouvrir le fichier de sauvegardes
@@ -11694,6 +11700,9 @@ Publish
 Publish failed
 == Échec de la publication
 
+Publish this draft to the news feed
+== Publier ce brouillon dans les actualités
+
 Published
 == Publié
 
@@ -12248,6 +12257,9 @@ Reload the announcements
 
 Reload the censorlist
 == Recharger la liste de censure
+
+Reload the draft from news.md
+== Recharger le brouillon depuis news.md
 
 Reload the map
 == Recharger la carte

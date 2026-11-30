@@ -10398,6 +10398,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Abrir o diretório para adicionar temas personalizados
 
+Open the drafts folder
+== Abrir a pasta de rascunhos
+
 Open the folder containing demo files
 == Abrir a pasta que contém os arquivos de demo
 
@@ -10409,6 +10412,9 @@ Open the guide
 
 Open the local console appearance settings
 == Abrir as configurações de aparência do console local
+
+Open the release page in a browser
+== Abrir a página da versão no navegador
 
 Open the saves file
 == Abrir o arquivo de saves
@@ -11694,6 +11700,9 @@ Publish
 Publish failed
 == Falha ao publicar
 
+Publish this draft to the news feed
+== Publicar este rascunho nas novidades
+
 Published
 == Publicado
 
@@ -12248,6 +12257,9 @@ Reload the announcements
 
 Reload the censorlist
 == Recarregar a lista de censura
+
+Reload the draft from news.md
+== Recarregar o rascunho de news.md
 
 Reload the map
 == Recarregar o mapa

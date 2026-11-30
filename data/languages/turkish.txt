@@ -10398,6 +10398,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Özel temalar eklemek için dizini aç
 
+Open the drafts folder
+== Taslak klasörünü aç
+
 Open the folder containing demo files
 == Demo dosyalarını içeren klasörü aç
 
@@ -10409,6 +10412,9 @@ Open the guide
 
 Open the local console appearance settings
 == Yerel konsol görünüm ayarlarını aç
+
+Open the release page in a browser
+== Sürüm sayfasını tarayıcıda aç
 
 Open the saves file
 == Kayıtlı oyun dosyasını aç
@@ -11694,6 +11700,9 @@ Publish
 Publish failed
 == Yayınlama başarısız
 
+Publish this draft to the news feed
+== Bu taslağı yeniliklerde yayınla
+
 Published
 == Yayınlandı
 
@@ -12248,6 +12257,9 @@ Reload the announcements
 
 Reload the censorlist
 == Sansür listesini yeniden yükle
+
+Reload the draft from news.md
+== Taslağı news.md dosyasından yeniden yükle
 
 Reload the map
 == Haritayı yeniden yükle

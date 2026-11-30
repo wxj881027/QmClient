@@ -10398,6 +10398,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Öffne das Verzeichnis, um benutzerdefinierte Themes hinzuzufügen
 
+Open the drafts folder
+== Entwurfsordner öffnen
+
 Open the folder containing demo files
 == Ordner mit Demodateien öffnen
 
@@ -10409,6 +10412,9 @@ Open the guide
 
 Open the local console appearance settings
 == Darstellungseinstellungen der lokalen Konsole öffnen
+
+Open the release page in a browser
+== Release-Seite im Browser öffnen
 
 Open the saves file
 == Öffne die Speicherdatei
@@ -11694,6 +11700,9 @@ Publish
 Publish failed
 == Veröffentlichen fehlgeschlagen
 
+Publish this draft to the news feed
+== Diesen Entwurf in den Neuigkeiten veröffentlichen
+
 Published
 == Veröffentlicht
 
@@ -12248,6 +12257,9 @@ Reload the announcements
 
 Reload the censorlist
 == Die Zensurliste neu laden
+
+Reload the draft from news.md
+== Entwurf aus news.md neu laden
 
 Reload the map
 == Die Karte neu laden

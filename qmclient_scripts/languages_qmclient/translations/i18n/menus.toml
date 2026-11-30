@@ -1431,6 +1431,70 @@ turkish = "Seçmek için tıklayın, renklendirmek için çift tıklayın. Parç
 polish = "Kliknij, aby wybrać. Kliknij dwukrotnie, aby zabarwić. Przeciągnij, aby zastąpić część. Prawy przycisk myszy przywraca ustawienia."
 
 [[message]]
+key = "Open the drafts folder"
+[message.translations]
+simplified_chinese = "打开草稿文件夹"
+traditional_chinese = "開啟草稿資料夾"
+japanese = "下書きフォルダーを開く"
+korean = "초안 폴더 열기"
+russian = "Открыть папку черновиков"
+german = "Entwurfsordner öffnen"
+spanish = "Abrir la carpeta de borradores"
+french = "Ouvrir le dossier des brouillons"
+brazilian_portuguese = "Abrir a pasta de rascunhos"
+portuguese = "Abrir a pasta de rascunhos"
+turkish = "Taslak klasörünü aç"
+polish = "Otwórz folder szkiców"
+
+[[message]]
+key = "Open the release page in a browser"
+[message.translations]
+simplified_chinese = "在浏览器中打开发布页"
+traditional_chinese = "在瀏覽器中開啟發佈頁"
+japanese = "リリースページをブラウザで開く"
+korean = "브라우저에서 릴리스 페이지 열기"
+russian = "Открыть страницу выпуска в браузере"
+german = "Release-Seite im Browser öffnen"
+spanish = "Abrir la página de la versión en el navegador"
+french = "Ouvrir la page de version dans le navigateur"
+brazilian_portuguese = "Abrir a página da versão no navegador"
+portuguese = "Abrir a página da versão no navegador"
+turkish = "Sürüm sayfasını tarayıcıda aç"
+polish = "Otwórz stronę wydania w przeglądarce"
+
+[[message]]
+key = "Publish this draft to the news feed"
+[message.translations]
+simplified_chinese = "把这份草稿发布到新功能页"
+traditional_chinese = "把這份草稿發佈到新功能頁"
+japanese = "この下書きを新機能に公開"
+korean = "이 초안을 새 기능에 게시"
+russian = "Опубликовать черновик в новостях"
+german = "Diesen Entwurf in den Neuigkeiten veröffentlichen"
+spanish = "Publicar este borrador en las novedades"
+french = "Publier ce brouillon dans les actualités"
+brazilian_portuguese = "Publicar este rascunho nas novidades"
+portuguese = "Publicar este rascunho nas novidades"
+turkish = "Bu taslağı yeniliklerde yayınla"
+polish = "Opublikuj ten szkic w nowościach"
+
+[[message]]
+key = "Reload the draft from news.md"
+[message.translations]
+simplified_chinese = "从 news.md 重新载入草稿"
+traditional_chinese = "從 news.md 重新載入草稿"
+japanese = "news.md から下書きを再読み込み"
+korean = "news.md에서 초안 다시 불러오기"
+russian = "Перезагрузить черновик из news.md"
+german = "Entwurf aus news.md neu laden"
+spanish = "Recargar el borrador desde news.md"
+french = "Recharger le brouillon depuis news.md"
+brazilian_portuguese = "Recarregar o rascunho de news.md"
+portuguese = "Recarregar o rascunho de news.md"
+turkish = "Taslağı news.md dosyasından yeniden yükle"
+polish = "Wczytaj ponownie szkic z news.md"
+
+[[message]]
 key = "Replace same-size parts in the target family."
 [message.translations]
 simplified_chinese = "一起替换目标部件同族中尺寸相同的部件。"
