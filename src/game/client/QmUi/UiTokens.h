@@ -1135,6 +1135,76 @@ namespace ui_token::chat
 			return std::max(0.0f, Diameter) * BUTTON_BORDER_RATIO;
 		}
 	} // namespace input
+
+	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
+	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
+	namespace emoji_hud
+	{
+		// 默认每行最多列数：16 个内置表情刚好排成 8×2 两满行，宽度贴合默认聊天框、高度停在屏幕下三分之一。
+		inline constexpr int MAX_COLUMNS = 8;
+		// 视口允许时最多同时展示的行数；超出时启用纵向行滚动并显示右侧细滚动条。
+		inline constexpr int MAX_VISIBLE_ROWS = 3;
+		// 单个表情图标尺寸范围（聊天逻辑单位）：对齐聊天正文中的表情观感，避免缩成文字行高。
+		inline constexpr float EMOJI_SIZE_FONT_RATIO = 2.5f;
+		inline constexpr float EMOJI_SIZE_MIN = 18.0f;
+		inline constexpr float EMOJI_SIZE_MAX = 24.0f;
+		// 表情下方短码标签（如 :ax）字号范围。
+		inline constexpr float CODE_FONT_RATIO = 0.56f;
+		inline constexpr float CODE_FONT_MIN = 4.2f;
+		inline constexpr float CODE_FONT_MAX = 5.8f;
+		// 面板标题与计数文字字号。
+		inline constexpr float HEADER_FONT_RATIO = 0.68f;
+		inline constexpr float HEADER_FONT_MIN = 5.0f;
+		inline constexpr float HEADER_FONT_MAX = 6.8f;
+		inline constexpr float COUNT_FONT_RATIO = 0.82f;
+		// 面板与格子内边距、格间缝隙。
+		inline constexpr float PANEL_PADDING_X = 5.0f;
+		inline constexpr float PANEL_PADDING_Y = 4.5f;
+		inline constexpr float HEADER_PADDING_Y = 3.0f;
+		inline constexpr float HEADER_COUNT_WIDTH = 34.0f;
+		inline constexpr float DIVIDER_HEIGHT = 0.35f;
+		inline constexpr float CELL_PADDING_X = 3.5f;
+		inline constexpr float CELL_PADDING_TOP = 3.0f;
+		inline constexpr float CELL_PADDING_BOTTOM = 2.0f;
+		inline constexpr float CELL_EMOJI_CODE_GAP = 1.5f;
+		inline constexpr float CELL_GAP = 2.5f;
+		inline constexpr float CELL_RADIUS = 3.2f;
+		inline constexpr float CELL_HOVER_GROW = 0.8f;
+		inline constexpr float MIN_PANEL_WIDTH = 84.0f;
+		// 滚动溢出时右侧细滚动条占位。
+		inline constexpr float SCROLLBAR_WIDTH = 2.0f;
+		inline constexpr float SCROLLBAR_GAP = 2.5f;
+		inline constexpr float SCROLLBAR_MIN_THUMB = 8.0f;
+		// 高亮、占位与投影透明度（面板本身颜色仍由 QmChatCompletionAppearance 决定）。
+		inline constexpr float HOVER_BG_ALPHA = 0.65f;
+		inline constexpr float SELECTED_BORDER_ALPHA = 0.45f;
+		inline constexpr float HOVER_BORDER_ALPHA = 0.25f;
+		inline constexpr float PLACEHOLDER_BG_ALPHA = 0.14f;
+		inline constexpr float PLACEHOLDER_BORDER_ALPHA = 0.22f;
+		inline constexpr float SHADOW_NEAR_ALPHA = 0.46f;
+		inline constexpr float SHADOW_FAR_ALPHA = 0.28f;
+		inline constexpr float SHADOW_NEAR_Y_SCALE = 0.65f;
+		inline constexpr float SHADOW_FAR_Y_SCALE = 1.7f;
+		// 面板底边与聊天输入行光标之间的纵向间距。
+		inline constexpr float ANCHOR_GAP = 2.4f;
+		// 面板外观沿用 IME 主题圆角与阴影时的缩放基数。
+		inline constexpr float CHROME_SCALE = 0.6f;
+
+		inline float EmojiSize(const float FontSize)
+		{
+			return std::clamp(FontSize * EMOJI_SIZE_FONT_RATIO, EMOJI_SIZE_MIN, EMOJI_SIZE_MAX);
+		}
+
+		inline float CodeFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * CODE_FONT_RATIO, CODE_FONT_MIN, CODE_FONT_MAX);
+		}
+
+		inline float HeaderFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * HEADER_FONT_RATIO, HEADER_FONT_MIN, HEADER_FONT_MAX);
+		}
+	} // namespace emoji_hud
 } // namespace ui_token::chat
 
 // 设置页行类型：每种行只描述「上间距 + 左缩进」两个尺寸事实，全部由既有 spacing
