@@ -52,6 +52,7 @@ public:
 enum class ENameplateCoreRow
 {
 	NAME,
+	TITLE,
 	CLAN,
 	HOOK,
 	COORDS,

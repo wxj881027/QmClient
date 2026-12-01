@@ -150,6 +150,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			g_Config.m_ClNamePlatesStrong,
 			g_Config.m_Debug,
 			g_Config.m_ClNamePlatesSize,
+			g_Config.m_QmShowNameplateTitle,
+			g_Config.m_QmNameplateTitleScale,
+			g_Config.m_QmTitleTextWave,
 			g_Config.m_ClNamePlatesClanSize,
 			g_Config.m_ClNamePlatesIdsSize,
 			g_Config.m_ClNamePlatesCoordsSize,
@@ -994,6 +997,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					g_Config.m_QmNameplateKeysRightOffsetY = CConfig::ms_QmNameplateKeysRightOffsetY;
 					g_Config.m_QmNameplateDummyNameOffsetX = CConfig::ms_QmNameplateDummyNameOffsetX;
 					g_Config.m_QmNameplateDummyNameOffsetY = CConfig::ms_QmNameplateDummyNameOffsetY;
+					g_Config.m_QmNameplateDummyTitleOffsetX = CConfig::ms_QmNameplateDummyTitleOffsetX;
+					g_Config.m_QmNameplateDummyTitleOffsetY = CConfig::ms_QmNameplateDummyTitleOffsetY;
 					g_Config.m_QmNameplateDummyClanOffsetX = CConfig::ms_QmNameplateDummyClanOffsetX;
 					g_Config.m_QmNameplateDummyClanOffsetY = CConfig::ms_QmNameplateDummyClanOffsetY;
 					g_Config.m_QmNameplateDummyHookOffsetX = CConfig::ms_QmNameplateDummyHookOffsetX;
@@ -1022,6 +1027,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					g_Config.m_QmNameplateClanOffsetY = CConfig::ms_QmNameplateClanOffsetY;
 					g_Config.m_QmNameplateNameOffsetX = CConfig::ms_QmNameplateNameOffsetX;
 					g_Config.m_QmNameplateNameOffsetY = CConfig::ms_QmNameplateNameOffsetY;
+					g_Config.m_QmNameplateTitleOffsetX = CConfig::ms_QmNameplateTitleOffsetX;
+					g_Config.m_QmNameplateTitleOffsetY = CConfig::ms_QmNameplateTitleOffsetY;
 				}
 				int Dummy = g_Config.m_ClDummy != (m_DummyNamePlatePreview ? 1 : 0);
 				GameClient()->m_NamePlates.RenderNamePlatePreview(PreviewArea, Dummy); });

@@ -79,6 +79,7 @@ static constexpr std::array<ENameplateCoreRow, kNameplateCoreRowCount> s_aDefaul
 	ENameplateCoreRow::COORDS,
 	ENameplateCoreRow::HOOK,
 	ENameplateCoreRow::CLAN,
+	ENameplateCoreRow::TITLE,
 	ENameplateCoreRow::NAME};
 
 static bool FocusModeHidesChat()
@@ -295,6 +296,8 @@ static int *NameplateCoreRowOffsetX(ENameplateCoreRow Row, bool Dummy)
 	{
 	case ENameplateCoreRow::NAME:
 		return UseDummy ? &g_Config.m_QmNameplateDummyNameOffsetX : &g_Config.m_QmNameplateNameOffsetX;
+	case ENameplateCoreRow::TITLE:
+		return UseDummy ? &g_Config.m_QmNameplateDummyTitleOffsetX : &g_Config.m_QmNameplateTitleOffsetX;
 	case ENameplateCoreRow::CLAN:
 		return UseDummy ? &g_Config.m_QmNameplateDummyClanOffsetX : &g_Config.m_QmNameplateClanOffsetX;
 	case ENameplateCoreRow::HOOK:
@@ -324,6 +327,8 @@ static int *NameplateCoreRowOffsetY(ENameplateCoreRow Row, bool Dummy)
 	{
 	case ENameplateCoreRow::NAME:
 		return UseDummy ? &g_Config.m_QmNameplateDummyNameOffsetY : &g_Config.m_QmNameplateNameOffsetY;
+	case ENameplateCoreRow::TITLE:
+		return UseDummy ? &g_Config.m_QmNameplateDummyTitleOffsetY : &g_Config.m_QmNameplateTitleOffsetY;
 	case ENameplateCoreRow::CLAN:
 		return UseDummy ? &g_Config.m_QmNameplateDummyClanOffsetY : &g_Config.m_QmNameplateClanOffsetY;
 	case ENameplateCoreRow::HOOK:
@@ -1637,6 +1642,10 @@ private:
 		AddPart<CNamePlatePartClientId>(This, false);
 		AddPart<CNamePlatePartName>(This);
 		AddPart<CNamePlatePartNewLine>(This);
+	}
+
+	void AddTitleRow(CGameClient &This)
+	{
 		AddPart<CNamePlatePartDeveloperBadge>(This);
 		AddPart<CNamePlatePartTitle>(This);
 		AddPart<CNamePlatePartNewLine>(This);
@@ -1684,6 +1693,9 @@ private:
 		{
 		case ENameplateCoreRow::NAME:
 			AddNameRow(This);
+			break;
+		case ENameplateCoreRow::TITLE:
+			AddTitleRow(This);
 			break;
 		case ENameplateCoreRow::CLAN:
 			AddClanModule(This);
@@ -2295,6 +2307,12 @@ static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlat
 		// 离线时使用已保存的称号资料；在线时只展示游戏内已经收到的称号。
 		str_copy(Data.m_aQmTitle, This.m_QmClient.TitleText());
 		Data.m_TitleAppearance = This.m_QmClient.TitleProfileAppearance();
+	}
+	if(NameplateFreeMoveEnabled() && Data.m_ShowName && g_Config.m_QmShowNameplateTitle && !Data.m_DeveloperBadge && Data.m_aQmTitle[0] == '\0')
+	{
+		// 没有实际头衔时，仍可在预览中调整头衔位置。
+		str_copy(Data.m_aQmTitle, Localize("Player titles"));
+		Data.m_TitleAppearance = SQmTitleAppearance{};
 	}
 	Data.m_ShowFriendMark = Data.m_ShowName && g_Config.m_ClNamePlatesFriendMark && HasLocalClient && This.m_aClients[LocalClientId].m_Friend;
 
