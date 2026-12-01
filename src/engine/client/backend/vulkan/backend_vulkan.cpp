@@ -1032,6 +1032,12 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	std::atomic<uint64_t> *m_pBufferMemoryUsage;
 	std::atomic<uint64_t> *m_pStreamMemoryUsage;
 	std::atomic<uint64_t> *m_pStagingMemoryUsage;
+	std::atomic<uint64_t> *m_pDeviceMemoryBudgetBytes = nullptr;
+	std::atomic<uint64_t> *m_pDeviceMemoryUsageBytes = nullptr;
+	std::atomic<uint64_t> *m_pDeviceMemoryBudgetSequence = nullptr;
+	std::atomic<bool> *m_pDeviceMemoryBudgetAvailable = nullptr;
+	int64_t m_DeviceMemoryBudgetLastUpdateNs = 0;
+	bool m_DeviceMemoryBudgetExtensionEnabled = false;
 
 	TTwGraphicsGpuList *m_pGpuList;
 
@@ -4516,6 +4522,7 @@ public:
 	std::set<std::string> OurOptionalDeviceExtensions()
 	{
 		std::set<std::string> OurExt;
+		OurExt.emplace(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 #ifdef VK_EXT_device_fault
 		// 仅用于诊断：设备丢失后打印详细的 GPU 故障信息。
 		OurExt.emplace(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
@@ -5020,6 +5027,7 @@ public:
 
 	[[nodiscard]] bool CreateLogicalDevice(const std::vector<std::string> &vVKLayers)
 	{
+		m_DeviceMemoryBudgetExtensionEnabled = false;
 		std::vector<const char *> vLayerCNames;
 		vLayerCNames.reserve(vVKLayers.size());
 		for(const auto &Layer : vVKLayers)
@@ -5067,7 +5075,11 @@ public:
 		for(const auto &CurExtProp : vDevPropList)
 		{
 			if(OurOptDevExt.contains(std::string(CurExtProp.extensionName)))
+			{
 				vDevPropCNames.emplace_back(CurExtProp.extensionName);
+				if(str_comp(CurExtProp.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0)
+					m_DeviceMemoryBudgetExtensionEnabled = true;
+			}
 		}
 
 #ifdef VK_EXT_device_fault
@@ -7178,6 +7190,66 @@ public:
 		return vulkan_memory::FindType(MemProperties, TypeFilter, Properties);
 	}
 
+	void UpdateDeviceMemoryBudget(bool Force = false)
+	{
+		if(m_pDeviceMemoryBudgetSequence == nullptr || m_pDeviceMemoryBudgetBytes == nullptr ||
+			m_pDeviceMemoryUsageBytes == nullptr || m_pDeviceMemoryBudgetAvailable == nullptr)
+			return;
+
+		const int64_t Now = time_get_nanoseconds().count();
+		const int64_t UpdateIntervalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds(1)).count();
+		if(!Force && Now - m_DeviceMemoryBudgetLastUpdateNs < UpdateIntervalNs)
+			return;
+		m_DeviceMemoryBudgetLastUpdateNs = Now;
+		if(!m_DeviceMemoryBudgetExtensionEnabled)
+			return;
+
+		auto pfnGetMemoryProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+			vkGetInstanceProcAddr(m_VKInstance, "vkGetPhysicalDeviceMemoryProperties2"));
+		if(pfnGetMemoryProperties2 == nullptr)
+			pfnGetMemoryProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+				vkGetInstanceProcAddr(m_VKInstance, "vkGetPhysicalDeviceMemoryProperties2KHR"));
+		if(pfnGetMemoryProperties2 == nullptr)
+			return;
+
+		VkPhysicalDeviceMemoryBudgetPropertiesEXT BudgetProperties{};
+		BudgetProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+		VkPhysicalDeviceMemoryProperties2 Properties{};
+		Properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+		Properties.pNext = &BudgetProperties;
+		pfnGetMemoryProperties2(m_VKGPU, &Properties);
+
+		bool aDeviceLocalHeap[VK_MAX_MEMORY_HEAPS] = {};
+		for(uint32_t TypeIndex = 0; TypeIndex < Properties.memoryProperties.memoryTypeCount; ++TypeIndex)
+		{
+			const VkMemoryType &Type = Properties.memoryProperties.memoryTypes[TypeIndex];
+			if((Type.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0)
+				aDeviceLocalHeap[Type.heapIndex] = true;
+		}
+
+		uint64_t BudgetBytes = 0;
+		uint64_t UsageBytes = 0;
+		for(uint32_t HeapIndex = 0; HeapIndex < Properties.memoryProperties.memoryHeapCount; ++HeapIndex)
+		{
+			if(!aDeviceLocalHeap[HeapIndex])
+				continue;
+			const uint64_t HeapBudget = BudgetProperties.heapBudget[HeapIndex];
+			const uint64_t HeapUsage = BudgetProperties.heapUsage[HeapIndex];
+			BudgetBytes = HeapBudget > std::numeric_limits<uint64_t>::max() - BudgetBytes ?
+					      std::numeric_limits<uint64_t>::max() :
+					      BudgetBytes + HeapBudget;
+			UsageBytes = HeapUsage > std::numeric_limits<uint64_t>::max() - UsageBytes ?
+					     std::numeric_limits<uint64_t>::max() :
+					     UsageBytes + HeapUsage;
+		}
+
+		m_pDeviceMemoryBudgetSequence->fetch_add(1, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetBytes->store(BudgetBytes, std::memory_order_seq_cst);
+		m_pDeviceMemoryUsageBytes->store(UsageBytes, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetAvailable->store(BudgetBytes > 0, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetSequence->fetch_add(1, std::memory_order_seq_cst);
+	}
+
 	[[nodiscard]] bool CreateBuffer(VkDeviceSize BufferSize, EMemoryBlockUsage MemUsage, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags MemoryProperties, VkBuffer &VKBuffer, SDeviceMemoryBlock &VKBufferMemory)
 	{
 		VkBufferCreateInfo BufferInfo{};
@@ -8684,6 +8756,10 @@ public:
 		m_pBufferMemoryUsage = pCommand->m_pBufferMemoryUsage;
 		m_pStreamMemoryUsage = pCommand->m_pStreamMemoryUsage;
 		m_pStagingMemoryUsage = pCommand->m_pStagingMemoryUsage;
+		m_pDeviceMemoryBudgetBytes = pCommand->m_pDeviceMemoryBudgetBytes;
+		m_pDeviceMemoryUsageBytes = pCommand->m_pDeviceMemoryUsageBytes;
+		m_pDeviceMemoryBudgetSequence = pCommand->m_pDeviceMemoryBudgetSequence;
+		m_pDeviceMemoryBudgetAvailable = pCommand->m_pDeviceMemoryBudgetAvailable;
 
 		*pCommand->m_pReadPresentedImageDataFunc = [this](uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData) {
 			return GetPresentedImageData(Width, Height, Format, vDstData);
@@ -8697,6 +8773,8 @@ public:
 		m_pStorage = pCommand->m_pStorage;
 		if(InitVulkan<true>() != 0)
 			return false;
+		m_DeviceMemoryBudgetLastUpdateNs = 0;
+		UpdateDeviceMemoryBudget(true);
 		pCommand->m_pCapabilities->m_ContextMajor = (int)VK_API_VERSION_MAJOR(m_EffectiveApiVersion);
 		pCommand->m_pCapabilities->m_ContextMinor = (int)VK_API_VERSION_MINOR(m_EffectiveApiVersion);
 		pCommand->m_pCapabilities->m_ContextPatch = (int)VK_API_VERSION_PATCH(m_EffectiveApiVersion);
@@ -9095,6 +9173,8 @@ public:
 	{
 		m_ProfileClientFrame = pCommand->m_ClientFrame;
 		const bool Result = NextFrame();
+		if(Result)
+			UpdateDeviceMemoryBudget();
 		m_ProfileClientFrame = 0;
 		return Result;
 	}

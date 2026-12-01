@@ -167,6 +167,10 @@ public:
 		std::atomic<uint64_t> *m_pBufferMemoryUsage;
 		std::atomic<uint64_t> *m_pStreamMemoryUsage;
 		std::atomic<uint64_t> *m_pStagingMemoryUsage;
+		std::atomic<uint64_t> *m_pDeviceMemoryBudgetBytes;
+		std::atomic<uint64_t> *m_pDeviceMemoryUsageBytes;
+		std::atomic<uint64_t> *m_pDeviceMemoryBudgetSequence;
+		std::atomic<bool> *m_pDeviceMemoryBudgetAvailable;
 
 		TTwGraphicsGpuList *m_pGpuList;
 

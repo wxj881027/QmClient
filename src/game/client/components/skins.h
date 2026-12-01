@@ -1126,6 +1126,9 @@ private:
 	static int SkinScan(const char *pName, int IsDir, int StorageType, void *pUser);
 
 	void UpdateUnloadSkins(CSkinLoadingStats &Stats);
+	void UpdateDeviceMemoryBudget(bool TeeSettingsActive);
+	size_t DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const;
+	int DeviceLoadedSkinLimit(int ConfiguredLimit, size_t SourceBytesBudget) const;
 	void UnloadLoadedSkinTextures(CSkinContainer *pSkinContainer);
 	void QueueSkinTexturesUnloaded(const char *pSkinName);
 	bool CatalogOnlySkinReferenced(const CSkinContainer *pSkinContainer) const;
@@ -1260,6 +1263,11 @@ private:
 	SSettingsSourceAdmissionTelemetry m_SettingsSourceAdmissionTelemetry;
 	SSettingsSkinThroughputControllerState m_SettingsThroughputControllerState;
 	SSettingsSkinThroughputControllerOutput m_SettingsThroughputControllerOutput;
+	IGraphics::SDeviceMemoryBudget m_SettingsDeviceMemoryBudget;
+	int64_t m_SettingsDeviceMemoryBudgetLastQueryNs = 0;
+	int m_SettingsDeviceLoadedSkinLimit = 0;
+	bool m_SettingsDeviceMemoryBudgetAvailable = false;
+	bool m_SettingsDeviceMemoryConstrained = false;
 	bool m_SettingsTeePageActiveLastUpdate = false;
 	bool m_SkinSourcesSavePending = false;
 	std::shared_ptr<CSkinSourceSaveJob> m_pSkinSourcesSaveJob;

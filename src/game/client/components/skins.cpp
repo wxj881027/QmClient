@@ -427,13 +427,13 @@ static float SettingsSkinTargetFrameMs()
 }
 
 // 准入与回收必须共用同一个驻留上限，否则会出现“按 512 准入、按 128 回收”。
-static int SettingsSkinEffectiveCountFuseLimit(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive)
+static int SettingsSkinEffectiveCountFuseLimit(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive, int LoadedLimit = -1)
 {
-	const int ConfiguredLimit = maximum(0, g_Config.m_ClSkinsLoadedMax);
+	const int ConfiguredLimit = maximum(0, LoadedLimit >= 0 ? LoadedLimit : g_Config.m_ClSkinsLoadedMax);
 	const size_t ResidencyLimit = TeeSettingsActive ?
 					      (size_t)ConfiguredLimit :
 					      SettingsSkinInactiveResidencyLimit((size_t)ConfiguredLimit);
-	return SettingsSkinSourceCountFuseLimit(Context, TeeSettingsActive, (int)ResidencyLimit);
+	return minimum(SettingsSkinSourceCountFuseLimit(Context, TeeSettingsActive, (int)ResidencyLimit), ConfiguredLimit);
 }
 
 [[maybe_unused]] static int SettingsSkinGpuUploadUnits(const CGameClient *pGameClient)
@@ -1743,13 +1743,65 @@ void CSkins::UpdateForSettingsWarmup()
 
 size_t CSkins::LoadedSkinLimit() const
 {
-	return (size_t)g_Config.m_ClSkinsLoadedMax;
+	if(m_SettingsDeviceMemoryBudgetLastQueryNs == 0)
+		return (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
+	return (size_t)maximum(0, m_SettingsDeviceLoadedSkinLimit);
+}
+
+size_t CSkins::DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const
+{
+	return SettingsSkinSourceBytesBudgetForDevice(
+		ConfiguredBudgetBytes,
+		m_SettingsDeviceMemoryBudgetAvailable,
+		m_SettingsDeviceMemoryBudget.m_BudgetBytes,
+		m_SettingsDeviceMemoryBudget.m_UsageBytes);
+}
+
+int CSkins::DeviceLoadedSkinLimit(int ConfiguredLimit, size_t SourceBytesBudget) const
+{
+	if(!m_SettingsDeviceMemoryBudgetAvailable)
+		return maximum(0, ConfiguredLimit);
+	const size_t AverageSkinBytes = SettingsSkinSourceBytesEstimate(256, 128, 2);
+	if(AverageSkinBytes == 0)
+		return maximum(0, ConfiguredLimit);
+	const int BudgetLimit = (int)std::min<size_t>(SourceBytesBudget / AverageSkinBytes, (size_t)std::numeric_limits<int>::max());
+	return ConfiguredLimit > 0 ? std::clamp(BudgetLimit, 1, ConfiguredLimit) : 0;
+}
+
+void CSkins::UpdateDeviceMemoryBudget(bool TeeSettingsActive)
+{
+	const int64_t Now = time_get_nanoseconds().count();
+	const int64_t QueryIntervalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds(1)).count();
+	if(m_SettingsDeviceMemoryBudgetLastQueryNs == 0 || Now - m_SettingsDeviceMemoryBudgetLastQueryNs >= QueryIntervalNs)
+	{
+		m_SettingsDeviceMemoryBudgetLastQueryNs = Now;
+		m_SettingsDeviceMemoryBudgetAvailable = Graphics()->GetDeviceMemoryBudget(m_SettingsDeviceMemoryBudget);
+		if(QmPerfEnabled())
+		{
+			char aPayload[256];
+			str_format(aPayload, sizeof(aPayload),
+				"event=device_memory_budget available=%d budget_bytes=%llu usage_bytes=%llu",
+				m_SettingsDeviceMemoryBudgetAvailable ? 1 : 0,
+				(unsigned long long)m_SettingsDeviceMemoryBudget.m_BudgetBytes,
+				(unsigned long long)m_SettingsDeviceMemoryBudget.m_UsageBytes);
+			QmPerfLogPayload("perf/settings-skin-source", aPayload, Client());
+		}
+	}
+
+	const size_t ConfiguredLimit = (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
+	const size_t ResidencyLimit = TeeSettingsActive ? ConfiguredLimit : SettingsSkinInactiveResidencyLimit(ConfiguredLimit);
+	const size_t ConfiguredSourceBytesBudget = SettingsSkinSourceBytesEstimate(256, 128, 2) * ResidencyLimit;
+	const size_t EffectiveSourceBytesBudget = DeviceSkinSourceBytesBudget(ConfiguredSourceBytesBudget);
+	m_SettingsDeviceLoadedSkinLimit = DeviceLoadedSkinLimit((int)ResidencyLimit, EffectiveSourceBytesBudget);
+	m_SettingsDeviceMemoryConstrained = m_SettingsDeviceMemoryBudgetAvailable &&
+					    EffectiveSourceBytesBudget < ConfiguredSourceBytesBudget;
 }
 
 void CSkins::PrepareSettingsThroughputForFrame()
 {
 	const bool TeeSettingsActive = ActiveSettingsTeePage(GameClient());
 	const SSettingsResourceFrameContext FrameContext = SettingsFrameContextOrDefault(GameClient());
+	UpdateDeviceMemoryBudget(TeeSettingsActive);
 	if(!TeeSettingsActive)
 	{
 		if(m_SettingsTeePageActiveLastUpdate)
@@ -1763,6 +1815,7 @@ void CSkins::PrepareSettingsThroughputForFrame()
 	m_SettingsTeePageActiveLastUpdate = true;
 
 	const CSkinLoadingStats Stats = LoadingStats();
+	const int EffectiveLoadedLimit = (int)LoadedSkinLimit();
 	int LoadingJobsAwaitingResult = 0;
 	int LoadingJobsReadyForMainThread = 0;
 	for(const auto &Name : m_SkinsUsageList)
@@ -1791,7 +1844,7 @@ void CSkins::PrepareSettingsThroughputForFrame()
 
 	const int CurrentNormalWindow = m_SettingsThroughputControllerState.m_Initialized && m_SettingsThroughputControllerOutput.m_NormalLoadingWindow > 0 ?
 						m_SettingsThroughputControllerOutput.m_NormalLoadingWindow :
-						SettingsSkinSourceLoadNormalWindow(FrameContext, true, g_Config.m_ClSkinsLoadedMax);
+						SettingsSkinSourceLoadNormalWindow(FrameContext, true, EffectiveLoadedLimit);
 	const bool DecodeJobsSaturated =
 		LoadedDelta <= 0 &&
 		LoadingJobsReadyForMainThread == 0 &&
@@ -1802,7 +1855,7 @@ void CSkins::PrepareSettingsThroughputForFrame()
 											    true,
 											    Client()->FrameTimeAverage() * 1000.0f,
 											    Client()->RenderFrameTime() * 1000.0f,
-											    g_Config.m_ClSkinsLoadedMax,
+											    EffectiveLoadedLimit,
 											    m_SettingsTeeVisibleSnapshot.m_VisibleTotal,
 											    m_SettingsTeeVisibleSnapshot.m_VisibleReady,
 											    m_SettingsTeeVisibleSnapshot.m_VisibleWaiting,
@@ -1823,6 +1876,15 @@ void CSkins::PrepareSettingsThroughputForFrame()
 											    m_SettingsTeeVisibleSnapshot.m_aRequestBudgetBlockReason,
 										    },
 		m_SettingsThroughputControllerState);
+	if(m_SettingsDeviceMemoryConstrained)
+	{
+		m_SettingsThroughputControllerOutput.m_CountFuseLimit =
+			minimum(m_SettingsThroughputControllerOutput.m_CountFuseLimit, EffectiveLoadedLimit);
+		m_SettingsThroughputControllerOutput.m_NormalLoadingWindow =
+			minimum(m_SettingsThroughputControllerOutput.m_NormalLoadingWindow, EffectiveLoadedLimit);
+		m_SettingsThroughputControllerOutput.m_BackgroundDrainActive = false;
+		m_SettingsThroughputControllerOutput.m_BackgroundRequestBudget = 0;
+	}
 }
 
 bool CSkins::SkinNameInActiveUse(const char *pSkinName) const
@@ -2154,11 +2216,14 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 	const bool TeeSettingsActive = ActiveSettingsTeePage(GameClient());
 	const size_t ConfiguredLoadedLimit = (size_t)maximum(0, g_Config.m_ClSkinsLoadedMax);
 	const size_t ResidencyLimit = TeeSettingsActive ? ConfiguredLoadedLimit : SettingsSkinInactiveResidencyLimit(ConfiguredLoadedLimit);
-	const size_t SourceBytesBudget = SettingsSkinSourceBytesEstimate(256, 128, 2) * ResidencyLimit;
+	const size_t ConfiguredSourceBytesBudget = SettingsSkinSourceBytesEstimate(256, 128, 2) * ResidencyLimit;
+	const size_t SourceBytesBudget = DeviceSkinSourceBytesBudget(ConfiguredSourceBytesBudget);
 	const SSettingsResourceFrameContext FrameContext = SettingsFrameContextOrDefault(GameClient());
-	const int CountFuseLimit = SettingsSkinEffectiveCountFuseLimit(FrameContext, TeeSettingsActive);
+	const int EffectiveLoadedLimit = DeviceLoadedSkinLimit((int)ResidencyLimit, SourceBytesBudget);
+	const int CountFuseLimit = SettingsSkinEffectiveCountFuseLimit(FrameContext, TeeSettingsActive, EffectiveLoadedLimit);
 	const bool CountFuseExceeded = CountFuseLimit > 0 && Stats.m_NumPending + Stats.m_NumLoading > (size_t)CountFuseLimit;
-	const bool BytesBudgetExceeded = SourceBytesBudget > 0 && SourceBytesInUse > SourceBytesBudget;
+	const bool DeviceBudgetExceeded = m_SettingsDeviceMemoryBudgetAvailable && SourceBytesInUse > SourceBytesBudget;
+	const bool BytesBudgetExceeded = (SourceBytesBudget > 0 || m_SettingsDeviceMemoryBudgetAvailable) && SourceBytesInUse > SourceBytesBudget;
 	const bool ReclaimLoadedSources = BytesBudgetExceeded;
 	if(!SettingsSkinResidencyShouldReclaim(BytesBudgetExceeded, CountFuseExceeded))
 	{
@@ -2180,7 +2245,12 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 			return false;
 		}
 		const std::chrono::nanoseconds TimeUnused = UnloadStart - pSkinContainer->m_LastLoadRequest.value();
-		if(TimeUnused < (pSkinContainer->m_State == CSkinContainer::EState::LOADED ? MIN_UNLOAD_TIME_LOADED : MIN_UNLOAD_TIME_PENDING))
+		const bool IsPinned = pSkinContainer->m_AlwaysLoaded || SkinNameInActiveUse(pSkinContainer->Name()) ||
+				      m_SettingsLoadViewport.Contains(pSkinContainer->Name());
+		if(DeviceBudgetExceeded && IsPinned)
+			return false;
+		if(!DeviceBudgetExceeded &&
+			TimeUnused < (pSkinContainer->m_State == CSkinContainer::EState::LOADED ? MIN_UNLOAD_TIME_LOADED : MIN_UNLOAD_TIME_PENDING))
 		{
 			return false;
 		}
@@ -2331,9 +2401,10 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 	const bool TeeSettingsActive = ActiveSettingsTeePage(GameClient());
 	const SSettingsResourceFrameContext FrameContext = SettingsFrameContextOrDefault(GameClient());
 	const bool BackgroundDrainActive = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_BackgroundDrainActive : SettingsSkinBackgroundDrainActive(FrameContext, TeeSettingsActive);
-	const int CountFuseLimit = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_CountFuseLimit : SettingsSkinEffectiveCountFuseLimit(FrameContext, false);
-	const int NormalLoadingWindow = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_NormalLoadingWindow : SettingsSkinSourceLoadNormalWindow(FrameContext, TeeSettingsActive, g_Config.m_ClSkinsLoadedMax);
-	const int VisibleLoadingWindow = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_VisibleLoadingWindow : SettingsSkinSourceLoadVisibleWindow(FrameContext, TeeSettingsActive, g_Config.m_ClSkinsLoadedMax);
+	const int EffectiveLoadedLimit = (int)LoadedSkinLimit();
+	const int CountFuseLimit = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_CountFuseLimit : SettingsSkinEffectiveCountFuseLimit(FrameContext, false, EffectiveLoadedLimit);
+	const int NormalLoadingWindow = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_NormalLoadingWindow : SettingsSkinSourceLoadNormalWindow(FrameContext, TeeSettingsActive, EffectiveLoadedLimit);
+	const int VisibleLoadingWindow = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_VisibleLoadingWindow : SettingsSkinSourceLoadVisibleWindow(FrameContext, TeeSettingsActive, EffectiveLoadedLimit);
 	m_SettingsSourceAdmissionTelemetry = {};
 	m_SettingsSourceAdmissionTelemetry.m_CountFuseLimit = CountFuseLimit;
 	m_SettingsSourceAdmissionTelemetry.m_VisibleReserve = TeeSettingsActive ? m_SettingsThroughputControllerOutput.m_VisibleReserve : 8;

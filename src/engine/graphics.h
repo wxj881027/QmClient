@@ -351,6 +351,12 @@ protected:
 public:
 	int ScreenRefreshRate() const { return m_ScreenRefreshRate; }
 
+	struct SDeviceMemoryBudget
+	{
+		uint64_t m_BudgetBytes = 0;
+		uint64_t m_UsageBytes = 0;
+	};
+
 	static constexpr int MEDIA_ISLAND_SDF_MAX_ITEMS = 12;
 	static constexpr int GAUSSIAN_BLUR_MAX_RADIUS = 10;
 	static constexpr int DUAL_KAWASE_PYRAMID_LEVELS = 2;
@@ -682,6 +688,11 @@ public:
 	virtual uint64_t BufferMemoryUsage() const = 0;
 	virtual uint64_t StreamedMemoryUsage() const = 0;
 	virtual uint64_t StagingMemoryUsage() const = 0;
+	virtual bool GetDeviceMemoryBudget(SDeviceMemoryBudget &Budget) const
+	{
+		Budget = {};
+		return false;
+	}
 
 	virtual const TTwGraphicsGpuList &GetGpus() const = 0;
 

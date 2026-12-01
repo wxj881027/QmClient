@@ -333,6 +333,10 @@ class CGraphicsBackend_SDL_GL : public CGraphicsBackend_Threaded
 	std::atomic<uint64_t> m_BufferMemoryUsage{0};
 	std::atomic<uint64_t> m_StreamMemoryUsage{0};
 	std::atomic<uint64_t> m_StagingMemoryUsage{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryUsageBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetSequence{0};
+	std::atomic<bool> m_DeviceMemoryBudgetAvailable{false};
 
 	TTwGraphicsGpuList m_GpuList;
 
@@ -366,6 +370,7 @@ public:
 	uint64_t BufferMemoryUsage() const override;
 	uint64_t StreamedMemoryUsage() const override;
 	uint64_t StagingMemoryUsage() const override;
+	bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const override;
 
 	const TTwGraphicsGpuList &GetGpus() const override;
 

@@ -1196,6 +1196,21 @@ size_t SettingsSkinSourceBytesEstimate(int Width, int Height, int PixelCopies)
 	return (size_t)Width * (size_t)Height * 4u * (size_t)PixelCopies;
 }
 
+size_t SettingsSkinSourceBytesBudgetForDevice(size_t ConfiguredBudgetBytes, bool DeviceBudgetAvailable,
+	uint64_t DeviceBudgetBytes, uint64_t DeviceUsageBytes)
+{
+	if(!DeviceBudgetAvailable || DeviceBudgetBytes == 0)
+		return ConfiguredBudgetBytes;
+
+	constexpr uint64_t MINIMUM_RESERVE_BYTES = 256ULL * 1024 * 1024;
+	const uint64_t ReserveBytes = std::min(DeviceBudgetBytes, std::max(DeviceBudgetBytes / 8, MINIMUM_RESERVE_BYTES));
+	if(DeviceUsageBytes >= DeviceBudgetBytes || ReserveBytes >= DeviceBudgetBytes - DeviceUsageBytes)
+		return 0;
+
+	const uint64_t SkinBudgetBytes = DeviceBudgetBytes - DeviceUsageBytes - ReserveBytes;
+	return std::min<uint64_t>((uint64_t)ConfiguredBudgetBytes, SkinBudgetBytes);
+}
+
 bool SettingsSkinResidencyShouldReclaim(bool BytesBudgetExceeded, bool CountFuseExceeded)
 {
 	return BytesBudgetExceeded || CountFuseExceeded;

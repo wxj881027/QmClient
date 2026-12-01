@@ -166,6 +166,29 @@ TEST(SettingsResourceJobsSkinPlan, LeavingSettingsUsesBoundedResidency)
 	EXPECT_EQ(SettingsSkinInactiveResidencyLimit(0), (size_t)0);
 }
 
+TEST(SettingsResourceJobsSkinPlan, MissingDeviceBudgetKeepsConfiguredSkinBudget)
+{
+	const size_t ConfiguredBudget = 128u * 1024 * 1024;
+	EXPECT_EQ(SettingsSkinSourceBytesBudgetForDevice(ConfiguredBudget, false, 0, 0), ConfiguredBudget);
+	EXPECT_EQ(SettingsSkinSourceBytesBudgetForDevice(ConfiguredBudget, true, 0, 0), ConfiguredBudget);
+}
+
+TEST(SettingsResourceJobsSkinPlan, DeviceBudgetReservesHeadroomFromRemainingDeviceBudget)
+{
+	constexpr uint64_t MiB = 1024ULL * 1024;
+	EXPECT_EQ(SettingsSkinSourceBytesBudgetForDevice(2u * 1024 * 1024 * 1024, true,
+			  4 * 1024 * MiB, 3 * 1024 * MiB),
+		512u * 1024 * 1024);
+}
+
+TEST(SettingsResourceJobsSkinPlan, DeviceBudgetCanDisableSkinBackgroundResidency)
+{
+	constexpr uint64_t MiB = 1024ULL * 1024;
+	EXPECT_EQ(SettingsSkinSourceBytesBudgetForDevice(128u * 1024 * 1024, true,
+			  2 * 1024 * MiB, 2000 * MiB),
+		0u);
+}
+
 TEST(SettingsResourceJobsSkinPlan, ActualViewportExcludesFullyClippedAndMeasurementRows)
 {
 	const CUIRect Clip{10.0f, 20.0f, 50.0f, 80.0f};

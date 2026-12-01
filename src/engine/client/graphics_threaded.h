@@ -1036,6 +1036,11 @@ public:
 	virtual uint64_t BufferMemoryUsage() const = 0;
 	virtual uint64_t StreamedMemoryUsage() const = 0;
 	virtual uint64_t StagingMemoryUsage() const = 0;
+	virtual bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const
+	{
+		Budget = {};
+		return false;
+	}
 
 	virtual const TTwGraphicsGpuList &GetGpus() const = 0;
 
@@ -1383,6 +1388,7 @@ public:
 	uint64_t BufferMemoryUsage() const override;
 	uint64_t StreamedMemoryUsage() const override;
 	uint64_t StagingMemoryUsage() const override;
+	bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const override { return m_pBackend->GetDeviceMemoryBudget(Budget); }
 
 	const TTwGraphicsGpuList &GetGpus() const override;
 
