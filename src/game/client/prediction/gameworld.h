@@ -133,6 +133,7 @@ public:
 		int m_Tick;
 
 		int m_ExtraInfo;
+		int m_VisualOwner = -1; // 仅供渲染取透明度，事件标识仍用于去重。
 		bool m_Handled = false;
 		bool m_ServerConfirmed = false;
 
@@ -154,7 +155,7 @@ public:
 	void CreatePredictedEvent(const CPredictedEvent &NewEvent);
 	// pUnplayedMatch（可空）：确认命中"尚未被预测侧播放"的事件时置 true，
 	// 调用方应当场代播，避免预测与快照都不播（声音/特效丢失）。
-	bool CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr);
+	bool CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr, int *pVisualOwner = nullptr);
 	bool CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr);
 	// QmClient: 目标 Id 推断失败时的锤击命中宽松确认，见
 	// QmCheckPredictedHammerHitHandledLoose 注释。
@@ -162,9 +163,9 @@ public:
 	void PlayPredictedEvents(int Tick);
 
 	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1);
-	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1);
+	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
 	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1);
-	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1);
+	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1, int Owner = -1);
 	// QmClient: 本地角色核心事件声音（跳跃/钩子）在预测侧立即播放后，
 	// 用本方法登记一个已处理的屏障事件，让快照确认路径跳过同一服务端
 	// 声音事件，避免预测与快照双重播放。与 CreatePredictedSound 不同，
@@ -330,7 +331,7 @@ inline bool QmPredictedHammerHitMatchesForCreation(const CGameWorld::CPredictedE
 
 // pUnplayedMatch（可空）：匹配成功且该预测事件尚未被预测侧播放时置 true，
 // 调用方应当场代播一次（本函数同时把事件标记 handled，预测循环不会再播）。
-inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent> &vPredictedEvents, const CGameWorld::CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr)
+inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent> &vPredictedEvents, const CGameWorld::CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr, int *pVisualOwner = nullptr)
 {
 	if(!CheckEvent.HasValidPosition())
 		return false;
@@ -371,6 +372,8 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 	// QmClient: 确认时事件还没被预测播放（快照先于预测循环轮到它到达），
 	// 不能只标记 confirmed 就吞掉——否则预测与快照都不播，声音/特效丢失。
 	// 标记 handled 让预测循环跳过，并通过出参通知调用方当场代播一次。
+	if(pVisualOwner != nullptr)
+		*pVisualOwner = Closest->m_VisualOwner;
 	if(pUnplayedMatch != nullptr)
 		*pUnplayedMatch = !Closest->m_Handled;
 	if(!Closest->m_Handled)
