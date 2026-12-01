@@ -9232,31 +9232,10 @@ void CGameClient::OnSkinUpdate(const char *pSkinName)
 	// If the refreshed skin's name starts with the current skin prefix, we also have to
 	// refresh skins matching the unprefixed skin name, e.g. if "santa_cammo" is refreshed
 	// with prefix "santa" we need to refresh both "santa_cammo" and "cammo".
-	const char *pSkinPrefix = m_Skins.SkinPrefix();
-	const int SkinPrefixLength = str_length(pSkinPrefix);
-	char aSkinNameWithoutPrefix[MAX_SKIN_LENGTH];
-	if(SkinPrefixLength > 0 &&
-		str_comp_num(pSkinName, pSkinPrefix, SkinPrefixLength) == 0 &&
-		pSkinName[SkinPrefixLength] == '_' &&
-		pSkinName[SkinPrefixLength + 1] != '\0')
-	{
-		str_copy(aSkinNameWithoutPrefix, &pSkinName[SkinPrefixLength + 1]);
-	}
-	else
-	{
-		aSkinNameWithoutPrefix[0] = '\0';
-	}
-	const auto &&NameMatches = [&](const char *pCheckName) {
-		if(str_comp(pCheckName, pSkinName) == 0)
-		{
-			return true;
-		}
-		if(aSkinNameWithoutPrefix[0] != '\0' &&
-			str_comp(pCheckName, aSkinNameWithoutPrefix) == 0)
-		{
-			return true;
-		}
-		return false;
+	const char *pBaseName = CSkinNameIndex::WithoutPrefix(pSkinName, m_Skins.SkinPrefix());
+	const auto NameMatches = [&](const char *pCheckName) {
+		return str_utf8_comp_nocase(pCheckName, pSkinName) == 0 ||
+		       (pBaseName != nullptr && str_utf8_comp_nocase(pCheckName, pBaseName) == 0);
 	};
 
 	for(std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)

@@ -42,6 +42,31 @@ def wait_uploads(env: StartupEnvironment, skin: str, count: int, timeout: float 
 		time.sleep(0.02)
 
 
+def smoke_cold_ninja_skin_follows_prefix(build_dir: Path) -> None:
+	env = StartupEnvironment(build_dir)
+	try:
+		client = env.start([
+			"events 0",
+			"cl_download_skins 0",
+			"cl_download_community_skins 0",
+			"qm_download_ddstats_skins 0",
+			"qm_settings_prewarm_migrated 1",
+			"qm_settings_prewarm 0",
+			"qm_perf 1",
+			"cl_skin_prefix kitty",
+		])
+		env.finish_startup()
+		wait_uploads(env, "kitty_x_ninja", 1, 20)
+		if upload_count(env, "coala_x_ninja") != 0:
+			raise AssertionError("inactive ninja skin was already uploaded before the prefix switch")
+		client.command("cl_skin_prefix coala")
+		wait_uploads(env, "coala_x_ninja", 1, 20)
+		env.quit()
+	finally:
+		env.close()
+		print(f"artifacts: {env.temp_dir}")
+
+
 def smoke_cache_before_network_and_community_fallback(build_dir: Path) -> None:
 	env = StartupEnvironment(build_dir)
 	image = (build_dir / "data/skins/default.png").read_bytes()
@@ -345,6 +370,7 @@ def smoke_presets_round_trip_with_escaped_name_and_full_queue(build_dir: Path) -
 
 
 SMOKE_TESTS = {
+	"cold_ninja_skin_follows_prefix": smoke_cold_ninja_skin_follows_prefix,
 	"cache_before_network_and_community_fallback": smoke_cache_before_network_and_community_fallback,
 	"refresh_cancels_loaded_cache_request": smoke_refresh_cancels_loaded_cache_request,
 	"favorites_are_metadata_until_visible": smoke_favorites_are_metadata_until_visible,
