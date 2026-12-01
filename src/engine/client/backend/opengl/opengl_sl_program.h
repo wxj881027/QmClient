@@ -35,7 +35,9 @@ public:
 
 	//Support various types
 	void SetUniformVec2(int Loc, int Count, const float *pValue);
+	void SetUniformVec3(int Loc, int Count, const float *pValue);
 	void SetUniformVec4(int Loc, int Count, const float *pValue);
+	void SetUniformMat4(int Loc, int Count, const float *pValue);
 	void SetUniform(int Loc, int Value);
 	void SetUniform(int Loc, bool Value);
 	void SetUniform(int Loc, float Value);

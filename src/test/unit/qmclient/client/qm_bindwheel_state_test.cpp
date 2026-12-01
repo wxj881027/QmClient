@@ -241,6 +241,72 @@ TEST(QmBindWheelState, RevealScaleStartsSmallAndSettlesAtFullSize)
 	EXPECT_FLOAT_EQ(qm_bind_menu_preview::RevealScaleFor(qm_bind_menu::ELayout::PANEL, 1.0f), 1.0f);
 }
 
+TEST(QmBindWheelState, FullMotionOpensWithVisibleOvershootAndSettles)
+{
+	float Progress = 0.0f;
+	float Velocity = 0.0f;
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, true, 250, 2, 0.04f);
+	EXPECT_GT(Progress, 0.0f);
+	EXPECT_LT(Progress, 1.0f);
+	EXPECT_GT(Velocity, 0.0f);
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, true, 250, 2, 0.16f);
+	EXPECT_GT(qm_bind_menu_preview::RevealScaleFor(qm_bind_menu::ELayout::WHEEL, Progress), 1.0f);
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, true, 250, 2, 0.6f);
+	EXPECT_FLOAT_EQ(Progress, 1.0f);
+	EXPECT_FLOAT_EQ(Velocity, 0.0f);
+}
+
+TEST(QmBindWheelState, InterruptedRevealKeepsPositionAndVelocityBeforeTurningBack)
+{
+	float Progress = 0.0f;
+	float Velocity = 0.0f;
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, true, 250, 2, 0.04f);
+	const float BeforeClose = Progress;
+	const float OpeningVelocity = Velocity;
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, false, 250, 2, 0.0f);
+	EXPECT_FLOAT_EQ(Progress, BeforeClose);
+	EXPECT_FLOAT_EQ(Velocity, OpeningVelocity);
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, false, 250, 2, 0.002f);
+	EXPECT_GT(Progress, BeforeClose);
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, false, 250, 2, 0.08f);
+	EXPECT_LT(Progress, BeforeClose);
+	EXPECT_LT(Velocity, 0.0f);
+	qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, false, 250, 2, 0.6f);
+	EXPECT_FLOAT_EQ(Progress, 0.0f);
+	EXPECT_FLOAT_EQ(Velocity, 0.0f);
+}
+
+TEST(QmBindWheelState, ReducedMotionApproachesFullSizeWithoutOvershooting)
+{
+	float Progress = 0.0f;
+	float Velocity = 0.0f;
+	for(int Frame = 0; Frame < 60; ++Frame)
+	{
+		const float Before = Progress;
+		qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, true, 250, 1, 1.0f / 120.0f);
+		EXPECT_GE(Progress, Before);
+		EXPECT_LE(Progress, 1.0f);
+	}
+	EXPECT_FLOAT_EQ(Progress, 1.0f);
+	EXPECT_FLOAT_EQ(Velocity, 0.0f);
+}
+
+TEST(QmBindWheelState, DisabledMotionOrZeroDurationSnapsImmediately)
+{
+	for(int MotionLevel : {0, 2})
+	{
+		const int DurationMs = MotionLevel == 0 ? 250 : 0;
+		for(bool Active : {false, true})
+		{
+			float Progress = 0.5f;
+			float Velocity = 5.0f;
+			qm_bind_menu_preview::AdvanceBindWheelReveal(Progress, Velocity, Active, DurationMs, MotionLevel, 0.0f);
+			EXPECT_FLOAT_EQ(Progress, Active ? 1.0f : 0.0f);
+			EXPECT_FLOAT_EQ(Velocity, 0.0f);
+		}
+	}
+}
+
 TEST(QmBindWheelState, PanelIsCenteredInScreenAndPreview)
 {
 	const CUIRect Area{100.0f, 50.0f, 1200.0f, 800.0f};

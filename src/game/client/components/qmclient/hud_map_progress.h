@@ -3,6 +3,7 @@
 
 #include <base/color.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -12,6 +13,26 @@ class ITextRender;
 
 namespace QmHudMapProgress
 {
+	inline ColorRGBA ResolveProgressColor(float Progress)
+	{
+		using namespace ui_token::island_progress;
+		constexpr float aEdges[] = {0.0f, 0.35f, 0.65f, 0.85f, 1.0f};
+		constexpr ColorRGBA aStages[] = {STAGE_START, STAGE_EARLY, STAGE_MID, STAGE_LATE, STAGE_FINISH};
+		Progress = std::clamp(Progress, 0.0f, 1.0f);
+		for(int i = 1; i < 5; ++i)
+		{
+			if(Progress < aEdges[i])
+			{
+				const float T = (Progress - aEdges[i - 1]) / (aEdges[i] - aEdges[i - 1]);
+				const float Blend = T * T * (3.0f - 2.0f * T);
+				const auto &From = aStages[i - 1];
+				const auto &To = aStages[i];
+				return {mix(From.r, To.r, Blend), mix(From.g, To.g, Blend), mix(From.b, To.b, Blend)};
+			}
+		}
+		return STAGE_FINISH;
+	}
+
 	enum class ESurface
 	{
 		HIDDEN,
@@ -109,8 +130,24 @@ namespace QmHudMapProgress
 		}
 	};
 
-	float MeasureMinimumWidth(ITextRender &TextRender, float Scale);
-	void RenderIslandStrip(IGraphics &Graphics, ITextRender &TextRender, const CUIRect &Row, float Scale, bool HasProgress, float Progress, const ColorRGBA &FillColor, float Alpha);
+	inline const char *ResolveStripLabel(const char *pMapName, const char *pFallback)
+	{
+		return pMapName && pMapName[0] ? pMapName : (pFallback ? pFallback : "");
+	}
+
+	inline float ClampedMinimumLabelWidth(float NaturalLabelWidth, float Scale)
+	{
+		return std::clamp(NaturalLabelWidth, 0.0f, 56.0f * std::max(Scale, 0.0f));
+	}
+
+	inline float EffectiveStripLabelWidth(float RowWidth, float NaturalLabelWidth, float ValueWidth, float Scale)
+	{
+		const float Minimum = ClampedMinimumLabelWidth(NaturalLabelWidth, Scale);
+		return std::clamp(NaturalLabelWidth, 0.0f, std::max(Minimum, (RowWidth - ValueWidth - 36.0f * Scale) * 0.55f));
+	}
+
+	float MeasureMinimumWidth(ITextRender &TextRender, float Scale, const char *pMapName = nullptr);
+	void RenderIslandStrip(IGraphics &Graphics, ITextRender &TextRender, const CUIRect &Row, float Scale, bool HasProgress, float Progress, const ColorRGBA &FillColor, float Alpha, const char *pMapName = nullptr);
 }
 
 #endif

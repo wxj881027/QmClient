@@ -8,6 +8,7 @@
 #include "link_probe.h"
 #include "map_download_file.h"
 #include "qm_hang_diagnostics.h"
+#include "qm_timeout_disconnect.h"
 #include "smooth_time.h"
 
 #include <base/hash.h>
@@ -304,6 +305,18 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	char m_aTimeoutCodes[NUM_DUMMIES][32] = {"", ""};
 	bool m_aDidPostConnect[NUM_DUMMIES] = {false, false};
 	bool m_GenerateTimeoutSeed = true;
+	bool m_LastDisconnectWasSilent = false;
+	bool m_LastSilentDisconnectHadDummy = false;
+	bool m_SuppressAutoReconnectOnNextOffline = false;
+	bool m_UseEphemeralTimeoutCodesNextConnect = false;
+	char m_aLastSilentDisconnectPassword[128] = "";
+	qm_timeout_disconnect::CDetachedTimeoutStore m_DetachedTimeoutStore;
+	NETADDR m_aDetachedPeerAddresses[NUM_DUMMIES] = {};
+
+	int SendTimeoutChatCommand(int Conn, const char *pCommand);
+	void HandleTimeoutDisconnect(qm_timeout_disconnect::EAction Action);
+	bool ReopenSocketOnFreshPort(int Conn);
+	bool ReopenDetachedSockets(bool HadDummy);
 
 	// TClient
 	std::array<bool, NUM_DUMMIES> m_aExecuteOnJoinDone = {};
@@ -621,6 +634,10 @@ public:
 	void DisconnectInternal();
 	void Disconnect() override;
 	void DropCurrentServerConnection();
+	bool LastDisconnectWasSilent() const override { return m_LastDisconnectWasSilent; }
+	bool CanReconnectLastServer() const override { return m_LastDisconnectWasSilent && m_aConnectAddressStr[0] != '\0'; }
+	void ReconnectLastServer() override;
+	void ReconnectLastServerDetached() override;
 
 	void DummyDisconnect(const char *pReason) override;
 	void DummyConnect() override;
@@ -727,6 +744,12 @@ public:
 	static void Con_Connect(IConsole::IResult *pResult, void *pUserData);
 	static void Con_Disconnect(IConsole::IResult *pResult, void *pUserData);
 	static void Con_QmTimeoutDisconnect(IConsole::IResult *pResult, void *pUserData);
+	template<qm_timeout_disconnect::EAction Action>
+	static void Con_QmTimeoutAction(IConsole::IResult *, void *pUserData)
+	{
+		static_cast<CClient *>(pUserData)->HandleTimeoutDisconnect(Action);
+	}
+	static void Con_QmTimeoutReclaim(IConsole::IResult *pResult, void *pUserData);
 	static void Con_QmNetQosStatus(IConsole::IResult *pResult, void *pUserData);
 
 	static void Con_DummyConnect(IConsole::IResult *pResult, void *pUserData);

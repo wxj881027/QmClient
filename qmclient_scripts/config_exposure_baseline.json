@@ -17,6 +17,11 @@
 			"note": "控制台内部日志分类按钮"
 		},
 		{
+			"name": "qm_crash_report_on_startup",
+			"category": "console-only",
+			"note": "启动崩溃报告开关，按设计无设置页入口，只通过控制台或配置文件修改"
+		},
+		{
 			"name": "qm_deepfly_mode",
 			"category": "internal",
 			"note": "由按键绑定自动探测，不是用户手设项"

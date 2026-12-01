@@ -53,7 +53,7 @@ def run(
     results: ResultCollector,
     included: list[str],
     dry_run: bool = False,
-    build_dir: str = "cmake-build-release",
+    build_dir: str = "cmake-build-fast",
     run_all: bool = False,
     run_cxx: bool = False,
     run_rust: bool = False,

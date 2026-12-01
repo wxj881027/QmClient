@@ -96,8 +96,14 @@ using ECommand = CQmMediaCommandQueue::ECommand;
 using SMediaCommand = CQmMediaCommandQueue::SCommand;
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+struct SDecodedAlbumArt : CQmPreparedMediaArt
+{
+	using CQmPreparedMediaArt::CQmPreparedMediaArt;
+	SystemMediaControls::SAlbumArtGradient m_Gradient;
+};
+
 // 未设置表示沿用封面，空指针表示清除，非空指针表示替换。
-using TAlbumArtUpdate = std::optional<std::unique_ptr<CQmPreparedMediaArt>>;
+using TAlbumArtUpdate = std::optional<std::unique_ptr<SDecodedAlbumArt>>;
 #endif
 
 struct CSystemMediaControls::SShared
@@ -156,6 +162,7 @@ static void ClearAlbumArtLocal(CSystemMediaControls::SState &State, IGraphics *p
 	{
 		pGraphics->UnloadTexture(&State.m_AlbumArtCircular);
 	}
+	State.m_AlbumArtGradient = {};
 	State.m_AlbumArt.Invalidate();
 	State.m_AlbumArtCircular.Invalidate();
 	State.m_AlbumArtWidth = 0;
@@ -362,7 +369,7 @@ static void ResetSharedState(CSystemMediaControls::SShared *pShared, SPlainState
 static void ApplyRoundedMask(std::vector<uint8_t> &Pixels, int Width, int Height, float Radius);
 static void ApplyCircularFeatherMask(std::vector<uint8_t> &Pixels, int Width, int Height);
 
-static std::unique_ptr<CQmPreparedMediaArt> PrepareAlbumArt(const winrt::Windows::Storage::Streams::IRandomAccessStreamReference &Thumbnail, const std::atomic_bool &StopFlag)
+static std::unique_ptr<SDecodedAlbumArt> PrepareAlbumArt(const winrt::Windows::Storage::Streams::IRandomAccessStreamReference &Thumbnail, const std::atomic_bool &StopFlag)
 {
 	try
 	{
@@ -410,9 +417,10 @@ static std::unique_ptr<CQmPreparedMediaArt> PrepareAlbumArt(const winrt::Windows
 		const float RoundingRatio = 2.0f / 14.0f;
 		const float Radius = (float)std::min(DecodeSize.m_Width, DecodeSize.m_Height) * RoundingRatio;
 		ApplyRoundedMask(Copy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height, Radius);
-		auto pPrepared = std::make_unique<CQmPreparedMediaArt>(Copy, CircularCopy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height);
+		auto pPrepared = std::make_unique<SDecodedAlbumArt>(Copy, CircularCopy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height);
 		if(!pPrepared->m_Original.m_pData || !pPrepared->m_Circular.m_pData)
 			return nullptr;
+		pPrepared->m_Gradient = SystemMediaControls::ExtractAlbumArtGradient(Pixels.data(), DecodeSize.m_Width, DecodeSize.m_Height);
 		return pPrepared;
 	}
 	catch(const winrt::hresult_error &)
@@ -563,6 +571,8 @@ static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared *pShared, const TA
 	if(pAlbumArt != nullptr)
 	{
 		State.m_AlbumArt = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Original, "smtc_album_art");
+		if(State.m_AlbumArt.IsValid())
+			State.m_AlbumArtGradient = pAlbumArt->m_Gradient;
 		State.m_AlbumArtCircular = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Circular, "smtc_album_art_circular");
 		if(!State.m_AlbumArt.IsValid() || !State.m_AlbumArtCircular.IsValid())
 			RequestAlbumArtRetry(pShared);

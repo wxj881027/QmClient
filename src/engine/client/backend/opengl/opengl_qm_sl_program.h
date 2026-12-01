@@ -75,4 +75,25 @@ public:
 	int m_LocWeights;
 };
 
+class CGLSLRender3DProgram : public CGLSLTWProgram
+{
+public:
+	int m_LocViewProj = -1;
+	int m_LocModel = -1;
+	int m_LocPressScale = -1;
+	int m_LocKeyPress = -1;
+	int m_LocCameraPos = -1;
+	int m_LocLightDir = -1;
+	int m_LocLightColor = -1;
+	int m_LocSkyColor = -1;
+	int m_LocGroundColor = -1;
+	int m_LocExposure = -1;
+	int m_LocKeyBrightness = -1;
+	int m_LocHoverKey = -1;
+	int m_LocSelectedKey = -1;
+	int m_LocUseAtlas = -1;
+	int m_LocAtlas = -1;
+	int m_LocKeyColor = -1;
+};
+
 #endif

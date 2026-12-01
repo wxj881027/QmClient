@@ -708,7 +708,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		int m_Id;
 		int m_Sort;
 		const char *m_pCaption;
-		int m_Direction;
+		int m_TextAlign;
 		float m_Width;
 		CUIRect m_Rect;
 	};
@@ -753,17 +753,17 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	// 实际每帧按 br_col_order 重排进 s_aCols（地址稳定，供 hot item 使用）。
 	// 内容列共享窗口宽度预算；拖动一列时只在其右侧重新分配空间。
 	static const SColumn s_aBaseCols[] = {
-		{COL_FLAG_LOCK, -1, "", 0, 14.0f, {0}},
-		{COL_FLAG_FAV, IServerBrowser::SORT_FAVORITES, "", 0, ClickableIconSpace, {0}},
-		{COL_COMMUNITY, -1, "", 0, 28.0f, {0}},
-		{COL_NAME, IServerBrowser::SORT_NAME, Localizable("Name"), 0, 50.0f, {0}},
-		{COL_MAP, IServerBrowser::SORT_MAP, Localizable("Map"), 0, 120.0f, {0}},
-		{COL_DIFFICULTY, IServerBrowser::SORT_DIFFICULTY, Localizable("Difficulty"), 0, 80.0f, {0}},
-		{COL_GAMETYPE, IServerBrowser::SORT_GAMETYPE, Localizable("Type"), 0, 68.0f, {0}},
-		{COL_FRIENDS, IServerBrowser::SORT_NUMFRIENDS, "", 0, ClickableIconSpace, {0}},
-		{COL_PLAYERS, IServerBrowser::SORT_NUMPLAYERS, Localizable("Players"), 0, 60.0f, {0}},
-		{COL_QM_CLIENTS, IServerBrowser::SORT_QM_CLIENTS, "梦", 0, 24.0f, {0}},
-		{COL_PING, IServerBrowser::SORT_PING, Localizable("Ping"), 0, 30.0f, {0}},
+		{COL_FLAG_LOCK, -1, "", TEXTALIGN_ML, 14.0f, {0}},
+		{COL_FLAG_FAV, IServerBrowser::SORT_FAVORITES, "", TEXTALIGN_ML, ClickableIconSpace, {0}},
+		{COL_COMMUNITY, -1, "", TEXTALIGN_ML, 28.0f, {0}},
+		{COL_NAME, IServerBrowser::SORT_NAME, Localizable("Name"), TEXTALIGN_ML, 50.0f, {0}},
+		{COL_MAP, IServerBrowser::SORT_MAP, Localizable("Map"), TEXTALIGN_ML, 120.0f, {0}},
+		{COL_DIFFICULTY, IServerBrowser::SORT_DIFFICULTY, Localizable("Difficulty"), TEXTALIGN_ML, 80.0f, {0}},
+		{COL_GAMETYPE, IServerBrowser::SORT_GAMETYPE, Localizable("Type"), TEXTALIGN_ML, 68.0f, {0}},
+		{COL_FRIENDS, IServerBrowser::SORT_NUMFRIENDS, "", TEXTALIGN_ML, ClickableIconSpace, {0}},
+		{COL_PLAYERS, IServerBrowser::SORT_NUMPLAYERS, Localizable("Players"), TEXTALIGN_MC, 60.0f, {0}},
+		{COL_QM_CLIENTS, IServerBrowser::SORT_QM_CLIENTS, "梦", TEXTALIGN_MC, 24.0f, {0}},
+		{COL_PING, IServerBrowser::SORT_PING, Localizable("Ping"), TEXTALIGN_MC, 30.0f, {0}},
 	};
 
 	// 每帧按配置顺序重排（地址稳定的静态工作数组，热项/激活项指针不悬空）。
@@ -1090,7 +1090,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		const bool BlockHeaderButton = s_HeaderGesture.ResizeColumn() >= 0 || (HoveredHandle >= 0 && s_HeaderGesture.ReorderColumn() < 0);
 		if(BlockHeaderButton)
 			Ui()->BeginBackgroundRender(true);
-		const bool HeaderClicked = DoButton_GridHeader(&Col.m_Id, pCaption, Checked, &Col.m_Rect, g_Config.m_BrSortOrder != 0, TEXTALIGN_ML, QmBrowserTableLabelProperties(Col.m_Rect.w));
+		const bool HeaderClicked = DoButton_GridHeader(&Col.m_Id, pCaption, Checked, &Col.m_Rect, g_Config.m_BrSortOrder != 0, Col.m_TextAlign, QmBrowserTableLabelProperties(Col.m_Rect.w));
 		if(BlockHeaderButton)
 			Ui()->EndBackgroundRender(true);
 		if(HeaderClicked)
@@ -1804,7 +1804,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			}
 			else if(Id == COL_PLAYERS)
 			{
-				// 为字形和描边留出余量，避免右对齐的末位数字贴住列裁剪边界。
+				// 两侧为字形和描边留出相同的余量。
 				Button.VMargin(2.0f, &Button);
 				str_format(aTemp, sizeof(aTemp), "%i/%i", pItem->m_NumFilteredPlayers, ServerBrowser()->Max(*pItem));
 				if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_PLAYER))
@@ -1812,7 +1812,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					TextRender()->TextColor(gs_HighlightedTextColor);
 				}
 				MeasureColumn(Id, aTemp, FontSize, 4.0f);
-				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PLAYERS), &Button, aTemp, FontSize, TEXTALIGN_MR, QmBrowserTableLabelProperties(Button.w));
+				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PLAYERS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 			else if(Id == COL_QM_CLIENTS)
@@ -1824,7 +1824,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					str_format(aTemp, sizeof(aTemp), "%d", QmClients);
 					TextRender()->TextColor(gs_QmClientCountColor);
 					MeasureColumn(Id, aTemp, FontSize, 4.0f);
-					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_QM_CLIENTS), &Button, aTemp, FontSize, TEXTALIGN_MR, QmBrowserTableLabelProperties(Button.w));
+					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_QM_CLIENTS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
 					TextRender()->TextColor(TextRender()->DefaultTextColor());
 				}
 			}
@@ -1838,7 +1838,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					TextRender()->TextColor(GetServerListPingColor(pItem, ServerBrowser()->GetCurrentClientLocation()));
 				}
 				MeasureColumn(Id, aTemp, FontSize, 8.0f);
-				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PING), &Button, aTemp, FontSize, TEXTALIGN_MR, QmBrowserTableLabelProperties(Button.w));
+				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PING), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 			Ui()->ClipDisable();

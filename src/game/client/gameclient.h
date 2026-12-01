@@ -1013,6 +1013,7 @@ public:
 	void OnManualConnect(const char *pAddress) override { m_CrossServerFollow.OnManualConnect(pAddress); }
 	void NotifyManualDisconnect() override { m_CrossServerFollow.NotifyManualDisconnect(); }
 	bool IsCrossServerFollowing() const override { return m_CrossServerFollow.IsActive(); }
+	bool IsBindEditorActive() const override { return m_Menus.BindEditorWorkspaceActive(); }
 	void EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick);
 	void OnPredict() override;
 	void OnActivateEditor() override;
@@ -1211,6 +1212,7 @@ public:
 	void Echo(const char *pString) override;
 	void Echo(const char *pString, bool ForceVisible);
 	bool IsOtherTeam(int ClientId) const;
+	float OtherTeamAlpha(int ClientId) const;
 	int SwitchStateTeam() const;
 	bool IsLocalCharSuper() const;
 	bool CanDisplayWarning() const override;

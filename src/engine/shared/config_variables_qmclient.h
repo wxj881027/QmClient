@@ -185,6 +185,12 @@ MACRO_CONFIG_INT(QmScreenshotWatermarkMap, qm_screenshot_watermark_map, 1, 0, 1,
 MACRO_CONFIG_INT(QmScreenshotWatermarkPosition, qm_screenshot_watermark_position, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Screenshot watermark position: 0=bottom-left, 1=bottom-right, 2=top-left, 3=top-right")
 MACRO_CONFIG_STR(QmScreenshotWatermarkText, qm_screenshot_watermark_text, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Screenshot watermark custom text")
 MACRO_CONFIG_STR(QmUpdateRecentSource, qm_update_recent_source, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Last verified approved update source")
+// 更新通道：-1 跟随安装包（预览包默认预览版），0 正式版，1 预览版。
+MACRO_CONFIG_INT(QmUpdatePreviewChannel, qm_update_preview_channel, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update channel: -1 follow the installed build, 0 stable, 1 preview")
+// 关闭后不再定时检查更新，也不会自动下载；弹窗里的「检查更新」始终可用。
+MACRO_CONFIG_INT(QmUpdateAutoCheck, qm_update_auto_check, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Check for client updates automatically in the background")
+// 下载完成后的更新在退出客户端时自动安装；关掉后只在「退出并安装」时安装。
+MACRO_CONFIG_INT(QmUpdateInstallOnExit, qm_update_install_on_exit, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Install a downloaded update when the client exits")
 MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto enable/disable IME on text focus")
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")
@@ -248,7 +254,7 @@ MACRO_CONFIG_INT(QmEnhancedProceduralRing, qm_enhanced_procedural_ring, 1, 0, 1,
 
 // UI / 界面
 MACRO_CONFIG_INT(QmGaussianBlur, qm_gaussian_blur, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable backdrop blur for translucent interface and all HUD backgrounds")
-MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase")
+MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise")
 // 聚焦光晕属于「界面效果」开关，只控制画不画；光晕颜色仍取强调色，不单开一条颜色配置。
 MACRO_CONFIG_INT(QmUiFocusGlow, qm_ui_focus_glow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show an accent glow around the focused input field")
 
@@ -916,11 +922,6 @@ MACRO_CONFIG_INT(QmChatSaveDraft, qm_chat_save_draft, 1, 0, 1, CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(QmPerfAutoRecord, qm_perf_auto_record, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically record performance diagnostics on startup")
 MACRO_CONFIG_INT(QmChatCommandCompletion, qm_chat_command_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show command completion in chat")
 MACRO_CONFIG_INT(QmChatEmojiCompletion, qm_chat_emoji_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show emoji completion in chat")
-MACRO_CONFIG_COL(QmChatCompletionBgColor, qm_chat_completion_bg_color, 0x00002C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat completion background color")
-MACRO_CONFIG_INT(QmChatCompletionOpacity, qm_chat_completion_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat completion background opacity")
-MACRO_CONFIG_COL(QmChatCompletionTextColor, qm_chat_completion_text_color, 0xFF0000CC, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion text color")
-MACRO_CONFIG_COL(QmChatCompletionSelectedTextColor, qm_chat_completion_selected_text_color, 0xFF26DFCF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion selected text color")
-MACRO_CONFIG_COL(QmChatCompletionSelectedColor, qm_chat_completion_selected_color, 0x3326DFCF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion selection background color")
 MACRO_CONFIG_INT(QmMessageMerge, qm_message_merge, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Merge consecutive identical player messages within 2 seconds")
 // echo 合并的滑动窗口：同一段 echo 文本在窗口内连续重复时只保留一次并计数。
 // 该行为始终生效，不受 qm_message_merge 影响；设为 0 关闭合并。
@@ -1008,7 +1009,7 @@ MACRO_CONFIG_INT(QmTranslateFtapiAutoEnable, qm_translate_ftapi_auto_enable, 0, 
 	"Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately.")
 
 // Translate - LLM API (OpenAI 兼容，默认智谱AI预设)
-MACRO_CONFIG_INT(QmTranslateLlmProvider, qm_translate_llm_provider, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)")
+MACRO_CONFIG_INT(QmTranslateLlmProvider, qm_translate_llm_provider, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)")
 
 // 各 Provider 的模型配置（切换 Provider 时自动切换对应模型）
 MACRO_CONFIG_STR(QmTranslateLlmModelZhipu, qm_translate_llm_model_zhipu, 32, "glm-4.7-flash", CFGFLAG_CLIENT | CFGFLAG_SAVE, "ZhipuAI model name")
@@ -1127,3 +1128,15 @@ MACRO_CONFIG_INT(QmUiCapsuleStyle, qm_ui_capsule_style, 0, 0, 2, CFGFLAG_CLIENT 
 // 和卡片的圆角不是同一类形状，共用一个滑杆两边都调不准。
 // 100% = 原生 iOS 胶囊实测的肩部（直边提前 0.4154 R 起弯），0% = 正半圆端帽。
 MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)")
+
+// 3D Bind 工作室持久化外观与灯效配置（配列/材质/影棚灯光/机位预设/字符模式/RGB 分区）
+MACRO_CONFIG_INT(QmBindStudioModel, qm_bind_studio_model, 1, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keyboard layout preset")
+MACRO_CONFIG_INT(QmBindStudioFinish, qm_bind_studio_finish, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio material finish preset")
+MACRO_CONFIG_INT(QmBindStudioLighting, qm_bind_studio_lighting, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio lighting preset")
+MACRO_CONFIG_INT(QmBindStudioCamera, qm_bind_studio_camera, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio camera preset")
+MACRO_CONFIG_INT(QmBindStudioMouseMold, qm_bind_studio_mouse_mold, 0, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse mold preset")
+MACRO_CONFIG_INT(QmBindStudioMouseFinish, qm_bind_studio_mouse_finish, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio mouse colour preset (0 = follow keyboard)")
+MACRO_CONFIG_INT(QmBindStudioLegend, qm_bind_studio_legend, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio keycap legend mode")
+MACRO_CONFIG_INT(QmBindStudioBacklight, qm_bind_studio_rgb, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable RGB backlighting in 3D Bind Studio")
+MACRO_CONFIG_INT(QmBindStudioRgbPreset, qm_bind_studio_rgb_preset, 0, -1, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "3D Bind Studio RGB lighting preset (-1 = custom)")
+MACRO_CONFIG_STR(QmBindStudioRgbZones, qm_bind_studio_rgb_zones, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom zone RGB profile for 3D Bind Studio")

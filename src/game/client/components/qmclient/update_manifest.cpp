@@ -51,7 +51,7 @@ namespace
 		return true;
 	}
 
-	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly)
+	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build, bool LocalIsCandidateBuild)
 	{
 		if(!pRoot || pRoot->type != json_object)
 			return false;
@@ -62,14 +62,21 @@ namespace
 		SQmClientVersion Version;
 		if(!pTagName || !pDraft || !pPrerelease || !pAssets || pTagName->type != json_string ||
 			pDraft->type != json_boolean || pPrerelease->type != json_boolean || pDraft->u.boolean || pAssets->type != json_array ||
-			!NormalizeVersion(json_string_get(pTagName), Release.m_aVersion, sizeof(Release.m_aVersion), Version) ||
-			(pPrerelease->u.boolean != 0) != (Version.m_Preview != 0))
+			!NormalizeVersion(json_string_get(pTagName), Release.m_aVersion, sizeof(Release.m_aVersion), Version))
 			return false;
 
-		SQmClientVersion LocalVersion;
-		if(!ParseQmClientVersion(pCurrentVersion, LocalVersion) || (Version.m_Preview != 0 && LocalVersion.m_Preview == 0 && !LocalIsDevelopmentBuild))
+		const bool Nightly = Version.m_Preview != 0;
+		const bool Candidate = !Nightly && pPrerelease->u.boolean != 0;
+		// nightly 必须带 -preview.N 且为 prerelease；正式 tag + prerelease 是人工候选版，
+		// 只允许预览通道或候选构建接收。正式通道仍只读取 releases/latest。
+		if((Nightly && !pPrerelease->u.boolean) || (Candidate && !LocalIsDevelopmentBuild && !LocalIsCandidateBuild))
 			return false;
-		Release.m_NewVersion = IsQmClientRemoteVersionNewer(Release.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild);
+		Release.m_Candidate = Candidate;
+
+		SQmClientVersion LocalVersion;
+		if(!ParseQmClientVersion(pCurrentVersion, LocalVersion) || (Nightly && LocalVersion.m_Preview == 0 && !LocalIsDevelopmentBuild))
+			return false;
+		Release.m_NewVersion = IsQmClientRemoteVersionNewer(Release.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild, Candidate);
 		const json_value *pBody = json_object_get(pRoot, "body");
 		if(pBody && pBody->type != json_none && pBody->type != json_null && pBody->type != json_string)
 			return false;
@@ -90,6 +97,11 @@ namespace
 
 		// 各格式独立收集完整四件套；后补的部分 7z 附件不能遮蔽已有可用 ZIP。
 		char aaSevenZipUrls[4][2048] = {};
+		// ARM64 只发布 Setup 通道，附件名带架构后缀，避免与 x64 安装器同名。
+		const char *pSetupName = Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe";
+		const char *pSetupSignatureName = Arm64Build ? "QmClient-Setup-arm64.exe.sig" : "QmClient-Setup.exe.sig";
+		const char *pSetupManifestName = Arm64Build ? "QmClient-windows-setup-arm64-update.json" : "QmClient-windows-setup-update.json";
+		const char *pSetupManifestSignatureName = Arm64Build ? "QmClient-windows-setup-arm64-update.json.sig" : "QmClient-windows-setup-update.json.sig";
 		struct SExpectedAsset
 		{
 			const char *m_pName;
@@ -106,10 +118,10 @@ namespace
 			{PortableBuild ? "QmClient-windows-portable.7z.sig" : "QmClient-windows.7z.sig", aaSevenZipUrls[1], sizeof(aaSevenZipUrls[1])},
 			{PortableBuild ? "QmClient-windows-portable-7z-update.json" : "QmClient-windows-7z-update.json", aaSevenZipUrls[2], sizeof(aaSevenZipUrls[2])},
 			{PortableBuild ? "QmClient-windows-portable-7z-update.json.sig" : "QmClient-windows-7z-update.json.sig", aaSevenZipUrls[3], sizeof(aaSevenZipUrls[3])},
-			{"QmClient-Setup.exe", Release.m_aSetupUrl, sizeof(Release.m_aSetupUrl)},
-			{"QmClient-Setup.exe.sig", Release.m_aSetupSignatureUrl, sizeof(Release.m_aSetupSignatureUrl)},
-			{"QmClient-windows-setup-update.json", Release.m_aSetupManifestUrl, sizeof(Release.m_aSetupManifestUrl)},
-			{"QmClient-windows-setup-update.json.sig", Release.m_aSetupManifestSignatureUrl, sizeof(Release.m_aSetupManifestSignatureUrl)},
+			{pSetupName, Release.m_aSetupUrl, sizeof(Release.m_aSetupUrl)},
+			{pSetupSignatureName, Release.m_aSetupSignatureUrl, sizeof(Release.m_aSetupSignatureUrl)},
+			{pSetupManifestName, Release.m_aSetupManifestUrl, sizeof(Release.m_aSetupManifestUrl)},
+			{pSetupManifestSignatureName, Release.m_aSetupManifestSignatureUrl, sizeof(Release.m_aSetupManifestSignatureUrl)},
 		};
 		for(unsigned Index = 0; Index < pAssets->u.array.length; ++Index)
 		{
@@ -131,6 +143,7 @@ namespace
 			}
 		}
 		Release.m_SevenZip = aExpected[4].m_Found && aExpected[5].m_Found && aExpected[6].m_Found && aExpected[7].m_Found;
+		const bool SetupAvailable = aExpected[8].m_Found && aExpected[9].m_Found && aExpected[10].m_Found && aExpected[11].m_Found;
 		Release.m_PackageAvailable = Release.m_SevenZip || (aExpected[0].m_Found && aExpected[1].m_Found && aExpected[2].m_Found && aExpected[3].m_Found);
 		if(Release.m_SevenZip)
 		{
@@ -148,7 +161,8 @@ namespace
 				SetError(pError, ErrorSize, "GitHub release version is not newer");
 				return false;
 			}
-			if(!Release.m_PackageAvailable)
+			// ARM64 只有 Setup 附件，缺 7z/ZIP 不算缺包。
+			if(!Release.m_PackageAvailable && !(Arm64Build && SetupAvailable))
 			{
 				SetError(pError, ErrorSize, "GitHub release is missing a required update asset");
 				return false;
@@ -159,7 +173,7 @@ namespace
 	}
 }
 
-static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly)
+static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build, bool LocalIsCandidateBuild)
 {
 	Release = {};
 	SetError(pError, ErrorSize, "Invalid GitHub release metadata");
@@ -169,7 +183,7 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	if(!Root)
 		return false;
 	if(Root->type == json_object)
-		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, InfoOnly);
+		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build, LocalIsCandidateBuild);
 	if(Root->type != json_array)
 		return false;
 
@@ -177,10 +191,17 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	bool ValidOlderRelease = false;
 	for(unsigned Index = 0; Index < Root->u.array.length; ++Index)
 	{
+		const json_value *pEntry = json_array_get(Root.get(), Index);
+		// 这个列表接口是「预览版」通道用的：每晚的 -preview.N 批次只是 nightly 验证，
+		// 对玩家没有意义，只有人工候选版（正式版本号 + 预发布标记）才应该推给用户。
+		// 跳过 nightly 后，列表里剩正式版，所以没有候选版时也会回落到最新正式版。
+		const json_value *pEntryTag = pEntry != nullptr && pEntry->type == json_object ? json_object_get(pEntry, "tag_name") : nullptr;
+		if(pEntryTag != nullptr && pEntryTag->type == json_string && str_find(json_string_get(pEntryTag), "-preview.") != nullptr)
+			continue;
 		SQmClientUpdateRelease Candidate;
 		char aCandidateError[256] = "Invalid GitHub release metadata";
-		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly) &&
-			(Release.m_aVersion[0] == '\0' || IsQmClientRemoteVersionNewer(Candidate.m_aVersion, Release.m_aVersion, LocalIsDevelopmentBuild)))
+		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build, LocalIsCandidateBuild) &&
+			(Release.m_aVersion[0] == '\0' || IsQmClientRemoteVersionNewer(Candidate.m_aVersion, Release.m_aVersion, LocalIsDevelopmentBuild, Release.m_Candidate, Candidate.m_Candidate)))
 			Release = Candidate;
 		ValidOlderRelease |= str_comp(aCandidateError, "GitHub release version is not newer") == 0;
 	}
@@ -189,17 +210,17 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	return Found;
 }
 
-bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild)
+bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build, bool LocalIsCandidateBuild)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, true);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, true, Arm64Build, LocalIsCandidateBuild);
 }
 
-bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild)
+bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build, bool LocalIsCandidateBuild)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false, Arm64Build, LocalIsCandidateBuild);
 }
 
-bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage)
+bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, bool LocalIsCandidateBuild)
 {
 	Manifest = {};
 	SetError(pError, ErrorSize, "Invalid update manifest");
@@ -218,7 +239,7 @@ bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char 
 
 	SQmClientVersion Version;
 	if(!NormalizeVersion(json_string_get(pVersion), Manifest.m_aVersion, sizeof(Manifest.m_aVersion), Version) ||
-		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild))
+		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild))
 	{
 		SetError(pError, ErrorSize, "Update manifest version is not newer");
 		return false;
@@ -226,7 +247,7 @@ bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char 
 	const json_value *pName = json_object_get(pPackage, "name");
 	const json_value *pSize = json_object_get(pPackage, "size");
 	const json_value *pSha256 = json_object_get(pPackage, "sha256");
-	if(!pName || !pSize || !pSha256 || pName->type != json_string || str_comp(json_string_get(pName), SetupPackage ? "QmClient-Setup.exe" : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"))) != 0 ||
+	if(!pName || !pSize || !pSha256 || pName->type != json_string || str_comp(json_string_get(pName), SetupPackage ? (Arm64Build ? "QmClient-Setup-arm64.exe" : "QmClient-Setup.exe") : (SevenZipPackage ? (PortableBuild ? "QmClient-windows-portable.7z" : "QmClient-windows.7z") : (PortableBuild ? "QmClient-windows-portable.zip" : "QmClient-windows.zip"))) != 0 ||
 		pSize->type != json_integer || pSize->u.integer <= 0 || static_cast<uint64_t>(pSize->u.integer) > MAX_UPDATE_PACKAGE_SIZE ||
 		pSha256->type != json_string || sha256_from_str(&Manifest.m_PackageSha256, json_string_get(pSha256)) != 0)
 	{

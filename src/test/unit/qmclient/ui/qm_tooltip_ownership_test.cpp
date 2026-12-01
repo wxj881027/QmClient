@@ -694,7 +694,6 @@ TEST(QmTooltips, TargetChangeAfterLongFrameDoesNotReuseExpiredVisibility)
 
 TEST(QmTooltips, MotionStartsAtCurrentPositionAndSettlesOnTheNextTarget)
 {
-	// 位移轨道已迁引擎 tween：行为断言需在启用动效的等级下运行。
 	g_Config.m_QmUiMotionLevel = 2;
 	CQmTooltipMotionState Motion;
 	const CUIRect First{10, 20, 100, 30}, Next{110, 120, 200, 50};
@@ -705,10 +704,17 @@ TEST(QmTooltips, MotionStartsAtCurrentPositionAndSettlesOnTheNextTarget)
 	EXPECT_LT(Middle.x, Next.x);
 	EXPECT_GT(Middle.w, First.w);
 	EXPECT_LT(Middle.w, Next.w);
-	const auto Settled = Motion.Update(Next, 1.2, true);
+	const auto NearTarget = Motion.Update(Next, 1.2, true);
+	EXPECT_NEAR(NearTarget.x, Next.x, 1.5f);
+	EXPECT_NEAR(NearTarget.y, Next.y, 1.5f);
+	EXPECT_NEAR(NearTarget.w, Next.w, 1.5f);
+	EXPECT_NEAR(NearTarget.h, Next.h, 1.5f);
+
+	const auto Settled = Motion.Update(Next, 1.45, true);
 	EXPECT_FLOAT_EQ(Settled.x, Next.x);
 	EXPECT_FLOAT_EQ(Settled.y, Next.y);
 	EXPECT_FLOAT_EQ(Settled.w, Next.w);
+	EXPECT_FLOAT_EQ(Settled.h, Next.h);
 }
 
 TEST(QmTooltips, RapidRetargetingContinuesFromTheVisibleRectangle)
@@ -722,8 +728,6 @@ TEST(QmTooltips, RapidRetargetingContinuesFromTheVisibleRectangle)
 	const auto After = Motion.Update(Third, 1.08, true);
 	EXPECT_FLOAT_EQ(After.x, Before.x);
 	EXPECT_FLOAT_EQ(After.y, Before.y);
-	// 引擎打断语义为「转弹簧接管并继承速度」：收敛是渐近的，0.22s 时残差
-	// <0.1px（视觉到位）。旧手写实现按曲线精确重放才可能精确等于目标。
 	EXPECT_NEAR(Motion.Update(Third, 1.3, true).x, Third.x, 0.5f);
 }
 

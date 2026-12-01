@@ -40,8 +40,7 @@
 
 namespace
 {
-	// 弹层转场引擎轨道作用域：单一 ALPHA 值驱动开/合全程（开场目标 1、
-	// 出场目标 0），打断由 MERGE_TARGET 速度继承续接，不再保存时间戳。
+	// 同一弹层的开合复用节点，透明度与几何分别继承各自的速度。
 	constexpr uint64_t POPUP_ANIM_SCOPE = 0x9D1A7E5Bull;
 	uint64_t PopupAnimKey(const SPopupMenuId *pId)
 	{
@@ -271,7 +270,11 @@ void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, fl
 			Candidate.m_pfnFunc = pfnFunc;
 			const bool BlockPointer = Candidate.m_Props.m_BlockUnderlyingPointerInput;
 			if(Candidate.m_Props.m_Animate && QmAnimationRuntime() != nullptr)
-				QmAnimationRuntime()->SetValue(PopupAnimKey(pId), EUiAnimProperty::ALPHA, 0.0f);
+			{
+				const uint64_t NodeKey = PopupAnimKey(pId);
+				QmAnimationRuntime()->SetValue(NodeKey, EUiAnimProperty::ALPHA, 0.0f);
+				QmAnimationRuntime()->SetValue(NodeKey, EUiAnimProperty::SCALE, 0.0f);
+			}
 			m_vPopupMenus.push_back(std::move(Candidate));
 			SuspendPopupFocus = BlockPointer;
 			NewPopup = true;
@@ -308,13 +311,15 @@ void CUi::RenderPopupMenus()
 		if(PopupMenu.m_Closing)
 		{
 			const float SpatialScale = g_Config.m_QmUiMotionLevel == 1 ? 0.35f : 1.0f;
-			// 出场唯一事实源：引擎 ALPHA 轨道（MERGE_TARGET 打断继承速度）。
-			// 壳几何与内容淡出全部由同一值派生（Carry 一致性）；动效等级的
-			// 时长缩放由引擎内部应用。运行时缺失（异常环境）直接按已收完处理。
 			float Alpha = 0.0f;
+			float CloseProgress = 0.0f;
 			if(CUiV2AnimationRuntime *pAnim = QmAnimationRuntime())
-				Alpha = ResolveUiAnimValue(*pAnim, PopupAnimKey(pId), EUiAnimProperty::ALPHA, 0.0f, ui_token::motion::POPUP_CLOSE_SEC, EEasing::EASE_OUT);
-			const float Remain = 1.0f - Alpha;
+			{
+				const uint64_t NodeKey = PopupAnimKey(pId);
+				Alpha = std::clamp(ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::ALPHA, 0.0f, ui_token::motion::POPUP_CLOSE_SPRING, 2), 0.0f, 1.0f);
+				CloseProgress = std::clamp(ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::SCALE, 0.0f, ui_token::motion::POPUP_CLOSE_SPRING, 2), 0.0f, 1.0f);
+			}
+			const float Remain = 1.0f - CloseProgress;
 			CUIRect ShrinkRect = PopupMenu.m_Rect;
 			const bool HasAlignedAnchorClosing = PopupMenu.m_Props.m_HasAnchorSurface &&
 							     PopupMenu.m_Props.m_AnchorSurface.w > 0.0f && PopupMenu.m_Props.m_AnchorSurface.h > 0.0f &&
@@ -393,7 +398,8 @@ void CUi::RenderPopupMenus()
 			}
 			if(ClipToViewport)
 				ClipDisable();
-			if(Alpha <= 0.001f)
+			// 逻辑关闭后调用方可以立即重置或释放上下文；退场只绘制弹层外壳，不能再次调用内容回调。
+			if(Alpha <= 0.005f)
 			{
 				m_vPopupMenus.erase(m_vPopupMenus.begin() + i);
 				--i;
@@ -469,17 +475,19 @@ void CUi::RenderPopupMenus()
 						      std::fabs(PopupProps.m_AnchorSurface.x - PopupRect.x) < 1.5f &&
 						      std::fabs(PopupProps.m_AnchorSurface.w - PopupRect.w) < 1.5f;
 
-			// 入场转场：引擎 ALPHA 轨道为唯一事实源（首帧已预置 0），壳几何
-			// 与内容透明度由同一值派生；与关闭共用一条轨道，中途反转由
-			// MERGE_TARGET 带速度续接。非动画弹窗乘子恒 1，路径零变化。
 			float AnimAlphaMul = 1.0f;
 			if(PopupProps.m_Animate)
 			{
 				const float SpatialScale = g_Config.m_QmUiMotionLevel == 1 ? 0.35f : 1.0f;
 				float OpenAlpha = 1.0f;
+				float OpenProgress = 1.0f;
 				if(CUiV2AnimationRuntime *pAnim = QmAnimationRuntime())
-					OpenAlpha = ResolveUiAnimValue(*pAnim, PopupAnimKey(pId), EUiAnimProperty::ALPHA, 1.0f, ui_token::motion::POPUP_OPEN_SEC, EEasing::EASE_OUT);
-				const float Remain = 1.0f - OpenAlpha;
+				{
+					const uint64_t NodeKey = PopupAnimKey(pId);
+					OpenAlpha = std::clamp(ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::ALPHA, 1.0f, ui_token::motion::POPUP_OPEN_SPRING, 2), 0.0f, 1.0f);
+					OpenProgress = ResolveUiAnimSpringValue(*pAnim, NodeKey, EUiAnimProperty::SCALE, 1.0f, ui_token::motion::POPUP_OPEN_SPRING, 2);
+				}
+				const float Remain = 1.0f - OpenProgress;
 				if(HasAlignedAnchor)
 				{
 					const float ScaleY = std::clamp(OpenAlpha, 0.0f, 1.0f);

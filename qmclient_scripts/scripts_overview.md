@@ -51,7 +51,7 @@
 - `qmclient_scripts/cmake-windows-filter.py` — 过滤 Windows/MSVC 构建日志噪音（如"注意: 包含文件:"前缀）
 - `qmclient_scripts/zip_pack.py` — 把已收集好的便携目录打成 ZIP 的写入器，供 CMake 的 `package_zip`/`package_default` 调用。归档名固定按 UTF-8 写入并置位 UTF-8 标志，写完后再核对归档名与大小同磁盘逐项一致；不用 `cmake -E tar --format=zip` 是因为它按宿主代码页写名字，Windows 上会把 `霞鹜新致宋.ttf` 这类文件名写成 `?`，既让客户端找不到字体，也让发布校验看到重复条目。
 - `qmclient_scripts/repair_ninja_msvc_prefix.py` — 按编译器原始输出字节修复 Ninja + MSVC 依赖前缀；Windows 封装入口在构建前执行，构建中重新生成规则后会修复并补一轮构建。前缀变化时，将已有的有效零依赖对象标为待重编，恢复头文件依赖；日志保留在 `tmp/`。
-- `qmclient_scripts/preview-crash-dialog.cmd [build-dir] [graphics|assertion|fatal|hang]` — 不启动完整客户端、不制造真实崩溃，预览 Windows 喜庆崩溃窗口；默认使用 `cmake-build-release` 和 `graphics`。窗口内的“放烟花”按钮只在预览窗口中播放 GDI 烟花动画，不改变报告结果。
+- `qmclient_scripts/preview-crash-dialog.cmd [build-dir] [graphics|assertion|fatal|hang]` — 不启动完整客户端、不制造真实崩溃，预览 Windows 喜庆崩溃窗口；默认使用 `cmake-build-fast` 和 `graphics`。窗口内的“放烟花”按钮只在预览窗口中播放 GDI 烟花动画，不改变报告结果。
 
 ### 3. 代码卫生与内容生成辅助
 
@@ -269,10 +269,10 @@ python3 qmclient_scripts/gate/tools/refresh_allowlist.py --report tmp/check-gate
 
 ### 默认构建口径
 
-- 运行/测试目录默认是 `cmake-build-release`，Windows MSVC Release 构建默认生成 PDB 符号文件用于崩溃符号化
+- 运行/测试目录默认是 `cmake-build-fast`，Windows MSVC Release 构建默认生成 PDB 符号文件用于崩溃符号化
 - 严格调试检查目录默认是 `cmake-build-debug` / `cmake-build-analyze`
 - Windows 默认通过 `qmclient_scripts/cmake-windows.cmd` 进入 CMake
-- 在 Windows 宿主上验证 Linux 构建时，推荐通过 WSL Ubuntu + GCC/G++ + CMake + Ninja 走原生 Linux 口径，并使用独立目录（例如 `cmake-build-linux-release`），不要复用 Windows 的 `cmake-build-release`
+- 在 Windows 宿主上验证 Linux 构建时，推荐通过 WSL Ubuntu + GCC/G++ + CMake + Ninja 走原生 Linux 口径，并使用独立目录（例如 `cmake-build-linux-release`），不要复用 Windows 的 `cmake-build-fast`
 - 同一 build 目录里的 `game-client`、`testrunner`、`run_cxx_tests`、`run_rust_tests`、`package_default` 必须串行执行，不要并行调度；并行验证只能通过拆分到不同 build 目录实现
 
 ### 结果分类
@@ -300,4 +300,4 @@ python3 qmclient_scripts/gate/check_gate.py --mode default --explain-scope --rep
 - 不要把 `qmclient_scripts/` 根目录当成完全平级；门禁相关内容统一以 `gate/` 为准
 - 不要在 QmClient gate 或 workflow 中直接调用根目录 `scripts/` 下的 QmClient 特化脚本；改用 `qmclient_scripts/` 复制件
 
-本地 Windows 三种发布产物统一入口：`qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target package_windows_release -j 6`。普通版完整工具包为 7z，专用便携版在同一目录的 `portable-build` 中生成 7z，Setup 使用普通版载荷；校验后自动汇总到 `QmClient_Release` 并生成 `SHA256SUMS.txt`。执行 `game-client` 不触发打包；发布入口不签名、不上传或公开 Release。
+本地 Windows 三种发布产物统一入口：`cmd /c .\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target package_windows_release -j 8`。普通版完整工具包为 7z，专用便携版在同一目录的 `portable-build` 中生成 7z，Setup 使用普通版载荷；校验后自动汇总到 `QmClient_Release` 并生成 `SHA256SUMS.txt`。执行 `game-client` 不触发打包；发布入口不签名、不上传或公开 Release。

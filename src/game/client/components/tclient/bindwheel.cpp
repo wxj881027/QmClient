@@ -214,7 +214,8 @@ void CBindWheel::OnConsoleInit()
 void CBindWheel::OnReset()
 {
 	m_State.Cancel();
-	m_AnimationTime = 0.0f;
+	m_RevealProgress = 0.0f;
+	m_RevealVelocity = 0.0f;
 	m_SelectedBind = -1;
 	m_ListScroll = 0;
 	m_JustOpened = false;
@@ -227,6 +228,8 @@ void CBindWheel::OnReset()
 void CBindWheel::OnRelease()
 {
 	m_State.Cancel();
+	m_RevealProgress = 0.0f;
+	m_RevealVelocity = 0.0f;
 	if(g_Config.m_QmResetBindWheelMouse && !GameClient()->m_Emoticon.IsActive())
 		GameClient()->m_Emoticon.m_SelectorMouse = vec2(0.0f, 0.0f);
 }
@@ -280,7 +283,6 @@ void CBindWheel::OpenMenu(qm_bind_menu::EMenu Menu)
 	RebuildVisibleBinds();
 	m_ListScroll = 0;
 	m_JustOpened = true;
-	m_AnimationTime = 0.0f;
 }
 
 void CBindWheel::ReleaseActiveMenu()
@@ -453,7 +455,7 @@ void CBindWheel::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
 	{
-		if(IsActive() || m_AnimationTime > 0.0f)
+		if(IsActive() || m_RevealProgress > 0.0f)
 			OnReset();
 		else
 			m_State.Cancel();
@@ -468,7 +470,7 @@ void CBindWheel::OnRender()
 	const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
 	if(CompetingOverlay || !WindowActive)
 	{
-		if(IsActive() || m_AnimationTime > 0.0f)
+		if(IsActive() || m_RevealProgress > 0.0f)
 			OnReset();
 		else
 			m_State.Cancel();
@@ -485,35 +487,10 @@ void CBindWheel::OnRender()
 			ExecuteBind(*PendingBind);
 	}
 
-	static const auto QuadEaseInOut = [](float t) -> float {
-		if(t == 0.0f)
-			return 0.0f;
-		if(t == 1.0f)
-			return 1.0f;
-		return (t < 0.5f) ? (2.0f * t * t) : (1.0f - std::pow(-2.0f * t + 2.0f, 2) / 2.0f);
-	};
-
-	const float AnimationTime = (float)g_Config.m_QmAnimateWheelTime / 1000.0f;
-	if(!IsActive() && m_AnimationTime <= 0.0f)
+	const float Dt = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
+	qm_bind_menu_preview::AdvanceBindWheelReveal(m_RevealProgress, m_RevealVelocity, IsActive(), g_Config.m_QmAnimateWheelTime, g_Config.m_QmUiMotionLevel, Dt);
+	if(!IsActive() && m_RevealProgress <= 0.0f)
 		return;
-
-	if(!IsActive())
-	{
-		if(AnimationTime == 0.0f)
-			return;
-		m_AnimationTime -= GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt * 3.0f;
-		if(m_AnimationTime <= 0.0f)
-		{
-			m_AnimationTime = 0.0f;
-			return;
-		}
-	}
-	else
-	{
-		m_AnimationTime += GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
-		if(m_AnimationTime > AnimationTime)
-			m_AnimationTime = AnimationTime;
-	}
 
 	const CUIRect Screen = *Ui()->Screen();
 	const EQmBindWheelLayout WheelLayout = (EQmBindWheelLayout)g_Config.m_QmBindWheelLayout;
@@ -533,7 +510,7 @@ void CBindWheel::OnRender()
 			m_State.TriggerRelease(m_State.Menu(), CurrentSourceIndex());
 	}
 
-	const float Reveal = AnimationTime == 0.0f ? 1.0f : QuadEaseInOut(m_AnimationTime / AnimationTime);
+	const float Alpha = std::clamp(m_RevealProgress, 0.0f, 1.0f);
 
 	if(!std::isfinite(GameClient()->m_Emoticon.m_SelectorMouse.x) || !std::isfinite(GameClient()->m_Emoticon.m_SelectorMouse.y))
 		GameClient()->m_Emoticon.m_SelectorMouse = vec2(0, 0);
@@ -581,13 +558,13 @@ void CBindWheel::OnRender()
 		vOptions.push_back({Bind.m_aName, Bind.m_aCommand, PresetForBind(SourceIndex), ResolveBind(SourceIndex).m_LegacyScript});
 	}
 
-	if(IsActive() || m_AnimationTime > 0.0f)
+	if(IsActive() || m_RevealProgress > 0.0f)
 	{
 		qm_bind_menu_preview::Render(Ui(), GameClient(), m_LastLayout, m_State.Menu(), vOptions.data(), (int)vOptions.size(),
-			m_SelectedBind, m_ListScroll, UiScale, Reveal);
+			m_SelectedBind, m_ListScroll, UiScale, Alpha, m_RevealProgress);
 	}
 
-	RenderTools()->RenderCursor(Screen.Center() + GameClient()->m_Emoticon.m_SelectorMouse, 24.0f, Reveal);
+	RenderTools()->RenderCursor(Screen.Center() + GameClient()->m_Emoticon.m_SelectorMouse, 24.0f, Alpha);
 }
 
 void CBindWheel::ExecuteBind(int Bind)

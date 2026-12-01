@@ -29,18 +29,20 @@ struct SQmClientUpdateRelease
 	bool m_NewVersion = false;
 	bool m_PackageAvailable = false;
 	bool m_SevenZip = false;
+	bool m_Candidate = false;
 	bool HasSetup() const { return m_aSetupUrl[0] && m_aSetupSignatureUrl[0] && m_aSetupManifestUrl[0] && m_aSetupManifestSignatureUrl[0]; }
 };
 
 // 安装标记与完整 Setup 附件共同决定更新路径，旧发布保持 ZIP 回退。
-inline bool UseQmClientSetupUpdate(bool SetupInstalled, const SQmClientUpdateRelease &Release, bool PortableBuild = false) { return !PortableBuild && SetupInstalled && Release.HasSetup(); }
+// ARM64 只发布 Setup 附件，没有安装标记时也走 Setup 通道。
+inline bool UseQmClientSetupUpdate(bool SetupInstalled, const SQmClientUpdateRelease &Release, bool PortableBuild = false, bool Arm64Build = false) { return !PortableBuild && Release.HasSetup() && (SetupInstalled || Arm64Build); }
 
 // 发布信息与安装包能力分别解析；有效发布没有匹配附件时仍返回版本和说明。
-bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool PortableBuild = false);
+bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool PortableBuild = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
 
-inline bool CanDownloadQmClientRelease(const SQmClientUpdateRelease &Release, bool SetupInstalled, bool PortableBuild)
+inline bool CanDownloadQmClientRelease(const SQmClientUpdateRelease &Release, bool SetupInstalled, bool PortableBuild, bool Arm64Build = false)
 {
-	return Release.m_NewVersion && (Release.m_PackageAvailable || UseQmClientSetupUpdate(SetupInstalled, Release, PortableBuild));
+	return Release.m_NewVersion && (Release.m_PackageAvailable || UseQmClientSetupUpdate(SetupInstalled, Release, PortableBuild, Arm64Build));
 }
 
 enum class EQmClientUpdateAction
@@ -104,7 +106,7 @@ inline EQmClientUpdateAction ResolveQmClientUpdateAction(bool Busy, bool Ready, 
 	return EQmClientUpdateAction::CHECK;
 }
 
-bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool SetupPackage = false, bool PortableBuild = false, bool SevenZipPackage = false);
-bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool PortableBuild = false);
+bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool SetupPackage = false, bool PortableBuild = false, bool SevenZipPackage = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
+bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild = false, bool PortableBuild = false, bool Arm64Build = false, bool LocalIsCandidateBuild = false);
 
 #endif

@@ -38,11 +38,11 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 	if not shutil.which("clang-tidy"):
 		results.add("WARN", "全量 .clang-tidy 附加检查", "PATH 中未找到 clang-tidy，已跳过")
 		return
-	# 自动探测含 compile_commands.json 的构建目录（debug 优先，其次 release-pdb/release）
+	# 自动探测含 compile_commands.json 的构建目录（debug 优先，其次 fast/release-pdb）
 	candidate_dirs = [
 		"cmake-build-debug",
+		"cmake-build-fast",
 		"cmake-build-release-pdb",
-		"cmake-build-release",
 	]
 	build_dir = None
 	cc = None
@@ -56,7 +56,7 @@ def run(results: ResultCollector, included: list[str], dry_run: bool = False) ->
 		results.add(
 			"WARN",
 			"全量 .clang-tidy 附加检查",
-			"缺少 compile_commands.json，请先跑 strict-debug-check 或 default/full 构建层（探测目录：cmake-build-debug、cmake-build-release-pdb、cmake-build-release）",
+			"缺少 compile_commands.json，请先跑 strict-debug-check 或 default/full 构建层（探测目录：cmake-build-debug、cmake-build-fast、cmake-build-release-pdb）",
 		)
 		return
 	try:

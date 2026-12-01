@@ -54,6 +54,8 @@ namespace
 		std::optional<CPredictionAllocationFailure> m_AllocationFailure;
 		int m_Shutdowns = 0;
 		int m_RenderTargetCreates = 0;
+		bool m_HasRenderTargetDepth = true;
+		bool m_HasRender3D = true;
 	};
 
 	thread_local SFrameProbe *gs_pFrameProbe = nullptr;
@@ -86,6 +88,8 @@ namespace
 
 		EBackendType GetBackendType() const override { return BACKEND_TYPE_OPENGL; }
 		bool HasRenderTargets() override { return true; }
+		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
+		bool HasRender3D() override { return m_Probe.m_HasRender3D; }
 		int WindowActive() override { return 1; }
 
 		void RunBuffer(CCommandBuffer *pBuffer) override
@@ -361,4 +365,108 @@ TEST_F(CGraphicsFrontendTest, OffscreenSaveKeepsPendingWindowScreenshotPath)
 	m_pGraphics->Swap();
 	EXPECT_TRUE(WindowPath.starts_with("screenshots/window_")) << WindowPath;
 	EXPECT_EQ(m_Engine.m_vJobs.size(), 2u);
+}
+
+TEST_F(CGraphicsFrontendTest, Render3DDepthTargetAndSwapAutoCloseEnd3DBeforeSwap)
+{
+	m_Probe.m_HasRenderTargetDepth = false;
+	m_Probe.m_HasRender3D = false;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+
+	EXPECT_FALSE(Graphics.HasRender3D());
+	EXPECT_FALSE(Graphics.CreateRenderTargetWithDepth(64, 64, 1).IsValid());
+	m_pGraphics->Shutdown();
+
+	m_Probe.m_HasRenderTargetDepth = true;
+	m_Probe.m_HasRender3D = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	EXPECT_TRUE(Graphics.HasRender3D());
+
+	auto DepthTarget = Graphics.CreateRenderTargetWithDepth(128, 96, 1);
+	ASSERT_TRUE(DepthTarget.IsValid());
+
+	const GL_SVertex3D aTri[3] = {
+		{{-0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}, {255, 255, 255, 255}, -1.0f},
+		{{0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}, {255, 255, 255, 255}, -1.0f},
+		{{0.0f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.5f, 1.0f}, {255, 255, 255, 255}, -1.0f},
+	};
+	const int MeshId = Graphics.CreateMesh3D(aTri, 3);
+	ASSERT_GE(MeshId, 0);
+
+	const IGraphics::S3DView View;
+	const IGraphics::S3DMeshDrawOptions Options;
+	ASSERT_TRUE(Graphics.Begin3D(View));
+	EXPECT_FALSE(Graphics.Begin3D(View));
+	Graphics.DrawMesh3D(MeshId, Options);
+	// 故意跳过 End3D()，验证 Swap 会先补发 CMD_END_3D 再提交帧。
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	bool SawDepthCreate = false;
+	bool SawMeshCreate = false;
+	bool SawBegin3D = false;
+	bool SawDrawMesh3D = false;
+	bool SawEnd3D = false;
+	bool SawSwap = false;
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd != nullptr; pCmd = pCmd->m_pNext)
+	{
+		switch(pCmd->m_Cmd)
+		{
+		case CCommandBuffer::CMD_RENDER_TARGET_CREATE:
+			SawDepthCreate |= static_cast<const CCommandBuffer::SCommand_RenderTarget_Create *>(pCmd)->m_WithDepth;
+			break;
+		case CCommandBuffer::CMD_CREATE_MESH_3D:
+			SawMeshCreate = true;
+			break;
+		case CCommandBuffer::CMD_BEGIN_3D:
+			SawBegin3D = true;
+			break;
+		case CCommandBuffer::CMD_DRAW_MESH_3D:
+			SawDrawMesh3D = true;
+			break;
+		case CCommandBuffer::CMD_END_3D:
+			EXPECT_FALSE(SawSwap);
+			SawEnd3D = true;
+			break;
+		case CCommandBuffer::CMD_SWAP:
+			SawSwap = true;
+			break;
+		default:
+			break;
+		}
+	}
+	EXPECT_TRUE(SawDepthCreate);
+	EXPECT_TRUE(SawMeshCreate);
+	EXPECT_TRUE(SawBegin3D);
+	EXPECT_TRUE(SawDrawMesh3D);
+	EXPECT_TRUE(SawEnd3D);
+	EXPECT_TRUE(SawSwap);
+
+	// 前台状态已退出 3D pass，下一帧可以重新 Begin3D 并删除网格。
+	Graphics.DeleteMesh3D(MeshId);
+	ASSERT_TRUE(Graphics.Begin3D(View));
+	Graphics.End3D();
+	m_pGraphics->Swap();
+}
+
+TEST_F(CGraphicsFrontendTest, CreateMesh3DOwnedUploadIsReleasedWhenCommandBufferDiscards)
+{
+	CCommandBuffer Buffer(1024, 1024);
+	GL_SVertex3D FakeVertex{};
+	CCommandBuffer::SCommand_CreateMesh3D Cmd;
+	Cmd.m_MeshId = 0;
+	Cmd.m_pVertices = &FakeVertex;
+	Cmd.m_VertexCount = 1;
+	Cmd.m_DeletePointer = true;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+
+	int Released = 0;
+	const void *pReleasedPtr = nullptr;
+	Buffer.DiscardUploads([&](void *pData) noexcept {
+		++Released;
+		pReleasedPtr = pData;
+	});
+	EXPECT_EQ(Released, 1);
+	EXPECT_EQ(pReleasedPtr, &FakeVertex);
 }

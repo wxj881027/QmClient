@@ -222,7 +222,83 @@ namespace ui_token::finish_summary
 	// 收益徽章内的深色文字渐变两端。
 	inline constexpr ColorRGBA GAIN_TEXT_DEEP{0.30f, 0.19f, 0.03f, 1.0f};
 	inline constexpr ColorRGBA GAIN_TEXT_SOFT{0.18f, 0.15f, 0.06f, 1.0f};
+	// 本服最高纪录金色横幅（Congratulations!）的三段渐变色。
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_START{1.0f, 0.96f, 0.77f, 1.0f};
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_MID{1.0f, 0.82f, 0.28f, 1.0f};
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_END{1.0f, 0.68f, 0.15f, 1.0f};
 } // namespace ui_token::finish_summary
+
+// 灵动岛内部角色色与尺寸，跟随各自组件使用。
+namespace ui_token::island_progress
+{
+	inline constexpr ColorRGBA STAGE_START{0.35f, 0.78f, 1.00f, 1.0f};
+	inline constexpr ColorRGBA STAGE_EARLY{0.25f, 0.89f, 0.76f, 1.0f};
+	inline constexpr ColorRGBA STAGE_MID{0.30f, 0.90f, 0.48f, 1.0f};
+	inline constexpr ColorRGBA STAGE_LATE{1.00f, 0.76f, 0.24f, 1.0f};
+	inline constexpr ColorRGBA STAGE_FINISH{1.00f, 0.88f, 0.44f, 1.0f};
+}
+
+namespace ui_token::lyrics_island
+{
+	inline constexpr float PAUSE_AUTO_HIDE_SECONDS = 10.0f;
+	inline constexpr float HIDDEN_SCALE = 0.86f;
+	inline constexpr float SLIDE_HEIGHT_RATIO = 0.55f;
+}
+
+namespace ui_token::island_idle
+{
+	inline constexpr float IDLE_THRESHOLD_SECONDS = 45.0f;
+	inline constexpr float DRIP_RADIUS_RATIO = 0.18f;
+	inline constexpr float DRIP_TRAVEL_RATIO = 1.6f;
+	inline constexpr ColorRGBA BUBBLE{0.50f, 0.58f, 0.80f, 0.64f};
+	inline constexpr ColorRGBA SLEEP_INK{0.91f, 0.93f, 1.0f};
+}
+
+// 灵动岛换位最后 10 秒切片滚筒角色色：请求方冷粉白、目标方暖沙金与金属高光/回退钢色，
+// 压在深色灵动岛表面上区分双方身份，不随界面主题变色。
+namespace ui_token::island_swap
+{
+	inline constexpr ColorRGBA REQUESTER_NAME{1.0f, 0.925f, 0.953f, 0.95f};
+	inline constexpr ColorRGBA TARGET_NAME{1.0f, 0.965f, 0.910f, 0.95f};
+	inline constexpr ColorRGBA DOCK_PULSE_RING{0.957f, 0.973f, 1.0f, 0.55f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_INK{0.051f, 0.063f, 0.086f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_STEEL{0.68f, 0.72f, 0.78f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_HIGHLIGHT{0.90f, 0.93f, 0.97f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_HOLE_BG{0.043f, 0.055f, 0.078f, 1.0f};
+} // namespace ui_token::island_swap
+
+// 灵动岛融合投票面板角色色与几何度量（未缩放设计单位，调用点乘 QmHudMediaIslandDesignScale）。
+namespace ui_token::island_vote
+{
+	inline constexpr float EXPANDED_HEIGHT = 26.5f;
+	inline constexpr float COMPACT_HEIGHT = 9.2f;
+	inline constexpr float EXPANDED_WIDTH = 138.0f;
+	inline constexpr float COMPACT_WIDTH = 116.0f;
+	inline constexpr float EXPANDED_RADIUS = 10.8f;
+	inline constexpr float PAD_X = 6.5f;
+	inline constexpr float TITLE_FONT = 5.0f;
+	inline constexpr float SUB_FONT = 4.0f;
+	inline constexpr float COMPACT_FONT = 4.5f;
+	inline constexpr float BAR_HEIGHT = 3.2f;
+	inline constexpr float COMPACT_BAR_HEIGHT = 2.1f;
+
+	inline constexpr ColorRGBA DIVIDER{1.0f, 1.0f, 1.0f, 0.09f};
+	inline constexpr ColorRGBA REASON_PILL_BG{1.0f, 1.0f, 1.0f, 0.08f};
+	inline constexpr ColorRGBA REASON_TEXT{0.84f, 0.88f, 0.96f, 0.84f};
+	inline constexpr ColorRGBA TIMER_PILL_BG{1.0f, 1.0f, 1.0f, 0.09f};
+	inline constexpr ColorRGBA TIMER_PILL_URGENT_BG{0.96f, 0.34f, 0.34f, 0.24f};
+	inline constexpr ColorRGBA TIMER_TEXT{0.92f, 0.95f, 1.0f, 0.92f};
+	inline constexpr ColorRGBA TIMER_TEXT_URGENT{1.0f, 0.56f, 0.54f, 0.98f};
+	inline constexpr ColorRGBA TRACK_BG{1.0f, 1.0f, 1.0f, 0.12f};
+	inline constexpr ColorRGBA THRESHOLD_TICK{1.0f, 1.0f, 1.0f, 0.42f};
+	inline constexpr ColorRGBA YES_PILL_BG{0.22f, 0.78f, 0.44f, 0.16f};
+	inline constexpr ColorRGBA YES_PILL_BORDER{0.32f, 0.88f, 0.54f, 0.34f};
+	inline constexpr ColorRGBA NO_PILL_BG{0.95f, 0.35f, 0.34f, 0.15f};
+	inline constexpr ColorRGBA NO_PILL_BORDER{0.98f, 0.44f, 0.42f, 0.32f};
+	inline constexpr ColorRGBA HINT_TEXT{0.78f, 0.83f, 0.92f, 0.76f};
+	inline constexpr ColorRGBA COMPACT_TALLY_TEXT{0.85f, 0.89f, 0.96f, 0.84f};
+	inline constexpr ColorRGBA TEXT_OUTLINE{0.0f, 0.0f, 0.0f, 0.42f};
+} // namespace ui_token::island_vote
 
 // 地图预览面板：预览框背板与未缓存占位图标始终压在固定深色底上，
 // 不跟随界面主题（地图本身才是主体，背板只负责让地图边缘可读）。
@@ -1065,6 +1141,76 @@ namespace ui_token::chat
 			return std::max(0.0f, Diameter) * BUTTON_BORDER_RATIO;
 		}
 	} // namespace input
+
+	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
+	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
+	namespace emoji_hud
+	{
+		// 默认每行最多列数：16 个内置表情刚好排成 8×2 两满行，宽度贴合默认聊天框、高度停在屏幕下三分之一。
+		inline constexpr int MAX_COLUMNS = 8;
+		// 视口允许时最多同时展示的行数；超出时启用纵向行滚动并显示右侧细滚动条。
+		inline constexpr int MAX_VISIBLE_ROWS = 3;
+		// 单个表情图标尺寸范围（聊天逻辑单位）：对齐聊天正文中的表情观感，避免缩成文字行高。
+		inline constexpr float EMOJI_SIZE_FONT_RATIO = 2.5f;
+		inline constexpr float EMOJI_SIZE_MIN = 18.0f;
+		inline constexpr float EMOJI_SIZE_MAX = 24.0f;
+		// 表情下方短码标签（如 :ax）字号范围。
+		inline constexpr float CODE_FONT_RATIO = 0.56f;
+		inline constexpr float CODE_FONT_MIN = 4.2f;
+		inline constexpr float CODE_FONT_MAX = 5.8f;
+		// 面板标题与计数文字字号。
+		inline constexpr float HEADER_FONT_RATIO = 0.68f;
+		inline constexpr float HEADER_FONT_MIN = 5.0f;
+		inline constexpr float HEADER_FONT_MAX = 6.8f;
+		inline constexpr float COUNT_FONT_RATIO = 0.82f;
+		// 面板与格子内边距、格间缝隙。
+		inline constexpr float PANEL_PADDING_X = 5.0f;
+		inline constexpr float PANEL_PADDING_Y = 4.5f;
+		inline constexpr float HEADER_PADDING_Y = 3.0f;
+		inline constexpr float HEADER_COUNT_WIDTH = 34.0f;
+		inline constexpr float DIVIDER_HEIGHT = 0.35f;
+		inline constexpr float CELL_PADDING_X = 3.5f;
+		inline constexpr float CELL_PADDING_TOP = 3.0f;
+		inline constexpr float CELL_PADDING_BOTTOM = 2.0f;
+		inline constexpr float CELL_EMOJI_CODE_GAP = 1.5f;
+		inline constexpr float CELL_GAP = 2.5f;
+		inline constexpr float CELL_RADIUS = 3.2f;
+		inline constexpr float CELL_HOVER_GROW = 0.8f;
+		inline constexpr float MIN_PANEL_WIDTH = 84.0f;
+		// 滚动溢出时右侧细滚动条占位。
+		inline constexpr float SCROLLBAR_WIDTH = 2.0f;
+		inline constexpr float SCROLLBAR_GAP = 2.5f;
+		inline constexpr float SCROLLBAR_MIN_THUMB = 8.0f;
+		// 高亮、占位与投影透明度（面板本身颜色仍由 QmChatCompletionAppearance 决定）。
+		inline constexpr float HOVER_BG_ALPHA = 0.65f;
+		inline constexpr float SELECTED_BORDER_ALPHA = 0.45f;
+		inline constexpr float HOVER_BORDER_ALPHA = 0.25f;
+		inline constexpr float PLACEHOLDER_BG_ALPHA = 0.14f;
+		inline constexpr float PLACEHOLDER_BORDER_ALPHA = 0.22f;
+		inline constexpr float SHADOW_NEAR_ALPHA = 0.46f;
+		inline constexpr float SHADOW_FAR_ALPHA = 0.28f;
+		inline constexpr float SHADOW_NEAR_Y_SCALE = 0.65f;
+		inline constexpr float SHADOW_FAR_Y_SCALE = 1.7f;
+		// 面板底边与聊天输入行光标之间的纵向间距。
+		inline constexpr float ANCHOR_GAP = 2.4f;
+		// 面板外观沿用 IME 主题圆角与阴影时的缩放基数。
+		inline constexpr float CHROME_SCALE = 0.6f;
+
+		inline float EmojiSize(const float FontSize)
+		{
+			return std::clamp(FontSize * EMOJI_SIZE_FONT_RATIO, EMOJI_SIZE_MIN, EMOJI_SIZE_MAX);
+		}
+
+		inline float CodeFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * CODE_FONT_RATIO, CODE_FONT_MIN, CODE_FONT_MAX);
+		}
+
+		inline float HeaderFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * HEADER_FONT_RATIO, HEADER_FONT_MIN, HEADER_FONT_MAX);
+		}
+	} // namespace emoji_hud
 } // namespace ui_token::chat
 
 // 设置页行类型：每种行只描述「上间距 + 左缩进」两个尺寸事实，全部由既有 spacing
@@ -1799,9 +1945,61 @@ namespace ui_token::motion
 	// 滑条旋钮自身的跟手弹簧：刚度比 SLIDER_SPRING 高，拖动时不掉队。
 	inline constexpr SUiSpringConfig SLIDER_KNOB_SPRING{1.0f, 520.0f, 26.0f, 0.01f, 0.05f};
 
-	// 弹窗开关缩放动画时长：入场 0.18s 展开渐显、出场 0.16s 收缩渐隐。
-	// 曲线在弹窗绘制内实现（入场 ease-out 二次、出场 smoothstep），token 只承载时长。
-	// 0.12/0.09 在实测中短到不可感知（用户反馈「关闭动画像没有」），放大到可读区间。
+	// 弹窗与下拉菜单展开时保留轻微回弹，透明度轨道由后端强制临界阻尼。
+	inline constexpr SUiSpringConfig POPUP_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.86f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig POPUP_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.18f, 1.0f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	// Tooltip 跨锚点移动时，位置和尺寸继承当前速度。
+	inline constexpr SUiSpringConfig TOOLTIP_MOVE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.18f, 0.90f);
+		Spring.m_RestEpsilon = 0.25f;
+		Spring.m_RestVelocity = 1.5f;
+		return Spring;
+	}();
+	// 设置卡片宽窄切换和列重排共用布局弹簧。
+	inline constexpr SUiSpringConfig CARD_LAYOUT_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.90f);
+		Spring.m_RestEpsilon = 0.25f;
+		Spring.m_RestVelocity = 1.5f;
+		return Spring;
+	}();
+	// 开关从属行展开时保留轻微弹性，收起时使用临界阻尼。
+	inline constexpr SUiSpringConfig ROW_REVEAL_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.22f, 0.92f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig ROW_REVEAL_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.16f, 1.0f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	// 绑定轮盘快速开合时沿用当前径向缩放速度。
+	inline constexpr SUiSpringConfig BIND_WHEEL_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.80f);
+		Spring.m_RestEpsilon = 0.003f;
+		Spring.m_RestVelocity = 0.02f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig BIND_WHEEL_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.15f, 1.0f);
+		Spring.m_RestEpsilon = 0.003f;
+		Spring.m_RestVelocity = 0.02f;
+		return Spring;
+	}();
+
+	// 保留旧弹窗时长令牌供固定时长过渡使用。
 	inline constexpr float POPUP_OPEN_SEC = 0.18f;
 	inline constexpr float POPUP_CLOSE_SEC = 0.16f;
 
@@ -1817,9 +2015,7 @@ namespace ui_token::motion
 	inline constexpr float PRESENTATION_HOLD_TIME = 2.5f;
 	inline constexpr SUiAnimTransition PRESENTATION_COLLAPSE{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT_QUART};
 
-	// 4. Tooltip 气泡跨锚点移动：0.16s EASE_OUT_QUART（t80≈0.33）。
-	// 原 CQmTooltipMotionState 手写插值的时长与曲线语义，2026-10-14 迁入引擎
-	// tween 轨道（打断续接 + 动效等级自动响应），此处为唯一时长/曲线来源。
+	// 4. 保留 Tooltip 的旧补间预设，跨锚点移动使用 TOOLTIP_MOVE_SPRING。
 	inline constexpr SUiAnimTransition TOOLTIP_MOVE{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART};
 
 	// 5. 列表逐行入场（wordRise 家族）：淡入与上浮同长、行间 cascading 铺满可视列。
@@ -1876,5 +2072,132 @@ namespace ui_token::list
 	// 滚动条淡入/淡出的过渡：直接引用悬停反馈，滚动条与按钮同一档节奏。
 	inline constexpr const SUiAnimTransition &SCROLLBAR_FADE = motion::HOVER_FADE;
 } // namespace ui_token::list
+
+// 独立 3D Bind 工作室（全屏画布优先 + 悬浮灵动岛 + 右侧悬停抽屉）：
+// 独立于设置页卡片的桌面级紧凑字阶与玻璃态表面令牌，不与设置页共用大号控件尺度。
+namespace ui_token::bind_studio
+{
+	// 紧凑工作室字阶（面向 ~600 虚拟屏高：显著小于设置页的 12/14/16 档）。
+	inline constexpr float FONT_TITLE = 10.0f;
+	inline constexpr float FONT_BODY = 9.0f;
+	inline constexpr float FONT_SMALL = 8.0f;
+	inline constexpr float FONT_MICRO = 7.0f;
+
+	// 画布边缘留白、悬浮岛内边距与芯片间距。
+	inline constexpr float EDGE_MARGIN = 8.0f;
+	inline constexpr float ISLAND_GAP = 6.0f;
+	inline constexpr float ISLAND_PADDING = 4.0f;
+	inline constexpr float DRAWER_PADDING = 8.0f;
+	inline constexpr float CHIP_GAP = 3.0f;
+	inline constexpr float ROW_GAP = 3.5f;
+
+	// 顶部/底部灵动岛折叠与展开尺寸（为俄/德等 12 语标签与 RGB 微调按钮留足余量）。
+	inline constexpr float ISLAND_HEIGHT_COMPACT = 24.0f;
+	inline constexpr float TOP_ISLAND_HEIGHT_EXPANDED = 30.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_COMPACT = 270.0f;
+	inline constexpr float TOP_ISLAND_WIDTH_EXPANDED = 620.0f;
+	inline constexpr float BOTTOM_ISLAND_HEIGHT_EXPANDED = 52.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_COMPACT = 330.0f;
+	inline constexpr float BOTTOM_ISLAND_WIDTH_EXPANDED = 690.0f;
+
+	// 右侧悬停抽屉与折叠边缘窄条。
+	inline constexpr float DRAWER_WIDTH = 272.0f;
+	inline constexpr float DRAWER_MAX_WIDTH = 308.0f;
+	inline constexpr float DRAWER_WIDTH_RATIO = 0.25f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_WIDTH = 24.0f;
+	inline constexpr float DRAWER_COLLAPSED_TAB_HEIGHT = 96.0f;
+	inline constexpr float DRAWER_TAB_HEIGHT = 20.0f;
+
+	// 抽屉内部微控件高度与圆角。
+	inline constexpr float ROW_HEIGHT = 17.0f;
+	inline constexpr float BUTTON_HEIGHT = 18.0f;
+	inline constexpr float BADGE_HEIGHT = 13.0f;
+	inline constexpr float SWATCH_SIZE = 13.0f;
+	inline constexpr float COMPACT_TOOLBAR_BREAKPOINT = 310.0f;
+
+	// 悬浮唤醒触发带宽度（靠近顶/底/右侧边缘即展开）。
+	inline constexpr float HOVER_ZONE_TOP = 38.0f;
+	inline constexpr float HOVER_ZONE_BOTTOM = 38.0f;
+	inline constexpr float HOVER_ZONE_RIGHT = 38.0f;
+
+	// 胶囊与圆角卡片统一引用全局 radius::PILL / radius::CARD，表面底色遵循 ResolveConfiguredInterfaceSurface。
+	inline constexpr float RADIUS_PILL = radius::PILL;
+	inline constexpr float RADIUS_CARD = radius::CARD;
+	inline constexpr float BORDER_WIDTH = 1.0f;
+	inline constexpr float INLINE_HINT_ALPHA = 0.62f;
+
+	inline constexpr float SURFACE_ALPHA_COLLAPSED = 0.86f;
+	inline constexpr float SURFACE_ALPHA_EXPANDED = 0.94f;
+	inline constexpr float SURFACE_ALPHA_DRAWER = 0.92f;
+	inline constexpr ColorRGBA BORDER_GLASS{1.0f, 1.0f, 1.0f, 0.12f};
+	inline constexpr ColorRGBA BORDER_GLASS_HOVER{1.0f, 1.0f, 1.0f, 0.24f};
+	inline constexpr ColorRGBA STATUS_ERROR{1.0f, 0.45f, 0.35f, 1.0f};
+	inline constexpr float TOOLTIP_DELAY_SECONDS = 0.24f;
+
+	// 灵动岛与悬停抽屉统一弹簧物理（经 CUiV2AnimationRuntime 推进，自动响应动效分级）。
+	inline constexpr SUiSpringConfig ISLAND_SPRING{1.0f, 520.0f, 40.0f, 0.005f, 0.02f};
+	inline constexpr SUiSpringConfig DRAWER_SPRING{1.0f, 460.0f, 38.0f, 0.005f, 0.02f};
+} // namespace ui_token::bind_studio
+
+// CFG 文本编辑器（3D Bind 工作室内的文稿工作区）：
+// 只放「尺寸」——字号、行高、行号槽与工具条高度。颜色一律取当前界面主题
+// （ResolveConfiguredInterfaceSurface / ResolveConfiguredAccentColor / SUiTheme），
+// 编辑器不得自带一套硬编码深色皮肤。
+namespace ui_token::cfg_editor
+{
+	// 代码正文与行号共用同一档字号；行距按字号倍数给，保证行号与正文逐行对齐。
+	inline constexpr float FONT_CODE = 10.0f;
+	inline constexpr float FONT_UI = 9.0f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+	// 行号槽宽度按「4 位数字 + 两侧内边距」给，超出时按实测宽度收。
+	inline constexpr float GUTTER_MIN_WIDTH = 28.0f;
+	inline constexpr float GUTTER_PADDING = 6.0f;
+	// 正文内边距、顶部工具条与底部状态栏高度。
+	inline constexpr float CODE_PADDING_X = 8.0f;
+	inline constexpr float CODE_PADDING_Y = 6.0f;
+	// 正文首行的上内边距。必须明显大于圆角半径，否则第一行字会贴着编辑区
+	// 顶部的圆角起排（实机反馈「最上边一行的边距呢」）。
+	inline constexpr float CODE_TOP_INSET = 12.0f;
+	// 单行输入的左右内边距。DoEditBox 自身只做 VMargin，不含水平留白；
+	// 不给这一档，第一个字符会直接贴在胶囊边框上（实机反馈「输入框左侧边距呢」）。
+	inline constexpr float INPUT_TEXT_PADDING_X = 9.0f;
+	inline constexpr float TOOLBAR_HEIGHT = 26.0f;
+	inline constexpr float STATUS_HEIGHT = 18.0f;
+	inline constexpr float TOOLBAR_GAP = 5.0f;
+	inline constexpr float TOOLBAR_BUTTON_WIDTH = 76.0f;
+	// 左侧 cfg 文件栏：与工作室抽屉同一档宽度语义，窄窗口按比例收。
+	// 宽度要够放下「两级缩进 + 文件图标 + 文件名 + 两个行内动作」：上一版 168
+	// 在选中行会让出两格动作位，文件名被压成「...」（实机反馈「左边显示不出来」）。
+	inline constexpr float FILE_RAIL_WIDTH = 208.0f;
+	inline constexpr float FILE_RAIL_RATIO = 0.26f;
+	inline constexpr float FILE_ROW_HEIGHT = 20.0f;
+	// 补全浮层：最多几行、每行高度与宽度上限。
+	inline constexpr int MAX_COMPLETION_ROWS = 8;
+	inline constexpr float COMPLETION_ROW_HEIGHT = 16.0f;
+	inline constexpr float COMPLETION_MAX_WIDTH = 260.0f;
+	// 右侧 exec 引用栏：列出正文里 exec 到的其它 cfg（嵌套关系），点击直接打开。
+	inline constexpr float EXEC_RAIL_WIDTH = 152.0f;
+	inline constexpr float EXEC_RAIL_RATIO = 0.22f;
+	inline constexpr float EXEC_ROW_HEIGHT = 18.0f;
+	// 当前行高亮与语法着色的透明度档（叠在主题表面上，不定义颜色）。
+	inline constexpr float CURRENT_LINE_ALPHA = 0.06f;
+	inline constexpr float GUTTER_ALPHA = 0.55f;
+	// 注释与字符串的字面压暗：注释最淡，字符串保留可读强度。
+	inline constexpr float COMMENT_ALPHA = 0.58f;
+	inline constexpr float STRING_ALPHA = 0.92f;
+	// DoEditBoxMultiLine 内部给正文加的上下内边距。行号槽与当前行高亮必须
+	// 叠加同一值，否则行号和正文整体错开一行的高度（上一版就是这样错位的）。
+	inline constexpr float EDITBOX_V_SPACING = 2.0f;
+	// 面板内容四周的内边距：内容贴到圆角上会读成「没有边距」（实机反馈
+	// 「最上边一行的边距呢」）。工具条、三栏与状态栏都从这一圈之内起排。
+	inline constexpr float PANEL_PADDING = 12.0f;
+	// 文件树的箭头列宽：文件行让出这一列后，文件图标才会与父目录图标对齐，
+	// 否则整棵树看起来是平的（实机反馈「都没有缩进呢」）。
+	inline constexpr float TREE_CHEVRON_WIDTH = 16.0f;
+	// 树行胶囊的左右内边距：图标与文件名不能贴着胶囊边缘起排。
+	inline constexpr float TREE_ROW_PADDING = 6.0f;
+	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
+	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
+} // namespace ui_token::cfg_editor
 
 #endif

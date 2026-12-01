@@ -14,16 +14,6 @@ namespace
 		Hud.SetLayout(10.0f, 250.0f, 200.0f, 200.0f, 8.0f, 0.0f, 500.0f);
 	}
 
-	void AddEmojiCandidates(CQmChatCommandHud &Hud, const char *pInput, size_t Cursor)
-	{
-		Hud.BeginUpdate(pInput, Cursor, true, 1, true);
-		Hud.AddEmoji(":ax");
-		Hud.AddEmoji(":bx");
-		Hud.AddEmoji(":zc");
-		Hud.EndUpdate();
-		Hud.SetLayout(10.0f, 250.0f, 200.0f, 200.0f, 8.0f, 0.0f, 500.0f);
-	}
-
 	float SetSingleRowLayout(CQmChatCommandHud &Hud)
 	{
 		const float AvailableHeight = Hud.Layout().m_HeaderHeight + Hud.Layout().m_RowHeight + 0.1f;
@@ -252,17 +242,6 @@ TEST(QmChatCommandHud, LeavingHistoryRestoresCandidateNavigationForSameText)
 	EXPECT_EQ(Completion, "/race");
 }
 
-TEST(QmChatCommandHud, RecalledEmojiLeavesBothDirectionsToHistory)
-{
-	CQmChatCommandHud Hud;
-	AddEmojiCandidates(Hud, ":", 1);
-	ASSERT_EQ(Hud.Count(), 3);
-
-	EXPECT_FALSE(Hud.MoveSelection(-1, ":", 1, true));
-	EXPECT_FALSE(Hud.MoveSelection(1, ":", 1, true));
-	EXPECT_EQ(Hud.Selected(), -1);
-}
-
 TEST(QmChatCommandHud, RecalledCommandStillAllowsExplicitMouseCompletion)
 {
 	CQmChatCommandHud Hud;
@@ -457,85 +436,15 @@ TEST(QmChatCommandHud, NoMatchingCommandLeavesNavigationAlone)
 	EXPECT_FALSE(Hud.MoveSelection(-1, "/missing", 8));
 }
 
-TEST(QmChatCommandHud, EmojiPrefixMatchesWithoutDependingOnCommandSetting)
+TEST(QmChatCommandHud, EmojiTokenAndCommandArgumentEmojiDoNotActivateCommandHud)
 {
 	CQmChatCommandHud Hud;
-	ASSERT_TRUE(Hud.BeginUpdate(":A", 2, false, 1, true));
-	Hud.AddEmoji(":ax");
-	Hud.AddEmoji(":bx");
-	Hud.EndUpdate();
-	EXPECT_EQ(Hud.Source(), CQmChatCommandHud::ESource::EMOJI);
-	ASSERT_EQ(Hud.Count(), 1);
-	EXPECT_EQ(Hud.Candidate(0).m_Name, ":ax");
-	EXPECT_TRUE(Hud.Candidate(0).m_Params.empty());
-	EXPECT_TRUE(Hud.Candidate(0).m_Detail.empty());
-	EXPECT_FALSE(Hud.Candidate(0).m_HasParams);
-}
-
-TEST(QmChatCommandHud, EmojiKeyboardCompletionPreservesTextAroundCurrentToken)
-{
-	CQmChatCommandHud Hud;
-	AddEmojiCandidates(Hud, "hello :a tail", 8);
-	ASSERT_EQ(Hud.Count(), 1);
-	ASSERT_TRUE(Hud.MoveSelection(1, "hello :a tail", 8));
-	std::string Completion;
-	size_t Cursor = 0;
-	ASSERT_TRUE(Hud.CompleteSelected("hello :a tail", 8, Completion, Cursor));
-	EXPECT_EQ(Completion, "hello :ax tail");
-	EXPECT_EQ(Cursor, 9U);
-}
-
-TEST(QmChatCommandHud, EmojiMouseCompletionPreservesFullwidthColon)
-{
-	const char *pInput = "hello ：A tail";
-	const size_t InputCursor = str_length("hello ：A");
-	CQmChatCommandHud Hud;
-	AddEmojiCandidates(Hud, pInput, InputCursor);
-	ASSERT_EQ(Hud.Count(), 1);
-	ASSERT_TRUE(Hud.Press(20.0f, RowCenterY(Hud, 0), pInput, InputCursor));
-	std::string Completion;
-	size_t Cursor = 0;
-	ASSERT_TRUE(Hud.Release(20.0f, RowCenterY(Hud, 0), pInput, InputCursor, Completion, Cursor));
-	EXPECT_EQ(Completion, "hello ：ax tail");
-	EXPECT_EQ(Cursor, (size_t)str_length("hello ：ax"));
-}
-
-TEST(QmChatCommandHud, EmojiSettingChangeClearsSelectionAndDisablesCandidates)
-{
-	CQmChatCommandHud Hud;
-	AddEmojiCandidates(Hud, ":", 1);
-	ASSERT_TRUE(Hud.MoveSelection(1, ":", 1));
-	ASSERT_TRUE(Hud.BeginUpdate(":", 1, true, 1, false));
-	Hud.AddEmoji(":ax");
-	Hud.EndUpdate();
+	AddServerCandidates(Hud, ":", 1);
 	EXPECT_EQ(Hud.Source(), CQmChatCommandHud::ESource::NONE);
 	EXPECT_EQ(Hud.Count(), 0);
-	EXPECT_EQ(Hud.Selected(), -1);
-	EXPECT_FALSE(Hud.MoveSelection(1, ":", 1));
-}
 
-TEST(QmChatCommandHud, EmojiRowsUseLessHeightThanCommandDescriptionRows)
-{
-	CQmChatCommandHud CommandHud;
-	AddServerCandidates(CommandHud, "/", 1);
-	CQmChatCommandHud EmojiHud;
-	AddEmojiCandidates(EmojiHud, ":", 1);
-	ASSERT_GT(EmojiHud.Layout().m_VisibleRows, 0);
-	EXPECT_LT(EmojiHud.Layout().m_RowHeight, CommandHud.Layout().m_RowHeight);
-}
-
-TEST(QmChatCommandHud, CommandArgumentCursorDoesNotSelectCommandButCanCompleteEmojiToken)
-{
-	CQmChatCommandHud Hud;
 	AddServerCandidates(Hud, "/w player :a", 12);
 	EXPECT_EQ(Hud.Source(), CQmChatCommandHud::ESource::NONE);
+	EXPECT_EQ(Hud.Count(), 0);
 	EXPECT_FALSE(Hud.MoveSelection(1, "/w player :a", 12));
-	AddEmojiCandidates(Hud, "/w player :a", 12);
-	EXPECT_EQ(Hud.Source(), CQmChatCommandHud::ESource::EMOJI);
-	ASSERT_TRUE(Hud.MoveSelection(1, "/w player :a", 12));
-	std::string Completion;
-	size_t Cursor = 0;
-	ASSERT_TRUE(Hud.CompleteSelected("/w player :a", 12, Completion, Cursor));
-	EXPECT_EQ(Completion, "/w player :ax");
-	EXPECT_EQ(Cursor, 13U);
 }

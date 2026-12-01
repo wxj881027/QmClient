@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16...3.27.4)
+﻿cmake_minimum_required(VERSION 3.16...3.27.4)
 
 # In-source builds can leave generated files in the source tree and contaminate
 # later out-of-source builds.
@@ -190,6 +190,7 @@ option(QM_MSVC_ANALYZE "Enable MSVC /analyze static analysis (Windows only)" OFF
 option(QM_STRICT_WARNINGS "Treat compiler warnings as errors" OFF)
 option(QMCLIENT_PORTABLE "Build a dedicated Windows portable client defaulting to executable-relative profile" OFF)
 option(QMCLIENT_TEST_STORAGE "Enable isolated storage in a non-release test client" OFF)
+option(QMCLIENT_CANDIDATE_BUILD "Mark this build as a manual preview candidate using a formal X.Y version" OFF)
 if((QMCLIENT_PORTABLE OR QMCLIENT_TEST_STORAGE) AND NOT TARGET_OS STREQUAL "windows")
   message(FATAL_ERROR "QmClient dedicated storage builds currently require Windows")
 endif()
@@ -199,12 +200,15 @@ endif()
 if(QMCLIENT_TEST_STORAGE AND NOT DEV)
   message(FATAL_ERROR "QMCLIENT_TEST_STORAGE is only allowed with DEV=ON; test builds cannot be packaged")
 endif()
+if(QMCLIENT_CANDIDATE_BUILD AND QMCLIENT_PREVIEW_NUMBER GREATER 0)
+  message(FATAL_ERROR "Candidate builds use a formal X.Y version and cannot also be nightly previews")
+endif()
 
 # 网易云/汽水音乐 Hook 依赖 MinHook（仅支持 x86/x64）且注入目标是 x64 进程，
 # 仅在客户端本体为 x64 时构建；ARM64 客户端跳过这些组件。
 if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
   add_subdirectory(vendor/minhook EXCLUDE_FROM_ALL)
-  add_library(qm-nmt-hook64 SHARED
+  add_library(qm-nmt-hook64 MODULE
     src/qm/hooks/netease/qm_netease_hook_dll.cpp
     src/game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.cpp
     src/game/client/components/qmclient/netease_hook/qm_netease_hook_v5_writer.cpp
@@ -2293,6 +2297,8 @@ set(EXPECTED_DATA
   shader/pipeline.vert
   shader/prim.frag
   shader/prim.vert
+  shader/prim3d_lit.frag
+  shader/prim3d_lit.vert
   shader/primex.frag
   shader/primex.vert
   shader/quad.frag
@@ -2317,6 +2323,8 @@ set(EXPECTED_DATA
   shader/vulkan/prim.vert
   shader/vulkan/prim3d.frag
   shader/vulkan/prim3d.vert
+  shader/vulkan/prim3d_lit.frag
+  shader/vulkan/prim3d_lit.vert
   shader/vulkan/primex.frag
   shader/vulkan/primex.vert
   shader/vulkan/quad.frag
@@ -3386,6 +3394,12 @@ if(CLIENT)
     QmUi/QmFinishSummarySurface.h
     QmUi/QmIslandSurface.cpp
     QmUi/QmIslandSurface.h
+    QmUi/QmIslandIdleEasterEgg.cpp
+    QmUi/QmIslandIdleEasterEgg.h
+    QmUi/QmIslandSwapSlice.cpp
+    QmUi/QmIslandSwapSlice.h
+    QmUi/QmIslandVotePanel.cpp
+    QmUi/QmIslandVotePanel.h
     QmUi/QmIslandNotice.h
     QmUi/QmLayout.cpp
     QmUi/QmLayout.h
@@ -3444,6 +3458,8 @@ if(CLIENT)
     QmUi/UiFormLogic.h
     QmUi/UiForms.cpp
     QmUi/UiForms.h
+    QmUi/UiInlineEdit.cpp
+    QmUi/UiInlineEdit.h
     QmUi/UiTextCaret.cpp
     QmUi/UiTextCaret.h
     QmUi/QmIconSwap.cpp
@@ -3728,11 +3744,27 @@ if(CLIENT)
     components/qmclient/bind_mouse_diagram.h
     components/qmclient/bind_overview.h
     components/qmclient/bind_settings.cpp
+    components/qmclient/keyboard3d/atlas.cpp
+    components/qmclient/keyboard3d/atlas.h
+    components/qmclient/keyboard3d/lighting.cpp
+    components/qmclient/keyboard3d/lighting.h
+    components/qmclient/keyboard3d/math3d.h
+    components/qmclient/keyboard3d/model.cpp
+    components/qmclient/keyboard3d/model.h
+    components/qmclient/keyboard3d/mouse_mesh.cpp
+    components/qmclient/keyboard3d/mouse_mesh.h
+    components/qmclient/keyboard3d/renderer.cpp
+    components/qmclient/keyboard3d/renderer.h
+    components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
     components/qmclient/bind_workshop_ui.cpp
     components/qmclient/bind_workshop_layout.cpp
     components/qmclient/browser_friend_actions.h
+    components/qmclient/cfg_editor_ui.cpp
+    components/qmclient/cfg_text_editor.cpp
+    components/qmclient/cfg_text_editor.h
+    components/qmclient/browser_status_layout.h
     components/qmclient/browser_map_preview.h
     components/qmclient/browser_map_preview_loader.h
     components/qmclient/browser_score.h
@@ -3747,6 +3779,8 @@ if(CLIENT)
     components/qmclient/chat_command_hud.h
     components/qmclient/chat_command_hud_render.h
     components/qmclient/chat_emoji.cpp
+    components/qmclient/chat_emoji_hud.h
+    components/qmclient/chat_emoji_hud_render.h
     components/qmclient/chat_emoji_load.cpp
     components/qmclient/chat_translate_button.h
     components/qmclient/chat_emoji.h
@@ -4616,6 +4650,9 @@ if(CLIENT)
       PROPERTY OUTPUT_NAME ${CLIENT_EXECUTABLE}
   )
   target_link_libraries(game-client game-client-common)
+  if(QMCLIENT_CANDIDATE_BUILD)
+    target_compile_definitions(game-client PRIVATE QMCLIENT_CANDIDATE_BUILD=1)
+  endif()
   if(QMCLIENT_PORTABLE)
     target_compile_definitions(game-client PRIVATE CONF_QMCLIENT_PORTABLE)
   elseif(QMCLIENT_TEST_STORAGE)
@@ -4712,11 +4749,32 @@ if(CLIENT)
     target_link_libraries(qm-update-download-probe PRIVATE ${LIBS} winhttp bcrypt ws2_32)
     list(APPEND TARGETS_OWN qm-update-download-probe)
     list(APPEND TARGETS_LINK qm-update-download-probe)
-    add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp)
+    # 更新窗口跟安装器共用同一套自绘外观：图标和左侧品牌图直接取安装器素材，
+    # 清单负责 PerMonitorV2，否则 D2D 画出来会被系统按位图放大成糊的。
+    set(QM_UPDATER_ICON "${CMAKE_CURRENT_SOURCE_DIR}/qmclient_scripts/installer/assets/setup-icon.ico")
+    set(QM_UPDATER_ARTWORK "${CMAKE_CURRENT_SOURCE_DIR}/qmclient_scripts/installer/assets/setup-mascot.png")
+    if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+      set(QM_UPDATER_MANIFEST_ARCH "arm64")
+    else()
+      set(QM_UPDATER_MANIFEST_ARCH "amd64")
+    endif()
+    set(QM_UPDATER_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/updater.manifest")
+    configure_file(src/qm/update/updater.manifest.in "${QM_UPDATER_MANIFEST}" @ONLY)
+    # 版本资源：窗口左侧品牌区读 FileVersion，缺了那行就不显示。
+    set(QM_UPDATER_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+    set(QM_UPDATER_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+    set(QM_UPDATER_VERSION ${QMCLIENT_PACKAGE_VERSION})
+    configure_file(src/qm/update/updater.rc.in "${CMAKE_CURRENT_BINARY_DIR}/updater.rc" @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/updater.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UPDATER_MANIFEST}")
+    add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp src/qm/update/update_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/updater.rc")
     set_property(TARGET qm-client-updater PROPERTY OUTPUT_NAME QmClient-Updater)
-    target_link_libraries(qm-client-updater rust_qm_update ${PLATFORM_LIBS} comctl32.lib)
+    target_link_libraries(qm-client-updater rust_qm_update ${PLATFORM_LIBS} comctl32.lib d2d1 dwrite dwmapi windowscodecs ole32 shell32 uxtheme d3d11 dxgi dcomp)
+    # 更新器走 D3D11 + DXGI 交换链 + DirectComposition，这套 API 是 Win8 才有的。
+    # dcomp.h 整体被 #if NTDDI_VERSION >= NTDDI_WIN8 包住，工程全局的 Vista 目标
+    # 会让它变成空文件，所以只给这一个目标提高门槛（不影响客户端本体）。
+    target_compile_definitions(qm-client-updater PRIVATE NTDDI_VERSION=0x06020000 _WIN32_WINNT=0x0602)
     if(MSVC)
-      target_link_options(qm-client-updater PRIVATE /ENTRY:wWinMainCRTStartup)
+      target_link_options(qm-client-updater PRIVATE /ENTRY:wWinMainCRTStartup /MANIFEST:NO)
     endif()
     list(APPEND TARGETS_OWN qm-client-updater)
     list(APPEND TARGETS_LINK qm-client-updater)
@@ -5168,6 +5226,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_media_cover_spin_test.cpp
     src/test/unit/qmclient/ui/qm_media_session_pick_test.cpp
     src/test/unit/qmclient/ui/qm_button_surface_radius_test.cpp
+    src/test/unit/qmclient/ui/qm_dropdown_trigger_layout_test.cpp
     src/test/contract/qmclient/client/qm_afk_presentation_contract_test.cpp
     src/test/unit/qmclient/client/qm_blank_asset_fallback_test.cpp
     src/test/unit/qmclient/client/qm_spectator_selector_layout_test.cpp
@@ -5300,6 +5359,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/music/qm_music_hook_protocol_test.cpp
     src/test/contract/qmclient/ui/qm_ui_presentation_contract_test.cpp
     src/test/unit/qmclient/ui/QmUiTokensTest.cpp
+    src/test/unit/qmclient/ui/qm_bind_studio_layout_test.cpp
     src/test/unit/qmclient/ui/qm_progress_ring_test.cpp
     src/test/unit/qmclient/ui/qm_ime_candidate_layout_test.cpp
     src/test/unit/qmclient/ui/qm_ime_render_state_test.cpp
@@ -5600,6 +5660,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/base/net_protocol_contract_test.cpp
     src/test/unit/base/netaddr_test.cpp
     src/test/unit/engine/network_test.cpp
+    src/test/unit/engine/qm_timeout_disconnect_test.cpp
     src/test/unit/base/os_test.cpp
     src/test/unit/base/os_locale_test.cpp
     src/test/unit/engine/packer_test.cpp
@@ -5607,9 +5668,15 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_bind_editor_console_test.cpp
     src/test/unit/qmclient/client/qm_bind_editor_test.cpp
     src/test/unit/qmclient/client/qm_bind_mouse_diagram_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_math_test.cpp
+    src/test/unit/qmclient/client/qm_keyboard3d_model_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_mesh_test.cpp
+    src/test/unit/qmclient/client/qm_mouse_shape_test.cpp
     src/test/unit/qmclient/client/qm_bind_overview_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_catalog_test.cpp
     src/test/unit/qmclient/client/qm_bind_workshop_plan_test.cpp
+    src/test/unit/qmclient/client/qm_cfg_text_editor_test.cpp
+    src/test/unit/qmclient/client/qm_cfg_row_metrics_test.cpp
     src/test/integration/qmclient/client/qm_bind_workshop_cfg_file_test.cpp
     src/test/unit/qmclient/client/qm_background_particles_test.cpp
     src/test/unit/qmclient/client/qm_outline_neighbors_test.cpp
@@ -5637,6 +5704,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp
+    src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp
     src/test/unit/qmclient/client/qm_chat_presentation_test.cpp
     src/test/unit/qmclient/client/qm_chat_spacing_test.cpp
     src/test/unit/qmclient/client/qm_pending_chat_messages_test.cpp
@@ -5933,6 +6001,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_checkpoint_guide_test.cpp
     src/test/unit/qmclient/client/qm_checkpoint_guide_geometry_test.cpp
     src/test/unit/qmclient/client/qm_hud_map_progress_test.cpp
+    src/test/unit/qmclient/client/qm_island_idle_easter_egg_test.cpp
     src/test/unit/qmclient/client/qm_config_save_value_override_test.cpp
     src/test/integration/qmclient/client/qm_removed_ui_config_test.cpp
     src/test/integration/qmclient/client/qm_legacy_config_load_test.cpp
@@ -6502,6 +6571,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
+    src/game/client/components/qmclient/cfg_text_editor.cpp
+    src/game/client/components/qmclient/keyboard3d/atlas.cpp
+    src/game/client/components/qmclient/keyboard3d/lighting.cpp
+    src/game/client/components/qmclient/keyboard3d/model.cpp
+    src/game/client/components/qmclient/keyboard3d/mouse_mesh.cpp
     src/game/client/components/qmclient/wheel_presets.cpp
     src/game/client/components/qmclient/settings_resource_preview.cpp
     src/game/client/components/qmclient/tee_hue_cycle.cpp
@@ -7021,6 +7095,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/client/qm_chat_cloud_renderer_test.cpp
       src/test/integration/qmclient/ui/qm_chat_bubble_text_test.cpp
       src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp
+      src/test/integration/qmclient/ui/qm_chat_emoji_hud_render_test.cpp
       src/test/integration/qmclient/ui/qm_popconfirm_source_test.cpp
       src/test/unit/qmclient/settings/settings_card_projection_allocation_test.cpp
       src/test/unit/qmclient/ui/qm_card_registry_migration_allocation_test.cpp
@@ -7097,6 +7172,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/UiButtons.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp
+      src/game/client/QmUi/UiInlineEdit.cpp
       src/game/client/QmUi/QmIconSwap.cpp
       src/game/client/QmUi/UiFormLogic.cpp
       src/game/client/QmUi/QmAnim.cpp
@@ -7471,7 +7547,6 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_benchmark_main.cpp
     src/test/benchmark/qm_online_replay_benchmark.cpp
     src/test/benchmark/qm_route_render_cache_benchmark.cpp
-    src/test/benchmark/qm_bind_blueprint_benchmark.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_editor.cpp
     src/test/benchmark/qm_str_benchmark.cpp

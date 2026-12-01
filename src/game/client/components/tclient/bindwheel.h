@@ -26,7 +26,8 @@ enum
 
 class CBindWheel : public CComponent
 {
-	float m_AnimationTime = 0.0f;
+	float m_RevealProgress = 0.0f;
+	float m_RevealVelocity = 0.0f;
 
 	CQmBindWheelState m_State;
 

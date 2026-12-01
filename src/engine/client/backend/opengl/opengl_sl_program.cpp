@@ -121,6 +121,16 @@ void CGLSLProgram::SetUniformVec4(int Loc, int Count, const float *pValues)
 	glUniform4fv(Loc, Count, pValues);
 }
 
+void CGLSLProgram::SetUniformVec3(int Loc, int Count, const float *pValues)
+{
+	glUniform3fv(Loc, Count, pValues);
+}
+
+void CGLSLProgram::SetUniformMat4(int Loc, int Count, const float *pValues)
+{
+	glUniformMatrix4fv(Loc, Count, GL_FALSE, pValues);
+}
+
 void CGLSLProgram::SetUniformVec2(int Loc, int Count, const float *pValues)
 {
 	glUniform2fv(Loc, Count, pValues);

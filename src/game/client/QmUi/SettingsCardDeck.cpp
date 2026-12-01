@@ -984,7 +984,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				if(Input.m_pDiagnostics != nullptr)
 					m_FrameRuntime.CountReflowAnimationResolve();
 				const uint64_t ResolvedReflowKey = ResolveReflowKey();
-				const float ReflowY = ResolveUiAnimValue(*Ctx.m_pAnim, ResolvedReflowKey, EUiAnimProperty::POS_Y, ReflowTargetY, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
+				const float ReflowY = ResolveUiAnimSpringValue(*Ctx.m_pAnim, ResolvedReflowKey, EUiAnimProperty::POS_Y, ReflowTargetY, ui_token::motion::CARD_LAYOUT_SPRING, 2);
 				State.m_DrawOffsetY += ReflowY - ReflowTargetY;
 				const bool ReflowActive = Ctx.m_pAnim->HasActiveAnimation(ResolvedReflowKey, EUiAnimProperty::POS_Y);
 				Runtime.m_ReflowWasActive = ReflowActive;

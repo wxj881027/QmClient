@@ -86,6 +86,7 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <new>
@@ -1567,6 +1568,8 @@ protected:
 	int m_MenuPage;
 	int m_GamePage;
 	int m_Popup;
+	// 本次退出确认是否由「退出并安装」触发：确认后要真的安装，不能只看配置开关。
+	bool m_QuitInstallsUpdate = false;
 	bool m_ShowStart;
 	bool m_MenuActive;
 	int m_MenuOpenFrame = 0;
@@ -2908,7 +2911,7 @@ public:
 	void RefreshBrowserTab(bool Force);
 	void ForceRefreshLanPage();
 	void SetShowStart(bool ShowStart);
-	void ShowQuitPopup();
+	void ShowQuitPopup(bool InstallUpdate = false);
 	void ShowQmNewFeaturesPopup();
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);
@@ -3159,6 +3162,8 @@ private:
 	uint64_t m_IngameEscOpenFrame = 0;
 	bool m_IngameServerInfoBackgroundPrepareRequested = false;
 	bool m_IngameServerInfoRenderActive = false;
+	bool m_BindEditorWorkspaceActive = false;
+	bool m_BindEditorReturnToStart = false;
 
 	class CScopedSettingsTextPerfStats
 	{
@@ -3535,12 +3540,33 @@ private:
 	void RenderSettingsQmClientFunctionDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsBindBlueprint(CUIRect MainView, bool PrewarmOnly = false);
-	// 绑定一览点一行时，把焦点交给键盘卡片的这个键（Key+Modifier）。
+	// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本并落盘（cfg 之间可 exec 嵌套）。
+	// BlurBackdrop 为 true 时先对背后做高斯模糊（工作室里压在主题地图上），
+	// 设置页里背后是卡片，不能二次模糊。
+	void RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget = EMPTY_BIND_SLOT,
+		const std::function<void(const CBindSlot &, const char *)> *pApplyBind = nullptr, bool ReadOnly = false, bool BlurBackdrop = false);
+	// 「绑定到该键」的二级面板：选按键 + 编辑 bind 代码，确认后写回绑定表。
+	static CUi::EPopupMenuFunctionResult PopupBindCfgToKey(void *pContext, CUIRect View, bool Active);
+
+public:
+	// 独立全屏 3D Bind 编辑器工作区：从设置-控制页迁出，直接由右上角导航栏或深链接打开。
+	void OpenBindEditorWorkspace(int FocusKey = 0, int ModifierMask = 0);
+	void CloseBindEditorWorkspace();
+	bool BindEditorWorkspaceActive() const { return m_BindEditorWorkspaceActive; }
+	// 工作室是否以菜单背景（主题地图）打底：只有 CFG 文稿工作区需要，
+	// 3D 视口自己铺满整屏，不能透出菜单背景。
+	bool BindEditorWorkspaceUsesMenuBackground() const;
+
+private:
+	void RenderBindEditorWorkspace(CUIRect Screen);
+	bool HandleBindEditorWorkspaceInput(const IInput::CEvent &Event);
+	// 绑定一览点一行时，把焦点交给键盘/3D 工作区的这个键（Key+Modifier）。
 	void FocusBindKey(int Key, int Modifier);
 	void RenderSettingsQmClientBindCard(CUIRect &Content, bool ReadOnly);
-	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly);
-	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly);
+	void RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsContentMetrics &Metrics, bool ReadOnly);
+	void ReleaseBindKeyboard3DPreview();
+	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
+	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	static CUi::EPopupMenuFunctionResult PopupQmBindCommands(void *pContext, CUIRect View, bool Active);
 	void RenderQmSettingsSliderWithValueInput(const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix, bool PrewarmOnly, unsigned Flags = 0u);
 	bool RenderQmFunctionCheckbox(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip = nullptr);

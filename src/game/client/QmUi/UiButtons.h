@@ -10,11 +10,12 @@
 
 #include <engine/graphics.h>
 
+#include <game/client/ui_rect.h>
+
 #include <optional>
 
 enum class EQmIcon;
 class CButtonContainer;
-class CUIRect;
 
 namespace ui_widget
 {
@@ -57,6 +58,54 @@ namespace ui_widget
 	IUiContext ControlContext(CUi *pUi);
 	ColorRGBA DrawButtonSurface(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const SButtonSurfaceOptions &Options = {});
 
+	// 下拉触发器的几何：一枚胶囊内部分成「文案区 + 内联 chevron」。
+	// 所有数值都必须从 Rect.h 与字号派生（见术语规范 §3.13b），调用点与测试共用这一份。
+	// 纯几何、不碰 CUi，所以放在头里内联：单元测试不必为了验几何去链接整份控件实现。
+	struct SDropdownTriggerLayout
+	{
+		CUIRect m_Label;
+		CUIRect m_Chevron;
+		float m_Radius = 0.0f;
+		float m_InsetX = 0.0f;
+	};
+	inline SDropdownTriggerLayout ResolveDropdownTriggerLayout(const CUIRect &Rect, const float FontSize)
+	{
+		SDropdownTriggerLayout Layout;
+		Layout.m_Radius = ui_token::list::RowRadius(Rect.h);
+		// 文案与 chevron 共用同一条内退；chevron 盒宽 = 字号（图标 em 即字号）
+		// 再加一档行内边距，避免箭头贴住胶囊端头。
+		Layout.m_InsetX = ui_token::dropdown::EntryInsetX(FontSize, Rect.h);
+		const float ChevronBox = std::min(Rect.h, FontSize + ui_token::spacing::XS * 2.0f);
+		// 先切出「chevron 盒 + 端头内退」，再从这一块里切出正方盒：盒宽严格等于
+		// ChevronBox，不会被内退一起算进去（早先把它们并成一块，箭头比文字大一圈）。
+		CUIRect ChevronSlot;
+		Rect.VSplitRight(ChevronBox + ui_token::spacing::XS, &Layout.m_Label, &ChevronSlot);
+		ChevronSlot.VSplitRight(ChevronBox, nullptr, &Layout.m_Chevron);
+		// 纵向用 HMargin：VMargin 改的是 x/w（与 UiTokens 里那条轴向注释同源），
+		// 写成 VMargin 只会把箭头横向压扁、高度仍是整行高。
+		Layout.m_Chevron.HMargin((Rect.h - ChevronBox) * 0.5f, &Layout.m_Chevron);
+		Layout.m_Label.VSplitLeft(Layout.m_InsetX, nullptr, &Layout.m_Label);
+		Layout.m_Label.VSplitRight(Layout.m_InsetX * 0.5f, &Layout.m_Label, nullptr);
+		return Layout;
+	}
+
+	// 下拉触发器（唯一实现）：一枚胶囊，左侧是当前选中文案（空则显示占位），
+	// 右端是内联 chevron，展开态翻面。所有「点开一个列表」的入口（设置页下拉、
+	// 命令选择器、任何自绘 picker）都必须用它，不要再拆成「一个按钮 + 旁边一个
+	// 独立圆箭头」——那样会出现两种底色，窄屏还会把文案挤掉。
+	struct SDropdownTriggerOptions
+	{
+		bool m_Enabled = true;
+		bool m_Open = false;
+		// 选中文案为空时显示的占位；nullptr 表示不显示占位。
+		const char *m_pPlaceholder = nullptr;
+		float m_FontSize = -1.0f;
+		// 触发器底色：默认取控件表面 token（与输入框同一层）。
+		std::optional<ColorRGBA> m_Color;
+	};
+	// 返回触发器底色；文字对比色由调用方的 CUiScopedSurfaceText 在该底色上解析。
+	ColorRGBA DropdownTrigger(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, const SDropdownTriggerOptions &Options = {});
+
 	// 图标按钮的自定义图标绘制：底色、hover 缩放、命中判定仍归 DoIconButton，图标本身
 	// 交给回调画（形变帧条、双图标过渡等）。Rect 是按钮内部收敛后的图标方框，Color 是
 	// 按钮已算好的前景色——与静止态 DrawQmIcon 拿到的两个入参完全一致。
@@ -71,7 +120,7 @@ namespace ui_widget
 	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw = nullptr, float IconSize = 0.0f, bool ShowSlash = false);
 
 	// Radius < 0 使用默认控件圆角；传入短边一半得到圆形按钮。
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool ShowSlash = false, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt);
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool ShowSlash = false, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt, bool SlashWhenDisabled = true);
 
 	// 主按钮使用主题强调色；禁用时保留外形并停止交互。
 	bool PrimaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled = false, EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL);

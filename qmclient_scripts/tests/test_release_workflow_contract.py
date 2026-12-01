@@ -29,21 +29,17 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("--normalize-package", workflow[signing_step:release_step])
 		draft_step = workflow[release_step:publish_step]
 		self.assertIn("draft: true", draft_step)
-		self.assertIn("prerelease: ${{ contains(env.RELEASE_TAG, '-preview.') }}", draft_step)
+		# 预发布是两条流：nightly 由 `-preview.` tag 后缀决定，人工候选版由输入显式标记；
+		# 两者都收敛到 env.PRERELEASE，只有正式发布才落到 releases/latest。
+		self.assertIn("env:\n  RELEASE_TAG:", workflow)
+		self.assertIn("PRERELEASE: ${{ inputs.prerelease == true || contains(", workflow)
+		self.assertIn("prerelease: ${{ env.PRERELEASE }}", draft_step)
 		self.assertIn("make_latest: false", draft_step)
 		for asset in (
-			"QmClient-windows.zip",
-			"QmClient-windows.zip.sig",
-			"QmClient-windows-update.json",
-			"QmClient-windows-update.json.sig",
 			"QmClient-windows.7z",
 			"QmClient-windows.7z.sig",
 			"QmClient-windows-7z-update.json",
 			"QmClient-windows-7z-update.json.sig",
-			"QmClient-windows-portable.zip",
-			"QmClient-windows-portable.zip.sig",
-			"QmClient-windows-portable-update.json",
-			"QmClient-windows-portable-update.json.sig",
 			"QmClient-windows-portable.7z",
 			"QmClient-windows-portable.7z.sig",
 			"QmClient-windows-portable-7z-update.json",
@@ -52,7 +48,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			"QmClient-Setup.exe.sig",
 			"QmClient-windows-setup-update.json",
 			"QmClient-windows-setup-update.json.sig",
-			"QmClient-ubuntu.tar.xz",
+			"QmClient-Setup-arm64.exe",
+			"QmClient-Setup-arm64.exe.sig",
+			"QmClient-windows-setup-arm64-update.json",
+			"QmClient-windows-setup-arm64-update.json.sig",
+			"QmClient-ubuntu-24.04.tar.xz",
 			"QmClient-macOS.dmg",
 			"QmClient-android.apk",
 			"QmClient-android.aab",
@@ -60,6 +60,32 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			self.assertIn(f"release-assets/{asset}", draft_step)
 		self.assertIn("--draft=false --prerelease --latest=false", workflow[publish_step:])
 		self.assertIn("--draft=false --prerelease=false --latest", workflow[publish_step:])
+
+	def test_candidate_builds_are_marked_before_cmake_configure(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		configure_step = workflow.index("      - name: Configure")
+		build_step = workflow.index("      - name: Build client")
+		configure = workflow[configure_step:build_step]
+		self.assertIn('if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" != *-preview.* ]]', configure)
+		self.assertIn("ARGS+=(-DQMCLIENT_CANDIDATE_BUILD=ON)", configure)
+		cmake = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+		self.assertIn('option(QMCLIENT_CANDIDATE_BUILD "Mark this build as a manual preview candidate using a formal X.Y version" OFF)', cmake)
+		self.assertIn("target_compile_definitions(game-client PRIVATE QMCLIENT_CANDIDATE_BUILD=1)", cmake)
+
+	def test_candidate_version_is_validated_before_the_build_matrix(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/candidate.yml").read_text(encoding="utf-8")
+		validate = workflow.index("  validate:")
+		release = workflow.index("  release:")
+		self.assertLess(validate, release)
+		self.assertIn("needs: validate", workflow[release:])
+		self.assertIn('re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", value)', workflow[validate:release])
+		self.assertIn("without v or -preview.N", workflow[validate:release])
+
+	def test_nightly_compares_only_against_previous_nightly_releases(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+		self.assertIn('(.tagName | contains("-preview."))', workflow)
+		self.assertIn("--base-tag-is-prerelease", workflow)
+		self.assertNotIn('|| echo unknown', workflow)
 
 	def test_tag_release_uses_a_production_android_key(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")

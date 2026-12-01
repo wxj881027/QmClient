@@ -1,3 +1,6 @@
+#include <engine/keys.h>
+
+#include <game/client/components/binds.h>
 #include <game/client/components/qmclient/bind_editor.h>
 
 #include <gtest/gtest.h>
@@ -144,4 +147,18 @@ TEST(QmBindEditor, MovingALongBindAccountsForTheDestinationKeyName)
 	const std::string Command(MAX_CONFIG_LINE_BYTES - BindCommand("q", "").size(), 'x');
 	EXPECT_TRUE(FitsConfigLine("q", Command));
 	EXPECT_FALSE(FitsConfigLine("ctrl+alt+shift+q", Command));
+}
+
+TEST(QmBindEditor, FormatsStandardKeyCapitalizationAcrossSpecialAndMouseKeys)
+{
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_A, 0, "a"), "A");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_CAPSLOCK, 0, "capslock"), "Caps");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_RETURN, 0, "return"), "Enter");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_RETURN, 1 << KeyModifier::CTRL, "ctrl+return"), "Ctrl+Enter");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_KP_ENTER, 0, "kp_enter"), "Num Enter");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_LSHIFT, 0, "lshift"), "LShift");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_1, 0, "mouse1"), "Mouse 1");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_5, 0, "mouse5"), "Mouse 5");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_UP, 0, "mousewheelup"), "Wheel Up");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_DOWN, 0, "mousewheeldown"), "Wheel Down");
 }

@@ -161,6 +161,7 @@ CMapLoadTask CLayers::InitTilemapSkip(bool Game, bool Design)
 			}
 
 			unsigned TilesSinceYield = 0;
+			bool YieldedOnce = false;
 			for(int y = 0; y < pTilemap->m_Height; y++)
 			{
 				for(int x = 1; x < pTilemap->m_Width;)
@@ -178,8 +179,13 @@ CMapLoadTask CLayers::InitTilemapSkip(bool Game, bool Design)
 					if(TilesSinceYield >= 2048)
 					{
 						TilesSinceYield = 0;
-						if(SliceBudget.Expired())
+						// 首个 2048 瓦片后强制让出一次：时间预算在快机器上可能整层都不过期，
+						// 让单层扫描整段落在同一个 2ms 切片里。之后按预算判定。
+						if(!YieldedOnce || SliceBudget.Expired())
+						{
+							YieldedOnce = true;
 							co_await std::suspend_always{};
+						}
 					}
 				}
 			}

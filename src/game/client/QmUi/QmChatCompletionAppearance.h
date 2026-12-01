@@ -3,9 +3,7 @@
 
 #include "QmTheme.h"
 
-#include <engine/shared/config.h>
-
-#include <algorithm>
+#include <game/client/components/qmclient/console_appearance.h>
 
 struct SQmChatCompletionAppearance
 {
@@ -16,16 +14,16 @@ struct SQmChatCompletionAppearance
 
 inline SQmChatCompletionAppearance QmChatCompletionAppearance(const CConfig &Config)
 {
-	SQmChatCompletionAppearance Result;
-	Result.m_BackgroundOpacity = std::clamp(Config.m_QmChatCompletionOpacity, 0, 100) / 100.0f;
-	Result.m_Background = color_cast<ColorRGBA>(ColorHSLA(Config.m_QmChatCompletionBgColor)).WithAlpha(Result.m_BackgroundOpacity);
-	// 布局沿用输入法主题，配色由补全卡片独立保存。
-	Result.m_Theme = qm_theme::ImeTheme(true);
-	Result.m_Theme.m_Text = color_cast<ColorRGBA>(ColorHSLA(Config.m_QmChatCompletionTextColor, true));
-	Result.m_Theme.m_TextMuted = Result.m_Theme.m_Text.WithMultipliedAlpha(0.62f);
-	Result.m_Theme.m_TextSelected = color_cast<ColorRGBA>(ColorHSLA(Config.m_QmChatCompletionSelectedTextColor, true));
-	Result.m_Theme.m_SelectedBg = color_cast<ColorRGBA>(ColorHSLA(Config.m_QmChatCompletionSelectedColor, true));
-	return Result;
+	const auto Palette = QmConsoleAppearance::Palette(Config);
+	auto Theme = qm_theme::ImeTheme(true);
+	Theme.m_PanelBg = Palette.m_aColors[QmConsoleAppearance::BACKGROUND];
+	Theme.m_PanelBorder = Palette.m_Border;
+	Theme.m_PanelShadow = Palette.m_Shadow;
+	Theme.m_Text = Palette.m_aColors[QmConsoleAppearance::TEXT];
+	Theme.m_TextMuted = Palette.m_MutedText;
+	Theme.m_TextSelected = Palette.m_aColors[QmConsoleAppearance::COMMAND];
+	Theme.m_SelectedBg = Theme.m_TextSelected.WithAlpha(0.20f);
+	return {Theme.m_PanelBg, Theme.m_PanelBg.a, Theme};
 }
 
 #endif

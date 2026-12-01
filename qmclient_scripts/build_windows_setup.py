@@ -45,7 +45,7 @@ def find_iscc() -> str:
 	raise ValueError("Inno Setup ISCC is required to build the installation engine")
 
 
-def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, jobs: int = 6) -> Path:
+def build_setup(source: Path, output: Path, native_build: Path, version: str, *, compiler: str | None = None, app_id: str | None = None, jobs: int = 6, output_name: str = "QmClient-Setup.exe") -> Path:
 	numeric = numeric_version(version)
 	identity = setup_identity(app_id)
 	if jobs < 1:
@@ -58,10 +58,19 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	if native_build == output:
 		raise ValueError("native build and final output must be separate directories")
 	compiler = compiler or find_iscc()
+	# ARM64 包只允许装到 ARM64 系统：否则 x64 机器能装上一个跑不起来的客户端。
+	setup_arch = "arm64" if output_name.endswith("-arm64.exe") else "x64compatible"
 	engine_output = native_build / "engine"
 	engine_output.mkdir(parents=True, exist_ok=True)
+	# 繁体中文系统用同一份简体文案，只把 LanguageID 改成 $0404 让自动检测命中；
+	# 直接改简体文件会让简体系统匹配不上，所以在构建目录里生成副本。
+	zh_cn = REPO_ROOT / "qmclient_scripts/installer/QmClient-zh_CN.isl"
+	zh_tw = native_build / "QmClient-zh_TW.isl"
+	zh_tw.write_text(re.sub(r"(?m)^LanguageID=\$0804\s*$", "LanguageID=$0404", zh_cn.read_text(encoding="utf-8")), encoding="utf-8")
 	result = subprocess.run([
 		compiler, f"/DSourceDir={source}", f"/DOutputDir={engine_output}", f"/DAppVersion={version}",
+		f"/DSetupArch={setup_arch}",
+		f"/DZhTwMessages={zh_tw}",
 		"/DSetupAppId={{" + identity + "}", str(INSTALLER_SCRIPT),
 	], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 	engine_log = native_build / "engine-compile.log"
@@ -86,8 +95,8 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	if not native.is_file() or native.stat().st_size == 0:
 		raise RuntimeError("Native build did not produce QmClient-Setup.exe")
 	output.mkdir(parents=True, exist_ok=True)
-	final = output / "QmClient-Setup.exe"
-	staged = output / "QmClient-Setup.exe.publishing"
+	final = output / output_name
+	staged = output / (output_name + ".publishing")
 	shutil.copyfile(native, staged)
 	staged.replace(final)
 	return final
@@ -103,8 +112,15 @@ def main() -> int:
 	parser.add_argument("--iscc")
 	parser.add_argument("--app-id", help="isolated UUID for development installation tests")
 	parser.add_argument("--jobs", type=int, default=6)
+	parser.add_argument(
+		"--output-name",
+		default="QmClient-Setup.exe",
+		help="final installer file name; ARM64 builds use QmClient-Setup-arm64.exe",
+	)
 	args = parser.parse_args()
-	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, jobs=args.jobs))
+	if not re.fullmatch(r"QmClient-Setup(?:-arm64)?\.exe", args.output_name):
+		raise SystemExit("output name must be QmClient-Setup.exe or QmClient-Setup-arm64.exe")
+	print(build_setup(args.source, args.output, args.build_dir, args.version, compiler=args.iscc, app_id=args.app_id, jobs=args.jobs, output_name=args.output_name))
 	return 0
 
 

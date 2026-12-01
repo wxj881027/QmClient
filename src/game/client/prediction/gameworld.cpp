@@ -374,7 +374,7 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	if(m_WorldConfig.m_IsDDRace && m_WorldConfig.m_PredictDDRace)
 	{
 		// vanilla has different projectile physics
-		CreatePredictedExplosionEvent(Pos, Id);
+		CreatePredictedExplosionEvent(Pos, Id, Owner);
 	}
 
 	// deal damage
@@ -1006,10 +1006,10 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 	}
 }
 
-bool CGameWorld::CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch)
+bool CGameWorld::CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch, int *pVisualOwner)
 {
 	// 网络确认事件没有实体 Id，只能在有限 tick 窗口内按类型、附加信息和位置匹配。
-	return QmCheckPredictedEventHandled(m_PredictedEvents, CheckEvent, pUnplayedMatch);
+	return QmCheckPredictedEventHandled(m_PredictedEvents, CheckEvent, pUnplayedMatch, pVisualOwner);
 }
 
 bool CGameWorld::CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch)
@@ -1055,9 +1055,10 @@ void CGameWorld::CreateHandledPredictedSound(vec2 Pos, int SoundId, int Id)
 		(void)TryAppendPredictedEvent(Event);
 }
 
-void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id)
+void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int Owner)
 {
 	CPredictedEvent Event(NETEVENTTYPE_EXPLOSION, Pos, Id, GameTick());
+	Event.m_VisualOwner = Owner;
 	CreatePredictedEvent(Event);
 }
 
@@ -1068,6 +1069,7 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId)
 		return;
 
 	CPredictedEvent Event(NETEVENTTYPE_HAMMERHIT, Pos, Id, GameTick(), TargetId);
+	Event.m_VisualOwner = Id;
 	if(!Event.HasValidPosition())
 		return;
 	// 预测在同一 tick 内可能重复运行，位置修正不应把同一次命中拆成多个粒子事件。
@@ -1086,7 +1088,7 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId)
 	CreatePredictedEvent(Event);
 }
 
-void CGameWorld::CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id)
+void CGameWorld::CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id, int Owner)
 {
 	float a = 3 * pi / 2 + Angle;
 	float s = a - pi / 3;
@@ -1096,6 +1098,7 @@ void CGameWorld::CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount
 		float f = mix(s, e, (i + 1) / (float)(Amount + 1));
 
 		CPredictedEvent Event(NETEVENTTYPE_DAMAGEIND, Pos, Id, GameTick(), (int)(f * 256.0f));
+		Event.m_VisualOwner = Owner;
 		CreatePredictedEvent(Event);
 	}
 }

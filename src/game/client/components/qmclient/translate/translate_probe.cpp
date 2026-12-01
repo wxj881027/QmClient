@@ -21,11 +21,15 @@ uint64_t TranslateConfigurationRevision()
 	Mix(g_Config.m_QmTranslateSource);
 	if(str_comp_nocase(g_Config.m_QmTranslateBackend, "llm") == 0)
 	{
+		const int Selected = std::clamp(g_Config.m_QmTranslateLlmProvider, 0, 4);
+		if(Selected == 4)
+		{
+			Mix("shengyan");
+			return Revision ^ static_cast<uint64_t>(Selected);
+		}
 		Mix(GetSelectedTranslateLlmKey());
-		const int Provider = g_Config.m_QmTranslateLlmProvider;
 		const char *apEndpoints[] = {g_Config.m_QmTranslateLlmEndpointZhipu, g_Config.m_QmTranslateLlmEndpointDeepseek, g_Config.m_QmTranslateLlmEndpointOpenai, g_Config.m_QmTranslateLlmEndpointCustom};
 		const char *apModels[] = {g_Config.m_QmTranslateLlmModelZhipu, g_Config.m_QmTranslateLlmModelDeepseek, g_Config.m_QmTranslateLlmModelOpenai, g_Config.m_QmTranslateLlmModelCustom};
-		const int Selected = std::clamp(Provider, 0, 3);
 		Mix(apEndpoints[Selected]);
 		Mix(apModels[Selected]);
 		Mix(g_Config.m_QmTranslateSystemPrompt);

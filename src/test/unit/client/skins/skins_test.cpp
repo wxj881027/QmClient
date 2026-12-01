@@ -263,6 +263,26 @@ TEST(Skins, CachedDownloadRemainsVisibleWhenNetworkDownloadIsDisabled)
 	EXPECT_EQ(CSkins::CSkinContainer::InitialStateForSource(EType::DOWNLOAD, false, true, false, false), EState::NOT_FOUND);
 }
 
+TEST(SkinSources, ColdPrefixVariantsCanLoadFromDiskWithoutADownloadSource)
+{
+	using CContainer = CSkins::CSkinContainer;
+
+	EXPECT_TRUE(CContainer::CanLoadForPrefix(CContainer::EType::LOCAL, false, ESkinSourceMask::NONE));
+	EXPECT_TRUE(CContainer::CanLoadForPrefix(CContainer::EType::DOWNLOAD, true, ESkinSourceMask::NONE));
+	EXPECT_FALSE(CContainer::CanLoadForPrefix(CContainer::EType::DOWNLOAD, false, ESkinSourceMask::NONE));
+}
+
+TEST(SkinSources, UncachedPrefixVariantRequiresAnEnabledCatalogSource)
+{
+	using CContainer = CSkins::CSkinContainer;
+	const int Official = g_Config.m_ClDownloadSkins;
+	g_Config.m_ClDownloadSkins = 0;
+	EXPECT_FALSE(CContainer::CanLoadForPrefix(CContainer::EType::DOWNLOAD, false, ESkinSourceMask::OFFICIAL));
+	g_Config.m_ClDownloadSkins = 1;
+	EXPECT_TRUE(CContainer::CanLoadForPrefix(CContainer::EType::DOWNLOAD, false, ESkinSourceMask::OFFICIAL));
+	g_Config.m_ClDownloadSkins = Official;
+}
+
 TEST(Skins, UsageListEntriesThatCannotBeUnloadedAreDiscarded)
 {
 	using EState = CSkins::CSkinContainer::EState;

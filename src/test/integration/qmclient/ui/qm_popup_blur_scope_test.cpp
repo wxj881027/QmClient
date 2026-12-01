@@ -8,6 +8,7 @@
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_client.h>
 
+#include <array>
 #include <bit>
 #include <type_traits>
 #include <vector>
@@ -137,6 +138,9 @@ namespace
 		bool m_CaptureSucceeds = true, m_BlurSucceeds = true;
 		bool m_MultisampleTargets = false;
 		int m_Captures = 0, m_Blurs = 0, m_Created = 0;
+		std::vector<ivec2> m_vCreatedSizes;
+		SGaussianBlurParams m_LastBlurParams{};
+		std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> m_LastBlurTemporary{};
 		int m_MultisampleTargetsCreated = 0;
 		int m_BeginTargets = 0, m_EndTargets = 0;
 		int m_Surfaces = 0;
@@ -194,6 +198,7 @@ namespace
 			const int Id = m_NextTarget++;
 			// 用 bit_cast 而不是往对象里 memcpy：句柄虽可平凡复制，但有用户提供的默认构造。
 			const CRenderTargetHandle Handle = std::bit_cast<CRenderTargetHandle>(Id);
+			m_vCreatedSizes.emplace_back(Width, Height);
 			++m_Created;
 			return Handle;
 		}
@@ -217,11 +222,13 @@ namespace
 			++m_Captures;
 			return m_CaptureSucceeds;
 		}
-		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &) override
+		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
 		{
 			EXPECT_TRUE(Source.IsValid());
 			EXPECT_TRUE(aTemporary.front().IsValid());
 			EXPECT_TRUE(Destination.IsValid());
+			m_LastBlurParams = Params;
+			m_LastBlurTemporary = aTemporary;
 			++m_Blurs;
 			return m_BlurSucceeds;
 		}
@@ -301,6 +308,20 @@ TEST_F(QmUiBlurGraphics, CaptureSupportedBackgroundSkipsOffscreenLayer)
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);
 	EXPECT_TRUE(m_Ui.GaussianBlurTargetReady());
+}
+
+TEST_F(QmUiBlurGraphics, NoiseBlurModeAllocatesPyramidAndNativeResolutionDestination)
+{
+	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::NOISE);
+	m_Ui.BeginBackgroundFrame();
+	m_Ui.RenderGaussianBlur(m_Rect);
+
+	ASSERT_EQ(m_Graphics.m_Blurs, 1);
+	EXPECT_EQ(m_Graphics.m_LastBlurParams.m_Mode, IGraphics::EBlurMode::NOISE);
+	for(const auto &Target : m_Graphics.m_LastBlurTemporary)
+		EXPECT_TRUE(Target.IsValid());
+	const std::vector<ivec2> vExpectedSizes = {{480, 270}, {240, 135}, {120, 68}, {1920, 1080}};
+	EXPECT_EQ(m_Graphics.m_vCreatedSizes, vExpectedSizes);
 }
 
 TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupported)
@@ -540,7 +561,7 @@ TEST_F(QmUiBlurGraphics, SecondaryPanelDefaultAnimationCanRenderExitAfterLogical
 	// 宽高与全开值差在亚像素级——用 NEAR 断言几何形状而非精确数值。
 	EXPECT_NEAR(m_Graphics.m_vRoundedSubmissions.back().m_Rect.z, 160.0f, 0.01f);
 	EXPECT_NEAR(m_Graphics.m_vRoundedSubmissions.back().m_Rect.w, 100.0f, 0.01f);
-	for(int Frame = 0; Frame < 10; ++Frame)
+	for(int Frame = 0; Frame < 60; ++Frame)
 		m_Client.AdvanceFrame();
 	m_Ui.RenderPopupMenus();
 	EXPECT_FALSE(m_Ui.IsPopupVisible(&Id));

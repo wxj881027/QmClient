@@ -59,12 +59,13 @@ def _extract_showincludes_prefix(build_dir: Path) -> bytes | None:
 
     for encoding in ("utf-8", "mbcs"):
         try:
-            path_bytes = include_path.encode(encoding)
+            path_lower = include_path.encode(encoding).lower()
         except (LookupError, UnicodeEncodeError):
             continue
         for line in result.stdout.splitlines():
-            if path_bytes in line:
-                return line[: line.index(path_bytes)]
+            idx = line.lower().find(path_lower)
+            if idx != -1:
+                return line[:idx]
     return None
 
 

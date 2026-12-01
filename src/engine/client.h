@@ -419,6 +419,10 @@ public:
 	int Points() const { return m_Points; }
 	int64_t ReconnectTime() const { return m_ReconnectTime; }
 	void SetReconnectTime(int64_t ReconnectTime) { m_ReconnectTime = ReconnectTime; }
+	virtual bool LastDisconnectWasSilent() const { return false; }
+	virtual bool CanReconnectLastServer() const { return false; }
+	virtual void ReconnectLastServer() {}
+	virtual void ReconnectLastServerDetached() {}
 
 	virtual bool IsSixup() const = 0;
 
@@ -524,6 +528,7 @@ public:
 	virtual void OnManualConnect(const char *pAddress) {}
 	virtual void NotifyManualDisconnect() {}
 	virtual bool IsCrossServerFollowing() const { return false; }
+	virtual bool IsBindEditorActive() const { return false; }
 	virtual void OnScreenshotTaken(class CImageInfo &&Image, const char *pPath) = 0;
 	virtual IGraphics::FScreenshotProcessor ScreenshotProcessor() = 0;
 	// QmClient 合影文件首次打开时设置自动取景；具体相机实现属于游戏客户端层。

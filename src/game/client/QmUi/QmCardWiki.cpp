@@ -511,7 +511,7 @@ namespace
 		{
 			"qm:chat_completion",
 			Localizable("Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat."),
-			Localizable("Set \"Background color\" and \"Background opacity\", then \"Text color\", \"Selected text color\" and \"Selection background color\"; a preview follows."),
+			Localizable("Open the local console appearance settings"),
 			Localizable("A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it."),
 		},
 		{

@@ -9,8 +9,8 @@ from collect_llvm_coverage import resolve_testrunner, validate_build_dir  # noqa
 
 
 class CoverageRunnerTest(unittest.TestCase):
-	def test_rejects_shared_release_build_directories(self):
-		for name in ("cmake-build-release", "cmake-build-release-msvc"):
+	def test_rejects_shared_normal_build_directories(self):
+		for name in ("cmake-build-fast", "cmake-build-release", "cmake-build-release-msvc"):
 			with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "dedicated build directory"):
 				validate_build_dir(Path(name))
 	def test_windows_explicit_runner_without_suffix_prefers_exe(self):

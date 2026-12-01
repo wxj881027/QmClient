@@ -1,0 +1,165 @@
+#ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_RENDER_H
+#define GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_RENDER_H
+
+#include "chat_emoji.h"
+#include "chat_emoji_hud.h"
+
+#include <engine/graphics.h>
+#include <engine/shared/config.h>
+#include <engine/textrender.h>
+
+#include <game/client/QmUi/QmChatCompletionAppearance.h>
+#include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTextRenderState.h>
+#include <game/client/QmUi/UiTheme.h>
+#include <game/client/QmUi/UiTokens.h>
+#include <game/client/ui.h>
+#include <game/localization.h>
+
+#include <algorithm>
+#include <new>
+
+template<typename FDrawEmoji>
+inline void QmRenderChatEmojiHudWithDrawer(const CQmChatEmojiHud &Hud, CUi *pUi, ITextRender *pTextRender, vec2 MousePos, FDrawEmoji &&DrawEmoji)
+{
+	namespace Token = ui_token::chat::emoji_hud;
+	const auto &Layout = Hud.Layout();
+	if(Layout.m_VisibleRows <= 0 || Layout.m_Columns <= 0)
+		return;
+
+	const float ChromeScale = Token::CHROME_SCALE;
+	const SQmChatCompletionAppearance Appearance = QmChatCompletionAppearance(g_Config);
+	const auto &Ime = Appearance.m_Theme;
+	const float Rounding = Ime.m_Radius * ChromeScale;
+	const CUIRect Panel{Layout.m_X, Layout.m_Y, Layout.m_W, Layout.m_H};
+
+	SRoundedSurfaceParams SurfaceParams;
+	SurfaceParams.m_Radius = Rounding;
+	float ScreenLeft, ScreenTop, ScreenRight, ScreenBottom;
+	pUi->Graphics()->GetScreen(&ScreenLeft, &ScreenTop, &ScreenRight, &ScreenBottom);
+	SurfaceParams.m_PixelSize = (ScreenBottom - ScreenTop) / std::max(1, pUi->Graphics()->ScreenHeight());
+
+	CUIRect Shadow = Panel;
+	Shadow.x += Ime.m_ShadowX * ChromeScale;
+	Shadow.y += Ime.m_ShadowY * Token::SHADOW_NEAR_Y_SCALE * ChromeScale;
+	DrawRoundedSurface(pUi->Graphics(), Shadow, Ime.m_PanelShadow.WithMultipliedAlpha(Token::SHADOW_NEAR_ALPHA), ui_token::color::COLOR_TRANSPARENT, SurfaceParams);
+	Shadow = Panel;
+	Shadow.y += Ime.m_ShadowY * Token::SHADOW_FAR_Y_SCALE * ChromeScale;
+	DrawRoundedSurface(pUi->Graphics(), Shadow, Ime.m_PanelShadow.WithMultipliedAlpha(Token::SHADOW_FAR_ALPHA), ui_token::color::COLOR_TRANSPARENT, SurfaceParams);
+
+	if(Appearance.m_BackgroundOpacity < 0.999f && g_Config.m_QmGaussianBlur != 0)
+		pUi->RenderGaussianBlur(Panel, Appearance.m_BackgroundOpacity, IGraphics::CORNER_ALL, Rounding);
+	CUiScopedGaussianBlurSuppression BlurSuppression(pUi);
+	SurfaceParams.m_BorderWidth = Ime.m_BorderInset * ChromeScale;
+	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, Ime.m_PanelBorder, SurfaceParams);
+
+	const CUiScopedTextRenderState TextState(*pTextRender);
+	pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Ime.m_Text).WithAlpha(pTextRender->GetTextOutlineColor().a));
+	SLabelProperties LabelProps;
+	LabelProps.m_EllipsisAtEnd = true;
+	LabelProps.m_StopAtEnd = true;
+	LabelProps.m_DisallowNewline = true;
+	LabelProps.m_EnableWidthCheck = false;
+	// HUD 已按聊天坐标缩放字号，不能再被菜单标签默认的最小字号放大。
+	LabelProps.m_MinimumFontSize = 0.0f;
+	const auto DrawLabel = [&](const CUIRect &Rect, const char *pText, float Size, int Align, ColorRGBA Color) {
+		LabelProps.m_MaxWidth = Rect.w;
+		pTextRender->TextColor(Color);
+		try
+		{
+			pUi->DoLabel(&Rect, pText, Size, Align, LabelProps);
+		}
+		catch(const std::bad_alloc &)
+		{
+			// 文字引擎接管未释放的容器。本帧略过此标签，下帧照常重试。
+		}
+	};
+
+	CUIRect Header{Panel.x + Token::PANEL_PADDING_X, Panel.y, std::max(0.0f, Panel.w - Token::PANEL_PADDING_X * 2.0f), Layout.m_HeaderHeight};
+	CUIRect CountRect;
+	const float CountWidth = std::min(Token::HEADER_COUNT_WIDTH, Header.w * 0.4f);
+	Header.VSplitRight(CountWidth, &Header, &CountRect);
+	DrawLabel(Header, Localize("Emoji completion"), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
+
+	const int FirstVisible = Hud.FirstVisibleIndex();
+	const int LastVisible = Hud.LastVisibleIndex();
+	char aCount[48];
+	if(FirstVisible == 0 && LastVisible == Hud.Count())
+		str_format(aCount, sizeof(aCount), "%d", Hud.Count());
+	else
+		str_format(aCount, sizeof(aCount), "%d-%d / %d", FirstVisible + 1, LastVisible, Hud.Count());
+	DrawLabel(CountRect, aCount, Layout.m_HeaderFontSize * Token::COUNT_FONT_RATIO, TEXTALIGN_MR, Ime.m_TextMuted);
+
+	const CUIRect Divider{Panel.x + Token::PANEL_PADDING_X, Panel.y + Layout.m_HeaderHeight - Token::DIVIDER_HEIGHT, std::max(0.0f, Panel.w - Token::PANEL_PADDING_X * 2.0f), Token::DIVIDER_HEIGHT};
+	Divider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
+
+	const int HoveredIndex = Hud.HoveredIndex(MousePos.x, MousePos.y);
+	for(int Index = FirstVisible; Index < LastVisible; ++Index)
+	{
+		CQmChatEmojiHud::SRect CellGeom;
+		if(!Hud.CellRect(Index, CellGeom))
+			continue;
+		const auto &Candidate = Hud.Candidate(Index);
+		const CUIRect Cell{CellGeom.m_X, CellGeom.m_Y, CellGeom.m_W, CellGeom.m_H};
+		const bool Selected = Hud.Selected() == Index;
+		const bool Highlighted = Selected || HoveredIndex == Index;
+
+		if(Highlighted)
+		{
+			SRoundedSurfaceParams CellParams = SurfaceParams;
+			CellParams.m_Radius = std::min(Token::CELL_RADIUS, std::min(Cell.w, Cell.h) * 0.5f);
+			CellParams.m_BorderWidth = Ime.m_BorderInset * ChromeScale;
+			const ColorRGBA FillColor = Ime.m_SelectedBg.WithMultipliedAlpha(Selected ? 1.0f : Token::HOVER_BG_ALPHA);
+			const ColorRGBA BorderColor = Ime.m_TextSelected.WithMultipliedAlpha(Selected ? Token::SELECTED_BORDER_ALPHA : Token::HOVER_BORDER_ALPHA);
+			DrawRoundedSurface(pUi->Graphics(), Cell, FillColor, BorderColor, CellParams);
+		}
+
+		const float Grow = Highlighted ? Token::CELL_HOVER_GROW : 0.0f;
+		const float DrawEmojiSize = std::min(Layout.m_EmojiSize + Grow, std::min(Cell.w - 1.0f, Layout.m_EmojiSize + Token::CELL_PADDING_TOP));
+		const float EmojiX = Cell.x + (Cell.w - DrawEmojiSize) * 0.5f;
+		const float EmojiY = Cell.y + Token::CELL_PADDING_TOP + (Layout.m_EmojiSize - DrawEmojiSize) * 0.5f;
+		const CUIRect EmojiRect{EmojiX, EmojiY, DrawEmojiSize, DrawEmojiSize};
+
+		if(!DrawEmoji(Candidate.m_Emoji, EmojiRect))
+		{
+			// 贴图异步解码中时绘制柔和占位块，避免宫格出现空洞。
+			SRoundedSurfaceParams PlaceholderParams = SurfaceParams;
+			PlaceholderParams.m_Radius = std::min(Token::CELL_RADIUS, DrawEmojiSize * 0.25f);
+			PlaceholderParams.m_BorderWidth = Ime.m_BorderInset * ChromeScale;
+			DrawRoundedSurface(pUi->Graphics(), EmojiRect,
+				Ime.m_Text.WithMultipliedAlpha(Token::PLACEHOLDER_BG_ALPHA),
+				Ime.m_PanelBorder.WithMultipliedAlpha(Token::PLACEHOLDER_BORDER_ALPHA),
+				PlaceholderParams);
+		}
+
+		const float CodeY = Cell.y + Token::CELL_PADDING_TOP + Layout.m_EmojiSize + Token::CELL_EMOJI_CODE_GAP;
+		const float CodeH = std::max(Layout.m_CodeFontSize, Cell.y + Cell.h - Token::CELL_PADDING_BOTTOM - CodeY);
+		const CUIRect CodeRect{Cell.x + 1.0f, CodeY, std::max(0.0f, Cell.w - 2.0f), CodeH};
+		DrawLabel(CodeRect, Candidate.m_Code.c_str(), Layout.m_CodeFontSize, TEXTALIGN_MC, Highlighted ? Ime.m_TextSelected : Ime.m_Text);
+	}
+
+	CQmChatEmojiHud::SRect TrackGeom;
+	CQmChatEmojiHud::SRect ThumbGeom;
+	if(Hud.ScrollbarTrackRect(TrackGeom) && Hud.ScrollbarThumbRect(ThumbGeom))
+	{
+		SRoundedSurfaceParams RailParams = SurfaceParams;
+		RailParams.m_BorderWidth = 0.0f;
+		RailParams.m_Radius = TrackGeom.m_W * 0.5f;
+		const CUIRect Track{TrackGeom.m_X, TrackGeom.m_Y, TrackGeom.m_W, TrackGeom.m_H};
+		const CUIRect Thumb{ThumbGeom.m_X, ThumbGeom.m_Y, ThumbGeom.m_W, ThumbGeom.m_H};
+		DrawRoundedSurface(pUi->Graphics(), Track, Ime.m_PanelBorder.WithMultipliedAlpha(0.55f), ui_token::color::COLOR_TRANSPARENT, RailParams);
+		DrawRoundedSurface(pUi->Graphics(), Thumb, Ime.m_TextMuted.WithMultipliedAlpha(0.85f), ui_token::color::COLOR_TRANSPARENT, RailParams);
+	}
+}
+
+inline void QmRenderChatEmojiHud(const CQmChatEmojiHud &Hud, CUi *pUi, ITextRender *pTextRender, vec2 MousePos, CQmChatEmoji *pEmoji = nullptr)
+{
+	QmRenderChatEmojiHudWithDrawer(Hud, pUi, pTextRender, MousePos, [&](EQmChatEmoji Emoji, const CUIRect &EmojiRect) {
+		if(pEmoji == nullptr || !pEmoji->CanRender(Emoji))
+			return false;
+		pEmoji->Render(Emoji, EmojiRect.x, EmojiRect.y, EmojiRect.w, EmojiRect.h, 1.0f);
+		return true;
+	});
+}
+
+#endif

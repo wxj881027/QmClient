@@ -37,6 +37,14 @@ public:
 
 	void Clear() { m_Entries.clear(); }
 
+	static const char *WithoutPrefix(const char *pName, const char *pPrefix)
+	{
+		const char *pEnd = nullptr;
+		if(pPrefix[0] != '\0' && str_utf8_find_nocase(pName, pPrefix, &pEnd) == pName && pEnd[0] == '_' && pEnd[1] != '\0')
+			return pEnd + 1;
+		return nullptr;
+	}
+
 	void Remove(const char *pName)
 	{
 		if(pName == nullptr)

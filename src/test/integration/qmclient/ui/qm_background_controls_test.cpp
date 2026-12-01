@@ -1408,7 +1408,7 @@ TEST_F(QmBackgroundControlsIntegration, AnimatedPopupAppliesTransitionToItsContr
 	ASSERT_FALSE(m_Recording.m_vSurfaces.empty());
 	EXPECT_NEAR(m_Recording.m_vSurfaces.back().m_FillColor.a, 0.4f * Probe.m_Alpha, 0.0001f);
 	EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
-	for(int Frame = 0; Frame < 20; ++Frame)
+	for(int Frame = 0; Frame < 60; ++Frame)
 	{
 		m_Client.AdvanceFrame();
 		Animation.Advance(1.0f / 60.0f);

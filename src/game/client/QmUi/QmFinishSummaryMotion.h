@@ -132,6 +132,231 @@ namespace qm_finish_summary
 			return Shell;
 		}
 	};
+
+	struct SMorphPose
+	{
+		CUIRect m_Rect{};
+		float m_Radius = 0.0f;
+		float m_IslandContentAlpha = 1.0f;
+		float m_BlackMix = 0.0f;
+		float m_CardContentAlpha = 0.0f;
+		float m_TiltBlend = 0.0f;
+		float m_SeqTime = 0.0f;
+		bool m_Active = false;
+		bool m_Closing = false;
+		bool m_WidthExpandStarted = false;
+		bool m_HeightReached = false;
+	};
+
+	// 灵动岛原位纯黑变形状态机：清空元素并渐变纯黑 -> 以当时岛宽为基准扩宽 -> 向下扩高 -> 反向收回。
+	class CIslandMorph
+	{
+	public:
+		static constexpr float T_CLEAR = 0.24f;
+		static constexpr float T_WIDTH_START = 0.24f;
+		static constexpr float T_WIDTH_DUR = 0.34f;
+		static constexpr float T_HEIGHT_START = 0.58f;
+		static constexpr float T_HEIGHT_DUR = 0.38f;
+		static constexpr float T_HEIGHT_END = T_HEIGHT_START + T_HEIGHT_DUR;
+		static constexpr float CLOSE_DURATION = 0.56f;
+
+	private:
+		uint64_t m_Id = 0;
+		double m_LastTime = 0.0;
+		bool m_Active = false;
+		bool m_Closing = false;
+		bool m_Captured = false;
+		float m_SeqTime = 0.0f;
+		float m_CloseTime = 0.0f;
+		CUIRect m_StartRect{};
+		float m_StartRadius = 0.0f;
+		CUIRect m_CloseStartRect{};
+		float m_CloseStartRadius = 0.0f;
+		float m_CloseStartTilt = 0.0f;
+		CUIRect m_LastRect{};
+		float m_LastRadius = 0.0f;
+		float m_LastTilt = 0.0f;
+
+		static float SmoothStep01(float Value)
+		{
+			const float T = std::clamp(Value, 0.0f, 1.0f);
+			return T * T * (3.0f - 2.0f * T);
+		}
+
+		static float EaseOutCubic(float Value)
+		{
+			const float T = std::clamp(Value, 0.0f, 1.0f);
+			const float Inv = 1.0f - T;
+			return 1.0f - Inv * Inv * Inv;
+		}
+
+	public:
+		void Reset()
+		{
+			*this = {};
+		}
+
+		bool Active() const { return m_Active; }
+
+		SMorphPose Update(uint64_t Id, double Now, bool Opening, const CUIRect &HostRect, float HostRadius, const CUIRect &TargetRect, int MotionLevel)
+		{
+			SMorphPose Pose;
+			Pose.m_Rect = HostRect;
+			Pose.m_Radius = HostRadius;
+			Pose.m_IslandContentAlpha = 1.0f;
+			Pose.m_BlackMix = 0.0f;
+
+			if(Id == 0)
+			{
+				Reset();
+				return Pose;
+			}
+
+			const float TargetRadius = TargetRect.h * 0.08f;
+			if(MotionLevel <= 0)
+			{
+				if(!Opening)
+				{
+					Reset();
+					return Pose;
+				}
+				m_Id = Id;
+				m_LastTime = Now;
+				m_Active = true;
+				m_Closing = false;
+				m_Captured = true;
+				m_SeqTime = T_HEIGHT_END;
+				m_StartRect = HostRect;
+				m_StartRadius = HostRadius;
+				m_LastRect = TargetRect;
+				m_LastRadius = TargetRadius;
+
+				Pose.m_Rect = TargetRect;
+				Pose.m_Radius = TargetRadius;
+				Pose.m_IslandContentAlpha = 0.0f;
+				Pose.m_BlackMix = 1.0f;
+				Pose.m_CardContentAlpha = 1.0f;
+				Pose.m_SeqTime = T_HEIGHT_END;
+				Pose.m_Active = true;
+				Pose.m_WidthExpandStarted = true;
+				Pose.m_HeightReached = true;
+				return Pose;
+			}
+
+			if(Opening)
+			{
+				if(!m_Active || m_Id != Id)
+				{
+					m_Id = Id;
+					m_LastTime = Now;
+					m_Active = true;
+					m_Closing = false;
+					m_Captured = true;
+					m_SeqTime = 0.0f;
+					m_CloseTime = 0.0f;
+					m_StartRect = HostRect;
+					m_StartRadius = std::min(HostRadius, HostRect.h * 0.5f);
+					m_LastRect = HostRect;
+					m_LastRadius = m_StartRadius;
+				}
+				else if(m_Closing)
+				{
+					// 收回中途再次展开时，从当前外壳平滑衔接。
+					m_Closing = false;
+					m_StartRect = m_LastRect;
+					m_StartRadius = m_LastRadius;
+					m_SeqTime = T_CLEAR;
+					m_LastTime = Now;
+				}
+				else
+				{
+					const float Dt = static_cast<float>(std::clamp(Now - m_LastTime, 0.0, 0.25));
+					m_LastTime = Now;
+					m_SeqTime += Dt;
+				}
+
+				const float ClearProg = SmoothStep01(m_SeqTime / T_CLEAR);
+				const float WidthProg = EaseOutCubic((m_SeqTime - T_WIDTH_START) / T_WIDTH_DUR);
+				const float HeightProg = EaseOutCubic((m_SeqTime - T_HEIGHT_START) / T_HEIGHT_DUR);
+				const float StartCenterX = m_StartRect.x + m_StartRect.w * 0.5f;
+				const float TargetCenterX = TargetRect.x + TargetRect.w * 0.5f;
+				const float CurCenterX = mix(StartCenterX, TargetCenterX, WidthProg);
+				const float CurW = mix(m_StartRect.w, TargetRect.w, WidthProg);
+				const float CurH = mix(m_StartRect.h, TargetRect.h, HeightProg);
+				const float CurY = mix(m_StartRect.y, TargetRect.y, WidthProg);
+
+				Pose.m_Rect = {CurCenterX - CurW * 0.5f, CurY, CurW, CurH};
+				Pose.m_Radius = mix(m_StartRadius, TargetRadius, HeightProg);
+				Pose.m_IslandContentAlpha = 1.0f - ClearProg;
+				Pose.m_BlackMix = ClearProg;
+				Pose.m_CardContentAlpha = 1.0f;
+				Pose.m_TiltBlend = m_SeqTime >= T_HEIGHT_END ? SmoothStep01((m_SeqTime - T_HEIGHT_END) / 0.32f) : 0.0f;
+				Pose.m_SeqTime = m_SeqTime;
+				Pose.m_Active = true;
+				Pose.m_Closing = false;
+				Pose.m_WidthExpandStarted = m_SeqTime >= T_WIDTH_START;
+				Pose.m_HeightReached = m_SeqTime >= T_HEIGHT_END;
+				m_LastRect = Pose.m_Rect;
+				m_LastRadius = Pose.m_Radius;
+				m_LastTilt = Pose.m_TiltBlend;
+				return Pose;
+			}
+
+			if(!m_Active || !m_Captured)
+			{
+				Reset();
+				return Pose;
+			}
+
+			if(!m_Closing)
+			{
+				m_Closing = true;
+				m_CloseTime = 0.0f;
+				m_CloseStartRect = m_LastRect;
+				m_CloseStartRadius = m_LastRadius;
+				m_CloseStartTilt = m_LastTilt;
+				m_LastTime = Now;
+			}
+			else
+			{
+				const float Dt = static_cast<float>(std::clamp(Now - m_LastTime, 0.0, 0.25));
+				m_LastTime = Now;
+				m_CloseTime += Dt;
+			}
+
+			if(m_CloseTime >= CLOSE_DURATION)
+			{
+				Reset();
+				return Pose;
+			}
+
+			const float CloseFade = SmoothStep01(m_CloseTime / 0.16f);
+			const float HeightRev = EaseOutCubic((m_CloseTime - 0.16f) / 0.18f);
+			const float WidthRev = EaseOutCubic((m_CloseTime - 0.30f) / 0.20f);
+			const float FromCenterX = m_CloseStartRect.x + m_CloseStartRect.w * 0.5f;
+			const float DstCenterX = HostRect.x + HostRect.w * 0.5f;
+			const float CurCenterX = mix(FromCenterX, DstCenterX, WidthRev);
+			const float CurW = mix(m_CloseStartRect.w, HostRect.w, WidthRev);
+			const float CurH = mix(m_CloseStartRect.h, HostRect.h, HeightRev);
+			const float CurY = mix(m_CloseStartRect.y, HostRect.y, WidthRev);
+
+			Pose.m_Rect = {CurCenterX - CurW * 0.5f, CurY, CurW, CurH};
+			Pose.m_Radius = mix(m_CloseStartRadius, std::min(HostRadius, HostRect.h * 0.5f), HeightRev);
+			Pose.m_IslandContentAlpha = SmoothStep01((m_CloseTime - 0.34f) / 0.22f);
+			Pose.m_BlackMix = 1.0f - SmoothStep01((m_CloseTime - 0.30f) / 0.24f);
+			Pose.m_CardContentAlpha = 1.0f - CloseFade;
+			Pose.m_TiltBlend = m_CloseStartTilt * (1.0f - CloseFade);
+			Pose.m_SeqTime = m_SeqTime;
+			Pose.m_Active = true;
+			Pose.m_Closing = true;
+			Pose.m_WidthExpandStarted = false;
+			Pose.m_HeightReached = m_SeqTime >= T_HEIGHT_END;
+			m_LastRect = Pose.m_Rect;
+			m_LastRadius = Pose.m_Radius;
+			m_LastTilt = Pose.m_TiltBlend;
+			return Pose;
+		}
+	};
 }
 
 #endif

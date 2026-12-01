@@ -45,6 +45,8 @@ SUBJECT_RE = re.compile(
 TRAILER_RE = re.compile(r"^Release-ZH:\s*(?P<text>.+)$")
 # 保留旧正式 tag 的识别，用于计算跨版本的历史说明范围。
 STABLE_TAG_RE = re.compile(r"^v?(?P<ver>\d+(?:\.\d+){0,2})$")
+# 预览 tag 的识别，用于在同一基础版本内找上一批次。
+PREVIEW_TAG_RE = re.compile(r"^v?(?P<base>\d+(?:\.\d+){1,2})-preview\.(?P<num>\d+)$")
 PRE_RELEASE_HINT_RE = re.compile(
     r"(?i)(nightly|rc\d*|alpha|beta|pre|preview|snapshot|dev)"
 )
@@ -150,11 +152,14 @@ SCOPE_TO_DOMAIN: dict[str, str] = {
     "linux": "平台适配",
     "windows": "平台适配",
     "android": "平台适配",
+    "setup": "平台适配",
     "qmclient": "客户端与核心",
     "client": "客户端与核心",
     "客户端": "客户端与核心",
     "tclient": "客户端与核心",
     "core": "客户端与核心",
+    "update": "客户端与核心",
+    "updater": "客户端与核心",
     "qimeng": "客户端与核心",
     "qmrt": "客户端与核心",
     "section-loader": "客户端与核心",
@@ -169,6 +174,7 @@ SCOPE_TO_DOMAIN: dict[str, str] = {
     "git": INTERNAL_DOMAIN,
     "workflow": INTERNAL_DOMAIN,
     "version": INTERNAL_DOMAIN,
+    "release": INTERNAL_DOMAIN,
     "tooling": INTERNAL_DOMAIN,
     "tidy": INTERNAL_DOMAIN,
     "strict-build": INTERNAL_DOMAIN,
@@ -345,9 +351,38 @@ def list_stable_tags() -> list[str]:
     return [tag for tag in list_tags_by_creatordate() if STABLE_TAG_RE.match(tag)]
 
 
+def resolve_previous_preview_tag(current_tag: str) -> str | None:
+    """同一基础版本的上一个预览 tag（如 v3.4-preview.171 → v3.4-preview.175 的起点）。
+
+    预览批次之间才是本批真正的增量。若每条说明都回溯到最近正式版，几百个
+    提交会每晚重复一遍，玩家反而看不到这一批改了什么。
+    """
+    current = PREVIEW_TAG_RE.match(current_tag)
+    if current is None:
+        return None
+    base = current.group("base")
+    number = int(current.group("num"))
+    tags = run_git(["tag", "--merged", current_tag, "--sort=-creatordate"]).splitlines()
+    best: tuple[int, str] | None = None
+    for tag in tags:
+        tag = tag.strip()
+        match = PREVIEW_TAG_RE.match(tag)
+        if match is None or match.group("base") != base:
+            continue
+        candidate = int(match.group("num"))
+        if candidate >= number:
+            continue
+        if best is None or candidate > best[0]:
+            best = (candidate, tag)
+    return best[1] if best is not None else None
+
+
 def resolve_previous_tag(current_tag: str, channel: str) -> str | None:
-    """正式版：同通道上一 tag；预发布：相对最近正式版，便于玩家看「相对 stable 多了什么」。"""
+    """正式版：同通道上一 tag；预发布：同基础版本上一预览，缺失时回退最近正式版。"""
     if channel == "pre-release":
+        previous_preview = resolve_previous_preview_tag(current_tag)
+        if previous_preview is not None:
+            return previous_preview
         stables = list_stable_tags()
         for tag in stables:
             if tag != current_tag:
@@ -483,6 +518,7 @@ def render_markdown(
     commit: str | None = None,
     built_at: str | None = None,
     branch: str | None = None,
+    baseline_tag: str | None = None,
 ) -> str:
     lines = render_header(
         channel=channel,
@@ -496,7 +532,9 @@ def render_markdown(
     if not notes:
         if channel == "pre-release":
             lines.append("## 说明")
-            lines.append("- 本构建相对最近正式版未解析到玩家向提交，或历史深度不足；请以安装包与 commit 为准。")
+            # 预览批次是按提交攒的：没有新提交就说明这批和上一批完全一样，
+            # 别让玩家以为「没解析到提交」是工具出错了。
+            lines.append("- 当前没有新增提交，本预览与上一批次内容相同，无需重复更新。")
             lines.append("")
         else:
             lines.append("## 说明")
@@ -513,6 +551,11 @@ def render_markdown(
         )
     else:
         lines.append(f"- 起点：`{current_tag}`")
+    if baseline_tag and baseline_tag != previous_tag:
+        lines.append(
+            f"- 自 `{baseline_tag}` 起累计（含此前各预览批次）"
+            f"：`{baseline_tag}...{current_tag}`"
+        )
     lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -582,6 +625,11 @@ def main() -> int:
         return 2
 
     previous_tag = args.previous_tag or resolve_previous_tag(args.current_tag, channel)
+    # 预览说明只列本批增量，但要留一条回到最近正式版的累计入口。
+    baseline_tag = None
+    if channel == "pre-release":
+        stable_tags = list_stable_tags()
+        baseline_tag = stable_tags[0] if stable_tags else None
     output_path = resolve_repo_path(args.output)
     player_types = set(PLAYER_TYPES)
     if args.include_refactor:
@@ -596,6 +644,7 @@ def main() -> int:
         commit=args.commit,
         built_at=args.built_at,
         branch=args.branch,
+        baseline_tag=baseline_tag,
     )
 
     if output_path is not None:

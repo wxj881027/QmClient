@@ -35,7 +35,7 @@ runner 通过 `QMCLIENT_TEST_STORAGE_ROOT` 指向场景临时目录。测试构�
 服务器列表恢复使用真实客户端与随机 loopback 端口的 HTTP 服务，不依赖公网：
 
 ```text
-python qmclient_scripts/integration/e2e_serverlist.py cmake-build-release
+python qmclient_scripts/integration/e2e_serverlist.py cmake-build-fast
 ```
 
 通过隔离构建中的测试命令查询 `CServerBrowser` 实际消费的列表数量和名称，并从外部驱动刷新、响应失败与恢复、退出及重启。HTTP 层下载成功日志不能单独作为列表恢复的断言。默认三层场景保留官方 master、镜像、GitHub 的生产来源身份和调度，仅在测试构建中把 HTTP 传输映射到本机服务；自定义来源场景另用隔离目录中的配置文件。此入口纳入 gate 的 `--run-qm-smoke`，独立执行时也会先增量构建；运行结果以实际日志为准。本机 HTTP 场景不证明用户线路上的 DNS、TLS 或官方多层来源可达性。
@@ -43,7 +43,7 @@ python qmclient_scripts/integration/e2e_serverlist.py cmake-build-release
 实际公网 HTTPS 与客户端原生 DoH 的手动探测入口：
 
 ```text
-python qmclient_scripts/integration/public_serverlist_probe.py cmake-build-release --live
+python qmclient_scripts/integration/public_serverlist_probe.py cmake-build-fast --live
 ```
 
 可用 `--source official mirror github doh` 选择来源。每项启动独立存储的真实客户端，使用公开 HTTPS 地址、正常证书校验和直连环境；DoH 项只对精确官方 URL 启用生产加密解析接口。结果记录消费者数量、名称、revision、过期状态、curl 日志与正常退出码，保存到 `tmp/public-serverlist-*`。GitHub 可达但快照过期会单独记录 `stale`，不等同于新鲜列表恢复。入口必须显式传入 `--live`，不纳入常规离线 gate；返回 0 表示全部获得有效列表，2 表示存在公网无列表或观察超时，1 表示客户端或测试编排错误。成功只证明本次所在网络，不能替代故障用户线路验收。
@@ -134,7 +134,7 @@ python qmclient_scripts/integration/e2e_qmclient.py <build-dir> map_change_durin
 ## Vulkan FSAA 背景模糊回归
 
 ```text
-python qmclient_scripts/integration/vulkan_fsaa_blur_smoke.py cmake-build-release --validation-layer <Vulkan-SDK-Bin>
+python qmclient_scripts/integration/vulkan_fsaa_blur_smoke.py cmake-build-fast --validation-layer <Vulkan-SDK-Bin>
 ```
 
 入口使用隔离存储构建，需要可见桌面、Vulkan GPU 和验证层。默认在 1/3 个渲染线程下分别串行检查 0×、4×、8×、再次 4×（可用 `--samples`、`--render-threads` 缩小范围），每次执行模糊开启、关闭和重新开启；要求对应采样模式下背板捕获激活、每一步生成新截图、调整窗口高度并用截图尺寸确认交换链重建、正常退出，且没有命令缓冲复用、设备丢失或退出资源泄漏错误。不会把旧截图日志当作新事件，退出码为零也不能绕过验证层错误。上游 device layer 注册提示单独记录，不属于本场景 GPU 命令验证。聚焦只选择已显示的客户端窗口，避免显示 SDL 隐藏探测窗口。截图仅作为视觉验收产物，自动检查不声称图片内容已证明模糊效果；日志与图片保留在 `tmp/startup_capture_font_fix/`。此设备场景单独运行，不加入无 GPU 的常规 gate。

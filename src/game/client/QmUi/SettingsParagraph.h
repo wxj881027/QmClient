@@ -39,6 +39,7 @@ inline void DrawSettingsParagraph(CUi *pUi, SSettingsParagraphState &State, cons
 	Cursor.m_LineWidth = Rect.w;
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
+	Props.m_LineSpacing = LineSpacing;
 	const CQmCardLabelHintScope LiteralText(pUi, false);
 	pUi->DoLabelStreamed(*pElement, &Rect, pValue, FontSize, TEXTALIGN_TL, Props, -1, &Cursor, true);
 }

@@ -51,6 +51,25 @@ namespace qm_finish_summary
 	{
 		if(Alpha <= 0.001f || Rect.w <= 0.0f || Rect.h <= 0.0f || !Graphics.IsTextureHandleAllocated(Texture))
 			return;
+		if(Radius <= 0.0f)
+		{
+			// 离屏卡面本身在合成阶段统一裁圆角并做 3D 透视倾斜，内部直接铺满整张卡面避免二次裁边露黑缝。
+			const vec2 TopLeft = CoverUV({}, Rect.w, Rect.h);
+			const vec2 BottomRight = CoverUV(Rect.Size(), Rect.w, Rect.h);
+			Graphics.WrapClamp();
+			Graphics.TextureSet(Texture);
+			Graphics.QuadsBegin();
+			Graphics.SetColor(1.0f, 1.0f, 1.0f, std::clamp(Alpha, 0.0f, 1.0f));
+			Graphics.QuadsSetSubset(TopLeft.x, TopLeft.y, BottomRight.x, BottomRight.y);
+			const IGraphics::CQuadItem Quad(Rect.x, Rect.y, Rect.w, Rect.h);
+			Graphics.QuadsDrawTL(&Quad, 1);
+			Graphics.QuadsEnd();
+			Graphics.QuadsSetSubset(0, 0, 1, 1);
+			Graphics.TextureClear();
+			Graphics.WrapNormal();
+			Graphics.SetColor(1, 1, 1, 1);
+			return;
+		}
 		const float Pixel = Graphics.GetScreen().Size().y / std::max(Graphics.ScreenHeight(), 1);
 		SRoundedImageParams Image;
 		Image.m_Texture = Texture;

@@ -226,6 +226,11 @@ public:
 			       (g_Config.m_ClDownloadCommunitySkins && RequestSourcesAllowDownloadSlot(Sources, ESkinSource::COMMUNITY)) ||
 			       (g_Config.m_QmDownloadDdStatsSkins && RequestSourcesAllowDownloadSlot(Sources, ESkinSource::DDSTATS));
 		}
+		static bool CanLoadForPrefix(EType Type, bool AvailableLocally, ESkinSourceMask CatalogSources)
+		{
+			return Type == EType::LOCAL || AvailableLocally ||
+			       (CatalogSources != ESkinSourceMask::NONE && SourceDownloadAllowed(CatalogSources));
+		}
 		static bool RequestSourcesAllowDownloadSlot(ESkinSourceMask Sources, ESkinSource Slot)
 		{
 			if(Sources == ESkinSourceMask::NONE)

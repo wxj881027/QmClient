@@ -129,6 +129,7 @@ namespace
 		DEEPSEEK = 1,
 		OPENAI = 2,
 		CUSTOM = 3,
+		SHENGYAN = 4,
 	};
 
 	const char *GetDefaultLlmEndpoint(ELlmProvider Provider)
@@ -199,6 +200,8 @@ namespace
 				return g_Config.m_QmTranslateLlmKeyOpenai;
 			if(const char *pEnvKey = std::getenv("QMTRANSLATE_LLM_KEY_OPENAI"))
 				return pEnvKey;
+			return "";
+		case ELlmProvider::SHENGYAN:
 			return "";
 		case ELlmProvider::CUSTOM:
 		default:
@@ -1514,13 +1517,17 @@ std::unique_ptr<ITranslateBackend> CreateTranslateBackend(IHttp &Http, const cha
 	if(str_comp_nocase(g_Config.m_QmTranslateBackend, "tencentcloud") == 0)
 		return std::make_unique<CTranslateBackendTencentCloud>(Http, pText, pTarget, pSource, pCreateRequest);
 	if(str_comp_nocase(g_Config.m_QmTranslateBackend, "llm") == 0)
+	{
+		if(g_Config.m_QmTranslateLlmProvider == static_cast<int>(ELlmProvider::SHENGYAN))
+			return CreateTranslateBackendShengyan(Http, pText, pTarget, pSource, pCreateRequest);
 		return std::make_unique<CTranslateBackendLlm>(Http, pText, pTarget, pSource, pCreateRequest);
+	}
 	return nullptr;
 }
 
 const char *GetSelectedTranslateLlmKey()
 {
-	return GetLlmApiKey(static_cast<ELlmProvider>(std::clamp(g_Config.m_QmTranslateLlmProvider, 0, 3)));
+	return GetLlmApiKey(static_cast<ELlmProvider>(std::clamp(g_Config.m_QmTranslateLlmProvider, 0, static_cast<int>(ELlmProvider::SHENGYAN))));
 }
 
 int GetTranslateConcurrency()
@@ -1534,7 +1541,7 @@ int GetTranslateConcurrency()
 	{
 		// LLM 后端：根据 Provider 类型提供不同默认值
 		constexpr int ProviderMin = static_cast<int>(ELlmProvider::ZHIPU_AI);
-		constexpr int ProviderMax = static_cast<int>(ELlmProvider::CUSTOM);
+		constexpr int ProviderMax = static_cast<int>(ELlmProvider::SHENGYAN);
 		int ProviderValue = std::clamp(g_Config.m_QmTranslateLlmProvider, ProviderMin, ProviderMax);
 		ELlmProvider Provider = static_cast<ELlmProvider>(ProviderValue);
 
@@ -1545,7 +1552,8 @@ int GetTranslateConcurrency()
 		case ELlmProvider::DEEPSEEK:
 			return 3; // DeepSeek 默认 3
 		case ELlmProvider::OPENAI:
-			return 2; // OpenAI 默认 2（成本考虑）
+		case ELlmProvider::SHENGYAN:
+			return 2;
 		case ELlmProvider::CUSTOM:
 		default:
 			return std::clamp(g_Config.m_QmTranslateLlmConcurrencyDefault, 1, 20); // 自定义使用配置默认值
@@ -1591,6 +1599,8 @@ bool TranslateBackendNeedsConfiguration()
 		return GetTencentCloudSecretId()[0] == '\0' || GetTencentCloudSecretKey()[0] == '\0';
 	if(str_comp_nocase(pBackend, "llm") == 0)
 	{
+		if(g_Config.m_QmTranslateLlmProvider == static_cast<int>(ELlmProvider::SHENGYAN))
+			return false;
 		const bool NoAuth = g_Config.m_QmTranslateLlmProvider == 3 && g_Config.m_QmTranslateLlmCustomAuth == 1;
 		return NoAuth ? !IsLocalTranslateEndpoint(GetLlmEndpoint(ELlmProvider::CUSTOM)) : GetSelectedTranslateLlmKey()[0] == '\0';
 	}

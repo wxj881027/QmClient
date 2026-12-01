@@ -232,3 +232,64 @@ TEST(QmLyricProgress, UnknownPositionOrMissingTimingDoesNotInventProgress)
 	Source.m_Active = false;
 	EXPECT_FLOAT_EQ(LyricProgress(Source), -1.0f);
 }
+
+TEST(QmLyricsDisplayHold, TimedInterludeSkipsBlankMarkersAndCreditsUntilNextLyric)
+{
+	SLyricsData Data;
+	Data.m_Timeline.m_HasTiming = true;
+	Data.m_Timeline.m_vLines = {{1000, 3000, "first", {}}, {90000, -1, " ", {}},
+		{95000, -1, "Produced by Someone", {}}, {100000, 102000, "next", {}}};
+	Data.m_vTranslations = {"translation"};
+	CLyricDisplayHold Hold;
+	SSourceSnapshot Source{1, 0, 0, false, &Data};
+	Source.m_PositionMs = 0;
+	EXPECT_FALSE(Hold.Resolve(1, Source, 0).m_Active);
+	for(int64_t Position : {3000, 89999, 90000, 95999, 99999})
+	{
+		Source.m_PositionMs = Position;
+		const auto Frame = Hold.Resolve(1, Source, 0);
+		ASSERT_TRUE(Frame.m_Active);
+		EXPECT_EQ(Frame.m_Rows.m_aRows[0], "first");
+		EXPECT_FLOAT_EQ(Frame.m_Progress, 1.0f);
+	}
+	EXPECT_EQ(Hold.Resolve(1, Source, 1).m_Rows.m_aRows[0], "translation");
+	Source = {1, 0, 0, true, &Data, "next", {}, 100000, 102000, 100000};
+	const auto Next = Hold.Resolve(1, Source, 0);
+	EXPECT_EQ(Next.m_Rows.m_aRows[0], "next");
+	EXPECT_FLOAT_EQ(Next.m_Progress, 0.0f);
+	Source.m_PositionMs = 0;
+	Source.m_Active = false;
+	EXPECT_FALSE(Hold.Resolve(1, Source, 0).m_Active);
+	Source.m_pData = nullptr;
+	Source.m_PositionMs = -1;
+	EXPECT_FALSE(Hold.Resolve(1, Source, 0).m_Active);
+}
+
+TEST(QmLyricsDisplayHold, LiveInterludeRespectsSongIdentityStopAndSeekTolerance)
+{
+	CLyricDisplayHold Hold;
+	SSourceSnapshot Live{7, 2, 3, true, nullptr, "first", "translation", 2000, 3000, 2500};
+	auto Gap = Live;
+	Gap.m_Active = false;
+	Gap.m_Original = {};
+	Hold.Resolve(1, Live, 0);
+	Gap.m_PositionMs = 1499;
+	EXPECT_FALSE(Hold.Resolve(1, Gap, 0).m_Active);
+	Gap.m_PositionMs = 1500;
+	EXPECT_EQ(Hold.Resolve(1, Gap, 1).m_Rows.m_aRows[0], "translation");
+	for(int Change = 0; Change < 5; ++Change)
+	{
+		Hold.Resolve(1, Live, 0);
+		auto Other = Gap;
+		if(Change == 0)
+			++Other.m_SongId;
+		if(Change == 1)
+			++Other.m_Generation;
+		if(Change == 2)
+			++Other.m_ProducerPid;
+		if(Change == 3)
+			Other.m_SongId = 0;
+		EXPECT_FALSE(Hold.Resolve(Change == 4 ? 2 : 1, Other, 0).m_Active);
+		EXPECT_FALSE(Hold.Resolve(1, Gap, 0).m_Active);
+	}
+}

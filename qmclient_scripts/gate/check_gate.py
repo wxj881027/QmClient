@@ -160,7 +160,7 @@ _CHECK_SPECS = (
 
 def _parse_args() -> argparse.Namespace:
 	parser = argparse.ArgumentParser(description="QmClient 仓库级门禁总入口")
-	parser.add_argument("--build-dir", default="cmake-build-release")
+	parser.add_argument("--build-dir", default="cmake-build-fast")
 	parser.add_argument(
 		"--base-ref",
 		default=None,

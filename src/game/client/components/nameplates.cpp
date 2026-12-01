@@ -3180,7 +3180,7 @@ void CNamePlates::OnRender()
 
 				// Render chat bubble above player
 				if(RenderChatBubbles)
-					RenderChatBubble(RenderPos, i, 1.0f);
+					RenderChatBubble(RenderPos, i, GameClient()->OtherTeamAlpha(i));
 			}
 		}
 	}

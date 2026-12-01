@@ -159,6 +159,11 @@ protected:
 	virtual void Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand) {}
 	virtual void Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand) {}
 	virtual void Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand) {}
+	virtual void Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand) {}
+	virtual void Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand) {}
+	virtual void Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand) {}
+	virtual void Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand) {}
+	virtual void Cmd_End3D(const CCommandBuffer::SCommand_End3D *pCommand) {}
 	virtual void Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderTex3D"); }
 	virtual void Cmd_RenderTarget_Create(const CCommandBuffer::SCommand_RenderTarget_Create *pCommand);
 	virtual void Cmd_RenderTarget_Destroy(const CCommandBuffer::SCommand_RenderTarget_Destroy *pCommand);

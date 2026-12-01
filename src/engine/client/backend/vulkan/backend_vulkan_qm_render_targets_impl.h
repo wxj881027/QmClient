@@ -49,6 +49,13 @@ inline void CCommandProcessorFragment_Vulkan::DestroyRenderTarget(SRenderTarget 
 	}
 	if(Target.m_Framebuffer != VK_NULL_HANDLE)
 		vkDestroyFramebuffer(m_VKDevice, Target.m_Framebuffer, nullptr);
+	if(Target.m_DepthImageView != VK_NULL_HANDLE)
+		vkDestroyImageView(m_VKDevice, Target.m_DepthImageView, nullptr);
+	if(Target.m_DepthImage != VK_NULL_HANDLE)
+	{
+		FreeImageMemBlock(Target.m_DepthImageMem);
+		vkDestroyImage(m_VKDevice, Target.m_DepthImage, nullptr);
+	}
 	if(Target.m_AttachmentImageView != VK_NULL_HANDLE)
 		vkDestroyImageView(m_VKDevice, Target.m_AttachmentImageView, nullptr);
 	if(Target.m_ImageView != VK_NULL_HANDLE)
@@ -64,6 +71,135 @@ inline void CCommandProcessorFragment_Vulkan::DestroyRenderTarget(SRenderTarget 
 		vkDestroyImage(m_VKDevice, Target.m_Image, nullptr);
 	}
 	Target = {};
+}
+
+inline VkFormat CCommandProcessorFragment_Vulkan::SelectDepthFormat() const
+{
+	if(m_VKGPU == VK_NULL_HANDLE)
+		return VK_FORMAT_UNDEFINED;
+	static constexpr std::array<VkFormat, 3> saCandidates = {
+		VK_FORMAT_D32_SFLOAT,
+		VK_FORMAT_D24_UNORM_S8_UINT,
+		VK_FORMAT_D16_UNORM,
+	};
+	for(const VkFormat Candidate : saCandidates)
+	{
+		VkFormatProperties Props{};
+		vkGetPhysicalDeviceFormatProperties(m_VKGPU, Candidate, &Props);
+		if((Props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
+			return Candidate;
+	}
+	return VK_FORMAT_UNDEFINED;
+}
+
+inline bool CCommandProcessorFragment_Vulkan::SupportsRenderTargetDepth() const
+{
+	return m_VKDepthFormat != VK_FORMAT_UNDEFINED && m_VKRenderTargetDepthRenderPass != VK_NULL_HANDLE;
+}
+
+inline bool CCommandProcessorFragment_Vulkan::CreateRenderTargetDepthRenderPass(VkRenderPass &RenderPass, bool Multisampled, VkFormat ColorFormat, VkFormat DepthFormat)
+{
+	if(DepthFormat == VK_FORMAT_UNDEFINED)
+		return false;
+
+	const VkSampleCountFlagBits ColorSamples = Multisampled ? GetSampleCount() : VK_SAMPLE_COUNT_1_BIT;
+	std::array<VkAttachmentDescription, 3> aAttachments{};
+	uint32_t AttachmentCount = 0;
+
+	VkAttachmentReference ColorRef{};
+	VkAttachmentReference ResolveRef{};
+	VkAttachmentReference DepthRef{};
+
+	if(Multisampled)
+	{
+		aAttachments[0].format = ColorFormat;
+		aAttachments[0].samples = ColorSamples;
+		aAttachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		aAttachments[0].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		aAttachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+		aAttachments[1].format = ColorFormat;
+		aAttachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+		aAttachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		aAttachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		aAttachments[1].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		aAttachments[2].format = DepthFormat;
+		aAttachments[2].samples = ColorSamples;
+		aAttachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		aAttachments[2].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[2].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		aAttachments[2].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+		AttachmentCount = 3;
+		ColorRef = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+		ResolveRef = {1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+		DepthRef = {2, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+	}
+	else
+	{
+		aAttachments[0].format = ColorFormat;
+		aAttachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+		aAttachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		aAttachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		aAttachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		aAttachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		aAttachments[1].format = DepthFormat;
+		aAttachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+		aAttachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		aAttachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		aAttachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		aAttachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		aAttachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+		AttachmentCount = 2;
+		ColorRef = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+		DepthRef = {1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+	}
+
+	VkSubpassDescription Subpass{};
+	Subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	Subpass.colorAttachmentCount = 1;
+	Subpass.pColorAttachments = &ColorRef;
+	Subpass.pResolveAttachments = Multisampled ? &ResolveRef : nullptr;
+	Subpass.pDepthStencilAttachment = &DepthRef;
+
+	std::array<VkSubpassDependency, 2> aDependencies{};
+	aDependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+	aDependencies[0].dstSubpass = 0;
+	aDependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+	aDependencies[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	aDependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+	aDependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+	aDependencies[1].srcSubpass = 0;
+	aDependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+	aDependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	aDependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	aDependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	aDependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+	VkRenderPassCreateInfo CreateInfo{};
+	CreateInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	CreateInfo.attachmentCount = AttachmentCount;
+	CreateInfo.pAttachments = aAttachments.data();
+	CreateInfo.subpassCount = 1;
+	CreateInfo.pSubpasses = &Subpass;
+	CreateInfo.dependencyCount = 2;
+	CreateInfo.pDependencies = aDependencies.data();
+	return vkCreateRenderPass(m_VKDevice, &CreateInfo, nullptr, &RenderPass) == VK_SUCCESS;
 }
 
 inline bool CCommandProcessorFragment_Vulkan::SupportsRenderTargetReadback() const
@@ -227,7 +363,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCom
 	Target.m_Width = pCommand->m_Width;
 	Target.m_Height = pCommand->m_Height;
 
-	const bool Multisampled = pCommand->m_SampleCount > 1 && m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE && GetSampleCount() != VK_SAMPLE_COUNT_1_BIT;
+	const bool WithDepth = pCommand->m_WithDepth && SupportsRenderTargetDepth();
+	const VkImageAspectFlags DepthAspectMask = m_VKDepthFormat == VK_FORMAT_D24_UNORM_S8_UINT ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_DEPTH_BIT;
+	const bool Multisampled = pCommand->m_SampleCount > 1 && GetSampleCount() != VK_SAMPLE_COUNT_1_BIT && (WithDepth ? (m_VKRenderTargetDepthMsaaRenderPass != VK_NULL_HANDLE) : (m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE));
+	Target.m_HasDepth = WithDepth;
 	if(Multisampled)
 	{
 		// 背景层复用交换链的附件格式与子通道结构，因此可以直接使用为交换链
@@ -256,12 +395,26 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCom
 			DestroyRenderTarget(Target);
 			return false;
 		}
-		VkImageView aAttachments[2] = {Target.m_AttachmentImageView, Target.m_ImageView};
+		if(WithDepth)
+		{
+			if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, m_VKDepthFormat, VK_IMAGE_TILING_OPTIMAL, Target.m_DepthImage, Target.m_DepthImageMem, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, GetSampleCount()))
+			{
+				DestroyRenderTarget(Target);
+				return false;
+			}
+			Target.m_DepthImageView = CreateImageView(Target.m_DepthImage, m_VKDepthFormat, VK_IMAGE_VIEW_TYPE_2D, 1, 1, DepthAspectMask);
+			if(Target.m_DepthImageView == VK_NULL_HANDLE)
+			{
+				DestroyRenderTarget(Target);
+				return false;
+			}
+		}
+		std::array<VkImageView, 3> aAttachments = {Target.m_AttachmentImageView, Target.m_ImageView, Target.m_DepthImageView};
 		VkFramebufferCreateInfo FramebufferInfo{};
 		FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		FramebufferInfo.renderPass = m_VKRenderTargetMsaaRenderPass;
-		FramebufferInfo.attachmentCount = 2;
-		FramebufferInfo.pAttachments = aAttachments;
+		FramebufferInfo.renderPass = WithDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass;
+		FramebufferInfo.attachmentCount = WithDepth ? 3 : 2;
+		FramebufferInfo.pAttachments = aAttachments.data();
 		FramebufferInfo.width = Target.m_Width;
 		FramebufferInfo.height = Target.m_Height;
 		FramebufferInfo.layers = 1;
@@ -286,11 +439,26 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCom
 			DestroyRenderTarget(Target);
 			return false;
 		}
+		if(WithDepth)
+		{
+			if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, m_VKDepthFormat, VK_IMAGE_TILING_OPTIMAL, Target.m_DepthImage, Target.m_DepthImageMem, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_SAMPLE_COUNT_1_BIT))
+			{
+				DestroyRenderTarget(Target);
+				return false;
+			}
+			Target.m_DepthImageView = CreateImageView(Target.m_DepthImage, m_VKDepthFormat, VK_IMAGE_VIEW_TYPE_2D, 1, 1, DepthAspectMask);
+			if(Target.m_DepthImageView == VK_NULL_HANDLE)
+			{
+				DestroyRenderTarget(Target);
+				return false;
+			}
+		}
+		std::array<VkImageView, 2> aAttachments = {Target.m_ImageView, Target.m_DepthImageView};
 		VkFramebufferCreateInfo FramebufferInfo{};
 		FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		FramebufferInfo.renderPass = m_VKRenderTargetRenderPass;
-		FramebufferInfo.attachmentCount = 1;
-		FramebufferInfo.pAttachments = &Target.m_ImageView;
+		FramebufferInfo.renderPass = WithDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass;
+		FramebufferInfo.attachmentCount = WithDepth ? 2 : 1;
+		FramebufferInfo.pAttachments = aAttachments.data();
 		FramebufferInfo.width = Target.m_Width;
 		FramebufferInfo.height = Target.m_Height;
 		FramebufferInfo.layers = 1;
@@ -357,13 +525,18 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 
 	VkRenderPassBeginInfo RenderPassInfo{};
 	RenderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	RenderPassInfo.renderPass = Multisampled ? m_VKRenderTargetMsaaRenderPass : m_VKRenderTargetRenderPass;
+	RenderPassInfo.renderPass = Multisampled ? (Target.m_HasDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass) : (Target.m_HasDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass);
 	RenderPassInfo.framebuffer = Target.m_Framebuffer;
 	RenderPassInfo.renderArea.offset = {0, 0};
 	RenderPassInfo.renderArea.extent = {Target.m_Width, Target.m_Height};
-	VkClearValue ClearColorVal = {{{pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a}}};
-	RenderPassInfo.clearValueCount = 1;
-	RenderPassInfo.pClearValues = &ClearColorVal;
+	std::array<VkClearValue, 3> aClearValues{};
+	aClearValues[0].color = {{pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a}};
+	aClearValues[1].color = aClearValues[0].color;
+	aClearValues[2].depthStencil = {1.0f, 0};
+	if(Target.m_HasDepth && !Multisampled)
+		aClearValues[1].depthStencil = {1.0f, 0};
+	RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
+	RenderPassInfo.pClearValues = aClearValues.data();
 	vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 
 	m_SavedHasDynamicViewport = m_HasDynamicViewport;
@@ -374,6 +547,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	m_DynamicViewportSize = {Target.m_Width, Target.m_Height};
 	m_RenderTargetActive = true;
 	m_ActiveRenderTargetId = pCommand->m_TargetId;
+	m_In3DPass = false;
 	ResetDrawCommandState(0);
 	for(auto &LastPipe : m_vLastPipeline)
 		LastPipe = VK_NULL_HANDLE;
@@ -389,6 +563,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 		return true;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
 	vkCmdEndRenderPass(CommandBuffer);
+	m_In3DPass = false;
 	SRenderTarget &Target = m_vRenderTargets[m_ActiveRenderTargetId];
 	// 多采样 render pass 在结束子通道时已完成 resolve，resolve 图从此可被采样；
 	// MSAA 附件停留在 COLOR_ATTACHMENT，下一次 Begin 可直接复用。
@@ -673,7 +848,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 		return true;
 	SRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = pCommand->m_Mode == IGraphics::EBlurMode::DUAL;
+	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
 	if(Source.m_Image == VK_NULL_HANDLE || Source.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
 		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
 		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))) ||

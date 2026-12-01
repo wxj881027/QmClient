@@ -966,6 +966,25 @@ float GaussianBlurWeight(constant SMetalGaussianBlurUniforms &Uniforms, int Offs
 	return Uniforms.m_Weights2[Offset - 8];
 }
 
+float InterleavedGradientNoise(float2 PixelCoord)
+{
+	return fract(52.9829189 * fract(dot(PixelCoord, float2(0.06711056, 0.00583715))));
+}
+
+float4 DualKawaseUpsample(texture2d<float> Texture, sampler Sampler, float2 SampleCoord, float2 Texel)
+{
+	const float2 Offset = Texel * 0.5;
+	float4 Result = Texture.sample(Sampler, SampleCoord + float2(-2.0 * Offset.x, 0.0));
+	Result += Texture.sample(Sampler, SampleCoord + float2(2.0 * Offset.x, 0.0));
+	Result += Texture.sample(Sampler, SampleCoord + float2(0.0, -2.0 * Offset.y));
+	Result += Texture.sample(Sampler, SampleCoord + float2(0.0, 2.0 * Offset.y));
+	Result += Texture.sample(Sampler, SampleCoord + float2(-Offset.x, -Offset.y)) * 2.0;
+	Result += Texture.sample(Sampler, SampleCoord + float2(Offset.x, -Offset.y)) * 2.0;
+	Result += Texture.sample(Sampler, SampleCoord + float2(-Offset.x, Offset.y)) * 2.0;
+	Result += Texture.sample(Sampler, SampleCoord + float2(Offset.x, Offset.y)) * 2.0;
+	return Result / 12.0;
+}
+
 fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], constant SMetalGaussianBlurUniforms &Uniforms [[buffer(1)]])
 {
 	const int Mode = int(Uniforms.m_TexelOffsetRadius.w);
@@ -980,7 +999,7 @@ fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in
 			Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, -Offset.y)) +
 			Texture.sample(Sampler, Input.m_TexCoord - Offset)) * 0.25;
 	}
-	if(Mode == 2)
+	if(Mode == 2 || Mode == 3)
 	{
 		if(Pass == 0)
 		{
@@ -992,16 +1011,23 @@ fragment float4 qmclient_gaussian_blur_fragment(SMetalVertexOut Input [[stage_in
 			Result += Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y));
 			return Result / 8.0;
 		}
-		const float2 Offset = Texel * 0.5;
-		float4 Result = Texture.sample(Sampler, Input.m_TexCoord + float2(-2.0 * Offset.x, 0.0));
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(2.0 * Offset.x, 0.0));
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(0.0, -2.0 * Offset.y));
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(0.0, 2.0 * Offset.y));
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, -Offset.y)) * 2.0;
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, -Offset.y)) * 2.0;
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(-Offset.x, Offset.y)) * 2.0;
-		Result += Texture.sample(Sampler, Input.m_TexCoord + float2(Offset.x, Offset.y)) * 2.0;
-		return Result / 12.0;
+		if(Mode == 3 && Pass == 2)
+		{
+			const float2 PixelCoord = floor(Input.m_Position.xy);
+			const float IgnA = InterleavedGradientNoise(PixelCoord);
+			const float IgnB = InterleavedGradientNoise(PixelCoord + float2(17.0, 31.0));
+			const float ScatterAngle = IgnA * 6.2831853;
+			const float ScatterRadius = (0.25 + 0.75 * IgnB) * 0.35;
+			const float2 SampleCoord = clamp(Input.m_TexCoord + float2(cos(ScatterAngle), sin(ScatterAngle)) * (Texel * ScatterRadius),
+				Texel * 0.5, float2(1.0) - Texel * 0.5);
+			const float4 Result = DualKawaseUpsample(Texture, Sampler, SampleCoord, Texel);
+			const float Grain = IgnA + IgnB - 1.0;
+			const float Luma = dot(Result.rgb, float3(0.2126, 0.7152, 0.0722));
+			const float GrainEnvelope = 0.50 + 0.50 * (1.0 - abs(2.0 * Luma - 1.0));
+			const float GrainDelta = Grain * (0.065 * GrainEnvelope);
+			return float4(clamp(Result.rgb + float3(GrainDelta), 0.0, 1.0), Result.a);
+		}
+		return DualKawaseUpsample(Texture, Sampler, Input.m_TexCoord, Texel);
 	}
 	float4 Result = Texture.sample(Sampler, Input.m_TexCoord) * GaussianBlurWeight(Uniforms, 0);
 	const float2 TexelOffset = Uniforms.m_TexelOffsetRadius.xy;

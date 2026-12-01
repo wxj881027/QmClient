@@ -187,6 +187,9 @@
 %s wins!
 == %s 胜利！
 
+%s · Up to date
+== %s · 已是最新版本
+
 %s: %d points
 == %s：%d 分
 
@@ -268,9 +271,6 @@
 (no command)
 == （无命令）
 
-(no note)
-== （无注释）
-
 +%s Rank
 == +%s 积分
 
@@ -337,11 +337,44 @@
 0-51, empty = default
 == 0-51，留空 = 默认
 
+100%
+== 100%
+
+100% Full Size
+== 100% 全尺寸
+
 128 player id <-> 64 player id map update rate
 == 128 玩家 ID <-> 64 玩家 ID 地图更新速率
 
+20-Key Numpad
+== 20 键数字区
+
 3D background
 == 3D 背景
+
+3D Bind Studio camera preset
+== 3D 绑定工作室视角预设
+
+3D Bind Studio keyboard layout preset
+== 3D 绑定工作室键盘配列预设
+
+3D Bind Studio keycap legend mode
+== 3D 绑定工作室键帽字符模式
+
+3D Bind Studio lighting preset
+== 3D 绑定工作室灯光预设
+
+3D Bind Studio material finish preset
+== 3D 绑定工作室材质预设
+
+3D Bind Studio mouse colour preset (0 = follow keyboard)
+== 3D 绑定工作室鼠标配色预设（0 = 跟随键盘）
+
+3D Bind Studio mouse mold preset
+== 3D 绑定工作室鼠标模具预设
+
+3D Bind Studio RGB lighting preset (-1 = custom)
+== 3D 绑定工作室 RGB 灯效预设（-1 = 自定义）
 
 45 Degree Angle
 == 45° 精准角
@@ -357,6 +390,24 @@
 
 4:4:4 (best details)
 == 4:4:4（细节最好）
+
+60%
+== 60%
+
+60% Compact
+== 60% 紧凑型
+
+75%
+== 75%
+
+75% Rotary Knob
+== 75% 旋钮版
+
+80%
+== 80%
+
+80% TKL
+== 80% TKL 配列
 
 === All Local Saves ===
 == === 所有本地存档 ===
@@ -390,6 +441,9 @@ A big "Team tee glow halo size" can wash out outlines and map detail, so start l
 A calm-play mode that hides the HUD, names, effects, chat and sounds you pick, so only the game stays on screen.
 == 一个安静游玩的模式：按你的选择隐藏 HUD、名字、特效、聊天和声音，屏幕上只留下游戏本身。
 
+A cfg with that name already exists
+== 该名称的 cfg 文件已存在
+
 A crowded HUD hides the game, so start with one element and add more if needed.
 == HUD 里只开中心参考线和最近通知即可；迷你调试和迷你投票在需要时开。旁观光标透明度不要太高，避免遮挡观战画面。
 
@@ -402,9 +456,6 @@ A demo with this name already exists
 A folder with this name already exists
 == 已有同名文件夹
 
-A group frame carries the nodes inside it: drag the frame and the whole group moves with it.
-== 分组框会带着框内的节点走：拖动框，整组一起移动。
-
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == 只给真正会用的动作绑键，避免占掉移动键；绑定后到总览检查冲突。删除用垃圾桶，不要清空整个键。
 
@@ -416,9 +467,6 @@ A keyword rule could not be saved. Check the trigger for => or a reserved prefix
 
 A manual source file takes priority over the selected candidate. Only this variant is replaced.
 == 手动指定的源文件优先于选中的候选文件。仅替换当前音效变体。
-
-A node cannot link to itself
-== 节点不能连到自己
 
 A pack missing files falls back to the default sounds.
 == 选与当前版本兼容的音频包；如果某些动作突然没声音，先切回默认包排查缺失文件。
@@ -954,6 +1002,9 @@ Allows maps to render with more detail
 Alpha
 == 透明度
 
+Alphas
+== 字母区
+
 Already first (none is the fixed fallback group)
 == 已在最前（none 固定为兜底组）
 
@@ -995,6 +1046,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 导入前先导出当前配置包备份；只想改一项时直接编辑对应文件，不要用整包导入覆盖。
+
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新已就绪。现在退出将直接安装，安装完成后客户端会自动重新启动。
 
 And pick one randomly
 == 并随机抽取一张
@@ -1065,8 +1119,8 @@ AntiPing: predict other players
 AntiPing: predict weapons
 == 延迟补偿：预测武器
 
-Any console command or bind command.
-== 任意控制台指令或绑定指令。
+Any console command works, e.g. +fire, say gg or exec qm_bind/x.cfg
+== 任意控制台命令都可以，例如 +fire、say gg 或 exec qm_bind/x.cfg
 
 Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.
 == 比窗口小的尺寸相当于超采样：画面先按窗口分辨率画出来再缩小，所以 1080p 导出 720p 会得到更平滑的边缘。比窗口更大的尺寸会被忽略。
@@ -1413,6 +1467,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 解冻自动取消旁观
 
+Auto update on · turn it off in Settings
+== 自动更新已开启 · 可在设置中关闭
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 达到最小时长后自动处理换图投票（0=关闭，1=反对，2=同意）
 
@@ -1647,11 +1704,14 @@ Axis
 Back
 == 返回
 
+Back to server list
+== 返回服务器列表
+
 Backdrop blur
 == 背景模糊
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== 背景模糊算法：0=高斯，1=Kawase，2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== 背景模糊算法：0=高斯，1=Kawase，2=Dual Kawase，3=噪点
 
 Backend to use (e.g. OpenGL or Vulkan)
 == 要使用的后端（例如 OpenGL 或 Vulkan）
@@ -1749,9 +1809,6 @@ Background image in menu
 Background music volume
 == 背景音乐音量
 
-Background opacity
-== 背景透明度
-
 Background stroke color
 == 背景描边颜色
 
@@ -1760,6 +1817,12 @@ Background stroke width
 
 Background, border and title effects of the settings cards
 == 设置卡片的背景、边框与标题效果
+
+Backlight: Off
+== 背光：关
+
+Backlight: On
+== 背光：开
 
 Badges are informational: a bind can chain several commands, and one command can be bound to several keys.
 == 徽标只是说明：一条绑定可以串多个命令，同一个命令也可以同时绑在别的键上。
@@ -1872,6 +1935,9 @@ Bind command line too long
 Bind dummy control and copy actions
 == 绑定分身控制和复制操作
 
+Bind editor
+== 按键绑定编辑器
+
 Bind key to execute a command or view keybindings
 == 绑定按键以执行命令或查看按键绑定
 
@@ -1892,6 +1958,9 @@ Bind overview
 
 Bind scoreboard, emote, and console actions
 == 绑定计分板、表情和控制台操作
+
+Bind to key
+== 绑定到该键
 
 Bind voting and server browser actions
 == 绑定投票和服务器浏览器操作
@@ -1928,6 +1997,9 @@ Blend mode
 
 Blend strength
 == 混合强度
+
+Blink
+== 眨眼
 
 Blink the active local tee
 == 让当前本地角色闪烁
@@ -1992,6 +2064,9 @@ Both
 Both sides of keyword rules must be filled
 == 关键词规则的两侧都必须填写
 
+Bottom
+== 底部
+
 Bottom left
 == 左下
 
@@ -2013,11 +2088,11 @@ Bound nickname (leave empty for any name)
 Bounded capture frame queue depth for demo export (higher values use more memory)
 == demo 导出捕捉帧队列深度上限（数值越大占用内存越多）
 
-Bounding box of the whole selection; edit geometry with a single node selected.
-== 整组选区的外框；只选一个节点才能改尺寸。
-
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 == 方括号头衔颜色：0 = 跟随服务器，1 = 单色，2 = 彩虹
+
+Breathe
+== 呼吸
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用纯色或暗色地图背景能保持文字对比度；开启地图细节后如果菜单字发灰，先加深背景色。背景实体只影响观感，性能紧张时可以关掉。
@@ -2067,6 +2142,9 @@ Built-in
 Built-in cfg is empty - nothing was installed
 == 内置 cfg 为空，没有写入任何内容。
 
+Built-in Shengyan LLM via QmClient service, no API key required.
+== 内置 Shengyan 大模型翻译（经由 QmClient 服务代理，无需配置 API 密钥）。
+
 Bundled theme
 == 客户端自带的主题
 
@@ -2102,9 +2180,6 @@ By player name
 
 By row
 == 逐行
-
-Bytes in the generated bind line; over the limit the server rejects it.
-== 生成的 bind 指令有多少字节；超过上限服务器会拒收。
 
 Bytes per update
 == 每次更新字节数
@@ -2193,6 +2268,9 @@ Candy gradient
 Cannot create the qm_bind folder in the config directory
 == 无法在配置目录里创建 qm_bind 文件夹。
 
+Cannot delete cfg file
+== 无法删除 cfg 文件
+
 Cannot import: invalid data or too many friends or categories.
 == 无法导入：数据无效，或好友、分组数量超出上限。
 
@@ -2219,6 +2297,9 @@ Cannot read the wiki file
 
 Cannot remove the wiki file
 == 无法删除 Wiki 文件
+
+Cannot rename cfg file
+== 无法重命名 cfg 文件
 
 Cannot submit this tag. Please retry later.
 == 无法提交此标签，请稍后重试。
@@ -2291,6 +2372,12 @@ Center line color (requires qm_show_center)
 
 Center line width (requires qm_show_center)
 == 中心线宽度（需启用 qm_show_center）
+
+Ceramic White
+== 陶瓷白
+
+CFG
+== CFG
 
 cfg installed
 == cfg 已安装
@@ -2385,21 +2472,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == 聊天补全外观
 
-Chat completion background color
-== 聊天补全背景色
-
-Chat completion background opacity
-== 聊天补全背景透明度
-
-Chat completion selected text color
-== 聊天补全选中文字颜色
-
-Chat completion selection background color
-== 聊天补全选中背景色
-
-Chat completion text color
-== 聊天补全文字颜色
-
 Chat emoji completion
 == 聊天表情补全
 
@@ -2481,8 +2553,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == 请查看 config_directory 下的 ddnet-saves.txt。
 
+Check for client updates automatically in the background
+== 在后台自动检查客户端更新
+
 Check for updates
 == 检查更新
+
+Check for updates automatically
+== 自动检查更新
 
 Check if voice server address is reachable
 == 建议检查语音服务器地址是否可用
@@ -2922,6 +3000,9 @@ Colors the scoreboard rows: authenticated players, players of the same clan, fri
 Colors too close to the map background are hard to read while moving.
 == 先在预览里确认三种终点颜色彼此可分，再进游戏看地图背景上的效果；深色地图上不要用低透明度，移动时容易看不见。
 
+Column
+== 纵列
+
 Comic dialogue
 == 漫画对白
 
@@ -3264,9 +3345,6 @@ Connection quality
 Connection severely abnormal
 == 连接严重异常
 
-connections removed
-== 条连线被移除
-
 Connlimit: number of connections allowed per IP in a time period
 == Connlimit：一个 IP 在一段时间内允许的连接数
 
@@ -3606,6 +3684,9 @@ CP opacity
 Crazy shotgun bullet sound on/off
 == 疯狂霰弹枪子弹声音开/关
 
+Cream Macaron
+== 奶油马卡龙
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == 配置档保存名称、战队、皮肤、颜色、表情、国旗和部分聊天设置；切换时把这些字段写回当前配置并重新加载外观。加载是覆盖式的，不会合并两个配置档。
 
@@ -3639,9 +3720,6 @@ Crosshair opacity in free spectate
 Ctrl+right-click a tile to select its layer in editor
 == Ctrl+右键单击图块以在编辑器中选择其图层
 
-Ctrl+Z to undo
-== Ctrl+Z 撤销
-
 Cube
 == 方块
 
@@ -3668,12 +3746,6 @@ Current resolution
 
 Current status
 == 当前状态
-
-Current version: %s
-== 当前版本：%s
-
-Current version: %s (up to date)
-== 当前版本：%s（已是最新）
 
 Current: Ranks
 == 当前：查分
@@ -3771,6 +3843,9 @@ Custom translation prompt (overrides built-in)
 Custom watermark text
 == 自定义水印文本
 
+Custom zone RGB profile for 3D Bind Studio
+== 3D 绑定工作室的自定义分区 RGB 方案
+
 Customize additional nameplate text
 == 自定义额外名牌文本
 
@@ -3785,6 +3860,9 @@ Customize laser shape and effects
 
 Customize QmClient visuals and effects
 == 自定义栖梦客户端的视觉与特效
+
+Customize RGB lighting
+== 自定义 RGB 灯效
 
 Customize the position jump hint
 == 自定义位置跳跃提示
@@ -3809,6 +3887,9 @@ Cut segments
 
 Cute:
 == 可爱：
+
+Cyber
+== 赛博
 
 Cycle custom Tee hue
 == 循环自定义 Tee 色调
@@ -3872,6 +3953,9 @@ DDmaX Pro
 
 DDNet
 == DDNet
+
+DDNet (portable)
+== DDNet（便携版）
 
 DDNet / Total CPU
 == DDNet / 总 CPU
@@ -4122,17 +4206,20 @@ Delay between SQL queries for a single player (in seconds)
 Delay in seconds before loading a saved game or swapping
 == 加载存档或交换位置前的延迟时间（秒）
 
-Delay note
-== 延时说明
-
 Delete
 == 删除
 
 Delete "%s"?
 == 删除"%s"？
 
+Delete %s? This cannot be undone.
+== 删除 %s？此操作无法撤销。
+
 Delete category
 == 删除分类
+
+Delete cfg
+== 删除 cfg
 
 Delete command
 == 删除命令
@@ -4163,6 +4250,9 @@ Delete this preset
 
 Delete this tag
 == 删除此标签
+
+Deleted
+== 已删除
 
 Deleted "%s"
 == 已删除"%s"
@@ -4262,6 +4352,9 @@ Detection distance
 
 Detection time
 == 判定时间
+
+Developer publishing
+== 开发者发布
 
 DF
 == DF
@@ -4488,14 +4581,11 @@ Door laser outline color
 Double Hammer Fire
 == 双锤开火
 
-Double-click empty canvas to add a node
-== 双击空白画布添加节点
-
-Double-click empty space to add a node, right-click a link to delete it, Delete removes the selection, Ctrl+Z undoes.
-== 双击空白新建节点，右键连线删除，Delete 删除选中，Ctrl+Z 撤销。
-
 Double-click to edit note
 == 双击修改备注
+
+Double-click to rename
+== 双击重命名
 
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 == 在 400 毫秒内连按两次绑定按键，将当前一句歌词发送到公共聊天
@@ -4569,23 +4659,17 @@ Downscaled (0.78)
 Draft file is empty
 == 草稿文件为空
 
+Draft: %d characters · saved as %s
+== 草稿：%d 个字符 · 文件 %s
+
 Drag
 == 拖动
 
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
 == 每个实体层有独立透明度覆盖：死亡、冻结、深度冻结、解冻、传送、检查点和开关；「总覆盖」先统一淡化整层，单层值再覆盖。冻结色可统一着色，实体文字另有字号。透明度只改绘制，不改变碰撞。
 
-Drag empty space to box-select
-== 拖动空白处框选
-
-Drag from the dot on the right of one node to the dot on the left of the next to link them.
-== 从一个节点右侧的圆点拖到下一个节点左侧的圆点，就连起来了。
-
 Drag HUD modules with the left mouse button
 == 按住鼠标左键拖动 HUD 模块
-
-Drag its bottom-right corner to resize. It is never compiled and never appears in the cfg.
-== 拖右下角改尺寸。它不参与编译，也不会出现在 cfg 里。
 
 Drag options here to hide them
 == 把选项拖到这里即可隐藏
@@ -4622,6 +4706,9 @@ Dragger laser outline color
 
 Dragger Outline Color
 == 光索外框颜色
+
+Dramatic
+== 暗调曜黑
 
 Draw a ghost at the server position of other tees so you can compare it with their predicted position.
 == 在其他玩家的服务器位置画出影子，方便和本地预测的位置对照。
@@ -4691,9 +4778,6 @@ Drift intensity
 
 Drift smoothness
 == 漂移平滑度
-
-Drop on an input port to link
-== 松开到输入端口即可连线
 
 Droplet
 == 水滴
@@ -4973,9 +5057,6 @@ Ease in out quad
 
 Ease out cubic
 == 缓出三次
-
-Echo
-== 提示
 
 Echo follows the original chat color
 == Echo 跟随聊天里当时的实际颜色
@@ -5403,6 +5484,9 @@ Enable repeat function
 Enable replays
 == 启用短时回放
 
+Enable RGB backlighting in 3D Bind Studio
+== 在 3D 绑定工作室中启用 RGB 背光
+
 Enable rotation
 == 启用轮换
 
@@ -5796,9 +5880,6 @@ Every wheel tick restarts from rest, matching the original client
 Example /help settings will display the help about /settings
 == 例如 /help settings 会显示 /settings 的帮助
 
-Example flow
-== 示例流程
-
 Example of usage
 == 用途示例
 
@@ -5817,8 +5898,8 @@ Exchange (ProRes 422 HQ / MOV)
 Exclude
 == 排除
 
-exec
-== exec
+Execs itself
+== exec 自身
 
 Execute before connecting
 == 连接前执行
@@ -5874,11 +5955,14 @@ Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 == 实验性：未启用 KCP 且服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。
 
+Explode
+== 爆炸视图
+
+EXPLORER
+== EXPLORER
+
 Export
 == 导出
-
-Export all
-== 全部导出
 
 Export cfg
 == 导出 cfg
@@ -5933,9 +6017,6 @@ Export to clipboard
 
 Export to downloads
 == 导出到下载目录
-
-Exported
-== 已导出
 
 Exported %d chat messages
 == 已导出 %d 条聊天消息
@@ -6315,6 +6396,9 @@ First page in console
 Fit view
 == 适配取景
 
+Fix the problems in this cfg before applying it
+== 请先修复此 cfg 中的问题再应用
+
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
 
@@ -6344,12 +6428,6 @@ Flow library
 
 Flow loaded
 == 已载入流程
-
-Flow title
-== 流程标题
-
-flows exported
-== 张流程已导出
 
 Fluid
 == 流体
@@ -6624,6 +6702,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == 仅限好友
 
+Front
+== 正面
+
 Frozen color darkening
 == 冻结时颜色变暗强度
 
@@ -6668,6 +6749,9 @@ Fully block enemy players
 
 Fun
 == 娱乐
+
+Function row
+== 功能键行
 
 Functions
 == 功能
@@ -6993,6 +7077,9 @@ Graphics settings sub-tab: 0=display, 1=visual effects
 Graphics trace level: 0=off, 1=periodic summary, 2=summary and slow frames, 3=detailed backend trace
 == 图形跟踪级别：0 = 关闭，1 = 定期摘要，2 = 摘要和慢帧，3 = 详细后端跟踪
 
+Graphite Grey
+== 石墨灰
+
 Greek
 == 希腊文
 
@@ -7014,14 +7101,8 @@ Grenade pickup
 Ground jump
 == 地面起跳
 
-Group
-== 分组
-
 Group color
 == 群组颜色
-
-Group frame
-== 分组框
 
 Group name
 == 分组名称
@@ -7479,9 +7560,6 @@ How long expression lasts
 How long the server message of the day is displayed
 == 当天服务器消息显示多长时间
 
-How many cfg files this flow goes through by exec; five at most.
-== 这条流程通过 exec 套了几层 cfg；最多 5 层。
-
 How many seconds players stay frozen (applies to all except delay freeze in switch layer and deep freeze).
 == 玩家将保持冻结状态多少秒（适用于除切换层和深度冻结中的延迟冻结之外的所有情况）
 
@@ -7493,9 +7571,6 @@ How often a keyframe is written. Cut points can only land on keyframes: 0 uses t
 
 How often the broadcast time updates
 == 播出时间多久更新一次
-
-How the blueprint works
-== 蓝图怎么用
 
 How to handle inactive players (0 = move to spectators, 1 = move to free spec slot/kick, 2 = kick)
 == 如何处理不活跃玩家（0 = 移到观众，1 = 移到空闲观众槽位/踢出，2 = 踢出）
@@ -7887,8 +7962,14 @@ Input switch
 Insane
 == 疯狂
 
+Install a downloaded update when the client exits
+== 客户端退出时安装已下载的更新
+
 Install and apply
 == 安装并应用
+
+Install downloaded updates when quitting
+== 退出时安装已下载的更新
 
 Installed
 == 已安装
@@ -8036,6 +8117,9 @@ Invite to team
 
 Invites are disabled
 == 本服务器已禁用队伍邀请
+
+Isometric
+== 等轴测
 
 It is a diagnostic overlay, not gameplay data; lower the opacity when it covers the map.
 == 只在排查卡顿时打开，并保持较低不透明度；看帧时间而不是单看 FPS，持续高于参考线才说明渲染超预算。
@@ -8261,6 +8345,9 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 
 Keyframe interval (GOP):
 == 关键帧间隔 (GOP):
+
+Keypad
+== 单手键盘
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移动、跳跃、开火和钩子的按键，还有镜头缩放和显示相关的快捷键。
@@ -8508,6 +8595,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == 正在控制的角色被其他玩家锤醒时自动退出旁观。自然解冻或自己的另一个角色锤醒都不会触发。
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== 保留原 Tee，换用新本地端口和临时超时保护码独立重连
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要计时就开启；便携版可以关闭。自动探测失败时再手动填路径，换盘后重新探测。
 
@@ -8517,11 +8607,11 @@ Leave the pose session
 Left
 == 左
 
+Left FPS Keypad
+== 左侧单手键盘
+
 Left jump
 == 左跳
-
-Left-drag empty space to box-select, middle-drag to pan, wheel to zoom.
-== 左键拖空白框选，中键拖动平移，滚轮缩放。
 
 Left/right channel width
 == 左右声道宽度
@@ -8571,6 +8661,9 @@ LibreTranslate endpoint
 Light
 == 轻体
 
+Lilac Dream
+== 丁香幻梦
+
 Limit cursor to game window
 == 限制光标在游戏窗口内
 
@@ -8586,9 +8679,6 @@ Line
 Line length
 == 命令行长度
 
-Line length: bytes of the bind line that will be written.
-== 命令行长度：最终写进 cfg 的那一行有多少字节。
-
 Line width
 == 线宽
 
@@ -8598,26 +8688,14 @@ Linear
 Linear gradient
 == 线性渐变
 
+Lines
+== 行数
+
 Lines %d - %d (%s)
 == 行 %d - %d (%s)
 
-Link deleted
-== 已删除连线
-
-Link failed
-== 连线失败
-
-Link source is gone
-== 连线起点已消失
-
 Link style
 == 连线样式
-
-Linked
-== 已连线
-
-Links and gestures
-== 连线与操作
 
 Links open in the system browser.
 == 只从官方卡片进入社区和下载页；外部页面不受客户端控制，登录和下载前先确认域名。
@@ -8709,8 +8787,8 @@ LLM API
 LLM provider
 == LLM 提供商
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM 提供商（0=智谱 AI，1=DeepSeek，2=OpenAI，3=自定义）
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM 提供商（0=智谱 AI，1=DeepSeek，2=OpenAI，3=自定义，4=Shengyan）
 
 LLM translation concurrency (0=auto)
 == LLM 翻译并发数（0=自动）
@@ -8957,9 +9035,6 @@ Maintains the list of hostile players and groups plus the rules used to display 
 
 Make frozen players look more like volleyballs (0=Disabled, 1=Only volleyball maps, 2=Always)
 == 让排球模式中的冻结玩家看起来更像排球（0=禁用，1=仅排球地图，2=始终）
-
-Make press event
-== 设为按下事件
 
 Make sure the backend supports OpenAI-compatible thinking parameters
 == 确保后端支持 OpenAI 兼容的思考参数
@@ -9222,6 +9297,9 @@ Match by
 Match ghost by map version instead of map name
 == 按地图版本而不是地图名称匹配幽灵
 
+Match keyboard
+== 跟随键盘
+
 Match lyrics island width to the main Dynamic Island, excluding satellites
 == 让歌词岛始终与灵动岛主岛等宽，不包含眼睛等附岛
 
@@ -9450,9 +9528,6 @@ Microphone volume
 Microphone volume (percent)
 == 麦克风音量（百分比）
 
-Middle-drag to pan
-== 中键拖动平移画布
-
 Milliseconds to apply quick input early
 == 快速输入提前应用的毫秒数
 
@@ -9555,6 +9630,9 @@ Modern terminal
 Modified
 == 仅已修改
 
+Modifiers
+== 修饰键
+
 Modules snap to screen edges, center lines and other HUD modules while dragging
 == 拖动时模块会吸附到屏幕边缘、中线和其他 HUD 模块
 
@@ -9581,9 +9659,6 @@ Motion and focus feedback
 
 Mouse
 == 鼠标
-
-Mouse distance
-== 鼠标距离
 
 Mouse sensitivity
 == 鼠标灵敏度
@@ -9641,6 +9716,9 @@ Multi
 
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == 多分辨率模糊，效果更强，并兼顾 GPU 开销。
+
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== 多分辨率磨砂模糊，叠加细腻屏幕空间噪点呈现磨砂玻璃质感。
 
 Multi-select move
 == 多选移动
@@ -9755,6 +9833,9 @@ n = Prediction latency
 
 Name
 == 名称
+
+Name must be a plain .cfg file name
+== 名称必须是纯 .cfg 文件名
 
 Name Plate
 == 昵称板块
@@ -9918,6 +9999,9 @@ Names are sent to the server and shown to other players.
 Native scale (1.0)
 == 原生缩放 (1.0)
 
+Navigation
+== 导航键区
+
 Need to have started the map to swap with a player.
 == 你需要先开始地图，才能和其他玩家交换位置
 
@@ -9926,12 +10010,6 @@ Needs cfg file - install writes it into your config folder
 
 Negative stability buffer
 == 负稳定性缓冲
-
-Nesting depth
-== 嵌套深度
-
-Nesting depth: how many cfg files the flow goes through by exec, five at most.
-== 嵌套深度：流程通过 exec 套了几层 cfg，最多 5 层。
 
 Net
 == 净击杀
@@ -9974,6 +10052,9 @@ New button
 
 New category name
 == 新分类名称
+
+New cfg
+== 新建 cfg
 
 New features
 == 新功能
@@ -10032,9 +10113,6 @@ Next page in console
 Next track
 == 下一首
 
-Next type
-== 下一个类型
-
 Next weapon
 == 下一个武器
 
@@ -10091,6 +10169,9 @@ No candidate file selected.
 
 No candidate files match this search.
 == 没有匹配当前搜索的候选文件。
+
+No cfg files yet
+== 还没有 cfg 文件
 
 No changes since last save
 == 自上次保存后没有更改
@@ -10260,6 +10341,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == 还没有缓存的 Rank 1 回放。可在 Rank 1 页面搜索下载。
 
+No reason given
+== 未给出理由
+
 No recently used skins
 == 暂无最近使用的皮肤
 
@@ -10329,26 +10413,11 @@ No unfinished maps available
 Node
 == 节点
 
-Node cards
-== 节点卡片
-
-Node created
-== 已创建节点
-
-Node deleted
-== 已删除节点
-
-Node duplicated
-== 已复制节点
-
-Node types
-== 节点类型
-
 Nodes
 == 节点
 
-nodes selected
-== 个节点已选中
+Noise
+== 噪点
 
 Noise reduction mode
 == 降噪模式
@@ -10418,12 +10487,6 @@ Note:
 
 Nothing hookable
 == 未瞄准可钩物体
-
-Nothing is exported until every check passes.
-== 三项检查都通过才会导出。
-
-Nothing to redo
-== 没有可重做的操作
 
 Nothing to undo
 == 没有可撤销的操作
@@ -10503,11 +10566,17 @@ Number of video pixel-format conversion threads for demo export (2-4 recommended
 Number of vote options sent per tick
 == 每 tick 发送的投票选项数量
 
+Numpad
+== 数字区
+
 NVIDIA hardware encoders refuse 1 and fall back to 2, with a note in the log; use a software encoder when you need true all-intra.
 == NVIDIA 硬件编码器不接受 1，会自动降到 2（隔帧关键帧），并在日志里提示；需要严格全帧内请用软件编码器。
 
 o = Send rate
 == o = 发送速率
+
+Obsidian Black
+== 曜石黑
 
 occupied
 == 已占用
@@ -10680,6 +10749,9 @@ Open settings
 Open spectator mode selector
 == 打开旁观者模式选择器
 
+Open standalone 3D bind editor workspace
+== 打开独立 3D 按键绑定编辑器工作区
+
 Open the card and enable only the elements you want; each option explains what it draws.
 == 这组 TClient HUD 包括屏幕中心准星/参考线、迷你调试信息、迷你投票提示、最近通知和旁观光标；每项独立绘制，位置和颜色分别配置。它们不改变 DDNet 原生 HUD。
 
@@ -10698,6 +10770,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == 打开用以添加自定义主题的文件夹路径
 
+Open the drafts folder
+== 打开草稿文件夹
+
 Open the folder containing demo files
 == 打开存放录像文件的文件夹
 
@@ -10709,6 +10784,9 @@ Open the guide
 
 Open the local console appearance settings
 == 打开本地控制台外观设置
+
+Open the release page in a browser
+== 在浏览器中打开发布页
 
 Open the saves file
 == 打开存档密码文件
@@ -10845,9 +10923,6 @@ Outline where freeze, deep freeze and death tiles take effect
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == 只给死亡、冻结和传送开轮廓，实心块通常不需要；宽度保持一像素。颜色与地图对比不足时换色，不要靠加粗解决。
 
-Output
-== 输出
-
 Output device
 == 输出设备
 
@@ -10877,9 +10952,6 @@ Output voice debug log
 
 Output:
 == 输出：
-
-Output: exactly the line that lands in the cfg file.
-== 输出：真正会写进 cfg 文件的那一行。
 
 Overall sponsor title badge color
 == 赞助头衔整体颜色
@@ -11034,6 +11106,12 @@ Paste friend code
 Paste sp_dc from Spotify web cookies
 == 粘贴浏览器中的 sp_dc cookie
 
+Pastel Rainbow
+== 马卡龙彩虹
+
+Path must stay inside qm_bind/
+== 路径必须位于 qm_bind/ 之内
+
 Path to CA certificate for verifying the MySQL/MariaDB server certificate
 == 用于验证 MySQL/MariaDB 服务器证书的 CA 证书路径
 
@@ -11142,6 +11220,9 @@ Pick a family; if it offers several weights, choose one that stays readable at s
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 == 这张卡把界面字体与游戏内光标放在一起：字体族、中文字体、图标字体和字重决定文字排版，光标缩放与旋转决定指针绘制。两者都不影响命中判定。
 
+Pick a key and edit the bind command
+== 选择一个键并编辑绑定命令
+
 Pick a map or a solid color, then adjust brightness and blur.
 == 「背景地图」决定菜单背后加载哪张地图或纯色；「背景颜色」「实体颜色」分别给纯色背景和实体层着色。「背景实体」控制是否绘制地图实体，「显示地图细节」决定是否叠加普通 tile 图层。地图背景按菜单场景渲染，不进入服务器。
 
@@ -11171,9 +11252,6 @@ Pick each color row and choose a color; the authed and same-clan colors apply to
 
 Pick result: %s
 == 抽取结果：%s
-
-Pick the key that starts this flow.
-== 选择启动这条流程的按键。
 
 Pick the mode first, then the monitor and resolution. "Render frame rate limit" caps how many frames are drawn when V-Sync is off; "Client update rate" caps how often game logic and input are processed and throttles rendering with it. "Present mode" only appears on Vulkan: "Auto" follows V-Sync (on: FIFO, off: Immediate, or Mailbox on macOS), "Immediate" presents the newest frame right away and may tear, "Mailbox" replaces the waiting frame without blocking so tearing is rarer but one more frame stays queued, and "FIFO" waits for the next display refresh so it never tears but adds up to one frame of latency.
 == 窗口模式决定交换链的创建方式：独占全屏直接接管显示器，无边框和窗口模式走桌面合成；切换模式会重建交换链，画面可能短暂闪烁。「显示器」「分辨率」决定后备缓冲尺寸，非原生分辨率由 GPU 缩放。「垂直同步」让呈现等待屏幕刷新；「呈现模式」只在 Vulkan 下出现：自动跟随垂直同步（开 FIFO、关立即、macOS 邮箱），立即直接提交可能撕裂，邮箱用新帧替换等待帧且不阻塞，FIFO 等刷新不撕裂但最多多一帧延迟。「渲染帧率上限」在提交前限制绘制帧数，「客户端更新频率」限制逻辑与输入 tick 并连带降低渲染；两者独立，实际取更严格者。
@@ -11763,17 +11841,11 @@ Preset bar
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == 使用 libx264 编码视频时的预设，默认 5（medium），0 为 ultrafast，9 为 placebo（最慢，不推荐）
 
-Presets
-== 预设
-
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == 上传把本地 .map 文件分块发送到设定端点，显示进度和服务器返回的错误；目标服务器和上传玩家在开始前固定。文件超过 64 MiB 或端点为空时不会开始。
 
 Press '%s' to show cursor.
 == 按「%s」显示光标
-
-Press a key, do a command: drag from the right dot of one node to the left dot of the next. Double-click a node to edit it, right-click a link to delete it, Ctrl+Z to undo.
-== 按下某个键、执行某条指令：从一个节点右侧的圆点拖到下一个节点左侧的圆点即可连线。双击节点改内容，右键连线删除，Ctrl+Z 撤销。
 
 Press a key…
 == 按任意键…
@@ -11783,9 +11855,6 @@ Press ESC to close. Watch the scale-in spring on open.
 
 Press Esc to exit the HUD editor
 == 按 Esc 退出 HUD 编辑器
-
-Press event
-== 按下事件
 
 Press F2, log in, then use: change_map map_name
 == 按 F2 登录管理后，输入：change_map 地图名
@@ -11961,6 +12030,9 @@ Privately shows you your current time in this current running race in the broadc
 Probability of sending freeze chat message (0-100%)
 == 发送冻结聊天消息的概率（0-100%）
 
+Problem
+== 问题
+
 Procedural death border effect: 0=off, 1=glow, 2=pulse
 == 程序化死亡区域边框效果：0=关闭，1=发光，2=脉冲
 
@@ -12098,6 +12170,9 @@ Publish
 
 Publish failed
 == 发布失败
+
+Publish this draft to the news feed
+== 把这份草稿发布到新功能页
 
 Published
 == 已发布
@@ -12354,6 +12429,9 @@ Rainbow speed percent (50=half speed, 200=double)
 Rainbow Tees
 == 彩虹色 Tee
 
+Rainbow Wave
+== 彩虹波浪
+
 Rainbow weapons
 == 彩虹色武器
 
@@ -12495,6 +12573,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 待导入：%d 位好友，%d 个分组。
 
+Ready to publish
+== 可以发布
+
 Really? Not even a little?
 == 真的？一点都不考虑一下吗？
 
@@ -12534,8 +12615,14 @@ Receiving
 Recent
 == 最近
 
+Reclaim the last detached main or dummy Tee (default: main)
+== 认领上次独立重连留下的主号或分身 Tee（默认：main）
+
 Recommended settings
 == 建议设置
+
+Reconnect as new player
+== 新身份立刻回服
 
 Reconnect in %d sec
 == %d 秒后重新连接
@@ -12579,9 +12666,6 @@ Redeem your sponsor code to unlock a custom title, shown in chat and on your nam
 Redeems a sponsor code, sets the custom title it unlocks and picks how that title looks in chat.
 == 领取认证码，设置它解锁的自定义头衔，并选择这个头衔在聊天里的显示样式。
 
-Redo
-== 重做
-
 Reduce prediction while frozen
 == 冻结时降低预测量
 
@@ -12596,6 +12680,9 @@ Reflected gradient
 
 Refresh
 == 刷新
+
+Refresh file list
+== 刷新文件列表
 
 Refresh interval
 == 刷新间隔
@@ -12639,9 +12726,6 @@ Release date
 Release notes
 == 更新说明
 
-Release page
-== 版本发布页
-
 Reload
 == 重新加载
 
@@ -12653,6 +12737,9 @@ Reload the announcements
 
 Reload the censorlist
 == 重新加载审查列表
+
+Reload the draft from news.md
+== 从 news.md 重新载入草稿
 
 Reload the map
 == 重新加载地图
@@ -12854,6 +12941,9 @@ Rename screenshot
 
 Rename: %s
 == 改名：%s
+
+Renamed
+== 已重命名
 
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近终点时自动给你的 Tee 改名，让通关记录使用你预先准备的名字。
@@ -13098,8 +13188,8 @@ Reset all or one tuning variable to default
 Reset both
 == 全部重置
 
-Reset chat completion appearance
-== 恢复聊天补全默认外观
+Reset camera view
+== 重置相机视角
 
 Reset chat on escape
 == 按退出键时重置聊天框
@@ -13233,6 +13323,9 @@ Restoring save %d: main '%s', dummy '%s'.
 Results include cards on other pages; the tab switches automatically.
 == 优先选标题完全匹配的结果；跳到卡片后确认副标题和控件，避免同名功能进错页面。
 
+Retro Beige
+== 复古米灰
+
 Retry
 == 重试
 
@@ -13247,6 +13340,9 @@ Retrying…
 
 Return to respawn point
 == 回到重生点
+
+Return to server
+== 回到服务器中
 
 Reverse chat gradient colors
 == 反转渐变颜色 (聊天)
@@ -13263,6 +13359,9 @@ Reverse order
 Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep original smooth zoom)
 == 反向按键时立即反向缩放（0=保留原有平滑缩放）
 
+Revert
+== 还原
+
 Review and edit custom key bindings
 == 查看并编辑自定义按键绑定
 
@@ -13277,6 +13376,9 @@ Reviews configuration values that differ from their defaults and resets them.
 
 Rewind practice world
 == 回溯练习世界
+
+RGB
+== RGB
 
 Rifle
 == 步枪
@@ -13395,9 +13497,6 @@ Run "hot_reload" on local server with rcon auth on map save
 Run chai script
 == 运行 chai 脚本
 
-Run command
-== 执行命令
-
 Run on join
 == 进入时执行
 
@@ -13415,6 +13514,12 @@ Runs commands automatically when you connect to a server, split into a connect p
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 运行属于你自己的地图副本，服务器保留你进入时的真实角色；附带本次用时与练习命令绑定。
+
+Sakura
+== 樱粉
+
+Sakura Pink
+== 樱花粉
 
 Same as "vote no"
 == 与“投反对票”相同
@@ -13446,11 +13551,17 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == 是否在关闭编辑器前保存更改？
 
+Save and apply
+== 保存并应用
+
 Save asset before closing?
 == 关闭前保存材质吗？
 
 Save banlist in a file
 == 将禁止列表保存在文件中
+
+Save before renaming
+== 重命名前请先保存
 
 Save changes
 == 保存更改
@@ -13518,6 +13629,9 @@ Save the best demo of each race
 Save the current team
 == 保存当前队伍
 
+Save the file first
+== 请先保存文件
+
 Save the team as %s
 == 将队伍保存为 %s
 
@@ -13547,6 +13661,9 @@ Save/Load Skin
 
 Saved
 == 已保存
+
+Saved and applied %d binds
+== 已保存并应用 %d 条绑定
 
 Saved with your title and shared with other QmClient players.
 == 随头衔一起保存，并同步给其他 QmClient 玩家。
@@ -13854,9 +13971,6 @@ Selected candidate %d/%d under cursor.
 Selected node
 == 选中节点
 
-Selected text color
-== 选中文字颜色
-
 Selected timertype is not supported by your client
 == 你当前客户端不支持所选计时器类型
 
@@ -13865,9 +13979,6 @@ Selecting download source...
 
 Selection
 == 已选项
-
-Selection background color
-== 选中背景色
 
 Selects the country flag shown for you and for the dummy.
 == 选择为你和分身显示的国旗。
@@ -13958,9 +14069,6 @@ Sends a saved .map file from your client to the public test server and reports p
 
 Sends an automatic chat reply when someone whispers you while you are muted or away.
 == 当你屏蔽了对方或已经切屏时，有人私聊你会自动回复一条聊天消息。
-
-Sensitivity
-== 灵敏度
 
 Sensitivity only
 == 仅灵敏度
@@ -14072,9 +14180,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 快速练习中服务器侧影子的不透明度（%）
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 补全弹窗在输入聊天时列出匹配的命令和表情，按当前输入过滤；背景色与不透明度、文字色、选中文字色和选中背景色分别控制列表与高亮。弹窗只接受键盘选择，不改变已输入文本。
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 轨迹线从武器位置按当前朝向和弹道规则外推，显示手枪引导线或忍者飞行路径；模式可选关闭、按住指定键显示或常显，颜色、线宽和透明度独立。它只做本地预测，不保证命中。
@@ -15414,8 +15519,38 @@ Shut down
 Shutdown server when empty
 == 一旦没有人在服务器上就关闭服务器
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== 静默断开当前服务器连接，用于保留 Tee 超时保护
+Side
+== 侧面
+
+Silent disconnect
+== 静默断开连接
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== 已静默断开（0.7 客户端无法在超时后认领受保护的原 Tee）
+
+Silent disconnect (disconnected before entering game)
+== 已静默断开（尚未进入游戏即断开）
+
+Silent disconnect (no timeout code configured)
+== 已静默断开（未配置超时保护码）
+
+Silent disconnect (server does not advertise timeout protection)
+== 已静默断开（当前服务器未声明支持超时保护）
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== 已静默断开（尚未发送超时保护码，原 Tee 可能未被保护）
+
+Silent disconnect (timeout protection active)
+== 已静默断开（超时保护已生效，原 Tee 将保留在服务器中）
+
+Silently disconnect the dummy
+== 仅静默断开分身连接（保留分身超时保护）
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== 静默断开连接，支持 all|dummy|reconnect|detach 模式（默认：all）
+
+Silently reconnect using the same local port
+== 使用原本地端口静默断连并立即重连
 
 Silky capsule
 == 丝滑胶囊
@@ -15671,6 +15806,9 @@ SodaMusic hook helper path (empty=beside QmClient)
 
 Soft
 == 柔和
+
+Soft Day
+== 柔光白昼
 
 Solid
 == 纯色
@@ -15936,6 +16074,9 @@ Squishy Tee deformation duration
 Squishy Tee deformation intensity
 == Q 弹 Tee 形变强度
 
+Stable
+== 正式版
+
 Staging memory
 == 暂存内存
 
@@ -15968,9 +16109,6 @@ Start dummy skin queue from a random position when entering a map
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == 改进抗延迟在基础 AntiPing 上增加负缓冲、稳定方向和不确定度缩放：负缓冲允许提前量回退，稳定方向抑制来回抖动，不确定度缩放决定预测位置的可信范围。数值只影响本地外推。
-
-Start from the flow library, or create a new flow
-== 从左侧流程库开始，或新建一个流程
 
 Start here to quickly diagnose if the issue is with device, server, or room
 == 先看这里，可以快速判断卡在设备、服务器还是房间
@@ -16020,6 +16158,9 @@ State - Toggle
 State - Toggle restore
 == 状态 · 切换复原
 
+Static
+== 静止
+
 Statistics
 == 统计数据
 
@@ -16067,9 +16208,6 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == 状态方案：
-
-Status: every check has to pass before anything is exported.
-== 状态：全部检查通过才允许导出。
 
 Steam client path
 == Steam 客户端路径
@@ -16199,6 +16337,9 @@ Strong Weak Hook
 
 Stuck input display scope
 == 显示范围
+
+Studio
+== 影棚
 
 Style
 == 样式
@@ -16353,6 +16494,9 @@ Sync
 Sync remote stats
 == 同步远程统计
 
+Sync underglow
+== 同步底灯
+
 Sync Workshop Assets
 == 同步商店资源
 
@@ -16382,6 +16526,12 @@ System message text gradient color
 
 System prompt text color
 == 系统提示文字颜色
+
+Tactical
+== 战术
+
+Tactical Olive
+== 战术橄榄绿
 
 Tag examples:
 == 标签示例：
@@ -16809,8 +16959,8 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == 感谢您为 QmClient 做出的贡献
 
-That link would close a loop
-== 这条连线会形成环
+That cfg file does not exist yet
+== 该 cfg 文件还不存在
 
 The audio device couldn't be initialised.
 == 初始化音频设备失败。
@@ -16820,9 +16970,6 @@ The auth level you need to tele others
 
 The bind menu is full.
 == 绑定菜单已满。
-
-The blueprint never runs by itself: it only writes the bind line at the bottom right.
-== 蓝图不会自己运行，它只负责写出右下角那一行 bind。
 
 The card only appears while such a bind exists; click its key field to change the key, and the row label is the command it runs.
 == 这张卡只显示客户端无法归类的原始命令绑定；行标题就是实际执行的命令文本，按键栏直接改键。命令仍由控制台解析，参数和引号按原样保留，因此拼写错误或已移除的命令不会在这里被纠正。
@@ -16983,6 +17130,12 @@ This bind contains an unfinished quote and cannot be edited safely.
 This bind is already over the local config line limit.
 == 此绑定已超过本地配置行限制。
 
+This cfg execs itself and would loop forever
+== 该 cfg 会 exec 自身，将无限循环
+
+This cfg runs
+== 此 cfg 运行的内容
+
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 此连接不支持在线改名，请使用存档中的名字重新连接。
 
@@ -17072,9 +17225,6 @@ This text is already in the target language.
 
 This tooltip is provided by ui_widget::Tooltip — a thin shim over CTooltips.
 == 此提示由 ui_widget::Tooltip 提供——一个基于 CTooltips 的薄层封装。
-
-Those nodes are already linked
-== 这两个节点已经连过了
 
 Tick "Auto-connect dummy" to connect the dummy for you, then bind "Solo split key" to toggle, or use the enter and leave keys.
 == 进入单人分屏后，你和分身被分到两个独立队伍，各自模拟；「自动连接分身」在进入时拉起分身，「离开队伍」指定退出后回到哪一队，「自动锁队」在进入时立即锁住两队。进入和离开可分别绑定按键。
@@ -17217,6 +17367,9 @@ Timestamp
 Tiny Tee Size
 == 迷你 Tee 大小
 
+Titanium Silver
+== 钛空银
+
 Title
 == 标题
 
@@ -17355,17 +17508,11 @@ Toggle receiving whispers
 Toggle remote console
 == 切换远程控制台
 
-Toggle restore
-== 切换后还原
-
 Toggle scoreboard cursor
 == 切换计分板光标
 
 Toggle solo split mode
 == 切换单刷模式
-
-Toggle state
-== 切换状态
 
 Toggle team between team 0 and team mode. This mode will make your team behave like team 0.
 == 在 team 0 和 team 模式间切换。该模式会让你的队伍按 team 0 规则运行
@@ -17459,6 +17606,9 @@ Tooltip preview
 
 Tooltips
 == 提示气泡
+
+Top
+== 俯视
 
 Top left
 == 左上
@@ -17925,6 +18075,9 @@ Unbind all keys
 Unbind key
 == 解除按键绑定
 
+Unbound
+== 未绑定
+
 Uncertainty duration
 == 不确定性持续时间
 
@@ -18039,6 +18192,9 @@ Unlimited
 Unload the rank ghost
 == 卸载 Rank 影子
 
+Unlock
+== 解锁
+
 Unlock a team
 == 解锁队伍
 
@@ -18102,6 +18258,9 @@ Untitled
 Untitled flow
 == 未命名流程
 
+untitled.cfg
+== untitled.cfg
+
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 优先选显示器原生分辨率和刷新率，非整数缩放会让画面发软；高刷屏确认线材和显示器都支持后再选。窗口化全屏切换最快，独占全屏更适合需要最低延迟的场景。
 
@@ -18113,6 +18272,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 使用预哈希数据更新 rcon 密钥
+
+Update channel
+== 更新通道
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 更新通道：-1 跟随已安装的构建，0 正式版，1 预览版
 
 Update failed
 == 更新失败
@@ -18146,6 +18311,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 窗口处于非活动状态时每秒的更新次数；0 = 不限
+
+Updating in the background · turn it off in Settings
+== 正在后台更新 · 可在设置中关闭
 
 Updating preview…
 == 正在更新预览…
@@ -18410,9 +18578,6 @@ Validate
 
 Validation
 == 校验
-
-Validation and output
-== 校验与输出
 
 Validation passed
 == 校验通过
@@ -18741,6 +18906,9 @@ War List
 Warlist
 == 敌对列表
 
+Warm Desk
+== 暖光桌面
+
 Warmup
 == 热身
 
@@ -18753,6 +18921,9 @@ Warn about team balance
 Warning
 == 警告
 
+WASD
+== WASD
+
 Watches your friend list and reports friends coming online or joining your map, with optional automatic greeting.
 == 盯着你的好友列表，在好友上线或进入你所在地图时提醒你，还可以自动打招呼。
 
@@ -18761,6 +18932,9 @@ Watermark
 
 Watermark editor
 == 水印编辑器
+
+Wave
+== 波浪
 
 Weak hook
 == 弱钩
@@ -19125,9 +19299,6 @@ Writing item %d failed
 Written %d items
 == 已写入 %d 项
 
-X
-== X
-
 x = DDNet CPU% / total CPU%
 == x = DDNet CPU% / 总 CPU%
 
@@ -19136,9 +19307,6 @@ X alignment color
 
 X alignment hint with me
 == 与我 X 对齐提示
-
-Y
-== Y
 
 y = DDNet memory usage
 == y = DDNet 内存占用
@@ -19654,6 +19822,30 @@ Train
 [Bind keyboard key]
 Menu
 == 菜单键
+
+[Bind Studio legend]
+CFG
+== CFG 键名
+
+[Bind Studio legend]
+Minimal
+== 极简
+
+[Bind Studio legend]
+Show DDNet config key names for .cfg scripts
+== 显示 .cfg 脚本使用的 DDNet 配置键名
+
+[Bind Studio legend]
+Show key legends, shift symbols, and bound commands
+== 显示键帽主字符、Shift 副符号及已绑定的指令提示
+
+[Bind Studio legend]
+Show minimal primary legends only
+== 仅显示简洁的主字符刻印，隐藏绑定提示与次级符号
+
+[Bind Studio legend]
+Standard
+== 标准
 
 [card-wiki]
 Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.

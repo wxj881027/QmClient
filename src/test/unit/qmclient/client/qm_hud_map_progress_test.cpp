@@ -146,3 +146,65 @@ TEST(QmHudMapProgressState, MissingSpectatorCharacterClearsProgressBeforeSameTar
 	EXPECT_FLOAT_EQ(State.Displayed(), 0.0f);
 	EXPECT_FLOAT_EQ(State.Update(true, 0.2f, 0.0f, 17), 0.2f);
 }
+
+TEST(QmHudMapProgressLayout, StripUsesMapNameOrSuppliedFallback)
+{
+	using QmHudMapProgress::ResolveStripLabel;
+	EXPECT_STREQ(ResolveStripLabel("Kobra", "Map"), "Kobra");
+	EXPECT_STREQ(ResolveStripLabel("", "Map"), "Map");
+	EXPECT_STREQ(ResolveStripLabel(nullptr, "Map"), "Map");
+	EXPECT_STREQ(ResolveStripLabel(nullptr, nullptr), "");
+}
+
+TEST(QmHudMapProgressLayout, LongMapNamesShareExtraSpaceWithTheTrack)
+{
+	using namespace QmHudMapProgress;
+	for(float Scale : {0.7f, 1.0f, 1.5f})
+	{
+		const float Reserved = ClampedMinimumLabelWidth(500, Scale);
+		EXPECT_FLOAT_EQ(Reserved, 56 * Scale);
+		const float Value = 15 * Scale;
+		const float Minimum = MinimumWidth(Reserved, Value, Scale);
+		const float Label = EffectiveStripLabelWidth(Minimum, 500, Value, Scale);
+		EXPECT_FLOAT_EQ(Label, Reserved);
+		const auto Compact = StripLayout({0, 0, Minimum, 12}, Label, Value, Scale);
+		ASSERT_TRUE(Compact.m_Visible);
+		EXPECT_NEAR(Compact.m_Track.w, 16 * Scale, 0.0001f);
+		const float Wider = Minimum + 160 * Scale;
+		const float ExpandedLabel = EffectiveStripLabelWidth(Wider, 500, Value, Scale);
+		EXPECT_GT(ExpandedLabel, Label);
+		EXPECT_LT(ExpandedLabel, 500);
+		EXPECT_GT(StripLayout({0, 0, Wider, 12}, ExpandedLabel, Value, Scale).m_Track.w, Compact.m_Track.w);
+	}
+}
+
+TEST(QmHudMapProgressColor, StageBoundariesAndOutOfRangeProgress)
+{
+	using namespace ui_token::island_progress;
+	using QmHudMapProgress::ResolveProgressColor;
+	EXPECT_EQ(ResolveProgressColor(-1.0f), STAGE_START);
+	EXPECT_EQ(ResolveProgressColor(0.0f), STAGE_START);
+	EXPECT_EQ(ResolveProgressColor(0.35f), STAGE_EARLY);
+	EXPECT_EQ(ResolveProgressColor(0.65f), STAGE_MID);
+	EXPECT_EQ(ResolveProgressColor(0.85f), STAGE_LATE);
+	EXPECT_EQ(ResolveProgressColor(1.0f), STAGE_FINISH);
+	EXPECT_EQ(ResolveProgressColor(2.0f), STAGE_FINISH);
+}
+
+TEST(QmHudMapProgressColor, IntermediateColorsRemainBetweenAdjacentStages)
+{
+	using QmHudMapProgress::ResolveProgressColor;
+	constexpr float aEdges[] = {0.0f, 0.35f, 0.65f, 0.85f, 1.0f};
+	for(int i = 1; i < 5; ++i)
+	{
+		auto From = ResolveProgressColor(aEdges[i - 1]);
+		auto To = ResolveProgressColor(aEdges[i]);
+		auto Mid = ResolveProgressColor((aEdges[i - 1] + aEdges[i]) * 0.5f);
+		auto NearEdge = ResolveProgressColor(aEdges[i] - 0.0001f);
+		for(int Channel = 0; Channel < 3; ++Channel)
+		{
+			EXPECT_NEAR(Mid[Channel], (From[Channel] + To[Channel]) * 0.5f, 0.00001f);
+			EXPECT_NEAR(NearEdge[Channel], To[Channel], 0.00001f);
+		}
+	}
+}

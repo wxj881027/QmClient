@@ -111,6 +111,21 @@ constexpr int UiGaussianBlurTargetDimension(int ScreenDimension)
 	return ScreenDimension > 0 ? (ScreenDimension + 3) / 4 : 0;
 }
 
+// 噪点模式需要把最终模糊目标保持在原生像素（超 2560 时等比半分辨率），
+// 避免 1/4 缓冲放大后把磨砂颗粒糊成粗大色块；其余模式维持 1/4 尺寸。
+constexpr ivec2 UiBlurDestinationSize(int ScreenWidth, int ScreenHeight, IGraphics::EBlurMode Mode)
+{
+	if(ScreenWidth <= 0 || ScreenHeight <= 0)
+		return ivec2(0, 0);
+	if(Mode == IGraphics::EBlurMode::NOISE)
+	{
+		if(ScreenWidth > 2560 || ScreenHeight > 2560)
+			return ivec2((ScreenWidth + 1) / 2, (ScreenHeight + 1) / 2);
+		return ivec2(ScreenWidth, ScreenHeight);
+	}
+	return ivec2(UiGaussianBlurTargetDimension(ScreenWidth), UiGaussianBlurTargetDimension(ScreenHeight));
+}
+
 enum class EEditState
 {
 	NONE,
@@ -479,6 +494,9 @@ public:
 struct SLabelProperties
 {
 	float m_MaxWidth = -1;
+	// 行间额外留白（像素）。0 表示沿用渲染器默认行距（等于字号），
+	// 多行正文需要呼吸感时由调用方按字号比例给出。
+	float m_LineSpacing = 0.0f;
 	bool m_DisallowNewline = false;
 	bool m_StopAtEnd = false;
 	bool m_EllipsisAtEnd = false;
@@ -903,9 +921,14 @@ private:
 	uint64_t m_BackgroundBlurFrame = 0;
 	int m_GaussianBlurWidth = 0;
 	int m_GaussianBlurHeight = 0;
+	int m_GaussianBlurTargetWidth = 0;
+	int m_GaussianBlurTargetHeight = 0;
 	int m_GaussianBlurMode = -1;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
+	// 本帧模糊源取自哪个离屏目标（3D 工作区走视口目标，其余走背景层）。
+	// 同一帧换了来源必须重算，否则岛上玻璃会拿到视口以外的旧模糊。
+	IGraphics::CRenderTargetHandle m_GaussianBlurSourceTarget;
 	// 同帧失败闩：捕获/模糊在某一帧失败后，同帧后续矩形直接跳过重试，
 	// 避免对同一帧反复 FlushQuadBatch + 背板捕获 + 模糊提交（失败风暴）。
 	uint64_t m_GaussianBlurFailedFrame = 0;
@@ -1200,6 +1223,10 @@ public:
 
 	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。准备按 PerfFrame 缓存，
 	// 目标内容在两次准备之间保持不变；句柄随窗口尺寸/开关销毁重建，消费方须每帧重新取用。
+	// 从任意离屏目标准备本帧模糊源（例如 3D 工作区的视口目标：视口铺满整屏、
+	// 不经过背景层，岛上玻璃面板要模糊的是它而不是空背景层）。
+	// 必须在该目标本帧内容已写入之后、任何玻璃面板绘制之前调用。
+	bool PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget);
 	bool PrepareGaussianBlur();
 	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const { return m_GaussianBlurTarget; }
@@ -1486,7 +1513,8 @@ public:
 			m_DrawBackground(true),
 			m_pHitRect(nullptr),
 			m_ReleaseFocusOnEnter(true),
-			m_ProcessInput(true)
+			m_ProcessInput(true),
+			m_pColorSplits(nullptr)
 		{
 		}
 
@@ -1496,6 +1524,9 @@ public:
 		bool m_ReleaseFocusOnEnter;
 		// 输入权限与文字排版分离，禁用编辑仍使用相同内边距和滚动偏移。
 		bool m_ProcessInput;
+		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
+		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
+		const std::vector<STextColorSplit> *m_pColorSplits;
 	};
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;

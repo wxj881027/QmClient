@@ -84,6 +84,36 @@ def repair_msvc_rules(build_dir: Path) -> bool:
     return repair.repair_build_dir(build_dir)
 
 
+def _include_note_prefixes(encoding: str = "mbcs") -> tuple[bytes, ...]:
+    prefixes = (
+        "注意: 包含文件:".encode("utf-8"),
+        "Note: including file:".encode("ascii"),
+    )
+    try:
+        prefixes += ("注意: 包含文件:".encode(encoding),)
+    except (LookupError, UnicodeEncodeError):
+        pass
+    return prefixes
+
+
+def _stream_command(command: list[str], *, log_file=None) -> int:
+    prefixes = _include_note_prefixes()
+    stdout = sys.stdout.buffer
+    with subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    ) as process:
+        assert process.stdout is not None
+        for line in process.stdout:
+            if log_file is not None:
+                log_file.write(line)
+            if not line.lstrip().startswith(prefixes):
+                stdout.write(line)
+                stdout.flush()
+        return process.wait()
+
+
 def run(cmake: str, argv: list[str]) -> int:
     directory = command_build_dir(argv)
     transaction = build_directory_lock(directory) if directory is not None else nullcontext()
@@ -91,30 +121,35 @@ def run(cmake: str, argv: list[str]) -> int:
     build = mode == "--build"
     configure = bool(mode and mode not in ("-E", "-P", "--install", "--open", "--workflow", "--version", "--build") and not mode.startswith("--help"))
     command = [cmake, *(["-Wno-dev"] if configure else []), *argv]
+    in_ci = os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+
     with transaction:
-        if build:
+        if build and directory is not None:
             repair_msvc_rules(directory)
+
+        if in_ci:
+            code = _stream_command(command)
+            if code == 0 and directory is not None and (build or configure):
+                changed = repair_msvc_rules(directory)
+                if build and changed:
+                    code = _stream_command(command)
+                    if code == 0 and repair_msvc_rules(directory):
+                        raise RuntimeError("Ninja MSVC dependency prefix did not remain stable after rebuild")
+            return code
+
         log_dir = REPO_ROOT / "tmp"
         log_dir.mkdir(parents=True, exist_ok=True)
         output = tempfile.NamedTemporaryFile(prefix="cmake-windows-", suffix=".log", dir=log_dir, delete=False)
         log = Path(output.name)
-        try:
-            with output:
-                result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=False)
-                code = result.returncode
-                if code == 0 and directory is not None and (build or configure):
-                    changed = repair_msvc_rules(directory)
-                    if build and changed:
-                        # CMake 重生成规则后补一轮，让丢失的依赖在锁内恢复。
-                        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=False)
-                        code = result.returncode
-                        if code == 0 and repair_msvc_rules(directory):
-                            raise RuntimeError(f"Ninja MSVC dependency prefix did not remain stable after rebuild; log: {log}")
-        finally:
-            # 修复异常时也显示已完成构建的输出，不丢失原始编译诊断。
-            filtered = subprocess.run([sys.executable, str(REPO_ROOT / "qmclient_scripts" / "cmake-windows-filter.py"), str(log)], check=False)
-            if filtered.returncode != 0:
-                sys.stdout.buffer.write(log.read_bytes())
+        with output:
+            code = _stream_command(command, log_file=output)
+            if code == 0 and directory is not None and (build or configure):
+                changed = repair_msvc_rules(directory)
+                if build and changed:
+                    # CMake 重生成规则后补一轮，让丢失的依赖在锁内恢复。
+                    code = _stream_command(command, log_file=output)
+                    if code == 0 and repair_msvc_rules(directory):
+                        raise RuntimeError(f"Ninja MSVC dependency prefix did not remain stable after rebuild; log: {log}")
 
         return code
 

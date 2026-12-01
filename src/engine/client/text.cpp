@@ -1275,6 +1275,21 @@ public:
 		return m_DefaultFace;
 	}
 
+	FT_Face QmCjkFace() const
+	{
+		return m_QmCjkFace;
+	}
+
+	FT_Face VariantFace() const
+	{
+		return m_VariantFace;
+	}
+
+	const std::vector<FT_Face> &FallbackFaces() const
+	{
+		return m_vFallbackFaces;
+	}
+
 	// 供绕过 EnsureFacePixelSize 直接调用 FT_Set_Pixel_Sizes 的调用方使用。
 	void InvalidateFacePixelSizeCache()
 	{
@@ -4768,6 +4783,62 @@ public:
 	bool CustomFontHasVariableWeight(const char *pFace) const override
 	{
 		return m_pGlyphMap->CustomFontHasVariableWeight(pFace);
+	}
+
+	bool QmCopyActiveFontBytes(
+		std::vector<uint8_t> &OutMainBytes, int &OutMainFaceIndex,
+		std::vector<uint8_t> &OutCjkBytes, int &OutCjkFaceIndex) const override
+	{
+		OutMainBytes.clear();
+		OutMainFaceIndex = 0;
+		OutCjkBytes.clear();
+		OutCjkFaceIndex = 0;
+		if(m_pGlyphMap == nullptr)
+			return false;
+
+		const auto CopyFaceBytes = [this](FT_Face Face, std::vector<uint8_t> &OutBytes, int &OutFaceIndex) -> bool {
+			if(Face == nullptr)
+				return false;
+			const auto It = m_QmFontFaceData.find(Face);
+			if(It == m_QmFontFaceData.end() || It->second.first == nullptr || It->second.second <= 0)
+				return false;
+			const auto *pBegin = reinterpret_cast<const uint8_t *>(It->second.first);
+			OutBytes.assign(pBegin, pBegin + static_cast<size_t>(It->second.second));
+			OutFaceIndex = static_cast<int>(std::max<FT_Long>(0, Face->face_index));
+			return true;
+		};
+
+		const auto HasHanGlyph = [](FT_Face Face) -> bool {
+			return Face != nullptr && Face->charmap != nullptr &&
+			       (FT_Get_Char_Index(Face, 0x4E2D) != 0 || FT_Get_Char_Index(Face, 0x6587) != 0);
+		};
+
+		FT_Face MainFace = m_pGlyphMap->DefaultFace();
+		CopyFaceBytes(MainFace, OutMainBytes, OutMainFaceIndex);
+
+		FT_Face CjkFace = m_pGlyphMap->QmCjkFace();
+		if(CjkFace == nullptr)
+		{
+			if(HasHanGlyph(MainFace))
+				CjkFace = MainFace;
+			else if(HasHanGlyph(m_pGlyphMap->VariantFace()))
+				CjkFace = m_pGlyphMap->VariantFace();
+			else
+			{
+				for(FT_Face Fallback : m_pGlyphMap->FallbackFaces())
+				{
+					if(HasHanGlyph(Fallback))
+					{
+						CjkFace = Fallback;
+						break;
+					}
+				}
+			}
+		}
+		if(CjkFace != nullptr)
+			CopyFaceBytes(CjkFace, OutCjkBytes, OutCjkFaceIndex);
+
+		return !OutMainBytes.empty() || !OutCjkBytes.empty();
 	}
 
 	bool LoadBundledIconFonts()

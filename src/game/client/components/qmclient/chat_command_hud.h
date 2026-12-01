@@ -23,7 +23,6 @@ public:
 	{
 		NONE,
 		SERVER,
-		EMOJI,
 	};
 
 	struct SCandidate
@@ -54,11 +53,8 @@ private:
 	std::string m_Input;
 	size_t m_Cursor = 0;
 	size_t m_TokenEnd = 0;
-	size_t m_TokenStart = 0;
-	size_t m_EmojiColonLength = 0;
 	uint64_t m_CommandRevision = 0;
 	bool m_CommandsEnabled = false;
-	bool m_EmojisEnabled = false;
 	bool m_Valid = false;
 	ESource m_Source = ESource::NONE;
 	SLayout m_Layout;
@@ -90,18 +86,9 @@ private:
 		if(!MatchesInput(pInput, Cursor) || Index < 0 || Index >= Count())
 			return false;
 		const SCandidate &Candidate = m_vCandidates[Index];
-		Completion.assign(m_Input, 0, m_TokenStart);
-		if(m_Source == ESource::EMOJI)
-		{
-			Completion.append(m_Input, m_TokenStart, m_EmojiColonLength);
-			Completion += Candidate.m_Name.substr(1);
-		}
-		else
-		{
-			Completion += Candidate.m_Name;
-			if(m_TokenEnd == m_Input.size() && Candidate.m_HasParams)
-				Completion += ' ';
-		}
+		Completion = Candidate.m_Name;
+		if(m_TokenEnd == m_Input.size() && Candidate.m_HasParams)
+			Completion += ' ';
 		NewCursor = Completion.size();
 		Completion.append(m_Input, m_TokenEnd, std::string::npos);
 		// 补全只编辑一次；再次 Enter 交还聊天发送路径。
@@ -119,9 +106,9 @@ public:
 		m_Selected = -1;
 	}
 
-	bool BeginUpdate(const char *pInput, size_t Cursor, bool CommandsEnabled, uint64_t CommandRevision, bool EmojisEnabled = false)
+	bool BeginUpdate(const char *pInput, size_t Cursor, bool CommandsEnabled, uint64_t CommandRevision)
 	{
-		if(MatchesInput(pInput, Cursor) && m_CommandsEnabled == CommandsEnabled && m_EmojisEnabled == EmojisEnabled && m_CommandRevision == CommandRevision)
+		if(MatchesInput(pInput, Cursor) && m_CommandsEnabled == CommandsEnabled && m_CommandRevision == CommandRevision)
 			return false;
 
 		Hide();
@@ -129,38 +116,18 @@ public:
 		m_Input = pInput != nullptr ? pInput : "";
 		m_Cursor = Cursor;
 		m_CommandsEnabled = CommandsEnabled;
-		m_EmojisEnabled = EmojisEnabled;
 		m_CommandRevision = CommandRevision;
 		m_Offset = 0;
 		m_vCandidates.clear();
 		m_TokenEnd = 0;
-		m_TokenStart = 0;
-		m_EmojiColonLength = 0;
 		if(Cursor > m_Input.size())
 			return true;
 		while(m_TokenEnd < m_Input.size() && !str_isspace(m_Input[m_TokenEnd]))
 			++m_TokenEnd;
 
-		// 命令候选仅处理首个 token，参数区仍允许既有玩家名补全。
+		// 命令候选仅处理首个 token，参数区仍允许既有玩家名与表情补全。
 		if(CommandsEnabled && Cursor > 0 && Cursor <= m_TokenEnd && m_Input[0] == '/')
-		{
 			m_Source = ESource::SERVER;
-			return true;
-		}
-		if(!EmojisEnabled)
-			return true;
-		m_TokenStart = Cursor;
-		while(m_TokenStart > 0 && !str_isspace(m_Input[m_TokenStart - 1]))
-			--m_TokenStart;
-		m_TokenEnd = Cursor;
-		while(m_TokenEnd < m_Input.size() && !str_isspace(m_Input[m_TokenEnd]))
-			++m_TokenEnd;
-		if(m_TokenEnd > m_TokenStart && m_Input[m_TokenStart] == ':')
-			m_EmojiColonLength = 1;
-		else if(m_TokenEnd - m_TokenStart >= 3 && m_Input.compare(m_TokenStart, 3, "：") == 0)
-			m_EmojiColonLength = 3;
-		if(m_EmojiColonLength > 0 && Cursor >= m_TokenStart + m_EmojiColonLength)
-			m_Source = ESource::EMOJI;
 		return true;
 	}
 
@@ -181,16 +148,6 @@ public:
 		m_vCandidates.push_back(std::move(Candidate));
 	}
 
-	void AddEmoji(const char *pCode)
-	{
-		if(m_Source != ESource::EMOJI || pCode == nullptr || pCode[0] != ':')
-			return;
-		const size_t PrefixStart = m_TokenStart + m_EmojiColonLength;
-		const std::string Prefix = m_Input.substr(PrefixStart, m_Cursor - PrefixStart);
-		if(str_startswith_nocase(pCode + 1, Prefix.c_str()))
-			m_vCandidates.push_back({pCode, "", "", pCode, false});
-	}
-
 	void EndUpdate()
 	{
 		if(m_Source != ESource::SERVER)
@@ -206,8 +163,8 @@ public:
 		if(!m_Valid || m_vCandidates.empty() || Width < 60.0f || ScreenRight <= ScreenLeft)
 			return;
 		const float NameFontSize = FontSize * UI_SCALE;
-		const float DetailFontSize = m_Source == ESource::SERVER ? NameFontSize * 0.72f : 0.0f;
-		const float RowHeight = ROW_PADDING_Y * 2.0f + NameFontSize + (DetailFontSize > 0.0f ? DetailFontSize + ROW_LINE_GAP + 2.0f * UI_SCALE : 2.0f * UI_SCALE);
+		const float DetailFontSize = NameFontSize * 0.72f;
+		const float RowHeight = ROW_PADDING_Y * 2.0f + NameFontSize + DetailFontSize + ROW_LINE_GAP + 2.0f * UI_SCALE;
 		const float HeaderFontSize = NameFontSize * 1.15f;
 		const float HeaderHeight = HeaderFontSize + 10.0f * UI_SCALE;
 		const int AvailableRows = std::max(0, (int)std::floor((AvailableHeight - HeaderHeight) / RowHeight));

@@ -1109,7 +1109,7 @@ fn parse_setup_manifest(bytes: &[u8]) -> Result<Manifest, String> {
         .map_err(|error| format!("invalid setup manifest: {error}"))?;
     validate_version(&manifest.version)?;
     if manifest.schema != 1
-        || manifest.package.name != "QmClient-Setup.exe"
+        || (manifest.package.name != "QmClient-Setup.exe" && manifest.package.name != "QmClient-Setup-arm64.exe")
         || manifest.package.size == 0
         || manifest.package.size > MAX_PACKAGE_SIZE
         || !manifest.files.is_empty()
@@ -1364,6 +1364,19 @@ mod tests {
         changed[0] ^= 1;
         assert!(verify_setup_manifest(&changed, &sig, key.verifying_key().as_bytes()).is_err());
         assert!(parse_manifest(&bytes).is_err());
+    }
+
+    #[test]
+    fn arm64_setup_metadata_is_accepted() {
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "schema": 1, "version": "3.4", "package": {
+                "name": "QmClient-Setup-arm64.exe", "size": 12, "sha256": "ab".repeat(32)
+            }, "files": []
+        }))
+        .unwrap();
+        let manifest = parse_setup_manifest(&bytes).unwrap();
+        assert_eq!(manifest.package.name, "QmClient-Setup-arm64.exe");
+        assert_eq!(manifest.package.size, 12);
     }
 
     #[test]

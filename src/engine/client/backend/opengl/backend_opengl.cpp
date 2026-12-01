@@ -367,6 +367,8 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 	m_pBackendCapabilities = pCommand->m_pCapabilities;
 	m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
 	m_pBackendCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
+	m_pBackendCapabilities->m_Render3D.store(false, std::memory_order_release);
+	m_pBackendCapabilities->m_RenderTargetDepth = false;
 	m_IsOpenGLES = pCommand->m_RequestedBackend == BACKEND_TYPE_OPENGL_ES;
 
 	const char *pVendorString = (const char *)glGetString(GL_VENDOR);
@@ -626,6 +628,7 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 	}
 #endif
 	pCommand->m_pCapabilities->m_RenderTargetMSAA = pCommand->m_pCapabilities->m_RenderTargets && IsNewApi();
+	pCommand->m_pCapabilities->m_RenderTargetDepth = pCommand->m_pCapabilities->m_RenderTargets && IsNewApi();
 	// 离屏多采样的上限来自设备（GL_MAX_SAMPLES），与窗口 FSAA 配置无关：
 	// 视频导出要在窗口不开 AA 的机器上按 qm_video_fsaa 请求离屏 MSAA。
 	if(pCommand->m_pCapabilities->m_RenderTargetMSAA)
@@ -1208,6 +1211,21 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		break;
 	case CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
 		Cmd_RenderProceduralEntityBatch(static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_CREATE_MESH_3D:
+		Cmd_CreateMesh3D(static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_DELETE_MESH_3D:
+		Cmd_DeleteMesh3D(static_cast<const CCommandBuffer::SCommand_DeleteMesh3D *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_BEGIN_3D:
+		Cmd_Begin3D(static_cast<const CCommandBuffer::SCommand_Begin3D *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_DRAW_MESH_3D:
+		Cmd_DrawMesh3D(static_cast<const CCommandBuffer::SCommand_DrawMesh3D *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_END_3D:
+		Cmd_End3D(static_cast<const CCommandBuffer::SCommand_End3D *>(pBaseCommand));
 		break;
 	case CCommandBuffer::CMD_RENDER_TEX3D:
 		Cmd_RenderTex3D(static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBaseCommand));

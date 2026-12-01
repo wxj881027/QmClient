@@ -296,8 +296,8 @@ TEST_F(CTranslateBackendTest, SelectedProviderKeyNeverUsesAnotherProvider)
 	str_copy(g_Config.m_QmTranslateLlmKeyDeepseek, "d-key");
 	str_copy(g_Config.m_QmTranslateLlmKeyOpenai, "o-key");
 	str_copy(g_Config.m_QmTranslateLlmKeyCustom, "c-key");
-	const char *apExpected[] = {"z-key", "d-key", "o-key", "c-key"};
-	for(int i = 0; i < 4; ++i)
+	const char *apExpected[] = {"z-key", "d-key", "o-key", "c-key", ""};
+	for(int i = 0; i < static_cast<int>(std::size(apExpected)); ++i)
 	{
 		g_Config.m_QmTranslateLlmProvider = i;
 		EXPECT_STREQ(GetSelectedTranslateLlmKey(), apExpected[i]);
@@ -306,12 +306,15 @@ TEST_F(CTranslateBackendTest, SelectedProviderKeyNeverUsesAnotherProvider)
 
 TEST_F(CTranslateBackendTest, ConcurrencyUsesProductionDefaultsAndUserOverride)
 {
-	const int aExpected[] = {1, 3, 2, 4};
+	const int aExpected[] = {1, 3, 2, 4, 2};
 	g_Config.m_QmTranslateLlmConcurrencyDefault = 4;
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < static_cast<int>(std::size(aExpected)); ++i)
 	{
 		g_Config.m_QmTranslateLlmProvider = i;
 		EXPECT_EQ(GetTranslateConcurrency(), aExpected[i]);
+		g_Config.m_QmTranslateLlmConcurrency = 7;
+		EXPECT_EQ(GetTranslateConcurrency(), 7);
+		g_Config.m_QmTranslateLlmConcurrency = 0;
 	}
 	const char *apBackends[] = {"mymemory", "ftapi", "libretranslate", "tencentcloud", "deepl", "unknown"};
 	const int aBackendExpected[] = {1, 1, 2, 5, 2, 3};

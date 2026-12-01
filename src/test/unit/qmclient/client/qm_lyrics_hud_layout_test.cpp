@@ -182,3 +182,65 @@ TEST(QmLyricsScroll, MissingTimingAndShortRowsDoNotScroll)
 	EXPECT_FLOAT_EQ(QmLyricsScrollOffset(80.0f, 100.0f, 0.8f), 0.0f);
 	EXPECT_FLOAT_EQ(QmLyricsScrollOffset(300.0f, 0.0f, 0.8f), 0.0f);
 }
+
+TEST(QmLyricsIslandVisibility, PauseAtTenSecondsClosesAndPlaybackReopensFromTheCurrentPose)
+{
+	SQmLyricsIslandVisibility State;
+	constexpr float Dt = 1.0f / 16.0f;
+	State.Update(true, true, false, Dt, 2);
+	EXPECT_GT(State.m_Presence, 0);
+	EXPECT_LT(State.m_Presence, 1);
+	for(int i = 0; i < 159; ++i)
+		State.Update(true, false, false, Dt, 2);
+	EXPECT_TRUE(State.m_TargetVisible);
+	EXPECT_FLOAT_EQ(State.m_Presence, 1);
+	State.Update(true, false, false, Dt, 2);
+	EXPECT_FALSE(State.m_TargetVisible);
+	EXPECT_GT(State.m_Presence, 0);
+	EXPECT_LT(State.m_Presence, 1);
+	const float Before = State.m_Position, Velocity = State.m_Velocity;
+	State.Update(true, true, false, 0, 2);
+	EXPECT_TRUE(State.m_TargetVisible);
+	EXPECT_EQ(State.m_PausedSeconds, 0.0);
+	EXPECT_FLOAT_EQ(State.m_Position, Before);
+	EXPECT_FLOAT_EQ(State.m_Velocity, Velocity);
+	for(int i = 0; i < 24; ++i)
+		State.Update(true, true, false, Dt, 2);
+	EXPECT_FLOAT_EQ(State.m_Presence, 1);
+}
+
+TEST(QmLyricsIslandVisibility, MissingLyricsKeepOwnedRowsUntilExitFinishes)
+{
+	SQmLyricsIslandVisibility State;
+	char aLine[] = "first";
+	const char *apRows[] = {aLine, "translation"};
+	State.CacheRows(apRows, 2, 0.42f);
+	State.Update(true, true, false, 0, 0);
+	aLine[0] = 'x';
+	State.CacheRows(apRows, 0, -1);
+	State.Update(false, false, false, 0.04f, 2);
+	EXPECT_FALSE(State.m_TargetVisible);
+	EXPECT_GT(State.m_Presence, 0);
+	ASSERT_EQ(State.m_CachedRowCount, 2);
+	EXPECT_STREQ(State.m_aaCachedRows[0], "first");
+	EXPECT_STREQ(State.m_aaCachedRows[1], "translation");
+	EXPECT_FLOAT_EQ(State.m_CachedProgress, 0.42f);
+	for(int i = 0; i < 20; ++i)
+		State.Update(false, false, false, 0.05f, 2);
+	EXPECT_EQ(State.m_CachedRowCount, 0);
+	EXPECT_FLOAT_EQ(State.m_Presence, 0);
+}
+
+TEST(QmLyricsIslandVisibility, EditorAndMotionOffApplyTheCurrentTargetImmediately)
+{
+	SQmLyricsIslandVisibility State;
+	for(int i = 0; i < 161; ++i)
+		State.Update(true, false, false, 0.0625f, 0);
+	EXPECT_FLOAT_EQ(State.m_Presence, 0);
+	State.Update(false, false, true, 0.0625f, 0);
+	EXPECT_FLOAT_EQ(State.m_Presence, 1);
+	EXPECT_EQ(State.m_PausedSeconds, 0.0);
+	State.Update(false, false, false, 0, 0);
+	EXPECT_FLOAT_EQ(State.m_Presence, 0);
+	EXPECT_FLOAT_EQ(State.m_Velocity, 0);
+}

@@ -510,6 +510,7 @@ class CTClient : public CComponent
 	void UpdateLocalSaveRestore();
 	void CompleteLocalSaveLoad(bool Success);
 	static void ConSaveList(IConsole::IResult *pResult, void *pUserData);
+	static void ConBindEditor(IConsole::IResult *pResult, void *pUserData);
 
 	// 复读功能
 	char m_aLastChatMessage[2048] = ""; // 最新一条公屏或队伍聊天消息
@@ -594,6 +595,8 @@ public:
 	bool PrepareForShutdown(bool Force);
 	const char *UpdateShutdownMessage() const;
 	bool IsPreparingUpdateForShutdown() const { return m_UpdateShutdownRequested; }
+	// 用户明确点了「退出并安装」：一次性的意图，优先于 qm_update_install_on_exit 开关。
+	void RequestQmClientUpdateInstallOnExit() { m_UpdateInstallOnExitRequested = true; }
 
 	std::shared_ptr<IHttpRequest> m_pQmClientUpdateInfoTask = nullptr;
 	qm_update::CDownloadTasks m_UpdateDownloadTasks;
@@ -604,6 +607,8 @@ public:
 	std::shared_ptr<IHttpRequest> CreateUpdateInfoRequest(const std::string &Url, bool Direct = false);
 	void FetchQmClientUpdateInfo();
 	void FinishQmClientUpdateInfo();
+	// 更新通道：配置未指定时跟随安装包（预览包进预览通道，正式包进正式通道）。
+	bool UsePreviewUpdateChannel() const;
 	void ResetQmClientUpdateInfoTask() noexcept;
 	void RequestQmClientUpdateCheck(bool UpdateAfterCheck = false);
 	void RequestQmClientUpdateCheckAndUpdate();
@@ -651,6 +656,7 @@ public:
 	bool m_UpdateSwitchForSpeed = false;
 	bool m_UpdatePopupRequested = false;
 	bool m_UpdateShutdownRequested = false;
+	bool m_UpdateInstallOnExitRequested = false;
 	bool m_UpdateInstallerStarted = false;
 	bool m_UpdateReady = false;
 	bool m_UpdateUseSetup = false;

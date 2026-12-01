@@ -101,6 +101,26 @@ TEST(PredictedEventInputs, SecureHammerUsesActualMatchingWithoutConsumingAncient
 	EXPECT_TRUE(Events[1].m_Handled);
 }
 
+TEST(PredictedEventInputs, ExplosionConfirmationKeepsShooterWhenProjectileIdIsATick)
+{
+	CEvent Predicted(NETEVENTTYPE_EXPLOSION, vec2(10, 20), 700, 100);
+	Predicted.m_VisualOwner = 5;
+	std::vector<CEvent> Events{Predicted};
+
+	CNetEvent_Explosion Input{};
+	Input.m_X = 10;
+	Input.m_Y = 20;
+	const auto Confirmation = SecureEvent(NETEVENTTYPE_EXPLOSION, Input);
+	ASSERT_TRUE(Confirmation.has_value());
+	int Owner = -1;
+	bool Unplayed = false;
+	ASSERT_TRUE(QmCheckPredictedEventHandled(Events, *Confirmation, &Unplayed, &Owner));
+	EXPECT_TRUE(Unplayed);
+	EXPECT_EQ(Owner, 5);
+	ASSERT_TRUE(QmCheckPredictedEventHandled(Events, *Confirmation, &Unplayed, &Owner));
+	EXPECT_FALSE(Unplayed);
+}
+
 TEST(PredictedEventInputs, SecureCelebrationEventsRetainTheSamePositionBoundary)
 {
 	CNetEvent_Birthday Birthday{};

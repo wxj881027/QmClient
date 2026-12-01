@@ -403,16 +403,19 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 	Flow.Space(s_TranslateCredentialReveal.SlotPadding());
 
+	const int LlmProvider = g_Config.m_QmTranslateLlmProvider;
+	const bool IsShengyanLlmProvider = LlmProvider == 4;
 	static CSettingsConditionalRows s_LlmBackendRows;
 	if(s_LlmBackendRows.Update(IsLlmBackend, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
 	{
 		const CSettingsContentRevealScope LlmBackendRevealScope(Ui(), Flow, s_LlmBackendRows.Fade(g_Config.m_QmUiMotionLevel));
 		// LLM Provider 选择
-		const std::array<const char *, 4> LlmProviderDropDownNames = {
+		const std::array<const char *, 5> LlmProviderDropDownNames = {
 			Localize("Zhipu AI"),
 			Localize("DeepSeek"),
 			Localize("OpenAI"),
-			Localize("Custom")};
+			Localize("Custom"),
+			"Shengyan"};
 		static CUi::SDropDownState s_LlmProviderDropDownState;
 		static CScrollRegion s_LlmProviderDropDownScrollRegion;
 		s_LlmProviderDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_LlmProviderDropDownScrollRegion;
@@ -428,10 +431,12 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			{
 				g_Config.m_QmTranslateLlmProvider = NewProvider;
 			}
+			if(IsShengyanLlmProvider && !Flow.Declaring())
+				GameClient()->m_Tooltips.DoToolTipForRect(&s_LlmProviderDropDownState, &Row, Localize("Built-in Shengyan LLM via QmClient service, no API key required."));
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-		if(g_Config.m_QmTranslateLlmProvider == 3)
+		if(LlmProvider == 3)
 		{
 			const std::array<const char *, 2> AuthNames = {Localize("Bearer API key"), Localize("Local service without authentication")};
 			static CUi::SDropDownState s_LlmCustomAuth;
@@ -468,7 +473,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		static CLineInput s_LlmApiKeyCustom(g_Config.m_QmTranslateLlmKeyCustom, sizeof(g_Config.m_QmTranslateLlmKeyCustom));
 
 		// 根据 Provider 显示对应的 API Key 输入框
-		if(Flow.Control("translate-row-23", LineHeight, Row))
+		if(!IsShengyanLlmProvider && Flow.Control("translate-row-23", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 
@@ -478,7 +483,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			// 各分支都会赋值，默认分支覆盖其余取值，无需初始值。
 			const char *pKeyLabel;
 			const char *pKeyPlaceholder;
-			switch(g_Config.m_QmTranslateLlmProvider)
+			switch(LlmProvider)
 			{
 			case 0: // Zhipu AI
 				pKeyLabel = Localize("Zhipu API key");
@@ -513,7 +518,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 
 		// 各 Provider 的模型配置
-		if(Flow.Control("translate-row-24", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!IsShengyanLlmProvider && Flow.Control("translate-row-24", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-llm-model", &LabelCol, Localize("Model"), BodySize);
@@ -529,7 +534,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			const char *pModelEmptyText = "model-name";
 			// 非空表示该 Provider 提供预设模型列表（下拉 + 自定义输入组合）
 			std::vector<const char *> vModelPresets;
-			switch(g_Config.m_QmTranslateLlmProvider)
+			switch(LlmProvider)
 			{
 			case 0: // Zhipu AI
 				pModelEmptyText = "glm-4.7-flash";
@@ -604,7 +609,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderTextInput(pActiveModelInput, ModelEditRect, ModelInputOptions);
 			}
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
+		if(!IsShengyanLlmProvider)
+			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
 
 	// 出站目标语言（常驻）
@@ -668,7 +674,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 
 	// LLM 端点（高级；Custom Provider 必填，始终显示）
 	static CSettingsConditionalRows s_LlmEndpointRows;
-	if(s_LlmEndpointRows.Update(IsLlmBackend && (g_Config.m_QmTranslateShowAdvanced || g_Config.m_QmTranslateLlmProvider == 3), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(s_LlmEndpointRows.Update(IsLlmBackend && !IsShengyanLlmProvider && (g_Config.m_QmTranslateShowAdvanced || LlmProvider == 3), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
 	{
 		const CSettingsContentRevealScope LlmEndpointRevealScope(Ui(), Flow, s_LlmEndpointRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("translate-row-29", LineHeight, Row))
@@ -682,7 +688,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			static CLineInput s_LlmEndpointCustom(g_Config.m_QmTranslateLlmEndpointCustom, sizeof(g_Config.m_QmTranslateLlmEndpointCustom));
 
 			CLineInput *pActiveEndpointInput = nullptr;
-			switch(g_Config.m_QmTranslateLlmProvider)
+			switch(LlmProvider)
 			{
 			case 0: // Zhipu AI
 				s_LlmEndpointZhipu.SetEmptyText("https://open.bigmodel.cn/api/paas/v4/chat/completions");
@@ -695,6 +701,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			case 2: // OpenAI
 				s_LlmEndpointOpenai.SetEmptyText("https://api.openai.com/v1/chat/completions");
 				pActiveEndpointInput = &s_LlmEndpointOpenai;
+				break;
+			case 4: // Shengyan
 				break;
 			case 3: // Custom
 			default:
@@ -719,7 +727,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			RenderLabel("qmclient-translate-llm-concurrency", &LabelCol, Localize("Concurrency (0 = auto)"), BodySize);
 			static int s_LlmConcurrencySelectorId;
 			RenderSliderWithNumberInput(&s_LlmConcurrencySelectorId, ControlCol, &g_Config.m_QmTranslateLlmConcurrency, 0, 20);
-			if(g_Config.m_QmTranslateLlmProvider == 0)
+			if(LlmProvider == 0)
 				GameClient()->m_Tooltips.DoToolTipForRect(&s_LlmConcurrencySelectorId, &Row, Localize("Zhipu free models allow only 1 concurrent request"));
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
@@ -745,40 +753,43 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			}
 		}
 
-		// 思考模式开关
-		if(Flow.Control("translate-row-32", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!IsShengyanLlmProvider)
 		{
-			RenderCheckbox(&g_Config.m_QmTranslateLlmEnableThinking, "Enable thinking mode (slower)", Localize("Enable thinking mode (slower)"), &g_Config.m_QmTranslateLlmEnableThinking, &Row, LineHeight);
-		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
-
-		// 思考模式提示
-		if(g_Config.m_QmTranslateLlmEnableThinking && !Flow.Declaring())
-		{
-			const char *pHint = nullptr;
-			if(g_Config.m_QmTranslateLlmProvider == 2) // OpenAI
+			// 思考模式开关
+			if(Flow.Control("translate-row-32", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			{
-				pHint = Localize("Thinking mode requires a reasoning model");
+				RenderCheckbox(&g_Config.m_QmTranslateLlmEnableThinking, "Enable thinking mode (slower)", Localize("Enable thinking mode (slower)"), &g_Config.m_QmTranslateLlmEnableThinking, &Row, LineHeight);
 			}
-			else if(g_Config.m_QmTranslateLlmProvider == 3) // Custom
+			Flow.Space(ui_token::settings::RowGap(LineSpacing));
+
+			// 思考模式提示
+			if(g_Config.m_QmTranslateLlmEnableThinking && !Flow.Declaring())
 			{
-				pHint = Localize("Make sure the backend supports OpenAI-compatible thinking parameters");
+				const char *pHint = nullptr;
+				if(LlmProvider == 2) // OpenAI
+				{
+					pHint = Localize("Thinking mode requires a reasoning model");
+				}
+				else if(LlmProvider == 3) // Custom
+				{
+					pHint = Localize("Make sure the backend supports OpenAI-compatible thinking parameters");
+				}
+
+				if(pHint)
+				{
+					GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmTranslateLlmEnableThinking, &Row, pHint);
+				}
 			}
 
-			if(pHint)
+			// 自定义提示词配置
+			if(Flow.Control("translate-row-33", LineHeight, Row))
 			{
-				GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmTranslateLlmEnableThinking, &Row, pHint);
+				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+				RenderLabel("qmclient-translate-custom-prompt-template", &LabelCol, Localize("Custom prompt template"), BodySize);
+				static CLineInput s_CustomPrompt(g_Config.m_QmTranslateSystemPrompt, sizeof(g_Config.m_QmTranslateSystemPrompt));
+				s_CustomPrompt.SetEmptyText(Localize("Leave empty to use default prompt"));
+				RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize);
 			}
-		}
-
-		// 自定义提示词配置
-		if(Flow.Control("translate-row-33", LineHeight, Row))
-		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-			RenderLabel("qmclient-translate-custom-prompt-template", &LabelCol, Localize("Custom prompt template"), BodySize);
-			static CLineInput s_CustomPrompt(g_Config.m_QmTranslateSystemPrompt, sizeof(g_Config.m_QmTranslateSystemPrompt));
-			s_CustomPrompt.SetEmptyText(Localize("Leave empty to use default prompt"));
-			RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize);
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}

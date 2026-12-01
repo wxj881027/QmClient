@@ -5,6 +5,3 @@
 [submodule "vendor/minhook"]
 	path = vendor/minhook
 	url = https://github.com/TsudaKageyu/minhook.git
-[submodule "vendor/msdfgen"]
-	path = vendor/msdfgen
-	url = https://github.com/Chlumsky/msdfgen.git
