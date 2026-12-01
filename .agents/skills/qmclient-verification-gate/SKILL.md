@@ -4,7 +4,7 @@ description: QmClient 代码交付或选择测试、Google Benchmark、构建与
 ---
 # QmClient 验证
 
-测试或 benchmark 书写先按根规则读取对应目录 `AGENTS.md`；benchmark 设计与运行必须读取 [性能参考](references/performance.md)。quick/default/full 的测试库存检查扫描当前完整仓库，阻断混合声明、未注册文件、缺失源码与重复 ID；这项检查不执行测试或 benchmark，也不判断语义覆盖。
+测试或 benchmark 书写先按根 `AGENTS.md` 的路由读取对应目录 `AGENTS.md`；benchmark 设计与运行必须读取 [性能参考](references/performance.md)。quick/default/full 的测试库存检查扫描当前完整仓库，阻断混合声明、未注册文件、缺失源码与重复 ID；这项检查不执行测试或 benchmark，也不判断语义覆盖。
 
 选能覆盖本轮风险的最小检查集合。测试通过后继续交付；只有新改动、失败或未解决问题才扩大或重复验证。
 
@@ -43,20 +43,28 @@ python qmclient_scripts/gate/check_gate.py --mode full
 
 ## 构建与测试入口
 
-Windows 使用封装入口，避免依赖会话已加载 MSVC 环境。示例使用无配置时的单个重构建默认值 -j 6；有匹配机器配置时按其中的并行数和总预算调整，配置发现与资源协调遵循根 AGENTS.md。每个工作区复用自己的默认构建目录：
+Windows 使用封装入口，避免依赖会话已加载 MSVC 环境。示例使用无配置时的单个重构建默认值 -j 8；有匹配机器配置时按其中的并行数和总预算调整，配置读取与预算校验遵循 [.agents/README.md](../../README.md)。每个工作区复用自己的默认构建目录。Windows 命令按当前 Harness 的默认 shell 调整路径：PowerShell/cmd 用 `.\qmclient_scripts\...`，Git Bash 用 `./qmclient_scripts/...`：
 
 ```text
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests -j 8
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests -j 8
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests -j 8
+.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target run_rust_tests -j 8
 ```
+
+```text
+./qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
+./qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests -j 8
+./qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests -j 8
+```
+
+Git Bash 也可用 `cmd //c ".\qmclient_scripts\cmake-windows.cmd ..."` 保留 `cmd.exe` 语义。
 
 Linux/macOS 使用 `cmake --build cmake-build-fast --target <目标> -j 8`。首次配置与 WSL 目录选择见 [build-platforms.md](references/build-platforms.md)。已有 build 目录只在需要时重新配置。
 
 同一 build 目录的 `game-client`、`testrunner`、`run_cxx_tests`、`run_rust_tests`、`qm-benchmarks`、`run_cxx_benchmarks`、`package_default` 及会调用它们的 gate 必须串行；并行需独立 build 目录。Windows 封装入口会按构建目录获取系统文件锁；遇到占用时自动等待，最长 10 分钟后报告失败。不要绕过封装直接调用 CMake/Ninja。
 
-过滤测试先确保 `testrunner` 已针对当前源码构建，再从 build 目录运行：PowerShell 用 `./testrunner.exe --gtest_filter=<suite.test>`，Linux/macOS 用 `./testrunner --gtest_filter=<suite.test>`。测试临时产物使用 build 下 `tmp/tests/`；源码合同测试不能依赖当前工作目录查找源码。
+过滤测试先确保 `testrunner` 已针对当前源码构建，再从 build 目录运行：PowerShell/cmd 用 `.\testrunner.exe --gtest_filter=<suite.test>`，Git Bash 用 `./testrunner.exe --gtest_filter=<suite.test>`，Linux/macOS 用 `./testrunner --gtest_filter=<suite.test>`。测试临时产物使用 build 下 `tmp/tests/`；源码合同测试不能依赖当前工作目录查找源码。
 
 ## 视觉与证据
 
-普通进程烟测使用窗口化（`gfx_fullscreen 0`）后台最小化启动；前台交互、截图或渲染检查不能用最小化结果替代。交付格式与用户验证启动命令严格遵循根 `AGENTS.md` 的交付汇报协议，不在本层重复定义。
+普通进程烟测使用窗口化（`gfx_fullscreen 0`）后台最小化启动；前台交互、截图或渲染检查不能用最小化结果替代。交付时写明实际执行的验证、结果和未覆盖场景；启动命令使用当前工作区实际构建目录的路径。
