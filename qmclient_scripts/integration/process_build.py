@@ -48,10 +48,10 @@ def _source(cache: dict[str, str]) -> Path:
 def _jobs(source: Path) -> int:
 	profile = source / ".agents" / "machine.local.json"
 	if not profile.is_file():
-		return 3
+		return 8
 	try:
 		settings = json.loads(profile.read_text(encoding="utf-8-sig"))
-		values = [settings[key] for key in ("build_jobs_per_slot_parallel", "build_jobs_single", "total_build_job_budget")]
+		values = [settings[key] for key in ("build_jobs_per_worktree_parallel", "build_jobs_single", "total_build_job_budget")]
 		if any(type(value) is not int or value <= 0 for value in values):
 			raise ValueError("build job counts must be positive integers")
 		return min(values)

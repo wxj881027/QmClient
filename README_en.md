@@ -114,14 +114,14 @@ Use the repository wrapper script so `cmake` always runs inside a properly confi
 
 ```bat
 qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-fast
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 14
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
 ```
 
 ### macOS / Linux / Already-Initialised Developer Shell
 
 ```sh
 cmake -S . -B cmake-build-fast
-cmake --build cmake-build-fast --target game-client -j 14
+cmake --build cmake-build-fast --target game-client -j 8
 ```
 
 ## ✅ Test

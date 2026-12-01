@@ -71,7 +71,7 @@ exit /b %errorlevel%
 
 :usage
 echo Usage: qmclient_scripts\cmake-windows.cmd [cmake arguments]
-echo Daily build: qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 6
+echo Daily build: qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
 echo First-time configure: qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release
 echo Cross-build Windows ARM64: set QM_MSVC_ARCH=arm64 then run this script
 exit /b 1

@@ -114,14 +114,14 @@ QmClient 官方社区严禁发布、推广、交易或传播任何作弊内容�
 
 ```bat
 qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-fast
-qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 14
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
 ```
 
 ### macOS / Linux / 已初始化的开发环境
 
 ```sh
 cmake -S . -B cmake-build-fast
-cmake --build cmake-build-fast --target game-client -j 14
+cmake --build cmake-build-fast --target game-client -j 8
 ```
 
 ## ✅ 测试

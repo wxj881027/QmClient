@@ -9,7 +9,7 @@ set "QM_PREVIEW_CLIENT=%~dp0..\%QM_PREVIEW_BUILD_DIR%\DDNet.exe"
 
 if not exist "%QM_PREVIEW_CLIENT%" (
 	echo Preview client not found: "%QM_PREVIEW_CLIENT%"
-	echo Build it first with qmclient_scripts\cmake-windows.cmd --build %QM_PREVIEW_BUILD_DIR% --target game-client -j 14
+	echo Build it first with qmclient_scripts\cmake-windows.cmd --build %QM_PREVIEW_BUILD_DIR% --target game-client -j 8
 	exit /b 1
 )
 
