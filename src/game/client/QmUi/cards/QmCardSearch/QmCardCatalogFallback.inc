@@ -62,6 +62,10 @@ namespace
 		{nullptr, "qm_nameplate_water_hook_offset_y", nullptr},
 		{nullptr, "qm_nameplate_name_offset_x", nullptr},
 		{nullptr, "qm_nameplate_name_offset_y", nullptr},
+		{nullptr, "qm_nameplate_title_offset_x", "头衔位置 头衔偏移"},
+		{nullptr, "qm_nameplate_title_offset_y", nullptr},
+		{nullptr, "qm_nameplate_dummy_title_offset_x", "分身头衔位置"},
+		{nullptr, "qm_nameplate_dummy_title_offset_y", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:appearance-name-plate-preview", deck_appearance_name_plate_preview);
 }

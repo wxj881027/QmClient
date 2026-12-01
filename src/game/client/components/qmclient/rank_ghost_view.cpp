@@ -119,10 +119,7 @@ try
 	COnlineReplayMembers Members;
 	Members.Reset(m_vLoadedSlots.size());
 	auto vSwitchers = GameClient()->m_GameWorld.m_Core.m_vSwitchers;
-	auto pMechanismWorld = std::make_unique<CGameWorld>();
-	int NextMechanismEntityId = 600000;
-	qm_map_mechanisms::Build(*pMechanismWorld, GameClient()->Collision(), NextMechanismEntityId,
-		{.m_BuildPickups = false, .m_RegisterDoorCollision = false, .m_InheritSnapshotLights = false});
+	auto pMechanismWorld = qm_map_mechanisms::BuildReplayWorld(GameClient()->Collision());
 	pMechanismWorld->Switchers() = vSwitchers;
 	std::vector<qm_shadow_gun::SGun> vGuns;
 	std::vector<qm_shadow_gun::SPlasma> vPlasmas;

@@ -198,6 +198,33 @@ TEST(QmNameplateKeyLayout, DefaultsKeepDirectionKeysSideBySideOnOneBaseline)
 	EXPECT_EQ(aPositions[static_cast<size_t>(ENameplateCoreRow::WATER_HOOK)], vec2(46.0f, -49.0f));
 }
 
+TEST(QmNameplateIdentityLayout, TitleDefaultsAboveNameAndBothOffsetsAreIndependent)
+{
+	constexpr size_t Name = static_cast<size_t>(ENameplateCoreRow::NAME);
+	constexpr size_t Title = static_cast<size_t>(ENameplateCoreRow::TITLE);
+	constexpr size_t Clan = static_cast<size_t>(ENameplateCoreRow::CLAN);
+	auto aSizes = NameplateKeyLayoutSizes();
+	aSizes[Title] = vec2(72.0f, 16.0f);
+	aSizes[Clan] = vec2(80.0f, 18.0f);
+	const auto aDefaults = QmNameplateCoreRowPositions(aSizes);
+	EXPECT_EQ(aDefaults[Name], vec2(0.0f, 0.0f));
+	EXPECT_EQ(aDefaults[Title], vec2(0.0f, -20.0f));
+	EXPECT_EQ(aDefaults[Clan], vec2(0.0f, -36.0f));
+
+	std::array<vec2, kNameplateCoreRowCount> aOffsets{};
+	aOffsets[Title] = vec2(24.0f, -8.0f);
+	const auto aTitleMoved = QmNameplateCoreRowPositions(aSizes, aOffsets);
+	EXPECT_EQ(aTitleMoved[Title], vec2(24.0f, -28.0f));
+	EXPECT_EQ(aTitleMoved[Name], aDefaults[Name]);
+	EXPECT_EQ(aTitleMoved[Clan], aDefaults[Clan]);
+
+	aOffsets[Name] = vec2(-16.0f, 12.0f);
+	const auto aBothMoved = QmNameplateCoreRowPositions(aSizes, aOffsets);
+	EXPECT_EQ(aBothMoved[Name], vec2(-16.0f, 12.0f));
+	EXPECT_EQ(aBothMoved[Title], aTitleMoved[Title]);
+	EXPECT_EQ(aBothMoved[Clan], aDefaults[Clan]);
+}
+
 TEST(QmNameplateKeyLayout, MovingEachInputOnlyChangesItsOwnPosition)
 {
 	const auto aSizes = NameplateKeyLayoutSizes();
