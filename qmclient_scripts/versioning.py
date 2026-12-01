@@ -66,7 +66,7 @@ def version_from_header(source: str) -> ReleaseVersion:
 	return parse_version(base[1] + suffix)
 
 
-def preview_tag_for_build(current: ReleaseVersion, head: str, tags: list[tuple[str, str]], build_number: int) -> str:
+def preview_tag_for_build(current: ReleaseVersion, head: str, tags: list[tuple[str, str]], build_number: int, base_tag_is_prerelease: bool = False) -> str:
 	"""按 CI 构建序号选出预览 Tag。
 
 	预览批次不再写进源码：新提交使用构建序号，同一提交重跑复用已有 Tag；
@@ -85,6 +85,10 @@ def preview_tag_for_build(current: ReleaseVersion, head: str, tags: list[tuple[s
 		if version.base != current.base:
 			continue
 		if not version.preview:
+			if base_tag_is_prerelease and tag == f"v{current.base}":
+				# 人工候选版与正式版共用 tag；仅当 GitHub 上该 Release 仍是
+				# prerelease 时允许继续 nightly，晋级正式版后仍要求提升基础版本。
+				continue
 			raise ValueError(f"{current.base} 已发布正式版，请先用 --tag 提升 QMCLIENT_BASE_VERSION")
 		highest = max(highest, version.preview)
 		if commit == head:

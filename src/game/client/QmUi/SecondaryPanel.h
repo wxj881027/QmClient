@@ -8,6 +8,7 @@
 
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
+#include <game/localization.h>
 
 namespace ui_widget
 {
@@ -155,6 +156,9 @@ namespace ui_widget
 			Row = Layout.m_Title;
 			const CUIRect Close = Layout.m_Close;
 			const bool Clicked = m_Ctx.m_pUi->DoButton_QmIcon(&CloseButton, EQmIcon::CLOSE, FontIcons::FONT_ICON_XMARK, 0, &Close, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL);
+			// 图标按钮没有文字，悬浮提示是唯一的可读说明（关闭 / 返回等语义由标题决定）。
+			if(m_Ctx.m_pTooltips != nullptr)
+				m_Ctx.m_pTooltips->DoToolTipForRect(&CloseButton, &Close, Localize("Close"));
 			const float BodyFontSize = m_Metrics.m_FontSize;
 			m_Metrics.m_FontSize = m_Metrics.m_TitleFontSize;
 			if(pCaptionState != nullptr && pCaption != nullptr && pCaption[0] != '\0')

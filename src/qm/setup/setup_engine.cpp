@@ -62,13 +62,27 @@ namespace QmSetup
 		};
 	}
 
+	bool UseEnglish()
+	{
+		static const bool English = [] {
+			const LANGID Language = GetUserDefaultUILanguage();
+			return PRIMARYLANGID(Language) != LANG_CHINESE;
+		}();
+		return English;
+	}
+
+	const wchar_t *Tr(const wchar_t *pChinese, const wchar_t *pEnglish)
+	{
+		return UseEnglish() ? pEnglish : pChinese;
+	}
+
 	std::wstring WindowsError(DWORD Code)
 	{
 		wchar_t *pMessage = nullptr;
 		FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, Code, 0, reinterpret_cast<wchar_t *>(&pMessage), 0, nullptr);
 		const std::unique_ptr<wchar_t, decltype(&LocalFree)> Message(pMessage, LocalFree);
-		const std::wstring Result = Message ? Message.get() : L"Windows 操作失败";
-		return Result + L"（" + std::to_wstring(Code) + L"）";
+		const std::wstring Result = Message ? Message.get() : Tr(L"Windows 操作失败", L"Windows operation failed");
+		return Result + (UseEnglish() ? L" (" : L"（") + std::to_wstring(Code) + (UseEnglish() ? L")" : L"）");
 	}
 
 	CSetupEngine::~CSetupEngine()
@@ -87,7 +101,7 @@ namespace QmSetup
 		const auto *pData = Loaded ? static_cast<const unsigned char *>(LockResource(Loaded)) : nullptr;
 		if(!pData || Size < 2 || pData[0] != 'M' || pData[1] != 'Z')
 		{
-			m_Error = L"安装包不完整，请重新下载安装包。";
+			m_Error = Tr(L"安装包不完整，请重新下载安装包。", L"The installation package is incomplete. Please download it again.");
 			return false;
 		}
 		std::array<wchar_t, 32768> aTemporary{};
@@ -96,13 +110,13 @@ namespace QmSetup
 		wchar_t aId[40]{};
 		if(Length == 0 || Length >= aTemporary.size() || FAILED(CoCreateGuid(&Id)) || !StringFromGUID2(Id, aId, 40))
 		{
-			m_Error = L"无法准备安装临时目录。";
+			m_Error = Tr(L"无法准备安装临时目录。", L"Could not prepare the temporary installation directory.");
 			return false;
 		}
 		std::wstring Directory = std::wstring(aTemporary.data()) + L"QmClient-Setup-" + aId;
 		if(!CreateDirectoryW(Directory.c_str(), nullptr))
 		{
-			m_Error = L"无法创建安装临时目录：" + WindowsError(GetLastError());
+			m_Error = std::wstring(Tr(L"无法创建安装临时目录：", L"Could not create the temporary installation directory: ")) + WindowsError(GetLastError());
 			return false;
 		}
 		m_Directory = std::move(Directory);
@@ -110,7 +124,7 @@ namespace QmSetup
 		CHandle File(CreateFileW(Executable.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
 		if(File.Get() == INVALID_HANDLE_VALUE)
 		{
-			m_Error = L"无法写入安装文件：" + WindowsError(GetLastError());
+			m_Error = std::wstring(Tr(L"无法写入安装文件：", L"Could not write the installation file: ")) + WindowsError(GetLastError());
 			return false;
 		}
 		m_Executable = std::move(Executable);
@@ -122,7 +136,7 @@ namespace QmSetup
 			if(!Success || Written != Count)
 			{
 				const DWORD Error = Success ? ERROR_WRITE_FAULT : GetLastError();
-				m_Error = L"无法准备安装文件：" + WindowsError(Error);
+				m_Error = std::wstring(Tr(L"无法准备安装文件：", L"Could not prepare the installation file: ")) + WindowsError(Error);
 				return false;
 			}
 			Offset += Written;
@@ -141,7 +155,7 @@ namespace QmSetup
 			// Inno 将双引号当作分隔符，参数内容里的双引号会改变后续参数的边界。
 			if(Argument.find(L'"') != std::wstring::npos)
 			{
-				m_Error = L"安装参数包含不支持的双引号。";
+				m_Error = Tr(L"安装参数包含不支持的双引号。", L"The installation arguments contain unsupported double quotes.");
 				return 1;
 			}
 			const auto Name = Lower(Argument);
@@ -172,7 +186,7 @@ namespace QmSetup
 		// 保留调用者工作目录，使原有 /LOG、/LOADINF 等相对路径含义不变。
 		if(!CreateProcessW(m_Executable.c_str(), Command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &Startup, &Process))
 		{
-			m_Error = L"无法启动安装任务：" + WindowsError(GetLastError());
+			m_Error = std::wstring(Tr(L"无法启动安装任务：", L"Could not start the installation task: ")) + WindowsError(GetLastError());
 			return 1;
 		}
 		CHandle ProcessHandle(Process.hProcess);
@@ -181,15 +195,16 @@ namespace QmSetup
 		if(WaitForSingleObject(ProcessHandle.Get(), INFINITE) != WAIT_OBJECT_0)
 		{
 			m_RetainExecutable = true;
-			m_Error = L"无法确认安装程序是否退出。";
+			m_Error = Tr(L"无法确认安装程序是否退出。", L"Could not confirm whether the installation program exited.");
 		}
 		else if(!GetExitCodeProcess(ProcessHandle.Get(), &ExitCode))
 		{
 			ExitCode = 1;
-			m_Error = L"无法读取安装程序的退出状态：" + WindowsError(GetLastError());
+			m_Error = std::wstring(Tr(L"无法读取安装程序的退出状态：", L"Could not read the installation program exit status: ")) + WindowsError(GetLastError());
 		}
 		else if(ExitCode != 0)
-			m_Error = ExitCode == 2 ? L"安装已取消。" : L"安装未完成。请检查目录权限、可用空间，以及客户端是否仍在运行。\n错误代码：" + std::to_wstring(ExitCode);
+			m_Error = ExitCode == 2 ? Tr(L"安装已取消。", L"Installation was cancelled.") :
+						  std::wstring(Tr(L"安装未完成。请检查目录权限、可用空间，以及客户端是否仍在运行。\n错误代码：", L"Installation did not complete. Check directory permissions, free disk space, and whether the client is still running.\nError code: ")) + std::to_wstring(ExitCode);
 		if(Window && ExitCode != 0 && !Log.empty())
 		{
 			const DWORD Attributes = GetFileAttributesW(Log.c_str());
@@ -200,7 +215,7 @@ namespace QmSetup
 	}
 	catch(const std::exception &)
 	{
-		const wchar_t *pMessage = L"准备安装时发生错误，请重新运行安装程序。";
+		const wchar_t *pMessage = Tr(L"准备安装时发生错误，请重新运行安装程序。", L"An error occurred while preparing the installation. Please run the installer again.");
 		try
 		{
 			m_Error = pMessage;

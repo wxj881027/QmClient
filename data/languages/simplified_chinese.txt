@@ -187,6 +187,9 @@
 %s wins!
 == %s 胜利！
 
+%s · Up to date
+== %s · 已是最新版本
+
 %s: %d points
 == %s：%d 分
 
@@ -1044,6 +1047,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 导入前先导出当前配置包备份；只想改一项时直接编辑对应文件，不要用整包导入覆盖。
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新已就绪。现在退出将直接安装，安装完成后客户端会自动重新启动。
+
 And pick one randomly
 == 并随机抽取一张
 
@@ -1458,6 +1464,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 解冻自动取消旁观
 
+Auto update on · turn it off in Settings
+== 自动更新已开启 · 可在设置中关闭
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 达到最小时长后自动处理换图投票（0=关闭，1=反对，2=同意）
 
@@ -1793,9 +1802,6 @@ Background image in menu
 
 Background music volume
 == 背景音乐音量
-
-Background opacity
-== 背景透明度
 
 Background stroke color
 == 背景描边颜色
@@ -2454,21 +2460,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == 聊天补全外观
 
-Chat completion background color
-== 聊天补全背景色
-
-Chat completion background opacity
-== 聊天补全背景透明度
-
-Chat completion selected text color
-== 聊天补全选中文字颜色
-
-Chat completion selection background color
-== 聊天补全选中背景色
-
-Chat completion text color
-== 聊天补全文字颜色
-
 Chat emoji completion
 == 聊天表情补全
 
@@ -2550,8 +2541,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == 请查看 config_directory 下的 ddnet-saves.txt。
 
+Check for client updates automatically in the background
+== 在后台自动检查客户端更新
+
 Check for updates
 == 检查更新
+
+Check for updates automatically
+== 自动检查更新
 
 Check if voice server address is reachable
 == 建议检查语音服务器地址是否可用
@@ -3732,12 +3729,6 @@ Current resolution
 Current status
 == 当前状态
 
-Current version: %s
-== 当前版本：%s
-
-Current version: %s (up to date)
-== 当前版本：%s（已是最新）
-
 Current: Ranks
 == 当前：查分
 
@@ -4341,6 +4332,9 @@ Detection distance
 Detection time
 == 判定时间
 
+Developer publishing
+== 开发者发布
+
 DF
 == DF
 
@@ -4643,6 +4637,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 草稿文件为空
+
+Draft: %d characters · saved as %s
+== 草稿：%d 个字符 · 文件 %s
 
 Drag
 == 拖动
@@ -7890,8 +7887,14 @@ Input switch
 Insane
 == 疯狂
 
+Install a downloaded update when the client exits
+== 客户端退出时安装已下载的更新
+
 Install and apply
 == 安装并应用
+
+Install downloaded updates when quitting
+== 退出时安装已下载的更新
 
 Installed
 == 已安装
@@ -10252,7 +10255,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == 还没有缓存的 Rank 1 回放。可在 Rank 1 页面搜索下载。
 
 No reason given
-== No reason given
+== 未给出理由
 
 No recently used skins
 == 暂无最近使用的皮肤
@@ -10680,6 +10683,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == 打开用以添加自定义主题的文件夹路径
 
+Open the drafts folder
+== 打开草稿文件夹
+
 Open the folder containing demo files
 == 打开存放录像文件的文件夹
 
@@ -10691,6 +10697,9 @@ Open the guide
 
 Open the local console appearance settings
 == 打开本地控制台外观设置
+
+Open the release page in a browser
+== 在浏览器中打开发布页
 
 Open the saves file
 == 打开存档密码文件
@@ -11994,6 +12003,9 @@ Publish
 Publish failed
 == 发布失败
 
+Publish this draft to the news feed
+== 把这份草稿发布到新功能页
+
 Published
 == 已发布
 
@@ -12393,6 +12405,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 待导入：%d 位好友，%d 个分组。
 
+Ready to publish
+== 可以发布
+
 Really? Not even a little?
 == 真的？一点都不考虑一下吗？
 
@@ -12543,9 +12558,6 @@ Release date
 Release notes
 == 更新说明
 
-Release page
-== 版本发布页
-
 Reload
 == 重新加载
 
@@ -12557,6 +12569,9 @@ Reload the announcements
 
 Reload the censorlist
 == 重新加载审查列表
+
+Reload the draft from news.md
+== 从 news.md 重新载入草稿
 
 Reload the map
 == 重新加载地图
@@ -13004,9 +13019,6 @@ Reset both
 
 Reset camera view
 == 重置相机视角
-
-Reset chat completion appearance
-== 恢复聊天补全默认外观
 
 Reset chat on escape
 == 按退出键时重置聊天框
@@ -13782,9 +13794,6 @@ Selected candidate %d/%d under cursor.
 Selected node
 == 选中节点
 
-Selected text color
-== 选中文字颜色
-
 Selected timertype is not supported by your client
 == 你当前客户端不支持所选计时器类型
 
@@ -13793,9 +13802,6 @@ Selecting download source...
 
 Selection
 == 已选项
-
-Selection background color
-== 选中背景色
 
 Selects the country flag shown for you and for the dummy.
 == 选择为你和分身显示的国旗。
@@ -13997,9 +14003,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 快速练习中服务器侧影子的不透明度（%）
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 补全弹窗在输入聊天时列出匹配的命令和表情，按当前输入过滤；背景色与不透明度、文字色、选中文字色和选中背景色分别控制列表与高亮。弹窗只接受键盘选择，不改变已输入文本。
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 轨迹线从武器位置按当前朝向和弹道规则外推，显示手枪引导线或忍者飞行路径；模式可选关闭、按住指定键显示或常显，颜色、线宽和透明度独立。它只做本地预测，不保证命中。
@@ -15895,7 +15898,7 @@ Squishy Tee deformation intensity
 == Q 弹 Tee 形变强度
 
 Stable
-== Stable
+== 正式版
 
 Staging memory
 == 暂存内存
@@ -18073,10 +18076,10 @@ Update a rcon key with prehashed data
 == 使用预哈希数据更新 rcon 密钥
 
 Update channel
-== Update channel
+== 更新通道
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 更新通道：-1 跟随已安装的构建，0 正式版，1 预览版
 
 Update failed
 == 更新失败
@@ -18110,6 +18113,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 窗口处于非活动状态时每秒的更新次数；0 = 不限
+
+Updating in the background · turn it off in Settings
+== 正在后台更新 · 可在设置中关闭
 
 Updating preview…
 == 正在更新预览…

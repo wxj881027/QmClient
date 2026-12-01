@@ -13,6 +13,12 @@
   #define SetupAppId "{{2FA2A2F9-6225-480D-9B99-250032246A78}"
 #endif
 
+; 目标架构。x64 包用 x64compatible，ARM64 包必须用 arm64：
+; 否则用户把 ARM64 包装到 x64 机器上也能"安装成功"，启动即失败。
+#ifndef SetupArch
+  #define SetupArch "x64compatible"
+#endif
+
 [Setup]
 AppId={#SetupAppId}
 AppName=QmClient
@@ -21,9 +27,13 @@ AppVersion={#AppVersion}
 UninstallDisplayName=QmClient
 DefaultDirName={localappdata}\Programs\QmClient
 DefaultGroupName=QmClient
+; 自动更新走正常向导（updater 不再传 /SILENT）：跳过欢迎页，
+; 目录页只在首次手动安装时出现，更新时已带 /DIR= 直接跳过。
+DisableWelcomePage=yes
+DisableDirPage=auto
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#SetupArch}
+ArchitecturesInstallIn64BitMode={#SetupArch}
 OutputDir={#OutputDir}
 OutputBaseFilename=QmClient-Setup
 Compression=lzma2/ultra64
@@ -36,18 +46,24 @@ UninstallDisplayIcon={app}\DDNet.exe
 CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
-; 交互安装始终允许确认目录，旧安装路径仅用于预填。
-DisableDirPage=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 UninstallLogMode=append
 
 [Languages]
+; 跟随系统语言：中文用项目自己的完整翻译，其它语言回落到英文并叠加
+; QmClient-en.isl 里的项目专用文案（标题、任务页说明）。
 Name: "zh_cn"; MessagesFile: "QmClient-zh_CN.isl"
-
-[Messages]
-SetupWindowTitle=QmClient {#AppVersion} 安装程序
-SelectTasksLabel2=勾选需要的选项，然后点击“下一步”。%n%n安装后可从开始菜单搜索 QmClient、DDNet 或 DDNet Server。
+; 繁体中文系统直接复用简体文案：构建脚本会把简体翻译复制一份、只把 LanguageID 改成
+; $0404，这样 zh-TW 的自动检测能命中，不会因为匹配不到语言而掉到英文。
+; 手工直接调用 iscc 时这个文件不存在，用 FileExists 跳过。
+#ifndef ZhTwMessages
+  #define ZhTwMessages "QmClient-zh_TW.isl"
+#endif
+#if FileExists(ZhTwMessages)
+Name: "zh_tw"; MessagesFile: "{#ZhTwMessages}"
+#endif
+Name: "en"; MessagesFile: "compiler:Default.isl,QmClient-en.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -168,6 +184,7 @@ Name: "{group}\DDNet Server"; Filename: "{app}\DDNet-Server.exe"; WorkingDir: "{
 Name: "{autodesktop}\QmClient"; Filename: "{app}\DDNet.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\DDNet.exe"; Description: "{cm:LaunchProgram,QmClient}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; 自动更新时隐藏这一项：更新器装完会自己把客户端拉起来。
+Filename: "{app}\DDNet.exe"; Description: "{cm:LaunchProgram,QmClient}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: not QmAutoUpdate
 
 #include "native_bridge.iss"

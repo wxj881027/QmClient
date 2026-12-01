@@ -187,6 +187,9 @@
 %s wins!
 == %s가 승리했습니다!
 
+%s · Up to date
+== %s · 최신 버전입니다
+
 %s: %d points
 == %s: %d 포인트
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 가져오기는 설정과 바인드를 덮어쓴 뒤 클라이언트를 다시 시작하니, 먼저 지금 설정을 내보내 두세요.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 업데이트가 준비되었습니다. 지금 종료하면 설치되며, 설치가 끝나면 클라이언트가 자동으로 다시 시작됩니다.
+
 And pick one randomly
 == 무작위로 하나 선택
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 얼음 해제 시 자동 관전 해제
 
+Auto update on · turn it off in Settings
+== 자동 업데이트 켜짐 · 설정에서 끌 수 있습니다
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 최소 시간 후 맵 변경 자동 투표 (0=끄기, 1=반대, 2=찬성)
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == 배경 음악 볼륨
-
-Background opacity
-== 배경 불투명도
 
 Background stroke color
 == 배경 스트로크 색상
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == 채팅 자동 완성 모양
 
-Chat completion background color
-== 채팅 자동 완성 배경색
-
-Chat completion background opacity
-== 채팅 자동 완성 배경 불투명도
-
-Chat completion selected text color
-== 채팅 자동 완성 선택된 텍스트 색상
-
-Chat completion selection background color
-== 채팅 자동 완성 선택 배경색
-
-Chat completion text color
-== 채팅 자동 완성 텍스트 색상
-
 Chat emoji completion
 == 채팅 이모지 자동 완성
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory 의 ddnet-saves.txt 를 확인하세요.
 
+Check for client updates automatically in the background
+== 백그라운드에서 클라이언트 업데이트를 자동으로 확인합니다
+
 Check for updates
 == 업데이트 확인
+
+Check for updates automatically
+== 자동으로 업데이트 확인
 
 Check if voice server address is reachable
 == 음성 서버 주소에 연결 가능한지 확인
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == 현재 상태
 
-Current version: %s
-== 현재 버전: %s
-
-Current version: %s (up to date)
-== 현재 버전: %s(최신)
-
 Current: Ranks
 == 현재: 순위
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == 감지 시간
 
+Developer publishing
+== 개발자 게시
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 초안 파일이 비어 있습니다
+
+Draft: %d characters · saved as %s
+== 초안: %d자 · 파일 %s
 
 Drag
 == 드래그
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == 미친
 
+Install a downloaded update when the client exits
+== 클라이언트 종료 시 다운로드한 업데이트 설치
+
+Install downloaded updates when quitting
+== 종료할 때 다운로드한 업데이트 설치
+
 Installed
 == 설치됨
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == 캐시된 Rank 1 리플레이가 아직 없습니다. Rank 1 페이지에서 검색하여 다운로드할 수 있습니다.
 
 No reason given
-== No reason given
+== 사유가 지정되지 않았습니다
 
 No recently used skins
 == 최근 사용한 스킨 없음
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == 사용자 정의 테마를 추가할 폴더 열기
 
+Open the drafts folder
+== 초안 폴더 열기
+
 Open the folder containing demo files
 == 데모 파일이 있는 폴더 열기
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == 로컬 콘솔 모양 설정 열기
+
+Open the release page in a browser
+== 브라우저에서 릴리스 페이지 열기
 
 Open the saves file
 == 저장 파일 열기
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == 게시 실패
 
+Publish this draft to the news feed
+== 이 초안을 새 기능에 게시
+
 Published
 == 게시됨
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == 가져오기 준비됨: 친구 %d명, 그룹 %d개.
 
+Ready to publish
+== 게시 가능
+
 Really? Not even a little?
 == 정말요? 조금도 생각해 보실 생각이 없나요?
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == 업데이트 내용
 
-Release page
-== 릴리스 페이지
-
 Reload
 == 다시 불러오기
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == 검열 목록 다시 로드
+
+Reload the draft from news.md
+== news.md에서 초안 다시 불러오기
 
 Reload the map
 == 맵 다시 로드
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == 카메라 시점 초기화
-
-Reset chat completion appearance
-== 채팅 자동 완성 모양 초기화
 
 Reset chat on escape
 == Escape 키로 채팅 초기화
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == 커서 아래에 선택된 후보 %d/%d.
 
-Selected text color
-== 선택된 텍스트 색상
-
 Selected timertype is not supported by your client
 == 선택한 타이머 유형을 클라이언트에서 지원하지 않습니다
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == 선택 항목
-
-Selection background color
-== 선택 배경색
 
 Selects the country flag shown for you and for the dummy.
 == 자신과 더미에게 표시할 국기를 선택합니다.
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 빠른 연습 중 서버 쪽 고스트 불투명도 (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 배경색과 배경 불투명도를 설정한 뒤 글자색, 선택 글자색, 선택 배경색을 정합니다. 아래에 미리보기가 나옵니다.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 표시 방식을 키를 누를 때와 항상 표시 중에서 고르고, 권총 안내선과 닌자 경로 예측을 선택한 뒤 색, 선 두께, 불투명도를 조절하세요.
@@ -15535,7 +15538,7 @@ Squishy Tee deformation intensity
 == Q 탄 Tee 변형 강도
 
 Stable
-== Stable
+== 정식판
 
 Staging memory
 == 스테이징 메모리
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == 사전 해시된 데이터로 rcon 키 업데이트
 
 Update channel
-== Update channel
+== 업데이트 채널
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 업데이트 채널: -1은 설치된 빌드를 따름, 0은 정식판, 1은 미리보기판
 
 Update failed
 == 업데이트 실패
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == 창이 비활성 상태일 때 초당 업데이트 횟수. 0 = 무제한
+
+Updating in the background · turn it off in Settings
+== 백그라운드에서 업데이트 중 · 설정에서 끌 수 있습니다
 
 Updating preview…
 == 미리보기 업데이트 중…

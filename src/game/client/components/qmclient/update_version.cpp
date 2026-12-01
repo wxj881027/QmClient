@@ -72,7 +72,7 @@ bool ParseQmClientVersion(const char *pVersion, SQmClientVersion &Version)
 	return ParseNumber(pPreview, Version.m_Preview) && *pPreview == '\0';
 }
 
-bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool LocalIsDevelopmentBuild)
+bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool LocalIsDevelopmentBuild, bool LocalIsCandidateBuild, bool RemoteIsCandidate)
 {
 	SQmClientVersion Remote;
 	SQmClientVersion Local;
@@ -91,5 +91,5 @@ bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocal
 			return true;
 		return Local.m_Preview != 0 && Remote.m_Preview > Local.m_Preview;
 	}
-	return LocalIsDevelopmentBuild && Local.m_Preview == 0;
+	return (LocalIsDevelopmentBuild && Local.m_Preview == 0) || (LocalIsCandidateBuild && !RemoteIsCandidate);
 }

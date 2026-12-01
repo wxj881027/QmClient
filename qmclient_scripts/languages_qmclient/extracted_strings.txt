@@ -61,6 +61,7 @@
 %s translating to %s
 %s translating to %s before send
 %s wins!
+%s · Up to date
 %s: %d points
 '%s' called for vote to force-pause '%s' for %s seconds (reason: %s)
 '%s' called for vote to kick '%s' (reason: %s)
@@ -346,6 +347,7 @@ Always translate
 Amount
 An export preset applies an encoder, container and quality combination. Choose Custom to edit each setting.
 An import replaces settings and binds and then restarts the client, so export your current setup first.
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 And pick one randomly
 Angle
 Angle:
@@ -484,6 +486,7 @@ Auto translate sent messages
 Auto unmute when speaking
 Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
+Auto update on · turn it off in Settings
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 Auto weapon switch
 Auto-accept team invites
@@ -596,7 +599,6 @@ Background frame rate limit
 Background frame rate: 0=follow display refresh rate, 1=custom cl_refresh_rate_inactive, 2=unlimited
 Background image in menu
 Background music volume
-Background opacity
 Background stroke color
 Background stroke width
 Background, border and title effects of the settings cards
@@ -816,11 +818,6 @@ Chat bubble transparency (0-100)
 Chat command
 Chat command (e.g. showall 1)
 Chat completion appearance
-Chat completion background color
-Chat completion background opacity
-Chat completion selected text color
-Chat completion selection background color
-Chat completion text color
 Chat emoji completion
 Chat export cancelled
 Chat export failed
@@ -848,7 +845,9 @@ Cheats are disabled on this server
 Cheats are enabled on this server
 Check again
 check ddnet-saves.txt in config_directory.
+Check for client updates automatically in the background
 Check for updates
+Check for updates automatically
 Check if voice server address is reachable
 Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
@@ -1242,8 +1241,6 @@ Current file
 Current rescue mode: %s
 Current resolution
 Current status
-Current version: %s
-Current version: %s (up to date)
 Current: Ranks
 Current: Score
 Current: Time
@@ -1445,6 +1442,7 @@ Detect compatible solo prompts from custom servers
 Detect Steam again
 Detection distance
 Detection time
+Developer publishing
 DF
 Diamond
 Diamond gradient
@@ -1546,6 +1544,7 @@ Downloading update...
 Downloading…
 Downscaled (0.78)
 Draft file is empty
+Draft: %d characters · saved as %s
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
 Drag HUD modules with the left mouse button
@@ -2628,7 +2627,9 @@ Input overlay X position (percent)
 Input overlay Y position (percent)
 Input switch
 Insane
+Install a downloaded update when the client exits
 Install and apply
+Install downloaded updates when quitting
 Installed
 Installed - the cfg file is in your config folder
 Installing update. Please wait...
@@ -3558,10 +3559,12 @@ Open the directory that contains the configuration and user files
 Open the directory to add custom assets
 Open the directory to add custom skins
 Open the directory to add custom themes
+Open the drafts folder
 Open the folder containing demo files
 Open the folder containing screenshots
 Open the guide
 Open the local console appearance settings
+Open the release page in a browser
 Open the saves file
 Open the selected folder
 Open the selected screenshot
@@ -3996,6 +3999,7 @@ Public words: %d
 Publicly messages everyone your current time in this current running race
 Publish
 Publish failed
+Publish this draft to the news feed
 Published
 Publishing…
 Pulse
@@ -4129,6 +4133,7 @@ Ratio threshold for local target language detection
 Read the listed rows, then press "Apply Qm recommended appearance"; if the font is missing, the panel says so and your current fonts stay.
 Ready
 Ready to import: %d friends, %d categories.
+Ready to publish
 Really? Not even a little?
 Realtime channel heartbeat interval (seconds, 0 uses default)
 Realtime channel reconnect backoff base (ms)
@@ -4179,11 +4184,11 @@ Relative X position of the draggable back button
 Relative Y position of the draggable back button
 Release date
 Release notes
-Release page
 Reload
 Reload map when empty (1 = once, 2 = each time)
 Reload the announcements
 Reload the censorlist
+Reload the draft from news.md
 Reload the map
 Reload the map while preserving the state of tees and teams
 Reload the maplist
@@ -4333,7 +4338,6 @@ Reset all drawings on the background
 Reset all or one tuning variable to default
 Reset both
 Reset camera view
-Reset chat completion appearance
 Reset chat on escape
 Reset column widths
 Reset console appearance
@@ -4592,11 +4596,9 @@ Select the country flag for each player
 Selected %d
 Selected candidate %d/%d under cursor.
 Selected node
-Selected text color
 Selected timertype is not supported by your client
 Selecting download source...
 Selection
-Selection background color
 Selects the country flag shown for you and for the dummy.
 Self
 Self and dummy
@@ -4664,7 +4666,6 @@ Server URL
 Server votes
 Server-dependent
 Server-side ghost opacity during fast practice (%)
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" and then choose what to predict; the redundancy switch is experimental and only useful on lossy connections.
@@ -6035,6 +6036,7 @@ Updated this configuration.
 Updated this phrase.
 Updates
 Updates per second while the window is inactive; 0 = unlimited
+Updating in the background · turn it off in Settings
 Updating preview…
 Updating public word list...
 Upload .map files. Server and admin passwords: s.

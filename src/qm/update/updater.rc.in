@@ -1,0 +1,29 @@
+#include <windows.h>
+#pragma code_page(65001)
+1 ICON "@QM_UPDATER_ICON@"
+1 RT_MANIFEST "@QM_UPDATER_MANIFEST@"
+102 RCDATA "@QM_UPDATER_ARTWORK@"
+// 更新窗口左侧品牌区要显示版本：没有 VERSIONINFO 时 GetFileVersionInfoW 拿不到值，
+// 那一行就整块消失。这里补上，数值取 QmClient 自己的版本号。
+1 VERSIONINFO
+FILEVERSION @QM_UPDATER_VERSION_MAJOR@,@QM_UPDATER_VERSION_MINOR@,0,0
+PRODUCTVERSION @QM_UPDATER_VERSION_MAJOR@,@QM_UPDATER_VERSION_MINOR@,0,0
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "CompanyName", "QmClient"
+      VALUE "FileDescription", "QmClient 更新程序"
+      VALUE "FileVersion", "@QM_UPDATER_VERSION@"
+      VALUE "ProductName", "QmClient"
+      VALUE "ProductVersion", "@QM_UPDATER_VERSION@"
+      VALUE "OriginalFilename", "QmClient-Updater.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END

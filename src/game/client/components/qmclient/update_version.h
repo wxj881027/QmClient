@@ -11,6 +11,7 @@ struct SQmClientVersion
 };
 
 bool ParseQmClientVersion(const char *pVersion, SQmClientVersion &Version);
-bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool LocalIsDevelopmentBuild = false);
+// 候选版与正式版共用 X.Y：同版本正式版可晋级候选版，同版本候选版不重复更新。
+bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool LocalIsDevelopmentBuild = false, bool LocalIsCandidateBuild = false, bool RemoteIsCandidate = false);
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_UPDATE_VERSION_H

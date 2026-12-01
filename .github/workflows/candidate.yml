@@ -1,0 +1,58 @@
+name: Preview Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Candidate version, e.g. 3.4 (published as a vX.Y pre-release)"
+        required: true
+        type: string
+      skip_tests:
+        description: "Skip tests"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-candidate-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate Candidate Version
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Require a canonical formal candidate version
+        env:
+          CANDIDATE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from qmclient_scripts.versioning import parse_version
+
+          value = os.environ["CANDIDATE_VERSION"]
+          if re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value) is None:
+              raise SystemExit("Candidate version must be a canonical X.Y without v or -preview.N")
+          parse_version(value)
+          PY
+
+  release:
+    name: Publish Preview Candidate
+    needs: validate
+    if: github.repository == 'wxj881027/QmClient'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      # 候选版用正式版本号（vX.Y），以预发布状态发出：只进客户端的「预览版」通道，
+      # 不碰 releases/latest，所以正式通道的用户收不到。
+      release_tag: v${{ inputs.version }}
+      prerelease: true
+      skip_tests: ${{ inputs.skip_tests }}
+    secrets: inherit
