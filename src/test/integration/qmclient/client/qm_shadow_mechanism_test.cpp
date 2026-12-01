@@ -220,6 +220,29 @@ TEST(ShadowMechanism, DoorCollisionOwnershipStaysWithPlayableWorld)
 	EXPECT_EQ(DoorTile.m_Index, 0);
 }
 
+TEST(ShadowMechanism, ReplayWorldBuildsDoorGeometryWithoutWritingMapCollision)
+{
+	SMechanismFixture F;
+	F.m_WithSwitch = true;
+	F.SetGameEntity(2, 2, ENTITY_DOOR);
+	F.SetGameEntity(2, 3, ENTITY_LASER_SHORT);
+	F.Init();
+
+	auto pWorld = qm_map_mechanisms::BuildReplayWorld(&F.m_Collision);
+	auto *pDoor = dynamic_cast<CDoor *>(pWorld->FindFirst(CGameWorld::ENTTYPE_DOOR));
+	ASSERT_NE(pDoor, nullptr);
+	ASSERT_TRUE(pDoor->Active());
+	const vec2 Hub(80.0f, 80.0f);
+	const CLaserData Data = pDoor->RenderData(0);
+	EXPECT_EQ(Data.m_To, Hub);
+	EXPECT_EQ(Data.m_From, Hub + vec2(0.0f, 96.0f));
+
+	const int DoorIndex = F.m_Collision.GetPureMapIndex(Hub);
+	CDoorTile DoorTile{};
+	F.m_Collision.GetDoorTile(DoorIndex, &DoorTile);
+	EXPECT_EQ(DoorTile.m_Index, 0);
+}
+
 TEST(ShadowMechanism, DoorSnapshotMatchingRespectsSide)
 {
 	SMechanismFixture F;
@@ -242,7 +265,7 @@ TEST(ShadowMechanism, DoorSnapshotMatchingRespectsSide)
 	Options.m_BuildPickups = false;
 	Options.m_RegisterDoorCollision = false;
 	int NextEntityId = 100;
-	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, &F.m_Collision, NextEntityId, Options);
+	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, NextEntityId, Options);
 	ASSERT_EQ(Counts.m_Doors, 2);
 
 	bool FoundUp = false;

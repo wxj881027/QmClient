@@ -3,6 +3,7 @@
 
 #include <game/client/prediction/gameworld.h>
 
+#include <memory>
 #include <vector>
 
 class CCollision;
@@ -43,7 +44,9 @@ namespace qm_map_mechanisms
 	};
 
 	// NextEntityId 由调用方独占；返回实际构建数量，并推进 NextEntityId。
-	SBuildCounts Build(CGameWorld &World, CCollision *pCollision, int &NextEntityId, const SBuildOptions &Options = {});
+	SBuildCounts Build(CGameWorld &World, int &NextEntityId, const SBuildOptions &Options = {});
+	// 影子回放使用独立的只读机关世界，借用当前地图碰撞获取几何。
+	std::unique_ptr<CGameWorld> BuildReplayWorld(CCollision *pCollision);
 
 	// 影子世界没有逐 tick 的 CGameWorld::Tick，静态激光与拖拉需要按回放播放头
 	// 单独推进相位和移动平台位置。支持后退拖动：内部会从时间线零点重算。

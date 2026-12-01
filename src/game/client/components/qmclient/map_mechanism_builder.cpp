@@ -102,9 +102,10 @@ namespace
 
 namespace qm_map_mechanisms
 {
-	SBuildCounts Build(CGameWorld &World, CCollision *pCollision, int &NextEntityId, const SBuildOptions &Options)
+	SBuildCounts Build(CGameWorld &World, int &NextEntityId, const SBuildOptions &Options)
 	{
 		SBuildCounts Counts;
+		CCollision *pCollision = World.Collision();
 		if(pCollision == nullptr)
 			return Counts;
 
@@ -325,6 +326,16 @@ namespace qm_map_mechanisms
 		if(Options.m_RegisterDoorCollision)
 			World.ResetDoorCollision();
 		return Counts;
+	}
+
+	std::unique_ptr<CGameWorld> BuildReplayWorld(CCollision *pCollision)
+	{
+		auto pWorld = std::make_unique<CGameWorld>();
+		pWorld->Init(pCollision, nullptr, nullptr);
+		pWorld->m_WorldConfig = {};
+		int NextEntityId = 600000;
+		Build(*pWorld, NextEntityId, {.m_BuildPickups = false, .m_RegisterDoorCollision = false, .m_InheritSnapshotLights = false});
+		return pWorld;
 	}
 
 	void AdvanceMechanisms(CGameWorld &World, int Tick, int RenderTick)
