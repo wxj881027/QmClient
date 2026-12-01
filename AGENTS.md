@@ -1,89 +1,39 @@
+
 # AGENTS.md
 
-QmClient（Q1menG Client）基于 DDNet / TaterClient，主要使用 C++，辅以 Rust、Python；构建使用 CMake，依赖 `ddnet-libs/` 子模块（预编译优先）。
+QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅以 Rust、Python；使用 CMake 构建，依赖 `ddnet-libs/` 子模块（预编译优先）。
 
-## 执行与授权
+## 全局边界
 
-- 按当前请求和已有上下文执行到完成；已授权的调查、准备和可逆修改直接推进，不重复确认。
-- 歧义只在影响实现、范围或风险时澄清；先完成不依赖答案的工作。用户追加要求时保留有效成果，调整剩余工作。
-- 超出授权范围或涉及破坏性、外部操作时，先完成可审查的准备再确认。若规则导致暂停，指出具体文件、原文和适用原因。
-- 遇到非自己产生的文件改动，先视为用户或其他任务正在操作：不回退、不覆盖、不纳入本次提交。
-- 只有任务独立且并行确能节省时间或提高质量时才委托；高风险改动可独立复核，工具不可用时自行审查并说明限制，不因此停工。
+- **并发改动保护**：遇到非本次任务产生的文件改动，视为用户或其他 Agent 的进行中工作，保持原样且不纳入本次提交。
+- **范围与上游隔离**：紧扣当前任务并遵循附近 DDNet 模式；引擎核心、协议、snapshot/输入/时序、物理/碰撞/预测、地图/回放、rank 可达性、demo/skin/配置/存档格式、服务端玩法、地图编辑器、第三方库、根 `CMakeLists.txt` 及 Release CI 仅在明确授权时修改。
+- **目录与编码约定**：
+  - QmClient 功能落在 `src/game/client/components/qmclient/`、`src/game/client/QmUi/`、Qm 配置头与 `qmclient_scripts/`；根 `scripts/` 保持为 DDNet 上游同步区。
+  - 配置前缀用 `qm_` / `Qm`；代码注释用中文；UTF-8 编码并保留原 BOM、换行与缩进；文档路径统一用 `/`。
+  - 临时产物、日志与一次性脚本统一放 `tmp/`（由人工清理）；`qmclient_scripts/` 仅放可复用项目脚本。
+- **配置与平台默认策略**：
+  - 未发布前不做 `cl_config_version` 配置迁移，删改配置或枚举时直接更新默认值与范围。
+  - 移动端仅作观战端；除非任务直接涉及 `CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` 或移动端专属 UI，否则不以移动端为约束或风险项。
 
-## 工作区与构建
+## 构建与运行入口
 
-每个会话只处理当前工作区；开始前用单次 shell 确认 `git status --short`、`git branch --show-current` 和 `git rev-parse HEAD`。
+- Windows 构建统一调用 `qmclient_scripts/cmake-windows.cmd`（自动加载 VS/MSVC 环境并修复 Ninja 依赖前缀）。
+- 首次配置：`cmd /c qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF`
+- 常用命令：`cmd /c qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8`；测试目标 `run_cxx_tests`、`run_rust_tests`。
+- 同一目录下的构建、测试、benchmark、打包与 gate 串行运行；本地偏好仅读取 `.agents/machine.local.json`。
 
-- 只维护两个互相独立的工作区：主工作树和 `QmClient-wt-1`；不自动创建其他 Worktree。
-- 两边不交接：一个工作区的未提交修改、提交、分支和构建产物不属于另一个工作区，不维护跨工作区交接文件或槽位记录。
-- `QmClient-wt-1` 是可随时舍弃的实验区，固定在普通分支 `dev1`，不使用 detached HEAD，也不创建其他分支；重建时从远程 `master` 创建 `dev1`。
-- `.agents/machine.local.json` 只读取构建目录、并行预算和烟测窗口偏好，不作为交接状态或授权来源，不提交、不推送。
-- 无本地配置时沿用当前目录和分支，默认构建目录 `cmake-build-fast`，单次 `-j 6`；每个工作区独占自己的构建目录和缓存，不共享中间产物。
-- 同一目录的构建、测试、benchmark、打包和 gate 串行；跨目录也计入全机资源预算。不自动创建临时 Worktree，不用 `reset --hard` 或 `clean` 清场。
-- 合并远程、长期或 reset 过的分支前，先按 [长期分支与远程合并流程](docs/归档/2026-10-18-长期分支与远程合并流程.md) 列出对方删除项；已明确删除的功能、配置和 UI 入口保持删除，合并后做净差异与回潮审查。
-- 烟测与实机截图一律窗口化（`gfx_fullscreen 0`）启动，不用无边框/全屏：该模式切出窗口会卡顿或黑屏，截图与交互脚本易失焦。纯启动烟测尽量后台最小化；视觉与交互验收用可见窗口，最小化结果不能替代视觉证据。需要全屏证据时用窗口化全屏并在说明中写明；图形后端启动时不保证完全不激活窗口。交付人工验证命令时使用实际工作区和构建目录的 PowerShell 路径。脚本改 `settings.cfg` 前备份、结束还原，只结束自己启动的实例。
+## 按需读取路由（先读再动手）
 
-## 项目边界
+执行具体任务前，仅加载命中的子规范或 skill，不递归加载无关文件：
 
-- 聚焦当前任务，遵循附近 DDNet 模式；不顺手重构上游或引入无关抽象。
-- QmClient 功能优先落在 `src/game/client/components/qmclient/`、`src/game/client/QmUi/`、Qm 配置头和 `qmclient_scripts/`。
-- 未明确授权不改协议、snapshot/输入/时序、物理/碰撞/预测、地图/回放行为、rank 可达性及 demo/skin/配置/存档格式。引擎核心、服务端玩法、地图编辑器、第三方库、根 `CMakeLists.txt`、Release CI 只在任务明确涉及的范围内修改。
-- 客户端进程只操作当前工作区开发目录下启动的实例；工作区外或安装目录中的正式客户端须当次明确授权。
-- **移动端只做观战端**。除任务本身就是移动端外，不以移动端为约束，也不把“可能变慢 / 不适配 / 布局挤”写成风险、待办或评估项；只有改动落在 `CONF_PLATFORM_ANDROID` / `CONF_PLATFORM_IOS` 宏或手机端专属 UI 与设置时才讨论。判断标准是“值不值得为移动端改”，默认不值得。
-- **UI 先找现成组件，再谈自绘**：`src/game/client/QmUi/` 已有胶囊页签/多选一（`CMenus::DoSegmentedChoice`、`ui_widget::CapsuleTabBar`）、按钮、输入框、滚动区、卡片骨架；能复用就复用，只有确实缺这个组件才自绘。同一视觉件出现在两个页面上时必须来自同一组件。
-- **UI 改动先读术语规范**：涉及 UI、界面、布局、动画、组件交互（从属行、行尾说明、tooltip、卡片、菜单、弹窗等）或改动 `src/game/client/QmUi/` 时，先读 [UI 全局术语与组件规范](docs/规格/UI全局术语与组件规范.md)。该文件给出每个术语的唯一代码入口与禁止的反面写法，禁止凭记忆猜类名或 token 名。DDNet 原生 UI（`src/game/client/ui.*`、`menus*` 上游部分）不按该文件改造。
-- **界面配色按视觉层分组**：加配置项或改控件颜色前读 [UI 视觉分组与自定义边界](docs/规格/2026-11-14-UI视觉分组与自定义边界.md)。同一视觉层只允许一份配置（控件底、弹层底、界面表面、卡片、强调色、文字），选中色与活动态描边不设独立配置，组件内部角色色放该组件的 token 命名空间。预览能直接操作的交互不再补等价表单控件。
-- Qm 配置前缀使用 `qm_` / `Qm`；代码注释用中文；UTF-8，保留原 BOM、换行与缩进；文档路径用 `/`。
-- **未发布前不做配置迁移**：不新增 `cl_config_version` 迁移块、兼容读入分支或旧值换算。删改配置项、枚举值或预设索引时直接改默认值、取值范围和 UI 顺序；同值在新旧语义下无法自判，迁移只会制造歧义，发布后按当时已发布的语义再补。
-- 日志和临时产物放 `tmp/`（由人类开发者手动清理）。仓库根只放正式工程文件；一次性脚本、探针、抓取结果、构建日志、临时补丁用完即移入 `tmp/`，不为一次验证另起临时构建或临时脚本。
-
-## 按需读取
-
-新增或修改测试、fixture、benchmark 时，先读 [src/test/AGENTS.md](src/test/AGENTS.md)；benchmark 另读 [benchmark/AGENTS.md](src/test/benchmark/AGENTS.md) 和 verification skill 的性能参考。这些入口同样适用于在生产代码任务中附带编写测试，不能只参考邻近旧测试。
-
-先读相关实现与调用点；有直接相关的有效 plan/spec 时再读。只加载命中任务的 skill 与参考，不递归加载关联文件。
-
-| 任务                                 | `.agents/skills/` 下的入口            |
-| ------------------------------------ | --------------------------------------- |
-| C++ 实现、调试、重构                 | `qmclient-cpp-conventions/SKILL.md`   |
-| 选择验证、交付代码                   | `qmclient-verification-gate/SKILL.md` |
-| 代码审查、深度质量审计、发布风险审查 | `qmclient-code-review/SKILL.md`       |
-| 翻译、生成链及污染/迁移/覆盖审计     | `qmclient-i18n-workflow/SKILL.md`     |
-| 提交、PR、版本与发布                 | `qmclient-git-commit/SKILL.md`        |
-
-翻译不是每个任务的默认步骤：改 `Localize` 文案但任务与翻译无关时，不运行 extract/generate/validate，也不提交 `data/languages/*.txt` 的顺带变化。
-
-维护规则时读 [.agents/README.md](.agents/README.md)；使用脚本时按需读 [qmclient_scripts/scripts_overview.md](qmclient_scripts/scripts_overview.md)。
-
-## 测试代码规范
-
-测试层级的完整定义、编写与保留、源码合同边界和覆盖规则唯一维护在 [src/test/AGENTS.md](src/test/AGENTS.md) 的「测试规则」一节；新增或修改任何层级的测试都先读该节。根文件只保留三条不可协商的边界：
-
-- 测试按单元、集成、端到端、冒烟、静态合同分层放置，不混写；端到端与冒烟放 `qmclient_scripts/integration/`，根 `scripts/` 属 DDNet 上游同步区，不加入 QmClient 特化。
-- 禁止用源码字符串、函数体截取或 `ReadTestSourceFile` 证明运行时行为；静态合同只用于缺少稳定运行时观察点、且约束属于构建或架构边界的情况。
-- “测试数量”“测试通过”“代码覆盖率”是不同证据：没有 line/function/branch 报告时不得声称覆盖率；构建成功不等于运行时、端到端、视觉或跨平台行为通过；最终回复记录实际运行的层级、过滤范围和未覆盖场景。
-
-## 构建入口
-
-- Windows 构建必须使用 `qmclient_scripts/cmake-windows.cmd`，不要直接调用 `cmake --build`；封装脚本会加载 VS/MSVC 环境并调用 `repair_ninja_msvc_prefix.py` 修复 Ninja 依赖前缀。
-- 常用命令：`cmd /c qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 6`；C++ 测试目标 `run_cxx_tests`，Rust 测试目标 `run_rust_tests`。
-- 首次配置：`qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release`。
-
-## 验证与交付
-
-- 按 [verification skill](.agents/skills/qmclient-verification-gate/SKILL.md) 选择风险匹配的测试与 gate：低风险可只跑相关过滤测试，常规代码至少 quick gate；已覆盖的检查不重复执行。
-- 修复可复现行为时优先先写失败测试；小改动不为满足 TDD 写实现镜像或无意义测试。
-- 性能敏感代码尽量模块化并可用 Google Benchmark 测量生产实现；性能验证由 verification skill 选择。功能测试或 gate 通过不等于性能证据，CPU 微基准不等于帧、设备和玩家场景实测。
-- 纯文档改动人工核对内容、链接和状态，不跑代码 gate；未验证的运行时或跨平台行为不称通过。
-- 默认用自然段说明结果、验证和真实剩余问题；必要时才列项，普通回复不套 commit/PR 模板。
-- 版本与通道遵循 [版本号与发布通道](docs/归档/版本号与发布通道.md)：正式版 `X.Y`，预览版 `X.Y-preview.N`，不使用额外代号。仅在用户授权时通过 `bump_version.py` 修改；预览批次由发布 CI 按构建序号生成，源码固定为 `0`；普通提交、纯调查、文档和规则维护不升级版本。操作入口见 Git skill。
-
-## 文档权威
-
-- 本文件管全局边界，skills 管专项操作，`references/` 只放按需资料。新文档按内容归档：功能设计与实施方案 → `docs/规格/`；历史调研、修复记录、被替代方案 → `docs/归档/`；长期、高风险、跨多轮的架构计划 → `docs/架构/`（一项工作一份，单一归口，允许 HTML）。
-- 新文档用 `YYYY-MM-DD-中文主题.md`（日期取本地创建日期）；`AGENTS.md`、`README.md`、`SKILL.md` 等固定入口沿用原名。正文写清目标、行为和实现安排，不套 skill、审查报告或提交模板。
-- 优先更新已有文档，不为每轮测试、提交或审查新建报告；同一任务的阶段证据集中维护。已完成的实施安排、阶段验收和修复记录移入 `docs/归档/` 并标注历史状态；仍有效的功能规格和未完成验收留在 `docs/规格/`；归档时修正引用。
-- 只采用与当前任务相符且仍有效的文档；`draft` 仅在你采纳后作为实现依据；无状态文档须核对现状，不能仅凭日期判断有效性。
-- 归档、过时或被替代的文档只作历史线索；保留记录，用状态或 supersedes 标注替代关系。
-- 重要决策、长任务进度和交接证据写入版本化文档；小任务直接在最终回复交付，不强制新建计划或报告。
-- **术语规范同提交同步**：在 `src/game/client/QmUi/` 新增、重构或废弃通用组件、布局原语、行级模式或 `ui_token::` 时，必须在同一次 Git 提交内按「标题（英文名） / 一句话定义 / 唯一实现 / 禁止的反面写法」四项格式更新 [UI 全局术语与组件规范](docs/规格/UI全局术语与组件规范.md)；职责相近的组件还要补横向对比表。
+| 触发场景 / 涉及目录                              | 必读入口                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------- |
+| UI、布局、动画、配色或 `src/game/client/QmUi/` | `src/game/client/QmUi/AGENTS.md`                                  |
+| 新增或修改测试、fixture、benchmark               | `src/test/AGENTS.md`（性能另读 `src/test/benchmark/AGENTS.md`） |
+| C++ 实现、调试、模块化与重构                     | `.agents/skills/qmclient-cpp-conventions/SKILL.md`                |
+| 烟测、窗口策略、视觉验收、Benchmark 与 gate      | `.agents/skills/qmclient-verification-gate/SKILL.md`              |
+| 代码审查、深度质量审计、发布风险审查             | `.agents/skills/qmclient-code-review/SKILL.md`                    |
+| `Localize` 文案、翻译链与术语同步              | `.agents/skills/qmclient-i18n-workflow/SKILL.md`                  |
+| 提交、PR、版本号与发布通道                       | `.agents/skills/qmclient-git-commit/SKILL.md`                     |
+| 新建、更新或归档文档 / HTML 汇报                 | `docs/AGENTS.md`                                                  |
+| 维护规则或调用项目脚本                           | `.agents/README.md` / `qmclient_scripts/scripts_overview.md`    |
