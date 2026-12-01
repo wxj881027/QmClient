@@ -3225,6 +3225,43 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 #endif
 }
 
+void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads)
+{
+	if(pVertices == nullptr || NumQuads <= 0)
+		return;
+
+	if(m_NumVertices > 0)
+		FlushVertices();
+
+	CCommandBuffer::SCommand_RenderProceduralEntityBatch Cmd;
+	Cmd.m_State = m_State;
+	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Cmd.m_State.m_Texture = -1;
+	Cmd.m_Params = Params;
+	constexpr int VerticesPerQuad = 4;
+	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / VerticesPerQuad;
+	constexpr size_t BytesPerQuad = VerticesPerQuad * sizeof(GL_SVertex);
+	static_assert(MaxQuads * BytesPerQuad <= CMD_BUFFER_DATA_BUFFER_SIZE);
+	if(static_cast<size_t>(NumQuads) > std::numeric_limits<size_t>::max() / BytesPerQuad)
+		return;
+
+	for(int FirstQuad = 0; FirstQuad < NumQuads;)
+	{
+		const int BatchQuads = std::min(MaxQuads, NumQuads - FirstQuad);
+		const size_t VertexDataSize = BatchQuads * BytesPerQuad;
+		Cmd.m_PrimCount = static_cast<unsigned>(BatchQuads);
+		Cmd.m_pVertices = static_cast<CCommandBuffer::SVertex *>(AllocCommandBufferData(VertexDataSize));
+		AddCmd(Cmd, [&] {
+			Cmd.m_pVertices = static_cast<CCommandBuffer::SVertex *>(m_pCommandBuffer->AllocData(VertexDataSize));
+			return Cmd.m_pVertices != nullptr;
+		});
+		mem_copy(Cmd.m_pVertices, pVertices + static_cast<size_t>(FirstQuad) * VerticesPerQuad, VertexDataSize);
+		m_pCommandBuffer->AddRenderCalls(1);
+		FirstQuad += BatchQuads;
+	}
+}
+
 int CGraphics_Threaded::CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices)
 {
 	static_assert(sizeof(GL_SVertex3D) == 40, "GL_SVertex3D must stay tightly packed (40 bytes)");
@@ -5160,7 +5197,7 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 	WaitForIdle();
 }
 
-void CGraphics_Threaded::Swap()
+void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
 	if(m_In3DPass)
 		End3D();
@@ -5196,6 +5233,7 @@ void CGraphics_Threaded::Swap()
 	if(!Swapped)
 	{
 		CCommandBuffer::SCommand_Swap Cmd;
+		Cmd.m_ClientFrame = ClientFrame;
 		AddCmd(Cmd);
 	}
 

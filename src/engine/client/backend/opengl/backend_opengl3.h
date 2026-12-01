@@ -21,6 +21,7 @@ class CGLSLTextProgram;
 class CGLSLMediaIslandSdfProgram;
 class CGLSLRoundedRectSdfProgram;
 class CGLSLProceduralRingProgram;
+class CGLSLProceduralEntityProgram;
 class CGLSLGaussianBlurProgram;
 class CGLSLRender3DProgram;
 
@@ -63,6 +64,8 @@ protected:
 	bool m_RoundedRectSdfTexturedProgramValid = false;
 	CGLSLProceduralRingProgram *m_pProceduralRingProgram = nullptr;
 	bool m_ProceduralRingProgramValid = false;
+	CGLSLProceduralEntityProgram *m_pProceduralEntityProgram = nullptr;
+	bool m_ProceduralEntityProgramValid = false;
 	CGLSLGaussianBlurProgram *m_pGaussianBlurProgram = nullptr;
 	bool m_GaussianBlurProgramValid = false;
 	CGLSLRender3DProgram *m_pRender3DProgram = nullptr;
@@ -149,6 +152,7 @@ protected:
 	void Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand) override;
 	void Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand) override;
 	void Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand) override;
+	void Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand) override;
 	void Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand) override;
 	void Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand) override;
 	void Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand) override;

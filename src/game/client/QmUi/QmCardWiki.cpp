@@ -35,6 +35,18 @@ namespace
 			Localizable("Wide chat lines cover the game; keep the width to what you actually read."),
 		},
 		{
+			"deck:appearance-entity-preview",
+			Localizable("Previews the current entity appearance on walls and gameplay tiles."),
+			Localizable("Change the entity style, colors or outline settings, then compare the wall and tile samples in this card."),
+			Localizable("The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings."),
+		},
+		{
+			"deck:appearance-entity-render",
+			Localizable("Replace entity and wall textures with procedural fills and effects"),
+			Localizable("Set \"Entity render style\" to \"Procedural fill\" to replace wall textures. Adjust \"Entity motion\", \"Custom colors\" and \"Custom outline colors\" on the same card."),
+			Localizable("Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card."),
+		},
+		{
 			"deck:appearance-hook-collision-main",
 			Localizable("Configures the hook range and collision guide lines drawn around your Tee."),
 			Localizable("Enable the guide line, then set its length, style and colors."),

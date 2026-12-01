@@ -56,6 +56,18 @@ namespace qm_card_catalog
 		float m_Height = 0.0f;
 		uint64_t m_Revision = 0;
 	};
+	enum class ETClientCardFamily
+	{
+		NONE,
+		MAIN,
+		BIND_WHEEL,
+		CHAT_BINDS,
+		WARLIST,
+		STATUS_BAR,
+		PROFILES,
+		CONFIGS,
+	};
+	ETClientCardFamily TClientCardFamily(const char *pStableId);
 	bool IsTClientCard(const char *pStableId);
 
 	// 功能分类卡片的布局版本。编辑行与文本缓存由各自卡片模块维护，
@@ -163,6 +175,7 @@ namespace qm_card_catalog
 		static bool RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue);
 		static void RenderQmVisualStreamerContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing);
 		static void RenderQmVisualEntityOverlayContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+		static void RenderQmVisualEntityRenderContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 		static void RenderQmVisualCollisionHitboxContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 		static void RenderQmVisualWeaponAnimationContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ContentGap, bool PrewarmOnly);
 		static void RenderQmVisualChatBubbleContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

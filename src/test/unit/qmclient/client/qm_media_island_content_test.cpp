@@ -290,7 +290,7 @@ TEST(QmHudMediaIslandWaveform, SevenBarsDoNotRepeatAcrossMultiSecondOffsets)
 			const float Time = Sample * 0.125f;
 			for(int Bar = 0; Bar < 7; ++Bar)
 				LargestDifference = std::max(LargestDifference, std::abs(QmHudMediaIslandWaveBarHeight(Bar, Time, 1.0f) -
-					QmHudMediaIslandWaveBarHeight(Bar, Time + OffsetMs * 0.001f, 1.0f)));
+											 QmHudMediaIslandWaveBarHeight(Bar, Time + OffsetMs * 0.001f, 1.0f)));
 		}
 		EXPECT_GT(LargestDifference, 0.02f) << OffsetMs;
 	}

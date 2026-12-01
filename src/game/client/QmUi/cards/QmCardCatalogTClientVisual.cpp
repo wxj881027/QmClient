@@ -373,23 +373,27 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
+	const SSettingsContentMetrics Metrics = Ctx.m_Metrics;
+	const float LineSize = Metrics.m_LineHeight;
+	const float RowSpacing = Metrics.m_LineSpacing;
+	const float BodySize = Metrics.m_BodySize;
 	CUIRect Row;
-	if(Flow.Control("outline-enabled", LineSize, Row, RowSpacing))
+	if(Flow.Control("outline-enabled", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, LineSize);
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, LineSize, 0.0f, BodySize);
 	}
-	if(Flow.Control("outline-entities", LineSize, Row, RowSpacing))
+	if(Flow.Control("outline-entities", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, LineSize);
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, LineSize, 0.0f, BodySize);
 	}
 	// 全局透明度作用于所有类型，属于主行，不能和某个类型的具体参数混在一起。
-	if(Flow.Control("outline-opacity", LineSize, Row, RowSpacing))
+	if(Flow.Control("outline-opacity", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 	{
-		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-outline-opacity", &g_Config.m_QmOutlineAlpha, &g_Config.m_QmOutlineAlpha, &Row, Localize("Outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-opacity", &g_Config.m_QmOutlineAlpha, &g_Config.m_QmOutlineAlpha, &Row, Localize("Outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	if(Flow.Control("outline-solid-opacity", LineSize, Row, RowSpacing))
+	if(Flow.Control("outline-solid-opacity", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 	{
-		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-outline-solid-opacity", &g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, &Row, Localize("Solid tile outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-solid-opacity", &g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, &Row, Localize("Solid tile outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
 	// 类型行：开关 + 名称 + 常驻色块 + 重置。开关本身就是“是否展开内部配置项”：
 	// 和别处一致，打开才出现宽度等细调，不再额外挂一个折叠箭头（两个展开入口会互相打架）。
@@ -399,27 +403,23 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	static CSettingsRowReveal s_aTypeReveal[8];
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
 	const float FrameDt = Ctx.m_UiContext.m_FrameDt;
-	const float SubIndent = ui_token::settings::row::SUB.m_Indent * Ctx.m_Metrics.m_UiScale;
+	const float SubIndent = ui_token::settings::row::SUB.m_Indent * Metrics.m_UiScale;
 	const auto OutlineType = [&](const int Index, const char *pId, const char *pName, int &Enabled, int &Width, unsigned int &Color, const unsigned int ColorDefault) {
 		CUIRect TypeRow;
-		if(Flow.Control(pId, LineSize, TypeRow, ui_token::settings::row::PRIMARY.m_Spacing))
+		if(Flow.Control(pId, Metrics.m_ButtonHeight, TypeRow, ui_token::settings::row::PRIMARY.m_Spacing))
 		{
-			const float Side = std::min(TypeRow.h, ui_token::tclient::visual::TYPE_ICON_SIZE);
-			CUIRect Reset, Swatch, Control;
-			TypeRow.VSplitRight(Side, &Control, &Reset);
-			Control.VSplitRight(MarginExtraSmall, &Control, nullptr);
-			Control.VSplitRight(Side, &Control, &Swatch);
-			Control.VSplitRight(RowSpacing, &Control, nullptr);
-
+			// 色块与重置按钮复用颜色行组件几何：两者都是行高正方形，和其他颜色行同一套 Token。
+			const SSettingsColorRowLayout TypeLayout = ResolveSettingsColorRowLayout(TypeRow, Metrics, false, false);
+			const bool CanEdit = Flow.Input() && !Ctx.m_ReadOnly;
 			const int Checked = Enabled != 0;
-			if(DoTClientSettingsButton_CheckBox(&Enabled, pId, pName, Checked, &Control, FontSize) && Flow.Input() && !Ctx.m_ReadOnly)
+			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &TypeLayout.m_LabelRect) && CanEdit)
 				Enabled ^= 1;
 			// 轮廓颜色不开放 alpha：透明度由本卡片的全局 / Solid 滑条统一控制，
 			// 取色器打开时也不能把配置高字节写成 0。
-			DoButton_ColorPicker(&Swatch, &Color, false);
-			if(Ui()->DoButton_QmIcon(&s_aOutlineResetButtons[Index], EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &Reset, IGraphics::CORNER_ALL))
+			DoButton_ColorPicker(&TypeLayout.m_ColorButtonRect, &Color, false);
+			if(Ui()->DoButton_QmIcon(&s_aOutlineResetButtons[Index], EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &TypeLayout.m_ResetButtonRect, IGraphics::CORNER_ALL) && CanEdit)
 				Color = ColorDefault;
-			GameClient()->m_Tooltips.DoToolTip(&s_aOutlineResetButtons[Index], &Reset, Localize("Reset"));
+			GameClient()->m_Tooltips.DoToolTip(&s_aOutlineResetButtons[Index], &TypeLayout.m_ResetButtonRect, Localize("Reset"));
 		}
 		if(!s_aTypeReveal[Index].Update(Enabled != 0, FrameDt, MotionLevel))
 			return;
@@ -439,50 +439,21 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			TypeRow.h = LineSize;
 			TypeRow.x += SubIndent;
 			TypeRow.w = std::max(0.0f, TypeRow.w - SubIndent);
-			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
+			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
 		}
 		Flow.EndReveal();
 	};
-	// 细调参数收进“个性调整”折叠行：它是配置层，不能和上面的功能开关长得一样。
-	// 这张卡上方已经有一组滑条做视觉分隔，折叠行不再额外画分割线。
-	// 展开/收起走布局高度过渡：内容从 0 长出来、下方行跟着让位，收起时先收高度再停声明。
-	static CButtonContainer s_OutlineFoldRowButton;
-	static CSettingsRowReveal s_OutlineSectionReveal;
-	bool &SectionExpanded = qm_card_catalog::SettingsPersonalizationExpanded("tclient:tile-outlines");
-	const bool SectionDeclared = s_OutlineSectionReveal.Update(SectionExpanded, FrameDt, MotionLevel);
-	const SQmListEntryVisual SectionVisual = s_OutlineSectionReveal.Visual(MotionLevel);
-	CUIRect FoldRow;
-	if(Flow.Control("outline-personalization", LineSize, FoldRow, ui_token::settings::row::FOLD.m_Spacing))
-	{
-		SSettingsFoldRowStyle FoldStyle = ResolveSettingsFoldRowStyle(
-			SettingsCardDeckVisualOptions().m_BorderColor,
-			ResolveConfiguredAccentColor().WithAlpha(1.0f));
-		const bool Clicked = SettingsFoldRow(Ui(), &s_OutlineFoldRowButton, FoldRow, Localize("Personal adjustments"), Ctx.m_Metrics.m_SmallSize, SectionExpanded, FoldStyle);
-		if(Clicked && Flow.Input() && !Ctx.m_ReadOnly)
-		{
-			SectionExpanded = !SectionExpanded;
-			qm_card_catalog::SaveSettingsPersonalizationExpanded();
-		}
-	}
-	Flow.BeginReveal(SectionVisual.m_Fade);
-	std::optional<CUiScopedControlAlphaScale> SectionFade;
-	if(SectionVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
-		SectionFade.emplace(Ui(), SectionVisual.m_Fade);
-	if(SectionDeclared)
-	{
-		// 每个图块种类一行、各自开关/宽度/颜色：可钩与不可钩墙体分开，冻结与深度冻结、
-		// 解冻与深度解冻也分开，不用再靠“某类型 · 深度颜色”这种隐藏子项。
-		OutlineType(0, "solid", Localize("Hookable tiles"), g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid, DefaultConfig::QmOutlineColorSolid);
-		OutlineType(1, "nohook", Localize("Unhookable tiles"), g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook, DefaultConfig::QmOutlineColorNoHook);
-		OutlineType(2, "freeze", Localize("Freeze"), g_Config.m_QmOutlineFreeze, g_Config.m_QmOutlineWidthFreeze, g_Config.m_QmOutlineColorFreeze, DefaultConfig::QmOutlineColorFreeze);
-		OutlineType(3, "deep-freeze", Localize("Deep freeze"), g_Config.m_QmOutlineDeepFreeze, g_Config.m_QmOutlineWidthDeepFreeze, g_Config.m_QmOutlineColorDeepFreeze, DefaultConfig::QmOutlineColorDeepFreeze);
-		OutlineType(4, "unfreeze", Localize("Unfreeze"), g_Config.m_QmOutlineUnfreeze, g_Config.m_QmOutlineWidthUnfreeze, g_Config.m_QmOutlineColorUnfreeze, DefaultConfig::QmOutlineColorUnfreeze);
-		OutlineType(5, "deep-unfreeze", Localize("Deep unfreeze"), g_Config.m_QmOutlineDeepUnfreeze, g_Config.m_QmOutlineWidthDeepUnfreeze, g_Config.m_QmOutlineColorDeepUnfreeze, DefaultConfig::QmOutlineColorDeepUnfreeze);
-		OutlineType(6, "kill", Localize("Kill"), g_Config.m_QmOutlineKill, g_Config.m_QmOutlineWidthKill, g_Config.m_QmOutlineColorKill, DefaultConfig::QmOutlineColorKill);
-		OutlineType(7, "tele", Localize("Tele"), g_Config.m_QmOutlineTele, g_Config.m_QmOutlineWidthTele, g_Config.m_QmOutlineColorTele, DefaultConfig::QmOutlineColorTele);
-	}
-	Flow.EndReveal();
-
+	// 每个图块种类一行、各自开关/宽度/颜色：可钩与不可钩墙体分开，冻结与深度冻结、
+	// 解冻与深度解冻也分开，不用再靠“某类型 · 深度颜色”这种隐藏子项。
+	// 类型开关是这张卡的主功能，必须直接可见，不能再收进“个性调整”折叠行。
+	OutlineType(0, "solid", Localize("Hookable tiles"), g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid, DefaultConfig::QmOutlineColorSolid);
+	OutlineType(1, "nohook", Localize("Unhookable tiles"), g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook, DefaultConfig::QmOutlineColorNoHook);
+	OutlineType(2, "freeze", Localize("Freeze"), g_Config.m_QmOutlineFreeze, g_Config.m_QmOutlineWidthFreeze, g_Config.m_QmOutlineColorFreeze, DefaultConfig::QmOutlineColorFreeze);
+	OutlineType(3, "deep-freeze", Localize("Deep freeze"), g_Config.m_QmOutlineDeepFreeze, g_Config.m_QmOutlineWidthDeepFreeze, g_Config.m_QmOutlineColorDeepFreeze, DefaultConfig::QmOutlineColorDeepFreeze);
+	OutlineType(4, "unfreeze", Localize("Unfreeze"), g_Config.m_QmOutlineUnfreeze, g_Config.m_QmOutlineWidthUnfreeze, g_Config.m_QmOutlineColorUnfreeze, DefaultConfig::QmOutlineColorUnfreeze);
+	OutlineType(5, "deep-unfreeze", Localize("Deep unfreeze"), g_Config.m_QmOutlineDeepUnfreeze, g_Config.m_QmOutlineWidthDeepUnfreeze, g_Config.m_QmOutlineColorDeepUnfreeze, DefaultConfig::QmOutlineColorDeepUnfreeze);
+	OutlineType(6, "kill", Localize("Kill"), g_Config.m_QmOutlineKill, g_Config.m_QmOutlineWidthKill, g_Config.m_QmOutlineColorKill, DefaultConfig::QmOutlineColorKill);
+	OutlineType(7, "tele", Localize("Tele"), g_Config.m_QmOutlineTele, g_Config.m_QmOutlineWidthTele, g_Config.m_QmOutlineColorTele, DefaultConfig::QmOutlineColorTele);
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;

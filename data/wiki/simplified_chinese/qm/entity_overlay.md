@@ -28,4 +28,3 @@
 ## 相关
 
 - [碰撞箱](qm:collision_hitbox)
-- [墙体轮廓](tclient:tile-outlines)

@@ -1,5 +1,7 @@
 #include "image.h"
 
+#include "image_decode_job.h"
+
 #include <game/mapitems.h>
 
 CEditorImage::CEditorImage(CEditorMap *pMap) :
@@ -11,6 +13,8 @@ CEditorImage::CEditorImage(CEditorMap *pMap) :
 
 CEditorImage::~CEditorImage()
 {
+	if(m_pDecodeJob)
+		m_pDecodeJob->Abort();
 	Graphics()->UnloadTexture(&m_Texture);
 	free(m_pData);
 	m_pData = nullptr;

@@ -21,6 +21,8 @@ inline void CCommandProcessorFragment_Vulkan::QmEnhancedMarkDisabled(const qm_vu
 	m_QmMediaIslandSdfPipelineValid = false;
 	m_ProceduralRingPipelineValid = false;
 	SyncProceduralRingCapability();
+	m_ProceduralEntityBatchPipelineValid = false;
+	SyncProceduralEntityBatchCapability();
 	if(m_pBackendCapabilities != nullptr)
 	{
 		m_pBackendCapabilities->m_MediaIslandSdf.store(false, std::memory_order_release);
@@ -44,6 +46,12 @@ inline void CCommandProcessorFragment_Vulkan::SyncProceduralRingCapability()
 {
 	if(m_pBackendCapabilities != nullptr)
 		m_pBackendCapabilities->m_ProceduralRing.store(m_ProceduralRingPipelineValid, std::memory_order_release);
+}
+
+inline void CCommandProcessorFragment_Vulkan::SyncProceduralEntityBatchCapability()
+{
+	if(m_pBackendCapabilities != nullptr)
+		m_pBackendCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityBatchPipelineValid, std::memory_order_release);
 }
 
 inline bool CCommandProcessorFragment_Vulkan::CreateMediaIslandSdfGraphicsPipeline(const char *pVertName, const char *pFragName)
@@ -129,6 +137,28 @@ inline bool CCommandProcessorFragment_Vulkan::CreateProceduralRingGraphicsPipeli
 		for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 		{
 			if(!CreateGraphicsPipeline<true>(pVertName, pFragName, m_ProceduralRingPipeline, sizeof(CCommandBuffer::SVertex), aAttributeDescriptions, aSetLayouts, aPushConstants, VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, false))
+				return false;
+		}
+	}
+	return true;
+}
+
+inline bool CCommandProcessorFragment_Vulkan::CreateProceduralEntityBatchGraphicsPipeline(const char *pVertName, const char *pFragName)
+{
+	std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
+	aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+	aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
+	aAttributeDescriptions[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, sizeof(float) * (2 + 2)};
+
+	std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_QuadUniformDescriptorSetLayout};
+	std::array<VkPushConstantRange, 1> aPushConstants{};
+	aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+
+	for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
+	{
+		for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+		{
+			if(!CreateGraphicsPipeline<true>(pVertName, pFragName, m_ProceduralEntityBatchPipeline, sizeof(CCommandBuffer::SVertex), aAttributeDescriptions, aSetLayouts, aPushConstants, VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, false))
 				return false;
 		}
 	}
@@ -548,6 +578,13 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralRing_FillExecu
 	ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 }
 
+inline void CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand)
+{
+	ExecBuffer.m_IndexBuffer = m_IndexBuffer;
+	ExecBuffer.m_EstimatedRenderCallCount = 1;
+	ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
+}
+
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 {
 	if(!m_QmMediaIslandSdfPipelineValid)
@@ -681,6 +718,47 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralRing(const CCo
 	return true;
 }
 
+inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+{
+	if(!m_ProceduralEntityBatchPipelineValid)
+		return true;
+
+	std::array<float, (size_t)4 * 2> m;
+	GetStateMatrix(pCommand->m_State, m);
+
+	bool IsTextured;
+	size_t BlendModeIndex;
+	size_t DynamicIndex;
+	size_t AddressModeIndex;
+	GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
+	(void)IsTextured;
+	(void)AddressModeIndex;
+	auto &PipeLayout = GetPipeLayout(m_ProceduralEntityBatchPipeline, false, BlendModeIndex, DynamicIndex);
+	auto &PipeLine = GetPipeline(m_ProceduralEntityBatchPipeline, false, BlendModeIndex, DynamicIndex);
+
+	VkCommandBuffer *pCommandBuffer;
+	if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
+		return false;
+	auto &CommandBuffer = *pCommandBuffer;
+	BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+
+	VkBuffer VKBuffer;
+	SDeviceMemoryBlock VKBufferMem;
+	size_t BufferOff = 0;
+	if(!CreateStreamVertexBuffer(ExecBuffer.m_ThreadIndex, VKBuffer, VKBufferMem, BufferOff, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex) * pCommand->m_PrimCount * 4))
+		return false;
+	BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, (VkDeviceSize)BufferOff);
+	BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+	SDeviceDescriptorSet UniDescrSet;
+	if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, 1, &pCommand->m_Params, sizeof(pCommand->m_Params)))
+		return false;
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, UniDescrSet);
+	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_PrimCount * 6, 1, 0, 0, 0);
+	return true;
+}
+
 inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 {
 	m_LastPipelineCreateResult = VK_SUCCESS;
@@ -689,6 +767,7 @@ inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 	m_QmRoundedRectSdfPipelineValid = false;
 	m_QmRoundedRectSdfTexturePipelineValid = false;
 	m_ProceduralRingPipelineValid = false;
+	m_ProceduralEntityBatchPipelineValid = false;
 	m_GaussianBlurPipelineValid = false;
 	// 圆角 SDF 是普通 UI 的核心 AA 路径，不能随增强渲染开关一起停用：
 	// 关闭后 UI 会退回几何圆角，只能依赖全屏 FSAA 补边，既贵又与模糊捕获冲突。
@@ -752,10 +831,36 @@ inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 		{
 			SyncProceduralRingCapability();
 		}
+		if(!m_QmEnhancedSessionDisabled)
+		{
+			m_ProceduralEntityBatchPipelineValid = CreateProceduralEntityBatchGraphicsPipeline("shader/vulkan/procedural_entities.vert.spv", "shader/vulkan/procedural_entities.frag.spv");
+			SyncProceduralEntityBatchCapability();
+			if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+				return -1;
+			if(!m_ProceduralEntityBatchPipelineValid)
+			{
+				m_ProceduralEntityBatchPipeline.Destroy(m_VKDevice);
+				if(m_ProceduralEntityBatchPipelineRequired)
+				{
+					SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Recreating the procedural entity batch pipeline failed.");
+					return -1;
+				}
+				SetWarning(EGfxWarningType::GFX_WARNING_TYPE_INIT_FAILED, "Procedural entity batch pipeline unavailable, falling back to geometry.");
+			}
+			else
+			{
+				m_ProceduralEntityBatchPipelineRequired = true;
+			}
+		}
+		else
+		{
+			SyncProceduralEntityBatchCapability();
+		}
 	}
 	else
 	{
 		SyncProceduralRingCapability();
+		SyncProceduralEntityBatchCapability();
 	}
 	// 背景模糊独立于 SDF/圆环增强模式，管线预备好后由 UI 总开关即时控制。
 	m_GaussianBlurPipelineValid = CreateGaussianBlurGraphicsPipeline("shader/vulkan/gaussian_blur.vert.spv", "shader/vulkan/gaussian_blur.frag.spv");
@@ -795,6 +900,9 @@ inline void CCommandProcessorFragment_Vulkan::CleanupQmPipelines()
 	m_ProceduralRingPipeline.Destroy(m_VKDevice);
 	m_ProceduralRingPipelineValid = false;
 	SyncProceduralRingCapability();
+	m_ProceduralEntityBatchPipeline.Destroy(m_VKDevice);
+	m_ProceduralEntityBatchPipelineValid = false;
+	SyncProceduralEntityBatchCapability();
 	m_GaussianBlurPipeline.Destroy(m_VKDevice);
 	m_GaussianBlurPipelineValid = false;
 	for(auto &aaCull : m_aaaRender3DPipelines)
@@ -811,6 +919,7 @@ inline void CCommandProcessorFragment_Vulkan::RegisterQmPipelineCommands()
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_MEDIA_ISLAND_SDF)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderMediaIslandSdf_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderMediaIslandSdf *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderMediaIslandSdf(static_cast<const CCommandBuffer::SCommand_RenderMediaIslandSdf *>(pBaseCommand), ExecBuffer); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_ROUNDED_RECT_SDF)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderRoundedRectSdf_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderRoundedRectSdf *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderRoundedRectSdf(static_cast<const CCommandBuffer::SCommand_RenderRoundedRectSdf *>(pBaseCommand), ExecBuffer); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_PROCEDURAL_RING)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderProceduralRing_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderProceduralRing *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderProceduralRing(static_cast<const CCommandBuffer::SCommand_RenderProceduralRing *>(pBaseCommand), ExecBuffer); }};
+	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderProceduralEntityBatch(static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pBaseCommand), ExecBuffer); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_CREATE_MESH_3D)] = {false, [](SRenderCommandExecuteBuffer &, const CCommandBuffer::SCommand *) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &) { return Cmd_CreateMesh3D(static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_DELETE_MESH_3D)] = {false, [](SRenderCommandExecuteBuffer &, const CCommandBuffer::SCommand *) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &) { return Cmd_DeleteMesh3D(static_cast<const CCommandBuffer::SCommand_DeleteMesh3D *>(pBaseCommand)); }};
 	m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_BEGIN_3D)] = {false, [](SRenderCommandExecuteBuffer &, const CCommandBuffer::SCommand *) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &) { return Cmd_Begin3D(static_cast<const CCommandBuffer::SCommand_Begin3D *>(pBaseCommand)); }};

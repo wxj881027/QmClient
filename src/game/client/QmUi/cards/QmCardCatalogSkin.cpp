@@ -57,6 +57,13 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 {
 	const SSettingsContentMetrics Metrics = CurrentSettingsContentMetrics();
 	CSettingsContentLayoutFlow Flow(Content);
+	CUIRect PreviewMode;
+	if(Flow.Control("tee-preview-mode", LineHeight, PreviewMode, ui_token::settings::RowGap(LineSpacing)))
+		RenderSettingsTeePreviewMode(PreviewMode, Metrics);
+	CUIRect ShowNinja;
+	if(Flow.Control("tee-show-ninja", LineHeight, ShowNinja, ui_token::settings::RowGap(LineSpacing)) &&
+		DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), g_Config.m_ClShowNinja, &ShowNinja) && Flow.Input() && !Ui()->RenderOnly())
+		g_Config.m_ClShowNinja ^= 1;
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinOutlineLocal, "Skin outline for self and dummy", Localize("Skin outline for self and dummy"), &g_Config.m_QmSkinOutlineLocal);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinOutlineOthers, "Skin outline for other players", Localize("Skin outline for other players"), &g_Config.m_QmSkinOutlineOthers);
 	CUIRect HueToggle;

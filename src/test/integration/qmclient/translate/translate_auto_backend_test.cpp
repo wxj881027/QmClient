@@ -4,22 +4,23 @@
 
 #include <test/support/translate_http_test_support.h>
 
-TEST_F(CTranslateBackendTest, AutomaticServiceSubmitsOnlyTextAndLanguages)
+TEST_F(CTranslateBackendTest, AutomaticServiceUsesShengyanWithoutClientCredentials)
 {
 	str_copy(g_Config.m_QmTranslateBackend, "auto");
 	auto pBackend = Create("我来帮你", "ja");
 	ASSERT_NE(pBackend, nullptr);
 	ASSERT_EQ(m_Http.m_vSubmissions.size(), 1u);
 	const auto &Request = m_Http.m_vSubmissions[0];
-	EXPECT_STREQ(pBackend->Name(), "Qm automatic service");
-	EXPECT_EQ(Request.m_pRequest->TimeoutSettings().m_TimeoutMs, 11000);
+	EXPECT_STREQ(pBackend->Name(), "Shengyan");
+	EXPECT_EQ(Request.m_pRequest->TimeoutSettings().m_TimeoutMs, 22000);
 	EXPECT_EQ(Request.m_Method, "POST");
 	json_value *pJson = json_parse(Request.m_Body.c_str(), Request.m_Body.size());
 	ASSERT_NE(pJson, nullptr);
-	EXPECT_EQ(pJson->u.object.length, 3u);
+	EXPECT_EQ(pJson->u.object.length, 4u);
 	EXPECT_STREQ((*pJson)["text"].u.string.ptr, "我来帮你");
 	EXPECT_STREQ((*pJson)["source"].u.string.ptr, "auto");
 	EXPECT_STREQ((*pJson)["target"].u.string.ptr, "ja");
+	EXPECT_STREQ((*pJson)["provider"].u.string.ptr, "shengyan");
 	json_value_free(pJson);
 	CTranslateResponse Response;
 	EXPECT_EQ(pBackend->Update(Response), std::nullopt);

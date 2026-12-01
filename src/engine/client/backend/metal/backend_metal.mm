@@ -157,6 +157,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	TSdfPipelineStates m_aMultiSampleRoundedRectSdfPipelines{};
 	TSdfPipelineStates m_aProceduralRingPipelines{};
 	TSdfPipelineStates m_aMultiSampleProceduralRingPipelines{};
+	TSdfPipelineStates m_aProceduralEntityPipelines{};
+	TSdfPipelineStates m_aMultiSampleProceduralEntityPipelines{};
 	id<MTLRenderPipelineState> m_GaussianBlurPipeline = nil;
 	id<MTLSamplerState> m_RepeatSampler = nil;
 	id<MTLSamplerState> m_ClampSampler = nil;
@@ -727,6 +729,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		ReleasePipelineStates(m_aMultiSampleRoundedRectSdfPipelines);
 		ReleasePipelineStates(m_aProceduralRingPipelines);
 		ReleasePipelineStates(m_aMultiSampleProceduralRingPipelines);
+		ReleasePipelineStates(m_aProceduralEntityPipelines);
+		ReleasePipelineStates(m_aMultiSampleProceduralEntityPipelines);
 		ReleaseMetalObject(m_GaussianBlurPipeline);
 		ReleaseMetalObject(m_RepeatSampler);
 		ReleaseMetalObject(m_ClampSampler);
@@ -1749,6 +1753,71 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return Success;
 	}
 
+	bool CreateProceduralEntityPipelineStates(uint32_t SampleCount, TSdfPipelineStates &Pipelines)
+	{
+		if(SampleCount == 0 || m_Device == nil || m_ShaderLibrary == nil)
+			return false;
+		TSdfPipelineStates NewPipelines{};
+		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_entity_vertex"];
+		id<MTLFunction> FragmentFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_entity_fragment"];
+		if(VertexFunction == nil || FragmentFunction == nil)
+		{
+			ReleaseMetalObject(VertexFunction);
+			ReleaseMetalObject(FragmentFunction);
+			return false;
+		}
+
+		MTLVertexDescriptor *pVertexDescriptor = [[MTLVertexDescriptor alloc] init];
+		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat2;
+		pVertexDescriptor.attributes[0].offset = offsetof(GL_SVertex, m_Pos);
+		pVertexDescriptor.attributes[0].bufferIndex = 0;
+		pVertexDescriptor.attributes[1].format = MTLVertexFormatFloat2;
+		pVertexDescriptor.attributes[1].offset = offsetof(GL_SVertex, m_Tex);
+		pVertexDescriptor.attributes[1].bufferIndex = 0;
+		pVertexDescriptor.attributes[2].format = MTLVertexFormatUChar4Normalized;
+		pVertexDescriptor.attributes[2].offset = offsetof(GL_SVertex, m_Color);
+		pVertexDescriptor.attributes[2].bufferIndex = 0;
+		pVertexDescriptor.layouts[0].stride = sizeof(GL_SVertex);
+		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerVertex;
+
+		bool Success = true;
+		for(int Blend = 0; Blend <= static_cast<int>(EMetalBlendMode::ADDITIVE); ++Blend)
+		{
+			MTLRenderPipelineDescriptor *pPipeline = [[MTLRenderPipelineDescriptor alloc] init];
+			pPipeline.vertexFunction = VertexFunction;
+			pPipeline.fragmentFunction = FragmentFunction;
+			pPipeline.vertexDescriptor = pVertexDescriptor;
+			pPipeline.rasterSampleCount = SampleCount;
+			pPipeline.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+			const SMetalBlendState BlendState = MetalBlendState(static_cast<EMetalBlendMode>(Blend));
+			pPipeline.colorAttachments[0].blendingEnabled = BlendState.m_Enabled;
+			pPipeline.colorAttachments[0].sourceRGBBlendFactor = MetalBlendFactor(BlendState.m_Source);
+			pPipeline.colorAttachments[0].destinationRGBBlendFactor = MetalBlendFactor(BlendState.m_Destination);
+			pPipeline.colorAttachments[0].sourceAlphaBlendFactor = MetalBlendFactor(BlendState.m_Source);
+			pPipeline.colorAttachments[0].destinationAlphaBlendFactor = MetalBlendFactor(BlendState.m_Destination);
+			NSError *pError = nil;
+			NewPipelines[static_cast<size_t>(Blend)] = [m_Device newRenderPipelineStateWithDescriptor:pPipeline error:&pError];
+			if(NewPipelines[static_cast<size_t>(Blend)] == nil && pError != nil)
+				dbg_msg("gfx/metal", "Procedural entity pipeline blend %d failed: %s", Blend, [[pError localizedDescription] UTF8String]);
+			Success = Success && NewPipelines[static_cast<size_t>(Blend)] != nil;
+#if !__has_feature(objc_arc)
+			[pPipeline release];
+#endif
+		}
+#if !__has_feature(objc_arc)
+		[pVertexDescriptor release];
+		[VertexFunction release];
+		[FragmentFunction release];
+#endif
+		if(Success)
+		{
+			ReleasePipelineStates(Pipelines);
+			Pipelines.swap(NewPipelines);
+		}
+		ReleasePipelineStates(NewPipelines);
+		return Success;
+	}
+
 	static bool HasSdfPipelines(const TSdfPipelineStates &Pipelines)
 	{
 		return std::all_of(Pipelines.begin(), Pipelines.end(), [](id<MTLRenderPipelineState> Pipeline) { return Pipeline != nil; });
@@ -1764,6 +1833,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	bool HasProceduralRingSupportForCurrentSampleCount() const
 	{
 		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aProceduralRingPipelines : m_aMultiSampleProceduralRingPipelines;
+		return HasSdfPipelines(Pipelines);
+	}
+
+	bool HasProceduralEntitySupportForCurrentSampleCount() const
+	{
+		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aProceduralEntityPipelines : m_aMultiSampleProceduralEntityPipelines;
 		return HasSdfPipelines(Pipelines);
 	}
 
@@ -2379,6 +2454,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			ReleaseGpuObjects();
 			if(m_pCapabilities != nullptr)
 				m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+			if(m_pCapabilities != nullptr)
+				m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 			if(pCommand->m_pErrStringPtr != nullptr)
 				*pCommand->m_pErrStringPtr = pFailedStage;
 			return;
@@ -2405,6 +2482,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			ReleasePipelineStates(m_aProceduralRingPipelines);
 			ReleasePipelineStates(m_aMultiSampleProceduralRingPipelines);
 		}
+		const bool SingleSampleProceduralEntityPipelines = CreateProceduralEntityPipelineStates(1, m_aProceduralEntityPipelines);
+		bool ProceduralEntityPipelinesAvailable = SingleSampleProceduralEntityPipelines;
+		if(ProceduralEntityPipelinesAvailable && m_MultiSamplingCount > 0)
+			ProceduralEntityPipelinesAvailable = CreateProceduralEntityPipelineStates(m_MultiSamplingCount, m_aMultiSampleProceduralEntityPipelines);
+		if(!ProceduralEntityPipelinesAvailable)
+		{
+			dbg_msg("gfx/metal", "Procedural entity pipelines unavailable; using the existing geometry fallback");
+			ReleasePipelineStates(m_aProceduralEntityPipelines);
+			ReleasePipelineStates(m_aMultiSampleProceduralEntityPipelines);
+		}
 
 		m_FrameState.DrainFrames();
 		m_CurrentFrameSlot = 0;
@@ -2430,6 +2517,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_pCapabilities->m_MediaIslandSdf = SdfPipelinesAvailable;
 			m_pCapabilities->m_RoundedRectSdf = SdfPipelinesAvailable;
 			m_pCapabilities->m_ProceduralRing.store(ProceduralRingPipelinesAvailable, std::memory_order_release);
+			m_pCapabilities->m_ProceduralEntityBatch.store(ProceduralEntityPipelinesAvailable, std::memory_order_release);
 			m_pCapabilities->m_RenderTargets = true;
 			m_pCapabilities->m_RenderTargetGaussianBlur = true;
 			m_pCapabilities->m_BackbufferCapture = true;
@@ -2446,6 +2534,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		(void)pCommand;
 		if(m_pCapabilities != nullptr)
 			m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		if(m_pCapabilities != nullptr)
+			m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		m_State = EMetalBackendState::SHUTDOWN;
 	}
 
@@ -2471,6 +2561,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		ReleaseDevice();
 		if(m_pCapabilities != nullptr)
 			m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		if(m_pCapabilities != nullptr)
+			m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		m_State = EMetalBackendState::UNINITIALIZED;
 	}
 
@@ -2483,6 +2575,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		ReleaseGpuObjects();
 		if(m_pCapabilities != nullptr)
 			m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		if(m_pCapabilities != nullptr)
+			m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		if(m_MetalView != nullptr)
 			SDL_Metal_DestroyView(m_MetalView);
 		m_MetalView = nullptr;
@@ -2890,6 +2984,62 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		else
 			[m_CurrentRenderEncoder drawPrimitives:Command.m_PrimType == EPrimitiveType::LINES ? MTLPrimitiveTypeLine : MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:static_cast<NSUInteger>(VertexCount)];
 		Frame.m_VertexOffset = ParamsOffset + sizeof(Command.m_RingParams);
+		return true;
+	}
+
+	bool DrawProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch &Command)
+	{
+		if(Command.m_pVertices == nullptr || Command.m_PrimCount == 0)
+			return false;
+		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aProceduralEntityPipelines : m_aMultiSampleProceduralEntityPipelines;
+		if(!HasSdfPipelines(Pipelines))
+			return false;
+		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
+			return false;
+
+		size_t VertexCount = 0;
+		EMetalPrimitiveType MetalType = EMetalPrimitiveType::TRIANGLES;
+		switch(Command.m_PrimType)
+		{
+		case EPrimitiveType::LINES: MetalType = EMetalPrimitiveType::LINES; break;
+		case EPrimitiveType::QUADS: MetalType = EMetalPrimitiveType::QUADS; break;
+		case EPrimitiveType::TRIANGLES: MetalType = EMetalPrimitiveType::TRIANGLES; break;
+		}
+		if(!MetalPrimitiveVertexCount(MetalType, Command.m_PrimCount, VertexCount) || VertexCount > std::numeric_limits<size_t>::max() / sizeof(CCommandBuffer::SVertex))
+			return false;
+		const size_t VertexBytes = VertexCount * sizeof(CCommandBuffer::SVertex);
+		SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
+		const size_t VertexOffset = (Frame.m_VertexOffset + 255) & ~size_t(255);
+		const size_t UniformOffset = (VertexOffset + VertexBytes + 255) & ~size_t(255);
+		const size_t ParamsOffset = (UniformOffset + sizeof(SMetalUniforms) + 255) & ~size_t(255);
+		if(VertexOffset > gs_StreamBufferSize || VertexBytes > gs_StreamBufferSize - VertexOffset || UniformOffset > gs_StreamBufferSize || sizeof(SMetalUniforms) > gs_StreamBufferSize - UniformOffset || ParamsOffset > gs_StreamBufferSize || sizeof(Command.m_Params) > gs_StreamBufferSize - ParamsOffset)
+			return false;
+
+		SMetalUniforms Uniforms;
+		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
+			return false;
+		Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
+		uint8_t *pStreamData = static_cast<uint8_t *>(Frame.m_VertexBuffer.contents);
+		mem_copy(pStreamData + VertexOffset, Command.m_pVertices, VertexBytes);
+		mem_copy(pStreamData + UniformOffset, &Uniforms, sizeof(Uniforms));
+		mem_copy(pStreamData + ParamsOffset, &Command.m_Params, sizeof(Command.m_Params));
+
+		const EMetalBlendMode BlendMode = static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode);
+		if(static_cast<size_t>(BlendMode) > static_cast<size_t>(EMetalBlendMode::ADDITIVE))
+			return false;
+		id<MTLRenderPipelineState> Pipeline = Pipelines[static_cast<size_t>(BlendMode)];
+		if(Pipeline == nil)
+			return false;
+		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
+		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexOffset atIndex:0];
+		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:ParamsOffset atIndex:1];
+		SetScissor(Command.m_State);
+		if(Command.m_PrimType == EPrimitiveType::QUADS)
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_PrimCount) * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+		else
+			[m_CurrentRenderEncoder drawPrimitives:Command.m_PrimType == EPrimitiveType::LINES ? MTLPrimitiveTypeLine : MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:static_cast<NSUInteger>(VertexCount)];
+		Frame.m_VertexOffset = ParamsOffset + sizeof(Command.m_Params);
 		return true;
 	}
 
@@ -4306,6 +4456,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		case CCommandBuffer::CMD_RENDER_MEDIA_ISLAND_SDF:
 		case CCommandBuffer::CMD_RENDER_ROUNDED_RECT_SDF:
 		case CCommandBuffer::CMD_RENDER_PROCEDURAL_RING:
+		case CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
 		case CCommandBuffer::CMD_RENDER_TEX3D:
 		case CCommandBuffer::CMD_BEGIN_3D:
 		case CCommandBuffer::CMD_DRAW_MESH_3D:
@@ -4554,6 +4705,13 @@ public:
 			case CCommandBuffer::CMD_RENDER_PROCEDURAL_RING:
 			{
 				const bool Success = DrawProceduralRing(*static_cast<const CCommandBuffer::SCommand_RenderProceduralRing *>(pBaseCommand));
+				if(!Success)
+					SetUnsupportedCommandError(pBaseCommand);
+				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;
+			}
+			case CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
+			{
+				const bool Success = DrawProceduralEntityBatch(*static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pBaseCommand));
 				if(!Success)
 					SetUnsupportedCommandError(pBaseCommand);
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;

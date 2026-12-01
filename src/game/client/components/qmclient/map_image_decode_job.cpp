@@ -9,6 +9,7 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 
@@ -68,6 +69,19 @@ void CMapImageDecodeJob::Run()
 		unsigned long Size = m_UncompressedSize;
 		if(!m_Image.m_pData || uncompress(m_Image.m_pData, &Size, m_vCompressed.data(), static_cast<unsigned long>(m_vCompressed.size())) != Z_OK || Size != m_UncompressedSize)
 			m_Image.Free();
+	}
+	if(m_Image.m_pData && m_MaxDimension > 0)
+	{
+		const int OldWidth = (int)m_Image.m_Width;
+		const int OldHeight = (int)m_Image.m_Height;
+		if(OldWidth > m_MaxDimension || OldHeight > m_MaxDimension)
+		{
+			const double Scale = std::min((double)m_MaxDimension / OldWidth, (double)m_MaxDimension / OldHeight);
+			const int NewWidth = std::max(1, (int)(OldWidth * Scale));
+			const int NewHeight = std::max(1, (int)(OldHeight * Scale));
+			if(NewWidth < OldWidth || NewHeight < OldHeight)
+				ResizeImage(m_Image, NewWidth, NewHeight);
+		}
 	}
 	m_DecodeMs = Timer.ElapsedMs();
 }

@@ -729,8 +729,8 @@ bool qm_finish_summary::Render(IGraphics &Graphics, ITextRender &TextRender, CRe
 	// 3) 中间三列排名：首通直接显示最终排名；非首通先显示上一次排名，再按高慢低快逐位进位/退位滚动。
 	const float RankRollElapsed = Content.m_Presentation.RankRollElapsed();
 	const auto RenderRankColumn = [&](float X, float Width, const char *pTitle, EField Field, uint32_t SeedOff,
-		const SValue &Rank, std::optional<int64_t> PrevRank, std::optional<int64_t> Change, const SValue *pTotal,
-		const std::string &FallbackText, const ColorRGBA &Color, bool ShowGlobalGain) {
+					      const SValue &Rank, std::optional<int64_t> PrevRank, std::optional<int64_t> Change, const SValue *pTotal,
+					      const std::string &FallbackText, const ColorRGBA &Color, bool ShowGlobalGain) {
 		const float RAlpha = FieldOpacity(Field);
 		if(RAlpha <= 0.005f)
 			return;

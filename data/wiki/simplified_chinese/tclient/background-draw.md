@@ -23,5 +23,5 @@
 
 ## 相关
 
-- [墙体轮廓](tclient:tile-outlines)
+- [实体层](qm:entity_overlay)
 - [3D 背景](qm:background_3d)

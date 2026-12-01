@@ -590,6 +590,12 @@ namespace ui_token::control
 	inline constexpr float SWITCH_HALO_RATIO = 40.0f / 32.0f;
 	inline constexpr float SWITCH_HALO_PRESS_ALPHA = 0.12f;
 	inline constexpr float SWITCH_OUTLINE_RATIO = 2.0f / 32.0f;
+	// 圆形多选指示器：直径按行高派生，外圈描边与选中实心圆都按直径取比例。
+	inline constexpr float CIRCLE_CHECK_DIAMETER_RATIO = 0.62f;
+	inline constexpr float CIRCLE_CHECK_BORDER_RATIO = 0.09f;
+	inline constexpr float CIRCLE_CHECK_INNER_RATIO = 0.52f;
+	// 未选中外圈的常驻透明度：保持可辨认，又不与行反馈抢视线。
+	inline constexpr float CIRCLE_CHECK_RING_ALPHA = 0.55f;
 } // namespace ui_token::control
 
 // 圆角标尺集中保存既有用途的数值；调用点选择用途，不再写字面量半径。

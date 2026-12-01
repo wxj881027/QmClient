@@ -18,7 +18,7 @@ PAGE_STABLE_IDS = {
 	# 图像页「视觉效果」子页签：卡片外观、界面形状与主题、图标、动效四张卡同属外观类。
 	"graphics-visual": ("deck:graphics-card-effects", "deck:graphics-theme", "deck:graphics-icons", "deck:graphics-interaction"),
 	"sound": ("deck:sound-toggle", "deck:sound-volume", "deck:sound-audio-pack"),
-	"ddnet": ("deck:ddnet-demo", "deck:ddnet-gameplay", "deck:ddnet-background", "deck:ddnet-miscellaneous", "qm:entity_overlay"),
+	"ddnet": ("deck:ddnet-demo", "deck:ddnet-gameplay", "deck:ddnet-background", "deck:ddnet-miscellaneous"),
 	# DDNet 页内的「网络补偿」子页签：客户端预测卡 + 从 TClient 页整卡迁来的三张预测/延迟补偿卡。
 	"ddnet-prediction": ("deck:ddnet-prediction", "tclient:input", "tclient:anti-latency-tools", "tclient:improved-anti-ping"),
 	"appearance": (
@@ -33,6 +33,8 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-name-plate-preview",
 		"deck:appearance-hook-collision-main",
 		"deck:appearance-hook-collision-preview",
+		"qm:entity_overlay",
+		"tclient:tile-outlines",
 		"deck:appearance-info-messages",
 		"deck:appearance-laser-enhanced",
 		"deck:appearance-laser-colors",
@@ -98,7 +100,6 @@ PAGE_STABLE_IDS = {
 		"tclient:pet",
 		"tclient:hud",
 		"tclient:tee-status-bar",
-		"tclient:tile-outlines",
 		"tclient:ghost-tools",
 		"tclient:rainbow",
 		"tclient:tee-trails",
@@ -156,7 +157,7 @@ PAGE_ROUTE_TABS = {
 		"appearance-chat",
 		"appearance-name-plate",
 		"appearance-hook-collision",
-		"appearance-info-messages",
+		"appearance-entity",
 		"appearance-laser",
 	),
 	"controls": ("controls",),

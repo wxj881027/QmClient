@@ -3638,7 +3638,8 @@ float CHud::GetTopIslandAvoidanceRight() const
 	const float TeamIconWidth = MetaFontSize;
 	const auto SpectatorInk = ShowSpectatorSatellite ? MeasureSpectatorInk(*TextRender(), SpectatorSatelliteIconSize, MetaFontSize, aSpectatorBuf) : SSpectatorInk{};
 	const float SpectatorSatelliteWidth = QmHudMediaIslandSpectatorContentLayout(0, 0, BaseIslandHeight, SpectatorSatellitePaddingX,
-		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f).m_CapsuleWidth;
+		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f)
+						      .m_CapsuleWidth;
 	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, aTeamBuf) : 0.0f;
 	const float TeamWidth = ShowTeam ? TeamIconWidth + SpectatorGap + TeamTextWidth : 0.0f;
 	const float RawCollapsedStatusWidth = StatusPaddingLeft + StatusDotSize + StatusPaddingRight;
@@ -3752,9 +3753,9 @@ void CHud::UpdateIslandIdle(bool Unobstructed, bool MediaChanged)
 	const int Dummy = g_Config.m_ClDummy;
 	const int LocalId = GameClient()->m_aLocalIds[Dummy];
 	const bool Playing = Client()->State() == IClient::STATE_ONLINE && !GameClient()->ReplaySessionStatus().ViewMode() && QmHudHasClientTarget(LocalId) &&
-		!GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_aCharacters[LocalId].m_Active;
+			     !GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_aCharacters[LocalId].m_Active;
 	const bool Eligible = Playing && Unobstructed && !GameClient()->m_Menus.IsActive() &&
-		!GameClient()->m_HudEditor.IsActive() && !GameClient()->m_Scoreboard.IsActive();
+			      !GameClient()->m_HudEditor.IsActive() && !GameClient()->m_Scoreboard.IsActive();
 	bool Active = MediaChanged;
 	const bool ServerAfk = Playing && GameClient()->m_aClients[LocalId].m_Afk;
 	if(Playing)
@@ -3766,7 +3767,7 @@ void CHud::UpdateIslandIdle(bool Unobstructed, bool MediaChanged)
 			InputData.m_Direction, InputData.m_Jump, InputData.m_Fire, InputData.m_Hook, InputData.m_WantedWeapon,
 			InputData.m_NextWeapon, InputData.m_PrevWeapon, InputData.m_PlayerFlags, Controls.m_aShowHookColl[Dummy]};
 		Active |= aActivity != State.m_aLastActivity || Controls.m_aMousePos[Dummy] != State.m_LastMouse ||
-			InputData.m_Direction || InputData.m_Jump || InputData.m_Hook || (InputData.m_Fire & 1);
+			  InputData.m_Direction || InputData.m_Jump || InputData.m_Hook || (InputData.m_Fire & 1);
 		State.m_aLastActivity = aActivity;
 		State.m_LastMouse = Controls.m_aMousePos[Dummy];
 	}
@@ -4147,7 +4148,8 @@ void CHud::RenderMediaIsland()
 	}
 
 	UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
-		!AnimState.m_VoteActive && !RenderFinish, MediaChanged);
+				 !AnimState.m_VoteActive && !RenderFinish,
+		MediaChanged);
 
 	if(LyricsActive || (HasMediaState && AlwaysShowTrackDetails))
 	{
@@ -4231,7 +4233,8 @@ void CHud::RenderMediaIsland()
 	const float PlaceholderWidth = MetaFontSize;
 	const auto SpectatorInk = HasSpectatorSatellitePresentation ? MeasureSpectatorInk(*TextRender(), SpectatorSatelliteIconSize, MetaFontSize, aSpectatorBuf) : SSpectatorInk{};
 	const float SpectatorSatelliteWidth = QmHudMediaIslandSpectatorContentLayout(0, 0, BaseIslandHeight, SpectatorSatellitePaddingX,
-		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f).m_CapsuleWidth;
+		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f)
+						      .m_CapsuleWidth;
 	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, aTeamBuf) : 0.0f;
 	const float TeamWidth = ShowTeam ? TeamIconWidth + SpectatorGap + TeamTextWidth : 0.0f;
 	const float RawCollapsedStatusWidth = StatusPaddingLeft + StatusDotSize + StatusPaddingRight;
@@ -4779,8 +4782,8 @@ void CHud::RenderMediaIsland()
 
 	// 将玩家保存的 HUD 原点固定在布局目标中心，避免编辑器平移抵消胶囊的位置弹簧。
 	const CUIRect EditorAnchorRect = TimerCapsule.m_Visible ?
-		CUIRect{m_Width * 0.5f - TimerCapsule.m_BoxW * 0.5f, IslandY, TimerCapsule.m_BoxW, AnimatedIslandHeight} :
-		CUIRect{TargetX, IslandY, PlannedUnifiedWidth, AnimatedIslandHeight};
+						 CUIRect{m_Width * 0.5f - TimerCapsule.m_BoxW * 0.5f, IslandY, TimerCapsule.m_BoxW, AnimatedIslandHeight} :
+						 CUIRect{TargetX, IslandY, PlannedUnifiedWidth, AnimatedIslandHeight};
 	const CUIRect EditorTransformRect = QmHudMediaIslandEditorTransformRect(EditorAnchorRect);
 	float FinishHudScale = 1.0f;
 	if(RenderFinish)

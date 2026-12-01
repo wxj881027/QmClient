@@ -561,7 +561,7 @@ TEST_F(QmUiBlurGraphics, SecondaryPanelDefaultAnimationCanRenderExitAfterLogical
 	// 宽高与全开值差在亚像素级——用 NEAR 断言几何形状而非精确数值。
 	EXPECT_NEAR(m_Graphics.m_vRoundedSubmissions.back().m_Rect.z, 160.0f, 0.01f);
 	EXPECT_NEAR(m_Graphics.m_vRoundedSubmissions.back().m_Rect.w, 100.0f, 0.01f);
-	for(int Frame = 0; Frame < 10; ++Frame)
+	for(int Frame = 0; Frame < 60; ++Frame)
 		m_Client.AdvanceFrame();
 	m_Ui.RenderPopupMenus();
 	EXPECT_FALSE(m_Ui.IsPopupVisible(&Id));
@@ -589,6 +589,38 @@ TEST_F(QmUiBlurGraphics, LogicalCloseStopsContentCallbacksWhileExitRemainsVisibl
 	m_Ui.ClosePopupMenu(&Id);
 	ASSERT_FALSE(m_Ui.IsPopupOpen(&Id));
 	ASSERT_TRUE(m_Ui.IsPopupVisible(&Id));
+	for(int Frame = 0; Frame < 20; ++Frame)
+	{
+		m_Client.AdvanceFrame();
+		m_Ui.RenderPopupMenus();
+	}
+	EXPECT_EQ(Calls, CallsBeforeClose);
+	EXPECT_FALSE(m_Ui.IsPopupVisible(&Id));
+}
+
+TEST_F(QmUiBlurGraphics, ClosingPopupGroupKeepsAnchoredDrawerVisibleWithoutCallingContent)
+{
+	CScopedQmFullMotion FullMotion;
+	g_Config.m_QmGaussianBlur = 0;
+	SPopupMenuId Id;
+	int Calls = 0;
+	SPopupMenuProperties Props;
+	Props.m_Animate = true;
+	Props.m_AutoReposition = false;
+	Props.m_HasAnchorSurface = true;
+	Props.m_AnchorSurface = {20, 10, 100, 20};
+	m_Ui.DoPopupMenu(&Id, 20, 30, 100, 60, &Calls, [](void *pContext, CUIRect, bool) {
+		++*static_cast<int *>(pContext);
+		return CUi::POPUP_KEEP_OPEN; }, Props);
+	m_Ui.RenderPopupMenus();
+	for(int Frame = 0; Frame < 20; ++Frame)
+		m_Client.AdvanceFrame();
+	m_Ui.RenderPopupMenus();
+	ASSERT_GT(Calls, 0);
+	const int CallsBeforeClose = Calls;
+	m_Ui.ClosePopupMenus(true, true);
+	EXPECT_FALSE(m_Ui.IsPopupOpen(&Id));
+	EXPECT_TRUE(m_Ui.IsPopupVisible(&Id));
 	for(int Frame = 0; Frame < 20; ++Frame)
 	{
 		m_Client.AdvanceFrame();

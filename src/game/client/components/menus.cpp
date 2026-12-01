@@ -3061,7 +3061,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			{PAGE_SERVER_INFO, "ingame-tab-server-info", Localize("Server info"), ServerInfoButtonWidth, true},
 			{PAGE_NETWORK, "ingame-tab-browser", Localize("Browser"), BrowserButtonWidth, true},
 			{PAGE_GHOST, "ingame-tab-ghost", Localize("Ghost"), GhostButtonWidth, ShowGhostTab},
-			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", Localize("Rank 1"), RankDemoButtonWidth, ShowGhostTab},
+			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", IngameRankTabLabel(), RankDemoButtonWidth, ShowGhostTab},
 			{PAGE_CALLVOTE, "ingame-tab-call-vote", Localize("Call vote"), CallVoteButtonWidth, true},
 		};
 		static_assert(std::size(aOnlineTabs) == std::size(s_aOnlineTabButtons));
@@ -3239,9 +3239,14 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 		// 就是启动时看到的灰屏 / None 背景。上游在此直接 return，这里多一步推进——
 		// 本地菜单背景图层是分帧初始化的，只跳过不推进会让加载永远走不完。
 		GameClient()->m_MenuBackground.AdvanceLoading();
-		if(g_Config.m_QmGraphicsTrace >= 3)
-			dbg_msg("ui/loading", "frame skip: menu background still loading");
-		return;
+		// 运行时切主题时旧背景仍可绘制，菜单继续响应；只有启动阶段没有旧背景
+		// 才跳过本帧，避免把程序化棋盘格当成主题画出来。
+		if(!GameClient()->m_MenuBackground.CanRenderPrevious())
+		{
+			if(g_Config.m_QmGraphicsTrace >= 3)
+				dbg_msg("ui/loading", "frame skip: menu background still loading");
+			return;
+		}
 	}
 
 	const CUIRect Screen = *Ui()->Screen();
@@ -6728,6 +6733,31 @@ void CMenus::PopupConfirmDemoReplaceVideo()
 }
 #endif
 
+static const char *ThemeTooltipText(const CTheme &Theme)
+{
+	if(!Theme.m_IsBundled)
+		return nullptr;
+	if(Theme.m_Name.empty())
+		return Localize("No menu background image");
+	if(str_comp(Theme.m_Name.c_str(), "auto") == 0)
+		return Localize("Applies the current season's theme in its daytime version");
+	if(str_comp(Theme.m_Name.c_str(), "auto_day") == 0)
+		return Localize("Switches between the daytime and nighttime versions of the seasonal theme");
+	if(str_comp(Theme.m_Name.c_str(), "rand") == 0)
+		return Localize("Picks a random theme");
+	if(str_comp_nocase(Theme.m_Name.c_str(), "autumn") == 0)
+		return Localize("Autumn theme");
+	if(str_comp_nocase(Theme.m_Name.c_str(), "heavens") == 0)
+		return Localize("Heavens theme");
+	if(str_comp_nocase(Theme.m_Name.c_str(), "jungle") == 0)
+		return Localize("Jungle theme");
+	if(str_comp_nocase(Theme.m_Name.c_str(), "newyear") == 0)
+		return Localize("Newyear theme");
+	if(str_comp_nocase(Theme.m_Name.c_str(), "winter") == 0)
+		return Localize("Winter theme");
+	return Localize("Bundled theme");
+}
+
 void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetrics *pMetrics)
 {
 	CPerfTimer RenderTimer;
@@ -6791,7 +6821,9 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 	const bool IsDaytime = HourOfTheDay >= 6 && HourOfTheDay < 18;
 	for(int i = 0; i < (int)vThemes.size(); i++)
 	{
-		const EThemeSelectionMatch Match = ResolveThemeSelectionMatch(vThemes[i].m_Name.c_str(), g_Config.m_ClMenuMap, IsDaytime);
+		// 条目可能保存的是旧版完整文件名（autumn_day.map），或新版基名（autumn）。
+		const bool Matched = ThemeEntryMatchesSelection(vThemes[i].m_Name.c_str(), vThemes[i].m_AnyFile.c_str(), vThemes[i].m_DayFile.c_str(), vThemes[i].m_NightFile.c_str(), g_Config.m_ClMenuMap, vThemes[i].m_SelectionName.c_str());
+		const EThemeSelectionMatch Match = Matched ? EThemeSelectionMatch::EXACT : ResolveThemeSelectionMatch(vThemes[i].m_Name.c_str(), g_Config.m_ClMenuMap, IsDaytime);
 		if(Match > BestMatch)
 		{
 			BestMatch = Match;
@@ -6811,9 +6843,12 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 
 		if(!Item.m_Visible)
 			continue;
-		Ui()->DoConfigTooltip(&Theme.m_Name, &Item.m_Rect, g_Config.m_ClMenuMap);
+		// 自带主题说明各自的功能；玩家目录里的 png/map 不挂气泡，
+		// 避免所有行都回落到同一条“菜单中的背景图”配置说明。
+		if(const char *pTooltip = ThemeTooltipText(Theme))
+			GameClient()->m_Tooltips.DoToolTip(&Theme.m_Name, &Item.m_Rect, pTooltip);
 
-		const std::string Name = ThemeDisplayName(Theme.m_Name.c_str());
+		const std::string Name = ThemeDisplayName(Theme.m_Name.c_str(), Theme.m_IsBundled, Theme.m_IsImage);
 		// 行内容一律排在 m_ContentRect：胶囊行会按字号让出左右内边距，并给覆盖式滚动条
 		// 那一列再让一条缝，用 m_Rect 摆图标/名称会压到滚动条下面。
 		const auto RowLayout = ResolveThemeSelectionRowLayout(Item.m_ContentRect, TextRender()->TextWidth(Metrics.m_BodySize, Name.c_str()), Metrics.m_LineSpacing);
@@ -6842,7 +6877,7 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 	if(!Ui()->RenderOnly() && OldSelected != SelectedTheme && SelectedTheme >= 0 && SelectedTheme < (int)vThemes.size())
 	{
 		const CTheme &Theme = vThemes[SelectedTheme];
-		str_copy(g_Config.m_ClMenuMap, Theme.m_Name.c_str());
+		str_copy(g_Config.m_ClMenuMap, Theme.m_SelectionName.c_str());
 		GameClient()->m_MenuBackground.LoadMenuBackground(Theme.m_HasDay, Theme.m_HasNight);
 	}
 	char aExtra[96];
@@ -7268,8 +7303,14 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	}
 	else if(str_comp(pTab, "appearance-info-messages") == 0)
 	{
+		// 旧「消息」子页签已并入 HUD 页，保留旧深链接直达 HUD。
 		g_Config.m_UiSettingsPage = SETTINGS_APPEARANCE;
-		m_AppearanceSettingsTab = APPEARANCE_TAB_INFO_MESSAGES;
+		m_AppearanceSettingsTab = APPEARANCE_TAB_HUD;
+	}
+	else if(str_comp(pTab, "appearance-entity") == 0)
+	{
+		g_Config.m_UiSettingsPage = SETTINGS_APPEARANCE;
+		m_AppearanceSettingsTab = APPEARANCE_TAB_ENTITY;
 	}
 	else if(str_comp(pTab, "appearance-laser") == 0)
 	{
@@ -10180,6 +10221,82 @@ void CMenus::OnWindowResize()
 	InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::WINDOW_OR_SCALE_CHANGED);
 }
 
+const char *CMenus::IngameRankTabLabel()
+{
+	return Localize("Rank 1");
+}
+
+const char *CMenus::IngamePracticeLabel(bool Enabled)
+{
+	return Enabled ? Localize("Stop practice") : Localize("Fast practice");
+}
+
+float CMenus::IngameGameButtonMeasureFontSize() const
+{
+	CUIRect Button{};
+	Button.h = INGAME_GAME_BUTTON_HEIGHT;
+	return MenuButtonLabelSize(Button, 0.1f);
+}
+
+void CMenus::PrewarmIngameMenuGlyphs()
+{
+	if(!g_Config.m_QmSettingsPrewarm || !TextRender()->QmGlyphWorkerEnabled())
+		return;
+
+	const uint64_t Revision = TextRender()->GlyphAtlasRevision();
+	const unsigned Language = str_quickhash(g_Config.m_ClLanguagefile);
+	const int ScreenHeight = Graphics()->ScreenHeight();
+	const int UiScale = g_Config.m_QmUiScale;
+	if(m_IngameGlyphPrewarmRevision != Revision || m_IngameGlyphPrewarmLanguage != Language ||
+		m_IngameGlyphPrewarmScreenHeight != ScreenHeight || m_IngameGlyphPrewarmUiScale != UiScale)
+	{
+		m_IngameGlyphPrewarmRevision = Revision;
+		m_IngameGlyphPrewarmLanguage = Language;
+		m_IngameGlyphPrewarmScreenHeight = ScreenHeight;
+		m_IngameGlyphPrewarmUiScale = UiScale;
+		m_IngameGlyphPrewarmScheduled = 0;
+		m_IngameGlyphPrewarmRetryAt = 0;
+	}
+
+	constexpr unsigned ALL_SCHEDULED = (1u << 5) - 1;
+	if(m_IngameGlyphPrewarmScheduled == ALL_SCHEDULED)
+		return;
+	const int64_t Now = time_get();
+	if(Now < m_IngameGlyphPrewarmRetryAt)
+		return;
+	m_IngameGlyphPrewarmRetryAt = Now + time_freq() / 100;
+
+	CUIRect Button{};
+	Button.h = INGAME_GAME_BUTTON_HEIGHT;
+	const float ButtonMeasureSize = IngameGameButtonMeasureFontSize();
+	const float ButtonDrawSize = MenuButtonLabelSize(Button, 0.0f);
+	const char *pPractice = IngamePracticeLabel(false);
+	const char *pStopPractice = IngamePracticeLabel(true);
+	const std::pair<const char *, float> aLabels[] = {
+		{IngameRankTabLabel(), ui_token::settings::MENU_NAV_FONT_SIZE},
+		{pPractice, ButtonMeasureSize},
+		{pPractice, ButtonDrawSize},
+		{pStopPractice, ButtonMeasureSize},
+		{pStopPractice, ButtonDrawSize},
+	};
+	static_assert(ALL_SCHEDULED == (1u << std::size(aLabels)) - 1);
+	const float MenuHeight = Ui()->Screen()->h;
+	for(unsigned Index = 0; Index < std::size(aLabels); ++Index)
+	{
+		const unsigned Bit = 1u << Index;
+		if(m_IngameGlyphPrewarmScheduled & Bit)
+			continue;
+		const auto &[pLabel, FontSize] = aLabels[Index];
+		const auto PixelSize = SettingsGlyphPixelSize(FontSize, MenuHeight, ScreenHeight);
+		if(!PixelSize)
+			continue;
+		bool AllScheduled = false;
+		TextRender()->QmQueueTextGlyphsForPrewarm(pLabel, *PixelSize, 16, nullptr, &AllScheduled);
+		if(AllScheduled)
+			m_IngameGlyphPrewarmScheduled |= Bit;
+	}
+}
+
 void CMenus::OnUpdate()
 {
 	const int64_t Now = time_get();
@@ -10191,6 +10308,9 @@ void CMenus::OnUpdate()
 		InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::DPI_CHANGED);
 	m_LastSettingsUiScale = UiScale;
 	m_LastSettingsHiDpiMilli = HiDpiMilli;
+	const IClient::EClientState ClientState = Client()->State();
+	if(ClientState == IClient::STATE_LOADING || ClientState == IClient::STATE_ONLINE)
+		PrewarmIngameMenuGlyphs();
 	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
 	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
 	if(DifficultyChanged && g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY)
@@ -10217,7 +10337,6 @@ void CMenus::OnUpdate()
 
 	// 加载阶段只给固定步数，不保证全量设置文本都建完。菜单打开且空闲时继续用
 	// 当前帧刷新率余量补齐，避免用户稍后首次进入设置或切页时在可见帧集中构建。
-	const IClient::EClientState ClientState = Client()->State();
 	// 首屏/切页的可见页容器在 OnUpdate 补齐，Render 只负责绘制。否则容器被
 	// 引擎侧失效后，第一帧会在可见路径里同步重建整页文字。
 	if((ClientState == IClient::STATE_OFFLINE || ClientState == IClient::STATE_ONLINE) &&

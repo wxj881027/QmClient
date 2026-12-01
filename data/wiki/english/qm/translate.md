@@ -11,7 +11,7 @@ Outgoing messages are translated before they are actually sent, and only the tra
 ## How to tune it
 
 1. Turn on "Auto translate received messages" and pick your usual reading language under "Translate received messages to" (default zh).
-2. Pick a "Translation service": MyMemory (default, anonymous daily quota without registration), Tencent Cloud, DeepL, Baidu, LibreTranslate, FTAPI, Automatic (Qm service), or LLM API. Each service has its own credentials, and switching means refilling: Tencent Cloud needs SecretId/SecretKey, Baidu needs APP ID and key, DeepL needs an API key, and LLM keys differ per provider. LibreTranslate and self-hosted services can run without a key.
+2. Pick a "Translation service": Automatic (Shengyan service, default, no registration or API key), MyMemory (anonymous daily quota without registration), Tencent Cloud, DeepL, Baidu, LibreTranslate, FTAPI, or LLM API. Each service has its own credentials, and switching means refilling: Tencent Cloud needs SecretId/SecretKey, Baidu needs APP ID and key, DeepL needs an API key, and LLM keys differ per provider. LibreTranslate and self-hosted services can run without a key.
 3. Use "Test translation" to verify the setup; it sends one fixed short English sentence. With "Translation diagnostics" on, the service name and HTTP status are shown too.
 4. To translate outgoing messages as well, enable "Auto translate sent messages" and set "Translate outgoing messages to" separately (default en).
 5. "Advanced options" holds LLM concurrency (0 = auto; Zhipu free tier allows only 1), receive/send translation methods (translate only when needed vs. always), and more.

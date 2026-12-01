@@ -37,7 +37,6 @@ namespace qm_card_registry
 		"tclient:pet",
 		"tclient:hud",
 		"tclient:tee-status-bar",
-		"tclient:tile-outlines",
 		"tclient:ghost-tools",
 		"tclient:rainbow",
 		"tclient:tee-trails",
@@ -144,7 +143,8 @@ namespace qm_card_registry
 			{"qm:spectator_mode", "visual", false, Localizable("Spectate mode"), "观战模式 guanzhan moshi spectator freeview 自由视角 ziyou shijiao cinematic camera smooth 平滑 pinghua demo replay 回放 huifang", "Smooth the mouse-driven camera in live and demo free spectating"},
 			{"qm:water_hammer", "visual", false, "?!Stuck keys!?", "水域 shuiyu 死亡 death 冻结 freeze 卡锤 kachui 锤子 chuizi hammer 卡钩 kagou 钩索 gousuo hook 按键 anjian 图标 tubiao 颜色 yanse held preinput teammate 同队 tongdui 高亮 gaoliang 变色 bianse visual", "Highlight held hammer and hook inputs while frozen"},
 			{"qm:weapon_animation", "visual", false, "Weapon animation", "武器动画 wuqi donghua weapon animation 切换武器动画 qiehuan wuqi donghua weapon switch animation 装填动画 zhuangtian donghua reload animation 概率 gailv probability 滑入 huaru 旋转 xuanzhuan visual", "Play a slide-in rotation animation when switching weapons"},
-			{"qm:entity_overlay", "ddnet", false, "Entity layer adjustments", "实体层调整 shiti ceng tiaozheng 实体层颜色 yanse 实体层叠加 diejia entity overlay 文本实体 wenben shiti 死亡透明度 siwang 冻结透明度 dongjie 冻结颜色 dongjie yanse freeze color tint 解冻透明度 jiedong 深度冻结 shendu dongjie 深度解冻 shendu jiedong 传送透明度 chuansong cp点透明度 cp checkpoint 开关透明度 kaiguan 叠层透明度 dieceng ddnet", "Adjust opacity of entity layers"},
+			{"deck:appearance-entity-render", "appearance-entity", false, "Entity layer rendering", "实体层自渲染 shiti ceng zixuanran 程序化 chengxuhua procedural 墙体填充 qiangti tianchong 墙体颜色 圆角 yuanjiao rounded 动效 dongxiao motion 传送颜色 边框颜色 光晕 呼吸脉冲 enamel qm_entity_render_style qm_entity_rounded_corners qm_entity_effect_ qm_entity_custom_outline_colors qm_entity_tele_color qm_entity_wall_alpha qm_entity_wall_color_solid qm_entity_wall_color_nohook", "Replace entity and wall textures with procedural fills and effects"},
+			{"qm:entity_overlay", "appearance-entity", false, "Entity layer opacity", "实体层不透明度 shiti ceng butoumingdu 实体层调整 shiti ceng tiaozheng 实体层颜色 yanse 实体层叠加 diejia entity overlay 死亡透明度 siwang 冻结透明度 dongjie 冻结颜色 dongjie yanse freeze color tint 解冻透明度 jiedong 深度冻结 shendu dongjie 深度解冻 shendu jiedong 传送透明度 chuansong cp点透明度 cp checkpoint 开关透明度 kaiguan 叠层透明度 dieceng", "Adjust the opacity of entity overlays"},
 			{"qm:collision_hitbox", "visual", false, "Collision hitbox", "碰撞箱模式 pengzhuangxiang moshi 碰撞体积可视化 pengzhuang tiji keshihua collision hitbox hitbox mode 显示碰撞 武器交互 危险边界 hazard border 角色检查点 character checkpoints 武器范围 weapon ranges 透明度 visual", "Show hazard borders, character check points and weapon ranges"},
 			{"qm:streamer", "visual", false, "Streamer mode", "主播模式 zhubo moshi 直播 zhibo 隐私 yinsi 敏感词 minganci 屏蔽词 pingbici 反规避 fangui bi 非好友昵称改id feihaoyou nicheng id 非好友皮肤默认 pifu moren 计分板默认国旗 guoqi visual 直播隐藏路人", "Protect names and skins while streaming"},
 			{"qm:gores_actor", "function", false, "Gores actor", "gores 演员 actor 掉水 diaoshui 自动发言 zidong fayan 表情 biaoqing 表情id emoticon 发送概率 gaolv function", "Auto chat when dying in water"},
@@ -194,7 +194,7 @@ namespace qm_card_registry
 			{"tclient:pet", "tclient", false, "Pet", "pet tclient", "Configure the companion appearance and movement"},
 			{"tclient:hud", "tclient", false, "HUD", "hud tclient", "Adjust TClient heads-up display elements"},
 			{"tclient:tee-status-bar", "tclient", false, "Tee status bar", "tee status bar tclient", "Build the status text shown above Tees"},
-			{"tclient:tile-outlines", "tclient", false, "Tile outlines", "tile outlines tclient", "Show configurable outlines around map tiles"},
+			{"tclient:tile-outlines", "appearance-entity", false, "Tile outlines", "tile outlines tclient 墙体轮廓 qiangti lunkuo 轮廓 lunkuo 描边 miaobian 轮廓宽度 可钩方块 不可钩方块 qm_outline qm_outline_alpha qm_outline_solid_alpha qm_outline_in_entities", "Show configurable outlines around map tiles"},
 			{"tclient:ghost-tools", "tclient", false, "Ghost tools", "ghost tools tclient", "Configure ghost recording and playback tools"},
 			{"tclient:rainbow", "tclient", false, "Rainbow", "rainbow tclient", "Customize animated rainbow colors"},
 			{"tclient:tee-trails", "tclient", false, "Tee trails", "tee trails tclient", "Adjust trails rendered behind Tees"},
@@ -216,9 +216,9 @@ namespace qm_card_registry
 			{"deck:global-search-results", "global-search", true, "Search", "global search result cards", "Open a matching settings card directly"},
 			{"deck:general-game", "general", false, Localizable("Game"), "general game camera weapon 动态镜头 dongtai jingtou 平滑 pinghua 拾取切枪 shiqu qieqiang 弹药 danyao", "Configure camera, weapon, and gameplay defaults"},
 			{"deck:general-language", "general", false, Localizable("Language"), "general language localization 语言 yuyan 中文 zhongwen 英文 yingwen", "Choose the language used by the client"},
-			{"deck:general-client", "general", false, Localizable("Client"), "general client theme files 主菜单 zhucaidan 更新频率 gengxin pinlv 省电 shengdian 主题 zhuti 配置目录 peizhi mulu 存档 cundang 崩溃报告 bengkui baogao", "Manage client theme and menu preferences"},
+			{"deck:general-client", "general", false, Localizable("Client"), "general client theme files 主菜单 zhucaidan 更新频率 gengxin pinlv 省电 shengdian 主题 zhuti 配置目录 peizhi mulu 存档 cundang", "Manage client theme and menu preferences"},
 			{"deck:general-recording", "general", false, Localizable("Demo"), "general demo screenshot video directory path csv recording 自动录像 zidong luxiang 回放保存目录 路径 截图 jietu 视频导出 计分板 jifenban 导出 daochu 录制回放", "Automate demos, screenshots, and match exports"},
-			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings profiles war list chat binds 配置文件 peizhi wenjian 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open TClient configuration file locations"},
+			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings profiles war list chat binds 配置文件 peizhi wenjian 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
 			{"deck:player-identity", "player", false, Localizable("Player"), "player dummy name clan identity", "Edit player and dummy identity information"},
 			{"deck:player-country", "player", false, Localizable("Choose country flag"), "player dummy country flag", "Select the country flag for each player"},
 			{"deck:tee-identity", "tee", true, "Player preview", "tee player dummy identity preview colors eyes name clan 本体 分身 配色 表情 怎么给皮肤调色", "Preview player and dummy appearance"},
@@ -273,10 +273,11 @@ namespace qm_card_registry
 			{"deck:appearance-name-plate-preview", "appearance-name-plate", false, "Preview", "appearance name plate preview", "Preview player and dummy nameplates"},
 			{"deck:appearance-hook-collision-main", "appearance-hook-collision", false, "Hook collision line", "appearance hook collision line", "Configure hook range and collision guide lines"},
 			{"deck:appearance-hook-collision-preview", "appearance-hook-collision", false, "Preview", "appearance hook collision preview", "Preview hook collision colors and line styles"},
-			{"deck:appearance-info-messages", "appearance-info-messages", false, "Info Messages", "appearance info messages", "Style kill, finish, and system messages"},
+			{"deck:appearance-info-messages", "appearance-hud", false, "Info Messages", "appearance info messages", "Style kill, finish, and system messages"},
 			{"deck:appearance-laser-enhanced", "appearance-laser", false, "Laser settings", "appearance laser enhanced settings", "Configure laser shape, glow, and animation"},
 			{"deck:appearance-laser-colors", "appearance-laser", false, "Laser colors", "appearance laser colors weapons entities", "Choose colors for weapons and entity lasers"},
 			{"deck:appearance-laser-preview", "appearance-laser", false, "Preview", "appearance laser preview", "Preview laser bodies, outlines, and impacts"},
+			{"deck:appearance-entity-preview", "appearance-entity", false, Localizable("Entity layer preview"), "appearance entity layer preview walls freeze unfreeze death teleporter", "Preview procedural walls and entity tiles with the current appearance settings"},
 			{"deck:controls-mouse", "controls", false, "Mouse", "controls mouse sensitivity 八角定位 鼠标灵敏度", "Adjust mouse sensitivity and cursor limits"},
 			{"deck:controls-controller", "controls", false, "Controller", "controls controller joystick", "Enable and calibrate controller input"},
 			{"qm:key_binds", "controls", false, "Key binds", "按键绑定 anjian bangding bind 快捷键 kuaijiejian 常用绑定 changyong bangding 武器辅助线 fuzhuxian 异常断开 yichang duankai timeout disconnect controls", "Common key bindings"},
@@ -1077,12 +1078,13 @@ namespace qm_card_registry
 	{
 		const char *pStableId = "qm:entity_overlay";
 		const int Index = Model.FindByStableId(pStableId);
-		if(Index < 0 || Model.Entry(Index).m_pDefaultTab == nullptr || str_comp(Model.Entry(Index).m_pDefaultTab, "visual") != 0)
+		if(Index < 0 || Model.Entry(Index).m_pDefaultTab == nullptr)
 			return false;
 		const qm_card_order::SEntry *pPlacement = FindDefaultPlacement(pStableId);
-		if(pPlacement == nullptr)
+		if(pPlacement == nullptr || str_comp(Model.Entry(Index).m_pDefaultTab, pPlacement->m_pDefaultTab) == 0)
 			return false;
-		// 追加到目标列末尾，保留用户在 DDNet 页已有的卡片顺序；重复加载不再改动。
+		// 实体层卡历史上先后住在视觉页和 DDNet 页，两处旧存档都要迁到当前默认页。
+		// 追加到目标列末尾，保留目标页已有卡片顺序；重复加载不再改动。
 		Model.MoveToTab(pStableId, pPlacement->m_pDefaultTab, pPlacement->m_Column, static_cast<int>(Model.ColumnIndices(pPlacement->m_pDefaultTab, pPlacement->m_Column).size()));
 		return true;
 	}

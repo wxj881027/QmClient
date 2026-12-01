@@ -61,7 +61,7 @@ namespace
 		Plan.m_Rect.y -= Plan.m_PixelSize;
 		Plan.m_Rect.w += 2.0f * Plan.m_PixelSize;
 		Plan.m_Rect.h += 2.0f * Plan.m_PixelSize;
-		Plan.m_Radius += Plan.m_PixelSize;
+		Plan.m_CornerRadiusOffset += Plan.m_PixelSize;
 		Plan.m_BorderWidth = Plan.m_PixelSize;
 		const auto aFringe = ResolveRoundedSurfaceBorderMesh(Plan, Corners, Curve, Smoothing, Seam);
 		const IGraphics::CColorVertex aColors[] = {
@@ -82,7 +82,7 @@ bool DrawRoundedSurface(IGraphics *pGraphics, const CUIRect &Rect, const ColorRG
 	if(!Plan.m_UseSdf)
 	{
 		// 几何回退只能画圆：外扩按「半径加外扩量」近似，和 SDF 分支保持同一外缘。
-		Plan.m_Radius += Plan.m_Expand;
+		Plan.m_CornerRadiusOffset += Plan.m_Expand;
 	}
 	if(Plan.m_UseSdf)
 	{
@@ -263,7 +263,7 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	}
 	SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Params, pGraphics->HasRoundedRectSdf());
 	if(!Plan.m_UseSdf)
-		Plan.m_Radius += Plan.m_Expand;
+		Plan.m_CornerRadiusOffset += Plan.m_Expand;
 	// 渐变填充在 SDF 片元里按同一套语义采样，避免 32x16 网格在圆角处露出多边形边缘。
 	if(Plan.m_UseSdf)
 	{
@@ -304,7 +304,7 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	if(Plan.m_BorderWidth > 0.0f)
 	{
 		FillPlan.m_Rect = Inner;
-		FillPlan.m_Radius = std::max(0.0f, Plan.m_Radius - Plan.m_BorderWidth);
+		FillPlan.m_CornerRadiusOffset -= Plan.m_BorderWidth;
 	}
 	const auto aFill = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
 	const auto aOuter = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
@@ -314,7 +314,7 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	FringePlan.m_Rect.y -= Plan.m_PixelSize;
 	FringePlan.m_Rect.w += 2.0f * Plan.m_PixelSize;
 	FringePlan.m_Rect.h += 2.0f * Plan.m_PixelSize;
-	FringePlan.m_Radius += Plan.m_PixelSize;
+	FringePlan.m_CornerRadiusOffset += Plan.m_PixelSize;
 	const auto aFringe = ResolveRoundedSurfaceOutline(FringePlan, Corners, Curve, Smoothing, Seam);
 	const vec2 Center = FillPlan.m_Rect.Center();
 	const auto DrawQuad = [&](vec2 TopLeft, vec2 TopRight, vec2 BottomLeft, vec2 BottomRight, bool FadeTop = false, bool FadeBottom = false) {

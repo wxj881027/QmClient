@@ -205,6 +205,7 @@ public:
 		CMD_RENDER_MEDIA_ISLAND_SDF,
 		CMD_RENDER_ROUNDED_RECT_SDF,
 		CMD_RENDER_PROCEDURAL_RING,
+		CMD_RENDER_PROCEDURAL_ENTITY_BATCH,
 		CMD_CREATE_MESH_3D,
 		CMD_DELETE_MESH_3D,
 		CMD_BEGIN_3D,
@@ -311,6 +312,17 @@ public:
 			SCommand(CMD_RENDER_PROCEDURAL_RING) {}
 		SState m_State;
 		vec4 m_RingParams{};
+		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
+		unsigned m_PrimCount = 1;
+		SVertex *m_pVertices = nullptr;
+	};
+
+	struct SCommand_RenderProceduralEntityBatch : public SCommand
+	{
+		SCommand_RenderProceduralEntityBatch() :
+			SCommand(CMD_RENDER_PROCEDURAL_ENTITY_BATCH) {}
+		SState m_State;
+		IGraphics::SProceduralEntityBatchParams m_Params{};
 		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
 		unsigned m_PrimCount = 1;
 		SVertex *m_pVertices = nullptr;
@@ -704,6 +716,8 @@ public:
 
 	struct SCommand_Swap : public SCommand
 	{
+		uint64_t m_ClientFrame = 0;
+
 		SCommand_Swap() :
 			SCommand(CMD_SWAP) {}
 	};
@@ -1094,6 +1108,11 @@ public:
 	virtual uint64_t BufferMemoryUsage() const = 0;
 	virtual uint64_t StreamedMemoryUsage() const = 0;
 	virtual uint64_t StagingMemoryUsage() const = 0;
+	virtual bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const
+	{
+		Budget = {};
+		return false;
+	}
 
 	virtual const TTwGraphicsGpuList &GetGpus() const = 0;
 
@@ -1146,6 +1165,7 @@ public:
 	virtual bool HasRoundedRectSdf() { return false; }
 	virtual bool HasRoundedRectSdfTexture() { return false; }
 	virtual bool HasProceduralRing() { return false; }
+	virtual bool HasProceduralEntityBatch() { return false; }
 	virtual bool HasRender3D() { return false; }
 	virtual bool HasRenderTargetDepth() { return false; }
 	virtual bool UseTrianglesAsQuad() { return false; }
@@ -1445,6 +1465,7 @@ public:
 	uint64_t BufferMemoryUsage() const override;
 	uint64_t StreamedMemoryUsage() const override;
 	uint64_t StagingMemoryUsage() const override;
+	bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const override { return m_pBackend->GetDeviceMemoryBudget(Budget); }
 
 	const TTwGraphicsGpuList &GetGpus() const override;
 
@@ -1791,6 +1812,7 @@ public:
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;
 	void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) override;
 	void RenderProceduralRing(const IGraphics::SProceduralRingParams &Params) override;
+	void RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override;
 	int CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices) override;
 	void DeleteMesh3D(int MeshId) override;
 	bool Begin3D(const IGraphics::S3DView &View) override;
@@ -1852,7 +1874,7 @@ public:
 	void TakeCustomScreenshot(const char *pFilename) override;
 	void ReadFramebuffer(CImageInfo &Image);
 	void SetScreenSize(int Width, int Height);
-	void Swap() override;
+	void Swap(uint64_t ClientFrame = 0) override;
 	bool SetVSync(bool State) override;
 	// 垂直同步命令的后端回执：不在界面线程等待，避免重建交换链时卡住动画。
 	bool m_QmVSyncAck = false;
@@ -1881,6 +1903,7 @@ public:
 	bool HasRoundedRectSdf() override { return m_pBackend->HasRoundedRectSdf(); }
 	bool HasRoundedRectSdfTexture() override { return m_pBackend->HasRoundedRectSdfTexture(); }
 	bool HasProceduralRing() override { return m_pBackend->HasProceduralRing(); }
+	bool HasProceduralEntityBatch() override { return m_pBackend->HasProceduralEntityBatch(); }
 	bool HasRender3D() override { return m_pBackend != nullptr && m_pBackend->HasRender3D(); }
 	bool IsTileBufferingEnabled() override { return m_GLTileBufferingEnabled; }
 	bool IsQuadBufferingEnabled() override { return m_GLQuadBufferingEnabled; }

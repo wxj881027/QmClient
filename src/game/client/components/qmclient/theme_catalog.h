@@ -23,13 +23,31 @@ public:
 	CTheme(const char *pName, bool HasDay, bool HasNight) :
 		m_Name(pName), m_HasDay(HasDay), m_HasNight(HasNight) {}
 	std::string m_Name;
+	// 配置里保存的选择键：自带主题用基名，用户主题用带后缀的基名，
+	// 这样同名 png 与 map 不会互相覆盖选择。
+	std::string m_SelectionName;
 	bool m_HasDay;
 	bool m_HasNight;
+	bool m_IsImage = false;
+	bool m_IsBundled = false;
+	std::string m_AnyFile;
+	std::string m_DayFile;
+	std::string m_NightFile;
 	IGraphics::CTextureHandle m_IconTexture;
 	std::string m_IconPath;
 	bool m_IconLoadRequested = false;
 	bool m_IconLoadFailed = false;
-	bool operator<(const CTheme &Other) const { return m_Name < Other.m_Name; }
+	// 同名地图与图片是两条独立条目：按名字排序，再按种类固定先后，避免顺序随实现漂移。
+	bool operator<(const CTheme &Other) const
+	{
+		if(m_Name != Other.m_Name)
+			return m_Name < Other.m_Name;
+		if(m_IsImage != Other.m_IsImage)
+			return m_IsImage < Other.m_IsImage;
+		if(m_IsBundled != Other.m_IsBundled)
+			return m_IsBundled < Other.m_IsBundled;
+		return m_SelectionName < Other.m_SelectionName;
+	}
 };
 
 // 清理成功前保留目录所有权；已释放句柄被图形接口作废，重试不会重复卸载。
@@ -59,6 +77,11 @@ inline bool ClearThemeCatalog(std::vector<CTheme> &Themes, IGraphics *pGraphics)
 	return Complete;
 }
 
+// 内置项：None、Seasons、Seasons Day、Random。Seasons 使用当前季节主题的
+// 白天版本；Seasons Day 按本地时间在白天/夜晚版本间自动切换。
+constexpr const char *BUNDLED_THEME_NAMES[] = {"", "auto", "auto_day", "rand"};
+constexpr size_t BUNDLED_THEME_COUNT = 4;
+
 // 分配器沿用调用方；完整默认列表准备成功后交换，失败不留下半成品。
 template<typename TAllocator>
 bool EnsureDefaultThemeEntries(std::vector<CTheme, TAllocator> &Themes)
@@ -68,11 +91,13 @@ bool EnsureDefaultThemeEntries(std::vector<CTheme, TAllocator> &Themes)
 	try
 	{
 		std::vector<CTheme, TAllocator> Candidate(Themes.get_allocator());
-		Candidate.reserve(3);
-		for(const char *pName : {"", "auto", "rand"})
+		Candidate.reserve(BUNDLED_THEME_COUNT);
+		for(const char *pName : BUNDLED_THEME_NAMES)
 		{
 			Candidate.emplace_back(pName, true, true);
 			Candidate.back().m_IconPath = ThemeIconPathFromName(pName);
+			Candidate.back().m_IsBundled = true;
+			Candidate.back().m_SelectionName = pName;
 		}
 		Themes.swap(Candidate);
 		return true;
@@ -94,12 +119,19 @@ bool PublishThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t Preserv
 		for(const auto &Entry : Entries)
 		{
 			const auto It = std::find_if(Candidate.begin(), Candidate.end(), [&](const CTheme &Theme) {
-				return str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0;
+				return Theme.m_IsImage == Entry.m_IsImage && str_comp(Theme.m_Name.c_str(), Entry.m_Name.c_str()) == 0;
 			});
 			if(It != Candidate.end())
 				continue;
 			auto &Theme = Candidate.emplace_back(Entry.m_Name.c_str(), Entry.m_HasDay, Entry.m_HasNight);
 			Theme.m_IconPath = Entry.m_IconPath;
+			Theme.m_IsImage = Entry.m_IsImage;
+			Theme.m_IsBundled = Entry.m_IsBundled;
+			Theme.m_SelectionName = Entry.m_IsBundled ? Entry.m_Name :
+								    (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + (Entry.m_IsImage ? ".png" : ".map"));
+			Theme.m_AnyFile = Entry.m_AnyFile;
+			Theme.m_DayFile = Entry.m_DayFile;
+			Theme.m_NightFile = Entry.m_NightFile;
 		}
 		if(Candidate.size() > PreservedCount)
 			std::sort(Candidate.begin() + PreservedCount, Candidate.end());

@@ -1036,6 +1036,12 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	std::atomic<uint64_t> *m_pBufferMemoryUsage;
 	std::atomic<uint64_t> *m_pStreamMemoryUsage;
 	std::atomic<uint64_t> *m_pStagingMemoryUsage;
+	std::atomic<uint64_t> *m_pDeviceMemoryBudgetBytes = nullptr;
+	std::atomic<uint64_t> *m_pDeviceMemoryUsageBytes = nullptr;
+	std::atomic<uint64_t> *m_pDeviceMemoryBudgetSequence = nullptr;
+	std::atomic<bool> *m_pDeviceMemoryBudgetAvailable = nullptr;
+	int64_t m_DeviceMemoryBudgetLastUpdateNs = 0;
+	bool m_DeviceMemoryBudgetExtensionEnabled = false;
 
 	TTwGraphicsGpuList *m_pGpuList;
 
@@ -1324,6 +1330,7 @@ private:
 	std::vector<VkFence> m_vQueueSubmitFences;
 
 	uint64_t m_CurFrame = 0;
+	uint64_t m_ProfileClientFrame = 0;
 	std::vector<uint64_t> m_vImageLastFrameCheck;
 	bool m_CaptureBackbufferProbeDone = false;
 
@@ -1382,6 +1389,9 @@ private:
 	SPipelineContainer m_ProceduralRingPipeline;
 	bool m_ProceduralRingPipelineValid = false;
 	bool m_ProceduralRingPipelineRequired = false;
+	SPipelineContainer m_ProceduralEntityBatchPipeline;
+	bool m_ProceduralEntityBatchPipelineValid = false;
+	bool m_ProceduralEntityBatchPipelineRequired = false;
 	SPipelineContainer m_GaussianBlurPipeline;
 	bool m_GaussianBlurPipelineValid = false;
 	struct SMesh3DVk
@@ -1437,6 +1447,7 @@ private:
 	void ApplyDeferredQmDeviceLoss() noexcept;
 
 	void SyncProceduralRingCapability();
+	void SyncProceduralEntityBatchCapability();
 
 	std::vector<VkPipeline> m_vLastPipeline;
 
@@ -2296,7 +2307,7 @@ protected:
 			RetBlock.m_HeapData = AllocatedMem;
 			RetBlock.m_UsedSize = RequiredSize;
 
-			if(RequiresMapping)
+			if(RequiresMapping && pBufferData != nullptr)
 				mem_copy(RetBlock.m_pMappedBuffer, pBufferData, RequiredSize);
 
 			return true;
@@ -2322,7 +2333,8 @@ protected:
 				}
 				m_FrameProfileStats.m_StagingBufferAllocations++;
 				m_FrameProfileStats.m_StagingBufferAllocationBytes += TmpBufferMemory.m_Size;
-				mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
+				if(pBufferData != nullptr)
+					mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
 			}
 
 			RetBlock.m_Buffer = TmpBuffer;
@@ -3200,14 +3212,16 @@ protected:
 			auto LastFrame = m_vImageLastFrameCheck[FrameImageIndex];
 			if(m_CurFrame - LastFrame > (uint64_t)m_SwapChainImageCount)
 			{
-				VkResult WaitForUnusedFrameFenceResult = WaitForFences(1, &m_vQueueSubmitFences[FrameImageIndex], VK_TRUE, std::numeric_limits<uint64_t>::max());
-				if(WaitForUnusedFrameFenceResult != VK_SUCCESS)
+				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vQueueSubmitFences[FrameImageIndex]);
+				if(UnusedFrameFenceStatus == VK_NOT_READY)
+					continue;
+				if(UnusedFrameFenceStatus != VK_SUCCESS)
 				{
-					const char *pCritErrorMsg = CheckVulkanCriticalError(WaitForUnusedFrameFenceResult);
+					const char *pCritErrorMsg = CheckVulkanCriticalError(UnusedFrameFenceStatus);
 					if(pCritErrorMsg != nullptr)
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for unused frame fence failed.", pCritErrorMsg);
+						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.", pCritErrorMsg);
 					else
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for unused frame fence failed.");
+						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
 					return false;
 				}
 				ReadFrameTimestampQuery(FrameImageIndex);
@@ -3448,7 +3462,7 @@ protected:
 
 		if(Requires2DTexture)
 		{
-			if(!CreateTextureImage(ImageIndex, Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, 1, PixelSize, MipMapLevelCount))
+			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false))
 				return false;
 			Texture.m_ImgView = CreateTextureImageView(Texture.m_Img, Format, VK_IMAGE_VIEW_TYPE_2D, 1, MipMapLevelCount);
 			if(Texture.m_ImgView == VK_NULL_HANDLE)
@@ -3487,14 +3501,8 @@ protected:
 					return false;
 			}
 
-			int Image3DWidth, Image3DHeight;
-			CGraphicsUploadData<uint8_t> pTexData3D(static_cast<uint8_t *>(malloc((size_t)PixelSize * ConvertWidth * ConvertHeight)));
-			if(pTexData3D == nullptr)
-				return false;
-			Texture2DTo3D(pData.get(), ConvertWidth, ConvertHeight, PixelSize, 16, 16, pTexData3D.get(), Image3DWidth, Image3DHeight);
-
 			const size_t ImageDepth2DArray = (size_t)16 * 16;
-			VkExtent3D ImgSize{(uint32_t)Image3DWidth, (uint32_t)Image3DHeight, 1};
+			VkExtent3D ImgSize{(uint32_t)(ConvertWidth / 16), (uint32_t)(ConvertHeight / 16), 1};
 			if(RequiresMipMaps)
 			{
 				MipMapLevelCount = ImageMipLevelCount(ImgSize);
@@ -3502,7 +3510,7 @@ protected:
 					MipMapLevelCount = 1;
 			}
 
-			if(!CreateTextureImage(ImageIndex, Texture.m_Img3D, Texture.m_Img3DMem, pTexData3D.get(), Format, Image3DWidth, Image3DHeight, ImageDepth2DArray, PixelSize, MipMapLevelCount))
+			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true))
 			{
 				return false;
 			}
@@ -3608,13 +3616,20 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool CreateTextureImage(size_t ImageIndex, VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, const uint8_t *pData, VkFormat Format, size_t Width, size_t Height, size_t Depth, size_t PixelSize, size_t MipMapLevelCount)
+	[[nodiscard]] bool CreateTextureImage(VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, size_t MipMapLevelCount, bool TileArray)
 	{
-		VkDeviceSize ImageSize = Width * Height * Depth * PixelSize;
+		size_t ImageSize;
+		if(!TextureDataSize(SourceWidth, SourceHeight, 1, PixelSize, ImageSize))
+			return false;
 
 		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-		if(!GetStagingBufferImage(StagingBuffer, pData, ImageSize))
+		if(!GetStagingBufferImage(StagingBuffer, TileArray ? nullptr : pData, ImageSize))
 			return false;
+		int Width = SourceWidth;
+		int Height = SourceHeight;
+		const size_t Depth = TileArray ? 16 * 16 : 1;
+		if(TileArray)
+			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, static_cast<uint8_t *>(StagingBuffer.m_pMappedBuffer), Width, Height);
 		UploadAndFreeStagingImageMemBlock(StagingBuffer);
 
 		VkFormat ImgFormat = Format;
@@ -4560,6 +4575,7 @@ public:
 	std::set<std::string> OurOptionalDeviceExtensions()
 	{
 		std::set<std::string> OurExt;
+		OurExt.emplace(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 #ifdef VK_EXT_device_fault
 		// 仅用于诊断：设备丢失后打印详细的 GPU 故障信息。
 		OurExt.emplace(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
@@ -5064,6 +5080,7 @@ public:
 
 	[[nodiscard]] bool CreateLogicalDevice(const std::vector<std::string> &vVKLayers)
 	{
+		m_DeviceMemoryBudgetExtensionEnabled = false;
 		std::vector<const char *> vLayerCNames;
 		vLayerCNames.reserve(vVKLayers.size());
 		for(const auto &Layer : vVKLayers)
@@ -5111,7 +5128,11 @@ public:
 		for(const auto &CurExtProp : vDevPropList)
 		{
 			if(OurOptDevExt.contains(std::string(CurExtProp.extensionName)))
+			{
 				vDevPropCNames.emplace_back(CurExtProp.extensionName);
+				if(str_comp(CurExtProp.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0)
+					m_DeviceMemoryBudgetExtensionEnabled = true;
+			}
 		}
 
 #ifdef VK_EXT_device_fault
@@ -6638,6 +6659,7 @@ public:
 	[[nodiscard]] bool CreateRoundedRectSdfTextureGraphicsPipeline(const char *pVertName, const char *pFragName);
 
 	[[nodiscard]] bool CreateProceduralRingGraphicsPipeline(const char *pVertName, const char *pFragName);
+	[[nodiscard]] bool CreateProceduralEntityBatchGraphicsPipeline(const char *pVertName, const char *pFragName);
 
 	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(const char *pVertName, const char *pFragName);
 
@@ -7257,6 +7279,66 @@ public:
 		VkPhysicalDeviceMemoryProperties MemProperties;
 		vkGetPhysicalDeviceMemoryProperties(m_VKGPU, &MemProperties);
 		return vulkan_memory::FindType(MemProperties, TypeFilter, Properties);
+	}
+
+	void UpdateDeviceMemoryBudget(bool Force = false)
+	{
+		if(m_pDeviceMemoryBudgetSequence == nullptr || m_pDeviceMemoryBudgetBytes == nullptr ||
+			m_pDeviceMemoryUsageBytes == nullptr || m_pDeviceMemoryBudgetAvailable == nullptr)
+			return;
+
+		const int64_t Now = time_get_nanoseconds().count();
+		const int64_t UpdateIntervalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::seconds(1)).count();
+		if(!Force && Now - m_DeviceMemoryBudgetLastUpdateNs < UpdateIntervalNs)
+			return;
+		m_DeviceMemoryBudgetLastUpdateNs = Now;
+		if(!m_DeviceMemoryBudgetExtensionEnabled)
+			return;
+
+		auto pfnGetMemoryProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+			vkGetInstanceProcAddr(m_VKInstance, "vkGetPhysicalDeviceMemoryProperties2"));
+		if(pfnGetMemoryProperties2 == nullptr)
+			pfnGetMemoryProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+				vkGetInstanceProcAddr(m_VKInstance, "vkGetPhysicalDeviceMemoryProperties2KHR"));
+		if(pfnGetMemoryProperties2 == nullptr)
+			return;
+
+		VkPhysicalDeviceMemoryBudgetPropertiesEXT BudgetProperties{};
+		BudgetProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+		VkPhysicalDeviceMemoryProperties2 Properties{};
+		Properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+		Properties.pNext = &BudgetProperties;
+		pfnGetMemoryProperties2(m_VKGPU, &Properties);
+
+		bool aDeviceLocalHeap[VK_MAX_MEMORY_HEAPS] = {};
+		for(uint32_t TypeIndex = 0; TypeIndex < Properties.memoryProperties.memoryTypeCount; ++TypeIndex)
+		{
+			const VkMemoryType &Type = Properties.memoryProperties.memoryTypes[TypeIndex];
+			if((Type.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0)
+				aDeviceLocalHeap[Type.heapIndex] = true;
+		}
+
+		uint64_t BudgetBytes = 0;
+		uint64_t UsageBytes = 0;
+		for(uint32_t HeapIndex = 0; HeapIndex < Properties.memoryProperties.memoryHeapCount; ++HeapIndex)
+		{
+			if(!aDeviceLocalHeap[HeapIndex])
+				continue;
+			const uint64_t HeapBudget = BudgetProperties.heapBudget[HeapIndex];
+			const uint64_t HeapUsage = BudgetProperties.heapUsage[HeapIndex];
+			BudgetBytes = HeapBudget > std::numeric_limits<uint64_t>::max() - BudgetBytes ?
+					      std::numeric_limits<uint64_t>::max() :
+					      BudgetBytes + HeapBudget;
+			UsageBytes = HeapUsage > std::numeric_limits<uint64_t>::max() - UsageBytes ?
+					     std::numeric_limits<uint64_t>::max() :
+					     UsageBytes + HeapUsage;
+		}
+
+		m_pDeviceMemoryBudgetSequence->fetch_add(1, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetBytes->store(BudgetBytes, std::memory_order_seq_cst);
+		m_pDeviceMemoryUsageBytes->store(UsageBytes, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetAvailable->store(BudgetBytes > 0, std::memory_order_seq_cst);
+		m_pDeviceMemoryBudgetSequence->fetch_add(1, std::memory_order_seq_cst);
 	}
 
 	[[nodiscard]] bool CreateBuffer(VkDeviceSize BufferSize, EMemoryBlockUsage MemUsage, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags MemoryProperties, VkBuffer &VKBuffer, SDeviceMemoryBlock &VKBufferMemory)
@@ -8009,6 +8091,13 @@ public:
 	template<typename TStreamMemName, typename TInstanceTypeName, size_t InstanceTypeCount, size_t BufferCreateCount, bool UsesCurrentCountOffset>
 	[[nodiscard]] bool CreateStreamBuffer(size_t RenderThreadIndex, TStreamMemName *&pBufferMem, TNewMemFunc &&NewMemFunc, SStreamMemory<TStreamMemName> &StreamUniformBuffer, VkBufferUsageFlagBits Usage, VkBuffer &NewBuffer, SDeviceMemoryBlock &NewBufferMem, size_t &BufferOffset, const void *pData, size_t DataSize)
 	{
+		constexpr VkDeviceSize NewBufferSingleSize = sizeof(TInstanceTypeName) * InstanceTypeCount;
+		if(DataSize > NewBufferSingleSize)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
+			return false;
+		}
+
 		VkBuffer Buffer = VK_NULL_HANDLE;
 		SDeviceMemoryBlock BufferMem;
 		size_t Offset = 0;
@@ -8040,7 +8129,6 @@ public:
 			// create memory
 			VkBuffer StreamBuffer;
 			SDeviceMemoryBlock StreamBufferMemory;
-			const VkDeviceSize NewBufferSingleSize = sizeof(TInstanceTypeName) * InstanceTypeCount;
 			const VkDeviceSize NewBufferSize = NewBufferSingleSize * BufferCreateCount;
 			if(!CreateBuffer(NewBufferSize, MEMORY_BLOCK_USAGE_STREAM, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, StreamBuffer, StreamBufferMemory))
 				return false;
@@ -8086,9 +8174,9 @@ public:
 		}
 
 		// Offset here is the offset in the buffer
-		if(BufferMem.m_Size - Offset < DataSize)
+		if(Offset > BufferMem.m_Size || BufferMem.m_Size - Offset < DataSize)
 		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Stream buffers are limited to CCommandBuffer::MAX_VERTICES. Exceeding it is a bug in the high level code.");
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
 			return false;
 		}
 
@@ -8219,7 +8307,9 @@ public:
 			return;
 		SFrameProfileStats Stats = CurrentFrameProfileStats();
 		const bool PeriodicSummary = m_CurFrame - m_LastFrameProfileLogFrame >= 120;
-		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= std::chrono::milliseconds(8);
+		constexpr auto CLIENT_FRAME_BUDGET = std::chrono::microseconds(3125);
+		constexpr auto BACKEND_SLOW_FRAME_THRESHOLD = CLIENT_FRAME_BUDGET * 4 / 5;
+		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
 		const bool TraceAllFrames = g_Config.m_QmGraphicsTrace >= 3;
 		if(!TraceAllFrames && !PeriodicSummary && !SlowFrame)
 			return;
@@ -8227,15 +8317,16 @@ public:
 		if(PeriodicSummary)
 			m_LastFrameProfileLogFrame = m_CurFrame;
 		const char *pProfileLogSystem = g_Config.m_QmMacosGraphicsDiagnostics != 0 ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
+		const char *pProfileKind = PeriodicSummary ? "summary" : (SlowFrame ? "slow_frame" : "frame");
 		dbg_msg(pProfileLogSystem,
-			"profile kind=%s trace=%d frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
+			"profile kind=%s trace=%d frame=%" PRIu64 " client_frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
 			"pipeline=%" PRIu64 "/%" PRIu64 " vb=%" PRIu64 "/%" PRIu64 " ib=%" PRIu64 "/%" PRIu64 " dynamic=%" PRIu64 "/%" PRIu64 " descriptors=%" PRIu64 "/%" PRIu64 " "
 			"desc_pool=%" PRIu64 " desc_alloc=%" PRIu64 " desc_update=%" PRIu64 " stream=%" PRIu64 "(%" PRIu64 " KiB) stream_alloc=%" PRIu64 "(%" PRIu64 " KiB) staging=%" PRIu64 "(%" PRIu64 " KiB) staging_alloc=%" PRIu64 "(%" PRIu64 " KiB) "
 			"flush=%" PRIu64 "/%" PRIu64 " invalidate=%" PRIu64 "/%" PRIu64 " readback=%" PRIu64 "(%" PRIu64 " KiB) "
 			"barriers=%" PRIu64 "/%" PRIu64 " submits=%" PRIu64 "/%" PRIu64 " waits=%" PRIu64 " queue_waits=%" PRIu64 " device_waits=%" PRIu64 " "
 			"text_prepare=%" PRIu64 " text_bad_container=%" PRIu64 " text_bad_buffer_object=%" PRIu64 " text_missing_buffer=%" PRIu64 " text_bad_texture=%" PRIu64 " text_missing_descriptor=%" PRIu64 " text_zero_draw=%" PRIu64 " "
 			"cpu=%" PRId64 "us gpu_last=%" PRId64 "us gpu_valid=%d prepare=%" PRId64 "us main_record=%" PRId64 "us thread_record=%" PRId64 "us acquire=%" PRId64 "us fence_wait=%" PRId64 "us submit=%" PRId64 "us present=%" PRId64 "us queue_wait=%" PRId64 "us device_wait=%" PRId64 "us invalidate=%" PRId64 "us",
-			PeriodicSummary ? "summary" : "slow_frame", g_Config.m_QmGraphicsTrace, m_CurFrame,
+			pProfileKind, g_Config.m_QmGraphicsTrace, m_CurFrame, m_ProfileClientFrame,
 			VK_API_VERSION_MAJOR(m_EffectiveApiVersion), VK_API_VERSION_MINOR(m_EffectiveApiVersion), VK_API_VERSION_PATCH(m_EffectiveApiVersion), (int)m_PresentMode, m_SwapChainImageCount,
 			Stats.m_CommandCount, Stats.m_RenderCommands,
 			Stats.m_CommandPrepares, Stats.m_MainCommandRecords, Stats.m_ThreadCommandRecords,
@@ -8732,6 +8823,7 @@ public:
 		pCommand->m_pCapabilities->m_MediaIslandSdf = false;
 		pCommand->m_pCapabilities->m_RoundedRectSdf = false;
 		pCommand->m_pCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+		pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		pCommand->m_pCapabilities->m_Render3D.store(false, std::memory_order_release);
 		pCommand->m_pCapabilities->m_RenderTargetDepth = false;
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = false;
@@ -8766,6 +8858,10 @@ public:
 		m_pBufferMemoryUsage = pCommand->m_pBufferMemoryUsage;
 		m_pStreamMemoryUsage = pCommand->m_pStreamMemoryUsage;
 		m_pStagingMemoryUsage = pCommand->m_pStagingMemoryUsage;
+		m_pDeviceMemoryBudgetBytes = pCommand->m_pDeviceMemoryBudgetBytes;
+		m_pDeviceMemoryUsageBytes = pCommand->m_pDeviceMemoryUsageBytes;
+		m_pDeviceMemoryBudgetSequence = pCommand->m_pDeviceMemoryBudgetSequence;
+		m_pDeviceMemoryBudgetAvailable = pCommand->m_pDeviceMemoryBudgetAvailable;
 
 		*pCommand->m_pReadPresentedImageDataFunc = [this](uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData) {
 			return GetPresentedImageData(Width, Height, Format, vDstData);
@@ -8779,6 +8875,8 @@ public:
 		m_pStorage = pCommand->m_pStorage;
 		if(InitVulkan<true>() != 0)
 			return false;
+		m_DeviceMemoryBudgetLastUpdateNs = 0;
+		UpdateDeviceMemoryBudget(true);
 		pCommand->m_pCapabilities->m_ContextMajor = (int)VK_API_VERSION_MAJOR(m_EffectiveApiVersion);
 		pCommand->m_pCapabilities->m_ContextMinor = (int)VK_API_VERSION_MINOR(m_EffectiveApiVersion);
 		pCommand->m_pCapabilities->m_ContextPatch = (int)VK_API_VERSION_PATCH(m_EffectiveApiVersion);
@@ -9009,12 +9107,14 @@ public:
 	void Cmd_RenderRoundedRectSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand);
 
 	void Cmd_RenderProceduralRing_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralRing *pCommand);
+	void Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand);
 
 	[[nodiscard]] bool Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
+	[[nodiscard]] bool Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{
@@ -9175,7 +9275,12 @@ public:
 
 	[[nodiscard]] bool Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand)
 	{
-		return NextFrame();
+		m_ProfileClientFrame = pCommand->m_ClientFrame;
+		const bool Result = NextFrame();
+		if(Result)
+			UpdateDeviceMemoryBudget();
+		m_ProfileClientFrame = 0;
+		return Result;
 	}
 
 	[[nodiscard]] bool Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand)

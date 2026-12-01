@@ -1415,7 +1415,7 @@ void CGameClient::OnConnectionResourceUpdate()
 				QmPerfLogStage("perf/connect", "map_design_tile_skips", SkipTimer.ElapsedMs(), true, Client());
 		}
 		DataReady = m_MapImages.ImagesReady() && m_DesignTileSkips.Done() && MapSoundsReady;
-		if(DataReady && CMapLoadTask::TClock::now() < Deadline)
+		if(DataReady && Graphics()->IsIdle() && CMapLoadTask::TClock::now() < Deadline)
 		{
 			if(!m_MapLayersBackground.IsMapLoaded())
 				m_MapLayersBackground.AdvanceMapLoad(1, Deadline);

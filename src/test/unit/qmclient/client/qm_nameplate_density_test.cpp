@@ -197,7 +197,7 @@ TEST_F(CNameplateDensityTest, SmallTextCompensationRetainsAnimationCacheAndBudge
 	EXPECT_FLOAT_EQ(m_Density.Ratio(), Original);
 }
 
-TEST_F(CNameplateDensityTest, ZoomFromTinyRasterRestoresNativeSamplingBeforeAnimationStops)
+TEST_F(CNameplateDensityTest, ZoomFromTinyRasterRestoresNativeSamplingAfterAnimationStops)
 {
 	const float TinyRatio = 0.1f;
 	ASSERT_TRUE(Update(TinyRatio * QmNameplateSmallTextSamplingScale(24.0f, TinyRatio)));
@@ -207,7 +207,9 @@ TEST_F(CNameplateDensityTest, ZoomFromTinyRasterRestoresNativeSamplingBeforeAnim
 	EXPECT_EQ(m_Density.Revision(), TinyRevision);
 	EXPECT_EQ(m_Budget, 5);
 	m_Budget = 16;
-	ASSERT_TRUE(Update(1.0f, true));
+	EXPECT_FALSE(Update(1.0f, true));
+	EXPECT_EQ(m_Budget, 16);
+	ASSERT_TRUE(Update(1.0f));
 	EXPECT_GE(m_Density.Ratio(), 1.0f);
 	EXPECT_LT(m_Density.Ratio(), 1.27f);
 	EXPECT_EQ(m_Density.Revision(), TinyRevision + 1);
@@ -239,13 +241,15 @@ TEST_F(CNameplateDensityTest, ExtraSmallTextSamplingWaitsDuringAnimationWhenNati
 	EXPECT_GE(m_Density.Ratio(), 1.25f);
 }
 
-TEST_F(CNameplateDensityTest, DpiIncreaseDuringZoomRestoresPhysicalSamplingWithWholeCardBudget)
+TEST_F(CNameplateDensityTest, DpiIncreaseDuringZoomDefersPhysicalSamplingUntilSettled)
 {
 	ASSERT_TRUE(Update(1.0f));
 	m_Budget = 5;
 	EXPECT_FALSE(Update(1.0f, true, 6, 2.0f));
 	m_Budget = 16;
-	ASSERT_TRUE(Update(1.0f, true, 6, 2.0f));
+	EXPECT_FALSE(Update(1.0f, true, 6, 2.0f));
+	EXPECT_EQ(m_Budget, 16);
+	ASSERT_TRUE(Update(1.0f, false, 6, 2.0f));
 	EXPECT_GE(m_Density.Ratio() * 2.0f, 2.0f);
 	EXPECT_EQ(m_Budget, 10);
 }
@@ -262,7 +266,8 @@ TEST_F(CNameplateDensityTest, RepeatedTinyViewAndNativeViewRecoveryDoesNotAccumu
 		EXPECT_FALSE(Update(1.0f, true));
 		EXPECT_EQ(m_Density.Revision(), TinyRevision);
 		m_Budget = 16;
-		ASSERT_TRUE(Update(1.0f, true));
+		EXPECT_FALSE(Update(1.0f, true));
+		ASSERT_TRUE(Update(1.0f, false));
 		EXPECT_EQ(m_Density.Revision(), TinyRevision + 1);
 		if(Cycle == 0)
 			NativeRaster = m_Density.Ratio();
@@ -287,5 +292,5 @@ TEST_F(CNameplateDensityTest, InvalidSamplingFloorCannotConsumeBudgetOrChangeRev
 		EXPECT_EQ(m_Density.Ratio(), Before);
 		EXPECT_EQ(m_Budget, 16);
 	}
-	EXPECT_TRUE(m_Density.Update(1.3f, 1.0f, GRID, true, 6, 16, m_Budget, 1.3f));
+	EXPECT_TRUE(m_Density.Update(1.3f, 1.0f, GRID, false, 6, 16, m_Budget, 1.3f));
 }

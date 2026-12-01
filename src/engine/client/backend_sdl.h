@@ -186,6 +186,7 @@ struct SBackendCapabilities
 	// 圆角容器采样纹理的能力由后端发布。
 	std::atomic<bool> m_RoundedRectSdfTexture{false};
 	std::atomic<bool> m_ProceduralRing{false};
+	std::atomic<bool> m_ProceduralEntityBatch{false};
 	std::atomic<bool> m_Render3D{false};
 	bool m_RenderTargets = false;
 	bool m_RenderTargetDepth = false;
@@ -230,6 +231,7 @@ struct SBackendCapabilities
 		m_RoundedRectSdf.store(false, std::memory_order_release);
 		m_RoundedRectSdfTexture.store(false, std::memory_order_release);
 		m_ProceduralRing.store(false, std::memory_order_relaxed);
+		m_ProceduralEntityBatch.store(false, std::memory_order_relaxed);
 		m_Render3D.store(false, std::memory_order_release);
 		m_RenderTargets = false;
 		m_RenderTargetDepth = false;
@@ -335,6 +337,10 @@ class CGraphicsBackend_SDL_GL : public CGraphicsBackend_Threaded
 	std::atomic<uint64_t> m_BufferMemoryUsage{0};
 	std::atomic<uint64_t> m_StreamMemoryUsage{0};
 	std::atomic<uint64_t> m_StagingMemoryUsage{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryUsageBytes{0};
+	std::atomic<uint64_t> m_DeviceMemoryBudgetSequence{0};
+	std::atomic<bool> m_DeviceMemoryBudgetAvailable{false};
 
 	TTwGraphicsGpuList m_GpuList;
 
@@ -368,6 +374,7 @@ public:
 	uint64_t BufferMemoryUsage() const override;
 	uint64_t StreamedMemoryUsage() const override;
 	uint64_t StagingMemoryUsage() const override;
+	bool GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const override;
 
 	const TTwGraphicsGpuList &GetGpus() const override;
 
@@ -414,6 +421,7 @@ public:
 	bool HasRoundedRectSdf() override { return m_Capabilities.m_RoundedRectSdf.load(std::memory_order_acquire); }
 	bool HasRoundedRectSdfTexture() override { return m_Capabilities.m_RoundedRectSdfTexture.load(std::memory_order_acquire); }
 	bool HasProceduralRing() override { return m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire); }
+	bool HasProceduralEntityBatch() override { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
 	bool HasRender3D() override { return m_Capabilities.m_Render3D.load(std::memory_order_acquire); }
 	bool HasRenderTargetDepth() override { return m_Capabilities.m_RenderTargetDepth; }
 	bool UseTrianglesAsQuad() override { return m_Capabilities.m_TrianglesAsQuads; }

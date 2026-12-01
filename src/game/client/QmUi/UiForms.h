@@ -77,6 +77,23 @@ namespace ui_widget
 		return Layout;
 	}
 
+	struct SCircleCheckLayout
+	{
+		CUIRect m_Ring;
+		CUIRect m_Inner;
+	};
+
+	// 圆形多选指示器：方形行内按行高派生直径并垂直居中，选中态在内圈画实心圆。
+	inline SCircleCheckLayout ResolveCircleCheckLayout(const CUIRect &Rect)
+	{
+		SCircleCheckLayout Layout{};
+		const float Side = std::min(std::max(0.0f, Rect.h) * ui_token::control::CIRCLE_CHECK_DIAMETER_RATIO, std::max(0.0f, Rect.w));
+		Layout.m_Ring = {Rect.x, Rect.y + (Rect.h - Side) * 0.5f, Side, Side};
+		const float Inner = Side * ui_token::control::CIRCLE_CHECK_INNER_RATIO;
+		Layout.m_Inner = {Layout.m_Ring.x + (Side - Inner) * 0.5f, Layout.m_Ring.y + (Side - Inner) * 0.5f, Inner, Inner};
+		return Layout;
+	}
+
 	struct SHorizontalSliderLayout
 	{
 		CUIRect m_Handle;
@@ -102,6 +119,8 @@ namespace ui_widget
 	}
 
 	void DrawToggle(const IUiContext &Ctx, const void *pId, bool Value, const CUIRect &Rect, bool Enabled = true, bool Animate = true, const CUIRect *pHitRect = nullptr);
+	// 圆形多选：外圈描边常驻，选中时内圈实心并带弹簧过渡；只负责绘制，输入由调用方决定。
+	void DrawCircleCheck(const IUiContext &Ctx, const void *pId, bool Selected, const CUIRect &Rect, bool Enabled = true, bool Animate = true, const CUIRect *pHitRect = nullptr);
 	void DrawMarkedControl(const IUiContext &Ctx, const void *pId, const char *pMark, const CUIRect &Rect, const CUIRect *pHitRect = nullptr);
 
 	// 两端渐隐的细分隔线：面板内分组用，替代背景板。

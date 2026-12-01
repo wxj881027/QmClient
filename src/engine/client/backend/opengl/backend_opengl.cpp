@@ -366,6 +366,7 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 {
 	m_pBackendCapabilities = pCommand->m_pCapabilities;
 	m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
+	m_pBackendCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 	m_pBackendCapabilities->m_Render3D.store(false, std::memory_order_release);
 	m_pBackendCapabilities->m_RenderTargetDepth = false;
 	m_IsOpenGLES = pCommand->m_RequestedBackend == BACKEND_TYPE_OPENGL_ES;
@@ -1207,6 +1208,9 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		break;
 	case CCommandBuffer::CMD_RENDER_PROCEDURAL_RING:
 		Cmd_RenderProceduralRing(static_cast<const CCommandBuffer::SCommand_RenderProceduralRing *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
+		Cmd_RenderProceduralEntityBatch(static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pBaseCommand));
 		break;
 	case CCommandBuffer::CMD_CREATE_MESH_3D:
 		Cmd_CreateMesh3D(static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pBaseCommand));

@@ -4247,7 +4247,6 @@ if(CLIENT)
     components/tclient/trails.h
     components/tclient/warlist.cpp
     components/tclient/warlist.h
-    components/tclient/qm_outline_neighbors.h
     components/theme_scan.h
     components/tooltips.cpp
     components/tooltips.h
@@ -4376,6 +4375,8 @@ if(CLIENT)
     mapitems/envelope_evaluator.h
     mapitems/image.cpp
     mapitems/image.h
+    mapitems/image_decode_job.cpp
+    mapitems/image_decode_job.h
     mapitems/layer.cpp
     mapitems/layer.h
     mapitems/layer_front.cpp
@@ -4441,7 +4442,9 @@ if(CLIENT)
     map_load_task.h
     map_renderer.cpp
     map_renderer.h
+    qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
+    qm_entity_procedural.h
     render_component.cpp
     render_component.h
     render_interfaces.h
@@ -5494,6 +5497,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/editor_map_normalize_selection_test.cpp
     src/test/unit/client/editor_history_test.cpp
     src/test/unit/client/editor_map_group_import_test.cpp
+    src/test/unit/client/editor_image_decode_job_test.cpp
     src/test/unit/client/editor_automapper_tile_test.cpp
     src/test/unit/client/editor_tile_selection_brush_test.cpp
     src/test/unit/client/editor_brush_dispatch_test.cpp
@@ -6423,6 +6427,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/engine/client/ghost.cpp
     src/game/editor/collab_camera.cpp
     src/game/editor/mapitems/save_job.cpp
+    src/game/editor/mapitems/image_decode_job.cpp
     src/game/editor/mapitems/envelope.cpp
     src/game/editor/map_object.cpp
     src/game/editor/mapitems/layer.cpp

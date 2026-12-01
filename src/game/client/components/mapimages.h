@@ -13,6 +13,7 @@
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <new>
@@ -121,7 +122,7 @@ public:
 	void PrewarmEntities();
 	// 服务器浏览器已能确定实际 entities 槽位；在连接/地图下载期间按该
 	// 信息预热，不能被 OnReset 清空的默认 GameInfo 覆盖。
-	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo);
+	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool ReplaceLoaded = false);
 	void AdvanceEntitiesPrewarm();
 	bool EntitiesPrewarmFinished() const;
 	IGraphics::CTextureHandle GetSpeedupArrow() override;
@@ -133,6 +134,9 @@ public:
 
 	void SetTextureScale(int Scale);
 	int GetTextureScale() const;
+
+	// 仅限制用于屏幕渲染的纹理尺寸；0 表示保持地图图片原始分辨率。
+	void SetMaxTextureDimension(int MaxDimension) { m_MaxTextureDimension = MaxDimension; }
 
 	void ChangeEntitiesPath(const char *pPath);
 
@@ -169,6 +173,7 @@ private:
 	IGraphics::CTextureHandle m_OverlayTopTexture;
 	IGraphics::CTextureHandle m_OverlayCenterTexture;
 	int m_TextureScale;
+	int m_MaxTextureDimension = 0;
 
 	enum class EQmEntityPrewarmState
 	{
@@ -182,6 +187,9 @@ private:
 	std::shared_ptr<CMapImageDecodeJob> m_pQmEntityPrewarmDecode;
 	std::shared_ptr<CImageInfo> m_pQmEntityPrewarmSource;
 	std::shared_ptr<CQmEntityPrewarmBuildJob> m_pQmEntityPrewarmBuildJob;
+	IGraphics::CTextureHandle m_aEntitiesPrewarmTextures[MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
+	IGraphics::CTextureHandle m_EntitiesPrewarmTuneTexture;
+	bool m_EntitiesPrewarmReplaceLoaded = false;
 	char m_aQmEntityPrewarmPath[IO_MAX_PATH_LENGTH] = "";
 	int m_QmEntityPrewarmModType = -1;
 	bool m_QmEntityPrewarmMasked = false;

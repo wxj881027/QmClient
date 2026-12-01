@@ -1,6 +1,6 @@
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
-#include <game/client/components/tclient/qm_outline_neighbors.h>
 #include <game/client/components/tclient/qm_outline_viewport.h>
+#include <game/map/qm_entity_neighbors.h>
 
 #include <gtest/gtest.h>
 

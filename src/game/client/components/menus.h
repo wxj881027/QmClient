@@ -2518,6 +2518,7 @@ private:
 	bool ProcessSettingsTeeEditorInput(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void CommitSettingsTeeSkinEdits();
 	void RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &Metrics);
+	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void AdvanceSettingsTeeSkinListOffscreen();
@@ -2765,7 +2766,7 @@ public:
 		APPEARANCE_TAB_CHAT = 1,
 		APPEARANCE_TAB_NAME_PLATE = 2,
 		APPEARANCE_TAB_HOOK_COLLISION = 3,
-		APPEARANCE_TAB_INFO_MESSAGES = 4,
+		APPEARANCE_TAB_ENTITY = 4,
 		APPEARANCE_TAB_LASER = 5,
 		NUMBER_OF_APPEARANCE_TABS = 6,
 	};
@@ -2998,6 +2999,17 @@ public:
 	ui_widget::SNumericFieldState *GetSettingsNumericFieldState(const void *pId);
 	bool DoSettingsLine_RadioMenu(int Page, int Tab, int Subtab, CUIRect &View, const char *pLabelTextId, const char *pLabel, std::vector<CButtonContainer> &vButtonContainers, const std::vector<const char *> &vButtonTextIds, const std::vector<const char *> &vLabels, const std::vector<int> &vValues, int &Value, const SSettingsContentMetrics &Metrics, const int *pOverrideSource = nullptr, const void *pConfigValue = nullptr, const void *pSecondConfigValue = nullptr);
 	void BuildIngameMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView);
+	static constexpr float INGAME_GAME_BUTTON_HEIGHT = 25.0f;
+	float IngameGameButtonMeasureFontSize() const;
+	static const char *IngamePracticeLabel(bool Enabled);
+	static const char *IngameRankTabLabel();
+	void PrewarmIngameMenuGlyphs();
+	uint64_t m_IngameGlyphPrewarmRevision = 0;
+	unsigned m_IngameGlyphPrewarmLanguage = 0;
+	int m_IngameGlyphPrewarmScreenHeight = 0;
+	int m_IngameGlyphPrewarmUiScale = 0;
+	unsigned m_IngameGlyphPrewarmScheduled = 0;
+	int64_t m_IngameGlyphPrewarmRetryAt = 0;
 	void BuildVisibleSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView);
 	bool PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOverride);
 	void CollectSettingsMenuTextPlanUnit(const SSettingsMenuTextPlanCollectionUnit &Unit, CUIRect OuterScreen, CUIRect SettingsMainView, std::vector<SMenuTextPlanItem> &vItems);
@@ -3564,6 +3576,8 @@ private:
 	void RenderQmVisualStreamerContent(CUIRect &Content, float LineHeight, float LineSpacing);
 	void RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float LineSpacing, float BodySize);
 	void RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+	void RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+	void RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly);
 	void RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ContentGap, bool PrewarmOnly);
 	void RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

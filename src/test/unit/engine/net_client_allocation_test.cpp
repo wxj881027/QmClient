@@ -57,6 +57,19 @@ TEST_F(NetClientAllocation, StunAllocationFailureLeavesClientClosedAndAllowsRetr
 	EXPECT_NE(m_Client.m_Socket, nullptr);
 }
 
+TEST_F(NetClientAllocation, ReceiveDistinguishesClosedSocketFromIdleSocket)
+{
+	CNetChunk Chunk{};
+	SECURITY_TOKEN ResponseToken{};
+	bool QueueDrained = true;
+	EXPECT_EQ(m_Client.Recv(&Chunk, &ResponseToken, false, &QueueDrained), 0);
+	EXPECT_FALSE(QueueDrained);
+
+	ASSERT_TRUE(m_Client.Open(m_BindAddr));
+	EXPECT_EQ(m_Client.Recv(&Chunk, &ResponseToken, false, &QueueDrained), 0);
+	EXPECT_TRUE(QueueDrained);
+}
+
 TEST_F(NetClientAllocation, StunAllocationFailurePreservesPreviouslyOpenedSocket)
 {
 	ASSERT_TRUE(m_Client.Open(m_BindAddr));

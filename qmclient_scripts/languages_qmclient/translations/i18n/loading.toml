@@ -2815,6 +2815,166 @@ turkish = "'%s' takma adınız zaten kullanılıyor (%d puan). Yine de kullanmak
 polish = "Twój pseudonim '%s' jest już używany (%d punktów). Czy nadal chcesz go używać?"
 
 [[message]]
+key = "No menu background image"
+[message.translations]
+simplified_chinese = "不显示菜单背景图"
+traditional_chinese = "不顯示選單背景圖"
+japanese = "メニュー背景画像を表示しません"
+korean = "메뉴 배경 이미지를 표시하지 않습니다"
+russian = "Не показывать фоновое изображение меню"
+german = "Kein Menü-Hintergrundbild anzeigen"
+spanish = "No mostrar imagen de fondo del menú"
+french = "Ne pas afficher d'image de fond du menu"
+brazilian_portuguese = "Não mostrar imagem de fundo do menu"
+portuguese = "Não mostrar imagem de fundo do menu"
+turkish = "Menü arka plan görselini gösterme"
+polish = "Nie pokazuj obrazu tła menu"
+
+[[message]]
+key = "Applies the current season's theme in its daytime version"
+[message.translations]
+simplified_chinese = "应用当前季节的主题（白天版本）"
+traditional_chinese = "套用目前季節的主題（白天版本）"
+japanese = "現在の季節のテーマを昼バージョンで適用します"
+korean = "현재 계절 테마의 낮 버전을 적용합니다"
+russian = "Применяет тему текущего сезона в дневном варианте"
+german = "Wendet das Thema der aktuellen Jahreszeit in der Tagesversion an"
+spanish = "Aplica el tema de la estación actual en su versión diurna"
+french = "Applique le thème de la saison actuelle dans sa version diurne"
+brazilian_portuguese = "Aplica o tema da estação atual na versão diurna"
+portuguese = "Aplica o tema da estação atual na versão diurna"
+turkish = "Geçerli mevsimin temasını gündüz sürümünde uygular"
+polish = "Stosuje motyw bieżącej pory roku w wersji dziennej"
+
+[[message]]
+key = "Switches between the daytime and nighttime versions of the seasonal theme"
+[message.translations]
+simplified_chinese = "根据早晚自动切换季节主题的白天/夜晚版本"
+traditional_chinese = "根據早晚自動切換季節主題的白天/夜晚版本"
+japanese = "時間帯に応じて季節テーマの昼/夜バージョンを切り替えます"
+korean = "시간대에 따라 계절 테마의 낮/밤 버전을 전환합니다"
+russian = "Переключает дневную и ночную версии сезонной темы по времени суток"
+german = "Wechselt je nach Tageszeit zwischen Tages- und Nachtversion des Saisonthemas"
+spanish = "Cambia entre la versión diurna y nocturna del tema estacional según la hora"
+french = "Bascule entre les versions diurne et nocturne du thème saisonnier selon l'heure"
+brazilian_portuguese = "Alterna entre as versões diurna e noturna do tema sazonal conforme o horário"
+portuguese = "Alterna entre as versões diurna e noturna do tema sazonal conforme o horário"
+turkish = "Günün saatine göre mevsim temasının gündüz/gece sürümleri arasında geçiş yapar"
+polish = "Przełącza między dzienną a nocną wersją motywu sezonowego zależnie od godziny"
+
+[[message]]
+key = "Picks a random theme"
+[message.translations]
+simplified_chinese = "每次随机选择一个主题"
+traditional_chinese = "每次隨機選擇一個主題"
+japanese = "毎回ランダムなテーマを選択します"
+korean = "매번 무작위 테마를 선택합니다"
+russian = "Выбирает случайную тему"
+german = "Wählt jedes Mal ein zufälliges Thema"
+spanish = "Elige un tema aleatorio"
+french = "Choisit un thème aléatoire"
+brazilian_portuguese = "Escolhe um tema aleatório"
+portuguese = "Escolhe um tema aleatório"
+turkish = "Her seferinde rastgele bir tema seçer"
+polish = "Wybiera losowy motyw"
+
+[[message]]
+key = "Bundled theme"
+[message.translations]
+simplified_chinese = "客户端自带的主题"
+traditional_chinese = "客戶端自帶的主題"
+japanese = "クライアント同梱のテーマ"
+korean = "클라이언트 기본 테마"
+russian = "Встроенная тема"
+german = "Mitgeliefertes Thema"
+spanish = "Tema incluido"
+french = "Thème intégré"
+brazilian_portuguese = "Tema incluído"
+portuguese = "Tema incluído"
+turkish = "İstemciyle gelen tema"
+polish = "Motyw dołączony do klienta"
+
+[[message]]
+key = "Autumn theme"
+[message.translations]
+simplified_chinese = "秋天"
+traditional_chinese = "秋天"
+japanese = "秋"
+korean = "가을"
+russian = "Осень"
+german = "Herbst"
+spanish = "Otoño"
+french = "Automne"
+brazilian_portuguese = "Outono"
+portuguese = "Outono"
+turkish = "Sonbahar"
+polish = "Jesień"
+
+[[message]]
+key = "Heavens theme"
+[message.translations]
+simplified_chinese = "天空"
+traditional_chinese = "天空"
+japanese = "空"
+korean = "하늘"
+russian = "Небеса"
+german = "Himmel"
+spanish = "Cielo"
+french = "Cieux"
+brazilian_portuguese = "Céus"
+portuguese = "Céus"
+turkish = "Gökyüzü"
+polish = "Niebo"
+
+[[message]]
+key = "Jungle theme"
+[message.translations]
+simplified_chinese = "丛林"
+traditional_chinese = "叢林"
+japanese = "ジャングル"
+korean = "정글"
+russian = "Джунгли"
+german = "Dschungel"
+spanish = "Jungla"
+french = "Jungle"
+brazilian_portuguese = "Selva"
+portuguese = "Selva"
+turkish = "Orman"
+polish = "Dżungla"
+
+[[message]]
+key = "Newyear theme"
+[message.translations]
+simplified_chinese = "新年"
+traditional_chinese = "新年"
+japanese = "新年"
+korean = "새해"
+russian = "Новый год"
+german = "Neujahr"
+spanish = "Año Nuevo"
+french = "Nouvel An"
+brazilian_portuguese = "Ano Novo"
+portuguese = "Ano Novo"
+turkish = "Yeni Yıl"
+polish = "Nowy Rok"
+
+[[message]]
+key = "Winter theme"
+[message.translations]
+simplified_chinese = "冬天"
+traditional_chinese = "冬天"
+japanese = "冬"
+korean = "겨울"
+russian = "Зима"
+german = "Winter"
+spanish = "Invierno"
+french = "Hiver"
+brazilian_portuguese = "Inverno"
+portuguese = "Inverno"
+turkish = "Kış"
+polish = "Zima"
+
+[[message]]
 key = "Bind editor"
 [message.translations]
 simplified_chinese = "按键绑定编辑器"

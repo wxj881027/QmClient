@@ -34,7 +34,7 @@ TEST(SettingsTeeLayout, EditorControlsStayInsideMeasuredHeightWithoutOverlapping
 			SCOPED_TRACE(Colors);
 			const auto Layout = ResolveSettingsTeeEditorLayout({10.0f, 20.0f, Width, 0.0f}, Metrics, Colors);
 			const CUIRect Bounds{10.0f, 20.0f, Width, Layout.m_Height};
-			std::vector<CUIRect> vControls{Layout.m_aPreviews[0], Layout.m_aPreviews[1], Layout.m_PreviewMode, Layout.m_ShowNinja, Layout.m_TargetLabel,
+			std::vector<CUIRect> vControls{Layout.m_aPreviews[0], Layout.m_aPreviews[1], Layout.m_TargetLabel,
 				Layout.m_Identity, Layout.m_SkinLabel, Layout.m_SkinInput, Layout.m_RandomSkin,
 				Layout.m_Eyes, Layout.m_CustomColors, Layout.m_RandomColors};
 			vControls.insert(vControls.end(), Layout.m_aSkinTransfers.begin(), Layout.m_aSkinTransfers.end());

@@ -25,6 +25,9 @@ public:
 	unsigned m_UncompressedSize = 0;
 	CImageInfo m_Image;
 	int m_PngliteIncompatible = 0;
+	// 0 表示保留原始分辨率；菜单背景等只用于屏幕渲染的场景可设置上限，
+	// 在 worker 内完成缩放，避免主线程和后端处理超大纹理。
+	int m_MaxDimension = 0;
 	double m_ReadMs = 0.0;
 	double m_DecodeMs = 0.0;
 };

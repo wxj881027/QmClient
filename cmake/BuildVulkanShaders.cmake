@@ -149,6 +149,10 @@ generate_shader_file("" "-DTW_ROUNDED_SDF_TEXTURED" "rounded_rect_sdf.frag" "rou
 generate_shader_file("" "" "procedural_ring.frag" "procedural_ring.frag.spv")
 generate_shader_file("" "" "procedural_ring.vert" "procedural_ring.vert.spv")
 
+# Procedural entity fill batch
+generate_shader_file("" "" "procedural_entities.frag" "procedural_entities.frag.spv")
+generate_shader_file("" "" "procedural_entities.vert" "procedural_entities.vert.spv")
+
 # Quad layer
 generate_shader_file("" "" "quad.frag" "quad.frag.spv")
 generate_shader_file("" "" "quad.vert" "quad.vert.spv")

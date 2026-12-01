@@ -15,15 +15,14 @@
 // 必须先于 dcomp.h 引入；顺序写错会得到一堆「IDCompositionDevice 未声明」。
 // 注意：这些头文件要求编译目标 >= Win8，但**运行时不要求**——d3d11.dll 和
 // dcomp.dll 一律动态加载，Win7 上加载失败就退回 D2D1 HwndRenderTarget。
-#include <d2d1_1.h>
-#include <d3d11.h>
-#include <dxgi1_2.h>
-#include <dcomp.h>
-
 #include <commctrl.h>
 #include <d2d1.h>
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <dcomp.h>
 #include <dwmapi.h>
 #include <dwrite.h>
+#include <dxgi1_2.h>
 #include <shellapi.h>
 #include <wincodec.h>
 #include <windowsx.h>

@@ -1,5 +1,5 @@
-#ifndef GAME_CLIENT_COMPONENTS_TCLIENT_QM_OUTLINE_NEIGHBORS_H
-#define GAME_CLIENT_COMPONENTS_TCLIENT_QM_OUTLINE_NEIGHBORS_H
+#ifndef GAME_MAP_QM_ENTITY_NEIGHBORS_H
+#define GAME_MAP_QM_ENTITY_NEIGHBORS_H
 
 // 低四位保留地图类型（含可钩与不可钩墙体），高位缓存静态邻接关系。
 // 地图尺寸须为正，X/Y 及其相邻坐标须可表示，回调返回未带缓存的类型。
@@ -19,7 +19,7 @@ int QmOutlineCachedNeighbors(int &Tile, int X, int Y, int Width, int Height, F &
 		Neighbors |= (GetTile(X + aDx[i], Y + aDy[i]) >= Type) << i;
 	// 地图外的延伸边界依赖原始坐标，不能复用被夹取 tile 的缓存。
 	if(Inside)
-		Tile = Type | (Neighbors << TYPE_BITS) | VALID;
+		Tile = (Tile & ~((255 << TYPE_BITS) | VALID)) | (Neighbors << TYPE_BITS) | VALID;
 	return Neighbors;
 }
 

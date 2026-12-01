@@ -559,6 +559,8 @@ const char *SettingsAdaptiveBudgetModeName(ESettingsAdaptiveBudgetMode Mode);
 const char *SettingsAdaptiveBudgetReasonName(ESettingsAdaptiveBudgetReason Reason);
 const char *SettingsSkinEffectiveFrameContextName(const SSettingsResourceFrameContext &Context, bool TeeSettingsActive);
 size_t SettingsSkinSourceBytesEstimate(int Width, int Height, int PixelCopies);
+size_t SettingsSkinSourceBytesBudgetForDevice(size_t ConfiguredBudgetBytes, bool DeviceBudgetAvailable,
+	uint64_t DeviceBudgetBytes, uint64_t DeviceUsageBytes);
 bool SettingsSkinResidencyShouldReclaim(bool BytesBudgetExceeded, bool CountFuseExceeded);
 constexpr size_t SettingsSkinInactiveResidencyLimit(size_t ConfiguredLimit)
 {

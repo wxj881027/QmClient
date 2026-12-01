@@ -1,4 +1,4 @@
-#include <game/client/components/tclient/qm_outline_neighbors.h>
+#include <game/map/qm_entity_neighbors.h>
 
 #include <gtest/gtest.h>
 

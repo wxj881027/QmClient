@@ -20,7 +20,7 @@ void CQmScoreboardMediaControls::Cancel(CUi &Ui)
 	m_LastRequest = 0;
 }
 
-void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CTooltips &Tooltips, CSystemMediaControls &Media, const CUIRect &Scoreboard, bool Interactive, float Alpha, ColorRGBA Background)
+void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CTooltips &Tooltips, CSystemMediaControls &Media, const CUIRect &Panel, bool Interactive, float Alpha, ColorRGBA Background)
 {
 	CSystemMediaControls::SState State;
 	Interactive = Interactive && !Ui.IsPopupOpen();
@@ -32,7 +32,7 @@ void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CToolt
 	if(!Interactive || State.m_VolumeGeneration != m_Generation)
 		Cancel(Ui);
 	m_Generation = State.m_VolumeGeneration;
-	const CUIRect Rail = QmScoreboardMediaRail(Scoreboard, *Ui.Screen());
+	const CUIRect Rail = QmScoreboardMediaRail(Panel, *Ui.Screen());
 	const ColorRGBA PreviousColor = TextRender.GetTextColor();
 	const ColorRGBA PreviousOutline = TextRender.GetTextOutlineColor();
 	const auto PreviousFont = TextRender.GetFontPreset();

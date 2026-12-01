@@ -9,11 +9,21 @@ TEST(QmScoreboardMedia, RightRailFitsNarrowAndWideScreens)
 		const float BoardWidth = QmScoreboardMediaMaxWidth(Width, true);
 		const CUIRect Board{(Width - BoardWidth) * 0.5f, 75.0f, BoardWidth, 385.0f};
 		const CUIRect Rail = QmScoreboardMediaRail(Board, {0.0f, 0.0f, Width, 600.0f});
-		EXPECT_GT(Rail.x, Board.x + Board.w);
-		EXPECT_LE(Rail.x + Rail.w, Width - 5.0f);
+		EXPECT_FLOAT_EQ(Rail.x - (Board.x + Board.w), QmScoreboardMediaRailGap);
+		EXPECT_LE(Rail.x + Rail.w + QmScoreboardMediaRailScreenMargin, Width + 0.001f);
 		EXPECT_GE(Rail.y, Board.y);
 		EXPECT_LE(Rail.y + Rail.h, Board.y + Board.h);
 	}
+}
+
+TEST(QmScoreboardMedia, RailAnchorsToPanelNotItsInsetContent)
+{
+	// 内容区左右各内缩一档面板圆角；媒体条若挂在内容区右缘会压进面板。
+	const CUIRect Panel{300.0f, 75.0f, 860.0f, 385.0f};
+	const CUIRect Content{Panel.x + ui_token::radius::CARD, Panel.y, Panel.w - 2.0f * ui_token::radius::CARD, Panel.h};
+	const CUIRect Screen{0.0f, 0.0f, 1460.0f, 600.0f};
+	EXPECT_LT(QmScoreboardMediaRail(Content, Screen).x, Panel.x + Panel.w);
+	EXPECT_GE(QmScoreboardMediaRail(Panel, Screen).x, Panel.x + Panel.w);
 }
 
 TEST(QmScoreboardMedia, VolumeTrackMapsTopToMaximumAndClampsDrag)

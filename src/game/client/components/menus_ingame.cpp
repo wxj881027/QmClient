@@ -270,7 +270,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	}
 
 	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2;
-	constexpr float MenuButtonHeight = 25.0f;
+	constexpr float MenuButtonHeight = INGAME_GAME_BUTTON_HEIGHT;
 	constexpr float PrimaryButtonSpacing = 5.0f;
 	constexpr float DynamicButtonMinWidth = 52.0f;
 	constexpr float PracticeButtonMinWidth = 32.0f;
@@ -280,8 +280,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	constexpr float MenuButtonPaddingNormal = MenuButtonHeight + 8.0f;
 	constexpr float MenuButtonPaddingCompact = MenuButtonHeight + 2.0f;
 
-	const float MenuButtonTextHeight = (MenuButtonHeight - 4.0f) * 0.9f;
-	const float MenuButtonFontSize = MenuButtonTextHeight * CUi::ms_FontmodHeight;
+	const float MenuButtonFontSize = IngameGameButtonMeasureFontSize();
 	const auto CalcMenuButtonWidth = [&](const char *pText, float HorizontalPadding, float MinWidth) {
 		const float TextWidth = pText != nullptr && pText[0] != '\0' ? TextRender()->TextWidth(MenuButtonFontSize, pText, -1, -1.0f) : 0.0f;
 		return maximum(MinWidth, TextWidth + HorizontalPadding);
@@ -329,7 +328,7 @@ void CMenus::RenderGame(CUIRect MainView)
 	const char *pKillButtonLabel = Localize("Kill");
 	const char *pPauseButtonLabel = (!Paused && !Spec) ? Localize("Pause") : Localize("Join game");
 	const char *pPauseButtonTextId = (!Paused && !Spec) ? "ingame-game-pause" : "ingame-game-join-game-pause";
-	const char *pFastPracticeLabel = FastPracticeEnabled ? Localize("Stop practice") : Localize("Fast practice");
+	const char *pFastPracticeLabel = IngamePracticeLabel(FastPracticeEnabled);
 	const char *pFastPracticeTextId = FastPracticeEnabled ? "ingame-game-stop-practice" : "ingame-game-fast-practice";
 
 	const float SpectateButtonWidth = CalcMenuButtonWidth(pSpectateButtonLabel, MenuButtonPaddingNormal, DynamicButtonMinWidth);

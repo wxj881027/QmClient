@@ -93,6 +93,208 @@ fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_
 	return float4(Input.m_Color.rgb, Input.m_Color.a * RadialCoverage * AngularCoverage);
 }
 
+struct SMetalProceduralEntityVertex
+{
+	float2 m_Position [[attribute(0)]];
+	float2 m_TexCoord [[attribute(1)]];
+	float4 m_Color [[attribute(2)]];
+};
+
+struct SMetalProceduralEntityOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	int m_Packed [[flat]];
+	float2 m_WorldPos;
+};
+
+vertex SMetalProceduralEntityOut qmclient_procedural_entity_vertex(SMetalProceduralEntityVertex Vertex [[stage_in]], constant SMetalUniforms &Uniforms [[buffer(1)]])
+{
+	SMetalProceduralEntityOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Vertex.m_Position, 0.0, 1.0);
+	Out.m_TexCoord = Vertex.m_TexCoord.xy;
+	int3 Bytes = int3(round(Vertex.m_Color.rgb * Uniforms.m_Color.rgb * 255.0));
+	Out.m_Packed = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
+	Out.m_WorldPos = Vertex.m_Position;
+	return Out;
+}
+
+static float QmEntityHash21(float2 Point)
+{
+	float3 P = fract(float3(Point.xyx) * float3(0.1031, 0.1030, 0.0973));
+	P += dot(P, P.yzx + 33.33);
+	return fract((P.x + P.y) * P.z);
+}
+
+static float QmEntityValueNoise(float2 Point)
+{
+	float2 Cell = floor(Point);
+	float2 Frac = fract(Point);
+	Frac = Frac * Frac * (3.0 - 2.0 * Frac);
+	float A = QmEntityHash21(Cell);
+	float B = QmEntityHash21(Cell + float2(1.0, 0.0));
+	float C = QmEntityHash21(Cell + float2(0.0, 1.0));
+	float D = QmEntityHash21(Cell + float2(1.0, 1.0));
+	return mix(mix(A, B, Frac.x), mix(C, D, Frac.x), Frac.y);
+}
+
+static float QmEntityCornerRadius(int Packed, float2 UV)
+{
+	bool Left = UV.x < 0.5;
+	bool Top = UV.y < 0.5;
+	int Bit;
+	if(Top)
+		Bit = Left ? 1 : 2;
+	else
+		Bit = Left ? 8 : 4;
+	return (Packed & Bit) != 0 ? 6.0 : 0.0;
+}
+
+static float QmEntityCellDistance(float2 UV, int Packed, int Boundary)
+{
+	float2 Point = (UV - float2(0.5)) * 32.0;
+	float Radius = QmEntityCornerRadius(Packed, UV);
+	float2 HalfSize = float2(16.0 - Radius);
+	float2 Q = abs(Point) - HalfSize;
+	float Distance = max((Boundary & 1) != 0 ? -Point.x - 16.0 : -32.0, (Boundary & 2) != 0 ? Point.x - 16.0 : -32.0);
+	Distance = max(Distance, (Boundary & 4) != 0 ? -Point.y - 16.0 : -32.0);
+	Distance = max(Distance, (Boundary & 8) != 0 ? Point.y - 16.0 : -32.0);
+	if(Radius > 0.0 && Q.x > 0.0 && Q.y > 0.0)
+		Distance = length(Q) - Radius;
+	return Distance;
+}
+
+static float QmEntityMaterialNoise(int Category, bool Wall, float2 World, float Time)
+{
+	float2 Point = World;
+	float Frequency = 1.0;
+	if(Wall)
+	{
+		Frequency = 0.85;
+	}
+	else if(Category == 3)
+	{
+		const float C = 0.70710678;
+		const float S = 0.70710678;
+		Point = float2(World.x * C - World.y * S, World.x * S + World.y * C);
+		Frequency = 1.55;
+	}
+	else if(Category == 2 || Category == 4)
+	{
+		Point = float2(World.x * 0.45, World.y * 2.4);
+		Frequency = 1.1;
+	}
+	float2 Scroll = float2(Time * 0.035, -Time * 0.022);
+	float Noise = 0.65 * QmEntityValueNoise(Point * 0.031 * Frequency + Scroll);
+	Noise += 0.35 * QmEntityValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
+	return Noise;
+}
+
+static float3 QmEntityEdgeColor(float3 Base, float2 UV, float2 World, int Packed, float Time)
+{
+	int Effect = (Packed >> 20) & 3;
+	float Distance = QmEntityCellDistance(UV, Packed, (Packed >> 16) & 15);
+	float Depth = max(-Distance, 0.0f);
+	if(Depth >= 5.0f)
+		return Base;
+
+	float Along = World.x + World.y;
+	float Fade = 1.0f - smoothstep(0.5f, 5.0f, Depth);
+	if(Effect == 1)
+	{
+		float3 Rainbow = 0.5f + 0.5f * cos(Along * 0.012f - Time * 0.7f + float3(0.0f, 2.0944f, 4.1888f));
+		return mix(Base, max(Base, Rainbow), 0.23f * Fade);
+	}
+	if(Effect == 2)
+	{
+		float Branch = abs(fract(Along * 0.08333f) - 0.5f);
+		float Crystal = 1.0f - smoothstep(0.05f, 0.14f, min(Branch, abs(Branch - Depth * 0.14f)));
+		return mix(Base, max(Base, float3(0.73f, 0.88f, 1.0f)), (0.12f + 0.24f * Crystal) * Fade);
+	}
+	float Wave = 0.5f + 0.5f * sin(Along * 0.11f - Time * 1.8f + Depth * 1.3f);
+	return mix(Base, max(Base, float3(1.0f, 0.69f, 0.37f)), Wave * Fade * 0.16f);
+}
+
+fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut Input [[stage_in]], constant float4 *Params [[buffer(1)]])
+{
+	int Packed = Input.m_Packed;
+	int Category = (Packed >> 4) & 7;
+	bool Horizontal = (Packed & 128) != 0;
+	bool Wall = Category <= 1 && (Packed & 256) != 0;
+	int Variant = (Packed >> 9) & 127;
+	float4 Base;
+	if(Wall)
+		Base = Params[13 + clamp(Category, 0, 1)];
+	else if(Category == 7)
+		Base = Params[9 + clamp(Variant, 0, 3)];
+	else
+		Base = Params[2 + Category];
+	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
+	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
+
+	if(Wall || Category < 5)
+	{
+		float Coverage = 1.0;
+		if((Packed & 15) != 0)
+		{
+			float Radius = QmEntityCornerRadius(Packed, Input.m_TexCoord);
+			float2 Arc = abs((Input.m_TexCoord - float2(0.5)) * 32.0) - float2(16.0 - Radius);
+			float2 ArcPixel = fwidth(Input.m_TexCoord) * 32.0;
+			if(Radius > 0.0 && Arc.x > 0.0 && Arc.y > 0.0)
+			{
+				float Feather = max(length(ArcPixel), 0.55);
+				Coverage = 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, length(Arc) - Radius);
+			}
+		}
+		if((Packed & 0x300000) != 0 && Coverage > 0.0f)
+			Base.rgb = QmEntityEdgeColor(Base.rgb, Input.m_TexCoord, Input.m_WorldPos, Packed, Params[0].x);
+		return float4(Base.rgb, Base.a * Coverage);
+	}
+	float2 UV = clamp(Input.m_TexCoord, float2(0.0), float2(1.0));
+	float Distance = QmEntityCellDistance(UV, Packed, Packed >> 16);
+	float Feather = max(fwidth(Distance), 0.55);
+	float Inside = 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, Distance);
+	if(Inside <= 0.0)
+		return float4(0.0);
+
+	if(Category == 7)
+		return float4(Base.rgb, Base.a * Inside);
+
+	if(Params[0].w > 0.5)
+	{
+		float2 Tile = Input.m_WorldPos / 32.0;
+		float2 UVInTile = fract(Tile);
+		float2 Grid = floor(UVInTile * 8.0);
+		float2 Pixel = fwidth(Tile) * 8.0;
+		float Fade = smoothstep(0.25, 0.65, max(Pixel.x, Pixel.y));
+		float Highlight = mix(1.0 - fmod(Grid.x + Grid.y, 2.0), 0.5, Fade);
+		float Dark = float((UVInTile.x < 0.5) != (UVInTile.y < 0.5));
+		Dark = mix(Dark, 0.5, smoothstep(0.25, 0.65, max(Pixel.x, Pixel.y) * 0.25));
+		float3 LightColor = mix(Base.rgb, float3(1.0), 0.12 * Highlight);
+		float3 DarkColor = Base.rgb * mix(0.39, 0.34, Highlight);
+		return float4(mix(LightColor, DarkColor, Dark), Base.a * Inside);
+	}
+
+	if(Category == 5)
+	{
+		float2 ShapeUV = Horizontal ? float2(UV.y, UV.x) : UV;
+		float2 Grid = min(floor(ShapeUV * 8.0), float2(7.0));
+		float Fade = smoothstep(0.25, 0.65, max(fwidth(ShapeUV.x), fwidth(ShapeUV.y)) * 8.0);
+		float Mosaic = mix(mix(0.28, 1.0, fmod(Grid.x + Grid.y, 2.0)), 0.64, Fade);
+		return float4(Base.rgb, Base.a * Mosaic * Inside);
+	}
+
+	if(Category == 6)
+	{
+		float2 Grid = floor(Input.m_WorldPos / 8.0);
+		float Fade = smoothstep(2.0, 5.2, max(fwidth(Input.m_WorldPos.x), fwidth(Input.m_WorldPos.y)));
+		float Mosaic = mix(mix(0.35, 1.0, fmod(Grid.x + Grid.y, 2.0)), 0.675, Fade);
+		return float4(Base.rgb, Base.a * Mosaic * Inside);
+	}
+
+	return float4(Base.rgb, Base.a * Inside);
+}
+
 // 圆角形状由曲线档位 CurveType、连续曲率强度 Smoothing（0 = 圆弧）和外扩 Expand
 // （整块形状按距离场向外偏移，等价于同一条曲线的等距外扩）描述。
 //

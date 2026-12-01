@@ -31,9 +31,11 @@ inline void QmGrowGlyphOutline(const unsigned char *pIn, unsigned char *pOut, in
 }
 
 // 世界名牌保持固定字形比例；最大栅格字号 128 对应半径 6.4。
+inline constexpr int QM_NAMEPLATE_MAX_GLYPH_SIZE = 128;
+
 inline float QmNameplateGlyphOutlineRadius(int FontSize)
 {
-	return std::clamp(FontSize, 6, 128) / 20.0f;
+	return std::clamp(FontSize, 6, QM_NAMEPLATE_MAX_GLYPH_SIZE) / 20.0f;
 }
 
 // 小数半径以覆盖度扩张，保留原填充。输入输出不重叠；超出边界不读邻居。

@@ -5,6 +5,7 @@
 #include <engine/graphics.h>
 #include <engine/storage.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 #include <unordered_map>
@@ -177,6 +178,13 @@ public:
 		++m_Draws;
 		++m_Quads;
 	}
+	void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+	{
+		(void)Params;
+		(void)pVertices;
+		m_Draws += (uint64_t)std::max(0, NumQuads);
+		m_Quads += (uint64_t)std::max(0, NumQuads);
+	}
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override
 	{
 		m_BufferBytes += UploadDataSize;
@@ -228,6 +236,7 @@ public:
 	bool HasRoundedRectSdf() override { throw std::logic_error("unexpected graphics boundary: HasRoundedRectSdf"); }
 	bool HasRoundedRectSdfTexture() override { throw std::logic_error("unexpected graphics boundary: HasRoundedRectSdfTexture"); }
 	bool HasProceduralRing() override { return true; }
+	bool HasProceduralEntityBatch() override { return false; }
 	bool IsTileBufferingEnabled() override { throw std::logic_error("unexpected graphics boundary: IsTileBufferingEnabled"); }
 	bool IsQuadBufferingEnabled() override { throw std::logic_error("unexpected graphics boundary: IsQuadBufferingEnabled"); }
 	bool IsTextBufferingEnabled() override { return true; }
@@ -303,7 +312,7 @@ public:
 	void TakeCustomScreenshot(const char *pFilename) override { throw std::logic_error("unexpected graphics boundary: TakeCustomScreenshot"); }
 	int GetVideoModes(CVideoMode *pModes, int MaxModes, int Screen) override { throw std::logic_error("unexpected graphics boundary: GetVideoModes"); }
 	bool GetCurrentVideoMode(CVideoMode &CurMode, int Screen) override { throw std::logic_error("unexpected graphics boundary: GetCurrentVideoMode"); }
-	void Swap() override { throw std::logic_error("unexpected graphics boundary: Swap"); }
+	void Swap(uint64_t ClientFrame = 0) override { throw std::logic_error("unexpected graphics boundary: Swap"); }
 	int GetNumScreens() const override { throw std::logic_error("unexpected graphics boundary: GetNumScreens"); }
 	const char *GetScreenName(int Screen) const override { throw std::logic_error("unexpected graphics boundary: GetScreenName"); }
 	void InsertSignal(class CSemaphore *pSemaphore) override { throw std::logic_error("unexpected graphics boundary: InsertSignal"); }

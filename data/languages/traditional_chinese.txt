@@ -801,9 +801,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == 預覽按當前名字牌設定繪製玩家和分身，包括名字、戰隊、座標、ID、鉤子強度和按鍵圖示；「自由移動」允許在預覽裡拖動各元素並寫回偏移，「多選」可一起拖動，「聯動偏移」讓玩家和分身共用一套座標。預覽只用於排版，不參與遊戲內繪製。
 
-Adjust opacity of entity layers
-== 調整各個實體層的透明度
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -818,6 +815,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == 「遠離時自動投票」在投票視窗出現且你離投票點較遠時，按設定時間自動選擇；自動投票文字會顯示在聊天或提示中。它仍受伺服器投票規則限制。
+
+Adjust the opacity of entity overlays
+== 調整實體疊加層的不透明度
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == 提示氣泡讀取懸停控制元件的資訊，按設定字號排版，並用彈跳動畫入場；背景色跟隨彈層顏色，不單獨配置。字號隻影響提示，不改變控制元件佈局。
@@ -1133,6 +1133,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == 為名牌或鉤子等選定元素套用動畫彩虹色彩。
+
+Applies the current season's theme in its daytime version
+== 套用目前季節的主題（白天版本）
 
 Apply
 == 應用
@@ -1536,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == 自動處理槌子喚醒被凍結的 Tee 之後的動作：取消旁觀、切換 Tee、關閉聊天與提示。
 
-Automatic (Qm service)
-== 自動（Qm 服務）
+Automatic (Shengyan service)
+== 自動（Shengyan 服務）
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == 別人說出你設定的關鍵詞時自動回覆聊天，可選由你的 dummy 發出。
@@ -1604,6 +1607,9 @@ Automatically take game over screenshot
 
 Automatically take statboard screenshot
 == 自動對統計板截圖
+
+Autumn theme
+== 秋天
 
 Available practice commands: 
 == 可用練習指令：
@@ -2085,6 +2091,9 @@ Built-in
 Built-in Shengyan LLM via QmClient service, no API key required.
 == 內建 Shengyan 大模型翻譯（經由 QmClient 服務代理，無需設定 API 金鑰）。
 
+Bundled theme
+== 客戶端自帶的主題
+
 Button browser
 == 按鈕瀏覽器
 
@@ -2315,6 +2324,9 @@ Change map
 
 Change ready state (0.7 only)
 == 更改就緒狀態（僅限 0.7）
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== 變更實體樣式、顏色或描邊設定，然後在此卡片中比較牆體與實體範例。
 
 Change the skip duration
 == 變更指定時長
@@ -2945,6 +2957,12 @@ Common filters
 
 Common key bindings
 == 常見的按鍵綁定
+
+Common outline color
+== 統一邊框顏色
+
+Common procedural entity outline color
+== 統一程序化實體描邊顏色
 
 Communities
 == 社區
@@ -3698,6 +3716,9 @@ Custom font for Latin text (family, or family + style)
 
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == 先定中文字型，再調游標大小；字型改完檢查設定頁和聊天是否截斷，游標不要大到遮住小按鈕。
+
+Custom outline colors
+== 自訂描邊顏色
 
 Custom pressed hook line colors
 == 自訂按下後顏色
@@ -4596,6 +4617,9 @@ Draw the favorite star icon with the filled icon font style
 Draw the friend heart icon with the filled icon font style
 == 以圖示字體的實心樣式繪製好友愛心
 
+Draw the outside border of procedural entity surfaces
+== 繪製程序化實體表面的外輪廓
+
 Draw tile layers when using custom background (solid)
 == 使用自定義背景（實體）時是否繪製圖塊圖層
 
@@ -5130,6 +5154,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == 凍結時啟用自定義預測邊距
 
+Enable custom procedural entity colors
+== 啟用程序化實體自訂顏色
+
 Enable Deleting
 == 啟用刪除
 
@@ -5553,6 +5580,9 @@ Endpoint (optional)
 English font:
 == 英文字型：
 
+Enhanced
+== 強化
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == 請輸入 /practice 或重新開始，否則整隊將在 60 秒後被處死
 
@@ -5616,14 +5646,38 @@ Entity assets
 Entity Background Image
 == 實體層背景圖
 
+Entity edge glow
+== 實體邊緣光暈
+
 Entity layer
 == 實體層
 
-Entity layer adjustments
-== 實體層調整
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== 實體層動效：0=關閉，1=標準，2=強化
+
+Entity layer opacity
+== 實體層不透明度
+
+Entity layer preview
+== 實體層預覽
+
+Entity layer preview background color
+== 實體層預覽背景顏色
+
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== 實體層渲染風格：0=跟隨實體面板，1=純色，2=琺瑯
+
+Entity layer rendering
+== 實體層自渲染
+
+Entity motion
+== 實體動效
 
 Entity Preview
 == 實體層預覽
+
+Entity render style
+== 實體渲染風格
 
 Entity wall outline opacity
 == 實體牆輪廓透明度
@@ -5834,6 +5888,9 @@ Exported to %s
 
 Exporting chat images: %d
 == 正在匯出聊天圖片：%d
+
+Extend procedural entity surfaces beyond map edges
+== 將程序化實體表面延伸到地圖邊界之外
 
 External console password. Must be set to enable economy.
 == 外部控制台密碼。需要設置此選項才能啟用經濟。
@@ -6147,6 +6204,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == 微調改良後的 anti-ping 預測，讓其他玩家的移動更順暢。
 
+Finish
+== 完成
+
 Finish data source
 == 完成圖來源
 
@@ -6167,6 +6227,9 @@ Finished
 
 Finished maps
 == 完成地圖次數
+
+Finite border
+== 有限邊界
 
 Fire
 == 開火
@@ -6224,6 +6287,9 @@ Follow a player across servers for this session
 
 Follow display
 == 跟隨顯示器
+
+Follow entity skin
+== 跟隨實體面板
 
 Follow graphics setting
 == 跟隨圖形設定
@@ -6945,6 +7011,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == 愛心
 
+Heavens theme
+== 天空
+
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 預設關閉增強效果；想用就先把輝光調低、脈衝速度保持 100%，確認團戰幀時間不上升。低端機只開圓頭或大小，不開輝光。
 
@@ -7262,6 +7331,9 @@ Hookable tile outline width
 
 Hookable tiles
 == 可鉤方塊
+
+Hookable wall fill color
+== 可鉤牆體填滿顏色
 
 Hooking L/R: %.0f%%/%.0f%%
 == 出鉤 L/R：%.0f%%/%.0f%%
@@ -7617,6 +7689,9 @@ Indicator size
 Indicator transparency
 == 指示器透明度
 
+Infinite extension
+== 無限延伸
+
 Infinite hook for super players on/off.
 == 超級玩家開/關的無盡鉤子
 
@@ -7970,6 +8045,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == 跳躍提示垂直位置（佔屏幕高度百分比）
+
+Jungle theme
+== 叢林
 
 k = Resend loss
 == k = 重發丟包率
@@ -8834,6 +8912,9 @@ Map download failed, click to retry
 
 Map download send window
 == 地圖下載發送窗口
+
+Map edge handling
+== 地圖邊緣處理
 
 Map exceeds the client limit of 64 MiB.
 == 地圖超過用戶端的 64 MiB 上限。
@@ -9771,6 +9852,9 @@ Newest first
 News
 == 新聞
 
+Newyear theme
+== 新年
+
 Next
 == 下一個
 
@@ -9950,6 +10034,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == 沒有找到對應設定。輸入 /settings 可以查看可用設定
+
+No menu background image
+== 不顯示選單背景圖
 
 No noise reduction
 == 不降噪
@@ -10362,6 +10449,9 @@ Open package folder
 Open pie menu
 == 打開餅菜單
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == 打開重命名彈窗
 
@@ -10373,9 +10463,6 @@ Open spectator mode selector
 
 Open standalone 3D bind editor workspace
 == 開啟獨立 3D 按鍵綁定編輯器工作區
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == 這組 TClient HUD 包括螢幕中心準星/參考線、迷你除錯資訊、迷你投票提示、最近通知和旁觀游標；每項獨立繪製，位置和顏色分別配置。它們不改變 DDNet 原生 HUD。
@@ -10877,6 +10964,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == 選擇與你使用的音樂客戶端相符的來源並保持播放，歌詞會自動跟隨。
+
+Picks a random theme
+== 每次隨機選擇一個主題
 
 Pickups
 == 拾取物
@@ -11553,6 +11643,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == 預覽玩家名牌
 
+Preview procedural walls and entity tiles with the current appearance settings
+== 預覽目前外觀設定下的程序化牆體與實體圖塊
+
 Preview selected file
 == 試聽已選文件
 
@@ -11588,6 +11681,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == 以目前設定預覽組合後的狀態欄輸出。
+
+Previews the current entity appearance on walls and gameplay tiles.
+== 預覽目前實體外觀在牆體與遊戲實體上的效果。
 
 Previous
 == 上一個
@@ -11630,6 +11726,78 @@ Probability of sending freeze chat message (0-100%)
 
 Problem
 == 問題
+
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== 程序化死亡區域邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural death tile color
+== 程序化死亡圖塊顏色
+
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化深度凍結區域邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural deep freeze tile color
+== 程序化深凍圖塊顏色
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化深度解凍區域邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural deep unfreeze tile color
+== 程序化深解凍圖塊顏色
+
+Procedural fill
+== 程序化填滿
+
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== 程序化終點邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural finish tile color
+== 程序化終點圖塊顏色
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化凍結區域邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural freeze fill color
+== 程序化凍結區域填充顏色
+
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== 程序化可鉤牆體邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural hookable wall fill color
+== 程式化可鉤牆體填滿顏色
+
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== 程序化起點邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural start tile color
+== 程序化起點圖塊顏色
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== 程序化傳送入口邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== 程序化傳送出口邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural teleporter exit fill color
+== 程序化傳送出口填充顏色
+
+Procedural teleporter fill color
+== 程序化傳送填充顏色
+
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 程序化解凍區域邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural unfreeze tile color
+== 程序化解凍圖塊顏色
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== 程序化不可鉤牆體邊框效果：0=關閉，1=發光，2=脈衝
+
+Procedural unhookable wall fill color
+== 程式化不可鉤牆體填滿顏色
+
+Procedural wall fill opacity (0-100)
+== 程式化牆體填滿不透明度（0-100）
 
 Process UDP receive (estimated)
 == 行程 UDP 接收（估算）
@@ -12561,6 +12729,9 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == 取代全部好友
 
+Replace entity and wall textures with procedural fills and effects
+== 用程式化填滿與特效替換實體和牆體貼圖
+
 Replace mode
 == 替換模式
 
@@ -12936,11 +13107,17 @@ Round
 Round %d/%d
 == 輪次 %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== 將程式化實體和牆體填滿的外角改為圓角
+
 Round-trip time
 == 往返時間
 
 Rounded caps
 == 圓角端點
+
+Rounded outer corners
+== 外角圓角
 
 Route Echo messages to notifications
 == Echo 消息改走通知欄
@@ -13661,6 +13838,9 @@ Server-side ghost opacity during fast practice (%)
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 軌跡線從武器位置按當前朝向和彈道規則外推，顯示手槍引導線或忍者飛行路徑；模式可選關閉、按住指定鍵顯示或常顯，顏色、線寬和透明度獨立。它只做本地預測，不保證命中。
+
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== 將「實體渲染風格」設為「程序化填充」以替換牆體貼圖。可在同一卡片中調整「實體動效」「自訂顏色」和「自訂描邊顏色」。
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == 「遊戲滑鼠靈敏度」縮放瞄準時的原始滑鼠位移，「介面滑鼠靈敏度」只作用於選單和編輯器；「最小/最大游標距離」把游標限制在 Tee 周圍的一段半徑內，超出後停止外移。「限制在螢幕內」阻止游標跑出視窗，「按縮放調整距離」讓限制隨鏡頭縮放變化。
@@ -14514,6 +14694,9 @@ Show others' nameplate coordinates
 Show outgoing game traffic QoS status
 == 顯示傳出遊戲流量的 QoS 狀態
 
+Show outlines
+== 顯示描邊
+
 Show outlines only on entity layer
 == 僅在實體層顯示輪廓
 
@@ -14540,9 +14723,6 @@ Show pause/play indicator when changing
 
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == 啟動時用視窗顯示待處理的崩潰報告（0 = 僅保留報告檔案並記錄日誌）
-
-Show pending crash reports on startup
-== 啟動時顯示待處理崩潰報告
 
 Show per-character title waves locally
 == 本機顯示頭銜逐字波動
@@ -15555,6 +15735,9 @@ Star
 Stardust: Constellation
 == 星鏈：星海連線
 
+Start
+== 開始
+
 Start (s)
 == 開始 (秒)
 
@@ -15918,6 +16101,9 @@ Switch weapon when out of ammo
 Switched to
 == 已切換
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== 根據早晚自動切換季節主題的白天/夜晚版本
+
 Switching
 == 正在切換
 
@@ -16263,6 +16449,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == 將自己傳送到指定座標。波浪號 (~) 表示當前位置，例如 '/tpxy ~1 ~' 表示向右傳送一格
 
+Teleporter entrance
+== 傳送入口
+
+Teleporter exit
+== 傳送出口
+
 Teleports player i (or you) to player i (or you to where you look at)
 == 將玩家 i（或你）傳送到玩家 i（或將你傳送到你所看的位置）
 
@@ -16397,6 +16589,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == 指定編號的額外選單已啟用。
+
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== 跟隨實體貼圖樣式會使用已載入的實體貼圖；程序化樣式則預覽目前的填充與描邊設定。
 
 The force pause timer is now over, you can exit with /spec
 == 強制暫停計時已結束，你現在可以用 /spec 退出
@@ -16682,6 +16877,9 @@ Tile outlines
 
 Tile watermark
 == 平鋪浮水印
+
+Tiles
+== 圖塊
 
 Time
 == 時間
@@ -17535,6 +17733,9 @@ Unhookable tile outline width
 Unhookable tiles
 == 不可鉤方塊
 
+Unhookable wall fill color
+== 不可鉤牆體填滿顏色
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == 統一匯出品質（CRF/CQ/QP 標度 0-51，-1 = 使用 cl_video_crf）；映射到各編碼器的原生參數
 
@@ -17760,6 +17961,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == 對配置變量使用緊湊列表視圖
 
+Use configured outline colors and widths for procedural entities
+== 對程序化實體使用已設定的描邊顏色和寬度
+
 Use current map as background
 == 使用當前地圖作為實體層背景地圖
 
@@ -17840,6 +18044,12 @@ Use old chat style
 
 Use old rainbow team colors (restores old behavior)
 == 使用舊版彩虹隊伍顏色（恢復舊行為）
+
+Use one custom outline color for all procedural entity types
+== 所有程序化實體類型使用相同的自訂描邊顏色
+
+Use one outline color
+== 統一邊框顏色
 
 Use original style
 == 使用原始樣式
@@ -18231,6 +18441,12 @@ Waiting to open input device
 Waiting to open output device
 == 等待打開輸出設備
 
+Wall fill opacity
+== 牆體填滿不透明度
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== 牆體填充不透明度控制地圖美術的透出程度。描邊寬度在「牆體輪廓」卡片中設定。
+
 War Entries
 == 敵對條目
 
@@ -18557,6 +18773,9 @@ Windowed borderless
 
 Windowed fullscreen
 == 窗口化全屏
+
+Winter theme
+== 冬天
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == 開啟自由移動後，可在預覽中多選名牌元素，一起拖曳。

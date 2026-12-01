@@ -4295,7 +4295,7 @@ bool CEditor::LoadCollabSnapshot(const char *pFilename, int StorageType, bool Fo
 				str_copy(Map()->m_aFilename, aPreviousFilename);
 				Map()->m_ValidSaveFilename = ValidSaveFilename;
 			});
-			if(!Map()->Load(pFilename, StorageType, ErrorHandler))
+			if(!Map()->Load(pFilename, StorageType, ErrorHandler, false))
 				return false;
 		}
 
@@ -5852,6 +5852,7 @@ void CEditor::OnUpdate()
 
 	MapView()->UpdateMouseWorld();
 	LayerSelector()->UpdateHoveredTiles();
+	Map()->UpdateDeferredImages();
 	HandleAutosave();
 	HandleWriterFinishJobs();
 	UpdateCollab();

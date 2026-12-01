@@ -1,4 +1,5 @@
 #include "image.h"
+#include "image_decode_job.h"
 #include "legacy_sound_source.h"
 #include "load_envelopes.h"
 #include "load_info.h"
@@ -24,8 +25,15 @@
 #include <game/gamecore.h>
 #include <game/mapitems_ex.h>
 
+#include <algorithm>
 #include <limits>
+#include <memory>
+#include <new>
+#include <stdexcept>
 #include <utility>
+
+static constexpr int EDITOR_DEFERRED_IMAGE_MAX_DIMENSION = 4096;
+static constexpr size_t EDITOR_DEFERRED_IMAGE_MAX_BYTES = 1920ULL * 1024 * 1024;
 
 static bool CheckedDatafileSize(size_t DataSize)
 {
@@ -56,6 +64,12 @@ static bool CheckedTileLayerCount(int Width, int Height, size_t &TileCount)
 
 bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 {
+	if(HasPendingImageDecode())
+	{
+		ErrorHandler(Localize("Please wait for the map images to finish loading before saving.", "Editor"));
+		return false;
+	}
+
 	const auto Outcome = EditorMapSave::Submit(m_pEditor->m_WriterFinishJobs, [&] { return PrepareSave(pFilename, ErrorHandler); }, [&](const std::shared_ptr<CDataFileWriterFinishJob> &pJob) { return m_pEditor->Engine()->TryAddJob(pJob); }, [&](EditorMapSave::EOutcome) {
 			const char *pError = Localize("Saving failed: Could not prepare or queue the map.", "Editor");
 			log_error("editor/save", "%s", pError);
@@ -601,7 +615,7 @@ bool CEditorMap::PerformPreSaveSanityChecks(const FErrorHandler &ErrorHandler)
 	return Success;
 }
 
-bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandler &ErrorHandler)
+bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandler &ErrorHandler, bool DeferLargeImages)
 {
 	std::unique_ptr<IEngineMap> pMap(CreateEngineMap(Editor()->Storage()));
 	if(!pMap->Load(pFilename, StorageType))
@@ -721,11 +735,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				pImg->m_Height = pItem->m_Height;
 				pImg->m_Format = CImageInfo::FORMAT_RGBA;
 
-				// copy image data
-				void *pData = pMap->GetData(pItem->m_ImageData);
+				// 普通图同步复制；超大内嵌图只登记 worker 任务，主线程继续加载图层。
 				size_t DataSize = 0;
 				const int FileDataSize = pMap->GetDataSize(pItem->m_ImageData);
-				if(pData == nullptr || FileDataSize <= 0 || !pImg->DataSize(DataSize) || (size_t)FileDataSize < DataSize)
+				if(FileDataSize <= 0 || !pImg->DataSize(DataSize) || (size_t)FileDataSize < DataSize)
 				{
 					char aBuf[IO_MAX_PATH_LENGTH];
 					str_format(aBuf, sizeof(aBuf), Localize("Error: could not read embedded image \"%s\".", "Editor"), pImg->m_aName);
@@ -737,24 +750,62 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				}
 				else
 				{
-					pImg->m_pData = static_cast<uint8_t *>(malloc(DataSize));
-					if(pImg->m_pData == nullptr)
+					bool Deferred = false;
+					if(DeferLargeImages && DataSize <= EDITOR_DEFERRED_IMAGE_MAX_BYTES &&
+						(pImg->m_Width > EDITOR_DEFERRED_IMAGE_MAX_DIMENSION || pImg->m_Height > EDITOR_DEFERRED_IMAGE_MAX_DIMENSION))
 					{
-						char aBuf[IO_MAX_PATH_LENGTH];
-						str_format(aBuf, sizeof(aBuf), Localize("Error: could not allocate memory for embedded image \"%s\".", "Editor"), pImg->m_aName);
-						ErrorHandler(aBuf);
-						pImg->m_External = 1;
-						pImg->m_Width = 0;
-						pImg->m_Height = 0;
-						pImg->m_Format = CImageInfo::FORMAT_UNDEFINED;
+						try
+						{
+							auto pJob = std::make_shared<CEditorImageDecodeJob>(m_pEditor->Storage(), pFilename, StorageType, pItem->m_ImageData, pImg->m_Width, pImg->m_Height, EDITOR_DEFERRED_IMAGE_MAX_DIMENSION);
+							if(m_pEditor->Engine() != nullptr && m_pEditor->Engine()->TryAddJob(pJob))
+							{
+								pImg->m_pDecodeJob = std::move(pJob);
+								Deferred = true;
+								log_info("editor/load", "deferred image '%s' (%zux%zu) to worker", pImg->m_aName, pImg->m_Width, pImg->m_Height);
+							}
+						}
+						catch(const std::bad_alloc &)
+						{
+						}
+						catch(const std::length_error &)
+						{
+						}
 					}
-					else
+					if(!Deferred)
 					{
-						mem_copy(pImg->m_pData, pData, DataSize);
-						int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
-						if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-							TextureLoadFlag = 0;
-						pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName);
+						void *pData = pMap->GetData(pItem->m_ImageData);
+						if(pData == nullptr)
+						{
+							char aBuf[IO_MAX_PATH_LENGTH];
+							str_format(aBuf, sizeof(aBuf), Localize("Error: could not read embedded image \"%s\".", "Editor"), pImg->m_aName);
+							ErrorHandler(aBuf);
+							pImg->m_External = 1;
+							pImg->m_Width = 0;
+							pImg->m_Height = 0;
+							pImg->m_Format = CImageInfo::FORMAT_UNDEFINED;
+						}
+						else
+						{
+							pImg->m_pData = static_cast<uint8_t *>(malloc(DataSize));
+							if(pImg->m_pData == nullptr)
+							{
+								char aBuf[IO_MAX_PATH_LENGTH];
+								str_format(aBuf, sizeof(aBuf), Localize("Error: could not allocate memory for embedded image \"%s\".", "Editor"), pImg->m_aName);
+								ErrorHandler(aBuf);
+								pImg->m_External = 1;
+								pImg->m_Width = 0;
+								pImg->m_Height = 0;
+								pImg->m_Format = CImageInfo::FORMAT_UNDEFINED;
+							}
+							else
+							{
+								mem_copy(pImg->m_pData, pData, DataSize);
+								int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
+								if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
+									TextureLoadFlag = 0;
+								pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName);
+							}
+						}
 					}
 				}
 			}
@@ -1255,10 +1306,69 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 	return true;
 }
 
+void CEditorMap::UpdateDeferredImages()
+{
+	for(const auto &pImg : m_vpImages)
+	{
+		if(!pImg->m_pDecodeJob)
+			continue;
+
+		const auto pJob = pImg->m_pDecodeJob;
+		const IJob::EJobState State = pJob->State();
+		if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
+			continue;
+
+		if(State == IJob::STATE_DONE && !pJob->m_Failed && pJob->m_FullImage.m_pData != nullptr)
+		{
+			pImg->m_pData = pJob->m_FullImage.m_pData;
+			pJob->m_FullImage.m_pData = nullptr;
+			pImg->m_Width = pJob->m_FullImage.m_Width;
+			pImg->m_Height = pJob->m_FullImage.m_Height;
+			pImg->m_Format = pJob->m_FullImage.m_Format;
+			log_info("editor/load", "deferred image '%s' ready", pImg->m_aName);
+
+			if(pJob->m_TextureImage.m_pData != nullptr)
+			{
+				try
+				{
+					int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
+					if(pJob->m_TextureImage.m_Width % 16 != 0 || pJob->m_TextureImage.m_Height % 16 != 0)
+						TextureLoadFlag = 0;
+					pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(pJob->m_TextureImage, TextureLoadFlag, pImg->m_aName);
+				}
+				catch(const std::bad_alloc &)
+				{
+					log_error("editor/load", "Not enough memory to upload deferred image '%s'.", pImg->m_aName);
+				}
+				catch(const std::length_error &)
+				{
+					log_error("editor/load", "Deferred image '%s' texture upload was rejected.", pImg->m_aName);
+				}
+			}
+			else
+			{
+				log_error("editor/load", "Deferred image '%s' decoded, but its render texture could not be scaled.", pImg->m_aName);
+			}
+		}
+		else
+		{
+			log_error("editor/load", "Failed to decode deferred image '%s'.", pImg->m_aName);
+		}
+		pImg->m_pDecodeJob.reset();
+	}
+}
+
+bool CEditorMap::HasPendingImageDecode() const
+{
+	return std::any_of(m_vpImages.begin(), m_vpImages.end(), [](const std::shared_ptr<CEditorImage> &pImg) {
+		return pImg->m_pDecodeJob != nullptr;
+	});
+}
+
 bool CEditorMap::Append(const char *pFilename, int StorageType, bool IgnoreHistory, const FErrorHandler &ErrorHandler)
 {
 	CEditorMap NewMap(Editor());
-	if(!NewMap.Load(pFilename, StorageType, ErrorHandler))
+	if(!NewMap.Load(pFilename, StorageType, ErrorHandler, false))
 		return false;
 
 	CEditorActionAppendMap::SPrevInfo Info{
@@ -1433,6 +1543,9 @@ void CEditorMap::PerformSanityChecks(const FErrorHandler &ErrorHandler)
 
 bool CEditorMap::PerformAutosave(const std::function<void(const char *pErrorMessage)> &ErrorHandler)
 {
+	if(HasPendingImageDecode())
+		return true;
+
 	char aDate[20];
 	char aAutosavePath[IO_MAX_PATH_LENGTH];
 	str_timestamp(aDate, sizeof(aDate));

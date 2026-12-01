@@ -11,7 +11,7 @@
 ## 怎么调
 
 1. 开「自动翻译收到的聊天消息」，「收到消息译为」选你常读的语言（默认 zh）。
-2. 「翻译服务」挑一个：MyMemory（默认，免注册匿名日额度）、腾讯云、DeepL、百度、LibreTranslate、FTAPI、自动链路、LLM。每个服务一套凭据，换服务要重填：腾讯云要 SecretId/SecretKey，百度要 APP ID 和 key，DeepL 要 API key，LLM 按提供商各填各的 key。LibreTranslate 和自建服务可以不填密钥。
+2. 「翻译服务」挑一个：自动（Shengyan 服务，默认，免注册、无需 API key）、MyMemory（免注册匿名日额度）、腾讯云、DeepL、百度、LibreTranslate、FTAPI、LLM。每个服务一套凭据，换服务要重填：腾讯云要 SecretId/SecretKey，百度要 APP ID 和 key，DeepL 要 API key，LLM 按提供商各填各的 key。LibreTranslate 和自建服务可以不填密钥。
 3. 填完用「测试翻译」验链路，它只发一句固定英文短句；开了「翻译诊断」会多显示服务名和 HTTP 状态。
 4. 要发出去也翻译，再开「自动翻译发送的聊天消息」，单独设「发送消息译为」（默认 en）。
 5. 「高级选项」里有 LLM 并发（0=自动，智谱免费档只有 1）、接收/发送翻译方式（只在需要时翻还是始终翻）等。

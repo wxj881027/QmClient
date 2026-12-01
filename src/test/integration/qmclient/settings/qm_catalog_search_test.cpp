@@ -14,6 +14,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 TEST(QmCatalogSearch, EveryDefaultCardResolvesDeclaredSearchTable)
@@ -181,24 +182,73 @@ TEST(QmCatalogSearch, CollisionHitboxAliasesFindTheMergedSetting)
 	}
 }
 
-TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheirDDNetCard)
+TEST(QmCatalogSearch, EntityLayerOptionsResolveToTheAppearanceEntityCard)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const char *pQuery : {"实体层调整", "Overlay entities", "Show text entities", "冻结颜色", "cl_overlay_entities", "cl_text_entities", "cl_text_entities_size", "qm_entity_overlay_freeze_color", "qm_entity_overlay_freeze_alpha"})
+	const std::pair<const char *, const char *> aQueries[] = {
+		{"实体层调整", "qm:entity_overlay"},
+		{"Overlay entities", "qm:entity_overlay"},
+		{"冻结颜色", "qm:entity_overlay"},
+		{"cl_overlay_entities", "qm:entity_overlay"},
+		{"qm_entity_overlay_freeze_color", "qm:entity_overlay"},
+		{"qm_entity_overlay_freeze_alpha", "qm:entity_overlay"},
+		{"Show text entities", "deck:appearance-entity-render"},
+		{"cl_text_entities", "deck:appearance-entity-render"},
+		{"cl_text_entities_size", "deck:appearance-entity-render"},
+		{"Entity render style", "deck:appearance-entity-render"},
+		{"qm_entity_render_style", "deck:appearance-entity-render"},
+		{"qm_entity_custom_outline_colors", "deck:appearance-entity-render"},
+		{"qm_entity_tele_color", "deck:appearance-entity-render"},
+		{"qm_entity_tele_exit_color", "deck:appearance-entity-render"},
+		{"qm_entity_freeze_color", "deck:appearance-entity-render"},
+	};
+	for(const auto &[pQuery, pExpected] : aQueries)
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_catalog::SearchResultEntries(pQuery, Model);
-		const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
-			return std::string(Result.m_pStableId) == "qm:entity_overlay";
+		const auto It = std::find_if(Results.begin(), Results.end(), [pExpected](const auto &Result) {
+			return std::string(Result.m_pStableId) == pExpected;
 		});
 		ASSERT_NE(It, Results.end());
-		EXPECT_STREQ(It->m_pTab, "ddnet");
+		EXPECT_STREQ(It->m_pTab, "appearance-entity");
 		EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
 		EXPECT_TRUE(std::none_of(Results.begin(), Results.end(), [](const auto &Result) {
 			return std::string(Result.m_pStableId) == "deck:ddnet-gameplay";
 		}));
 	}
+}
+
+TEST(QmCatalogSearch, TileOutlinesResolveToTheirAppearanceEntityCard)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"墙体轮廓", "Tile outlines", "描边不透明度", "Outline opacity", "可钩方块", "qm_outline", "qm_outline_alpha", "qm_outline_width_solid"})
+	{
+		SCOPED_TRACE(pQuery);
+		const auto Results = qm_card_catalog::SearchResultEntries(pQuery, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+			return std::string(Result.m_pStableId) == "tclient:tile-outlines";
+		});
+		ASSERT_NE(It, Results.end());
+		EXPECT_STREQ(It->m_pTab, "appearance-entity");
+		EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
+	}
+}
+
+TEST(QmCatalogSearch, TileOutlinesKeepTheirTClientRendererInTheAppearanceEntityPage)
+{
+	using qm_card_catalog::ETClientCardFamily;
+	using qm_card_catalog::TClientCardFamily;
+
+	EXPECT_EQ(TClientCardFamily("tclient:tile-outlines"), ETClientCardFamily::MAIN);
+	EXPECT_EQ(TClientCardFamily("qm:entity_overlay"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("deck:appearance-entity-render"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("tclient:input"), ETClientCardFamily::MAIN);
+	EXPECT_EQ(TClientCardFamily("deck:ddnet-prediction"), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("deck:tclient-bind-wheel-editor"), ETClientCardFamily::BIND_WHEEL);
+	EXPECT_EQ(TClientCardFamily(nullptr), ETClientCardFamily::NONE);
+	EXPECT_EQ(TClientCardFamily("tclient:unknown"), ETClientCardFamily::NONE);
 }
 
 TEST(QmCatalogSearch, ActionButtonTextDoesNotMatchCards)

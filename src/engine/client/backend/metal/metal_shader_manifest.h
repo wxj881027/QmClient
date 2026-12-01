@@ -10,7 +10,7 @@ struct SMetalShaderFamilyManifest
 	const char *m_pVulkanName;
 };
 
-inline constexpr std::array<SMetalShaderFamilyManifest, 12> g_aMetalShaderFamilies{{
+inline constexpr std::array<SMetalShaderFamilyManifest, 13> g_aMetalShaderFamilies{{
 	{"prim", "prim"},
 	{"pipeline", "prim3d"},
 	{"text", "text"},
@@ -20,16 +20,19 @@ inline constexpr std::array<SMetalShaderFamilyManifest, 12> g_aMetalShaderFamili
 	{"primex", "primex"},
 	{"spritemulti", "spritemulti"},
 	{"procedural_ring", "procedural_ring"},
+	{"procedural_entities", "procedural_entities"},
 	{"rounded_rect_sdf", "rounded_rect_sdf"},
 	{"media_island_sdf", "media_island_sdf"},
 	{"gaussian_blur", "gaussian_blur"},
 }};
 
-inline constexpr std::array<const char *, 28> g_aMetalShaderEntrypoints{{
+inline constexpr std::array<const char *, 30> g_aMetalShaderEntrypoints{{
 	"qmclient_vertex",
 	"qmclient_fragment",
 	"qmclient_textured_fragment",
 	"qmclient_procedural_ring_fragment",
+	"qmclient_procedural_entity_vertex",
+	"qmclient_procedural_entity_fragment",
 	"qmclient_rounded_rect_sdf_fragment",
 	"qmclient_media_island_sdf_fragment",
 	"qmclient_gaussian_blur_fragment",

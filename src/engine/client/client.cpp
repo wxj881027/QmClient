@@ -1192,6 +1192,8 @@ void CClient::SetState(EClientState State)
 	const EClientState OldState = m_State;
 	const bool SuppressAutoReconnect = State == IClient::STATE_OFFLINE && std::exchange(m_SuppressAutoReconnectOnNextOffline, false);
 	m_State = State;
+	m_QmPerfSnapshotGapConn = -1;
+	m_QmPerfFrameMaxPollGapNs = 0;
 
 	m_StateStartTime = time_get();
 	GameClient()->OnStateChange(m_State, OldState);
@@ -1237,6 +1239,8 @@ void CClient::OnEnterGame(bool Dummy)
 	m_aSnapshotStorage[Dummy].PurgeAll();
 	m_aReceivedSnapshots[Dummy] = 0;
 	m_aSnapshotStats[Dummy] = {};
+	if(m_QmPerfSnapshotGapConn == (Dummy ? CONN_DUMMY : CONN_MAIN))
+		m_QmPerfSnapshotGapConn = -1;
 	m_aLastSnapshotTime[Dummy] = 0;
 	m_aLastSnapshotTick[Dummy] = -1;
 	m_aSnapshotParts[Dummy] = 0;
@@ -1386,8 +1390,8 @@ void CClient::GenerateTimeoutCodes(const NETADDR *pAddrs, int NumAddrs)
 			{
 				secure_random_password(m_aTimeoutCodes[i], sizeof(m_aTimeoutCodes[i]), 16);
 				Distinct = str_comp(m_aTimeoutCodes[i], m_DetachedTimeoutStore.MainTimeoutCode()) != 0 &&
-					str_comp(m_aTimeoutCodes[i], m_DetachedTimeoutStore.DummyTimeoutCode()) != 0 &&
-					(i == CONN_MAIN || str_comp(m_aTimeoutCodes[i], m_aTimeoutCodes[CONN_MAIN]) != 0);
+					   str_comp(m_aTimeoutCodes[i], m_DetachedTimeoutStore.DummyTimeoutCode()) != 0 &&
+					   (i == CONN_MAIN || str_comp(m_aTimeoutCodes[i], m_aTimeoutCodes[CONN_MAIN]) != 0);
 			}
 			if(!Distinct)
 			{
@@ -4222,6 +4226,17 @@ void CClient::PumpNetwork()
 	const std::chrono::nanoseconds NetworkPumpStart = time_get_nanoseconds();
 	const std::chrono::nanoseconds NetworkPumpBudget = State() == IClient::STATE_ONLINE ? gs_NetworkPumpOnlineBudget : gs_NetworkPumpLoadingBudget;
 	const bool PerfEnabled = QmPerfEnabled();
+	const int SnapshotConn = g_Config.m_ClDummy;
+	const bool TrackSnapshotGap = PerfEnabled && m_QmPerfFileLoggerActive && State() == IClient::STATE_ONLINE;
+	const int TrackedConn = TrackSnapshotGap ? SnapshotConn : -1;
+	if(m_QmPerfSnapshotGapConn != TrackedConn)
+	{
+		m_QmPerfSnapshotGap = {};
+		m_QmPerfSnapshotGapConn = TrackedConn;
+		m_QmPerfFrameMaxPollGapNs = 0;
+	}
+	const auto PreviousSnapshotCount = TrackSnapshotGap ? m_aSnapshotStats[SnapshotConn].m_SnapshotCount : 0;
+	bool SnapshotConnDrained = false;
 	double aNetworkRecvMs[NUM_CONNS] = {};
 	double aNetworkProcessMs[NUM_CONNS] = {};
 	int aNetworkChunks[NUM_CONNS] = {};
@@ -4244,7 +4259,8 @@ void CClient::PumpNetwork()
 			if(PerfEnabled)
 			{
 				CPerfTimer RecvTimer;
-				HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup());
+				HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(),
+					TrackSnapshotGap && Conn == SnapshotConn ? &SnapshotConnDrained : nullptr);
 				aNetworkRecvMs[Conn] += RecvTimer.ElapsedMs();
 			}
 			else
@@ -4314,7 +4330,24 @@ void CClient::PumpNetwork()
 
 	if(PerfEnabled)
 	{
-		const double NetworkPumpMs = (time_get_nanoseconds() - NetworkPumpStart).count() / 1000000.0;
+		const auto PumpEnd = time_get_nanoseconds();
+		const double NetworkPumpMs = (PumpEnd - NetworkPumpStart).count() / 1000000.0;
+		if(TrackSnapshotGap && m_QmPerfSnapshotGapConn == SnapshotConn && State() == IClient::STATE_ONLINE && g_Config.m_ClDummy == SnapshotConn)
+		{
+			const auto &Stats = m_aSnapshotStats[SnapshotConn];
+			const auto Gap = m_QmPerfSnapshotGap.Observe(PumpEnd.count(), Stats.m_SnapshotCount > PreviousSnapshotCount, SnapshotConnDrained);
+			m_QmPerfFrameMaxPollGapNs = maximum(m_QmPerfFrameMaxPollGapNs, Gap.m_PollGapNs);
+			if(Gap.m_Stalled || Gap.m_Recovered)
+			{
+				char aPayload[384];
+				str_format(aPayload, sizeof(aPayload),
+					"event=%s monotonic_ms=%.3f conn=%d snapshot_gap_ms=%.3f pump_gap_ms=%.3f queue_drained=%d snapshot_tick=%d snapshot_tick_gap=%d",
+					Gap.m_Stalled ? "snapshot_delivery_stall" : "snapshot_delivery_recovered", PumpEnd.count() / 1000000.0,
+					SnapshotConn, Gap.m_SnapshotGapNs / 1000000.0, Gap.m_PollGapNs / 1000000.0,
+					SnapshotConnDrained ? 1 : 0, m_aLastSnapshotTick[SnapshotConn], Stats.m_LastTickGap);
+				QmPerfLogPayloadForce("perf/tick", aPayload, this);
+			}
+		}
 		if(NetworkPumpMs >= maximum(QmPerfThresholdMs(), 8.0))
 		{
 			char aPayload[768];
@@ -4726,7 +4759,7 @@ void CClient::Update()
 			}
 			m_QmGraphicsLastPumpNetworkNs = time_get_nanoseconds().count();
 		}
-		else if(MainThreadStagePerf)
+		else if(MainThreadStagePerf && QmPerfShouldLogDuration(PumpMs))
 		{
 			char aExtra[96];
 			str_format(aExtra, sizeof(aExtra), "state=%d", State());
@@ -5510,6 +5543,10 @@ void CClient::Run()
 	double FrameMaxUpdateMs = 0.0;
 	double FrameAccumulatedSnapshotPredictMs = 0.0;
 	double FrameAccumulatedRenderMs = 0.0;
+	int FrameBackendBusyLoops = 0;
+	int FrameRateLimitedLoops = 0;
+	double FrameIdleWaitMs = 0.0;
+	uint64_t PreviousSubmittedFrame = 0;
 
 	// 没有加载帧的启动路径也走同一入口，避免后台渲染关闭时窗口始终隐藏。
 	EnsureWindowShown();
@@ -5521,6 +5558,8 @@ void CClient::Run()
 		if(LastPerfLoggerActive != m_QmPerfFileLoggerActive)
 		{
 			LastPerfLoggerActive = m_QmPerfFileLoggerActive;
+			m_QmPerfSnapshotGapConn = -1;
+			m_QmPerfFrameMaxPollGapNs = 0;
 			LastTickDiagnosticTime = 0;
 			LastTickDiagnosticState = -1;
 			LastTickDiagnosticGameTick = -1;
@@ -5538,6 +5577,10 @@ void CClient::Run()
 			FrameMaxUpdateMs = 0.0;
 			FrameAccumulatedSnapshotPredictMs = 0.0;
 			FrameAccumulatedRenderMs = 0.0;
+			FrameBackendBusyLoops = 0;
+			FrameRateLimitedLoops = 0;
+			FrameIdleWaitMs = 0.0;
+			PreviousSubmittedFrame = 0;
 		}
 		// QmClient：日志开启期间按秒把生效配置的增量变化写进性能日志（见 perf_diagnostics.h）。
 		if(m_QmPerfFileLoggerActive && time_get() - m_QmPerfLastConfigCheck >= time_freq())
@@ -5618,9 +5661,13 @@ void CClient::Run()
 			{
 				CPerfTimer StageTimer;
 				QuitRequested |= Input()->Update() != 0;
-				char aExtra[96];
-				str_format(aExtra, sizeof(aExtra), "state=%d quit=%d", State(), QuitRequested ? 1 : 0);
-				QmPerfLogStage("perf/main_thread", "input_update", StageTimer.ElapsedMs(), QuitRequested, this, nullptr, nullptr, aExtra);
+				const double InputMs = StageTimer.ElapsedMs();
+				if(QmPerfShouldLogDuration(InputMs, QuitRequested))
+				{
+					char aExtra[96];
+					str_format(aExtra, sizeof(aExtra), "state=%d quit=%d", State(), QuitRequested ? 1 : 0);
+					QmPerfLogStage("perf/main_thread", "input_update", InputMs, QuitRequested, this, nullptr, nullptr, aExtra);
+				}
 			}
 			else
 				QuitRequested |= Input()->Update() != 0;
@@ -5709,9 +5756,12 @@ void CClient::Run()
 				CPerfTimer StageTimer;
 				Update();
 				ClientUpdateMs = StageTimer.ElapsedMs();
-				char aExtra[96];
-				str_format(aExtra, sizeof(aExtra), "state=%d editor=%d", State(), m_EditorActive ? 1 : 0);
-				QmPerfLogStage("perf/main_thread", "client_update", ClientUpdateMs, false, this, nullptr, nullptr, aExtra);
+				if(QmPerfShouldLogDuration(ClientUpdateMs))
+				{
+					char aExtra[96];
+					str_format(aExtra, sizeof(aExtra), "state=%d editor=%d", State(), m_EditorActive ? 1 : 0);
+					QmPerfLogStage("perf/main_thread", "client_update", ClientUpdateMs, false, this, nullptr, nullptr, aExtra);
+				}
 			}
 			else
 				Update();
@@ -5799,10 +5849,14 @@ void CClient::Run()
 			}
 			const int64_t RenderFrameTicks = GfxRefreshRate > 0 ? time_freq() / (int64_t)GfxRefreshRate : 0;
 			const bool RenderDue = GfxRefreshRate ? Now >= NextRenderTime : UpdateDue;
+			const bool BackendReady = !IsRenderActive || !AsyncRenderOld || m_pGraphics->IsIdle();
+			if(m_QmPerfFileLoggerActive && IsRenderActive)
+			{
+				FrameBackendBusyLoops += RenderDue && !BackendReady;
+				FrameRateLimitedLoops += !RenderDue;
+			}
 
-			if(IsRenderActive &&
-				(!AsyncRenderOld || m_pGraphics->IsIdle()) &&
-				RenderDue)
+			if(IsRenderActive && BackendReady && RenderDue)
 			{
 				if(PerfEnabled)
 				{
@@ -5988,7 +6042,7 @@ void CClient::Run()
 				if(PerfEnabled)
 				{
 					CPerfTimer StageTimer;
-					m_pGraphics->Swap();
+					m_pGraphics->Swap(PerfFrame());
 					MainThreadSwapMs = StageTimer.ElapsedMs();
 					char aExtra[96];
 					str_format(aExtra, sizeof(aExtra), "state=%d render_rate=%d throttle=%d", State(), GfxRefreshRate, RequestedRenderThrottleRate);
@@ -6030,7 +6084,7 @@ void CClient::Run()
 				// 这里把帧号与帧耗时压成一条 frame_batch 事件，避免逐帧刷屏。
 				if(PerfEnabled && QmPerfEnabled() && m_QmPerfFileLoggerActive)
 				{
-					const int64_t FrameEnd = time_get();
+					const int64_t FrameEnd = time_get_nanoseconds().count();
 					const double FrameMs = m_QmPerfLastFrameEnd != 0 ? (FrameEnd - m_QmPerfLastFrameEnd) * 1000.0 / time_freq() : 0.0;
 					m_QmPerfLastFrameEnd = FrameEnd;
 					m_QmPerfFrameBatch.RecordAndLog(PerfFrame(), FrameMs, this);
@@ -6046,17 +6100,23 @@ void CClient::Run()
 					const double IntervalSnapshotPredictMs = FrameAccumulatedSnapshotPredictMs;
 					const double IntervalRenderMs = FrameAccumulatedRenderMs;
 					const double IntervalSwapMs = MainThreadSwapMs;
+					const int BackendBusyLoops = std::exchange(FrameBackendBusyLoops, 0);
+					const int RateLimitedLoops = std::exchange(FrameRateLimitedLoops, 0);
+					const double IdleWaitMs = std::exchange(FrameIdleWaitMs, 0.0);
+					const uint64_t PriorFrame = std::exchange(PreviousSubmittedFrame, PerfFrame());
+					const auto MaxPollGapNs = std::exchange(m_QmPerfFrameMaxPollGapNs, 0);
 					FrameAccumulatedUpdateMs = 0.0;
 					FrameUpdateCalls = 0;
 					FrameMaxUpdateMs = 0.0;
 					FrameAccumulatedSnapshotPredictMs = 0.0;
 					FrameAccumulatedRenderMs = 0.0;
 
-					if(FrameMs >= 3.333333)
+					if(FrameMs >= 3.125)
 					{
-						char aPayload[512];
+						char aPayload[1024];
+						const bool HasSnapshot = CurrentState == IClient::STATE_ONLINE && m_aLastSnapshotTime[Conn] > 0;
 						str_format(aPayload, sizeof(aPayload),
-							"event=slow_frame_diag frame_ms=%.3f update_ms=%.3f update_calls=%d update_max_ms=%.3f snapshot_predict_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d prev_game_tick=%d pred_tick=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f",
+							"event=slow_frame_diag frame_ms=%.3f update_ms=%.3f update_calls=%d update_max_ms=%.3f snapshot_predict_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d prev_game_tick=%d pred_tick=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f monotonic_ms=%.3f snapshot_age_ms=%.3f snapshot_tick=%d snapshot_delivery_stalled=%d max_pump_gap_ms=%.3f backend_busy_loops=%d rate_limited_loops=%d idle_wait_ms=%.3f window_active=%d inactive_throttle=%d render_limit=%d previous_submit_frame=%" PRIu64,
 							FrameMs,
 							IntervalUpdateMs,
 							IntervalUpdateCalls,
@@ -6073,7 +6133,12 @@ void CClient::Run()
 							PredIntraGameTick(Conn),
 							GameTickTime(Conn) * 1000.0f,
 							CurrentState == IClient::STATE_ONLINE ? PredictionLeadMs() : -1.0f,
-							CurrentState == IClient::STATE_ONLINE ? PredictionMarginMs() : -1.0f);
+							CurrentState == IClient::STATE_ONLINE ? PredictionMarginMs() : -1.0f,
+							FrameEnd / 1000000.0, HasSnapshot ? (FrameEnd - m_aLastSnapshotTime[Conn]) / 1000000.0 : -1.0,
+							HasSnapshot ? m_aLastSnapshotTick[Conn] : -1,
+							HasSnapshot && m_QmPerfSnapshotGapConn == Conn && m_QmPerfSnapshotGap.HasProgress() ? (int)m_QmPerfSnapshotGap.Stalled() : -1,
+							MaxPollGapNs > 0 ? MaxPollGapNs / 1000000.0 : -1.0,
+							BackendBusyLoops, RateLimitedLoops, IdleWaitMs, m_pGraphics->WindowActive() ? 1 : 0, Inactive ? 1 : 0, GfxRefreshRate ? GfxRefreshRate : RefreshRate, PriorFrame);
 						QmPerfLogPayload("perf/tick", aPayload, this);
 					}
 
@@ -6179,17 +6244,21 @@ void CClient::Run()
 		if(WakeTime != std::numeric_limits<int64_t>::max())
 		{
 			const std::chrono::nanoseconds Deadline(WakeTime);
-			std::chrono::nanoseconds WaitTime = Deadline - time_get_nanoseconds();
+			const auto WaitStart = time_get_nanoseconds();
+			std::chrono::nanoseconds WaitTime = Deadline - WaitStart;
 			const NETSOCKET Socket = m_aNetClient[CONN_MAIN].m_Socket;
 			if(Inactive || !Socket)
 			{
-				std::this_thread::sleep_for(WaitTime);
+				if(WaitTime > 0ns)
+					SDL_DelayPrecise(WaitTime.count());
 			}
 			else
 			{
 				while(WaitTime > 0ns && net_socket_read_wait(Socket, WaitTime > 1000us ? WaitTime / 2 : 0ns) == 0)
 					WaitTime = Deadline - time_get_nanoseconds();
 			}
+			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)
+				FrameIdleWaitMs += (time_get_nanoseconds() - WaitStart).count() / 1000000.0;
 		}
 
 		// update local and global time

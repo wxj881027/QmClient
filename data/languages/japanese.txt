@@ -801,9 +801,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == ネームプレートのオプションを調整して、プレビューと見比べます。
 
-Adjust opacity of entity layers
-== エンティティレイヤーの透明度を調整
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -818,6 +815,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == 表示オプションを調整します。混雑したサーバーに入る前に、投票を開いてレイアウトを確認してください。
+
+Adjust the opacity of entity overlays
+== エンティティオーバーレイの不透明度を調整します
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == ここでツールチップの文字サイズとバウンスアニメーションを調整します。背景はポップアップ層の色に従います。
@@ -1133,6 +1133,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == ネームプレートやフックなどの選択した要素に、アニメーションする虹色を適用します。
+
+Applies the current season's theme in its daytime version
+== 現在の季節のテーマを昼バージョンで適用します
 
 Apply
 == 適用
@@ -1536,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == ハンマーで凍った Tee を起こした直後の動作を自動化します。スペック解除、Tee 切り替え、チャットを閉じる、ヒント表示。
 
-Automatic (Qm service)
-== 自動（Qm サービス）
+Automatic (Shengyan service)
+== 自動（Shengyan サービス）
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == 他の人が設定したキーワードを書いたときに自動でチャット返信します。dummy から送ることもできます。
@@ -1604,6 +1607,9 @@ Automatically take game over screenshot
 
 Automatically take statboard screenshot
 == 統計ボードのスクリーンショットを自動撮影
+
+Autumn theme
+== 秋
 
 Available practice commands: 
 == 使用可能な練習コマンド: 
@@ -2085,6 +2091,9 @@ Built-in
 Built-in Shengyan LLM via QmClient service, no API key required.
 == QmClient サービス経由の組み込み Shengyan LLM（API キー不要）。
 
+Bundled theme
+== クライアント同梱のテーマ
+
 Button browser
 == ボタンブラウザ
 
@@ -2315,6 +2324,9 @@ Change map
 
 Change ready state (0.7 only)
 == 準備状態を変更 (0.7 のみ)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== エンティティのスタイル、色、輪郭の設定を変更し、このカードの壁やタイルのサンプルを比較します。
 
 Change the skip duration
 == スキップ時間を変更
@@ -2945,6 +2957,12 @@ Common filters
 
 Common key bindings
 == 一般的なキーバインド
+
+Common outline color
+== 共通の輪郭色
+
+Common procedural entity outline color
+== プロシージャルエンティティの共通輪郭色
 
 Communities
 == コミュニティ
@@ -3698,6 +3716,9 @@ Custom font for Latin text (family, or family + style)
 
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == カスタムフォントは含まれる文字しか表示できないため、中国語の表示がおかしい場合は CJK 対応フォントを選んでください。
+
+Custom outline colors
+== アウトライン色をカスタマイズ
 
 Custom pressed hook line colors
 == 押下時のフックラインのカスタム色
@@ -4596,6 +4617,9 @@ Draw the favorite star icon with the filled icon font style
 Draw the friend heart icon with the filled icon font style
 == アイコンフォントの塗りつぶしスタイルでフレンドハートアイコンを描画
 
+Draw the outside border of procedural entity surfaces
+== プロシージャルエンティティ表面の外枠を描画
+
 Draw tile layers when using custom background (solid)
 == カスタム背景（ソリッド）使用時にタイルレイヤーを描画
 
@@ -5130,6 +5154,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == フリーズ時にカスタム予測マージンを有効化
 
+Enable custom procedural entity colors
+== プロシージャルエンティティのカスタム色を有効化
+
 Enable Deleting
 == 削除を有効化
 
@@ -5553,6 +5580,9 @@ Endpoint (optional)
 English font:
 == 英語フォント：
 
+Enhanced
+== 強化
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == /practice モードに入るか再起動してください。そうしないと 60 秒後にチーム全員が処刑されます
 
@@ -5616,14 +5646,38 @@ Entity assets
 Entity Background Image
 == エンティティ背景画像
 
+Entity edge glow
+== エンティティの縁のグロー
+
 Entity layer
 == エンティティ層
 
-Entity layer adjustments
-== エンティティレイヤーの調整
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== エンティティレイヤーのモーション：0=オフ、1=標準、2=強化
+
+Entity layer opacity
+== エンティティレイヤーの不透明度
+
+Entity layer preview
+== エンティティレイヤーのプレビュー
+
+Entity layer preview background color
+== エンティティレイヤープレビューの背景色
+
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== エンティティレイヤーの描画スタイル：0=スキンに従う、1=単色、2=エナメル
+
+Entity layer rendering
+== エンティティレイヤー描画
+
+Entity motion
+== エンティティモーション
 
 Entity Preview
 == エンティティプレビュー
+
+Entity render style
+== エンティティ描画スタイル
 
 Entity wall outline opacity
 == エンティティ壁アウトラインの不透明度
@@ -5834,6 +5888,9 @@ Exported to %s
 
 Exporting chat images: %d
 == チャット画像をエクスポート中：%d
+
+Extend procedural entity surfaces beyond map edges
+== プロシージャルエンティティの表面をマップ境界の外まで延長
 
 External console password. Must be set to enable economy.
 == 外部コンソールパスワード。エコノミーを有効にするには設定が必要
@@ -6147,6 +6204,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == 他のプレイヤーの動きを滑らかにする改良版 anti-ping 予測を微調整します。
 
+Finish
+== 完了
+
 Finish data source
 == フィニッシュデータソース
 
@@ -6167,6 +6227,9 @@ Finished
 
 Finished maps
 == クリアしたマップ数
+
+Finite border
+== 有限境界
 
 Fire
 == 発射
@@ -6224,6 +6287,9 @@ Follow a player across servers for this session
 
 Follow display
 == ディスプレイに追従
+
+Follow entity skin
+== エンティティスキンに従う
 
 Follow graphics setting
 == グラフィック設定に従う
@@ -6945,6 +7011,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == ハート
 
+Heavens theme
+== 空
+
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == 強い発光はフィルレートを消費します。大人数の戦闘でフレーム時間が増える場合は無効にしてください。
 
@@ -7262,6 +7331,9 @@ Hookable tile outline width
 
 Hookable tiles
 == フック可能タイル
+
+Hookable wall fill color
+== フック可能な壁の塗り色
 
 Hooking L/R: %.0f%%/%.0f%%
 == フック L/R：%.0f%%/%.0f%%
@@ -7617,6 +7689,9 @@ Indicator size
 Indicator transparency
 == インジケーターの透明度
 
+Infinite extension
+== 無限に延長
+
 Infinite hook for super players on/off.
 == スーパープレイヤーの無限フックのオン/オフ。
 
@@ -7970,6 +8045,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == ジャンプヒントの垂直位置（画面高さに対するパーセント）
+
+Jungle theme
+== ジャングル
 
 k = Resend loss
 == k = 再送損失率
@@ -8834,6 +8912,9 @@ Map download failed, click to retry
 
 Map download send window
 == マップダウンロード送信ウィンドウ
+
+Map edge handling
+== マップ境界の処理
 
 Map exceeds the client limit of 64 MiB.
 == マップがクライアントの上限 64 MiB を超えています。
@@ -9771,6 +9852,9 @@ Newest first
 News
 == ニュース
 
+Newyear theme
+== 新年
+
 Next
 == 次へ
 
@@ -9950,6 +10034,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == 該当する設定が見つかりません。/settings と入力すると一覧を確認できます
+
+No menu background image
+== メニュー背景画像を表示しません
 
 No noise reduction
 == ノイズリダクションなし
@@ -10362,6 +10449,9 @@ Open package folder
 Open pie menu
 == パイメニューを開く
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == 名前変更ダイアログを開く
 
@@ -10373,9 +10463,6 @@ Open spectator mode selector
 
 Open standalone 3D bind editor workspace
 == 独立した 3D バインド編集ワークスペースを開く
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == カードを開いて必要な要素だけを有効にしてください。各オプションには描画内容の説明があります。
@@ -10877,6 +10964,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == 使用中の音楽アプリに合うソースを選んで再生しておくだけで、歌詞が自動的に追従します。
+
+Picks a random theme
+== 毎回ランダムなテーマを選択します
 
 Pickups
 == ピックアップ
@@ -11553,6 +11643,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == プレイヤーネームプレートをプレビュー
 
+Preview procedural walls and entity tiles with the current appearance settings
+== 現在の外観設定でプロシージャル壁とエンティティタイルをプレビューします
+
 Preview selected file
 == 選択したファイルをプレビュー
 
@@ -11588,6 +11681,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == 現在の設定で組み上がったステータスバーの表示をプレビューします。
+
+Previews the current entity appearance on walls and gameplay tiles.
+== 現在のエンティティ外観を壁やゲームタイルでプレビューします。
 
 Previous
 == 前へ
@@ -11630,6 +11726,78 @@ Probability of sending freeze chat message (0-100%)
 
 Problem
 == 問題
+
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== 死亡エリアのプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural death tile color
+== デスタイルのプロシージャル色
+
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== 深い凍結エリアのプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural deep freeze tile color
+== ディープフリーズタイルのプロシージャル色
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 深い解凍エリアのプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural deep unfreeze tile color
+== ディープアンフリーズタイルのプロシージャル色
+
+Procedural fill
+== プロシージャル塗りつぶし
+
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== ゴール地点のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural finish tile color
+== ゴールタイルのプロシージャル色
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== 凍結エリアのプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural freeze fill color
+== 凍結領域のプロシージャル塗り色
+
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== フック可能な壁のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural hookable wall fill color
+== プロシージャルなフック可能壁の塗り色
+
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== スタート地点のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural start tile color
+== スタートタイルのプロシージャル色
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== テレポーター入口のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== テレポーター出口のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural teleporter exit fill color
+== テレポーター出口のプロシージャル塗り色
+
+Procedural teleporter fill color
+== テレポーターのプロシージャル塗り色
+
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== 解凍エリアのプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural unfreeze tile color
+== 解凍タイルのプロシージャル色
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== フック不可の壁のプロシージャル枠線効果：0=オフ、1=発光、2=パルス
+
+Procedural unhookable wall fill color
+== プロシージャルなフック不可壁の塗り色
+
+Procedural wall fill opacity (0-100)
+== プロシージャル壁塗りつぶしの不透明度（0～100）
 
 Process UDP receive (estimated)
 == プロセスの UDP 受信（推定）
@@ -12561,6 +12729,9 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == フレンドをすべて置き換える
 
+Replace entity and wall textures with procedural fills and effects
+== エンティティと壁のテクスチャをプロシージャル塗りとエフェクトに置き換えます
+
 Replace mode
 == 置換モード
 
@@ -12936,11 +13107,17 @@ Round
 Round %d/%d
 == ラウンド %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== プロシージャルなエンティティと壁の塗りの外側の角を丸めます
+
 Round-trip time
 == 往復時間
 
 Rounded caps
 == 丸キャップ
+
+Rounded outer corners
+== 外側の角を丸める
 
 Route Echo messages to notifications
 == Echo メッセージを通知にルーティング
@@ -13661,6 +13838,9 @@ Server-side ghost opacity during fast practice (%)
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 表示モードをキー表示か常に表示にし、ピストルのガイド線や忍者経路の予測を選び、色・線幅・不透明度を調整します。
+
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== 壁のテクスチャを置き換えるには「エンティティ描画スタイル」を「プロシージャル塗りつぶし」に設定します。同じカードで「エンティティの動き」「カスタム色」「カスタム輪郭色」を調整できます。
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == エイムはゲーム内マウス感度、メニューは UI マウス感度で設定し、最小カーソル距離と最大カーソル距離でカーソルの位置を制限します。
@@ -14514,6 +14694,9 @@ Show others' nameplate coordinates
 Show outgoing game traffic QoS status
 == 送信ゲーム通信の QoS 状態を表示
 
+Show outlines
+== アウトラインを表示
+
 Show outlines only on entity layer
 == エンティティレイヤーのみにアウトラインを表示
 
@@ -14540,9 +14723,6 @@ Show pause/play indicator when changing
 
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == 起動時にウィンドウで未処理のクラッシュレポートを表示する（0 = レポートファイルを残してログのみ記録）
-
-Show pending crash reports on startup
-== 起動時に未送信のクラッシュレポートを表示
 
 Show per-character title waves locally
 == 称号の文字を自分の画面で波打たせる
@@ -15555,6 +15735,9 @@ Star
 Stardust: Constellation
 == 星屑：星座
 
+Start
+== スタート
+
 Start (s)
 == 開始 (秒)
 
@@ -15918,6 +16101,9 @@ Switch weapon when out of ammo
 Switched to
 == 切り替え完了
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== 時間帯に応じて季節テーマの昼/夜バージョンを切り替えます
+
 Switching
 == 切り替え中
 
@@ -16263,6 +16449,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == 指定座標へテレポート。チルダ(~)は現在位置を表す。例：'/tpxy ~1 ~' で右に1タイル
 
+Teleporter entrance
+== テレポーター入口
+
+Teleporter exit
+== テレポーター出口
+
 Teleports player i (or you) to player i (or you to where you look at)
 == プレイヤー i（または自分）をプレイヤー i（または自分が見ている場所）にテレポート
 
@@ -16397,6 +16589,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == 指定された番号のエクストラメニューが有効になります。
+
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== スキン準拠スタイルは読み込み済みのエンティティテクスチャを使用し、プロシージャルスタイルは現在の塗りと輪郭設定を表示します。
 
 The force pause timer is now over, you can exit with /spec
 == 強制一時停止タイマーが終了しました。/spec で退出できます
@@ -16682,6 +16877,9 @@ Tile outlines
 
 Tile watermark
 == 透かしを敷き詰める
+
+Tiles
+== タイル
 
 Time
 == タイム
@@ -17535,6 +17733,9 @@ Unhookable tile outline width
 Unhookable tiles
 == フック不可タイル
 
+Unhookable wall fill color
+== フック不可の壁の塗り色
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == 統一書き出し品質（CRF/CQ/QP スケール 0-51、-1 = cl_video_crf を使用）。各エンコーダーのネイティブパラメータにマッピングされます
 
@@ -17760,6 +17961,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == 設定変数にコンパクトリスト表示を使用
 
+Use configured outline colors and widths for procedural entities
+== プロシージャルエンティティに設定済みの輪郭色と幅を使用
+
 Use current map as background
 == 現在のマップを背景として使用
 
@@ -17840,6 +18044,12 @@ Use old chat style
 
 Use old rainbow team colors (restores old behavior)
 == 旧版の虹色チームカラーを使用（旧動作に戻す）
+
+Use one custom outline color for all procedural entity types
+== すべてのプロシージャルエンティティで同じカスタム輪郭色を使用します
+
+Use one outline color
+== 輪郭色を統一
 
 Use original style
 == オリジナルスタイルを使用
@@ -18231,6 +18441,12 @@ Waiting to open input device
 Waiting to open output device
 == 出力デバイスを開くのを待機中
 
+Wall fill opacity
+== 壁塗りつぶしの不透明度
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== 壁の塗りつぶし不透明度でマップの絵柄の透け具合を調整します。輪郭の幅は「タイル輪郭」カードで設定します。
+
 War Entries
 == 戦争エントリ
 
@@ -18557,6 +18773,9 @@ Windowed borderless
 
 Windowed fullscreen
 == ウィンドウフルスクリーン
+
+Winter theme
+== 冬
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == 自由移動を有効にすると、プレビューで複数のネームプレート要素を選んでまとめてドラッグできます。

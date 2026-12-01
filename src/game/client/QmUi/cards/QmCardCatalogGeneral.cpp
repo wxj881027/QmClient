@@ -162,20 +162,13 @@ namespace qm_card_catalog
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralThemeListHeight](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Button;
-				if(Flow.Control("general-map-tags", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmMapTags, "general-map-tags", Localize("Show community map tags"), g_Config.m_QmMapTags, &Button))
-					g_Config.m_QmMapTags ^= 1;
-				if(Flow.Control("general-skip-main-menu", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
+				if(Flow.Control("general-skip-main-menu", GeneralMetrics.m_LineHeight, Button))
 				{
 					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), g_Config.m_ClSkipStartMenu, &Button))
 						g_Config.m_ClSkipStartMenu ^= 1;
 				}
 				// 更新频率与渲染帧率上限都挪到图像页：那里才有「画多少帧」的上下文，
 				// 两行放在一起玩家才能看懂两者的区别。
-				if(Flow.Control("general-crash-report-on-startup", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
-				{
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmCrashReportOnStartup, "general-crash-report-on-startup", Localize("Show pending crash reports on startup"), g_Config.m_QmCrashReportOnStartup, &Button))
-						g_Config.m_QmCrashReportOnStartup ^= 1;
-				}
 				Flow.Space(GeneralMetrics.m_SectionGap);
 				static CButtonContainer s_SettingsButtonId, s_SavesButtonId, s_ConfigButtonId, s_ThemesButtonId;
 				const auto DoOpenButton = [pMenus, GeneralMetrics](CButtonContainer &Id, const char *pTextId, const char *pText, const char *pPath, bool CreateDirectory, const char *pTooltip, const CUIRect &ButtonRect) {

@@ -801,9 +801,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == İsim etiketi seçeneklerini ayarlayın ve önizlemeyle karşılaştırın.
 
-Adjust opacity of entity layers
-== Varlık katmanlarının opaklığını ayarla
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -818,6 +815,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == Görünüm seçeneklerini ayarlayın; kalabalık bir sunucuya katılmadan önce bir oylama açıp yerleşimi kontrol edin.
+
+Adjust the opacity of entity overlays
+== Varlık katmanlarının opaklığını ayarlar.
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == Araç ipucu yazı boyutunu ve zıplama animasyonunu burada ayarlayın. Arka plan, açılır katman rengini izler.
@@ -1133,6 +1133,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == İsim etiketleri veya kanca gibi seçili öğelere hareketli gökkuşağı rengi uygular.
+
+Applies the current season's theme in its daytime version
+== Geçerli mevsimin temasını gündüz sürümünde uygular
 
 Apply
 == Uygula
@@ -1536,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == Çekicin donmuş Tee'nizi uyandırmasının hemen ardından olanları otomatikleştirir: izleyiciden çıkma, Tee değiştirme, sohbeti kapatma ve ipucu.
 
-Automatic (Qm service)
-== Otomatik (Qm hizmeti)
+Automatic (Shengyan service)
+== Otomatik (Shengyan hizmeti)
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == Başkası belirlediğiniz anahtar sözcüğü yazınca otomatik sohbet yanıtı; isterseniz dummy'niz gönderir.
@@ -1604,6 +1607,9 @@ Automatically take game over screenshot
 
 Automatically take statboard screenshot
 == İstatistik tablosunun otomatik ekran görüntüsünü al
+
+Autumn theme
+== Sonbahar
 
 Available practice commands: 
 == Kullanılabilir alıştırma komutları: 
@@ -2085,6 +2091,9 @@ Built-in
 Built-in Shengyan LLM via QmClient service, no API key required.
 == QmClient hizmeti üzerinden yerleşik Shengyan LLM, API anahtarı gerekmez.
 
+Bundled theme
+== İstemciyle gelen tema
+
 Button browser
 == Düğme tarayıcısı
 
@@ -2315,6 +2324,9 @@ Change map
 
 Change ready state (0.7 only)
 == Hazır durumunu değiştir (yalnızca 0.7)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== Varlık stilini, renkleri veya dış çizgi ayarlarını değiştirip bu karttaki duvar ve karo örneklerini karşılaştırın.
 
 Change the skip duration
 == Atlama süresini değiştir
@@ -2945,6 +2957,12 @@ Common filters
 
 Common key bindings
 == Yaygın tuş bağlamaları
+
+Common outline color
+== Ortak dış çizgi rengi
+
+Common procedural entity outline color
+== Prosedürel varlıklar için ortak dış çizgi rengi
 
 Communities
 == Topluluklar
@@ -3698,6 +3716,9 @@ Custom font for Latin text (family, or family + style)
 
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == Özel yazı tipleri yalnızca içerdikleri karakterleri kapsar; Çince metin farklı görünüyorsa CJK destekli bir yazı tipi seçin.
+
+Custom outline colors
+== Özel dış çizgi renkleri
 
 Custom pressed hook line colors
 == Basınca özel kanca çizgisi renkleri
@@ -4596,6 +4617,9 @@ Draw the favorite star icon with the filled icon font style
 Draw the friend heart icon with the filled icon font style
 == Arkadaş kalp simgesini dolu simge yazı tipi stiliyle çiz
 
+Draw the outside border of procedural entity surfaces
+== Prosedürel varlık yüzeylerinin dış sınırını çizer
+
 Draw tile layers when using custom background (solid)
 == Özel arka plan (düz) kullanılırken döşeme katmanlarını çiz
 
@@ -5130,6 +5154,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == Donduğunda özel tahmin marjını etkinleştir
 
+Enable custom procedural entity colors
+== Prosedürel varlıklar için özel renkleri etkinleştir
+
 Enable Deleting
 == Silmeyi Etkinleştir
 
@@ -5553,6 +5580,9 @@ Endpoint (optional)
 English font:
 == İngilizce yazı tipi:
 
+Enhanced
+== Güçlendirilmiş
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == /practice yazın veya yeniden başlatın, aksi takdirde tüm takım 60 saniye içinde öldürülecek
 
@@ -5616,14 +5646,38 @@ Entity assets
 Entity Background Image
 == Varlık Arka Plan Görüntüsü
 
+Entity edge glow
+== Varlık kenar parıltısı
+
 Entity layer
 == Varlık katmanı
 
-Entity layer adjustments
-== Varlık katmanı ayarları
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Varlık katmanı hareketi: 0=kapalı, 1=standart, 2=güçlendirilmiş
+
+Entity layer opacity
+== Varlık katmanı opaklığı
+
+Entity layer preview
+== Varlık katmanı önizlemesi
+
+Entity layer preview background color
+== Varlık katmanı önizleme arka plan rengi
+
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== Varlık katmanı stili: 0=varlık görünümünü izle, 1= düz renk, 2=emaye
+
+Entity layer rendering
+== Varlık katmanı görünümü
+
+Entity motion
+== Varlık hareketi
 
 Entity Preview
 == Varlık Önizlemesi
+
+Entity render style
+== Varlık görünüm stili
 
 Entity wall outline opacity
 == Varlık duvarı ana hattı opaklığı
@@ -5834,6 +5888,9 @@ Exported to %s
 
 Exporting chat images: %d
 == Sohbet görselleri dışa aktarılıyor: %d
+
+Extend procedural entity surfaces beyond map edges
+== Prosedürel varlık yüzeylerini harita sınırlarının dışına uzat
 
 External console password. Must be set to enable economy.
 == Harici konsol şifresi. Ekonomiyi etkinleştirmek için ayarlanmalıdır.
@@ -6147,6 +6204,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == Diğer oyuncuların hareketini yumuşatan geliştirilmiş anti-ping tahminini ince ayarlar.
 
+Finish
+== Bitiş
+
 Finish data source
 == Bitirme veri kaynağı
 
@@ -6167,6 +6227,9 @@ Finished
 
 Finished maps
 == Bitirilen haritalar
+
+Finite border
+== Sonlu sınır
 
 Fire
 == Ateş et
@@ -6224,6 +6287,9 @@ Follow a player across servers for this session
 
 Follow display
 == Ekranı izle
+
+Follow entity skin
+== Varlık skinini takip et
 
 Follow graphics setting
 == Grafik ayarını izle
@@ -6945,6 +7011,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == Kalp
 
+Heavens theme
+== Gökyüzü
+
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Yoğun parlama dolgu hızını tüketir; büyük çatışmalarda kare süresi artarsa kapatın.
 
@@ -7262,6 +7331,9 @@ Hookable tile outline width
 
 Hookable tiles
 == Kancalanabilir karolar
+
+Hookable wall fill color
+== Kancalanabilir duvar dolgu rengi
 
 Hooking L/R: %.0f%%/%.0f%%
 == Kanca S/S: %.0f%%/%.0f%%
@@ -7617,6 +7689,9 @@ Indicator size
 Indicator transparency
 == Gösterge şeffaflığı
 
+Infinite extension
+== Sonsuz uzatma
+
 Infinite hook for super players on/off.
 == Süper oyuncular için sonsuz kanca açık/kapalı.
 
@@ -7970,6 +8045,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == Zıplama İpucu Dikey Konumu (Ekran Yüksekliğinin Yüzdesi)
+
+Jungle theme
+== Orman
 
 k = Resend loss
 == k = Yeniden gönderme kaybı
@@ -8834,6 +8912,9 @@ Map download failed, click to retry
 
 Map download send window
 == Harita indirme gönderme penceresi
+
+Map edge handling
+== Harita kenarı işlemi
 
 Map exceeds the client limit of 64 MiB.
 == Harita, istemcinin 64 MiB sınırını aşıyor.
@@ -9771,6 +9852,9 @@ Newest first
 News
 == Haberler
 
+Newyear theme
+== Yeni Yıl
+
 Next
 == Sonraki
 
@@ -9950,6 +10034,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == Eşleşen ayar bulunamadı, görmek için /settings yazın
+
+No menu background image
+== Menü arka plan görselini gösterme
 
 No noise reduction
 == Gürültü azaltma yok
@@ -10362,6 +10449,9 @@ Open package folder
 Open pie menu
 == Pasta menüsünü aç
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == Yeniden adlandırma iletişim kutusunu aç
 
@@ -10373,9 +10463,6 @@ Open spectator mode selector
 
 Open standalone 3D bind editor workspace
 == Bağımsız 3D tuş atama çalışma alanını aç
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Kartı açın ve yalnızca istediğiniz öğeleri etkinleştirin; her seçenek ne çizdiğini açıklar.
@@ -10877,6 +10964,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == Müzik uygulamanla eşleşen kaynağı seç ve çalmaya devam et; sözler otomatik olarak takip eder.
+
+Picks a random theme
+== Her seferinde rastgele bir tema seçer
 
 Pickups
 == Toplanabilir öğeler
@@ -11553,6 +11643,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == Oyuncu isim plakasını önizle
 
+Preview procedural walls and entity tiles with the current appearance settings
+== Geçerli görünüm ayarlarıyla prosedürel duvarları ve varlık karolarını önizler
+
 Preview selected file
 == Seçili dosyayı önizle
 
@@ -11588,6 +11681,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == Geçerli ayarlarınla oluşturulan durum çubuğu çıktısının önizlemesini gösterir.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== Geçerli varlık görünümünü duvarlarda ve oyun karolarında önizler.
 
 Previous
 == Önceki
@@ -11630,6 +11726,78 @@ Probability of sending freeze chat message (0-100%)
 
 Problem
 == Sorun
+
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== Ölüm bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural death tile color
+== Ölüm karosu prosedürel rengi
+
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== Derin donma bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural deep freeze tile color
+== Derin dondurma karosunun prosedürel rengi
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Derin çözülme bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural deep unfreeze tile color
+== Derin çözülme karosunun prosedürel rengi
+
+Procedural fill
+== Prosedürel dolgu
+
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== Bitiş bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural finish tile color
+== Bitiş karosunun prosedürel rengi
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== Donma bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural freeze fill color
+== Donma bölgelerinin prosedürel dolgu rengi
+
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== Kancalanabilir duvarlar için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural hookable wall fill color
+== Prosedürel kancalanabilir duvar dolgu rengi
+
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== Başlangıç bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural start tile color
+== Başlangıç karosunun prosedürel rengi
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== Işınlanma girişleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== Işınlanma çıkışları için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural teleporter exit fill color
+== Işınlayıcı çıkışının prosedürel dolgu rengi
+
+Procedural teleporter fill color
+== Işınlayıcının prosedürel dolgu rengi
+
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Çözülme bölgeleri için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural unfreeze tile color
+== Çözülme karosunun prosedürel rengi
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== Kancalanamaz duvarlar için prosedürel kenar efekti: 0=kapalı, 1=parlama, 2=nabız
+
+Procedural unhookable wall fill color
+== Prosedürel kancalanamaz duvar dolgu rengi
+
+Procedural wall fill opacity (0-100)
+== Prosedürel duvar dolgusu opaklığı (0-100)
 
 Process UDP receive (estimated)
 == İşlemin aldığı UDP trafiği (tahmini)
@@ -12561,6 +12729,9 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == Tüm arkadaşları değiştir
 
+Replace entity and wall textures with procedural fills and effects
+== Varlık ve duvar dokularını prosedürel dolgu ve efektlerle değiştirir.
+
 Replace mode
 == Değiştirme modu
 
@@ -12936,11 +13107,17 @@ Round
 Round %d/%d
 == Tur %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== Prosedürel varlık ve duvar dolgularının dış köşelerini yuvarlatır.
+
 Round-trip time
 == Gidiş-dönüş süresi
 
 Rounded caps
 == Yuvarlak uçlar
+
+Rounded outer corners
+== Yuvarlatılmış dış köşeler
 
 Route Echo messages to notifications
 == Echo mesajlarını bildirimlere yönlendir
@@ -13661,6 +13838,9 @@ Server-side ghost opacity during fast practice (%)
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Görüntüleme modunu tuşla göster veya her zaman göster yap, tabanca kılavuz çizgisi ile ninja yol tahminini seç, renk, çizgi kalınlığı ve saydamlığı ayarla.
+
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== Duvar dokularını değiştirmek için 'Varlık katmanı stili'ni 'Prosedürel dolgu' olarak ayarlayın. Aynı kartta varlık hareketini, özel renkleri ve dış çizgi renklerini düzenleyin.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == Nişan için oyunda fare hassasiyetini, menüler için arayüz fare hassasiyetini ayarla; ardından minimum ve maksimum imleç mesafesiyle imleci sınırla.
@@ -14514,6 +14694,9 @@ Show others' nameplate coordinates
 Show outgoing game traffic QoS status
 == Giden oyun trafiğinin QoS durumunu göster
 
+Show outlines
+== Dış çizgileri göster
+
 Show outlines only on entity layer
 == Anahatları yalnızca varlık katmanında göster
 
@@ -14540,9 +14723,6 @@ Show pause/play indicator when changing
 
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == Bekleyen çökme raporlarını başlangıçta pencerede göster (0 = raporu diskte tut ve günlüğe yaz)
-
-Show pending crash reports on startup
-== Başlangıçta bekleyen çökme raporlarını göster
 
 Show per-character title waves locally
 == Unvan harflerini kendi ekranımda dalgalandır
@@ -15555,6 +15735,9 @@ Star
 Stardust: Constellation
 == Yıldız tozu: takımyıldız
 
+Start
+== Başlangıç
+
 Start (s)
 == Başlangıç (sn)
 
@@ -15918,6 +16101,9 @@ Switch weapon when out of ammo
 Switched to
 == Değiştirildi
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== Günün saatine göre mevsim temasının gündüz/gece sürümleri arasında geçiş yapar
+
 Switching
 == Değiştiriliyor
 
@@ -16263,6 +16449,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == Kendini belirtilen koordinatlara ışınla. Geçerli konumunu belirtmek için tilde (~) kullanılabilir, örn. bir karo sağa ışınlamak için '/tpxy ~1 ~'
 
+Teleporter entrance
+== Işınlayıcı girişi
+
+Teleporter exit
+== Işınlayıcı çıkışı
+
 Teleports player i (or you) to player i (or you to where you look at)
 == i oyuncusunu (veya seni) i oyuncusuna (veya seni baktığın yere) ışınlar
 
@@ -16397,6 +16589,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Belirtilen numaraya sahip ekstra menü etkinleştirilir.
+
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== Doku stili yüklenmiş varlık dokularını kullanır; prosedürel stiller geçerli dolgu ve dış çizgi ayarlarını gösterir.
 
 The force pause timer is now over, you can exit with /spec
 == Zorunlu duraklatma süresi doldu, /spec ile çıkabilirsiniz
@@ -16682,6 +16877,9 @@ Tile outlines
 
 Tile watermark
 == Filigranı döşe
+
+Tiles
+== Döşemeler
 
 Time
 == Süre
@@ -17535,6 +17733,9 @@ Unhookable tile outline width
 Unhookable tiles
 == Kancalanamaz karolar
 
+Unhookable wall fill color
+== Kancalanamaz duvar dolgu rengi
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == Birleşik dışa aktarma kalitesi (CRF/CQ/QP ölçeği 0-51, -1 = cl_video_crf kullan); her kodlayıcının yerel parametresine eşlenir
 
@@ -17760,6 +17961,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == Yapılandırma değişkenleri için kompakt liste görünümü kullan
 
+Use configured outline colors and widths for procedural entities
+== Prosedürel varlıklar için yapılandırılan dış çizgi renklerini ve kalınlığını kullanır
+
 Use current map as background
 == Geçerli haritayı arka plan olarak kullan
 
@@ -17840,6 +18044,12 @@ Use old chat style
 
 Use old rainbow team colors (restores old behavior)
 == Eski gökkuşağı takım renklerini kullan (eski davranışı geri getirir)
+
+Use one custom outline color for all procedural entity types
+== Tüm prosedürel varlık türleri için tek bir özel dış çizgi rengi kullanır
+
+Use one outline color
+== Tek tip dış çizgi rengi
 
 Use original style
 == Orijinal stili kullan
@@ -18231,6 +18441,12 @@ Waiting to open input device
 Waiting to open output device
 == Çıkış cihazının açılması bekleniyor
 
+Wall fill opacity
+== Duvar dolgusu opaklığı
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== Duvar dolgusunun opaklığı, harita görselinin ne kadar görüneceğini belirler. Dış çizgi kalınlığını 'Karo dış çizgileri' kartında ayarlayın.
+
 War Entries
 == Savaş Girişleri
 
@@ -18557,6 +18773,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Pencereli tam ekran
+
+Winter theme
+== Kış
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == Serbest taşıma açıkken önizlemede birden fazla isim etiketi öğesini seçip birlikte sürükleyebilirsiniz.

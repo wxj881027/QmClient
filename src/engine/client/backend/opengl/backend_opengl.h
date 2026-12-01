@@ -158,6 +158,7 @@ protected:
 	virtual void Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand) {}
 	virtual void Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand) {}
 	virtual void Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand) {}
+	virtual void Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand) {}
 	virtual void Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand) {}
 	virtual void Cmd_DeleteMesh3D(const CCommandBuffer::SCommand_DeleteMesh3D *pCommand) {}
 	virtual void Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand) {}

@@ -45,6 +45,11 @@ function formatMs(value: number, digits = 3): string {
   return `${value.toFixed(digits)}ms`;
 }
 
+function gpuProcessMemory(entry: PerfEntry, currentField: string, legacyField: string): number | '' {
+  const value = numericField(entry, currentField, numericField(entry, legacyField, -1));
+  return value >= 0 ? value : '';
+}
+
 function formatFps(value: number): string {
   return `${value.toFixed(1)} FPS`;
 }
@@ -654,7 +659,13 @@ export function generateReport(
     attribution,
     sectionTop,
     skinUx: skinUxEntries.map(e => ({ timestamp: e.timestamp, event: e.fields.event ?? '', durMs: e.fields.dur_ms ?? e.fields.duration_ms ?? '', total: e.fields.total ?? '', visibleRows: e.fields.visible_rows ?? '' })),
-    devices: deviceEntries.map(e => ({ timestamp: e.timestamp, frame: e.fields.frame ?? '', gpuUtil: e.fields.gpu_util_percent ?? '', gpuDedicated: e.fields.gpu_dedicated_vram_mb ?? '', gpuShared: e.fields.gpu_shared_vram_mb ?? '', cpuProcess: e.fields.cpu_process_percent ?? '', cpuTotal: e.fields.cpu_total_percent ?? '', mem: e.fields.memory_process_mb ?? '', disk: e.fields.disk_read_mb_s ?? '' })),
+    devices: deviceEntries.map(e => ({
+      timestamp: e.timestamp, frame: e.fields.frame ?? '', gpuUtil: e.fields.gpu_util_percent ?? '',
+      gpuProcessLocalMiB: gpuProcessMemory(e, 'gpu_process_local_memory_mib', 'gpu_dedicated_vram_mb'),
+      gpuProcessLocalBudgetMiB: gpuProcessMemory(e, 'gpu_process_local_budget_mib', 'gpu_dedicated_vram_budget_mb'),
+      gpuProcessNonlocalMiB: gpuProcessMemory(e, 'gpu_process_nonlocal_memory_mib', 'gpu_shared_vram_mb'),
+      cpuProcess: e.fields.cpu_process_percent ?? '', cpuTotal: e.fields.cpu_total_percent ?? '', mem: e.fields.memory_process_mb ?? '', disk: e.fields.disk_read_mb_s ?? '',
+    })),
   }).replace(/</g, '\\u003c');
 
   const kpiClass = (v: number, okThresh: number, warnThresh: number) =>
@@ -1243,11 +1254,11 @@ ${pages.length > 1 ? `<section class="section">
     <span class="section-num">§${pages.length > 1 ? '11' : '10'}</span>
     <h2>设备资源</h2>
   </div>
-  <p class="body-text">汇总 GPU、VRAM、CPU、内存、磁盘读速率样本，用于判断加载慢时是否真的把设备资源吃满。</p>
+  <p class="body-text">Windows 的 GPU 内存列是 DXGI 报告的客户端进程用量和进程预算，单位为 MiB。整卡用量与剩余容量未采集。空值表示没有可用样本。</p>
   ${deviceEntries.length === 0 ? '<p class="body-text" style="color:rgba(var(--ink-rgb),0.4);font-style:italic">本次日志未包含 perf/device 事件。</p>' : `<table class="data-table">
-    <thead><tr><th>Timestamp</th><th>Frame</th><th>GPU%</th><th>VRAM(Ded.)</th><th>VRAM(Shared)</th><th>CPU Proc.</th><th>CPU Total</th><th>Disk MB/s</th></tr></thead>
+    <thead><tr><th>Timestamp</th><th>Frame</th><th>GPU%</th><th>进程 GPU 本地用量</th><th>进程 GPU 本地预算</th><th>进程 GPU 非本地用量</th><th>CPU Proc.</th><th>CPU Total</th><th>Disk MB/s</th></tr></thead>
     <tbody>
-      ${deviceEntries.slice(0, 20).map(e => `<tr><td class="mono">${escapeHtml(e.timestamp.slice(11, 19))}</td><td class="mono">${escapeHtml(String(e.fields.frame ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.gpu_util_percent ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.gpu_dedicated_vram_mb ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.gpu_shared_vram_mb ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.cpu_process_percent ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.cpu_total_percent ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.disk_read_mb_s ?? ''))}</td></tr>`).join('')}
+      ${deviceEntries.slice(0, 20).map(e => `<tr><td class="mono">${escapeHtml(e.timestamp.slice(11, 19))}</td><td class="mono">${escapeHtml(String(e.fields.frame ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.gpu_util_percent ?? ''))}</td><td class="mono">${gpuProcessMemory(e, 'gpu_process_local_memory_mib', 'gpu_dedicated_vram_mb')}</td><td class="mono">${gpuProcessMemory(e, 'gpu_process_local_budget_mib', 'gpu_dedicated_vram_budget_mb')}</td><td class="mono">${gpuProcessMemory(e, 'gpu_process_nonlocal_memory_mib', 'gpu_shared_vram_mb')}</td><td class="mono">${escapeHtml(String(e.fields.cpu_process_percent ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.cpu_total_percent ?? ''))}</td><td class="mono">${escapeHtml(String(e.fields.disk_read_mb_s ?? ''))}</td></tr>`).join('')}
     </tbody>
   </table>`}
 </section>

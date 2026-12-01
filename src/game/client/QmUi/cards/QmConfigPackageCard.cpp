@@ -13,6 +13,7 @@
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/UiButtons.h>
+#include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/config_package.h>
 #include <game/client/components/tooltips.h>
@@ -307,7 +308,15 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 					const void *pId = &State.m_aCustomIds[Index];
 					const auto ListItem = State.m_CustomList.DoNextItem(pId);
 					if(ListItem.m_Visible)
-						PathLabel(pId, ListItem.m_ContentRect, ((Item.m_Selected ? "[x] " : "[ ] ") + Item.m_Path).c_str(), Item.m_Path.c_str());
+					{
+						// 圆形多选指示器 + 文件路径；点击整行仍然切换选择。
+						CUIRect Row = ListItem.m_ContentRect;
+						CUIRect CheckRect, TextRect;
+						Row.VSplitLeft(std::min(Row.h, Row.w), &CheckRect, &TextRect);
+						TextRect.VSplitLeft(std::min(ui_token::spacing::XS, TextRect.w), nullptr, &TextRect);
+						ui_widget::DrawCircleCheck(ui_widget::ControlContext(pUi), pId, Item.m_Selected, CheckRect, true, true, &ListItem.m_ContentRect);
+						PathLabel(pId, TextRect, Item.m_Path.c_str(), Item.m_Path.c_str());
+					}
 				}
 				const int Selected = State.m_CustomList.DoEnd();
 				if(Interactive && Selected >= 0 && Selected < static_cast<int>(State.m_vCustomFiles.size()))

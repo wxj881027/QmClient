@@ -25,8 +25,12 @@ class CQmThemeListLoadJob : public IJob
 
 	static int ScanCallback(const char *pName, int IsDir, int DirType, void *pUser)
 	{
-		(void)DirType;
-		AppendThemeFileEntry(*static_cast<std::vector<SThemeFileEntry> *>(pUser), pName, IsDir != 0);
+		auto *pEntries = static_cast<std::vector<SThemeFileEntry> *>(pUser);
+		// 随包 themes/ 里的 png 只是内置项缩略图（none/auto/rand 等），不能当作可选背景；
+		// 用户目录（TYPE_SAVE）仍按扩展名收录，玩家自己放进去的图片照常可选。
+		if(!IsDir && DirType != IStorage::TYPE_SAVE && IsBackgroundImageExtension(pName))
+			return 0;
+		AppendThemeFileEntry(*pEntries, pName, IsDir != 0, DirType != IStorage::TYPE_SAVE);
 		return 0;
 	}
 

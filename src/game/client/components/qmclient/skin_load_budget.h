@@ -43,8 +43,13 @@ private:
 class CQmSkinUploadFrameBudget
 {
 public:
-	// 多次逻辑更新共享真实上传时间；允许在同一帧内继续上传多个精灵。
-	bool CanUpload() const { return m_UploadTime < m_Limit; }
+	static constexpr int ONLINE_MAX_ATTEMPTS = 8;
+	static constexpr size_t ONLINE_MAX_PREPARED_BYTES = 512 * 1024;
+
+	bool CanUpload() const
+	{
+		return m_UploadTime < m_Limit && m_Attempts < m_MaxAttempts && m_PreparedBytes < m_MaxPreparedBytes;
+	}
 	void RecordUpload(std::chrono::nanoseconds Duration, bool Submitted = true, size_t PreparedBytes = 0)
 	{
 		m_UploadTime += Duration;
@@ -57,10 +62,12 @@ public:
 	size_t PreparedBytes() const { return m_PreparedBytes; }
 	std::chrono::nanoseconds UploadTime() const { return m_UploadTime; }
 	std::chrono::nanoseconds Limit() const { return m_Limit; }
-	void Reset(std::chrono::nanoseconds Limit = std::chrono::milliseconds(1))
+	void Reset(std::chrono::nanoseconds Limit = std::chrono::milliseconds(1), bool Online = false)
 	{
 		m_UploadTime = {};
 		m_Limit = Limit;
+		m_MaxAttempts = Online ? ONLINE_MAX_ATTEMPTS : std::numeric_limits<int>::max();
+		m_MaxPreparedBytes = Online ? ONLINE_MAX_PREPARED_BYTES : std::numeric_limits<size_t>::max();
 		m_Attempts = 0;
 		m_Submitted = 0;
 		m_PreparedBytes = 0;
@@ -69,6 +76,8 @@ public:
 private:
 	std::chrono::nanoseconds m_UploadTime{};
 	std::chrono::nanoseconds m_Limit = std::chrono::milliseconds(1);
+	int m_MaxAttempts = std::numeric_limits<int>::max();
+	size_t m_MaxPreparedBytes = std::numeric_limits<size_t>::max();
 	int m_Attempts = 0;
 	int m_Submitted = 0;
 	size_t m_PreparedBytes = 0;

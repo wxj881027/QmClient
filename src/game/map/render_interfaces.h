@@ -3,6 +3,8 @@
 
 #include <engine/graphics.h>
 
+#include <game/map/qm_entity_overlay_build_plan.h>
+
 enum EMapImageEntityLayerType
 {
 	MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH = 0,

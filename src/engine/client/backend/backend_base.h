@@ -42,6 +42,7 @@ enum EGfxErrorType
 	GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE,
 	GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER,
 	GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING,
+	GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT,
 	GFX_ERROR_TYPE_RENDER_RECORDING,
 	GFX_ERROR_TYPE_RENDER_CMD_FAILED,
 	GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED,
@@ -166,6 +167,10 @@ public:
 		std::atomic<uint64_t> *m_pBufferMemoryUsage;
 		std::atomic<uint64_t> *m_pStreamMemoryUsage;
 		std::atomic<uint64_t> *m_pStagingMemoryUsage;
+		std::atomic<uint64_t> *m_pDeviceMemoryBudgetBytes;
+		std::atomic<uint64_t> *m_pDeviceMemoryUsageBytes;
+		std::atomic<uint64_t> *m_pDeviceMemoryBudgetSequence;
+		std::atomic<bool> *m_pDeviceMemoryBudgetAvailable;
 
 		TTwGraphicsGpuList *m_pGpuList;
 

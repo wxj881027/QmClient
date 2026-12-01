@@ -449,7 +449,7 @@ static ColorRGBA NameplateTextColor(const CGameClient &This, int ClientId)
 
 static constexpr float DEFAULT_PADDING = 5.0f;
 // 每帧预算以文本部件计费、整块名牌提交，摊平字形栅格化与上传开销。
-static constexpr int NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME = 16;
+static constexpr int NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME = 1;
 static int s_NameplateTextRebuildBudget = NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME;
 
 // 一个相机档位的有限采样余量，实际停点作为密度锚点，支持中途反向缩放。

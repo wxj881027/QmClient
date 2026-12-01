@@ -801,9 +801,6 @@ Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 == Ajuste les options des plaques de nom et compare avec l'aperçu.
 
-Adjust opacity of entity layers
-== Ajuster l'opacité des couches d'entités
-
 Adjust player nameplate details and visibility
 == Adjust player nameplate details and visibility
 
@@ -818,6 +815,9 @@ Adjust TClient heads-up display elements
 
 Adjust the display options; open a vote to check the layout before joining a busy server.
 == Ajustez les options d'affichage ; ouvrez un vote pour vérifier la disposition avant de rejoindre un serveur animé.
+
+Adjust the opacity of entity overlays
+== Ajuste l’opacité des superpositions d’entités.
 
 Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
 == Ajustez ici la taille de police et l’animation de rebond des infobulles. Le fond suit la couleur de la couche des fenêtres contextuelles.
@@ -1133,6 +1133,9 @@ Applied to %d same-family part(s).
 
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 == Applique une couleur arc-en-ciel animée aux éléments choisis, comme les noms ou le grappin.
+
+Applies the current season's theme in its daytime version
+== Applique le thème de la saison actuelle dans sa version diurne
 
 Apply
 == Appliquer
@@ -1536,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == Automatise ce qui suit le réveil de votre Tee gelé au marteau : fin du mode spectateur, changement de Tee, fermeture du chat et une indication.
 
-Automatic (Qm service)
-== Automatique (service Qm)
+Automatic (Shengyan service)
+== Automatique (service Shengyan)
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == Réponses automatiques dans le chat quand quelqu'un écrit un mot-clé défini, envoyées éventuellement par votre dummy.
@@ -1604,6 +1607,9 @@ Automatically take game over screenshot
 
 Automatically take statboard screenshot
 == Prendre automatiquement une capture d'écran du tableau des stats
+
+Autumn theme
+== Automne
 
 Available practice commands: 
 == Commandes d'entraînement disponibles : 
@@ -2085,6 +2091,9 @@ Built-in
 Built-in Shengyan LLM via QmClient service, no API key required.
 == LLM Shengyan intégré via le service QmClient, aucune clé API requise.
 
+Bundled theme
+== Thème intégré
+
 Button browser
 == Navigateur de boutons
 
@@ -2315,6 +2324,9 @@ Change map
 
 Change ready state (0.7 only)
 == Changer l'état de prêt (0.7 uniquement)
+
+Change the entity style, colors or outline settings, then compare the wall and tile samples in this card.
+== Modifiez le style, les couleurs ou les contours, puis comparez les exemples de murs et de cases.
 
 Change the skip duration
 == Modifier la durée de saut
@@ -2945,6 +2957,12 @@ Common filters
 
 Common key bindings
 == Raccourcis clavier courants
+
+Common outline color
+== Couleur commune du contour
+
+Common procedural entity outline color
+== Couleur commune du contour des entités procédurales
 
 Communities
 == Communautés
@@ -3698,6 +3716,9 @@ Custom font for Latin text (family, or family + style)
 
 Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different.
 == Les polices personnalisées ne couvrent que les caractères qu'elles contiennent ; choisissez une police prenant en charge le CJK si le texte chinois s'affiche mal.
+
+Custom outline colors
+== Couleurs de contour personnalisées
 
 Custom pressed hook line colors
 == Couleurs personnalisées de la ligne lors de l'appui
@@ -4596,6 +4617,9 @@ Draw the favorite star icon with the filled icon font style
 Draw the friend heart icon with the filled icon font style
 == Dessiner l’icône de cœur des amis avec le style rempli de la police d’icônes
 
+Draw the outside border of procedural entity surfaces
+== Dessine le contour extérieur des surfaces procédurales
+
 Draw tile layers when using custom background (solid)
 == Dessiner les couches de tuiles lors de l'utilisation d'un arrière-plan personnalisé (solide)
 
@@ -5130,6 +5154,9 @@ Enable controller
 Enable custom prediction margin when frozen
 == Activer la marge de prédiction personnalisée lorsqu'il est gelé
 
+Enable custom procedural entity colors
+== Activer les couleurs personnalisées des entités procédurales
+
 Enable Deleting
 == Activer la suppression
 
@@ -5553,6 +5580,9 @@ Endpoint (optional)
 English font:
 == Police anglaise :
 
+Enhanced
+== Renforcé
+
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 == Entrez en mode /practice ou redémarrez, sinon toute l'équipe sera tuée dans 60 secondes
 
@@ -5616,14 +5646,38 @@ Entity assets
 Entity Background Image
 == Image de fond des entités
 
+Entity edge glow
+== Lueur du contour de l’entité
+
 Entity layer
 == Couche d'entités
 
-Entity layer adjustments
-== Réglages de la couche d’entités
+Entity layer motion: 0=off, 1=standard, 2=enhanced
+== Animation de la couche d’entités : 0=désactivée, 1=standard, 2=renforcée
+
+Entity layer opacity
+== Opacité de la couche d’entités
+
+Entity layer preview
+== Aperçu du calque d’entités
+
+Entity layer preview background color
+== Couleur d’arrière-plan de l’aperçu du calque d’entités
+
+Entity layer render style: 0=follow entity skin, 1=solid, 2=Enamel
+== Style du calque d’entités : 0=suivre le skin, 1=uni, 2=émail
+
+Entity layer rendering
+== Rendu de la couche d’entités
+
+Entity motion
+== Animation des entités
 
 Entity Preview
 == Aperçu des entités
+
+Entity render style
+== Style de rendu des entités
 
 Entity wall outline opacity
 == Opacité du contour des murs d'entité
@@ -5834,6 +5888,9 @@ Exported to %s
 
 Exporting chat images: %d
 == Exportation des images du chat : %d
+
+Extend procedural entity surfaces beyond map edges
+== Prolonger les surfaces procédurales des entités au-delà des limites de la carte
 
 External console password. Must be set to enable economy.
 == Mot de passe de la console externe. Doit être défini pour activer l'économie.
@@ -6147,6 +6204,9 @@ Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 == Affine la prédiction anti-ping améliorée qui lisse le mouvement des autres joueurs.
 
+Finish
+== Arrivée
+
 Finish data source
 == Source des données de finish
 
@@ -6167,6 +6227,9 @@ Finished
 
 Finished maps
 == Cartes terminées
+
+Finite border
+== Bord fini
 
 Fire
 == Tirer
@@ -6224,6 +6287,9 @@ Follow a player across servers for this session
 
 Follow display
 == Suivre l'écran
+
+Follow entity skin
+== Suivre le skin d’entité
 
 Follow graphics setting
 == Suivre les réglages graphiques
@@ -6945,6 +7011,9 @@ Hear players who transmit by voice activation. With this off, only speakers on y
 Heart
 == Cœur
 
+Heavens theme
+== Cieux
+
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 == Un fort éclat coûte du fill rate ; désactive-le si le temps par image augmente dans les grosses bagarres.
 
@@ -7262,6 +7331,9 @@ Hookable tile outline width
 
 Hookable tiles
 == Tuiles accrochables
+
+Hookable wall fill color
+== Couleur de remplissage des murs accrochables
 
 Hooking L/R: %.0f%%/%.0f%%
 == Accrochage G/D : %.0f%%/%.0f%%
@@ -7617,6 +7689,9 @@ Indicator size
 Indicator transparency
 == Transparence de l'indicateur
 
+Infinite extension
+== Extension infinie
+
 Infinite hook for super players on/off.
 == Crochet infini pour les super joueurs activé/désactivé.
 
@@ -7970,6 +8045,9 @@ Jump hint text (use \n for newline)
 
 Jump hint vertical position (% of screen height)
 == Position verticale de l'indice de saut (pourcentage de la hauteur d'écran)
+
+Jungle theme
+== Jungle
 
 k = Resend loss
 == k = Perte de retransmission
@@ -8834,6 +8912,9 @@ Map download failed, click to retry
 
 Map download send window
 == Fenêtre d'envoi de téléchargement de carte
+
+Map edge handling
+== Gestion des limites de la carte
 
 Map exceeds the client limit of 64 MiB.
 == La carte dépasse la limite du client de 64 MiB.
@@ -9771,6 +9852,9 @@ Newest first
 News
 == Actualités
 
+Newyear theme
+== Nouvel An
+
 Next
 == Suivant
 
@@ -9950,6 +10034,9 @@ No matching Rank 1 replay
 
 no matching settings found, type /settings to view them
 == Aucun paramètre correspondant trouvé, tapez /settings pour les voir
+
+No menu background image
+== Ne pas afficher d'image de fond du menu
 
 No noise reduction
 == Pas de réduction de bruit
@@ -10362,6 +10449,9 @@ Open package folder
 Open pie menu
 == Ouvrir le menu circulaire
 
+Open QmClient configuration file locations
+== Open QmClient configuration file locations
+
 Open rename dialog
 == Ouvrir la boîte de dialogue de renommage
 
@@ -10373,9 +10463,6 @@ Open spectator mode selector
 
 Open standalone 3D bind editor workspace
 == Ouvrir l'espace indépendant de l'éditeur de binds 3D
-
-Open TClient configuration file locations
-== Open TClient configuration file locations
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Ouvrez la carte et activez uniquement les éléments voulus ; chaque option indique ce qu’elle dessine.
@@ -10877,6 +10964,9 @@ Pick the parts to colorize, then choose a gradient mode and colors.
 
 Pick the source that matches your music app and keep it playing; the lyrics follow automatically.
 == Choisissez la source correspondant à votre application de musique et laissez-la jouer ; les paroles suivent automatiquement.
+
+Picks a random theme
+== Choisit un thème aléatoire
 
 Pickups
 == Objets ramassés
@@ -11553,6 +11643,9 @@ Preview player and dummy nameplates
 Preview player nameplate
 == Aperçu de la plaque de nom du joueur
 
+Preview procedural walls and entity tiles with the current appearance settings
+== Prévisualise les murs procéduraux et les cases d’entité avec les paramètres d’apparence actuels
+
 Preview selected file
 == Prévisualiser le fichier sélectionné
 
@@ -11588,6 +11681,9 @@ Previews player and dummy nameplates with the current settings.
 
 Previews the composed status bar output with your current settings.
 == Prévisualise le rendu final de la barre d'état avec vos réglages actuels.
+
+Previews the current entity appearance on walls and gameplay tiles.
+== Aperçu de l’apparence actuelle des entités sur les murs et les cases.
 
 Previous
 == Précédent
@@ -11630,6 +11726,78 @@ Probability of sending freeze chat message (0-100%)
 
 Problem
 == Problème
+
+Procedural death border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de mort : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural death tile color
+== Couleur procédurale de case mortelle
+
+Procedural deep freeze border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de gel profond : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural deep freeze tile color
+== Couleur procédurale de case de gel profond
+
+Procedural deep unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de dégel profond : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural deep unfreeze tile color
+== Couleur procédurale de case de dégel profond
+
+Procedural fill
+== Remplissage procédural
+
+Procedural finish border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones d'arrivée : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural finish tile color
+== Couleur procédurale de case d’arrivée
+
+Procedural freeze border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de gel : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural freeze fill color
+== Couleur de remplissage procédurale des zones gelées
+
+Procedural hookable wall border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour murs accrochables : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural hookable wall fill color
+== Couleur du remplissage procédural des murs accrochables
+
+Procedural start border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de départ : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural start tile color
+== Couleur procédurale de case de départ
+
+Procedural teleporter entrance border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour entrées de téléporteur : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural teleporter exit border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour sorties de téléporteur : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural teleporter exit fill color
+== Couleur de remplissage procédurale de sortie du téléporteur
+
+Procedural teleporter fill color
+== Couleur de remplissage procédurale du téléporteur
+
+Procedural unfreeze border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour zones de dégel : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural unfreeze tile color
+== Couleur procédurale de case de dégel
+
+Procedural unhookable wall border effect: 0=off, 1=glow, 2=pulse
+== Effet de bordure procédural pour murs non accrochables : 0=désactivé, 1=lueur, 2=pulsation
+
+Procedural unhookable wall fill color
+== Couleur du remplissage procédural des murs non accrochables
+
+Procedural wall fill opacity (0-100)
+== Opacité du remplissage procédural des murs (0-100)
 
 Process UDP receive (estimated)
 == Réception UDP du processus (estimation)
@@ -12561,6 +12729,9 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace all friends
 == Remplacer tous les amis
 
+Replace entity and wall textures with procedural fills and effects
+== Remplace les textures des entités et des murs par des remplissages et effets procéduraux.
+
 Replace mode
 == Mode de remplacement
 
@@ -12936,11 +13107,17 @@ Round
 Round %d/%d
 == Tour %d/%d
 
+Round the outer corners of procedural entity and wall fills
+== Arrondit les coins extérieurs des remplissages procéduraux des entités et des murs.
+
 Round-trip time
 == Temps aller-retour
 
 Rounded caps
 == Caps arrondies
+
+Rounded outer corners
+== Coins extérieurs arrondis
 
 Route Echo messages to notifications
 == Acheminer les messages Echo vers les notifications
@@ -13661,6 +13838,9 @@ Server-side ghost opacity during fast practice (%)
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Règle le mode d'affichage sur touche ou toujours, choisis la ligne guide du pistolet et la prédiction du ninja, puis règle couleur, épaisseur et opacité.
+
+Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
+== Pour remplacer les textures des murs, choisissez « Remplissage procédural » dans « Style du calque d’entités ». Réglez le mouvement, les couleurs et les contours personnalisés dans la même carte.
 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 == Règle la sensibilité souris (jeu) pour viser et la sens. souris UI pour les menus, puis limite le curseur avec la distance minimale et maximale du curseur.
@@ -14514,6 +14694,9 @@ Show others' nameplate coordinates
 Show outgoing game traffic QoS status
 == Afficher l’état QoS du trafic de jeu sortant
 
+Show outlines
+== Afficher les contours
+
 Show outlines only on entity layer
 == Afficher les contours uniquement sur la couche d'entités
 
@@ -14540,9 +14723,6 @@ Show pause/play indicator when changing
 
 Show pending crash reports in a window at startup (0 = keep them on disk and log a line instead)
 == Afficher dans une fenêtre les rapports de plantage en attente au démarrage (0 = conserver le rapport et écrire une ligne dans le journal)
-
-Show pending crash reports on startup
-== Afficher les rapports de plantage en attente au démarrage
 
 Show per-character title waves locally
 == Faire onduler les lettres des titres sur mon écran
@@ -15555,6 +15735,9 @@ Star
 Stardust: Constellation
 == Poussière d’étoiles : constellation
 
+Start
+== Départ
+
 Start (s)
 == Début (s)
 
@@ -15918,6 +16101,9 @@ Switch weapon when out of ammo
 Switched to
 == Commuté vers
 
+Switches between the daytime and nighttime versions of the seasonal theme
+== Bascule entre les versions diurne et nocturne du thème saisonnier selon l'heure
+
 Switching
 == Commutation en cours
 
@@ -16263,6 +16449,12 @@ Teleport yourself to the last location you teleported to
 Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right
 == Téléportez-vous aux coordonnées spécifiées. Un tilde (~) peut être utilisé pour désigner votre position actuelle, par exemple '/tpxy ~1 ~' pour se téléporter d'une tuile vers la droite
 
+Teleporter entrance
+== Entrée du téléporteur
+
+Teleporter exit
+== Sortie du téléporteur
+
 Teleports player i (or you) to player i (or you to where you look at)
 == Téléporte le joueur i (ou vous) vers le joueur i (ou vous vers l'endroit où vous regardez)
 
@@ -16397,6 +16589,9 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Le menu supplémentaire avec le numéro donné est activé.
+
+The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
+== Le style avec textures utilise celles déjà chargées ; les styles procéduraux affichent les remplissages et contours actuels.
 
 The force pause timer is now over, you can exit with /spec
 == Le minuteur de pause forcée est terminé, vous pouvez quitter avec /spec
@@ -16682,6 +16877,9 @@ Tile outlines
 
 Tile watermark
 == Répéter le filigrane
+
+Tiles
+== Tuiles
 
 Time
 == Temps
@@ -17535,6 +17733,9 @@ Unhookable tile outline width
 Unhookable tiles
 == Tuiles non accrochables
 
+Unhookable wall fill color
+== Couleur de remplissage des murs non accrochables
+
 Unified export quality (CRF/CQ/QP scale 0-51, -1 = use cl_video_crf); mapped to each encoder's native parameter
 == qualité d'export unifiée (échelle CRF/CQ/QP 0-51, -1 = utiliser cl_video_crf) ; mappée sur le paramètre natif de chaque encodeur
 
@@ -17760,6 +17961,9 @@ Use colored skins for frozen tees
 Use compact list view for config variables
 == Utiliser une vue en liste compacte pour les variables de configuration
 
+Use configured outline colors and widths for procedural entities
+== Utilise les couleurs et l’épaisseur de contour configurées pour les entités procédurales
+
 Use current map as background
 == Utiliser la carte actuelle comme fond
 
@@ -17840,6 +18044,12 @@ Use old chat style
 
 Use old rainbow team colors (restores old behavior)
 == Utiliser les anciennes couleurs d'équipe arc-en-ciel (restaure l'ancien comportement)
+
+Use one custom outline color for all procedural entity types
+== Utiliser une seule couleur de contour personnalisée pour tous les types d’entités procédurales
+
+Use one outline color
+== Uniformiser la couleur du contour
 
 Use original style
 == Utiliser le style original
@@ -18231,6 +18441,12 @@ Waiting to open input device
 Waiting to open output device
 == En attente d'ouverture du périphérique de sortie
 
+Wall fill opacity
+== Opacité du remplissage des murs
+
+Wall fill opacity controls how much map art shows through. Outline widths use the values in the Tile outlines card.
+== L’opacité du remplissage des murs règle la visibilité du décor de la carte. La largeur du contour se règle dans la carte « Contours des cases ».
+
 War Entries
 == Entrées de guerre
 
@@ -18557,6 +18773,9 @@ Windowed borderless
 
 Windowed fullscreen
 == Fenêtré plein écran
+
+Winter theme
+== Hiver
 
 With free movement enabled, select multiple nameplate elements in the preview and drag them together.
 == Lorsque le déplacement libre est activé, sélectionnez plusieurs éléments de la plaque de nom dans l’aperçu pour les faire glisser ensemble.

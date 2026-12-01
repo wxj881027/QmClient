@@ -1,4 +1,5 @@
 #include <base/str.h>
+
 #include <game/client/QmUi/QmFinishSummaryPresentation.h>
 
 #include <gtest/gtest.h>
@@ -254,7 +255,8 @@ TEST(QmFinishSummaryPresentation, LateRatingRevealsStarsInOrderAndReducedMotionS
 	Presentation.Update(1, 0.0, true, 2, Values);
 	Presentation.Update(1, 4.0, true, 2, Values, 3);
 	EXPECT_FLOAT_EQ(Presentation.StarAppearance(0), 0.0f);
-	Presentation.Update(1, 4.12, true, 2, Values, 3);
+	// 4.09 时只有前两颗星开始，第三颗仍在 0.05s 的错峰等待内。
+	Presentation.Update(1, 4.09, true, 2, Values, 3);
 	EXPECT_GT(Presentation.StarAppearance(0), Presentation.StarAppearance(1));
 	EXPECT_FLOAT_EQ(Presentation.StarAppearance(2), 0.0f);
 	Presentation.Update(1, 4.13, true, 0, Values, 3);

@@ -247,8 +247,9 @@ TEST(QmFinishSummaryIslandMorph, ClearsToBlackThenExpandsWidthThenHeightDownward
 	EXPECT_LT(MidHeight.m_Rect.h, Target.h);
 	EXPECT_FALSE(MidHeight.m_HeightReached);
 
-	// 0.96s 后到达结算卡最终高度
-	const auto Done = Morph.Update(1, 11.0, true, Host, 5.6f, Target, 2);
+	// 0.96s 后到达结算卡最终高度；单帧时长按 0.25s 截断，补一帧推进到终点。
+	Morph.Update(1, 11.2, true, Host, 5.6f, Target, 2);
+	const auto Done = Morph.Update(1, 11.3, true, Host, 5.6f, Target, 2);
 	EXPECT_TRUE(Done.m_HeightReached);
 	EXPECT_FLOAT_EQ(Done.m_Rect.x, Target.x);
 	EXPECT_FLOAT_EQ(Done.m_Rect.y, Target.y);
@@ -272,7 +273,9 @@ TEST(QmFinishSummaryIslandMorph, ClosingReversesAndReducedMotionSnapsImmediately
 	EXPECT_TRUE(CloseMid.m_Active);
 	EXPECT_FLOAT_EQ(CloseMid.m_CardContentAlpha, 0.0f);
 	EXPECT_LT(CloseMid.m_Rect.h, Target.h);
-	const auto CloseEnd = Morph.Update(1, 1.65, false, Host, 5.6f, Target, 2);
+	// 单帧时长按 0.25s 截断，补一帧让收回动画跨过 CLOSE_DURATION。
+	Morph.Update(1, 1.75, false, Host, 5.6f, Target, 2);
+	const auto CloseEnd = Morph.Update(1, 1.85, false, Host, 5.6f, Target, 2);
 	EXPECT_FALSE(CloseEnd.m_Active);
 	EXPECT_FLOAT_EQ(CloseEnd.m_IslandContentAlpha, 1.0f);
 

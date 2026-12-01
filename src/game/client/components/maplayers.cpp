@@ -10,8 +10,23 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
+#include <algorithm>
 #include <cinttypes>
 #include <utility>
+
+namespace
+{
+	float QmEntityRenderTimeSeconds(IClient *pClient)
+	{
+		const int TickSpeed = pClient->GameTickSpeed();
+		if(TickSpeed <= 0)
+			return 0.0f;
+		const int Tick = pClient->GameTick(g_Config.m_ClDummy);
+		// 菜单背景图等无对局状态下 tick 可能为负，动画时间统一从 0 起算。
+		return std::max(0.0f, (Tick + pClient->IntraGameTick(g_Config.m_ClDummy)) / (float)TickSpeed);
+	}
+
+}
 
 CMapLayers::CMapLayers(ERenderType Type, bool OnlineOnly)
 {
@@ -99,6 +114,8 @@ void CMapLayers::OnRender()
 
 	// dynamic parameters for ingame rendering
 	m_Params.m_EntityOverlayVal = m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities;
+	m_Params.m_EntityTime = QmEntityRenderTimeSeconds(Client());
+	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : GetCurCamera()->m_Center;
 	m_Params.m_Center = GetCurCamera()->m_Center;
 	m_Params.m_Zoom = GetCurCamera()->m_Zoom;
 	m_Params.m_RenderText = g_Config.m_ClTextEntities;
@@ -195,6 +212,8 @@ void CMapLayers::RenderWithCamera(const vec2 &Center, float Zoom, std::optional<
 	m_Params.m_EntityOverlayVal = m_EntityOverlayValOverride >= 0 ?
 					      m_EntityOverlayValOverride :
 					      (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
+	m_Params.m_EntityTime = QmEntityRenderTimeSeconds(Client());
+	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;
 	m_Params.m_Center = Center;
 	m_Params.m_Zoom = Zoom;
 	m_Params.m_RenderText = g_Config.m_ClTextEntities;

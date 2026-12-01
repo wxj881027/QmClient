@@ -227,6 +227,9 @@ namespace
 		std::vector<PDH_HCOUNTER> m_vCounters;
 		bool m_AdapterAttemptedInit = false;
 		IDXGIAdapter3 *m_pAdapter = nullptr;
+		PDH_HQUERY m_AdapterMemoryQuery = nullptr;
+		PDH_HCOUNTER m_AdapterDedicatedUsage = nullptr;
+		uint64_t m_AdapterDedicatedBytes = 0;
 		uint64_t m_LastReadBytes = 0;
 		uint64_t m_LastReadTickNs = 0;
 
@@ -272,6 +275,17 @@ namespace
 				if(SUCCEEDED(pFactory->EnumAdapters1(0, &pAdapter1)))
 				{
 					pAdapter1->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void **>(&m_pAdapter));
+					DXGI_ADAPTER_DESC1 Desc = {};
+					if(SUCCEEDED(pAdapter1->GetDesc1(&Desc)) && (Desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0 && Desc.DedicatedVideoMemory > 0)
+					{
+						m_AdapterDedicatedBytes = Desc.DedicatedVideoMemory;
+						wchar_t aPath[128];
+						std::swprintf(aPath, std::size(aPath), L"\\GPU Adapter Memory(luid_0x%08lx_0x%08lx_phys_0)\\Dedicated Usage",
+							static_cast<unsigned long>(Desc.AdapterLuid.HighPart), static_cast<unsigned long>(Desc.AdapterLuid.LowPart));
+						if(PdhOpenQueryW(nullptr, 0, &m_AdapterMemoryQuery) == ERROR_SUCCESS &&
+							PdhAddEnglishCounterW(m_AdapterMemoryQuery, aPath, 0, &m_AdapterDedicatedUsage) != ERROR_SUCCESS)
+							m_AdapterDedicatedUsage = nullptr;
+					}
 					pAdapter1->Release();
 				}
 				pFactory->Release();
@@ -290,6 +304,8 @@ namespace
 			if(m_Query != nullptr)
 				PdhCloseQuery(m_Query);
 			m_Query = nullptr;
+			if(m_AdapterMemoryQuery != nullptr)
+				PdhCloseQuery(m_AdapterMemoryQuery);
 			if(m_pAdapter != nullptr)
 				m_pAdapter->Release();
 			m_pAdapter = nullptr;
@@ -325,6 +341,20 @@ namespace
 		void SampleGpuMemory(SQmDevicePerfSample &Sample)
 		{
 			EnsureAdapterInitialized();
+			constexpr float BytesPerMiB = 1024.0f * 1024.0f;
+			if(m_AdapterDedicatedBytes > 0)
+				Sample.m_GpuAdapterDedicatedTotalMiB = m_AdapterDedicatedBytes / BytesPerMiB;
+			if(m_AdapterDedicatedUsage != nullptr && PdhCollectQueryData(m_AdapterMemoryQuery) == ERROR_SUCCESS)
+			{
+				PDH_FMT_COUNTERVALUE Value = {};
+				if(PdhGetFormattedCounterValue(m_AdapterDedicatedUsage, PDH_FMT_LARGE, nullptr, &Value) == ERROR_SUCCESS &&
+					(Value.CStatus == PDH_CSTATUS_VALID_DATA || Value.CStatus == PDH_CSTATUS_NEW_DATA) && Value.largeValue >= 0)
+				{
+					const auto Used = static_cast<uint64_t>(Value.largeValue);
+					Sample.m_GpuAdapterDedicatedUsedMiB = Used / BytesPerMiB;
+					Sample.m_GpuAdapterDedicatedHeadroomMiB = (m_AdapterDedicatedBytes - std::min(m_AdapterDedicatedBytes, Used)) / BytesPerMiB;
+				}
+			}
 			if(m_pAdapter == nullptr)
 				return;
 
@@ -361,6 +391,7 @@ namespace
 				Sample.m_GpuDedicatedVramMb >= 0.0f ||
 				Sample.m_GpuDedicatedVramBudgetMb >= 0.0f ||
 				Sample.m_GpuSharedVramMb >= 0.0f ||
+				Sample.m_GpuAdapterDedicatedTotalMiB >= 0.0f ||
 				Sample.m_DiskReadMbPerSec >= 0.0f;
 			return Sample;
 		}

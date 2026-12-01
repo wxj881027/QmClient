@@ -8,6 +8,44 @@
 #include <string>
 #include <vector>
 
+TEST(QmPerfDiagnostics, SnapshotGapReportsOnceThenRecoversAfterValidProgress)
+{
+	CQmPerfSnapshotGap Gap;
+	constexpr int64_t Ms = 1'000'000;
+	for(int PollMs = 10; PollMs <= 150; PollMs += 10)
+		EXPECT_FALSE(Gap.Observe(PollMs * Ms, false, true).m_Stalled);
+	EXPECT_FALSE(Gap.HasProgress());
+
+	Gap.Observe(160 * Ms, true, true);
+	for(int PollMs = 170; PollMs < 280; PollMs += 10)
+		EXPECT_FALSE(Gap.Observe(PollMs * Ms, false, true).m_Stalled);
+	const auto Stall = Gap.Observe(280 * Ms, false, true);
+	EXPECT_TRUE(Stall.m_Stalled);
+	EXPECT_EQ(Stall.m_SnapshotGapNs, 120 * Ms);
+	EXPECT_FALSE(Gap.Observe(290 * Ms, false, true).m_Stalled);
+	EXPECT_TRUE(Gap.Stalled());
+	EXPECT_TRUE(Gap.Observe(300 * Ms, true, true).m_Recovered);
+	EXPECT_FALSE(Gap.Stalled());
+	EXPECT_FALSE(Gap.Observe(310 * Ms, true, true).m_Recovered);
+}
+
+TEST(QmPerfDiagnostics, PollPausesAndUndrainedQueuesSuppressDeliveryAttribution)
+{
+	CQmPerfSnapshotGap Gap;
+	constexpr int64_t Ms = 1'000'000;
+	Gap.Observe(10 * Ms, true, true);
+	const auto Paused = Gap.Observe(150 * Ms, false, true);
+	EXPECT_EQ(Paused.m_PollGapNs, 140 * Ms);
+	EXPECT_FALSE(Paused.m_Stalled);
+	Gap.Observe(160 * Ms, false, false);
+	for(int PollMs = 170; PollMs < 280; PollMs += 10)
+		EXPECT_FALSE(Gap.Observe(PollMs * Ms, false, true).m_Stalled);
+	EXPECT_TRUE(Gap.Observe(280 * Ms, false, true).m_Stalled);
+	Gap = {};
+	EXPECT_FALSE(Gap.Stalled());
+	EXPECT_FALSE(Gap.Observe(290 * Ms, false, true).m_Recovered);
+}
+
 TEST(QmPerfDiagnostics, WireMessageKeepsTheSystemBitAndMessageId)
 {
 	CPacker Packet;

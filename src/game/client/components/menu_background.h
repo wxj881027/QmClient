@@ -3,6 +3,7 @@
 
 #include <game/client/components/background.h>
 #include <game/client/components/camera.h>
+#include <game/client/components/qmclient/background_map_load_job.h>
 #include <game/client/components/qmclient/menu_background_prepare.h>
 #include <game/client/components/qmclient/theme_catalog.h>
 #include <game/client/components/qmclient/theme_list_load_request.h>
@@ -68,7 +69,8 @@ public:
 
 	enum
 	{
-		PREDEFINED_THEMES_COUNT = 3,
+		// 与 theme_catalog.h 的内置项列表同源，避免两处数量漂移。
+		PREDEFINED_THEMES_COUNT = (int)BUNDLED_THEME_COUNT,
 	};
 
 private:
@@ -96,6 +98,9 @@ private:
 
 	bool m_IsInit;
 	bool m_Loading;
+	std::shared_ptr<CBackgroundMapLoadJob> m_pMapLoadJob;
+	bool m_MapLoadPending = false;
+	bool m_MapImagesLoading = false;
 	std::unique_ptr<CMenuMap> m_pOwnedBackgroundMap;
 	std::unique_ptr<SPreviousBackground> m_pPreviousBackground;
 	CMenuBackgroundMapPreparation m_MapPreparation;
@@ -115,6 +120,10 @@ private:
 	bool ReleasePreviousBackground();
 	bool ReleaseCurrentMapResources();
 	void InitializeLoadedMap();
+	bool TryLoadMenuMap(const char *pPath);
+	void CancelMapLoad();
+	void BeginLoadedMapAsync();
+	void ParseLoadedMapPositions();
 
 	std::vector<CTheme> m_vThemes;
 	CQmThemeListLoadRequest m_ThemeListRequest;
@@ -136,6 +145,7 @@ public:
 
 	bool Render();
 	bool IsLoading() const { return m_Loading; }
+	bool CanRenderPrevious() const { return CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring); }
 	// 推进分帧的图层初始化。加载完成时自行清除 m_Loading。
 	// 调用方在 IsLoading() 期间跳过呈现前必须先调用它，否则加载永远走不完。
 	void AdvanceLoading();

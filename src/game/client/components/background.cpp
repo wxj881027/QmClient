@@ -1,16 +1,20 @@
 #include "background.h"
 
+#include "qmclient/background_map_load_job.h"
+
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
 #include <base/windows.h>
 
+#include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/image.h>
 #include <engine/map.h>
 #include <engine/shared/config.h>
+#include <engine/shared/jobs.h>
 #include <engine/storage.h>
 
 #include <game/client/components/mapimages.h>
@@ -24,6 +28,8 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <string>
 
 #if defined(CONF_FAMILY_WINDOWS)
 #if !defined(WINVER) || WINVER < 0x0601
@@ -622,6 +628,7 @@ CBackground::CBackground(ERenderType MapType, bool OnlineOnly) :
 
 CBackground::~CBackground()
 {
+	CancelMapBackgroundLoad();
 	ClearImageBackground(false);
 	ClearVideoBackground(false);
 	delete m_pBackgroundLayers;
@@ -1581,6 +1588,7 @@ void CBackground::OnInit()
 
 void CBackground::OnShutdown()
 {
+	CancelMapBackgroundLoad();
 	if(m_OnlineOnly && m_pBackgroundMap)
 		ResetMapBackground();
 	ClearImageBackground();
@@ -1589,6 +1597,7 @@ void CBackground::OnShutdown()
 
 bool CBackground::ResetMapBackground()
 {
+	CancelMapBackgroundLoad();
 	m_Loaded = false;
 	if(!EntityBackgroundMap::ReleaseResources(static_cast<CMapLayers &>(*this), *m_pBackgroundImages, *m_pBackgroundLayers, *m_pBackgroundMap))
 	{
@@ -1612,9 +1621,62 @@ bool CBackground::HandleMapBackgroundLoadResult(EntityBackgroundMap::ELoadResult
 	return Result == EntityBackgroundMap::ELoadResult::READY;
 }
 
+void CBackground::CancelMapBackgroundLoad()
+{
+	if(m_pBackgroundMapLoadJob)
+	{
+		m_pBackgroundMapLoadJob->Abort();
+		m_pBackgroundMapLoadJob.reset();
+	}
+	m_BackgroundGameTileSkips = {};
+	m_BackgroundImagesLoading = false;
+}
+
 bool CBackground::TryAdvanceMapBackground()
 {
-	return HandleMapBackgroundLoadResult(EntityBackgroundMap::TryLoadStep([this] { return AdvanceMapLoad(); }));
+	return HandleMapBackgroundLoadResult(EntityBackgroundMap::TryLoadStep([this] {
+		if(m_pBackgroundMapLoadJob)
+		{
+			const IJob::EJobState State = m_pBackgroundMapLoadJob->State();
+			if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
+				return false;
+
+			const auto pJob = std::move(m_pBackgroundMapLoadJob);
+			if(State != IJob::STATE_DONE || !static_cast<CBackgroundMapLoadJob *>(pJob.get())->Succeeded())
+			{
+				log_error("background", "Could not load entity background map '%s'.", m_aMapName);
+				return false;
+			}
+
+			auto *pMapJob = static_cast<CBackgroundMapLoadJob *>(pJob.get());
+			m_pBackgroundMap->Adopt(std::move(*pMapJob->Map()));
+			m_pLayers->Init(m_pMap, true, false);
+			m_BackgroundGameTileSkips = m_pLayers->PrepareGameTileSkips();
+			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, true);
+			m_BackgroundImagesLoading = true;
+		}
+
+		if(!m_BackgroundGameTileSkips.Done())
+		{
+			m_BackgroundGameTileSkips.RunUntil(CMapLoadTask::TClock::now() + std::chrono::milliseconds(2));
+			if(!m_BackgroundGameTileSkips.Done())
+				return false;
+		}
+
+		if(m_BackgroundImagesLoading)
+		{
+			if(!m_pBackgroundImages->ImagesReady())
+				m_pBackgroundImages->AdvanceImageLoad();
+			if(!m_pBackgroundImages->ImagesReady())
+				return false;
+
+			m_BackgroundImagesLoading = false;
+			CMapLayers::OnMapLoad();
+			m_Loaded = true;
+		}
+
+		return AdvanceMapLoad();
+	}));
 }
 
 void CBackground::LoadBackground()
@@ -1660,10 +1722,9 @@ void CBackground::LoadBackground()
 		else
 		{
 			ResolveBackgroundEntitiesStoragePath(Storage(), aBackgroundEntities, ".map", aBuf, sizeof(aBuf));
-			if(!m_pMap->Load(aBuf, IStorage::TYPE_ALL))
-				return false;
-			m_pLayers->Init(m_pMap, true);
-			m_pImages->LoadBackground(m_pLayers, m_pMap);
+			m_pBackgroundMapLoadJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), aBuf);
+			Engine()->AddJob(m_pBackgroundMapLoadJob);
+			return false;
 		}
 
 		CMapLayers::OnMapLoad();
@@ -1692,7 +1753,10 @@ void CBackground::OnRender()
 	// 实体层纯色背景必须在此阶段显式绘制，不能依赖帧首清屏状态。
 	RenderBackgroundColor();
 	if(!m_Loaded)
+	{
+		TryAdvanceMapBackground();
 		return;
+	}
 
 	if(RenderBackgroundTexture())
 		return;
@@ -1711,7 +1775,10 @@ bool CBackground::RenderCustom(const vec2 &Center, float Zoom)
 
 	RenderBackgroundColor();
 	if(!m_Loaded)
+	{
+		TryAdvanceMapBackground();
 		return true;
+	}
 
 	if(RenderBackgroundTexture())
 		return true;
@@ -1730,7 +1797,11 @@ void CBackground::RenderPreview(const vec2 &Center, float Zoom, CMapLayers &Prev
 		return;
 	}
 	if(!m_Loaded || IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
+	{
+		if(!IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
+			TryAdvanceMapBackground();
 		return;
+	}
 	if(RenderBackgroundTexture())
 		return;
 	if(TryAdvanceMapBackground())

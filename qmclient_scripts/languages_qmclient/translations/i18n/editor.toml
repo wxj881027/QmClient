@@ -6296,3 +6296,20 @@ key = "Shift by"
 context = "Editor tile shift amount"
 [message.translations]
 simplified_chinese = "平移量"
+
+[[message]]
+key = "Please wait for the map images to finish loading before saving."
+context = "Editor"
+[message.translations]
+simplified_chinese = "请等待地图图片加载完成后再保存。"
+traditional_chinese = "請等待地圖圖片載入完成後再儲存。"
+japanese = "地图画像の読み込みが完了してから保存してください。"
+korean = "지도 이미지 로딩이 완료된 후 저장하세요."
+russian = "Дождитесь загрузки изображений карты перед сохранением."
+german = "Warte, bis die Kartenbilder geladen sind, bevor du speicherst."
+spanish = "Espera a que terminen de cargarse las imágenes del mapa antes de guardar."
+french = "Attendez la fin du chargement des images de la carte avant d'enregistrer."
+brazilian_portuguese = "Aguarde o carregamento das imagens do mapa antes de salvar."
+portuguese = "Aguarde o carregamento das imagens do mapa antes de guardar."
+turkish = "Kaydetmeden önce harita görsellerinin yüklenmesini bekleyin."
+polish = "Poczekaj na zakończenie ładowania obrazów mapy przed zapisaniem."

@@ -792,11 +792,11 @@ TEST(QmFinishSummaryRankSnapshot, EmptySnapshotDoesNotAssignARank)
 TEST(QmFinishSummaryRankSnapshot, RejectsMismatchedRecordsAndFailedQueries)
 {
 	for(const char *pBody : {
-			R"({"ok":true,"rows":[["rus","Map A","Alpha",17,80]]})",
-			R"({"ok":true,"rows":[["chn","Map B","Alpha",17,80]]})",
-			R"({"ok":true,"rows":[["chn","Map A","Other",17,80]]})",
-			R"({"ok":true,"rows":[["chn","Map A","Alpha",0,80]]})",
-			R"({"ok":false,"rows":[]})"})
+		    R"({"ok":true,"rows":[["rus","Map A","Alpha",17,80]]})",
+		    R"({"ok":true,"rows":[["chn","Map B","Alpha",17,80]]})",
+		    R"({"ok":true,"rows":[["chn","Map A","Other",17,80]]})",
+		    R"({"ok":true,"rows":[["chn","Map A","Alpha",0,80]]})",
+		    R"({"ok":false,"rows":[]})"})
 	{
 		SCOPED_TRACE(pBody);
 		SRemoteData Data;

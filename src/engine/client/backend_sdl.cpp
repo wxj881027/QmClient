@@ -185,6 +185,8 @@ void CCommandProcessor_SDL_GL::HandleError() noexcept
 		case GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING:
 			m_Error.m_vErrors.emplace_back(SGfxErrorContainer::SError{true, Localizable("Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.", "Graphics error")});
 			break;
+		case GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT:
+			break;
 		case GFX_ERROR_TYPE_RENDER_RECORDING:
 			m_Error.m_vErrors.emplace_back(SGfxErrorContainer::SError{true, Localizable("An error during command recording occurred. Try to update your GPU drivers.", "Graphics error")});
 			break;
@@ -1486,6 +1488,10 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 		CmdGL.m_pBufferMemoryUsage = &m_BufferMemoryUsage;
 		CmdGL.m_pStreamMemoryUsage = &m_StreamMemoryUsage;
 		CmdGL.m_pStagingMemoryUsage = &m_StagingMemoryUsage;
+		CmdGL.m_pDeviceMemoryBudgetBytes = &m_DeviceMemoryBudgetBytes;
+		CmdGL.m_pDeviceMemoryUsageBytes = &m_DeviceMemoryUsageBytes;
+		CmdGL.m_pDeviceMemoryBudgetSequence = &m_DeviceMemoryBudgetSequence;
+		CmdGL.m_pDeviceMemoryBudgetAvailable = &m_DeviceMemoryBudgetAvailable;
 		CmdGL.m_pGpuList = &m_GpuList;
 		CmdGL.m_pReadPresentedImageDataFunc = &m_ReadPresentedImageDataFunc;
 		CmdGL.m_pStorage = pStorage;
@@ -1657,6 +1663,27 @@ uint64_t CGraphicsBackend_SDL_GL::StreamedMemoryUsage() const
 uint64_t CGraphicsBackend_SDL_GL::StagingMemoryUsage() const
 {
 	return m_StagingMemoryUsage;
+}
+
+bool CGraphicsBackend_SDL_GL::GetDeviceMemoryBudget(IGraphics::SDeviceMemoryBudget &Budget) const
+{
+	for(int Attempt = 0; Attempt < 3; ++Attempt)
+	{
+		const uint64_t SequenceBefore = m_DeviceMemoryBudgetSequence.load(std::memory_order_seq_cst);
+		if(SequenceBefore & 1)
+			continue;
+		const bool Available = m_DeviceMemoryBudgetAvailable.load(std::memory_order_seq_cst);
+		const IGraphics::SDeviceMemoryBudget Snapshot{
+			m_DeviceMemoryBudgetBytes.load(std::memory_order_seq_cst),
+			m_DeviceMemoryUsageBytes.load(std::memory_order_seq_cst)};
+		const uint64_t SequenceAfter = m_DeviceMemoryBudgetSequence.load(std::memory_order_seq_cst);
+		if(SequenceBefore != SequenceAfter)
+			continue;
+		Budget = Available ? Snapshot : IGraphics::SDeviceMemoryBudget{};
+		return Available;
+	}
+	Budget = {};
+	return false;
 }
 
 const TTwGraphicsGpuList &CGraphicsBackend_SDL_GL::GetGpus() const

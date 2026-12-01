@@ -112,7 +112,7 @@ TEST_F(QmThemeCatalogRelease, MetadataPublicationPreservesLiveIconHandlesForCata
 	const auto First = m_vThemes[0].m_IconTexture;
 	const auto Second = m_vThemes[1].m_IconTexture;
 	m_vThemes[0].m_IconLoadRequested = true;
-	const std::vector<SThemeFileEntry> Entries{{"third.map", true, true, "third.png"}};
+	const std::vector<SThemeFileEntry> Entries{{.m_Name = "third.map", .m_HasDay = true, .m_HasNight = true, .m_AnyFile = "third.map", .m_IconPath = "third.png"}};
 	ASSERT_TRUE(PublishThemeEntries(m_vThemes, 0, [&] { return Entries; }));
 	ASSERT_EQ(m_vThemes.size(), 3u);
 	EXPECT_EQ(m_vThemes[0].m_IconTexture.Id(), First.Id());

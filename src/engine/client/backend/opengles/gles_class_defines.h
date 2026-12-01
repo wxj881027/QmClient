@@ -21,6 +21,7 @@
 #define CGLSLMediaIslandSdfProgram CGLSL_ESMediaIslandSdfProgram
 #define CGLSLRoundedRectSdfProgram CGLSL_ESRoundedRectSdfProgram
 #define CGLSLProceduralRingProgram CGLSL_ESProceduralRingProgram
+#define CGLSLProceduralEntityProgram CGLSL_ESProceduralEntityProgram
 #define CGLSLGaussianBlurProgram CGLSL_ESGaussianBlurProgram
 #define CGLSLRender3DProgram CGLSL_ESRender3DProgram
 #else
@@ -41,6 +42,7 @@
 #undef CGLSLMediaIslandSdfProgram
 #undef CGLSLRoundedRectSdfProgram
 #undef CGLSLProceduralRingProgram
+#undef CGLSLProceduralEntityProgram
 #undef CGLSLGaussianBlurProgram
 #undef CGLSLRender3DProgram
 #endif

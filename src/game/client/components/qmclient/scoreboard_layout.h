@@ -28,6 +28,10 @@ inline float QmScoreboardTeamBottomPadding(int LastTeam)
 	return LastTeam > TEAM_FLOCK ? ui_token::spacing::SM : 0.0f;
 }
 
+// 行内容与行左右缘的内边距：左侧品牌、右侧延迟都从这里退让。
+// 选中胶囊不得侵入这段留白，否则延迟数字会压进胶囊半圆弧。
+inline constexpr float QmScoreboardRowInsetX = 10.0f;
+
 inline SRoundedSurfaceParams QmScoreboardTeamBandSurface(int PreviousTeam, int NextTeam, float LineHeight)
 {
 	SRoundedSurfaceParams Surface;
@@ -38,6 +42,18 @@ inline SRoundedSurfaceParams QmScoreboardTeamBandSurface(int PreviousTeam, int N
 		Surface.m_Corners |= IGraphics::CORNER_B;
 	Surface.m_Radius = Surface.m_Corners == IGraphics::CORNER_NONE ? 0.0f : ui_token::list::RowRadius(LineHeight);
 	return Surface;
+}
+
+inline CUIRect QmScoreboardSelectedRowRect(CUIRect Row, bool HasTeamBand)
+{
+	if(HasTeamBand)
+	{
+		// 队伍底色两端本来就是 RowRadius 圆角，选中胶囊同半径即可贴合；
+		// 只退半档行距留一条缝，不能按圆角半径整体内收——行右缘到延迟数字
+		// 只有 QmScoreboardRowInsetX 的内边距，内收一多数字就落到半圆弧外。
+		Row.VMargin(std::min(Row.w * 0.5f, ui_token::list::ROW_SPACING * 0.5f), &Row);
+	}
+	return Row;
 }
 
 struct SQmScoreboardRowMetrics

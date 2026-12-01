@@ -44,13 +44,73 @@ namespace
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-demo", deck_ddnet_demo);
 }
 
-// 声明式搜索索引：实体层显示与分层透明度由同一张卡片提供。
+// 声明式搜索索引：自渲染外观与分层不透明度已拆成两张卡片。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_entity_render[] = {
+		{Localizable("Entity render style"), nullptr, "实体渲染样式"},
+		{Localizable("Follow entity skin"), nullptr, "跟随实体皮肤"},
+		{Localizable("Procedural fill"), nullptr, "程序化填充"},
+		{"A - Solid", nullptr, "现行纯色"},
+		{"B - Enamel", nullptr, "Enamel 重绘"},
+		{Localizable("Entity motion"), nullptr, "实体动效"},
+		{Localizable("Off"), nullptr, "关闭"},
+		{Localizable("Standard"), nullptr, "标准"},
+		{Localizable("Enhanced"), nullptr, "强化"},
+		{Localizable("Rounded outer corners"), nullptr, "圆角"},
+		{Localizable("Custom outline colors"), nullptr, "自定义边框颜色"},
+		{Localizable("Use one outline color"), "qm_entity_unified_outline_color", "统一边框颜色"},
+		{Localizable("Common outline color"), "qm_entity_outline_color", "公共边框颜色"},
+		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送"},
+		{Localizable("Background color"), "qm_entity_preview_background_color", "预览背景颜色"},
+		{Localizable("Width"), "qm_entity_surface_outline_width", "边框粗细 描边宽度"},
+		{Localizable("Wall fill opacity"), nullptr, "墙体填充不透明度"},
+		{Localizable("Hookable wall fill color"), nullptr, "可钩墙体填充颜色"},
+		{Localizable("Unhookable wall fill color"), nullptr, "不可钩墙体填充颜色"},
+		{Localizable("Show text entities"), nullptr, "显示文本实体"},
+		{Localizable("Size"), nullptr, "大小"},
+		{nullptr, "qm_entity_render_style", nullptr},
+		{nullptr, "qm_entity_motion_level", nullptr},
+		{nullptr, "qm_entity_custom_outline_colors", nullptr},
+		{Localizable("Pulse"), "qm_entity_effect_wall_solid", "可钩墙体边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_wall_nohook", "不可钩墙体边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_death", "自杀区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_freeze", "冻结区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_deep_freeze", "深冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_unfreeze", "解冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_deep_unfreeze", "深解冻区域边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_start", "起点边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_finish", "终点边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_tele_in", "传送入口边框光晕 呼吸脉冲"},
+		{Localizable("Pulse"), "qm_entity_effect_tele_out", "传送出口边框光晕 呼吸脉冲"},
+		{nullptr, "qm_entity_tele_color", nullptr},
+		{Localizable("Teleporter entrance"), nullptr, "传送入口"},
+		{Localizable("Teleporter exit"), "qm_entity_tele_exit_color", "传送出口"},
+		{nullptr, "qm_entity_freeze_color", nullptr},
+		{nullptr, "qm_entity_rounded_corners", nullptr},
+		{nullptr, "qm_entity_wall_alpha", nullptr},
+		{nullptr, "qm_entity_wall_color_solid", nullptr},
+		{nullptr, "qm_entity_wall_color_nohook", nullptr},
+		{nullptr, "cl_text_entities", nullptr},
+		{nullptr, "cl_text_entities_size", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:appearance-entity-render", deck_appearance_entity_render);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_entity_preview[] = {
+		{Localizable("Entity layer preview"), nullptr, "实体层预览 墙体 冻结 水 解冻 死亡 传送"},
+		{Localizable("Background color"), "qm_entity_preview_background_color", "预览背景颜色"},
+		{nullptr, "qm_entity_preview_background_color", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:appearance-entity-preview", deck_appearance_entity_preview);
+}
+
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
 		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
-		{Localizable("Show text entities"), nullptr, "显示文本实体"},
-		{Localizable("Size"), nullptr, "大小"},
 		{Localizable("CP opacity"), nullptr, "CP 点不透明度"},
 		{Localizable("Death opacity"), nullptr, "死亡不透明度"},
 		{Localizable("Deep freeze opacity"), nullptr, "深度冻结不透明度"},
@@ -61,8 +121,6 @@ namespace
 		{Localizable("Teleport opacity"), nullptr, "传送不透明度"},
 		{Localizable("Unfreeze opacity"), nullptr, "解冻不透明度"},
 		{nullptr, "cl_overlay_entities", nullptr},
-		{nullptr, "cl_text_entities", nullptr},
-		{nullptr, "cl_text_entities_size", nullptr},
 		{nullptr, "qm_entity_overlay_death_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_freeze_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_unfreeze_alpha", nullptr},
