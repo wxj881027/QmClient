@@ -234,12 +234,13 @@ TEST_F(PredictionEventAllocation, DisabledSoundSkipsOrdinaryAndHandledRecords)
 
 TEST_F(PredictionEventAllocation, ExplosionFailureDoesNotEscape)
 {
-	const auto Result = FailAllocation([&] { m_World.CreatePredictedExplosionEvent(vec2(10, 20), 3); });
+	const auto Result = FailAllocation([&] { m_World.CreatePredictedExplosionEvent(vec2(10, 20), 700, 5); });
 	ExpectFailureContained(Result);
 	EXPECT_TRUE(m_World.m_PredictedEvents.empty());
-	m_World.CreatePredictedExplosionEvent(vec2(10, 20), 3);
+	m_World.CreatePredictedExplosionEvent(vec2(10, 20), 700, 5);
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 1u);
 	EXPECT_EQ(m_World.m_PredictedEvents.front().m_EventId, NETEVENTTYPE_EXPLOSION);
+	EXPECT_EQ(m_World.m_PredictedEvents.front().m_VisualOwner, 5);
 }
 
 TEST_F(PredictionEventAllocation, HammerFailureDoesNotBlockCorrectedReplay)
@@ -251,17 +252,21 @@ TEST_F(PredictionEventAllocation, HammerFailureDoesNotBlockCorrectedReplay)
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 1u);
 	EXPECT_EQ(m_World.m_PredictedEvents.front().m_Pos, vec2(50, 60));
 	EXPECT_EQ(m_World.m_PredictedEvents.front().m_ExtraInfo, 4);
+	EXPECT_EQ(m_World.m_PredictedEvents.front().m_VisualOwner, 3);
 }
 
 TEST_F(PredictionEventAllocation, DamageIndicatorBatchContinuesAfterOneAllocationFailure)
 {
-	const auto Result = FailAllocation([&] { m_World.CreatePredictedDamageIndEvent(vec2(10, 20), 0.0f, 3, 3); });
+	const auto Result = FailAllocation([&] { m_World.CreatePredictedDamageIndEvent(vec2(10, 20), 0.0f, 3, 700, 5); });
 	ExpectFailureContained(Result);
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 2u);
-	m_World.CreatePredictedDamageIndEvent(vec2(10, 20), 0.0f, 3, 3);
+	m_World.CreatePredictedDamageIndEvent(vec2(10, 20), 0.0f, 3, 700, 5);
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 3u);
 	for(const auto &Event : m_World.m_PredictedEvents)
+	{
 		EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_DAMAGEIND);
+		EXPECT_EQ(Event.m_VisualOwner, 5);
+	}
 }
 
 TEST_F(PredictionEventAllocation, PickupSoundFailureKeepsGrantedWeaponAndFinishesTick)

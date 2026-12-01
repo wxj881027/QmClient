@@ -198,23 +198,28 @@ namespace
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 			return false;
 
-		const int LocalId = QmLocalReferenceClientId(pGameClient);
-		if(LocalId < 0 || LocalId >= MAX_CLIENTS)
-			return false;
+		if(pGameClient->m_Snap.m_LocalClientId >= 0)
+			return pGameClient->IsOtherTeam(ClientId);
 
-		// 与 IsOtherTeam 保持一致：跟随视角以被旁观者为参照，沿用其 solo 语义；
-		// 自由视角/纯旁观不参照任何玩家，所有玩家按原样显示。
-		const int SpecTargetId = pGameClient->m_Snap.m_SpecInfo.m_Active ? pGameClient->m_Snap.m_SpecInfo.m_SpectatorId : -1;
-		const bool Following = SpecTargetId >= 0 && SpecTargetId < MAX_CLIENTS;
-		const int ReferenceId = Following ? SpecTargetId : LocalId;
-		if(!Following && pGameClient->m_aClients[ReferenceId].m_Team == TEAM_SPECTATORS)
+		// ProcessEvents 先于角色快照解析。旁观目标从当前快照取，死亡角色的
+		// Solo 状态用上次解析的值，因为当前快照可能已经没有这个角色。
+		const int LocalId = QmLocalReferenceClientId(pGameClient);
+		if(LocalId < 0)
+			return false;
+		int ReferenceId = LocalId;
+		const auto *pSpec = static_cast<const CNetObj_SpectatorInfo *>(pGameClient->Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_SPECTATORINFO, LocalId));
+		if(pSpec != nullptr)
+			ReferenceId = pSpec->m_SpectatorId;
+		else if(pGameClient->m_aClients[LocalId].m_Team == TEAM_SPECTATORS)
+			return false;
+		if(ReferenceId < 0 || ReferenceId >= MAX_CLIENTS)
 			return false;
 
 		const bool Local = ReferenceId == ClientId;
 		if((pGameClient->m_aClients[ReferenceId].m_Solo || pGameClient->m_aClients[ClientId].m_Solo) && !Local)
 			return true;
 
-		if(pGameClient->m_Teams.Team(ClientId) == TEAM_SUPER || pGameClient->m_Teams.Team(ReferenceId) == TEAM_SUPER)
+		if(pGameClient->m_Teams.Team(ClientId) == pGameClient->m_Teams.TeamSuper() || pGameClient->m_Teams.Team(ReferenceId) == pGameClient->m_Teams.TeamSuper())
 			return false;
 
 		return pGameClient->m_Teams.Team(ClientId) != pGameClient->m_Teams.Team(ReferenceId);
@@ -222,13 +227,9 @@ namespace
 
 	float QmKnownOwnerEventAlpha(CGameClient *pGameClient, int Owner)
 	{
-		if(Owner < 0 || Owner >= MAX_CLIENTS)
+		if(g_Config.m_ClShowOthersAlpha == 100 || !QmCachedOtherTeam(pGameClient, Owner))
 			return 1.0f;
-
-		float Alpha = 1.0f;
-		if(QmCachedOtherTeam(pGameClient, Owner))
-			Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
-		return Alpha;
+		return g_Config.m_ClShowOthersAlpha / 100.0f;
 	}
 
 	void QmAddUniqueOwnerCandidate(int &Owner, bool &Ambiguous, int Candidate)
@@ -3886,8 +3887,9 @@ void CGameClient::ProcessEvents()
 			const CNetEvent_DamageInd *pEvent = (const CNetEvent_DamageInd *)Item.m_pData;
 
 			vec2 DamageIndPos = vec2(pEvent->m_X, pEvent->m_Y);
+			int Owner = -1;
 			bool UnplayedMatch = false;
-			const bool PredictedHandled = m_PredictedWorld.CheckPredictedEventHandled(CGameWorld::CPredictedEvent(Item.m_Type, DamageIndPos, -1, Client()->GameTick(g_Config.m_ClDummy), pEvent->m_Angle), &UnplayedMatch);
+			const bool PredictedHandled = m_PredictedWorld.CheckPredictedEventHandled(CGameWorld::CPredictedEvent(Item.m_Type, DamageIndPos, -1, Client()->GameTick(g_Config.m_ClDummy), pEvent->m_Angle), &UnplayedMatch, &Owner);
 			if(!PredictedHandled)
 			{
 				m_Effects.DamageIndicator(vec2(pEvent->m_X, pEvent->m_Y), direction(pEvent->m_Angle / 256.0f), Alpha);
@@ -3896,7 +3898,7 @@ void CGameClient::ProcessEvents()
 			else if(UnplayedMatch)
 			{
 				// 确认先于预测播放到达：预测事件被标记但还没真正显示，快照路径代播一次。
-				m_Effects.DamageIndicator(vec2(pEvent->m_X, pEvent->m_Y), direction(pEvent->m_Angle / 256.0f), Alpha);
+				m_Effects.DamageIndicator(DamageIndPos, direction(pEvent->m_Angle / 256.0f), QmKnownOwnerEventAlpha(this, Owner));
 			}
 		}
 		else if(Item.m_Type == NETEVENTTYPE_EXPLOSION)
@@ -3904,8 +3906,9 @@ void CGameClient::ProcessEvents()
 			const CNetEvent_Explosion *pEvent = (const CNetEvent_Explosion *)Item.m_pData;
 
 			vec2 ExplosionPos = vec2(pEvent->m_X, pEvent->m_Y);
+			int Owner = -1;
 			bool UnplayedMatch = false;
-			const bool PredictedHandled = m_PredictedWorld.CheckPredictedEventHandled(CGameWorld::CPredictedEvent(Item.m_Type, ExplosionPos, -1, Client()->GameTick(g_Config.m_ClDummy)), &UnplayedMatch);
+			const bool PredictedHandled = m_PredictedWorld.CheckPredictedEventHandled(CGameWorld::CPredictedEvent(Item.m_Type, ExplosionPos, -1, Client()->GameTick(g_Config.m_ClDummy)), &UnplayedMatch, &Owner);
 			if(!PredictedHandled)
 			{
 				const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, QmInferExplosionOwner(this, ExplosionPos));
@@ -3915,7 +3918,7 @@ void CGameClient::ProcessEvents()
 			else if(UnplayedMatch)
 			{
 				// 确认先于预测播放到达：代播一次，防止爆炸特效/声音丢失。
-				const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, QmInferExplosionOwner(this, ExplosionPos));
+				const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, Owner >= 0 ? Owner : QmInferExplosionOwner(this, ExplosionPos));
 				m_Effects.Explosion(ExplosionPos, ExplosionAlpha);
 			}
 		}
@@ -3949,7 +3952,7 @@ void CGameClient::ProcessEvents()
 		else if(Item.m_Type == NETEVENTTYPE_DEATH)
 		{
 			const CNetEvent_Death *pEvent = (const CNetEvent_Death *)Item.m_pData;
-			m_Effects.PlayerDeath(vec2(pEvent->m_X, pEvent->m_Y), pEvent->m_ClientId, Alpha);
+			m_Effects.PlayerDeath(vec2(pEvent->m_X, pEvent->m_Y), pEvent->m_ClientId, QmKnownOwnerEventAlpha(this, pEvent->m_ClientId));
 		}
 		else if(Item.m_Type == NETEVENTTYPE_SOUNDWORLD)
 		{
@@ -5180,6 +5183,9 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				const int64_t StarsPrev = (FreezeTimePrev + 1) / Client()->GameTickSpeed();
 				if(StarsNow < StarsPrev || (StarsPrev == 0 && StarsNow > 0))
 				{
+					const float Alpha = OtherTeamAlpha(ClientId);
+					if(Alpha <= 0.0f)
+						continue;
 					const int64_t Amount = StarsNow + 1;
 					float Mid = 3 * pi / 2;
 					float Min = Mid - pi / 3;
@@ -5187,7 +5193,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 					for(int j = 0; j < Amount && RemainingStars > 0; ++j)
 					{
 						float Angle = mix(Min, Max, (j + 1) / (float)(Amount + 2));
-						m_Effects.DamageIndicator(Pos, direction(Angle), 1.0f);
+						m_Effects.DamageIndicator(Pos, direction(Angle), Alpha);
 						--RemainingStars;
 					}
 				}
@@ -5863,7 +5869,7 @@ void CGameClient::OnPredict()
 				if(Events & COREEVENT_AIR_JUMP)
 				{
 					m_aLastPredictedAirJumpTick[!Dummy] = Tick;
-					m_Effects.AirJump(Pos, 1.0f, 1.0f);
+					m_Effects.AirJump(Pos, OtherTeamAlpha(pDummyChar->GetCid()), 1.0f);
 				}
 		}
 
@@ -7977,12 +7983,11 @@ void CGameClient::UpdateRenderedCharacters()
 
 void CGameClient::HandlePredictedEvents(const int Tick)
 {
-	const float Alpha = 1.0f;
 	// 与查看模式回放、练习录制共用同一份音效门控：三处判定一致，
 	// 同一条线路才不会在游玩/练习/回放里播出不同的声音。
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
-	QmProcessPredictedEvents(m_PredictedWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(), [this, Alpha, &Focus](const CGameWorld::CPredictedEvent &Event) {
+	QmProcessPredictedEvents(m_PredictedWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(), [this, &Focus](const CGameWorld::CPredictedEvent &Event) {
 		if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
 		{
 			if(!QmShouldPlayWorldSound(Event.m_ExtraInfo, g_Config.m_SndGame, Focus.m_AirJump.m_PlaySound,
@@ -7994,17 +7999,17 @@ void CGameClient::HandlePredictedEvents(const int Tick)
 		}
 		else if(Event.m_EventId == NETEVENTTYPE_EXPLOSION)
 		{
-			m_Effects.Explosion(Event.m_Pos, Alpha);
+			m_Effects.Explosion(Event.m_Pos, OtherTeamAlpha(Event.m_VisualOwner));
 		}
 		else if(Event.m_EventId == NETEVENTTYPE_HAMMERHIT)
 		{
 			if(g_Config.m_DbgPredictEvents)
 				dbg_msg("pred_event", "hammerhit-effect source=predict tick=%d pos=%.1f,%.1f", Event.m_Tick, Event.m_Pos.x, Event.m_Pos.y);
-			m_Effects.HammerHit(Event.m_Pos, Alpha, 1.0f);
+			m_Effects.HammerHit(Event.m_Pos, OtherTeamAlpha(Event.m_VisualOwner), 1.0f);
 		}
 		else if(Event.m_EventId == NETEVENTTYPE_DAMAGEIND)
 		{
-			m_Effects.DamageIndicator(Event.m_Pos, direction(Event.m_ExtraInfo / 256.0f), Alpha);
+			m_Effects.DamageIndicator(Event.m_Pos, direction(Event.m_ExtraInfo / 256.0f), OtherTeamAlpha(Event.m_VisualOwner));
 		}
 		return true;
 	});
@@ -8293,6 +8298,11 @@ bool CGameClient::IsOtherTeam(int ClientId) const
 		return false;
 
 	return m_Teams.Team(ClientId) != m_Teams.Team(m_Snap.m_LocalClientId);
+}
+
+float CGameClient::OtherTeamAlpha(int ClientId) const
+{
+	return ClientId >= 0 && ClientId < MAX_CLIENTS && IsOtherTeam(ClientId) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f;
 }
 
 int CGameClient::SwitchStateTeam() const
