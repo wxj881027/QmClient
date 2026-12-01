@@ -6,6 +6,7 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 ## 全局边界
 
 - **并发改动保护**：遇到非本次任务产生的文件改动，视为用户或其他 Agent 的进行中工作，保持原样且不纳入本次提交。
+- **Shell 跟随 Harness**：使用当前会话的默认 shell，不要无理由覆盖（本 Codex 环境默认 PowerShell/pwsh；Claude Code 等若默认 Git Bash，则按其默认）。Windows 命令按目标 shell 写成等价形式，不要把 `bash` 或 `powershell` 硬编码进通用规则。
 - **范围与上游隔离**：紧扣当前任务并遵循附近 DDNet 模式；引擎核心、协议、snapshot/输入/时序、物理/碰撞/预测、地图/回放、rank 可达性、demo/skin/配置/存档格式、服务端玩法、地图编辑器、第三方库、根 `CMakeLists.txt` 及 Release CI 仅在明确授权时修改。
 - **目录与编码约定**：
   - QmClient 功能落在 `src/game/client/components/qmclient/`、`src/game/client/QmUi/`、Qm 配置头与 `qmclient_scripts/`；根 `scripts/` 保持为 DDNet 上游同步区。
@@ -17,9 +18,10 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 
 ## 构建与运行入口
 
-- Windows 构建统一调用 `qmclient_scripts/cmake-windows.cmd`（自动加载 VS/MSVC 环境并修复 Ninja 依赖前缀）。
-- 首次配置：`cmd /c qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF`
-- 常用命令：`cmd /c qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8`；测试目标 `run_cxx_tests`、`run_rust_tests`。
+- Windows 构建统一调用 `.\qmclient_scripts\cmake-windows.cmd`（自动加载 VS/MSVC 环境并修复 Ninja 依赖前缀）。
+- PowerShell 中运行：`cmd /c ".\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8"`。
+- `cmd.exe` 中直接运行：`.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target game-client -j 8`。
+- 首次配置：`cmd /c ".\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF"`；测试目标 `run_cxx_tests`、`run_rust_tests`。
 - 同一目录下的构建、测试、benchmark、打包与 gate 串行运行；本地偏好仅读取 `.agents/machine.local.json`。
 
 ## 按需读取路由（先读再动手）
