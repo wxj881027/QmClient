@@ -2297,7 +2297,7 @@ static SQmEntityOutlineStyle QmEntityWallOutlineStyle(const CRenderLayerParams &
 	const float OutlineAlpha = Alpha * (Custom ? g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha / 10000.0f : 0.85f);
 	const float Width = g_Config.m_QmEntitySurfaceOutlineWidth;
 	const unsigned ColorValue = Custom && g_Config.m_QmEntityUnifiedOutlineColor ? g_Config.m_QmEntityOutlineColor :
-								(Wall == 0 ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook);
+										       (Wall == 0 ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook);
 	const unsigned DefaultColor = Enamel ? (Wall == 0 ? 0xB7A6A4 : 0xA9B6C7) : (Wall == 0 ? 0xB9D2E6 : 0xC9B08E);
 	const ColorRGBA Color = Custom ? color_cast<ColorRGBA>(ColorHSLA(ColorValue)) : ColorRGBA(DefaultColor, false);
 	return {OutlineAlpha > 0.0f, Width, Color.WithAlpha(OutlineAlpha)};

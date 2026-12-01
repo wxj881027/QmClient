@@ -708,7 +708,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			ReleasePreviousBackground();
 		}
 		m_Loading = m_MapLoadPending ||
-			(m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed());
+			    (m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed());
 	}
 	else
 	{

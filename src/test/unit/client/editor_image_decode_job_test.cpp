@@ -1,17 +1,16 @@
-#include <game/editor/mapitems/image_decode_job.h>
-
 #include <engine/shared/datafile.h>
 #include <engine/storage.h>
 
+#include <game/editor/mapitems/image_decode_job.h>
+
 #include <gtest/gtest.h>
 #include <test/test.h>
+#include <zlib.h>
 
 #include <array>
 #include <cstdint>
 #include <utility>
 #include <vector>
-
-#include <zlib.h>
 
 TEST(EditorImageDecodeJob, ScalesLargeImageAndKeepsFullPixels)
 {

@@ -1,10 +1,10 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BACKGROUND_MAP_LOAD_JOB_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BACKGROUND_MAP_LOAD_JOB_H
 
-#include <game/client/components/background.h>
-
 #include <engine/shared/jobs.h>
 #include <engine/storage.h>
+
+#include <game/client/components/background.h>
 
 #include <memory>
 #include <string>

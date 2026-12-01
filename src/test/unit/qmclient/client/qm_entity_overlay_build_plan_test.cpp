@@ -660,10 +660,7 @@ TEST(QmEntityOverlayBuildPlan, MapEdgeExtensionCoversVisibleOutsideStripsAndCorn
 		EXPECT_LT(X, Width);
 		EXPECT_GE(Y, 0);
 		EXPECT_LT(Y, Height);
-		return aaMaterials[Y][X];
-	}, [&](const SQmEntityMapEdgeExtension &Extension) {
-		vExtensions.push_back(Extension);
-	});
+		return aaMaterials[Y][X]; }, [&](const SQmEntityMapEdgeExtension &Extension) { vExtensions.push_back(Extension); });
 
 	ASSERT_EQ(vExtensions.size(), 12u);
 	const auto Covers = [&](int X, int Y, int ExpectedMaterial) {
@@ -696,10 +693,7 @@ TEST(QmEntityOverlayBuildPlan, MapEdgeExtensionHandlesViewportEntirelyOutsideMap
 	QmForEachEntityMapEdgeExtension(2, 2, -3, -2, 0, -1, [](int X, int Y) {
 		EXPECT_EQ(X, 0);
 		EXPECT_EQ(Y, 0);
-		return QM_ENTITY_GRID_WALL_SOLID;
-	}, [&](const SQmEntityMapEdgeExtension &Extension) {
-		vExtensions.push_back(Extension);
-	});
+		return QM_ENTITY_GRID_WALL_SOLID; }, [&](const SQmEntityMapEdgeExtension &Extension) { vExtensions.push_back(Extension); });
 
 	ASSERT_EQ(vExtensions.size(), 1u);
 	EXPECT_EQ(vExtensions[0].m_X, -3);

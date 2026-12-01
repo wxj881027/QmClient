@@ -351,11 +351,12 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	const float OutlineWidth = g_Config.m_QmEntitySurfaceOutline ? ShapeSize * g_Config.m_QmEntitySurfaceOutlineWidth / 32.0f : 0.0f;
 	const float Radius = g_Config.m_QmEntityRoundedCorners ? ShapeSize * 6.0f / 32.0f : 0.0f;
 	auto CategoryColor = [&](CQmEntityOverlayBuildPlan::ECategory Category) {
-		const int Opacity = Category == CQmEntityOverlayBuildPlan::DEATH ? g_Config.m_QmEntityOverlayDeathAlpha :
-			Category == CQmEntityOverlayBuildPlan::FREEZE ? g_Config.m_QmEntityOverlayFreezeAlpha :
-			Category == CQmEntityOverlayBuildPlan::UNFREEZE ? g_Config.m_QmEntityOverlayUnfreezeAlpha :
-			Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE ? g_Config.m_QmEntityOverlayDeepFreezeAlpha :
-			Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmEntityOverlayDeepUnfreezeAlpha : 100;
+		const int Opacity = Category == CQmEntityOverlayBuildPlan::DEATH         ? g_Config.m_QmEntityOverlayDeathAlpha :
+				    Category == CQmEntityOverlayBuildPlan::FREEZE        ? g_Config.m_QmEntityOverlayFreezeAlpha :
+				    Category == CQmEntityOverlayBuildPlan::UNFREEZE      ? g_Config.m_QmEntityOverlayUnfreezeAlpha :
+				    Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE   ? g_Config.m_QmEntityOverlayDeepFreezeAlpha :
+				    Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmEntityOverlayDeepUnfreezeAlpha :
+											   100;
 		ColorRGBA Color = QmEntityProceduralFillColor(g_Config.m_QmEntityRenderStyle, Category, 100, Opacity);
 		if(Enamel)
 		{
@@ -371,12 +372,13 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 		}
 		if(Custom)
 		{
-			const unsigned Value = Category == CQmEntityOverlayBuildPlan::DEATH ? g_Config.m_QmEntityDeathColor :
-				Category == CQmEntityOverlayBuildPlan::FREEZE ? g_Config.m_QmEntityFreezeColor :
-				Category == CQmEntityOverlayBuildPlan::UNFREEZE ? g_Config.m_QmEntityUnfreezeColor :
-				Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE ? g_Config.m_QmEntityDeepFreezeColor :
-				Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmEntityDeepUnfreezeColor :
-				Category == CQmEntityOverlayBuildPlan::START ? g_Config.m_QmEntityStartColor : g_Config.m_QmEntityFinishColor;
+			const unsigned Value = Category == CQmEntityOverlayBuildPlan::DEATH         ? g_Config.m_QmEntityDeathColor :
+					       Category == CQmEntityOverlayBuildPlan::FREEZE        ? g_Config.m_QmEntityFreezeColor :
+					       Category == CQmEntityOverlayBuildPlan::UNFREEZE      ? g_Config.m_QmEntityUnfreezeColor :
+					       Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE   ? g_Config.m_QmEntityDeepFreezeColor :
+					       Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmEntityDeepUnfreezeColor :
+					       Category == CQmEntityOverlayBuildPlan::START         ? g_Config.m_QmEntityStartColor :
+												      g_Config.m_QmEntityFinishColor;
 			Color = color_cast<ColorRGBA>(ColorHSLA(Value)).WithAlpha(Color.a);
 		}
 		return Color;
@@ -386,8 +388,9 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 		const bool SolidWall = Sample.m_Type == QM_ENTITY_GRID_WALL_SOLID;
 		const bool Custom = g_Config.m_QmEntityCustomOutlineColors != 0;
 		const float Alpha = Wall && !Custom ? g_Config.m_QmEntityWallAlpha * 0.0085f :
-			Wall ? g_Config.m_QmEntityWallAlpha * g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha * 0.0001f :
-			Custom ? g_Config.m_QmOutlineAlpha * 0.01f : 0.85f;
+				    Wall            ? g_Config.m_QmEntityWallAlpha * g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha * 0.0001f :
+				    Custom          ? g_Config.m_QmOutlineAlpha * 0.01f :
+						      0.85f;
 		if(!Custom)
 		{
 			if(Wall)
@@ -399,13 +402,13 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			return ColorRGBA(pOutline[Category], false).WithAlpha(Alpha);
 		}
 
-		unsigned Value = Wall ? (SolidWall ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook) :
-			Sample.m_Type == TILE_TELEOUT || Sample.m_Type == QM_ENTITY_SURFACE_TELE_ENTRANCE ? g_Config.m_QmOutlineColorTele :
-			Sample.m_Category == CQmEntityOverlayBuildPlan::DEATH ? g_Config.m_QmOutlineColorKill :
-			Sample.m_Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE ? g_Config.m_QmOutlineColorDeepFreeze :
-			Sample.m_Category == CQmEntityOverlayBuildPlan::UNFREEZE ? g_Config.m_QmOutlineColorUnfreeze :
-			Sample.m_Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE ? g_Config.m_QmOutlineColorDeepUnfreeze :
-			g_Config.m_QmOutlineColorFreeze;
+		unsigned Value = Wall                                                                              ? (SolidWall ? g_Config.m_QmOutlineColorSolid : g_Config.m_QmOutlineColorNoHook) :
+				 Sample.m_Type == TILE_TELEOUT || Sample.m_Type == QM_ENTITY_SURFACE_TELE_ENTRANCE ? g_Config.m_QmOutlineColorTele :
+				 Sample.m_Category == CQmEntityOverlayBuildPlan::DEATH                             ? g_Config.m_QmOutlineColorKill :
+				 Sample.m_Category == CQmEntityOverlayBuildPlan::DEEP_FREEZE                       ? g_Config.m_QmOutlineColorDeepFreeze :
+				 Sample.m_Category == CQmEntityOverlayBuildPlan::UNFREEZE                          ? g_Config.m_QmOutlineColorUnfreeze :
+				 Sample.m_Category == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE                     ? g_Config.m_QmOutlineColorDeepUnfreeze :
+														     g_Config.m_QmOutlineColorFreeze;
 		if(g_Config.m_QmEntityUnifiedOutlineColor)
 			Value = g_Config.m_QmEntityOutlineColor;
 		return color_cast<ColorRGBA>(ColorHSLA(Value)).WithAlpha(Alpha);
@@ -457,9 +460,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 		SetSceneTile(6, 3, 10);
 
 		std::array<unsigned, SceneWidth * SceneHeight> aTopology{};
-		QmBuildEntitySurfaceTopology(SceneWidth, SceneHeight, aTopology,
-			[&](int X, int Y) { return aScene[(size_t)Y * SceneWidth + X]; },
-			g_Config.m_QmEntityMapEdgeExtend != 0);
+		QmBuildEntitySurfaceTopology(SceneWidth, SceneHeight, aTopology, [&](int X, int Y) { return aScene[(size_t)Y * SceneWidth + X]; }, g_Config.m_QmEntityMapEdgeExtend != 0);
 		const float Cell = std::min(Preview.w / (SceneWidth + 2.0f), Preview.h / (SceneHeight + 2.0f));
 		const float SceneLeft = Preview.x + (Preview.w - Cell * SceneWidth) * 0.5f;
 		const float SceneTop = Preview.y + (Preview.h - Cell * SceneHeight) * 0.5f;
@@ -488,10 +489,11 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 				const bool Wall = QmEntityGridIsWallType(Type);
 				const bool Tele = Type == QM_ENTITY_SURFACE_TELE_ENTRANCE || Type == TILE_TELEOUT;
 				ColorRGBA Fill = Wall ?
-					(Custom ? color_cast<ColorRGBA>(ColorHSLA(Type == QM_ENTITY_GRID_WALL_SOLID ? g_Config.m_QmEntityWallColorSolid : g_Config.m_QmEntityWallColorNoHook)) :
-						ColorRGBA(Type == QM_ENTITY_GRID_WALL_SOLID ? 0x819FBB : 0x83714D, false)).WithAlpha(QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityWallAlpha)) :
-					(Tele ? (Type == TILE_TELEOUT ? ColorRGBA(0xE7B9C2, false) : ColorRGBA(0x66D5F4, false)).WithAlpha(QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityOverlayTeleAlpha)) :
-						CategoryColor(SampleIt->m_Category));
+							 (Custom ? color_cast<ColorRGBA>(ColorHSLA(Type == QM_ENTITY_GRID_WALL_SOLID ? g_Config.m_QmEntityWallColorSolid : g_Config.m_QmEntityWallColorNoHook)) :
+								   ColorRGBA(Type == QM_ENTITY_GRID_WALL_SOLID ? 0x819FBB : 0x83714D, false))
+								 .WithAlpha(QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityWallAlpha)) :
+							 (Tele ? (Type == TILE_TELEOUT ? ColorRGBA(0xE7B9C2, false) : ColorRGBA(0x66D5F4, false)).WithAlpha(QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityOverlayTeleAlpha)) :
+								 CategoryColor(SampleIt->m_Category));
 				if(Wall && Enamel && !Custom)
 					Fill = ColorRGBA(Type == QM_ENTITY_GRID_WALL_SOLID ? 0x8E7B7A : 0x7F8C9E, false).WithAlpha(QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityWallAlpha));
 				if(Tele)
@@ -592,7 +594,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			const bool Solid = aSamples[Index].m_Type == QM_ENTITY_GRID_WALL_SOLID;
 			const float Alpha = QmComposeEntityOverlayAlpha(100, g_Config.m_QmEntityWallAlpha);
 			Fill = Custom ? color_cast<ColorRGBA>(ColorHSLA(Solid ? g_Config.m_QmEntityWallColorSolid : g_Config.m_QmEntityWallColorNoHook)) :
-				ColorRGBA(Enamel ? (Solid ? 0x8E7B7A : 0x7F8C9E) : (Solid ? 0x819FBB : 0x83714D), false);
+					ColorRGBA(Enamel ? (Solid ? 0x8E7B7A : 0x7F8C9E) : (Solid ? 0x819FBB : 0x83714D), false);
 			Fill.a = Alpha;
 		}
 		else if(aSamples[Index].m_Type == QM_ENTITY_SURFACE_TELE_ENTRANCE || aSamples[Index].m_Type == TILE_TELEOUT)

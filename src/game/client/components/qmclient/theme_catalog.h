@@ -128,7 +128,7 @@ bool PublishThemeEntries(std::vector<CTheme, TAllocator> &Themes, size_t Preserv
 			Theme.m_IsImage = Entry.m_IsImage;
 			Theme.m_IsBundled = Entry.m_IsBundled;
 			Theme.m_SelectionName = Entry.m_IsBundled ? Entry.m_Name :
-				(!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + (Entry.m_IsImage ? ".png" : ".map"));
+								    (!Entry.m_AnyFile.empty() ? Entry.m_AnyFile : Entry.m_Name + (Entry.m_IsImage ? ".png" : ".map"));
 			Theme.m_AnyFile = Entry.m_AnyFile;
 			Theme.m_DayFile = Entry.m_DayFile;
 			Theme.m_NightFile = Entry.m_NightFile;
