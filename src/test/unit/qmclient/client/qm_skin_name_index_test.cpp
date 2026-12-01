@@ -25,6 +25,17 @@ TEST(QmSkinNameIndex, HigherPriorityVariantReplacesExistingName)
 	EXPECT_STREQ(Index.Find("M_buoumao"), "M_buoumao");
 }
 
+TEST(QmSkinNameIndex, PrefixUpdateIdentifiesTheBaseSkinDespiteDifferentFilenameCase)
+{
+	EXPECT_STREQ(CSkinNameIndex::WithoutPrefix("Kitty_X_Ninja", "kitty"), "X_Ninja");
+	EXPECT_STREQ(CSkinNameIndex::WithoutPrefix("Kitty_x_ninja", "kitty"), "x_ninja");
+	EXPECT_EQ(CSkinNameIndex::WithoutPrefix("kitty_x_ninja", "coala"), nullptr);
+	EXPECT_EQ(CSkinNameIndex::WithoutPrefix("catkitty_x_ninja", "kitty"), nullptr);
+	EXPECT_EQ(CSkinNameIndex::WithoutPrefix("kittycat_x_ninja", "kitty"), nullptr);
+	EXPECT_EQ(CSkinNameIndex::WithoutPrefix("kitty_", "kitty"), nullptr);
+	EXPECT_EQ(CSkinNameIndex::WithoutPrefix("_x_ninja", ""), nullptr);
+}
+
 TEST(QmSkinNameIndex, EqualPriorityKeepsFirstCanonicalName)
 {
 	CSkinNameIndex Index;

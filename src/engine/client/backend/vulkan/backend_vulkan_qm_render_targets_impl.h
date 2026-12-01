@@ -848,7 +848,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 		return true;
 	SRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = pCommand->m_Mode == IGraphics::EBlurMode::DUAL;
+	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
 	if(Source.m_Image == VK_NULL_HANDLE || Source.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
 		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
 		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))) ||

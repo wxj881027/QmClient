@@ -771,7 +771,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		return;
 	const SOpenGLRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SOpenGLRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = pCommand->m_Mode == IGraphics::EBlurMode::DUAL;
+	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
 	if(Source.m_Texture == 0 || Destination.m_Texture == 0 || Source.m_Width <= 0 || Source.m_Height <= 0 || Destination.m_Width <= 0 || Destination.m_Height <= 0 ||
 		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
 		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))))

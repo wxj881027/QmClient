@@ -254,7 +254,7 @@ MACRO_CONFIG_INT(QmEnhancedProceduralRing, qm_enhanced_procedural_ring, 1, 0, 1,
 
 // UI / 界面
 MACRO_CONFIG_INT(QmGaussianBlur, qm_gaussian_blur, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable backdrop blur for translucent interface and all HUD backgrounds")
-MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase")
+MACRO_CONFIG_INT(QmBlurMode, qm_blur_mode, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise")
 // 聚焦光晕属于「界面效果」开关，只控制画不画；光晕颜色仍取强调色，不单开一条颜色配置。
 MACRO_CONFIG_INT(QmUiFocusGlow, qm_ui_focus_glow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show an accent glow around the focused input field")
 
@@ -886,11 +886,6 @@ MACRO_CONFIG_INT(QmChatSaveDraft, qm_chat_save_draft, 1, 0, 1, CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(QmPerfAutoRecord, qm_perf_auto_record, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically record performance diagnostics on startup")
 MACRO_CONFIG_INT(QmChatCommandCompletion, qm_chat_command_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show command completion in chat")
 MACRO_CONFIG_INT(QmChatEmojiCompletion, qm_chat_emoji_completion, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show emoji completion in chat")
-MACRO_CONFIG_COL(QmChatCompletionBgColor, qm_chat_completion_bg_color, 0x00002C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat completion background color")
-MACRO_CONFIG_INT(QmChatCompletionOpacity, qm_chat_completion_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat completion background opacity")
-MACRO_CONFIG_COL(QmChatCompletionTextColor, qm_chat_completion_text_color, 0xFF0000CC, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion text color")
-MACRO_CONFIG_COL(QmChatCompletionSelectedTextColor, qm_chat_completion_selected_text_color, 0xFF26DFCF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion selected text color")
-MACRO_CONFIG_COL(QmChatCompletionSelectedColor, qm_chat_completion_selected_color, 0x3326DFCF, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Chat completion selection background color")
 MACRO_CONFIG_INT(QmMessageMerge, qm_message_merge, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Merge consecutive identical player messages within 2 seconds")
 // echo 合并的滑动窗口：同一段 echo 文本在窗口内连续重复时只保留一次并计数。
 // 该行为始终生效，不受 qm_message_merge 影响；设为 0 关闭合并。
@@ -978,7 +973,7 @@ MACRO_CONFIG_INT(QmTranslateFtapiAutoEnable, qm_translate_ftapi_auto_enable, 0, 
 	"Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately.")
 
 // Translate - LLM API (OpenAI 兼容，默认智谱AI预设)
-MACRO_CONFIG_INT(QmTranslateLlmProvider, qm_translate_llm_provider, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)")
+MACRO_CONFIG_INT(QmTranslateLlmProvider, qm_translate_llm_provider, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)")
 
 // 各 Provider 的模型配置（切换 Provider 时自动切换对应模型）
 MACRO_CONFIG_STR(QmTranslateLlmModelZhipu, qm_translate_llm_model_zhipu, 32, "glm-4.7-flash", CFGFLAG_CLIENT | CFGFLAG_SAVE, "ZhipuAI model name")

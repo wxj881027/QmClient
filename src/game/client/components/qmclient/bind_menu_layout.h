@@ -6,6 +6,7 @@
 
 #include <base/vmath.h>
 
+#include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/ui_rect.h>
 
@@ -122,12 +123,47 @@ namespace qm_bind_menu_preview
 		return CUIRect{Center.x - CardWidth * 0.5f, Center.y - CardHeight * 0.5f, CardWidth, CardHeight};
 	}
 
+	inline void AdvanceBindWheelReveal(float &Progress, float &Velocity, bool Active, int AnimateWheelTimeMs, int MotionLevel, float Dt)
+	{
+		const float Target = Active ? 1.0f : 0.0f;
+		if(MotionLevel <= 0 || AnimateWheelTimeMs <= 0)
+		{
+			Progress = Target;
+			Velocity = 0.0f;
+			return;
+		}
+		if(Progress == Target && Velocity == 0.0f)
+			return;
+
+		const float Scale = std::clamp(AnimateWheelTimeMs / 250.0f, 0.35f, 2.5f);
+		SUiSpringConfig Spring = Active ? ui_token::motion::BIND_WHEEL_OPEN_SPRING : ui_token::motion::BIND_WHEEL_CLOSE_SPRING;
+		if(MotionLevel == 1)
+		{
+			const SUiSpringConfig Reduced = SUiSpringConfig::FromResponse((Active ? 0.16f : 0.12f) * Scale, 1.0f);
+			Spring.m_Stiffness = Reduced.m_Stiffness;
+			Spring.m_Damping = Reduced.m_Damping;
+		}
+		else
+		{
+			// 周期乘以 Scale 时，固有频率除以 Scale，阻尼比保持不变。
+			Spring.m_Stiffness /= Scale * Scale;
+			Spring.m_Damping /= Scale;
+		}
+		QmSpringAdvance(Progress, Velocity, Target, Spring, Dt);
+		const bool NearTarget = Active ? std::abs(Progress - Target) <= Spring.m_RestEpsilon : Progress <= Spring.m_RestEpsilon;
+		if(NearTarget && std::abs(Velocity) <= Spring.m_RestVelocity)
+		{
+			Progress = Target;
+			Velocity = 0.0f;
+		}
+	}
+
 	inline float RevealScaleFor(qm_bind_menu::ELayout Layout, float Reveal)
 	{
 		const float MinScale = Layout == qm_bind_menu::ELayout::WHEEL ?
 					       ui_token::bind_menu::WHEEL_ENTER_SCALE :
 					       ui_token::bind_menu::PANEL_ENTER_SCALE;
-		return MinScale + (1.0f - MinScale) * std::clamp(Reveal, 0.0f, 1.0f);
+		return MinScale + (1.0f - MinScale) * std::clamp(Reveal, 0.0f, 1.12f);
 	}
 
 	inline SLayout BuildLayout(const CUIRect &Area, qm_bind_menu::ELayout LayoutKind, int OptionCount, int Scroll, float UiScale,

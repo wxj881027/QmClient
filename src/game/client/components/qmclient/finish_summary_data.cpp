@@ -212,9 +212,112 @@ namespace
 	void ApplyGain(SSnapshot &Snapshot, std::optional<int64_t> PreviousPoints, int Gain)
 	{
 		Snapshot.m_PointsGained = {Gain, EStatus::READY};
+		if(PreviousPoints && !Snapshot.m_PreviousPoints)
+			Snapshot.m_PreviousPoints = PreviousPoints;
 		// 回包可能仍是通关前的总分；同一份奖励只与固定基线相加一次。
 		if(Gain > 0 && PreviousPoints && *PreviousPoints <= std::numeric_limits<int64_t>::max() - Gain)
 			Snapshot.m_Points = {std::max(Snapshot.m_Points.m_Value, *PreviousPoints + Gain), EStatus::READY};
+	}
+
+	std::optional<int64_t> ParsePositiveInt(std::string_view Text, size_t &Consumed)
+	{
+		int64_t Value = 0;
+		const char *pEnd = Text.data() + Text.size();
+		const auto [pAfter, Error] = std::from_chars(Text.data(), pEnd, Value);
+		if(Error != std::errc{} || pAfter == Text.data() || Value <= 0)
+			return std::nullopt;
+		Consumed = static_cast<size_t>(pAfter - Text.data());
+		return Value;
+	}
+
+	std::optional<int64_t> ParseClockTimeMs(std::string_view Text)
+	{
+		while(!Text.empty() && Text.front() == ' ')
+			Text.remove_prefix(1);
+		while(!Text.empty() && Text.back() == ' ')
+			Text.remove_suffix(1);
+		if(Text.empty())
+			return std::nullopt;
+		const size_t Dot = Text.find('.');
+		std::string_view Main = Dot == std::string_view::npos ? Text : Text.substr(0, Dot);
+		int64_t Millis = 0;
+		if(Dot != std::string_view::npos)
+		{
+			std::string_view Frac = Text.substr(Dot + 1);
+			if(Frac.empty() || Frac.size() > 3)
+				return std::nullopt;
+			int64_t FracVal = 0;
+			const auto [pAfter, Error] = std::from_chars(Frac.data(), Frac.data() + Frac.size(), FracVal);
+			if(Error != std::errc{} || pAfter != Frac.data() + Frac.size() || FracVal < 0)
+				return std::nullopt;
+			if(Frac.size() == 1)
+				Millis = FracVal * 100;
+			else if(Frac.size() == 2)
+				Millis = FracVal * 10;
+			else
+				Millis = FracVal;
+		}
+		int64_t Parts[3]{};
+		int PartCount = 0;
+		size_t Pos = 0;
+		while(Pos < Main.size())
+		{
+			if(PartCount >= 3)
+				return std::nullopt;
+			const size_t Colon = Main.find(':', Pos);
+			std::string_view Token = Colon == std::string_view::npos ? Main.substr(Pos) : Main.substr(Pos, Colon - Pos);
+			if(Token.empty())
+				return std::nullopt;
+			int64_t Val = 0;
+			const auto [pAfter, Error] = std::from_chars(Token.data(), Token.data() + Token.size(), Val);
+			if(Error != std::errc{} || pAfter != Token.data() + Token.size() || Val < 0 || Val > MAX_TIME_MS / 1000)
+				return std::nullopt;
+			Parts[PartCount++] = Val;
+			if(Colon == std::string_view::npos)
+				break;
+			Pos = Colon + 1;
+		}
+		if(PartCount == 0 || Main.back() == ':')
+			return std::nullopt;
+		int64_t TotalSeconds = 0;
+		if(PartCount == 1)
+		{
+			if(Parts[0] >= 60)
+				return std::nullopt;
+			TotalSeconds = Parts[0];
+		}
+		else if(PartCount == 2)
+		{
+			if(Parts[1] >= 60)
+				return std::nullopt;
+			TotalSeconds = Parts[0] * 60 + Parts[1];
+		}
+		else
+		{
+			if(Parts[1] >= 60 || Parts[2] >= 60)
+				return std::nullopt;
+			TotalSeconds = Parts[0] * 3600 + Parts[1] * 60 + Parts[2];
+		}
+		if(TotalSeconds > MAX_TIME_MS / 1000)
+			return std::nullopt;
+		const int64_t TotalMs = TotalSeconds * 1000 + Millis;
+		return TotalMs > 0 && TotalMs <= MAX_TIME_MS ? std::optional<int64_t>(TotalMs) : std::nullopt;
+	}
+
+	bool EqualsAsciiNoCase(std::string_view Left, std::string_view Right)
+	{
+		if(Left.size() != Right.size())
+			return false;
+		for(size_t i = 0; i < Left.size(); ++i)
+		{
+			const unsigned char A = static_cast<unsigned char>(Left[i]);
+			const unsigned char B = static_cast<unsigned char>(Right[i]);
+			const unsigned char LA = (A >= 'A' && A <= 'Z') ? static_cast<unsigned char>(A + ('a' - 'A')) : A;
+			const unsigned char LB = (B >= 'A' && B <= 'Z') ? static_cast<unsigned char>(B + ('a' - 'A')) : B;
+			if(LA != LB)
+				return false;
+		}
+		return true;
 	}
 }
 
@@ -244,6 +347,110 @@ namespace QmFinishSummary
 	{
 		Snapshot.m_ConfirmedAward = Award;
 		ApplyGain(Snapshot, PreviousPoints, Award);
+	}
+
+	SRankMessage ParseRankMessage(std::string_view Message, std::string_view Player, bool ExpectRankLine)
+	{
+		SRankMessage Result;
+		if(Message.empty() || Player.empty())
+			return Result;
+
+		// 1) 未上榜回包（中英文）
+		if(Message.starts_with(Player))
+		{
+			const std::string_view Rest = Message.substr(Player.size());
+			if(Rest == " is not ranked" || Rest == " 尚未上榜" || Rest == " 未上榜")
+			{
+				Result.m_Kind = ERankMessageKind::UNRANKED;
+				return Result;
+			}
+			// 2) 成绩摘要行："<Player> - <Time> - better than <N>%" / "<Player> - <Time> - 超过 <N>% 的玩家"
+			// 忽略他人代查回包（带 "requested by" 或 "由 ... 查询"）。
+			if(Rest.starts_with(" - ") &&
+				Rest.find(" - requested by ") == std::string_view::npos &&
+				Rest.find(" - 由 ") == std::string_view::npos)
+			{
+				const std::string_view AfterDash = Rest.substr(3);
+				const size_t Sep = AfterDash.find(" - ");
+				if(Sep != std::string_view::npos)
+				{
+					const std::string_view TimePart = AfterDash.substr(0, Sep);
+					const std::string_view Tail = AfterDash.substr(Sep + 3);
+					if(Tail.starts_with("better than ") || Tail.starts_with("超过 "))
+					{
+						if(const auto BestMs = ParseClockTimeMs(TimePart))
+						{
+							Result.m_Kind = ERankMessageKind::SUMMARY_LINE;
+							Result.m_BestTimeMs = BestMs;
+							return Result;
+						}
+					}
+				}
+			}
+		}
+
+		// 匿名排名行只匹配紧邻的本人摘要。
+		if(!ExpectRankLine)
+			return Result;
+
+		std::string_view Tail;
+		if(Message.starts_with("Global rank "))
+			Tail = Message.substr(std::string_view("Global rank ").size());
+		else if(Message.starts_with("Ranked "))
+			Tail = Message.substr(std::string_view("Ranked ").size());
+		else if(Message.starts_with("全局排名 "))
+			Tail = Message.substr(std::string_view("全局排名 ").size());
+		else if(Message.starts_with("排名 "))
+			Tail = Message.substr(std::string_view("排名 ").size());
+		else
+			return Result;
+
+		size_t Consumed = 0;
+		const auto GlobalRank = ParsePositiveInt(Tail, Consumed);
+		if(!GlobalRank)
+			return Result;
+		Result.m_Kind = ERankMessageKind::RANK_LINE;
+		Result.m_Rank = GlobalRank;
+		Tail.remove_prefix(Consumed);
+
+		// 可选区域排名后缀：" - <Region> ranked <RegRank>" / " - <Region> 排名 <RegRank>" / "unranked" / "未上榜"
+		if(Tail.starts_with(" - "))
+		{
+			Tail.remove_prefix(3);
+			const size_t Space = Tail.find(' ');
+			if(Space != std::string_view::npos)
+			{
+				const std::string_view Region = Tail.substr(0, Space);
+				const std::string_view RegTail = Tail.substr(Space + 1);
+				if(EqualsAsciiNoCase(Region, "CHN"))
+				{
+					Result.m_ChinaRankKnown = true;
+					std::string_view NumPart;
+					if(RegTail.starts_with("rank "))
+						NumPart = RegTail.substr(std::string_view("rank ").size());
+					else if(RegTail.starts_with("ranked "))
+						NumPart = RegTail.substr(std::string_view("ranked ").size());
+					else if(RegTail.starts_with("排名 "))
+						NumPart = RegTail.substr(std::string_view("排名 ").size());
+					if(!NumPart.empty())
+					{
+						size_t RegConsumed = 0;
+						Result.m_ChinaRank = ParsePositiveInt(NumPart, RegConsumed);
+					}
+				}
+			}
+		}
+		return Result;
+	}
+
+	bool StoreServerRanks(SRemoteData &Data, const SRankMessage &Ranks, std::optional<int64_t> BestMs, std::optional<int64_t> FinishMs)
+	{
+		if(!Ranks.m_Rank || !BestMs || (FinishMs && Centiseconds(*BestMs) > Centiseconds(*FinishMs)))
+			return false;
+		Data.m_ServerRank = Ranks.m_Rank;
+		if(Ranks.m_ChinaRank)
+			Data.m_ServerChinaRank = Ranks.m_ChinaRank;
+		return true;
 	}
 
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out)
@@ -350,6 +557,49 @@ namespace QmFinishSummary
 				if(!Result.m_ChinaRank || !Result.m_ChinaBestTimeMs)
 					return false;
 			}
+		}
+		Out = std::move(Result);
+		return true;
+	}
+
+	std::string DdqueryChinaRankSql(std::string_view Player, std::string_view Map)
+	{
+		const auto Quote = [](std::string_view Value) {
+			std::string Literal("'");
+			for(char Ch : Value)
+			{
+				Literal += Ch;
+				if(Ch == '\'')
+					Literal += Ch;
+			}
+			return Literal + "'";
+		};
+		return "SELECT variant,map,player,rank,time FROM v_best_country WHERE variant='chn' AND player=" + Quote(Player) + " AND map=" + Quote(Map);
+	}
+
+	bool ParseDdqueryChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out)
+	{
+		const auto Root = Parse(pJson, Length);
+		const auto *pOk = Field(Root.get(), "ok");
+		const auto *pRows = Field(Root.get(), "rows");
+		if(pOk->type != json_boolean || !json_boolean_get(pOk) || pRows->type != json_array || pRows->u.array.length > 1)
+			return false;
+		SRemoteData Result;
+		Result.m_Map = Map;
+		if(pRows->u.array.length == 1)
+		{
+			const auto *pRow = json_array_get(pRows, 0);
+			if(pRow->type != json_array || pRow->u.array.length != 5)
+				return false;
+			std::string Region, RowMap, RowPlayer;
+			if(!Text(json_array_get(pRow, 0), Region) || Region != "chn" ||
+				!Text(json_array_get(pRow, 1), RowMap) || RowMap != Map ||
+				!Text(json_array_get(pRow, 2), RowPlayer) || RowPlayer != Player)
+				return false;
+			Result.m_SnapshotChinaRank = Integer(json_array_get(pRow, 3), 1);
+			Result.m_SnapshotChinaBestMs = TimeMs(json_array_get(pRow, 4));
+			if(!Result.m_SnapshotChinaRank || !Result.m_SnapshotChinaBestMs)
+				return false;
 		}
 		Out = std::move(Result);
 		return true;
@@ -579,7 +829,14 @@ namespace QmFinishSummary
 		}
 		Snapshot.m_LocalRank = {Rank, EStatus::READY};
 		if(PreviousBest)
+		{
+			Snapshot.m_PreviousLocalRank = PreviousRank;
 			Snapshot.m_LocalRankChange = PreviousRank - Rank;
+		}
+		else
+		{
+			Snapshot.m_PreviousLocalRank.reset();
+		}
 		Snapshot.m_LocalRankTotal = {static_cast<int64_t>(Times.size()), EStatus::READY};
 	}
 
@@ -601,6 +858,12 @@ namespace QmFinishSummary
 		Snapshot.m_ChinaRank = RemoteValue(After.m_ChinaRank, Before.m_ChinaRank, RankReflectsFinish(After.m_ChinaBestTimeMs, Snapshot.m_TimeMs, ConfirmedFinish));
 		if(After.m_ChinaRankKnown && !After.m_ChinaRank)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
+		if(!After.m_ChinaRank && After.m_SnapshotChinaRank)
+			Snapshot.m_ChinaRank = RemoteValue(After.m_SnapshotChinaRank, std::nullopt, RankReflectsFinish(After.m_SnapshotChinaBestMs, Snapshot.m_TimeMs, ConfirmedFinish));
+		if(After.m_ServerRank)
+			Snapshot.m_Rank = {*After.m_ServerRank, EStatus::READY};
+		if(After.m_ServerChinaRank)
+			Snapshot.m_ChinaRank = {*After.m_ServerChinaRank, EStatus::READY};
 		if(Axiom)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
 		Snapshot.m_RankChange = RankChange(Before.m_Rank, Snapshot.m_Rank);
@@ -614,6 +877,10 @@ namespace QmFinishSummary
 		const bool HadFinish = HistoryKnown && PreviousBest.has_value();
 		const bool FirstFinish = HistoryKnown && !PreviousBest &&
 					 (Axiom || Snapshot.m_Comparison == EComparison::FIRST || Snapshot.m_Comparison == EComparison::UNKNOWN);
+		Snapshot.m_IsFirstFinish = Snapshot.m_Comparison == EComparison::FIRST || FirstFinish;
+		Snapshot.m_PreviousRank = Snapshot.m_IsFirstFinish ? std::nullopt : Before.m_Rank;
+		Snapshot.m_PreviousChinaRank = (Snapshot.m_IsFirstFinish || Axiom) ? std::nullopt : Before.m_ChinaRank;
+		Snapshot.m_PreviousPoints = Before.m_Points;
 		const bool NewFinishVisible = ConfirmedFinish && CurrentHistory && CurrentBest.has_value();
 		const int MapPoints = After.m_MapPoints >= 0 ? After.m_MapPoints : Before.m_MapPoints;
 		const bool ShowMapAward = FirstFinish && MapPoints >= 0;

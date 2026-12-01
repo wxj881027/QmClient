@@ -1665,11 +1665,14 @@ Axiom website
 Axis
 == 축
 
+Back to server list
+== 서버 목록으로 돌아가기
+
 Backdrop blur
 == 배경 흐림
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== 배경 흐림 알고리즘: 0=가우시안, 1=Kawase, 2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== 배경 흐림 알고리즘: 0=가우시안, 1=Kawase, 2=Dual Kawase, 3=노이즈
 
 Backend to use (e.g. OpenGL or Vulkan)
 == 사용할 백엔드 (예: OpenGL 또는 Vulkan)
@@ -1766,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == 배경 음악 볼륨
-
-Background opacity
-== 배경 불투명도
 
 Background stroke color
 == 배경 스트로크 색상
@@ -2082,6 +2082,9 @@ Build the status text shown above Tees
 Built-in
 == 내장
 
+Built-in Shengyan LLM via QmClient service, no API key required.
+== QmClient 서비스를 통한 내장 Shengyan LLM(API 키 불필요).
+
 Button browser
 == 버튼 브라우저
 
@@ -2384,21 +2387,6 @@ Chat command (e.g. showall 1)
 
 Chat completion appearance
 == 채팅 자동 완성 모양
-
-Chat completion background color
-== 채팅 자동 완성 배경색
-
-Chat completion background opacity
-== 채팅 자동 완성 배경 불투명도
-
-Chat completion selected text color
-== 채팅 자동 완성 선택된 텍스트 색상
-
-Chat completion selection background color
-== 채팅 자동 완성 선택 배경색
-
-Chat completion text color
-== 채팅 자동 완성 텍스트 색상
 
 Chat emoji completion
 == 채팅 이모지 자동 완성
@@ -8325,6 +8313,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == 조작 중인 티가 다른 플레이어의 망치로 풀리면 관전을 끝냅니다. 시간 경과로 풀릴 때는 작동하지 않습니다.
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== 기존 티를 남긴 채 새 포트와 임시 타임아웃 코드로 재접속
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == 경로를 비워 두면 자동으로 찾습니다. 상태에 Steam을 찾을 수 없음이 표시될 때만 입력하세요.
 
@@ -8508,8 +8499,8 @@ LLM API
 LLM provider
 == LLM 제공자
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM 제공자 (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=사용자 정의)
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM 제공자 (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=사용자 정의, 4=Shengyan)
 
 LLM translation concurrency (0=auto)
 == LLM 번역 동시 요청 수 (0=자동)
@@ -9405,6 +9396,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == 더 강한 효과와 균형 잡힌 GPU 부하를 제공하는 다중 해상도 블러입니다.
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== 미세한 화면 공간 입자를 더해 반투명 유리 질감을 구현하는 다중 해상도 블러입니다.
+
 Multi-select move
 == 다중 선택 이동
 
@@ -9999,6 +9993,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == 캐시된 Rank 1 리플레이가 아직 없습니다. Rank 1 페이지에서 검색하여 다운로드할 수 있습니다.
 
+No reason given
+== 사유가 지정되지 않았습니다
+
 No recently used skins
 == 최근 사용한 스킨 없음
 
@@ -10058,6 +10055,9 @@ No tee nearby
 
 No unfinished maps available
 == 사용 가능한 미완성 맵이 없습니다
+
+Noise
+== 노이즈
 
 Noise reduction mode
 == 노이즈 감소 모드
@@ -12138,8 +12138,14 @@ Receiving
 Recent
 == 최근
 
+Reclaim the last detached main or dummy Tee (default: main)
+== 마지막으로 분리한 본체 또는 더미 티 되찾기 (기본값: main)
+
 Recommended settings
 == 권장 설정
+
+Reconnect as new player
+== 새 플레이어로 재접속
 
 Reconnect in %d sec
 == %d 초 후 재접속
@@ -12699,9 +12705,6 @@ Reset all or one tuning variable to default
 Reset camera view
 == 카메라 시점 초기화
 
-Reset chat completion appearance
-== 채팅 자동 완성 모양 초기화
-
 Reset chat on escape
 == Escape 키로 채팅 초기화
 
@@ -12842,6 +12845,9 @@ Retrying…
 
 Return to respawn point
 == 리스폰 지점으로 돌아가기
+
+Return to server
+== 서버로 돌아가기
 
 Reverse chat gradient colors
 == 그라데이션 색상 반전 (채팅)
@@ -13449,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == 커서 아래에 선택된 후보 %d/%d.
 
-Selected text color
-== 선택된 텍스트 색상
-
 Selected timertype is not supported by your client
 == 선택한 타이머 유형을 클라이언트에서 지원하지 않습니다
 
@@ -13460,9 +13463,6 @@ Selecting download source...
 
 Selection
 == 선택 항목
-
-Selection background color
-== 선택 배경색
 
 Selects the country flag shown for you and for the dummy.
 == 자신과 더미에게 표시할 국기를 선택합니다.
@@ -13658,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 빠른 연습 중 서버 쪽 고스트 불투명도 (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 배경색과 배경 불투명도를 설정한 뒤 글자색, 선택 글자색, 선택 배경색을 정합니다. 아래에 미리보기가 나옵니다.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 표시 방식을 키를 누를 때와 항상 표시 중에서 고르고, 권총 안내선과 닌자 경로 예측을 선택한 뒤 색, 선 두께, 불투명도를 조절하세요.
@@ -14994,8 +14991,35 @@ Shutdown server when empty
 Side
 == 측면
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== 티 타임아웃 보호를 유지하면서 현재 서버에서 조용히 연결 해제
+Silent disconnect
+== 조용히 연결 해제
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== 조용히 연결을 해제했습니다 (0.7 클라이언트는 타임아웃 보호된 티를 되찾을 수 없습니다)
+
+Silent disconnect (disconnected before entering game)
+== 조용히 연결을 해제했습니다 (게임에 입장하기 전에 연결이 끊어졌습니다)
+
+Silent disconnect (no timeout code configured)
+== 조용히 연결을 해제했습니다 (타임아웃 보호 코드가 설정되지 않았습니다)
+
+Silent disconnect (server does not advertise timeout protection)
+== 조용히 연결을 해제했습니다 (서버가 타임아웃 보호를 지원하지 않습니다)
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== 조용히 연결을 해제했습니다 (타임아웃 코드가 아직 전송되지 않아 티가 보호되지 않을 수 있습니다)
+
+Silent disconnect (timeout protection active)
+== 조용히 연결을 해제했습니다 (타임아웃 보호가 활성화되어 기존 티가 서버에 유지됩니다)
+
+Silently disconnect the dummy
+== 더미만 조용히 연결 해제
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== all|dummy|reconnect|detach 모드로 조용히 연결 해제 (기본값: all)
+
+Silently reconnect using the same local port
+== 동일한 로컬 포트로 조용히 재접속
 
 Silky capsule
 == 부드러운 캡슐

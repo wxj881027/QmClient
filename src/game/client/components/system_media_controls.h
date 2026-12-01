@@ -12,6 +12,7 @@
 #include <game/client/components/qmclient/netease_hook/qm_netease_hook_provider.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -131,6 +132,142 @@ namespace SystemMediaControls
 		return SmtcEnabled || NeteaseHookEnabled;
 	}
 
+	struct SAlbumArtGradient
+	{
+		std::array<ColorRGBA, 3> m_aStops{};
+		bool m_Valid = false;
+		std::array<ColorRGBA, 7> m_aBarColors{};
+		bool m_HasBarColors = false;
+		ColorRGBA m_DominantColor{};
+	};
+
+	inline SAlbumArtGradient ExtractAlbumArtGradient(const uint8_t *pRgba, uint32_t Width, uint32_t Height)
+	{
+		if(!pRgba || !Width || !Height)
+			return {};
+		struct SSector
+		{
+			float m_Weight = 0.0f;
+			vec3 m_Sum{0.0f, 0.0f, 0.0f};
+		};
+		using TSectors = std::array<SSector, 25>; // 最后一格保留灰阶及低饱和度原色。
+		TSectors aSectors{};
+		std::array<TSectors, 7> aBands{};
+		std::array<float, 7> aVisibleSamples{};
+		std::array<int, 7> aSampleCounts{};
+		vec3 Sum(0.0f, 0.0f, 0.0f);
+		float Samples = 0.0f;
+		const uint32_t Rows = std::min(Height, 24u);
+		for(uint32_t Y = 0; Y < Rows; ++Y)
+		{
+			const size_t Row = static_cast<size_t>((uint64_t(2 * Y + 1) * Height) / (2 * Rows));
+			for(uint32_t X = 0; X < 24; ++X)
+			{
+				const size_t Col = static_cast<size_t>((uint64_t(2 * X + 1) * Width) / 48);
+				const auto *pPixel = pRgba + (Row * Width + Col) * 4;
+				const int Band = (2 * X + 1) * 7 / 48;
+				++aSampleCounts[Band];
+				if(pPixel[3] < 32)
+					continue;
+				const float Alpha = pPixel[3] / 255.0f;
+				const vec3 Rgb = vec3(pPixel[0], pPixel[1], pPixel[2]) / 255.0f;
+				Sum += Rgb * Alpha;
+				Samples += Alpha;
+				const auto Hsl = color_cast<ColorHSLA>(ColorRGBA(Rgb.x, Rgb.y, Rgb.z));
+				if(Hsl.l < 0.03f)
+					continue;
+				aVisibleSamples[Band] += Alpha;
+				const int Bin = Hsl.s < 0.14f ? 24 : static_cast<int>(Hsl.h * 24) % 24;
+				const float Weight = Alpha * (0.12f + Hsl.s) * (1.0f - 0.85f * std::abs(2.0f * Hsl.l - 1.0f));
+				for(auto *pSector : {&aSectors[Bin], &aBands[Band][Bin]})
+				{
+					pSector->m_Sum += Rgb * Weight;
+					pSector->m_Weight += Weight;
+				}
+			}
+		}
+		if(!Samples)
+			return {};
+		const auto LighterWeight = [](const SSector &A, const SSector &B) { return A.m_Weight < B.m_Weight; };
+		const auto Representative = [&](const TSectors &Sectors, vec3 Fallback) {
+			const auto &Best = *std::max_element(Sectors.begin(), Sectors.end(), LighterWeight);
+			return Best.m_Weight > 0.0f ? Best.m_Sum / Best.m_Weight : Fallback;
+		};
+		const vec3 Global = Representative(aSectors, Sum / Samples);
+		std::array<vec3, 7> aColors;
+		for(size_t i = 0; i < aColors.size(); ++i)
+			aColors[i] = aVisibleSamples[i] >= 0.12f * aSampleCounts[i] ? Representative(aBands[i], Global) : Global;
+
+		SAlbumArtGradient Result;
+		Result.m_Valid = true;
+		Result.m_HasBarColors = true;
+		Result.m_DominantColor = {Global.x, Global.y, Global.z};
+		for(int i = 0; i < 7; ++i)
+		{
+			// 跨色相边缘降低邻带权重，保留分色封面的边界。
+			vec3 Rgb = aColors[i];
+			for(const int Adjacent : {std::max(0, i - 1), std::min(6, i + 1)})
+			{
+				const vec3 Delta = aColors[Adjacent] - aColors[i];
+				Rgb += Delta * (0.09f / (1.0f + 4.0f * dot(Delta, Delta)));
+			}
+			const float Luma = dot(Rgb, vec3(0.2126f, 0.7152f, 0.0722f));
+			if(Luma < 0.28f)
+			{
+				// 优先沿 RGB 原方向提高曝光。蓝色等单通道饱和时限制混白量。
+				const float Peak = std::max({Rgb.x, Rgb.y, Rgb.z, 0.001f});
+				const float Gain = std::min(1.0f / Peak, 0.28f / std::max(0.001f, Luma));
+				Rgb *= Gain;
+				const float Chroma = std::max({Rgb.x, Rgb.y, Rgb.z}) - std::min({Rgb.x, Rgb.y, Rgb.z});
+				const float Lift = std::min(0.28f * (1.0f - Chroma) + 0.045f * Chroma,
+					std::max(0.0f, 0.28f - Luma * Gain) / (1.0f - Luma * Gain));
+				Rgb = mix(Rgb, vec3(1.0f, 1.0f, 1.0f), Lift);
+			}
+			Result.m_aBarColors[i] = {Rgb.x, Rgb.y, Rgb.z};
+		}
+		// 三停靠色仍按旧接口的浅色渐变语义生成。
+		const auto Dominant = std::max_element(aSectors.begin(), aSectors.end() - 1, LighterWeight);
+		const auto Tint = [](vec3 Rgb) { return color_cast<ColorHSLA>(ColorRGBA(Rgb.x, Rgb.y, Rgb.z)); };
+		if(Dominant->m_Weight == 0.0f)
+		{
+			const auto Neutral = Tint(Sum / static_cast<float>(Samples));
+			auto Silver = [&](float Lightness) {
+				return color_cast<ColorRGBA>(ColorHSLA(Neutral.h, std::min(Neutral.s, 0.12f), Lightness));
+			};
+			Result.m_aStops = {Silver(0.68f), Silver(0.80f), Silver(0.92f)};
+			return Result;
+		}
+		auto First = Tint(Dominant->m_Sum / Dominant->m_Weight);
+		auto Last = First;
+		float BestWeight = 0.0f;
+		for(int Bin = 0; Bin < 24; ++Bin)
+		{
+			const auto &Sector = aSectors[Bin];
+			if(Sector.m_Weight <= BestWeight)
+				continue;
+			const auto Candidate = Tint(Sector.m_Sum / Sector.m_Weight);
+			if(std::abs(std::remainder(Candidate.h - First.h, 1.0f)) >= 35.0f / 360.0f)
+			{
+				Last = Candidate;
+				BestWeight = Sector.m_Weight;
+			}
+		}
+		if(BestWeight == 0.0f)
+		{
+			First.h -= 14.0f / 360.0f;
+			Last.h += 14.0f / 360.0f;
+			Last.l = std::max(First.l, 0.60f) + 0.12f;
+		}
+		auto Stop = [&](float Fraction) {
+			const float Hue = First.h + Fraction * std::remainder(Last.h - First.h, 1.0f);
+			return color_cast<ColorRGBA>(ColorHSLA(Hue - std::floor(Hue),
+				std::clamp(mix(First.s, Last.s, Fraction), 0.42f, 0.92f),
+				std::clamp(mix(First.l, Last.l, Fraction), 0.60f, 0.86f)));
+		};
+		Result.m_aStops = {Stop(0.0f), Stop(0.5f), Stop(1.0f)};
+		return Result;
+	}
+
 	struct SAlbumArtDecodeSize
 	{
 		uint32_t m_Width = 0;
@@ -229,6 +366,7 @@ public:
 		double m_PlaybackRate = 1.0;
 		IGraphics::CTextureHandle m_AlbumArt;
 		IGraphics::CTextureHandle m_AlbumArtCircular;
+		SystemMediaControls::SAlbumArtGradient m_AlbumArtGradient{};
 		int m_AlbumArtWidth = 0;
 		int m_AlbumArtHeight = 0;
 	};

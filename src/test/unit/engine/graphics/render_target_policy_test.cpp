@@ -45,6 +45,16 @@ TEST(GraphicsRenderTargetGaussianBlur, KernelRejectsInvalidParameters)
 	EXPECT_FALSE(IGraphics::CalculateGaussianBlurKernel(Params, aWeights));
 }
 
+TEST(GraphicsRenderTargetGaussianBlur, BlurModePyramidPolicyCoversDualAndNoise)
+{
+	using EBlurMode = IGraphics::EBlurMode;
+	EXPECT_FALSE(IGraphics::UsesDualKawasePyramid(EBlurMode::GAUSSIAN));
+	EXPECT_FALSE(IGraphics::UsesDualKawasePyramid(EBlurMode::KAWASE));
+	EXPECT_TRUE(IGraphics::UsesDualKawasePyramid(EBlurMode::DUAL));
+	EXPECT_TRUE(IGraphics::UsesDualKawasePyramid(EBlurMode::NOISE));
+	EXPECT_EQ(IGraphics::BLUR_MODE_COUNT, 4);
+}
+
 TEST(GraphicsRenderTargetGaussianBlur, DualKawasePyramidUsesHalfAndQuarterResolution)
 {
 	EXPECT_EQ(IGraphics::DualKawasePyramidDimension(1920, 0), 960);

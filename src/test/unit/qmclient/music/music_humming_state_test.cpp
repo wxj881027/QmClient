@@ -168,11 +168,11 @@ TEST(QmHummingState, DisableOrUnavailableSongCancelsPendingLines)
 	EXPECT_EQ(State.PendingLine(960000), nullptr);
 }
 
-TEST(QmHummingState, SourceSongGenerationProcessAndConnectionChangesCancelTheGroup)
+TEST(QmHummingState, SourceSongGenerationAndProcessChangesCancelTheGroup)
 {
 	const SHummingIdentity Variants[] = {
 		{2, 42, 7, 100, 0, 5}, {1, 43, 7, 100, 0, 5}, {1, 42, 8, 100, 0, 5},
-		{1, 42, 7, 101, 0, 5}, {1, 42, 7, 100, 1, 5}, {1, 42, 7, 100, 0, 6}};
+		{1, 42, 7, 101, 0, 5}};
 	for(size_t Index = 0; Index < std::size(Variants); ++Index)
 	{
 		SCOPED_TRACE(Index);
@@ -182,6 +182,48 @@ TEST(QmHummingState, SourceSongGenerationProcessAndConnectionChangesCancelTheGro
 		EXPECT_EQ(State.PendingLine(363000), nullptr);
 		EXPECT_TRUE(State.NeedsSchedule());
 	}
+}
+
+TEST(QmHummingState, SwitchingMainAndDummyPreservesTimerAndPendingGroup)
+{
+	auto State = DueState();
+	const auto Main = Identity();
+	auto Dummy = Main;
+	Dummy.m_Connection = 1;
+	Dummy.m_LocalId = 12;
+	auto Reconnecting = Dummy;
+	Reconnecting.m_LocalId = -1;
+	for(const auto &Current : {Dummy, Reconnecting, Dummy, Main})
+	{
+		SCOPED_TRACE(::testing::Message() << Current.m_Connection << ", " << Current.m_LocalId);
+		State.Synchronize(true, Current);
+		EXPECT_FALSE(State.NeedsSchedule());
+	}
+	EXPECT_FALSE(State.GroupDue(359999));
+	ASSERT_TRUE(State.GroupDue(360000));
+	ASSERT_TRUE(State.BeginGroup(Song(), 0, 360000));
+	ASSERT_NE(State.PendingLine(360000), nullptr);
+	EXPECT_EQ(*State.PendingLine(360000), "♪ one");
+	State.FinishLine(true, 360000, 600000);
+
+	State.Synchronize(true, Dummy);
+	EXPECT_EQ(State.PendingLine(362999), nullptr);
+	ASSERT_NE(State.PendingLine(363000), nullptr);
+	EXPECT_EQ(*State.PendingLine(363000), "♪ two");
+	State.FinishLine(true, 363000, 600000);
+
+	State.Synchronize(true, Main);
+	EXPECT_EQ(State.PendingLine(365999), nullptr);
+	ASSERT_NE(State.PendingLine(366000), nullptr);
+	EXPECT_EQ(*State.PendingLine(366000), "♪ three");
+}
+
+TEST(QmHummingState, ResolveHummingSendConnectionFallsBackToMainWhenDummyOffline)
+{
+	EXPECT_EQ(ResolveHummingSendConnection(0, false), 0);
+	EXPECT_EQ(ResolveHummingSendConnection(0, true), 0);
+	EXPECT_EQ(ResolveHummingSendConnection(1, true), 1);
+	EXPECT_EQ(ResolveHummingSendConnection(1, false), 0);
 }
 
 TEST(QmHummingState, RepeatedUpdatesOfTheSameSongPreservePendingLines)

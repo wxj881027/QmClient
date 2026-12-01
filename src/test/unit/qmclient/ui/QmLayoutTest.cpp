@@ -433,6 +433,21 @@ TEST(QmGaussianBlurRender, TargetUsesQuarterResolutionAndRoundsUp)
 	EXPECT_EQ(UiGaussianBlurTargetDimension(0), 0);
 }
 
+TEST(QmGaussianBlurRender, DestinationSizeDependsOnModeAndScreenDimensions)
+{
+	using EBlurMode = IGraphics::EBlurMode;
+	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::GAUSSIAN), ivec2(480, 270));
+	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::KAWASE), ivec2(480, 270));
+	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::DUAL), ivec2(480, 270));
+	EXPECT_EQ(UiBlurDestinationSize(1920, 1080, EBlurMode::NOISE), ivec2(1920, 1080));
+	EXPECT_EQ(UiBlurDestinationSize(2560, 1440, EBlurMode::NOISE), ivec2(2560, 1440));
+	EXPECT_EQ(UiBlurDestinationSize(3840, 2160, EBlurMode::NOISE), ivec2(1920, 1080));
+	EXPECT_EQ(UiBlurDestinationSize(2561, 1441, EBlurMode::NOISE), ivec2(1281, 721));
+	EXPECT_EQ(UiBlurDestinationSize(1441, 2561, EBlurMode::NOISE), ivec2(721, 1281));
+	EXPECT_EQ(UiBlurDestinationSize(0, 1080, EBlurMode::NOISE), ivec2(0, 0));
+	EXPECT_EQ(UiBlurDestinationSize(1920, -1, EBlurMode::DUAL), ivec2(0, 0));
+}
+
 TEST(QmScoreboardRender, PlayerRowsAlwaysUseFullDetail)
 {
 	const SScoreboardRowRenderDetail Detail = ResolveScoreboardRowRenderDetail();

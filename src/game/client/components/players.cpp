@@ -800,7 +800,7 @@ void CPlayers::RenderHook(
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookChainCount, s_aHookChainRenderInfo);
 
 	Graphics()->QuadsSetRotation(0);
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 
 	if(g_Config.m_QmRainbowHook && !DontOthers)
 		Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
@@ -1337,7 +1337,7 @@ void CPlayers::RenderPlayer(
 
 		// 服务器时间线上 Tee 的落点影子，练习期间和其它服务器侧 Tee 一起受
 		// 影子开关约束：整组隐藏时不该只剩这一圈残影。
-		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, 1.0f);
+		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, GameClient()->OtherTeamAlpha(ClientId));
 		if(ShadowAlpha > 0.0f)
 			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
@@ -1704,7 +1704,7 @@ void CPlayers::RenderPlayerGhost(
 	{
 		if(!(RenderInfo.m_TeeRenderFlags & TEE_NO_WEAPON))
 		{
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 			Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2 + Angle);
 
 			if(ClientId < 0)

@@ -368,7 +368,13 @@ public:
 		GAUSSIAN = 0,
 		KAWASE = 1,
 		DUAL = 2,
+		NOISE = 3,
 	};
+	static constexpr int BLUR_MODE_COUNT = 4;
+	static constexpr bool UsesDualKawasePyramid(EBlurMode Mode)
+	{
+		return Mode == EBlurMode::DUAL || Mode == EBlurMode::NOISE;
+	}
 
 	struct SGaussianBlurParams
 	{

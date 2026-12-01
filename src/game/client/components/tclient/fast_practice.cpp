@@ -1883,7 +1883,7 @@ bool CFastPractice::PublishPracticeNewPredictedFeedback(int Slot, CCharacter *pC
 		if(Events & COREEVENT_AIR_JUMP)
 		{
 			GameClient()->m_aLastPredictedAirJumpTick[Slot] = Tick;
-			GameClient()->m_Effects.AirJump(Pos, 1.0f, 1.0f);
+			GameClient()->m_Effects.AirJump(Pos, GameClient()->OtherTeamAlpha(pChar->GetCid()), 1.0f);
 		}
 	}
 	if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
@@ -1937,7 +1937,7 @@ void CFastPractice::TrackPracticeTileFeedback(int ClientId, CCharacter *pChar, c
 	// 服务器在 practice 队伍里对死亡 tile 只播一次/秒的死亡效果并冻结；
 	// 分支世界不再冻结，改为立刻回退，所以每个新进入的 tick 播一次反馈。
 	if(!GameClient()->m_SuppressEvents)
-		GameClient()->m_Effects.PlayerDeath(AfterPos, ClientId, 1.0f);
+		GameClient()->m_Effects.PlayerDeath(AfterPos, ClientId, GameClient()->OtherTeamAlpha(ClientId));
 	if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
 		if(GetQmFocusModeDecisions().m_PlayDeathOrSpawnSound)
 			GameClient()->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_PLAYER_DIE, 1.0f, AfterPos);
@@ -2332,7 +2332,7 @@ bool CFastPractice::OverridePredict()
 				if(!GameClient()->m_PredictedWorld.m_WorldConfig.m_IsDDRace)
 				{
 					if(!GameClient()->m_SuppressEvents)
-						GameClient()->m_Effects.Explosion(ImpactPos, 1.0f);
+						GameClient()->m_Effects.Explosion(ImpactPos, GameClient()->OtherTeamAlpha(TrackedProj.m_Owner));
 					if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
 						GameClient()->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
 				}

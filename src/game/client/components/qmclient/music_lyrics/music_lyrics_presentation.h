@@ -40,6 +40,7 @@ private:
 	void SynchronizeSinging(const QmMusicLyrics::SSourceSnapshot &Source, int SourceId);
 
 	SFrame m_Frame;
+	QmMusicLyrics::CLyricDisplayHold m_DisplayHold;
 	QmMusicLyrics::CCommunityLyrics m_CommunityLyrics;
 	QmMusicLyrics::CHummingState m_Humming;
 	QmMusicLyrics::CSingingState m_Singing;

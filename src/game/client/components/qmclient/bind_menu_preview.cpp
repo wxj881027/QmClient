@@ -249,11 +249,12 @@ namespace qm_bind_menu_preview
 	}
 
 	void Render(CUi *pUi, CGameClient *pGameClient, const SLayout &Layout, qm_bind_menu::EMenu Menu,
-		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha)
+		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha, float ScaleReveal)
 	{
 		pUi->MapScreen();
 		pUi->Graphics()->BlendNormal();
-		const float RevealScale = RevealScaleFor(Layout.m_Layout, Alpha);
+		Alpha = std::clamp(Alpha, 0.0f, 1.0f);
+		const float RevealScale = RevealScaleFor(Layout.m_Layout, ScaleReveal >= 0.0f ? ScaleReveal : Alpha);
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(Alpha, ui_token::panel::SURFACE_COLOR_SCALE);
 

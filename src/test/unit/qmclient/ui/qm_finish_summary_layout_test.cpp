@@ -209,3 +209,79 @@ TEST(QmFinishSummaryMotion, DisablingMotionLevelsTheCardImmediately)
 	EXPECT_FLOAT_EQ(Rect.w, Host.w);
 	EXPECT_FLOAT_EQ(Rect.h, Host.h);
 }
+
+TEST(QmFinishSummaryIslandMorph, ClearsToBlackThenExpandsWidthThenHeightDownward)
+{
+	const CUIRect Host{160.0f, 4.0f, 80.0f, 11.2f};
+	const CUIRect Target{120.0f, 4.0f, 160.0f, 72.0f};
+	qm_finish_summary::CIslandMorph Morph;
+
+	const auto Start = Morph.Update(1, 10.0, true, Host, 5.6f, Target, 2);
+	EXPECT_TRUE(Start.m_Active);
+	EXPECT_FLOAT_EQ(Start.m_Rect.w, Host.w);
+	EXPECT_FLOAT_EQ(Start.m_Rect.h, Host.h);
+	EXPECT_FLOAT_EQ(Start.m_BlackMix, 0.0f);
+	EXPECT_FLOAT_EQ(Start.m_IslandContentAlpha, 1.0f);
+	EXPECT_FALSE(Start.m_WidthExpandStarted);
+	EXPECT_FALSE(Start.m_HeightReached);
+
+	// 0.24s 时内容完全清空并渐变到纯黑，宽度刚开始扩展，高度未动
+	const auto Cleared = Morph.Update(1, 10.24, true, Host, 5.6f, Target, 2);
+	EXPECT_FLOAT_EQ(Cleared.m_BlackMix, 1.0f);
+	EXPECT_FLOAT_EQ(Cleared.m_IslandContentAlpha, 0.0f);
+	EXPECT_TRUE(Cleared.m_WidthExpandStarted);
+	EXPECT_FALSE(Cleared.m_HeightReached);
+	EXPECT_FLOAT_EQ(Cleared.m_Rect.h, Host.h);
+
+	// 0.41s 处于扩宽阶段：宽度大于初始岛宽，高度仍保持初始岛高
+	const auto MidWidth = Morph.Update(1, 10.41, true, Host, 5.6f, Target, 2);
+	EXPECT_GT(MidWidth.m_Rect.w, Host.w);
+	EXPECT_LT(MidWidth.m_Rect.w, Target.w);
+	EXPECT_FLOAT_EQ(MidWidth.m_Rect.h, Host.h);
+
+	// 0.77s 处于向下扩高阶段：宽度已达目标，顶边不变，高度向下增长
+	const auto MidHeight = Morph.Update(1, 10.77, true, Host, 5.6f, Target, 2);
+	EXPECT_FLOAT_EQ(MidHeight.m_Rect.w, Target.w);
+	EXPECT_FLOAT_EQ(MidHeight.m_Rect.y, Target.y);
+	EXPECT_GT(MidHeight.m_Rect.h, Host.h);
+	EXPECT_LT(MidHeight.m_Rect.h, Target.h);
+	EXPECT_FALSE(MidHeight.m_HeightReached);
+
+	// 0.96s 后到达结算卡最终高度
+	const auto Done = Morph.Update(1, 11.0, true, Host, 5.6f, Target, 2);
+	EXPECT_TRUE(Done.m_HeightReached);
+	EXPECT_FLOAT_EQ(Done.m_Rect.x, Target.x);
+	EXPECT_FLOAT_EQ(Done.m_Rect.y, Target.y);
+	EXPECT_FLOAT_EQ(Done.m_Rect.w, Target.w);
+	EXPECT_FLOAT_EQ(Done.m_Rect.h, Target.h);
+}
+
+TEST(QmFinishSummaryIslandMorph, ClosingReversesAndReducedMotionSnapsImmediately)
+{
+	const CUIRect Host{160.0f, 4.0f, 80.0f, 11.2f};
+	const CUIRect Target{120.0f, 4.0f, 160.0f, 72.0f};
+	qm_finish_summary::CIslandMorph Morph;
+	Morph.Update(1, 0.0, true, Host, 5.6f, Target, 2);
+	Morph.Update(1, 0.5, true, Host, 5.6f, Target, 2);
+	Morph.Update(1, 1.0, true, Host, 5.6f, Target, 2);
+
+	// 关闭先淡内容再缩高再缩宽并恢复主岛元素
+	const auto CloseStart = Morph.Update(1, 1.0, false, Host, 5.6f, Target, 2);
+	EXPECT_TRUE(CloseStart.m_Closing);
+	const auto CloseMid = Morph.Update(1, 1.35, false, Host, 5.6f, Target, 2);
+	EXPECT_TRUE(CloseMid.m_Active);
+	EXPECT_FLOAT_EQ(CloseMid.m_CardContentAlpha, 0.0f);
+	EXPECT_LT(CloseMid.m_Rect.h, Target.h);
+	const auto CloseEnd = Morph.Update(1, 1.65, false, Host, 5.6f, Target, 2);
+	EXPECT_FALSE(CloseEnd.m_Active);
+	EXPECT_FLOAT_EQ(CloseEnd.m_IslandContentAlpha, 1.0f);
+
+	// 动效等级 0 直接落位最终态
+	const auto Snap = Morph.Update(2, 2.0, true, Host, 5.6f, Target, 0);
+	EXPECT_TRUE(Snap.m_Active);
+	EXPECT_TRUE(Snap.m_HeightReached);
+	EXPECT_FLOAT_EQ(Snap.m_Rect.w, Target.w);
+	EXPECT_FLOAT_EQ(Snap.m_Rect.h, Target.h);
+	EXPECT_FLOAT_EQ(Snap.m_BlackMix, 1.0f);
+	EXPECT_FLOAT_EQ(Snap.m_IslandContentAlpha, 0.0f);
+}

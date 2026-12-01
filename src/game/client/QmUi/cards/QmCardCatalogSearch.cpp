@@ -56,7 +56,6 @@ namespace
 // 各卡片源文件旁的声明式搜索表，由本聚合器统一编译与注册。
 #include "QmCardSearch/QmCardCatalogAppearance.inc"
 #include "QmCardSearch/QmCardCatalogAppearancePreset.inc"
-#include "QmCardSearch/QmCardCatalogChatCompletion.inc"
 #include "QmCardSearch/QmCardCatalogControls.inc"
 #include "QmCardSearch/QmCardCatalogDDNet.inc"
 #include "QmCardSearch/QmCardCatalogFallback.inc"

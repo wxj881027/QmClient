@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_QMLYRICSHUD_H
 #define GAME_CLIENT_QMUI_QMLYRICSHUD_H
 
+#include "UiTokens.h"
+
 #include <base/str.h>
 
 #include <engine/graphics.h>
@@ -12,6 +14,53 @@
 
 class CHudEditor;
 class ITextRender;
+
+struct SQmLyricsIslandVisibility
+{
+	double m_PausedSeconds = 0.0;
+	float m_Presence = 0.0f;
+	float m_Position = 0.0f;
+	float m_Velocity = 0.0f;
+	bool m_WasPlaying = false;
+	bool m_TargetVisible = false;
+	int m_CachedRowCount = 0;
+	char m_aaCachedRows[2][1024]{};
+	float m_CachedProgress = -1.0f;
+
+	void CacheRows(const char *const *ppRows, int Count, float Progress)
+	{
+		if(Count <= 0 || !ppRows || !ppRows[0] || !ppRows[0][0])
+			return;
+		m_CachedRowCount = Count > 1 && ppRows[1] && ppRows[1][0] ? 2 : 1;
+		for(int i = 0; i < m_CachedRowCount; ++i)
+			if(str_comp(m_aaCachedRows[i], ppRows[i]) != 0)
+				str_copy(m_aaCachedRows[i], ppRows[i]);
+		m_CachedProgress = Progress;
+	}
+
+	void Update(bool HasLyrics, bool MediaPlaying, bool EditorActive, float Dt, int MotionLevel)
+	{
+		Dt = std::clamp(Dt, 0.0f, 0.1f);
+		m_WasPlaying = MediaPlaying;
+		if(EditorActive || !HasLyrics || MediaPlaying)
+			m_PausedSeconds = 0.0;
+		else
+			m_PausedSeconds += Dt;
+		m_TargetVisible = EditorActive || (HasLyrics && m_PausedSeconds < ui_token::lyrics_island::PAUSE_AUTO_HIDE_SECONDS);
+		const float Target = m_TargetVisible ? 1.0f : 0.0f;
+		if(MotionLevel > 0 && (m_Position != Target || m_Velocity != 0.0f))
+			QmSpringAdvance(m_Position, m_Velocity, Target,
+				m_TargetVisible ? SUiSpringConfig::FromResponse(0.39f, 0.78f) : SUiSpringConfig::FromResponse(0.28f, 1.0f), Dt);
+		if(MotionLevel <= 0 || (std::abs(m_Position - Target) < 0.001f && std::abs(m_Velocity) < 0.02f))
+		{
+			m_Position = Target;
+			m_Velocity = 0.0f;
+		}
+		m_Presence = std::clamp(m_Position, 0.0f, 1.0f);
+		if(!HasLyrics && !m_TargetVisible && m_Presence <= 0.005f)
+			m_CachedRowCount = 0;
+	}
+};
 
 // 当前歌词的播放进度决定长句视口；短句保持居中，未知进度停在开头。
 inline float QmLyricsScrollOffset(float TextWidth, float ViewWidth, float Progress)
@@ -42,6 +91,6 @@ void QmRenderLyricsRows(IGraphics &Graphics, ITextRender &TextRender, const CUIR
 
 void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEditor &Editor,
 	const CUIRect &Anchor, float ScreenWidth, float ScreenHeight, const char *const *ppRows, int RowCount,
-	float Progress, IGraphics::CRenderTargetHandle Backdrop);
+	float Progress, IGraphics::CRenderTargetHandle Backdrop, float Presence = 1.0f);
 
 #endif

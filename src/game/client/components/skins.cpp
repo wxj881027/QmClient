@@ -4192,12 +4192,17 @@ const CSkins::CSkinContainer *CSkins::FindContainerOrNullptr(const char *pName, 
 	{
 		char aNameWithPrefix[2 * MAX_SKIN_LENGTH + 2]; // Larger than skin name length to allow IsValidName to check if it's too long
 		str_format(aNameWithPrefix, sizeof(aNameWithPrefix), "%s_%s", pSkinPrefix, pName);
-		// 只有已经加载的前缀皮肤才覆盖原名。不能为了探测前缀而新建容器并
-		// 发下载请求：任意前缀（例如 kitty）都会对不存在的 kitty_* 名字产生 404。
+		// 只请求已有来源的前缀皮肤，纹理就绪前继续使用原皮肤。
 		const auto PrefixedContainer = m_Skins.find(aNameWithPrefix);
-		if(PrefixedContainer != m_Skins.end() && PrefixedContainer->second->Skin() != nullptr)
+		if(PrefixedContainer != m_Skins.end())
 		{
-			return PrefixedContainer->second.get();
+			CSkinContainer *pContainer = PrefixedContainer->second.get();
+			const bool AvailableLocally = pContainer->Skin() != nullptr || pContainer->LastModified() != 0;
+			if(RequestLoad && CSkinContainer::CanLoadForPrefix(pContainer->Type(), AvailableLocally, pContainer->m_CatalogRequestSources) &&
+				!m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(aNameWithPrefix)))
+				pContainer->RequestLoad(true);
+			if(pContainer->Skin() != nullptr)
+				return pContainer;
 		}
 	}
 	return FindContainerImpl(pName, RequestLoad);

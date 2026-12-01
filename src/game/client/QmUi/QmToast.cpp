@@ -1,5 +1,7 @@
 #include "QmToast.h"
 
+#include "QmAnimationBackend.h"
+
 #include <base/system.h>
 
 #include <algorithm>
@@ -8,14 +10,27 @@ namespace qm_ui
 {
 	namespace
 	{
-		constexpr float TOAST_SLIDE_DISTANCE = 8.0f;
+		constexpr float TOAST_SLIDE_DISTANCE = 14.0f;
 
 		CToastQueue s_Queue;
 
-		float EaseOutQuad(float T)
+		float ToastSpringIn(float AgeSec)
 		{
-			const float Clamped = std::clamp(T, 0.0f, 1.0f);
-			return 1.0f - (1.0f - Clamped) * (1.0f - Clamped);
+			if(AgeSec <= 0.0f)
+				return 0.0f;
+			if(AgeSec >= 0.60f)
+				return 1.0f;
+			constexpr SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.26f, 0.82f);
+			float Progress = 0.0f;
+			float Velocity = 0.0f;
+			QmSpringAdvance(Progress, Velocity, 1.0f, Spring, AgeSec);
+			return Progress;
+		}
+
+		float EaseOutCubic(float T)
+		{
+			const float Remaining = 1.0f - std::clamp(T, 0.0f, 1.0f);
+			return 1.0f - Remaining * Remaining * Remaining;
 		}
 	} // namespace
 
@@ -63,8 +78,8 @@ namespace qm_ui
 		if(MotionLevel <= 0)
 			return 1.0f;
 		const double Age = NowSec - Entry.m_BornSec;
-		const float In = EaseOutQuad(static_cast<float>(Age / FADE_IN_SEC));
-		const float Out = EaseOutQuad(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
+		const float In = EaseOutCubic(static_cast<float>(Age / FADE_IN_SEC));
+		const float Out = EaseOutCubic(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
 		return std::clamp(In * (1.0f - Out), 0.0f, 1.0f);
 	}
 
@@ -74,9 +89,19 @@ namespace qm_ui
 		if(MotionLevel < 2)
 			return 0.0f;
 		const double Age = NowSec - Entry.m_BornSec;
-		const float In = EaseOutQuad(static_cast<float>(Age / FADE_IN_SEC));
-		const float Out = EaseOutQuad(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
-		return (1.0f - In) * TOAST_SLIDE_DISTANCE + Out * TOAST_SLIDE_DISTANCE;
+		const float In = ToastSpringIn(static_cast<float>(Age));
+		const float Out = EaseOutCubic(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
+		return (1.0f - In) * TOAST_SLIDE_DISTANCE * (1.0f - Out) + Out * (TOAST_SLIDE_DISTANCE * 0.7f);
+	}
+
+	float CToastQueue::EntryScale(const SEntry &Entry, double NowSec, int MotionLevel) const
+	{
+		if(MotionLevel < 2)
+			return 1.0f;
+		const double Age = NowSec - Entry.m_BornSec;
+		const float In = ToastSpringIn(static_cast<float>(Age));
+		const float Out = EaseOutCubic(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
+		return (0.94f + 0.06f * In) * (1.0f - Out) + 0.96f * Out;
 	}
 
 	void Toast(EQmToastKind Kind, const char *pText, const SToastOptions &Options)

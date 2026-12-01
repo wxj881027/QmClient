@@ -10,16 +10,17 @@
 
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/ui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <new>
 #include <optional>
 #include <stdexcept>
 
 // 开关驱动的条件行（打开开关后才出现的配置行）的显隐动效。
-// 布局高度立刻给足，容器高度交给卡片自己的高度动画；这里只记“出现/消失”的
-// 经过时间，淡入与上浮曲线直接复用列表行入口，不另造一套时长与曲线。
+// 从属行的占高与淡入共用弹簧进度，切换方向时沿用当前速度。
 // 一帧里卡片内容会跑多趟（DECLARE 量高度 / INPUT 收命中 / DRAW 绘制），
 // 进度只按帧推进一次，否则动画会按趟数成倍加速。没有布局作用域时（自绘卡片）
 // 本来就一帧一趟，照常推进。
@@ -57,40 +58,60 @@ public:
 	// 消失动画播完之前继续占位，否则会先塌掉高度、再看到内容凭空消失。
 	bool Update(const bool Visible, const float DeltaTime, const int MotionLevel)
 	{
-		const float Dt = QmSettingsRevealShouldAdvance() ? std::max(0.0f, DeltaTime) : 0.0f;
-		if(Visible)
+		const float Target = Visible ? 1.0f : 0.0f;
+		if(MotionLevel <= 0)
 		{
-			m_Visible = true;
-			m_Elapsed = std::min(m_Elapsed + Dt, QmInteractiveRevealSeconds(MotionLevel));
+			m_Visible = Visible;
+			m_Progress = Target;
+			m_Velocity = 0.0f;
+			return m_Visible;
 		}
-		else if(m_Visible)
+
+		if(Visible)
+			m_Visible = true;
+		if(!m_Visible || (Visible && m_Progress == 1.0f && m_Velocity == 0.0f) || !QmSettingsRevealShouldAdvance())
+			return m_Visible;
+
+		SUiSpringConfig Spring = Visible ? ui_token::motion::ROW_REVEAL_OPEN_SPRING : ui_token::motion::ROW_REVEAL_CLOSE_SPRING;
+		if(MotionLevel == 1)
 		{
-			m_Elapsed -= Dt;
-			if(m_Elapsed <= 0.0f)
-			{
-				m_Elapsed = 0.0f;
-				m_Visible = false;
-			}
+			Spring = SUiSpringConfig::FromResponse(0.14f, 1.0f);
+			Spring.m_RestEpsilon = 0.002f;
+			Spring.m_RestVelocity = 0.01f;
+		}
+		QmSpringAdvance(m_Progress, m_Velocity, Target, Spring, DeltaTime);
+		if(!Visible && m_Progress <= 0.003f && std::abs(m_Velocity) <= 0.02f)
+		{
+			m_Progress = 0.0f;
+			m_Velocity = 0.0f;
+			m_Visible = false;
+		}
+		else if(Visible && std::abs(m_Progress - Target) <= Spring.m_RestEpsilon && std::abs(m_Velocity) <= Spring.m_RestVelocity)
+		{
+			m_Progress = 1.0f;
+			m_Velocity = 0.0f;
 		}
 		return m_Visible;
 	}
 
-	SQmListEntryVisual Visual(const int MotionLevel) const
+	SQmListEntryVisual Visual(int) const
 	{
 		// 块显隐不叠上浮位移：高度本身在长/缩，再位移会看着发跳。
-		return {QmInteractiveRevealProgress(m_Elapsed, MotionLevel), 0.0f};
+		return {std::clamp(m_Progress, 0.0f, 1.0f), 0.0f};
 	}
 
 	// 直接就位：读档即展开的区块不该在打开设置页时补播一次入场。
-	void SnapVisible(const float ElapsedSeconds)
+	void SnapVisible(float)
 	{
 		m_Visible = true;
-		m_Elapsed = std::max(0.0f, ElapsedSeconds);
+		m_Progress = 1.0f;
+		m_Velocity = 0.0f;
 	}
 
 private:
 	bool m_Visible = false;
-	float m_Elapsed = 0.0f;
+	float m_Progress = 0.0f;
+	float m_Velocity = 0.0f;
 };
 
 // 折叠区/条件区块的显隐作用域：构造时把块内声明的行按进度压高度、并整体套一层

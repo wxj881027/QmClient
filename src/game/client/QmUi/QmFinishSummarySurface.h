@@ -18,6 +18,7 @@ namespace qm_finish_summary
 		float m_TopShade = 0.0f;
 		bool m_DrawBackground = true;
 		bool m_Closing = false;
+		SMorphRenderState m_MorphState{};
 		IGraphics::CTextureHandle m_CoverTexture;
 		IGraphics::CRenderTargetHandle m_Backdrop;
 		CUIRect m_ScreenRect{};

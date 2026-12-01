@@ -672,7 +672,8 @@ float CEmoticon::ProjectileOwnerAlpha(int OwnerClientId) const
 
 void CEmoticon::SpawnProjectile(vec2 Position, vec2 Direction, int Emoticon, bool Super, int OwnerClientId)
 {
-	if(Emoticon < 0 || Emoticon >= NUM_EMOTICONS || ProjectileOwnerAlpha(OwnerClientId) <= 0.0f)
+	const float OwnerAlpha = ProjectileOwnerAlpha(OwnerClientId);
+	if(Emoticon < 0 || Emoticon >= NUM_EMOTICONS || OwnerAlpha <= 0.0f)
 		return;
 	Direction = length(Direction) > 0.0001f ? normalize(Direction) : vec2(1.0f, 0.0f);
 	CEmoticonProjectile *pProjectile = &m_aProjectiles[0];
@@ -689,9 +690,9 @@ void CEmoticon::SpawnProjectile(vec2 Position, vec2 Direction, int Emoticon, boo
 	pProjectile->Init(Position, Direction * 1200.0f + vec2(0.0f, -400.0f), Emoticon, Super ? 2.35f : 1.0f, OwnerClientId, g_Config.m_QmEmoticonProjectileDuration);
 	pProjectile->m_Active = pProjectile->PlaceOutside(m_aCollisionMasks[Emoticon], [this](int X, int Y) { return Collision()->CheckPoint(X * 32.0f + 16.0f, Y * 32.0f + 16.0f); }, Position + vec2(0.0f, 20.0f), [this](vec2 From, vec2 To) { return Collision()->IntersectLine(From, To, nullptr, nullptr) == 0; });
 	if(Super)
-		GameClient()->m_Effects.Explosion(Position, 0.9f);
+		GameClient()->m_Effects.Explosion(Position, 0.9f * OwnerAlpha);
 	else
-		GameClient()->m_Effects.HammerHit(Position, 0.65f, 0.0f);
+		GameClient()->m_Effects.HammerHit(Position, 0.65f * OwnerAlpha, 0.0f);
 }
 
 void CEmoticon::Emote(int Emoticon, bool ForceLaunch)

@@ -1171,7 +1171,7 @@ bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Tar
 
 bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params)
 {
-	const bool DualKawase = Params.m_Mode == EBlurMode::DUAL;
+	const bool DualKawase = UsesDualKawasePyramid(Params.m_Mode);
 	const int TemporaryCount = DualKawase ? DUAL_KAWASE_PYRAMID_LEVELS : 1;
 	if(!IsRenderTargetGaussianBlurSupported() || !Source.IsValid() || !Destination.IsValid())
 		return false;
@@ -1187,7 +1187,10 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 		return false;
 	const ivec2 Size = m_RenderTargets.Size(Source.Id());
 	const ivec2 DestinationSize = m_RenderTargets.Size(Destination.Id());
-	if(Size.x <= 0 || Size.y <= 0 || DestinationSize != Size)
+	const bool AllowUpscaledDestination = Params.m_Mode == EBlurMode::NOISE;
+	if(Size.x <= 0 || Size.y <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0 ||
+		(!AllowUpscaledDestination && DestinationSize != Size) ||
+		(AllowUpscaledDestination && (DestinationSize.x < Size.x || DestinationSize.y < Size.y)))
 		return false;
 	ivec2 PreviousExpectedSize = Size;
 	for(int Index = 0; Index < TemporaryCount; ++Index)
@@ -1237,7 +1240,8 @@ bool CGraphics_Threaded::GaussianBlurRenderTarget(CRenderTargetHandle Source, co
 	for(int Level = DUAL_KAWASE_PYRAMID_LEVELS - 1; Level >= 0; --Level)
 	{
 		const CRenderTargetHandle PassDestination = Level == 0 ? Destination : aTemporary[Level - 1];
-		if(!AddBlurPass(aTemporary[Level], PassDestination, 1, false, true))
+		const int Pass = (Level == 0 && Params.m_Mode == EBlurMode::NOISE) ? 2 : 1;
+		if(!AddBlurPass(aTemporary[Level], PassDestination, Pass, false, true))
 			return false;
 	}
 	return true;

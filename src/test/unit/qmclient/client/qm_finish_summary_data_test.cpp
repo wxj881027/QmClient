@@ -743,4 +743,173 @@ TEST(QmFinishSummaryRemote, ConfirmedFirstFinishAccountsForMapAwardWhileProgress
 	EXPECT_EQ(Snapshot.m_Points.m_Status, EStatus::READY);
 	EXPECT_EQ(Snapshot.m_Points.m_Value, 105);
 	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::STALE);
+	EXPECT_TRUE(Snapshot.m_IsFirstFinish);
+	EXPECT_FALSE(Snapshot.m_PreviousRank);
+	EXPECT_FALSE(Snapshot.m_PreviousChinaRank);
+	EXPECT_EQ(Snapshot.m_PreviousPoints, 100);
+}
+
+TEST(QmFinishSummaryRankSnapshot, ProvidesChinaRankOutsideOfficialTopTwenty)
+{
+	constexpr char aBody[] = R"({"ok":true,"rows":[["chn","Map A","Alpha",1599,1085.16]]})";
+	SRemoteData Data;
+	ASSERT_TRUE(ParseDdqueryChinaRank(aBody, sizeof(aBody) - 1, "Alpha", "Map A", Data));
+	Data.m_ChinaRankKnown = true;
+	auto Snapshot = Finish();
+	Snapshot.m_TimeMs = 1085160;
+	ApplyRemote(Snapshot, {}, Data, false);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 1599);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::READY);
+	EXPECT_FALSE(Data.m_Rank.has_value());
+}
+
+TEST(QmFinishSummaryRankSnapshot, OlderPersonalBestNeverConfirmsAnImprovedFinish)
+{
+	SRemoteData Data;
+	Data.m_SnapshotChinaRank = 1599;
+	Data.m_SnapshotChinaBestMs = 1085160;
+	auto Snapshot = Finish();
+	Snapshot.m_TimeMs = 1000000;
+	ApplyRemote(Snapshot, {}, Data, true);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::STALE);
+
+	Data.m_ChinaRank = 18;
+	Data.m_ChinaBestTimeMs = Snapshot.m_TimeMs;
+	ApplyRemote(Snapshot, {}, Data, true);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 18);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::READY);
+}
+
+TEST(QmFinishSummaryRankSnapshot, EmptySnapshotDoesNotAssignARank)
+{
+	constexpr char aBody[] = R"({"ok":true,"rows":[]})";
+	SRemoteData Data;
+	ASSERT_TRUE(ParseDdqueryChinaRank(aBody, sizeof(aBody) - 1, "Alpha", "Map A", Data));
+	EXPECT_FALSE(Data.m_SnapshotChinaRank.has_value());
+	EXPECT_FALSE(Data.m_SnapshotChinaBestMs.has_value());
+}
+
+TEST(QmFinishSummaryRankSnapshot, RejectsMismatchedRecordsAndFailedQueries)
+{
+	for(const char *pBody : {
+			R"({"ok":true,"rows":[["rus","Map A","Alpha",17,80]]})",
+			R"({"ok":true,"rows":[["chn","Map B","Alpha",17,80]]})",
+			R"({"ok":true,"rows":[["chn","Map A","Other",17,80]]})",
+			R"({"ok":true,"rows":[["chn","Map A","Alpha",0,80]]})",
+			R"({"ok":false,"rows":[]})"})
+	{
+		SCOPED_TRACE(pBody);
+		SRemoteData Data;
+		Data.m_SnapshotChinaRank = 42;
+		EXPECT_FALSE(ParseDdqueryChinaRank(pBody, std::strlen(pBody), "Alpha", "Map A", Data));
+		EXPECT_EQ(Data.m_SnapshotChinaRank, 42);
+	}
+}
+
+TEST(QmFinishSummaryChatRank, ParsesEnglishAndChineseRankMessagesAndRejectsForeignReplies)
+{
+	const auto EnSummary = ParseRankMessage("Alpha - 01:40.12 - better than 92%", "Alpha", false);
+	EXPECT_EQ(EnSummary.m_Kind, ERankMessageKind::SUMMARY_LINE);
+	EXPECT_EQ(EnSummary.m_BestTimeMs, 100120);
+
+	const auto EnRank = ParseRankMessage("Global rank 125 - CHN ranked 18", "Alpha", true);
+	EXPECT_EQ(EnRank.m_Kind, ERankMessageKind::RANK_LINE);
+	EXPECT_EQ(EnRank.m_Rank, 125);
+	EXPECT_TRUE(EnRank.m_ChinaRankKnown);
+	EXPECT_EQ(EnRank.m_ChinaRank, 18);
+
+	const auto ZhSummary = ParseRankMessage("Alpha - 1:02:03.4 - 超过 88% 的玩家", "Alpha", false);
+	EXPECT_EQ(ZhSummary.m_Kind, ERankMessageKind::SUMMARY_LINE);
+	EXPECT_EQ(ZhSummary.m_BestTimeMs, 3723400);
+
+	const auto ZhRank = ParseRankMessage("全局排名 88 - chn 排名 9", "Alpha", true);
+	EXPECT_EQ(ZhRank.m_Kind, ERankMessageKind::RANK_LINE);
+	EXPECT_EQ(ZhRank.m_Rank, 88);
+	EXPECT_TRUE(ZhRank.m_ChinaRankKnown);
+	EXPECT_EQ(ZhRank.m_ChinaRank, 9);
+
+	const auto EnUnranked = ParseRankMessage("Alpha is not ranked", "Alpha", false);
+	EXPECT_EQ(EnUnranked.m_Kind, ERankMessageKind::UNRANKED);
+	const auto ZhUnranked = ParseRankMessage("Alpha 尚未上榜", "Alpha", false);
+	EXPECT_EQ(ZhUnranked.m_Kind, ERankMessageKind::UNRANKED);
+
+	// 隐藏分数的单行回包不带玩家名，不能与随后的公开排名配对。
+	EXPECT_EQ(ParseRankMessage("Your time: 00:45.67", "Alpha", false).m_Kind, ERankMessageKind::NONE);
+	EXPECT_EQ(ParseRankMessage("你的时间：00:45.67", "Alpha", false).m_Kind, ERankMessageKind::NONE);
+
+	// 拒绝他人代查回包与未处于 ExpectRankLine 状态的排名行
+	EXPECT_EQ(ParseRankMessage("Alpha - 01:40.12 - better than 92% - requested by Beta", "Alpha", false).m_Kind, ERankMessageKind::NONE);
+	EXPECT_EQ(ParseRankMessage("Alpha - 01:40.12 - 超过 92% 的玩家 - 由 Beta 查询", "Alpha", false).m_Kind, ERankMessageKind::NONE);
+	EXPECT_EQ(ParseRankMessage("Global rank 125 - CHN ranked 18", "Alpha", false).m_Kind, ERankMessageKind::NONE);
+}
+
+TEST(QmFinishSummaryChatRank, ChinaFinishShowsBothServerRanksDespiteLateWebsiteResults)
+{
+	auto Snapshot = Finish();
+	SRemoteData After;
+	const auto Summary = ParseRankMessage("Alpha - 51:49.16 - better than 60%", "Alpha", false);
+	const auto Ranks = ParseRankMessage("Global rank 1900 - CHN rank 1228", "Alpha", Summary.m_BestTimeMs.has_value());
+	Snapshot.m_TimeMs = 3109160;
+	ASSERT_TRUE(StoreServerRanks(After, Ranks, Summary.m_BestTimeMs, Snapshot.m_TimeMs));
+	After.m_Rank = 2400;
+	After.m_ChinaRankKnown = true;
+	ApplyRemote(Snapshot, {}, After, false);
+	EXPECT_EQ(Snapshot.m_Rank.m_Value, 1900);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 1228);
+	EXPECT_EQ(Snapshot.m_Rank.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::READY);
+}
+
+TEST(QmFinishSummaryChatRank, FasterFinishWaitsForUpdatedPersonalBest)
+{
+	SRemoteData Data;
+	const auto Ranks = ParseRankMessage("Global rank 175 - CHN rank 78", "Alpha", true);
+	const auto Old = ParseRankMessage("Alpha - 59.80 - better than 85%", "Alpha", false);
+	ASSERT_EQ(Old.m_BestTimeMs, 59800);
+	EXPECT_FALSE(StoreServerRanks(Data, Ranks, Old.m_BestTimeMs, 58000));
+	EXPECT_FALSE(Data.m_ServerRank);
+	EXPECT_FALSE(Data.m_ServerChinaRank);
+	const auto Updated = ParseRankMessage("Alpha - 58.00 - better than 86%", "Alpha", false);
+	EXPECT_TRUE(StoreServerRanks(Data, Ranks, Updated.m_BestTimeMs, 58000));
+	EXPECT_EQ(Data.m_ServerChinaRank, 78);
+}
+
+TEST(QmFinishSummaryChatRank, OtherRegionsCanSupplyOnlyGlobalPersonalBest)
+{
+	SRemoteData Data;
+	const auto Ranks = ParseRankMessage("Global rank 50 - RUS rank 12", "Alpha", true);
+	ASSERT_TRUE(StoreServerRanks(Data, Ranks, 42000, 60000));
+	EXPECT_EQ(Data.m_ServerRank, 50);
+	EXPECT_FALSE(Data.m_ServerChinaRank);
+}
+
+TEST(QmFinishSummaryRemote, NonFirstFinishRetainsPreviousRankAndPointsBaselines)
+{
+	auto Snapshot = Finish();
+	ResolveLocalRank(Snapshot, {{"Alpha", 100000, true}, {"Beta", 108000, true}, {"Gamma", 108000, true}}, 110000, true);
+	EXPECT_EQ(Snapshot.m_PreviousLocalRank, 3);
+	EXPECT_EQ(Snapshot.m_LocalRank.m_Value, 1);
+
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_BestTimeMs = 110000;
+	Before.m_Rank = 105;
+	Before.m_ChinaRank = 20;
+	Before.m_Points = 9992;
+
+	SRemoteData After = Before;
+	After.m_BestTimeMs = Snapshot.m_TimeMs;
+	After.m_Rank = 9;
+	After.m_ChinaRank = 3;
+	After.m_ChinaBestTimeMs = Snapshot.m_TimeMs;
+	After.m_Points = 10007;
+
+	ApplyRemote(Snapshot, Before, After, true);
+	EXPECT_FALSE(Snapshot.m_IsFirstFinish);
+	EXPECT_EQ(Snapshot.m_PreviousRank, 105);
+	EXPECT_EQ(Snapshot.m_PreviousChinaRank, 20);
+	EXPECT_EQ(Snapshot.m_PreviousPoints, 9992);
+	EXPECT_EQ(Snapshot.m_Rank.m_Value, 9);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 3);
+	EXPECT_EQ(Snapshot.m_Points.m_Value, 10007);
 }

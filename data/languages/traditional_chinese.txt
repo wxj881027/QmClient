@@ -1665,11 +1665,14 @@ Axiom website
 Axis
 == 軸
 
+Back to server list
+== 返回伺服器列表
+
 Backdrop blur
 == 背景模糊
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== 背景模糊演算法：0=高斯，1=Kawase，2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== 背景模糊演算法：0=高斯，1=Kawase，2=Dual Kawase，3=雜訊
 
 Backend to use (e.g. OpenGL or Vulkan)
 == 要使用的後端（例如 OpenGL 或 Vulkan）
@@ -1766,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == 背景音樂音量
-
-Background opacity
-== 背景透明度
 
 Background stroke color
 == 背景描邊顏色
@@ -2082,6 +2082,9 @@ Build the status text shown above Tees
 Built-in
 == 內置
 
+Built-in Shengyan LLM via QmClient service, no API key required.
+== 內建 Shengyan 大模型翻譯（經由 QmClient 服務代理，無需設定 API 金鑰）。
+
 Button browser
 == 按鈕瀏覽器
 
@@ -2384,21 +2387,6 @@ Chat command (e.g. showall 1)
 
 Chat completion appearance
 == 聊天補全外觀
-
-Chat completion background color
-== 聊天補全背景色
-
-Chat completion background opacity
-== 聊天補全背景透明度
-
-Chat completion selected text color
-== 聊天補全選取文字顏色
-
-Chat completion selection background color
-== 聊天補全選取背景色
-
-Chat completion text color
-== 聊天補全文字顏色
 
 Chat emoji completion
 == 聊天表情補全
@@ -8325,6 +8313,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == 正在控制的角色被其他玩家錘醒時自動退出旁觀。自然解凍或自己的另一個角色錘醒都不會觸發。
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== 保留原 Tee，換用新本機連接埠與臨時逾時保護碼獨立重連
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要計時就開啟；便攜版可以關閉。自動探測失敗時再手動填路徑，換盤後重新探測。
 
@@ -8508,8 +8499,8 @@ LLM API
 LLM provider
 == LLM 提供商
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM 提供商（0=智譜 AI，1=DeepSeek，2=OpenAI，3=自定義）
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM 提供商（0=智譜 AI，1=DeepSeek，2=OpenAI，3=自定義，4=Shengyan）
 
 LLM translation concurrency (0=auto)
 == LLM 翻譯併發數（0=自動）
@@ -9405,6 +9396,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == 多解析度模糊，效果更強，並兼顧 GPU 開銷。
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== 多解析度磨砂模糊，疊加細膩螢幕空間雜訊呈現霧面玻璃質感。
+
 Multi-select move
 == 多選移動
 
@@ -9999,6 +9993,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == 還沒有快取的 Rank 1 回放。可在 Rank 1 頁面搜尋下載。
 
+No reason given
+== 未給出理由
+
 No recently used skins
 == 暫無最近使用的皮膚
 
@@ -10058,6 +10055,9 @@ No tee nearby
 
 No unfinished maps available
 == 沒有可抽取的未完成圖
+
+Noise
+== 雜訊
 
 Noise reduction mode
 == 降噪模式
@@ -12138,8 +12138,14 @@ Receiving
 Recent
 == 最近
 
+Reclaim the last detached main or dummy Tee (default: main)
+== 認領上次獨立重連留下的主號或分身 Tee（預設：main）
+
 Recommended settings
 == 建議設定
+
+Reconnect as new player
+== 以新身份立刻回服
 
 Reconnect in %d sec
 == %d 秒後重新連接
@@ -12699,9 +12705,6 @@ Reset all or one tuning variable to default
 Reset camera view
 == 重設相機視角
 
-Reset chat completion appearance
-== 恢復聊天補全預設外觀
-
 Reset chat on escape
 == 按退出鍵時重置聊天
 
@@ -12842,6 +12845,9 @@ Retrying…
 
 Return to respawn point
 == 回到重生點
+
+Return to server
+== 回到伺服器中
 
 Reverse chat gradient colors
 == 反轉漸層顏色 (聊天)
@@ -13449,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == 已選中光標下的候選項 %d/%d。
 
-Selected text color
-== 選取文字顏色
-
 Selected timertype is not supported by your client
 == 你當前客戶端不支持所選計時器類型
 
@@ -13460,9 +13463,6 @@ Selecting download source...
 
 Selection
 == 已選項
-
-Selection background color
-== 選取背景色
 
 Selects the country flag shown for you and for the dummy.
 == 選擇為你和分身顯示的國旗。
@@ -13658,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 快速練習中伺服器側影子的不透明度（%）
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 補全彈窗在輸入聊天時列出匹配的命令和表情，按當前輸入過濾；背景色與不透明度、文字色、選中文字色和選中背景色分別控制列表與高亮。彈窗只接受鍵盤選擇，不改變已輸入文字。
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 軌跡線從武器位置按當前朝向和彈道規則外推，顯示手槍引導線或忍者飛行路徑；模式可選關閉、按住指定鍵顯示或常顯，顏色、線寬和透明度獨立。它只做本地預測，不保證命中。
@@ -14994,8 +14991,35 @@ Shutdown server when empty
 Side
 == 側面
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== 靜默斷開當前伺服器連接，用於保留 Tee 超時保護
+Silent disconnect
+== 靜默中斷連線
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== 已靜默斷開（0.7 用戶端無法在逾時後認領受保護的原 Tee）
+
+Silent disconnect (disconnected before entering game)
+== 已靜默斷開（尚未進入遊戲即斷開）
+
+Silent disconnect (no timeout code configured)
+== 已靜默斷開（未設定逾時保護碼）
+
+Silent disconnect (server does not advertise timeout protection)
+== 已靜默斷開（目前伺服器未宣告支援逾時保護）
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== 已靜默斷開（尚未傳送逾時保護碼，原 Tee 可能未被保護）
+
+Silent disconnect (timeout protection active)
+== 已靜默斷開（逾時保護已生效，原 Tee 將保留在伺服器中）
+
+Silently disconnect the dummy
+== 僅靜默斷開分身連線（保留分身逾時保護）
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== 靜默中斷連線，支援 all|dummy|reconnect|detach 模式（預設：all）
+
+Silently reconnect using the same local port
+== 使用原本機連接埠靜默斷連並立即重連
 
 Silky capsule
 == 絲滑膠囊

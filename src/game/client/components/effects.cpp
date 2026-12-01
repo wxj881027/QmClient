@@ -131,7 +131,7 @@ void CEffects::SparkleTrail(vec2 Pos, float Alpha)
 	p.m_EndSize = random_float(20.0f, 30.0f);
 	p.m_UseAlphaFading = true;
 	p.m_StartAlpha = Alpha;
-	p.m_EndAlpha = std::min(0.2f, Alpha);
+	p.m_EndAlpha = 0.2f * Alpha;
 	p.m_Collides = false;
 	GameClient()->m_Particles.Add(CParticles::GROUP_TRAIL_EXTRA, &p);
 }

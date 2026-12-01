@@ -56,7 +56,7 @@ void CDamageInd::OnRender()
 		if(!ScreenRect.Inside(Pos))
 			continue;
 
-		const float LifeAlpha = Item.m_RemainingLife / 0.1f;
+		const float LifeAlpha = std::min(Item.m_RemainingLife / 0.1f, 1.0f);
 		Graphics()->SetColor(Item.m_Color.WithMultipliedAlpha(LifeAlpha));
 		Graphics()->QuadsSetRotation(Item.m_StartAngle + Item.m_RemainingLife * 2.0f);
 		Graphics()->RenderQuadContainerAsSprite(m_DamageIndQuadContainerIndex, 0, Pos.x, Pos.y);

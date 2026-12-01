@@ -382,6 +382,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	int TuneZone = (Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones) ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
 	float Len = distance(Pos, From);
 	const float GlowScale = GlowIntensity / 100.0f;
+	const ColorRGBA CoreColor(1.0f, 1.0f, 1.0f, InnerColor.a);
 	const bool UseEnhancedLaserGlow = g_Config.m_RiBetterLasers && GlowScale > 0.0f;
 	float PulseWidthScale = 1.0f;
 	float PulseAlphaScale = 1.0f;
@@ -425,7 +426,8 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 				vec2 EndFadeFrom = Pos - Dir * EndFade;
 				vec2 Out = Perp * Offset;
 
-				ColorRGBA Color = (i == NumLayers - 1) ? ColorRGBA(1.0f, 1.0f, 1.0f, Alpha) : (i >= NumLayers - 2 ? InnerColor.WithMultipliedAlpha(Alpha) : OuterColor.WithMultipliedAlpha(Alpha));
+				const ColorRGBA LayerColor = i == NumLayers - 1 ? CoreColor : (i == NumLayers - 2 ? InnerColor : OuterColor);
+				const ColorRGBA Color = LayerColor.WithMultipliedAlpha(Alpha);
 				ColorRGBA TransparentColor = Color.WithAlpha(0.0f);
 
 				Graphics()->SetColor(Color);
@@ -554,7 +556,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 		Graphics()->SetColor(OuterColor);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, 6.0f / 5.0f * Pulsation, 6.0f / 5.0f * Pulsation);
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteParticleSnowflake);
-		Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f));
+		Graphics()->SetColor(CoreColor);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, Pulsation, Pulsation);
 	}
 	else
@@ -591,7 +593,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
 
 			BaseScale = 0.6f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f * GlowScale * AlphaScale * PulseAlphaScale));
+			Graphics()->SetColor(CoreColor.WithMultipliedAlpha(GlowScale * AlphaScale * PulseAlphaScale));
 			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
 		}
 		else

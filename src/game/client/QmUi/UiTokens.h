@@ -222,7 +222,83 @@ namespace ui_token::finish_summary
 	// 收益徽章内的深色文字渐变两端。
 	inline constexpr ColorRGBA GAIN_TEXT_DEEP{0.30f, 0.19f, 0.03f, 1.0f};
 	inline constexpr ColorRGBA GAIN_TEXT_SOFT{0.18f, 0.15f, 0.06f, 1.0f};
+	// 本服最高纪录金色横幅（Congratulations!）的三段渐变色。
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_START{1.0f, 0.96f, 0.77f, 1.0f};
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_MID{1.0f, 0.82f, 0.28f, 1.0f};
+	inline constexpr ColorRGBA SERVER_BEST_BANNER_END{1.0f, 0.68f, 0.15f, 1.0f};
 } // namespace ui_token::finish_summary
+
+// 灵动岛内部角色色与尺寸，跟随各自组件使用。
+namespace ui_token::island_progress
+{
+	inline constexpr ColorRGBA STAGE_START{0.35f, 0.78f, 1.00f, 1.0f};
+	inline constexpr ColorRGBA STAGE_EARLY{0.25f, 0.89f, 0.76f, 1.0f};
+	inline constexpr ColorRGBA STAGE_MID{0.30f, 0.90f, 0.48f, 1.0f};
+	inline constexpr ColorRGBA STAGE_LATE{1.00f, 0.76f, 0.24f, 1.0f};
+	inline constexpr ColorRGBA STAGE_FINISH{1.00f, 0.88f, 0.44f, 1.0f};
+}
+
+namespace ui_token::lyrics_island
+{
+	inline constexpr float PAUSE_AUTO_HIDE_SECONDS = 10.0f;
+	inline constexpr float HIDDEN_SCALE = 0.86f;
+	inline constexpr float SLIDE_HEIGHT_RATIO = 0.55f;
+}
+
+namespace ui_token::island_idle
+{
+	inline constexpr float IDLE_THRESHOLD_SECONDS = 45.0f;
+	inline constexpr float DRIP_RADIUS_RATIO = 0.18f;
+	inline constexpr float DRIP_TRAVEL_RATIO = 1.6f;
+	inline constexpr ColorRGBA BUBBLE{0.50f, 0.58f, 0.80f, 0.64f};
+	inline constexpr ColorRGBA SLEEP_INK{0.91f, 0.93f, 1.0f};
+}
+
+// 灵动岛换位最后 10 秒切片滚筒角色色：请求方冷粉白、目标方暖沙金与金属高光/回退钢色，
+// 压在深色灵动岛表面上区分双方身份，不随界面主题变色。
+namespace ui_token::island_swap
+{
+	inline constexpr ColorRGBA REQUESTER_NAME{1.0f, 0.925f, 0.953f, 0.95f};
+	inline constexpr ColorRGBA TARGET_NAME{1.0f, 0.965f, 0.910f, 0.95f};
+	inline constexpr ColorRGBA DOCK_PULSE_RING{0.957f, 0.973f, 1.0f, 0.55f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_INK{0.051f, 0.063f, 0.086f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_STEEL{0.68f, 0.72f, 0.78f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_CHAIN_HIGHLIGHT{0.90f, 0.93f, 0.97f, 1.0f};
+	inline constexpr ColorRGBA FALLBACK_HOLE_BG{0.043f, 0.055f, 0.078f, 1.0f};
+} // namespace ui_token::island_swap
+
+// 灵动岛融合投票面板角色色与几何度量（未缩放设计单位，调用点乘 QmHudMediaIslandDesignScale）。
+namespace ui_token::island_vote
+{
+	inline constexpr float EXPANDED_HEIGHT = 26.5f;
+	inline constexpr float COMPACT_HEIGHT = 9.2f;
+	inline constexpr float EXPANDED_WIDTH = 138.0f;
+	inline constexpr float COMPACT_WIDTH = 116.0f;
+	inline constexpr float EXPANDED_RADIUS = 10.8f;
+	inline constexpr float PAD_X = 6.5f;
+	inline constexpr float TITLE_FONT = 5.0f;
+	inline constexpr float SUB_FONT = 4.0f;
+	inline constexpr float COMPACT_FONT = 4.5f;
+	inline constexpr float BAR_HEIGHT = 3.2f;
+	inline constexpr float COMPACT_BAR_HEIGHT = 2.1f;
+
+	inline constexpr ColorRGBA DIVIDER{1.0f, 1.0f, 1.0f, 0.09f};
+	inline constexpr ColorRGBA REASON_PILL_BG{1.0f, 1.0f, 1.0f, 0.08f};
+	inline constexpr ColorRGBA REASON_TEXT{0.84f, 0.88f, 0.96f, 0.84f};
+	inline constexpr ColorRGBA TIMER_PILL_BG{1.0f, 1.0f, 1.0f, 0.09f};
+	inline constexpr ColorRGBA TIMER_PILL_URGENT_BG{0.96f, 0.34f, 0.34f, 0.24f};
+	inline constexpr ColorRGBA TIMER_TEXT{0.92f, 0.95f, 1.0f, 0.92f};
+	inline constexpr ColorRGBA TIMER_TEXT_URGENT{1.0f, 0.56f, 0.54f, 0.98f};
+	inline constexpr ColorRGBA TRACK_BG{1.0f, 1.0f, 1.0f, 0.12f};
+	inline constexpr ColorRGBA THRESHOLD_TICK{1.0f, 1.0f, 1.0f, 0.42f};
+	inline constexpr ColorRGBA YES_PILL_BG{0.22f, 0.78f, 0.44f, 0.16f};
+	inline constexpr ColorRGBA YES_PILL_BORDER{0.32f, 0.88f, 0.54f, 0.34f};
+	inline constexpr ColorRGBA NO_PILL_BG{0.95f, 0.35f, 0.34f, 0.15f};
+	inline constexpr ColorRGBA NO_PILL_BORDER{0.98f, 0.44f, 0.42f, 0.32f};
+	inline constexpr ColorRGBA HINT_TEXT{0.78f, 0.83f, 0.92f, 0.76f};
+	inline constexpr ColorRGBA COMPACT_TALLY_TEXT{0.85f, 0.89f, 0.96f, 0.84f};
+	inline constexpr ColorRGBA TEXT_OUTLINE{0.0f, 0.0f, 0.0f, 0.42f};
+} // namespace ui_token::island_vote
 
 // 地图预览面板：预览框背板与未缓存占位图标始终压在固定深色底上，
 // 不跟随界面主题（地图本身才是主体，背板只负责让地图边缘可读）。
@@ -1059,6 +1135,76 @@ namespace ui_token::chat
 			return std::max(0.0f, Diameter) * BUTTON_BORDER_RATIO;
 		}
 	} // namespace input
+
+	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
+	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
+	namespace emoji_hud
+	{
+		// 默认每行最多列数：16 个内置表情刚好排成 8×2 两满行，宽度贴合默认聊天框、高度停在屏幕下三分之一。
+		inline constexpr int MAX_COLUMNS = 8;
+		// 视口允许时最多同时展示的行数；超出时启用纵向行滚动并显示右侧细滚动条。
+		inline constexpr int MAX_VISIBLE_ROWS = 3;
+		// 单个表情图标尺寸范围（聊天逻辑单位）：对齐聊天正文中的表情观感，避免缩成文字行高。
+		inline constexpr float EMOJI_SIZE_FONT_RATIO = 2.5f;
+		inline constexpr float EMOJI_SIZE_MIN = 18.0f;
+		inline constexpr float EMOJI_SIZE_MAX = 24.0f;
+		// 表情下方短码标签（如 :ax）字号范围。
+		inline constexpr float CODE_FONT_RATIO = 0.56f;
+		inline constexpr float CODE_FONT_MIN = 4.2f;
+		inline constexpr float CODE_FONT_MAX = 5.8f;
+		// 面板标题与计数文字字号。
+		inline constexpr float HEADER_FONT_RATIO = 0.68f;
+		inline constexpr float HEADER_FONT_MIN = 5.0f;
+		inline constexpr float HEADER_FONT_MAX = 6.8f;
+		inline constexpr float COUNT_FONT_RATIO = 0.82f;
+		// 面板与格子内边距、格间缝隙。
+		inline constexpr float PANEL_PADDING_X = 5.0f;
+		inline constexpr float PANEL_PADDING_Y = 4.5f;
+		inline constexpr float HEADER_PADDING_Y = 3.0f;
+		inline constexpr float HEADER_COUNT_WIDTH = 34.0f;
+		inline constexpr float DIVIDER_HEIGHT = 0.35f;
+		inline constexpr float CELL_PADDING_X = 3.5f;
+		inline constexpr float CELL_PADDING_TOP = 3.0f;
+		inline constexpr float CELL_PADDING_BOTTOM = 2.0f;
+		inline constexpr float CELL_EMOJI_CODE_GAP = 1.5f;
+		inline constexpr float CELL_GAP = 2.5f;
+		inline constexpr float CELL_RADIUS = 3.2f;
+		inline constexpr float CELL_HOVER_GROW = 0.8f;
+		inline constexpr float MIN_PANEL_WIDTH = 84.0f;
+		// 滚动溢出时右侧细滚动条占位。
+		inline constexpr float SCROLLBAR_WIDTH = 2.0f;
+		inline constexpr float SCROLLBAR_GAP = 2.5f;
+		inline constexpr float SCROLLBAR_MIN_THUMB = 8.0f;
+		// 高亮、占位与投影透明度（面板本身颜色仍由 QmChatCompletionAppearance 决定）。
+		inline constexpr float HOVER_BG_ALPHA = 0.65f;
+		inline constexpr float SELECTED_BORDER_ALPHA = 0.45f;
+		inline constexpr float HOVER_BORDER_ALPHA = 0.25f;
+		inline constexpr float PLACEHOLDER_BG_ALPHA = 0.14f;
+		inline constexpr float PLACEHOLDER_BORDER_ALPHA = 0.22f;
+		inline constexpr float SHADOW_NEAR_ALPHA = 0.46f;
+		inline constexpr float SHADOW_FAR_ALPHA = 0.28f;
+		inline constexpr float SHADOW_NEAR_Y_SCALE = 0.65f;
+		inline constexpr float SHADOW_FAR_Y_SCALE = 1.7f;
+		// 面板底边与聊天输入行光标之间的纵向间距。
+		inline constexpr float ANCHOR_GAP = 2.4f;
+		// 面板外观沿用 IME 主题圆角与阴影时的缩放基数。
+		inline constexpr float CHROME_SCALE = 0.6f;
+
+		inline float EmojiSize(const float FontSize)
+		{
+			return std::clamp(FontSize * EMOJI_SIZE_FONT_RATIO, EMOJI_SIZE_MIN, EMOJI_SIZE_MAX);
+		}
+
+		inline float CodeFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * CODE_FONT_RATIO, CODE_FONT_MIN, CODE_FONT_MAX);
+		}
+
+		inline float HeaderFontSize(const float FontSize)
+		{
+			return std::clamp(FontSize * HEADER_FONT_RATIO, HEADER_FONT_MIN, HEADER_FONT_MAX);
+		}
+	} // namespace emoji_hud
 } // namespace ui_token::chat
 
 // 设置页行类型：每种行只描述「上间距 + 左缩进」两个尺寸事实，全部由既有 spacing
@@ -1793,9 +1939,61 @@ namespace ui_token::motion
 	// 滑条旋钮自身的跟手弹簧：刚度比 SLIDER_SPRING 高，拖动时不掉队。
 	inline constexpr SUiSpringConfig SLIDER_KNOB_SPRING{1.0f, 520.0f, 26.0f, 0.01f, 0.05f};
 
-	// 弹窗开关缩放动画时长：入场 0.18s 展开渐显、出场 0.16s 收缩渐隐。
-	// 曲线在弹窗绘制内实现（入场 ease-out 二次、出场 smoothstep），token 只承载时长。
-	// 0.12/0.09 在实测中短到不可感知（用户反馈「关闭动画像没有」），放大到可读区间。
+	// 弹窗与下拉菜单展开时保留轻微回弹，透明度轨道由后端强制临界阻尼。
+	inline constexpr SUiSpringConfig POPUP_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.86f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig POPUP_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.18f, 1.0f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	// Tooltip 跨锚点移动时，位置和尺寸继承当前速度。
+	inline constexpr SUiSpringConfig TOOLTIP_MOVE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.18f, 0.90f);
+		Spring.m_RestEpsilon = 0.25f;
+		Spring.m_RestVelocity = 1.5f;
+		return Spring;
+	}();
+	// 设置卡片宽窄切换和列重排共用布局弹簧。
+	inline constexpr SUiSpringConfig CARD_LAYOUT_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.90f);
+		Spring.m_RestEpsilon = 0.25f;
+		Spring.m_RestVelocity = 1.5f;
+		return Spring;
+	}();
+	// 开关从属行展开时保留轻微弹性，收起时使用临界阻尼。
+	inline constexpr SUiSpringConfig ROW_REVEAL_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.22f, 0.92f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig ROW_REVEAL_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.16f, 1.0f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	// 绑定轮盘快速开合时沿用当前径向缩放速度。
+	inline constexpr SUiSpringConfig BIND_WHEEL_OPEN_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.24f, 0.80f);
+		Spring.m_RestEpsilon = 0.003f;
+		Spring.m_RestVelocity = 0.02f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig BIND_WHEEL_CLOSE_SPRING = [] {
+		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.15f, 1.0f);
+		Spring.m_RestEpsilon = 0.003f;
+		Spring.m_RestVelocity = 0.02f;
+		return Spring;
+	}();
+
+	// 保留旧弹窗时长令牌供固定时长过渡使用。
 	inline constexpr float POPUP_OPEN_SEC = 0.18f;
 	inline constexpr float POPUP_CLOSE_SEC = 0.16f;
 
@@ -1811,9 +2009,7 @@ namespace ui_token::motion
 	inline constexpr float PRESENTATION_HOLD_TIME = 2.5f;
 	inline constexpr SUiAnimTransition PRESENTATION_COLLAPSE{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT_QUART};
 
-	// 4. Tooltip 气泡跨锚点移动：0.16s EASE_OUT_QUART（t80≈0.33）。
-	// 原 CQmTooltipMotionState 手写插值的时长与曲线语义，2026-10-14 迁入引擎
-	// tween 轨道（打断续接 + 动效等级自动响应），此处为唯一时长/曲线来源。
+	// 4. 保留 Tooltip 的旧补间预设，跨锚点移动使用 TOOLTIP_MOVE_SPRING。
 	inline constexpr SUiAnimTransition TOOLTIP_MOVE{.m_DurationSec = 0.16f, .m_Easing = EEasing::EASE_OUT_QUART};
 
 	// 5. 列表逐行入场（wordRise 家族）：淡入与上浮同长、行间 cascading 铺满可视列。

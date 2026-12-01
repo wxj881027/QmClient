@@ -15,6 +15,7 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/chat_command_hud.h>
 #include <game/client/components/qmclient/chat_emoji.h>
+#include <game/client/components/qmclient/chat_emoji_hud.h>
 #include <game/client/components/qmclient/chat_history.h>
 #include <game/client/components/qmclient/chat_translate_button.h>
 #include <game/client/components/qmclient/chat_translation_notes.h>
@@ -392,6 +393,7 @@ private:
 	bool m_ServerCommandsNeedSorting;
 	uint64_t m_ServerCommandsRevision = 0;
 	CQmChatCommandHud m_CommandHud;
+	CQmChatEmojiHud m_EmojiHud;
 
 	using CHistoryEntry = SQmChatHistoryEntry;
 	CHistoryEntry *m_pHistoryEntry = nullptr;
@@ -432,6 +434,8 @@ private:
 	const CCommand *FindServerCommand(const char *pName) const;
 	// 斜杠指令用法提示：/xxx 下方显示的一行小字说明
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
+	void HideCompletionHuds();
+	void RenderCompletionHuds();
 	bool HandleCommandHudInput(const IInput::CEvent &Event);
 	void UpdateCommandHudCandidates();
 	void ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor);
