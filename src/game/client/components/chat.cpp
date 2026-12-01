@@ -30,6 +30,7 @@
 #include <game/client/components/console.h>
 #include <game/client/components/qmclient/chat_command_hud_render.h>
 #include <game/client/components/qmclient/chat_command_preview.h>
+#include <game/client/components/qmclient/chat_emoji_hud_render.h>
 #include <game/client/components/qmclient/chat_gradient.h>
 #include <game/client/components/qmclient/chat_input_layout.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
@@ -546,24 +547,44 @@ bool CChat::BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufS
 	return QmChatCommandPreview::Build(pInput, pCommandInfo, pBuf, BufSize);
 }
 
+void CChat::HideCompletionHuds()
+{
+	m_CommandHud.Hide();
+	m_EmojiHud.Hide();
+}
+
+void CChat::RenderCompletionHuds()
+{
+	const vec2 MousePos = GetChatMousePos();
+	QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), MousePos);
+	QmRenderChatEmojiHud(m_EmojiHud, Ui(), TextRender(), MousePos, &GameClient()->m_QmChatEmoji);
+}
+
 bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 {
 	if(!m_CommandHud.MatchesSource(m_ServerCommandsRevision))
-	{
 		m_CommandHud.Hide();
-		return false;
-	}
+	const char *pInput = m_Input.GetString();
+	const size_t Cursor = m_Input.GetCursorOffset();
 	if(Event.m_Flags & IInput::FLAG_PRESS)
 	{
 		if(Event.m_Key == KEY_UP || Event.m_Key == KEY_DOWN)
-			return m_CommandHud.MoveSelection(Event.m_Key == KEY_UP ? -1 : 1, m_Input.GetString(), m_Input.GetCursorOffset(), !m_EditingNewLine);
+		{
+			const int Direction = Event.m_Key == KEY_UP ? -1 : 1;
+			if(m_CommandHud.MoveSelection(Direction, pInput, Cursor, !m_EditingNewLine))
+				return true;
+			return m_EmojiHud.MoveSelection(Direction, pInput, Cursor, !m_EditingNewLine);
+		}
+		if(Event.m_Key == KEY_LEFT || Event.m_Key == KEY_RIGHT)
+			return m_EmojiHud.MoveSelectionHorizontal(Event.m_Key == KEY_LEFT ? -1 : 1, pInput, Cursor, !m_EditingNewLine);
 		if((Event.m_Key == KEY_RETURN || Event.m_Key == KEY_KP_ENTER) && !Input()->KeyIsPressed(KEY_LCTRL) && !Input()->KeyIsPressed(KEY_RCTRL))
 		{
 			std::string Completion;
-			size_t Cursor = 0;
-			if(m_CommandHud.CompleteSelected(m_Input.GetString(), m_Input.GetCursorOffset(), Completion, Cursor))
+			size_t NewCursor = 0;
+			if(m_CommandHud.CompleteSelected(pInput, Cursor, Completion, NewCursor) ||
+				m_EmojiHud.CompleteSelected(pInput, Cursor, Completion, NewCursor))
 			{
-				ApplyCommandHudCompletion(Completion, Cursor);
+				ApplyCommandHudCompletion(Completion, NewCursor);
 				return true;
 			}
 			return false;
@@ -571,26 +592,34 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 	}
 	const vec2 MousePos = GetChatMousePos();
 	if((Event.m_Flags & IInput::FLAG_PRESS) && (Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN))
-		return m_CommandHud.Scroll(MousePos.x, MousePos.y, Event.m_Key == KEY_MOUSE_WHEEL_UP ? -1 : 1, m_Input.GetString(), m_Input.GetCursorOffset());
+	{
+		const int Direction = Event.m_Key == KEY_MOUSE_WHEEL_UP ? -1 : 1;
+		if(m_CommandHud.Scroll(MousePos.x, MousePos.y, Direction, pInput, Cursor))
+			return true;
+		return m_EmojiHud.Scroll(MousePos.x, MousePos.y, Direction, pInput, Cursor);
+	}
 	if(Event.m_Key != KEY_MOUSE_1)
 		return false;
 
 	if(Event.m_Flags & IInput::FLAG_PRESS)
 	{
-		if(!m_CommandHud.Press(MousePos.x, MousePos.y, m_Input.GetString(), m_Input.GetCursorOffset()))
+		const bool CommandPressed = m_CommandHud.Press(MousePos.x, MousePos.y, pInput, Cursor);
+		const bool EmojiPressed = m_EmojiHud.Press(MousePos.x, MousePos.y, pInput, Cursor);
+		if(!CommandPressed && !EmojiPressed)
 			return false;
-		// 列表按下不能同时开始输入框选字或聊天记录拖选。
+		// 补全浮层按下不能同时开始输入框选字或聊天记录拖选。
 		m_Input.GetMouseSelection()->m_Selecting = false;
 		m_MouseIsPress = false;
 		return true;
 	}
 	if(Event.m_Flags & IInput::FLAG_RELEASE)
 	{
-		const bool WasPressed = m_CommandHud.IsPressed();
+		const bool WasPressed = m_CommandHud.IsPressed() || m_EmojiHud.IsPressed();
 		std::string Completion;
-		size_t Cursor = 0;
-		if(m_CommandHud.Release(MousePos.x, MousePos.y, m_Input.GetString(), m_Input.GetCursorOffset(), Completion, Cursor))
-			ApplyCommandHudCompletion(Completion, Cursor);
+		size_t NewCursor = 0;
+		if(m_CommandHud.Release(MousePos.x, MousePos.y, pInput, Cursor, Completion, NewCursor) ||
+			m_EmojiHud.Release(MousePos.x, MousePos.y, pInput, Cursor, Completion, NewCursor))
+			ApplyCommandHudCompletion(Completion, NewCursor);
 		return WasPressed;
 	}
 	return false;
@@ -609,19 +638,28 @@ void CChat::ApplyCommandHudCompletion(const std::string &Completion, size_t Curs
 
 void CChat::UpdateCommandHudCandidates()
 {
-	if(m_CommandHud.BeginUpdate(m_Input.GetString(), m_Input.GetCursorOffset(), g_Config.m_QmChatCommandCompletion != 0, m_ServerCommandsRevision, g_Config.m_QmChatEmojiCompletion != 0))
+	const char *pInput = m_Input.GetString();
+	const size_t Cursor = m_Input.GetCursorOffset();
+	if(m_CommandHud.BeginUpdate(pInput, Cursor, g_Config.m_QmChatCommandCompletion != 0, m_ServerCommandsRevision))
 	{
 		if(m_CommandHud.Source() == CQmChatCommandHud::ESource::SERVER)
 		{
 			for(const auto &Command : m_vServerCommands)
 				m_CommandHud.AddServerCommand(Command.m_aName, Command.m_aParams, Localize(Command.m_aHelpText));
 		}
-		else if(m_CommandHud.Source() == CQmChatCommandHud::ESource::EMOJI)
-		{
-			for(const auto &Emoji : QM_CHAT_EMOJI_DEFINITIONS)
-				m_CommandHud.AddEmoji(Emoji.m_pText);
-		}
 		m_CommandHud.EndUpdate();
+	}
+	// 首个 token 为斜杠指令时优先由命令补全处理，不叠加表情宫格。
+	if(m_CommandHud.Source() == CQmChatCommandHud::ESource::SERVER)
+	{
+		m_EmojiHud.Hide();
+		return;
+	}
+	if(m_EmojiHud.BeginUpdate(pInput, Cursor, g_Config.m_QmChatEmojiCompletion != 0))
+	{
+		for(const auto &Emoji : QM_CHAT_EMOJI_DEFINITIONS)
+			m_EmojiHud.AddEmoji(Emoji);
+		m_EmojiHud.EndUpdate();
 	}
 }
 
@@ -632,11 +670,14 @@ void CChat::RenderCommandHud(float X, float Bottom, float Width, float FontSize,
 	const float OffsetX = TargetRect.x - ChatRect.x * Scale;
 	const float OffsetY = TargetRect.y - ChatRect.y * Scale;
 	m_CommandHud.SetInputTransform(OffsetX, OffsetY, Scale);
+	m_EmojiHud.SetInputTransform(OffsetX, OffsetY, Scale);
 	float ScreenLeft, ScreenTop, ScreenRight, ScreenBottom;
 	Graphics()->GetScreen(&ScreenLeft, &ScreenTop, &ScreenRight, &ScreenBottom);
 	const float ScreenMargin = 4.0f / maximum(Scale, 0.01f);
 	Bottom = minimum(Bottom, ScreenBottom - ScreenMargin);
-	m_CommandHud.SetLayout(X, Bottom, Width, maximum(0.0f, Bottom - ScreenTop - ScreenMargin), FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
+	const float AvailableHeight = maximum(0.0f, Bottom - ScreenTop - ScreenMargin);
+	m_CommandHud.SetLayout(X, Bottom, Width, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
+	m_EmojiHud.SetLayout(X, Bottom, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 }
 
 void CChat::RebuildChat()
@@ -939,7 +980,7 @@ void CChat::InvalidateLineTranslation(CLine &Line)
 
 void CChat::OnWindowResize()
 {
-	m_CommandHud.Hide();
+	HideCompletionHuds();
 	RebuildChat();
 }
 
@@ -984,7 +1025,7 @@ void CChat::Reset()
 
 void CChat::OnRelease()
 {
-	m_CommandHud.Hide();
+	HideCompletionHuds();
 	FlushPendingConsoleLine(true);
 	m_Show = false;
 }
@@ -1277,7 +1318,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || TargetMenuOpen;
 	const bool CommandHudEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion;
 	if(AnyChatPopupOpen || Input()->HasComposition() || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CommandHudEnabled)
-		m_CommandHud.Hide();
+		HideCompletionHuds();
 	else
 	{
 		// 同一批输入可能包含前缀和方向键，候选不能依赖上一帧渲染。
@@ -1731,7 +1772,7 @@ void CChat::EnableMode(int Team)
 
 void CChat::DisableMode()
 {
-	m_CommandHud.Hide();
+	HideCompletionHuds();
 	CloseLanguageMenu();
 	CloseChatLineMenu();
 	CloseChatTargetMenu();
@@ -3580,14 +3621,14 @@ void CChat::OnRender()
 		GateEchoRepeat(nullptr);
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		m_CommandHud.Hide();
+		HideCompletionHuds();
 		return;
 	}
 	// 合影超采样静帧：抓帧那一帧聊天不进成片。开关是 IClient::PoseCaptureActive，
 	// 只在抓帧的几帧为真，观看模式（poses_open）仍照常显示聊天。
 	if(Client()->PoseCaptureActive())
 	{
-		m_CommandHud.Hide();
+		HideCompletionHuds();
 		return;
 	}
 	// 专注模式只隐藏聊天显示。待发消息继续按原顺序发送与重试。
@@ -3609,7 +3650,7 @@ void CChat::OnRender()
 	// 不能连元素一起提前返回，否则选框里永远空白。
 	if(!HudEditorPreview && !ShouldRenderAnyFocusFilteredChat(FocusHideChat, FocusHideSystemInfoMessages, FocusHideSystemPromptMessages, FocusHideEcho, HasForceVisibleLine))
 	{
-		m_CommandHud.Hide();
+		HideCompletionHuds();
 		return;
 	}
 
@@ -3923,10 +3964,10 @@ void CChat::OnRender()
 		if(!Input()->HasComposition() && !HudEditorPreview && !GameClient()->m_Menus.IsActive() && !m_LanguageMenuOpen && !Ui()->IsPopupOpen(&m_LanguagePopupContext) && !Ui()->IsPopupOpen(&m_ChatLinePopupContext))
 		{
 			const vec2 CaretPosition = m_Input.GetCaretPosition();
-			RenderCommandHud(CaretPosition.x, CaretPosition.y - 4.0f * CQmChatCommandHud::UI_SCALE, minimum(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);
+			RenderCommandHud(CaretPosition.x, CaretPosition.y - ui_token::chat::emoji_hud::ANCHOR_GAP, minimum(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);
 		}
 		else
-			m_CommandHud.Hide();
+			HideCompletionHuds();
 	}
 	else
 	{
@@ -3935,7 +3976,7 @@ void CChat::OnRender()
 		m_InputModeRect = {};
 		m_InputTargetRect = {};
 		m_InputTextRect = {};
-		m_CommandHud.Hide();
+		HideCompletionHuds();
 	}
 
 #if defined(CONF_VIDEORECORDER)
@@ -3948,7 +3989,7 @@ void CChat::OnRender()
 	// 编辑器预览同样不能被“当前这一局隐藏聊天/录像不录聊天”挡掉，否则选框里没有占位。
 	if(!HudEditorPreview && !ShouldRenderHistory(DisplayChat, InputActive, DemoPlayback, VideoRendering))
 	{
-		QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), GetChatMousePos(), &GameClient()->m_QmChatEmoji);
+		RenderCompletionHuds();
 		GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 		return;
 	}
@@ -3988,7 +4029,8 @@ void CChat::OnRender()
 
 	const float HistoryBottom = y;
 	const vec2 CommandHudMousePos = GetChatMousePos();
-	const bool InsideCommandHud = m_CommandHud.Contains(CommandHudMousePos.x, CommandHudMousePos.y);
+	const bool InsideCommandHud = m_CommandHud.Contains(CommandHudMousePos.x, CommandHudMousePos.y) || m_EmojiHud.Contains(CommandHudMousePos.x, CommandHudMousePos.y);
+	const bool CommandHudPressed = m_CommandHud.IsPressed() || m_EmojiHud.IsPressed();
 	const float HistoryHeight = maximum(0.0f, HistoryBottom - HeightLimit);
 	// 历史内容尺寸一到手就分成两把尺子：
 	//   行数 → 滚轮推进、行号夹取、滑块进度（0 = 顶部/最旧）；
@@ -4080,7 +4122,7 @@ void CChat::OnRender()
 			MousePos.y >= Thumb.y &&
 			MousePos.y <= Thumb.y + Thumb.h;
 
-		ScrollbarHovered = InsideRail && !InsideCommandHud && !m_CommandHud.IsPressed();
+		ScrollbarHovered = InsideRail && !InsideCommandHud && !CommandHudPressed;
 		if(PointerPressed() && ScrollbarHovered)
 		{
 			m_ScrollbarDragging = true;
@@ -4152,7 +4194,7 @@ void CChat::OnRender()
 		else if(PointerSecondaryPressed())
 			ToggleAutoTranslate();
 	}
-	const bool ChatCopyActive = m_Mode != MODE_NONE && !AnyChatPopupOpen && !InsideInputBlock && !InsideTranslateButton && !InsideScrollbar && !InsideCommandHud && !m_CommandHud.IsPressed() && !m_ScrollbarDragging;
+	const bool ChatCopyActive = m_Mode != MODE_NONE && !AnyChatPopupOpen && !InsideInputBlock && !InsideTranslateButton && !InsideScrollbar && !InsideCommandHud && !CommandHudPressed && !m_ScrollbarDragging;
 	const bool CopyClickReleased = m_MouseIsPress && !MouseDown && IsCopyClickDrag(m_MousePress, MousePos);
 	// 菜单打开时也允许右键：在其它消息行重新定位菜单，在空白处关闭菜单；
 	// 菜单自身区域内的右键不处理，避免与菜单按钮交互冲突。
@@ -4164,7 +4206,7 @@ void CChat::OnRender()
 	{
 		const bool HistoryDragStartAllowed =
 			!AnyChatPopupOpen && !HudEditorPreview && !InsideInputBlock && !InsideTranslateButton &&
-			!InsideScrollbar && !InsideCommandHud && !m_CommandHud.IsPressed() && !m_ScrollbarDragging;
+			!InsideScrollbar && !InsideCommandHud && !CommandHudPressed && !m_ScrollbarDragging;
 		UpdateHistoryTouchScroll(ChatRect, HeightLimit, HistoryBottom, RowHeight + ExtraLineSpacing, TotalVisibleLines, VisibleLineCapacity, HistoryDragStartAllowed);
 	}
 	else
@@ -4523,7 +4565,7 @@ void CChat::OnRender()
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::Chat, ChatElementRect);
 
 	// 与输入法候选栏相同，浮层覆盖聊天记录，不参与记录布局。
-	QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), GetChatMousePos(), &GameClient()->m_QmChatEmoji);
+	RenderCompletionHuds();
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 
 	// 渲染聊天相关弹窗（翻译设置、聊天行菜单、发送对象）。

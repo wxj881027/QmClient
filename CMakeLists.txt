@@ -3775,6 +3775,8 @@ if(CLIENT)
     components/qmclient/chat_command_hud.h
     components/qmclient/chat_command_hud_render.h
     components/qmclient/chat_emoji.cpp
+    components/qmclient/chat_emoji_hud.h
+    components/qmclient/chat_emoji_hud_render.h
     components/qmclient/chat_emoji_load.cpp
     components/qmclient/chat_translate_button.h
     components/qmclient/chat_emoji.h
@@ -5670,6 +5672,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp
+    src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp
     src/test/unit/qmclient/client/qm_chat_presentation_test.cpp
     src/test/unit/qmclient/client/qm_chat_spacing_test.cpp
     src/test/unit/qmclient/client/qm_pending_chat_messages_test.cpp
@@ -7059,6 +7062,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/client/qm_chat_cloud_renderer_test.cpp
       src/test/integration/qmclient/ui/qm_chat_bubble_text_test.cpp
       src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp
+      src/test/integration/qmclient/ui/qm_chat_emoji_hud_render_test.cpp
       src/test/integration/qmclient/ui/qm_popconfirm_source_test.cpp
       src/test/unit/qmclient/settings/settings_card_projection_allocation_test.cpp
       src/test/unit/qmclient/ui/qm_card_registry_migration_allocation_test.cpp

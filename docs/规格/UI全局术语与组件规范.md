@@ -338,6 +338,17 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_token::chat::input`（`ROW_HEIGHT_EXTRA/ROW_HEIGHT_MIN/BUTTON_GAP/BUTTON_BORDER_RATIO`）+ `QmChatInputRowHeight`、`QmChatTranslateButtonSize`、`QmChatTranslateButtonBorderWidth`、`QmChatTranslateButtonInnerSize`、`QmChatTranslateIconBoxSize`、`QmChatTranslateIconGlyphSize`（`src/game/client/components/qmclient/chat_input_layout.h`）；调用点 `CChat::RenderTranslateButton`（`chat.cpp`）。
 - 禁止的反面写法：按钮直径直接取字号（行高与前缀块各算一次就一大一小）；在小圆上画 1 单位的固定描边；把图标盒子与字形尺寸混为一谈（`DoLabel_QmIcon` 收盒子，绘制层再乘墨迹比例）；图标在盒子内再内缩一圈。
 
+### 2.16c 聊天表情补全宫格（chat emoji completion HUD）
+
+- 定义：聊天输入框键入半角 `:` 或全角 `：` 时浮于光标上方的独立大图表情宫格，按可用宽度自适应列数（默认最多 8 列，16 个内置表情呈 8×2 满格展示），每格上方显示大尺寸表情图、下方居中显示短码，超出可见行数时支持滚轮与方向键行滚动，并支持进入键盘选中后的四方向导航。视觉配色继续共享 `QmChatCompletionAppearance`，不单开颜色配置。
+- 唯一实现：`ui_token::chat::emoji_hud`（`src/game/client/QmUi/UiTokens.h`）+ `CQmChatEmojiHud`（`src/game/client/components/qmclient/chat_emoji_hud.h`）+ `QmRenderChatEmojiHud` / `QmRenderChatEmojiHudWithDrawer`（`src/game/client/components/qmclient/chat_emoji_hud_render.h`）；调用点 `CChat`（`src/game/client/components/chat.cpp`）。
+- 禁止的反面写法：把表情补全塞回命令补全的单列文字列表（`CQmChatCommandHud`）并按文字行高压缩表情图；按聊天框宽度乘 `0.6` 强行裁窄表情面板；未进入键盘选中前拦截左右方向键抢占输入光标移动；为表情补全单独新增一套颜色配置项。
+
+| 补全浮层 | 触发条件 | 布局与导航 | 唯一实现 |
+| --- | --- | --- | --- |
+| 聊天命令补全 | 行首首个 token 以 `/` 开头 | 单列两行（命令 + 参数 / 说明），上下选择 | `CQmChatCommandHud` + `QmRenderChatCommandHud` |
+| 聊天表情补全 | 当前 token 以 `:` 或 `：` 开头（非命令首个 token） | 自适应大图宫格（贴图 + 短码），上下进入后支持四方向导航，溢出可按行滚动 | `CQmChatEmojiHud` + `QmRenderChatEmojiHud` |
+
 ### 2.18 图标按钮（icon button）
 
 - 定义：只表达一个动作、不带文字的方形/圆形按钮。刷新、重载、重试、复制这类「动词即全部语义」的动作一律用它；文字按钮只留给需要完整句子才能说清的动作（如「导入并重启」）。

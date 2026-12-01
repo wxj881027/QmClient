@@ -4,12 +4,6 @@
 
 #include <algorithm>
 
-// 独立 UI 测试目标未创建聊天表情组件。命令候选误入表情绘制时直接报错。
-void CQmChatEmoji::Render(EQmChatEmoji, float, float, float, float, float) const
-{
-	ADD_FAILURE() << "Unexpected emoji draw in server command completion";
-}
-
 using QmChatCommandHudRender = qm_ui_test::CRealUiFixture;
 
 TEST_F(QmChatCommandHudRender, LabelAllocationFailurePreservesOtherLabelsAndAllowsRetry)
