@@ -11,6 +11,7 @@
 #include <game/client/QmUi/QmChatCompletionAppearance.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
 
@@ -45,9 +46,9 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 		pUi->RenderGaussianBlur(Panel, Appearance.m_BackgroundOpacity, IGraphics::CORNER_ALL, Rounding);
 	CUiScopedGaussianBlurSuppression BlurSuppression(pUi);
 	SurfaceParams.m_BorderWidth = Ime.m_BorderInset * Scale;
-	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background,
-		Ime.m_PanelBorder.WithMultipliedAlpha(Appearance.m_BackgroundOpacity), SurfaceParams);
+	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, Ime.m_PanelBorder, SurfaceParams);
 	const CUiScopedTextRenderState TextState(*pTextRender);
+	pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Ime.m_Text).WithAlpha(pTextRender->GetTextOutlineColor().a));
 	CUIRect Header{Panel.x + 5.0f * Scale, Panel.y, Panel.w - 10.0f * Scale, Layout.m_HeaderHeight};
 	CUIRect CountRect;
 	Header.VSplitRight(44.0f * Scale, &Header, &CountRect);

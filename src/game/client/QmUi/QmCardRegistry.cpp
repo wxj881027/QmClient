@@ -134,7 +134,7 @@ namespace qm_card_registry
 		static const std::vector<SCardDefault> s_aDefaults = [] {
 		std::vector<SCardDefault> Cards = {
 			// === 栖梦侧栏模块 · qm:<key>（来源 s_aQmModuleDefaults + 数据债补录；行序即默认阅读序）===
-			{"qm:chat_completion", "visual", false, "Chat completion appearance", "聊天补全外观 liaotian buquan waiguan 聊天指令 命令 表情 配色 背景 透明度 文字 选中 chat command emoji completion appearance background opacity text selection color qm_chat_completion_bg_color qm_chat_completion_opacity qm_chat_completion_text_color qm_chat_completion_selected_text_color qm_chat_completion_selected_color", "Colors for chat command and emoji completion"},
+			{"qm:chat_completion", "visual", false, "Chat completion appearance", "聊天补全外观 liaotian buquan waiguan 补全预览 聊天指令 命令 表情 配色 本地控制台 chat command emoji completion appearance preview local console palette", "Colors for chat command and emoji completion"},
 			{"qm:tooltip", "visual", false, "Tooltips", "提示 气泡 说明 字号 回弹 tooltip help font bounce qm_tooltip_font_size qm_tooltip_animation", "Appearance of help bubbles"},
 			{"qm:info", "visual", true, "QmClient", "qmclient info", "QmClient information and project links", "credits-qmclient", "deck:qmclient-contributors-community"},
 			{"qm:appearance_preset", "visual", true, "Qm recommended appearance", "栖梦 推荐 预设 外观 字体 霞鹜文楷 lxgw wenkai font preset recommended appearance qm_custom_font qm_custom_font_cjk ui_color qm_ui_scale qm_ui_motion_level qm_gaussian_blur", "Preview and apply a fixed appearance preset"},
