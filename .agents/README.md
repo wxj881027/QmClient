@@ -8,7 +8,7 @@
 
 ## 本地机器偏好
 
-机器路径、集成分支、构建目录与资源预算配置在 Git 忽略的 `machine.local.json`；从 [machine.example.json](machine.example.json) 复制后按机器修改，不提交、不推送、不写入版本化报告。
+机器路径、主工作树分支、构建目录与资源预算配置在 Git 忽略的 `machine.local.json`；从 [machine.example.json](machine.example.json) 复制后按机器修改，不提交、不推送、不写入版本化报告。该文件不被 Git 跟踪，每个工作树各有一份；修改构建目录、并行预算或分支名时两份同步。
 
 当前流程只使用主工作树和 `QmClient-wt-1` 两个独立区域。主工作树使用 `integration_branch`，`QmClient-wt-1` 固定使用普通分支 `dev1`，不使用 detached HEAD，也不创建其他分支。启动时只核对当前目录、当前分支、HEAD 和本地构建预算；不读取或继承另一个工作区的交接状态，也不要求两边提交同步。`QmClient-wt-1` 可随时从远程 `master` 重建。
 
