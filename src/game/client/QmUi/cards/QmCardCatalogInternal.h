@@ -141,7 +141,6 @@ namespace qm_card_catalog
 	inline CQmChatCommandHud PrepareChatCompletionPreview(const char *pWeaponDescription, const char *pInfoDescription)
 	{
 		CQmChatCommandHud Preview;
-		// 预览数据准备失败时，本帧仍然声明和绘制配色控件。
 		if(!TryPrepareCardData([&] {
 			   Preview.BeginUpdate("/", 1, true, 0);
 			   Preview.AddServerCommand("addweapon", "i[weapon-id]", pWeaponDescription);
