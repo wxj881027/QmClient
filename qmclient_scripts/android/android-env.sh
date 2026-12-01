@@ -9,7 +9,7 @@
 #   QM_JAVA_HOME         JDK 21 根目录，默认 C:/Android/Java/jdk-21.0.12.1+1
 #   QM_ANDROID_HOME      Android SDK 根目录，默认 C:/Android/Sdk
 #   ANDROID_NDK_VERSION  NDK 版本目录名，默认 27.3.13750724（与 CI 一致）
-#   BUILD_FLAGS          并行参数，默认 "-j 6"（见 .agents/machine.local.json）
+#   BUILD_FLAGS          并行参数，默认 "-j 8"（见 .agents/machine.local.json）
 
 _qm_env_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." &> /dev/null && pwd)"
 
@@ -34,7 +34,7 @@ if [ -n "${CARGO_HOME:-}" ]; then
 fi
 export PATH="$(_qm_posix "${JAVA_HOME}")/bin:$(_qm_posix "${ANDROID_HOME}")/platform-tools:$(_qm_posix "${ANDROID_HOME}")/cmdline-tools/latest/bin:${PATH}"
 
-export BUILD_FLAGS="${BUILD_FLAGS:--j 6}"
+export BUILD_FLAGS="${BUILD_FLAGS:--j 8}"
 
 # 可选：把编译临时目录固定到工作区内。默认沿用系统临时目录；
 # 某些 Windows 机器上 clang 在系统临时目录建 delete-on-close 文件会被拒绝，

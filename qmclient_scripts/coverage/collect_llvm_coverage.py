@@ -53,7 +53,7 @@ def resolve_testrunner(build_dir: Path, explicit: Path | None) -> Path:
 
 
 def validate_build_dir(build_dir: Path) -> None:
-	if build_dir.name.lower() in {"cmake-build-release", "cmake-build-release-msvc"}:
+	if build_dir.name.lower() in {"cmake-build-fast", "cmake-build-release", "cmake-build-release-msvc"}:
 		raise RuntimeError("coverage requires a dedicated build directory; do not reuse a normal Release/MSVC build")
 
 

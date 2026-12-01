@@ -10,7 +10,7 @@ from lib.report import ResultCollector
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
-def run(results: ResultCollector, included: list[str], dry_run: bool = False, build_dir: str = "cmake-build-release") -> None:
+def run(results: ResultCollector, included: list[str], dry_run: bool = False, build_dir: str = "cmake-build-fast") -> None:
 	python_cmd = runner.resolve_python_cmd()
 	if not python_cmd:
 		results.add("WARN", "QmClient 进程测试", "未找到可用 Python，已跳过")

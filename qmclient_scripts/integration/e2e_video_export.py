@@ -6,8 +6,8 @@
 不会伪装成通过。
 
 用法：
-    python qmclient_scripts/integration/e2e_video_export.py cmake-build-release
-    python qmclient_scripts/integration/e2e_video_export.py cmake-build-release video_export_range
+    python qmclient_scripts/integration/e2e_video_export.py cmake-build-fast
+    python qmclient_scripts/integration/e2e_video_export.py cmake-build-fast video_export_range
 """
 
 from __future__ import annotations

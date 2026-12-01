@@ -2,7 +2,7 @@
 """Demo 视频导出的画质与速度基准（可重复测量，非 gate）。
 
 用法：
-    python qmclient_scripts/integration/perf_video_export.py cmake-build-release [speed_hd|quality_codec|quality_aa]
+    python qmclient_scripts/integration/perf_video_export.py cmake-build-fast [speed_hd|quality_codec|quality_aa]
 
 - speed_hd：1080p/4K 两档预设的真实客户端导出吞吐（帧/秒，start_video→拼接完成墙钟）。
 - quality_codec：同一批无损帧重编码的确定性画质门（PSNR/VMAF 阈值来自 2026-10-24 实测基线，

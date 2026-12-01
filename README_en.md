@@ -113,15 +113,15 @@ We would like to thank everyone who has contributed code, reported issues, teste
 Use the repository wrapper script so `cmake` always runs inside a properly configured MSVC developer environment, even from a standard PowerShell or `cmd.exe` session:
 
 ```bat
-qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-release
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target game-client -j 14
+qmclient_scripts/cmake-windows.cmd -S . -B cmake-build-fast
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 8
 ```
 
 ### macOS / Linux / Already-Initialised Developer Shell
 
 ```sh
-cmake -S . -B cmake-build-release
-cmake --build cmake-build-release --target game-client -j 14
+cmake -S . -B cmake-build-fast
+cmake --build cmake-build-fast --target game-client -j 8
 ```
 
 ## ✅ Test
@@ -129,17 +129,17 @@ cmake --build cmake-build-release --target game-client -j 14
 ### Windows
 
 ```bat
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target run_cxx_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target run_rust_tests
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target run_tests
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_tests
 ```
 
 ### macOS / Linux / Already-Initialised Developer Shell
 
 ```sh
-cmake --build cmake-build-release --target run_cxx_tests
-cmake --build cmake-build-release --target run_rust_tests
-cmake --build cmake-build-release --target run_tests
+cmake --build cmake-build-fast --target run_cxx_tests
+cmake --build cmake-build-fast --target run_rust_tests
+cmake --build cmake-build-fast --target run_tests
 ```
 
 ## 🙏 Special Thanks

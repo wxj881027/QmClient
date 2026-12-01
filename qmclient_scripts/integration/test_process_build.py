@@ -17,8 +17,8 @@ class ProcessBuildTest(unittest.TestCase):
 		self.temp = tempfile.TemporaryDirectory()
 		self.addCleanup(self.temp.cleanup)
 		self.root = Path(self.temp.name).resolve()
-		self.requested = self.root / "cmake-build-release"
-		self.expected = self.root / "cmake-build-release-process-tests"
+		self.requested = self.root / "cmake-build-fast"
+		self.expected = self.root / "cmake-build-fast-process-tests"
 		self.calls = []
 		self.failure = None
 		self.missing_binary = False
@@ -173,14 +173,14 @@ class ProcessBuildTest(unittest.TestCase):
 	def test_profile_parallel_job_budget_is_used(self):
 		profile = self.root / ".agents" / "machine.local.json"
 		profile.parent.mkdir()
-		profile.write_text(json.dumps({"build_jobs_per_slot_parallel": 2, "build_jobs_single": 6, "total_build_job_budget": 6}), encoding="utf-8")
+		profile.write_text(json.dumps({"build_jobs_per_worktree_parallel": 4, "build_jobs_single": 8, "total_build_job_budget": 8}), encoding="utf-8")
 		self.prepare()
-		self.assertEqual(self.calls[-1][-2:], ["-j", "2"])
+		self.assertEqual(self.calls[-1][-2:], ["-j", "4"])
 
 	def test_invalid_job_budget_fails_before_any_build_command(self):
 		profile = self.root / ".agents" / "machine.local.json"
 		profile.parent.mkdir()
-		profile.write_text(json.dumps({"build_jobs_per_slot_parallel": True, "build_jobs_single": 6, "total_build_job_budget": 6}), encoding="utf-8")
+		profile.write_text(json.dumps({"build_jobs_per_worktree_parallel": True, "build_jobs_single": 8, "total_build_job_budget": 8}), encoding="utf-8")
 		with self.assertRaisesRegex(process_build.ProcessBuildError, "invalid build resource"):
 			self.prepare()
 		self.assertEqual(self.calls, [])

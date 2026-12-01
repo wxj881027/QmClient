@@ -130,7 +130,7 @@ def _finite(value: str) -> float:
 
 def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-release"))
+	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--filter", required=True, help="Google Benchmark 正则；全量用 .*")
 	parser.add_argument("--output-dir", type=Path)
 	parser.add_argument("--min-time", type=_finite, default=0.2)
