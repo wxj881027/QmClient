@@ -5,7 +5,7 @@
 Windows 默认通过封装注入 MSVC 环境，canonical build 目录使用 Ninja：
 
 ```text
-.\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF
+cmd /c .\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF
 ```
 
 Git Bash 可直接运行 `./qmclient_scripts/cmake-windows.cmd ...`；需要 `cmd.exe` 语义时用 `cmd //c ".\qmclient_scripts\cmake-windows.cmd ..."`。

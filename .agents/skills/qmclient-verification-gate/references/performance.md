@@ -15,8 +15,8 @@
 已有 Release build 包含目标时直接构建，不重复配置。缺目标时先核对 CMakeCache、依赖和配置输出；Windows 使用封装入口，以下命令从仓库根执行：
 
 ```text
-.\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DSERVER=ON -DDOWNLOAD_BENCHMARK=ON
-.\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target qm-benchmarks -j 8
+cmd /c .\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF -DSERVER=ON -DDOWNLOAD_BENCHMARK=ON
+cmd /c .\qmclient_scripts\cmake-windows.cmd --build cmake-build-fast --target qm-benchmarks -j 8
 ```
 
 Git Bash 将路径写成 `./qmclient_scripts/cmake-windows.cmd ...`。
