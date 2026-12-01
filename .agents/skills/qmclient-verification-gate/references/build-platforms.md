@@ -5,13 +5,13 @@
 Windows 默认通过封装注入 MSVC 环境，canonical build 目录使用 Ninja：
 
 ```text
-qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
+qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release
 ```
 
 Linux/macOS：
 
 ```sh
-cmake -G Ninja -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
+cmake -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release
 ```
 
 Windows 宿主验证 Linux 时可用 WSL Ubuntu 的 GCC/G++、CMake、Ninja 和 Rust 环境。进入 WSL 后在真实仓库路径运行命令，使用独立 `cmake-build-linux-release`，不要复用 Windows 的 CMakeCache：

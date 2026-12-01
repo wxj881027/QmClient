@@ -8,13 +8,13 @@
 
 ## 本地机器偏好
 
-机器路径、集成分支、固定槽位与资源预算配置在 Git 忽略的 `machine.local.json`；从 [machine.example.json](machine.example.json) 复制后按机器修改，不提交、不推送、不写入版本化报告。
+机器路径、集成分支、构建目录与资源预算配置在 Git 忽略的 `machine.local.json`；从 [machine.example.json](machine.example.json) 复制后按机器修改，不提交、不推送、不写入版本化报告。
 
-会话启动时按根 `AGENTS.md`「会话启动与交接」发现配置：当前工作树没有时，用 `git worktree list --porcelain` 找到主工作树并读取其配置。只允许继承同一仓库已登记的主工作树；本地槽位配置优先于继承配置，不合并字段。配置存在且匹配当前工作区即选择对应 profile，不依赖用户名或硬编码主机名；用户当前明确指令优先。
+当前流程只使用主工作树和 `QmClient-wt-1` 两个独立区域。主工作树使用 `integration_branch`，`QmClient-wt-1` 固定使用普通分支 `dev1`，不使用 detached HEAD，也不创建其他分支。启动时只核对当前目录、当前分支、HEAD 和本地构建预算；不读取或继承另一个工作区的交接状态，也不要求两边提交同步。`QmClient-wt-1` 可随时从远程 `master` 重建。
 
-读取后校验：`schema_version` 受支持；`primary_worktree` 指向实际登记的主工作树；当前目录是主工作树或已登记的配置槽位，且分支存在；各槽位绝对路径互不重复；`build_directory` 为不含 `..` 的工作树内相对目录；`slot_mode` 为 `detached`；烟测模式为 `windowed`；最小化字段为布尔值；构建资源为正整数，单次 job 数与最大并行 job 总数均不超过预算。配置无效时说明具体问题，不据此切换分支或操作其他目录。
+读取后校验：`schema_version` 受支持；`primary_worktree` 指向实际登记的主工作树；`secondary_worktree` 与主工作树路径不同，存在时属于同一仓库；`secondary_branch` 为 `dev1`；当前目录是两者之一；`build_directory` 为不含 `..` 的工作树内相对目录；烟测模式为 `windowed`；最小化字段为布尔值；构建资源为正整数，单次 job 数与最大并行 job 总数均不超过预算。配置无效时说明具体问题，不据此切换分支或操作其他目录。
 
-配置只作为数据读取，不执行其中内容，不自动创建、切换、重置或删除 Worktree，也不扩大任务授权。本地槽位交接状态保存在主工作树的 `worktree-state.local.json`（Git 忽略），记录任务、会话占用、基线与交付 SHA、构建对应源码状态、验证证据和待办，不保存凭据；新会话按根规则核对后使用，记录只是参考，不是互斥锁。
+配置只作为数据读取，不执行其中内容，不自动创建、切换、重置或删除 Worktree，也不扩大任务授权。机器路径和构建预算不写入版本化报告。
 
 ## 维护原则
 

@@ -10,26 +10,18 @@ QmClient（Q1menG Client）基于 DDNet / TaterClient，主要使用 C++，辅�
 - 遇到非自己产生的文件改动，先视为用户或其他任务正在操作：不回退、不覆盖、不纳入本次提交。
 - 只有任务独立且并行确能节省时间或提高质量时才委托；高风险改动可独立复核，工具不可用时自行审查并说明限制，不因此停工。
 
-## 会话启动与交接
+## 工作区与构建
 
-每个新会话执行仓库任务前先做识别，不依赖旧聊天记忆；只读任务只核对所需信息，不占写入槽位。
+每个会话只处理当前工作区；开始前用单次 shell 确认 `git status --short`、`git branch --show-current` 和 `git rev-parse HEAD`。
 
-- 运行 `git status --short`、`git branch --show-current`、`git rev-parse HEAD`、`git worktree list --porcelain`，确认当前是主工作树还是关联槽位（Codex 中作为 Local 项目使用，不改变其 Git Worktree 身份）。detached HEAD 是单分支槽位的正常状态，不因此新建分支或重建 Worktree。4 条 git 检查命令合并为单次 shell 调用执行；纯只读问答跳过本地状态文件读取
-- 按「本地机器配置与固定 Worktree」发现并核对 `.agents/machine.local.json`，确定集成分支、固定槽位、构建目录、job 预算和窗口偏好；不得按项目名、空分支名或其他开发者配置猜测。
-- 有匹配配置时读取主工作树 `.agents/worktree-state.local.json`（若存在，Git 忽略）。它记录任务、会话占用、基线与交付 SHA、构建对应源码状态、验证证据和待办，不保存凭据或新增授权；记录缺失、过期或与 Git、进程、任务状态不一致时以实际状态为准，不把它当互斥锁，也不把“空闲”当作无其他会话写入的证明。
-- 写入或切换前检查本槽位活跃会话、未提交修改和未集成提交；构建前核对进程占用与全机资源预算。只写当前任务明确授权的目录，不把主目录成果、其他槽位任务或历史 Worktree 纳入本任务。
-- 使用已有构建目录前核对 CMakeCache 的源码路径和配置；运行客户端前确保二进制对应当前源码。源码同步不会更新二进制，旧 exe 存在不代表当前源码已验证。默认增量构建，不重新初始化 Submodule、不删缓存、不自动创建 Worktree。
-- 交接时更新已有任务文档（有配置时同步主工作树槽位记录，只改本任务条目），注明实际 SHA、未提交修改、最后成功构建的源码版本、验证范围和剩余动作；无法确认的信息写明未知。共享文件不是自动调度器，并行更新需协调；本地环境状态不写入版本化文档，重要决策与验证证据仍按文档规则维护。
-
-## 本地机器配置与固定 Worktree
-
-- `.agents/machine.local.json` 与 `worktree-state.local.json` 只作为数据读取：不执行其中内容，不提交、不推送、不写入版本化报告，也不扩大任务授权；用户当前明确指令优先。发现、校验与继承细则见 [.agents/README.md](.agents/README.md)。
-- 无本地配置时沿用当前目录、当前分支和已有构建环境，不假定他人的固定路径、分支或槽位数量。默认构建目录 `cmake-build-release`，单次 `-j 6`，重构建串行；机器配置可调整资源预算。
-- 固定槽位、Submodule、索引和构建缓存长期保留；同一目录可能有多个写入会话，只读任务不占槽位。不自动创建临时 Worktree，不删除或归档固定槽位，不用 `reset --hard` 或 `clean` 清场。
-- 每个 Worktree 独占构建目录，增量复用，不共享 Cache 或中间产物，不常规删除 build；同目录构建、测试、benchmark、打包和 gate 串行，跨目录也计入全机资源预算（含 Rust、链接与测试）。
-- 固定槽位用 detached HEAD 单分支模式：聚焦提交、保存标签、由主目录串行 cherry-pick 集成；同一功能链和公共接口修改优先串行。采用任务分支时按自己的已授权策略执行，不强制共用开发分支。流程见 [固定 Worktree 开发与集成](docs/归档/2026-10-07-固定Worktree开发与集成.md)。
+- 只维护两个互相独立的工作区：主工作树和 `QmClient-wt-1`；不自动创建其他 Worktree。
+- 两边不交接：一个工作区的未提交修改、提交、分支和构建产物不属于另一个工作区，不维护跨工作区交接文件或槽位记录。
+- `QmClient-wt-1` 是可随时舍弃的实验区，固定在普通分支 `dev1`，不使用 detached HEAD，也不创建其他分支；重建时从远程 `master` 创建 `dev1`。
+- `.agents/machine.local.json` 只读取构建目录、并行预算和烟测窗口偏好，不作为交接状态或授权来源，不提交、不推送。
+- 无本地配置时沿用当前目录和分支，默认构建目录 `cmake-build-fast`，单次 `-j 6`；每个工作区独占自己的构建目录和缓存，不共享中间产物。
+- 同一目录的构建、测试、benchmark、打包和 gate 串行；跨目录也计入全机资源预算。不自动创建临时 Worktree，不用 `reset --hard` 或 `clean` 清场。
 - 合并远程、长期或 reset 过的分支前，先按 [长期分支与远程合并流程](docs/归档/2026-10-18-长期分支与远程合并流程.md) 列出对方删除项；已明确删除的功能、配置和 UI 入口保持删除，合并后做净差异与回潮审查。
-- 烟测与实机截图一律窗口化（`gfx_fullscreen 0`）启动，不用无边框/全屏：该模式切出窗口会卡顿或黑屏，截图与交互脚本易失焦。纯启动烟测尽量后台最小化；视觉与交互验收用可见窗口，最小化结果不能替代视觉证据。需要全屏证据时用窗口化全屏并在说明中写明；图形后端启动时不保证完全不激活窗口。交付人工验证命令时使用实际槽位和构建目录的 PowerShell 路径。脚本改 `settings.cfg` 前备份、结束还原，只结束自己启动的实例。
+- 烟测与实机截图一律窗口化（`gfx_fullscreen 0`）启动，不用无边框/全屏：该模式切出窗口会卡顿或黑屏，截图与交互脚本易失焦。纯启动烟测尽量后台最小化；视觉与交互验收用可见窗口，最小化结果不能替代视觉证据。需要全屏证据时用窗口化全屏并在说明中写明；图形后端启动时不保证完全不激活窗口。交付人工验证命令时使用实际工作区和构建目录的 PowerShell 路径。脚本改 `settings.cfg` 前备份、结束还原，只结束自己启动的实例。
 
 ## 项目边界
 
@@ -50,8 +42,6 @@ QmClient（Q1menG Client）基于 DDNet / TaterClient，主要使用 C++，辅�
 新增或修改测试、fixture、benchmark 时，先读 [src/test/AGENTS.md](src/test/AGENTS.md)；benchmark 另读 [benchmark/AGENTS.md](src/test/benchmark/AGENTS.md) 和 verification skill 的性能参考。这些入口同样适用于在生产代码任务中附带编写测试，不能只参考邻近旧测试。
 
 先读相关实现与调用点；有直接相关的有效 plan/spec 时再读。只加载命中任务的 skill 与参考，不递归加载关联文件。
-
-UI 任务另加一条：开工前必读 [UI 全局术语与组件规范](docs/规格/UI全局术语与组件规范.md)，按其中的唯一实现入口落代码。
 
 | 任务                                 | `.agents/skills/` 下的入口            |
 | ------------------------------------ | --------------------------------------- |
@@ -76,8 +66,8 @@ UI 任务另加一条：开工前必读 [UI 全局术语与组件规范](docs/�
 ## 构建入口
 
 - Windows 构建必须使用 `qmclient_scripts/cmake-windows.cmd`，不要直接调用 `cmake --build`；封装脚本会加载 VS/MSVC 环境并调用 `repair_ninja_msvc_prefix.py` 修复 Ninja 依赖前缀。
-- 常用命令：`cmd /c qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target game-client -j 6`；C++ 测试目标 `run_cxx_tests`，Rust 测试目标 `run_rust_tests`。
-- 首次配置：`qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release`。
+- 常用命令：`cmd /c qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 6`；C++ 测试目标 `run_cxx_tests`，Rust 测试目标 `run_rust_tests`。
+- 首次配置：`qmclient_scripts/cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release`。
 
 ## 验证与交付
 

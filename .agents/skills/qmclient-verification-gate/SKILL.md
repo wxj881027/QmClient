@@ -44,15 +44,15 @@ python qmclient_scripts/gate/check_gate.py --mode full
 
 ## 构建与测试入口
 
-Windows 使用封装入口，避免依赖会话已加载 MSVC 环境。示例使用无配置时的单个重构建默认值 -j 6；有匹配机器配置时按其中的并行数和总预算调整，配置发现与资源协调遵循根 AGENTS.md。每个固定槽位复用自己的默认构建目录：
+Windows 使用封装入口，避免依赖会话已加载 MSVC 环境。示例使用无配置时的单个重构建默认值 -j 6；有匹配机器配置时按其中的并行数和总预算调整，配置发现与资源协调遵循根 AGENTS.md。每个工作区复用自己的默认构建目录：
 
 ```text
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target game-client -j 6
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target run_cxx_tests -j 6
-qmclient_scripts/cmake-windows.cmd --build cmake-build-release --target run_rust_tests -j 6
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target game-client -j 6
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_cxx_tests -j 6
+qmclient_scripts/cmake-windows.cmd --build cmake-build-fast --target run_rust_tests -j 6
 ```
 
-Linux/macOS 使用 `cmake --build cmake-build-release --target <目标> -j 6`。首次配置与 WSL 目录选择见 [build-platforms.md](references/build-platforms.md)。已有 build 目录只在需要时重新配置。
+Linux/macOS 使用 `cmake --build cmake-build-fast --target <目标> -j 6`。首次配置与 WSL 目录选择见 [build-platforms.md](references/build-platforms.md)。已有 build 目录只在需要时重新配置。
 
 同一 build 目录的 `game-client`、`testrunner`、`run_cxx_tests`、`run_rust_tests`、`qm-benchmarks`、`run_cxx_benchmarks`、`package_default` 及会调用它们的 gate 必须串行；并行需独立 build 目录。Windows 封装入口会按构建目录获取系统文件锁；遇到占用时自动等待，最长 10 分钟后报告失败。不要绕过封装直接调用 CMake/Ninja。
 

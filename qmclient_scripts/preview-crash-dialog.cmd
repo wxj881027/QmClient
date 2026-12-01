@@ -2,7 +2,7 @@
 setlocal
 
 set "QM_PREVIEW_BUILD_DIR=%~1"
-if not defined QM_PREVIEW_BUILD_DIR set "QM_PREVIEW_BUILD_DIR=cmake-build-release"
+if not defined QM_PREVIEW_BUILD_DIR set "QM_PREVIEW_BUILD_DIR=cmake-build-fast"
 set "QM_PREVIEW_TYPE=%~2"
 if not defined QM_PREVIEW_TYPE set "QM_PREVIEW_TYPE=graphics"
 set "QM_PREVIEW_CLIENT=%~dp0..\%QM_PREVIEW_BUILD_DIR%\DDNet.exe"
