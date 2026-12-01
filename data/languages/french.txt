@@ -187,6 +187,9 @@
 %s wins!
 == %s gagne !
 
+%s · Up to date
+== %s · à jour
+
 %s: %d points
 == %s : %d points
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Un import remplace les réglages et les binds puis redémarre le client : exporte d'abord ta configuration actuelle.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== La mise à jour est prête. Quitter l'installera ; le client redémarrera à la fin.
+
 And pick one randomly
 == Et en choisir une au hasard
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Quitter automatiquement le mode spectateur lors du dégel
 
+Auto update on · turn it off in Settings
+== Mise à jour auto activée · désactivable dans les réglages
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Vote automatique sur le changement de carte après la durée minimale (0=Désactivé, 1=Opposé, 2=D'accord)
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == Volume de la musique de fond
-
-Background opacity
-== Opacité de l'arrière-plan
 
 Background stroke color
 == Couleur du trait d'arrière-plan
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == Apparence de la complétion du chat
 
-Chat completion background color
-== Couleur de fond de la complétion du chat
-
-Chat completion background opacity
-== Opacité du fond de la complétion du chat
-
-Chat completion selected text color
-== Couleur du texte sélectionné de la complétion du chat
-
-Chat completion selection background color
-== Couleur de fond de la sélection de la complétion du chat
-
-Chat completion text color
-== Couleur du texte de la complétion du chat
-
 Chat emoji completion
 == Complétion des émojis dans le chat
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == Consultez ddnet-saves.txt dans config_directory.
 
+Check for client updates automatically in the background
+== Rechercher les mises à jour du client en arrière-plan
+
 Check for updates
 == Rechercher des mises à jour
+
+Check for updates automatically
+== Rechercher les mises à jour automatiquement
 
 Check if voice server address is reachable
 == Vérifiez si l'adresse du serveur vocal est accessible
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == Statut actuel
 
-Current version: %s
-== Version actuelle : %s
-
-Current version: %s (up to date)
-== Version actuelle : %s (à jour)
-
 Current: Ranks
 == Actuel : Classements
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == Temps de détection
 
+Developer publishing
+== Publication développeur
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Le brouillon est vide
+
+Draft: %d characters · saved as %s
+== Brouillon : %d caractères · fichier %s
 
 Drag
 == Glisser
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == Insane
 
+Install a downloaded update when the client exits
+== Installer la mise à jour téléchargée à la fermeture du client
+
+Install downloaded updates when quitting
+== Installer les mises à jour téléchargées en quittant
+
 Installed
 == Installée
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Aucune démo de rang 1 enregistrée pour l'instant. Recherchez et téléchargez-les depuis la page Rank 1.
 
 No reason given
-== No reason given
+== Aucun motif indiqué
 
 No recently used skins
 == Aucun skin utilisé récemment
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Ouvrir le répertoire pour ajouter des thèmes personnalisés
 
+Open the drafts folder
+== Ouvrir le dossier des brouillons
+
 Open the folder containing demo files
 == Ouvrir le dossier contenant les fichiers de démo
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == Ouvrir les réglages d'apparence de la console locale
+
+Open the release page in a browser
+== Ouvrir la page de version dans le navigateur
 
 Open the saves file
 == Ouvrir le fichier de sauvegardes
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == Échec de la publication
 
+Publish this draft to the news feed
+== Publier ce brouillon dans les actualités
+
 Published
 == Publié
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Prêt à importer : %d amis, %d groupes.
 
+Ready to publish
+== Prêt à publier
+
 Really? Not even a little?
 == Vraiment ? Même pas un peu ?
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == Notes de version
 
-Release page
-== Page de la version
-
 Reload
 == Recharger
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == Recharger la liste de censure
+
+Reload the draft from news.md
+== Recharger le brouillon depuis news.md
 
 Reload the map
 == Recharger la carte
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == Réinitialiser la vue caméra
-
-Reset chat completion appearance
-== Réinitialiser l’apparence de la complétion du chat
 
 Reset chat on escape
 == Réinitialiser le chat sur Échap
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == Candidat sélectionné %d/%d sous le curseur.
 
-Selected text color
-== Couleur du texte sélectionné
-
 Selected timertype is not supported by your client
 == Le type de chronomètre sélectionné n'est pas pris en charge par votre client
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == Sélection
-
-Selection background color
-== Couleur de fond de la sélection
 
 Selects the country flag shown for you and for the dummy.
 == Sélectionne le drapeau de pays affiché pour toi et pour le dummy.
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Opacité des fantômes côté serveur pendant l'entraînement rapide (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== Réglez la couleur de fond et l'opacité du fond, puis la couleur du texte, la couleur du texte sélectionné et la couleur de fond de sélection ; un aperçu suit.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Règle le mode d'affichage sur touche ou toujours, choisis la ligne guide du pistolet et la prédiction du ninja, puis règle couleur, épaisseur et opacité.
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == Mettre à jour une clé rcon avec des données pré-hachées
 
 Update channel
-== Update channel
+== Canal de mise à jour
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Canal de mise à jour : -1 suit la version installée, 0 stable, 1 aperçu
 
 Update failed
 == Échec de la mise à jour
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Mises à jour par seconde lorsque la fenêtre est inactive ; 0 = illimité
+
+Updating in the background · turn it off in Settings
+== Mise à jour en arrière-plan · désactivable dans les réglages
 
 Updating preview…
 == Mise à jour de l’aperçu…

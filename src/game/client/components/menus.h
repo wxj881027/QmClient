@@ -1568,6 +1568,8 @@ protected:
 	int m_MenuPage;
 	int m_GamePage;
 	int m_Popup;
+	// 本次退出确认是否由「退出并安装」触发：确认后要真的安装，不能只看配置开关。
+	bool m_QuitInstallsUpdate = false;
 	bool m_ShowStart;
 	bool m_MenuActive;
 	int m_MenuOpenFrame = 0;
@@ -2908,7 +2910,7 @@ public:
 	void RefreshBrowserTab(bool Force);
 	void ForceRefreshLanPage();
 	void SetShowStart(bool ShowStart);
-	void ShowQuitPopup();
+	void ShowQuitPopup(bool InstallUpdate = false);
 	void ShowQmNewFeaturesPopup();
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);

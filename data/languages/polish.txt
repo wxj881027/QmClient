@@ -187,6 +187,9 @@
 %s wins!
 == %s wygrywa!
 
+%s · Up to date
+== %s · aktualna wersja
+
 %s: %d points
 == %s: %d punktów
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Import zastępuje ustawienia i wiązania, a potem restartuje klienta, więc najpierw wyeksportuj obecną konfigurację.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi się ponownie po zakończeniu.
+
 And pick one randomly
 == I wybierz jedną losowo
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Automatyczne wyłączanie obserwowania po odmrożeniu
 
+Auto update on · turn it off in Settings
+== Automatyczne aktualizacje włączone · wyłącz w ustawieniach
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Automatyczne głosowanie przy zmianie mapy po minimalnym czasie trwania (0=Wył., 1=Sprzeciw, 2=Zgoda)
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == Głośność muzyki w tle
-
-Background opacity
-== Przezroczystość tła
 
 Background stroke color
 == Kolor pociągnięcia tła
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == Wygląd uzupełniania na czacie
 
-Chat completion background color
-== Kolor tła uzupełniania na czacie
-
-Chat completion background opacity
-== Nieprzezroczystość tła uzupełniania na czacie
-
-Chat completion selected text color
-== Kolor zaznaczonego tekstu uzupełniania na czacie
-
-Chat completion selection background color
-== Kolor tła zaznaczenia uzupełniania na czacie
-
-Chat completion text color
-== Kolor tekstu uzupełniania na czacie
-
 Chat emoji completion
 == Uzupełnianie emoji na czacie
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == Sprawdź ddnet-saves.txt w config_directory.
 
+Check for client updates automatically in the background
+== Automatycznie sprawdzaj aktualizacje klienta w tle
+
 Check for updates
 == Sprawdź aktualizacje
+
+Check for updates automatically
+== Automatycznie sprawdzaj aktualizacje
 
 Check if voice server address is reachable
 == Sprawdź, czy adres serwera głosowego jest osiągalny
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == Aktualny status
 
-Current version: %s
-== Obecna wersja: %s
-
-Current version: %s (up to date)
-== Obecna wersja: %s (aktualna)
-
 Current: Ranks
 == Obecnie: Rankingi
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == Czas wykrywania
 
+Developer publishing
+== Publikacja deweloperska
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Plik roboczy jest pusty
+
+Draft: %d characters · saved as %s
+== Szkic: %d znaków · plik %s
 
 Drag
 == Przeciągnij
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == Insane
 
+Install a downloaded update when the client exits
+== Instaluj pobraną aktualizację przy zamknięciu klienta
+
+Install downloaded updates when quitting
+== Instaluj pobrane aktualizacje przy zamykaniu
+
 Installed
 == Zainstalowana
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Nie ma jeszcze zapisanych nagrań rangi 1. Wyszukaj i pobierz je na stronie Rank 1.
 
 No reason given
-== No reason given
+== Nie podano powodu
 
 No recently used skins
 == Brak ostatnio używanych skórek
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Otwórz katalog, aby dodać niestandardowe motywy
 
+Open the drafts folder
+== Otwórz folder szkiców
+
 Open the folder containing demo files
 == Otwórz folder z plikami demo
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == Otwórz ustawienia wyglądu konsoli lokalnej
+
+Open the release page in a browser
+== Otwórz stronę wydania w przeglądarce
 
 Open the saves file
 == Otwórz plik zapisów
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == Publikowanie nie powiodło się
 
+Publish this draft to the news feed
+== Opublikuj ten szkic w nowościach
+
 Published
 == Opublikowano
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Gotowe do importu: %d znajomych, %d grup.
 
+Ready to publish
+== Gotowe do publikacji
+
 Really? Not even a little?
 == Serio? Ani trochę?
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == Informacje o wydaniu
 
-Release page
-== Strona wydania
-
 Reload
 == Przeładuj
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == Przeładuj listę cenzury
+
+Reload the draft from news.md
+== Wczytaj ponownie szkic z news.md
 
 Reload the map
 == Przeładuj mapę
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == Resetuj widok kamery
-
-Reset chat completion appearance
-== Przywróć wygląd uzupełniania na czacie
 
 Reset chat on escape
 == Resetuj czat po naciśnięciu Escape
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == Wybrany kandydat %d/%d pod kursorem.
 
-Selected text color
-== Kolor zaznaczonego tekstu
-
 Selected timertype is not supported by your client
 == Wybrany typ timera nie jest obsługiwany przez twój klient
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == Wybór
-
-Selection background color
-== Kolor tła zaznaczenia
 
 Selects the country flag shown for you and for the dummy.
 == Wybiera flagę kraju wyświetlaną przy tobie i przy dummy.
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Krycie duchów po stronie serwera podczas szybkiej praktyki (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== Ustaw kolor tła i krycie tła, potem kolor tekstu, kolor zaznaczonego tekstu i kolor tła zaznaczenia; poniżej jest podgląd.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Ustaw tryb wyświetlania na pokazuj po klawiszu lub pokazuj zawsze, wybierz linię prowadzącą pistoletu i przewidywanie toru ninjy, potem dostosuj kolor, grubość linii i krycie.
@@ -15535,7 +15538,7 @@ Squishy Tee deformation intensity
 == Siła deformacji sprężystego Tee
 
 Stable
-== Stable
+== Stabilna
 
 Staging memory
 == Pamięć staging
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == Zaktualizuj klucz rcon z prehashowanymi danymi
 
 Update channel
-== Update channel
+== Kanał aktualizacji
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Kanał aktualizacji: -1 zgodny z zainstalowaną kompilacją, 0 stabilna, 1 podglądowa
 
 Update failed
 == Aktualizacja nie powiodła się
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Liczba aktualizacji na sekundę, gdy okno jest nieaktywne; 0 = bez ograniczeń
+
+Updating in the background · turn it off in Settings
+== Aktualizacja w tle · wyłącz w ustawieniach
 
 Updating preview…
 == Aktualizowanie podglądu…

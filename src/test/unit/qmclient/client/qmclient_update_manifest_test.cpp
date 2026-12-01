@@ -139,6 +139,16 @@ TEST(QmClientUpdateManifest, DevelopmentBuildCanInstallMatchingFormalVersion)
 	EXPECT_STREQ(Manifest.m_aVersion, "3");
 }
 
+TEST(QmClientUpdateManifest, CandidateCanInstallMatchingStableManifest)
+{
+	const char *pJson = R"({"schema":1,"version":"3.4","package":{"name":"QmClient-windows.zip","size":123,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"files":[]})";
+	SQmClientUpdateManifest Manifest;
+	char aError[256];
+	EXPECT_FALSE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError)));
+	ASSERT_TRUE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError), false, false, false, false, false, true)) << aError;
+	EXPECT_STREQ(Manifest.m_aVersion, "3.4");
+}
+
 TEST(QmClientUpdateRelease, AcceptsStableReleaseWithExactlyRequiredAssets)
 {
 	const char *pJson = R"({"tag_name":"v2.80.0","draft":false,"prerelease":false,"assets":[{"name":"QmClient-windows.zip","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v2.80.0/QmClient-windows.zip"},{"name":"QmClient-windows.zip.sig","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v2.80.0/QmClient-windows.zip.sig"},{"name":"QmClient-windows-update.json","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v2.80.0/QmClient-windows-update.json"},{"name":"QmClient-windows-update.json.sig","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v2.80.0/QmClient-windows-update.json.sig"}]})";
@@ -171,23 +181,73 @@ TEST(QmClientUpdateRelease, RejectsPrereleaseMissingAssetAndForeignDownloadUrl)
 	}
 }
 
-TEST(QmClientUpdateRelease, PreviewChannelSelectsNewestCompleteVersionRegardlessOfListOrder)
+TEST(QmClientUpdateRelease, PreviewChannelSkipsNightlyAndPrefersPromotedStableOverCandidate)
 {
 	CJsonStringWriter Writer;
 	Writer.BeginArray();
+	WriteRelease(Writer, "v3.4", true);
 	WriteRelease(Writer, "v3.3", false);
-	WriteRelease(Writer, "v3.4-preview.10", true);
-	WriteRelease(Writer, "v3.4-preview.2", true);
-	WriteRelease(Writer, "v3.5-preview.1", true, false, false);
-	WriteRelease(Writer, "v3.4-preview.99", true, true);
+	WriteRelease(Writer, "v3.4-preview.99", true);
+	WriteRelease(Writer, "v3.5", true, false, false);
+	WriteRelease(Writer, "v3.4", false);
+	WriteRelease(Writer, "v3.6-preview.100", true, true);
 	Writer.EndArray();
 	const std::string Json = Writer.GetOutputString();
 	SQmClientUpdateRelease Release;
 	char aError[256];
 	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3-preview.1", Release, aError, sizeof(aError), true)) << aError;
-	EXPECT_STREQ(Release.m_aVersion, "3.4-preview.10");
-	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2", Release, aError, sizeof(aError))) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.4");
+	EXPECT_FALSE(Release.m_Candidate);
+	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2", Release, aError, sizeof(aError), true)) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.4");
+	EXPECT_FALSE(Release.m_Candidate);
+}
+
+TEST(QmClientUpdateRelease, PreviewChannelFallsBackToCandidateThenLatestStable)
+{
+	CJsonStringWriter Writer;
+	Writer.BeginArray();
+	WriteRelease(Writer, "v3.3", false);
+	WriteRelease(Writer, "v3.4", true);
+	WriteRelease(Writer, "v3.5-preview.99", true);
+	Writer.EndArray();
+	const std::string Json = Writer.GetOutputString();
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2-preview.1", Release, aError, sizeof(aError), true)) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.4");
+	EXPECT_TRUE(Release.m_Candidate);
+	ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false)) << aError;
 	EXPECT_STREQ(Release.m_aVersion, "3.3");
+	EXPECT_FALSE(Release.m_Candidate);
+	EXPECT_FALSE(Release.m_NewVersion);
+}
+
+TEST(QmClientUpdateRelease, CandidateDoesNotRepeatButCanPromoteToMatchingStable)
+{
+	CJsonStringWriter Writer;
+	Writer.BeginArray();
+	WriteRelease(Writer, "v3.4", true);
+	Writer.EndArray();
+	const std::string CandidateJson = Writer.GetOutputString();
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	ASSERT_TRUE(ParseQmClientReleaseInfo(CandidateJson.c_str(), CandidateJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.4");
+	EXPECT_TRUE(Release.m_Candidate);
+	EXPECT_FALSE(Release.m_NewVersion);
+
+	// 同一个 Tag 晋级为正式版后，候选客户端应当再收一次同版本更新。
+	CJsonStringWriter PromotedWriter;
+	PromotedWriter.BeginArray();
+	WriteRelease(PromotedWriter, "v3.4", true);
+	WriteRelease(PromotedWriter, "v3.4", false);
+	PromotedWriter.EndArray();
+	const std::string PromotedJson = PromotedWriter.GetOutputString();
+	ASSERT_TRUE(ParseQmClientUpdateRelease(PromotedJson.c_str(), PromotedJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.4");
+	EXPECT_FALSE(Release.m_Candidate);
+	EXPECT_TRUE(Release.m_NewVersion);
 }
 
 TEST(QmClientUpdateRelease, MatchingFormalReleaseTakesPriorityOverItsPreviewBuilds)
@@ -204,17 +264,28 @@ TEST(QmClientUpdateRelease, MatchingFormalReleaseTakesPriorityOverItsPreviewBuil
 	EXPECT_STREQ(Release.m_aVersion, "3.3");
 }
 
-TEST(QmClientUpdateRelease, RejectsTagsWhoseChannelDoesNotMatchGithubMetadata)
+TEST(QmClientUpdateRelease, RejectsNightlyWithoutPrereleaseMetadata)
 {
-	for(const auto &[pTag, Prerelease] : {std::pair{"v3.3-preview.1", false}, std::pair{"v3.3", true}})
-	{
-		CJsonStringWriter Writer;
-		WriteRelease(Writer, pTag, Prerelease);
-		const std::string Json = Writer.GetOutputString();
-		SQmClientUpdateRelease Release;
-		char aError[256];
-		EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2-preview.1", Release, aError, sizeof(aError), true));
-	}
+	CJsonStringWriter Writer;
+	WriteRelease(Writer, "v3.3-preview.1", false);
+	const std::string Json = Writer.GetOutputString();
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2-preview.1", Release, aError, sizeof(aError), true));
+}
+
+TEST(QmClientUpdateRelease, CandidateRequiresPreviewChannelOrCandidateIdentity)
+{
+	CJsonStringWriter Writer;
+	WriteRelease(Writer, "v3.4", true);
+	const std::string Json = Writer.GetOutputString();
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false));
+	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), true)) << aError;
+	EXPECT_TRUE(Release.m_Candidate);
+	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	EXPECT_TRUE(Release.m_Candidate);
 }
 
 TEST(QmClientUpdateManifest, PreviewManifestRequiresAnOptedInClientAndNewerBatch)
@@ -545,18 +616,20 @@ TEST(QmClientReleaseInfo, MalformedMetadataNotesAndForeignAssetsRemainFailures)
 	}
 }
 
-TEST(QmClientReleaseInfo, PreviewListKeepsNewestReleaseEvenWhenItsPackageIsNotPublished)
+TEST(QmClientReleaseInfo, PreviewListKeepsNewestCandidateEvenWhenItsPackageIsNotPublished)
 {
 	CJsonStringWriter Writer;
 	Writer.BeginArray();
-	WriteRelease(Writer, "v3.4-preview.1", true);
-	WriteRelease(Writer, "v3.4-preview.2", true, false, false);
+	WriteRelease(Writer, "v3.4", true);
+	WriteRelease(Writer, "v3.5", true, false, false);
+	WriteRelease(Writer, "v3.6-preview.2", true);
 	Writer.EndArray();
 	const std::string Json = Writer.GetOutputString();
 	SQmClientUpdateRelease Release;
 	char aError[256];
 	ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "3.3-preview.1", Release, aError, sizeof(aError), true)) << aError;
-	EXPECT_STREQ(Release.m_aVersion, "3.4-preview.2");
+	EXPECT_STREQ(Release.m_aVersion, "3.5");
+	EXPECT_TRUE(Release.m_Candidate);
 	EXPECT_TRUE(Release.m_NewVersion);
 	EXPECT_FALSE(Release.m_PackageAvailable);
 }

@@ -494,6 +494,9 @@ public:
 struct SLabelProperties
 {
 	float m_MaxWidth = -1;
+	// 行间额外留白（像素）。0 表示沿用渲染器默认行距（等于字号），
+	// 多行正文需要呼吸感时由调用方按字号比例给出。
+	float m_LineSpacing = 0.0f;
 	bool m_DisallowNewline = false;
 	bool m_StopAtEnd = false;
 	bool m_EllipsisAtEnd = false;

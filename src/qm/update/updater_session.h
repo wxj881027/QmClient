@@ -106,6 +106,7 @@ namespace QmUpdate
 	enum class ESetupResult
 	{
 		SUCCEEDED,
+		CANCELLED,
 		FAILED,
 		STILL_RUNNING,
 	};

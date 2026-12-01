@@ -187,6 +187,9 @@
 %s wins!
 == %s kazandı!
 
+%s · Up to date
+== %s · güncel
+
 %s: %d points
 == %s: %d puan
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == İçe aktarma ayarları ve bağlamaları değiştirip istemciyi yeniden başlatır; önce mevcut kurulumunu dışa aktar.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Güncelleme hazır. Şimdi çıkarsanız kurulur ve kurulum bitince istemci yeniden başlar.
+
 And pick one randomly
 == Ve rastgele birini seç
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Çözülünce otomatik seyirciden çık
 
+Auto update on · turn it off in Settings
+== Otomatik güncelleme açık · Ayarlardan kapatılabilir
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Minimum süre sonunda harita değişikliğinde otomatik oyla (0=Kapalı, 1=Karşı, 2=Kabul)
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == Arka plan müziği sesi
-
-Background opacity
-== Arka plan opaklığı
 
 Background stroke color
 == Arka plan vuruş rengi
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == Sohbet tamamlama görünümü
 
-Chat completion background color
-== Sohbet tamamlama arka plan rengi
-
-Chat completion background opacity
-== Sohbet tamamlama arka plan opaklığı
-
-Chat completion selected text color
-== Sohbet tamamlamada seçili metin rengi
-
-Chat completion selection background color
-== Sohbet tamamlama seçim arka plan rengi
-
-Chat completion text color
-== Sohbet tamamlama metin rengi
-
 Chat emoji completion
 == Sohbette emoji tamamlama
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory içindeki ddnet-saves.txt dosyasını kontrol edin.
 
+Check for client updates automatically in the background
+== İstemci güncellemelerini arka planda otomatik kontrol et
+
 Check for updates
 == Güncellemeleri kontrol et
+
+Check for updates automatically
+== Güncellemeleri otomatik kontrol et
 
 Check if voice server address is reachable
 == Ses sunucusu adresine erişilebilirliği kontrol edin
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == Mevcut durum
 
-Current version: %s
-== Mevcut sürüm: %s
-
-Current version: %s (up to date)
-== Mevcut sürüm: %s (güncel)
-
 Current: Ranks
 == Geçerli: Sıralamalar
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == Algılama süresi
 
+Developer publishing
+== Geliştirici yayını
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Taslak dosyası boş
+
+Draft: %d characters · saved as %s
+== Taslak: %d karakter · dosya %s
 
 Drag
 == Sürükle
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == Çılgın
 
+Install a downloaded update when the client exits
+== İstemci kapanırken indirilen güncellemeyi kur
+
+Install downloaded updates when quitting
+== Çıkarken indirilen güncellemeleri kur
+
 Installed
 == Yüklü
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Henüz önbelleğe alınmış Rank 1 demosu yok. Rank 1 sayfasından arayıp indirebilirsin.
 
 No reason given
-== No reason given
+== Sebep belirtilmedi
 
 No recently used skins
 == Son kullanılan görünüm yok
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Özel temalar eklemek için dizini aç
 
+Open the drafts folder
+== Taslak klasörünü aç
+
 Open the folder containing demo files
 == Demo dosyalarını içeren klasörü aç
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == Yerel konsol görünüm ayarlarını aç
+
+Open the release page in a browser
+== Sürüm sayfasını tarayıcıda aç
 
 Open the saves file
 == Kayıtlı oyun dosyasını aç
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == Yayınlama başarısız
 
+Publish this draft to the news feed
+== Bu taslağı yeniliklerde yayınla
+
 Published
 == Yayınlandı
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == İçe aktarmaya hazır: %d arkadaş, %d grup.
 
+Ready to publish
+== Yayına hazır
+
 Really? Not even a little?
 == Gerçekten mi? Hiç mi düşünmezsin?
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == Sürüm notları
 
-Release page
-== Sürüm sayfası
-
 Reload
 == Yeniden yükle
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == Sansür listesini yeniden yükle
+
+Reload the draft from news.md
+== Taslağı news.md dosyasından yeniden yükle
 
 Reload the map
 == Haritayı yeniden yükle
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == Kamera görünümünü sıfırla
-
-Reset chat completion appearance
-== Sohbet tamamlama görünümünü sıfırla
 
 Reset chat on escape
 == Escape tuşunda sohbeti sıfırla
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == İmleç altında seçilen aday %d/%d.
 
-Selected text color
-== Seçili metin rengi
-
 Selected timertype is not supported by your client
 == Seçilen zamanlayıcı türü istemciniz tarafından desteklenmiyor
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == Seçim
-
-Selection background color
-== Seçim arka plan rengi
 
 Selects the country flag shown for you and for the dummy.
 == Sizin ve dummy için gösterilen ülke bayrağını seçer.
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Hızlı pratik sırasında sunucu tarafı hayalet opaklığı (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== Arka plan rengini ve arka plan saydamlığını, ardından metin rengi, seçili metin rengi ve seçim arka plan rengini ayarlayın; altında önizleme görünür.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Görüntüleme modunu tuşla göster veya her zaman göster yap, tabanca kılavuz çizgisi ile ninja yol tahminini seç, renk, çizgi kalınlığı ve saydamlığı ayarla.
@@ -15535,7 +15538,7 @@ Squishy Tee deformation intensity
 == Zıpzıp Tee deformasyon şiddeti
 
 Stable
-== Stable
+== Kararlı
 
 Staging memory
 == Hazırlama belleği
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == Önceden hashlenmiş veri ile bir rcon anahtarı güncelle
 
 Update channel
-== Update channel
+== Güncelleme kanalı
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Güncelleme kanalı: -1 kurulu yapıyı izler, 0 kararlı, 1 önizleme
 
 Update failed
 == Güncelleme başarısız
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Pencere etkin değilken saniyedeki güncelleme sayısı; 0 = sınırsız
+
+Updating in the background · turn it off in Settings
+== Arka planda güncelleniyor · Ayarlardan kapatılabilir
 
 Updating preview…
 == Önizleme güncelleniyor…

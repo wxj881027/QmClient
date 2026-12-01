@@ -53,10 +53,10 @@ static constexpr bool IsQmClientArmUpdateBuild()
 
 bool CTClient::UsePreviewUpdateChannel() const
 {
-	// -1 跟随安装包：预览包默认预览通道，正式包默认正式通道。
+	// -1 跟随安装包：nightly 与人工候选包默认预览通道，正式包默认正式通道。
 	if(g_Config.m_QmUpdatePreviewChannel >= 0)
 		return g_Config.m_QmUpdatePreviewChannel != 0;
-	return QMCLIENT_IS_DEVELOPMENT_BUILD != 0;
+	return QMCLIENT_IS_DEVELOPMENT_BUILD != 0 || QMCLIENT_CANDIDATE_BUILD != 0;
 }
 
 void CTClient::ShutdownUpdateLifecycle()
@@ -544,7 +544,7 @@ try
 			Request.Result(&pResult, &Size);
 			SQmClientUpdateRelease Release;
 			char aError[256];
-			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
+			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild, QMCLIENT_CANDIDATE_BUILD != 0); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
 	m_pQmClientUpdateInfoTask = m_UpdateMetadataRequest.Request();
 	if(m_UpdateMetadataRequest.State() == qm_update::CUpdateRequest::EState::FAILED || !m_pQmClientUpdateInfoTask)
 	{
@@ -672,7 +672,7 @@ void CTClient::FinishQmClientUpdateInfo()
 	m_pQmClientUpdateInfoTask->Result(&pResult, &ResultSize);
 	char aError[256];
 	SQmClientUpdateRelease Release;
-	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild()))
+	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0))
 	{
 		m_FetchedQmClientUpdateInfo = false;
 		m_UpdateCheckFailed = true;
@@ -699,6 +699,9 @@ void CTClient::StartUpdateCheckIfDue()
 {
 #if defined(CONF_FAMILY_WINDOWS) && (defined(CONF_ARCH_AMD64) || defined(CONF_ARCH_ARM64)) && !defined(CONF_QMCLIENT_TEST_STORAGE)
 	if(m_UpdateInstallerStarted || m_UpdateShutdownRequested || m_UpdateReady || IsUpdateChecking() || IsUpdateDownloading())
+		return;
+	// 自动检查可关闭；关掉后只在用户点「检查更新」时联网，后台不再定时请求。
+	if(!g_Config.m_QmUpdateAutoCheck)
 		return;
 	if(m_UpdateNextCheck == 0 || time_get() >= m_UpdateNextCheck)
 		FetchQmClientUpdateInfo();
@@ -799,7 +802,7 @@ void CTClient::FinishUpdateDownloads()
 	}
 
 	SQmClientUpdateManifest Manifest;
-	if(!ParseQmClientUpdateManifest(reinterpret_cast<const char *>(ManifestData.get()), ManifestSize, QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild()) ||
+	if(!ParseQmClientUpdateManifest(reinterpret_cast<const char *>(ManifestData.get()), ManifestSize, QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0) ||
 		str_comp(Manifest.m_aVersion, m_UpdateRelease.m_aVersion) != 0 ||
 		Manifest.m_PackageSize != SignedPackageSize || mem_comp(Manifest.m_PackageSha256.data, aSignedPackageDigest, sizeof(aSignedPackageDigest)) != 0)
 	{
@@ -867,7 +870,8 @@ void CTClient::FinishUpdateDownloads()
 		m_UpdateCheckFailed = false;
 		m_aUpdateError[0] = '\0';
 		ResetUpdateDownloadTasks();
-		m_UpdatePopupRequested = true;
+		// 就绪不弹公告：更新入口常驻开始菜单，避免打断正在进行的对局；
+		// 失败路径仍然弹窗，错误需要立刻可见。
 		return;
 	}
 	char aBootstrapDirectory[IO_MAX_PATH_LENGTH];
@@ -894,7 +898,7 @@ void CTClient::FinishUpdateDownloads()
 	m_UpdateCheckFailed = false;
 	m_aUpdateError[0] = '\0';
 	ResetUpdateDownloadTasks();
-	m_UpdatePopupRequested = true;
+	// 同上：7z 包准备完成后只更新状态，由开始菜单的更新按钮提示。
 #endif
 }
 
@@ -978,7 +982,10 @@ bool CTClient::PrepareForShutdown(bool Force)
 		ShutdownUpdateLifecycle();
 		return false;
 	}
-	if(m_UpdateReady || (Updating && !m_UpdateCheckFailed))
+	// 已下载完成时是否顺手安装由开关决定：关掉后退出只是退出，更新留到下次启动。
+	// 用户显式点了「退出并安装」则不看开关——那是本次退出的一次性明确意图。
+	const bool InstallOnExit = g_Config.m_QmUpdateInstallOnExit != 0 || m_UpdateInstallOnExitRequested;
+	if((m_UpdateReady && InstallOnExit) || (Updating && !m_UpdateCheckFailed))
 	{
 		m_UpdateShutdownRequested = true;
 		return true;

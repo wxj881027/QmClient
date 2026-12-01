@@ -47,6 +47,22 @@ turkish = "%s（%s sunucusundan）"
 polish = "%s z %s"
 
 [[message]]
+key = "%s · Up to date"
+[message.translations]
+simplified_chinese = "%s · 已是最新版本"
+traditional_chinese = "%s · 已是最新版本"
+japanese = "%s · 最新です"
+korean = "%s · 최신 버전입니다"
+russian = "%s · актуальная версия"
+german = "%s · aktuell"
+spanish = "%s · actualizado"
+french = "%s · à jour"
+brazilian_portuguese = "%s · atualizado"
+portuguese = "%s · atualizado"
+turkish = "%s · güncel"
+polish = "%s · aktualna wersja"
+
+[[message]]
 key = "(Fetching Update Info)"
 [message.translations]
 simplified_chinese = "(正在获取更新信息)"
@@ -1429,6 +1445,70 @@ brazilian_portuguese = "Clique para selecionar e clique duas vezes para colorir.
 portuguese = "Clique para selecionar e faça duplo clique para colorir. Arraste para substituir uma peça. Clique com o botão direito para repor."
 turkish = "Seçmek için tıklayın, renklendirmek için çift tıklayın. Parçayı değiştirmek için sürükleyin, sıfırlamak için sağ tıklayın."
 polish = "Kliknij, aby wybrać. Kliknij dwukrotnie, aby zabarwić. Przeciągnij, aby zastąpić część. Prawy przycisk myszy przywraca ustawienia."
+
+[[message]]
+key = "Open the drafts folder"
+[message.translations]
+simplified_chinese = "打开草稿文件夹"
+traditional_chinese = "開啟草稿資料夾"
+japanese = "下書きフォルダーを開く"
+korean = "초안 폴더 열기"
+russian = "Открыть папку черновиков"
+german = "Entwurfsordner öffnen"
+spanish = "Abrir la carpeta de borradores"
+french = "Ouvrir le dossier des brouillons"
+brazilian_portuguese = "Abrir a pasta de rascunhos"
+portuguese = "Abrir a pasta de rascunhos"
+turkish = "Taslak klasörünü aç"
+polish = "Otwórz folder szkiców"
+
+[[message]]
+key = "Open the release page in a browser"
+[message.translations]
+simplified_chinese = "在浏览器中打开发布页"
+traditional_chinese = "在瀏覽器中開啟發佈頁"
+japanese = "リリースページをブラウザで開く"
+korean = "브라우저에서 릴리스 페이지 열기"
+russian = "Открыть страницу выпуска в браузере"
+german = "Release-Seite im Browser öffnen"
+spanish = "Abrir la página de la versión en el navegador"
+french = "Ouvrir la page de version dans le navigateur"
+brazilian_portuguese = "Abrir a página da versão no navegador"
+portuguese = "Abrir a página da versão no navegador"
+turkish = "Sürüm sayfasını tarayıcıda aç"
+polish = "Otwórz stronę wydania w przeglądarce"
+
+[[message]]
+key = "Publish this draft to the news feed"
+[message.translations]
+simplified_chinese = "把这份草稿发布到新功能页"
+traditional_chinese = "把這份草稿發佈到新功能頁"
+japanese = "この下書きを新機能に公開"
+korean = "이 초안을 새 기능에 게시"
+russian = "Опубликовать черновик в новостях"
+german = "Diesen Entwurf in den Neuigkeiten veröffentlichen"
+spanish = "Publicar este borrador en las novedades"
+french = "Publier ce brouillon dans les actualités"
+brazilian_portuguese = "Publicar este rascunho nas novidades"
+portuguese = "Publicar este rascunho nas novidades"
+turkish = "Bu taslağı yeniliklerde yayınla"
+polish = "Opublikuj ten szkic w nowościach"
+
+[[message]]
+key = "Reload the draft from news.md"
+[message.translations]
+simplified_chinese = "从 news.md 重新载入草稿"
+traditional_chinese = "從 news.md 重新載入草稿"
+japanese = "news.md から下書きを再読み込み"
+korean = "news.md에서 초안 다시 불러오기"
+russian = "Перезагрузить черновик из news.md"
+german = "Entwurf aus news.md neu laden"
+spanish = "Recargar el borrador desde news.md"
+french = "Recharger le brouillon depuis news.md"
+brazilian_portuguese = "Recarregar o rascunho de news.md"
+portuguese = "Recarregar o rascunho de news.md"
+turkish = "Taslağı news.md dosyasından yeniden yükle"
+polish = "Wczytaj ponownie szkic z news.md"
 
 [[message]]
 key = "Replace same-size parts in the target family."
@@ -25051,3 +25131,211 @@ brazilian_portuguese = "Antecipa localmente o movimento dos outros tees e dos pr
 portuguese = "Antecipa localmente o movimento dos outros tees e dos projéteis. A posição pode mudar quando chegam dados do servidor."
 turkish = "Diğer teelerin ve mermilerin hareketini yerel olarak öngörüp erken gösterir. Sunucudan güncelleme gelince konumları değişebilir."
 polish = "Przewiduje lokalnie ruch innych tee i pocisków. Po otrzymaniu danych z serwera ich pozycja może się zmienić."
+
+[[message]]
+key = "Check for updates automatically"
+[message.translations]
+simplified_chinese = "自动检查更新"
+traditional_chinese = "自動檢查更新"
+japanese = "自動的に更新を確認"
+korean = "자동으로 업데이트 확인"
+russian = "Автоматически проверять обновления"
+german = "Automatisch nach Updates suchen"
+spanish = "Buscar actualizaciones automáticamente"
+french = "Rechercher les mises à jour automatiquement"
+brazilian_portuguese = "Verificar atualizações automaticamente"
+portuguese = "Verificar atualizações automaticamente"
+turkish = "Güncellemeleri otomatik kontrol et"
+polish = "Automatycznie sprawdzaj aktualizacje"
+
+[[message]]
+key = "Update channel"
+[message.translations]
+simplified_chinese = "更新通道"
+traditional_chinese = "更新通道"
+japanese = "更新チャンネル"
+korean = "업데이트 채널"
+russian = "Канал обновлений"
+german = "Update-Kanal"
+spanish = "Canal de actualizaciones"
+french = "Canal de mise à jour"
+brazilian_portuguese = "Canal de atualizações"
+portuguese = "Canal de atualizações"
+turkish = "Güncelleme kanalı"
+polish = "Kanał aktualizacji"
+
+[[message]]
+key = "Stable"
+[message.translations]
+simplified_chinese = "正式版"
+traditional_chinese = "正式版"
+japanese = "安定版"
+korean = "정식판"
+russian = "Стабильная"
+german = "Stabil"
+spanish = "Estable"
+french = "Stable"
+brazilian_portuguese = "Estável"
+portuguese = "Estável"
+turkish = "Kararlı"
+polish = "Stabilna"
+
+[[message]]
+key = "Check for client updates automatically in the background"
+[message.translations]
+simplified_chinese = "在后台自动检查客户端更新"
+traditional_chinese = "在背景自動檢查用戶端更新"
+japanese = "バックグラウンドでクライアントの更新を自動確認する"
+korean = "백그라운드에서 클라이언트 업데이트를 자동으로 확인합니다"
+russian = "Автоматически проверять обновления клиента в фоне"
+german = "Client-Updates automatisch im Hintergrund suchen"
+spanish = "Buscar actualizaciones del cliente en segundo plano"
+french = "Rechercher les mises à jour du client en arrière-plan"
+brazilian_portuguese = "Verificar atualizações do cliente em segundo plano"
+portuguese = "Verificar atualizações do cliente em segundo plano"
+turkish = "İstemci güncellemelerini arka planda otomatik kontrol et"
+polish = "Automatycznie sprawdzaj aktualizacje klienta w tle"
+
+[[message]]
+key = "Update channel: -1 follow the installed build, 0 stable, 1 preview"
+[message.translations]
+simplified_chinese = "更新通道：-1 跟随已安装的构建，0 正式版，1 预览版"
+traditional_chinese = "更新通道：-1 跟隨已安裝的組建，0 正式版，1 預覽版"
+japanese = "更新チャンネル: -1 はインストール済みビルドに従う、0 は安定版、1 はプレビュー版"
+korean = "업데이트 채널: -1은 설치된 빌드를 따름, 0은 정식판, 1은 미리보기판"
+russian = "Канал обновлений: -1 — как у установленной сборки, 0 — стабильный, 1 — предварительный"
+german = "Update-Kanal: -1 folgt der installierten Build, 0 stabil, 1 Vorschau"
+spanish = "Canal de actualizaciones: -1 sigue la compilación instalada, 0 estable, 1 vista previa"
+french = "Canal de mise à jour : -1 suit la version installée, 0 stable, 1 aperçu"
+brazilian_portuguese = "Canal de atualizações: -1 segue a compilação instalada, 0 estável, 1 prévia"
+portuguese = "Canal de atualizações: -1 segue a compilação instalada, 0 estável, 1 prévia"
+turkish = "Güncelleme kanalı: -1 kurulu yapıyı izler, 0 kararlı, 1 önizleme"
+polish = "Kanał aktualizacji: -1 zgodny z zainstalowaną kompilacją, 0 stabilna, 1 podglądowa"
+
+[[message]]
+key = "An update is ready. Quitting now installs it; the client will restart when the installer finishes."
+[message.translations]
+simplified_chinese = "更新已就绪。现在退出将直接安装，安装完成后客户端会自动重新启动。"
+traditional_chinese = "更新已就緒。現在退出將直接安裝，安裝完成後用戶端會自動重新啟動。"
+japanese = "更新の準備ができています。今すぐ終了するとインストールされ、完了後にクライアントが自動的に再起動します。"
+korean = "업데이트가 준비되었습니다. 지금 종료하면 설치되며, 설치가 끝나면 클라이언트가 자동으로 다시 시작됩니다."
+russian = "Обновление готово. При выходе оно установится, а после установки клиент запустится заново."
+german = "Das Update ist bereit. Beim Beenden wird es installiert; danach startet der Client automatisch neu."
+spanish = "La actualización está lista. Al salir se instalará y el cliente se reiniciará al terminar."
+french = "La mise à jour est prête. Quitter l'installera ; le client redémarrera à la fin."
+brazilian_portuguese = "A atualização está pronta. Sair agora irá instalá-la; o cliente reiniciará ao terminar."
+portuguese = "A atualização está pronta. Sair agora irá instalá-la; o cliente reiniciará no final."
+turkish = "Güncelleme hazır. Şimdi çıkarsanız kurulur ve kurulum bitince istemci yeniden başlar."
+polish = "Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi się ponownie po zakończeniu."
+
+[[message]]
+key = "Install downloaded updates when quitting"
+[message.translations]
+simplified_chinese = "退出时安装已下载的更新"
+traditional_chinese = "退出時安裝已下載的更新"
+japanese = "終了時にダウンロード済みの更新をインストールする"
+korean = "종료할 때 다운로드한 업데이트 설치"
+russian = "Устанавливать скачанное обновление при выходе"
+german = "Heruntergeladene Updates beim Beenden installieren"
+spanish = "Instalar las actualizaciones descargadas al salir"
+french = "Installer les mises à jour téléchargées en quittant"
+brazilian_portuguese = "Instalar atualizações baixadas ao sair"
+portuguese = "Instalar atualizações transferidas ao sair"
+turkish = "Çıkarken indirilen güncellemeleri kur"
+polish = "Instaluj pobrane aktualizacje przy zamykaniu"
+
+[[message]]
+key = "Updating in the background · turn it off in Settings"
+[message.translations]
+simplified_chinese = "正在后台更新 · 可在设置中关闭"
+traditional_chinese = "正在背景下更新 · 可在設定中關閉"
+japanese = "バックグラウンドで更新中 · 設定でオフにできます"
+korean = "백그라운드에서 업데이트 중 · 설정에서 끌 수 있습니다"
+russian = "Обновление в фоне · отключается в настройках"
+german = "Update läuft im Hintergrund · in den Einstellungen abschaltbar"
+spanish = "Actualizando en segundo plano · se desactiva en Ajustes"
+french = "Mise à jour en arrière-plan · désactivable dans les réglages"
+brazilian_portuguese = "Atualizando em segundo plano · desative nas configurações"
+portuguese = "A atualizar em segundo plano · desative nas definições"
+turkish = "Arka planda güncelleniyor · Ayarlardan kapatılabilir"
+polish = "Aktualizacja w tle · wyłącz w ustawieniach"
+
+[[message]]
+key = "Auto update on · turn it off in Settings"
+[message.translations]
+simplified_chinese = "自动更新已开启 · 可在设置中关闭"
+traditional_chinese = "自動更新已開啟 · 可在設定中關閉"
+japanese = "自動更新オン · 設定でオフにできます"
+korean = "자동 업데이트 켜짐 · 설정에서 끌 수 있습니다"
+russian = "Автообновление включено · отключается в настройках"
+german = "Automatische Updates an · in den Einstellungen abschaltbar"
+spanish = "Actualización automática activada · se desactiva en Ajustes"
+french = "Mise à jour auto activée · désactivable dans les réglages"
+brazilian_portuguese = "Atualização automática ativada · desative nas configurações"
+portuguese = "Atualização automática ativa · desative nas definições"
+turkish = "Otomatik güncelleme açık · Ayarlardan kapatılabilir"
+polish = "Automatyczne aktualizacje włączone · wyłącz w ustawieniach"
+
+[[message]]
+key = "Developer publishing"
+[message.translations]
+simplified_chinese = "开发者发布"
+traditional_chinese = "開發者發布"
+japanese = "開発者向け公開"
+korean = "개발자 게시"
+russian = "Публикация для разработчиков"
+german = "Veröffentlichung (Entwickler)"
+spanish = "Publicación para desarrolladores"
+french = "Publication développeur"
+brazilian_portuguese = "Publicação do desenvolvedor"
+portuguese = "Publicação de programador"
+turkish = "Geliştirici yayını"
+polish = "Publikacja deweloperska"
+
+[[message]]
+key = "Draft: %d characters · saved as %s"
+[message.translations]
+simplified_chinese = "草稿：%d 个字符 · 文件 %s"
+traditional_chinese = "草稿：%d 個字元 · 檔案 %s"
+japanese = "下書き: %d 文字 · ファイル %s"
+korean = "초안: %d자 · 파일 %s"
+russian = "Черновик: %d символов · файл %s"
+german = "Entwurf: %d Zeichen · Datei %s"
+spanish = "Borrador: %d caracteres · archivo %s"
+french = "Brouillon : %d caractères · fichier %s"
+brazilian_portuguese = "Rascunho: %d caracteres · arquivo %s"
+portuguese = "Rascunho: %d caracteres · ficheiro %s"
+turkish = "Taslak: %d karakter · dosya %s"
+polish = "Szkic: %d znaków · plik %s"
+
+[[message]]
+key = "Ready to publish"
+[message.translations]
+simplified_chinese = "可以发布"
+traditional_chinese = "可以發布"
+japanese = "公開できます"
+korean = "게시 가능"
+russian = "Готово к публикации"
+german = "Bereit zum Veröffentlichen"
+spanish = "Listo para publicar"
+french = "Prêt à publier"
+brazilian_portuguese = "Pronto para publicar"
+portuguese = "Pronto a publicar"
+turkish = "Yayına hazır"
+polish = "Gotowe do publikacji"
+
+[[message]]
+key = "Install a downloaded update when the client exits"
+[message.translations]
+simplified_chinese = "客户端退出时安装已下载的更新"
+traditional_chinese = "用戶端退出時安裝已下載的更新"
+japanese = "クライアント終了時にダウンロード済みの更新をインストールする"
+korean = "클라이언트 종료 시 다운로드한 업데이트 설치"
+russian = "Устанавливать скачанное обновление при выходе клиента"
+german = "Heruntergeladenes Update beim Beenden des Clients installieren"
+spanish = "Instalar la actualización descargada al salir del cliente"
+french = "Installer la mise à jour téléchargée à la fermeture du client"
+brazilian_portuguese = "Instalar a atualização baixada ao sair do cliente"
+portuguese = "Instalar a atualização transferida ao sair do cliente"
+turkish = "İstemci kapanırken indirilen güncellemeyi kur"
+polish = "Instaluj pobraną aktualizację przy zamknięciu klienta"

@@ -100,8 +100,13 @@ class CmakePlatformDefaultsTest(unittest.TestCase):
 
 	def test_windows_defines_update_target(self) -> None:
 		cmake_source = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-		self.assertIn('add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp)', cmake_source)
-		self.assertIn('set_property(TARGET qm-client-updater PROPERTY OUTPUT_NAME QmClient-Updater)', cmake_source)
+		# 更新器窗口复用安装器的自绘界面，并带版本资源，所以源码列表会继续增长，
+		# 这里只锁定目标入口，不再钉死整行。
+		self.assertIn("add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp", cmake_source)
+		self.assertIn("src/qm/update/update_window.cpp", cmake_source)
+		self.assertIn("set_property(TARGET qm-client-updater PROPERTY OUTPUT_NAME QmClient-Updater)", cmake_source)
+		# 硬件后端依赖 D3D11 + DXGI + DirectComposition；缺一个都会退回软件路径。
+		self.assertIn("d3d11 dxgi dcomp", cmake_source)
 
 
 if __name__ == "__main__":

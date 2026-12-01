@@ -51,9 +51,17 @@ on:
         required: false
         default: false
         type: boolean
+      # 候选版：用正式 tag（vX.Y）先以预发布状态发出去，只进预览通道；
+      # 正式发布时把同一个 release 改成非预发布即可，资产不用重传。
+      prerelease:
+        required: false
+        default: false
+        type: boolean
 
 env:
   RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+  # 预览批次永远是预发布；候选版用正式 tag，靠输入显式标记。
+  PRERELEASE: ${{ inputs.prerelease == true || contains(inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '', '-preview.') }}
 
 permissions:
   contents: read
@@ -95,7 +103,7 @@ jobs:
 
           legs = [
               {"name": "Linux", "os": "ubuntu-24.04", "package_ext": "tar.xz",
-               "output_name": "QmClient-ubuntu.tar.xz", "artifact_name": "packaged-linux"},
+               "output_name": "QmClient-ubuntu-24.04.tar.xz", "artifact_name": "packaged-linux"},
               {"name": "Windows", "os": "windows-2022", "package_ext": "zip",
                "output_name": "QmClient-windows.zip", "artifact_name": "packaged-windows"},
               {"name": "macOS", "os": "macos-26", "package_ext": "dmg",
@@ -284,6 +292,9 @@ jobs:
           PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
         run: |
           ARGS=(-G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DDOWNLOAD_GTEST=ON -DPython3_EXECUTABLE="${PYTHON_EXECUTABLE}")
+          if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" != *-preview.* ]]; then
+            ARGS+=(-DQMCLIENT_CANDIDATE_BUILD=ON)
+          fi
           # ccache 只是加速件：只有确实能跑起来才挂到 CMake launcher 上。
           # 少了这个判断，macOS 上 brew 装 ccache 失败会让 Configure 因为
           # 找不到 ccache 可执行文件而中断，把一次缓存抖动放大成整条流水线红。
@@ -935,7 +946,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: QmClient ${{ env.RELEASE_TAG }} (${{ env.SHORT_SHA }})
           draft: true
-          prerelease: ${{ contains(env.RELEASE_TAG, '-preview.') }}
+          prerelease: ${{ env.PRERELEASE }}
           make_latest: false
           fail_on_unmatched_files: true
           generate_release_notes: false
@@ -957,7 +968,7 @@ jobs:
             release-assets/QmClient-Setup-arm64.exe.sig
             release-assets/QmClient-windows-setup-arm64-update.json
             release-assets/QmClient-windows-setup-arm64-update.json.sig
-            release-assets/QmClient-ubuntu.tar.xz
+            release-assets/QmClient-ubuntu-24.04.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-android.apk
             release-assets/QmClient-android.aab
@@ -973,16 +984,16 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
-          assert release["isPrerelease"] == ("-preview." in os.environ["RELEASE_TAG"])
+          assert release["isPrerelease"] == (os.environ["PRERELEASE"] == "true")
           assets = {asset["name"]: asset for asset in release["assets"]}
           assert len(assets) == len(release["assets"]) and set(assets) == expected
           for name in expected:
               assert assets[name]["state"] == "uploaded"
               assert assets[name]["size"] == (Path("release-assets") / name).stat().st_size > 0
           PY
-          if [[ "$RELEASE_TAG" == *-preview.* ]]; then
+          if [[ "$PRERELEASE" == "true" ]]; then
             gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
           else
             gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest

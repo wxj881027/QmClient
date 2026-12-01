@@ -42,10 +42,14 @@ def update_version_h(version: str) -> None:
 		content = version_file.read()
 	newline = "\r\n" if "\r\n" in content else "\n"
 	definitions = f'''// QmClient
-// 正式版 X.Y；预览版 X.Y-preview.N。预览批次为 0 时是正式版。
+// 正式版 X.Y；nightly 验证包 X.Y-preview.N；人工候选版仍使用 X.Y。
 // 预览批次只由发布 CI 按构建序号注入，源码固定为 0。
+// 候选身份由发布 CMake 单独注入，不能从版本号推断。
 #define QMCLIENT_BASE_VERSION "{parsed.base}"
 #define QMCLIENT_PREVIEW_NUMBER {parsed.preview}
+#ifndef QMCLIENT_CANDIDATE_BUILD
+#define QMCLIENT_CANDIDATE_BUILD 0
+#endif
 
 #define QMCLIENT_STRINGIFY_IMPL(Value) #Value
 #define QMCLIENT_STRINGIFY(Value) QMCLIENT_STRINGIFY_IMPL(Value)
@@ -81,7 +85,7 @@ def describe(version: ReleaseVersion) -> dict[str, str | int | bool]:
 	}
 
 
-def select_ci_preview_tag(build_number: str) -> str:
+def select_ci_preview_tag(build_number: str, base_tag_is_prerelease: bool = False) -> str:
 	current = version_from_header(VERSION_H_PATH.read_text(encoding="utf-8"))
 	head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
 	rows = subprocess.check_output(
@@ -97,7 +101,7 @@ def select_ci_preview_tag(build_number: str) -> str:
 		number = int(build_number)
 	except ValueError as error:
 		raise ValueError(f"构建序号必须是整数：{build_number}") from error
-	return preview_tag_for_build(current, head, tags, number)
+	return preview_tag_for_build(current, head, tags, number, base_tag_is_prerelease)
 
 
 def main() -> int:
@@ -109,10 +113,11 @@ def main() -> int:
 	group.add_argument("--describe", action="store_true", help="输出当前版本的 JSON 元数据")
 	group.add_argument("--field", choices=("base", "version", "display", "android_version_code"))
 	group.add_argument("--ci-preview-tag", metavar="BUILD_NUMBER", help="按 CI 构建序号读取本次应使用的预览 Tag，不修改文件")
+	parser.add_argument("--base-tag-is-prerelease", action="store_true", help="当前基础版本的正式 tag 仍是人工候选版，不阻止 nightly")
 	parser.add_argument("--dry-run", action="store_true")
 	args = parser.parse_args()
 	if args.ci_preview_tag:
-		print(select_ci_preview_tag(args.ci_preview_tag))
+		print(select_ci_preview_tag(args.ci_preview_tag, args.base_tag_is_prerelease))
 		return 0
 	if args.describe or args.field:
 		metadata = describe(version_from_header(VERSION_H_PATH.read_text(encoding="utf-8")))

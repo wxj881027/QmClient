@@ -21,10 +21,14 @@ extern const char *GIT_SHORTREV_HASH;
 #define GAME_NETVERSION7 "0.7 802f1be60a05665f"
 
 // QmClient
-// 正式版 X.Y；预览版 X.Y-preview.N。预览批次为 0 时是正式版。
+// 正式版 X.Y；nightly 验证包 X.Y-preview.N；人工候选版仍使用 X.Y。
 // 预览批次只由发布 CI 按构建序号注入，源码固定为 0。
+// 候选身份由发布 CMake 单独注入，不能从版本号推断。
 #define QMCLIENT_BASE_VERSION "3.4"
 #define QMCLIENT_PREVIEW_NUMBER 0
+#ifndef QMCLIENT_CANDIDATE_BUILD
+#define QMCLIENT_CANDIDATE_BUILD 0
+#endif
 
 #define QMCLIENT_STRINGIFY_IMPL(Value) #Value
 #define QMCLIENT_STRINGIFY(Value) QMCLIENT_STRINGIFY_IMPL(Value)

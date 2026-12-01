@@ -187,6 +187,9 @@
 %s wins!
 == %s の勝利！
 
+%s · Up to date
+== %s · 最新です
+
 %s: %d points
 == %s: %d ポイント
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 読み込むと設定とバインドが置き換わり、その後クライアントが再起動します。先に今の設定を書き出しておきましょう。
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== 更新の準備ができています。今すぐ終了するとインストールされ、完了後にクライアントが自動的に再起動します。
+
 And pick one randomly
 == ランダムに1つ選ぶ
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == 凍結解除時に自動で観戦解除
 
+Auto update on · turn it off in Settings
+== 自動更新オン · 設定でオフにできます
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == 最小時間経過後のマップ変更時の自動投票（0=オフ、1=反対、2=賛成）
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == 背景音楽の音量
-
-Background opacity
-== 背景の不透明度
 
 Background stroke color
 == 背景ストロークの色
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == チャット補完の外観
 
-Chat completion background color
-== チャット補完の背景色
-
-Chat completion background opacity
-== チャット補完の背景不透明度
-
-Chat completion selected text color
-== チャット補完の選択文字色
-
-Chat completion selection background color
-== チャット補完の選択背景色
-
-Chat completion text color
-== チャット補完の文字色
-
 Chat emoji completion
 == チャットの絵文字補完
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == config_directory の ddnet-saves.txt を確認してください。
 
+Check for client updates automatically in the background
+== バックグラウンドでクライアントの更新を自動確認する
+
 Check for updates
 == 更新を確認
+
+Check for updates automatically
+== 自動的に更新を確認
 
 Check if voice server address is reachable
 == 音声サーバーアドレスに到達可能か確認する
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == 現在のステータス
 
-Current version: %s
-== 現在のバージョン：%s
-
-Current version: %s (up to date)
-== 現在のバージョン：%s（最新）
-
 Current: Ranks
 == 現在：ランク
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == 判定時間
 
+Developer publishing
+== 開発者向け公開
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == 下書きファイルが空です
+
+Draft: %d characters · saved as %s
+== 下書き: %d 文字 · ファイル %s
 
 Drag
 == ドラッグ
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == インセイン
 
+Install a downloaded update when the client exits
+== クライアント終了時にダウンロード済みの更新をインストールする
+
+Install downloaded updates when quitting
+== 終了時にダウンロード済みの更新をインストールする
+
 Installed
 == インストール済み
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == キャッシュされた Rank 1 リプレイはまだありません。Rank 1 ページで検索してダウンロードできます。
 
 No reason given
-== No reason given
+== 理由が指定されていません
 
 No recently used skins
 == 最近使ったスキンはありません
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == カスタムテーマを追加するディレクトリを開く
 
+Open the drafts folder
+== 下書きフォルダーを開く
+
 Open the folder containing demo files
 == デモファイルが保存されているフォルダを開く
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == ローカルコンソールの外観設定を開く
+
+Open the release page in a browser
+== リリースページをブラウザで開く
 
 Open the saves file
 == セーブファイルを開く
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == 公開に失敗しました
 
+Publish this draft to the news feed
+== この下書きを新機能に公開
+
 Published
 == 公開しました
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == インポート待ち：フレンド %d 人、グループ %d 個。
 
+Ready to publish
+== 公開できます
+
 Really? Not even a little?
 == 本当に？少しも考えてくれないんですか？
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == リリースノート
 
-Release page
-== リリースページ
-
 Reload
 == 再読み込み
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == 検閲リストを再読み込み
+
+Reload the draft from news.md
+== news.md から下書きを再読み込み
 
 Reload the map
 == マップを再読み込み
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == カメラ視点をリセット
-
-Reset chat completion appearance
-== チャット補完の外観をリセット
 
 Reset chat on escape
 == Escape キーでチャットをリセット
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == カーソル下の候補 %d/%d が選択されました。
 
-Selected text color
-== 選択文字色
-
 Selected timertype is not supported by your client
 == 選択したタイマータイプはお使いのクライアントでサポートされていません
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == 選択
-
-Selection background color
-== 選択背景色
 
 Selects the country flag shown for you and for the dummy.
 == 自分とダミーに表示する国旗を選びます。
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 高速練習中のサーバー側ゴーストの不透明度（%）
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== 背景色と背景の不透明度を設定し、次に文字色、選択文字色、選択背景色を決めます。下にプレビューが付きます。
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 表示モードをキー表示か常に表示にし、ピストルのガイド線や忍者経路の予測を選び、色・線幅・不透明度を調整します。
@@ -15535,7 +15538,7 @@ Squishy Tee deformation intensity
 == Q 弾 Tee 変形強度
 
 Stable
-== Stable
+== 安定版
 
 Staging memory
 == ステージングメモリ
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == 事前ハッシュ化されたデータで rcon キーを更新する
 
 Update channel
-== Update channel
+== 更新チャンネル
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== 更新チャンネル: -1 はインストール済みビルドに従う、0 は安定版、1 はプレビュー版
 
 Update failed
 == 更新に失敗しました
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == ウィンドウが非アクティブのときの 1 秒あたりの更新回数。0 = 無制限
+
+Updating in the background · turn it off in Settings
+== バックグラウンドで更新中 · 設定でオフにできます
 
 Updating preview…
 == プレビュー更新中…

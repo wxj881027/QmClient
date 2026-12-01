@@ -2181,6 +2181,10 @@ static SCursorAndBoundingBox CalcFontSizeCursorHeightAndBoundingBox(ITextRender 
 		}
 	}
 
+	// 测量用的 TextWidth 不带行距，多行标签按调用方的行距补齐总高，
+	// 否则 MC/MR 对齐会按更矮的盒子居中。
+	if(LineCount > 1 && LabelProps.m_LineSpacing > 0.0f)
+		TextHeight += (LineCount - 1) * LabelProps.m_LineSpacing;
 	SCursorAndBoundingBox Res{};
 	Res.m_TextSize = vec2(TextWidth, TextHeight);
 	Res.m_BiggestCharacterHeight = TextBoundingHeight;
@@ -2371,6 +2375,7 @@ CLabelResult CUi::DoLabel(const CUIRect *pRect, const char *pText, float Size, i
 		Cursor.m_Flags &= ~TEXTFLAG_RENDER;
 	Cursor.m_vColorSplits = LabelProps.m_vColorSplits;
 	Cursor.m_LineWidth = (float)LabelProps.m_MaxWidth;
+	Cursor.m_LineSpacing = LabelProps.m_LineSpacing;
 	FlushQuadBatch();
 	if(Icons.m_Count > 0 && !MeasurementOnly())
 	{
@@ -2415,6 +2420,8 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 		Cursor.m_Flags |= Flags;
 	}
 	Cursor.m_LineWidth = LabelProps.m_MaxWidth;
+	// 与立即路径同源：行距也是本次标签的排版参数，缓存容器重建时一并生效。
+	Cursor.m_LineSpacing = LabelProps.m_LineSpacing;
 	// 与立即路径同源：色段是本次标签的权威着色。读光标自带的色段属于上一段
 	// 布局的残留，套用到本段会整体错位，所以这里总是按本次调用重新指定。
 	Cursor.m_vColorSplits = LabelProps.m_vColorSplits;

@@ -187,6 +187,9 @@
 %s wins!
 == %s побеждает!
 
+%s · Up to date
+== %s · актуальная версия
+
 %s: %d points
 == %s: %d очков
 
@@ -1026,6 +1029,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Импорт заменяет настройки и привязки, а затем перезапускает клиент, поэтому сначала экспортируйте текущую конфигурацию.
 
+An update is ready. Quitting now installs it; the client will restart when the installer finishes.
+== Обновление готово. При выходе оно установится, а после установки клиент запустится заново.
+
 And pick one randomly
 == И выбрать одну случайно
 
@@ -1428,6 +1434,9 @@ Auto unspec both tees when either is hammered awake
 Auto unspec on unfreeze
 == Автоматически прекращать наблюдение при разморозке
 
+Auto update on · turn it off in Settings
+== Автообновление включено · отключается в настройках
+
 Auto vote on map change after min duration (0=Off, 1=Oppose, 2=Agree)
 == Автоматическое голосование за смену карты после минимальной длительности (0=Выкл, 1=Против, 2=За)
 
@@ -1760,9 +1769,6 @@ Background image in menu
 
 Background music volume
 == Громкость фоновой музыки
-
-Background opacity
-== Непрозрачность фона
 
 Background stroke color
 == Цвет фонового штриха
@@ -2382,21 +2388,6 @@ Chat command (e.g. showall 1)
 Chat completion appearance
 == Оформление автодополнения в чате
 
-Chat completion background color
-== Цвет фона автодополнения в чате
-
-Chat completion background opacity
-== Непрозрачность фона автодополнения в чате
-
-Chat completion selected text color
-== Цвет выбранного текста автодополнения в чате
-
-Chat completion selection background color
-== Цвет фона выбранного пункта автодополнения в чате
-
-Chat completion text color
-== Цвет текста автодополнения в чате
-
 Chat emoji completion
 == Автодополнение эмодзи в чате
 
@@ -2478,8 +2469,14 @@ Check again
 check ddnet-saves.txt in config_directory.
 == Проверьте ddnet-saves.txt в config_directory.
 
+Check for client updates automatically in the background
+== Автоматически проверять обновления клиента в фоне
+
 Check for updates
 == Проверить обновления
+
+Check for updates automatically
+== Автоматически проверять обновления
 
 Check if voice server address is reachable
 == Проверьте, доступен ли адрес голосового сервера.
@@ -3639,12 +3636,6 @@ Current resolution
 Current status
 == Текущий статус
 
-Current version: %s
-== Текущая версия: %s
-
-Current version: %s (up to date)
-== Текущая версия: %s (актуальная)
-
 Current: Ranks
 == Текущее: Ранги
 
@@ -4230,6 +4221,9 @@ Detection distance
 Detection time
 == Время обнаружения
 
+Developer publishing
+== Публикация для разработчиков
+
 DF
 == DF
 
@@ -4529,6 +4523,9 @@ Downscaled (0.78)
 
 Draft file is empty
 == Файл черновика пуст
+
+Draft: %d characters · saved as %s
+== Черновик: %d символов · файл %s
 
 Drag
 == Перетаскивание
@@ -7704,6 +7701,12 @@ Input switch
 Insane
 == Безумие
 
+Install a downloaded update when the client exits
+== Устанавливать скачанное обновление при выходе клиента
+
+Install downloaded updates when quitting
+== Устанавливать скачанное обновление при выходе
+
 Installed
 == Установлен
 
@@ -9991,7 +9994,7 @@ No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Реплеи ранга 1 ещё не сохранены в кэше. Найдите и скачайте их на странице ранга 1.
 
 No reason given
-== No reason given
+== Причина не указана
 
 No recently used skins
 == Нет недавно использованных скинов
@@ -10392,6 +10395,9 @@ Open the directory to add custom skins
 Open the directory to add custom themes
 == Открыть папку для добавления пользовательских тем
 
+Open the drafts folder
+== Открыть папку черновиков
+
 Open the folder containing demo files
 == Открыть папку с файлами демо
 
@@ -10403,6 +10409,9 @@ Open the guide
 
 Open the local console appearance settings
 == Открыть настройки внешнего вида локальной консоли
+
+Open the release page in a browser
+== Открыть страницу выпуска в браузере
 
 Open the saves file
 == Открыть файл сохранений
@@ -11688,6 +11697,9 @@ Publish
 Publish failed
 == Не удалось опубликовать
 
+Publish this draft to the news feed
+== Опубликовать черновик в новостях
+
 Published
 == Опубликовано
 
@@ -12084,6 +12096,9 @@ Ready
 Ready to import: %d friends, %d categories.
 == Готово к импорту: друзей — %d, групп — %d.
 
+Ready to publish
+== Готово к публикации
+
 Really? Not even a little?
 == Серьёзно? Даже чуть-чуть?
 
@@ -12234,9 +12249,6 @@ Release date
 Release notes
 == Примечания к выпуску
 
-Release page
-== Страница выпуска
-
 Reload
 == Перезагрузить
 
@@ -12248,6 +12260,9 @@ Reload the announcements
 
 Reload the censorlist
 == Перезагрузить список цензуры
+
+Reload the draft from news.md
+== Перезагрузить черновик из news.md
 
 Reload the map
 == Перезагрузить карту
@@ -12689,9 +12704,6 @@ Reset all or one tuning variable to default
 
 Reset camera view
 == Сбросить вид камеры
-
-Reset chat completion appearance
-== Сбросить оформление автодополнения в чате
 
 Reset chat on escape
 == Сбрасывать чат при нажатии Escape
@@ -13443,9 +13455,6 @@ Selected %d
 Selected candidate %d/%d under cursor.
 == Выбран кандидат %d/%d под курсором.
 
-Selected text color
-== Цвет выбранного текста
-
 Selected timertype is not supported by your client
 == Только себе
 
@@ -13454,9 +13463,6 @@ Selecting download source...
 
 Selection
 == Выбор
-
-Selection background color
-== Цвет фона выбранного пункта
 
 Selects the country flag shown for you and for the dummy.
 == Выбирает флаг страны для вас и для дамми.
@@ -13652,9 +13658,6 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Непрозрачность призраков на стороне сервера во время быстрой практики (%)
-
-Set "Background color" and "Background opacity", then "Text color", "Selected text color" and "Selection background color"; a preview follows.
-== Задайте цвет фона и непрозрачность фона, затем цвет текста, цвет выделенного текста и цвет фона выделения; ниже есть предпросмотр.
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Задайте режим показа: по клавише или всегда, затем включите линию пистолета и предсказание пути ниндзя, а также настройте цвет, толщину и непрозрачность.
@@ -15535,7 +15538,7 @@ Squishy Tee deformation intensity
 == Интенсивность деформации упругого Tee
 
 Stable
-== Stable
+== Стабильная
 
 Staging memory
 == Промежуточная память
@@ -17644,10 +17647,10 @@ Update a rcon key with prehashed data
 == Обновить rcon ключ с предварительно хэшированными данными
 
 Update channel
-== Update channel
+== Канал обновлений
 
 Update channel: -1 follow the installed build, 0 stable, 1 preview
-== Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Канал обновлений: -1 — как у установленной сборки, 0 — стабильный, 1 — предварительный
 
 Update failed
 == Ошибка обновления
@@ -17681,6 +17684,9 @@ Updates
 
 Updates per second while the window is inactive; 0 = unlimited
 == Число обновлений в секунду, когда окно неактивно; 0 = без ограничения
+
+Updating in the background · turn it off in Settings
+== Обновление в фоне · отключается в настройках
 
 Updating preview…
 == Обновление предпросмотра…

@@ -3163,7 +3163,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	else if(PressedRight == SlotQuit)
 	{
 		if(GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
-			m_Popup = POPUP_QUIT;
+			ShowQuitPopup();
 		else
 			Client()->Quit();
 	}
@@ -5417,7 +5417,14 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	else if(m_Popup == POPUP_QUIT)
 	{
 		pTitle = Localize("Quit");
-		pExtraText = Localize("Are you sure that you want to quit?");
+		// 更新已就绪时，退出会顺手安装：先把这件事讲清楚，别让用户以为是普通退出。
+		// 显式「退出并安装」同样走这里，所以文案对两种情况都成立。
+		const bool InstallsUpdate = m_QuitInstallsUpdate ||
+					    (GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit);
+		if(InstallsUpdate)
+			pExtraText = Localize("An update is ready. Quitting now installs it; the client will restart when the installer finishes.");
+		else
+			pExtraText = Localize("Are you sure that you want to quit?");
 	}
 	else if(m_Popup == POPUP_FIRST_LAUNCH)
 	{
@@ -5578,7 +5585,10 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 
 		static CButtonContainer s_ButtonAbort;
 		if(DoButton_Menu(&s_ButtonAbort, Localize("No"), 0, &No) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+		{
+			m_QuitInstallsUpdate = false;
 			m_Popup = POPUP_NONE;
+		}
 
 		static CButtonContainer s_ButtonTryAgain;
 		if(DoButton_Menu(&s_ButtonTryAgain, Localize("Yes"), 0, &Yes) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
@@ -5590,7 +5600,13 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 			}
 			else
 			{
+				// 安装意图必须在退出前落到 TClient：退出流程只看得到那个标志，
+				// 否则关掉 qm_update_install_on_exit 时点「退出并安装」只会退出。
+				const bool InstallUpdate = m_Popup == POPUP_QUIT && m_QuitInstallsUpdate;
+				m_QuitInstallsUpdate = false;
 				m_Popup = POPUP_NONE;
+				if(InstallUpdate)
+					GameClient()->m_TClient.RequestQmClientUpdateInstallOnExit();
 				Client()->Quit();
 			}
 		}
@@ -10870,8 +10886,11 @@ void CMenus::SetShowStart(bool ShowStart)
 	m_ShowStart = ShowStart;
 }
 
-void CMenus::ShowQuitPopup()
+void CMenus::ShowQuitPopup(bool InstallUpdate)
 {
+	// 显式「退出并安装」和普通退出共用同一个确认框（未保存地图、触控编辑都要照常拦），
+	// 但确认后要绕过 qm_update_install_on_exit 直接安装，所以意图跟着弹窗走。
+	m_QuitInstallsUpdate = InstallUpdate && GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY;
 	m_Popup = POPUP_QUIT;
 }
 
