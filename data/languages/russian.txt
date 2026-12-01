@@ -1539,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == Автоматизирует действия сразу после того, как молот разбудил замороженного Tee: снятие спектатора, смена Tee, закрытие чата и подсказка.
 
-Automatic (Qm service)
-== Автоматически (служба Qm)
+Automatic (Shengyan service)
+== Автоматически (служба Shengyan)
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == Автоответ в чате, когда кто-то пишет заданное вами ключевое слово; по желанию отправляет ваш dummy.

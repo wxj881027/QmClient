@@ -1569,8 +1569,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == 自动处理锤子唤醒被冻结的 Tee 之后的动作：取消旁观、切换 Tee、关闭聊天和提示。
 
-Automatic (Qm service)
-== 自动（Qm 服务）
+Automatic (Shengyan service)
+== 自动（Shengyan 服务）
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == 别人说出你设定的关键词时自动回复聊天，可选由你的 dummy 发出。

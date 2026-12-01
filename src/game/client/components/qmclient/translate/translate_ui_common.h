@@ -60,7 +60,7 @@ namespace NTranslateUi
 
 	inline std::array<const char *, BACKEND_COUNT> BackendNames()
 	{
-		return {Localize("LLM API"), Localize("Tencent Cloud"), "LibreTranslate", "FTAPI", Localize("MyMemory (free)"), Localize("DeepL API"), Localize("Baidu Translate"), Localize("Automatic (Qm service)")};
+		return {Localize("LLM API"), Localize("Tencent Cloud"), "LibreTranslate", "FTAPI", Localize("MyMemory (free)"), Localize("DeepL API"), Localize("Baidu Translate"), Localize("Automatic (Shengyan service)")};
 	}
 
 	inline const std::array<const char *, BACKEND_COUNT> &BackendCodes()

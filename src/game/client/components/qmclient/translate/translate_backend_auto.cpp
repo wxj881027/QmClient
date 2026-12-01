@@ -22,6 +22,7 @@ namespace
 			m_pProvider(pProvider)
 		{
 			// 中心服负责上游认证，客户端只发送文本、语言和可选的提供商名称。
+			// 自动链路固定使用 Shengyan 公益中转，用户无需配置密钥。
 			m_pRequest = pCreateRequest("https://qmclient.icu/api/v1/translate");
 			m_pRequest->FailOnErrorStatus(false);
 			m_pRequest->LogProgress(HTTPLOG::FAILURE);
@@ -107,7 +108,7 @@ namespace
 
 std::unique_ptr<ITranslateBackend> CreateTranslateBackendAutomatic(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest)
 {
-	return std::make_unique<CTranslateBackendAuto>(Http, pText, pTarget, pSource, pCreateRequest);
+	return std::make_unique<CTranslateBackendAuto>(Http, pText, pTarget, pSource, pCreateRequest, "shengyan");
 }
 
 std::unique_ptr<ITranslateBackend> CreateTranslateBackendShengyan(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest)

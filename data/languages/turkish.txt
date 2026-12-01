@@ -1539,8 +1539,8 @@ Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 == Çekicin donmuş Tee'nizi uyandırmasının hemen ardından olanları otomatikleştirir: izleyiciden çıkma, Tee değiştirme, sohbeti kapatma ve ipucu.
 
-Automatic (Qm service)
-== Otomatik (Qm hizmeti)
+Automatic (Shengyan service)
+== Otomatik (Shengyan hizmeti)
 
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 == Başkası belirlediğiniz anahtar sözcüğü yazınca otomatik sohbet yanıtı; isterseniz dummy'niz gönderir.

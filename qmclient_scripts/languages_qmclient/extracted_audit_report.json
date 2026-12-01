@@ -2,7 +2,7 @@
   "summary": {
     "must_i18n": 11526,
     "business_data": 14384,
-    "test_only": 9839,
+    "test_only": 9838,
     "needs_review": 5643,
     "violation": 0
   },
@@ -268,392 +268,392 @@
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 6322,
+      "line": 6288,
       "text": "Error saving settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 6386,
+      "line": 6352,
       "text": "Error saving settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7744,
+      "line": 7710,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7755,
+      "line": 7721,
       "text": "Replay feature is disabled!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7829,
+      "line": 7795,
       "text": "No demo with this filename exists",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7894,
+      "line": 7860,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7915,
+      "line": 7881,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7927,
+      "line": 7893,
       "text": "Failed to save video",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 7999,
+      "line": 7965,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8016,
+      "line": 7982,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8673,
+      "line": 8639,
       "text": "Connect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8674,
+      "line": 8640,
       "text": "Disconnect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8675,
+      "line": 8641,
       "text": "Reset dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8677,
+      "line": 8643,
       "text": "Quit the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8678,
+      "line": 8644,
       "text": "Quit the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8679,
+      "line": 8645,
       "text": "Restart the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8680,
+      "line": 8646,
       "text": "Minimize the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8681,
+      "line": 8647,
       "text": "Connect to the specified host/ip",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8682,
+      "line": 8648,
       "text": "Disconnect from the server",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8683,
+      "line": 8649,
       "text": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8684,
+      "line": 8650,
       "text": "Silently disconnect the dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8685,
+      "line": 8651,
       "text": "Silently reconnect using the same local port",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8686,
+      "line": 8652,
       "text": "Leave the old Tee and reconnect with a fresh port and temporary timeout codes",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8687,
+      "line": 8653,
       "text": "Reclaim the last detached main or dummy Tee (default: main)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8688,
+      "line": 8654,
       "text": "Show outgoing game traffic QoS status",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8689,
+      "line": 8655,
       "text": "Ping the current server",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8690,
+      "line": 8656,
       "text": "Take a screenshot",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8691,
+      "line": 8657,
       "text": "Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8693,
+      "line": 8659,
       "text": "Alias of poses_render",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8695,
+      "line": 8661,
       "text": "Show a MomentCap .poses file in game (no export)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8696,
+      "line": 8662,
       "text": "Leave the pose session",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8698,
+      "line": 8664,
       "text": "Alias of poses_open",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8699,
+      "line": 8665,
       "text": "Alias of poses_close",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8700,
+      "line": 8666,
       "text": "Rebinds the client's listening address and port",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8703,
+      "line": 8669,
       "text": "Record a MomentCap .poses scene to a video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8704,
+      "line": 8670,
       "text": "Alias of poses_video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8707,
+      "line": 8673,
       "text": "Start recording a video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8708,
+      "line": 8674,
       "text": "Stop recording a video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8711,
+      "line": 8677,
       "text": "Send specified command to rcon",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8712,
+      "line": 8678,
       "text": "Authenticate to rcon",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8713,
+      "line": 8679,
       "text": "Authenticate to rcon with a username",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8714,
+      "line": 8680,
       "text": "Play back a demo",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8715,
+      "line": 8681,
       "text": "Start recording a demo",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8716,
+      "line": 8682,
       "text": "Stop recording a demo",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8717,
+      "line": 8683,
       "text": "Add demo timeline marker",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8718,
+      "line": 8684,
       "text": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8719,
+      "line": 8685,
       "text": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8720,
+      "line": 8686,
       "text": "Add a server as a favorite",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8721,
+      "line": 8687,
       "text": "Remove a server from favorites",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8722,
+      "line": 8688,
       "text": "Mark the beginning of a demo cut",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8723,
+      "line": 8689,
       "text": "Mark the end of a demo cut",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8724,
+      "line": 8690,
       "text": "Play/pause the current demo",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8725,
+      "line": 8691,
       "text": "Set current demo speed",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8727,
+      "line": 8693,
       "text": "Save a replay of the last defined amount of seconds",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8728,
+      "line": 8694,
       "text": "Benchmark frame times for number of seconds to file, then quit",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 9699,
+      "line": 9665,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -47896,294 +47896,294 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6166,
+      "line": 6169,
       "text": "Key Sticking: ?",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6168,
+      "line": 6171,
       "text": "Key Sticking: On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6170,
+      "line": 6173,
       "text": "Key Sticking: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6172,
+      "line": 6175,
       "text": "Key Sticking: Reset Self",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6178,
+      "line": 6181,
       "text": "Normal",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6180,
+      "line": 6183,
       "text": "DF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6182,
+      "line": 6185,
       "text": "HDF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6184,
+      "line": 6187,
       "text": "Custom",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6185,
+      "line": 6188,
       "text": "Hammer: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6191,
+      "line": 6194,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6191,
+      "line": 6194,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6192,
+      "line": 6195,
       "text": "Dummy Control: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6198,
+      "line": 6201,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6198,
+      "line": 6201,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6200,
+      "line": 6203,
       "text": "Dummy copy: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6546,
+      "line": 6549,
       "text": "Position:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6591,
+      "line": 6594,
       "text": "Speed:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6628,
+      "line": 6631,
       "text": "Angle:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6663,
+      "line": 6666,
       "text": "Alive: %.1fs/%.1fs",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6673,
+      "line": 6676,
       "text": "Rescue/Freeze: %d/%d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6685,
+      "line": 6688,
       "text": "Hooking L/R: %.0f%%/%.0f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6698,
+      "line": 6701,
       "text": "Map Progress: %.1f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6700,
+      "line": 6703,
       "text": "Map Progress: --",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6931,
+      "line": 6934,
       "text": "Multi-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6933,
+      "line": 6936,
       "text": "Free-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6938,
+      "line": 6941,
       "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6943,
+      "line": 6946,
       "text": "Multi-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6952,
+      "line": 6955,
       "text": "Following %d: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6954,
+      "line": 6957,
       "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6958,
+      "line": 6961,
       "text": "Free-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6960,
+      "line": 6963,
       "text": "AUTO",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7688,
+      "line": 7691,
       "text": "Drown deaths",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7706,
+      "line": 7709,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7711,
+      "line": 7714,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7752,
+      "line": 7755,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7793,
+      "line": 7796,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7813,
+      "line": 7816,
       "text": "Server best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7832,
+      "line": 7835,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7847,
+      "line": 7850,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7881,
+      "line": 7884,
       "text": "Lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7881,
+      "line": 7884,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7882,
+      "line": 7885,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -66916,7 +66916,7 @@
     {
       "file": "src/game/client/components/qmclient/translate/translate_ui_common.h",
       "line": 63,
-      "text": "Automatic (Qm service)",
+      "text": "Automatic (Shengyan service)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -67937,14 +67937,14 @@
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4579,
+      "line": 4570,
       "text": "Preset %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4625,
+      "line": 4616,
       "text": "Preset %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -70065,35 +70065,35 @@
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 875,
+      "line": 871,
       "text": "Yes",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 876,
+      "line": 872,
       "text": "No",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 881,
+      "line": 877,
       "text": "OK",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 882,
+      "line": 878,
       "text": "Cancel",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1168,
+      "line": 1164,
       "text": "No results",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -114727,13 +114727,6 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3647,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
       "line": 3648,
       "text": "",
       "category": "business_data",
@@ -114748,504 +114741,511 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3698,
+      "line": 3650,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3711,
+      "line": 3699,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 3712,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4052,
+      "line": 4053,
       "text": "vote_alpha",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4052,
+      "line": 4053,
       "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4052,
+      "line": 4053,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4052,
+      "line": 4053,
       "text": "vote_yes",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 4079,
-      "text": "vote_alpha",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
       "line": 4080,
+      "text": "vote_alpha",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 4081,
       "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4082,
+      "line": 4083,
       "text": "vote_yes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4083,
+      "line": 4084,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4174,
+      "line": 4176,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4186,
+      "line": 4188,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4191,
+      "line": 4193,
       "text": "00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4197,
+      "line": 4199,
       "text": "CP%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4240,
+      "line": 4243,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4241,
+      "line": 4244,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4242,
+      "line": 4245,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4306,
+      "line": 4309,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4394,
+      "line": 4397,
       "text": "cover_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4395,
+      "line": 4398,
       "text": "cover_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4396,
+      "line": 4399,
       "text": "track_title_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4397,
+      "line": 4400,
       "text": "track_title_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4398,
+      "line": 4401,
       "text": "track_meta_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4399,
+      "line": 4402,
       "text": "track_meta_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4402,
+      "line": 4405,
       "text": "entrance_drop",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4402,
+      "line": 4405,
       "text": "entrance_expand",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4409,
+      "line": 4412,
       "text": "capsule_morph",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4410,
+      "line": 4413,
       "text": "timer_slot",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4413,
+      "line": 4416,
       "text": "panel_extra_half_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5032,
+      "line": 5035,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5046,
+      "line": 5049,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5179,
+      "line": 5182,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5181,
+      "line": 5184,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5377,
+      "line": 5380,
       "text": "vote yes",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5378,
+      "line": 5381,
       "text": "vote no",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5941,
+      "line": 5944,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6352,
+      "line": 6355,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6569,
+      "line": 6572,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6581,
+      "line": 6584,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6613,
+      "line": 6616,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6618,
+      "line": 6621,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6640,
+      "line": 6643,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6876,
+      "line": 6879,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6878,
+      "line": 6881,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6936,
+      "line": 6939,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6938,
+      "line": 6941,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6952,
+      "line": 6955,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6954,
+      "line": 6957,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6960,
+      "line": 6963,
       "text": "Spectating Camera Mode Icon",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7128,
+      "line": 7131,
       "text": "Pure Music",
       "category": "business_data",
       "reason": "HUD config default, preview sample, localized alias, or dynamic display template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7148,
+      "line": 7151,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7478,
+      "line": 7481,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7488,
+      "line": 7491,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7493,
+      "line": 7496,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7523,
+      "line": 7526,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7529,
+      "line": 7532,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7560,
+      "line": 7563,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7576,
+      "line": 7579,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7582,
+      "line": 7585,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7603,
+      "line": 7606,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7608,
+      "line": 7611,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7707,
+      "line": 7710,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7753,
+      "line": 7756,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7817,
+      "line": 7820,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7817,
+      "line": 7820,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7817,
+      "line": 7820,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7837,
+      "line": 7840,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7837,
+      "line": 7840,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7837,
+      "line": 7840,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7850,
+      "line": 7853,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7850,
+      "line": 7853,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7850,
+      "line": 7853,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -155509,91 +155509,91 @@
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 25,
+      "line": 26,
       "text": "https://qmclient.icu/api/v1/translate",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 32,
+      "line": 33,
       "text": "text",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 34,
+      "line": 35,
       "text": "source",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 36,
+      "line": 37,
       "text": "target",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 40,
+      "line": 41,
       "text": "provider",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 51,
+      "line": 52,
       "text": "Qm automatic service",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 51,
+      "line": 52,
       "text": "shengyan",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 51,
+      "line": 52,
       "text": "Shengyan",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 94,
+      "line": 95,
       "text": "content_refused",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 95,
+      "line": 96,
       "text": "quota_exceeded",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 95,
+      "line": 96,
       "text": "rate_limit",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 96,
+      "line": 97,
       "text": "network_error",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/translate/translate_backend_auto.cpp",
-      "line": 96,
+      "line": 97,
       "text": "service_notice",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -161851,217 +161851,217 @@
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4350,
+      "line": 4341,
       "text": "Favorite skin name '%s' is not valid",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4350,
+      "line": 4341,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4351,
+      "line": 4342,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4351,
+      "line": 4342,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4398,
+      "line": 4389,
       "text": "Queue skin name '%s' is not valid",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4398,
+      "line": 4389,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4399,
+      "line": 4390,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4399,
+      "line": 4390,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4805,
+      "line": 4796,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4818,
+      "line": 4809,
       "text": "skins/%s.png",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4830,
+      "line": 4821,
       "text": "Failed to read skin file '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4830,
+      "line": 4821,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4845,
+      "line": 4836,
       "text": "Failed to decode skin PNG '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4845,
+      "line": 4836,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4855,
+      "line": 4846,
       "text": "decode_done",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4861,
+      "line": 4852,
       "text": "Download session requires a skin container",
       "category": "business_data",
       "reason": "skin manager assertion diagnostic text"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4881,
+      "line": 4872,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4889,
+      "line": 4880,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4889,
+      "line": 4880,
       "text": "downloadedskins/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 4999,
+      "line": 4990,
       "text": "add_favorite_skin \"%s\"",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5018,
+      "line": 5009,
       "text": "%s \"%s\" %d %d %d",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5019,
+      "line": 5010,
       "text": "add_dummy_skin_queue_ex",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5019,
+      "line": 5010,
       "text": "add_skin_queue_ex",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5027,
+      "line": 5018,
       "text": "%s \"%s\"",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5028,
+      "line": 5019,
       "text": "add_dummy_skin_queue",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5028,
+      "line": 5019,
       "text": "add_skin_queue",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5034,
+      "line": 5025,
       "text": "%s %d \"%s\" %d %d %d",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5035,
+      "line": 5026,
       "text": "add_skin_queue_preset_item_ex",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5044,
+      "line": 5035,
       "text": "%s %d \"%s\"",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5045,
+      "line": 5036,
       "text": "add_skin_queue_preset_item",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/skins.cpp",
-      "line": 5074,
+      "line": 5065,
       "text": "add_skin_queue_preset \"%s\"",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
@@ -173100,105 +173100,105 @@
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1027,
+      "line": 1023,
       "text": "Selection popup opened without a scroll region",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1027,
+      "line": 1023,
       "text": "ui",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1051,
+      "line": 1047,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1180,
+      "line": 1176,
       "text": "dropdown_first_wheel",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1325,
+      "line": 1321,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1390,
+      "line": 1386,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1832,
+      "line": 1828,
       "text": "preset button ids sized for three groups",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1833,
+      "line": 1829,
       "text": "preset group exceeds button slots",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1834,
+      "line": 1830,
       "text": "preset group exceeds button slots",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1835,
+      "line": 1831,
       "text": "preset group exceeds button slots",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1840,
+      "line": 1836,
       "text": "monet swatch button slots out of sync",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1841,
+      "line": 1837,
       "text": "monet preset names assume four variants per hue",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1842,
+      "line": 1838,
       "text": "monet preset names table sized for twelve hues",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2491,
+      "line": 2487,
       "text": "%u",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2659,
+      "line": 2655,
       "text": "Color picker mode invalid: %d",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
@@ -208347,13 +208347,6 @@
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 14,
-      "text": "Qm automatic service",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
       "line": 20,
       "text": "我来帮你",
       "category": "test_only",
@@ -208361,35 +208354,35 @@
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 30,
+      "line": 31,
       "text": "手伝います",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 130,
+      "line": 131,
       "text": "我来帮你",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 145,
+      "line": 146,
       "text": "我来帮你",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 155,
+      "line": 156,
       "text": "手伝います",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/translate/translate_auto_backend_test.cpp",
-      "line": 202,
+      "line": 203,
       "text": "partial upstream response",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -247001,7 +246994,7 @@
     },
     {
       "file": "src/test/unit/qmclient/ui/qm_finish_summary_presentation_test.cpp",
-      "line": 300,
+      "line": 302,
       "text": "完成时间 Kobra 4",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -289367,392 +289360,392 @@
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1806,
+      "line": 1802,
       "text": "雾灰",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1807,
+      "line": 1803,
       "text": "藕粉",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1808,
+      "line": 1804,
       "text": "豆沙",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1809,
+      "line": 1805,
       "text": "苔绿",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1810,
+      "line": 1806,
       "text": "湖蓝",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1811,
+      "line": 1807,
       "text": "奶咖",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1812,
+      "line": 1808,
       "text": "淡紫",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1813,
+      "line": 1809,
       "text": "砖红",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1816,
+      "line": 1812,
       "text": "电光蓝",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1817,
+      "line": 1813,
       "text": "荧光绿",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1818,
+      "line": 1814,
       "text": "品红",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1819,
+      "line": 1815,
       "text": "亮紫",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1820,
+      "line": 1816,
       "text": "琥珀",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1821,
+      "line": 1817,
       "text": "青柠",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1822,
+      "line": 1818,
       "text": "冰蓝",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1823,
+      "line": 1819,
       "text": "玫红",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1826,
+      "line": 1822,
       "text": "基础",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1827,
+      "line": 1823,
       "text": "莫兰迪",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1828,
+      "line": 1824,
       "text": "霓虹",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1844,
+      "line": 1840,
       "text": "罂粟红",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1845,
+      "line": 1841,
       "text": "赭橙",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1846,
+      "line": 1842,
       "text": "麦黄",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1847,
+      "line": 1843,
       "text": "橄榄",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1848,
+      "line": 1844,
       "text": "苔绿",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1849,
+      "line": 1845,
       "text": "灰绿",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1850,
+      "line": 1846,
       "text": "雾青",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1851,
+      "line": 1847,
       "text": "湖蓝",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1852,
+      "line": 1848,
       "text": "群青",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1853,
+      "line": 1849,
       "text": "紫罗兰",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1854,
+      "line": 1850,
       "text": "丁香紫",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 1855,
+      "line": 1851,
       "text": "玫瑰粉",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2105,
+      "line": 2101,
       "text": "取色器",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2107,
+      "line": 2103,
       "text": "确认并保留修改",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2108,
+      "line": 2104,
       "text": "取消并还原初始颜色 (ESC)",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2135,
+      "line": 2131,
       "text": "色相 / 饱和度 / 明度取色模式",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2136,
+      "line": 2132,
       "text": "红 / 绿 / 蓝通道取色模式",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2137,
+      "line": 2133,
       "text": "色相 / 饱和度 / 亮度取色模式",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2138,
+      "line": 2134,
       "text": "OKLCH 感知均匀取色模式（L 亮度 / C 彩度 / H 色相）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2167,
+      "line": 2163,
       "text": "方图",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2167,
+      "line": 2163,
       "text": "色环",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2172,
+      "line": 2168,
       "text": "切换取色区样式（方图 / 色环）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2194,
+      "line": 2190,
       "text": "颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2670,
+      "line": 2666,
       "text": "颜色代码",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2686,
+      "line": 2682,
       "text": "支持 3/4/6/8 位十六进制颜色（例如 #F00、#FF0000）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2749,
+      "line": 2745,
       "text": "自定义",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2809,
+      "line": 2805,
       "text": "颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2827,
+      "line": 2823,
       "text": "点名字改名",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2829,
+      "line": 2825,
       "text": "保存当前颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2829,
+      "line": 2825,
       "text": "调色板已满",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2831,
+      "line": 2827,
       "text": "重命名选中颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2833,
+      "line": 2829,
       "text": "删除选中颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2835,
+      "line": 2831,
       "text": "撤回上一次删除",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2840,
+      "line": 2836,
       "text": "调色板",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2942,
+      "line": 2938,
       "text": "当前颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 2979,
+      "line": 2975,
       "text": "预设 · %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/ui_popups.cpp",
-      "line": 3015,
+      "line": 3011,
       "text": "预设 · 莫奈",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

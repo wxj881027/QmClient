@@ -521,7 +521,7 @@ Auto-translate outgoing messages
 Auto-translation mode (0=Trigger on common source languages only, 1=Always translate)
 Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
-Automatic (Qm service)
+Automatic (Shengyan service)
 Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 Automatic effect LOD when crowded

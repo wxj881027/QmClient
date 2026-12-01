@@ -2532,7 +2532,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8720
+      "line": 8686
     },
     {
       "key": "Add a shortcut, then use it in chat to send the text.",
@@ -2693,7 +2693,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8717
+      "line": 8683
     },
     {
       "key": "Add friend",
@@ -3505,28 +3505,28 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8699
+      "line": 8665
     },
     {
       "key": "Alias of poses_open",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8698
+      "line": 8664
     },
     {
       "key": "Alias of poses_render",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8693
+      "line": 8659
     },
     {
       "key": "Alias of poses_video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8704
+      "line": 8670
     },
     {
       "key": "Align",
@@ -3596,7 +3596,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6663
+      "line": 6666
     },
     {
       "key": "All",
@@ -4380,7 +4380,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6628
+      "line": 6631
     },
     {
       "key": "Angular gradient",
@@ -5451,14 +5451,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8712
+      "line": 8678
     },
     {
       "key": "Authenticate to rcon with a username",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8713
+      "line": 8679
     },
     {
       "key": "Authentication",
@@ -5563,7 +5563,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating Camera Mode Icon",
-      "line": 6960
+      "line": 6963
     },
     {
       "key": "Auto",
@@ -6406,7 +6406,7 @@
       "line": 597
     },
     {
-      "key": "Automatic (Qm service)",
+      "key": "Automatic (Shengyan service)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/translate/translate_ui_common.h",
       "context": "",
@@ -7544,7 +7544,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8728
+      "line": 8694
     },
     {
       "key": "Best",
@@ -9140,7 +9140,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui_popups.cpp",
       "context": "",
-      "line": 882
+      "line": 878
     },
     {
       "key": "Cancel",
@@ -13298,7 +13298,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8673
+      "line": 8639
     },
     {
       "key": "Connect dummy automatically for solo split mode",
@@ -13333,7 +13333,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8681
+      "line": 8647
     },
     {
       "key": "Connected",
@@ -15538,7 +15538,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6184
+      "line": 6187
     },
     {
       "key": "Custom",
@@ -18282,7 +18282,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6180
+      "line": 6183
     },
     {
       "key": "Diamond",
@@ -18583,14 +18583,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8674
+      "line": 8640
     },
     {
       "key": "Disconnect from the server",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8682
+      "line": 8648
     },
     {
       "key": "Disconnected",
@@ -19906,7 +19906,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7688
+      "line": 7691
     },
     {
       "key": "Dual Kawase",
@@ -20130,7 +20130,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6192
+      "line": 6195
     },
     {
       "key": "Dummy copy",
@@ -20158,7 +20158,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6200
+      "line": 6203
     },
     {
       "key": "Dummy country (ISO 3166-1 numeric)",
@@ -23980,21 +23980,21 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7894
+      "line": 7860
     },
     {
       "key": "Error saving settings",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 6322
+      "line": 6288
     },
     {
       "key": "Error saving settings",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 6386
+      "line": 6352
     },
     {
       "key": "Error saving settings",
@@ -25709,28 +25709,28 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7744
+      "line": 7710
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7999
+      "line": 7965
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8016
+      "line": 7982
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9699
+      "line": 9665
     },
     {
       "key": "Failed to save demo",
@@ -25828,14 +25828,14 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7915
+      "line": 7881
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7927
+      "line": 7893
     },
     {
       "key": "Failed to save video",
@@ -27235,21 +27235,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6952
+      "line": 6955
     },
     {
       "key": "Following %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6938
+      "line": 6941
     },
     {
       "key": "Following %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6954
+      "line": 6957
     },
     {
       "key": "Following %s across servers",
@@ -27620,14 +27620,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6933
+      "line": 6936
     },
     {
       "key": "Free-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6958
+      "line": 6961
     },
     {
       "key": "Free-View",
@@ -30063,7 +30063,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6185
+      "line": 6188
     },
     {
       "key": "Hands",
@@ -30154,7 +30154,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6182
+      "line": 6185
     },
     {
       "key": "Hear members of your voice group at any distance on the map. Other players keep their usual distance limit.",
@@ -31582,7 +31582,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6685
+      "line": 6688
     },
     {
       "key": "Hookthrough",
@@ -34802,28 +34802,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6166
+      "line": 6169
     },
     {
       "key": "Key Sticking: Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6170
+      "line": 6173
     },
     {
       "key": "Key Sticking: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6168
+      "line": 6171
     },
     {
       "key": "Key Sticking: Reset Self",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6172
+      "line": 6175
     },
     {
       "key": "Keyboard size",
@@ -35929,7 +35929,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8686
+      "line": 8652
     },
     {
       "key": "Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\".",
@@ -35943,7 +35943,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8696
+      "line": 8662
     },
     {
       "key": "Leaving collaboration room...",
@@ -37686,7 +37686,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7881
+      "line": 7884
     },
     {
       "key": "Lyrics",
@@ -37728,14 +37728,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7881
+      "line": 7884
     },
     {
       "key": "Lyrics translation",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7882
+      "line": 7885
     },
     {
       "key": "M",
@@ -38519,14 +38519,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6698
+      "line": 6701
     },
     {
       "key": "Map Progress: --",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6700
+      "line": 6703
     },
     {
       "key": "Map settings error",
@@ -38757,7 +38757,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8722
+      "line": 8688
     },
     {
       "key": "Mark the end of a cut (right click to reset)",
@@ -38771,7 +38771,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8723
+      "line": 8689
     },
     {
       "key": "Mark the freeze check at the center and the four death checks around each Tee",
@@ -39695,7 +39695,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8680
+      "line": 8646
     },
     {
       "key": "minimum",
@@ -40087,14 +40087,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7711
+      "line": 7714
     },
     {
       "key": "More teammates...",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7793
+      "line": 7796
     },
     {
       "key": "Morph",
@@ -40472,14 +40472,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6931
+      "line": 6934
     },
     {
       "key": "Multi-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6943
+      "line": 6946
     },
     {
       "key": "Multi-View",
@@ -42040,7 +42040,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui_popups.cpp",
       "context": "",
-      "line": 876
+      "line": 872
     },
     {
       "key": "No",
@@ -42383,7 +42383,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7829
+      "line": 7795
     },
     {
       "key": "No director players available",
@@ -42901,7 +42901,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui_popups.cpp",
       "context": "",
-      "line": 1168
+      "line": 1164
     },
     {
       "key": "No Rules Defined, Kill em all!!",
@@ -43363,7 +43363,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6178
+      "line": 6181
     },
     {
       "key": "Normal Color",
@@ -44119,14 +44119,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6191
+      "line": 6194
     },
     {
       "key": "Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6198
+      "line": 6201
     },
     {
       "key": "Off",
@@ -44301,7 +44301,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui_popups.cpp",
       "context": "",
-      "line": 881
+      "line": 877
     },
     {
       "key": "Old chat style: no tee icons, no background",
@@ -44378,14 +44378,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6191
+      "line": 6194
     },
     {
       "key": "On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6198
+      "line": 6201
     },
     {
       "key": "On",
@@ -46681,14 +46681,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7832
+      "line": 7835
     },
     {
       "key": "Personal best:",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7847
+      "line": 7850
     },
     {
       "key": "Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status",
@@ -47080,7 +47080,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8689
+      "line": 8655
     },
     {
       "key": "Pipette",
@@ -47304,7 +47304,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8714
+      "line": 8680
     },
     {
       "key": "Play background music",
@@ -47409,7 +47409,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8724
+      "line": 8690
     },
     {
       "key": "Playback options",
@@ -48830,7 +48830,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6546
+      "line": 6549
     },
     {
       "key": "Practice",
@@ -49215,14 +49215,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/skins.cpp",
       "context": "",
-      "line": 4579
+      "line": 4570
     },
     {
       "key": "Preset %d",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/skins.cpp",
       "context": "",
-      "line": 4625
+      "line": 4616
     },
     {
       "key": "Preset bar",
@@ -51301,14 +51301,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8677
+      "line": 8643
     },
     {
       "key": "Quit the client",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8678
+      "line": 8644
     },
     {
       "key": "Quitting. Please wait…",
@@ -52274,7 +52274,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8700
+      "line": 8666
     },
     {
       "key": "Receive Rate",
@@ -52358,7 +52358,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8687
+      "line": 8653
     },
     {
       "key": "Recommended settings",
@@ -52393,7 +52393,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8703
+      "line": 8669
     },
     {
       "key": "Record chat replays.",
@@ -53310,7 +53310,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8721
+      "line": 8687
     },
     {
       "key": "Remove a skin from the favorites",
@@ -53877,7 +53877,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8691
+      "line": 8657
     },
     {
       "key": "Render all custom colored feet as white feet skin",
@@ -54346,7 +54346,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 7755
+      "line": 7721
     },
     {
       "key": "Replay ghost sounds and effects",
@@ -54598,7 +54598,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6673
+      "line": 6676
     },
     {
       "key": "Rescue: auto mode teleports out of freeze; manual mode records a rescue point on landing and teleports when frozen",
@@ -54801,7 +54801,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8675
+      "line": 8641
     },
     {
       "key": "Reset filter",
@@ -55060,7 +55060,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8679
+      "line": 8645
     },
     {
       "key": "Restarting server",
@@ -56159,7 +56159,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8727
+      "line": 8693
     },
     {
       "key": "Save all changes before switching selected button?",
@@ -58364,7 +58364,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8711
+      "line": 8677
     },
     {
       "key": "Send the ready message to the team channel.",
@@ -58602,7 +58602,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7813
+      "line": 7816
     },
     {
       "key": "Server browser content column order (comma separated ids: community,name,map,difficulty,gametype,friends,players,qm,ping; empty = default)",
@@ -58945,7 +58945,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8725
+      "line": 8691
     },
     {
       "key": "Set ddrace team for a player",
@@ -59862,7 +59862,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8695
+      "line": 8661
     },
     {
       "key": "Show a per-character wave on text titles locally",
@@ -62256,7 +62256,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8688
+      "line": 8654
     },
     {
       "key": "Show outlines",
@@ -64013,21 +64013,21 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8684
+      "line": 8650
     },
     {
       "key": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8683
+      "line": 8649
     },
     {
       "key": "Silently reconnect using the same local port",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8685
+      "line": 8651
     },
     {
       "key": "Silky capsule",
@@ -66043,7 +66043,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6591
+      "line": 6594
     },
     {
       "key": "SPEEDER: Causes weapons, SHIELD, SNOWFLAKE and SPINNING LASER to move quickly.",
@@ -66638,14 +66638,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8715
+      "line": 8681
     },
     {
       "key": "Start recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8707
+      "line": 8673
     },
     {
       "key": "Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.",
@@ -67163,14 +67163,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8716
+      "line": 8682
     },
     {
       "key": "Stop recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8708
+      "line": 8674
     },
     {
       "key": "Stop recording and save the practice line as a ghost group",
@@ -68367,7 +68367,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8690
+      "line": 8656
     },
     {
       "key": "Take photo",
@@ -69088,14 +69088,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7706
+      "line": 7709
     },
     {
       "key": "Teammate",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7752
+      "line": 7755
     },
     {
       "key": "Teams",
@@ -76389,14 +76389,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8719
+      "line": 8685
     },
     {
       "key": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8718
+      "line": 8684
     },
     {
       "key": "Use warlist colors instead of regular colors",
@@ -79392,7 +79392,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui_popups.cpp",
       "context": "",
-      "line": 875
+      "line": 871
     },
     {
       "key": "Yes",
