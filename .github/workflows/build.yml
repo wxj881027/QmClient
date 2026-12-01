@@ -67,8 +67,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -130,7 +130,6 @@ jobs:
     env:
       BUILD_TYPE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') && 'Release' || inputs.build_type || 'Release' }}
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-      SCCACHE_GHA_ENABLED: "true"
       # cmake-windows.cmd 默认加载 -arch=x64，交叉编译 ARM64 时由这里改写；
       # 非 Windows 腿不使用该变量。
       QM_MSVC_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
@@ -382,11 +381,9 @@ jobs:
 
       - name: Run tests
         id: run-tests
-        # Windows Portable 与 Windows 同源同编译器，只差一个「默认用户目录」开关，
-        # 测试套件与它无关；重复跑一遍要重新编译 1800+ 个测试 TU，纯属浪费。
-        # 预览日构建（nightly.yml）显式传 skip_tests 只出包；tag 发布的
-        # workflow_call 不带这个输入，默认仍然跑测试。
-        if: ${{ !inputs.skip_tests && !matrix.portable }}
+        # Windows Portable 仅差默认用户目录开关；Windows ARM64 为 x64 交叉编译，
+        # 宿主机无法原生执行 ARM64 测试二进制，均跳过测试阶段。
+        if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -399,52 +396,18 @@ jobs:
       # 这个步骤自己是诊断器，绝不能因为被测进程崩溃就中断：GitHub 的 bash 带 -e，
       # 一条子命令非零退出会把后面所有证据全吞掉，所以全程 set +e 并逐条 || true。
       - name: Diagnose macOS test crash
-        # 只在测试步骤真的跑挂了才做现场取证。否则任何前置失败（例如 ccache
-        # 安装抖动）都会触发它，对着还不存在的 build/testrunner 空跑一遍 lldb，
-        # 日志里全是误导性的「找不到可执行文件」。
         if: failure() && runner.os == 'macOS' && steps.run-tests.outcome == 'failure'
-        timeout-minutes: 25
+        timeout-minutes: 5
         shell: bash
         run: |
           set +e
-          mkdir -p tmp
           echo "::group::limits"
           echo "main thread stack: $(ulimit -s) KB"
           sysctl -n hw.memsize 2>/dev/null || true
           echo "::endgroup::"
-          echo "::group::sem_open probe"
-          # 每次 sphore_try_init 都是 sem_open + sem_unlink + sem_close，macOS 的命名
-          # 信号量在长进程里是否会被耗尽，用固定循环直接量一次。
-          printf '#include <errno.h>\n#include <fcntl.h>\n#include <semaphore.h>\n#include <stdio.h>\n#include <sys/stat.h>\n#include <unistd.h>\nint main(void){for(int i=0;i<200000;i++){char n[72];snprintf(n,sizeof n,"/qmp.%%d.%%d",(int)getpid(),i);sem_t*s=sem_open(n,O_CREAT|O_EXCL,S_IRWXU,0);if(s==SEM_FAILED){printf("sem_open failed at %%d errno=%%d\\n",i,errno);return 1;}sem_unlink(n);sem_close(s);}printf("sem_open x200000 ok\\n");return 0;}\n' > tmp/semprobe.c
-          clang -O1 -o tmp/semprobe tmp/semprobe.c && ./tmp/semprobe
-          echo "sem probe exit=$?"
-          echo "::endgroup::"
-          echo "::group::crashing test alone"
-          ./build/testrunner --gtest_filter='DemoEditJobIntegration.RealWorkerCompletesBeforePoolShutdownReleasesStorage' > tmp/demoedit.log 2>&1
-          echo "alone exit=$?"
-          tail -40 tmp/demoedit.log || true
-          echo "::endgroup::"
-          echo "::group::crashing test under lldb"
-          # 只跑出事的用例：8ms 就能崩，lldb 负担最小，栈也最干净。
-          lldb --batch \
-            -o "settings set target.process.stop-on-exec false" \
-            -o run \
-            -o "process status" \
-            -o "thread backtrace all" \
-            -o "frame variable" \
-            -o "register read pc sp fp lr" \
-            -- ./build/testrunner --gtest_filter='DemoEditJobIntegration.RealWorkerCompletesBeforePoolShutdownReleasesStorage' > tmp/lldb.log 2>&1
-          echo "lldb exit=$?"
-          # 崩溃原因行（EXC_BAD_ACCESS 的 code=1 是未映射页，code=2 是保护失败=栈溢出）
-          grep -nE "stop reason|SIGBUS|SIGSEGV|SIGILL|abort|EXC_BAD" tmp/lldb.log | head -40 || true
-          sed -n '1,160p' tmp/lldb.log || true
-          echo "::endgroup::"
-          echo "::group::stack frames"
-          grep -nE "frame #|thread #" tmp/lldb.log | head -120 || true
-          echo "::endgroup::"
-          echo "::group::crash report"
+          echo "::group::latest crash report"
           newest=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
-          echo "report: $newest"
+          echo "report: ${newest:-none}"
           if [ -n "$newest" ]; then
             head -c 20000 "$newest"
           fi
@@ -548,14 +511,6 @@ jobs:
             --tools-manifest build/qmclient-archive-tools.txt \
             ${{ matrix.portable && '--portable' || '' }}
 
-      - name: Upload packaged artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Verify build artifact
         shell: bash
         run: |
@@ -592,6 +547,14 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: qmclient_scripts/verify_macos_dmg.sh "dist/${{ matrix.output_name }}"
+
+      - name: Upload packaged artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build summary
         if: always()
@@ -684,24 +647,16 @@ jobs:
           path: ~/.cargo/bin/cargo-ndk
           key: cargo-ndk-${{ runner.os }}-${{ env.CARGO_NDK_VERSION }}
 
-      - name: Cache Android NDK
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.android/sdk/ndk
-            ~/.android/sdk/platforms
-            ~/.android/sdk/build-tools
-          key: android-sdk-ndk-${{ env.ANDROID_NDK_VERSION }}
+      - name: Setup Android SDK
+        # 先于 NDK 缓存运行，确保 env.ANDROID_HOME 指向实际 SDK 路径
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd  # v4.0.4
 
-      - name: Cache Rust Android targets
+      - name: Cache Android NDK
+        id: cache-ndk
         uses: actions/cache@v5
         with:
-          path: |
-            ~/.rustup/toolchains
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: rust-android-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: rust-android-${{ runner.os }}-
+          path: ${{ env.ANDROID_HOME }}/ndk/${{ env.ANDROID_NDK_VERSION }}
+          key: android-ndk-${{ runner.os }}-${{ env.ANDROID_NDK_VERSION }}
 
       - name: Install host dependencies
         uses: ./.github/actions/linux-deps
@@ -711,22 +666,23 @@ jobs:
           if [ ! -f ~/.cargo/bin/cargo-ndk ]; then
             cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked
           fi
-          rustup target add armv7-linux-androideabi
-          rustup target add i686-linux-android
-          rustup target add aarch64-linux-android
-          rustup target add x86_64-linux-android
-
-      - name: Setup Android SDK
-        # v4.0.4 起跳过已废弃的 `tools` 包，避免 sdkmanager 直接失败
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd  # v4.0.4
+          if [ "${ANDROID_BUILD_ARCH}" = "arm64" ]; then
+            rustup target add aarch64-linux-android
+          else
+            rustup target add \
+              armv7-linux-androideabi \
+              i686-linux-android \
+              aarch64-linux-android \
+              x86_64-linux-android
+          fi
 
       - name: Install Android SDK components
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "ndk;${{ env.ANDROID_NDK_VERSION }}"
+          PKGS=("platform-tools" "platforms;android-34" "build-tools;34.0.0")
+          if [ "${{ steps.cache-ndk.outputs.cache-hit }}" != "true" ]; then
+            PKGS+=("ndk;${{ env.ANDROID_NDK_VERSION }}")
+          fi
+          sdkmanager --install "${PKGS[@]}"
           yes | sdkmanager --licenses
 
       - name: Prepare Android signing keystore
@@ -785,16 +741,6 @@ jobs:
           cp "${ANDROID_BUILD_DIR}/${ANDROID_APP_NAME}.aab" dist/QmClient-android.aab
           ls -lah dist
 
-      - name: Upload Android artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: packaged-android
-          path: |
-            dist/QmClient-android.apk
-            dist/QmClient-android.aab
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Verify build artifacts
         run: |
           for file in dist/QmClient-android.apk dist/QmClient-android.aab; do
@@ -809,6 +755,16 @@ jobs:
             fi
             echo "Verified: $file ($FILE_SIZE bytes)"
           done
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: packaged-android
+          path: |
+            dist/QmClient-android.apk
+            dist/QmClient-android.aab
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build summary
         if: always()
