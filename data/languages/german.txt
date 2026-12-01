@@ -1656,11 +1656,14 @@ Axiom website
 Axis
 == Achse
 
+Back to server list
+== Zurück zur Serverliste
+
 Backdrop blur
 == Hintergrundunschärfe
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== Algorithmus für Hintergrundunschärfe: 0=Gauß, 1=Kawase, 2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== Algorithmus für Hintergrundunschärfe: 0=Gauß, 1=Kawase, 2=Dual Kawase, 3=Rauschen
 
 Backend to use (e.g. OpenGL or Vulkan)
 == Zu verwendendes Backend (z. B. OpenGL oder Vulkan)
@@ -2072,6 +2075,9 @@ Build the status text shown above Tees
 
 Built-in
 == Integriert
+
+Built-in Shengyan LLM via QmClient service, no API key required.
+== Integriertes Shengyan-LLM über den QmClient-Dienst, kein API-Schlüssel erforderlich.
 
 Button browser
 == Button-Browser
@@ -8304,6 +8310,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == Verlässt den Zuschauermodus, wenn ein anderer Spieler deinen aktiven Tee mit dem Hammer befreit. Bloßes Auftauen löst dies nicht aus.
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== Alten Tee belassen und mit neuem Port sowie temporären Timeout-Codes neu verbinden
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Lass den Pfad leer für die automatische Suche; trage ihn nur ein, wenn der Status Steam nicht gefunden meldet.
 
@@ -8487,8 +8496,8 @@ LLM API
 LLM provider
 == LLM-Anbieter
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM-Anbieter (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Benutzerdefiniert)
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM-Anbieter (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Benutzerdefiniert, 4=Shengyan)
 
 LLM translation concurrency (0=auto)
 == LLM-Übersetzungsgleichzeitigkeit (0=Automatisch)
@@ -9384,6 +9393,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == Mehrstufige Unschärfe mit stärkerem Ergebnis und ausgewogener GPU-Last.
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== Mehrstufige Mattglas-Unschärfe mit feiner Bildschirmkörnung für eine matte Glasstruktur.
+
 Multi-select move
 == Mehrfachauswahl verschieben
 
@@ -9978,6 +9990,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Noch keine Rank-1-Replays zwischengespeichert. Suche und lade sie auf der Rank-1-Seite herunter.
 
+No reason given
+== No reason given
+
 No recently used skins
 == Keine zuletzt verwendeten Skins
 
@@ -10037,6 +10052,9 @@ No tee nearby
 
 No unfinished maps available
 == Keine unfertigen Karten verfügbar
+
+Noise
+== Rauschen
 
 Noise reduction mode
 == Rauschunterdrückungsmodus
@@ -12105,8 +12123,14 @@ Receiving
 Recent
 == Kürzlich
 
+Reclaim the last detached main or dummy Tee (default: main)
+== Letzten getrennten Haupt- oder Dummy-Tee zurückholen (Standard: main)
+
 Recommended settings
 == Empfohlene Einstellungen
+
+Reconnect as new player
+== Als neuer Spieler verbinden
 
 Reconnect in %d sec
 == Erneute Verbindung in %d Sek.
@@ -12809,6 +12833,9 @@ Retrying…
 
 Return to respawn point
 == Zum Respawn-Punkt zurückkehren
+
+Return to server
+== Zum Server zurückkehren
 
 Reverse chat gradient colors
 == Verlaufsfarben umkehren (Chat)
@@ -14961,8 +14988,35 @@ Shutdown server when empty
 Side
 == Seite
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== Stumm vom aktuellen Server trennen, während der Tee-Timeout-Schutz erhalten bleibt
+Silent disconnect
+== Stille Trennung
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== Stille Trennung (0.7-Clients können timeout-geschützte Tees nicht zurückholen)
+
+Silent disconnect (disconnected before entering game)
+== Stille Trennung (vor dem Betreten des Spiels getrennt)
+
+Silent disconnect (no timeout code configured)
+== Stille Trennung (kein Timeout-Schutzcode konfiguriert)
+
+Silent disconnect (server does not advertise timeout protection)
+== Stille Trennung (Server meldet keinen Timeout-Schutz)
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== Stille Trennung (Timeout-Code noch nicht gesendet; Tee ist möglicherweise nicht geschützt)
+
+Silent disconnect (timeout protection active)
+== Stille Trennung (Timeout-Schutz aktiv)
+
+Silently disconnect the dummy
+== Dummy stumm trennen
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== Stumm trennen mit all|dummy|reconnect|detach (Standard: all)
+
+Silently reconnect using the same local port
+== Über denselben lokalen Port stumm neu verbinden
 
 Silky capsule
 == Weiche Kapsel
@@ -15479,6 +15533,9 @@ Squishy Tee deformation duration
 
 Squishy Tee deformation intensity
 == Federndes Tee-Verformungsstärke
+
+Stable
+== Stable
 
 Staging memory
 == Staging-Speicher
@@ -17585,6 +17642,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == Einen Rcon-Schlüssel mit vorverschlüsselten Daten aktualisieren
+
+Update channel
+== Update channel
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Update channel: -1 follow the installed build, 0 stable, 1 preview
 
 Update failed
 == Update fehlgeschlagen

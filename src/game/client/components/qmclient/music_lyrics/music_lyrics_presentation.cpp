@@ -68,6 +68,7 @@ void CQmLyricsPresentation::OnReset()
 {
 	m_CommunityLyrics.Reset();
 	m_Frame = {};
+	m_DisplayHold.Reset();
 	m_Humming.Reset();
 	m_Singing.Reset();
 	OnMapLoad();
@@ -172,35 +173,39 @@ void CQmLyricsPresentation::OnUpdate()
 		m_Frame = {};
 		if(g_Config.m_QmLyricsInMediaIsland)
 		{
-			m_Frame.m_Active = Source.m_Active && !QmMusicLyrics::IsLyricCredit(Source.m_Original);
-			m_Frame.m_Progress = QmMusicLyrics::LyricProgress(Source);
-			const auto Rows = QmMusicLyrics::DisplayRows(Source.m_Original, Source.m_Translation, g_Config.m_QmLyricsLanguage);
+			const auto Resolved = m_DisplayHold.Resolve(SourceId, Source, g_Config.m_QmLyricsLanguage);
+			m_Frame.m_Active = Resolved.m_Active;
+			m_Frame.m_Progress = Resolved.m_Progress;
+			const auto &Rows = Resolved.m_Rows;
 			m_Frame.m_RowCount = Rows.m_Count;
 			for(int Index = 0; Index < Rows.m_Count; ++Index)
 				QmNeteaseHook::CopyUtf8Truncated(m_Frame.m_aaRows[Index], sizeof(m_Frame.m_aaRows[Index]), Rows.m_aRows[Index].data(), Rows.m_aRows[Index].size());
 		}
+		else
+			m_DisplayHold.Reset();
 
 		CSystemMediaControls::SState Media;
-		Connection = g_Config.m_ClDummy;
-		const bool Online = Client()->State() == IClient::STATE_ONLINE &&
-				    (Connection == IClient::CONN_MAIN || Client()->DummyConnected());
-		const bool Playing = (g_Config.m_QmHumming || g_Config.m_QmWorldLyrics) && Online &&
-				     GameClient()->m_SystemMediaControls.GetStateSnapshot(Media) && Media.m_Playing;
+		const int ActiveConnection = g_Config.m_ClDummy;
+		const bool MainOnline = Client()->State() == IClient::STATE_ONLINE;
+		const bool ActiveOnline = MainOnline && (ActiveConnection == IClient::CONN_MAIN || Client()->DummyConnected());
+		const bool MediaPlaying = (g_Config.m_QmHumming || g_Config.m_QmWorldLyrics) && MainOnline &&
+					  GameClient()->m_SystemMediaControls.GetStateSnapshot(Media) && Media.m_Playing;
 		const int64_t Now = time_get();
 		const bool HadWorldLyrics = m_WorldLyrics.Current().m_Active || m_WorldLyrics.Previous().m_Active;
 		if(g_Config.m_QmWorldLyrics || HadWorldLyrics)
 		{
 			// 每句生成时取当前场景上方的位置；后续镜头移动只改变投影。
 			const vec2 Anchor = GameClient()->m_Camera.m_Center + vec2(0.0f, -140.0f * GameClient()->m_Camera.m_Zoom);
-			m_WorldLyrics.Update(g_Config.m_QmWorldLyrics && Online, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now / static_cast<double>(time_freq()));
+			m_WorldLyrics.Update(g_Config.m_QmWorldLyrics && ActiveOnline, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now / static_cast<double>(time_freq()));
 			if(!m_WorldLyrics.Current().m_Active && !m_WorldLyrics.Previous().m_Active)
 				m_WorldLyricsRenderer.Reset(*TextRender());
 		}
-		const bool Available = g_Config.m_QmHumming && Online && Source.m_SongId != 0 &&
+		Connection = QmMusicLyrics::ResolveHummingSendConnection(ActiveConnection, Client()->DummyConnected());
+		const bool Available = g_Config.m_QmHumming && MainOnline && Source.m_SongId != 0 &&
 				       Source.m_Active && Source.m_pData != nullptr && Source.m_pData->HasLyrics() &&
-				       Playing;
+				       MediaPlaying;
 		const QmMusicLyrics::SHummingIdentity Identity{SourceId, Source.m_SongId, Source.m_Generation,
-			Source.m_ProducerPid, Connection, Online ? GameClient()->m_aLocalIds[Connection] : -1};
+			Source.m_ProducerPid, Connection, MainOnline ? GameClient()->m_aLocalIds[Connection] : -1};
 		m_Humming.Synchronize(Available, Identity);
 		if(!Available)
 			return;

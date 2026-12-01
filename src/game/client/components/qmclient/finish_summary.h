@@ -21,6 +21,7 @@ class CQmFinishSummary : public CComponent
 		MAP,
 		PLAYER,
 		CHINA,
+		CHINA_SNAPSHOT,
 		IDENTITY,
 		RANK,
 		POINTS,
@@ -54,6 +55,7 @@ class CQmFinishSummary : public CComponent
 	int m_FinishGameTick = -1;
 	int64_t m_FinishTimestamp = 0;
 	double m_NextRequest = 0.0;
+	double m_NextChinaSnapshot = 0.0;
 	uint64_t m_Generation = 0;
 	std::optional<int64_t> m_PreviousBest;
 	std::optional<int64_t> m_AwardedTotal;
@@ -61,6 +63,9 @@ class CQmFinishSummary : public CComponent
 	bool m_QueriesEnabled = false;
 	std::vector<QmFinishSummary::SOnlineTime> m_vFinishOnlineTimes;
 	bool m_FinishOnlineTimesKnown = false;
+	// 手动查分的两条服务器消息要在同一地图、同一玩家的短窗口内配对。
+	std::optional<int64_t> m_ChatRankBestMs;
+	double m_ChatRankExpires = 0.0;
 
 	bool UpdateContext();
 	void CancelRequests();
@@ -72,7 +77,7 @@ class CQmFinishSummary : public CComponent
 	void UpdatePreview();
 	void CollectOnlineTimes(std::vector<QmFinishSummary::SOnlineTime> &vTimes) const;
 	void StartRun(int StartTick);
-	void Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool Structured);
+	void Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool ServerRecord, bool Structured);
 	static double Now();
 
 public:

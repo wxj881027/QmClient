@@ -12487,6 +12487,22 @@ turkish = "Daha güçlü sonuç ve dengeli GPU maliyeti sunan çok çözünürl�
 polish = "Wielorozdzielcze rozmycie o mocniejszym efekcie i zrównoważonym obciążeniu GPU."
 
 [[message]]
+key = "Multi-resolution frosted blur with fine screen-space grain for a matte glass texture."
+[message.translations]
+simplified_chinese = "多分辨率磨砂模糊，叠加细腻屏幕空间噪点呈现磨砂玻璃质感。"
+traditional_chinese = "多解析度磨砂模糊，疊加細膩螢幕空間雜訊呈現霧面玻璃質感。"
+japanese = "微細なスクリーンスペースノイズを重ね、すりガラスのような質感に仕上げる多重解像度ぼかしです。"
+korean = "미세한 화면 공간 입자를 더해 반투명 유리 질감을 구현하는 다중 해상도 블러입니다."
+russian = "Многоуровневое матовое размытие с мелким экранным зерном для эффекта матового стекла."
+german = "Mehrstufige Mattglas-Unschärfe mit feiner Bildschirmkörnung für eine matte Glasstruktur."
+spanish = "Desenfoque esmerilado multirresolución con grano fino en pantalla para una textura de vidrio mate."
+french = "Flou dépoli multi-résolution avec grain fin à l'écran pour une texture de verre mat."
+brazilian_portuguese = "Desfoque fosco em múltiplas resoluções com granulação fina em tela para textura de vidro fosco."
+portuguese = "Desfocagem fosca em múltiplas resoluções com grão fino no ecrã para textura de vidro fosco."
+turkish = "Mat cam dokusu için ince ekran alanı greni ekleyen çok çözünürlüklü buzlu bulanıklık."
+polish = "Wielorozdzielcze matowe rozmycie z drobnym ziarnem ekranowym nadającym fakturę matowego szkła."
+
+[[message]]
 key = "Multi-select move"
 [message.translations]
 simplified_chinese = "多选移动"
@@ -13301,6 +13317,22 @@ brazilian_portuguese = "Nenhum mapa não finalizado disponível"
 portuguese = "Nenhuns mapas não terminados disponíveis"
 turkish = "Mevcut bitmemiş harita yok"
 polish = "Brak dostępnych niedokończonych map"
+
+[[message]]
+key = "Noise"
+[message.translations]
+simplified_chinese = "噪点"
+traditional_chinese = "雜訊"
+japanese = "ノイズ"
+korean = "노이즈"
+russian = "Шум"
+german = "Rauschen"
+spanish = "Ruido"
+french = "Bruit"
+brazilian_portuguese = "Ruído"
+portuguese = "Ruído"
+turkish = "Gürültü"
+polish = "Szum"
 
 [[message]]
 key = "Normal Color"

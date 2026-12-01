@@ -13,6 +13,7 @@
 #include <game/client/QmUi/UiProgressRing.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/vote_map_library.h>
 #include <game/client/components/qmclient/voting_hud.h>
@@ -523,6 +524,12 @@ void CVoting::Render()
 	// 不再画左下角那个带按键提示的小 HUD，避免同一份票况出现两处。
 	if(QmUiMobilePlatform() && Client()->State() == IClient::STATE_ONLINE && !HudEditorPreview)
 		return;
+	if(QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, HudEditorPreview))
+	{
+		if(IsVoting() && SecondsLeft() < 0)
+			OnReset();
+		return;
+	}
 	const EVoteHudMode Mode = QmVoteHudMode(IsVoting(), TakenChoice(), ScoreboardActive,
 		g_Config.m_ClShowVotesAfterVoting != 0, HudEditorPreview, g_Config.m_QmMiniVoteHud > 0);
 	if(Mode == EVoteHudMode::NONE)

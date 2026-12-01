@@ -69,10 +69,10 @@ try
 			Background.m_BackgroundColor = Style.m_BackgroundColor.WithMultipliedAlpha(DrawAlpha);
 			qm_island::Render(&Graphics, Background, pTextScreen ? IGraphics::CRenderTargetHandle() : Style.m_Backdrop);
 		}
-		const float CoverAlpha = Content.m_Presentation.NumberColorProgress(ENumber::TIME) * DrawAlpha;
-		RenderCover(Graphics, Rect, Style.m_CoverTexture, Style.m_Radius, CoverAlpha);
+		const float CoverAlpha = Style.m_MorphState.m_HeightReached ? Content.m_Presentation.CoverAlpha() * ContentAlpha * DrawAlpha : 0.0f;
+		RenderCover(Graphics, Rect, Style.m_CoverTexture, pTextScreen ? 0.0f : Style.m_Radius, CoverAlpha);
 		const bool Complete = qm_finish_summary::Render(Graphics, TextRender, RenderTools, Rect, Snapshot, pTeeRenderInfo, Content,
-			ContentAlpha * DrawAlpha, pTextScreen);
+			ContentAlpha * DrawAlpha, pTextScreen, &Style.m_MorphState);
 		if(!pTextScreen && Style.m_TopShade > 0.0f)
 		{
 			// 顶部渐暗层与卡片共用同一套圆角曲线/连续曲率/胶囊端头；旧的 DrawRect4

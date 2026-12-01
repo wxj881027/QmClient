@@ -280,6 +280,10 @@ struct SHudMediaIslandTrackInput
 	IGraphics::CTextureHandle m_Cover;
 	bool m_HasCover = false;
 	int64_t m_DurationMs = 0;
+	std::array<ColorRGBA, 3> m_aCoverGradient{};
+	bool m_HasCoverGradient = false;
+	std::array<ColorRGBA, 7> m_aBarColors{};
+	bool m_HasBarColors = false;
 };
 
 struct SHudMediaIslandTrackSnapshot
@@ -290,6 +294,10 @@ struct SHudMediaIslandTrackSnapshot
 	IGraphics::CTextureHandle m_Cover;
 	bool m_HasCover = false;
 	int64_t m_DurationMs = 0;
+	std::array<ColorRGBA, 3> m_aCoverGradient{};
+	bool m_HasCoverGradient = false;
+	std::array<ColorRGBA, 7> m_aBarColors{};
+	bool m_HasBarColors = false;
 
 	void Reset()
 	{
@@ -297,6 +305,10 @@ struct SHudMediaIslandTrackSnapshot
 		m_aArtist[0] = '\0';
 		m_aAlbum[0] = '\0';
 		m_Cover = IGraphics::CTextureHandle();
+		m_aBarColors = {};
+		m_HasBarColors = false;
+		m_aCoverGradient = {};
+		m_HasCoverGradient = false;
 		m_HasCover = false;
 		m_DurationMs = 0;
 	}
@@ -306,6 +318,10 @@ struct SHudMediaIslandTrackSnapshot
 		str_copy(m_aTitle, Input.m_pTitle != nullptr ? Input.m_pTitle : "", sizeof(m_aTitle));
 		str_copy(m_aArtist, Input.m_pArtist != nullptr ? Input.m_pArtist : "", sizeof(m_aArtist));
 		str_copy(m_aAlbum, Input.m_pAlbum != nullptr ? Input.m_pAlbum : "", sizeof(m_aAlbum));
+		m_aBarColors = Input.m_aBarColors;
+		m_HasBarColors = Input.m_HasBarColors;
+		m_aCoverGradient = Input.m_aCoverGradient;
+		m_HasCoverGradient = Input.m_HasCoverGradient;
 		m_Cover = Input.m_Cover;
 		m_HasCover = Input.m_HasCover && Input.m_Cover.IsValid();
 		m_DurationMs = Input.m_DurationMs;
@@ -616,6 +632,50 @@ struct SHudMediaIslandWaveformClock
 	}
 };
 
+inline ColorRGBA QmHudMediaIslandWaveBarColor(const std::array<ColorRGBA, 3> &aStops, bool HasGradient, int BarIndex, int BarCount, float NormalizedHeight, float Alpha)
+{
+	constexpr std::array<ColorRGBA, 3> aFallback = {{{0.84f, 0.92f, 1.0f}, {0.92f, 0.96f, 1.0f}, {0.88f, 0.95f, 1.0f}}};
+	const auto &aColors = HasGradient ? aStops : aFallback;
+	const float Position = BarCount > 1 ? 2.0f * std::clamp(BarIndex, 0, BarCount - 1) / (BarCount - 1) : 1.0f;
+	const int Left = Position < 1.0f ? 0 : 1;
+	ColorRGBA From = aColors[Left];
+	ColorRGBA To = aColors[Left + 1];
+	ColorRGBA Color;
+	for(int Channel = 0; Channel < 3; ++Channel)
+		Color[Channel] = std::clamp(mix(From[Channel], To[Channel], Position - Left) + 0.06f * NormalizedHeight, 0.0f, 1.0f);
+	return Color.WithAlpha(Alpha);
+}
+
+inline ColorRGBA QmHudMediaIslandWaveBarColor(const std::array<ColorRGBA, 3> &aStops, bool HasGradient,
+	const std::array<ColorRGBA, 7> &aBarColors, bool HasBarColors, int BarIndex, int BarCount, float NormalizedHeight, float Alpha)
+{
+	if(!HasBarColors)
+		return QmHudMediaIslandWaveBarColor(aStops, HasGradient, BarIndex, BarCount, NormalizedHeight, Alpha);
+	const auto &Color = aBarColors[std::clamp(BarIndex, 0, 6)];
+	const float Luma = 0.2126f * Color.r + 0.7152f * Color.g + 0.0722f * Color.b;
+	const float Pulse = 0.035f * std::clamp(NormalizedHeight, 0.0f, 1.0f);
+	const float Gain = std::min(1.0f + Pulse / std::max(Luma, 0.035f),
+		1.0f / std::max({Color.r, Color.g, Color.b, 0.001f}));
+	const float Lift = std::clamp(Pulse - Luma * (Gain - 1.0f), 0.0f, Pulse);
+	return {mix(Color.r * Gain, 1.0f, Lift), mix(Color.g * Gain, 1.0f, Lift), mix(Color.b * Gain, 1.0f, Lift), Alpha};
+}
+
+inline float QmHudMediaIslandTargetHalfPanelExtra(float TargetPanelMinWidth, float PlannedUnifiedWidth)
+{
+	return 0.5f * std::max(0.0f, TargetPanelMinWidth - PlannedUnifiedWidth);
+}
+
+inline float QmHudMediaIslandAnimatedStatusGap(float BaseGap, float StatusAlpha, bool HasAnchor)
+{
+	return HasAnchor ? BaseGap * std::clamp(StatusAlpha, 0.0f, 1.0f) : 0.0f;
+}
+
+inline float QmHudMediaIslandLiquidSmoothStep(float Value)
+{
+	Value = std::clamp(Value, 0.0f, 1.0f);
+	return Value * Value * (3.0f - 2.0f * Value);
+}
+
 inline float QmHudMediaIslandWaveBarHeight(int BarIndex, float TimeSeconds, float Activity)
 {
 	constexpr float RestHeight = 0.20f;
@@ -623,28 +683,17 @@ inline float QmHudMediaIslandWaveBarHeight(int BarIndex, float TimeSeconds, floa
 	if(Activity <= 0.0f)
 		return RestHeight;
 
-	struct SWaveBarMotion
-	{
-		float m_PrimaryFrequency;
-		float m_SecondaryFrequency;
-		float m_PrimaryPhase;
-		float m_SecondaryPhase;
-		float m_PrimaryWeight;
-	};
-	constexpr std::array<SWaveBarMotion, 7> aMotions = {{
-		{2.9f, 8.1f, 0.2f, 1.7f, 0.72f},
-		{4.7f, 10.6f, 2.4f, 5.2f, 0.43f},
-		{6.8f, 13.4f, 4.7f, 0.6f, 0.65f},
-		{3.8f, 9.3f, 1.1f, 3.8f, 0.38f},
-		{5.7f, 12.0f, 5.6f, 2.9f, 0.57f},
-		{7.45f, 8.77f, 4.92f, 1.86f, 0.58f},
-		{2.6f, 14.77f, 0.1f, 2.2f, 0.41f},
-	}};
-	const size_t MotionIndex = static_cast<size_t>(std::max(0, BarIndex)) % aMotions.size();
-	const SWaveBarMotion &Motion = aMotions[MotionIndex];
-	const float Primary = 0.5f + 0.5f * std::sin(TimeSeconds * Motion.m_PrimaryFrequency + Motion.m_PrimaryPhase);
-	const float Secondary = 0.5f + 0.5f * std::sin(TimeSeconds * Motion.m_SecondaryFrequency + Motion.m_SecondaryPhase);
-	const float DynamicHeight = std::clamp(RestHeight + (1.0f - RestHeight) * (Primary * Motion.m_PrimaryWeight + Secondary * (1.0f - Motion.m_PrimaryWeight)), RestHeight, 1.0f);
+	const size_t Index = static_cast<size_t>(std::max(0, BarIndex)) % 7;
+	constexpr std::array<float, 7> aPrimary = {2.718f, 4.571f, 6.433f, 3.639f, 5.509f, 7.447f, 8.527f};
+	constexpr std::array<float, 7> aSecondary = {9.373f, 12.413f, 15.291f, 10.519f, 13.571f, 16.417f, 11.487f};
+	const float Phase = static_cast<float>(Index) * 3.1f;
+	const float Warp = 0.47f * std::sin(TimeSeconds * (0.43f + Index * 0.083f) + Phase);
+	const float Primary = std::sin(TimeSeconds * aPrimary[Index] + Phase + Warp);
+	const float Secondary = std::sin(TimeSeconds * aSecondary[Index] - Phase - Warp);
+	const float Accent = std::sin(TimeSeconds * (17.113f + Index * 0.947f) + Phase);
+	const float Pulse = 0.5f + 0.30f * Primary + 0.14f * Secondary + 0.06f * Accent;
+	const float Envelope = 0.83f + 0.17f * std::sin(TimeSeconds * (0.317f + Index * 0.097f) - Phase);
+	const float DynamicHeight = RestHeight + (1.0f - RestHeight) * QmHudMediaIslandLiquidSmoothStep(Pulse) * Envelope;
 	return RestHeight + (DynamicHeight - RestHeight) * Activity;
 }
 
@@ -688,12 +737,6 @@ struct SHudMediaIslandEntrancePose
 	float m_DisabledCornerRadius = 0.0f;
 	float m_ContentAlpha = 0.0f;
 };
-
-inline float QmHudMediaIslandLiquidSmoothStep(float Value)
-{
-	Value = std::clamp(Value, 0.0f, 1.0f);
-	return Value * Value * (3.0f - 2.0f * Value);
-}
 
 inline float QmHudMediaIslandLiquidSegment(float Progress, float Start, float End)
 {
@@ -1013,6 +1056,40 @@ inline void QmHudAdvanceMediaIslandLiquidProgress(SHudMediaIslandBlobSpring &Spr
 	const float PeriodSeconds = QmHudMediaIslandBlobSpringWindowSeconds();
 	const float DeltaSeconds = static_cast<float>(RawDelta);
 	QmHudMediaIslandBlobSpringAdvance(Spring, DeltaSeconds, PeriodSeconds, TargetVisible);
+}
+
+constexpr float SpectatorSatellitePaddingX = QmHudMediaIslandScaled(3.6f);
+
+struct SHudMediaIslandSpectatorContentLayout
+{
+	float m_CapsuleWidth;
+	float m_IconVisualX;
+	float m_CountVisualX;
+};
+
+inline SHudMediaIslandSpectatorContentLayout QmHudMediaIslandSpectatorContentLayout(float CapsuleX, float CapsuleWidth, float BaseHeight, float PaddingX, float IconVisualWidth, float Gap, float CountVisualWidth, float CountAlpha)
+{
+	const float GroupWidth = IconVisualWidth + Gap + CountVisualWidth;
+	const float CenterX = CapsuleX + CapsuleWidth * 0.5f;
+	const float GroupX = CenterX - GroupWidth * 0.5f;
+	return {std::max(BaseHeight, GroupWidth + PaddingX * 2.0f),
+		mix(CenterX - IconVisualWidth * 0.5f, GroupX, std::clamp(CountAlpha, 0.0f, 1.0f)),
+		GroupX + IconVisualWidth + Gap};
+}
+
+struct SHudMediaIslandRightMetaLayout
+{
+	float m_WaveformSlotX;
+	float m_TeamX;
+	float m_TitleRight;
+};
+
+inline SHudMediaIslandRightMetaLayout QmHudMediaIslandRightMetaLayout(float IslandX, float IslandWidth, float PaddingX, float Gap, bool ShowWaveform, float WaveformSlotWidth, bool ShowTeam, float TeamWidth)
+{
+	const float Right = IslandX + IslandWidth - PaddingX;
+	const float TeamX = Right - (ShowTeam ? TeamWidth : 0.0f);
+	const float WaveX = TeamX - (ShowWaveform && ShowTeam ? Gap : 0.0f) - (ShowWaveform ? WaveformSlotWidth : 0.0f);
+	return {WaveX, TeamX, WaveX - Gap};
 }
 
 struct SHudMediaIslandSpectatorIconPose
@@ -1526,6 +1603,129 @@ inline EHudMediaIslandTrackUpdate QmHudMediaIslandUpdateTrackSnapshots(
 	TrackTransitionNeedsNodeReset = true;
 	TrackTransitionStartTick = Now;
 	return EHudMediaIslandTrackUpdate::TRACK_CHANGED;
+}
+
+// 无媒体播放时的左翼三等分智能补位规划：
+// 在计时器居中锚定的前提下，当媒体播放关闭时按优先级把最轻量的信息分流至左翼，
+// 避免左翼空置导致灵动岛向右偏沉。
+struct SHudMediaIslandLeftWingPlan
+{
+	bool m_TeamOnLeft = false;
+	bool m_FrozenOnLeft = false;
+	bool m_RecordingOnLeft = false;
+	bool m_MapProgressOnLeft = false;
+	bool m_SignalSplitLeft = false;
+
+	bool HasNonMediaLeftContent() const
+	{
+		return m_TeamOnLeft || m_FrozenOnLeft || m_RecordingOnLeft || m_MapProgressOnLeft || m_SignalSplitLeft;
+	}
+};
+
+inline SHudMediaIslandLeftWingPlan QmHudMediaIslandPlanLeftWing(
+	bool HasMediaState,
+	bool ShowTeam,
+	bool ShowFrozenSummary,
+	bool ShowRecordingStatus,
+	bool ShowMapProgress,
+	bool ShowInfoStack,
+	bool HasTimer)
+{
+	SHudMediaIslandLeftWingPlan Plan;
+	Plan.m_TeamOnLeft = ShowTeam;
+	if(HasMediaState)
+		return Plan;
+
+	Plan.m_FrozenOnLeft = ShowFrozenSummary;
+	Plan.m_RecordingOnLeft = !Plan.m_TeamOnLeft && !Plan.m_FrozenOnLeft && ShowRecordingStatus;
+	Plan.m_MapProgressOnLeft = !Plan.m_TeamOnLeft && !Plan.m_FrozenOnLeft && !Plan.m_RecordingOnLeft && ShowMapProgress;
+	Plan.m_SignalSplitLeft = !Plan.m_TeamOnLeft && !Plan.m_FrozenOnLeft && !Plan.m_RecordingOnLeft &&
+				 !Plan.m_MapProgressOnLeft && ShowInfoStack && HasTimer;
+	return Plan;
+}
+
+// 无媒体展开且左右翼宽度差在视觉容差内时，将较窄一翼轻度补齐至同宽，让居中计时器保持左右对称。
+inline void QmHudMediaIslandEqualizeWingWidths(
+	bool HasMediaState,
+	bool TrackDetailsExpanded,
+	bool HasTimer,
+	bool HasLeftContent,
+	float &LeftWidth,
+	float &RightWidth)
+{
+	if(HasMediaState || TrackDetailsExpanded || !HasTimer || !HasLeftContent || RightWidth <= 0.0f)
+		return;
+	constexpr float SymmetryThreshold = QmHudMediaIslandScaled(28.0f);
+	if(std::abs(LeftWidth - RightWidth) <= SymmetryThreshold)
+	{
+		const float EqualWidth = std::max(LeftWidth, RightWidth);
+		LeftWidth = EqualWidth;
+		RightWidth = EqualWidth;
+	}
+}
+
+// 胶囊纵向舒展（例如展开投票面板）时，将圆角从默认半高平滑放大至卡片圆角，避免高胶囊显生硬。
+inline float QmHudMediaIslandExpandedRadius(float BaseRadius, float ExpandedRadius, float BaseHeight, float CurrentHeight)
+{
+	const float ExpandSpan = QmHudMediaIslandScaled(22.0f);
+	const float Blend = QmHudMediaIslandLiquidSmoothStep((CurrentHeight - BaseHeight) / ExpandSpan);
+	return BaseRadius + (ExpandedRadius - BaseRadius) * Blend;
+}
+
+// 投票理由判定：空串、纯空白与默认占位（如队伍练习模式投票）均视为无理由，隐藏理由胶囊把空间让给标题。
+inline bool QmHudIslandVoteHasReason(const char *pReason, const char *pLocalizedDefault = nullptr)
+{
+	if(pReason == nullptr)
+		return false;
+	const char *pCursor = pReason;
+	while(*pCursor == ' ' || *pCursor == '\t' || *pCursor == '\r' || *pCursor == '\n')
+		++pCursor;
+	if(*pCursor == '\0')
+		return false;
+	if(str_comp_nocase(pCursor, "No reason given") == 0)
+		return false;
+	if(pLocalizedDefault != nullptr && pLocalizedDefault[0] != '\0' && str_comp(pCursor, pLocalizedDefault) == 0)
+		return false;
+	return true;
+}
+
+// 非计分板投票是否由灵动岛接管（桌面端在线且未启用原版样式、非 HUD 编辑器预览）。
+inline bool QmHudIslandTakesOverVoteHud(bool UseOriginalStyle, bool MobilePlatform, bool Online, bool HudEditorPreview)
+{
+	return !UseOriginalStyle && !MobilePlatform && Online && !HudEditorPreview;
+}
+
+struct SHudIslandVoteRows
+{
+	bool m_Standalone = false;
+	float m_VoteTopY = 0.0f;
+	float m_VoteBlockHeight = 0.0f;
+	float m_TargetIslandHeight = 0.0f;
+	float m_TargetBottomHeight = 0.0f;
+};
+
+inline SHudIslandVoteRows QmHudIslandVoteRows(
+	bool ShowVotePanel,
+	bool ShowTopRow,
+	bool ShowMapProgressRow,
+	bool ShowLyricsRow,
+	bool SwapSliceActive,
+	float BaseIslandHeight,
+	float NonVoteBottomHeight,
+	float VoteExpandedHeight,
+	float VoteCompactHeight,
+	float CompactProgress)
+{
+	SHudIslandVoteRows Result;
+	const float ClampedCompact = std::clamp(CompactProgress, 0.0f, 1.0f);
+	Result.m_VoteBlockHeight = ShowVotePanel ? (VoteExpandedHeight + (VoteCompactHeight - VoteExpandedHeight) * ClampedCompact) : 0.0f;
+	Result.m_Standalone = ShowVotePanel && !ShowTopRow && !ShowMapProgressRow && !ShowLyricsRow && !SwapSliceActive;
+	Result.m_VoteTopY = Result.m_Standalone ? QmHudMediaIslandScaled(1.2f) : (BaseIslandHeight + NonVoteBottomHeight);
+	Result.m_TargetBottomHeight = NonVoteBottomHeight + (ShowVotePanel ? (Result.m_VoteBlockHeight + QmHudMediaIslandScaled(2.0f)) : 0.0f);
+	Result.m_TargetIslandHeight = Result.m_Standalone ?
+					      std::max(BaseIslandHeight, Result.m_VoteBlockHeight + QmHudMediaIslandScaled(3.0f)) :
+					      (BaseIslandHeight + Result.m_TargetBottomHeight);
+	return Result;
 }
 
 #endif

@@ -5378,7 +5378,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	ColorRGBA BgColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f);
 	if(m_Popup == POPUP_DISCONNECTED)
 	{
-		pTitle = Localize("Disconnected");
+		pTitle = Client()->LastDisconnectWasSilent() && Client()->ReconnectTime() == 0 ? Localize("Silent disconnect") : Localize("Disconnected");
 		pExtraText = Client()->ErrorString();
 		pButtonText = Localize("Ok");
 		if(Client()->ReconnectTime() > 0)
@@ -5507,11 +5507,23 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 			Ui()->DoLabel(&Title, pTitle, TitleFontSize, CompactPopup ? TEXTALIGN_ML : TEXTALIGN_MC);
 	}
 
+	const bool SilentReconnectPopup = m_Popup == POPUP_DISCONNECTED && Client()->CanReconnectLastServer() && Client()->ReconnectTime() == 0;
+	constexpr float ButtonRowHeight = 24.0f;
+	constexpr float ButtonGap = 8.0f;
+	const bool TwoButtonRows = Box.w < 340.0f;
+	if(SilentReconnectPopup)
+	{
+		Box.HSplitBottom(20.0f, &Box, nullptr);
+		Box.HSplitBottom(TwoButtonRows ? 2.0f * ButtonRowHeight + ButtonGap : ButtonRowHeight, &Box, &Part);
+		Box.HSplitBottom(ButtonGap, &Box, nullptr);
+	}
+
 	// Extra text (optional)
 	if(m_Popup != POPUP_JOIN_TUTORIAL && !CompactPopup)
 	{
-		CUIRect ExtraText;
-		Box.HSplitTop(24.0f, &ExtraText, &Box);
+		CUIRect ExtraText = Box;
+		if(!SilentReconnectPopup)
+			Box.HSplitTop(24.0f, &ExtraText, &Box);
 		ExtraText.VMargin(20.0f, &ExtraText);
 		if(pExtraText[0] != '\0')
 		{
@@ -6300,6 +6312,48 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		SaveSkinInputOptions.m_Clearable = true;
 		SaveSkinInputOptions.m_FontSize = 12.0f;
 		ui_widget::InputField(SaveSkinTextInputCtx, &m_SkinNameInput, TextBox, SaveSkinInputOptions);
+	}
+	else if(SilentReconnectPopup)
+	{
+		CUIRect Reconnect, ServerList, Detached;
+		Part.VMargin(16.0f, &Part);
+		if(TwoButtonRows)
+		{
+			CUIRect Top;
+			Part.HSplitTop(ButtonRowHeight, &Top, &ServerList);
+			ServerList.HSplitTop(ButtonGap, nullptr, &ServerList);
+			Top.VSplitMid(&Reconnect, &Detached, ButtonGap);
+			ServerList.VMargin((ServerList.w - Reconnect.w) * 0.5f, &ServerList);
+		}
+		else
+		{
+			const float ButtonWidth = (Part.w - 2.0f * ButtonGap) / 3.0f;
+			Part.VSplitLeft(ButtonWidth, &Reconnect, &Part);
+			Part.VSplitRight(ButtonWidth, &Part, &Detached);
+			Part.VMargin(ButtonGap, &ServerList);
+		}
+
+		static CButtonContainer s_ButtonReconnect, s_ButtonServerList, s_ButtonDetached;
+		const bool ReconnectClicked = DoButton_Menu(&s_ButtonReconnect, Localize("Return to server"), 0, &Reconnect);
+		const bool ServerListClicked = DoButton_Menu(&s_ButtonServerList, Localize("Back to server list"), 0, &ServerList);
+		const bool DetachedClicked = DoButton_Menu(&s_ButtonDetached, Localize("Reconnect as new player"), 0, &Detached);
+		if(Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || ServerListClicked)
+		{
+			m_Popup = POPUP_NONE;
+			m_ShowStart = false;
+			if(!((m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) || m_MenuPage == PAGE_FAVORITE_MAPS))
+				SetMenuPage(PAGE_INTERNET);
+		}
+		else if(ReconnectClicked)
+		{
+			m_Popup = POPUP_NONE;
+			Client()->ReconnectLastServer();
+		}
+		else if(DetachedClicked)
+		{
+			m_Popup = POPUP_NONE;
+			Client()->ReconnectLastServerDetached();
+		}
 	}
 	else
 	{

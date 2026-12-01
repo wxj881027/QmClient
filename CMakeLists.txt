@@ -204,7 +204,7 @@ endif()
 # 仅在客户端本体为 x64 时构建；ARM64 客户端跳过这些组件。
 if(TARGET_OS STREQUAL "windows" AND TARGET_BITS STREQUAL "64" AND CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
   add_subdirectory(vendor/minhook EXCLUDE_FROM_ALL)
-  add_library(qm-nmt-hook64 SHARED
+  add_library(qm-nmt-hook64 MODULE
     src/qm/hooks/netease/qm_netease_hook_dll.cpp
     src/game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.cpp
     src/game/client/components/qmclient/netease_hook/qm_netease_hook_v5_writer.cpp
@@ -3390,6 +3390,12 @@ if(CLIENT)
     QmUi/QmFinishSummarySurface.h
     QmUi/QmIslandSurface.cpp
     QmUi/QmIslandSurface.h
+    QmUi/QmIslandIdleEasterEgg.cpp
+    QmUi/QmIslandIdleEasterEgg.h
+    QmUi/QmIslandSwapSlice.cpp
+    QmUi/QmIslandSwapSlice.h
+    QmUi/QmIslandVotePanel.cpp
+    QmUi/QmIslandVotePanel.h
     QmUi/QmIslandNotice.h
     QmUi/QmLayout.cpp
     QmUi/QmLayout.h
@@ -5620,6 +5626,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/base/net_protocol_contract_test.cpp
     src/test/unit/base/netaddr_test.cpp
     src/test/unit/engine/network_test.cpp
+    src/test/unit/engine/qm_timeout_disconnect_test.cpp
     src/test/unit/base/os_test.cpp
     src/test/unit/base/os_locale_test.cpp
     src/test/unit/engine/packer_test.cpp
@@ -5959,6 +5966,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_checkpoint_guide_test.cpp
     src/test/unit/qmclient/client/qm_checkpoint_guide_geometry_test.cpp
     src/test/unit/qmclient/client/qm_hud_map_progress_test.cpp
+    src/test/unit/qmclient/client/qm_island_idle_easter_egg_test.cpp
     src/test/unit/qmclient/client/qm_config_save_value_override_test.cpp
     src/test/integration/qmclient/client/qm_removed_ui_config_test.cpp
     src/test/integration/qmclient/client/qm_legacy_config_load_test.cpp

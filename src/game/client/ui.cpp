@@ -602,6 +602,8 @@ void CUi::DestroyGaussianBlurTargets()
 	Graphics()->DestroyRenderTarget(&m_GaussianBlurTarget);
 	m_GaussianBlurWidth = 0;
 	m_GaussianBlurHeight = 0;
+	m_GaussianBlurTargetWidth = 0;
+	m_GaussianBlurTargetHeight = 0;
 	m_GaussianBlurMode = -1;
 }
 
@@ -720,17 +722,21 @@ bool CUi::PrepareGaussianBlur()
 
 	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
 	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
-	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, 2);
-	const bool DualKawase = BlurMode == static_cast<int>(IGraphics::EBlurMode::DUAL);
+	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
+	const IGraphics::EBlurMode BlurModeEnum = static_cast<IGraphics::EBlurMode>(BlurMode);
+	const bool DualKawase = IGraphics::UsesDualKawasePyramid(BlurModeEnum);
+	const ivec2 DestinationSize = UiBlurDestinationSize(Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), BlurModeEnum);
 	const int TemporaryCount = DualKawase ? IGraphics::DUAL_KAWASE_PYRAMID_LEVELS : 1;
-	if(BlurWidth <= 0 || BlurHeight <= 0)
+	if(BlurWidth <= 0 || BlurHeight <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0)
 	{
 		m_GaussianBlurPrepared = false;
 		return false;
 	}
 
 	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight || BlurMode != m_GaussianBlurMode || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
+	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight ||
+		DestinationSize.x != m_GaussianBlurTargetWidth || DestinationSize.y != m_GaussianBlurTargetHeight ||
+		BlurMode != m_GaussianBlurMode || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
 	{
 		DestroyGaussianBlurTargets();
 		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
@@ -740,7 +746,7 @@ bool CUi::PrepareGaussianBlur()
 			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
 			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
 		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
+		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(DestinationSize.x, DestinationSize.y);
 		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
 		if(!m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
 		{
@@ -749,6 +755,8 @@ bool CUi::PrepareGaussianBlur()
 		}
 		m_GaussianBlurWidth = BlurWidth;
 		m_GaussianBlurHeight = BlurHeight;
+		m_GaussianBlurTargetWidth = DestinationSize.x;
+		m_GaussianBlurTargetHeight = DestinationSize.y;
 		m_GaussianBlurMode = BlurMode;
 	}
 
@@ -790,7 +798,7 @@ bool CUi::PrepareGaussianBlur()
 	IGraphics::SGaussianBlurParams BlurParams;
 	BlurParams.m_Radius = 4;
 	BlurParams.m_Sigma = 2.0f;
-	BlurParams.m_Mode = static_cast<IGraphics::EBlurMode>(BlurMode);
+	BlurParams.m_Mode = BlurModeEnum;
 	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
 	{
 		m_GaussianBlurFailedFrame = PerfFrame;

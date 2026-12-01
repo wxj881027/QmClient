@@ -53,6 +53,7 @@ class CQmFinishSummary::CParseJob : public IJob
 			m_Success = m_Community == ECommunity::DDNET ? ParseDdnetMap(pJson, Length, m_Map, m_Result) : ParseAxiomMap(pJson, Length, m_Map, m_Result, pMode);
 			break;
 		case EQuery::PLAYER: m_Success = ParseDdnetPlayer(pJson, Length, m_Player, m_Map, m_Result); break;
+		case EQuery::CHINA_SNAPSHOT: m_Success = ParseDdqueryChinaRank(pJson, Length, m_Player, m_Map, m_Result); break;
 		case EQuery::CHINA: m_Success = ParseDdnetChinaRank(pJson, Length, m_Player, m_Map, m_Result); break;
 		case EQuery::IDENTITY: m_Success = ParseAxiomSearch(pJson, Length, m_Player, m_Result); break;
 		case EQuery::RANK: m_Success = ParseAxiomTop(pJson, Length, m_Map, m_UserId, m_Result, pMode); break;
@@ -123,6 +124,9 @@ void CQmFinishSummary::OnReset()
 	m_PreviousHistoryKnown = false;
 	m_vFinishOnlineTimes.clear();
 	m_FinishOnlineTimesKnown = false;
+	m_ChatRankBestMs.reset();
+	m_ChatRankExpires = 0.0;
+	m_NextChinaSnapshot = 0.0;
 }
 
 void CQmFinishSummary::OnStateChange(int NewState, int OldState)
@@ -198,11 +202,14 @@ void CQmFinishSummary::PrepareRequests(bool AfterFinish)
 		const EQuery Query = static_cast<EQuery>(i);
 		bool Needed = Query == EQuery::MAP;
 		if(m_Community == ECommunity::DDNET)
-			Needed = Needed || Query == EQuery::PLAYER || Query == EQuery::CHINA;
+			Needed = Needed || Query == EQuery::PLAYER || Query == EQuery::CHINA || Query == EQuery::CHINA_SNAPSHOT;
 		else
 			Needed = Needed || Query >= EQuery::IDENTITY;
 		m_aRequests[i].m_Done = !Needed;
 	}
+	// 同图同玩家短时间重复通关时复用国服快照，也缓存一次正常的空结果。
+	if(Now() < m_NextChinaSnapshot)
+		m_aRequests[static_cast<size_t>(EQuery::CHINA_SNAPSHOT)].m_Done = true;
 	if(AfterFinish && !m_Data.m_Category.empty())
 		m_aRequests[static_cast<size_t>(EQuery::MAP)].m_Done = true;
 	if(m_Data.m_UserId >= 0)
@@ -219,6 +226,13 @@ std::string CQmFinishSummary::QueryUrl(EQuery Query) const
 	char aUrl[2048];
 	if(m_Community == ECommunity::DDNET)
 	{
+		if(Query == EQuery::CHINA_SNAPSHOT)
+		{
+			const std::string Sql = DdqueryChinaRankSql(m_Player, m_Map);
+			std::string Encoded(Sql.size() * 3 + 1, '\0');
+			EscapeUrl(Encoded.data(), Encoded.size(), Sql.c_str());
+			return std::string("https://ddquery.teeworlds.cn/sql?format=json&q=") + Encoded.c_str();
+		}
 		if(Query == EQuery::PLAYER)
 			str_format(aUrl, sizeof(aUrl), "https://ddnet.org/players/?json2=%s", aPlayer);
 		else
@@ -273,6 +287,11 @@ void CQmFinishSummary::MergeResult(EQuery Query, const SRemoteData &Result)
 			m_Data.m_Category = Result.m_Category;
 		if(m_Data.m_MapPoints < 0)
 			m_Data.m_MapPoints = Result.m_MapPoints;
+		break;
+	case EQuery::CHINA_SNAPSHOT:
+		m_NextChinaSnapshot = Now() + 300.0;
+		m_Data.m_SnapshotChinaRank = Result.m_SnapshotChinaRank;
+		m_Data.m_SnapshotChinaBestMs = Result.m_SnapshotChinaBestMs;
 		break;
 	case EQuery::CHINA:
 		m_Data.m_ChinaRank = Result.m_ChinaRank;
@@ -348,7 +367,7 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 				Request.m_Done = true;
 				// 展示期间给延迟入榜的成绩留出刷新机会，沿用同一请求间隔与限流退避。
 				const bool RankQuery = Query == EQuery::PLAYER || Query == EQuery::CHINA || Query == EQuery::RANK;
-				if(m_FinishTimestamp > 0 && m_State.Visible() && Query != EQuery::MAP && Query != EQuery::IDENTITY && Request.m_Attempts < (RankQuery ? 5 : 2))
+				if(m_FinishTimestamp > 0 && m_State.Visible() && Query != EQuery::MAP && Query != EQuery::IDENTITY && Query != EQuery::CHINA_SNAPSHOT && Request.m_Attempts < (RankQuery ? 5 : 2))
 					Request.m_Done = false;
 			}
 			else
@@ -358,6 +377,18 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 		}
 		if(Request.m_Done || Request.m_pHttp || Request.m_pJob || CurrentTime < Request.m_NotBefore || CurrentTime < m_NextRequest)
 			continue;
+		if(Query == EQuery::CHINA_SNAPSHOT)
+		{
+			const auto &Official = m_aRequests[static_cast<size_t>(EQuery::CHINA)];
+			if(!Official.m_Succeeded && !Official.m_Done)
+				continue;
+			if(m_Data.m_ChinaRank || m_Data.m_ServerChinaRank)
+			{
+				Request.m_Done = true;
+				Changed = true;
+				continue;
+			}
+		}
 		if(Query >= EQuery::RANK && m_Data.m_UserId < 0)
 		{
 			Request.m_Done = m_aRequests[static_cast<size_t>(EQuery::IDENTITY)].m_Done;
@@ -404,6 +435,11 @@ void CQmFinishSummary::RefreshSnapshot()
 		pSnapshot->m_PointsGained = {-1, EStatus::UNAVAILABLE};
 		pSnapshot->m_RankChange.reset();
 		pSnapshot->m_ChinaRankChange.reset();
+		pSnapshot->m_PreviousLocalRank.reset();
+		pSnapshot->m_PreviousChinaRank.reset();
+		pSnapshot->m_PreviousRank.reset();
+		pSnapshot->m_PreviousPoints.reset();
+		pSnapshot->m_IsFirstFinish = true;
 		ApplyBestPreviewDate(*pSnapshot, m_Data);
 	}
 	++pSnapshot->m_Revision;
@@ -419,6 +455,8 @@ void CQmFinishSummary::RefreshSnapshot()
 	const bool Ddnet = m_Community == ECommunity::DDNET;
 	Finalize(pSnapshot->m_Rank, Ddnet ? EQuery::PLAYER : EQuery::RANK);
 	Finalize(pSnapshot->m_ChinaRank, EQuery::CHINA);
+	if(Ddnet && pSnapshot->m_ChinaRank.m_Value < 0 && !m_aRequests[static_cast<size_t>(EQuery::CHINA_SNAPSHOT)].m_Done)
+		pSnapshot->m_ChinaRank.m_Status = EStatus::LOADING;
 	Finalize(pSnapshot->m_Points, Ddnet ? EQuery::PLAYER : EQuery::POINTS);
 	Finalize(pSnapshot->m_CompletedMaps, Ddnet ? EQuery::PLAYER : EQuery::PROGRESS);
 	Finalize(pSnapshot->m_TotalMaps, Ddnet ? EQuery::PLAYER : EQuery::PROGRESS);
@@ -430,6 +468,7 @@ void CQmFinishSummary::StartRun(int StartTick)
 	if(m_FinishGameTick < 0 || StartTick <= m_FinishGameTick)
 		return;
 	m_State.StartRun();
+	m_ChatRankBestMs.reset();
 	m_FinishTimestamp = 0;
 	m_FinishGameTick = -1;
 	if(m_QueriesEnabled)
@@ -538,9 +577,13 @@ void CQmFinishSummary::UpdatePreview()
 			Best.m_Community = m_Community;
 			Best.m_Map = m_Map;
 			Best.m_Player = m_Player;
+			char aClan[MAX_CLAN_LENGTH];
+			GameClient()->FormatStreamerClan(m_ClientId, aClan, sizeof(aClan));
+			Best.m_Clan = aClan;
 			Best.m_ClientId = m_ClientId;
 			Best.m_MaxStars = m_Community == ECommunity::AXIOM_GORES ? 3 : 5;
 			Best.m_Comparison = EComparison::BEST;
+			Best.m_IsFirstFinish = true;
 			std::vector<SOnlineTime> vTimes;
 			CollectOnlineTimes(vTimes);
 			ResolveLocalRank(Best, vTimes, std::nullopt, GameClient()->m_ReceivedDDNetPlayerFinishTimes);
@@ -555,7 +598,7 @@ void CQmFinishSummary::UpdatePreview()
 	}
 }
 
-void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool Structured)
+void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference, bool PersonalRecord, bool ServerRecord, bool Structured)
 {
 	if(TimeMs <= 0 || !UpdateContext())
 		return;
@@ -563,10 +606,15 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	Snapshot.m_Community = m_Community;
 	Snapshot.m_Map = m_Map;
 	Snapshot.m_Player = m_Player;
+	char aClan[MAX_CLAN_LENGTH];
+	GameClient()->FormatStreamerClan(m_ClientId, aClan, sizeof(aClan));
+	Snapshot.m_Clan = aClan;
 	Snapshot.m_ClientId = m_ClientId;
 	Snapshot.m_MaxStars = m_Community == ECommunity::AXIOM_GORES ? 3 : 5;
 	Snapshot.m_TimeMs = TimeMs;
+	Snapshot.m_IsServerBest = ServerRecord;
 	ResolveComparison(Snapshot, m_PreviousBest, m_PreviousHistoryKnown, Difference, PersonalRecord);
+	Snapshot.m_IsFirstFinish = Snapshot.m_Comparison == EComparison::FIRST;
 	if(!m_State.Begin(std::move(Snapshot), Now(), m_RunStartTick))
 	{
 		if(Structured)
@@ -575,8 +623,12 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 			if(pSnapshot)
 			{
 				pSnapshot->m_TimeMs = TimeMs;
+				pSnapshot->m_IsServerBest = pSnapshot->m_IsServerBest || ServerRecord;
 				ResolveComparison(*pSnapshot, m_Before.m_BestTimeMs, m_Before.m_HistoryKnown, Difference, PersonalRecord);
 				ResolveLocalRank(*pSnapshot, m_vFinishOnlineTimes, m_Before.m_BestTimeMs, m_FinishOnlineTimesKnown);
+				const bool Positive = pSnapshot->m_Comparison == EComparison::FIRST || pSnapshot->m_Comparison == EComparison::BEST || pSnapshot->m_Comparison == EComparison::IMPROVED;
+				if(pSnapshot->m_LocalRank.m_Status == EStatus::READY && pSnapshot->m_LocalRank.m_Value == 1 && pSnapshot->m_LocalRankTotal.m_Value > 1 && Positive)
+					pSnapshot->m_IsServerBest = true;
 				RefreshSnapshot();
 			}
 		}
@@ -584,6 +636,15 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	}
 	m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(GameClient()->m_aClients[m_ClientId]);
 	m_Before = m_Data;
+	if(!m_Before.m_ChinaRank)
+		m_Before.m_ChinaRank = m_Before.m_SnapshotChinaRank;
+	m_ChatRankBestMs.reset();
+	if(m_Before.m_ServerRank)
+		m_Before.m_Rank = m_Before.m_ServerRank;
+	if(m_Before.m_ServerChinaRank)
+		m_Before.m_ChinaRank = m_Before.m_ServerChinaRank;
+	m_Data.m_ServerRank.reset();
+	m_Data.m_ServerChinaRank.reset();
 	// 精确的服务端历史成绩补足网页基线；积分历史仍按对应社区身份判断。
 	m_Before.m_BestTimeMs = m_PreviousBest;
 	m_Before.m_HistoryKnown = m_PreviousHistoryKnown;
@@ -596,6 +657,9 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 	m_FinishOnlineTimesKnown = GameClient()->m_ReceivedDDNetPlayerFinishTimes;
 	CollectOnlineTimes(m_vFinishOnlineTimes);
 	ResolveLocalRank(Summary, m_vFinishOnlineTimes, m_PreviousBest, m_FinishOnlineTimesKnown);
+	const bool Positive = Summary.m_Comparison == EComparison::FIRST || Summary.m_Comparison == EComparison::BEST || Summary.m_Comparison == EComparison::IMPROVED;
+	if(Summary.m_LocalRank.m_Status == EStatus::READY && Summary.m_LocalRank.m_Value == 1 && Summary.m_LocalRankTotal.m_Value > 1 && Positive)
+		Summary.m_IsServerBest = true;
 	const bool Show = g_Config.m_QmFinishSummary && !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
 	if(Show)
 		PrepareRequests(true);
@@ -642,13 +706,31 @@ void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 	{
 		const auto *pMsg = static_cast<const CNetMsg_Sv_RaceFinish *>(pRawMsg);
 		if(pMsg->m_ClientId == LocalId)
-			Finish(pMsg->m_Time, pMsg->m_Diff, pMsg->m_RecordPersonal != 0, true);
+			Finish(pMsg->m_Time, pMsg->m_Diff, pMsg->m_RecordPersonal != 0, pMsg->m_RecordServer != 0, true);
 	}
 	else if(MsgType == NETMSGTYPE_SV_CHAT)
 	{
 		const auto *pMsg = static_cast<const CNetMsg_Sv_Chat *>(pRawMsg);
 		if(pMsg->m_ClientId != -1 || !pMsg->m_pMessage)
 			return;
+		if(m_QueriesEnabled && UpdateContext() && m_Community == ECommunity::DDNET)
+		{
+			const double CurrentTime = Now();
+			const auto BestMs = std::exchange(m_ChatRankBestMs, std::nullopt);
+			const auto Parsed = ParseRankMessage(pMsg->m_pMessage, m_Player, BestMs && CurrentTime <= m_ChatRankExpires);
+			if(Parsed.m_Kind == ERankMessageKind::SUMMARY_LINE)
+			{
+				m_ChatRankBestMs = Parsed.m_BestTimeMs;
+				m_ChatRankExpires = CurrentTime + 1.0;
+			}
+			else if(Parsed.m_Kind == ERankMessageKind::RANK_LINE)
+			{
+				const auto *pSnapshot = m_State.Snapshot();
+				const auto FinishMs = pSnapshot && m_State.Visible() && !m_State.ShowingBest() ? std::optional<int64_t>(pSnapshot->m_TimeMs) : std::nullopt;
+				if(StoreServerRanks(m_Data, Parsed, BestMs, FinishMs))
+					RefreshSnapshot();
+			}
+		}
 		if(const auto Award = ParseFinishAward(pMsg->m_pMessage))
 		{
 			if(!UpdateContext() || m_Community != ECommunity::DDNET || m_AwardedTotal)
@@ -668,6 +750,6 @@ void CQmFinishSummary::OnMessage(int MsgType, void *pRawMsg)
 		char aName[MAX_NAME_LENGTH];
 		const int TimeMs = CRaceHelper::TimeFromFinishMessage(pMsg->m_pMessage, aName, sizeof(aName));
 		if(TimeMs > 0 && str_comp(aName, GameClient()->m_aClients[LocalId].m_aName) == 0)
-			Finish(TimeMs, std::nullopt, false, false);
+			Finish(TimeMs, std::nullopt, false, false, false);
 	}
 }

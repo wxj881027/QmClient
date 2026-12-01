@@ -26,7 +26,21 @@ namespace QmMusicLyrics
 		int m_LocalId = -1;
 
 		bool operator==(const SHummingIdentity &Other) const = default;
+
+		bool SameHummingTrack(const SHummingIdentity &Other) const
+		{
+			return m_Source == Other.m_Source &&
+			       m_SongId == Other.m_SongId &&
+			       m_Generation == Other.m_Generation &&
+			       m_ProducerPid == Other.m_ProducerPid;
+		}
 	};
+
+	inline int ResolveHummingSendConnection(int ActiveConnection, bool DummyConnected)
+	{
+		// 本体与分身共用同一份哼歌计时与歌词组；切到在线分身时由分身发出，分身未连则回落本体。
+		return ActiveConnection == 1 && DummyConnected ? 1 : 0;
+	}
 
 	inline std::string HummingMessage(std::string_view Text)
 	{
@@ -48,12 +62,12 @@ namespace QmMusicLyrics
 
 		void Synchronize(bool Available, const SHummingIdentity &Identity)
 		{
-			if(!Available || !m_Available || !(Identity == m_Identity))
+			if(!Available || !m_Available || !Identity.SameHummingTrack(m_Identity))
 			{
 				Reset();
 				m_Available = Available;
-				m_Identity = Identity;
 			}
+			m_Identity = Identity;
 		}
 
 		bool NeedsSchedule() const { return m_Available && !m_Scheduled; }

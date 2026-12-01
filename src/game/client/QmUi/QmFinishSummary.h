@@ -59,10 +59,18 @@ namespace qm_finish_summary
 		return {(ScreenWidth - Width) * 0.5f, Top, Width, Height};
 	}
 
+	struct SMorphRenderState
+	{
+		float m_SeqTime = 0.0f;
+		bool m_WidthExpandStarted = false;
+		bool m_HeightReached = true;
+		float m_BaseIslandHeight = 11.2f;
+	};
+
 	// 内容入场独立于数据修订，返回值只表示本次入场是否呈现完毕。
 	bool Render(IGraphics &Graphics, ITextRender &TextRender, CRenderTools &RenderTools, const CUIRect &Rect,
 		const QmFinishSummary::SSnapshot &Snapshot, const CManagedTeeRenderInfo *pTeeRenderInfo, const CContentCache &Content,
-		float Alpha, const CUIRect *pTextScreen = nullptr);
+		float Alpha, const CUIRect *pTextScreen = nullptr, const SMorphRenderState *pMorphState = nullptr);
 }
 
 #endif

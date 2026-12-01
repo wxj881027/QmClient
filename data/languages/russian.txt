@@ -1656,11 +1656,14 @@ Axiom website
 Axis
 == Ось
 
+Back to server list
+== Вернуться к списку серверов
+
 Backdrop blur
 == Размытие фона
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== Алгоритм размытия фона: 0=Гаусс, 1=Kawase, 2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== Алгоритм размытия фона: 0=Гаусс, 1=Kawase, 2=Dual Kawase, 3=Шум
 
 Backend to use (e.g. OpenGL or Vulkan)
 == Используемый бэкенд (например, OpenGL или Vulkan)
@@ -2072,6 +2075,9 @@ Build the status text shown above Tees
 
 Built-in
 == Встроенный
+
+Built-in Shengyan LLM via QmClient service, no API key required.
+== Встроенный Shengyan LLM через сервис QmClient, API-ключ не требуется.
 
 Button browser
 == Браузер кнопок
@@ -8304,6 +8310,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == Выходит из наблюдения, когда другой игрок размораживает активного tee молотком. Разморозка по таймеру не срабатывает.
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== Оставить старого ти и переподключиться с новым портом и временными кодами тайм-аута
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Оставьте путь пустым для автоопределения; заполняйте его только если статус сообщает, что Steam не найден.
 
@@ -8487,8 +8496,8 @@ LLM API
 LLM provider
 == Поставщик LLM
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== Поставщик LLM (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Пользовательский)
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== Поставщик LLM (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Пользовательский, 4=Shengyan)
 
 LLM translation concurrency (0=auto)
 == Количество одновременных переводов LLM (0=авто)
@@ -9384,6 +9393,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == Многоуровневое размытие с более сильным эффектом и сбалансированной нагрузкой на GPU.
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== Многоуровневое матовое размытие с мелким экранным зерном для эффекта матового стекла.
+
 Multi-select move
 == Групповое перемещение
 
@@ -9978,6 +9990,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == Реплеи ранга 1 ещё не сохранены в кэше. Найдите и скачайте их на странице ранга 1.
 
+No reason given
+== No reason given
+
 No recently used skins
 == Нет недавно использованных скинов
 
@@ -10037,6 +10052,9 @@ No tee nearby
 
 No unfinished maps available
 == Нет доступных незавершенных карт
+
+Noise
+== Шум
 
 Noise reduction mode
 == Режим шумоподавления
@@ -12105,8 +12123,14 @@ Receiving
 Recent
 == Недавние
 
+Reclaim the last detached main or dummy Tee (default: main)
+== Вернуть последнего отделённого основного или дамми ти (по умолчанию: main)
+
 Recommended settings
 == Рекомендуемые настройки
+
+Reconnect as new player
+== Зайти как новый игрок
 
 Reconnect in %d sec
 == Переподключение через %d сек
@@ -12809,6 +12833,9 @@ Retrying…
 
 Return to respawn point
 == Вернуться к точке возрождения
+
+Return to server
+== Вернуться на сервер
 
 Reverse chat gradient colors
 == Обратить цвета градиента (чат)
@@ -14961,8 +14988,35 @@ Shutdown server when empty
 Side
 == Сбоку
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== Тихо отключиться от текущего сервера, сохранив защиту от тайм-аута ти
+Silent disconnect
+== Тихое отключение
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== Тихое отключение (клиенты 0.7 не могут вернуть ти под защитой от тайм-аута)
+
+Silent disconnect (disconnected before entering game)
+== Тихое отключение (отключено до входа в игру)
+
+Silent disconnect (no timeout code configured)
+== Тихое отключение (код защиты от тайм-аута не настроен)
+
+Silent disconnect (server does not advertise timeout protection)
+== Тихое отключение (сервер не поддерживает защиту от тайм-аута)
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== Тихое отключение (код тайм-аута ещё не отправлен; ти может быть не защищён)
+
+Silent disconnect (timeout protection active)
+== Тихое отключение (защита от тайм-аута активна, ти останется на сервере)
+
+Silently disconnect the dummy
+== Тихо отключить дамми
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== Тихо отключиться в режиме all|dummy|reconnect|detach (по умолчанию: all)
+
+Silently reconnect using the same local port
+== Тихо переподключиться с тем же локальным портом
 
 Silky capsule
 == Плавная капсула
@@ -15479,6 +15533,9 @@ Squishy Tee deformation duration
 
 Squishy Tee deformation intensity
 == Интенсивность деформации упругого Tee
+
+Stable
+== Stable
 
 Staging memory
 == Промежуточная память
@@ -17585,6 +17642,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == Обновить rcon ключ с предварительно хэшированными данными
+
+Update channel
+== Update channel
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Update channel: -1 follow the installed build, 0 stable, 1 preview
 
 Update failed
 == Ошибка обновления

@@ -741,6 +741,9 @@ CClient::CClient() :
 
 CClient::~CClient()
 {
+	m_LastSilentDisconnectHadDummy = false;
+	mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
+	m_DetachedTimeoutStore.Clear();
 	// Run 初始化中途返回时也要关闭已经打开的 socket。
 	for(CNetClient &NetClient : m_aNetClient)
 		NetClient.Close();
@@ -1187,12 +1190,13 @@ void CClient::SetState(EClientState State)
 	}
 
 	const EClientState OldState = m_State;
+	const bool SuppressAutoReconnect = State == IClient::STATE_OFFLINE && std::exchange(m_SuppressAutoReconnectOnNextOffline, false);
 	m_State = State;
 
 	m_StateStartTime = time_get();
 	GameClient()->OnStateChange(m_State, OldState);
 
-	if(State == IClient::STATE_OFFLINE && m_ReconnectTime == 0 && !GameClient()->IsCrossServerFollowing())
+	if(State == IClient::STATE_OFFLINE && !SuppressAutoReconnect && m_ReconnectTime == 0 && !GameClient()->IsCrossServerFollowing())
 	{
 		if(g_Config.m_ClReconnectFull > 0 && (str_find_nocase(ErrorString(), "full") || str_find_nocase(ErrorString(), "reserved")))
 			m_ReconnectTime = time_get() + time_freq() * g_Config.m_ClReconnectFull;
@@ -1324,22 +1328,27 @@ void CClient::OnPostConnect(int Conn)
 		str_append(aBufMsg, ";");
 		str_append(aBufMsg, g_Config.m_ClRunOnJoin);
 	}
+	SendTimeoutChatCommand(Conn, aBufMsg);
+}
+
+int CClient::SendTimeoutChatCommand(int Conn, const char *pCommand)
+{
 	if(IsSixup())
 	{
 		protocol7::CNetMsg_Cl_Say Msg7;
 		Msg7.m_Mode = protocol7::CHAT_ALL;
 		Msg7.m_Target = -1;
-		Msg7.m_pMessage = aBufMsg;
-		SendPackMsg(Conn, &Msg7, MSGFLAG_VITAL, true);
+		Msg7.m_pMessage = pCommand;
+		return SendPackMsg(Conn, &Msg7, MSGFLAG_VITAL, true);
 	}
 	else
 	{
 		CNetMsg_Cl_Say MsgP;
 		MsgP.m_Team = 0;
-		MsgP.m_pMessage = aBufMsg;
+		MsgP.m_pMessage = pCommand;
 		CMsgPacker PackerTimeout(&MsgP);
 		MsgP.Pack(&PackerTimeout);
-		SendMsg(Conn, &PackerTimeout, MSGFLAG_VITAL);
+		return SendMsg(Conn, &PackerTimeout, MSGFLAG_VITAL);
 	}
 }
 
@@ -1368,6 +1377,26 @@ void CClient::GenerateTimeoutSeed()
 
 void CClient::GenerateTimeoutCodes(const NETADDR *pAddrs, int NumAddrs)
 {
+	if(std::exchange(m_UseEphemeralTimeoutCodesNextConnect, false))
+	{
+		for(int i = 0; i < NUM_DUMMIES; ++i)
+		{
+			bool Distinct = false;
+			for(int Attempt = 0; Attempt < 8 && !Distinct; ++Attempt)
+			{
+				secure_random_password(m_aTimeoutCodes[i], sizeof(m_aTimeoutCodes[i]), 16);
+				Distinct = str_comp(m_aTimeoutCodes[i], m_DetachedTimeoutStore.MainTimeoutCode()) != 0 &&
+					str_comp(m_aTimeoutCodes[i], m_DetachedTimeoutStore.DummyTimeoutCode()) != 0 &&
+					(i == CONN_MAIN || str_comp(m_aTimeoutCodes[i], m_aTimeoutCodes[CONN_MAIN]) != 0);
+			}
+			if(!Distinct)
+			{
+				DisconnectWithReason("Could not generate distinct temporary codes");
+				return;
+			}
+		}
+		return;
+	}
 	if(g_Config.m_ClTimeoutSeed[0])
 	{
 		for(int i = 0; i < 2; i++)
@@ -1405,6 +1434,11 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 	}
 	const NETADDR *pLastAddr = m_aNetClient[CONN_MAIN].ServerAddress();
 	const NETADDR LastAddr = pLastAddr ? *pLastAddr : NETADDR{};
+	// 同服重连会自动置 m_SendPassword，仍须保留静默断开时使用的密码（包括空密码）。
+	const bool UseSilentPassword = m_LastDisconnectWasSilent && (pPassword || !m_SendPassword) && str_comp_nocase(pAddress, m_aConnectAddressStr) == 0;
+	m_LastDisconnectWasSilent = false;
+	m_LastSilentDisconnectHadDummy = false;
+	mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
 	DisconnectInternal();
 	dbg_assert(m_State == IClient::STATE_OFFLINE, "Disconnect must ensure that client is offline");
 
@@ -1485,19 +1519,10 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 	}
 	m_pGameClient->SetConnectInfo(nullptr);
 
-	if(m_SendPassword)
-	{
-		str_copy(m_aPassword, g_Config.m_Password);
-		m_SendPassword = false;
-	}
-	else if(!pPassword)
-	{
-		m_aPassword[0] = 0;
-	}
-	else
-	{
-		str_copy(m_aPassword, pPassword);
-	}
+	if(m_SendPassword && !UseSilentPassword)
+		pPassword = g_Config.m_Password;
+	str_copy(m_aPassword, pPassword ? pPassword : "");
+	m_SendPassword = false;
 
 	m_CanReceiveServerCapabilities = true;
 
@@ -1522,6 +1547,12 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 
 void CClient::DisconnectWithReason(const char *pReason)
 {
+	if(!m_SuppressAutoReconnectOnNextOffline)
+	{
+		m_LastDisconnectWasSilent = false;
+		m_LastSilentDisconnectHadDummy = false;
+		mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
+	}
 	if(pReason != nullptr && pReason[0] == '\0')
 		pReason = nullptr;
 	// 断开或退出时先撤掉合成快照，
@@ -1621,6 +1652,12 @@ void CClient::Disconnect()
 {
 	if(GameClient())
 		GameClient()->NotifyManualDisconnect();
+	if(m_State == STATE_OFFLINE)
+	{
+		m_LastDisconnectWasSilent = false;
+		m_LastSilentDisconnectHadDummy = false;
+		mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
+	}
 	DisconnectInternal();
 }
 
@@ -1634,16 +1671,179 @@ void CClient::DisconnectInternal()
 
 void CClient::DropCurrentServerConnection()
 {
-	if(m_State == IClient::STATE_OFFLINE || m_State == IClient::STATE_DEMOPLAYBACK)
+	HandleTimeoutDisconnect(qm_timeout_disconnect::EAction::ALL);
+}
+
+bool CClient::ReopenSocketOnFreshPort(int Conn)
+{
+	if(m_aNetClient[Conn].State() != NETSTATE_OFFLINE)
+		return false;
+	NETADDR BindAddr{};
+	if(g_Config.m_Bindaddr[0] && net_host_lookup(g_Config.m_Bindaddr, &BindAddr, NETTYPE_ALL) != 0)
+		return false;
+	BindAddr.type = NETTYPE_ALL;
+	BindAddr.port = 0;
+	return m_aNetClient[Conn].Open(BindAddr, g_Config.m_QmNetQos && (Conn == CONN_MAIN || Conn == CONN_DUMMY));
+}
+
+bool CClient::ReopenDetachedSockets(bool HadDummy)
+{
+	if(!ReopenSocketOnFreshPort(CONN_MAIN))
+	{
+		log_error("client", "Cannot detach: failed to open a fresh local port for the main connection.");
+		return false;
+	}
+	if(HadDummy && !ReopenSocketOnFreshPort(CONN_DUMMY))
+		log_warn("client", "Failed to open a fresh local port for the dummy.");
+	return true;
+}
+
+void CClient::HandleTimeoutDisconnect(qm_timeout_disconnect::EAction Action)
+{
+	using namespace qm_timeout_disconnect;
+	if(Action == EAction::INVALID)
+	{
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Usage: qm_timeout_disconnect [all|dummy|reconnect|detach]", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	const bool HadDummy = DummyConnected() || DummyConnecting();
+	if(Action == EAction::DUMMY && (m_State != STATE_ONLINE || !HadDummy))
+	{
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "dummy is not connected", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	if(m_State == STATE_QUITTING || m_State == STATE_RESTARTING)
+		return;
+	if(m_State == STATE_OFFLINE || m_State == STATE_DEMOPLAYBACK ||
+		((Action == EAction::RECONNECT || Action == EAction::DETACH) && !m_aConnectAddressStr[0]))
 	{
 		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "not connected", gs_ClientNetworkErrPrintColor);
 		return;
 	}
 
-	static constexpr const char *pReason = "abnormal disconnect";
+	const int Conn = Action == EAction::DUMMY ? CONN_DUMMY : CONN_MAIN;
+	const EProtectionStatus Status = EvaluateProtectionStatus({m_State, IsSixup(), m_ServerCapabilities.m_ChatTimeoutCode,
+		m_aDidPostConnect[Conn], m_aTimeoutCodes[Conn][0] != '\0'});
+	const char *pReason = Localize(ProtectionReasonText(Status));
+	if(Action == EAction::DUMMY)
+	{
+		if(GameClient())
+			GameClient()->OnDummyManualDisconnect();
+		m_aNetClient[CONN_DUMMY].Drop(pReason);
+		DummyDisconnect(pReason);
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "dummy", pReason);
+		return;
+	}
+
+	const bool WasDummyConnected = DummyConnected();
+	const bool DeactivateDummy = g_Config.m_ClDummy == 0;
+	char aAddr[sizeof(m_aConnectAddressStr)];
+	str_copy(aAddr, m_aConnectAddressStr);
+	if(Action == EAction::ALL || Action == EAction::DETACH)
+	{
+		if(!m_DetachedTimeoutStore.Record(aAddr, m_aTimeoutCodes[CONN_MAIN], m_aTimeoutCodes[CONN_DUMMY], HadDummy, Status == EProtectionStatus::PROTECTED))
+		{
+			if(Action == EAction::DETACH)
+			{
+				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Cannot detach: server address is too long to store", gs_ClientNetworkErrPrintColor);
+				return;
+			}
+			m_DetachedTimeoutStore.Clear();
+			mem_zero(m_aDetachedPeerAddresses, sizeof(m_aDetachedPeerAddresses));
+		}
+		else
+		{
+			const NETADDR *pMainPeer = ServerAddress();
+			const NETADDR *pDummyPeer = m_aNetClient[CONN_DUMMY].ServerAddress();
+			m_aDetachedPeerAddresses[CONN_MAIN] = pMainPeer ? *pMainPeer : NETADDR{};
+			m_aDetachedPeerAddresses[CONN_DUMMY] = HadDummy && pDummyPeer ? *pDummyPeer : NETADDR{};
+		}
+		if(Action == EAction::DETACH && HadDummy)
+			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Leaving both Tees on the server. Its per-IP connection limit may reject the new connection.");
+	}
+
+	m_LastSilentDisconnectHadDummy = HadDummy;
+	char aPass[sizeof(m_aPassword)];
+	str_copy(aPass, m_aPassword);
+	str_copy(m_aLastSilentDisconnectPassword, aPass);
+	m_ReconnectTime = 0;
+	if(GameClient())
+	{
+		GameClient()->NotifyManualDisconnect();
+		if(HadDummy && Action != EAction::RECONNECT)
+			GameClient()->OnDummyManualDisconnect();
+	}
 	m_aNetClient[CONN_DUMMY].Drop(pReason);
 	m_aNetClient[CONN_MAIN].Drop(pReason);
+	m_LastDisconnectWasSilent = true;
+	m_SuppressAutoReconnectOnNextOffline = true;
 	DisconnectWithReason(pReason);
+	m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", pReason);
+
+	if(Action == EAction::DETACH)
+	{
+		if(!ReopenDetachedSockets(HadDummy))
+		{
+			mem_zero(aPass, sizeof(aPass));
+			return;
+		}
+		m_UseEphemeralTimeoutCodesNextConnect = true;
+	}
+	if(Action != EAction::ALL)
+	{
+		ConnectInternal(aAddr, aPass[0] ? aPass : nullptr);
+		// 地址解析可能在生成临时码前失败，此时不能把开关留给下一台服务器。
+		m_UseEphemeralTimeoutCodesNextConnect = false;
+		if(m_State == STATE_CONNECTING && Action == EAction::RECONNECT && WasDummyConnected)
+		{
+			m_DummyReconnectOnReload = true;
+			m_DummyDeactivateOnReconnect = DeactivateDummy;
+		}
+		if(m_State == STATE_CONNECTING && Action == EAction::DETACH)
+			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Reconnecting independently on a fresh port with temporary timeout codes. Use qm_timeout_reclaim once the old Tee enters timeout protection.");
+	}
+	mem_zero(aPass, sizeof(aPass));
+}
+
+void CClient::ReconnectLastServer()
+{
+	if(!CanReconnectLastServer())
+		return;
+	char aAddr[sizeof(m_aConnectAddressStr)];
+	char aPass[sizeof(m_aLastSilentDisconnectPassword)];
+	str_copy(aAddr, m_aConnectAddressStr);
+	str_copy(aPass, m_aLastSilentDisconnectPassword);
+	mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
+	Connect(aAddr, aPass[0] ? aPass : nullptr);
+	mem_zero(aPass, sizeof(aPass));
+}
+
+void CClient::ReconnectLastServerDetached()
+{
+	if(!CanReconnectLastServer())
+		return;
+	char aAddr[sizeof(m_aConnectAddressStr)];
+	char aPass[sizeof(m_aLastSilentDisconnectPassword)];
+	str_copy(aAddr, m_aConnectAddressStr);
+	str_copy(aPass, m_aLastSilentDisconnectPassword);
+	mem_zero(m_aLastSilentDisconnectPassword, sizeof(m_aLastSilentDisconnectPassword));
+	if(!ReopenDetachedSockets(m_LastSilentDisconnectHadDummy))
+	{
+		mem_zero(aPass, sizeof(aPass));
+		return;
+	}
+	m_UseEphemeralTimeoutCodesNextConnect = true;
+	Connect(aAddr, aPass[0] ? aPass : nullptr);
+	m_UseEphemeralTimeoutCodesNextConnect = false;
+	mem_zero(aPass, sizeof(aPass));
+	if(m_State == STATE_CONNECTING)
+	{
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Reconnecting as a new player on a fresh local port with temporary timeout codes, leaving the old Tee on the server.");
+		if(m_DetachedTimeoutStore.Valid())
+			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Use qm_timeout_reclaim once the old Tee enters timeout protection.");
+		else
+			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "The server address could not be stored for qm_timeout_reclaim.");
+	}
 }
 
 bool CClient::DummyConnected() const
@@ -1698,6 +1898,7 @@ void CClient::DummyConnect()
 	}
 
 	m_LastDummyConnectTime = GlobalTime();
+	m_aDidPostConnect[CONN_DUMMY] = false;
 	m_aRconAuthed[1] = 0;
 	m_DummySendConnInfo = true;
 
@@ -4567,7 +4768,7 @@ void CClient::Update()
 	}
 	if(State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::LOADING_STATE_DETAIL_GETTING_READY)
 	{
-		if(m_DummyReconnectOnReload)
+		if(m_DummyReconnectOnReload && m_DummyConnected)
 		{
 			m_DummySendConnInfo = true;
 			m_DummyReconnectOnReload = false;
@@ -4851,6 +5052,11 @@ void CClient::Update()
 			UpdateGamePing();
 		}
 
+		if(m_DummyReconnectOnReload && !m_DummyConnected && !m_DummyConnecting)
+		{
+			m_DummyReconnectOnReload = false;
+			DummyConnect();
+		}
 		if(m_DummyDeactivateOnReconnect && g_Config.m_ClDummy == 1)
 		{
 			m_DummyDeactivateOnReconnect = false;
@@ -6180,10 +6386,50 @@ void CClient::Con_Disconnect(IConsole::IResult *pResult, void *pUserData)
 
 void CClient::Con_QmTimeoutDisconnect(IConsole::IResult *pResult, void *pUserData)
 {
-	CClient *pSelf = (CClient *)pUserData;
-	if(pSelf->GameClient())
-		pSelf->GameClient()->NotifyManualDisconnect();
-	pSelf->DropCurrentServerConnection();
+	static_cast<CClient *>(pUserData)->HandleTimeoutDisconnect(qm_timeout_disconnect::ParseAction(pResult->GetString(0)));
+}
+
+void CClient::Con_QmTimeoutReclaim(IConsole::IResult *pResult, void *pUserData)
+{
+	CClient *pSelf = static_cast<CClient *>(pUserData);
+	const char *pTarget = pResult->GetString(0);
+	const bool ForDummy = str_comp_nocase(pTarget, "dummy") == 0;
+	if(pTarget[0] && !ForDummy && str_comp_nocase(pTarget, "main") != 0)
+	{
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Usage: qm_timeout_reclaim [main|dummy]", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	if(pSelf->State() != STATE_ONLINE || (ForDummy && !pSelf->DummyConnected()))
+	{
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "The requested connection must be online to reclaim a Tee.", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	const auto &Store = pSelf->m_DetachedTimeoutStore;
+	if(!Store.Valid() || (ForDummy && !Store.HadDummy()))
+	{
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "No detached Tee recorded for this target.", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	const int Conn = ForDummy ? CONN_DUMMY : CONN_MAIN;
+	// 同一域名或多地址连接串也可能连到不同服务器，认领前核对实际收包端点。
+	const NETADDR *pCurrentPeer = pSelf->m_aNetClient[Conn].ServerAddress();
+	if(!Store.MatchesServer(pSelf->m_aConnectAddressStr) || !pCurrentPeer || pSelf->m_aDetachedPeerAddresses[Conn] != *pCurrentPeer)
+	{
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "The current server does not match the detached Tee's server.", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	char aCommand[64];
+	if(!Store.BuildReclaimChatCommand(ForDummy, aCommand, sizeof(aCommand)))
+	{
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "No stored timeout code for this Tee.", gs_ClientNetworkErrPrintColor);
+		return;
+	}
+	const int Result = pSelf->SendTimeoutChatCommand(Conn, aCommand);
+	mem_zero(aCommand, sizeof(aCommand));
+	if(Result < 0)
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Failed to send timeout protection reclaim command.", gs_ClientNetworkErrPrintColor);
+	else
+		pSelf->m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "Sent timeout protection reclaim command.");
 }
 
 void CClient::Con_QmNetQosStatus(IConsole::IResult *pResult, void *pUserData)
@@ -8331,7 +8577,11 @@ void CClient::RegisterCommands()
 	m_pConsole->Register("minimize", "", CFGFLAG_CLIENT | CFGFLAG_STORE, Con_Minimize, this, "Minimize the client");
 	m_pConsole->Register("connect", "r[host|ip]", CFGFLAG_CLIENT, Con_Connect, this, "Connect to the specified host/ip");
 	m_pConsole->Register("disconnect", "", CFGFLAG_CLIENT, Con_Disconnect, this, "Disconnect from the server");
-	m_pConsole->Register("qm_timeout_disconnect", "", CFGFLAG_CLIENT, Con_QmTimeoutDisconnect, this, "Silently disconnect from the current server while keeping Tee timeout protection");
+	m_pConsole->Register("qm_timeout_disconnect", "?s[mode]", CFGFLAG_CLIENT, Con_QmTimeoutDisconnect, this, "Silently disconnect using all|dummy|reconnect|detach (default: all)");
+	m_pConsole->Register("qm_timeout_disconnect_dummy", "", CFGFLAG_CLIENT, Con_QmTimeoutAction<qm_timeout_disconnect::EAction::DUMMY>, this, "Silently disconnect the dummy");
+	m_pConsole->Register("qm_timeout_reconnect", "", CFGFLAG_CLIENT, Con_QmTimeoutAction<qm_timeout_disconnect::EAction::RECONNECT>, this, "Silently reconnect using the same local port");
+	m_pConsole->Register("qm_timeout_detach", "", CFGFLAG_CLIENT, Con_QmTimeoutAction<qm_timeout_disconnect::EAction::DETACH>, this, "Leave the old Tee and reconnect with a fresh port and temporary timeout codes");
+	m_pConsole->Register("qm_timeout_reclaim", "?s[target]", CFGFLAG_CLIENT, Con_QmTimeoutReclaim, this, "Reclaim the last detached main or dummy Tee (default: main)");
 	m_pConsole->Register("qm_net_qos_status", "", CFGFLAG_CLIENT, Con_QmNetQosStatus, this, "Show outgoing game traffic QoS status");
 	m_pConsole->Register("ping", "", CFGFLAG_CLIENT, Con_Ping, this, "Ping the current server");
 	m_pConsole->Register("screenshot", "", CFGFLAG_CLIENT | CFGFLAG_STORE, Con_Screenshot, this, "Take a screenshot");

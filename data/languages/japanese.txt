@@ -1656,11 +1656,14 @@ Axiom website
 Axis
 == 軸
 
+Back to server list
+== サーバー一覧に戻る
+
 Backdrop blur
 == 背景のぼかし
 
-Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase
-== 背景ぼかしアルゴリズム：0=ガウス、1=Kawase、2=Dual Kawase
+Backdrop blur algorithm: 0=Gaussian, 1=Kawase, 2=Dual Kawase, 3=Noise
+== 背景ぼかしアルゴリズム：0=ガウス、1=Kawase、2=Dual Kawase、3=ノイズ
 
 Backend to use (e.g. OpenGL or Vulkan)
 == 使用するバックエンド（例：OpenGL または Vulkan）
@@ -2072,6 +2075,9 @@ Build the status text shown above Tees
 
 Built-in
 == 内蔵
+
+Built-in Shengyan LLM via QmClient service, no API key required.
+== QmClient サービス経由の組み込み Shengyan LLM（API キー不要）。
 
 Button browser
 == ボタンブラウザ
@@ -8304,6 +8310,9 @@ Leave solo split mode
 Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.
 == 操作中のティーが他のプレイヤーのハンマーで解凍されたときに観戦を終了します。自然解凍では発動しません。
 
+Leave the old Tee and reconnect with a fresh port and temporary timeout codes
+== 元の Tee を残したまま新しいポートと一時タイムアウトコードで再接続
+
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == パスを空にすると自動検出します。状態が Steam が見つかりませんと表示されたときだけ入力してください。
 
@@ -8487,8 +8496,8 @@ LLM API
 LLM provider
 == LLM プロバイダー
 
-LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom)
-== LLM プロバイダー（0=ZhipuAI、1=DeepSeek、2=OpenAI、3=カスタム）
+LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
+== LLM プロバイダー（0=ZhipuAI、1=DeepSeek、2=OpenAI、3=カスタム、4=Shengyan）
 
 LLM translation concurrency (0=auto)
 == LLM 翻訳同時実行数（0=自動）
@@ -9384,6 +9393,9 @@ MP4 is the most compatible for sharing, MOV is the editing standard and required
 Multi-resolution blur with a stronger result and balanced GPU cost.
 == 強いぼかしとバランスの取れたGPU負荷を両立する多重解像度方式です。
 
+Multi-resolution frosted blur with fine screen-space grain for a matte glass texture.
+== 微細なスクリーンスペースノイズを重ね、すりガラスのような質感に仕上げる多重解像度ぼかしです。
+
 Multi-select move
 == 複数選択で移動
 
@@ -9978,6 +9990,9 @@ No rank 1 replay was found for this map
 No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 == キャッシュされた Rank 1 リプレイはまだありません。Rank 1 ページで検索してダウンロードできます。
 
+No reason given
+== No reason given
+
 No recently used skins
 == 最近使ったスキンはありません
 
@@ -10037,6 +10052,9 @@ No tee nearby
 
 No unfinished maps available
 == 未完了のマップはありません
+
+Noise
+== ノイズ
 
 Noise reduction mode
 == ノイズリダクションモード
@@ -12105,8 +12123,14 @@ Receiving
 Recent
 == 最近
 
+Reclaim the last detached main or dummy Tee (default: main)
+== 前回分離したメインまたはダミーの Tee を取り戻す（既定: main）
+
 Recommended settings
 == おすすめ設定
+
+Reconnect as new player
+== 新しいプレイヤーとして再接続
 
 Reconnect in %d sec
 == %d 秒後に再接続
@@ -12809,6 +12833,9 @@ Retrying…
 
 Return to respawn point
 == リスポーン地点に戻る
+
+Return to server
+== サーバーに戻る
 
 Reverse chat gradient colors
 == グラデーションの色を反転 (チャット)
@@ -14961,8 +14988,35 @@ Shutdown server when empty
 Side
 == 側面
 
-Silently disconnect from the current server while keeping Tee timeout protection
-== Tee のタイムアウト保護を維持したまま現在のサーバーからサイレント切断
+Silent disconnect
+== サイレント切断
+
+Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)
+== サイレント切断しました（0.7 クライアントはタイムアウト保護された Tee を取り戻せません）
+
+Silent disconnect (disconnected before entering game)
+== サイレント切断しました（ゲームに入る前に切断されました）
+
+Silent disconnect (no timeout code configured)
+== サイレント切断しました（タイムアウト保護コードが設定されていません）
+
+Silent disconnect (server does not advertise timeout protection)
+== サイレント切断しました（サーバーはタイムアウト保護をサポートしていません）
+
+Silent disconnect (timeout code not sent yet; Tee may not be protected)
+== サイレント切断しました（タイムアウトコード未送信のため、Tee が保護されない可能性があります）
+
+Silent disconnect (timeout protection active)
+== サイレント切断しました（タイムアウト保護が有効で、元の Tee はサーバーに残ります）
+
+Silently disconnect the dummy
+== ダミーのみサイレント切断
+
+Silently disconnect using all|dummy|reconnect|detach (default: all)
+== all|dummy|reconnect|detach を指定してサイレント切断（既定: all）
+
+Silently reconnect using the same local port
+== 同じローカルポートでサイレント再接続
 
 Silky capsule
 == なめらかカプセル
@@ -15479,6 +15533,9 @@ Squishy Tee deformation duration
 
 Squishy Tee deformation intensity
 == Q 弾 Tee 変形強度
+
+Stable
+== Stable
 
 Staging memory
 == ステージングメモリ
@@ -17585,6 +17642,12 @@ Update a rcon key
 
 Update a rcon key with prehashed data
 == 事前ハッシュ化されたデータで rcon キーを更新する
+
+Update channel
+== Update channel
+
+Update channel: -1 follow the installed build, 0 stable, 1 preview
+== Update channel: -1 follow the installed build, 0 stable, 1 preview
 
 Update failed
 == 更新に失敗しました

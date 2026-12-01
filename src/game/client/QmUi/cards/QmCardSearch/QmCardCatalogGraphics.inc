@@ -188,6 +188,8 @@ namespace
 		{Localizable("Interface surface"), nullptr, "界面表面"},
 		{Localizable("Kawase"), nullptr, "Kawase"},
 		{Localizable("Multi-resolution blur with a stronger result and balanced GPU cost."), nullptr, "多分辨率模糊，效果更强，并兼顾 GPU 开销。"},
+		{Localizable("Multi-resolution frosted blur with fine screen-space grain for a matte glass texture."), nullptr, "多分辨率磨砂模糊，叠加细腻屏幕空间噪点呈现磨砂玻璃质感。"},
+		{Localizable("Noise"), nullptr, "噪点 磨砂 颗粒"},
 		{Localizable("Plain capsule"), nullptr, "普通胶囊"},
 		{Localizable("Popup background color"), nullptr, "弹层背景颜色"},
 		{Localizable("Quintic Bezier"), nullptr, "五次贝塞尔"},
