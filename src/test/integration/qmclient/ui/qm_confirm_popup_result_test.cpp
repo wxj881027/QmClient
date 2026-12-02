@@ -9,6 +9,8 @@
 #include <test/support/qm_ui_test_client.h>
 #include <test/support/qm_ui_test_input.h>
 
+#include <string>
+
 namespace
 {
 	class QmConfirmPopupResult : public qm_ui_test::CRealUiFixture
@@ -122,6 +124,35 @@ TEST_F(QmConfirmPopupResult, CompactPanelButtonsLeaveVerticalTextBreathingRoom)
 	Frame(Confirm.Center(), true);
 	Frame(Confirm.Center(), false);
 	EXPECT_EQ(Context.m_Result, CUi::SConfirmPopupContext::CONFIRMED);
+}
+
+TEST_F(QmConfirmPopupResult, CompactPanelExpandsLongMessageInsteadOfWrapping)
+{
+	CUi::SConfirmPopupContext Context;
+	ShowUntitledPanel(Context, "Remove this friend?");
+	const CUIRect *pShortPopup = m_Ui.GetPopupMenuRect(&Context);
+	ASSERT_NE(pShortPopup, nullptr);
+	const CUIRect ShortPopup = *pShortPopup;
+	m_Ui.ClosePopupMenu(&Context);
+
+	ShowUntitledPanel(Context, "确定要将好友 \"Anna34\" 从你的好友列表中删除？");
+	const CUIRect *pLongPopup = m_Ui.GetPopupMenuRect(&Context);
+	ASSERT_NE(pLongPopup, nullptr);
+	constexpr float SubPixelSlack = 1.0f;
+	EXPECT_GT(pLongPopup->w, ShortPopup.w);
+	// 屏幕足够宽时保持单行，不因固定的 200px 正文上限掉成两行。
+	EXPECT_NEAR(pLongPopup->h, ShortPopup.h, SubPixelSlack);
+}
+
+TEST_F(QmConfirmPopupResult, CompactPanelCapsWidthAtTokenMaximum)
+{
+	CUi::SConfirmPopupContext Context;
+	const std::string LongMessage(200, 'W');
+	ShowUntitledPanel(Context, LongMessage.c_str());
+	const CUIRect *pPopup = m_Ui.GetPopupMenuRect(&Context);
+	ASSERT_NE(pPopup, nullptr);
+	constexpr float SubPixelSlack = 1.0f;
+	EXPECT_LE(pPopup->w, ui_token::confirm_dialog::MAX_WIDTH + SubPixelSlack);
 }
 
 TEST_F(QmConfirmPopupResult, EscapeClosesWithoutResultSoCallersTreatItAsCancel)

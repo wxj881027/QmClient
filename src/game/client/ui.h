@@ -1679,7 +1679,6 @@ public:
 			NEUTRAL = 0,
 			DANGER,
 		};
-		static constexpr float POPUP_MAX_WIDTH = 200.0f;
 		static constexpr float POPUP_FONT_SIZE = 10.0f;
 
 		CUi *m_pUI; // set by CUi when popup is shown

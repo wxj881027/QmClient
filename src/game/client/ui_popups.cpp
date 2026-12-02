@@ -885,14 +885,15 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 	const float Inset = Titled ? ui_token::spacing::LG : ui_token::confirm_dialog::COMPACT_PADDING;
 	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
 	const float MessageWidth = std::ceil(TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, -1.0f) + 0.5f);
-	float PopupWidth = minimum(MessageWidth, SConfirmPopupContext::POPUP_MAX_WIDTH) + 2.0f * Inset;
+	const float ButtonWidth = maximum(TextRender()->TextWidth(FontSize, pContext->m_aPositiveButtonLabel), TextRender()->TextWidth(FontSize, pContext->m_aNegativeButtonLabel)) + 2.0f * ui_token::spacing::SM;
+	const float MaxPopupWidth = std::max(2.0f * Inset + 1.0f, std::min(ui_token::confirm_dialog::MAX_WIDTH, Screen()->w - 2.0f * ui_token::spacing::LG));
+	// 无标题确认优先保持单行；超过 Token 上限或屏幕放不下时才换行。
+	float PopupWidth = minimum(maximum(MessageWidth, 2.0f * ButtonWidth + ui_token::confirm_dialog::COMPACT_BUTTON_SPACING) + 2.0f * Inset, MaxPopupWidth);
 	if(Titled)
 	{
 		const float TitleWidth = TextRender()->TextWidth(ui_token::font::HEADLINE_LG, pContext->m_aTitle);
-		const float ButtonWidth = maximum(TextRender()->TextWidth(FontSize, pContext->m_aPositiveButtonLabel), TextRender()->TextWidth(FontSize, pContext->m_aNegativeButtonLabel)) + 2.0f * ui_token::spacing::SM;
 		const float RequiredWidth = std::max({MessageWidth, TitleWidth, 2.0f * ButtonWidth + ui_token::spacing::SM}) + 2.0f * Inset;
-		const float MaxWidth = std::min(ui_token::confirm_dialog::MAX_WIDTH, std::max(2.0f * Inset + 1.0f, Screen()->w - 2.0f * ui_token::spacing::LG));
-		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxWidth), MaxWidth);
+		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxPopupWidth), MaxPopupWidth);
 	}
 	const float TextHeight = TextRender()->TextBoundingBox(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, LineSpacing).m_H;
 	const float PopupHeight = Titled ? TextHeight + ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::spacing::MD + ui_token::spacing::XL + ui_token::confirm_dialog::BUTTON_HEIGHT + 2.0f * Inset :

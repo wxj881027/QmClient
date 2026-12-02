@@ -1460,8 +1460,8 @@ namespace ui_token::confirm_dialog
 {
 	// 单行短提示时的最小宽度，低于它按钮会挤在一行挤不开。
 	inline constexpr float MIN_WIDTH = 300.0f;
-	// 最大宽度：再长的文案换行，不把弹窗拉成一条横贯屏幕的窄条。
-	inline constexpr float MAX_WIDTH = 380.0f;
+	// 最大宽度：再长的文案换行，避免确认框无限拉宽。
+	inline constexpr float MAX_WIDTH = 400.0f;
 	// 标题区高度。
 	inline constexpr float TITLE_HEIGHT = 24.0f;
 	// 底部按钮高度（与设置页按钮同档）。
