@@ -741,11 +741,25 @@ jobs:
           mkdir -p dist
           cp "${ANDROID_BUILD_DIR}/${ANDROID_APP_NAME}.apk" dist/QmClient-android.apk
           cp "${ANDROID_BUILD_DIR}/${ANDROID_APP_NAME}.aab" dist/QmClient-android.aab
+          for abi in arm64-v8a armeabi-v7a; do
+            split="${ANDROID_BUILD_DIR}/${ANDROID_APP_NAME}-${abi}.apk"
+            if [ -f "${split}" ]; then
+              cp "${split}" "dist/QmClient-android-${abi}.apk"
+            fi
+          done
+          if [ -n "${RELEASE_TAG}" ]; then
+            for abi in arm64-v8a armeabi-v7a; do
+              if [ ! -f "dist/QmClient-android-${abi}.apk" ]; then
+                echo "Release build is missing the ${abi} APK"
+                exit 1
+              fi
+            done
+          fi
           ls -lah dist
 
       - name: Verify build artifacts
         run: |
-          for file in dist/QmClient-android.apk dist/QmClient-android.aab; do
+          for file in dist/QmClient-android.apk dist/QmClient-android.aab dist/*.apk; do
             if [ ! -f "$file" ]; then
               echo "Build artifact not found: $file"
               exit 1
@@ -763,10 +777,19 @@ jobs:
         with:
           name: packaged-android
           path: |
-            dist/QmClient-android.apk
-            dist/QmClient-android.aab
+            dist/*.apk
+            dist/*.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Android native symbols
+        if: env.RELEASE_TAG != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-symbols
+          path: ${{ env.ANDROID_BUILD_DIR }}/symbols
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Build summary
         if: always()
@@ -775,7 +798,8 @@ jobs:
             echo "## Build Summary"
             echo "- **Platform**: Android"
             echo "- **Status**: ${{ job.status }}"
-            echo "- **Artifacts**: QmClient-android.apk, QmClient-android.aab"
+            echo "- **Artifacts**: QmClient-android.apk, QmClient-android-arm64-v8a.apk, QmClient-android-armeabi-v7a.apk, QmClient-android.aab"
+            echo "- **Native symbols**: android-symbols artifact (release builds only)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show ccache statistics (Android)
@@ -1045,6 +1069,8 @@ jobs:
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-iOS.ipa
             release-assets/QmClient-android.apk
+            release-assets/QmClient-android-arm64-v8a.apk
+            release-assets/QmClient-android-armeabi-v7a.apk
             release-assets/QmClient-android.aab
 
       - name: Verify every uploaded asset and publish
@@ -1058,7 +1084,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-iOS.ipa", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-iOS.ipa", "QmClient-android.apk", "QmClient-android-arm64-v8a.apk", "QmClient-android-armeabi-v7a.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == (os.environ["PRERELEASE"] == "true")
           assets = {asset["name"]: asset for asset in release["assets"]}

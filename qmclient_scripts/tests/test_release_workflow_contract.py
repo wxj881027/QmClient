@@ -55,6 +55,8 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			"QmClient-ubuntu-24.04.tar.xz",
 			"QmClient-macOS.dmg",
 			"QmClient-android.apk",
+			"QmClient-android-arm64-v8a.apk",
+			"QmClient-android-armeabi-v7a.apk",
 			"QmClient-android.aab",
 		):
 			self.assertIn(f"release-assets/{asset}", draft_step)
@@ -93,6 +95,25 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("QM_ANDROID_KEYSTORE_BASE64", workflow)
 		self.assertIn("Required Android release secret", workflow)
 		self.assertIn("ANDROID_PACKAGE_NAME: com.qmclient.client", workflow)
+
+	def test_android_release_strips_native_libraries_and_uploads_symbols(self) -> None:
+		gradle = (REPO_ROOT / "scripts/android/files/build.gradle").read_text(encoding="utf-8")
+		self.assertNotIn("doNotStrip", gradle)
+		self.assertIn("universalApk true", gradle)
+		self.assertIn("include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'", gradle)
+
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		self.assertIn("name: android-symbols", workflow)
+		self.assertIn("QmClient-android-arm64-v8a.apk", workflow)
+		self.assertIn("QmClient-android-armeabi-v7a.apk", workflow)
+
+		script = (REPO_ROOT / "qmclient_scripts/android/cmake_android.sh").read_text(encoding="utf-8")
+		self.assertIn("-DSERVER=OFF", script)
+		self.assertIn("symbols/$2/libDDNet.so", script)
+		self.assertNotIn("libDDNet-Server.so", script)
+		# 发布包必须显式剥离：Gradle 找不到 NDK 的 strip 工具时只会告警并原样打包。
+		self.assertIn("llvm-strip", script)
+		self.assertIn("--strip-unneeded", script)
 
 	def test_tag_release_verifies_the_macos_dmg(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")

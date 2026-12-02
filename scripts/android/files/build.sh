@@ -84,7 +84,29 @@ else
 	build_gradle buildrelease
 	build_gradle assembleRelease
 fi
-cp build/outputs/apk/"$RELEASE_TYPE_NAME"/"$APK_BASENAME"-"$RELEASE_TYPE_NAME".apk "$APK_BASENAME".apk
+
+APK_DIR="build/outputs/apk/${RELEASE_TYPE_NAME}"
+find_apk() {
+	find "$APK_DIR" -maxdepth 1 -type f -name "*${1}*.apk" | head -n 1
+}
+
+UNIVERSAL_APK="$(find_apk universal)"
+if [ -z "${UNIVERSAL_APK}" ]; then
+	UNIVERSAL_APK="${APK_DIR}/${APK_BASENAME}-${RELEASE_TYPE_NAME}.apk"
+fi
+if [ ! -f "${UNIVERSAL_APK}" ]; then
+	echo "Universal APK not found under ${APK_DIR}"
+	ls -lah "${APK_DIR}" || true
+	exit 1
+fi
+cp "${UNIVERSAL_APK}" "${APK_BASENAME}.apk"
+
+for ABI in arm64-v8a armeabi-v7a; do
+	SPLIT_APK="$(find_apk "${ABI}")"
+	if [ -n "${SPLIT_APK}" ]; then
+		cp "${SPLIT_APK}" "${APK_BASENAME}-${ABI}.apk"
+	fi
+done
 
 if [[ "${APK_BUILD_TYPE}" == "Release" ]]; then
 	build_gradle bundleRelease
