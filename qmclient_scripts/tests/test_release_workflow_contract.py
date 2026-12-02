@@ -156,6 +156,21 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("wxj881027/QmClient", script)
 		self.assertNotIn("sjrc6/TaterClient-ddnet", script)
 
+	def test_release_packages_strip_bundled_native_symbols(self) -> None:
+		# 预编译运行库自带的符号表/调试段不应进入发布包；Windows 的打包链默认不 strip。
+		cmake = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+		self.assertIn("LLVM_STRIP_EXECUTABLE", cmake)
+		self.assertIn("--strip-all", cmake)
+		self.assertIn("STRIP_PREBUILT_FILE_COMMANDS", cmake)
+		self.assertIn("strip -x", cmake)
+		self.assertIn("chmod -R u+w", cmake)
+		self.assertIn("SDL3.framework/Versions/A/Headers", cmake)
+		strip_at = cmake.index("${DMG_STRIP_COMMANDS}")
+		self.assertLess(strip_at, cmake.index("${DMG_SDL3_FRAMEWORK_SIGN_COMMANDS}", strip_at))
+
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		self.assertIn('strip -x "${APP}/${IOS_APP_NAME}"', workflow)
+
 
 if __name__ == "__main__":
 	unittest.main()
