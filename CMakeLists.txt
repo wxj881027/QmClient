@@ -3481,6 +3481,8 @@ if(CLIENT)
     QmUi/QmCardRegistry.h
     QmUi/QmSearchHeader.cpp
     QmUi/QmSearchHeader.h
+    QmUi/QmSearchMascot.cpp
+    QmUi/QmSearchMascot.h
     QmUi/QmCardWiki.cpp
     QmUi/QmCardWiki.h
     QmUi/QmCardWikiPanel.cpp
@@ -5376,6 +5378,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_console_scroll_test.cpp
     src/test/unit/qmclient/ui/qm_console_caret_test.cpp
     src/test/unit/qmclient/settings/qm_search_header_test.cpp
+    src/test/unit/qmclient/settings/qm_search_mascot_test.cpp
     src/test/unit/qmclient/settings/qm_search_answers_test.cpp
     src/test/unit/qmclient/ui/qm_interaction_source_test.cpp
     src/test/unit/qmclient/ui/qm_console_ui_layout_test.cpp

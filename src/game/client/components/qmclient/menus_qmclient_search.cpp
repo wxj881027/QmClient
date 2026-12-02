@@ -11,8 +11,10 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmChatBubble.h>
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/QmSearchHeader.h>
+#include <game/client/QmUi/QmSearchMascot.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
@@ -27,6 +29,7 @@
 #include <game/client/QmUi/cards/QmCardMeasureRevision.h>
 #include <game/client/QmUi/cards/QmSearchAnswerCard.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
@@ -64,10 +67,14 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 	const SSettingsPageLayoutFrame Page = SettingsPageLayout(MainView, UiScale);
 	const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();
 	if(!ReadOnly && !Ui()->DrawingSuppressed() && m_GlobalSearchHeaderSession.NeedsEntry(m_SettingsCardDeckDisplayCycle))
+	{
 		m_GlobalSearchHeaderSession.Enter(m_SettingsCardDeckDisplayCycle,
 			secure_rand_below(m_GlobalSearchHeaderSession.ChoiceCount()),
 			secure_rand_below(qm_search_header::NUM_LOGOS),
 			secure_rand_below(m_GlobalSearchHeaderSession.PlaceholderChoiceCount()));
+		m_GlobalSearchMascot = qm_search_mascot::SState{};
+		m_GlobalSearchTipIndex = secure_rand_below(qm_search_mascot::NUM_TIPS);
+	}
 	CLineInputBuffered<128> &ModuleSearchInput = m_GlobalCardSearchInput;
 	const bool SearchInputAvailable = !ReadOnly && !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_KeyBinder.IsActive();
 	// 进入「搜索」页的一次性聚焦请求：页签点击帧仍处于按下状态，
@@ -391,6 +398,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		}
 		Ui()->ClipDisable();
 	}
+
 	if(m_SettingsPopupViewport.w <= 0.0f)
 		m_SettingsPopupViewport = Page.m_ScrollViewport;
 
@@ -452,6 +460,83 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			});
 			if(It != vCards.end() && NavigateToSettingsCard(It->m_Target, It->m_pStableId, It->m_vMatchKeys))
 				Ui()->ReleaseActiveTextInput(&m_GlobalCardSearchInput);
+		}
+	}
+
+	// 右下角吉祥物：只复用玩家皮肤，不做 Live2D 运行时。
+	// 空态带 Tips 气泡；结果态缩一档停在输入条右侧，横向空间不足时让位隐藏。
+	// 画在卡组之后，保证结果页里不会被最后一行卡片切掉头部。
+	if(!QmSettingsMobilePlatform() && !Ui()->MeasurementOnly())
+	{
+		const CUIRect MascotRect = HasSearchQuery ?
+						   qm_search_mascot::ResolveDockedLayout(Page.m_ContentViewport, SearchFieldRect, UiScale) :
+						   qm_search_mascot::ResolveLayout(Page.m_ContentViewport, &SearchFieldRect, UiScale);
+		if(MascotRect.w > 0.0f)
+		{
+			const vec2 MascotCenter = MascotRect.Center() + vec2(0.0f, -MascotRect.h * 0.12f);
+			const vec2 MouseDelta = Ui()->MousePos() - MascotCenter;
+			const float MouseDistance = length(MouseDelta);
+			const bool NearCursor = MouseDistance < MascotRect.h * ui_token::global_search::MASCOT_LOOK_RADIUS_RATIO;
+			vec2 LookDirection(1.0f, 0.0f);
+			if(MouseDistance > 0.001f)
+			{
+				vec2 RawDirection = MouseDelta / MouseDistance;
+				// Tee 的眼睛朝向按 x 符号镜像，必须保持面向右侧。
+				RawDirection.x = std::max(RawDirection.x, 0.05f);
+				LookDirection = normalize(RawDirection);
+			}
+			const float LeanTarget = NearCursor ? std::clamp(MouseDelta.x / (MascotRect.w * 1.6f), -1.0f, 1.0f) : 0.0f;
+			const bool MotionEnabled = g_Config.m_QmUiMotionLevel > 0;
+			bool Poked = false;
+			if(!ReadOnly)
+			{
+				static char s_GlobalSearchMascotButtonId;
+				Poked = Ui()->DoButtonLogic(&s_GlobalSearchMascotButtonId, 0, &MascotRect, BUTTONFLAG_LEFT) != 0;
+				if(Poked)
+					GameClient()->m_Sounds.Play(CSounds::CHN_GUI, SOUND_QM_MASCOT_POKE, 0.7f);
+				qm_search_mascot::Advance(m_GlobalSearchMascot, GameClient()->UiRuntimeV2()->FrameDt(), MascotRect.w, LeanTarget, true, Poked, MotionEnabled,
+					(unsigned)secure_rand_below(1 << 16));
+			}
+			const qm_search_mascot::SPose MascotPose = qm_search_mascot::ResolvePose(m_GlobalSearchMascot, MascotRect.w, MotionEnabled, NearCursor && !ReadOnly);
+			if(MascotPose.m_Draw)
+			{
+				CTeeRenderInfo MascotInfo;
+				MascotInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
+				Ui()->ClipEnable(&Page.m_ContentViewport);
+				qm_search_mascot::Render(Ui(), RenderTools(), MascotInfo, MascotRect, MascotPose, LookDirection);
+				Ui()->ClipDisable();
+				// 空态气泡：随机 Tips，尾尖锚在 Tee 头顶，复用聊天皮肤的气泡几何。
+				if(!HasSearchQuery)
+				{
+					const char *pTip = qm_search_mascot::TIPS[std::clamp(m_GlobalSearchTipIndex, 0, qm_search_mascot::NUM_TIPS - 1)];
+					const float TipFontSize = SmallSize;
+					const vec2 TipTextSize(TextRender()->TextWidth(TipFontSize, pTip), TextRender()->TextBoundingBox(TipFontSize, pTip).m_H);
+					const auto BubbleStyle = qm_chat_bubble::EStyle::COMIC;
+					const auto NaturalBubble = qm_chat_bubble::Layout(vec2(0.0f, 0.0f), TipTextSize, TipFontSize, 1.0f, BubbleStyle);
+					const vec2 BubbleAnchor = qm_search_mascot::ResolveBubbleAnchor(Page.m_ContentViewport, MascotRect, NaturalBubble.m_Size, NaturalBubble.m_TailHeight, UiScale);
+					const auto Bubble = qm_chat_bubble::Layout(BubbleAnchor, TipTextSize, TipFontSize, 1.0f, BubbleStyle);
+					// 视口过矮时气泡会顶到空态搜索条：宁可不画气泡，也不让两层控件叠在一起。
+					const CUIRect BubbleRect{Bubble.m_Position.x, Bubble.m_Position.y, Bubble.m_Size.x, Bubble.m_Size.y + Bubble.m_TailHeight};
+					const float FieldGap = ui_token::global_search::MASCOT_FIELD_GAP * UiScale;
+					const bool BubbleOverlapsField = BubbleRect.x < SearchFieldRect.x + SearchFieldRect.w &&
+									 BubbleRect.x + BubbleRect.w > SearchFieldRect.x &&
+									 BubbleRect.y < SearchFieldRect.y + SearchFieldRect.h + FieldGap &&
+									 BubbleRect.y + BubbleRect.h > SearchFieldRect.y - FieldGap;
+					const bool BubbleTooWide = Bubble.m_Size.x > ui_token::global_search::MASCOT_BUBBLE_MAX_WIDTH * std::max(UiScale, 0.1f);
+					if(!BubbleOverlapsField && !BubbleTooWide)
+					{
+						const auto BubbleColors = qm_chat_bubble::Palette(BubbleStyle, true, ui_token::color::SURFACE_ELEVATED, ui_token::color::TEXT_PRIMARY, MascotPose.m_Alpha);
+						qm_chat_bubble::Render(Graphics(), Bubble, BubbleColors);
+						CTextCursor BubbleCursor;
+						BubbleCursor.m_FontSize = TipFontSize;
+						BubbleCursor.m_LineWidth = TipTextSize.x + 1.0f;
+						BubbleCursor.m_Flags = TEXTFLAG_RENDER;
+						BubbleCursor.SetPosition(Bubble.m_TextPosition);
+						qm_chat_bubble::RenderText(TextRender(), BubbleCursor, pTip, BubbleColors.m_Text,
+							TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(BubbleColors.m_Text.a));
+					}
+				}
+			}
 		}
 	}
 

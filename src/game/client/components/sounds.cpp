@@ -106,6 +106,9 @@ static int LoadSoundPackSample(const CSoundPack &SoundPack, const char *pFilenam
 		// Windows 路径查询的分配失败只影响当前样本。
 		return -1;
 	}
+	// 内置音效沿用 WV；Qm 自有音效可用体积更小的 Opus，按扩展名分派解码器。
+	if(str_endswith_nocase(pLoadFilename, ".opus") != nullptr)
+		return pSound->LoadOpus(pLoadFilename);
 	return pSound->LoadWV(pLoadFilename);
 }
 

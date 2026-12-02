@@ -33,6 +33,7 @@
 #include <game/client/QmUi/QmScreenshotEditor.h>
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/QmSearchHeader.h>
+#include <game/client/QmUi/QmSearchMascot.h>
 #include <game/client/QmUi/QmSeasonalSidebar.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/QmVoteMenu.h>
@@ -2805,6 +2806,8 @@ public:
 	int m_AppearanceSettingsTab = APPEARANCE_TAB_HUD;
 	CLineInputBuffered<128> m_GlobalCardSearchInput;
 	qm_search_header::CSession m_GlobalSearchHeaderSession;
+	qm_search_mascot::SState m_GlobalSearchMascot;
+	int m_GlobalSearchTipIndex = 0;
 	// 进入「搜索」页时自动聚焦输入框的一次性请求，由搜索页渲染侧消费。
 	bool m_FocusSettingsSearchOnEntry = false;
 	void ReleaseQmClientSettingsSearchInput();

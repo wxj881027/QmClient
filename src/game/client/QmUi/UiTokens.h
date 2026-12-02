@@ -708,11 +708,12 @@ namespace ui_token::global_search
 	inline constexpr float DOCKED_WIDTH_RATIO = 0.68f;
 	inline constexpr float DOCKED_MIN_WIDTH = 320.0f;
 	inline constexpr float DOCKED_MAX_WIDTH = 820.0f;
-	inline constexpr float DOCKED_HEIGHT_RATIO = 2.25f;
+	inline constexpr float DOCKED_HEIGHT_RATIO = 1.95f;
 	inline constexpr float DOCKED_FONT_RATIO = 1.18f; // × 正文字号
-	inline constexpr float DOCKED_MIN_HEIGHT = 36.0f;
-	inline constexpr float DOCKED_MAX_HEIGHT = 64.0f;
-	inline constexpr float DOCKED_BOTTOM_MARGIN = 18.0f;
+	inline constexpr float DOCKED_MIN_HEIGHT = 32.0f;
+	inline constexpr float DOCKED_MAX_HEIGHT = 56.0f;
+	// 页面 viewport 已含 PAGE_INSET，这里只再留一档常规缝，避免贴底输入条离底边过远。
+	inline constexpr float DOCKED_BOTTOM_MARGIN = spacing::SM;
 
 	// 结果区与底部输入条之间的缝；输入条移动时仍按目标位置裁结果区。
 	inline constexpr float RESULTS_GAP = 14.0f;
@@ -727,6 +728,21 @@ namespace ui_token::global_search
 	inline constexpr float HINT_TEXT_SIZE_RATIO = 0.86f; // × 小字字号
 	inline constexpr float SUGGESTION_ALPHA = 0.86f;
 	inline constexpr float HINT_ALPHA = 0.64f;
+
+	// 搜索页右下角吉祥物：尺寸按内容视口比例夹取，避免窄屏或超宽屏压过页面主体。
+	inline constexpr float MASCOT_SIZE = 88.0f;
+	inline constexpr float MASCOT_MARGIN = spacing::LG;
+	inline constexpr float MASCOT_FIELD_GAP = spacing::MD;
+	inline constexpr float MASCOT_MAX_VP_HEIGHT = 0.22f;
+	inline constexpr float MASCOT_MAX_VP_WIDTH = 0.16f;
+	inline constexpr float MASCOT_LOOK_RADIUS_RATIO = 2.2f; // × 吉祥物尺寸
+	// 结果态：吉祥物缩一档并贴住右下角，和更矮的底部输入条并排。
+	inline constexpr float MASCOT_DOCKED_SCALE = 0.78f;
+	inline constexpr float MASCOT_DOCKED_MARGIN = spacing::SM;
+	inline constexpr float MASCOT_FIELD_GAP_X = spacing::MD;
+	// 空态聊天气泡：内容为随机 Tips，最多一行。
+	inline constexpr float MASCOT_BUBBLE_GAP = spacing::XS;
+	inline constexpr float MASCOT_BUBBLE_MAX_WIDTH = 240.0f;
 } // namespace ui_token::global_search
 
 namespace ui_token::tee_preview
@@ -1454,6 +1470,8 @@ namespace ui_token::confirm_dialog
 	// 10 号字放进 20 高按钮，上下各留约 5px，避免确认键文字贴边。
 	inline constexpr float COMPACT_PADDING = spacing::MD;
 	inline constexpr float COMPACT_MESSAGE_GAP = spacing::MD;
+	// 无标题确认多行正文的行间留白，测量高度与绘制必须共用同一值。
+	inline constexpr float COMPACT_LINE_SPACING = spacing::XS;
 	inline constexpr float COMPACT_BUTTON_SPACING = spacing::SM;
 	inline constexpr float COMPACT_BUTTON_HEIGHT = 20.0f;
 } // namespace ui_token::confirm_dialog
