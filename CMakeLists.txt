@@ -8171,6 +8171,27 @@ if(CLIENT AND DMGBUILD_FOUND)
   endif()
 
 
+  # 发布包剥离本地符号（保留导出符号），并裁掉 SDL3.framework 里运行期不需要的
+  # Headers/CMake。两步都必须发生在下面的 ad-hoc codesign 之前，否则签名失效。
+  set(DMG_STRIP_COMMANDS)
+  set(DMG_SERVER_STRIP_COMMANDS)
+  set(DMG_SDL3_PRUNE_COMMANDS)
+  if(CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$")
+    list(APPEND DMG_STRIP_COMMANDS
+      COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/'*"
+      COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/'*.dylib")
+    set(DMG_SERVER_STRIP_COMMANDS
+      COMMAND strip -x ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE})
+    if(SDL3_COPY_DIRS)
+      list(APPEND DMG_STRIP_COMMANDS
+        COMMAND strip -x ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/SDL3)
+      list(APPEND DMG_SDL3_PRUNE_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/Headers
+        COMMAND ${CMAKE_COMMAND} -E remove ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Headers
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/Resources/CMake)
+    endif()
+  endif()
+
   add_custom_command(OUTPUT ${CPACK_PACKAGE_FILE_NAME}.dmg
     COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}
     ${DMG_MKDIR_COMMANDS}
@@ -8193,6 +8214,8 @@ if(CLIENT AND DMGBUILD_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/darwin_strip_rpath.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
     COMMAND ${CMAKE_INSTALL_NAME_TOOL} -add_rpath @loader_path/../Frameworks ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/qmclient_scripts/darwin_fix_install_names.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks --executable ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
+    ${DMG_SDL3_PRUNE_COMMANDS}
+    ${DMG_STRIP_COMMANDS}
     ${DMG_SDL3_FRAMEWORK_SIGN_COMMANDS}
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/*.dylib
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
@@ -8204,6 +8227,7 @@ if(CLIENT AND DMGBUILD_FOUND)
     COMMAND ${CMAKE_COMMAND} -E copy bundle/server/Info.plist ${PROJECT_SOURCE_DIR}/other/bundle/server/PkgInfo ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:game-server> $<TARGET_FILE:game-server-launcher> ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/darwin_strip_rpath.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
+    ${DMG_SERVER_STRIP_COMMANDS}
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
     COMMAND ${CMAKE_COMMAND} -E copy ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
 
@@ -8239,6 +8263,29 @@ if(TARGET_OS STREQUAL "windows")
   find_program(7Z_EXECUTABLE 7z)
 endif()
 
+# ddnet-libs 提供的 Windows x64 FFmpeg DLL 仍带 COFF 符号表与 DWARF 段，而 Windows
+# 的打包默认不 strip（CPACK_STRIP_FILES 与下面的 STRIP_TARGET_COMMANDS 都排除了
+# Windows）。这里在打包副本上补齐：只处理未签名的 FFmpeg 运行库，其余 DLL 要么已经
+# 精简，要么带 Authenticode 签名，strip 会使签名失效。
+set(STRIP_PREBUILT_DLL_NAMES)
+if(TARGET_OS STREQUAL "windows" AND CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$")
+  find_program(LLVM_STRIP_EXECUTABLE NAMES llvm-strip
+    HINTS "$ENV{ProgramFiles}/LLVM/bin" "$ENV{ProgramW6432}/LLVM/bin")
+  if(LLVM_STRIP_EXECUTABLE)
+    foreach(file ${CPACK_FILES})
+      get_filename_component(prebuilt_name ${file} NAME)
+      if(prebuilt_name MATCHES "^(avcodec|avformat|avutil|swresample|swscale)-.*[.]dll$")
+        list(APPEND STRIP_PREBUILT_DLL_NAMES ${prebuilt_name})
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES STRIP_PREBUILT_DLL_NAMES)
+  elseif(DEFINED ENV{CI})
+    message(FATAL_ERROR "CI release packaging requires llvm-strip to slim bundled FFmpeg DLLs")
+  else()
+    message(WARNING "llvm-strip not found; bundled FFmpeg DLLs keep debug symbols")
+  endif()
+endif()
+
 foreach(ext zip tar.gz tar.xz 7z)
   string(REPLACE . _ EXT_SLUG ${ext})
   set(TMPDIR pack_${CPACK_PACKAGE_FILE_NAME}_${EXT_SLUG}/${CPACK_PACKAGE_FILE_NAME})
@@ -8251,6 +8298,11 @@ foreach(ext zip tar.gz tar.xz 7z)
   set(COPY_DIR_COMMANDS)
   set(COPY_TARGET_COMMANDS)
   set(STRIP_TARGET_COMMANDS)
+  set(STRIP_PREBUILT_FILE_COMMANDS)
+  foreach(prebuilt_name ${STRIP_PREBUILT_DLL_NAMES})
+    list(APPEND STRIP_PREBUILT_FILE_COMMANDS
+      COMMAND ${LLVM_STRIP_EXECUTABLE} --strip-unneeded ${TMPDIR}/${prebuilt_name})
+  endforeach()
   foreach(file ${CPACK_FILES})
     list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/${file} ${TMPDIR}/)
   endforeach()
@@ -8293,6 +8345,7 @@ foreach(ext zip tar.gz tar.xz 7z)
     ${COPY_DIR_COMMANDS}
     ${COPY_TARGET_COMMANDS}
     ${STRIP_TARGET_COMMANDS}
+    ${STRIP_PREBUILT_FILE_COMMANDS}
     ${PACKAGE_COMMAND}
     DEPENDS ${CPACK_TARGETS} ${CPACK_FILES}
   )

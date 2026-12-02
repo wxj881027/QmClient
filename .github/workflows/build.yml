@@ -860,6 +860,8 @@ jobs:
             exit 1
           fi
           test -x "${APP}/${IOS_APP_NAME}"
+          # 发布包剥离本地符号，减小 IPA（当前 IPA 未签名，无需重新签名）。
+          strip -x "${APP}/${IOS_APP_NAME}"
           plutil -p "${APP}/Info.plist" | grep -q "${IOS_BUNDLE_ID}"
           lipo -info "${APP}/${IOS_APP_NAME}" | grep -q "arm64"
 
