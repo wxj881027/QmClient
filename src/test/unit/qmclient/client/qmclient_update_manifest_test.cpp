@@ -181,7 +181,7 @@ TEST(QmClientUpdateRelease, RejectsPrereleaseMissingAssetAndForeignDownloadUrl)
 	}
 }
 
-TEST(QmClientUpdateRelease, PreviewChannelSkipsNightlyAndPrefersPromotedStableOverCandidate)
+TEST(QmClientUpdateRelease, PreviewChannelIgnoresDraftIncompleteAndOlderNightly)
 {
 	CJsonStringWriter Writer;
 	Writer.BeginArray();
@@ -203,7 +203,7 @@ TEST(QmClientUpdateRelease, PreviewChannelSkipsNightlyAndPrefersPromotedStableOv
 	EXPECT_FALSE(Release.m_Candidate);
 }
 
-TEST(QmClientUpdateRelease, PreviewChannelFallsBackToCandidateThenLatestStable)
+TEST(QmClientUpdateRelease, PreviewChannelPrefersNewestNightlyAndFallsBackToLatestStable)
 {
 	CJsonStringWriter Writer;
 	Writer.BeginArray();
@@ -215,9 +215,17 @@ TEST(QmClientUpdateRelease, PreviewChannelFallsBackToCandidateThenLatestStable)
 	SQmClientUpdateRelease Release;
 	char aError[256];
 	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.2-preview.1", Release, aError, sizeof(aError), true)) << aError;
-	EXPECT_STREQ(Release.m_aVersion, "3.4");
-	EXPECT_TRUE(Release.m_Candidate);
-	ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false)) << aError;
+	EXPECT_STREQ(Release.m_aVersion, "3.5-preview.99");
+	EXPECT_FALSE(Release.m_Candidate);
+	EXPECT_TRUE(Release.m_NewVersion);
+
+	// 列表里没有 nightly/候选时，预览通道回落到最新正式版。
+	CJsonStringWriter StableWriter;
+	StableWriter.BeginArray();
+	WriteRelease(StableWriter, "v3.3", false);
+	StableWriter.EndArray();
+	const std::string StableJson = StableWriter.GetOutputString();
+	ASSERT_TRUE(ParseQmClientReleaseInfo(StableJson.c_str(), StableJson.size(), "3.3", Release, aError, sizeof(aError), false)) << aError;
 	EXPECT_STREQ(Release.m_aVersion, "3.3");
 	EXPECT_FALSE(Release.m_Candidate);
 	EXPECT_FALSE(Release.m_NewVersion);
@@ -622,7 +630,6 @@ TEST(QmClientReleaseInfo, PreviewListKeepsNewestCandidateEvenWhenItsPackageIsNot
 	Writer.BeginArray();
 	WriteRelease(Writer, "v3.4", true);
 	WriteRelease(Writer, "v3.5", true, false, false);
-	WriteRelease(Writer, "v3.6-preview.2", true);
 	Writer.EndArray();
 	const std::string Json = Writer.GetOutputString();
 	SQmClientUpdateRelease Release;
