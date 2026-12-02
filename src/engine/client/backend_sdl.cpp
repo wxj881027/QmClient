@@ -4,7 +4,7 @@
 #ifndef CONF_BACKEND_OPENGL_ES
 #include <GL/glew.h>
 #elif defined(CONF_PLATFORM_IOS)
-#include <OpenGLES/ES3/gl3.h>
+#include <OpenGLES/ES3/gl.h>
 #else
 #include <GLES3/gl3.h>
 #endif
