@@ -15,6 +15,7 @@ on:
         options:
           - all
           - android
+          - ios
       android_arch:
         description: "Android architectures (publishing always builds all)"
         required: true
@@ -124,7 +125,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: plan
-    if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.target_platform != 'android' && inputs.target_platform != 'ios') || inputs.release_tag != ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
@@ -589,6 +590,7 @@ jobs:
     name: Android
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'ios' || inputs.release_tag != ''
     env:
       ANDROID_APP_NAME: QmClient
       # PR 只验证 arm64（真机主流 ABI）：all 会串行编 4 套 ABI，占掉 40+ 分钟，
@@ -780,12 +782,127 @@ jobs:
         if: always()
         run: ccache --show-stats || true
 
+  build_ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 120
+    if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
+    env:
+      IOS_APP_NAME: QmClient
+      IOS_BUNDLE_ID: org.qmclient.client
+      IOS_BUILD_DIR: build-ios
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Validate and update version from tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: |
+          python3 qmclient_scripts/bump_version.py --tag "$RELEASE_TAG"
+          echo "Updated version files:"
+          grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
+
+      - name: Setup Python
+        id: setup-python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+
+      - name: Install Rust target (iOS)
+        run: rustup target add aarch64-apple-ios
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc  # v2.9.1
+
+      - name: Install iOS build dependencies
+        shell: bash
+        env:
+          PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          if ! command -v cmake >/dev/null 2>&1; then
+            brew install cmake
+          fi
+          "${PYTHON_EXECUTABLE}" -m pip install --upgrade pip
+          "${PYTHON_EXECUTABLE}" -m pip install fonttools==4.65.0 Pillow==12.3.0
+
+      - name: Verify Xcode and iOS SDK
+        run: |
+          set -euo pipefail
+          xcode-select -p
+          xcrun --sdk iphoneos --show-sdk-path
+          cmake --version
+
+      - name: Build iOS app
+        shell: bash
+        env:
+          PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
+        run: |
+          chmod +x scripts/ios/cmake_ios.sh
+          scripts/ios/cmake_ios.sh device "${IOS_APP_NAME}" "${IOS_BUNDLE_ID}" Release "${IOS_BUILD_DIR}"
+
+      - name: Collect and verify iOS package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find "${IOS_BUILD_DIR}" -type d -name "${IOS_APP_NAME}.app" | head -n 1)"
+          if [ -z "${APP}" ]; then
+            echo "No ${IOS_APP_NAME}.app found under ${IOS_BUILD_DIR}"
+            find "${IOS_BUILD_DIR}" -maxdepth 4 -type d -name "*.app" || true
+            exit 1
+          fi
+          test -x "${APP}/${IOS_APP_NAME}"
+          plutil -p "${APP}/Info.plist" | grep -q "${IOS_BUNDLE_ID}"
+          lipo -info "${APP}/${IOS_APP_NAME}" | grep -q "arm64"
+
+          mkdir -p dist/Payload
+          ditto "${APP}" "dist/Payload/${IOS_APP_NAME}.app"
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent Payload "${IOS_APP_NAME}-iOS.ipa")
+          rm -rf dist/Payload
+
+          unzip -l "dist/${IOS_APP_NAME}-iOS.ipa" | grep -q "Payload/${IOS_APP_NAME}.app/${IOS_APP_NAME}"
+          size=$(stat -f%z "dist/${IOS_APP_NAME}-iOS.ipa")
+          if [ "${size}" -lt 1000000 ]; then
+            echo "iOS package too small: ${size} bytes"
+            exit 1
+          fi
+          echo "Verified: dist/${IOS_APP_NAME}-iOS.ipa (${size} bytes)"
+          ls -lah dist
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: packaged-ios
+          path: dist/QmClient-iOS.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Build Summary"
+            echo "- **Platform**: iOS"
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Artifact**: QmClient-iOS.ipa (unsigned; sign before installing on a device)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release-desktop:
     name: Publish Complete Release
     runs-on: ubuntu-24.04
     needs:
       - build
       - build_android
+      - build_ios
     if: (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') && github.repository == 'wxj881027/QmClient'
     permissions:
       contents: write
@@ -926,6 +1043,7 @@ jobs:
             release-assets/QmClient-windows-setup-arm64-update.json.sig
             release-assets/QmClient-ubuntu-24.04.tar.xz
             release-assets/QmClient-macOS.dmg
+            release-assets/QmClient-iOS.ipa
             release-assets/QmClient-android.apk
             release-assets/QmClient-android.aab
 
@@ -940,7 +1058,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-android.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-iOS.ipa", "QmClient-android.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == (os.environ["PRERELEASE"] == "true")
           assets = {asset["name"]: asset for asset in release["assets"]}
