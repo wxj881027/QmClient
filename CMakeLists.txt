@@ -1111,6 +1111,21 @@ elseif(TARGET_OS STREQUAL "ios")
   find_library(SECURITY Security)
   find_library(SYSTEMCONFIGURATION SystemConfiguration)
   find_library(UIKIT UIKit)
+  if(CMAKE_OSX_SYSROOT MATCHES "iphonesimulator")
+    set(IOS_SDK_NAME iphonesimulator)
+  else()
+    set(IOS_SDK_NAME iphoneos)
+  endif()
+  execute_process(
+    COMMAND xcrun --sdk ${IOS_SDK_NAME} --show-sdk-path
+    OUTPUT_VARIABLE IOS_SDK_PATH
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE IOS_SDK_RESULT
+  )
+  if(NOT IOS_SDK_RESULT EQUAL 0 OR NOT IS_DIRECTORY "${IOS_SDK_PATH}/System/Library/Frameworks/OpenGLES.framework")
+    message(FATAL_ERROR "iOS OpenGLES framework not found in the selected SDK: ${IOS_SDK_PATH}")
+  endif()
+  set(IOS_OPENGLES_FRAMEWORK_DIR "${IOS_SDK_PATH}/System/Library/Frameworks")
   set(PLATFORM_CLIENT src/ios/ios_main.mm)
   set(PLATFORM_CLIENT_LIBS ${AUDIOTOOLBOX} ${AVFOUNDATION} ${COREBLUETOOTH} ${COREFOUNDATION} ${COREGRAPHICS} ${COREHAPTICS} ${COREMOTION} ${FOUNDATION} ${GAMECONTROLLER} ${IOS_METAL} ${OPENGLES} ${QUARTZCORE} ${SECURITY} ${SYSTEMCONFIGURATION} ${UIKIT})
   set(PLATFORM_LIBS)
@@ -3054,7 +3069,6 @@ foreach(s ${GAME_SHARED})
 endforeach()
 list(REMOVE_ITEM GAME_SHARED ${ENGINE_UUID_SHARED})
 set(GAME_GENERATED_SHARED
-  src/generated/data_types.h
   src/generated/git_revision.cpp
 )
 set(DEPS ${DEP_JSON} ${DEP_MD5} ${ZLIB_DEP})
@@ -3075,7 +3089,7 @@ set(LIBS
 )
 
 # Targets
-add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX} src/generated/data_types.h)
+add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX})
 target_include_directories(engine-gfx PRIVATE ${PNG_INCLUDE_DIRS})
 if(WebP_FOUND)
   target_compile_definitions(engine-gfx PRIVATE CONF_WEBP)
@@ -3088,9 +3102,8 @@ add_library(engine-shared EXCLUDE_FROM_ALL OBJECT ${ENGINE_EXTERNAL} ${ENGINE_IN
 add_library(game-shared EXCLUDE_FROM_ALL OBJECT ${GAME_SHARED} ${GAME_GENERATED_SHARED})
 add_dependencies(engine-shared generate_protocol)
 add_dependencies(game-shared generate_protocol)
-if(TARGET_OS STREQUAL "ios")
-  add_dependencies(game-shared generate_content_types)
-endif()
+add_dependencies(engine-gfx generate_content_types)
+add_dependencies(game-shared generate_content_types)
 list(APPEND TARGETS_OWN engine-gfx engine-shared game-shared)
 
 if(DISCORD AND NOT DISCORD_DYNAMIC)
@@ -4692,6 +4705,7 @@ if(CLIENT)
       set_target_properties(game-client PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
     endif()
     target_link_options(game-client PRIVATE "-ObjC")
+    target_compile_options(game-client PRIVATE "-F${IOS_OPENGLES_FRAMEWORK_DIR}")
     add_custom_command(TARGET game-client POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/data $<TARGET_BUNDLE_DIR:game-client>/data
       COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/storage.cfg $<TARGET_BUNDLE_DIR:game-client>/storage.cfg
