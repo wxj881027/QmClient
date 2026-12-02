@@ -1681,8 +1681,6 @@ public:
 		};
 		static constexpr float POPUP_MAX_WIDTH = 200.0f;
 		static constexpr float POPUP_FONT_SIZE = 10.0f;
-		static constexpr float POPUP_BUTTON_HEIGHT = 12.0f;
-		static constexpr float POPUP_BUTTON_SPACING = 5.0f;
 
 		CUi *m_pUI; // set by CUi when popup is shown
 		char m_aPositiveButtonLabel[128];

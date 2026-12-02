@@ -101,6 +101,29 @@ TEST_F(QmConfirmPopupResult, CancelingWritesCanceledResult)
 	EXPECT_FALSE(m_Ui.IsPopupOpen(&Context));
 }
 
+TEST_F(QmConfirmPopupResult, CompactPanelButtonsLeaveVerticalTextBreathingRoom)
+{
+	CUi::SConfirmPopupContext Context;
+	ShowUntitledPanel(Context, "Remove this friend?");
+	const CUIRect *pPopup = m_Ui.GetPopupMenuRect(&Context);
+	ASSERT_NE(pPopup, nullptr);
+	const CUIRect Confirm = RenderedPanelButton(true);
+	const CUIRect Cancel = RenderedPanelButton(false);
+	constexpr float SubPixelSlack = 1.0f;
+	EXPECT_NEAR(Confirm.h, Cancel.h, SubPixelSlack);
+	EXPECT_GE(Confirm.h, ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT - SubPixelSlack);
+	EXPECT_GE(Cancel.x - pPopup->x, ui_token::confirm_dialog::COMPACT_PADDING - SubPixelSlack);
+	EXPECT_GE(Confirm.x - (Cancel.x + Cancel.w), ui_token::confirm_dialog::COMPACT_BUTTON_SPACING - SubPixelSlack);
+	EXPECT_GE(pPopup->y + pPopup->h - (Confirm.y + Confirm.h), ui_token::confirm_dialog::COMPACT_PADDING - SubPixelSlack);
+	// 确认键上方至少容纳正文顶部内边距、一行正文和正文到按钮的间距。
+	EXPECT_GE(Confirm.y - pPopup->y, ui_token::confirm_dialog::COMPACT_PADDING + CUi::SConfirmPopupContext::POPUP_FONT_SIZE + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP - SubPixelSlack);
+
+	Frame(Confirm.Center(), false);
+	Frame(Confirm.Center(), true);
+	Frame(Confirm.Center(), false);
+	EXPECT_EQ(Context.m_Result, CUi::SConfirmPopupContext::CONFIRMED);
+}
+
 TEST_F(QmConfirmPopupResult, EscapeClosesWithoutResultSoCallersTreatItAsCancel)
 {
 	CUi::SConfirmPopupContext Context;

@@ -1450,6 +1450,12 @@ namespace ui_token::confirm_dialog
 	inline constexpr float TITLE_HEIGHT = 24.0f;
 	// 底部按钮高度（与设置页按钮同档）。
 	inline constexpr float BUTTON_HEIGHT = 28.0f;
+	// 无标题紧凑确认：正文四周、正文到按钮、按钮之间的间距，以及按钮高度。
+	// 10 号字放进 20 高按钮，上下各留约 5px，避免确认键文字贴边。
+	inline constexpr float COMPACT_PADDING = spacing::MD;
+	inline constexpr float COMPACT_MESSAGE_GAP = spacing::MD;
+	inline constexpr float COMPACT_BUTTON_SPACING = spacing::SM;
+	inline constexpr float COMPACT_BUTTON_HEIGHT = 20.0f;
 } // namespace ui_token::confirm_dialog
 
 // 投影偏移标尺：三档高度对应三种「离页面多远」。

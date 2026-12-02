@@ -882,7 +882,7 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 {
 	const bool Titled = pContext->m_aTitle[0] != '\0';
 	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float Inset = Titled ? ui_token::spacing::LG : PopupMenuContentInset() * 0.5f;
+	const float Inset = Titled ? ui_token::spacing::LG : ui_token::confirm_dialog::COMPACT_PADDING;
 	const float MessageWidth = std::ceil(TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, -1.0f) + 0.5f);
 	float PopupWidth = minimum(MessageWidth, SConfirmPopupContext::POPUP_MAX_WIDTH) + 2.0f * Inset;
 	if(Titled)
@@ -898,7 +898,7 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 	TextSizeProps.m_pHeight = &TextHeight;
 	TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, 0, TextSizeProps);
 	const float PopupHeight = Titled ? TextHeight + ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::spacing::MD + ui_token::spacing::XL + ui_token::confirm_dialog::BUTTON_HEIGHT + 2.0f * Inset :
-					   TextHeight + SConfirmPopupContext::POPUP_BUTTON_HEIGHT + SConfirmPopupContext::POPUP_BUTTON_SPACING + 2.0f * Inset;
+					   TextHeight + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP + ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT + 2.0f * Inset;
 	pContext->m_pUI = this;
 	pContext->m_Result = SConfirmPopupContext::UNSET;
 	SPopupMenuProperties Props;
@@ -918,8 +918,8 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 
 	const bool Titled = pConfirmPopup->m_aTitle[0] != '\0';
 	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float ButtonHeight = Titled ? ui_token::confirm_dialog::BUTTON_HEIGHT : SConfirmPopupContext::POPUP_BUTTON_HEIGHT;
-	const float ButtonSpacing = Titled ? ui_token::spacing::SM : SConfirmPopupContext::POPUP_BUTTON_SPACING;
+	const float ButtonHeight = Titled ? ui_token::confirm_dialog::BUTTON_HEIGHT : ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT;
+	const float ButtonSpacing = Titled ? ui_token::spacing::SM : ui_token::confirm_dialog::COMPACT_BUTTON_SPACING;
 	const float ButtonPadding = Titled ? ui_token::spacing::SM : 0.0f;
 	const float MinimumFontSize = Titled ? ui_token::font::SMALL : -1.0f;
 	if(Titled)
