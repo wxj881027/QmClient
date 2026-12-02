@@ -191,13 +191,6 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	bool ValidOlderRelease = false;
 	for(unsigned Index = 0; Index < Root->u.array.length; ++Index)
 	{
-		const json_value *pEntry = json_array_get(Root.get(), Index);
-		// 这个列表接口是「预览版」通道用的：每晚的 -preview.N 批次只是 nightly 验证，
-		// 对玩家没有意义，只有人工候选版（正式版本号 + 预发布标记）才应该推给用户。
-		// 跳过 nightly 后，列表里剩正式版，所以没有候选版时也会回落到最新正式版。
-		const json_value *pEntryTag = pEntry != nullptr && pEntry->type == json_object ? json_object_get(pEntry, "tag_name") : nullptr;
-		if(pEntryTag != nullptr && pEntryTag->type == json_string && str_find(json_string_get(pEntryTag), "-preview.") != nullptr)
-			continue;
 		SQmClientUpdateRelease Candidate;
 		char aCandidateError[256] = "Invalid GitHub release metadata";
 		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build, LocalIsCandidateBuild) &&
