@@ -23,10 +23,11 @@
 
 #include <new>
 
-CSoundLoading::CSoundLoading(CGameClient *pGameClient, bool Render) :
+CSoundLoading::CSoundLoading(CGameClient *pGameClient, bool Render, bool StageSamples, const char *pSoundPack) :
 	m_pGameClient(pGameClient),
 	m_Render(Render),
-	m_SoundPack(g_Config.m_SndPack)
+	m_StageSamples(StageSamples),
+	m_SoundPack(pSoundPack != nullptr ? pSoundPack : g_Config.m_SndPack)
 {
 	Abortable(true);
 }
@@ -114,26 +115,73 @@ static int LoadSoundPackSample(const CSoundPack &SoundPack, const char *pFilenam
 
 void CSoundLoading::Run()
 {
-	for(int s = 0; s < g_pData->m_NumSounds; s++)
+	int TotalSamples = 0;
+	if(m_StageSamples)
 	{
-		const char *pLoadingCaption = m_Render ? Localize("Loading DDNet Client") : nullptr;
-		const char *pLoadingContent = m_Render ? Localize("Loading sound files") : nullptr;
-
-		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
-		{
-			if(State() == IJob::STATE_ABORTED)
-				return;
-
-			auto &Sample = g_pData->m_aSounds[s].m_aSounds[i];
-			Sample.m_Id = LoadSoundPackSample(m_SoundPack, Sample.m_pFilename, m_pGameClient->Storage(), m_pGameClient->Sound());
-			// try to render a frame
-			if(m_Render)
-				m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 0);
-		}
-
-		if(m_Render)
-			m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 1);
+		for(int s = 0; s < g_pData->m_NumSounds; s++)
+			TotalSamples += g_pData->m_aSounds[s].m_NumSounds;
+		m_vSampleIds.assign(TotalSamples, -1);
 	}
+
+	int SampleIndex = 0;
+	bool Complete = true;
+	try
+	{
+		for(int s = 0; s < g_pData->m_NumSounds; s++)
+		{
+			const char *pLoadingCaption = m_Render ? Localize("Loading DDNet Client") : nullptr;
+			const char *pLoadingContent = m_Render ? Localize("Loading sound files") : nullptr;
+
+			for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
+			{
+				if(State() == IJob::STATE_ABORTED)
+				{
+					if(m_StageSamples)
+						DiscardStagedSamples();
+					return;
+				}
+
+				auto &Sample = g_pData->m_aSounds[s].m_aSounds[i];
+				const int SampleId = LoadSoundPackSample(m_SoundPack, Sample.m_pFilename, m_pGameClient->Storage(), m_pGameClient->Sound());
+				if(m_StageSamples)
+					m_vSampleIds[SampleIndex++] = SampleId;
+				else
+					Sample.m_Id = SampleId;
+				if(SampleId == -1)
+					Complete = false;
+				// try to render a frame
+				if(m_Render)
+					m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 0);
+			}
+
+			if(m_Render)
+				m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 1);
+		}
+	}
+	catch(...)
+	{
+		if(m_StageSamples)
+			DiscardStagedSamples();
+		throw;
+	}
+
+	if(State() == IJob::STATE_ABORTED && m_StageSamples)
+	{
+		DiscardStagedSamples();
+		return;
+	}
+	if(m_StageSamples)
+		m_Complete = Complete;
+}
+
+void CSoundLoading::DiscardStagedSamples()
+{
+	for(const int SampleId : m_vSampleIds)
+	{
+		if(SampleId != -1)
+			m_pGameClient->Sound()->UnloadSample(SampleId);
+	}
+	m_vSampleIds.clear();
 }
 
 void CSounds::UpdateChannels()
@@ -205,6 +253,10 @@ int CSounds::GetSampleId(int SetId)
 
 void CSounds::OnInit()
 {
+	str_copy(m_aLoadedSoundPack, g_Config.m_SndPack, sizeof(m_aLoadedSoundPack));
+	m_pReloadJob.reset();
+	m_ReloadRestartPending = false;
+
 	UpdateChannels();
 	ClearQueue();
 
@@ -234,6 +286,23 @@ void CSounds::OnInit()
 	}
 }
 
+bool CSounds::StartReload(const char *pSoundPack)
+{
+	std::shared_ptr<CSoundLoading> pJob;
+	try
+	{
+		pJob = std::make_shared<CSoundLoading>(GameClient(), false, true, pSoundPack);
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	if(!Engine()->TryAddJob(pJob))
+		return false;
+	m_pReloadJob = std::move(pJob);
+	return true;
+}
+
 bool CSounds::Reload()
 {
 	if(m_WaitForSoundJob)
@@ -248,41 +317,81 @@ bool CSounds::Reload()
 		}
 	}
 
-	const CSoundPack SoundPack(g_Config.m_SndPack);
+	if(g_Config.m_SndPack[0] == '\0')
+		return false;
+
+	if(m_pReloadJob != nullptr)
+	{
+		if(!m_ReloadRestartPending && str_comp(m_pReloadJob->SoundPack(), g_Config.m_SndPack) == 0)
+			return true;
+		str_copy(m_aPendingSoundPack, g_Config.m_SndPack, sizeof(m_aPendingSoundPack));
+		m_ReloadRestartPending = true;
+		if(!m_pReloadJob->Finished())
+			m_pReloadJob->Abort();
+		return true;
+	}
+
+	return StartReload(g_Config.m_SndPack);
+}
+
+void CSounds::ApplyReload(const CSoundLoading &ReloadJob)
+{
 	Sound()->StopAll();
 	GameClient()->m_MapSounds.StopAll();
 	ClearQueue();
 
+	const std::vector<int> &vSampleIds = ReloadJob.SampleIds();
+	int TotalSamples = 0;
+	for(int s = 0; s < g_pData->m_NumSounds; s++)
+		TotalSamples += g_pData->m_aSounds[s].m_NumSounds;
+	size_t SampleIndex = 0;
+	bool LayoutMatched = vSampleIds.size() == static_cast<size_t>(TotalSamples);
 	for(int s = 0; s < g_pData->m_NumSounds; s++)
 	{
 		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
 		{
-			int &Id = g_pData->m_aSounds[s].m_aSounds[i].m_Id;
-			if(Id != -1)
+			const int NewSampleId = SampleIndex < vSampleIds.size() ? vSampleIds[SampleIndex++] : -1;
+			int &SampleId = g_pData->m_aSounds[s].m_aSounds[i].m_Id;
+			if(SampleId != -1 && SampleId != NewSampleId)
 			{
-				Sound()->UnloadSample(Id);
-				Id = -1;
+				Sound()->UnloadSample(SampleId);
 			}
+			SampleId = NewSampleId;
 		}
 	}
-
-	bool Complete = true;
-	for(int s = 0; s < g_pData->m_NumSounds; s++)
+	if(!LayoutMatched)
 	{
-		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
+		for(; SampleIndex < vSampleIds.size(); ++SampleIndex)
 		{
-			auto &Sample = g_pData->m_aSounds[s].m_aSounds[i];
-			Sample.m_Id = LoadSoundPackSample(SoundPack, Sample.m_pFilename, Storage(), Sound());
-			if(Sample.m_Id == -1)
-				Complete = false;
+			if(vSampleIds[SampleIndex] != -1)
+				Sound()->UnloadSample(vSampleIds[SampleIndex]);
 		}
 	}
 
 	UpdateChannels();
-	// 部分加载失败时，调用方不会重新排队菜单音乐。
-	if(!Complete && Client()->State() == IClient::STATE_OFFLINE && g_Config.m_SndEnable && g_Config.m_SndMusic)
+	if(LayoutMatched && ReloadJob.Complete())
+		str_copy(m_aLoadedSoundPack, ReloadJob.SoundPack(), sizeof(m_aLoadedSoundPack));
+	if(Client()->State() == IClient::STATE_OFFLINE && g_Config.m_SndEnable && g_Config.m_SndMusic)
 		Enqueue(CHN_MUSIC, SOUND_MENU);
-	return Complete;
+}
+
+void CSounds::UpdateReload()
+{
+	if(m_pReloadJob == nullptr || !m_pReloadJob->Finished())
+		return;
+
+	const std::shared_ptr<CSoundLoading> pReloadJob = std::move(m_pReloadJob);
+	m_pReloadJob.reset();
+	if(!m_ReloadRestartPending && pReloadJob->State() == IJob::STATE_DONE)
+		ApplyReload(*pReloadJob);
+	else
+		pReloadJob->DiscardStagedSamples();
+
+	if(m_ReloadRestartPending)
+	{
+		m_ReloadRestartPending = false;
+		StartReload(m_aPendingSoundPack);
+	}
 }
 
 void CSounds::OnReset()
@@ -313,6 +422,8 @@ void CSounds::OnRender()
 		else
 			return;
 	}
+
+	UpdateReload();
 
 	Sound()->SetListenerPosition(GameClient()->m_Camera.m_Center);
 	UpdateChannels();
