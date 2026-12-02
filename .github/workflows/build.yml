@@ -784,7 +784,7 @@ jobs:
 
   build_ios:
     name: iOS
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
     env:
