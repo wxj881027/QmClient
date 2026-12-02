@@ -8301,7 +8301,7 @@ foreach(ext zip tar.gz tar.xz 7z)
   set(STRIP_PREBUILT_FILE_COMMANDS)
   foreach(prebuilt_name ${STRIP_PREBUILT_DLL_NAMES})
     list(APPEND STRIP_PREBUILT_FILE_COMMANDS
-      COMMAND ${LLVM_STRIP_EXECUTABLE} --strip-unneeded ${TMPDIR}/${prebuilt_name})
+      COMMAND ${LLVM_STRIP_EXECUTABLE} --strip-all ${TMPDIR}/${prebuilt_name})
   endforeach()
   foreach(file ${CPACK_FILES})
     list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/${file} ${TMPDIR}/)

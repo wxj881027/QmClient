@@ -139,7 +139,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		# 预编译运行库自带的符号表/调试段不应进入发布包；Windows 的打包链默认不 strip。
 		cmake = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 		self.assertIn("LLVM_STRIP_EXECUTABLE", cmake)
-		self.assertIn("--strip-unneeded", cmake)
+		self.assertIn("--strip-all", cmake)
 		self.assertIn("STRIP_PREBUILT_FILE_COMMANDS", cmake)
 		self.assertIn("strip -x", cmake)
 		self.assertIn("SDL3.framework/Versions/A/Headers", cmake)
