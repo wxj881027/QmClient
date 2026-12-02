@@ -3,6 +3,8 @@
 
 #ifndef CONF_BACKEND_OPENGL_ES
 #include <GL/glew.h>
+#elif defined(CONF_PLATFORM_IOS)
+#include <OpenGLES/ES3/gl3.h>
 #else
 #include <GLES3/gl3.h>
 #endif
