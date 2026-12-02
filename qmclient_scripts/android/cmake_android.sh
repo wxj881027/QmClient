@@ -172,7 +172,7 @@ function build_for_type() {
 		-DCARGO_NDK_TARGET="${3}" \
 		-DCARGO_NDK_API="$ANDROID_API" \
 		-B"${BUILD_FOLDER}/$ANDROID_SUB_BUILD_DIR/$1" \
-		-DSERVER=ON \
+		-DSERVER=OFF \
 		-DTOOLS=OFF \
 		-DCMAKE_CROSSCOMPILING=ON \
 		-DVULKAN=ON \
@@ -182,7 +182,7 @@ function build_for_type() {
 		cd "${BUILD_FOLDER}/$ANDROID_SUB_BUILD_DIR/$1" || exit 1
 		# We want word splitting
 		# shellcheck disable=SC2086
-		cmake --build . --target game-client game-server $BUILD_FLAGS
+		cmake --build . --target game-client $BUILD_FLAGS
 	)
 }
 
@@ -243,7 +243,8 @@ log_info "Copying libraries..."
 function copy_libs() {
 	mkdir -p "lib/$2"
 	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet.so" "lib/$2" || exit 1
-	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet-Server.so" "lib/$2" || exit 1
+	mkdir -p "symbols/$2"
+	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet.so" "symbols/$2/libDDNet.so" || exit 1
 }
 
 if [[ "${ANDROID_BUILD}" == "arm" || "${ANDROID_BUILD}" == "all" ]]; then
