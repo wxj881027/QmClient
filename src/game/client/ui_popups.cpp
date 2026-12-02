@@ -883,6 +883,7 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 	const bool Titled = pContext->m_aTitle[0] != '\0';
 	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
 	const float Inset = Titled ? ui_token::spacing::LG : ui_token::confirm_dialog::COMPACT_PADDING;
+	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
 	const float MessageWidth = std::ceil(TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, -1.0f) + 0.5f);
 	float PopupWidth = minimum(MessageWidth, SConfirmPopupContext::POPUP_MAX_WIDTH) + 2.0f * Inset;
 	if(Titled)
@@ -893,10 +894,7 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 		const float MaxWidth = std::min(ui_token::confirm_dialog::MAX_WIDTH, std::max(2.0f * Inset + 1.0f, Screen()->w - 2.0f * ui_token::spacing::LG));
 		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxWidth), MaxWidth);
 	}
-	float TextHeight = 0.0f;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, 0, TextSizeProps);
+	const float TextHeight = TextRender()->TextBoundingBox(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, LineSpacing).m_H;
 	const float PopupHeight = Titled ? TextHeight + ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::spacing::MD + ui_token::spacing::XL + ui_token::confirm_dialog::BUTTON_HEIGHT + 2.0f * Inset :
 					   TextHeight + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP + ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT + 2.0f * Inset;
 	pContext->m_pUI = this;
@@ -922,6 +920,7 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 	const float ButtonSpacing = Titled ? ui_token::spacing::SM : ui_token::confirm_dialog::COMPACT_BUTTON_SPACING;
 	const float ButtonPadding = Titled ? ui_token::spacing::SM : 0.0f;
 	const float MinimumFontSize = Titled ? ui_token::font::SMALL : -1.0f;
+	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
 	if(Titled)
 	{
 		CUIRect Title;
@@ -936,7 +935,19 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 	View.HSplitBottom(ButtonHeight, &Label, &ButtonBar);
 	ButtonBar.VSplitMid(&CancelButton, &ConfirmButton, ButtonSpacing);
 
-	pUI->TextRender()->Text(Label.x, Label.y, FontSize, pConfirmPopup->m_aMessage, Label.w);
+	if(Titled)
+	{
+		pUI->TextRender()->Text(Label.x, Label.y, FontSize, pConfirmPopup->m_aMessage, Label.w);
+	}
+	else
+	{
+		CTextCursor Cursor;
+		Cursor.SetPosition(vec2(Label.x, Label.y));
+		Cursor.m_FontSize = FontSize;
+		Cursor.m_LineWidth = Label.w;
+		Cursor.m_LineSpacing = LineSpacing;
+		pUI->TextRender()->TextEx(&Cursor, pConfirmPopup->m_aMessage);
+	}
 
 	if(pUI->DoButton_PopupMenu(&pConfirmPopup->m_CancelButton, pConfirmPopup->m_aNegativeButtonLabel, &CancelButton, FontSize, TEXTALIGN_MC, ButtonPadding, false, true, std::nullopt, MinimumFontSize))
 	{

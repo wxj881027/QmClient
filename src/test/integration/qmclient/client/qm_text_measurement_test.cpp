@@ -106,6 +106,31 @@ TEST_F(QmTextMeasurement, EllipsisKeepsOnlyTheVisibleUtf8PrefixInTheByteCount)
 	EXPECT_FLOAT_EQ(Cursor.m_LongestLineWidth, PrefixWidth);
 }
 
+TEST_F(QmTextMeasurement, CjkRunUsesRemainingLineWidthBeforeWrapping)
+{
+	auto *pText = m_Ui.TextRender();
+	constexpr float FontSize = 16.0f;
+	constexpr const char *pPrefix = "ABCDEFGHIJ";
+	constexpr const char *pCjkRun = "从你的好友列表中删除？";
+
+	const float PrefixWidth = pText->TextWidth(FontSize, pPrefix);
+	const float CjkWidth = pText->TextWidth(FontSize, pCjkRun);
+	ASSERT_GT(PrefixWidth, 0.0f);
+	ASSERT_GT(CjkWidth, 0.0f);
+	ASSERT_GE(PrefixWidth, CjkWidth * 0.4f);
+
+	const float LineWidth = PrefixWidth + CjkWidth * 0.6f;
+	ASSERT_GE(LineWidth, CjkWidth);
+	CTextCursor Cursor;
+	Cursor.m_FontSize = FontSize;
+	Cursor.m_LineWidth = LineWidth;
+	pText->TextEx(&Cursor, "ABCDEFGHIJ从你的好友列表中删除？");
+
+	ASSERT_EQ(Cursor.m_LineCount, 2);
+	// CJK 必须在当前行还能放字时逐字填满，不能把整段推到下一行。
+	EXPECT_GT(Cursor.m_LongestLineWidth, PrefixWidth + CjkWidth * 0.25f);
+}
+
 TEST_F(QmTextMeasurement, EllipsisFitUsesOnlyTheRequestedByteRange)
 {
 	auto *pText = m_Ui.TextRender();

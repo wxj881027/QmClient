@@ -91,23 +91,6 @@ static float SafePixelAlign(float Value, float Scale)
 	return static_cast<float>(RoundedPixelValue / static_cast<double>(Scale));
 }
 
-static int DecodeTextLayoutCharacter(const char *&pCurrent, const char *pEnd)
-{
-	const auto Remaining = pEnd - pCurrent;
-	if(Remaining == 0)
-		return 0;
-	if(Remaining >= 4)
-		return str_utf8_decode(&pCurrent);
-
-	// UTF-8 最多四字节。末尾不足时给现有解码器提供带 NUL 的副本。
-	char aTail[4] = {};
-	mem_copy(aTail, pCurrent, Remaining);
-	const char *pTail = aTail;
-	const int Character = str_utf8_decode(&pTail);
-	pCurrent += pTail - aTail;
-	return Character;
-}
-
 // TClient
 static void ReplaceHyphensWithSpaces(char *pStr)
 {
@@ -3993,18 +3976,6 @@ class CTextRender : public IEngineTextRender
 		m_TextContainers.Clear();
 	}
 
-	static int WordLength(const char *pText, const char *pEnd)
-	{
-		const char *pCursor = pText;
-		while(pCursor < pEnd)
-		{
-			const char Byte = *pCursor++;
-			if(Byte == '\n' || Byte == '\t' || Byte == ' ')
-				break;
-		}
-		return pCursor - pText;
-	}
-
 	struct SFontLoadOptions
 	{
 		const char *m_pSourceKey = nullptr;
@@ -5653,7 +5624,7 @@ public:
 			const char *pBatchEnd = pEnd;
 			if(pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & TEXTFLAG_STOP_AT_END) && !(pCursor->m_Flags & TEXTFLAG_ELLIPSIS_AT_END))
 			{
-				int Wlen = WordLength(pCurrent, pEnd);
+				int Wlen = QmTextWordLength(pCurrent, pEnd);
 				CTextCursor Compare = QmTextWordMeasureCursor(*pCursor, DrawX, DrawY);
 				Compare.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_NONE;
 				Compare.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_NONE;
@@ -5696,7 +5667,7 @@ public:
 			}
 
 			const char *pTmp = pCurrent;
-			int NextCharacter = DecodeTextLayoutCharacter(pTmp, pEnd);
+			int NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
 			bool EllipsisPending = false;
 
 			while(pCurrent < pBatchEnd || EllipsisPending)
@@ -5714,7 +5685,7 @@ public:
 				{
 					pCursor->m_CharCount += pTmp - pCurrent;
 					pCurrent = pTmp;
-					NextCharacter = DecodeTextLayoutCharacter(pTmp, pEnd);
+					NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
 				}
 
 				if(Character == '\n')
