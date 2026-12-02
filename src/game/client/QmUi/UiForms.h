@@ -429,6 +429,8 @@ namespace ui_widget
 		float m_FontSize = ui_token::font::BODY;
 		float m_LineSpacing = 1.0f;
 		float m_MinTextWidth = 0.0f;
+		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
+		float m_ShellRadius = -1.0f;
 	};
 
 	inline int ResolveInputFieldTextAlign(const SInputFieldOptions &Options)

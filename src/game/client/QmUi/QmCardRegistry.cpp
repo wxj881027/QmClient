@@ -180,8 +180,8 @@ namespace qm_card_registry
 			{"qm:gores_drown_board", "hud", false, "Gores drown board", "Gores Kog 落水 luoshui 冻结 dongjie 死亡 siwang 排行 paixing 榜单 bangdan 队伍 duiwu Tee 透明度 toumingdu 人数 renshu hud", "Configure the Gores team drown board"},
 			{"qm:nameplate_text", "hud", false, "Nameplate text", "nameplate text hud 名字 mingzi 名牌 mingpai 文字 wenzi", "Customize additional nameplate text", "appearance-name-plate", "deck:appearance-name-plate-text"}, // 旧模块入口继续定位到外观页的文字卡片。
 			{"qm:laser", "visual", false, "Laser", "激光设置 jiguang laser 增强特效 zengqiang texiao 辉光强度 huiguang qiangdu 激光大小 daxiao 半透明 bantouming 圆角端点 yuanjiao duandian 脉冲速度 maichong sudu 脉冲幅度 maichong fudu visual", "Customize laser shape and effects", "appearance-laser", "deck:appearance-laser-enhanced"}, // 数据债：原无 tab 归属，B1 补 visual；功能由外观页承载
-			{"qm:bind_editor", "controls", true, Localizable("Bind"), "绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
-			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
+			{"qm:bind_editor", "controls", true, Localizable("Bind"), "控制 控制页 绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
+			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "控制 控制页 绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
 
 			// === Tclient section（19）· tclient:<name>（id 不变；行序即两列默认阅读序）===
 			{"tclient:visual-font-cursor", "tclient", false, "Font cursor", "font cursor tclient visual", "Choose the menu font and cursor appearance", "tclient", "tclient:font"},
@@ -278,16 +278,16 @@ namespace qm_card_registry
 			{"deck:appearance-laser-colors", "appearance-laser", false, "Laser colors", "appearance laser colors weapons entities", "Choose colors for weapons and entity lasers"},
 			{"deck:appearance-laser-preview", "appearance-laser", false, "Preview", "appearance laser preview", "Preview laser bodies, outlines, and impacts"},
 			{"deck:appearance-entity-preview", "appearance-entity", false, Localizable("Entity layer preview"), "appearance entity layer preview walls freeze unfreeze death teleporter", "Preview procedural walls and entity tiles with the current appearance settings"},
-			{"deck:controls-mouse", "controls", false, "Mouse", "controls mouse sensitivity 八角定位 鼠标灵敏度", "Adjust mouse sensitivity and cursor limits"},
-			{"deck:controls-controller", "controls", false, "Controller", "controls controller joystick", "Enable and calibrate controller input"},
-			{"qm:key_binds", "controls", false, "Key binds", "按键绑定 anjian bangding bind 快捷键 kuaijiejian 常用绑定 changyong bangding 武器辅助线 fuzhuxian 异常断开 yichang duankai timeout disconnect controls", "Common key bindings"},
-			{"deck:controls-movement", "controls", false, "Movement", "controls movement binds", "Bind movement, jump, hook, and fire actions"},
-			{"deck:controls-weapon", "controls", false, "Weapon", "controls weapon binds", "Bind weapon selection and switching actions"},
-			{"deck:controls-voting", "controls", false, "Voting", "controls voting binds", "Bind voting and server browser actions"},
-			{"deck:controls-chat", "controls", false, "Chat", "controls chat binds", "Bind chat, team chat, and history actions"},
-			{"deck:controls-dummy", "controls", false, "Dummy", "controls dummy binds", "Bind dummy control and copy actions"},
-			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
-			{"deck:controls-custom", "controls", false, "Custom", "controls custom binds", "Review and edit custom key bindings"},
+			{"deck:controls-mouse", "controls", false, "Mouse", "控制 控制页 controls mouse sensitivity 鼠标 鼠标灵敏度 光标 八角定位", "Adjust mouse sensitivity and cursor limits"},
+			{"deck:controls-controller", "controls", false, "Controller", "控制 控制页 controls controller joystick 手柄 摇杆", "Enable and calibrate controller input"},
+			{"qm:key_binds", "controls", false, "Key binds", "控制 控制页 键位 按键绑定 anjian bangding bind 快捷键 kuaijiejian 常用绑定 changyong bangding 武器辅助线 fuzhuxian 异常断开 yichang duankai timeout disconnect controls", "Common key bindings"},
+			{"deck:controls-movement", "controls", false, "Movement", "控制 控制页 移动 跳跃 钩索 开火 键位 controls movement binds", "Bind movement, jump, hook, and fire actions"},
+			{"deck:controls-weapon", "controls", false, "Weapon", "控制 控制页 武器 切枪 键位 controls weapon binds", "Bind weapon selection and switching actions"},
+			{"deck:controls-voting", "controls", false, "Voting", "控制 控制页 投票 键位 controls voting binds", "Bind voting and server browser actions"},
+			{"deck:controls-chat", "controls", false, "Chat", "控制 控制页 聊天 键位 controls chat binds", "Bind chat, team chat, and history actions"},
+			{"deck:controls-dummy", "controls", false, "Dummy", "控制 控制页 分身 键位 controls dummy binds", "Bind dummy control and copy actions"},
+			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "控制 控制页 杂项 键位 controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
+			{"deck:controls-custom", "controls", false, "Custom", "控制 控制页 自定义 键位 controls custom binds", "Review and edit custom key bindings"},
 		};
 			// clang-format on
 			return Cards;

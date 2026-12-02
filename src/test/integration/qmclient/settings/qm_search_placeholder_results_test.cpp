@@ -18,7 +18,7 @@ TEST(QmGlobalSearch, SubmittedPlaceholdersPublishAnswersAndTheirVisibleCards)
 	{
 		qm_search_header::CSession Session;
 		Session.Enter(1, 0, 0, Choice);
-		const char *pQuery = Session.PlaceholderForSubmit("", false, true);
+		const char *pQuery = Session.PlaceholderForAccept("", true);
 		ASSERT_STREQ(pQuery, Session.Placeholder());
 		SCOPED_TRACE(pQuery);
 		for(const bool Sixup : {false, true})
@@ -49,7 +49,7 @@ TEST(QmGlobalSearch, SubmittedPlaceholdersPublishAnswersAndTheirVisibleCards)
 	}
 }
 
-TEST(QmGlobalSearch, NarrowSearchRowKeepsRoomForTextAndTheSearchButton)
+TEST(QmGlobalSearch, NarrowInputActionsRowKeepsRoomForTextAndTheButton)
 {
 	const auto Metrics = ResolveSettingsContentMetrics(80.0f);
 	const float FontSize = Metrics.m_BodySize * 1.2f;

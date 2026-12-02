@@ -2805,7 +2805,7 @@ public:
 	int m_AppearanceSettingsTab = APPEARANCE_TAB_HUD;
 	CLineInputBuffered<128> m_GlobalCardSearchInput;
 	qm_search_header::CSession m_GlobalSearchHeaderSession;
-	// 进入「搜索」设置页时自动聚焦输入框的一次性请求标志（渲染侧消费）。
+	// 进入「搜索」页时自动聚焦输入框的一次性请求，由搜索页渲染侧消费。
 	bool m_FocusSettingsSearchOnEntry = false;
 	void ReleaseQmClientSettingsSearchInput();
 

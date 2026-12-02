@@ -691,6 +691,44 @@ namespace ui_token::settings
 	constexpr float ActionGap(const float LineSpacing) { return LineSpacing * 4.0f; }
 } // namespace ui_token::settings
 
+// 全局搜索页的独立输入条：空查询时是居中的大号搜索条，提交后固定在结果区底部。
+// 这里只放搜索页自身的尺寸与比例；颜色、表面和描边继续走全局控件/输入框主题。
+namespace ui_token::global_search
+{
+	// 空态搜索条：居中、约占内容区七成宽，并用最大/最小宽度兜住宽屏与窄屏。
+	inline constexpr float HERO_WIDTH_RATIO = 0.72f;
+	inline constexpr float HERO_MIN_WIDTH = 360.0f;
+	inline constexpr float HERO_MAX_WIDTH = 900.0f;
+	inline constexpr float HERO_HEIGHT_RATIO = 3.0f; // × 正文字号
+	inline constexpr float HERO_FONT_RATIO = 1.35f; // × 正文字号
+	inline constexpr float HERO_MIN_HEIGHT = 44.0f;
+	inline constexpr float HERO_MAX_HEIGHT = 92.0f;
+
+	// 结果态搜索条：固定在底部，略窄于空态，让结果区保留更多纵向空间。
+	inline constexpr float DOCKED_WIDTH_RATIO = 0.68f;
+	inline constexpr float DOCKED_MIN_WIDTH = 320.0f;
+	inline constexpr float DOCKED_MAX_WIDTH = 820.0f;
+	inline constexpr float DOCKED_HEIGHT_RATIO = 2.25f;
+	inline constexpr float DOCKED_FONT_RATIO = 1.18f; // × 正文字号
+	inline constexpr float DOCKED_MIN_HEIGHT = 36.0f;
+	inline constexpr float DOCKED_MAX_HEIGHT = 64.0f;
+	inline constexpr float DOCKED_BOTTOM_MARGIN = 18.0f;
+
+	// 结果区与底部输入条之间的缝；输入条移动时仍按目标位置裁结果区。
+	inline constexpr float RESULTS_GAP = 14.0f;
+
+	// 自动补全提示：「推荐词 + [Tab] 搜索」。键帽宽度由文字实测后夹取。
+	inline constexpr float HINT_GAP = 8.0f;
+	// 聚焦且为空时，推荐词右移留出光标位置；两种状态文字起点保持一致。
+	inline constexpr float HINT_CARET_GUTTER = 3.0f;
+	inline constexpr float HINT_KEY_PAD_X = 7.0f;
+	inline constexpr float HINT_KEY_MIN_WIDTH = 38.0f;
+	inline constexpr float HINT_KEY_HEIGHT_RATIO = 0.46f; // × 输入条高度
+	inline constexpr float HINT_TEXT_SIZE_RATIO = 0.86f; // × 小字字号
+	inline constexpr float SUGGESTION_ALPHA = 0.86f;
+	inline constexpr float HINT_ALPHA = 0.64f;
+} // namespace ui_token::global_search
+
 namespace ui_token::tee_preview
 {
 	// 圆角目标为 50 屏幕像素，窄框仍在两端之间留出直边。

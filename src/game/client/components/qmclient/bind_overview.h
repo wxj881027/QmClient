@@ -23,6 +23,17 @@ enum class EBindOptionGroup
 	NUM,
 };
 
+// 分组到控制页卡片稳定 ID 的单一映射：控制页、Bind 一览和搜索索引共用。
+inline constexpr const char *s_apBindGroupCardStableIds[(int)EBindOptionGroup::NUM] = {
+	"deck:controls-movement",
+	"deck:controls-weapon",
+	"deck:controls-voting",
+	"deck:controls-chat",
+	"deck:controls-dummy",
+	"deck:controls-miscellaneous",
+	"deck:controls-custom",
+};
+
 struct SKnownBindAction
 {
 	EBindOptionGroup m_Group;

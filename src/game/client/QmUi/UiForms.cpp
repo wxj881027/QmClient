@@ -267,7 +267,11 @@ namespace ui_widget
 		// 单行输入框 = 胶囊：外壳按行高取圆角（min(高*0.5, radius::CARD)），
 		// 与列表胶囊行同一族；多行编辑器保持 radius::BASE 方角（首个/末个可见行
 		// 贴着矩形边，胶囊会把正文的首尾行切掉一角）。
-		const float ShellRadius = Options.m_Mode == EInputFieldMode::MULTILINE ? ui_token::radius::BASE : ResolveInputCapsuleRadius(Layout.m_ShellRect);
+		float ShellRadius = ResolveInputCapsuleRadius(Layout.m_ShellRect);
+		if(Options.m_Mode == EInputFieldMode::MULTILINE)
+			ShellRadius = ui_token::radius::BASE;
+		else if(Options.m_ShellRadius >= 0.0f)
+			ShellRadius = std::min(std::max(0.0f, Layout.m_ShellRect.h) * 0.5f, Options.m_ShellRadius);
 		// 激活态光晕：外壳描边之外再铺两层光晕（内窄而亮、外宽而淡）。
 		// 光晕与焦点描边共用同一个判定与同一条淡入轨道，所以**任何**输入框聚焦都发光：
 		// 同一张卡片里搜索框、排除框、服务器地址框并排时，焦点落在哪个框上，哪个框就亮——

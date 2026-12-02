@@ -6,6 +6,7 @@
 #include <game/client/QmUi/SettingsSearchReveal.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogSearch.h>
+#include <game/client/components/qmclient/bind_overview.h>
 #include <game/localization.h>
 
 #include <gtest/gtest.h>
@@ -149,6 +150,84 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
 		EXPECT_STREQ(It->m_Target.m_pStableId, Case.m_pCard);
 	}
+}
+
+TEST(QmCatalogSearch, ControlPageCardsAreAllSearchable)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	const std::pair<const char *, const char *> aCases[] = {
+		{"Mouse", "deck:controls-mouse"},
+		{"Controller", "deck:controls-controller"},
+		{"Key binds", "qm:key_binds"},
+		{"Movement", "deck:controls-movement"},
+		{"Weapon", "deck:controls-weapon"},
+		{"Voting", "deck:controls-voting"},
+		{"Chat", "deck:controls-chat"},
+		{"Dummy", "deck:controls-dummy"},
+		{"Miscellaneous", "deck:controls-miscellaneous"},
+		{"Custom", "deck:controls-custom"},
+		{"Bind", "qm:bind_editor"},
+		{"Bind overview", "qm:bind_overview"},
+	};
+	for(const auto &[pQuery, pExpected] : aCases)
+	{
+		SCOPED_TRACE(pQuery);
+		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [pExpected](const auto &Result) {
+			return std::string(Result.m_pStableId) == pExpected;
+		});
+		ASSERT_NE(It, Results.end());
+		EXPECT_TRUE(qm_card_catalog::HasCardModule(It->m_pStableId));
+	}
+
+	const auto ChineseResults = qm_card_registry::SearchCards("控制", Model);
+	for(const char *pExpected : {"deck:controls-mouse", "deck:controls-controller", "qm:key_binds", "deck:controls-movement",
+		    "deck:controls-weapon", "deck:controls-voting", "deck:controls-chat", "deck:controls-dummy",
+		    "deck:controls-miscellaneous", "deck:controls-custom", "qm:bind_editor", "qm:bind_overview"})
+	{
+		SCOPED_TRACE(pExpected);
+		const auto It = std::find_if(ChineseResults.begin(), ChineseResults.end(), [pExpected](const auto &Result) {
+			return std::string(Result.m_pStableId) == pExpected;
+		});
+		EXPECT_NE(It, ChineseResults.end());
+	}
+}
+
+TEST(QmCatalogSearch, EveryKnownBindActionIsSearchableInItsGroupCard)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const SKnownBindAction &Action : s_aKnownBindActions)
+	{
+		SCOPED_TRACE(Action.m_pLabel);
+		ASSERT_LT((int)Action.m_Group, (int)EBindOptionGroup::NUM);
+		const char *pExpected = s_apBindGroupCardStableIds[(int)Action.m_Group];
+		const auto Results = qm_card_registry::SearchCards(Action.m_pLabel, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [pExpected](const auto &Result) {
+			return str_comp(Result.m_pStableId, pExpected) == 0;
+		});
+		ASSERT_NE(It, Results.end());
+		const auto HasRevealKey = std::any_of(It->m_vMatchKeys.begin(), It->m_vMatchKeys.end(), [&Action](const std::string &Key) {
+			return Key == Action.m_pLabel || Key == Action.m_pCommand || Key == Localize(Action.m_pLabel);
+		});
+		EXPECT_TRUE(HasRevealKey);
+	}
+}
+
+TEST(QmCatalogSearch, SingingFindsTheMiscellaneousBindCard)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	const auto Results = qm_card_registry::SearchCards("唱歌", Model);
+	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+		return std::string(Result.m_pStableId) == "deck:controls-miscellaneous";
+	});
+	ASSERT_NE(It, Results.end());
+	const auto HasRevealKey = std::any_of(It->m_vMatchKeys.begin(), It->m_vMatchKeys.end(), [](const std::string &Key) {
+		return Key == "唱歌" || Key == "Singing" || Key == "+qm_sing";
+	});
+	EXPECT_TRUE(HasRevealKey);
 }
 
 TEST(QmCatalogSearch, CollisionHitboxAliasesFindTheMergedSetting)

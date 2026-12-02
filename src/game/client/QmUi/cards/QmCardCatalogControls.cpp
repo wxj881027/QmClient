@@ -53,17 +53,8 @@ void CMenusSettingsControls::SyncBindGroupExpanded(bool *pExpanded)
 
 const char *CMenusSettingsControls::BindGroupCardStableId(const EBindOptionGroup Group)
 {
-	static constexpr const char *s_apStableIds[(int)EBindOptionGroup::NUM] = {
-		"deck:controls-movement",
-		"deck:controls-weapon",
-		"deck:controls-voting",
-		"deck:controls-chat",
-		"deck:controls-dummy",
-		"deck:controls-miscellaneous",
-		"deck:controls-custom",
-	};
 	const int Index = std::clamp((int)Group, 0, (int)EBindOptionGroup::NUM - 1);
-	return s_apStableIds[Index];
+	return s_apBindGroupCardStableIds[Index];
 }
 
 void CMenusSettingsControls::DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps) const
@@ -513,12 +504,10 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 		UseDeclared();
 		return true;
 	}
-	const std::pair<EBindOptionGroup, const char *> aBindCards[] = {
-		{EBindOptionGroup::MOVEMENT, "deck:controls-movement"}, {EBindOptionGroup::WEAPON, "deck:controls-weapon"},
-		{EBindOptionGroup::VOTING, "deck:controls-voting"}, {EBindOptionGroup::CHAT, "deck:controls-chat"},
-		{EBindOptionGroup::DUMMY, "deck:controls-dummy"}, {EBindOptionGroup::MISCELLANEOUS, "deck:controls-miscellaneous"}, {EBindOptionGroup::CUSTOM, "deck:controls-custom"}};
-	for(const auto &[Group, pId] : aBindCards)
+	for(int GroupIndex = 0; GroupIndex < (int)EBindOptionGroup::NUM; ++GroupIndex)
 	{
+		const EBindOptionGroup Group = static_cast<EBindOptionGroup>(GroupIndex);
+		const char *pId = s_apBindGroupCardStableIds[GroupIndex];
 		if(str_comp(pStableId, pId) != 0)
 			continue;
 

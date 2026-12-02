@@ -579,11 +579,10 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 				!IsPlaceholder && !IsHidden() && !m_MouseSelection.m_Selecting && (HasComposition || !HasSelection()));
 
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 单行时按可见字形高度做视觉垂直居中，与 DoLabel(TEXTALIGN_M?) 的观感一致；
-		// 整行框含字体上伸/下伸空白，直接按框居中会让数字等无下伸字形看起来偏上。
-		// 多行或无字形数据（空文本/IME 组合中）时退回整行框居中。
-		const float *pBiggestCharHeight = BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pBiggestCharHeight);
+		// 单行固定按字体行高居中，不能跟随当前文本的最大字形高度：
+		// 输入 "ca"→"ch" 时 h 的上伸会改变参考高度，整行文本和光标会上下跳。
+		// 多行或无字形数据同样走整行框居中，基线保持一致。
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 
 		Cursor.SetPosition(CursorPos);
@@ -709,9 +708,8 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	else
 	{
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 与激活态一致：单行按可见字形高度视觉居中，多行/无字形数据退回整行框居中。
-		const float *pBiggestCharHeight = BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pBiggestCharHeight);
+		// 与激活态一致：单行固定按字体行高居中，避免字形上伸/下伸改变整行位置。
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 		Cursor.SetPosition(CursorPos);
 		Cursor.m_FontSize = FontSize;

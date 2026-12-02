@@ -1243,8 +1243,6 @@ void CMenus::RenderSettings(CUIRect MainView)
 	if(!CollectingMenuTextPlan && !Ui()->MeasurementOnly() && g_Config.m_UiSettingsPage != SETTINGS_TEE && m_SettingsCardDeckDisplayState.EnterView(SettingsDisplayViewKey))
 	{
 		m_SettingsCardDeck.BeginDisplayCycle(++m_SettingsCardDeckDisplayCycle, true);
-		// 视图进入即请求自动聚焦：页号比较依赖 s_PrevSettingsPage 这个跨帧静态，
-		// 菜单重新打开时它可能已经是「搜索」，那条分支就不会再置位，聚焦随之中断。
 		if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
 			m_FocusSettingsSearchOnEntry = true;
 	}
@@ -1264,11 +1262,10 @@ void CMenus::RenderSettings(CUIRect MainView)
 			CommitSettingsTeeSkinEdits();
 			// 分类切换序号：主题/语言列表据此重放入场动画。
 			m_SettingsListEntryRestartSeq++;
-			// 切入「搜索」页时请求自动聚焦搜索输入框（一次性标志，渲染侧消费）。
-			if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
-				m_FocusSettingsSearchOnEntry = true;
 			if(s_PrevSettingsPage == SETTINGS_TEE && g_Config.m_UiSettingsPage != SETTINGS_TEE)
 				FinalizeTeeListDrainPerfSession();
+			if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
+				m_FocusSettingsSearchOnEntry = true;
 			if(g_Config.m_UiSettingsPage == SETTINGS_TEE || g_Config.m_UiSettingsPage == SETTINGS_PLAYER)
 				m_TeeEntranceStartTime = time_get();
 			if(PerfDebugEnabled())
