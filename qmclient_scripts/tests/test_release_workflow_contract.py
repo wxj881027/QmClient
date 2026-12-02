@@ -142,6 +142,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("--strip-all", cmake)
 		self.assertIn("STRIP_PREBUILT_FILE_COMMANDS", cmake)
 		self.assertIn("strip -x", cmake)
+		self.assertIn("chmod -R u+w", cmake)
 		self.assertIn("SDL3.framework/Versions/A/Headers", cmake)
 		strip_at = cmake.index("${DMG_STRIP_COMMANDS}")
 		self.assertLess(strip_at, cmake.index("${DMG_SDL3_FRAMEWORK_SIGN_COMMANDS}", strip_at))

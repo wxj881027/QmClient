@@ -8177,10 +8177,13 @@ if(CLIENT AND DMGBUILD_FOUND)
   set(DMG_SERVER_STRIP_COMMANDS)
   set(DMG_SDL3_PRUNE_COMMANDS)
   if(CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$")
+    # ddnet-libs 里的 dylib 是只读权限，先放开再 strip，否则 macOS 上会 Permission denied。
     list(APPEND DMG_STRIP_COMMANDS
+      COMMAND /bin/sh -c "chmod -R u+w '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS' '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks'"
       COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/'*"
       COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/'*.dylib")
     set(DMG_SERVER_STRIP_COMMANDS
+      COMMAND chmod u+w ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
       COMMAND strip -x ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE})
     if(SDL3_COPY_DIRS)
       list(APPEND DMG_STRIP_COMMANDS
