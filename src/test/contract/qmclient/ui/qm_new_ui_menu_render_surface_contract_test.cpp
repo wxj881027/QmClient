@@ -116,7 +116,9 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_NE(Shader.find("gRoundedRectSdfData[18];"), std::string::npos);
 		EXPECT_NE(Shader.find("float CornerRadius(vec2 Point, vec4 CornerRadii)"), std::string::npos);
 		EXPECT_NE(Shader.find("float SdfFeather(float DistanceValue, float PixelSize)"), std::string::npos);
-		EXPECT_NE(Shader.find("return max(PixelSize, length(vec2(dFdx(DistanceValue), dFdy(DistanceValue))));"), std::string::npos);
+		// 方形像素沿法线的足迹是 |dx| + |dy|；欧氏长度只有它的 1/√2（少约 29.3%）。
+		EXPECT_NE(Shader.find("return max(PixelSize, abs(dFdx(DistanceValue)) + abs(dFdy(DistanceValue)));"), std::string::npos);
+		EXPECT_EQ(Shader.find("length(vec2(dFdx(DistanceValue), dFdy(DistanceValue)))"), std::string::npos);
 		EXPECT_NE(Shader.find("return 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, DistanceValue);"), std::string::npos);
 		// 内缘由同一份距离场偏移得到：换成连续曲率后「半径减边框」不再是等距内缩。
 		EXPECT_NE(Shader.find("float InnerDistance = OuterDistance + BorderWidth;"), std::string::npos);
@@ -161,7 +163,9 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_NE(MetalShader.find("float RoundedRectDistance(float2 Point, float2 HalfSize, float Radius, float Smoothing, float CurveType, float SeamAmount, float CapsuleStrength)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("float RoundedRectCornerRadius(float2 Point, float4 CornerRadii)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("float RoundedRectCoverage(float DistanceValue, float PixelSize)"), std::string::npos);
-		EXPECT_NE(MetalShader.find("const float Feather = max(PixelSize, length(float2(dfdx(DistanceValue), dfdy(DistanceValue))));"), std::string::npos);
+		// Metal 与 GLSL 共用同一套方形像素足迹，不能在 45° 斜边退回欧氏长度。
+		EXPECT_NE(MetalShader.find("const float Feather = max(PixelSize, abs(dfdx(DistanceValue)) + abs(dfdy(DistanceValue)));"), std::string::npos);
+		EXPECT_EQ(MetalShader.find("length(float2(dfdx(DistanceValue), dfdy(DistanceValue)))"), std::string::npos);
 		EXPECT_NE(MetalShader.find("return 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, DistanceValue);"), std::string::npos);
 		EXPECT_NE(MetalShader.find("const float InnerDistance = OuterDistance + BorderWidth;"), std::string::npos);
 		// BorderCoverage 不再 const：只描边模式要在算完边框环带后清掉 InnerCoverage。
