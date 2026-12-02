@@ -242,9 +242,25 @@ log_info "Copying libraries..."
 
 function copy_libs() {
 	mkdir -p "lib/$2"
-	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet.so" "lib/$2" || exit 1
+	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet.so" "lib/$2/libDDNet.so" || exit 1
+	# 未剥离副本单独保留，供发布时作为符号包上传。
 	mkdir -p "symbols/$2"
 	cp "$ANDROID_SUB_BUILD_DIR/$1/libDDNet.so" "symbols/$2/libDDNet.so" || exit 1
+	# AGP 的 stripReleaseDebugSymbols 在找不到匹配的 NDK 时只告警并原样打包
+	# （实测日志：Unable to strip the following libraries），所以用本次构建实际
+	# 使用的 NDK 显式剥离，保证 APK/AAB 内不含 .symtab/.debug_*。
+	if [[ "${BUILD_TYPE}" == "Release" ]]; then
+		local strip_tool="${ANDROID_TOOLCHAIN_ROOT}/bin/llvm-strip"
+		if [ ! -x "${strip_tool}" ]; then
+			log_error "llvm-strip not found: ${strip_tool}"
+			exit 1
+		fi
+		"${strip_tool}" --strip-unneeded "lib/$2/libDDNet.so" || exit 1
+		if "${ANDROID_TOOLCHAIN_ROOT}/bin/llvm-readelf" -S "lib/$2/libDDNet.so" | grep -q '\.symtab'; then
+			log_error "lib/$2/libDDNet.so still contains .symtab after strip"
+			exit 1
+		fi
+	fi
 }
 
 if [[ "${ANDROID_BUILD}" == "arm" || "${ANDROID_BUILD}" == "all" ]]; then

@@ -111,6 +111,9 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 		self.assertIn("-DSERVER=OFF", script)
 		self.assertIn("symbols/$2/libDDNet.so", script)
 		self.assertNotIn("libDDNet-Server.so", script)
+		# 发布包必须显式剥离：Gradle 找不到 NDK 的 strip 工具时只会告警并原样打包。
+		self.assertIn("llvm-strip", script)
+		self.assertIn("--strip-unneeded", script)
 
 	def test_tag_release_verifies_the_macos_dmg(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
