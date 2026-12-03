@@ -21,7 +21,7 @@ namespace qm_mobile_spectator
 {
 	constexpr bool Enabled()
 	{
-#if defined(CONF_PLATFORM_ANDROID)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
 		return true;
 #else
 		return false;
