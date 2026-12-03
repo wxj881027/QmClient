@@ -1032,6 +1032,10 @@ jobs:
           # 每晚都会把 v3.3 以来的上千个提交重复一遍（preview.171 与 .175 因此几乎一样）。
           # 正式版仍对齐 releases/latest，不把中间预览批次算进正式版说明。
           ARGS=(--version "$RELEASE_TAG" --current-tag "$RELEASE_TAG" --output release-assets/release-notes.md)
+          # 候选版用正式 tag 但以 Pre-release 发布，说明必须写「候选版」而不是「正式版」。
+          if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            ARGS+=(--channel candidate)
+          fi
           if [[ "$RELEASE_TAG" != *-preview.* ]]; then
             ARGS+=(--previous-tag "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)")
           fi
