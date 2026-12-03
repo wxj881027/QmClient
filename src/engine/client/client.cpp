@@ -9571,6 +9571,11 @@ int main(int argc, const char **argv)
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
 	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
+#if defined(CONF_PLATFORM_IOS)
+	// SDL 默认使用 AVAudioSessionCategoryAmbient，会被 iPhone 静音键静音；
+	// 游戏音频按 playback 处理，保证静音键打开时仍有声音。
+	SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "playback");
+#endif
 
 	// init SDL
 	SDL_SetMainReady();
