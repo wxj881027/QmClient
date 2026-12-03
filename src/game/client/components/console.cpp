@@ -43,6 +43,10 @@
 #include <game/localization.h>
 #include <game/version.h>
 
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#include <SDL3/SDL_misc.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -2886,6 +2890,8 @@ void CGameConsole::OnRender()
 					{
 #if defined(CONF_PLATFORM_ANDROID)
 						Opened = Client()->ViewLink(Url.c_str());
+#elif defined(CONF_PLATFORM_IOS)
+						Opened = SDL_OpenURL(Url.c_str());
 #else
 						Opened = str_startswith(Url.c_str(), "http://") ? os_open_link(Url.c_str()) != 0 : Client()->ViewLink(Url.c_str());
 #endif
