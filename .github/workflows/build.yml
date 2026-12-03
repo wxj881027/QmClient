@@ -888,6 +888,7 @@ jobs:
           strip -x "${APP}/${IOS_APP_NAME}"
           plutil -p "${APP}/Info.plist" | grep -q "${IOS_BUNDLE_ID}"
           lipo -info "${APP}/${IOS_APP_NAME}" | grep -q "arm64"
+          test -f "${APP}/data/shader/metal/qmclient.metallib"
 
           mkdir -p dist/Payload
           ditto "${APP}" "dist/Payload/${IOS_APP_NAME}.app"
@@ -895,6 +896,7 @@ jobs:
           rm -rf dist/Payload
 
           unzip -l "dist/${IOS_APP_NAME}-iOS.ipa" | grep -q "Payload/${IOS_APP_NAME}.app/${IOS_APP_NAME}"
+          unzip -l "dist/${IOS_APP_NAME}-iOS.ipa" | grep -q "Payload/${IOS_APP_NAME}.app/data/shader/metal/qmclient.metallib"
           size=$(stat -f%z "dist/${IOS_APP_NAME}-iOS.ipa")
           if [ "${size}" -lt 1000000 ]; then
             echo "iOS package too small: ${size} bytes"

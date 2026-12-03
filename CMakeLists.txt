@@ -4710,6 +4710,17 @@ if(CLIENT)
       COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/data $<TARGET_BUNDLE_DIR:game-client>/data
       COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/storage.cfg $<TARGET_BUNDLE_DIR:game-client>/storage.cfg
     )
+    if(METAL)
+      # data/ 源目录只有 qmclient.metal，运行期读取的是构建目录里链接出的
+      # qmclient.metallib；不复制进 bundle 会让 iOS 上 Metal 初始化失败。
+      foreach(file ${METAL_SHADER_FILE_LIST})
+        get_filename_component(shader_dir "${file}" DIRECTORY)
+        add_custom_command(TARGET game-client POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:game-client>/${shader_dir}"
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_BINARY_DIR}/${file}" "$<TARGET_BUNDLE_DIR:game-client>/${file}"
+          COMMENT "Copying Metal shader library into the iOS bundle")
+      endforeach()
+    endif()
   endif()
   if(STEAMAPI_RUNTIME_FILE)
     add_custom_command(TARGET game-client POST_BUILD
