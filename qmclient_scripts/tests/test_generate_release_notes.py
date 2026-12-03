@@ -77,6 +77,23 @@ class RenderHeaderTests(unittest.TestCase):
         self.assertIn("Stable", text)
         self.assertIn("v2.74.8..v2.74.9", text)
 
+    def test_candidate_header_does_not_claim_stable(self) -> None:
+        text = "\n".join(
+            render_header(
+                channel="candidate",
+                version="v3.4",
+                current_tag="v3.4",
+                previous_tag="v3.3",
+                commit=None,
+                built_at=None,
+                branch=None,
+            )
+        )
+        self.assertIn("候选版", text)
+        self.assertIn("Pre-release", text)
+        self.assertNotIn("正式版", text)
+        self.assertNotIn("建议日常使用", text)
+
     def test_pre_release_header_warns_and_states_auto_polish(self) -> None:
         lines = render_header(
             channel="pre-release",
@@ -106,6 +123,25 @@ class RenderHeaderTests(unittest.TestCase):
         )
         self.assertIn("正式版", md)
         self.assertIn("完整变更", md)
+
+    def test_download_links_are_grouped_by_platform(self) -> None:
+        md = render_markdown(
+            version="v3.4",
+            current_tag="v3.4",
+            previous_tag="v3.3",
+            notes=[],
+            channel="candidate",
+            repo="wxj881027/QmClient",
+        )
+        self.assertIn("## 下载", md)
+        self.assertIn("QmClient-Setup.exe", md)
+        self.assertIn("QmClient-android-arm64-v8a.apk", md)
+        self.assertIn("QmClient-iOS.ipa", md)
+        self.assertIn(
+            "https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-Setup.exe",
+            md,
+        )
+        self.assertIn("普通用户无需下载", md)
 
 
 class PreviewBaselineTests(unittest.TestCase):

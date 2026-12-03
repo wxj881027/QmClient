@@ -6,6 +6,7 @@
 通道：
 - stable（正式版）：新 tag 形如 vX.Y，保留历史版本的说明生成能力
 - pre-release（预览版）：新 tag 形如 vX.Y-preview.N，对应 GitHub Pre-release
+- candidate（候选版）：tag 为 vX.Y，但 Release 以 Pre-release 状态发出，只进预览通道
 
 输出按「功能领域」分组、中文优先，并对条目做确定性自动润色：
 - Conventional type → 中文玩家前缀（feat→新增 等）
@@ -28,6 +29,7 @@ Nightly 终稿即本脚本输出（无需人工润色）；正式版可选手动
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -475,6 +477,12 @@ def render_header(
         lines.append("")
         lines.append("> **通道**：正式发布 · 建议日常使用")
         lines.append(f"> **Tag**：`{current_tag}`")
+    elif channel == "candidate":
+        lines.append(f"# QmClient {version} · 候选版（Pre-release）")
+        lines.append("")
+        lines.append("> **通道**：候选版 · 只进「预览版」更新通道")
+        lines.append("> **说明**：正式发布前的候选构建；稳定通道用户不会收到本次更新。")
+        lines.append(f"> **Tag**：`{current_tag}`")
     else:
         title = "Nightly" if current_tag == "nightly" else version
         lines.append(f"# QmClient {title} · 预发布（Pre-release）")
@@ -508,6 +516,43 @@ def render_header(
     return lines
 
 
+DOWNLOAD_ASSETS: list[tuple[str, list[tuple[str, str]]]] = [
+    (
+        "Windows x64",
+        [("安装包", "QmClient-Setup.exe"), ("便携版", "QmClient-windows-portable.7z")],
+    ),
+    ("Windows ARM64", [("安装包", "QmClient-Setup-arm64.exe")]),
+    ("Linux x86_64", [("tar.xz", "QmClient-ubuntu-24.04.tar.xz")]),
+    ("macOS", [("dmg", "QmClient-macOS.dmg")]),
+    (
+        "Android",
+        [
+            ("通用 APK", "QmClient-android.apk"),
+            ("arm64-v8a", "QmClient-android-arm64-v8a.apk"),
+            ("armeabi-v7a", "QmClient-android-armeabi-v7a.apk"),
+        ],
+    ),
+    ("iOS", [("IPA（未签名，需自行签名安装）", "QmClient-iOS.ipa")]),
+]
+
+
+def render_downloads(current_tag: str, repo: str) -> list[str]:
+    """生成按平台分类的下载链接，避免用户在一堆更新校验文件里找安装包。"""
+    if not repo or current_tag == "nightly":
+        return []
+    base = f"https://github.com/{repo}/releases/download/{current_tag}"
+    lines = ["## 下载", "", "| 平台 | 下载 |", "|---|---|"]
+    for platform, assets in DOWNLOAD_ASSETS:
+        links = " · ".join(f"[{label}]({base}/{name})" for label, name in assets)
+        lines.append(f"| {platform} | {links} |")
+    lines.append("")
+    lines.append(
+        "> `*.sig` 和 `*-update.json` 是客户端自动更新用的校验文件，普通用户无需下载。"
+    )
+    lines.append("")
+    return lines
+
+
 def render_markdown(
     *,
     version: str,
@@ -519,6 +564,7 @@ def render_markdown(
     built_at: str | None = None,
     branch: str | None = None,
     baseline_tag: str | None = None,
+    repo: str | None = None,
 ) -> str:
     lines = render_header(
         channel=channel,
@@ -529,6 +575,8 @@ def render_markdown(
         built_at=built_at,
         branch=branch,
     )
+    if repo:
+        lines.extend(render_downloads(current_tag, repo))
     if not notes:
         if channel == "pre-release":
             lines.append("## 说明")
@@ -587,9 +635,17 @@ def main() -> int:
     parser.add_argument("--previous-tag", default=None, help="上一个 tag；不传则按通道自动推断")
     parser.add_argument(
         "--channel",
-        choices=("auto", "stable", "pre-release"),
+        choices=("auto", "stable", "candidate", "pre-release"),
         default="auto",
-        help="发布通道；auto 根据 tag 名推断（vX.Y=stable，vX.Y-preview.N=pre-release）",
+        help=(
+            "发布通道；auto 根据 tag 名推断（vX.Y=stable，vX.Y-preview.N=pre-release）；"
+            "候选版传 candidate"
+        ),
+    )
+    parser.add_argument(
+        "--repo",
+        default=None,
+        help="GitHub 仓库 slug（owner/name），用于生成下载链接；默认读 GITHUB_REPOSITORY",
     )
     parser.add_argument("--commit", default=None, help="预发布展示用完整 commit SHA")
     parser.add_argument("--branch", default=None, help="预发布展示用分支名")
@@ -645,6 +701,7 @@ def main() -> int:
         built_at=args.built_at,
         branch=args.branch,
         baseline_tag=baseline_tag,
+        repo=args.repo or os.environ.get("GITHUB_REPOSITORY", ""),
     )
 
     if output_path is not None:
