@@ -522,7 +522,7 @@ bool CLineInput::ProcessInput(const IInput::CEvent &Event)
 	return KeyHandled;
 }
 
-STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits, ERenderMode Mode)
+STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits, ERenderMode Mode, bool CenterVerticallyByInk)
 {
 	const bool Draw = Mode == ERenderMode::DRAW;
 	const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
@@ -579,10 +579,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 				!IsPlaceholder && !IsHidden() && !m_MouseSelection.m_Selecting && (HasComposition || !HasSelection()));
 
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 单行固定按字体行高居中，不能跟随当前文本的最大字形高度：
-		// 输入 "ca"→"ch" 时 h 的上伸会改变参考高度，整行文本和光标会上下跳。
-		// 多行或无字形数据同样走整行框居中，基线保持一致。
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align);
+		// 普通单行输入按字体行高居中，避免 "ca"→"ch" 时字形高度变化让整行上下跳。
+		// 数值框显式要求按最大字形居中（CenterVerticallyByInk），让数字与单位
+		// 共用同一视觉中心；多行或无字形数据仍走整行框居中。
+		const float *pInkHeight = CenterVerticallyByInk && BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pInkHeight);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 
 		Cursor.SetPosition(CursorPos);
@@ -708,8 +709,9 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	else
 	{
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 与激活态一致：单行固定按字体行高居中，避免字形上伸/下伸改变整行位置。
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align);
+		// 与激活态一致：普通单行按行框居中，数值框可选按最大字形居中。
+		const float *pInkHeight = CenterVerticallyByInk && BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pInkHeight);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 		Cursor.SetPosition(CursorPos);
 		Cursor.m_FontSize = FontSize;

@@ -165,8 +165,19 @@ namespace
 		const auto *pName = json_object_get(pRoot, "name");
 		const auto *pType = json_object_get(pRoot, "type");
 		const auto *pDifficulty = json_object_get(pRoot, "difficulty");
+		const auto *pPoints = json_object_get(pRoot, "points");
 		if(pName->type != json_string || pType->type != json_string || pDifficulty->type != json_integer ||
 			pDifficulty->u.integer < 0 || pDifficulty->u.integer > 5)
+			return false;
+		// ddnet.org 的 maps 接口已经带 points；旧缓存没有该字段时保持 -1。
+		if(pPoints->type == json_integer)
+		{
+			// -1 是「目录尚未提供分数」的缓存哨兵；其余负数视为损坏。
+			if(pPoints->u.integer < -1 || pPoints->u.integer > std::numeric_limits<int>::max())
+				return false;
+			Entry.m_Points = (int)pPoints->u.integer;
+		}
+		else if(pPoints->type != json_none && pPoints->type != json_null)
 			return false;
 		Entry.m_MapName.assign(pName->u.string.ptr, pName->u.string.length);
 		Entry.m_Category.assign(pType->u.string.ptr, pType->u.string.length);
@@ -246,6 +257,27 @@ namespace
 	bool IsBlankCodepoint(int Codepoint)
 	{
 		return Codepoint == ' ' || Codepoint == '\t' || Codepoint == '\r' || Codepoint == 0x00a0 || Codepoint == 0x3000;
+	}
+
+	bool ParsePoints(std::string_view Text, int &Points)
+	{
+		while(!Text.empty() && (Text.front() == ' ' || Text.front() == '\t'))
+			Text.remove_prefix(1);
+		while(!Text.empty() && (Text.back() == ' ' || Text.back() == '\t'))
+			Text.remove_suffix(1);
+		if(Text.empty())
+			return false;
+		int64_t Value = 0;
+		for(const char Character : Text)
+		{
+			if(Character < '0' || Character > '9')
+				return false;
+			Value = Value * 10 + (Character - '0');
+			if(Value > std::numeric_limits<int>::max())
+				return false;
+		}
+		Points = (int)Value;
+		return true;
 	}
 
 	// 新公告写成「难度：疯狂  ★★★✰✰」，类别与星级之间可能有多个空格。
@@ -383,6 +415,11 @@ try
 		Entry.m_Category = std::move(Category);
 	}
 
+	// 公告同时带官方分数；缺失时保留 -1，由 API 补查。
+	std::string PointsText;
+	if(MotdField(Motd, "│ 分数：", PointsText) && !ParsePoints(PointsText, Entry.m_Points))
+		return false;
+
 	// 首次连接或地图仍在下载时，当前地图名可能为空或仍是上一张图；
 	// 此时信任已验证社区的公告，已知地图名时仍要求与公告一致。
 	if(Server.m_aMap[0] != '\0' && Entry.m_MapName != Server.m_aMap)
@@ -403,8 +440,11 @@ try
 {
 	const auto Key = std::make_pair(ModeId, Entry.m_MapName);
 	const auto It = m_AxiomEntries.find(Key);
+	if(It != m_AxiomEntries.end() && Entry.m_Points < 0)
+		Entry.m_Points = It->second.m_Points;
 	if(It != m_AxiomEntries.end() && It->second.m_Stars == Entry.m_Stars &&
-		It->second.m_MaxStars == Entry.m_MaxStars && It->second.m_Category == Entry.m_Category)
+		It->second.m_MaxStars == Entry.m_MaxStars && It->second.m_Points == Entry.m_Points &&
+		It->second.m_Category == Entry.m_Category)
 		return false;
 	if(It == m_AxiomEntries.end() && m_AxiomEntries.size() >= MAX_AXIOM_ENTRIES)
 		return false;
@@ -612,6 +652,8 @@ std::string CQmMapDifficultyCatalog::SerializeDdnetCache() const
 		Writer.WriteStrValue(Entry.m_Category.c_str());
 		Writer.WriteAttribute("difficulty");
 		Writer.WriteIntValue(Entry.m_Stars);
+		Writer.WriteAttribute("points");
+		Writer.WriteIntValue(Entry.m_Points);
 		Writer.EndObject();
 	}
 	Writer.EndArray();
@@ -662,7 +704,9 @@ void CQmMapDifficultyCatalog::RequestAxiomDifficulty(const CServerInfo &Server, 
 	if(Mode == EAxiomMode::NONE || !Server.m_aMap[0])
 		return;
 	const auto Key = std::make_pair((int)Mode, std::string_view(Server.m_aMap));
-	if(m_AxiomEntries.contains(Key) || m_AxiomRequests.contains(Key))
+	// 公告先到时只有类别/星级；分数仍要靠 API 补齐，不能因为已有条目就跳过。
+	const auto Existing = m_AxiomEntries.find(Key);
+	if((Existing != m_AxiomEntries.end() && Existing->second.m_Points >= 0) || m_AxiomRequests.contains(Key))
 		return;
 	auto Retry = m_AxiomRetryAfter.find(Key);
 	if(Retry != m_AxiomRetryAfter.end() && Now < Retry->second)
@@ -725,13 +769,34 @@ try
 	const auto *pMap = json_object_get(pData, "map");
 	const auto *pStars = json_object_get(pData, "stars");
 	const auto *pCategory = json_object_get(pData, "difficulty");
+	const auto *pPoints = json_object_get(pData, "points");
 	if(pMap->type != json_string || std::string_view(pMap->u.string.ptr, pMap->u.string.length) != Key.second ||
 		pStars->type != json_integer || pStars->u.integer < 0 || pStars->u.integer > MaxStars || pCategory->type != json_string)
 		return false;
 	std::string Category(pCategory->u.string.ptr, pCategory->u.string.length);
 	if(!ValidField(Key.second, MAX_MAP_LENGTH - 1) || !ValidField(Category, 64))
 		return false;
-	return StoreAxiomEntry(Key.first, {Key.second, std::move(Category), (int)pStars->u.integer, MaxStars});
+	int Points = -1;
+	if(pPoints->type == json_integer)
+	{
+		if(pPoints->u.integer < 0 || pPoints->u.integer > std::numeric_limits<int>::max())
+			return false;
+		Points = (int)pPoints->u.integer;
+	}
+	else if(pPoints->type != json_none && pPoints->type != json_null)
+		return false;
+	const auto Existing = m_AxiomEntries.find(Key);
+	if(Existing != m_AxiomEntries.end())
+	{
+		// 公告先到时类别/星级已经是权威值；迟到的 API 响应只补分数。
+		if(Existing->second.m_Points >= 0 || Points < 0)
+			return false;
+		Existing->second.m_Points = Points;
+		m_AxiomCacheDirty = true;
+		++m_Revision;
+		return true;
+	}
+	return StoreAxiomEntry(Key.first, {Key.second, std::move(Category), (int)pStars->u.integer, MaxStars, Points});
 }
 catch(const std::bad_alloc &)
 {
@@ -757,7 +822,8 @@ bool CQmMapDifficultyCatalog::PollAxiomRequests(CQmAxiomRequestBudget &Budget, i
 		const int Code = Request.CompletedStatusCode();
 		if(Code == 429)
 			Budget.RateLimited(Now);
-		if(m_AxiomEntries.contains(Completed.key()))
+		const auto Existing = m_AxiomEntries.find(Completed.key());
+		if(Existing != m_AxiomEntries.end() && Existing->second.m_Points >= 0)
 			continue;
 		if(Code == 200 && Request.State() == EHttpState::DONE && RecordAxiomResponse(Completed.key(), Request))
 			Changed = true;
@@ -812,6 +878,7 @@ try
 		const json_value *pMode = json_object_get(pItem, "mode");
 		const json_value *pStars = json_object_get(pItem, "stars");
 		const json_value *pMaxStars = json_object_get(pItem, "max_stars");
+		const json_value *pPoints = json_object_get(pItem, "points");
 		if(pMap == nullptr || pCategory == nullptr || pMode == nullptr || pStars == nullptr ||
 			pMap->type != json_string || pCategory->type != json_string ||
 			pMode->type != json_string || pStars->type != json_integer)
@@ -848,6 +915,14 @@ try
 		Entry.m_MapName.assign(pMap->u.string.ptr, pMap->u.string.length);
 		Entry.m_Category.assign(pCategory->u.string.ptr, pCategory->u.string.length);
 		Entry.m_MaxStars = MaxStars;
+		if(pPoints != nullptr && pPoints->type == json_integer)
+		{
+			if(pPoints->u.integer < -1 || pPoints->u.integer > std::numeric_limits<int>::max())
+				return false;
+			Entry.m_Points = (int)pPoints->u.integer;
+		}
+		else if(pPoints != nullptr && pPoints->type != json_none && pPoints->type != json_null)
+			return false;
 		if(!ValidField(Entry.m_MapName, MAX_MAP_LENGTH - 1) || !ValidField(Entry.m_Category, 64) ||
 			pStars->u.integer < 0 || pStars->u.integer > Entry.m_MaxStars)
 			return false;
@@ -939,6 +1014,8 @@ std::string CQmMapDifficultyCatalog::SerializeAxiomCache() const
 		Writer.WriteIntValue(Entry.m_Stars);
 		Writer.WriteAttribute("max_stars");
 		Writer.WriteIntValue(Entry.m_MaxStars);
+		Writer.WriteAttribute("points");
+		Writer.WriteIntValue(Entry.m_Points);
 		Writer.EndObject();
 	}
 	Writer.EndArray();
@@ -1034,9 +1111,21 @@ try
 		return false;
 	}
 
-	const char *pQuery = "SELECT map_name, category, stars FROM map_difficulty ORDER BY map_name COLLATE NOCASE, category COLLATE NOCASE";
+	// points 是后加的列：旧测试/旧数据没有它时退回三星级查询，不能因为缺列整表失效。
+	const char *pQueryWithPoints = "SELECT map_name, category, stars, points FROM map_difficulty ORDER BY map_name COLLATE NOCASE, category COLLATE NOCASE";
+	const char *pQueryWithoutPoints = "SELECT map_name, category, stars FROM map_difficulty ORDER BY map_name COLLATE NOCASE, category COLLATE NOCASE";
 	sqlite3_stmt *pRawStatement = nullptr;
-	const int PrepareResult = sqlite3_prepare_v2(pDb.get(), pQuery, -1, &pRawStatement, nullptr);
+	int PrepareResult = sqlite3_prepare_v2(pDb.get(), pQueryWithPoints, -1, &pRawStatement, nullptr);
+	bool HasPointsColumn = PrepareResult == SQLITE_OK && pRawStatement != nullptr;
+	if(!HasPointsColumn)
+	{
+		if(pRawStatement != nullptr)
+		{
+			sqlite3_finalize(pRawStatement);
+			pRawStatement = nullptr;
+		}
+		PrepareResult = sqlite3_prepare_v2(pDb.get(), pQueryWithoutPoints, -1, &pRawStatement, nullptr);
+	}
 	CSqliteStmt pStatement{pRawStatement};
 	if(PrepareResult != SQLITE_OK || !pStatement)
 		return false;
@@ -1058,6 +1147,8 @@ try
 			return false;
 		const int StarType = sqlite3_column_type(pStatement.get(), 2);
 		const sqlite3_int64 Stars = StarType == SQLITE_INTEGER ? sqlite3_column_int64(pStatement.get(), 2) : -1;
+		const int PointsType = HasPointsColumn ? sqlite3_column_type(pStatement.get(), 3) : SQLITE_NULL;
+		const sqlite3_int64 Points = PointsType == SQLITE_INTEGER ? sqlite3_column_int64(pStatement.get(), 3) : -1;
 		if(pMapName == nullptr || pMapName[0] == '\0' || pCategory == nullptr || pCategory[0] == '\0' ||
 			Stars < 0 || Stars > 5 ||
 			str_length(pMapName) != sqlite3_column_bytes(pStatement.get(), 0) ||
@@ -1070,6 +1161,7 @@ try
 		Entry.m_MapName = pMapName;
 		Entry.m_Category = pCategory;
 		Entry.m_Stars = static_cast<int>(Stars);
+		Entry.m_Points = Points >= 0 && Points <= std::numeric_limits<int>::max() ? static_cast<int>(Points) : -1;
 		vEntries.push_back(std::move(Entry));
 	}
 
@@ -1077,12 +1169,43 @@ try
 		return false;
 	std::sort(vEntries.begin(), vEntries.end(), EntryLess);
 	m_vEntries.swap(vEntries);
+	EnrichDdnetPointsFromSql();
 	++m_Revision;
 	return true;
 }
 catch(...)
 {
 	return false;
+}
+
+void CQmMapDifficultyCatalog::EnrichDdnetPointsFromSql()
+{
+	bool Changed = false;
+	for(auto &[Map, Entry] : m_DdnetEntries)
+	{
+		if(Entry.m_Points >= 0)
+			continue;
+		const auto It = std::lower_bound(m_vEntries.begin(), m_vEntries.end(), Map.c_str(), [](const SEntry &Candidate, const char *pName) {
+			return str_comp_nocase(Candidate.m_MapName.c_str(), pName) < 0;
+		});
+		if(It == m_vEntries.end() || !SameMap(*It, Map.c_str()))
+			continue;
+		const SEntry *pMatch = &*It;
+		for(auto Match = It; Match != m_vEntries.end() && SameMap(*Match, Map.c_str()); ++Match)
+		{
+			if(str_comp_nocase(Match->m_Category.c_str(), Entry.m_Category.c_str()) == 0)
+			{
+				pMatch = &*Match;
+				break;
+			}
+		}
+		if(pMatch->m_Points < 0)
+			continue;
+		Entry.m_Points = pMatch->m_Points;
+		Changed = true;
+	}
+	if(Changed)
+		m_DdnetCacheDirty = true;
 }
 
 bool CQmMapDifficultyCatalog::Load(IStorage *pStorage, IConsole *pConsole)

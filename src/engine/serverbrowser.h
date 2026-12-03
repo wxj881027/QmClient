@@ -443,6 +443,11 @@ public:
 
 	virtual CServerEntry *Find(const NETADDR &Addr) = 0;
 	virtual int GetCurrentType() = 0;
+	// QmClient: 当前页签实际生效的排序。None 社区页签默认按延迟升序，
+	// 其他页签继续使用 br_sort/br_sort_order。
+	virtual int GetSortColumn() const = 0;
+	virtual int GetSortOrder() const = 0;
+	virtual void SetSort(int Column, int Order) = 0;
 	virtual const char *GetTutorialServer() = 0;
 };
 

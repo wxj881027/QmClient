@@ -9,16 +9,41 @@ TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryHeaderActionExcludesManage
 	CUIRect ManageButton;
 
 	CMenus::SplitFriendsCategoryHeaderRects(Header, &HeaderAction, &ManageButton);
+	const float ButtonInset = ui_token::server_browser::FRIENDS_CATEGORY_BUTTON_INSET;
 
 	EXPECT_FLOAT_EQ(HeaderAction.x, Header.x);
 	EXPECT_FLOAT_EQ(HeaderAction.y, Header.y);
 	EXPECT_FLOAT_EQ(HeaderAction.w, Header.w - Header.h);
 	EXPECT_FLOAT_EQ(HeaderAction.h, Header.h);
-	EXPECT_FLOAT_EQ(ManageButton.x, Header.x + Header.w - Header.h + 2.0f);
-	EXPECT_FLOAT_EQ(ManageButton.y, Header.y + 2.0f);
-	EXPECT_FLOAT_EQ(ManageButton.w, Header.h - 4.0f);
-	EXPECT_FLOAT_EQ(ManageButton.h, Header.h - 4.0f);
+	EXPECT_FLOAT_EQ(ManageButton.x, Header.x + Header.w - Header.h + ButtonInset);
+	EXPECT_FLOAT_EQ(ManageButton.y, Header.y + ButtonInset);
+	EXPECT_FLOAT_EQ(ManageButton.w, Header.h - ButtonInset * 2.0f);
+	EXPECT_FLOAT_EQ(ManageButton.h, Header.h - ButtonInset * 2.0f);
 	EXPECT_LE(HeaderAction.x + HeaderAction.w, ManageButton.x);
+	// 表头高度由「卡片动作图标 + 上下内边距」派生，和好友卡置顶图标同档。
+	EXPECT_FLOAT_EQ(ui_token::server_browser::FRIENDS_CATEGORY_HEIGHT,
+		ui_token::server_browser::FRIENDS_ACTION_ICON_SIZE + 2.0f * ButtonInset);
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, ServerBrowserEnterDoesNotStealTextInput)
+{
+	EXPECT_TRUE(CMenus::ServerBrowserShouldConnectOnEnter(false, false));
+	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(false, true));
+	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(true, false));
+	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(true, true));
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, CommunityFilterHeightFollowsExpandProgress)
+{
+	const float Collapsed = CMenus::ServerBrowserCommunitiesFilterHeight(0.0f);
+	const float Half = CMenus::ServerBrowserCommunitiesFilterHeight(0.5f);
+	const float Expanded = CMenus::ServerBrowserCommunitiesFilterHeight(1.0f);
+
+	EXPECT_GT(Half, Collapsed);
+	EXPECT_GT(Expanded, Half);
+	EXPECT_FLOAT_EQ(Half, (Collapsed + Expanded) * 0.5f);
+	EXPECT_FLOAT_EQ(CMenus::ServerBrowserCommunitiesFilterHeight(-1.0f), Collapsed);
+	EXPECT_FLOAT_EQ(CMenus::ServerBrowserCommunitiesFilterHeight(2.0f), Expanded);
 }
 
 TEST(QmNewUiMenuGameplaySocialContract, SecondaryPanelRectClampsNearScreenEdges)

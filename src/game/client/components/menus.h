@@ -178,6 +178,17 @@ class CMenus : public CComponent
 	static ColorRGBA ms_ColorTabbarHover;
 
 public:
+	// QmUi 卡片辅助代码不是 CMenus 的友元；显式公开组件访问器，
+	// 避免目录选择器为了读取 Storage/Ui 而复制一份设置页上下文。
+	IStorage *Storage() const { return CComponentInterfaces::Storage(); }
+	CUi *Ui() const { return CComponentInterfaces::Ui(); }
+	ITextRender *TextRender() const { return CComponentInterfaces::TextRender(); }
+	IClient *Client() const { return CComponentInterfaces::Client(); }
+	CGameClient *GameClient() const { return CComponentInterfaces::GameClient(); }
+	IConfigManager *ConfigManager() const { return CComponentInterfaces::ConfigManager(); }
+	IUiContext QmSettingsUiContext(const char *pScope, float UiScale = 1.0f) { return SettingsUiContext(pScope, UiScale); }
+	SSettingsContentMetrics QmCurrentSettingsContentMetrics() const { return CurrentSettingsContentMetrics(); }
+
 	int DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, bool Active, unsigned Flags = BUTTONFLAG_LEFT);
 	int DoButton_Menu(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, unsigned Flags = BUTTONFLAG_LEFT, const char *pImageName = nullptr, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE, float FontFactor = 0.0f, ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), CUIElement *pTextUiElement = nullptr, float TextFontSize = -1.0f, const CUIRect *pUnscaledRect = nullptr, const ColorRGBA *pSurfaceColor = nullptr);
 	// 主菜单插画的两张纹理：未悬浮（灰版）/ 悬浮（彩版）。找不到同名插画时返回无效句柄。
@@ -278,6 +289,8 @@ private:
 	void DoLaserPreview(const CUIRect *pRect, ColorHSLA OutlineColor, ColorHSLA InnerColor, int LaserType);
 	int DoButton_GridHeader(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool Descending = false, int Align = TEXTALIGN_ML, const SLabelProperties &Props = {});
 	int DoButton_Favorite(const void *pButtonId, const void *pParentId, bool Checked, const CUIRect *pRect, float IconFontSize = 0.0f);
+	// 好友爱心开关：仅在父行悬浮时淡入；好友实心、非好友空心，动画与社区收藏星同源。
+	int DoButton_FriendHeart(const void *pButtonId, bool ParentHovered, bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, float IconBoxSize = 13.0f);
 
 	bool m_SkinListScrollToSelected = false;
 	int64_t m_TeeEntranceStartTime = 0;
@@ -1015,25 +1028,41 @@ public:
 	{
 		CUIRect HeaderAction = Header;
 		CUIRect ManageButton = Header;
+		const float ButtonInset = ui_token::server_browser::FRIENDS_CATEGORY_BUTTON_INSET;
 		HeaderAction.w = maximum(HeaderAction.w - HeaderAction.h, 0.0f);
 		ManageButton.x = HeaderAction.x + HeaderAction.w;
 		ManageButton.w = Header.w - HeaderAction.w;
-		ManageButton.x += 2.0f;
-		ManageButton.y += 2.0f;
-		ManageButton.w = maximum(ManageButton.w - 4.0f, 0.0f);
-		ManageButton.h = maximum(ManageButton.h - 4.0f, 0.0f);
+		ManageButton.x += ButtonInset;
+		ManageButton.y += ButtonInset;
+		ManageButton.w = maximum(ManageButton.w - ButtonInset * 2.0f, 0.0f);
+		ManageButton.h = maximum(ManageButton.h - ButtonInset * 2.0f, 0.0f);
 		if(pHeaderAction != nullptr)
 			*pHeaderAction = HeaderAction;
 		if(pManageButton != nullptr)
 			*pManageButton = ManageButton;
 	}
-	static float FriendsCategoryEditPopupHeight()
+	static bool ServerBrowserShouldConnectOnEnter(bool PopupOpen, bool TextInputActive)
 	{
-		return 5.0f * 2.0f + 12.0f + 3.0f + 18.0f + 6.0f + 20.0f;
+		// 菜单级回车连接只在不处于弹层、且没有文本输入正在路由按键时生效；
+		// 搜索框聚焦时回车必须先回到输入框的 Submitted 路径。
+		return !PopupOpen && !TextInputActive;
+	}
+	static float ServerBrowserCommunitiesFilterHeight(const float ExpandT)
+	{
+		const float RowHeight = ui_token::server_browser::COMMUNITY_FILTER_ROW_HEIGHT;
+		const float BodyHeight = ui_token::server_browser::COMMUNITY_FILTER_VISIBLE_ROWS *
+						 (RowHeight + ui_token::list::ROW_SPACING) +
+					 2.0f * ui_token::list::ContainerPadding(RowHeight);
+		return ui_token::server_browser::COMMUNITY_FILTER_TITLE_HEIGHT +
+		       BodyHeight * std::clamp(ExpandT, 0.0f, 1.0f);
 	}
 	static float FriendsCategoryActionsPopupHeight()
 	{
 		return 5.0f * 2.0f + 12.0f + 3.0f + 18.0f + 3.0f + 18.0f + 3.0f + 18.0f;
+	}
+	static float FriendsCategoryAddPopupHeight()
+	{
+		return 5.0f * 2.0f + 12.0f + 3.0f + 18.0f + 6.0f + 20.0f;
 	}
 	static CUIRect SecondaryPanelRect(float AnchorX, float AnchorY, float PreferredWidth, float PreferredHeight, const CUIRect &Screen, float MinWidth = 220.0f, float MinHeight = 48.0f, float MaxWidth = 420.0f, float MaxHeight = 260.0f)
 	{
@@ -1594,6 +1623,8 @@ protected:
 	// 切到浏览器页时递增；各列表（服务器列表、社区/国家/类型过滤）比对
 	// 序号重启入场动画（渲染间隙启发在背景趟持续渲染下永不触发）。
 	int m_BrowserListEntryRestartSeq = 0;
+	// 社区过滤卡只折叠列表内容，不丢筛选状态；标题与折叠按钮始终可见。
+	bool m_CommunitiesFilterCollapsed = false;
 	bool m_BrowserColumnResizeCursor = false;
 	// 设置分类切换时递增；主题列表/语言列表比对序号重启入场动画，
 	// 机制与浏览器列表同款（间隙启发在设置页同样不可靠）。
@@ -2142,8 +2173,14 @@ protected:
 	bool m_FriendsCategoryExpandedLoaded = false;
 	std::vector<std::string> m_vFriendTooltipText;
 	int m_FriendAddCategoryIndex = 0;
-	CUi::SDropDownState m_FriendsAddCategoryDropDownState;
-	CButtonContainer m_FriendsAddCategoryCreateButton;
+	CUi::SSelectionPopupContext m_FriendsAddCategoryPopupContext;
+	std::vector<std::string> m_vFriendAddCategoryNames;
+	bool m_HasFriendAddCategory = false;
+	bool m_OpenFriendAddCategoryPopup = false;
+	char m_aFriendAddCategoryName[MAX_NAME_LENGTH] = {0};
+	bool m_FriendSearchLocatePending = false;
+	char m_aFriendSearchLocateName[MAX_NAME_LENGTH] = {0};
+	bool m_FriendSearchRemoveRequested = false;
 	class CFriendsCategoryPopupContext : public SPopupMenuId
 	{
 	public:
@@ -2156,6 +2193,7 @@ protected:
 
 		CMenus *m_pMenus = nullptr;
 		char m_aCategoryName[IFriends::MAX_FRIEND_CATEGORY_LENGTH] = {};
+		char m_aAddFriendTarget[MAX_NAME_LENGTH] = {};
 		EMode m_Mode = MODE_ACTIONS;
 		CLineInputBuffered<IFriends::MAX_FRIEND_CATEGORY_LENGTH> m_NameInput;
 		CButtonContainer m_AddButton;
@@ -2441,8 +2479,7 @@ private:
 	bool m_ServerBrowserShouldRevealSelection;
 	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
 	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
-	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated);
-	void RenderServerbrowserMapFilterSelector(CUIRect Selector);
+	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive);
 	// 地图预览弹窗：行内触发（悬停 200ms / 右键）与弹层内容。
 	void OpenMapPreviewPopup(const CServerInfo *pItem);
 	void Connect(const char *pAddress);
@@ -2457,7 +2494,7 @@ private:
 		bool UpdateCommunityCacheOnChange,
 		const std::function<const char *(int ItemIndex)> &GetItemName,
 		const std::function<void(int ItemIndex, CUIRect Item, const void *pItemId, bool Active)> &RenderItem);
-	void RenderServerbrowserCommunitiesFilter(CUIRect View);
+	void RenderServerbrowserCommunitiesFilter(CUIRect View, float ExpandT);
 	void RenderServerbrowserCountriesFilter(CUIRect View);
 	void RenderServerbrowserTypesFilter(CUIRect View);
 	struct SPopupCountrySelectionContext
@@ -2865,6 +2902,7 @@ public:
 	// QmClient: 当前正在扫描的影子目录（ghosts 根目录或其 rank_ghost 子目录）
 	char m_aGhostScanDir[IO_MAX_PATH_LENGTH] = "";
 	bool m_GhostScanIsRankDir = false;
+	int m_GhostScanStorageType = IStorage::TYPE_ALL;
 
 	void GhostlistPopulate();
 	CGhostItem *GetOwnGhost();
@@ -3571,6 +3609,7 @@ private:
 	void RenderQmBindOverviewContent(CUIRect &Content, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	void RenderQmBindCommandEditor(CUIRect &Content, CBindSlot Slot, bool ReadOnly, const SSettingsContentMetrics *pMetricsOverride = nullptr);
 	static CUi::EPopupMenuFunctionResult PopupQmBindCommands(void *pContext, CUIRect View, bool Active);
+	static CUi::EPopupMenuFunctionResult PopupQmMigrateLegacyWheels(void *pContext, CUIRect View, bool Active);
 	void RenderQmSettingsSliderWithValueInput(const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix, bool PrewarmOnly, unsigned Flags = 0u);
 	bool RenderQmFunctionCheckbox(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip = nullptr);
 	bool RenderQmFunctionCheckboxRow(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, bool PrewarmOnly, const char *pTooltip = nullptr);
@@ -3615,8 +3654,6 @@ private:
 	void RenderQmSteamContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
 	void RenderQmAppearancePresetContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
 	void RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
-	void RenderQmTooltipContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
-	void RenderQmChatCompletionContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
 	void RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionBetterScoreboardContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

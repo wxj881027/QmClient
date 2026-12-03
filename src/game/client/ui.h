@@ -1089,6 +1089,12 @@ private:
 	std::shared_ptr<FPopupMenuClosedCallback> m_pPopupMenuClosedCallback;
 	int m_PopupInputDepth = 0;
 	bool UnderlyingPointerInputBlocked() const;
+	bool CenteredModalPopupOpen() const
+	{
+		return std::any_of(m_vPopupMenus.begin(), m_vPopupMenus.end(), [](const SPopupMenu &Popup) {
+			return !Popup.m_Closing && Popup.m_Props.m_CenterInViewport && Popup.m_Props.m_BlockUnderlyingPointerInput;
+		});
+	}
 	bool WheelInputBlocked(const void *pOwnerId) const;
 
 	static CUi::EPopupMenuFunctionResult PopupMessage(void *pContext, CUIRect View, bool Active);
@@ -1230,6 +1236,15 @@ public:
 	bool PrepareGaussianBlur();
 	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const { return m_GaussianBlurTarget; }
+	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
+	// 把地图预览的模糊源当成自己的背景。
+	void ResetGaussianBlurFromTarget()
+	{
+		m_GaussianBlurSourceTarget = {};
+		m_GaussianBlurPrepared = false;
+		m_GaussianBlurPreparedFrame = 0;
+		m_BackgroundBlurFrame = 0;
+	}
 
 	void SetEnabled(bool Enabled)
 	{
@@ -1284,7 +1299,13 @@ public:
 	// 不看指针输入是否被上层弹层遮挡，否则同一控件在回放趟与前景趟会给出两种外观。
 	bool VisualSurfaceHovered(const CUIRect *pRect) const
 	{
-		return m_RenderOnlyDepth == 0 && m_ContentDrawDepth == m_BackgroundRenderDepth && MouseInside(pRect) && MouseInsideClip();
+		if(m_RenderOnlyDepth != 0 || m_ContentDrawDepth != m_BackgroundRenderDepth)
+			return false;
+		// 居中模态二级面板覆盖整个视口：页面内容先于弹层绘制，
+		// 此时还没有 m_pRenderingPopupId，必须在这里熄灭底层外观悬浮。
+		if(m_pRenderingPopupId == nullptr && CenteredModalPopupOpen())
+			return false;
+		return MouseInside(pRect) && MouseInsideClip();
 	}
 	// 严格档：在控件外观之外再要求指针没有被上层弹层遮挡（弹层下方不出现悬浮反馈）。
 	// 需要这条额外规则时用它，其余外观一律用 VisualSurfaceHovered，避免两套判定漂移。
@@ -1296,7 +1317,11 @@ public:
 	// 内容 DRAW 回放有效（热控件由同一帧先行的 INPUT 回放趟设置）。
 	bool VisualHotItem(const void *pId) const
 	{
-		return m_RenderOnlyDepth == 0 && m_ContentDrawDepth == m_BackgroundRenderDepth && HotItem() == pId;
+		if(m_RenderOnlyDepth != 0 || m_ContentDrawDepth != m_BackgroundRenderDepth)
+			return false;
+		if(m_pRenderingPopupId == nullptr && CenteredModalPopupOpen())
+			return false;
+		return HotItem() == pId;
 	}
 	void BeginPreLayoutInput() { ++m_PreLayoutInputDepth; }
 	void EndPreLayoutInput()
@@ -1348,6 +1373,9 @@ public:
 	bool MouseInsideOpenPopupMenu() const;
 	// FromPopup：提示来源登记于弹窗渲染过程。弹窗接管指针时只有这类来源还算悬浮。
 	bool TooltipSourceHovered(const CUIRect *pRect, bool FromPopup) const;
+	// 强制悬浮用于虚拟屏幕等没有真实指针的场景；弹层接管指针时仍必须被遮挡，
+	// 不能因为 ForceHover 绕过弹层判定。
+	bool TooltipSourceHoveredForced(const CUIRect *pRect, bool FromPopup) const;
 	int LastMouseButton(int Index) const { return QmResolvePointerButtons(m_MouseButtons, m_LastMouseButtons, UnderlyingPointerInputBlocked()).Previous(Index); }
 	int MouseButton(int Index) const { return QmResolvePointerButtons(m_MouseButtons, m_LastMouseButtons, UnderlyingPointerInputBlocked()).Held(Index); }
 	int MouseButtonClicked(int Index) const { return QmResolvePointerButtons(m_MouseButtons, m_LastMouseButtons, UnderlyingPointerInputBlocked()).Pressed(Index); }
@@ -1514,6 +1542,7 @@ public:
 			m_pHitRect(nullptr),
 			m_ReleaseFocusOnEnter(true),
 			m_ProcessInput(true),
+			m_CenterVerticallyByInk(false),
 			m_pColorSplits(nullptr)
 		{
 		}
@@ -1524,6 +1553,9 @@ public:
 		bool m_ReleaseFocusOnEnter;
 		// 输入权限与文字排版分离，禁用编辑仍使用相同内边距和滚动偏移。
 		bool m_ProcessInput;
+		// 数值输入等稳定单行文本按最大字形（墨迹）居中；普通文本框仍按整行框
+		// 居中，避免 ca→ch 这类字形高度变化让整行文字上下跳。
+		bool m_CenterVerticallyByInk;
 		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
 		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
 		const std::vector<STextColorSplit> *m_pColorSplits;
@@ -1589,7 +1621,7 @@ public:
 		return DrawQmIcon(Rect, Icon, pFallbackIcon, Color);
 	}
 	CLabelResult DoLabel_QmIcon(const CUIRect *pRect, EQmIcon Icon, const char *pFallbackIcon, float Size, int Align, const SLabelProperties &LabelProps = {}) const;
-	int DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, bool ShowSlash = false, bool TransparentInactive = false, const ui_widget::SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f);
+	int DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, bool TransparentInactive = false, const ui_widget::SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, float IconSize = -1.0f);
 	// only used for popup menus
 	int DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding = 0.0f, bool TransparentInactive = false, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, float MinimumFontSize = -1.0f, float TextInsetX = 0.0f, bool CenterTextInk = false);
 

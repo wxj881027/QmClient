@@ -30,6 +30,26 @@ void CTooltips::OnReset()
 	ClearActiveTooltip();
 }
 
+void STooltipImage::Release()
+{
+	if(m_pGraphics != nullptr && m_Texture.IsValid())
+		m_pGraphics->UnloadTexture(&m_Texture);
+	m_Texture.Invalidate();
+	m_pGraphics = nullptr;
+}
+
+std::shared_ptr<STooltipImage> QmCreateTooltipImage(IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture, int Width, int Height)
+{
+	if(pGraphics == nullptr || !Texture.IsValid() || Width <= 0 || Height <= 0)
+		return {};
+	auto pImage = std::make_shared<STooltipImage>();
+	pImage->m_pGraphics = pGraphics;
+	pImage->m_Texture = Texture;
+	pImage->m_Width = Width;
+	pImage->m_Height = Height;
+	return pImage;
+}
+
 void CTooltips::SetActiveTooltip(CTooltip &Tooltip)
 {
 	if(!m_ActiveTooltip || QmTooltipMayReplace(Tooltip, m_ActiveTooltip->get(), m_Frame, m_ActiveTooltip->get().m_OnScreen && QmTooltipHovered(m_ActiveTooltip->get(), *Ui())))
@@ -108,11 +128,30 @@ void CTooltips::DoToolTipForRect(const void *pId, const CUIRect *pNearRect, cons
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, Small, true);
 }
 
+void CTooltips::DoToolTipDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
+{
+	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, false, false);
+}
+
+void CTooltips::DoToolTipForRectDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
+{
+	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE, false, true);
+}
+
 void CTooltips::DoToolTipForRectForced(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
 {
 	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
 	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE,
-		Small, true, true, false, nullptr, EQmTooltipPlacement::AUTO, true);
+		false, true, false, false, nullptr, EQmTooltipPlacement::AUTO, true);
+}
+
+void CTooltips::DoToolTipWithImage(const void *pId, const CUIRect *pNearRect, const char *pText, const std::shared_ptr<const STooltipImage> &pImage, float WidthHint)
+{
+	const bool Small = GameClient()->m_Menus.IsSettingsPageActive();
+	DoToolTip(pId, pNearRect, pText, WidthHint, Small ? ResolveSettingsSmallFontSize(QmUiScaleFactor(g_Config.m_QmUiScale)) : ui_token::tooltip::FONT_SIZE,
+		false, true, false, false, nullptr, EQmTooltipPlacement::AUTO, false, pImage);
 }
 
 void CTooltips::DoToolTipFromSide(const void *pId, const CUIRect *pNearRect, const char *pText, EQmTooltipPlacement Placement, float WidthHint)
@@ -216,7 +255,7 @@ void CTooltips::DoSettingsToolTipForConfig(const void *pId, const CUIRect *pRect
 	DoToolTip(pId, pRect, pHelp, -1.0f, FontSize, true, true, true, true, pAnchor);
 }
 
-void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint, const float FontSize, const bool SmallInstant, const bool HoverByRect, const bool Immediate, const bool Fallback, const CUIRect *pAnchor, const EQmTooltipPlacement Placement, const bool ForceHover)
+void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint, const float FontSize, const bool SmallInstant, const bool HoverByRect, const bool Immediate, const bool Fallback, const CUIRect *pAnchor, const EQmTooltipPlacement Placement, const bool ForceHover, const std::shared_ptr<const STooltipImage> &pImage)
 {
 	if(Ui()->RenderOnly())
 		return;
@@ -255,7 +294,8 @@ void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char 
 		const bool ShowCommands = GameClient()->m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_SEARCH;
 		pText = Hint->second.Text(ShowCommands);
 	}
-	if(pText == nullptr || pText[0] == '\0')
+	const bool HasImage = pImage != nullptr && pImage->m_Texture.IsValid();
+	if((pText == nullptr || pText[0] == '\0') && !HasImage)
 	{
 		QmTooltipRecordSource(Tooltip, m_Frame, *pNearRect, pClip, Ui()->MousePos(), false);
 		return;
@@ -265,8 +305,11 @@ void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char 
 	Tooltip.m_Rect = *pNearRect;
 	Tooltip.m_Anchor = pAnchor != nullptr ? *pAnchor : *pNearRect;
 	Tooltip.m_HasTextAnchor = pAnchor != nullptr;
-	if(Tooltip.m_Text != pText)
+	if(pText == nullptr)
+		Tooltip.m_Text.clear();
+	else if(Tooltip.m_Text != pText)
 		Tooltip.m_Text = pText;
+	Tooltip.m_pImage = pImage;
 	Tooltip.m_FontSize = std::max(1.0f, FontSize);
 	Tooltip.m_WidthHint = WidthHint;
 	Tooltip.m_HoverByRect = HoverByRect || HasConfigHint;
@@ -278,15 +321,60 @@ void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char 
 	Tooltip.m_RegisteredFrame = m_Frame;
 	Tooltip.m_RegisteredContext = GameClient()->m_Menus.TooltipContext();
 	Tooltip.m_FromPopup = Ui()->RenderingPopupMenus();
-	Tooltip.m_OnScreen = ForceHover || QmTooltipHovered(Tooltip, *Ui());
+	Tooltip.m_OnScreen = QmTooltipHovered(Tooltip, *Ui());
 
 	if(Tooltip.m_OnScreen)
 		SetActiveTooltip(Tooltip);
 }
 
+namespace
+{
+	struct STooltipPreviewLayout
+	{
+		bool m_Visible = false;
+		float m_Width = 0.0f;
+		float m_Height = 0.0f;
+		float m_Gap = 0.0f;
+	};
+
+	STooltipPreviewLayout ResolveTooltipPreview(const CTooltip &Tooltip, const CUIRect &Screen, float FontSize)
+	{
+		STooltipPreviewLayout Result;
+		const STooltipImage *pImage = Tooltip.m_pImage.get();
+		if(pImage == nullptr || !pImage->m_Texture.IsValid() || pImage->m_Width <= 0 || pImage->m_Height <= 0)
+			return Result;
+		const float UiScale = std::max(0.01f, FontSize / ui_token::tooltip::FONT_SIZE);
+		const float MaxWidth = std::min(ui_token::tooltip::PREVIEW_MAX_WIDTH * UiScale, Screen.w * ui_token::tooltip::PREVIEW_MAX_SCREEN_WIDTH_RATIO);
+		const float MinWidth = std::min(ui_token::tooltip::PREVIEW_MIN_WIDTH * UiScale, MaxWidth);
+		float Width = std::clamp(static_cast<float>(pImage->m_Width), MinWidth, MaxWidth);
+		float Height = Width * static_cast<float>(pImage->m_Height) / static_cast<float>(pImage->m_Width);
+		const float MaxHeight = Screen.h * ui_token::tooltip::PREVIEW_MAX_SCREEN_HEIGHT_RATIO;
+		if(Height > MaxHeight)
+		{
+			Height = MaxHeight;
+			Width = Height * static_cast<float>(pImage->m_Width) / static_cast<float>(pImage->m_Height);
+		}
+		if(Width <= 0.0f || Height <= 0.0f)
+			return Result;
+		Result.m_Visible = true;
+		Result.m_Width = Width;
+		Result.m_Height = Height;
+		Result.m_Gap = ui_token::tooltip::PREVIEW_GAP * UiScale;
+		return Result;
+	}
+} // namespace
+
 void CTooltips::OnRender()
 {
 	const uint64_t Frame = m_Frame++;
+	// 来源条目会长期留在缓存里；预览纹理只在登记帧由来源持有，
+	// 否则关闭弹层后单个工具提示缓存会让纹理永远无法释放。
+	for(auto &Entry : m_Tooltips)
+	{
+		CTooltip &Cached = Entry.second;
+		if(Cached.m_RegisteredFrame != Frame)
+			Cached.m_pImage.reset();
+	}
 	const double Now = time_get() / static_cast<double>(time_freq());
 	const auto Context = GameClient()->m_Menus.TooltipContext();
 	if(!m_Context || *m_Context != Context)
@@ -334,7 +422,7 @@ void CTooltips::OnRender()
 
 	const CTooltip &Tooltip = m_DisplayTooltip;
 	const float VisibleSeconds = m_HoverState.VisibleSeconds(Now);
-	const bool MotionEnabled = g_Config.m_QmTooltipAnimation && g_Config.m_QmUiMotionLevel > 0;
+	const bool MotionEnabled = g_Config.m_QmUiMotionLevel > 0;
 	const bool Animate = QmTooltipAnimate(Tooltip, MotionEnabled);
 	const float SecondsFadeIn = !Animate || Tooltip.m_Immediate ? 0.0f : CQmTooltipHoverState::FADE_IN_SECONDS;
 	const float FadeInAlpha = SecondsFadeIn > 0.0f ? std::min(VisibleSeconds / SecondsFadeIn, 1.0f) : 1.0f;
@@ -346,16 +434,22 @@ void CTooltips::OnRender()
 
 	// 尺寸唯一来源 ui_token::tooltip：设置页紧凑小字气泡是全局标准，
 	// 普通气泡不再另写一套更大的字号/内边距/外边距/宽度。
-	const float BaseFontSize = std::max(1.0f, Tooltip.m_FontSize * QmTooltipFontScale(g_Config.m_QmTooltipFontSize));
+	const float BaseFontSize = std::max(1.0f, Tooltip.m_FontSize);
 	const CUIRect *pScreen = Ui()->Screen();
+	const bool HasText = !Tooltip.m_Text.empty();
+	const STooltipPreviewLayout Preview = ResolveTooltipPreview(Tooltip, *pScreen, BaseFontSize);
+	const float PreviewHeight = Preview.m_Visible ? Preview.m_Height + (HasText ? Preview.m_Gap : 0.0f) : 0.0f;
 	// 测量与绘制共用同一份排版事实：行宽、正文行数上限、是否画省略号都只在这里决定。
-	const SQmTooltipTextFacts Facts = QmResolveTooltipText(*TextRender(), Tooltip.m_Text.c_str(), BaseFontSize, Tooltip.m_WidthHint, *pScreen);
+	const SQmTooltipTextFacts Facts = QmResolveTooltipText(*TextRender(), Tooltip.m_Text.c_str(), BaseFontSize, Tooltip.m_WidthHint, *pScreen, PreviewHeight);
 	const SQmTooltipTextLayout &Layout = Facts.m_Layout;
-	if(Layout.m_VisibleLines <= 0)
+	if((!HasText || Layout.m_VisibleLines <= 0) && !Preview.m_Visible)
 		return;
 	const float UiScale = Facts.m_UiScale;
 	const float Margin = Facts.m_Margin;
-	const CUIRect FixedRect = QmTooltipRect(Tooltip.m_Anchor, *pScreen, Layout.m_Size, Margin, Tooltip.m_Placement);
+	const float PreviewContentWidth = Preview.m_Visible ? Preview.m_Width + 2.0f * Facts.m_Padding : 0.0f;
+	const vec2 ContentSize(HasText ? std::max(Layout.m_Size.x, PreviewContentWidth) : PreviewContentWidth,
+		(HasText ? Layout.m_Size.y : 2.0f * Facts.m_Padding) + PreviewHeight);
+	const CUIRect FixedRect = QmTooltipRect(Tooltip.m_Anchor, *pScreen, ContentSize, Margin, Tooltip.m_Placement);
 	if(FixedRect.w <= 0.0f || FixedRect.h <= 0.0f)
 		return;
 	const CUIRect MovingRect = m_MotionState.Update(FixedRect, Now, MotionEnabled);
@@ -369,13 +463,18 @@ void CTooltips::OnRender()
 	if(Scale <= 0.0f)
 		return;
 
-	const vec2 TextPosition(Layout.m_Padding + Layout.m_TextOffsetX, Layout.m_Padding + Layout.m_TextOffsetY);
-	const CTextCursor Cursor = QmTooltipTextCursor({}, Facts.m_FontSize, Facts.m_WrapWidth, Facts.m_BodyMaxLines);
-	m_TextCache.Update(*TextRender(), Cursor, Tooltip.m_Text);
-	const int BodyGlyphCount = m_TextCache.Index().Valid() ? m_TextCache.LayoutCursor().m_GlyphCount : 0;
+	const float ImageTop = Facts.m_Padding;
+	const vec2 TextPosition(Layout.m_Padding + Layout.m_TextOffsetX, Facts.m_Padding + PreviewHeight + Layout.m_TextOffsetY);
+	int BodyGlyphCount = 1;
+	if(HasText)
+	{
+		const CTextCursor Cursor = QmTooltipTextCursor({}, Facts.m_FontSize, Facts.m_WrapWidth, Facts.m_BodyMaxLines, Facts.m_LineSpacing);
+		m_TextCache.Update(*TextRender(), Cursor, Tooltip.m_Text);
+		BodyGlyphCount = m_TextCache.Index().Valid() ? m_TextCache.LayoutCursor().m_GlyphCount : 0;
+	}
 	// 正文一个字形都排不出来（行宽/字形异常把所有字都丢了）时整帧不出气泡：
 	// 宁可没有提示，也不画一个只剩 … 或全空的说明框。
-	if(BodyGlyphCount <= 0)
+	if(HasText && BodyGlyphCount <= 0)
 		return;
 
 	const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
@@ -386,7 +485,7 @@ void CTooltips::OnRender()
 	const ITextRender::CScopedDrawCache SettingsText(*TextRender(), GameClient()->m_Menus.IsSettingsPageActive());
 	STextContainerIndex EllipsisIndex;
 	const STextContainerIndex *pCachedEllipsis = nullptr;
-	if(QmTooltipDrawEllipsis(Facts, BodyGlyphCount))
+	if(HasText && QmTooltipDrawEllipsis(Facts, BodyGlyphCount))
 		QmTooltipCreateText(*TextRender(), Layout, "…", TextPosition + vec2(0.0f, (Layout.m_VisibleLines - 1) * Layout.m_LineHeight), EllipsisIndex, true, &pCachedEllipsis);
 
 	ColorRGBA TextColor = Theme.m_TextBody;
@@ -400,10 +499,26 @@ void CTooltips::OnRender()
 	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
 	const CUIRect Projection = QmTooltipTextProjection({X0, Y0, X1 - X0, Y1 - Y0}, FixedRect, Rect);
 	Graphics()->MapScreen(Projection.x, Projection.y, Projection.x + Projection.w, Projection.y + Projection.h);
-	TextRender()->RenderTextContainer(m_TextCache.Index(), TextColor, OutlineColor, FixedRect.x + TextPosition.x, FixedRect.y + TextPosition.y);
-	const auto &Marker = pCachedEllipsis ? *pCachedEllipsis : EllipsisIndex;
-	if(Marker.Valid())
-		TextRender()->RenderTextContainer(Marker, TextColor, OutlineColor, FixedRect.x, FixedRect.y);
+	if(Preview.m_Visible)
+	{
+		const STooltipImage *pImage = Tooltip.m_pImage.get();
+		const CUIRect ImageRect{FixedRect.x + (FixedRect.w - Preview.m_Width) * 0.5f, FixedRect.y + ImageTop, Preview.m_Width, Preview.m_Height};
+		Graphics()->TextureSet(pImage->m_Texture);
+		Graphics()->QuadsBegin();
+		Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, AlphaFactor);
+		const IGraphics::CQuadItem PreviewQuad(ImageRect.x, ImageRect.y, ImageRect.w, ImageRect.h);
+		Graphics()->QuadsDrawTL(&PreviewQuad, 1);
+		Graphics()->QuadsEnd();
+		Graphics()->TextureClear();
+	}
+	if(HasText)
+	{
+		TextRender()->RenderTextContainer(m_TextCache.Index(), TextColor, OutlineColor, FixedRect.x + TextPosition.x, FixedRect.y + TextPosition.y);
+		const auto &Marker = pCachedEllipsis ? *pCachedEllipsis : EllipsisIndex;
+		if(Marker.Valid())
+			TextRender()->RenderTextContainer(Marker, TextColor, OutlineColor, FixedRect.x, FixedRect.y);
+	}
 	Graphics()->MapScreen(X0, Y0, X1, Y1);
 	Ui()->ClipDisable();
 	TextRender()->DeleteTextContainer(EllipsisIndex);

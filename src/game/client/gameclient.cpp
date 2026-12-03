@@ -672,6 +672,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_FinishSummary, "finish_summary");
 	AddComponent(&m_QmAxiomAutoLogin, "axiom_auto_login");
 	AddComponent(&m_QmAxiomScores, "axiom_scores");
+	AddComponent(&m_QmDdnetPlayerSearch, "ddnet_player_search");
 	AddComponent(&m_QmFriendLastSeen, "friend_last_seen");
 	AddComponent(&m_QmChatEmoji, "chat_emoji");
 	AddComponent(&m_QmMonitoring, "monitoring");

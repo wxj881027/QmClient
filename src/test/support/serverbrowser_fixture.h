@@ -16,6 +16,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ServerBrowserTests
@@ -52,13 +53,27 @@ namespace ServerBrowserTests
 	{
 	public:
 		bool m_Fail = false;
+		std::unordered_map<std::string, int> m_Pings;
 		void Load() override {}
 		int NumEntries() const override { return 0; }
-		void CachePing(const NETADDR &, int) override {}
-		int GetPing(const NETADDR *, int) const override
+		void CachePing(const NETADDR &Addr, int Ping) override
+		{
+			char aAddress[NETADDR_MAXSTRSIZE];
+			net_addr_str(&Addr, aAddress, sizeof(aAddress), true);
+			m_Pings[aAddress] = Ping;
+		}
+		int GetPing(const NETADDR *pAddrs, int NumAddrs) const override
 		{
 			if(m_Fail)
 				throw 7;
+			for(int Index = 0; Index < NumAddrs; ++Index)
+			{
+				char aAddress[NETADDR_MAXSTRSIZE];
+				net_addr_str(&pAddrs[Index], aAddress, sizeof(aAddress), true);
+				const auto It = m_Pings.find(aAddress);
+				if(It != m_Pings.end())
+					return It->second;
+			}
 			return 42;
 		}
 	};

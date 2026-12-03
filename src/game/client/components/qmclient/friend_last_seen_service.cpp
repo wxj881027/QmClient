@@ -49,7 +49,7 @@ class CQmFriendLastSeenParseJob : public IJob
 {
 	std::shared_ptr<IHttpRequest> m_pRequest;
 	std::string m_Name;
-	std::optional<std::string> m_Date;
+	std::optional<SQmDdStatsPlayerProfile> m_Profile;
 
 	void Run() override
 	{
@@ -57,13 +57,13 @@ class CQmFriendLastSeenParseJob : public IJob
 		size_t Size = 0;
 		m_pRequest->Result(&pData, &Size);
 		if(pData)
-			m_Date = QmParseDdStatsLastSeen(std::string_view(reinterpret_cast<const char *>(pData), Size), m_Name.c_str());
+			m_Profile = QmParseDdStatsPlayerProfile(std::string_view(reinterpret_cast<const char *>(pData), Size), m_Name.c_str());
 	}
 
 public:
 	CQmFriendLastSeenParseJob(std::shared_ptr<IHttpRequest> pRequest, std::string Name) :
 		m_pRequest(std::move(pRequest)), m_Name(std::move(Name)) {}
-	std::optional<std::string> TakeDate() { return std::move(m_Date); }
+	std::optional<SQmDdStatsPlayerProfile> TakeProfile() { return std::move(m_Profile); }
 };
 
 CQmFriendLastSeenService::~CQmFriendLastSeenService()
@@ -153,7 +153,7 @@ void CQmFriendLastSeenService::Update(const IFriends &Friends, IEngine &Engine, 
 	{
 		if(!m_pParseJob->Done())
 			return;
-		m_Cache.Complete(m_TransportRequestId, m_pParseJob->State() == IJob::STATE_DONE ? m_pParseJob->TakeDate() : std::nullopt, Now);
+		m_Cache.CompleteProfile(m_TransportRequestId, m_pParseJob->State() == IJob::STATE_DONE ? m_pParseJob->TakeProfile() : std::nullopt, Now);
 		m_pParseJob.reset();
 		m_pRequest.reset();
 		m_TransportRequestId = 0;

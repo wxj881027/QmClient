@@ -16,11 +16,6 @@ namespace ui_widget
 {
 	namespace
 	{
-		// 禁用/警示斜线的双色：暗遮罩衬底 + 纯警示红。语义是「不可用」标记，
-		// 与通知语义的 ui_token::color::DANGER（柔和珊瑚红）刻意区分。
-		constexpr ColorRGBA SlashMaskColor{0.0f, 0.0f, 0.0f, 0.65f};
-		constexpr ColorRGBA SlashWarnColor{1.0f, 0.0f, 0.0f, 1.0f};
-
 		// 悬停、按下、选中三态共用这一条白色描边：状态差异只由填充深浅（0.16 → 0.30
 		// 的反馈遮罩）和按下 0.97 缩放表达，描边不再随状态换色，也不另提一档 alpha。
 		// 旧实现把表面自动前景色当描边色，默认选中色 #8FDDAD 提到 0.88 alpha 之后
@@ -132,7 +127,7 @@ namespace ui_widget
 		// 形状只由「短边的一半」决定，避免同一个列表里一半圆一半方。
 		float ShapeRadius = Options.m_Radius;
 		int ShapeCorners = Options.m_Corners;
-		if(Options.m_Role == EUiButtonRole::ICON)
+		if(Options.m_Role == EUiButtonRole::ICON && !Options.m_UseCallerRadius)
 		{
 			// 只把半径抬到半高，Corners 保持调用点值，否则引擎按方块绘制。
 			ShapeRadius = std::min(DrawRect.w, DrawRect.h) * 0.5f;
@@ -148,7 +143,7 @@ namespace ui_widget
 		return Fill;
 	}
 
-	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw, float IconSize, bool ShowSlash)
+	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw, float IconSize)
 	{
 		CUi *pUi = Ctx.m_pUi;
 		if(pUi == nullptr || pUi->DrawingSuppressed() || Rect.w <= 0.0f || Rect.h <= 0.0f)
@@ -167,33 +162,13 @@ namespace ui_widget
 		if(CQmIconSemanticColorScope::Active())
 			Foreground = ResolveUiSurfaceIconColor(SurfaceText.Surface(), SemanticColor);
 		if(!Options.m_Enabled)
-			Foreground.a *= 0.65f;
+			Foreground.a *= ui_token::color::TEXT_DISABLED.a;
 		// 自定义图标与默认字形共用同一个 Box 和前景色：换绘制方式不该改变图标在按钮里
 		// 的位置、大小或颜色，否则同一个按钮在静止态和过渡态之间会跳一下。
 		if(pIconDraw != nullptr && pIconDraw->m_pfnDraw != nullptr)
 			pIconDraw->m_pfnDraw(Ctx, Label, Foreground, pIconDraw->m_pUser);
 		else
 			pUi->DrawQmIcon(Label, Icon, pFallbackIcon, Foreground);
-		if((ShowSlash || !Options.m_Enabled) && Label.w > 0.0f && Label.h > 0.0f)
-		{
-			// 禁用标记使用左上到右下的平头斜线，不依赖字体字形的方向和端点形状。
-			const float Inset = Label.w * 0.16f;
-			const vec2 Start(Label.x + Inset, Label.y + Inset);
-			const vec2 End(Label.x + Label.w - Inset, Label.y + Label.h - Inset);
-			const vec2 Normal = normalize(vec2(-(End.y - Start.y), End.x - Start.x));
-			IGraphics *pGraphics = pUi->Graphics();
-			pGraphics->TextureClear();
-			pGraphics->QuadsBegin();
-			const auto DrawSlash = [&](float Width, ColorRGBA SlashColor) {
-				const vec2 Offset = Normal * Width * 0.5f;
-				const IGraphics::CFreeformItem Quad(Start + Offset, Start - Offset, End + Offset, End - Offset);
-				pGraphics->SetColor(SlashColor);
-				pGraphics->QuadsDrawFreeform(&Quad, 1);
-			};
-			DrawSlash(Label.w * 0.18f, pUi->ScaleControlAlpha(SlashMaskColor));
-			DrawSlash(Label.w * 0.10f, pUi->ScaleControlAlpha(SlashWarnColor));
-			pGraphics->QuadsEnd();
-		}
 	}
 
 	ColorRGBA DropdownTrigger(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, const SDropdownTriggerOptions &Options)
@@ -240,7 +215,7 @@ namespace ui_widget
 		return Fill;
 	}
 
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool ShowSlash, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride, bool SlashWhenDisabled)
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride, float IconSize)
 	{
 		if(Ctx.m_pUi == nullptr || pId == nullptr || (Ctx.m_pUi->DrawingSuppressed() && !Ctx.m_pUi->PreLayoutInput()))
 			return 0;
@@ -268,44 +243,36 @@ namespace ui_widget
 		const ColorRGBA Fill = DrawButtonSurface(Ctx, pId, ButtonRect, Options);
 		CUiScopedSurfaceText SurfaceText(pUi->TextRender(), Fill);
 		CUIRect Label;
-		ButtonRect.Margin(std::min(2.0f, ButtonRect.h * 0.1f), &Label);
+		// 调用点显式给字号时，图标墨迹就是该字号；默认仍保留按钮内缩，兼容旧外观。
+		if(IconSize > 0.0f)
+			Label = QmIconLabelRect(ButtonRect, IconSize, TEXTALIGN_MC);
+		else
+			ButtonRect.Margin(std::min(2.0f, ButtonRect.h * 0.1f), &Label);
 		ColorRGBA Foreground = ResolveUiSurfaceForeground(SurfaceText.Surface()).WithAlpha(pUi->TextRender()->GetTextColor().a);
 		if(CQmIconSemanticColorScope::Active())
 			Foreground = ResolveUiSurfaceIconColor(SurfaceText.Surface(), SemanticColor);
 		if(!Options.m_Enabled)
-			Foreground.a *= SlashWhenDisabled ? 0.65f : 0.34f;
+			Foreground.a *= ui_token::color::TEXT_DISABLED.a;
 		// 自定义图标与默认字形共用同一个 Box 和前景色：换绘制方式不该改变图标在按钮里
 		// 的位置、大小或颜色，否则同一个按钮在静止态和过渡态之间会跳一下。
 		if(pIconDraw != nullptr && pIconDraw->m_pfnDraw != nullptr)
 			pIconDraw->m_pfnDraw(Ctx, Label, Foreground, pIconDraw->m_pUser);
 		else
 			pUi->DrawQmIcon(Label, Icon, pFallbackIcon, Foreground);
-		if((ShowSlash || (!Options.m_Enabled && SlashWhenDisabled)) && Label.w > 0.0f && Label.h > 0.0f)
-		{
-			// 禁用标记使用左上到右下的平头斜线，不依赖字体字形的方向和端点形状。
-			const float Inset = Label.w * 0.16f;
-			const vec2 Start(Label.x + Inset, Label.y + Inset);
-			const vec2 End(Label.x + Label.w - Inset, Label.y + Label.h - Inset);
-			const vec2 Normal = normalize(vec2(-(End.y - Start.y), End.x - Start.x));
-			IGraphics *pGraphics = pUi->Graphics();
-			pGraphics->TextureClear();
-			pGraphics->QuadsBegin();
-			const auto DrawSlash = [&](float Width, ColorRGBA SlashColor) {
-				const vec2 Offset = Normal * Width * 0.5f;
-				const IGraphics::CFreeformItem Quad(Start + Offset, Start - Offset, End + Offset, End - Offset);
-				pGraphics->SetColor(SlashColor);
-				pGraphics->QuadsDrawFreeform(&Quad, 1);
-			};
-			DrawSlash(Label.w * 0.18f, pUi->ScaleControlAlpha(SlashMaskColor));
-			DrawSlash(Label.w * 0.10f, pUi->ScaleControlAlpha(SlashWarnColor));
-			pGraphics->QuadsEnd();
-		}
 		return Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
+	}
+
+	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled)
+	{
+		const CUIRect ButtonRect = QmUiSquareIconButtonRect(Rect);
+		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
+			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, std::nullopt,
+			       ui_token::list::TrailingActionIconSize(BodySize)) != 0;
 	}
 
 	namespace
 	{
-		bool DoStyledButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled, EUiButtonRole Role, const int Corners = IGraphics::CORNER_ALL, const bool DrawBorder = true, const EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL, const CUIRect *pSurfaceRect = nullptr, bool Selected = false, const ColorRGBA *pSurfaceColor = nullptr, bool SuppressGeometryAnimation = false, bool Interactive = true)
+		bool DoStyledButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled, EUiButtonRole Role, const int Corners = IGraphics::CORNER_ALL, const bool DrawBorder = true, const EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL, const CUIRect *pSurfaceRect = nullptr, bool Selected = false, const ColorRGBA *pSurfaceColor = nullptr, bool SuppressGeometryAnimation = false, bool Interactive = true, const SButtonTrailingIcon *pTrailingIcon = nullptr)
 		{
 			if(Ctx.m_pUi == nullptr || pBtn == nullptr)
 				return false;
@@ -335,7 +302,31 @@ namespace ui_widget
 			Props.m_MinimumFontSize = std::min(ui_token::font::SMALL, ButtonBodySize);
 			Props.m_EllipsisAtEnd = true;
 			if(Props.m_MaxWidth > 0.0f && Rect.h > 0.0f)
-				Ctx.m_pUi->DoLabel(&Rect, pText, ButtonBodySize, TEXTALIGN_MC, Props);
+			{
+				const bool HasTrailingIcon = pTrailingIcon != nullptr &&
+							     pTrailingIcon->m_pFallbackIcon != nullptr &&
+							     pTrailingIcon->m_pFallbackIcon[0] != '\0';
+				if(!HasTrailingIcon)
+				{
+					Ctx.m_pUi->DoLabel(&Rect, pText, ButtonBodySize, TEXTALIGN_MC, Props);
+				}
+				else
+				{
+					// 图标与文字作为一组居中；文字区先扣掉图标和缝，再把实测宽度
+					// 夹进剩余空间，避免长文案把图标顶出按钮。
+					const float IconSize = pTrailingIcon->m_IconSize > 0.0f ? pTrailingIcon->m_IconSize : ButtonBodySize;
+					const float Gap = pTrailingIcon->m_Gap > 0.0f ? pTrailingIcon->m_Gap : ui_token::control::PadX(ButtonBodySize) * 0.5f;
+					const float TextAvailable = std::max(0.0f, Props.m_MaxWidth - IconSize - Gap);
+					const float TextWidth = std::min(Ctx.m_pUi->TextRender()->TextWidth(ButtonBodySize, pText), TextAvailable);
+					const float GroupWidth = TextWidth + Gap + IconSize;
+					const float GroupX = Rect.x + (Rect.w - GroupWidth) * 0.5f;
+					const CUIRect TextRect{GroupX, Rect.y, TextWidth, Rect.h};
+					const CUIRect IconRect{GroupX + TextWidth + Gap, Rect.y + (Rect.h - IconSize) * 0.5f, IconSize, IconSize};
+					Props.m_MaxWidth = TextWidth;
+					Ctx.m_pUi->DoLabel(&TextRect, pText, ButtonBodySize, TEXTALIGN_MC, Props);
+					Ctx.m_pUi->DrawQmIcon(IconRect, pTrailingIcon->m_Icon, pTrailingIcon->m_pFallbackIcon, Ctx.m_pUi->TextRender()->GetTextColor());
+				}
+			}
 			if(Disabled && !Ctx.m_pUi->RenderOnly() && Ctx.m_pUi->CheckActiveItem(pBtn))
 				Ctx.m_pUi->SetActiveItem(nullptr);
 			const bool Clicked = Interactive && !Disabled && !Ctx.m_pUi->RenderOnly() && Ctx.m_pUi->DoButtonLogic(pBtn, 0, &Rect, BUTTONFLAG_LEFT) != 0;
@@ -350,9 +341,9 @@ namespace ui_widget
 		return DoStyledButton(Ctx, pBtn, pText, Rect, Disabled, EUiButtonRole::PRIMARY, IGraphics::CORNER_ALL, true, Geometry);
 	}
 
-	bool SecondaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled, EUiButtonGeometry Geometry, bool Selected)
+	bool SecondaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled, EUiButtonGeometry Geometry, bool Selected, const SButtonTrailingIcon *pTrailingIcon)
 	{
-		return DoStyledButton(Ctx, pBtn, pText, Rect, Disabled, EUiButtonRole::SECONDARY, IGraphics::CORNER_ALL, true, Geometry, nullptr, Selected);
+		return DoStyledButton(Ctx, pBtn, pText, Rect, Disabled, EUiButtonRole::SECONDARY, IGraphics::CORNER_ALL, true, Geometry, nullptr, Selected, nullptr, false, true, pTrailingIcon);
 	}
 
 	int SplitActionButton(const IUiContext &Ctx, CButtonContainer *pLeft, const char *pLeftText, CButtonContainer *pRight, const char *pRightText, const CUIRect &Rect, bool LeftDisabled, bool RightDisabled, EUiButtonGeometry Geometry, const char *pLeftTooltip, const char *pRightTooltip, const SSplitActionOptions &Options)

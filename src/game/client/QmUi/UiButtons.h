@@ -10,11 +10,11 @@
 
 #include <engine/graphics.h>
 
+#include <game/client/qm_icon.h>
 #include <game/client/ui_rect.h>
 
 #include <optional>
 
-enum class EQmIcon;
 class CButtonContainer;
 
 namespace ui_widget
@@ -40,6 +40,9 @@ namespace ui_widget
 		// 分段按钮由调用方统一算出整条视觉矩形时，这里关闭逐半部分的缩放动画，
 		// 避免填充缩进而共用外框停在原始尺寸。
 		bool m_SuppressGeometryAnimation = false;
+		// 输入框内的并列动作槽属于父控件，不是独立圆形图标按钮；开启后保留
+		// 调用方给的 Corners/Radius，才能画出与输入框外壳融合的矩形槽。
+		bool m_UseCallerRadius = false;
 		int m_Corners = IGraphics::CORNER_ALL;
 		vec4 m_CornerRadiusScale{1.0f, 1.0f, 1.0f, 1.0f};
 		float m_Radius = ui_token::radius::BASE;
@@ -117,16 +120,29 @@ namespace ui_widget
 	};
 
 	// 卡头已在预布局处理点击，绘制时只复用图标按钮外观。
-	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw = nullptr, float IconSize = 0.0f, bool ShowSlash = false);
+	void DrawIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, SButtonSurfaceOptions Options, const SIconButtonIconDraw *pIconDraw = nullptr, float IconSize = 0.0f);
 
 	// Radius < 0 使用默认控件圆角；传入短边一半得到圆形按钮。
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool ShowSlash = false, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt, bool SlashWhenDisabled = true);
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> Color = std::nullopt, bool TransparentInactive = false, const CUIRect *pHitRect = nullptr, const SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, std::optional<bool> HoveredOverride = std::nullopt, float IconSize = -1.0f);
+	// 列表行尾动作的统一入口：透明底、悬浮/按下才出现描边，图标尺寸走
+	// ui_token::list::TrailingActionIconSize，调用点不再各传一套字号。
+	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled = true);
 
 	// 主按钮使用主题强调色；禁用时保留外形并停止交互。
 	bool PrimaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled = false, EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL);
 
+	// 次级按钮可选的尾部图标：与文字作为一个整体居中，不再由调用点各自
+	// 用绝对坐标把图标叠到按钮右侧。IconSize/Gap 为 0 时按按钮正文字号派生。
+	struct SButtonTrailingIcon
+	{
+		EQmIcon m_Icon = EQmIcon::COUNT;
+		const char *m_pFallbackIcon = nullptr;
+		float m_IconSize = 0.0f;
+		float m_Gap = 0.0f;
+	};
+
 	// 次级按钮沿用控件背景配置，悬浮/按下时增加可辨识的背景和边框反馈。
-	bool SecondaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled = false, EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL, bool Selected = false);
+	bool SecondaryButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled = false, EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL, bool Selected = false, const SButtonTrailingIcon *pTrailingIcon = nullptr);
 
 	// 双操作共用外轮廓和分隔线，返回 0/1 表示被触发的半边，-1 表示无操作。
 	// 分段按钮的可选渲染参数。默认值等价于「一直两段、中分、无插画」，

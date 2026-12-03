@@ -26,6 +26,8 @@ public:
 		std::string m_Category;
 		int m_Stars = -1;
 		int m_MaxStars = 5;
+		// 地图分数；-1 表示目录/接口尚未提供。难度排序优先使用它，缺失时回退星级。
+		int m_Points = -1;
 
 		const char *StarLabel() const;
 		// 已知英文类别返回本地化 key；中文公告和未知类别保留原文。
@@ -83,6 +85,9 @@ private:
 		TDdnetRetryMap::node_type m_RetryNode;
 	};
 	void LoadDdnetCache(IStorage *pStorage);
+	// 旧缓存没有 points 字段；SQL 重新载入后按同名条目补齐，避免缓存优先级
+	// 把新增的分数永久挡在 -1。
+	void EnrichDdnetPointsFromSql();
 	bool RecordDdnetResponse(const std::string &Map, const IHttpRequest &Request);
 	std::map<std::string, SDdnetRequest, SDdnetKeyLess> m_DdnetRequests;
 	TDdnetRetryMap m_DdnetRetryAfter;

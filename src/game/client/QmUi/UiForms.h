@@ -125,6 +125,10 @@ namespace ui_widget
 
 	// 两端渐隐的细分隔线：面板内分组用，替代背景板。
 	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect);
+	// 单行文本的公共入口：超宽时按省略号收尾，并自动登记完整内容悬浮提示。
+	// pId 必须是稳定地址（控件状态、静态 ID），不要传栈上临时对象；传 nullptr 时只省略不提示。
+	// 调用方仍可通过 Props 控制颜色、最小字号等排版属性，本入口只补「省略 + 提示」语义。
+	CLabelResult TruncatedLabel(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pText, float FontSize, int Align, SLabelProperties Props = {});
 	// 多选筛选胶囊：选中态由调用方传入，返回是否被点击。标签按控件宽度省略，不换行。
 	// FontSize 缺省取胶囊档，但调用点应传正文档：按钮文字与正文同号才是同一条排版逻辑。
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
@@ -314,22 +318,28 @@ namespace ui_widget
 			Layout.m_ContentRect.x += Consumed;
 			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
 		}
-		if(Clearable)
-		{
-			Layout.m_ClearRect = Rect;
-			Layout.m_ClearRect.w = std::min(SlotWidth, std::max(0.0f, Rect.w));
-			Layout.m_ClearRect.x = Rect.x + std::max(0.0f, Rect.w - Layout.m_ClearRect.w);
-			const float Consumed = std::min(Layout.m_ContentRect.w, SlotWidth + IconGapX);
-			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
-		}
+		// 尾部动作固定贴外壳右端，清除叉放在它左边：搜索框可以同时显示
+		// 「正文 × 搜索」，且两个点击槽都不与正文重叠。没有尾部动作时，
+		// 清除叉仍贴右端，保持原有单按钮输入框的外观。
+		const float RightEdge = Rect.x + Rect.w;
 		if(TrailingWidth > 0.0f)
 		{
 			Layout.m_TrailingRect = Rect;
 			Layout.m_TrailingRect.w = std::min(TrailingWidth, std::max(0.0f, Rect.w));
-			const float TrailingRight = Clearable ? Layout.m_ClearRect.x : Rect.x + Rect.w;
-			Layout.m_TrailingRect.x = std::max(Rect.x, TrailingRight - Layout.m_TrailingRect.w);
-			Layout.m_TrailingRect.w = std::max(0.0f, TrailingRight - Layout.m_TrailingRect.x);
+			Layout.m_TrailingRect.x = std::max(Rect.x, RightEdge - Layout.m_TrailingRect.w);
+			Layout.m_TrailingRect.w = std::max(0.0f, RightEdge - Layout.m_TrailingRect.x);
 			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_TrailingRect.w + IconGapX);
+			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
+		}
+		if(Clearable)
+		{
+			// 清除叉与尾部动作共存时两个槽位直接相接，合成输入框内部的一条
+			// 动作带；不再在它们之间留正文级 gap，否则看起来像两颗独立按钮。
+			const float ClearRight = TrailingWidth > 0.0f ? Layout.m_TrailingRect.x : RightEdge;
+			Layout.m_ClearRect = Rect;
+			Layout.m_ClearRect.w = std::min(SlotWidth, std::max(0.0f, ClearRight - Rect.x));
+			Layout.m_ClearRect.x = std::max(Rect.x, ClearRight - Layout.m_ClearRect.w);
+			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_ClearRect.w + IconGapX);
 			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
 		}
 		// 正文框沿用内容框的横向范围，只在纵向退让：行高不变 → 文字视觉中心不变。
@@ -417,6 +427,9 @@ namespace ui_widget
 		EInputFieldMode m_Mode = EInputFieldMode::TEXT;
 		EInputTextStyle m_TextStyle = EInputTextStyle::BODY;
 		bool m_Clearable = false;
+		// 默认与「输入框只放一个尾部动作」的旧约束一致；搜索框显式开启后，
+		// 清除叉在左、尾部动作在右，两者都保留独立点击槽。
+		bool m_AllowClearWithTrailingAction = false;
 		bool m_SearchHotkeyEnabled = false;
 		bool m_InlineTrailingText = false;
 		// 回车默认释放输入焦点；嵌入弹层搜索框时由调用方保留焦点，

@@ -53,6 +53,14 @@ struct SQmAxiomSearchMatch
 	std::string m_DummyName;
 };
 
+// 好友面板的按名查询只取用户身份，不触发积分/DDStats 预取。
+struct SQmAxiomPlayerSearchMatch
+{
+	int64_t m_UserId = 0;
+	std::string m_PlayerName;
+	std::string m_DummyName;
+};
+
 struct SQmAxiomDifficultyStats
 {
 	std::string m_Name;
@@ -101,10 +109,14 @@ std::string QmBuildAxiomMapInfoUrl(const char *pMapName, EQmAxiomMode Mode);
 std::string QmBuildAxiomPointsUrl(const char *pPlayerName, EQmAxiomMode Mode);
 EQmAxiomParseResult QmParseAxiomPointsResponse(const char *pData, size_t DataSize, const char *pPlayerName, EQmAxiomMode Mode, int64_t &OutPoints);
 std::string QmBuildAxiomSearchUrl(const char *pPlayerName);
+std::string QmBuildAxiomPlayerSearchUrl(const char *pQuery);
+std::string QmBuildAxiomClanRankingUrl();
 std::string QmBuildAxiomInfoUrl(int64_t UserId, EQmAxiomMode Mode);
 std::string QmBuildDdStatsPlayerUrl(const char *pPlayerName);
 // 失败保留调用方输出；分配异常按 INVALID_RESPONSE 交给既有失败回退。
 EQmAxiomParseResult QmParseAxiomSearchResponse(const char *pData, size_t DataSize, const char *pPlayerName, SQmAxiomSearchMatch &OutMatch) noexcept;
+EQmAxiomParseResult QmParseAxiomPlayerSearchResponse(const char *pData, size_t DataSize, std::vector<SQmAxiomPlayerSearchMatch> &OutMatches) noexcept;
+EQmAxiomParseResult QmParseAxiomClanRankingResponse(const char *pData, size_t DataSize, const char *pClanName, int64_t &OutMemberCount) noexcept;
 EQmAxiomParseResult QmParseAxiomInfoResponse(const char *pData, size_t DataSize, SQmAxiomModeScore &OutScore) noexcept;
 EQmAxiomParseResult QmParseDdStatsPlayerResponse(const char *pData, size_t DataSize, const char *pPlayerName, std::vector<SQmDdStatsGameType> &OutGameTypes) noexcept;
 bool QmAxiomResponseIsCurrent(uint64_t CurrentGeneration, uint64_t ResponseGeneration, std::string_view CurrentPlayerName, std::string_view ResponsePlayerName);

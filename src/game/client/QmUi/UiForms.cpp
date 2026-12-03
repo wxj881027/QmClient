@@ -214,9 +214,9 @@ namespace ui_widget
 		const bool HasIcon = Options.m_pLeadingIcon != nullptr || Search;
 		const bool HasTrailingAction = Options.m_pTrailingActionId != nullptr && Options.m_pTrailingActionIcon != nullptr;
 		const bool InlineTrailingText = Options.m_InlineTrailingText && Options.m_pTrailingText != nullptr && Options.m_pTrailingText[0] != '\0';
-		// 一个输入框里不放两个尾部图标：有显隐眼睛这类动作时就不再给清空叉号留槽位，
-		// 眼睛因此贴到输入框最右边，也不会和叉号抢点击区域。
-		const bool Clearable = Options.m_Clearable && !HasTrailingAction;
+		// 尾部动作与清除叉默认二选一；搜索框显式开启共存，尾部动作占最右端，
+		// 清除叉在它左侧。密码框等旧调用保持原来的单按钮外观。
+		const bool Clearable = Options.m_Clearable && (Options.m_AllowClearWithTrailingAction || !HasTrailingAction);
 		const float TrailingWidth = HasTrailingAction ? std::max(Options.m_TrailingWidth, Rect.h) : Options.m_TrailingWidth;
 		// 字号只允许「调用方给定」或「行高兜底」二者之一；以前是 min(给定, 0.8h*0.8)，
 		// 双 0.8 叠加会把正文压到 0.64 行高，行高一大文字就偏小。
@@ -337,11 +337,13 @@ namespace ui_widget
 		RenderOptions.m_DrawBackground = false;
 		RenderOptions.m_ProcessInput = ProcessInput;
 		RenderOptions.m_ReleaseFocusOnEnter = Options.m_ReleaseFocusOnEnter;
+		// 带内联单位的是数值框：数字与单位都按各自最大字形居中，视觉中心一致。
+		RenderOptions.m_CenterVerticallyByInk = InlineTrailingText;
 		CUIRect InputHitRect = Layout.m_ShellRect;
-		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
-			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		if(HasTrailingAction && TrailingRect.w > 0.0f)
 			InputHitRect.VSplitRight(TrailingRect.w, &InputHitRect, nullptr);
+		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
+			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		RenderOptions.m_pHitRect = &InputHitRect;
 		bool Changed = false;
 		if(!pInput->IsHidden() || !Ctx.m_pUi->MeasurementOnly())
@@ -359,14 +361,17 @@ namespace ui_widget
 		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && ClearAlpha > 0.01f)
 		{
 			const CUIRect &ClearRect = Layout.m_ClearRect;
+			const bool JoinedActions = HasTrailingAction && TrailingRect.w > 0.0f;
 			// 清除按钮跟随内容出现/消失；槽位始终保留，文字不因 × 出现而重排。
 			CUiScopedControlAlphaScale ClearFade(Ctx.m_pUi, ClearAlpha);
 			SButtonSurfaceOptions ActionOptions;
 			ActionOptions.m_Role = EUiButtonRole::ICON;
 			ActionOptions.m_TransparentInactive = true;
-			ActionOptions.m_Corners = IGraphics::CORNER_R;
-			// 图标槽贴着外壳右端：圆角跟外壳同一档，端头才和胶囊外沿共一条曲线。
-			ActionOptions.m_Radius = ShellRadius;
+			// 清除叉独占右端时只圆右角，和外壳胶囊共一条曲线；与尾部动作共存时
+			// 它是动作带里的矩形中段，不能继续套用独立图标按钮的圆形底。
+			ActionOptions.m_Corners = JoinedActions ? IGraphics::CORNER_NONE : IGraphics::CORNER_R;
+			ActionOptions.m_Radius = JoinedActions ? ui_token::radius::NONE : ShellRadius;
+			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, pInput->GetClearButtonId(), ClearRect, ActionOptions);
 			DrawInputFieldIcon(Ctx, ClearRect, FontIcons::FONT_ICON_XMARK, InputIconColor.WithMultipliedAlpha(ClearAlpha), static_cast<int>(EQmIcon::CLOSE));
 			if(ShowClear && ProcessInput && Ctx.m_pUi->DoButtonLogic(pInput->GetClearButtonId(), 0, &ClearRect, BUTTONFLAG_LEFT))
@@ -379,19 +384,25 @@ namespace ui_widget
 		bool TrailingAction = false;
 		if(HasTrailingAction && TrailingRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly())
 		{
+			const bool JoinedActions = Clearable && Layout.m_ClearRect.w > 0.0f;
 			SButtonSurfaceOptions ActionOptions;
 			ActionOptions.m_Role = EUiButtonRole::ICON;
 			ActionOptions.m_TransparentInactive = true;
-			ActionOptions.m_Corners = Clearable ? IGraphics::CORNER_NONE : IGraphics::CORNER_R;
+			ActionOptions.m_Corners = IGraphics::CORNER_R;
 			// 与清除槽同一条口径：尾部图标槽的右端跟外壳胶囊外沿对齐。
 			ActionOptions.m_Radius = ShellRadius;
+			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, Options.m_pTrailingActionId, TrailingRect, ActionOptions);
 			// 尾部图标必须带上动作 id：它是显隐动画的节点键，缺了就一直走静态字形。
 			DrawInputFieldIcon(Ctx, TrailingRect, Options.m_pTrailingActionIcon, InputIconColor, Options.m_TrailingActionQmIcon, Options.m_pTrailingActionId);
 			TrailingAction = ProcessInput && Ctx.m_pUi->DoButtonLogic(Options.m_pTrailingActionId, 0, &TrailingRect, BUTTONFLAG_LEFT) != 0;
 		}
 		if(Options.m_pTrailingText != nullptr && TrailingRect.w > 0.0f)
-			Ctx.m_pUi->DoLabel(&TrailingRect, Options.m_pTrailingText, FontSize * ui_token::control::SUFFIX_RATIO, TEXTALIGN_MC);
+		{
+			const float SuffixFontSize = FontSize * ui_token::control::SUFFIX_RATIO;
+			CUIRect TrailingTextRect = TrailingRect;
+			Ctx.m_pUi->DoLabel(&TrailingTextRect, Options.m_pTrailingText, SuffixFontSize, TEXTALIGN_MC);
+		}
 
 		if(!ProcessInput)
 			return {};
@@ -925,6 +936,19 @@ namespace ui_widget
 			Ctx.m_pUi->DoLabel(&Rect, pMark, Rect.h * CUi::ms_FontmodHeight, TEXTALIGN_MC);
 	}
 
+	CLabelResult TruncatedLabel(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pText, float FontSize, int Align, SLabelProperties Props)
+	{
+		if(Ctx.m_pUi == nullptr || pText == nullptr)
+			return {};
+		if(Props.m_MaxWidth < 0.0f)
+			Props.m_MaxWidth = std::max(0.0f, Rect.w);
+		Props.m_EllipsisAtEnd = true;
+		// DoLabel 只在真正触发省略时才弹提示，没截断的标签不会占用 tooltip。
+		if(pId != nullptr)
+			Props.m_pTooltipId = pId;
+		return Ctx.m_pUi->DoLabel(&Rect, pText, FontSize, Align, Props);
+	}
+
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled, float FontSize)
 	{
 		if(Ctx.m_pUi == nullptr || pId == nullptr)
@@ -950,12 +974,10 @@ namespace ui_widget
 		const float TextInset = std::max(ui_token::spacing::XS * 0.5f, FontSize * ui_token::server_filter::CHIP_TEXT_INSET_RATIO);
 		CUIRect LabelRect = Rect;
 		LabelRect.VMargin(std::min(TextInset, Rect.w * 0.25f), &LabelRect);
-		Props.m_MaxWidth = LabelRect.w;
-		Props.m_EllipsisAtEnd = true;
 		Props.m_MinimumFontSize = std::min(FontSize, ui_token::server_filter::CHIP_MIN_FONT_SIZE);
 		Props.SetColor(Enabled ? ui_token::color::TEXT_PRIMARY : ui_token::color::TEXT_DISABLED);
 		// 按钮字号由调用点给（设置面板里就是正文档），不再固定一档比正文更大的字号。
-		Ctx.m_pUi->DoLabel(&LabelRect, pLabel, FontSize, TEXTALIGN_MC, Props);
+		TruncatedLabel(Ctx, pId, LabelRect, pLabel, FontSize, TEXTALIGN_MC, Props);
 		return Pressed;
 	}
 

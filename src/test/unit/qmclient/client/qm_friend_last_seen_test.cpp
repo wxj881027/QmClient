@@ -22,6 +22,31 @@ TEST(QmFriendLastSeenParser, UsesLatestDateAcrossSkinAndClanRecords)
 	EXPECT_EQ(*Date, "2026-10-23");
 }
 
+TEST(QmFriendLastSeenParser, LatestProfileCarriesRecentSkinAndTieBreaksByPlaytime)
+{
+	const auto Profile = QmParseDdStatsPlayerProfile(R"({"recent_player_info":[
+		{"name":"Alice","last_seen":"2026-10-20","seconds_played":900,"skin_name":"old","skin_color_body":1,"skin_color_feet":2},
+		{"name":"Alice","last_seen":"2026-10-23","seconds_played":20,"skin_name":"older_same_day","skin_color_body":3,"skin_color_feet":4},
+		{"name":"Alice","last_seen":"2026-10-23","seconds_played":40,"skin_name":"greyfox","skin_color_body":1179485,"skin_color_feet":16747520}]})",
+		"Alice");
+	ASSERT_TRUE(Profile.has_value());
+	EXPECT_EQ(Profile->m_Date, "2026-10-23");
+	EXPECT_EQ(Profile->m_SkinName, "greyfox");
+	EXPECT_TRUE(Profile->m_CustomSkinColors);
+	EXPECT_EQ(Profile->m_SkinColorBody, 1179485);
+	EXPECT_EQ(Profile->m_SkinColorFeet, 16747520);
+}
+
+TEST(QmFriendLastSeenParser, NullSkinColorsKeepSkinOwnPalette)
+{
+	const auto Profile = QmParseDdStatsPlayerProfile(R"({"recent_player_info":[
+		{"name":"Alice","last_seen":"2026-10-23","skin_name":"greyfox","skin_color_body":null,"skin_color_feet":null}]})",
+		"Alice");
+	ASSERT_TRUE(Profile.has_value());
+	EXPECT_EQ(Profile->m_SkinName, "greyfox");
+	EXPECT_FALSE(Profile->m_CustomSkinColors);
+}
+
 TEST(QmFriendLastSeenParser, EmptyHistoryHasNoDate)
 {
 	const auto Date = QmParseDdStatsLastSeen(R"({"recent_player_info":[]})", "Alice");
@@ -104,6 +129,42 @@ TEST(QmFriendLastSeenCache, MissingHistoryIsAlsoCachedForADay)
 	EXPECT_EQ(Cache.Find("Alice")->m_Status, EQmFriendLastSeenStatus::NO_DATA);
 	Cache.Get("Alice", NOW + 300);
 	EXPECT_FALSE(Cache.NextRequest(NOW + 300));
+}
+
+TEST(QmFriendLastSeenCache, ProfileSkinSurvivesPersistenceAndOldCachesStillLoad)
+{
+	CQmFriendLastSeenCache Cache;
+	Cache.Get("Alice", NOW);
+	const auto Request = Cache.NextRequest(NOW);
+	ASSERT_TRUE(Request);
+	SQmDdStatsPlayerProfile Profile;
+	Profile.m_Date = "2026-10-23";
+	Profile.m_SkinName = "greyfox";
+	Profile.m_CustomSkinColors = true;
+	Profile.m_SkinColorBody = 1179485;
+	Profile.m_SkinColorFeet = 16747520;
+	Cache.CompleteProfile(Request->m_Id, Profile, NOW);
+
+	CQmFriendLastSeenCache Loaded;
+	ASSERT_TRUE(Loaded.Load(Cache.Serialize(), NOW));
+	ASSERT_NE(Loaded.Find("Alice"), nullptr);
+	EXPECT_EQ(Loaded.Find("Alice")->m_Date, "2026-10-23");
+	EXPECT_EQ(Loaded.Find("Alice")->m_SkinName, "greyfox");
+	EXPECT_TRUE(Loaded.Find("Alice")->m_CustomSkinColors);
+	EXPECT_EQ(Loaded.Find("Alice")->m_SkinColorBody, 1179485);
+	EXPECT_EQ(Loaded.Find("Alice")->m_SkinColorFeet, 16747520);
+
+	CQmFriendLastSeenCache Legacy;
+	ASSERT_TRUE(Legacy.Load(R"({"version":1,"players":[{"name":"Alice","date":"2026-10-20","checked_at":"100"}]})", NOW));
+	ASSERT_NE(Legacy.Find("Alice"), nullptr);
+	EXPECT_EQ(Legacy.Find("Alice")->m_Date, "2026-10-20");
+	EXPECT_TRUE(Legacy.Find("Alice")->m_SkinName.empty());
+
+	const std::string FreshLegacy = R"({"version":1,"players":[{"name":"Alice","date":"2026-10-20","checked_at":")" + std::to_string(NOW - 10) + R"("}]})";
+	CQmFriendLastSeenCache FreshLegacyCache;
+	ASSERT_TRUE(FreshLegacyCache.Load(FreshLegacy, NOW));
+	ASSERT_NE(FreshLegacyCache.Get("Alice", NOW), nullptr);
+	EXPECT_TRUE(FreshLegacyCache.NextRequest(NOW));
 }
 
 TEST(QmFriendLastSeenCache, FailedRefreshPreservesDateAndWaitsBeforeRetrying)

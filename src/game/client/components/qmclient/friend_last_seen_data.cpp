@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstring>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -47,9 +49,52 @@ namespace
 		Settings.max_memory = 32 * 1024 * 1024;
 		return JsonParseEx(&Settings, Body.data(), Body.size(), nullptr);
 	}
+
+	bool ReadSkinName(const json_value *pValue, std::string &Out)
+	{
+		Out.clear();
+		if(pValue == &json_value_none || pValue->type == json_null)
+			return true;
+		constexpr size_t MAX_SKIN_NAME_BYTES = 128;
+		if(pValue->type != json_string || pValue->u.string.ptr == nullptr || pValue->u.string.length > MAX_SKIN_NAME_BYTES ||
+			std::memchr(pValue->u.string.ptr, '\0', pValue->u.string.length) != nullptr ||
+			!str_utf8_check(pValue->u.string.ptr))
+			return false;
+		Out.assign(pValue->u.string.ptr, pValue->u.string.length);
+		return true;
+	}
+
+	bool ReadSkinColor(const json_value *pValue, bool &HasValue, int &Out)
+	{
+		HasValue = false;
+		if(pValue == &json_value_none || pValue->type == json_null)
+			return true;
+		if(pValue->type != json_integer || pValue->u.integer < std::numeric_limits<int>::min() || pValue->u.integer > std::numeric_limits<int>::max())
+			return false;
+		HasValue = true;
+		Out = static_cast<int>(pValue->u.integer);
+		return true;
+	}
+
+	bool ReadSecondsPlayed(const json_value *pValue, int64_t &Out)
+	{
+		Out = 0;
+		if(pValue == &json_value_none || pValue->type == json_null)
+			return true;
+		if(pValue->type != json_integer || pValue->u.integer < 0)
+			return false;
+		Out = pValue->u.integer;
+		return true;
+	}
 }
 
 std::optional<std::string> QmParseDdStatsLastSeen(std::string_view Body, const char *pPlayerName)
+{
+	const auto Profile = QmParseDdStatsPlayerProfile(Body, pPlayerName);
+	return Profile.has_value() ? std::optional<std::string>(Profile->m_Date) : std::nullopt;
+}
+
+std::optional<SQmDdStatsPlayerProfile> QmParseDdStatsPlayerProfile(std::string_view Body, const char *pPlayerName)
 {
 	if(!ValidName(pPlayerName) || Body.empty() || Body.size() > 8 * 1024 * 1024)
 		return std::nullopt;
@@ -59,7 +104,8 @@ std::optional<std::string> QmParseDdStatsLastSeen(std::string_view Body, const c
 	const json_value *pInfo = qm_json::Field(pRoot.get(), "recent_player_info");
 	if(pInfo->type != json_array)
 		return std::nullopt;
-	std::string LatestDate;
+	std::optional<SQmDdStatsPlayerProfile> Best;
+	int64_t BestSecondsPlayed = 0;
 	for(unsigned i = 0; i < pInfo->u.array.length; ++i)
 	{
 		const json_value *pEntry = pInfo->u.array.values[i];
@@ -69,11 +115,30 @@ std::optional<std::string> QmParseDdStatsLastSeen(std::string_view Body, const c
 		const json_value *pDate = qm_json::Field(pEntry, "last_seen");
 		if(pName->type != json_string || pName->u.string.length != static_cast<unsigned>(str_length(pPlayerName)) || str_comp(json_string_get(pName), pPlayerName) != 0 || pDate->type != json_string || !ValidDate(std::string_view(json_string_get(pDate), pDate->u.string.length)))
 			return std::nullopt;
-		// 同一名字可能有多套皮肤或战队记录，不能依赖返回顺序。
-		if(LatestDate < json_string_get(pDate))
-			LatestDate = json_string_get(pDate);
+
+		SQmDdStatsPlayerProfile Candidate;
+		Candidate.m_Date.assign(json_string_get(pDate), pDate->u.string.length);
+		if(!ReadSkinName(qm_json::Field(pEntry, "skin_name"), Candidate.m_SkinName))
+			return std::nullopt;
+		bool HasBodyColor = false;
+		bool HasFeetColor = false;
+		if(!ReadSkinColor(qm_json::Field(pEntry, "skin_color_body"), HasBodyColor, Candidate.m_SkinColorBody) ||
+			!ReadSkinColor(qm_json::Field(pEntry, "skin_color_feet"), HasFeetColor, Candidate.m_SkinColorFeet))
+			return std::nullopt;
+		Candidate.m_CustomSkinColors = !Candidate.m_SkinName.empty() && HasBodyColor && HasFeetColor;
+		int64_t SecondsPlayed = 0;
+		if(!ReadSecondsPlayed(qm_json::Field(pEntry, "seconds_played"), SecondsPlayed))
+			return std::nullopt;
+
+		// 同一名字可能有多套皮肤或战队记录，不能依赖返回顺序；同日取游玩时间更长者。
+		if(!Best.has_value() || Candidate.m_Date > Best->m_Date ||
+			(Candidate.m_Date == Best->m_Date && SecondsPlayed > BestSecondsPlayed))
+		{
+			Best = std::move(Candidate);
+			BestSecondsPlayed = SecondsPlayed;
+		}
 	}
-	return LatestDate;
+	return Best.value_or(SQmDdStatsPlayerProfile{});
 }
 
 const SQmFriendLastSeenEntry *CQmFriendLastSeenCache::Find(const char *pName) const
@@ -107,7 +172,7 @@ const SQmFriendLastSeenEntry *CQmFriendLastSeenCache::Get(const char *pName, int
 		}
 		auto &Entry = It->second;
 		const bool Fresh = Entry.m_CheckedAt > 0 && Now >= Entry.m_CheckedAt && Now - Entry.m_CheckedAt < CACHE_SECONDS;
-		if(!Fresh && Now >= Entry.m_RetryAt && !Entry.m_Queued && (!m_ActiveRequest || m_ActiveRequest->m_Name != pName))
+		if((!Fresh || !Entry.m_ProfileFetched) && Now >= Entry.m_RetryAt && !Entry.m_Queued && (!m_ActiveRequest || m_ActiveRequest->m_Name != pName))
 		{
 			m_Queue.emplace_back(pName);
 			Entry.m_Queued = true;
@@ -173,12 +238,28 @@ bool CQmFriendLastSeenCache::IsCurrent(uint64_t RequestId) const
 
 void CQmFriendLastSeenCache::Complete(uint64_t RequestId, std::optional<std::string> Date, int64_t Now, int64_t RetryAfterSeconds)
 {
+	std::optional<SQmDdStatsPlayerProfile> Profile;
+	if(Date)
+	{
+		Profile.emplace();
+		Profile->m_Date = std::move(*Date);
+	}
+	CompleteProfile(RequestId, std::move(Profile), Now, RetryAfterSeconds);
+}
+
+void CQmFriendLastSeenCache::CompleteProfile(uint64_t RequestId, std::optional<SQmDdStatsPlayerProfile> Profile, int64_t Now, int64_t RetryAfterSeconds)
+{
 	if(!IsCurrent(RequestId))
 		return;
 	auto &Entry = m_Entries.at(m_ActiveRequest->m_Name);
-	if(Date && (Date->empty() || ValidDate(*Date)))
+	if(Profile && (Profile->m_Date.empty() || ValidDate(Profile->m_Date)))
 	{
-		Entry.m_Date = std::move(*Date);
+		Entry.m_Date = std::move(Profile->m_Date);
+		Entry.m_SkinName = std::move(Profile->m_SkinName);
+		Entry.m_CustomSkinColors = Profile->m_CustomSkinColors;
+		Entry.m_SkinColorBody = Profile->m_SkinColorBody;
+		Entry.m_SkinColorFeet = Profile->m_SkinColorFeet;
+		Entry.m_ProfileFetched = true;
 		Entry.m_Status = Entry.m_Date.empty() ? EQmFriendLastSeenStatus::NO_DATA : EQmFriendLastSeenStatus::READY;
 		Entry.m_CheckedAt = Now;
 		Entry.m_RetryAt = 0;
@@ -240,6 +321,20 @@ std::string CQmFriendLastSeenCache::Serialize() const
 		Writer.WriteStrValue(Name.c_str());
 		Writer.WriteAttribute("date");
 		Writer.WriteStrValue(Entry.m_Date.c_str());
+		Writer.WriteAttribute("profile_checked");
+		Writer.WriteBoolValue(Entry.m_ProfileFetched);
+		if(!Entry.m_SkinName.empty())
+		{
+			Writer.WriteAttribute("skin_name");
+			Writer.WriteStrValue(Entry.m_SkinName.c_str());
+			if(Entry.m_CustomSkinColors)
+			{
+				Writer.WriteAttribute("skin_color_body");
+				Writer.WriteIntValue(Entry.m_SkinColorBody);
+				Writer.WriteAttribute("skin_color_feet");
+				Writer.WriteIntValue(Entry.m_SkinColorFeet);
+			}
+		}
 		Writer.WriteAttribute("checked_at");
 		Writer.WriteStrValue(std::to_string(Entry.m_CheckedAt).c_str());
 		Writer.EndObject();
@@ -295,6 +390,28 @@ try
 			return false;
 		SQmFriendLastSeenEntry Entry;
 		Entry.m_Date.assign(Date);
+		const json_value *pProfileChecked = qm_json::Field(pPlayer, "profile_checked");
+		if(pProfileChecked != &json_value_none && pProfileChecked->type != json_boolean)
+			return false;
+		Entry.m_ProfileFetched = pProfileChecked->type == json_boolean ? pProfileChecked->u.boolean != 0 : false;
+		if(!ReadSkinName(qm_json::Field(pPlayer, "skin_name"), Entry.m_SkinName))
+			return false;
+		// 兼容只带 skin_name、尚未写入标记的中途版本缓存。
+		if(!Entry.m_SkinName.empty())
+			Entry.m_ProfileFetched = true;
+		const json_value *pCustomSkinColors = qm_json::Field(pPlayer, "skin_color_body");
+		const json_value *pSkinColorFeet = qm_json::Field(pPlayer, "skin_color_feet");
+		if(!Entry.m_SkinName.empty() && pCustomSkinColors->type == json_integer && pSkinColorFeet->type == json_integer)
+		{
+			if(pCustomSkinColors->u.integer < std::numeric_limits<int>::min() || pCustomSkinColors->u.integer > std::numeric_limits<int>::max() ||
+				pSkinColorFeet->u.integer < std::numeric_limits<int>::min() || pSkinColorFeet->u.integer > std::numeric_limits<int>::max())
+				return false;
+			Entry.m_CustomSkinColors = true;
+			Entry.m_SkinColorBody = static_cast<int>(pCustomSkinColors->u.integer);
+			Entry.m_SkinColorFeet = static_cast<int>(pSkinColorFeet->u.integer);
+		}
+		else if(pCustomSkinColors != &json_value_none || pSkinColorFeet != &json_value_none)
+			return false;
 		const char *pCheckedAt = json_string_get(pChecked);
 		const auto Parsed = std::from_chars(pCheckedAt, pCheckedAt + pChecked->u.string.length, Entry.m_CheckedAt);
 		if(Parsed.ec != std::errc{} || Parsed.ptr != pCheckedAt + pChecked->u.string.length || Entry.m_CheckedAt <= 0 || Entry.m_CheckedAt > Now)

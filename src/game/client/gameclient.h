@@ -84,6 +84,7 @@
 #include "components/qmclient/collision_hitbox.h"
 #include "components/qmclient/cross_server_follow.h"
 #include "components/qmclient/data_version.h"
+#include "components/qmclient/ddnet_player_search.h"
 #include "components/qmclient/demo_camera.h"
 #include "components/qmclient/dummy_distance_link.h"
 #include "components/qmclient/finish_summary.h"
@@ -337,6 +338,7 @@ public:
 	CQmMapCovers m_MapCovers;
 	CQmAxiomAutoLogin m_QmAxiomAutoLogin;
 	CQmAxiomScores m_QmAxiomScores;
+	CQmDdnetPlayerSearch m_QmDdnetPlayerSearch;
 	CQmFriendLastSeen m_QmFriendLastSeen;
 	CQmChatEmoji m_QmChatEmoji;
 	CQmCheckpointGuide m_QmCheckpointGuide;

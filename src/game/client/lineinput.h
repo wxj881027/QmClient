@@ -260,7 +260,7 @@ public:
 	}
 
 	// GEOMETRY 保留鼠标选择与光标几何，不提交文字、选区或光标绘制。
-	STextBoundingBox Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits = {}, ERenderMode Mode = ERenderMode::DRAW);
+	STextBoundingBox Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits = {}, ERenderMode Mode = ERenderMode::DRAW, bool CenterVerticallyByInk = false);
 	SMouseSelection *GetMouseSelection() { return &m_MouseSelection; }
 
 	const void *GetClearButtonId() const { return &m_ClearButtonId; }

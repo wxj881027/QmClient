@@ -3729,6 +3729,10 @@ if(CLIENT)
     components/qmclient/axiom_scores_data.cpp
     components/qmclient/axiom_scores_data.h
     components/qmclient/axiom_scores_parse_job.h
+    components/qmclient/ddnet_player_search.cpp
+    components/qmclient/ddnet_player_search.h
+    components/qmclient/ddnet_player_search_data.cpp
+    components/qmclient/ddnet_player_search_data.h
     components/qmclient/finish_summary.cpp
     components/qmclient/finish_summary.h
     components/qmclient/finish_summary_data.cpp
@@ -5686,6 +5690,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_outline_viewport_test.cpp
     src/test/unit/qmclient/client/qm_mod_weapon_text_test.cpp
     src/test/unit/qmclient/client/qm_axiom_scores_test.cpp
+    src/test/unit/qmclient/client/qm_ddnet_player_search_test.cpp
+    src/game/client/components/qmclient/ddnet_player_search_data.cpp
     src/test/integration/qmclient/client/qm_axiom_parse_dispatch_test.cpp
     src/test/integration/qmclient/client/qm_axiom_cache_budget_test.cpp
     src/test/integration/qmclient/client/qm_axiom_persistence_test.cpp
@@ -7419,6 +7425,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_axiom_response_failure_test.cpp
       src/test/unit/qmclient/client/qm_statistics_file_read_test.cpp
       src/game/client/components/qmclient/axiom_scores_data.cpp
+      src/game/client/components/qmclient/ddnet_player_search_data.cpp
       src/engine/client/sqlite.cpp
       src/test/unit/engine/recent_glyph_cache_test.cpp
       src/test/integration/qmclient/client/qm_warlist_cache_prepare_test.cpp

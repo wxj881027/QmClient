@@ -41,6 +41,7 @@ struct SQmTooltipTextLayout
 	float m_FontSize = 0.0f;
 	float m_LineWidth = 0.0f;
 	float m_LineHeight = 0.0f;
+	float m_LineSpacing = 0.0f;
 	float m_Padding = 0.0f;
 	float m_TextOffsetX = 0.0f;
 	float m_TextOffsetY = 0.0f;
@@ -57,7 +58,7 @@ struct SQmTooltipTextLayout
 	bool m_Truncated = false;
 };
 
-inline SQmTooltipTextLayout QmTooltipMeasureText(ITextRender &TextRender, const char *pText, float FontSize, float WidthLimit, vec2 AvailableSize, float Padding)
+inline SQmTooltipTextLayout QmTooltipMeasureText(ITextRender &TextRender, const char *pText, float FontSize, float WidthLimit, vec2 AvailableSize, float Padding, float LineSpacing = 0.0f)
 {
 	SQmTooltipTextLayout Layout;
 	Layout.m_FontSize = std::max(1.0f, FontSize);
@@ -71,10 +72,12 @@ inline SQmTooltipTextLayout QmTooltipMeasureText(ITextRender &TextRender, const 
 	Cursor.m_Flags = 0;
 	Cursor.m_FontSize = Layout.m_FontSize;
 	Cursor.m_LineWidth = Layout.m_LineWidth;
+	Cursor.m_LineSpacing = std::max(0.0f, LineSpacing);
 	Cursor.m_CalculateVisualBoundingBox = true;
 	TextRender.TextEx(&Cursor, pText, -1);
 	// 对齐后的行高仅用于容量，不作为下一次字号输入再次取整。
-	Layout.m_LineHeight = std::max(0.0001f, Cursor.m_AlignedFontSize);
+	Layout.m_LineSpacing = std::max(0.0f, Cursor.m_AlignedLineSpacing);
+	Layout.m_LineHeight = std::max(0.0001f, Cursor.m_AlignedFontSize + Layout.m_LineSpacing);
 	Layout.m_LineCount = Cursor.m_LineCount;
 	// 保留逻辑断行宽度，只平移实际填充范围，左右描边余量由 Padding 统一负责。
 	Layout.m_TextOffsetX = Cursor.m_HasVisualBoundingBox ? -Cursor.m_VisualLeft : 0.0f;
@@ -97,13 +100,14 @@ inline SQmTooltipTextLayout QmTooltipMeasureText(ITextRender &TextRender, const 
 	return Layout;
 }
 
-inline CTextCursor QmTooltipTextCursor(const CUIRect &Content, float FontSize, float WrapWidth, int MaxLines)
+inline CTextCursor QmTooltipTextCursor(const CUIRect &Content, float FontSize, float WrapWidth, int MaxLines, float LineSpacing = 0.0f)
 {
 	CTextCursor Cursor;
 	Cursor.SetPosition(Content.TopLeft());
 	Cursor.m_FontSize = FontSize;
 	Cursor.m_LineWidth = std::max(1.0f, WrapWidth);
 	Cursor.m_MaxLines = MaxLines;
+	Cursor.m_LineSpacing = std::max(0.0f, LineSpacing);
 	Cursor.m_CalculateVisualBoundingBox = true;
 	return Cursor;
 }
@@ -111,7 +115,8 @@ inline CTextCursor QmTooltipTextCursor(const CUIRect &Content, float FontSize, f
 inline CTextCursor QmTooltipCreateText(ITextRender &TextRender, const SQmTooltipTextLayout &Layout, const char *pText, vec2 Position, STextContainerIndex &Index, bool Ellipsis = false, const STextContainerIndex **ppCached = nullptr)
 {
 	CQmTooltipRenderFlags Flags(TextRender);
-	CTextCursor Cursor = QmTooltipTextCursor({Position.x, Position.y, 0, 0}, Layout.m_FontSize, Layout.m_LineWidth, Layout.m_Truncated ? std::max(1, Layout.m_VisibleLines - 1) : 0);
+	CTextCursor Cursor = QmTooltipTextCursor({Position.x, Position.y, 0, 0}, Layout.m_FontSize, Layout.m_LineWidth,
+		Layout.m_Truncated ? std::max(1, Layout.m_VisibleLines - 1) : 0, Layout.m_LineSpacing);
 	if(Ellipsis)
 	{
 		// 仅省略标记在不足一个字宽的视口中缩小，正文逻辑字号保持固定。

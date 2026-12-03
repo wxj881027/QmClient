@@ -1307,6 +1307,26 @@ bool CUi::TooltipSourceHovered(const CUIRect *pRect, const bool FromPopup) const
 	});
 }
 
+bool CUi::TooltipSourceHoveredForced(const CUIRect *pRect, const bool FromPopup) const
+{
+	if(RenderOnly() || pRect == nullptr)
+		return false;
+	// 强制悬浮的本意是绕过“必须有真实指针”的限制，不是绕过弹层遮挡。
+	if(!UnderlyingPointerInputBlocked())
+		return true;
+	if(!FromPopup)
+		return false;
+	const vec2 Mouse = MousePos();
+	const CUIRect Source = *pRect;
+	return std::any_of(m_vPopupMenus.begin(), m_vPopupMenus.end(), [Mouse, &Source](const SPopupMenu &PopupMenu) {
+		if(PopupMenu.m_Closing || !PopupMenu.m_Props.m_BlockUnderlyingPointerInput || !PopupMenu.m_Rect.Inside(Mouse))
+			return false;
+		return Source.x >= PopupMenu.m_Rect.x && Source.y >= PopupMenu.m_Rect.y &&
+		       Source.x + Source.w <= PopupMenu.m_Rect.x + PopupMenu.m_Rect.w &&
+		       Source.y + Source.h <= PopupMenu.m_Rect.y + PopupMenu.m_Rect.h;
+	});
+}
+
 void CUi::ConvertMouseMove(float *pX, float *pY, IInput::ECursorType CursorType) const
 {
 	float Factor = 1.0f;
@@ -2602,7 +2622,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 			DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), EditBoxRounding, 0.0f, Corners);
 		ClipEnable(pRect);
 		Textbox.x -= pLineInput->IsEmpty() ? 0.0f : pLineInput->GetScrollOffset();
-		pLineInput->Render(&Textbox, FontSize, Align, false, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+		pLineInput->Render(&Textbox, FontSize, Align, false, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW, RenderOptions.m_CenterVerticallyByInk);
 		ClipDisable();
 		return false;
 	}
@@ -2694,7 +2714,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 		DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), EditBoxRounding, 0.0f, Corners);
 	ClipEnable(pRect);
 	Textbox.x -= ScrollOffset;
-	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, Align, Changed || CursorChanged, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, Align, Changed || CursorChanged, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW, RenderOptions.m_CenterVerticallyByInk);
 	ClipDisable();
 
 	// Scroll left or right if necessary
@@ -3121,9 +3141,9 @@ CLabelResult CUi::DoLabel_QmIcon(const CUIRect *pRect, EQmIcon Icon, const char 
 	return DoLabel(pRect, pFallbackIcon, Size, Align, LabelProps);
 }
 
-int CUi::DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, const unsigned Flags, int Corners, bool Enabled, const std::optional<ColorRGBA> ButtonColor, bool ShowSlash, bool TransparentInactive, const ui_widget::SIconButtonIconDraw *pIconDraw, float Radius)
+int CUi::DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, const unsigned Flags, int Corners, bool Enabled, const std::optional<ColorRGBA> ButtonColor, bool TransparentInactive, const ui_widget::SIconButtonIconDraw *pIconDraw, float Radius, float IconSize)
 {
-	return ui_widget::DoIconButton(ui_widget::ControlContext(this), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, Enabled, ButtonColor, ShowSlash, TransparentInactive, nullptr, pIconDraw, Radius);
+	return ui_widget::DoIconButton(ui_widget::ControlContext(this), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, Enabled, ButtonColor, TransparentInactive, nullptr, pIconDraw, Radius, std::nullopt, IconSize);
 }
 
 int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding, bool TransparentInactive, bool Enabled, const std::optional<ColorRGBA> ButtonColor, float MinimumFontSize, float TextInsetX, bool CenterTextInk)

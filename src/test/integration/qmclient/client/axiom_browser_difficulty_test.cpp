@@ -75,7 +75,7 @@ TEST_F(AxiomBrowserDifficulty, RoomsShareRequestAndPersistCategoryAndStars)
 	const auto &pRequest = m_Http.m_vRequests.front();
 	EXPECT_STREQ(pRequest->Url(), "https://api.axiom.teeworlds.cn/v1/open/map/info?mode=gores&map=Two%20Words");
 	EXPECT_TRUE(pRequest->m_Header.empty());
-	pRequest->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Easy"}})");
+	pRequest->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Easy","points":11}})");
 	ASSERT_TRUE(Poll());
 	CQmMapDifficultyCatalog Restored;
 	const std::string Json = m_Catalog.SerializeAxiomCache();
@@ -83,6 +83,7 @@ TEST_F(AxiomBrowserDifficulty, RoomsShareRequestAndPersistCategoryAndStars)
 	const auto *pEntry = Restored.FindForServer(m_Server);
 	ASSERT_NE(pEntry, nullptr);
 	EXPECT_EQ(pEntry->m_Category, "Easy");
+	EXPECT_EQ(pEntry->m_Points, 11);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★☆☆☆");
 	Restored.RequestAxiomDifficulty(m_Server, m_Http, m_Budget, "", m_Now);
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
@@ -95,7 +96,7 @@ TEST_F(AxiomBrowserDifficulty, AnnouncementReplacesPersistedApiCategoryAndStarSc
 	ASSERT_NE(pStorage, nullptr);
 	Request();
 	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
-	m_Http.m_vRequests.front()->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Main"}})");
+	m_Http.m_vRequests.front()->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Main","points":11}})");
 	ASSERT_TRUE(Poll());
 	ASSERT_TRUE(m_Catalog.SaveAxiomCache(pStorage.get()));
 
@@ -105,6 +106,7 @@ TEST_F(AxiomBrowserDifficulty, AnnouncementReplacesPersistedApiCategoryAndStarSc
 	const auto *pApiEntry = AfterRestart.FindForServer(m_Server);
 	ASSERT_NE(pApiEntry, nullptr);
 	EXPECT_EQ(pApiEntry->m_Category, "Main");
+	EXPECT_EQ(pApiEntry->m_Points, 11);
 	EXPECT_STREQ(pApiEntry->StarLabel(), "★★☆☆☆");
 	EXPECT_FALSE(AfterRestart.AxiomCacheDirty());
 
@@ -117,10 +119,43 @@ TEST_F(AxiomBrowserDifficulty, AnnouncementReplacesPersistedApiCategoryAndStarSc
 	const auto *pMotdEntry = Restored.FindForServer(m_Server);
 	ASSERT_NE(pMotdEntry, nullptr);
 	EXPECT_EQ(pMotdEntry->m_Category, "普通");
+	// 公告只带类别/星级；先前的 API 分数不能被公告覆盖。
+	EXPECT_EQ(pMotdEntry->m_Points, 11);
 	EXPECT_STREQ(pMotdEntry->StarLabel(), "★★☆");
 	EXPECT_FALSE(Restored.AxiomCacheDirty());
 	Restored.RequestAxiomDifficulty(m_Server, m_Http, m_Budget, "", m_Now);
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
+}
+
+TEST_F(AxiomBrowserDifficulty, MotdFirstStillFetchesPoints)
+{
+	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(m_Server, "Axiom 当前地图\n│ 地图：Two Words\n│ 难度：普通 ★★☆\n"));
+	Request();
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+	m_Http.m_vRequests.front()->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Easy","points":11}})");
+	ASSERT_TRUE(Poll());
+	const auto *pEntry = m_Catalog.FindForServer(m_Server);
+	ASSERT_NE(pEntry, nullptr);
+	// 公告先到时类别/星级不被迟到的 API 覆盖，只补分数。
+	EXPECT_EQ(pEntry->m_Category, "普通");
+	EXPECT_EQ(pEntry->m_Points, 11);
+	EXPECT_STREQ(pEntry->StarLabel(), "★★☆");
+	// 分数已补齐，后续不再重复请求。
+	Request();
+	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
+}
+
+TEST_F(AxiomBrowserDifficulty, MotdPointsSkipApiLookup)
+{
+	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(m_Server, "Axiom 当前地图\n│ 地图：Two Words\n│ 难度：Easy ★★☆☆☆\n│ 分数：11\n"));
+	const auto *pEntry = m_Catalog.FindForServer(m_Server);
+	ASSERT_NE(pEntry, nullptr);
+	EXPECT_EQ(pEntry->m_Category, "Easy");
+	EXPECT_EQ(pEntry->m_Points, 11);
+	EXPECT_STREQ(pEntry->StarLabel(), "★★☆☆☆");
+	// 公告已经给出分数，不需要再查 API。
+	Request();
+	EXPECT_EQ(m_Http.m_vRequests.size(), 0u);
 }
 
 TEST_F(AxiomBrowserDifficulty, SameNameUsesSeparateModesAndCommunity)

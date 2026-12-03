@@ -435,3 +435,54 @@ TEST_F(ServerBrowserPublication, FavoriteCommunityCacheKeepsItsIdentityAfterPlay
 	ASSERT_EQ(m_Browser.CommunityCache().SelectableTypes().size(), 1U);
 	EXPECT_STREQ(m_Browser.CommunityCache().SelectableTypes()[0]->Name(), "RaceC");
 }
+
+TEST_F(ServerBrowserPublication, NoneCommunityDefaultsToLatencyAscendingWithoutChangingGlobalSort)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadCommunities());
+	g_Config.m_BrSort = IServerBrowser::SORT_NUMPLAYERS;
+	g_Config.m_BrSortOrder = 2;
+
+	CServerInfo Slow = Server("Slow", 8304, 8);
+	CServerInfo Fast = Server("Fast", 8305, 1);
+	CServerInfo Middle = Server("Middle", 8306, 4);
+	ASSERT_EQ(net_addr_from_str(&Slow.m_aAddresses[0], "127.0.0.2:8304"), 0);
+	ASSERT_EQ(net_addr_from_str(&Fast.m_aAddresses[0], "127.0.0.3:8305"), 0);
+	ASSERT_EQ(net_addr_from_str(&Middle.m_aAddresses[0], "127.0.0.4:8306"), 0);
+	Publish({Slow, Fast, Middle});
+
+	m_Browser.FavoriteCommunitiesFilter().Add(IServerBrowser::COMMUNITY_NONE);
+	m_Browser.Refresh(IServerBrowser::TYPE_FAVORITE_COMMUNITY_1);
+	ASSERT_EQ(m_Browser.GetCurrentType(), IServerBrowser::TYPE_FAVORITE_COMMUNITY_1);
+	ASSERT_EQ(m_Browser.NumServers(), 3);
+
+	CServerBrowserTestAccess::SetLatency(m_Browser, Slow.m_aAddresses[0], 220);
+	CServerBrowserTestAccess::SetLatency(m_Browser, Fast.m_aAddresses[0], 35);
+	CServerBrowserTestAccess::SetLatency(m_Browser, Middle.m_aAddresses[0], 110);
+	CServerBrowserTestAccess::Sort(m_Browser);
+
+	EXPECT_EQ(m_Browser.GetSortColumn(), IServerBrowser::SORT_PING);
+	EXPECT_EQ(m_Browser.GetSortOrder(), 0);
+	EXPECT_EQ(g_Config.m_BrSort, IServerBrowser::SORT_NUMPLAYERS);
+	EXPECT_EQ(g_Config.m_BrSortOrder, 2);
+	ASSERT_EQ(m_Browser.NumSortedServers(), 3);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Fast");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Middle");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Slow");
+
+	// None 页签内的手动排序只保存在该页签，不应改写全局偏好。
+	m_Browser.SetSort(IServerBrowser::SORT_NUMPLAYERS, 0);
+	EXPECT_EQ(m_Browser.GetSortColumn(), IServerBrowser::SORT_NUMPLAYERS);
+	EXPECT_EQ(g_Config.m_BrSort, IServerBrowser::SORT_NUMPLAYERS);
+	EXPECT_EQ(g_Config.m_BrSortOrder, 2);
+	CServerBrowserTestAccess::Sort(m_Browser);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Slow");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Middle");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Fast");
+
+	// 切到其他社区页签后恢复全局排序偏好。
+	m_Browser.FavoriteCommunitiesFilter().Clear();
+	m_Browser.FavoriteCommunitiesFilter().Add("a");
+	m_Browser.Refresh(IServerBrowser::TYPE_FAVORITE_COMMUNITY_1, true);
+	EXPECT_EQ(m_Browser.GetSortColumn(), IServerBrowser::SORT_NUMPLAYERS);
+	EXPECT_EQ(m_Browser.GetSortOrder(), 2);
+}

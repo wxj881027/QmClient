@@ -7,6 +7,9 @@
 #include "UiContext.h"
 #include "UiTokens.h"
 
+#include <algorithm>
+#include <cmath>
+
 // 进行中的页面继续沿原侧归位，避免反向点击把可见内容瞬间翻到另一侧。
 inline float ResolveUiSwitchDirection(const CUiV2AnimationRuntime &AnimRuntime, uint64_t NodeKey, float CurrentDirection, float RequestedDirection)
 {
@@ -32,6 +35,30 @@ inline void BeginUiSwitchAnimation(CUiV2AnimationRuntime &AnimRuntime, uint64_t 
 
 namespace ui_widget
 {
+
+	// 「添加成功」类图标的一次性弹入曲线：三次缓出 + 中段轻微鼓起。
+	// Progress 由调用方持有并按真实帧间隔推进，本函数只负责曲线，避免每个
+	// 收藏/好友按钮各自抄一份系数。
+	inline float IconPopScale(float Progress)
+	{
+		const float Clamped = std::clamp(Progress, 0.0f, 1.0f);
+		const float EaseOut = 1.0f - std::pow(1.0f - Clamped, 3.0f);
+		const float Bulge = 1.0f + 0.10f * std::sin(3.14159265f * Clamped);
+		return (0.25f + 0.75f * EaseOut) * Bulge;
+	}
+
+	inline float IconPopAlpha(float Progress)
+	{
+		return std::clamp(0.15f + 0.85f * std::clamp(Progress, 0.0f, 1.0f), 0.0f, 1.0f);
+	}
+
+	// 推进弹入进度；DurationSec 是整段时长，MotionEnabled=false 时直接落位。
+	inline float AdvanceIconPop(float Progress, float Dt, bool MotionEnabled, float DurationSec = 0.35f)
+	{
+		if(!MotionEnabled || DurationSec <= 0.0f)
+			return 1.0f;
+		return std::min(1.0f, std::clamp(Progress, 0.0f, 1.0f) + std::max(0.0f, Dt) / DurationSec);
+	}
 
 	// 通用 widget 状态值补间：保留传入 transition 的完整运行时语义。
 	inline float AnimateStateValue(const IUiContext &Ctx, const void *pId, EUiAnimProperty Property, float Target, const SUiAnimTransition &Transition)
