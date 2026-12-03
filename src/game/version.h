@@ -24,7 +24,7 @@ extern const char *GIT_SHORTREV_HASH;
 // 正式版 X.Y；nightly 验证包 X.Y-preview.N；人工候选版仍使用 X.Y。
 // 预览批次只由发布 CI 按构建序号注入，源码固定为 0。
 // 候选身份由发布 CMake 单独注入，不能从版本号推断。
-#define QMCLIENT_BASE_VERSION "3.4"
+#define QMCLIENT_BASE_VERSION "4.0"
 #define QMCLIENT_PREVIEW_NUMBER 0
 #ifndef QMCLIENT_CANDIDATE_BUILD
 #define QMCLIENT_CANDIDATE_BUILD 0
