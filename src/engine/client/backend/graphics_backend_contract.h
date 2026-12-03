@@ -28,7 +28,13 @@ namespace graphics_backend
 
 	constexpr SSafeBackendConfig SafeBackendConfig()
 	{
+#if defined(CONF_PLATFORM_IOS)
+		// iOS 只有 OpenGL ES（最高 3.x）；桌面 OpenGL 4.1 的上下文在 iOS 上不存在，
+		// 回退时必须给 SDL 一个可用的 GLES 版本。
+		return {"GLES", 3, 0, 0, 0, 0, 0};
+#else
 		return {"OpenGL", 4, 1, 0, 0, 0, 0};
+#endif
 	}
 
 	inline EBackendType BackendFromCrashReport(std::string_view Report)
