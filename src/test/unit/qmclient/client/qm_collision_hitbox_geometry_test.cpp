@@ -79,6 +79,35 @@ TEST(CollisionHitboxLogic, CapsuleEmitOverloadProducesTheSameOutlineAsTheVectorO
 	EXPECT_LE(MaxSegments.size(), (size_t)COLLISION_HITBOX_CAPSULE_MAX_LINES);
 }
 
+TEST(CollisionHitboxLogic, FeatheredCapsuleJoinsBothRailsToTheArcs)
+{
+	constexpr int ArcSegments = 8;
+	std::vector<SCollisionHitboxLine> vOuterEdges;
+	BuildHitboxCapsuleEdges({10.0f, 12.0f}, {70.0f, -5.0f}, 6.0f, ArcSegments, [&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
+		vOuterEdges.push_back({From + FromNormal, To + ToNormal});
+	});
+
+	ASSERT_EQ(vOuterEdges.size(), 2u + 2u * ArcSegments);
+	EXPECT_EQ(vOuterEdges[0].m_To, vOuterEdges[2].m_From);
+	EXPECT_EQ(vOuterEdges[1].m_From, vOuterEdges[1 + ArcSegments].m_To);
+	EXPECT_EQ(vOuterEdges[1].m_To, vOuterEdges[2 + ArcSegments].m_From);
+	EXPECT_EQ(vOuterEdges[0].m_From, vOuterEdges.back().m_To);
+}
+
+TEST(CollisionHitboxLogic, CircleKeepsChordErrorBelowAQuarterPixelAsItGrowsOnScreen)
+{
+	CQmHitboxCircleDirections Directions;
+	for(const float RadiusPixels : {8.0f, 32.0f, 100.0f, 200.0f})
+	{
+		const int Segments = QmHitboxCircleSegments(RadiusPixels);
+		const vec2 *pDirections = Directions.Get(Segments);
+		const vec2 Midpoint = (pDirections[0] + pDirections[1]) * (RadiusPixels * 0.5f);
+		EXPECT_LE(RadiusPixels - length(Midpoint), 0.25f) << "RadiusPixels=" << RadiusPixels;
+	}
+	EXPECT_LT(QmHitboxCircleSegments(8.0f), QmHitboxCircleSegments(100.0f));
+	EXPECT_EQ(QmHitboxCircleSegments(10000.0f), CQmHitboxCircleDirections::MAX_SEGMENTS);
+}
+
 TEST(CollisionHitboxLogic, CachedCircleDirectionsKeepIncreasingAnglesPerSegmentCount)
 {
 	CQmHitboxCircleDirections Directions;
