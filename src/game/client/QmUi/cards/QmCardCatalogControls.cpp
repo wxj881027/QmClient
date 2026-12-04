@@ -60,6 +60,7 @@ const char *CMenusSettingsControls::BindGroupCardStableId(const EBindOptionGroup
 		"deck:controls-chat",
 		"deck:controls-dummy",
 		"deck:controls-miscellaneous",
+		"deck:controls-fast-practice",
 		"deck:controls-custom",
 	};
 	const int Index = std::clamp((int)Group, 0, (int)EBindOptionGroup::NUM - 1);
@@ -513,13 +514,10 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 		UseDeclared();
 		return true;
 	}
-	const std::pair<EBindOptionGroup, const char *> aBindCards[] = {
-		{EBindOptionGroup::MOVEMENT, "deck:controls-movement"}, {EBindOptionGroup::WEAPON, "deck:controls-weapon"},
-		{EBindOptionGroup::VOTING, "deck:controls-voting"}, {EBindOptionGroup::CHAT, "deck:controls-chat"},
-		{EBindOptionGroup::DUMMY, "deck:controls-dummy"}, {EBindOptionGroup::MISCELLANEOUS, "deck:controls-miscellaneous"}, {EBindOptionGroup::CUSTOM, "deck:controls-custom"}};
-	for(const auto &[Group, pId] : aBindCards)
+	for(int GroupIndex = 0; GroupIndex < (int)EBindOptionGroup::NUM; ++GroupIndex)
 	{
-		if(str_comp(pStableId, pId) != 0)
+		const EBindOptionGroup Group = static_cast<EBindOptionGroup>(GroupIndex);
+		if(str_comp(pStableId, BindGroupCardStableId(Group)) != 0)
 			continue;
 
 		Out.m_Render = [this, Group, ReadOnly](CUIRect Rect) { RenderSettingsBinds(Group, Rect, ReadOnly); };

@@ -101,6 +101,7 @@ namespace qm_card_catalog
 			"deck:controls-chat",
 			"deck:controls-dummy",
 			"deck:controls-miscellaneous",
+			"deck:controls-fast-practice",
 			"deck:controls-custom",
 		};
 
