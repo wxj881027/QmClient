@@ -121,6 +121,17 @@ TEST(QmCardRegistry, RemovedTranslateUiCardStaysUnregistered)
 	}
 }
 
+TEST(QmCardRegistry, ChatCompletionAppearanceCardStaysUnregistered)
+{
+	for(const char *pStableId : {"qm:chat_completion"})
+	{
+		SCOPED_TRACE(pStableId);
+		EXPECT_EQ(qm_card_registry::FindByStableId(pStableId), nullptr);
+		EXPECT_FALSE(qm_card_catalog::HasCardModule(pStableId));
+		EXPECT_EQ(qm_card_registry::FindDefaultPlacement(pStableId), nullptr);
+	}
+}
+
 TEST(QmCardRegistry, BetterScoreboardCardIsRegisteredInFunctionColumn)
 {
 	const auto *pCard = qm_card_registry::FindByStableId("qm:better_scoreboard");

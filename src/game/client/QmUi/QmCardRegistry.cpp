@@ -133,8 +133,6 @@ namespace qm_card_registry
 		static const std::vector<SCardDefault> s_aDefaults = [] {
 		std::vector<SCardDefault> Cards = {
 			// === 栖梦侧栏模块 · qm:<key>（来源 s_aQmModuleDefaults + 数据债补录；行序即默认阅读序）===
-			{"qm:chat_completion", "visual", false, "Chat completion appearance", "聊天补全外观 liaotian buquan waiguan 补全预览 聊天指令 命令 表情 配色 本地控制台 chat command emoji completion appearance preview local console palette", "Colors for chat command and emoji completion"},
-			{"qm:tooltip", "visual", false, "Tooltips", "提示 气泡 说明 字号 回弹 tooltip help font bounce qm_tooltip_font_size qm_tooltip_animation", "Appearance of help bubbles"},
 			{"qm:info", "visual", true, "QmClient", "qmclient info", "QmClient information and project links", "credits-qmclient", "deck:qmclient-contributors-community"},
 			{"qm:appearance_preset", "visual", true, "Qm recommended appearance", "栖梦 推荐 预设 外观 字体 霞鹜文楷 lxgw wenkai font preset recommended appearance qm_custom_font qm_custom_font_cjk ui_color qm_ui_scale qm_ui_motion_level qm_gaussian_blur", "Preview and apply a fixed appearance preset"},
 			{"qm:chat_bubble", "appearance-chat", false, "Chat bubble", "消息气泡 漫画 对白 QQ 糖果 渐变 云朵 聚集 散开 liaotian qipao chat bubble typing 预览 yulan 镜头缩放 suofang 持续时间 chixu 透明度 touming 字体大小 ziti 最大宽度 kuandu 垂直偏移 pianyi 圆角 yuanjiao", "Show chat messages above players"},
@@ -216,9 +214,10 @@ namespace qm_card_registry
 			{"deck:global-search-results", "global-search", true, "Search", "global search result cards", "Open a matching settings card directly"},
 			{"deck:general-game", "general", false, Localizable("Game"), "general game camera weapon 动态镜头 dongtai jingtou 平滑 pinghua 拾取切枪 shiqu qieqiang 弹药 danyao", "Configure camera, weapon, and gameplay defaults"},
 			{"deck:general-language", "general", false, Localizable("Language"), "general language localization 语言 yuyan 中文 zhongwen 英文 yingwen", "Choose the language used by the client"},
-			{"deck:general-client", "general", false, Localizable("Client"), "general client theme files 主菜单 zhucaidan 更新频率 gengxin pinlv 省电 shengdian 主题 zhuti 配置目录 peizhi mulu 存档 cundang", "Manage client theme and menu preferences"},
+			{"deck:general-client", "general", false, Localizable("Client"), "general client theme 主菜单 zhucaidan 跳过主菜单 tiaoguo 主题 zhuti 主题目录 zhuti mulu 刷新 shuaxin", "Manage client theme and menu preferences"},
+			{"deck:general-update", "general", false, Localizable("Update"), "update channel auto check install on exit stable preview 更新 更新通道 自动检查 退出安装 版本 检查更新", "Check for updates"},
 			{"deck:general-recording", "general", false, Localizable("Demo"), "general demo screenshot video directory path csv recording 自动录像 zidong luxiang 回放保存目录 路径 截图 jietu 视频导出 计分板 jifenban 导出 daochu 录制回放", "Automate demos, screenshots, and match exports"},
-			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings profiles war list chat binds 配置文件 peizhi wenjian 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
+			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings saves directory identities profiles war list chat binds 配置文件 peizhi wenjian 设置文件 存档密码文件 配置目录 个人身份 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
 			{"deck:player-identity", "player", false, Localizable("Player"), "player dummy name clan identity", "Edit player and dummy identity information"},
 			{"deck:player-country", "player", false, Localizable("Choose country flag"), "player dummy country flag", "Select the country flag for each player"},
 			{"deck:tee-identity", "tee", true, "Player preview", "tee player dummy identity preview colors eyes name clan 本体 分身 配色 表情 怎么给皮肤调色", "Preview player and dummy appearance"},

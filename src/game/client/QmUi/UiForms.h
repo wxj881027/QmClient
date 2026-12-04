@@ -77,6 +77,27 @@ namespace ui_widget
 		return Layout;
 	}
 
+	// 指针横向位置换算成滑块进度：两端以滑块圆心的可移动范围为准，和
+	// ResolveToggleLayout 的 CenterX 使用同一段行程，拖拽时不会在端点贴边跳变。
+	inline float ResolveToggleDragProgress(const CUIRect &Rect, float MouseX)
+	{
+		const SToggleLayout Layout = ResolveToggleLayout(Rect, 0.0f);
+		const float Travel = Layout.m_Track.w - Layout.m_Track.h;
+		if(Travel <= 0.0f)
+			return 0.0f;
+		const float Start = Layout.m_Track.x + Layout.m_Track.h * 0.5f;
+		return std::clamp((MouseX - Start) / Travel, 0.0f, 1.0f);
+	}
+
+	// 按住滑块才进入拖拽；命中区按轨道高度外扩一档，视觉尺寸不变。
+	inline CUIRect ResolveToggleKnobHitRect(const CUIRect &Rect, float Progress)
+	{
+		const SToggleLayout Layout = ResolveToggleLayout(Rect, Progress);
+		CUIRect Hit = Layout.m_Knob;
+		Hit.Margin(-ui_token::control::SwitchKnobHitGrow(Layout.m_Track.h), &Hit);
+		return Hit;
+	}
+
 	struct SCircleCheckLayout
 	{
 		CUIRect m_Ring;
@@ -564,9 +585,21 @@ namespace ui_widget
 	};
 	bool NumericField(const IUiContext &Ctx, SNumericFieldState *pState, const void *pId, int *pValue, int Min, int Max, const CUIRect &Rect, const SNumericFieldOptions &Options);
 
+	// Boolean switch input shared by full-row settings switches and standalone
+	// controls. Dragging starts only from the knob; the click rect can be larger
+	// than the track. Returns whether the visible binary value changed.
+	struct SToggleInputResult
+	{
+		bool m_Changed = false;
+		bool m_Dragging = false;
+		float m_DragProgress = 0.0f;
+	};
+	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput = true);
+
 	// Boolean switch. Slider position animates with a spring driver between left
-	// (off) 与右侧 (on) 之间。调用者拥有更大的点击区域时可关闭内部输入；
-	// 预布局时可同时关闭动画。点击时返回 true。
+	// (off) 与右侧 (on) 之间；按住滑块拖动时直接跟手，松开后越过中点才提交。
+	// 调用者拥有更大的点击区域时可关闭内部输入；预布局时可同时关闭动画。
+	// 点击或拖拽改变值后返回 true。
 	bool Toggle(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, bool ProcessInput = true, bool Animate = true);
 
 	// Horizontal slider with a numeric label on the right. Wraps DoScrollbarH.

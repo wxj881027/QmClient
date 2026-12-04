@@ -358,13 +358,11 @@ namespace
 			IGraphics::CORNER_ALL,
 			Enabled,
 			std::nullopt,
-			false,
 			true,
 			nullptr,
 			nullptr,
 			-1.0f,
-			std::nullopt,
-			false);
+			std::nullopt);
 	}
 
 	bool RenderStudioChipButton(
@@ -1493,9 +1491,10 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			// 正文与「命令」输入框同一条内退：输入框正文从 PadX 起排，行这里先退 PadX
 			// 再放强调点，两行左缘因此落在同一条竖线上。
 			const float PadX = ui_token::control::PadX(BodySize);
+			const float RemoveSize = ui_token::list::TrailingActionSize(BodySize);
 			CUIRect Content, Marker, Label, RemoveSlot;
 			Node.VSplitLeft(PadX, nullptr, &Content);
-			Content.VSplitRight(Node.h, &Content, &RemoveSlot);
+			Content.VSplitRight(RemoveSize, &Content, &RemoveSlot);
 			Content.VSplitLeft(LineHeight * 0.30f, &Marker, &Label);
 			Label.VSplitLeft(ui_token::control::IconTextGap(BodySize), nullptr, &Label);
 			Label.VSplitRight(PadX * 0.5f, &Label, nullptr);
@@ -1529,7 +1528,8 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			const bool CanRemoveNow = RemoveAvailable && !Ui()->IsPopupOpen();
 			if(pControls != nullptr)
 			{
-				const bool RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, 0, RemoveSlot, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, RemoveAvailable, std::nullopt, false, true) != 0;
+				const bool RemoveClicked = ui_widget::DoListRowAction(ui_widget::ControlContext(Ui()), &pControls->m_Remove,
+					EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveSlot, BodySize, RemoveAvailable);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &RemoveSlot, Localize("Delete"));
 				if(RemoveClicked && CanRemoveNow && RemoveRow < 0)

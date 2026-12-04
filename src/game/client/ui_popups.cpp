@@ -3121,11 +3121,7 @@ void CUi::ShowPopupColorPicker(float X, float Y, SColorPickerPopupContext *pCont
 	pContext->m_HexInput.SetBuffer(pContext->m_aHexBuffer, (int)sizeof(pContext->m_aHexBuffer));
 
 	// 二级菜单弹窗页面：视口内居中，阻断下层滚动与指针交互。
-	SPopupMenuProperties PopupProps;
-	PopupProps.m_CenterInViewport = true;
-	PopupProps.m_BlockUnderlyingPointerInput = true;
-	PopupProps.m_BlockUnderlyingScroll = true;
-	PopupProps.m_Animate = true;
+	SPopupMenuProperties PopupProps = ui_widget::SecondaryPanelProperties();
 	// 收尾只处理没跑内容回调的关闭路径（外部点击、ClosePopupMenu、分组收起）：
 	// 补提交未解析的输入文本，并丢弃未确认的草稿。✓ 已在回调里脱钩，✕/Esc 已自行清理。
 	PopupProps.m_OnClosed = [pContext]() {

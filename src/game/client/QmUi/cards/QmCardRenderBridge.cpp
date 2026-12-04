@@ -282,16 +282,6 @@ void qm_card_catalog::QmCardRenderHook::RenderQmConsoleContent(CMenus *pMenus, C
 	pMenus->RenderQmConsoleContent(Content, Metrics, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
 
-void qm_card_catalog::QmCardRenderHook::RenderQmTooltipContent(CMenus *pMenus, CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
-{
-	pMenus->RenderQmTooltipContent(Content, Metrics, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
-
-void qm_card_catalog::QmCardRenderHook::RenderQmChatCompletionContent(CMenus *pMenus, CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
-{
-	pMenus->RenderQmChatCompletionContent(Content, Metrics, PrewarmOnly);
-}
-
 void qm_card_catalog::QmCardRenderHook::RenderQmSelfKillProtectionContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	pMenus->RenderQmSelfKillProtectionContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));

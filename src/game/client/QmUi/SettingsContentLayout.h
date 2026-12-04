@@ -248,7 +248,9 @@ public:
 		}
 		return pFallback;
 	}
-	bool Control(const char *pId, float Height, CUIRect &Row, float SpacingBefore = 0.0f)
+	// Indent：从属行的左缩进。布局层统一按声明值裁切，行内控件拿到的是缩进后的矩形，
+	// 调用点不需要自己再减宽度。默认 0 保持既有主行行为。
+	bool Control(const char *pId, float Height, CUIRect &Row, float SpacingBefore = 0.0f, float Indent = 0.0f)
 	{
 		const float ScaledHeight = std::max(0.0f, Height * m_RevealScale);
 		// 行距不要在这里预先乘系数：Space() 内部会按展开进度缩放一次，先乘一遍会变成
@@ -257,7 +259,7 @@ public:
 		if(Declaring())
 		{
 			Space(UnscaledSpacing);
-			m_pScope->m_pDeclarations->push_back({pId, {}, ScaledHeight});
+			m_pScope->m_pDeclarations->push_back({pId, {}, ScaledHeight, 0.0f, std::max(0.0f, Indent)});
 			return false;
 		}
 		if(m_pScope)

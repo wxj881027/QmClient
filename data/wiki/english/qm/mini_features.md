@@ -25,5 +25,4 @@ With "Show command completion in chat" and "Chat emoji completion" on, candidate
 
 ## Related
 
-- [Chat completion](qm:chat_completion)
 - [Scoreboard improvements](qm:better_scoreboard)

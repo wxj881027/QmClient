@@ -1569,7 +1569,7 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 	// 主菜单长帧定位：单个按钮耗时超过阈值时记录标签，区分字体/图集首次构建与常规绘制。
 	CPerfTimer ButtonTimer(QmPerfEnabled());
 	if(Icon != EQmIcon::COUNT && (pText == nullptr || pText[0] == '\0') && pImageName == nullptr && pIconTexture == nullptr)
-		return ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, true, std::nullopt, false, false, nullptr, nullptr, -1.0f, HoveredOverride);
+		return ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, true, std::nullopt, false, nullptr, nullptr, -1.0f, HoveredOverride);
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	CUIRect Text = *pRect;
 	ui_widget::SButtonSurfaceOptions Options;
@@ -2023,6 +2023,37 @@ int CMenus::DoButton_Favorite(const void *pButtonId, const void *pParentId, bool
 	return Ui()->DoButtonLogic(pButtonId, 0, pRect, BUTTONFLAG_LEFT);
 }
 
+int CMenus::DoButton_FriendHeart(const void *pButtonId, const bool ParentHovered, const bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, const float IconBoxSize)
+{
+	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
+	// 和社区收藏星同一套显隐：默认隐藏，父行悬浮或按钮被按住时淡入；好友不常驻。
+	const bool ShouldShow = ParentHovered || Ui()->HotItem() == pButtonId || Ui()->CheckActiveItem(pButtonId);
+	static const uint64_t s_VisibilityScopeHash = static_cast<uint64_t>(str_quickhash("menu_friend_heart_visibility"));
+	static const uint64_t s_HoverScopeHash = static_cast<uint64_t>(str_quickhash("menu_friend_heart_hover"));
+	const uint64_t VisibilityNodeKey = BuildUiAnimNodeKey(s_VisibilityScopeHash, reinterpret_cast<uint64_t>(pButtonId));
+	CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
+	CUiV2Tree &Tree = GameClient()->UiRuntimeV2()->Tree();
+	SUiAnimTransition VisibilityTransition;
+	VisibilityTransition.m_DurationSec = 0.12f;
+	VisibilityTransition.m_Easing = EEasing::EASE_OUT;
+	const SUiPresenceResult Visibility = Tree.ResolvePresence(AnimRuntime, VisibilityNodeKey, ShouldShow, VisibilityTransition);
+	const float ShowAlpha = std::clamp(Visibility.m_Alpha, 0.0f, 1.0f);
+	if(Visibility.m_Render && ShowAlpha > MENU_TAB_ANIM_EPSILON)
+	{
+		const uint64_t HoverNodeKey = BuildUiAnimNodeKey(s_HoverScopeHash, reinterpret_cast<uint64_t>(pButtonId));
+		const float HoverStrength = std::clamp(ResolveUiAnimValue(AnimRuntime, HoverNodeKey, EUiAnimProperty::SCALE, Ui()->HotItem() == pButtonId ? 1.0f : 0.0f, 0.10f, EEasing::EASE_OUT), 0.0f, 1.0f);
+		const float BaseAlpha = std::clamp((Checked ? 0.9f : 0.62f) + 0.2f * HoverStrength, 0.0f, 1.0f);
+		const ColorRGBA FriendColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiFriendIconColor));
+		const ColorRGBA Color = Checked ? FriendColor.WithAlpha(BaseAlpha * ShowAlpha) : ColorRGBA(0.55f, 0.55f, 0.55f, BaseAlpha * ShowAlpha);
+		TextRender()->TextColor(Color);
+		// 好友实心、非好友空心；该开关的状态由当前关系决定，不沿用全局徽标实心偏好。
+		const CQmFriendHeartFillScope FavoriteFillScope(Checked);
+		Ui()->DoLabel_QmIcon(pDrawRect, EQmIcon::HEART, FONT_ICON_HEART, IconBoxSize + HoverStrength, TEXTALIGN_MC);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
+	}
+	return Ui()->DoButtonLogic(pButtonId, 0, pHitRect != nullptr ? pHitRect : pDrawRect, BUTTONFLAG_LEFT);
+}
+
 int CMenus::DoButton_CheckBox_Common(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, const unsigned Flags, const bool ProcessInput)
 {
 	return DoButton_CheckBox_Common_WithLabelElement(pId, pText, pBoxText, pRect, Flags, nullptr, ProcessInput);
@@ -2143,10 +2174,11 @@ int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void 
 	if(m_MenuTextPlanCollecting)
 		return 0;
 
-	const int Clicked = ProcessInput ? Ui()->DoButtonLogic(pId, 0, pRect, BUTTONFLAG_LEFT) : 0;
 	IUiContext Context = SettingsUiContext("settings-switch", CurrentSettingsContentMetrics().m_UiScale);
-	ui_widget::DrawToggle(Context, pId, Checked != 0, ToggleRect, true, ProcessInput, pRect);
-	return Clicked;
+	bool ToggleValue = Checked != 0;
+	const bool Changed = ui_widget::ToggleInput(Context, pId, &ToggleValue, ToggleRect, *pRect, ProcessInput).m_Changed;
+	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, ProcessInput, pRect);
+	return Changed ? 1 : 0;
 }
 
 int CMenus::DoSettingsButton_CheckBoxAutoVMarginAndSet(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float RowHeight, float RowSpacing, float BodySize)
@@ -6788,6 +6820,8 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 	// 容器内边距显式声明（卡片测高 ResolveSettingsGeneralThemeListGeometry 已按
 	// PaddedRowsHeight 计入两档）：首/末行的胶囊不再压在容器圆角上。
 	s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(Metrics.m_ListRowHeight));
+	// 只有真的溢出、滚动条出现时才给右侧让位；不足一屏时胶囊保持左右对称。
+	s_ListBox.SetReserveRightWhenOverflowing(true);
 	s_ListBox.SetVisibleRowRange(ui_token::list::THEME_MIN_VISIBLE_ROWS, ui_token::list::MAX_VISIBLE_ROWS);
 
 	const float HeaderHeight = Metrics.m_LineHeight;
@@ -6800,12 +6834,29 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 	s_ListBox.DoHeader(&MainView, Localize("Theme"), HeaderHeight, HeaderSpacing * 2.0f);
 
 	static CButtonContainer s_RefreshButton;
+	static CButtonContainer s_ThemesDirectoryButton;
+	CUIRect ThemesDirectoryButton;
 	CUIRect RefreshButton;
+	// 刷新按钮与标题行同高：不再用 Margin 把它整体缩一号；右侧单独留一档
+	// 行距，圆形按钮不贴容器（也就是卡片）右缘。
 	const float RefreshSide = std::min(HeaderHeight, 80.0f * Metrics.m_UiScale);
-	HeaderRow.VSplitRight(RefreshSide, nullptr, &RefreshButton);
-	RefreshButton.h = RefreshSide;
-	RefreshButton.y += (HeaderRow.h - RefreshSide) * 0.5f;
-	RefreshButton.Margin(Metrics.m_LineSpacing * 0.5f, &RefreshButton);
+	const float RefreshInset = std::max(ui_token::spacing::SM, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight));
+	// 两个按钮共用同一套切分：目录按钮在左、刷新按钮在右，窄卡片时按剩余宽度收缩。
+	const SThemeHeaderActionLayout HeaderActions = ResolveThemeHeaderActionLayout(HeaderRow, RefreshSide, RefreshInset, ui_token::spacing::XS);
+	ThemesDirectoryButton = HeaderActions.m_ThemesDirectory;
+	RefreshButton = HeaderActions.m_Refresh;
+	RefreshButton.h = std::min(RefreshSide, RefreshButton.w);
+	RefreshButton.y += (HeaderRow.h - RefreshButton.h) * 0.5f;
+	ThemesDirectoryButton.h = std::min(RefreshSide, ThemesDirectoryButton.w);
+	ThemesDirectoryButton.y += (HeaderRow.h - ThemesDirectoryButton.h) * 0.5f;
+	if(Ui()->DoButton_QmIcon(&s_ThemesDirectoryButton, EQmIcon::FOLDER_OPEN, FontIcons::FONT_ICON_FOLDER_OPEN, 0, &ThemesDirectoryButton, IGraphics::CORNER_ALL))
+	{
+		Storage()->CreateFolder("themes", IStorage::TYPE_SAVE);
+		char aPath[IO_MAX_PATH_LENGTH];
+		Storage()->GetCompletePath(IStorage::TYPE_SAVE, "themes", aPath, sizeof(aPath));
+		Client()->ViewFile(aPath);
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_ThemesDirectoryButton, &ThemesDirectoryButton, Localize("Open the directory to add custom themes"));
 	if(Ui()->DoButton_QmIcon(&s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &RefreshButton, IGraphics::CORNER_ALL))
 	{
 		MenuBackground.RefreshThemes();
@@ -7165,6 +7216,11 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 		g_Config.m_UiSettingsPage = SETTINGS_PLAYER;
 	else if(str_comp(pTab, "tee") == 0)
 		g_Config.m_UiSettingsPage = SETTINGS_TEE;
+	else if(str_comp(pTab, "tee-profiles") == 0)
+	{
+		g_Config.m_UiSettingsPage = SETTINGS_TEE;
+		m_TeeSettingsSubTab = 1;
+	}
 	else if(str_comp(pTab, "tee7") == 0)
 		g_Config.m_UiSettingsPage = SETTINGS_TEE;
 	else if(str_comp(pTab, "visual") == 0)
@@ -7610,7 +7666,7 @@ void CMenus::OnShutdown()
 	// 服务器列表扩展的释放：图形接口此刻仍存活（CKernel 尚未销毁），
 	// 预览缓存的 GPU 资源必须在此窗口期释放，不能等到组件析构。
 	if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
-		pServerBrowserImpl->m_MapDifficultyStarsFunction = nullptr;
+		pServerBrowserImpl->m_MapDifficultySortKeyFunction = nullptr;
 	m_MapPreviewPanel.Shutdown();
 
 	// QmClient: 保存“最近缺失字形”集合，供下次启动后立即预热（详见 text.cpp）。
@@ -10313,7 +10369,7 @@ void CMenus::OnUpdate()
 		PrewarmIngameMenuGlyphs();
 	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
 	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
-	if(DifficultyChanged && g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY)
+	if(DifficultyChanged && ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 	{
 		if(auto *pBrowser = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 			pBrowser->RequestResort();

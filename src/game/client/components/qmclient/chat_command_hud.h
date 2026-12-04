@@ -3,6 +3,8 @@
 
 #include <base/str.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -16,7 +18,7 @@ class CQmChatCommandHud
 {
 public:
 	static constexpr float UI_SCALE = 0.6f;
-	static constexpr float ROW_PADDING_Y = 3.0f * UI_SCALE;
+	static constexpr float ROW_PADDING_Y = 4.0f * UI_SCALE;
 	static constexpr float ROW_LINE_GAP = 0.25f * UI_SCALE;
 
 	enum class ESource
@@ -46,6 +48,7 @@ public:
 		float m_HeaderFontSize = 0.0f;
 		float m_DetailFontSize = 0.0f;
 		int m_VisibleRows = 0;
+		float m_FooterHeight = 0.0f;
 	};
 
 private:
@@ -166,16 +169,20 @@ public:
 		const float DetailFontSize = NameFontSize * 0.72f;
 		const float RowHeight = ROW_PADDING_Y * 2.0f + NameFontSize + DetailFontSize + ROW_LINE_GAP + 2.0f * UI_SCALE;
 		const float HeaderFontSize = NameFontSize * 1.15f;
-		const float HeaderHeight = HeaderFontSize + 10.0f * UI_SCALE;
-		const int AvailableRows = std::max(0, (int)std::floor((AvailableHeight - HeaderHeight) / RowHeight));
+		const float LayoutScale = NameFontSize / ui_token::font::BODY;
+		const float PanelPaddingY = ui_token::chat::command_hud::PANEL_PADDING_Y * LayoutScale;
+		const float HeaderHeight = PanelPaddingY + HeaderFontSize + ui_token::chat::command_hud::HEADER_GAP * LayoutScale;
+		const float FooterFontSize = NameFontSize * ui_token::chat::command_hud::FOOTER_FONT_RATIO;
+		const float FooterHeight = ui_token::chat::command_hud::FOOTER_GAP * LayoutScale + FooterFontSize + PanelPaddingY;
+		const int AvailableRows = std::max(0, (int)std::floor((AvailableHeight - HeaderHeight - FooterHeight) / RowHeight));
 		const int VisibleRows = std::min({6, (int)m_vCandidates.size(), AvailableRows});
 		if(VisibleRows == 0)
 			return;
-		const float Height = HeaderHeight + VisibleRows * RowHeight;
+		const float Height = HeaderHeight + VisibleRows * RowHeight + FooterHeight;
 		const float PanelWidth = std::min(Width * UI_SCALE, ScreenRight - ScreenLeft);
 		// 面板占满可用宽度时，浮点舍入可能让最右位置落到左边界左侧。
 		const float RightmostX = std::max(ScreenLeft, ScreenRight - PanelWidth);
-		m_Layout = {std::clamp(X, ScreenLeft, RightmostX), Bottom - Height, PanelWidth, Height, HeaderHeight, RowHeight, NameFontSize, HeaderFontSize, DetailFontSize, VisibleRows};
+		m_Layout = {std::clamp(X, ScreenLeft, RightmostX), Bottom - Height, PanelWidth, Height, HeaderHeight, RowHeight, NameFontSize, HeaderFontSize, DetailFontSize, VisibleRows, FooterHeight};
 		m_Offset = std::clamp(m_Offset, 0, (int)m_vCandidates.size() - VisibleRows);
 		KeepSelectionVisible();
 	}
@@ -199,7 +206,10 @@ public:
 		if(!Contains(X, Y))
 			return -1;
 		Y = (Y - m_InputOffsetY) / m_InputScale - m_Layout.m_Y - m_Layout.m_HeaderHeight;
-		return Y < 0.0f ? -1 : m_Offset + std::min(m_Layout.m_VisibleRows - 1, (int)(Y / m_Layout.m_RowHeight));
+		const float RowsHeight = m_Layout.m_VisibleRows * m_Layout.m_RowHeight;
+		if(Y < 0.0f || Y >= RowsHeight)
+			return -1;
+		return m_Offset + std::min(m_Layout.m_VisibleRows - 1, (int)(Y / m_Layout.m_RowHeight));
 	}
 
 	bool Scroll(float X, float Y, int Direction, const char *pInput, size_t Cursor)

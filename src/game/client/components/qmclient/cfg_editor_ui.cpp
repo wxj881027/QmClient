@@ -593,11 +593,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			HeaderRow.VSplitRight(RowH, &TitleRect, &RefreshBtn);
 			TitleRect.VSplitRight(RowH, &TitleRect, &NewBtn);
 			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
-				   !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
+				   !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt))
 				CreateCfg();
 			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
 			if(ui_widget::DoIconButton(Ctx, &State.m_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, RefreshBtn, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 				!RenderOnly)
 				ScanCfgFiles(State, pStorage);
 			GameClient()->m_Tooltips.DoToolTip(&State.m_RefreshButton, &RefreshBtn, Localize("Refresh file list"));
@@ -663,14 +663,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
 			if(ui_widget::DoIconButton(Ctx, &s_FolderChevron, State.m_FolderExpanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
 				   State.m_FolderExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt))
 				State.m_FolderExpanded = !State.m_FolderExpanded;
 			ui_widget::SListItemProps FolderProps;
 			FolderProps.m_pLeadingIcon = State.m_FolderExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
 			if(ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps) && !RenderOnly)
 				State.m_FolderExpanded = !State.m_FolderExpanded;
 			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 				!RenderOnly)
 				CreateCfg();
 			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
@@ -760,14 +760,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					if(ShowActions)
 					{
 						if(ui_widget::DoIconButton(Ctx, &State.m_vRenameButtons[Index], EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
-							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 							!RenderOnly)
 						{
 							State.m_RenamePath = Path;
 							ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
 						}
 						if(ui_widget::DoIconButton(Ctx, &State.m_vDeleteButtons[Index], EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
-							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 							!RenderOnly)
 						{
 							s_DeletePath = Path;
@@ -882,7 +882,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 		// 图标按钮的禁用态用「压暗」而不是红色斜线：斜线是「不可用/被禁止」的
 		// 强语义，在没有改动时的「还原/保存」上会读成「这两个功能坏了」。
-		if(ui_widget::DoIconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, 0, RevertRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, false, nullptr, nullptr, -1.0f, std::nullopt, false))
+		if(ui_widget::DoIconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, 0, RevertRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 		{
 			std::string Text;
 			ReadCfgText(pStorage, State.m_LoadedPath, Text);
@@ -916,7 +916,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			return true;
 		};
 
-		if(ui_widget::DoIconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, 0, SaveRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, false, nullptr, nullptr, -1.0f, std::nullopt, false))
+		if(ui_widget::DoIconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, 0, SaveRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 		{
 			// 保存 = 落盘 + exec。cfg 的存在意义就是「被应用」，只写盘不生效
 			// 等于让玩家再找一个入口把同一件事做第二遍（上一版那个 Run 按钮）。

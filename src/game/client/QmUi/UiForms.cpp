@@ -55,6 +55,51 @@ namespace ui_widget
 												ResolveInputFallbackTheme();
 		}
 
+		uint64_t ToggleAnimationKey(const IUiContext &Ctx, const void *pId)
+		{
+			return BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x5A5Aull, reinterpret_cast<uint64_t>(pId));
+		}
+
+		CUiV2AnimationRuntime *ToggleAnimationRuntime(const IUiContext &Ctx)
+		{
+			return Ctx.m_pAnim != nullptr ? Ctx.m_pAnim : Ctx.m_pUi != nullptr ? Ctx.m_pUi->QmAnimationRuntime() :
+											     nullptr;
+		}
+
+		float ReadToggleProgress(const IUiContext &Ctx, const void *pId, bool Value)
+		{
+			const float Default = Value ? 1.0f : 0.0f;
+			CUiV2AnimationRuntime *pAnim = ToggleAnimationRuntime(Ctx);
+			return pAnim != nullptr ? pAnim->GetValue(ToggleAnimationKey(Ctx, pId), EUiAnimProperty::POS_X, Default) : Default;
+		}
+
+		void WriteToggleProgress(const IUiContext &Ctx, const void *pId, float Progress)
+		{
+			// 拖拽必须在输入趟直接改写轨道值，下一次 DrawToggle 才不会用旧目标
+			// 重新拉回弹簧；SetValue 同时取消正在播放的旧轨道。
+			CUiV2AnimationRuntime *pAnim = ToggleAnimationRuntime(Ctx);
+			if(pAnim != nullptr)
+				pAnim->SetValue(ToggleAnimationKey(Ctx, pId), EUiAnimProperty::POS_X, std::clamp(Progress, 0.0f, 1.0f));
+		}
+
+		struct STogglePressState
+		{
+			bool m_Active = false;
+			uint64_t m_Key = 0;
+			vec2 m_PressPos = vec2(0.0f, 0.0f);
+			float m_LastProgress = 0.0f;
+			bool m_Dragging = false;
+		};
+
+		STogglePressState gs_TogglePressState;
+
+		const STogglePressState *FindTogglePressState(const IUiContext &Ctx, const void *pId)
+		{
+			if(!gs_TogglePressState.m_Active || Ctx.m_pUi == nullptr || pId == nullptr)
+				return nullptr;
+			return gs_TogglePressState.m_Key == ToggleAnimationKey(Ctx, pId) ? &gs_TogglePressState : nullptr;
+		}
+
 		SInputFieldResult BuildInputFieldResult(const IUiContext &Ctx, CLineInput *pInput, bool Changed, bool WasActive, bool WasEmpty, bool Clearable)
 		{
 			const bool SubmitPressed = Ctx.m_pUi != nullptr && Ctx.m_pUi->HotkeyPressed(CUi::HOTKEY_ENTER);
@@ -819,13 +864,22 @@ namespace ui_widget
 		const SUiTheme Theme = ThemeFor(Ctx);
 		const ColorRGBA Backdrop = CUiScopedSurfaceText::CurrentSurface();
 		const bool Hovered = Enabled && Ctx.m_pUi->Enabled() && Ctx.m_pUi->VisualSurfaceHovered(pHitRect != nullptr ? pHitRect : &Rect);
-		const bool Pressed = Hovered && pId != nullptr && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0);
+		const STogglePressState *pPressState = FindTogglePressState(Ctx, pId);
+		const bool Dragging = pPressState != nullptr && pPressState->m_Dragging && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0);
+		const bool Pressed = Dragging || (Hovered && pId != nullptr && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0));
 		float Progress = Value ? 1.0f : 0.0f;
 		float Press = Pressed ? 1.0f : 0.0f;
 		CUiV2AnimationRuntime *pAnim = Ctx.m_pAnim != nullptr ? Ctx.m_pAnim : Ctx.m_pUi->QmAnimationRuntime();
-		if(Animate && Enabled && pId != nullptr && pAnim != nullptr)
+		if(Dragging)
 		{
-			const uint64_t KnobKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x5A5Aull, reinterpret_cast<uint64_t>(pId));
+			// 拖拽期间滑块中心直接跟手，不再让弹簧追踪二值目标；轨道颜色也按
+			// 同一进度混合。松开后输入趟会把轨道从最后位置交还给弹簧。
+			Progress = pPressState->m_LastProgress;
+			Press = 1.0f;
+		}
+		else if(Animate && Enabled && pId != nullptr && pAnim != nullptr)
+		{
+			const uint64_t KnobKey = ToggleAnimationKey(Ctx, pId);
 			if(!Ctx.m_pUi->AnimationsBlocked())
 			{
 				Progress = ResolveUiAnimSpringValue(*pAnim, KnobKey, EUiAnimProperty::POS_X, Progress, ui_token::motion::TOGGLE);
@@ -981,17 +1035,105 @@ namespace ui_widget
 		return Pressed;
 	}
 
+	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput)
+	{
+		SToggleInputResult Result;
+		if(Ctx.m_pUi == nullptr || pId == nullptr || pValue == nullptr || Ctx.m_pUi->RenderOnly() || !ProcessInput)
+			return Result;
+
+		CUi *pUi = Ctx.m_pUi;
+		const uint64_t Key = ToggleAnimationKey(Ctx, pId);
+		const bool WasActive = pUi->CheckActiveItem(pId);
+		const int Clicked = pUi->DoButtonLogic(pId, 0, &HitRect, BUTTONFLAG_LEFT);
+		const bool Active = pUi->CheckActiveItem(pId);
+		if(!WasActive && Active && gs_TogglePressState.m_Active && gs_TogglePressState.m_Key != Key)
+			gs_TogglePressState.m_Active = false;
+		bool HasPressState = gs_TogglePressState.m_Active && gs_TogglePressState.m_Key == Key;
+
+		// 新按下时确认起点是否落在滑块上。全行点击区仍保留原行为，只有
+		// 从滑块按下的手势才进入拖拽。
+		if(!WasActive && Active)
+		{
+			const float PressProgress = ReadToggleProgress(Ctx, pId, *pValue);
+			const CUIRect KnobHit = ResolveToggleKnobHitRect(Rect, PressProgress);
+			if(KnobHit.Inside(pUi->MousePos()))
+			{
+				gs_TogglePressState = {true, Key, pUi->MousePos(), PressProgress, false};
+				HasPressState = true;
+			}
+			else if(HasPressState)
+			{
+				gs_TogglePressState.m_Active = false;
+				HasPressState = false;
+			}
+		}
+
+		if(HasPressState)
+		{
+			if(WasActive && !pUi->MouseButton(0))
+			{
+				const float Progress = ResolveToggleDragProgress(Rect, pUi->MouseX());
+				const float TrackHeight = ResolveToggleLayout(Rect, 0.0f).m_Track.h;
+				const bool Dragged = gs_TogglePressState.m_Dragging ||
+						     std::abs(pUi->MouseX() - gs_TogglePressState.m_PressPos.x) >= ui_token::control::SwitchDragThreshold(TrackHeight);
+				if(Dragged)
+				{
+					const bool NewValue = Progress >= 0.5f;
+					const bool Changed = NewValue != *pValue;
+					*pValue = NewValue;
+					WriteToggleProgress(Ctx, pId, Progress);
+					gs_TogglePressState.m_Active = false;
+					Result.m_Changed = Changed;
+					return Result;
+				}
+				// 滑块上的普通点击仍然走二值切换。
+				gs_TogglePressState.m_Active = false;
+			}
+			else if(!Active)
+			{
+				// ActiveItem 被页面切换、弹层或其它控件接管，不能继续提交旧手势。
+				gs_TogglePressState.m_Active = false;
+				return Result;
+			}
+			else if(pUi->MouseButton(0))
+			{
+				const float Progress = ResolveToggleDragProgress(Rect, pUi->MouseX());
+				gs_TogglePressState.m_LastProgress = Progress;
+				const float TrackHeight = ResolveToggleLayout(Rect, 0.0f).m_Track.h;
+				if(std::abs(pUi->MouseX() - gs_TogglePressState.m_PressPos.x) >= ui_token::control::SwitchDragThreshold(TrackHeight))
+					gs_TogglePressState.m_Dragging = true;
+				if(gs_TogglePressState.m_Dragging)
+				{
+					WriteToggleProgress(Ctx, pId, Progress);
+					Result.m_Dragging = true;
+					Result.m_DragProgress = Progress;
+				}
+				return Result;
+			}
+			else
+			{
+				gs_TogglePressState.m_Active = false;
+				return Result;
+			}
+		}
+
+		if(Clicked)
+		{
+			*pValue = !*pValue;
+			Result.m_Changed = true;
+		}
+		return Result;
+	}
+
 	bool Toggle(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, bool ProcessInput, bool Animate)
 	{
 		if(Ctx.m_pUi == nullptr || pValue == nullptr)
 			return false;
-		const bool Clicked = !Ctx.m_pUi->RenderOnly() && ProcessInput && Ctx.m_pUi->DoButtonLogic(pId, 0, &Rect, BUTTONFLAG_LEFT) != 0;
-		if(Clicked)
-			*pValue = !*pValue;
+		const SToggleInputResult Result = ToggleInput(Ctx, pId, pValue, Rect, Rect, ProcessInput);
 		if(!Ctx.m_pUi->DrawingSuppressed())
 			Ctx.m_pUi->DoConfigTooltip(pId, &Rect, pId);
 		DrawToggle(Ctx, pId, *pValue, Rect, true, Animate);
-		return Clicked;
+		return Result.m_Changed;
 	}
 
 	void DrawScrollbarHandle(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, bool Enabled, const ColorRGBA *pColorInner, const ColorRGBA *pHandleColorOverride)

@@ -9,7 +9,6 @@
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/components/qmclient/bind_editor.h>
-#include <game/client/components/qmclient/chat_command_hud.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui.h>
 
@@ -136,20 +135,6 @@ namespace qm_card_catalog
 
 		Publish(std::move(Candidate));
 		return true;
-	}
-
-	inline CQmChatCommandHud PrepareChatCompletionPreview(const char *pWeaponDescription, const char *pInfoDescription)
-	{
-		CQmChatCommandHud Preview;
-		if(!TryPrepareCardData([&] {
-			   Preview.BeginUpdate("/", 1, true, 0);
-			   Preview.AddServerCommand("addweapon", "i[weapon-id]", pWeaponDescription);
-			   Preview.AddServerCommand("info", "", pInfoDescription);
-			   Preview.EndUpdate();
-			   Preview.MoveSelection(1, "/", 1);
-		   }))
-			return {};
-		return Preview;
 	}
 
 	// 一个可用的 GL 版本也会有自动选项，因此已满足原先的两个候选门槛。

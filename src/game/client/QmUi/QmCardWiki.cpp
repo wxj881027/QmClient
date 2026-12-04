@@ -222,9 +222,9 @@ namespace
 		},
 		{
 			"deck:general-client",
-			Localizable("Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.", "card-wiki"),
-			Localizable("Tick \"Skip the main menu\", and use \"Settings file\" or \"Themes directory\" to open those locations.", "card-wiki"),
-			Localizable("The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.", "card-wiki"),
+			Localizable("Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.", "card-wiki"),
+			Localizable("Tick \"Skip the main menu\"; use the folder icon next to the \"Theme\" header to open the themes directory, and the refresh icon to rescan it.", "card-wiki"),
+			Localizable("Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.", "card-wiki"),
 		},
 		{
 			"deck:general-game",
@@ -243,6 +243,12 @@ namespace
 			Localizable("Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks."),
 			Localizable("Turn on \"Automatically record demos\" or a screenshot option, set \"Max demos\" or \"Max Screenshots\", and fill \"Demo directory\" or \"Screenshot directory\" to move the files."),
 			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.", "card-wiki"),
+		},
+		{
+			"deck:general-update",
+			Localizable("The update channel, automatic update checks, install-on-exit behavior and the current update status."),
+			Localizable("Pick \"Stable\" or \"Preview\", enable or disable \"Check for updates automatically\", then use \"Check for updates\" to open the update panel."),
+			Localizable("Preview builds may be less stable; switch back to \"Stable\" if you see unexpected behavior."),
 		},
 		{
 			"deck:global-search-input",
@@ -390,8 +396,8 @@ namespace
 		},
 		{
 			"deck:tclient-info-files",
-			Localizable("Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages."),
-			Localizable("Click \"QmClient Settings\", \"Profiles\", \"War List\" or \"Chat Binds\" to open that file, then use \"Configuration packages\" to export or import a whole set."),
+			Localizable("Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages."),
+			Localizable("Click \"Settings file\", \"Saves file\", \"Config directory\", \"Personal identities\", \"War List\" or \"Chat Binds\" to open that location, then use \"Configuration packages\" to export or import a whole set."),
 			Localizable("An import replaces settings and binds and then restarts the client, so export your current setup first."),
 		},
 		{
@@ -507,12 +513,6 @@ namespace
 			Localizable("Shows each player's latest chat message in a bubble above their head, in addition to the chat box."),
 			Localizable("Turn on \"Show chat bubbles above players\", then adjust \"Duration\", \"Bubble opacity\" and \"Font size\", or pick your own colors."),
 			Localizable("Zen mode hides chat bubbles even when this is on, and a long \"Duration\" leaves old lines on screen."),
-		},
-		{
-			"qm:chat_completion",
-			Localizable("Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat."),
-			Localizable("Open the local console appearance settings"),
-			Localizable("A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it."),
 		},
 		{
 			"qm:collision_hitbox",
@@ -699,12 +699,6 @@ namespace
 			Localizable("Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details."),
 			Localizable("Tick \"Replace non-friend names with ID\", \"Replace non-friend skins with default\" or \"Use default flags on scoreboard\"; words come from a \"Word list file\"."),
 			Localizable("It only changes what you see: your own name, chat and skin are still sent to the server and stay visible to others."),
-		},
-		{
-			"qm:tooltip",
-			Localizable("The look of the help bubbles that appear when you hover over buttons, settings and bind rows."),
-			Localizable("Adjust the tooltip font size and bounce animation here. The background follows the popup layer color."),
-			Localizable("Reset tooltip appearance to restore the default font size and bounce animation."),
 		},
 		{
 			"qm:translate",

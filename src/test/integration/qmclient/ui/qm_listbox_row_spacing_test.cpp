@@ -4,6 +4,7 @@
 #include <engine/keys.h>
 
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/lineinput.h>
 #include <game/client/ui_listbox.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -99,6 +100,45 @@ namespace
 		Frame(true);
 		EXPECT_EQ(Frame(false), 0);
 		EXPECT_TRUE(List.WasItemSelected());
+	}
+
+	TEST_F(QmListBoxRowSpacing, ActiveTextInputKeepsEnterForTheField)
+	{
+		int ItemId = 0;
+		CListBox List;
+		CLineInput Field;
+		Field.Activate(EInputPriority::UI);
+		IInput::CEvent Event{};
+		Event.m_Key = KEY_RETURN;
+		Event.m_Flags = IInput::FLAG_PRESS;
+		ASSERT_TRUE(m_Ui.OnInput(Event));
+
+		const CUIRect View{20.0f, 20.0f, 200.0f, 40.0f};
+		List.SetActive(true);
+		List.DoStart(40.0f, 1, 1, 1, 0, &View, false);
+		List.DoNextItem(&ItemId, true);
+		EXPECT_FALSE(List.WasItemActivated());
+		List.DoEnd();
+		EXPECT_TRUE(m_Ui.ConsumeHotkey(CUi::HOTKEY_ENTER));
+		Field.Deactivate();
+	}
+
+	TEST_F(QmListBoxRowSpacing, EnterStillActivatesTheListWithoutTextInput)
+	{
+		int ItemId = 0;
+		CListBox List;
+		IInput::CEvent Event{};
+		Event.m_Key = KEY_RETURN;
+		Event.m_Flags = IInput::FLAG_PRESS;
+		ASSERT_TRUE(m_Ui.OnInput(Event));
+
+		const CUIRect View{20.0f, 20.0f, 200.0f, 40.0f};
+		List.SetActive(true);
+		List.DoStart(40.0f, 1, 1, 1, 0, &View, false);
+		List.DoNextItem(&ItemId, true);
+		EXPECT_TRUE(List.WasItemActivated());
+		List.DoEnd();
+		EXPECT_FALSE(m_Ui.ConsumeHotkey(CUi::HOTKEY_ENTER));
 	}
 
 	// 多列网格：同一行的格子共享 y，行距只在行首推一次。修复前每格都推一次行距，
@@ -335,6 +375,35 @@ namespace
 		EXPECT_NEAR(vRects.front().y, ViewY + Padding, 0.001f);
 	}
 
+	// 单列胶囊行显式声明横向留白时，行背景左右各内缩同一档；没有滚动条时
+	// 不再给右侧滚动条列让位，胶囊在容器内保持左右对称。
+	TEST_F(QmListBoxRowSpacing, CapsuleRowsHonorExplicitHorizontalPadding)
+	{
+		constexpr float ViewX = 20.0f;
+		constexpr float ViewY = 20.0f;
+		constexpr float RowHeight = 20.0f;
+		constexpr int NumRows = 3;
+		const float Spacing = ui_token::list::ROW_SPACING;
+		const float Padding = ui_token::list::ContainerPadding(RowHeight);
+		std::array<int, NumRows> aIds{};
+		CListBox List;
+		List.SetCapsuleRows(10.0f);
+		// 设置页胶囊列表默认只在真的溢出时才给滚动条让位；这里没有滚动条，
+		// 左右内边距应完全对称，不能因为恒定预留滚动条列而整体偏左。
+		List.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
+		List.SetContainerPadding(Padding);
+		List.SetContainerPaddingX(Padding);
+		const CUIRect View{ViewX, ViewY, 300.0f, ui_token::list::PaddedRowsHeight(NumRows, RowHeight, Spacing, Padding)};
+
+		const std::vector<CUIRect> vRects = DrawList(List, RowHeight, aIds.data(), NumRows, 1, 3, View);
+
+		ASSERT_EQ(vRects.size(), (size_t)NumRows);
+		ASSERT_GT(Padding, 0.0f);
+		EXPECT_NEAR(vRects.front().x, ViewX + Padding, 0.001f);
+		EXPECT_NEAR(vRects.front().x + vRects.front().w, ViewX + View.w - Padding, 0.001f);
+		EXPECT_FALSE(List.ScrollbarShown());
+	}
+
 	// 「该 8 行还是 8 行」：可见行取整后，容器高度是「行内容 + 上下内边距」，
 	// 行区高度仍然是整数行的内容高度，内边距不会把最后一行挤掉。
 	TEST_F(QmListBoxRowSpacing, VisibleRowRangeKeepsRowCountWithPadding)
@@ -361,6 +430,54 @@ namespace
 		EXPECT_NEAR(List.ViewHeight(), ui_token::list::RowsHeight(2, RowHeight, Spacing), 0.001f);
 		EXPECT_NEAR(Second.m_Rect.y + Second.m_Rect.h - First.m_Rect.y, ui_token::list::RowsHeight(2, RowHeight, Spacing), 0.001f);
 		EXPECT_NEAR(First.m_Rect.y, View.y + Padding, 0.001f);
+	}
+
+	// 设置页列表在内容不足一屏时垂直居中：外层容器背景已经由卡片撑满，
+	// 行若仍贴顶会在底部留下一条“漏画”的空白。
+	TEST_F(QmListBoxRowSpacing, SettingsInnerCentersShortContentWhenNoScrollbar)
+	{
+		constexpr float RowHeight = 20.0f;
+		constexpr int NumRows = 2;
+		const float Spacing = ui_token::list::ROW_SPACING;
+		const float Padding = ui_token::list::ContainerPadding(RowHeight);
+		const float Block = ui_token::list::RowsHeight(NumRows, RowHeight, Spacing);
+		std::array<int, NumRows> aIds{};
+		CListBox List;
+		List.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
+		List.SetCapsuleRows(10.0f);
+		List.SetContainerPadding(Padding);
+		List.SetVisibleRowRange(1, ui_token::list::MAX_VISIBLE_ROWS);
+		const CUIRect View{20.0f, 20.0f, 300.0f, Block + 100.0f};
+
+		const std::vector<CUIRect> vRects = DrawList(List, RowHeight, aIds.data(), NumRows, 1, 3, View);
+
+		ASSERT_EQ(vRects.size(), (size_t)NumRows);
+		const float Slack = View.h - Block;
+		EXPECT_NEAR(vRects.front().y, View.y + Slack * 0.5f, 0.001f);
+		EXPECT_NEAR(vRects.back().y + vRects.back().h, View.y + View.h - Slack * 0.5f, 0.001f);
+		EXPECT_FALSE(List.ScrollbarShown());
+	}
+
+	// 设置页多列网格同样按内容块居中：国家旗帜、皮肤零件等网格会直接传
+	// 一个固定高度区域，不显式声明可见行数也必须吃到同一套居中策略。
+	TEST_F(QmListBoxRowSpacing, SettingsGridCentersShortContentWithoutVisibleRowRange)
+	{
+		constexpr float RowHeight = 44.0f;
+		constexpr int NumItems = 3;
+		constexpr int ItemsPerRow = 2;
+		std::array<int, NumItems> aIds{};
+		CListBox List;
+		List.SetScrollProfile(EQmScrollProfile::SETTINGS_GRID);
+		const CUIRect View{20.0f, 20.0f, 300.0f, ui_token::list::RowsHeight(2, RowHeight, 0.0f) + 100.0f};
+
+		const std::vector<CUIRect> vRects = DrawList(List, RowHeight, aIds.data(), NumItems, ItemsPerRow, 1, View);
+
+		ASSERT_EQ(vRects.size(), (size_t)NumItems);
+		const float TopSlack = vRects.front().y - View.y;
+		const float BottomSlack = View.y + View.h - (vRects.back().y + vRects.back().h);
+		EXPECT_NEAR(TopSlack, BottomSlack, 0.001f);
+		EXPECT_GT(TopSlack, 0.0f);
+		EXPECT_FALSE(List.ScrollbarShown());
 	}
 
 	// 行反馈强度与所在页面的背景透明度作用域无关：页面把背板淡化到 0.25，选中填充

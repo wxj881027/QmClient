@@ -155,7 +155,6 @@ namespace ui_switch_tip
 			{"qm_statusbar_local_time_seconds", "Show local time seconds"},
 			{"qm_tee_trail", "Enable Tee trail"},
 			{"qm_tee_trail_others", "Show Tee trail for others"},
-			{"qm_tooltip_animation", "Tooltip bounce animation"},
 			{"qm_translate_auto", "Auto-translate incoming messages"},
 			{"qm_translate_auto_outgoing", "Auto-translate outgoing messages"},
 			{"qm_translate_show_advanced", "Show advanced translation options"},

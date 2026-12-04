@@ -2458,7 +2458,7 @@ int CMenus::GhostlistFetchCallback(const CFsFileInfo *pInfo, int IsDir, int Stor
 		str_format(aDir, sizeof(aDir), "%s/%s", pSelf->m_aGhostScanDir, pInfo->m_pName);
 		str_format(aEvents, sizeof(aEvents), "%s/events.qmevt", aDir);
 		str_format(aMain, sizeof(aMain), "%s/track0.gho", aDir);
-		if(!pSelf->Storage()->FileExists(aEvents, IStorage::TYPE_SAVE))
+		if(!pSelf->Storage()->FileExists(aEvents, pSelf->m_GhostScanStorageType))
 			return 0;
 		CGhostInfo Info;
 		if(!pSelf->GameClient()->m_Ghost.GhostLoader()->GetGhostInfo(aMain, &Info, pMap,
@@ -2527,10 +2527,13 @@ void CMenus::GhostlistPopulate()
 	m_vGhosts.clear();
 	GameClient()->m_Ghost.RestoreUnsavedBest(m_vGhosts);
 	m_GhostPopulateStartTime = time_get_nanoseconds();
-	const char *pGhostDir = GameClient()->m_Ghost.GetGhostDir();
-	str_copy(m_aGhostScanDir, pGhostDir);
+	const std::string GhostDir = GameClient()->m_Ghost.GetGhostDir();
+	if(GhostDir.empty())
+		return;
+	str_copy(m_aGhostScanDir, GhostDir.c_str());
 	m_GhostScanIsRankDir = false;
-	Storage()->ListDirectoryInfo(IStorage::TYPE_ALL, pGhostDir, GhostlistFetchCallback, this);
+	m_GhostScanStorageType = GameClient()->m_Ghost.GetGhostDirStorageType();
+	Storage()->ListDirectoryInfo(m_GhostScanStorageType, GhostDir.c_str(), GhostlistFetchCallback, this);
 	// QmClient: rank 回放数据位于 qmclient/content/rank1，与影子页完全分离
 	SortGhostlist();
 
@@ -2583,14 +2586,14 @@ bool CMenus::UpdateOwnGhost(CGhostItem Item)
 {
 	return ghost_run::PublishRow(m_vGhosts, Item, g_Config.m_ClRaceGhostSaveBest, GhostRowLess, [&](const CGhostItem &Old) {
 		if(str_comp(Old.m_aFilename, Item.m_aFilename) != 0)
-			Storage()->RemoveFile(Old.m_aFilename, IStorage::TYPE_SAVE);
+			Storage()->RemoveFile(Old.m_aFilename, fs_is_relative_path(Old.m_aFilename) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 	});
 }
 
 void CMenus::DeleteGhostItem(int Index)
 {
 	if(m_vGhosts[Index].HasFile())
-		Storage()->RemoveFile(m_vGhosts[Index].m_aFilename, IStorage::TYPE_SAVE);
+		Storage()->RemoveFile(m_vGhosts[Index].m_aFilename, fs_is_relative_path(m_vGhosts[Index].m_aFilename) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 	m_vGhosts.erase(m_vGhosts.begin() + Index);
 }
 
@@ -2659,9 +2662,11 @@ void CMenus::RenderGhost(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_ReloadButton, &Toolbar.m_Layout.m_RefreshRect, Localize("Reload"));
 	if(Toolbar.m_FolderPressed)
 	{
+		const std::string GhostDir = GameClient()->m_Ghost.GetGhostDir();
 		char aBuf[IO_MAX_PATH_LENGTH];
-		Storage()->GetCompletePath(IStorage::TYPE_SAVE, "ghosts", aBuf, sizeof(aBuf));
-		Storage()->CreateFolder("ghosts", IStorage::TYPE_SAVE);
+		const int StorageType = fs_is_relative_path(GhostDir.c_str()) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE;
+		Storage()->GetCompletePath(StorageType, GhostDir.c_str(), aBuf, sizeof(aBuf));
+		Storage()->CreateFolder(GhostDir.c_str(), StorageType);
 		Client()->ViewFile(aBuf);
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_DirectoryButton, &Toolbar.m_Layout.m_FolderRect, Localize("Ghosts directory"));
@@ -2966,10 +2971,10 @@ void CMenus::RenderGhost(CUIRect MainView)
 			for(int i = 0; i < 8; i++)
 			{
 				str_format(aFile, sizeof(aFile), "%s/track%d.gho", pGhost->m_aFilename, i);
-				Storage()->RemoveFile(aFile, IStorage::TYPE_SAVE);
+				Storage()->RemoveFile(aFile, fs_is_relative_path(aFile) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 			}
 			str_format(aFile, sizeof(aFile), "%s/events.qmevt", pGhost->m_aFilename);
-			Storage()->RemoveFile(aFile, IStorage::TYPE_SAVE);
+			Storage()->RemoveFile(aFile, fs_is_relative_path(aFile) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
 		}
 		GameClient()->m_Ghost.ForgetUnsavedBest(*pGhost);
 		DeleteGhostItem(s_vVisibleIndices[s_SelectedIndex]);

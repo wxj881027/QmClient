@@ -3569,8 +3569,6 @@ if(CLIENT)
     QmUi/cards/QmColorGradientEditor.h
     QmUi/cards/QmChatGradientEditor.cpp
     QmUi/cards/QmCardCatalogConsole.cpp
-    QmUi/cards/QmCardCatalogTooltip.cpp
-    QmUi/cards/QmCardCatalogChatCompletion.cpp
     QmUi/cards/QmCardCatalogFunctionMetrics.h
     QmUi/cards/QmCardCatalogHud.cpp
     QmUi/cards/QmCardCatalogInternal.h
@@ -7071,7 +7069,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/qm_sound_card_pack_selection_test.cpp
       src/test/integration/qmclient/settings/qm_player_indicator_war_group_test.cpp
       src/test/integration/qmclient/settings/qm_bind_command_card_commit_test.cpp
-      src/test/unit/qmclient/settings/qm_chat_completion_card_preview_test.cpp
       src/test/unit/qmclient/settings/qm_graphics_mode_choice_test.cpp
       src/test/unit/qmclient/settings/qm_menu_settings_card_layout_migration_test.cpp
       src/test/integration/qmclient/ui/qm_popup_blur_scope_test.cpp

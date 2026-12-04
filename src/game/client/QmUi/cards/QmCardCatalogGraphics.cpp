@@ -306,6 +306,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 卡片测高已把两档容器内边距算进列表高度（ResolveSettingsGraphicsModesGeometry
 			// 用 PaddedRowsHeight），这里显式声明同一个档位，组件才会在内边距内侧排版。
 			s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(RowHeightResList));
+			// 单列胶囊行再声明横向留白：选中行背景左右都不贴列表容器边缘。
+			// 无滚动条时也不为右侧滚动条列让位，胶囊在容器内保持左右对称。
+			s_ListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(RowHeightResList));
+			s_ListBox.SetReserveRightWhenOverflowing(true);
 			s_ListBox.SetVisibleRowRange(1, ui_token::list::MAX_VISIBLE_ROWS);
 			s_ListBox.DoStart(RowHeightResList, s_NumNodes, 1, 3, SelectedOld, &ModeList);
 

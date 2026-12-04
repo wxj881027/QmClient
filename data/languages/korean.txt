@@ -154,6 +154,9 @@
 %s current race time is %s
 == %s의 현재 레이스 시간은 %s입니다
 
+%s free of %s
+== %s / %s 남음
+
 %s from %s
 == %s (출처: %s)
 
@@ -447,6 +450,9 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == 이 이름의 데모가 이미 존재합니다.
 
+A folder with that name already exists
+== 같은 이름의 폴더가 이미 있습니다
+
 A folder with this name already exists
 == 이 이름의 폴더가 이미 존재합니다.
 
@@ -482,9 +488,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == 이 이름의 스크린샷이 이미 존재합니다.
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== 반투명 패널은 메뉴에서는 괜찮아 보이지만 게임에서는 읽기 어려우니, 유지하기 전에 밝은 맵에서 확인하세요.
 
 A Tee
 == 티
@@ -645,9 +648,6 @@ Add by
 Add category
 == 카테고리 추가
 
-Add clan
-== 클랜 추가
-
 Add command
 == 명령어 추가
 
@@ -662,9 +662,6 @@ Add demo timeline marker
 
 Add friend
 == 친구 추가
-
-Add friends by entering their name below or by clicking their name in the player list.
-== 아래에 이름을 입력하거나 플레이어 목록에서 이름을 클릭하여 친구를 추가하세요.
 
 Add function
 == 기능 추가
@@ -711,14 +708,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == 클랜 '%s' 전체를 '%s'에 추가
 
-Add to %s
-== %s 에 추가
-
 Add to blocked words
 == 차단 단어에 추가
-
-Add to category
-== 카테고리에 추가
 
 Add to identity menu
 == 아이덴티티 메뉴에 추가
@@ -737,6 +728,9 @@ Add war name:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 독점적으로 관전할 클라이언트 ID 추가/제거 (-1은 초기화)
+
+Added
+== 추가됨
 
 Added %d missing required slot(s).
 == 누락된 필수 슬롯 %d개를 추가했습니다.
@@ -818,9 +812,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == 엔티티 오버레이 불투명도를 조정합니다
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== 여기서 툴팁 글자 크기와 튕김 애니메이션을 조정합니다. 배경은 팝업 레이어 색을 따릅니다.
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -1112,9 +1103,6 @@ APP ID
 
 Appearance
 == 외형
-
-Appearance of help bubbles
-== 도움말 말풍선 모양
 
 Append saved word list chunk
 == 저장된 단어 목록 조각 추가
@@ -2199,6 +2187,9 @@ Can't swap with yourself
 Cancel
 == 취소
 
+Cancel move
+== 이동 취소
+
 Cancel translation test
 == 번역 테스트 취소
 
@@ -2313,6 +2304,9 @@ CFG
 Change colors and style options, then compare the preview.
 == 색상과 스타일 옵션을 바꾼 뒤 미리보기와 비교하세요.
 
+Change directory
+== 디렉터리 변경
+
 Change indicator offset based on distance to other tees
 == 다른 티와의 거리에 따라 표시기 오프셋 변경
 
@@ -2339,6 +2333,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == 줌 변경
+
+Change...
+== 변경…
 
 Changes how the vote menu looks and how you interact with running votes.
 == 투표 메뉴의 모양과 진행 중인 투표를 다루는 방식을 변경합니다.
@@ -2396,9 +2393,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == 채팅 명령어 (예: showall 1)
-
-Chat completion appearance
-== 채팅 자동 완성 모양
 
 Chat emoji completion
 == 채팅 이모지 자동 완성
@@ -2556,6 +2550,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == 내보내기 이름을 먼저 입력하세요.
 
+Choose folder
+== 폴더 선택
+
 Choose Logo (PNG / WebP)
 == 로고 선택 (PNG / WebP)
 
@@ -2706,8 +2703,8 @@ Clearable text...
 Clears the voting options
 == 투표 옵션을 지웁니다
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== QmClient 설정, 프로필, 전쟁 목록 또는 채팅 바인드를 클릭하면 해당 파일이 열립니다. 통째로 내보내거나 가져오려면 설정 패키지를 쓰세요.
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== "설정 파일", "세이브 파일", "설정 디렉터리", "개인 ID", "War List", "채팅 바인드"를 클릭하면 해당 위치가 열립니다. 그런 다음 "설정 패키지"로 전체 세트를 내보내거나 가져올 수 있습니다.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == 키보드 그림이나 마우스 항목에서 키를 클릭한 뒤 기능 추가로 명령을 더하거나, 캡처 버튼으로 기존 바인드를 옮깁니다.
@@ -2762,6 +2759,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == 이 플레이어 이름을 클립보드에 복사하려면 클릭하세요
+
+Click to expand or collapse; right-click or use the gear to manage
+== 클릭하여 펼치거나 접기. 마우스 오른쪽 버튼이나 톱니바퀴로 관리
 
 Click to remove this clan from your friends list.
 == 친구 목록에서 이 클랜을 제거하려면 클릭하세요.
@@ -2903,12 +2903,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == 경주 팀별로 각 Tee 주위에 색깔 후광을 그려 아군과 상대를 쉽게 구분하게 합니다.
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== 채팅 입력 중 채팅 명령과 이모티콘을 추천하는 팝업 목록의 색상과 불투명도입니다.
-
-Colors for chat command and emoji completion
-== 채팅 명령어 및 이모지 자동 완성 색상
 
 Colors of the hook collision line, in case of a possible collision with:
 == 갈고리 보조선 색상 (다음 대상에 충돌 가능할 경우):
@@ -3492,6 +3486,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == 번역 서비스에 연결할 수 없습니다. 잠시 후 다시 시도하세요.
 
+Could not create the folder
+== 폴더를 만들 수 없습니다
+
 Could not delete "%s"
 == "%s"을(를) 삭제할 수 없습니다
 
@@ -3567,6 +3564,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == 설정 복원용 파일을 준비할 수 없습니다.
 
+Could not start the directory migration
+== 디렉터리 이동을 시작할 수 없습니다
+
 Count players only
 == 관전자만 카운트
 
@@ -3594,14 +3594,14 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == 크림 마카롱
 
+Create
+== 만들기
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == 프로필을 만들고 편집한 뒤, 다른 서버에서 플레이하기 전에 프로필을 전환하세요.
 
 Create a random skin
 == 무작위 스킨 생성
-
-Create category
-== 카테고리 생성
 
 Created
 == 생성됨
@@ -4275,6 +4275,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 Direction Keys
 == 방향 키
 
+Directory changed
+== 디렉터리를 변경했습니다
+
+Directory migration cancelled; the old directory is still active
+== 디렉터리 이동이 취소되었습니다. 이전 디렉터리가 계속 사용됩니다.
+
+Directory unchanged
+== 디렉터리가 변경되지 않았습니다
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== 디렉터리가 변경되지 않았습니다: 파일 %d개를 이동했고 %d개가 실패했습니다. 다시 시도하거나 다른 폴더를 선택하세요.
+
 disable
 == 비활성화
 
@@ -4566,11 +4578,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 선택한 워터마크를 드래그하여 이동하세요. 원본 이미지는 유지됩니다.
 
+Drag the Tee avatar to another category to move this friend.
+== 이 친구를 이동하려면 Tee 아바타를 다른 카테고리로 드래그하세요.
+
 Drag the three sliders; master scales the other two.
 == 슬라이더 세 개를 드래그하세요. 마스터는 나머지 두 볼륨을 비례하여 조절합니다.
-
-Drag to another category to move this friend.
-== 이 친구를 다른 카테고리로 드래그하여 이동합니다.
 
 Drag to pan, scroll to zoom
 == 드래그하여 이동, 휠로 확대/축소
@@ -4925,6 +4937,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == 다이내믹 아일랜드 연결 아이콘 사용자 지정 색상
+
+E.g. @yourname
+== 예: @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 각 서비스에는 해당 API 키와 네트워크 연결이 필요합니다. 키를 바꾼 뒤에는 테스트 번역을 다시 실행하세요.
@@ -5592,6 +5607,9 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == 1~255 사이의 CP 번호를 입력하세요.
 
+Enter a folder name
+== 폴더 이름을 입력하세요
+
 Enter a phrase.
 == 문구를 입력하세요.
 
@@ -6081,9 +6099,6 @@ Favorite icon color
 Favorite map
 == 즐겨찾는 맵
 
-Favorite maps
-== 즐겨찾는 맵
-
 Favorite server
 == 즐겨찾기 서버
 
@@ -6143,6 +6158,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 연결 명령어와 참가 명령어 입력란을 채우고, 여러 명령어는 세미콜론으로 구분하세요. 서버가 아직 준비되지 않았다면 지연을 늘리세요.
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== 주소로 필터링합니다. 부분 일치를 지원합니다. 예: 127.0.0.1:8303
 
 Filter by group
 == 그룹별 필터
@@ -6278,6 +6296,9 @@ Folder
 
 Folder Link
 == 폴더 링크
+
+Folder name
+== 폴더 이름
 
 Follow
 == 따라가기
@@ -6540,6 +6561,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == 친구만
 
+From
+== 원본
+
 Front
 == 정면
 
@@ -6690,6 +6714,9 @@ Ghost active
 Ghost active (%d)
 == 고스트 활성화됨 (%d)
 
+Ghost directory
+== 고스트 디렉터리
+
 Ghost ready
 == 고스트 준비됨
 
@@ -6797,6 +6824,9 @@ Glow range
 
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == 글리프 래스터화: 0=동기화만, 1=백그라운드 CPU 워커 프리페치, 2=백그라운드 GPU 커버리지 프리페치 (표시 중인 텍스트는 항상 동기화)
+
+Go
+== 이동
 
 Go back one marker
 == 이전 마커로 돌아가기
@@ -7698,9 +7728,6 @@ Infinite hook for super players on/off.
 Infinity symbol
 == 무한 기호
 
-Info
-== 정보
-
 Info Messages
 == 정보 메시지
 
@@ -7874,6 +7901,9 @@ Invalid option
 
 Invalid or duplicate configuration path.
 == 설정 경로가 올바르지 않거나 중복됩니다.
+
+Invalid path
+== 잘못된 경로
 
 Invalid public word list response. Previous words remain active.
 == 공용 금칙어 응답이 올바르지 않습니다. 기존 단어를 계속 사용합니다.
@@ -8376,9 +8406,6 @@ Leave empty to join public room
 Leave empty to use default prompt
 == 기본 프롬프트를 사용하려면 비워 두세요
 
-Leave empty to use the default directory. Relative paths use the config directory.
-== 비워 두면 기본 폴더를 사용합니다. 상대 경로는 설정 폴더를 기준으로 합니다.
-
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 일반 서버에서는 꺼 두세요. 자동 전환이 무기 키를 덮어써서 쏘기 전에 무기가 바뀔 수 있습니다.
 
@@ -8684,6 +8711,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == 로컬 콘솔 로그 분류 필터 마스크(비트 플래그)
+
+Local Disk
+== 로컬 디스크
 
 Local game mode statistics
 == 로컬 게임 모드 통계
@@ -9078,6 +9108,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == 원격 콘솔 인증 최대 시도 횟수
 
+Max automatic screenshots
+== 자동 스크린샷 최대 수
+
 Max CSVs
 == 최대 CSV 수
 
@@ -9102,11 +9135,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == 얼은 Tee HUD 최대 행 수
 
-Max Screenshots
-== 최대 스크린샷 수
-
 Max size
 == 최대 크기
+
+Max statboard screenshots
+== 통계판 스크린샷 최대 수
 
 Max stroke entries to keep
 == 유지할 최대 스트로크 항목 수
@@ -9438,6 +9471,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == 친구 분류를 지정 위치로 이동
 
+Move and switch
+== 이동 후 전환
+
 Move down (decrease priority)
 == 아래로 이동 (우선순위 낮춤)
 
@@ -9459,6 +9495,12 @@ Move to category
 Move up (increase match color priority)
 == 위로 이동 (일치 색상 우선순위 높임)
 
+Moved %d files and removed %d duplicates
+== 파일 %d개를 이동하고 중복 %d개를 제거했습니다
+
+Moved %d files to the new directory
+== 파일 %d개를 새 디렉터리로 이동했습니다
+
 Movement
 == 이동
 
@@ -9470,6 +9512,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == 이동 블록 및 동결 영역 예측 (실험적)
+
+Moving files... %d moved, %d failed
+== 파일 이동 중... %d개 이동됨, %d개 실패
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4는 공유에 가장 호환성이 좋고, MOV는 편집 표준이며 ProRes에 필요하고, MKV는 무손실 보관에 알맞지만 편집 프로그램 지원이 부족합니다.
@@ -9819,6 +9864,9 @@ New features
 New features (unread)
 == 새 기능 (읽지 않음)
 
+New folder
+== 새 폴더
+
 New IME
 == 새 IME
 
@@ -9966,6 +10014,9 @@ No director players available
 No downloadable portable package for this version
 == 이 버전의 포터블 패키지는 아직 다운로드할 수 없습니다
 
+No drives found
+== 드라이브를 찾을 수 없습니다
+
 No empty team left.
 == 빈 팀이 없습니다.
 
@@ -9977,9 +10028,6 @@ No entries yet
 
 No favorite maps yet
 == 아직 즐겨찾는 맵 없음
-
-No filter
-== 필터 없음
 
 No functions bound
 == 지정된 기능 없음
@@ -10052,6 +10100,9 @@ No password
 
 No peer
 == 상대 없음
+
+No player found with that exact name.
+== 정확히 일치하는 이름의 플레이어를 찾지 못했습니다.
 
 No player nearby
 == 근처에 플레이어 없음
@@ -10134,6 +10185,9 @@ No sounds match this search.
 No status bar items
 == 상태 표시줄 항목 없음
 
+No subfolders
+== 하위 폴더 없음
+
 No such savegame for this map
 == 이 맵에 해당하는 저장 기록이 없습니다
 
@@ -10172,6 +10226,9 @@ Normal message
 
 Normal message text gradient color
 == 일반 메시지 텍스트 그라데이션 색상
+
+Not added
+== 추가 안 됨
 
 NOT CONNECTED
 == 연결되지 않음
@@ -10374,6 +10431,9 @@ Only save improvements
 Only show after joining a team
 == 팀에 가입한 후에만 표시
 
+Only show favorite maps
+== 즐겨찾기 맵만 표시
+
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == 친구 및 팀 필터와 관계없이 나를 언급한 메시지, 귓속말, 내가 보낸 메시지만 표시하며 시스템 메시지와 차단 설정은 유지
 
@@ -10410,8 +10470,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == 다른 팀 Tee와 이름표 불투명도
 
+Open
+== 열기
+
 Open a bind menu (identity, chat, assets, custom)
 == 바인드 메뉴 열기 (아이덴티티, 채팅, 에셋, 사용자 지정)
+
+Open a drive first
+== 먼저 드라이브를 여세요
 
 Open a link to join the community.
 == 링크를 열면 커뮤니티에 참여할 수 있습니다.
@@ -10470,9 +10536,6 @@ Open the card and enable only the elements you want; each option explains what i
 Open the custom bind menu
 == 사용자 지정 바인드 메뉴 열기
 
-Open the directory that contains the configuration and user files
-== 설정 및 사용자 파일이 있는 폴더 열기
-
 Open the directory to add custom assets
 == 사용자 정의 에셋을 추가할 폴더 열기
 
@@ -10500,17 +10563,11 @@ Open the local console appearance settings
 Open the release page in a browser
 == 브라우저에서 릴리스 페이지 열기
 
-Open the saves file
-== 저장 파일 열기
-
 Open the selected folder
 == 선택한 폴더 열기
 
 Open the selected screenshot
 == 선택한 스크린샷 열기
-
-Open the settings file
-== 설정 파일 열기
 
 OpenAI
 == OpenAI
@@ -10881,6 +10938,9 @@ Personal best pending
 Personal best:
 == 개인 최고 기록:
 
+Personal identities
+== 개인 정체성(Profiles)
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == 방송 또는 게임/라운드 타이머에 시간을 표시하는 개인 설정, 타이머 s, 여기서 s = broadcast는 방송, gametimer는 게임/라운드 타이머, cycle은 순환, both는 둘 다, none은 타이머 없음, 비우면 현재 상태 표시
 
@@ -10910,6 +10970,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == 문구
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== "Stable" 또는 "Preview"를 선택하고 "자동으로 업데이트 확인"을 켜거나 끈 다음 "업데이트 확인"으로 업데이트 패널을 여세요.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 프리셋 색상이나 사용자 지정 색상을 고른 다음 보통 또는 굵게를 선택하세요.
@@ -11124,6 +11187,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == 갈고리가 걸 수 없는 표면에 부딪힐 때 재생됩니다.
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== 검색 페이지 마스코트를 클릭할 때 재생됩니다. 세 가지 변형 중 하나가 무작위로 선택됩니다.
+
 Played when using the second jump in the air.
 == 공중에서 이단 점프를 사용할 때 재생됩니다.
 
@@ -11222,6 +11288,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == 플레이어가 배경 3D 입자를 밀어내는 강도
+
+Player search failed.
+== 플레이어 검색에 실패했습니다.
 
 Player skin
 == 플레이어 스킨
@@ -11601,6 +11670,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == 정해진 외관 프리셋을 확인하고 적용
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== Preview 빌드는 덜 안정적일 수 있습니다. 예기치 않은 동작이 보이면 "Stable"로 다시 전환하세요.
+
 Preview built with %d skipped slot(s).
 == %d개의 슬롯을 건너뛰고 미리보기가 생성되었습니다.
 
@@ -11960,9 +12032,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== QmClient 설정
 
 QmClient sidebar module collapse state
 == 치멍 사이드바 모듈 접힘 상태
@@ -12927,12 +12996,6 @@ Reset stats when joining a server
 Reset to defaults
 == 기본값으로 초기화
 
-Reset tooltip appearance
-== 도움말 풍선 외관 초기화
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== 툴팁 외관을 초기화하면 기본 글자 크기와 튕김 애니메이션이 복원됩니다.
-
 Reset tuning after each map change
 == 각 맵 변경 후 튜닝 초기화
 
@@ -13509,6 +13572,9 @@ Search donor asset
 Search entries or reasons
 == 항목 또는 사유 검색
 
+Search for a player by name below, or add one from the player list.
+== 아래에서 플레이어 이름을 검색하거나 플레이어 목록에서 추가하세요.
+
 Search ghosts
 == 고스트 검색
 
@@ -13524,11 +13590,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == 맵 또는 제작자 검색
 
+Search mascot poke
+== 검색 마스코트 찌르기
+
 Search matches config names too, so qm_ queries find raw options.
 == 검색은 설정 이름도 일치하므로 qm_ 검색으로 원시 옵션을 찾을 수 있습니다.
 
 Search online fonts…
 == 온라인 글꼴 검색…
+
+Search player name
+== 플레이어 이름 검색
 
 Search players or clans
 == 플레이어 또는 클랜 검색
@@ -13553,6 +13625,9 @@ Searching
 
 Searching all map folders...
 == 모든 맵 폴더 검색 중...
+
+Searching...
+== 검색 중…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == 실시간 핸드셰이크에서 보내는 Sec-WebSocket-Protocol
@@ -13739,6 +13814,9 @@ Serif
 
 Server
 == 서버
+
+Server address filter
+== 서버 주소 필터
 
 Server address to filter
 == 필터링할 서버 주소
@@ -14016,8 +14094,8 @@ Short pain voice
 Short server names
 == 짧은 서버 이름
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== QmClient 설정, 프로필, 전쟁 목록, 채팅 바인드를 여는 바로가기와 설정 패키지입니다.
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== 설정 파일, 세이브 파일, 설정 디렉터리, 개인 ID, War List, 채팅 바인드를 여는 바로 가기와 설정 패키지입니다.
 
 Shotgun
 == 샷건
@@ -14577,6 +14655,9 @@ Show main-world ghost
 Show map details
 == 맵 세부 정보 표시
 
+Show map name on screenshots
+== 스크린샷에 맵 이름 표시
+
 Show map progress bar (beta)
 == 맵 진행률 표시줄 표시 (베타)
 
@@ -14975,6 +15056,9 @@ Show the server rules
 
 Show tiles layers from BG map
 == 배경 맵의 타일 레이어 표시
+
+Show timestamp on screenshots
+== 스크린샷에 타임스탬프 표시
 
 Show title setting hints immediately in small text
 == 칭호 설정 도움말을 작은 글씨로 즉시 표시
@@ -16053,6 +16137,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 Switch on the status rows you need, then list the binds you want to watch.
 == 필요한 상태 스위치를 켜고, 감시할 bind를 사용자 지정 목록에 입력하세요.
 
+Switch only
+== 전환만
+
 Switch opacity
 == 전환 불투명도
 
@@ -16148,6 +16235,9 @@ System message text gradient color
 
 System prompt text color
 == 시스템 프롬프트 텍스트 색상
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter: 적용 · 위/아래: 선택
 
 Tactical
 == 택티컬
@@ -16581,6 +16671,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == 명령이 비어 있거나 불완전하거나 로컬 설정 줄 제한을 초과합니다.
 
+The configured directory is invalid
+== 설정된 디렉터리가 잘못되었습니다
+
 The downloaded file is not a valid demo
 == 다운로드한 파일은 유효한 데모가 아닙니다
 
@@ -16589,6 +16682,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == 지정된 번호의 추가 메뉴가 활성화됩니다.
+
+The folder name contains invalid characters
+== 폴더 이름에 잘못된 문자가 있습니다
+
+The folder path is too long
+== 폴더 경로가 너무 깁니다
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == 스킨 따르기 스타일은 로드된 엔티티 텍스처를 사용하고, 절차적 스타일은 현재 채우기와 윤곽선 설정을 미리 봅니다.
@@ -16611,9 +16710,6 @@ The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == 채팅에서 중국어, 일본어, 한국어를 입력할 때 나타나는 IME 후보 창의 모양과 동작입니다.
 
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== 버튼, 설정 항목, 바인드 행 위에 마우스를 올렸을 때 나오는 도움말 풍선의 모양을 정합니다.
-
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 맵 진행 막대는 Gores 맵에서만 채워지며, 나머지 세 줄은 어느 서버에서나 동작합니다.
 
@@ -16622,6 +16718,12 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 
 The name "default" is reserved.
 == "default" 이름은 예약되어 있습니다.
+
+The new directory cannot be inside the old one, or contain it
+== 새 디렉터리는 이전 디렉터리 안에 있거나 이전 디렉터리를 포함할 수 없습니다.
+
+The old directory is not safe to migrate automatically
+== 이전 디렉터리는 자동으로 이동하기에 안전하지 않습니다.
 
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == 귓속말 상대가 아직 재접속하지 않았거나 게임을 떠났습니다. 잠시 기다리거나 다른 사람에게 귓속말하세요
@@ -16658,6 +16760,9 @@ The server rejected the map upload.
 
 The two keys that cast your vote: one for yes and one for no.
 == 투표에 쓰는 두 개의 키로, 하나는 찬성, 하나는 반대입니다.
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== 업데이트 채널, 자동 업데이트 확인, 종료 시 설치 동작 및 현재 업데이트 상태.
 
 The watermarked screenshot was saved next to the original
 == 워터마크가 적용된 스크린샷을 원본 옆에 저장했습니다
@@ -16743,11 +16848,23 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 이 연결에서는 접속 중 이름을 변경할 수 없습니다. 저장된 이름으로 다시 접속하세요.
 
+This folder cannot be used as a media directory
+== 이 폴더는 미디어 디렉터리로 사용할 수 없습니다.
+
+This folder contains files. Choose whether to move them to the new directory.
+== 이 폴더에 파일이 있습니다. 새 디렉터리로 이동할지 선택하세요.
+
+This folder does not exist
+== 이 폴더가 존재하지 않습니다
+
 This friend has no player name. Switch to By clan to add them.
 == 이 친구에게는 플레이어 이름이 없습니다. '클랜 기준'으로 전환해 추가하세요.
 
 This ID is not connected
 == 이 ID는 연결되지 않음
+
+This is already the current directory
+== 이미 현재 디렉터리입니다
 
 This is the master switch for all interface animations
 == 모든 인터페이스 애니메이션의 총 스위치
@@ -16763,6 +16880,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == 이 설정은 본인 화면에만 영향을 줍니다. 투표는 여전히 서버 규칙을 따릅니다.
+
+This PC
+== 이 PC
 
 This person has disabled receiving whispers
 == 이 플레이어는 귓속말 수신을 비활성화했습니다
@@ -17022,6 +17142,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == 칭호 물결 강도 (0-3, 0 = 끔)
 
+To
+== 대상
+
 to check a server setting say /settings and setting's name, setting names are:
 == 서버 설정을 확인하려면 /settings 와 설정 이름을 입력하세요. 설정 이름은 다음과 같습니다:
 
@@ -17183,18 +17306,6 @@ Too many translation tasks
 
 Toolbox page
 == 도구 상자 페이지
-
-Tooltip bounce animation
-== 도움말 풍선 탄성 애니메이션
-
-Tooltip font size
-== 도움말 풍선 글꼴 크기
-
-Tooltip preview
-== 도움말 풍선 미리 보기
-
-Tooltips
-== 도움말 풍선
 
 Top
 == 상단
@@ -17510,6 +17621,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == 유형
+
+Type a folder path
+== 폴더 경로 입력
 
 Type a map name or choose one from the list.
 == 맵 이름을 입력하거나 목록에서 선택하세요.
@@ -18108,6 +18222,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == 즐겨찾기를 그룹화하려면 `add_favorite` 앞에 사용하세요. `end_favorite_group` 으로 종료
 
+Use this folder
+== 이 폴더 사용
+
 Use warlist colors instead of regular colors
 == 일반 색상 대신 전쟁 목록 색상 사용
 
@@ -18485,6 +18602,9 @@ Watermark
 
 Watermark editor
 == 워터마크 편집기
+
+Watermark position
+== 워터마크 위치
 
 Wave
 == 웨이브
@@ -19395,6 +19515,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == 채팅, 점수판, 튜닝 구역의 편의 설정입니다.
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== 사용자 지정 테마는 themes 디렉터리에 넣고 파일을 추가한 뒤 새로 고치세요. 설정, 세이브, 프로필 파일 위치는 "설정 파일" 카드에 있습니다.
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == 가사를 표시할 음악 소스를 켭니다.
 
@@ -19427,12 +19551,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == 표시 대상은 Tee 색상과 아이콘에 모두 적용됩니다. 각 아이콘은 방향키 표시와 별개로 켜거나 끌 수 있습니다.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== 업데이트 속도와 프레임 속도 상한은 이미지 페이지로 옮겨졌습니다. 렌더링 설정 옆에 있어야 하며 이곳에는 없습니다.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== "메인 메뉴 건너뛰기"를 켜고 "설정 파일" 또는 "테마 폴더"로 해당 위치를 여세요.
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== "메인 메뉴 건너뛰기"를 선택하고, "테마" 제목 옆의 폴더 아이콘으로 themes 디렉터리를 열고, 새로 고침 아이콘으로 다시 스캔하세요.
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19447,8 +19567,8 @@ Use cl_show_perf 1 to show the panel.
 == cl_show_perf 1을 입력하면 패널이 표시됩니다.
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== 메인 메뉴 건너뛰기, 커뮤니티 지도 태그, 시작 시 충돌 보고서 표시, 설정/저장/테마 폴더 열기 항목입니다.
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== 메인 메뉴 건너뛰기 여부와 메뉴 테마 목록 및 themes 폴더 바로 가기.
 
 [Collision hitbox]
 All players

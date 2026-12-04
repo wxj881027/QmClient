@@ -154,6 +154,9 @@
 %s current race time is %s
 == Текущее время заезда %s: %s
 
+%s free of %s
+== %s свободно из %s
+
 %s from %s
 == %s из %s
 
@@ -447,6 +450,9 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == Демо с таким именем уже существует
 
+A folder with that name already exists
+== Папка с таким именем уже существует
+
 A folder with this name already exists
 == Папка с таким именем уже существует
 
@@ -482,9 +488,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == Скриншот с таким именем уже существует
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== Прозрачная панель хороша в меню, но в игре её трудно читать, поэтому проверьте её на светлой карте, прежде чем оставлять.
 
 A Tee
 == Игрок
@@ -645,9 +648,6 @@ Add by
 Add category
 == Добавить категорию
 
-Add clan
-== Добавить клан
-
 Add command
 == Добавить команду
 
@@ -662,9 +662,6 @@ Add demo timeline marker
 
 Add friend
 == Добавить друга
-
-Add friends by entering their name below or by clicking their name in the player list.
-== Добавляйте друзей, введя их имя ниже или нажав на их имя в списке игроков.
 
 Add function
 == Добавить действие
@@ -711,14 +708,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == Добавить весь клан «%s» в «%s»
 
-Add to %s
-== Добавить в %s
-
 Add to blocked words
 == Добавить в заблокированные слова
-
-Add to category
-== Добавить в категорию
 
 Add to identity menu
 == Добавить в меню личности
@@ -737,6 +728,9 @@ Add war name:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Добавить/удалить ID клиентов для наблюдения только за ними (-1 для сброса)
+
+Added
+== Добавлено
 
 Added %d missing required slot(s).
 == Добавлено %d недостающих обязательных слотов.
@@ -818,9 +812,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == Настройка непрозрачности наложений сущностей.
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== Здесь настраиваются размер шрифта и анимация подсказки. Фон берётся из цвета слоя всплывающих окон.
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -1112,9 +1103,6 @@ APP ID
 
 Appearance
 == Внешний вид
-
-Appearance of help bubbles
-== Внешний вид всплывающих подсказок
 
 Append saved word list chunk
 == Добавить сохранённый фрагмент списка слов
@@ -2199,6 +2187,9 @@ Can't swap with yourself
 Cancel
 == Отмена
 
+Cancel move
+== Отменить перемещение
+
 Cancel translation test
 == Отменить тест перевода
 
@@ -2313,6 +2304,9 @@ CFG
 Change colors and style options, then compare the preview.
 == Измените цвета и параметры стиля, затем сравните с предпросмотром.
 
+Change directory
+== Изменить каталог
+
 Change indicator offset based on distance to other tees
 == Смещать индикатор в зависимости от расстояния до других ти
 
@@ -2339,6 +2333,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == Изменить масштаб
+
+Change...
+== Изменить…
 
 Changes how the vote menu looks and how you interact with running votes.
 == Меняет внешний вид меню голосований и способ взаимодействия с идущими голосованиями.
@@ -2396,9 +2393,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == Команда чата (например: showall 1)
-
-Chat completion appearance
-== Оформление автодополнения в чате
 
 Chat emoji completion
 == Автодополнение эмодзи в чате
@@ -2556,6 +2550,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == Сначала введите имя экспорта.
 
+Choose folder
+== Выбрать папку
+
 Choose Logo (PNG / WebP)
 == Выбрать логотип (PNG / WebP)
 
@@ -2706,8 +2703,8 @@ Clearable text...
 Clears the voting options
 == Очищает варианты голосования
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== Нажмите настройки QmClient, профили, список врагов или чат-привязки, чтобы открыть файл, а пакеты настроек служат для экспорта и импорта всего набора.
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== Нажмите «Файл настроек», «Файл сохранений», «Каталог конфигурации», «Личные идентификаторы», «Список врагов» или «Привязки чата», чтобы открыть это место, затем используйте «Пакеты конфигурации» для экспорта или импорта всего набора.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Нажмите клавишу на картинке клавиатуры или в разделе мыши, затем добавьте команду через Добавить действие либо перенесите готовую привязку кнопкой захвата.
@@ -2762,6 +2759,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == Нажмите, чтобы скопировать имя этого игрока в буфер обмена
+
+Click to expand or collapse; right-click or use the gear to manage
+== Нажмите, чтобы развернуть или свернуть; правый клик или шестерёнка для управления
 
 Click to remove this clan from your friends list.
 == Нажмите, чтобы удалить этот клан из списка друзей.
@@ -2903,12 +2903,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == Окрашивает ореол вокруг каждого Tee по его команде в гонке, чтобы легко отличать союзников от соперников.
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== Цвета и прозрачность всплывающего списка с подсказками команд чата и смайликов при вводе в чат.
-
-Colors for chat command and emoji completion
-== Цвета автодополнения команд и эмодзи в чате
 
 Colors of the hook collision line, in case of a possible collision with:
 == Цвета линии захвата при возможном столкновении с:
@@ -3492,6 +3486,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == Не удалось подключиться к сервису перевода. Повторите попытку позже.
 
+Could not create the folder
+== Не удалось создать папку
+
 Could not delete "%s"
 == Не удалось удалить "%s"
 
@@ -3567,6 +3564,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == Не удалось подготовить файлы для восстановления настроек.
 
+Could not start the directory migration
+== Не удалось запустить перенос каталога
+
 Count players only
 == Только игроки
 
@@ -3594,14 +3594,14 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == Кремовый макарун
 
+Create
+== Создать
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Создайте профиль, отредактируйте его и переключитесь на него перед игрой на другом сервере.
 
 Create a random skin
 == Создать случайный скин
-
-Create category
-== Создать категорию
 
 Created
 == Создано
@@ -4275,6 +4275,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 Direction Keys
 == Клавиши направления
 
+Directory changed
+== Каталог изменён
+
+Directory migration cancelled; the old directory is still active
+== Перенос каталога отменён; по-прежнему используется старый каталог.
+
+Directory unchanged
+== Каталог не изменён
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== Каталог не изменён: перемещено файлов — %d, ошибок — %d. Повторите попытку или выберите другую папку.
+
 disable
 == отключить
 
@@ -4566,11 +4578,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Перетащите выбранный водяной знак. Исходное изображение сохраняется.
 
+Drag the Tee avatar to another category to move this friend.
+== Перетащите аватар Tee в другую категорию, чтобы переместить этого друга.
+
 Drag the three sliders; master scales the other two.
 == Двигайте три ползунка; общая громкость масштабирует две остальные.
-
-Drag to another category to move this friend.
-== Перетащите этого друга в другую категорию, чтобы переместить его.
 
 Drag to pan, scroll to zoom
 == Перетаскивание — перемещение, колесо — масштаб
@@ -4925,6 +4937,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == Свой цвет значка подключения на острове
+
+E.g. @yourname
+== Напр. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Каждому сервису нужен свой API-ключ и доступ к сети; после смены ключа снова нажмите «Проверить перевод».
@@ -5592,6 +5607,9 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == Введите номер CP от 1 до 255.
 
+Enter a folder name
+== Введите имя папки
+
 Enter a phrase.
 == Введите фразу.
 
@@ -6081,9 +6099,6 @@ Favorite icon color
 Favorite map
 == Избранная карта
 
-Favorite maps
-== Избранные карты
-
 Favorite server
 == Избранный сервер
 
@@ -6143,6 +6158,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Заполните поля команд подключения и входа, разделяйте несколько команд точкой с запятой, а если сервер ещё не готов — увеличьте задержку.
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== Фильтр по адресу; поддерживается частичное совпадение. Например, 127.0.0.1:8303
 
 Filter by group
 == Фильтр по группе
@@ -6278,6 +6296,9 @@ Folder
 
 Folder Link
 == Ссылка на папку
+
+Folder name
+== Имя папки
 
 Follow
 == Следовать
@@ -6540,6 +6561,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Только друзья
 
+From
+== Откуда
+
 Front
 == Спереди
 
@@ -6690,6 +6714,9 @@ Ghost active
 Ghost active (%d)
 == Ghost активен (%d)
 
+Ghost directory
+== Каталог призраков
+
 Ghost ready
 == Ghost готов
 
@@ -6797,6 +6824,9 @@ Glow range
 
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == Растеризация глифов: 0=только синхронно, 1=предзагрузка фоновым потоком CPU, 2=предзагрузка фоновым покрытием GPU (видимый текст всегда синхронно)
+
+Go
+== Перейти
 
 Go back one marker
 == Назад на одну метку
@@ -7698,9 +7728,6 @@ Infinite hook for super players on/off.
 Infinity symbol
 == Символ бесконечности
 
-Info
-== Информация
-
 Info Messages
 == Информационные сообщения
 
@@ -7874,6 +7901,9 @@ Invalid option
 
 Invalid or duplicate configuration path.
 == Некорректный или повторяющийся путь к файлу настроек.
+
+Invalid path
+== Неверный путь
 
 Invalid public word list response. Previous words remain active.
 == Некорректный ответ общего списка слов. Продолжает действовать прежний список.
@@ -8376,9 +8406,6 @@ Leave empty to join public room
 Leave empty to use default prompt
 == Оставьте пустым для использования промпта по умолчанию
 
-Leave empty to use the default directory. Relative paths use the config directory.
-== Оставьте пустым для папки по умолчанию. Относительные пути отсчитываются от папки настроек.
-
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == На обычных серверах не включайте: авто-смена перекрывает ваши клавиши оружия, и выбор может измениться до выстрела.
 
@@ -8684,6 +8711,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == Маска фильтра категорий логов локальной консоли (битовые флаги)
+
+Local Disk
+== Локальный диск
 
 Local game mode statistics
 == Статистика локальных игровых режимов
@@ -9078,6 +9108,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == Максимальное количество попыток аутентификации удаленной консоли
 
+Max automatic screenshots
+== Максимум автоматических снимков
+
 Max CSVs
 == Макс. CSV
 
@@ -9102,11 +9135,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == Максимальное количество строк в HUD замороженного Tee
 
-Max Screenshots
-== Макс. скриншотов
-
 Max size
 == Максимальный размер
+
+Max statboard screenshots
+== Максимум снимков статистики
 
 Max stroke entries to keep
 == Максимальное количество сохраняемых записей штрихов
@@ -9438,6 +9471,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == Переместить категорию друзей на позицию
 
+Move and switch
+== Переместить и переключить
+
 Move down (decrease priority)
 == Переместить вниз (понизить приоритет)
 
@@ -9459,6 +9495,12 @@ Move to category
 Move up (increase match color priority)
 == Переместить вверх (повысить приоритет цвета совпадения)
 
+Moved %d files and removed %d duplicates
+== Перемещено файлов: %d, удалено дубликатов: %d
+
+Moved %d files to the new directory
+== Перемещено файлов в новый каталог: %d
+
 Movement
 == Движение
 
@@ -9470,6 +9512,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == Предсказание движущихся блоков и зон заморозки (экспериментально)
+
+Moving files... %d moved, %d failed
+== Перемещение файлов... перемещено %d, ошибок %d
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 — самый совместимый для обмена, MOV — стандарт монтажа и обязателен для ProRes, MKV подходит для архивов без потерь, но плохо поддерживается монтажными программами.
@@ -9819,6 +9864,9 @@ New features
 New features (unread)
 == Новые возможности (не прочитано)
 
+New folder
+== Новая папка
+
 New IME
 == Новый IME
 
@@ -9966,6 +10014,9 @@ No director players available
 No downloadable portable package for this version
 == Переносимый пакет для этой версии пока недоступен
 
+No drives found
+== Диски не найдены
+
 No empty team left.
 == Не осталось пустых команд.
 
@@ -9977,9 +10028,6 @@ No entries yet
 
 No favorite maps yet
 == Пока нет избранных карт
-
-No filter
-== Без фильтра
 
 No functions bound
 == Действия не назначены
@@ -10052,6 +10100,9 @@ No password
 
 No peer
 == Нет пира
+
+No player found with that exact name.
+== Игрок с таким точным именем не найден.
 
 No player nearby
 == Рядом нет игроков
@@ -10134,6 +10185,9 @@ No sounds match this search.
 No status bar items
 == Нет элементов строки состояния
 
+No subfolders
+== Нет подпапок
+
 No such savegame for this map
 == Для этой карты нет такого сохранения
 
@@ -10172,6 +10226,9 @@ Normal message
 
 Normal message text gradient color
 == Цвет градиента текста обычных сообщений
+
+Not added
+== Не добавлено
 
 NOT CONNECTED
 == НЕ ПОДКЛЮЧЕНО
@@ -10374,6 +10431,9 @@ Only save improvements
 Only show after joining a team
 == Показывать только после присоединения к команде
 
+Only show favorite maps
+== Показывать только избранные карты
+
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Показывать только упоминания, личные и собственные сообщения независимо от фильтров друзей и команды; сохранять системные сообщения и блокировку игроков
 
@@ -10410,8 +10470,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == Непрозрачность тии и табличек других команд
 
+Open
+== Открыть
+
 Open a bind menu (identity, chat, assets, custom)
 == Открыть меню биндов (личность, чат, ресурсы, пользовательское)
+
+Open a drive first
+== Сначала откройте диск
 
 Open a link to join the community.
 == Откройте ссылку, чтобы присоединиться к сообществу.
@@ -10470,9 +10536,6 @@ Open the card and enable only the elements you want; each option explains what i
 Open the custom bind menu
 == Открыть пользовательское меню биндов
 
-Open the directory that contains the configuration and user files
-== Открыть папку, содержащую файлы конфигурации и пользовательские файлы
-
 Open the directory to add custom assets
 == Открыть папку для добавления пользовательских ресурсов
 
@@ -10500,17 +10563,11 @@ Open the local console appearance settings
 Open the release page in a browser
 == Открыть страницу выпуска в браузере
 
-Open the saves file
-== Открыть файл сохранений
-
 Open the selected folder
 == Открыть выбранную папку
 
 Open the selected screenshot
 == Открыть выбранный скриншот
-
-Open the settings file
-== Открыть файл настроек
 
 OpenAI
 == OpenAI
@@ -10881,6 +10938,9 @@ Personal best pending
 Personal best:
 == Личный рекорд:
 
+Personal identities
+== Личные профили (Profiles)
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == Личная настройка отображения времени в широковещательном или игровом/раундовом таймере, timer s, где s = broadcast для широковещательного, gametimer для игрового/раундового таймера, cycle для цикла, both для обоих, none без таймера и ничего для отображения текущего статуса
 
@@ -10910,6 +10970,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == Фраза
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== Выберите «Stable» или «Preview», включите или отключите «Проверять обновления автоматически», затем нажмите «Проверить обновления», чтобы открыть панель обновлений.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Выберите пресет цвета или свой цвет, затем обычное или жирное начертание.
@@ -11124,6 +11187,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == Проигрывается, когда хук ударяется о незацепляемую поверхность.
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== Воспроизводится при щелчке по талисману на странице поиска; случайно выбирается один из трёх вариантов.
+
 Played when using the second jump in the air.
 == Проигрывается при использовании второго прыжка в воздухе.
 
@@ -11222,6 +11288,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == Интенсивность отталкивания 3D частиц фона игроком
+
+Player search failed.
+== Не удалось выполнить поиск игрока.
 
 Player skin
 == Скин игрока
@@ -11601,6 +11670,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == Просмотр и применение фиксированного набора настроек внешнего вида
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== Сборки Preview могут быть менее стабильными; при неожиданном поведении вернитесь на «Stable».
+
 Preview built with %d skipped slot(s).
 == Предпросмотр создан с пропуском %d слотов.
 
@@ -11960,9 +12032,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== Настройки QmClient
 
 QmClient sidebar module collapse state
 == Состояние свёрнутости модулей боковой панели Qimeng
@@ -12927,12 +12996,6 @@ Reset stats when joining a server
 Reset to defaults
 == Сброс на стандартные
 
-Reset tooltip appearance
-== Сбросить оформление подсказок
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== Сброс оформления подсказки возвращает стандартный размер шрифта и анимацию.
-
 Reset tuning after each map change
 == Сбрасывать настройки после каждой смены карты
 
@@ -13509,6 +13572,9 @@ Search donor asset
 Search entries or reasons
 == Поиск записей или причин
 
+Search for a player by name below, or add one from the player list.
+== Найдите игрока по имени ниже или добавьте его из списка игроков.
+
 Search ghosts
 == Поиск призраков
 
@@ -13524,11 +13590,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == Поиск карт или авторов
 
+Search mascot poke
+== Тычок талисмана поиска
+
 Search matches config names too, so qm_ queries find raw options.
 == Поиск находит и названия конфигов, поэтому запросы вида qm_ находят сами параметры.
 
 Search online fonts…
 == Поиск шрифтов онлайн…
+
+Search player name
+== Поиск имени игрока
 
 Search players or clans
 == Поиск игроков или кланов
@@ -13553,6 +13625,9 @@ Searching
 
 Searching all map folders...
 == Поиск во всех папках карт...
+
+Searching...
+== Поиск…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Sec-WebSocket-Protocol, отправляемый при рукопожатии реального времени
@@ -13739,6 +13814,9 @@ Serif
 
 Server
 == Сервер
+
+Server address filter
+== Фильтр адреса сервера
 
 Server address to filter
 == Адрес сервера для фильтрации
@@ -14016,8 +14094,8 @@ Short pain voice
 Short server names
 == Короткие названия серверов
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== Ярлыки для настроек QmClient, профилей, списка врагов и чат-привязок, а также пакеты настроек.
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== Ярлыки для открытия файла настроек, файла сохранений, каталога конфигурации, личных идентификаторов, списка врагов и привязок чата, а также пакеты конфигурации.
 
 Shotgun
 == Дробовик
@@ -14577,6 +14655,9 @@ Show main-world ghost
 Show map details
 == Показывать детали карты
 
+Show map name on screenshots
+== Показывать название карты на скриншотах
+
 Show map progress bar (beta)
 == Показывать индикатор прогресса карты (в бета-тестировании)
 
@@ -14975,6 +15056,9 @@ Show the server rules
 
 Show tiles layers from BG map
 == Показывать слои тайлов с фоновой карты сущностей
+
+Show timestamp on screenshots
+== Показывать метку времени на скриншотах
 
 Show title setting hints immediately in small text
 == Сразу показывать подсказки настроек титула мелким шрифтом
@@ -16053,6 +16137,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 Switch on the status rows you need, then list the binds you want to watch.
 == Включите нужные переключатели состояний и укажите bind-команды для отслеживания в своём списке.
 
+Switch only
+== Только сменить
+
 Switch opacity
 == Непрозрачность переключателя
 
@@ -16148,6 +16235,9 @@ System message text gradient color
 
 System prompt text color
 == Цвет текста системных подсказок
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter: применить · вверх/вниз: выбор
 
 Tactical
 == Тактический
@@ -16581,6 +16671,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == Команда пуста, не завершена или превышает предел строки локальной конфигурации.
 
+The configured directory is invalid
+== Настроенный каталог недействителен
+
 The downloaded file is not a valid demo
 == Скачанный файл не является допустимым демо
 
@@ -16589,6 +16682,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Дополнительное меню с указанным номером активировано.
+
+The folder name contains invalid characters
+== Имя папки содержит недопустимые символы
+
+The folder path is too long
+== Путь к папке слишком длинный
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == Стиль с текстурами использует уже загруженные текстуры сущностей; процедурные стили показывают текущие заливку и контуры.
@@ -16611,9 +16710,6 @@ The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == Вид и поведение строки кандидатов IME, появляющейся при вводе китайского, японского или корейского текста в чат.
 
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== Внешний вид подсказок, которые появляются при наведении на кнопки, настройки и строки привязок.
-
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Полоса прогресса карты заполняется только на картах Gores; остальные три строки работают на любом сервере.
 
@@ -16622,6 +16718,12 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 
 The name "default" is reserved.
 == Имя "default" зарезервировано.
+
+The new directory cannot be inside the old one, or contain it
+== Новый каталог не может находиться внутри старого или содержать его.
+
+The old directory is not safe to migrate automatically
+== Старый каталог небезопасно переносить автоматически.
 
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == Игрок, с которым вы шептались, ещё не переподключился или вышел. Подождите или напишите другому
@@ -16658,6 +16760,9 @@ The server rejected the map upload.
 
 The two keys that cast your vote: one for yes and one for no.
 == Две клавиши для голосования: одна за, другая против.
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== Канал обновлений, автоматическая проверка обновлений, установка при выходе и текущее состояние обновления.
 
 The watermarked screenshot was saved next to the original
 == Снимок с водяным знаком сохранён рядом с оригиналом
@@ -16743,11 +16848,23 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Это соединение не поддерживает смену имени во время игры. Переподключитесь с сохранёнными именами.
 
+This folder cannot be used as a media directory
+== Эту папку нельзя использовать как каталог медиафайлов.
+
+This folder contains files. Choose whether to move them to the new directory.
+== В этой папке есть файлы. Выберите, переместить ли их в новый каталог.
+
+This folder does not exist
+== Эта папка не существует
+
 This friend has no player name. Switch to By clan to add them.
 == У этого друга нет имени игрока. Переключитесь на «По клану», чтобы добавить его.
 
 This ID is not connected
 == Этот ID не подключён
+
+This is already the current directory
+== Это уже текущий каталог
 
 This is the master switch for all interface animations
 == Главный переключатель всех анимаций интерфейса
@@ -16763,6 +16880,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == Это влияет только на ваш экран; голосования по-прежнему подчиняются правилам сервера.
+
+This PC
+== Этот компьютер
 
 This person has disabled receiving whispers
 == Этот игрок отключил получение шёпота
@@ -17022,6 +17142,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == Сила волны титула (0-3, 0 = выкл.)
 
+To
+== Куда
+
 to check a server setting say /settings and setting's name, setting names are:
 == Чтобы посмотреть настройку сервера, введите /settings и её название. Названия настроек:
 
@@ -17183,18 +17306,6 @@ Too many translation tasks
 
 Toolbox page
 == Страница инструментов
-
-Tooltip bounce animation
-== Упругая анимация подсказки
-
-Tooltip font size
-== Размер шрифта подсказки
-
-Tooltip preview
-== Предпросмотр подсказки
-
-Tooltips
-== Подсказки
 
 Top
 == Сверху
@@ -17510,6 +17621,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == Тип
+
+Type a folder path
+== Введите путь к папке
 
 Type a map name or choose one from the list.
 == Введите имя карты или выберите её из списка.
@@ -18108,6 +18222,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == Используйте это перед `add_favorite` для группировки избранного. Завершите с `end_favorite_group`
 
+Use this folder
+== Использовать эту папку
+
 Use warlist colors instead of regular colors
 == Использовать цвета списка врагов вместо обычных
 
@@ -18485,6 +18602,9 @@ Watermark
 
 Watermark editor
 == Редактор водяных знаков
+
+Watermark position
+== Положение водяного знака
 
 Wave
 == Волна
@@ -19395,6 +19515,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == Дополнительные параметры чата, таблицы счёта и зон настроек.
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== Пользовательские темы помещаются в каталог themes; после добавления файлов обновите список. Расположение файлов настроек, сохранений и профилей указано в карточке «Файлы конфигурации».
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == Включите источник музыки для показа текста песни.
 
@@ -19427,12 +19551,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Область отображения действует на цвет Tee и значки. Каждый значок включается отдельно, независимо от клавиш направления.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== Ограничения частоты обновлений и кадров перенесены на страницу графики: они относятся к настройкам рендеринга, а не сюда.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== Отметьте «Пропускать главное меню» и используйте «Файл настроек» или «Папка тем», чтобы открыть эти расположения.
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== Отметьте «Пропускать главное меню»; используйте значок папки рядом с заголовком «Тема», чтобы открыть каталог themes, и значок обновления, чтобы пересканировать его.
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19447,8 +19567,8 @@ Use cl_show_perf 1 to show the panel.
 == Введите cl_show_perf 1, чтобы показать панель.
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== Пропуск главного меню, метки карт сообщества, отчёты о сбоях при запуске и доступ к папкам настроек, сохранений и тем.
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== Пропускается ли главное меню, а также список тем меню и ярлык каталога themes.
 
 [Collision hitbox]
 All players

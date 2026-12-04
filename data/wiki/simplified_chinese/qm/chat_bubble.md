@@ -23,5 +23,4 @@
 
 ## 相关
 
-- [聊天补全外观](qm:chat_completion)
 - [屏蔽词](qm:block_words)

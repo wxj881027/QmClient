@@ -14,6 +14,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/config_package.h>
 #include <game/client/components/tooltips.h>
@@ -241,28 +242,43 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			str_format(aMessage, sizeof(aMessage), pFormat, pPath);
 			qm_ui::Toast(EQmToastKind::FAILED, aMessage);
 		};
-		CUIRect Left, Right;
-		const auto FileButtons = [&](const CUIRect &Rect, int LeftId, int RightId, ConfigDomain LeftDomain, ConfigDomain RightDomain, const char *pLeft, const char *pRight) {
-			static constexpr const char *s_apFileIds[] = {"tclient-files-qmclient-settings", "tclient-files-profiles", "tclient-files-warlist", "tclient-files-chatbinds"};
-			const char *apLabels[] = {pLeft, pRight};
-			static ui_widget::SSettingsActionGroupState s_aFileWidths[2];
-			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aFileWidths[LeftId / 2], Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
-			Left = Actions.m_aButtons[0];
-			Right = Actions.m_aButtons[1];
-			const auto Open = [&](ConfigDomain Domain) {
-				const char *pPath = s_aConfigDomains[Domain].m_aConfigPath;
-				if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
-					ShowOpenError(Localize("Failed to open file '%s'.", "Editor"), pPath);
-			};
-			if(Button(LeftId, s_apFileIds[LeftId], pLeft, Left))
-				Open(LeftDomain);
-			if(Button(RightId, s_apFileIds[RightId], pRight, Right))
-				Open(RightDomain);
+		static constexpr const char *s_apFileIds[] = {
+			"tclient-files-settings-file",
+			"tclient-files-saves-file",
+			"tclient-files-config-directory",
+			"tclient-files-identities",
+			"tclient-files-warlist",
+			"tclient-files-chatbinds",
 		};
-		RowAction("config-files-primary", 1, [&](CUIRect Rect) { FileButtons(Rect, 0, 1, ConfigDomain::QMCLIENT, ConfigDomain::TCLIENTPROFILES, Localize("QmClient Settings"), Localize("Profiles")); });
-		RowAction("config-files-secondary", 1, [&](CUIRect Rect) { FileButtons(Rect, 2, 3, ConfigDomain::TCLIENTWARLIST, ConfigDomain::TCLIENTCHATBINDS, Localize("War List"), Localize("Chat Binds")); });
+		static ui_widget::SSettingsActionGroupState s_aFileWidths[3];
+		const auto FileButtons = [&](const CUIRect &Rect, int Row, const char *pLeft, const char *pRight, auto &&LeftAction, auto &&RightAction) {
+			const char *apLabels[] = {pLeft, pRight};
+			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aFileWidths[Row], Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
+			if(Button(Row * 2, s_apFileIds[Row * 2], pLeft, Actions.m_aButtons[0]))
+				LeftAction();
+			if(Button(Row * 2 + 1, s_apFileIds[Row * 2 + 1], pRight, Actions.m_aButtons[1]))
+				RightAction();
+		};
+		const auto OpenFile = [&](const char *pPath) {
+			if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
+				ShowOpenError(Localize("Failed to open file '%s'.", "Editor"), pPath);
+		};
+		const auto OpenConfigDirectory = [&] {
+			char aPath[IO_MAX_PATH_LENGTH];
+			pMenus->Storage()->GetCompletePath(IStorage::TYPE_SAVE, "", aPath, sizeof(aPath));
+			pMenus->Client()->ViewFile(aPath);
+		};
+		RowAction("config-files-primary", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 0, Localize("Settings file"), Localize("Saves file"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::QMCLIENT].m_aConfigPath); }, [&] { OpenFile(SAVES_FILE); });
+		});
+		RowAction("config-files-identities", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 1, Localize("Config directory"), Localize("Personal identities"), [&] { OpenConfigDirectory(); }, [&] { pMenus->SetSettingsPageFromCardTab("tee-profiles"); });
+		});
+		RowAction("config-files-secondary", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 2, Localize("War List"), Localize("Chat Binds"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTWARLIST].m_aConfigPath); }, [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTCHATBINDS].m_aConfigPath); });
+		});
 		RowAction("config-package-toggle", 1, [&](CUIRect Rect) {
-			if(Button(4, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))
+			if(Button(6, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))
 			{
 				State.m_Open = !State.m_Open;
 				// 列表入场不依赖渲染间隙启发：反复展开的间隔常常短于 0.4 秒，
@@ -409,7 +425,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 				});
 				Text("config-restore-help", Localize("Complete restore replaces the listed files. A backup is saved before importing. The client will restart."), 2);
 				RowAction("config-restore-action", 1, [&](CUIRect Rect) {
-					if(Button(7, "config-package-restore", Localize("Import and restart"), Rect))
+					if(Button(8, "config-package-restore", Localize("Import and restart"), Rect))
 					{
 						// 等待确认时暂停底层输入，保留玩家打开弹窗时所见的预览。
 						auto &Confirm = State.m_RestoreConfirm;

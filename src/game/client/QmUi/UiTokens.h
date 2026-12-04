@@ -613,6 +613,10 @@ namespace ui_token::control
 	inline constexpr float SWITCH_HALO_RATIO = 40.0f / 32.0f;
 	inline constexpr float SWITCH_HALO_PRESS_ALPHA = 0.12f;
 	inline constexpr float SWITCH_OUTLINE_RATIO = 2.0f / 32.0f;
+	// 按住滑块拖拽时，命中区向外扩一档，避免细轨道上的小圆点难以抓住；
+	// 位移超过阈值才进入拖拽，未移动的点击仍走原来的二值切换。
+	constexpr float SwitchKnobHitGrow(const float TrackHeight) { return std::max(1.0f, TrackHeight * 0.16f); }
+	constexpr float SwitchDragThreshold(const float TrackHeight) { return std::max(1.0f, TrackHeight * 0.12f); }
 	// 圆形多选指示器：直径按行高派生，外圈描边与选中实心圆都按直径取比例。
 	inline constexpr float CIRCLE_CHECK_DIAMETER_RATIO = 0.62f;
 	inline constexpr float CIRCLE_CHECK_BORDER_RATIO = 0.09f;

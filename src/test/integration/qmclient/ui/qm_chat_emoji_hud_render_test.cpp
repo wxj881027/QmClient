@@ -1,4 +1,6 @@
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/qmclient/chat_emoji_hud_render.h>
+#include <game/client/components/qmclient/console_appearance.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 
@@ -82,7 +84,7 @@ TEST_F(QmChatEmojiHudRender, UnloadedEmojiTextureFallsBackToPlaceholderAndOverfl
 	EXPECT_GE(Graphics().m_vTextSubmissions.size(), static_cast<size_t>(RequestedDraws + 2));
 }
 
-TEST_F(QmChatEmojiHudRender, OpenGridUsesCurrentConsoleBackgroundAndCommandColor)
+TEST_F(QmChatEmojiHudRender, OpenGridUsesCompletionTokensAndAccentSelection)
 {
 	CQmChatEmojiHud Hud;
 	ASSERT_TRUE(Hud.BeginUpdate(":", 1, true));
@@ -92,7 +94,6 @@ TEST_F(QmChatEmojiHudRender, OpenGridUsesCurrentConsoleBackgroundAndCommandColor
 	ASSERT_TRUE(Hud.MoveSelection(1, ":", 1));
 
 	const auto CheckColors = [&] {
-		SCOPED_TRACE(g_Config.m_QmConsoleColorScheme);
 		auto &vSurfaces = Graphics().m_vRoundedSubmissions;
 		vSurfaces.clear();
 		QmRenderChatEmojiHudWithDrawer(Hud, &m_Ui, m_Ui.TextRender(), vec2(0, 0), [](EQmChatEmoji, const CUIRect &) { return true; });
@@ -101,9 +102,9 @@ TEST_F(QmChatEmojiHudRender, OpenGridUsesCurrentConsoleBackgroundAndCommandColor
 				return Surface.m_FillColor == vec4(Color.r, Color.g, Color.b, Color.a);
 			});
 		};
-		const auto Palette = QmConsoleAppearance::Palette(g_Config);
-		EXPECT_TRUE(HasFill(Palette.m_aColors[QmConsoleAppearance::BACKGROUND]));
-		EXPECT_TRUE(HasFill(Palette.m_aColors[QmConsoleAppearance::COMMAND].WithAlpha(0.20f)));
+		EXPECT_TRUE(HasFill(ui_token::chat::completion::PANEL_BG));
+		// 选中底与命令补全共享全局强调色，不再跟随控制台命令语法色。
+		EXPECT_TRUE(HasFill(ResolveConfiguredAccentColor().WithAlpha(0.22f)));
 	};
 	g_Config.m_QmConsoleColorScheme = QmConsoleAppearance::k_BuiltinSchemeBase;
 	g_Config.m_QmConsoleOpacity = 85;

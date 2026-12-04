@@ -31,7 +31,6 @@ TEST(QmCatalogSearch, EveryDefaultCardResolvesDeclaredSearchTable)
 		"deck:qmclient-contributors-sponsors",
 		"deck:tclient-bind-wheel-preview",
 		"deck:tclient-info-developers",
-		"qm:chat_completion",
 		"qm:info",
 		"qm:laser",
 		"qm:nameplate_text",
@@ -123,7 +122,6 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"qm_smtc_show_hud", "qm:dynamic_island"},
 		{"Enable system media control", "qm:dynamic_island"},
 		{"Show system media info on HUD", "qm:dynamic_island"},
-		{"补全预览", "qm:chat_completion"},
 		// 索引标签改写后仍按界面当前文案命中：滚动手感改成三档后，旧标签
 		// （Original scroll feel / Restart smooth scrolling…）已在源码中消失。
 		{"Scroll feel", "deck:graphics-interaction"},

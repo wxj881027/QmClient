@@ -20,5 +20,4 @@
 
 ## 相关
 
-- [聊天补全](qm:chat_completion)
 - [聊天消息外观](deck:appearance-chat-messages)

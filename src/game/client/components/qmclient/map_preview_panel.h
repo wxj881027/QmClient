@@ -13,9 +13,11 @@
 #include <game/client/components/qmclient/map_download_index.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
+#include <game/map/map_load_task.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -59,13 +61,15 @@ public:
 	bool HasFailed() const { return m_Failed; }
 
 	template<typename TRenderer>
-	bool Advance(std::unique_ptr<TRenderer> &pRenderer, float Now)
+	bool Advance(std::unique_ptr<TRenderer> &pRenderer, float Now, std::chrono::milliseconds Budget = std::chrono::milliseconds(2))
 	{
 		if(m_Failed || pRenderer == nullptr)
 			return false;
 		try
 		{
-			return pRenderer->AdvanceMapLoad(1);
+			// 地图预览与游戏内共享同一套分帧准备；不能在界面线程整层 Finish，
+			// 否则大地图的首个图层会把打开面板的那一帧直接卡住。
+			return pRenderer->AdvanceMapLoad(1, CMapLoadTask::TClock::now() + Budget);
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -553,7 +557,7 @@ public:
 	{
 		char m_aMapName[MAX_MAP_LENGTH] = {};
 		char m_aCaption[192] = {};
-		// 投票页缺图时自动下载；服务器列表只读本地已缓存地图，不联网。
+		// 缺图时按调用方策略自动下载；Axiom 无公开下载 API，只读本地缓存。
 		bool m_AllowDownload = false;
 	};
 
@@ -566,6 +570,7 @@ public:
 		CQmBrowserMapPreviewView m_View;
 		bool m_InitialViewSet = false;
 		int m_RetryButton = 0;
+		float m_LastInputTime = 0.0f;
 	};
 
 	using FDrawCanvas = void (*)(void *pRenderState, CGameClient *pGameClient, SContext *pContext, CUIRect Preview, CUi *pUi, bool Active);
@@ -624,39 +629,61 @@ public:
 
 		IUiContext PanelCtx;
 		PanelCtx.m_pUi = pUi;
+		PanelCtx.m_pTooltips = pUi->QmTooltips();
 		static ui_widget::SSecondaryPanelLabel s_Title;
 		static ui_widget::SSecondaryPanelLabel s_Caption;
-		static ui_widget::SSecondaryPanelLabel s_EntitiesLabel;
 		static CButtonContainer s_CloseButton;
+		static CButtonContainer s_EntityOnlyButton;
 		ui_widget::CSecondaryPanel Panel(PanelCtx, View, Active, ui_widget::ResolveSecondaryPanelMetrics(pUi->Screen()->w), {});
 		if(Panel.Header(s_Title, s_CloseButton, pCtx->m_Target.m_aMapName, &s_Caption, pCtx->m_Target.m_aCaption))
 			return CUi::POPUP_CLOSE_CURRENT;
-		Panel.ToggleRow(s_EntitiesLabel, Localize("Show entities only (hide textures)"), g_Config.m_QmMapPreviewEntityOnly);
 		CUIRect Preview = Panel.ContentRect();
 		const auto Metrics = ui_widget::ResolveSecondaryPanelMetrics(pUi->Screen()->w);
 		Preview.HSplitTop(Metrics.m_Spacing, nullptr, &Preview);
-		CUIRect Hint;
-		Preview.HSplitBottom(Metrics.m_RowHeight, &Preview, &Hint);
-		Preview.HSplitBottom(Metrics.m_Spacing, &Preview, nullptr);
-		SLabelProperties HintProps;
-		HintProps.m_MaxWidth = Hint.w;
-		HintProps.m_EllipsisAtEnd = true;
-		pUi->DoLabel(&Hint, Localize("Drag to pan, scroll to zoom"), Metrics.m_FontSize, TEXTALIGN_ML, HintProps);
 		if(Preview.w <= 2.0f || Preview.h <= 2.0f)
 			return CUi::POPUP_KEEP_OPEN;
 		// Init 的生产回调只在资源准备失败时存在；外壳测试无需链接客户端实现。
 		if(m_pfnRetryInit != nullptr)
 			m_pfnRetryInit(this);
 		if(m_pInitRetryGameClient != nullptr || m_pfnDrawCanvas == nullptr || m_pGameClient == nullptr)
-		{
 			pUi->DoLabel(&Preview, Localize("Map preview unavailable"), Metrics.m_FontSize, TEXTALIGN_MC);
+		else
+			m_pfnDrawCanvas(m_pRenderState, m_pGameClient, pCtx, Preview, pUi, Active);
+
+		// 实体层开关不再占一行：悬浮在预览框右上角，静止态无底色无描边。
+		const bool EntityOnly = g_Config.m_QmMapPreviewEntityOnly != 0;
+		const float Margin = ui_token::map_preview::TOOL_BUTTON_MARGIN;
+		const float Side = std::min({ui_token::map_preview::TOOL_BUTTON_SIZE, Preview.w - 2.0f * Margin, Preview.h - 2.0f * Margin});
+		if(Side <= 0.0f)
 			return CUi::POPUP_KEEP_OPEN;
-		}
-		m_pfnDrawCanvas(m_pRenderState, m_pGameClient, pCtx, Preview, pUi, Active);
+		const CUIRect EntityButton{Preview.x + Preview.w - Margin - Side, Preview.y + Margin, Side, Side};
+		if(DoEntityOnlyButton(pUi, &s_EntityOnlyButton, EntityButton, EntityOnly, Active))
+			g_Config.m_QmMapPreviewEntityOnly = EntityOnly ? 0 : 1;
+		if(Active && PanelCtx.m_pTooltips != nullptr)
+			PanelCtx.m_pTooltips->DoToolTipForRect(&s_EntityOnlyButton, &EntityButton, Localize("Show entities only (hide textures)"));
 		return CUi::POPUP_KEEP_OPEN;
 	}
 
 private:
+	// 预览框内的工具按钮自成一体：不占布局、静止态无底色无描边，
+	// 只在悬浮时给一层轻反馈；避免绑定到其它任务正在重构的按钮签名。
+	static bool DoEntityOnlyButton(CUi *pUi, CButtonContainer *pButton, const CUIRect &Rect, bool Checked, bool Active)
+	{
+		if(pUi == nullptr || pButton == nullptr)
+			return false;
+		const bool Clicked = Active && !pUi->RenderOnly() && pUi->DoButtonLogic(pButton, 0, &Rect, BUTTONFLAG_LEFT) != 0;
+		if(pUi->PreLayoutInput() || pUi->DrawingSuppressed())
+			return Clicked;
+		if(Active && pUi->MouseInside(&Rect))
+			DrawRoundedSurface(pUi, Rect, ui_token::color::TINT_CONTROL_HOVER, ColorRGBA(), ui_token::radius::TIGHT);
+		const ColorRGBA Tint = Checked ? pUi->QmControlTheme().m_Accent : pUi->QmControlTheme().m_TextTitle;
+		const float Side = std::min(ui_token::map_preview::TOOL_BUTTON_ICON_SIZE, std::min(Rect.w, Rect.h));
+		const CUIRect IconRect{Rect.x + (Rect.w - Side) * 0.5f, Rect.y + (Rect.h - Side) * 0.5f, Side, Side};
+		const CQmIconSemanticColorScope SemanticScope;
+		pUi->DrawQmIcon(IconRect, EQmIcon::EYE, FontIcons::FONT_ICON_EYE, Tint);
+		return Clicked;
+	}
+
 	static CUi::EPopupMenuFunctionResult PopupThunk(void *pUser, CUIRect View, bool Active)
 	{
 		auto *pCtx = static_cast<SContext *>(pUser);

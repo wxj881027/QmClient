@@ -154,6 +154,9 @@
 %s current race time is %s
 == %s'in mevcut yarış süresi %s
 
+%s free of %s
+== %s / %s boş
+
 %s from %s
 == %s（%s sunucusundan）
 
@@ -447,6 +450,9 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == Bu isimde bir demo zaten mevcut
 
+A folder with that name already exists
+== Bu ada sahip bir klasör zaten var
+
 A folder with this name already exists
 == Bu isimde bir klasör zaten mevcut
 
@@ -482,9 +488,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == Bu isimde bir ekran görüntüsü zaten mevcut
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== Saydam panel menüde iyi görünür ama oyunda okunması zordur; tutmak isterseniz önce aydınlık bir haritada deneyin.
 
 A Tee
 == Bir Tee
@@ -645,9 +648,6 @@ Add by
 Add category
 == Kategori ekle
 
-Add clan
-== Klan ekle
-
 Add command
 == Komut ekle
 
@@ -662,9 +662,6 @@ Add demo timeline marker
 
 Add friend
 == Arkadaş ekle
-
-Add friends by entering their name below or by clicking their name in the player list.
-== Arkadaş eklemek için aşağıya adını yazın veya oyuncu listesinde adına tıklayın.
 
 Add function
 == İşlev ekle
@@ -711,14 +708,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == '%s' klanının tamamını '%s' grubuna ekle
 
-Add to %s
-== %s içine ekle
-
 Add to blocked words
 == Engellenen kelimelere ekle
-
-Add to category
-== Kategoriye ekle
 
 Add to identity menu
 == Kimlik menüsüne ekle
@@ -737,6 +728,9 @@ Add war name:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Yalnızca onları izlemek için İstemci Kimlikleri ekle/kaldır (-1 sıfırlar)
+
+Added
+== Eklendi
 
 Added %d missing required slot(s).
 == %d adet eksik zorunlu yuva eklendi.
@@ -818,9 +812,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == Varlık katmanlarının opaklığını ayarlar.
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== Araç ipucu yazı boyutunu ve zıplama animasyonunu burada ayarlayın. Arka plan, açılır katman rengini izler.
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -1112,9 +1103,6 @@ APP ID
 
 Appearance
 == Görünüm
-
-Appearance of help bubbles
-== Yardım balonlarının görünümü
 
 Append saved word list chunk
 == Kaydedilmiş kelime listesi parçasını ekle
@@ -2199,6 +2187,9 @@ Can't swap with yourself
 Cancel
 == İptal
 
+Cancel move
+== Taşımayı iptal et
+
 Cancel translation test
 == Çeviri testini iptal et
 
@@ -2313,6 +2304,9 @@ CFG
 Change colors and style options, then compare the preview.
 == Renkleri ve stil seçeneklerini değiştirin, ardından önizlemeyle karşılaştırın.
 
+Change directory
+== Dizini değiştir
+
 Change indicator offset based on distance to other tees
 == Gösterge ofsetini diğer teelere olan mesafeye göre değiştir
 
@@ -2339,6 +2333,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == Yakınlaştırmayı değiştir
+
+Change...
+== Değiştir…
 
 Changes how the vote menu looks and how you interact with running votes.
 == Oylama menüsünün görünümünü ve süren oylamalarla etkileşiminizi değiştirir.
@@ -2396,9 +2393,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == Sohbet komutu (ör. showall 1)
-
-Chat completion appearance
-== Sohbet tamamlama görünümü
 
 Chat emoji completion
 == Sohbette emoji tamamlama
@@ -2556,6 +2550,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == Önce dışa aktarma adını seçin.
 
+Choose folder
+== Klasör seç
+
 Choose Logo (PNG / WebP)
 == Logo seç (PNG / WebP)
 
@@ -2706,8 +2703,8 @@ Clearable text...
 Clears the voting options
 == Oylama seçeneklerini temizler
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== O dosyayı açmak için QmClient Ayarları, Profiller, Savaş Listesi veya Sohbet Bağlantıları'na tıkla; tüm bir seti dışa ya da içe aktarmak için yapılandırma paketlerini kullan.
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== O konumu açmak için "Ayar dosyası", "Kayıt dosyası", "Yapılandırma dizini", "Kişisel kimlikler", "Savaş listesi" veya "Sohbet bağları"na tıklayın; ardından tüm seti dışa veya içe aktarmak için "Yapılandırma paketleri"ni kullanın.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Klavye görselindeki ya da fare bölümündeki bir tuşa tıkla, İşlev ekle ile komut ekle veya yakalama düğmesiyle var olan atamayı taşı.
@@ -2762,6 +2759,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == Bu oyuncunun adını panoya kopyalamak için tıklayın
+
+Click to expand or collapse; right-click or use the gear to manage
+== Genişletmek veya daraltmak için tıklayın; yönetmek için sağ tıklayın veya dişliyi kullanın
 
 Click to remove this clan from your friends list.
 == Bu klanı arkadaş listenizden kaldırmak için tıklayın.
@@ -2903,12 +2903,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == Her Tee'nin çevresini yarış takımına göre renklendirir, böylece takım arkadaşlarıyla rakipleri kolayca ayırırsın.
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== Sohbette yazarken sohbet komutlarını ve ifadeleri öneren açılır listenin renkleri ve saydamlığı.
-
-Colors for chat command and emoji completion
-== Sohbette komut ve emoji tamamlama renkleri
 
 Colors of the hook collision line, in case of a possible collision with:
 == Olası çarpma durumunda kanca yardım çizgisi renkleri:
@@ -3492,6 +3486,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == Çeviri servisine bağlanılamadı. Daha sonra tekrar deneyin.
 
+Could not create the folder
+== Klasör oluşturulamadı
+
 Could not delete "%s"
 == "%s" silinemedi
 
@@ -3567,6 +3564,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == Yapılandırmayı geri yüklemek için dosyalar hazırlanamadı.
 
+Could not start the directory migration
+== Dizin taşıması başlatılamadı
+
 Count players only
 == Sadece oyuncuları say
 
@@ -3594,14 +3594,14 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == Krem Makaron
 
+Create
+== Oluştur
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Bir profil oluştur, düzenle ve başka bir sunucuda oynamadan önce profil değiştir.
 
 Create a random skin
 == Rastgele bir skin oluştur
-
-Create category
-== Kategori oluştur
 
 Created
 == Oluşturulma
@@ -4275,6 +4275,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 Direction Keys
 == Yön Tuşları
 
+Directory changed
+== Dizin değiştirildi
+
+Directory migration cancelled; the old directory is still active
+== Dizin taşıması iptal edildi; eski dizin kullanılmaya devam ediyor.
+
+Directory unchanged
+== Dizin değişmedi
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== Dizin değişmedi: %d dosya taşındı, %d başarısız. Yeniden deneyin veya başka bir klasör seçin.
+
 disable
 == devre dışı bırak
 
@@ -4566,11 +4578,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Seçili filigranı sürükleyerek taşıyın. Orijinal görüntü korunur.
 
+Drag the Tee avatar to another category to move this friend.
+== Bu arkadaşı taşımak için Tee avatarını başka bir kategoriye sürükleyin.
+
 Drag the three sliders; master scales the other two.
 == Üç kaydırıcıyı sürükleyin; ana ses diğer ikisini ölçekler.
-
-Drag to another category to move this friend.
-== Bu arkadaşı taşımak için başka bir kategoriye sürükleyin.
 
 Drag to pan, scroll to zoom
 == Kaydırmak için sürükleyin, yakınlaştırmak için tekerleği kullanın
@@ -4925,6 +4937,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
+
+E.g. @yourname
+== Örn. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Her hizmetin kendi API anahtarı ve ağ erişimi gerekir; anahtarı değiştirdikten sonra çeviriyi test et'i yeniden çalıştır.
@@ -5592,6 +5607,9 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == 1 ile 255 arasında bir CP numarası girin.
 
+Enter a folder name
+== Bir klasör adı girin
+
 Enter a phrase.
 == Bir ifade girin.
 
@@ -6081,9 +6099,6 @@ Favorite icon color
 Favorite map
 == Favori harita
 
-Favorite maps
-== Favori haritalar
-
 Favorite server
 == Favori sunucu
 
@@ -6143,6 +6158,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Bağlanma ve katılma komutu alanlarını doldurun, birden fazla komutu noktalı virgülle ayırın ve sunucu henüz hazır değilse gecikmeyi artırın.
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== Adrese göre filtreleyin; kısmi eşleşme desteklenir. örn. 127.0.0.1:8303
 
 Filter by group
 == Gruba göre filtrele
@@ -6278,6 +6296,9 @@ Folder
 
 Folder Link
 == Klasör Bağlantısı
+
+Folder name
+== Klasör adı
 
 Follow
 == Takip et
@@ -6540,6 +6561,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Yalnızca arkadaşlar
 
+From
+== Kaynak
+
 Front
 == Ön
 
@@ -6690,6 +6714,9 @@ Ghost active
 Ghost active (%d)
 == Hayalet etkin (%d)
 
+Ghost directory
+== Hayalet dizini
+
 Ghost ready
 == Hayalet hazır
 
@@ -6797,6 +6824,9 @@ Glow range
 
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == Glif rasterleştirme: 0=yalnızca eşzamanlı, 1=arka plan CPU iş parçacığıyla ön yükleme, 2=arka plan GPU kapsama ön yüklemesi (görünen metin her zaman eşzamanlı)
+
+Go
+== Git
 
 Go back one marker
 == Bir işaretçi geri git
@@ -7698,9 +7728,6 @@ Infinite hook for super players on/off.
 Infinity symbol
 == Sonsuzluk simgesi
 
-Info
-== Bilgi
-
 Info Messages
 == Bilgi Mesajları
 
@@ -7874,6 +7901,9 @@ Invalid option
 
 Invalid or duplicate configuration path.
 == Yapılandırma yolu geçersiz veya yinelenmiş.
+
+Invalid path
+== Geçersiz yol
 
 Invalid public word list response. Previous words remain active.
 == Ortak kelime listesi yanıtı geçersiz. Önceki kelimeler etkin kalır.
@@ -8376,9 +8406,6 @@ Leave empty to join public room
 Leave empty to use default prompt
 == Varsayılan istemi kullanmak için boş bırakın
 
-Leave empty to use the default directory. Relative paths use the config directory.
-== Varsayılan dizin için boş bırakın. Göreli yollar yapılandırma dizinini temel alır.
-
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Normal sunucularda kapalı bırakın: otomatik değiştirme silah tuşlarınızı ezer, bu yüzden seçiminiz ateş etmeden değişebilir.
 
@@ -8684,6 +8711,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == Yerel konsol günlük kategori filtre maskesi (bit bayrakları)
+
+Local Disk
+== Yerel disk
 
 Local game mode statistics
 == Yerel oyun modu istatistikleri
@@ -9078,6 +9108,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == Uzaktan konsol kimlik doğrulaması için maksimum deneme sayısı
 
+Max automatic screenshots
+== Maksimum otomatik ekran görüntüsü
+
 Max CSVs
 == Maksimum CSV
 
@@ -9102,11 +9135,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == Donmuş Tee HUD'ında maksimum satır sayısı
 
-Max Screenshots
-== Maksimum Ekran Görüntüsü
-
 Max size
 == Maksimum boyut
+
+Max statboard screenshots
+== Maksimum istatistik ekran görüntüsü
 
 Max stroke entries to keep
 == Tutulacak maksimum kontur girişi
@@ -9438,6 +9471,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == Arkadaş kategorisini bir konuma taşı
 
+Move and switch
+== Taşı ve değiştir
+
 Move down (decrease priority)
 == Aşağı taşı (önceliği düşür)
 
@@ -9459,6 +9495,12 @@ Move to category
 Move up (increase match color priority)
 == Yukarı taşı (eşleşme rengi önceliğini artır)
 
+Moved %d files and removed %d duplicates
+== %d dosya taşındı ve %d yinelenen kaldırıldı
+
+Moved %d files to the new directory
+== %d dosya yeni dizine taşındı
+
 Movement
 == Hareket
 
@@ -9470,6 +9512,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == Hareketli blok ve donma alanı tahmini (deneysel)
+
+Moving files... %d moved, %d failed
+== Dosyalar taşınıyor... %d taşındı, %d başarısız
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 paylaşım için en uyumlusu, MOV kurgu standardı ve ProRes için zorunlu, MKV kayıpsız arşive uygun ama kurgu programlarında desteği zayıf.
@@ -9819,6 +9864,9 @@ New features
 New features (unread)
 == Yeni özellikler (okunmadı)
 
+New folder
+== Yeni klasör
+
 New IME
 == Yeni IME
 
@@ -9966,6 +10014,9 @@ No director players available
 No downloadable portable package for this version
 == Bu sürüm için indirilebilir taşınabilir paket henüz yok
 
+No drives found
+== Sürücü bulunamadı
+
 No empty team left.
 == Boş takım kalmadı.
 
@@ -9977,9 +10028,6 @@ No entries yet
 
 No favorite maps yet
 == Henüz favori harita yok
-
-No filter
-== Filtresiz
 
 No functions bound
 == Atanmış işlev yok
@@ -10052,6 +10100,9 @@ No password
 
 No peer
 == Eş yok
+
+No player found with that exact name.
+== Bu tam ada sahip bir oyuncu bulunamadı.
 
 No player nearby
 == Yakınlarda oyuncu yok
@@ -10134,6 +10185,9 @@ No sounds match this search.
 No status bar items
 == Durum çubuğu öğesi yok
 
+No subfolders
+== Alt klasör yok
+
 No such savegame for this map
 == Bu harita için böyle bir kayıt yok
 
@@ -10172,6 +10226,9 @@ Normal message
 
 Normal message text gradient color
 == Normal mesaj metni gradyan rengi
+
+Not added
+== Eklenmedi
 
 NOT CONNECTED
 == BAĞLI DEĞİL
@@ -10374,6 +10431,9 @@ Only save improvements
 Only show after joining a team
 == Yalnızca bir takıma katıldıktan sonra göster
 
+Only show favorite maps
+== Yalnızca favori haritaları göster
+
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Arkadaş ve takım filtrelerinden bağımsız olarak yalnızca bahsetmeleri, özel mesajları ve kendi mesajlarını göster; sistem mesajlarını ve susturma ayarlarını koru
 
@@ -10410,8 +10470,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == Diğer takımların Tee ve isim etiketlerinin opaklığı
 
+Open
+== Aç
+
 Open a bind menu (identity, chat, assets, custom)
 == Bağlama menüsü aç (kimlik, sohbet, varlık, özel)
+
+Open a drive first
+== Önce bir sürücü açın
 
 Open a link to join the community.
 == Topluluğa katılmak için bir bağlantı açın.
@@ -10470,9 +10536,6 @@ Open the card and enable only the elements you want; each option explains what i
 Open the custom bind menu
 == Özel bağlama menüsünü aç
 
-Open the directory that contains the configuration and user files
-== Yapılandırma ve kullanıcı dosyalarını içeren dizini aç
-
 Open the directory to add custom assets
 == Özel varlıklar eklemek için dizini aç
 
@@ -10500,17 +10563,11 @@ Open the local console appearance settings
 Open the release page in a browser
 == Sürüm sayfasını tarayıcıda aç
 
-Open the saves file
-== Kayıtlı oyun dosyasını aç
-
 Open the selected folder
 == Seçili klasörü aç
 
 Open the selected screenshot
 == Seçili ekran görüntüsünü aç
-
-Open the settings file
-== Ayarlar dosyasını aç
 
 OpenAI
 == OpenAI
@@ -10881,6 +10938,9 @@ Personal best pending
 Personal best:
 == Kişisel en iyi:
 
+Personal identities
+== Kişisel kimlikler (Profiles)
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == Süreyi duyuruda veya oyun/tur zamanlayıcısında gösterme kişisel ayarı, zamanlayıcı s, burada s = duyuru için broadcast, oyun/tur zamanlayıcısı için gametimer, döngü için cycle, her ikisi için both, zamanlayıcı yok için none ve geçerli durumu göstermek için hiçbir şey
 
@@ -10910,6 +10970,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == İfade
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== "Stable" veya "Preview" seçin, "Güncellemeleri otomatik olarak denetle"yi açın veya kapatın, ardından güncelleme panelini açmak için "Güncellemeleri denetle"yi kullanın.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Bir renk ön ayarı veya özel bir renk seçin, ardından normal veya kalın yazı ağırlığını seçin.
@@ -11124,6 +11187,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == Kanca tutunulamaz bir yüzeye çarptığında çalar.
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== Arama sayfası maskotuna tıklandığında çalınır; üç varyanttan biri rastgele seçilir.
+
 Played when using the second jump in the air.
 == Havada ikinci zıplama kullanıldığında çalar.
 
@@ -11222,6 +11288,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == Oyuncu itme arka plan 3D parçacık yoğunluğu
+
+Player search failed.
+== Oyuncu araması başarısız oldu.
 
 Player skin
 == Oyuncu derisi
@@ -11601,6 +11670,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == Sabit bir görünüm ön ayarını incele ve uygula
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== Preview sürümleri daha az kararlı olabilir; beklenmeyen bir davranış görürseniz "Stable"a geri dönün.
+
 Preview built with %d skipped slot(s).
 == Önizleme %d atlanan yuva ile oluşturuldu.
 
@@ -11960,9 +12032,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== QmClient Ayarları
 
 QmClient sidebar module collapse state
 == Qimeng kenar çubuğu modülü daraltma durumu
@@ -12927,12 +12996,6 @@ Reset stats when joining a server
 Reset to defaults
 == Varsayılana sıfırla
 
-Reset tooltip appearance
-== Araç ipucu görünümünü sıfırla
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== Araç ipucu görünümünü sıfırlamak, varsayılan yazı boyutunu ve zıplama animasyonunu geri getirir.
-
 Reset tuning after each map change
 == Her harita değişikliğinden sonra ayarı sıfırla
 
@@ -13509,6 +13572,9 @@ Search donor asset
 Search entries or reasons
 == Kayıt veya neden ara
 
+Search for a player by name below, or add one from the player list.
+== Aşağıda oyuncu adı arayın veya oyuncu listesinden ekleyin.
+
 Search ghosts
 == Hayaletleri ara
 
@@ -13524,11 +13590,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == Harita veya yapımcı ara
 
+Search mascot poke
+== Arama maskotunu dürtme
+
 Search matches config names too, so qm_ queries find raw options.
 == Arama yapılandırma adlarıyla da eşleşir, bu yüzden qm_ sorguları ham seçenekleri bulur.
 
 Search online fonts…
 == Çevrimiçi yazı tiplerini ara…
+
+Search player name
+== Oyuncu adı ara
 
 Search players or clans
 == Oyuncu veya klan ara
@@ -13553,6 +13625,9 @@ Searching
 
 Searching all map folders...
 == Tüm harita klasörleri aranıyor...
+
+Searching...
+== Aranıyor…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Gerçek zamanlı el sıkışmada gönderilen Sec-WebSocket-Protocol
@@ -13739,6 +13814,9 @@ Serif
 
 Server
 == Sunucu
+
+Server address filter
+== Sunucu adresi filtresi
 
 Server address to filter
 == Filtrelenecek sunucu adresi
@@ -14016,8 +14094,8 @@ Short pain voice
 Short server names
 == Kısa sunucu adları
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== QmClient ayarlarını, profilleri, savaş listesini ve sohbet bağlantılarını açan kısayollar ile yapılandırma paketleri.
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== Ayar dosyası, kayıt dosyası, yapılandırma dizini, kişisel kimlikler, savaş listesi ve sohbet bağlarını açan kısayollar ile yapılandırma paketleri.
 
 Shotgun
 == Pompalı tüfek
@@ -14577,6 +14655,9 @@ Show main-world ghost
 Show map details
 == Harita detaylarını göster
 
+Show map name on screenshots
+== Ekran görüntülerinde harita adını göster
+
 Show map progress bar (beta)
 == Harita ilerleme çubuğunu göster (kapalı beta)
 
@@ -14975,6 +15056,9 @@ Show the server rules
 
 Show tiles layers from BG map
 == BG haritasından döşeme katmanlarını göster
+
+Show timestamp on screenshots
+== Ekran görüntülerinde zaman damgasını göster
 
 Show title setting hints immediately in small text
 == Unvan ayarı ipuçlarını küçük yazıyla hemen göster
@@ -16053,6 +16137,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 Switch on the status rows you need, then list the binds you want to watch.
 == Gereken durum anahtarlarını aç, ardından izlemek istediğin bind'leri listeye ekle.
 
+Switch only
+== Yalnızca değiştir
+
 Switch opacity
 == Değiştirme opaklığı
 
@@ -16148,6 +16235,9 @@ System message text gradient color
 
 System prompt text color
 == Sistem istemi metin rengi
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter: uygula · Yukarı/Aşağı: seç
 
 Tactical
 == Taktik
@@ -16581,6 +16671,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == Komut boş, eksik veya yerel yapılandırma satırı sınırını aşıyor.
 
+The configured directory is invalid
+== Yapılandırılan dizin geçersiz
+
 The downloaded file is not a valid demo
 == İndirilen dosya geçerli bir demo değil
 
@@ -16589,6 +16682,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Belirtilen numaraya sahip ekstra menü etkinleştirilir.
+
+The folder name contains invalid characters
+== Klasör adı geçersiz karakterler içeriyor
+
+The folder path is too long
+== Klasör yolu çok uzun
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == Doku stili yüklenmiş varlık dokularını kullanır; prosedürel stiller geçerli dolgu ve dış çizgi ayarlarını gösterir.
@@ -16611,9 +16710,6 @@ The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == Sohbette Çince, Japonca veya Korece yazarken çıkan IME aday çubuğunun görünümü ve davranışı.
 
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== Düğmelerin, ayarların ve tuş atama satırlarının üzerine gelince çıkan yardım balonlarının görünümü.
-
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Harita ilerleme çubuğu yalnızca Gores haritalarında dolar; diğer üç satır her sunucuda çalışır.
 
@@ -16622,6 +16718,12 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 
 The name "default" is reserved.
 == "default" adı ayrılmıştır.
+
+The new directory cannot be inside the old one, or contain it
+== Yeni dizin eskisinin içinde olamaz veya eskisini içeremez.
+
+The old directory is not safe to migrate automatically
+== Eski dizini otomatik taşımak güvenli değil.
 
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == Fısıldadığınız oyuncu henüz yeniden bağlanmadı veya oyundan ayrıldı. Biraz bekleyin ya da başka birine fısıldayın
@@ -16658,6 +16760,9 @@ The server rejected the map upload.
 
 The two keys that cast your vote: one for yes and one for no.
 == Oyunu veren iki tuş: biri evet, biri hayır için.
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== Güncelleme kanalı, otomatik güncelleme denetimleri, çıkışta yükleme davranışı ve mevcut güncelleme durumu.
 
 The watermarked screenshot was saved next to the original
 == Filigranlı ekran görüntüsü orijinalin yanına kaydedildi
@@ -16743,11 +16848,23 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Bu bağlantıda bağlıyken ad değiştirilemez. Önce kayıtlı adlarla yeniden bağlanın.
 
+This folder cannot be used as a media directory
+== Bu klasör medya dizini olarak kullanılamaz.
+
+This folder contains files. Choose whether to move them to the new directory.
+== Bu klasör dosyalar içeriyor. Yeni dizine taşınsınlar mı seçin.
+
+This folder does not exist
+== Bu klasör mevcut değil
+
 This friend has no player name. Switch to By clan to add them.
 == Bu arkadaşın oyuncu adı yok. Eklemek için 'Klana göre' seçeneğine geçin.
 
 This ID is not connected
 == Bu ID bağlı değil
+
+This is already the current directory
+== Bu zaten geçerli dizin
 
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
@@ -16763,6 +16880,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == Bu yalnızca kendi ekranınızı etkiler; oylamalar yine sunucu kurallarına göre işler.
+
+This PC
+== Bu bilgisayar
 
 This person has disabled receiving whispers
 == Bu kişi fısıltı almayı devre dışı bıraktı
@@ -17022,6 +17142,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == Unvan dalga gücü (0-3, 0 = kapalı)
 
+To
+== Hedef
+
 to check a server setting say /settings and setting's name, setting names are:
 == Bir sunucu ayarını görmek için /settings ve ayar adını yazın. Ayar adları şunlardır:
 
@@ -17183,18 +17306,6 @@ Too many translation tasks
 
 Toolbox page
 == Araç kutusu sayfası
-
-Tooltip bounce animation
-== Araç ipucu sıçrama animasyonu
-
-Tooltip font size
-== Araç ipucu yazı boyutu
-
-Tooltip preview
-== Araç ipucu ön izlemesi
-
-Tooltips
-== Araç ipuçları
 
 Top
 == Üst
@@ -17510,6 +17621,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == Tür
+
+Type a folder path
+== Klasör yolu yazın
 
 Type a map name or choose one from the list.
 == Bir harita adı yazın veya listeden birini seçin.
@@ -18108,6 +18222,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == Favorileri gruplamak için `add_favorite`'den önce kullanın. `end_favorite_group` ile bitirin
 
+Use this folder
+== Bu klasörü kullan
+
 Use warlist colors instead of regular colors
 == Normal renkler yerine savaş listesi renklerini kullan
 
@@ -18485,6 +18602,9 @@ Watermark
 
 Watermark editor
 == Filigran düzenleyici
+
+Watermark position
+== Filigran konumu
 
 Wave
 == Dalga
@@ -19395,6 +19515,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == Sohbet, skor tablosu ve ayar bölgeleri için kolaylık seçenekleri.
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== Özel temalar themes dizinine gider; dosya ekledikten sonra yenileyin. Ayar, kayıt ve profil dosyalarının konumları "Yapılandırma dosyaları" kartındadır.
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == Şarkı sözlerini göstermek için bir müzik kaynağını etkinleştirin.
 
@@ -19427,12 +19551,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Gösterim kapsamı Tee renkleri ve simgeler için geçerlidir. Her simge yön tuşu göstergesinden bağımsız olarak açılıp kapatılabilir.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== Güncelleme ve kare hızı sınırları Grafik sayfasına taşındı; işleme ayarlarının yanında olmalı, burada değil.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== "Ana menüyü atla" seçeneğini işaretleyin ve "Ayarlar dosyası" veya "Temalar klasörü" ile konumları açın.
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== "Ana menüyü atla"yı işaretleyin; themes dizinini açmak için "Tema" başlığının yanındaki klasör simgesini, yeniden taramak için yenile simgesini kullanın.
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19447,8 +19567,8 @@ Use cl_show_perf 1 to show the panel.
 == Paneli göstermek için cl_show_perf 1 yazın.
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== Ana menünün atlanması, topluluk harita etiketleri, açılışta çökme raporları ve ayarlar/kayıtlar/temalar klasörleri.
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== Ana menünün atlanıp atlanmadığı, menü tema listesi ve themes klasörü kısayolu.
 
 [Collision hitbox]
 All players

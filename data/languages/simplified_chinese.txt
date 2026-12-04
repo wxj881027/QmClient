@@ -154,6 +154,9 @@
 %s current race time is %s
 == %s 当前的比赛用时是 %s
 
+%s free of %s
+== %s 可用，共 %s
+
 %s from %s
 == %s（来自 %s）
 
@@ -453,6 +456,9 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == 已有同名回放
 
+A folder with that name already exists
+== 该名称的文件夹已存在
+
 A folder with this name already exists
 == 已有同名文件夹
 
@@ -488,9 +494,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == 已有同名截图
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== 背景保持足够不透明，明亮地图上才看得清；选中色要和普通文字有对比。列表太长时输入更多字符缩小范围。
 
 A Tee
 == 其他玩家
@@ -660,9 +663,6 @@ Add by
 Add category
 == 新增分类
 
-Add clan
-== 添加战队
-
 Add command
 == 添加命令
 
@@ -677,9 +677,6 @@ Add demo timeline marker
 
 Add friend
 == 添加好友
-
-Add friends by entering their name below or by clicking their name in the player list.
-== 在下方输入好友名称或点击玩家列表中的好友名称即可添加好友
 
 Add function
 == 添加功能
@@ -726,14 +723,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == 将整个战队「%s」加入「%s」
 
-Add to %s
-== 添加到 %s
-
 Add to blocked words
 == 添加到屏蔽词
-
-Add to category
-== 添加到分类
 
 Add to identity menu
 == 添加到身份菜单
@@ -752,6 +743,9 @@ Add war name:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 添加/移除要专门旁观的客户端 ID（-1 重置）
+
+Added
+== 已添加
 
 Added %d missing required slot(s).
 == 已补充 %d 个缺失的必需槽位。
@@ -833,9 +827,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == 调整实体叠加层的不透明度
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== 提示气泡读取悬停控件的信息，按设定字号排版，并用弹跳动画入场；背景色跟随弹层颜色，不单独配置。字号只影响提示，不改变控件布局。
 
 Adjust trails rendered behind Tees
 == 调整 Tee 身后的轨迹效果
@@ -1133,9 +1124,6 @@ APP ID
 
 Appearance
 == 游戏界面
-
-Appearance of help bubbles
-== 提示气泡外观
 
 Append saved word list chunk
 == 追加已保存的词表分段
@@ -2253,6 +2241,9 @@ Can't swap with yourself
 Cancel
 == 取消
 
+Cancel move
+== 取消迁移
+
 Cancel translation test
 == 取消翻译测试
 
@@ -2385,6 +2376,9 @@ cfg installed
 Change colors and style options, then compare the preview.
 == 预览用本地玩家和分身皮肤重绘钩子辅助线，显示线宽、透明度、三种终点颜色和末端色；它按当前设置实时更新，但不模拟真实地图碰撞，因此只能检查配色和粗细是否易读。
 
+Change directory
+== 更改目录
+
 Change indicator offset based on distance to other tees
 == 根据与其他 Tee 的距离更改指示器偏移量
 
@@ -2411,6 +2405,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == 更改缩放比例
+
+Change...
+== 更改…
 
 Changes how the vote menu looks and how you interact with running votes.
 == 更改投票菜单的外观，以及你参与进行中投票的方式。
@@ -2468,9 +2465,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == 聊天框指令（例如：showall 1）
-
-Chat completion appearance
-== 聊天补全外观
 
 Chat emoji completion
 == 聊天表情补全
@@ -2628,6 +2622,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == 请先填写导出名称。
 
+Choose folder
+== 选择文件夹
+
 Choose Logo (PNG / WebP)
 == 选择 Logo（PNG / WebP）
 
@@ -2781,8 +2778,8 @@ Clearable text...
 Clears the voting options
 == 清除投票选项
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== 「QmClient 设置」「配置档」「敌对列表」「聊天绑定」按钮直接打开对应的本地文件或目录；「配置包」把设置和绑定导出成一个包，导入时覆盖现有内容并重启客户端。
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== 点击“设置文件”“存档文件”“配置目录”“个人身份”“敌对列表”或“聊天绑定”即可打开对应位置，再使用“配置包”导出或导入整套配置。
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == 按键编辑器把命令写到客户端的绑定表，支持键盘、鼠标键、滚轮方向和 Ctrl/Alt/Shift/Win 组合；捕获按钮把一个已有绑定整体移到新键。一个键可以保存多条命令，执行时按注册顺序派发。
@@ -2837,6 +2834,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == 点击复制该玩家名字到剪贴板
+
+Click to expand or collapse; right-click or use the gear to manage
+== 点击展开或折叠；右键或齿轮可管理分类
 
 Click to manage this tag, drag to reorder
 == 点击管理该标签，拖动可调整顺序
@@ -2984,12 +2984,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == 按竞速队伍给每个 Tee 画一圈彩色光晕，方便分清队友和对手。
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== 在聊天里输入时，提示聊天命令与表情的弹出列表的颜色和不透明度。
-
-Colors for chat command and emoji completion
-== 聊天指令和表情补全的配色
 
 Colors of the hook collision line, in case of a possible collision with:
 == 钩子辅助线颜色（瞄准以下目标时）：
@@ -3585,6 +3579,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == 无法连接翻译服务，请稍后重试。
 
+Could not create the folder
+== 无法创建文件夹
+
 Could not delete "%s"
 == 无法删除"%s"
 
@@ -3660,6 +3657,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == 无法准备配置恢复文件。
 
+Could not start the directory migration
+== 无法启动目录迁移
+
 Count players only
 == 不计旁观者
 
@@ -3687,14 +3687,14 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == 奶油马卡龙
 
+Create
+== 创建
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == 配置档保存名称、战队、皮肤、颜色、表情、国旗和部分聊天设置；切换时把这些字段写回当前配置并重新加载外观。加载是覆盖式的，不会合并两个配置档。
 
 Create a random skin
 == 随机创造皮肤
-
-Create category
-== 创建分类
 
 Created
 == 创建日期
@@ -4386,6 +4386,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 Direction Keys
 == 方向键
 
+Directory changed
+== 目录已更改
+
+Directory migration cancelled; the old directory is still active
+== 目录迁移已取消，仍使用旧目录。
+
+Directory unchanged
+== 目录未更改
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== 目录未更改：已移动 %d 个文件，%d 个失败。请重试或选择其他文件夹。
+
 disable
 == 关闭
 
@@ -4680,11 +4692,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 拖动选中的水印可调整位置，原图会保留。
 
+Drag the Tee avatar to another category to move this friend.
+== 拖动 Tee 头像到其他分类以移动此好友。
+
 Drag the three sliders; master scales the other two.
 == 「主音量」先乘到所有声道，再分别应用地图环境、背景音乐、聊天提示和游戏音效音量；任一子音量过高都可能在主音量下削波。滑块只改本地输出，不影响其他玩家。
-
-Drag to another category to move this friend.
-== 拖动到其他分类以移动此好友。
 
 Drag to pan, scroll to zoom
 == 按住拖动平移，滚轮缩放
@@ -5048,6 +5060,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == 灵动岛连接图标自定义颜色
+
+E.g. @yourname
+== 例如 @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只开收到消息翻译，确认服务商和密钥可用再开发送翻译；目标语言设成自己实际使用的语言。公共聊天里自动翻译发送内容可能造成语义偏差，谨慎开启。
@@ -5721,6 +5736,9 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == 请输入 1–255 的 CP 编号
 
+Enter a folder name
+== 请输入文件夹名称
+
 Enter a phrase.
 == 请输入语录。
 
@@ -6228,9 +6246,6 @@ Favorite icon color
 Favorite map
 == 收藏地图
 
-Favorite maps
-== 收藏地图
-
 Favorite server
 == 收藏服务器
 
@@ -6290,6 +6305,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 「连接时执行」在建立连接后立即运行，「加入时执行」在进入地图后按延迟运行；多条命令用分号分隔。每次连接只执行一次，不随换图重复。
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== 按地址筛选，支持部分匹配，例如 127.0.0.1:8303
 
 Filter by group
 == 按群组筛选
@@ -6440,6 +6458,9 @@ Folder
 
 Folder Link
 == 文件夹链接
+
+Folder name
+== 文件夹名称
 
 Follow
 == 跟随
@@ -6702,6 +6723,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == 仅限好友
 
+From
+== 从
+
 Front
 == 正面
 
@@ -6855,6 +6879,9 @@ Ghost active
 Ghost active (%d)
 == 影子已激活（%d）
 
+Ghost directory
+== 影子目录
+
 Ghost ready
 == 影子就绪
 
@@ -6962,6 +6989,9 @@ Glow range
 
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == 字形栅格化：0=仅同步，1=后台 CPU 工作线程预取，2=后台 GPU 覆盖预取（可见文本始终同步）
+
+Go
+== 前往
 
 Go back one marker
 == 返回上一个标记
@@ -7884,9 +7914,6 @@ Infinite hook for super players on/off.
 Infinity symbol
 == 无限符号
 
-Info
-== 信息
-
 Info Messages
 == 消息
 
@@ -8066,6 +8093,9 @@ Invalid option
 
 Invalid or duplicate configuration path.
 == 配置路径无效或重复。
+
+Invalid path
+== 路径无效
 
 Invalid public word list response. Previous words remain active.
 == 公共词库响应无效，继续使用原有词条。
@@ -8580,9 +8610,6 @@ Leave empty to join public room
 Leave empty to use default prompt
 == 留空使用默认提示词
 
-Leave empty to use the default directory. Relative paths use the config directory.
-== 留空使用默认目录。相对路径以配置目录为起点。
-
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 服务器开启，普通服务器保持关闭；自动换枪先配合「有额外武器时」使用，确认不会打断正常切枪。快速输入如果服务器报异常就关掉。
 
@@ -8897,6 +8924,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == 本地控制台日志分类过滤掩码（位标志）
+
+Local Disk
+== 本地磁盘
 
 Local game mode statistics
 == 本地游戏模式统计
@@ -9312,6 +9342,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == 远程控制台身份验证的最大尝试次数
 
+Max automatic screenshots
+== 最大自动截图数
+
 Max CSVs
 == 最大 CSV 数
 
@@ -9336,11 +9369,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == 冻结 Tee HUD 的最大行数
 
-Max Screenshots
-== 最大截图数
-
 Max size
 == 最大尺寸
+
+Max statboard screenshots
+== 最大统计板截图数
 
 Max stroke entries to keep
 == 最多保留的描边条目数
@@ -9675,6 +9708,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == 将好友分组移动到指定位置
 
+Move and switch
+== 移动并切换
+
 Move down (decrease priority)
 == 下移（降低优先级）
 
@@ -9696,6 +9732,12 @@ Move to category
 Move up (increase match color priority)
 == 上移（提高匹配颜色优先级）
 
+Moved %d files and removed %d duplicates
+== 已移动 %d 个文件，并移除 %d 个重复文件
+
+Moved %d files to the new directory
+== 已将 %d 个文件移动到新目录
+
 Movement
 == 移动
 
@@ -9707,6 +9749,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == 移动方块与移动水预测（实验性）
+
+Moving files... %d moved, %d failed
+== 正在移动文件…已移动 %d 个，%d 个失败
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 兼容性最好，适合分享；MOV 是剪辑软件的通用容器，ProRes 必须用它；MKV 适合无损归档，但剪辑软件支持很差。
@@ -10065,6 +10110,9 @@ New features (unread)
 New flow
 == 新建流程
 
+New folder
+== 新建文件夹
+
 New IME
 == 新版 IME
 
@@ -10221,6 +10269,9 @@ No director players available
 No downloadable portable package for this version
 == 此版本暂无可下载的便携包
 
+No drives found
+== 未找到驱动器
+
 No empty team left.
 == 已经没有空队伍了
 
@@ -10235,9 +10286,6 @@ No executable action
 
 No favorite maps yet
 == 暂无收藏地图
-
-No filter
-== 不筛选
 
 No functions bound
 == 未绑定功能
@@ -10313,6 +10361,9 @@ No password
 
 No peer
 == 暂无对端
+
+No player found with that exact name.
+== 没有找到该精确名字的玩家。
 
 No player nearby
 == 没有玩家在准心附近
@@ -10401,6 +10452,9 @@ No status bar items
 No stuck
 == 不卡锤
 
+No subfolders
+== 没有子文件夹
+
 No such savegame for this map
 == 这张地图没有对应的存档
 
@@ -10448,6 +10502,9 @@ Normal message
 
 Normal message text gradient color
 == 普通消息文字渐变颜色
+
+Not added
+== 未添加
 
 NOT CONNECTED
 == 连接未成功
@@ -10662,6 +10719,9 @@ Only save improvements
 Only show after joining a team
 == 仅在加入队伍后显示
 
+Only show favorite maps
+== 仅显示收藏地图
+
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == 只看提到自己、私聊和自己发出的聊天，忽略仅好友或仅队伍的筛选。系统消息照常显示，已静音的玩家仍然隐藏。
 
@@ -10698,8 +10758,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == 其他队伍玩家与名牌的透明度
 
+Open
+== 打开
+
 Open a bind menu (identity, chat, assets, custom)
 == 打开绑定菜单（身份、语录、资源、自定义）
+
+Open a drive first
+== 请先打开一个磁盘
 
 Open a link to join the community.
 == 卡片把社区群组和项目地址渲染成可点击行，点击后交给系统浏览器打开；客户端不内嵌网页，也不会上传任何信息。链接内容随版本更新。
@@ -10758,9 +10824,6 @@ Open the card and enable only the elements you want; each option explains what i
 Open the custom bind menu
 == 打开自定义绑定菜单
 
-Open the directory that contains the configuration and user files
-== 打开存有配置文件与用户文件的文件夹路径
-
 Open the directory to add custom assets
 == 打开用以添加自定义资源的文件夹路径
 
@@ -10788,17 +10851,11 @@ Open the local console appearance settings
 Open the release page in a browser
 == 在浏览器中打开发布页
 
-Open the saves file
-== 打开存档密码文件
-
 Open the selected folder
 == 打开所选文件夹
 
 Open the selected screenshot
 == 打开所选截图
-
-Open the settings file
-== 打开设置文件
 
 OpenAI
 == OpenAI
@@ -11178,6 +11235,9 @@ Personal best pending
 Personal best:
 == 个人最佳：
 
+Personal identities
+== 个人身份（Profiles）
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == 在广播或游戏/回合计时器中显示时间的个人设置，计时器 s，其中 s = broadcast 为广播，gametimer 为游戏/回合计时器，cycle 为循环，both 为两者都显示，none 为不显示计时器，留空则显示当前状态
 
@@ -11207,6 +11267,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == 语录
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== 选择“正式版”或“预览版”，开启或关闭“自动检查更新”，然后使用“检查更新”打开更新面板。
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 「图标颜色」按白色、黑色、自定义或彩虹取色，自定义模式才读取自定义色值；「图标样式」在常规、粗体、填充和轻体之间切换同一套图标字体的字形。「收藏图标」「好友图标」可以单独取色，不跟随主图标。颜色只影响绘制，不改变图标语义。
@@ -11424,6 +11487,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == 钩子碰到不可钩表面时播放。
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== 点击搜索页吉祥物时播放；会随机选用三种变体之一。
+
 Played when using the second jump in the air.
 == 在空中使用二段跳时播放。
 
@@ -11522,6 +11588,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == 玩家推动背景 3D 粒子的强度
+
+Player search failed.
+== 玩家搜索失败。
 
 Player skin
 == 玩家皮肤
@@ -11907,6 +11976,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == 查看并应用固定的外观预设
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== 预览版本可能不太稳定；如遇异常行为，请切回“正式版”。
+
 Preview built with %d skipped slot(s).
 == 预览已生成，但跳过了 %d 个槽位。
 
@@ -12266,9 +12338,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient 信息和项目链接
-
-QmClient Settings
-== QmClient 设置
 
 QmClient sidebar module collapse state
 == 栖梦侧栏模块折叠状态
@@ -13245,12 +13314,6 @@ Reset stats when joining a server
 Reset to defaults
 == 恢复默认设置
 
-Reset tooltip appearance
-== 恢复气泡默认外观
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== 字号保持与正文接近，太大容易挡住相邻控件；弹跳动画在低端机上可以关掉。
-
 Reset tuning after each map change
 == 每次地图更改后是否重置调整
 
@@ -13842,6 +13905,9 @@ Search donor asset
 Search entries or reasons
 == 搜索敌对条目或备注原因
 
+Search for a player by name below, or add one from the player list.
+== 在下方搜索玩家名称，或从玩家列表中添加。
+
 Search ghosts
 == 搜索影子
 
@@ -13857,11 +13923,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == 搜索地图或作者
 
+Search mascot poke
+== 搜索吉祥物互动
+
 Search matches config names too, so qm_ queries find raw options.
 == 不确定控件名时直接输入配置变量名，例如 qm_ 开头的项；结果太多时再加一个关键词缩小范围。
 
 Search online fonts…
 == 搜索在线字体…
+
+Search player name
+== 搜索玩家名
 
 Search players or clans
 == 搜索玩家或战队
@@ -13889,6 +13961,9 @@ Searching
 
 Searching all map folders...
 == 正在搜索全部地图文件夹…
+
+Searching...
+== 正在搜索…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == 实时握手时发送的 Sec-WebSocket-Protocol
@@ -14084,6 +14159,9 @@ Serif
 
 Server
 == 服务器
+
+Server address filter
+== 服务器地址筛选
 
 Server address to filter
 == 要筛选的服务器地址
@@ -14361,8 +14439,8 @@ Short pain voice
 Short server names
 == 短服务器名称
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== 打开 QmClient 设置、配置文件、敌对列表和聊天绑定的快捷方式，还有配置包。
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== 这些快捷入口可打开设置文件、存档文件、配置目录、个人身份、敌对列表和聊天绑定，并可管理配置包。
 
 Shotgun
 == 霰弹枪
@@ -14928,6 +15006,9 @@ Show main-world ghost
 Show map details
 == 显示地图细节
 
+Show map name on screenshots
+== 在截图中显示地图名
+
 Show map progress bar (beta)
 == 显示地图进度条（内测中）
 
@@ -15326,6 +15407,9 @@ Show the server rules
 
 Show tiles layers from BG map
 == 显示实体层背景地图的图块层
+
+Show timestamp on screenshots
+== 在截图中显示时间戳
 
 Show title setting hints immediately in small text
 == 立即以小字显示头衔设置提示
@@ -16425,6 +16509,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 Switch on the status rows you need, then list the binds you want to watch.
 == 打开需要的状态开关，再在自定义列表里填想监控的 bind。
 
+Switch only
+== 仅切换目录
+
 Switch opacity
 == 开关不透明度
 
@@ -16526,6 +16613,9 @@ System message text gradient color
 
 System prompt text color
 == 系统提示文字颜色
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter：应用 · 上下键：选择
 
 Tactical
 == 战术
@@ -16977,6 +17067,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == 命令为空、不完整或超过本地配置行限制。
 
+The configured directory is invalid
+== 配置的目录无效
+
 The downloaded file is not a valid demo
 == 下载的文件不是有效的演示
 
@@ -16985,6 +17078,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == 指定编号的额外菜单已激活。
+
+The folder name contains invalid characters
+== 文件夹名称包含无效字符
+
+The folder path is too long
+== 文件夹路径过长
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == 跟随实体贴图样式使用已加载的实体贴图；程序化样式则预览当前填充与描边设置。
@@ -17007,9 +17106,6 @@ The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == 在聊天里输入中日韩文字时出现的 IME 候选栏的外观与行为。
 
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== 鼠标悬停在按钮、设置项和绑定行上时弹出的提示气泡的外观。
-
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 进度条放在屏幕上方不挡路线；统计 HUD 只开自己会看的行。非 Gores 地图进度条不会填充，不要误以为失效。
 
@@ -17018,6 +17114,12 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 
 The name "default" is reserved.
 == “default” 是保留名称。
+
+The new directory cannot be inside the old one, or contain it
+== 新目录不能位于旧目录内部，也不能包含旧目录。
+
+The old directory is not safe to migrate automatically
+== 旧目录不适合自动迁移。
 
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == 你正在私聊的玩家尚未重连或已离开。请稍等，或改与他人私聊
@@ -17054,6 +17156,9 @@ The server rejected the map upload.
 
 The two keys that cast your vote: one for yes and one for no.
 == 投出你那一票的两个键：一个赞成，一个反对。
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== 更新通道、自动检查更新、退出时安装行为以及当前更新状态。
 
 The watermarked screenshot was saved next to the original
 == 带水印的截图已保存到原图旁边
@@ -17139,11 +17244,23 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 此连接不支持在线改名，请使用存档中的名字重新连接。
 
+This folder cannot be used as a media directory
+== 此文件夹不能用作媒体目录。
+
+This folder contains files. Choose whether to move them to the new directory.
+== 此文件夹中已有文件。请选择是否将它们移动到新目录。
+
+This folder does not exist
+== 此文件夹不存在
+
 This friend has no player name. Switch to By clan to add them.
 == 该好友没有玩家名称，请切换为「按战队」添加
 
 This ID is not connected
 == 该 ID 未连接
+
+This is already the current directory
+== 这已经是当前目录
 
 This is the master switch for all interface animations
 == 这是所有界面动画的总开关
@@ -17159,6 +17276,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == 默认关闭；只在确定不想被打断跑图时开启，并把时间设得足够长。公共服务器上自动投票可能违背你的真实意愿。
+
+This PC
+== 此电脑
 
 This person has disabled receiving whispers
 == 该玩家已关闭接收私聊
@@ -17424,6 +17544,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == 头衔波浪强度（0-3，0 = 关闭）
 
+To
+== 到
+
 to check a server setting say /settings and setting's name, setting names are:
 == 输入 /settings 加设置名即可查看服务器设置。可用设置有：
 
@@ -17594,18 +17717,6 @@ Too many translation tasks
 
 Toolbox page
 == 工具箱页面
-
-Tooltip bounce animation
-== 提示气泡回弹动画
-
-Tooltip font size
-== 提示气泡字号
-
-Tooltip preview
-== 提示气泡预览
-
-Tooltips
-== 提示气泡
 
 Top
 == 俯视
@@ -17921,6 +18032,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == 类型
+
+Type a folder path
+== 输入文件夹路径
 
 Type a map name or choose one from the list.
 == 请先填写地图名或从列表中选择。
@@ -18537,6 +18651,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == 在 `add_favorite` 之前使用它来对收藏夹进行分组。以 `end_favorite_group` 结束
 
+Use this folder
+== 使用此文件夹
+
 Use warlist colors instead of regular colors
 == 使用敌对列表颜色而不是常规颜色
 
@@ -18932,6 +19049,9 @@ Watermark
 
 Watermark editor
 == 水印编辑器
+
+Watermark position
+== 水印位置
 
 Wave
 == 波浪
@@ -19860,6 +19980,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == 聊天、计分板和 tune 区域的零散便利开关。
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== 自定义主题放在 themes 目录中，添加文件后请刷新。设置、存档与配置档的文件位置在“配置文件”卡片中。
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == 歌词从 Spotify、网易云、QQ 音乐、酷狗、LX Music 等集成读取当前曲目和歌词行，显示在灵动岛或独立歌词岛；语言可选原文、译文或两者。「唱歌」双击绑定键把当前行发到公共聊天，「哼唱」按随机间隔自动发送。
 
@@ -19892,12 +20016,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == 冻结状态下读取本地按住的锤子/钩子输入，在 Tee 旁用颜色和图标提示；显示范围同时控制颜色和图标对象，每个图标有独立开关，与方向键无关。自己的范围包含主角色和分身；其他玩家需要同队且服务器支持预输入。
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== 经常直接进服就开跳过主菜单；想保留启动画面时关掉。崩溃报告建议保持开启，至少让它写日志；设置和主题目录只在需要手工备份时打开。
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== 「跳过主菜单」在启动后直接进入服务器列表或上次连接；「菜单背景地图」选择主菜单加载的场景。「启动时显示崩溃报告」把待处理报告弹窗展示，关闭时只写日志。「设置文件」「主题目录」是打开本地路径的按钮，不改变配置值。
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== 勾选“跳过主菜单”；使用“主题”标题旁的文件夹图标打开 themes 目录，使用刷新图标重新扫描。
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19912,8 +20032,8 @@ Use cl_show_perf 1 to show the panel.
 == 面板直接读取客户端性能计数器：FPS 和帧时间是实际绘制间隔，RTT 来自网络层，预测提前量显示本地模拟领先服务器的时间；帧时间条以 60 FPS 的 16.7 ms 为参考线。它不修改任何游戏状态，只做诊断。
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== 是否跳过主菜单、菜单背景地图、启动时崩溃报告，以及设置、存档和主题目录的入口。
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== 是否跳过主菜单，以及主菜单主题列表和 themes 目录快捷入口。
 
 [Collision hitbox]
 All players

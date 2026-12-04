@@ -1025,7 +1025,7 @@ TEST_F(QmBackgroundControlsIntegration, IconButtonCanKeepFullRowHitAreaWithoutCh
 		m_Input.m_HeldKey = Pressed ? KEY_MOUSE_1 : 0;
 		m_Client.AdvanceFrame();
 		m_Ui.Update();
-		return ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_Button, EQmIcon::STAR, "*", 0, Row, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, false, true, &Row);
+		return ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_Button, EQmIcon::STAR, "*", 0, Row, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true, &Row);
 	};
 	EXPECT_EQ(Frame(false), 0);
 	EXPECT_EQ(Frame(true), 0);
@@ -1145,6 +1145,55 @@ TEST_F(QmBackgroundControlsIntegration, TogglePressExpandsThumbAndHaloBeforeRele
 	EXPECT_GT(Halo.m_Rect.w, Track.m_Rect.w);
 	EXPECT_TRUE(Frame(false));
 	EXPECT_TRUE(m_Toggle);
+}
+
+TEST_F(QmBackgroundControlsIntegration, ToggleKnobDragTracksPointerAndCommitsBothDirections)
+{
+	g_Config.m_QmUiMotionLevel = 2;
+	m_Toggle = false;
+	CUiV2AnimationRuntime Animation;
+	auto Ctx = ui_widget::ControlContext(&m_Ui);
+	Ctx.m_pAnim = &Animation;
+	const CUIRect Switch{20, 20, 33, 20};
+	const vec2 OffCenter{Switch.x + Switch.h * 0.5f, Switch.Center().y};
+	const vec2 OnCenter{Switch.x + Switch.w - Switch.h * 0.5f, Switch.Center().y};
+	const auto MoveTo = [&](const vec2 &Position) {
+		const vec2 Pixels = Position * vec2(m_Recording.WindowWidth(), m_Recording.WindowHeight()) / m_Ui.Screen()->Size();
+		const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
+		m_Ui.OnCursorMove(Delta.x, Delta.y);
+	};
+	const auto FrameAt = [&](const vec2 &Position, bool Held) {
+		MoveTo(Position);
+		m_Input.m_HeldKey = Held ? KEY_MOUSE_1 : 0;
+		m_Client.AdvanceFrame();
+		m_Ui.Update();
+		Animation.Advance(1.0f / 60.0f);
+		m_Recording.m_vSurfaces.clear();
+		m_Ui.BeginPreLayoutInput();
+		const bool Changed = ui_widget::Toggle(Ctx, &m_Toggle, &m_Toggle, Switch);
+		m_Ui.EndPreLayoutInput();
+		m_Ui.BeginBackgroundRender(true);
+		ui_widget::DrawToggle(Ctx, &m_Toggle, m_Toggle, Switch);
+		m_Ui.EndBackgroundRender(true);
+		return Changed;
+	};
+
+	EXPECT_FALSE(FrameAt(OffCenter, false));
+	EXPECT_FALSE(FrameAt(OffCenter, true));
+	EXPECT_FALSE(FrameAt(OnCenter, true));
+	EXPECT_FALSE(m_Toggle);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 3u);
+	const vec4 DraggedKnob = m_Recording.m_vSurfaces.back().m_Rect;
+	EXPECT_NEAR(DraggedKnob.x + DraggedKnob.z * 0.5f, OnCenter.x, 0.5f);
+
+	EXPECT_TRUE(FrameAt(OnCenter, false));
+	EXPECT_TRUE(m_Toggle);
+
+	EXPECT_FALSE(FrameAt(OnCenter, true));
+	EXPECT_FALSE(FrameAt(OffCenter, true));
+	EXPECT_TRUE(m_Toggle);
+	EXPECT_TRUE(FrameAt(OffCenter, false));
+	EXPECT_FALSE(m_Toggle);
 }
 
 TEST_F(QmBackgroundControlsIntegration, PageBackgroundOpacityDoesNotMultiplyControlFillOrBorder)

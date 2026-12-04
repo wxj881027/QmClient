@@ -28,7 +28,7 @@ inline void QmRenderChatEmojiHudWithDrawer(const CQmChatEmojiHud &Hud, CUi *pUi,
 		return;
 
 	const float ChromeScale = Token::CHROME_SCALE;
-	const SQmChatCompletionAppearance Appearance = QmChatCompletionAppearance(g_Config);
+	const SQmChatCompletionAppearance Appearance = QmChatCompletionAppearance();
 	const auto &Ime = Appearance.m_Theme;
 	const float Rounding = Ime.m_Radius * ChromeScale;
 	const CUIRect Panel{Layout.m_X, Layout.m_Y, Layout.m_W, Layout.m_H};

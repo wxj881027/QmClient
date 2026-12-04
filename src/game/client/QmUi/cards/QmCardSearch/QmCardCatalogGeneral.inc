@@ -2,15 +2,24 @@
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_client[] = {
-		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},
-		{Localizable("Saves file"), nullptr, "存档密码文件"},
-		{Localizable("Settings file"), nullptr, "设置文件"},
-		{Localizable("Skip the main menu"), nullptr, "跳过主菜单"},
+		{Localizable("Skip the main menu"), nullptr, "启动时跳过主菜单页面 跳过主菜单"},
 		{Localizable("Themes directory"), nullptr, "主题目录"},
 		{nullptr, "cl_menu_map", nullptr},
 		{nullptr, "cl_skip_start_menu", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-client", deck_general_client);
+}
+
+// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_update[] = {
+		{Localizable("Update channel"), "qm_update_preview_channel", "更新通道 正式版 预览"},
+		{Localizable("Check for updates automatically"), "qm_update_auto_check", "自动检查更新"},
+		{Localizable("Install downloaded updates when quitting"), "qm_update_install_on_exit", "退出时自动更新客户端 退出安装更新"},
+		{Localizable("Check for updates"), nullptr, "检查更新"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:general-update", deck_general_update);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
@@ -95,8 +104,10 @@ namespace
 		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
 		{Localizable("Chat Binds"), nullptr, "聊天绑定"},
-		{Localizable("Profiles"), nullptr, "配置文件"},
-		{Localizable("QmClient Settings"), nullptr, "QmClient 设置"},
+		{Localizable("Settings file"), nullptr, "设置文件"},
+		{Localizable("Saves file"), nullptr, "存档密码文件"},
+		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},
+		{Localizable("Personal identities"), nullptr, "个人身份 配置文件"},
 		{Localizable("War List"), nullptr, "敌对列表"},
 		{Localizable("Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below."), nullptr, "包含设置、绑定、配置档、聊天绑定与敌对列表；可在下方额外选择 cfg 文件。"},
 		{Localizable("Copy a .qmconfig file into the package folder, then refresh."), nullptr, "把 .qmconfig 复制到配置包目录后刷新。"},
@@ -104,6 +115,6 @@ namespace
 		{Localizable("Complete restore replaces the listed files. A backup is saved before importing. The client will restart."), nullptr, "完整恢复会替换列出的文件；导入前自动备份，客户端将重启。"},
 		{Localizable("Replace settings, binds and the listed cfg files, then restart? The current configuration will be backed up first."), nullptr, "替换设置、绑定和列出的 cfg 文件并重启？当前配置会先备份。"},
 		{Localizable("Select a configuration package to preview its contents."), nullptr, "选择一个配置包以预览内容。"},
-};
+	};
 	QM_CARD_SEARCH_REGISTER("deck:tclient-info-files", deck_tclient_info_files);
 }

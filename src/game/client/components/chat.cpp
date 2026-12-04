@@ -577,7 +577,7 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 		}
 		if(Event.m_Key == KEY_LEFT || Event.m_Key == KEY_RIGHT)
 			return m_EmojiHud.MoveSelectionHorizontal(Event.m_Key == KEY_LEFT ? -1 : 1, pInput, Cursor, !m_EditingNewLine);
-		if((Event.m_Key == KEY_RETURN || Event.m_Key == KEY_KP_ENTER) && !Input()->KeyIsPressed(KEY_LCTRL) && !Input()->KeyIsPressed(KEY_RCTRL))
+		if((Event.m_Key == KEY_RETURN || Event.m_Key == KEY_KP_ENTER || Event.m_Key == KEY_TAB) && !Input()->KeyIsPressed(KEY_LCTRL) && !Input()->KeyIsPressed(KEY_RCTRL))
 		{
 			std::string Completion;
 			size_t NewCursor = 0;

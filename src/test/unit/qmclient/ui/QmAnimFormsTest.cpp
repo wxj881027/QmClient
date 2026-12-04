@@ -266,6 +266,32 @@ TEST(ToggleLayout, PressGrowsTheRoundKnobAboutTheRestingCenterInEitherState)
 	}
 }
 
+TEST(ToggleLayout, DragProgressUsesKnobCenterTravelAndClampsOutsideTheTrack)
+{
+	const CUIRect Rect{10, 20, 54, 32};
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 26.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 48.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 37.0f), 0.5f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 0.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 80.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(CUIRect{10, 20, 0, 20}, 10.0f), 0.0f);
+}
+
+TEST(ToggleLayout, KnobHitRectExpandsTheRestingKnobWithoutChangingTheVisualLayout)
+{
+	const CUIRect Rect{10, 20, 54, 32};
+	const auto Layout = ui_widget::ResolveToggleLayout(Rect, 0.0f);
+	const CUIRect Hit = ui_widget::ResolveToggleKnobHitRect(Rect, 0.0f);
+	const float Grow = ui_token::control::SwitchKnobHitGrow(Layout.m_Track.h);
+	EXPECT_FLOAT_EQ(Hit.x, Layout.m_Knob.x - Grow);
+	EXPECT_FLOAT_EQ(Hit.y, Layout.m_Knob.y - Grow);
+	EXPECT_FLOAT_EQ(Hit.w, Layout.m_Knob.w + Grow * 2.0f);
+	EXPECT_FLOAT_EQ(Hit.h, Layout.m_Knob.h + Grow * 2.0f);
+	EXPECT_TRUE(Hit.Inside(Layout.m_Knob.Center()));
+	EXPECT_TRUE(Hit.Inside(vec2(Layout.m_Knob.x - Grow * 0.5f, Layout.m_Knob.Center().y)));
+	EXPECT_FALSE(Hit.Inside(vec2(Layout.m_Knob.x - Grow * 1.5f, Layout.m_Knob.Center().y)));
+}
+
 TEST(CircleCheckLayout, RingStaysInsideTheRowAndScalesWithHeight)
 {
 	for(const CUIRect Rect : {CUIRect{10, 20, 200, 24}, CUIRect{10, 20, 10, 40}, CUIRect{10, 20, 0, 0}})
