@@ -7,8 +7,7 @@
 #include <string_view>
 #include <vector>
 
-// CFG 文本编辑器的纯逻辑层：只做分行、分类、校验与写回行的收集，
-// 不依赖 CUi / IGraphics / CMenus，便于单测直接覆盖边界。
+// CFG 文本与文件树逻辑，不依赖 CUi / IGraphics / CMenus。
 namespace qm_cfg_editor
 {
 	// 与控制台单行上限同源（qm_bind_editor::MAX_CONFIG_LINE_BYTES）。
@@ -102,13 +101,26 @@ namespace qm_cfg_editor
 	// 补 .cfg 后缀；空串返回空（调用点据此拒绝保存）。
 	std::string SanitizeCfgFileName(std::string_view Name);
 
-	// 规范化后的相对路径：qm_bind/<文件名>。文件名非法时返回空串。
-	std::string BuildCfgPath(std::string_view Name);
+	// 在指定的库内目录中生成规范化文件名。路径非法时返回空串。
+	std::string BuildCfgPath(std::string_view Name, std::string_view Folder = CFG_FOLDER);
 
 	// 路径是否落在本库的 cfg 目录里（拒绝绝对路径、..、反斜杠与其它目录）。
 	bool IsOwnedCfgPath(std::string_view Path);
 
-	// bind 到按键时写入的命令：exec qm_bind/<文件名>（控制台从 SAVE 目录解析）。
+	struct SCfgTreeEntry
+	{
+		std::string m_Path;
+		int m_Depth;
+		bool m_IsDirectory;
+	};
+
+	// 按目录优先、名称排序列出树节点。路径相对于 SAVE，第一层深度为 1。
+	std::vector<SCfgTreeEntry> ScanCfgTree(std::string_view CfgFolderPath);
+
+	// 保留库内引用的完整路径，同时兼容原有的裸文件名引用。
+	std::string ExecRefCfgPath(std::string_view RefPath);
+
+	// 用完整路径生成控制台命令，目录或文件名包含空格等字符时加引号。
 	std::string ExecCommandForPath(std::string_view Path);
 
 	// 一行在屏幕上的真实步进（UI 单位）。
