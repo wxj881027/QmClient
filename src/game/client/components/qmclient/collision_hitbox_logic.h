@@ -97,6 +97,16 @@ public:
 	}
 };
 
+inline int QmHitboxCircleSegments(float RadiusPixels)
+{
+	if(!(RadiusPixels > 0.0f))
+		return CQmHitboxCircleDirections::MIN_SEGMENTS;
+	// 用弦高上界 r * (pi / n)^2 / 2 选段数。
+	constexpr float MaxChordErrorPixels = 0.25f;
+	const float Segments = pi * std::sqrt(RadiusPixels / (2.0f * MaxChordErrorPixels));
+	return static_cast<int>(std::ceil(std::clamp(Segments, static_cast<float>(CQmHitboxCircleDirections::MIN_SEGMENTS), static_cast<float>(CQmHitboxCircleDirections::MAX_SEGMENTS))));
+}
+
 struct SCollisionHitboxLine
 {
 	vec2 m_From;
@@ -106,10 +116,10 @@ struct SCollisionHitboxLine
 constexpr int COLLISION_HITBOX_CAPSULE_MAX_ARC_SEGMENTS = 64;
 constexpr int COLLISION_HITBOX_CAPSULE_MAX_LINES = 2 + COLLISION_HITBOX_CAPSULE_MAX_ARC_SEGMENTS * 2;
 
-// 按原顺序输出胶囊轮廓，调用方可直接填充绘制缓冲，避免中间数组。
+// 输出胶囊轮廓及边端点的外法线，直边与半圆共用接缝坐标。
 // 零长度线段退化为圆；非正半径、非有限输入和长度溢出不输出线段。
-template<typename TEmitLine>
-inline void BuildHitboxCapsuleOutline(vec2 From, vec2 To, float Radius, int ArcSegments, TEmitLine &&EmitLine)
+template<typename TEmitEdge>
+inline void BuildHitboxCapsuleEdges(vec2 From, vec2 To, float Radius, int ArcSegments, TEmitEdge &&EmitEdge)
 {
 	if(Radius <= 0.0f || !std::isfinite(Radius) || !std::isfinite(From.x) || !std::isfinite(From.y) || !std::isfinite(To.x) || !std::isfinite(To.y))
 		return;
@@ -126,40 +136,51 @@ inline void BuildHitboxCapsuleOutline(vec2 From, vec2 To, float Radius, int ArcS
 	if(SegmentLength <= 1e-6f)
 	{
 		const int CircleSegments = ArcSegments * 2;
-		vec2 Previous = From + vec2(std::cos(0.0f), std::sin(0.0f)) * Radius;
-		for(int Index = 0; Index < CircleSegments; ++Index)
+		const vec2 First(1.0f, 0.0f);
+		vec2 Previous = First;
+		for(int Index = 1; Index < CircleSegments; ++Index)
 		{
-			const float Angle = 2.0f * pi * (float)(Index + 1) / (float)CircleSegments;
-			const vec2 Current = From + vec2(std::cos(Angle), std::sin(Angle)) * Radius;
-			EmitLine(Previous, Current);
+			const float Angle = 2.0f * pi * Index / CircleSegments;
+			const vec2 Current(std::cos(Angle), std::sin(Angle));
+			EmitEdge(From + Previous * Radius, From + Current * Radius, Previous, Current);
 			Previous = Current;
 		}
+		EmitEdge(From + Previous * Radius, From + First * Radius, Previous, First);
 		return;
 	}
 
 	const vec2 Direction = Delta / SegmentLength;
 	const vec2 Normal(-Direction.y, Direction.x);
-	EmitLine(From + Normal * Radius, To + Normal * Radius);
-	EmitLine(To - Normal * Radius, From - Normal * Radius);
+	EmitEdge(From + Normal * Radius, To + Normal * Radius, Normal, Normal);
+	EmitEdge(To - Normal * Radius, From - Normal * Radius, -Normal, -Normal);
 
 	const float DirectionAngle = std::atan2(Direction.y, Direction.x);
-	const auto AppendArc = [&EmitLine, ArcSegments, Radius](vec2 Center, float StartAngle) {
-		vec2 Previous = Center + vec2(std::cos(StartAngle), std::sin(StartAngle)) * Radius;
-		for(int Index = 0; Index < ArcSegments; ++Index)
+	const auto AppendArc = [&EmitEdge, ArcSegments, Radius](vec2 Center, float StartAngle, vec2 StartNormal) {
+		vec2 Previous = StartNormal;
+		for(int Index = 1; Index < ArcSegments; ++Index)
 		{
-			const float Angle = StartAngle - pi * (float)(Index + 1) / (float)ArcSegments;
-			const vec2 Current = Center + vec2(std::cos(Angle), std::sin(Angle)) * Radius;
-			EmitLine(Previous, Current);
+			const float Angle = StartAngle - pi * Index / ArcSegments;
+			const vec2 Current(std::cos(Angle), std::sin(Angle));
+			EmitEdge(Center + Previous * Radius, Center + Current * Radius, Previous, Current);
 			Previous = Current;
 		}
+		EmitEdge(Center + Previous * Radius, Center - StartNormal * Radius, Previous, -StartNormal);
 	};
 
 	// 终点半圆向线段前进方向鼓出，起点半圆向反方向鼓出。
-	AppendArc(To, DirectionAngle + pi / 2.0f);
-	AppendArc(From, DirectionAngle - pi / 2.0f);
+	AppendArc(To, DirectionAngle + pi / 2.0f, Normal);
+	AppendArc(From, DirectionAngle - pi / 2.0f, -Normal);
 }
 
-// 保留按值获取轮廓的接口，渲染热路径使用上面的直接输出重载。
+template<typename TEmitLine>
+inline void BuildHitboxCapsuleOutline(vec2 From, vec2 To, float Radius, int ArcSegments, TEmitLine &&EmitLine)
+{
+	BuildHitboxCapsuleEdges(From, To, Radius, ArcSegments, [&](vec2 LineFrom, vec2 LineTo, vec2, vec2) {
+		EmitLine(LineFrom, LineTo);
+	});
+}
+
+// 仅需要中心线的调用方可按值取得轮廓。
 inline std::vector<SCollisionHitboxLine> BuildHitboxCapsuleOutline(vec2 From, vec2 To, float Radius, int ArcSegments = 16)
 {
 	std::vector<SCollisionHitboxLine> vLines;

@@ -27,6 +27,26 @@
 #include <vector>
 
 static constexpr size_t MAX_HITBOX_MAP_TILES = 4096 * 4096;
+static constexpr float STROKE_FEATHER_PIXELS = 1.25f;
+
+template<int MaxEdges, typename TEmitEdges>
+static void DrawHitboxStroke(IGraphics &Graphics, ColorRGBA Color, float Feather, const TEmitEdges &EmitEdges)
+{
+	IGraphics::CFreeformItem aQuads[MaxEdges * 2];
+	int NumQuads = 0;
+	EmitEdges([&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
+		const vec2 FromOffset = FromNormal * Feather;
+		const vec2 ToOffset = ToNormal * Feather;
+		// 判定轮廓是线条中心，向两侧逐渐淡出。
+		aQuads[NumQuads++] = IGraphics::CFreeformItem(From, To, From + FromOffset, To + ToOffset);
+		aQuads[NumQuads++] = IGraphics::CFreeformItem(To, From, To - ToOffset, From - FromOffset);
+	});
+	if(NumQuads == 0)
+		return;
+	const ColorRGBA Transparent = Color.WithAlpha(0.0f);
+	Graphics.SetColor4(Color, Color, Transparent, Transparent);
+	Graphics.QuadsDrawFreeform(aQuads, NumQuads);
+}
 
 static ECollisionHitboxType HitboxTileType(int Tile)
 {
@@ -123,36 +143,53 @@ ColorRGBA CCollisionHitbox::WeaponColor(float Alpha) const
 	return Color;
 }
 
+void CCollisionHitbox::DrawLine(vec2 From, vec2 To, ColorRGBA Color)
+{
+	if(Color.a <= 0.0f)
+		return;
+
+	const vec2 Delta = To - From;
+	const float Length = length(Delta);
+	if(Length <= 0.0f || !std::isfinite(Length))
+		return;
+	const vec2 Normal = vec2(-Delta.y, Delta.x) / Length;
+	DrawHitboxStroke<1>(*Graphics(), Color, m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, [&](const auto &EmitEdge) {
+		EmitEdge(From, To, Normal, Normal);
+	});
+}
+
 void CCollisionHitbox::DrawCross(vec2 Position, float Size, ColorRGBA Color)
 {
 	if(Color.a <= 0.0f)
 		return;
 
-	Graphics()->SetColor(Color);
-	IGraphics::CLineItem aLines[2] = {
-		{Position.x - Size, Position.y, Position.x + Size, Position.y},
-		{Position.x, Position.y - Size, Position.x, Position.y + Size}};
-	Graphics()->LinesDraw(aLines, 2);
+	const vec2 Horizontal(Size, 0.0f);
+	const vec2 Vertical(0.0f, Size);
+	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Size * 0.5f);
+	DrawHitboxStroke<2>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+		EmitEdge(Position - Horizontal, Position + Horizontal, vec2(0.0f, 1.0f), vec2(0.0f, 1.0f));
+		EmitEdge(Position - Vertical, Position + Vertical, vec2(-1.0f, 0.0f), vec2(-1.0f, 0.0f));
+	});
 }
 
-void CCollisionHitbox::DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Color, int Segments)
+void CCollisionHitbox::DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Color)
 {
 	if(Radius <= 0.0f || Color.a <= 0.0f)
 		return;
 
-	Segments = std::clamp(Segments, CQmHitboxCircleDirections::MIN_SEGMENTS, CQmHitboxCircleDirections::MAX_SEGMENTS);
-	IGraphics::CLineItem aLines[CQmHitboxCircleDirections::MAX_SEGMENTS];
+	const int Segments = QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel);
 	const vec2 *pDirections = m_CircleDirections.Get(Segments);
-	vec2 Previous = Center + pDirections[0] * Radius;
-	for(int Segment = 0; Segment < Segments; ++Segment)
-	{
-		const vec2 Current = Center + pDirections[Segment + 1] * Radius;
-		aLines[Segment] = IGraphics::CLineItem(Previous, Current);
-		Previous = Current;
-	}
-
-	Graphics()->SetColor(Color);
-	Graphics()->LinesDraw(aLines, Segments);
+	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
+	DrawHitboxStroke<CQmHitboxCircleDirections::MAX_SEGMENTS>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+		vec2 From = Center + pDirections[0] * Radius;
+		for(int Segment = 0; Segment < Segments; ++Segment)
+		{
+			const vec2 ToNormal = pDirections[Segment + 1 == Segments ? 0 : Segment + 1];
+			const vec2 To = Center + ToNormal * Radius;
+			EmitEdge(From, To, pDirections[Segment], ToNormal);
+			From = To;
+		}
+	});
 }
 
 void CCollisionHitbox::DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color)
@@ -160,35 +197,28 @@ void CCollisionHitbox::DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color
 	if(Radius <= 0.0f || Color.a <= 0.0f)
 		return;
 
-	const float Left = Center.x - Radius;
-	const float Right = Center.x + Radius;
-	const float Top = Center.y - Radius;
-	const float Bottom = Center.y + Radius;
-	IGraphics::CLineItem aLines[4] = {
-		{Left, Top, Right, Top},
-		{Left, Bottom, Right, Bottom},
-		{Left, Top, Left, Bottom},
-		{Right, Top, Right, Bottom}};
-
-	Graphics()->SetColor(Color);
-	Graphics()->LinesDraw(aLines, 4);
+	const vec2 aCorners[] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
+	DrawHitboxStroke<4>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+		for(int Index = 0; Index < 4; ++Index)
+		{
+			const vec2 From = aCorners[Index];
+			const vec2 To = aCorners[(Index + 1) % 4];
+			EmitEdge(Center + From * Radius, Center + To * Radius, From, To);
+		}
+	});
 }
 
-void CCollisionHitbox::DrawCapsuleOutline(vec2 From, vec2 To, float Radius, ColorRGBA Color, int ArcSegments)
+void CCollisionHitbox::DrawCapsuleOutline(vec2 From, vec2 To, float Radius, ColorRGBA Color)
 {
-	if(Color.a <= 0.0f)
+	if(Radius <= 0.0f || Color.a <= 0.0f)
 		return;
 
-	IGraphics::CLineItem aLines[COLLISION_HITBOX_CAPSULE_MAX_LINES];
-	int NumLines = 0;
-	BuildHitboxCapsuleOutline(From, To, Radius, ArcSegments, [&](vec2 LineFrom, vec2 LineTo) {
-		aLines[NumLines++] = IGraphics::CLineItem(LineFrom, LineTo);
+	const int ArcSegments = (QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel) + 1) / 2;
+	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
+	DrawHitboxStroke<COLLISION_HITBOX_CAPSULE_MAX_LINES>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+		BuildHitboxCapsuleEdges(From, To, Radius, ArcSegments, EmitEdge);
 	});
-	if(NumLines == 0)
-		return;
-
-	Graphics()->SetColor(Color);
-	Graphics()->LinesDraw(aLines, NumLines);
 }
 
 bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projectile, vec2 &Position, vec2 &PreviousPosition) const
@@ -395,7 +425,7 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 		return;
 
 	Graphics()->TextureClear();
-	Graphics()->LinesBegin();
+	Graphics()->QuadsBegin();
 
 	const float PointSize = 3.0f;
 	const float SampleOffset = CCharacterCore::PhysicalSize() / 3.0f;
@@ -431,7 +461,7 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 		if(!QmCollision::CanRoundPosition(Position))
 			continue;
 		if(Visibility.m_TeeCircle)
-			DrawCircleOutline(Position, CCharacterCore::PhysicalSize(), TeeColor(ClientId, PlayerAlpha), 36);
+			DrawCircleOutline(Position, CCharacterCore::PhysicalSize(), TeeColor(ClientId, PlayerAlpha));
 
 		if(Visibility.m_TeeCheckPoints)
 		{
@@ -461,7 +491,7 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 		}
 	}
 
-	Graphics()->LinesEnd();
+	Graphics()->QuadsEnd();
 }
 
 void CCollisionHitbox::RenderPickupHitboxes()
@@ -483,7 +513,7 @@ void CCollisionHitbox::RenderPickupHitboxes()
 	const bool BlinkingPickup = (Ticks % 22) < 4;
 
 	Graphics()->TextureClear();
-	Graphics()->LinesBegin();
+	Graphics()->QuadsBegin();
 
 	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
 	{
@@ -509,7 +539,7 @@ void CCollisionHitbox::RenderPickupHitboxes()
 		DrawBoxOutline(Data.m_Pos, PickupRadius, ShieldColor);
 	}
 
-	Graphics()->LinesEnd();
+	Graphics()->QuadsEnd();
 }
 
 void CCollisionHitbox::RenderHammerHitboxes()
@@ -542,10 +572,8 @@ void CCollisionHitbox::RenderHammerHitboxes()
 			continue;
 
 		const ColorRGBA HammerColor = WeaponColor(PlayerAlpha);
-		const IGraphics::CLineItem AimLine(Player.m_RenderPos, RenderHitPosition);
-		Graphics()->SetColor(HammerColor.WithMultipliedAlpha(0.6f));
-		Graphics()->LinesDraw(&AimLine, 1);
-		DrawCircleOutline(RenderHitPosition, HitRadius, HammerColor, 28);
+		DrawLine(Player.m_RenderPos, RenderHitPosition, HammerColor.WithMultipliedAlpha(0.6f));
+		DrawCircleOutline(RenderHitPosition, HitRadius, HammerColor);
 		DrawCross(RenderHitPosition, 4.0f, HammerColor);
 
 		int aTargetIds[MAX_CLIENTS];
@@ -556,7 +584,7 @@ void CCollisionHitbox::RenderHammerHitboxes()
 			CCharacter *pTarget = GameClient()->m_PredictedWorld.GetCharacterById(TargetId);
 			if(!pTarget || !IsOnScreen(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize()))
 				continue;
-			DrawCircleOutline(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha), 36);
+			DrawCircleOutline(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha));
 		}
 	}
 }
@@ -603,18 +631,16 @@ void CCollisionHitbox::RenderProjectileHitboxes(const SQmCollisionHitboxVisibili
 		if(Display.m_ShowTrail)
 		{
 			const ColorRGBA ProjectileColor = WeaponColor(ProjectileAlpha * 0.85f);
-			const IGraphics::CLineItem TrailLine(PreviousPosition, Position);
-			Graphics()->SetColor(ProjectileColor);
-			Graphics()->LinesDraw(&TrailLine, 1);
+			DrawLine(PreviousPosition, Position, ProjectileColor);
 			DrawCross(Position, 4.0f, ProjectileColor);
 		}
 		if(Display.m_FreezeRadius > 0.0f)
-			DrawCircleOutline(Position, Display.m_FreezeRadius, FreezeColor(ProjectileAlpha), 36);
+			DrawCircleOutline(Position, Display.m_FreezeRadius, FreezeColor(ProjectileAlpha));
 
 		if(Display.m_ShowExplosion)
 		{
-			DrawCircleOutline(Position, ExplosionRadius, WeaponColor(ProjectileAlpha * 0.65f), 48);
-			DrawCircleOutline(Position, ExplosionInnerRadius, WeaponColor(ProjectileAlpha), 36);
+			DrawCircleOutline(Position, ExplosionRadius, WeaponColor(ProjectileAlpha * 0.65f));
+			DrawCircleOutline(Position, ExplosionInnerRadius, WeaponColor(ProjectileAlpha));
 		}
 	}
 }
@@ -666,21 +692,14 @@ void CCollisionHitbox::RenderLaserHitboxes(const SQmCollisionHitboxVisibility &V
 			continue;
 
 		const ColorRGBA LaserColor = FreezeLaser ? FreezeColor(LaserAlpha) : WeaponColor(LaserAlpha);
-		const IGraphics::CLineItem LaserLine(Data.m_From, Data.m_To);
-		Graphics()->SetColor(LaserColor);
-		Graphics()->LinesDraw(&LaserLine, 1);
+		DrawLine(Data.m_From, Data.m_To, LaserColor);
 		if(FreezeLaser)
 		{
 			// 冻结光束实际按角色半径命中，显示为沿光束扫掠的胶囊体积。
-			DrawCapsuleOutline(Data.m_From, Data.m_To, CCharacterCore::PhysicalSize(), LaserColor.WithMultipliedAlpha(0.85f), 16);
-			DrawCircleOutline(Data.m_From, 5.0f, LaserColor.WithMultipliedAlpha(0.7f), 16);
-			DrawCircleOutline(Data.m_To, 7.0f, LaserColor, 20);
+			DrawCapsuleOutline(Data.m_From, Data.m_To, CCharacterCore::PhysicalSize(), LaserColor.WithMultipliedAlpha(0.85f));
 		}
-		else
-		{
-			DrawCircleOutline(Data.m_From, 5.0f, LaserColor.WithMultipliedAlpha(0.7f), 16);
-			DrawCircleOutline(Data.m_To, 7.0f, LaserColor, 20);
-		}
+		DrawCircleOutline(Data.m_From, 5.0f, LaserColor.WithMultipliedAlpha(0.7f));
+		DrawCircleOutline(Data.m_To, 7.0f, LaserColor);
 	}
 }
 
@@ -717,17 +736,15 @@ void CCollisionHitbox::RenderHookHitboxes()
 			continue;
 
 		const ColorRGBA HookColor = WeaponColor(HookAlpha * 0.8f);
-		const IGraphics::CLineItem HookLine(StartPosition, HookPosition);
-		Graphics()->SetColor(HookColor);
-		Graphics()->LinesDraw(&HookLine, 1);
-		DrawCircleOutline(HookPosition, 6.0f, HookColor, 16);
+		DrawLine(StartPosition, HookPosition, HookColor);
+		DrawCircleOutline(HookPosition, 6.0f, HookColor);
 
 		const int HookedClientId = pCore->HookedPlayer();
 		if(HookedClientId >= 0 && HookedClientId < MAX_CLIENTS)
 		{
 			CCharacter *pHookedChar = GameClient()->m_PredictedWorld.GetCharacterById(HookedClientId);
 			if(pHookedChar && IsOnScreen(GameClient()->m_aClients[HookedClientId].m_RenderPos, CCharacterCore::PhysicalSize()))
-				DrawCircleOutline(GameClient()->m_aClients[HookedClientId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.55f, 0.1f, HookAlpha), 36);
+				DrawCircleOutline(GameClient()->m_aClients[HookedClientId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.55f, 0.1f, HookAlpha));
 		}
 	}
 }
@@ -739,7 +756,7 @@ void CCollisionHitbox::RenderWeaponHitboxes(const SQmCollisionHitboxVisibility &
 		return;
 
 	Graphics()->TextureClear();
-	Graphics()->LinesBegin();
+	Graphics()->QuadsBegin();
 	if(Visibility.m_HammerAndHook)
 		RenderHammerHitboxes();
 	if(Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)
@@ -749,7 +766,7 @@ void CCollisionHitbox::RenderWeaponHitboxes(const SQmCollisionHitboxVisibility &
 	}
 	if(Visibility.m_HammerAndHook)
 		RenderHookHitboxes();
-	Graphics()->LinesEnd();
+	Graphics()->QuadsEnd();
 }
 
 void CCollisionHitbox::OnRender()
@@ -785,6 +802,14 @@ void CCollisionHitbox::OnRender()
 		100.0f, 100.0f, 100.0f,
 		0.0f, 0.0f,
 		Graphics()->GameScreenAspect(), GameClient()->m_Camera.m_Zoom, aPoints);
+	const int Width = Graphics()->ScreenWidth();
+	const int Height = Graphics()->ScreenHeight();
+	if(Width <= 0 || Height <= 0)
+		return;
+	m_WorldUnitsPerPixel = std::max((aPoints[2] - aPoints[0]) / Width, (aPoints[3] - aPoints[1]) / Height);
+	if(m_WorldUnitsPerPixel <= 0.0f || !std::isfinite(m_WorldUnitsPerPixel))
+		return;
+
 	Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
 
 	if(Visibility.m_MapBorders)

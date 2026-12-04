@@ -31,6 +31,7 @@ private:
 
 	// 单位圆方向按分段数预计算并复用，避免每次绘制重复三角运算。
 	CQmHitboxCircleDirections m_CircleDirections;
+	float m_WorldUnitsPerPixel = 0.0f;
 
 	float HitboxAlpha() const;
 	bool HitboxModeEnabled() const;
@@ -40,10 +41,11 @@ private:
 	ColorRGBA FreezeColor(float Alpha) const;
 	ColorRGBA TeeColor(int ClientId, float Alpha) const;
 	ColorRGBA WeaponColor(float Alpha) const;
+	void DrawLine(vec2 From, vec2 To, ColorRGBA Color);
 	void DrawCross(vec2 Position, float Size, ColorRGBA Color);
-	void DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Color, int Segments = 32);
+	void DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Color);
 	void DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color);
-	void DrawCapsuleOutline(vec2 From, vec2 To, float Radius, ColorRGBA Color, int ArcSegments = 16);
+	void DrawCapsuleOutline(vec2 From, vec2 To, float Radius, ColorRGBA Color);
 	bool GetProjectileRenderPosition(const class CProjectileData &Projectile, vec2 &Position, vec2 &PreviousPosition) const;
 
 	void RenderTileHitboxes();
