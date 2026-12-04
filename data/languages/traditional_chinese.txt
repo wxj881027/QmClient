@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == 開始錄製視頻
 
+Start recording only on connect
+== 僅在進入伺服器時開始錄製
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == 開始錄製快速練習線路，或在暫停後繼續。錄製始終是手動的：按下之前不會記錄任何內容。
 

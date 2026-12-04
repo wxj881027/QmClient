@@ -18903,7 +18903,7 @@ polish = "Maksymalna liczba automatycznych zrzutów ekranu"
 [[message]]
 key = "Max statboard screenshots"
 [message.translations]
-simplified_chinese = "最大统计板截图数"
+simplified_chinese = "最大计分板截图数"
 traditional_chinese = "最大統計板截圖數"
 japanese = "統計ボードのスクリーンショット最大数"
 korean = "통계판 스크린샷 최대 수"
@@ -18915,6 +18915,7 @@ brazilian_portuguese = "Máximo de capturas do quadro de estatísticas"
 portuguese = "Máximo de capturas do quadro de estatísticas"
 turkish = "Maksimum istatistik ekran görüntüsü"
 polish = "Maksymalna liczba zrzutów ekranu statystyk"
+
 
 [[message]]
 key = "Move and switch"

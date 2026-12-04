@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == 비디오 녹화 시작
 
+Start recording only on connect
+== 서버에 접속할 때만 녹화 시작
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == 빠른 연습 라인 녹화를 시작하거나 일시정지 후 이어서 녹화합니다. 녹화는 항상 수동이며, 누르기 전에는 아무것도 기록되지 않습니다.
 

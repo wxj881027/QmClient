@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == 動画の録画を開始
 
+Start recording only on connect
+== 接続時のみ録画を開始
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == 高速練習ラインの録画を開始するか、一時停止後に再開します。録画は常に手動です。押すまで何も記録されません。
 

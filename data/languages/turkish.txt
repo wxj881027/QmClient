@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == Bir video kaydetmeye başla
 
+Start recording only on connect
+== Kaydı yalnızca sunucuya bağlanırken başlat
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == Hızlı pratik hattının kaydını başlatır veya duraklatmadan sonra devam eder. Kayıt her zaman manueldir: basılmadan hiçbir şey kaydedilmez.
 

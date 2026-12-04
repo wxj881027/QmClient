@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == Начать запись видео
 
+Start recording only on connect
+== Начинать запись только при подключении
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == Начинает запись линии быстрой практики или продолжает после паузы. Запись всегда ручная: до нажатия ничего не записывается.
 

@@ -15861,6 +15861,9 @@ Start recording a demo
 Start recording a video
 == Iniciar grabación de un video
 
+Start recording only on connect
+== Iniciar la grabación solo al conectar
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == Inicia la grabación de la línea de práctica rápida o la reanuda tras una pausa. La grabación siempre es manual: no se graba nada hasta pulsar.
 

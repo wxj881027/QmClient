@@ -1737,7 +1737,7 @@ polish = "Automatyczne upraszczanie efektów przy tłoku"
 [[message]]
 key = "Automatic game-end scoreboard screenshot"
 [message.translations]
-simplified_chinese = "自动游戏结束统计板屏幕截图"
+simplified_chinese = "游戏结束时自动截取计分板"
 traditional_chinese = "自動遊戲結束統計板屏幕截圖"
 japanese = "ゲーム終了時の自動スコアボードスクリーンショット"
 korean = "게임 종료 시 자동 점수판 스크린샷"
@@ -1769,7 +1769,7 @@ polish = "Automatycznie banuj adresy z czarnej listy"
 [[message]]
 key = "Automatically create statboard csv"
 [message.translations]
-simplified_chinese = "自动将统计板导出为 csv 文件"
+simplified_chinese = "自动将计分板导出为 CSV 文件"
 traditional_chinese = "自動將統計板導出為 csv 文件"
 japanese = "統計ボードの CSV を自動生成"
 korean = "통계판 CSV 자동 생성"
@@ -1849,7 +1849,7 @@ polish = "Automatycznie rób zrzut ekranu po zakończeniu gry"
 [[message]]
 key = "Automatically take statboard screenshot"
 [message.translations]
-simplified_chinese = "自动对统计板截图"
+simplified_chinese = "自动对计分板截图"
 traditional_chinese = "自動對統計板截圖"
 japanese = "統計ボードのスクリーンショットを自動撮影"
 korean = "통계판 스크린샷 자동 촬영"
@@ -10169,7 +10169,7 @@ polish = "Ikony"
 [[message]]
 key = "If 1, auto record only once on connect; if 0, auto record restarts after game end"
 [message.translations]
-simplified_chinese = "若为 1，仅在连接时自动开始录制一次 demo；若为 0，游戏结束后也会重新自动开始录制"
+simplified_chinese = "开启后，同一次连接的普通回放连续录制。关闭后，新一局开始时会另开一个普通回放文件。"
 traditional_chinese = "若為 1，僅在連接時自動開始錄製一次 demo；若為 0，遊戲結束後也會重新自動開始錄製"
 japanese = "1 の場合、接続時に一度だけ自動録画を開始します。0 の場合、ゲーム終了後に自動録画が再開されます。"
 korean = "1이면 연결 시 한 번만 자동 녹화하고, 0이면 게임 종료 후 자동 녹화가 다시 시작됩니다."
@@ -10181,6 +10181,22 @@ brazilian_portuguese = "Se 1, grava automaticamente apenas uma vez ao conectar; 
 portuguese = "Se 1, grava automaticamente apenas uma vez ao conectar; se 0, a gravação automática recomeça após o fim do jogo"
 turkish = "1 ise, bağlantıda yalnızca bir kez otomatik kayıt yap; 0 ise, oyun bittikten sonra otomatik kayıt yeniden başlar"
 polish = "Jeśli 1, automatyczne nagrywanie tylko raz po połączeniu; jeśli 0, automatyczne nagrywanie wznawia się po zakończeniu gry"
+
+[[message]]
+key = "Start recording only on connect"
+[message.translations]
+simplified_chinese = "整次连接录为一个回放"
+traditional_chinese = "僅在進入伺服器時開始錄製"
+japanese = "接続時のみ録画を開始"
+korean = "서버에 접속할 때만 녹화 시작"
+russian = "Начинать запись только при подключении"
+german = "Aufnahme nur beim Verbinden starten"
+spanish = "Iniciar la grabación solo al conectar"
+french = "Démarrer l’enregistrement uniquement à la connexion"
+brazilian_portuguese = "Iniciar a gravação apenas ao conectar"
+portuguese = "Iniciar a gravação apenas ao ligar ao servidor"
+turkish = "Kaydı yalnızca sunucuya bağlanırken başlat"
+polish = "Rozpoczynaj nagrywanie tylko przy połączeniu"
 
 [[message]]
 key = "If 1, current driver is in blocking error state."
@@ -11785,7 +11801,7 @@ polish = "Maksymalna liczba automatycznych powtórek (0 = bez ograniczeń)"
 [[message]]
 key = "Maximum number of automatic scoreboard screenshots (0 = unlimited)"
 [message.translations]
-simplified_chinese = "自动创建的统计板屏幕截图的最大数量（0 = 无限制）"
+simplified_chinese = "自动保存的计分板截图上限（0 = 无限制）"
 traditional_chinese = "自動創建的統計板屏幕截圖的最大數量（0 = 無限制）"
 japanese = "自動スコアボードスクリーンショットの最大数（0 = 無制限）"
 korean = "자동 스코어보드 스크린샷 최대 개수 (0 = 무제한)"
@@ -17049,7 +17065,7 @@ polish = "Zapisz plik ustawień przy wyjściu"
 [[message]]
 key = "Save the best demo of each race"
 [message.translations]
-simplified_chinese = "保存每场游戏最佳记录的回放"
+simplified_chinese = "自动录制竞速最佳成绩回放"
 traditional_chinese = "保存每場遊戲最佳記錄的回放"
 japanese = "各レースのベストデモを保存"
 korean = "각 레이스의 최고 데모 저장"

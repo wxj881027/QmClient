@@ -5404,6 +5404,7 @@ Start playback of ghosts
 Start recording
 Start recording a demo
 Start recording a video
+Start recording only on connect
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 Start skin queue from a random position when entering a map
 Start the export paused

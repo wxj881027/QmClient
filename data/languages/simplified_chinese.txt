@@ -1570,7 +1570,7 @@ Automatic effect LOD when crowded
 == 同屏拥挤时自动降低特效
 
 Automatic game-end scoreboard screenshot
-== 自动游戏结束统计板屏幕截图
+== 游戏结束时自动截取计分板
 
 Automatic updates require Windows x64
 == 自动更新需要 Windows x64
@@ -1591,7 +1591,7 @@ Automatically copy manual screenshots to clipboard
 == 手动截图时自动复制到剪贴板
 
 Automatically create statboard csv
-== 自动将统计板导出为 csv 文件
+== 自动将计分板导出为 CSV 文件
 
 Automatically enable Gores auto-switch in Gores game mode
 == 在 Gores 游戏模式中自动启用 Gores 自动切换
@@ -1624,7 +1624,7 @@ Automatically take game over screenshot
 == 自动对游戏结束画面截图
 
 Automatically take statboard screenshot
-== 自动对统计板截图
+== 自动对计分板截图
 
 Autumn theme
 == 秋天
@@ -7678,7 +7678,7 @@ Identity
 == 身份
 
 If 1, auto record only once on connect; if 0, auto record restarts after game end
-== 若为 1，仅在连接时自动开始录制一次 demo；若为 0，游戏结束后也会重新自动开始录制
+== 开启后，同一次连接的普通回放连续录制。关闭后，新一局开始时会另开一个普通回放文件。
 
 If 1, current driver is in blocking error state.
 == 如果为 1，则当前驱动程序处于阻塞错误状态。
@@ -9373,7 +9373,7 @@ Max size
 == 最大尺寸
 
 Max statboard screenshots
-== 最大统计板截图数
+== 最大计分板截图数
 
 Max stroke entries to keep
 == 最多保留的描边条目数
@@ -9421,7 +9421,7 @@ Maximum number of automatic replays (0 = unlimited)
 == 自动录制回放的最大数量（0 = 无限制）
 
 Maximum number of automatic scoreboard screenshots (0 = unlimited)
-== 自动创建的统计板屏幕截图的最大数量（0 = 无限制）
+== 自动保存的计分板截图上限（0 = 无限制）
 
 Maximum number of clients on server
 == 服务器上允许的最大客户端数
@@ -13687,7 +13687,7 @@ Save team with code r.
 == 将队伍保存为代码 r
 
 Save the best demo of each race
-== 保存每场游戏最佳记录的回放
+== 自动录制竞速最佳成绩回放
 
 Save the current team
 == 保存当前队伍
@@ -16217,6 +16217,9 @@ Start recording a demo
 
 Start recording a video
 == 开始录制视频
+
+Start recording only on connect
+== 整次连接录为一个回放
 
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == 开始录制快速练习线路，或在暂停后继续。录制始终是手动的：按下之前不会记录任何内容。

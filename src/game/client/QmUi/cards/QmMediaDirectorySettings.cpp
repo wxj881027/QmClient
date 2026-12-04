@@ -856,6 +856,9 @@ namespace qm_media_directory
 		static CButtonContainer s_aChangeButtons[NUM_KINDS];
 		static CButtonContainer s_aOpenButtons[NUM_KINDS];
 		static CButtonContainer s_aResetButtons[NUM_KINDS];
+		float WidestLabel = 0.0f;
+		for(int Index = 0; Index < NUM_KINDS; ++Index)
+			WidestLabel = std::max(WidestLabel, pMenus->TextRender()->TextWidth(Metrics.m_BodySize, KindLabel(KindAt(Index)), -1, -1.0f));
 		for(int Index = 0; Index < NUM_KINDS; ++Index)
 		{
 			const EKind Kind = KindAt(Index);
@@ -867,12 +870,17 @@ namespace qm_media_directory
 				const float ButtonGap = std::max(2.0f, Metrics.m_LineSpacing * 0.25f);
 				const float ButtonsWidth = ButtonSize * 3.0f + ButtonGap * 2.0f;
 				const float MaxLabelWidth = std::max(0.0f, Row.w - ButtonsWidth - Metrics.m_LineSpacing - 80.0f);
-				const float LabelWidth = std::min(MaxLabelWidth, pMenus->TextRender()->TextWidth(Metrics.m_BodySize, KindLabel(Kind), -1, -1.0f) + Metrics.m_LineSpacing);
+				const float LabelWidth = std::min(MaxLabelWidth, WidestLabel + Metrics.m_LineSpacing);
 				CUIRect LabelRect, InputRect, ButtonsRect;
 				Row.VSplitLeft(LabelWidth, &LabelRect, &InputRect);
+				LabelRect.VSplitRight(std::min(LabelWidth, Metrics.m_LineSpacing), &LabelRect, nullptr);
 				InputRect.VSplitRight(ButtonsWidth, &InputRect, &ButtonsRect);
 				InputRect.VSplitRight(Metrics.m_LineSpacing * 0.5f, &InputRect, nullptr);
-				pMenus->Ui()->DoLabel(&LabelRect, KindLabel(Kind), Metrics.m_BodySize, TEXTALIGN_ML);
+				SLabelProperties LabelProps;
+				LabelProps.m_MaxWidth = LabelRect.w;
+				LabelProps.m_EllipsisAtEnd = true;
+				if(LabelRect.w > 0.0f)
+					pMenus->Ui()->DoLabel(&LabelRect, KindLabel(Kind), Metrics.m_BodySize, TEXTALIGN_ML, LabelProps);
 
 				CLineInputBuffered<IO_MAX_PATH_LENGTH> &Input = s_aDirectoryInputs[Index];
 				const std::string Absolute = AbsoluteDirectory(pMenus, Kind);

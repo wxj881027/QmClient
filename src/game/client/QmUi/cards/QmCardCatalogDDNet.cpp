@@ -148,14 +148,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			CUIRect Button;
 			CPerfTimer DemoSectionTimer;
 
-			if(Flow.Control("auto-race-record", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAutoRaceRecord, "Save the best demo of each race", Localize("Save the best demo of each race"), g_Config.m_ClAutoRaceRecord, &Button) && CanCommit)
-				{
-					g_Config.m_ClAutoRaceRecord ^= 1;
-				}
-			}
-			if(Flow.Control("replays", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("replays", DDNetMetrics.m_LineHeight, Button))
 			{
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClReplays, "Enable replays", Localize("Enable replays"), g_Config.m_ClReplays, &Button) && CanCommit)
 				{

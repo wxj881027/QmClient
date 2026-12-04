@@ -264,21 +264,29 @@ namespace qm_card_catalog
 				// 否则确认弹窗会在 RenderOnly 帧被丢弃，表现为路径和文件都没变化。
 				if(!pMenus->Ui()->RenderOnly())
 					qm_media_directory::Poll(pMenus);
-				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText) {
-					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Button))
+				const float RowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
+				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, const float LeadingGap = 0.0f) {
+					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Button))
 						*pEnabled ^= 1;
-					Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
 				};
 				DoToggle(&g_Config.m_ClAutoDemoRecord, "general-auto-demo-record", Localize("Automatically record demos"));
-				DoToggle(&g_Config.m_ClAutoScreenshot, "general-auto-screenshot", Localize("Automatically take game over screenshot"));
-				DoToggle(&g_Config.m_ClAutoStatboardScreenshot, "general-auto-statboard-screenshot", Localize("Automatically take statboard screenshot"));
-				DoToggle(&g_Config.m_ClAutoCSV, "general-auto-csv", Localize("Automatically create statboard csv"));
+				static SettingsDependentRows s_AutoDemoRows;
+				const auto AutoDemoRowStyle = ui_token::settings::MakeSubRowStyle(GeneralMetrics.m_BodySize, GeneralMetrics.m_LineSpacing);
+				if(const auto AutoDemoRows = s_AutoDemoRows.Reveal(pMenus->Ui(), Flow, g_Config.m_ClAutoDemoRecord != 0, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel, AutoDemoRowStyle))
+				{
+					if(AutoDemoRows.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button) &&
+						pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
+						g_Config.m_ClAutoDemoOnConnect ^= 1;
+				}
+				DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap);
+				DoToggle(&g_Config.m_ClAutoScreenshot, "general-auto-screenshot", Localize("Automatically take game over screenshot"), RowGap);
+				DoToggle(&g_Config.m_ClAutoStatboardScreenshot, "general-auto-statboard-screenshot", Localize("Automatically take statboard screenshot"), RowGap);
+				DoToggle(&g_Config.m_ClAutoCSV, "general-auto-csv", Localize("Automatically create statboard csv"), RowGap);
 				if(qm_screenshot_clipboard::Supported())
 				{
-					if(Flow.Control("general-screenshot-clipboard", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), g_Config.m_QmScreenshotClipboard, &Button))
-						g_Config.m_QmScreenshotClipboard ^= 1;
-					Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
+					DoToggle(&g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), RowGap);
 				}
+				Flow.Space(RowGap);
 				{
 					SQmCardBuildContext WatermarkCtx;
 					WatermarkCtx.m_pMenus = pMenus;
