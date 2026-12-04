@@ -695,6 +695,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_Outlines, "outlines");
 	AddComponent(&m_CollisionHitbox, "collision_hitbox");
 	AddComponent(&m_QmCheckpointGuide, "checkpoint_guide");
+	AddComponent(&m_QmSpeedupReverseHint, "speedup_reverse_hint");
 	AddComponent(&m_Pet, "pet");
 	AddComponent(&m_Particles.m_RenderExplosions, "particles_explosions");
 	AddComponent(&m_NamePlates, "nameplates");
@@ -2101,6 +2102,7 @@ void CGameClient::OnMapLoadStart()
 	CancelConnectionResourcePreparation();
 	m_MapLayersBackground.UnloadMap();
 	m_MapLayersForeground.UnloadMap();
+	m_QmSpeedupReverseHint.ClearMap();
 	Collision()->Unload();
 	Layers()->Unload();
 }
@@ -2150,6 +2152,9 @@ void CGameClient::OnConnected()
 	for(size_t ComponentIndex = 0; ComponentIndex < m_vpAll.size(); ++ComponentIndex)
 	{
 		auto *pComponent = m_vpAll[ComponentIndex];
+		// 逆向提示读取本图调参，等地图设置载入后再求解。
+		if(pComponent == &m_QmSpeedupReverseHint)
+			continue;
 		CPerfTimer MapLoadTimer(QmPerfEnabled());
 		const bool PrepareLiveGraphics = Live &&
 						 (pComponent == &m_MapImages || pComponent == &m_MapLayersBackground || pComponent == &m_MapLayersForeground);
@@ -2168,6 +2173,7 @@ void CGameClient::OnConnected()
 	LogConnectStage("components_map_load_total");
 	ConfigManager()->ResetGameSettings();
 	LoadMapSettings();
+	m_QmSpeedupReverseHint.OnMapLoad();
 	LogConnectStage("map_settings");
 
 	// 新一局开始：自杀保护回到配置默认状态，自动开启延迟重新计时。

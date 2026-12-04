@@ -383,6 +383,20 @@ namespace ui_token::world_lyrics
 	inline constexpr ColorRGBA TEXT{0.94f, 0.98f, 1.0f, 1.0f};
 }
 
+// 世界标签与坐标旁 Go! 共用的内部角色色。玩家只调整世界标签的整体不透明度。
+namespace ui_token::speedup_hint
+{
+	inline constexpr ColorRGBA PASS = color::SUCCESS;
+	inline constexpr ColorRGBA MARGINAL = color::WARNING;
+	inline constexpr ColorRGBA FAIL = color::DANGER;
+	inline constexpr ColorRGBA NEUTRAL{0.88f, 0.92f, 0.96f, 1.0f};
+	inline constexpr ColorRGBA IMPOSSIBLE{0.68f, 0.70f, 0.74f, 1.0f};
+	inline constexpr float LABEL_SIZE = 12.0f;
+	inline constexpr float LABEL_GAP = 3.0f;
+	inline constexpr float MIN_TILE_PIXELS = 20.0f;
+	inline constexpr float GO_GAP = 0.35f; // 按坐标字号计算行内间距。
+}
+
 // 离散滑块档位色板与满档渐变：UiDiscreteSliderLogic.cpp
 // 共享的唯一来源，禁止在调用文件复制。
 namespace ui_token::discrete_slider

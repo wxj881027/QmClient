@@ -75,6 +75,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
 
+#### 加速逆向提示角色色（speedup reverse hint roles）
+
+- 定义：地图加速带标签与坐标旁 `Go!` 共用稳定通过、临界通过、速度不足、中性和不可直穿五种语义角色色。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h` 的 `ui_token::speedup_hint::{PASS, MARGINAL, FAIL, NEUTRAL, IMPOSSIBLE}`。世界标签的字号、边缘间距和缩远隐藏门槛取 `LABEL_SIZE`、`LABEL_GAP`、`MIN_TILE_PIXELS`，`Go!` 字号取坐标行，间距按 `GO_GAP` 乘坐标字号。
+- 禁止的反面写法：在地图标签或名牌绘制时写角色色字面量，给每种状态单设颜色配置，或用 `Go!` 的颜色覆盖坐标本身。
+
 ### 2.1b TClient 页面 Token（TClient page token）
 
 - 定义：TClient 专属页面（字体、档案、配置、战争列表、状态栏、视觉、绑轮盘）的尺寸、比例、透明度与动效节流值只放在 `ui_token::tclient::<页面>`；页面代码只写语义名，不写裸浮点。
@@ -620,6 +626,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
 | Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
 | 模态确认 | 破坏性操作前 | 居中浮层 | 必须点确认/取消，Esc 等同取消 | `CUi::DoPopupMenu` + 确认上下文 |
+| 加速带速度标签 | 逆向提示开启且入口在可读视口内 | 地图世界空间，不占 HUD 布局 | 近距逆向接近或穿行时按速度变色 | `CQmSpeedupReverseHint`（`src/game/client/components/qmclient/speedup_reverse_hint.cpp`） |
+| 坐标旁 `Go!` | 角色命中逆向加速段，且坐标可见或达到唤出条件 | 坐标行尾部 | 每个角色仅展示一个目标段的状态，复用坐标行显隐与字号 | `CNamePlatePartSpeedupReverseGo`（`src/game/client/components/nameplates.cpp`） |
 
 ### 3.19 对比表：各类浮层与菜单
 
