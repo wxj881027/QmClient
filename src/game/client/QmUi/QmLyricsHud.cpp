@@ -92,7 +92,7 @@ void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEdit
 	const auto PreviousFlags = TextRender.GetRenderFlags();
 	const auto PreviousOutline = TextRender.GetTextOutlineColor();
 	TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
-	TextRender.SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	TextRender.SetRenderFlags(QmLyricsIslandTextIsAnimating(Presence) ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
 	TextRender.TextOutlineColor(0.0f, 0.0f, 0.0f, 0.42f * Alpha);
 	const float Radius = std::min(Panel.h * 0.5f, 4.9f);
 	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
