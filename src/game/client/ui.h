@@ -413,8 +413,7 @@ public:
 		int m_ReadCursorGlyphCount;
 		std::array<EQmIcon, 8> m_aQmIcons;
 		int m_NumQmIcons;
-		EFontPreset m_FontPreset;
-		vec2 m_TextPixelScale{};
+		STextContainerLayout m_TextLayout;
 		float m_FontSize;
 		int m_TextAlign;
 		float m_LabelMaxWidth;
@@ -614,6 +613,7 @@ class CCachedText
 	float m_FontSize = -1.0f;
 	float m_LineWidth = -1.0f;
 	int m_CursorFlags = 0;
+	STextContainerLayout m_TextLayout;
 	STextBoundingBox m_BoundingBox = {0.0f, 0.0f, 0.0f, 0.0f};
 	float m_MaxCharacterHeight = 0.0f;
 	float m_AlignedFontSize = 0.0f;
@@ -1476,7 +1476,6 @@ public:
 	float ButtonColorMul(const void *pId);
 
 	const CUIRect *Screen();
-	vec2 UiTextPixelScale() const;
 	void MapScreen();
 	float PixelSize();
 
@@ -1531,6 +1530,7 @@ public:
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;
 	void RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, int Align) const;
+	bool LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const;
 	void DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr, bool Render = true, bool *pTextContainerRecreated = nullptr) const;
 
 	/**
@@ -1998,8 +1998,8 @@ class CUiScopedFloatFontSize
 	unsigned m_PreviousFlags;
 
 public:
-	explicit CUiScopedFloatFontSize(ITextRender *pTextRender) :
-		m_pTextRender(pTextRender), m_PreviousFlags(pTextRender != nullptr ? pTextRender->GetRenderFlags() : 0)
+	explicit CUiScopedFloatFontSize(ITextRender *pTextRender, bool Enabled = true) :
+		m_pTextRender(Enabled ? pTextRender : nullptr), m_PreviousFlags(m_pTextRender != nullptr ? m_pTextRender->GetRenderFlags() : 0)
 	{
 		if(m_pTextRender != nullptr)
 			m_pTextRender->SetRenderFlags(m_PreviousFlags | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE);

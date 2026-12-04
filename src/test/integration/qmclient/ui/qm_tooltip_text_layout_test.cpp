@@ -377,7 +377,7 @@ TEST_F(QmTooltipTextLayout, CachedTextKeepsFinalGlyphsInsideClipWhileBubbleMoves
 			const CUIRect Projection = QmTooltipTextProjection(Screen, Target, Bubble);
 			pGraphics->MapScreen(Screen.x, Screen.y, Screen.x + Screen.w, Screen.y + Screen.h);
 			{
-				CQmTooltipTextScope Scope(TextRender());
+				CQmTooltipTextScope Scope(TextRender(), true);
 				Cache.Update(TextRender(), QmTooltipTextCursor({}, Layout.m_FontSize, Layout.m_LineWidth, 0), pText);
 			}
 			ASSERT_TRUE(Cache.Index().Valid());
@@ -415,6 +415,41 @@ TEST_F(QmTooltipTextLayout, CachedTextKeepsFinalGlyphsInsideClipWhileBubbleMoves
 			m_Ui.ClipDisable();
 		}
 	}
+}
+
+TEST_F(QmTooltipTextLayout, SettlingAndPixelScaleChangesRefreshTheCachedContainer)
+{
+	auto &Text = TextRender();
+	CCachedContainer Container(Text);
+	const CUIRect Target{21.31f, 32.29f, 140.0f, 26.0f};
+	const CUIRect Moving{21.02f, 32.29f, 140.0f, 26.0f};
+	const CTextCursor Cursor = QmTooltipTextCursor({}, 13.37f, 120.0f, 0);
+	m_Ui.Graphics()->MapScreen(0, 0, 960, 540);
+	const auto Draw = [&](const CUIRect &Bubble) {
+		const CQmTooltipTextScope Scope(Text, QmTooltipTextIsMoving(Target, Bubble));
+		Container.m_Cache.Update(Text, Cursor, "Hover");
+		const auto Index = Container.m_Cache.Index();
+		ASSERT_TRUE(Index.Valid());
+		Text.RenderTextContainer(Index, Text.DefaultTextColor(), Text.DefaultTextOutlineColor(), Target.x, Target.y);
+	};
+	Draw(Moving);
+	const auto MovingBounds = Text.GetBoundingBoxTextContainer(Container.m_Cache.Index());
+	EXPECT_FLOAT_EQ(MovingBounds.m_X, Target.x);
+	EXPECT_FLOAT_EQ(MovingBounds.m_Y, Target.y);
+	const auto MovingBytes = Graphics().m_BufferBytes;
+	Draw(Target);
+	EXPECT_GT(Graphics().m_BufferBytes, MovingBytes);
+	const auto RestingBounds = Text.GetBoundingBoxTextContainer(Container.m_Cache.Index());
+	EXPECT_FLOAT_EQ(RestingBounds.m_X, 21.5f);
+	EXPECT_FLOAT_EQ(RestingBounds.m_Y, 32.5f);
+	const auto RestingBytes = Graphics().m_BufferBytes;
+	Draw(Target);
+	EXPECT_EQ(Graphics().m_BufferBytes, RestingBytes);
+
+	m_Ui.Graphics()->MapScreen(0, 0, 1920, 1080);
+	Draw(Target);
+	EXPECT_GT(Graphics().m_BufferBytes, RestingBytes);
+	EXPECT_FLOAT_EQ(Container.m_Cache.LayoutCursor().m_AlignedFontSize, 13.0f);
 }
 
 TEST_F(QmTooltipTextLayout, SettingsConfigHelpWrapsIntoMultipleReadableLines)

@@ -71,6 +71,32 @@ TEST_F(QmTextScreenMapping, OffsetSuccessKeepsPixelAlignmentAndRestoresTheIncomi
 	EXPECT_EQ(Graphics().m_Draws, Draws + 1);
 }
 
+TEST_F(QmTextScreenMapping, FractionalProjectionOriginAlignsBothLinesAndDrawOffset)
+{
+	Graphics().MapScreen(-50.2f, 25.125f, 909.8f, 565.125f);
+	CTextCursor Cursor;
+	Cursor.SetPosition({0, 0});
+	Cursor.m_FontSize = 16;
+	Cursor.m_CalculateVisualBoundingBox = true;
+	ASSERT_TRUE(Text().CreateTextContainer(m_Container, &Cursor, "A\nA"));
+	ASSERT_EQ(Cursor.m_LineCount, 2);
+	ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
+	const auto ExpectPixel = [](float Pixel) { EXPECT_NEAR(Pixel, std::round(Pixel), 0.0001f); };
+	const IGraphics &Device = Graphics();
+	const vec2 Scale = Device.ScreenPixelScale();
+	const auto Original = Device.GetScreen();
+	ExpectPixel((Cursor.m_VisualLeft - Original.m_TopLeft.x) * Scale.x);
+	ExpectPixel((Cursor.m_VisualTop - Original.m_TopLeft.y) * Scale.y);
+	ExpectPixel((Cursor.m_VisualBottom - Original.m_TopLeft.y) * Scale.y);
+
+	Draw(31.18f, -42.12f);
+	ASSERT_FALSE(Graphics().m_vTextSubmissions.empty());
+	const CUIRect &Mapped = Graphics().m_vTextSubmissions.back().m_Screen;
+	ExpectPixel((Cursor.m_VisualLeft - Mapped.x) * Scale.x);
+	ExpectPixel((Cursor.m_VisualTop - Mapped.y) * Scale.y);
+	EXPECT_EQ(Device.GetScreen().m_TopLeft, Original.m_TopLeft);
+}
+
 TEST_F(QmTextScreenMapping, OffsetBufferedDrawFailureRestoresScreenAndKeepsTheContainerForRetry)
 {
 	ASSERT_TRUE(Prepare());

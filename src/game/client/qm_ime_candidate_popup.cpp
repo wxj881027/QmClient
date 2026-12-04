@@ -299,7 +299,7 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	const auto &Ime = Appearance.m_Theme;
 	const CQmImeScreenState ScreenState(*pGraphics, *pTextRender);
 	const unsigned OldRenderFlags = pTextRender->GetRenderFlags();
-	pTextRender->SetRenderFlags(OldRenderFlags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	pTextRender->SetRenderFlags(OldRenderFlags & ~(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE));
 
 	const float Height = Ime.m_ScreenHeight;
 	const float Width = Height * pGraphics->ScreenAspect();
@@ -426,6 +426,14 @@ void CQmImeCandidatePopup::Render(CGameClient *pGameClient, std::optional<SQmIme
 	const CQmImeTextColorState TextColorState(*pTextRender);
 	pTextRender->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.0f);
 
+	const CUIRect &Target = TargetPresentation.m_Rect;
+	const CUIRect &Moving = Presentation.m_Rect;
+	constexpr float EPSILON = 1e-3f;
+	const bool Subpixel = std::abs(Presentation.m_CandidateScale - 1.0f) > EPSILON ||
+			      std::abs(Moving.x - Target.x) > EPSILON || std::abs(Moving.y - Target.y) > EPSILON ||
+			      std::abs(Moving.w - Target.w) > EPSILON || std::abs(Moving.h - Target.h) > EPSILON;
+	const CUiScopedSubpixelText SubpixelText(pTextRender, Subpixel);
+
 	if(CandidateLayout.m_Count > 0)
 	{
 		// 候选数量保持不变，长词按当前宽度省略；胶囊展开后自然恢复完整文字。
@@ -496,7 +504,7 @@ void QmImeRenderStylePreview(CGameClient *pGameClient, const CUIRect &Rect)
 	const CQmImeScreenState ScreenState(*pGraphics, *pTextRender);
 	const CQmImeTextColorState TextColorState(*pTextRender);
 	const unsigned OldFlags = pTextRender->GetRenderFlags();
-	pTextRender->SetRenderFlags(OldFlags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	pTextRender->SetRenderFlags(OldFlags & ~(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE));
 	pTextRender->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.0f);
 	const auto Row = MeasureCandidateRow(pTextRender, State, 0, Ime, Rect.w);
 	const float Height = Row.m_Height + Ime.m_PaddingY * 2.0f;

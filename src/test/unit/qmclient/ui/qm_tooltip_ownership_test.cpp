@@ -386,7 +386,7 @@ TEST(QmTooltips, TextPreparationIgnoresTransparentCallerColorAndIconFontThenRest
 	STooltipTextObserver Render;
 	const STooltipTextObserver Before = Render;
 	{
-		CQmTooltipTextScope Scope(Render);
+		CQmTooltipTextScope Scope(Render, true);
 		EXPECT_EQ(Render.GetTextColor(), ColorRGBA(1, 1, 1, 1));
 		EXPECT_EQ(Render.GetFontPreset(), EFontPreset::DEFAULT_FONT);
 		EXPECT_EQ(Render.GetRenderFlags(), unsigned(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT));
@@ -762,6 +762,12 @@ namespace
 		int m_Deferred = 0;
 		bool m_FailRecreate = false;
 		std::string m_Text;
+		STextContainerLayout GetTextContainerLayout() const { return {}; }
+		void RecreateTextContainer(STextContainerIndex &Index, CTextCursor *pCursor, const char *pText)
+		{
+			DeleteTextContainer(Index);
+			RecreateTextContainerSoft(Index, pCursor, pText);
+		}
 		void RecreateTextContainerSoft(STextContainerIndex &Index, CTextCursor *pCursor, const char *pText)
 		{
 			if(!Index.Valid())
