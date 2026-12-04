@@ -3772,6 +3772,22 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 					// apply snapshot, cycle pointers
 					m_aReceivedSnapshots[Conn]++;
 
+					if(Conn == CONN_MAIN && State() == IClient::STATE_LOADING &&
+						m_aReceivedSnapshots[Conn] == 1 && GameTick >= MIN_TICK && GameTick <= MAX_TICK)
+					{
+						// 首份快照已入库，用中立输入确认它，让服务端可以发送后续增量。
+						const CNetObj_PlayerInput Input = {0, 0, -1};
+						const auto aInput = std::bit_cast<std::array<int, sizeof(Input) / sizeof(int)>>(Input);
+						static_assert(aInput.size() == MIN_INPUT_SIZE);
+						CMsgPacker Msg(NETMSG_INPUT, true);
+						Msg.AddInt(GameTick);
+						Msg.AddInt(GameTick);
+						Msg.AddInt(sizeof(Input));
+						for(const int Value : aInput)
+							Msg.AddInt(Value);
+						SendMsg(Conn, &Msg, MSGFLAG_FLUSH);
+					}
+
 					// TClient
 					if(!m_aExecuteOnJoinDone[Conn] && m_aReceivedSnapshots[Conn] > g_Config.m_QmExecuteOnJoinDelay)
 					{
