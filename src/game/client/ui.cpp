@@ -970,9 +970,7 @@ void CUi::RestorePopupFocus(const void *pId, CLineInput *pLineInput)
 	if(RestoreText)
 	{
 		// 只在真实控件确认存活后解引用，保留其光标与选择，不模拟鼠标按下。
-		m_pLastActiveItem = pLineInput;
-		TrackActiveTextInput(pLineInput);
-		pLineInput->Activate(EInputPriority::UI);
+		FocusTextInput(pLineInput);
 	}
 }
 
@@ -1031,6 +1029,18 @@ int CUi::DoButtonGroupKeyboard(const void *const *ppIds, const bool *pEnabled, i
 			return Focused;
 	}
 	return -1;
+}
+
+bool CUi::FocusTextInput(CLineInput *pLineInput)
+{
+	if(!Enabled() || RenderOnly() || UnderlyingPointerInputBlocked())
+		return false;
+	pLineInput->Activate(EInputPriority::UI);
+	if(!pLineInput->IsActive())
+		return false;
+	m_pLastActiveItem = pLineInput;
+	TrackActiveTextInput(pLineInput);
+	return true;
 }
 
 void CUi::TrackActiveTextInput(CLineInput *pLineInput)
@@ -2606,6 +2616,8 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	{
 		if(!Active)
 			JustGotActive = true;
+		// 本帧按下已经命中输入框，后画的按钮不能用上一帧的悬停项抢走这次按下。
+		m_pHotItem = pLineInput;
 		SetActiveItem(pLineInput);
 	}
 
@@ -2620,7 +2632,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	}
 	if(Enabled() && (Active || m_pLastActiveItem == pLineInput))
 		TrackActiveTextInput(pLineInput);
-	if(Enabled() && Active && !JustGotActive)
+	if(Enabled() && Active)
 		pLineInput->Activate(EInputPriority::UI);
 	else
 		pLineInput->Deactivate();

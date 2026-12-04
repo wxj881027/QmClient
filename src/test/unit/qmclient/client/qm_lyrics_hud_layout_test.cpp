@@ -209,6 +209,19 @@ TEST(QmLyricsIslandVisibility, PauseAtTenSecondsClosesAndPlaybackReopensFromTheC
 	EXPECT_FLOAT_EQ(State.m_Presence, 1);
 }
 
+TEST(QmLyricsIslandVisibility, LyricsTextUsesPixelAlignmentOnceTheEntranceSettles)
+{
+	SQmLyricsIslandVisibility State;
+	constexpr float Dt = 1.0f / 60.0f;
+	State.Update(true, true, false, Dt, 2);
+	EXPECT_TRUE(QmLyricsIslandTextIsAnimating(State.m_Position));
+	// 过冲时 Alpha 已经为 1，但面板仍在缩放和位移。
+	EXPECT_TRUE(QmLyricsIslandTextIsAnimating(1.02f));
+	for(int Frame = 0; Frame < 120; ++Frame)
+		State.Update(true, true, false, Dt, 2);
+	EXPECT_FALSE(QmLyricsIslandTextIsAnimating(State.m_Position));
+}
+
 TEST(QmLyricsIslandVisibility, MissingLyricsKeepOwnedRowsUntilExitFinishes)
 {
 	SQmLyricsIslandVisibility State;

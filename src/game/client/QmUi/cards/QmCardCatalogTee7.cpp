@@ -183,6 +183,17 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 		}
 	}
 
+	// 搜索框在工具栏内，皮肤内容的切换裁剪和输入屏蔽不应覆盖它。
+	static CLineInput s_SkinFilterInput(g_Config.m_ClSkinFilterString, sizeof(g_Config.m_ClSkinFilterString));
+	const IUiContext Tee7SkinSearchCtx = SettingsUiContext("settings_tee7_skin_search");
+	ui_widget::SInputFieldOptions SkinSearchOptions;
+	SkinSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
+	SkinSearchOptions.m_Clearable = true;
+	SkinSearchOptions.m_ReleaseFocusOnEnter = false;
+	SkinSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
+	SkinSearchOptions.m_FontSize = BodySize;
+	ui_widget::InputField(Tee7SkinSearchCtx, &s_SkinFilterInput, QuickSearch, SkinSearchOptions);
+
 	const float TransitionStrength = ReadUiSwitchAnimation(Tee7SwitchNode);
 	const bool TransitionActive = TransitionStrength > 0.0f && s_Tee7TransitionDirection != 0.0f;
 	const CUIRect ContentClip = MainView;
@@ -335,19 +346,6 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 	static CButtonContainer s_EditSkinTextureButton;
 	if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_EditSkinTextureButton, "tee7-edit-texture", Localize("Edit skin texture"), 0, &EditTextureButton, Metrics))
 		AssetsEditorOpen(ASSETS_EDITOR_TYPE_SKIN);
-
-	static CLineInput s_SkinFilterInput(g_Config.m_ClSkinFilterString, sizeof(g_Config.m_ClSkinFilterString));
-	const IUiContext Tee7SkinSearchCtx = SettingsUiContext("settings_tee7_skin_search");
-	ui_widget::SInputFieldOptions SkinSearchOptions;
-	SkinSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
-	SkinSearchOptions.m_Clearable = true;
-	SkinSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
-	SkinSearchOptions.m_FontSize = BodySize;
-	if(ui_widget::InputField(Tee7SkinSearchCtx, &s_SkinFilterInput, QuickSearch, SkinSearchOptions).m_Changed)
-	{
-		m_SkinList7LastRefreshTime = std::nullopt;
-		m_SkinPartsList7LastRefreshTime = std::nullopt;
-	}
 
 	static CButtonContainer s_DirectoryButton;
 	if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_DirectoryButton, "tee7-directory", Localize("Skins directory"), 0, &DirectoryButton, Metrics))
@@ -513,7 +511,8 @@ void CMenus::RenderSkinSelection7(CUIRect MainView, float BodySize)
 	s_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 
 	const auto RefreshTime = GameClient()->m_Skins7.LastRefreshTime();
-	if(GameClient()->m_Skins7.IsLoading() || !m_SkinList7LastRefreshTime.has_value() || m_SkinList7LastRefreshTime.value() != RefreshTime)
+	static std::string s_Filter;
+	if(GameClient()->m_Skins7.IsLoading() || !m_SkinList7LastRefreshTime.has_value() || m_SkinList7LastRefreshTime.value() != RefreshTime || s_Filter != g_Config.m_ClSkinFilterString)
 	{
 		s_vSkinNames.clear();
 		for(const CSkins7::CSkin &Skin : GameClient()->m_Skins7.GetSkins())
@@ -525,6 +524,7 @@ void CMenus::RenderSkinSelection7(CUIRect MainView, float BodySize)
 
 			s_vSkinNames.emplace_back(Skin.m_aName);
 		}
+		s_Filter = g_Config.m_ClSkinFilterString;
 		m_SkinList7LastRefreshTime = RefreshTime;
 	}
 
@@ -539,6 +539,7 @@ void CMenus::RenderSkinSelection7(CUIRect MainView, float BodySize)
 			break;
 		}
 	}
+	s_ListBox.SetActive(!Ui()->PointerInputBlocked() && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
 	s_ListBox.DoStart(50.0f, s_vSkinNames.size(), 4, 1, OldSelected, &MainView);
 
 	for(const std::string &SkinName : s_vSkinNames)
@@ -608,7 +609,8 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView, float BodySize)
 	s_ListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_GRID);
 	s_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 	const auto RefreshTime = GameClient()->m_Skins7.LastRefreshTime();
-	if(GameClient()->m_Skins7.IsLoading() || !m_SkinPartsList7LastRefreshTime.has_value() || m_SkinPartsList7LastRefreshTime.value() != RefreshTime)
+	static std::string s_Filter;
+	if(GameClient()->m_Skins7.IsLoading() || !m_SkinPartsList7LastRefreshTime.has_value() || m_SkinPartsList7LastRefreshTime.value() != RefreshTime || s_Filter != g_Config.m_ClSkinFilterString)
 	{
 		for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
 		{
@@ -624,6 +626,7 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView, float BodySize)
 				s_avPartNames[Part].emplace_back(SkinPart.m_aName);
 			}
 		}
+		s_Filter = g_Config.m_ClSkinFilterString;
 		m_SkinPartsList7LastRefreshTime = RefreshTime;
 	}
 
@@ -636,6 +639,7 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView, float BodySize)
 			break;
 		}
 	}
+	s_ListBox.SetActive(!Ui()->PointerInputBlocked() && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
 	s_ListBox.DoStart(72.0f, s_avPartNames[m_TeePartSelected].size(), 4, 1, OldSelected, &MainView, false, IGraphics::CORNER_NONE);
 
 	for(const std::string &PartName : s_avPartNames[m_TeePartSelected])

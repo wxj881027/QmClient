@@ -4,7 +4,9 @@
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
+#include <algorithm>
 #include <cstring>
+#include <utility>
 #include <unordered_set>
 #include <vector>
 
@@ -18,6 +20,7 @@ namespace
 		{
 			ColorRGBA m_Color;
 			vec2 m_Scale;
+			int m_Container;
 		};
 
 		uint32_t m_Version = 0;
@@ -70,15 +73,16 @@ namespace
 		{
 			EXPECT_EQ(m_Live.count(Container), 1u);
 			EXPECT_GT(Count, 0);
-			m_vDraws.push_back({m_Color, vec2(ScaleX, ScaleY)});
+			m_vDraws.push_back({m_Color, vec2(ScaleX, ScaleY), Container});
 		}
 		void DrawRect(float X, float Y, float W, float H, ColorRGBA Color, int Corners, float Radius) override { m_vCapsules.push_back(Color); }
 		void DrawCircle(float X, float Y, float Radius, int Segments) override { EXPECT_GT(Radius, 0.0f); }
+		void SetColorVertex(const CColorVertex *, size_t) override {}
 		void QuadsDrawFreeform(const CFreeformItem *pItems, int Count) override { m_vImmediate.insert(m_vImmediate.end(), pItems, pItems + Count); }
 	};
 }
 
-TEST(QmBadgeGeometryRender, BothBadgesUseTheSharedGeometricCapsuleWithoutTextureLoading)
+TEST(QmBadgeGeometryRender, BothBadgesUseTheSameRabbitGeometryWhenDistanceTexturesAreMissing)
 {
 	CBadgeGraphics Graphics;
 	CQmDeveloperBadge Developer;
@@ -89,8 +93,13 @@ TEST(QmBadgeGeometryRender, BothBadgesUseTheSharedGeometricCapsuleWithoutTexture
 	Developer.Render(&Graphics, {0, 0, 91, 24}, 1.0f, 0.0);
 	ASSERT_EQ(Graphics.m_vCapsules.size(), 2u);
 	EXPECT_FALSE(Graphics.m_vDraws.empty());
-	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {}, 1.0f);
-	EXPECT_EQ(Graphics.m_vCapsules.size(), 5u);
+	const auto DeveloperDraws = std::move(Graphics.m_vDraws);
+	Graphics.m_vDraws.clear();
+	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {}, 1.0f, 0.0);
+	ASSERT_FALSE(Graphics.m_vDraws.empty());
+	const int RabbitContainer = Graphics.m_vDraws.back().m_Container;
+	EXPECT_TRUE(std::any_of(DeveloperDraws.begin(), DeveloperDraws.end(), [&](const auto &Draw) { return Draw.m_Container == RabbitContainer; }));
+	EXPECT_FALSE(Graphics.m_vImmediate.empty());
 	Developer.Shutdown(&Graphics);
 	Sponsor.Shutdown(&Graphics);
 	EXPECT_TRUE(Graphics.m_Live.empty());
@@ -103,7 +112,7 @@ TEST(QmBadgeGeometryRender, RepeatedRenderingReusesUploadedGeometry)
 	Sponsor.Init(&Graphics);
 	const int Creates = Graphics.m_Creates;
 	for(int Frame = 0; Frame < 5; ++Frame)
-		Sponsor.RenderSurface(&Graphics, {10, 20, 160, 24}, {}, 1.0f);
+		Sponsor.RenderSurface(&Graphics, {10, 20, 160, 24}, {}, 1.0f, Frame * 0.25);
 	EXPECT_EQ(Graphics.m_Creates, Creates);
 	Sponsor.Shutdown(&Graphics);
 }
@@ -150,16 +159,18 @@ TEST(QmBadgeGeometryRender, ColourGroupsPreserveDeveloperAccentAndTextOnLegacyBa
 	Developer.Shutdown(&Graphics);
 }
 
-TEST(QmBadgeGeometryRender, SponsorEndPatternsKeepTheirAspectRatioForLongTitles)
+TEST(QmBadgeGeometryRender, SponsorRabbitRetainsItsAspectRatioAtDifferentWidths)
 {
 	CBadgeGraphics Graphics;
 	CQmTitleBadge Sponsor;
 	Sponsor.Init(&Graphics);
-	Sponsor.RenderSurface(&Graphics, {0, 0, 250, 48}, {}, 1.0f);
-	ASSERT_EQ(Graphics.m_vDraws.size(), 4u);
-	EXPECT_EQ(Graphics.m_vDraws[0].m_Scale, vec2(2, 2));
-	EXPECT_EQ(Graphics.m_vDraws[2].m_Scale, vec2(2, 2));
-	EXPECT_EQ(Graphics.m_vDraws[3].m_Scale, vec2(2, 2));
+	for(float Width : {132.0f, 250.0f})
+	{
+		Graphics.m_vDraws.clear();
+		Sponsor.RenderSurface(&Graphics, {0, 0, Width, 48}, {}, 1.0f, 0.0);
+		ASSERT_EQ(Graphics.m_vDraws.size(), 1u);
+		EXPECT_EQ(Graphics.m_vDraws[0].m_Scale, vec2(1.75f, 1.75f));
+	}
 	Sponsor.Shutdown(&Graphics);
 }
 
@@ -168,11 +179,12 @@ TEST(QmBadgeGeometryRender, HiddenAndTransparentBadgesDoNotDraw)
 	CBadgeGraphics Graphics;
 	CQmTitleBadge Sponsor;
 	Sponsor.Init(&Graphics);
-	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {}, 0.0f);
-	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {EQmTitleBadgeStyle::MOON, 0, 0}, 1.0f);
-	Sponsor.RenderSurface(&Graphics, {0, 0, 0, 24}, {}, 1.0f);
+	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {}, 0.0f, 0.0);
+	Sponsor.RenderSurface(&Graphics, {0, 0, 117, 24}, {EQmTitleBadgeStyle::MOON, 0, 0}, 1.0f, 0.0);
+	Sponsor.RenderSurface(&Graphics, {0, 0, 0, 24}, {}, 1.0f, 0.0);
 	EXPECT_TRUE(Graphics.m_vCapsules.empty());
 	EXPECT_TRUE(Graphics.m_vDraws.empty());
+	EXPECT_TRUE(Graphics.m_vImmediate.empty());
 	Sponsor.Shutdown(&Graphics);
 }
 
@@ -196,26 +208,13 @@ TEST(QmBadgeGeometryRender, ReinitializationAndRepeatedShutdownReleaseEachContai
 	CBadgeGraphics Graphics;
 	CQmTitleBadge Sponsor;
 	Sponsor.Init(&Graphics);
+	const int FirstCreates = Graphics.m_Creates;
+	ASSERT_GT(FirstCreates, 0);
 	Sponsor.Init(&Graphics);
-	EXPECT_EQ(Graphics.m_Creates, 14);
-	EXPECT_EQ(Graphics.m_Deletes, 7);
+	EXPECT_EQ(Graphics.m_Creates, FirstCreates * 2);
+	EXPECT_EQ(Graphics.m_Deletes, FirstCreates);
 	Sponsor.Shutdown(&Graphics);
 	Sponsor.Shutdown(&Graphics);
 	EXPECT_TRUE(Graphics.m_Live.empty());
 	EXPECT_EQ(Graphics.m_Creates, Graphics.m_Deletes);
-}
-
-TEST(QmBadgeGeometryRender, ShortTitleCropsTheLeftDecorationWithoutCompressingIt)
-{
-	CBadgeGraphics Graphics;
-	CQmTitleBadge Sponsor;
-	Sponsor.Init(&Graphics);
-	Sponsor.RenderSurface(&Graphics, {0, 0, 65, 24}, {}, 1.0f);
-	ASSERT_FALSE(Graphics.m_vImmediate.empty());
-	for(const auto &Q : Graphics.m_vImmediate)
-		EXPECT_LE(std::max({Q.m_X0, Q.m_X1, Q.m_X2, Q.m_X3}), 33.0001f);
-	ASSERT_EQ(Graphics.m_vDraws.size(), 2u);
-	EXPECT_EQ(Graphics.m_vDraws[0].m_Scale, vec2(1, 1));
-	EXPECT_EQ(Graphics.m_vDraws[1].m_Scale, vec2(1, 1));
-	Sponsor.Shutdown(&Graphics);
 }
