@@ -55,16 +55,16 @@ TEST_F(QmIconText, FilledHeartRebuildsStreamedContainerAndRestoresCallerPreset)
 	m_Ui.TextRender()->SetFontPreset(EFontPreset::ICON_FONT_BOLD);
 	g_Config.m_QmUiFriendIconFilled = 0;
 	ASSERT_TRUE(Draw(FontIcons::FONT_ICON_HEART));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_BOLD);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_BOLD);
 	EXPECT_FALSE(Draw(FontIcons::FONT_ICON_HEART));
 	g_Config.m_QmUiFriendIconFilled = 1;
 	EXPECT_TRUE(Draw(FontIcons::FONT_ICON_HEART));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_FILL);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_FILL);
 	EXPECT_EQ(m_Ui.TextRender()->GetFontPreset(), EFontPreset::ICON_FONT_BOLD);
 	EXPECT_FALSE(Draw(FontIcons::FONT_ICON_HEART));
 	g_Config.m_QmUiFriendIconFilled = 0;
 	EXPECT_TRUE(Draw(FontIcons::FONT_ICON_HEART));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_BOLD);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_BOLD);
 }
 
 TEST_F(QmIconText, FavoriteFillDoesNotChangeFriendOrOrdinaryText)
@@ -73,14 +73,14 @@ TEST_F(QmIconText, FavoriteFillDoesNotChangeFriendOrOrdinaryText)
 	g_Config.m_QmUiFavoriteIconFilled = 1;
 	g_Config.m_QmUiFriendIconFilled = 0;
 	ASSERT_TRUE(Draw(FontIcons::FONT_ICON_STAR));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_FILL);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_FILL);
 	ASSERT_TRUE(Draw(FontIcons::FONT_ICON_HEART));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT);
 	m_Ui.TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	g_Config.m_QmUiFriendIconFilled = 1;
 	ASSERT_TRUE(Draw("Body text"));
 	EXPECT_EQ(m_Label.m_NumQmIcons, 0);
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::DEFAULT_FONT);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::DEFAULT_FONT);
 }
 
 TEST_F(QmIconText, DirectContainerUsesFillAndImmediateDrawingRestoresTextState)
@@ -89,7 +89,7 @@ TEST_F(QmIconText, DirectContainerUsesFillAndImmediateDrawingRestoresTextState)
 	g_Config.m_QmUiFriendIconFilled = 1;
 	m_Ui.DoLabel(m_Label, &m_Rect, FontIcons::FONT_ICON_HEART, 14, TEXTALIGN_MC);
 	EXPECT_TRUE(m_Label.m_UITextContainer.Valid());
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_FILL);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_FILL);
 	const auto Color = m_Ui.TextRender()->GetTextColor();
 	const unsigned Flags = m_Ui.TextRender()->GetRenderFlags();
 	m_Ui.DoLabel(&m_Rect, FontIcons::FONT_ICON_HEART, 14, TEXTALIGN_MC);
@@ -107,13 +107,13 @@ TEST_F(QmIconText, FavoriteToggleFillScopeDrivesStarFaceAndRestoresPreference)
 		// 已收藏：开关强制实心星标，即使全局偏好是空心。
 		const CQmFavoriteStarFillScope FilledStar(true);
 		EXPECT_TRUE(Draw(FontIcons::FONT_ICON_STAR));
-		EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_FILL);
+		EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_FILL);
 	}
 	// 作用域只改收藏星标字面：好友心形仍按自己的配置画空心。
 	{
 		const CQmFavoriteStarFillScope FilledStar(true);
 		EXPECT_TRUE(Draw(FontIcons::FONT_ICON_HEART));
-		EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT);
+		EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT);
 	}
 	EXPECT_EQ(m_Ui.TextRender()->GetFontPreset(), EFontPreset::ICON_FONT);
 	g_Config.m_QmUiFavoriteIconFilled = 1;
@@ -121,12 +121,12 @@ TEST_F(QmIconText, FavoriteToggleFillScopeDrivesStarFaceAndRestoresPreference)
 		// 未收藏：即使全局偏好实心，开关也画空心星标。
 		const CQmFavoriteStarFillScope HollowStar(false);
 		EXPECT_TRUE(Draw(FontIcons::FONT_ICON_STAR));
-		EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT);
+		EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT);
 	}
 	EXPECT_EQ(m_Ui.TextRender()->GetFontPreset(), EFontPreset::ICON_FONT);
 	// 作用域外仍按全局偏好绘制，覆盖不会污染徽标或后续标签。
 	EXPECT_TRUE(Draw(FontIcons::FONT_ICON_STAR));
-	EXPECT_EQ(m_Label.m_FontPreset, EFontPreset::ICON_FONT_FILL);
+	EXPECT_EQ(m_Label.m_TextLayout.m_FontPreset, EFontPreset::ICON_FONT_FILL);
 	g_Config.m_QmUiFavoriteIconFilled = 0;
 }
 

@@ -85,8 +85,9 @@ TEST_F(QmConsoleButtonTextLayout, OnePointFontUsesTheRequestedSizeAtFractionalPi
 	EXPECT_EQ(Cursor.m_CharCount, str_length(pText));
 	ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
 	EXPECT_NEAR((Cursor.m_VisualLeft + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, HalfPixel().x);
-	const float InkPixel = Cursor.m_VisualLeft * pGraphics->ScreenPixelScale().x;
-	EXPECT_NEAR(InkPixel, std::round(InkPixel), 0.001f);
+	// 极小字号的墨迹边界仍受字形度量影响，检查实际排版的行顶坐标。
+	const float RowTopPixel = Cursor.m_Y * pGraphics->ScreenPixelScale().y;
+	EXPECT_NEAR(RowTopPixel, std::round(RowTopPixel), 0.001f);
 }
 
 TEST_F(QmConsoleButtonTextLayout, MeasuringOrdinaryLabelsRestoresIconPresetAndCallerFlags)

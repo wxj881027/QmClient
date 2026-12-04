@@ -120,55 +120,57 @@ TEST_F(QmSettingsTextRender, CachedTimeRefreshesLayoutAtTheNewPixelScale)
 	auto &Text = *m_Ui.TextRender();
 	CCachedText Cached;
 	m_Ui.Graphics()->MapScreen(0, 0, 960, 540);
-	Cached.Update(&Text, "1:23", 13.37f);
+	Cached.Update(&Text, "1:23", 13.75f);
 	EXPECT_FLOAT_EQ(Cached.AlignedFontSize(), 13.5f);
 	const auto Bytes = Graphics().m_BufferBytes;
 
 	Text.SetRenderFlags(TEXT_RENDER_FLAG_ONE_TIME_USE);
-	Cached.Update(&Text, "1:23", 13.37f);
+	Cached.Update(&Text, "1:23", 13.75f);
 	EXPECT_EQ(Graphics().m_BufferBytes, Bytes);
 
 	m_Ui.Graphics()->MapScreen(0, 0, 1920, 1080);
-	Cached.Update(&Text, "1:23", 13.37f);
+	Cached.Update(&Text, "1:23", 13.75f);
 	EXPECT_FLOAT_EQ(Cached.AlignedFontSize(), 13.0f);
 	EXPECT_GT(Graphics().m_BufferBytes, Bytes);
 }
 
 TEST_F(QmSettingsTextRender, StreamedLabelRebuildsForProjectionAndLayoutFlags)
 {
-	m_Ui.MapScreen();
+	// 两种投影应把同一请求字号量化到不同的逻辑字号。
+	m_Ui.Graphics()->MapScreen(0, 0, 960, 540);
 	CUIElement Element;
 	Element.Init(&m_Ui, 1);
 	const CUIRect Rect{10, 10, 120, 22};
+	constexpr float FontSize = 10.75f;
 	bool Recreated = false;
 	auto Prepare = [&] {
-		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, "Refresh rate", 10, TEXTALIGN_ML, {}, -1, nullptr, false, &Recreated);
+		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, "Refresh rate", FontSize, TEXTALIGN_ML, {}, -1, nullptr, false, &Recreated);
 	};
 	Prepare();
 	ASSERT_TRUE(Recreated);
 	Prepare();
 	ASSERT_FALSE(Recreated);
-	const float MenuFontSize = Element.Rect(0)->m_Cursor.m_AlignedFontSize;
+	const float FirstAlignedSize = Element.Rect(0)->m_Cursor.m_AlignedFontSize;
 	UiGraphics()->MapScreen(0, 0, 1920, 1080);
 	Prepare();
 	EXPECT_TRUE(Recreated);
 	const float ProjectedFontSize = Element.Rect(0)->m_Cursor.m_AlignedFontSize;
-	EXPECT_NE(ProjectedFontSize, MenuFontSize);
+	EXPECT_NE(ProjectedFontSize, FirstAlignedSize);
 	m_Ui.TextRender()->SetRenderFlags(TEXT_RENDER_FLAG_ONE_TIME_USE);
 	Prepare();
 	EXPECT_FALSE(Recreated);
 	m_Ui.TextRender()->SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE);
 	Prepare();
 	EXPECT_TRUE(Recreated);
-	EXPECT_FLOAT_EQ(Element.Rect(0)->m_Cursor.m_AlignedFontSize, 10.0f);
+	EXPECT_FLOAT_EQ(Element.Rect(0)->m_Cursor.m_AlignedFontSize, FontSize);
 	m_Ui.TextRender()->SetRenderFlags(0);
 	Prepare();
 	EXPECT_TRUE(Recreated);
 	EXPECT_FLOAT_EQ(Element.Rect(0)->m_Cursor.m_AlignedFontSize, ProjectedFontSize);
-	m_Ui.MapScreen();
+	m_Ui.Graphics()->MapScreen(0, 0, 960, 540);
 	Prepare();
 	EXPECT_TRUE(Recreated);
-	EXPECT_FLOAT_EQ(Element.Rect(0)->m_Cursor.m_AlignedFontSize, MenuFontSize);
+	EXPECT_FLOAT_EQ(Element.Rect(0)->m_Cursor.m_AlignedFontSize, FirstAlignedSize);
 }
 
 TEST_F(QmSettingsTextRender, PrewarmUsesMenuPixelsAndRestoresPerformanceGraphProjection)

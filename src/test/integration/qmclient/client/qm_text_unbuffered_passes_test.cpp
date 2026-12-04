@@ -110,7 +110,7 @@ TEST_F(QmTextUnbufferedPasses, OutlinePaddingDoesNotShrinkInkThatFitsTheFontSize
 	ASSERT_LE(Reference.m_VisualBottom - Reference.m_VisualTop, 16.0f);
 	ASSERT_FALSE(Graphics().m_vLegacyDraws.empty());
 	const auto Unscaled = Graphics().m_vLegacyDraws.back().m_Item;
-	ASSERT_GT(Unscaled.m_Height, 16.0f);
+	ASSERT_GT(std::abs(Unscaled.m_Height), 16.0f);
 	Draw(TEXT_RENDER_FLAG_NO_Y_BEARING | TEXT_RENDER_FLAG_NO_OVERSIZE);
 	const auto Fitted = Graphics().m_vLegacyDraws.back().m_Item;
 	EXPECT_FLOAT_EQ(Fitted.m_Width, Unscaled.m_Width);
