@@ -288,6 +288,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 		};
 		auto RenderVoiceStatusRow = [&](const char *pId, const char *pTitle, const char *pValue) {
 			const auto Columns = ResolveSettingsControlRowLayout(Content, Metrics);
+			const auto StatusRowStyle = ui_token::settings::MakeSubRowStyle(Metrics.m_SmallSize, LineSpacing);
 			const float PrimaryFraction = Content.w > 0 ? (Columns.m_ControlRect.x - Content.x) / Content.w : 0;
 			const float Gap = Columns.m_ControlRect.x - Columns.m_LabelRect.x - Columns.m_LabelRect.w;
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
@@ -295,9 +296,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				// 状态行是「读数据」不是「改设置」：整体左缩进一档、字号取小字、颜色取次要色，
 				// 两列同一套，避免标签比数值还大。
 				CUIRect Indented = Column;
-				const float Indent = ui_token::settings::row::SUB.m_Indent;
-				Indented.x += Indent;
-				Indented.w = maximum(0.0f, Indented.w - Indent);
+				StatusRowStyle.Apply(Indented);
 				SLabelProperties Props;
 				Props.m_MaxWidth = Indented.w;
 				const ColorRGBA PreviousColor = TextRender()->GetTextColor();

@@ -775,14 +775,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 显隐走设置页统一的布局过渡，下面的颜色行跟着让位（与胶囊端部强度同一套机制）。
 			// 模糊关掉时模式本身没有任何作用，留着只会让人以为它还在生效。
 			static SettingsDependentRows s_BlurModeRows;
-			if(const auto BlurModeRows = s_BlurModeRows.Reveal(Ui(), Flow, g_Config.m_QmGaussianBlur != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto BlurModeRows = s_BlurModeRows.Reveal(Ui(), Flow, g_Config.m_QmGaussianBlur != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel,
+				   ui_token::settings::MakeSubRowStyle(GraphicsMetrics.m_BodySize, GraphicsMetrics.m_LineSpacing)))
 			{
 				CUIRect BlurModeRow;
-				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(BlurModeRows.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow))
 				{
-					const float Indent = ui_token::settings::row::SUB.m_Indent * GraphicsMetrics.m_UiScale;
-					BlurModeRow.x += Indent;
-					BlurModeRow.w = maximum(0.0f, BlurModeRow.w - Indent);
 					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {
 						Localize("Smooth and accurate blur with the highest GPU cost."),

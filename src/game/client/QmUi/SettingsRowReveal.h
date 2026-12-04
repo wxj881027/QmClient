@@ -120,13 +120,16 @@ private:
 class CSettingsContentRevealScope
 {
 public:
-	CSettingsContentRevealScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, const float Progress)
+	// Alpha 与 Progress 分开：默认同速；从属行把 Alpha 压得更快，让文字在
+	// 行高收拢、两行开始重叠之前就先淡掉，避免黑色文字叠成一块。
+	CSettingsContentRevealScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, const float Progress, const float Alpha = -1.0f)
 	{
 		m_pFlow = &Flow;
 		m_Progress = std::clamp(Progress, 0.0f, 1.0f);
 		m_pFlow->BeginReveal(m_Progress);
-		if(pUi != nullptr && m_Progress < 0.999f)
-			m_Alpha.emplace(pUi, m_Progress);
+		const float FadeAlpha = Alpha >= 0.0f ? std::clamp(Alpha, 0.0f, 1.0f) : m_Progress;
+		if(pUi != nullptr && FadeAlpha < 0.999f)
+			m_Alpha.emplace(pUi, FadeAlpha);
 	}
 
 	~CSettingsContentRevealScope()
@@ -480,27 +483,68 @@ public:
 	class SScope
 	{
 	public:
-		SScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, SettingsDependentRows &Owner, const bool Visible, const float DeltaTime, const int MotionLevel)
+		SScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, SettingsDependentRows &Owner, const bool Visible,
+			const float DeltaTime, const int MotionLevel) : SScope(pUi, Flow, Owner, Visible, DeltaTime, MotionLevel, ui_token::settings::SSubRowStyle{})
+		{
+		}
+
+		SScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, SettingsDependentRows &Owner, const bool Visible, const float DeltaTime, const int MotionLevel,
+			const ui_token::settings::SSubRowStyle &Style)
 		{
 			if(!Owner.m_Rows.Update(Visible, DeltaTime, MotionLevel))
 				return;
 			m_Visible = true;
-			m_Reveal.emplace(pUi, Flow, Owner.m_Rows.Fade(MotionLevel));
+			m_pFlow = &Flow;
+			m_Style = Style;
+			const float Fade = Owner.m_Rows.Fade(MotionLevel);
+			m_Fade = Fade;
+			// 三次方淡出：行高开始收拢时文字已经淡到接近不可见，避免黑色
+			// 描边/文字在两行重叠阶段还保持可读亮度，看起来像一块黑斑。
+			m_Reveal.emplace(pUi, Flow, Fade, Fade * Fade * Fade);
 		}
 
 		SScope(const SScope &) = delete;
 		SScope &operator=(const SScope &) = delete;
 
-		explicit operator bool() const { return m_Visible; }
+		explicit operator bool() const
+		{
+			if(!m_Visible)
+				return false;
+			// 声明趟必须继续登记行，卡片高度才能跟随动画收缩；绘制/输入趟在
+			// 文字已经看不见后直接停画，杜绝收起尾段的重叠残影。
+			if(m_pFlow != nullptr && !m_pFlow->Declaring() && m_Fade < ui_token::settings::SUB_ROW_DRAW_CUTOFF)
+				return false;
+			return true;
+		}
+
+		bool Control(const char *pId, const float Height, CUIRect &Row, const float ExtraSpacing = 0.0f) const
+		{
+			return m_pFlow != nullptr &&
+			       m_pFlow->Control(pId, Height, Row, m_Style.m_Gap + std::max(0.0f, ExtraSpacing), m_Style.m_Indent);
+		}
+
+		void Indent(CUIRect &Row) const
+		{
+			m_Style.Apply(Row);
+		}
 
 	private:
 		bool m_Visible = false;
+		float m_Fade = 0.0f;
+		CSettingsContentLayoutFlow *m_pFlow = nullptr;
+		ui_token::settings::SSubRowStyle m_Style{};
 		std::optional<CSettingsContentRevealScope> m_Reveal;
 	};
 
 	SScope Reveal(CUi *pUi, CSettingsContentLayoutFlow &Flow, const bool Visible, const float DeltaTime, const int MotionLevel)
 	{
 		return SScope(pUi, Flow, *this, Visible, DeltaTime, MotionLevel);
+	}
+
+	SScope Reveal(CUi *pUi, CSettingsContentLayoutFlow &Flow, const bool Visible, const float DeltaTime, const int MotionLevel,
+		const ui_token::settings::SSubRowStyle &Style)
+	{
+		return SScope(pUi, Flow, *this, Visible, DeltaTime, MotionLevel, Style);
 	}
 
 private:

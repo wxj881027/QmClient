@@ -1,5 +1,6 @@
 #include "QmToast.h"
 #include "UiSurface.h"
+#include "UiTheme.h"
 #include "UiTokens.h"
 
 #include <base/math.h>
@@ -15,14 +16,13 @@ namespace qm_ui
 {
 	namespace
 	{
-		constexpr float TOAST_HEIGHT = 30.0f;
-		constexpr float TOAST_PADDING_X = 12.0f;
-		constexpr float TOAST_GAP = 6.0f;
-		constexpr float TOAST_BOTTOM_MARGIN = 24.0f;
-		constexpr float TOAST_MIN_WIDTH = 180.0f;
-		constexpr float TOAST_MAX_WIDTH = 420.0f;
-		constexpr float TOAST_ACTION_HEIGHT = 22.0f;
-		constexpr float TOAST_LEADING_BAR = 3.0f;
+		constexpr float TOAST_HEIGHT = ui_token::toast::HEIGHT;
+		constexpr float TOAST_PADDING_X = ui_token::toast::PADDING_X;
+		constexpr float TOAST_GAP = ui_token::toast::GAP;
+		constexpr float TOAST_BOTTOM_MARGIN = ui_token::toast::BOTTOM_MARGIN;
+		constexpr float TOAST_MIN_WIDTH = ui_token::toast::MIN_WIDTH;
+		constexpr float TOAST_MAX_WIDTH = ui_token::toast::MAX_WIDTH;
+		constexpr float TOAST_ACTION_HEIGHT = ui_token::toast::ACTION_HEIGHT;
 
 		ColorRGBA ToastAccent(EQmToastKind Kind)
 		{
@@ -68,7 +68,7 @@ namespace qm_ui
 
 			const float TextWidth = pTextRender->TextWidth(ui_token::font::BODY, Entry.m_Text.c_str(), -1, -1.0f);
 			const float ActionWidth = Entry.m_ActionLabel.empty() ? 0.0f : pTextRender->TextWidth(ui_token::font::BODY, Entry.m_ActionLabel.c_str(), -1, -1.0f) + 16.0f;
-			const float PreferredWidth = std::clamp(TextWidth + ActionWidth + 2.0f * TOAST_PADDING_X + TOAST_LEADING_BAR + 10.0f, TOAST_MIN_WIDTH, TOAST_MAX_WIDTH);
+			const float PreferredWidth = std::clamp(TextWidth + ActionWidth + 2.0f * TOAST_PADDING_X + 10.0f, TOAST_MIN_WIDTH, TOAST_MAX_WIDTH);
 			const float Width = std::min(PreferredWidth, Screen.w);
 
 			CUIRect Rect;
@@ -78,28 +78,20 @@ namespace qm_ui
 			Rect.x = Screen.x + (Screen.w - Rect.w) * 0.5f;
 			Rect.y = Bottom - (TOAST_HEIGHT + Rect.h) * 0.5f + Queue.EntryOffset(Entry, NowSec, MotionLevel);
 
-			ColorRGBA Surface = ui_token::color::SURFACE_ELEVATED;
-			Surface.a *= Alpha;
-			ColorRGBA Border = ui_token::color::BORDER_SUBTLE;
-			Border.a *= Alpha;
-			DrawRoundedSurface(pUi, Rect, Surface, Border, ui_token::radius::BASE);
+			const ColorRGBA Accent = ToastAccent(Entry.m_Kind);
+			const ColorRGBA InterfaceSurface = ResolveConfiguredInterfaceSurface(1.0f, ui_token::toast::SURFACE_DARKEN);
+			ColorRGBA Surface = ui_token::color::UiColorMix(InterfaceSurface, Accent, ui_token::toast::KIND_TINT);
+			Surface.a = ui_token::toast::SURFACE_ALPHA * Alpha;
+			ColorRGBA Border = ui_token::color::UiColorMix(Surface, Accent, ui_token::toast::BORDER_TINT);
+			Border.a = ui_token::toast::BORDER_ALPHA * Alpha;
+			// 胶囊：圆角取短边一半，不再用普通卡片圆角；语义色只做背景轻微偏转，
+			// 去掉左侧高亮条后整体仍是一个完整的轻提示。
+			DrawRoundedSurface(pUi, Rect, Surface, Border, ui_token::radius::PILL);
 
 			CUIRect Inner = Rect;
 			Inner.Margin(TOAST_PADDING_X, &Inner);
 
-			// 左侧语义色条：颜色只是辅助，文案本身已经说明成功/失败。
-			CUIRect Bar;
-			Bar.x = Rect.x + 1.0f;
-			Bar.y = Rect.y + 6.0f;
-			Bar.w = TOAST_LEADING_BAR;
-			Bar.h = Rect.h - 12.0f;
-			ColorRGBA Accent = ToastAccent(Entry.m_Kind);
-			Accent.a *= Alpha;
-			DrawRoundedSurface(pUi, Bar, Accent, ColorRGBA(), 1.5f);
-
 			CUIRect Label = Inner;
-			Label.x += TOAST_LEADING_BAR + 6.0f;
-			Label.w -= TOAST_LEADING_BAR + 6.0f;
 			const float ActionSlotWidth = std::min(ActionWidth, Label.w);
 			if(ActionSlotWidth > 0.0f)
 			{
@@ -109,7 +101,7 @@ namespace qm_ui
 				ActionRect.h = TOAST_ACTION_HEIGHT;
 
 				const ColorRGBA PreviousColor = pTextRender->GetTextColor();
-				pTextRender->TextColor(ui_token::color::ACCENT_PRIMARY.WithAlpha(Alpha));
+				pTextRender->TextColor(Accent.WithAlpha(Alpha));
 				SLabelProperties ActionProps;
 				ActionProps.m_MaxWidth = ActionRect.w;
 				ActionProps.m_EllipsisAtEnd = true;

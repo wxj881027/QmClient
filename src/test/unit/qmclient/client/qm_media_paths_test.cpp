@@ -16,12 +16,13 @@ TEST(QmMediaPaths, DefaultSettingsAreEmpty)
 	EXPECT_STREQ(DefaultConfig::QmDemoDirectory, "");
 	EXPECT_STREQ(DefaultConfig::QmVideoDirectory, "");
 	EXPECT_STREQ(DefaultConfig::QmScreenshotDirectory, "");
+	EXPECT_STREQ(DefaultConfig::QmGhostDirectory, "");
 }
 
 TEST(QmMediaPaths, EmptySettingsKeepAllDefaultSubdirectories)
 {
 	CConfig Config = {};
-	for(const char *pPath : {"demos/manual.demo", "demos/auto/run.demo", "demos/auto/race/run.demo", "demos/auto/server/run.demo", "demos/highlight/run.demo", "demos/replays/run.demo", "videos/run.mp4", "screenshots/manual.png", "screenshots/auto/stats/run.png"})
+	for(const char *pPath : {"demos/manual.demo", "demos/auto/run.demo", "demos/auto/race/run.demo", "demos/auto/server/run.demo", "demos/highlight/run.demo", "demos/replays/run.demo", "videos/run.mp4", "screenshots/manual.png", "screenshots/auto/stats/run.png", "ghosts/run.gho", "ghosts/run/track0.gho"})
 	{
 		SCOPED_TRACE(pPath);
 		EXPECT_EQ(qmclient::media_paths::Resolve(nullptr, Config, pPath), pPath);
@@ -39,15 +40,17 @@ TEST(QmMediaPaths, CustomDemoRootKeepsEveryNestedSuffix)
 	}
 }
 
-TEST(QmMediaPaths, ThreeDirectoriesAreIndependent)
+TEST(QmMediaPaths, FourDirectoriesAreIndependent)
 {
 	CConfig Config = {};
 	str_copy(Config.m_QmDemoDirectory, (std::string(EXPORT_ROOT) + "/demo").c_str());
 	str_copy(Config.m_QmVideoDirectory, (std::string(EXPORT_ROOT) + "/video").c_str());
 	str_copy(Config.m_QmScreenshotDirectory, (std::string(EXPORT_ROOT) + "/图片").c_str());
+	str_copy(Config.m_QmGhostDirectory, (std::string(EXPORT_ROOT) + "/ghost").c_str());
 	EXPECT_EQ(qmclient::media_paths::Resolve(nullptr, Config, "demos/auto/run.demo"), std::string(EXPORT_ROOT) + "/demo/auto/run.demo");
 	EXPECT_EQ(qmclient::media_paths::Resolve(nullptr, Config, "videos/run.mp4"), std::string(EXPORT_ROOT) + "/video/run.mp4");
 	EXPECT_EQ(qmclient::media_paths::Resolve(nullptr, Config, "screenshots/auto/stats/run.png"), std::string(EXPORT_ROOT) + "/图片/auto/stats/run.png");
+	EXPECT_EQ(qmclient::media_paths::Resolve(nullptr, Config, "ghosts/run.gho"), std::string(EXPORT_ROOT) + "/ghost/run.gho");
 }
 
 TEST(QmMediaPaths, ClearingSettingRestoresDefaultForNextFile)

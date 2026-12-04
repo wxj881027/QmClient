@@ -1331,8 +1331,9 @@ TEST_F(QmBackgroundControlsIntegration, ParentTransitionFadesControlsExactlyOnce
 			CUiScopedControlAlphaScale Transition(&m_Ui, TransitionAlpha);
 			DrawOpacityControls();
 			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextColor().a, Text.a * TransitionAlpha);
-			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextOutlineColor().a, Outline.a * TransitionAlpha);
-			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextSelectionColor().a, Selection.a * TransitionAlpha);
+			// 描边/选区比正文退得更快，避免从属行淡出时黑色轮廓叠成一块。
+			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextOutlineColor().a, Outline.a * TransitionAlpha * TransitionAlpha);
+			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextSelectionColor().a, Selection.a * TransitionAlpha * TransitionAlpha);
 			ASSERT_EQ(m_Recording.m_vSurfaces.size(), Baseline.size());
 			for(size_t i = 0; i < Baseline.size(); ++i)
 			{

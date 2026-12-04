@@ -178,6 +178,18 @@ namespace ui_token::color
 	{
 		return UiColor.WithAlpha(std::clamp(UiColor.a * AlphaScale, 0.0f, 1.0f));
 	}
+
+	// 在两个颜色之间做受控色相/明度偏转，保留基色透明度。toast 这类
+	// 「界面底色 + 语义指引」的表面统一走这里，不在调用点写 lerp 系数。
+	inline ColorRGBA UiColorMix(ColorRGBA Base, ColorRGBA Tint, float Amount)
+	{
+		const float T = std::clamp(Amount, 0.0f, 1.0f);
+		return ColorRGBA(
+			Base.r + (Tint.r - Base.r) * T,
+			Base.g + (Tint.g - Base.g) * T,
+			Base.b + (Tint.b - Base.b) * T,
+			Base.a);
+	}
 } // namespace ui_token::color
 
 // 回放控制卡（demo 播放与 Rank 1 / 练习组查看模式共用）的组件内部角色色。
@@ -689,14 +701,36 @@ namespace ui_token::settings
 
 	// 间距语义三档。以前各卡自己乘 0.35/0.4/0.5/0.6/0.75/1.15，或者写 +2.0/+5.0，
 	// 结果同一张卡里相邻两行的距离和「行距」没有关系。现在只允许选档位：
-	//   SubRowGap  —— 缩进后的子行（第二层内容），比常规行距紧一档；
+	//   SubRowGap  —— 缩进后的子行（第二层内容），与常规行距同档；
 	//   RowGap     —— 相邻两行（= 页面行距本身）；
 	//   SectionGap —— 卡片内两个分区之间（= 原来的 m_SectionGap，2 倍行距）。
 	// 参数一律传已经算好的 LineSpacing（含 UiScale），这里不再引入新的绝对像素。
-	constexpr float SubRowGap(const float LineSpacing) { return LineSpacing * 0.5f; }
+	// 从属行行距：与卡片主行完全同档。层级由左缩进表达，行距再压紧会让
+	// 输入框/下拉框这类高控件在动画中互相挤压。
+	constexpr float SubRowGap(const float LineSpacing) { return LineSpacing; }
 	// 从属行左缩进：约两个字宽。CJK 两个字、拉丁字母约四个字母，视觉上落在同一档。
 	// 由字号推导，不写死像素，跟随 UI 缩放。
 	constexpr float SubRowIndent(const float FontSize) { return FontSize * 2.0f; }
+	// 从属行收起到这个系数以下后不再提交绘制：行高已经压得很低，继续画只会
+	// 让上下两行文字叠在一起；此时透明度也已接近 0，直接停画不会出现跳变。
+	inline constexpr float SUB_ROW_DRAW_CUTOFF = 0.35f;
+	// 从属行的完整样式：缩进（中文 2 字 / 拉丁约 4 字母）与行前距一起交给
+	// SettingsDependentRows，调用点不再手写 SubRowIndent/SubRowGap 或改 CUIRect。
+	struct SSubRowStyle
+	{
+		float m_Indent;
+		float m_Gap;
+		// 已由 Flow 取到整行、但内容需要自行排版时，用它统一套缩进。
+		void Apply(CUIRect &Row) const
+		{
+			Row.x += m_Indent;
+			Row.w = std::max(0.0f, Row.w - m_Indent);
+		}
+	};
+	constexpr SSubRowStyle MakeSubRowStyle(const float FontSize, const float LineSpacing)
+	{
+		return {SubRowIndent(FontSize), SubRowGap(LineSpacing)};
+	}
 	constexpr float RowGap(const float LineSpacing) { return LineSpacing; }
 	// 分区之间：两倍行距（没写进注释清单里的那一条，语义见上方说明）。
 	constexpr float SectionGap(const float LineSpacing) { return LineSpacing * 2.0f; }
@@ -704,6 +738,23 @@ namespace ui_token::settings
 	// 这个档位只该出现在「卡尾动作」，不要拿来当行间或普通分区。
 	constexpr float ActionGap(const float LineSpacing) { return LineSpacing * 4.0f; }
 } // namespace ui_token::settings
+
+namespace ui_token::toast
+{
+	inline constexpr float HEIGHT = 36.0f;
+	inline constexpr float PADDING_X = 16.0f;
+	inline constexpr float GAP = 6.0f;
+	inline constexpr float BOTTOM_MARGIN = 24.0f;
+	inline constexpr float MIN_WIDTH = 180.0f;
+	inline constexpr float MAX_WIDTH = 460.0f;
+	inline constexpr float ACTION_HEIGHT = 24.0f;
+	// Toast 只比界面底色深一小档：它仍是界面的一部分，不是独立黑色浮层。
+	inline constexpr float SURFACE_DARKEN = 0.92f;
+	inline constexpr float SURFACE_ALPHA = 0.94f;
+	inline constexpr float KIND_TINT = 0.10f;
+	inline constexpr float BORDER_TINT = 0.28f;
+	inline constexpr float BORDER_ALPHA = 0.26f;
+} // namespace ui_token::toast
 
 // 全局搜索页的独立输入条：空查询时是居中的大号搜索条，提交后固定在结果区底部。
 // 这里只放搜索页自身的尺寸与比例；颜色、表面和描边继续走全局控件/输入框主题。

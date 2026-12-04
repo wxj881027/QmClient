@@ -20,6 +20,7 @@
 #include <game/client/components/qmclient/ghost_start_detection.h>
 #include <game/client/components/qmclient/ghost_team_metadata.h>
 #include <game/client/components/qmclient/ghost_timeline.h>
+#include <game/client/components/qmclient/media_paths.h>
 #include <game/client/components/qmclient/practice_timeline.h>
 #include <game/client/components/qmclient/race_timing.h>
 #include <game/client/components/qmclient/rank_view_timeline.h>
@@ -30,8 +31,6 @@
 
 #include <algorithm>
 #include <ctime>
-
-const char *CGhost::ms_pGhostDir = "ghosts";
 
 static const LOG_COLOR LOG_COLOR_GHOST{165, 153, 153};
 
@@ -93,10 +92,30 @@ void CGhost::GetPath(char *pBuf, int Size, const char *pPlayerName, int Time) co
 	char aTimestamp[32];
 	str_timestamp_format(aTimestamp, sizeof(aTimestamp), FORMAT_NOSPACE);
 
+	char aLogical[IO_MAX_PATH_LENGTH];
 	if(Time < 0)
-		str_format(pBuf, Size, "%s/%s_%s_%s_tmp_%d.gho", ms_pGhostDir, pMap, aPlayerName, aSha256, pid());
+		str_format(aLogical, sizeof(aLogical), "ghosts/%s_%s_%s_tmp_%d.gho", pMap, aPlayerName, aSha256, pid());
 	else
-		str_format(pBuf, Size, "%s/%s_%s_%d.%03d_%s_%s.gho", ms_pGhostDir, pMap, aPlayerName, Time / 1000, Time % 1000, aTimestamp, aSha256);
+		str_format(aLogical, sizeof(aLogical), "ghosts/%s_%s_%d.%03d_%s_%s.gho", pMap, aPlayerName, Time / 1000, Time % 1000, aTimestamp, aSha256);
+	const std::string Path = qmclient::media_paths::Resolve(Storage(), g_Config, aLogical);
+	if(Path.empty())
+	{
+		if(Size > 0)
+			pBuf[0] = '\0';
+		return;
+	}
+	str_copy(pBuf, Path.c_str(), Size);
+}
+
+std::string CGhost::GetGhostDir() const
+{
+	return qmclient::media_paths::Directory(Storage(), g_Config, qmclient::media_paths::EKind::GHOSTS);
+}
+
+int CGhost::GetGhostDirStorageType() const
+{
+	const std::string Directory = GetGhostDir();
+	return fs_is_relative_path(Directory.c_str()) ? IStorage::TYPE_ALL : IStorage::TYPE_ABSOLUTE;
 }
 
 void CGhost::AddInfos(const CNetObj_Character *pChar, const CNetObj_DDNetCharacter *pDDnetChar)
@@ -276,8 +295,9 @@ static bool WritePracticeViewTimeline(IStorage *pStorage, const char *pGroupDir,
 	str_format(aPath, sizeof(aPath), "%s/events.qmevt", pGroupDir);
 	char aTmpPath[IO_MAX_PATH_LENGTH];
 	str_format(aTmpPath, sizeof(aTmpPath), "%s.tmp_%d", aPath, pid());
-	pStorage->RemoveFile(aTmpPath, IStorage::TYPE_SAVE);
-	IOHANDLE File = pStorage->OpenFile(aTmpPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	const int StorageType = qmclient::media_paths::StorageType(aPath);
+	pStorage->RemoveFile(aTmpPath, StorageType);
+	IOHANDLE File = pStorage->OpenFile(aTmpPath, IOFLAG_WRITE, StorageType);
 	if(File == nullptr)
 		return false;
 
@@ -288,14 +308,14 @@ static bool WritePracticeViewTimeline(IStorage *pStorage, const char *pGroupDir,
 	if(!Written || !Closed)
 	{
 		log_error("ghost", "failed to write practice view timeline '%s'", aTmpPath);
-		pStorage->RemoveFile(aTmpPath, IStorage::TYPE_SAVE);
+		pStorage->RemoveFile(aTmpPath, StorageType);
 		return false;
 	}
 	// RenameFile 在 Windows 上带替换语义；先删旧文件会在改名失败时丢掉可用时间线。
-	if(!pStorage->RenameFile(aTmpPath, aPath, IStorage::TYPE_SAVE))
+	if(!pStorage->RenameFile(aTmpPath, aPath, StorageType))
 	{
 		log_error("ghost", "failed to publish practice view timeline '%s'", aPath);
-		pStorage->RemoveFile(aTmpPath, IStorage::TYPE_SAVE);
+		pStorage->RemoveFile(aTmpPath, StorageType);
 		return false;
 	}
 	return true;
@@ -329,7 +349,8 @@ bool CGhost::SavePracticeTrack(const char *pName, const SLocalSegment &Segment)
 	if(Len <= 4 || !str_endswith(aGroupDir, ".gho"))
 		return false;
 	aGroupDir[Len - 4] = '\0';
-	if(!Storage()->CreateFolder(aGroupDir, IStorage::TYPE_SAVE) && !Storage()->FolderExists(aGroupDir, IStorage::TYPE_SAVE))
+	const int GroupStorageType = qmclient::media_paths::StorageType(aGroupDir);
+	if(!Storage()->CreateFolder(aGroupDir, GroupStorageType) && !Storage()->FolderExists(aGroupDir, GroupStorageType))
 		return false;
 
 	// 皮肤取本地 Tee；两条轨共用一套皮肤，回放成员靠名字区分。
@@ -402,8 +423,9 @@ namespace
 	{
 		IStorage *m_pStorage = nullptr;
 		IGhostLoader *m_pLoader = nullptr;
-		// ms_pGhostDir 是私有静态成员，由 ListPracticeGroups 传进来，回调不直接碰。
+		// 目录和存储类型由 ListPracticeGroups 解析后传入，回调不直接读配置。
 		const char *m_pGhostDir = nullptr;
+		int m_StorageType = IStorage::TYPE_SAVE;
 		const char *m_pMap = nullptr;
 		SHA256_DIGEST m_MapSha256{};
 		unsigned m_MapCrc = 0;
@@ -423,7 +445,7 @@ namespace
 		str_format(aDir, sizeof(aDir), "%s/%s", pCtx->m_pGhostDir, pInfo->m_pName);
 		str_format(aEvents, sizeof(aEvents), "%s/events.qmevt", aDir);
 		str_format(aMain, sizeof(aMain), "%s/track0.gho", aDir);
-		if(!pCtx->m_pStorage->FileExists(aEvents, IStorage::TYPE_SAVE))
+		if(!pCtx->m_pStorage->FileExists(aEvents, pCtx->m_StorageType))
 			return 0;
 
 		CGhostInfo Info;
@@ -446,15 +468,20 @@ void CGhost::ListPracticeGroups(std::vector<SPracticeGroup> &vOut) const
 	if(!m_pGhostLoader || !GameClient()->Map())
 		return;
 
+	const std::string GhostDir = GetGhostDir();
+	if(GhostDir.empty())
+		return;
+
 	SPracticeGroupScanContext Ctx;
 	Ctx.m_pStorage = Storage();
 	Ctx.m_pLoader = m_pGhostLoader;
-	Ctx.m_pGhostDir = ms_pGhostDir;
+	Ctx.m_pGhostDir = GhostDir.c_str();
+	Ctx.m_StorageType = GetGhostDirStorageType();
 	Ctx.m_pMap = Client()->GetCurrentMap();
 	Ctx.m_MapSha256 = GameClient()->Map()->Sha256();
 	Ctx.m_MapCrc = GameClient()->Map()->Crc();
 	Ctx.m_pOut = &vOut;
-	Storage()->ListDirectoryInfo(IStorage::TYPE_SAVE, ms_pGhostDir, PracticeGroupScanCallback, &Ctx);
+	Storage()->ListDirectoryInfo(Ctx.m_StorageType, GhostDir.c_str(), PracticeGroupScanCallback, &Ctx);
 	// 目录遍历顺序由文件系统决定，菜单要稳定顺序：最近的组排前面。
 	std::sort(vOut.begin(), vOut.end(), [](const SPracticeGroup &Left, const SPracticeGroup &Right) {
 		return Left.m_TimeModified > Right.m_TimeModified;

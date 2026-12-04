@@ -1999,8 +1999,11 @@ public:
 			m_PreviousOutline = m_pTextRender->GetTextOutlineColor();
 			m_PreviousSelection = m_pTextRender->GetTextSelectionColor();
 			m_pTextRender->TextColor(m_PreviousText.WithMultipliedAlpha(Scale));
-			m_pTextRender->TextOutlineColor(m_PreviousOutline.WithMultipliedAlpha(Scale));
-			m_pTextRender->TextSelectionColor(m_PreviousSelection.WithMultipliedAlpha(Scale));
+			// 描边和选区比正文退得更快：从属行淡出时，黑色轮廓若和正文同速
+			// 会先糊成一块灰黑底，看起来像文字发黑而不是在变透明。
+			const float SecondaryScale = Scale * Scale;
+			m_pTextRender->TextOutlineColor(m_PreviousOutline.WithMultipliedAlpha(SecondaryScale));
+			m_pTextRender->TextSelectionColor(m_PreviousSelection.WithMultipliedAlpha(SecondaryScale));
 		}
 	}
 	~CUiScopedControlAlphaScale()

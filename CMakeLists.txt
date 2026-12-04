@@ -3349,6 +3349,8 @@ if(CLIENT)
     QmUi/QmAnimCurves.h
     QmUi/QmDropdown.cpp
     QmUi/QmDropdown.h
+    QmUi/QmChoiceDialog.cpp
+    QmUi/QmChoiceDialog.h
     QmUi/QmPopconfirm.cpp
     QmUi/QmPopconfirm.h
     QmUi/QmPopconfirmGeometry.h
@@ -3517,6 +3519,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogFunction.cpp
     QmUi/cards/QmWordFilterFileCard.cpp
     QmUi/cards/QmCardCatalogGeneral.cpp
+    QmUi/cards/QmMediaDirectorySettings.cpp
     QmUi/cards/QmConfigPackageCard.cpp
     QmUi/cards/QmFriendCodeCard.cpp
     QmUi/cards/QmCardCatalogPlayer.cpp
@@ -3735,6 +3738,9 @@ if(CLIENT)
     components/qmclient/ddnet_player_search_data.h
     components/qmclient/finish_summary.cpp
     components/qmclient/finish_summary.h
+    components/qmclient/media_drives.cpp
+    components/qmclient/media_drives.h
+    components/qmclient/media_migration.cpp
     components/qmclient/finish_summary_data.cpp
     components/qmclient/finish_summary_data.h
     components/qmclient/finish_summary_state.h
@@ -5871,6 +5877,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_storage_path_test.cpp
     src/test/unit/qmclient/client/qm_media_paths_test.cpp
     src/test/integration/qmclient/client/qm_media_paths_storage_test.cpp
+    src/test/unit/qmclient/client/qm_media_drives_test.cpp
+    src/test/integration/qmclient/client/qm_media_migration_test.cpp
     src/test/integration/qmclient/client/qm_race_demo_storage_test.cpp
     src/test/unit/qmclient/client/qm_demo_camera_path_test.cpp
     src/test/unit/qmclient/client/qm_demo_camera_file_test.cpp
@@ -6514,6 +6522,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmWikiStore.cpp
     src/game/client/QmUi/cards/QmCardCatalogIds.cpp
     src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
+    src/game/client/components/qmclient/media_drives.cpp
+    src/game/client/components/qmclient/media_migration.cpp
     src/game/client/QmUi/SettingsCardDeckLogic.cpp
     src/game/client/QmUi/SettingsCardCollapseState.cpp
     src/game/client/QmUi/SettingsCardWidthState.cpp

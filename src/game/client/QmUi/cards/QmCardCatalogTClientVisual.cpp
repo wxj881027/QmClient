@@ -403,7 +403,7 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	static CSettingsRowReveal s_aTypeReveal[8];
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
 	const float FrameDt = Ctx.m_UiContext.m_FrameDt;
-	const float SubIndent = ui_token::settings::row::SUB.m_Indent * Metrics.m_UiScale;
+	const auto OutlineSubRowStyle = ui_token::settings::MakeSubRowStyle(Metrics.m_BodySize, Metrics.m_LineSpacing);
 	const auto OutlineType = [&](const int Index, const char *pId, const char *pName, int &Enabled, int &Width, unsigned int &Color, const unsigned int ColorDefault) {
 		CUIRect TypeRow;
 		if(Flow.Control(pId, Metrics.m_ButtonHeight, TypeRow, ui_token::settings::row::PRIMARY.m_Spacing))
@@ -437,8 +437,7 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
 				RevealFade.emplace(Ui(), RevealVisual.m_Fade);
 			TypeRow.h = LineSize;
-			TypeRow.x += SubIndent;
-			TypeRow.w = std::max(0.0f, TypeRow.w - SubIndent);
+			OutlineSubRowStyle.Apply(TypeRow);
 			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
 		}
 		Flow.EndReveal();
