@@ -179,11 +179,21 @@ TEST(QmCfgTextEditor, SanitizesFileNamesIntoTheOwnedFolder)
 	EXPECT_EQ(BuildCfgPath("../../etc/passwd"), "qm_bind/passwd.cfg");
 }
 
+TEST(QmCfgTextEditor, RenameKeepsTheFileInItsNestedFolder)
+{
+	EXPECT_EQ(BuildCfgPath("My Keys", "qm_bind/Team A/rounds"), "qm_bind/Team A/rounds/my-keys.cfg");
+	EXPECT_TRUE(BuildCfgPath("keys", "qm_bind/../other").empty());
+}
+
 TEST(QmCfgTextEditor, OnlyOwnedCfgPathsAreAccepted)
 {
 	EXPECT_TRUE(IsOwnedCfgPath("qm_bind/keys.cfg"));
+	EXPECT_TRUE(IsOwnedCfgPath("qm_bind/a/b/keys.cfg"));
 	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/"));
-	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a/b.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a/../keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a/./keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a//keys.cfg"));
+	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/a/C:keys.cfg"));
 	EXPECT_FALSE(IsOwnedCfgPath("qm_bind/keys.txt"));
 	EXPECT_FALSE(IsOwnedCfgPath("../qm_bind/keys.cfg"));
 	EXPECT_FALSE(IsOwnedCfgPath("C:/qm_bind/keys.cfg"));
@@ -191,6 +201,21 @@ TEST(QmCfgTextEditor, OnlyOwnedCfgPathsAreAccepted)
 	EXPECT_FALSE(IsOwnedCfgPath("qm_bind\\keys.cfg"));
 	EXPECT_EQ(ExecCommandForPath("qm_bind/keys.cfg"), "exec qm_bind/keys.cfg");
 	EXPECT_TRUE(ExecCommandForPath("elsewhere.cfg").empty());
+}
+
+TEST(QmCfgTextEditor, ExecReferencesUseTheFullNestedPath)
+{
+	EXPECT_EQ(ExecRefCfgPath("qm_bind/a/b/Keys.cfg"), "qm_bind/a/b/Keys.cfg");
+	EXPECT_EQ(ExecRefCfgPath("keys.cfg"), "qm_bind/keys.cfg");
+	EXPECT_TRUE(ExecRefCfgPath("cfg/keys.cfg").empty());
+	EXPECT_TRUE(ExecRefCfgPath("qm_bind/a/../keys.cfg").empty());
+
+	const std::string Path = "qm_bind/Team A/rounds/Keys.cfg";
+	EXPECT_EQ(ExecCommandForPath(Path), "exec \"qm_bind/Team A/rounds/Keys.cfg\"");
+	EXPECT_TRUE(ExecsItself(ExecCommandForPath(Path), Path));
+	EXPECT_TRUE(ExecsItself("bind h \"exec \\\"qm_bind/Team A/rounds/Keys.cfg\\\"\"\n", Path));
+	EXPECT_FALSE(ExecsItself("exec qm_bind/other/Keys.cfg", Path));
+	EXPECT_FALSE(ExecsItself("exec Keys.cfg", Path));
 }
 
 TEST(QmCfgTextEditor, WordAtStopsAtSpacesAndQuotes)

@@ -36,8 +36,10 @@
 #include <climits>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 using namespace FontIcons;
@@ -56,6 +58,15 @@ namespace
 		std::vector<std::string> m_vCandidates;
 	};
 
+	struct SCfgTreeRow
+	{
+		bool m_Expanded = false;
+		CButtonContainer m_Row;
+		CButtonContainer m_Chevron;
+		CButtonContainer m_Rename;
+		CButtonContainer m_Delete;
+	};
+
 	struct SCfgEditorState
 	{
 		CLineInputBuffered<CFG_EDITOR_CAPACITY> m_Editor;
@@ -69,14 +80,12 @@ namespace
 		bool m_Initialized = false;
 		bool m_Dirty = false;
 
-		// 树形展开状态：根与 qm_bind 都可以收折，和 Obsidian 一样点箭头收起。
-		bool m_FolderExpanded = true;
-
+		SCfgTreeRow m_RootFolder{.m_Expanded = true};
+		std::vector<qm_cfg_editor::SCfgTreeEntry> m_vTree;
 		std::vector<std::string> m_vFiles;
-		std::vector<CButtonContainer> m_vFileRows;
-		// 文件行的悬停动作（重命名 / 删除）：每行各一份，尺寸与行同高。
-		std::vector<CButtonContainer> m_vRenameButtons;
-		std::vector<CButtonContainer> m_vDeleteButtons;
+		// 按完整路径保留展开状态与控件身份，刷新时不会串到同名文件或相邻行。
+		std::map<std::string, SCfgTreeRow, std::less<>> m_TreeRows;
+		CButtonContainer m_NewButton;
 		CButtonContainer m_FolderNewButton;
 
 		// 右侧 exec 引用栏：正文里 exec 到的其它 cfg，就是这份脚本的嵌套关系。
@@ -159,31 +168,40 @@ namespace
 		return pStorage->FolderExists(qm_cfg_editor::CFG_FOLDER, IStorage::TYPE_SAVE);
 	}
 
-	int CollectCfgFile(const char *pName, int IsDir, int, void *pUser)
-	{
-		auto *pOut = static_cast<std::vector<std::string> *>(pUser);
-		if(IsDir || pName == nullptr)
-			return 0;
-		const std::string_view Name(pName);
-		if(Name.size() <= 4 || Name.compare(Name.size() - 4, 4, ".cfg") != 0)
-			return 0;
-		pOut->emplace_back(Name);
-		return 0;
-	}
-
 	void ScanCfgFiles(SCfgEditorState &State, IStorage *pStorage)
 	{
 		State.m_vFiles.clear();
-		if(pStorage == nullptr || !EnsureCfgFolder(pStorage))
-			return;
-		pStorage->ListDirectory(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, CollectCfgFile, &State.m_vFiles);
+		State.m_vTree.clear();
+		if(EnsureCfgFolder(pStorage))
+		{
+			char aFolder[IO_MAX_PATH_LENGTH];
+			pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aFolder, sizeof(aFolder));
+			State.m_vTree = qm_cfg_editor::ScanCfgTree(aFolder);
+		}
+		std::unordered_set<std::string_view> Paths;
+		for(const auto &Entry : State.m_vTree)
+		{
+			Paths.insert(Entry.m_Path);
+			State.m_TreeRows.try_emplace(Entry.m_Path);
+			if(!Entry.m_IsDirectory)
+				State.m_vFiles.push_back(Entry.m_Path);
+		}
+		std::erase_if(State.m_TreeRows, [&Paths](const auto &Row) { return !Paths.contains(Row.first); });
 		std::sort(State.m_vFiles.begin(), State.m_vFiles.end());
+	}
+
+	const std::string &FirstCfgFile(const SCfgEditorState &State)
+	{
+		const auto RootFile = std::find_if(State.m_vFiles.begin(), State.m_vFiles.end(), [](const std::string &Path) {
+			return Path.find('/', Path.find('/') + 1) == std::string::npos;
+		});
+		return RootFile != State.m_vFiles.end() ? *RootFile : State.m_vFiles.front();
 	}
 
 	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText)
 	{
 		rText.clear();
-		if(pStorage == nullptr || Path.empty())
+		if(pStorage == nullptr || !qm_cfg_editor::IsOwnedCfgPath(Path))
 			return false;
 		char *pContent = pStorage->ReadFileStr(Path.c_str(), IStorage::TYPE_SAVE);
 		if(pContent == nullptr)
@@ -210,6 +228,19 @@ namespace
 	void LoadCfgDocument(SCfgEditorState &State, const std::string &Path, const std::string &Text)
 	{
 		State.m_LoadedPath = Path;
+		if(const size_t Slash = Path.rfind('/'); Slash != std::string::npos)
+		{
+			// 从文件向上展开祖先，直接跳转到子目录文件时也能在树上找到它。
+			std::string_view Parent = std::string_view(Path).substr(0, Slash);
+			while(!Parent.empty() && Parent != qm_cfg_editor::CFG_FOLDER)
+			{
+				const auto Folder = State.m_TreeRows.find(Parent);
+				if(Folder != State.m_TreeRows.end())
+					Folder->second.m_Expanded = true;
+				Parent = Parent.substr(0, Parent.rfind('/'));
+			}
+			State.m_RootFolder.m_Expanded = true;
+		}
 		State.m_Editor.Set(Text.c_str());
 		State.m_Editor.SetScrollOffsetY(0.0f);
 		State.m_Editor.SetScrollOffsetYChange(0.0f);
@@ -243,30 +274,19 @@ namespace
 		return 1.0f;
 	}
 
-	bool CfgNameTaken(const SCfgEditorState &State, const std::string &Leaf, const std::string &ExceptLeaf)
-	{
-		for(const std::string &Name : State.m_vFiles)
-		{
-			if(Name == ExceptLeaf)
-				continue;
-			if(Name == Leaf)
-				return true;
-		}
-		return false;
-	}
-
 	// 重命名的唯一入口：树上双击改名与顶部标题改名都走这里，规则只有一份。
 	bool CommitRename(SCfgEditorState &State, IStorage *pStorage, const std::string &OldPath, const char *pNewName)
 	{
-		const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName != nullptr ? pNewName : "");
-		if(!qm_cfg_editor::IsOwnedCfgPath(NewPath))
+		const std::string_view Parent = std::string_view(OldPath).substr(0, OldPath.rfind('/'));
+		const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName != nullptr ? pNewName : "", Parent);
+		if(!qm_cfg_editor::IsOwnedCfgPath(OldPath) || !qm_cfg_editor::IsOwnedCfgPath(NewPath))
 		{
 			SetMessage(State, Localize("Name must be a plain .cfg file name"), true);
 			return false;
 		}
 		if(NewPath == OldPath)
 			return true;
-		if(CfgNameTaken(State, LeafName(NewPath), LeafName(OldPath)))
+		if(pStorage != nullptr && pStorage->FileExists(NewPath.c_str(), IStorage::TYPE_SAVE))
 		{
 			SetMessage(State, Localize("A cfg with that name already exists"), true);
 			return false;
@@ -280,19 +300,16 @@ namespace
 		if(State.m_LoadedPath == OldPath)
 		{
 			State.m_LoadedPath = NewPath;
-			ScanCfgFiles(State, pStorage);
+			State.m_CachedHash = 0;
 			SetMessage(State, Localize("Renamed"), false);
 		}
-		else
-		{
-			ScanCfgFiles(State, pStorage);
-		}
+		ScanCfgFiles(State, pStorage);
 		return true;
 	}
 
 	bool DeleteCfgFile(SCfgEditorState &State, IStorage *pStorage, const std::string &Path)
 	{
-		if(pStorage == nullptr || !pStorage->RemoveFile(Path.c_str(), IStorage::TYPE_SAVE))
+		if(pStorage == nullptr || !qm_cfg_editor::IsOwnedCfgPath(Path) || !pStorage->RemoveFile(Path.c_str(), IStorage::TYPE_SAVE))
 		{
 			SetMessage(State, Localize("Cannot delete cfg file"), true);
 			return false;
@@ -302,15 +319,14 @@ namespace
 		{
 			if(!State.m_vFiles.empty())
 			{
-				const std::string Next = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles.front();
+				const std::string &Next = FirstCfgFile(State);
 				std::string Text;
 				ReadCfgText(pStorage, Next, Text);
 				LoadCfgDocument(State, Next, Text);
 			}
 			else
 			{
-				LoadCfgDocument(State, std::string(qm_cfg_editor::CFG_FOLDER) + "/", "");
-				State.m_LoadedPath.clear();
+				LoadCfgDocument(State, "", "");
 			}
 		}
 		SetMessage(State, Localize("Deleted"), false);
@@ -383,8 +399,8 @@ namespace
 		}
 		else if(WantFile)
 		{
-			for(const std::string &Name : State.m_vFiles)
-				Add(std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name);
+			for(const std::string &Path : State.m_vFiles)
+				Add(Path);
 		}
 		else
 		{
@@ -417,9 +433,12 @@ namespace
 	void ApplyCompletionAt(SCfgEditorState &State, const size_t WordStart, const size_t Cursor, const std::string &Suggestion)
 	{
 		const std::string_view Text(State.m_Editor.GetString());
-		const std::string Result = qm_cfg_editor::ApplyCompletion(Text, WordStart, Cursor, Suggestion);
+		std::string Replacement = Suggestion;
+		if(qm_cfg_editor::IsOwnedCfgPath(Suggestion) && (WordStart == 0 || Text[WordStart - 1] != '"'))
+			Replacement = qm_cfg_editor::ExecCommandForPath(Suggestion).substr(5);
+		const std::string Result = qm_cfg_editor::ApplyCompletion(Text, WordStart, Cursor, Replacement);
 		State.m_Editor.Set(Result.c_str());
-		State.m_Editor.SetCursorOffset(WordStart + Suggestion.size());
+		State.m_Editor.SetCursorOffset(WordStart + Replacement.size());
 		State.m_Completion.m_Open = false;
 	}
 
@@ -480,7 +499,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		std::string Text;
 		if(!State.m_vFiles.empty())
 		{
-			const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles.front();
+			const std::string &Path = FirstCfgFile(State);
 			ReadCfgText(pStorage, Path, Text);
 			LoadCfgDocument(State, Path, Text);
 		}
@@ -538,13 +557,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// 树形行的 id 与工具提示 id 必须跨帧稳定：栈上地址每帧都变会让 hover 闪烁。
 	static const char s_RootTreeRow = 0;
-	static const char s_FolderTreeRow = 0;
-	static const char s_FolderChevron = 0;
 	static const char s_RootPathTooltipId = 0;
 	static CUi::SConfirmPopupContext s_DeleteConfirm;
 	static std::string s_DeletePath;
 
-	// ==== 左侧文件树：DDNet → qm_bind → *.cfg ====
+	// ==== 左侧文件树：DDNet → qm_bind → 子目录与 cfg ====
 	const float RailWidth = std::min(ui_token::cfg_editor::FILE_RAIL_WIDTH * Scale, MainView.w * ui_token::cfg_editor::FILE_RAIL_RATIO);
 	// ==== 右侧 exec 引用栏：这份脚本嵌套了哪些 cfg ====
 	// 窄窗口先撤这一栏：文件栏与正文是编辑器的底线，嵌套关系只是辅助信息。
@@ -561,21 +578,22 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// 新建文件：从 new.cfg 起找一个没被占用的名字，建好即进入编辑态。
 	const auto CreateCfg = [&]() {
+		const std::string Prefix = std::string(qm_cfg_editor::CFG_FOLDER) + "/";
 		std::string Name = "new.cfg";
 		for(int Index = 2; Index < 100; ++Index)
 		{
-			const bool Taken = std::find(State.m_vFiles.begin(), State.m_vFiles.end(), Name) != State.m_vFiles.end();
+			const bool Taken = std::binary_search(State.m_vFiles.begin(), State.m_vFiles.end(), Prefix + Name);
 			if(!Taken)
 				break;
 			Name = "new" + std::to_string(Index) + ".cfg";
 		}
-		const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name;
+		const std::string Path = Prefix + Name;
 		LoadCfgDocument(State, Path, "");
 		State.m_Dirty = true;
 		// 新建后直接进入改名：玩家刚建的文件名几乎总要改。
 		State.m_RenamePath = Path;
 		ui_widget::BeginInlineEdit(&State.m_RenameEdit, Name.c_str());
-		State.m_FolderExpanded = true;
+		State.m_RootFolder.m_Expanded = true;
 	};
 
 	// 面板标题「EXPLORER」与树本体的排版在 VS Code 里是两行：标题一行、
@@ -592,10 +610,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			CUIRect NewBtn, RefreshBtn, TitleRect = HeaderRow;
 			HeaderRow.VSplitRight(RowH, &TitleRect, &RefreshBtn);
 			TitleRect.VSplitRight(RowH, &TitleRect, &NewBtn);
-			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
+			if(ui_widget::DoIconButton(Ctx, &State.m_NewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
 				   !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
 				CreateCfg();
-			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
+			GameClient()->m_Tooltips.DoToolTip(&State.m_NewButton, &NewBtn, Localize("New cfg"));
 			if(ui_widget::DoIconButton(Ctx, &State.m_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, RefreshBtn, BUTTONFLAG_LEFT,
 				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
 				!RenderOnly)
@@ -629,8 +647,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		const auto PlaceRow = [&](CUIRect *pRow) {
 			*pRow = CUIRect{RailList.x, RowY, RailList.w, RowH};
 			RowY += RowH;
-			s_TreeScroll.AddRect(*pRow);
-			return *pRow;
+			return s_TreeScroll.AddRect(*pRow);
 		};
 		const float ChevronW = ui_token::cfg_editor::TREE_CHEVRON_WIDTH * Scale;
 
@@ -653,47 +670,69 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &RootRow, aRootFull);
 		}
 
-		// ---- qm_bind：唯一可折叠的目录（箭头 + 文件夹图标 + 名字 + 新建）----
-		{
+		const auto RenderFolder = [&](SCfgTreeRow &Controls, const std::string_view Path, int Depth, bool IsRootFolder) {
 			CUIRect FolderRow;
-			PlaceRow(&FolderRow);
-			// 第 1 层：箭头占掉一层缩进，图标与名字自然右移一格。
-			CUIRect Chevron, NewBtn;
+			if(!PlaceRow(&FolderRow))
+				return;
+			const float MaxIndent = std::max(0.0f, FolderRow.w - ChevronW - RowH * 2.0f);
+			FolderRow.VSplitLeft(std::min(ChevronW * Depth, MaxIndent), nullptr, &FolderRow);
+			CUIRect Chevron;
 			FolderRow.VSplitLeft(ChevronW, &Chevron, &FolderRow);
-			FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
-			if(ui_widget::DoIconButton(Ctx, &s_FolderChevron, State.m_FolderExpanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
-				   State.m_FolderExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false))
-				State.m_FolderExpanded = !State.m_FolderExpanded;
-			ui_widget::SListItemProps FolderProps;
-			FolderProps.m_pLeadingIcon = State.m_FolderExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
-			if(ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps) && !RenderOnly)
-				State.m_FolderExpanded = !State.m_FolderExpanded;
-			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
-				!RenderOnly)
-				CreateCfg();
-			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
-		}
-
-		// ---- 文件行：缩进两层（根 + qm_bind），名字左对齐成一条竖线 ----
-		if(State.m_FolderExpanded)
-		{
-			while(State.m_vFileRows.size() < State.m_vFiles.size())
+			if(IsRootFolder)
 			{
-				State.m_vFileRows.emplace_back();
-				State.m_vRenameButtons.emplace_back();
-				State.m_vDeleteButtons.emplace_back();
+				CUIRect NewBtn;
+				FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
+				if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT,
+					   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
+					!RenderOnly)
+					CreateCfg();
+				GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
 			}
-			for(size_t Index = 0; Index < State.m_vFiles.size(); ++Index)
+			const bool ChevronClicked = ui_widget::DoIconButton(Ctx, &Controls.m_Chevron, Controls.m_Expanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
+				   Controls.m_Expanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
+				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false);
+			ui_widget::SListItemProps FolderProps;
+			FolderProps.m_pLeadingIcon = Controls.m_Expanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
+			if((ui_widget::ListItem(Ctx, &Controls.m_Row, LeafName(Path).c_str(), FolderRow, FolderProps) || ChevronClicked) && !RenderOnly)
 			{
-				const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles[Index];
+				Controls.m_Expanded = !Controls.m_Expanded;
+				if(!Controls.m_Expanded && State.m_RenamePath.size() > Path.size() &&
+					State.m_RenamePath.starts_with(Path) && State.m_RenamePath[Path.size()] == '/')
+				{
+					Ui()->ReleaseActiveTextInput(&State.m_RenameEdit.m_Input);
+					State.m_RenameEdit.m_Editing = false;
+					State.m_RenamePath.clear();
+				}
+			}
+		};
+		RenderFolder(State.m_RootFolder, qm_cfg_editor::CFG_FOLDER, 0, true);
+
+		std::string PendingRenamePath;
+		if(State.m_RootFolder.m_Expanded)
+		{
+			int CollapsedDepth = 0;
+			for(const auto &Entry : State.m_vTree)
+			{
+				if(CollapsedDepth != 0 && Entry.m_Depth > CollapsedDepth)
+					continue;
+				CollapsedDepth = 0;
+				const std::string &Path = Entry.m_Path;
+				SCfgTreeRow &Controls = State.m_TreeRows.at(Path);
+				if(Entry.m_IsDirectory)
+				{
+					RenderFolder(Controls, Path, Entry.m_Depth, false);
+					if(!Controls.m_Expanded)
+						CollapsedDepth = Entry.m_Depth;
+					continue;
+				}
 				CUIRect Row;
-				PlaceRow(&Row);
+				if(!PlaceRow(&Row))
+					continue;
+				const char *pName = Path.c_str() + Path.rfind('/') + 1;
 				const bool Selected = Path == State.m_LoadedPath;
 				const bool Renaming = State.m_RenamePath == Path;
 
-				CUIRect Indent, RowBody = Row;
+				CUIRect RowBody = Row;
 				// 选中行左缘的强调条：它就是「当前正在编辑的是哪一个」的答案。
 				// ListItem 的选中底是整行淡色，缩进之后左缘已经没有别的视觉锚点。
 				if(Selected)
@@ -702,14 +741,12 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					DrawRoundedSurface(Ui(), Bar, Accent, ColorRGBA(), Bar.w * 0.5f);
 				}
 				CUIRect RenameRect, DeleteRect;
-				// 缩进：与 qm_bind 的箭头列等宽，名字才和父目录图标后的文字对齐。
-				// 缩进两层：根目录一层、qm_bind 再一层，文件图标才落在这条竖线上。
-				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
-				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
 				const bool RowHovered = !RenderOnly && Ui()->MouseInside(&Row);
 				// 动作列只在真的会画按钮时才让位。无条件预留两格会把文件名压成
 				// 「...」，窄栏里连自己正在编辑哪个文件都看不出来。
 				const bool ShowActions = RowHovered || Selected;
+				const float MaxIndent = std::max(0.0f, RowBody.w - RowH * (ShowActions ? 4.0f : 2.0f));
+				RowBody.VSplitLeft(std::min(ChevronW * (Entry.m_Depth + 1), MaxIndent), nullptr, &RowBody);
 				if(ShowActions)
 				{
 					RowBody.VSplitRight(RowH, &RowBody, &DeleteRect);
@@ -727,10 +764,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					RenameOptions.m_FontSize = UiSize;
 					RenameOptions.m_MinWidth = std::max(RowH * 3.0f, RowBody.w * 0.5f);
 					RenameOptions.m_HitOnlyText = false;
-					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, State.m_vFiles[Index].c_str(), RowBody, RenameOptions);
+					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, pName, RowBody, RenameOptions);
 					if(RenameResult == ui_widget::EInlineEditResult::COMMITTED)
 					{
-						CommitRename(State, pStorage, Path, State.m_RenameEdit.m_Input.GetString());
+						// 改名会刷新树，等遍历结束后再提交。
+						PendingRenamePath = Path;
 						State.m_RenamePath.clear();
 					}
 					else if(RenameResult == ui_widget::EInlineEditResult::CANCELED)
@@ -745,28 +783,30 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					Props.m_pLeadingIcon = FONT_ICON_FILE;
 					// 行尾不再写「editing」：左缘的强调条 + 高亮底已经指出当前文件，
 					// 再占一格文字只会把文件名挤成省略号。
-					if(ui_widget::ListItem(Ctx, &State.m_vFileRows[Index], State.m_vFiles[Index].c_str(), RowBody, Props) && !RenderOnly)
+					if(ui_widget::ListItem(Ctx, &Controls.m_Row, pName, RowBody, Props) && !RenderOnly)
 					{
 						std::string Text;
-						ReadCfgText(pStorage, Path, Text);
-						LoadCfgDocument(State, Path, Text);
+						if(ReadCfgText(pStorage, Path, Text))
+							LoadCfgDocument(State, Path, Text);
+						else
+							SetMessage(State, Localize("That cfg file does not exist yet"), true);
 					}
 					// 双击行名改名：和 VSCode 的「慢双击重命名」同一套手感。
-					if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&State.m_vFileRows[Index]))
+					if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&Controls.m_Row))
 					{
 						State.m_RenamePath = Path;
-						ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
+						ui_widget::BeginInlineEdit(&State.m_RenameEdit, pName);
 					}
 					if(ShowActions)
 					{
-						if(ui_widget::DoIconButton(Ctx, &State.m_vRenameButtons[Index], EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
+						if(ui_widget::DoIconButton(Ctx, &Controls.m_Rename, EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
 							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
 							!RenderOnly)
 						{
 							State.m_RenamePath = Path;
-							ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
+							ui_widget::BeginInlineEdit(&State.m_RenameEdit, pName);
 						}
-						if(ui_widget::DoIconButton(Ctx, &State.m_vDeleteButtons[Index], EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
+						if(ui_widget::DoIconButton(Ctx, &Controls.m_Delete, EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
 							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, false, true, nullptr, nullptr, -1.0f, std::nullopt, false) &&
 							!RenderOnly)
 						{
@@ -776,15 +816,15 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 							s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
 							str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete cfg"));
 							char aMessage[256];
-							str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), State.m_vFiles[Index].c_str());
+							str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), Path.c_str());
 							str_copy(s_DeleteConfirm.m_aMessage, aMessage);
 							Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
 						}
 					}
 					if(RowHovered)
 					{
-						GameClient()->m_Tooltips.DoToolTip(&State.m_vRenameButtons[Index], &RenameRect, Localize("Rename"));
-						GameClient()->m_Tooltips.DoToolTip(&State.m_vDeleteButtons[Index], &DeleteRect, Localize("Delete"));
+						GameClient()->m_Tooltips.DoToolTip(&Controls.m_Rename, &RenameRect, Localize("Rename"));
+						GameClient()->m_Tooltips.DoToolTip(&Controls.m_Delete, &DeleteRect, Localize("Delete"));
 					}
 				}
 			}
@@ -802,6 +842,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			}
 		}
 		s_TreeScroll.End();
+		if(!PendingRenamePath.empty())
+			CommitRename(State, pStorage, PendingRenamePath, State.m_RenameEdit.m_Input.GetString());
 	}
 
 	// 删除确认结果：确认后按精确路径删，取消就什么也不做。
@@ -831,12 +873,22 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Inner.VSplitRight(BindWidth, &Inner, &BindRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 
-		// 面包屑：DDNet 与 qm_bind 都不可改，所以它只是一段文字 + 真实绝对路径的提示。
+		// 面包屑显示完整目录层级，文件名由右侧标题单独编辑。
+		const std::string Folder = State.m_LoadedPath.empty() ?
+						   qm_cfg_editor::CFG_FOLDER :
+						   State.m_LoadedPath.substr(0, State.m_LoadedPath.rfind('/'));
 		char aRootName[96];
 		str_format(aRootName, sizeof(aRootName), "%s", IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"));
-		char aBreadcrumb[192];
-		str_format(aBreadcrumb, sizeof(aBreadcrumb), "%s / %s /", aRootName, qm_cfg_editor::CFG_FOLDER);
-		const float CrumbWidth = std::min(TextRender()->TextWidth(UiSize, aBreadcrumb) + Gap, Inner.w * 0.55f);
+		std::string Breadcrumb = std::string(aRootName) + " / ";
+		for(const char Character : Folder)
+		{
+			if(Character == '/')
+				Breadcrumb += " / ";
+			else
+				Breadcrumb += Character;
+		}
+		Breadcrumb += " /";
+		const float CrumbWidth = std::min(TextRender()->TextWidth(UiSize, Breadcrumb.c_str()) + Gap, Inner.w * 0.55f);
 		CUIRect CrumbRect, TitleRect;
 		Inner.VSplitLeft(CrumbWidth, &CrumbRect, &TitleRect);
 		{
@@ -846,10 +898,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			CrumbProps.m_MaxWidth = std::max(1.0f, CrumbLabel.w);
 			CrumbProps.m_EllipsisAtEnd = true;
 			TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.66f));
-			Ui()->DoLabel(&CrumbLabel, aBreadcrumb, UiSize, TEXTALIGN_ML, CrumbProps);
+			Ui()->DoLabel(&CrumbLabel, Breadcrumb.c_str(), UiSize, TEXTALIGN_ML, CrumbProps);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 			char aFullPath[IO_MAX_PATH_LENGTH];
-			pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aFullPath, sizeof(aFullPath));
+			pStorage->GetCompletePath(IStorage::TYPE_SAVE, Folder.c_str(), aFullPath, sizeof(aFullPath));
 			GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &CrumbRect, aFullPath);
 		}
 
@@ -891,14 +943,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		GameClient()->m_Tooltips.DoToolTip(&State.m_RevertButton, &RevertRect, Localize("Revert"));
 
 		const auto SaveNow = [&](const char *pSuccessMessage) {
-			const std::string Path = qm_cfg_editor::BuildCfgPath(LoadedLeaf);
+			const std::string Path = State.m_LoadedPath.empty() ? qm_cfg_editor::BuildCfgPath(LoadedLeaf) : State.m_LoadedPath;
 			if(!qm_cfg_editor::IsOwnedCfgPath(Path))
 			{
 				SetMessage(State, Localize("Path must stay inside qm_bind/"), true);
 				return false;
 			}
 			// 另存为一份新名字时，先确认没有同名文件，避免静默覆盖别人的脚本。
-			if(Path != State.m_LoadedPath && CfgNameTaken(State, LeafName(Path), LeafName(State.m_LoadedPath)))
+			if(State.m_LoadedPath.empty() && pStorage != nullptr && pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE))
 			{
 				SetMessage(State, Localize("A cfg with that name already exists"), true);
 				return false;
@@ -1204,9 +1256,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			CUIRect Row{RailList.x, RowY, RailList.w, RowH};
 			if(RowY + Row.h > RailList.y + RailList.h)
 				break;
-			// 只跳「本库 cfg 目录里真实存在」的目标：外部 cfg 不是编辑器能打开的东西。
-			const std::string Target = qm_cfg_editor::BuildCfgPath(State.m_vExecRefs[Index].m_Path);
-			const bool Owned = qm_cfg_editor::IsOwnedCfgPath(Target);
+			const std::string Target = qm_cfg_editor::ExecRefCfgPath(State.m_vExecRefs[Index].m_Path);
+			const bool Owned = std::binary_search(State.m_vFiles.begin(), State.m_vFiles.end(), Target);
 			ui_widget::SListItemProps Props;
 			Props.m_Disabled = !Owned;
 			Props.m_pLeadingIcon = FONT_ICON_FILE;

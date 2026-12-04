@@ -1,3 +1,6 @@
+#include <base/fs_path.h>
+#include <base/system.h>
+
 #include <game/client/components/binds.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_workshop.h>
@@ -96,6 +99,64 @@ namespace qm_cfg_editor
 					return false;
 			}
 			return true;
+		}
+
+		bool ValidPathComponent(const std::string_view Name)
+		{
+			return !Name.empty() && Name.back() != '.' && Name.back() != ' ' &&
+			       Name.find_first_of("\\/:\"<>|?*") == std::string_view::npos &&
+			       std::none_of(Name.begin(), Name.end(), [](unsigned char Byte) { return Byte < ' ' || Byte == 127; });
+		}
+
+		bool IsOwnedCfgFolder(std::string_view Folder)
+		{
+			size_t Slash = Folder.find('/');
+			if(Folder.substr(0, Slash) != CFG_FOLDER)
+				return false;
+			while(Slash != std::string_view::npos)
+			{
+				Folder.remove_prefix(Slash + 1);
+				Slash = Folder.find('/');
+				if(!ValidPathComponent(Folder.substr(0, Slash)))
+					return false;
+			}
+			return true;
+		}
+
+		void ScanCfgFolder(const std::filesystem::path &FullPath, const std::string &RelativePath, int Depth, std::vector<SCfgTreeEntry> &vTree)
+		{
+			std::error_code Error;
+			std::vector<SCfgTreeEntry> vEntries;
+			for(std::filesystem::directory_iterator It(FullPath, Error), End; !Error && It != End; It.increment(Error))
+			{
+				std::error_code StatusError;
+				// 不沿链接进入其他目录，避免读出库外文件或形成循环。
+				const auto Status = It->symlink_status(StatusError);
+				const bool IsDirectory = std::filesystem::is_directory(Status);
+				if(StatusError || (!IsDirectory && !std::filesystem::is_regular_file(Status)))
+					continue;
+				const auto NameUtf8 = It->path().filename().u8string();
+				const std::string Name(reinterpret_cast<const char *>(NameUtf8.data()), NameUtf8.size());
+				if(!str_utf8_check(Name.c_str()) || !ValidPathComponent(Name) || It->path().u8string().size() >= IO_MAX_PATH_LENGTH)
+					continue;
+				const std::string Path = RelativePath + "/" + Name;
+				if(IsDirectory || IsOwnedCfgPath(Path))
+					vEntries.push_back({Path, Depth, IsDirectory});
+			}
+			std::sort(vEntries.begin(), vEntries.end(), [](const SCfgTreeEntry &Left, const SCfgTreeEntry &Right) {
+				if(Left.m_IsDirectory != Right.m_IsDirectory)
+					return Left.m_IsDirectory;
+				return Left.m_Path < Right.m_Path;
+			});
+			for(const SCfgTreeEntry &Entry : vEntries)
+			{
+				vTree.push_back(Entry);
+				if(Entry.m_IsDirectory)
+				{
+					const std::string_view Name = std::string_view(Entry.m_Path).substr(RelativePath.size() + 1);
+					ScanCfgFolder(FullPath / fs_path_from_utf8(Name), Entry.m_Path, Depth + 1, vTree);
+				}
+			}
 		}
 
 		std::string JoinTokens(const std::vector<std::string> &vTokens, const size_t From)
@@ -312,7 +373,7 @@ namespace qm_cfg_editor
 		return Stem + ".cfg";
 	}
 
-	std::string BuildCfgPath(const std::string_view Name)
+	std::string BuildCfgPath(const std::string_view Name, const std::string_view Folder)
 	{
 		std::string_view Stem = Name;
 		// 允许直接传「qm_bind/x.cfg」：只取文件名部分，目录一律由本层给。
@@ -320,33 +381,45 @@ namespace qm_cfg_editor
 		if(Slash != std::string_view::npos)
 			Stem = Stem.substr(Slash + 1);
 		const std::string FileName = SanitizeCfgFileName(Stem);
-		if(FileName.empty())
+		if(FileName.empty() || !IsOwnedCfgFolder(Folder))
 			return {};
-		return std::string(CFG_FOLDER) + "/" + FileName;
+		return std::string(Folder) + "/" + FileName;
 	}
 
 	bool IsOwnedCfgPath(const std::string_view Path)
 	{
-		if(Path.empty())
+		const size_t Slash = Path.rfind('/');
+		if(Slash == std::string_view::npos || !IsOwnedCfgFolder(Path.substr(0, Slash)))
 			return false;
-		if(Path.find('\\') != std::string_view::npos || Path.find("..") != std::string_view::npos)
-			return false;
-		if(Path.front() == '/' || (Path.size() > 1 && Path[1] == ':'))
-			return false;
-		// 前缀只认 qm_bind/：拼成一个 std::string 再比较，string_view 没有 operator+。
-		const std::string Prefix = std::string(CFG_FOLDER) + "/";
-		if(Path.size() <= Prefix.size() || Path.compare(0, Prefix.size(), Prefix) != 0)
-			return false;
-		const std::string_view Leaf = Path.substr(Prefix.size());
-		if(Leaf.empty() || Leaf.find('/') != std::string_view::npos)
-			return false;
-		return Leaf.size() > 4 && Leaf.compare(Leaf.size() - 4, 4, ".cfg") == 0;
+		const std::string_view Leaf = Path.substr(Slash + 1);
+		return Leaf.size() > 4 && Leaf.ends_with(".cfg") && ValidPathComponent(Leaf);
+	}
+
+	std::vector<SCfgTreeEntry> ScanCfgTree(const std::string_view CfgFolderPath)
+	{
+		std::vector<SCfgTreeEntry> vTree;
+		const auto Root = fs_path_from_utf8(CfgFolderPath);
+		std::error_code Error;
+		if(std::filesystem::is_directory(std::filesystem::symlink_status(Root, Error)))
+			ScanCfgFolder(Root, CFG_FOLDER, 1, vTree);
+		return vTree;
+	}
+
+	std::string ExecRefCfgPath(const std::string_view RefPath)
+	{
+		if(RefPath.find_first_of("/\\") != std::string_view::npos)
+			return IsOwnedCfgPath(RefPath) ? std::string(RefPath) : std::string();
+
+		const std::string Path = std::string(CFG_FOLDER) + "/" + std::string(RefPath);
+		return IsOwnedCfgPath(Path) ? Path : std::string();
 	}
 
 	std::string ExecCommandForPath(const std::string_view Path)
 	{
 		if(!IsOwnedCfgPath(Path))
 			return {};
+		if(Path.find_first_of(" #;") != std::string_view::npos)
+			return "exec \"" + std::string(Path) + "\"";
 		return "exec " + std::string(Path);
 	}
 
@@ -438,7 +511,15 @@ namespace qm_cfg_editor
 				size_t PathBegin = Space;
 				while(PathBegin < Token.size() && Token[PathBegin] == ' ')
 					++PathBegin;
-				if(PathBegin < Token.size())
+				if(PathBegin == Token.size())
+					continue;
+				if(Token[PathBegin] == '"')
+				{
+					const STokenList Nested = Tokenize(std::string_view(Token).substr(PathBegin));
+					if(!Nested.m_UnterminatedQuote && !Nested.m_vTokens.empty())
+						vRefs.push_back({LineNumber, Nested.m_vTokens.front()});
+				}
+				else
 					vRefs.push_back({LineNumber, Token.substr(PathBegin)});
 			}
 		};
@@ -450,12 +531,9 @@ namespace qm_cfg_editor
 	{
 		if(OwnPath.empty())
 			return false;
-		const std::string_view OwnName = OwnPath.substr(OwnPath.find_last_of("/\\") == std::string_view::npos ? 0 : OwnPath.find_last_of("/\\") + 1);
 		for(const SExecRef &Ref : CollectExecRefs(Text))
 		{
-			// 控制台从 SAVE 根解析相对路径：'qm_bind/x.cfg' 与裸 'x.cfg' 是同一个文件。
-			const std::string_view TargetName = std::string_view(Ref.m_Path).substr(Ref.m_Path.find_last_of("/\\") == std::string::npos ? 0 : Ref.m_Path.find_last_of("/\\") + 1);
-			if(EqualsNoCase(TargetName, OwnName))
+			if(EqualsNoCase(ExecRefCfgPath(Ref.m_Path), OwnPath))
 				return true;
 		}
 		return false;
