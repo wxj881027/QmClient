@@ -389,6 +389,7 @@ class CQmTooltipTextCache
 	float m_FontSize = 0.0f;
 	float m_WrapWidth = 0.0f;
 	int m_MaxLines = 0;
+	STextContainerLayout m_TextLayout;
 	// 保存真实生成的字形范围与断行结果；缓存命中时不重复排版。
 	CTextCursor m_Cursor;
 
@@ -399,13 +400,18 @@ public:
 	template<typename TTextRender>
 	void Update(TTextRender &TextRender, CTextCursor Cursor, const std::string &Text)
 	{
-		if(m_Index.Valid() && m_Text == Text && m_FontSize == Cursor.m_FontSize && m_WrapWidth == Cursor.m_LineWidth && m_MaxLines == Cursor.m_MaxLines)
+		const auto Layout = TextRender.GetTextContainerLayout();
+		if(m_Index.Valid() && m_TextLayout == Layout && m_Text == Text && m_FontSize == Cursor.m_FontSize && m_WrapWidth == Cursor.m_LineWidth && m_MaxLines == Cursor.m_MaxLines)
 			return;
 
 		Cursor.SetPosition(vec2(0, 0));
 		try
 		{
-			TextRender.RecreateTextContainerSoft(m_Index, &Cursor, Text.c_str());
+			// Soft 只换字形，沿用原容器的对齐与上传标志。
+			if(m_TextLayout == Layout)
+				TextRender.RecreateTextContainerSoft(m_Index, &Cursor, Text.c_str());
+			else
+				TextRender.RecreateTextContainer(m_Index, &Cursor, Text.c_str());
 			m_Text = Text;
 		}
 		catch(const std::bad_alloc &)
@@ -418,6 +424,7 @@ public:
 		m_FontSize = Cursor.m_FontSize;
 		m_WrapWidth = Cursor.m_LineWidth;
 		m_MaxLines = Cursor.m_MaxLines;
+		m_TextLayout = Layout;
 		m_Cursor = std::move(Cursor);
 	}
 
@@ -441,7 +448,7 @@ class CQmTooltipTextScope
 	unsigned m_PreviousFlags;
 
 public:
-	explicit CQmTooltipTextScope(TTextRender &TextRender) :
+	explicit CQmTooltipTextScope(TTextRender &TextRender, bool Subpixel) :
 		m_TextRender(TextRender),
 		m_PreviousColor(TextRender.GetTextColor()),
 		m_PreviousPreset(TextRender.GetFontPreset()),
@@ -449,7 +456,7 @@ public:
 	{
 		m_TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
 		m_TextRender.TextColor(ColorRGBA(1, 1, 1, 1));
-		m_TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+		m_TextRender.SetRenderFlags(Subpixel ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
 	}
 
 	~CQmTooltipTextScope()

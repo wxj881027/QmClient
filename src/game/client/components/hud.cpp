@@ -451,7 +451,6 @@ namespace
 	{
 		if(pText == nullptr)
 			return 0.0f;
-		const CUiScopedFloatFontSize ScopedFlags(pTextRender);
 		return std::round(pTextRender->TextBoundingBox(FontSize, pText).m_W);
 	}
 
@@ -4781,7 +4780,21 @@ void CHud::RenderMediaIsland()
 	const unsigned int PrevFlags = TextRender()->GetRenderFlags();
 	const ColorRGBA PrevTextColor = TextRender()->GetTextColor();
 	const ColorRGBA PrevOutlineColor = TextRender()->GetTextOutlineColor();
-	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	const bool SubpixelText = EntranceSprings.m_DropProgress != 1.0f || EntranceSprings.m_ExpandProgress != 1.0f ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::HEIGHT) ||
+				  AnimRuntime.HasActiveAnimation(PanelExtraNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TimerSlotNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TimerSlotNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(StatusBoxNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TitleNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackTitleInNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackTitleOutNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackMetaInNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackMetaOutNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(StackBlendNode, EUiAnimProperty::ALPHA);
+	TextRender()->SetRenderFlags(SubpixelText ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
 
 	// 将玩家保存的 HUD 原点固定在布局目标中心，避免编辑器平移抵消胶囊的位置弹簧。
 	const CUIRect EditorAnchorRect = TimerCapsule.m_Visible ?
@@ -5284,9 +5297,8 @@ void CHud::RenderMediaIsland()
 
 				if(ShowInfoStack)
 				{
-					// 状态区文本用连续字号绘制，与 MeasureInfoStackLineWidth 的测量口径一致：
-					// 字号过渡因此是贴图等比缩放，不会在整像素档之间跳。
-					const CUiScopedFloatFontSize ScopedFloatFontSize(TextRender());
+					// 位置和行数收敛后，状态区回到整像素字号。
+					const CUiScopedFloatFontSize ScopedFloatFontSize(TextRender(), SubpixelText);
 					// 连接质量图标（数据流量语义，常驻）：对局中按延迟分档，其余空信号档；
 					// 驻信息栈左缘，文本组整体右移让位。
 					const CUIRect SignalIconRect{StatusSectionX + StatusPaddingLeft + ConnectionSlot.m_Inset,

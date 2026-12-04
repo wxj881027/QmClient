@@ -10,6 +10,8 @@ namespace
 	class QmConsoleButtonTextLayout : public qm_ui_test::CRealUiFixture
 	{
 	protected:
+		vec2 HalfPixel() { return vec2(0.5f, 0.5f) / m_Ui.Graphics()->ScreenPixelScale() + vec2(0.001f, 0.001f); }
+
 		CTextCursor Draw(const QmConsoleUi::SButtonLabelLayout &Layout, const char *pText, float FontSize)
 		{
 			const QmConsoleUi::CButtonTextStyle TextStyle(*m_Ui.TextRender());
@@ -38,8 +40,8 @@ TEST_F(QmConsoleButtonTextLayout, ChineseAndLatinLabelsCenterTheirInkAndKeepTheL
 		ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
 		EXPECT_FALSE(Cursor.m_Truncated);
 		EXPECT_EQ(Cursor.m_CharCount, str_length(pText));
-		EXPECT_NEAR((Cursor.m_VisualLeft + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, 0.001f);
-		EXPECT_NEAR((Cursor.m_VisualTop + Cursor.m_VisualBottom) * 0.5f, Rect.y + Rect.h * 0.5f, 0.001f);
+		EXPECT_NEAR((Cursor.m_VisualLeft + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, HalfPixel().x);
+		EXPECT_NEAR((Cursor.m_VisualTop + Cursor.m_VisualBottom) * 0.5f, Rect.y + Rect.h * 0.5f, HalfPixel().y);
 	}
 }
 
@@ -52,7 +54,7 @@ TEST_F(QmConsoleButtonTextLayout, IconAndChineseInkCenterAsOneGroup)
 	ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
 	EXPECT_GT(Layout.m_Content.m_Icon.w, 0);
 	EXPECT_GT(Cursor.m_VisualLeft, Layout.m_Content.m_Icon.x + Layout.m_Content.m_Icon.w);
-	EXPECT_NEAR((Layout.m_Content.m_Icon.x + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, 0.001f);
+	EXPECT_NEAR((Layout.m_Content.m_Icon.x + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, HalfPixel().x);
 	EXPECT_EQ(Cursor.m_CharCount, str_length(pText));
 }
 
@@ -67,7 +69,7 @@ TEST_F(QmConsoleButtonTextLayout, LongTranslationsEllipsizeWithoutChangingTheReq
 	EXPECT_FLOAT_EQ(Cursor.m_FontSize, 14);
 	EXPECT_GE(Cursor.m_VisualLeft, Rect.x);
 	EXPECT_LE(Cursor.m_VisualRight, Rect.x + Rect.w);
-	EXPECT_NEAR((Layout.m_Content.m_Icon.x + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, 0.001f);
+	EXPECT_NEAR((Layout.m_Content.m_Icon.x + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, HalfPixel().x);
 }
 
 TEST_F(QmConsoleButtonTextLayout, OnePointFontUsesTheRequestedSizeAtFractionalPixelScale)
@@ -82,7 +84,9 @@ TEST_F(QmConsoleButtonTextLayout, OnePointFontUsesTheRequestedSizeAtFractionalPi
 	EXPECT_FLOAT_EQ(Cursor.m_FontSize, 1);
 	EXPECT_EQ(Cursor.m_CharCount, str_length(pText));
 	ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
-	EXPECT_NEAR((Cursor.m_VisualLeft + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, 0.001f);
+	EXPECT_NEAR((Cursor.m_VisualLeft + Cursor.m_VisualRight) * 0.5f, Rect.x + Rect.w * 0.5f, HalfPixel().x);
+	const float InkPixel = Cursor.m_VisualLeft * pGraphics->ScreenPixelScale().x;
+	EXPECT_NEAR(InkPixel, std::round(InkPixel), 0.001f);
 }
 
 TEST_F(QmConsoleButtonTextLayout, MeasuringOrdinaryLabelsRestoresIconPresetAndCallerFlags)

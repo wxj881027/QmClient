@@ -182,11 +182,11 @@ namespace QmConsoleUi
 		EFontPreset m_Preset;
 
 	public:
-		explicit CButtonTextStyle(ITextRender &TextRender) :
+		explicit CButtonTextStyle(ITextRender &TextRender, bool Measure = false) :
 			m_TextRender(TextRender), m_Flags(TextRender.GetRenderFlags()), m_Preset(TextRender.GetFontPreset())
 		{
 			TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
-			TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_ONE_TIME_USE);
+			TextRender.SetRenderFlags(TEXT_RENDER_FLAG_ONE_TIME_USE | (Measure ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
 		}
 		~CButtonTextStyle()
 		{
@@ -206,7 +206,8 @@ namespace QmConsoleUi
 
 	inline SButtonLabelLayout MeasureButtonLabel(ITextRender &TextRender, const CUIRect &Rect, const char *pLabel, float FontSize, float IconSlotWidth)
 	{
-		const CButtonTextStyle TextStyle(TextRender);
+		// 墨迹度量相对逻辑原点；真正绘制时再对齐到设备像素。
+		const CButtonTextStyle TextStyle(TextRender, true);
 		CTextCursor Cursor;
 		Cursor.m_Flags = TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_STOP_AT_END;
 		Cursor.m_FontSize = FontSize;

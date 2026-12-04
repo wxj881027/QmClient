@@ -5,6 +5,7 @@
 
 #include <game/client/ui.h>
 
+#include <cmath>
 #include <new>
 #include <stdexcept>
 
@@ -18,7 +19,18 @@ inline void DrawUiScaledLabel(CUi &Ui, CUIElement::SUIElementRect &Label, const 
 	{
 		auto *pTextRender = Ui.TextRender();
 		CUiScopedTextRenderState TextState(*pTextRender);
-		pTextRender->SetRenderFlags(pTextRender->GetRenderFlags() | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+		constexpr float EPSILON = 1e-3f;
+		const vec2 Offset = DrawRect.Center() - BaseRect.Center();
+		const bool Animated = Scale < 1.0f - EPSILON || Scale > 1.0f + EPSILON ||
+				      std::abs(Offset.x) > EPSILON || std::abs(Offset.y) > EPSILON;
+		const unsigned Flags = pTextRender->GetRenderFlags();
+		pTextRender->SetRenderFlags(Animated ? Flags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT :
+						       Flags & ~(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE));
+		if(!Animated)
+		{
+			Ui.DoLabelStreamed(Label, &BaseRect, pText, FontSize, TEXTALIGN_MC);
+			return;
+		}
 		Ui.DoLabelStreamed(Label, &BaseRect, pText, FontSize, TEXTALIGN_MC, {}, -1, nullptr, false);
 		TextState.Restore();
 		if(Ui.DrawingSuppressed())
