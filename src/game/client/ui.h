@@ -1379,6 +1379,7 @@ public:
 		if(pId)
 			m_pLastActiveItem = pId;
 	}
+	bool FocusTextInput(CLineInput *pLineInput);
 	void ReleaseActiveTextInput(CLineInput *pLineInput)
 	{
 		m_ActiveItemValid = true;

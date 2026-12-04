@@ -1,4 +1,4 @@
-// 服务器筛选框使用的真实 InputField、焦点会话和文本路由协作。
+// 菜单搜索框使用的真实 InputField、焦点会话和文本路由协作。
 #include <engine/keys.h>
 
 #include <game/client/QmUi/UiButtons.h>
@@ -54,12 +54,13 @@ namespace
 			m_Ui.Update();
 		}
 
-		ui_widget::SInputFieldResult Draw(CLineInput &Field, ui_widget::EInputFieldMode Mode = ui_widget::EInputFieldMode::SEARCH, bool SearchHotkeyEnabled = false)
+		ui_widget::SInputFieldResult Draw(CLineInput &Field, ui_widget::EInputFieldMode Mode = ui_widget::EInputFieldMode::SEARCH, bool SearchHotkeyEnabled = false, bool ReleaseFocusOnEnter = true)
 		{
 			ui_widget::SInputFieldOptions Options;
 			Options.m_Mode = Mode;
 			Options.m_Clearable = true;
 			Options.m_SearchHotkeyEnabled = SearchHotkeyEnabled;
+			Options.m_ReleaseFocusOnEnter = ReleaseFocusOnEnter;
 			Options.m_FontSize = 12.0f;
 			return ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &Field, m_Rect, Options);
 		}
@@ -86,6 +87,13 @@ namespace
 			Event.m_Flags = IInput::FLAG_TEXT;
 			str_copy(Event.m_aText, pText);
 			m_Ui.OnInput(Event);
+		}
+
+		void MoveMouse(vec2 Position)
+		{
+			const vec2 Pixels = Position * vec2(m_Graphics.WindowWidth(), m_Graphics.WindowHeight()) / m_Ui.Screen()->Size();
+			const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
+			m_Ui.OnCursorMove(Delta.x, Delta.y);
 		}
 	};
 
@@ -123,6 +131,86 @@ namespace
 		Draw(m_Search, ui_widget::EInputFieldMode::SEARCH, true);
 		EXPECT_EQ(CLineInput::GetActiveInput(), &m_Search);
 		EXPECT_EQ(m_Search.GetSelectionLength(), m_Search.GetLength());
+	}
+
+	TEST_F(QmImeMenuInput, MovingFromAButtonAndClickingSearchKeepsTheNewFocus)
+	{
+		CButtonContainer ButtonId;
+		const CUIRect Button{m_Rect.x, m_Rect.y + m_Rect.h, m_Rect.w, m_Rect.h};
+		MoveMouse(Button.Center());
+		BeginFrame();
+		Draw(m_Search);
+		m_Ui.DoButtonLogic(&ButtonId, 0, &Button, BUTTONFLAG_LEFT);
+
+		MoveMouse(m_Rect.Center());
+		m_Input.m_HeldKey = KEY_MOUSE_1;
+		BeginFrame();
+		ASSERT_EQ(m_Ui.HotItem(), &ButtonId);
+		Draw(m_Search);
+		m_Ui.DoButtonLogic(&ButtonId, 0, &Button, BUTTONFLAG_LEFT);
+		EXPECT_EQ(m_Ui.ActiveItem(), &m_Search);
+		ASSERT_TRUE(m_Search.IsActive());
+		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
+		Text("skin");
+
+		m_Input.m_HeldKey = 0;
+		BeginFrame();
+		Draw(m_Search);
+		EXPECT_TRUE(m_Search.IsActive());
+		EXPECT_STREQ(m_Search.GetString(), "skin");
+	}
+
+	TEST_F(QmImeMenuInput, ClickingClearWithoutHoverLetsSearchAcceptTextImmediately)
+	{
+		m_Search.Set("old skin");
+		MoveMouse(m_Rect.Center());
+		BeginFrame();
+		Focus(m_Search);
+		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
+
+		const auto Layout = ui_widget::ResolveInputFieldLayout(m_Rect, true, true, 1.0f, 0.0f, 12.0f);
+		MoveMouse(Layout.m_ClearRect.Center());
+		m_Input.m_HeldKey = KEY_MOUSE_1;
+		BeginFrame();
+		Draw(m_Search);
+		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
+
+		m_Input.m_HeldKey = 0;
+		BeginFrame();
+		EXPECT_TRUE(Draw(m_Search).m_Cleared);
+		ASSERT_TRUE(m_Search.IsActive());
+		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
+		Text("new skin");
+		EXPECT_STREQ(m_Search.GetString(), "new skin");
+	}
+
+	TEST_F(QmImeMenuInput, SearchHotkeyLeavesFocusOnTheVisibleInputWhenSearchIsClipped)
+	{
+		BeginFrame();
+		Focus(m_Exclude);
+		m_Input.m_Modifier = true;
+		Key(KEY_F);
+		const CUIRect Clip{m_Rect.x, m_Rect.y + m_Rect.h, m_Rect.w, m_Rect.h};
+		m_Ui.ClipEnable(&Clip);
+		Draw(m_Search, ui_widget::EInputFieldMode::SEARCH, true);
+		m_Ui.ClipDisable();
+		Draw(m_Exclude);
+		EXPECT_EQ(CLineInput::GetActiveInput(), &m_Exclude);
+		Text("visible");
+		EXPECT_STREQ(m_Exclude.GetString(), "visible");
+	}
+
+	TEST_F(QmImeMenuInput, LiveSearchCanKeepEditingAfterEnter)
+	{
+		BeginFrame();
+		Focus(m_Search);
+		Text("skin");
+		Key(KEY_RETURN);
+		Draw(m_Search, ui_widget::EInputFieldMode::SEARCH, false, false);
+		ASSERT_TRUE(m_Search.IsActive());
+		BeginFrame();
+		Text(" name");
+		EXPECT_STREQ(m_Search.GetString(), "skin name");
 	}
 
 	TEST_F(QmImeMenuInput, CandidateOnlyCompositionKeepsConfirmationInIme)

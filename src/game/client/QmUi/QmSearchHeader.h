@@ -1,14 +1,18 @@
 #ifndef GAME_CLIENT_QMUI_QMSEARCHHEADER_H
 #define GAME_CLIENT_QMUI_QMSEARCHHEADER_H
 
+#include "UiTokens.h"
+
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 
 class CUi;
 class IGraphics;
 class ITextRender;
+struct IUiContext;
 
 namespace qm_search_header
 {
@@ -128,18 +132,82 @@ namespace qm_search_header
 	};
 	inline constexpr int NUM_LOGOS = sizeof(s_aLogos) / sizeof(s_aLogos[0]);
 
+	inline int CountUtf8Codepoints(const char *pText)
+	{
+		if(pText == nullptr)
+			return 0;
+		int Count = 0;
+		for(const unsigned char *p = reinterpret_cast<const unsigned char *>(pText); *p != '\0'; ++p)
+		{
+			if((*p & 0xC0u) != 0x80u)
+				++Count;
+		}
+		return Count;
+	}
+
+	inline int GreatestCommonDivisor(int A, int B)
+	{
+		A = std::max(0, A);
+		B = std::max(0, B);
+		while(B != 0)
+		{
+			const int Temp = A % B;
+			A = B;
+			B = Temp;
+		}
+		return A;
+	}
+
 	class CSession
 	{
 		uint64_t m_DisplayCycle = 0;
 		int m_Index = -1;
 		int m_LogoIndex = 0;
 		int m_PlaceholderIndex = -1;
+		std::array<int, ui_token::search_bar::MAX_SUGGESTION_CHIPS> m_aSuggestionIndices = {-1, -1, -1, -1};
+		int m_SuggestionCount = 0;
+		int m_SuggestionSeed = 0;
 		bool m_Entered = false;
 
 		static int PickDifferentIndex(int Choice, int ChoiceCount, int PreviousIndex)
 		{
 			const int Index = std::clamp(Choice, 0, ChoiceCount - 1);
 			return PreviousIndex >= 0 && Index >= PreviousIndex ? Index + 1 : Index;
+		}
+
+		void PopulateSuggestions()
+		{
+			std::array<int, NUM_SEARCH_PLACEHOLDERS> aCandidates{};
+			int CandidateCount = 0;
+			for(int Index = 0; Index < NUM_SEARCH_PLACEHOLDERS; ++Index)
+			{
+				if(Index == m_PlaceholderIndex)
+					continue;
+				if(CountUtf8Codepoints(SEARCH_PLACEHOLDERS[Index]) <= ui_token::search_bar::SUGGESTION_MAX_CODEPOINTS)
+					aCandidates[CandidateCount++] = Index;
+			}
+			m_aSuggestionIndices.fill(-1);
+			m_SuggestionCount = 0;
+			if(CandidateCount <= 0)
+				return;
+			const int TargetCount = std::min(CandidateCount, ui_token::search_bar::MAX_SUGGESTION_CHIPS);
+			const int PreviousFirst = m_SuggestionSeed > 0 ? m_SuggestionSeed - 1 : -1;
+			const int RawSeed = std::max(0, m_PlaceholderIndex * 7 + std::max(0, m_Index) * 3 + m_LogoIndex * 5 + static_cast<int>(m_DisplayCycle % 97u));
+			int Start = RawSeed % CandidateCount;
+			if(CandidateCount > 1 && PreviousFirst >= 0 && aCandidates[Start] == PreviousFirst)
+				Start = (Start + 1) % CandidateCount;
+			int Step = 5;
+			while(Step < CandidateCount && GreatestCommonDivisor(Step, CandidateCount) != 1)
+				++Step;
+			if(GreatestCommonDivisor(Step, CandidateCount) != 1)
+				Step = 1;
+			for(int i = 0; i < TargetCount; ++i)
+			{
+				const int Slot = (Start + i * Step) % CandidateCount;
+				m_aSuggestionIndices[i] = aCandidates[Slot];
+			}
+			m_SuggestionCount = TargetCount;
+			m_SuggestionSeed = m_aSuggestionIndices[0] + 1;
 		}
 
 	public:
@@ -156,11 +224,19 @@ namespace qm_search_header
 			m_PlaceholderIndex = PickDifferentIndex(PlaceholderChoice, PlaceholderChoiceCount(), m_PlaceholderIndex);
 			m_DisplayCycle = DisplayCycle;
 			m_Entered = true;
+			PopulateSuggestions();
 		}
 		void Leave() { m_Entered = false; }
 		const char *Text() const { return SPLASHES[std::max(0, m_Index)]; }
 		int LogoIndex() const { return m_LogoIndex; }
 		const char *Placeholder() const { return SEARCH_PLACEHOLDERS[std::max(0, m_PlaceholderIndex)]; }
+		int SuggestionCount() const { return m_SuggestionCount; }
+		const char *Suggestion(int Index) const
+		{
+			if(Index < 0 || Index >= m_SuggestionCount)
+				return nullptr;
+			return SEARCH_PLACEHOLDERS[m_aSuggestionIndices[Index]];
+		}
 		const char *PlaceholderForSubmit(const char *pQuery, bool EnterSubmitted, bool SearchClicked) const
 		{
 			return (EnterSubmitted || SearchClicked) && (pQuery == nullptr || pQuery[0] == '\0') ? Placeholder() : nullptr;
@@ -214,7 +290,114 @@ namespace qm_search_header
 		return Result;
 	}
 
+	struct SSearchBarLayout
+	{
+		CUIRect m_BarRect{};
+		CUIRect m_SuggestionsArea{};
+		CUIRect m_SummaryRect{};
+		CUIRect m_DividerRect{};
+		float m_BarRadius = 0.0f;
+		float m_DeckTopDelta = 0.0f;
+	};
+
+	// 无卡片悬浮搜索栏的几何求解：空态居中按黄金比例收束并视空间放出快捷词行，
+	// 有查询时归顶并铺满卡组宽度，下方顺排统计摘要行与渐隐分隔线。
+	inline SSearchBarLayout ResolveSearchBarLayout(const CUIRect &Viewport, float UiScale, bool HasQuery, float InputOffsetY, bool ShowSummary, float CardGap = ui_token::settings::CARD_GAP)
+	{
+		SSearchBarLayout Result;
+		const float Scale = std::max(UiScale, 0.1f);
+		const float ViewportWidth = std::max(0.0f, Viewport.w);
+		const float ViewportHeight = std::max(0.0f, Viewport.h);
+		const float TargetBarHeight = (HasQuery ? ui_token::search_bar::COMPACT_HEIGHT : ui_token::search_bar::HERO_HEIGHT) * Scale;
+		const float BarHeight = std::min(ViewportHeight, TargetBarHeight);
+		float BarWidth = ViewportWidth;
+		float BarX = Viewport.x;
+		if(!HasQuery)
+		{
+			const float MinCenter = ui_token::search_bar::HERO_MIN_CENTER_WIDTH * Scale;
+			const float MaxHero = ui_token::search_bar::HERO_MAX_WIDTH * Scale;
+			const float PreferredWidth = ViewportWidth <= MinCenter ?
+							     ViewportWidth :
+							     std::clamp(ViewportWidth * ui_token::search_bar::HERO_WIDTH_RATIO, MinCenter, MaxHero);
+			BarWidth = std::min(ViewportWidth, PreferredWidth);
+			BarX = Viewport.x + (ViewportWidth - BarWidth) * 0.5f;
+		}
+		const float BarOffsetY = std::clamp(InputOffsetY, 0.0f, std::max(0.0f, ViewportHeight - BarHeight));
+		Result.m_BarRect = {BarX, Viewport.y + BarOffsetY, BarWidth, BarHeight};
+		Result.m_BarRadius = BarHeight * 0.5f;
+		if(!HasQuery)
+		{
+			const float ChipsGap = ui_token::search_bar::BAR_TO_CHIPS_GAP * Scale;
+			const float ChipHeight = ui_token::search_bar::CHIP_HEIGHT * Scale;
+			const float ChipsTop = Result.m_BarRect.y + Result.m_BarRect.h + ChipsGap;
+			if(BarWidth > 0.0f && ChipsTop + ChipHeight <= Viewport.y + ViewportHeight)
+				Result.m_SuggestionsArea = {BarX, ChipsTop, BarWidth, ChipHeight};
+			Result.m_DeckTopDelta = BarOffsetY + BarHeight + std::max(0.0f, CardGap);
+			return Result;
+		}
+		float CursorY = BarOffsetY + BarHeight;
+		if(ShowSummary)
+		{
+			CursorY += ui_token::search_bar::SUMMARY_GAP * Scale;
+			const float SummaryHeight = ui_token::search_bar::SUMMARY_HEIGHT * Scale;
+			Result.m_SummaryRect = {Viewport.x, Viewport.y + CursorY, ViewportWidth, SummaryHeight};
+			CursorY += SummaryHeight + ui_token::search_bar::DIVIDER_GAP * Scale;
+			const float DividerHeight = ui_token::search_bar::DIVIDER_HEIGHT * Scale;
+			Result.m_DividerRect = {Viewport.x, Viewport.y + CursorY, ViewportWidth, DividerHeight};
+			CursorY += DividerHeight + ui_token::search_bar::DIVIDER_GAP * Scale;
+		}
+		else
+		{
+			CursorY += std::max(0.0f, CardGap);
+		}
+		Result.m_DeckTopDelta = CursorY;
+		return Result;
+	}
+
+	struct SSuggestionRowLayout
+	{
+		std::array<CUIRect, ui_token::search_bar::MAX_SUGGESTION_CHIPS> m_aChips{};
+		int m_Count = 0;
+	};
+
+	// 单行居中快捷词胶囊布局：按实测字宽依次装入，超宽即停、不折行不挤破边界。
+	inline SSuggestionRowLayout ResolveSuggestionRowLayout(const CUIRect &Area, const float *pTextWidths, int Count, float UiScale)
+	{
+		SSuggestionRowLayout Result;
+		if(Area.w <= 0.0f || Area.h <= 0.0f || pTextWidths == nullptr || Count <= 0)
+			return Result;
+		const float Scale = std::max(UiScale, 0.1f);
+		const float PadX = ui_token::search_bar::CHIP_PAD_X * Scale;
+		const float Gap = ui_token::search_bar::CHIP_GAP * Scale;
+		const float ChipHeight = std::min(Area.h, ui_token::search_bar::CHIP_HEIGHT * Scale);
+		const float ChipY = Area.y + (Area.h - ChipHeight) * 0.5f;
+		const int ClampedCount = std::min(Count, ui_token::search_bar::MAX_SUGGESTION_CHIPS);
+		std::array<float, ui_token::search_bar::MAX_SUGGESTION_CHIPS> aWidths{};
+		float TotalWidth = 0.0f;
+		int Used = 0;
+		for(int i = 0; i < ClampedCount; ++i)
+		{
+			const float Width = std::max(0.0f, pTextWidths[i]) + PadX * 2.0f;
+			const float Step = (Used > 0 ? Gap : 0.0f) + Width;
+			if(TotalWidth + Step > Area.w)
+				break;
+			aWidths[Used++] = Width;
+			TotalWidth += Step;
+		}
+		if(Used <= 0)
+			return Result;
+		float CursorX = Area.x + (Area.w - TotalWidth) * 0.5f;
+		for(int i = 0; i < Used; ++i)
+		{
+			Result.m_aChips[i] = {CursorX, ChipY, aWidths[i], ChipHeight};
+			CursorX += aWidths[i] + Gap;
+		}
+		Result.m_Count = Used;
+		return Result;
+	}
+
 	void Render(CUi *pUi, IGraphics *pGraphics, ITextRender *pTextRender, const SLayout &Layout, const char *pText, float UiScale, float OffsetY);
+	void RenderBarShadow(const IUiContext &Ctx, const CUIRect &BarRect, float Radius, float UiScale);
 
 }
 

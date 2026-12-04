@@ -89,6 +89,12 @@ inline CUIRect QmLyricsIslandLayout(const CUIRect &MainRect, float ScreenWidth, 
 void QmRenderLyricsRows(IGraphics &Graphics, ITextRender &TextRender, const CUIRect &Rect,
 	const char *const *ppRows, int RowCount, float FontSize, ColorRGBA Color, float Progress);
 
+// 显隐弹簧收敛时会把位置设为精确的 1，过冲期间仍保留亚像素绘制。
+inline bool QmLyricsIslandTextIsAnimating(float Presence)
+{
+	return Presence != 1.0f;
+}
+
 void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEditor &Editor,
 	const CUIRect &Anchor, float ScreenWidth, float ScreenHeight, const char *const *ppRows, int RowCount,
 	float Progress, IGraphics::CRenderTargetHandle Backdrop, float Presence = 1.0f);
