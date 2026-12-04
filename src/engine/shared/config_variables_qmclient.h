@@ -327,6 +327,10 @@ MACRO_CONFIG_COL(QmNameplateCoordXAlignHintColor, qm_nameplate_coord_x_align_hin
 MACRO_CONFIG_INT(QmNameplateCoordY, qm_nameplate_coord_y, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Nameplate position Y")
 MACRO_CONFIG_INT(QmNameplateCoordsOwn, qm_nameplate_coords_own, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show own nameplate coordinates")
 MACRO_CONFIG_INT(QmNameplateCoords, qm_nameplate_coords, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show others' nameplate coordinates")
+MACRO_CONFIG_INT(QmSpeedupReverseHint, qm_speedup_reverse_hint, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.")
+MACRO_CONFIG_INT(QmSpeedupReverseMode, qm_speedup_reverse_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Speedup pass threshold (0: stable, 1: minimum, 2: range).")
+MACRO_CONFIG_INT(QmSpeedupReverseLiveColor, qm_speedup_reverse_live_color, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Color nearby speedup labels according to the current player's speed and approach direction.")
+MACRO_CONFIG_INT(QmSpeedupReverseAlpha, qm_speedup_reverse_alpha, 85, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World speedup label opacity (0: invisible, 100: opaque).")
 
 // Enhanced Laser Effects (Glow + Pulse) / 增强激光效果（辉光+脉冲）
 MACRO_CONFIG_INT(QmLaserEnhanced, qm_laser_enhanced, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable enhanced laser effect (glow + pulse animation)")

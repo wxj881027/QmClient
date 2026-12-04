@@ -73,6 +73,7 @@ namespace qm_card_catalog
 			       (g_Config.m_QmWeaponReloadAnim ? 2u : 0u);
 		case EQmModuleId::CollisionHitbox: return g_Config.m_QmHitboxMode || g_Config.m_QmShowCollisionHitbox ? 1u : 0u;
 		case EQmModuleId::DummyMiniView: return DummyMiniViewExpanded ? 1u : 0u;
+		case EQmModuleId::Coords: return g_Config.m_QmSpeedupReverseHint ? 1u : 0u;
 		case EQmModuleId::Ime: return (g_Config.m_QmNewIme != 0 ? 1u : 0u) | (g_Config.m_QmImeAutoManage != 0 ? 2u : 0u);
 		case EQmModuleId::PlayerStats: return (g_Config.m_QmPlayerStatsMapProgress ? 1u : 0u) | (static_cast<uint64_t>(g_Config.m_QmPlayerStatsMapProgressStyle) << 1);
 		case EQmModuleId::InputOverlay: return g_Config.m_QmInputOverlay ? 1u : 0u;

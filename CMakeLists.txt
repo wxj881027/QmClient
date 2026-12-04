@@ -4191,6 +4191,9 @@ if(CLIENT)
     components/qmclient/checkpoint_guide_geometry.h
     components/qmclient/checkpoint_guide_logic.h
     components/qmclient/checkpoint_guide_render.h
+    components/qmclient/speedup_reverse_hint.cpp
+    components/qmclient/speedup_reverse_hint.h
+    components/qmclient/speedup_reverse_hint_logic.h
     components/qmclient/friend_heart_icon.h
     components/race_demo.cpp
     components/race_demo.h
@@ -7287,6 +7290,7 @@ src/game/client/components/settings_runtime_cache.cpp
     # 客户端与服务端有同名的预测/实体类，独立目标只链接客户端实现。
     add_executable(qm-prediction-tests EXCLUDE_FROM_ALL
       src/test/unit/qmclient/client/qm_favorite_map_note_edit_test.cpp
+      src/test/unit/qmclient/client/qm_speedup_reverse_hint_test.cpp
       src/test/support/prediction_allocation_main.cpp
       src/test/support/allocation_failure_new.cpp
       src/test/support/prediction_allocation_failure.h

@@ -91,6 +91,10 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_coords[] = {
 		{Localizable("Detection time"), nullptr, "判定时间"},
+		{Localizable("Live speedup label colors"), "qm_speedup_reverse_live_color", "加速带实时变色"},
+		{Localizable("Pass threshold"), "qm_speedup_reverse_mode", "通过程度 稳定 最低 区间"},
+		{Localizable("Speedup label opacity"), "qm_speedup_reverse_alpha", "加速带标签不透明度"},
+		{Localizable("Speedup reverse hint"), "qm_speedup_reverse_hint", "加速逆向通过最低速度提示"},
 		{Localizable("Show X"), nullptr, "显示 X"},
 		{Localizable("Show Y"), nullptr, "显示 Y"},
 		{Localizable("Show other players' coordinates"), nullptr, "显示他人坐标"},

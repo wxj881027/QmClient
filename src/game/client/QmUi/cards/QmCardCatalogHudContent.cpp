@@ -21,6 +21,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -572,6 +573,41 @@ void CMenus::RenderQmHudCoordsContent(CUIRect &Content, const SSettingsContentMe
 	if(Flow.Control("X alignment hint with me", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		DoQmSettingsCheckboxAuto(&g_Config.m_QmNameplateCoordXAlignHint, "X alignment hint with me", Localize("X alignment hint with me"), &g_Config.m_QmNameplateCoordXAlignHint, &Row, LineHeight);
+	}
+
+	if(Flow.Control("qm-speedup-reverse-hint", LineHeight, Row, ui_token::settings::SectionGap(LineSpacing)))
+	{
+		DoQmSettingsCheckboxAuto(&g_Config.m_QmSpeedupReverseHint, "qm-speedup-reverse-hint", Localize("Speedup reverse hint"), &g_Config.m_QmSpeedupReverseHint, &Row, LineHeight);
+	}
+
+	static SettingsDependentRows s_SpeedupReverseRows;
+	if(const auto SpeedupReverseRows = s_SpeedupReverseRows.Reveal(Ui(), Flow, g_Config.m_QmSpeedupReverseHint != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	{
+		if(Flow.Control("qm-speedup-reverse-mode", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			DoQmSettingsLabel("qm-speedup-reverse-mode", &LabelCol, Localize("Pass threshold"), BodySize);
+			const char *apChoices[] = {Localize("Stable", "Speedup reverse hint"), Localize("Minimum", "Speedup reverse hint"), Localize("Range", "Speedup reverse hint")};
+			static CButtonContainer s_aChoices[std::size(apChoices)];
+			const int Current = g_Config.m_QmSpeedupReverseMode;
+			const int Selected = DoSegmentedChoice(s_aChoices, apChoices, std::size(apChoices), Current, ControlCol, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmSpeedupReverseMode);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Selected >= 0 && Selected != Current)
+				g_Config.m_QmSpeedupReverseMode = Selected;
+		}
+
+		if(Flow.Control("qm-speedup-reverse-live-color", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			DoQmSettingsCheckboxAuto(&g_Config.m_QmSpeedupReverseLiveColor, "qm-speedup-reverse-live-color", Localize("Live speedup label colors"), &g_Config.m_QmSpeedupReverseLiveColor, &Row, LineHeight);
+		}
+
+		if(Flow.Control("qm-speedup-reverse-alpha", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			DoQmSettingsLabel("qm-speedup-reverse-alpha", &LabelCol, Localize("Speedup label opacity"), BodySize);
+			static int s_SpeedupReverseAlphaId;
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_SpeedupReverseAlphaId, &Row, &g_Config.m_QmSpeedupReverseAlpha, &LabelCol);
+			RenderQmSettingsSliderWithValueInput(&s_SpeedupReverseAlphaId, ControlCol, &g_Config.m_QmSpeedupReverseAlpha, 0, 100, "%", PrewarmOnly);
+		}
 	}
 
 	float SectionReveal = 0.0f;

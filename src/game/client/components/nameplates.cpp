@@ -35,6 +35,7 @@
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/ui_rect.h>
+#include <game/localization.h>
 
 #include <algorithm>
 #include <array>
@@ -42,6 +43,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -399,6 +401,8 @@ public:
 	bool m_ShowCoordX;
 	bool m_ShowCoordY;
 	bool m_ShowCoords;
+	bool m_ShowSpeedupReverseGo = false;
+	qm_speedup_reverse_hint::EState m_SpeedupReverseState = qm_speedup_reverse_hint::EState::FAIL;
 	bool m_CoordXAlignHint;
 	bool m_CoordXAlignHintStrict;
 	bool m_CoordXAligned;
@@ -1331,6 +1335,36 @@ public:
 	}
 };
 
+class CNamePlatePartSpeedupReverseGo : public CNamePlatePartText
+{
+	float m_FontSize = 0.0f;
+	std::string m_Text;
+
+protected:
+	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
+	{
+		m_Visible = Data.m_ShowSpeedupReverseGo;
+		if(!m_Visible)
+			return false;
+		m_Color = CQmSpeedupReverseHint::StateColor(Data.m_SpeedupReverseState).WithAlpha(Data.m_Color.a);
+		m_Padding.x = Data.m_FontSizeCoords * ui_token::speedup_hint::GO_GAP;
+		return m_FontSize != Data.m_FontSizeCoords || m_Text != Localize("Go!");
+	}
+
+	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
+	{
+		m_FontSize = Data.m_FontSizeCoords;
+		m_Text = Localize("Go!");
+		CTextCursor Cursor;
+		Cursor.m_FontSize = m_FontSize;
+		QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_Text.c_str());
+	}
+
+public:
+	explicit CNamePlatePartSpeedupReverseGo(CGameClient &This) :
+		CNamePlatePartText(This) {}
+};
+
 class CNamePlatePartReason : public CNamePlatePartText
 {
 private:
@@ -1677,6 +1711,7 @@ private:
 	{
 		AddPart<CNamePlatePartCoordinates>(This, true); // TClient
 		AddPart<CNamePlatePartCoordinates>(This, false); // TClient
+		AddPart<CNamePlatePartSpeedupReverseGo>(This);
 		AddPart<CNamePlatePartNewLine>(This);
 	}
 
@@ -2104,9 +2139,19 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		m_pData->m_CoordXAlignFrame.m_aClientAligned[ClientId];
 	const bool CoordModuleAllowsCoords = IsAnyLocalClient ? g_Config.m_QmNameplateCoordsOwn : g_Config.m_QmNameplateCoords;
 	const bool ShowLocalAlignedCoordX = CoordModuleAllowsCoords && CoordXAlignHintEnabled && LocalCoordXAligned;
-	Data.m_ShowCoordX = (CoordModuleAllowsCoords && g_Config.m_QmNameplateCoordX != 0) || ShowLocalAlignedCoordX;
-	Data.m_ShowCoordY = CoordModuleAllowsCoords && g_Config.m_QmNameplateCoordY != 0;
-	Data.m_ShowCoords = CoordModuleAllowsCoords || ShowLocalAlignedCoordX;
+	const auto &SpeedupHint = GameClient()->m_QmSpeedupReverseHint;
+	std::optional<CQmSpeedupReverseHint::STarget> ReverseHint;
+	if(TrackCoordXAlign && SpeedupHint.Active() && SpeedupHint.IsTrackedCharacter(ClientId) && !GetQmFocusModeDecisions().m_HideNameplates)
+		ReverseHint = SpeedupHint.TargetFor(ClientId);
+	if(ReverseHint)
+		Data.m_SpeedupReverseState = ReverseHint->m_State;
+	const auto Coords = qm_speedup_reverse_hint::ResolveCoords(CoordModuleAllowsCoords,
+		g_Config.m_QmNameplateCoordX != 0 || ShowLocalAlignedCoordX, g_Config.m_QmNameplateCoordY != 0,
+		g_Config.m_QmSpeedupReverseMode, ReverseHint ? ReverseHint->m_pCluster : nullptr, Data.m_SpeedupReverseState);
+	Data.m_ShowCoordX = Coords.m_ShowX;
+	Data.m_ShowCoordY = Coords.m_ShowY;
+	Data.m_ShowCoords = Coords.m_ShowX || Coords.m_ShowY;
+	Data.m_ShowSpeedupReverseGo = Coords.m_ShowGo;
 	Data.m_Coords = Position / 32.0f;
 	Data.m_FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
 
@@ -2244,10 +2289,6 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		SetNameplateTitle(*GameClient(), FrameData, ClientId);
 		FrameData.m_ShowClientId = FrameData.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
 		FrameData.m_ShowClan = FrameData.m_ShowName && g_Config.m_ClNamePlatesClan;
-		const bool FrameShowLocalAlignedCoordX = CoordModuleAllowsCoords && CoordXAlignHintEnabled && LocalCoordXAligned;
-		FrameData.m_ShowCoordX = (CoordModuleAllowsCoords && g_Config.m_QmNameplateCoordX != 0) || FrameShowLocalAlignedCoordX;
-		FrameData.m_ShowCoordY = CoordModuleAllowsCoords && g_Config.m_QmNameplateCoordY != 0;
-		FrameData.m_ShowCoords = CoordModuleAllowsCoords || FrameShowLocalAlignedCoordX;
 		if(FrameData.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
 			FrameData.m_ShowClan = true;
 
@@ -3141,7 +3182,9 @@ void CNamePlates::OnRender()
 	const bool RenderTClientExtras = g_Config.m_QmNameplatePingCircle || g_Config.m_QmNameplateCountry || g_Config.m_QmNameplateSkins || (g_Config.m_QmWarList && g_Config.m_QmWarListReason);
 	const bool RenderDirection = ShowDirection != 0;
 	const bool RenderWaterIcons = !DemoPlayback && g_Config.m_QmWaterHammerHighlight && (g_Config.m_QmWaterHammerIcon || g_Config.m_QmWaterHookIcon);
-	const bool RenderNameplates = RenderNames || RenderClan || RenderClientIds || RenderStrongWeak || RenderTClientExtras || RenderDirection || RenderWaterIcons || ShowCoords || ShowCoordXAlignHint;
+	const bool RenderRegularNameplates = RenderNames || RenderClan || RenderClientIds || RenderStrongWeak || RenderTClientExtras || RenderDirection || RenderWaterIcons || ShowCoords || ShowCoordXAlignHint;
+	const bool RenderSpeedupHint = GameClient()->m_QmSpeedupReverseHint.Active() && !GetQmFocusModeDecisions().m_HideNameplates;
+	const bool RenderNameplates = RenderRegularNameplates || RenderSpeedupHint;
 	const bool RenderChatBubbles = g_Config.m_QmChatBubble != 0 && !FocusModeHidesChat();
 	const bool RenderFreezeWakeupPopups = GameClient()->HasFreezeWakeupPopups();
 	// 自适应特效档位每帧开场算一次，同帧内所有名牌共用，避免同屏不同玩家效果不一致。
@@ -3171,7 +3214,7 @@ void CNamePlates::OnRender()
 				!GameClient()->m_MultiViewActivated &&
 				GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == i &&
 				GameClient()->m_Snap.m_aCharacters[i].m_Active;
-			if(GameClient()->m_aClients[i].m_SpecCharPresent && RenderNameplates && !FollowedCharacterWillRender)
+			if(GameClient()->m_aClients[i].m_SpecCharPresent && RenderRegularNameplates && !FollowedCharacterWillRender)
 			{
 				const vec2 RenderPos = GameClient()->m_aClients[i].m_SpecChar;
 				// HJ大佬辅助：名牌与水中的 x_spec 幽灵共用同一个透明度，避免出现
@@ -3193,8 +3236,9 @@ void CNamePlates::OnRender()
 				// if(g_Config.m_QmRenderNameplateSpec > 0)
 				//	continue;
 				const vec2 RenderPos = GameClient()->m_aClients[i].m_RenderPos;
-				if(RenderNameplates || RenderChatBubbles)
-					RenderNamePlateGame(RenderPos, pInfo, RenderNameplates ? 1.0f : 0.0f);
+				const bool RenderPlayerNameplate = RenderRegularNameplates || (RenderSpeedupHint && GameClient()->m_QmSpeedupReverseHint.IsTrackedCharacter(i));
+				if(RenderPlayerNameplate || RenderChatBubbles)
+					RenderNamePlateGame(RenderPos, pInfo, RenderPlayerNameplate ? 1.0f : 0.0f);
 
 				// Render chat bubble above player
 				if(RenderChatBubbles)
