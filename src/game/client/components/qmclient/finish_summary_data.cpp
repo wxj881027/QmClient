@@ -511,10 +511,12 @@ namespace QmFinishSummary
 				else if(*Count > 0)
 					++Completed;
 			}
-			if(CompleteInventory)
+			if(CompleteInventory && Finishes)
 			{
 				Result.m_CompletedMaps = Completed;
 				Result.m_TotalMaps = pMaps->u.object.length;
+				Result.m_ProgressCategory = Result.m_Category;
+				Result.m_ProgressIncludesMap = *Finishes > 0;
 			}
 		}
 		const json_value *pFinishes = Field(Root.get(), "last_finishes");
@@ -710,6 +712,7 @@ namespace QmFinishSummary
 			Result.m_TotalMaps = Integer(Field(pItem, "total_maps"));
 			if(!Result.m_CompletedMaps || !Result.m_TotalMaps || *Result.m_CompletedMaps > *Result.m_TotalMaps)
 				return false;
+			Result.m_ProgressCategory = Category;
 		}
 		Out = std::move(Result);
 		return true;
@@ -849,34 +852,37 @@ namespace QmFinishSummary
 		const bool HistoryKnown = Axiom ? Before.m_AccountHistoryKnown : Before.m_HistoryKnown;
 		const auto CurrentBest = Axiom ? After.m_AccountBestTimeMs : After.m_BestTimeMs;
 		const bool CurrentHistory = Axiom ? After.m_AccountHistoryKnown : After.m_HistoryKnown;
+		const bool HadFinish = HistoryKnown && PreviousBest.has_value();
+		const bool FirstFinish = HistoryKnown && !PreviousBest &&
+					 (Axiom || Snapshot.m_Comparison == EComparison::FIRST || Snapshot.m_Comparison == EComparison::UNKNOWN);
 		Snapshot.m_Mapper = After.m_Mapper.empty() ? Before.m_Mapper : After.m_Mapper;
 		Snapshot.m_Thumbnail = Snapshot.m_Community == ECommunity::DDNET ? (After.m_Thumbnail.empty() ? Before.m_Thumbnail : After.m_Thumbnail) : std::string();
 		Snapshot.m_Category = After.m_Category.empty() ? Before.m_Category : After.m_Category;
 		Snapshot.m_Stars = After.m_Stars >= 0 ? After.m_Stars : Before.m_Stars;
-		const bool RankCurrent = RankReflectsFinish(CurrentBest, Snapshot.m_TimeMs, ConfirmedFinish);
-		Snapshot.m_Rank = RemoteValue(After.m_Rank, Before.m_Rank, RankCurrent);
-		Snapshot.m_ChinaRank = RemoteValue(After.m_ChinaRank, Before.m_ChinaRank, RankReflectsFinish(After.m_ChinaBestTimeMs, Snapshot.m_TimeMs, ConfirmedFinish));
-		if(After.m_ChinaRankKnown && !After.m_ChinaRank)
+		const auto RankValue = [&](std::optional<int64_t> Current, std::optional<int64_t> Previous, std::optional<int64_t> Best) {
+			const bool Ready = FirstFinish ? Best && Centiseconds(*Best) == Centiseconds(Snapshot.m_TimeMs) : RankReflectsFinish(Best, Snapshot.m_TimeMs, ConfirmedFinish);
+			return RemoteValue(FirstFinish && !Ready ? std::nullopt : Current, FirstFinish ? std::nullopt : Previous, Ready);
+		};
+		Snapshot.m_Rank = RankValue(After.m_Rank, Before.m_Rank, CurrentBest);
+		Snapshot.m_ChinaRank = RankValue(After.m_ChinaRank, Before.m_ChinaRank, After.m_ChinaBestTimeMs);
+		if(!FirstFinish && After.m_ChinaRankKnown && !After.m_ChinaRank)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
-		if(!After.m_ChinaRank && After.m_SnapshotChinaRank)
-			Snapshot.m_ChinaRank = RemoteValue(After.m_SnapshotChinaRank, std::nullopt, RankReflectsFinish(After.m_SnapshotChinaBestMs, Snapshot.m_TimeMs, ConfirmedFinish));
+		if((!After.m_ChinaRank || (FirstFinish && Snapshot.m_ChinaRank.m_Status != EStatus::READY)) && After.m_SnapshotChinaRank)
+			Snapshot.m_ChinaRank = RankValue(After.m_SnapshotChinaRank, std::nullopt, After.m_SnapshotChinaBestMs);
 		if(After.m_ServerRank)
 			Snapshot.m_Rank = {*After.m_ServerRank, EStatus::READY};
 		if(After.m_ServerChinaRank)
 			Snapshot.m_ChinaRank = {*After.m_ServerChinaRank, EStatus::READY};
 		if(Axiom)
 			Snapshot.m_ChinaRank = {-1, EStatus::UNAVAILABLE};
-		Snapshot.m_RankChange = RankChange(Before.m_Rank, Snapshot.m_Rank);
-		Snapshot.m_ChinaRankChange = RankChange(Before.m_ChinaRank, Snapshot.m_ChinaRank);
+		Snapshot.m_RankChange = FirstFinish ? std::nullopt : RankChange(Before.m_Rank, Snapshot.m_Rank);
+		Snapshot.m_ChinaRankChange = FirstFinish ? std::nullopt : RankChange(Before.m_ChinaRank, Snapshot.m_ChinaRank);
 		// 只在本图的本次成绩已同步、个人 Rank 积分确有增长时记录一次，供回看复用。
 		if(Snapshot.m_Community == ECommunity::DDNET && Snapshot.m_RankPointsGained == 0 && ConfirmedFinish &&
 			Before.m_RankPoints && After.m_RankPoints && *After.m_RankPoints > *Before.m_RankPoints &&
 			After.m_BestTimeMs && Centiseconds(*After.m_BestTimeMs) == Centiseconds(Snapshot.m_TimeMs))
 			Snapshot.m_RankPointsGained = *After.m_RankPoints - *Before.m_RankPoints;
 
-		const bool HadFinish = HistoryKnown && PreviousBest.has_value();
-		const bool FirstFinish = HistoryKnown && !PreviousBest &&
-					 (Axiom || Snapshot.m_Comparison == EComparison::FIRST || Snapshot.m_Comparison == EComparison::UNKNOWN);
 		Snapshot.m_IsFirstFinish = Snapshot.m_Comparison == EComparison::FIRST || FirstFinish;
 		Snapshot.m_PreviousRank = Snapshot.m_IsFirstFinish ? std::nullopt : Before.m_Rank;
 		Snapshot.m_PreviousChinaRank = (Snapshot.m_IsFirstFinish || Axiom) ? std::nullopt : Before.m_ChinaRank;
@@ -888,14 +894,8 @@ namespace QmFinishSummary
 		if(!Snapshot.m_ConfirmedAward && ShowMapAward && NewFinishVisible)
 			Snapshot.m_ConfirmedAward = MapPoints;
 		bool PointsCurrent = HadFinish || NewFinishVisible;
-		bool ProgressCurrent = HadFinish || NewFinishVisible;
-		if(FirstFinish)
-		{
-			if(Before.m_Points && MapPoints >= 0 && After.m_Points)
-				PointsCurrent &= *After.m_Points >= *Before.m_Points && *After.m_Points - *Before.m_Points >= MapPoints;
-			if(Before.m_CompletedMaps && After.m_CompletedMaps)
-				ProgressCurrent &= *After.m_CompletedMaps > *Before.m_CompletedMaps;
-		}
+		if(FirstFinish && Before.m_Points && MapPoints >= 0 && After.m_Points)
+			PointsCurrent &= *After.m_Points >= *Before.m_Points && *After.m_Points - *Before.m_Points >= MapPoints;
 		Snapshot.m_Points = RemoteValue(After.m_Points, Before.m_Points, PointsCurrent);
 		if(Snapshot.m_ConfirmedAward)
 			ApplyGain(Snapshot, Before.m_Points, *Snapshot.m_ConfirmedAward);
@@ -906,7 +906,33 @@ namespace QmFinishSummary
 			if(Snapshot.m_FirstFinishBasePoints)
 				Snapshot.m_Points = {*Snapshot.m_FirstFinishBasePoints, EStatus::STALE};
 		}
-		Snapshot.m_CompletedMaps = RemoteValue(After.m_CompletedMaps, Before.m_CompletedMaps, ProgressCurrent);
-		Snapshot.m_TotalMaps = RemoteValue(After.m_TotalMaps, Before.m_TotalMaps, After.m_TotalMaps.has_value());
+		const bool PreviousProgressMatches = !Snapshot.m_Category.empty() && Before.m_ProgressCategory == Snapshot.m_Category;
+		const bool CurrentProgressMatches = !Snapshot.m_Category.empty() && After.m_ProgressCategory == Snapshot.m_Category;
+		const auto PreviousCompleted = PreviousProgressMatches ? Before.m_CompletedMaps : std::nullopt;
+		const auto PreviousTotal = PreviousProgressMatches ? Before.m_TotalMaps : std::nullopt;
+		const auto CurrentCompleted = CurrentProgressMatches ? After.m_CompletedMaps : std::nullopt;
+		const auto CurrentTotal = CurrentProgressMatches ? After.m_TotalMaps : std::nullopt;
+		const bool CurrentIncludesMap = CurrentProgressMatches && After.m_ProgressIncludesMap == true;
+		bool ProgressCurrent = HadFinish || NewFinishVisible;
+		if(FirstFinish)
+		{
+			if(CurrentProgressMatches && After.m_ProgressIncludesMap)
+				ProgressCurrent = CurrentIncludesMap;
+			else if(PreviousCompleted && CurrentCompleted)
+				ProgressCurrent &= *CurrentCompleted > *PreviousCompleted;
+		}
+		Snapshot.m_CompletedMaps = RemoteValue(CurrentCompleted, PreviousCompleted, ProgressCurrent);
+		Snapshot.m_TotalMaps = RemoteValue(CurrentTotal, PreviousTotal, CurrentTotal.has_value());
+		if(FirstFinish && PreviousCompleted && PreviousTotal && Before.m_ProgressIncludesMap)
+		{
+			// 用同一份通关前目录计算。迟到的旧回包或重复刷新不会再次计入本图。
+			const bool AddMap = !*Before.m_ProgressIncludesMap && *PreviousCompleted < *PreviousTotal;
+			const int64_t LocalCompleted = *PreviousCompleted + (AddMap ? 1 : 0);
+			if(!CurrentIncludesMap || !CurrentCompleted || *CurrentCompleted < LocalCompleted)
+			{
+				Snapshot.m_CompletedMaps = {LocalCompleted, EStatus::READY};
+				Snapshot.m_TotalMaps = {*PreviousTotal, EStatus::READY};
+			}
+		}
 	}
 }

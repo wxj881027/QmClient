@@ -515,6 +515,25 @@ namespace qm_finish_summary
 			return T;
 		}
 
+		float RankValueReveal(EField Field) const
+		{
+			if(m_MotionDisabled)
+				return 1.0f;
+			ENumber Track;
+			switch(Field)
+			{
+			case EField::LOCAL_RANK: Track = ENumber::LOCAL_RANK; break;
+			case EField::CHINA_RANK: Track = ENumber::CHINA_RANK; break;
+			case EField::RANK: Track = ENumber::RANK; break;
+			default: return FieldAlpha(Field);
+			}
+
+			const SNumber &Number = m_aNumbers[static_cast<size_t>(Track)];
+			if(Number.m_Target < 0.0)
+				return 0.0f;
+			return std::clamp(static_cast<float>((m_Now - Number.m_Start) / FieldDuration(Field)), 0.0f, 1.0f);
+		}
+
 		float TimeAppear() const
 		{
 			if(m_Settled || m_MotionDisabled)

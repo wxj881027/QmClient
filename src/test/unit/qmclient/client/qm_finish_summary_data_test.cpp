@@ -93,6 +93,8 @@ TEST(QmFinishSummaryData, PlayerDataCountsDistinctMapsAndFindsLatestMatchingFini
 	EXPECT_TRUE(Data.m_HistoryKnown);
 	EXPECT_EQ(Data.m_CompletedMaps, 2);
 	EXPECT_EQ(Data.m_TotalMaps, 3);
+	EXPECT_EQ(Data.m_ProgressCategory, "Moderate");
+	EXPECT_EQ(Data.m_ProgressIncludesMap, true);
 	EXPECT_EQ(Data.m_LatestTimestamp, 120);
 	EXPECT_EQ(Data.m_LatestTimeMs, 100123);
 	EXPECT_FALSE(ParseDdnetPlayer(pJson, std::strlen(pJson), "alpha", "Map A", Data));
@@ -261,6 +263,8 @@ TEST(QmFinishSummaryData, AxiomProgressUsesRequestedCategoryAndRejectsImpossible
 	ASSERT_TRUE(ParseAxiomProgress(pJson, std::strlen(pJson), 42, "Hard", Data));
 	EXPECT_EQ(Data.m_CompletedMaps, 2);
 	EXPECT_EQ(Data.m_TotalMaps, 7);
+	EXPECT_EQ(Data.m_ProgressCategory, "Hard");
+	EXPECT_FALSE(Data.m_ProgressIncludesMap.has_value());
 	EXPECT_FALSE(ParseAxiomProgress(pJson, std::strlen(pJson), 43, "Hard", Data));
 	constexpr const char *pInvalid = R"({"code":200,"data":{"user":{"user_id":42},"items":[{"difficulty":"Hard","completed_maps":8,"total_maps":7}]}})";
 	EXPECT_FALSE(ParseAxiomProgress(pInvalid, std::strlen(pInvalid), 42, "Hard", Data));
@@ -729,6 +733,83 @@ TEST(QmFinishSummaryRemote, CurrentMapMismatchCannotOverwriteSnapshot)
 	ApplyRemote(Snapshot, {}, Other, true);
 	EXPECT_EQ(Snapshot.m_Mapper, "Original");
 }
+
+TEST(QmFinishSummaryRemote, FirstFinishUpdatesCompletionBeforeRemoteConfirmation)
+{
+	auto Snapshot = Finish();
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_Category = Before.m_ProgressCategory = "Moderate";
+	Before.m_CompletedMaps = 351;
+	Before.m_TotalMaps = 352;
+	Before.m_ProgressIncludesMap = false;
+
+	ApplyRemote(Snapshot, Before, Before, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 352);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_TotalMaps.m_Value, 352);
+
+	ApplyRemote(Snapshot, Before, Before, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 352);
+
+	SRemoteData After = Before;
+	After.m_CompletedMaps = 352;
+	After.m_ProgressIncludesMap = true;
+	ApplyRemote(Snapshot, Before, After, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 352);
+}
+
+TEST(QmFinishSummaryRemote, FirstFinishAcceptsNewDirectoryProgressThatIncludesTheMap)
+{
+	auto Snapshot = Finish();
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_Category = Before.m_ProgressCategory = "Moderate";
+	Before.m_CompletedMaps = 10;
+	Before.m_TotalMaps = 50;
+	Before.m_ProgressIncludesMap = false;
+	SRemoteData After = Before;
+	After.m_CompletedMaps = 12;
+	After.m_TotalMaps = 51;
+	After.m_ProgressIncludesMap = true;
+
+	ApplyRemote(Snapshot, Before, After, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 12);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_TotalMaps.m_Value, 51);
+}
+
+TEST(QmFinishSummaryRemote, FirstFinishDoesNotIncrementProgressThatAlreadyIncludesTheMap)
+{
+	auto Snapshot = Finish();
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_Category = Before.m_ProgressCategory = "Moderate";
+	Before.m_CompletedMaps = 11;
+	Before.m_TotalMaps = 50;
+	Before.m_ProgressIncludesMap = true;
+
+	ApplyRemote(Snapshot, Before, Before, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 11);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::READY);
+}
+
+TEST(QmFinishSummaryRemote, FirstFinishIgnoresProgressFromAnotherDifficulty)
+{
+	auto Snapshot = Finish();
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_Category = "Brutal";
+	Before.m_ProgressCategory = "Moderate";
+	Before.m_CompletedMaps = 10;
+	Before.m_TotalMaps = 50;
+	Before.m_ProgressIncludesMap = false;
+
+	ApplyRemote(Snapshot, Before, Before, false);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::LOADING);
+	EXPECT_EQ(Snapshot.m_TotalMaps.m_Status, EStatus::LOADING);
+}
+
 TEST(QmFinishSummaryRemote, ConfirmedFirstFinishAccountsForMapAwardWhileProgressLags)
 {
 	auto Snapshot = Finish();
@@ -736,17 +817,52 @@ TEST(QmFinishSummaryRemote, ConfirmedFirstFinishAccountsForMapAwardWhileProgress
 	Before.m_HistoryKnown = true;
 	Before.m_MapPoints = 5;
 	Before.m_Points = 100;
+	Before.m_Category = Before.m_ProgressCategory = "Moderate";
 	Before.m_CompletedMaps = 10;
+	Before.m_TotalMaps = 50;
+	Before.m_ProgressIncludesMap = false;
 	SRemoteData After = Before;
 	After.m_BestTimeMs = Snapshot.m_TimeMs;
 	ApplyRemote(Snapshot, Before, After, true);
 	EXPECT_EQ(Snapshot.m_Points.m_Status, EStatus::READY);
 	EXPECT_EQ(Snapshot.m_Points.m_Value, 105);
-	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::STALE);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Value, 11);
+	EXPECT_EQ(Snapshot.m_CompletedMaps.m_Status, EStatus::READY);
 	EXPECT_TRUE(Snapshot.m_IsFirstFinish);
 	EXPECT_FALSE(Snapshot.m_PreviousRank);
 	EXPECT_FALSE(Snapshot.m_PreviousChinaRank);
 	EXPECT_EQ(Snapshot.m_PreviousPoints, 100);
+}
+
+TEST(QmFinishSummaryRemote, FirstFinishShowsEachRankingWhenItsTimeMatches)
+{
+	auto Snapshot = Finish();
+	Snapshot.m_TimeMs = 100019;
+	SRemoteData Before;
+	Before.m_HistoryKnown = true;
+	Before.m_Rank = 200;
+	Before.m_ChinaRank = 15;
+	SRemoteData After = Before;
+	After.m_BestTimeMs = 95000;
+	After.m_ChinaBestTimeMs = 110000;
+	ApplyRemote(Snapshot, Before, After, false);
+	EXPECT_EQ(Snapshot.m_Rank.m_Status, EStatus::LOADING);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::LOADING);
+
+	After.m_SnapshotChinaRank = 14;
+	After.m_SnapshotChinaBestMs = 100020;
+	ApplyRemote(Snapshot, Before, After, false);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_ChinaRank.m_Value, 14);
+	EXPECT_EQ(Snapshot.m_Rank.m_Status, EStatus::LOADING);
+
+	After.m_BestTimeMs = Snapshot.m_TimeMs;
+	After.m_Rank = 190;
+	ApplyRemote(Snapshot, Before, After, false);
+	EXPECT_EQ(Snapshot.m_Rank.m_Status, EStatus::READY);
+	EXPECT_EQ(Snapshot.m_Rank.m_Value, 190);
+	EXPECT_FALSE(Snapshot.m_RankChange);
+	EXPECT_FALSE(Snapshot.m_ChinaRankChange);
 }
 
 TEST(QmFinishSummaryRankSnapshot, ProvidesChinaRankOutsideOfficialTopTwenty)

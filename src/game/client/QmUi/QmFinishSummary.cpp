@@ -606,7 +606,8 @@ bool qm_finish_summary::Render(IGraphics &Graphics, ITextRender &TextRender, CRe
 		return CUIRect{OriginX + X * Scale, OriginY + Y * Scale, Width * Scale, Height * Scale};
 	};
 	const auto FieldReveal = [&](EField Field) { return Content.m_Presentation.FieldAlpha(Field); };
-	const auto FieldOpacity = [&](EField Field) { return std::min(1.0f, FieldReveal(Field) * 2.2f) * Alpha; };
+	const auto RevealOpacity = [&](float Reveal) { return std::min(1.0f, Reveal * 2.2f) * Alpha; };
+	const auto FieldOpacity = [&](EField Field) { return RevealOpacity(FieldReveal(Field)); };
 	const auto MaybeScramble = [&](std::string_view Text, EField Field, uint32_t Offset) -> std::string {
 		const float P = FieldReveal(Field);
 		if(ReducedMotion || P >= 1.0f)
@@ -726,7 +727,7 @@ bool qm_finish_summary::Render(IGraphics &Graphics, ITextRender &TextRender, CRe
 	const bool Ddnet = Snapshot.m_Community == ECommunity::DDNET;
 	DrawDivider(171.0f, EField::PLAYER);
 
-	// 3) 中间三列排名：首通直接显示最终排名；非首通先显示上一次排名，再按高慢低快逐位进位/退位滚动。
+	// 3) 中间三列排名：首通的名次随数据到达逐列拼凑成型，非首通沿用旧名次的逐位滚动。
 	const float RankRollElapsed = Content.m_Presentation.RankRollElapsed();
 	const auto RenderRankColumn = [&](float X, float Width, const char *pTitle, EField Field, uint32_t SeedOff,
 					      const SValue &Rank, std::optional<int64_t> PrevRank, std::optional<int64_t> Change, const SValue *pTotal,
@@ -752,8 +753,9 @@ bool qm_finish_summary::Render(IGraphics &Graphics, ITextRender &TextRender, CRe
 		if(!ShouldRoll)
 		{
 			const std::string FinalCore = "#" + Number(Rank.m_Value) + Suffix;
-			const std::string Shown = MaybeScramble(FinalCore, Field, SeedOff + 7u);
-			Painter.Label(Box(X, 144, Width, 23), 18.0f * Scale, Shown.c_str(), Color.WithAlpha(RAlpha), 0.0f, 1, &Grad, nullptr, &Color, true);
+			const float Reveal = Snapshot.m_IsFirstFinish ? Content.m_Presentation.RankValueReveal(Field) : FieldReveal(Field);
+			const std::string Shown = Reveal < 1.0f ? ScrambleIn(FinalCore, Reveal, Seed + SeedOff + 7u, NowSec) : FinalCore;
+			Painter.Label(Box(X, 144, Width, 23), 18.0f * Scale, Shown.c_str(), Color.WithAlpha(RevealOpacity(Reveal)), 0.0f, 1, &Grad, nullptr, &Color, true);
 			if(ShowGlobalGain && Ddnet && !Content.m_RankGain.empty())
 			{
 				if(const auto RankGainTime = Content.m_Presentation.RankGainTime())
