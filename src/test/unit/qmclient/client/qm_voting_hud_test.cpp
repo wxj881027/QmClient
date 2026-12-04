@@ -7,6 +7,25 @@
 static_assert(ui_token::vote_hud::RADIUS == ui_token::radius::CARD,
 	"vote panel must share the scoreboard card radius");
 
+TEST(QmVotingHud, IslandKeepsVoteWhenScoreboardOpens)
+{
+	EXPECT_EQ(QmVoteHudSurface(false, false, true, false, false), EVoteHudSurface::ISLAND);
+	EXPECT_EQ(QmVoteHudSurface(false, false, true, false, true), EVoteHudSurface::ISLAND);
+}
+
+TEST(QmVotingHud, OriginalStyleRestoresVoteToScoreboardOrHud)
+{
+	EXPECT_EQ(QmVoteHudSurface(true, false, true, false, true), EVoteHudSurface::SCOREBOARD);
+	EXPECT_EQ(QmVoteHudSurface(true, false, true, false, false), EVoteHudSurface::HUD);
+}
+
+TEST(QmVotingHud, IslandTakesOverOnlyDesktopOnlineOutsideEditor)
+{
+	EXPECT_EQ(QmVoteHudSurface(false, true, true, false, false), EVoteHudSurface::HUD);
+	EXPECT_EQ(QmVoteHudSurface(false, false, false, false, false), EVoteHudSurface::HUD);
+	EXPECT_EQ(QmVoteHudSurface(false, false, true, true, true), EVoteHudSurface::HUD);
+}
+
 TEST(QmVotingHud, CompactPanelKeepsCardCornerRatio)
 {
 	// 紧凑面板只有 35 高，直接沿用整卡的 14 会读成胶囊；

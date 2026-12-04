@@ -13,7 +13,6 @@
 #include <game/client/QmUi/UiProgressRing.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
-#include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/vote_map_library.h>
 #include <game/client/components/qmclient/voting_hud.h>
@@ -514,17 +513,24 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 	}
 }
 
+EVoteHudSurface CVoting::GetVoteHudSurface() const
+{
+	const bool ScoreboardActive = GameClient()->m_Scoreboard.IsActive() && !GetQmFocusModeDecisions().m_HideScoreboard;
+	return QmVoteHudSurface(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive(), ScoreboardActive);
+}
+
 void CVoting::Render()
 {
 	const bool HudEditorPreview = GameClient()->m_HudEditor.IsActive();
-	const bool ScoreboardActive = GameClient()->m_Scoreboard.IsActive() && !GetQmFocusModeDecisions().m_HideScoreboard;
-	if(!ScoreboardActive || HudEditorPreview)
+	const EVoteHudSurface Surface = GetVoteHudSurface();
+	const bool ScoreboardActive = Surface == EVoteHudSurface::SCOREBOARD;
+	if(!ScoreboardActive)
 		ResetScoreboardVoteInteraction();
 	// 手机端投票由顶部横幅承担（CQmMobileSpectator::RenderMobileVoteBar），
 	// 不再画左下角那个带按键提示的小 HUD，避免同一份票况出现两处。
 	if(QmUiMobilePlatform() && Client()->State() == IClient::STATE_ONLINE && !HudEditorPreview)
 		return;
-	if(QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, HudEditorPreview))
+	if(Surface == EVoteHudSurface::ISLAND)
 	{
 		if(IsVoting() && SecondsLeft() < 0)
 			OnReset();
@@ -733,7 +739,7 @@ void CVoting::ResetScoreboardVoteInteraction()
 
 void CVoting::RenderScoreboard(const CUIRect &Scoreboard, bool Interactive, float Alpha)
 {
-	if(!IsVoting() || !GameClient()->m_Scoreboard.IsActive() || GameClient()->m_HudEditor.IsActive() || GetQmFocusModeDecisions().m_HideScoreboard || Client()->State() != IClient::STATE_ONLINE || Alpha <= 0.0f)
+	if(!IsVoting() || Client()->State() != IClient::STATE_ONLINE || Alpha <= 0.0f || GetVoteHudSurface() != EVoteHudSurface::SCOREBOARD)
 	{
 		ResetScoreboardVoteInteraction();
 		return;

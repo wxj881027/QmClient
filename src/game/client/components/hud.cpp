@@ -42,6 +42,7 @@
 #include <game/client/components/qmclient/score_hud_layout.h>
 #include <game/client/components/qmclient/spectator_hud_layout.h>
 #include <game/client/components/qmclient/spectator_hud_text.h>
+#include <game/client/components/qmclient/voting_hud.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
@@ -3506,8 +3507,9 @@ bool CHud::HasVisibleMediaIsland() const
 	if(g_Config.m_QmHudIslandUseOriginalStyle)
 		return false;
 	EnsureMediaIslandFrameCache();
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || (IslandTakesVote && !GameClient()->m_Scoreboard.IsActive() && (GameClient()->m_Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive));
+	const auto &Voting = GameClient()->m_Voting;
+	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
+	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || VoteVisible;
 }
 
 bool CHud::HasIncomingSwapSlice() const
@@ -3594,8 +3596,8 @@ float CHud::GetTopIslandAvoidanceRight() const
 	const bool ShowMapProgress = MapProgressSurface() == QmHudMapProgress::ESurface::ISLAND;
 	const auto LeftPlan = QmHudMediaIslandPlanLeftWing(HasMediaState, ShowTeam, ShowFrozenSummary, ShowRecordingStatus, ShowMapProgress, ShowInfoStack, TimerCapsule.m_Visible);
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	const bool VoteVisible = IslandTakesVote && !GameClient()->m_Scoreboard.IsActive() && (GameClient()->m_Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive);
+	const auto &Voting = GameClient()->m_Voting;
+	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
 	const bool SwapSliceActive = m_MediaIslandAnimState.m_SwapSlice.m_Active || HasIncomingSwapSlice();
 	const bool ShowTopRow = HasMediaState || ShowInfoStack || TimerCapsule.m_Visible || ShowRecordingStatus || ShowSpectatorSatellite || LeftPlan.HasNonMediaLeftContent();
 	if(!ShowTopRow && !ShowMapProgress && !VoteVisible && !SwapSliceActive)
@@ -4041,13 +4043,13 @@ void CHud::RenderMediaIsland()
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
 	const bool ShowTopRow = HasMediaState || ShowInfoStack || TimerCapsule.m_Visible || ShowRecordingStatus || ShowSpectator || LeftPlan.HasNonMediaLeftContent();
 
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	const bool ShowIslandVote = IslandTakesVote && GameClient()->m_Voting.IsVoting() && !GameClient()->m_Scoreboard.IsActive() && !RenderFinish;
+	const auto &Voting = GameClient()->m_Voting;
+	const bool IslandTakesVote = Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
+	const bool ShowIslandVote = IslandTakesVote && Voting.IsVoting() && !RenderFinish;
 	auto &Vote = AnimState.m_Vote;
 	CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 	if(ShowIslandVote)
 	{
-		const auto &Voting = GameClient()->m_Voting;
 		if(!AnimState.m_VoteActive || str_comp(AnimState.m_aVoteDescription, Voting.VoteDescription()) != 0)
 		{
 			for(const char *pNode : {"vote_alpha", "vote_compact", "vote_yes", "vote_no"})
@@ -4067,7 +4069,7 @@ void CHud::RenderMediaIsland()
 	else if(AnimState.m_VoteActive)
 	{
 		AnimState.m_VoteCloseElapsed = static_cast<float>(Now - AnimState.m_VoteLastTick) / time_freq();
-		if(!IslandTakesVote || GameClient()->m_Scoreboard.IsActive() || RenderFinish || AnimState.m_VoteCloseElapsed >= 0.4f || g_Config.m_QmUiMotionLevel <= 0)
+		if(!IslandTakesVote || RenderFinish || AnimState.m_VoteCloseElapsed >= 0.4f || g_Config.m_QmUiMotionLevel <= 0)
 			AnimState.m_VoteActive = false;
 	}
 	if(AnimState.m_VoteActive)

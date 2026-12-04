@@ -70,15 +70,6 @@ TEST(QmHudMediaIslandVote, OmitsEmptyAndDefaultPracticeReasons)
 	EXPECT_TRUE(QmHudIslandVoteHasReason("practice the last jump", "未提供理由"));
 }
 
-TEST(QmHudMediaIslandVote, TakesOverOnlyDesktopOnlineOutsideEditor)
-{
-	EXPECT_TRUE(QmHudIslandTakesOverVoteHud(false, false, true, false));
-	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(true, false, true, false));
-	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, true, true, false));
-	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, false, false, false));
-	EXPECT_FALSE(QmHudIslandTakesOverVoteHud(false, false, true, true));
-}
-
 TEST(QmHudMediaIslandVote, StandaloneReclaimsHeaderAndCompactReclaimsRows)
 {
 	const auto Full = QmHudIslandVoteRows(true, false, false, false, false, 10, 0, 26, 9, 0);

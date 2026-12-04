@@ -1689,12 +1689,6 @@ inline bool QmHudIslandVoteHasReason(const char *pReason, const char *pLocalized
 	return true;
 }
 
-// 非计分板投票是否由灵动岛接管（桌面端在线且未启用原版样式、非 HUD 编辑器预览）。
-inline bool QmHudIslandTakesOverVoteHud(bool UseOriginalStyle, bool MobilePlatform, bool Online, bool HudEditorPreview)
-{
-	return !UseOriginalStyle && !MobilePlatform && Online && !HudEditorPreview;
-}
-
 struct SHudIslandVoteRows
 {
 	bool m_Standalone = false;
