@@ -15,7 +15,6 @@
 #include <shlobj.h>
 #include <tlhelp32.h>
 
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cwchar>
@@ -49,27 +48,6 @@ namespace
 			Result.pop_back();
 		Result += L" (" + std::to_wstring(Error) + L")";
 		return Result;
-	}
-
-	std::wstring Widen(const std::string &Value)
-	{
-		if(Value.empty())
-			return {};
-		for(const UINT CodePage : {CP_UTF8, CP_ACP})
-		{
-			const int Length = MultiByteToWideChar(CodePage, 0, Value.data(), static_cast<int>(Value.size()), nullptr, 0);
-			if(Length <= 0)
-				continue;
-			std::wstring Result(static_cast<size_t>(Length), L'\0');
-			MultiByteToWideChar(CodePage, 0, Value.data(), static_cast<int>(Value.size()), Result.data(), Length);
-			return Result;
-		}
-		return L"unknown error";
-	}
-
-	bool SamePath(const fs::path &Left, const fs::path &Right)
-	{
-		return CompareStringOrdinal(Left.native().c_str(), -1, Right.native().c_str(), -1, TRUE) == CSTR_EQUAL;
 	}
 
 	fs::path ModulePath()
@@ -161,62 +139,32 @@ namespace
 		return ExitCode;
 	}
 
-	bool RemoveDirectoryContents(const fs::path &Directory, const fs::path &Self, std::wstring &Error)
-	{
-		for(int Attempt = 0; Attempt < 150; ++Attempt)
-		{
-			std::error_code IterateError;
-			for(fs::directory_iterator It(Directory, IterateError), End; !IterateError && It != End; It.increment(IterateError))
-			{
-				if(SamePath(It->path(), Self))
-					continue;
-				std::error_code RemoveError;
-				fs::remove_all(It->path(), RemoveError);
-				if(RemoveError)
-					Error = It->path().wstring() + L": " + Widen(RemoveError.message());
-			}
-			if(IterateError)
-				Error = Directory.wstring() + L": " + Widen(IterateError.message());
-
-			bool Remaining = false;
-			std::error_code RemainingError;
-			for(fs::directory_iterator It(Directory, RemainingError), End; !RemainingError && It != End; It.increment(RemainingError))
-			{
-				if(!SamePath(It->path(), Self))
-				{
-					Remaining = true;
-					break;
-				}
-			}
-			if(!Remaining && !RemainingError)
-				return true;
-			Sleep(100);
-		}
-		return false;
-	}
-
-	void ScheduleSelfDelete(const fs::path &Directory)
+	bool ScheduleSelfDelete(const fs::path &Self)
 	{
 		wchar_t aTempPath[32768]{};
 		const DWORD TempLength = GetTempPathW(static_cast<DWORD>(std::size(aTempPath)), aTempPath);
 		if(TempLength == 0 || TempLength >= std::size(aTempPath))
-			return;
-		wchar_t aComSpec[32768]{};
-		const DWORD ComSpecLength = GetEnvironmentVariableW(L"ComSpec", aComSpec, static_cast<DWORD>(std::size(aComSpec)));
-		if(ComSpecLength == 0 || ComSpecLength >= std::size(aComSpec))
-			return;
-		// 本进程退出后才删除目录；/s 会剥掉外层引号，内层目录引号原样交给 rmdir。
-		const std::wstring CommandLine = L"\"" + std::wstring(aComSpec) + L"\" /d /s /c \"ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"" + Directory.wstring() + L"\"\"";
+			return false;
+		wchar_t aSystemPath[MAX_PATH]{};
+		const UINT SystemLength = GetSystemDirectoryW(aSystemPath, static_cast<UINT>(std::size(aSystemPath)));
+		if(SystemLength == 0 || SystemLength >= std::size(aSystemPath))
+			return false;
+		const fs::path Command = fs::path(aSystemPath) / L"cmd.exe";
+		// 路径通过环境传入，避免目录名中的百分号被再次展开。只移除自身和空目录。
+		if(!SetEnvironmentVariableW(L"QM_UNINSTALL_FILE", Self.c_str()) ||
+			!SetEnvironmentVariableW(L"QM_UNINSTALL_DIR", Self.parent_path().c_str()))
+			return false;
+		std::wstring CommandLine = L"cmd.exe /d /v:off /s /c \"\"" + (fs::path(aSystemPath) / L"ping.exe").wstring() +
+					   L"\" 127.0.0.1 -n 3 >nul & del /f /q \"%QM_UNINSTALL_FILE%\" & rmdir \"%QM_UNINSTALL_DIR%\"\"";
 		STARTUPINFOW Startup{};
 		Startup.cb = sizeof(Startup);
 		PROCESS_INFORMATION Process{};
-		std::wstring MutableCommandLine = CommandLine;
-		if(CreateProcessW(aComSpec, MutableCommandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+		if(!CreateProcessW(Command.c_str(), CommandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
 			   nullptr, aTempPath, &Startup, &Process))
-		{
-			CloseHandle(Process.hThread);
-			CloseHandle(Process.hProcess);
-		}
+			return false;
+		CloseHandle(Process.hThread);
+		CloseHandle(Process.hProcess);
+		return true;
 	}
 
 	struct SResult
@@ -234,7 +182,8 @@ namespace
 			return Result;
 		}
 		const fs::path Engine = Directory / L"unins000.exe";
-		if(!fs::is_regular_file(Engine))
+		std::error_code FileError;
+		if(!fs::is_regular_file(Engine, FileError))
 		{
 			Result.m_Error = Tr(L"安装目录中缺少卸载引擎，无法完成卸载。", L"The uninstall engine is missing from the installation directory.");
 			return Result;
@@ -246,15 +195,6 @@ namespace
 		{
 			Result.m_ExitCode = ExitCode;
 			Result.m_Error = Error.empty() ? Tr(L"卸载引擎未能完成卸载。", L"The uninstall engine did not finish.") : Error;
-			return Result;
-		}
-		// Inno 会在退出后异步删除自身；等它放开文件，再清理 storage.cfg 等残留。
-		for(int Attempt = 0; Attempt < 100 && fs::exists(Engine); ++Attempt)
-			Sleep(50);
-		const fs::path Self = ModulePath();
-		if(!RemoveDirectoryContents(Directory, Self, Error))
-		{
-			Result.m_Error = Tr(L"安装目录仍有文件无法删除：", L"Some files in the installation directory could not be removed: ") + Error;
 			return Result;
 		}
 		Result.m_ExitCode = 0;
@@ -304,6 +244,8 @@ int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR pCmdLine, int)
 	g_English = PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_CHINESE;
 	SetSafeCurrentDirectory();
 	const fs::path Self = ModulePath();
+	if(Self.empty())
+		return 1;
 	const fs::path Directory = Self.parent_path();
 	const bool Silent = HasArgument(pCmdLine, L"/SILENT") || HasArgument(pCmdLine, L"/VERYSILENT");
 	const bool Demo = HasArgument(pCmdLine, L"--demo");
@@ -311,8 +253,8 @@ int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR pCmdLine, int)
 	if(Silent)
 	{
 		const SResult Result = RunUninstall(Directory);
-		if(Result.m_ExitCode == 0)
-			ScheduleSelfDelete(Directory);
+		if(Result.m_ExitCode == 0 && !ScheduleSelfDelete(Self))
+			return 1;
 		return static_cast<int>(Result.m_ExitCode);
 	}
 
@@ -328,7 +270,7 @@ int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR pCmdLine, int)
 	{
 		if(SUCCEEDED(ComResult))
 			CoUninitialize();
-		return static_cast<int>(RunUninstall(Directory).m_ExitCode);
+		return 1;
 	}
 
 	QmUpdateUi::ShowActions(
@@ -393,7 +335,8 @@ int WINAPI wWinMain(HINSTANCE Instance, HINSTANCE, PWSTR pCmdLine, int)
 			Tr(L"完成", L"Finish"),
 			nullptr);
 		QmUpdateUi::RunActionLoop();
-		ScheduleSelfDelete(Directory);
+		if(!ScheduleSelfDelete(Self))
+			Result.m_ExitCode = 1;
 	}
 	else
 	{

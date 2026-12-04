@@ -418,8 +418,9 @@ namespace qmclient::media_migration
 		}
 
 		const bool Moved = pStorage->MoveFileNoReplace(Source.c_str(), Target.c_str(), IStorage::TYPE_ABSOLUTE) ||
-				   CopyFileVerified(pStorage, Source, Target);
-		if(!Moved || !pStorage->RemoveFile(Source.c_str(), IStorage::TYPE_ABSOLUTE))
+				   (CopyFileVerified(pStorage, Source, Target) &&
+					   pStorage->RemoveFile(Source.c_str(), IStorage::TYPE_ABSOLUTE));
+		if(!Moved)
 		{
 			log_error("media_migration", "Failed to move '%s' to '%s'", Source.c_str(), Target.c_str());
 			Result.m_Error = "could not move a file";

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""验证 Windows Setup 覆盖旧安装、清理旧随包文件及卸载清理安装目录。"""
+"""验证 Windows Setup 覆盖旧安装、清理旧随包文件及卸载保留用户文件。"""
 
 from __future__ import annotations
 
@@ -74,7 +74,20 @@ def wait_for_removed(path: Path, timeout: float = 30.0) -> None:
 		if not path.exists():
 			return
 		time.sleep(0.1)
-	raise AssertionError(f"uninstaller left the installation directory behind: {path}")
+	raise AssertionError(f"uninstaller left an installed file behind: {path}")
+
+
+def smoke_uninstall(install: Path, workspace: Path, preserved: dict[str, bytes]) -> None:
+	uninstaller = install / "QmClient-Uninstaller.exe"
+	run_process([str(uninstaller), "/SILENT", "/NORESTART"], env=uninstaller_environment(workspace))
+	wait_for_removed(uninstaller)
+	wait_for_removed(install / "unins000.exe")
+	for name in ("DDNet.exe", "DDNet-Server.exe", "QmClient-Setup.ini"):
+		if (install / name).exists():
+			raise AssertionError(f"uninstaller left an installed file behind: {name}")
+	for name, expected in preserved.items():
+		if (install / name).read_bytes() != expected:
+			raise AssertionError(f"uninstaller modified a user file: {name}")
 
 
 def uninstaller_environment(workspace: Path) -> dict[str, str]:
@@ -101,8 +114,7 @@ def smoke_setup_fresh_storage_config(current: Path, payload: Path, workspace: Pa
 		raise AssertionError("fresh installation did not include the default storage.cfg")
 	if not (install / "QmClient-Uninstaller.exe").is_file():
 		raise AssertionError("fresh installation did not include the native uninstaller")
-	run_process([str(install / "QmClient-Uninstaller.exe"), "/SILENT", "/NORESTART"], env=uninstaller_environment(workspace))
-	wait_for_removed(install)
+	smoke_uninstall(install, workspace, {"storage.cfg": expected})
 
 
 def smoke_setup_upgrade(previous: Path, current: Path, payload: Path, workspace: Path) -> None:
@@ -176,8 +188,11 @@ def smoke_setup_upgrade(previous: Path, current: Path, payload: Path, workspace:
 			raise AssertionError(f"obsolete bundled resource survived Setup upgrade: {relative}")
 	if (install / "user-owned.txt").read_bytes() != b"preserve this file":
 		raise AssertionError("upgrade changed a user-owned file")
-	run_process([str(install / "QmClient-Uninstaller.exe"), "/SILENT", "/NORESTART"], env=uninstaller_environment(workspace))
-	wait_for_removed(install)
+	smoke_uninstall(install, workspace, {
+		"storage.cfg": user_storage,
+		"user-owned.txt": b"preserve this file",
+		"settings.old": b"preserve user backup",
+	})
 
 	assert_setup_directory_page(current, workspace / "reinstalled", override=True)
 	print("PASS reinstall directory page", flush=True)

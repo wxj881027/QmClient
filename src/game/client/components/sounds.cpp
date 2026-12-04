@@ -336,41 +336,25 @@ bool CSounds::Reload()
 
 void CSounds::ApplyReload(const CSoundLoading &ReloadJob)
 {
+	const std::vector<int> &vSampleIds = ReloadJob.SampleIds();
 	Sound()->StopAll();
 	GameClient()->m_MapSounds.StopAll();
 	ClearQueue();
 
-	const std::vector<int> &vSampleIds = ReloadJob.SampleIds();
-	int TotalSamples = 0;
-	for(int s = 0; s < g_pData->m_NumSounds; s++)
-		TotalSamples += g_pData->m_aSounds[s].m_NumSounds;
 	size_t SampleIndex = 0;
-	bool LayoutMatched = vSampleIds.size() == static_cast<size_t>(TotalSamples);
 	for(int s = 0; s < g_pData->m_NumSounds; s++)
 	{
 		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
 		{
-			const int NewSampleId = SampleIndex < vSampleIds.size() ? vSampleIds[SampleIndex++] : -1;
 			int &SampleId = g_pData->m_aSounds[s].m_aSounds[i].m_Id;
-			if(SampleId != -1 && SampleId != NewSampleId)
-			{
+			if(SampleId != -1)
 				Sound()->UnloadSample(SampleId);
-			}
-			SampleId = NewSampleId;
-		}
-	}
-	if(!LayoutMatched)
-	{
-		for(; SampleIndex < vSampleIds.size(); ++SampleIndex)
-		{
-			if(vSampleIds[SampleIndex] != -1)
-				Sound()->UnloadSample(vSampleIds[SampleIndex]);
+			SampleId = vSampleIds[SampleIndex++];
 		}
 	}
 
 	UpdateChannels();
-	if(LayoutMatched && ReloadJob.Complete())
-		str_copy(m_aLoadedSoundPack, ReloadJob.SoundPack(), sizeof(m_aLoadedSoundPack));
+	str_copy(m_aLoadedSoundPack, ReloadJob.SoundPack(), sizeof(m_aLoadedSoundPack));
 	if(Client()->State() == IClient::STATE_OFFLINE && g_Config.m_SndEnable && g_Config.m_SndMusic)
 		Enqueue(CHN_MUSIC, SOUND_MENU);
 }
@@ -382,7 +366,7 @@ void CSounds::UpdateReload()
 
 	const std::shared_ptr<CSoundLoading> pReloadJob = std::move(m_pReloadJob);
 	m_pReloadJob.reset();
-	if(!m_ReloadRestartPending && pReloadJob->State() == IJob::STATE_DONE)
+	if(!m_ReloadRestartPending && pReloadJob->State() == IJob::STATE_DONE && pReloadJob->Complete())
 		ApplyReload(*pReloadJob);
 	else
 		pReloadJob->DiscardStagedSamples();
