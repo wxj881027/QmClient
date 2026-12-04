@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""验证 Windows Setup 覆盖旧安装、清理旧随包文件及卸载保留用户文件。"""
+"""验证 Windows Setup 覆盖旧安装、清理旧随包文件及卸载清理安装目录。"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -60,10 +62,29 @@ OBSOLETE_BUNDLED_FILES = (
 )
 
 
-def run_process(arguments: list[str]) -> None:
-	completed = subprocess.run(arguments, check=False, timeout=180)
+def run_process(arguments: list[str], env: dict[str, str] | None = None) -> None:
+	completed = subprocess.run(arguments, check=False, timeout=180, env=env)
 	if completed.returncode != 0:
 		raise RuntimeError(f"installer exited with {completed.returncode}: {arguments[0]}")
+
+
+def wait_for_removed(path: Path, timeout: float = 30.0) -> None:
+	deadline = time.monotonic() + timeout
+	while time.monotonic() < deadline:
+		if not path.exists():
+			return
+		time.sleep(0.1)
+	raise AssertionError(f"uninstaller left the installation directory behind: {path}")
+
+
+def uninstaller_environment(workspace: Path) -> dict[str, str]:
+	# 自绘卸载器会调用 Inno 引擎；把 TEMP 放到工作区，避免受限账户无法在系统临时目录创建引擎文件。
+	environment = os.environ.copy()
+	temp = workspace / "uninstall-temp"
+	temp.mkdir(parents=True, exist_ok=True)
+	environment["TEMP"] = str(temp)
+	environment["TMP"] = str(temp)
+	return environment
 
 
 def file_digest(path: Path) -> str:
@@ -78,9 +99,10 @@ def smoke_setup_fresh_storage_config(current: Path, payload: Path, workspace: Pa
 	expected = (payload / "storage.cfg").read_bytes()
 	if (install / "storage.cfg").read_bytes() != expected:
 		raise AssertionError("fresh installation did not include the default storage.cfg")
-	run_process([str(install / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={workspace / 'fresh-uninstall.log'}"])
-	if (install / "storage.cfg").read_bytes() != expected:
-		raise AssertionError("uninstall removed the installed storage configuration")
+	if not (install / "QmClient-Uninstaller.exe").is_file():
+		raise AssertionError("fresh installation did not include the native uninstaller")
+	run_process([str(install / "QmClient-Uninstaller.exe"), "/SILENT", "/NORESTART"], env=uninstaller_environment(workspace))
+	wait_for_removed(install)
 
 
 def smoke_setup_upgrade(previous: Path, current: Path, payload: Path, workspace: Path) -> None:
@@ -95,6 +117,7 @@ def smoke_setup_upgrade(previous: Path, current: Path, payload: Path, workspace:
 		"storage.cfg",
 		"DDNet.exe",
 		"DDNet-Server.exe",
+		"QmClient-Uninstaller.exe",
 		"qm-nmt-helper.exe",
 		"qm-soda-helper.exe",
 		"qm-music-helper.exe",
@@ -153,16 +176,8 @@ def smoke_setup_upgrade(previous: Path, current: Path, payload: Path, workspace:
 			raise AssertionError(f"obsolete bundled resource survived Setup upgrade: {relative}")
 	if (install / "user-owned.txt").read_bytes() != b"preserve this file":
 		raise AssertionError("upgrade changed a user-owned file")
-	run_process([str(install / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={workspace / 'uninstall.log'}"])
-	if (install / "storage.cfg").read_bytes() != user_storage:
-		raise AssertionError("uninstall removed the user storage configuration")
-	for relative in payload_hashes:
-		if relative != "storage.cfg" and (install / relative).exists():
-			raise AssertionError(f"uninstall left installed payload file: {relative}")
-	if (install / "QmClient-Setup.ini").exists():
-		raise AssertionError("uninstall left installed marker")
-	if (install / "user-owned.txt").read_bytes() != b"preserve this file":
-		raise AssertionError("uninstall removed a user-owned file")
+	run_process([str(install / "QmClient-Uninstaller.exe"), "/SILENT", "/NORESTART"], env=uninstaller_environment(workspace))
+	wait_for_removed(install)
 
 	assert_setup_directory_page(current, workspace / "reinstalled", override=True)
 	print("PASS reinstall directory page", flush=True)

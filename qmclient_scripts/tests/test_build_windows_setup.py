@@ -41,6 +41,7 @@ class BuildWindowsSetupTest(unittest.TestCase):
 			result = self.build()
 		self.assertEqual(result.read_bytes(), b"native UI containing engine")
 		self.assertIn("/DSetupAppId={{" + self.identity + "}", self.commands[0])
+		self.assertIn("/DSetupAppIdGuid=" + self.identity, self.commands[0])
 		self.assertIn("-DQM_SETUP_APP_ID=" + self.identity, self.commands[1])
 		self.assertIn("-DQM_SETUP_VERSION=3.3-preview.2", self.commands[1])
 		self.assertIn("-DQM_SETUP_NUMERIC_VERSION=3,3,2,0", self.commands[1])

@@ -40,10 +40,26 @@ begin
     Confirm := False;
 end;
 
+procedure QmUseNativeUninstaller;
+var
+  Key: String;
+  Uninstaller: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{' + '{#SetupAppIdGuid}' + '}_is1';
+  Uninstaller := ExpandConstant('{app}\QmClient-Uninstaller.exe');
+  if not RegWriteStringValue(HKCU, Key, 'UninstallString', '"' + Uninstaller + '"') then
+    Log('Could not register the native uninstaller');
+  if not RegWriteStringValue(HKCU, Key, 'QuietUninstallString', '"' + Uninstaller + '" /SILENT') then
+    Log('Could not register the quiet native uninstaller');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   LegacyBackup: String;
 begin
+  { Inno 在写入自己的卸载登记后可能覆盖 UninstallString；完成阶段再落一次。 }
+  if (CurStep = ssPostInstall) or (CurStep = ssDone) then
+    QmUseNativeUninstaller;
   { 仅在安装成功退出时清理旧更新器的客户端备份；取消和失败保留原文件。 }
   if CurStep = ssDone then
   begin

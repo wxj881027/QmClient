@@ -12,6 +12,9 @@
 #ifndef SetupAppId
   #define SetupAppId "{{2FA2A2F9-6225-480D-9B99-250032246A78}"
 #endif
+#ifndef SetupAppIdGuid
+  #define SetupAppIdGuid "2FA2A2F9-6225-480D-9B99-250032246A78"
+#endif
 
 ; 目标架构。x64 包用 x64compatible，ARM64 包必须用 arm64：
 ; 否则用户把 ARM64 包装到 x64 机器上也能"安装成功"，启动即失败。
@@ -42,7 +45,7 @@ WizardStyle=modern
 SetupIconFile=assets\setup-icon.ico
 WizardImageFile=assets\wizard-side.png
 WizardSmallImageFile=assets\wizard-small.png
-UninstallDisplayIcon={app}\DDNet.exe
+UninstallDisplayIcon={app}\QmClient-Uninstaller.exe
 CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
@@ -167,9 +170,16 @@ Type: files; Name: "{app}\data\qmclient\fonts\霞鹜文楷\LXGWWenKai-Regular.tt
 Type: files; Name: "{app}\data\qmclient\fonts\霞鹜文楷\OFL.txt"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\storage.cfg"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\storage.cfg,\QmClient-Uninstaller.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 卸载器在卸载过程中运行，必须由它自己清理；Inno 只删除其余载荷。
+Source: "{#SourceDir}\QmClient-Uninstaller.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 ; 存储路径由玩家管理，覆盖安装和卸载都保留已有配置。
 Source: "{#SourceDir}\storage.cfg"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
+
+[Registry]
+; 系统「应用和功能」必须调用自绘卸载器；Inno 生成的 unins000.exe 只作为无界面的卸载引擎。
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupAppId}_is1"; ValueType: string; ValueName: "UninstallString"; ValueData: """{app}\QmClient-Uninstaller.exe"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupAppId}_is1"; ValueType: string; ValueName: "QuietUninstallString"; ValueData: """{app}\QmClient-Uninstaller.exe"" /SILENT"; Flags: uninsdeletekey
 
 [INI]
 Filename: "{app}\QmClient-Setup.ini"; Section: "Setup"; Key: "Version"; String: "{#AppVersion}"; Flags: uninsdeleteentry uninsdeletesectionifempty

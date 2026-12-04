@@ -5,10 +5,27 @@
 
 namespace QmUpdateUi
 {
+	enum class EAction
+	{
+		NONE,
+		PRIMARY,
+		SECONDARY,
+	};
+
 	// 更新窗口直接沿用安装器的自绘外观：左侧品牌卡片 + 右侧标题、百分比、进度条，
 	// 跟随系统浅色/深色。更新是单向操作，所以没有取消按钮，也没有安装器的选项页。
 	// 返回的窗口归调用方管理（DestroyWindow 关闭）；pVersion 显示在左侧品牌区，可为空。
 	HWND Create(void *pInstance, const wchar_t *pStatus, const wchar_t *pVersion, bool English);
+
+	// 卸载器复用同一套窗口，但需要自己的标题和确认/完成按钮。
+	HWND CreateOperation(void *pInstance, const wchar_t *pWindowTitle, const wchar_t *pHeading, const wchar_t *pStatus, const wchar_t *pVersion, bool English);
+
+	// 切换右侧内容为「说明文字 + 一到两个按钮」，用于卸载确认和完成页。
+	void SetHeading(const wchar_t *pText);
+	void SetIndeterminateLabel(const wchar_t *pText);
+	void ShowActions(const wchar_t *pMessage, const wchar_t *pPrimary, const wchar_t *pSecondary);
+	void HideActions();
+	EAction RunActionLoop();
 
 	// 左侧品牌区的版本行（例如 "VERSION 3.3"）；传空串就隐藏。
 	void SetVersion(const wchar_t *pVersion);

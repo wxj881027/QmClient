@@ -238,6 +238,14 @@ class PrepareSetupSourceTest(unittest.TestCase):
 		for name in ("SDL2.dll", "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll", "swresample-5.dll", "swscale-8.dll"):
 			self.assertIn(f'Name: "{{app}}\\{name}"', install_delete)
 
+	def test_installer_registers_the_native_uninstaller(self) -> None:
+		installer = (REPO_ROOT / "qmclient_scripts/installer/QmClient.iss").read_text(encoding="utf-8")
+		files = installer.split("[Files]", 1)[1].split("[", 1)[0]
+		self.assertIn("QmClient-Uninstaller.exe", files)
+		self.assertIn("uninsneveruninstall", files)
+		self.assertIn('ValueName: "UninstallString"', installer)
+		self.assertIn('QmClient-Uninstaller.exe""', installer)
+
 	def test_temporary_directory_cannot_replace_source(self) -> None:
 		source = self.root / ".payload.tmp"
 		self.source.rename(source)
