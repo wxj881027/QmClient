@@ -1452,17 +1452,19 @@ void CQmClient::ApplyQmRealtimeServiceData(const SQmRealtimeMessage &Message)
 		const auto &Appearance = Data.m_Appearance;
 		const bool AppearanceSupported = Authenticated && Data.m_AppearanceSupported;
 		const bool TextStyleSupported = Authenticated && Data.m_TextStyleSupported;
+		const bool ExtendedAppearanceSupported = Authenticated && Data.m_ExtendedAppearanceSupported;
 		const bool Changed = m_TitleAuthenticated != Authenticated ||
 				     str_comp(m_aTitleText, aTitle) || str_comp(m_aTitleBoundName, aName) || str_comp(m_aTitleProfileStyle, aStyle) ||
 				     m_TitleProfileChatStyle != ChatStyle || m_TitleChatStyleSupported != ChatStyleSupported ||
 				     m_TitleAppearance != Appearance || m_TitleAppearanceSupported != AppearanceSupported ||
-				     m_TitleTextStyleSupported != TextStyleSupported;
+				     m_TitleTextStyleSupported != TextStyleSupported || m_TitleExtendedAppearanceSupported != ExtendedAppearanceSupported;
 		m_TitleAuthenticated = Authenticated;
 		m_TitleProfileChatStyle = ChatStyle;
 		m_TitleChatStyleSupported = ChatStyleSupported;
 		m_TitleAppearance = Appearance;
 		m_TitleAppearanceSupported = AppearanceSupported;
 		m_TitleTextStyleSupported = TextStyleSupported;
+		m_TitleExtendedAppearanceSupported = ExtendedAppearanceSupported;
 		str_copy(m_aTitleText, aTitle);
 		str_copy(m_aTitleBoundName, aName);
 		str_copy(m_aTitleProfileStyle, aStyle);
@@ -3110,7 +3112,12 @@ void CQmClient::SaveTitleProfile(const char *pTitle, const char *pBoundName, con
 		m_pTitleStatus = Localizable("Title server does not support badge appearance yet");
 		return;
 	}
-	if(Appearance.m_TextStyle != 0 && !m_TitleTextStyleSupported)
+	if(!m_TitleExtendedAppearanceSupported && QmTitleNeedsExtendedAppearance(Appearance))
+	{
+		m_pTitleStatus = Localizable("Title server does not support extended appearance yet");
+		return;
+	}
+	if(Appearance.m_TextColorMode == EQmTitleTextColorMode::CLASSIC && !m_TitleTextStyleSupported && !m_TitleExtendedAppearanceSupported)
 	{
 		m_pTitleStatus = Localizable("Title server does not support text titles yet");
 		return;
@@ -3137,19 +3144,7 @@ void CQmClient::SaveTitleProfile(const char *pTitle, const char *pBoundName, con
 	Writer.WriteAttribute("chat_style");
 	Writer.WriteStrValue(QmSponsorChatStyleId(ChatStyle));
 	Writer.WriteAttribute("appearance");
-	Writer.BeginObject();
-	Writer.WriteAttribute("style");
-	Writer.WriteStrValue(QmTitleBadgeStyleId(Appearance.m_Style));
-	Writer.WriteAttribute("color");
-	Writer.WriteIntValue(Appearance.m_Color & 0xffffff);
-	Writer.WriteAttribute("opacity");
-	Writer.WriteIntValue(std::clamp(Appearance.m_Opacity, 0, 100));
-	if(m_TitleTextStyleSupported)
-	{
-		Writer.WriteAttribute("text_style");
-		Writer.WriteIntValue(Appearance.m_TextStyle);
-	}
-	Writer.EndObject();
+	WriteQmTitleAppearance(Writer, Appearance, m_TitleTextStyleSupported, m_TitleExtendedAppearanceSupported);
 	Writer.EndObject();
 	StartTitleRequest("profile", Writer.GetOutputString().c_str(), m_pTitleOperation);
 	m_pTitleStatus = Localizable("Contacting title server");
@@ -3246,7 +3241,7 @@ void CQmClient::UpdateTitleAuthentication()
 			const json_value *pChatStyle = qm_json::Field(pRoot, "chat_style");
 			m_TitleChatStyleSupported = qm_json::Text(pChatStyle);
 			m_TitleProfileChatStyle = QmSponsorChatStyleFromId(m_TitleChatStyleSupported ? pChatStyle->u.string.ptr : "");
-			m_TitleAppearanceSupported = ParseQmTitleAppearance(JsonObjectField(pRoot, "appearance"), m_TitleAppearance, &m_TitleTextStyleSupported);
+			m_TitleAppearanceSupported = ParseQmTitleAppearance(JsonObjectField(pRoot, "appearance"), m_TitleAppearance, &m_TitleTextStyleSupported, &m_TitleExtendedAppearanceSupported);
 			++m_TitleRevision;
 			m_pTitleStatus = Localizable("Permanent sponsor verified");
 			ResetTitlePresences();

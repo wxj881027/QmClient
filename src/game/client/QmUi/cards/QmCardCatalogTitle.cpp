@@ -59,28 +59,52 @@ void CMenus::ClearQmTitlePreviewContainers()
 
 static SQmTitleAppearance QmTitleDraftAppearance()
 {
-	return {g_Config.m_QmTitleBadgeStyle == 1 ? EQmTitleBadgeStyle::SUN : EQmTitleBadgeStyle::MOON,
-		color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmTitleBadgeColor)).Pack(false), g_Config.m_QmTitleOpacity, g_Config.m_QmTitleTextStyle};
+	const auto Style = static_cast<EQmTitleBadgeStyle>(g_Config.m_QmTitleBadgeStyle);
+	const auto Mode = static_cast<EQmTitleTextColorMode>(g_Config.m_QmTitleTextColorMode);
+	return {Style, QmTitleThemeRgb(Style, g_Config.m_QmTitleBadgeColor), g_Config.m_QmTitleOpacity,
+		Mode == EQmTitleTextColorMode::CLASSIC ? g_Config.m_QmTitleTextStyle : 0,
+		g_Config.m_QmTitleBackdropEnabled != 0, static_cast<EQmTitleBackdropShape>(g_Config.m_QmTitleBackdropShape),
+		g_Config.m_QmTitleShowLogo != 0, Mode, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmTitleTextColor)).Pack(false),
+		g_Config.m_QmTitleTextBrackets != 0, g_Config.m_QmTitleTextShimmer != 0};
+}
+
+static double QmTitlePreviewSweepTime(double Time)
+{
+	// 两个预览的天体仍跟随同步时钟，扫光在预览出现后约 0.6 秒开始。
+	static double s_Last = -1.0;
+	static double s_Start = 0.0;
+	static double s_Elapsed = 0.0;
+	if(s_Last < 0.0 || (Time >= s_Last && Time - s_Last > 0.5) || (Time < s_Last && s_Last - Time < 3599.5))
+	{
+		s_Start = Time;
+		s_Elapsed = 0.0;
+	}
+	else if(Time < s_Last)
+		s_Elapsed += 3600.0;
+	s_Last = Time;
+	return Time - s_Start + s_Elapsed;
 }
 
 static float RenderQmTitlePreview(IGraphics *pGraphics, ITextRender *pTextRender, const CQmTitleBadge &Badge, SQmTitleBadgePlacement &Placement,
-	const CUIRect &Area, const char *pTitle, float FontSize, float Time, bool Center)
+	const CUIRect &Area, const char *pTitle, float Height, double Time, bool Center)
 {
 	Placement.m_Appearance = QmTitleDraftAppearance();
-	const bool TextOnly = Placement.m_Appearance.m_TextStyle != 0;
-	const bool Wave = TextOnly && g_Config.m_QmTitleTextWave != 0;
+	const bool Backdrop = Placement.m_Appearance.m_BackdropEnabled;
+	const bool Wave = g_Config.m_QmTitleTextWave != 0;
 	const std::string Text = QmTitleDisplayText(pTitle, Placement.m_Appearance);
-	const float Width = pTextRender->TextWidth(FontSize, Text.c_str());
-	const vec2 Desired = TextOnly ? vec2(Width, FontSize) : QmTitleBadgeSize(Width, FontSize);
+	const float FontSize = Backdrop ? QmTitleBadgeLabelFontSize(Height) : Height;
+	const float Width = QmMeasureTitleText(*pTextRender, Text.c_str(), FontSize).w;
+	const vec2 Desired = Backdrop ? QmTitleBadgeSize(Width, FontSize, Placement.m_Appearance.m_ShowLogo) : vec2(Width, Height);
 	if(Desired.x <= 0.0f || Area.w <= 0.0f || Area.h <= 0.0f)
 		return 0.0f;
-	const float Height = Desired.y + (Wave ? 2.0f * FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f);
-	const vec2 Size = Desired * std::min({1.0f, Area.w / Desired.x, Area.h / Height});
+	const float PaddedHeight = Desired.y + (Wave ? 2.0f * FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f);
+	const vec2 Size = Desired * std::min({1.0f, Area.w / Desired.x, Area.h / PaddedHeight});
 	Placement.m_Rect = {Center ? Area.x + (Area.w - Size.x) * 0.5f : Area.x, Area.y + (Area.h - Size.y) * 0.5f, Size.x, Size.y};
-	Placement.PrepareText(pTextRender, Text.c_str(), Wave, Time);
-	if(!TextOnly)
-		Badge.RenderSurface(pGraphics, Placement.m_Rect, Placement.m_Appearance, 1.0f);
-	Placement.RenderText(pTextRender, 1.0f, vec2(0.0f, 0.0f));
+	if(QmTitleOpacity(Placement.m_Appearance, 1.0f) > 0.0f)
+	{
+		Placement.UpdateText(*pTextRender, Text.c_str(), Wave, Time);
+		Badge.Render(pGraphics, pTextRender, Placement, 1.0f, {}, Time, QmTitlePreviewSweepTime(Time));
+	}
 	return Size.x;
 }
 
@@ -188,9 +212,8 @@ void qm_card_catalog::QmCardRenderHook::RenderQmSponsorChatMessagePreview(CMenus
 		else if(pTitle[0])
 		{
 			const CUIRect Area{NameCursor.m_X, Rect.y, Rect.x + Rect.w - NameCursor.m_X, Rect.h};
-			const float LabelSize = g_Config.m_QmTitleTextStyle != 0 ? FontSize : QmTitleBadgeLabelFontSize(FontSize);
 			const float Width = RenderQmTitlePreview(pMenus->Graphics(), pTextRender, Auth.TitleBadge(), s_ChatTitlePreview,
-				Area, pTitle, LabelSize, static_cast<float>(TimeSeconds), false);
+				Area, pTitle, FontSize, TimeSeconds, false);
 			NameCursor.m_X += Width + FontSize * 0.15f;
 		}
 	}
@@ -228,8 +251,16 @@ namespace
 				s_Draft.m_Code.Set("");
 				g_Config.m_QmSponsorChatStyle = static_cast<int>(Auth.TitleProfileChatStyle());
 				const auto &Appearance = Auth.TitleProfileAppearance();
-				g_Config.m_QmTitleTextStyle = Appearance.m_TextStyle;
-				g_Config.m_QmTitleBadgeStyle = Appearance.m_Style == EQmTitleBadgeStyle::SUN ? 1 : 0;
+				if(Appearance.m_TextStyle > 0)
+					g_Config.m_QmTitleTextStyle = Appearance.m_TextStyle;
+				g_Config.m_QmTitleBackdropEnabled = Appearance.m_BackdropEnabled;
+				g_Config.m_QmTitleBackdropShape = static_cast<int>(Appearance.m_BackdropShape);
+				g_Config.m_QmTitleShowLogo = Appearance.m_ShowLogo;
+				g_Config.m_QmTitleTextColorMode = static_cast<int>(Appearance.m_TextColorMode);
+				g_Config.m_QmTitleTextColor = color_cast<ColorHSLA>(ColorRGBA(Appearance.m_TextColor)).Pack(false);
+				g_Config.m_QmTitleTextBrackets = Appearance.m_TextBrackets;
+				g_Config.m_QmTitleTextShimmer = Appearance.m_TextShimmer;
+				g_Config.m_QmTitleBadgeStyle = static_cast<int>(Appearance.m_Style);
 				g_Config.m_QmTitleBadgeColor = color_cast<ColorHSLA>(ColorRGBA(Appearance.m_Color)).Pack(false);
 				g_Config.m_QmTitleOpacity = Appearance.m_Opacity;
 			}
@@ -366,14 +397,14 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 		SingleLineProps.m_DisallowNewline = true;
 		SingleLineProps.m_StopAtEnd = true;
 		SingleLineProps.m_MinimumFontSize = 6.0f;
-		const auto VisibilityToggle = [&](int *pValue, const char *pTextId, const char *pLabel) {
+		const auto Toggle = [&](int *pValue, const char *pTextId, const char *pLabel) {
 			CUIRect ToggleRow;
 			const bool HasRow = Flow.Control(pTextId, LineHeight, ToggleRow);
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
-			if(HasRow && pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, pValue, pTextId, pLabel, *pValue, &ToggleRow, SingleLineProps) && !ReadOnly)
+			if(HasRow && pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, pValue, pTextId, pLabel, *pValue, &ToggleRow, SingleLineProps) && Flow.Input() && !ReadOnly)
 				*pValue ^= 1;
 		};
-		VisibilityToggle(&g_Config.m_QmShowNameplateTitle, "qm-title-show-nameplate", Localize("Show titles on nameplates"));
+		Toggle(&g_Config.m_QmShowNameplateTitle, "qm-title-show-nameplate", Localize("Show titles on nameplates"));
 
 		RowAction("title-local-visibility", [&](CUIRect Row) {
 			CUIRect Label, Control;
@@ -393,7 +424,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 		if(PersonalizationReveal(pMenus, Content, pDefault->m_pStableId, Metrics, &SectionReveal, ReadOnly))
 		{
 			const CSettingsContentRevealScope SectionRevealScope(pMenus->Ui(), Flow, SectionReveal);
-			VisibilityToggle(&g_Config.m_QmTitleTextWave, "qm-title-text-wave", Localize("Show per-character title waves locally"));
+			Toggle(&g_Config.m_QmTitleTextWave, "qm-title-text-wave", Localize("Show per-character title waves locally"));
 
 			RowAction("title-local-chat-effects", [&](CUIRect Row) {
 				if(pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, &g_Config.m_QmSponsorChatEffects, "qm-sponsor-chat-effects", Localize("Show sponsor chat effects locally"), g_Config.m_QmSponsorChatEffects, &Row) && !ReadOnly)
@@ -403,47 +434,92 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			RowAction("title-nameplate-scale", [&](CUIRect Row) {
 				pMenus->DoSettingsScrollbarOption(Page, Tab, "qm-nameplate-title-scale", &g_Config.m_QmNameplateTitleScale, &g_Config.m_QmNameplateTitleScale, &Row, Localize("Nameplate title size"), 50, 200, &CUi::ms_LinearScrollbarScale, 0, "%");
 			});
-			RowAction("title-badge-style", [&](CUIRect Row) {
+			const auto Choice = [&](CUIRect Row, const char *pLabel, int Value, const auto &Names,
+						    CUi::SDropDownState &State, CScrollRegion &Scroll, const void *pConfig) {
 				CUIRect Label, Control;
 				SplitSettingsControlRow(Row, Metrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
-				pMenus->Ui()->DoLabel(&Label, Localize("Title style"), BodySize, TEXTALIGN_ML);
-				static CUi::SDropDownState s_StyleState;
-				static CScrollRegion s_StyleScroll;
-				static std::array<const char *, 7> s_apNames;
-				s_apNames = {Localize("Text 1"), Localize("Text 2"), Localize("Text 3"), Localize("Text 4"), Localize("Text 5"), Localize("Moon"), Localize("Sun")};
-				s_StyleState.m_SelectionPopupContext.m_pScrollRegion = &s_StyleScroll;
-				const int NumTextStyles = static_cast<int>(s_apNames.size()) - 2;
-				const int Selected = g_Config.m_QmTitleTextStyle ? g_Config.m_QmTitleTextStyle - 1 : NumTextStyles + g_Config.m_QmTitleBadgeStyle;
-				const int Style = pMenus->DoSettingsDropDown(&Control, Selected, s_apNames.data(), s_apNames.size(), s_StyleState, {}, &g_Config.m_QmTitleTextStyle, &g_Config.m_QmTitleBadgeStyle, &Row);
-				if(ReadOnly || Style == Selected || Style < 0)
-					return;
-				g_Config.m_QmTitleTextStyle = Style < NumTextStyles ? Style + 1 : 0;
-				if(Style >= NumTextStyles)
+				pMenus->Ui()->DoLabel(&Label, pLabel, BodySize, TEXTALIGN_ML, SingleLineProps);
+				State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
+				CUi::SDropDownProperties Properties;
+				Properties.m_FontSize = BodySize;
+				Properties.m_Enabled = !Auth.TitleBusy() && !pMenus->GameClient()->m_GameConsole.IsActive();
+				const int Selected = pMenus->DoSettingsDropDown(&Control, Value, Names.data(), Names.size(), State, Properties, pConfig, nullptr, &Row);
+				return Flow.Input() && !ReadOnly && Selected >= 0 ? Selected : Value;
+			};
+			RowAction("title-badge-style", [&](CUIRect Row) {
+				static CUi::SDropDownState s_State;
+				static CScrollRegion s_Scroll;
+				static std::array<const char *, 5> s_apNames;
+				s_apNames = {Localize("Moon"), Localize("Sun"), Localize("Earth"), Localize("Morning star"), Localize("Black hole")};
+				const int Old = g_Config.m_QmTitleBadgeStyle;
+				const int Selected = Choice(Row, Localize("Celestial theme"), Old, s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleBadgeStyle);
+				if(Selected != Old)
 				{
-					// 默认配色跟随日月；用户自定义过的颜色在切换形状时保留。
-					const auto OldStyle = g_Config.m_QmTitleBadgeStyle == 1 ? EQmTitleBadgeStyle::SUN : EQmTitleBadgeStyle::MOON;
-					const unsigned OldDefault = color_cast<ColorHSLA>(ColorRGBA(QmTitleBadgeDefaultColor(OldStyle))).Pack(false);
-					g_Config.m_QmTitleBadgeStyle = Style - NumTextStyles;
-					if(g_Config.m_QmTitleBadgeColor == OldDefault)
-					{
-						const auto NewStyle = g_Config.m_QmTitleBadgeStyle == 1 ? EQmTitleBadgeStyle::SUN : EQmTitleBadgeStyle::MOON;
-						g_Config.m_QmTitleBadgeColor = color_cast<ColorHSLA>(ColorRGBA(QmTitleBadgeDefaultColor(NewStyle))).Pack(false);
-					}
+					g_Config.m_QmTitleBadgeColor = QmTitleThemeConfigAfterStyleChange(
+						static_cast<EQmTitleBadgeStyle>(Old), static_cast<EQmTitleBadgeStyle>(Selected), g_Config.m_QmTitleBadgeColor);
+					g_Config.m_QmTitleBadgeStyle = Selected;
 				}
 			});
-			if(g_Config.m_QmTitleTextStyle == 0)
+			Toggle(&g_Config.m_QmTitleBackdropEnabled, "qm-title-backdrop-enabled", Localize("Show title backdrop"));
+			if(g_Config.m_QmTitleBackdropEnabled)
 			{
-				RowAction("title-badge-color", [&](CUIRect Row) {
-					static CButtonContainer s_ColorReset;
-					SSettingsContentMetrics ColorMetrics = Metrics;
-					ColorMetrics.m_LineSpacing = 0.0f;
-					pMenus->DoLine_ColorPicker(&s_ColorReset, ColorMetrics, &Row, Localize("Title color"), &g_Config.m_QmTitleBadgeColor,
-						ColorRGBA(QmTitleBadgeDefaultColor(QmTitleDraftAppearance().m_Style)), false, nullptr, false, false);
+				RowAction("title-backdrop-shape", [&](CUIRect Row) {
+					CUIRect Label, Control;
+					SplitSettingsControlRow(Row, Metrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
+					pMenus->Ui()->DoLabel(&Label, Localize("Title backdrop shape"), BodySize, TEXTALIGN_ML, SingleLineProps);
+					static CButtonContainer s_aButtons[3];
+					const char *apLabels[] = {Localize("Rounded pill"), Localize("Star aura"), Localize("Star horizon")};
+					const int Selected = pMenus->DoSegmentedChoice(s_aButtons, apLabels, std::size(apLabels), g_Config.m_QmTitleBackdropShape,
+						Control, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmTitleBackdropShape);
+					if(Flow.Input() && !ReadOnly && Selected >= 0)
+						g_Config.m_QmTitleBackdropShape = Selected;
 				});
+				Toggle(&g_Config.m_QmTitleShowLogo, "qm-title-show-logo", Localize("Show the QmClient logo on the title"));
 			}
+			const auto Picker = [&](CUIRect Row, CButtonContainer &Reset, const char *pLabel, unsigned &Color, ColorRGBA Default) {
+				SSettingsContentMetrics ColorMetrics = Metrics;
+				ColorMetrics.m_LineSpacing = 0.0f;
+				pMenus->DoLine_ColorPicker(&Reset, ColorMetrics, &Row, pLabel, &Color, Default, false, nullptr, false, false);
+			};
+			RowAction("title-badge-color", [&](CUIRect Row) {
+				static CButtonContainer s_Reset;
+				Picker(Row, s_Reset, Localize("Title color"), g_Config.m_QmTitleBadgeColor,
+					ColorRGBA(QmTitleBadgeDefaultColor(static_cast<EQmTitleBadgeStyle>(g_Config.m_QmTitleBadgeStyle))));
+			});
 			RowAction("title-badge-opacity", [&](CUIRect Row) {
 				pMenus->DoSettingsScrollbarOption(Page, Tab, "qm-title-opacity", &g_Config.m_QmTitleOpacity, &g_Config.m_QmTitleOpacity, &Row, Localize("Title opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 			});
+			RowAction("title-text-color-mode", [&](CUIRect Row) {
+				static CUi::SDropDownState s_State;
+				static CScrollRegion s_Scroll;
+				static std::array<const char *, 4> s_apNames;
+				s_apNames = {Localize("Theme gradient"), Localize("Theme solid"), Localize("Classic text"), Localize("Custom color")};
+				g_Config.m_QmTitleTextColorMode = Choice(Row, Localize("Title text color mode"), g_Config.m_QmTitleTextColorMode,
+					s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextColorMode);
+			});
+			const auto Mode = static_cast<EQmTitleTextColorMode>(g_Config.m_QmTitleTextColorMode);
+			if(Mode == EQmTitleTextColorMode::CLASSIC)
+			{
+				RowAction("title-classic-text", [&](CUIRect Row) {
+					static CUi::SDropDownState s_State;
+					static CScrollRegion s_Scroll;
+					static std::array<const char *, 5> s_apNames;
+					s_apNames = {Localize("Text 1"), Localize("Text 2"), Localize("Text 3"), Localize("Text 4"), Localize("Text 5")};
+					g_Config.m_QmTitleTextStyle = 1 + Choice(Row, Localize("Classic text palette"), g_Config.m_QmTitleTextStyle - 1,
+						s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextStyle);
+				});
+			}
+			if(Mode == EQmTitleTextColorMode::CUSTOM)
+			{
+				RowAction("title-custom-text-color", [&](CUIRect Row) {
+					static CButtonContainer s_Reset;
+					Picker(Row, s_Reset, Localize("Custom title text color"), g_Config.m_QmTitleTextColor, ui_token::color::NEUTRAL_WHITE);
+				});
+			}
+			Toggle(&g_Config.m_QmTitleTextShimmer, "qm-title-text-shimmer", Localize("Subtle title text shimmer"));
+			if(!g_Config.m_QmTitleBackdropEnabled)
+				Toggle(&g_Config.m_QmTitleTextBrackets, "qm-title-text-brackets", Localize("Show brackets around plain titles"));
+
 		}
 
 		CUIRect Preview, PreviewLabel, TitlePreviewArea;
@@ -464,13 +540,14 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			pMenus->Ui()->ClipEnable(&TitlePreviewArea);
 			if(QmUseDeveloperBadgeFallback(Draft.m_Title.GetString(), Auth.PlayerHasDeveloperBadge(pMenus->GameClient()->m_Snap.m_LocalClientId), Auth.DeveloperBadge().Available()))
 			{
-				const vec2 Size = QmDeveloperBadgeSize(BodySize * 1.4f);
+				const vec2 Size = QmDeveloperBadgeSize(QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale));
 				Auth.DeveloperBadge().Render(pMenus->Graphics(),
 					{TitlePreviewArea.x + (TitlePreviewArea.w - Size.x) * 0.5f, TitlePreviewArea.y + (TitlePreviewArea.h - Size.y) * 0.5f, Size.x, Size.y}, 1.0f, Auth.TitleAnimationTime());
 			}
 			else
 				RenderQmTitlePreview(pMenus->Graphics(), pMenus->TextRender(), Auth.TitleBadge(), s_TitleFinishedPreview, TitlePreviewArea,
-					Draft.m_Title.GetString()[0] ? Draft.m_Title.GetString() : Localize("Sponsor title"), BodySize * 1.4f, static_cast<float>(Auth.TitleAnimationTime()), true);
+					Draft.m_Title.GetString()[0] ? Draft.m_Title.GetString() : Localize("Sponsor title"),
+					QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale), Auth.TitleAnimationTime(), true);
 			pMenus->Ui()->ClipDisable();
 		}
 
