@@ -78,17 +78,16 @@
 using namespace std::chrono_literals;
 
 // 屏幕尚未初始化或尺寸异常时，跳过会触发整数溢出的像素对齐。
-static float SafePixelAlign(float Value, float Scale)
+static float SafePixelAlign(float Value, float Scale, float Origin)
 {
-	if(!std::isfinite(Value) || !std::isfinite(Scale) || Scale <= 0.0f)
+	if(!std::isfinite(Value) || !std::isfinite(Scale) || !std::isfinite(Origin) || Scale <= 0.0f)
 		return Value;
-	const double PixelValue = static_cast<double>(Value) * static_cast<double>(Scale);
+	const double PixelValue = (static_cast<double>(Value) - Origin) * Scale;
 	const double MinSafe = static_cast<double>(std::numeric_limits<int>::min()) + 1.0;
 	const double MaxSafe = static_cast<double>(std::numeric_limits<int>::max()) - 1.0;
 	if(!std::isfinite(PixelValue) || PixelValue < MinSafe || PixelValue > MaxSafe)
 		return Value;
-	const double RoundedPixelValue = std::floor(PixelValue + (PixelValue >= 0.0 ? 0.5 : -0.5));
-	return static_cast<float>(RoundedPixelValue / static_cast<double>(Scale));
+	return static_cast<float>(Origin + std::round(PixelValue) / Scale);
 }
 
 static int DecodeTextLayoutCharacter(const char *&pCurrent, const char *pEnd)
@@ -3207,6 +3206,7 @@ class CTextRender : public IEngineTextRender
 		CTextCursor m_Input, m_Output;
 		FT_Face m_PreviewFace = nullptr;
 		vec2 m_PixelScale{};
+		vec2 m_PixelOrigin{};
 		EFontPreset m_Preset{};
 		unsigned m_Flags = 0;
 		ColorRGBA m_Fill{};
@@ -3246,7 +3246,7 @@ class CTextRender : public IEngineTextRender
 			return;
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
+		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
 		const CScreenMappingScope ScreenMapping(*Graphics(), ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 		Graphics()->MapScreen(ScreenX0 - Offset.x, ScreenY0 - Offset.y, ScreenX1 - Offset.x, ScreenY1 - Offset.y);
 		if(Graphics()->IsTextBufferingEnabled())
@@ -3320,7 +3320,7 @@ class CTextRender : public IEngineTextRender
 		CScreenMappingScope &operator=(const CScreenMappingScope &) = delete;
 	};
 
-	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, float ScreenWidth, float ScreenHeight)
+	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
 	{
 		if((TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0)
 			return Offset;
@@ -3332,8 +3332,8 @@ class CTextRender : public IEngineTextRender
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
 		return vec2(
-			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x) - TextContainer.m_AlignedStartX,
-			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y) - TextContainer.m_AlignedStartY);
+			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x, Origin.x) - TextContainer.m_AlignedStartX,
+			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y, Origin.y) - TextContainer.m_AlignedStartY);
 	}
 
 	std::chrono::nanoseconds m_CursorRenderTime;
@@ -5152,6 +5152,11 @@ public:
 		return m_SelectionColor;
 	}
 
+	STextContainerLayout GetTextContainerLayout() const override
+	{
+		return {m_pGraphics->ScreenPixelScale(), m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset};
+	}
+
 	void InitTextContainer(STextContainer &TextContainer, CTextCursor *pCursor)
 	{
 		TextContainer.m_SingleTimeUse = (m_RenderFlags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0;
@@ -5167,8 +5172,8 @@ public:
 		const vec2 FakeToScreen = vec2(
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
-		TextContainer.m_AlignedStartX = SafePixelAlign(pCursor->m_X, FakeToScreen.x);
-		TextContainer.m_AlignedStartY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y);
+		TextContainer.m_AlignedStartX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
+		TextContainer.m_AlignedStartY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
 		TextContainer.m_X = pCursor->m_X;
 		TextContainer.m_Y = pCursor->m_Y;
 		TextContainer.m_Flags = pCursor->m_Flags;
@@ -5189,13 +5194,15 @@ public:
 		const std::string_view Text(pText, QmTextLayoutByteLength(pText, Length));
 		const vec2 Scale = Graphics()->ScreenPixelScale();
 		const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
+		// 此缓存直接绘制绝对坐标；即使投影尺度相同，原点变化也可能改变像素相位。
+		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : Graphics()->GetScreen().m_TopLeft;
 		const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(pCursor->m_X)) * 31 + std::hash<float>{}(pCursor->m_Y);
 		auto &Bucket = m_aDrawCache[Hash % m_aDrawCache.size()];
 		for(auto &pEntry : Bucket)
 		{
 			// 回调可能读取每帧变化的颜色，地址相同也必须重新采样。
 			if(pCursor->m_pfnColorSampler == nullptr && pEntry && pEntry->m_Container.Valid() &&
-				pEntry->m_PixelScale == Scale && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
+				pEntry->m_PixelScale == Scale && pEntry->m_PixelOrigin == Origin && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
 				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
 			{
 				*pCursor = pEntry->m_Output;
@@ -5217,6 +5224,7 @@ public:
 			pEntry->m_PreviewFace = m_pGlyphMap->PreviewFace();
 			pEntry->m_Fill = m_Color;
 			pEntry->m_PixelScale = Scale;
+			pEntry->m_PixelOrigin = Origin;
 			pEntry->m_Input = *pCursor;
 			m_RenderFlags = Flags;
 			CreateTextContainer(pEntry->m_Container, pCursor, pText, static_cast<int>(Text.size()));
@@ -5259,7 +5267,7 @@ public:
 
 		if(const auto *pCached = CachedDrawContainer(pCursor, pText, Length))
 		{
-			RenderTextContainer(*pCached, DefaultTextColor(), DefaultTextOutlineColor());
+			RenderTextContainer(*pCached, DefaultTextColor(), m_OutlineColor);
 			return;
 		}
 
@@ -5281,11 +5289,7 @@ public:
 			if(TextCont.Valid())
 			{
 				if((pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
-				{
-					ColorRGBA TextColor = DefaultTextColor();
-					ColorRGBA TextColorOutline = DefaultTextOutlineColor();
-					RenderTextContainer(TextCont, TextColor, TextColorOutline);
-				}
+					RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
 			}
 			DeleteTextContainer(TextCont);
 		}
@@ -5407,8 +5411,8 @@ public:
 		const vec2 FakeToScreen = vec2(
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
-		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x);
-		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y);
+		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
+		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
 		// 正字号至少占一个物理像素；低分辨率的小字号不能退化为零行高。
 		const int ActualSize = maximum(1, round_truncate(pCursor->m_FontSize * FakeToScreen.y));
 		const bool Nameplate = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
@@ -5587,8 +5591,8 @@ public:
 			DrawY += pCursor->m_AlignedFontSize + pCursor->m_AlignedLineSpacing;
 			if((RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) == 0)
 			{
-				DrawX = SafePixelAlign(DrawX, FakeToScreen.x); // realign
-				DrawY = SafePixelAlign(DrawY, FakeToScreen.y);
+				DrawX = SafePixelAlign(DrawX, FakeToScreen.x, ScreenX0);
+				DrawY = SafePixelAlign(DrawY, FakeToScreen.y, ScreenY0);
 			}
 			LastSelX = DrawX;
 			LastSelWidth = 0;
@@ -5791,7 +5795,8 @@ public:
 
 					if((RenderFlags & TEXT_RENDER_FLAG_NO_OVERSIZE) != 0)
 					{
-						if(CharHeight + BearingY > pCursor->m_AlignedFontSize)
+						const float InkHeight = pGlyph->m_CharHeight * Scale * pCursor->m_AlignedFontSize;
+						if(InkHeight + BearingY > pCursor->m_AlignedFontSize)
 						{
 							BearingY = 0;
 							float ScaleChar = (CharHeight + BearingY) / pCursor->m_AlignedFontSize;
@@ -6373,7 +6378,7 @@ public:
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
+		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
 		X = Offset.x;
 		Y = Offset.y;
 

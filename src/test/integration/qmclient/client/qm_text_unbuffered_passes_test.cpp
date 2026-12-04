@@ -91,3 +91,28 @@ TEST_F(QmTextUnbufferedPasses, OutlineSubmissionFailurePropagatesBeforeTheFillSt
 	EXPECT_EQ(Graphics().m_LegacyReplayCalls, 0);
 	EXPECT_TRUE(Graphics().m_vLegacyRecolors.empty());
 }
+
+TEST_F(QmTextUnbufferedPasses, OutlinePaddingDoesNotShrinkInkThatFitsTheFontSize)
+{
+	Graphics().m_TextBuffering = false;
+	Graphics().m_RecordLegacyText = true;
+	m_Ui.Graphics()->MapScreen(0, 0, 1920, 1080);
+	const auto Draw = [&](unsigned Flags) {
+		Text().SetRenderFlags(Flags);
+		CTextCursor Cursor;
+		Cursor.m_FontSize = 16;
+		Cursor.m_CalculateVisualBoundingBox = true;
+		Text().TextEx(&Cursor, "Á");
+		return Cursor;
+	};
+	const auto Reference = Draw(TEXT_RENDER_FLAG_NO_Y_BEARING);
+	ASSERT_TRUE(Reference.m_HasVisualBoundingBox);
+	ASSERT_LE(Reference.m_VisualBottom - Reference.m_VisualTop, 16.0f);
+	ASSERT_FALSE(Graphics().m_vLegacyDraws.empty());
+	const auto Unscaled = Graphics().m_vLegacyDraws.back().m_Item;
+	ASSERT_GT(std::abs(Unscaled.m_Height), 16.0f);
+	Draw(TEXT_RENDER_FLAG_NO_Y_BEARING | TEXT_RENDER_FLAG_NO_OVERSIZE);
+	const auto Fitted = Graphics().m_vLegacyDraws.back().m_Item;
+	EXPECT_FLOAT_EQ(Fitted.m_Width, Unscaled.m_Width);
+	EXPECT_FLOAT_EQ(Fitted.m_Height, Unscaled.m_Height);
+}

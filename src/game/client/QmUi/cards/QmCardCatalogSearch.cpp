@@ -5,11 +5,13 @@
 #include <base/detect.h>
 
 #include <game/client/QmUi/QmCardSearchRegistry.h>
-#include <game/client/components/qmclient/practice_menu.h>
+#include <game/client/components/qmclient/bind_overview.h>
 #include <game/client/components/qmclient/search_answers.h>
 #include <game/localization.h>
 
+#include <array>
 #include <atomic>
+#include <iterator>
 
 namespace
 {
@@ -49,7 +51,7 @@ namespace
 	SStaticSearchRegistration s_QmSearchRegistrar_##symbol \
 	{ \
 		{ \
-			stable_id, s_aQmSearch_##symbol, std::size(s_aQmSearch_##symbol) \
+			stable_id, std::data(s_aQmSearch_##symbol), std::size(s_aQmSearch_##symbol) \
 		} \
 	}
 
@@ -87,7 +89,6 @@ namespace
 #include <engine/shared/localization.h>
 
 #include <algorithm>
-#include <iterator>
 
 namespace qm_card_search
 {

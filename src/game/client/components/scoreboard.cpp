@@ -18,6 +18,7 @@
 #include <game/client/QmUi/QmLayout.h>
 #include <game/client/QmUi/QmLegacy.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
+#include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/animstate.h>
@@ -616,31 +617,7 @@ void CScoreboard::RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, 
 		}
 	}
 
-	// 地图名始终单行：宽度不够先等比缩字号，缩到下限再省略。
-	// 计分板缩放动画会逐帧改变可用宽度，DISALLOW_NEWLINE 只拦显式换行，
-	// 词级软折行仍会触发，所以这里同时走 STOP_AT_END，彻底不产生第二行。
-	// 连续字号（与灵动岛状态区同一机制）：字体光栅化仍是整像素，但绘制尺寸
-	// 使用原始浮点字号，弹簧末端不会在相邻字号档之间来回跳；面板缩放期间
-	// 同时关闭整像素对齐，避免慢速收尾把亚像素位移攒成逐像素跳动。
-	const CUiScopedFloatFontSize FloatFontSize(TextRender());
-	const CUiScopedSubpixelText SubpixelText(TextRender(), Subpixel);
-	// 拟合宽度留 1 个 UI 单位余量：字体光栅化按整像素取整，贴着边界算时
-	// 实际宽度偶尔会多出不到一个字，STOP_AT_END 就会切掉最后一笔。
-	constexpr float SCOREBOARD_TITLE_FIT_MARGIN = 1.0f;
-	const float FitWidth = maximum(0.0f, TitleLabel.w - SCOREBOARD_TITLE_FIT_MARGIN);
-	const SScoreboardTitleFit Fit = ResolveScoreboardTitleFit(TitleFontSize, 10.0f,
-		TextRender()->TextWidth(TitleFontSize, pTitle), FitWidth);
-	const SScoreboardTitleLabelStyle Style = ResolveScoreboardTitleLabelStyle(Fit);
-	SLabelProperties Props;
-	Props.m_MaxWidth = TitleLabel.w;
-	Props.m_DisallowNewline = Style.m_DisallowNewline;
-	Props.m_StopAtEnd = Style.m_StopAtEnd;
-	Props.m_EllipsisAtEnd = Style.m_EllipsisAtEnd;
-	// 字号已由 ResolveScoreboardTitleFit 收敛，关闭 DoLabel 的二次缩放：
-	// 否则“下限字号仍放不下”时会在测量路径里再缩一档，省略号位置继续跳。
-	Props.m_EnableWidthCheck = false;
-	Props.m_MinimumFontSize = Fit.m_FontSize;
-	Ui()->DoLabel(&TitleLabel, pTitle, Fit.m_FontSize, Team == TEAM_RED ? TEXTALIGN_ML : TEXTALIGN_MR, Props);
+	DrawScoreboardTitleLabel(*Ui(), TitleLabel, pTitle, TitleFontSize, Team == TEAM_RED ? TEXTALIGN_ML : TEXTALIGN_MR, Subpixel);
 }
 
 void CScoreboard::RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFontSize)
@@ -653,6 +630,9 @@ void CScoreboard::RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFont
 	{
 		if(GameClient()->m_MapBestTimeSeconds != FinishTime::UNSET)
 		{
+			// RenderTime 使用调用方颜色的透明度统一淡出字面和描边。
+			const CUiScopedTextRenderState TextState(*TextRender());
+			TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
 			Ui()->RenderTime(ScoreLabel,
 				TitleFontSize,
 				GameClient()->m_MapBestTimeSeconds,
@@ -1733,8 +1713,12 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			const int FinishSeconds = static_cast<int>(Score.m_Value / 1000);
 			const int FinishMillis = static_cast<int>(Score.m_Value % 1000);
 			CUIRect ScoreRect = {ScoreOffset, Row.y, ScoreLength, Row.h};
-			Ui()->RenderTime(ScoreRect, FontSize, FinishSeconds, false, FinishMillis,
-				TrueMilliseconds, m_aScoreSecondsText[ClientId], m_aScoreMillisText[ClientId], TextColor);
+			{
+				const CUiScopedTextRenderState TextState(*TextRender());
+				TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
+				Ui()->RenderTime(ScoreRect, FontSize, FinishSeconds, false, FinishMillis,
+					TrueMilliseconds, m_aScoreSecondsText[ClientId], m_aScoreMillisText[ClientId], TextColor);
+			}
 			if(FinishSeconds >= 60 * 60 && m_MouseUnlocked && m_RenderInteractions)
 			{
 				char aTimeTooltip[32];

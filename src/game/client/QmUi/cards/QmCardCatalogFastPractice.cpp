@@ -1,7 +1,5 @@
 #include "QmCardCatalogInternal.h"
 
-#include <base/system.h>
-
 #include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 #include <engine/textrender.h>
@@ -11,24 +9,10 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/menus.h>
-#include <game/client/components/qmclient/practice_menu.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
-#include <iterator>
-
-// 快速练习独立卡片（qm:fast_practice）：主世界影子开关 + 从属的不透明度滑杆 +
-// HUD 计时开关 + 快捷菜单全部条目的绑定行。
-// 卡片只读写配置与绑定表，不持有练习状态：分支世界的推进、计时与影子绘制都在
-// CFastPractice 里，设置页关闭时也不会改变任何练习行为。
-namespace
-{
-	// 绑定行与菜单条目共用同一份清单（qm_practice_menu::s_aFastPracticeEntries），
-	// 卡片不另外维护第二份命令表，新增条目时绑定行自动跟上。
-	constexpr int FAST_PRACTICE_ENTRY_COUNT = (int)std::size(qm_practice_menu::s_aFastPracticeEntries);
-}
-
-void CMenus::RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+void CMenus::RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
@@ -61,30 +45,6 @@ void CMenus::RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, flo
 	static const void *s_TimerCheckboxId = &s_TimerCheckboxId;
 	if(Flow.Control("fast-practice-timer", LineHeight, Row))
 		RenderQmFunctionCheckbox(s_TimerCheckboxId, "fast-practice-timer", Localize("Show practice timer"), &g_Config.m_QmFastPracticeTimer, &Row, PrewarmOnly);
-
-	// 绑定行：按钮容器按条目序号固定分配，条目增减时序号与 id 一起变化，
-	// 不会把旧行的改键状态挂到别的命令上。
-	//
-	// 影子开关的按键入口也放在这里：控制台 toggle 直接改同一个配置项，跑图时
-	// 不必回设置页。它属于"绑定"这一类，夹在开关和滑杆之间只会打断阅读顺序。
-	static CButtonContainer s_ReaderButtonMainWorld, s_ClearButtonMainWorld;
-	if(Flow.Control("fast-practice-bind-main-world", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonMainWorld, s_ClearButtonMainWorld, Localize("Toggle main-world ghost"), "toggle qm_fast_practice_show_main_world 0 1", LineHeight, BodySize, 0.0f, LabelWidth);
-
-	static CButtonContainer s_aReaderButtons[FAST_PRACTICE_ENTRY_COUNT];
-	static CButtonContainer s_aClearButtons[FAST_PRACTICE_ENTRY_COUNT];
-	for(int EntryIndex = 0; EntryIndex < FAST_PRACTICE_ENTRY_COUNT; ++EntryIndex)
-	{
-		const auto &Entry = qm_practice_menu::s_aFastPracticeEntries[EntryIndex];
-		char aRowId[64];
-		str_format(aRowId, sizeof(aRowId), "fast-practice-bind-%d", EntryIndex);
-		if(!Flow.Control(aRowId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			continue;
-		RenderQmHudKeyBindRow(Row, s_aReaderButtons[EntryIndex], s_aClearButtons[EntryIndex], Localize(Entry.m_pName), Entry.m_pCommand, LineHeight, BodySize, 0.0f, LabelWidth);
-	}
-	// 卡片底部不再放长说明行：分支世界的解释属于"这张卡是干什么的"，
-	// 已经收进标题旁的 (i) 面板（QmCardWiki 的 qm:fast_practice），
-	// 设置页只保留可操作的行。
 }
 
 namespace qm_card_catalog
@@ -98,10 +58,9 @@ namespace qm_card_catalog
 		const float LineHeight = Ctx.m_Metrics.m_LineHeight;
 		const float BodySize = Ctx.m_Metrics.m_BodySize;
 		const float LineSpacing = Ctx.m_Metrics.m_LineSpacing;
-		const float LabelWidth = Ctx.m_LabelWidth;
 		const bool ReadOnly = Ctx.m_ReadOnly;
-		const auto Render = [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth](CUIRect &Content, const bool PrewarmOnly) {
-			QmCardRenderHook::RenderQmFastPracticeContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, PrewarmOnly);
+		const auto Render = [pMenus, LineHeight, BodySize, LineSpacing](CUIRect &Content, const bool PrewarmOnly) {
+			QmCardRenderHook::RenderQmFastPracticeContent(pMenus, Content, LineHeight, BodySize, LineSpacing, PrewarmOnly);
 		};
 
 		Out = {};

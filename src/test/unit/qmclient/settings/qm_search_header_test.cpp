@@ -1,7 +1,9 @@
 #include <game/client/QmUi/QmSearchHeader.h>
+#include <game/client/QmUi/UiForms.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <set>
 #include <string_view>
 
@@ -287,4 +289,137 @@ TEST(QmSearchHeader, WrappingSubtitleKeepsLogoSizeAndMovesInputBelowText)
 			EXPECT_LE(Wrapped.m_InputOffsetY + InputHeight, Viewport.h);
 		}
 	}
+}
+
+TEST(QmSearchHeader, SessionSelectsDistinctShortSuggestionsExcludingCurrentPlaceholder)
+{
+	qm_search_header::CSession Unentered;
+	EXPECT_EQ(Unentered.SuggestionCount(), 0);
+	EXPECT_EQ(Unentered.Suggestion(0), nullptr);
+
+	for(int Choice = 0; Choice < qm_search_header::NUM_SEARCH_PLACEHOLDERS; ++Choice)
+	{
+		SCOPED_TRACE(Choice);
+		qm_search_header::CSession Session;
+		Session.Enter(1, Choice % qm_search_header::NUM_SPLASHES, Choice % qm_search_header::NUM_LOGOS, Choice);
+		ASSERT_EQ(Session.SuggestionCount(), ui_token::search_bar::MAX_SUGGESTION_CHIPS);
+		std::set<std::string_view> Seen;
+		for(int i = 0; i < Session.SuggestionCount(); ++i)
+		{
+			const char *pWord = Session.Suggestion(i);
+			ASSERT_NE(pWord, nullptr);
+			EXPECT_STRNE(pWord, Session.Placeholder());
+			EXPECT_LE(qm_search_header::CountUtf8Codepoints(pWord), ui_token::search_bar::SUGGESTION_MAX_CODEPOINTS);
+			EXPECT_TRUE(Seen.insert(pWord).second);
+		}
+		EXPECT_EQ(Session.Suggestion(-1), nullptr);
+		EXPECT_EQ(Session.Suggestion(Session.SuggestionCount()), nullptr);
+	}
+}
+
+TEST(QmSearchHeader, ReenteringRotatesSuggestionsForTheNextVisit)
+{
+	qm_search_header::CSession Session;
+	Session.Enter(1, 0, 0, 0);
+	ASSERT_GT(Session.SuggestionCount(), 0);
+	const std::string_view FirstLeading = Session.Suggestion(0);
+	Session.Leave();
+	Session.Enter(1, 0, 0, 0);
+	ASSERT_GT(Session.SuggestionCount(), 0);
+	EXPECT_NE(std::string_view(Session.Suggestion(0)), FirstLeading);
+}
+
+TEST(QmSearchHeader, EmptySearchBarCentersWithinHeroWidthAndClampsOnNarrowViewports)
+{
+	const CUIRect Wide{20.0f, 30.0f, 960.0f, 600.0f};
+	const auto WideLayout = qm_search_header::ResolveSearchBarLayout(Wide, 1.0f, false, 240.0f, false);
+	EXPECT_FLOAT_EQ(WideLayout.m_BarRect.w, ui_token::search_bar::HERO_MAX_WIDTH);
+	EXPECT_FLOAT_EQ(WideLayout.m_BarRect.h, ui_token::search_bar::HERO_HEIGHT);
+	EXPECT_NEAR(WideLayout.m_BarRect.x + WideLayout.m_BarRect.w * 0.5f, Wide.x + Wide.w * 0.5f, 0.001f);
+	EXPECT_FLOAT_EQ(WideLayout.m_BarRadius, WideLayout.m_BarRect.h * 0.5f);
+	EXPECT_GT(WideLayout.m_SuggestionsArea.h, 0.0f);
+	EXPECT_FLOAT_EQ(WideLayout.m_SuggestionsArea.x, WideLayout.m_BarRect.x);
+	EXPECT_FLOAT_EQ(WideLayout.m_SuggestionsArea.w, WideLayout.m_BarRect.w);
+	EXPECT_FLOAT_EQ(WideLayout.m_SummaryRect.h, 0.0f);
+	EXPECT_FLOAT_EQ(WideLayout.m_DividerRect.h, 0.0f);
+
+	const CUIRect Medium{20.0f, 30.0f, 700.0f, 600.0f};
+	const auto MediumLayout = qm_search_header::ResolveSearchBarLayout(Medium, 1.0f, false, 240.0f, false);
+	EXPECT_NEAR(MediumLayout.m_BarRect.w, 700.0f * ui_token::search_bar::HERO_WIDTH_RATIO, 0.001f);
+	EXPECT_NEAR(MediumLayout.m_BarRect.x + MediumLayout.m_BarRect.w * 0.5f, Medium.x + Medium.w * 0.5f, 0.001f);
+
+	const CUIRect Narrow{20.0f, 30.0f, 320.0f, 600.0f};
+	const auto NarrowLayout = qm_search_header::ResolveSearchBarLayout(Narrow, 1.0f, false, 240.0f, false);
+	EXPECT_FLOAT_EQ(NarrowLayout.m_BarRect.x, Narrow.x);
+	EXPECT_FLOAT_EQ(NarrowLayout.m_BarRect.w, Narrow.w);
+}
+
+TEST(QmSearchHeader, QuerySearchBarExpandsToFullWidthWithSummaryAndDivider)
+{
+	const CUIRect Viewport{20.0f, 30.0f, 900.0f, 600.0f};
+	const auto WithSummary = qm_search_header::ResolveSearchBarLayout(Viewport, 1.0f, true, 0.0f, true);
+	EXPECT_FLOAT_EQ(WithSummary.m_BarRect.x, Viewport.x);
+	EXPECT_FLOAT_EQ(WithSummary.m_BarRect.y, Viewport.y);
+	EXPECT_FLOAT_EQ(WithSummary.m_BarRect.w, Viewport.w);
+	EXPECT_FLOAT_EQ(WithSummary.m_BarRect.h, ui_token::search_bar::COMPACT_HEIGHT);
+	EXPECT_FLOAT_EQ(WithSummary.m_SuggestionsArea.h, 0.0f);
+	EXPECT_GT(WithSummary.m_SummaryRect.h, 0.0f);
+	EXPECT_GT(WithSummary.m_SummaryRect.y, WithSummary.m_BarRect.y + WithSummary.m_BarRect.h);
+	EXPECT_GT(WithSummary.m_DividerRect.h, 0.0f);
+	EXPECT_GT(WithSummary.m_DividerRect.y, WithSummary.m_SummaryRect.y + WithSummary.m_SummaryRect.h);
+	EXPECT_GT(Viewport.y + WithSummary.m_DeckTopDelta, WithSummary.m_DividerRect.y + WithSummary.m_DividerRect.h);
+
+	const auto WithoutSummary = qm_search_header::ResolveSearchBarLayout(Viewport, 1.0f, true, 0.0f, false, 16.0f);
+	EXPECT_FLOAT_EQ(WithoutSummary.m_SummaryRect.h, 0.0f);
+	EXPECT_FLOAT_EQ(WithoutSummary.m_DividerRect.h, 0.0f);
+	EXPECT_FLOAT_EQ(WithoutSummary.m_DeckTopDelta, WithoutSummary.m_BarRect.h + 16.0f);
+}
+
+TEST(QmSearchHeader, ShortViewportHidesHeroSuggestionsWithoutOverflow)
+{
+	const CUIRect Short{0.0f, 0.0f, 600.0f, 64.0f};
+	const auto Layout = qm_search_header::ResolveSearchBarLayout(Short, 1.0f, false, 11.0f, false);
+	EXPECT_LE(Layout.m_BarRect.y + Layout.m_BarRect.h, Short.y + Short.h);
+	EXPECT_FLOAT_EQ(Layout.m_SuggestionsArea.h, 0.0f);
+}
+
+TEST(QmSearchHeader, SuggestionRowCentersFittingChipsAndDropsOverflow)
+{
+	const std::array<float, 4> aWidths = {48.0f, 60.0f, 52.0f, 56.0f};
+	const CUIRect WideArea{100.0f, 300.0f, 500.0f, 22.0f};
+	const auto Wide = qm_search_header::ResolveSuggestionRowLayout(WideArea, aWidths.data(), 4, 1.0f);
+	ASSERT_EQ(Wide.m_Count, 4);
+	const float LeftMargin = Wide.m_aChips[0].x - WideArea.x;
+	const float RightMargin = (WideArea.x + WideArea.w) - (Wide.m_aChips[3].x + Wide.m_aChips[3].w);
+	EXPECT_NEAR(LeftMargin, RightMargin, 0.001f);
+	for(int i = 1; i < Wide.m_Count; ++i)
+		EXPECT_NEAR(Wide.m_aChips[i].x - (Wide.m_aChips[i - 1].x + Wide.m_aChips[i - 1].w), ui_token::search_bar::CHIP_GAP, 0.001f);
+
+	const CUIRect TightArea{100.0f, 300.0f, 170.0f, 22.0f};
+	const auto Tight = qm_search_header::ResolveSuggestionRowLayout(TightArea, aWidths.data(), 4, 1.0f);
+	EXPECT_EQ(Tight.m_Count, 2);
+	EXPECT_GE(Tight.m_aChips[0].x, TightArea.x);
+	EXPECT_LE(Tight.m_aChips[1].x + Tight.m_aChips[1].w, TightArea.x + TightArea.w);
+
+	const CUIRect TinyArea{100.0f, 300.0f, 40.0f, 22.0f};
+	const auto Tiny = qm_search_header::ResolveSuggestionRowLayout(TinyArea, aWidths.data(), 4, 1.0f);
+	EXPECT_EQ(Tiny.m_Count, 0);
+}
+
+TEST(QmSearchHeader, FullPillInputUsesHalfHeightRadiusAndConcentricActionCircle)
+{
+	const CUIRect Bar{0.0f, 0.0f, 500.0f, 42.0f};
+	EXPECT_FLOAT_EQ(ui_widget::ResolveInputCapsuleRadius(Bar, false), ui_token::radius::CARD);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveInputCapsuleRadius(Bar, true), 21.0f);
+
+	const CUIRect Slot{Bar.x + Bar.w - Bar.h, Bar.y, Bar.h, Bar.h};
+	const CUIRect Plain = ui_widget::ResolveInputInlineActionRect(Slot, 1.0f, false);
+	EXPECT_FLOAT_EQ(Plain.w, Slot.w);
+	EXPECT_FLOAT_EQ(Plain.h, Slot.h);
+
+	const CUIRect Concentric = ui_widget::ResolveInputInlineActionRect(Slot, 1.0f, true);
+	EXPECT_FLOAT_EQ(Concentric.w, Concentric.h);
+	EXPECT_LT(Concentric.w, Slot.w);
+	EXPECT_NEAR(Concentric.x + Concentric.w * 0.5f, Slot.x + Slot.w * 0.5f, 0.001f);
+	EXPECT_NEAR(Concentric.y + Concentric.h * 0.5f, Slot.y + Slot.h * 0.5f, 0.001f);
 }

@@ -206,7 +206,7 @@ void CUIElement::SUIElementRect::Reset()
 	m_Corners = -1;
 	m_BackgroundAlphaScale = 1.0f;
 	m_Text.clear();
-	m_TextPixelScale = {};
+	m_TextLayout = {};
 	m_FontSize = -1.0f;
 	m_TextAlign = -1;
 	m_LabelMaxWidth = -2.0f;
@@ -222,7 +222,6 @@ void CUIElement::SUIElementRect::Reset()
 	m_ReadCursorGlyphCount = -1;
 	m_aQmIcons.fill(EQmIcon::COUNT);
 	m_NumQmIcons = 0;
-	m_FontPreset = EFontPreset::DEFAULT_FONT;
 }
 
 void CUIElement::SUIElementRect::Draw(const CUIRect *pRect, ColorRGBA Color, int Corners, float Rounding)
@@ -971,9 +970,7 @@ void CUi::RestorePopupFocus(const void *pId, CLineInput *pLineInput)
 	if(RestoreText)
 	{
 		// 只在真实控件确认存活后解引用，保留其光标与选择，不模拟鼠标按下。
-		m_pLastActiveItem = pLineInput;
-		TrackActiveTextInput(pLineInput);
-		pLineInput->Activate(EInputPriority::UI);
+		FocusTextInput(pLineInput);
 	}
 }
 
@@ -1032,6 +1029,18 @@ int CUi::DoButtonGroupKeyboard(const void *const *ppIds, const bool *pEnabled, i
 			return Focused;
 	}
 	return -1;
+}
+
+bool CUi::FocusTextInput(CLineInput *pLineInput)
+{
+	if(!Enabled() || RenderOnly() || UnderlyingPointerInputBlocked())
+		return false;
+	pLineInput->Activate(EInputPriority::UI);
+	if(!pLineInput->IsActive())
+		return false;
+	m_pLastActiveItem = pLineInput;
+	TrackActiveTextInput(pLineInput);
+	return true;
 }
 
 void CUi::TrackActiveTextInput(CLineInput *pLineInput)
@@ -1658,15 +1667,6 @@ const CUIRect *CUi::Screen()
 	m_Screen.h = QmUiVirtualScreenHeight(g_Config.m_QmUiScale);
 	m_Screen.w = Graphics()->ScreenAspect() * m_Screen.h;
 	return &m_Screen;
-}
-
-vec2 CUi::UiTextPixelScale() const
-{
-	const float ScreenHeight = QmUiVirtualScreenHeight(g_Config.m_QmUiScale);
-	const float ScreenWidth = Graphics()->ScreenAspect() * ScreenHeight;
-	return vec2(
-		ScreenWidth > 0.0f ? Graphics()->ScreenWidth() / ScreenWidth : 1.0f,
-		ScreenHeight > 0.0f ? Graphics()->ScreenHeight() / ScreenHeight : 1.0f);
 }
 
 void CUi::MapScreen()
@@ -2396,7 +2396,7 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 	const CQmIconLabelFontScope FontScope(*TextRender(), Icons);
 	RectEl.m_aQmIcons = Icons.m_aIcons;
 	RectEl.m_NumQmIcons = Icons.m_Count;
-	RectEl.m_FontPreset = TextRender()->GetFontPreset();
+	RectEl.m_TextLayout = TextRender()->GetTextContainerLayout();
 	// 缓存比较请求字号；排版时为窄行缩小的实际字号保存在光标里。
 	RectEl.m_FontSize = Size;
 	const int Flags = GetFlagsForLabelProperties(LabelProps, pReadCursor);
@@ -2419,7 +2419,6 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 	// 布局的残留，套用到本段会整体错位，所以这里总是按本次调用重新指定。
 	Cursor.m_vColorSplits = LabelProps.m_vColorSplits;
 
-	RectEl.m_TextPixelScale = UiTextPixelScale();
 	RectEl.m_TextAlign = Align;
 	RectEl.m_LabelMaxWidth = LabelProps.m_MaxWidth;
 	RectEl.m_LabelFlags = Flags;
@@ -2431,17 +2430,11 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 	// 文字颜色（与立即路径 TextEx 一致），绘制时底色回到白色，不再「白底 + 乘色」。
 	// 没有色段时保持旧模型：容器烘默认白底，绘制时乘 m_TextColor 即可换色。
 	RectEl.m_TextColorBaked = !LabelProps.m_vColorSplits.empty();
+	const CUiScopedTextRenderState TextState(*TextRender());
+	TextRender()->SetRenderFlags(RectEl.m_TextLayout.m_RenderFlags);
 	if(!RectEl.m_TextColorBaked)
-	{
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
-	}
 	TextRender()->CreateTextContainer(RectEl.m_UITextContainer, &Cursor, pText, StrLen);
-	if(!RectEl.m_TextColorBaked)
-	{
-		TextRender()->TextColor(RectEl.m_TextColor);
-		TextRender()->TextOutlineColor(RectEl.m_TextOutlineColor);
-	}
 	// 底色只在烘色时参与重建判定（色段没覆盖全文才有字符用它）。
 	RectEl.m_TextColorBakedBase = RectEl.m_TextColorBaked ? RectEl.m_TextColor : ColorRGBA(-1, -1, -1, -1);
 	RectEl.m_Cursor = Cursor;
@@ -2477,6 +2470,26 @@ void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &Rect
 	CQmIconDrawDiagnostics::Record(RectEl.m_NumQmIcons);
 }
 
+bool CUi::LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
+{
+	const int Flags = GetFlagsForLabelProperties(LabelProps, pReadCursor);
+	const int ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+	auto Layout = TextRender()->GetTextContainerLayout();
+	const auto Icons = pReadCursor == nullptr ? QmIconLabelGlyphs(Layout.m_FontPreset, pText, StrLen) : SQmIconLabelGlyphs{};
+	Layout.m_FontPreset = Icons.FontPreset(Layout.m_FontPreset);
+	if((!RectEl.m_UITextContainer.Valid() && pText[0] != '\0' && StrLen != 0) ||
+		RectEl.m_Width != Rect.w || RectEl.m_Height != Rect.h ||
+		RectEl.m_ReadCursorGlyphCount != ReadCursorGlyphCount || RectEl.m_TextLayout != Layout ||
+		RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons ||
+		RectEl.m_FontSize != Size || RectEl.m_TextAlign != Align || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags ||
+		!RectEl.BakedColorMatches(LabelProps.m_vColorSplits, TextRender()->GetTextColor()))
+		return true;
+
+	if(StrLen < 0)
+		return str_comp(RectEl.m_Text.c_str(), pText) != 0;
+	return StrLen != (int)RectEl.m_Text.size() || str_comp_num(RectEl.m_Text.c_str(), pText, StrLen) != 0;
+}
+
 void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated) const
 {
 	Render = Render && !DrawingSuppressed();
@@ -2484,40 +2497,9 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 	const char *pFullText = pText;
 	if(StrLen < 0 && pReadCursor == nullptr)
 		pText = PrepareCardLabel(pRect, pText, Render);
-	const int Flags = GetFlagsForLabelProperties(LabelProps, pReadCursor);
-	const int ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
-	bool NeedsRecreate = false;
-	bool ColorChanged = RectEl.m_TextColor != TextRender()->GetTextColor() || RectEl.m_TextOutlineColor != TextRender()->GetTextOutlineColor();
-	const auto Icons = pReadCursor == nullptr ? QmIconLabelGlyphs(TextRender()->GetFontPreset(), pText, StrLen) : SQmIconLabelGlyphs{};
-	const CQmIconLabelFontScope FontScope(*TextRender(), Icons);
-	// 色段必须烘进顶点，所以它属于样式而不是绘制时颜色：变了就得重建容器，
-	// 没变也必须继续复用（色段相同的标签不逐帧重建）。比较只对着缓存里烘入的
-	// 那一份做，没有逐帧文本扫描。
-	const bool BakedColorChanged = !RectEl.BakedColorMatches(LabelProps.m_vColorSplits, TextRender()->GetTextColor());
-	bool StyleChanged = BakedColorChanged || RectEl.m_TextPixelScale != UiTextPixelScale() || RectEl.m_FontPreset != TextRender()->GetFontPreset() || RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons || RectEl.m_FontSize != Size || RectEl.m_TextAlign != Align || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags;
-
-	if(ColorChanged)
-	{
-		RectEl.m_TextColor = TextRender()->GetTextColor();
-		RectEl.m_TextOutlineColor = TextRender()->GetTextOutlineColor();
-	}
-	if((!RectEl.m_UITextContainer.Valid() && pText[0] != '\0' && StrLen != 0) || RectEl.m_Width != pRect->w || RectEl.m_Height != pRect->h || StyleChanged || RectEl.m_ReadCursorGlyphCount != ReadCursorGlyphCount)
-	{
-		NeedsRecreate = true;
-	}
-	else
-	{
-		if(StrLen <= -1)
-		{
-			if(str_comp(RectEl.m_Text.c_str(), pText) != 0)
-				NeedsRecreate = true;
-		}
-		else
-		{
-			if(StrLen != (int)RectEl.m_Text.size() || str_comp_num(RectEl.m_Text.c_str(), pText, StrLen) != 0)
-				NeedsRecreate = true;
-		}
-	}
+	const bool NeedsRecreate = LabelStreamedNeedsBuild(RectEl, *pRect, pText, Size, Align, LabelProps, StrLen, pReadCursor);
+	RectEl.m_TextColor = TextRender()->GetTextColor();
+	RectEl.m_TextOutlineColor = TextRender()->GetTextOutlineColor();
 	if(pTextContainerRecreated != nullptr)
 		*pTextContainerRecreated = NeedsRecreate;
 	RectEl.m_X = pRect->x;
@@ -2536,7 +2518,7 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 		else
 			RectEl.m_Text.clear();
 
-		RectEl.m_ReadCursorGlyphCount = ReadCursorGlyphCount;
+		RectEl.m_ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
 
 		CUIRect TmpRect;
 		TmpRect.x = 0;
@@ -2627,6 +2609,8 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	{
 		if(!Active)
 			JustGotActive = true;
+		// 本帧按下已经命中输入框，后画的按钮不能用上一帧的悬停项抢走这次按下。
+		m_pHotItem = pLineInput;
 		SetActiveItem(pLineInput);
 	}
 
@@ -2641,7 +2625,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	}
 	if(Enabled() && (Active || m_pLastActiveItem == pLineInput))
 		TrackActiveTextInput(pLineInput);
-	if(Enabled() && Active && !JustGotActive)
+	if(Enabled() && Active)
 		pLineInput->Activate(EInputPriority::UI);
 	else
 		pLineInput->Deactivate();
@@ -2981,7 +2965,12 @@ int CUi::DoButton_Menu(CUIElement &UIElement, const CButtonContainer *pId, const
 	if(UIElement.AreRectsInit())
 	{
 		const CUIElement::SUIElementRect &Cached = *UIElement.Rect(0);
-		NeedsRecalc |= Cached.m_FontSize != FontSize;
+		auto Layout = TextRender()->GetTextContainerLayout();
+		if(Props.m_UseIconFont)
+			Layout.m_FontPreset = EFontPreset::ICON_FONT;
+		const auto Icons = QmIconLabelGlyphs(Layout.m_FontPreset, pText != nullptr ? pText : Cached.m_Text.c_str());
+		Layout.m_FontPreset = Icons.FontPreset(Layout.m_FontPreset);
+		NeedsRecalc |= Cached.m_FontSize != FontSize || Cached.m_TextLayout != Layout;
 		if(Props.m_HintCanChangePositionOrSize)
 			NeedsRecalc |= Cached.m_X != pRect->x || Cached.m_Y != pRect->y || Cached.m_Width != pRect->w || Cached.m_Height != pRect->h;
 		if(Props.m_HintRequiresStringCheck || pText != nullptr)
@@ -3027,7 +3016,7 @@ int CUi::DoButton_Menu(CUIElement &UIElement, const CButtonContainer *pId, const
 		const ColorRGBA LabelColor = Label.m_NumQmIcons > 0 ? ConfiguredQmUiIconColor(ColorText, Icon) : ColorText;
 		const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
 		const ColorRGBA LabelOutlineColor = Label.m_NumQmIcons > 0 ? ConfiguredQmUiIconContrastColor(LabelColor) : ColorTextOutline;
-		TextRender()->RenderTextContainer(Label.m_UITextContainer, LabelColor, LabelOutlineColor);
+		TextRender()->RenderTextContainer(Label.m_UITextContainer, LabelColor, LabelOutlineColor, 0.0f, 0.0f);
 		CQmIconDrawDiagnostics::Record(Label.m_NumQmIcons);
 	}
 	return SurfaceOptions.m_Enabled ? DoButtonLogic(pId, Props.m_Checked, pRect, Props.m_Flags) : 0;
@@ -3143,8 +3132,9 @@ int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pTex
 		{
 			ITextRender *pTextRender = TextRender();
 			const CUiScopedTextRenderState TextState(*pTextRender);
-			// 定位后保留小数坐标，让实际字形中心和按钮中心对齐。
-			pTextRender->SetRenderFlags(pTextRender->GetRenderFlags() | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+			// 先找字形墨迹中心，绘制时再由文字渲染器将基线对齐到当前投影的物理像素。
+			const unsigned RenderFlags = pTextRender->GetRenderFlags() & ~(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE);
+			pTextRender->SetRenderFlags(RenderFlags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
 			constexpr int LabelFlags = TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END;
 			CTextCursor Measured;
 			Measured.m_FontSize = Size;
@@ -3154,6 +3144,7 @@ int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pTex
 			pTextRender->TextEx(&Measured, pText);
 			if(Measured.m_HasVisualBoundingBox)
 			{
+				pTextRender->SetRenderFlags(RenderFlags);
 				const vec2 InkCenter((Measured.m_VisualLeft + Measured.m_VisualRight) * 0.5f, (Measured.m_VisualTop + Measured.m_VisualBottom) * 0.5f);
 				CTextCursor Cursor;
 				Cursor.SetPosition(EntryLabel.Center() - InkCenter);
@@ -3623,7 +3614,8 @@ void CUi::RenderProgressBar(CUIRect ProgressBar, float Progress)
 void CCachedText::Update(ITextRender *pTextRender, const char *pText, float FontSize, float LineWidth, int CursorFlags)
 {
 	// 非空缓存还必须属于当前图集，不能仅凭文本和布局参数跳过重建。
-	if(m_FontSize == FontSize && m_LineWidth == LineWidth && m_CursorFlags == CursorFlags && m_Text == pText &&
+	const auto Layout = pTextRender->GetTextContainerLayout();
+	if(m_FontSize == FontSize && m_LineWidth == LineWidth && m_CursorFlags == CursorFlags && m_TextLayout == Layout && m_Text == pText &&
 		(m_TextContainerIndex.Valid() || (m_Text.empty() && m_TextContainerIndex.m_Index < 0)))
 		return;
 
@@ -3634,6 +3626,7 @@ void CCachedText::Update(ITextRender *pTextRender, const char *pText, float Font
 	m_FontSize = FontSize;
 	m_LineWidth = LineWidth;
 	m_CursorFlags = CursorFlags;
+	m_TextLayout = Layout;
 
 	CTextCursor Cursor;
 	Cursor.m_FontSize = FontSize;
@@ -3641,10 +3634,10 @@ void CCachedText::Update(ITextRender *pTextRender, const char *pText, float Font
 	Cursor.m_Flags = CursorFlags;
 
 	// 颜色在渲染时应用，因此不能烘焙进 quad。
-	const ColorRGBA OldColor = pTextRender->GetTextColor();
+	const CUiScopedTextRenderState TextState(*pTextRender);
+	pTextRender->SetRenderFlags(Layout.m_RenderFlags);
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
 	pTextRender->CreateTextContainer(m_TextContainerIndex, &Cursor, m_Text.c_str());
-	pTextRender->TextColor(OldColor);
 
 	// 空文本不会留下容器，此时不记录所有者，析构时也就无需归还。
 	if(m_TextContainerIndex.Valid())
@@ -3660,7 +3653,7 @@ void CCachedText::Render(ITextRender *pTextRender, vec2 Pos, ColorRGBA Color) co
 	if(!m_TextContainerIndex.Valid())
 		return;
 	// quad 用默认颜色构建，因此描边需在此处随 alpha 淡出而非继承烘焙的顶点色。
-	pTextRender->RenderTextContainer(m_TextContainerIndex, Color, pTextRender->DefaultTextOutlineColor().WithMultipliedAlpha(Color.a), Pos.x, Pos.y);
+	pTextRender->RenderTextContainer(m_TextContainerIndex, Color, pTextRender->GetTextOutlineColor().WithMultipliedAlpha(Color.a), Pos.x, Pos.y);
 }
 
 void CCachedText::Reset(ITextRender *pTextRender)

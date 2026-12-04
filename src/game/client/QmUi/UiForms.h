@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 class CLineInput;
 class CLineInputNumber;
@@ -321,15 +322,26 @@ namespace ui_widget
 		return Layout;
 	}
 
-	// 单行输入框的外壳圆角：取行高一半，超过卡片档就夹回 radius::CARD。
-	// 与 ui_token::list::RowRadius 是同一套「按尺寸取圆角」的思路——中高控件（24~28）
-	// 正好落成完整胶囊，比卡片档更高的行停在卡片档，不会被拉成体育场；绘制层仍按
-	// 短边一半兜底。只有外壳走这里：内容框不跟着缩，光标/选区仍用原内容框，
-	// 否则会出现「光标上沿被裁」的老问题（见 InputField 里 TextRect 的注释）。
+	// 单行输入框的外壳圆角：常规行取行高一半并夹在 radius::CARD，避免高表单行拉成体育场；
+	// FullPill 为 true 时（悬浮搜索栏等主搜索胶囊）取完整半高，保留饱满全胶囊端头。
+	// 只有外壳走这里：内容框不跟着缩，光标/选区仍用原内容框，否则会出现「光标上沿被裁」。
 	// 多行编辑器（EInputFieldMode::MULTILINE）不走这一档，保持 radius::BASE 方角。
-	inline float ResolveInputCapsuleRadius(const CUIRect &Rect)
+	inline float ResolveInputCapsuleRadius(const CUIRect &Rect, const bool FullPill = false)
 	{
-		return std::min(std::max(0.0f, Rect.h) * 0.5f, ui_token::radius::CARD);
+		const float HalfHeight = std::max(0.0f, Rect.h) * 0.5f;
+		return FullPill ? HalfHeight : std::min(HalfHeight, ui_token::radius::CARD);
+	}
+
+	// 全胶囊输入框右侧内嵌动作按钮（清空叉 / 尾部提交键）的同心正圆矩形：
+	// 按短边向内均匀收缩，与外胶囊圆弧同心且不压住外圈聚焦描边；非全胶囊保持原槽位不变。
+	inline CUIRect ResolveInputInlineActionRect(const CUIRect &SlotRect, const float UiScale, const bool FullPill)
+	{
+		if(!FullPill || SlotRect.w <= 0.0f || SlotRect.h <= 0.0f)
+			return SlotRect;
+		const float ShortSide = std::min(SlotRect.w, SlotRect.h);
+		const float Inset = std::min(ui_token::search_bar::INLINE_BUTTON_INSET * std::max(UiScale, 0.1f), ShortSide * ui_token::search_bar::INLINE_BUTTON_MAX_INSET_RATIO);
+		const float Side = std::max(0.0f, ShortSide - Inset * 2.0f);
+		return {SlotRect.x + (SlotRect.w - Side) * 0.5f, SlotRect.y + (SlotRect.h - Side) * 0.5f, Side, Side};
 	}
 
 	// 输入框聚焦光晕的一层：宽度、衰减指数与外壳边缘处的强度。
@@ -394,12 +406,16 @@ namespace ui_widget
 		const char *m_pTrailingActionIcon = nullptr;
 		// -1 使用字体字形回退；Qm 图集图标使用统一的方形视图框。
 		int m_TrailingActionQmIcon = -1;
+		// 尾部动作按钮常态底色；未指定时默认透明（仅悬停/按下显现反馈）。
+		std::optional<ColorRGBA> m_TrailingActionFill;
 		float m_TrailingWidth = 0.0f;
 		EInputFieldMode m_Mode = EInputFieldMode::TEXT;
 		EInputTextStyle m_TextStyle = EInputTextStyle::BODY;
 		bool m_Clearable = false;
 		bool m_SearchHotkeyEnabled = false;
 		bool m_InlineTrailingText = false;
+		// 单行主搜索胶囊：取完整半高圆角并将右端动作槽收为同心内嵌正圆。
+		bool m_FullPill = false;
 		// 回车默认释放输入焦点；嵌入弹层搜索框时由调用方保留焦点，
 		// 让外层继续处理候选提交或空结果提示。
 		bool m_ReleaseFocusOnEnter = true;

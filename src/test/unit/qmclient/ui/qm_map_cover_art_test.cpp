@@ -297,9 +297,11 @@ TEST(QmMapCoverArt, FullImageResamplingIgnoresTransparentSourceColor)
 TEST(QmMapCoverArt, SummaryBlurSpreadsMoreDetailOnRightAndPreservesColorAndOpacity)
 {
 	CImageInfo Source = SolidImage(256, 128, 0, 170, 0);
+	// 使用 16 像素周期的宽条纹区分左侧柔焦与右侧大半径高斯散景的平滑程度。
 	for(size_t Y = 0; Y < Source.m_Height; ++Y)
-		for(size_t X = 0; X < Source.m_Width; X += 2)
-			Source.m_pData[(Y * Source.m_Width + X) * 3] = 255;
+		for(size_t X = 0; X < Source.m_Width; ++X)
+			if((X / 8) % 2 == 0)
+				Source.m_pData[(Y * Source.m_Width + X) * 3] = 255;
 	auto Art = DefaultArt();
 	Art.m_SummaryBlur = true;
 	Art.m_ImageFraction = 1.0f;
@@ -307,14 +309,47 @@ TEST(QmMapCoverArt, SummaryBlurSpreadsMoreDetailOnRightAndPreservesColorAndOpaci
 	Art.m_CornerRadius = 0;
 	CImageInfo Out;
 	ASSERT_TRUE(QmMapCover::Compose(Source, 256, 128, Art, Out));
-	const auto *pLeft = PixelAt(Out, 17, 64);
-	const auto *pRight = PixelAt(Out, 239, 64);
-	EXPECT_GT(pRight[0], pLeft[0]);
-	EXPECT_GT(pRight[0], 60);
-	EXPECT_EQ(pLeft[1], 170);
-	EXPECT_EQ(pRight[1], 170);
-	EXPECT_EQ(pRight[2], 0);
-	EXPECT_EQ(pRight[3], 255);
+	// 亮带中心（%16 == 4）与暗带中心（%16 == 12）的差值反映局部清晰度：左侧保留更强对比，右侧大幅柔化。
+	const auto *pLeftBright = PixelAt(Out, 20, 64);
+	const auto *pLeftDark = PixelAt(Out, 28, 64);
+	const auto *pRightBright = PixelAt(Out, 228, 64);
+	const auto *pRightDark = PixelAt(Out, 236, 64);
+	const int LeftContrast = static_cast<int>(pLeftBright[0]) - static_cast<int>(pLeftDark[0]);
+	const int RightContrast = static_cast<int>(pRightBright[0]) - static_cast<int>(pRightDark[0]);
+	EXPECT_GT(LeftContrast, 80);
+	EXPECT_LT(RightContrast, LeftContrast / 3);
+	EXPECT_GT(pRightDark[0], 140);
+	EXPECT_EQ(pLeftDark[1], 170);
+	EXPECT_EQ(pRightDark[1], 170);
+	EXPECT_EQ(pRightDark[2], 0);
+	EXPECT_EQ(pRightDark[3], 255);
+	Out.Free();
+	Source.Free();
+}
+
+TEST(QmMapCoverArt, SummaryBlurIsIsotropicInLinearLightWithoutRadialStreaking)
+{
+	// 在右侧中线放置一条水平亮线，验证高斯散景在垂直方向对称柔和扩散而非只在水平方向拉丝。
+	CImageInfo Source = SolidImage(256, 128, 0, 0, 0);
+	for(size_t X = 0; X < Source.m_Width; ++X)
+	{
+		uint8_t *pPixel = Source.m_pData + (64 * Source.m_Width + X) * 3;
+		pPixel[0] = 255;
+		pPixel[1] = 255;
+		pPixel[2] = 255;
+	}
+	auto Art = DefaultArt();
+	Art.m_SummaryBlur = true;
+	Art.m_ImageFraction = 1.0f;
+	Art.m_Shade = 1.0f;
+	Art.m_CornerRadius = 0;
+	CImageInfo Out;
+	ASSERT_TRUE(QmMapCover::Compose(Source, 256, 128, Art, Out));
+	const auto *pAbove = PixelAt(Out, 220, 60);
+	const auto *pBelow = PixelAt(Out, 220, 68);
+	EXPECT_GT(pAbove[0], 30);
+	EXPECT_NEAR(pAbove[0], pBelow[0], 2);
+	EXPECT_GT(PixelAt(Out, 220, 64)[0], pAbove[0]);
 	Out.Free();
 	Source.Free();
 }

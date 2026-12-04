@@ -58,34 +58,150 @@ namespace
 		return {static_cast<uint8_t *>(pData), &std::free};
 	}
 
-	// 在缓存工作线程内把原图和径向模糊图混合，文字与 HUD 不参与采样。
-	bool ApplySummaryBlur(uint8_t *pPixels, int Width, int Height, const QmMapCover::SOutputAllocation *pAllocation)
+	void BoxBlurHorizontal(float *pRgb, int Width, int Height, int Radius)
 	{
-		const size_t Size = static_cast<size_t>(Width) * Height * 4;
-		const auto pSharp = AllocatePixels(Size, pAllocation);
-		if(!pSharp)
-			return false;
-		mem_copy(pSharp.get(), pPixels, Size);
-		const float CenterY = (Height - 1) * 0.5f;
-		constexpr int Samples = 24;
+		if(Width <= 1 || Height <= 0 || Radius <= 0)
+			return;
+		dbg_assert(Width <= QmMapCover::MAX_WIDTH, "summary blur width exceeds MAX_WIDTH");
+		float aRow[QmMapCover::MAX_WIDTH * 3];
+		const double InvWindow = 1.0 / static_cast<double>(Radius * 2 + 1);
 		for(int Y = 0; Y < Height; ++Y)
+		{
+			float *pRow = pRgb + static_cast<size_t>(Y) * static_cast<size_t>(Width) * 3;
+			double aSum[3]{};
+			for(int k = -Radius; k <= Radius; ++k)
+			{
+				const int SampleX = std::clamp(k, 0, Width - 1);
+				const float *pSample = pRow + static_cast<size_t>(SampleX) * 3;
+				for(int c = 0; c < 3; ++c)
+					aSum[c] += pSample[c];
+			}
 			for(int X = 0; X < Width; ++X)
 			{
-				const float Mask = 0.10f + 0.70f * X / (Width - 1);
-				int aSum[3]{};
-				for(int i = 0; i < Samples; ++i)
-				{
-					const float T = 0.065f * i / (Samples - 1);
-					const int SampleX = static_cast<int>(X * (1.0f - T) + 0.5f);
-					const int SampleY = static_cast<int>(Y + (CenterY - Y) * T + 0.5f);
-					const uint8_t *pSample = pSharp.get() + (static_cast<size_t>(SampleY) * Width + SampleX) * 4;
-					for(int c = 0; c < 3; ++c)
-						aSum[c] += pSample[c];
-				}
-				uint8_t *pPixel = pPixels + (static_cast<size_t>(Y) * Width + X) * 4;
 				for(int c = 0; c < 3; ++c)
-					pPixel[c] = static_cast<uint8_t>(pPixel[c] + (aSum[c] / static_cast<float>(Samples) - pPixel[c]) * Mask + 0.5f);
+					aRow[X * 3 + c] = static_cast<float>(aSum[c] * InvWindow);
+				if(X + 1 < Width)
+				{
+					const int RemoveX = std::clamp(X - Radius, 0, Width - 1);
+					const int AddX = std::clamp(X + Radius + 1, 0, Width - 1);
+					const float *pRemove = pRow + static_cast<size_t>(RemoveX) * 3;
+					const float *pAdd = pRow + static_cast<size_t>(AddX) * 3;
+					for(int c = 0; c < 3; ++c)
+						aSum[c] += pAdd[c] - pRemove[c];
+				}
 			}
+			mem_copy(pRow, aRow, static_cast<size_t>(Width) * 3 * sizeof(float));
+		}
+	}
+
+	void BoxBlurVertical(float *pRgb, int Width, int Height, int Radius)
+	{
+		if(Width <= 0 || Height <= 1 || Radius <= 0)
+			return;
+		dbg_assert(Height <= QmMapCover::MAX_HEIGHT, "summary blur height exceeds MAX_HEIGHT");
+		float aColumn[QmMapCover::MAX_HEIGHT * 3];
+		const size_t RowStride = static_cast<size_t>(Width) * 3;
+		const double InvWindow = 1.0 / static_cast<double>(Radius * 2 + 1);
+		for(int X = 0; X < Width; ++X)
+		{
+			const size_t ColOffset = static_cast<size_t>(X) * 3;
+			double aSum[3]{};
+			for(int k = -Radius; k <= Radius; ++k)
+			{
+				const int SampleY = std::clamp(k, 0, Height - 1);
+				const float *pSample = pRgb + static_cast<size_t>(SampleY) * RowStride + ColOffset;
+				for(int c = 0; c < 3; ++c)
+					aSum[c] += pSample[c];
+			}
+			for(int Y = 0; Y < Height; ++Y)
+			{
+				for(int c = 0; c < 3; ++c)
+					aColumn[Y * 3 + c] = static_cast<float>(aSum[c] * InvWindow);
+				if(Y + 1 < Height)
+				{
+					const int RemoveY = std::clamp(Y - Radius, 0, Height - 1);
+					const int AddY = std::clamp(Y + Radius + 1, 0, Height - 1);
+					const float *pRemove = pRgb + static_cast<size_t>(RemoveY) * RowStride + ColOffset;
+					const float *pAdd = pRgb + static_cast<size_t>(AddY) * RowStride + ColOffset;
+					for(int c = 0; c < 3; ++c)
+						aSum[c] += pAdd[c] - pRemove[c];
+				}
+			}
+			for(int Y = 0; Y < Height; ++Y)
+			{
+				float *pDst = pRgb + static_cast<size_t>(Y) * RowStride + ColOffset;
+				for(int c = 0; c < 3; ++c)
+					pDst[c] = aColumn[Y * 3 + c];
+			}
+		}
+	}
+
+	// 三遍可分离盒式滤波逼近各向同性高斯核，避免径向拉丝与振铃。
+	void ApplyGaussianApproximation(float *pRgb, int Width, int Height, int Radius)
+	{
+		for(int Pass = 0; Pass < 3; ++Pass)
+		{
+			BoxBlurHorizontal(pRgb, Width, Height, Radius);
+			BoxBlurVertical(pRgb, Width, Height, Radius);
+		}
+	}
+
+	// 在缓存工作线程内做线性光空间渐进双层高斯模糊：左侧保留柔焦地图质感，
+	// 向右通过 SmoothStep 自然过渡为大半径奶油散景，避免暗边发灰与径向拖影。
+	bool ApplySummaryBlur(uint8_t *pPixels, int Width, int Height, const QmMapCover::SOutputAllocation *pAllocation)
+	{
+		const size_t PixelCount = static_cast<size_t>(Width) * static_cast<size_t>(Height);
+		const size_t PlaneFloats = PixelCount * 3;
+		const auto pWorkspace = AllocatePixels(PlaneFloats * 2 * sizeof(float), pAllocation);
+		if(!pWorkspace)
+			return false;
+
+		float *pNear = reinterpret_cast<float *>(pWorkspace.get());
+		float *pFar = pNear + PlaneFloats;
+		for(size_t i = 0; i < PixelCount; ++i)
+		{
+			const uint8_t *pSrc = pPixels + i * 4;
+			float *pDst = pNear + i * 3;
+			for(int c = 0; c < 3; ++c)
+			{
+				const float Norm = static_cast<float>(pSrc[c]) / 255.0f;
+				pDst[c] = Norm * Norm;
+			}
+		}
+
+		const float Scale = static_cast<float>(std::min(Width, Height)) / 256.0f;
+		const int NearRadius = std::max(1, static_cast<int>(std::lround(3.0f * Scale)));
+		const int FarRadius = std::max(2, static_cast<int>(std::lround(10.0f * Scale)));
+		ApplyGaussianApproximation(pNear, Width, Height, NearRadius);
+		mem_copy(pFar, pNear, PlaneFloats * sizeof(float));
+		ApplyGaussianApproximation(pFar, Width, Height, FarRadius);
+
+		float aBlend[QmMapCover::MAX_WIDTH];
+		const float InvSpanX = 1.0f / static_cast<float>(Width - 1);
+		for(int X = 0; X < Width; ++X)
+		{
+			const float U = static_cast<float>(X) * InvSpanX;
+			aBlend[X] = SmoothStep((U - 0.10f) / 0.78f);
+		}
+
+		for(int Y = 0; Y < Height; ++Y)
+		{
+			const size_t RowPixel = static_cast<size_t>(Y) * static_cast<size_t>(Width);
+			for(int X = 0; X < Width; ++X)
+			{
+				const size_t PixelIndex = RowPixel + static_cast<size_t>(X);
+				const float Blend = aBlend[X];
+				const float *pNearPx = pNear + PixelIndex * 3;
+				const float *pFarPx = pFar + PixelIndex * 3;
+				uint8_t *pOut = pPixels + PixelIndex * 4;
+				for(int c = 0; c < 3; ++c)
+				{
+					const float Linear = pNearPx[c] + (pFarPx[c] - pNearPx[c]) * Blend;
+					const float Srgb = std::sqrt(std::clamp(Linear, 0.0f, 1.0f));
+					pOut[c] = static_cast<uint8_t>(std::clamp(Srgb * 255.0f + 0.5f, 0.0f, 255.0f));
+				}
+			}
+		}
 		return true;
 	}
 

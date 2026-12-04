@@ -77,6 +77,15 @@ enum class EFontPreset
 	ICON_FONT_FILL,
 };
 
+struct STextContainerLayout
+{
+	vec2 m_PixelScale{};
+	unsigned m_RenderFlags = 0;
+	EFontPreset m_FontPreset = EFontPreset::DEFAULT_FONT;
+
+	bool operator==(const STextContainerLayout &) const = default;
+};
+
 namespace FontIcons
 {
 	// Stable names keep the call sites independent from the icon font's codepoints.
@@ -618,6 +627,8 @@ public:
 
 	virtual void SetRenderFlags(unsigned Flags) = 0;
 	virtual unsigned GetRenderFlags() const = 0;
+	// 持久容器的排版状态取自当前投影，不包含一次性上传提示。
+	virtual STextContainerLayout GetTextContainerLayout() const = 0;
 	// 图集重排或配置字体解析变化时递增；普通上传及保留像素 UV 的扩容不失效。
 	virtual uint64_t GlyphAtlasRevision() const = 0;
 

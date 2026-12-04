@@ -383,6 +383,20 @@ namespace ui_token::world_lyrics
 	inline constexpr ColorRGBA TEXT{0.94f, 0.98f, 1.0f, 1.0f};
 }
 
+// 世界标签与坐标旁 Go! 共用的内部角色色。玩家只调整世界标签的整体不透明度。
+namespace ui_token::speedup_hint
+{
+	inline constexpr ColorRGBA PASS = color::SUCCESS;
+	inline constexpr ColorRGBA MARGINAL = color::WARNING;
+	inline constexpr ColorRGBA FAIL = color::DANGER;
+	inline constexpr ColorRGBA NEUTRAL{0.88f, 0.92f, 0.96f, 1.0f};
+	inline constexpr ColorRGBA IMPOSSIBLE{0.68f, 0.70f, 0.74f, 1.0f};
+	inline constexpr float LABEL_SIZE = 12.0f;
+	inline constexpr float LABEL_GAP = 3.0f;
+	inline constexpr float MIN_TILE_PIXELS = 20.0f;
+	inline constexpr float GO_GAP = 0.35f; // 按坐标字号计算行内间距。
+}
+
 // 离散滑块档位色板与满档渐变：UiDiscreteSliderLogic.cpp
 // 共享的唯一来源，禁止在调用文件复制。
 namespace ui_token::discrete_slider
@@ -2193,5 +2207,48 @@ namespace ui_token::cfg_editor
 	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
 	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
 } // namespace ui_token::cfg_editor
+
+// 设置页全局无卡片悬浮搜索栏的尺寸、比例与弱投影档位。
+// 表面色、强调色与文字色继续走全局配置入口（ResolveConfiguredInputSurface /
+// ResolveConfiguredControlSurface / SUiTheme::m_FocusRing / ResolveConfiguredTextColor），
+// 这里只放几何度量与透明度档，不新增独立颜色配置。
+namespace ui_token::search_bar
+{
+	// 空态居中胶囊的黄金宽度档：宽屏居中不过长，窄于阈值自动贴满视口。
+	inline constexpr float HERO_MAX_WIDTH = 620.0f;
+	inline constexpr float HERO_WIDTH_RATIO = 0.72f;
+	inline constexpr float HERO_MIN_CENTER_WIDTH = 440.0f;
+	// 空态与结果置顶两档高度：空态饱满居中，结果态紧凑让位。
+	inline constexpr float HERO_HEIGHT = 42.0f;
+	inline constexpr float COMPACT_HEIGHT = 36.0f;
+	// 搜索正文相对设置页正文（Metrics.m_BodySize）的字号倍率；两态共用同一档，过渡期不触发字形重栅格化。
+	inline constexpr float FONT_SCALE = 1.25f;
+	// 全胶囊输入框右端内嵌圆形按钮相对槽位的同心内缩量（R_inner = R_outer - INSET）。
+	inline constexpr float INLINE_BUTTON_INSET = spacing::XS;
+	inline constexpr float INLINE_BUTTON_MAX_INSET_RATIO = 0.18f;
+	// 空态快捷推荐词单行微胶囊的间距、高度与数量上限。
+	inline constexpr float BAR_TO_CHIPS_GAP = 14.0f;
+	inline constexpr float CHIP_HEIGHT = 22.0f;
+	inline constexpr float CHIP_GAP = spacing::SM;
+	inline constexpr float CHIP_PAD_X = 11.0f;
+	inline constexpr float CHIP_SURFACE_ALPHA = 0.55f;
+	inline constexpr float CHIP_TEXT_ALPHA = 0.84f;
+	inline constexpr int MAX_SUGGESTION_CHIPS = 4;
+	inline constexpr int SUGGESTION_MAX_CODEPOINTS = 7;
+	// 悬浮胶囊外部柔和投影（走 DrawRoundedSurfaceGlow 距离场纯外扩，内部挖空不污染毛玻璃）。
+	inline constexpr float SHADOW_SPREAD = 8.0f;
+	inline constexpr float SHADOW_FALLOFF = 2.4f;
+	inline constexpr float SHADOW_ALPHA = 0.22f;
+	// 结果态顶部统计摘要与渐隐分隔线度量。
+	inline constexpr float SUMMARY_GAP = spacing::SM;
+	inline constexpr float SUMMARY_HEIGHT = 20.0f;
+	inline constexpr float SUMMARY_TAG_GAP = 6.0f;
+	inline constexpr float DIVIDER_HEIGHT = 2.0f;
+	inline constexpr float DIVIDER_GAP = spacing::SM;
+	// 无匹配结果时的无卡片居中提示区度量。
+	inline constexpr float EMPTY_STATE_TOP_GAP = 28.0f;
+	inline constexpr float EMPTY_ICON_SIZE = 28.0f;
+	inline constexpr float EMPTY_TEXT_GAP = 10.0f;
+} // namespace ui_token::search_bar
 
 #endif

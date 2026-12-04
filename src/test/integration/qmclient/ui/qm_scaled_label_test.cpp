@@ -88,15 +88,22 @@ namespace
 	};
 }
 
-TEST_F(QmScaledLabel, FractionalScalingAndReversalReuseGlyphsAndRestoreScreen)
+TEST_F(QmScaledLabel, ScalingReusesAnimatedGlyphsAndRestingLabelRebuildsOnThePixelGrid)
 {
 	Draw(1.0f);
-	const auto Cursor = m_Labels.Rect(0)->m_Cursor;
-	const uint64_t Uploads = UiGraphics()->m_Uploads;
+	const auto &Label = *m_Labels.Rect(0);
+	EXPECT_EQ(Label.m_TextLayout.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT, 0u);
+	const auto RestingBytes = UiGraphics()->m_BufferBytes;
+	Draw(1.001f);
+	Draw(0.999f);
+	EXPECT_EQ(UiGraphics()->m_BufferBytes, RestingBytes);
+	Draw(1.002f);
+	ASSERT_GT(UiGraphics()->m_BufferBytes, RestingBytes);
+	const auto AnimatedBytes = UiGraphics()->m_BufferBytes;
 	float X0, Y0, X1, Y1;
 	UiGraphics()->GetScreen(&X0, &Y0, &X1, &Y1);
 	const unsigned Flags = m_Ui.TextRender()->GetRenderFlags();
-	for(float Scale : {1.001f, 1.002f, 1.08f, 1.04f, 0.999f, 0.94f, 1.0f})
+	for(float Scale : {1.002f, 1.08f, 1.04f, 0.94f})
 	{
 		SCOPED_TRACE(Scale);
 		UiGraphics()->m_vTextSubmissions.clear();
@@ -105,8 +112,8 @@ TEST_F(QmScaledLabel, FractionalScalingAndReversalReuseGlyphsAndRestoreScreen)
 		const auto &Screen = UiGraphics()->m_vTextSubmissions.back().m_Screen;
 		EXPECT_NEAR((X1 - X0) / Screen.w, Scale, 0.00001f);
 		EXPECT_NEAR((Y1 - Y0) / Screen.h, Scale, 0.00001f);
-		EXPECT_EQ(UiGraphics()->m_Uploads, Uploads);
-		EXPECT_FLOAT_EQ(m_Labels.Rect(0)->m_Cursor.m_LongestLineWidth, Cursor.m_LongestLineWidth);
+		EXPECT_EQ(UiGraphics()->m_BufferBytes, AnimatedBytes);
+		EXPECT_NE(Label.m_TextLayout.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT, 0u);
 		EXPECT_EQ(m_Ui.TextRender()->GetRenderFlags(), Flags);
 		float RestoredX0, RestoredY0, RestoredX1, RestoredY1;
 		UiGraphics()->GetScreen(&RestoredX0, &RestoredY0, &RestoredX1, &RestoredY1);
@@ -115,6 +122,15 @@ TEST_F(QmScaledLabel, FractionalScalingAndReversalReuseGlyphsAndRestoreScreen)
 		EXPECT_FLOAT_EQ(RestoredX1, X1);
 		EXPECT_FLOAT_EQ(RestoredY1, Y1);
 	}
+	Draw(1.0f);
+	EXPECT_GT(UiGraphics()->m_BufferBytes, AnimatedBytes);
+	EXPECT_EQ(Label.m_TextLayout.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT, 0u);
+	const auto &RestingScreen = UiGraphics()->m_vTextSubmissions.back().m_Screen;
+	EXPECT_FLOAT_EQ(RestingScreen.w, X1 - X0);
+	EXPECT_FLOAT_EQ(RestingScreen.h, Y1 - Y0);
+	const auto SettledBytes = UiGraphics()->m_BufferBytes;
+	Draw(1.0f);
+	EXPECT_EQ(UiGraphics()->m_BufferBytes, SettledBytes);
 }
 
 TEST_F(QmScaledLabel, ChangedLabelRefreshesCachedText)
@@ -177,7 +193,7 @@ TEST_F(QmScaledLabel, PreparationLengthFailureRestoresStateAndCanRetryChangedTex
 TEST_F(QmScaledLabel, BufferedDrawAllocationFailureRestoresScreenAndRetriesWithoutUpload)
 {
 	PrepareCallerState();
-	Draw(1.0f);
+	Draw(1.08f);
 	ASSERT_FALSE(m_ScaledGraphics.m_vTextSubmissions.empty());
 	const uint64_t Uploads = m_ScaledGraphics.m_Uploads;
 	const uint64_t BufferBytes = m_ScaledGraphics.m_BufferBytes;
@@ -197,7 +213,7 @@ TEST_F(QmScaledLabel, BufferedDrawAllocationFailureRestoresScreenAndRetriesWitho
 TEST_F(QmScaledLabel, BufferedDrawLengthFailureRestoresScreenAndRetainsCachedText)
 {
 	PrepareCallerState();
-	Draw(1.0f);
+	Draw(0.94f);
 	ASSERT_FALSE(m_ScaledGraphics.m_vTextSubmissions.empty());
 	const uint64_t Uploads = m_ScaledGraphics.m_Uploads;
 	const uint64_t BufferBytes = m_ScaledGraphics.m_BufferBytes;
@@ -207,7 +223,7 @@ TEST_F(QmScaledLabel, BufferedDrawLengthFailureRestoresScreenAndRetainsCachedTex
 	EXPECT_EQ(m_ScaledGraphics.m_DrawFailure, CScaledLabelGraphics::EFailure::NONE);
 	EXPECT_TRUE(m_ScaledGraphics.m_vTextSubmissions.empty());
 	ExpectCallerState();
-	EXPECT_NO_THROW(Draw(1.0f));
+	EXPECT_NO_THROW(Draw(0.94f));
 	ASSERT_FALSE(m_ScaledGraphics.m_vTextSubmissions.empty());
 	EXPECT_EQ(m_ScaledGraphics.m_Uploads, Uploads);
 	EXPECT_EQ(m_ScaledGraphics.m_BufferBytes, BufferBytes);
@@ -230,7 +246,7 @@ TEST_F(QmScaledLabel, UnknownPreparationFailureRestoresCallerStateAndStillPropag
 TEST_F(QmScaledLabel, UnknownBufferedDrawFailureRestoresOuterScreenAndStillPropagates)
 {
 	PrepareCallerState();
-	Draw(1.0f);
+	Draw(1.04f);
 	ASSERT_FALSE(m_ScaledGraphics.m_vTextSubmissions.empty());
 	const uint64_t Uploads = m_ScaledGraphics.m_Uploads;
 	m_ScaledGraphics.m_vTextSubmissions.clear();

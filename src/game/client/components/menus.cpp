@@ -8025,24 +8025,7 @@ bool CMenus::MenuTextContainerNeedsBuild(CUIElement &Element, const CUIRect *pRe
 {
 	if(pRect == nullptr || pText == nullptr)
 		return false;
-	CUIElement::SUIElementRect *pElementRect = Element.Rect(0);
-	const bool TextChanged =
-		(StrLen > 0 && (StrLen != (int)pElementRect->m_Text.size() || str_comp_num(pElementRect->m_Text.c_str(), pText, StrLen) != 0)) ||
-		(StrLen != 0 && StrLen < 0 && str_comp(pElementRect->m_Text.c_str(), pText) != 0);
-	const int ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
-	const bool SizeChanged = pElementRect->m_Width != pRect->w || pElementRect->m_Height != pRect->h;
-	// 逐字色段烘在容器顶点里，改了就必须重建；没改继续复用。判定与
-	// CUi::DoLabelStreamed 完全一致（同一个谓词），否则这里排队、那边不重建
-	// 会逐帧空转。
-	const bool BakedColorChanged = !pElementRect->BakedColorMatches(LabelProps.m_vColorSplits, TextRender()->GetTextColor());
-	const bool StyleChanged = BakedColorChanged || pElementRect->m_TextPixelScale != Ui()->UiTextPixelScale() || pElementRect->m_FontSize != Size || pElementRect->m_TextAlign != Align || pElementRect->m_LabelMaxWidth != LabelProps.m_MaxWidth || pElementRect->m_LabelFlags != Ui()->GetLabelFlagsForProperties(LabelProps, pReadCursor);
-	const bool NeedsBuild =
-		(!pElementRect->m_UITextContainer.Valid() && pText[0] != '\0' && StrLen != 0) ||
-		TextChanged ||
-		SizeChanged ||
-		StyleChanged ||
-		pElementRect->m_ReadCursorGlyphCount != ReadCursorGlyphCount;
-	return NeedsBuild;
+	return Ui()->LabelStreamedNeedsBuild(*Element.Rect(0), *pRect, pText, Size, Align, LabelProps, StrLen, pReadCursor);
 }
 
 void CMenus::QueueMenuTextContainerBuild(EMenuTextScope Scope, CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor)

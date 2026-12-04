@@ -59,7 +59,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.1 设计 Token（design token）
 
 - 定义：所有尺寸、颜色、圆角、字号、动效参数只有一个来源；调用点选语义，不写数字。
-- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（44 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（44 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）、`ui_token::search_bar`（无卡片全局悬浮搜索栏的宽高度量、内嵌圆钮内缩、推荐词微胶囊、柔和投影与结果摘要分隔线）。
 - 禁止的反面写法：`Row.h - 2.0f` 这类就地魔数；为单个组件新开命名空间放通用色；用近似值复制已有 token（`PREVIEW_BACKDROP` 与 `SURFACE_OVERLAY` 二选一时必须复用）。
 
 #### 调试 HUD 字体（debug HUD font）
@@ -74,6 +74,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
 - 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
+
+#### 加速逆向提示角色色（speedup reverse hint roles）
+
+- 定义：地图加速带标签与坐标旁 `Go!` 共用稳定通过、临界通过、速度不足、中性和不可直穿五种语义角色色。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h` 的 `ui_token::speedup_hint::{PASS, MARGINAL, FAIL, NEUTRAL, IMPOSSIBLE}`。世界标签的字号、边缘间距和缩远隐藏门槛取 `LABEL_SIZE`、`LABEL_GAP`、`MIN_TILE_PIXELS`，`Go!` 字号取坐标行，间距按 `GO_GAP` 乘坐标字号。
+- 禁止的反面写法：在地图标签或名牌绘制时写角色色字面量，给每种状态单设颜色配置，或用 `Go!` 的颜色覆盖坐标本身。
 
 ### 2.1b TClient 页面 Token（TClient page token）
 
@@ -431,16 +437,27 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.9 输入框（Input field）
 
-- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。
-- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；光晕 `ui_token::glow::*`。
+- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。
+- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；光晕 `ui_token::glow::*`。
 - 禁止的反面写法：直接用 `CLineInput` 自绘外壳；单行输入写成方角；聚焦描边跟随强调色之外的第四种颜色；给光晕再开一条颜色配置；用强调色不透明度冒充光晕开关。
 
 ### 3.9a 输入框同行动作（input actions row）
 
 - 定义：输入框填充余宽，右侧动作共用行高和间距；窄行保留输入空间，动作等宽收缩。
-- 全局搜索行通过 `SInputFieldOptions::m_MinTextWidth` 为正文预留两个全角字符的宽度。空间不足时，`ResolveInputFieldLayout` 依次收起前导放大镜和清空叉，右侧搜索按钮仍可提交。
 - 唯一实现：`ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`）；输入走 `ui_widget::InputField`，图标走 `CUi::DoButton_QmIcon`。关键词规则同行放重命名、正则与删除，前两项以选中态表示开关值，并提供 tooltip。
 - 禁止的反面写法：调用点用固定像素逐个切右侧按钮；按钮与输入框紧贴；为同行图标另设行高；图标开关缺少选中态或 tooltip。
+
+### 3.9b 全局悬浮搜索栏（Global search bar）
+
+- 定义：设置页「搜索」页签的无卡片悬浮主搜索入口。空态居中呈饱满全胶囊，上方承接随机 Logo 与每日一言、下方轻排最多 4 颗快捷推荐词微胶囊；输入查询后平滑上浮并展开与结果卡组等宽，下方衔接 `ui_tag` 命中摘要与 `DrawFadeDivider` 渐隐分隔线；零结果时给出无卡片居中空态与推荐词引导。空态右端内嵌同心圆形提交箭头，非空态切为同位清空叉，不出现双放大镜。
+- 唯一实现：`ui_token::search_bar::*`（`src/game/client/QmUi/UiTokens.h`）、`qm_search_header::{CSession, Layout, ResolveSearchBarLayout, ResolveSuggestionRowLayout, Render, RenderBarShadow}`（`src/game/client/QmUi/QmSearchHeader.h` / `.cpp`）、`ui_widget::InputField`（`m_Mode = SEARCH` + `m_FullPill = true` + `m_TrailingActionFill`）、`ui_widget::DrawFadeDivider`、`ui_tag::Draw`；调用点 `CMenus::RenderSettingsGlobalSearchContent`（`src/game/client/components/qmclient/menus_qmclient_search.cpp`）。
+- 禁止的反面写法：用 `SettingsCard` 卡片外壳与折叠箭头包裹全局搜索栏；在自带前导放大镜的搜索框旁再摆一颗外部放大镜按钮；在搜索栏正下方叠实心黑块投影污染毛玻璃底色（投影必须走 `DrawRoundedSurfaceGlow` 纯外扩环带）；在过渡期逐帧缩放搜索正文字号触发字形重栅格化；为推荐词胶囊或搜索栏底色新增独立颜色配置。
+
+| 形态 | 外壳与宽度 | 右侧动作 | 唯一实现 |
+| --- | --- | --- | --- |
+| 普通设置输入框 | 行内控件列，圆角上限 `radius::CARD` | 框内清空叉或显隐眼 | `ui_widget::InputField` |
+| 输入框同行动作 | 填充余宽 + 外部等高按钮组 | 多个外部状态/动作图标按钮 | `ResolveSettingsInputActionsLayout` + `ui_widget::InputField` |
+| 全局悬浮搜索栏 | 无卡片，空态居中限宽 / 结果态置顶全宽，完整半高全胶囊 + 纯外扩投影 | 框内同心正圆（空态提交箭头 / 非空态清空叉） | `qm_search_header::ResolveSearchBarLayout` + `ui_widget::InputField`（`m_FullPill`） |
 
 | 布局 | 主区域 | 右侧区域 | 唯一实现 |
 | --- | --- | --- | --- |
@@ -620,6 +637,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
 | Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
 | 模态确认 | 破坏性操作前 | 居中浮层 | 必须点确认/取消，Esc 等同取消 | `CUi::DoPopupMenu` + 确认上下文 |
+| 加速带速度标签 | 逆向提示开启且入口在可读视口内 | 地图世界空间，不占 HUD 布局 | 近距逆向接近或穿行时按速度变色 | `CQmSpeedupReverseHint`（`src/game/client/components/qmclient/speedup_reverse_hint.cpp`） |
+| 坐标旁 `Go!` | 角色命中逆向加速段，且坐标可见或达到唤出条件 | 坐标行尾部 | 每个角色仅展示一个目标段的状态，复用坐标行显隐与字号 | `CNamePlatePartSpeedupReverseGo`（`src/game/client/components/nameplates.cpp`） |
 
 ### 3.19 对比表：各类浮层与菜单
 
