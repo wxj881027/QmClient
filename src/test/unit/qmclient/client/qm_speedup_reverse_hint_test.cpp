@@ -328,10 +328,15 @@ TEST_F(CQmSpeedupReverseHintTest, SingleOverwriteTileCanBeSkippedInPrediction)
 	EXPECT_TRUE(Thresholds.m_JumpOnly);
 	EXPECT_NEAR(*Thresholds.m_Minimum, 50.8f, 0.2f);
 	EXPECT_EQ(Classify(Thresholds, *Thresholds.m_Minimum), EState::MARGINAL);
-	auto State = At(-1, vec2(-40.0f, 0.0f));
-	Spawn(Run, State.m_Pos, State.m_Vel);
-	ExpectTick(Run, State);
-	EXPECT_GE(State.m_Pos, TILE_SIZE);
+	auto Below = At(-1, vec2(-40.0f, 0.0f));
+	Spawn(Run, Below.m_Pos, Below.m_Vel);
+	ExpectTick(Run, Below);
+	EXPECT_LT(Below.m_Pos, TILE_SIZE);
+
+	auto Above = At(-1, vec2(-45.0f, 0.0f));
+	Spawn(Run, Above.m_Pos, Above.m_Vel);
+	ExpectTick(Run, Above);
+	EXPECT_GE(Above.m_Pos, TILE_SIZE);
 	EXPECT_LT(Velocity().x, 0.0f);
 }
 
