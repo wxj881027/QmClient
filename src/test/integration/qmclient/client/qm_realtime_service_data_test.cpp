@@ -349,3 +349,25 @@ TEST(QmRealtimeServiceData, PingWithoutPayloadProducesNoServiceChanges)
 	EXPECT_FALSE(Data.m_TitleAddressLimitReached);
 	EXPECT_EQ(Data.m_PlaytimeAction, EQmRealtimePlaytimeAction::NONE);
 }
+
+TEST(QmRealtimeServiceData, TitleProfileDetectsExtendedAndLegacyServerCapabilities)
+{
+	const auto Extended = Message("title_profile", R"("status":200,"title":"星轨","appearance":{"style":"earth","color":4169960,"opacity":63,"text_style":0,"backdrop_enabled":true,"backdrop_shape":"horizon","show_logo":false,"text_color_mode":"custom","text_color":13283823,"text_brackets":false,"text_shimmer":false})");
+	const auto Data = ReadQmRealtimeServiceData(Extended);
+	ASSERT_TRUE(Data.m_TitleAuthenticated);
+	EXPECT_TRUE(Data.m_AppearanceSupported);
+	EXPECT_TRUE(Data.m_ExtendedAppearanceSupported);
+	EXPECT_EQ(Data.m_Appearance.m_Style, EQmTitleBadgeStyle::EARTH);
+	EXPECT_EQ(Data.m_Appearance.m_BackdropShape, EQmTitleBackdropShape::HORIZON);
+	EXPECT_EQ(Data.m_Appearance.m_TextColorMode, EQmTitleTextColorMode::CUSTOM);
+	EXPECT_FALSE(Data.m_Appearance.m_ShowLogo);
+	EXPECT_FALSE(Data.m_Appearance.m_TextShimmer);
+
+	const auto Legacy = Message("title_profile", R"("status":200,"title":"旧头衔","appearance":{"style":"sun","color":1193046,"opacity":90,"text_style":3})");
+	const auto Old = ReadQmRealtimeServiceData(Legacy);
+	EXPECT_TRUE(Old.m_AppearanceSupported);
+	EXPECT_TRUE(Old.m_TextStyleSupported);
+	EXPECT_FALSE(Old.m_ExtendedAppearanceSupported);
+	EXPECT_FALSE(Old.m_Appearance.m_BackdropEnabled);
+	EXPECT_EQ(Old.m_Appearance.m_TextStyle, 3);
+}

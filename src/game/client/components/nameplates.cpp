@@ -839,12 +839,14 @@ class CNamePlatePartTitle : public CNamePlatePartText
 	float m_FontSize = -INFINITY;
 	float m_Alpha = 1.0f;
 	SQmTitleAppearance m_Appearance;
-	int m_WaveFrame = -1;
+	int m_TextFrame = -1;
+	bool m_Wave = false;
+	uint32_t m_SweepSeed = 0;
 
 	static float LabelFontSize(const CNamePlateData &Data)
 	{
 		const float Height = QmNameplateTitleHeight(Data.m_FontSize, g_Config.m_QmNameplateTitleScale);
-		return Data.m_TitleAppearance.m_TextStyle ? Height : QmTitleBadgeLabelFontSize(Height);
+		return Data.m_TitleAppearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(Height) : Height;
 	}
 
 protected:
@@ -856,34 +858,39 @@ protected:
 		m_Alpha = Data.m_Color.a;
 		if(!m_Visible)
 			return false;
-		const bool Wave = Data.m_TitleAppearance.m_TextStyle && g_Config.m_QmTitleTextWave && !m_HiddenForPrivacy && m_Alpha > 0.0f && Data.m_TitleAppearance.m_Opacity > 0;
-		const int WaveFrame = Wave ? static_cast<int>(This.m_QmClient.TitleAnimationTime() * QM_TITLE_TEXT_WAVE_FPS) : -1;
-		const bool TextChanged = str_comp(m_aText, Data.m_aQmTitle) != 0 || m_Appearance.m_TextStyle != Data.m_TitleAppearance.m_TextStyle;
+		const auto &Appearance = Data.m_TitleAppearance;
+		const bool Animate = !m_HiddenForPrivacy && QmTitleOpacity(Appearance, m_Alpha) > 0.0f;
+		const bool Wave = Animate && g_Config.m_QmTitleTextWave != 0;
+		const int Frame = Animate ? QmTitleTextFrame(Appearance, Wave, This.m_QmClient.TitleAnimationTime()) : -1;
+		const bool TextChanged = str_comp(m_aText, Data.m_aQmTitle) != 0 ||
+					 m_Appearance.m_BackdropEnabled != Appearance.m_BackdropEnabled ||
+					 m_Appearance.m_TextBrackets != Appearance.m_TextBrackets;
 		if(TextChanged)
 		{
-			std::string DisplayText = QmTitleDisplayText(Data.m_aQmTitle, Data.m_TitleAppearance);
+			std::string DisplayText = QmTitleDisplayText(Data.m_aQmTitle, Appearance);
 			str_copy(m_aText, Data.m_aQmTitle);
 			m_DisplayText.swap(DisplayText);
 		}
 		const bool SameFontSize = m_FontSize == LabelFontSize(Data);
-		const bool Changed = TextChanged || !SameFontSize || m_WaveFrame != WaveFrame;
-		m_Appearance = Data.m_TitleAppearance;
-		m_WaveFrame = WaveFrame;
+		const bool Changed = TextChanged || !SameFontSize || m_TextFrame != Frame || m_Wave != Wave || m_Appearance != Appearance;
+		m_Appearance = Appearance;
+		m_TextFrame = Frame;
+		m_Wave = Wave;
+		m_SweepSeed = Data.m_InGame ? static_cast<uint32_t>(Data.m_ClientId + 1) : 0;
 		m_ReuseTextContainer = m_TextContainerIndex.Valid() && SameFontSize;
 		return Changed;
 	}
 	float ExtraVerticalPadding() const override
 	{
-		return m_Appearance.m_TextStyle && g_Config.m_QmTitleTextWave ? m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
+		return g_Config.m_QmTitleTextWave ? m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = LabelFontSize(Data);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		Cursor.m_CalculateVisualBoundingBox = m_Appearance.m_TextStyle == 0;
-		if(m_Appearance.m_TextStyle)
-			QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance.m_TextStyle, m_WaveFrame >= 0, m_WaveFrame / QM_TITLE_TEXT_WAVE_FPS);
+		Cursor.m_CalculateVisualBoundingBox = true;
+		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		QmWithNameplateTextColor(*This.TextRender(), ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), [&] {
 			QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
 		});
@@ -897,25 +904,31 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		CNamePlatePartText::Update(This, Data);
-		if(m_Visible && m_Appearance.m_TextStyle == 0)
-			m_Size = QmTitleBadgeSize(m_RenderSize.x, m_FontSize);
+		if(m_Visible)
+		{
+			m_Size = BadgeSize();
+			m_Size.y += ExtraVerticalPadding() * 2.0f;
+		}
 	}
+
 	void Render(CGameClient &This, vec2 Pos) const override
 	{
-		if(!m_TextContainerIndex.Valid())
+		if(!m_TextContainerIndex.Valid() || QmTitleOpacity(m_Appearance, m_Alpha) <= 0.0f)
 			return;
-		if(m_Appearance.m_TextStyle)
-		{
-			const float Alpha = m_Alpha * m_Appearance.m_Opacity / 100.0f;
-			This.TextRender()->RenderTextContainer(m_TextContainerIndex, ui_token::color::NEUTRAL_WHITE.WithAlpha(Alpha),
-				s_OutlineColor.WithMultipliedAlpha(Alpha), Pos.x - m_RenderSize.x * 0.5f, Pos.y - m_RenderSize.y * 0.5f);
-			return;
-		}
-		const CUIRect Rect{Pos.x - m_Size.x * 0.5f, Pos.y - m_Size.y * 0.5f, m_Size.x, m_Size.y};
-		This.m_QmClient.TitleBadge().RenderSurface(This.Graphics(), Rect, m_Appearance, m_Alpha);
-		const vec2 TextPosition = QmTitleBadgeTextPosition(Rect, m_TextVisualBounds);
-		This.TextRender()->RenderTextContainer(m_TextContainerIndex, QmTitleBadgePalette(m_Appearance, m_Alpha).m_Text,
-			ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), TextPosition.x, TextPosition.y);
+		const vec2 Size = BadgeSize();
+		const CUIRect Rect{Pos.x - Size.x * 0.5f, Pos.y - Size.y * 0.5f, Size.x, Size.y};
+		const double Time = This.m_QmClient.TitleAnimationTime();
+		const auto &Badge = This.m_QmClient.TitleBadge();
+		Badge.RenderSurface(This.Graphics(), Rect, m_Appearance, m_Alpha, Time);
+		QmRenderTitleText(*This.TextRender(), m_TextContainerIndex, Rect, m_TextVisualBounds, m_Appearance, m_Alpha);
+		Badge.RenderSweepOverlay(This.Graphics(), Rect, m_Appearance, m_Alpha, Time, m_SweepSeed);
+	}
+
+private:
+	vec2 BadgeSize() const
+	{
+		return m_Appearance.m_BackdropEnabled ? QmTitleBadgeSize(m_TextVisualBounds.w, m_FontSize, m_Appearance.m_ShowLogo) :
+						     vec2(m_TextVisualBounds.w, m_FontSize);
 	}
 };
 

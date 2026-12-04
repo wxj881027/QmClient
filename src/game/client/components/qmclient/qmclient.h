@@ -65,6 +65,7 @@ class CQmClient : public CComponent
 	EQmSponsorChatStyle m_TitleProfileChatStyle = EQmSponsorChatStyle::NONE;
 	bool m_TitleChatStyleSupported = false;
 	bool m_TitleAppearanceSupported = false;
+	bool m_TitleExtendedAppearanceSupported = false;
 	bool m_TitleTextStyleSupported = false;
 	SQmTitleAppearance m_TitleAppearance;
 	SQmTitleAppearance m_aPlayerTitleAppearances[MAX_CLIENTS];

@@ -4011,6 +4011,8 @@ if(CLIENT)
     components/qmclient/qm_developer_badge_motion.h
     components/qmclient/qm_title_badge.cpp
     components/qmclient/qm_title_badge.h
+    components/qmclient/qm_title_badge_motion.cpp
+    components/qmclient/qm_title_badge_motion.h
     components/qmclient/qm_title_appearance.h
     components/qmclient/qm_title_style.cpp
     components/qmclient/qm_title_render.cpp
@@ -6496,6 +6498,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/tee_trail_style_blackflash.cpp
     src/game/client/components/qmclient/qm_developer_badge.cpp
     src/game/client/components/qmclient/qm_title_badge.cpp
+    src/game/client/components/qmclient/qm_title_badge_motion.cpp
     src/game/client/components/qmclient/screenshot_clipboard.cpp
     src/game/client/components/qmclient/screenshot_image_job.cpp
     src/game/client/components/important_alert.cpp

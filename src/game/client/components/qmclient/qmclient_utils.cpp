@@ -10,6 +10,7 @@
 #include <base/system.h>
 
 #include <engine/shared/json.h>
+#include <engine/shared/jsonwriter.h>
 #include <engine/shared/protocol.h>
 #include <engine/storage.h>
 
@@ -520,28 +521,100 @@ bool IsValidQmTitle(const char *pTitle)
 	return !IsEdgeSpace(Code);
 }
 
-bool ParseQmTitleAppearance(const json_value *pValue, SQmTitleAppearance &Out, bool *pTextStyleSupported)
+bool ParseQmTitleAppearance(const json_value *pValue, SQmTitleAppearance &Out, bool *pTextStyleSupported, bool *pExtendedSupported)
 {
 	Out = {};
 	if(pTextStyleSupported)
 		*pTextStyleSupported = false;
-	const json_value *pStyle = qm_json::Field(pValue, "style");
-	const json_value *pTextStyle = qm_json::Field(pValue, "text_style");
-	int64_t TextStyle = 0;
-	int64_t Color, Opacity;
-	if(!qm_json::Text(pStyle) ||
-		(str_comp(pStyle->u.string.ptr, "moon") != 0 && str_comp(pStyle->u.string.ptr, "sun") != 0) ||
-		!JsonReadInteger(qm_json::Field(pValue, "color"), Color) || Color < 0 || Color > 0xffffff ||
-		!JsonReadInteger(qm_json::Field(pValue, "opacity"), Opacity) || Opacity < 0 || Opacity > 100 ||
-		(pTextStyle != &json_value_none && (!JsonReadInteger(pTextStyle, TextStyle) || TextStyle < 0 || TextStyle > 5)))
+	if(pExtendedSupported)
+		*pExtendedSupported = false;
+
+	const auto Field = [&](const char *pName) { return qm_json::Field(pValue, pName); };
+	const auto ReadBool = [&](const char *pName, bool &Value) {
+		const json_value *pField = Field(pName);
+		return pField == &json_value_none || (pField->type == json_boolean && JsonReadBoolean(pField, Value));
+	};
+	const auto ReadId = [](const json_value *pField, const auto &Ids) {
+		for(size_t Index = 0; Index < Ids.size(); ++Index)
+		{
+			if(qm_json::TextEquals(pField, Ids[Index]))
+				return static_cast<int>(Index);
+		}
+		return -1;
+	};
+	int Style = -1;
+	for(size_t Index = 0; Index < QM_TITLE_BADGE_THEMES.size(); ++Index)
+	{
+		if(qm_json::TextEquals(Field("style"), QM_TITLE_BADGE_THEMES[Index].m_pId))
+			Style = static_cast<int>(Index);
+	}
+
+	const json_value *pTextStyle = Field("text_style");
+	const json_value *pMode = Field("text_color_mode");
+	const json_value *pShape = Field("backdrop_shape");
+	const json_value *pTextColor = Field("text_color");
+	int64_t Color, Opacity, TextStyle = 0, TextColor = 0xffffff;
+	if(Style < 0 ||
+		!JsonReadInteger(Field("color"), Color) || Color < 0 || Color > 0xffffff ||
+		!JsonReadInteger(Field("opacity"), Opacity) || Opacity < 0 || Opacity > 100 ||
+		(pTextStyle != &json_value_none && (!JsonReadInteger(pTextStyle, TextStyle) || TextStyle < 0 || TextStyle > 5)) ||
+		(pTextColor != &json_value_none && (!JsonReadInteger(pTextColor, TextColor) || TextColor < 0 || TextColor > 0xffffff)))
 		return false;
+
+	auto Appearance = QmLegacyTitleAppearance({static_cast<EQmTitleBadgeStyle>(Style), static_cast<unsigned>(Color),
+		static_cast<int>(Opacity), static_cast<int>(TextStyle)});
+	const int Mode = pMode == &json_value_none ? static_cast<int>(Appearance.m_TextColorMode) : ReadId(pMode, QM_TITLE_TEXT_COLOR_IDS);
+	const int Shape = pShape == &json_value_none ? 0 : ReadId(pShape, QM_TITLE_BACKDROP_IDS);
+	if(Mode < 0 || Shape < 0 || (Mode == static_cast<int>(EQmTitleTextColorMode::CLASSIC)) != (TextStyle > 0) ||
+		!ReadBool("backdrop_enabled", Appearance.m_BackdropEnabled) ||
+		!ReadBool("show_logo", Appearance.m_ShowLogo) ||
+		!ReadBool("text_brackets", Appearance.m_TextBrackets) ||
+		!ReadBool("text_shimmer", Appearance.m_TextShimmer))
+		return false;
+
+	Appearance.m_TextColorMode = static_cast<EQmTitleTextColorMode>(Mode);
+	Appearance.m_BackdropShape = static_cast<EQmTitleBackdropShape>(Shape);
+	Appearance.m_TextColor = static_cast<unsigned>(TextColor);
+	Out = Appearance;
 	if(pTextStyleSupported)
 		*pTextStyleSupported = pTextStyle != &json_value_none;
-	Out.m_TextStyle = static_cast<int>(TextStyle);
-	Out.m_Style = str_comp(pStyle->u.string.ptr, "sun") == 0 ? EQmTitleBadgeStyle::SUN : EQmTitleBadgeStyle::MOON;
-	Out.m_Color = static_cast<unsigned>(Color);
-	Out.m_Opacity = static_cast<int>(Opacity);
+	if(pExtendedSupported)
+		*pExtendedSupported = Field("backdrop_enabled") != &json_value_none;
 	return true;
+}
+
+void WriteQmTitleAppearance(CJsonWriter &Writer, const SQmTitleAppearance &Appearance, bool TextStyleSupported, bool ExtendedSupported)
+{
+	Writer.BeginObject();
+	Writer.WriteAttribute("style");
+	Writer.WriteStrValue(QmTitleBadgeStyleId(Appearance.m_Style));
+	Writer.WriteAttribute("color");
+	Writer.WriteIntValue(Appearance.m_Color & 0xffffff);
+	Writer.WriteAttribute("opacity");
+	Writer.WriteIntValue(std::clamp(Appearance.m_Opacity, 0, 100));
+	if(TextStyleSupported || ExtendedSupported)
+	{
+		Writer.WriteAttribute("text_style");
+		Writer.WriteIntValue(Appearance.m_TextColorMode == EQmTitleTextColorMode::CLASSIC ? Appearance.m_TextStyle : 0);
+	}
+	if(ExtendedSupported)
+	{
+		Writer.WriteAttribute("backdrop_enabled");
+		Writer.WriteBoolValue(Appearance.m_BackdropEnabled);
+		Writer.WriteAttribute("backdrop_shape");
+		Writer.WriteStrValue(QM_TITLE_BACKDROP_IDS[static_cast<int>(Appearance.m_BackdropShape)]);
+		Writer.WriteAttribute("show_logo");
+		Writer.WriteBoolValue(Appearance.m_ShowLogo);
+		Writer.WriteAttribute("text_color_mode");
+		Writer.WriteStrValue(QM_TITLE_TEXT_COLOR_IDS[static_cast<int>(Appearance.m_TextColorMode)]);
+		Writer.WriteAttribute("text_color");
+		Writer.WriteIntValue(Appearance.m_TextColor & 0xffffff);
+		Writer.WriteAttribute("text_brackets");
+		Writer.WriteBoolValue(Appearance.m_TextBrackets);
+		Writer.WriteAttribute("text_shimmer");
+		Writer.WriteBoolValue(Appearance.m_TextShimmer);
+	}
+	Writer.EndObject();
 }
 
 bool ParseQmTitlePresencesJson(const json_value *pRoot, const char *pServerAddress, SQmTitlePresenceParseResult &OutResult)

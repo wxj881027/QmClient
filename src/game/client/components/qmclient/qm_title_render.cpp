@@ -10,43 +10,130 @@
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
 
-void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, int TextStyle, bool Wave, float Time)
+#include <new>
+#include <stdexcept>
+
+void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, const SQmTitleAppearance &Appearance, bool Wave, double Time)
 {
-	// 号码随头衔保存；沿用旧色表，渐变只随文字位置变化。
 	static const std::array<const SQmTitleStyle *, 5> s_apStyles = {
 		QmTitleStyleById("calamity_red"), QmTitleStyleById("crystyl_crusher"), QmTitleStyleById("burnished_auric"),
 		QmTitleStyleById("turquoise"), QmTitleStyleById("endogenesis")};
-	if(TextStyle <= 0 || TextStyle > static_cast<int>(s_apStyles.size()) || !pDisplayText || !pDisplayText[0])
+	const int CharCount = pDisplayText ? QmTitleShimmerUtf8CharCount(pDisplayText) : 0;
+	if(CharCount == 0)
 		return;
-	const SQmTitleStyle &Style = *s_apStyles[TextStyle - 1];
-	if(Style.m_ColorCount == 1)
+
+	const auto Palette = QmTitleBadgePalette(Appearance);
+	ColorRGBA First = Appearance.m_BackdropEnabled ? Palette.m_TextOnBgStart : Palette.m_TextNoBgStart;
+	ColorRGBA Last = Appearance.m_BackdropEnabled ? Palette.m_TextOnBgEnd : Palette.m_TextNoBgEnd;
+	switch(Appearance.m_TextColorMode)
 	{
-		Cursor.m_vColorSplits.emplace_back(Cursor.m_CharCount, str_length(pDisplayText), ColorRGBA(Style.m_pColors[0]));
-		if(!Wave)
-			return;
+	case EQmTitleTextColorMode::FOLLOW_GRADIENT:
+		break;
+	case EQmTitleTextColorMode::FOLLOW_SOLID:
+		First = Last = Appearance.m_BackdropEnabled ? First : Last;
+		break;
+	case EQmTitleTextColorMode::CLASSIC:
+		if(Appearance.m_TextStyle >= 1 && Appearance.m_TextStyle <= static_cast<int>(s_apStyles.size()))
+		{
+			const SQmTitleStyle &Style = *s_apStyles[Appearance.m_TextStyle - 1];
+			First = ColorRGBA(Style.m_pColors[0]);
+			Last = ColorRGBA(Style.m_pColors[Style.m_ColorCount - 1]);
+		}
+		break;
+	case EQmTitleTextColorMode::CUSTOM:
+		First = Last = ColorRGBA(Appearance.m_TextColor);
+		break;
 	}
 
-	const int CharCount = QmTitleShimmerUtf8CharCount(pDisplayText);
-	const ColorRGBA First(Style.m_pColors[0]);
-	const ColorRGBA Last(Style.m_pColors[Style.m_ColorCount - 1]);
-	const auto ColorAt = [&](int CharIndex) {
-		const float T = static_cast<float>(CharIndex) / CharCount;
-		return ColorRGBA(mix(First.r, Last.r, T), mix(First.g, Last.g, T), mix(First.b, Last.b, T));
+	// 颜色写入字形顶点，渲染时再统一乘以可见性和头衔透明度。
+	const SQmTitleShimmer Shimmer{Appearance.m_TextShimmer, 28.0f, 0.44f, 0.38f};
+	constexpr double SHIMMER_PERIOD = 1.0 / 0.28;
+	const float ShimmerTime = static_cast<float>(SHIMMER_PERIOD - std::fmod(Time, SHIMMER_PERIOD));
+	const auto ColorAt = [&](int Index, float Amount) {
+		const float T = static_cast<float>(Index) / CharCount;
+		return ColorRGBA(mix(mix(First.r, Last.r, T), 1.0f, Amount),
+			mix(mix(First.g, Last.g, T), 1.0f, Amount), mix(mix(First.b, Last.b, T), 1.0f, Amount));
 	};
 	const char *pNext = pDisplayText;
-	for(int CharIndex = 0; CharIndex < CharCount; ++CharIndex)
+	for(int Index = 0; Index < CharCount; ++Index)
 	{
 		const char *pChar = pNext;
 		str_utf8_decode(&pNext);
-		const int ByteIndex = Cursor.m_CharCount + static_cast<int>(pChar - pDisplayText);
-		if(Style.m_ColorCount > 1)
-			Cursor.m_vColorSplits.emplace_back(ByteIndex, static_cast<int>(pNext - pChar), ColorAt(CharIndex), ColorAt(CharIndex + 1));
+		const int Byte = Cursor.m_CharCount + static_cast<int>(pChar - pDisplayText);
+		const float Light = QmTitleShimmerFactor(Shimmer, Index, CharCount, ShimmerTime);
+		Cursor.m_vColorSplits.emplace_back(Byte, static_cast<int>(pNext - pChar), ColorAt(Index, Light), ColorAt(Index + 1, Light));
 		if(Wave)
 		{
-			const float Phase = pi * (Time + CharIndex / 3.0f);
-			Cursor.m_vCharOffsets.emplace_back(ByteIndex, 0.0f, std::sin(Phase) * Cursor.m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE);
+			const float Offset = static_cast<float>(std::sin(pi * (Time * 1.4 + Index / 3.0)));
+			Cursor.m_vCharOffsets.emplace_back(Byte, 0.0f, Offset * Cursor.m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE);
 		}
 	}
+}
+
+CUIRect QmMeasureTitleText(ITextRender &TextRender, const char *pText, float FontSize)
+{
+	const CUiScopedTextRenderState State(TextRender);
+	TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	CTextCursor Cursor;
+	Cursor.m_Flags = 0;
+	Cursor.m_FontSize = FontSize;
+	Cursor.m_CalculateVisualBoundingBox = true;
+	TextRender.TextEx(&Cursor, pText);
+	return QmTitleBadgeVisualBounds(Cursor);
+}
+
+void QmRenderTitleText(ITextRender &TextRender, const STextContainerIndex &Index, const CUIRect &Rect,
+	const CUIRect &VisualBounds, const SQmTitleAppearance &Appearance, float Alpha)
+{
+	const float Opacity = QmTitleOpacity(Appearance, Alpha);
+	if(!Index.Valid() || Opacity <= 0.0f)
+		return;
+	const vec2 Position = QmTitleBadgeTextPosition(Rect, VisualBounds, Appearance);
+	ColorRGBA Outline = ui_token::color::COLOR_TRANSPARENT;
+	if(!Appearance.m_BackdropEnabled)
+		Outline = ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f * Opacity);
+	else if(Appearance.m_BackdropShape != EQmTitleBackdropShape::PILL)
+		Outline = ColorRGBA(0x06080f).WithAlpha(0.62f * Opacity);
+	TextRender.RenderTextContainer(Index, ui_token::color::NEUTRAL_WHITE.WithAlpha(Opacity), Outline, Position.x, Position.y);
+}
+
+void SQmTitleBadgePlacement::UpdateText(ITextRender &TextRender, const char *pText, bool Wave, double Time)
+{
+	const int Frame = QmTitleTextFrame(m_Appearance, Wave, Time);
+	if(m_TextContainerIndex.Valid() && m_LastFrame == Frame && m_LastWave == Wave && m_LastHeight == m_Rect.h &&
+		m_LastAppearance == m_Appearance && m_DisplayText == pText)
+		return;
+	try
+	{
+		if(m_DisplayText != pText)
+			m_DisplayText = pText;
+		const CUiScopedTextRenderState State(TextRender);
+		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
+		CTextCursor Cursor;
+		Cursor.m_FontSize = m_Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(m_Rect.h) : m_Rect.h;
+		Cursor.m_CalculateVisualBoundingBox = true;
+		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, Wave, std::max(0, Frame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
+		TextRender.RecreateTextContainerSoft(m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
+		m_TextVisualBounds = QmTitleBadgeVisualBounds(Cursor);
+		m_LastFrame = Frame;
+		m_LastWave = Wave;
+		m_LastHeight = m_Rect.h;
+		m_LastAppearance = m_Appearance;
+	}
+	catch(const std::bad_alloc &)
+	{
+		TextRender.ReleaseTemporaryTextContainer(m_TextContainerIndex);
+	}
+	catch(const std::length_error &)
+	{
+		TextRender.ReleaseTemporaryTextContainer(m_TextContainerIndex);
+	}
+}
+
+void SQmTitleBadgePlacement::DeleteText(ITextRender *pTextRender)
+{
+	pTextRender->DeleteTextContainer(m_TextContainerIndex);
 }
 
 SQmTitleRenderStyle QmTitleResolveRenderStyle(const char *pServerStyleId)
