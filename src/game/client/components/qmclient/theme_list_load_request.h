@@ -16,6 +16,23 @@
 #include <utility>
 #include <vector>
 
+inline int ScanThemeEntry(const char *pName, int IsDir, int DirType, void *pUser)
+{
+	auto *pEntries = static_cast<std::vector<SThemeFileEntry> *>(pUser);
+	AppendThemeFileEntry(*pEntries, pName, IsDir != 0, DirType != IStorage::TYPE_SAVE);
+	return 0;
+}
+
+inline std::vector<SThemeFileEntry> ScanThemeEntries(IStorage &Storage)
+{
+	std::vector<SThemeFileEntry> vEntries;
+	Storage.ListDirectory(IStorage::TYPE_ALL, "themes", ScanThemeEntry, &vEntries);
+	std::sort(vEntries.begin(), vEntries.end(), [](const auto &Left, const auto &Right) {
+		return Left.m_Name < Right.m_Name;
+	});
+	return vEntries;
+}
+
 class CQmThemeListLoadJob : public IJob
 {
 	IStorage *m_pStorage;
@@ -23,24 +40,9 @@ class CQmThemeListLoadJob : public IJob
 	std::vector<SThemeFileEntry> m_vEntries;
 	bool m_Completed = false;
 
-	static int ScanCallback(const char *pName, int IsDir, int DirType, void *pUser)
-	{
-		auto *pEntries = static_cast<std::vector<SThemeFileEntry> *>(pUser);
-		// 随包 themes/ 里的 png 只是内置项缩略图（none/auto/rand 等），不能当作可选背景；
-		// 用户目录（TYPE_SAVE）仍按扩展名收录，玩家自己放进去的图片照常可选。
-		if(!IsDir && DirType != IStorage::TYPE_SAVE && IsBackgroundImageExtension(pName))
-			return 0;
-		AppendThemeFileEntry(*pEntries, pName, IsDir != 0, DirType != IStorage::TYPE_SAVE);
-		return 0;
-	}
-
 	void Run() override REQUIRES(!m_Lock)
 	{
-		std::vector<SThemeFileEntry> vEntries;
-		m_pStorage->ListDirectory(IStorage::TYPE_ALL, "themes", ScanCallback, &vEntries);
-		std::sort(vEntries.begin(), vEntries.end(), [](const auto &Left, const auto &Right) {
-			return Left.m_Name < Right.m_Name;
-		});
+		std::vector<SThemeFileEntry> vEntries = ScanThemeEntries(*m_pStorage);
 		const CLockScope Lock(m_Lock);
 		m_vEntries = std::move(vEntries);
 		m_Completed = true;

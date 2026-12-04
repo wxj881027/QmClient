@@ -451,6 +451,29 @@ void CMenuBackground::ProcessThemeIconJobs()
 	}
 }
 
+static const char *SeasonThemeName(ETimeSeason Season)
+{
+	switch(Season)
+	{
+	case ETimeSeason::SPRING:
+	case ETimeSeason::EASTER:
+		return "heavens";
+	case ETimeSeason::SUMMER:
+		return "jungle";
+	case ETimeSeason::AUTUMN:
+	case ETimeSeason::HALLOWEEN:
+		return "autumn";
+	case ETimeSeason::WINTER:
+	case ETimeSeason::XMAS:
+		return "winter";
+	case ETimeSeason::NEWYEAR:
+		return "newyear";
+	default:
+		dbg_assert_failed("Invalid season: %d", (int)Season);
+		return "heavens";
+	}
+}
+
 void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 {
 	if(!m_IsInit)
@@ -491,40 +514,54 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 		const bool SeasonsTimeOfDay = str_comp(pMenuMap, "auto_day") == 0;
 		if(SeasonsFixedDay || SeasonsTimeOfDay)
 		{
-			const ETimeSeason Season = time_season();
-			switch(Season)
-			{
-			case ETimeSeason::SPRING:
-			case ETimeSeason::EASTER:
-				pMenuMap = "heavens";
-				break;
-			case ETimeSeason::SUMMER:
-				pMenuMap = "jungle";
-				break;
-			case ETimeSeason::AUTUMN:
-			case ETimeSeason::HALLOWEEN:
-				pMenuMap = "autumn";
-				break;
-			case ETimeSeason::WINTER:
-			case ETimeSeason::XMAS:
-				pMenuMap = "winter";
-				break;
-			case ETimeSeason::NEWYEAR:
-				pMenuMap = "newyear";
-				break;
-			default:
-				dbg_assert_failed("Invalid season: %d", (int)Season);
-			}
+			pMenuMap = SeasonThemeName(time_season());
 		}
 		else if(str_comp(pMenuMap, "rand") == 0)
 		{
-			// make sure to load themes
+			// 随机只从真实主题文件里抽取；随包 png 是 .map 的封面，不能作为背景。
+			// 首个异步目录扫描尚未发布时同步扫描一次，避免退回 rand.png。
 			const std::vector<CTheme> &vThemesRef = GetThemes();
-			if(vThemesRef.size() > PREDEFINED_THEMES_COUNT)
+			bool Resolved = false;
+			const size_t RandomIndex = SelectRandomThemeIndex(vThemesRef.size(), PREDEFINED_THEMES_COUNT, (unsigned int)rand());
+			if(RandomIndex != SIZE_MAX)
 			{
-				int RandomThemeIndex = rand() % (vThemesRef.size() - PREDEFINED_THEMES_COUNT);
-				if(RandomThemeIndex + PREDEFINED_THEMES_COUNT < (int)vThemesRef.size())
-					pMenuMap = vThemesRef[RandomThemeIndex + PREDEFINED_THEMES_COUNT].m_Name.c_str();
+				const CTheme &Theme = vThemesRef[RandomIndex];
+				const std::string &File = ResolveThemeEntryFile(Theme.m_AnyFile, Theme.m_DayFile, Theme.m_NightFile, IsDaytime);
+				if(!File.empty())
+				{
+					str_copy(aMenuMapClean, File.c_str(), sizeof(aMenuMapClean));
+					pMenuMap = aMenuMapClean;
+					Resolved = true;
+				}
+			}
+			if(!Resolved)
+			{
+				try
+				{
+					const std::vector<SThemeFileEntry> vEntries = ScanThemeEntries(*Storage());
+					const size_t EntryIndex = SelectRandomThemeIndex(vEntries.size(), 0, (unsigned int)rand());
+					if(EntryIndex != SIZE_MAX)
+					{
+						const std::string &File = ResolveThemeEntryFile(vEntries[EntryIndex], IsDaytime);
+						if(!File.empty())
+						{
+							str_copy(aMenuMapClean, File.c_str(), sizeof(aMenuMapClean));
+							pMenuMap = aMenuMapClean;
+							Resolved = true;
+						}
+					}
+				}
+				catch(const std::bad_alloc &)
+				{
+				}
+				catch(const std::length_error &)
+				{
+				}
+			}
+			if(!Resolved)
+			{
+				// 目录不可读或没有可选主题时回到当前季节的正式地图主题。
+				pMenuMap = SeasonThemeName(time_season());
 			}
 		}
 
@@ -564,14 +601,14 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				str_format(pOut, OutSize, "themes/%s", pName);
 		};
 
-		auto FindThemeFile = [&](const char *pBasePath, const char *pSuffix, char *pOut, int OutSize) -> bool {
+		auto FindThemeFile = [&](const char *pBasePath, const char *pSuffix, char *pOut, int OutSize, int StorageType) -> bool {
 			const char *pThemesPrefix = str_startswith(pBasePath, "themes/");
 			if(!pThemesPrefix)
 				pThemesPrefix = str_startswith(pBasePath, "themes\\");
 			const char *pThemeName = pThemesPrefix ? pThemesPrefix : pBasePath;
 			char aFilename[IO_MAX_PATH_LENGTH];
 			str_format(aFilename, sizeof(aFilename), "%s%s", pThemeName, pSuffix);
-			return Storage()->FindFile(aFilename, "themes", IStorage::TYPE_ALL, pOut, OutSize);
+			return Storage()->FindFile(aFilename, "themes", StorageType, pOut, OutSize);
 		};
 
 		auto TryLoadTheme = [&](const char *pBasePath) -> bool {
@@ -579,16 +616,17 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_ALL) && TryLoadMenuMap(CandidatePath.c_str()))
 				return true;
 			char aFound[IO_MAX_PATH_LENGTH];
-			if(FindThemeFile(pBasePath, ".map", aFound, sizeof(aFound)) && TryLoadMenuMap(aFound))
+			if(FindThemeFile(pBasePath, ".map", aFound, sizeof(aFound), IStorage::TYPE_ALL) && TryLoadMenuMap(aFound))
 				return true;
+			// 随包 png 只是地图主题的封面；图片背景只从玩家目录读取。
 			for(const char *pExtension : BACKGROUND_IMAGE_EXTENSIONS)
 			{
 				CandidatePath = BuildThemeCandidatePath(pBasePath, pExtension);
-				if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_ALL) && LoadImageBackground(CandidatePath.c_str()))
+				if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_SAVE) && LoadImageBackground(CandidatePath.c_str()))
 				{
 					return true;
 				}
-				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound)) && LoadImageBackground(aFound))
+				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
 				{
 					return true;
 				}
@@ -600,7 +638,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				{
 					return true;
 				}
-				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound)) && LoadVideoBackground(aFound))
+				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound), IStorage::TYPE_ALL) && LoadVideoBackground(aFound))
 				{
 					return true;
 				}
@@ -616,22 +654,37 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				if(!(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && TryLoadMenuMap(aBuf)))
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound)))
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL))
 						TryLoadMenuMap(aFound);
 				}
 			}
 			else if(HasImageExtension)
 			{
-				if(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && LoadImageBackground(aBuf))
+				bool ImageLoaded = false;
+				bool UserImageFound = Storage()->FileExists(aBuf, IStorage::TYPE_SAVE);
+				if(UserImageFound && LoadImageBackground(aBuf))
 				{
 					// LoadImageBackground updates m_Loaded/m_ImageBackground.
+					ImageLoaded = true;
 				}
-				else
+				else if(!UserImageFound)
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound)) && LoadImageBackground(aFound))
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
 					{
 						// LoadImageBackground updates m_Loaded/m_ImageBackground.
+						ImageLoaded = true;
+						UserImageFound = true;
+					}
+				}
+				if(!ImageLoaded && !UserImageFound)
+				{
+					// 旧配置可能保存了随包 png 封面名；封面现在只对应同名 .map。
+					const std::string BaseName = ThemeBaseName(pMenuMap);
+					if(!BaseName.empty())
+					{
+						FormatThemePath(aBuf, sizeof(aBuf), BaseName.c_str());
+						TryLoadTheme(aBuf);
 					}
 				}
 			}
@@ -644,7 +697,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				else
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound)) && LoadVideoBackground(aFound))
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL) && LoadVideoBackground(aFound))
 					{
 						// LoadVideoBackground updates m_Loaded/m_VideoBackground.
 					}
