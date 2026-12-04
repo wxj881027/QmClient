@@ -4096,7 +4096,7 @@ void CHud::RenderMediaIsland()
 
 	const int64_t AutoCollapseTicks = std::max<int64_t>(1, (int64_t)3000 * time_freq() / 1000);
 	const bool WasLyricsActive = AnimState.m_LyricsActive;
-	bool MediaChanged = HasMediaState != AnimState.m_HasTrackIdentity;
+	// bool MediaChanged = HasMediaState != AnimState.m_HasTrackIdentity;
 
 	if(HasMediaState)
 	{
@@ -4122,7 +4122,7 @@ void CHud::RenderMediaIsland()
 			Now,
 			TrackInput);
 
-		MediaChanged |= TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED;
+		// MediaChanged |= TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED;
 		if(QmHudMediaIslandShouldRevealTrackDetails(
 			   TrackUpdate,
 			   HadMeaningfulTrackIdentity,
@@ -4149,9 +4149,10 @@ void CHud::RenderMediaIsland()
 		AnimState.m_TrackDetailsUntilTick = 0;
 	}
 
-	UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
-				 !AnimState.m_VoteActive && !RenderFinish,
-		MediaChanged);
+	// 暂停灵动岛待机动作。恢复时一并取消上方两处 MediaChanged 的注释。
+	// UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
+	// 			 !AnimState.m_VoteActive && !RenderFinish,
+	// 	MediaChanged);
 
 	if(LyricsActive || (HasMediaState && AlwaysShowTrackDetails))
 	{
