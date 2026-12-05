@@ -2971,7 +2971,7 @@ Color map tune zones by their tune zone number
 == 按物理调参区的编号给地图区块着色，方便辨认不同规则的分界。颜色只影响显示。
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== 根据当前玩家的速度与接近方向，为附近加速带的标签着色。
 
 Color of authenticated player names on scoreboard
 == 计分板中已认证玩家的名称颜色
@@ -8821,7 +8821,7 @@ Live director
 == 直播导播
 
 Live speedup label colors
-== Live speedup label colors
+== 加速带标签实时变色
 
 LLM API
 == LLM API
@@ -11122,7 +11122,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == 改完一个部位就先保存一次，避免切换角色后丢改动；颜色和贴图保持高对比，远看时更容易辨认。
 
 Pass threshold
-== Pass threshold
+== 通过速度阈值
 
 Passed
 == 通过
@@ -15397,7 +15397,7 @@ Show the server rules
 == 显示服务器规则
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 显示逆向穿过沿坐标轴放置的加速带所需的速度，关闭实体叠加时也会显示。
 
 Show tiles layers from BG map
 == 显示实体层背景地图的图块层
@@ -16075,13 +16075,13 @@ Speed:
 == 速度：
 
 Speedup label opacity
-== Speedup label opacity
+== 加速带标签不透明度
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速带通过速度阈值（0：稳定，1：最低，2：区间）。
 
 Speedup reverse hint
-== Speedup reverse hint
+== 加速带逆向通过提示
 
 Sphere
 == 球体
@@ -19390,7 +19390,7 @@ World lyrics
 == 世界歌词
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== 地图内加速带标签的不透明度（0：不可见，100：完全不透明）。
 
 Write local console contents to a text file
 == 将本地控制台内容写入文本文件
@@ -24355,15 +24355,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== 最低
 
 [Speedup reverse hint]
 Range
-== Range
+== 区间
 
 [Speedup reverse hint]
 Stable
-== Stable
+== 稳定
 
 [Start menu]
 Play

@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == Colorer les zones de tune de la carte selon leur numéro de tune zone
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== Colore les étiquettes des accélérateurs proches selon la vitesse et le sens d’approche du joueur actuel.
 
 Color of authenticated player names on scoreboard
 == Couleur des noms des joueurs authentifiés sur le tableau des scores
@@ -8611,7 +8611,7 @@ Live director
 == Réalisateur en direct
 
 Live speedup label colors
-== Live speedup label colors
+== Couleurs dynamiques des étiquettes d’accélérateurs
 
 LLM API
 == API LLM
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == Les parties sont enregistrées dans le fichier de skin ; les modifications non sauvegardées sont perdues en quittant la page.
 
 Pass threshold
-== Pass threshold
+== Seuil de vitesse de franchissement
 
 Password
 == Mot de passe
@@ -15046,7 +15046,7 @@ Show the server rules
 == Afficher les règles du serveur
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Affiche la vitesse nécessaire pour franchir à contresens les accélérateurs horizontaux ou verticaux, même si la superposition des entités est désactivée.
 
 Show tiles layers from BG map
 == Afficher les couches de tuiles de la carte de fond
@@ -15718,13 +15718,13 @@ Speed:
 == Vitesse :
 
 Speedup label opacity
-== Speedup label opacity
+== Opacité des étiquettes d’accélérateurs
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Seuil de vitesse de franchissement (0 : garanti, 1 : minimal, 2 : plage).
 
 Speedup reverse hint
-== Speedup reverse hint
+== Aide au franchissement des accélérateurs à contresens
 
 Sphere
 == Sphère
@@ -18931,7 +18931,7 @@ World lyrics
 == Paroles dans le monde
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== Opacité des étiquettes d’accélérateurs sur la carte (0 : invisibles, 100 : opaques).
 
 Write local console contents to a text file
 == Écrire le contenu de la console locale dans un fichier texte
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== Minimale
 
 [Speedup reverse hint]
 Range
-== Range
+== Plage
 
 [Speedup reverse hint]
 Stable
-== Stable
+== Garanti
 
 [Start menu]
 Play

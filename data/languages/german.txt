@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == Tune-Zonen der Karte nach ihrer Tune-Zone-Nummer färben
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== Färbt die Labels naher Speedups anhand der Geschwindigkeit und Annäherungsrichtung des aktuellen Spielers.
 
 Color of authenticated player names on scoreboard
 == Farbe der authentifizierten Spielernamen auf der Anzeigetafel
@@ -8611,7 +8611,7 @@ Live director
 == Live-Regisseur
 
 Live speedup label colors
-== Live speedup label colors
+== Dynamische Farben für Speedup-Labels
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == Die Teile stehen in der Skin-Datei; ungespeicherte Änderungen gehen beim Verlassen der Seite verloren.
 
 Pass threshold
-== Pass threshold
+== Geschwindigkeitsschwelle zum Durchfahren
 
 Password
 == Passwort
@@ -15046,7 +15046,7 @@ Show the server rules
 == Die Serverregeln anzeigen
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Zeigt die nötige Geschwindigkeit für die Fahrt gegen horizontale und vertikale Speedups auch bei ausgeschalteter Objektüberlagerung.
 
 Show tiles layers from BG map
 == Kachelebenen aus der Hintergrundkarte anzeigen
@@ -15718,13 +15718,13 @@ Speed:
 == Geschwindigkeit:
 
 Speedup label opacity
-== Speedup label opacity
+== Deckkraft der Speedup-Labels
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Geschwindigkeitsschwelle zum Durchfahren von Speedups (0: sicher, 1: Mindestwert, 2: Bereich).
 
 Speedup reverse hint
-== Speedup reverse hint
+== Hinweis zur Durchfahrt gegen den Speedup
 
 Sphere
 == Kugel
@@ -18931,7 +18931,7 @@ World lyrics
 == Liedtext in der Spielwelt
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== Deckkraft der Speedup-Labels auf der Karte (0: unsichtbar, 100: undurchsichtig).
 
 Write local console contents to a text file
 == Lokale Konsoleninhalte in eine Textdatei schreiben
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== Mindestwert
 
 [Speedup reverse hint]
 Range
-== Range
+== Bereich
 
 [Speedup reverse hint]
 Stable
-== Stable
+== Sicher
 
 [Start menu]
 Play

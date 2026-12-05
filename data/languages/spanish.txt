@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == Colorear las zonas de tune del mapa según su número de tune zone
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== Colorea las etiquetas de los aceleradores cercanos según la velocidad y la dirección de aproximación del jugador actual.
 
 Color of authenticated player names on scoreboard
 == Color de nombres de jugadores autenticados en la tabla de puntuaciones
@@ -8611,7 +8611,7 @@ Live director
 == Director en vivo
 
 Live speedup label colors
-== Live speedup label colors
+== Colores dinámicos de las etiquetas de aceleradores
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == Las piezas se almacenan en el archivo de la skin; los cambios sin guardar se pierden al salir de la página.
 
 Pass threshold
-== Pass threshold
+== Umbral de velocidad para cruzar
 
 Password
 == Contraseña
@@ -15046,7 +15046,7 @@ Show the server rules
 == Mostrar las reglas del servidor
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Muestra la velocidad necesaria para cruzar aceleradores horizontales o verticales en sentido contrario, incluso con la superposición de entidades desactivada.
 
 Show tiles layers from BG map
 == Mostrar capas de mosaicos del mapa de fondo
@@ -15718,13 +15718,13 @@ Speed:
 == Velocidad:
 
 Speedup label opacity
-== Speedup label opacity
+== Opacidad de las etiquetas de aceleradores
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Umbral de velocidad para cruzar el acelerador (0: seguro, 1: mínimo, 2: intervalo).
 
 Speedup reverse hint
-== Speedup reverse hint
+== Ayuda para cruzar aceleradores en sentido contrario
 
 Sphere
 == Esfera
@@ -18931,7 +18931,7 @@ World lyrics
 == Letra en el mundo
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== Opacidad de las etiquetas de aceleradores en el mapa (0: invisibles, 100: opacas).
 
 Write local console contents to a text file
 == Escribir contenido de la consola local a un archivo de texto
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== Mínimo
 
 [Speedup reverse hint]
 Range
-== Range
+== Intervalo
 
 [Speedup reverse hint]
 Stable
-== Stable
+== Seguro
 
 [Start menu]
 Play

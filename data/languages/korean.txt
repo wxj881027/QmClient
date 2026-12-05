@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == tune zone 번호로 맵의 tune 영역에 색상 적용
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== 현재 플레이어의 속도와 접근 방향에 따라 근처 가속 타일 라벨의 색상을 바꿉니다.
 
 Color of authenticated player names on scoreboard
 == 점수판에 인증된 플레이어 이름 색상
@@ -8611,7 +8611,7 @@ Live director
 == 라이브 디렉터
 
 Live speedup label colors
-== Live speedup label colors
+== 가속 타일 라벨 색상 실시간 변경
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == 부위는 스킨 파일에 저장됩니다. 저장하지 않은 변경은 페이지를 떠나면 사라집니다.
 
 Pass threshold
-== Pass threshold
+== 통과 속도 기준
 
 Password
 == 비밀번호
@@ -15046,7 +15046,7 @@ Show the server rules
 == 서버 규칙 표시
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 엔티티 오버레이가 꺼져 있어도 수평·수직 가속 타일을 역방향으로 통과하는 데 필요한 속도를 표시합니다.
 
 Show tiles layers from BG map
 == 배경 맵의 타일 레이어 표시
@@ -15718,13 +15718,13 @@ Speed:
 == 속도:
 
 Speedup label opacity
-== Speedup label opacity
+== 가속 타일 라벨 불투명도
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 가속 타일 통과 속도 기준(0: 안정, 1: 최소, 2: 범위).
 
 Speedup reverse hint
-== Speedup reverse hint
+== 가속 타일 역방향 통과 안내
 
 Sphere
 == 구체
@@ -18931,7 +18931,7 @@ World lyrics
 == 월드 가사
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== 맵에 표시되는 가속 타일 라벨의 불투명도(0: 보이지 않음, 100: 불투명).
 
 Write local console contents to a text file
 == 로컬 콘솔 내용을 텍스트 파일로 저장
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== 최소
 
 [Speedup reverse hint]
 Range
-== Range
+== 범위
 
 [Speedup reverse hint]
 Stable
-== Stable
+== 안정
 
 [Start menu]
 Play

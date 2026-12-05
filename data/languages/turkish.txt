@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == Haritadaki tune bölgelerini tune zone numarasına göre renklendir
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== Yakındaki hızlandırıcı etiketlerini mevcut oyuncunun hızına ve yaklaşma yönüne göre renklendirir.
 
 Color of authenticated player names on scoreboard
 == Skor tablosunda doğrulanmış oyuncu adlarının rengi
@@ -8611,7 +8611,7 @@ Live director
 == Canlı yönetmen
 
 Live speedup label colors
-== Live speedup label colors
+== Hızlandırıcı etiketlerinde dinamik renkler
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == Parçalar skin dosyasında saklanır; kaydedilmemiş değişiklikler sayfadan ayrılınca kaybolur.
 
 Pass threshold
-== Pass threshold
+== Geçiş hızı eşiği
 
 Password
 == Parola
@@ -15046,7 +15046,7 @@ Show the server rules
 == Sunucu kurallarını göster
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Varlık katmanı kapalıyken bile yatay ve dikey hızlandırıcıları ters yönde geçmek için gereken hızı gösterir.
 
 Show tiles layers from BG map
 == BG haritasından döşeme katmanlarını göster
@@ -15718,13 +15718,13 @@ Speed:
 == Hız:
 
 Speedup label opacity
-== Speedup label opacity
+== Hızlandırıcı etiketi opaklığı
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Hızlandırıcıyı geçme hızı eşiği (0: garantili, 1: en düşük, 2: aralık).
 
 Speedup reverse hint
-== Speedup reverse hint
+== Hızlandırıcıyı ters yönde geçme ipucu
 
 Sphere
 == Küre
@@ -18931,7 +18931,7 @@ World lyrics
 == Dünyada şarkı sözleri
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== Haritadaki hızlandırıcı etiketlerinin opaklığı (0: görünmez, 100: opak).
 
 Write local console contents to a text file
 == Yerel konsol içeriğini bir metin dosyasına yaz
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== En düşük
 
 [Speedup reverse hint]
 Range
-== Range
+== Aralık
 
 [Speedup reverse hint]
 Stable
-== Stable
+== Garantili
 
 [Start menu]
 Play

@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == tune zone の番号でマップの tune 領域を色分け
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== 現在のプレイヤーの速度と接近方向に応じて、近くの加速床ラベルの色を変えます。
 
 Color of authenticated player names on scoreboard
 == スコアボード上の認証済みプレイヤー名の色
@@ -8611,7 +8611,7 @@ Live director
 == ライブディレクター
 
 Live speedup label colors
-== Live speedup label colors
+== 加速床ラベルの色をリアルタイムで変更
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == パーツはスキンファイルに保存されます。未保存の変更はページを離れると失われます。
 
 Pass threshold
-== Pass threshold
+== 通過速度のしきい値
 
 Password
 == パスワード
@@ -15046,7 +15046,7 @@ Show the server rules
 == サーバールールを表示
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== エンティティのオーバーレイが無効でも、水平・垂直の加速床を逆走するのに必要な速度を表示します。
 
 Show tiles layers from BG map
 == BG マップのタイルレイヤーを表示
@@ -15718,13 +15718,13 @@ Speed:
 == 速度：
 
 Speedup label opacity
-== Speedup label opacity
+== 加速床ラベルの不透明度
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速床の通過速度のしきい値（0：安定、1：最低、2：範囲）。
 
 Speedup reverse hint
-== Speedup reverse hint
+== 加速床の逆走ヒント
 
 Sphere
 == 球体
@@ -18931,7 +18931,7 @@ World lyrics
 == ワールド内の歌詞
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== マップ上の加速床ラベルの不透明度（0：非表示、100：不透明）。
 
 Write local console contents to a text file
 == ローカルコンソールの内容をテキストファイルに書き出す
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== 最低
 
 [Speedup reverse hint]
 Range
-== Range
+== 範囲
 
 [Speedup reverse hint]
 Stable
-== Stable
+== 安定
 
 [Start menu]
 Play

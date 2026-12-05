@@ -46464,3 +46464,67 @@ brazilian_portuguese = "Cor do texto do título: gradiente do tema, cor sólida 
 portuguese = "Cor do texto do título: gradiente do tema, cor sólida do tema, clássica, personalizada"
 turkish = "Unvan metni rengi: tema renk geçişi, düz tema rengi, klasik, özel"
 polish = "Kolor tekstu tytułu: gradient motywu, jednolity kolor motywu, klasyczny, własny"
+
+[[message]]
+key = "Color nearby speedup labels according to the current player's speed and approach direction."
+[message.translations]
+simplified_chinese = "根据当前玩家的速度与接近方向，为附近加速带的标签着色。"
+traditional_chinese = "根據目前玩家的速度與接近方向，為附近加速帶的標籤上色。"
+japanese = "現在のプレイヤーの速度と接近方向に応じて、近くの加速床ラベルの色を変えます。"
+korean = "현재 플레이어의 속도와 접근 방향에 따라 근처 가속 타일 라벨의 색상을 바꿉니다."
+russian = "Окрашивать метки ближайших ускорителей в зависимости от скорости и направления движения текущего игрока."
+german = "Färbt die Labels naher Speedups anhand der Geschwindigkeit und Annäherungsrichtung des aktuellen Spielers."
+spanish = "Colorea las etiquetas de los aceleradores cercanos según la velocidad y la dirección de aproximación del jugador actual."
+french = "Colore les étiquettes des accélérateurs proches selon la vitesse et le sens d’approche du joueur actuel."
+brazilian_portuguese = "Colore as etiquetas dos aceleradores próximos conforme a velocidade e a direção de aproximação do jogador atual."
+portuguese = "Colore as etiquetas dos aceleradores próximos consoante a velocidade e a direção de aproximação do jogador atual."
+turkish = "Yakındaki hızlandırıcı etiketlerini mevcut oyuncunun hızına ve yaklaşma yönüne göre renklendirir."
+polish = "Koloruje etykiety pobliskich przyspieszaczy według prędkości i kierunku zbliżania się bieżącego gracza."
+
+[[message]]
+key = "Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off."
+[message.translations]
+simplified_chinese = "显示逆向穿过沿坐标轴放置的加速带所需的速度，关闭实体叠加时也会显示。"
+traditional_chinese = "顯示逆向穿過沿座標軸放置的加速帶所需的速度，關閉實體疊加時也會顯示。"
+japanese = "エンティティのオーバーレイが無効でも、水平・垂直の加速床を逆走するのに必要な速度を表示します。"
+korean = "엔티티 오버레이가 꺼져 있어도 수평·수직 가속 타일을 역방향으로 통과하는 데 필요한 속도를 표시합니다."
+russian = "Показывать скорость для проезда горизонтальных и вертикальных ускорителей против хода даже при отключённом слое сущностей."
+german = "Zeigt die nötige Geschwindigkeit für die Fahrt gegen horizontale und vertikale Speedups auch bei ausgeschalteter Objektüberlagerung."
+spanish = "Muestra la velocidad necesaria para cruzar aceleradores horizontales o verticales en sentido contrario, incluso con la superposición de entidades desactivada."
+french = "Affiche la vitesse nécessaire pour franchir à contresens les accélérateurs horizontaux ou verticaux, même si la superposition des entités est désactivée."
+brazilian_portuguese = "Mostra a velocidade necessária para atravessar aceleradores horizontais e verticais no sentido oposto, mesmo com a sobreposição de entidades desativada."
+portuguese = "Mostra a velocidade necessária para atravessar aceleradores horizontais e verticais no sentido oposto, mesmo com a sobreposição de entidades desativada."
+turkish = "Varlık katmanı kapalıyken bile yatay ve dikey hızlandırıcıları ters yönde geçmek için gereken hızı gösterir."
+polish = "Pokazuje prędkość potrzebną do przejazdu pod prąd przez poziome i pionowe przyspieszacze, także przy wyłączonej nakładce obiektów."
+
+[[message]]
+key = "Speedup pass threshold (0: stable, 1: minimum, 2: range)."
+[message.translations]
+simplified_chinese = "加速带通过速度阈值（0：稳定，1：最低，2：区间）。"
+traditional_chinese = "加速帶通過速度門檻（0：穩定，1：最低，2：區間）。"
+japanese = "加速床の通過速度のしきい値（0：安定、1：最低、2：範囲）。"
+korean = "가속 타일 통과 속도 기준(0: 안정, 1: 최소, 2: 범위)."
+russian = "Порог скорости проезда ускорителя (0: гарантированный, 1: минимальный, 2: диапазон)."
+german = "Geschwindigkeitsschwelle zum Durchfahren von Speedups (0: sicher, 1: Mindestwert, 2: Bereich)."
+spanish = "Umbral de velocidad para cruzar el acelerador (0: seguro, 1: mínimo, 2: intervalo)."
+french = "Seuil de vitesse de franchissement (0 : garanti, 1 : minimal, 2 : plage)."
+brazilian_portuguese = "Limite de velocidade para atravessar o acelerador (0: garantido, 1: mínimo, 2: faixa)."
+portuguese = "Limiar de velocidade para atravessar o acelerador (0: garantido, 1: mínimo, 2: intervalo)."
+turkish = "Hızlandırıcıyı geçme hızı eşiği (0: garantili, 1: en düşük, 2: aralık)."
+polish = "Próg prędkości przejazdu przez przyspieszacz (0: gwarantowany, 1: minimalny, 2: zakres)."
+
+[[message]]
+key = "World speedup label opacity (0: invisible, 100: opaque)."
+[message.translations]
+simplified_chinese = "地图内加速带标签的不透明度（0：不可见，100：完全不透明）。"
+traditional_chinese = "地圖內加速帶標籤的不透明度（0：不可見，100：完全不透明）。"
+japanese = "マップ上の加速床ラベルの不透明度（0：非表示、100：不透明）。"
+korean = "맵에 표시되는 가속 타일 라벨의 불투명도(0: 보이지 않음, 100: 불투명)."
+russian = "Непрозрачность меток ускорителей на карте (0: невидимые, 100: непрозрачные)."
+german = "Deckkraft der Speedup-Labels auf der Karte (0: unsichtbar, 100: undurchsichtig)."
+spanish = "Opacidad de las etiquetas de aceleradores en el mapa (0: invisibles, 100: opacas)."
+french = "Opacité des étiquettes d’accélérateurs sur la carte (0 : invisibles, 100 : opaques)."
+brazilian_portuguese = "Opacidade das etiquetas dos aceleradores no mapa (0: invisíveis, 100: opacas)."
+portuguese = "Opacidade das etiquetas dos aceleradores no mapa (0: invisíveis, 100: opacas)."
+turkish = "Haritadaki hızlandırıcı etiketlerinin opaklığı (0: görünmez, 100: opak)."
+polish = "Krycie etykiet przyspieszaczy na mapie (0: niewidoczne, 100: nieprzezroczyste)."

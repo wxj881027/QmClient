@@ -2890,7 +2890,7 @@ Color map tune zones by their tune zone number
 == Раскрашивать tune-зоны карты по номеру tune zone
 
 Color nearby speedup labels according to the current player's speed and approach direction.
-== Color nearby speedup labels according to the current player's speed and approach direction.
+== Окрашивать метки ближайших ускорителей в зависимости от скорости и направления движения текущего игрока.
 
 Color of authenticated player names on scoreboard
 == Цвет имён авторизованных игроков на табло
@@ -8611,7 +8611,7 @@ Live director
 == Прямой режиссёр
 
 Live speedup label colors
-== Live speedup label colors
+== Динамические цвета меток ускорителей
 
 LLM API
 == LLM API
@@ -10828,7 +10828,7 @@ Parts are stored in the skin file; unsaved changes are lost when leaving the pag
 == Части хранятся в файле скина; несохранённые изменения теряются при уходе со страницы.
 
 Pass threshold
-== Pass threshold
+== Порог скорости для проезда
 
 Password
 == Пароль
@@ -15046,7 +15046,7 @@ Show the server rules
 == Показать правила сервера
 
 Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
-== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Показывать скорость для проезда горизонтальных и вертикальных ускорителей против хода даже при отключённом слое сущностей.
 
 Show tiles layers from BG map
 == Показывать слои тайлов с фоновой карты сущностей
@@ -15718,13 +15718,13 @@ Speed:
 == Скорость:
 
 Speedup label opacity
-== Speedup label opacity
+== Непрозрачность меток ускорителей
 
 Speedup pass threshold (0: stable, 1: minimum, 2: range).
-== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Порог скорости проезда ускорителя (0: гарантированный, 1: минимальный, 2: диапазон).
 
 Speedup reverse hint
-== Speedup reverse hint
+== Подсказка проезда ускорителя против хода
 
 Sphere
 == Сфера
@@ -18931,7 +18931,7 @@ World lyrics
 == Текст песни в игровом мире
 
 World speedup label opacity (0: invisible, 100: opaque).
-== World speedup label opacity (0: invisible, 100: opaque).
+== Непрозрачность меток ускорителей на карте (0: невидимые, 100: непрозрачные).
 
 Write local console contents to a text file
 == Записать содержимое локальной консоли в текстовый файл
@@ -19842,15 +19842,15 @@ AUTO
 
 [Speedup reverse hint]
 Minimum
-== Minimum
+== Минимальный
 
 [Speedup reverse hint]
 Range
-== Range
+== Диапазон
 
 [Speedup reverse hint]
 Stable
-== Stable
+== Гарантированный
 
 [Start menu]
 Play
