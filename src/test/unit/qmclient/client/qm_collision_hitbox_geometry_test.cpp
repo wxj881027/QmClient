@@ -1,14 +1,78 @@
+#include <game/client/components/players.h>
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+TEST(CollisionHitboxLogic, FlyingHookFollowsTheInterpolatedSnapshots)
+{
+	CNetObj_Character Prev{};
+	Prev.m_HookX = 180;
+	Prev.m_HookY = 220;
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_FLYING;
+	Cur.m_HookedPlayer = -1;
+	Cur.m_HookX = 100;
+	Cur.m_HookY = 60;
+
+	const auto HookPosition = QmRenderedHookPosition(Prev, Cur, 0.25f, [](int) -> std::optional<vec2> {
+		ADD_FAILURE() << "A flying hook has no target player";
+		return std::nullopt;
+	});
+	ASSERT_TRUE(HookPosition);
+	EXPECT_EQ(*HookPosition, vec2(160.0f, 180.0f));
+}
+
+TEST(CollisionHitboxLogic, GrabbedPlayerSuppliesTheRenderedHookPosition)
+{
+	CNetObj_Character Prev{};
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_GRABBED;
+	Cur.m_HookedPlayer = 4;
+	Cur.m_HookX = 10;
+	Cur.m_HookY = 20;
+
+	const auto HookPosition = QmRenderedHookPosition(Prev, Cur, 0.5f, [](int ClientId) -> std::optional<vec2> {
+		EXPECT_EQ(ClientId, 4);
+		return vec2(300.0f, 240.0f);
+	});
+	ASSERT_TRUE(HookPosition);
+	EXPECT_EQ(*HookPosition, vec2(300.0f, 240.0f));
+}
+
+TEST(CollisionHitboxLogic, MissingHookTargetDoesNotLeaveAMarkerAtTheSnapshotEndpoint)
+{
+	CNetObj_Character Prev{};
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_GRABBED;
+	Cur.m_HookedPlayer = 4;
+	Cur.m_HookX = 10;
+	Cur.m_HookY = 20;
+
+	EXPECT_FALSE(QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; }));
+}
+
+TEST(CollisionHitboxLogic, RetractedHookClearsThePreviousMarker)
+{
+	CNetObj_Character Prev{};
+	Prev.m_HookState = HOOK_FLYING;
+	Prev.m_HookX = 180;
+	Prev.m_HookY = 220;
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_RETRACTED;
+	Cur.m_HookedPlayer = -1;
+
+	EXPECT_FALSE(QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; }));
+}
 
 TEST(CollisionHitboxLogic, CapsuleOutlineHandlesDegenerateAndAxisAlignedLasers)
 {
