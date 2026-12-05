@@ -561,6 +561,10 @@ const char *SettingsSkinEffectiveFrameContextName(const SSettingsResourceFrameCo
 size_t SettingsSkinSourceBytesEstimate(int Width, int Height, int PixelCopies);
 size_t SettingsSkinSourceBytesBudgetForDevice(size_t ConfiguredBudgetBytes, bool DeviceBudgetAvailable,
 	uint64_t DeviceBudgetBytes, uint64_t DeviceUsageBytes);
+constexpr bool SettingsSkinDeviceBudgetExceeded(size_t ConfiguredBudgetBytes, size_t EffectiveBudgetBytes, size_t SourceBytesInUse)
+{
+	return EffectiveBudgetBytes < ConfiguredBudgetBytes && SourceBytesInUse > EffectiveBudgetBytes;
+}
 bool SettingsSkinResidencyShouldReclaim(bool BytesBudgetExceeded, bool CountFuseExceeded);
 constexpr size_t SettingsSkinInactiveResidencyLimit(size_t ConfiguredLimit)
 {
