@@ -416,6 +416,37 @@ namespace qm_card_registry
 			return (Code >= 'a' && Code <= 'z') || (Code >= 0x3400 && Code <= 0x4dbf) || (Code >= 0x4e00 && Code <= 0x9fff);
 		}
 
+		size_t CountSearchWordCharacters(const std::string &Text)
+		{
+			size_t Count = 0;
+			for(const char *p = Text.c_str(); *p != '\0';)
+			{
+				const int Code = str_utf8_tolower_codepoint(str_utf8_decode(&p));
+				if(IsFuzzyWordCharacter(Code))
+					++Count;
+			}
+			return Count;
+		}
+
+		std::vector<std::string> BuildParticleStrippedTokens(const std::vector<std::string> &vTokens)
+		{
+			std::vector<std::string> vStripped;
+			vStripped.reserve(vTokens.size());
+			bool Changed = false;
+			for(const std::string &Token : vTokens)
+			{
+				std::string Stripped = qm_settings_search::StripSearchParticles(Token);
+				if(Stripped != Token)
+				{
+					Changed = true;
+					if(CountSearchWordCharacters(Stripped) < 2)
+						return vTokens;
+				}
+				vStripped.push_back(std::move(Stripped));
+			}
+			return Changed ? vStripped : vTokens;
+		}
+
 		struct SFuzzySearchToken
 		{
 			std::array<int, SEARCH_MAX_FUZZY_TOKEN> m_aCharacters{};
@@ -783,7 +814,17 @@ namespace qm_card_registry
 			if(!vResults.empty())
 				return vResults;
 		}
-		return SearchCardsMatching(vQuestionTokens, Model, true);
+		const auto vParticleTokens = BuildParticleStrippedTokens(vQuestionTokens);
+		if(vParticleTokens != vQuestionTokens)
+		{
+			vResults = SearchCardsMatching(vParticleTokens, Model, false);
+			if(!vResults.empty())
+				return vResults;
+		}
+		vResults = SearchCardsMatching(vQuestionTokens, Model, true);
+		if(!vResults.empty() || vParticleTokens == vQuestionTokens)
+			return vResults;
+		return SearchCardsMatching(vParticleTokens, Model, true);
 	}
 
 	const char *MigrateLegacyKey(const char *pLegacyKey)

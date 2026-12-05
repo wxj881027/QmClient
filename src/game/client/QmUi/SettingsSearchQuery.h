@@ -74,6 +74,29 @@ namespace qm_settings_search
 		const size_t End = Query.find_last_not_of(' ');
 		return End != std::string_view::npos ? Query.substr(0, End + 1) : std::string_view{};
 	}
+
+	// 只折叠词组中间的“的/地/得”：保留“目的/的确/有的/标的”等词首或词尾用法。
+	// 调用方应保证折叠后仍是可检索的词组，避免退化成单字大范围命中。
+	inline std::string StripSearchParticles(std::string_view Text)
+	{
+		std::string Result;
+		Result.reserve(Text.size());
+		size_t Index = 0;
+		while(Index < Text.size())
+		{
+			const char *pStart = Text.data() + Index;
+			const char *pCursor = pStart;
+			const int Code = str_utf8_decode(&pCursor);
+			if(Code < 0)
+				return {};
+			const size_t Length = static_cast<size_t>(pCursor - pStart);
+			const bool InMiddle = Index != 0 && Index + Length < Text.size();
+			if(!(InMiddle && (Code == 0x7684 || Code == 0x5730 || Code == 0x5f97)))
+				Result.append(pStart, Length);
+			Index += Length;
+		}
+		return Result;
+	}
 }
 
 #endif
