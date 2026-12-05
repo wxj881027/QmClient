@@ -795,6 +795,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 로그 파일 상세도 조정 (-3=없음, -2=오류만, -1=경고, 0=정보, 1=디버그, 2=추적)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -1938,6 +1941,9 @@ Black
 Black Flash: Void Rift
 == 흑섬: 공허의 균열
 
+Black hole
+== 블랙홀
+
 Blank asset auto fallback
 == 빈 자산 자동 대체
 
@@ -2291,6 +2297,12 @@ Category
 
 Category name
 == 카테고리 이름
+
+Celestial theme
+== 천체 테마
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 천체 칭호 테마: 달, 태양, 지구, 샛별, 블랙홀
 
 Censor replacement character
 == 차단 단어 대체 문자
@@ -2661,6 +2673,15 @@ Classic arc
 Classic PowerShell
 == 클래식 PowerShell
 
+Classic text
+== 클래식 글자색
+
+Classic text palette
+== 클래식 글자색 팔레트
+
+Classic title text palette (1-5)
+== 클래식 칭호 글자색 팔레트(1–5)
+
 Clear
 == 지우기
 
@@ -2867,6 +2888,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone 번호로 맵의 tune 영역에 색상 적용
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 현재 플레이어의 속도와 접근 방향에 따라 근처 가속 타일 라벨의 색상을 바꿉니다.
 
 Color of authenticated player names on scoreboard
 == 점수판에 인증된 플레이어 이름 색상
@@ -3740,6 +3764,9 @@ Custom text color
 
 Custom title
 == 사용자 지정 칭호
+
+Custom title text color
+== 칭호 글자색 직접 선택
 
 Custom translation prompt (overrides built-in)
 == 사용자 정의 번역 프롬프트 (내장 프롬프트 덮어쓰기)
@@ -4833,6 +4860,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == 더미 네임플레이트 강도 행 Y 오프셋
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy skin
 == 더미 스킨
 
@@ -4928,6 +4961,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 각 서비스에는 해당 API 키와 네트워크 연결이 필요합니다. 키를 바꾼 뒤에는 테스트 번역을 다시 실행하세요.
+
+Earth
+== 지구
 
 Ease in out quad
 == 이즈 인 아웃 쿼드
@@ -6819,6 +6855,9 @@ Go forward the specified duration
 Go to keyframe
 == 키프레임으로 이동
 
+Go!
+== Go!
+
 Gores
 == 고어스
 
@@ -8571,6 +8610,9 @@ Literal
 Live director
 == 라이브 디렉터
 
+Live speedup label colors
+== 가속 타일 라벨 색상 실시간 변경
+
 LLM API
 == LLM API
 
@@ -9411,6 +9453,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == 팀원이 더 있습니다...
 
+Morning star
+== 샛별
+
 Morph
 == 변형
 
@@ -9662,6 +9707,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == 네임플레이트 강도 행 Y 오프셋
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == 이름표 오프셋
@@ -10776,6 +10827,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == 부위는 스킨 파일에 저장됩니다. 저장하지 않은 변경은 페이지를 떠나면 사라집니다.
 
+Pass threshold
+== 통과 속도 기준
+
 Password
 == 비밀번호
 
@@ -11414,9 +11468,6 @@ Position Y
 
 Position:
 == 위치:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== 맵을 혼자 연습하고, 메인 월드 고스트를 숨기고, 이번 시간을 표시하며, 연습 명령을 키에 지정합니다.
 
 Practice mode can't be enabled in team 0 mode.
 == 팀 0 모드에서는 연습 모드를 활성화할 수 없습니다
@@ -13119,6 +13170,9 @@ Rounded caps
 Rounded outer corners
 == 바깥 모서리 둥글게
 
+Rounded pill
+== 둥근 캡슐
+
 Route Echo messages to notifications
 == Echo 메시지를 알림으로 전달
 
@@ -14061,6 +14115,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == 더미의 작은 화면 표시
 
+Show a subtle shimmer on title text
+== 칭호 글자에 은은한 광택 표시
+
 Show advanced translation options
 == 고급 번역 옵션 표시
 
@@ -14111,6 +14168,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 선택한 쿼드의 경계 표시. 여러 쿼드의 경계 사각형을 표시함. 그룹 정렬 시 유용함
+
+Show brackets around plain titles
+== 텍스트 전용 칭호에 괄호 표시
+
+Show brackets around titles without a backdrop
+== 배경이 없는 칭호에 괄호 표시
 
 Show broadcast messages in-game
 == 게임 내에서 방송 메시지 표시
@@ -14937,6 +15000,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == 얼음 발사체와 레이저가 Tee를 얼릴 수 있는 범위 표시
 
+Show the celestial title backdrop
+== 천체 칭호 배경 표시
+
 Show the chat scrollbar on the right
 == 채팅 스크롤바를 오른쪽에 표시
 
@@ -14964,6 +15030,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD에 이번 연습 시간을 표시합니다
 
+Show the QmClient logo on the title
+== 칭호에 QmClient 로고 표시
+
+Show the QmClient logo on the title backdrop
+== 칭호 배경에 QmClient 로고 표시
+
 Show the reason in name plates
 == 네임플레이트에 사유 표시
 
@@ -14973,8 +15045,14 @@ Show the screen center line
 Show the server rules
 == 서버 규칙 표시
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 엔티티 오버레이가 꺼져 있어도 수평·수직 가속 타일을 역방향으로 통과하는 데 필요한 속도를 표시합니다.
+
 Show tiles layers from BG map
 == 배경 맵의 타일 레이어 표시
+
+Show title backdrop
+== 칭호 배경 표시
 
 Show title setting hints immediately in small text
 == 칭호 설정 도움말을 작은 글씨로 즉시 표시
@@ -15639,6 +15717,15 @@ Speed up the demo
 Speed:
 == 속도:
 
+Speedup label opacity
+== 가속 타일 라벨 불투명도
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 가속 타일 통과 속도 기준(0: 안정, 1: 최소, 2: 범위).
+
+Speedup reverse hint
+== 가속 타일 역방향 통과 안내
+
 Sphere
 == 구체
 
@@ -15669,14 +15756,8 @@ Sponsor support
 Sponsor title
 == 후원자 칭호
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 후원자 칭호 모양: 0 = 캡슐, 1–5 = 텍스트 색상 조합
-
 Sponsor title badge opacity (0-100)
 == 후원자 칭호 전체 불투명도 (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 후원자 칭호 스타일: 0 = 달, 1 = 태양
 
 Sponsors:
 == 스폰서:
@@ -15731,6 +15812,12 @@ Standard
 
 Star
 == 별
+
+Star aura
+== 별의 후광
+
+Star horizon
+== 별의 지평선
 
 Stardust: Constellation
 == 별가루: 별자리
@@ -15992,6 +16079,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick 조준
+
+Subtle title text shimmer
+== 칭호 글자에 은은한 광택
 
 Success
 == 성공
@@ -16668,6 +16758,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == 테마
 
+Theme gradient
+== 테마 그라데이션
+
+Theme solid
+== 테마 단색
+
 Themes directory
 == 테마 디렉터리
 
@@ -16971,6 +17067,12 @@ Titanium Silver
 Title
 == 제목
 
+Title backdrop shape
+== 칭호 배경 모양
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 칭호 배경 모양: 0 = 캡슐, 1 = 후광, 2 = 지평선
+
 Title bob angular speed in 1/100 rad/s
 == 칭호 흔들림 각속도 (1/100 rad/s)
 
@@ -17004,6 +17106,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 칭호 서버가 아직 채팅 스타일을 지원하지 않습니다
 
+Title server does not support extended appearance yet
+== 칭호 서버가 확장 외형을 아직 지원하지 않습니다
+
 Title server does not support text titles yet
 == 칭호 서버가 아직 텍스트형 칭호를 지원하지 않습니다
 
@@ -17015,6 +17120,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 칭호 스타일
+
+Title text color mode
+== 칭호 글자색 모드
+
+Title text color: theme gradient, theme solid, classic, custom
+== 칭호 글자색: 테마 그라데이션, 테마 단색, 클래식, 사용자 지정
 
 Title too long or contains unsupported characters
 == 칭호가 너무 길거나 지원하지 않는 문자가 있습니다
@@ -17394,8 +17505,8 @@ Tune zone (map / override)
 Tuning parameter
 == 튜닝 매개변수
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== "메인 월드 고스트 표시"를 끄면 다른 플레이어를 포함해 서버에서 오는 모든 Tee가 숨겨집니다. 켜 둔 상태에서는 불투명도 슬라이더로 보이는 정도를 정할 수 있습니다. 바인드 행은 연습 메뉴와 같은 명령을 보내므로 채팅창을 열 필요가 없습니다.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == "물에 빠지면 자동 채팅"을 켜고 보낼 "채팅 메시지"를 입력한 뒤, 원하면 "물에 빠지면 이모티콘 보내기"와 이모티콘 ID를 설정하세요.
@@ -18819,6 +18930,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 World lyrics
 == 월드 가사
 
+World speedup label opacity (0: invisible, 100: opaque).
+== 맵에 표시되는 가속 타일 라벨의 불투명도(0: 보이지 않음, 100: 불투명).
+
 Write local console contents to a text file
 == 로컬 콘솔 내용을 텍스트 파일로 저장
 
@@ -19725,6 +19839,18 @@ AUTO
 [Spectators]
 %d others…
 == %d 명 더…
+
+[Speedup reverse hint]
+Minimum
+== 최소
+
+[Speedup reverse hint]
+Range
+== 범위
+
+[Speedup reverse hint]
+Stable
+== 안정
 
 [Start menu]
 Play

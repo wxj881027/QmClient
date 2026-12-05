@@ -795,6 +795,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 調整日誌文件中的信息量（-3 = 無，-2 = 僅錯誤，-1 = 警告，0 = 信息，1 = 調試，2 = 跟蹤）
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -1938,6 +1941,9 @@ Black
 Black Flash: Void Rift
 == 黑閃：虛空裂隙
 
+Black hole
+== 黑洞
+
 Blank asset auto fallback
 == 空白資源自動回退
 
@@ -2291,6 +2297,12 @@ Category
 
 Category name
 == 分類名稱
+
+Celestial theme
+== 天體主題
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 天體頭銜主題：月亮、太陽、地球、晨星、黑洞
 
 Censor replacement character
 == 屏蔽詞替換字符
@@ -2661,6 +2673,15 @@ Classic arc
 Classic PowerShell
 == 經典 PowerShell
 
+Classic text
+== 經典文字配色
+
+Classic text palette
+== 經典配色方案
+
+Classic title text palette (1-5)
+== 經典頭銜文字配色（1–5）
+
 Clear
 == 清空
 
@@ -2867,6 +2888,9 @@ Color
 
 Color map tune zones by their tune zone number
 == 按物理調參區的編號給地圖區塊著色，方便辨認不同規則的分界。顏色只影響顯示。
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 根據目前玩家的速度與接近方向，為附近加速帶的標籤上色。
 
 Color of authenticated player names on scoreboard
 == 計分板中已認證玩家的名稱顏色
@@ -3740,6 +3764,9 @@ Custom text color
 
 Custom title
 == 自訂頭銜
+
+Custom title text color
+== 自訂頭銜文字顏色
 
 Custom translation prompt (overrides built-in)
 == 自定義翻譯提示詞（覆蓋內置提示詞）
@@ -4833,6 +4860,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == 分身名牌鉤子強度行 Y 偏移
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy skin
 == 分身皮膚
 
@@ -4928,6 +4961,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只開收到訊息翻譯，確認服務商和金鑰可用再開傳送翻譯；目標語言設成自己實際使用的語言。公共聊天裡自動翻譯傳送內容可能造成語義偏差，謹慎開啟。
+
+Earth
+== 地球
 
 Ease in out quad
 == 緩入緩出二次
@@ -6819,6 +6855,9 @@ Go forward the specified duration
 Go to keyframe
 == 定位關鍵影格
 
+Go!
+== Go!
+
 Gores
 == Gores 模式
 
@@ -8571,6 +8610,9 @@ Literal
 Live director
 == 直播導播
 
+Live speedup label colors
+== 加速帶標籤即時變色
+
 LLM API
 == LLM API
 
@@ -9411,6 +9453,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == 更多隊友……
 
+Morning star
+== 晨星
+
 Morph
 == 形變
 
@@ -9662,6 +9707,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == 名字板強弱行 Y 偏移
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == 暱稱距離
@@ -10776,6 +10827,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == 改完一個部位就先儲存一次，避免切換角色後丟改動；顏色和貼圖保持高對比，遠看時更容易辨認。
 
+Pass threshold
+== 通過速度門檻
+
 Password
 == 密碼
 
@@ -11414,9 +11468,6 @@ Position Y
 
 Position:
 == 座標
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== 私下練習整張地圖：可隱藏主世界影子、顯示本次用時，並為練習指令綁定快捷鍵。
 
 Practice mode can't be enabled in team 0 mode.
 == 0 隊模式下不能開啟練習模式
@@ -13119,6 +13170,9 @@ Rounded caps
 Rounded outer corners
 == 外角圓角
 
+Rounded pill
+== 圓潤膠囊
+
 Route Echo messages to notifications
 == Echo 消息改走通知欄
 
@@ -14061,6 +14115,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == 顯示分身的小視窗
 
+Show a subtle shimmer on title text
+== 顯示頭銜文字的微光效果
+
 Show advanced translation options
 == 顯示進階翻譯選項
 
@@ -14111,6 +14168,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 顯示所選四邊形的邊界。如果有多個四邊形，它會顯示包圍矩形的邊界。對齊一組四邊形時很有幫助
+
+Show brackets around plain titles
+== 純文字頭銜顯示括號
+
+Show brackets around titles without a backdrop
+== 無底圖時為頭銜加上括號
 
 Show broadcast messages in-game
 == 在遊戲中顯示廣播消息
@@ -14937,6 +15000,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == 顯示冰彈和冰雷射能凍住角色的範圍
 
+Show the celestial title backdrop
+== 顯示天體頭銜底圖
+
 Show the chat scrollbar on the right
 == 在右側顯示聊天捲軸
 
@@ -14964,6 +15030,12 @@ Show the pet
 Show the practice run timer in the HUD
 == 在 HUD 上顯示本次練習用時
 
+Show the QmClient logo on the title
+== 顯示頭銜上的 QmClient 標誌
+
+Show the QmClient logo on the title backdrop
+== 在頭銜底圖上顯示 QmClient 標誌
+
 Show the reason in name plates
 == 名牌上顯示敵意原因
 
@@ -14973,8 +15045,14 @@ Show the screen center line
 Show the server rules
 == 顯示伺服器規則
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 顯示逆向穿過沿座標軸放置的加速帶所需的速度，關閉實體疊加時也會顯示。
+
 Show tiles layers from BG map
 == 顯示實體層背景地圖的圖塊層
+
+Show title backdrop
+== 顯示頭銜底圖
 
 Show title setting hints immediately in small text
 == 立即以小字顯示頭銜設定提示
@@ -15639,6 +15717,15 @@ Speed up the demo
 Speed:
 == 速度：
 
+Speedup label opacity
+== 加速帶標籤不透明度
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速帶通過速度門檻（0：穩定，1：最低，2：區間）。
+
+Speedup reverse hint
+== 加速帶逆向通過提示
+
 Sphere
 == 球體
 
@@ -15669,14 +15756,8 @@ Sponsor support
 Sponsor title
 == 贊助頭銜
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 贊助頭銜外觀：0 = 膠囊，1–5 = 文字配色
-
 Sponsor title badge opacity (0-100)
 == 贊助頭銜整體不透明度（0-100）
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 贊助頭銜樣式：0 = 月亮，1 = 太陽
 
 Sponsors:
 == 贊助者：
@@ -15731,6 +15812,12 @@ Standard
 
 Star
 == 星形
+
+Star aura
+== 無框星霧
+
+Star horizon
+== 星軌地平
 
 Stardust: Constellation
 == 星鏈：星海連線
@@ -15992,6 +16079,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick 瞄準
+
+Subtle title text shimmer
+== 頭銜文字微光
 
 Success
 == 成功
@@ -16668,6 +16758,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == 主題
 
+Theme gradient
+== 主題漸層
+
+Theme solid
+== 主題純色
+
 Themes directory
 == 主題目錄
 
@@ -16971,6 +17067,12 @@ Titanium Silver
 Title
 == 標題
 
+Title backdrop shape
+== 頭銜底圖形狀
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 頭銜底圖形狀：0 = 圓潤膠囊，1 = 無框星霧，2 = 星軌地平
+
 Title bob angular speed in 1/100 rad/s
 == 頭銜浮動角速度（1/100 弧度每秒）
 
@@ -17004,6 +17106,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 頭銜伺服器尚不支援發言樣式
 
+Title server does not support extended appearance yet
+== 頭銜伺服器暫未支援擴充外觀
+
 Title server does not support text titles yet
 == 頭銜伺服器暫不支援文字款頭銜
 
@@ -17015,6 +17120,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 頭銜風格
+
+Title text color mode
+== 頭銜文字配色模式
+
+Title text color: theme gradient, theme solid, classic, custom
+== 頭銜文字配色：主題漸層、主題純色、經典、自訂
 
 Title too long or contains unsupported characters
 == 頭銜過長或包含不支援的字符
@@ -17394,8 +17505,8 @@ Tune zone (map / override)
 Tuning parameter
 == 調校參數
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== 快速練習在本地複製地圖並模擬自己的 Tee，伺服器上的真實 Tee 留在進入點；其他玩家以伺服器側影子顯示，開關和機關不會因你的練習而改變。「主世界影子」控制是否顯示這些 Tee，透明度滑桿控制可見度；計時器顯示本次練習用時，繫結行直接傳送練習命令。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件觸發後，按設定機率傳送聊天訊息；「表情」開關額外傳送指定 ID 的表情。訊息文字為空時不傳送，機率低於 100% 時不是每次死亡都觸發。
@@ -18819,6 +18930,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 World lyrics
 == 世界歌詞
 
+World speedup label opacity (0: invisible, 100: opaque).
+== 地圖內加速帶標籤的不透明度（0：不可見，100：完全不透明）。
+
 Write local console contents to a text file
 == 將本地控制台內容寫入文本文件
 
@@ -19725,6 +19839,18 @@ AUTO
 [Spectators]
 %d others…
 == %d 其他…
+
+[Speedup reverse hint]
+Minimum
+== 最低
+
+[Speedup reverse hint]
+Range
+== 區間
+
+[Speedup reverse hint]
+Stable
+== 穩定
 
 [Start menu]
 Play

@@ -73,7 +73,7 @@ void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, con
 CUIRect QmMeasureTitleText(ITextRender &TextRender, const char *pText, float FontSize)
 {
 	const CUiScopedTextRenderState State(TextRender);
-	TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	TextRender.SetRenderFlags(0);
 	CTextCursor Cursor;
 	Cursor.m_Flags = 0;
 	Cursor.m_FontSize = FontSize;
@@ -99,16 +99,19 @@ void QmRenderTitleText(ITextRender &TextRender, const STextContainerIndex &Index
 
 void SQmTitleBadgePlacement::UpdateText(ITextRender &TextRender, const char *pText, bool Wave, double Time)
 {
+	STextContainerLayout Layout = TextRender.GetTextContainerLayout();
+	Layout.m_RenderFlags = 0;
 	const int Frame = QmTitleTextFrame(m_Appearance, Wave, Time);
 	if(m_TextContainerIndex.Valid() && m_LastFrame == Frame && m_LastWave == Wave && m_LastHeight == m_Rect.h &&
-		m_LastAppearance == m_Appearance && m_DisplayText == pText)
+		m_LastLayout == Layout && m_LastAppearance == m_Appearance && m_DisplayText == pText)
 		return;
 	try
 	{
 		if(m_DisplayText != pText)
 			m_DisplayText = pText;
 		const CUiScopedTextRenderState State(TextRender);
-		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+		// 与聊天正文使用同一物理像素网格，避免小字号笔画落到相邻像素之间。
+		TextRender.SetRenderFlags(Layout.m_RenderFlags);
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(m_Rect.h) : m_Rect.h;
@@ -119,6 +122,7 @@ void SQmTitleBadgePlacement::UpdateText(ITextRender &TextRender, const char *pTe
 		m_LastFrame = Frame;
 		m_LastWave = Wave;
 		m_LastHeight = m_Rect.h;
+		m_LastLayout = Layout;
 		m_LastAppearance = m_Appearance;
 	}
 	catch(const std::bad_alloc &)

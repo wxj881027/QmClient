@@ -90,6 +90,7 @@ private:
 	int m_LastFrame = -2;
 	bool m_LastWave = false;
 	float m_LastHeight = 0.0f;
+	STextContainerLayout m_LastLayout;
 	SQmTitleAppearance m_LastAppearance;
 };
 

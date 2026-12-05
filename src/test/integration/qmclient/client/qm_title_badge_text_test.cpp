@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/qm_title_badge.h>
 
+#include <cmath>
 #include <test/support/qm_real_ui_fixture.h>
 
 class QmTitleBadgeText : public qm_ui_test::CRealUiFixture
@@ -11,12 +12,13 @@ protected:
 	}
 };
 
-TEST_F(QmTitleBadgeText, RealGlyphsStayCenteredAtFractionalChatCoordinates)
+TEST_F(QmTitleBadgeText, SmallRealGlyphsSnapToPixelsNearTheBadgeCenter)
 {
 	auto *pText = m_Ui.TextRender();
 	for(const float ScreenHeight : {300.0f, 600.0f})
 	{
 		Graphics().MapScreen(0.0f, 0.0f, ScreenHeight * 16.0f / 9.0f, ScreenHeight);
+		const float Pixel = ScreenHeight / Graphics().ScreenHeight();
 		for(const float Height : {6.0f, 9.25f, 24.0f})
 		{
 			for(const char *pLabel : {"很有问题", "Agpy", "A猫g"})
@@ -35,16 +37,41 @@ TEST_F(QmTitleBadgeText, RealGlyphsStayCenteredAtFractionalChatCoordinates)
 				QmRenderTitleText(*pText, Badge.m_TextContainerIndex, Shifted, Badge.m_TextVisualBounds, Badge.m_Appearance, 1.0f);
 				ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
 				const auto &Submission = Graphics().m_vTextSubmissions.front();
+				const float PixelX = Submission.m_Screen.x / Pixel;
+				const float PixelY = Submission.m_Screen.y / Pixel;
+				EXPECT_NEAR(PixelX, std::round(PixelX), 0.0001f);
+				EXPECT_NEAR(PixelY, std::round(PixelY), 0.0001f);
 				// 读取真实文字绘制提交时的投影，验证最终字形中心而非预先计算的位置。
 				const float CenterY = Badge.m_TextVisualBounds.y + Badge.m_TextVisualBounds.h * 0.5f - Submission.m_Screen.y;
 				const float CenterX = Badge.m_TextVisualBounds.x + Badge.m_TextVisualBounds.w * 0.5f - Submission.m_Screen.x;
-				EXPECT_NEAR(CenterY, Badge.m_Rect.y + Height * 0.5f + AnimationOffset.y, 0.0001f);
-				EXPECT_NEAR(CenterX, Badge.m_Rect.x + Badge.m_Rect.w * 0.5f - 0.5f * Height / 24.0f + AnimationOffset.x, 0.0001f);
+				EXPECT_NEAR(CenterY, Badge.m_Rect.y + Height * 0.5f + AnimationOffset.y, Pixel * 0.5f + 0.0001f);
+				EXPECT_NEAR(CenterX, Badge.m_Rect.x + Badge.m_Rect.w * 0.5f - 0.5f * Height / 24.0f + AnimationOffset.x, Pixel * 0.5f + 0.0001f);
 				EXPECT_FLOAT_EQ(Submission.m_OutlineColor.a, 0.0f);
 				Badge.DeleteText(pText);
 			}
 		}
 	}
+}
+
+TEST_F(QmTitleBadgeText, StaticBadgeRebuildsGlyphsWhenThePixelScaleChanges)
+{
+	auto &TextRender = *m_Ui.TextRender();
+	SQmTitleBadgePlacement Badge;
+	Badge.m_Rect = {17.15f, 21.35f, 80.0f, 9.25f};
+	Badge.m_Appearance.m_TextShimmer = false;
+	Graphics().MapScreen(0.0f, 0.0f, 960.0f, 540.0f);
+	Badge.UpdateText(TextRender, "星河", false, 0.0);
+	ASSERT_TRUE(Badge.m_TextContainerIndex.Valid());
+
+	Graphics().ResetCounters();
+	Graphics().MapScreen(0.0f, 0.0f, 640.0f, 360.0f);
+	Badge.UpdateText(TextRender, "星河", false, 0.0);
+	EXPECT_GT(Graphics().m_BufferBytes, 0u);
+
+	Graphics().ResetCounters();
+	Badge.UpdateText(TextRender, "星河", false, 0.0);
+	EXPECT_EQ(Graphics().m_BufferBytes, 0u);
+	Badge.DeleteText(&TextRender);
 }
 
 TEST_F(QmTitleBadgeText, PreparingBadgePreservesChatContainerAndRendererState)
@@ -175,8 +202,9 @@ TEST_F(QmTitleBadgeText, PlainTitleFadesAtTheStartOfTheChatPrefix)
 	QmRenderTitleText(*pText, Title.m_TextContainerIndex, Shifted, Title.m_TextVisualBounds, Title.m_Appearance, 0.5f);
 	ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
 	const auto &Submitted = Graphics().m_vTextSubmissions.front();
-	EXPECT_FLOAT_EQ(Title.m_TextVisualBounds.x + Title.m_TextVisualBounds.w * 0.5f - Submitted.m_Screen.x, Shifted.x + Shifted.w * 0.5f);
-	EXPECT_FLOAT_EQ(Title.m_TextVisualBounds.y + Title.m_TextVisualBounds.h * 0.5f - Submitted.m_Screen.y, Shifted.y + Shifted.h * 0.5f);
+	const vec2 PixelScale = Graphics().ScreenPixelScale();
+	EXPECT_NEAR(Title.m_TextVisualBounds.x + Title.m_TextVisualBounds.w * 0.5f - Submitted.m_Screen.x, Shifted.x + Shifted.w * 0.5f, 0.5f / PixelScale.x + 0.0001f);
+	EXPECT_NEAR(Title.m_TextVisualBounds.y + Title.m_TextVisualBounds.h * 0.5f - Submitted.m_Screen.y, Shifted.y + Shifted.h * 0.5f, 0.5f / PixelScale.y + 0.0001f);
 	EXPECT_FLOAT_EQ(Submitted.m_TextColor.a, 0.2f);
 	EXPECT_FLOAT_EQ(Submitted.m_OutlineColor.a, 0.1f);
 	Title.DeleteText(pText);
@@ -185,6 +213,7 @@ TEST_F(QmTitleBadgeText, PlainTitleFadesAtTheStartOfTheChatPrefix)
 TEST_F(QmTitleBadgeText, RealGlyphBoundsStayOutsideTheCelestialStageAtEveryNameplateScale)
 {
 	auto &TextRender = *m_Ui.TextRender();
+	const float HalfPixel = 0.5f / Graphics().ScreenPixelScale().x;
 	for(int Scale : {50, 100, 200})
 	{
 		const float Height = QmNameplateTitleHeight(30.0f, Scale);
@@ -205,8 +234,8 @@ TEST_F(QmTitleBadgeText, RealGlyphBoundsStayOutsideTheCelestialStageAtEveryNamep
 				QmRenderTitleText(TextRender, Badge.m_TextContainerIndex, Badge.m_Rect, Badge.m_TextVisualBounds, Badge.m_Appearance, 1.0f);
 				ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
 				const float Left = Badge.m_TextVisualBounds.x - Graphics().m_vTextSubmissions[0].m_Screen.x;
-				EXPECT_GE(Left + 0.0001f, Badge.m_Rect.x + QmTitleBadgeLeftPad(ShowLogo) * Height / 24.0f);
-				EXPECT_LE(Left + Badge.m_TextVisualBounds.w, Badge.m_Rect.x + Size.x - 27.5f * Height / 24.0f + 0.0001f);
+				EXPECT_GE(Left + HalfPixel + 0.0001f, Badge.m_Rect.x + QmTitleBadgeLeftPad(ShowLogo) * Height / 24.0f);
+				EXPECT_LE(Left + Badge.m_TextVisualBounds.w, Badge.m_Rect.x + Size.x - 27.5f * Height / 24.0f + HalfPixel + 0.0001f);
 				Badge.DeleteText(&TextRender);
 			}
 		}
@@ -245,7 +274,7 @@ TEST_F(QmTitleBadgeText, OpenBackdropsProtectTheTextAndHorizonLiftsItAboveTheTra
 		EXPECT_FLOAT_EQ(Submission.m_TextColor.a, 0.25f);
 		EXPECT_FLOAT_EQ(Submission.m_OutlineColor.a, Shape == EQmTitleBackdropShape::PILL ? 0.0f : 0.62f * 0.25f);
 		const float CenterY = Badge.m_TextVisualBounds.y + Badge.m_TextVisualBounds.h * 0.5f - Submission.m_Screen.y;
-		EXPECT_NEAR(CenterY, Shape == EQmTitleBackdropShape::HORIZON ? 31.0f : 32.0f, 0.0001f);
+		EXPECT_NEAR(CenterY, Shape == EQmTitleBackdropShape::HORIZON ? 31.0f : 32.0f, 0.5f / Graphics().ScreenPixelScale().y + 0.0001f);
 	}
 	Badge.DeleteText(&TextRender);
 }

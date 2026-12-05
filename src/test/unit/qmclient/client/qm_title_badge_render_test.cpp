@@ -45,6 +45,7 @@ namespace
 		std::vector<int> m_vCreatedContainers;
 		std::vector<SGeometryDraw> m_vGeometryDraws;
 		std::vector<SDistanceDraw> m_vDistanceDraws;
+		std::vector<SRoundedRectSdfParams> m_vRoundedDraws;
 		struct SQuad
 		{
 			std::array<vec2, 4> m_aPoints;
@@ -53,7 +54,7 @@ namespace
 		};
 		std::array<ColorRGBA, 4> m_aColors;
 		std::vector<SQuad> m_vQuads;
-		int m_Shadows = 0;
+		int m_LegacyRects = 0;
 		float m_Zoom = 1.0f;
 		uint32_t m_ResetVersion = 0;
 		uint32_t GraphicsResourcesResetVersion() const override { return m_ResetVersion; }
@@ -116,8 +117,14 @@ namespace
 		// TextureSet），标 override 会编译失败，行为也完全一样。
 		bool HasRoundedRectSdf() override { return m_HasSdf; }
 		bool HasRoundedRectSdfTexture() override { return m_HasSdfTexture; }
-		void RenderRoundedRectSdf(const SRoundedRectSdfParams &Params) override { m_vDistanceDraws.push_back({m_Texture.Id(), Params}); }
-		void DrawRect(float, float, float, float, ColorRGBA, int, float) override { ++m_Shadows; }
+		void RenderRoundedRectSdf(const SRoundedRectSdfParams &Params) override
+		{
+			if(Params.m_TextureParams0.x == ROUNDED_RECT_SDF_TEXTURE_DISTANCE)
+				m_vDistanceDraws.push_back({m_Texture.Id(), Params});
+			else
+				m_vRoundedDraws.push_back(Params);
+		}
+		void DrawRect(float, float, float, float, ColorRGBA, int, float) override { ++m_LegacyRects; }
 		void QuadsBegin() override {}
 		void QuadsEnd() override {}
 		void SetColor(ColorRGBA Color) override { m_aColors.fill(Color); }
@@ -266,7 +273,37 @@ TEST_F(CQmTitleBadgeRender, DisabledOrTransparentBackdropsSubmitNoGeometry)
 	EXPECT_TRUE(m_Graphics.m_vDistanceDraws.empty());
 	EXPECT_TRUE(m_Graphics.m_vGeometryDraws.empty());
 	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
-	EXPECT_EQ(m_Graphics.m_Shadows, 0);
+	EXPECT_EQ(m_Graphics.m_LegacyRects, 0);
+}
+
+TEST_F(CQmTitleBadgeRender, SmallPillFadesAcrossTheSamePhysicalPixelAtDifferentZoomLevels)
+{
+	const CUIRect Rect{10.25f, 20.25f, 54.0f, 12.0f};
+	SQmTitleAppearance Appearance;
+	Appearance.m_ShowLogo = false;
+	for(const float Zoom : {2.0f, 4.0f})
+	{
+		m_Graphics.m_Zoom = Zoom;
+		m_Graphics.m_vQuads.clear();
+		m_Badge.RenderSurface(&m_Graphics, Rect, Appearance, 1.0f, 0.0);
+		float FadedExtent = 0.0f;
+		for(const auto &Quad : m_Graphics.m_vQuads)
+		{
+			bool Visible = false;
+			float Top = 0.0f;
+			for(size_t Index = 0; Index < Quad.m_aPoints.size(); ++Index)
+			{
+				const auto Point = Quad.m_aPoints[Index];
+				const auto Alpha = Quad.m_aColors[Index].a;
+				Visible |= Alpha > 0.0f;
+				if(Alpha == 0.0f && Point.x >= Rect.x + Rect.h * 0.5f && Point.x <= Rect.x + Rect.w - Rect.h * 0.5f)
+					Top = std::max(Top, (Rect.y - Point.y) * Zoom);
+			}
+			if(Visible)
+				FadedExtent = std::max(FadedExtent, Top);
+		}
+		EXPECT_NEAR(FadedExtent, 0.5f, 0.0001f);
+	}
 }
 
 TEST_F(CQmTitleBadgeRender, OpenBackdropsUseDistinctFeatheredGeometryAndCanHideTheLogo)
@@ -277,7 +314,6 @@ TEST_F(CQmTitleBadgeRender, OpenBackdropsUseDistinctFeatheredGeometryAndCanHideT
 	m_Badge.RenderSurface(&m_Graphics, m_Rect, Appearance, 1.0f, 0.0);
 	auto Previous = m_Graphics.m_vQuads;
 	ASSERT_FALSE(Previous.empty());
-	EXPECT_EQ(m_Graphics.m_Shadows, 1);
 	for(const auto Shape : {EQmTitleBackdropShape::AURA, EQmTitleBackdropShape::HORIZON})
 	{
 		m_Graphics.m_vQuads.clear();
@@ -285,7 +321,6 @@ TEST_F(CQmTitleBadgeRender, OpenBackdropsUseDistinctFeatheredGeometryAndCanHideT
 		m_Badge.RenderSurface(&m_Graphics, m_Rect, Appearance, 1.0f, 0.0);
 		ASSERT_FALSE(m_Graphics.m_vQuads.empty());
 		EXPECT_NE(Previous, m_Graphics.m_vQuads);
-		EXPECT_EQ(m_Graphics.m_Shadows, 1);
 		bool VisibleOutside = false;
 		bool TransparentOutside = false;
 		for(const auto &Quad : m_Graphics.m_vQuads)
@@ -499,6 +534,25 @@ TEST_F(CQmDeveloperBadgeRender, FieldsKeepTheOriginalDesignCoordinates)
 	EXPECT_FLOAT_EQ(Wordmark.m_TextureParams0.z * Wordmark.m_Rect.w, 1.0f);
 	EXPECT_FLOAT_EQ(Wordmark.m_TextureParams1.z, 4.0f / 32.0f);
 	EXPECT_FLOAT_EQ(Code.m_TextureParams1.z, 4.0f / 20.0f);
+}
+
+TEST_F(CQmDeveloperBadgeRender, SmallDeveloperCapsuleUsesPhysicalAntialiasingWithLegacyFallback)
+{
+	Init();
+	m_Graphics.m_Zoom = 0.375f;
+	Render(0.4f);
+	ASSERT_EQ(m_Graphics.m_vRoundedDraws.size(), 1u);
+	const auto &Surface = m_Graphics.m_vRoundedDraws[0];
+	EXPECT_FLOAT_EQ(Surface.m_Params.y, 1.0f / m_Graphics.m_Zoom);
+	EXPECT_EQ(Surface.m_Rect, vec4(10, 20, 91, 24));
+	EXPECT_FLOAT_EQ(Surface.m_FillColor.a, 0.4f);
+	EXPECT_FLOAT_EQ(Surface.m_BorderColor.a, 0.4f);
+	EXPECT_EQ(m_Graphics.m_LegacyRects, 0);
+
+	m_Graphics.m_HasSdf = false;
+	Render(0.4f);
+	EXPECT_EQ(m_Graphics.m_vRoundedDraws.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_LegacyRects, 2);
 }
 
 TEST_F(CQmDeveloperBadgeRender, CameraZoomReusesBothFieldsWithoutUploadsOrContainerRebuilds)

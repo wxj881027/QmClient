@@ -47,9 +47,26 @@ void QmDrawBadgeCapsuleGeometry(IGraphics *pGraphics, const CUIRect &Rect, Color
 {
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
+	const float BorderWidth = std::min(Rect.w, Rect.h) / 24.0f;
+	const vec2 PixelScale = pGraphics->ScreenPixelScale();
+	const float PixelsPerUnit = std::min(PixelScale.x, PixelScale.y);
+	if(pGraphics->HasRoundedRectSdf() && PixelsPerUnit > 0.0f)
+	{
+		const float Radius = Rect.h * 0.5f;
+		const float Pixel = 1.0f / PixelsPerUnit;
+		IGraphics::SRoundedRectSdfParams Params;
+		Params.m_Rect = vec4(Rect.x, Rect.y, Rect.w, Rect.h);
+		Params.m_FillColor = vec4(Background.r, Background.g, Background.b, Background.a);
+		Params.m_BorderColor = vec4(Border.r, Border.g, Border.b, Border.a);
+		Params.m_CornerRadii = vec4(Radius, Radius, Radius, Radius);
+		Params.m_Params = vec4(BorderWidth, Pixel, Pixel * 2.0f, 0.0f);
+		pGraphics->TextureClear();
+		pGraphics->RenderRoundedRectSdf(Params);
+		return;
+	}
 	pGraphics->DrawRect(Rect.x, Rect.y, Rect.w, Rect.h, Border, IGraphics::CORNER_ALL, Rect.h * 0.5f);
 	CUIRect Inside;
-	Rect.Margin(std::min(Rect.w, Rect.h) / 24.0f, &Inside);
+	Rect.Margin(BorderWidth, &Inside);
 	pGraphics->DrawRect(Inside.x, Inside.y, Inside.w, Inside.h, Background, IGraphics::CORNER_ALL, Inside.h * 0.5f);
 }
 

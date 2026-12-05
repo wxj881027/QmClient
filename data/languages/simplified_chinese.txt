@@ -810,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 调整日志文件中的信息量（-3 = 无，-2 = 仅错误，-1 = 警告，0 = 信息，1 = 调试，2 = 跟踪）
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == 调整鼠标灵敏度和光标限制
 
@@ -1983,6 +1986,9 @@ Black
 Black Flash: Void Rift
 == 黑闪：虚空裂隙
 
+Black hole
+== 黑洞
+
 Blank asset auto fallback
 == 空白资源自动回退
 
@@ -2361,6 +2367,12 @@ Category
 Category name
 == 分类名称
 
+Celestial theme
+== 天体主题
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 天体头衔主题：月亮、太阳、地球、晨星、黑洞
+
 Censor replacement character
 == 屏蔽词替换字符
 
@@ -2736,6 +2748,15 @@ Classic arc
 Classic PowerShell
 == 经典 PowerShell
 
+Classic text
+== 经典文字配色
+
+Classic text palette
+== 经典配色方案
+
+Classic title text palette (1-5)
+== 经典头衔文字配色（1–5）
+
 Clear
 == 清空
 
@@ -2948,6 +2969,9 @@ Color
 
 Color map tune zones by their tune zone number
 == 按物理调参区的编号给地图区块着色，方便辨认不同规则的分界。颜色只影响显示。
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 根据当前玩家的速度与接近方向，为附近加速带的标签着色。
 
 Color of authenticated player names on scoreboard
 == 计分板中已认证玩家的名称颜色
@@ -3836,6 +3860,9 @@ Custom text color
 
 Custom title
 == 自定义头衔
+
+Custom title text color
+== 自定义头衔文字颜色
 
 Custom translation prompt (overrides built-in)
 == 自定义翻译提示词（覆盖内置提示词）
@@ -4953,6 +4980,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == 分身名牌钩子强度行 Y 偏移
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy only
 == 仅分身
 
@@ -5051,6 +5084,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只开收到消息翻译，确认服务商和密钥可用再开发送翻译；目标语言设成自己实际使用的语言。公共聊天里自动翻译发送内容可能造成语义偏差，谨慎开启。
+
+Earth
+== 地球
 
 Ease in out quad
 == 缓入缓出二次
@@ -6984,6 +7020,9 @@ Go forward the specified duration
 Go to keyframe
 == 定位关键帧
 
+Go!
+== Go!
+
 Gores
 == Gores 模式
 
@@ -8781,6 +8820,9 @@ Literal
 Live director
 == 直播导播
 
+Live speedup label colors
+== 加速带标签实时变色
+
 LLM API
 == LLM API
 
@@ -9648,6 +9690,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == 更多队友……
 
+Morning star
+== 晨星
+
 Morph
 == 形变
 
@@ -9902,6 +9947,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == 铭牌强弱行 Y 偏移
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == 昵称距离
@@ -11070,6 +11121,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == 改完一个部位就先保存一次，避免切换角色后丢改动；颜色和贴图保持高对比，远看时更容易辨认。
 
+Pass threshold
+== 通过速度阈值
+
 Passed
 == 通过
 
@@ -11717,9 +11771,6 @@ Position:
 
 Practice
 == 练习
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== 私下练习整张地图：可隐藏主世界影子、显示本次用时，并为练习命令绑定快捷键。
 
 Practice mode can't be enabled in team 0 mode.
 == 0 队模式下不能开启练习模式
@@ -13446,6 +13497,9 @@ Rounded caps
 Rounded outer corners
 == 外角圆角
 
+Rounded pill
+== 圆润胶囊
+
 Route Echo messages to notifications
 == Echo 消息改走通知栏
 
@@ -14406,6 +14460,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == 显示分身小视图
 
+Show a subtle shimmer on title text
+== 显示头衔文字的微光效果
+
 Show advanced translation options
 == 显示高级翻译选项
 
@@ -14456,6 +14513,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 显示所选四边形的边界。选中多个四边形时会显示整体包围矩形，对齐一组四边形时很有用
+
+Show brackets around plain titles
+== 纯文字头衔显示括号
+
+Show brackets around titles without a backdrop
+== 无底图时给头衔加括号
 
 Show broadcast messages in-game
 == 在游戏中显示广播消息
@@ -15288,6 +15351,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == 显示冰弹和冰激光能冻住角色的范围
 
+Show the celestial title backdrop
+== 显示天体头衔底图
+
 Show the chat scrollbar on the right
 == 在右侧显示聊天框滚动条
 
@@ -15315,6 +15381,12 @@ Show the pet
 Show the practice run timer in the HUD
 == 在 HUD 上显示本次练习用时
 
+Show the QmClient logo on the title
+== 显示头衔上的 QmClient 标志
+
+Show the QmClient logo on the title backdrop
+== 在头衔底图上显示 QmClient 标志
+
 Show the reason in name plates
 == 名牌上显示敌意原因
 
@@ -15324,8 +15396,14 @@ Show the screen center line
 Show the server rules
 == 显示服务器规则
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 显示逆向穿过沿坐标轴放置的加速带所需的速度，关闭实体叠加时也会显示。
+
 Show tiles layers from BG map
 == 显示实体层背景地图的图块层
+
+Show title backdrop
+== 显示头衔底图
 
 Show title setting hints immediately in small text
 == 立即以小字显示头衔设置提示
@@ -15996,6 +16074,15 @@ Speed up the demo
 Speed:
 == 速度：
 
+Speedup label opacity
+== 加速带标签不透明度
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速带通过速度阈值（0：稳定，1：最低，2：区间）。
+
+Speedup reverse hint
+== 加速带逆向通过提示
+
 Sphere
 == 球体
 
@@ -16026,14 +16113,8 @@ Sponsor support
 Sponsor title
 == 赞助头衔
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 赞助头衔外观：0 = 胶囊，1–5 = 文字配色
-
 Sponsor title badge opacity (0-100)
 == 赞助头衔整体不透明度（0-100）
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 赞助头衔样式：0 = 月亮，1 = 太阳
 
 Sponsors:
 == 赞助者：
@@ -16088,6 +16169,12 @@ Standard
 
 Star
 == 星形
+
+Star aura
+== 无框星雾
+
+Star horizon
+== 星轨地平
 
 Stardust: Constellation
 == 星链：星海连线
@@ -16358,6 +16445,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick 瞄准
+
+Subtle title text shimmer
+== 头衔文字微光
 
 Success
 == 成功
@@ -17064,6 +17154,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == 主题
 
+Theme gradient
+== 主题渐变
+
+Theme solid
+== 主题纯色
+
 Themes directory
 == 主题目录
 
@@ -17373,6 +17469,12 @@ Titanium Silver
 Title
 == 标题
 
+Title backdrop shape
+== 头衔底图形状
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 头衔底图形状：0 = 圆润胶囊，1 = 无框星雾，2 = 星轨地平
+
 Title bob angular speed in 1/100 rad/s
 == 头衔浮动角速度（1/100 弧度每秒）
 
@@ -17406,6 +17508,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 头衔服务器尚不支持发言样式
 
+Title server does not support extended appearance yet
+== 头衔服务器暂不支持扩展外观
+
 Title server does not support text titles yet
 == 头衔服务器暂不支持文字款头衔
 
@@ -17417,6 +17522,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 头衔风格
+
+Title text color mode
+== 头衔文字配色模式
+
+Title text color: theme gradient, theme solid, classic, custom
+== 头衔文字配色：主题渐变、主题纯色、经典、自定义
 
 Title too long or contains unsupported characters
 == 头衔过长或包含不支持的字符
@@ -17805,8 +17916,8 @@ Tune zone (map / override)
 Tuning parameter
 == 调校参数
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== 快速练习在本地复制地图并模拟自己的 Tee，服务器上的真实 Tee 留在进入点；其他玩家以服务器侧影子显示，开关和机关不会因你的练习而改变。「主世界影子」控制是否显示这些 Tee，透明度滑杆控制可见度；计时器显示本次练习用时，绑定行直接发送练习命令。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件触发后，按设定概率发送聊天消息；「表情」开关额外发送指定 ID 的表情。消息文本为空时不发送，概率低于 100% 时不是每次死亡都触发。
@@ -19277,6 +19388,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == 世界歌词
+
+World speedup label opacity (0: invisible, 100: opaque).
+== 地图内加速带标签的不透明度（0：不可见，100：完全不透明）。
 
 Write local console contents to a text file
 == 将本地控制台内容写入文本文件
@@ -24238,6 +24352,18 @@ AUTO
 [Spectators]
 %d others…
 == %d 其他…
+
+[Speedup reverse hint]
+Minimum
+== 最低
+
+[Speedup reverse hint]
+Range
+== 区间
+
+[Speedup reverse hint]
+Stable
+== 稳定
 
 [Start menu]
 Play
