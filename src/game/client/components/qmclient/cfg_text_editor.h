@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CFG_TEXT_EDITOR_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CFG_TEXT_EDITOR_H
 
+#include "console_syntax.h"
+
 #include <cstddef>
 #include <functional>
 #include <string>
@@ -49,12 +51,14 @@ namespace qm_cfg_editor
 		TOO_MANY_NESTING,
 		MISSING_KEY,
 		UNKNOWN_KEY,
+		COMMAND_SYNTAX,
 	};
 
 	struct SIssueEntry
 	{
 		size_t m_Line = 0;
 		EIssue m_Issue = EIssue::LINE_TOO_LONG;
+		std::optional<QmConsoleSyntax::SDiagnostic> m_Diagnostic;
 	};
 
 	// 英文源串，UI 层再过 Localize；新增枚举值必须在这里补一条。
@@ -84,6 +88,15 @@ namespace qm_cfg_editor
 	// 逐行校验：单行字节上限、引号闭合、bind 嵌套深度、键名是否可识别。
 	// Lookup 为空时跳过键名检查（纯文本校验）。
 	std::vector<SIssueEntry> Validate(std::string_view Text, const FKeyLookup &Lookup = nullptr);
+
+	struct SLineAnalysis
+	{
+		QmConsoleSyntax::SAnalysis m_Syntax;
+		std::vector<SIssueEntry> m_vIssues;
+	};
+
+	SLineAnalysis AnalyzeLine(std::string_view Text, size_t Line, const QmConsoleSyntax::SSources &Sources,
+		std::optional<size_t> Cursor = std::nullopt);
 
 	// 逻辑行数（与 SplitLines 同一口径：结尾换行之后还有一行空行），至少 1。
 	size_t CountLines(std::string_view Text);
@@ -134,16 +147,6 @@ namespace qm_cfg_editor
 	// 抽成函数只是为了让「行号与当前行高亮必须同式」这条契约可被单测锁住。
 	float RowTopFor(float FirstRowTopY, float ScrollOffsetY, int RowIndex, float RowStep);
 
-	// 光标所在的「词」：字母数字、下划线、连字符、点、斜杠、加号、冒号都算词内字符，
-	// 这样 bind Ctrl+、qm_bind/、cl_showhud 都能整段补全。rWordStart 是词首偏移。
-	std::string WordAt(std::string_view Text, size_t Cursor, size_t &rWordStart);
-
-	// 补全匹配：候选以当前词开头（不区分大小写）。词为空时不匹配（避免一次列出全部）。
-	bool MatchesCompletion(std::string_view Candidate, std::string_view Prefix);
-
-	// 把光标处的词替换成 Suggestion，返回新正文（供 CLineInput::Set 使用）。
-	std::string ApplyCompletion(std::string_view Text, size_t WordStart, size_t Cursor, std::string_view Suggestion);
-
 	// 一份 cfg 会通过 exec 拉起别的 cfg，这就是「嵌套」：控制台按行顺序展开，
 	// 同一文件被 exec 两次就会执行两次，exec 自己就是无限递归。
 	struct SExecRef
@@ -160,26 +163,8 @@ namespace qm_cfg_editor
 	// 是否 exec 了自身：同一份文件自引用一定无限递归，编辑器必须当错误提示。
 	bool ExecsItself(std::string_view Text, std::string_view OwnPath);
 
-	// 语法着色区间。m_CharIndex / m_Length 与 STextColorSplit 同口径：按字形计，
-	// 不是字节；这样多字节注释不会让后续行的着色整体错位。
-	enum class ESyntaxKind
-	{
-		KEYWORD, // bind / unbind / exec / echo / say / toggle 等控制台动词
-		KEY, // bind / unbind 的第二个词：键名（含 Ctrl+ 前缀）
-		PATH, // exec 的目标，或任何以 .cfg 结尾的词
-		STRING, // 引号包起来的整段
-		COMMENT, // 行首 '#' 到行尾
-	};
-
-	struct SSyntaxSpan
-	{
-		size_t m_CharIndex = 0;
-		size_t m_Length = 0;
-		ESyntaxKind m_Kind = ESyntaxKind::KEYWORD;
-	};
-
-	// 按行扫描正文并给出着色区间；跨度不重叠、按出现顺序排列。
-	std::vector<SSyntaxSpan> SyntaxSpans(std::string_view Text);
+	// 把每行的局部字节范围映射到整份文档，包括换行所占的字节。
+	QmConsoleSyntax::SCompletion CompletionAt(std::string_view Text, size_t Cursor, const QmConsoleSyntax::SSources &Sources);
 }
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_CFG_TEXT_EDITOR_H

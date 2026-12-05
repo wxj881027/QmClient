@@ -1,134 +1,155 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CONSOLE_SYNTAX_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CONSOLE_SYNTAX_H
 
-#include "console_appearance.h"
-
-#include <base/str.h>
-
-#include <engine/textrender.h>
-
-#include <new>
-#include <stdexcept>
+#include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace QmConsoleSyntax
 {
-	inline bool IsNumber(std::string_view Token)
-	{
-		size_t Position = 0;
-		if(!Token.empty() && (Token[0] == '+' || Token[0] == '-'))
-			++Position;
-		bool HasDigit = false;
-		while(Position < Token.size() && Token[Position] >= '0' && Token[Position] <= '9')
-		{
-			HasDigit = true;
-			++Position;
-		}
-		if(Position < Token.size() && Token[Position] == '.')
-		{
-			++Position;
-			while(Position < Token.size() && Token[Position] >= '0' && Token[Position] <= '9')
-			{
-				HasDigit = true;
-				++Position;
-			}
-		}
-		if(!HasDigit)
-			return false;
-		if(Position < Token.size() && (Token[Position] == 'e' || Token[Position] == 'E'))
-		{
-			++Position;
-			if(Position < Token.size() && (Token[Position] == '+' || Token[Position] == '-'))
-				++Position;
-			const size_t ExponentStart = Position;
-			while(Position < Token.size() && Token[Position] >= '0' && Token[Position] <= '9')
-				++Position;
-			if(Position == ExponentStart)
-				return false;
-		}
-		return Position == Token.size();
-	}
+enum class EDomain
+{
+	LOCAL,
+	REMOTE,
+};
 
-	// 只生成显示颜色，不参与命令解析或执行；位置始终按 UTF-8 字节计算。
-	inline void AppendColors(const char *pText, const QmConsoleAppearance::SPalette &Palette, std::vector<STextColorSplit> &vColors, int Offset = 0)
-	{
-		const std::string_view Text(pText);
-		bool Command = true;
-		size_t Position = 0;
-		while(Position < Text.size())
-		{
-			if(str_isspace(Text[Position]))
-			{
-				++Position;
-				continue;
-			}
-			const size_t Start = Position;
-			ColorRGBA Color;
-			if(Text[Position] == '#')
-			{
-				Position = Text.size();
-				Color = Palette.m_MutedText;
-			}
-			else if(Text[Position] == ';')
-			{
-				++Position;
-				Color = Palette.m_MutedText;
-				Command = true;
-			}
-			else if(Text[Position] == '"')
-			{
-				++Position;
-				while(Position < Text.size())
-				{
-					if(Text[Position] == '\\' && Position + 1 < Text.size())
-						Position += 2;
-					else if(Text[Position++] == '"')
-						break;
-				}
-				Color = Palette.m_aColors[QmConsoleAppearance::STRING];
-				Command = false;
-			}
-			else
-			{
-				while(Position < Text.size() && !str_isspace(Text[Position]) && Text[Position] != ';' && Text[Position] != '#' && Text[Position] != '"')
-					++Position;
-				const auto Kind = Command ? QmConsoleAppearance::COMMAND :
-							    (IsNumber(Text.substr(Start, Position - Start)) ? QmConsoleAppearance::NUMBER : QmConsoleAppearance::PARAMETER);
-				Color = Palette.m_aColors[Kind];
-				Command = false;
-			}
-			vColors.emplace_back(Offset + static_cast<int>(Start), static_cast<int>(Position - Start), Color);
-		}
-	}
+enum class ESource
+{
+	NONE,
+	COMMAND,
+	KEY,
+	SETTING,
+	LITERAL,
+	CFG_FILE,
+	MAP,
+	TUNE,
+};
 
-	// 输入行高亮是可选装饰；完整准备失败时清空颜色，不留下半份字节范围。
-	inline bool PrepareInputColors(const char *pText, int CursorOffset, const char *pComposition,
-		const QmConsoleAppearance::SPalette &Palette, std::vector<STextColorSplit> &vColors)
-	{
-		vColors.clear();
-		try
-		{
-			std::string DisplayText(pText);
-			if(pComposition != nullptr)
-			{
-				if(CursorOffset < 0 || static_cast<size_t>(CursorOffset) > DisplayText.size())
-					return false;
-				DisplayText.insert(static_cast<size_t>(CursorOffset), pComposition);
-			}
-			AppendColors(DisplayText.c_str(), Palette, vColors);
-			return true;
-		}
-		catch(const std::bad_alloc &)
-		{
-		}
-		catch(const std::length_error &)
-		{
-		}
-		vColors.clear();
-		return false;
-	}
+enum class EConfig
+{
+	NONE,
+	INT,
+	COLOR,
+	STRING,
+};
+
+struct SConfig
+{
+	EConfig m_Type = EConfig::NONE;
+	int m_Min = 0;
+	int m_Max = 0;
+};
+
+struct SCommand
+{
+	std::string m_Name;
+	std::string m_Params;
+	std::string m_Help;
+	SConfig m_Config;
+};
+
+struct SSources
+{
+	std::function<std::optional<SCommand>(EDomain, std::string_view)> m_FindCommand;
+	std::function<SConfig(EDomain, std::string_view)> m_FindConfig;
+	std::function<bool(std::string_view)> m_IsValidKey;
+	std::function<void(EDomain, ESource, std::vector<std::string> &)> m_List;
+	bool m_RemoteReady = false;
+	int m_MaxClients = 128;
+};
+
+struct SRange
+{
+	size_t m_RawStart = 0;
+	size_t m_RawEnd = 0;
+};
+
+enum class EToken
+{
+	COMMAND,
+	PARAMETER,
+	NUMBER,
+	STRING,
+	KEY,
+	PATH,
+	COMMENT,
+	SEPARATOR,
+};
+
+struct SToken
+{
+	SRange m_Range;
+	std::string m_Value;
+	EToken m_Kind;
+	int m_QuoteDepth = 0;
+	int m_NestingDepth = 0;
+	bool m_ExecPath = false;
+};
+
+enum class EIssue
+{
+	UNTERMINATED_QUOTE,
+	UNKNOWN_COMMAND,
+	INVALID_KEY,
+	UNKNOWN_CONFIG,
+	MISSING_ARGUMENT,
+	INVALID_INTEGER,
+	INVALID_FLOAT,
+	INVALID_COLOR,
+	INVALID_VICTIM,
+	INVALID_LITERAL,
+	OUT_OF_RANGE,
+	TOO_MANY_NESTING,
+};
+
+struct SDiagnostic
+{
+	SRange m_Range;
+	EIssue m_Issue;
+	std::string m_Value;
+	std::string m_Suggestion;
+};
+
+enum class ERole
+{
+	NONE,
+	COMMAND,
+	ARGUMENT,
+	FREE_TEXT,
+	COMMENT,
+};
+
+struct SCompletion
+{
+	SRange m_Replace;
+	std::string m_Prefix;
+	std::string m_Command;
+	std::vector<std::string> m_vCandidates;
+	EDomain m_Domain = EDomain::LOCAL;
+	ESource m_Source = ESource::NONE;
+	ERole m_Role = ERole::NONE;
+	int m_Argument = -1;
+	int m_OuterQuotes = 0;
+	bool m_Quoted = false;
+	bool m_KeyNeedsCommand = false;
+};
+
+struct SAnalysis
+{
+	std::vector<SToken> m_vTokens;
+	std::vector<SDiagnostic> m_vDiagnostics;
+	SCompletion m_Completion;
+};
+
+// Nullopt 表示没有编辑中的 token。只传当前物理行，所有区间均为 UTF-8 字节。
+SAnalysis Analyze(std::string_view Line, std::optional<size_t> Cursor = std::nullopt,
+	const SSources &Sources = {}, EDomain Domain = EDomain::LOCAL, bool CheckSemantics = true);
+std::optional<SAnalysis> TryAnalyze(std::string_view Line, std::optional<size_t> Cursor, const SSources &Sources, EDomain Domain);
+bool IsNumber(std::string_view Value);
+const SDiagnostic *PreferredDiagnostic(const std::vector<SDiagnostic> &vDiagnostics, size_t Cursor);
 }
 
 #endif

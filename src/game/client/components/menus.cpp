@@ -71,6 +71,7 @@
 #include <game/client/components/menu_background.h>
 #include <game/client/components/qmclient/bind_index.h>
 #include <game/client/components/qmclient/browser_workspace_route.h>
+#include <game/client/components/qmclient/cfg_editor_ui.h>
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/demo_ui.h>
 #include <game/client/components/qmclient/favorite_map_note_input.h>
@@ -10086,6 +10087,12 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	{
 		m_MenuOutsideClickPending = true;
 		m_MenuOutsideClickHadPopup = m_Popup != POPUP_NONE || Ui()->IsPopupOpen();
+	}
+
+	if(IsActive() && qm_cfg_editor_ui::HandleInput(*GameClient(), Event))
+	{
+		MarkMenuInteraction();
+		return true;
 	}
 
 	if(m_BindEditorWorkspaceActive && IsActive() && HandleBindEditorWorkspaceInput(Event))

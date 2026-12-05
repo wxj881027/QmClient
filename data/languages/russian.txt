@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == Неверный ID клиента для перемещения в зрители
 
+Invalid color '%s'
+== Недопустимый цвет «%s»
+
 Invalid command or parameters.
 == Недопустимая команда или параметры.
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == Неверный ID
 
+Invalid integer '%s'
+== Недопустимое целое число «%s»
+
 Invalid map file or filename.
 == Недопустимый файл карты или имя файла.
+
+Invalid number '%s'
+== Недопустимое число «%s»
 
 Invalid option
 == Неверная опция
 
+Invalid option '%s'
+== Недопустимый вариант «%s»
+
 Invalid or duplicate configuration path.
 == Некорректный или повторяющийся путь к файлу настроек.
+
+Invalid player target '%s'
+== Недопустимая цель «%s»
 
 Invalid public word list response. Previous words remain active.
 == Некорректный ответ общего списка слов. Продолжает действовать прежний список.
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == Разное
+
+Missing argument '%s'
+== Отсутствует аргумент «%s»
 
 Mix rate
 == Частота микширования
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == Слишком много файлов настроек.
 
+Too many nested commands
+== Слишком глубокая вложенность команд
+
 Too many translation tasks
 == Слишком много задач перевода
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Неизвестный аргумент. Проверьте '/rescuemode list'
 
+Unknown command '%s'
+== Неизвестная команда «%s»
+
+Unknown command '%s' (did you mean '%s'?)
+== Неизвестная команда «%s». Возможно, имелась в виду команда «%s»?
+
 Unknown emote. Use /emote to see available emotes.
 == Неизвестная эмоция. Используйте /emote для просмотра доступных эмоций.
 
+Unknown key '%s'
+== Неизвестная клавиша «%s»
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Неизвестный параметр. Допустимые значения: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Неизвестная настройка «%s»
 
 Unknown sponsor chat style
 == Неизвестный стиль чата спонсора
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == Несохраненные изменения
+
+Unterminated quote
+== Незакрытая кавычка
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Снимите галочки «Показывать большие эмоции других игроков» и «Показывать запущенные эмоции», чтобы меньше отвлекаться. Нажав на клавишу запуска эмоций, назначьте переключатель этого режима.
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == Действительно
+
+Value '%s' is out of range
+== Значение «%s» выходит за допустимый диапазон
 
 Vanilla skins only
 == Только ванильные скины

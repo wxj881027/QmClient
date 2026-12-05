@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == Ungültige Client-ID zum Verschieben zu Zuschauern
 
+Invalid color '%s'
+== Ungültige Farbe „%s“
+
 Invalid command or parameters.
 == Ungültiger Befehl oder ungültige Parameter.
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == Ungültige ID
 
+Invalid integer '%s'
+== Ungültige Ganzzahl „%s“
+
 Invalid map file or filename.
 == Ungültige Kartendatei oder ungültiger Dateiname.
+
+Invalid number '%s'
+== Ungültige Zahl „%s“
 
 Invalid option
 == Ungültige Option
 
+Invalid option '%s'
+== Ungültige Option „%s“
+
 Invalid or duplicate configuration path.
 == Ungültiger oder doppelter Konfigurationspfad.
+
+Invalid player target '%s'
+== Ungültiges Spielerziel „%s“
 
 Invalid public word list response. Previous words remain active.
 == Ungültige Antwort für die öffentliche Wortliste. Bisherige Wörter bleiben aktiv.
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == Sonstiges
+
+Missing argument '%s'
+== Fehlendes Argument „%s“
 
 Mix rate
 == Mischrate
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == Zu viele Konfigurationsdateien.
 
+Too many nested commands
+== Befehle sind zu tief verschachtelt
+
 Too many translation tasks
 == Zu viele Übersetzungsaufgaben
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Unbekanntes Argument. Überprüfe '/rescuemode list'
 
+Unknown command '%s'
+== Unbekannter Befehl „%s“
+
+Unknown command '%s' (did you mean '%s'?)
+== Unbekannter Befehl „%s“. Meintest du „%s“?
+
 Unknown emote. Use /emote to see available emotes.
 == Unbekannte Emotion. Verwende /emote, um verfügbare Emotionen anzuzeigen.
 
+Unknown key '%s'
+== Unbekannte Taste „%s“
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Unbekannter Parameter. Akzeptierte Werte: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Unbekannte Einstellung „%s“
 
 Unknown sponsor chat style
 == Unbekannter Unterstützer-Chatstil
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == Ungespeicherte Änderungen
+
+Unterminated quote
+== Nicht geschlossenes Anführungszeichen
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Entferne das Häkchen bei „Große Emoticons anderer Spieler" oder „Abgeschossene Emoticons anderer Spieler", um weniger Ablenkung zu haben. Über die Emote-Starter-Taste legst du fest, womit du den Startmodus umschaltest.
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == Gültig
+
+Value '%s' is out of range
+== Wert „%s“ liegt außerhalb des gültigen Bereichs
 
 Vanilla skins only
 == Nur Vanilla-Skins

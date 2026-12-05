@@ -397,7 +397,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6532
+      "line": 6533
     },
     {
       "key": "%d:%02d.%03dmin",
@@ -460,28 +460,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6538
+      "line": 6539
     },
     {
       "key": "%i minutes left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6538
+      "line": 6539
     },
     {
       "key": "%i second left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6542
+      "line": 6543
     },
     {
       "key": "%i seconds left",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6542
+      "line": 6543
     },
     {
       "key": "%s (/%s %s)",
@@ -502,21 +502,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "Config help",
-      "line": 130
+      "line": 117
     },
     {
       "key": "%s (default: $%0*X)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "Config help",
-      "line": 125
+      "line": 112
     },
     {
       "key": "%s (default: %d)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "Config help",
-      "line": 116
+      "line": 103
     },
     {
       "key": "%s (default: %d)",
@@ -530,7 +530,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "Config help",
-      "line": 118
+      "line": 105
     },
     {
       "key": "%s (default: %d, min: %d)",
@@ -544,7 +544,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "Config help",
-      "line": 120
+      "line": 107
     },
     {
       "key": "%s (default: %d, min: %d, max: %d)",
@@ -1895,14 +1895,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 291
+      "line": 315
     },
     {
       "key": "A cfg with that name already exists",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 955
+      "line": 1013
     },
     {
       "key": "A crowded HUD hides the game, so start with one element and add more if needed.",
@@ -1930,21 +1930,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5763
+      "line": 5764
     },
     {
       "key": "A folder with this name already exists",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5767
+      "line": 5768
     },
     {
       "key": "A folder with this name already exists",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5867
+      "line": 5868
     },
     {
       "key": "A key that already has a command is overwritten, so recheck your other binds after assigning keys here.",
@@ -2035,7 +2035,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5763
+      "line": 5764
     },
     {
       "key": "A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.",
@@ -2084,42 +2084,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5394
+      "line": 5395
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5629
+      "line": 5630
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5734
+      "line": 5735
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5824
+      "line": 5825
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6495
+      "line": 6496
     },
     {
       "key": "Abort",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6611
+      "line": 6612
     },
     {
       "key": "Abort",
@@ -3141,7 +3141,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5663
+      "line": 5664
     },
     {
       "key": "Address",
@@ -3764,7 +3764,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2025
+      "line": 1622
     },
     {
       "key": "All",
@@ -4352,7 +4352,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5430
+      "line": 5431
     },
     {
       "key": "And pick one randomly",
@@ -4604,7 +4604,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1407
+      "line": 1460
     },
     {
       "key": "Anything smaller than the window supersamples: the frame is drawn at window size and scaled down, so 1080p to 720p gives smoother edges. Sizes above the window are ignored.",
@@ -4674,7 +4674,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1882
+      "line": 1883
     },
     {
       "key": "Appearance of help bubbles",
@@ -4786,7 +4786,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6743
+      "line": 6744
     },
     {
       "key": "Apply",
@@ -4814,7 +4814,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1423
+      "line": 1476
     },
     {
       "key": "Apply a preset first",
@@ -5094,7 +5094,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5432
+      "line": 5433
     },
     {
       "key": "Are you sure that you want to remove '%s' from your war groups?",
@@ -5157,14 +5157,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5420
+      "line": 5421
     },
     {
       "key": "Are you sure you want to save your skin? If a skin with this name already exists, it will be replaced.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5479
+      "line": 5480
     },
     {
       "key": "Arrow assets",
@@ -5241,7 +5241,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1887
+      "line": 1888
     },
     {
       "key": "Assets",
@@ -6704,7 +6704,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6749
+      "line": 6750
     },
     {
       "key": "Available practice commands: ",
@@ -6746,7 +6746,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 186
+      "line": 187
     },
     {
       "key": "Axiom auto login failed",
@@ -6865,14 +6865,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 185
+      "line": 186
     },
     {
       "key": "Axiom score request failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 189
+      "line": 190
     },
     {
       "key": "Axiom website",
@@ -6956,7 +6956,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6359
+      "line": 6360
     },
     {
       "key": "Backdrop blur",
@@ -7768,14 +7768,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2848
+      "line": 2849
     },
     {
       "key": "Bind editor",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3137
+      "line": 3138
     },
     {
       "key": "Bind editor",
@@ -7866,14 +7866,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 997
+      "line": 1056
     },
     {
       "key": "Bind to key",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1364
+      "line": 1417
     },
     {
       "key": "Bind Toggle",
@@ -7901,7 +7901,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2025
+      "line": 1622
     },
     {
       "key": "Binds any command to a key, mouse button or wheel direction, including combinations with Ctrl, Alt, Shift and Win.",
@@ -8538,7 +8538,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3062
+      "line": 3063
     },
     {
       "key": "browser(internet)",
@@ -8657,7 +8657,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6758
+      "line": 6759
     },
     {
       "key": "Button browser",
@@ -8783,7 +8783,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3065
+      "line": 3066
     },
     {
       "key": "Call vote",
@@ -9056,14 +9056,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2072
+      "line": 1669
     },
     {
       "key": "Cancel",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2078
+      "line": 1675
     },
     {
       "key": "Cancel",
@@ -9077,14 +9077,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6052
+      "line": 6053
     },
     {
       "key": "Cancel",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6257
+      "line": 6258
     },
     {
       "key": "Cancel",
@@ -9154,7 +9154,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1421
+      "line": 1474
     },
     {
       "key": "Cancel",
@@ -9301,7 +9301,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 314
+      "line": 338
     },
     {
       "key": "Cannot import: invalid data or too many friends or categories.",
@@ -9378,7 +9378,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 296
+      "line": 320
     },
     {
       "key": "Cannot submit this tag. Please retry later.",
@@ -9413,7 +9413,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 960
+      "line": 1018
     },
     {
       "key": "Cannot write the wiki file",
@@ -10176,21 +10176,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1718
+      "line": 1397
     },
     {
       "key": "Chat export cancelled",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1747
+      "line": 1426
     },
     {
       "key": "Chat export failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1749
+      "line": 1428
     },
     {
       "key": "Chat font size",
@@ -10743,7 +10743,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5465
+      "line": 5466
     },
     {
       "key": "Checking for updates...",
@@ -11394,7 +11394,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2080
+      "line": 1677
     },
     {
       "key": "Clear all favorite maps",
@@ -11457,14 +11457,14 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3446
+      "line": 3078
     },
     {
       "key": "Clear local console",
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3451
+      "line": 3083
     },
     {
       "key": "Clear note",
@@ -11485,7 +11485,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3452
+      "line": 3084
     },
     {
       "key": "Clear the history.",
@@ -11849,7 +11849,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3718
+      "line": 3719
     },
     {
       "key": "Client-side prediction and latency compensation",
@@ -12066,7 +12066,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2083
+      "line": 1680
     },
     {
       "key": "Collect CP %d before teleporting",
@@ -12465,7 +12465,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1288
+      "line": 1338
     },
     {
       "key": "Comic dialogue",
@@ -12619,7 +12619,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2025
+      "line": 1622
     },
     {
       "key": "Commands run once per connection, not on every map change; remove the parts that print errors.",
@@ -12864,7 +12864,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2077
+      "line": 1674
     },
     {
       "key": "Config Files",
@@ -12885,7 +12885,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1892
+      "line": 1893
     },
     {
       "key": "Configuration",
@@ -13452,7 +13452,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6547
+      "line": 6548
     },
     {
       "key": "Connected",
@@ -13508,7 +13508,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6448
+      "line": 6449
     },
     {
       "key": "Connection disconnected",
@@ -13851,7 +13851,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2082
+      "line": 1679
     },
     {
       "key": "Console slide",
@@ -14061,7 +14061,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5582
+      "line": 5583
     },
     {
       "key": "Continuous-curvature UI corners (0 = classic arc, 100 = strongest)",
@@ -14075,7 +14075,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1893
+      "line": 1894
     },
     {
       "key": "Contributors",
@@ -14222,7 +14222,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1883
+      "line": 1884
     },
     {
       "key": "Controls",
@@ -14607,7 +14607,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6266
+      "line": 6267
     },
     {
       "key": "Could not connect dummy",
@@ -14656,14 +14656,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6152
+      "line": 6153
     },
     {
       "key": "Could not find online Tutorial server.\\nStarting and connecting to local server…",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6187
+      "line": 6188
     },
     {
       "key": "Could not find your Team",
@@ -14698,7 +14698,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6096
+      "line": 6097
     },
     {
       "key": "Could not get server list from master server",
@@ -16315,14 +16315,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4399
+      "line": 4400
     },
     {
       "key": "Data source",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4400
+      "line": 4401
     },
     {
       "key": "Date",
@@ -16455,7 +16455,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1886
+      "line": 1887
     },
     {
       "key": "DDNet",
@@ -16469,42 +16469,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 224
+      "line": 247
     },
     {
       "key": "DDNet",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 657
+      "line": 715
     },
     {
       "key": "DDNet",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 881
+      "line": 939
     },
     {
       "key": "DDNet (portable)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 224
+      "line": 247
     },
     {
       "key": "DDNet (portable)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 657
+      "line": 715
     },
     {
       "key": "DDNet (portable)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 881
+      "line": 939
     },
     {
       "key": "DDNet / Total CPU",
@@ -16560,7 +16560,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4310
+      "line": 4311
     },
     {
       "key": "DDNet settings sub-tab: 0=general, 1=network compensation",
@@ -16602,7 +16602,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4430
+      "line": 4431
     },
     {
       "key": "DDNet/total CPU",
@@ -16644,14 +16644,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5438
+      "line": 5439
     },
     {
       "key": "DDRaceNetwork · DDNet",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4399
+      "line": 4400
     },
     {
       "key": "DDStats",
@@ -16679,7 +16679,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4429
+      "line": 4430
     },
     {
       "key": "Deactivate",
@@ -17666,7 +17666,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 827
+      "line": 885
     },
     {
       "key": "Delete",
@@ -17722,7 +17722,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 819
+      "line": 877
     },
     {
       "key": "Delete category",
@@ -17736,7 +17736,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 817
+      "line": 875
     },
     {
       "key": "Delete command",
@@ -17953,7 +17953,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 332
+      "line": 356
     },
     {
       "key": "Deleted \"%s\"",
@@ -18149,7 +18149,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3133
+      "line": 3134
     },
     {
       "key": "Demos",
@@ -18751,7 +18751,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5386
+      "line": 5387
     },
     {
       "key": "Discord",
@@ -19248,7 +19248,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 931
+      "line": 989
     },
     {
       "key": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
@@ -19472,7 +19472,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6530
+      "line": 6531
     },
     {
       "key": "Downloading map %d%%",
@@ -21446,14 +21446,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2839
+      "line": 2840
     },
     {
       "key": "Editor",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3140
+      "line": 3141
     },
     {
       "key": "Editor",
@@ -23679,7 +23679,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1945
+      "line": 1542
     },
     {
       "key": "Enter player name",
@@ -23742,7 +23742,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1943
+      "line": 1540
     },
     {
       "key": "Enter your sponsor code",
@@ -24652,7 +24652,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1250
+      "line": 1300
     },
     {
       "key": "Execute before connecting",
@@ -24722,7 +24722,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5456
+      "line": 5457
     },
     {
       "key": "Exit",
@@ -24813,7 +24813,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2083
+      "line": 1680
     },
     {
       "key": "Expand or collapse all groups.",
@@ -24862,7 +24862,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 626
+      "line": 684
     },
     {
       "key": "Export",
@@ -25023,7 +25023,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2079
+      "line": 1676
     },
     {
       "key": "Export the image to a separate file.",
@@ -25058,7 +25058,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1742
+      "line": 1421
     },
     {
       "key": "Exported to %s",
@@ -25079,7 +25079,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3123
+      "line": 2755
     },
     {
       "key": "Exporting is not possible because the image could not be loaded.",
@@ -25429,28 +25429,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3716
+      "line": 3717
     },
     {
       "key": "Failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3858
+      "line": 3859
     },
     {
       "key": "Failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4355
+      "line": 4356
     },
     {
       "key": "Failed",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4370
+      "line": 4371
     },
     {
       "key": "Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in qmclient/settings.cfg in the config directory and try again.",
@@ -25842,7 +25842,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6624
+      "line": 6625
     },
     {
       "key": "Failed to save demo",
@@ -25982,7 +25982,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5862
+      "line": 5863
     },
     {
       "key": "Failed to save video. See local console for details.",
@@ -26164,7 +26164,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10214
+      "line": 10221
     },
     {
       "key": "Fast, lightweight blur with a softer approximation.",
@@ -26227,7 +26227,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3724
+      "line": 3725
     },
     {
       "key": "Favorite icon color",
@@ -26269,7 +26269,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2903
+      "line": 2904
     },
     {
       "key": "Favorite map",
@@ -26367,7 +26367,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2903
+      "line": 2904
     },
     {
       "key": "Favorites",
@@ -26479,7 +26479,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5872
+      "line": 5873
     },
     {
       "key": "File already exists, do you want to overwrite it?",
@@ -26794,7 +26794,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4313
+      "line": 4314
     },
     {
       "key": "Finish name",
@@ -26885,7 +26885,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3722
+      "line": 3723
     },
     {
       "key": "Finite border",
@@ -26955,7 +26955,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3459
+      "line": 3091
     },
     {
       "key": "Fit view",
@@ -26983,7 +26983,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 978
+      "line": 1037
     },
     {
       "key": "Fix this command (needed before it can be chosen).",
@@ -27354,14 +27354,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2073
+      "line": 1670
     },
     {
       "key": "Following",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2969
+      "line": 2601
     },
     {
       "key": "Following %d: %s",
@@ -28600,7 +28600,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3059
+      "line": 3060
     },
     {
       "key": "Game",
@@ -28656,35 +28656,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3871
+      "line": 3872
     },
     {
       "key": "Game mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3873
+      "line": 3874
     },
     {
       "key": "Game mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3875
+      "line": 3876
     },
     {
       "key": "Game mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3877
+      "line": 3878
     },
     {
       "key": "Game mode",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4199
+      "line": 4200
     },
     {
       "key": "Game over",
@@ -28957,7 +28957,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1879
+      "line": 1880
     },
     {
       "key": "General",
@@ -29034,14 +29034,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6551
+      "line": 6552
     },
     {
       "key": "Getting server list from master server",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6093
+      "line": 6094
     },
     {
       "key": "Getting server list from master server",
@@ -29055,7 +29055,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3063
+      "line": 3064
     },
     {
       "key": "Ghost",
@@ -29671,21 +29671,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4380
+      "line": 4381
     },
     {
       "key": "Gores · Axiom",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4382
+      "line": 4383
     },
     {
       "key": "Gores · Axiom",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4400
+      "line": 4401
     },
     {
       "key": "Goto position",
@@ -29783,7 +29783,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1884
+      "line": 1885
     },
     {
       "key": "Graphics backend does not support dummy mini view",
@@ -30357,7 +30357,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6751
+      "line": 6752
     },
     {
       "key": "Heavy glow costs fill rate; disable it if frame time rises in big fights.",
@@ -30441,7 +30441,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2297
+      "line": 1886
     },
     {
       "key": "Hi!",
@@ -33864,7 +33864,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2903
+      "line": 2904
     },
     {
       "key": "Internet",
@@ -33906,7 +33906,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 187
+      "line": 188
     },
     {
       "key": "Invalid bound name",
@@ -33942,6 +33942,13 @@
       "source": "src/game/client/components/qmclient/hud_notifications/hud_notification_static_rules.h",
       "context": "",
       "line": 161
+    },
+    {
+      "key": "Invalid color '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 200
     },
     {
       "key": "Invalid command or parameters.",
@@ -34007,6 +34014,13 @@
       "line": 152
     },
     {
+      "key": "Invalid integer '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 198
+    },
+    {
       "key": "Invalid map file or filename.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
@@ -34019,6 +34033,13 @@
       "source": "src/game/client/QmUi/cards/QmMapUpload.cpp",
       "context": "",
       "line": 286
+    },
+    {
+      "key": "Invalid number '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 199
     },
     {
       "key": "Invalid option",
@@ -34035,6 +34056,13 @@
       "line": 147
     },
     {
+      "key": "Invalid option '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 202
+    },
+    {
       "key": "Invalid or duplicate configuration path.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmConfigPackageCard.cpp",
@@ -34047,6 +34075,13 @@
       "source": "src/game/editor/editor_server_settings.cpp",
       "context": "Editor",
       "line": 1467
+    },
+    {
+      "key": "Invalid player target '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 201
     },
     {
       "key": "Invalid public word list response. Previous words remain active.",
@@ -34298,7 +34333,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5440
+      "line": 5441
     },
     {
       "key": "Item",
@@ -34543,7 +34578,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6000
+      "line": 6001
     },
     {
       "key": "Join, version, rules, and help messages stay in chat instead of popups",
@@ -34578,7 +34613,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5448
+      "line": 5449
     },
     {
       "key": "Joystick",
@@ -34725,7 +34760,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6753
+      "line": 6754
     },
     {
       "key": "k = Resend loss",
@@ -35376,7 +35411,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2903
+      "line": 2904
     },
     {
       "key": "LAN",
@@ -35411,7 +35446,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1878
+      "line": 1879
     },
     {
       "key": "Language file to use",
@@ -35726,7 +35761,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3458
+      "line": 3090
     },
     {
       "key": "Last seen (DDStats): %s",
@@ -35740,14 +35775,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4390
+      "line": 4391
     },
     {
       "key": "Last successful sync: %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4394
+      "line": 4395
     },
     {
       "key": "Last teleport",
@@ -36447,7 +36482,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1288
+      "line": 1338
     },
     {
       "key": "Line",
@@ -36552,14 +36587,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1289
+      "line": 1339
     },
     {
       "key": "Lines %d - %d (%s)",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2968
+      "line": 2600
     },
     {
       "key": "Link style",
@@ -37105,28 +37140,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3616
+      "line": 3617
     },
     {
       "key": "Loading",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3856
+      "line": 3857
     },
     {
       "key": "Loading",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3862
+      "line": 3863
     },
     {
       "key": "Loading",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4372
+      "line": 4373
     },
     {
       "key": "Loading",
@@ -37175,7 +37210,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 181
+      "line": 182
     },
     {
       "key": "loading brush from slot %d",
@@ -37189,14 +37224,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3081
+      "line": 2713
     },
     {
       "key": "Loading DDNet Client",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10735
+      "line": 10742
     },
     {
       "key": "Loading DDNet Client",
@@ -37231,7 +37266,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6557
+      "line": 6558
     },
     {
       "key": "Loading demo file from storage",
@@ -37273,7 +37308,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6554
+      "line": 6555
     },
     {
       "key": "Loading map file from storage",
@@ -37301,14 +37336,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3081
+      "line": 2713
     },
     {
       "key": "Loading menu images",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10735
+      "line": 10742
     },
     {
       "key": "Loading race demo files",
@@ -37469,7 +37504,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3749
+      "line": 3750
     },
     {
       "key": "Local saves",
@@ -37511,7 +37546,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4408
+      "line": 4409
     },
     {
       "key": "Local tags:",
@@ -37700,7 +37735,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2969
+      "line": 2601
     },
     {
       "key": "Log output filename",
@@ -37973,7 +38008,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2908
+      "line": 2909
     },
     {
       "key": "Main only",
@@ -38862,49 +38897,49 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4142
+      "line": 4143
     },
     {
       "key": "Maps",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4200
+      "line": 4201
     },
     {
       "key": "Maps finished",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3871
+      "line": 3872
     },
     {
       "key": "Maps finished",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3873
+      "line": 3874
     },
     {
       "key": "Maps finished",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3875
+      "line": 3876
     },
     {
       "key": "Maps finished",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3877
+      "line": 3878
     },
     {
       "key": "Maps finished",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4083
+      "line": 4084
     },
     {
       "key": "Margin when notification is docked",
@@ -39002,7 +39037,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2568
+      "line": 2199
     },
     {
       "key": "Match %d of %d",
@@ -39765,7 +39800,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1700
+      "line": 1379
     },
     {
       "key": "Microphone",
@@ -40095,6 +40130,13 @@
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFallback.inc",
       "context": "",
       "line": 402
+    },
+    {
+      "key": "Missing argument '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 197
     },
     {
       "key": "Missing press event",
@@ -40689,7 +40731,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 184
+      "line": 185
     },
     {
       "key": "Multiply",
@@ -41130,14 +41172,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5688
+      "line": 5689
     },
     {
       "key": "Name",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6328
+      "line": 6329
     },
     {
       "key": "Name",
@@ -41186,7 +41228,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 284
+      "line": 308
     },
     {
       "key": "Name Plate",
@@ -41851,14 +41893,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 616
+      "line": 674
     },
     {
       "key": "New cfg",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 689
+      "line": 747
     },
     {
       "key": "New features",
@@ -41956,7 +41998,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5794
+      "line": 5795
     },
     {
       "key": "New name",
@@ -41970,7 +42012,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5792
+      "line": 5793
     },
     {
       "key": "New name:",
@@ -42061,7 +42103,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6755
+      "line": 6756
     },
     {
       "key": "Next",
@@ -42075,7 +42117,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3457
+      "line": 3089
     },
     {
       "key": "Next track",
@@ -42110,7 +42152,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6032
+      "line": 6033
     },
     {
       "key": "Ninja",
@@ -42208,21 +42250,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5592
+      "line": 5593
     },
     {
       "key": "No",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6245
+      "line": 6246
     },
     {
       "key": "No",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6297
+      "line": 6298
     },
     {
       "key": "No",
@@ -42348,7 +42390,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6474
+      "line": 6475
     },
     {
       "key": "No assets",
@@ -42432,7 +42474,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 840
+      "line": 898
     },
     {
       "key": "No changes since last save",
@@ -42446,7 +42488,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1692
+      "line": 1371
     },
     {
       "key": "No chat message available to repeat",
@@ -42859,7 +42901,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6741
+      "line": 6742
     },
     {
       "key": "No noise reduction",
@@ -43097,7 +43139,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2573
+      "line": 2204
     },
     {
       "key": "No results",
@@ -43636,7 +43678,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1949
+      "line": 1546
     },
     {
       "key": "Not connected to a game server",
@@ -43811,21 +43853,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 180
+      "line": 181
     },
     {
       "key": "Not requested",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4366
+      "line": 4367
     },
     {
       "key": "Not requested",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4394
+      "line": 4395
     },
     {
       "key": "Note",
@@ -44413,7 +44455,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3672
+      "line": 3673
     },
     {
       "key": "Official",
@@ -44455,42 +44497,42 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5388
+      "line": 5389
     },
     {
       "key": "Ok",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5443
+      "line": 5444
     },
     {
       "key": "Ok",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5711
+      "line": 5712
     },
     {
       "key": "Ok",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5738
+      "line": 5739
     },
     {
       "key": "Ok",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5844
+      "line": 5845
     },
     {
       "key": "Ok",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5954
+      "line": 5955
     },
     {
       "key": "Ok",
@@ -44644,7 +44686,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4312
+      "line": 4313
     },
     {
       "key": "Online Players",
@@ -45218,7 +45260,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3450
+      "line": 3082
     },
     {
       "key": "Open the release page in a browser",
@@ -45645,21 +45687,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4105
+      "line": 4106
     },
     {
       "key": "Other modes",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4129
+      "line": 4130
     },
     {
       "key": "Other modes",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4217
+      "line": 4218
     },
     {
       "key": "Other players' hook line width",
@@ -46100,7 +46142,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4308
+      "line": 4309
     },
     {
       "key": "Overwrite clan even if empty",
@@ -46569,7 +46611,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5648
+      "line": 5649
     },
     {
       "key": "Password",
@@ -46611,7 +46653,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5414
+      "line": 5415
     },
     {
       "key": "Password required to use reserved slots.",
@@ -46632,7 +46674,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4342
+      "line": 4343
     },
     {
       "key": "Paste a friend code first.",
@@ -46674,7 +46716,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 949
+      "line": 1007
     },
     {
       "key": "Path to CA certificate for verifying the MySQL/MariaDB server certificate",
@@ -46821,7 +46863,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3824
+      "line": 3825
     },
     {
       "key": "Permanent access; up to 4 online IP addresses",
@@ -47059,7 +47101,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 999
+      "line": 1058
     },
     {
       "key": "Pick a map or a solid color, then adjust brightness and blur.",
@@ -47164,7 +47206,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6747
+      "line": 6748
     },
     {
       "key": "Pickups",
@@ -47598,21 +47640,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3720
+      "line": 3721
     },
     {
       "key": "Play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4143
+      "line": 4144
     },
     {
       "key": "Play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4201
+      "line": 4202
     },
     {
       "key": "Play/Pause",
@@ -47920,7 +47962,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1880
+      "line": 1881
     },
     {
       "key": "Player",
@@ -48158,7 +48200,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 183
+      "line": 184
     },
     {
       "key": "Player preview",
@@ -48326,14 +48368,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2025
+      "line": 1622
     },
     {
       "key": "Players",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3060
+      "line": 3061
     },
     {
       "key": "Players",
@@ -48578,7 +48620,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5441
+      "line": 5442
     },
     {
       "key": "Please save your changes before duplicating a button.",
@@ -48620,7 +48662,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6114
+      "line": 6115
     },
     {
       "key": "Please wait…",
@@ -48662,21 +48704,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3824
+      "line": 3825
     },
     {
       "key": "Points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4144
+      "line": 4145
     },
     {
       "key": "Points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4203
+      "line": 4204
     },
     {
       "key": "Points",
@@ -49404,7 +49446,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3125
+      "line": 2757
     },
     {
       "key": "Preparing demo playback",
@@ -50097,7 +50139,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3456
+      "line": 3088
     },
     {
       "key": "Previous track",
@@ -50188,7 +50230,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1302
+      "line": 1355
     },
     {
       "key": "Procedural death border effect: 0=off, 1=glow, 2=pulse",
@@ -50412,7 +50454,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1891
+      "line": 1892
     },
     {
       "key": "Profiles",
@@ -51063,7 +51105,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1889
+      "line": 1890
     },
     {
       "key": "QmClient",
@@ -51077,7 +51119,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1700
+      "line": 1379
     },
     {
       "key": "QmClient Community",
@@ -51490,21 +51532,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2825
+      "line": 2826
     },
     {
       "key": "Quit",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3144
+      "line": 3145
     },
     {
       "key": "Quit",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5424
+      "line": 5425
     },
     {
       "key": "Quit",
@@ -51987,7 +52029,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10209
+      "line": 10216
     },
     {
       "key": "Rank 1 demo already cached under 'Rank 1 replays': %s",
@@ -52400,14 +52442,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4357
+      "line": 4358
     },
     {
       "key": "Ready",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4368
+      "line": 4369
     },
     {
       "key": "Ready to import: %d friends, %d categories.",
@@ -52610,14 +52652,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6360
+      "line": 6361
     },
     {
       "key": "Reconnect in %d sec",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5391
+      "line": 5392
     },
     {
       "key": "Record a MomentCap .poses scene to a video",
@@ -52960,7 +53002,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6814
+      "line": 6815
     },
     {
       "key": "Refresh",
@@ -52981,7 +53023,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 621
+      "line": 679
     },
     {
       "key": "Refresh interval",
@@ -53989,7 +54031,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 826
+      "line": 884
     },
     {
       "key": "Rename a friend category",
@@ -54003,7 +54045,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5400
+      "line": 5401
     },
     {
       "key": "Rename demo",
@@ -54017,7 +54059,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5400
+      "line": 5401
     },
     {
       "key": "Rename folder",
@@ -54052,7 +54094,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5400
+      "line": 5401
     },
     {
       "key": "Rename screenshot",
@@ -54080,7 +54122,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 304
+      "line": 328
     },
     {
       "key": "Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.",
@@ -54136,7 +54178,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5409
+      "line": 5410
     },
     {
       "key": "Render crosshair in free spectate mode",
@@ -54164,7 +54206,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5405
+      "line": 5406
     },
     {
       "key": "Render demo",
@@ -54717,7 +54759,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6560
+      "line": 6561
     },
     {
       "key": "Require KCP-capable client to upgrade session (keep off during grayscale for fallback)",
@@ -54927,7 +54969,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2578
+      "line": 2579
     },
     {
       "key": "Reset",
@@ -55263,7 +55305,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5419
+      "line": 5420
     },
     {
       "key": "Restart",
@@ -55459,14 +55501,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3768
+      "line": 3769
     },
     {
       "key": "Retrying…",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6146
+      "line": 6147
     },
     {
       "key": "Return to respawn point",
@@ -55480,7 +55522,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6358
+      "line": 6359
     },
     {
       "key": "Reverse chat gradient colors",
@@ -55578,7 +55620,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 943
+      "line": 1001
     },
     {
       "key": "Review and edit custom key bindings",
@@ -56404,7 +56446,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 993
+      "line": 1052
     },
     {
       "key": "Save as",
@@ -56446,7 +56488,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 926
+      "line": 984
     },
     {
       "key": "Save changes",
@@ -56712,7 +56754,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5478
+      "line": 5479
     },
     {
       "key": "Save sound",
@@ -56754,7 +56796,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 924
+      "line": 982
     },
     {
       "key": "Save the team as %s",
@@ -56887,14 +56929,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 989
+      "line": 1048
     },
     {
       "key": "Saved and applied %d binds",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 989
+      "line": 1048
     },
     {
       "key": "Saved with your title and shared with other QmClient players.",
@@ -57125,14 +57167,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3871
+      "line": 3872
     },
     {
       "key": "Score earned",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3873
+      "line": 3874
     },
     {
       "key": "Score limit",
@@ -57503,7 +57545,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3130
+      "line": 3131
     },
     {
       "key": "Screenshots directory",
@@ -57671,14 +57713,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2072
+      "line": 1669
     },
     {
       "key": "Search",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1890
+      "line": 1891
     },
     {
       "key": "Search",
@@ -57874,7 +57916,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1934
+      "line": 1531
     },
     {
       "key": "Searching all map folders...",
@@ -58084,7 +58126,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2081
+      "line": 1678
     },
     {
       "key": "Select button by touch",
@@ -58098,7 +58140,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2074
+      "line": 1671
     },
     {
       "key": "Select group. Shift+left click to select all layers. Double click to collapse.",
@@ -58168,7 +58210,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5452
+      "line": 5453
     },
     {
       "key": "Select next envelope.",
@@ -58252,7 +58294,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3128
+      "line": 2760
     },
     {
       "key": "Selected candidate %d/%d under cursor.",
@@ -58658,7 +58700,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6563
+      "line": 6564
     },
     {
       "key": "Sending locally, suggest the other party unmute or confirm they can receive",
@@ -58784,14 +58826,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3871
+      "line": 3872
     },
     {
       "key": "Server",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3875
+      "line": 3876
     },
     {
       "key": "Server address to filter",
@@ -58938,7 +58980,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3061
+      "line": 3062
     },
     {
       "key": "Server info",
@@ -59400,14 +59442,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2832
+      "line": 2833
     },
     {
       "key": "Settings",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3142
+      "line": 3143
     },
     {
       "key": "Settings",
@@ -60653,7 +60695,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6019
+      "line": 6020
     },
     {
       "key": "Show DDRace HUD",
@@ -64258,7 +64300,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5386
+      "line": 5387
     },
     {
       "key": "Silent disconnect (0.7 clients cannot reclaim timeout-protected Tees)",
@@ -65014,7 +65056,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6002
+      "line": 6003
     },
     {
       "key": "Slice",
@@ -65721,7 +65763,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1885
+      "line": 1886
     },
     {
       "key": "Sound",
@@ -67093,7 +67135,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4319
+      "line": 4320
     },
     {
       "key": "Status",
@@ -67464,7 +67506,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10214
+      "line": 10221
     },
     {
       "key": "Stop preview",
@@ -68290,7 +68332,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6745
+      "line": 6746
     },
     {
       "key": "Switching",
@@ -68528,7 +68570,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3768
+      "line": 3769
     },
     {
       "key": "Sync the current editor map snapshot by room code, with up to 4 people collaborating.",
@@ -68570,14 +68612,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4353
+      "line": 4354
     },
     {
       "key": "Syncing",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4364
+      "line": 4365
     },
     {
       "key": "Syncing map snapshot...",
@@ -68591,14 +68633,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3768
+      "line": 3769
     },
     {
       "key": "System",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2025
+      "line": 1622
     },
     {
       "key": "System default",
@@ -68836,7 +68878,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1888
+      "line": 1889
     },
     {
       "key": "TClient Developers",
@@ -69529,7 +69571,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1881
+      "line": 1882
     },
     {
       "key": "Tee",
@@ -69543,7 +69585,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 1881
+      "line": 1882
     },
     {
       "key": "Tee appearance",
@@ -70551,14 +70593,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 792
+      "line": 850
     },
     {
       "key": "That cfg file does not exist yet",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1275
+      "line": 1325
     },
     {
       "key": "The animation speed.",
@@ -71013,7 +71055,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 10402
+      "line": 10409
     },
     {
       "key": "The server rejected the map upload.",
@@ -71090,7 +71132,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6800
+      "line": 6801
     },
     {
       "key": "Theme gradient",
@@ -71139,7 +71181,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6099
+      "line": 6100
     },
     {
       "key": "There are unsaved changes in the touch controls editor. Saving first is recommended.",
@@ -71237,14 +71279,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5564
+      "line": 5565
     },
     {
       "key": "There's an unsaved map in the editor, you might want to save it.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5562
+      "line": 5563
     },
     {
       "key": "These borders represent what a player maximum can see.",
@@ -71377,14 +71419,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1315
+      "line": 1368
     },
     {
       "key": "This cfg runs",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 1236
+      "line": 1286
     },
     {
       "key": "This connection cannot change names while connected. Reconnect with the saved names first.",
@@ -71475,21 +71517,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5758
+      "line": 5759
     },
     {
       "key": "This name cannot be used for files and folders",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5857
+      "line": 5858
     },
     {
       "key": "This name cannot be used for files and folders",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6305
+      "line": 6306
     },
     {
       "key": "This name cannot be used for files and folders",
@@ -72749,7 +72791,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3448
+      "line": 3080
     },
     {
       "key": "Toggle main-world ghost",
@@ -72819,7 +72861,7 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3449
+      "line": 3081
     },
     {
       "key": "Toggle scoreboard cursor",
@@ -73102,6 +73144,13 @@
       "line": 413
     },
     {
+      "key": "Too many nested commands",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 204
+    },
+    {
       "key": "Too many parameters",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor_server_settings.cpp",
@@ -73253,7 +73302,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 1700
+      "line": 1379
     },
     {
       "key": "Total bytes",
@@ -73281,56 +73330,56 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4311
+      "line": 4312
     },
     {
       "key": "Total hours",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3774
+      "line": 3775
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3871
+      "line": 3872
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3873
+      "line": 3874
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3875
+      "line": 3876
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3877
+      "line": 3878
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4088
+      "line": 4089
     },
     {
       "key": "Total play time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4337
+      "line": 4338
     },
     {
       "key": "Total playtime from DDStats. The last result stays visible while refreshing.",
@@ -73792,7 +73841,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6020
+      "line": 6021
     },
     {
       "key": "Triangle",
@@ -73855,14 +73904,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5415
+      "line": 5416
     },
     {
       "key": "Try again",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5631
+      "line": 5632
     },
     {
       "key": "Try reselecting input device, confirm default mic or headset mic is online",
@@ -73939,7 +73988,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6465
+      "line": 6466
     },
     {
       "key": "Tune",
@@ -74450,14 +74499,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6471
+      "line": 6472
     },
     {
       "key": "UDP seems to be filtered.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6468
+      "line": 6469
     },
     {
       "key": "UDP socket not open",
@@ -74737,35 +74786,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5781
+      "line": 5782
     },
     {
       "key": "Unable to rename the folder",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5781
+      "line": 5782
     },
     {
       "key": "Unable to rename the screenshot",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5781
+      "line": 5782
     },
     {
       "key": "Unable to save the skin",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6313
+      "line": 6314
     },
     {
       "key": "Unable to save the skin with a reserved name",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6309
+      "line": 6310
     },
     {
       "key": "Unable to save the watermarked screenshot",
@@ -74807,28 +74856,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3860
+      "line": 3861
     },
     {
       "key": "Unavailable",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4339
+      "line": 4340
     },
     {
       "key": "Unavailable",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4344
+      "line": 4345
     },
     {
       "key": "Unavailable",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 4349
+      "line": 4350
     },
     {
       "key": "Unavailable",
@@ -75461,6 +75510,20 @@
       "line": 111
     },
     {
+      "key": "Unknown command '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 193
+    },
+    {
+      "key": "Unknown command '%s' (did you mean '%s'?)",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 190
+    },
+    {
       "key": "Unknown emote. Use /emote to see available emotes.",
       "category": "indirect",
       "source": "src/game/client/components/qmclient/hud_notifications/hud_notification_catalog.cpp",
@@ -75480,6 +75543,13 @@
       "source": "src/engine/client/backend_sdl.cpp",
       "context": "Graphics error",
       "line": 207
+    },
+    {
+      "key": "Unknown key '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 195
     },
     {
       "key": "Unknown parameter. Accepted values: default, gametimer, broadcast, both, none",
@@ -75508,6 +75578,13 @@
       "source": "src/game/editor/editor_server_settings.cpp",
       "context": "Editor",
       "line": 1665
+    },
+    {
+      "key": "Unknown setting '%s'",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 196
     },
     {
       "key": "Unknown sponsor chat style",
@@ -75748,6 +75825,13 @@
       "line": 473
     },
     {
+      "key": "Unterminated quote",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 186
+    },
+    {
       "key": "Untick \"Show other players' large emoticons\" or \"Show other players' launched emoticons\"; click \"Launch emote key\" to assign the key that turns launching on and off.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/QmCardWiki.cpp",
@@ -75794,7 +75878,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/cfg_editor_ui.cpp",
       "context": "",
-      "line": 918
+      "line": 976
     },
     {
       "key": "Unused tiles can't be placed by default because they could get a use later and then destroy your map.\\n\\nActivate the 'Allow unused' setting to be able to place every tile.",
@@ -76095,7 +76179,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 2298
+      "line": 1887
     },
     {
       "key": "Usage: /%s %s",
@@ -76263,7 +76347,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3772
+      "line": 3773
     },
     {
       "key": "Use current settings",
@@ -76417,7 +76501,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5439
+      "line": 5440
     },
     {
       "key": "Use large emote",
@@ -76959,6 +77043,13 @@
       "line": 630
     },
     {
+      "key": "Value '%s' is out of range",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/console_language.cpp",
+      "context": "",
+      "line": 203
+    },
+    {
       "key": "Value:",
       "category": "localize_or_localizable",
       "source": "src/game/editor/popups.cpp",
@@ -77278,7 +77369,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5975
+      "line": 5976
     },
     {
       "key": "Videos directory",
@@ -77299,21 +77390,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 2839
+      "line": 2840
     },
     {
       "key": "Videos directory",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 3140
+      "line": 3141
     },
     {
       "key": "Videos directory",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5948
+      "line": 5949
     },
     {
       "key": "View",
@@ -78048,14 +78139,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6223
+      "line": 6224
     },
     {
       "key": "Waiting for local server to stop…",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6203
+      "line": 6204
     },
     {
       "key": "Waiting for snapshot",
@@ -78734,7 +78825,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5436
+      "line": 5437
     },
     {
       "key": "What level DDRace binding is set to (automatic, you don't need to use it).",
@@ -79448,7 +79539,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6757
+      "line": 6758
     },
     {
       "key": "With free movement enabled, select multiple nameplate elements in the preview and drag them together.",
@@ -79707,14 +79798,14 @@
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3453
+      "line": 3085
     },
     {
       "key": "Write remote console contents to a text file",
       "category": "register_help",
       "source": "src/game/client/components/console.cpp",
       "context": "",
-      "line": 3454
+      "line": 3086
     },
     {
       "key": "Write the guide here",
@@ -79875,21 +79966,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5599
+      "line": 5600
     },
     {
       "key": "Yes",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6247
+      "line": 6248
     },
     {
       "key": "Yes",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6301
+      "line": 6302
     },
     {
       "key": "Yes",
@@ -80960,7 +81051,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5924
+      "line": 5925
     },
     {
       "key": "You will no longer see all tees on this server",
@@ -81044,7 +81135,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 6158
+      "line": 6159
     },
     {
       "key": "You're the last one!",
@@ -81135,7 +81226,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
-      "line": 5459
+      "line": 5460
     },
     {
       "key": "Your profile",

@@ -12,6 +12,8 @@
 #include <game/client/QmUi/QmConsoleUi.h>
 #include <game/client/component.h>
 #include <game/client/components/qm_console_log_filter.h>
+#include <game/client/components/qmclient/console_completion.h>
+#include <game/client/components/qmclient/console_language.h>
 #include <game/client/components/qmclient/console_search_input.h>
 #include <game/client/components/qmclient/console_search_results.h>
 #include <game/client/components/qmclient/console_selection.h>
@@ -22,9 +24,7 @@
 
 #include <cstdint>
 #include <memory>
-#include <new>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,38 +36,6 @@ enum
 	CONSOLE_OPEN,
 	CONSOLE_CLOSING,
 };
-
-namespace QmConsoleCompletion
-{
-	inline void CollectSuggestion(int, const char *pText, void *pUser)
-	{
-		auto &vSuggestions = *static_cast<std::vector<std::string> *>(pUser);
-		vSuggestions.emplace_back(pText);
-	}
-
-	struct SSuggestions
-	{
-		std::vector<std::string> m_vCommands;
-		std::vector<std::string> m_vArguments;
-	};
-
-	template<typename FCollect>
-	std::optional<SSuggestions> TryCollectSuggestions(const FCollect &Collect)
-	try
-	{
-		std::optional<SSuggestions> Result(std::in_place);
-		Collect(*Result);
-		return Result;
-	}
-	catch(const std::bad_alloc &)
-	{
-		return std::nullopt;
-	}
-	catch(const std::length_error &)
-	{
-		return std::nullopt;
-	}
-}
 
 class CConsoleLogger;
 class CQmChatExportJob;
@@ -159,34 +127,24 @@ private:
 		// 日志滚动态跟着实例走（本地 / 远程各一份），不再用按类型索引的文件级静态数组。
 		CQmConsoleScrollRuntime m_Scroll;
 
-		char m_aCompletionBuffer[IConsole::CMDLINE_LENGTH];
-		int m_CompletionChosen;
-		char m_aCompletionBufferArgument[IConsole::CMDLINE_LENGTH];
-		int m_CompletionChosenArgument;
-		int m_CompletionFlagmask;
-		float m_CompletionRenderOffset;
-		float m_CompletionRenderOffsetChange;
-		int m_CompletionArgumentPosition;
-		int m_CompletionCommandStart = 0;
-		int m_CompletionCommandEnd = 0;
+		QmConsoleSyntax::SAnalysis m_Analysis;
+		QmConsoleSyntax::CCompletionCycle m_CompletionCycle;
+		std::string m_AnalyzedText;
+		size_t m_AnalyzedCursor = 0;
+		bool m_AnalyzedRemoteReady = false;
+		bool m_AnalyzedTempCommands = false;
+		bool m_CompletionDirty = true;
+		bool m_GhostVisible = false;
+		float m_CompletionWidthFontSize = 0.0f;
+		std::vector<float> m_vCompletionWidths;
+		float m_CompletionRenderOffset = 0.0f;
+		float m_CompletionRenderOffsetChange = 0.0f;
 
 		char m_aUser[64];
 		bool m_UserGot;
 		bool m_UsernameReq;
 
-		struct SCommandHint
-		{
-			std::string m_Name;
-			std::string m_Help;
-			std::string m_Params;
-		};
-		std::optional<SCommandHint> m_CommandHint;
-		bool m_CommandHintCopyFailed = false;
-
-		bool m_CompletionDirty;
-		bool m_QueueResetAnimation;
-		std::vector<std::string> m_vCommandSuggestions;
-		std::vector<std::string> m_vArgumentSuggestions;
+		std::optional<QmConsoleSyntax::SCommand> m_CommandHint;
 
 		CQmConsoleSearchInput m_SearchInput;
 		mutable QmConsoleSearch::CResults<IConsole::CMDLINE_LENGTH> m_SearchResults;
@@ -218,19 +176,6 @@ private:
 		void CancelChatExport();
 
 		const char *GetString() const { return m_Input.GetString(); }
-		/**
-		 * Gets the command at the current cursor including trailing spaces.
-		 * Commands are split by semicolons.
-		 *
-		 * So if the current console input is for example "hello; world ;foo"
-		 *                                                        ^
-		 *                   and the cursor is here  -------------/
-		 * The result would be "world "
-		 *
-		 * @param pInput the console input line
-		 * @param aCmd the command the cursor is at
-		 */
-		void GetCommand(const char *pInput, char (&aCmd)[IConsole::CMDLINE_LENGTH]);
 
 		void UpdateEntryTextAttributes(CBacklogEntry *pEntry) const;
 		QmConsoleUi::SLogTextLayout BacklogTextLayout() const;
@@ -240,9 +185,10 @@ private:
 		bool BuildSelectionText(std::string &Result);
 
 		bool IsInputHidden() const;
-		bool UpdateCompletionSuggestions();
-		void UpdateCommandHint();
-		void UpdateInputState(bool ResetCompletion);
+		bool UpdateCompletionSuggestions(bool KeepCycle = false);
+		QmConsoleSyntax::SSources CompletionSources();
+		QmConsoleSyntax::SGhostInput GhostInput() const;
+		bool ApplyCompletionEdit(const std::optional<QmConsoleSyntax::SEdit> &Edit, bool KeepCycle = false);
 
 		/** 顶栏筛选按钮对应的日志类别位；下标即按钮顺序。 */
 		static int LogFilterCategoryForButton(int ButtonIndex);
@@ -307,10 +253,8 @@ private:
 	static constexpr ColorRGBA ms_SearchHighlightColor = ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f);
 	static constexpr ColorRGBA ms_SearchSelectedColor = ColorRGBA(1.0f, 1.0f, 0.0f, 1.0f);
 
-	int PossibleMaps(const char *pStr, IConsole::FPossibleCallback pfnCallback = IConsole::EmptyPossibleCommandCallback, void *pUser = nullptr);
-	void PossibleSettings(const char *pStr, int FlagMask, IConsole::FPossibleCallback pfnCallback, void *pUser);
-
-	static void PossibleCommandsRenderCallback(int Index, const char *pStr, void *pUser);
+	QmConsoleLanguage::CCfgFiles m_CompletionCfgFiles;
+	uint64_t m_RemoteCommandsRevision = 0;
 	static void ConToggleLocalConsole(IConsole::IResult *pResult, void *pUserData);
 	static void ConLocalConsoleSettings(IConsole::IResult *pResult, void *pUserData);
 	static void ConToggleRemoteConsole(IConsole::IResult *pResult, void *pUserData);
@@ -358,5 +302,6 @@ public:
 	bool StartMenuToggleHovered() const { return m_StartMenuToggleHovered; }
 
 	void ForceUpdateRemoteCompletionSuggestions();
+	uint64_t RemoteCommandsRevision() const { return m_RemoteCommandsRevision; }
 };
 #endif

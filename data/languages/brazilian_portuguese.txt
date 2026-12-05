@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == ID de cliente inválido para mover para espectadores
 
+Invalid color '%s'
+== Cor inválida “%s”
+
 Invalid command or parameters.
 == Comando ou parâmetros inválidos.
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == ID inválido
 
+Invalid integer '%s'
+== Número inteiro inválido “%s”
+
 Invalid map file or filename.
 == Arquivo de mapa ou nome de arquivo inválido.
+
+Invalid number '%s'
+== Número inválido “%s”
 
 Invalid option
 == Opção inválida
 
+Invalid option '%s'
+== Opção inválida “%s”
+
 Invalid or duplicate configuration path.
 == Caminho de configuração inválido ou duplicado.
+
+Invalid player target '%s'
+== Jogador alvo inválido “%s”
 
 Invalid public word list response. Previous words remain active.
 == Resposta inválida da lista pública de palavras. As palavras anteriores continuam ativas.
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == Diversos
+
+Missing argument '%s'
+== Falta o argumento “%s”
 
 Mix rate
 == Taxa de mixagem
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == Há arquivos de configuração demais.
 
+Too many nested commands
+== Comandos aninhados em níveis demais
+
 Too many translation tasks
 == Muitas tarefas de tradução
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Argumento desconhecido. Verifique '/rescuemode list'
 
+Unknown command '%s'
+== Comando desconhecido “%s”
+
+Unknown command '%s' (did you mean '%s'?)
+== Comando desconhecido “%s”. Você quis dizer “%s”?
+
 Unknown emote. Use /emote to see available emotes.
 == Emote desconhecido. Use /emote para ver emotes disponíveis.
 
+Unknown key '%s'
+== Tecla desconhecida “%s”
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Parâmetro desconhecido. Valores aceitos: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Configuração desconhecida “%s”
 
 Unknown sponsor chat style
 == Estilo de chat de apoiador desconhecido
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == Alterações não salvas
+
+Unterminated quote
+== Aspas não fechadas
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Desmarque "Mostrar emoticons grandes de outros jogadores" ou "Mostrar emoticons lançados" para reduzir a poluição; clique em "Tecla de lançar emoticon" para escolher a tecla que liga o modo de lançamento.
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == Válido
+
+Value '%s' is out of range
+== O valor “%s” está fora do intervalo permitido
 
 Vanilla skins only
 == Apenas skins vanilla

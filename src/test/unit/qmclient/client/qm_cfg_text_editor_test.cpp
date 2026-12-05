@@ -1,5 +1,7 @@
 // CFG 文本编辑器纯逻辑：分行、bind 收集、校验与键名前缀解析。
+#include <engine/keys.h>
 #include <game/client/components/qmclient/cfg_text_editor.h>
+#include <game/client/components/qmclient/console_syntax_ui.h>
 
 #include <gtest/gtest.h>
 
@@ -95,11 +97,12 @@ TEST(QmCfgTextEditor, ValidationFlagsUnknownKeysOnlyWhenLookupProvided)
 TEST(QmCfgTextEditor, ValidationFlagsNestedBindsBeyondTheLimit)
 {
 	std::string Command = "echo leaf";
-	// 每次包一层 bind，嵌套层数就是出现的 "bind " 次数。
 	for(int Depth = 0; Depth < 8; ++Depth)
-		Command = "bind h \"" + Command + "\"";
-	const std::string Text = "bind a \"" + Command + "\"\n";
-	const std::vector<SIssueEntry> vIssues = Validate(Text);
+	{
+		Command = BuildDocument("h", Command);
+		Command.pop_back();
+	}
+	const std::vector<SIssueEntry> vIssues = Validate(Command);
 	ASSERT_FALSE(vIssues.empty());
 	EXPECT_EQ(vIssues.front().m_Issue, EIssue::TOO_MANY_NESTING);
 }
@@ -156,13 +159,13 @@ TEST(QmCfgTextEditor, ParsesModifierPrefixesInDeclarationOrder)
 
 	// Escape 不可绑定，与 CBinds::GetBindSlot 的收敛一致。
 	EXPECT_FALSE(ParseKeySlot("Escape", FakeFindKey).Valid());
+	EXPECT_FALSE(ParseKeySlot("ctrl+escape", [](std::string_view) { return KEY_ESCAPE; }).Valid());
 	EXPECT_FALSE(ParseKeySlot("unknown", FakeFindKey).Valid());
 }
 
-TEST(QmCfgTextEditor, UnknownPrefixIsTreatedAsPartOfTheKeyName)
+TEST(QmCfgTextEditor, RejectsUnknownModifierPrefixes)
 {
-	// 「foo+h」不是修饰键前缀：整段交给输入层，输入层不认识就判未知。
-	EXPECT_FALSE(ParseKeySlot("foo+h", FakeFindKey).Valid());
+	EXPECT_FALSE(ParseKeySlot("foo+h", [](std::string_view) { return KEY_H; }).Valid());
 	// 「space」里没有 '+'，仍按裸键名解析。
 	EXPECT_EQ(ParseKeySlot("space", FakeFindKey).m_Key, 3);
 }
@@ -218,31 +221,6 @@ TEST(QmCfgTextEditor, ExecReferencesUseTheFullNestedPath)
 	EXPECT_FALSE(ExecsItself("exec Keys.cfg", Path));
 }
 
-TEST(QmCfgTextEditor, WordAtStopsAtSpacesAndQuotes)
-{
-	size_t Start = 0;
-	EXPECT_EQ(WordAt("bind ctrl+h", 11, Start), "ctrl+h");
-	EXPECT_EQ(Start, 5u);
-	EXPECT_EQ(WordAt("bind \"cl_showhud 1\"", 16, Start), "cl_showhud");
-	EXPECT_EQ(Start, 6u);
-	EXPECT_EQ(WordAt("exec qm_bind/", 14, Start), "qm_bind/");
-	EXPECT_EQ(Start, 5u);
-	// 光标在词中间时只取到光标为止的前缀。
-	EXPECT_EQ(WordAt("toggle cl_dummy", 13, Start), "cl_dum");
-	// 光标停在引号外侧时不属于任何词，补全列表据此收起。
-	EXPECT_EQ(WordAt("bind \"cl_showhud 1\"", 19, Start), "");
-}
-
-TEST(QmCfgTextEditor, CompletionMatchesPrefixCaseInsensitivelyAndReplacesTheWord)
-{
-	EXPECT_TRUE(MatchesCompletion("cl_showhud", "cl_sh"));
-	EXPECT_TRUE(MatchesCompletion("CTRL", "ct"));
-	EXPECT_FALSE(MatchesCompletion("cl_showhud", ""));
-	EXPECT_FALSE(MatchesCompletion("cl_showhud", "showhud"));
-	// 只替换光标处那个词，后面的内容原样保留。
-	EXPECT_EQ(ApplyCompletion("bind cl_sh\nsay hi", 5, 10, "cl_showhud"), "bind cl_showhud\nsay hi");
-}
-
 TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
 {
 	// exec 就是嵌套：一个文件可以把别的 cfg 拉进来，注释里的不算。
@@ -264,48 +242,104 @@ TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
 	EXPECT_TRUE(ExecsItself("exec qm_bind/keys.cfg\n", "qm_bind/keys.cfg"));
 	EXPECT_TRUE(ExecsItself("exec keys.cfg\n", "qm_bind/keys.cfg"));
 	EXPECT_FALSE(ExecsItself("exec qm_bind/other.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("echo \"exec qm_bind/keys.cfg\"\n", "qm_bind/keys.cfg"));
 	EXPECT_FALSE(ExecsItself("exec keys.cfg\n", ""));
 }
 
-TEST(QmCfgTextEditor, SyntaxSpansCoverKeywordsKeysPathsAndComments)
+TEST(QmCfgTextEditor, SharedAnalysisReportsUnknownCommandsInsideBindings)
 {
-	const std::string Text =
-		"# a comment\n"
-		"bind ctrl+h \"exec qm_bind/hammer.cfg\"\n"
-		"say hello\n";
-
-	const std::vector<SSyntaxSpan> vSpans = SyntaxSpans(Text);
-	// 渲染序号按字形计：换行不占位，注释行之后的 bind 从第 11 个字形开始。
-	const auto Find = [&vSpans](const ESyntaxKind Kind) {
-		for(const SSyntaxSpan &Span : vSpans)
-			if(Span.m_Kind == Kind)
-				return Span;
-		return SSyntaxSpan{};
+	QmConsoleSyntax::SSources Sources;
+	Sources.m_FindCommand = [](QmConsoleSyntax::EDomain, std::string_view Name) -> std::optional<QmConsoleSyntax::SCommand> {
+		if(Name == "bind")
+			return QmConsoleSyntax::SCommand{"bind", "s[key] ?r[command]", "", {}};
+		return std::nullopt;
 	};
+	const auto Result = AnalyzeLine("bind ctrl+a \"badcmd\"", 3, Sources);
+	ASSERT_EQ(Result.m_vIssues.size(), 1u);
+	EXPECT_EQ(Result.m_vIssues[0].m_Line, 3u);
+	ASSERT_TRUE(Result.m_vIssues[0].m_Diagnostic);
+	EXPECT_EQ(Result.m_vIssues[0].m_Diagnostic->m_Issue, QmConsoleSyntax::EIssue::UNKNOWN_COMMAND);
+	EXPECT_EQ(Result.m_vIssues[0].m_Diagnostic->m_Range.m_RawStart, 13u);
+}
 
-	const SSyntaxSpan Comment = Find(ESyntaxKind::COMMENT);
-	EXPECT_EQ(Comment.m_CharIndex, 0u);
-	EXPECT_EQ(Comment.m_Length, 11u);
+TEST(QmCfgTextEditor, ModifierKeyIsValidatedByItsMainKey)
+{
+	QmConsoleSyntax::SSources Sources;
+	Sources.m_IsValidKey = [](std::string_view Name) {
+		return ParseKeySlot(Name, [](std::string_view Key) { return Key == "a" ? KEY_A : KEY_UNKNOWN; }).Valid();
+	};
+	EXPECT_TRUE(AnalyzeLine("bind ctrl+a +jump", 1, Sources).m_vIssues.empty());
+	const auto Invalid = AnalyzeLine("bind typo+a +jump", 1, Sources);
+	ASSERT_EQ(Invalid.m_vIssues.size(), 1u);
+	EXPECT_EQ(Invalid.m_vIssues[0].m_Issue, EIssue::UNKNOWN_KEY);
+}
 
-	const SSyntaxSpan Bind = Find(ESyntaxKind::KEYWORD);
-	EXPECT_EQ(Bind.m_CharIndex, 11u);
-	EXPECT_EQ(Bind.m_Length, 4u);
+TEST(QmCfgTextEditor, CompletionRangesKeepUtf8BytesAfterCommentAndNewline)
+{
+	QmConsoleSyntax::SSources Sources;
+	Sources.m_List = [](QmConsoleSyntax::EDomain, QmConsoleSyntax::ESource, auto &vCandidates) {
+		vCandidates.emplace_back("+jump");
+	};
+	const std::string Text = "# 中文\nbind x \"+ju\"";
+	const size_t Cursor = Text.find("+ju") + 3;
+	const auto Result = CompletionAt(Text, Cursor, Sources);
+	ASSERT_EQ(Result.m_vCandidates.size(), 1u);
+	EXPECT_EQ(Result.m_Replace.m_RawStart, Text.find("+ju"));
+	EXPECT_EQ(Result.m_Replace.m_RawEnd, Cursor);
+}
 
-	const SSyntaxSpan Key = Find(ESyntaxKind::KEY);
-	EXPECT_EQ(Key.m_CharIndex, 16u);
-	EXPECT_EQ(Key.m_Length, 6u);
+TEST(QmCfgTextEditor, DocumentErrorColorsCountAllBytesOfThePreviousComment)
+{
+	QmConsoleSyntax::SSources Sources;
+	Sources.m_FindCommand = [](QmConsoleSyntax::EDomain, std::string_view) -> std::optional<QmConsoleSyntax::SCommand> { return std::nullopt; };
+	const std::string Text = "# 中文\nbadcmd";
+	const size_t LineStart = Text.find('\n') + 1;
+	const auto Analysis = AnalyzeLine(std::string_view(Text).substr(LineStart), 2, Sources);
+	const auto Palette = QmConsoleAppearance::ResolvePalette(0, 96, {});
+	std::vector<STextColorSplit> vLineSplits, vDocumentSplits;
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, 0, nullptr, Palette, vLineSplits, &Analysis.m_Syntax));
+	QmConsoleSyntaxUi::AppendLineSplits(vLineSplits, LineStart, vDocumentSplits);
+	ASSERT_EQ(vDocumentSplits.size(), 1u);
+	EXPECT_EQ(vDocumentSplits[0].m_CharIndex, 9);
+	EXPECT_EQ(vDocumentSplits[0].m_Length, 6);
+	EXPECT_EQ(vDocumentSplits[0].m_Color, Palette.m_Error);
+	QmConsoleText::CRangeCursor Glyphs(Text.c_str());
+	EXPECT_EQ(Glyphs.Next(Text.c_str() + 9, Text.c_str() + Text.size()).m_StartChar, 4);
+}
 
-	// 字符串区间含两侧引号：着色和 STextColorSplit 一样按字形覆盖。
-	const SSyntaxSpan String = Find(ESyntaxKind::STRING);
-	EXPECT_EQ(String.m_CharIndex, 23u);
-	EXPECT_EQ(String.m_Length, 25u);
-
-	// 区间按出现顺序排列、互不重叠：底色只覆盖有语义的词。
-	for(size_t Index = 1; Index < vSpans.size(); ++Index)
-		EXPECT_LE(vSpans[Index - 1].m_CharIndex + vSpans[Index - 1].m_Length, vSpans[Index].m_CharIndex);
-
-	// 注释行里的关键字不着色：整行只有一个注释区间。
-	const std::vector<SSyntaxSpan> vOnlyComment = SyntaxSpans("# bind a \"b\"\n");
-	ASSERT_EQ(vOnlyComment.size(), 1u);
-	EXPECT_EQ(vOnlyComment[0].m_Kind, ESyntaxKind::COMMENT);
+TEST(QmCfgTextEditor, UnclosedNestedQuotesAfterUtf8CommentPreserveBothPayloadLayers)
+{
+	using namespace QmConsoleSyntax;
+	const std::string Text = "# 中文\n" R"(bind mouse5 "echo 鼠标前侧键开启df;bind mouse1 \"+fire; +toggle cl_du)";
+	const size_t LineStart = Text.find('\n') + 1;
+	const auto Line = std::string_view(Text).substr(LineStart);
+	const auto Analysis = AnalyzeLine(Line, 2, {}, Line.size());
+	ASSERT_EQ(Analysis.m_vIssues.size(), 2u);
+	const auto Palette = QmConsoleAppearance::ResolvePalette(0, 96, {});
+	std::vector<STextColorSplit> vLineSplits, vDocumentSplits;
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, 0, nullptr, Palette, vLineSplits, &Analysis.m_Syntax));
+	QmConsoleSyntaxUi::AppendLineSplits(vLineSplits, LineStart, vDocumentSplits);
+	const int Outer = static_cast<int>(Text.find('"'));
+	const int Inner = static_cast<int>(Text.find("\\\""));
+	std::vector<STextColorSplit> vRed;
+	for(const auto &Split : vDocumentSplits)
+	{
+		if(Split.m_Color == Palette.m_Error)
+			vRed.push_back(Split);
+	}
+	ASSERT_EQ(vRed.size(), 2u);
+	EXPECT_EQ(vRed[0].m_CharIndex, Outer);
+	EXPECT_EQ(vRed[0].m_Length, 1);
+	EXPECT_EQ(vRed[1].m_CharIndex, Inner);
+	EXPECT_EQ(vRed[1].m_Length, 2);
+	const auto FindColor = [&](size_t Offset) {
+		const auto Byte = static_cast<int>(Offset);
+		const auto It = std::find_if(vDocumentSplits.begin(), vDocumentSplits.end(), [&](const auto &Split) {
+			return Byte >= Split.m_CharIndex && Byte < Split.m_CharIndex + Split.m_Length;
+		});
+		return It != vDocumentSplits.end() ? It->m_Color : ColorRGBA();
+	};
+	EXPECT_EQ(FindColor(Text.find("鼠标")), Palette.NestingColor(1));
+	EXPECT_EQ(FindColor(Text.find("+fire")), Palette.NestingColor(2));
+	EXPECT_EQ(FindColor(Text.find("cl_du")), Palette.NestingColor(2));
 }
