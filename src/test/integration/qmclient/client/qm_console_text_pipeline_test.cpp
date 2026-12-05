@@ -1,5 +1,5 @@
 #include <game/client/components/qmclient/colored_parts.h>
-#include <game/client/components/qmclient/console_syntax.h>
+#include <game/client/components/qmclient/console_syntax_ui.h>
 #include <game/client/components/qmclient/console_text.h>
 
 #include <gtest/gtest.h>
@@ -48,7 +48,7 @@ TEST(QmConsoleTextPipeline, SearchOverridesLinkAndCommandSyntaxWithoutChangingUt
 	const char *pText = "> echo \"中文 https://example.test\"";
 	const auto Palette = QmConsoleAppearance::ResolvePalette(0, 96, {});
 	std::vector<STextColorSplit> vLayers{{0, str_length(pText), Palette.m_aColors[QmConsoleAppearance::TEXT]}};
-	QmConsoleSyntax::AppendColors(pText + 2, Palette, vLayers, 2);
+	QmConsoleSyntaxUi::AppendColors(pText + 2, Palette, vLayers, 2);
 	std::vector<QmConsoleText::SRange> vLinks, vMatches;
 	QmConsoleText::CollectLinks(pText, vLinks);
 	QmConsoleText::CollectSearchMatches(pText, "example", vMatches);
@@ -86,7 +86,7 @@ TEST(QmConsoleTextPipeline, PreparedDecorationKeepsMarkerSyntaxLinkAndSearchPrio
 	QmConsoleText::CColorPreparation Preparation;
 	ASSERT_TRUE(Preparation.Prepare(Text.Text(), Cursor.m_vColorSplits, [&](auto &vLayers, const auto &vLinks) {
 		vLayers.emplace_back(0, str_length(Text.Text()), Palette.m_aColors[QmConsoleAppearance::TEXT]);
-		QmConsoleSyntax::AppendColors(Text.Text() + 2, Palette, vLayers, 2);
+		QmConsoleSyntaxUi::AppendColors(Text.Text() + 2, Palette, vLayers, 2);
 		vLayers.insert(vLayers.end(), Cursor.m_vColorSplits.begin(), Cursor.m_vColorSplits.end());
 		for(const auto &Range : vLinks)
 			vLayers.emplace_back(Range.m_StartByte, Range.m_EndByte - Range.m_StartByte, Palette.m_aColors[QmConsoleAppearance::LINK]);
@@ -116,7 +116,7 @@ TEST(QmConsoleTextPipeline, PreviewLinksKeepTheirUtf8AndNewlineCoordinatesWhenNo
 	QmConsoleText::CColorPreparation Preparation;
 	CTextCursor Cursor;
 	ASSERT_TRUE(Preparation.Prepare(pText, Cursor.m_vColorSplits, [&](auto &vLayers, const auto &vLinks) {
-		QmConsoleSyntax::AppendColors(pText + 2, Palette, vLayers, 2);
+		QmConsoleSyntaxUi::AppendColors(pText + 2, Palette, vLayers, 2);
 		for(const auto &Range : vLinks)
 			vLayers.emplace_back(Range.m_StartByte, Range.m_EndByte - Range.m_StartByte, Palette.m_aColors[QmConsoleAppearance::LINK]);
 		return true;

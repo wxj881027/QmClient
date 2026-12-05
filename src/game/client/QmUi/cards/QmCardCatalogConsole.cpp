@@ -8,7 +8,7 @@
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/components/console.h>
 #include <game/client/components/menus.h>
-#include <game/client/components/qmclient/console_syntax.h>
+#include <game/client/components/qmclient/console_syntax_ui.h>
 #include <game/client/components/qmclient/console_text.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
@@ -251,7 +251,7 @@ void CMenus::RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetr
 		QmConsoleText::CColorPreparation Colors;
 		Colors.Prepare(pPreview, Cursor.m_vColorSplits, [&](auto &vColors, const auto &vLinks) {
 			if(g_Config.m_QmConsoleHighlightCommands)
-				QmConsoleSyntax::AppendColors(pPreview + 2, Palette, vColors, 2);
+				QmConsoleSyntaxUi::AppendColors(pPreview + 2, Palette, vColors, 2);
 			for(const auto &Link : vLinks)
 				vColors.emplace_back(Link.m_StartByte, Link.m_EndByte - Link.m_StartByte, Palette.m_aColors[QmConsoleAppearance::LINK]);
 			return true;

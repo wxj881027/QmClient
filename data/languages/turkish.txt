@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == İzleyiciye taşınacak istemci kimliği geçersiz
 
+Invalid color '%s'
+== Geçersiz renk “%s”
+
 Invalid command or parameters.
 == Geçersiz komut veya parametreler.
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == Geçersiz ID
 
+Invalid integer '%s'
+== Geçersiz tam sayı “%s”
+
 Invalid map file or filename.
 == Geçersiz harita dosyası veya dosya adı.
+
+Invalid number '%s'
+== Geçersiz sayı “%s”
 
 Invalid option
 == Geçersiz seçenek
 
+Invalid option '%s'
+== Geçersiz seçenek “%s”
+
 Invalid or duplicate configuration path.
 == Yapılandırma yolu geçersiz veya yinelenmiş.
+
+Invalid player target '%s'
+== Geçersiz oyuncu hedefi “%s”
 
 Invalid public word list response. Previous words remain active.
 == Ortak kelime listesi yanıtı geçersiz. Önceki kelimeler etkin kalır.
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == Çeşitli
+
+Missing argument '%s'
+== Eksik bağımsız değişken “%s”
 
 Mix rate
 == Karıştırma oranı
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == Çok fazla yapılandırma dosyası var.
 
+Too many nested commands
+== Komutlar çok fazla iç içe geçmiş
+
 Too many translation tasks
 == Çok fazla çeviri görevi
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Bilinmeyen argüman. '/rescuemode list' kontrol edin
 
+Unknown command '%s'
+== Bilinmeyen komut “%s”
+
+Unknown command '%s' (did you mean '%s'?)
+== Bilinmeyen komut “%s”. “%s” demek mi istediniz?
+
 Unknown emote. Use /emote to see available emotes.
 == Bilinmeyen ifade. Kullanılabilir ifadeleri görmek için /emote kullanın.
 
+Unknown key '%s'
+== Bilinmeyen tuş “%s”
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Bilinmeyen parametre. Kabul edilen değerler: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Bilinmeyen ayar “%s”
 
 Unknown sponsor chat style
 == Bilinmeyen destekçi sohbet stili
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == Kaydedilmemiş değişiklikler
+
+Unterminated quote
+== Kapatılmamış tırnak
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Kalabalığı azaltmak için diğer oyuncuların büyük ifadelerini veya fırlatılan ifadelerini göster seçeneklerini kaldır; fırlatma modunu açıp kapatan tuşu atamak için ifade fırlatma tuşuna tıkla.
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == Geçerli
+
+Value '%s' is out of range
+== “%s” değeri aralık dışında
 
 Vanilla skins only
 == Sadece orijinal skinler

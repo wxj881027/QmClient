@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 観戦に移動するクライアントIDが無効です
 
+Invalid color '%s'
+== 無効な色「%s」
+
 Invalid command or parameters.
 == コマンドまたは引数が無効です。
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == 無効な ID
 
+Invalid integer '%s'
+== 無効な整数「%s」
+
 Invalid map file or filename.
 == マップファイルまたはファイル名が無効です。
+
+Invalid number '%s'
+== 無効な数値「%s」
 
 Invalid option
 == 無効なオプションです
 
+Invalid option '%s'
+== 無効な選択肢「%s」
+
 Invalid or duplicate configuration path.
 == 設定ファイルのパスが無効または重複しています。
+
+Invalid player target '%s'
+== 無効なプレイヤー指定「%s」
 
 Invalid public word list response. Previous words remain active.
 == 共有NGワードの応答が無効です。以前の単語を引き続き使用します。
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == その他
+
+Missing argument '%s'
+== 引数「%s」が指定されていません
 
 Mix rate
 == ミックスレート
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == 設定ファイルが多すぎます。
 
+Too many nested commands
+== コマンドの入れ子が深すぎます
+
 Too many translation tasks
 == 翻訳タスクが多すぎます
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 不明な引数です。'/rescuemode list' を確認してください
 
+Unknown command '%s'
+== 不明なコマンド「%s」
+
+Unknown command '%s' (did you mean '%s'?)
+== 不明なコマンド「%s」。「%s」の入力ミスですか？
+
 Unknown emote. Use /emote to see available emotes.
 == 不明なエモートです。利用可能なエモートは /emote で確認してください
 
+Unknown key '%s'
+== 不明なキー「%s」
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 不明なパラメーターです。使用可能な値: default、gametimer、broadcast、both、none
+
+Unknown setting '%s'
+== 不明な設定項目「%s」
 
 Unknown sponsor chat style
 == 不明な支援者チャットのスタイル
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == 未保存の変更
+
+Unterminated quote
+== 引用符が閉じられていません
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 他のプレイヤーの大きな表情や発射表情の表示を外すと画面がすっきりします。発射表情キーをクリックすると、発射モードを切り替えるキーを割り当てられます。
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == 有効
+
+Value '%s' is out of range
+== 値「%s」は範囲外です
 
 Vanilla skins only
 == バニラスキンのみ

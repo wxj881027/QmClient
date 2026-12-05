@@ -2698,15 +2698,20 @@ Invalid Axiom API response
 Invalid bound name
 Invalid client id to kick
 Invalid client id to move to spectators
+Invalid color '%s'
 Invalid command or parameters.
 Invalid configuration package metadata.
 Invalid configuration package path.
 Invalid configuration package.
 Invalid Demo
 Invalid ID
+Invalid integer '%s'
 Invalid map file or filename.
+Invalid number '%s'
 Invalid option
+Invalid option '%s'
 Invalid or duplicate configuration path.
+Invalid player target '%s'
 Invalid public word list response. Previous words remain active.
 Invalid quoted word. Use one word per line.
 Invalid save number. Use a number from the save list.
@@ -3220,6 +3225,7 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 Misc
 Miscellaneous
+Missing argument '%s'
 Missing press event
 Mix rate
 Mixed
@@ -5909,6 +5915,7 @@ Token to register this server to a specific community
 Too many badges make busy servers hard to read, so keep only the ones you actually use.
 Too many configuration files.
 Too many nested binds
+Too many nested commands
 Too many translation tasks
 Toolbox page
 Tooltip bounce animation
@@ -6101,9 +6108,13 @@ Uninvite player from team
 Unix socket server for IP address recording (Unix only)
 Unknown
 Unknown argument. Check '/rescuemode list'
+Unknown command '%s'
+Unknown command '%s' (did you mean '%s'?)
 Unknown emote. Use /emote to see available emotes.
 Unknown error
+Unknown key '%s'
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
+Unknown setting '%s'
 Unknown sponsor chat style
 Unknown status
 Unknown title style
@@ -6128,6 +6139,7 @@ Unreachable node
 Unregister protocol and file extensions
 Unsaved changes
 Unsolo
+Unterminated quote
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
 Untitled
@@ -6240,6 +6252,7 @@ Valid
 Validate
 Validation
 Validation passed
+Value '%s' is out of range
 Vanilla skins only
 Variable custom font weight for Chinese/CJK text
 Variable custom font weight for Latin text

@@ -34,7 +34,7 @@
 #include <game/client/components/qmclient/colored_parts.h>
 #include <game/client/components/qmclient/console_scroll.h>
 #include <game/client/components/qmclient/console_slide.h>
-#include <game/client/components/qmclient/console_syntax.h>
+#include <game/client/components/qmclient/console_syntax_ui.h>
 #include <game/client/components/qmclient/console_text.h>
 #include <game/client/components/qmclient/qm_chat_export.h>
 #include <game/client/components/qmclient/streamer_word_filter.h>
@@ -89,19 +89,6 @@ namespace
 		return Config;
 	}
 } // namespace
-
-struct SConfigHelpLookup
-{
-	const char *m_pScriptName;
-	const SConfigVariable *m_pVariable = nullptr;
-};
-
-static void FindConfigHelpVariable(const SConfigVariable *pVar, void *pUserData)
-{
-	auto *pLookup = static_cast<SConfigHelpLookup *>(pUserData);
-	if(pLookup->m_pVariable == nullptr && str_comp(pVar->m_pScriptName, pLookup->m_pScriptName) == 0)
-		pLookup->m_pVariable = pVar;
-}
 
 static bool BuildLocalizedConfigHelpText(const SConfigVariable *pVar, char *pBuffer, size_t BufferSize)
 {
@@ -414,158 +401,6 @@ void CConsoleLogger::OnConsoleDeletion()
 	m_pConsole = nullptr;
 }
 
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-enum class EArgumentCompletionType
-{
-	NONE,
-	MAP,
-	TUNE,
-	SETTING,
-	KEY,
-	COMMAND,
-};
-
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-class CArgumentCompletionEntry
-{
-public:
-	EArgumentCompletionType m_Type;
-	const char *m_pCommandName;
-	int m_ArgumentIndex;
-};
-
-static const CArgumentCompletionEntry gs_aArgumentCompletionEntries[] = {
-	{EArgumentCompletionType::MAP, "sv_map", 0},
-	{EArgumentCompletionType::MAP, "change_map", 0},
-	{EArgumentCompletionType::TUNE, "tune", 0},
-	{EArgumentCompletionType::TUNE, "tune_reset", 0},
-	{EArgumentCompletionType::TUNE, "toggle_tune", 0},
-	{EArgumentCompletionType::TUNE, "tune_zone", 1},
-	{EArgumentCompletionType::SETTING, "reset", 0},
-	{EArgumentCompletionType::SETTING, "toggle", 0},
-	{EArgumentCompletionType::SETTING, "+toggle", 0},
-	{EArgumentCompletionType::SETTING, "echo_config", 0},
-	{EArgumentCompletionType::KEY, "bind", 0},
-	{EArgumentCompletionType::KEY, "binds", 0},
-	{EArgumentCompletionType::KEY, "unbind", 0},
-	{EArgumentCompletionType::COMMAND, "access_level", 0},
-};
-
-static std::pair<EArgumentCompletionType, int> ArgumentCompletion(const char *pStr)
-{
-	const char *pCommandStart = pStr;
-	const char *pIt = pStr;
-	pIt = str_skip_to_whitespace_const(pIt);
-	int CommandLength = pIt - pCommandStart;
-	const char *pCommandEnd = pIt;
-
-	if(!CommandLength)
-		return {EArgumentCompletionType::NONE, -1};
-
-	pIt = str_skip_whitespaces_const(pIt);
-	if(pIt == pCommandEnd)
-		return {EArgumentCompletionType::NONE, -1};
-
-	for(const auto &Entry : gs_aArgumentCompletionEntries)
-	{
-		int Length = maximum(str_length(Entry.m_pCommandName), CommandLength);
-		if(str_comp_nocase_num(Entry.m_pCommandName, pCommandStart, Length) == 0)
-		{
-			int CurrentArg = 0;
-			const char *pArgStart = nullptr, *pArgEnd = nullptr;
-			while(CurrentArg < Entry.m_ArgumentIndex)
-			{
-				pArgStart = pIt;
-				pIt = str_skip_to_whitespace_const(pIt); // Skip argument value
-				pArgEnd = pIt;
-
-				if(!pIt[0] || pArgStart == pIt) // Check that argument is not empty
-					return {EArgumentCompletionType::NONE, -1};
-
-				pIt = str_skip_whitespaces_const(pIt); // Go to next argument position
-				CurrentArg++;
-			}
-			if(pIt == pArgEnd)
-				return {EArgumentCompletionType::NONE, -1}; // Check that there is at least one space after
-			return {Entry.m_Type, pIt - pStr};
-		}
-	}
-	return {EArgumentCompletionType::NONE, -1};
-}
-
-static int PossibleTunings(const char *pStr, IConsole::FPossibleCallback pfnCallback = IConsole::EmptyPossibleCommandCallback, void *pUser = nullptr)
-{
-	int Index = 0;
-	for(int i = 0; i < CTuningParams::Num(); i++)
-	{
-		if(str_find_nocase(CTuningParams::Name(i), pStr))
-		{
-			pfnCallback(Index, CTuningParams::Name(i), pUser);
-			Index++;
-		}
-	}
-	return Index;
-}
-
-static int PossibleKeys(const char *pStr, IInput *pInput, IConsole::FPossibleCallback pfnCallback = IConsole::EmptyPossibleCommandCallback, void *pUser = nullptr)
-{
-	int Index = 0;
-	for(int Key = KEY_A; Key < KEY_JOY_AXIS_11_RIGHT; Key++)
-	{
-		if(Key == KEY_ESCAPE)
-		{
-			// Binding to Escape key is not supported
-			continue;
-		}
-		// Ignore unnamed keys starting with '&'
-		const char *pKeyName = pInput->KeyName(Key);
-		if(pKeyName[0] != '&' && str_find_nocase(pKeyName, pStr))
-		{
-			pfnCallback(Index, pKeyName, pUser);
-			Index++;
-		}
-	}
-	return Index;
-}
-
-struct SPossibleSettingsContext
-{
-	IConsole::FPossibleCallback m_pfnCallback;
-	void *m_pUser;
-	int m_Index;
-};
-
-static void CollectPossibleSettingsCallback(const SConfigVariable *pVariable, void *pUser)
-{
-	SPossibleSettingsContext *pContext = (SPossibleSettingsContext *)pUser;
-	pContext->m_pfnCallback(pContext->m_Index++, pVariable->m_pScriptName, pContext->m_pUser);
-}
-
-static void SortCompletions(std::vector<std::string> &vCompletions, const char *pSearch)
-{
-	if(pSearch[0] == '\0')
-		return;
-
-	std::sort(vCompletions.begin(), vCompletions.end(), [pSearch](const std::string &A, const std::string &B) {
-		const char *pA = A.c_str();
-		const char *pB = B.c_str();
-		const char *pMatchA = str_find_nocase(pA, pSearch);
-		const char *pMatchB = str_find_nocase(pB, pSearch);
-		int MatchPosA = pMatchA ? (pMatchA - pA) : -1;
-		int MatchPosB = pMatchB ? (pMatchB - pB) : -1;
-
-		if(MatchPosA != MatchPosB)
-			return MatchPosA < MatchPosB;
-
-		int LenA = str_length(pA);
-		int LenB = str_length(pB);
-		if(LenA != LenB)
-			return LenA < LenB;
-
-		return str_comp_nocase(pA, pB) < 0;
-	});
-}
-
 CGameConsole::CInstance::CInstance(int Type)
 {
 	m_pHistoryEntry = nullptr;
@@ -575,21 +410,12 @@ CGameConsole::CInstance::CInstance(int Type)
 	if(Type == CGameConsole::CONSOLETYPE_LOCAL)
 	{
 		m_pName = "local_console";
-		m_CompletionFlagmask = CFGFLAG_CLIENT;
 	}
 	else
 	{
 		m_pName = "remote_console";
-		m_CompletionFlagmask = CFGFLAG_SERVER;
 	}
 
-	m_aCompletionBuffer[0] = 0;
-	m_CompletionChosen = -1;
-	m_aCompletionBufferArgument[0] = 0;
-	m_CompletionChosenArgument = -1;
-	m_CompletionArgumentPosition = 0;
-	m_CompletionDirty = true;
-	m_QueueResetAnimation = false;
 	Reset();
 
 	m_aUser[0] = '\0';
@@ -750,109 +576,100 @@ void CGameConsole::CInstance::Reset()
 {
 	m_CompletionRenderOffset = 0.0f;
 	m_CompletionRenderOffsetChange = 0.0f;
+	m_CompletionCycle.Reset();
 	m_CommandHint.reset();
-	m_CommandHintCopyFailed = false;
-	m_CompletionArgumentPosition = 0;
 	m_CompletionDirty = true;
+	m_GhostVisible = false;
+	m_vCompletionWidths.clear();
 }
 
 void CGameConsole::ForceUpdateRemoteCompletionSuggestions()
 {
-	// 命令和地图列表可连续更新，在控制台需要显示或使用补全时重建。
+	++m_RemoteCommandsRevision;
 	m_RemoteConsole.m_CompletionDirty = true;
+	m_LocalConsole.m_CompletionDirty = true;
 }
 
-bool CGameConsole::CInstance::UpdateCompletionSuggestions()
+QmConsoleSyntax::SSources CGameConsole::CInstance::CompletionSources()
 {
-	if(!m_CompletionDirty)
-	{
-		if(m_CommandHintCopyFailed)
-		{
-			// 提示按当前输入查询，Tab 的替换范围仍属于上次采集用的补全缓冲区。
-			const int CommandStart = m_CompletionCommandStart;
-			const int CommandEnd = m_CompletionCommandEnd;
-			UpdateCommandHint();
-			m_CompletionCommandStart = CommandStart;
-			m_CompletionCommandEnd = CommandEnd;
-		}
-		return true;
-	}
+	return QmConsoleLanguage::Sources(*m_pGameConsole->Console(), *m_pGameConsole->ConfigManager(),
+		*m_pGameConsole->Input(), *m_pGameConsole->Client(), *m_pGameConsole->Storage(), m_pGameConsole->m_CompletionCfgFiles);
+}
 
-	UpdateCommandHint();
+QmConsoleSyntax::SGhostInput CGameConsole::CInstance::GhostInput() const
+{
+	return {m_SearchInput.IsSearching(), IsInputHidden(), m_Input.HasSelection(),
+		m_pGameConsole->Input()->HasComposition(), m_CompletionCycle.Selected() >= 0};
+}
 
-	// Store old selection
-	char aOldCommand[IConsole::CMDLINE_LENGTH];
-	aOldCommand[0] = '\0';
-	if(m_CompletionChosen != -1 && (size_t)m_CompletionChosen < m_vCommandSuggestions.size())
-		str_copy(aOldCommand, m_vCommandSuggestions[m_CompletionChosen].c_str());
-
-	char aOldArgument[IConsole::CMDLINE_LENGTH];
-	aOldArgument[0] = '\0';
-	if(m_CompletionChosenArgument != -1 && (size_t)m_CompletionChosenArgument < m_vArgumentSuggestions.size())
-		str_copy(aOldArgument, m_vArgumentSuggestions[m_CompletionChosenArgument].c_str());
-
-	// Command completion
-	char aSearch[IConsole::CMDLINE_LENGTH];
-	GetCommand(m_aCompletionBuffer, aSearch);
-	const bool RemoteConsoleCompletion = m_Type == CGameConsole::CONSOLETYPE_REMOTE && m_pGameConsole->Client()->RconAuthed();
-	const bool UseTempCommands = RemoteConsoleCompletion && m_pGameConsole->Client()->UseTempRconCommands();
-	auto Suggestions = QmConsoleCompletion::TryCollectSuggestions([&](QmConsoleCompletion::SSuggestions &Result) {
-		m_pGameConsole->m_pConsole->PossibleCommands(aSearch, m_CompletionFlagmask, UseTempCommands, QmConsoleCompletion::CollectSuggestion, &Result.m_vCommands);
-		SortCompletions(Result.m_vCommands, aSearch);
-
-		// Argument completion
-		const auto [CompletionType, CompletionPos] = ArgumentCompletion(GetString());
-		if(CompletionType != EArgumentCompletionType::NONE)
-		{
-			if(CompletionType == EArgumentCompletionType::MAP)
-				m_pGameConsole->PossibleMaps(m_aCompletionBufferArgument, QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
-			else if(CompletionType == EArgumentCompletionType::TUNE)
-				PossibleTunings(m_aCompletionBufferArgument, QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
-			else if(CompletionType == EArgumentCompletionType::SETTING)
-				m_pGameConsole->PossibleSettings(m_aCompletionBufferArgument, m_CompletionFlagmask, QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
-			else if(CompletionType == EArgumentCompletionType::KEY)
-				PossibleKeys(m_aCompletionBufferArgument, m_pGameConsole->Input(), QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
-			else if(CompletionType == EArgumentCompletionType::COMMAND)
-				m_pGameConsole->m_pConsole->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
-			SortCompletions(Result.m_vArguments, m_aCompletionBufferArgument);
-		}
-	});
-	if(!Suggestions)
+bool CGameConsole::CInstance::ApplyCompletionEdit(const std::optional<QmConsoleSyntax::SEdit> &Edit, bool KeepCycle)
+{
+	if(!Edit)
 		return false;
+	m_Input.Set(Edit->m_Text.c_str());
+	m_Input.SetCursorOffset(Edit->m_Cursor);
+	m_Input.SelectNothing();
+	m_GhostVisible = false;
+	UpdateCompletionSuggestions(KeepCycle);
+	return true;
+}
 
-	m_vCommandSuggestions.swap(Suggestions->m_vCommands);
-	m_vArgumentSuggestions.swap(Suggestions->m_vArguments);
+bool CGameConsole::CInstance::UpdateCompletionSuggestions(bool KeepCycle)
+try
+{
+	using namespace QmConsoleSyntax;
+	if(m_SearchInput.IsSearching() || IsInputHidden())
+		return false;
+	const std::string_view Text(GetString());
+	const size_t Cursor = m_Input.GetCursorOffset();
+	const auto &Client = *m_pGameConsole->Client();
+	const bool Ready = QmConsoleLanguage::RemoteReady(Client);
+	const bool Temp = Client.UseTempRconCommands();
+	if(!m_CompletionDirty && Text == m_AnalyzedText && Cursor == m_AnalyzedCursor &&
+		Ready == m_AnalyzedRemoteReady && Temp == m_AnalyzedTempCommands)
+		return true;
 
-	// Restore old selection if it changed
-	if(m_CompletionChosen != -1 && (size_t)m_CompletionChosen < m_vCommandSuggestions.size() &&
-		aOldCommand[0] != '\0' && str_comp(m_vCommandSuggestions[m_CompletionChosen].c_str(), aOldCommand) != 0)
+	if(!KeepCycle || m_CompletionDirty || Ready != m_AnalyzedRemoteReady || Temp != m_AnalyzedTempCommands)
+		Reset();
+
+	const auto Sources = CompletionSources();
+	const auto Domain = m_Type == CONSOLETYPE_LOCAL ? EDomain::LOCAL : EDomain::REMOTE;
+	auto Analysis = Text.empty() ? std::optional<SAnalysis>(std::in_place) : TryAnalyze(Text, Cursor, Sources, Domain);
+	if(!Analysis)
+		return false;
+	const auto &Completion = m_CompletionCycle.Current(Analysis->m_Completion);
+	if(&Completion == &Analysis->m_Completion)
+		m_vCompletionWidths.clear();
+	const auto &vCandidates = Completion.m_vCandidates;
+	const int Selected = m_CompletionCycle.Selected();
+	std::string_view Hint = Completion.m_Command;
+	if(Completion.m_Role == ERole::COMMAND)
 	{
-		for(size_t SuggestedId = 0; SuggestedId < m_vCommandSuggestions.size(); SuggestedId++)
-		{
-			if(str_comp(m_vCommandSuggestions[SuggestedId].c_str(), aOldCommand) == 0)
-			{
-				m_CompletionChosen = SuggestedId;
-				m_QueueResetAnimation = true;
-				break;
-			}
-		}
+		if(Selected >= 0)
+			Hint = vCandidates[Selected];
+		else if(vCandidates.size() == 1)
+			Hint = vCandidates.front();
 	}
-	if(m_CompletionChosenArgument != -1 && (size_t)m_CompletionChosenArgument < m_vArgumentSuggestions.size() &&
-		aOldArgument[0] != '\0' && str_comp(m_vArgumentSuggestions[m_CompletionChosenArgument].c_str(), aOldArgument) != 0)
-	{
-		for(size_t SuggestedId = 0; SuggestedId < m_vArgumentSuggestions.size(); SuggestedId++)
-		{
-			if(str_comp(m_vArgumentSuggestions[SuggestedId].c_str(), aOldArgument) == 0)
-			{
-				m_CompletionChosenArgument = SuggestedId;
-				m_QueueResetAnimation = true;
-				break;
-			}
-		}
-	}
-
+	m_CommandHint = Hint.empty() || (Completion.m_Domain == EDomain::REMOTE && !Ready) ?
+			       std::nullopt :
+			       Sources.m_FindCommand(Completion.m_Domain, Hint);
+	m_AnalyzedText = Text;
+	m_AnalyzedCursor = Cursor;
+	m_AnalyzedRemoteReady = Ready;
+	m_AnalyzedTempCommands = Temp;
+	m_Analysis = std::move(*Analysis);
 	m_CompletionDirty = false;
 	return true;
+}
+catch(const std::bad_alloc &)
+{
+	Reset();
+	return false;
+}
+catch(const std::length_error &)
+{
+	Reset();
+	return false;
 }
 
 void CGameConsole::CInstance::ExecuteLine(const char *pLine)
@@ -899,33 +716,6 @@ void CGameConsole::CInstance::ExecuteLine(const char *pLine)
 			}
 		}
 	}
-}
-
-void CGameConsole::CInstance::GetCommand(const char *pInput, char (&aCmd)[IConsole::CMDLINE_LENGTH])
-{
-	char aInput[IConsole::CMDLINE_LENGTH];
-	str_copy(aInput, pInput);
-	m_CompletionCommandStart = 0;
-	m_CompletionCommandEnd = 0;
-
-	char aaSeparators[][2] = {";", "\""};
-	for(auto *pSeparator : aaSeparators)
-	{
-		int Start, End;
-		str_delimiters_around_offset(aInput + m_CompletionCommandStart, pSeparator, m_Input.GetCursorOffset() - m_CompletionCommandStart, &Start, &End);
-		m_CompletionCommandStart += Start;
-		m_CompletionCommandEnd = m_CompletionCommandStart + (End - Start);
-		aInput[m_CompletionCommandEnd] = '\0';
-	}
-	m_CompletionCommandStart = str_skip_whitespaces_const(aInput + m_CompletionCommandStart) - aInput;
-
-	str_copy(aCmd, aInput + m_CompletionCommandStart);
-}
-
-static void StrCopyUntilSpace(char *pDest, size_t DestSize, const char *pSrc)
-{
-	const char *pSpace = str_find(pSrc, " ");
-	str_copy(pDest, pSrc, minimum<size_t>(pSpace ? pSpace - pSrc + 1 : 1, DestSize));
 }
 
 bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
@@ -1021,69 +811,19 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 		}
 		else if(Event.m_Key == KEY_TAB)
 		{
-			const int Direction = m_pGameConsole->GameClient()->Input()->ShiftIsPressed() ? -1 : 1;
-
-			if(!m_SearchInput.IsSearching())
-			{
-				if(!UpdateCompletionSuggestions())
-					return true;
-
-				// Command completion
-				int CompletionEnumerationCount = m_vCommandSuggestions.size();
-
-				if(m_Type == CGameConsole::CONSOLETYPE_LOCAL || m_pGameConsole->Client()->RconAuthed())
-				{
-					if(CompletionEnumerationCount)
-					{
-						if(m_CompletionChosen == -1 && Direction < 0)
-							m_CompletionChosen = 0;
-						m_CompletionChosen = (m_CompletionChosen + Direction + CompletionEnumerationCount) % CompletionEnumerationCount;
-						m_CompletionArgumentPosition = 0;
-
-						char aBefore[IConsole::CMDLINE_LENGTH];
-						str_truncate(aBefore, sizeof(aBefore), m_aCompletionBuffer, m_CompletionCommandStart);
-						char aBuf[IConsole::CMDLINE_LENGTH];
-						str_format(aBuf, sizeof(aBuf), "%s%s%s", aBefore, m_vCommandSuggestions[m_CompletionChosen].c_str(), m_aCompletionBuffer + m_CompletionCommandEnd);
-						m_Input.Set(aBuf);
-						m_Input.SetCursorOffset(str_length(m_vCommandSuggestions[m_CompletionChosen].c_str()) + m_CompletionCommandStart);
-					}
-					else if(m_CompletionChosen != -1)
-					{
-						m_CompletionChosen = -1;
-						Reset();
-					}
-				}
-
-				// Argument completion
-				const auto [CompletionType, CompletionPos] = ArgumentCompletion(GetString());
-				int CompletionEnumerationCountArgs = m_vArgumentSuggestions.size();
-				if(CompletionEnumerationCountArgs)
-				{
-					if(m_CompletionChosenArgument == -1 && Direction < 0)
-						m_CompletionChosenArgument = 0;
-					m_CompletionChosenArgument = (m_CompletionChosenArgument + Direction + CompletionEnumerationCountArgs) % CompletionEnumerationCountArgs;
-					m_CompletionArgumentPosition = CompletionPos;
-
-					// get command
-					char aBuf[IConsole::CMDLINE_LENGTH];
-					str_copy(aBuf, GetString(), m_CompletionArgumentPosition);
-					str_append(aBuf, " ");
-
-					// append argument
-					str_append(aBuf, m_vArgumentSuggestions[m_CompletionChosenArgument].c_str());
-					m_Input.Set(aBuf);
-				}
-				else if(m_CompletionChosenArgument != -1)
-				{
-					m_CompletionChosenArgument = -1;
-					Reset();
-				}
-			}
-			else
-			{
-				// Use Tab / Shift-Tab to cycle through search matches
-				SelectNextSearchMatch(Direction);
-			}
+			const bool Reverse = m_pGameConsole->Input()->ShiftIsPressed();
+			if(m_SearchInput.IsSearching())
+				SelectNextSearchMatch(Reverse ? -1 : 1);
+			else if(!m_Input.HasSelection() && !m_pGameConsole->Input()->HasComposition() && UpdateCompletionSuggestions())
+				ApplyCompletionEdit(m_CompletionCycle.Tab(GetString(), m_Analysis.m_Completion, CompletionSources(), m_Input.GetMaxSize(), Reverse), true);
+			Handled = true;
+		}
+		else if((Event.m_Key == KEY_RIGHT || Event.m_Key == KEY_END) && m_GhostVisible &&
+			!m_pGameConsole->Input()->ShiftIsPressed() && !m_pGameConsole->Input()->ModifierIsPressed() &&
+			!m_pGameConsole->Input()->AltIsPressed() && UpdateCompletionSuggestions() && m_GhostVisible &&
+			ApplyCompletionEdit(QmConsoleSyntax::AcceptGhost(GetString(), m_Input.GetCursorOffset(), m_Analysis.m_Completion,
+				GhostInput(), CompletionSources(), m_Input.GetMaxSize())))
+		{
 			Handled = true;
 		}
 		else if(Event.m_Key == KEY_PAGEUP)
@@ -1140,71 +880,10 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 			UpdateSearch();
 	}
 
-	if(Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_TEXT))
-		UpdateInputState(Event.m_Key != KEY_TAB && Event.m_Key != KEY_LSHIFT && Event.m_Key != KEY_RSHIFT);
+	if(!m_CompletionDirty && (m_AnalyzedCursor != m_Input.GetCursorOffset() || m_AnalyzedText != GetString()))
+		Reset();
 
 	return Handled;
-}
-
-void CGameConsole::CInstance::UpdateInputState(bool ResetCompletion)
-{
-	if(ResetCompletion)
-	{
-		const char *pInputStr = m_Input.GetString();
-
-		m_CompletionChosen = -1;
-		str_copy(m_aCompletionBuffer, pInputStr);
-
-		const auto [CompletionType, CompletionPos] = ArgumentCompletion(GetString());
-		if(CompletionType != EArgumentCompletionType::NONE)
-		{
-			for(const auto &Entry : gs_aArgumentCompletionEntries)
-			{
-				if(Entry.m_Type != CompletionType)
-					continue;
-				const int Len = str_length(Entry.m_pCommandName);
-				if(str_comp_nocase_num(pInputStr, Entry.m_pCommandName, Len) == 0 && str_isspace(pInputStr[Len]))
-				{
-					m_CompletionChosenArgument = -1;
-					str_copy(m_aCompletionBufferArgument, &pInputStr[CompletionPos]);
-				}
-			}
-		}
-
-		Reset();
-	}
-
-	UpdateCommandHint();
-}
-
-void CGameConsole::CInstance::UpdateCommandHint()
-{
-	char aCmd[IConsole::CMDLINE_LENGTH];
-	GetCommand(GetString(), aCmd);
-	char aBuf[IConsole::CMDLINE_LENGTH];
-	StrCopyUntilSpace(aBuf, sizeof(aBuf), aCmd);
-
-	const IConsole::ICommandInfo *pCommand = m_pGameConsole->m_pConsole->GetCommandInfo(aBuf, m_CompletionFlagmask,
-		m_Type != CGameConsole::CONSOLETYPE_LOCAL && m_pGameConsole->Client()->RconAuthed() && m_pGameConsole->Client()->UseTempRconCommands());
-	m_CommandHint.reset();
-	m_CommandHintCopyFailed = false;
-	if(!pCommand)
-		return;
-
-	try
-	{
-		const char *pHelp = pCommand->Help();
-		const char *pParams = pCommand->Params();
-		m_CommandHint = SCommandHint{pCommand->Name(), pHelp ? pHelp : "", pParams ? pParams : ""};
-		return;
-	}
-	catch(const std::bad_alloc &)
-	{
-	}
-	catch(const std::length_error &)
-	{
-	}
-	m_CommandHintCopyFailed = true;
 }
 
 void CGameConsole::CInstance::PrintLine(const char *pLine, int Len, ColorRGBA PrintColor, const SColorSpan *pColorSpans, size_t NumColorSpans, std::shared_ptr<const QmChatExport::SMetadata> pChatMetadata, bool CommandEcho)
@@ -1545,7 +1224,7 @@ void CGameConsole::CInstance::SetSearching(bool Searching)
 		m_Selection.Clear();
 		m_Input.SetClipboardLineCallback([this](const char *pLine) { ExecuteLine(pLine); });
 		m_Input.Set(Draft->c_str());
-		UpdateInputState(true);
+		Reset();
 	}
 }
 
@@ -1788,26 +1467,6 @@ void CGameConsole::OnReset()
 	m_RemoteConsole.m_Scroll.Reset();
 }
 
-int CGameConsole::PossibleMaps(const char *pStr, IConsole::FPossibleCallback pfnCallback, void *pUser)
-{
-	int Index = 0;
-	for(const std::string &Entry : Client()->MaplistEntries())
-	{
-		if(str_find_nocase(Entry.c_str(), pStr))
-		{
-			pfnCallback(Index, Entry.c_str(), pUser);
-			Index++;
-		}
-	}
-	return Index;
-}
-
-void CGameConsole::PossibleSettings(const char *pStr, int FlagMask, IConsole::FPossibleCallback pfnCallback, void *pUser)
-{
-	SPossibleSettingsContext Context{pfnCallback, pUser, 0};
-	ConfigManager()->PossibleConfigVariables(pStr, FlagMask, CollectPossibleSettingsCallback, &Context);
-}
-
 // only defined for 0<=t<=1
 static float ConsoleScaleFunc(float t)
 {
@@ -1862,68 +1521,6 @@ static uint64_t ConsoleHeaderNodeKey()
 {
 	static const uint64_t s_NodeKey = BuildUiAnimNodeKey(static_cast<uint64_t>(str_quickhash("qm_console_header_presence")), 0);
 	return s_NodeKey;
-}
-
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-struct CCompletionOptionRenderInfo
-{
-	CGameConsole *m_pSelf;
-	CTextCursor m_Cursor;
-	const char *m_pCurrentCmd;
-	int m_WantedCompletion;
-	float m_Offset;
-	float *m_pOffsetChange;
-	float m_Width;
-	float m_TotalWidth;
-};
-
-void CGameConsole::PossibleCommandsRenderCallback(int Index, const char *pStr, void *pUser)
-{
-	CCompletionOptionRenderInfo *pInfo = static_cast<CCompletionOptionRenderInfo *>(pUser);
-
-	ColorRGBA TextColor;
-	if(Index == pInfo->m_WantedCompletion)
-	{
-		TextColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-		const float TextWidth = pInfo->m_pSelf->TextRender()->TextWidth(pInfo->m_Cursor.m_FontSize, pStr);
-		const CUIRect Rect = {pInfo->m_Cursor.m_X - 2.0f, pInfo->m_Cursor.m_Y - 2.0f, TextWidth + 4.0f, pInfo->m_Cursor.m_FontSize + 4.0f};
-		Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.85f), IGraphics::CORNER_ALL, 2.0f);
-
-		// scroll when out of sight
-		const bool MoveLeft = Rect.x - *pInfo->m_pOffsetChange < 0.0f;
-		const bool MoveRight = Rect.x + Rect.w - *pInfo->m_pOffsetChange > pInfo->m_Width;
-		if(MoveLeft && !MoveRight)
-		{
-			*pInfo->m_pOffsetChange -= -Rect.x + pInfo->m_Width / 4.0f;
-		}
-		else if(!MoveLeft && MoveRight)
-		{
-			*pInfo->m_pOffsetChange += Rect.x + Rect.w - pInfo->m_Width + pInfo->m_Width / 4.0f;
-		}
-	}
-	else
-	{
-		TextColor = ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f);
-	}
-
-	const char *pMatchStart = str_find_nocase(pStr, pInfo->m_pCurrentCmd);
-	if(pMatchStart)
-	{
-		pInfo->m_pSelf->TextRender()->TextColor(TextColor);
-		pInfo->m_pSelf->TextRender()->TextEx(&pInfo->m_Cursor, pStr, pMatchStart - pStr);
-		pInfo->m_pSelf->TextRender()->TextColor(1.0f, 0.75f, 0.0f, 1.0f);
-		pInfo->m_pSelf->TextRender()->TextEx(&pInfo->m_Cursor, pMatchStart, str_length(pInfo->m_pCurrentCmd));
-		pInfo->m_pSelf->TextRender()->TextColor(TextColor);
-		pInfo->m_pSelf->TextRender()->TextEx(&pInfo->m_Cursor, pMatchStart + str_length(pInfo->m_pCurrentCmd));
-	}
-	else
-	{
-		pInfo->m_pSelf->TextRender()->TextColor(TextColor);
-		pInfo->m_pSelf->TextRender()->TextEx(&pInfo->m_Cursor, pStr);
-	}
-
-	pInfo->m_Cursor.m_X += 7.0f;
-	pInfo->m_TotalWidth = pInfo->m_Cursor.m_X + pInfo->m_Offset;
 }
 
 void CGameConsole::Prompt(char (&aPrompt)[32])
@@ -2261,45 +1858,45 @@ void CGameConsole::OnRender()
 		// 提示区按本帧真实内容动态占位：空输入不预留，搜索匹配占一行，
 		// 命令帮助 + 用法最多占三行；没有提示时日志区一直延伸到底部。
 		const bool ShowSearchMatchInfo = pConsole->m_SearchInput.IsSearching() && !pConsole->m_Input.IsEmpty();
-		const bool ShowCompletionInfo = !pConsole->m_SearchInput.IsSearching() &&
-						(m_ConsoleType == CONSOLETYPE_LOCAL || Client()->RconAuthed()) && !pConsole->m_Input.IsEmpty();
+		const bool AnalysisReady = !pConsole->m_Input.IsEmpty() && pConsole->UpdateCompletionSuggestions();
+		const auto &Completion = pConsole->m_CompletionCycle.Current(pConsole->m_Analysis.m_Completion);
+		const bool ShowCandidates = AnalysisReady && !pConsole->m_Input.HasSelection() &&
+			!Input()->HasComposition() && !Completion.m_vCandidates.empty();
+		std::string DiagnosticText;
 		char aCommandHelpText[1024] = "";
 		char aCommandUsageText[1024] = "";
-		bool HasCommandHint = false;
-		bool CompletionSuggestionsReady = false;
-		int HintLines = 0;
-		if(ShowSearchMatchInfo)
+		int HelpLines = 0;
+		int HintLines = ShowSearchMatchInfo || ShowCandidates ? 1 : 0;
+		if(AnalysisReady)
 		{
-			HintLines = 1;
-		}
-		else if(ShowCompletionInfo)
-		{
-			CompletionSuggestionsReady = pConsole->UpdateCompletionSuggestions();
-			const bool HasSuggestions = CompletionSuggestionsReady &&
-						    (!pConsole->m_vCommandSuggestions.empty() || !pConsole->m_vArgumentSuggestions.empty());
-			if(HasSuggestions)
+			if(const auto *pDiagnostic = QmConsoleSyntax::PreferredDiagnostic(pConsole->m_Analysis.m_vDiagnostics, pConsole->m_Input.GetCursorOffset()))
 			{
-				HintLines = 1;
+				DiagnosticText = QmConsoleLanguage::DiagnosticText(*pDiagnostic);
+				++HintLines;
 			}
-			else if(pConsole->m_CommandHint)
+			if(pConsole->m_CommandHint)
 			{
-				HasCommandHint = true;
-				const auto &CommandHint = *pConsole->m_CommandHint;
+				const auto &Hint = *pConsole->m_CommandHint;
 				char aLocalizedConfigHelp[1024];
-				const char *pLocalizedHelp = nullptr;
-				SConfigHelpLookup Lookup{CommandHint.m_Name.c_str()};
-				ConfigManager()->PossibleConfigVariables(CommandHint.m_Name.c_str(), pConsole->m_CompletionFlagmask, FindConfigHelpVariable, &Lookup);
-				if(BuildLocalizedConfigHelpText(Lookup.m_pVariable, aLocalizedConfigHelp, sizeof(aLocalizedConfigHelp)))
-					pLocalizedHelp = aLocalizedConfigHelp;
-				if(pLocalizedHelp == nullptr)
-					pLocalizedHelp = Localize(CommandHint.m_Help.c_str());
-				const char *pLocalizedParams = Localize(CommandHint.m_Params.c_str());
-				str_format(aCommandHelpText, sizeof(aCommandHelpText), Localize("Help: %s"), pLocalizedHelp);
-				str_format(aCommandUsageText, sizeof(aCommandUsageText), Localize("Usage: %s %s"), CommandHint.m_Name.c_str(), pLocalizedParams);
-				const float HintWidth = maximum(1.0f, Screen.w - x - 10.0f);
-				const float HelpHeight = TextRender()->TextBoundingBox(FontSize, aCommandHelpText, -1, HintWidth, ConsoleLineSpacing(FontSize)).m_H;
-				const int HelpLines = std::clamp((int)std::ceil(HelpHeight / maximum(1.0f, LineHeight)), 1, 2);
-				HintLines = HelpLines + (aCommandUsageText[0] != '\0' ? 1 : 0);
+				const auto *pConfig = Completion.m_Domain == QmConsoleSyntax::EDomain::LOCAL ? ConfigManager()->FindVariable(Hint.m_Name.c_str()) : nullptr;
+				const char *pHelp = BuildLocalizedConfigHelpText(pConfig, aLocalizedConfigHelp, sizeof(aLocalizedConfigHelp)) ?
+							    aLocalizedConfigHelp :
+							    Localize(Hint.m_Help.c_str());
+				const char *pParams = Localize(Hint.m_Params.c_str());
+				str_format(aCommandHelpText, sizeof(aCommandHelpText), Localize("Help: %s"), pHelp);
+				str_format(aCommandUsageText, sizeof(aCommandUsageText), Localize("Usage: %s %s"), Hint.m_Name.c_str(), pParams);
+				if(ShowCandidates)
+				{
+					if(Hint.m_Params.empty())
+						str_copy(aCommandUsageText, aCommandHelpText);
+				}
+				else if(!Hint.m_Help.empty())
+				{
+					const float Width = maximum(1.0f, Screen.w - x - 10.0f);
+					const float Height = TextRender()->TextBoundingBox(FontSize, aCommandHelpText, -1, Width, ConsoleLineSpacing(FontSize)).m_H;
+					HelpLines = std::clamp((int)std::ceil(Height / maximum(1.0f, LineHeight)), 1, 2 - HintLines);
+				}
+				HintLines += HelpLines + 1;
 			}
 		}
 		const float SuggestionHeight = QmConsoleUi::ResolveConsoleHintReserve(FontSize, HintLines);
@@ -2449,13 +2046,33 @@ void CGameConsole::OnRender()
 		const bool WasChanged = pConsole->m_Input.WasChanged();
 		const bool WasCursorChanged = pConsole->m_Input.WasCursorChanged();
 		const bool Changed = WasChanged || WasCursorChanged || FontChanged;
+		const char *pComposition = pConsole->m_Input.IsActive() && Input()->HasComposition() ? Input()->GetComposition() : nullptr;
+		const bool Highlight = AnalysisReady && g_Config.m_QmConsoleHighlightCommands;
+		const float InputWidth = std::max(1.0f, Screen.w - 10.0f - x);
 		std::vector<STextColorSplit> vInputColors;
-		if(LocalConsole && !pConsole->m_SearchInput.IsSearching() && g_Config.m_QmConsoleHighlightCommands)
+		if(Highlight)
+			QmConsoleSyntaxUi::PrepareInputColors(pConsole->GetString(), pConsole->m_Input.GetCursorOffset(), pComposition,
+				Palette, vInputColors, &pConsole->m_Analysis);
+		pConsole->m_BoundingBox = pConsole->m_Input.Render(&InputCursorRect, FontSize, TEXTALIGN_BL, Changed, InputWidth, ConsoleLineSpacing(FontSize), vInputColors);
+		if(Highlight && !pConsole->m_Analysis.m_vDiagnostics.empty())
 		{
-			const char *pComposition = pConsole->m_Input.IsActive() && Input()->HasComposition() ? Input()->GetComposition() : nullptr;
-			QmConsoleSyntax::PrepareInputColors(pConsole->m_Input.GetString(), pConsole->m_Input.GetCursorOffset(), pComposition, Palette, vInputColors);
+			std::string Display(pConsole->GetString());
+			const size_t CompositionAt = pConsole->m_AnalyzedCursor;
+			const size_t CompositionLength = pComposition ? str_length(pComposition) : 0;
+			if(pComposition)
+				Display.insert(CompositionAt, pComposition);
+			const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(pConsole->m_Analysis, CompositionAt, CompositionLength);
+			QmConsoleText::CRangeCursor Glyphs(Display.c_str());
+			std::vector<QmConsoleText::SRange> vGlyphRanges;
+			for(const auto &[Start, End] : vRanges)
+				vGlyphRanges.push_back(Glyphs.Next(Display.c_str() + Start, Display.c_str() + End));
+			CTextCursor Layout;
+			Layout.SetPosition({x, pConsole->m_BoundingBox.m_Y});
+			Layout.m_FontSize = FontSize;
+			Layout.m_LineWidth = InputWidth;
+			Layout.m_LineSpacing = ConsoleLineSpacing(FontSize);
+			QmConsoleUi::DrawDiagnosticUnderlines(*TextRender(), Layout, Display.c_str(), vGlyphRanges, Palette.m_Error, Graphics()->ScreenPixelScale().y);
 		}
-		pConsole->m_BoundingBox = pConsole->m_Input.Render(&InputCursorRect, FontSize, TEXTALIGN_BL, Changed, Screen.w - 10.0f - x, ConsoleLineSpacing(FontSize), vInputColors);
 		if(pConsole->m_Input.HasSelection())
 			pConsole->m_Selection.Clear();
 
@@ -2472,89 +2089,103 @@ void CGameConsole::OnRender()
 			HandleLinkClick = InLogArea && DragDistance <= LINK_CLICK_DRAG_THRESHOLD;
 		}
 
-		// render possible commands
-		if(ShowCompletionInfo && (CompletionSuggestionsReady || HasCommandHint))
+		const ColorRGBA PreviousInputColor = TextRender()->GetTextColor();
+		pConsole->m_GhostVisible = false;
+		if(AnalysisReady && pConsole->m_Input.IsActive() && !SettingsOpen)
 		{
-			CCompletionOptionRenderInfo Info;
-			Info.m_pSelf = this;
-			Info.m_WantedCompletion = pConsole->m_CompletionChosen;
-			Info.m_Offset = pConsole->m_CompletionRenderOffset;
-			Info.m_pOffsetChange = &pConsole->m_CompletionRenderOffsetChange;
-			Info.m_Width = Screen.w;
-			Info.m_TotalWidth = 0.0f;
-			char aCmd[IConsole::CMDLINE_LENGTH];
-			pConsole->GetCommand(pConsole->m_aCompletionBuffer, aCmd);
-			Info.m_pCurrentCmd = aCmd;
-
-			// 补全栏紧贴输入行下方并留半行间距。原来按 InitialY + 2*FontSize 摆放，
-			// 那条算式落在输入行内部，补全项会和正在输入的文本叠在一起。
-			// 固定占位：输入行下方留出的一行就是提示区，
-			// 与上面的 SuggestionHeight 是同一份预算，二者不会互相压。
-			Info.m_Cursor.SetPosition(vec2(InitialX - Info.m_Offset, pConsole->m_BoundingBox.m_Y + pConsole->m_BoundingBox.m_H + 4.0f));
-			Info.m_Cursor.m_FontSize = FontSize;
-
-			const size_t NumCommands = CompletionSuggestionsReady ? pConsole->m_vCommandSuggestions.size() : 0;
-			for(size_t SuggestionId = 0; SuggestionId < NumCommands; ++SuggestionId)
+			const std::string Ghost = QmConsoleSyntax::GhostText(pConsole->GetString(), pConsole->m_Input.GetCursorOffset(),
+				pConsole->m_Analysis.m_Completion, pConsole->GhostInput());
+			const vec2 Caret = pConsole->m_Input.GetCaretPosition();
+			const float Available = Screen.w - 10.0f - Caret.x;
+			if(!Ghost.empty() && Available > 0.0f)
 			{
-				PossibleCommandsRenderCallback(SuggestionId, pConsole->m_vCommandSuggestions[SuggestionId].c_str(), &Info);
+				CTextCursor GhostCursor;
+				GhostCursor.SetPosition(Caret);
+				GhostCursor.m_FontSize = FontSize;
+				GhostCursor.m_LineWidth = Available;
+				GhostCursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_STOP_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
+				TextRender()->TextColor(Palette.m_MutedText.WithMultipliedAlpha(0.52f));
+				TextRender()->TextEx(&GhostCursor, Ghost.c_str());
+				pConsole->m_GhostVisible = GhostCursor.m_GlyphCount > 0;
 			}
-			Info.m_TotalWidth = Info.m_Cursor.m_X + Info.m_Offset;
-			pConsole->m_CompletionRenderOffset = Info.m_Offset;
+		}
 
-			if(NumCommands == 0 && pConsole->m_CommandHint)
+		if(AnalysisReady)
+		{
+			const float HintWidth = std::max(1.0f, Screen.w - InitialX - 10.0f);
+			float HintTop = pConsole->m_BoundingBox.m_Y + pConsole->m_BoundingBox.m_H + 4.0f;
+			const float HintStep = FontSize + 4.0f;
+			int Pick = -1;
+			if(ShowCandidates)
 			{
-				int NumArguments = 0;
-				if(CompletionSuggestionsReady && !pConsole->m_vArgumentSuggestions.empty())
+				const auto &vCandidates = Completion.m_vCandidates;
+				auto &vWidths = pConsole->m_vCompletionWidths;
+				if(vWidths.size() != vCandidates.size() || pConsole->m_CompletionWidthFontSize != FontSize)
 				{
-					Info.m_WantedCompletion = pConsole->m_CompletionChosenArgument;
-					Info.m_TotalWidth = 0.0f;
-					Info.m_pCurrentCmd = pConsole->m_aCompletionBufferArgument;
-
-					for(size_t SuggestionId = 0; SuggestionId < pConsole->m_vArgumentSuggestions.size(); ++SuggestionId)
+					vWidths.clear();
+					vWidths.reserve(vCandidates.size());
+					for(const auto &Candidate : vCandidates)
+						vWidths.push_back(TextRender()->TextWidth(FontSize, Candidate.c_str()) + 7.0f);
+					pConsole->m_CompletionWidthFontSize = FontSize;
+				}
+				const CUIRect Bar{InitialX, HintTop, HintWidth, HintStep};
+				const int Selected = pConsole->m_CompletionCycle.Selected();
+				const float Offset = pConsole->m_CompletionRenderOffset;
+				float OptionX = InitialX - Offset;
+				Ui()->ClipEnable(&Bar);
+				for(size_t Index = 0; Index < vCandidates.size(); ++Index)
+				{
+					const auto &Candidate = vCandidates[Index];
+					const CUIRect Option{OptionX, HintTop, vWidths[Index], HintStep};
+					const bool IsSelected = static_cast<int>(Index) == Selected;
+					const bool Hovered = !SettingsOpen && Bar.Inside(ButtonMousePosition) && Option.Inside(ButtonMousePosition);
+					if(Option.x + Option.w > Bar.x && Option.x < Bar.x + Bar.w)
 					{
-						PossibleCommandsRenderCallback(SuggestionId, pConsole->m_vArgumentSuggestions[SuggestionId].c_str(), &Info);
+						if(IsSelected || Hovered)
+							Option.Draw(Palette.m_Panel, IGraphics::CORNER_ALL, 2.0f);
+						TextRender()->TextColor(IsSelected || Hovered ? PreviousInputColor : Palette.m_MutedText);
+						CTextCursor Label;
+						Label.SetPosition({Option.x + 2.0f, HintTop});
+						Label.m_FontSize = FontSize;
+						TextRender()->TextEx(&Label, Candidate.c_str());
+						if(Hovered && ButtonReleased && Option.Inside(pConsole->m_MousePress) && Bar.Inside(pConsole->m_MousePress))
+							Pick = static_cast<int>(Index);
 					}
-					NumArguments = pConsole->m_vArgumentSuggestions.size();
-					Info.m_TotalWidth = Info.m_Cursor.m_X + Info.m_Offset;
-					pConsole->m_CompletionRenderOffset = Info.m_Offset;
+					if(IsSelected)
+					{
+						const float Left = Option.x - Bar.x;
+						const float Right = Option.x + Option.w - (Bar.x + Bar.w);
+						if(Left < 0.0f || Right > 0.0f)
+							pConsole->m_CompletionRenderOffsetChange = Left < 0.0f ? Left : std::min(Right, Left);
+					}
+					OptionX += Option.w;
 				}
-
-				if(NumArguments <= 0 && HasCommandHint)
-				{
-					// 帮助与用法拆成两段：帮助按可用宽度换行（最多两行），
-					// 用法固定跟在下方一行并省略超长尾部，不再把两段挤在同一行互相覆盖。
-					const float HintTop = pConsole->m_BoundingBox.m_Y + pConsole->m_BoundingBox.m_H + 4.0f;
-					const float HintWidth = maximum(1.0f, Screen.w - InitialX - 10.0f);
-					CTextCursor HelpCursor;
-					HelpCursor.SetPosition(vec2(InitialX - Info.m_Offset, HintTop));
-					HelpCursor.m_FontSize = FontSize;
-					HelpCursor.m_LineWidth = HintWidth;
-					HelpCursor.m_LineSpacing = ConsoleLineSpacing(FontSize);
-					HelpCursor.m_MaxLines = 2;
-					TextRender()->TextEx(&HelpCursor, aCommandHelpText, -1);
-					// 帮助最多画两行；测量值超过两行时按两行夹紧，
-					// 用法行才不会落到预留区之外压到页脚。
-					const float MeasuredHelpHeight = TextRender()->TextBoundingBox(FontSize, aCommandHelpText, -1, HintWidth, ConsoleLineSpacing(FontSize)).m_H;
-					const float HelpHeight = std::clamp(MeasuredHelpHeight, LineHeight, 2.0f * LineHeight);
-					CTextCursor UsageCursor;
-					UsageCursor.SetPosition(vec2(InitialX - Info.m_Offset, HintTop + HelpHeight));
-					UsageCursor.m_FontSize = FontSize;
-					UsageCursor.m_LineWidth = HintWidth;
-					UsageCursor.m_LineSpacing = ConsoleLineSpacing(FontSize);
-					UsageCursor.m_Flags = TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END;
-					TextRender()->TextColor(0.75f, 0.75f, 0.75f, 1);
-					TextRender()->TextEx(&UsageCursor, aCommandUsageText, -1);
-				}
+				Ui()->ClipDisable();
+				Ui()->DoSmoothScrollLogic(&pConsole->m_CompletionRenderOffset, &pConsole->m_CompletionRenderOffsetChange, Bar.w, OptionX - InitialX + Offset);
+				HintTop += HintStep;
 			}
-
-			// Reset animation offset in case our chosen completion index changed due to new commands being added/removed
-			if(pConsole->m_QueueResetAnimation)
-			{
-				pConsole->m_CompletionRenderOffset += pConsole->m_CompletionRenderOffsetChange;
-				pConsole->m_CompletionRenderOffsetChange = 0.0f;
-				pConsole->m_QueueResetAnimation = false;
-			}
-			Ui()->DoSmoothScrollLogic(&pConsole->m_CompletionRenderOffset, &pConsole->m_CompletionRenderOffsetChange, Info.m_Width, Info.m_TotalWidth);
+			const auto DrawHint = [&](const char *pText, ColorRGBA Color, int Lines) {
+				CTextCursor HintCursor;
+				HintCursor.SetPosition({InitialX, HintTop});
+				HintCursor.m_FontSize = FontSize;
+				HintCursor.m_LineWidth = HintWidth;
+				HintCursor.m_LineSpacing = ConsoleLineSpacing(FontSize);
+				HintCursor.m_MaxLines = Lines;
+				if(Lines == 1)
+					HintCursor.m_Flags |= TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END;
+				TextRender()->TextColor(Color);
+				TextRender()->TextEx(&HintCursor, pText);
+				HintTop += Lines * HintStep;
+			};
+			if(!DiagnosticText.empty())
+				DrawHint(DiagnosticText.c_str(), Palette.m_Error, 1);
+			if(HelpLines > 0)
+				DrawHint(aCommandHelpText, PreviousInputColor, HelpLines);
+			if(aCommandUsageText[0])
+				DrawHint(aCommandUsageText, Palette.m_MutedText, 1);
+			if(Pick >= 0)
+				pConsole->ApplyCompletionEdit(QmConsoleSyntax::ApplyCompletion(pConsole->GetString(), Completion,
+					Completion.m_vCandidates[Pick], pConsole->CompletionSources(), pConsole->m_Input.GetMaxSize()));
 		}
 		else if(pConsole->m_SearchInput.IsSearching() && !pConsole->m_Input.IsEmpty() && pConsole->m_SearchResults.Ready())
 		{ // Render current match and match count
@@ -2573,6 +2204,7 @@ void CGameConsole::OnRender()
 				TextRender()->TextEx(&MatchInfoCursor, Localize("No results"), -1);
 			}
 		}
+		TextRender()->TextColor(PreviousInputColor);
 
 		pConsole->PumpBacklogPending();
 		if(pConsole->m_NewLineCounter != 0)
@@ -2794,7 +2426,7 @@ void CGameConsole::OnRender()
 					return false;
 				vColorLayers.emplace_back(0, TextLength, PrintColor);
 				if(LocalConsole && pEntry->m_CommandEcho && g_Config.m_QmConsoleHighlightCommands)
-					QmConsoleSyntax::AppendColors(pText + 2, Palette, vColorLayers, 2);
+					QmConsoleSyntaxUi::AppendColors(pText + 2, Palette, vColorLayers, 2);
 				vColorLayers.insert(vColorLayers.end(), EntryCursor.m_vColorSplits.begin(), EntryCursor.m_vColorSplits.end());
 				const auto StoredColorSpans = pConsole->m_ColorSpansByExportId.find(pEntry->m_ExportId);
 				if(StoredColorSpans != pConsole->m_ColorSpansByExportId.end())

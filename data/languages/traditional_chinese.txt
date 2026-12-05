@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 用於移至旁觀的客戶端 ID 無效
 
+Invalid color '%s'
+== 無效的顏色「%s」
+
 Invalid command or parameters.
 == 指令或參數無效。
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == 無效的 ID
 
+Invalid integer '%s'
+== 無效的整數「%s」
+
 Invalid map file or filename.
 == 地圖檔案或檔案名稱無效。
+
+Invalid number '%s'
+== 無效的數值「%s」
 
 Invalid option
 == 無效的投票選項
 
+Invalid option '%s'
+== 無效的選項「%s」
+
 Invalid or duplicate configuration path.
 == 配置路徑無效或重複。
+
+Invalid player target '%s'
+== 無效的玩家目標「%s」
 
 Invalid public word list response. Previous words remain active.
 == 公共詞庫回應無效，繼續使用原有詞條。
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == 雜項
+
+Missing argument '%s'
+== 缺少參數「%s」
 
 Mix rate
 == 混音率
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == 配置檔案過多。
 
+Too many nested commands
+== 指令巢狀層數過多
+
 Too many translation tasks
 == 翻譯任務過多
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 未知參數。請查看 '/rescuemode list'
 
+Unknown command '%s'
+== 未知指令「%s」
+
+Unknown command '%s' (did you mean '%s'?)
+== 未知指令「%s」。你是要輸入「%s」嗎？
+
 Unknown emote. Use /emote to see available emotes.
 == 未知表情。使用 /emote 查看可用表情
 
+Unknown key '%s'
+== 未知按鍵「%s」
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 未知參數。可用值：default、gametimer、broadcast、both、none
+
+Unknown setting '%s'
+== 未知設定項目「%s」
 
 Unknown sponsor chat style
 == 未知的贊助者發言樣式
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == 更改未保存
+
+Unterminated quote
+== 引號未閉合
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 「其他玩家大表情」控制頭頂大表情，「發射表情」控制帶軌跡的發射表情；兩者隻影響本地繪製。「發射鍵」切換髮射模式，具體表情仍由普通表情鍵選擇。
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == 有效
+
+Value '%s' is out of range
+== 值「%s」超出範圍
 
 Vanilla skins only
 == 只顯示原生皮膚

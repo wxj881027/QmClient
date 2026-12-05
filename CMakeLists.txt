@@ -3783,6 +3783,7 @@ if(CLIENT)
     components/qmclient/bind_workshop_layout.cpp
     components/qmclient/browser_friend_actions.h
     components/qmclient/cfg_editor_ui.cpp
+    components/qmclient/cfg_editor_ui.h
     components/qmclient/cfg_text_editor.cpp
     components/qmclient/cfg_text_editor.h
     components/qmclient/browser_status_layout.h
@@ -3815,7 +3816,13 @@ if(CLIENT)
     components/qmclient/console_search_input.h
     components/qmclient/console_search_results.h
     components/qmclient/console_appearance.h
+    components/qmclient/console_completion.cpp
+    components/qmclient/console_completion.h
+    components/qmclient/console_language.cpp
+    components/qmclient/console_language.h
+    components/qmclient/console_syntax.cpp
     components/qmclient/console_syntax.h
+    components/qmclient/console_syntax_ui.h
     components/qmclient/console_text.h
     components/qmclient/streamer_word_filter.cpp
     components/qmclient/streamer_word_filter.h
@@ -5761,6 +5768,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_console_search_results_test.cpp
     src/test/integration/qmclient/client/qm_console_search_pipeline_test.cpp
     src/test/unit/qmclient/client/qm_console_appearance_test.cpp
+    src/test/unit/qmclient/client/qm_console_completion_test.cpp
     src/test/unit/qmclient/client/qm_console_syntax_test.cpp
     src/test/unit/qmclient/client/qm_console_text_test.cpp
     src/test/unit/qmclient/client/qm_console_color_preparation_test.cpp
@@ -6615,6 +6623,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
     src/game/client/components/qmclient/cfg_text_editor.cpp
+    src/game/client/components/qmclient/console_completion.cpp
+    src/game/client/components/qmclient/console_syntax.cpp
     src/game/client/components/qmclient/keyboard3d/atlas.cpp
     src/game/client/components/qmclient/keyboard3d/lighting.cpp
     src/game/client/components/qmclient/keyboard3d/model.cpp
@@ -7343,6 +7353,8 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_markdown_broadcast_allocation_test.cpp
       src/test/unit/qmclient/client/qm_console_search_input_allocation_test.cpp
       src/test/unit/qmclient/client/qm_console_input_colors_test.cpp
+      src/game/client/components/qmclient/console_completion.cpp
+      src/game/client/components/qmclient/console_syntax.cpp
       src/test/unit/qmclient/client/qm_settings_asset_queue_test.cpp
       src/test/unit/client/entity_bg_install_path_commit_test.cpp
       src/test/integration/qmclient/settings/settings_asset_hierarchy_transaction_test.cpp

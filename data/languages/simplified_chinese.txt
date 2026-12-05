@@ -8100,6 +8100,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 用于移至旁观的客户端 ID 无效
 
+Invalid color '%s'
+== 无效的颜色「%s」
+
 Invalid command or parameters.
 == 命令或参数无效。
 
@@ -8118,14 +8121,26 @@ Invalid Demo
 Invalid ID
 == 无效的 ID
 
+Invalid integer '%s'
+== 无效的整数「%s」
+
 Invalid map file or filename.
 == 地图文件或文件名无效。
+
+Invalid number '%s'
+== 无效的数值「%s」
 
 Invalid option
 == 无效的投票选项
 
+Invalid option '%s'
+== 无效的选项「%s」
+
 Invalid or duplicate configuration path.
 == 配置路径无效或重复。
+
+Invalid player target '%s'
+== 无效的玩家目标「%s」
 
 Invalid public word list response. Previous words remain active.
 == 公共词库响应无效，继续使用原有词条。
@@ -9665,6 +9680,9 @@ Misc
 
 Miscellaneous
 == 杂项
+
+Missing argument '%s'
+== 缺少参数「%s」
 
 Missing press event
 == 缺少按下事件
@@ -17733,6 +17751,9 @@ Too many configuration files.
 Too many nested binds
 == 嵌套 bind 层数过多
 
+Too many nested commands
+== 命令嵌套层数过多
+
 Too many translation tasks
 == 翻译任务过多
 
@@ -18309,14 +18330,26 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 未知参数。请查看 '/rescuemode list'
 
+Unknown command '%s'
+== 未知命令「%s」
+
+Unknown command '%s' (did you mean '%s'?)
+== 未知命令「%s」。你是要输入「%s」吗？
+
 Unknown emote. Use /emote to see available emotes.
 == 未知表情。使用 /emote 查看可用表情
 
 Unknown error
 == 未知错误
 
+Unknown key '%s'
+== 未知按键「%s」
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 未知参数。可用值：default、gametimer、broadcast、both、none
+
+Unknown setting '%s'
+== 未知设置项「%s」
 
 Unknown sponsor chat style
 == 未知的赞助者发言样式
@@ -18389,6 +18422,9 @@ Unsaved changes
 
 Unsolo
 == 退出单人
+
+Unterminated quote
+== 引号未闭合
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 「其他玩家大表情」控制头顶大表情，「发射表情」控制带轨迹的发射表情；两者只影响本地绘制。「发射键」切换发射模式，具体表情仍由普通表情键选择。
@@ -18725,6 +18761,9 @@ Validation
 
 Validation passed
 == 校验通过
+
+Value '%s' is out of range
+== 值「%s」超出范围
 
 Vanilla skins only
 == 只显示原生皮肤

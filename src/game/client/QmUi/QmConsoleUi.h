@@ -6,6 +6,7 @@
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/QmUi/UiTextCaret.h>
 #include <game/client/components/qmclient/console_appearance.h>
+#include <game/client/components/qmclient/console_text.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 
@@ -15,6 +16,30 @@
 
 namespace QmConsoleUi
 {
+	inline void DrawDiagnosticUnderlines(ITextRender &TextRender, CTextCursor Layout,
+		const char *pText, const std::vector<QmConsoleText::SRange> &vRanges, ColorRGBA Color, float PixelsPerUnit)
+	{
+		Layout.m_Flags = 0;
+		Layout.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
+		Layout.m_RenderSelection = false;
+		const float Scale = std::max(0.001f, PixelsPerUnit);
+		const float Height = std::max(1.0f, std::round(Layout.m_FontSize * Scale * 0.07f)) / Scale;
+		for(const auto &Range : vRanges)
+		{
+			if(Range.m_StartChar == Range.m_EndChar)
+				continue;
+			CTextCursor Cursor = Layout;
+			Cursor.m_SelectionStart = Range.m_StartChar;
+			Cursor.m_SelectionEnd = Range.m_EndChar;
+			TextRender.TextEx(&Cursor, pText);
+			for(const auto &Quad : Cursor.m_vSelectionQuads)
+			{
+				const float Y = std::floor((Quad.m_Y + Quad.m_Height - Height) * Scale) / Scale;
+				CUIRect{Quad.m_X, Y, Quad.m_Width, Height}.Draw(Color, IGraphics::CORNER_NONE, 0.0f);
+			}
+		}
+	}
+
 	// 输入框可能从底部向上换行，提示符必须沿用排版后的首行原点。
 	inline CTextCursor DrawInputPrompt(ITextRender &TextRender, const STextBoundingBox &InputBounds, float X, float FontSize, const char *pPrompt)
 	{
@@ -325,7 +350,7 @@ namespace QmConsoleUi
 	}
 
 	// 输入行下方提示区只在真的有提示时占位：空输入不预留，
-	// 搜索匹配占一行，命令帮助 + 用法最多占三行。
+	// 搜索匹配占一行；候选、诊断及命令说明共用三行预算。
 	// 返回 0 时日志区可以一直延伸到输入行上方，不再留下一条永久空白。
 	inline float ResolveConsoleHintReserve(float FontSize, int Lines)
 	{

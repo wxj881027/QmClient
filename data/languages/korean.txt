@@ -7908,6 +7908,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 관전자로 이동시킬 클라이언트 ID 가 잘못됨
 
+Invalid color '%s'
+== 유효하지 않은 색상 '%s'
+
 Invalid command or parameters.
 == 명령 또는 매개변수가 올바르지 않습니다.
 
@@ -7926,14 +7929,26 @@ Invalid Demo
 Invalid ID
 == 잘못된 ID
 
+Invalid integer '%s'
+== 유효하지 않은 정수 '%s'
+
 Invalid map file or filename.
 == 잘못된 맵 파일 또는 파일 이름입니다.
+
+Invalid number '%s'
+== 유효하지 않은 숫자 '%s'
 
 Invalid option
 == 잘못된 옵션
 
+Invalid option '%s'
+== 유효하지 않은 옵션 '%s'
+
 Invalid or duplicate configuration path.
 == 설정 경로가 올바르지 않거나 중복됩니다.
+
+Invalid player target '%s'
+== 유효하지 않은 플레이어 대상 '%s'
 
 Invalid public word list response. Previous words remain active.
 == 공용 금칙어 응답이 올바르지 않습니다. 기존 단어를 계속 사용합니다.
@@ -9431,6 +9446,9 @@ Misc
 
 Miscellaneous
 == 기타
+
+Missing argument '%s'
+== 인수 '%s'이(가) 누락되었습니다
 
 Mix rate
 == 믹스 레이트
@@ -17322,6 +17340,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 Too many configuration files.
 == 설정 파일이 너무 많습니다.
 
+Too many nested commands
+== 명령어 중첩이 너무 깊습니다
+
 Too many translation tasks
 == 번역 작업이 너무 많음
 
@@ -17895,11 +17916,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 알 수 없는 인수입니다. '/rescuemode list'를 확인하세요
 
+Unknown command '%s'
+== 알 수 없는 명령어 '%s'
+
+Unknown command '%s' (did you mean '%s'?)
+== 알 수 없는 명령어 '%s'. '%s'을(를) 입력하려던 건가요?
+
 Unknown emote. Use /emote to see available emotes.
 == 알 수 없는 이모트입니다. /emote를 사용하여 사용 가능한 이모트를 확인하세요
 
+Unknown key '%s'
+== 알 수 없는 키 '%s'
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 알 수 없는 매개변수입니다. 허용 값: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== 알 수 없는 설정 항목 '%s'
 
 Unknown sponsor chat style
 == 알 수 없는 후원자 채팅 스타일
@@ -17966,6 +17999,9 @@ Unregister protocol and file extensions
 
 Unsaved changes
 == 저장되지 않은 변경 사항
+
+Unterminated quote
+== 따옴표가 닫히지 않았습니다
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 다른 플레이어의 큰 이모티콘 또는 발사 이모티콘 표시를 끄면 화면이 깔끔해집니다. 발사 이모티콘 키를 눌러 발사 모드를 켜고 끄는 키를 지정하세요.
@@ -18281,6 +18317,9 @@ VAD release delay (ms)
 
 Valid
 == 유효
+
+Value '%s' is out of range
+== 값 '%s'이(가) 범위를 벗어났습니다
 
 Vanilla skins only
 == 바닐라 스킨만 표시
