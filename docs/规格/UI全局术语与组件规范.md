@@ -669,6 +669,13 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`qm_picker_color::ResolveChannelTrack` / `ToRgba` / `FromRgba`（`src/game/client/QmUi/ColorPickerColor.h`）；取色器接入 `CUi::PopupColorPicker`（`src/game/client/ui_popups.cpp`），皮肤接入 `CMenus::RenderHslaScrollbars`（`src/game/client/components/menus_settings.cpp`）。OKLCH 彩度上限与色域映射走 `OKLCH_MAX_CHROMA`；超出 sRGB 时保持 L/H 降低 C；H/C 可见性走 `OKLCH_HUE_REFERENCE_*` 与 `OKLCH_CHROMA_TRACK_MIN_LIGHTNESS`。
 - 禁止的反面写法：HSL 的 L 轨直接用黑→白线性插值（漏掉中点的饱和色）；HSL 的 S 轨固定用中亮度灰→纯色（无视当前 L）；HSV 的 S/V 轨固定用 V=1 或 S=1 的纯色（无视当前另一通道）；RGB 的 R/G/B 轨从黑→纯通道色（丢掉另外两个通道）；让 L/C/H 等通道轨道继承当前颜色的 alpha（轨道固定不透明，透明度只由 A 轨表达）；把 OKLCH 的 H/C 轨直接绑在当前 L/C 上（当前色为黑时整条轨道变黑）；通道轨道只靠渐变描边而没有固定外描边（纯黑轨道会失去边界）；把 OKLCH 的 C 直接裁到 0..1 或直接裁 RGB；在绘制代码里另写一份 OKLCH 换算。
 
+### 3.19b 渐变调色板行（Gradient palette row）
+
+- 定义：一行内从左到右显示色标，点击色块打开取色器，右侧的「＋」复制末尾色标，「－」移除末尾色标。数量上下限由配置可用的色标数量决定，至少保留一色。发言配置有多个色标时，在同一行的色块和加减按钮之间显示渐变预览，窄行优先留出操作空间。发言文字和该预览都用 15° 线性渐变，范围 110%，水平和垂直中心均为 50%。
+- 唯一实现：`CMenus::DoColorGradientPaletteRow`（`src/game/client/QmUi/cards/QmColorGradientEditor.cpp`）。`ResolveQmGradientPaletteRow` 计算色块、同行预览和按钮的位置，`SQmGradientPaletteStops` 直接绑定各卡片的颜色与数量。
+- 与单色行的区别：单色行用 `ResolveSettingsColorRowLayout` 在主行放置一个色块和重置按钮。渐变调色板行用色块的左右顺序表达渐变顺序，重置仍由卡片主行负责。
+- 禁止的反面写法：为同一组色标再提供数量滑条，或在各卡片中分别计算色块与加减按钮的位置。
+
 ### 3.20 公告行级排版（MOTD line layout）
 
 - 定义：服务端公告按行分类，整行都是框线/制表字符的行按统一格子推进（一格一字形、字间距为 0，相邻横线首尾相接），其余行沿用普通文本排版；格宽与行高由字体实测，不写死像素。

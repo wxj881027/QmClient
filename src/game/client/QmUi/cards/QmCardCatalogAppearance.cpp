@@ -587,7 +587,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				const unsigned OldFriendMessageHeartColor = g_Config.m_ClMessageFriendHeartColor;
 				{
 					CUIRect ColorRow;
-					// 行距由行自己声明：行后不再补 Space，下面的渐变设置块首行同样自带行距。
+					// 行距由行自己声明，行后不再补 Space。
 					if(Flow.Control("appearance-color-ClMessageFriendHeartColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
 						DoLine_ColorPicker(&s_FriendMessageHeartReset, AppearanceMetrics, &ColorRow, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), true);
 				}
@@ -596,7 +596,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					pChat->RebuildChat();
 					ConfigManager()->Save();
 				}
-				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
 			});
 			const auto MeasureChatPreview = [this, pChat, RowSpacing, ShowChatPreview](float ContentWidth) {
 				const float RealFontSize = pChat->FontSize() * 2.0f;
