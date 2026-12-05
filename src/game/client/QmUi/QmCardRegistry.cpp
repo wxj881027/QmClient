@@ -416,16 +416,17 @@ namespace qm_card_registry
 			return (Code >= 'a' && Code <= 'z') || (Code >= 0x3400 && Code <= 0x4dbf) || (Code >= 0x4e00 && Code <= 0x9fff);
 		}
 
-		size_t CountSearchWordCharacters(const std::string &Text)
+		bool HasSearchStem(const std::string &Text)
 		{
-			size_t Count = 0;
 			for(const char *p = Text.c_str(); *p != '\0';)
 			{
 				const int Code = str_utf8_tolower_codepoint(str_utf8_decode(&p));
-				if(IsFuzzyWordCharacter(Code))
-					++Count;
+				if(qm_settings_search::IsSearchParticle(Code))
+					continue;
+				if(IsFuzzyWordCharacter(Code) || (Code >= '0' && Code <= '9'))
+					return true;
 			}
-			return Count;
+			return false;
 		}
 
 		std::vector<std::string> BuildParticleStrippedTokens(const std::vector<std::string> &vTokens)
@@ -439,7 +440,7 @@ namespace qm_card_registry
 				if(Stripped != Token)
 				{
 					Changed = true;
-					if(CountSearchWordCharacters(Stripped) < 2)
+					if(!HasSearchStem(Stripped))
 						return vTokens;
 				}
 				vStripped.push_back(std::move(Stripped));

@@ -532,7 +532,7 @@ TEST(QmCatalogSearch, ChineseSearchParticlesFindShortServerNames)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const char *pQuery : {"短服务器", "短的服务器", "短地服务器", "短得服务器", "短的服务器的名称"})
+	for(const char *pQuery : {"短服务器", "短的", "短地", "短得", "短的服务器", "短地服务器", "短得服务器", "短的服务器的名称"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);

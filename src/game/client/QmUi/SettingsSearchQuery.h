@@ -75,8 +75,13 @@ namespace qm_settings_search
 		return End != std::string_view::npos ? Query.substr(0, End + 1) : std::string_view{};
 	}
 
-	// 只折叠词组中间的“的/地/得”：保留“目的/的确/有的/标的”等词首或词尾用法。
-	// 调用方应保证折叠后仍是可检索的词组，避免退化成单字大范围命中。
+	inline bool IsSearchParticle(int Code)
+	{
+		return Code == 0x7684 || Code == 0x5730 || Code == 0x5f97;
+	}
+
+	// 折叠词组中间和末尾的“的/地/得”：保留词首用法（的确/的士），
+	// 词尾折叠让“短的”这类输入在逐字输入时仍能命中“短服务器名称”。
 	inline std::string StripSearchParticles(std::string_view Text)
 	{
 		std::string Result;
@@ -90,8 +95,7 @@ namespace qm_settings_search
 			if(Code < 0)
 				return {};
 			const size_t Length = static_cast<size_t>(pCursor - pStart);
-			const bool InMiddle = Index != 0 && Index + Length < Text.size();
-			if(!(InMiddle && (Code == 0x7684 || Code == 0x5730 || Code == 0x5f97)))
+			if(!(Index != 0 && IsSearchParticle(Code)))
 				Result.append(pStart, Length);
 			Index += Length;
 		}
