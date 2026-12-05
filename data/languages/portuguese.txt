@@ -795,6 +795,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Ajustar verbosidade do ficheiro de registo (-3=Nenhum, -2=Apenas erros, -1=Aviso, 0=Info, 1=Depuração, 2=Trace)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -1938,6 +1941,9 @@ Black
 Black Flash: Void Rift
 == Clarão negro: fenda do vazio
 
+Black hole
+== Buraco negro
+
 Blank asset auto fallback
 == Fallback automático de recurso vazio
 
@@ -2291,6 +2297,12 @@ Category
 
 Category name
 == Nome da categoria
+
+Celestial theme
+== Tema de astros
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Tema de astros do título: Lua, Sol, Terra, estrela da manhã, buraco negro
 
 Censor replacement character
 == Caractere de substituição para palavras bloqueadas
@@ -2661,6 +2673,15 @@ Classic arc
 Classic PowerShell
 == PowerShell clássico
 
+Classic text
+== Cor de texto clássica
+
+Classic text palette
+== Paleta de texto clássica
+
+Classic title text palette (1-5)
+== Paleta clássica do texto do título (1–5)
+
 Clear
 == Limpar
 
@@ -2867,6 +2888,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Colorir as zonas de tune do mapa pelo número da tune zone
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Color nearby speedup labels according to the current player's speed and approach direction.
 
 Color of authenticated player names on scoreboard
 == Cor dos nomes de jogadores autenticados no placar
@@ -3740,6 +3764,9 @@ Custom text color
 
 Custom title
 == Título personalizado
+
+Custom title text color
+== Cor personalizada do texto do título
 
 Custom translation prompt (overrides built-in)
 == Prompt de tradução personalizado (substitui o prompt predefinido)
@@ -4833,6 +4860,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Desvio Y da linha de força da placa de nome do dummy
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy skin
 == Pele do dummy
 
@@ -4928,6 +4961,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Cada serviço precisa da sua própria chave de API e de acesso à rede; testa a tradução novamente depois de trocar uma chave.
+
+Earth
+== Terra
 
 Ease in out quad
 == Suavização de entrada e saída quadrática
@@ -6819,6 +6855,9 @@ Go forward the specified duration
 Go to keyframe
 == Ir ao fotograma-chave
 
+Go!
+== Go!
+
 Gores
 == Gores
 
@@ -8571,6 +8610,9 @@ Literal
 Live director
 == Diretor ao vivo
 
+Live speedup label colors
+== Live speedup label colors
+
 LLM API
 == LLM API
 
@@ -9411,6 +9453,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == Mais companheiros de equipa...
 
+Morning star
+== Estrela da manhã
+
 Morph
 == Transformação
 
@@ -9662,6 +9707,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == Desvio Y da linha de força da placa de nome
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == Deslocamento das placas de nome
@@ -10776,6 +10827,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == As partes ficam guardadas no ficheiro da skin; alterações não guardadas perdem-se ao sair da página.
 
+Pass threshold
+== Pass threshold
+
 Password
 == Palavra-passe
 
@@ -11414,9 +11468,6 @@ Position Y
 
 Position:
 == Posição:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Pratique um mapa em privado, oculte o fantasma do mundo principal, mostre o cronómetro e atribua teclas aos comandos de prática.
 
 Practice mode can't be enabled in team 0 mode.
 == O modo de prática não pode ser ativado no modo de equipa 0.
@@ -13119,6 +13170,9 @@ Rounded caps
 Rounded outer corners
 == Cantos externos arredondados
 
+Rounded pill
+== Cápsula arredondada
+
 Route Echo messages to notifications
 == Encaminhar mensagens Echo para notificações
 
@@ -14061,6 +14115,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Mostrar uma pequena visão do Dummy
 
+Show a subtle shimmer on title text
+== Mostrar um brilho suave no texto do título
+
 Show advanced translation options
 == Mostrar opções avançadas de tradução
 
@@ -14111,6 +14168,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Mostrar limites dos quads selecionados. Mostra limites do retângulo delimitador para múltiplos quads. Útil ao alinhar um grupo
+
+Show brackets around plain titles
+== Mostrar parênteses retos nos títulos só de texto
+
+Show brackets around titles without a backdrop
+== Mostrar parênteses retos nos títulos sem fundo
 
 Show broadcast messages in-game
 == Mostrar mensagens de transmissão no jogo
@@ -14937,6 +15000,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Mostrar as áreas onde projéteis e lasers de congelamento podem congelar um Tee
 
+Show the celestial title backdrop
+== Mostrar o fundo do título de astros
+
 Show the chat scrollbar on the right
 == Mostrar a barra de deslocamento do chat à direita
 
@@ -14964,6 +15030,12 @@ Show the pet
 Show the practice run timer in the HUD
 == Mostra o tempo da prática atual no HUD
 
+Show the QmClient logo on the title
+== Mostrar o logótipo do QmClient no título
+
+Show the QmClient logo on the title backdrop
+== Mostrar o logótipo do QmClient no fundo do título
+
 Show the reason in name plates
 == Mostrar o motivo na placa de nome
 
@@ -14973,8 +15045,14 @@ Show the screen center line
 Show the server rules
 == Mostrar as regras do servidor
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+
 Show tiles layers from BG map
 == Mostrar camadas de tiles do mapa de fundo
+
+Show title backdrop
+== Mostrar o fundo do título
 
 Show title setting hints immediately in small text
 == Mostrar dicas de configuração do título imediatamente em texto pequeno
@@ -15639,6 +15717,15 @@ Speed up the demo
 Speed:
 == Velocidade:
 
+Speedup label opacity
+== Speedup label opacity
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+
+Speedup reverse hint
+== Speedup reverse hint
+
 Sphere
 == Esfera
 
@@ -15669,14 +15756,8 @@ Sponsor support
 Sponsor title
 == Título de apoiante
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Aspeto do título de apoiante: 0 = cápsula, 1–5 = paleta do texto
-
 Sponsor title badge opacity (0-100)
 == Opacidade do emblema do título de apoiante (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Emblema do título de apoiante: 0 = lua, 1 = sol
 
 Sponsors:
 == Patrocinadores:
@@ -15731,6 +15812,12 @@ Standard
 
 Star
 == Estrela
+
+Star aura
+== Aura estelar
+
+Star horizon
+== Horizonte estelar
 
 Stardust: Constellation
 == Poeira estelar: constelação
@@ -15992,6 +16079,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Mira Sub-Tick
+
+Subtle title text shimmer
+== Brilho suave no texto do título
 
 Success
 == Sucesso
@@ -16668,6 +16758,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Tema
 
+Theme gradient
+== Gradiente do tema
+
+Theme solid
+== Cor sólida do tema
+
 Themes directory
 == Diretório de temas
 
@@ -16971,6 +17067,12 @@ Titanium Silver
 Title
 == Título
 
+Title backdrop shape
+== Forma do fundo do título
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Forma do fundo do título: 0 = cápsula, 1 = aura, 2 = horizonte
+
 Title bob angular speed in 1/100 rad/s
 == Velocidade angular da oscilação do título (1/100 rad/s)
 
@@ -17004,6 +17106,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == O servidor de títulos ainda não suporta estilos de chat
 
+Title server does not support extended appearance yet
+== O servidor de títulos ainda não suporta a aparência avançada
+
 Title server does not support text titles yet
 == O servidor de títulos ainda não suporta títulos em texto
 
@@ -17015,6 +17120,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Estilo do título
+
+Title text color mode
+== Modo de cor do texto do título
+
+Title text color: theme gradient, theme solid, classic, custom
+== Cor do texto do título: gradiente do tema, cor sólida do tema, clássica, personalizada
 
 Title too long or contains unsupported characters
 == Título demasiado longo ou com caracteres não suportados
@@ -17394,8 +17505,8 @@ Tune zone (map / override)
 Tuning parameter
 == Parâmetro de afinação
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tee que vêm do servidor, incluindo outros jogadores; enquanto estiver ativo, o controlo de opacidade define o quanto aparecem. As linhas de atalho enviam os mesmos comandos do menu de prática, por isso não é preciso abrir o chat.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Liga "Chat automático na água", escreve a "Mensagem de chat" pretendida e, se quiseres, ativa "Enviar emoticon na água" com o ID.
@@ -18819,6 +18930,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 World lyrics
 == Letra no mundo
 
+World speedup label opacity (0: invisible, 100: opaque).
+== World speedup label opacity (0: invisible, 100: opaque).
+
 Write local console contents to a text file
 == Escrever conteúdo da consola local para um ficheiro de texto
 
@@ -19725,6 +19839,18 @@ AUTO
 [Spectators]
 %d others…
 == %d outros…
+
+[Speedup reverse hint]
+Minimum
+== Minimum
+
+[Speedup reverse hint]
+Range
+== Range
+
+[Speedup reverse hint]
+Stable
+== Stable
 
 [Start menu]
 Play

@@ -795,6 +795,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -1938,6 +1941,9 @@ Black
 Black Flash: Void Rift
 == 黒閃：虚空の裂け目
 
+Black hole
+== ブラックホール
+
 Blank asset auto fallback
 == 空白アセットの自動フォールバック
 
@@ -2291,6 +2297,12 @@ Category
 
 Category name
 == カテゴリ名
+
+Celestial theme
+== 天体テーマ
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 称号の天体テーマ：月、太陽、地球、明けの明星、ブラックホール
 
 Censor replacement character
 == ブロックワードの置換文字
@@ -2661,6 +2673,15 @@ Classic arc
 Classic PowerShell
 == クラシック PowerShell
 
+Classic text
+== クラシック文字色
+
+Classic text palette
+== クラシック文字パレット
+
+Classic title text palette (1-5)
+== 称号のクラシック文字パレット (1–5)
+
 Clear
 == クリア
 
@@ -2867,6 +2888,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone の番号でマップの tune 領域を色分け
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Color nearby speedup labels according to the current player's speed and approach direction.
 
 Color of authenticated player names on scoreboard
 == スコアボード上の認証済みプレイヤー名の色
@@ -3740,6 +3764,9 @@ Custom text color
 
 Custom title
 == カスタム称号
+
+Custom title text color
+== 称号の文字色を指定
 
 Custom translation prompt (overrides built-in)
 == カスタム翻訳プロンプト（内蔵プロンプトを上書き）
@@ -4833,6 +4860,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == ダミーネームプレート強度行 Y オフセット
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy skin
 == ダミースキン
 
@@ -4928,6 +4961,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 各サービスにはそれぞれのAPIキーとネットワーク接続が必要です。キーを変えたらテスト翻訳をもう一度実行してください。
+
+Earth
+== 地球
 
 Ease in out quad
 == イーズインアウトクワッド
@@ -6819,6 +6855,9 @@ Go forward the specified duration
 Go to keyframe
 == キーフレームへ移動
 
+Go!
+== Go!
+
 Gores
 == ゴア
 
@@ -8571,6 +8610,9 @@ Literal
 Live director
 == ライブディレクター
 
+Live speedup label colors
+== Live speedup label colors
+
 LLM API
 == LLM API
 
@@ -9411,6 +9453,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == さらにチームメイト…
 
+Morning star
+== 明けの明星
+
 Morph
 == モーフ
 
@@ -9662,6 +9707,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == ネームプレート強弱行 Y オフセット
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == ネームプレートのオフセット
@@ -10776,6 +10827,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == パーツはスキンファイルに保存されます。未保存の変更はページを離れると失われます。
 
+Pass threshold
+== Pass threshold
+
 Password
 == パスワード
 
@@ -11414,9 +11468,6 @@ Position Y
 
 Position:
 == 位置：
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== マップをひとりで練習し、メインワールドのゴーストを隠し、今回のタイムを表示し、練習コマンドをキーに割り当てます。
 
 Practice mode can't be enabled in team 0 mode.
 == チーム 0 モードでは練習モードを有効にできません
@@ -13119,6 +13170,9 @@ Rounded caps
 Rounded outer corners
 == 外側の角を丸める
 
+Rounded pill
+== カプセル
+
 Route Echo messages to notifications
 == Echo メッセージを通知にルーティング
 
@@ -14061,6 +14115,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == ダミーの小さなビューを表示
 
+Show a subtle shimmer on title text
+== 称号の文字にほのかな光沢を表示
+
 Show advanced translation options
 == 高度な翻訳オプションを表示
 
@@ -14111,6 +14168,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 選択したクアッドの境界を表示。複数クアッドの場合はバウンディング矩形の境界を表示。グループの整列に便利です
+
+Show brackets around plain titles
+== 文字だけの称号を括弧で囲む
+
+Show brackets around titles without a backdrop
+== 背景のない称号を括弧で囲む
 
 Show broadcast messages in-game
 == ゲーム内にブロードキャストメッセージを表示
@@ -14937,6 +15000,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == フリーズ弾とレーザーが Tee を凍らせる範囲を表示
 
+Show the celestial title backdrop
+== 天体称号の背景を表示
+
 Show the chat scrollbar on the right
 == チャットのスクロールバーを右側に表示
 
@@ -14964,6 +15030,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD に今回の練習タイムを表示します
 
+Show the QmClient logo on the title
+== 称号に QmClient ロゴを表示
+
+Show the QmClient logo on the title backdrop
+== 称号の背景に QmClient ロゴを表示
+
 Show the reason in name plates
 == ネームプレートに理由を表示
 
@@ -14973,8 +15045,14 @@ Show the screen center line
 Show the server rules
 == サーバールールを表示
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+
 Show tiles layers from BG map
 == BG マップのタイルレイヤーを表示
+
+Show title backdrop
+== 称号の背景を表示
 
 Show title setting hints immediately in small text
 == 称号設定のヒントを小さな文字ですぐに表示
@@ -15639,6 +15717,15 @@ Speed up the demo
 Speed:
 == 速度：
 
+Speedup label opacity
+== Speedup label opacity
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+
+Speedup reverse hint
+== Speedup reverse hint
+
 Sphere
 == 球体
 
@@ -15669,14 +15756,8 @@ Sponsor support
 Sponsor title
 == 支援者の称号
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 支援者称号の外観：0 = カプセル、1–5 = テキストの配色
-
 Sponsor title badge opacity (0-100)
 == 支援者称号全体の不透明度（0-100）
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 支援者称号のスタイル：0 = 月、1 = 太陽
 
 Sponsors:
 == スポンサー：
@@ -15731,6 +15812,12 @@ Standard
 
 Star
 == 星形
+
+Star aura
+== 星のオーラ
+
+Star horizon
+== 星の地平線
 
 Stardust: Constellation
 == 星屑：星座
@@ -15992,6 +16079,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick エイミング
+
+Subtle title text shimmer
+== 称号の文字にほのかな光沢
 
 Success
 == 成功
@@ -16668,6 +16758,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == テーマ
 
+Theme gradient
+== テーマのグラデーション
+
+Theme solid
+== テーマの単色
+
 Themes directory
 == テーマディレクトリ
 
@@ -16971,6 +17067,12 @@ Titanium Silver
 Title
 == タイトル
 
+Title backdrop shape
+== 称号の背景の形
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 称号の背景の形：0 = カプセル、1 = オーラ、2 = 地平線
+
 Title bob angular speed in 1/100 rad/s
 == タイトルの角速度（1/100 rad/s）
 
@@ -17004,6 +17106,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 称号サーバーはまだチャットスタイルに対応していません
 
+Title server does not support extended appearance yet
+== 称号サーバーは拡張外観に未対応です
+
 Title server does not support text titles yet
 == 称号サーバーはまだテキスト形式の称号に対応していません
 
@@ -17015,6 +17120,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 称号スタイル
+
+Title text color mode
+== 称号の文字色モード
+
+Title text color: theme gradient, theme solid, classic, custom
+== 称号の文字色：テーマのグラデーション、テーマの単色、クラシック、カスタム
 
 Title too long or contains unsupported characters
 == 称号が長すぎるか使用できない文字を含んでいます
@@ -17394,8 +17505,8 @@ Tune zone (map / override)
 Tuning parameter
 == 調整パラメーター
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー側の Tee がすべて隠れます。オンのままなら不透明度スライダーで見え方を調整できます。バインド行は練習メニューと同じコマンドを送るので、チャット欄を開く必要はありません。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 「水中で自動チャット」をオンにして送りたい「チャットメッセージ」を入力し、必要なら「水中で表情を送信」と表情 ID も設定します。
@@ -18819,6 +18930,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 World lyrics
 == ワールド内の歌詞
 
+World speedup label opacity (0: invisible, 100: opaque).
+== World speedup label opacity (0: invisible, 100: opaque).
+
 Write local console contents to a text file
 == ローカルコンソールの内容をテキストファイルに書き出す
 
@@ -19725,6 +19839,18 @@ AUTO
 [Spectators]
 %d others…
 == 他 %d 件…
+
+[Speedup reverse hint]
+Minimum
+== Minimum
+
+[Speedup reverse hint]
+Range
+== Range
+
+[Speedup reverse hint]
+Stable
+== Stable
 
 [Start menu]
 Play

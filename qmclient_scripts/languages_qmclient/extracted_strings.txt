@@ -268,6 +268,7 @@ Adjust DDRace-specific HUD indicators
 Adjust game camera and FOV settings
 Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
+Adjust main-world ghost visibility and the fast practice timer
 Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 Adjust player nameplate details and visibility
@@ -659,6 +660,7 @@ Binds any command to a key, mouse button or wheel direction, including combinati
 Binds that use commands the client does not recognize, listed by their raw command text.
 Black
 Black Flash: Void Rift
+Black hole
 Blank asset auto fallback
 Blank material
 Blank: hides this asset
@@ -785,6 +787,8 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 Category
 Category name
+Celestial theme
+Celestial title theme: moon, sun, earth, morning star, black hole
 Censor replacement character
 Censor word list (comma-separated)
 Center line color (requires qm_show_center)
@@ -910,6 +914,9 @@ Clan: %s
 Classic
 Classic arc
 Classic PowerShell
+Classic text
+Classic text palette
+Classic title text palette (1-5)
 Clear
 Clear all favorite maps
 Clear all history
@@ -981,6 +988,7 @@ Collision hitbox
 Collision Line Opacity
 Color
 Color map tune zones by their tune zone number
+Color nearby speedup labels according to the current player's speed and approach direction.
 Color of authenticated player names on scoreboard
 Color of hook collision line tip segment
 Color of hook line hitting hookable tile
@@ -1277,6 +1285,7 @@ Custom Provider endpoint
 Custom Provider model name
 Custom text color
 Custom title
+Custom title text color
 Custom translation prompt (overrides built-in)
 Custom watermark text
 Custom zone RGB profile for 3D Bind Studio
@@ -1649,6 +1658,8 @@ Dummy name plate right key icon X offset
 Dummy name plate right key icon Y offset
 Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
+Dummy name plate title X offset
+Dummy name plate title Y offset
 Dummy only
 Dummy skin
 Dummy skin decoration
@@ -1682,6 +1693,7 @@ Dynamic Island background color
 Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color, 3=Custom
 Dynamic island connection icon custom color
 Each service needs its own API key and network access; run "Test translation" after changing keys.
+Earth
 Ease in out quad
 Ease out cubic
 Echo follows the original chat color
@@ -2326,6 +2338,7 @@ Go forward one marker
 Go forward one tick
 Go forward the specified duration
 Go to keyframe
+Go!
 Gores
 Gores actor
 Gores auto weapon switch
@@ -2925,6 +2938,7 @@ Lists TClient developers, contributors and project links.
 Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 Live director
+Live speedup label colors
 LLM API
 LLM provider
 LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
@@ -3214,6 +3228,7 @@ Monospace
 Moon
 More optimistic prediction along Tee's stable direction, reduces delay to stabilize
 More teammates...
+Morning star
 Morph
 MOTD
 Motion and focus feedback
@@ -3299,6 +3314,8 @@ Name plate right key icon X offset
 Name plate right key icon Y offset
 Name plate strength line X offset
 Name plate strength line Y offset
+Name plate title X offset
+Name plate title Y offset
 Name plates offset
 Name plates size
 Name to change to near finish (when qm_change_name_near_finish enabled)
@@ -3688,6 +3705,7 @@ Particle twinkle
 Particle type
 Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
+Pass threshold
 Passed
 Password
 Password for Axiom alt account auto-login
@@ -3904,7 +3922,6 @@ Position X
 Position Y
 Position:
 Practice
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
 Practice mode can't be enabled in team 0 mode.
 Practice mode can't be enabled while team save or load is in progress
 Practice mode enabled for your team, happy practicing!
@@ -4480,6 +4497,7 @@ Round the outer corners of procedural entity and wall fills
 Round-trip time
 Rounded caps
 Rounded outer corners
+Rounded pill
 Route Echo messages to notifications
 Rows here usually come from old configs, so test each command before you rely on it.
 RTT
@@ -4800,6 +4818,7 @@ Show a ghost of your best time after crossing the start line
 Show a MomentCap .poses file in game (no export)
 Show a per-character wave on text titles locally
 Show a small view of the dummy
+Show a subtle shimmer on title text
 Show advanced translation options
 Show air jump indicator
 Show all
@@ -4817,6 +4836,8 @@ Show banlist (page 1 by default, 20 entries per page)
 Show basic server information
 Show blocked words in console
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
+Show brackets around plain titles
+Show brackets around titles without a backdrop
 Show broadcast messages in-game
 Show chat
 Show chat (2 always show large chat area)
@@ -5094,6 +5115,7 @@ Show Tees in the Gores team drown board
 Show teleporter tile outlines
 Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
+Show the celestial title backdrop
 Show the chat scrollbar on the right
 Show the cursor while free spectating
 Show the Gores team drown board
@@ -5103,10 +5125,14 @@ Show the occasional sponsor reminder in the main menu
 Show the original text locally below translated outgoing messages
 Show the pet
 Show the practice run timer in the HUD
+Show the QmClient logo on the title
+Show the QmClient logo on the title backdrop
 Show the reason in name plates
 Show the screen center line
 Show the server rules
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
 Show tiles layers from BG map
+Show title backdrop
 Show title setting hints immediately in small text
 Show titles on nameplates
 Show toast
@@ -5330,6 +5356,9 @@ Speed
 Speed of camera moving to desired position (higher = faster)
 Speed up the demo
 Speed:
+Speedup label opacity
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+Speedup reverse hint
 Sphere
 Spin pop
 Split main and dummy into different teams for solo-run sync
@@ -5340,9 +5369,7 @@ Sponsor code already claimed
 Sponsor reminder
 Sponsor support
 Sponsor title
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
 Sponsor title badge opacity (0-100)
-Sponsor title badge: 0 = moon, 1 = sun
 Sponsors:
 Spotify sp_dc cookie (from browser DevTools, long-lived)
 Spree
@@ -5361,6 +5388,8 @@ Staging memory
 Standalone
 Standard
 Star
+Star aura
+Star horizon
 Stardust: Constellation
 Start
 Start (s)
@@ -5451,6 +5480,7 @@ Style kill, finish, and system messages
 Styles chat names and message colors, including gradients.
 Styles kill, finish and system messages in the chat area.
 Sub-Tick aiming
+Subtle title text shimmer
 Success
 Successfully saved the replay!
 Sudden Death
@@ -5686,6 +5716,8 @@ The two keys that cast your vote: one for yes and one for no.
 The watermarked screenshot was saved next to the original
 The width of texture %s is not divisible by %d, or the height is not divisible by %d, which might cause visual bugs.
 Theme
+Theme gradient
+Theme solid
 Themes directory
 There are no times in the specified range
 There are no Tutorial servers available
@@ -5789,6 +5821,8 @@ Timestamp
 Tiny Tee Size
 Titanium Silver
 Title
+Title backdrop shape
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
 Title bob angular speed in 1/100 rad/s
 Title bob wavelength in pixels
 Title color
@@ -5800,10 +5834,13 @@ Title per-character phase per pixel in 1/1000 px (0 = style default, 20 = visibl
 Title preview
 Title server does not support badge appearance yet
 Title server does not support chat styles yet
+Title server does not support extended appearance yet
 Title server does not support text titles yet
 Title server unavailable; retry
 Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 Title style
+Title text color mode
+Title text color: theme gradient, theme solid, classic, custom
 Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 to check a server setting say /settings and setting's name, setting names are:
@@ -5933,7 +5970,7 @@ Tune variable to value
 Tune variable to value or show current value
 Tune zone (map / override)
 Tuning parameter
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
@@ -6424,6 +6461,7 @@ Word list file exceeds 2 MiB.
 Word list must be UTF-8 text without NUL characters.
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 World lyrics
+World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file
 Write remote console contents to a text file
 Write the guide here
@@ -7698,6 +7736,9 @@ Zoom to current mouse target
 [Spectating]	Following %s
 [Spectating Camera Mode Icon]	AUTO
 [Spectators]	%d others…
+[Speedup reverse hint]	Minimum
+[Speedup reverse hint]	Range
+[Speedup reverse hint]	Stable
 [Start menu]	Play
 [Stuck input display scope]	All
 [Stuck input display scope]	Others

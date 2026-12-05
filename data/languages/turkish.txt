@@ -795,6 +795,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Günlük dosyası ayrıntı düzeyini ayarla (-3=Yok, -2=Yalnızca Hatalar, -1=Uyarı, 0=Bilgi, 1=Hata Ayıklama, 2=İzleme)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Adjust main-world ghost visibility and the fast practice timer
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -1938,6 +1941,9 @@ Black
 Black Flash: Void Rift
 == Kara parıltı: boşluk yarığı
 
+Black hole
+== Kara delik
+
 Blank asset auto fallback
 == Boş varlık için otomatik geri dönüş
 
@@ -2291,6 +2297,12 @@ Category
 
 Category name
 == Kategori adı
+
+Celestial theme
+== Göksel tema
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Göksel unvan teması: Ay, Güneş, Dünya, sabah yıldızı, kara delik
 
 Censor replacement character
 == Engellenen kelime değiştirme karakteri
@@ -2661,6 +2673,15 @@ Classic arc
 Classic PowerShell
 == Klasik PowerShell
 
+Classic text
+== Klasik metin rengi
+
+Classic text palette
+== Klasik metin paleti
+
+Classic title text palette (1-5)
+== Klasik unvan metni paleti (1–5)
+
 Clear
 == Temizle
 
@@ -2867,6 +2888,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Haritadaki tune bölgelerini tune zone numarasına göre renklendir
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Color nearby speedup labels according to the current player's speed and approach direction.
 
 Color of authenticated player names on scoreboard
 == Skor tablosunda doğrulanmış oyuncu adlarının rengi
@@ -3740,6 +3764,9 @@ Custom text color
 
 Custom title
 == Özel unvan
+
+Custom title text color
+== Özel unvan metni rengi
 
 Custom translation prompt (overrides built-in)
 == Özel Çeviri İstemi (Yerleşik İstemi Geçersiz Kılar)
@@ -4833,6 +4860,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Dummy İsim Plakası Güç Satırı Y Kayması
 
+Dummy name plate title X offset
+== Dummy name plate title X offset
+
+Dummy name plate title Y offset
+== Dummy name plate title Y offset
+
 Dummy skin
 == Kukla derisi
 
@@ -4928,6 +4961,9 @@ Dynamic island connection icon custom color
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Her hizmetin kendi API anahtarı ve ağ erişimi gerekir; anahtarı değiştirdikten sonra çeviriyi test et'i yeniden çalıştır.
+
+Earth
+== Dünya
 
 Ease in out quad
 == Yavaş giriş yavaş çıkış ikinci derece
@@ -6819,6 +6855,9 @@ Go forward the specified duration
 Go to keyframe
 == Anahtar kareye git
 
+Go!
+== Go!
+
 Gores
 == Gores
 
@@ -8571,6 +8610,9 @@ Literal
 Live director
 == Canlı yönetmen
 
+Live speedup label colors
+== Live speedup label colors
+
 LLM API
 == LLM API
 
@@ -9411,6 +9453,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 More teammates...
 == Daha fazla takım arkadaşı...
 
+Morning star
+== Sabah yıldızı
+
 Morph
 == Dönüşüm
 
@@ -9662,6 +9707,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == İsim Plakası Güç/Zayıflık Satırı Y Kayması
+
+Name plate title X offset
+== Name plate title X offset
+
+Name plate title Y offset
+== Name plate title Y offset
 
 Name plates offset
 == İsim plakası ofseti
@@ -10776,6 +10827,9 @@ Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == Parçalar skin dosyasında saklanır; kaydedilmemiş değişiklikler sayfadan ayrılınca kaybolur.
 
+Pass threshold
+== Pass threshold
+
 Password
 == Parola
 
@@ -11414,9 +11468,6 @@ Position Y
 
 Position:
 == Konum:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Bir haritayı tek başınıza çalışın, ana dünya hayaletini gizleyin, tur süresini gösterin ve pratik komutlarını tuşlara atayın.
 
 Practice mode can't be enabled in team 0 mode.
 == Takım 0 modunda antrenman modu etkinleştirilemez.
@@ -13119,6 +13170,9 @@ Rounded caps
 Rounded outer corners
 == Yuvarlatılmış dış köşeler
 
+Rounded pill
+== Yuvarlak kapsül
+
 Route Echo messages to notifications
 == Echo mesajlarını bildirimlere yönlendir
 
@@ -14061,6 +14115,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Dummy'nin küçük bir görünümünü göster
 
+Show a subtle shimmer on title text
+== Unvan metninde hafif parıltı göster
+
 Show advanced translation options
 == Gelişmiş çeviri seçeneklerini göster
 
@@ -14111,6 +14168,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Seçili dörtgenlerin sınırlarını göster. Birden fazla dörtgen için sınırlayıcı dikdörtgen sınırlarını gösterir. Bir grubu hizalarken kullanışlıdır
+
+Show brackets around plain titles
+== Yalın unvanları köşeli ayraç içinde göster
+
+Show brackets around titles without a backdrop
+== Arka planı olmayan unvanları köşeli ayraç içinde göster
 
 Show broadcast messages in-game
 == Oyunda yayın mesajlarını göster
@@ -14937,6 +15000,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Donma mermilerinin ve lazerlerinin bir Tee'yi dondurabileceği alanları göster
 
+Show the celestial title backdrop
+== Göksel unvanın arka planını göster
+
 Show the chat scrollbar on the right
 == Sohbet kaydırma çubuğunu sağda göster
 
@@ -14964,6 +15030,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD'da bu pratiğin süresini gösterir
 
+Show the QmClient logo on the title
+== Unvanda QmClient logosunu göster
+
+Show the QmClient logo on the title backdrop
+== Unvan arka planında QmClient logosunu göster
+
 Show the reason in name plates
 == İsim plakasında nedeni göster
 
@@ -14973,8 +15045,14 @@ Show the screen center line
 Show the server rules
 == Sunucu kurallarını göster
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+
 Show tiles layers from BG map
 == BG haritasından döşeme katmanlarını göster
+
+Show title backdrop
+== Unvan arka planını göster
 
 Show title setting hints immediately in small text
 == Unvan ayarı ipuçlarını küçük yazıyla hemen göster
@@ -15639,6 +15717,15 @@ Speed up the demo
 Speed:
 == Hız:
 
+Speedup label opacity
+== Speedup label opacity
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Speedup pass threshold (0: stable, 1: minimum, 2: range).
+
+Speedup reverse hint
+== Speedup reverse hint
+
 Sphere
 == Küre
 
@@ -15669,14 +15756,8 @@ Sponsor support
 Sponsor title
 == Destekçi unvanı
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Destekçi unvanı görünümü: 0 = kapsül, 1–5 = metin renk paleti
-
 Sponsor title badge opacity (0-100)
 == Destekçi unvanı rozetinin opaklığı (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Destekçi unvanı rozeti: 0 = ay, 1 = güneş
 
 Sponsors:
 == Sponsorlar:
@@ -15731,6 +15812,12 @@ Standard
 
 Star
 == Yıldız
+
+Star aura
+== Yıldız halesi
+
+Star horizon
+== Yıldız ufku
 
 Stardust: Constellation
 == Yıldız tozu: takımyıldız
@@ -15992,6 +16079,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Alt-Tik nişan alma
+
+Subtle title text shimmer
+== Unvan metninde hafif parıltı
 
 Success
 == Başarılı
@@ -16668,6 +16758,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Tema
 
+Theme gradient
+== Tema renk geçişi
+
+Theme solid
+== Düz tema rengi
+
 Themes directory
 == Temalar dizini
 
@@ -16971,6 +17067,12 @@ Titanium Silver
 Title
 == Başlık
 
+Title backdrop shape
+== Unvan arka planının şekli
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Unvan arka planı şekli: 0 = kapsül, 1 = hale, 2 = ufuk
+
 Title bob angular speed in 1/100 rad/s
 == Unvan salınım açısal hızı (1/100 rad/s)
 
@@ -17004,6 +17106,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == Unvan sunucusu henüz sohbet stillerini desteklemiyor
 
+Title server does not support extended appearance yet
+== Unvan sunucusu genişletilmiş görünümü henüz desteklemiyor
+
 Title server does not support text titles yet
 == Unvan sunucusu henüz metin biçimindeki unvanları desteklemiyor
 
@@ -17015,6 +17120,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Unvan stili
+
+Title text color mode
+== Unvan metni renk modu
+
+Title text color: theme gradient, theme solid, classic, custom
+== Unvan metni rengi: tema renk geçişi, düz tema rengi, klasik, özel
 
 Title too long or contains unsupported characters
 == Unvan çok uzun veya desteklenmeyen karakterler içeriyor
@@ -17394,8 +17505,8 @@ Tune zone (map / override)
 Tuning parameter
 == Ayar parametresi
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== "Ana dünya hayaletini göster"i kapatınca diğer oyuncular dahil sunucudan gelen tüm Tee'ler gizlenir; açıkken opaklık kaydırıcısı ne kadar görüneceklerini belirler. Bağlantı satırları pratik menüsüyle aynı komutları gönderir, sohbet penceresini açmanız gerekmez.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == "Suda otomatik sohbet"i aç, istediğin "Sohbet mesajı"nı yaz ve istersen "Suda ifade gönder"i ID'siyle etkinleştir.
@@ -18819,6 +18930,9 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 World lyrics
 == Dünyada şarkı sözleri
 
+World speedup label opacity (0: invisible, 100: opaque).
+== World speedup label opacity (0: invisible, 100: opaque).
+
 Write local console contents to a text file
 == Yerel konsol içeriğini bir metin dosyasına yaz
 
@@ -19725,6 +19839,18 @@ AUTO
 [Spectators]
 %d others…
 == %d diğer…
+
+[Speedup reverse hint]
+Minimum
+== Minimum
+
+[Speedup reverse hint]
+Range
+== Range
+
+[Speedup reverse hint]
+Stable
+== Stable
 
 [Start menu]
 Play
