@@ -1,8 +1,11 @@
 // 真实 UI 标签与字体字面、缓存失效协作；仅隔离 GPU 设备。
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/QmIconSwap.h>
+#include <game/client/QmUi/UiButtons.h>
 #include <game/client/qm_icon.h>
 
+#include <test/support/qm_anim_test_helpers.h>
 #include <test/support/qm_real_ui_fixture.h>
 
 namespace
@@ -48,6 +51,35 @@ namespace
 			return m_Ui.DrawQmIcon(m_Rect, EQmIcon::HEART, FontIcons::FONT_ICON_HEART, {0.9f, 0.3f, 0.1f, 0.4f});
 		}
 	};
+}
+
+TEST_F(QmIconText, PlayPauseReversalContinuesFromDisplayedProgress)
+{
+	const CScopedQmFullMotion Motion;
+	const IUiContext Ctx = ui_widget::ControlContext(&m_Ui);
+	CButtonContainer Button;
+	const auto ResolveIcon = [&](bool Playing) {
+		return ui_widget::ResolvePlayPauseIconSwapBinding(Ctx, Playing, 0, &Button);
+	};
+
+	const auto Paused = ResolveIcon(false);
+	EXPECT_FALSE(Paused.m_Animate);
+	EXPECT_FLOAT_EQ(Paused.m_Progress, 0.0f);
+	ASSERT_TRUE(ResolveIcon(true).m_Animate);
+	for(int Frame = 0; Frame < 5; ++Frame)
+		AdvanceAnimFrame();
+	const auto Switching = ResolveIcon(true);
+	ASSERT_GT(Switching.m_Progress, 0.0f);
+	ASSERT_LT(Switching.m_Progress, 1.0f);
+
+	const auto Reversed = ResolveIcon(false);
+	EXPECT_TRUE(Reversed.m_Animate);
+	EXPECT_FLOAT_EQ(Reversed.m_Progress, Switching.m_Progress);
+	for(int Frame = 0; Frame < 60; ++Frame)
+		AdvanceAnimFrame();
+	const auto Settled = ResolveIcon(false);
+	EXPECT_FALSE(Settled.m_Animate);
+	EXPECT_FLOAT_EQ(Settled.m_Progress, 0.0f);
 }
 
 TEST_F(QmIconText, FilledHeartRebuildsStreamedContainerAndRestoresCallerPreset)
