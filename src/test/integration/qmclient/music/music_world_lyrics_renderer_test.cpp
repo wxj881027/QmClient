@@ -165,20 +165,31 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	EXPECT_TRUE(Device().m_Containers.empty());
 }
 
-TEST_F(MusicWorldLyricsRenderer, SettledLyricsAlignGlyphGeometryAtNondefaultZoom)
+TEST_F(MusicWorldLyricsRenderer, SettledLyricsKeepPixelSizedGlyphsWhileDriftingByFractionalPixels)
 {
 	SetLine("H");
 	Device().m_TextBuffering = false;
 	Device().m_RecordLegacyText = true;
-	DrawAt(1.0, 2.0f, false, {40.3f, 80.45f});
+	const vec2 Camera{40.3f, 80.45f};
+	DrawAt(1.0, 2.0f, false, Camera);
 	ASSERT_FALSE(Device().m_vLegacyDraws.empty());
-	const auto &Quad = Device().m_vLegacyDraws.back().m_Item;
-	const auto &Screen = Device().m_LegacyDrawScreen;
+	const auto Quad = Device().m_vLegacyDraws.back().m_Item;
+	const auto Screen = Device().m_LegacyDrawScreen;
 	const vec2 Scale = Device().ScreenSize() / Screen.Size();
-	const vec2 TopLeft = (vec2(Quad.m_X, Quad.m_Y) - Screen.m_TopLeft) * Scale;
 	const vec2 Size = vec2(Quad.m_Width, Quad.m_Height) * Scale;
-	for(const float Pixel : {TopLeft.x, TopLeft.y, Size.x, Size.y})
+	for(const float Pixel : {Size.x, Size.y})
 		EXPECT_NEAR(Pixel, std::round(Pixel), 0.001f);
+
+	Device().m_vLegacyDraws.clear();
+	DrawAt(1.0 + 1.0 / 240.0, 2.0f, false, Camera);
+	ASSERT_FALSE(Device().m_vLegacyDraws.empty());
+	const auto &NextQuad = Device().m_vLegacyDraws.back().m_Item;
+	const auto &NextScreen = Device().m_LegacyDrawScreen;
+	const float FirstY = (Quad.m_Y - Screen.m_TopLeft.y) * Scale.y;
+	const float NextY = (NextQuad.m_Y - NextScreen.m_TopLeft.y) * Scale.y;
+	const float DriftPixels = std::abs(NextY - FirstY);
+	EXPECT_GT(DriftPixels, 0.001f);
+	EXPECT_LT(DriftPixels, 0.999f);
 	ExpectCallerState();
 }
 

@@ -67,6 +67,8 @@ enum ETextRenderFlags
 	// 字号按浮点使用：字形仍按物理像素整档光栅化（缓存不膨胀），但绘制尺寸取原字号，
 	// 于是字号连续变化时是平滑缩放而不是逐档跳。用于需要字号过渡的 HUD 文本。
 	TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE = 1 << 11,
+	// 保留像素级字形排版，绘制容器时允许亚像素平移。
+	TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET = 1 << 12,
 };
 
 enum class EFontPreset

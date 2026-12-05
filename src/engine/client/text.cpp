@@ -3358,7 +3358,7 @@ class CTextRender : public IEngineTextRender
 
 	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
 	{
-		if((TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0)
+		if((TextContainer.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) != 0)
 			return Offset;
 		const float GraphicsWidth = Graphics()->ScreenWidth();
 		const float GraphicsHeight = Graphics()->ScreenHeight();
