@@ -30,6 +30,13 @@ ColorRGBA Blend(ColorRGBA A, ColorRGBA B, float T)
 	return {mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), mix(A.a, B.a, T)};
 }
 
+float PixelFeather(const IGraphics &Graphics, float DesignScale)
+{
+	const vec2 PixelScale = Graphics.ScreenPixelScale();
+	const float PixelsPerUnit = std::min(PixelScale.x, PixelScale.y) * DesignScale;
+	return PixelsPerUnit > 0.0f ? std::min(1.0f, 0.5f / PixelsPerUnit) : 0.5f;
+}
+
 struct SEllipse
 {
 	vec2 m_Center;
@@ -53,13 +60,15 @@ class CGeometry
 
 public:
 	const float m_Width;
+	const float m_Feather;
 
 	CGeometry(IGraphics &Graphics, const CUIRect &Rect, bool Pill) :
 		m_Graphics(Graphics),
 		m_Origin(Rect.x, Rect.y),
 		m_Scale(Rect.h / HEIGHT),
 		m_Pill(Pill),
-		m_Width(Rect.w / m_Scale)
+		m_Width(Rect.w / m_Scale),
+		m_Feather(PixelFeather(Graphics, m_Scale))
 	{
 		m_Graphics.TextureClear();
 		m_Graphics.QuadsBegin();
@@ -89,6 +98,11 @@ public:
 		Quad(InnerA, OuterA, OuterB, InnerB, A, A, B, B);
 	}
 
+	void FeatherSegment(vec2 InnerA, vec2 OuterA, vec2 InnerB, vec2 OuterB, ColorRGBA A, ColorRGBA B) const
+	{
+		Quad(InnerA, OuterA, OuterB, InnerB, A, A.WithAlpha(0.0f), B.WithAlpha(0.0f), B);
+	}
+
 	void Arc(const SEllipse &Ellipse, float Start, float End, float Thickness, ColorRGBA Color) const
 	{
 		if(End <= Start || Color.a <= 0.0f)
@@ -110,11 +124,16 @@ public:
 	void Disc(vec2 Center, float Radius, ColorRGBA Core, ColorRGBA Rim, vec2 LightOffset = {}) const
 	{
 		const int Segments = Radius < 2.0f ? 8 : 24;
-		vec2 Prev = Center + vec2(Radius, 0.0f);
+		const float Feather = std::min(m_Feather, Radius);
+		vec2 Prev{1.0f, 0.0f};
 		for(int Index = 1; Index <= Segments; ++Index)
 		{
-			const vec2 Next = Center + Direction(TAU * Index / Segments) * Radius;
-			Triangle(Center + LightOffset, Prev, Next, Core, Rim, Rim);
+			const vec2 Next = Direction(TAU * Index / Segments);
+			const vec2 InnerA = Center + Prev * (Radius - Feather);
+			const vec2 InnerB = Center + Next * (Radius - Feather);
+			if(Radius > Feather)
+				Triangle(Center + LightOffset, InnerA, InnerB, Core, Rim, Rim);
+			FeatherSegment(InnerA, Center + Prev * (Radius + Feather), InnerB, Center + Next * (Radius + Feather), Rim, Rim);
 			Prev = Next;
 		}
 	}
@@ -284,29 +303,59 @@ void DrawGradient(const CGeometry &G, const SPolygon &Outline, vec2 Normal, std:
 	}
 }
 
-void DrawPillBackdrop(const CGeometry &G, const CCapsule &Outer, const SQmTitleBadgePalette &Palette)
+template<typename F>
+void FeatherCapsule(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const F &Color)
+{
+	for(size_t Index = 0; Index < Inside.size(); ++Index)
+	{
+		const size_t Next = (Index + 1) % Inside.size();
+		G.FeatherSegment(Inside[Index], Outside[Index], Inside[Next], Outside[Next], Color(Inside[Index]), Color(Inside[Next]));
+	}
+}
+
+void DrawPillShadow(const CGeometry &G, CCapsule Inside, CCapsule Outside, float Alpha)
+{
+	constexpr vec2 Offset{0.0f, 1.1f};
+	const ColorRGBA Color = PILL_SHADOW.WithAlpha(Alpha);
+	for(size_t Index = 0; Index < Inside.size(); ++Index)
+	{
+		Inside[Index] += Offset;
+		Outside[Index] += Offset;
+	}
+	Polygon(Inside).Draw(G, [&](vec2) { return Color; });
+	FeatherCapsule(G, Inside, Outside, [&](vec2) { return Color; });
+}
+
+void DrawPillBackdrop(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
 {
 	const float W = G.m_Width;
-	const SPolygon Surface = Polygon(Outer);
+	const SPolygon Surface = Polygon(Inside);
 	const SStop aFill[] = {{0.0f, Palette.m_BgDeep.WithMultipliedAlpha(0.97f)},
 		{W * 0.68f, Palette.m_BgDeep.WithMultipliedAlpha(0.97f)}, {W, Palette.m_BgGlow.WithMultipliedAlpha(0.94f)}};
 	DrawGradient(G, Surface, {1.0f, 0.0f}, aFill);
+	FeatherCapsule(G, Inside, Outside, [&](vec2 Point) {
+		return Blend(aFill[1].m_Color, aFill[2].m_Color, std::clamp((Point.x / W - 0.68f) / 0.32f, 0.0f, 1.0f));
+	});
 	const SStop aHighlight[] = {{0.0f, Palette.m_CoreBright.WithMultipliedAlpha(0.10f)}, {HEIGHT * 0.45f, Palette.m_CoreBright.WithAlpha(0.0f)}};
 	DrawGradient(G, Surface, {0.0f, 1.0f}, aHighlight);
+	FeatherCapsule(G, Inside, Outside, [&](vec2 Point) {
+		return Blend(aHighlight[0].m_Color, aHighlight[1].m_Color, std::clamp(Point.y / aHighlight[1].m_Position, 0.0f, 1.0f));
+	});
 }
 
-void DrawRim(const CGeometry &G, const CCapsule &Outer, const SQmTitleBadgePalette &Palette)
+void DrawRim(const CGeometry &G, const CCapsule &Inside, const CCapsule &Outside, const SQmTitleBadgePalette &Palette)
 {
 	const auto Inner = Capsule(G.m_Width, BORDER);
 	const auto Color = [&](vec2 P) {
 		const float T = P.x / G.m_Width;
 		return Blend(Palette.m_Border, Palette.m_BorderBright, std::clamp((T - 0.65f) / 0.35f, 0.0f, 1.0f)).WithMultipliedAlpha(mix(0.72f, 0.95f, T));
 	};
-	for(size_t Index = 0; Index < Outer.size(); ++Index)
+	for(size_t Index = 0; Index < Inside.size(); ++Index)
 	{
-		const size_t Next = (Index + 1) % Outer.size();
-		G.RingSegment(Inner[Index], Outer[Index], Inner[Next], Outer[Next], Color(Outer[Index]), Color(Outer[Next]));
+		const size_t Next = (Index + 1) % Inside.size();
+		G.RingSegment(Inner[Index], Inside[Index], Inner[Next], Inside[Next], Color(Inside[Index]), Color(Inside[Next]));
 	}
+	FeatherCapsule(G, Inside, Outside, Color);
 }
 
 float Harmonic(double TimeSec, double Period)
@@ -451,6 +500,7 @@ void DrawMoon(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, fl
 	const auto Point = [&](vec2 V) { return Center + vec2(0.8f, 0.0f) + rotate(V, -0.26f); };
 	const auto Color = [&](vec2 V) { return Blend(P.m_CoreBright, P.m_Accent, std::clamp((V.x + V.y + 9.0f) / 18.0f, 0.0f, 1.0f)); };
 	vec2 PrevOuter = Tip, PrevInner = Tip;
+	vec2 PrevOuterFeather = Tip, PrevInnerFeather = Tip;
 	constexpr int SEGMENTS = 24;
 	for(int Index = 1; Index <= SEGMENTS; ++Index)
 	{
@@ -458,8 +508,16 @@ void DrawMoon(const CGeometry &G, vec2 Center, const SQmTitleBadgePalette &P, fl
 		const vec2 Outer = Direction(mix(TIP, TAU - TIP, T)) * R;
 		const vec2 Inner(Tip.x * (Square(1.0f - T) + Square(T)) - 12.8f * T * (1.0f - T), Tip.y * (1.0f - 2.0f * T));
 		G.Quad(Point(PrevInner), Point(PrevOuter), Point(Outer), Point(Inner), Color(PrevInner), Color(PrevOuter), Color(Outer), Color(Inner));
+		const float Feather = std::min(G.m_Feather, distance(Outer, Inner) * 0.5f);
+		const vec2 InnerNormal = normalize(vec2(2.0f * Tip.y, (4.0f * T - 2.0f) * (Tip.x + 6.4f)));
+		const vec2 OuterFeather = Outer * (1.0f + Feather / R);
+		const vec2 InnerFeather = Inner + InnerNormal * Feather;
+		G.FeatherSegment(Point(PrevOuter), Point(PrevOuterFeather), Point(Outer), Point(OuterFeather), Color(PrevOuter), Color(Outer));
+		G.FeatherSegment(Point(PrevInner), Point(PrevInnerFeather), Point(Inner), Point(InnerFeather), Color(PrevInner), Color(Inner));
 		PrevOuter = Outer;
 		PrevInner = Inner;
+		PrevOuterFeather = OuterFeather;
+		PrevInnerFeather = InnerFeather;
 	}
 	G.Arc(Orbit, 0.0f, PI, 1.0f, P.m_CoreBright.WithMultipliedAlpha(0.58f));
 	if(Depth >= 0.0f)
@@ -678,18 +736,19 @@ void QmDrawTitleBadgeSurface(IGraphics *pGraphics, const CUIRect &Rect, const SQ
 {
 	const auto Palette = QmTitleBadgePalette(Appearance, Alpha);
 	const bool Pill = Appearance.m_BackdropShape == EQmTitleBackdropShape::PILL;
-	if(Pill)
-		pGraphics->DrawRect(Rect.x, Rect.y + Rect.h * 1.1f / HEIGHT, Rect.w, Rect.h,
-			PILL_SHADOW.WithAlpha(Palette.m_BgDeep.a * 0.32f), IGraphics::CORNER_ALL, Rect.h * 0.5f);
 	const CGeometry G(*pGraphics, Rect, Pill);
 	switch(Appearance.m_BackdropShape)
 	{
 	case EQmTitleBackdropShape::PILL:
 	{
-		const auto Outer = Capsule(G.m_Width);
-		DrawPillBackdrop(G, Outer, Palette);
+		// 胶囊的可见轮廓落在透明带中央，按实际屏幕像素消除阶梯边缘。
+		const float Feather = std::min(G.m_Feather, BORDER * 0.5f);
+		const auto Inside = Capsule(G.m_Width, Feather);
+		const auto Outside = Capsule(G.m_Width, -Feather);
+		DrawPillShadow(G, Inside, Outside, Palette.m_BgDeep.a * 0.32f);
+		DrawPillBackdrop(G, Inside, Outside, Palette);
 		DrawCelestialBody(G, Appearance.m_Style, Palette, TimeSec, 0.0f);
-		DrawRim(G, Outer, Palette);
+		DrawRim(G, Inside, Outside, Palette);
 		break;
 	}
 	case EQmTitleBackdropShape::AURA:
