@@ -15,6 +15,7 @@ using offset_ptr32 = unsigned int;
 #include <game/map/envelope_manager.h>
 #include <game/map/map_load_task.h>
 #include <game/map/qm_entity_procedural.h>
+#include <game/map/qm_outline_gradient.h>
 #include <game/map/render_component.h>
 #include <game/map/render_map.h>
 #include <game/mapitems.h>
@@ -385,7 +386,7 @@ protected:
 	bool IsDesignLayer() const override { return false; }
 	void BuildProceduralGrid();
 	CMapLoadTask PrepareProceduralMarkers();
-	void UpdateProceduralSurfaceTopology();
+	void UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void UnloadProceduralSurfaces();
 	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
 		const ColorRGBA &BaseColor,
@@ -418,6 +419,7 @@ protected:
 	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
 	std::vector<int> m_vProceduralGrid;
+	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;
 	CQmEntitySurfaceEdges m_ProceduralFillCells;
@@ -521,6 +523,7 @@ private:
 	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
 	CQmEntitySurfaceEdges m_ProceduralTeleCells;
 	std::vector<uint16_t> m_vProceduralTeleTopology;
+	qm_outline::CRegions m_TeleGradientRegions;
 };
 
 class CRenderLayerEntitySpeedup final : public CRenderLayerEntityBase

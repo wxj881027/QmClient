@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_TCLIENT_OUTLINES_H
 
 #include <game/client/component.h>
+#include <game/map/qm_outline_gradient.h>
 
 #include <new>
 #include <stdexcept>
@@ -46,6 +47,7 @@ class COutlines : public CComponent
 private:
 	ivec2 m_MapDataSize;
 	std::vector<int> m_vMapData;
+	qm_outline::CRegions m_GradientRegions;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }

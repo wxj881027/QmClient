@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -46,6 +47,10 @@ namespace
 		std::vector<SRoundedRectSdfParams> m_vTeleRects;
 		std::vector<CFreeformItem> m_vTeleBorders;
 		std::vector<ColorRGBA> m_vFreeformColors;
+		std::multimap<float, ColorRGBA> m_GradientColorsByX;
+		bool m_CaptureGradient = false;
+		std::array<CColorVertex, 4> m_aVertexColors{};
+		bool m_HasGradientVertexColors = false;
 		std::vector<unsigned char> m_vProceduralEdges;
 		std::vector<unsigned char> m_vProceduralCorners;
 		ColorRGBA m_FreeformColor;
@@ -113,12 +118,28 @@ namespace
 			m_vFlatQuads.insert(m_vFlatQuads.end(), pItems, pItems + Count);
 		}
 		void QuadsSetSubset(float, float, float, float) override {}
-		void SetColor(ColorRGBA Color) override { m_FreeformColor = Color; }
+		void SetColor(ColorRGBA Color) override
+		{
+			m_FreeformColor = Color;
+			m_HasGradientVertexColors = false;
+		}
 		void QuadsDrawFreeform(const CFreeformItem *pItems, int Count) override
 		{
 			m_vSurfaceCommands.insert(m_vSurfaceCommands.end(), Count, m_InTriangles ? 'F' : 'B');
 			m_vTeleBorders.insert(m_vTeleBorders.end(), pItems, pItems + Count);
 			m_vFreeformColors.insert(m_vFreeformColors.end(), Count, m_FreeformColor);
+			if(m_CaptureGradient && m_HasGradientVertexColors)
+			{
+				for(int i = 0; i < Count; ++i)
+				{
+					const float aX[] = {pItems[i].m_X0, pItems[i].m_X1, pItems[i].m_X2, pItems[i].m_X3};
+					for(size_t Corner = 0; Corner < std::size(aX); ++Corner)
+					{
+						const auto &Vertex = m_aVertexColors[Corner];
+						m_GradientColorsByX.emplace(aX[Corner], ColorRGBA(Vertex.m_R, Vertex.m_G, Vertex.m_B, Vertex.m_A));
+					}
+				}
+			}
 		}
 		void QuadsTex3DBegin() override {}
 		void QuadsTex3DEnd() override {}
@@ -126,7 +147,15 @@ namespace
 		void TrianglesBegin() override { m_InTriangles = true; }
 		void TrianglesEnd() override { m_InTriangles = false; }
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
-		void SetColorVertex(const CColorVertex *, size_t) override {}
+		void SetColorVertex(const CColorVertex *pColors, size_t Num) override
+		{
+			m_HasGradientVertexColors = Num == m_aVertexColors.size();
+			if(m_HasGradientVertexColors)
+			{
+				for(size_t i = 0; i < Num; ++i)
+					m_aVertexColors[pColors[i].m_Index] = pColors[i];
+			}
+		}
 	};
 
 	class CEntityPassImages : public IMapImages
@@ -682,6 +711,63 @@ TEST_F(MapEntityOverlayAlphaIntegration, ProceduralWallRunsMergeWithoutCrossingM
 	Draw(100);
 	EXPECT_EQ(m_Graphics.m_ProceduralQuads, 4);
 	EXPECT_FLOAT_EQ(m_Graphics.m_MaxProceduralQuadWidth, 64.0f);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, ProceduralWallGradientStaysFixedWhenTheCameraMoves)
+{
+	m_Graphics.m_ProceduralBatch = true;
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityWallAlpha = 100;
+	g_Config.m_QmEntityRoundedCorners = 0;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = 1;
+	ASSERT_NO_FATAL_FAILURE(Prepare(true, true));
+
+	m_Graphics.m_CaptureGradient = true;
+	const int OldUnified = g_Config.m_QmEntityUnifiedOutlineColor;
+	const int OldEffect = g_Config.m_QmEntityEffectWallSolid;
+	const int OldExtend = g_Config.m_QmEntityMapEdgeExtend;
+	const int OldAlpha = g_Config.m_QmOutlineAlpha;
+	const int OldWallAlpha = g_Config.m_QmOutlineSolidAlpha;
+	const int OldCount = g_Config.m_QmOutlineColorCountSolid;
+	const unsigned OldFirst = g_Config.m_QmOutlineColorSolid;
+	const unsigned OldSecond = g_Config.m_QmOutlineColorSolid2;
+	g_Config.m_QmEntityUnifiedOutlineColor = 0;
+	g_Config.m_QmEntityEffectWallSolid = 0;
+	g_Config.m_QmEntityMapEdgeExtend = 0;
+	g_Config.m_QmOutlineAlpha = 100;
+	g_Config.m_QmOutlineSolidAlpha = 100;
+	g_Config.m_QmOutlineColorCountSolid = 2;
+	g_Config.m_QmOutlineColorSolid = 0x00ff80;
+	g_Config.m_QmOutlineColorSolid2 = 0x80ff80;
+
+	Draw(100);
+	const auto FullView = std::move(m_Graphics.m_GradientColorsByX);
+	m_Graphics.m_GradientColorsByX.clear();
+	m_Graphics.m_ViewX = 68.0f;
+	Draw(100);
+
+	g_Config.m_QmEntityUnifiedOutlineColor = OldUnified;
+	g_Config.m_QmEntityEffectWallSolid = OldEffect;
+	g_Config.m_QmEntityMapEdgeExtend = OldExtend;
+	g_Config.m_QmOutlineAlpha = OldAlpha;
+	g_Config.m_QmOutlineSolidAlpha = OldWallAlpha;
+	g_Config.m_QmOutlineColorCountSolid = OldCount;
+	g_Config.m_QmOutlineColorSolid = OldFirst;
+	g_Config.m_QmOutlineColorSolid2 = OldSecond;
+
+	ASSERT_TRUE(FullView.contains(0.0f));
+	ASSERT_TRUE(FullView.contains(72.0f));
+	ASSERT_TRUE(m_Graphics.m_GradientColorsByX.contains(72.0f));
+	const auto &Reference = FullView.find(72.0f)->second;
+	EXPECT_NE(FullView.find(0.0f)->second, Reference);
+	const auto [First, Last] = m_Graphics.m_GradientColorsByX.equal_range(72.0f);
+	for(auto It = First; It != Last; ++It)
+		EXPECT_EQ(It->second, Reference);
+	const auto [SeamStart, SeamEnd] = FullView.equal_range(32.0f);
+	ASSERT_NE(SeamStart, SeamEnd);
+	for(auto It = SeamStart; It != SeamEnd; ++It)
+		EXPECT_EQ(It->second, SeamStart->second);
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, DistantProceduralWallsReuseBufferedPaletteAndRestoreNearGeometry)

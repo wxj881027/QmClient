@@ -223,7 +223,7 @@ TEST(QmCatalogSearch, TileOutlinesResolveToTheirAppearanceEntityCard)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const char *pQuery : {"墙体轮廓", "Tile outlines", "描边不透明度", "Outline opacity", "可钩方块", "qm_outline", "qm_outline_alpha", "qm_outline_width_solid"})
+	for(const char *pQuery : {"墙体轮廓", "Tile outlines", "描边不透明度", "Outline opacity", "可钩方块", "qm_outline", "qm_outline_alpha", "qm_outline_width_solid", "墙体轮廓渐变", "qm_outline_color_count_solid"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_catalog::SearchResultEntries(pQuery, Model);
