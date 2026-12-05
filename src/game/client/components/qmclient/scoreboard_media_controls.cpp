@@ -2,11 +2,13 @@
 
 #include <base/time.h>
 
+#include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/components/tooltips.h>
+#include <game/client/qm_icon_label.h>
 #include <game/localization.h>
 
 void CQmScoreboardMediaControls::Cancel(CUi &Ui)
@@ -37,7 +39,8 @@ void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CToolt
 	const ColorRGBA PreviousOutline = TextRender.GetTextOutlineColor();
 	const auto PreviousFont = TextRender.GetFontPreset();
 	const auto PreviousFlags = TextRender.GetRenderFlags();
-	const char *apIcons[] = {FontIcons::FONT_ICON_BACKWARD_STEP, State.m_Playing ? FontIcons::FONT_ICON_PAUSE : FontIcons::FONT_ICON_PLAY, FontIcons::FONT_ICON_FORWARD_STEP};
+	const IUiContext Ctx = ui_widget::ControlContext(&Ui);
+	constexpr float IconFontSize = 16.0f;
 	const char *apLabels[] = {Localize("Previous track"), Localize("Play/Pause"), Localize("Next track")};
 	const bool aEnabled[] = {State.m_CanPrev, State.m_Playing ? State.m_CanPause : State.m_CanPlay, State.m_CanNext};
 	for(int Index = 0; Index < 3; ++Index)
@@ -48,14 +51,22 @@ void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CToolt
 		Options.m_BorderWidth = 0.0f;
 		Options.m_Enabled = Interactive && aEnabled[Index];
 		Options.m_Color = ResolveConfiguredControlSurface().WithMultipliedAlpha(Alpha);
-		const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(&Ui), &m_aButtons[Index], Button, Options);
+		const ColorRGBA Fill = ui_widget::DrawButtonSurface(Ctx, &m_aButtons[Index], Button, Options);
 		CUiScopedSurfaceText SurfaceText(&TextRender, Fill);
 		TextRender.SetFontPreset(EFontPreset::ICON_FONT);
 		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | TEXT_RENDER_FLAG_NO_X_BEARING | TEXT_RENDER_FLAG_NO_Y_BEARING);
 		const ColorRGBA Foreground = ResolveUiSurfaceForeground(SurfaceText.Surface());
 		TextRender.TextColor(Foreground.WithAlpha(Alpha * (Options.m_Enabled ? 1.0f : 0.65f)));
 		TextRender.TextOutlineColor(ResolveUiSurfaceForeground(Foreground).WithAlpha(Alpha));
-		Ui.DoLabel(&Button, apIcons[Index], 16.0f, TEXTALIGN_MC);
+		if(Index == 1)
+		{
+			const ui_widget::SIconSwapBinding PlayPauseIcon = ui_widget::ResolvePlayPauseIconSwapBinding(
+				Ctx, State.m_Playing, str_quickhash("scoreboard-media-playpause"), &m_aButtons[Index]);
+			const CUIRect IconRect = QmIconLabelRect(Button, ui_token::control::IconBox(IconFontSize), TEXTALIGN_MC);
+			ui_widget::DrawIconSwapBinding(Ctx, IconRect, TextRender.GetTextColor(), &PlayPauseIcon);
+		}
+		else
+			Ui.DoLabel(&Button, Index == 0 ? FontIcons::FONT_ICON_BACKWARD_STEP : FontIcons::FONT_ICON_FORWARD_STEP, IconFontSize, TEXTALIGN_MC);
 		TextRender.SetFontPreset(PreviousFont);
 		TextRender.SetRenderFlags(PreviousFlags);
 		if(Interactive)
