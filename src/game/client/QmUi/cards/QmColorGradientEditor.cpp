@@ -9,79 +9,72 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 
 using namespace FontIcons;
+
+bool CMenus::DoColorGradientPaletteRow(const CUIRect &Row, const SQmGradientPaletteStops &Stops,
+	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics,
+	bool HasAlpha, bool ReadOnly)
+{
+	const int NumColors = Stops.Count();
+	const auto Layout = ResolveQmGradientPaletteRow(Row, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, NumColors);
+	if(Layout.m_SwatchSide <= 0.0f)
+		return false;
+
+	const bool CanEdit = !ReadOnly && !Ui()->RenderOnly();
+	CUiScopedPointerInputSuppression SuppressPointer(Ui(), !CanEdit);
+	bool Changed = false;
+	for(int Index = 0; Index < NumColors; ++Index)
+	{
+		const CUIRect ColorButton = Layout.Swatch(Index);
+		unsigned *pColor = Stops.m_Colors[Index];
+		const unsigned Packed = DoButton_ColorPicker(&ColorButton, pColor, HasAlpha).Pack(HasAlpha);
+		if(CanEdit && Packed != *pColor)
+		{
+			*pColor = Packed;
+			Changed = true;
+		}
+	}
+
+	const bool CanRemove = Stops.CanRemove();
+	const bool CanAdd = Stops.CanAdd();
+	if(DoButton_Menu_QmIcon(pRemoveButton, EQmIcon::MINUS, FONT_ICON_MINUS, CanRemove ? 0 : -1, &Layout.m_Remove, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, Metrics.m_BodySize) && CanRemove && CanEdit)
+	{
+		if(m_ColorPickerPopupContext.m_pHslaColor == Stops.m_Colors[NumColors - 1])
+			Ui()->ClosePopupMenu(&m_ColorPickerPopupContext);
+		Changed |= Stops.Remove();
+	}
+	if(DoButton_Menu_QmIcon(pAddButton, EQmIcon::PLUS, FONT_ICON_PLUS, CanAdd ? 0 : -1, &Layout.m_Add, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, Metrics.m_BodySize) && CanAdd && CanEdit)
+		Changed |= Stops.Add();
+	return Changed;
+}
 
 bool CMenus::DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize,
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues,
 	const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing, bool BaseHasAlpha)
 {
 	CSettingsContentLayoutFlow Flow(*pView);
-	const float ResolvedButtonHeight = Metrics.m_ButtonHeight;
-	const float ColorLineHeight = std::max(Metrics.m_LineHeight, ResolvedButtonHeight);
-	const float BottomMargin = Metrics.m_LineSpacing;
-	const float ColorButtonSpacing = Metrics.m_LineSpacing;
-	const float ChangeButtonSize = ResolvedButtonHeight;
-	const float BodySize = Metrics.m_BodySize;
-	const bool ReadOnly = Ui()->RenderOnly();
-	CUIRect ColorLine;
+	const float ColorLineHeight = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
 	const std::string Id = "gradient-palette-" + std::to_string(reinterpret_cast<std::uintptr_t>(pGradient));
+	CUIRect ColorLine;
 	// 调色板行自带行距：声明阶段记到上一行末尾，行后不再补 Space。
-	const bool HasRow = Flow.Control(Id.c_str(), ColorLineHeight, ColorLine, BottomMargin);
-	if(!HasRow)
+	if(!Flow.Control(Id.c_str(), ColorLineHeight, ColorLine, Metrics.m_LineSpacing))
 		return false;
-	bool Changed = false;
+	if(CheckBoxSpacing)
+		ColorLine.VSplitLeft(std::clamp(ColorLine.h + 5.0f, 0.0f, ColorLine.w), nullptr, &ColorLine);
+
 	const SQmGradientPaletteBinding Binding{pBaseColor, pGradient, GradientSize, BaseHasAlpha};
 	int NumColors = Binding.Load(pColorValues);
-	CUIRect ColorArea = ColorLine;
-	if(CheckBoxSpacing)
-		ColorArea.VSplitLeft(ColorLine.h + 5.0f, nullptr, &ColorArea);
-	ColorArea.VSplitRight(ChangeButtonSize * 2.0f + ColorButtonSpacing, &ColorArea, &ColorLine);
-	const float ColorButtonSize = std::min(ResolvedButtonHeight,
-		std::max(1.0f, (ColorArea.w - ColorButtonSpacing * (NumColors - 1)) / NumColors));
-
-	for(int ColorIndex = 0; ColorIndex < NumColors; ++ColorIndex)
-	{
-		CUIRect ColorButton;
-		ColorArea.VSplitLeft(ColorButtonSize, &ColorButton, &ColorArea);
-		ColorButton.HMargin((ColorButton.h - ColorButtonSize) / 2.0f, &ColorButton);
-		if(ColorIndex < NumColors - 1)
-			ColorArea.VSplitLeft(ColorButtonSpacing, nullptr, &ColorArea);
-		const unsigned OldColor = pColorValues[ColorIndex];
-		const ColorHSLA PickedColor = DoButton_ColorPicker(&ColorButton, &pColorValues[ColorIndex], true);
-		pColorValues[ColorIndex] = PickedColor.Pack(true);
-		if(pColorValues[ColorIndex] != OldColor && !ReadOnly)
-		{
-			Binding.Store(pColorValues, NumColors);
-			Changed = true;
-		}
-	}
-
-	CUIRect RemoveButton, AddButton;
-	ColorLine.VSplitLeft(ChangeButtonSize, &RemoveButton, &ColorLine);
-	ColorLine.VSplitLeft(ColorButtonSpacing, nullptr, &ColorLine);
-	ColorLine.VSplitLeft(ChangeButtonSize, &AddButton, nullptr);
-	RemoveButton.HMargin((RemoveButton.h - ChangeButtonSize) / 2.0f, &RemoveButton);
-	AddButton.HMargin((AddButton.h - ChangeButtonSize) / 2.0f, &AddButton);
-	const bool CanRemoveColor = NumColors > CMessageGradient::MIN_COLORS;
-	const bool CanAddColor = NumColors < CMessageGradient::MAX_COLORS;
-	if(DoButton_Menu_QmIcon(pRemoveButton, EQmIcon::MINUS, FONT_ICON_MINUS, CanRemoveColor ? 0 : -1, &RemoveButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, BodySize) && CanRemoveColor && !ReadOnly)
-	{
-		--NumColors;
-		Binding.Store(pColorValues, NumColors);
-		Changed = true;
-	}
-	if(DoButton_Menu_QmIcon(pAddButton, EQmIcon::PLUS, FONT_ICON_PLUS, CanAddColor ? 0 : -1, &AddButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL, 0.0f, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, BodySize) && CanAddColor && !ReadOnly)
-	{
-		pColorValues[NumColors] = pColorValues[NumColors - 1];
-		++NumColors;
-		Binding.Store(pColorValues, NumColors);
-		Changed = true;
-	}
-
-	return Changed;
+	std::array<unsigned *, CMessageGradient::MAX_COLORS> apColors;
+	for(size_t Index = 0; Index < apColors.size(); ++Index)
+		apColors[Index] = &pColorValues[Index];
+	if(!DoColorGradientPaletteRow(ColorLine, {apColors, NumColors}, pAddButton, pRemoveButton, Metrics, true, !Flow.Input()))
+		return false;
+	Binding.Store(pColorValues, NumColors);
+	return true;
 }
 
 bool CMenus::DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometryBinding &Binding,

@@ -254,6 +254,65 @@ TEST(QmGradientPalette, RemovingTheLastStopKeepsItsTransparencyUntilMadeOpaque)
 	EXPECT_EQ(Binding.Opacity(), 50);
 }
 
+TEST(QmGradientPalette, AddingCopiesTheLastStopUntilThePaletteIsFull)
+{
+	unsigned aColors[] = {0x10, 0x20, 0x30, 0x40, 0x50};
+	const std::array<unsigned *, 5> apColors = {&aColors[0], &aColors[1], &aColors[2], &aColors[3], &aColors[4]};
+	int Count = 2;
+	const SQmGradientPaletteStops Stops{apColors, Count};
+
+	ASSERT_TRUE(Stops.Add());
+	EXPECT_EQ(Count, 3);
+	EXPECT_EQ(aColors[2], 0x20u);
+	aColors[2] = 0x33;
+	ASSERT_TRUE(Stops.Add());
+	ASSERT_TRUE(Stops.Add());
+	EXPECT_FALSE(Stops.Add());
+	EXPECT_EQ(Count, 5);
+	EXPECT_EQ(aColors[0], 0x10u);
+	EXPECT_EQ(aColors[3], 0x33u);
+	EXPECT_EQ(aColors[4], 0x33u);
+}
+
+TEST(QmGradientPalette, RemovingStopsRetainsTheFirstEditableColor)
+{
+	unsigned aColors[] = {0x10, 0x20, 0x30};
+	const std::array<unsigned *, 3> apColors = {&aColors[0], &aColors[1], &aColors[2]};
+	int Count = 3;
+	const SQmGradientPaletteStops Stops{apColors, Count};
+
+	ASSERT_TRUE(Stops.Remove());
+	EXPECT_EQ(Count, 2);
+	EXPECT_EQ(aColors[1], 0x20u);
+	ASSERT_TRUE(Stops.Remove());
+	EXPECT_FALSE(Stops.Remove());
+	EXPECT_EQ(Count, 1);
+	EXPECT_EQ(aColors[0], 0x10u);
+}
+
+TEST(QmGradientPalette, FiveSwatchesAndBothActionsFitInANarrowRow)
+{
+	const CUIRect Row{10.0f, 20.0f, 45.0f, 18.0f};
+	const auto Layout = ResolveQmGradientPaletteRow(Row, 24.0f, 5.0f, 5);
+
+	float Right = Row.x;
+	for(int Index = 0; Index < 5; ++Index)
+	{
+		const CUIRect Swatch = Layout.Swatch(Index);
+		EXPECT_GE(Swatch.x, Right);
+		EXPECT_GT(Swatch.w, 0.0f);
+		EXPECT_FLOAT_EQ(Swatch.w, Swatch.h);
+		EXPECT_GE(Swatch.y, Row.y);
+		EXPECT_LE(Swatch.y + Swatch.h, Row.y + Row.h);
+		Right = Swatch.x + Swatch.w;
+	}
+	EXPECT_LE(Right, Layout.m_Remove.x);
+	EXPECT_GT(Layout.m_Remove.w, 0.0f);
+	EXPECT_LE(Layout.m_Remove.x + Layout.m_Remove.w, Layout.m_Add.x);
+	EXPECT_GT(Layout.m_Add.w, 0.0f);
+	EXPECT_FLOAT_EQ(Layout.m_Add.x + Layout.m_Add.w, Row.x + Row.w);
+}
+
 TEST(QmGradientPalette, ChatBaseColorKeepsItsRgbWhenAStopBecomesTransparent)
 {
 	unsigned BaseColor = color_cast<ColorHSLA>(ColorRGBA(1.0f, 0.0f, 0.0f)).Pack(false);
