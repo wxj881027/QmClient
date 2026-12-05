@@ -280,6 +280,7 @@ MACRO_CONFIG_STR(ClMessageHighlightGradient, cl_message_highlight_gradient, 128,
 MACRO_CONFIG_STR(ClMessageTeamGradient, cl_message_team_gradient, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Team message text gradient color")
 MACRO_CONFIG_STR(ClMessageGradient, cl_message_gradient, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Normal message text gradient color")
 MACRO_CONFIG_STR(ClMessageFriendGradient, cl_message_friend_gradient, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Friend message text gradient color")
+// 保留旧版聊天渐变配置项供已有配置读取，聊天正文和预览使用固定渐变参数。
 MACRO_CONFIG_INT(QmChatSystemGradientType, qm_chat_system_gradient_type, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat gradient type (0=linear, 1=radial, 2=angular, 3=reflected, 4=diamond)")
 MACRO_CONFIG_INT(QmChatSystemGradientAngle, qm_chat_system_gradient_angle, 0, 0, 360, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat gradient angle in degrees")
 MACRO_CONFIG_INT(QmChatSystemGradientCenterX, qm_chat_system_gradient_center_x, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat gradient horizontal position percentage")

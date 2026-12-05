@@ -3,6 +3,7 @@
 #include <test/support/prediction_allocation_failure.h>
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <cmath>
 #include <cstddef>
 #include <new>
 #include <stdexcept>
@@ -38,6 +39,14 @@ namespace
 		EFailure m_ContainerDeleteFailure = EFailure::NONE;
 		int m_ContainerDeleteCalls = 0;
 		int m_VertexColorCalls = 0;
+		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};
+
+		void QuadsDrawTL(const CQuadItem *pItems, int Num) override
+		{
+			if(m_RecordLegacyText && Num > 0)
+				m_LegacyDrawScreen = static_cast<const IGraphics &>(*this).GetScreen();
+			CRealUiTestGraphics::QuadsDrawTL(pItems, Num);
+		}
 
 		void SetColorVertex(const CColorVertex *pArray, size_t Num) override { ++m_VertexColorCalls; }
 
@@ -123,7 +132,12 @@ namespace
 
 		void Draw(QmMusicLyrics::EWorldLyricStyle Style = QmMusicLyrics::EWorldLyricStyle::CLASSIC, bool Effects = false, const QmMusicLyrics::SWorldLyricRenderPass &Pass = {})
 		{
-			m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, 1.0, Style, Effects, Pass);
+			m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, false, 1.0, Style, Effects, Pass);
+		}
+
+		void DrawAt(double Now, float Zoom, bool Zooming, vec2 Camera = vec2(40, 80))
+		{
+			m_Renderer.Render(Text(), Device(), m_State, Camera, Zoom, Zooming, Now, QmMusicLyrics::EWorldLyricStyle::CLASSIC, false, {});
 		}
 	};
 }
@@ -139,7 +153,7 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	const int Buffer = Device().m_Containers.begin()->second;
 	const int Deletes = Device().m_ContainerDeleteCalls;
 	const auto Draws = Device().m_Draws;
-	ASSERT_NO_THROW(Draw());
+	ASSERT_NO_THROW(DrawAt(1.0, 2.0f, false, {40.3f, 80.45f}));
 	ExpectCallerState();
 	EXPECT_EQ(Device().m_ContainerDeleteCalls, Deletes);
 	ASSERT_EQ(Device().m_Containers.size(), 1u);
@@ -149,6 +163,39 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	m_Renderer.Reset(Text());
 	EXPECT_TRUE(Device().m_Buffers.empty());
 	EXPECT_TRUE(Device().m_Containers.empty());
+}
+
+TEST_F(MusicWorldLyricsRenderer, SettledLyricsAlignGlyphGeometryAtNondefaultZoom)
+{
+	SetLine("H");
+	Device().m_TextBuffering = false;
+	Device().m_RecordLegacyText = true;
+	DrawAt(1.0, 2.0f, false, {40.3f, 80.45f});
+	ASSERT_FALSE(Device().m_vLegacyDraws.empty());
+	const auto &Quad = Device().m_vLegacyDraws.back().m_Item;
+	const auto &Screen = Device().m_LegacyDrawScreen;
+	const vec2 Scale = Device().ScreenSize() / Screen.Size();
+	const vec2 TopLeft = (vec2(Quad.m_X, Quad.m_Y) - Screen.m_TopLeft) * Scale;
+	const vec2 Size = vec2(Quad.m_Width, Quad.m_Height) * Scale;
+	for(const float Pixel : {TopLeft.x, TopLeft.y, Size.x, Size.y})
+		EXPECT_NEAR(Pixel, std::round(Pixel), 0.001f);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, ZoomFramesReuseTheContainerUntilTheZoomSettles)
+{
+	DrawAt(1.0, 1.5f, true);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	const int Container = Device().m_Containers.begin()->first;
+	const auto Bytes = Device().m_BufferBytes;
+	DrawAt(1.1, 2.0f, true);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	EXPECT_EQ(Device().m_Containers.begin()->first, Container);
+	EXPECT_EQ(Device().m_BufferBytes, Bytes);
+	DrawAt(1.2, 2.0f, false);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	EXPECT_GT(Device().m_BufferBytes, Bytes);
+	ExpectCallerState();
 }
 
 TEST_F(MusicWorldLyricsRenderer, MetadataAllocationFailureKeepsTheOldContainerUntilTheSameChangeCanRetry)

@@ -97,8 +97,9 @@ void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer La
 	const SWorldLyricRenderPass Pass{
 		static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer), Layer,
 		g_Config.m_QmWorldLyrics != 0 && Client()->State() == IClient::STATE_ONLINE};
+	const auto &Camera = GameClient()->m_Camera;
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
-		GameClient()->m_Camera.m_Center, GameClient()->m_Camera.m_Zoom, time_get() / static_cast<double>(time_freq()),
+		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming, time_get() / static_cast<double>(time_freq()),
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
 }
 

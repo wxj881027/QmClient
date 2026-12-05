@@ -35,6 +35,7 @@
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogTClientInternal.h>
+#include <game/client/QmUi/cards/QmColorGradientEditor.h>
 #include <game/client/animstate.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/chat.h>
@@ -397,10 +398,10 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	{
 		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-solid-opacity", &g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, &Row, Localize("Solid tile outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	// 类型行：开关 + 名称 + 常驻色块 + 重置。开关本身就是“是否展开内部配置项”：
-	// 和别处一致，打开才出现宽度等细调，不再额外挂一个折叠箭头（两个展开入口会互相打架）。
-	// 色块常驻，关着也能看到这个类型配的是什么颜色。
+	// 开启类型后用整行调色板。关闭时仍可从主行查看和修改首色。
 	static CButtonContainer s_aOutlineResetButtons[(int)qm_outline::EType::COUNT];
+	static CButtonContainer s_aOutlineAddButtons[(int)qm_outline::EType::COUNT];
+	static CButtonContainer s_aOutlineRemoveButtons[(int)qm_outline::EType::COUNT];
 	// 每个类型的参数行各自记一条显隐轨道：开关打开淡入上浮，关掉后播完再收高度。
 	static CSettingsRowReveal s_aTypeReveal[(int)qm_outline::EType::COUNT];
 	const int MotionLevel = g_Config.m_QmUiMotionLevel;
@@ -418,11 +419,13 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			// 色块与重置按钮复用颜色行组件几何：两者都是行高正方形，和其他颜色行同一套 Token。
 			const SSettingsColorRowLayout TypeLayout = ResolveSettingsColorRowLayout(TypeRow, Metrics, false, false);
 			const int Checked = Enabled != 0;
-			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &TypeLayout.m_LabelRect) && CanEdit)
+			CUIRect Label = TypeLayout.m_LabelRect;
+			if(Checked)
+				Label.w = TypeLayout.m_ColorButtonRect.x + TypeLayout.m_ColorButtonRect.w - Label.x;
+			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &Label) && CanEdit)
 				Enabled ^= 1;
-			// 轮廓颜色不开放 alpha：透明度由本卡片的全局 / Solid 滑条统一控制，
-			// 取色器打开时也不能把配置高字节写成 0。
-			DoButton_ColorPicker(&TypeLayout.m_ColorButtonRect, Palette.m_apColors[0], false);
+			if(!Checked)
+				DoButton_ColorPicker(&TypeLayout.m_ColorButtonRect, Palette.m_apColors[0], false);
 			if(Ui()->DoButton_QmIcon(&s_aOutlineResetButtons[Index], EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &TypeLayout.m_ResetButtonRect, IGraphics::CORNER_ALL) && CanEdit)
 			{
 				for(auto *pColor : Palette.m_apColors)
@@ -445,30 +448,23 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 		// 高度按进度长出来（下面的类型行跟着让位），内容按最终高度画并套进度透明度，
 		// 避免动画中途文字被压扁。
 		Flow.BeginReveal(RevealVisual.m_Fade);
+		std::optional<CUiScopedControlAlphaScale> RevealFade;
+		if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
+			RevealFade.emplace(Ui(), RevealVisual.m_Fade);
 		if(Flow.Control(WidthId.c_str(), LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
-			std::optional<CUiScopedControlAlphaScale> RevealFade;
-			if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
-				RevealFade.emplace(Ui(), RevealVisual.m_Fade);
 			TypeRow.h = LineSize;
 			TypeRow.x += SubIndent;
 			TypeRow.w = std::max(0.0f, TypeRow.w - SubIndent);
 			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
 		}
-		std::optional<CUiScopedControlAlphaScale> RevealFade;
-		if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
-			RevealFade.emplace(Ui(), RevealVisual.m_Fade);
-		// 这一帧继续使用测量时的色标数量，变更后的行由下一次布局统一发布。
-		char aColorCountId[64];
-		str_format(aColorCountId, sizeof(aColorCountId), "%s-color-count", pId);
-		if(Flow.Control(aColorCountId, LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
+		char aPaletteId[64];
+		str_format(aPaletteId, sizeof(aPaletteId), "%s-palette", pId);
+		if(Flow.Control(aPaletteId, Metrics.m_ButtonHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
-			char aLabel[128];
-			str_format(aLabel, sizeof(aLabel), "%s · %s", pName, Localize("Colors"));
-			TypeRow.h = LineSize;
-			TypeRow.VSplitLeft(SubIndent, nullptr, &TypeRow);
-			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, aColorCountId, &Palette.m_Count, &Palette.m_Count,
-				&TypeRow, aLabel, 1, qm_outline::MAX_COLORS);
+			TypeRow.VSplitLeft(std::clamp(SubIndent, 0.0f, TypeRow.w), nullptr, &TypeRow);
+			DoColorGradientPaletteRow(TypeRow, {Palette.m_apColors, Palette.m_Count}, &s_aOutlineAddButtons[Index],
+				&s_aOutlineRemoveButtons[Index], Metrics, false, !CanEdit || !Enabled);
 		}
 		char aPreviewId[64];
 		str_format(aPreviewId, sizeof(aPreviewId), "%s-gradient-preview", pId);
@@ -488,20 +484,6 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 					qm_outline::DrawGradientRect(Graphics(), {pGradient, Preview.x, Preview.x + Preview.w}, {Preview.x, Preview.y, Preview.w, Preview.h}, RevealVisual.m_Fade);
 					Graphics()->QuadsEnd();
 				}
-			}
-		}
-		for(int i = 1; i < NumColors; ++i)
-		{
-			char aColorId[64];
-			str_format(aColorId, sizeof(aColorId), "%s-color-%d", pId, i + 1);
-			if(Flow.Control(aColorId, Metrics.m_ButtonHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
-			{
-				TypeRow.VSplitLeft(SubIndent, nullptr, &TypeRow);
-				const auto Layout = ResolveSettingsColorRowLayout(TypeRow, Metrics, false, false);
-				char aLabel[64];
-				str_format(aLabel, sizeof(aLabel), "%s %d", Localize("Color"), i + 1);
-				DoSettingsLabel(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, aColorId, &Layout.m_LabelRect, aLabel, BodySize, TEXTALIGN_ML);
-				DoButton_ColorPicker(&Layout.m_ColorButtonRect, Palette.m_apColors[i], false);
 			}
 		}
 		Flow.EndReveal();
