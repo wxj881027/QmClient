@@ -230,7 +230,7 @@ namespace QmMusicLyrics
 			~SRestoreScreen() { m_Graphics.MapScreen(m_Screen); }
 		};
 		const SRestoreScreen RestoreScreen{Graphics, CScreenRect(vec2(X0, Y0), vec2(X1, Y1))};
-		constexpr unsigned BASE_FLAGS = TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE;
+		constexpr unsigned BASE_FLAGS = TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET;
 		TextRender.SetRenderFlags(BASE_FLAGS | (Zooming ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.TextOutlineColor(ui_token::color::NEUTRAL_WHITE);
