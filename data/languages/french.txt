@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == Annuler
 
+Above foreground
+== Devant le premier plan
+
 Accumulated client launch count (used by the sponsor reminder)
 == Nombre cumulé de lancements du client (pour le rappel)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Un fond clair réduit le contraste du texte ; garde l'overlay assez sombre.
 
+Bright orange gradient
+== Dégradé orange vif
+
 Brightness shift
 == Changement de luminosité
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Vérification de Steam…
 
+Cherry pink gradient
+== Dégradé rose cerisier
+
 China rank
 == Classement chinois
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Arc classique
+
+Classic float
+== Flottement classique
+
+Classic ice blue
+== Bleu glacier classique
 
 Classic PowerShell
 == PowerShell classique
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Obsolète. Utilisez 'vote_muteid <client_id> <secondes> <raison>' ou 'vote_muteip <ip> <secondes> <raison>'
+
+Depth background
+== Arrière-plan en profondeur
 
 Depth freeze tile overlay alpha (0-100)
 == Alpha de la superposition de tuiles de gel profond (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Épaisseur du contour généré
 
+Gently follow the camera
+== Suivre la caméra en douceur
+
 Get all weapons
 == Obtenir toutes les armes
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Karaoké scintillant
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Temps minimum entre les votes de carte (en secondes)
+
+Mint green gradient
+== Dégradé vert menthe
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minutes sur le serveur avant qu'un joueur puisse demander un vote de changement de carte (0 = désactivé)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Afficher le drapeau sur la plaque de nom
 
+Show floating lyrics in the map
+== Afficher les paroles flottantes sur la carte
+
 Show freeze bar under frozen players indicating thaw time
 == Afficher une barre de gel sous les joueurs gelés indiquant le temps de dégel
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Afficher la direction du fantôme
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Afficher des paroles lumineuses et flottantes sur la carte. Chaque nouvelle ligne reste à l’endroit où elle apparaît ; les précédentes montent et s’estompent
 
 Show Gores drown board
 == Afficher le tableau des noyades Gores
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Lumière du jour douce
 
+Soft reveal
+== Apparition douce
+
 Solid
 == Plein
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Schéma d'état :
+
+Stay in the map
+== Ancrer sur la carte
 
 Steam client path
 == Chemin du client Steam
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Afficher le fichier de poses sélectionné
 
+Violet gradient
+== Dégradé violet
+
 Virtual joystick which always uses fire.
 == Joystick virtuel qui utilise toujours le tir.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Paroles dans le monde
+
+World lyrics anchor
+== Ancrage des paroles dans le monde
+
+World lyrics atmosphere
+== Effets d’ambiance des paroles
+
+World lyrics color
+== Couleur des paroles dans le monde
+
+World lyrics layer
+== Calque des paroles dans le monde
+
+World lyrics style
+== Style des paroles dans le monde
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Opacité des étiquettes d’accélérateurs sur la carte (0 : invisibles, 100 : opaques).

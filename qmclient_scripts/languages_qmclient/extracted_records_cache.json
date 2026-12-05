@@ -1293,56 +1293,56 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1151
+      "line": 1156
     },
     {
       "key": "3D Bind Studio keyboard layout preset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1148
+      "line": 1153
     },
     {
       "key": "3D Bind Studio keycap legend mode",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1154
+      "line": 1159
     },
     {
       "key": "3D Bind Studio lighting preset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1150
+      "line": 1155
     },
     {
       "key": "3D Bind Studio material finish preset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1149
+      "line": 1154
     },
     {
       "key": "3D Bind Studio mouse colour preset (0 = follow keyboard)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1153
+      "line": 1158
     },
     {
       "key": "3D Bind Studio mouse mold preset",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1152
+      "line": 1157
     },
     {
       "key": "3D Bind Studio RGB lighting preset (-1 = custom)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1156
+      "line": 1161
     },
     {
       "key": "45 Degree Angle",
@@ -2134,6 +2134,13 @@
       "source": "src/game/client/components/menus_demo.cpp",
       "context": "",
       "line": 5259
+    },
+    {
+      "key": "Above foreground",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 309
     },
     {
       "key": "Absolute",
@@ -4030,7 +4037,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1022
+      "line": 1027
     },
     {
       "key": "Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately.",
@@ -4429,7 +4436,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 518
+      "line": 529
     },
     {
       "key": "Animation duration",
@@ -4611,7 +4618,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1077
+      "line": 1082
     },
     {
       "key": "API key",
@@ -4646,7 +4653,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1076
+      "line": 1081
     },
     {
       "key": "APP ID",
@@ -5472,7 +5479,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1049
+      "line": 1054
     },
     {
       "key": "Authentication",
@@ -6137,7 +6144,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1115
+      "line": 1120
     },
     {
       "key": "Auto-fetch all players' skins for dummy rotation queue",
@@ -6172,7 +6179,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1092
+      "line": 1097
     },
     {
       "key": "Auto-lock after joining lockable team",
@@ -6326,7 +6333,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1017
+      "line": 1022
     },
     {
       "key": "Auto-translate incoming messages",
@@ -6340,7 +6347,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1059
+      "line": 1064
     },
     {
       "key": "Auto-translate outgoing messages",
@@ -6354,7 +6361,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1062
+      "line": 1067
     },
     {
       "key": "Automap",
@@ -8062,7 +8069,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1112
+      "line": 1117
     },
     {
       "key": "Block votes from blacklisted addresses",
@@ -8448,6 +8455,13 @@
       "source": "src/game/client/QmUi/QmCardWiki.cpp",
       "context": "",
       "line": 197
+    },
+    {
+      "key": "Bright orange gradient",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 305
     },
     {
       "key": "Brightness shift",
@@ -9490,7 +9504,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1141
+      "line": 1146
     },
     {
       "key": "Capture current appearance",
@@ -9574,7 +9588,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 682
+      "line": 693
     },
     {
       "key": "Card opacity",
@@ -9770,7 +9784,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 782
+      "line": 784
     },
     {
       "key": "Change sound source shape.",
@@ -10774,6 +10788,13 @@
       "line": 217
     },
     {
+      "key": "Cherry pink gradient",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 305
+    },
+    {
       "key": "China rank",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/QmFinishSummary.cpp",
@@ -11313,6 +11334,20 @@
       "line": 175
     },
     {
+      "key": "Classic float",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 304
+    },
+    {
+      "key": "Classic ice blue",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 305
+    },
+    {
       "key": "Classic PowerShell",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmConsoleSchemeList.h",
@@ -11779,21 +11814,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7272
+      "line": 7274
     },
     {
       "key": "Client self-kill is disabled (server commands are not affected)",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7204
+      "line": 7206
     },
     {
       "key": "Client self-kill is enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7272
+      "line": 7274
     },
     {
       "key": "Client update rate",
@@ -13424,14 +13459,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 969
+      "line": 971
     },
     {
       "key": "Connected",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 2125
+      "line": 2127
     },
     {
       "key": "Connected, no one is speaking",
@@ -14033,7 +14068,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1137
+      "line": 1142
     },
     {
       "key": "Contributors",
@@ -15405,21 +15440,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1134
+      "line": 1139
     },
     {
       "key": "Curvature strength for the conic corner curve",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1136
+      "line": 1141
     },
     {
       "key": "Curvature strength for the superellipse corner curve",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1135
+      "line": 1140
     },
     {
       "key": "curve type",
@@ -15860,21 +15895,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1045
+      "line": 1050
     },
     {
       "key": "Custom Provider endpoint",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1039
+      "line": 1044
     },
     {
       "key": "Custom Provider model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1033
+      "line": 1038
     },
     {
       "key": "Custom text color",
@@ -15944,7 +15979,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1053
+      "line": 1058
     },
     {
       "key": "Custom watermark text",
@@ -15965,7 +16000,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1157
+      "line": 1162
     },
     {
       "key": "custom(1)",
@@ -17092,7 +17127,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1080
+      "line": 1085
     },
     {
       "key": "DeepL API quota depends on your subscription. Get an API key at deepl.com.",
@@ -17127,7 +17162,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1043
+      "line": 1048
     },
     {
       "key": "DeepSeek API key",
@@ -17148,14 +17183,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1037
+      "line": 1042
     },
     {
       "key": "DeepSeek model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1031
+      "line": 1036
     },
     {
       "key": "Default",
@@ -18201,6 +18236,13 @@
       "line": 4000
     },
     {
+      "key": "Depth background",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 309
+    },
+    {
       "key": "Depth freeze tile overlay alpha (0-100)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
@@ -18303,7 +18345,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 457
+      "line": 468
     },
     {
       "key": "Detect compatible solo prompts from custom servers",
@@ -18338,7 +18380,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 626
+      "line": 637
     },
     {
       "key": "Detection time",
@@ -18534,7 +18576,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 780
+      "line": 782
     },
     {
       "key": "Disable clipping",
@@ -19213,7 +19255,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 982
+      "line": 987
     },
     {
       "key": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
@@ -19227,7 +19269,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 286
+      "line": 291
     },
     {
       "key": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
@@ -20914,7 +20956,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 335
+      "line": 340
     },
     {
       "key": "Dynamic Island background alpha",
@@ -21026,7 +21068,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 483
+      "line": 494
     },
     {
       "key": "Echo follows the original chat color",
@@ -21040,7 +21082,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 489
+      "line": 500
     },
     {
       "key": "Echo text color when not inheriting chat color",
@@ -21075,7 +21117,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 520
+      "line": 531
     },
     {
       "key": "Edge margin",
@@ -21978,7 +22020,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 781
+      "line": 783
     },
     {
       "key": "Enable collision hitboxes",
@@ -22447,7 +22489,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 995
+      "line": 1000
     },
     {
       "key": "Enable Kugou Music lyrics",
@@ -22461,14 +22503,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 290
+      "line": 295
     },
     {
       "key": "Enable LLM thinking mode (may increase response time)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1052
+      "line": 1057
     },
     {
       "key": "Enable LLM thinking mode (may increase response time)",
@@ -22482,7 +22524,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1010
+      "line": 1015
     },
     {
       "key": "Enable LX Music lyrics",
@@ -22496,14 +22538,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 291
+      "line": 296
     },
     {
       "key": "Enable lyrics",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 976
+      "line": 981
     },
     {
       "key": "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)",
@@ -22517,7 +22559,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 789
+      "line": 791
     },
     {
       "key": "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)",
@@ -22559,7 +22601,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 292
+      "line": 297
     },
     {
       "key": "Enable Netease Music hook integration",
@@ -22636,7 +22678,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 998
+      "line": 1003
     },
     {
       "key": "Enable QQ Music lyrics",
@@ -22650,7 +22692,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 293
+      "line": 298
     },
     {
       "key": "Enable quad knife mode.",
@@ -22748,7 +22790,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1155
+      "line": 1160
     },
     {
       "key": "Enable rotation",
@@ -22867,14 +22909,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 294
+      "line": 299
     },
     {
       "key": "Enable SodaMusic hook integration",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 986
+      "line": 991
     },
     {
       "key": "Enable sound",
@@ -22902,7 +22944,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1004
+      "line": 1009
     },
     {
       "key": "Enable Spotify lyrics",
@@ -22916,7 +22958,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 295
+      "line": 300
     },
     {
       "key": "Enable squishy Tee deformation",
@@ -25240,7 +25282,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 497
+      "line": 508
     },
     {
       "key": "Fade and slide",
@@ -25275,7 +25317,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 497
+      "line": 508
     },
     {
       "key": "Fade only",
@@ -27193,7 +27235,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 296
+      "line": 301
     },
     {
       "key": "Follow option color",
@@ -28965,6 +29007,13 @@
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
       "line": 241
+    },
+    {
+      "key": "Gently follow the camera",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 308
     },
     {
       "key": "Get all weapons",
@@ -31778,7 +31827,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 326
+      "line": 331
     },
     {
       "key": "Horizontal position",
@@ -32149,7 +32198,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 284
+      "line": 289
     },
     {
       "key": "Hz",
@@ -32408,7 +32457,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 775
+      "line": 777
     },
     {
       "key": "Image",
@@ -33010,7 +33059,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 667
+      "line": 678
     },
     {
       "key": "Include Team 0",
@@ -33045,7 +33094,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1019
+      "line": 1024
     },
     {
       "key": "Incoming language",
@@ -33388,14 +33437,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 1101
+      "line": 1103
     },
     {
       "key": "Initializing components",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 1044
+      "line": 1046
     },
     {
       "key": "Initializing layers",
@@ -33437,7 +33486,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 2126
+      "line": 2128
     },
     {
       "key": "Ink: Paper Bloom",
@@ -34501,7 +34550,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 462
+      "line": 473
     },
     {
       "key": "Join, version, rules, and help messages stay in chat instead of popups",
@@ -34613,28 +34662,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1086
+      "line": 1091
     },
     {
       "key": "Jump hint defaults migration completed flag",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1084
+      "line": 1089
     },
     {
       "key": "Jump hint font size",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1089
+      "line": 1094
     },
     {
       "key": "Jump hint horizontal position (% of screen width)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1087
+      "line": 1092
     },
     {
       "key": "Jump hint text",
@@ -34648,14 +34697,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1085
+      "line": 1090
     },
     {
       "key": "Jump hint vertical position (% of screen height)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1088
+      "line": 1093
     },
     {
       "key": "Jump to beginning of animation.",
@@ -34705,6 +34754,13 @@
       "source": "src/game/client/components/tclient/bindchat.cpp",
       "context": "",
       "line": 22
+    },
+    {
+      "key": "Karaoke shimmer",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 304
     },
     {
       "key": "Kawase",
@@ -35194,7 +35250,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 779
+      "line": 781
     },
     {
       "key": "Kill yourself when kill-protected during a long game (use f1, kill for regular kill)",
@@ -35250,14 +35306,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 996
+      "line": 1001
     },
     {
       "key": "Kugou hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 997
+      "line": 1002
     },
     {
       "key": "L",
@@ -36300,14 +36356,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1073
+      "line": 1078
     },
     {
       "key": "LibreTranslate endpoint",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1072
+      "line": 1077
     },
     {
       "key": "license",
@@ -36790,7 +36846,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 600
+      "line": 611
     },
     {
       "key": "Live speedup label colors",
@@ -36853,21 +36909,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1027
+      "line": 1032
     },
     {
       "key": "LLM translation concurrency (0=auto)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1047
+      "line": 1052
     },
     {
       "key": "LLM translation default concurrency (smart adjustment)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1048
+      "line": 1053
     },
     {
       "key": "Load",
@@ -37161,7 +37217,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 1043
+      "line": 1045
     },
     {
       "key": "Loading Demo",
@@ -37182,7 +37238,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 979
+      "line": 981
     },
     {
       "key": "Loading demo files",
@@ -37224,7 +37280,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 976
+      "line": 978
     },
     {
       "key": "Loading map tags…",
@@ -37273,7 +37329,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9217
+      "line": 9219
     },
     {
       "key": "Loading sound files",
@@ -37763,7 +37819,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1011
+      "line": 1016
     },
     {
       "key": "LXGW WenKai is available.",
@@ -37819,21 +37875,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 297
+      "line": 312
     },
     {
       "key": "Lyrics language",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 297
+      "line": 302
     },
     {
       "key": "Lyrics language (0=Original, 1=Translation, 2=Original and translation)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 978
+      "line": 983
     },
     {
       "key": "Lyrics live in the Dynamic Island, so they stay hidden until that option is on.",
@@ -38589,7 +38645,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 327
+      "line": 332
     },
     {
       "key": "Map progress bar color",
@@ -38981,7 +39037,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 980
+      "line": 985
     },
     {
       "key": "Matched personal best",
@@ -39149,7 +39205,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 519
+      "line": 530
     },
     {
       "key": "Max visible notifications",
@@ -39457,7 +39513,7 @@
       "category": "register_help",
       "source": "src/engine/client/text.cpp",
       "context": "",
-      "line": 4159
+      "line": 4169
     },
     {
       "key": "Medium",
@@ -39821,7 +39877,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "Speedup reverse hint",
-      "line": 590
+      "line": 601
     },
     {
       "key": "minimum",
@@ -39863,7 +39919,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1020
+      "line": 1025
     },
     {
       "key": "Minimum cursor distance",
@@ -39976,6 +40032,13 @@
       "source": "src/engine/shared/config_variables.h",
       "context": "",
       "line": 605
+    },
+    {
+      "key": "Mint green gradient",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 306
     },
     {
       "key": "Minutes on server before a player can call a map change vote (0 = disabled)",
@@ -42271,7 +42334,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 497
+      "line": 508
     },
     {
       "key": "No animation",
@@ -43853,7 +43916,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 472
+      "line": 483
     },
     {
       "key": "Notification background",
@@ -43944,7 +44007,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 408
+      "line": 419
     },
     {
       "key": "Notification hold time",
@@ -43965,7 +44028,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 409
+      "line": 420
     },
     {
       "key": "Notification text size",
@@ -44448,7 +44511,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 2562
+      "line": 2564
     },
     {
       "key": "OK",
@@ -45225,7 +45288,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1044
+      "line": 1049
     },
     {
       "key": "OpenAI API key",
@@ -45246,14 +45309,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1038
+      "line": 1043
     },
     {
       "key": "OpenAI model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1032
+      "line": 1037
     },
     {
       "key": "Opened",
@@ -45484,14 +45547,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 298
+      "line": 303
     },
     {
       "key": "Original and translation",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 298
+      "line": 303
     },
     {
       "key": "Original language for incoming and outgoing text",
@@ -45526,14 +45589,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 298
+      "line": 303
     },
     {
       "key": "Original only",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 299
+      "line": 304
     },
     {
       "key": "Other",
@@ -45771,7 +45834,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1063
+      "line": 1068
     },
     {
       "key": "Outline",
@@ -46485,7 +46548,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 589
+      "line": 600
     },
     {
       "key": "Pass threshold",
@@ -46590,14 +46653,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 349
+      "line": 360
     },
     {
       "key": "Paste sp_dc from Spotify web cookies",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 300
+      "line": 305
     },
     {
       "key": "Pastel Rainbow",
@@ -46800,7 +46863,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 420
+      "line": 431
     },
     {
       "key": "Personal adjustments",
@@ -48207,7 +48270,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 337
+      "line": 342
     },
     {
       "key": "Player stats and info display",
@@ -48417,7 +48480,7 @@
       "category": "indirect",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 681
+      "line": 692
     },
     {
       "key": "Players shown",
@@ -48641,7 +48704,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 496
+      "line": 507
     },
     {
       "key": "Popup animation",
@@ -48893,7 +48956,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1107
+      "line": 1112
     },
     {
       "key": "Pose file",
@@ -48914,28 +48977,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1098
+      "line": 1103
     },
     {
       "key": "Pose render output format (0 = png, 1 = webp)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1096
+      "line": 1101
     },
     {
       "key": "Pose render supersampling scale (1-4)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1097
+      "line": 1102
     },
     {
       "key": "Pose render unsharp mask strength (0 = off)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1099
+      "line": 1104
     },
     {
       "key": "Poses",
@@ -49348,14 +49411,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 965
+      "line": 967
     },
     {
       "key": "Preparing demo playback",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 2125
+      "line": 2127
     },
     {
       "key": "Present mode",
@@ -49971,7 +50034,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 784
+      "line": 786
     },
     {
       "key": "Preview unavailable",
@@ -50384,7 +50447,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 328
+      "line": 333
     },
     {
       "key": "Progress bar height",
@@ -50398,7 +50461,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 329
+      "line": 334
     },
     {
       "key": "Progress bar location",
@@ -50412,7 +50475,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 334
+      "line": 339
     },
     {
       "key": "Progress bar width",
@@ -50426,7 +50489,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 330
+      "line": 335
     },
     {
       "key": "Project all selected envelopes onto the curve between the first and last selected envelope.",
@@ -51105,14 +51168,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 999
+      "line": 1004
     },
     {
       "key": "QQ Music hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1000
+      "line": 1005
     },
     {
       "key": "Quad pixelsize",
@@ -51476,7 +51539,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 3774
+      "line": 3776
     },
     {
       "key": "R",
@@ -51917,7 +51980,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "Speedup reverse hint",
-      "line": 590
+      "line": 601
     },
     {
       "key": "Rank 1",
@@ -52288,7 +52351,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1021
+      "line": 1026
     },
     {
       "key": "Rcon Authed",
@@ -54689,7 +54752,7 @@
       "category": "register_help",
       "source": "src/engine/client/text.cpp",
       "context": "",
-      "line": 4158
+      "line": 4168
     },
     {
       "key": "Rescue",
@@ -55067,7 +55130,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 331
+      "line": 336
     },
     {
       "key": "Reset tangent point to default value.",
@@ -55242,7 +55305,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 3776
+      "line": 3778
     },
     {
       "key": "Restore a recently used Tee skin",
@@ -55263,14 +55326,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 314
+      "line": 325
     },
     {
       "key": "Restore Kugou files",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 320
+      "line": 331
     },
     {
       "key": "Restore legacy votes",
@@ -55865,7 +55928,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 395
+      "line": 406
     },
     {
       "key": "Route Echo messages to notifications",
@@ -56474,7 +56537,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9956
+      "line": 9958
     },
     {
       "key": "Save file with the specified name.",
@@ -58406,7 +58469,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7300
+      "line": 7302
     },
     {
       "key": "Send & Receive",
@@ -58497,7 +58560,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1051
+      "line": 1056
     },
     {
       "key": "Send sampling and token limit parameters",
@@ -58539,7 +58602,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 981
+      "line": 986
     },
     {
       "key": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
@@ -58553,7 +58616,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 287
+      "line": 292
     },
     {
       "key": "Send to",
@@ -58665,7 +58728,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 301
+      "line": 306
     },
     {
       "key": "Separate with commas",
@@ -59043,7 +59106,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1122
+      "line": 1127
     },
     {
       "key": "Set \"Display mode\" to \"Show on key\" or \"Always show\", then pick \"Pistol guide line\" and \"Predict ninja path\", plus color, \"Line width\" and \"Opacity\".",
@@ -59204,14 +59267,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 314
+      "line": 325
     },
     {
       "key": "Set up Kugou lyrics",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 319
+      "line": 330
     },
     {
       "key": "Set voice input device",
@@ -59995,7 +60058,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1083
+      "line": 1088
     },
     {
       "key": "Show a ghost of your best time after crossing the start line",
@@ -60044,7 +60107,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1015
+      "line": 1020
     },
     {
       "key": "Show air jump indicator",
@@ -60184,7 +60247,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 452
+      "line": 463
     },
     {
       "key": "Show basic server information",
@@ -60674,7 +60737,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 332
+      "line": 337
     },
     {
       "key": "Show draggable virtual back button",
@@ -61048,6 +61111,20 @@
       "line": 27
     },
     {
+      "key": "Show floating lyrics in the map",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 975
+    },
+    {
+      "key": "Show floating lyrics in the map",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 279
+    },
+    {
       "key": "Show freeze bar under frozen players indicating thaw time",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
@@ -61202,25 +61279,11 @@
       "line": 25
     },
     {
-      "key": "Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out",
-      "category": "indirect",
-      "source": "src/engine/shared/config_variables_qmclient.h",
-      "context": "",
-      "line": 975
-    },
-    {
-      "key": "Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "context": "",
-      "line": 279
-    },
-    {
       "key": "Show Gores drown board",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 663
+      "line": 674
     },
     {
       "key": "Show Gores drown board",
@@ -61444,7 +61507,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 450
+      "line": 461
     },
     {
       "key": "Show important server prompts",
@@ -61458,7 +61521,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 394
+      "line": 405
     },
     {
       "key": "Show important server prompts as notifications",
@@ -61934,7 +61997,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 979
+      "line": 984
     },
     {
       "key": "Show lyrics in Dynamic Island",
@@ -61948,7 +62011,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 302
+      "line": 307
     },
     {
       "key": "Show main tee title locally",
@@ -62270,7 +62333,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 560
+      "line": 571
     },
     {
       "key": "Show other players' coordinates",
@@ -62459,7 +62522,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 555
+      "line": 566
     },
     {
       "key": "Show own coordinates",
@@ -62641,7 +62704,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 333
+      "line": 338
     },
     {
       "key": "Show player target angle",
@@ -62662,7 +62725,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 683
+      "line": 694
     },
     {
       "key": "Show player Tee",
@@ -62914,7 +62977,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 453
+      "line": 464
     },
     {
       "key": "Show server help and usage messages",
@@ -62956,7 +63019,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1120
+      "line": 1125
     },
     {
       "key": "Show settings card borders",
@@ -63404,7 +63467,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1061
+      "line": 1066
     },
     {
       "key": "Show the pet",
@@ -63425,7 +63488,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1124
+      "line": 1129
     },
     {
       "key": "Show the QmClient logo on the title",
@@ -63607,7 +63670,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 451
+      "line": 462
     },
     {
       "key": "Show unknown server messages",
@@ -63747,7 +63810,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 565
+      "line": 576
     },
     {
       "key": "Show X",
@@ -63761,7 +63824,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 570
+      "line": 581
     },
     {
       "key": "Show Y",
@@ -64321,7 +64384,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 285
+      "line": 290
     },
     {
       "key": "Singing",
@@ -65266,14 +65329,14 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 987
+      "line": 992
     },
     {
       "key": "SodaMusic hook helper path (empty=beside QmClient)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 988
+      "line": 993
     },
     {
       "key": "Soft",
@@ -65309,6 +65372,13 @@
       "source": "src/game/client/components/menus.h",
       "context": "Assets editor blend mode",
       "line": 802
+    },
+    {
+      "key": "Soft reveal",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 304
     },
     {
       "key": "Softness ",
@@ -65511,7 +65581,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 1036
+      "line": 1038
     },
     {
       "key": "Some map images could not be loaded. Check the local console for details.",
@@ -65812,7 +65882,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1056
+      "line": 1061
     },
     {
       "key": "Space",
@@ -66309,7 +66379,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 606
+      "line": 617
     },
     {
       "key": "Speedup label opacity",
@@ -66330,7 +66400,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 580
+      "line": 591
     },
     {
       "key": "Speedup reverse hint",
@@ -66540,7 +66610,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1005
+      "line": 1010
     },
     {
       "key": "Spree",
@@ -66659,7 +66729,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "Speedup reverse hint",
-      "line": 590
+      "line": 601
     },
     {
       "key": "Staging memory",
@@ -66680,7 +66750,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 336
+      "line": 341
     },
     {
       "key": "Standard",
@@ -67194,6 +67264,13 @@
       "line": 7
     },
     {
+      "key": "Stay in the map",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 308
+    },
+    {
       "key": "Steam client path",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/SettingsLabelMetadata.h",
@@ -67541,7 +67618,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1145
+      "line": 1150
     },
     {
       "key": "Stress system (debug builds only).",
@@ -67562,7 +67639,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 620
+      "line": 631
     },
     {
       "key": "Strict mode",
@@ -68073,7 +68150,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 778
+      "line": 780
     },
     {
       "key": "Switch tile overlay alpha (0-100)",
@@ -68598,7 +68675,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 480
+      "line": 491
     },
     {
       "key": "System prompt text color",
@@ -68703,7 +68780,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1016
+      "line": 1021
     },
     {
       "key": "Target language ratio",
@@ -69200,7 +69277,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9904
+      "line": 9906
     },
     {
       "key": "Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails",
@@ -69221,7 +69298,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9910
+      "line": 9912
     },
     {
       "key": "Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue",
@@ -69242,7 +69319,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9947
+      "line": 9949
     },
     {
       "key": "Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' to continue",
@@ -69263,7 +69340,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 9940
+      "line": 9942
     },
     {
       "key": "Team tee glow",
@@ -70166,28 +70243,28 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1066
+      "line": 1071
     },
     {
       "key": "Tencent Cloud Translation region",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1069
+      "line": 1074
     },
     {
       "key": "Tencent Cloud Translation SecretId",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1067
+      "line": 1072
     },
     {
       "key": "Tencent Cloud Translation SecretKey",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1068
+      "line": 1073
     },
     {
       "key": "Test map locally",
@@ -71251,7 +71328,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1050
+      "line": 1055
     },
     {
       "key": "Thinking parameters",
@@ -73512,7 +73589,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1018
+      "line": 1023
     },
     {
       "key": "Translated message could not be queued; original was not sent",
@@ -73589,21 +73666,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 298
+      "line": 303
     },
     {
       "key": "Translation only",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 303
+      "line": 308
     },
     {
       "key": "Translation service",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1014
+      "line": 1019
     },
     {
       "key": "Translation service",
@@ -73897,7 +73974,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 788
+      "line": 790
     },
     {
       "key": "Tune in zone a variable to value",
@@ -73911,7 +73988,7 @@
       "category": "register_help",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 787
+      "line": 789
     },
     {
       "key": "Tune variable to value or show current value",
@@ -74142,14 +74219,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 366
+      "line": 377
     },
     {
       "key": "Turn on LX Music open API",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 304
+      "line": 309
     },
     {
       "key": "Turn on one option at a time: switching tee or closing chat can throw away a message you are still typing.",
@@ -74436,7 +74513,7 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1130
+      "line": 1135
     },
     {
       "key": "UI icon color",
@@ -76452,7 +76529,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 445
+      "line": 456
     },
     {
       "key": "Use notification category filters",
@@ -77047,7 +77124,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "context": "",
-      "line": 338
+      "line": 343
     },
     {
       "key": "Vertical position",
@@ -77370,6 +77447,13 @@
       "source": "src/game/client/components/menus_demo.cpp",
       "context": "",
       "line": 4511
+    },
+    {
+      "key": "Violet gradient",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 306
     },
     {
       "key": "Virtual joystick which always uses fire.",
@@ -78195,7 +78279,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 2562
+      "line": 2564
     },
     {
       "key": "WASD",
@@ -79070,7 +79154,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 1045
+      "line": 1047
     },
     {
       "key": "Why does scrubbing lag in my editor? The file uses a normal GOP, so the editor decodes from the previous keyframe. Re-export with the Editing preset.",
@@ -79507,6 +79591,111 @@
       "line": 283
     },
     {
+      "key": "World lyrics anchor",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 978
+    },
+    {
+      "key": "World lyrics anchor",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 315
+    },
+    {
+      "key": "World lyrics anchor",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "context": "",
+      "line": 286
+    },
+    {
+      "key": "World lyrics atmosphere",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 980
+    },
+    {
+      "key": "World lyrics atmosphere",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 317
+    },
+    {
+      "key": "World lyrics atmosphere",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "context": "",
+      "line": 288
+    },
+    {
+      "key": "World lyrics color",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 977
+    },
+    {
+      "key": "World lyrics color",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 314
+    },
+    {
+      "key": "World lyrics color",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "context": "",
+      "line": 285
+    },
+    {
+      "key": "World lyrics layer",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 979
+    },
+    {
+      "key": "World lyrics layer",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 316
+    },
+    {
+      "key": "World lyrics layer",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "context": "",
+      "line": 287
+    },
+    {
+      "key": "World lyrics style",
+      "category": "indirect",
+      "source": "src/engine/shared/config_variables_qmclient.h",
+      "context": "",
+      "line": 976
+    },
+    {
+      "key": "World lyrics style",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "context": "",
+      "line": 313
+    },
+    {
+      "key": "World lyrics style",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "context": "",
+      "line": 284
+    },
+    {
       "key": "World speedup label opacity (0: invisible, 100: opaque).",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
@@ -79588,7 +79777,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 650
+      "line": 661
     },
     {
       "key": "X alignment color",
@@ -79602,7 +79791,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "context": "",
-      "line": 575
+      "line": 586
     },
     {
       "key": "X alignment hint with me",
@@ -81191,21 +81380,21 @@
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1042
+      "line": 1047
     },
     {
       "key": "ZhipuAI endpoint (leave empty for default)",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1036
+      "line": 1041
     },
     {
       "key": "ZhipuAI model name",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
       "context": "",
-      "line": 1030
+      "line": 1035
     },
     {
       "key": "Zone",

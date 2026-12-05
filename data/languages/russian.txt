@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == Отмена
 
+Above foreground
+== Поверх переднего плана
+
 Accumulated client launch count (used by the sponsor reminder)
 == Суммарное число запусков клиента (для напоминания о спонсорстве)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Светлый фон снижает контраст текста; держите затемнение достаточно тёмным.
 
+Bright orange gradient
+== Ярко-оранжевый градиент
+
 Brightness shift
 == Сдвиг яркости
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Проверка Steam…
 
+Cherry pink gradient
+== Вишнёво-розовый градиент
+
 China rank
 == Рейтинг китайских серверов
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Классическая дуга
+
+Classic float
+== Классическое парение
+
+Classic ice blue
+== Классический ледяной голубой
 
 Classic PowerShell
 == Классический PowerShell
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Устарело. Используйте 'vote_muteid <client_id> <seconds> <reason>' или 'vote_muteip <ip> <seconds> <reason>'
+
+Depth background
+== В глубине сцены
 
 Depth freeze tile overlay alpha (0-100)
 == Прозрачность наложения для плитки глубокой заморозки (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Ширина сгенерированной обводки
 
+Gently follow the camera
+== Плавно следовать за камерой
+
 Get all weapons
 == Получить всё оружие
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Каомодзи
 
+Karaoke shimmer
+== Сияющее караоке
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Минимальное время между голосованиями за карту (в секундах)
+
+Mint green gradient
+== Мятно-зелёный градиент
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Минуты на сервере, прежде чем игрок сможет вызвать голосование за смену карты (0 = отключено)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Показывать флаг на табличке с именем
 
+Show floating lyrics in the map
+== Показывать парящий текст песни на карте
+
 Show freeze bar under frozen players indicating thaw time
 == Показывать полосу заморозки под замороженными игроками, указывающую время разморозки
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Показывать направление призрака
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Показывать светящийся парящий текст песни на карте. Каждая новая строка остаётся на месте появления, а предыдущая поднимается и плавно исчезает
 
 Show Gores drown board
 == Показывать доску утонувших Gores
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Мягкий дневной
 
+Soft reveal
+== Плавное проявление
+
 Solid
 == Сплошной
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Схема состояния:
+
+Stay in the map
+== Оставлять на карте
 
 Steam client path
 == Путь к клиенту Steam
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Просмотреть выбранный файл поз
 
+Violet gradient
+== Фиолетовый градиент
+
 Virtual joystick which always uses fire.
 == Виртуальный джойстик, который всегда использует огонь.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Текст песни в игровом мире
+
+World lyrics anchor
+== Привязка текста песни в мире
+
+World lyrics atmosphere
+== Атмосферные эффекты для текста песни
+
+World lyrics color
+== Цвет текста песни в мире
+
+World lyrics layer
+== Слой текста песни в мире
+
+World lyrics style
+== Стиль текста песни в мире
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Непрозрачность меток ускорителей на карте (0: невидимые, 100: непрозрачные).

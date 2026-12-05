@@ -276,7 +276,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	}
 	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
 		{
-			{&g_Config.m_QmWorldLyrics, "World lyrics", Localize("World lyrics"), nullptr, 0, Localize("Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out")},
+			{&g_Config.m_QmWorldLyrics, "World lyrics", Localize("World lyrics"), nullptr, 0, Localize("Show floating lyrics in the map")},
 			{&g_Config.m_QmSinging, "Singing", Localize("Singing"), nullptr, 0, Localize("Double-tap the bound key within 400 ms to send the current lyric to public chat")},
 			{&g_Config.m_QmHumming, "Humming", Localize("Humming"), nullptr, 0, Localize("Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait")},
 		},
@@ -288,22 +288,33 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsInMediaIsland, "Show lyrics in Dynamic Island", Localize("Show lyrics in Dynamic Island"), &g_Config.m_QmLyricsInMediaIsland);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsSeparateIsland, "Separate Dynamic Island", Localize("Separate Dynamic Island"), &g_Config.m_QmLyricsSeparateIsland);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsIslandFollowWidth, "Follow main island width", Localize("Follow main island width"), &g_Config.m_QmLyricsIslandFollowWidth);
-		{
+		const auto Choice = [&](const char *pId, const char *pLabel, int &Value, CUi::SDropDownState &State, CScrollRegion &Scroll, const auto &aNames) {
 			CUIRect Row;
-			if(Flow.Control("qmclient-lyrics-language", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			{
-				CUIRect Label, Control;
-				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
-				RenderQmHudLabel("qmclient-lyrics-language-label", &Label, Localize("Lyrics language"), CurrentSettingsContentMetrics().m_BodySize);
-				const char *apNames[] = {Localize("Original only"), Localize("Translation only"), Localize("Original and translation")};
-				static CUi::SDropDownState s_LanguageDropDown;
-				static CScrollRegion s_LanguageScroll;
-				s_LanguageDropDown.m_SelectionPopupContext.m_pScrollRegion = &s_LanguageScroll;
-				const int Selected = DoSettingsDropDown(&Control, g_Config.m_QmLyricsLanguage, apNames, std::size(apNames), s_LanguageDropDown, {}, &g_Config.m_QmLyricsLanguage, nullptr, &Row);
-				if(!PrewarmOnly && !Ui()->RenderOnly() && Selected >= 0)
-					g_Config.m_QmLyricsLanguage = Selected;
-			}
-		}
+			if(!Flow.Control(pId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				return;
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
+			RenderQmHudLabel(pId, &Label, pLabel, CurrentSettingsContentMetrics().m_BodySize);
+			State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
+			const int Selected = DoSettingsDropDown(&Control, Value, aNames, std::size(aNames), State, {}, &Value, nullptr, &Row);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Selected >= 0)
+				Value = Selected;
+		};
+		const char *apLanguages[] = {Localize("Original only"), Localize("Translation only"), Localize("Original and translation")};
+		const char *apStyles[] = {Localize("Karaoke shimmer"), Localize("Soft reveal"), Localize("Classic float")};
+		const char *apColors[] = {Localize("Classic ice blue"), Localize("Bright orange gradient"), Localize("Cherry pink gradient"),
+			Localize("Mint green gradient"), Localize("Violet gradient")};
+		static_assert(std::size(apColors) == std::size(ui_token::world_lyrics::PALETTES));
+		const char *apAnchors[] = {Localize("Stay in the map"), Localize("Gently follow the camera")};
+		const char *apLayers[] = {Localize("Above foreground"), Localize("Depth background")};
+		static CUi::SDropDownState s_Language, s_Style, s_Color, s_Anchor, s_Layer;
+		static CScrollRegion s_LanguageScroll, s_StyleScroll, s_ColorScroll, s_AnchorScroll, s_LayerScroll;
+		Choice("qmclient-lyrics-language", Localize("Lyrics language"), g_Config.m_QmLyricsLanguage, s_Language, s_LanguageScroll, apLanguages);
+		Choice("qm-world-lyrics-style", Localize("World lyrics style"), g_Config.m_QmWorldLyricsStyle, s_Style, s_StyleScroll, apStyles);
+		Choice("qm-world-lyrics-color", Localize("World lyrics color"), g_Config.m_QmWorldLyricsColor, s_Color, s_ColorScroll, apColors);
+		Choice("qm-world-lyrics-anchor", Localize("World lyrics anchor"), g_Config.m_QmWorldLyricsAnchor, s_Anchor, s_AnchorScroll, apAnchors);
+		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
+		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}
 	if(g_Config.m_QmKugouHookEnable != 0)
 	{

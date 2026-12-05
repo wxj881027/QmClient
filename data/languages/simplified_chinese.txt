@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == 取消
 
+Above foreground
+== 前景之上
+
 Accumulated client launch count (used by the sponsor reminder)
 == 累计启动次数（用于赞助提醒）
 
@@ -2103,6 +2106,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用纯色或暗色地图背景能保持文字对比度；开启地图细节后如果菜单字发灰，先加深背景色。背景实体只影响观感，性能紧张时可以关掉。
 
+Bright orange gradient
+== 亮橙渐变
+
 Brightness shift
 == 明暗切换
 
@@ -2601,6 +2607,9 @@ Checking for updates...
 Checking Steam...
 == 正在检测 Steam…
 
+Cherry pink gradient
+== 樱粉渐变
+
 China rank
 == 国服排名
 
@@ -2744,6 +2753,12 @@ Classic
 
 Classic arc
 == 经典圆弧
+
+Classic float
+== 经典漂浮
+
+Classic ice blue
+== 经典冰蓝
 
 Classic PowerShell
 == 经典 PowerShell
@@ -4346,6 +4361,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 已弃用。使用“vote_muteid <client_id> <秒数> <原因>”或“vote_muteip <ip> <秒数> <原因>”
+
+Depth background
+== 景深背景
 
 Depth freeze tile overlay alpha (0-100)
 == 深度冻结图块覆盖层的实体不透明度（0-100）
@@ -6873,6 +6891,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 生成描边宽度
 
+Gently follow the camera
+== 轻柔跟随
+
 Get all weapons
 == 获得全部武器
 
@@ -8292,6 +8313,9 @@ k = Resend loss
 Kaomoji
 == 表情符号
 
+Karaoke shimmer
+== 流光卡拉 OK
+
 Kawase
 == Kawase
 
@@ -9626,6 +9650,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == 地图投票之间的最短时间（秒）
+
+Mint green gradient
+== 薄荷绿渐变
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == 玩家发起地图更改投票前必须在服务器上游玩的分钟数（0=禁用）
@@ -14733,6 +14760,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == 在铭牌上显示国旗
 
+Show floating lyrics in the map
+== 在地图里显示漂浮歌词
+
 Show freeze bar under frozen players indicating thaw time
 == 是否在冻结玩家下方显示冻结条以指示解冻时间
 
@@ -14780,9 +14810,6 @@ Show ghost
 
 Show ghost direction
 == 显示影子朝向
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== 在地图中显示发光、漂浮的歌词。每句新歌词固定在出现的位置，旧句向上漂浮并淡出
 
 Show Gores drown board
 == 显示 Gores 落水榜
@@ -15888,6 +15915,9 @@ Soft
 Soft Day
 == 柔光白昼
 
+Soft reveal
+== 唯美渐显
+
 Solid
 == 纯色
 
@@ -16295,6 +16325,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == 状态方案：
+
+Stay in the map
+== 留在地图
 
 Steam client path
 == Steam 客户端路径
@@ -18810,6 +18843,9 @@ View the people supporting QmClient development
 View the selected pose file
 == 查看选中的合影文件
 
+Violet gradient
+== 紫罗兰渐变
+
 Virtual joystick which always uses fire.
 == 始终用于开火的虚拟摇杆。
 
@@ -19388,6 +19424,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == 世界歌词
+
+World lyrics anchor
+== 世界歌词锚点
+
+World lyrics atmosphere
+== 世界歌词氛围点缀
+
+World lyrics color
+== 世界歌词配色
+
+World lyrics layer
+== 世界歌词图层
+
+World lyrics style
+== 世界歌词风格
 
 World speedup label opacity (0: invisible, 100: opaque).
 == 地图内加速带标签的不透明度（0：不可见，100：完全不透明）。

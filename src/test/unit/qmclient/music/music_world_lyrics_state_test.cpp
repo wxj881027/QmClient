@@ -1,4 +1,4 @@
-#include <game/client/components/qmclient/music_lyrics/music_world_lyrics_state.h>
+#include <game/client/components/qmclient/music_lyrics/music_world_lyrics.h>
 
 #include <gtest/gtest.h>
 
@@ -35,7 +35,7 @@ TEST(QmWorldLyrics, MovingThroughTheMapDoesNotMoveAnExistingAnchor)
 	EXPECT_EQ(State.Current().m_Anchor, vec2(100, 200));
 	EXPECT_DOUBLE_EQ(State.Current().m_CreatedAt, 0.0);
 	const auto Visual = WorldLyricVisual(State.Current(), 1.0);
-	EXPECT_FLOAT_EQ(Visual.m_Position.x, 100.0f);
+	EXPECT_NEAR(Visual.m_Position.x, 100.0f, 4.0f);
 	EXPECT_NEAR(Visual.m_Position.y, 200.0f, 3.0f);
 	EXPECT_FLOAT_EQ(Visual.m_Alpha, 1.0f);
 }
@@ -147,15 +147,24 @@ TEST(QmWorldLyrics, SourceIdentityChangesDiscardOldLyrics)
 	}
 }
 
-TEST(QmWorldLyrics, RapidChangesKeepOnlyCurrentAndPreviousLine)
+TEST(QmWorldLyrics, RapidChangesKeepThreeFadesAndReplaceTheOldestOnlyAtCapacity)
 {
 	CWorldLyricsState State;
-	State.Update(true, 1, Source(), 0, vec2(100, 200), 0.0);
-	State.Update(true, 1, Source(2000, "second"), 0, vec2(500, 600), 0.1);
-	State.Update(true, 1, Source(3000, "third"), 0, vec2(700, 800), 0.2);
-	EXPECT_EQ(State.Current().m_Original, "third");
-	EXPECT_EQ(State.Previous().m_Original, "second");
-	EXPECT_NEAR(WorldLyricVisual(State.Previous(), 0.2).m_Alpha, 0.4f, 0.001f);
+	for(int Index = 0; Index < 4; ++Index)
+		State.Update(true, 1, Source(1000 + Index * 100), 0, vec2(100, 200), Index * 0.1);
+	for(size_t Age = 0; Age < 4; ++Age)
+	{
+		const auto &Line = State.Lines()[State.SlotByAge(Age)];
+		ASSERT_TRUE(Line.m_Active);
+		EXPECT_EQ(Line.m_LineStartMs, 1300 - static_cast<int64_t>(Age) * 100);
+		if(Age > 0)
+			EXPECT_GT(WorldLyricVisual(Line, 0.35).m_Alpha, 0.0f);
+	}
+	State.Update(true, 1, Source(1400), 0, vec2(100, 200), 0.4);
+	EXPECT_EQ(State.Lines()[State.SlotByAge(3)].m_LineStartMs, 1100);
+	State.Update(true, 1, Source(1400), 0, vec2(100, 200), 1.55);
+	EXPECT_TRUE(State.Lines()[State.SlotByAge(1)].m_Active);
+	EXPECT_FALSE(State.Lines()[State.SlotByAge(2)].m_Active);
 }
 
 TEST(QmWorldLyrics, ResetDropsAnchorsBeforeEnteringAnotherMap)
@@ -226,6 +235,10 @@ TEST(QmWorldLyrics, WordTimingKeepsGapsAndLongNotesInsteadOfFinishingAfterOneAnd
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 2);
 	State.Update(true, 1, TimedSource(Data, 6000), 0, vec2(100, 200), 5.0);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 3);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 2.5f);
+	EXPECT_EQ(State.Current().m_Timing.m_WordStart, 2);
+	EXPECT_EQ(State.Current().m_Timing.m_WordEnd, 4);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_WordProgress, 0.25f);
 	State.Update(true, 1, TimedSource(Data, 9000), 0, vec2(100, 200), 8.0);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 4);
 	EXPECT_EQ(State.Current().m_aRows[0], "你好世界");
@@ -235,8 +248,9 @@ TEST(QmWorldLyrics, PausedPlaybackKeepsVisibleTextAndAnchor)
 {
 	const auto Data = TimedLyrics();
 	CWorldLyricsState State;
-	State.Update(true, 1, TimedSource(Data, 2500), 0, vec2(100, 200), 0.0);
-	State.Update(true, 1, TimedSource(Data, 2500), 0, vec2(800, 900), 20.0);
+	State.Update(true, 1, TimedSource(Data, 1500), 0, vec2(100, 200), 0.0);
+	State.Update(true, 1, TimedSource(Data, 1500), 0, vec2(800, 900), 20.0);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 0.5f);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 1);
 	EXPECT_EQ(State.Current().m_Anchor, vec2(100, 200));
 	EXPECT_FALSE(State.Previous().m_Active);
@@ -254,7 +268,7 @@ TEST(QmWorldLyrics, SeekingWithinTheSameLineUpdatesVisibleCharactersInBothDirect
 	EXPECT_EQ(State.Current().m_Anchor, vec2(100, 200));
 }
 
-TEST(QmWorldLyrics, MissingWordTimingOrPlaybackPositionShowsTheWholeLine)
+TEST(QmWorldLyrics, MissingWordTimingUsesLineProgressAndMissingPlayheadShowsTheWholeLine)
 {
 	CWorldLyricsState State;
 	State.Update(true, 1, Source(1000, "没有逐字时间"), 0, vec2(100, 200), 0.0);
@@ -263,8 +277,9 @@ TEST(QmWorldLyrics, MissingWordTimingOrPlaybackPositionShowsTheWholeLine)
 	State.Update(true, 1, TimedSource(Data, -1), 0, vec2(100, 200), 0.1);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 4);
 	Data.m_Timeline.m_vLines[0].m_vWords.clear();
-	State.Update(true, 1, TimedSource(Data, 1000), 0, vec2(100, 200), 0.2);
-	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 4);
+	State.Update(true, 1, TimedSource(Data, 4375), 0, vec2(100, 200), 0.2);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 1.5f);
+	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 2);
 }
 
 TEST(QmWorldLyrics, LateWordTimingUpdatesTheCurrentLineWithoutRespawningIt)
@@ -347,4 +362,134 @@ TEST(QmWorldLyrics, FadingPreviousLineKeepsItsLastPlaybackProgressWithoutBorrowi
 	State.Update(true, 1, Source(11000, "next"), 0, vec2(500, 600), 0.8);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Previous(), 0), 1);
 	EXPECT_EQ(WorldLyricVisibleCharacters(State.Current(), 0), 4);
+}
+
+TEST(QmWorldLyrics, LineOnlySnapshotWithoutTimelineUsesContinuousProgressWhenBoundsAreKnown)
+{
+	CWorldLyricsState State;
+	auto Snapshot = Source(1000, "abcd");
+	Snapshot.m_LineEndMs = 3000;
+	Snapshot.m_PositionMs = 1625;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.0);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 1.25f);
+	Snapshot.m_PositionMs = 2250;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.1);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 2.5f);
+	Snapshot.m_PositionMs = 1250;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.2);
+	EXPECT_FLOAT_EQ(State.Current().m_Timing.m_Characters, 0.5f);
+}
+
+TEST(QmWorldLyrics, FollowingAbsorbsCameraMovementAndLeavesTheFadingAnchorBehind)
+{
+	CWorldLyricsState State;
+	SWorldLyricSettings Settings;
+	Settings.m_Follow = true;
+	State.Update(true, 1, Source(), 0, vec2(100, 200), 0.0, Settings);
+	State.Update(true, 1, Source(), 0, vec2(200, 300), 0.1, Settings);
+	EXPECT_GT(State.Current().m_Anchor.x, 100.0f);
+	EXPECT_LT(State.Current().m_Anchor.x, 200.0f);
+	State.Update(true, 1, Source(), 0, vec2(200, 300), 1.0, Settings);
+	EXPECT_NEAR(State.Current().m_Anchor.x, 200.0f, 1.0f);
+	const vec2 Settled = State.Current().m_Anchor;
+	State.Update(true, 1, Source(2000, "next"), 0, vec2(500, 600), 1.1, Settings);
+	State.Update(true, 1, Source(2000, "next"), 0, vec2(700, 800), 1.2, Settings);
+	EXPECT_EQ(State.Previous().m_Anchor, Settled);
+}
+
+TEST(QmWorldLyrics, NearbySpawnsAlternateTheirHorizontalOffset)
+{
+	CWorldLyricsState State;
+	State.Update(true, 1, Source(), 0, vec2(100, 200), 0.0);
+	State.Update(true, 1, Source(1100), 0, vec2(100, 200), 0.1);
+	EXPECT_GT(State.Current().m_Stagger, 0.0f);
+	State.Update(true, 1, Source(1200), 0, vec2(100, 200), 0.2);
+	EXPECT_LT(State.Current().m_Stagger, 0.0f);
+}
+
+TEST(QmWorldLyrics, OverlappingWrappedLinesEaseApartUsingTheirMeasuredHeight)
+{
+	CWorldLyricStack Stack;
+	const CWorldLyricStack::TBounds Bounds{{{{100, 200}, {320, 80}, 3}, {{104, 200}, {300, 90}, 2}, {{650, 200}, {100, 20}, 1}}};
+	auto First = Bounds;
+	Stack.Update(First, 1.0);
+	auto Early = Bounds;
+	Stack.Update(Early, 1.05);
+	EXPECT_LT(Early[1].m_Center.y, 200.0f);
+	EXPECT_GT(Early[1].m_Center.y, 115.0f);
+	auto Settled = Bounds;
+	Stack.Update(Settled, 1.7);
+	EXPECT_LT(Settled[1].m_Center.y + 45.0f, Settled[0].m_Center.y - 40.0f);
+	EXPECT_EQ(Settled[2].m_Center, Bounds[2].m_Center);
+}
+
+TEST(QmWorldLyrics, FourGradientPresetsGiveDistinctEndpointsAndInvalidValuesUseIceBlue)
+{
+	const auto Ice = WorldLyricPalette(0);
+	EXPECT_EQ(Ice.m_Top, world_lyrics::TEXT);
+	EXPECT_EQ(Ice.m_Bottom, Ice.m_Top);
+	EXPECT_EQ(WorldLyricPalette(-1), Ice);
+	EXPECT_EQ(WorldLyricPalette(5), Ice);
+	for(int Preset = 1; Preset <= 4; ++Preset)
+	{
+		const auto Gradient = WorldLyricPalette(Preset);
+		EXPECT_NE(Gradient.m_Top, Gradient.m_Bottom);
+		EXPECT_EQ(WorldLyricPaletteColor(Gradient, -0.5f), Gradient.m_Top);
+		EXPECT_EQ(WorldLyricPaletteColor(Gradient, 1.5f), Gradient.m_Bottom);
+		for(int Prior = 0; Prior < Preset; ++Prior)
+			EXPECT_NE(Gradient, WorldLyricPalette(Prior));
+	}
+	const auto Orange = WorldLyricPalette(1);
+	const auto Mid = WorldLyricPaletteColor(Orange, 0.5f);
+	EXPECT_GT(Mid.r, Mid.g);
+	EXPECT_GT(Mid.g, Mid.b);
+	EXPECT_GT(Mid.g, Orange.m_Bottom.g);
+	EXPECT_LT(Mid.g, Orange.m_Top.g);
+}
+
+TEST(QmWorldLyrics, PaletteChangesCrossFadeBothGradientStopsFromTheCurrentColor)
+{
+	CWorldLyricsState State;
+	const auto Snapshot = Source();
+	SWorldLyricSettings Settings;
+	Settings.m_Palette = WorldLyricPalette(1);
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.0, Settings);
+	EXPECT_EQ(State.Palette(0.0), WorldLyricPalette(0));
+	EXPECT_LT(State.Palette(0.3).m_Bottom.b, world_lyrics::TEXT.b);
+	EXPECT_GT(State.Palette(0.3).m_Bottom.b, Settings.m_Palette.m_Bottom.b);
+	const auto Mid = State.Palette(0.3);
+	Settings.m_Palette = WorldLyricPalette(3);
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.3, Settings);
+	EXPECT_EQ(State.Palette(0.3), Mid);
+	EXPECT_FLOAT_EQ(State.Palette(1.0).m_Top.b, Settings.m_Palette.m_Top.b);
+	EXPECT_FLOAT_EQ(State.Palette(1.0).m_Bottom.g, Settings.m_Palette.m_Bottom.g);
+	EXPECT_FLOAT_EQ(State.Palette(1.0).m_Glow.r, Settings.m_Palette.m_Glow.r);
+}
+
+TEST(QmWorldLyrics, FirstLyricShowsSongHeadingUsingFieldFallbackAndDoesNotRestartOnEachLine)
+{
+	CWorldLyricsState State;
+	SLyricsData Data;
+	Data.m_Song.m_Title = "月光";
+	auto Snapshot = Source(1000, "");
+	Snapshot.m_pData = &Data;
+	SWorldLyricSettings Settings;
+	Settings.m_Effects = true;
+	Settings.m_Title = "fallback";
+	Settings.m_Artist = "歌手";
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 0.0, Settings);
+	EXPECT_TRUE(State.Title().empty());
+	Snapshot.m_Original = "first";
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 1.0, Settings);
+	EXPECT_EQ(State.Title(), "月光 · 歌手");
+	EXPECT_GT(State.TitleAlpha(2.0), State.TitleAlpha(3.8));
+	Snapshot.m_LineStartMs += 500;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 3.8, Settings);
+	EXPECT_FLOAT_EQ(State.TitleAlpha(4.0), 0.0f);
+	++Snapshot.m_SongId;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 4.1, Settings);
+	EXPECT_GT(State.TitleAlpha(4.5), 0.0f);
+	Settings.m_Effects = false;
+	State.Update(true, 1, Snapshot, 0, vec2(100, 200), 4.6, Settings);
+	EXPECT_TRUE(State.Title().empty());
 }

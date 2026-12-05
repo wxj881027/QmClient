@@ -167,6 +167,7 @@ A very large cursor can hide small UI elements underneath it.
 A vote is currently active.
 A war group already has this name
 Abort
+Above foreground
 Accumulated client launch count (used by the sponsor reminder)
 Action - Command
 Action - Echo
@@ -699,6 +700,7 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
+Bright orange gradient
 Brightness shift
 Broadcast message
 Broadcast shown to players using old DDNet client
@@ -865,6 +867,7 @@ Check your devices before tweaking thresholds; most silent-mic cases are simply 
 Checking for existing player with your name
 Checking for updates...
 Checking Steam...
+Cherry pink gradient
 China rank
 Chinese (Simplified)
 Chinese (Traditional)
@@ -913,6 +916,8 @@ Clan plates size
 Clan: %s
 Classic
 Classic arc
+Classic float
+Classic ice blue
 Classic PowerShell
 Classic text
 Classic text palette
@@ -1447,6 +1452,7 @@ Depending on the number of supplied arguments, teleport yourself to; (0.) where 
 Deprecated compatibility alias for qm_graphics_trace (macOS signposts)
 Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <seconds> <reason>'
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
+Depth background
 Depth freeze tile overlay alpha (0-100)
 Depth unfreeze tile overlay alpha (0-100)
 Deselect
@@ -2289,6 +2295,7 @@ General DDNet gameplay display: showing other players and their shadow opacity, 
 Generated skin outline color
 Generated skin outline opacity
 Generated skin outline width
+Gently follow the camera
 Get all weapons
 Getting game info
 Getting server list from master server
@@ -2762,6 +2769,7 @@ Jump hint vertical position (% of screen height)
 Jungle theme
 k = Resend loss
 Kaomoji
+Karaoke shimmer
 Kawase
 Keep "Auto" unless you need something specific. "FIFO" gives the most stable pacing with no tearing; "Mailbox" keeps latency low on high-refresh displays but can stutter when the GPU falls behind; "Immediate" is useful for measuring raw frame time with V-Sync off, at the cost of visible tearing. If the selected mode is unsupported, the client falls back to FIFO and logs the actual mode.
 Keep hook when teleporting
@@ -3207,6 +3215,7 @@ Minimum time
 Minimum time between kick votes (in seconds)
 Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
+Mint green gradient
 Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 Misc
@@ -4909,6 +4918,7 @@ Show finish messages
 Show finish summary
 Show finish summary in Dynamic Island
 Show flag on name plate
+Show floating lyrics in the map
 Show freeze bar under frozen players indicating thaw time
 Show freeze bars
 Show freeze tile outlines
@@ -4925,7 +4935,6 @@ Show generated skin outline for local tees
 Show generated skin outline for other tees
 Show ghost
 Show ghost direction
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
 Show Gores drown board
 Show graphics library warnings and errors if GPU supports (0 = none, 1 = minimal, 2 = impacting performance, 3 = verbose, 4 = all).
 Show grenade and laser trajectory preview
@@ -5294,6 +5303,7 @@ SodaMusic hook heartbeat timeout (milliseconds)
 SodaMusic hook helper path (empty=beside QmClient)
 Soft
 Soft Day
+Soft reveal
 Solid
 Solid favorite icon
 Solid friend icon
@@ -5430,6 +5440,7 @@ Status bar text color
 Status bar text opacity
 Status normal, check details below if still experiencing issues
 Status Scheme:
+Stay in the map
 Steam client path
 Steam client path (leave empty to detect automatically)
 Steam integration
@@ -6268,6 +6279,7 @@ View tele found (at offset) with given number
 View the developers, contributors, and project links
 View the people supporting QmClient development
 View the selected pose file
+Violet gradient
 Virtual joystick which always uses fire.
 Virtual joystick which always uses hook.
 Virtual joystick which only aims and moves the mouse pointer relatively.
@@ -6461,6 +6473,11 @@ Word list file exceeds 2 MiB.
 Word list must be UTF-8 text without NUL characters.
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 World lyrics
+World lyrics anchor
+World lyrics atmosphere
+World lyrics color
+World lyrics layer
+World lyrics style
 World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file
 Write remote console contents to a text file

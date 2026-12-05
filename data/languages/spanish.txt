@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == Cancelar
 
+Above foreground
+== Sobre el primer plano
+
 Accumulated client launch count (used by the sponsor reminder)
 == Número acumulado de inicios del cliente (para el recordatorio)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Los fondos claros reducen el contraste del texto; mantén la capa lo bastante oscura.
 
+Bright orange gradient
+== Degradado naranja brillante
+
 Brightness shift
 == Cambio de brillo
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Comprobando Steam…
 
+Cherry pink gradient
+== Degradado rosa cerezo
+
 China rank
 == Ranking de China
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Arco clásico
+
+Classic float
+== Flotación clásica
+
+Classic ice blue
+== Azul hielo clásico
 
 Classic PowerShell
 == PowerShell clásico
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Obsoleto. Usa 'vote_muteid <client_id> <seconds> <reason>' o 'vote_muteip <ip> <seconds> <reason>'
+
+Depth background
+== Fondo con profundidad
 
 Depth freeze tile overlay alpha (0-100)
 == Alpha de superposición de baldosas de congelamiento profundo (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Grosor del contorno generado
 
+Gently follow the camera
+== Seguir la cámara suavemente
+
 Get all weapons
 == Obtener todas las armas
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Karaoke brillante
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Tiempo mínimo entre votaciones de mapa (en segundos)
+
+Mint green gradient
+== Degradado verde menta
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minutos en el servidor antes de que un jugador pueda solicitar un cambio de mapa (0 = deshabilitado)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Mostrar bandera en la placa de nombre
 
+Show floating lyrics in the map
+== Mostrar letras flotantes en el mapa
+
 Show freeze bar under frozen players indicating thaw time
 == Mostrar barra de congelación debajo de los jugadores congelados indicando el tiempo de descongelación
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Mostrar la dirección del fantasma
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Mostrar letras brillantes y flotantes en el mapa. Cada línea nueva permanece donde aparece; las anteriores ascienden y se desvanecen
 
 Show Gores drown board
 == Mostrar el marcador de ahogamientos de Gores
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Luz diurna suave
 
+Soft reveal
+== Aparición suave
+
 Solid
 == Sólido
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Esquema de Estado:
+
+Stay in the map
+== Fijar en el mapa
 
 Steam client path
 == Ruta del cliente de Steam
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Ver el archivo de poses seleccionado
 
+Violet gradient
+== Degradado violeta
+
 Virtual joystick which always uses fire.
 == Joystick virtual que siempre usa disparar.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Letra en el mundo
+
+World lyrics anchor
+== Anclaje de letra en el mundo
+
+World lyrics atmosphere
+== Efectos ambientales de la letra
+
+World lyrics color
+== Color de letra en el mundo
+
+World lyrics layer
+== Capa de letra en el mundo
+
+World lyrics style
+== Estilo de letra en el mundo
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Opacidad de las etiquetas de aceleradores en el mapa (0: invisibles, 100: opacas).

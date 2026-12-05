@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == 中止
 
+Above foreground
+== 前景より手前
+
 Accumulated client launch count (used by the sponsor reminder)
 == クライアントの累計起動回数（スポンサー通知に使用）
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 明るい背景は文字のコントラストを下げます。オーバーレイは十分に暗く保ってください。
 
+Bright orange gradient
+== ブライトオレンジのグラデーション
+
 Brightness shift
 == 明るさシフト
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Steam を確認中…
 
+Cherry pink gradient
+== 桜色のグラデーション
+
 China rank
 == 中国ランキング
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == クラシック円弧
+
+Classic float
+== クラシックな浮遊
+
+Classic ice blue
+== クラシックなアイスブルー
 
 Classic PowerShell
 == クラシック PowerShell
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 非推奨です。'vote_muteid <client_id> <seconds> <reason>' または 'vote_muteip <ip> <seconds> <reason>' を使用してください
+
+Depth background
+== 奥行き背景
 
 Depth freeze tile overlay alpha (0-100)
 == 深層凍結タイルのオーバーレイアルファ (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 生成アウトラインの太さ
 
+Gently follow the camera
+== カメラにゆっくり追従
+
 Get all weapons
 == 全武器を入手
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == 顔文字
 
+Karaoke shimmer
+== きらめくカラオケ
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == マップ投票間の最小時間（秒）
+
+Mint green gradient
+== ミントグリーンのグラデーション
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == プレイヤーがマップ変更投票を呼び出せるまでのサーバー滞在時間（分）（0 = 無効）
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == ネームプレートに国旗を表示
 
+Show floating lyrics in the map
+== マップ内に浮かぶ歌詞を表示
+
 Show freeze bar under frozen players indicating thaw time
 == 凍結プレイヤーの下に解凍時間を示すフリーズバーを表示
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == ゴーストの向きを表示
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== マップ内に光りながら浮かぶ歌詞を表示する。新しい歌詞は出現した位置に留まり、前の歌詞は上に漂いながら消えていく
 
 Show Gores drown board
 == Gores 溺死ボードを表示
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == ソフトデイ
 
+Soft reveal
+== なめらかに表示
+
 Solid
 == 単色
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == ステータススキーム：
+
+Stay in the map
+== マップ内に固定
 
 Steam client path
 == Steam クライアントのパス
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == 選択したポーズファイルを表示
 
+Violet gradient
+== すみれ色のグラデーション
+
 Virtual joystick which always uses fire.
 == 常に発射を使用するバーチャルジョイスティック。
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == ワールド内の歌詞
+
+World lyrics anchor
+== ワールド内の歌詞の固定先
+
+World lyrics atmosphere
+== ワールド内の歌詞の演出
+
+World lyrics color
+== ワールド内の歌詞の色
+
+World lyrics layer
+== ワールド内の歌詞の描画レイヤー
+
+World lyrics style
+== ワールド内の歌詞スタイル
 
 World speedup label opacity (0: invisible, 100: opaque).
 == マップ上の加速床ラベルの不透明度（0：非表示、100：不透明）。

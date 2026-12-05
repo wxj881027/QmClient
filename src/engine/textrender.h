@@ -349,6 +349,15 @@ struct STextSweepParams
 	float m_HalfWidth = 1.0f;
 	float m_Slant = 0.0f;
 	ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	// 非负值按已排版字符的实际位置定位光带，自动选择对应行。
+	float m_CharacterProgress = -1.0f;
+};
+
+struct STextGlyphFill
+{
+	// 取色坐标为码点序号加字形内横向进度，以及字形内纵向进度。
+	float (*m_pfnLift)(int Character, const void *pContext) = nullptr;
+	bool m_UseOutlineTexture = false;
 };
 
 // Allow to render multi colored text in one go without having to call TextEx() multiple times.
@@ -415,6 +424,8 @@ public:
 	bool m_CalculateVisualBoundingBox = false;
 	// 按需缓存实际绘制的行范围，用于逐行扫光。
 	bool m_TrackLineRanges = false;
+	// 仅在需要按码点绘制动态效果时登记字形，隐式启用行范围。
+	bool m_TrackGlyphPositions = false;
 	bool m_HasVisualBoundingBox = false;
 	float m_VisualLeft = 0.0f;
 	float m_VisualRight = 0.0f;
@@ -712,11 +723,12 @@ public:
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)
 	// 同步取色并绘制已有布局的字形填充；采样坐标相对容器起点，不保存回调上下文。
-	virtual void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y)
+	virtual void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y, const STextGlyphFill *pGlyphFill = nullptr)
 	{
 		RenderTextContainer(Index, Tint, ColorRGBA(0, 0, 0, 0), X, Y); // NOLINT(performance-unnecessary-value-param)
 	}
 	// 排版时启用 m_TrackLineRanges 后，返回包含绘制字形的行数。
+	virtual bool GetTextContainerCharacterPosition(STextContainerIndex Index, float CharacterProgress, vec2 &Position) { return false; } // NOLINT(performance-unnecessary-value-param)
 	virtual int GetTextContainerRenderedLineCount(STextContainerIndex TextContainerIndex) { return 0; } // NOLINT(performance-unnecessary-value-param)
 
 	virtual STextBoundingBox GetBoundingBoxTextContainer(STextContainerIndex TextContainerIndex) = 0;

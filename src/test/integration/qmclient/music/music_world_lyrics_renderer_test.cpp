@@ -37,6 +37,9 @@ namespace
 		EFailure m_DrawFailure = EFailure::NONE;
 		EFailure m_ContainerDeleteFailure = EFailure::NONE;
 		int m_ContainerDeleteCalls = 0;
+		int m_VertexColorCalls = 0;
+
+		void SetColorVertex(const CColorVertex *pArray, size_t Num) override { ++m_VertexColorCalls; }
 
 		void DeleteBufferContainer(int &Index, bool DestroyAll = true) override
 		{
@@ -118,9 +121,9 @@ namespace
 			EXPECT_EQ(Text().GetTextSelectionColor(), ColorRGBA(0.3f, 0.5f, 0.7f, 0.8f));
 		}
 
-		void Draw()
+		void Draw(QmMusicLyrics::EWorldLyricStyle Style = QmMusicLyrics::EWorldLyricStyle::CLASSIC, bool Effects = false, const QmMusicLyrics::SWorldLyricRenderPass &Pass = {})
 		{
-			m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, 1.0);
+			m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, 1.0, Style, Effects, Pass);
 		}
 	};
 }
@@ -299,4 +302,117 @@ TEST_F(MusicWorldLyricsRenderer, ResetDeletionFailuresKeepTheOwnerAndRebuildTheS
 		EXPECT_TRUE(Device().m_Buffers.empty());
 		EXPECT_TRUE(Device().m_Containers.empty());
 	}
+}
+
+TEST_F(MusicWorldLyricsRenderer, FeatheredRevealSubmitsNoTextOrOutlineAtZeroAndReusesLayoutAcrossSeeks)
+{
+	using namespace QmMusicLyrics;
+	m_State.Reset();
+	const std::string Wording = "lyrics that wrap onto another row with variable width and words";
+	SSourceSnapshot Source{42, 1, 100, true, nullptr, Wording, {}, 1000, 4000, 1000};
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.0);
+	Draw(EWorldLyricStyle::REVEAL);
+	ExpectCallerState();
+	EXPECT_TRUE(Device().m_vTextSubmissions.empty());
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	const int Container = Device().m_Containers.begin()->first;
+	const int Deletes = Device().m_ContainerDeleteCalls;
+
+	Source.m_PositionMs = 1700;
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.1);
+	Draw(EWorldLyricStyle::REVEAL);
+	ASSERT_FALSE(Device().m_vTextSubmissions.empty());
+	Device().m_vTextSubmissions.clear();
+	Source.m_PositionMs = 3000;
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.2);
+	// 提前留出设备替身的记录容量，只统计真实渲染路径上的分配。
+	Device().m_vTextSubmissions.reserve(16);
+	size_t Allocations;
+	{
+		CPredictionAllocationFailure Failure(0);
+		Draw(EWorldLyricStyle::KARAOKE);
+		Allocations = Failure.Attempts();
+	}
+	EXPECT_EQ(Allocations, 0u);
+	EXPECT_FALSE(Device().m_vTextSubmissions.empty());
+	Device().m_vTextSubmissions.clear();
+	Source.m_PositionMs = 1000;
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.3);
+	Draw(EWorldLyricStyle::REVEAL);
+	EXPECT_TRUE(Device().m_vTextSubmissions.empty());
+	EXPECT_TRUE(Device().m_Containers.contains(Container));
+	EXPECT_EQ(Device().m_ContainerDeleteCalls, Deletes);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, CharacterPositionsUseRealWrappedLayoutAndUtf8Codepoints)
+{
+	STextContainerIndex Index;
+	CTextCursor Cursor;
+	Cursor.m_FontSize = 22.0f;
+	Cursor.m_LineWidth = 90.0f;
+	Cursor.m_TrackGlyphPositions = true;
+	ASSERT_TRUE(Text().CreateTextContainer(Index, &Cursor, "écho echo echo echo echo echo"));
+	EXPECT_GT(Text().GetTextContainerRenderedLineCount(Index), 1);
+	vec2 First{}, Fraction{}, Last{};
+	EXPECT_TRUE(Text().GetTextContainerCharacterPosition(Index, 0.0f, First));
+	EXPECT_TRUE(Text().GetTextContainerCharacterPosition(Index, 0.5f, Fraction));
+	EXPECT_TRUE(Text().GetTextContainerCharacterPosition(Index, 26.0f, Last));
+	EXPECT_GT(Fraction.x, First.x);
+	EXPECT_FLOAT_EQ(Fraction.y, First.y);
+	EXPECT_GT(Last.y, First.y);
+	Text().DeleteTextContainer(Index);
+}
+
+TEST_F(MusicWorldLyricsRenderer, OnlyTheSelectedLayerSubmitsLyricsAndOfflineSubmitsNeither)
+{
+	using namespace QmMusicLyrics;
+	for(const auto Selected : {EWorldLyricLayer::FOREGROUND, EWorldLyricLayer::BACKGROUND})
+		for(const auto Layer : {EWorldLyricLayer::BACKGROUND, EWorldLyricLayer::FOREGROUND})
+			for(const bool Online : {false, true})
+			{
+				Device().m_vTextSubmissions.clear();
+				Draw(EWorldLyricStyle::CLASSIC, false, {Selected, Layer, Online});
+				EXPECT_EQ(Device().m_vTextSubmissions.empty(), !Online || Layer != Selected);
+			}
+}
+
+TEST_F(MusicWorldLyricsRenderer, DisablingAtmosphereReleasesHeadingContainersWithoutRebuildingLyrics)
+{
+	using namespace QmMusicLyrics;
+	m_State.Reset();
+	SWorldLyricSettings Settings;
+	Settings.m_Effects = true;
+	Settings.m_Title = "Test song";
+	const SSourceSnapshot Source{42, 1, 100, true, nullptr, "abc", {}, 1000};
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.0, Settings);
+	Draw(EWorldLyricStyle::CLASSIC, true);
+	ASSERT_EQ(Device().m_Containers.size(), 3u);
+	ASSERT_GT(Device().m_VertexColorCalls, 0);
+	const int Deletes = Device().m_ContainerDeleteCalls;
+	const int Decorations = Device().m_VertexColorCalls;
+	Draw(EWorldLyricStyle::CLASSIC, false);
+	EXPECT_EQ(Device().m_VertexColorCalls, Decorations);
+	EXPECT_EQ(Device().m_Containers.size(), 1u);
+	EXPECT_EQ(Device().m_ContainerDeleteCalls, Deletes + 2);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, ClassicFloatCanUseTheOrangeGradientWithoutRebuildingTheLyric)
+{
+	using namespace QmMusicLyrics;
+	Draw(EWorldLyricStyle::CLASSIC);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	const int LyricContainer = Device().m_Containers.begin()->first;
+	const int Deletes = Device().m_ContainerDeleteCalls;
+	Device().m_vTextSubmissions.clear();
+	SWorldLyricSettings Settings;
+	Settings.m_Palette = WorldLyricPalette(1);
+	const SSourceSnapshot Source{42, 1, 100, true, nullptr, "abc", {}, 1000};
+	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.2, Settings);
+	Draw(EWorldLyricStyle::CLASSIC);
+	EXPECT_EQ(Device().m_ContainerDeleteCalls, Deletes);
+	EXPECT_TRUE(Device().m_Containers.contains(LyricContainer));
+	EXPECT_EQ(Device().m_vTextSubmissions.size(), 3u);
+	ExpectCallerState();
 }

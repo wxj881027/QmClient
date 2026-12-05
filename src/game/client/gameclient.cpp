@@ -687,11 +687,13 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_SpotifyIntegration, "spotify_integration");
 	AddComponent(&m_LxMusicIntegration, "lxmusic_integration");
 	AddComponent(&m_LyricsPresentation, "lyrics_presentation");
+	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsBackground, "lyrics_world_background");
 	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
 	AddComponent(&m_Players, "players");
 	AddComponent(&m_MovingTilesBackground, "moving_tiles_background");
 	AddComponent(&m_MapLayersForeground, "map_layers_foreground");
 	AddComponent(&m_MovingTilesForeground, "moving_tiles_foreground");
+	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsForeground, "lyrics_world_foreground");
 	AddComponent(&m_Outlines, "outlines");
 	AddComponent(&m_CollisionHitbox, "collision_hitbox");
 	AddComponent(&m_QmCheckpointGuide, "checkpoint_guide");

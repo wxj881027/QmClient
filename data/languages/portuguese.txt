@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == Cancelar
 
+Above foreground
+== Acima do primeiro plano
+
 Accumulated client launch count (used by the sponsor reminder)
 == Contagem acumulada de arranques (para o lembrete)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Fundos claros reduzem o contraste do texto; mantém a sobreposição suficientemente escura.
 
+Bright orange gradient
+== Gradiente laranja vivo
+
 Brightness shift
 == Mudança de brilho
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == A verificar o Steam…
 
+Cherry pink gradient
+== Gradiente rosa-cerejeira
+
 China rank
 == Classificação chinesa
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Arco clássico
+
+Classic float
+== Flutuação clássica
+
+Classic ice blue
+== Azul-gelo clássico
 
 Classic PowerShell
 == PowerShell clássico
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Obsoleto. Usa 'vote_muteid <client_id> <segundos> <motivo>' ou 'vote_muteip <ip> <segundos> <motivo>'
+
+Depth background
+== Fundo com profundidade
 
 Depth freeze tile overlay alpha (0-100)
 == Alfa de sobreposição do tile de congelamento profundo (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Largura do contorno gerado
 
+Gently follow the camera
+== Seguir a câmara suavemente
+
 Get all weapons
 == Obter todas as armas
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Karaoke cintilante
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Tempo mínimo entre votações de mapa (em segundos)
+
+Mint green gradient
+== Gradiente verde-menta
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minutos no servidor antes de um jogador poder pedir uma votação de mudança de mapa (0 = desativado)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Mostrar bandeira na placa de nome
 
+Show floating lyrics in the map
+== Mostrar letras flutuantes no mapa
+
 Show freeze bar under frozen players indicating thaw time
 == Mostrar barra de congelamento sob jogadores congelados indicando tempo de descongelamento
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Mostrar a direção do fantasma
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Mostrar letras brilhantes e flutuantes no mapa. Cada nova linha permanece onde aparece; as anteriores sobem e desvanecem-se
 
 Show Gores drown board
 == Mostrar o quadro de afogamentos do Gores
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Luz do dia suave
 
+Soft reveal
+== Aparecimento suave
+
 Solid
 == Sólido
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Esquema de Estado:
+
+Stay in the map
+== Fixar no mapa
 
 Steam client path
 == Caminho do cliente Steam
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Ver o ficheiro de poses selecionado
 
+Violet gradient
+== Gradiente violeta
+
 Virtual joystick which always uses fire.
 == Joystick virtual que sempre usa fogo.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Letra no mundo
+
+World lyrics anchor
+== Ancoragem da letra no mundo
+
+World lyrics atmosphere
+== Efeitos de ambiente da letra
+
+World lyrics color
+== Cor da letra no mundo
+
+World lyrics layer
+== Camada da letra no mundo
+
+World lyrics style
+== Estilo da letra no mundo
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Opacidade das etiquetas dos aceleradores no mapa (0: invisíveis, 100: opacas).

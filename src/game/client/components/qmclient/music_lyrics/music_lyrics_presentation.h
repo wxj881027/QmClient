@@ -25,7 +25,6 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnConsoleInit() override;
 	void OnUpdate() override;
-	void OnRender() override;
 	void OnReset() override;
 	void OnShutdown() override;
 	void OnWindowResize() override;
@@ -33,7 +32,22 @@ public:
 	void OnStateChange(int NewState, int OldState) override;
 	const SFrame &Frame() const { return m_Frame; }
 
+	template<QmMusicLyrics::EWorldLyricLayer Layer>
+	class CRenderWorldLyrics final : public CComponent
+	{
+		CQmLyricsPresentation &m_Owner;
+
+	public:
+		explicit CRenderWorldLyrics(CQmLyricsPresentation &Owner) :
+			m_Owner(Owner) {}
+		int Sizeof() const override { return sizeof(*this); }
+		void OnRender() override { m_Owner.RenderWorldLyrics(Layer); }
+	};
+	CRenderWorldLyrics<QmMusicLyrics::EWorldLyricLayer::BACKGROUND> m_RenderWorldLyricsBackground{*this};
+	CRenderWorldLyrics<QmMusicLyrics::EWorldLyricLayer::FOREGROUND> m_RenderWorldLyricsForeground{*this};
+
 private:
+	void RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer Layer);
 	static void ConSing(IConsole::IResult *pResult, void *pUserData);
 	QmMusicLyrics::SSourceSnapshot RawSource(int &SourceId) const;
 	QmMusicLyrics::SSourceSnapshot CurrentSource(int &SourceId) const;
