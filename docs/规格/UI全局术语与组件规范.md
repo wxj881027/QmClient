@@ -671,8 +671,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.19b 渐变调色板行（Gradient palette row）
 
-- 定义：一行内从左到右显示色标，点击色块打开取色器，右侧的「＋」复制末尾色标，「－」移除末尾色标。数量上下限由配置可用的色标数量决定，至少保留一色。
-- 唯一实现：`CMenus::DoColorGradientPaletteRow`（`src/game/client/QmUi/cards/QmColorGradientEditor.cpp`）。`ResolveQmGradientPaletteRow` 计算色块和按钮的位置，`SQmGradientPaletteStops` 直接绑定各卡片的颜色与数量。
+- 定义：一行内从左到右显示色标，点击色块打开取色器，右侧的「＋」复制末尾色标，「－」移除末尾色标。数量上下限由配置可用的色标数量决定，至少保留一色。发言配置有多个色标时，在同一行的色块和加减按钮之间显示渐变预览，窄行优先留出操作空间。发言文字和该预览都用 15° 线性渐变，范围 110%，水平和垂直中心均为 50%。
+- 唯一实现：`CMenus::DoColorGradientPaletteRow`（`src/game/client/QmUi/cards/QmColorGradientEditor.cpp`）。`ResolveQmGradientPaletteRow` 计算色块、同行预览和按钮的位置，`SQmGradientPaletteStops` 直接绑定各卡片的颜色与数量。
 - 与单色行的区别：单色行用 `ResolveSettingsColorRowLayout` 在主行放置一个色块和重置按钮。渐变调色板行用色块的左右顺序表达渐变顺序，重置仍由卡片主行负责。
 - 禁止的反面写法：为同一组色标再提供数量滑条，或在各卡片中分别计算色块与加减按钮的位置。
 

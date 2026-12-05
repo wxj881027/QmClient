@@ -333,6 +333,38 @@ TEST(QmGradientPalette, ChatBaseColorKeepsItsRgbWhenAStopBecomesTransparent)
 	EXPECT_FLOAT_EQ(ColorHSLA(aColors[0], true).a, 0.0f);
 }
 
+TEST(QmGradientPalette, InlinePreviewsAlignAcrossShorterPalettes)
+{
+	const CUIRect Row{10.0f, 20.0f, 480.0f, 20.0f};
+	const auto ThreeColors = ResolveQmGradientPaletteRow(Row, 20.0f, 8.0f, 3);
+	const auto FiveColors = ResolveQmGradientPaletteRow(Row, 20.0f, 8.0f, 5);
+	ASSERT_GT(ThreeColors.m_Preview.w, 0.0f);
+	EXPECT_FLOAT_EQ(ThreeColors.m_Preview.x, FiveColors.m_Preview.x);
+	EXPECT_FLOAT_EQ(ThreeColors.m_Preview.w, FiveColors.m_Preview.w);
+	EXPECT_FLOAT_EQ(FiveColors.m_Preview.y, FiveColors.Swatch(4).y);
+	EXPECT_FLOAT_EQ(FiveColors.m_Preview.h, FiveColors.Swatch(4).h);
+}
+
+TEST(QmGradientPalette, AnInlinePreviewFitsBetweenAllSevenSwatchesAndTheActions)
+{
+	const CUIRect Row{10.0f, 20.0f, 360.0f, 20.0f};
+	const auto Layout = ResolveQmGradientPaletteRow(Row, 20.0f, 8.0f, CMessageGradient::MAX_COLORS);
+	const CUIRect LastSwatch = Layout.Swatch(CMessageGradient::MAX_COLORS - 1);
+	ASSERT_GT(Layout.m_Preview.w, 0.0f);
+	EXPECT_GT(Layout.m_Preview.x, LastSwatch.x + LastSwatch.w);
+	EXPECT_LT(Layout.m_Preview.x + Layout.m_Preview.w, Layout.m_Remove.x);
+}
+
+TEST(QmGradientPalette, AnInlinePreviewYieldsWhenTheSwatchesFillTheRow)
+{
+	const CUIRect Row{10.0f, 20.0f, 64.0f, 20.0f};
+	const auto Layout = ResolveQmGradientPaletteRow(Row, 20.0f, 8.0f, CMessageGradient::MAX_COLORS);
+	const CUIRect LastSwatch = Layout.Swatch(CMessageGradient::MAX_COLORS - 1);
+	EXPECT_FLOAT_EQ(Layout.m_Preview.w, 0.0f);
+	EXPECT_LT(LastSwatch.x + LastSwatch.w, Layout.m_Remove.x);
+	EXPECT_GT(Layout.m_Add.w, 0.0f);
+}
+
 TEST(QmColorGradient, TransparentStopsSurvivePackingAndReloading)
 {
 	unsigned aColors[CMessageGradient::MAX_COLORS];

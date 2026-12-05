@@ -41,6 +41,7 @@ struct SQmGradientPaletteStops
 struct SQmGradientPaletteRowLayout
 {
 	CUIRect m_Swatches;
+	CUIRect m_Preview;
 	CUIRect m_Remove;
 	CUIRect m_Add;
 	float m_SwatchSide;
@@ -71,6 +72,11 @@ inline SQmGradientPaletteRowLayout ResolveQmGradientPaletteRow(const CUIRect &Ro
 	Layout.m_Remove.HMargin((Layout.m_Remove.h - ActionSide) * 0.5f, &Layout.m_Remove);
 	Layout.m_SwatchSide = std::min(PreferredSide, (Available - ActionSide * 2.0f) / Count);
 	Layout.m_Gap = Gap;
+	const CUIRect LastSwatch = Layout.Swatch(Count - 1);
+	const float PreviewRight = Layout.m_Swatches.x + Layout.m_Swatches.w;
+	// 给较短的色块组统一预览起点，色块较多时再向右让位。
+	const float PreviewLeft = std::min(PreviewRight, std::max(Layout.m_Swatches.x + Layout.m_Swatches.w / 3.0f, LastSwatch.x + LastSwatch.w + Gap));
+	Layout.m_Preview = {PreviewLeft, LastSwatch.y, PreviewRight - PreviewLeft, LastSwatch.h};
 	return Layout;
 }
 

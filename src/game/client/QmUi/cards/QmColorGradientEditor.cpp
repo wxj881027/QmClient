@@ -17,10 +17,12 @@ using namespace FontIcons;
 
 bool CMenus::DoColorGradientPaletteRow(const CUIRect &Row, const SQmGradientPaletteStops &Stops,
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics,
-	bool HasAlpha, bool ReadOnly)
+	bool HasAlpha, bool ReadOnly, CUIRect *pPreview)
 {
 	const int NumColors = Stops.Count();
 	const auto Layout = ResolveQmGradientPaletteRow(Row, Metrics.m_ButtonHeight, Metrics.m_LineSpacing, NumColors);
+	if(pPreview != nullptr)
+		*pPreview = Layout.m_Preview;
 	if(Layout.m_SwatchSide <= 0.0f)
 		return false;
 
@@ -54,7 +56,7 @@ bool CMenus::DoColorGradientPaletteRow(const CUIRect &Row, const SQmGradientPale
 
 bool CMenus::DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize,
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues,
-	const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing, bool BaseHasAlpha)
+	const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing, bool BaseHasAlpha, CUIRect *pPreview)
 {
 	CSettingsContentLayoutFlow Flow(*pView);
 	const float ColorLineHeight = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
@@ -71,7 +73,7 @@ bool CMenus::DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *
 	std::array<unsigned *, CMessageGradient::MAX_COLORS> apColors;
 	for(size_t Index = 0; Index < apColors.size(); ++Index)
 		apColors[Index] = &pColorValues[Index];
-	if(!DoColorGradientPaletteRow(ColorLine, {apColors, NumColors}, pAddButton, pRemoveButton, Metrics, true, !Flow.Input()))
+	if(!DoColorGradientPaletteRow(ColorLine, {apColors, NumColors}, pAddButton, pRemoveButton, Metrics, true, !Flow.Input(), pPreview))
 		return false;
 	Binding.Store(pColorValues, NumColors);
 	return true;

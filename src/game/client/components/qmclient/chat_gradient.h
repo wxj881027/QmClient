@@ -5,7 +5,6 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmColorGradient.h>
-#include <game/client/QmUi/QmGradientGeometry.h>
 #include <game/client/ui_rect.h>
 
 enum class EQmChatGradientRole
@@ -18,50 +17,19 @@ enum class EQmChatGradientRole
 	NORMAL,
 };
 
-inline SQmGradientGeometryBinding QmChatGradientBinding(CConfig &Config, EQmChatGradientRole Role)
-{
-	switch(Role)
-	{
-	case EQmChatGradientRole::SYSTEM:
-		return {&Config.m_QmChatSystemGradientType, &Config.m_QmChatSystemGradientAngle, &Config.m_QmChatSystemGradientCenterX, &Config.m_QmChatSystemGradientCenterY, &Config.m_QmChatSystemGradientRange, &Config.m_QmChatSystemGradientReverse};
-	case EQmChatGradientRole::CLIENT:
-		return {&Config.m_QmChatClientGradientType, &Config.m_QmChatClientGradientAngle, &Config.m_QmChatClientGradientCenterX, &Config.m_QmChatClientGradientCenterY, &Config.m_QmChatClientGradientRange, &Config.m_QmChatClientGradientReverse};
-	case EQmChatGradientRole::HIGHLIGHT:
-		return {&Config.m_QmChatHighlightGradientType, &Config.m_QmChatHighlightGradientAngle, &Config.m_QmChatHighlightGradientCenterX, &Config.m_QmChatHighlightGradientCenterY, &Config.m_QmChatHighlightGradientRange, &Config.m_QmChatHighlightGradientReverse};
-	case EQmChatGradientRole::TEAM:
-		return {&Config.m_QmChatTeamGradientType, &Config.m_QmChatTeamGradientAngle, &Config.m_QmChatTeamGradientCenterX, &Config.m_QmChatTeamGradientCenterY, &Config.m_QmChatTeamGradientRange, &Config.m_QmChatTeamGradientReverse};
-	case EQmChatGradientRole::FRIEND:
-		return {&Config.m_QmChatFriendGradientType, &Config.m_QmChatFriendGradientAngle, &Config.m_QmChatFriendGradientCenterX, &Config.m_QmChatFriendGradientCenterY, &Config.m_QmChatFriendGradientRange, &Config.m_QmChatFriendGradientReverse};
-	case EQmChatGradientRole::NORMAL:
-		return {&Config.m_QmChatNormalGradientType, &Config.m_QmChatNormalGradientAngle, &Config.m_QmChatNormalGradientCenterX, &Config.m_QmChatNormalGradientCenterY, &Config.m_QmChatNormalGradientRange, &Config.m_QmChatNormalGradientReverse};
-	}
-	return QmChatGradientBinding(Config, EQmChatGradientRole::NORMAL);
-}
-
 inline SQmColorGradient QmChatGradientStyle(const CConfig &Config, EQmChatGradientRole Role, ColorRGBA Fallback)
 {
+	const char *pPalette = Config.m_ClMessageGradient;
 	switch(Role)
 	{
-	case EQmChatGradientRole::SYSTEM:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageSystemGradient, Fallback, Config.m_QmChatSystemGradientType, Config.m_QmChatSystemGradientAngle,
-			Config.m_QmChatSystemGradientCenterX, Config.m_QmChatSystemGradientCenterY, Config.m_QmChatSystemGradientRange, Config.m_QmChatSystemGradientReverse != 0);
-	case EQmChatGradientRole::CLIENT:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageClientGradient, Fallback, Config.m_QmChatClientGradientType, Config.m_QmChatClientGradientAngle,
-			Config.m_QmChatClientGradientCenterX, Config.m_QmChatClientGradientCenterY, Config.m_QmChatClientGradientRange, Config.m_QmChatClientGradientReverse != 0);
-	case EQmChatGradientRole::HIGHLIGHT:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageHighlightGradient, Fallback, Config.m_QmChatHighlightGradientType, Config.m_QmChatHighlightGradientAngle,
-			Config.m_QmChatHighlightGradientCenterX, Config.m_QmChatHighlightGradientCenterY, Config.m_QmChatHighlightGradientRange, Config.m_QmChatHighlightGradientReverse != 0);
-	case EQmChatGradientRole::TEAM:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageTeamGradient, Fallback, Config.m_QmChatTeamGradientType, Config.m_QmChatTeamGradientAngle,
-			Config.m_QmChatTeamGradientCenterX, Config.m_QmChatTeamGradientCenterY, Config.m_QmChatTeamGradientRange, Config.m_QmChatTeamGradientReverse != 0);
-	case EQmChatGradientRole::FRIEND:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageFriendGradient, Fallback, Config.m_QmChatFriendGradientType, Config.m_QmChatFriendGradientAngle,
-			Config.m_QmChatFriendGradientCenterX, Config.m_QmChatFriendGradientCenterY, Config.m_QmChatFriendGradientRange, Config.m_QmChatFriendGradientReverse != 0);
-	case EQmChatGradientRole::NORMAL:
-		return SQmColorGradient::FromConfig(Config.m_ClMessageGradient, Fallback, Config.m_QmChatNormalGradientType, Config.m_QmChatNormalGradientAngle,
-			Config.m_QmChatNormalGradientCenterX, Config.m_QmChatNormalGradientCenterY, Config.m_QmChatNormalGradientRange, Config.m_QmChatNormalGradientReverse != 0);
+	case EQmChatGradientRole::SYSTEM: pPalette = Config.m_ClMessageSystemGradient; break;
+	case EQmChatGradientRole::CLIENT: pPalette = Config.m_ClMessageClientGradient; break;
+	case EQmChatGradientRole::HIGHLIGHT: pPalette = Config.m_ClMessageHighlightGradient; break;
+	case EQmChatGradientRole::TEAM: pPalette = Config.m_ClMessageTeamGradient; break;
+	case EQmChatGradientRole::FRIEND: pPalette = Config.m_ClMessageFriendGradient; break;
+	case EQmChatGradientRole::NORMAL: break;
 	}
-	return QmChatGradientStyle(Config, EQmChatGradientRole::NORMAL, Fallback);
+	return SQmColorGradient::FromConfig(pPalette, Fallback, static_cast<int>(EQmGradientType::LINEAR), 15, 50, 50, 110, false);
 }
 
 inline CUIRect QmChatGradientBounds(const CTextCursor &Start, const CTextCursor &Measured)

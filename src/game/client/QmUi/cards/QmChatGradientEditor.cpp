@@ -1,18 +1,18 @@
-#include "QmColorGradientEditor.h"
-
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/UiSurface.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/message_gradient.h>
 #include <game/client/components/qmclient/chat_gradient.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
 
-#include <array>
+#include <algorithm>
 
 bool CMenus::DoMessageGradientLine(CChat &Chat, CUIRect *pView, int Tab, const char *pLabelTextId, const char *pLabel, unsigned *pBaseColor, char *pGradient, int GradientSize, ColorRGBA DefaultColor, CButtonContainer *pResetButton, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, EQmChatGradientRole Role, bool CheckBoxSpacing, int *pCheckBoxValue, float LineHeight, float LineSpacing, float BodySize, float ButtonHeight)
 {
@@ -53,56 +53,26 @@ bool CMenus::DoMessageGradientLine(CChat &Chat, CUIRect *pView, int Tab, const c
 		{
 			*pBaseColor = color_cast<ColorHSLA>(DefaultColor).Pack(false);
 			CMessageGradient::Reset(pGradient, GradientSize);
-			QmChatGradientBinding(g_Config, Role).Reset();
 			Changed = true;
 		}
 	}
-	Changed |= DoColorGradientPalette(pView, pBaseColor, pGradient, GradientSize, pAddButton, pRemoveButton, pColorValues, Metrics, CheckBoxSpacing);
+	CUIRect Preview{};
+	Changed |= DoColorGradientPalette(pView, pBaseColor, pGradient, GradientSize, pAddButton, pRemoveButton, pColorValues, Metrics, CheckBoxSpacing, false, &Preview);
+	if(Preview.w > 0.0f && Flow.Drawing() && !Ui()->DrawingSuppressed())
+	{
+		const auto Gradient = QmChatGradientStyle(g_Config, Role, color_cast<ColorRGBA>(ColorHSLA(*pBaseColor)));
+		if(Gradient.m_NumColors > 1)
+		{
+			Ui()->FlushQuadBatch();
+			SRoundedSurfaceParams Params;
+			Params.m_PixelSize = Ui()->PixelSize();
+			DrawRoundedGradientSurface(Graphics(), Preview, Gradient, Ui()->ControlAlphaScale(), ColorRGBA(), Params);
+		}
+	}
 	if(Changed)
 	{
 		Chat.RebuildChat();
 		ConfigManager()->Save();
 	}
 	return Changed;
-}
-
-void CMenus::RenderQmChatGradientSettings(CUIRect &Content, CChat &Chat, const SSettingsContentMetrics &Metrics)
-{
-	const float Height = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row, Label, Control;
-	// 每个可见行都在自己这一处声明行距，行后不再补 Space：
-	// 上一段的调色板行和下面的渐变几何行都是同一套规则，块与块之间只有一档行距。
-	if(Flow.Control("appearance-chat-gradient-title", Height, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
-		Ui()->DoLabel(&Row, Localize("Gradient settings"), Metrics.m_BodySize, TEXTALIGN_ML);
-	const bool HasRole = Flow.Control("appearance-chat-gradient-role", Height, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
-	float LabelWidth = ResolveSettingsCardLabelWidth(Content.w, Metrics);
-	if(HasRole)
-	{
-		SplitSettingsControlRow(Row, Metrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
-		LabelWidth = Control.x - Row.x;
-		SLabelProperties Props;
-		Props.m_MaxWidth = Label.w;
-		Props.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&Label, Localize("Edit color"), Metrics.m_BodySize, TEXTALIGN_ML, Props);
-	}
-	static int s_Role = 5;
-	static CUi::SDropDownState s_RoleDropdown;
-	static CScrollRegion s_RoleScroll;
-	static std::array<SQmGradientGeometryState, 6> s_aStates;
-	s_RoleDropdown.m_SelectionPopupContext.m_pScrollRegion = &s_RoleScroll;
-	if(HasRole)
-	{
-		const char *apRoles[] = {Localize("System message"), Localize("Client message"), Localize("Highlighted message"),
-			Localize("Team message"), Localize("Friend message"), Localize("Normal message")};
-		const int Selected = DoSettingsDropDown(&Control, s_Role, apRoles, std::size(apRoles), s_RoleDropdown);
-		if(Flow.Input() && !Ui()->RenderOnly())
-			s_Role = std::clamp(Selected, 0, 5);
-	}
-	const auto Binding = QmChatGradientBinding(g_Config, static_cast<EQmChatGradientRole>(s_Role));
-	if(DoColorGradientGeometry(Content, Binding, s_aStates[s_Role], Metrics, LabelWidth))
-	{
-		Chat.RebuildChat();
-		ConfigManager()->Save();
-	}
 }
