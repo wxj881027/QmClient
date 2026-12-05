@@ -17,6 +17,16 @@
 #include <optional>
 #include <vector>
 
+template<typename TResolveTargetPosition>
+std::optional<vec2> QmRenderedHookPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, float Intra, const TResolveTargetPosition &ResolveTargetPosition)
+{
+	if(Cur.m_HookState <= 0)
+		return std::nullopt;
+	if(Cur.m_HookedPlayer != -1)
+		return ResolveTargetPosition(Cur.m_HookedPlayer);
+	return mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Cur.m_HookX, Cur.m_HookY), Intra);
+}
+
 template<typename TCharacterInfo, std::size_t N>
 vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Character &RenderCur, int ClientId, bool PredictLocalWeapons, const TCharacterInfo (&aCharacters)[N])
 {
@@ -97,6 +107,7 @@ class CPlayers : public CComponent
 public:
 	bool IsPlayerInfoAvailable(int ClientId) const;
 	float PlayerRenderAlpha(int ClientId) const;
+	std::optional<vec2> GetHookRenderPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, int ClientId, float Intra = 0.0f) const;
 	float GetPlayerTargetAngle(
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
