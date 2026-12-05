@@ -4471,6 +4471,9 @@ if(CLIENT)
     qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
     qm_entity_procedural.h
+    qm_outline_gradient.h
+    qm_outline_gradient_render.h
+    qm_outline_palette.h
     render_component.cpp
     render_component.h
     render_interfaces.h
@@ -5717,6 +5720,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_cfg_row_metrics_test.cpp
     src/test/integration/qmclient/client/qm_bind_workshop_cfg_file_test.cpp
     src/test/unit/qmclient/client/qm_background_particles_test.cpp
+    src/test/unit/qmclient/client/qm_outline_gradient_test.cpp
     src/test/unit/qmclient/client/qm_outline_neighbors_test.cpp
     src/test/unit/qmclient/client/qm_outline_viewport_test.cpp
     src/test/unit/qmclient/client/qm_mod_weapon_text_test.cpp
