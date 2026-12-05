@@ -2222,7 +2222,8 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 	const int EffectiveLoadedLimit = DeviceLoadedSkinLimit((int)ResidencyLimit, SourceBytesBudget);
 	const int CountFuseLimit = SettingsSkinEffectiveCountFuseLimit(FrameContext, TeeSettingsActive, EffectiveLoadedLimit);
 	const bool CountFuseExceeded = CountFuseLimit > 0 && Stats.m_NumPending + Stats.m_NumLoading > (size_t)CountFuseLimit;
-	const bool DeviceBudgetExceeded = m_SettingsDeviceMemoryBudgetAvailable && SourceBytesInUse > SourceBytesBudget;
+	// 设备支持查询显存时，预算仍可能由客户端的驻留上限决定，此时保留近期请求的回收保护。
+	const bool DeviceBudgetExceeded = SettingsSkinDeviceBudgetExceeded(ConfiguredSourceBytesBudget, SourceBytesBudget, SourceBytesInUse);
 	const bool BytesBudgetExceeded = (SourceBytesBudget > 0 || m_SettingsDeviceMemoryBudgetAvailable) && SourceBytesInUse > SourceBytesBudget;
 	const bool ReclaimLoadedSources = BytesBudgetExceeded;
 	if(!SettingsSkinResidencyShouldReclaim(BytesBudgetExceeded, CountFuseExceeded))

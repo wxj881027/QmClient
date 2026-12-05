@@ -189,6 +189,25 @@ TEST(SettingsResourceJobsSkinPlan, DeviceBudgetCanDisableSkinBackgroundResidency
 		0u);
 }
 
+TEST(SettingsResourceJobsSkinPlan, ConfiguredResidencyLimitDoesNotTriggerImmediateDeviceReclaim)
+{
+	constexpr size_t MiB = 1024u * 1024;
+	const size_t ConfiguredBudget = 32 * MiB;
+	const size_t EffectiveBudget = SettingsSkinSourceBytesBudgetForDevice(ConfiguredBudget, true, 7 * 1024 * MiB, 700 * MiB);
+	ASSERT_EQ(EffectiveBudget, ConfiguredBudget);
+	EXPECT_FALSE(SettingsSkinDeviceBudgetExceeded(ConfiguredBudget, EffectiveBudget, 40 * MiB));
+}
+
+TEST(SettingsResourceJobsSkinPlan, TightenedDeviceBudgetTriggersImmediateReclaimOnlyAboveBudget)
+{
+	constexpr size_t MiB = 1024u * 1024;
+	const size_t ConfiguredBudget = 128 * MiB;
+	const size_t EffectiveBudget = SettingsSkinSourceBytesBudgetForDevice(ConfiguredBudget, true, 2 * 1024 * MiB, 1750 * MiB);
+	ASSERT_EQ(EffectiveBudget, 42 * MiB);
+	EXPECT_FALSE(SettingsSkinDeviceBudgetExceeded(ConfiguredBudget, EffectiveBudget, EffectiveBudget));
+	EXPECT_TRUE(SettingsSkinDeviceBudgetExceeded(ConfiguredBudget, EffectiveBudget, EffectiveBudget + 1));
+}
+
 TEST(SettingsResourceJobsSkinPlan, ActualViewportExcludesFullyClippedAndMeasurementRows)
 {
 	const CUIRect Clip{10.0f, 20.0f, 50.0f, 80.0f};
