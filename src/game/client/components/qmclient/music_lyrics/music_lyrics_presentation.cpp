@@ -97,7 +97,7 @@ void CQmLyricsPresentation::OnRender()
 		(!m_WorldLyrics.Current().m_Active && !m_WorldLyrics.Previous().m_Active))
 		return;
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
-		GameClient()->m_Camera.m_Center, GameClient()->m_Camera.m_Zoom, time_get() / static_cast<double>(time_freq()));
+		GameClient()->m_Camera.m_Center, GameClient()->m_Camera.m_Zoom, time_get() / static_cast<double>(time_freq()), GameClient()->m_Camera.m_Zooming);
 }
 
 void CQmLyricsPresentation::OnStateChange(int NewState, int OldState)

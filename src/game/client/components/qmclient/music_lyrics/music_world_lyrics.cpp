@@ -32,7 +32,7 @@ namespace QmMusicLyrics
 			}
 	}
 
-	void CWorldLyricsRenderer::Render(ITextRender &TextRender, IGraphics &Graphics, const CWorldLyricsState &State, vec2 Camera, float Zoom, double Now)
+	void CWorldLyricsRenderer::Render(ITextRender &TextRender, IGraphics &Graphics, const CWorldLyricsState &State, vec2 Camera, float Zoom, double Now, bool Zooming)
 	try
 	{
 		CUiScopedTextRenderState TextState(TextRender);
@@ -45,7 +45,7 @@ namespace QmMusicLyrics
 			~SRestoreScreen() { m_Graphics.MapScreen(m_Screen); }
 		};
 		const SRestoreScreen RestoreScreen{Graphics, CScreenRect(vec2(X0, Y0), vec2(X1, Y1))};
-		TextRender.SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE);
+		constexpr unsigned BASE_FLAGS = TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE;
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.TextOutlineColor(ui_token::color::NEUTRAL_WHITE);
 		const SWorldLyric *apLines[] = {&State.Previous(), &State.Current()};
@@ -53,6 +53,11 @@ namespace QmMusicLyrics
 		{
 			const auto &Line = *apLines[Slot];
 			const auto Visual = WorldLyricVisual(Line, Now);
+			const bool Subpixel = Zooming || Line.m_FadeAt >= 0.0 || Visual.m_Alpha < 1.0f;
+			// 镜头缩放期间复用固定密度的容器。静止镜头按实际投影排版，布局密度不受平移影响。
+			Graphics.MapScreenToGameInterface(0.0f, 0.0f, Zooming ? 1.0f : Zoom);
+			TextRender.SetRenderFlags(BASE_FLAGS | (Subpixel ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
+			const auto Layout = TextRender.GetTextContainerLayout();
 			float Height = 0.0f;
 			float Width = 0.0f;
 			for(size_t Index = 0; Index < m_aaRows[Slot].size(); ++Index)
@@ -71,14 +76,12 @@ namespace QmMusicLyrics
 				}
 				const int VisibleCharacters = WorldLyricVisibleCharacters(Line, Index);
 				const uint64_t AtlasRevision = TextRender.GlyphAtlasRevision();
-				const bool InputsChanged = Cache.m_Text != Line.m_aRows[Index] || Cache.m_VisibleCharacters != VisibleCharacters || Cache.m_AtlasRevision != AtlasRevision;
+				const bool InputsChanged = Cache.m_Text != Line.m_aRows[Index] || Cache.m_VisibleCharacters != VisibleCharacters || Cache.m_AtlasRevision != AtlasRevision || Cache.m_Layout != Layout;
 				if(Cache.m_CreationFailed && !InputsChanged)
 					continue;
 				if(!Cache.m_Initialized || !Cache.m_Container.Valid() || InputsChanged)
 				{
 					std::string PreparedText(Line.m_aRows[Index]);
-					// 使用固定烘焙密度，缩放镜头只改变投影，不逐帧重建文字。
-					Graphics.MapScreenToGameInterface(Camera.x, Camera.y, 1.0f);
 					CTextCursor Cursor;
 					Cursor.m_FontSize = Index == 0 ? 22.0f : 16.0f;
 					Cursor.m_LineWidth = 420.0f;
@@ -91,6 +94,7 @@ namespace QmMusicLyrics
 					}
 					// 句柄始终由缓存持有，异常后在下帧先清理再重建。
 					Cache.m_Initialized = false;
+					Cache.m_Layout = Layout;
 					TextRender.DeleteTextContainer(Cache.m_Container);
 					if(!TextRender.CreateTextContainer(Cache.m_Container, &Cursor, PreparedText.c_str()) || !Cache.m_Container.Valid())
 					{

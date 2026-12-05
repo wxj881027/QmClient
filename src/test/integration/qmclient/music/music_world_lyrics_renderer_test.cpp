@@ -3,6 +3,7 @@
 #include <test/support/prediction_allocation_failure.h>
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <cmath>
 #include <cstddef>
 #include <new>
 #include <stdexcept>
@@ -37,6 +38,14 @@ namespace
 		EFailure m_DrawFailure = EFailure::NONE;
 		EFailure m_ContainerDeleteFailure = EFailure::NONE;
 		int m_ContainerDeleteCalls = 0;
+		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};
+
+		void QuadsDrawTL(const CQuadItem *pItems, int Num) override
+		{
+			if(m_RecordLegacyText && Num > 0)
+				m_LegacyDrawScreen = static_cast<const IGraphics &>(*this).GetScreen();
+			CRealUiTestGraphics::QuadsDrawTL(pItems, Num);
+		}
 
 		void DeleteBufferContainer(int &Index, bool DestroyAll = true) override
 		{
@@ -118,9 +127,9 @@ namespace
 			EXPECT_EQ(Text().GetTextSelectionColor(), ColorRGBA(0.3f, 0.5f, 0.7f, 0.8f));
 		}
 
-		void Draw()
+		void Draw(double Now = 1.0, float Zoom = 2.0f, bool Zooming = false, vec2 Camera = vec2(40, 80))
 		{
-			m_Renderer.Render(Text(), Device(), m_State, vec2(40, 80), 2.0f, 1.0);
+			m_Renderer.Render(Text(), Device(), m_State, Camera, Zoom, Now, Zooming);
 		}
 	};
 }
@@ -136,7 +145,7 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	const int Buffer = Device().m_Containers.begin()->second;
 	const int Deletes = Device().m_ContainerDeleteCalls;
 	const auto Draws = Device().m_Draws;
-	ASSERT_NO_THROW(Draw());
+	ASSERT_NO_THROW(Draw(1.0, 2.0f, false, {40.3f, 80.45f}));
 	ExpectCallerState();
 	EXPECT_EQ(Device().m_ContainerDeleteCalls, Deletes);
 	ASSERT_EQ(Device().m_Containers.size(), 1u);
@@ -146,6 +155,39 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	m_Renderer.Reset(Text());
 	EXPECT_TRUE(Device().m_Buffers.empty());
 	EXPECT_TRUE(Device().m_Containers.empty());
+}
+
+TEST_F(MusicWorldLyricsRenderer, SettledLyricsAlignGlyphGeometryAtNondefaultZoom)
+{
+	SetLine("H");
+	Device().m_TextBuffering = false;
+	Device().m_RecordLegacyText = true;
+	Draw(1.0, 2.0f, false, {40.3f, 80.45f});
+	ASSERT_FALSE(Device().m_vLegacyDraws.empty());
+	const auto &Quad = Device().m_vLegacyDraws.back().m_Item;
+	const auto &Screen = Device().m_LegacyDrawScreen;
+	const vec2 Scale = Device().ScreenSize() / Screen.Size();
+	const vec2 TopLeft = (vec2(Quad.m_X, Quad.m_Y) - Screen.m_TopLeft) * Scale;
+	const vec2 Size = vec2(Quad.m_Width, Quad.m_Height) * Scale;
+	for(const float Pixel : {TopLeft.x, TopLeft.y, Size.x, Size.y})
+		EXPECT_NEAR(Pixel, std::round(Pixel), 0.001f);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, ZoomFramesReuseTheContainerUntilTheZoomSettles)
+{
+	Draw(1.0, 1.5f, true);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	const int Container = Device().m_Containers.begin()->first;
+	const auto Bytes = Device().m_BufferBytes;
+	Draw(1.1, 2.0f, true);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	EXPECT_EQ(Device().m_Containers.begin()->first, Container);
+	EXPECT_EQ(Device().m_BufferBytes, Bytes);
+	Draw(1.2, 2.0f, false);
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	EXPECT_GT(Device().m_BufferBytes, Bytes);
+	ExpectCallerState();
 }
 
 TEST_F(MusicWorldLyricsRenderer, MetadataAllocationFailureKeepsTheOldContainerUntilTheSameChangeCanRetry)
