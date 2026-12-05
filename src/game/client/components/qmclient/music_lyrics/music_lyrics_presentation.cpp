@@ -83,21 +83,24 @@ void CQmLyricsPresentation::OnMapLoad()
 void CQmLyricsPresentation::OnShutdown()
 {
 	m_CommunityLyrics.Reset();
-	m_WorldLyricsRenderer.Reset(*TextRender());
+	OnMapLoad();
 }
 
 void CQmLyricsPresentation::OnWindowResize()
 {
-	m_WorldLyricsRenderer.Reset(*TextRender());
+	OnMapLoad();
 }
 
-void CQmLyricsPresentation::OnRender()
+void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer Layer)
 {
-	if(!g_Config.m_QmWorldLyrics || Client()->State() != IClient::STATE_ONLINE ||
-		(!m_WorldLyrics.Current().m_Active && !m_WorldLyrics.Previous().m_Active))
-		return;
+	using namespace QmMusicLyrics;
+	const SWorldLyricRenderPass Pass{
+		static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer), Layer,
+		g_Config.m_QmWorldLyrics != 0 && Client()->State() == IClient::STATE_ONLINE};
+	const auto &Camera = GameClient()->m_Camera;
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
-		GameClient()->m_Camera.m_Center, GameClient()->m_Camera.m_Zoom, time_get() / static_cast<double>(time_freq()), GameClient()->m_Camera.m_Zooming);
+		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming, time_get() / static_cast<double>(time_freq()),
+		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
 }
 
 void CQmLyricsPresentation::OnStateChange(int NewState, int OldState)
@@ -188,18 +191,27 @@ void CQmLyricsPresentation::OnUpdate()
 		const int ActiveConnection = g_Config.m_ClDummy;
 		const bool MainOnline = Client()->State() == IClient::STATE_ONLINE;
 		const bool ActiveOnline = MainOnline && (ActiveConnection == IClient::CONN_MAIN || Client()->DummyConnected());
-		const bool MediaPlaying = (g_Config.m_QmHumming || g_Config.m_QmWorldLyrics) && MainOnline &&
-					  GameClient()->m_SystemMediaControls.GetStateSnapshot(Media) && Media.m_Playing;
+		const bool HasMedia = (g_Config.m_QmHumming || g_Config.m_QmWorldLyrics) && MainOnline &&
+				      GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
+		const bool MediaPlaying = HasMedia && Media.m_Playing;
 		const int64_t Now = time_get();
-		const bool HadWorldLyrics = m_WorldLyrics.Current().m_Active || m_WorldLyrics.Previous().m_Active;
-		if(g_Config.m_QmWorldLyrics || HadWorldLyrics)
+		const bool WorldAvailable = g_Config.m_QmWorldLyrics && ActiveOnline;
+		if(WorldAvailable || m_WorldLyrics.HasLines())
 		{
-			// 每句生成时取当前场景上方的位置；后续镜头移动只改变投影。
-			const vec2 Anchor = GameClient()->m_Camera.m_Center + vec2(0.0f, -140.0f * GameClient()->m_Camera.m_Zoom);
-			m_WorldLyrics.Update(g_Config.m_QmWorldLyrics && ActiveOnline, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now / static_cast<double>(time_freq()));
-			if(!m_WorldLyrics.Current().m_Active && !m_WorldLyrics.Previous().m_Active)
-				m_WorldLyricsRenderer.Reset(*TextRender());
+			QmMusicLyrics::SWorldLyricSettings Settings;
+			Settings.m_Follow = g_Config.m_QmWorldLyricsAnchor != 0;
+			Settings.m_Effects = g_Config.m_QmWorldLyricsEffects != 0;
+			const QmMusicLyrics::SSongInfo *pSong = Raw.m_pData ? &Raw.m_pData->m_Song : nullptr;
+			Settings.m_Title = pSong && !pSong->m_Title.empty() ? std::string_view(pSong->m_Title) : Media.m_aTitle;
+			Settings.m_Artist = pSong && !pSong->m_Artist.empty() ? std::string_view(pSong->m_Artist) : Media.m_aArtist;
+			Settings.m_Palette = QmMusicLyrics::WorldLyricPalette(g_Config.m_QmWorldLyricsColor);
+			const auto &Camera = GameClient()->m_Camera;
+			const vec2 Anchor = Camera.m_Center + vec2(0.0f, -ui_token::world_lyrics::ABOVE_CAMERA * Camera.m_Zoom);
+			m_WorldLyrics.Update(WorldAvailable, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now / static_cast<double>(time_freq()), Settings);
 		}
+		if(!m_WorldLyrics.HasLines() && m_WorldLyricsRenderer.HasRows() &&
+			(!g_Config.m_QmWorldLyricsEffects || m_WorldLyrics.TitleAlpha(Now / static_cast<double>(time_freq())) <= 0.0f))
+			m_WorldLyricsRenderer.Reset(*TextRender());
 		Connection = QmMusicLyrics::ResolveHummingSendConnection(ActiveConnection, Client()->DummyConnected());
 		const bool Available = g_Config.m_QmHumming && MainOnline && Source.m_SongId != 0 &&
 				       Source.m_Active && Source.m_pData != nullptr && Source.m_pData->HasLyrics() &&

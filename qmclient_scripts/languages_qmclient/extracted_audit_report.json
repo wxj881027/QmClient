@@ -1,9 +1,9 @@
 {
   "summary": {
-    "must_i18n": 11574,
-    "business_data": 14432,
-    "test_only": 9877,
-    "needs_review": 5662,
+    "must_i18n": 11601,
+    "business_data": 14445,
+    "test_only": 9888,
+    "needs_review": 5667,
     "violation": 0
   },
   "must_i18n": [
@@ -961,14 +961,14 @@
     },
     {
       "file": "src/engine/client/text.cpp",
-      "line": 4158,
+      "line": 4168,
       "text": "Rescan fonts and query resolved Unicode face and glyph when qm_graphics_trace is enabled",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/text.cpp",
-      "line": 4159,
+      "line": 4169,
       "text": "Measure a fixed cold glyph batch with performance diagnostics enabled",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
@@ -11448,685 +11448,720 @@
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 975,
-      "text": "Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out",
+      "text": "Show floating lyrics in the map",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 976,
-      "text": "Enable lyrics",
+      "text": "World lyrics style",
+      "category": "must_i18n",
+      "reason": "active source key (indirect)"
+    },
+    {
+      "file": "src/engine/shared/config_variables_qmclient.h",
+      "line": 977,
+      "text": "World lyrics color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 978,
-      "text": "Lyrics language (0=Original, 1=Translation, 2=Original and translation)",
+      "text": "World lyrics anchor",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 979,
-      "text": "Show lyrics in a separate island below Dynamic Island",
+      "text": "World lyrics layer",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 980,
-      "text": "Match lyrics island width to the main Dynamic Island, excluding satellites",
+      "text": "World lyrics atmosphere",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 981,
-      "text": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
+      "text": "Enable lyrics",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 982,
-      "text": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
+      "line": 983,
+      "text": "Lyrics language (0=Original, 1=Translation, 2=Original and translation)",
+      "category": "must_i18n",
+      "reason": "active source key (indirect)"
+    },
+    {
+      "file": "src/engine/shared/config_variables_qmclient.h",
+      "line": 984,
+      "text": "Show lyrics in a separate island below Dynamic Island",
+      "category": "must_i18n",
+      "reason": "active source key (indirect)"
+    },
+    {
+      "file": "src/engine/shared/config_variables_qmclient.h",
+      "line": 985,
+      "text": "Match lyrics island width to the main Dynamic Island, excluding satellites",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 986,
-      "text": "Enable SodaMusic hook integration",
+      "text": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
       "line": 987,
+      "text": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
+      "category": "must_i18n",
+      "reason": "active source key (indirect)"
+    },
+    {
+      "file": "src/engine/shared/config_variables_qmclient.h",
+      "line": 991,
+      "text": "Enable SodaMusic hook integration",
+      "category": "must_i18n",
+      "reason": "active source key (indirect)"
+    },
+    {
+      "file": "src/engine/shared/config_variables_qmclient.h",
+      "line": 992,
       "text": "SodaMusic hook heartbeat timeout (milliseconds)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 988,
+      "line": 993,
       "text": "SodaMusic hook helper path (empty=beside QmClient)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 995,
+      "line": 1000,
       "text": "Enable Kugou Music hook integration",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 996,
+      "line": 1001,
       "text": "Kugou hook heartbeat timeout (milliseconds)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 997,
+      "line": 1002,
       "text": "Kugou hook helper path (empty=beside QmClient)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 998,
+      "line": 1003,
       "text": "Enable QQ Music hook integration",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 999,
+      "line": 1004,
       "text": "QQ Music hook heartbeat timeout (milliseconds)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1000,
+      "line": 1005,
       "text": "QQ Music hook helper path (empty=beside QmClient)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1004,
+      "line": 1009,
       "text": "Enable Spotify lyric integration",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1005,
+      "line": 1010,
       "text": "Spotify sp_dc cookie (from browser DevTools, long-lived)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1010,
+      "line": 1015,
       "text": "Enable LX Music lyric integration",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1011,
+      "line": 1016,
       "text": "LX Music open API port (0=auto-detect from LX Music config)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1014,
+      "line": 1019,
       "text": "Translation service",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1015,
+      "line": 1020,
       "text": "Show advanced translation options",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1016,
+      "line": 1021,
       "text": "Target language code (e.g. zh, en, ja, zh-TW)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1017,
+      "line": 1022,
       "text": "Auto-translate incoming messages",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1018,
+      "line": 1023,
       "text": "Translated chat text size as a percentage of the original text (50-100)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1019,
+      "line": 1024,
       "text": "Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1020,
+      "line": 1025,
       "text": "Minimum characters for local target language detection",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1021,
+      "line": 1026,
       "text": "Ratio threshold for local target language detection",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1022,
+      "line": 1027,
       "text": "Allow FTAPI to auto-translate received chat messages. Busy chats can overload the free service. Outgoing auto-translation is controlled separately.",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1027,
+      "line": 1032,
       "text": "LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1030,
+      "line": 1035,
       "text": "ZhipuAI model name",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1031,
+      "line": 1036,
       "text": "DeepSeek model name",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1032,
+      "line": 1037,
       "text": "OpenAI model name",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1033,
+      "line": 1038,
       "text": "Custom Provider model name",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1036,
+      "line": 1041,
       "text": "ZhipuAI endpoint (leave empty for default)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1037,
+      "line": 1042,
       "text": "DeepSeek endpoint (leave empty for default)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1038,
+      "line": 1043,
       "text": "OpenAI endpoint (leave empty for default)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1039,
+      "line": 1044,
       "text": "Custom Provider endpoint",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1042,
+      "line": 1047,
       "text": "ZhipuAI API Key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1043,
+      "line": 1048,
       "text": "DeepSeek API Key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1044,
+      "line": 1049,
       "text": "OpenAI API Key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1045,
+      "line": 1050,
       "text": "Custom Provider API Key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1047,
+      "line": 1052,
       "text": "LLM translation concurrency (0=auto)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1048,
+      "line": 1053,
       "text": "LLM translation default concurrency (smart adjustment)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1049,
+      "line": 1054,
       "text": "Authentication",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1050,
+      "line": 1055,
       "text": "Thinking parameters",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1051,
+      "line": 1056,
       "text": "Send sampling and token limit parameters",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1052,
+      "line": 1057,
       "text": "Enable LLM thinking mode (may increase response time)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1053,
+      "line": 1058,
       "text": "Custom translation prompt (overrides built-in)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1056,
+      "line": 1061,
       "text": "Source language code for translation (auto=auto-detect)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1059,
+      "line": 1064,
       "text": "Auto-translate outgoing messages",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1061,
+      "line": 1066,
       "text": "Show the original text locally below translated outgoing messages",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1062,
+      "line": 1067,
       "text": "Auto-translation mode (0=Trigger on common source languages only, 1=Always translate)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1063,
+      "line": 1068,
       "text": "Outgoing translation target language code",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1066,
+      "line": 1071,
       "text": "Tencent Cloud Translation endpoint",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1067,
+      "line": 1072,
       "text": "Tencent Cloud Translation SecretId",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1068,
+      "line": 1073,
       "text": "Tencent Cloud Translation SecretKey",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1069,
+      "line": 1074,
       "text": "Tencent Cloud Translation region",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1072,
+      "line": 1077,
       "text": "LibreTranslate endpoint",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1073,
+      "line": 1078,
       "text": "LibreTranslate API Key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1076,
+      "line": 1081,
       "text": "APP ID",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1077,
+      "line": 1082,
       "text": "API key",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1080,
+      "line": 1085,
       "text": "DeepL API Key (free keys end with :fx)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1083,
+      "line": 1088,
       "text": "Show a fixed HUD reference with fractional coordinates for takeoff and double jumps near tile edges.",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1084,
+      "line": 1089,
       "text": "Jump hint defaults migration completed flag",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1085,
+      "line": 1090,
       "text": "Jump hint text (use \\n for newline)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1086,
+      "line": 1091,
       "text": "Jump hint color",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1087,
+      "line": 1092,
       "text": "Jump hint horizontal position (% of screen width)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1088,
+      "line": 1093,
       "text": "Jump hint vertical position (% of screen height)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1089,
+      "line": 1094,
       "text": "Jump hint font size",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1092,
+      "line": 1097,
       "text": "Auto-follow friend server switch delay (seconds)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1096,
+      "line": 1101,
       "text": "Pose render output format (0 = png, 1 = webp)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1097,
+      "line": 1102,
       "text": "Pose render supersampling scale (1-4)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1098,
+      "line": 1103,
       "text": "Pose render fills the background with the entity layer",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1099,
+      "line": 1104,
       "text": "Pose render unsharp mask strength (0 = off)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1107,
+      "line": 1112,
       "text": "Pose capture pixel budget in megapixels (0 = unlimited)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1112,
+      "line": 1117,
       "text": "Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1115,
+      "line": 1120,
       "text": "Auto-enable self-kill protection this many minutes after joining a game (0 = never)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1120,
+      "line": 1125,
       "text": "Show server-side tees as ghosts during fast practice",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1122,
+      "line": 1127,
       "text": "Server-side ghost opacity during fast practice (%)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1124,
+      "line": 1129,
       "text": "Show the practice run timer in the HUD",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1130,
+      "line": 1135,
       "text": "UI corner curve: 0 = classic arc, 1 = superellipse, 2 = quintic Bezier, 3 = conic Bezier, 4 = Apple continuous (Bezier + arc + Bezier)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1134,
+      "line": 1139,
       "text": "Curvature strength for the Apple corner curve (0 = arc, 100 = strongest)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1135,
+      "line": 1140,
       "text": "Curvature strength for the superellipse corner curve",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1136,
+      "line": 1141,
       "text": "Curvature strength for the conic corner curve",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1137,
+      "line": 1142,
       "text": "Continuous-curvature UI corners (0 = classic arc, 100 = strongest)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1141,
+      "line": 1146,
       "text": "Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1145,
+      "line": 1150,
       "text": "Strength of the Apple capsule ends (0 = semicircle, 100 = strongest)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1148,
+      "line": 1153,
       "text": "3D Bind Studio keyboard layout preset",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1149,
+      "line": 1154,
       "text": "3D Bind Studio material finish preset",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1150,
+      "line": 1155,
       "text": "3D Bind Studio lighting preset",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1151,
+      "line": 1156,
       "text": "3D Bind Studio camera preset",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1152,
+      "line": 1157,
       "text": "3D Bind Studio mouse mold preset",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1153,
+      "line": 1158,
       "text": "3D Bind Studio mouse colour preset (0 = follow keyboard)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1154,
+      "line": 1159,
       "text": "3D Bind Studio keycap legend mode",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1155,
+      "line": 1160,
       "text": "Enable RGB backlighting in 3D Bind Studio",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1156,
+      "line": 1161,
       "text": "3D Bind Studio RGB lighting preset (-1 = custom)",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/engine/shared/config_variables_qmclient.h",
-      "line": 1157,
+      "line": 1162,
       "text": "Custom zone RGB profile for 3D Bind Studio",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
@@ -26344,7 +26379,7 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "line": 279,
-      "text": "Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out",
+      "text": "Show floating lyrics in the map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -26406,371 +26441,490 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 297,
-      "text": "Lyrics language",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 298,
+      "line": 303,
       "text": "Original and translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 298,
+      "line": 303,
       "text": "Original only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 298,
+      "line": 303,
       "text": "Translation only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 314,
-      "text": "Restore Kugou files",
+      "line": 304,
+      "text": "Classic float",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 304,
+      "text": "Karaoke shimmer",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 304,
+      "text": "Soft reveal",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 305,
+      "text": "Bright orange gradient",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 305,
+      "text": "Cherry pink gradient",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 305,
+      "text": "Classic ice blue",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 306,
+      "text": "Mint green gradient",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 306,
+      "text": "Violet gradient",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 308,
+      "text": "Gently follow the camera",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 308,
+      "text": "Stay in the map",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 309,
+      "text": "Above foreground",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 309,
+      "text": "Depth background",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 312,
+      "text": "Lyrics language",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 313,
+      "text": "World lyrics style",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
       "line": 314,
-      "text": "Set up Kugou lyrics",
+      "text": "World lyrics color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 319,
-      "text": "Set up Kugou lyrics",
+      "line": 315,
+      "text": "World lyrics anchor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 320,
+      "line": 316,
+      "text": "World lyrics layer",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 317,
+      "text": "World lyrics atmosphere",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 325,
       "text": "Restore Kugou files",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 349,
+      "line": 325,
+      "text": "Set up Kugou lyrics",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 330,
+      "text": "Set up Kugou lyrics",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 331,
+      "text": "Restore Kugou files",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 360,
       "text": "Paste sp_dc from Spotify web cookies",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 366,
+      "line": 377,
       "text": "Turn on LX Music open API",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 394,
+      "line": 405,
       "text": "Show important server prompts as notifications",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 395,
+      "line": 406,
       "text": "Route Echo messages to notifications",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 408,
+      "line": 419,
       "text": "Notification hold time",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 409,
+      "line": 420,
       "text": "Notification text size",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 420,
+      "line": 431,
       "text": "Personal adjustments",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 445,
+      "line": 456,
       "text": "Use notification category filters",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 450,
+      "line": 461,
       "text": "Show important server prompts",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 451,
+      "line": 462,
       "text": "Show unknown server messages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 452,
+      "line": 463,
       "text": "Show basic server information",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 453,
+      "line": 464,
       "text": "Show server help and usage messages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 457,
+      "line": 468,
       "text": "Detect compatible solo prompts from custom servers",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 462,
+      "line": 473,
       "text": "Join, version, rules, and help messages stay in chat instead of popups",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 472,
+      "line": 483,
       "text": "Notification background",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 480,
+      "line": 491,
       "text": "System prompt text color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 483,
+      "line": 494,
       "text": "Echo follows the original chat color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 489,
+      "line": 500,
       "text": "Echo text color when not inheriting chat color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 496,
+      "line": 507,
       "text": "Popup animation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 497,
+      "line": 508,
       "text": "Fade and slide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 497,
+      "line": 508,
       "text": "Fade only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 497,
+      "line": 508,
       "text": "No animation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 518,
+      "line": 529,
       "text": "Animation duration",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 519,
+      "line": 530,
       "text": "Max visible notifications",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 520,
+      "line": 531,
       "text": "Edge margin",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 555,
+      "line": 566,
       "text": "Show own coordinates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 560,
+      "line": 571,
       "text": "Show other players' coordinates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 565,
+      "line": 576,
       "text": "Show X",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 570,
+      "line": 581,
       "text": "Show Y",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 575,
+      "line": 586,
       "text": "X alignment hint with me",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 580,
+      "line": 591,
       "text": "Speedup reverse hint",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 589,
+      "line": 600,
       "text": "Pass threshold",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 590,
+      "line": 601,
       "text": "Minimum",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 590,
+      "line": 601,
       "text": "Range",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 590,
+      "line": 601,
       "text": "Stable",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 600,
+      "line": 611,
       "text": "Live speedup label colors",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 606,
+      "line": 617,
       "text": "Speedup label opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 620,
+      "line": 631,
       "text": "Strict mode",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 626,
+      "line": 637,
       "text": "Detection time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 650,
+      "line": 661,
       "text": "X alignment color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 663,
+      "line": 674,
       "text": "Show Gores drown board",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 667,
+      "line": 678,
       "text": "Include Team 0",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 681,
+      "line": 692,
       "text": "Players shown",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 682,
+      "line": 693,
       "text": "Card opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 683,
+      "line": 694,
       "text": "Show player Tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -41919,223 +42073,258 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 284,
-      "text": "Humming",
+      "text": "World lyrics style",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 285,
-      "text": "Singing",
+      "text": "World lyrics color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 286,
-      "text": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
+      "text": "World lyrics anchor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 287,
-      "text": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
+      "text": "World lyrics layer",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 288,
+      "text": "World lyrics atmosphere",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 289,
+      "text": "Humming",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 290,
-      "text": "Enable Kugou Music lyrics",
+      "text": "Singing",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 291,
-      "text": "Enable LX Music lyrics",
+      "text": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 292,
-      "text": "Enable Netease music Hook",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 293,
-      "text": "Enable QQ Music lyrics",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 294,
-      "text": "Enable SodaMusic Hook",
+      "text": "Send three consecutive lyrics to public chat at random intervals of 360 to 1200 seconds, with 3 seconds between lines. Successfully sending a lyric with Singing cancels pending humming lines and restarts the random wait",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 295,
-      "text": "Enable Spotify lyrics",
+      "text": "Enable Kugou Music lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 296,
-      "text": "Follow main island width",
+      "text": "Enable LX Music lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 297,
-      "text": "Lyrics language",
+      "text": "Enable Netease music Hook",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 298,
-      "text": "Original and translation",
+      "text": "Enable QQ Music lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 299,
-      "text": "Original only",
+      "text": "Enable SodaMusic Hook",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 300,
-      "text": "Paste sp_dc from Spotify web cookies",
+      "text": "Enable Spotify lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 301,
-      "text": "Separate Dynamic Island",
+      "text": "Follow main island width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 302,
-      "text": "Show lyrics in Dynamic Island",
+      "text": "Lyrics language",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 303,
-      "text": "Translation only",
+      "text": "Original and translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 304,
+      "text": "Original only",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 305,
+      "text": "Paste sp_dc from Spotify web cookies",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 306,
+      "text": "Separate Dynamic Island",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 307,
+      "text": "Show lyrics in Dynamic Island",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 308,
+      "text": "Translation only",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 309,
       "text": "Turn on LX Music open API",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 326,
+      "line": 331,
       "text": "Horizontal position",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 327,
+      "line": 332,
       "text": "Map progress bar",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 328,
+      "line": 333,
       "text": "Progress bar color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 329,
+      "line": 334,
       "text": "Progress bar height",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 330,
+      "line": 335,
       "text": "Progress bar width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 331,
+      "line": 336,
       "text": "Reset stats when joining a server",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 332,
+      "line": 337,
       "text": "Show dotted map route debug",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 333,
+      "line": 338,
       "text": "Show player stats HUD",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 334,
+      "line": 339,
       "text": "Progress bar location",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 335,
+      "line": 340,
       "text": "Dynamic Island",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 336,
+      "line": 341,
       "text": "Standalone",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 337,
+      "line": 342,
       "text": "Player stats",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 338,
+      "line": 343,
       "text": "Vertical position",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -70135,252 +70324,252 @@
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 775,
+      "line": 777,
       "text": "Ignored legacy Dynamic Island edge margin",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 778,
+      "line": 780,
       "text": "Switch team",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 779,
+      "line": 781,
       "text": "Kill yourself to restart",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 780,
+      "line": 782,
       "text": "Disable client-initiated self-kill (K key / kill command)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 781,
+      "line": 783,
       "text": "Enable client-initiated self-kill (K key / kill command)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 782,
+      "line": 784,
       "text": "Change ready state (0.7 only)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 784,
+      "line": 786,
       "text": "Preview the sponsor reminder without changing the launch count",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 787,
+      "line": 789,
       "text": "Tune variable to value",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 788,
+      "line": 790,
       "text": "Tune in zone a variable to value",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 789,
+      "line": 791,
       "text": "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 965,
+      "line": 967,
       "text": "Preparing demo playback",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 969,
+      "line": 971,
       "text": "Connected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 976,
+      "line": 978,
       "text": "Loading map file from storage",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 979,
+      "line": 981,
       "text": "Loading demo file from storage",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1036,
+      "line": 1038,
       "text": "Some fonts could not be loaded. Check the local console for details.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1043,
+      "line": 1045,
       "text": "Loading DDNet Client",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1044,
+      "line": 1046,
       "text": "Initializing components",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1045,
+      "line": 1047,
       "text": "Why are you slowmo replaying to read this?",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1101,
+      "line": 1103,
       "text": "Initializing assets",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2125,
+      "line": 2127,
       "text": "Connected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2125,
+      "line": 2127,
       "text": "Preparing demo playback",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2126,
+      "line": 2128,
       "text": "Initializing map logic",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2562,
+      "line": 2564,
       "text": "Ok",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2562,
+      "line": 2564,
       "text": "Warning",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3774,
+      "line": 3776,
       "text": "Quitting. Please wait…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3776,
+      "line": 3778,
       "text": "Restarting. Please wait…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7204,
+      "line": 7206,
       "text": "Client self-kill is disabled (server commands are not affected)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7272,
+      "line": 7274,
       "text": "Client self-kill is disabled (K key / kill command will be ignored)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7272,
+      "line": 7274,
       "text": "Client self-kill is enabled",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7300,
+      "line": 7302,
       "text": "Self-kill protection enabled automatically",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9217,
+      "line": 9219,
       "text": "Loading skin files",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9904,
+      "line": 9906,
       "text": "Team save in progress. You'll be able to load with '/load %s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9910,
+      "line": 9912,
       "text": "Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9940,
+      "line": 9942,
       "text": "Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' to continue",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9947,
+      "line": 9949,
       "text": "Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9956,
+      "line": 9958,
       "text": "Save failed!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -82423,7 +82612,7 @@
     {
       "file": "src/game/client/QmUi/QmCardRegistry.cpp",
       "line": 178,
-      "text": "歌词 geci lyrics 哼歌 hengge humming qm_humming 唱歌 changge singing qm_singing qm_sing 双击歌词 shuangji geci 来源 laiyuan source 网易云 wangyi netease 汽水 qishui soda spotify 显示 xianshi 翻译 fanyi 单语 danyu 双语 shuangyu 原文 yuanwen 译文 yiwen 分离 fenli 附岛 fudao qm_lyrics_language qm_lyrics_separate_island qm_lyrics_community amll 社区 shequ 备用 beiyong 缓存 huancun community cache qqmusic hud 灵动岛歌词",
+      "text": "歌词 geci lyrics 哼歌 hengge humming qm_humming 唱歌 changge singing qm_singing qm_sing 双击歌词 shuangji geci 来源 laiyuan source 网易云 wangyi netease 汽水 qishui soda spotify 显示 xianshi 翻译 fanyi 单语 danyu 双语 shuangyu 原文 yuanwen 译文 yiwen 分离 fenli 附岛 fudao qm_lyrics_language qm_lyrics_separate_island qm_lyrics_community amll 社区 shequ 备用 beiyong 缓存 huancun community cache qqmusic hud 灵动岛歌词 世界歌词 逐字 渐显 流光 歌词配色 渐变 景深 星尘 world lyrics karaoke",
       "category": "business_data",
       "reason": "settings card registry metadata or search keyword data"
     },
@@ -92719,140 +92908,168 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 297,
-      "text": "qmclient-lyrics-language-label",
+      "line": 312,
+      "text": "qmclient-lyrics-language",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 319,
+      "line": 313,
+      "text": "qm-world-lyrics-style",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 314,
+      "text": "qm-world-lyrics-color",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 315,
+      "text": "qm-world-lyrics-anchor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 316,
+      "text": "qm-world-lyrics-layer",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 330,
       "text": "qmclient-kugou-setup",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 320,
+      "line": 331,
       "text": "qmclient-kugou-restore",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 345,
+      "line": 356,
       "text": "spotify_ck",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 347,
+      "line": 358,
       "text": "settings_qmclient_lyrics_spotify_text_inputs",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 366,
+      "line": 377,
       "text": "qmclient-lyrics-lxmusic-enable-api",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 397,
+      "line": 408,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 462,
+      "line": 473,
       "text": "qmclient-notifications-basic-info-note",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 496,
+      "line": 507,
       "text": "qmclient-notifications-popup-animation",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 506,
+      "line": 517,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 580,
+      "line": 591,
       "text": "qm-speedup-reverse-hint",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 589,
+      "line": 600,
       "text": "qm-speedup-reverse-mode",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 590,
+      "line": 601,
       "text": "Speedup reverse hint",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 600,
+      "line": 611,
       "text": "qm-speedup-reverse-live-color",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 606,
+      "line": 617,
       "text": "qm-speedup-reverse-alpha",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 609,
+      "line": 620,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 626,
+      "line": 637,
       "text": "qmclient-show-coordinates-detection-time",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 637,
+      "line": 648,
       "text": "qmclient_coord_x_align_hint_window",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 670,
+      "line": 681,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 682,
+      "line": 693,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -105298,182 +105515,217 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 284,
+      "text": "qm_world_lyrics_style",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 285,
+      "text": "qm_world_lyrics_color",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 286,
+      "text": "qm_world_lyrics_anchor",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 287,
+      "text": "qm_world_lyrics_layer",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 288,
+      "text": "qm_world_lyrics_effects",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 293,
       "text": "qm_singing",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 289,
+      "line": 294,
       "text": "qm_humming",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 305,
+      "line": 310,
       "text": "qm_kugou_hook_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 306,
+      "line": 311,
       "text": "qm_lyrics",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 307,
+      "line": 312,
       "text": "qm_lyrics_in_media_island",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 308,
+      "line": 313,
       "text": "qm_lyrics_island_follow_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 309,
+      "line": 314,
       "text": "qm_lyrics_language",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 310,
+      "line": 315,
       "text": "qm_lyrics_separate_island",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 311,
+      "line": 316,
       "text": "qm_lxmusic_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 312,
+      "line": 317,
       "text": "qm_lxmusic_port",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 313,
+      "line": 318,
       "text": "qm_netease_hook_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 314,
+      "line": 319,
       "text": "qm_qqmusic_hook_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 315,
+      "line": 320,
       "text": "qm_soda_hook_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 316,
+      "line": 321,
       "text": "qm_spotify_enable",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 317,
+      "line": 322,
       "text": "qm_spotify_sp_dc",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 339,
+      "line": 344,
       "text": "qm_player_stats_hud",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 340,
+      "line": 345,
       "text": "qm_player_stats_map_progress",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 341,
+      "line": 346,
       "text": "qm_player_stats_map_progress_color",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 342,
+      "line": 347,
       "text": "qm_player_stats_map_progress_dbg_route",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 343,
+      "line": 348,
       "text": "qm_player_stats_map_progress_height",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 344,
+      "line": 349,
       "text": "qm_player_stats_map_progress_pos_x",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 345,
+      "line": 350,
       "text": "qm_player_stats_map_progress_pos_y",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 346,
+      "line": 351,
       "text": "qm_player_stats_map_progress_style",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 347,
+      "line": 352,
       "text": "qm_player_stats_map_progress_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 348,
+      "line": 353,
       "text": "qm_player_stats_reset_on_join",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 350,
+      "line": 355,
       "text": "qm:player_stats",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -145603,7 +145855,21 @@
       "reason": "command, config, or machine token"
     },
     {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_world_lyrics.cpp",
+      "line": 246,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
       "file": "src/game/client/components/qmclient/music_lyrics/music_world_lyrics.h",
+      "line": 4,
+      "text": "music_world_lyrics_state.h",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_world_lyrics_effects.h",
       "line": 4,
       "text": "music_world_lyrics_state.h",
       "category": "business_data",
@@ -169405,27 +169671,34 @@
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 690,
+      "text": "lyrics_world_background",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 691,
       "text": "music_app_watcher",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 692,
+      "line": 693,
       "text": "moving_tiles_background",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 693,
+      "line": 694,
       "text": "map_layers_foreground",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 694,
+      "line": 695,
       "text": "moving_tiles_foreground",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -169433,245 +169706,238 @@
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 696,
-      "text": "collision_hitbox",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 697,
-      "text": "checkpoint_guide",
+      "text": "lyrics_world_foreground",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 698,
-      "text": "speedup_reverse_hint",
+      "text": "collision_hitbox",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 699,
+      "text": "checkpoint_guide",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 700,
-      "text": "particles_explosions",
+      "text": "speedup_reverse_hint",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 702,
-      "text": "particles_extra",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 703,
-      "text": "particles_general",
+      "text": "particles_explosions",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 704,
-      "text": "freeze_bars",
+      "text": "particles_extra",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 705,
-      "text": "damage_indicators",
+      "text": "particles_general",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 706,
-      "text": "player_indicator",
+      "text": "freeze_bars",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 707,
+      "text": "damage_indicators",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 708,
-      "text": "custom_communities",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 709,
-      "text": "player_points",
+      "text": "player_indicator",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 710,
-      "text": "emoticon_projectiles",
+      "text": "custom_communities",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 711,
+      "text": "player_points",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 712,
+      "text": "emoticon_projectiles",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 713,
       "text": "demo_camera",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 714,
+      "line": 716,
       "text": "bind_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 715,
+      "line": 717,
       "text": "bind_wheel",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 716,
+      "line": 718,
       "text": "war_list",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 717,
+      "line": 719,
       "text": "status_bar",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 718,
+      "line": 720,
       "text": "info_messages",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 721,
+      "line": 723,
       "text": "input_overlay",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 723,
+      "line": 725,
       "text": "hud_notifications",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 725,
+      "line": 727,
       "text": "important_alert",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 726,
+      "line": 728,
       "text": "debug_hud",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 727,
+      "line": 729,
       "text": "touch_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 731,
+      "line": 733,
       "text": "mobile_spectator",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 735,
+      "line": 737,
       "text": "pie_menu",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 736,
+      "line": 738,
       "text": "cross_server_follow",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 737,
+      "line": 739,
       "text": "hud_editor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 739,
+      "line": 741,
       "text": "key_binder",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 740,
+      "line": 742,
       "text": "game_console",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 741,
+      "line": 743,
       "text": "menu_background",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 742,
+      "line": 744,
       "text": "ui_effects",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 743,
+      "line": 745,
       "text": "component profiler IDs must stay aligned",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 775,
+      "line": 777,
       "text": "qm_hud_island_edge_margin",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 777,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 777,
-      "text": "qm_hook_countdown_flow_style",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
@@ -169684,657 +169950,664 @@
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 780,
+      "line": 779,
+      "text": "qm_hook_countdown_flow_style",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 781,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 780,
+      "line": 782,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 782,
       "text": "qm_self_kill_off",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 781,
+      "line": 783,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 781,
+      "line": 783,
       "text": "qm_self_kill_on",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 782,
+      "line": 784,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 782,
+      "line": 784,
       "text": "ready_change",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 784,
+      "line": 786,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 784,
+      "line": 786,
       "text": "qm_sponsor_nudge_preview",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 787,
+      "line": 789,
       "text": "s[tuning] ?f[value]",
       "category": "business_data",
       "reason": "diagnostic or formatting data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 788,
+      "line": 790,
       "text": "i[zone] s[tuning] f[value]",
       "category": "business_data",
       "reason": "diagnostic or formatting data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 788,
+      "line": 790,
       "text": "tune_zone",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 800,
+      "line": 802,
       "text": "cl_languagefile",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 802,
+      "line": 804,
       "text": "player_name",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 803,
+      "line": 805,
       "text": "player_clan",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 804,
+      "line": 806,
       "text": "player_country",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 805,
+      "line": 807,
       "text": "player_use_custom_color",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 806,
+      "line": 808,
       "text": "player_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 807,
+      "line": 809,
       "text": "player_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 808,
+      "line": 810,
       "text": "player_skin",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 810,
+      "line": 812,
       "text": "player7_skin",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 811,
+      "line": 813,
       "text": "player7_skin_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 812,
+      "line": 814,
       "text": "player7_skin_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 813,
+      "line": 815,
       "text": "player7_skin_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 814,
+      "line": 816,
       "text": "player7_skin_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 815,
+      "line": 817,
       "text": "player7_skin_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 816,
+      "line": 818,
       "text": "player7_skin_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 817,
+      "line": 819,
       "text": "player7_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 818,
+      "line": 820,
       "text": "player7_color_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 819,
+      "line": 821,
       "text": "player7_color_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 820,
+      "line": 822,
       "text": "player7_color_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 821,
+      "line": 823,
       "text": "player7_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 822,
+      "line": 824,
       "text": "player7_color_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 823,
+      "line": 825,
       "text": "player7_use_custom_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 824,
+      "line": 826,
       "text": "player7_use_custom_color_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 825,
+      "line": 827,
       "text": "player7_use_custom_color_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 826,
+      "line": 828,
       "text": "player7_use_custom_color_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 827,
+      "line": 829,
       "text": "player7_use_custom_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 828,
+      "line": 830,
       "text": "player7_use_custom_color_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 830,
+      "line": 832,
       "text": "dummy_name",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 831,
+      "line": 833,
       "text": "dummy_clan",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 832,
+      "line": 834,
       "text": "dummy_country",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 833,
+      "line": 835,
       "text": "dummy_use_custom_color",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 834,
+      "line": 836,
       "text": "dummy_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 835,
+      "line": 837,
       "text": "dummy_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 836,
+      "line": 838,
       "text": "dummy_skin",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 838,
+      "line": 840,
       "text": "dummy7_skin",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 839,
+      "line": 841,
       "text": "dummy7_skin_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 840,
+      "line": 842,
       "text": "dummy7_skin_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 841,
+      "line": 843,
       "text": "dummy7_skin_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 842,
+      "line": 844,
       "text": "dummy7_skin_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 843,
+      "line": 845,
       "text": "dummy7_skin_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 844,
+      "line": 846,
       "text": "dummy7_skin_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 845,
+      "line": 847,
       "text": "dummy7_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 846,
+      "line": 848,
       "text": "dummy7_color_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 847,
+      "line": 849,
       "text": "dummy7_color_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 848,
+      "line": 850,
       "text": "dummy7_color_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 849,
+      "line": 851,
       "text": "dummy7_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 850,
+      "line": 852,
       "text": "dummy7_color_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 851,
+      "line": 853,
       "text": "dummy7_use_custom_color_body",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 852,
+      "line": 854,
       "text": "dummy7_use_custom_color_marking",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 853,
+      "line": 855,
       "text": "dummy7_use_custom_color_decoration",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 854,
+      "line": 856,
       "text": "dummy7_use_custom_color_hands",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 855,
+      "line": 857,
       "text": "dummy7_use_custom_color_feet",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 856,
+      "line": 858,
       "text": "dummy7_use_custom_color_eyes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 858,
+      "line": 860,
       "text": "cl_skin_download_url",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 859,
+      "line": 861,
       "text": "cl_skin_community_download_url",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 860,
+      "line": 862,
       "text": "cl_skin_prefix",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 861,
+      "line": 863,
       "text": "cl_download_skins",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 862,
+      "line": 864,
       "text": "cl_download_community_skins",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 863,
+      "line": 865,
       "text": "qm_download_ddstats_skins",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 864,
+      "line": 866,
       "text": "qm_ddstats_skin_download_url",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 865,
+      "line": 867,
       "text": "cl_vanilla_skins_only",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 868,
+      "line": 870,
       "text": "cl_dummy",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 870,
+      "line": 872,
       "text": "cl_menu_map",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 904,
+      "line": 906,
       "text": "hGuEYnfxicsXGwFq",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 982,
+      "line": 984,
       "text": "Invalid callback loading detail",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1017,
+      "line": 1019,
       "text": "%s %s (%s)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1021,
+      "line": 1023,
       "text": "%s %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1067,
+      "line": 1069,
       "text": "perf/connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1067,
+      "line": 1069,
       "text": "video_modes_prewarm",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1080,
+      "line": 1082,
       "text": "%s [%d/%d]",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1103,
+      "line": 1105,
       "text": "QMCLIENT_TEST_IME_GRADIENT_PROBE",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1105,
+      "line": 1107,
       "text": "QMCLIENT_TEST_ASSET_LOAD_DELAY_MS",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1109,
+      "line": 1111,
       "text": "assets_begin delay_ms=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1109,
+      "line": 1111,
       "text": "test/loading",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1116,
+      "line": 1118,
       "text": "assets_complete elapsed_ms=%",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1116,
+      "line": 1118,
       "text": "test/loading",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1166,
+      "line": 1168,
       "text": "gameclient",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1166,
+      "line": 1168,
       "text": "initialization finished after %.2fms",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1343,
+      "line": 1345,
       "text": "text_stalled",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1364,
+      "line": 1366,
       "text": "event=startup_glyph_prewarm enabled=%d worker=%d burst=%d limit=%d requested=%d processed=%d batches=%d queued=%d static_calls=%d static_batches=%d static_queued=%d static_remaining_batches=%d static_complete=%d recent_processed=%d recent_remaining=%zu text_steps=%d text_built=%d visible_missing=%d startup_text_ready=%d stop_reason=%s pumps=%d pending=%d complete=%d atlas_dim=%zu atlas_growths=%d elapsed_ms=%.2f",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1369,
+      "line": 1371,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1369,
-      "text": "perf/settings-warmup",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
       "line": 1371,
       "text": "perf/settings-warmup",
       "category": "business_data",
@@ -170342,532 +170615,525 @@
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1371,
+      "line": 1373,
+      "text": "perf/settings-warmup",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 1373,
       "text": "settings:tee",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1374,
+      "line": 1376,
       "text": "startup_text_prewarm_deferred",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1416,
+      "line": 1418,
       "text": "map_design_tile_skips",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1416,
+      "line": 1418,
       "text": "perf/connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1435,
+      "line": 1437,
       "text": "connection_resource_prepare",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1445,
+      "line": 1447,
       "text": "onupdate_local_server",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1455,
+      "line": 1457,
       "text": "onupdate_sync_font_weight",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1461,
+      "line": 1463,
       "text": "onupdate_prewarm_icon_glyphs",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1468,
+      "line": 1470,
       "text": "onupdate_entities_prewarm",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1477,
+      "line": 1479,
       "text": "onupdate_skins_prepare",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1488,
+      "line": 1490,
       "text": "onupdate_language_changed",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1494,
+      "line": 1496,
       "text": "onupdate_streamer_privacy",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1501,
+      "line": 1503,
       "text": "onupdate_selfkill_protection",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1508,
+      "line": 1510,
       "text": "onupdate_ui_element_base",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1544,
+      "line": 1546,
       "text": "onupdate_input_events",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1587,
+      "line": 1589,
       "text": "event=slow_update_component duration_ms=%.3f component=%s",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1587,
+      "line": 1589,
       "text": "unknown",
       "category": "business_data",
       "reason": "debug or telemetry format payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1588,
+      "line": 1590,
       "text": "perf/gameclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1598,
+      "line": 1600,
       "text": "onupdate_components_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1606,
+      "line": 1608,
       "text": "onupdate_repair_tee_infos",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1613,
+      "line": 1615,
       "text": "onupdate_prediction_refresh",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1626,
+      "line": 1628,
       "text": "event=gameclient_update_spike_detail total_ms=%.3f local_server_ms=%.3f sync_font_ms=%.3f prewarm_icons_ms=%.3f entities_prewarm_ms=%.3f skins_prepare_ms=%.3f language_ms=%.3f streamer_privacy_ms=%.3f selfkill_ms=%.3f ui_base_ms=%.3f input_ms=%.3f components_ms=%.3f repair_tee_ms=%.3f prediction_ms=%.3f top1_ms=%.3f top1_name=%s top2_ms=%.3f top2_name=%s top3_ms=%.3f top3_name=%s state=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1648,
+      "line": 1650,
       "text": "perf/gameclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1687,
+      "line": 1689,
       "text": "event=gameclient_update_phase_summary samples=%d avg_total_ms=%.3f max_total_ms=%.3f avg_unaccounted_ms=%.3f max_unaccounted_ms=%.3f avg_local_server_ms=%.3f avg_sync_font_ms=%.3f avg_prewarm_icons_ms=%.3f avg_entities_prewarm_ms=%.3f avg_skins_prepare_ms=%.3f avg_language_ms=%.3f avg_streamer_privacy_ms=%.3f avg_selfkill_ms=%.3f avg_ui_base_ms=%.3f avg_input_ms=%.3f avg_components_ms=%.3f avg_repair_tee_ms=%.3f avg_prediction_ms=%.3f state=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 1707,
+      "line": 1709,
       "text": "perf/gameclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2100,
+      "line": 2102,
       "text": "canceled pending resource preparation for '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2100,
+      "line": 2102,
       "text": "client/map",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2119,
+      "line": 2121,
       "text": "perf/connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2132,
+      "line": 2134,
       "text": "loading_screen",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2138,
+      "line": 2140,
       "text": "layers_init",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2140,
+      "line": 2142,
       "text": "collision_init",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2147,
+      "line": 2149,
       "text": "world_and_race_init",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2151,
+      "line": 2153,
       "text": "components_loading_screen",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2167,
+      "line": 2169,
       "text": "stage=component_map_load module=%s duration_ms=%.3f",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2168,
+      "line": 2170,
       "text": "perf/connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2173,
+      "line": 2175,
       "text": "components_map_load_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2177,
+      "line": 2179,
       "text": "map_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2187,
+      "line": 2189,
       "text": "connected_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2187,
+      "line": 2189,
       "text": "perf/connect",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2511,
+      "line": 2513,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2517,
+      "line": 2519,
       "text": "clear: overlay=%d background=%06x entities_background=%06x clear_rgb=%.3f,%.3f,%.3f entities_map='%s'",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2517,
+      "line": 2519,
       "text": "gfx/entities",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2548,
+      "line": 2550,
       "text": "update_positions",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2571,
+      "line": 2573,
       "text": "camera_and_cursor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2582,
+      "line": 2584,
       "text": "ui_runtime_v2",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2605,
+      "line": 2607,
       "text": "component_menus",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2631,
+      "line": 2633,
       "text": "components_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2638,
+      "line": 2640,
       "text": "input_clear_and_candidates",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2651,
+      "line": 2653,
       "text": "gameclient_onrender_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2674,
+      "line": 2676,
       "text": "event=render_spike_detail total_ms=%.3f components_ms=%.3f endframe_ms=%.3f state=%d editor=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2682,
+      "line": 2684,
       "text": " c_%s_ms=%.3f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2685,
+      "line": 2687,
       "text": "perf/gameclient",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2913,
+      "line": 2915,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2918,
+      "line": 2920,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2920,
+      "line": 2922,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2932,
+      "line": 2934,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 2996,
+      "line": 2998,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3105,
+      "line": 3107,
       "text": "'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3165,
+      "line": 3167,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3180,
+      "line": 3182,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3190,
+      "line": 3192,
       "text": "'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3204,
+      "line": 3206,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3240,
+      "line": 3242,
       "text": "0.6 and 0.7 tune message id do not match",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3284,
+      "line": 3286,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3284,
+      "line": 3286,
       "text": "dropped weird message '%s' (%d), failed on '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3628,
+      "line": 3630,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3778,
+      "line": 3780,
       "text": "Invalid client state for quitting message",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3988,
+      "line": 3990,
       "text": "pred_event",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 3988,
+      "line": 3990,
       "text": "snapshot sound=%d snaptick=%d pos=%.1f,%.1f predicted_handled=%d unplayed=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4070,
+      "line": 4072,
       "text": "hammerhit-effect duplicate-delivery suppressed snaptick=%d pos=%.1f,%.1f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4070,
+      "line": 4072,
       "text": "pred_event",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4077,
+      "line": 4079,
       "text": "hammerhit-effect source=snapshot snaptick=%d pos=%.1f,%.1f attacker=%d target=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4077,
+      "line": 4079,
       "text": "pred_event",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4129,
-      "text": "fastcap",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 4129,
-      "text": "race",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/gameclient.cpp",
-      "line": 4130,
+      "line": 4131,
       "text": "fastcap",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
@@ -170875,650 +171141,664 @@
     {
       "file": "src/game/client/gameclient.cpp",
       "line": 4131,
+      "text": "race",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 4132,
+      "text": "fastcap",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/gameclient.cpp",
+      "line": 4133,
       "text": "fng",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4132,
+      "line": 4134,
       "text": "ddrace",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4132,
+      "line": 4134,
       "text": "mkrace",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4133,
+      "line": 4135,
       "text": "ddnet",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4133,
+      "line": 4135,
       "text": "ddracenet",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4134,
+      "line": 4136,
       "text": "bw",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4134,
+      "line": 4136,
       "text": "bw  ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4135,
+      "line": 4137,
       "text": "city",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4136,
+      "line": 4138,
       "text": "CTF",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4136,
+      "line": 4138,
       "text": "DM",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4136,
+      "line": 4138,
       "text": "TDM",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4137,
+      "line": 4139,
       "text": "+",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4405,
+      "line": 4407,
       "text": "nameless tee",
       "category": "business_data",
       "reason": "fallback name, debug log, console diagnostic, or server save message data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4761,
+      "line": 4763,
       "text": "snapshot_decode",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4792,
+      "line": 4794,
       "text": "snapshot_skins",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4919,
+      "line": 4921,
       "text": "CTF",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4919,
+      "line": 4921,
       "text": "DM",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 4919,
+      "line": 4921,
       "text": "TDM",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5087,
+      "line": 5089,
       "text": "snapshot_metadata",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5094,
+      "line": 5096,
       "text": "callback=on_new_snapshot",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5096,
+      "line": 5098,
       "text": "snapshot_components",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5226,
+      "line": 5228,
       "text": "snapshot_effects",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5229,
+      "line": 5231,
       "text": "snapshot_update_prediction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 5270,
+      "line": 5272,
       "text": "/lock 1",
       "category": "business_data",
       "reason": "chat or console command template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 6249,
+      "line": 6251,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 6249,
+      "line": 6251,
       "text": "prediction error",
       "category": "business_data",
       "reason": "fallback name, debug log, console diagnostic, or server save message data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 6254,
+      "line": 6256,
       "text": "\\t%d %d %d (%d %d)",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 6254,
+      "line": 6256,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 6471,
+      "line": 6473,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7208,
+      "line": 7210,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7208,
+      "line": 7210,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7232,
+      "line": 7234,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7232,
+      "line": 7234,
       "text": "You have to be connected to a 0.7 server to use 'ready_change'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7274,
+      "line": 7276,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7274,
+      "line": 7276,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7302,
+      "line": 7304,
       "text": "%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7302,
+      "line": 7304,
       "text": "client",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7510,
+      "line": 7512,
       "text": "the tuning was missed",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7510,
+      "line": 7512,
       "text": "tunezone",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7516,
+      "line": 7518,
       "text": "tunezone",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 7516,
+      "line": 7518,
       "text": "waiting for tuning for zone %d",
       "category": "business_data",
       "reason": "console command format template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8003,
+      "line": 8005,
       "text": "pred_event",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8003,
+      "line": 8005,
       "text": "predict-play sound=%d tick=%d pos=%.1f,%.1f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8013,
+      "line": 8015,
       "text": "hammerhit-effect source=predict tick=%d pos=%.1f,%.1f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8013,
+      "line": 8015,
       "text": "pred_event",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8353,
+      "line": 8355,
       "text": "gui_cursor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8365,
+      "line": 8367,
       "text": "strong_weak",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8397,
+      "line": 8399,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8401,
+      "line": 8403,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8405,
+      "line": 8407,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8409,
+      "line": 8411,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8413,
+      "line": 8415,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8417,
+      "line": 8419,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8418,
+      "line": 8420,
       "text": "gui_cursor",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8421,
+      "line": 8423,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8425,
+      "line": 8427,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8426,
+      "line": 8428,
       "text": "strong_weak",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8440,
+      "line": 8442,
       "text": "gfx",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8440,
+      "line": 8442,
       "text": "graphics resources were reset, reloading game assets (generation %u)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8444,
+      "line": 8446,
       "text": "gfx",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8444,
+      "line": 8446,
       "text": "Text texture recovery is pending; retrying from the main loop.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8460,
+      "line": 8462,
       "text": "game assets reloaded after graphics resources reset",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8460,
+      "line": 8462,
       "text": "gfx",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8468,
+      "line": 8470,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8475,
+      "line": 8477,
       "text": "assets/%s/%s/%s",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8479,
+      "line": 8481,
       "text": "assets/%s/%s.png",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8808,
+      "line": 8810,
       "text": "Emoticon asset '%s' is empty and stays blank",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8808,
+      "line": 8810,
       "text": "graphics",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8992,
+      "line": 8994,
       "text": "graphics",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 8992,
+      "line": 8994,
       "text": "HUD asset '%s' is empty and stays blank",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9210,
+      "line": 9212,
       "text": "SkinDescriptorFlags invalid",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9217,
+      "line": 9219,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9319,
+      "line": 9321,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9319,
+      "line": 9321,
       "text": "stale tee render info repaired: skin='%s' flags=%u attempt=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9340,
+      "line": 9342,
       "text": "skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9340,
+      "line": 9342,
       "text": "stale client tee render info repaired: skin='%s' flags=%u attempt=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9400,
+      "line": 9402,
       "text": "gun_curvature",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9401,
+      "line": 9403,
       "text": "gun_speed",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9402,
+      "line": 9404,
       "text": "shotgun_curvature",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9403,
+      "line": 9405,
       "text": "shotgun_speed",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9404,
+      "line": 9406,
       "text": "shotgun_speeddiff",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9489,
+      "line": 9491,
       "text": "map-internal setting overridden by database",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9489,
+      "line": 9491,
       "text": "mapbugs",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9492,
+      "line": 9494,
       "text": "mapbugs",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9492,
+      "line": 9494,
       "text": "unknown map bug '%s', ignoring",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9495,
+      "line": 9497,
       "text": "unreachable",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9921,
+      "line": 9923,
       "text": "Team successfully saved by %s. Use '/load %s' to continue",
       "category": "business_data",
       "reason": "fallback name, debug log, console diagnostic, or server save message data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9928,
+      "line": 9930,
       "text": "Team successfully saved by %s. Use '/load %s' on %s to continue",
       "category": "business_data",
       "reason": "fallback name, debug log, console diagnostic, or server save message data"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9981,
+      "line": 9983,
       "text": "Failed to open the saves file '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 9981,
+      "line": 9983,
       "text": "saves",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 10000,
+      "line": 10002,
       "text": "Failed to write the saves file '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 10000,
+      "line": 10002,
       "text": "saves",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/gameclient.cpp",
-      "line": 10070,
+      "line": 10072,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -206918,6 +207198,27 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/integration/qmclient/music/music_world_lyrics_renderer_test.cpp",
+      "line": 311,
+      "text": "lyrics that wrap onto another row with variable width and words",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/music/music_world_lyrics_renderer_test.cpp",
+      "line": 355,
+      "text": "écho echo echo echo echo echo",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/music/music_world_lyrics_renderer_test.cpp",
+      "line": 386,
+      "text": "Test song",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/integration/qmclient/music/qm_netease_bridge_lifecycle_test.cpp",
       "line": 193,
       "text": "[00:01.00]译文",
@@ -241226,71 +241527,92 @@
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 198,
+      "line": 207,
       "text": "作曲：Tomas",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 200,
+      "line": 209,
       "text": "歌词正文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 202,
+      "line": 211,
       "text": "歌词正文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 210,
+      "line": 219,
       "text": "编曲 李四",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 213,
+      "line": 222,
       "text": "编曲 李四",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 231,
+      "line": 244,
       "text": "你好世界",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 260,
-      "text": "没有逐字时间",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
       "line": 274,
+      "text": "没有逐字时间",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 289,
       "text": "你好世界",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 287,
+      "line": 302,
       "text": "你好",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 309,
+      "line": 324,
       "text": "A, B(x)",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 473,
+      "text": "月光",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 479,
+      "text": "歌手",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 484,
+      "text": "月光 · 歌手",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -247765,6 +248087,13 @@
     {
       "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
       "line": 1293,
+      "text": "亮橙渐变",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
+      "line": 1293,
       "text": "哼歌",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -247773,6 +248102,34 @@
       "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
       "line": 1293,
       "text": "唱歌",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
+      "line": 1293,
+      "text": "星尘微粒",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
+      "line": 1293,
+      "text": "景深背景",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
+      "line": 1293,
+      "text": "流光卡拉 OK",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_card_registry_test.cpp",
+      "line": 1293,
+      "text": "薄荷绿渐变",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -254193,7 +254550,7 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHud.cpp",
       "line": 102,
-      "text": "Lyrics sources and display",
+      "text": "Configure the lyrics display",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
@@ -254241,49 +254598,49 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 415,
+      "line": 426,
       "text": "Advanced options",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 553,
+      "line": 564,
       "text": "Show own coordinates",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 558,
+      "line": 569,
       "text": "Show other players' coordinates",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 563,
+      "line": 574,
       "text": "Show X",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 568,
+      "line": 579,
       "text": "Show Y",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 573,
+      "line": 584,
       "text": "X alignment hint with me",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 618,
+      "line": 629,
       "text": "Strict mode",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -261921,223 +262278,258 @@
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 284,
-      "text": "哼歌",
+      "text": "流光卡拉 OK 唯美渐显 经典漂浮 karaoke shimmer soft reveal classic float",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 285,
-      "text": "唱歌 changge 双击歌词 shuangji geci",
+      "text": "经典冰蓝 亮橙渐变 樱粉渐变 薄荷绿渐变 紫罗兰渐变 ice blue bright orange cherry pink mint green violet gradient",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 286,
-      "text": "双击绑定按键发送当前一句歌词",
+      "text": "留在地图 轻柔跟随 镜头 anchor follow camera",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 287,
-      "text": "随机等待 360～1200 秒向公共聊天发送三句歌词，句间 3 秒；唱歌成功后取消剩余哼歌并重新计时",
+      "text": "前景之上 景深背景 foreground depth background",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 288,
+      "text": "氛围点缀 切歌题头 进度细线 星尘微粒 title progress line stardust",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 289,
+      "text": "哼歌",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 290,
-      "text": "启用酷狗音乐歌词",
+      "text": "唱歌 changge 双击歌词 shuangji geci",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 291,
-      "text": "启用 LX Music 歌词",
+      "text": "双击绑定按键发送当前一句歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 292,
-      "text": "启用网易云音乐 Hook",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 293,
-      "text": "启用 QQ 音乐歌词",
-      "category": "needs_review",
-      "reason": "unclassified human-readable client string"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 294,
-      "text": "启用汽水音乐 Hook",
+      "text": "随机等待 360～1200 秒向公共聊天发送三句歌词，句间 3 秒；唱歌成功后取消剩余哼歌并重新计时",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 295,
-      "text": "启用 Spotify 歌词",
+      "text": "启用酷狗音乐歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 296,
-      "text": "歌词岛跟随主岛宽度 灵动岛等宽 排除眼睛附岛",
+      "text": "启用 LX Music 歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 297,
-      "text": "歌词语言 单语 双语",
+      "text": "启用网易云音乐 Hook",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 298,
-      "text": "原文和译文",
+      "text": "启用 QQ 音乐歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 299,
-      "text": "仅原文",
+      "text": "启用汽水音乐 Hook",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 300,
-      "text": "粘贴浏览器中的 sp_dc cookie",
+      "text": "启用 Spotify 歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 301,
-      "text": "独立灵动岛 歌词附岛",
+      "text": "歌词岛跟随主岛宽度 灵动岛等宽 排除眼睛附岛",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 302,
-      "text": "将歌词显示在灵动岛内",
+      "text": "歌词语言 单语 双语",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 303,
-      "text": "仅译文",
+      "text": "原文和译文",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
       "line": 304,
+      "text": "仅原文",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 305,
+      "text": "粘贴浏览器中的 sp_dc cookie",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 306,
+      "text": "独立灵动岛 歌词附岛",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 307,
+      "text": "将歌词显示在灵动岛内",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 308,
+      "text": "仅译文",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
+      "line": 309,
       "text": "开启 LX Music 开放 API",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 326,
+      "line": 331,
       "text": "水平位置",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 327,
+      "line": 332,
       "text": "地图进度条",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 328,
+      "line": 333,
       "text": "进度条颜色",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 329,
+      "line": 334,
       "text": "进度条高度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 330,
+      "line": 335,
       "text": "进度条宽度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 331,
+      "line": 336,
       "text": "进入服务器时重置统计",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 332,
+      "line": 337,
       "text": "显示地图点状路线调试",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 333,
+      "line": 338,
       "text": "显示玩家统计 HUD",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 334,
+      "line": 339,
       "text": "进度条位置 独立条 统计内嵌 灵动岛地图进度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 335,
+      "line": 340,
       "text": "灵动岛地图进度",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 336,
+      "line": 341,
       "text": "独立条 独立显示",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 337,
+      "line": 342,
       "text": "玩家统计 统计内嵌",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogHud.inc",
-      "line": 338,
+      "line": 343,
       "text": "垂直位置",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

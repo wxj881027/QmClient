@@ -379,8 +379,74 @@ namespace ui_token::tag
 
 namespace ui_token::world_lyrics
 {
-	inline constexpr ColorRGBA GLOW{0.4f, 0.75f, 1.0f, 0.14f};
+	inline constexpr ColorRGBA GLOW{0.40f, 0.75f, 1.0f, 0.38f};
 	inline constexpr ColorRGBA TEXT{0.94f, 0.98f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA TRANSLATION{0.85f, 0.90f, 0.95f, 0.72f};
+	inline constexpr ColorRGBA SHADOW{0.04f, 0.06f, 0.10f, 0.88f};
+	struct SPalette
+	{
+		ColorRGBA m_Glow = GLOW;
+		ColorRGBA m_Top = TEXT;
+		ColorRGBA m_Bottom = TEXT;
+		bool operator==(const SPalette &) const = default;
+	};
+
+	// 顺序对应设置项取值，正文由顶部亮色向底部饱和色渐变。
+	inline constexpr SPalette PALETTES[] = {
+		{},
+		{{1.0f, 0.43f, 0.14f, GLOW.a}, {1.0f, 0.94f, 0.65f}, {1.0f, 0.52f, 0.20f}},
+		{{0.99f, 0.31f, 0.54f, GLOW.a}, {1.0f, 0.89f, 0.94f}, {1.0f, 0.48f, 0.67f}},
+		{{0.16f, 0.87f, 0.62f, GLOW.a}, {0.79f, 1.0f, 0.91f}, {0.23f, 0.87f, 0.70f}},
+		{{0.58f, 0.38f, 1.0f, GLOW.a}, {0.94f, 0.87f, 1.0f}, {0.64f, 0.53f, 1.0f}},
+	};
+	inline constexpr float GLOW_GRADIENT_MIX = 0.45f;
+	inline constexpr double COLOR_SECONDS = 0.60;
+	inline constexpr float PREVIEW_ALPHA = 0.32f;
+	inline constexpr float FEATHER_CHARACTERS = 1.6f;
+	inline constexpr float WORD_LIFT = 1.8f;
+	inline constexpr float SWEEP_WIDTH = 13.0f;
+	inline constexpr float SWEEP_SLANT = 0.24f;
+	inline constexpr float SWEEP_ALPHA = 0.36f;
+	inline constexpr float REVEAL_SWEEP_ALPHA = 0.12f;
+	inline constexpr float GLOW_OFFSET = 1.5f;
+	inline constexpr float TRANSLATION_GLOW = 0.55f;
+	inline constexpr float ABOVE_CAMERA = 140.0f;
+	inline constexpr float LINE_WIDTH = 420.0f;
+	inline constexpr float MAIN_SIZE = 22.0f;
+	inline constexpr float TRANSLATION_SIZE = 16.0f;
+	inline constexpr float ROW_GAP = 6.0f;
+	inline constexpr float STACK_GAP = 9.0f;
+	inline constexpr float STAGGER = 8.0f;
+	inline constexpr float CULL_PADDING = 16.0f;
+	inline constexpr double ENTER_SECONDS = 0.32;
+	inline constexpr double FADE_SECONDS = 1.2;
+	inline constexpr float ENTER_LIFT = 12.0f;
+	inline constexpr float EXIT_LIFT = 32.0f;
+	inline constexpr float EXIT_DRIFT = 13.0f;
+	inline constexpr float WIND_X = 2.8f;
+	inline constexpr float WIND_Y = 3.4f;
+	inline constexpr float WIND_SECONDARY = 0.32f;
+	inline constexpr float WIND_SLOW = 1.35f;
+	inline constexpr float WIND_FAST = 2.75f;
+	inline constexpr float FOLLOW_RESPONSE = 0.85f;
+	inline constexpr float STACK_RESPONSE = 0.38f;
+	inline constexpr float SPRING_DAMPING = 1.0f;
+	inline constexpr double TITLE_SECONDS = 3.0;
+	inline constexpr double TITLE_FADE_SECONDS = 0.75;
+	inline constexpr float TITLE_ALPHA = 0.62f;
+	inline constexpr float TITLE_SIZE = 12.0f;
+	inline constexpr float TITLE_GAP = 5.0f;
+	inline constexpr float RULE_THICKNESS = 0.8f;
+	inline constexpr float RULE_WIDTH = 0.68f;
+	inline constexpr float RULE_ALPHA = 0.22f;
+	inline constexpr float RULE_PREVIEW_ALPHA = 0.25f;
+	inline constexpr size_t PARTICLE_COUNT = 16;
+	inline constexpr double PARTICLE_INTERVAL = 0.12;
+	inline constexpr double PARTICLE_LIFE = 0.65;
+	inline constexpr float PARTICLE_SIZE = 2.6f;
+	inline constexpr float PARTICLE_ALPHA = 0.20f;
+	inline constexpr float PARTICLE_SPEED = 13.0f;
+	inline constexpr float PARTICLE_WIND = 8.0f;
 }
 
 // 世界标签与坐标旁 Go! 共用的内部角色色。玩家只调整世界标签的整体不透明度。

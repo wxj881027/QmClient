@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == Abbrechen
 
+Above foreground
+== Vor dem Vordergrund
+
 Accumulated client launch count (used by the sponsor reminder)
 == Kumulierte Client-Starts (für den Unterstützer-Hinweis)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Helle Hintergründe mindern den Textkontrast; halte die Überlagerung dunkel genug.
 
+Bright orange gradient
+== Leuchtend orangener Farbverlauf
+
 Brightness shift
 == Helligkeitsverschiebung
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Steam wird geprüft…
 
+Cherry pink gradient
+== Kirschrosa Farbverlauf
+
 China rank
 == China-Rang
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Klassischer Bogen
+
+Classic float
+== Klassisches Schweben
+
+Classic ice blue
+== Klassisches Eisblau
 
 Classic PowerShell
 == Klassische PowerShell
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Veraltet. Verwende entweder 'vote_muteid <client_id> <sekunden> <grund>' oder 'vote_muteip <ip> <sekunden> <grund>'
+
+Depth background
+== Im Hintergrund
 
 Depth freeze tile overlay alpha (0-100)
 == Overlay-Alpha für Tiefkälte-Kacheln (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Breite der erzeugten Umrandung
 
+Gently follow the camera
+== Der Kamera sanft folgen
+
 Get all weapons
 == Alle Waffen erhalten
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Schimmerndes Karaoke
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Minimale Zeit zwischen Karten-Voten (in Sekunden)
+
+Mint green gradient
+== Mintgrüner Farbverlauf
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minuten auf dem Server, bevor ein Spieler ein Kartenwechsel-Votum aufrufen kann (0 = deaktiviert)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Flagge auf dem Namensschild anzeigen
 
+Show floating lyrics in the map
+== Schwebende Liedtexte auf der Karte anzeigen
+
 Show freeze bar under frozen players indicating thaw time
 == Gefrierbalken unter gefrorenen Spielern anzeigen, der die Auftauzeit angibt
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Geister-Richtung anzeigen
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Leuchtende, schwebende Liedtexte auf der Karte anzeigen. Jede neue Zeile bleibt an ihrem Erscheinungsort; vorherige Zeilen steigen auf und verblassen
 
 Show Gores drown board
 == Gores-Ertrunkenenanzeige anzeigen
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Weiches Tageslicht
 
+Soft reveal
+== Sanftes Einblenden
+
 Solid
 == Durchgehend
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Status-Schema:
+
+Stay in the map
+== Auf der Karte belassen
 
 Steam client path
 == Steam-Clientpfad
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Ausgewählte Posendatei ansehen
 
+Violet gradient
+== Violetter Farbverlauf
+
 Virtual joystick which always uses fire.
 == Virtueller Joystick, der immer Feuer verwendet.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Liedtext in der Spielwelt
+
+World lyrics anchor
+== Verankerung der Liedtexte in der Spielwelt
+
+World lyrics atmosphere
+== Atmosphärische Liedtexteffekte
+
+World lyrics color
+== Farbe der Liedtexte in der Spielwelt
+
+World lyrics layer
+== Ebene der Liedtexte in der Spielwelt
+
+World lyrics style
+== Stil der Liedtexte in der Spielwelt
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Deckkraft der Speedup-Labels auf der Karte (0: unsichtbar, 100: undurchsichtig).

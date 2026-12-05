@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == 중단
 
+Above foreground
+== 전경 위
+
 Accumulated client launch count (used by the sponsor reminder)
 == 누적 클라이언트 실행 횟수(후원 알림에 사용)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 밝은 배경은 글자 대비를 떨어뜨리니, 오버레이는 충분히 어둡게 유지하세요.
 
+Bright orange gradient
+== 밝은 주황 그라데이션
+
 Brightness shift
 == 밝기 전환
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Steam 확인 중…
 
+Cherry pink gradient
+== 벚꽃 분홍 그라데이션
+
 China rank
 == 중국 순위
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == 클래식 원호
+
+Classic float
+== 클래식 부유
+
+Classic ice blue
+== 클래식 아이스 블루
 
 Classic PowerShell
 == 클래식 PowerShell
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 사용 중단됨. 'vote_muteid <client_id> <seconds> <reason>' 또는 'vote_muteip <ip> <seconds> <reason>' 를 사용하세요
+
+Depth background
+== 깊이 배경
 
 Depth freeze tile overlay alpha (0-100)
 == 심층 빙결 타일 오버레이 알파 (0-100)
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 생성된 외곽선 두께
 
+Gently follow the camera
+== 카메라를 부드럽게 따라가기
+
 Get all weapons
 == 모든 무기 얻기
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == 카오모지
 
+Karaoke shimmer
+== 빛나는 노래방
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == 맵 투표 사이의 최소 시간 (초)
+
+Mint green gradient
+== 민트색 그라데이션
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == 플레이어가 맵 변경 투표를 요청할 수 있기까지 서버에서 보내야 하는 시간 (분) (0 = 비활성화)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == 이름표에 국기 표시
 
+Show floating lyrics in the map
+== 맵에 떠다니는 가사 표시
+
 Show freeze bar under frozen players indicating thaw time
 == 얼어붙은 플레이어 아래에 해동 시간을 나타내는 프리즈 바 표시
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == 고스트 방향 표시
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== 맵에 빛나며 떠 있는 가사를 표시합니다. 새 가사는 나타난 위치에 고정되고 이전 가사는 위로 떠오르며 서서히 사라집니다
 
 Show Gores drown board
 == Gores 익사 보드 표시
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == 소프트 데이
 
+Soft reveal
+== 부드러운 등장
+
 Solid
 == 단색
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == 상태 구성：
+
+Stay in the map
+== 맵에 고정
 
 Steam client path
 == Steam 클라이언트 경로
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == 선택한 포즈 파일 보기
 
+Violet gradient
+== 보라색 그라데이션
+
 Virtual joystick which always uses fire.
 == 항상 발사를 사용하는 가상 조이스틱입니다.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == 월드 가사
+
+World lyrics anchor
+== 월드 가사 고정 위치
+
+World lyrics atmosphere
+== 월드 가사 분위기 효과
+
+World lyrics color
+== 월드 가사 색상
+
+World lyrics layer
+== 월드 가사 레이어
+
+World lyrics style
+== 월드 가사 스타일
 
 World speedup label opacity (0: invisible, 100: opaque).
 == 맵에 표시되는 가속 타일 라벨의 불투명도(0: 보이지 않음, 100: 불투명).

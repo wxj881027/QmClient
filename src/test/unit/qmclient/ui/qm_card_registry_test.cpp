@@ -1290,7 +1290,7 @@ TEST(QmCardRegistry, SearchResultsCarryHostingCardTarget)
 	ExpectSearchTarget("激光", "deck:appearance-laser-enhanced", "appearance-laser", "deck:appearance-laser-enhanced");
 	ExpectSearchTarget("名牌", "deck:appearance-name-plate-text", "appearance-name-plate", "deck:appearance-name-plate-text");
 	ExpectSearchTarget("歌词", "qm:lyrics", "hud", "qm:lyrics");
-	for(const char *pQuery : {"唱歌", "哼歌", "qm_singing", "qm_humming", "qm_sing", "世界歌词", "qm_world_lyrics"})
+	for(const char *pQuery : {"唱歌", "哼歌", "qm_singing", "qm_humming", "qm_sing", "世界歌词", "qm_world_lyrics", "qm_world_lyrics_style", "qm_world_lyrics_color", "qm_world_lyrics_anchor", "qm_world_lyrics_layer", "qm_world_lyrics_effects", "流光卡拉 OK", "亮橙渐变", "薄荷绿渐变", "景深背景", "星尘微粒"})
 	{
 		ExpectSearchTarget(pQuery, "qm:lyrics", "hud", "qm:lyrics");
 		const auto vResults = qm_card_registry::SearchCards(pQuery, Model);

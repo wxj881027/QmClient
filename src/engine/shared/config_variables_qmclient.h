@@ -973,7 +973,12 @@ MACRO_CONFIG_INT(QmNeteaseHookEnable, qm_netease_hook_enable, 1, 0, 1, CFGFLAG_C
 MACRO_CONFIG_INT(QmNeteaseHookTimeoutMs, qm_netease_hook_timeout_ms, 1500, 250, 10000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook heartbeat timeout (milliseconds)")
 MACRO_CONFIG_STR(QmNeteaseHookHelperPath, qm_netease_hook_helper_path, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Netease hook helper path (empty=beside QmClient)")
 
-MACRO_CONFIG_INT(QmWorldLyrics, qm_world_lyrics, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out")
+MACRO_CONFIG_INT(QmWorldLyrics, qm_world_lyrics, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show floating lyrics in the map")
+MACRO_CONFIG_INT(QmWorldLyricsStyle, qm_world_lyrics_style, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics style")
+MACRO_CONFIG_INT(QmWorldLyricsColor, qm_world_lyrics_color, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics color")
+MACRO_CONFIG_INT(QmWorldLyricsAnchor, qm_world_lyrics_anchor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics anchor")
+MACRO_CONFIG_INT(QmWorldLyricsLayer, qm_world_lyrics_layer, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics layer")
+MACRO_CONFIG_INT(QmWorldLyricsEffects, qm_world_lyrics_effects, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics atmosphere")
 MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable lyrics")
 
 MACRO_CONFIG_INT(QmLyricsLanguage, qm_lyrics_language, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Lyrics language (0=Original, 1=Translation, 2=Original and translation)")

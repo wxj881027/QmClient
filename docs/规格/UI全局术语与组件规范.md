@@ -72,7 +72,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。
 - 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
-- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
+- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
 
 #### 加速逆向提示角色色（speedup reverse hint roles）
@@ -80,6 +80,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：地图加速带标签与坐标旁 `Go!` 共用稳定通过、临界通过、速度不足、中性和不可直穿五种语义角色色。
 - 唯一实现：`src/game/client/QmUi/UiTokens.h` 的 `ui_token::speedup_hint::{PASS, MARGINAL, FAIL, NEUTRAL, IMPOSSIBLE}`。世界标签的字号、边缘间距和缩远隐藏门槛取 `LABEL_SIZE`、`LABEL_GAP`、`MIN_TILE_PIXELS`，`Go!` 字号取坐标行，间距按 `GO_GAP` 乘坐标字号。
 - 禁止的反面写法：在地图标签或名牌绘制时写角色色字面量，给每种状态单设颜色配置，或用 `Go!` 的颜色覆盖坐标本身。
+
+#### 世界歌词视觉 Token（World Lyrics visual tokens）
+
+- 定义：统一世界歌词在地图投影下的文字、配色、退场排布、跟随和氛围点缀参数。
+- 唯一实现：`UiTokens.h` 的 `ui_token::world_lyrics`。正文、译文和暗边分别使用 `TEXT`、`TRANSLATION`、`SHADOW`，经典冰蓝和四套双色渐变取 `PALETTES`，预设切换共用 `COLOR_SECONDS`，布局和动效使用同域尺寸、时长及阻尼参数。
+- 禁止的反面写法：在卡片和渲染代理里分别维护世界歌词颜色、尺寸或过渡参数；在全局主题加世界歌词专属颜色开关。
 
 ### 2.1b TClient 页面 Token（TClient page token）
 

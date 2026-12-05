@@ -7173,6 +7173,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/qm/music/qm_music_publication.cpp
       src/qm/hooks/soda/qm_soda_protocol.cpp
       src/game/client/components/qmclient/music_lyrics/music_world_lyrics.cpp
+      src/game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.cpp
       src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
       src/game/client/components/qmclient/netease/netease_lyric_state.cpp
       src/game/client/components/qmclient/netease/netease_lyric_timeline.cpp

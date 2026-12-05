@@ -1,4 +1,4 @@
-#include <game/client/components/qmclient/music_lyrics/music_world_lyrics_state.h>
+#include <game/client/components/qmclient/music_lyrics/music_world_lyrics.h>
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
@@ -75,6 +75,7 @@ namespace
 		EXPECT_EQ(Actual.m_aRows, Expected.m_aRows);
 		EXPECT_EQ(Actual.m_aCharacterCounts, Expected.m_aCharacterCounts);
 		EXPECT_EQ(Actual.m_aVisibleCharacters, Expected.m_aVisibleCharacters);
+		EXPECT_FLOAT_EQ(Actual.m_Timing.m_Characters, Expected.m_Timing.m_Characters);
 		EXPECT_EQ(Actual.m_RowCount, Expected.m_RowCount);
 	}
 
@@ -302,4 +303,23 @@ TEST(QmWorldLyricsAllocation, StableFramesUpdateWordTimingAndDisableWithoutAlloc
 	ExpectNoAllocation(UpdateWithFailure(State, 1, Source, BILINGUAL, vec2(900, 900), 5.0, 0, false));
 	EXPECT_FALSE(State.Current().m_Active);
 	EXPECT_FALSE(State.Previous().m_Active);
+}
+
+TEST(QmWorldLyricsAllocation, ParticleEmissionUsesOnlyTheBoundedPool)
+{
+	CWorldLyricParticles Particles;
+	size_t Allocations;
+	{
+		CPredictionAllocationFailure Failure(0);
+		for(int Index = 0; Index < 100; ++Index)
+			Particles.Emit(vec2(100.0f + Index, 0.0f), static_cast<double>(Index));
+		Allocations = Failure.Attempts();
+	}
+	EXPECT_EQ(Allocations, 0u);
+	EXPECT_EQ(Particles.Particles().size(), 16u);
+	for(const auto &Particle : Particles.Particles())
+		EXPECT_GE(Particle.m_BornAt, 84.0);
+	Particles.Emit(vec2(0.0f, 0.0f), 99.01);
+	EXPECT_TRUE(std::none_of(Particles.Particles().begin(), Particles.Particles().end(),
+		[](const auto &Particle) { return Particle.m_Origin.x == 0.0f; }));
 }

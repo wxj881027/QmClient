@@ -501,6 +501,9 @@ A war group already has this name
 Abort
 == İptal
 
+Above foreground
+== Ön planın üstünde
+
 Accumulated client launch count (used by the sponsor reminder)
 == Toplam istemci başlatma sayısı (destekçi hatırlatması için)
 
@@ -2052,6 +2055,9 @@ Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Parlak arka planlar metin kontrastını düşürür; katmanı yeterince koyu tutun.
 
+Bright orange gradient
+== Parlak turuncu renk geçişi
+
 Brightness shift
 == Parlaklık kayması
 
@@ -2529,6 +2535,9 @@ Checking for updates...
 Checking Steam...
 == Steam kontrol ediliyor…
 
+Cherry pink gradient
+== Kiraz çiçeği pembesi renk geçişi
+
 China rank
 == Çin sıralaması
 
@@ -2669,6 +2678,12 @@ Classic
 
 Classic arc
 == Klasik yay
+
+Classic float
+== Klasik süzülme
+
+Classic ice blue
+== Klasik buz mavisi
 
 Classic PowerShell
 == Klasik PowerShell
@@ -4235,6 +4250,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Kullanımdan kaldırıldı. 'vote_muteid <client_id> <saniye> <sebep>' veya 'vote_muteip <ip> <saniye> <sebep>' kullanın
+
+Depth background
+== Derinlik arka planı
 
 Depth freeze tile overlay alpha (0-100)
 == Derin donma karo kaplama alfa (0-100).
@@ -6708,6 +6726,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Oluşturulan dış çizgi genişliği
 
+Gently follow the camera
+== Kamerayı yumuşakça takip et
+
 Get all weapons
 == Tüm silahları al
 
@@ -8094,6 +8115,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Işıltılı karaoke
+
 Kawase
 == Kawase
 
@@ -9392,6 +9416,9 @@ Minimum time between kills (in seconds)
 
 Minimum time between map votes (in seconds)
 == Harita oylamaları arasındaki minimum süre (saniye cinsinden)
+
+Mint green gradient
+== Nane yeşili renk geçişi
 
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Bir oyuncunun harita değiştirme oylaması çağırmadan önce sunucuda geçirmesi gereken dakika (0 = devre dışı)
@@ -14385,6 +14412,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == İsim plakasında bayrak göster
 
+Show floating lyrics in the map
+== Haritada süzülen şarkı sözlerini göster
+
 Show freeze bar under frozen players indicating thaw time
 == Donmuş oyuncuların altında çözülme süresini belirten donma çubuğunu göster
 
@@ -14432,9 +14462,6 @@ Show ghost
 
 Show ghost direction
 == Hayalet yönünü göster
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Haritada parlayan ve havada süzülen şarkı sözlerini göster. Her yeni satır belirdiği yerde kalır; önceki satırlar yükselerek yavaşça kaybolur
 
 Show Gores drown board
 == Gores boğulma panosunu göster
@@ -15534,6 +15561,9 @@ Soft
 Soft Day
 == Yumuşak Gün Işığı
 
+Soft reveal
+== Yumuşak belirme
+
 Solid
 == Düz
 
@@ -15932,6 +15962,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Durum Şeması:
+
+Stay in the map
+== Haritada sabitle
 
 Steam client path
 == Steam istemci yolu
@@ -18363,6 +18396,9 @@ View the people supporting QmClient development
 View the selected pose file
 == Seçili poz dosyasını görüntüle
 
+Violet gradient
+== Mor renk geçişi
+
 Virtual joystick which always uses fire.
 == Her zaman ateş kullanan sanal joystick.
 
@@ -18929,6 +18965,21 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Dünyada şarkı sözleri
+
+World lyrics anchor
+== Dünyadaki şarkı sözlerinin sabitleme noktası
+
+World lyrics atmosphere
+== Şarkı sözleri atmosfer efektleri
+
+World lyrics color
+== Dünyadaki şarkı sözlerinin rengi
+
+World lyrics layer
+== Dünyadaki şarkı sözlerinin katmanı
+
+World lyrics style
+== Dünyadaki şarkı sözlerinin stili
 
 World speedup label opacity (0: invisible, 100: opaque).
 == Haritadaki hızlandırıcı etiketlerinin opaklığı (0: görünmez, 100: opak).
