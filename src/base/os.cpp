@@ -97,7 +97,7 @@ void cmdline_free(int argc, const char **argv)
 }
 
 #if !defined(CONF_PLATFORM_ANDROID)
-#if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_EMSCRIPTEN)
+#if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_EMSCRIPTEN) && !defined(CONF_PLATFORM_IOS)
 static int os_open_link_unix(const char *opener, const char *link)
 try
 {
@@ -189,6 +189,10 @@ int os_open_link(const char *link)
 	return pid > 0;
 #elif defined(CONF_PLATFORM_LINUX)
 	return os_open_link_unix("xdg-open", link);
+#elif defined(CONF_PLATFORM_IOS)
+	// iOS 沙箱禁止 fork/exec，也没有 /usr/bin/open；调用方必须改用 SDL_OpenURL。
+	(void)link;
+	return 0;
 #elif defined(CONF_FAMILY_UNIX)
 	return os_open_link_unix("open", link);
 #endif

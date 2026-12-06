@@ -255,7 +255,7 @@ namespace
 			pRequest->Timeout({EncryptedDns ? 15000 : 6000, m_UseFallbackTiers && m_Tier == 0 && !EncryptedDns ? 15000 : 30000, 1024, 10});
 			pRequest->MaxResponseSize(MAX_BODY);
 			pRequest->LogProgress(HTTPLOG::FAILURE);
-			log_info("serverbrowser_http", "fetching serverlist, url='%s' dns=%s%s", pRequest->Url(), EncryptedDns ? "encrypted" : "system", Direct ? " direct" : "");
+			log_debug("serverbrowser_http", "fetching serverlist, url='%s' dns=%s%s", pRequest->Url(), EncryptedDns ? "encrypted" : "system", Direct ? " direct" : "");
 			// 先登记取消入口，再提交给 HTTP；提交失败只撤销本次尝试。
 			m_vActive.push_back({Index, DnsFallback, Direct, std::move(pRequest), nullptr});
 			try
@@ -542,7 +542,7 @@ namespace
 						m_BestUrlIndex = Attempt.m_Index;
 						++m_Revision;
 						Save(Result->m_Body, Result->m_Age);
-						log_info("serverbrowser_http", "published serverlist, url='%s' age=%ds", m_vUrls[m_BestUrlIndex].c_str(), Result->m_Age);
+						log_debug("serverbrowser_http", "published serverlist, url='%s' age=%ds", m_vUrls[m_BestUrlIndex].c_str(), Result->m_Age);
 					}
 					else
 					{

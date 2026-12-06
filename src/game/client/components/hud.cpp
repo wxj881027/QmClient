@@ -42,6 +42,7 @@
 #include <game/client/components/qmclient/score_hud_layout.h>
 #include <game/client/components/qmclient/spectator_hud_layout.h>
 #include <game/client/components/qmclient/spectator_hud_text.h>
+#include <game/client/components/qmclient/voting_hud.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
@@ -450,7 +451,6 @@ namespace
 	{
 		if(pText == nullptr)
 			return 0.0f;
-		const CUiScopedFloatFontSize ScopedFlags(pTextRender);
 		return std::round(pTextRender->TextBoundingBox(FontSize, pText).m_W);
 	}
 
@@ -3506,8 +3506,9 @@ bool CHud::HasVisibleMediaIsland() const
 	if(g_Config.m_QmHudIslandUseOriginalStyle)
 		return false;
 	EnsureMediaIslandFrameCache();
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || (IslandTakesVote && !GameClient()->m_Scoreboard.IsActive() && (GameClient()->m_Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive));
+	const auto &Voting = GameClient()->m_Voting;
+	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
+	return m_MediaIslandFrameCache.m_HasVisible || m_MediaIslandAnimState.m_SwapSlice.m_Active || VoteVisible;
 }
 
 bool CHud::HasIncomingSwapSlice() const
@@ -3594,8 +3595,8 @@ float CHud::GetTopIslandAvoidanceRight() const
 	const bool ShowMapProgress = MapProgressSurface() == QmHudMapProgress::ESurface::ISLAND;
 	const auto LeftPlan = QmHudMediaIslandPlanLeftWing(HasMediaState, ShowTeam, ShowFrozenSummary, ShowRecordingStatus, ShowMapProgress, ShowInfoStack, TimerCapsule.m_Visible);
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	const bool VoteVisible = IslandTakesVote && !GameClient()->m_Scoreboard.IsActive() && (GameClient()->m_Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive);
+	const auto &Voting = GameClient()->m_Voting;
+	const bool VoteVisible = (Voting.IsVoting() || m_MediaIslandAnimState.m_VoteActive) && Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
 	const bool SwapSliceActive = m_MediaIslandAnimState.m_SwapSlice.m_Active || HasIncomingSwapSlice();
 	const bool ShowTopRow = HasMediaState || ShowInfoStack || TimerCapsule.m_Visible || ShowRecordingStatus || ShowSpectatorSatellite || LeftPlan.HasNonMediaLeftContent();
 	if(!ShowTopRow && !ShowMapProgress && !VoteVisible && !SwapSliceActive)
@@ -4041,13 +4042,13 @@ void CHud::RenderMediaIsland()
 	const bool ShowMapProgressRow = ShowMapProgress && !LeftPlan.m_MapProgressOnLeft;
 	const bool ShowTopRow = HasMediaState || ShowInfoStack || TimerCapsule.m_Visible || ShowRecordingStatus || ShowSpectator || LeftPlan.HasNonMediaLeftContent();
 
-	const bool IslandTakesVote = QmHudIslandTakesOverVoteHud(g_Config.m_QmHudIslandUseOriginalStyle != 0, QmUiMobilePlatform(), Client()->State() == IClient::STATE_ONLINE, GameClient()->m_HudEditor.IsActive());
-	const bool ShowIslandVote = IslandTakesVote && GameClient()->m_Voting.IsVoting() && !GameClient()->m_Scoreboard.IsActive() && !RenderFinish;
+	const auto &Voting = GameClient()->m_Voting;
+	const bool IslandTakesVote = Voting.GetVoteHudSurface() == EVoteHudSurface::ISLAND;
+	const bool ShowIslandVote = IslandTakesVote && Voting.IsVoting() && !RenderFinish;
 	auto &Vote = AnimState.m_Vote;
 	CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 	if(ShowIslandVote)
 	{
-		const auto &Voting = GameClient()->m_Voting;
 		if(!AnimState.m_VoteActive || str_comp(AnimState.m_aVoteDescription, Voting.VoteDescription()) != 0)
 		{
 			for(const char *pNode : {"vote_alpha", "vote_compact", "vote_yes", "vote_no"})
@@ -4067,7 +4068,7 @@ void CHud::RenderMediaIsland()
 	else if(AnimState.m_VoteActive)
 	{
 		AnimState.m_VoteCloseElapsed = static_cast<float>(Now - AnimState.m_VoteLastTick) / time_freq();
-		if(!IslandTakesVote || GameClient()->m_Scoreboard.IsActive() || RenderFinish || AnimState.m_VoteCloseElapsed >= 0.4f || g_Config.m_QmUiMotionLevel <= 0)
+		if(!IslandTakesVote || RenderFinish || AnimState.m_VoteCloseElapsed >= 0.4f || g_Config.m_QmUiMotionLevel <= 0)
 			AnimState.m_VoteActive = false;
 	}
 	if(AnimState.m_VoteActive)
@@ -4094,7 +4095,7 @@ void CHud::RenderMediaIsland()
 
 	const int64_t AutoCollapseTicks = std::max<int64_t>(1, (int64_t)3000 * time_freq() / 1000);
 	const bool WasLyricsActive = AnimState.m_LyricsActive;
-	bool MediaChanged = HasMediaState != AnimState.m_HasTrackIdentity;
+	// bool MediaChanged = HasMediaState != AnimState.m_HasTrackIdentity;
 
 	if(HasMediaState)
 	{
@@ -4120,7 +4121,7 @@ void CHud::RenderMediaIsland()
 			Now,
 			TrackInput);
 
-		MediaChanged |= TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED;
+		// MediaChanged |= TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED;
 		if(QmHudMediaIslandShouldRevealTrackDetails(
 			   TrackUpdate,
 			   HadMeaningfulTrackIdentity,
@@ -4147,9 +4148,10 @@ void CHud::RenderMediaIsland()
 		AnimState.m_TrackDetailsUntilTick = 0;
 	}
 
-	UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
-				 !AnimState.m_VoteActive && !RenderFinish,
-		MediaChanged);
+	// 暂停灵动岛待机动作。恢复时一并取消上方两处 MediaChanged 的注释。
+	// UpdateIslandIdle(SwapList.m_Count == 0 && !SwapSliceActive && !GameClient()->m_Voting.IsVoting() &&
+	// 			 !AnimState.m_VoteActive && !RenderFinish,
+	// 	MediaChanged);
 
 	if(LyricsActive || (HasMediaState && AlwaysShowTrackDetails))
 	{
@@ -4778,7 +4780,21 @@ void CHud::RenderMediaIsland()
 	const unsigned int PrevFlags = TextRender()->GetRenderFlags();
 	const ColorRGBA PrevTextColor = TextRender()->GetTextColor();
 	const ColorRGBA PrevOutlineColor = TextRender()->GetTextOutlineColor();
-	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	const bool SubpixelText = EntranceSprings.m_DropProgress != 1.0f || EntranceSprings.m_ExpandProgress != 1.0f ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(CapsuleNode, EUiAnimProperty::HEIGHT) ||
+				  AnimRuntime.HasActiveAnimation(PanelExtraNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TimerSlotNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TimerSlotNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(StatusBoxNode, EUiAnimProperty::WIDTH) ||
+				  AnimRuntime.HasActiveAnimation(TitleNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackTitleInNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackTitleOutNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackMetaInNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(TrackMetaOutNode, EUiAnimProperty::POS_X) ||
+				  AnimRuntime.HasActiveAnimation(StackBlendNode, EUiAnimProperty::ALPHA);
+	TextRender()->SetRenderFlags(SubpixelText ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0);
 
 	// 将玩家保存的 HUD 原点固定在布局目标中心，避免编辑器平移抵消胶囊的位置弹簧。
 	const CUIRect EditorAnchorRect = TimerCapsule.m_Visible ?
@@ -5281,9 +5297,8 @@ void CHud::RenderMediaIsland()
 
 				if(ShowInfoStack)
 				{
-					// 状态区文本用连续字号绘制，与 MeasureInfoStackLineWidth 的测量口径一致：
-					// 字号过渡因此是贴图等比缩放，不会在整像素档之间跳。
-					const CUiScopedFloatFontSize ScopedFloatFontSize(TextRender());
+					// 位置和行数收敛后，状态区回到整像素字号。
+					const CUiScopedFloatFontSize ScopedFloatFontSize(TextRender(), SubpixelText);
 					// 连接质量图标（数据流量语义，常驻）：对局中按延迟分档，其余空信号档；
 					// 驻信息栈左缘，文本组整体右移让位。
 					const CUIRect SignalIconRect{StatusSectionX + StatusPaddingLeft + ConnectionSlot.m_Inset,
@@ -6329,7 +6344,7 @@ inline float CHud::GetMovementInformationBoxHeight()
 {
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active && (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW || GameClient()->m_aClients[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId].m_SpecCharPresent))
 		return g_Config.m_ClShowhudPlayerPosition ? 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT + 2.0f : 0.0f;
-	float BoxHeight = 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT * (g_Config.m_ClShowhudPlayerPosition + g_Config.m_ClShowhudPlayerSpeed) + 2.0f * MOVEMENT_INFORMATION_LINE_HEIGHT * g_Config.m_ClShowhudPlayerAngle;
+	float BoxHeight = 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT * (g_Config.m_ClShowhudPlayerPosition + g_Config.m_ClShowhudPlayerSpeed) + MOVEMENT_INFORMATION_LINE_HEIGHT * g_Config.m_ClShowhudPlayerAngle;
 	// 新增玩家统计显示行（3行：存活时长、救醒/落水、出钩比例）
 	if(g_Config.m_QmPlayerStatsHud)
 	{
@@ -6629,8 +6644,6 @@ void CHud::RenderMovementInformation()
 			if(ShowAngle)
 			{
 				TextRender()->Text(LeftX, y, Fontsize, Localize("Angle:"), -1.0f);
-				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
-
 				UpdateMovementInformationTextContainer(m_PlayerAngleTextContainerIndex, Fontsize, Info.m_Angle, m_PlayerPrevAngle);
 				RenderMovementInformationTextContainer(m_PlayerAngleTextContainerIndex, TextRender()->DefaultTextColor(), RightX, y);
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;

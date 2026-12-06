@@ -736,6 +736,24 @@ void CPlayers::RenderWeaponTrajectory(
 	GameClient()->m_QmWeaponTrajectory.Render(pPrevChar, pPlayerChar, ClientId);
 }
 
+std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, int ClientId, float Intra) const
+{
+	if(Cur.m_HookState > 0 && Cur.m_HookedPlayer == -1 && in_range(ClientId, MAX_CLIENTS - 1))
+		Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+
+	return QmRenderedHookPosition(Prev, Cur, Intra, [&](int HookedPlayer) -> std::optional<vec2> {
+		if(!in_range(HookedPlayer, MAX_CLIENTS - 1))
+			return std::nullopt;
+		// 服务器快照失活不代表练习分支里没有这个角色。
+		if(!GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
+			GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
+			return std::nullopt;
+		if(g_Config.m_QmSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+			return GameClient()->GetSmoothPos(HookedPlayer);
+		return GameClient()->m_aClients[HookedPlayer].m_RenderPos;
+	});
+}
+
 void CPlayers::RenderHook(
 	const CScreenRect &ScreenRect,
 	const CNetObj_Character *pPrevChar,
@@ -744,28 +762,11 @@ void CPlayers::RenderHook(
 	int ClientId,
 	float Intra)
 {
-	if(pPlayerChar->m_HookState <= 0)
+	const auto HookPosition = GetHookRenderPosition(*pPrevChar, *pPlayerChar, ClientId, Intra);
+	if(!HookPosition)
 		return;
-
-	CNetObj_Character Prev;
-	CNetObj_Character Player;
-	Prev = *pPrevChar;
-	Player = *pPlayerChar;
-
+	const vec2 HookPos = *HookPosition;
 	CTeeRenderInfo RenderInfo = *pRenderInfo;
-
-	// don't render hooks to not active character cores
-	const int HookedPlayer = pPlayerChar->m_HookedPlayer;
-	if(HookedPlayer != -1 && !in_range(HookedPlayer, MAX_CLIENTS - 1))
-		return;
-	// 服务器快照失活不代表练习分支里没有这个角色：分身被击杀或暂停时，
-	// 钩子仍然挂在分支世界的目标上，不能因为快照门把整条钩绳藏掉。
-	if(HookedPlayer != -1 && !GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
-		GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
-		return;
-
-	if(ClientId >= 0)
-		Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 
 	bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
 	float Alpha = (OtherTeam || ClientId < 0) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f;
@@ -783,7 +784,7 @@ void CPlayers::RenderHook(
 	if(in_range(ClientId, MAX_CLIENTS - 1))
 		Position = GameClient()->m_aClients[ClientId].m_RenderPos;
 	else
-		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), Intra);
+		Position = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pPlayerChar->m_X, pPlayerChar->m_Y), Intra);
 
 	// draw hook
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -791,20 +792,6 @@ void CPlayers::RenderHook(
 		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.5f);
 
 	vec2 Pos = Position;
-	vec2 HookPos;
-
-	if(in_range(pPlayerChar->m_HookedPlayer, MAX_CLIENTS - 1))
-	{
-		HookPos = GameClient()->m_aClients[pPlayerChar->m_HookedPlayer].m_RenderPos;
-		if(g_Config.m_QmSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
-		{
-			HookPos = GameClient()->GetSmoothPos(pPlayerChar->m_HookedPlayer);
-		}
-	}
-	else
-	{
-		HookPos = mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Player.m_HookX, Player.m_HookY), Intra);
-	}
 
 	if((Pos.x < ScreenRect.m_TopLeft.x && HookPos.x < ScreenRect.m_TopLeft.x) ||
 		(Pos.x > ScreenRect.m_BottomRight.x && HookPos.x > ScreenRect.m_BottomRight.x) ||

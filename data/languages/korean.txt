@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == 중단
 
+Above foreground
+== 전경 위
+
 Accumulated client launch count (used by the sponsor reminder)
 == 누적 클라이언트 실행 횟수(후원 알림에 사용)
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 로그 파일 상세도 조정 (-3=없음, -2=오류만, -1=경고, 0=정보, 1=디버그, 2=추적)
 
+Adjust main-world ghost visibility and the fast practice timer
+== 메인 월드 고스트 표시와 빠른 연습 타이머 조정
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == 모든 플레이어
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 나머지 모든 바인드로, 점수판, 관전, 콘솔, 스크린샷, 이모티콘, 연습 도구가 있습니다.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== 나머지 키 바인딩: 점수판, 관전, 콘솔, 스크린샷 및 이모티콘.
 
 All sounds
 == 모든 사운드
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == 키 지정 개요
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== 구조, 체크포인트, 재시작, 순간이동, 녹화 및 연습 메뉴 동작 바인딩
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == 흑섬: 공허의 균열
+
+Black hole
+== 블랙홀
 
 Blank asset auto fallback
 == 빈 자산 자동 대체
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 밝은 배경은 글자 대비를 떨어뜨리니, 오버레이는 충분히 어둡게 유지하세요.
+
+Bright orange gradient
+== 밝은 주황 그라데이션
 
 Brightness shift
 == 밝기 전환
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 단어 목록을 준비할 수 없습니다. 이전 단어 목록을 유지합니다.
 
-Cannot read cfg file
-== CFG 파일을 읽을 수 없습니다
-
 Cannot read complete word list file. Previous words remain active.
 == 단어 목록 파일을 완전히 읽을 수 없습니다. 이전 단어 목록을 유지합니다.
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == 카테고리 이름
+
+Celestial theme
+== 천체 테마
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 천체 칭호 테마: 달, 태양, 지구, 샛별, 블랙홀
 
 Censor replacement character
 == 차단 단어 대체 문자
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Steam 확인 중…
 
+Cherry pink gradient
+== 벚꽃 분홍 그라데이션
+
 China rank
 == 중국 순위
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == 클래식 원호
 
+Classic float
+== 클래식 부유
+
+Classic ice blue
+== 클래식 아이스 블루
+
 Classic PowerShell
 == 클래식 PowerShell
+
+Classic text
+== 클래식 글자색
+
+Classic text palette
+== 클래식 글자색 팔레트
+
+Classic title text palette (1-5)
+== 클래식 칭호 글자색 팔레트(1–5)
 
 Clear
 == 지우기
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 더미 전환, 더미 점프 또는 더미 복사 옆의 키 칸을 클릭하고 원하는 키를 누르세요.
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== 동작 옆의 키 입력란을 클릭한 뒤 사용할 키를 누르세요. 연습 메뉴에 표시되는 동작과 같습니다.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 찬성과 반대 옆의 키 칸을 클릭하고 각각 원하는 키를 누르세요.
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone 번호로 맵의 tune 영역에 색상 적용
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 현재 플레이어의 속도와 접근 방향에 따라 근처 가속 타일 라벨의 색상을 바꿉니다.
 
 Color of authenticated player names on scoreboard
 == 점수판에 인증된 플레이어 이름 색상
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == 사용자 지정 칭호
 
+Custom title text color
+== 칭호 글자색 직접 선택
+
 Custom translation prompt (overrides built-in)
 == 사용자 정의 번역 프롬프트 (내장 프롬프트 덮어쓰기)
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 사용 중단됨. 'vote_muteid <client_id> <seconds> <reason>' 또는 'vote_muteip <ip> <seconds> <reason>' 를 사용하세요
+
+Depth background
+== 깊이 배경
 
 Depth freeze tile overlay alpha (0-100)
 == 심층 빙결 타일 오버레이 알파 (0-100)
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == 더미 네임플레이트 강도 행 Y 오프셋
 
+Dummy name plate title X offset
+== 더미 명찰 제목 X 오프셋
+
+Dummy name plate title Y offset
+== 더미 명찰 제목 Y 오프셋
+
 Dummy skin
 == 더미 스킨
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 각 서비스에는 해당 API 키와 네트워크 연결이 필요합니다. 키를 바꾼 뒤에는 테스트 번역을 다시 실행하세요.
+
+Earth
+== 지구
 
 Ease in out quad
 == 이즈 인 아웃 쿼드
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == 기본 에셋 로드 실패: %s
 
-Failed to open the link '%s' in the default web browser.
-== 기본 브라우저에서 링크 '%s'을(를) 열 수 없습니다.
-
 Failed to prepare main asset image.
 == 주요 에셋 이미지를 준비하지 못했습니다.
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == 화면에 맞추기
+
+Fix the problems in this cfg before applying it
+== 적용하기 전에 이 cfg의 문제를 해결하세요
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 많은 인원의 서버에서는 행 높이를 고정하고 마우스 휠로 스크롤하여 표시합니다
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 생성된 외곽선 두께
 
+Gently follow the camera
+== 카메라를 부드럽게 따라가기
+
 Get all weapons
 == 모든 무기 얻기
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == 키프레임으로 이동
+
+Go!
+== 출발!
 
 Gores
 == 고어스
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 관전자로 이동시킬 클라이언트 ID 가 잘못됨
 
+Invalid color '%s'
+== 유효하지 않은 색상 '%s'
+
 Invalid command or parameters.
 == 명령 또는 매개변수가 올바르지 않습니다.
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == 잘못된 ID
 
+Invalid integer '%s'
+== 유효하지 않은 정수 '%s'
+
 Invalid map file or filename.
 == 잘못된 맵 파일 또는 파일 이름입니다.
 
+Invalid number '%s'
+== 유효하지 않은 숫자 '%s'
+
 Invalid option
 == 잘못된 옵션
+
+Invalid option '%s'
+== 유효하지 않은 옵션 '%s'
 
 Invalid or duplicate configuration path.
 == 설정 경로가 올바르지 않거나 중복됩니다.
 
 Invalid path
 == 잘못된 경로
+
+Invalid player target '%s'
+== 유효하지 않은 플레이어 대상 '%s'
 
 Invalid public word list response. Previous words remain active.
 == 공용 금칙어 응답이 올바르지 않습니다. 기존 단어를 계속 사용합니다.
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == 카오모지
 
+Karaoke shimmer
+== 빛나는 노래방
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 이동, 점프, 발사, 갈고리 키와 카메라 줌, 표시 관련 단축키입니다.
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== 연습 구조, 체크포인트, 연습 월드 재시작, 순간이동, 녹화 및 연습 메뉴를 여는 키입니다.
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 두 번째 tee를 위한 키로, 전환하고 점프·발사·갈고리를 시키며 내 움직임을 복사합니다.
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == 라이브 디렉터
+
+Live speedup label colors
+== 가속 타일 라벨 색상 실시간 변경
 
 LLM API
 == LLM API
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == 맵 투표 사이의 최소 시간 (초)
 
+Mint green gradient
+== 민트색 그라데이션
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == 플레이어가 맵 변경 투표를 요청할 수 있기까지 서버에서 보내야 하는 시간 (분) (0 = 비활성화)
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == 기타
+
+Missing argument '%s'
+== 인수 '%s'이(가) 누락되었습니다
 
 Mix rate
 == 믹스 레이트
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == 팀원이 더 있습니다...
+
+Morning star
+== 샛별
 
 Morph
 == 변형
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == 네임플레이트 강도 행 Y 오프셋
+
+Name plate title X offset
+== 명찰 제목 X 오프셋
+
+Name plate title Y offset
+== 명찰 제목 Y 오프셋
 
 Name plates offset
 == 이름표 오프셋
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == 아직 cfg 파일이 없습니다
-
-No cfg open
-== 열린 CFG 없음
 
 No changes since last save
 == 마지막 저장 이후 변경 사항 없음
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == 외곽선
 
+Outline color count
+== 외곽선 색상 수
+
 Outline global opacity
 == 외곽선 전체 불투명도
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == 부위는 스킨 파일에 저장됩니다. 저장하지 않은 변경은 페이지를 떠나면 사라집니다.
+
+Pass threshold
+== 통과 속도 기준
 
 Password
 == 비밀번호
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == 위치:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== 맵을 혼자 연습하고, 메인 월드 고스트를 숨기고, 이번 시간을 표시하며, 연습 명령을 키에 지정합니다.
 
 Practice mode can't be enabled in team 0 mode.
 == 팀 0 모드에서는 연습 모드를 활성화할 수 없습니다
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == 모든 친구 교체
 
-Replace binding
-== 바인드 교체
-
 Replace entity and wall textures with procedural fills and effects
 == 엔티티와 벽 텍스처를 절차적 채우기와 효과로 대체합니다
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == 바깥 모서리 둥글게
 
+Rounded pill
+== 둥근 캡슐
+
 Route Echo messages to notifications
 == Echo 메시지를 알림으로 전달
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == 저장
 
+Save (Ctrl+S)
+== 저장 (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == 마지막으로 설정한 초 동안의 리플레이를 저장
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == 금지 목록을 파일에 저장
+
+Save before renaming
+== 이름을 바꾸기 전에 저장하세요
 
 Save changes
 == 변경 사항 저장
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == 현재 팀 저장
 
+Save the file first
+== 먼저 파일을 저장하세요
+
 Save the team as %s
 == 팀을 %s(으)로 저장
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == 저장했습니다
+
+Saved and applied %d binds
+== %d개 바인드를 저장하고 적용했습니다
 
 Saved with your title and shared with other QmClient players.
 == 칭호와 함께 저장되며 다른 QmClient 플레이어에게 공유됩니다.
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == 더미의 작은 화면 표시
 
+Show a subtle shimmer on title text
+== 칭호 글자에 은은한 광택 표시
+
 Show advanced translation options
 == 고급 번역 옵션 표시
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 선택한 쿼드의 경계 표시. 여러 쿼드의 경계 사각형을 표시함. 그룹 정렬 시 유용함
+
+Show brackets around plain titles
+== 텍스트 전용 칭호에 괄호 표시
+
+Show brackets around titles without a backdrop
+== 배경이 없는 칭호에 괄호 표시
 
 Show broadcast messages in-game
 == 게임 내에서 방송 메시지 표시
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == 이름표에 국기 표시
 
+Show floating lyrics in the map
+== 맵에 떠다니는 가사 표시
+
 Show freeze bar under frozen players indicating thaw time
 == 얼어붙은 플레이어 아래에 해동 시간을 나타내는 프리즈 바 표시
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == 고스트 방향 표시
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== 맵에 빛나며 떠 있는 가사를 표시합니다. 새 가사는 나타난 위치에 고정되고 이전 가사는 위로 떠오르며 서서히 사라집니다
 
 Show Gores drown board
 == Gores 익사 보드 표시
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == 얼음 발사체와 레이저가 Tee를 얼릴 수 있는 범위 표시
 
+Show the celestial title backdrop
+== 천체 칭호 배경 표시
+
 Show the chat scrollbar on the right
 == 채팅 스크롤바를 오른쪽에 표시
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD에 이번 연습 시간을 표시합니다
 
+Show the QmClient logo on the title
+== 칭호에 QmClient 로고 표시
+
+Show the QmClient logo on the title backdrop
+== 칭호 배경에 QmClient 로고 표시
+
 Show the reason in name plates
 == 네임플레이트에 사유 표시
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == 서버 규칙 표시
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 엔티티 오버레이가 꺼져 있어도 수평·수직 가속 타일을 역방향으로 통과하는 데 필요한 속도를 표시합니다.
+
 Show tiles layers from BG map
 == 배경 맵의 타일 레이어 표시
 
 Show timestamp on screenshots
 == 스크린샷에 타임스탬프 표시
+
+Show title backdrop
+== 칭호 배경 표시
 
 Show title setting hints immediately in small text
 == 칭호 설정 도움말을 작은 글씨로 즉시 표시
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == 소프트 데이
 
+Soft reveal
+== 부드러운 등장
+
 Solid
 == 단색
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == 속도:
 
+Speedup label opacity
+== 가속 타일 라벨 불투명도
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 가속 타일 통과 속도 기준(0: 안정, 1: 최소, 2: 범위).
+
+Speedup reverse hint
+== 가속 타일 역방향 통과 안내
+
 Sphere
 == 구체
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == 후원자 칭호
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 후원자 칭호 모양: 0 = 캡슐, 1–5 = 텍스트 색상 조합
-
 Sponsor title badge opacity (0-100)
 == 후원자 칭호 전체 불투명도 (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 후원자 칭호 스타일: 0 = 달, 1 = 태양
 
 Sponsors:
 == 스폰서:
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == 별
+
+Star aura
+== 별의 후광
+
+Star horizon
+== 별의 지평선
 
 Stardust: Constellation
 == 별가루: 별자리
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == 상태 구성：
+
+Stay in the map
+== 맵에 고정
 
 Steam client path
 == Steam 클라이언트 경로
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick 조준
+
+Subtle title text shimmer
+== 칭호 글자에 은은한 광택
 
 Success
 == 성공
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient를 지원해 주셔서 감사합니다
 
+That cfg file does not exist yet
+== 해당 cfg 파일이 아직 없습니다
+
 The audio device couldn't be initialised.
 == 오디오 장치를 초기화할 수 없습니다.
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == 테마
 
+Theme gradient
+== 테마 그라데이션
+
+Theme solid
+== 테마 단색
+
 Themes directory
 == 테마 디렉터리
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == 이 옵션은 내 클라이언트의 예측만 바꾸며, 다른 플레이어가 보는 화면에는 영향이 없습니다.
-
-These references will stop working:
-== 다음 참조는 작동하지 않게 됩니다:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == 사고 제어는 모델 서버에 따라 다릅니다. 서버 기본값이 사고 비활성화를 보장하지는 않습니다.
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == 제목
 
+Title backdrop shape
+== 칭호 배경 모양
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 칭호 배경 모양: 0 = 캡슐, 1 = 후광, 2 = 지평선
+
 Title bob angular speed in 1/100 rad/s
 == 칭호 흔들림 각속도 (1/100 rad/s)
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 칭호 서버가 아직 채팅 스타일을 지원하지 않습니다
 
+Title server does not support extended appearance yet
+== 칭호 서버가 확장 외형을 아직 지원하지 않습니다
+
 Title server does not support text titles yet
 == 칭호 서버가 아직 텍스트형 칭호를 지원하지 않습니다
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 칭호 스타일
+
+Title text color mode
+== 칭호 글자색 모드
+
+Title text color: theme gradient, theme solid, classic, custom
+== 칭호 글자색: 테마 그라데이션, 테마 단색, 클래식, 사용자 지정
 
 Title too long or contains unsupported characters
 == 칭호가 너무 길거나 지원하지 않는 문자가 있습니다
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == 설정 파일이 너무 많습니다.
+
+Too many nested commands
+== 명령어 중첩이 너무 깊습니다
 
 Too many translation tasks
 == 번역 작업이 너무 많음
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == 튜닝 매개변수
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== "메인 월드 고스트 표시"를 끄면 다른 플레이어를 포함해 서버에서 오는 모든 Tee가 숨겨집니다. 켜 둔 상태에서는 불투명도 슬라이더로 보이는 정도를 정할 수 있습니다. 바인드 행은 연습 메뉴와 같은 명령을 보내므로 채팅창을 열 필요가 없습니다.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== "메인 월드 고스트 표시"를 끄면 다른 플레이어를 포함한 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 보일지 설정할 수 있습니다. 설정 > 컨트롤에서 빠른 연습을 열어 연습 메뉴 명령에 키를 바인딩하세요.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == "물에 빠지면 자동 채팅"을 켜고 보낼 "채팅 메시지"를 입력한 뒤, 원하면 "물에 빠지면 이모티콘 보내기"와 이모티콘 ID를 설정하세요.
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 알 수 없는 인수입니다. '/rescuemode list'를 확인하세요
 
+Unknown command '%s'
+== 알 수 없는 명령어 '%s'
+
+Unknown command '%s' (did you mean '%s'?)
+== 알 수 없는 명령어 '%s'. '%s'을(를) 입력하려던 건가요?
+
 Unknown emote. Use /emote to see available emotes.
 == 알 수 없는 이모트입니다. /emote를 사용하여 사용 가능한 이모트를 확인하세요
 
+Unknown key '%s'
+== 알 수 없는 키 '%s'
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 알 수 없는 매개변수입니다. 허용 값: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== 알 수 없는 설정 항목 '%s'
 
 Unknown sponsor chat style
 == 알 수 없는 후원자 채팅 스타일
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == 저장되지 않은 변경 사항
 
+Unterminated quote
+== 따옴표가 닫히지 않았습니다
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 다른 플레이어의 큰 이모티콘 또는 발사 이모티콘 표시를 끄면 화면이 깔끔해집니다. 발사 이모티콘 키를 눌러 발사 모드를 켜고 끄는 키를 지정하세요.
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == 제목 없음
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 일반적이지 않은 재생률은 티어링을 일으킬 수 있으니 모니터의 기본 재생률을 사용하는 것이 좋습니다.
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 동결 중 고정 예측 여유 사용
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== 재시작 키는 빠르게 누를 수 있는 위치에 두고 녹화 키는 이동 조작과 분리하세요.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 대체 안티핑 평활화 사용, cl_antiping_smooth와 호환되지 않음
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == 유효
 
+Value '%s' is out of range
+== 값 '%s'이(가) 범위를 벗어났습니다
+
 Vanilla skins only
 == 바닐라 스킨만 표시
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == 선택한 포즈 파일 보기
+
+Violet gradient
+== 보라색 그라데이션
 
 Virtual joystick which always uses fire.
 == 항상 발사를 사용하는 가상 조이스틱입니다.
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == 월드 가사
+
+World lyrics anchor
+== 월드 가사 고정 위치
+
+World lyrics atmosphere
+== 월드 가사 분위기 효과
+
+World lyrics color
+== 월드 가사 색상
+
+World lyrics layer
+== 월드 가사 레이어
+
+World lyrics style
+== 월드 가사 스타일
+
+World speedup label opacity (0: invisible, 100: opaque).
+== 맵에 표시되는 가속 타일 라벨의 불투명도(0: 보이지 않음, 100: 불투명).
 
 Write local console contents to a text file
 == 로컬 콘솔 내용을 텍스트 파일로 저장
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == %d 명 더…
+
+[Speedup reverse hint]
+Minimum
+== 최소
+
+[Speedup reverse hint]
+Range
+== 범위
+
+[Speedup reverse hint]
+Stable
+== 안정
 
 [Start menu]
 Play

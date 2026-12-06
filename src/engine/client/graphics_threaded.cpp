@@ -4364,7 +4364,12 @@ int CGraphics_Threaded::InitWindow()
 		MetalFallbackAttempted = true;
 		// DDNET_DRIVER has precedence over the config, so force the fallback backend
 		// explicitly for this second initialization attempt.
+#if defined(CONF_BACKEND_OPENGL_ES)
+		// iOS/Android 只有 OpenGL ES；显式 override 会绕过 DetectBackend 的 GLES 收敛。
+		m_pBackend->SetBackendOverride(BACKEND_TYPE_OPENGL_ES);
+#else
 		m_pBackend->SetBackendOverride(BACKEND_TYPE_OPENGL);
+#endif
 		const auto SafeConfig = graphics_backend::SafeBackendConfig();
 		str_copy(g_Config.m_GfxBackend, SafeConfig.m_pBackend);
 		g_Config.m_GfxGLMajor = SafeConfig.m_GLMajor;
@@ -4373,7 +4378,7 @@ int CGraphics_Threaded::InitWindow()
 		g_Config.m_GfxFsaaSamples = SafeConfig.m_FsaaSamples;
 		g_Config.m_GfxFullscreen = SafeConfig.m_Fullscreen;
 		g_Config.m_GfxBorderless = SafeConfig.m_Borderless;
-		log_warn("gfx", "Failed to initialize Metal. Falling back once to OpenGL %d.%d.%d in windowed mode without FSAA.", SafeConfig.m_GLMajor, SafeConfig.m_GLMinor, SafeConfig.m_GLPatch);
+		log_warn("gfx", "Failed to initialize Metal. Falling back once to %s %d.%d.%d in windowed mode without FSAA.", SafeConfig.m_pBackend, SafeConfig.m_GLMajor, SafeConfig.m_GLMinor, SafeConfig.m_GLPatch);
 		ErrorCode = IssueInit();
 		if(ErrorCode == 0)
 			return FinishSuccessfulInit();

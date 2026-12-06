@@ -67,6 +67,8 @@ enum ETextRenderFlags
 	// 字号按浮点使用：字形仍按物理像素整档光栅化（缓存不膨胀），但绘制尺寸取原字号，
 	// 于是字号连续变化时是平滑缩放而不是逐档跳。用于需要字号过渡的 HUD 文本。
 	TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE = 1 << 11,
+	// 保留像素级字形排版，绘制容器时允许亚像素平移。
+	TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET = 1 << 12,
 };
 
 enum class EFontPreset
@@ -75,6 +77,15 @@ enum class EFontPreset
 	ICON_FONT,
 	ICON_FONT_BOLD,
 	ICON_FONT_FILL,
+};
+
+struct STextContainerLayout
+{
+	vec2 m_PixelScale{};
+	unsigned m_RenderFlags = 0;
+	EFontPreset m_FontPreset = EFontPreset::DEFAULT_FONT;
+
+	bool operator==(const STextContainerLayout &) const = default;
 };
 
 namespace FontIcons
@@ -340,6 +351,15 @@ struct STextSweepParams
 	float m_HalfWidth = 1.0f;
 	float m_Slant = 0.0f;
 	ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	// 非负值按已排版字符的实际位置定位光带，自动选择对应行。
+	float m_CharacterProgress = -1.0f;
+};
+
+struct STextGlyphFill
+{
+	// 取色坐标为码点序号加字形内横向进度，以及字形内纵向进度。
+	float (*m_pfnLift)(int Character, const void *pContext) = nullptr;
+	bool m_UseOutlineTexture = false;
 };
 
 // Allow to render multi colored text in one go without having to call TextEx() multiple times.
@@ -406,6 +426,8 @@ public:
 	bool m_CalculateVisualBoundingBox = false;
 	// 按需缓存实际绘制的行范围，用于逐行扫光。
 	bool m_TrackLineRanges = false;
+	// 仅在需要按码点绘制动态效果时登记字形，隐式启用行范围。
+	bool m_TrackGlyphPositions = false;
 	bool m_HasVisualBoundingBox = false;
 	float m_VisualLeft = 0.0f;
 	float m_VisualRight = 0.0f;
@@ -620,6 +642,8 @@ public:
 
 	virtual void SetRenderFlags(unsigned Flags) = 0;
 	virtual unsigned GetRenderFlags() const = 0;
+	// 持久容器的排版状态取自当前投影，不包含一次性上传提示。
+	virtual STextContainerLayout GetTextContainerLayout() const = 0;
 	// 图集重排或配置字体解析变化时递增；普通上传及保留像素 UV 的扩容不失效。
 	virtual uint64_t GlyphAtlasRevision() const = 0;
 	virtual bool RasterizeGlyphSdf(int Codepoint, int FontSize, unsigned char *pPixels, int CellSize, ivec2 &BitmapSize) { return false; }
@@ -703,11 +727,12 @@ public:
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)
 	// 同步取色并绘制已有布局的字形填充；采样坐标相对容器起点，不保存回调上下文。
-	virtual void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y)
+	virtual void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y, const STextGlyphFill *pGlyphFill = nullptr)
 	{
 		RenderTextContainer(Index, Tint, ColorRGBA(0, 0, 0, 0), X, Y); // NOLINT(performance-unnecessary-value-param)
 	}
 	// 排版时启用 m_TrackLineRanges 后，返回包含绘制字形的行数。
+	virtual bool GetTextContainerCharacterPosition(STextContainerIndex Index, float CharacterProgress, vec2 &Position) { return false; } // NOLINT(performance-unnecessary-value-param)
 	virtual int GetTextContainerRenderedLineCount(STextContainerIndex TextContainerIndex) { return 0; } // NOLINT(performance-unnecessary-value-param)
 
 	virtual STextBoundingBox GetBoundingBoxTextContainer(STextContainerIndex TextContainerIndex) = 0;

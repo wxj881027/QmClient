@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == Annuler
 
+Above foreground
+== Devant le premier plan
+
 Accumulated client launch count (used by the sponsor reminder)
 == Nombre cumulé de lancements du client (pour le rappel)
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Ajuster la verbosité du fichier journal (-3=Aucun, -2=Erreurs uniquement, -1=Avertissement, 0=Info, 1=Débogage, 2=Trace)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Régler la visibilité du fantôme du monde principal et le minuteur d'entraînement rapide
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == Tous les joueurs
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Tous les autres binds : tableau des scores, spectateur, console, captures d'écran, emoticons et outils d'entraînement.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Autres raccourcis : classement, spectateur, console, captures d'écran et émoticônes.
 
 All sounds
 == Tous les sons
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Aperçu des raccourcis
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Assigner le sauvetage, le point de contrôle, le redémarrage, la téléportation, l'enregistrement et les actions du menu d'entraînement
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == Éclair noir : faille du néant
+
+Black hole
+== Trou noir
 
 Blank asset auto fallback
 == Retour automatique pour les ressources vides
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Un fond clair réduit le contraste du texte ; garde l'overlay assez sombre.
+
+Bright orange gradient
+== Dégradé orange vif
 
 Brightness shift
 == Changement de luminosité
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Impossible de préparer la liste de mots. Les mots précédents restent actifs.
 
-Cannot read cfg file
-== Impossible de lire le fichier CFG
-
 Cannot read complete word list file. Previous words remain active.
 == Impossible de lire tout le fichier. Les mots précédents restent actifs.
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == Nom de la catégorie
+
+Celestial theme
+== Thème céleste
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Thème céleste du titre : Lune, Soleil, Terre, étoile du matin, trou noir
 
 Censor replacement character
 == Caractère de remplacement pour les mots masqués
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Vérification de Steam…
 
+Cherry pink gradient
+== Dégradé rose cerisier
+
 China rank
 == Classement chinois
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == Arc classique
 
+Classic float
+== Flottement classique
+
+Classic ice blue
+== Bleu glacier classique
+
 Classic PowerShell
 == PowerShell classique
+
+Classic text
+== Couleur de texte classique
+
+Classic text palette
+== Palette de texte classique
+
+Classic title text palette (1-5)
+== Palette classique du texte du titre (1–5)
 
 Clear
 == Effacer
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Clique sur le champ de touche à côté de Basculer le dummy, Saut du Dummy ou Copie du dummy et appuie sur la touche voulue.
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Cliquez sur le champ de touche à côté d'une action et appuyez sur la touche souhaitée. Ce sont les mêmes actions que dans le menu d'entraînement.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Clique sur le champ de touche à côté de Voter oui et Voter non et appuie sur la touche voulue pour chacun.
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Colorer les zones de tune de la carte selon leur numéro de tune zone
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Colore les étiquettes des accélérateurs proches selon la vitesse et le sens d’approche du joueur actuel.
 
 Color of authenticated player names on scoreboard
 == Couleur des noms des joueurs authentifiés sur le tableau des scores
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == Titre personnalisé
 
+Custom title text color
+== Couleur personnalisée du texte du titre
+
 Custom translation prompt (overrides built-in)
 == Invite de traduction personnalisée (remplace l’invite intégrée)
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Obsolète. Utilisez 'vote_muteid <client_id> <secondes> <raison>' ou 'vote_muteip <ip> <secondes> <raison>'
+
+Depth background
+== Arrière-plan en profondeur
 
 Depth freeze tile overlay alpha (0-100)
 == Alpha de la superposition de tuiles de gel profond (0-100)
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Décalage Y de la ligne de force du panneau de nom du dummy
 
+Dummy name plate title X offset
+== Décalage X du titre de la plaque de nom du dummy
+
+Dummy name plate title Y offset
+== Décalage Y du titre de la plaque de nom du dummy
+
 Dummy skin
 == Apparence du Dummy
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Chaque service a besoin de sa propre clé d'API et d'un accès réseau ; relance le test de traduction après avoir changé une clé.
+
+Earth
+== Terre
 
 Ease in out quad
 == Ease in-out quad
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == Échec du chargement de l'actif principal : %s
 
-Failed to open the link '%s' in the default web browser.
-== Impossible d’ouvrir le lien « %s » dans le navigateur par défaut.
-
 Failed to prepare main asset image.
 == Échec de la préparation de l'image de l'élément principal.
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == Ajuster la vue
+
+Fix the problems in this cfg before applying it
+== Corrigez les problèmes de ce cfg avant de l'appliquer
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Sur les serveurs remplis, les lignes du tableau ont une hauteur fixe ; faites défiler avec la molette
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Épaisseur du contour généré
 
+Gently follow the camera
+== Suivre la caméra en douceur
+
 Get all weapons
 == Obtenir toutes les armes
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == Aller à l’image clé
+
+Go!
+== C'est parti !
 
 Gores
 == Gores
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == ID client invalide pour déplacer en spectateurs
 
+Invalid color '%s'
+== Couleur invalide « %s »
+
 Invalid command or parameters.
 == Commande ou paramètres non valides.
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == ID invalide
 
+Invalid integer '%s'
+== Nombre entier invalide « %s »
+
 Invalid map file or filename.
 == Fichier de carte ou nom de fichier invalide.
 
+Invalid number '%s'
+== Nombre invalide « %s »
+
 Invalid option
 == Option invalide
+
+Invalid option '%s'
+== Option invalide « %s »
 
 Invalid or duplicate configuration path.
 == Chemin de configuration invalide ou dupliqué.
 
 Invalid path
 == Chemin non valide
+
+Invalid player target '%s'
+== Joueur cible invalide « %s »
 
 Invalid public word list response. Previous words remain active.
 == Réponse de la liste de mots publique invalide. Les mots précédents restent actifs.
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Karaoké scintillant
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Touches pour se déplacer, sauter, tirer et crocheter, plus le zoom caméra et les raccourcis d'affichage.
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Touches pour le sauvetage d'entraînement, les points de contrôle, le redémarrage du monde d'entraînement, la téléportation, l'enregistrement et le menu d'entraînement.
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Touches pour ton second tee : basculer dessus, le faire sauter, tirer ou crocheter, et copier tes mouvements.
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == Réalisateur en direct
+
+Live speedup label colors
+== Couleurs dynamiques des étiquettes d’accélérateurs
 
 LLM API
 == API LLM
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == Temps minimum entre les votes de carte (en secondes)
 
+Mint green gradient
+== Dégradé vert menthe
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minutes sur le serveur avant qu'un joueur puisse demander un vote de changement de carte (0 = désactivé)
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == Divers
+
+Missing argument '%s'
+== Argument manquant « %s »
 
 Mix rate
 == Taux de mixage
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == Plus de coéquipiers...
+
+Morning star
+== Étoile du matin
 
 Morph
 == Métamorphose
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == Décalage Y de la ligne de force du panneau de nom
+
+Name plate title X offset
+== Décalage X du titre de la plaque de nom
+
+Name plate title Y offset
+== Décalage Y du titre de la plaque de nom
 
 Name plates offset
 == Décalage des plaques de nom
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == Aucun fichier cfg pour l'instant
-
-No cfg open
-== Aucun CFG ouvert
 
 No changes since last save
 == Aucune modification depuis la dernière sauvegarde
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == Contour
 
+Outline color count
+== Nombre de couleurs du contour
+
 Outline global opacity
 == Opacité globale des contours
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == Les parties sont enregistrées dans le fichier de skin ; les modifications non sauvegardées sont perdues en quittant la page.
+
+Pass threshold
+== Seuil de vitesse de franchissement
 
 Password
 == Mot de passe
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == Position :
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Entraînez-vous sur une carte en privé, masquez le fantôme du monde principal, affichez le chronomètre et assignez des touches aux commandes de pratique.
 
 Practice mode can't be enabled in team 0 mode.
 == Le mode entraînement ne peut pas être activé en mode équipe 0.
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == Remplacer tous les amis
 
-Replace binding
-== Remplacer la liaison
-
 Replace entity and wall textures with procedural fills and effects
 == Remplace les textures des entités et des murs par des remplissages et effets procéduraux.
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == Coins extérieurs arrondis
 
+Rounded pill
+== Capsule arrondie
+
 Route Echo messages to notifications
 == Acheminer les messages Echo vers les notifications
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == Sauvegarder
 
+Save (Ctrl+S)
+== Enregistrer (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Sauvegarder une rediffusion des dernières secondes définies
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == Sauvegarder la liste des bannissements dans un fichier
+
+Save before renaming
+== Enregistrez avant de renommer
 
 Save changes
 == Sauvegarder les modifications
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == Sauvegarder l’équipe actuelle
 
+Save the file first
+== Enregistrez d'abord le fichier
+
 Save the team as %s
 == Sauvegarder l’équipe sous %s
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == Enregistré
+
+Saved and applied %d binds
+== Enregistré et %d liaisons appliquées
 
 Saved with your title and shared with other QmClient players.
 == Enregistré avec votre titre et partagé avec les autres joueurs QmClient.
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Afficher une petite vue du Dummy
 
+Show a subtle shimmer on title text
+== Afficher un léger scintillement sur le texte du titre
+
 Show advanced translation options
 == Afficher les options de traduction avancées
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Afficher les limites des quads sélectionnés. Affiche le rectangle englobant pour plusieurs quads. Utile pour aligner un groupe
+
+Show brackets around plain titles
+== Encadrer les titres en texte seul de crochets
+
+Show brackets around titles without a backdrop
+== Encadrer les titres sans fond de crochets
 
 Show broadcast messages in-game
 == Afficher les messages diffusés en jeu
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Afficher le drapeau sur la plaque de nom
 
+Show floating lyrics in the map
+== Afficher les paroles flottantes sur la carte
+
 Show freeze bar under frozen players indicating thaw time
 == Afficher une barre de gel sous les joueurs gelés indiquant le temps de dégel
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == Afficher la direction du fantôme
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Afficher des paroles lumineuses et flottantes sur la carte. Chaque nouvelle ligne reste à l’endroit où elle apparaît ; les précédentes montent et s’estompent
 
 Show Gores drown board
 == Afficher le tableau des noyades Gores
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Afficher les zones où les projectiles et lasers de gel peuvent geler un Tee
 
+Show the celestial title backdrop
+== Afficher le fond du titre céleste
+
 Show the chat scrollbar on the right
 == Afficher la barre de défilement du chat à droite
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == Affiche le temps de la pratique en cours dans le HUD
 
+Show the QmClient logo on the title
+== Afficher le logo QmClient sur le titre
+
+Show the QmClient logo on the title backdrop
+== Afficher le logo QmClient sur le fond du titre
+
 Show the reason in name plates
 == Afficher la raison dans le panneau de nom
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == Afficher les règles du serveur
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Affiche la vitesse nécessaire pour franchir à contresens les accélérateurs horizontaux ou verticaux, même si la superposition des entités est désactivée.
+
 Show tiles layers from BG map
 == Afficher les couches de tuiles de la carte de fond
 
 Show timestamp on screenshots
 == Afficher l'horodatage sur les captures
+
+Show title backdrop
+== Afficher le fond du titre
 
 Show title setting hints immediately in small text
 == Afficher immédiatement les conseils de titre en petits caractères
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == Lumière du jour douce
 
+Soft reveal
+== Apparition douce
+
 Solid
 == Plein
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == Vitesse :
 
+Speedup label opacity
+== Opacité des étiquettes d’accélérateurs
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Seuil de vitesse de franchissement (0 : garanti, 1 : minimal, 2 : plage).
+
+Speedup reverse hint
+== Aide au franchissement des accélérateurs à contresens
+
 Sphere
 == Sphère
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == Titre de soutien
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Apparence du titre de soutien : 0 = capsule, 1–5 = palette du texte
-
 Sponsor title badge opacity (0-100)
 == Opacité du badge du titre de soutien (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Badge du titre de soutien : 0 = lune, 1 = soleil
 
 Sponsors:
 == Sponsors :
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == Étoile
+
+Star aura
+== Aura stellaire
+
+Star horizon
+== Horizon stellaire
 
 Stardust: Constellation
 == Poussière d’étoiles : constellation
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Schéma d'état :
+
+Stay in the map
+== Ancrer sur la carte
 
 Steam client path
 == Chemin du client Steam
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Visée Sub-Tick
+
+Subtle title text shimmer
+== Léger scintillement du texte du titre
 
 Success
 == Réussite
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Merci de soutenir QmClient
 
+That cfg file does not exist yet
+== Ce fichier cfg n'existe pas encore
+
 The audio device couldn't be initialised.
 == Le périphérique audio n'a pas pu être initialisé.
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Thème
 
+Theme gradient
+== Dégradé du thème
+
+Theme solid
+== Couleur unie du thème
+
 Themes directory
 == Répertoire des thèmes
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Ces options ne modifient que la prédiction de votre client ; ce que voient les autres joueurs reste inchangé.
-
-These references will stop working:
-== Les références suivantes cesseront de fonctionner :
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Le contrôle du raisonnement dépend du serveur du modèle. Les réglages par défaut ne garantissent pas sa désactivation.
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == Titre
 
+Title backdrop shape
+== Forme du fond du titre
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Forme du fond du titre : 0 = capsule, 1 = aura, 2 = horizon
+
 Title bob angular speed in 1/100 rad/s
 == Vitesse angulaire de l'oscillation du titre (1/100 rad/s)
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == Le serveur de titres ne gère pas encore les styles de chat
 
+Title server does not support extended appearance yet
+== Le serveur de titres ne prend pas encore en charge l’apparence étendue
+
 Title server does not support text titles yet
 == Le serveur de titres ne prend pas encore en charge les titres textuels
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Style du titre
+
+Title text color mode
+== Mode de couleur du texte du titre
+
+Title text color: theme gradient, theme solid, classic, custom
+== Couleur du texte du titre : dégradé du thème, couleur unie du thème, classique, personnalisée
 
 Title too long or contains unsupported characters
 == Titre trop long ou caractères non pris en charge
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == Trop de fichiers de configuration.
+
+Too many nested commands
+== Commandes imbriquées sur trop de niveaux
 
 Too many translation tasks
 == Trop de tâches de traduction
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == Paramètre de réglage
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tee venant du serveur, autres joueurs compris ; tant qu'il reste actif, le curseur d'opacité règle leur visibilité. Les lignes de raccourci envoient les mêmes commandes que le menu d'entraînement, sans ouvrir le chat.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tee du serveur, y compris les autres joueurs. Lorsque l’option est active, le curseur d’opacité détermine leur visibilité. Dans « Commandes », ouvrez « Entraînement rapide » pour attribuer des touches aux commandes du menu d’entraînement.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Active « Chat auto dans l'eau », saisis le « Message de chat » voulu et, en option, active « Envoyer un emoticon dans l'eau » avec son ID.
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Argument inconnu. Vérifiez '/rescuemode list'
 
+Unknown command '%s'
+== Commande inconnue « %s »
+
+Unknown command '%s' (did you mean '%s'?)
+== Commande inconnue « %s ». Vouliez-vous dire « %s » ?
+
 Unknown emote. Use /emote to see available emotes.
 == Émoticône inconnue. Utilisez /emote pour voir les émoticônes disponibles.
 
+Unknown key '%s'
+== Touche inconnue « %s »
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Paramètre inconnu. Valeurs acceptées : default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Paramètre inconnu « %s »
 
 Unknown sponsor chat style
 == Style de chat de soutien inconnu
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == Modifications non sauvegardées
 
+Unterminated quote
+== Guillemet non fermé
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Décoche « Afficher les grands emoticons des autres joueurs » ou « Afficher les emoticons lancés » pour alléger l'écran ; clique sur la touche de lancement d'emoticons pour choisir celle qui active ce mode.
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Sans titre
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Des fréquences de rafraîchissement inhabituelles peuvent provoquer du tearing ; privilégie la fréquence native de l'écran.
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Utiliser une marge de prédiction fixe en cas de gel
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Placez la touche de redémarrage à portée de main et gardez les touches d'enregistrement séparées des commandes de déplacement.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Utiliser un lissage antiping alternatif, incompatible avec cl_antiping_smooth
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == Valide
 
+Value '%s' is out of range
+== La valeur « %s » est hors des limites autorisées
+
 Vanilla skins only
 == Skins vanilla uniquement
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == Afficher le fichier de poses sélectionné
+
+Violet gradient
+== Dégradé violet
 
 Virtual joystick which always uses fire.
 == Joystick virtuel qui utilise toujours le tir.
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Paroles dans le monde
+
+World lyrics anchor
+== Ancrage des paroles dans le monde
+
+World lyrics atmosphere
+== Effets d’ambiance des paroles
+
+World lyrics color
+== Couleur des paroles dans le monde
+
+World lyrics layer
+== Calque des paroles dans le monde
+
+World lyrics style
+== Style des paroles dans le monde
+
+World speedup label opacity (0: invisible, 100: opaque).
+== Opacité des étiquettes d’accélérateurs sur la carte (0 : invisibles, 100 : opaques).
 
 Write local console contents to a text file
 == Écrire le contenu de la console locale dans un fichier texte
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == %d autres…
+
+[Speedup reverse hint]
+Minimum
+== Minimale
+
+[Speedup reverse hint]
+Range
+== Plage
+
+[Speedup reverse hint]
+Stable
+== Garanti
 
 [Start menu]
 Play

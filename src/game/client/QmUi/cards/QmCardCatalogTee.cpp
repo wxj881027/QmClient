@@ -979,7 +979,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		else if(Effect == EFreezeOverlay::STARS)
 		{
 			const int64_t Burst = (int64_t)std::floor(NowSeconds);
-			const int Amount = (int)FreezeCountdownStars(CountdownSeconds - (int)Elapsed, 1);
+			const int Amount = FreezeStarAmount(FreezeEnd, CountdownSeconds - (int)Elapsed, 1);
 			const float TimeSinceBurst = (float)std::fmod(Elapsed, 1.0);
 			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeAlpha, Scale);
 		}
@@ -1415,6 +1415,18 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			GameClient()->m_Skins.RebuildSkinListPlan();
 		}
 	}
+	const IUiContext TeeSkinSearchCtx = SettingsUiContext("settings_tee_skin_search", UiScale);
+	ui_widget::SInputFieldOptions SkinSearchOptions;
+	SkinSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
+	SkinSearchOptions.m_Clearable = true;
+	SkinSearchOptions.m_ReleaseFocusOnEnter = false;
+	SkinSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
+	SkinSearchOptions.m_FontSize = BodySize;
+	if(ui_widget::InputField(TeeSkinSearchCtx, &s_SkinFilterInput, QuickSearch, SkinSearchOptions).m_Changed)
+	{
+		GameClient()->m_Skins.RebuildSkinListPlan();
+	}
+
 	bool &s_SkinListScrollActiveLastFrame = gs_TeeSettingsPageState.m_SkinListScrollActiveLastFrame;
 	int &s_SkinListScrollCooldownFrames = gs_TeeSettingsPageState.m_SkinListScrollCooldownFrames;
 	int &s_SkinListPostScrollRecoveryFrames = gs_TeeSettingsPageState.m_SkinListPostScrollRecoveryFrames;
@@ -1575,6 +1587,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	// 一整条。反馈矩形按 token 内缩一档，横向与纵向都留出可见缝隙（实机反馈：
 	// 「两两之间的悬浮态背景之间要有间距」）。
 	s_ListBox.SetItemSelectionInset(ui_token::spacing::XS);
+	s_ListBox.SetActive(!Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
 	s_ListBox.DoStart(TeeSkinListRowHeight, vSkinList.size(), TeeSkinListItemsPerRow, 2, OldSelected, &MainView);
 	const bool InteractiveReflow = !Ui()->AnimationsBlocked() && !Ui()->MeasurementOnly() && !m_MenuTextPlanCollecting;
 	const bool ReflowEnabled = g_Config.m_QmUiMotionLevel > 0;
@@ -2468,17 +2481,6 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		}
 	}
 
-	const IUiContext TeeSkinSearchCtx = SettingsUiContext("settings_tee_skin_search", UiScale);
-	ui_widget::SInputFieldOptions SkinSearchOptions;
-	SkinSearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
-	SkinSearchOptions.m_Clearable = true;
-	SkinSearchOptions.m_SearchHotkeyEnabled = !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive();
-	SkinSearchOptions.m_FontSize = BodySize;
-	if(ui_widget::InputField(TeeSkinSearchCtx, &s_SkinFilterInput, QuickSearch, SkinSearchOptions).m_Changed)
-	{
-		GameClient()->m_Skins.RebuildSkinListPlan();
-	}
-
 	static CButtonContainer s_SkinDatabaseButton;
 	if(Ui()->DoButton_QmIcon(&s_SkinDatabaseButton, EQmIcon::EARTH_AMERICAS, FONT_ICON_EARTH_AMERICAS, 0, &DatabaseButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
 	{
@@ -3093,6 +3095,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		s_QueueListBox.SetContainerPadding(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 		s_QueueListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 		s_QueueListBox.SetVisibleRowRange(1, ui_token::list::SKIN_QUEUE_MAX_VISIBLE_ROWS);
+		s_QueueListBox.SetActive(!Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
 		s_QueueListBox.DoStart(TeeMetrics.m_ListRowHeight, (int)ShowcaseQueue.size(), 1, 1, -1, &QueueListBody, true, IGraphics::CORNER_ALL);
 		for(size_t i = 0; i < ShowcaseQueue.size(); ++i)
 		{
@@ -3350,6 +3353,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			s_PresetListBox.SetContainerPadding(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 			s_PresetListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 			s_PresetListBox.SetVisibleRowRange(ui_token::list::PRESET_MIN_VISIBLE_ROWS, ui_token::list::PRESET_MAX_VISIBLE_ROWS);
+			s_PresetListBox.SetActive(!Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
 			s_PresetListBox.DoStart(TeeMetrics.m_ListRowHeight, QmSkinQueuePresetRowCount(QueueDummy, (int)vQueuePresets.size()), 1, 1, PresetSelectedOld,
 				&PresetList, true, IGraphics::CORNER_ALL);
 			bool ConfirmName = false;

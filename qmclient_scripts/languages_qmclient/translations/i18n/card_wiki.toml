@@ -8049,3 +8049,83 @@ brazilian_portuguese = "O alcance decide se a animação toca apenas em você, n
 portuguese = "O alcance decide se a animação toca apenas em ti, nos Tees locais ou em todos os jogadores visíveis."
 turkish = "Aralık, animasyonun yalnızca sende, yerel Tee'lerde mi yoksa görünen tüm oyuncularda mı oynayacağını belirler."
 polish = "Zakres decyduje, czy animacja odtwarza się tylko u ciebie, u lokalnych Tee, czy u wszystkich widocznych graczy."
+
+[[message]]
+key = "Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu."
+[message.translations]
+simplified_chinese = "用于练习救援、检查点、重开练习世界、传送、录制和打开练习菜单的按键。"
+traditional_chinese = "用於練習救援、檢查點、重開練習世界、傳送、錄製和開啟練習選單的按鍵。"
+japanese = "練習用の救助、チェックポイント、練習ワールドの再開始、テレポート、録画、練習メニューを開くキー。"
+korean = "연습 구조, 체크포인트, 연습 월드 재시작, 순간이동, 녹화 및 연습 메뉴를 여는 키입니다."
+russian = "Клавиши для спасения на тренировке, контрольных точек, перезапуска тренировочного мира, телепортации, записи и меню тренировки."
+german = "Tasten für Übungsrettung, Checkpoints, Neustart der Übungswelt, Teleportieren, Aufzeichnen und das Übungsmenü."
+spanish = "Teclas para rescatar en práctica, puntos de control, reiniciar el mundo de práctica, teletransportarse, grabar y abrir el menú de práctica."
+french = "Touches pour le sauvetage d'entraînement, les points de contrôle, le redémarrage du monde d'entraînement, la téléportation, l'enregistrement et le menu d'entraînement."
+brazilian_portuguese = "Teclas para resgate no treino, checkpoints, reiniciar o mundo de treino, teleporte, gravação e menu de treino."
+portuguese = "Teclas para resgate no treino, pontos de controlo, reiniciar o mundo de treino, teleporte, gravação e menu de treino."
+turkish = "Alıştırma kurtarma, kontrol noktaları, alıştırma dünyasını yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü tuşları."
+polish = "Klawisze do ratunku treningowego, punktów kontrolnych, restartu świata treningowego, teleportacji, nagrywania i menu treningu."
+
+[[message]]
+key = "Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu."
+[message.translations]
+simplified_chinese = "点击操作旁的按键栏并按下你想使用的键。这些操作与练习菜单中显示的相同。"
+traditional_chinese = "點擊操作旁的按鍵欄並按下你想使用的鍵。這些操作與練習選單中顯示的相同。"
+japanese = "操作の横にあるキー欄をクリックし、使用したいキーを押してください。練習メニューに表示される操作と同じです。"
+korean = "동작 옆의 키 입력란을 클릭한 뒤 사용할 키를 누르세요. 연습 메뉴에 표시되는 동작과 같습니다."
+russian = "Нажмите поле клавиши рядом с действием и нажмите нужную клавишу. Это те же действия, что и в меню тренировки."
+german = "Klicke auf das Tastenfeld neben einer Aktion und drücke die gewünschte Taste. Dies sind dieselben Aktionen wie im Übungsmenü."
+spanish = "Haz clic en el campo de tecla junto a una acción y pulsa la tecla que quieras. Son las mismas acciones que aparecen en el menú de práctica."
+french = "Cliquez sur le champ de touche à côté d'une action et appuyez sur la touche souhaitée. Ce sont les mêmes actions que dans le menu d'entraînement."
+brazilian_portuguese = "Clique no campo de tecla ao lado de uma ação e pressione a tecla desejada. São as mesmas ações exibidas no menu de treino."
+portuguese = "Clique no campo da tecla junto de uma ação e prima a tecla pretendida. São as mesmas ações apresentadas no menu de treino."
+turkish = "Bir eylemin yanındaki tuş alanına tıklayın ve istediğiniz tuşa basın. Bunlar, alıştırma menüsünde gösterilen eylemlerin aynısıdır."
+polish = "Kliknij pole klawisza obok akcji i naciśnij wybrany klawisz. To te same akcje, które pokazuje menu treningu."
+
+[[message]]
+key = "Use a restart key you can reach quickly, and keep recording keys separate from movement controls."
+[message.translations]
+simplified_chinese = "把重开键放在容易按到的位置，并让录制键与移动按键分开。"
+traditional_chinese = "把重開鍵放在容易按到的位置，並讓錄製鍵與移動按鍵分開。"
+japanese = "再開始キーはすぐ押せる位置に置き、録画キーは移動操作から離してください。"
+korean = "재시작 키는 빠르게 누를 수 있는 위치에 두고 녹화 키는 이동 조작과 분리하세요."
+russian = "Назначьте клавишу перезапуска в быстро доступное место и держите клавиши записи отдельно от управления движением."
+german = "Lege die Neustart-Taste leicht erreichbar ab und halte Aufnahmetasten von den Bewegungstasten getrennt."
+spanish = "Asigna la tecla de reinicio a una posición fácil de alcanzar y mantén las teclas de grabación separadas de los controles de movimiento."
+french = "Placez la touche de redémarrage à portée de main et gardez les touches d'enregistrement séparées des commandes de déplacement."
+brazilian_portuguese = "Coloque a tecla de reinício em um local fácil de alcançar e mantenha as teclas de gravação separadas dos controles de movimento."
+portuguese = "Coloque a tecla de reinício num local de fácil alcance e mantenha as teclas de gravação separadas dos controlos de movimento."
+turkish = "Yeniden başlatma tuşunu kolayca erişebileceğiniz bir yere koyun ve kayıt tuşlarını hareket kontrollerinden ayrı tutun."
+polish = "Umieść klawisz restartu w łatwo dostępnym miejscu, a klawisze nagrywania trzymaj osobno od sterowania ruchem."
+
+[[message]]
+key = "All remaining binds: scoreboard, spectating, console, screenshots and emoticon."
+[message.translations]
+simplified_chinese = "其余按键绑定：计分板、观战、控制台、截图和表情。"
+traditional_chinese = "其餘按鍵綁定：計分板、觀戰、控制台、截圖和表情。"
+japanese = "その他のキー割り当て：スコアボード、観戦、コンソール、スクリーンショット、エモート。"
+korean = "나머지 키 바인딩: 점수판, 관전, 콘솔, 스크린샷 및 이모티콘."
+russian = "Остальные привязки клавиш: таблица результатов, наблюдение, консоль, скриншоты и эмоции."
+german = "Übrige Tastenbelegungen: Rangliste, Zuschauen, Konsole, Screenshots und Emoticons."
+spanish = "Resto de atajos: tabla de puntuación, espectar, consola, capturas de pantalla y emoticonos."
+french = "Autres raccourcis : classement, spectateur, console, captures d'écran et émoticônes."
+brazilian_portuguese = "Demais atalhos: placar, espectador, console, capturas de tela e emoticons."
+portuguese = "Restantes atalhos: classificação, espetador, consola, capturas de ecrã e emoticons."
+turkish = "Kalan tuş atamaları: skor tablosu, izleme, konsol, ekran görüntüleri ve ifadeler."
+polish = "Pozostałe przypisania klawiszy: tabela wyników, obserwowanie, konsola, zrzuty ekranu i emotikony."
+
+[[message]]
+key = "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"
+[message.translations]
+simplified_chinese = "绑定救援、检查点、重开、传送、录制和练习菜单操作"
+traditional_chinese = "綁定救援、檢查點、重開、傳送、錄製和練習選單操作"
+japanese = "救助、チェックポイント、再開始、テレポート、録画、練習メニュー操作を割り当てる"
+korean = "구조, 체크포인트, 재시작, 순간이동, 녹화 및 연습 메뉴 동작 바인딩"
+russian = "Привязать спасение, контрольную точку, перезапуск, телепортацию, запись и действия меню тренировки"
+german = "Rettung, Checkpoint, Neustart, Teleportieren, Aufzeichnen und Übungsmenü-Aktionen belegen"
+spanish = "Asignar rescate, punto de control, reinicio, teletransporte, grabación y acciones del menú de práctica"
+french = "Assigner le sauvetage, le point de contrôle, le redémarrage, la téléportation, l'enregistrement et les actions du menu d'entraînement"
+brazilian_portuguese = "Atribuir resgate, checkpoint, reinício, teleporte, gravação e ações do menu de treino"
+portuguese = "Atribuir resgate, ponto de controlo, reinício, teleporte, gravação e ações do menu de treino"
+turkish = "Kurtarma, kontrol noktası, yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü eylemlerini ata"
+polish = "Przypisz ratunek, punkt kontrolny, restart, teleportację, nagrywanie i akcje menu treningu"

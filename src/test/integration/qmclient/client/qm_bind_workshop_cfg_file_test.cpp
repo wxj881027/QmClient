@@ -4,6 +4,7 @@
 #include <engine/storage.h>
 
 #include <game/client/components/qmclient/bind_workshop.h>
+#include <game/client/components/qmclient/cfg_text_editor.h>
 
 #include <gtest/gtest.h>
 
@@ -271,4 +272,45 @@ TEST_F(CBindWorkshopCfgFileTest, WeaponMasterKeepsNestedBindQuoted)
 	const auto Nested = m_pSession->m_BindMap.find("3");
 	ASSERT_NE(Nested, m_pSession->m_BindMap.end());
 	EXPECT_EQ(Nested->second, "bind mouse1 \"+weapon3; +fire\"");
+}
+
+TEST_F(CBindWorkshopCfgFileTest, CfgExplorerListsNestedDirectoriesAndKeepsSameNamedFilesDistinct)
+{
+	WriteFile("qm_bind/keys.cfg", "sentinel\n");
+	WriteFile("qm_bind/Team A/rounds/keys.cfg", "echo nested\n");
+	WriteFile("qm_bind/Team A/rounds/notes.txt", "notes\n");
+	WriteFile("cfg/other.cfg", "sentinel\n");
+	std::filesystem::create_directory(m_Save / "qm_bind" / "empty");
+
+	char aRoot[IO_MAX_PATH_LENGTH];
+	m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aRoot, sizeof(aRoot));
+	const auto vEntries = qm_cfg_editor::ScanCfgTree(aRoot);
+
+	ASSERT_EQ(vEntries.size(), 5u);
+	EXPECT_EQ(vEntries[0].m_Path, "qm_bind/Team A");
+	EXPECT_EQ(vEntries[0].m_Depth, 1);
+	EXPECT_TRUE(vEntries[0].m_IsDirectory);
+	EXPECT_EQ(vEntries[1].m_Path, "qm_bind/Team A/rounds");
+	EXPECT_EQ(vEntries[1].m_Depth, 2);
+	EXPECT_TRUE(vEntries[1].m_IsDirectory);
+	EXPECT_EQ(vEntries[2].m_Path, "qm_bind/Team A/rounds/keys.cfg");
+	EXPECT_EQ(vEntries[2].m_Depth, 3);
+	EXPECT_FALSE(vEntries[2].m_IsDirectory);
+	EXPECT_EQ(vEntries[3].m_Path, "qm_bind/empty");
+	EXPECT_TRUE(vEntries[3].m_IsDirectory);
+	EXPECT_EQ(vEntries[4].m_Path, "qm_bind/keys.cfg");
+	EXPECT_FALSE(vEntries[4].m_IsDirectory);
+}
+
+TEST_F(CBindWorkshopCfgFileTest, NestedCfgExecRunsTheExactFileWhenTheDirectoryHasSpaces)
+{
+	WriteFile("qm_bind/keys.cfg", "echo root\n");
+	WriteFile("qm_bind/Team A/rounds/keys.cfg", "sentinel\n");
+
+	const std::string Command = qm_cfg_editor::ExecCommandForPath("qm_bind/Team A/rounds/keys.cfg");
+	ASSERT_FALSE(Command.empty());
+	m_pSession->Console()->ExecuteLine(Command.c_str());
+
+	EXPECT_EQ(m_pSession->m_Sentinel, 1);
+	EXPECT_TRUE(m_pSession->m_vUnknown.empty());
 }

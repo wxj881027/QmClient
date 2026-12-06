@@ -3066,7 +3066,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		}
 		const bool MergedPlayerMessages = Line.m_TimesRepeated > 0 && !Line.m_vMergedAuthors.empty();
 		const auto HasWavyTitle = [&](const auto &Author) {
-			return Author.m_TitleAppearance.m_TextStyle != 0 && Author.m_TitleAppearance.m_Opacity > 0 &&
+			return Author.m_TitleAppearance.m_Opacity > 0 &&
 			       VisibleTitle(Author.m_aQmTitle, Author.m_ClientId)[0] != '\0';
 		};
 		const bool WaveVisible = g_Config.m_QmTitleTextWave && (MergedPlayerMessages ?
@@ -3112,19 +3112,17 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 				return;
 
 			const auto &Appearance = Author.m_TitleAppearance;
-			const bool TextOnly = Appearance.m_TextStyle != 0;
 			std::string Text = QmTitleDisplayText(pTitle, Appearance);
-			const float LabelSize = TextOnly ? Cursor.m_FontSize : QmTitleBadgeLabelFontSize(Cursor.m_FontSize);
-			const CUIRect Rect = QmLayoutTitleBadge(Cursor, TextRender()->TextWidth(LabelSize, Text.c_str()), TextOnly);
+			const float LabelSize = Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(Cursor.m_FontSize) : Cursor.m_FontSize;
+			const float LabelWidth = QmMeasureTitleText(*TextRender(), Text.c_str(), LabelSize).w;
+			const CUIRect Rect = QmLayoutTitleBadge(Cursor, LabelWidth, Appearance);
 			if(Prepare)
 			{
 				auto &Badge = Line.m_vTitleBadges.emplace_back();
 				Badge.m_Rect = Rect;
 				Badge.m_Appearance = Appearance;
-				if(TextOnly)
-					Badge.m_DisplayText = std::move(Text);
-				else
-					Badge.PrepareText(TextRender(), Text.c_str());
+				Badge.m_DisplayText = std::move(Text);
+				Badge.m_SweepSeed = str_quickhash(Author.m_aName) | 0x80000000u;
 			}
 		};
 		const bool MultipleAuthors = Line.m_vMergedAuthors.size() > 1;
@@ -4399,16 +4397,17 @@ void CChat::OnRender()
 					AnimAlpha);
 			}
 
-			for(auto &Badge : Line.m_vTitleBadges)
+			const float TitleAlpha = AnimAlpha * DefaultTextColor.a;
+			if(!Line.m_vTitleBadges.empty() && TitleAlpha > 0.0f)
 			{
-				if(Badge.m_Appearance.m_Opacity == 0)
-					continue;
-				if(Badge.m_Appearance.m_TextStyle != 0)
-					Badge.UpdateTextStyle(TextRender(), g_Config.m_QmTitleTextWave != 0, GameClient()->m_QmClient.TitleAnimationTime());
-				else
-					GameClient()->m_QmClient.TitleBadge().RenderSurface(Graphics(),
-						{Badge.m_Rect.x + AnimOffsetX, Badge.m_Rect.y + AnimOffsetY, Badge.m_Rect.w, Badge.m_Rect.h}, Badge.m_Appearance, AnimAlpha * DefaultTextColor.a);
-				Badge.RenderText(TextRender(), AnimAlpha * DefaultTextColor.a, vec2(AnimOffsetX, AnimOffsetY));
+				const double Time = GameClient()->m_QmClient.TitleAnimationTime();
+				for(auto &Badge : Line.m_vTitleBadges)
+				{
+					if(Badge.m_Appearance.m_Opacity <= 0)
+						continue;
+					Badge.UpdateText(*TextRender(), Badge.m_DisplayText.c_str(), g_Config.m_QmTitleTextWave != 0, Time);
+					GameClient()->m_QmClient.TitleBadge().Render(Graphics(), TextRender(), Badge, TitleAlpha, {AnimOffsetX, AnimOffsetY}, Time, Time);
+				}
 			}
 
 			for(const CUIRect &Rect : Line.m_vDeveloperBadgeRects)

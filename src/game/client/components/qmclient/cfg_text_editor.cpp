@@ -1,3 +1,6 @@
+#include <base/fs_path.h>
+#include <base/system.h>
+
 #include <game/client/components/binds.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_workshop.h>
@@ -84,7 +87,7 @@ namespace qm_cfg_editor
 				const char Character = Line[Index];
 				if(!InQuotes && Character == '#')
 					break;
-				if(Character == '\\' && Index + 1 < Line.size() && (Line[Index + 1] == '\\' || Line[Index + 1] == '"'))
+				if(Character == '\\' && Index + 1 < Line.size())
 				{
 					Current.push_back(Line[++Index]);
 					HasToken = true;
@@ -128,6 +131,64 @@ namespace qm_cfg_editor
 			return true;
 		}
 
+		bool ValidPathComponent(const std::string_view Name)
+		{
+			return !Name.empty() && Name.back() != '.' && Name.back() != ' ' &&
+			       Name.find_first_of("\\/:\"<>|?*") == std::string_view::npos &&
+			       std::none_of(Name.begin(), Name.end(), [](unsigned char Byte) { return Byte < ' ' || Byte == 127; });
+		}
+
+		bool IsOwnedCfgFolder(std::string_view Folder)
+		{
+			size_t Slash = Folder.find('/');
+			if(Folder.substr(0, Slash) != CFG_FOLDER)
+				return false;
+			while(Slash != std::string_view::npos)
+			{
+				Folder.remove_prefix(Slash + 1);
+				Slash = Folder.find('/');
+				if(!ValidPathComponent(Folder.substr(0, Slash)))
+					return false;
+			}
+			return true;
+		}
+
+		void ScanCfgFolder(const std::filesystem::path &FullPath, const std::string &RelativePath, int Depth, std::vector<SCfgTreeEntry> &vTree)
+		{
+			std::error_code Error;
+			std::vector<SCfgTreeEntry> vEntries;
+			for(std::filesystem::directory_iterator It(FullPath, Error), End; !Error && It != End; It.increment(Error))
+			{
+				std::error_code StatusError;
+				// 不沿链接进入其他目录，避免读出库外文件或形成循环。
+				const auto Status = It->symlink_status(StatusError);
+				const bool IsDirectory = std::filesystem::is_directory(Status);
+				if(StatusError || (!IsDirectory && !std::filesystem::is_regular_file(Status)))
+					continue;
+				const auto NameUtf8 = It->path().filename().u8string();
+				const std::string Name(reinterpret_cast<const char *>(NameUtf8.data()), NameUtf8.size());
+				if(!str_utf8_check(Name.c_str()) || !ValidPathComponent(Name) || It->path().u8string().size() >= IO_MAX_PATH_LENGTH)
+					continue;
+				const std::string Path = RelativePath + "/" + Name;
+				if(IsDirectory || IsOwnedCfgPath(Path))
+					vEntries.push_back({Path, Depth, IsDirectory});
+			}
+			std::sort(vEntries.begin(), vEntries.end(), [](const SCfgTreeEntry &Left, const SCfgTreeEntry &Right) {
+				if(Left.m_IsDirectory != Right.m_IsDirectory)
+					return Left.m_IsDirectory;
+				return Left.m_Path < Right.m_Path;
+			});
+			for(const SCfgTreeEntry &Entry : vEntries)
+			{
+				vTree.push_back(Entry);
+				if(Entry.m_IsDirectory)
+				{
+					const std::string_view Name = std::string_view(Entry.m_Path).substr(RelativePath.size() + 1);
+					ScanCfgFolder(FullPath / fs_path_from_utf8(Name), Entry.m_Path, Depth + 1, vTree);
+				}
+			}
+		}
+
 		std::string JoinTokens(const std::vector<std::string> &vTokens, const size_t From)
 		{
 			std::string Result;
@@ -138,23 +199,6 @@ namespace qm_cfg_editor
 				Result += vTokens[Index];
 			}
 			return Result;
-		}
-
-		int CountBindNesting(const std::string_view Command)
-		{
-			// 与 qm_bind_workshop::FindCfgViolation 同一口径：只有「bind 内再 bind」加深层数。
-			std::string Lowered(Command);
-			std::transform(Lowered.begin(), Lowered.end(), Lowered.begin(), [](const unsigned char Character) {
-				return static_cast<char>(std::tolower(Character));
-			});
-			int Count = 0;
-			size_t Position = 0;
-			while((Position = Lowered.find("bind ", Position)) != std::string::npos)
-			{
-				++Count;
-				Position += 5;
-			}
-			return Count;
 		}
 
 		SLine ClassifyLine(const std::string_view Raw)
@@ -189,7 +233,7 @@ namespace qm_cfg_editor
 
 			const std::string &Head = Tokens.m_vTokens[0];
 			const bool IsBind = EqualsNoCase(Head, "bind");
-			if(IsBind || EqualsNoCase(Head, "unbind"))
+			if(IsBind || EqualsNoCase(Head, "unbind") || EqualsNoCase(Head, "unbindall"))
 			{
 				if(Tokens.m_vTokens.size() < 2 || Tokens.m_vTokens[1].empty())
 				{
@@ -216,7 +260,7 @@ namespace qm_cfg_editor
 		case EIssue::TOO_MANY_NESTING: return "Too many nested binds";
 		case EIssue::MISSING_KEY: return "Missing key name";
 		case EIssue::UNKNOWN_KEY: return "Unknown key name";
-		case EIssue::INVALID_COMMAND: return "Invalid console command";
+		case EIssue::COMMAND_SYNTAX: break;
 		}
 		return "";
 	}
@@ -238,7 +282,7 @@ namespace qm_cfg_editor
 			if(Line.m_Kind == ELineKind::INVALID)
 			{
 				if(pIssues != nullptr)
-					pIssues->push_back({LineNumber, Line.m_UnterminatedQuote ? EIssue::UNTERMINATED_QUOTE : EIssue::MISSING_KEY});
+					pIssues->push_back({LineNumber, Line.m_UnterminatedQuote ? EIssue::UNTERMINATED_QUOTE : EIssue::MISSING_KEY, std::nullopt});
 				return;
 			}
 			if(Line.m_Kind != ELineKind::BIND && Line.m_Kind != ELineKind::UNBIND)
@@ -254,35 +298,42 @@ namespace qm_cfg_editor
 		return vRequests;
 	}
 
-	std::vector<SIssueEntry> Validate(const std::string_view Text, const FKeyLookup &Lookup, const FCommandCheck &CheckCommand)
+	SLineAnalysis AnalyzeLine(std::string_view Text, size_t Line, const QmConsoleSyntax::SSources &Sources, std::optional<size_t> Cursor)
+	{
+		SLineAnalysis Result;
+		if(Text.size() > MAX_LINE_BYTES)
+			Result.m_vIssues.push_back({Line, EIssue::LINE_TOO_LONG, std::nullopt});
+		Result.m_Syntax = QmConsoleSyntax::Analyze(Text, Cursor, Sources);
+		for(const auto &Diagnostic : Result.m_Syntax.m_vDiagnostics)
+		{
+			using ESyntaxIssue = QmConsoleSyntax::EIssue;
+			EIssue Issue = EIssue::COMMAND_SYNTAX;
+			switch(Diagnostic.m_Issue)
+			{
+			case ESyntaxIssue::UNTERMINATED_QUOTE: Issue = EIssue::UNTERMINATED_QUOTE; break;
+			case ESyntaxIssue::TOO_MANY_NESTING: Issue = EIssue::TOO_MANY_NESTING; break;
+			case ESyntaxIssue::INVALID_KEY: Issue = Diagnostic.m_Value.empty() ? EIssue::MISSING_KEY : EIssue::UNKNOWN_KEY; break;
+			case ESyntaxIssue::MISSING_ARGUMENT:
+				if(Diagnostic.m_Value == "key")
+					Issue = EIssue::MISSING_KEY;
+				break;
+			default: break;
+			}
+			Result.m_vIssues.push_back({Line, Issue, Diagnostic});
+		}
+		return Result;
+	}
+
+	std::vector<SIssueEntry> Validate(const std::string_view Text, const FKeyLookup &Lookup)
 	{
 		std::vector<SIssueEntry> vIssues;
-		ForEachLine(Text, [&](const std::string_view Raw, const size_t LineNumber) {
-			if(Raw.size() > MAX_LINE_BYTES)
+		QmConsoleSyntax::SSources Sources;
+		Sources.m_IsValidKey = Lookup;
+		ForEachLine(Text, [&](std::string_view Raw, size_t Line) {
+			for(auto &Issue : AnalyzeLine(Raw, Line, Sources).m_vIssues)
 			{
-				vIssues.push_back({LineNumber, EIssue::LINE_TOO_LONG});
-				return;
-			}
-			const auto Commands = qm_bind_editor::SplitCommands(Raw);
-			if(!Commands.m_Complete)
-			{
-				vIssues.push_back({LineNumber, Tokenize(Raw).m_UnterminatedQuote ? EIssue::UNTERMINATED_QUOTE : EIssue::INVALID_COMMAND});
-				return;
-			}
-			for(const std::string &Command : Commands.m_vCommands)
-			{
-				const SLine Line = ClassifyLine(Command);
-				if(Line.m_Kind == ELineKind::INVALID)
-					vIssues.push_back({LineNumber, Line.m_UnterminatedQuote ? EIssue::UNTERMINATED_QUOTE : EIssue::MISSING_KEY});
-				else if(CheckCommand && !CheckCommand(Command.c_str()))
-					vIssues.push_back({LineNumber, EIssue::INVALID_COMMAND});
-				else if(Line.m_Kind == ELineKind::BIND || Line.m_Kind == ELineKind::UNBIND)
-				{
-					if(Line.m_Kind == ELineKind::BIND && CountBindNesting(Line.m_Command) > qm_bind_workshop::MAX_NESTING_DEPTH)
-						vIssues.push_back({LineNumber, EIssue::TOO_MANY_NESTING});
-					if(Lookup && !Lookup(Line.m_KeyName))
-						vIssues.push_back({LineNumber, EIssue::UNKNOWN_KEY});
-				}
+				if(Issue.m_Issue != EIssue::COMMAND_SYNTAX)
+					vIssues.push_back(std::move(Issue));
 			}
 		});
 		return vIssues;
@@ -354,7 +405,7 @@ namespace qm_cfg_editor
 		return Stem + ".cfg";
 	}
 
-	std::string BuildCfgPath(const std::string_view Name)
+	std::string BuildCfgPath(const std::string_view Name, const std::string_view Folder)
 	{
 		std::string_view Stem = Name;
 		// 允许直接传「qm_bind/x.cfg」：只取文件名部分，目录一律由本层给。
@@ -362,48 +413,60 @@ namespace qm_cfg_editor
 		if(Slash != std::string_view::npos)
 			Stem = Stem.substr(Slash + 1);
 		const std::string FileName = SanitizeCfgFileName(Stem);
-		if(FileName.empty())
+		if(FileName.empty() || !IsOwnedCfgFolder(Folder))
 			return {};
-		return std::string(CFG_FOLDER) + "/" + FileName;
+		return std::string(Folder) + "/" + FileName;
 	}
 
 	bool IsOwnedCfgPath(const std::string_view Path)
 	{
-		if(Path.empty())
+		const size_t Slash = Path.rfind('/');
+		if(Slash == std::string_view::npos || !IsOwnedCfgFolder(Path.substr(0, Slash)))
 			return false;
-		if(Path.find('\\') != std::string_view::npos || Path.find("..") != std::string_view::npos)
-			return false;
-		if(Path.front() == '/' || (Path.size() > 1 && Path[1] == ':'))
-			return false;
-		// 前缀只认 qm_bind/：拼成一个 std::string 再比较，string_view 没有 operator+。
-		const std::string Prefix = std::string(CFG_FOLDER) + "/";
-		if(Path.size() <= Prefix.size() || Path.compare(0, Prefix.size(), Prefix) != 0)
-			return false;
-		const std::string_view Leaf = Path.substr(Prefix.size());
-		if(Leaf.find_first_of("/:\r\n") != std::string_view::npos || Leaf.find('\0') != std::string_view::npos)
-			return false;
-		return Leaf.size() > 4 && EqualsNoCase(Leaf.substr(Leaf.size() - 4), ".cfg");
+		const std::string_view Leaf = Path.substr(Slash + 1);
+		return Leaf.size() > 4 && Leaf.ends_with(".cfg") && ValidPathComponent(Leaf);
+	}
+
+	std::vector<SCfgTreeEntry> ScanCfgTree(const std::string_view CfgFolderPath)
+	{
+		std::vector<SCfgTreeEntry> vTree;
+		const auto Root = fs_path_from_utf8(CfgFolderPath);
+		std::error_code Error;
+		if(std::filesystem::is_directory(std::filesystem::symlink_status(Root, Error)))
+			ScanCfgFolder(Root, CFG_FOLDER, 1, vTree);
+		return vTree;
+	}
+
+	std::string ExecRefCfgPath(const std::string_view RefPath)
+	{
+		if(RefPath.find_first_of("/\\") != std::string_view::npos)
+			return IsOwnedCfgPath(RefPath) ? std::string(RefPath) : std::string();
+
+		const std::string Path = std::string(CFG_FOLDER) + "/" + std::string(RefPath);
+		return IsOwnedCfgPath(Path) ? Path : std::string();
 	}
 
 	std::string ExecCommandForPath(const std::string_view Path)
 	{
 		if(!IsOwnedCfgPath(Path))
 			return {};
-		if(Path.find_first_of(" \t\";#") != std::string_view::npos)
-			return "exec " + qm_bind_editor::QuoteArgument(Path);
+		if(Path.find_first_of(" #;") != std::string_view::npos)
+			return "exec \"" + std::string(Path) + "\"";
 		return "exec " + std::string(Path);
 	}
 
-	std::vector<int> VisualLineStarts(std::string_view Text, const std::function<int(std::string_view)> &Measure)
+	float RowStepFor(const float FontSize, const float LineSpacing, const float PixelScale)
 	{
-		std::vector<int> vStarts{0};
-		ForEachLine(Text, [&](std::string_view Line, size_t) {
-			const bool EndsWithNewline = Line.data() + Line.size() < Text.data() + Text.size();
-			const std::string_view Span(Line.data(), Line.size() + (EndsWithNewline ? 1 : 0));
-			const int Rows = Span.empty() ? 1 : Measure(Span) - (EndsWithNewline ? 1 : 0);
-			vStarts.push_back(vStarts.back() + std::max(1, Rows));
-		});
-		return vStarts;
+		// 与 text.cpp 的 ActualSize / AlignedLineSpacing 同一函数、同一顺序：
+		// 先乘像素比例，再 round_truncate（截断），最后除以像素比例换回 UI 单位。
+		const float Scale = PixelScale > 0.0f && std::isfinite(PixelScale) ? PixelScale : 1.0f;
+		const int ActualSize = std::max(1, round_truncate(FontSize * Scale));
+		const int ActualSpacing = round_truncate(LineSpacing * Scale);
+		const float Step = static_cast<float>(ActualSize + ActualSpacing) / Scale;
+		// 截断取整在像素比 < 1 时会把步进压到字号以下（10 × 0.75 截断成 7）。
+		// 行距缩到字号以内会让相邻行互相压住、行号被上一行覆盖，所以下限锁在字号。
+		const float Minimum = FontSize + std::max(0.0f, LineSpacing) * 0.5f;
+		return std::max(Step > 0.0f ? Step : FontSize + LineSpacing, Minimum);
 	}
 
 	float RowTopFor(const float FirstRowTopY, const float ScrollOffsetY, const int RowIndex, const float RowStep)
@@ -411,72 +474,21 @@ namespace qm_cfg_editor
 		return FirstRowTopY - ScrollOffsetY + static_cast<float>(RowIndex) * RowStep;
 	}
 
-	namespace
-	{
-		bool IsWordChar(const unsigned char Byte)
-		{
-			return (Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9') ||
-			       Byte == '_' || Byte == '-' || Byte == '.' || Byte == '/' || Byte == '+' || Byte == ':';
-		}
-	} // namespace
-
-	std::string WordAt(const std::string_view Text, const size_t Cursor, size_t &rWordStart)
-	{
-		const size_t Offset = std::min(Cursor, Text.size());
-		size_t Start = Offset;
-		while(Start > 0 && IsWordChar(static_cast<unsigned char>(Text[Start - 1])))
-			--Start;
-		rWordStart = Start;
-		return std::string(Text.substr(Start, Offset - Start));
-	}
-
-	bool MatchesCompletion(const std::string_view Candidate, const std::string_view Prefix)
-	{
-		if(Prefix.empty() || Candidate.size() < Prefix.size())
-			return false;
-		return EqualsNoCase(Candidate.substr(0, Prefix.size()), Prefix);
-	}
-
-	std::string ApplyCompletion(const std::string_view Text, const size_t WordStart, const size_t Cursor, const std::string_view Suggestion)
-	{
-		const size_t Start = std::min(WordStart, Text.size());
-		const size_t End = std::min(Cursor, Text.size());
-		std::string Result;
-		Result.reserve(Text.size() - (End - Start) + Suggestion.size());
-		Result.append(Text.substr(0, Start));
-		Result.append(Suggestion);
-		Result.append(Text.substr(End));
-		return Result;
-	}
-
 	std::vector<SExecRef> CollectExecRefs(const std::string_view Text)
 	{
 		std::vector<SExecRef> vRefs;
-		const auto CollectExec = [&vRefs](std::string_view Command, size_t LineNumber, bool Deferred) {
-			const size_t Space = Command.find_first_of(" \t\r");
-			if(Space == std::string_view::npos || !EqualsNoCase(Command.substr(0, Space), "exec"))
+		ForEachLine(Text, [&](std::string_view Raw, size_t Line) {
+			auto Syntax = QmConsoleSyntax::Analyze(Raw, std::nullopt, {}, QmConsoleSyntax::EDomain::LOCAL, false);
+			if(!Syntax.m_vDiagnostics.empty())
 				return;
-			const size_t PathBegin = Command.find_first_not_of(" \t\r", Space);
-			if(PathBegin == std::string_view::npos)
-				return;
-			const std::string_view Argument = Command.substr(PathBegin);
-			if(Argument.front() != '"')
-				vRefs.push_back({LineNumber, std::string(Argument), Deferred});
-			else
+			for(auto &Token : Syntax.m_vTokens)
 			{
-				const auto Tokens = Tokenize(Argument);
-				if(!Tokens.m_UnterminatedQuote && !Tokens.m_vTokens.empty() && !Tokens.m_vTokens.front().empty())
-					vRefs.push_back({LineNumber, Tokens.m_vTokens.front(), Deferred});
-			}
-		};
-		ForEachLine(Text, [&](std::string_view Raw, size_t LineNumber) {
-			for(const std::string &Command : qm_bind_editor::SplitCommands(Raw).m_vCommands)
-			{
-				CollectExec(Command, LineNumber, false);
-				const SLine Line = ClassifyLine(Command);
-				if(Line.m_Kind == ELineKind::BIND)
-					for(const std::string &Bound : qm_bind_editor::SplitCommands(Line.m_Command).m_vCommands)
-						CollectExec(Bound, LineNumber, true);
+				if(!Token.m_ExecPath)
+					continue;
+				if(Token.m_Kind != QmConsoleSyntax::EToken::STRING)
+					Token.m_Value.erase(Token.m_Value.find_last_not_of(" \t\r") + 1);
+				if(!Token.m_Value.empty())
+					vRefs.push_back({Line, std::move(Token.m_Value)});
 			}
 		});
 		return vRefs;
@@ -488,172 +500,22 @@ namespace qm_cfg_editor
 			return false;
 		for(const SExecRef &Ref : CollectExecRefs(Text))
 		{
-			if(Ref.m_Deferred)
-				continue;
-#if defined(CONF_FAMILY_WINDOWS)
-			std::string Path = Ref.m_Path;
-			std::replace(Path.begin(), Path.end(), '\\', '/');
-			if(EqualsNoCase(Path, OwnPath))
-#else
-			if(Ref.m_Path == OwnPath)
-#endif
+			if(EqualsNoCase(ExecRefCfgPath(Ref.m_Path), OwnPath))
 				return true;
 		}
 		return false;
 	}
 
-	namespace
+	QmConsoleSyntax::SCompletion CompletionAt(std::string_view Text, size_t Cursor, const QmConsoleSyntax::SSources &Sources)
 	{
-		bool IsCfgWordChar(const unsigned char Byte)
-		{
-			return (Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9') ||
-			       Byte == '_' || Byte == '-' || Byte == '.' || Byte == '/' || Byte == '+' || Byte == ':';
-		}
-
-		bool EndsWithCfg(const std::string_view Word)
-		{
-			return Word.size() > 4 && EqualsNoCase(Word.substr(Word.size() - 4), ".cfg");
-		}
-	} // namespace
-
-	std::vector<SSyntaxSpan> SyntaxSpans(const std::string_view Text)
-	{
-		std::vector<SSyntaxSpan> vSpans;
-		const char *pCursor = Text.data();
-		const char *pEnd = Text.data() + Text.size();
-		bool InComment = false;
-		bool InQuotes = false;
-		size_t StringStart = 0;
-		// 当前行已经出现过的词数：第 1 个决定整行语法，第 2 个在 bind/unbind 里是键名。
-		int LineWordIndex = 0;
-		bool LineIsBind = false;
-		bool LineIsExec = false;
-
-		const auto CloseString = [&]() {
-			if(InQuotes)
-			{
-				InQuotes = false;
-				vSpans.push_back({StringStart, static_cast<size_t>(pCursor - Text.data()) - StringStart, ESyntaxKind::STRING});
-			}
-		};
-
-		while(pCursor < pEnd)
-		{
-			const unsigned char Byte = static_cast<unsigned char>(*pCursor);
-			if(Byte == '\n')
-			{
-				// 引号跨行不合法，行尾强制收口，避免整段后面全被涂成字符串色。
-				CloseString();
-				InComment = false;
-				LineWordIndex = 0;
-				LineIsBind = false;
-				LineIsExec = false;
-				++pCursor;
-				continue;
-			}
-			if(Byte == '\r')
-			{
-				++pCursor;
-				continue;
-			}
-			if(InComment)
-			{
-				// 非 ASCII 注释也要按「一个字」计数，否则后面的行整体错位。
-				if(Byte >= 0x80)
-					str_utf8_decode(&pCursor);
-				else
-					++pCursor;
-				continue;
-			}
-			if(Byte == ' ' || Byte == '\t')
-			{
-				++pCursor;
-				continue;
-			}
-			const size_t Offset = pCursor - Text.data();
-			if(Byte == '#' && !InQuotes)
-			{
-				CloseString();
-				InComment = true;
-				for(; pCursor < pEnd && *pCursor != '\n' && *pCursor != '\r';)
-					++pCursor;
-				vSpans.push_back({Offset, static_cast<size_t>(pCursor - Text.data()) - Offset, ESyntaxKind::COMMENT});
-				continue;
-			}
-			if(InQuotes && Byte == '\\' && pCursor + 1 < pEnd && (pCursor[1] == '"' || pCursor[1] == '\\'))
-			{
-				pCursor += 2;
-				continue;
-			}
-			if(Byte == '"')
-			{
-				if(InQuotes)
-				{
-					// 先吃掉收尾引号再收口：两侧引号与正文同色，边界不会露出一个默认色字符。
-					++pCursor;
-					CloseString();
-				}
-				else
-				{
-					InQuotes = true;
-					StringStart = Offset;
-					++pCursor;
-				}
-				continue;
-			}
-			if(InQuotes)
-			{
-				if(Byte >= 0x80)
-					str_utf8_decode(&pCursor);
-				else
-					++pCursor;
-				continue;
-			}
-			if(Byte == ';')
-			{
-				LineWordIndex = 0;
-				LineIsBind = false;
-				LineIsExec = false;
-			}
-			if(IsCfgWordChar(Byte))
-			{
-				const char *pWordStart = pCursor;
-				while(pCursor < pEnd)
-				{
-					const unsigned char Inner = static_cast<unsigned char>(*pCursor);
-					if(Inner == '\n' || Inner == '\r' || Inner == ' ' || Inner == '\t' || Inner == '#' || Inner == '"' || !IsCfgWordChar(Inner))
-						break;
-					++pCursor;
-				}
-				const std::string_view Word(pWordStart, static_cast<size_t>(pCursor - pWordStart));
-				++LineWordIndex;
-				if(LineWordIndex == 1)
-				{
-					LineIsBind = EqualsNoCase(Word, "bind") || EqualsNoCase(Word, "unbind");
-					LineIsExec = EqualsNoCase(Word, "exec");
-					vSpans.push_back({Offset, Word.size(), ESyntaxKind::KEYWORD});
-				}
-				else if(LineWordIndex == 2)
-				{
-					if(LineIsBind)
-						vSpans.push_back({Offset, Word.size(), ESyntaxKind::KEY});
-					else if(LineIsExec || EndsWithCfg(Word))
-						vSpans.push_back({Offset, Word.size(), ESyntaxKind::PATH});
-				}
-				else if(EndsWithCfg(Word))
-				{
-					vSpans.push_back({Offset, Word.size(), ESyntaxKind::PATH});
-				}
-				continue;
-			}
-			// 标点、转义等其余字节原样跳过：只影响序号，不着色。
-			if(Byte >= 0x80)
-				str_utf8_decode(&pCursor);
-			else
-				++pCursor;
-		}
-		CloseString();
-		return vSpans;
+		Cursor = std::min(Cursor, Text.size());
+		const size_t PreviousNewline = Cursor > 0 ? Text.rfind('\n', Cursor - 1) : std::string_view::npos;
+		const size_t Start = PreviousNewline == std::string_view::npos ? 0 : PreviousNewline + 1;
+		const auto Line = Text.substr(Start, Text.find('\n', Cursor) - Start);
+		auto Completion = QmConsoleSyntax::Analyze(Line, Cursor - Start, Sources).m_Completion;
+		Completion.m_Replace.m_RawStart += Start;
+		Completion.m_Replace.m_RawEnd += Start;
+		return Completion;
 	}
 
 	SKeySlot ParseKeySlot(const std::string_view KeyName, const FFindKey &FindKey)
@@ -676,10 +538,10 @@ namespace qm_cfg_editor
 				Bit = KeyModifier::ALT;
 			else if(EqualsNoCase(Prefix, "shift"))
 				Bit = KeyModifier::SHIFT;
-			else if(EqualsNoCase(Prefix, "gui") || EqualsNoCase(Prefix, "win"))
+			else if(EqualsNoCase(Prefix, "gui"))
 				Bit = KeyModifier::GUI;
 			if(Bit < 0)
-				break;
+				return {};
 			Slot.m_ModifierMask |= 1 << Bit;
 			Remainder = Remainder.substr(Plus + 1);
 		}

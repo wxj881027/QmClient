@@ -154,6 +154,47 @@ TEST(QmFinishSummaryPresentation, AsyncUpdateKeepsCompletedEntrance)
 	EXPECT_DOUBLE_EQ(Presentation.Number(ENumber::POINTS), 150.0);
 }
 
+TEST(QmFinishSummaryPresentation, LateRanksRevealIndependentlyWithoutRestartingTheCard)
+{
+	CPresentation Presentation;
+	auto Values = Targets();
+	Values[static_cast<size_t>(ENumber::LOCAL_RANK)] = 4.0;
+	Presentation.Update(1, 0.0, true, 2, Values);
+	Presentation.Update(1, 0.6, true, 2, Values);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::LOCAL_RANK), Presentation.FieldAlpha(EField::LOCAL_RANK));
+
+	Values[static_cast<size_t>(ENumber::RANK)] = 120.0;
+	Presentation.Update(1, 5.0, true, 2, Values);
+	EXPECT_TRUE(Presentation.Complete());
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::LOCAL_RANK), 1.0f);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::RANK), 0.0f);
+
+	Values[static_cast<size_t>(ENumber::CHINA_RANK)] = 30.0;
+	Presentation.Update(1, 5.2, true, 2, Values);
+	EXPECT_GT(Presentation.RankValueReveal(EField::RANK), 0.0f);
+	EXPECT_LT(Presentation.RankValueReveal(EField::RANK), 1.0f);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::CHINA_RANK), 0.0f);
+
+	Presentation.Update(1, 5.4, true, 2, Values);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::RANK), 1.0f);
+	EXPECT_GT(Presentation.RankValueReveal(EField::CHINA_RANK), 0.0f);
+	EXPECT_LT(Presentation.RankValueReveal(EField::CHINA_RANK), 1.0f);
+
+	Presentation.Update(1, 5.6, true, 2, Values);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::CHINA_RANK), 1.0f);
+}
+
+TEST(QmFinishSummaryPresentation, LateRanksRemainStaticAfterAnimationWasDisabled)
+{
+	CPresentation Presentation;
+	auto Values = Targets();
+	Presentation.Update(1, 0.0, true, 0, Values);
+
+	Values[static_cast<size_t>(ENumber::RANK)] = 120.0;
+	Presentation.Update(1, 5.0, true, 2, Values);
+	EXPECT_FLOAT_EQ(Presentation.RankValueReveal(EField::RANK), 1.0f);
+}
+
 TEST(QmFinishSummaryPresentation, DisablingMotionSettlesAllFieldsAndNumbers)
 {
 	CPresentation Presentation;

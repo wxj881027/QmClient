@@ -1,14 +1,78 @@
+#include <game/client/components/players.h>
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+TEST(CollisionHitboxLogic, FlyingHookFollowsTheInterpolatedSnapshots)
+{
+	CNetObj_Character Prev{};
+	Prev.m_HookX = 180;
+	Prev.m_HookY = 220;
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_FLYING;
+	Cur.m_HookedPlayer = -1;
+	Cur.m_HookX = 100;
+	Cur.m_HookY = 60;
+
+	const auto HookPosition = QmRenderedHookPosition(Prev, Cur, 0.25f, [](int) -> std::optional<vec2> {
+		ADD_FAILURE() << "A flying hook has no target player";
+		return std::nullopt;
+	});
+	ASSERT_TRUE(HookPosition);
+	EXPECT_EQ(*HookPosition, vec2(160.0f, 180.0f));
+}
+
+TEST(CollisionHitboxLogic, GrabbedPlayerSuppliesTheRenderedHookPosition)
+{
+	CNetObj_Character Prev{};
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_GRABBED;
+	Cur.m_HookedPlayer = 4;
+	Cur.m_HookX = 10;
+	Cur.m_HookY = 20;
+
+	const auto HookPosition = QmRenderedHookPosition(Prev, Cur, 0.5f, [](int ClientId) -> std::optional<vec2> {
+		EXPECT_EQ(ClientId, 4);
+		return vec2(300.0f, 240.0f);
+	});
+	ASSERT_TRUE(HookPosition);
+	EXPECT_EQ(*HookPosition, vec2(300.0f, 240.0f));
+}
+
+TEST(CollisionHitboxLogic, MissingHookTargetDoesNotLeaveAMarkerAtTheSnapshotEndpoint)
+{
+	CNetObj_Character Prev{};
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_GRABBED;
+	Cur.m_HookedPlayer = 4;
+	Cur.m_HookX = 10;
+	Cur.m_HookY = 20;
+
+	EXPECT_FALSE(QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; }));
+}
+
+TEST(CollisionHitboxLogic, RetractedHookClearsThePreviousMarker)
+{
+	CNetObj_Character Prev{};
+	Prev.m_HookState = HOOK_FLYING;
+	Prev.m_HookX = 180;
+	Prev.m_HookY = 220;
+	CNetObj_Character Cur = Prev;
+	Cur.m_HookState = HOOK_RETRACTED;
+	Cur.m_HookedPlayer = -1;
+
+	EXPECT_FALSE(QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; }));
+}
 
 TEST(CollisionHitboxLogic, CapsuleOutlineHandlesDegenerateAndAxisAlignedLasers)
 {
@@ -77,6 +141,35 @@ TEST(CollisionHitboxLogic, CapsuleEmitOverloadProducesTheSameOutlineAsTheVectorO
 	std::vector<SCollisionHitboxLine> MaxSegments;
 	BuildHitboxCapsuleOutline({0.0f, 0.0f}, {10.0f, 0.0f}, 2.0f, 4096, [&](vec2 From, vec2 To) { MaxSegments.push_back({From, To}); });
 	EXPECT_LE(MaxSegments.size(), (size_t)COLLISION_HITBOX_CAPSULE_MAX_LINES);
+}
+
+TEST(CollisionHitboxLogic, FeatheredCapsuleJoinsBothRailsToTheArcs)
+{
+	constexpr int ArcSegments = 8;
+	std::vector<SCollisionHitboxLine> vOuterEdges;
+	BuildHitboxCapsuleEdges({10.0f, 12.0f}, {70.0f, -5.0f}, 6.0f, ArcSegments, [&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
+		vOuterEdges.push_back({From + FromNormal, To + ToNormal});
+	});
+
+	ASSERT_EQ(vOuterEdges.size(), 2u + 2u * ArcSegments);
+	EXPECT_EQ(vOuterEdges[0].m_To, vOuterEdges[2].m_From);
+	EXPECT_EQ(vOuterEdges[1].m_From, vOuterEdges[1 + ArcSegments].m_To);
+	EXPECT_EQ(vOuterEdges[1].m_To, vOuterEdges[2 + ArcSegments].m_From);
+	EXPECT_EQ(vOuterEdges[0].m_From, vOuterEdges.back().m_To);
+}
+
+TEST(CollisionHitboxLogic, CircleKeepsChordErrorBelowAQuarterPixelAsItGrowsOnScreen)
+{
+	CQmHitboxCircleDirections Directions;
+	for(const float RadiusPixels : {8.0f, 32.0f, 100.0f, 200.0f})
+	{
+		const int Segments = QmHitboxCircleSegments(RadiusPixels);
+		const vec2 *pDirections = Directions.Get(Segments);
+		const vec2 Midpoint = (pDirections[0] + pDirections[1]) * (RadiusPixels * 0.5f);
+		EXPECT_LE(RadiusPixels - length(Midpoint), 0.25f) << "RadiusPixels=" << RadiusPixels;
+	}
+	EXPECT_LT(QmHitboxCircleSegments(8.0f), QmHitboxCircleSegments(100.0f));
+	EXPECT_EQ(QmHitboxCircleSegments(10000.0f), CQmHitboxCircleDirections::MAX_SEGMENTS);
 }
 
 TEST(CollisionHitboxLogic, CachedCircleDirectionsKeepIncreasingAnglesPerSegmentCount)

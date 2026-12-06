@@ -1111,6 +1111,21 @@ elseif(TARGET_OS STREQUAL "ios")
   find_library(SECURITY Security)
   find_library(SYSTEMCONFIGURATION SystemConfiguration)
   find_library(UIKIT UIKit)
+  if(CMAKE_OSX_SYSROOT MATCHES "iphonesimulator")
+    set(IOS_SDK_NAME iphonesimulator)
+  else()
+    set(IOS_SDK_NAME iphoneos)
+  endif()
+  execute_process(
+    COMMAND xcrun --sdk ${IOS_SDK_NAME} --show-sdk-path
+    OUTPUT_VARIABLE IOS_SDK_PATH
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE IOS_SDK_RESULT
+  )
+  if(NOT IOS_SDK_RESULT EQUAL 0 OR NOT IS_DIRECTORY "${IOS_SDK_PATH}/System/Library/Frameworks/OpenGLES.framework")
+    message(FATAL_ERROR "iOS OpenGLES framework not found in the selected SDK: ${IOS_SDK_PATH}")
+  endif()
+  set(IOS_OPENGLES_FRAMEWORK_DIR "${IOS_SDK_PATH}/System/Library/Frameworks")
   set(PLATFORM_CLIENT src/ios/ios_main.mm)
   set(PLATFORM_CLIENT_LIBS ${AUDIOTOOLBOX} ${AVFOUNDATION} ${COREBLUETOOTH} ${COREFOUNDATION} ${COREGRAPHICS} ${COREHAPTICS} ${COREMOTION} ${FOUNDATION} ${GAMECONTROLLER} ${IOS_METAL} ${OPENGLES} ${QUARTZCORE} ${SECURITY} ${SYSTEMCONFIGURATION} ${UIKIT})
   set(PLATFORM_LIBS)
@@ -1354,11 +1369,19 @@ if(APPLE)
   endif()
 endif()
 
-if(MSVC AND CMAKE_LINKER AND RUST_TARGET_HOST MATCHES "-pc-windows-msvc$")
-  string(TOUPPER "${RUST_TARGET_HOST}" RUST_TARGET_ENV)
-  string(REPLACE "-" "_" RUST_TARGET_ENV "${RUST_TARGET_ENV}")
-  list(APPEND CARGO_BUILD_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
-  list(APPEND CARGO_TEST_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
+if(MSVC AND CMAKE_LINKER)
+  # Cargo 按 --target 查找 CARGO_TARGET_<TRIPLE>_LINKER；交叉编译时必须用目标三元组，
+  # 否则 ARM64 会回退到 PATH 里的 Git link.exe，在链接 sevenz-rust 时直接失败。
+  set(RUST_LINK_TARGET "${RUST_TARGET_HOST}")
+  if(DEFINED CMAKE_RUST_COMPILER_TARGET)
+    set(RUST_LINK_TARGET "${CMAKE_RUST_COMPILER_TARGET}")
+  endif()
+  if(RUST_LINK_TARGET MATCHES "-pc-windows-msvc$")
+    string(TOUPPER "${RUST_LINK_TARGET}" RUST_TARGET_ENV)
+    string(REPLACE "-" "_" RUST_TARGET_ENV "${RUST_TARGET_ENV}")
+    list(APPEND CARGO_BUILD_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
+    list(APPEND CARGO_TEST_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
+  endif()
 endif()
 
 if(TARGET_OS STREQUAL "android")
@@ -3039,7 +3062,6 @@ foreach(s ${GAME_SHARED})
 endforeach()
 list(REMOVE_ITEM GAME_SHARED ${ENGINE_UUID_SHARED})
 set(GAME_GENERATED_SHARED
-  src/generated/data_types.h
   src/generated/git_revision.cpp
 )
 set(DEPS ${DEP_JSON} ${DEP_MD5} ${ZLIB_DEP})
@@ -3060,7 +3082,7 @@ set(LIBS
 )
 
 # Targets
-add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX} src/generated/data_types.h)
+add_library(engine-gfx EXCLUDE_FROM_ALL OBJECT ${ENGINE_GFX})
 target_include_directories(engine-gfx PRIVATE ${PNG_INCLUDE_DIRS})
 if(WebP_FOUND)
   target_compile_definitions(engine-gfx PRIVATE CONF_WEBP)
@@ -3073,9 +3095,8 @@ add_library(engine-shared EXCLUDE_FROM_ALL OBJECT ${ENGINE_EXTERNAL} ${ENGINE_IN
 add_library(game-shared EXCLUDE_FROM_ALL OBJECT ${GAME_SHARED} ${GAME_GENERATED_SHARED})
 add_dependencies(engine-shared generate_protocol)
 add_dependencies(game-shared generate_protocol)
-if(TARGET_OS STREQUAL "ios")
-  add_dependencies(game-shared generate_content_types)
-endif()
+add_dependencies(engine-gfx generate_content_types)
+add_dependencies(game-shared generate_content_types)
 list(APPEND TARGETS_OWN engine-gfx engine-shared game-shared)
 
 if(DISCORD AND NOT DISCORD_DYNAMIC)
@@ -3769,6 +3790,7 @@ if(CLIENT)
     components/qmclient/bind_workshop_layout.cpp
     components/qmclient/browser_friend_actions.h
     components/qmclient/cfg_editor_ui.cpp
+    components/qmclient/cfg_editor_ui.h
     components/qmclient/cfg_text_editor.cpp
     components/qmclient/cfg_text_editor.h
     components/qmclient/browser_status_layout.h
@@ -3801,7 +3823,13 @@ if(CLIENT)
     components/qmclient/console_search_input.h
     components/qmclient/console_search_results.h
     components/qmclient/console_appearance.h
+    components/qmclient/console_completion.cpp
+    components/qmclient/console_completion.h
+    components/qmclient/console_language.cpp
+    components/qmclient/console_language.h
+    components/qmclient/console_syntax.cpp
     components/qmclient/console_syntax.h
+    components/qmclient/console_syntax_ui.h
     components/qmclient/console_text.h
     components/qmclient/streamer_word_filter.cpp
     components/qmclient/streamer_word_filter.h
@@ -3997,6 +4025,8 @@ if(CLIENT)
     components/qmclient/qm_developer_badge_motion.h
     components/qmclient/qm_title_badge.cpp
     components/qmclient/qm_title_badge.h
+    components/qmclient/qm_title_badge_motion.cpp
+    components/qmclient/qm_title_badge_motion.h
     components/qmclient/qm_title_appearance.h
     components/qmclient/qm_title_style.cpp
     components/qmclient/qm_title_render.cpp
@@ -4177,6 +4207,9 @@ if(CLIENT)
     components/qmclient/checkpoint_guide_geometry.h
     components/qmclient/checkpoint_guide_logic.h
     components/qmclient/checkpoint_guide_render.h
+    components/qmclient/speedup_reverse_hint.cpp
+    components/qmclient/speedup_reverse_hint.h
+    components/qmclient/speedup_reverse_hint_logic.h
     components/qmclient/friend_heart_icon.h
     components/race_demo.cpp
     components/race_demo.h
@@ -4452,6 +4485,9 @@ if(CLIENT)
     qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
     qm_entity_procedural.h
+    qm_outline_gradient.h
+    qm_outline_gradient_render.h
+    qm_outline_palette.h
     render_component.cpp
     render_component.h
     render_interfaces.h
@@ -4691,10 +4727,22 @@ if(CLIENT)
       set_target_properties(game-client PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
     endif()
     target_link_options(game-client PRIVATE "-ObjC")
+    target_compile_options(game-client PRIVATE "-F${IOS_OPENGLES_FRAMEWORK_DIR}")
     add_custom_command(TARGET game-client POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/data $<TARGET_BUNDLE_DIR:game-client>/data
       COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/storage.cfg $<TARGET_BUNDLE_DIR:game-client>/storage.cfg
     )
+    if(METAL)
+      # data/ 源目录只有 qmclient.metal，运行期读取的是构建目录里链接出的
+      # qmclient.metallib；不复制进 bundle 会让 iOS 上 Metal 初始化失败。
+      foreach(file ${METAL_SHADER_FILE_LIST})
+        get_filename_component(shader_dir "${file}" DIRECTORY)
+        add_custom_command(TARGET game-client POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:game-client>/${shader_dir}"
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_BINARY_DIR}/${file}" "$<TARGET_BUNDLE_DIR:game-client>/${file}"
+          COMMENT "Copying Metal shader library into the iOS bundle")
+      endforeach()
+    endif()
   endif()
   if(STEAMAPI_RUNTIME_FILE)
     add_custom_command(TARGET game-client POST_BUILD
@@ -5709,6 +5757,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_cfg_row_metrics_test.cpp
     src/test/integration/qmclient/client/qm_bind_workshop_cfg_file_test.cpp
     src/test/unit/qmclient/client/qm_background_particles_test.cpp
+    src/test/unit/qmclient/client/qm_outline_gradient_test.cpp
     src/test/unit/qmclient/client/qm_outline_neighbors_test.cpp
     src/test/unit/qmclient/client/qm_outline_viewport_test.cpp
     src/test/unit/qmclient/client/qm_mod_weapon_text_test.cpp
@@ -5751,6 +5800,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_console_search_results_test.cpp
     src/test/integration/qmclient/client/qm_console_search_pipeline_test.cpp
     src/test/unit/qmclient/client/qm_console_appearance_test.cpp
+    src/test/unit/qmclient/client/qm_console_completion_test.cpp
     src/test/unit/qmclient/client/qm_console_syntax_test.cpp
     src/test/unit/qmclient/client/qm_console_text_test.cpp
     src/test/unit/qmclient/client/qm_console_color_preparation_test.cpp
@@ -6497,6 +6547,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/tee_trail_style_blackflash.cpp
     src/game/client/components/qmclient/qm_developer_badge.cpp
     src/game/client/components/qmclient/qm_title_badge.cpp
+    src/game/client/components/qmclient/qm_title_badge_motion.cpp
     src/game/client/components/qmclient/screenshot_clipboard.cpp
     src/game/client/components/qmclient/screenshot_image_job.cpp
     src/game/client/components/important_alert.cpp
@@ -6608,6 +6659,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/bind_workshop.cpp
     src/game/client/components/qmclient/bind_workshop_layout.cpp
     src/game/client/components/qmclient/cfg_text_editor.cpp
+    src/game/client/components/qmclient/console_completion.cpp
+    src/game/client/components/qmclient/console_syntax.cpp
     src/game/client/components/qmclient/keyboard3d/atlas.cpp
     src/game/client/components/qmclient/keyboard3d/lighting.cpp
     src/game/client/components/qmclient/keyboard3d/model.cpp
@@ -7165,6 +7218,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/qm/music/qm_music_publication.cpp
       src/qm/hooks/soda/qm_soda_protocol.cpp
       src/game/client/components/qmclient/music_lyrics/music_world_lyrics.cpp
+      src/game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.cpp
       src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
       src/game/client/components/qmclient/netease/netease_lyric_state.cpp
       src/game/client/components/qmclient/netease/netease_lyric_timeline.cpp
@@ -7289,6 +7343,7 @@ src/game/client/components/settings_runtime_cache.cpp
     # 客户端与服务端有同名的预测/实体类，独立目标只链接客户端实现。
     add_executable(qm-prediction-tests EXCLUDE_FROM_ALL
       src/test/unit/qmclient/client/qm_favorite_map_note_edit_test.cpp
+      src/test/unit/qmclient/client/qm_speedup_reverse_hint_test.cpp
       src/test/support/prediction_allocation_main.cpp
       src/test/support/allocation_failure_new.cpp
       src/test/support/prediction_allocation_failure.h
@@ -7333,6 +7388,8 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_markdown_broadcast_allocation_test.cpp
       src/test/unit/qmclient/client/qm_console_search_input_allocation_test.cpp
       src/test/unit/qmclient/client/qm_console_input_colors_test.cpp
+      src/game/client/components/qmclient/console_completion.cpp
+      src/game/client/components/qmclient/console_syntax.cpp
       src/test/unit/qmclient/client/qm_settings_asset_queue_test.cpp
       src/test/unit/client/entity_bg_install_path_commit_test.cpp
       src/test/integration/qmclient/settings/settings_asset_hierarchy_transaction_test.cpp
@@ -8188,6 +8245,30 @@ if(CLIENT AND DMGBUILD_FOUND)
   endif()
 
 
+  # 发布包剥离本地符号（保留导出符号），并裁掉 SDL3.framework 里运行期不需要的
+  # Headers/CMake。两步都必须发生在下面的 ad-hoc codesign 之前，否则签名失效。
+  set(DMG_STRIP_COMMANDS)
+  set(DMG_SERVER_STRIP_COMMANDS)
+  set(DMG_SDL3_PRUNE_COMMANDS)
+  if(CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$")
+    # ddnet-libs 里的 dylib 是只读权限，先放开再 strip，否则 macOS 上会 Permission denied。
+    list(APPEND DMG_STRIP_COMMANDS
+      COMMAND /bin/sh -c "chmod -R u+w '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS' '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks'"
+      COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/'*"
+      COMMAND /bin/sh -c "strip -x '${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/'*.dylib")
+    set(DMG_SERVER_STRIP_COMMANDS
+      COMMAND chmod u+w ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
+      COMMAND strip -x ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE})
+    if(SDL3_COPY_DIRS)
+      list(APPEND DMG_STRIP_COMMANDS
+        COMMAND strip -x ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/SDL3)
+      list(APPEND DMG_SDL3_PRUNE_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/Headers
+        COMMAND ${CMAKE_COMMAND} -E remove ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Headers
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/SDL3.framework/Versions/A/Resources/CMake)
+    endif()
+  endif()
+
   add_custom_command(OUTPUT ${CPACK_PACKAGE_FILE_NAME}.dmg
     COMMAND ${CMAKE_COMMAND} -E remove_directory ${DMG_TMPDIR}
     ${DMG_MKDIR_COMMANDS}
@@ -8210,6 +8291,8 @@ if(CLIENT AND DMGBUILD_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/darwin_strip_rpath.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
     COMMAND ${CMAKE_INSTALL_NAME_TOOL} -add_rpath @loader_path/../Frameworks ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/qmclient_scripts/darwin_fix_install_names.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks --executable ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
+    ${DMG_SDL3_PRUNE_COMMANDS}
+    ${DMG_STRIP_COMMANDS}
     ${DMG_SDL3_FRAMEWORK_SIGN_COMMANDS}
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/Frameworks/*.dylib
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${CLIENT_EXECUTABLE}
@@ -8221,6 +8304,7 @@ if(CLIENT AND DMGBUILD_FOUND)
     COMMAND ${CMAKE_COMMAND} -E copy bundle/server/Info.plist ${PROJECT_SOURCE_DIR}/other/bundle/server/PkgInfo ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:game-server> $<TARGET_FILE:game-server-launcher> ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/darwin_strip_rpath.py ${CMAKE_OTOOL} ${CMAKE_INSTALL_NAME_TOOL} ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
+    ${DMG_SERVER_STRIP_COMMANDS}
     COMMAND codesign --force --sign - ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
     COMMAND ${CMAKE_COMMAND} -E copy ${DMG_TMPDIR}/${SERVER_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE} ${DMG_TMPDIR}/${CLIENT_EXECUTABLE}.app/Contents/MacOS/${SERVER_EXECUTABLE}
 
@@ -8256,6 +8340,29 @@ if(TARGET_OS STREQUAL "windows")
   find_program(7Z_EXECUTABLE 7z)
 endif()
 
+# ddnet-libs 提供的 Windows x64 FFmpeg DLL 仍带 COFF 符号表与 DWARF 段，而 Windows
+# 的打包默认不 strip（CPACK_STRIP_FILES 与下面的 STRIP_TARGET_COMMANDS 都排除了
+# Windows）。这里在打包副本上补齐：只处理未签名的 FFmpeg 运行库，其余 DLL 要么已经
+# 精简，要么带 Authenticode 签名，strip 会使签名失效。
+set(STRIP_PREBUILT_DLL_NAMES)
+if(TARGET_OS STREQUAL "windows" AND CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$")
+  find_program(LLVM_STRIP_EXECUTABLE NAMES llvm-strip
+    HINTS "$ENV{ProgramFiles}/LLVM/bin" "$ENV{ProgramW6432}/LLVM/bin")
+  if(LLVM_STRIP_EXECUTABLE)
+    foreach(file ${CPACK_FILES})
+      get_filename_component(prebuilt_name ${file} NAME)
+      if(prebuilt_name MATCHES "^(avcodec|avformat|avutil|swresample|swscale)-.*[.]dll$")
+        list(APPEND STRIP_PREBUILT_DLL_NAMES ${prebuilt_name})
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES STRIP_PREBUILT_DLL_NAMES)
+  elseif(DEFINED ENV{CI})
+    message(FATAL_ERROR "CI release packaging requires llvm-strip to slim bundled FFmpeg DLLs")
+  else()
+    message(WARNING "llvm-strip not found; bundled FFmpeg DLLs keep debug symbols")
+  endif()
+endif()
+
 foreach(ext zip tar.gz tar.xz 7z)
   string(REPLACE . _ EXT_SLUG ${ext})
   set(TMPDIR pack_${CPACK_PACKAGE_FILE_NAME}_${EXT_SLUG}/${CPACK_PACKAGE_FILE_NAME})
@@ -8268,6 +8375,11 @@ foreach(ext zip tar.gz tar.xz 7z)
   set(COPY_DIR_COMMANDS)
   set(COPY_TARGET_COMMANDS)
   set(STRIP_TARGET_COMMANDS)
+  set(STRIP_PREBUILT_FILE_COMMANDS)
+  foreach(prebuilt_name ${STRIP_PREBUILT_DLL_NAMES})
+    list(APPEND STRIP_PREBUILT_FILE_COMMANDS
+      COMMAND ${LLVM_STRIP_EXECUTABLE} --strip-all ${TMPDIR}/${prebuilt_name})
+  endforeach()
   foreach(file ${CPACK_FILES})
     list(APPEND COPY_FILE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/${file} ${TMPDIR}/)
   endforeach()
@@ -8310,6 +8422,7 @@ foreach(ext zip tar.gz tar.xz 7z)
     ${COPY_DIR_COMMANDS}
     ${COPY_TARGET_COMMANDS}
     ${STRIP_TARGET_COMMANDS}
+    ${STRIP_PREBUILT_FILE_COMMANDS}
     ${PACKAGE_COMMAND}
     DEPENDS ${CPACK_TARGETS} ${CPACK_FILES}
   )

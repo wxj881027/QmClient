@@ -254,7 +254,7 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	if(!ReadOnly && m_SearchMatchReveal && !m_vSearchMatches.empty() && m_CurrentSearchMatch >= 0 && m_CurrentSearchMatch < (int)m_vSearchMatches.size())
 	{
 		const EBindOptionGroup Group = m_vBindOptions[m_vSearchMatches[m_CurrentSearchMatch]].m_Group;
-		GameClient()->m_Menus.m_SettingsCardDeck.RequestReveal(s_apBindGroupCardStableIds[(int)Group]);
+		GameClient()->m_Menus.m_SettingsCardDeck.RequestReveal(BindGroupCardStableId(Group));
 	}
 	const SQmScrollRequest ScrollRequest{EQmScrollProfile::SETTINGS_OUTER};
 	const SQmResolvedScrollPolicy ScrollPolicy = QmResolveScrollPolicy(ScrollRequest, UiScale, 0.0f);

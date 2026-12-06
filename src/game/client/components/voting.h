@@ -16,6 +16,7 @@
 
 struct SQmVoteHudLayout;
 struct SQmMiniVoteHudLayout;
+enum class EVoteHudSurface;
 
 class CVoting : public CComponent
 {
@@ -72,6 +73,7 @@ public:
 
 	void Render();
 	void RenderScoreboard(const CUIRect &Scoreboard, bool Interactive, float Alpha);
+	EVoteHudSurface GetVoteHudSurface() const;
 
 	enum class EUnfinishedMapVoteAction
 	{

@@ -413,8 +413,7 @@ public:
 		int m_ReadCursorGlyphCount;
 		std::array<EQmIcon, 8> m_aQmIcons;
 		int m_NumQmIcons;
-		EFontPreset m_FontPreset;
-		vec2 m_TextPixelScale{};
+		STextContainerLayout m_TextLayout;
 		float m_FontSize;
 		int m_TextAlign;
 		float m_LabelMaxWidth;
@@ -614,6 +613,7 @@ class CCachedText
 	float m_FontSize = -1.0f;
 	float m_LineWidth = -1.0f;
 	int m_CursorFlags = 0;
+	STextContainerLayout m_TextLayout;
 	STextBoundingBox m_BoundingBox = {0.0f, 0.0f, 0.0f, 0.0f};
 	float m_MaxCharacterHeight = 0.0f;
 	float m_AlignedFontSize = 0.0f;
@@ -1407,6 +1407,7 @@ public:
 		if(pId)
 			m_pLastActiveItem = pId;
 	}
+	bool FocusTextInput(CLineInput *pLineInput);
 	void ReleaseActiveTextInput(CLineInput *pLineInput)
 	{
 		m_ActiveItemValid = true;
@@ -1504,7 +1505,6 @@ public:
 	float ButtonColorMul(const void *pId);
 
 	const CUIRect *Screen();
-	vec2 UiTextPixelScale() const;
 	void MapScreen();
 	float PixelSize();
 
@@ -1563,6 +1563,7 @@ public:
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;
 	void RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, int Align) const;
+	bool LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const;
 	void DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr, bool Render = true, bool *pTextContainerRecreated = nullptr) const;
 
 	/**
@@ -2003,7 +2004,10 @@ public:
 			// 描边和选区比正文退得更快：从属行淡出时，黑色轮廓若和正文同速
 			// 会先糊成一块灰黑底，看起来像文字发黑而不是在变透明。
 			const float SecondaryScale = Scale * Scale;
-			m_pTextRender->TextOutlineColor(m_PreviousOutline.WithMultipliedAlpha(SecondaryScale));
+			// 立即文字路径在非缓冲后端绘制描边时还会乘一次字形顶点 Alpha；
+			// 这里只乘一档，最终得到 Scale²。选区颜色直接提交，所以一次乘到
+			// Scale²。streamed 路径不会重复应用本系数，见 CUi::RenderLabel...
+			m_pTextRender->TextOutlineColor(m_PreviousOutline.WithMultipliedAlpha(Scale));
 			m_pTextRender->TextSelectionColor(m_PreviousSelection.WithMultipliedAlpha(SecondaryScale));
 		}
 	}
@@ -2031,8 +2035,8 @@ class CUiScopedFloatFontSize
 	unsigned m_PreviousFlags;
 
 public:
-	explicit CUiScopedFloatFontSize(ITextRender *pTextRender) :
-		m_pTextRender(pTextRender), m_PreviousFlags(pTextRender != nullptr ? pTextRender->GetRenderFlags() : 0)
+	explicit CUiScopedFloatFontSize(ITextRender *pTextRender, bool Enabled = true) :
+		m_pTextRender(Enabled ? pTextRender : nullptr), m_PreviousFlags(m_pTextRender != nullptr ? m_pTextRender->GetRenderFlags() : 0)
 	{
 		if(m_pTextRender != nullptr)
 			m_pTextRender->SetRenderFlags(m_PreviousFlags | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE);

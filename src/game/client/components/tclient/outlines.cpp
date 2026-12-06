@@ -11,6 +11,8 @@
 #include <game/client/render.h>
 #include <game/map/qm_entity_neighbors.h>
 #include <game/map/qm_entity_overlay_build_plan.h>
+#include <game/map/qm_outline_gradient_render.h>
+#include <game/map/qm_outline_palette.h>
 #include <game/mapitems.h>
 
 #include <array>
@@ -148,6 +150,7 @@ static CQmEntityOverlayBuildPlan::ECategory QmOutlineCategory(int Type)
 
 void COutlines::OnMapLoad()
 {
+	m_GradientRegions.Clear();
 	QmPrepareOutlineMapCache(m_MapDataSize, m_vMapData, [&] {
 		// 图层集合固定，保留原筛选及覆盖顺序，无需为三个借用指针申请内存。
 		std::array<const COutLineLayer *, std::size(OUTLINE_LAYERS)> apValidLayers{};
@@ -232,6 +235,19 @@ void COutlines::OnRender()
 		{g_Config.m_QmOutlineNoHook, g_Config.m_QmOutlineWidthNoHook, g_Config.m_QmOutlineColorNoHook},
 		{g_Config.m_QmOutlineSolid, g_Config.m_QmOutlineWidthSolid, g_Config.m_QmOutlineColorSolid},
 	};
+	using qm_outline::EType;
+	const EType aTypes[] = {EType::COUNT, EType::UNFREEZE, EType::DEEP_UNFREEZE, EType::FREEZE, EType::DEEP_FREEZE, EType::TELE, EType::KILL, EType::NOHOOK, EType::SOLID};
+	const qm_outline::CGradient *apGradients[OUTLINE_SOLID + 1] = {};
+	bool HasGradient = false;
+	for(int Type = OUTLINE_UNFREEZE; Type <= OUTLINE_SOLID; ++Type)
+	{
+		if(aConfigs[Type].m_Enable)
+			apGradients[Type] = qm_outline::Gradient(aTypes[Type]);
+		HasGradient |= apGradients[Type] != nullptr;
+	}
+	if(HasGradient)
+		m_GradientRegions.Ensure(m_MapDataSize.x, m_MapDataSize.y, [&](size_t Index) { return m_vMapData[Index] & 15; });
+
 	ColorRGBA aColors[OUTLINE_SOLID + 1];
 	for(int Type = OUTLINE_NONE; Type <= OUTLINE_SOLID; ++Type)
 	{
@@ -324,8 +340,20 @@ void COutlines::OnRender()
 			if(NumQuads <= 0)
 				continue;
 
-			Graphics()->SetColor(OutlineColor);
-			Graphics()->QuadsDrawTL(aQuads, NumQuads);
+			if(apGradients[Type] && m_GradientRegions.Ready())
+			{
+				const int TileX = std::clamp(x, 0, m_MapDataSize.x - 1);
+				const int TileY = std::clamp(y, 0, m_MapDataSize.y - 1);
+				const auto Region = m_GradientRegions.At((size_t)TileY * m_MapDataSize.x + TileX, TileX);
+				const qm_outline::SBrush Brush{apGradients[Type], Region.m_Left * Scale, Region.m_Right * Scale};
+				for(int i = 0; i < NumQuads; ++i)
+					qm_outline::DrawGradientRect(Graphics(), Brush, aQuads[i], OutlineColor.a);
+			}
+			else
+			{
+				Graphics()->SetColor(OutlineColor);
+				Graphics()->QuadsDrawTL(aQuads, NumQuads);
+			}
 		}
 	}
 

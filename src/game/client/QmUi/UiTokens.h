@@ -415,8 +415,88 @@ namespace ui_token::tag
 
 namespace ui_token::world_lyrics
 {
-	inline constexpr ColorRGBA GLOW{0.4f, 0.75f, 1.0f, 0.14f};
+	inline constexpr ColorRGBA GLOW{0.40f, 0.75f, 1.0f, 0.38f};
 	inline constexpr ColorRGBA TEXT{0.94f, 0.98f, 1.0f, 1.0f};
+	inline constexpr ColorRGBA TRANSLATION{0.85f, 0.90f, 0.95f, 0.72f};
+	inline constexpr ColorRGBA SHADOW{0.04f, 0.06f, 0.10f, 0.88f};
+	struct SPalette
+	{
+		ColorRGBA m_Glow = GLOW;
+		ColorRGBA m_Top = TEXT;
+		ColorRGBA m_Bottom = TEXT;
+		bool operator==(const SPalette &) const = default;
+	};
+
+	// 顺序对应设置项取值，正文由顶部亮色向底部饱和色渐变。
+	inline constexpr SPalette PALETTES[] = {
+		{},
+		{{1.0f, 0.43f, 0.14f, GLOW.a}, {1.0f, 0.94f, 0.65f}, {1.0f, 0.52f, 0.20f}},
+		{{0.99f, 0.31f, 0.54f, GLOW.a}, {1.0f, 0.89f, 0.94f}, {1.0f, 0.48f, 0.67f}},
+		{{0.16f, 0.87f, 0.62f, GLOW.a}, {0.79f, 1.0f, 0.91f}, {0.23f, 0.87f, 0.70f}},
+		{{0.58f, 0.38f, 1.0f, GLOW.a}, {0.94f, 0.87f, 1.0f}, {0.64f, 0.53f, 1.0f}},
+	};
+	inline constexpr float GLOW_GRADIENT_MIX = 0.45f;
+	inline constexpr double COLOR_SECONDS = 0.60;
+	inline constexpr float PREVIEW_ALPHA = 0.32f;
+	inline constexpr float FEATHER_CHARACTERS = 1.6f;
+	inline constexpr float WORD_LIFT = 1.8f;
+	inline constexpr float SWEEP_WIDTH = 13.0f;
+	inline constexpr float SWEEP_SLANT = 0.24f;
+	inline constexpr float SWEEP_ALPHA = 0.36f;
+	inline constexpr float REVEAL_SWEEP_ALPHA = 0.12f;
+	inline constexpr float GLOW_OFFSET = 1.5f;
+	inline constexpr float TRANSLATION_GLOW = 0.55f;
+	inline constexpr float ABOVE_CAMERA = 140.0f;
+	inline constexpr float LINE_WIDTH = 420.0f;
+	inline constexpr float MAIN_SIZE = 22.0f;
+	inline constexpr float TRANSLATION_SIZE = 16.0f;
+	inline constexpr float ROW_GAP = 6.0f;
+	inline constexpr float STACK_GAP = 9.0f;
+	inline constexpr float STAGGER = 8.0f;
+	inline constexpr float CULL_PADDING = 16.0f;
+	inline constexpr double ENTER_SECONDS = 0.32;
+	inline constexpr double FADE_SECONDS = 1.2;
+	inline constexpr float ENTER_LIFT = 12.0f;
+	inline constexpr float EXIT_LIFT = 32.0f;
+	inline constexpr float EXIT_DRIFT = 13.0f;
+	inline constexpr float WIND_X = 2.8f;
+	inline constexpr float WIND_Y = 3.4f;
+	inline constexpr float WIND_SECONDARY = 0.32f;
+	inline constexpr float WIND_SLOW = 1.35f;
+	inline constexpr float WIND_FAST = 2.75f;
+	inline constexpr float FOLLOW_RESPONSE = 0.85f;
+	inline constexpr float STACK_RESPONSE = 0.38f;
+	inline constexpr float SPRING_DAMPING = 1.0f;
+	inline constexpr double TITLE_SECONDS = 3.0;
+	inline constexpr double TITLE_FADE_SECONDS = 0.75;
+	inline constexpr float TITLE_ALPHA = 0.62f;
+	inline constexpr float TITLE_SIZE = 12.0f;
+	inline constexpr float TITLE_GAP = 5.0f;
+	inline constexpr float RULE_THICKNESS = 0.8f;
+	inline constexpr float RULE_WIDTH = 0.68f;
+	inline constexpr float RULE_ALPHA = 0.22f;
+	inline constexpr float RULE_PREVIEW_ALPHA = 0.25f;
+	inline constexpr size_t PARTICLE_COUNT = 16;
+	inline constexpr double PARTICLE_INTERVAL = 0.12;
+	inline constexpr double PARTICLE_LIFE = 0.65;
+	inline constexpr float PARTICLE_SIZE = 2.6f;
+	inline constexpr float PARTICLE_ALPHA = 0.20f;
+	inline constexpr float PARTICLE_SPEED = 13.0f;
+	inline constexpr float PARTICLE_WIND = 8.0f;
+}
+
+// 世界标签与坐标旁 Go! 共用的内部角色色。玩家只调整世界标签的整体不透明度。
+namespace ui_token::speedup_hint
+{
+	inline constexpr ColorRGBA PASS = color::SUCCESS;
+	inline constexpr ColorRGBA MARGINAL = color::WARNING;
+	inline constexpr ColorRGBA FAIL = color::DANGER;
+	inline constexpr ColorRGBA NEUTRAL{0.88f, 0.92f, 0.96f, 1.0f};
+	inline constexpr ColorRGBA IMPOSSIBLE{0.68f, 0.70f, 0.74f, 1.0f};
+	inline constexpr float LABEL_SIZE = 12.0f;
+	inline constexpr float LABEL_GAP = 3.0f;
+	inline constexpr float MIN_TILE_PIXELS = 20.0f;
+	inline constexpr float GO_GAP = 0.35f; // 按坐标字号计算行内间距。
 }
 
 // 离散滑块档位色板与满档渐变：UiDiscreteSliderLogic.cpp
@@ -1199,6 +1279,7 @@ namespace ui_token::tclient
 	namespace visual
 	{
 		inline constexpr float TYPE_ICON_SIZE = 18.0f;
+		inline constexpr float GRADIENT_PREVIEW_VERTICAL_MARGIN_RATIO = 0.25f;
 		inline constexpr float FADE_COMPLETE_EPSILON = 0.999f;
 	} // namespace ui_token::tclient::visual
 
@@ -2521,5 +2602,48 @@ namespace ui_token::cfg_editor
 	// 当前打开文件在树里的标记条宽度（贴在行胶囊左缘）。
 	inline constexpr float TREE_ACTIVE_BAR = 2.0f;
 } // namespace ui_token::cfg_editor
+
+// 设置页全局无卡片悬浮搜索栏的尺寸、比例与弱投影档位。
+// 表面色、强调色与文字色继续走全局配置入口（ResolveConfiguredInputSurface /
+// ResolveConfiguredControlSurface / SUiTheme::m_FocusRing / ResolveConfiguredTextColor），
+// 这里只放几何度量与透明度档，不新增独立颜色配置。
+namespace ui_token::search_bar
+{
+	// 空态居中胶囊的黄金宽度档：宽屏居中不过长，窄于阈值自动贴满视口。
+	inline constexpr float HERO_MAX_WIDTH = 620.0f;
+	inline constexpr float HERO_WIDTH_RATIO = 0.72f;
+	inline constexpr float HERO_MIN_CENTER_WIDTH = 440.0f;
+	// 空态与结果置顶两档高度：空态饱满居中，结果态紧凑让位。
+	inline constexpr float HERO_HEIGHT = 42.0f;
+	inline constexpr float COMPACT_HEIGHT = 36.0f;
+	// 搜索正文相对设置页正文（Metrics.m_BodySize）的字号倍率；两态共用同一档，过渡期不触发字形重栅格化。
+	inline constexpr float FONT_SCALE = 1.25f;
+	// 全胶囊输入框右端内嵌圆形按钮相对槽位的同心内缩量（R_inner = R_outer - INSET）。
+	inline constexpr float INLINE_BUTTON_INSET = spacing::XS;
+	inline constexpr float INLINE_BUTTON_MAX_INSET_RATIO = 0.18f;
+	// 空态快捷推荐词单行微胶囊的间距、高度与数量上限。
+	inline constexpr float BAR_TO_CHIPS_GAP = 14.0f;
+	inline constexpr float CHIP_HEIGHT = 22.0f;
+	inline constexpr float CHIP_GAP = spacing::SM;
+	inline constexpr float CHIP_PAD_X = 11.0f;
+	inline constexpr float CHIP_SURFACE_ALPHA = 0.55f;
+	inline constexpr float CHIP_TEXT_ALPHA = 0.84f;
+	inline constexpr int MAX_SUGGESTION_CHIPS = 4;
+	inline constexpr int SUGGESTION_MAX_CODEPOINTS = 7;
+	// 悬浮胶囊外部柔和投影（走 DrawRoundedSurfaceGlow 距离场纯外扩，内部挖空不污染毛玻璃）。
+	inline constexpr float SHADOW_SPREAD = 8.0f;
+	inline constexpr float SHADOW_FALLOFF = 2.4f;
+	inline constexpr float SHADOW_ALPHA = 0.22f;
+	// 结果态顶部统计摘要与渐隐分隔线度量。
+	inline constexpr float SUMMARY_GAP = spacing::SM;
+	inline constexpr float SUMMARY_HEIGHT = 20.0f;
+	inline constexpr float SUMMARY_TAG_GAP = 6.0f;
+	inline constexpr float DIVIDER_HEIGHT = 2.0f;
+	inline constexpr float DIVIDER_GAP = spacing::SM;
+	// 无匹配结果时的无卡片居中提示区度量。
+	inline constexpr float EMPTY_STATE_TOP_GAP = 28.0f;
+	inline constexpr float EMPTY_ICON_SIZE = 28.0f;
+	inline constexpr float EMPTY_TEXT_GAP = 10.0f;
+} // namespace ui_token::search_bar
 
 #endif

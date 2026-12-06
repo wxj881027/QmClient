@@ -33,6 +33,11 @@ struct SQmIconLabelGlyphs
 {
 	std::array<EQmIcon, 8> m_aIcons{};
 	int m_Count = 0;
+
+	EFontPreset FontPreset(EFontPreset Preset) const
+	{
+		return m_Count == 1 && QmUiIconFilledStyle(m_aIcons[0]) ? EFontPreset::ICON_FONT_FILL : Preset;
+	}
 };
 
 inline SQmIconLabelGlyphs QmIconLabelGlyphs(EFontPreset Preset, const char *pText, int Length = -1)
@@ -70,8 +75,9 @@ public:
 	CQmIconLabelFontScope(ITextRender &TextRender, const SQmIconLabelGlyphs &Icons) :
 		m_TextRender(TextRender), m_PreviousPreset(TextRender.GetFontPreset())
 	{
-		if(Icons.m_Count == 1 && QmUiIconFilledStyle(Icons.m_aIcons[0]))
-			m_TextRender.SetFontPreset(EFontPreset::ICON_FONT_FILL);
+		const EFontPreset Preset = Icons.FontPreset(m_PreviousPreset);
+		if(Preset != m_PreviousPreset)
+			m_TextRender.SetFontPreset(Preset);
 	}
 	~CQmIconLabelFontScope()
 	{

@@ -1,12 +1,14 @@
 #include "qm_title_badge.h"
 
+#include "qm_title_badge_motion.h"
+
 #include <engine/storage.h>
 
 std::string QmTitleDisplayText(const char *pTitle, const SQmTitleAppearance &Appearance)
 {
 	if(!pTitle || !pTitle[0])
 		return {};
-	if(Appearance.m_TextStyle == 0)
+	if(Appearance.m_BackdropEnabled || !Appearance.m_TextBrackets)
 		return pTitle;
 	return "[" + std::string(pTitle) + "]";
 }
@@ -16,8 +18,6 @@ void CQmTitleBadge::Init(IGraphics *pGraphics)
 	Shutdown(pGraphics);
 	m_LogoGraphicsVersion = pGraphics->GraphicsResourcesResetVersion();
 	m_Logo.Init(pGraphics);
-	for(auto &Pattern : m_aPatterns)
-		Pattern.Init(pGraphics);
 	CImageInfo Image;
 	if(pGraphics->LoadPng(Image, "qmclient/title_badges/logo_sdf.png", IStorage::TYPE_ALL))
 	{
@@ -29,8 +29,6 @@ void CQmTitleBadge::Init(IGraphics *pGraphics)
 void CQmTitleBadge::Shutdown(IGraphics *pGraphics)
 {
 	m_Logo.Shutdown(pGraphics);
-	for(auto &Pattern : m_aPatterns)
-		Pattern.Shutdown(pGraphics);
 	if(m_LogoDistance.IsValid())
 		pGraphics->UnloadTexture(&m_LogoDistance);
 }
@@ -66,29 +64,33 @@ void CQmTitleBadge::RenderLogo(IGraphics *pGraphics, const CUIRect &Rect, ColorR
 		m_Logo.Render(pGraphics, Rect, Color);
 }
 
-void CQmTitleBadge::RenderSurface(IGraphics *pGraphics, const CUIRect &Rect, const SQmTitleAppearance &Appearance, float Alpha) const
+void CQmTitleBadge::RenderSurface(IGraphics *pGraphics, const CUIRect &Rect, const SQmTitleAppearance &Appearance, float Alpha, double TimeSec) const
 {
-	if(Rect.w <= 0.0f || Rect.h <= 0.0f || Alpha <= 0.0f || Appearance.m_Opacity <= 0)
+	if(!Appearance.m_BackdropEnabled || Rect.w < Rect.h || Rect.h <= 0.0f || QmTitleOpacity(Appearance, Alpha) <= 0.0f)
 		return;
-	const float Scale = Rect.h / 24.0f;
-	const SQmTitleBadgePalette Palette = QmTitleBadgePalette(Appearance, Alpha);
-	const auto DrawPill = [&](const CUIRect &Area, ColorRGBA Color) {
-		pGraphics->DrawRect(Area.x, Area.y, Area.w, Area.h, Color, IGraphics::CORNER_ALL, Area.h * 0.5f);
-	};
-	CUIRect Shadow = Rect;
-	Shadow.y += Scale;
-	DrawPill(Shadow, Palette.m_Background.WithMultipliedAlpha(0.05f));
-	QmDrawBadgeCapsuleGeometry(pGraphics, Rect, Palette.m_Background, Palette.m_Border);
+	QmDrawTitleBadgeSurface(pGraphics, Rect, Appearance, Alpha, TimeSec);
+	if(Appearance.m_ShowLogo)
+	{
+		const float Scale = Rect.h / QM_TITLE_BADGE_HEIGHT;
+		const CUIRect Logo{Rect.x + 8.2f * Scale, Rect.y + 5.0f * Scale, 14.0f * Scale, 14.0f * Scale};
+		RenderLogo(pGraphics, Logo, QmTitleBadgePalette(Appearance, Alpha).m_Accent.WithMultipliedAlpha(0.96f));
+	}
+}
 
-	// 两端保持图标比例，中间只伸展星轨；日月图案继续使用离线展开的几何网格。
-	const float RightWidth = std::min(32.0f * Scale, Rect.w);
-	const float LeftWidth = std::min(40.0f * Scale, Rect.w - RightWidth);
-	const int Pattern = Appearance.m_Style == EQmTitleBadgeStyle::SUN ? 3 : 0;
-	const ColorRGBA PatternColor = Palette.m_Icon.WithMultipliedAlpha(0.20f);
-	m_aPatterns[Pattern].Render(pGraphics, {Rect.x, Rect.y, 40.0f * Scale, Rect.h}, PatternColor, LeftWidth / Scale);
-	m_aPatterns[Pattern + 1].Render(pGraphics, {Rect.x + LeftWidth, Rect.y, Rect.w - LeftWidth - RightWidth, Rect.h}, PatternColor);
-	m_aPatterns[Pattern + 2].Render(pGraphics, {Rect.x + Rect.w - RightWidth, Rect.y, RightWidth, Rect.h}, PatternColor);
-	const CUIRect Logo{Rect.x + 9.0f * Scale, Rect.y + 4.0f * Scale, 16.0f * Scale, 16.0f * Scale};
-	RenderLogo(pGraphics, Logo, Palette.m_Icon);
-	pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+void CQmTitleBadge::RenderSweepOverlay(IGraphics *pGraphics, const CUIRect &Rect, const SQmTitleAppearance &Appearance, float Alpha, double TimeSec, uint32_t SweepSeed) const
+{
+	if(Appearance.m_BackdropEnabled && Rect.w >= Rect.h && Rect.h > 0.0f && QmTitleOpacity(Appearance, Alpha) > 0.0f)
+		QmDrawTitleBadgeSweep(pGraphics, Rect, Appearance, Alpha, TimeSec, SweepSeed);
+}
+
+void CQmTitleBadge::Render(IGraphics *pGraphics, ITextRender *pTextRender, const SQmTitleBadgePlacement &Placement, float Alpha, vec2 Offset, double TimeSec, double SweepTimeSec) const
+{
+	if(!Placement.m_TextContainerIndex.Valid())
+		return;
+	CUIRect Rect = Placement.m_Rect;
+	Rect.x += Offset.x;
+	Rect.y += Offset.y;
+	RenderSurface(pGraphics, Rect, Placement.m_Appearance, Alpha, TimeSec);
+	QmRenderTitleText(*pTextRender, Placement.m_TextContainerIndex, Rect, Placement.m_TextVisualBounds, Placement.m_Appearance, Alpha);
+	RenderSweepOverlay(pGraphics, Rect, Placement.m_Appearance, Alpha, SweepTimeSec, Placement.m_SweepSeed);
 }

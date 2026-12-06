@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == 中止
 
+Above foreground
+== 前景より手前
+
 Accumulated client launch count (used by the sponsor reminder)
 == クライアントの累計起動回数（スポンサー通知に使用）
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
 
+Adjust main-world ghost visibility and the fast practice timer
+== 主世界ゴーストの表示と高速練習タイマーを調整
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == すべてのプレイヤー
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 残りすべてのバインド。スコアボード、観戦、コンソール、スクリーンショット、表情、練習ツールです。
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== その他のキー割り当て：スコアボード、観戦、コンソール、スクリーンショット、エモート。
 
 All sounds
 == すべてのサウンド
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == キー割り当て一覧
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== 救助、チェックポイント、再開始、テレポート、録画、練習メニュー操作を割り当てる
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == 黒閃：虚空の裂け目
+
+Black hole
+== ブラックホール
 
 Blank asset auto fallback
 == 空白アセットの自動フォールバック
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 明るい背景は文字のコントラストを下げます。オーバーレイは十分に暗く保ってください。
+
+Bright orange gradient
+== ブライトオレンジのグラデーション
 
 Brightness shift
 == 明るさシフト
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 単語リストを準備できません。以前の単語を引き続き使用します。
 
-Cannot read cfg file
-== CFG ファイルを読み込めません
-
 Cannot read complete word list file. Previous words remain active.
 == 単語リストファイルを完全に読み込めません。以前の単語を引き続き使用します。
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == カテゴリ名
+
+Celestial theme
+== 天体テーマ
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 称号の天体テーマ：月、太陽、地球、明けの明星、ブラックホール
 
 Censor replacement character
 == ブロックワードの置換文字
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Steam を確認中…
 
+Cherry pink gradient
+== 桜色のグラデーション
+
 China rank
 == 中国ランキング
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == クラシック円弧
 
+Classic float
+== クラシックな浮遊
+
+Classic ice blue
+== クラシックなアイスブルー
+
 Classic PowerShell
 == クラシック PowerShell
+
+Classic text
+== クラシック文字色
+
+Classic text palette
+== クラシック文字パレット
+
+Classic title text palette (1-5)
+== 称号のクラシック文字パレット (1–5)
 
 Clear
 == クリア
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == ダミー切り替え、ダミージャンプ、ダミーコピーの横にあるキー欄をクリックし、使いたいキーを押します。
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== 操作の横にあるキー欄をクリックし、使用したいキーを押してください。練習メニューに表示される操作と同じです。
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 賛成と反対の横にあるキー欄をクリックし、それぞれに使いたいキーを押します。
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone の番号でマップの tune 領域を色分け
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 現在のプレイヤーの速度と接近方向に応じて、近くの加速床ラベルの色を変えます。
 
 Color of authenticated player names on scoreboard
 == スコアボード上の認証済みプレイヤー名の色
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == カスタム称号
 
+Custom title text color
+== 称号の文字色を指定
+
 Custom translation prompt (overrides built-in)
 == カスタム翻訳プロンプト（内蔵プロンプトを上書き）
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 非推奨です。'vote_muteid <client_id> <seconds> <reason>' または 'vote_muteip <ip> <seconds> <reason>' を使用してください
+
+Depth background
+== 奥行き背景
 
 Depth freeze tile overlay alpha (0-100)
 == 深層凍結タイルのオーバーレイアルファ (0-100)
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == ダミーネームプレート強度行 Y オフセット
 
+Dummy name plate title X offset
+== ダミーネームプレートのタイトル X オフセット
+
+Dummy name plate title Y offset
+== ダミーネームプレートのタイトル Y オフセット
+
 Dummy skin
 == ダミースキン
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 各サービスにはそれぞれのAPIキーとネットワーク接続が必要です。キーを変えたらテスト翻訳をもう一度実行してください。
+
+Earth
+== 地球
 
 Ease in out quad
 == イーズインアウトクワッド
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == メインアセットのロードに失敗しました: %s
 
-Failed to open the link '%s' in the default web browser.
-== 既定のブラウザーでリンク「%s」を開けませんでした。
-
 Failed to prepare main asset image.
 == メインアセット画像の準備に失敗しました。
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == 全体を収める
+
+Fix the problems in this cfg before applying it
+== 適用する前にこの cfg の問題を修正してください
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 生成アウトラインの太さ
 
+Gently follow the camera
+== カメラにゆっくり追従
+
 Get all weapons
 == 全武器を入手
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == キーフレームへ移動
+
+Go!
+== ゴー！
 
 Gores
 == ゴア
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 観戦に移動するクライアントIDが無効です
 
+Invalid color '%s'
+== 無効な色「%s」
+
 Invalid command or parameters.
 == コマンドまたは引数が無効です。
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == 無効な ID
 
+Invalid integer '%s'
+== 無効な整数「%s」
+
 Invalid map file or filename.
 == マップファイルまたはファイル名が無効です。
 
+Invalid number '%s'
+== 無効な数値「%s」
+
 Invalid option
 == 無効なオプションです
+
+Invalid option '%s'
+== 無効な選択肢「%s」
 
 Invalid or duplicate configuration path.
 == 設定ファイルのパスが無効または重複しています。
 
 Invalid path
 == 無効なパス
+
+Invalid player target '%s'
+== 無効なプレイヤー指定「%s」
 
 Invalid public word list response. Previous words remain active.
 == 共有NGワードの応答が無効です。以前の単語を引き続き使用します。
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == 顔文字
 
+Karaoke shimmer
+== きらめくカラオケ
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== 練習用の救助、チェックポイント、練習ワールドの再開始、テレポート、録画、練習メニューを開くキー。
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 二つ目の tee 用のキー。切り替え、ジャンプ・射撃・フック、そして自分の動きのコピーです。
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == ライブディレクター
+
+Live speedup label colors
+== 加速床ラベルの色をリアルタイムで変更
 
 LLM API
 == LLM API
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == マップ投票間の最小時間（秒）
 
+Mint green gradient
+== ミントグリーンのグラデーション
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == プレイヤーがマップ変更投票を呼び出せるまでのサーバー滞在時間（分）（0 = 無効）
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == その他
+
+Missing argument '%s'
+== 引数「%s」が指定されていません
 
 Mix rate
 == ミックスレート
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == さらにチームメイト…
+
+Morning star
+== 明けの明星
 
 Morph
 == モーフ
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == ネームプレート強弱行 Y オフセット
+
+Name plate title X offset
+== ネームプレートのタイトル X オフセット
+
+Name plate title Y offset
+== ネームプレートのタイトル Y オフセット
 
 Name plates offset
 == ネームプレートのオフセット
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == cfg ファイルはまだありません
-
-No cfg open
-== CFG を開いていません
 
 No changes since last save
 == 最後の保存から変更なし
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == アウトライン
 
+Outline color count
+== アウトラインの色数
+
 Outline global opacity
 == アウトライン全体の不透明度
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == パーツはスキンファイルに保存されます。未保存の変更はページを離れると失われます。
+
+Pass threshold
+== 通過速度のしきい値
 
 Password
 == パスワード
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == 位置：
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== マップをひとりで練習し、メインワールドのゴーストを隠し、今回のタイムを表示し、練習コマンドをキーに割り当てます。
 
 Practice mode can't be enabled in team 0 mode.
 == チーム 0 モードでは練習モードを有効にできません
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == フレンドをすべて置き換える
 
-Replace binding
-== バインドを置換
-
 Replace entity and wall textures with procedural fills and effects
 == エンティティと壁のテクスチャをプロシージャル塗りとエフェクトに置き換えます
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == 外側の角を丸める
 
+Rounded pill
+== カプセル
+
 Route Echo messages to notifications
 == Echo メッセージを通知にルーティング
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == 保存
 
+Save (Ctrl+S)
+== 保存（Ctrl+S）
+
 Save a replay of the last defined amount of seconds
 == 最後に指定した秒数のリプレイを保存
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == 禁止リストをファイルに保存
+
+Save before renaming
+== 名前を変更する前に保存してください
 
 Save changes
 == 変更を保存
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == 現在のチームを保存
 
+Save the file first
+== 先にファイルを保存してください
+
 Save the team as %s
 == チームを %s として保存
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == 保存しました
+
+Saved and applied %d binds
+== 保存して %d 件のバインドを適用しました
 
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == ダミーの小さなビューを表示
 
+Show a subtle shimmer on title text
+== 称号の文字にほのかな光沢を表示
+
 Show advanced translation options
 == 高度な翻訳オプションを表示
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 選択したクアッドの境界を表示。複数クアッドの場合はバウンディング矩形の境界を表示。グループの整列に便利です
+
+Show brackets around plain titles
+== 文字だけの称号を括弧で囲む
+
+Show brackets around titles without a backdrop
+== 背景のない称号を括弧で囲む
 
 Show broadcast messages in-game
 == ゲーム内にブロードキャストメッセージを表示
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == ネームプレートに国旗を表示
 
+Show floating lyrics in the map
+== マップ内に浮かぶ歌詞を表示
+
 Show freeze bar under frozen players indicating thaw time
 == 凍結プレイヤーの下に解凍時間を示すフリーズバーを表示
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == ゴーストの向きを表示
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== マップ内に光りながら浮かぶ歌詞を表示する。新しい歌詞は出現した位置に留まり、前の歌詞は上に漂いながら消えていく
 
 Show Gores drown board
 == Gores 溺死ボードを表示
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == フリーズ弾とレーザーが Tee を凍らせる範囲を表示
 
+Show the celestial title backdrop
+== 天体称号の背景を表示
+
 Show the chat scrollbar on the right
 == チャットのスクロールバーを右側に表示
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD に今回の練習タイムを表示します
 
+Show the QmClient logo on the title
+== 称号に QmClient ロゴを表示
+
+Show the QmClient logo on the title backdrop
+== 称号の背景に QmClient ロゴを表示
+
 Show the reason in name plates
 == ネームプレートに理由を表示
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == サーバールールを表示
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== エンティティのオーバーレイが無効でも、水平・垂直の加速床を逆走するのに必要な速度を表示します。
+
 Show tiles layers from BG map
 == BG マップのタイルレイヤーを表示
 
 Show timestamp on screenshots
 == スクリーンショットにタイムスタンプを表示
+
+Show title backdrop
+== 称号の背景を表示
 
 Show title setting hints immediately in small text
 == 称号設定のヒントを小さな文字ですぐに表示
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == ソフトデイ
 
+Soft reveal
+== なめらかに表示
+
 Solid
 == 単色
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == 速度：
 
+Speedup label opacity
+== 加速床ラベルの不透明度
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速床の通過速度のしきい値（0：安定、1：最低、2：範囲）。
+
+Speedup reverse hint
+== 加速床の逆走ヒント
+
 Sphere
 == 球体
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == 支援者の称号
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 支援者称号の外観：0 = カプセル、1–5 = テキストの配色
-
 Sponsor title badge opacity (0-100)
 == 支援者称号全体の不透明度（0-100）
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 支援者称号のスタイル：0 = 月、1 = 太陽
 
 Sponsors:
 == スポンサー：
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == 星形
+
+Star aura
+== 星のオーラ
+
+Star horizon
+== 星の地平線
 
 Stardust: Constellation
 == 星屑：星座
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == ステータススキーム：
+
+Stay in the map
+== マップ内に固定
 
 Steam client path
 == Steam クライアントのパス
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick エイミング
+
+Subtle title text shimmer
+== 称号の文字にほのかな光沢
 
 Success
 == 成功
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient へのご支援ありがとうございます
 
+That cfg file does not exist yet
+== その cfg ファイルはまだ存在しません
+
 The audio device couldn't be initialised.
 == オーディオデバイスを初期化できませんでした。
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == テーマ
 
+Theme gradient
+== テーマのグラデーション
+
+Theme solid
+== テーマの単色
+
 Themes directory
 == テーマディレクトリ
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == これらのオプションは自分のクライアントの予測だけを変え、他のプレイヤーに見えるものには影響しません。
-
-These references will stop working:
-== 次の参照は動作しなくなります：
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == 思考の制御はモデルサーバーに依存します。サーバーの既定値では思考の無効化は保証されません。
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == タイトル
 
+Title backdrop shape
+== 称号の背景の形
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 称号の背景の形：0 = カプセル、1 = オーラ、2 = 地平線
+
 Title bob angular speed in 1/100 rad/s
 == タイトルの角速度（1/100 rad/s）
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 称号サーバーはまだチャットスタイルに対応していません
 
+Title server does not support extended appearance yet
+== 称号サーバーは拡張外観に未対応です
+
 Title server does not support text titles yet
 == 称号サーバーはまだテキスト形式の称号に対応していません
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 称号スタイル
+
+Title text color mode
+== 称号の文字色モード
+
+Title text color: theme gradient, theme solid, classic, custom
+== 称号の文字色：テーマのグラデーション、テーマの単色、クラシック、カスタム
 
 Title too long or contains unsupported characters
 == 称号が長すぎるか使用できない文字を含んでいます
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == 設定ファイルが多すぎます。
+
+Too many nested commands
+== コマンドの入れ子が深すぎます
 
 Too many translation tasks
 == 翻訳タスクが多すぎます
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == 調整パラメーター
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー側の Tee がすべて隠れます。オンのままなら不透明度スライダーで見え方を調整できます。バインド行は練習メニューと同じコマンドを送るので、チャット欄を開く必要はありません。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== 「メイン世界のゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー内のすべての Tee が非表示になります。オンにすると、不透明度スライダーで表示の濃さを調整できます。コントロールで「高速練習」を開き、練習メニューのコマンドにキーを割り当ててください。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 「水中で自動チャット」をオンにして送りたい「チャットメッセージ」を入力し、必要なら「水中で表情を送信」と表情 ID も設定します。
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 不明な引数です。'/rescuemode list' を確認してください
 
+Unknown command '%s'
+== 不明なコマンド「%s」
+
+Unknown command '%s' (did you mean '%s'?)
+== 不明なコマンド「%s」。「%s」の入力ミスですか？
+
 Unknown emote. Use /emote to see available emotes.
 == 不明なエモートです。利用可能なエモートは /emote で確認してください
 
+Unknown key '%s'
+== 不明なキー「%s」
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 不明なパラメーターです。使用可能な値: default、gametimer、broadcast、both、none
+
+Unknown setting '%s'
+== 不明な設定項目「%s」
 
 Unknown sponsor chat style
 == 不明な支援者チャットのスタイル
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == 未保存の変更
 
+Unterminated quote
+== 引用符が閉じられていません
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 他のプレイヤーの大きな表情や発射表情の表示を外すと画面がすっきりします。発射表情キーをクリックすると、発射モードを切り替えるキーを割り当てられます。
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == 無題
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 特殊なリフレッシュレートはティアリングの原因になります。モニターのネイティブなリフレッシュレートをおすすめします。
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 凍結中は固定の予測マージンを使用する
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== 再開始キーはすぐ押せる位置に置き、録画キーは移動操作から離してください。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == 有効
 
+Value '%s' is out of range
+== 値「%s」は範囲外です
+
 Vanilla skins only
 == バニラスキンのみ
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == 選択したポーズファイルを表示
+
+Violet gradient
+== すみれ色のグラデーション
 
 Virtual joystick which always uses fire.
 == 常に発射を使用するバーチャルジョイスティック。
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == ワールド内の歌詞
+
+World lyrics anchor
+== ワールド内の歌詞の固定先
+
+World lyrics atmosphere
+== ワールド内の歌詞の演出
+
+World lyrics color
+== ワールド内の歌詞の色
+
+World lyrics layer
+== ワールド内の歌詞の描画レイヤー
+
+World lyrics style
+== ワールド内の歌詞スタイル
+
+World speedup label opacity (0: invisible, 100: opaque).
+== マップ上の加速床ラベルの不透明度（0：非表示、100：不透明）。
 
 Write local console contents to a text file
 == ローカルコンソールの内容をテキストファイルに書き出す
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == 他 %d 件…
+
+[Speedup reverse hint]
+Minimum
+== 最低
+
+[Speedup reverse hint]
+Range
+== 範囲
+
+[Speedup reverse hint]
+Stable
+== 安定
 
 [Start menu]
 Play

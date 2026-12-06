@@ -53,8 +53,18 @@ void CMenusSettingsControls::SyncBindGroupExpanded(bool *pExpanded)
 
 const char *CMenusSettingsControls::BindGroupCardStableId(const EBindOptionGroup Group)
 {
+	static constexpr const char *s_apStableIds[(int)EBindOptionGroup::NUM] = {
+		"deck:controls-movement",
+		"deck:controls-weapon",
+		"deck:controls-voting",
+		"deck:controls-chat",
+		"deck:controls-dummy",
+		"deck:controls-miscellaneous",
+		"deck:controls-fast-practice",
+		"deck:controls-custom",
+	};
 	const int Index = std::clamp((int)Group, 0, (int)EBindOptionGroup::NUM - 1);
-	return s_apBindGroupCardStableIds[Index];
+	return s_apStableIds[Index];
 }
 
 void CMenusSettingsControls::DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps) const
@@ -507,8 +517,7 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 	for(int GroupIndex = 0; GroupIndex < (int)EBindOptionGroup::NUM; ++GroupIndex)
 	{
 		const EBindOptionGroup Group = static_cast<EBindOptionGroup>(GroupIndex);
-		const char *pId = s_apBindGroupCardStableIds[GroupIndex];
-		if(str_comp(pStableId, pId) != 0)
+		if(str_comp(pStableId, BindGroupCardStableId(Group)) != 0)
 			continue;
 
 		Out.m_Render = [this, Group, ReadOnly](CUIRect Rect) { RenderSettingsBinds(Group, Rect, ReadOnly); };

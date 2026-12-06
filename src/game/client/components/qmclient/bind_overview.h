@@ -5,6 +5,11 @@
 
 #include <engine/shared/localization.h>
 
+#include <game/client/components/qmclient/practice_menu.h>
+
+#include <algorithm>
+#include <array>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -18,6 +23,7 @@ enum class EBindOptionGroup
 	CHAT,
 	DUMMY,
 	MISCELLANEOUS,
+	FAST_PRACTICE,
 	// 已知动作表未命中的命令：控制页显示为自定义绑定，Bind 一览卡显示为“其他”分组。
 	CUSTOM,
 	NUM,
@@ -31,6 +37,7 @@ inline constexpr const char *s_apBindGroupCardStableIds[(int)EBindOptionGroup::N
 	"deck:controls-chat",
 	"deck:controls-dummy",
 	"deck:controls-miscellaneous",
+	"deck:controls-fast-practice",
 	"deck:controls-custom",
 };
 
@@ -45,7 +52,7 @@ struct SKnownBindAction
 	const char *m_pDescription = nullptr;
 };
 
-inline constexpr SKnownBindAction s_aKnownBindActions[] = {
+inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MOVEMENT, Localizable("Move left"), "+left"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Move right"), "+right"},
 	{EBindOptionGroup::MOVEMENT, Localizable("Jump"), "+jump"},
@@ -101,24 +108,26 @@ inline constexpr SKnownBindAction s_aKnownBindActions[] = {
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Scoreboard cursor"), "toggle_scoreboard_cursor"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Statboard"), "+statboard"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Pie menu"), "+pie_menu"},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Enter fast practice"), "fast_practice_enter"},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Exit fast practice"), "fast_practice_exit"},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Rewind practice world"), "practice_restart",
-		Localizable("Restore the practice world to the state it had when fast practice was enabled. The recorded line is kept and a new segment is started.")},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Set practice respawn point"), "practice_set_checkpoint",
-		Localizable("Store the current tee state (position, weapons, jumps and movement state) as the practice respawn point.")},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Return to respawn point"), "practice_restore_checkpoint",
-		Localizable("Teleport back to the practice respawn point and restore the tee state saved there. Only the tee is restored; the world keeps running.")},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Start recording"), "practice_record_start",
-		Localizable("Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.")},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Pause recording"), "practice_record_pause",
-		Localizable("Pause recording without discarding what has been recorded so far. Resuming starts a new segment, so the paused stretch is not drawn as a straight line.")},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Stop and save recording"), "practice_record_stop",
-		Localizable("Stop recording and write the line to disk right away as a ghost group. The saved group can be replayed from the bind menu or the Ghost page.")},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Lock team"), "say /lock"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show entities"), "toggle cl_overlay_entities 0 100"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show HUD"), "toggle cl_showhud 0 1"},
 };
+
+inline constexpr auto s_aFastPracticeBindActions = [] {
+	std::array<SKnownBindAction, 1 + std::size(qm_practice_menu::s_aFastPracticeEntries)> aActions{};
+	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Toggle main-world ghost"), "toggle qm_fast_practice_show_main_world 0 1"};
+	size_t Index = 1;
+	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+		aActions[Index++] = {EBindOptionGroup::FAST_PRACTICE, Entry.m_pName, Entry.m_pCommand, Entry.m_pDescription};
+	return aActions;
+}();
+
+inline constexpr auto s_aKnownBindActions = [] {
+	std::array<SKnownBindAction, std::size(s_aStandardBindActions) + s_aFastPracticeBindActions.size()> aActions{};
+	const auto PracticeStart = std::copy(std::begin(s_aStandardBindActions), std::end(s_aStandardBindActions), aActions.begin());
+	std::copy(s_aFastPracticeBindActions.begin(), s_aFastPracticeBindActions.end(), PracticeStart);
+	return aActions;
+}();
 
 namespace qm_bind_overview
 {

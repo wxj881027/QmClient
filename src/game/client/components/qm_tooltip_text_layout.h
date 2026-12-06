@@ -19,12 +19,12 @@ class CQmTooltipRenderFlags
 	EFontPreset m_PreviousPreset;
 
 public:
-	explicit CQmTooltipRenderFlags(ITextRender &TextRender) :
+	explicit CQmTooltipRenderFlags(ITextRender &TextRender, bool Subpixel = true) :
 		m_TextRender(TextRender), m_Previous(TextRender.GetRenderFlags()), m_PreviousColor(TextRender.GetTextColor()), m_PreviousPreset(TextRender.GetFontPreset())
 	{
 		// 不继承图标、名牌和特殊 bearing 状态，所有共享 Tooltip 使用普通文字。
 		TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
-		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_ONE_TIME_USE);
+		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_ONE_TIME_USE | (Subpixel ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
 		// 容器顶点使用白色，最终配置色不受调用者临时文字色或透明度影响。
 		TextRender.TextColor(ColorRGBA(1, 1, 1, 1));
 	}
@@ -112,9 +112,9 @@ inline CTextCursor QmTooltipTextCursor(const CUIRect &Content, float FontSize, f
 	return Cursor;
 }
 
-inline CTextCursor QmTooltipCreateText(ITextRender &TextRender, const SQmTooltipTextLayout &Layout, const char *pText, vec2 Position, STextContainerIndex &Index, bool Ellipsis = false, const STextContainerIndex **ppCached = nullptr)
+inline CTextCursor QmTooltipCreateText(ITextRender &TextRender, const SQmTooltipTextLayout &Layout, const char *pText, vec2 Position, STextContainerIndex &Index, bool Ellipsis = false, const STextContainerIndex **ppCached = nullptr, bool Subpixel = true)
 {
-	CQmTooltipRenderFlags Flags(TextRender);
+	CQmTooltipRenderFlags Flags(TextRender, Subpixel);
 	CTextCursor Cursor = QmTooltipTextCursor({Position.x, Position.y, 0, 0}, Layout.m_FontSize, Layout.m_LineWidth,
 		Layout.m_Truncated ? std::max(1, Layout.m_VisibleLines - 1) : 0, Layout.m_LineSpacing);
 	if(Ellipsis)
@@ -146,6 +146,13 @@ inline float QmTooltipTextScale(const CUIRect &LayoutRect, const CUIRect &Render
 	if(LayoutRect.w <= 0.0f || LayoutRect.h <= 0.0f || RenderRect.w <= 0.0f || RenderRect.h <= 0.0f)
 		return 0.0f;
 	return std::min(RenderRect.w / LayoutRect.w, RenderRect.h / LayoutRect.h);
+}
+
+inline bool QmTooltipTextIsMoving(const CUIRect &Target, const CUIRect &Draw)
+{
+	constexpr float EPSILON = 1e-3f;
+	return std::abs(Draw.x - Target.x) > EPSILON || std::abs(Draw.y - Target.y) > EPSILON ||
+	       std::abs(Draw.w - Target.w) > EPSILON || std::abs(Draw.h - Target.h) > EPSILON;
 }
 
 // 逆向映射投影，使固定逻辑顶点与气泡围绕同一中心缩放。

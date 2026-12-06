@@ -1310,7 +1310,7 @@ TEST(QmCardRegistry, SearchResultsCarryHostingCardTarget)
 	ExpectSearchTarget("激光", "deck:appearance-laser-enhanced", "appearance-laser", "deck:appearance-laser-enhanced");
 	ExpectSearchTarget("名牌", "deck:appearance-name-plate-text", "appearance-name-plate", "deck:appearance-name-plate-text");
 	ExpectSearchTarget("歌词", "qm:lyrics", "hud", "qm:lyrics");
-	for(const char *pQuery : {"唱歌", "哼歌", "qm_singing", "qm_humming", "qm_sing", "世界歌词", "qm_world_lyrics"})
+	for(const char *pQuery : {"唱歌", "哼歌", "qm_singing", "qm_humming", "qm_sing", "世界歌词", "qm_world_lyrics", "qm_world_lyrics_style", "qm_world_lyrics_color", "qm_world_lyrics_anchor", "qm_world_lyrics_layer", "qm_world_lyrics_effects", "流光卡拉 OK", "亮橙渐变", "薄荷绿渐变", "景深背景", "星尘微粒"})
 	{
 		ExpectSearchTarget(pQuery, "qm:lyrics", "hud", "qm:lyrics");
 		const auto vResults = qm_card_registry::SearchCards(pQuery, Model);
@@ -1401,6 +1401,26 @@ TEST(QmCardRegistry, TimeoutDisconnectSearchPointsToControls)
 			ASSERT_NE(KeyBinds, Results.end());
 			EXPECT_STREQ(KeyBinds->m_Target.m_pTab, "controls");
 		}
+	}
+}
+
+TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
+{
+	const auto Model = RegistryModelAfterRoundTrip();
+	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost"})
+	{
+		SCOPED_TRACE(pQuery);
+		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
+		const auto Controls = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+			return std::string(Result.m_pStableId) == "deck:controls-fast-practice";
+		});
+		ASSERT_NE(Controls, Results.end());
+		EXPECT_STREQ(Controls->m_Target.m_pTab, "controls");
+		EXPECT_EQ(std::count_if(Results.begin(), Results.end(), [](const auto &Result) {
+			const std::string Id = Result.m_pStableId;
+			return Id == "qm:fast_practice" || Id == "deck:controls-miscellaneous";
+		}),
+			0);
 	}
 }
 

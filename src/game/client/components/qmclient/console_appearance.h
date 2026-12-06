@@ -7,6 +7,8 @@
 
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -36,6 +38,13 @@ namespace QmConsoleAppearance
 		COLOR_COUNT
 	};
 
+	using TNestingColors = std::array<ColorRGBA, 5>;
+
+	inline ColorRGBA NestingColor(const TNestingColors &Colors, int Depth)
+	{
+		return Colors[static_cast<size_t>(Depth - 1) % Colors.size()];
+	}
+
 	struct SPalette
 	{
 		std::array<ColorRGBA, COLOR_COUNT> m_aColors;
@@ -43,12 +52,47 @@ namespace QmConsoleAppearance
 		ColorRGBA m_MutedText;
 		ColorRGBA m_Border;
 		ColorRGBA m_Shadow;
+		ColorRGBA m_Error;
+		TNestingColors m_aNestingColors;
+
+		ColorRGBA NestingColor(int Depth) const { return QmConsoleAppearance::NestingColor(m_aNestingColors, Depth); }
 	};
 
 	inline ColorRGBA Blend(ColorRGBA First, ColorRGBA Second, float Amount)
 	{
 		return {First.r + (Second.r - First.r) * Amount, First.g + (Second.g - First.g) * Amount,
 			First.b + (Second.b - First.b) * Amount, First.a};
+	}
+
+	inline TNestingColors ResolveNestingColors(TNestingColors Colors, ColorRGBA Error, ColorRGBA Background)
+	{
+		const auto TooClose = [](ColorRGBA A, ColorRGBA B) {
+			const float Red = A.r - B.r;
+			const float Green = A.g - B.g;
+			const float Blue = A.b - B.b;
+			return Red * Red + Green * Green + Blue * Blue < 0.24f * 0.24f;
+		};
+		const bool LightBackground = color_cast<ColorHSLA>(Background).l >= 0.55f;
+		for(size_t Index = 0; Index < Colors.size(); ++Index)
+		{
+			const auto Fits = [&](ColorRGBA Candidate) {
+				return !TooClose(Candidate, Error) && !TooClose(Candidate, Background) &&
+				       std::none_of(Colors.begin(), Colors.begin() + Index, [&](ColorRGBA Earlier) { return TooClose(Candidate, Earlier); });
+			};
+			if(Fits(Colors[Index]))
+				continue;
+			ColorHSLA Alternate = color_cast<ColorHSLA>(Colors[Index]);
+			Alternate.s = std::max(Alternate.s, 0.58f);
+			Alternate.l = LightBackground ? 0.39f : 0.67f;
+			for(int Step = 0; Step < 12; ++Step)
+			{
+				Alternate.h = std::fmod(Alternate.h + 1.0f / 12.0f, 1.0f);
+				Colors[Index] = color_cast<ColorRGBA>(Alternate);
+				if(Fits(Colors[Index]))
+					break;
+			}
+		}
+		return Colors;
 	}
 
 	// 链接悬停只旋转色相，保持饱和度、明度和透明度不变；默认正值让蓝色
@@ -115,7 +159,7 @@ namespace QmConsoleAppearance
 					ColorRGBA(0.647f, 0.839f, 0.612f, 1.0f), ColorRGBA(0.839f, 0.647f, 0.898f, 1.0f),
 					ColorRGBA(0.424f, 0.714f, 1.0f, 1.0f), ColorRGBA(0.957f, 0.529f, 0.443f, 1.0f),
 					ColorRGBA(0.976f, 0.945f, 0.647f, 1.0f)},
-			{}, {}, {}, {}};
+			{}, {}, {}, {}, ui_token::color::DANGER, {}};
 		if(Scheme == 1)
 		{
 			Result.m_aColors[BACKGROUND] = ColorRGBA(0.004f, 0.141f, 0.337f, 1.0f);
@@ -128,7 +172,9 @@ namespace QmConsoleAppearance
 		}
 		else if(IsBuiltinScheme(Scheme))
 		{
-			Result.m_aColors = AnsiToSemanticColors(BuiltinScheme(Scheme).m_Palette);
+			const auto &Ansi = BuiltinScheme(Scheme).m_Palette;
+			Result.m_aColors = AnsiToSemanticColors(Ansi);
+			Result.m_Error = AccentColor(Ansi, 9, 1);
 		}
 		Result.m_aColors[BACKGROUND].a = std::clamp(Opacity, 20, 100) / 100.0f;
 		Result.m_Panel = Blend(Result.m_aColors[BACKGROUND], Result.m_aColors[TEXT], 0.06f);
@@ -136,6 +182,9 @@ namespace QmConsoleAppearance
 		// 底边向文本色适度靠拢，阴影保留背景色；两者透明度均跟随背景。
 		Result.m_Border = Blend(Result.m_aColors[BACKGROUND], Result.m_aColors[TEXT], 0.18f);
 		Result.m_Shadow = Result.m_aColors[BACKGROUND].WithAlpha(Result.m_aColors[BACKGROUND].a * 0.4f);
+		Result.m_aNestingColors = ResolveNestingColors(
+			{Result.m_aColors[STRING], Result.m_aColors[NUMBER], Result.m_aColors[LINK], Result.m_aColors[PARAMETER], Result.m_aColors[COMMAND]},
+			Result.m_Error, Result.m_aColors[BACKGROUND]);
 		return Result;
 	}
 

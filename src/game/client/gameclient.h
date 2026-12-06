@@ -108,6 +108,7 @@
 #include "components/qmclient/rank_ghost.h"
 #include "components/qmclient/replay_session.h"
 #include "components/qmclient/scripting.h"
+#include "components/qmclient/speedup_reverse_hint.h"
 #include "components/qmclient/stutter_capture.h"
 #include "components/qmclient/translate/translate.h"
 #include "components/qmclient/voice/voice_component.h"
@@ -364,6 +365,7 @@ public:
 	CCustomCommunities m_CustomCommunities;
 	CPlayerPoints m_PlayerPoints;
 	CCollisionHitbox m_CollisionHitbox;
+	CQmSpeedupReverseHint m_QmSpeedupReverseHint;
 	CPieMenu m_PieMenu;
 	CCrossServerFollow m_CrossServerFollow;
 	CInputOverlay m_InputOverlay;

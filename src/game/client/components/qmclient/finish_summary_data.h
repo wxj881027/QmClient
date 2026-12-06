@@ -63,6 +63,9 @@ namespace QmFinishSummary
 		std::optional<int64_t> m_RankPoints;
 		std::optional<int64_t> m_CompletedMaps;
 		std::optional<int64_t> m_TotalMaps;
+		std::string m_ProgressCategory;
+		// 只有返回逐图完成记录的数据源才能判断计数是否已经包括当前地图。
+		std::optional<bool> m_ProgressIncludesMap;
 		bool m_HistoryKnown = false;
 		bool m_AccountHistoryKnown = false;
 		std::optional<int64_t> m_LatestTimeMs;

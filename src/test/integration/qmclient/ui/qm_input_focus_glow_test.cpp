@@ -348,3 +348,53 @@ TEST_F(CInputFocusGlow, OnlyTheClickedFieldGlowsInsideOneCard)
 	EXPECT_EQ(CountGlowsFor(UiGraphics()->m_vRoundedSubmissions, m_Rect), 2);
 	EXPECT_EQ(CountGlowsFor(UiGraphics()->m_vRoundedSubmissions, m_ThirdRect), 0);
 }
+
+TEST_F(CInputFocusGlow, FullPillSearchFieldSubmitsHalfHeightRadiusAndClickableTrailingAction)
+{
+	const CUIRect HeroBar{40.0f, 40.0f, 480.0f, 42.0f};
+	CButtonContainer SubmitButton;
+	const auto RenderHero = [&]() {
+		UiGraphics()->m_vRoundedSubmissions.clear();
+		ui_widget::SInputFieldOptions Options;
+		Options.m_Mode = ui_widget::EInputFieldMode::SEARCH;
+		Options.m_FullPill = true;
+		Options.m_FontSize = 15.0f;
+		Options.m_pTrailingActionId = &SubmitButton;
+		Options.m_pTrailingActionIcon = FontIcons::FONT_ICON_CHEVRON_RIGHT;
+		Options.m_TrailingActionFill = ui_token::color::ACCENT_PRIMARY_DIM;
+		return ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Search, HeroBar, Options);
+	};
+
+	Focus(&m_Search);
+	for(int i = 0; i < 12; ++i)
+	{
+		AdvanceFrame();
+		RenderHero();
+	}
+	bool SawFullPillShell = false;
+	for(const auto &Surface : UiGraphics()->m_vRoundedSubmissions)
+	{
+		if(!IsGlowSurface(Surface) && std::abs(Surface.m_Rect.z - HeroBar.w) <= 1.5f && std::abs(Surface.m_Rect.w - HeroBar.h) <= 1.5f)
+		{
+			EXPECT_NEAR(Surface.m_CornerRadii.x, HeroBar.h * 0.5f, 0.5f);
+			SawFullPillShell = true;
+		}
+	}
+	EXPECT_TRUE(SawFullPillShell);
+	EXPECT_EQ(CollectGlowSurfaces(UiGraphics()->m_vRoundedSubmissions).size(), 2u);
+
+	// 点击全胶囊右端的同心提交圆钮：返回 m_TrailingAction 而不被输入框吞掉。
+	const auto FieldLayout = ui_widget::ResolveInputFieldLayout(HeroBar, true, false, 1.0f, HeroBar.h, 15.0f);
+	const CUIRect ActionRect = ui_widget::ResolveInputInlineActionRect(FieldLayout.m_TrailingRect, 1.0f, true);
+	const vec2 Position = ActionRect.Center();
+	const vec2 Pixels = Position * vec2(UiGraphics()->WindowWidth(), UiGraphics()->WindowHeight()) / m_Ui.Screen()->Size();
+	const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
+	m_Ui.OnCursorMove(Delta.x, Delta.y);
+	m_Input.m_HeldKey = KEY_MOUSE_1;
+	AdvanceFrame();
+	RenderHero();
+	m_Input.m_HeldKey = 0;
+	AdvanceFrame();
+	const auto Result = RenderHero();
+	EXPECT_TRUE(Result.m_TrailingAction);
+}

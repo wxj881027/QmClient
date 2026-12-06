@@ -153,6 +153,26 @@ inline SScoreboardTitleLabelStyle ResolveScoreboardTitleLabelStyle(const SScoreb
 	return {true, true, Fit.m_EllipsisAtEnd};
 }
 
+inline void DrawScoreboardTitleLabel(CUi &Ui, const CUIRect &Label, const char *pTitle, float FontSize, int Align, bool Subpixel)
+{
+	const CUiScopedFloatFontSize FloatFontSize(Ui.TextRender(), Subpixel);
+	const CUiScopedSubpixelText SubpixelText(Ui.TextRender(), Subpixel);
+	// 给整像素字号留一点宽度余量，避免停止排版时裁掉最后一字。
+	constexpr float FIT_MARGIN = 1.0f;
+	const float FitWidth = maximum(0.0f, Label.w - FIT_MARGIN);
+	const SScoreboardTitleFit Fit = ResolveScoreboardTitleFit(FontSize, 10.0f, Ui.TextRender()->TextWidth(FontSize, pTitle), FitWidth);
+	const SScoreboardTitleLabelStyle Style = ResolveScoreboardTitleLabelStyle(Fit);
+	SLabelProperties Props;
+	Props.m_MaxWidth = Label.w;
+	Props.m_DisallowNewline = Style.m_DisallowNewline;
+	Props.m_StopAtEnd = Style.m_StopAtEnd;
+	Props.m_EllipsisAtEnd = Style.m_EllipsisAtEnd;
+	// 字号已确定，DoLabel 沿用同一档字号与省略规则。
+	Props.m_EnableWidthCheck = false;
+	Props.m_MinimumFontSize = Fit.m_FontSize;
+	Ui.DoLabel(&Label, pTitle, Fit.m_FontSize, Align, Props);
+}
+
 enum class EScoreboardEntranceAction
 {
 	NONE,

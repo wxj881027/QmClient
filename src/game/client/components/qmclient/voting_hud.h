@@ -6,6 +6,22 @@
 
 #include <algorithm>
 
+enum class EVoteHudSurface
+{
+	HUD,
+	SCOREBOARD,
+	ISLAND,
+};
+
+inline EVoteHudSurface QmVoteHudSurface(bool UseOriginalStyle, bool MobilePlatform, bool Online, bool HudEditorPreview, bool ScoreboardActive)
+{
+	if(HudEditorPreview)
+		return EVoteHudSurface::HUD;
+	if(!UseOriginalStyle && !MobilePlatform && Online)
+		return EVoteHudSurface::ISLAND;
+	return ScoreboardActive ? EVoteHudSurface::SCOREBOARD : EVoteHudSurface::HUD;
+}
+
 enum class EVoteHudMode
 {
 	NONE,

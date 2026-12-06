@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == Отмена
 
+Above foreground
+== Поверх переднего плана
+
 Accumulated client launch count (used by the sponsor reminder)
 == Суммарное число запусков клиента (для напоминания о спонсорстве)
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Настроить подробность файла журнала (-3=Нет, -2=Только ошибки, -1=Предупреждения, 0=Информация, 1=Отладка, 2=Трассировка)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Настроить видимость призрака основного мира и таймер быстрой тренировки
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == Все игроки
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Все остальные привязки: таблица лидеров, наблюдение, консоль, снимки экрана, эмоции и инструменты тренировки.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Остальные привязки клавиш: таблица результатов, наблюдение, консоль, скриншоты и эмоции.
 
 All sounds
 == Все звуки
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Обзор привязок клавиш
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Привязать спасение, контрольную точку, перезапуск, телепортацию, запись и действия меню тренировки
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == Чёрная вспышка: разлом пустоты
+
+Black hole
+== Чёрная дыра
 
 Blank asset auto fallback
 == Автоматический откат пустого ресурса
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Светлый фон снижает контраст текста; держите затемнение достаточно тёмным.
+
+Bright orange gradient
+== Ярко-оранжевый градиент
 
 Brightness shift
 == Сдвиг яркости
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Не удалось подготовить список слов. Прежний список слов остаётся активным.
 
-Cannot read cfg file
-== Не удалось прочитать файл CFG
-
 Cannot read complete word list file. Previous words remain active.
 == Не удалось прочитать весь файл. Прежний список слов остаётся активным.
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == Название категории
+
+Celestial theme
+== Космическая тема
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Космическая тема титула: Луна, Солнце, Земля, утренняя звезда, чёрная дыра
 
 Censor replacement character
 == Символ замены для заблокированных слов
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Проверка Steam…
 
+Cherry pink gradient
+== Вишнёво-розовый градиент
+
 China rank
 == Рейтинг китайских серверов
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == Классическая дуга
 
+Classic float
+== Классическое парение
+
+Classic ice blue
+== Классический ледяной голубой
+
 Classic PowerShell
 == Классический PowerShell
+
+Classic text
+== Классический цвет текста
+
+Classic text palette
+== Классическая палитра текста
+
+Classic title text palette (1-5)
+== Классическая палитра текста титула (1–5)
 
 Clear
 == Очистить
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Щёлкните поле клавиши рядом с переключением дамми, прыжком дамми или копией дамми и нажмите нужную клавишу.
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Нажмите поле клавиши рядом с действием и нажмите нужную клавишу. Это те же действия, что и в меню тренировки.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Щёлкните поле клавиши рядом с за и против и нажмите нужную клавишу для каждого.
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Раскрашивать tune-зоны карты по номеру tune zone
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Окрашивать метки ближайших ускорителей в зависимости от скорости и направления движения текущего игрока.
 
 Color of authenticated player names on scoreboard
 == Цвет имён авторизованных игроков на табло
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == Свой титул
 
+Custom title text color
+== Свой цвет текста титула
+
 Custom translation prompt (overrides built-in)
 == Пользовательский промпт для перевода (переопределяет встроенный)
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Устарело. Используйте 'vote_muteid <client_id> <seconds> <reason>' или 'vote_muteip <ip> <seconds> <reason>'
+
+Depth background
+== В глубине сцены
 
 Depth freeze tile overlay alpha (0-100)
 == Прозрачность наложения для плитки глубокой заморозки (0-100)
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Смещение строки силы таблички с именем дубликата по оси Y
 
+Dummy name plate title X offset
+== Смещение заголовка таблички фиктивного игрока по X
+
+Dummy name plate title Y offset
+== Смещение заголовка таблички фиктивного игрока по Y
+
 Dummy skin
 == Скин дамми
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Каждому сервису нужен свой API-ключ и доступ к сети; после смены ключа снова нажмите «Проверить перевод».
+
+Earth
+== Земля
 
 Ease in out quad
 == Ease in-out quad
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == Не удалось загрузить основной ресурс: %s
 
-Failed to open the link '%s' in the default web browser.
-== Не удалось открыть ссылку «%s» в браузере по умолчанию.
-
 Failed to prepare main asset image.
 == Не удалось подготовить основное изображение ресурса.
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == Вписать в кадр
+
+Fix the problems in this cfg before applying it
+== Сначала исправьте проблемы в этом cfg, затем применяйте
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Ширина сгенерированной обводки
 
+Gently follow the camera
+== Плавно следовать за камерой
+
 Get all weapons
 == Получить всё оружие
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == Перейти к ключевому кадру
+
+Go!
+== Вперёд!
 
 Gores
 == Горы
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == Неверный ID клиента для перемещения в зрители
 
+Invalid color '%s'
+== Недопустимый цвет «%s»
+
 Invalid command or parameters.
 == Недопустимая команда или параметры.
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == Неверный ID
 
+Invalid integer '%s'
+== Недопустимое целое число «%s»
+
 Invalid map file or filename.
 == Недопустимый файл карты или имя файла.
 
+Invalid number '%s'
+== Недопустимое число «%s»
+
 Invalid option
 == Неверная опция
+
+Invalid option '%s'
+== Недопустимый вариант «%s»
 
 Invalid or duplicate configuration path.
 == Некорректный или повторяющийся путь к файлу настроек.
 
 Invalid path
 == Неверный путь
+
+Invalid player target '%s'
+== Недопустимая цель «%s»
 
 Invalid public word list response. Previous words remain active.
 == Некорректный ответ общего списка слов. Продолжает действовать прежний список.
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == Каомодзи
 
+Karaoke shimmer
+== Сияющее караоке
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Клавиши движения, прыжка, стрельбы и крюка, а также масштаб камеры и переключатели отображения.
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Клавиши для спасения на тренировке, контрольных точек, перезапуска тренировочного мира, телепортации, записи и меню тренировки.
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Клавиши для второго tee: переключение на него, прыжок, выстрел и крюк, а также копирование ваших движений.
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == Прямой режиссёр
+
+Live speedup label colors
+== Динамические цвета меток ускорителей
 
 LLM API
 == LLM API
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == Минимальное время между голосованиями за карту (в секундах)
 
+Mint green gradient
+== Мятно-зелёный градиент
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Минуты на сервере, прежде чем игрок сможет вызвать голосование за смену карты (0 = отключено)
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == Разное
+
+Missing argument '%s'
+== Отсутствует аргумент «%s»
 
 Mix rate
 == Частота микширования
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == Ещё товарищи по команде...
+
+Morning star
+== Утренняя звезда
 
 Morph
 == Морфинг
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == Смещение строки силы/слабости таблички с именем по оси Y
+
+Name plate title X offset
+== Смещение заголовка таблички по X
+
+Name plate title Y offset
+== Смещение заголовка таблички по Y
 
 Name plates offset
 == Смещение табличек с именами
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == Файлов cfg пока нет
-
-No cfg open
-== Нет открытого CFG
 
 No changes since last save
 == Нет изменений с последнего сохранения
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == Контур
 
+Outline color count
+== Количество цветов обводки
+
 Outline global opacity
 == Глобальная непрозрачность контуров
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == Части хранятся в файле скина; несохранённые изменения теряются при уходе со страницы.
+
+Pass threshold
+== Порог скорости для проезда
 
 Password
 == Пароль
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == Позиция:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Тренируйтесь на карте в одиночку, скрывайте призрак основного мира, показывайте время забега и назначайте клавиши для команд практики.
 
 Practice mode can't be enabled in team 0 mode.
 == Режим тренировки нельзя включить в режиме команды 0.
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == Заменить всех друзей
 
-Replace binding
-== Заменить привязку
-
 Replace entity and wall textures with procedural fills and effects
 == Заменяет текстуры сущностей и стен процедурной заливкой и эффектами.
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == Скруглённые внешние углы
 
+Rounded pill
+== Скруглённая капсула
+
 Route Echo messages to notifications
 == Направлять сообщения Echo в уведомления
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == Сохранить
 
+Save (Ctrl+S)
+== Сохранить (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Сохранить повтор за последние заданное количество секунд
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == Сохранить список банов в файл
+
+Save before renaming
+== Сохраните перед переименованием
 
 Save changes
 == Сохранить изменения
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == Сохранить текущую команду
 
+Save the file first
+== Сначала сохраните файл
+
 Save the team as %s
 == Сохранить команду как %s
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == Сохранено
+
+Saved and applied %d binds
+== Сохранено и применено привязок: %d
 
 Saved with your title and shared with other QmClient players.
 == Сохраняется вместе с титулом и передаётся другим игрокам QmClient.
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Показать небольшой вид дамми
 
+Show a subtle shimmer on title text
+== Показывать лёгкое мерцание текста титула
+
 Show advanced translation options
 == Показывать расширенные параметры перевода
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Показывать границы выбранных квадов. Показывает границы ограничивающего прямоугольника для нескольких квадов. Полезно при выравнивании группы
+
+Show brackets around plain titles
+== Заключать текстовые титулы в скобки
+
+Show brackets around titles without a backdrop
+== Заключать титулы без фона в скобки
 
 Show broadcast messages in-game
 == Показывать широковещательные сообщения в игре
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Показывать флаг на табличке с именем
 
+Show floating lyrics in the map
+== Показывать парящий текст песни на карте
+
 Show freeze bar under frozen players indicating thaw time
 == Показывать полосу заморозки под замороженными игроками, указывающую время разморозки
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == Показывать направление призрака
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Показывать светящийся парящий текст песни на карте. Каждая новая строка остаётся на месте появления, а предыдущая поднимается и плавно исчезает
 
 Show Gores drown board
 == Показывать доску утонувших Gores
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Показывать зоны, где снаряды и лазеры заморозки могут заморозить Tee
 
+Show the celestial title backdrop
+== Показывать фон космического титула
+
 Show the chat scrollbar on the right
 == Показывать полосу прокрутки чата справа
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == Показывать время текущего забега в HUD
 
+Show the QmClient logo on the title
+== Показывать логотип QmClient на титуле
+
+Show the QmClient logo on the title backdrop
+== Показывать логотип QmClient на фоне титула
+
 Show the reason in name plates
 == Показывать причину в табличке с именем
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == Показать правила сервера
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Показывать скорость для проезда горизонтальных и вертикальных ускорителей против хода даже при отключённом слое сущностей.
+
 Show tiles layers from BG map
 == Показывать слои тайлов с фоновой карты сущностей
 
 Show timestamp on screenshots
 == Показывать метку времени на скриншотах
+
+Show title backdrop
+== Показывать фон титула
 
 Show title setting hints immediately in small text
 == Сразу показывать подсказки настроек титула мелким шрифтом
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == Мягкий дневной
 
+Soft reveal
+== Плавное проявление
+
 Solid
 == Сплошной
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == Скорость:
 
+Speedup label opacity
+== Непрозрачность меток ускорителей
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Порог скорости проезда ускорителя (0: гарантированный, 1: минимальный, 2: диапазон).
+
+Speedup reverse hint
+== Подсказка проезда ускорителя против хода
+
 Sphere
 == Сфера
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == Титул спонсора
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Вид титула спонсора: 0 = капсула, 1–5 = палитра текста
-
 Sponsor title badge opacity (0-100)
 == Непрозрачность титула спонсора (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Стиль титула спонсора: 0 = луна, 1 = солнце
 
 Sponsors:
 == Спонсоры:
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == Звезда
+
+Star aura
+== Звёздное сияние
+
+Star horizon
+== Звёздный горизонт
 
 Stardust: Constellation
 == Звёздная пыль: созвездие
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Схема состояния:
+
+Stay in the map
+== Оставлять на карте
 
 Steam client path
 == Путь к клиенту Steam
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Прицеливание Sub-Tick
+
+Subtle title text shimmer
+== Лёгкое мерцание текста титула
 
 Success
 == Успешно
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Спасибо за поддержку QmClient
 
+That cfg file does not exist yet
+== Такого файла cfg ещё нет
+
 The audio device couldn't be initialised.
 == Не удалось инициализировать аудиоустройство.
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Тема
 
+Theme gradient
+== Градиент темы
+
+Theme solid
+== Сплошной цвет темы
+
 Themes directory
 == Папка тем
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Эти параметры меняют предсказание только в вашем клиенте и не влияют на то, что видят другие игроки.
-
-These references will stop working:
-== Следующие ссылки перестанут работать:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Управление рассуждениями зависит от сервера модели. Его настройки по умолчанию не гарантируют отключение рассуждений.
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == Заголовок
 
+Title backdrop shape
+== Форма фона титула
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Форма фона титула: 0 = капсула, 1 = сияние, 2 = горизонт
+
 Title bob angular speed in 1/100 rad/s
 == Угловая скорость покачивания титула (1/100 рад/с)
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == Сервер титулов пока не поддерживает стили чата
 
+Title server does not support extended appearance yet
+== Сервер титулов пока не поддерживает расширенное оформление
+
 Title server does not support text titles yet
 == Сервер титулов пока не поддерживает текстовые титулы
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Стиль титула
+
+Title text color mode
+== Режим цвета текста титула
+
+Title text color: theme gradient, theme solid, classic, custom
+== Цвет текста титула: градиент темы, сплошной цвет темы, классический, свой
 
 Title too long or contains unsupported characters
 == Титул слишком длинный или содержит недопустимые символы
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == Слишком много файлов настроек.
+
+Too many nested commands
+== Слишком глубокая вложенность команд
 
 Too many translation tasks
 == Слишком много задач перевода
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == Параметр настройки
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== Отключите «Показывать призрак основного мира», чтобы скрыть все ти, приходящие с сервера, включая других игроков; пока призрак включён, ползунок непрозрачности задаёт их видимость. Строки привязок отправляют те же команды, что и меню практики, поэтому открывать чат не нужно.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Отключите «Показывать призрака основного мира», чтобы скрыть всех Tee на сервере, включая других игроков. Если параметр включён, ползунок непрозрачности задаёт их видимость. В разделе «Управление» откройте «Быстрая тренировка», чтобы назначить клавиши командам меню тренировки.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Включите «Автосообщение при падении в воду», впишите нужное «Сообщение в чат» и при желании включите «Отправлять эмоцию» с её ID.
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Неизвестный аргумент. Проверьте '/rescuemode list'
 
+Unknown command '%s'
+== Неизвестная команда «%s»
+
+Unknown command '%s' (did you mean '%s'?)
+== Неизвестная команда «%s». Возможно, имелась в виду команда «%s»?
+
 Unknown emote. Use /emote to see available emotes.
 == Неизвестная эмоция. Используйте /emote для просмотра доступных эмоций.
 
+Unknown key '%s'
+== Неизвестная клавиша «%s»
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Неизвестный параметр. Допустимые значения: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Неизвестная настройка «%s»
 
 Unknown sponsor chat style
 == Неизвестный стиль чата спонсора
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == Несохраненные изменения
 
+Unterminated quote
+== Незакрытая кавычка
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Снимите галочки «Показывать большие эмоции других игроков» и «Показывать запущенные эмоции», чтобы меньше отвлекаться. Нажав на клавишу запуска эмоций, назначьте переключатель этого режима.
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Без названия
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Необычные частоты обновления могут вызывать разрывы изображения; предпочитайте родную частоту монитора.
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Использовать фиксированный запас предсказания во время заморозки
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Назначьте клавишу перезапуска в быстро доступное место и держите клавиши записи отдельно от управления движением.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Использовать альтернативное сглаживание антипинга, несовместимо с cl_antiping_smooth
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == Действительно
 
+Value '%s' is out of range
+== Значение «%s» выходит за допустимый диапазон
+
 Vanilla skins only
 == Только ванильные скины
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == Просмотреть выбранный файл поз
+
+Violet gradient
+== Фиолетовый градиент
 
 Virtual joystick which always uses fire.
 == Виртуальный джойстик, который всегда использует огонь.
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Текст песни в игровом мире
+
+World lyrics anchor
+== Привязка текста песни в мире
+
+World lyrics atmosphere
+== Атмосферные эффекты для текста песни
+
+World lyrics color
+== Цвет текста песни в мире
+
+World lyrics layer
+== Слой текста песни в мире
+
+World lyrics style
+== Стиль текста песни в мире
+
+World speedup label opacity (0: invisible, 100: opaque).
+== Непрозрачность меток ускорителей на карте (0: невидимые, 100: непрозрачные).
 
 Write local console contents to a text file
 == Записать содержимое локальной консоли в текстовый файл
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == %d других…
+
+[Speedup reverse hint]
+Minimum
+== Минимальный
+
+[Speedup reverse hint]
+Range
+== Диапазон
+
+[Speedup reverse hint]
+Stable
+== Гарантированный
 
 [Start menu]
 Play

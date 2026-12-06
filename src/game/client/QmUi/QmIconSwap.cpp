@@ -329,6 +329,14 @@ ui_widget::SIconSwapBinding ui_widget::ResolveIconSwapBinding(const IUiContext &
 	return Binding;
 }
 
+ui_widget::SIconSwapBinding ui_widget::ResolvePlayPauseIconSwapBinding(const IUiContext &Ctx, bool Playing, uint64_t Salt, const void *pId)
+{
+	return ResolveIconSwapBinding(Ctx, EQmIconSwapPair::PLAY_PAUSE,
+		EQmIcon::PLAY, FontIcons::FONT_ICON_PLAY,
+		EQmIcon::PAUSE, FontIcons::FONT_ICON_PAUSE,
+		Playing ? 1.0f : 0.0f, Salt, pId, 0.24f, true);
+}
+
 void ui_widget::DrawIconSwapBinding(const IUiContext &Ctx, const CUIRect &Rect, const ColorRGBA &Color, const void *pUser)
 {
 	const auto *pBinding = static_cast<const SIconSwapBinding *>(pUser);

@@ -96,7 +96,8 @@ void CDamageInd::OnRender()
 				continue;
 
 			const int FreezeEnd = InPractice ? pPracticeCore->m_FreezeEnd : Character.m_ExtendedData.m_FreezeEnd;
-			if(FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars) != EFreezeOverlay::STARS || FreezeEnd <= Tick)
+			if(FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars) != EFreezeOverlay::STARS ||
+				(FreezeEnd >= 0 && FreezeEnd <= Tick))
 				continue;
 
 			const auto &ClientData = GameClient()->m_aClients[ClientId];
@@ -105,9 +106,8 @@ void CDamageInd::OnRender()
 			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
 			if(aFreezeAlpha[ClientId] > 0.0f)
 			{
-				const int64_t Seconds = FreezeCountdownStars(static_cast<int64_t>(FreezeEnd) - Tick, TickSpeed);
-				aFreezeBurst[ClientId] = FreezeEnd - (Seconds - 1) * TickSpeed;
-				aFreezeStarAmount[ClientId] = static_cast<int>(std::min<int64_t>(Seconds, MAX_ITEMS));
+				aFreezeBurst[ClientId] = FreezeStarBurst(FreezeEnd, Tick, TickSpeed);
+				aFreezeStarAmount[ClientId] = std::min(FreezeStarAmount(FreezeEnd, static_cast<int64_t>(FreezeEnd) - Tick, TickSpeed), static_cast<int>(MAX_ITEMS));
 			}
 		}
 	}

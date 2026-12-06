@@ -1903,11 +1903,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// 播放/暂停是同位置双态：有轮廓字重的形变帧条走弹簧，Fill 字重回交叉淡化。
 	// 静止态仍由 DrawIconSwapBinding 画原字形，避免帧条与字形字号不一致。
 	IUiContext PlayPauseCtx = ui_widget::ControlContext(Ui());
-	ui_widget::SIconSwapBinding PlayPauseIcon = ui_widget::ResolveIconSwapBinding(
-		PlayPauseCtx, EQmIconSwapPair::PLAY_PAUSE,
-		EQmIcon::PLAY, FONT_ICON_PLAY,
-		EQmIcon::PAUSE, FONT_ICON_PAUSE,
-		pInfo->m_Paused ? 0.0f : 1.0f, str_quickhash("demo-playpause"), &s_PlayPauseButton, 0.24f, true);
+	const ui_widget::SIconSwapBinding PlayPauseIcon = ui_widget::ResolvePlayPauseIconSwapBinding(
+		PlayPauseCtx, !pInfo->m_Paused, str_quickhash("demo-playpause"), &s_PlayPauseButton);
 	ui_widget::SIconButtonIconDraw PlayPauseDraw{&ui_widget::DrawIconSwapBinding, &PlayPauseIcon};
 	if(Ui()->DoButton_QmIcon(&s_PlayPauseButton, EQmIcon::COUNT, nullptr, false, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, ReplayAccent, false, &PlayPauseDraw))
 	{

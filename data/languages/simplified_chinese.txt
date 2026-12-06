@@ -513,6 +513,9 @@ A war group already has this name
 Abort
 == 取消
 
+Above foreground
+== 前景之上
+
 Accumulated client launch count (used by the sponsor reminder)
 == 累计启动次数（用于赞助提醒）
 
@@ -822,6 +825,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 调整日志文件中的信息量（-3 = 无，-2 = 仅错误，-1 = 警告，0 = 信息，1 = 调试，2 = 跟踪）
 
+Adjust main-world ghost visibility and the fast practice timer
+== 调整主世界影子的可见性和快速练习计时器
+
 Adjust mouse sensitivity and cursor limits
 == 调整鼠标灵敏度和光标限制
 
@@ -948,8 +954,8 @@ All my tags are already on the server.
 All players
 == 所有人
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 其余所有绑定：计分板、旁观、控制台、截图、表情和练习工具。
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== 其余按键绑定：计分板、观战、控制台、截图和表情。
 
 All sounds
 == 全部音效
@@ -1965,6 +1971,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == 绑定一览
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== 绑定救援、检查点、重开、传送、录制和练习菜单操作
+
 Bind scoreboard, emote, and console actions
 == 绑定计分板、表情和控制台操作
 
@@ -1997,6 +2006,9 @@ Black
 
 Black Flash: Void Rift
 == 黑闪：虚空裂隙
+
+Black hole
+== 黑洞
 
 Blank asset auto fallback
 == 空白资源自动回退
@@ -2111,6 +2123,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == 用纯色或暗色地图背景能保持文字对比度；开启地图细节后如果菜单字发灰，先加深背景色。背景实体只影响观感，性能紧张时可以关掉。
+
+Bright orange gradient
+== 亮橙渐变
 
 Brightness shift
 == 明暗切换
@@ -2307,9 +2322,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 无法准备词表，继续使用上次成功加载的词条。
 
-Cannot read cfg file
-== 无法读取 CFG 文件
-
 Cannot read complete word list file. Previous words remain active.
 == 无法完整读取词表文件，继续使用上次成功加载的词条。
 
@@ -2384,6 +2396,12 @@ Category
 
 Category name
 == 分类名称
+
+Celestial theme
+== 天体主题
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== 天体头衔主题：月亮、太阳、地球、晨星、黑洞
 
 Censor replacement character
 == 屏蔽词替换字符
@@ -2631,6 +2649,9 @@ Checking for updates...
 Checking Steam...
 == 正在检测 Steam…
 
+Cherry pink gradient
+== 樱粉渐变
+
 China rank
 == 国服排名
 
@@ -2799,8 +2820,23 @@ Classic
 Classic arc
 == 经典圆弧
 
+Classic float
+== 经典漂浮
+
+Classic ice blue
+== 经典冰蓝
+
 Classic PowerShell
 == 经典 PowerShell
+
+Classic text
+== 经典文字配色
+
+Classic text palette
+== 经典配色方案
+
+Classic title text palette (1-5)
+== 经典头衔文字配色（1–5）
 
 Clear
 == 清空
@@ -2879,6 +2915,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 「切换分身」连接或断开分身；「分身跳跃」「分身开火」「分身钩子」把对应输入直接写给分身；「复制操作」把当前移动与开火同步给分身。分身输入仍走正常客户端预测和服务器同步，切换键同时改变当前受控 Tee。
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== 点击操作旁的按键栏并按下你想使用的键。这些操作与练习菜单中显示的相同。
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 「赞成」「反对」分别把当前投票结果设为 yes 或 no，按下即发送一次，不改变已投出的票。投票窗口出现时按键才有效，窗口关闭后按键不会缓存。
@@ -3017,6 +3056,9 @@ Color
 
 Color map tune zones by their tune zone number
 == 按物理调参区的编号给地图区块着色，方便辨认不同规则的分界。颜色只影响显示。
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== 根据当前玩家的速度与接近方向，为附近加速带的标签着色。
 
 Color of authenticated player names on scoreboard
 == 计分板中已认证玩家的名称颜色
@@ -3921,6 +3963,9 @@ Custom text color
 Custom title
 == 自定义头衔
 
+Custom title text color
+== 自定义头衔文字颜色
+
 Custom translation prompt (overrides built-in)
 == 自定义翻译提示词（覆盖内置提示词）
 
@@ -4412,6 +4457,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == 已弃用。使用“vote_muteid <client_id> <秒数> <原因>”或“vote_muteip <ip> <秒数> <原因>”
+
+Depth background
+== 景深背景
 
 Depth freeze tile overlay alpha (0-100)
 == 深度冻结图块覆盖层的实体不透明度（0-100）
@@ -5058,6 +5106,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == 分身名牌钩子强度行 Y 偏移
 
+Dummy name plate title X offset
+== 分身名牌标题 X 偏移
+
+Dummy name plate title Y offset
+== 分身名牌标题 Y 偏移
+
 Dummy only
 == 仅分身
 
@@ -5162,6 +5216,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 先只开收到消息翻译，确认服务商和密钥可用再开发送翻译；目标语言设成自己实际使用的语言。公共聊天里自动翻译发送内容可能造成语义偏差，谨慎开启。
+
+Earth
+== 地球
 
 Ease in out quad
 == 缓入缓出二次
@@ -6246,9 +6303,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == 加载主材质失败：%s
 
-Failed to open the link '%s' in the default web browser.
-== 无法在默认浏览器中打开链接「%s」。
-
 Failed to prepare main asset image.
 == 准备主要资源图片失败。
 
@@ -6509,6 +6563,9 @@ First page in console
 
 Fit view
 == 适配取景
+
+Fix the problems in this cfg before applying it
+== 请先修复此 cfg 中的问题再应用
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
@@ -6957,6 +7014,9 @@ Generated skin outline opacity
 Generated skin outline width
 == 生成描边宽度
 
+Gently follow the camera
+== 轻柔跟随
+
 Get all weapons
 == 获得全部武器
 
@@ -7109,6 +7169,9 @@ Go forward the specified duration
 
 Go to keyframe
 == 定位关键帧
+
+Go!
+== 出发！
 
 Gores
 == Gores 模式
@@ -8157,6 +8220,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == 用于移至旁观的客户端 ID 无效
 
+Invalid color '%s'
+== 无效的颜色「%s」
+
 Invalid command or parameters.
 == 命令或参数无效。
 
@@ -8175,17 +8241,29 @@ Invalid Demo
 Invalid ID
 == 无效的 ID
 
+Invalid integer '%s'
+== 无效的整数「%s」
+
 Invalid map file or filename.
 == 地图文件或文件名无效。
 
+Invalid number '%s'
+== 无效的数值「%s」
+
 Invalid option
 == 无效的投票选项
+
+Invalid option '%s'
+== 无效的选项「%s」
 
 Invalid or duplicate configuration path.
 == 配置路径无效或重复。
 
 Invalid path
 == 路径无效
+
+Invalid player target '%s'
+== 无效的玩家目标「%s」
 
 Invalid public word list response. Previous words remain active.
 == 公共词库响应无效，继续使用原有词条。
@@ -8373,6 +8451,9 @@ k = Resend loss
 Kaomoji
 == 表情符号
 
+Karaoke shimmer
+== 流光卡拉 OK
+
 Kawase
 == Kawase
 
@@ -8471,6 +8552,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移动、跳跃、开火和钩子的按键，还有镜头缩放和显示相关的快捷键。
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== 用于练习救援、检查点、重开练习世界、传送、录制和打开练习菜单的按键。
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 第二个 tee 的按键：切换到它、让它跳跃、开火或钩子，以及复制你的操作。
@@ -8912,6 +8996,9 @@ Literal
 
 Live director
 == 直播导播
+
+Live speedup label colors
+== 加速带标签实时变色
 
 LLM API
 == LLM API
@@ -9732,6 +9819,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == 地图投票之间的最短时间（秒）
 
+Mint green gradient
+== 薄荷绿渐变
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == 玩家发起地图更改投票前必须在服务器上游玩的分钟数（0=禁用）
 
@@ -9743,6 +9833,9 @@ Misc
 
 Miscellaneous
 == 杂项
+
+Missing argument '%s'
+== 缺少参数「%s」
 
 Missing press event
 == 缺少按下事件
@@ -9794,6 +9887,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == 更多队友……
+
+Morning star
+== 晨星
 
 Morph
 == 形变
@@ -10061,6 +10157,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == 铭牌强弱行 Y 偏移
+
+Name plate title X offset
+== 名牌标题 X 偏移
+
+Name plate title Y offset
+== 名牌标题 Y 偏移
 
 Name plates offset
 == 昵称距离
@@ -10340,9 +10442,6 @@ No candidate files match this search.
 
 No cfg files yet
 == 还没有 cfg 文件
-
-No cfg open
-== 未打开 CFG
 
 No changes since last save
 == 自上次保存后没有更改
@@ -11103,6 +11202,9 @@ Outgoing translation target language code
 Outline
 == 描边
 
+Outline color count
+== 描边颜色数量
+
 Outline global opacity
 == 轮廓全局透明度
 
@@ -11252,6 +11354,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == 改完一个部位就先保存一次，避免切换角色后丢改动；颜色和贴图保持高对比，远看时更容易辨认。
+
+Pass threshold
+== 通过速度阈值
 
 Passed
 == 通过
@@ -11912,9 +12017,6 @@ Position:
 
 Practice
 == 练习
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== 私下练习整张地图：可隐藏主世界影子、显示本次用时，并为练习命令绑定快捷键。
 
 Practice mode can't be enabled in team 0 mode.
 == 0 队模式下不能开启练习模式
@@ -13251,9 +13353,6 @@ Replace all
 Replace all friends
 == 替换全部好友
 
-Replace binding
-== 替换绑定
-
 Replace entity and wall textures with procedural fills and effects
 == 用程序化填充与特效替换实体和墙体贴图
 
@@ -13656,6 +13755,9 @@ Rounded caps
 Rounded outer corners
 == 外角圆角
 
+Rounded pill
+== 圆润胶囊
+
 Route Echo messages to notifications
 == Echo 消息改走通知栏
 
@@ -13752,6 +13854,9 @@ Sat.
 Save
 == 保存
 
+Save (Ctrl+S)
+== 保存（Ctrl+S）
+
 Save a replay of the last defined amount of seconds
 == 保存最近设定秒数的回放
 
@@ -13769,6 +13874,9 @@ Save asset before closing?
 
 Save banlist in a file
 == 将禁止列表保存在文件中
+
+Save before renaming
+== 重命名前请先保存
 
 Save changes
 == 保存更改
@@ -13827,6 +13935,9 @@ Save the best demo of each race
 Save the current team
 == 保存当前队伍
 
+Save the file first
+== 请先保存文件
+
 Save the team as %s
 == 将队伍保存为 %s
 
@@ -13838,6 +13949,9 @@ Save-function is disabled on this server
 
 Saved
 == 已保存
+
+Saved and applied %d binds
+== 已保存并应用 %d 条绑定
 
 Saved with your title and shared with other QmClient players.
 == 随头衔一起保存，并同步给其他 QmClient 玩家。
@@ -14598,6 +14712,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == 显示分身小视图
 
+Show a subtle shimmer on title text
+== 显示头衔文字的微光效果
+
 Show advanced translation options
 == 显示高级翻译选项
 
@@ -14648,6 +14765,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == 显示所选四边形的边界。选中多个四边形时会显示整体包围矩形，对齐一组四边形时很有用
+
+Show brackets around plain titles
+== 纯文字头衔显示括号
+
+Show brackets around titles without a backdrop
+== 无底图时给头衔加括号
 
 Show broadcast messages in-game
 == 在游戏中显示广播消息
@@ -14862,6 +14985,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == 在铭牌上显示国旗
 
+Show floating lyrics in the map
+== 在地图里显示漂浮歌词
+
 Show freeze bar under frozen players indicating thaw time
 == 是否在冻结玩家下方显示冻结条以指示解冻时间
 
@@ -14909,9 +15035,6 @@ Show ghost
 
 Show ghost direction
 == 显示影子朝向
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== 在地图中显示发光、漂浮的歌词。每句新歌词固定在出现的位置，旧句向上漂浮并淡出
 
 Show Gores drown board
 == 显示 Gores 落水榜
@@ -15486,6 +15609,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == 显示冰弹和冰激光能冻住角色的范围
 
+Show the celestial title backdrop
+== 显示天体头衔底图
+
 Show the chat scrollbar on the right
 == 在右侧显示聊天框滚动条
 
@@ -15513,6 +15639,12 @@ Show the pet
 Show the practice run timer in the HUD
 == 在 HUD 上显示本次练习用时
 
+Show the QmClient logo on the title
+== 显示头衔上的 QmClient 标志
+
+Show the QmClient logo on the title backdrop
+== 在头衔底图上显示 QmClient 标志
+
 Show the reason in name plates
 == 名牌上显示敌意原因
 
@@ -15522,11 +15654,17 @@ Show the screen center line
 Show the server rules
 == 显示服务器规则
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== 显示逆向穿过沿坐标轴放置的加速带所需的速度，关闭实体叠加时也会显示。
+
 Show tiles layers from BG map
 == 显示实体层背景地图的图块层
 
 Show timestamp on screenshots
 == 在截图中显示时间戳
+
+Show title backdrop
+== 显示头衔底图
 
 Show title setting hints immediately in small text
 == 立即以小字显示头衔设置提示
@@ -16017,6 +16155,9 @@ Soft
 Soft Day
 == 柔光白昼
 
+Soft reveal
+== 唯美渐显
+
 Solid
 == 纯色
 
@@ -16206,6 +16347,15 @@ Speed up the demo
 Speed:
 == 速度：
 
+Speedup label opacity
+== 加速带标签不透明度
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== 加速带通过速度阈值（0：稳定，1：最低，2：区间）。
+
+Speedup reverse hint
+== 加速带逆向通过提示
+
 Sphere
 == 球体
 
@@ -16236,14 +16386,8 @@ Sponsor support
 Sponsor title
 == 赞助头衔
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== 赞助头衔外观：0 = 胶囊，1–5 = 文字配色
-
 Sponsor title badge opacity (0-100)
 == 赞助头衔整体不透明度（0-100）
-
-Sponsor title badge: 0 = moon, 1 = sun
-== 赞助头衔样式：0 = 月亮，1 = 太阳
 
 Sponsors:
 == 赞助者：
@@ -16298,6 +16442,12 @@ Standard
 
 Star
 == 星形
+
+Star aura
+== 无框星雾
+
+Star horizon
+== 星轨地平
 
 Stardust: Constellation
 == 星链：星海连线
@@ -16421,6 +16571,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == 状态方案：
+
+Stay in the map
+== 留在地图
 
 Steam client path
 == Steam 客户端路径
@@ -16571,6 +16724,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Sub-Tick 瞄准
+
+Subtle title text shimmer
+== 头衔文字微光
 
 Success
 == 成功
@@ -17181,6 +17337,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == 感谢您为 QmClient 做出的贡献
 
+That cfg file does not exist yet
+== 该 cfg 文件还不存在
+
 The audio device couldn't be initialised.
 == 初始化音频设备失败。
 
@@ -17310,6 +17469,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == 主题
 
+Theme gradient
+== 主题渐变
+
+Theme solid
+== 主题纯色
+
 Themes directory
 == 主题目录
 
@@ -17357,9 +17522,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == 默认全部保持关闭或默认值；只有高 Ping 且确认某种延迟模式更顺手时，才一次改一项并记录 tick 数。改动过大容易让位置和命中判断失真。
-
-These references will stop working:
-== 以下引用将停止工作：
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == 思考控制取决于模型服务。使用服务默认值不代表已关闭思考。
@@ -17637,6 +17799,12 @@ Titanium Silver
 Title
 == 标题
 
+Title backdrop shape
+== 头衔底图形状
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== 头衔底图形状：0 = 圆润胶囊，1 = 无框星雾，2 = 星轨地平
+
 Title bob angular speed in 1/100 rad/s
 == 头衔浮动角速度（1/100 弧度每秒）
 
@@ -17670,6 +17838,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == 头衔服务器尚不支持发言样式
 
+Title server does not support extended appearance yet
+== 头衔服务器暂不支持扩展外观
+
 Title server does not support text titles yet
 == 头衔服务器暂不支持文字款头衔
 
@@ -17681,6 +17852,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == 头衔风格
+
+Title text color mode
+== 头衔文字配色模式
+
+Title text color: theme gradient, theme solid, classic, custom
+== 头衔文字配色：主题渐变、主题纯色、经典、自定义
 
 Title too long or contains unsupported characters
 == 头衔过长或包含不支持的字符
@@ -17855,6 +18032,9 @@ Too many configuration files.
 
 Too many nested binds
 == 嵌套 bind 层数过多
+
+Too many nested commands
+== 命令嵌套层数过多
 
 Too many translation tasks
 == 翻译任务过多
@@ -18057,8 +18237,8 @@ Tune zone (map / override)
 Tuning parameter
 == 调校参数
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== 快速练习在本地复制地图并模拟自己的 Tee，服务器上的真实 Tee 留在进入点；其他玩家以服务器侧影子显示，开关和机关不会因你的练习而改变。「主世界影子」控制是否显示这些 Tee，透明度滑杆控制可见度；计时器显示本次练习用时，绑定行直接发送练习命令。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== 关闭“显示主世界影子”可隐藏服务器中的所有 Tee，包括其他玩家；开启后，不透明度滑块决定它们的可见程度。在“控制”中打开“快速练习”，可为练习菜单中的命令绑定按键。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件触发后，按设定概率发送聊天消息；「表情」开关额外发送指定 ID 的表情。消息文本为空时不发送，概率低于 100% 时不是每次死亡都触发。
@@ -18417,14 +18597,26 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == 未知参数。请查看 '/rescuemode list'
 
+Unknown command '%s'
+== 未知命令「%s」
+
+Unknown command '%s' (did you mean '%s'?)
+== 未知命令「%s」。你是要输入「%s」吗？
+
 Unknown emote. Use /emote to see available emotes.
 == 未知表情。使用 /emote 查看可用表情
 
 Unknown error
 == 未知错误
 
+Unknown key '%s'
+== 未知按键「%s」
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == 未知参数。可用值：default、gametimer、broadcast、both、none
+
+Unknown setting '%s'
+== 未知设置项「%s」
 
 Unknown sponsor chat style
 == 未知的赞助者发言样式
@@ -18498,6 +18690,9 @@ Unsaved changes
 Unsolo
 == 退出单人
 
+Unterminated quote
+== 引号未闭合
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 「其他玩家大表情」控制头顶大表情，「发射表情」控制带轨迹的发射表情；两者只影响本地绘制。「发射键」切换发射模式，具体表情仍由普通表情键选择。
 
@@ -18509,6 +18704,9 @@ Untitled
 
 Untitled flow
 == 未命名流程
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 优先选显示器原生分辨率和刷新率，非整数缩放会让画面发软；高刷屏确认线材和显示器都支持后再选。窗口化全屏切换最快，独占全屏更适合需要最低延迟的场景。
@@ -18617,6 +18815,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 冻结时使用固定预测量
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== 把重开键放在容易按到的位置，并让录制键与移动按键分开。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，与 cl_antiping_smooth 不兼容
@@ -18828,6 +19029,9 @@ Validation
 Validation passed
 == 校验通过
 
+Value '%s' is out of range
+== 值「%s」超出范围
+
 Vanilla skins only
 == 只显示原生皮肤
 
@@ -18944,6 +19148,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == 查看选中的合影文件
+
+Violet gradient
+== 紫罗兰渐变
 
 Virtual joystick which always uses fire.
 == 始终用于开火的虚拟摇杆。
@@ -19532,6 +19739,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == 世界歌词
+
+World lyrics anchor
+== 世界歌词锚点
+
+World lyrics atmosphere
+== 世界歌词氛围点缀
+
+World lyrics color
+== 世界歌词配色
+
+World lyrics layer
+== 世界歌词图层
+
+World lyrics style
+== 世界歌词风格
+
+World speedup label opacity (0: invisible, 100: opaque).
+== 地图内加速带标签的不透明度（0：不可见，100：完全不透明）。
 
 Write local console contents to a text file
 == 将本地控制台内容写入文本文件
@@ -24490,6 +24715,18 @@ AUTO
 [Spectators]
 %d others…
 == %d 其他…
+
+[Speedup reverse hint]
+Minimum
+== 最低
+
+[Speedup reverse hint]
+Range
+== 区间
+
+[Speedup reverse hint]
+Stable
+== 稳定
 
 [Start menu]
 Play

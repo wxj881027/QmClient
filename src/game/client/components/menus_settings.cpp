@@ -112,6 +112,7 @@ namespace
 	std::array<unsigned char, QM_LANGUAGE_ROW_CACHE_CAPACITY> gs_aLanguageRowIds{};
 	float gs_LanguageLabelWidth = -1.0f;
 	float gs_LanguageLabelFontSize = -1.0f;
+	STextContainerLayout gs_LanguageTextLayout;
 	bool gs_LanguagePageCacheComplete = false;
 
 	char gs_aLanguageCacheLanguageFile[IO_MAX_PATH_LENGTH] = {};
@@ -750,7 +751,8 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 	const bool LanguageChanged = str_comp(gs_aLanguageCacheLanguageFile, g_Config.m_ClLanguagefile) != 0;
 	const bool LabelWidthChanged = absolute(gs_LanguageLabelWidth - LabelWidth) > 0.01f;
 	const bool FontSizeChanged = absolute(gs_LanguageLabelFontSize - Metrics.m_BodySize) > 0.01f;
-	if(LanguageChanged || LabelWidthChanged || FontSizeChanged)
+	const auto TextLayout = TextRender()->GetTextContainerLayout();
+	if(LanguageChanged || LabelWidthChanged || FontSizeChanged || gs_LanguageTextLayout != TextLayout)
 		gs_LanguagePageCacheComplete = false;
 	bool LabelCacheInvalid = g_Localization.Languages().size() > QM_LANGUAGE_ROW_CACHE_CAPACITY;
 	if(ForceComplete && !LabelCacheInvalid)
@@ -758,7 +760,7 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 		for(size_t i = 0; i < g_Localization.Languages().size(); ++i)
 		{
 			CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(g_Localization.Languages()[i]));
-			if(!LabelElement.Rect(0)->m_UITextContainer.Valid())
+			if(!LabelElement.Rect(0)->m_UITextContainer.Valid() || LabelElement.Rect(0)->m_TextLayout != TextLayout)
 			{
 				LabelCacheInvalid = true;
 				break;
@@ -789,10 +791,7 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 		RowContent.VSplitLeft(RowLayout.m_FlagWidth, nullptr, &Label);
 		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, LanguageRowTextId(Language));
 		CUIElement::SUIElementRect &RectEl = *LabelElement.Rect(0);
-		const bool ColorChanged = RectEl.m_TextColor != TextRender()->GetTextColor() || RectEl.m_TextOutlineColor != TextRender()->GetTextOutlineColor();
-		const bool TextChanged = RectEl.m_Text != Language.m_Name.c_str();
-		const bool SizeChanged = RectEl.m_Width != Label.w || RectEl.m_Height != Label.h;
-		const bool NeedsTextContainer = !RectEl.m_UITextContainer.Valid() || ColorChanged || TextChanged || SizeChanged;
+		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
 		if(!CollectingPlan && !ForceComplete && NeedsTextContainer && !SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
 		DoSettingsLabelStreamed(LabelElement, &Label, Language.m_Name.c_str(), Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
@@ -803,6 +802,7 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 		return;
 	gs_LanguageLabelWidth = LabelWidth;
 	gs_LanguageLabelFontSize = Metrics.m_BodySize;
+	gs_LanguageTextLayout = TextLayout;
 	str_copy(gs_aLanguageCacheLanguageFile, g_Config.m_ClLanguagefile);
 	gs_LanguagePageCacheComplete = true;
 }

@@ -1,4 +1,5 @@
-#include <base/os.h>
+#include "cfg_editor_ui.h"
+
 #include <base/system.h>
 
 #include <engine/client/qm_storage_mode.h>
@@ -6,10 +7,12 @@
 #include <engine/graphics.h>
 #include <engine/input.h>
 #include <engine/keys.h>
+#include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/QmConsoleUi.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -26,7 +29,9 @@
 #include <game/client/components/qmclient/bind_studio_layout.h>
 #include <game/client/components/qmclient/bind_workshop.h>
 #include <game/client/components/qmclient/cfg_text_editor.h>
-#include <game/client/components/qmclient/console_text.h>
+#include <game/client/components/qmclient/console_completion.h>
+#include <game/client/components/qmclient/console_language.h>
+#include <game/client/components/qmclient/console_syntax_ui.h>
 #include <game/client/gameclient.h>
 #include <game/client/lineinput.h>
 #include <game/client/qm_icon.h>
@@ -35,10 +40,12 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 using namespace FontIcons;
@@ -52,13 +59,26 @@ namespace
 	struct SCompletionState
 	{
 		bool m_Open = false;
-		bool m_Dismissed = false;
-		std::string m_Prefix;
-		std::string m_CommandPrefix;
-		size_t m_Cursor = 0;
-		size_t m_WordStart = 0;
+		QmConsoleSyntax::SCompletion m_Context;
+		vec2 m_LastMousePosition = vec2(-1.0f, -1.0f);
 		int m_Active = 0;
-		std::vector<std::string> m_vCandidates;
+	};
+
+	struct SCfgTreeRow
+	{
+		bool m_Expanded = false;
+		CButtonContainer m_Row;
+		CButtonContainer m_Chevron;
+		CButtonContainer m_Rename;
+		CButtonContainer m_Delete;
+	};
+
+	struct SCodeLine
+	{
+		size_t m_Start;
+		size_t m_Length;
+		qm_cfg_editor::SLineAnalysis m_Analysis;
+		std::vector<QmConsoleText::SRange> m_vGlyphRanges;
 	};
 
 	struct SCfgEditorState
@@ -70,20 +90,25 @@ namespace
 			std::string m_Text;
 			bool m_Bom;
 			float m_Scroll;
-			size_t m_Cursor, m_Start, m_End;
+			size_t m_Cursor;
+			size_t m_Start;
+			size_t m_End;
 			qm_cfg_editor::CEditHistory m_History;
 		};
 		std::map<std::string, SView> m_Views;
-		CLineInputBuffered<256> m_Find, m_Replace, m_Line;
+		CLineInputBuffered<256> m_Find;
+		CLineInputBuffered<256> m_Replace;
+		CLineInputBuffered<256> m_Line;
 		int m_Tool = 0;
 		bool m_FocusTool = false;
 		int m_FindDirection = 0;
-		CButtonContainer m_FindButton, m_NextMatch, m_ReplaceMatch, m_ReplaceAll;
-		std::vector<CButtonContainer> m_vIssueButtons;
+		CButtonContainer m_FindButton;
+		CButtonContainer m_UndoButton;
+		CButtonContainer m_RedoButton;
+		CButtonContainer m_NextMatch;
+		CButtonContainer m_ReplaceMatch;
+		CButtonContainer m_ReplaceAll;
 		bool m_SaveRequested = false;
-		std::vector<QmConsoleText::SRange> m_vLinks;
-		std::string m_PressedLink;
-		vec2 m_LinkPressPosition = {};
 		// 顶部标题：双击就地改名，容器宽度跟着文字走（不是常驻输入框）。
 		ui_widget::SInlineEditState m_TitleEdit;
 		// 文件树里正在重命名的那一行。
@@ -92,7 +117,57 @@ namespace
 		std::string m_LoadedPath;
 		std::string m_LoadedText;
 		bool m_HasBom = false;
+		uint64_t m_LoadedHash = 0;
 		bool m_Initialized = false;
+		bool m_Dirty = false;
+
+		SCfgTreeRow m_RootFolder{.m_Expanded = true};
+		std::vector<qm_cfg_editor::SCfgTreeEntry> m_vTree;
+		std::vector<std::string> m_vFiles;
+		// 按完整路径保留展开状态与控件身份，刷新时不会串到同名文件或相邻行。
+		std::map<std::string, SCfgTreeRow, std::less<>> m_TreeRows;
+		CButtonContainer m_NewButton;
+		CButtonContainer m_FolderNewButton;
+
+		// 右侧 exec 引用栏：正文里 exec 到的其它 cfg，就是这份脚本的嵌套关系。
+		std::vector<qm_cfg_editor::SExecRef> m_vExecRefs;
+		std::vector<CButtonContainer> m_vExecRows;
+
+		CButtonContainer m_RefreshButton;
+		CButtonContainer m_SaveButton;
+		CButtonContainer m_ApplyButton;
+		CButtonContainer m_RevertButton;
+		CButtonContainer m_BindButton;
+
+		std::string m_Message;
+		bool m_MessageIsError = false;
+
+		SCompletionState m_Completion;
+
+		// 行号缓存：按「文本指纹 + 行宽 + 字号」失效。
+		uint64_t m_CachedHash = 0;
+		float m_CachedLineWidth = 0.0f;
+		float m_CachedFontSize = 0.0f;
+		// 一行在屏幕上的实际步进（含像素对齐后的行距）。行号槽、当前行高亮、
+		// 可视行映射全部用它，否则行号与正文每行都会累积一点偏移。
+		float m_CachedRowStep = 0.0f;
+		std::vector<int> m_vVisualRowOfLine;
+		std::vector<STextColorSplit> m_vColorSplits;
+		std::vector<SCodeLine> m_vCodeLines;
+		std::optional<SCodeLine> m_EditingLine;
+		size_t m_EditingLineIndex = 0;
+		std::vector<qm_cfg_editor::SIssueEntry> m_vIssues;
+		bool m_ExecsItself = false;
+		QmConsoleLanguage::CCfgFiles m_CfgFiles;
+		std::string m_AnalyzedText;
+		std::string m_AnalyzedPath;
+		uint64_t m_AnalyzedRemoteRevision = 0;
+		bool m_AnalyzedRemoteReady = false;
+		std::optional<size_t> m_AnalyzedCursor;
+		ColorRGBA m_AnalyzedAccent;
+		ColorRGBA m_AnalyzedCodeText;
+		ColorRGBA m_AnalyzedCodeSurface;
+		bool m_LanguageDirty = true;
 
 		bool IsDirty() const
 		{
@@ -116,7 +191,8 @@ namespace
 		{
 			if(m_LoadedPath.empty())
 				return;
-			m_History.Record({m_Editor.GetString(), m_Editor.GetLength()}, m_Editor.GetCursorOffset(), m_Editor.GetSelectionStart(), m_Editor.GetSelectionEnd());
+			m_History.Record({m_Editor.GetString(), m_Editor.GetLength()}, m_Editor.GetCursorOffset(),
+				m_Editor.GetSelectionStart(), m_Editor.GetSelectionEnd());
 		}
 
 		void Step(bool Redo)
@@ -128,127 +204,9 @@ namespace
 			m_Editor.SetCursorOffset(pRevision->m_Cursor);
 			m_Editor.SetSelection(pRevision->m_Start, pRevision->m_End);
 			m_Completion = {};
+			m_LanguageDirty = true;
 		}
-
-		// 树形展开状态：根与 qm_bind 都可以收折，和 Obsidian 一样点箭头收起。
-		bool m_FolderExpanded = true;
-
-		std::vector<std::string> m_vFiles;
-		std::vector<CButtonContainer> m_vFileRows;
-		// 文件行的悬停动作（重命名 / 删除）：每行各一份，尺寸与行同高。
-		std::vector<CButtonContainer> m_vRenameButtons;
-		std::vector<CButtonContainer> m_vDeleteButtons;
-		CButtonContainer m_FolderNewButton;
-
-		// 右侧 exec 引用栏：正文里 exec 到的其它 cfg，就是这份脚本的嵌套关系。
-		std::vector<qm_cfg_editor::SExecRef> m_vExecRefs;
-		std::vector<CButtonContainer> m_vExecRows;
-		std::vector<bool> m_vExecCanOpen;
-		CScrollRegion m_ExecScroll;
-
-		CButtonContainer m_RefreshButton;
-		CButtonContainer m_SaveButton;
-		CButtonContainer m_RevertButton;
-		CButtonContainer m_UndoButton;
-		CButtonContainer m_RedoButton;
-		CButtonContainer m_BindButton;
-
-		std::string m_Message;
-		bool m_MessageIsError = false;
-
-		SCompletionState m_Completion;
-
-		// 行号缓存：按「文本指纹 + 行宽 + 字号」失效。
-		uint64_t m_CachedHash = 0;
-		float m_CachedLineWidth = 0.0f;
-		float m_CachedFontSize = 0.0f;
-		float m_CachedRowStep = 0.0f;
-		unsigned m_CachedTextFlags = 0;
-		EFontPreset m_CachedFontPreset = EFontPreset::DEFAULT_FONT;
-		std::vector<int> m_vVisualRowOfLine;
-		// 与行号缓存同一份指纹：着色区间与校验结果一起重算。
-		std::vector<STextColorSplit> m_vColorSplits;
-		std::vector<qm_cfg_editor::SIssueEntry> m_vIssues;
-		bool m_ExecsItself = false;
-
-		// 补全候选的控制台命令表与键名表：进页面时抓一次。
-		bool m_SourcesLoaded = false;
-		std::vector<qm_bind_editor::SRegisteredCommand> m_vCommands;
-		std::vector<std::string> m_vKeyNames;
 	};
-
-	void SelectCfgText(SCfgEditorState &State, CUi *pUi, size_t Start, size_t End)
-	{
-		State.m_Editor.SetCursorOffset(End);
-		State.m_Editor.SetSelection(Start, End);
-		pUi->SetActiveItem(&State.m_Editor);
-		State.m_Completion = {};
-	}
-
-	size_t CfgLineOffset(std::string_view Text, size_t Line)
-	{
-		size_t Offset = 0;
-		for(; Line > 1; --Line)
-		{
-			const size_t Next = Text.find('\n', Offset);
-			if(Next == std::string_view::npos)
-				break;
-			Offset = Next + 1;
-		}
-		return Offset;
-	}
-
-	void ToggleCfgComment(SCfgEditorState &State, CUi *pUi)
-	{
-		std::string Text = State.m_Editor.GetString();
-		const size_t Start = State.m_Editor.GetSelectionStart();
-		const size_t End = State.m_Editor.GetSelectionEnd();
-		const size_t First = Start == 0 ? 0 : Text.rfind('\n', Start - 1) + 1;
-		const size_t Last = Text.find('\n', End > Start && Text[End - 1] == '\n' ? End - 1 : End);
-		const size_t Limit = std::min(Last, Text.size());
-		std::vector<size_t> vStarts;
-		bool Remove = true;
-		for(size_t Pos = First; Pos <= Limit;)
-		{
-			const size_t Indent = Text.find_first_not_of(" \t", Pos);
-			const size_t Next = Text.find('\n', Pos);
-			if(Indent != std::string::npos && Indent < Next && Text[Indent] != '\r')
-			{
-				vStarts.push_back(Indent);
-				Remove &= Text[Indent] == '#';
-			}
-			if(Next >= Limit)
-				break;
-			Pos = Next + 1;
-		}
-		if(vStarts.empty())
-			return;
-		size_t NewStart = Start, NewEnd = End;
-		for(auto It = vStarts.rbegin(); It != vStarts.rend(); ++It)
-		{
-			const size_t Pos = *It;
-			const size_t Count = Remove && Pos + 1 < Text.size() && Text[Pos + 1] == ' ' ? 2 : 1;
-			const auto Adjust = [&](size_t &Offset) {
-				if(Offset >= Pos)
-					Offset = Remove ? Offset - std::min(Count, Offset - Pos) : Offset + 2;
-			};
-			Adjust(NewStart);
-			Adjust(NewEnd);
-			if(Remove)
-				Text.erase(Pos, Count);
-			else
-				Text.insert(Pos, "# ");
-		}
-		if(Text.size() >= CFG_EDITOR_CAPACITY)
-			return;
-		State.m_Editor.Set(Text.c_str());
-		SelectCfgText(State, pUi, NewStart, NewEnd);
-	}
-
-	std::vector<qm_cfg_editor::SIssueEntry> ValidateCfg(std::string_view Text, CBinds &Binds, IConsole &Console)
-	{
-		return qm_cfg_editor::Validate(Text, [&Binds](std::string_view KeyName) { return Binds.GetBindSlot(std::string(KeyName).c_str()).m_Key > 0; }, [&Console](const char *pCommand) { return Console.LineIsValid(pCommand); });
-	}
 
 	SCfgEditorState &CfgEditorState()
 	{
@@ -297,31 +255,50 @@ namespace
 		return pStorage->FolderExists(qm_cfg_editor::CFG_FOLDER, IStorage::TYPE_SAVE);
 	}
 
-	int CollectCfgFile(const char *pName, int IsDir, int, void *pUser)
-	{
-		auto *pOut = static_cast<std::vector<std::string> *>(pUser);
-		if(IsDir || pName == nullptr)
-			return 0;
-		const std::string_view Name(pName);
-		if(Name.size() <= 4 || !str_endswith_nocase(pName, ".cfg"))
-			return 0;
-		pOut->emplace_back(Name);
-		return 0;
-	}
-
 	void ScanCfgFiles(SCfgEditorState &State, IStorage *pStorage)
 	{
-		State.m_CachedHash = 0;
 		State.m_vFiles.clear();
-		if(pStorage == nullptr || !pStorage->FolderExists(qm_cfg_editor::CFG_FOLDER, IStorage::TYPE_SAVE))
-			return;
-		pStorage->ListDirectory(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, CollectCfgFile, &State.m_vFiles);
+		State.m_vTree.clear();
+		State.m_CfgFiles.Invalidate();
+		State.m_LanguageDirty = true;
+		if(EnsureCfgFolder(pStorage))
+		{
+			char aFolder[IO_MAX_PATH_LENGTH];
+			pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aFolder, sizeof(aFolder));
+			State.m_vTree = qm_cfg_editor::ScanCfgTree(aFolder);
+		}
+		std::unordered_set<std::string_view> Paths;
+		for(const auto &Entry : State.m_vTree)
+		{
+			Paths.insert(Entry.m_Path);
+			State.m_TreeRows.try_emplace(Entry.m_Path);
+			if(!Entry.m_IsDirectory)
+				State.m_vFiles.push_back(Entry.m_Path);
+		}
+		std::erase_if(State.m_TreeRows, [&Paths](const auto &Row) { return !Paths.contains(Row.first); });
 		std::sort(State.m_vFiles.begin(), State.m_vFiles.end());
+	}
+
+	const std::string &FirstCfgFile(const SCfgEditorState &State)
+	{
+		const auto RootFile = std::find_if(State.m_vFiles.begin(), State.m_vFiles.end(), [](const std::string &Path) {
+			return Path.find('/', Path.find('/') + 1) == std::string::npos;
+		});
+		return RootFile != State.m_vFiles.end() ? *RootFile : State.m_vFiles.front();
+	}
+
+	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText, bool &rHasBom);
+
+	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText)
+	{
+		bool HasBom = false;
+		return ReadCfgText(pStorage, Path, rText, HasBom);
 	}
 
 	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText, bool &rHasBom)
 	{
-		if(pStorage == nullptr || Path.empty())
+		rText.clear();
+		if(pStorage == nullptr || !qm_cfg_editor::IsOwnedCfgPath(Path))
 			return false;
 		void *pContent = nullptr;
 		unsigned Size = 0;
@@ -359,9 +336,20 @@ namespace
 	void LoadCfgDocument(SCfgEditorState &State, const std::string &Path, const std::string &Text, bool HasBom = false)
 	{
 		State.m_LoadedPath = Path;
+		if(const size_t Slash = Path.rfind('/'); Slash != std::string::npos)
+		{
+			// 从文件向上展开祖先，直接跳转到子目录文件时也能在树上找到它。
+			std::string_view Parent = std::string_view(Path).substr(0, Slash);
+			while(!Parent.empty() && Parent != qm_cfg_editor::CFG_FOLDER)
+			{
+				const auto Folder = State.m_TreeRows.find(Parent);
+				if(Folder != State.m_TreeRows.end())
+					Folder->second.m_Expanded = true;
+				Parent = Parent.substr(0, Parent.rfind('/'));
+			}
+			State.m_RootFolder.m_Expanded = true;
+		}
 		State.m_Editor.Set(Text.c_str());
-		State.m_Editor.SetCursorOffset(0);
-		State.m_Editor.SetSelection(0, 0);
 		State.m_Editor.SetScrollOffsetY(0.0f);
 		State.m_Editor.SetScrollOffsetYChange(0.0f);
 		// 标题与文件树的重命名状态一起归零：换文件时不能还停在上一份的改名状态。
@@ -375,37 +363,28 @@ namespace
 		State.m_FindDirection = 0;
 		State.m_Tool = 0;
 		State.m_FocusTool = false;
-		State.m_PressedLink.clear();
 		State.RecordEdit();
+		State.m_LoadedHash = HashText(State.m_Editor.GetString());
+		State.m_Dirty = false;
 		State.m_Message.clear();
 		State.m_MessageIsError = false;
-		State.m_Completion = {};
-		State.m_ExecScroll.Reset();
+		State.m_Completion.m_Open = false;
+		State.m_LanguageDirty = true;
 		State.m_CachedHash = 0;
 	}
 
-	void SetMessage(SCfgEditorState &State, const char *pMessage, bool IsError)
-	{
-		State.m_Message = pMessage != nullptr ? pMessage : "";
-		State.m_MessageIsError = IsError;
-	}
-
-	bool OpenCfgDocument(SCfgEditorState &State, IStorage *pStorage, const std::string &Path, bool RestoreView)
+	bool OpenCfgDocument(SCfgEditorState &State, IStorage *pStorage, const std::string &Path)
 	{
 		std::string Text;
 		bool HasBom = false;
 		if(!ReadCfgText(pStorage, Path, Text, HasBom))
-		{
-			SetMessage(State, Localize("Cannot read cfg file"), true);
 			return false;
-		}
-		if(RestoreView)
-			State.RememberView();
+		State.RememberView();
 		LoadCfgDocument(State, Path, Text, HasBom);
 		if(auto It = State.m_Views.find(Path); It != State.m_Views.end())
 		{
 			auto &View = It->second;
-			if(RestoreView && View.m_Text == Text && View.m_Bom == HasBom)
+			if(View.m_Text == Text && View.m_Bom == HasBom)
 			{
 				State.m_Editor.SetCursorOffset(View.m_Cursor);
 				State.m_Editor.SetSelection(View.m_Start, View.m_End);
@@ -417,30 +396,53 @@ namespace
 		return true;
 	}
 
+	void SetMessage(SCfgEditorState &State, const char *pMessage, bool IsError)
+	{
+		State.m_Message = pMessage != nullptr ? pMessage : "";
+		State.m_MessageIsError = IsError;
+	}
+
+	// 像素比例：TextRender 内部用「物理像素 / UI 像素」把字号与行距截断取整。
+	float CurrentPixelScale(CUi *pUi, IGraphics *pGraphics)
+	{
+		if(pUi == nullptr || pGraphics == nullptr)
+			return 1.0f;
+		const float ScreenHeight = pUi->Screen()->h;
+		const float GraphicsHeight = static_cast<float>(pGraphics->ScreenHeight());
+		if(ScreenHeight > 0.0f && std::isfinite(ScreenHeight) && GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight))
+			return GraphicsHeight / ScreenHeight;
+		return 1.0f;
+	}
+
 	// 重命名的唯一入口：树上双击改名与顶部标题改名都走这里，规则只有一份。
 	bool CommitRename(SCfgEditorState &State, IStorage *pStorage, const std::string &OldPath, const char *pNewName)
 	{
-		const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName != nullptr ? pNewName : "");
-		if(!qm_cfg_editor::IsOwnedCfgPath(NewPath))
+		const std::string_view Parent = std::string_view(OldPath).substr(0, OldPath.rfind('/'));
+		const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName != nullptr ? pNewName : "", Parent);
+		if(!qm_cfg_editor::IsOwnedCfgPath(OldPath) || !qm_cfg_editor::IsOwnedCfgPath(NewPath))
 		{
 			SetMessage(State, Localize("Name must be a plain .cfg file name"), true);
 			return false;
 		}
 		if(NewPath == OldPath)
 			return true;
-		if(pStorage->FileExists(NewPath.c_str(), IStorage::TYPE_SAVE) ||
-			pStorage->FolderExists(NewPath.c_str(), IStorage::TYPE_SAVE))
+		if(pStorage != nullptr && pStorage->FileExists(NewPath.c_str(), IStorage::TYPE_SAVE))
 		{
 			SetMessage(State, Localize("A cfg with that name already exists"), true);
 			return false;
 		}
-		const bool Active = State.m_LoadedPath == OldPath;
-		if(!pStorage->MoveFileNoReplace(OldPath.c_str(), NewPath.c_str(), IStorage::TYPE_SAVE))
+		if(pStorage == nullptr || !pStorage->RenameFile(OldPath.c_str(), NewPath.c_str(), IStorage::TYPE_SAVE, false))
 		{
 			SetMessage(State, Localize("Cannot rename cfg file"), true);
 			return false;
 		}
 		// 正在编辑的就是被改名的那份时，一起把文档路径换掉，避免下次保存又写回旧名。
+		if(State.m_LoadedPath == OldPath)
+		{
+			State.m_LoadedPath = NewPath;
+			State.m_CachedHash = 0;
+			SetMessage(State, Localize("Renamed"), false);
+		}
 		ScanCfgFiles(State, pStorage);
 		State.m_Views.erase(NewPath);
 		if(auto View = State.m_Views.extract(OldPath); !View.empty())
@@ -448,18 +450,12 @@ namespace
 			View.key() = NewPath;
 			State.m_Views.insert(std::move(View));
 		}
-		if(Active)
-		{
-			State.m_LoadedPath = NewPath;
-			State.m_CachedHash = 0;
-			SetMessage(State, Localize("Renamed"), false);
-		}
 		return true;
 	}
 
 	bool DeleteCfgFile(SCfgEditorState &State, IStorage *pStorage, const std::string &Path)
 	{
-		if(pStorage == nullptr || !pStorage->RemoveFile(Path.c_str(), IStorage::TYPE_SAVE))
+		if(pStorage == nullptr || !qm_cfg_editor::IsOwnedCfgPath(Path) || !pStorage->RemoveFile(Path.c_str(), IStorage::TYPE_SAVE))
 		{
 			SetMessage(State, Localize("Cannot delete cfg file"), true);
 			return false;
@@ -467,136 +463,204 @@ namespace
 		ScanCfgFiles(State, pStorage);
 		State.m_Views.erase(Path);
 		if(State.m_LoadedPath == Path)
-			LoadCfgDocument(State, "", "");
+		{
+			if(!State.m_vFiles.empty())
+			{
+				const std::string &Next = FirstCfgFile(State);
+				OpenCfgDocument(State, pStorage, Next);
+			}
+			else
+			{
+				LoadCfgDocument(State, "", "");
+			}
+		}
 		SetMessage(State, Localize("Deleted"), false);
 		return true;
 	}
 
-	void LoadCompletionSources(SCfgEditorState &State, IConsole *pConsole, IInput *pInput)
+	const SCodeLine &CodeLine(const SCfgEditorState &State, size_t Index)
 	{
-		if(State.m_SourcesLoaded || pConsole == nullptr || pInput == nullptr)
-			return;
-		State.m_vCommands = qm_bind_editor::RegisteredCommands(*pConsole);
-		State.m_vKeyNames.clear();
-		State.m_vKeyNames.emplace_back("ctrl");
-		State.m_vKeyNames.emplace_back("alt");
-		State.m_vKeyNames.emplace_back("shift");
-		State.m_vKeyNames.emplace_back("gui");
-		for(int Key = KEY_FIRST; Key < KEY_LAST; ++Key)
-		{
-			const char *pName = pInput->KeyName(Key);
-			if(pName != nullptr && pName[0] != '\0')
-				State.m_vKeyNames.emplace_back(pName);
-		}
-		std::sort(State.m_vKeyNames.begin(), State.m_vKeyNames.end());
-		State.m_vKeyNames.erase(std::unique(State.m_vKeyNames.begin(), State.m_vKeyNames.end()), State.m_vKeyNames.end());
-		State.m_SourcesLoaded = true;
+		if(State.m_EditingLine && Index == State.m_EditingLineIndex)
+			return *State.m_EditingLine;
+		return State.m_vCodeLines[Index];
 	}
 
-	void BuildCandidates(SCfgEditorState &State, const std::string &Prefix, const std::string &BeforeWord)
+	SCodeLine AnalyzeCodeLine(std::string_view Text, size_t Start, size_t Index, const QmConsoleSyntax::SSources &Sources,
+		std::optional<size_t> Cursor = std::nullopt)
 	{
-		State.m_Completion.m_vCandidates.clear();
-		if(Prefix.empty() || BeforeWord.starts_with('#'))
-			return;
-		const size_t End = BeforeWord.find_last_not_of(" \t\"");
-		const std::string Head = End == std::string::npos ? "" : BeforeWord.substr(0, End + 1);
-		const bool WantKey = str_comp_nocase(Head.c_str(), "bind") == 0 || str_comp_nocase(Head.c_str(), "unbind") == 0;
-		const bool WantFile = str_comp_nocase(Head.c_str(), "exec") == 0 || Prefix.starts_with("qm_bind/");
-		const size_t MaxRows = static_cast<size_t>(ui_token::cfg_editor::MAX_COMPLETION_ROWS);
+		SCodeLine Line{Start, Text.size(), qm_cfg_editor::AnalyzeLine(Text, Index + 1, Sources, Cursor), {}};
+		QmConsoleText::CRangeCursor Glyphs(Text.data());
+		for(const auto &[Begin, End] : QmConsoleSyntaxUi::ErrorRanges(Line.m_Analysis.m_Syntax))
+			Line.m_vGlyphRanges.push_back(Glyphs.Next(Text.data() + Begin, Text.data() + End));
+		return Line;
+	}
 
-		const auto Add = [&State, &Prefix, MaxRows](const std::string &Candidate) {
-			if(State.m_Completion.m_vCandidates.size() >= MaxRows)
-				return;
-			if(Candidate == Prefix || !qm_cfg_editor::MatchesCompletion(Candidate, Prefix))
-				return;
-			if(std::find(State.m_Completion.m_vCandidates.begin(), State.m_Completion.m_vCandidates.end(), Candidate) != State.m_Completion.m_vCandidates.end())
-				return;
-			State.m_Completion.m_vCandidates.push_back(Candidate);
-		};
-
-		if(WantKey)
+	ColorRGBA SyntaxColor(const QmConsoleSyntax::SToken &Token, ColorRGBA Accent, ColorRGBA BodyText, const QmConsoleAppearance::TNestingColors &NestingColors)
+	{
+		using QmConsoleSyntax::EToken;
+		if(Token.m_NestingDepth > 0)
+			return QmConsoleAppearance::NestingColor(NestingColors, Token.m_NestingDepth);
+		switch(Token.m_Kind)
 		{
-			const std::string Modifiers = Prefix.substr(0, Prefix.find_last_of('+') + 1);
-			for(const std::string &Name : State.m_vKeyNames)
-				Add(Modifiers + Name);
-		}
-		else if(WantFile)
-		{
-			for(const std::string &Name : State.m_vFiles)
-				Add(std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name);
-		}
-		else
-		{
-			static const char *const s_apKeywords[] = {"bind", "unbind", "unbindall", "exec", "echo", "say", "say_team", "toggle"};
-			for(const char *pKeyword : s_apKeywords)
-				Add(pKeyword);
-			for(const qm_bind_editor::SRegisteredCommand &Command : State.m_vCommands)
-				Add(Command.m_Name);
+		case EToken::COMMAND: return Accent;
+		case EToken::KEY: return ui_token::color::WARNING;
+		case EToken::PATH: return ui_token::color::SUCCESS;
+		case EToken::STRING: return BodyText.WithMultipliedAlpha(ui_token::cfg_editor::STRING_ALPHA);
+		case EToken::COMMENT: return BodyText.WithMultipliedAlpha(ui_token::cfg_editor::COMMENT_ALPHA);
+		default: return BodyText;
 		}
 	}
 
-	void UpdateCompletion(SCfgEditorState &State)
+	void RefreshLanguage(SCfgEditorState &State, const QmConsoleSyntax::SSources &Sources, uint64_t RemoteRevision,
+		std::optional<size_t> Cursor, ColorRGBA Accent, ColorRGBA CodeText, ColorRGBA CodeSurface)
 	{
-		if(!State.m_Editor.IsActive())
+		const std::string_view Text(State.m_Editor.GetString());
+		const bool Rebuild = State.m_LanguageDirty || Text != State.m_AnalyzedText || State.m_LoadedPath != State.m_AnalyzedPath ||
+				     RemoteRevision != State.m_AnalyzedRemoteRevision || Sources.m_RemoteReady != State.m_AnalyzedRemoteReady;
+		if(!Rebuild && Cursor == State.m_AnalyzedCursor && Accent == State.m_AnalyzedAccent &&
+			CodeText == State.m_AnalyzedCodeText && CodeSurface == State.m_AnalyzedCodeSurface)
+			return;
+		if(Rebuild)
 		{
+			State.m_vCodeLines.clear();
+			for(size_t Start = 0;;)
+			{
+				const size_t End = Text.find('\n', Start);
+				const auto Line = Text.substr(Start, End - Start);
+				State.m_vCodeLines.push_back(AnalyzeCodeLine(Line, Start, State.m_vCodeLines.size(), Sources));
+				if(End == std::string_view::npos)
+					break;
+				Start = End + 1;
+			}
+			State.m_vExecRefs = qm_cfg_editor::CollectExecRefs(Text);
+			State.m_ExecsItself = qm_cfg_editor::ExecsItself(Text, State.m_LoadedPath);
+		}
+		if(Rebuild || Cursor != State.m_AnalyzedCursor)
+		{
+			State.m_EditingLine.reset();
 			State.m_Completion.m_Open = false;
-			return;
+			if(Cursor)
+			{
+				const auto Line = std::upper_bound(State.m_vCodeLines.begin(), State.m_vCodeLines.end(), *Cursor,
+							  [](size_t Offset, const SCodeLine &Item) { return Offset < Item.m_Start; }) -
+						  1;
+				const size_t Index = Line - State.m_vCodeLines.begin();
+				State.m_EditingLineIndex = Index;
+				State.m_EditingLine = AnalyzeCodeLine(Text.substr(Line->m_Start, Line->m_Length), Line->m_Start, Index, Sources, *Cursor - Line->m_Start);
+				auto Context = std::move(State.m_EditingLine->m_Analysis.m_Syntax.m_Completion);
+				Context.m_Replace.m_RawStart += Line->m_Start;
+				Context.m_Replace.m_RawEnd += Line->m_Start;
+				State.m_Completion.m_Open = !Context.m_Prefix.empty() && !Context.m_vCandidates.empty();
+				State.m_Completion.m_Context = std::move(Context);
+				State.m_Completion.m_Active = 0;
+			}
 		}
-		const std::string_view Text(State.m_Editor.GetString());
-		const size_t Cursor = State.m_Editor.GetCursorOffset();
-		size_t WordStart = 0;
-		const std::string Prefix = qm_cfg_editor::WordAt(Text, Cursor, WordStart);
-		const size_t LineStart = WordStart == 0 ? 0 : Text.rfind('\n', WordStart - 1) + 1;
-		std::string_view BeforeWord = Text.substr(LineStart, WordStart - LineStart);
-		BeforeWord.remove_prefix(std::min(BeforeWord.find_first_not_of(" \t"), BeforeWord.size()));
-		if(State.m_Completion.m_Prefix == Prefix && State.m_Completion.m_Cursor == Cursor &&
-			State.m_Completion.m_WordStart == WordStart && State.m_Completion.m_CommandPrefix == BeforeWord)
+		State.m_vColorSplits.clear();
+		State.m_vIssues.clear();
+		const auto Terminal = QmConsoleAppearance::ResolvePalette(0, 100, {});
+		const auto NestingColors = QmConsoleAppearance::ResolveNestingColors(
+			{ui_token::color::SUCCESS, Terminal.m_aColors[QmConsoleAppearance::NUMBER], Accent,
+				Terminal.m_aColors[QmConsoleAppearance::PARAMETER], ui_token::color::WARNING},
+			ui_token::color::DANGER, CodeSurface);
+		std::vector<STextColorSplit> vLayers;
+		std::vector<STextColorSplit> vLineColors;
+		for(size_t Index = 0; Index < State.m_vCodeLines.size(); ++Index)
 		{
-			State.m_Completion.m_Open = !State.m_Completion.m_Dismissed && !State.m_Completion.m_vCandidates.empty();
-			return;
+			const auto &Line = CodeLine(State, Index);
+			const auto &Analysis = Line.m_Analysis;
+			State.m_vIssues.insert(State.m_vIssues.end(), Analysis.m_vIssues.begin(), Analysis.m_vIssues.end());
+			if(Line.m_Length == 0)
+				continue;
+			vLayers.clear();
+			for(const auto &Token : Analysis.m_Syntax.m_vTokens)
+			{
+				const auto [Start, End] = Token.m_Range;
+				vLayers.emplace_back(static_cast<int>(Start), static_cast<int>(End - Start), SyntaxColor(Token, Accent, CodeText, NestingColors));
+			}
+			QmConsoleSyntaxUi::AppendErrors(QmConsoleSyntaxUi::ErrorRanges(Analysis.m_Syntax), ui_token::color::DANGER, vLayers);
+			const std::string LineText(Text.substr(Line.m_Start, Line.m_Length));
+			QmConsoleText::ComposeColorSplits(LineText.c_str(), vLayers, vLineColors);
+			QmConsoleSyntaxUi::AppendLineSplits(vLineColors, Line.m_Start, State.m_vColorSplits);
 		}
-		State.m_Completion.m_Prefix = Prefix;
-		State.m_Completion.m_CommandPrefix = BeforeWord;
-		State.m_Completion.m_Cursor = Cursor;
-		State.m_Completion.m_Dismissed = false;
-		State.m_Completion.m_Active = 0;
-		BuildCandidates(State, Prefix, State.m_Completion.m_CommandPrefix);
-		State.m_Completion.m_WordStart = WordStart;
-		State.m_Completion.m_Open = !State.m_Completion.m_vCandidates.empty();
+		State.m_AnalyzedText = Text;
+		State.m_AnalyzedPath = State.m_LoadedPath;
+		State.m_AnalyzedRemoteRevision = RemoteRevision;
+		State.m_AnalyzedRemoteReady = Sources.m_RemoteReady;
+		State.m_AnalyzedCursor = Cursor;
+		State.m_AnalyzedAccent = Accent;
+		State.m_AnalyzedCodeText = CodeText;
+		State.m_AnalyzedCodeSurface = CodeSurface;
+		State.m_LanguageDirty = false;
 	}
 
-	void ApplyCompletionAt(SCfgEditorState &State, const size_t WordStart, const size_t Cursor, const std::string &Suggestion)
+	void SelectCfgText(SCfgEditorState &State, CUi *pUi, size_t Start, size_t End)
 	{
-		const std::string_view Text(State.m_Editor.GetString());
-		const std::string Result = qm_cfg_editor::ApplyCompletion(Text, WordStart, Cursor, Suggestion);
-		if(Result.size() >= CFG_EDITOR_CAPACITY)
-			return;
-		State.m_Editor.Set(Result.c_str());
-		State.m_Editor.SetCursorOffset(WordStart + Suggestion.size());
-		State.m_Completion.m_Cursor = State.m_Editor.GetCursorOffset();
-		State.m_Completion.m_Prefix = Suggestion;
-		State.m_Completion.m_Dismissed = true;
-		State.m_Completion.m_Open = false;
+		State.m_Editor.SetCursorOffset(End);
+		State.m_Editor.SetSelection(Start, End);
+		pUi->SetActiveItem(&State.m_Editor);
+		State.m_Completion = {};
+		State.m_LanguageDirty = true;
 	}
 
-	// 着色只用两种来源：强调色标语法骨架，正文色压暗标注释与字符串。
-	// 两者都来自当前主题，编辑器不引入自己的皮肤。
-	ColorRGBA SyntaxColor(const qm_cfg_editor::ESyntaxKind Kind, const ColorRGBA &Accent, const ColorRGBA &BodyText)
+	size_t CfgLineOffset(std::string_view Text, size_t Line)
 	{
-		switch(Kind)
+		size_t Offset = 0;
+		for(; Line > 1; --Line)
 		{
-		case qm_cfg_editor::ESyntaxKind::KEYWORD:
-			return Accent;
-		case qm_cfg_editor::ESyntaxKind::KEY:
-			return ui_token::color::WARNING;
-		case qm_cfg_editor::ESyntaxKind::PATH:
-			return ui_token::color::SUCCESS;
-		case qm_cfg_editor::ESyntaxKind::STRING:
-			return BodyText.WithMultipliedAlpha(ui_token::cfg_editor::STRING_ALPHA);
-		case qm_cfg_editor::ESyntaxKind::COMMENT:
-			return BodyText.WithMultipliedAlpha(ui_token::cfg_editor::COMMENT_ALPHA);
+			const size_t Next = Text.find('\n', Offset);
+			if(Next == std::string_view::npos)
+				break;
+			Offset = Next + 1;
 		}
-		return BodyText;
+		return Offset;
+	}
+
+	void ToggleCfgComment(SCfgEditorState &State, CUi *pUi)
+	{
+		std::string Text = State.m_Editor.GetString();
+		const size_t Start = State.m_Editor.GetSelectionStart();
+		const size_t End = State.m_Editor.GetSelectionEnd();
+		const size_t First = Start == 0 ? 0 : Text.rfind('\n', Start - 1) + 1;
+		const size_t Last = Text.find('\n', End > Start && Text[End - 1] == '\n' ? End - 1 : End);
+		const size_t Limit = std::min(Last, Text.size());
+		std::vector<size_t> vStarts;
+		bool Remove = true;
+		for(size_t Pos = First; Pos <= Limit;)
+		{
+			const size_t Indent = Text.find_first_not_of(" \t", Pos);
+			const size_t Next = Text.find('\n', Pos);
+			if(Indent != std::string::npos && Indent < Next && Text[Indent] != '\r')
+			{
+				vStarts.push_back(Indent);
+				Remove &= Text[Indent] == '#';
+			}
+			if(Next >= Limit)
+				break;
+			Pos = Next + 1;
+		}
+		if(vStarts.empty())
+			return;
+		size_t NewStart = Start;
+		size_t NewEnd = End;
+		for(auto It = vStarts.rbegin(); It != vStarts.rend(); ++It)
+		{
+			const size_t Pos = *It;
+			const size_t Count = Remove && Pos + 1 < Text.size() && Text[Pos + 1] == ' ' ? 2 : 1;
+			const auto Adjust = [&](size_t &Offset) {
+				if(Offset >= Pos)
+					Offset = Remove ? Offset - std::min(Count, Offset - Pos) : Offset + 2;
+			};
+			Adjust(NewStart);
+			Adjust(NewEnd);
+			if(Remove)
+				Text.erase(Pos, Count);
+			else
+				Text.insert(Pos, "# ");
+		}
+		if(Text.size() >= CFG_EDITOR_CAPACITY)
+			return;
+		State.m_Editor.Set(Text.c_str());
+		SelectCfgText(State, pUi, NewStart, NewEnd);
 	}
 
 	void OpenBindPopup(CMenus *pMenus, const CBindSlot &Slot, const std::function<void(const CBindSlot &, const char *)> *pApplyBind, const std::string &DefaultCommand)
@@ -609,49 +673,50 @@ namespace
 	}
 } // namespace
 
-bool CMenus::HandleCfgEditorInput(const IInput::CEvent &Event)
+bool qm_cfg_editor_ui::HandleInput(CGameClient &GameClient, const IInput::CEvent &Event)
 {
-	if(!(Event.m_Flags & IInput::FLAG_PRESS) || Input()->HasComposition() ||
-		Ui()->IsPopupOpen() || m_Popup != POPUP_NONE)
+	if(!(Event.m_Flags & IInput::FLAG_PRESS) || GameClient.Input()->HasComposition() ||
+		!GameClient.Ui()->Enabled() || GameClient.Ui()->IsPopupOpen())
 		return false;
-	const int Key = Event.m_Key;
-	SCfgEditorState &State = CfgEditorState();
+
+	auto &State = CfgEditorState();
+	auto &Input = *GameClient.Input();
 	const bool ToolActive = State.m_Find.IsActive() || State.m_Replace.IsActive() || State.m_Line.IsActive();
 	if((!State.m_Editor.IsActive() && !ToolActive) || State.m_LoadedPath.empty())
 		return false;
-	if(State.m_Tool && Key == KEY_ESCAPE)
+	if(State.m_Tool != 0 && Event.m_Key == KEY_ESCAPE)
 	{
 		State.m_Tool = 0;
-		SelectCfgText(State, Ui(), State.m_Editor.GetSelectionStart(), State.m_Editor.GetSelectionEnd());
+		SelectCfgText(State, GameClient.Ui(), State.m_Editor.GetSelectionStart(), State.m_Editor.GetSelectionEnd());
 		return true;
 	}
-	if(Key == KEY_F3)
+	if(Event.m_Key == KEY_F3)
 	{
-		State.m_FindDirection = Input()->ShiftIsPressed() ? -1 : 1;
+		State.m_FindDirection = Input.ShiftIsPressed() ? -1 : 1;
 		return true;
 	}
-	State.RecordEdit();
-	if(Input()->ModifierIsPressed() && !Input()->AltIsPressed())
+	if(Input.ModifierIsPressed() && !Input.AltIsPressed())
 	{
-		if(Key == KEY_F || Key == KEY_H || Key == KEY_G)
+		if(Event.m_Key == KEY_F || Event.m_Key == KEY_H || Event.m_Key == KEY_G)
 		{
-			State.m_Tool = Key == KEY_F ? 1 : Key == KEY_H ? 2 :
-									 3;
+			State.m_Tool = Event.m_Key == KEY_F ? 1 : Event.m_Key == KEY_H ? 2 :
+											 3;
 			State.m_FocusTool = true;
 			State.m_Completion.m_Open = false;
 			return true;
 		}
-		if(Key == KEY_SLASH && !ToolActive)
+		if(Event.m_Key == KEY_SLASH && !ToolActive)
 		{
-			ToggleCfgComment(State, Ui());
+			State.RecordEdit();
+			ToggleCfgComment(State, GameClient.Ui());
 			return true;
 		}
-		if(!ToolActive && (Key == KEY_Z || Key == KEY_Y))
+		if(!ToolActive && (Event.m_Key == KEY_Z || Event.m_Key == KEY_Y))
 		{
-			State.Step(Key == KEY_Y || Input()->ShiftIsPressed());
+			State.Step(Event.m_Key == KEY_Y || Input.ShiftIsPressed());
 			return true;
 		}
-		if(Key == KEY_S && !Input()->ShiftIsPressed())
+		if(Event.m_Key == KEY_S && !Input.ShiftIsPressed())
 		{
 			State.m_SaveRequested = true;
 			return true;
@@ -659,30 +724,44 @@ bool CMenus::HandleCfgEditorInput(const IInput::CEvent &Event)
 	}
 	if(ToolActive)
 		return false;
-	if(Key != KEY_UP && Key != KEY_DOWN && Key != KEY_ESCAPE &&
-		Key != KEY_RETURN && Key != KEY_KP_ENTER && Key != KEY_TAB)
+	if(Event.m_Key != KEY_TAB && Event.m_Key != KEY_RETURN && Event.m_Key != KEY_KP_ENTER &&
+		Event.m_Key != KEY_UP && Event.m_Key != KEY_DOWN && Event.m_Key != KEY_ESCAPE)
 		return false;
-	if(State.m_Editor.HasSelection() ||
-		(Key == KEY_TAB && Input()->AltIsPressed()))
+	if(State.m_Editor.HasSelection() || Input.HasComposition() || Input.ModifierIsPressed() || Input.AltIsPressed())
 		return false;
-	UpdateCompletion(State);
-	SCompletionState &Completion = State.m_Completion;
+
+	// CUi::OnInput 会先把 Enter 交给 CLineInput，浮层必须提前处理。
+	const auto Sources = QmConsoleLanguage::Sources(*GameClient.Console(), *GameClient.ConfigManager(),
+		Input, *GameClient.Client(), *GameClient.Storage(), State.m_CfgFiles);
+	const auto Revision = GameClient.m_GameConsole.RemoteCommandsRevision();
+	RefreshLanguage(State, Sources, Revision, State.m_Editor.GetCursorOffset(),
+		State.m_AnalyzedAccent, State.m_AnalyzedCodeText, State.m_AnalyzedCodeSurface);
+	auto &Completion = State.m_Completion;
 	if(!Completion.m_Open)
 		return false;
-	const int Count = static_cast<int>(Completion.m_vCandidates.size());
-	if(Key == KEY_ESCAPE)
+
+	const auto &vCandidates = Completion.m_Context.m_vCandidates;
+	const int Count = static_cast<int>(vCandidates.size());
+	if(Event.m_Key == KEY_UP || Event.m_Key == KEY_DOWN)
 	{
-		Completion.m_Open = false;
-		Completion.m_Dismissed = true;
+		Completion.m_Active = (Completion.m_Active + (Event.m_Key == KEY_DOWN ? 1 : Count - 1)) % Count;
+		return true;
 	}
-	else if(Key == KEY_UP || Key == KEY_DOWN)
+	if(Event.m_Key != KEY_ESCAPE)
 	{
-		Completion.m_Active = (Completion.m_Active + (Key == KEY_UP ? Count - 1 : 1)) % Count;
+		const auto Edit = QmConsoleSyntax::ApplyCompletion(State.m_Editor.GetString(), Completion.m_Context,
+			vCandidates[Completion.m_Active], Sources, State.m_Editor.GetMaxSize());
+		if(Edit)
+		{
+			State.RecordEdit();
+			State.m_Editor.Set(Edit->m_Text.c_str());
+			State.m_Editor.SetCursorOffset(Edit->m_Cursor);
+			State.m_Editor.SelectNothing();
+			RefreshLanguage(State, Sources, Revision, Edit->m_Cursor,
+				State.m_AnalyzedAccent, State.m_AnalyzedCodeText, State.m_AnalyzedCodeSurface);
+		}
 	}
-	else
-	{
-		ApplyCompletionAt(State, Completion.m_WordStart, State.m_Editor.GetCursorOffset(), Completion.m_vCandidates[Completion.m_Active]);
-	}
+	Completion.m_Open = false;
 	return true;
 }
 
@@ -695,6 +774,8 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	IStorage *pStorage = Storage();
 	IConsole *pConsole = Console();
 	IInput *pInput = Input();
+	const auto Sources = QmConsoleLanguage::Sources(*pConsole, *ConfigManager(), *pInput, *Client(), *pStorage, State.m_CfgFiles);
+	const auto RemoteRevision = GameClient()->m_GameConsole.RemoteCommandsRevision();
 	const bool RenderOnly = ReadOnly || Ui()->RenderOnly();
 	const IUiContext Ctx = ui_widget::ControlContext(Ui());
 	// 工具条、按钮与行高与设置页同源：同一屏里不能出现两套控件尺度。
@@ -707,77 +788,37 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	const float PadX = ui_token::cfg_editor::CODE_PADDING_X * Scale;
 	const float Gap = ui_token::cfg_editor::TOOLBAR_GAP * Scale;
 
-	if(!State.m_Initialized && !RenderOnly)
+	if(!State.m_Initialized)
 	{
 		ScanCfgFiles(State, pStorage);
-		State.m_Editor.SetAnimateCaretPosition(false);
-		State.m_Initialized = true;
-	}
-	if(!RenderOnly)
-		State.RecordEdit();
-	if(!RenderOnly && State.m_LoadedPath.empty())
-		Ui()->ReleaseActiveTextInput(&State.m_Editor);
-
-	enum class EDocumentAction
-	{
-		OPEN,
-		CREATE,
-		REVERT,
-	};
-	static CUi::SConfirmPopupContext s_DiscardConfirm;
-	static EDocumentAction s_PendingAction = EDocumentAction::OPEN;
-	static std::string s_PendingPath;
-	const auto ChangeDocument = [&](EDocumentAction Action, const std::string &Path) {
-		if(Action == EDocumentAction::CREATE)
+		if(!State.m_vFiles.empty())
 		{
-			std::string Name = "new.cfg";
-			std::string NewPath = qm_cfg_editor::BuildCfgPath(Name);
-			for(size_t Index = 2; pStorage->FileExists(NewPath.c_str(), IStorage::TYPE_SAVE) ||
-					      pStorage->FolderExists(NewPath.c_str(), IStorage::TYPE_SAVE);
-				++Index)
-			{
-				Name = "new" + std::to_string(Index) + ".cfg";
-				NewPath = qm_cfg_editor::BuildCfgPath(Name);
-			}
-			if(!EnsureCfgFolder(pStorage) || !qm_bind_workshop::SaveCfgFile(*pStorage, NewPath.c_str(), "", nullptr, 0, false))
-			{
-				SetMessage(State, Localize("Cannot write cfg file"), true);
-				return;
-			}
-			State.RememberView();
-			LoadCfgDocument(State, NewPath, "");
-			ScanCfgFiles(State, pStorage);
-			State.m_FolderExpanded = true;
+			const std::string &Path = FirstCfgFile(State);
+			OpenCfgDocument(State, pStorage, Path);
 		}
 		else
 		{
-			OpenCfgDocument(State, pStorage, Path, Action == EDocumentAction::OPEN);
+			// 目录里还没有文件：把示例脚本真正落盘，再打开它。
+			// 只在内存里摆一份示例正文的话，左侧文件树里根本没有这一项 ——
+			// 实机看到的就是「我正在编辑一个树上不存在的文件」（文件栏一片空）。
+			const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/keys.cfg";
+			const char *pTemplate =
+				"// cfg 之间可以互相 exec：一个文件就是一段可嵌套的按键脚本。\n"
+				"// 例子：bind h \"exec qm_bind/hammer.cfg\"\n";
+			LoadCfgDocument(State, Path, pTemplate);
+			if(EnsureCfgFolder(pStorage) && qm_bind_workshop::SaveCfgFile(*pStorage, Path.c_str(), pTemplate))
+			{
+				ScanCfgFiles(State, pStorage);
+				State.m_LoadedHash = HashText(State.m_Editor.GetString());
+				State.m_Dirty = false;
+			}
+			else
+			{
+				// 落盘失败（只读目录等）：仍按未保存的新文件处理，保存时再报错。
+				State.m_Dirty = true;
+			}
 		}
-	};
-	const auto RequestDocument = [&](EDocumentAction Action, const std::string &Path = std::string()) {
-		if(RenderOnly || (Action == EDocumentAction::OPEN && Path == State.m_LoadedPath))
-			return;
-		if(!State.IsDirty())
-		{
-			ChangeDocument(Action, Path);
-			return;
-		}
-		s_PendingAction = Action;
-		s_PendingPath = Path;
-		s_DiscardConfirm.Reset();
-		s_DiscardConfirm.DefaultButtons();
-		s_DiscardConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-		str_copy(s_DiscardConfirm.m_aTitle, Localize("Unsaved changes"));
-		str_copy(s_DiscardConfirm.m_aMessage, LeafName(State.m_LoadedPath).c_str());
-		str_copy(s_DiscardConfirm.m_aPositiveButtonLabel, Localize("Discard changes"));
-		Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DiscardConfirm);
-	};
-	if(!RenderOnly && s_DiscardConfirm.m_Result != CUi::SConfirmPopupContext::UNSET)
-	{
-		if(s_DiscardConfirm.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
-			ChangeDocument(s_PendingAction, s_PendingPath);
-		s_DiscardConfirm.Reset();
-		s_PendingPath.clear();
+		State.m_Initialized = true;
 	}
 
 	// ==== 外壳：二级面板主题 + 背景模糊，压在主题地图上 ====
@@ -809,94 +850,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 	// 树形行的 id 与工具提示 id 必须跨帧稳定：栈上地址每帧都变会让 hover 闪烁。
 	static const char s_RootTreeRow = 0;
-	static const char s_FolderTreeRow = 0;
-	static const char s_FolderChevron = 0;
 	static const char s_RootPathTooltipId = 0;
 	static CUi::SConfirmPopupContext s_DeleteConfirm;
 	static std::string s_DeletePath;
-	static std::optional<std::string> s_RenameName;
-	const auto RequestFileChange = [&](const std::string &Path, const char *pNewName) {
-		if(pNewName)
-		{
-			const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName);
-			if(NewPath.empty() || NewPath == Path)
-			{
-				CommitRename(State, pStorage, Path, pNewName);
-				return;
-			}
-		}
-		std::string References;
-		size_t Omitted = 0;
-		const auto RefersToPath = [&](std::string_view Text) {
-			auto vRefs = qm_cfg_editor::CollectExecRefs(Text);
-			return std::any_of(vRefs.begin(), vRefs.end(), [&](auto &Ref) {
-#if defined(CONF_FAMILY_WINDOWS)
-				std::replace(Ref.m_Path.begin(), Ref.m_Path.end(), '\\', '/');
-				return str_comp_nocase(Ref.m_Path.c_str(), Path.c_str()) == 0;
-#else
-				return Ref.m_Path == Path;
-#endif
-			});
-		};
-		const auto AddReference = [&](const char *pName) {
-			if(References.size() + str_length(pName) >= 640)
-			{
-				++Omitted;
-				return;
-			}
-			References += "\n";
-			References += pName;
-		};
-		auto &Binds = GameClient()->m_Binds;
-		for(int Modifier = 0; Modifier < KeyModifier::COMBINATION_COUNT; ++Modifier)
-			for(int Key = KEY_FIRST + 1; Key < KEY_LAST; ++Key)
-				if(const char *pBind = Binds.Get(Key, Modifier); *pBind && RefersToPath(pBind))
-				{
-					char aKey[64];
-					Binds.GetKeyBindName(Key, Modifier, aKey, sizeof(aKey));
-					AddReference(aKey);
-				}
-		std::vector<std::string> vFiles;
-		pStorage->ListDirectory(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, CollectCfgFile, &vFiles);
-		std::sort(vFiles.begin(), vFiles.end());
-		for(const auto &Name : vFiles)
-		{
-			const std::string Source = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name;
-			std::string Text;
-			bool Bom = false;
-			if(Source != Path && ReadCfgText(pStorage, Source, Text, Bom) && RefersToPath(Text))
-				AddReference(Name.c_str());
-		}
-		if(pNewName && References.empty() && Omitted == 0)
-		{
-			CommitRename(State, pStorage, Path, pNewName);
-			return;
-		}
-		s_DeletePath = Path;
-		s_RenameName = pNewName ? std::optional<std::string>(pNewName) : std::nullopt;
-		s_DeleteConfirm.Reset();
-		s_DeleteConfirm.DefaultButtons();
-		s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-		str_copy(s_DeleteConfirm.m_aTitle, pNewName ? Localize("Rename") : Localize("Delete cfg"));
-		char aMessage[256];
-		if(pNewName)
-			str_format(aMessage, sizeof(aMessage), "%s → %s", LeafName(Path).c_str(), pNewName);
-		else
-			str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), LeafName(Path).c_str());
-		std::string Message = aMessage;
-		if(!References.empty() || Omitted)
-		{
-			Message += "\n";
-			Message += Localize("These references will stop working:");
-			Message += References;
-			if(Omitted)
-				Message += "\n(+" + std::to_string(Omitted) + ")";
-		}
-		str_copy(s_DeleteConfirm.m_aMessage, Message.c_str());
-		Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
-	};
 
-	// ==== 左侧文件树：DDNet → qm_bind → *.cfg ====
+	// ==== 左侧文件树：DDNet → qm_bind → 子目录与 cfg ====
 	const float RailWidth = std::min(ui_token::cfg_editor::FILE_RAIL_WIDTH * Scale, MainView.w * ui_token::cfg_editor::FILE_RAIL_RATIO);
 	// ==== 右侧 exec 引用栏：这份脚本嵌套了哪些 cfg ====
 	// 窄窗口先撤这一栏：文件栏与正文是编辑器的底线，嵌套关系只是辅助信息。
@@ -910,6 +868,26 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	else
 		ExecRail = CUIRect{Work.x + Work.w, Work.y, 0.0f, Work.h};
 	Editor = Work;
+
+	// 新建文件：从 new.cfg 起找一个没被占用的名字，建好即进入编辑态。
+	const auto CreateCfg = [&]() {
+		const std::string Prefix = std::string(qm_cfg_editor::CFG_FOLDER) + "/";
+		std::string Name = "new.cfg";
+		for(int Index = 2; Index < 100; ++Index)
+		{
+			const bool Taken = std::binary_search(State.m_vFiles.begin(), State.m_vFiles.end(), Prefix + Name);
+			if(!Taken)
+				break;
+			Name = "new" + std::to_string(Index) + ".cfg";
+		}
+		const std::string Path = Prefix + Name;
+		LoadCfgDocument(State, Path, "");
+		State.m_Dirty = true;
+		// 新建后直接进入改名：玩家刚建的文件名几乎总要改。
+		State.m_RenamePath = Path;
+		ui_widget::BeginInlineEdit(&State.m_RenameEdit, Name.c_str());
+		State.m_RootFolder.m_Expanded = true;
+	};
 
 	// 面板标题「EXPLORER」与树本体的排版在 VS Code 里是两行：标题一行、
 	// 根目录一行。这里把标题单独拎出来，根目录才不会被误读成「可折叠的标题」。
@@ -925,10 +903,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			CUIRect NewBtn, RefreshBtn, TitleRect = HeaderRow;
 			HeaderRow.VSplitRight(RowH, &TitleRect, &RefreshBtn);
 			TitleRect.VSplitRight(RowH, &TitleRect, &NewBtn);
-			if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
+			if(ui_widget::DoIconButton(Ctx, &State.m_NewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
 				   !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt))
-				RequestDocument(EDocumentAction::CREATE);
-			GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
+				CreateCfg();
+			GameClient()->m_Tooltips.DoToolTip(&State.m_NewButton, &NewBtn, Localize("New cfg"));
 			if(ui_widget::DoIconButton(Ctx, &State.m_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, RefreshBtn, BUTTONFLAG_LEFT,
 				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 				!RenderOnly)
@@ -962,8 +940,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		const auto PlaceRow = [&](CUIRect *pRow) {
 			*pRow = CUIRect{RailList.x, RowY, RailList.w, RowH};
 			RowY += RowH;
-			s_TreeScroll.AddRect(*pRow);
-			return *pRow;
+			return s_TreeScroll.AddRect(*pRow);
 		};
 		const float ChevronW = ui_token::cfg_editor::TREE_CHEVRON_WIDTH * Scale;
 
@@ -986,41 +963,69 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &RootRow, aRootFull);
 		}
 
-		// ---- qm_bind：唯一可折叠的目录（箭头 + 文件夹图标 + 名字 + 新建）----
-		{
+		const auto RenderFolder = [&](SCfgTreeRow &Controls, const std::string_view Path, int Depth, bool IsRootFolder) {
 			CUIRect FolderRow;
-			PlaceRow(&FolderRow);
-			// 第 1 层：箭头占掉一层缩进，图标与名字自然右移一格。
+			if(!PlaceRow(&FolderRow))
+				return;
+			const float MaxIndent = std::max(0.0f, FolderRow.w - ChevronW - RowH * 2.0f);
+			FolderRow.VSplitLeft(std::min(ChevronW * Depth, MaxIndent), nullptr, &FolderRow);
 			CUIRect Chevron;
 			FolderRow.VSplitLeft(ChevronW, &Chevron, &FolderRow);
-			if(ui_widget::DoIconButton(Ctx, &s_FolderChevron, State.m_FolderExpanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
-				   State.m_FolderExpanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
-				   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt))
-				State.m_FolderExpanded = !State.m_FolderExpanded;
-			ui_widget::SListItemProps FolderProps;
-			FolderProps.m_pLeadingIcon = State.m_FolderExpanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
-			if(ui_widget::ListItem(Ctx, &s_FolderTreeRow, qm_cfg_editor::CFG_FOLDER, FolderRow, FolderProps) && !RenderOnly)
-				State.m_FolderExpanded = !State.m_FolderExpanded;
-		}
-
-		// ---- 文件行：缩进两层（根 + qm_bind），名字左对齐成一条竖线 ----
-		if(State.m_FolderExpanded)
-		{
-			while(State.m_vFileRows.size() < State.m_vFiles.size())
+			if(IsRootFolder)
 			{
-				State.m_vFileRows.emplace_back();
-				State.m_vRenameButtons.emplace_back();
-				State.m_vDeleteButtons.emplace_back();
+				CUIRect NewBtn;
+				FolderRow.VSplitRight(RowH, &FolderRow, &NewBtn);
+				if(ui_widget::DoIconButton(Ctx, &State.m_FolderNewButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, NewBtn, BUTTONFLAG_LEFT,
+					   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
+					!RenderOnly)
+					CreateCfg();
+				GameClient()->m_Tooltips.DoToolTip(&State.m_FolderNewButton, &NewBtn, Localize("New cfg"));
 			}
-			for(size_t Index = 0; Index < State.m_vFiles.size(); ++Index)
+			const bool ChevronClicked = ui_widget::DoIconButton(Ctx, &Controls.m_Chevron, Controls.m_Expanded ? EQmIcon::CHEVRON_DOWN : EQmIcon::CHEVRON_RIGHT,
+				Controls.m_Expanded ? FONT_ICON_CHEVRON_DOWN : FONT_ICON_CHEVRON_RIGHT, 0, Chevron, BUTTONFLAG_LEFT,
+				IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt);
+			ui_widget::SListItemProps FolderProps;
+			FolderProps.m_pLeadingIcon = Controls.m_Expanded ? FONT_ICON_FOLDER_OPEN : FONT_ICON_FOLDER;
+			if((ui_widget::ListItem(Ctx, &Controls.m_Row, LeafName(Path).c_str(), FolderRow, FolderProps) || ChevronClicked) && !RenderOnly)
 			{
-				const std::string Path = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + State.m_vFiles[Index];
+				Controls.m_Expanded = !Controls.m_Expanded;
+				if(!Controls.m_Expanded && State.m_RenamePath.size() > Path.size() &&
+					State.m_RenamePath.starts_with(Path) && State.m_RenamePath[Path.size()] == '/')
+				{
+					Ui()->ReleaseActiveTextInput(&State.m_RenameEdit.m_Input);
+					State.m_RenameEdit.m_Editing = false;
+					State.m_RenamePath.clear();
+				}
+			}
+		};
+		RenderFolder(State.m_RootFolder, qm_cfg_editor::CFG_FOLDER, 0, true);
+
+		std::string PendingRenamePath;
+		if(State.m_RootFolder.m_Expanded)
+		{
+			int CollapsedDepth = 0;
+			for(const auto &Entry : State.m_vTree)
+			{
+				if(CollapsedDepth != 0 && Entry.m_Depth > CollapsedDepth)
+					continue;
+				CollapsedDepth = 0;
+				const std::string &Path = Entry.m_Path;
+				SCfgTreeRow &Controls = State.m_TreeRows.at(Path);
+				if(Entry.m_IsDirectory)
+				{
+					RenderFolder(Controls, Path, Entry.m_Depth, false);
+					if(!Controls.m_Expanded)
+						CollapsedDepth = Entry.m_Depth;
+					continue;
+				}
 				CUIRect Row;
-				PlaceRow(&Row);
+				if(!PlaceRow(&Row))
+					continue;
+				const char *pName = Path.c_str() + Path.rfind('/') + 1;
 				const bool Selected = Path == State.m_LoadedPath;
 				const bool Renaming = State.m_RenamePath == Path;
 
-				CUIRect Indent, RowBody = Row;
+				CUIRect RowBody = Row;
 				// 选中行左缘的强调条：它就是「当前正在编辑的是哪一个」的答案。
 				// ListItem 的选中底是整行淡色，缩进之后左缘已经没有别的视觉锚点。
 				if(Selected)
@@ -1029,14 +1034,12 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					DrawRoundedSurface(Ui(), Bar, Accent, ColorRGBA(), Bar.w * 0.5f);
 				}
 				CUIRect RenameRect, DeleteRect;
-				// 缩进：与 qm_bind 的箭头列等宽，名字才和父目录图标后的文字对齐。
-				// 缩进两层：根目录一层、qm_bind 再一层，文件图标才落在这条竖线上。
-				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
-				RowBody.VSplitLeft(ChevronW, &Indent, &RowBody);
 				const bool RowHovered = !RenderOnly && Ui()->MouseInside(&Row);
 				// 动作列只在真的会画按钮时才让位。无条件预留两格会把文件名压成
 				// 「...」，窄栏里连自己正在编辑哪个文件都看不出来。
 				const bool ShowActions = RowHovered || Selected;
+				const float MaxIndent = std::max(0.0f, RowBody.w - RowH * (ShowActions ? 4.0f : 2.0f));
+				RowBody.VSplitLeft(std::min(ChevronW * (Entry.m_Depth + 1), MaxIndent), nullptr, &RowBody);
 				if(ShowActions)
 				{
 					RowBody.VSplitRight(RowH, &RowBody, &DeleteRect);
@@ -1054,10 +1057,11 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					RenameOptions.m_FontSize = UiSize;
 					RenameOptions.m_MinWidth = std::max(RowH * 3.0f, RowBody.w * 0.5f);
 					RenameOptions.m_HitOnlyText = false;
-					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, State.m_vFiles[Index].c_str(), RowBody, RenameOptions);
+					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, pName, RowBody, RenameOptions);
 					if(RenameResult == ui_widget::EInlineEditResult::COMMITTED)
 					{
-						RequestFileChange(Path, State.m_RenameEdit.m_Input.GetString());
+						// 改名会刷新树，等遍历结束后再提交。
+						PendingRenamePath = Path;
 						State.m_RenamePath.clear();
 					}
 					else if(RenameResult == ui_widget::EInlineEditResult::CANCELED)
@@ -1072,36 +1076,45 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					Props.m_pLeadingIcon = FONT_ICON_FILE;
 					// 行尾不再写「editing」：左缘的强调条 + 高亮底已经指出当前文件，
 					// 再占一格文字只会把文件名挤成省略号。
-					if(ui_widget::ListItem(Ctx, &State.m_vFileRows[Index], State.m_vFiles[Index].c_str(), RowBody, Props) && !RenderOnly)
+					if(ui_widget::ListItem(Ctx, &Controls.m_Row, pName, RowBody, Props) && !RenderOnly)
 					{
-						RequestDocument(EDocumentAction::OPEN, Path);
+						if(!OpenCfgDocument(State, pStorage, Path))
+							SetMessage(State, Localize("That cfg file does not exist yet"), true);
 					}
 					// 双击行名改名：和 VSCode 的「慢双击重命名」同一套手感。
-					if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&State.m_vFileRows[Index]))
+					if(!RenderOnly && RowHovered && Ui()->MouseButtonClicked(0) && Ui()->DoDoubleClickLogic(&Controls.m_Row))
 					{
 						State.m_RenamePath = Path;
-						ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
+						ui_widget::BeginInlineEdit(&State.m_RenameEdit, pName);
 					}
 					if(ShowActions)
 					{
-						if(ui_widget::DoIconButton(Ctx, &State.m_vRenameButtons[Index], EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
+						if(ui_widget::DoIconButton(Ctx, &Controls.m_Rename, EQmIcon::PENCIL, FONT_ICON_PENCIL, 0, RenameRect, BUTTONFLAG_LEFT,
 							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 							!RenderOnly)
 						{
 							State.m_RenamePath = Path;
-							ui_widget::BeginInlineEdit(&State.m_RenameEdit, State.m_vFiles[Index].c_str());
+							ui_widget::BeginInlineEdit(&State.m_RenameEdit, pName);
 						}
-						if(ui_widget::DoIconButton(Ctx, &State.m_vDeleteButtons[Index], EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
+						if(ui_widget::DoIconButton(Ctx, &Controls.m_Delete, EQmIcon::TRASH, FONT_ICON_TRASH, 0, DeleteRect, BUTTONFLAG_LEFT,
 							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 							!RenderOnly)
 						{
-							RequestFileChange(Path, nullptr);
+							s_DeletePath = Path;
+							s_DeleteConfirm.Reset();
+							s_DeleteConfirm.DefaultButtons();
+							s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
+							str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete cfg"));
+							char aMessage[256];
+							str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), Path.c_str());
+							str_copy(s_DeleteConfirm.m_aMessage, aMessage);
+							Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
 						}
 					}
 					if(RowHovered)
 					{
-						GameClient()->m_Tooltips.DoToolTip(&State.m_vRenameButtons[Index], &RenameRect, Localize("Rename"));
-						GameClient()->m_Tooltips.DoToolTip(&State.m_vDeleteButtons[Index], &DeleteRect, Localize("Delete"));
+						GameClient()->m_Tooltips.DoToolTip(&Controls.m_Rename, &RenameRect, Localize("Rename"));
+						GameClient()->m_Tooltips.DoToolTip(&Controls.m_Delete, &DeleteRect, Localize("Delete"));
 					}
 				}
 			}
@@ -1119,53 +1132,61 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			}
 		}
 		s_TreeScroll.End();
+		if(!PendingRenamePath.empty())
+			CommitRename(State, pStorage, PendingRenamePath, State.m_RenameEdit.m_Input.GetString());
 	}
 
 	// 删除确认结果：确认后按精确路径删，取消就什么也不做。
-	if(!RenderOnly && s_DeleteConfirm.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
+	if(s_DeleteConfirm.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
 	{
 		s_DeleteConfirm.Reset();
 		if(!s_DeletePath.empty())
-		{
-			if(!s_RenameName)
-				DeleteCfgFile(State, pStorage, s_DeletePath);
-			else
-				CommitRename(State, pStorage, s_DeletePath, s_RenameName->c_str());
-		}
+			DeleteCfgFile(State, pStorage, s_DeletePath);
 		s_DeletePath.clear();
-		s_RenameName.reset();
 	}
-	else if(!RenderOnly && s_DeleteConfirm.m_Result == CUi::SConfirmPopupContext::CANCELED)
+	else if(s_DeleteConfirm.m_Result == CUi::SConfirmPopupContext::CANCELED)
 	{
 		s_DeleteConfirm.Reset();
 		s_DeletePath.clear();
-		s_RenameName.reset();
 	}
 
 	// ==== 工具条：只读面包屑 + 双击改名的标题 + 胶囊/图标动作 ====
 	bool RequestBindPopup = false;
 	{
 		CUIRect Inner = Toolbar;
-		CUIRect SaveRect, FindRect, RevertRect, BindRect;
-		CUIRect UndoRect, RedoRect;
-		const float BindWidth = std::min(Inner.w * 0.28f, Metrics.m_BodySize * 10.0f);
-		Inner.VSplitRight(RowH, &Inner, &SaveRect);
-		Inner.VSplitRight(RowH, &Inner, &FindRect);
+		CUIRect ApplyRect, SaveRect, RevertRect, RedoRect, UndoRect, FindRect, BindRect;
+		const float BindWidth = std::min(Inner.w * 0.22f, Metrics.m_BodySize * 9.0f);
+		Inner.VSplitRight(RowH, &Inner, &ApplyRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
-		Inner.VSplitRight(RowH, &Inner, &RedoRect);
-		Inner.VSplitRight(RowH, &Inner, &UndoRect);
+		Inner.VSplitRight(RowH, &Inner, &SaveRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 		Inner.VSplitRight(RowH, &Inner, &RevertRect);
+		Inner.VSplitRight(Gap, &Inner, nullptr);
+		Inner.VSplitRight(RowH, &Inner, &RedoRect);
+		Inner.VSplitRight(Gap, &Inner, nullptr);
+		Inner.VSplitRight(RowH, &Inner, &UndoRect);
+		Inner.VSplitRight(Gap, &Inner, nullptr);
+		Inner.VSplitRight(RowH, &Inner, &FindRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 		Inner.VSplitRight(BindWidth, &Inner, &BindRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 
-		// 面包屑：DDNet 与 qm_bind 都不可改，所以它只是一段文字 + 真实绝对路径的提示。
+		// 面包屑显示完整目录层级，文件名由右侧标题单独编辑。
+		const std::string Folder = State.m_LoadedPath.empty() ?
+						   qm_cfg_editor::CFG_FOLDER :
+						   State.m_LoadedPath.substr(0, State.m_LoadedPath.rfind('/'));
 		char aRootName[96];
 		str_format(aRootName, sizeof(aRootName), "%s", IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"));
-		char aBreadcrumb[192];
-		str_format(aBreadcrumb, sizeof(aBreadcrumb), "%s / %s /", aRootName, qm_cfg_editor::CFG_FOLDER);
-		const float CrumbWidth = std::min(TextRender()->TextWidth(UiSize, aBreadcrumb) + Gap, Inner.w * 0.55f);
+		std::string Breadcrumb = std::string(aRootName) + " / ";
+		for(const char Character : Folder)
+		{
+			if(Character == '/')
+				Breadcrumb += " / ";
+			else
+				Breadcrumb += Character;
+		}
+		Breadcrumb += " /";
+		const float CrumbWidth = std::min(TextRender()->TextWidth(UiSize, Breadcrumb.c_str()) + Gap, Inner.w * 0.55f);
 		CUIRect CrumbRect, TitleRect;
 		Inner.VSplitLeft(CrumbWidth, &CrumbRect, &TitleRect);
 		{
@@ -1175,10 +1196,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			CrumbProps.m_MaxWidth = std::max(1.0f, CrumbLabel.w);
 			CrumbProps.m_EllipsisAtEnd = true;
 			TextRender()->TextColor(TextColor.WithMultipliedAlpha(0.66f));
-			Ui()->DoLabel(&CrumbLabel, aBreadcrumb, UiSize, TEXTALIGN_ML, CrumbProps);
+			Ui()->DoLabel(&CrumbLabel, Breadcrumb.c_str(), UiSize, TEXTALIGN_ML, CrumbProps);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 			char aFullPath[IO_MAX_PATH_LENGTH];
-			pStorage->GetCompletePath(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, aFullPath, sizeof(aFullPath));
+			pStorage->GetCompletePath(IStorage::TYPE_SAVE, Folder.c_str(), aFullPath, sizeof(aFullPath));
 			GameClient()->m_Tooltips.DoToolTip(&s_RootPathTooltipId, &CrumbRect, aFullPath);
 		}
 
@@ -1192,25 +1213,25 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		TitleOptions.m_Padding = ui_token::cfg_editor::INPUT_TEXT_PADDING_X * Scale * 2.0f;
 		TitleOptions.m_HitOnlyText = true;
 		TitleOptions.m_MaxWidthRatio = 0.9f;
-		if(State.m_LoadedPath.empty())
+		const std::string LoadedLeaf = State.m_LoadedPath.empty() ? std::string(Localize("untitled.cfg")) : LeafName(State.m_LoadedPath);
+		State.m_Dirty = HashText(State.m_Editor.GetString()) != State.m_LoadedHash;
+		const ui_widget::EInlineEditResult TitleResult = ui_widget::InlineEditableLabel(Ctx, &State.m_TitleEdit, LoadedLeaf.c_str(), TitleRect, TitleOptions);
+		if(TitleResult == ui_widget::EInlineEditResult::COMMITTED)
 		{
-			SLabelProperties EmptyTitle;
-			EmptyTitle.m_MaxWidth = maximum(1.0f, TitleRect.w);
-			EmptyTitle.m_EllipsisAtEnd = true;
-			Ui()->DoLabel(&TitleRect, Localize("No cfg open"), UiSize, TEXTALIGN_ML, EmptyTitle);
+			if(State.m_LoadedPath.empty())
+				SetMessage(State, Localize("Save the file first"), true);
+			else if(State.m_Dirty)
+				SetMessage(State, Localize("Save before renaming"), true);
+			else
+				CommitRename(State, pStorage, State.m_LoadedPath, State.m_TitleEdit.m_Input.GetString());
 		}
-		else
-		{
-			const std::string LoadedLeaf = LeafName(State.m_LoadedPath);
-			const auto TitleResult = ui_widget::InlineEditableLabel(Ctx, &State.m_TitleEdit, LoadedLeaf.c_str(), TitleRect, TitleOptions);
-			if(!RenderOnly && TitleResult == ui_widget::EInlineEditResult::COMMITTED)
-				RequestFileChange(State.m_LoadedPath, State.m_TitleEdit.m_Input.GetString());
-			if(!RenderOnly && Ui()->MouseInside(&TitleRect))
-				GameClient()->m_Tooltips.DoToolTip(&State.m_TitleEdit.m_Input, &TitleRect, Localize("Double-click to rename"));
-		}
+		if(!RenderOnly && Ui()->MouseInside(&TitleRect))
+			GameClient()->m_Tooltips.DoToolTip(&State.m_TitleEdit.m_Input, &TitleRect, Localize("Double-click to rename"));
 
 		const bool HasDocument = !RenderOnly && !State.m_LoadedPath.empty();
-		const auto HistoryButton = [&](bool Redo, CButtonContainer &Button, const CUIRect &Rect, EQmIcon Icon, const char *pIcon, const char *pLabel, const char *pShortcut) {
+		const bool CanSave = !RenderOnly && State.m_Dirty;
+		const auto HistoryButton = [&](bool Redo, CButtonContainer &Button, const CUIRect &Rect,
+						   EQmIcon Icon, const char *pIcon, const char *pLabel, const char *pShortcut) {
 			if(ui_widget::DoIconButton(Ctx, &Button, Icon, pIcon, 0, Rect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
 				   HasDocument && State.m_History.CanStep(Redo), std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 				State.Step(Redo);
@@ -1220,76 +1241,111 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		};
 		HistoryButton(false, State.m_UndoButton, UndoRect, EQmIcon::UNDO, FONT_ICON_UNDO, Localize("Undo"), "Ctrl+Z");
 		HistoryButton(true, State.m_RedoButton, RedoRect, EQmIcon::REDO, FONT_ICON_REDO, Localize("Redo"), "Ctrl+Shift+Z");
-		const bool CanSave = HasDocument && State.IsDirty();
-
-		// 图标按钮的禁用态用「压暗」而不是红色斜线：斜线是「不可用/被禁止」的
-		// 强语义，在没有改动时的「还原/保存」上会读成「这两个功能坏了」。
-		if(ui_widget::DoIconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROWS_ROTATE, FONT_ICON_ARROWS_ROTATE, 0, RevertRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, HasDocument && State.IsDirty(), std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
-		{
-			RequestDocument(EDocumentAction::REVERT, State.m_LoadedPath);
-		}
-		GameClient()->m_Tooltips.DoToolTip(&State.m_RevertButton, &RevertRect, Localize("Revert"));
-
-		const auto SaveNow = [&](const char *pSuccessMessage) {
-			const std::string &Path = State.m_LoadedPath;
-			if(!qm_cfg_editor::IsOwnedCfgPath(Path))
-			{
-				SetMessage(State, Localize("Path must stay inside qm_bind/"), true);
-				return false;
-			}
-			std::string DiskText;
-			bool DiskHasBom = false;
-			if(!ReadCfgText(pStorage, Path, DiskText, DiskHasBom) ||
-				DiskText != State.m_LoadedText || DiskHasBom != State.m_HasBom)
-			{
-				SetMessage(State, Localize("Cfg changed on disk. Revert before saving."), true);
-				return false;
-			}
-			std::string Content = State.m_HasBom ? "\xef\xbb\xbf" : "";
-			Content += State.m_Editor.GetString();
-			if(!qm_bind_workshop::SaveCfgFile(*pStorage, Path.c_str(), Content))
-			{
-				SetMessage(State, Localize("Cannot write cfg file"), true);
-				return false;
-			}
-			State.m_LoadedText = State.m_Editor.GetString();
-			ScanCfgFiles(State, pStorage);
-			SetMessage(State, pSuccessMessage, false);
-			return true;
-		};
-
-		const bool SaveClicked = ui_widget::DoIconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, 0, SaveRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt);
-		const bool SaveRequested = HasDocument && State.m_SaveRequested;
-		if(!RenderOnly)
-			State.m_SaveRequested = false;
-		if(CanSave && (SaveClicked || SaveRequested))
-			SaveNow(Localize("Saved"));
-		if(ui_widget::DoIconButton(Ctx, &State.m_FindButton, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, FindRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
-			   HasDocument, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
+		if(ui_widget::DoIconButton(Ctx, &State.m_FindButton, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, FindRect,
+			   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, HasDocument, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 		{
 			State.m_Tool = 1;
 			State.m_FocusTool = true;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&State.m_FindButton, &FindRect, Localize("Search"));
-		char aSaveTip[128];
-		str_format(aSaveTip, sizeof(aSaveTip), "%s (Ctrl+S)", Localize("Save"));
-		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, aSaveTip);
+
+		// 图标按钮的禁用态用「压暗」而不是红色斜线：斜线是「不可用/被禁止」的
+		// 强语义，在没有改动时的「还原/保存」上会读成「这两个功能坏了」。
+		if(ui_widget::DoIconButton(Ctx, &State.m_RevertButton, EQmIcon::ARROW_ROTATE_LEFT, FONT_ICON_ARROW_ROTATE_LEFT, 0, RevertRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
+		{
+			OpenCfgDocument(State, pStorage, State.m_LoadedPath);
+		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_RevertButton, &RevertRect, Localize("Revert"));
+
+		const auto SaveNow = [&](const char *pSuccessMessage) {
+			const std::string Path = State.m_LoadedPath.empty() ? qm_cfg_editor::BuildCfgPath(LoadedLeaf) : State.m_LoadedPath;
+			if(!qm_cfg_editor::IsOwnedCfgPath(Path))
+			{
+				SetMessage(State, Localize("Path must stay inside qm_bind/"), true);
+				return false;
+			}
+			// 另存为一份新名字时，先确认没有同名文件，避免静默覆盖别人的脚本。
+			if(State.m_LoadedPath.empty() && pStorage != nullptr && pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE))
+			{
+				SetMessage(State, Localize("A cfg with that name already exists"), true);
+				return false;
+			}
+			if(!State.m_LoadedPath.empty())
+			{
+				std::string DiskText;
+				bool DiskHasBom = false;
+				if(!ReadCfgText(pStorage, Path, DiskText, DiskHasBom) || DiskText != State.m_LoadedText || DiskHasBom != State.m_HasBom)
+				{
+					SetMessage(State, Localize("Cfg changed on disk. Revert before saving."), true);
+					return false;
+				}
+			}
+			std::string Content = State.m_HasBom ? "\xef\xbb\xbf" : "";
+			Content += State.m_Editor.GetString();
+			if(!EnsureCfgFolder(pStorage) || !qm_bind_workshop::SaveCfgFile(*pStorage, Path.c_str(), Content))
+			{
+				SetMessage(State, Localize("Cannot write cfg file"), true);
+				return false;
+			}
+			State.m_LoadedPath = Path;
+			State.m_LoadedText = State.m_Editor.GetString();
+			State.m_LoadedHash = HashText(State.m_Editor.GetString());
+			State.m_Dirty = false;
+			ScanCfgFiles(State, pStorage);
+			SetMessage(State, pSuccessMessage, false);
+			return true;
+		};
+
+		const bool SaveClicked = ui_widget::DoIconButton(Ctx, &State.m_SaveButton, EQmIcon::CHECK, FONT_ICON_CHECK, 0,
+			SaveRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, CanSave, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt);
+		const bool SaveRequested = HasDocument && State.m_SaveRequested;
+		if(!RenderOnly)
+			State.m_SaveRequested = false;
+		if(CanSave && (SaveClicked || SaveRequested))
+			SaveNow(Localize("Saved"));
+		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, Localize("Save (Ctrl+S)"));
+
+		if(ui_widget::DoIconButton(Ctx, &State.m_ApplyButton, EQmIcon::PLAY, FONT_ICON_PLAY, 0, ApplyRect, BUTTONFLAG_LEFT,
+			   IGraphics::CORNER_ALL, HasDocument, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
+		{
+			RefreshLanguage(State, Sources, RemoteRevision, std::nullopt, Accent, CodeText, CodeSurface);
+			if(!State.m_vIssues.empty() || State.m_ExecsItself)
+				SetMessage(State, Localize("Fix the problems in this cfg before applying it"), true);
+			else if(SaveNow(nullptr))
+			{
+				const std::string Command = qm_cfg_editor::ExecCommandForPath(State.m_LoadedPath);
+				if(pConsole != nullptr && !Command.empty())
+					pConsole->ExecuteLine(Command.c_str());
+				// exec 走控制台，本身没有任何可见回执：状态栏报出「这份脚本里有多少条
+				// bind 已生效」，玩家才知道这几十行到底动了几颗键。
+				const size_t BindCount = qm_cfg_editor::CollectBindRequests(State.m_Editor.GetString()).size();
+				char aMessage[128];
+				str_format(aMessage, sizeof(aMessage), BindCount > 0 ? Localize("Saved and applied %d binds") : Localize("Saved"), static_cast<int>(BindCount));
+				SetMessage(State, aMessage, false);
+			}
+		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_ApplyButton, &ApplyRect, Localize("Apply"));
 
 		// 「绑定到该键」是文字动作，按胶囊按钮呈现（长条自动取胶囊端头），
 		// 点开的是选键 + 写命令的二级面板。
 		const bool SaveBeforeBinding = State.IsDirty();
-		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, SaveBeforeBinding ? Localize("Save and bind") : Localize("Bind to key"), BindRect, !HasDocument))
+		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, SaveBeforeBinding ? Localize("Save and bind") : Localize("Bind to key"),
+			   BindRect, !HasDocument))
 			RequestBindPopup = !SaveBeforeBinding || SaveNow(Localize("Saved"));
 		GameClient()->m_Tooltips.DoToolTip(&State.m_BindButton, &BindRect, Localize("Pick a key and edit the bind command"));
 	}
 
-	if(!State.m_LoadedPath.empty() && State.m_Tool)
+	if(!State.m_LoadedPath.empty() && State.m_Tool != 0)
 	{
 		CUIRect ToolRow;
 		Editor.HSplitTop(RowH, &ToolRow, &Editor);
+		Editor.HSplitTop(Gap, nullptr, &Editor);
 		const bool Jump = State.m_Tool == 3;
 		const bool Replace = State.m_Tool == 2;
-		CUIRect Primary, Next, One, All;
+		CUIRect Primary;
+		CUIRect Next;
+		CUIRect One;
+		CUIRect All;
 		const float ButtonW = std::min(ToolRow.w * 0.19f, Metrics.m_BodySize * 8.0f);
 		ToolRow.VSplitRight(ButtonW, &ToolRow, &Next);
 		if(Replace)
@@ -1298,24 +1354,24 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			ToolRow.VSplitRight(ButtonW, &ToolRow, &One);
 		}
 		ToolRow.VSplitLeft(Replace ? ToolRow.w * 0.5f : ToolRow.w, &Primary, &ToolRow);
-		CLineInput *pInput = Jump ? static_cast<CLineInput *>(&State.m_Line) : &State.m_Find;
+		CLineInput *pToolInput = Jump ? static_cast<CLineInput *>(&State.m_Line) : &State.m_Find;
 		if(!RenderOnly && State.m_FocusTool)
 		{
-			Ui()->SetActiveItem(pInput);
-			pInput->SelectAll();
+			Ui()->SetActiveItem(pToolInput);
+			pToolInput->SelectAll();
 			State.m_FocusTool = false;
 		}
 		ui_widget::SInputFieldOptions Options;
 		Options.m_FontSize = UiSize;
 		Options.m_pPlaceholder = Jump ? Localize("Line") : Localize("Search");
 		Options.m_ReleaseFocusOnEnter = false;
-		ui_widget::InputField(Ctx, pInput, Primary, Options);
+		ui_widget::InputField(Ctx, pToolInput, Primary, Options);
 		if(Replace)
 		{
 			Options.m_pPlaceholder = Localize("Replace");
 			ui_widget::InputField(Ctx, &State.m_Replace, ToolRow, Options);
 		}
-		const bool Enter = !RenderOnly && pInput->IsActive() && Ui()->HotkeyPressed(CUi::HOTKEY_ENTER);
+		const bool Enter = !RenderOnly && pToolInput->IsActive() && Ui()->HotkeyPressed(CUi::HOTKEY_ENTER);
 		if(Enter)
 			Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
 		if(ui_widget::SecondaryButton(Ctx, &State.m_NextMatch, Jump ? Localize("Go") : Localize("Next"), Next, RenderOnly) || Enter)
@@ -1349,13 +1405,15 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 				}
 				if(First != std::string::npos && Pos == std::string::npos && Text != State.m_Editor.GetString())
 				{
+					State.RecordEdit();
 					State.m_Editor.Set(Text.c_str());
 					SelectCfgText(State, Ui(), First, First + Replacement.size());
 				}
 			}
 		}
 	}
-	if(!RenderOnly && State.m_FindDirection)
+
+	if(!RenderOnly && State.m_FindDirection != 0)
 	{
 		const std::string_view Needle = State.m_Find.GetString();
 		const std::string_view Text = State.m_Editor.GetString();
@@ -1388,17 +1446,16 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	// 行号槽与正文之间留半档缝：紧贴时两位行号看起来像正文的第一列。
 	TextArea.VSplitLeft(PadX * 0.5f, nullptr, &TextArea);
 	CUIRect EditRect = TextArea;
-	CUIRect TextBand;
-	EditRect.VMargin(ui_token::cfg_editor::EDITBOX_V_SPACING, &TextBand);
-
-	ITextRender *pTextRender = TextRender();
-	const unsigned PreviousFlags = pTextRender->GetRenderFlags();
-	// 同一帧内按实际行步进摆放三个图层。关闭逐行位置取整，滚动时统一平移。
-	const unsigned TextFlags = PreviousFlags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT;
-	pTextRender->SetRenderFlags(TextFlags);
-	const EFontPreset FontPreset = pTextRender->GetFontPreset();
-	const float RowStep = pTextRender->TextBoundingBox(CodeSize, "", 0, TextBand.w, LineSpacing).m_H;
-	const float FrameScrollY = State.m_Editor.GetScrollOffsetY();
+	// 行号 / 当前行高亮必须用「TextRender 实际步进」：绘制推进是
+	// AlignedFontSize + AlignedLineSpacing（两项都按物理像素截断取整），
+	// 拿 FontSize + LineSpacing 或包围盒高度差算都会逐行漂移。
+	const float RowStep = qm_cfg_editor::RowStepFor(CodeSize, LineSpacing, CurrentPixelScale(Ui(), Graphics()));
+	State.m_CachedRowStep = RowStep;
+	// 正文首行的基线偏移。DoEditBoxMultiLine 内部先给矩形做 VMargin(VSpacing)，
+	// 但 QmApplyMultilineScrollY 在内容溢出时会把光标重新锚定到内退后的矩形
+	// 顶端 —— 两种情形下的首行起点差了这一个 VSpacing。行号必须跟同一套规则走，
+	// 否则「内容刚好填满」与「需要滚动」两态下会错开 2px。
+	const float TextOriginY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING;
 
 	// 编辑区底板：比面板沉一档的同一主题表面，描边与输入框同源。
 	// 正文自身也夹进 Editor：行号槽与正文的裁剪、底板的圆角、输入框的裁剪
@@ -1408,208 +1465,145 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	DrawRoundedSurface(Ui(), Gutter, ResolveConfiguredControlSurface().WithMultipliedAlpha(0.55f), ColorRGBA(), ui_token::radius::BASE);
 	Ui()->ClipDisable();
 
+	if(!RenderOnly)
+		State.RecordEdit();
+	const bool Composing = State.m_Editor.IsActive() && pInput->HasComposition();
+	const auto EditingCursor = State.m_Editor.IsActive() && !State.m_Editor.HasSelection() ?
+					   std::optional<size_t>(State.m_Editor.GetCursorOffset()) :
+					   std::nullopt;
+	RefreshLanguage(State, Sources, RemoteRevision, EditingCursor, Accent, CodeText, CodeSurface);
 	const uint64_t TextHash = HashText(State.m_Editor.GetString());
-	const ColorRGBA LinkColor = Accent;
-	if(TextHash != State.m_CachedHash || TextBand.w != State.m_CachedLineWidth || CodeSize != State.m_CachedFontSize ||
-		RowStep != State.m_CachedRowStep || TextFlags != State.m_CachedTextFlags || FontPreset != State.m_CachedFontPreset)
+	if(TextHash != State.m_CachedHash || std::abs(EditRect.w - State.m_CachedLineWidth) > 0.5f || std::abs(CodeSize - State.m_CachedFontSize) > 0.01f)
 	{
+		State.m_vVisualRowOfLine.clear();
+		int Row = 0;
+		size_t Start = 0;
 		const char *pText = State.m_Editor.GetString();
-		State.m_vVisualRowOfLine = qm_cfg_editor::VisualLineStarts(pText, [&](std::string_view Span) {
-			return pTextRender->TextBoundingBox(CodeSize, Span.data(), static_cast<int>(Span.size()), TextBand.w, LineSpacing).m_LineCount;
-		});
-
-		// 语法着色：区间只覆盖有语义的词，其余字符沿用输入框的主题前景色。
-		State.m_vColorSplits.clear();
-		State.m_vLinks.clear();
-		std::vector<QmConsoleText::SRange> vLinks;
-		QmConsoleText::CollectLinks(pText, vLinks);
-		auto Link = vLinks.begin();
-		const auto AddColor = [&](int Begin, int End, ColorRGBA Color) {
-			if(Begin < End)
-				State.m_vColorSplits.emplace_back(Begin, End - Begin, Color);
-		};
-		for(const qm_cfg_editor::SSyntaxSpan &Span : qm_cfg_editor::SyntaxSpans(pText))
+		const size_t Length = State.m_Editor.GetLength();
+		while(true)
 		{
-			if(Span.m_Length == 0 || Span.m_CharIndex > static_cast<size_t>(INT_MAX) || Span.m_Length > static_cast<size_t>(INT_MAX))
-				continue;
-			int Begin = static_cast<int>(Span.m_CharIndex);
-			const int End = Begin + static_cast<int>(Span.m_Length);
-			const ColorRGBA Color = SyntaxColor(Span.m_Kind, Accent, CodeText);
-			if(Span.m_Kind == qm_cfg_editor::ESyntaxKind::COMMENT)
+			State.m_vVisualRowOfLine.push_back(Row);
+			const size_t End = std::string_view(pText, Length).find('\n', Start);
+			const size_t LineLength = End == std::string_view::npos ? Length - Start : End - Start;
+			int Rows = 1;
+			if(LineLength > 0)
 			{
-				while(Link != vLinks.end() && Link->m_StartByte < Begin)
-					++Link;
-				while(Link != vLinks.end() && Link->m_StartByte < End)
-				{
-					if(Link->m_EndByte <= End)
-					{
-						AddColor(Begin, Link->m_StartByte, Color);
-						AddColor(Link->m_StartByte, Link->m_EndByte, LinkColor);
-						Begin = Link->m_EndByte;
-						State.m_vLinks.push_back(*Link);
-					}
-					++Link;
-				}
+				const std::string LineText(pText + Start, LineLength);
+				const STextBoundingBox Box = TextRender()->TextBoundingBox(CodeSize, LineText.c_str(), -1, std::max(1.0f, EditRect.w), LineSpacing);
+				Rows = std::max(1, Box.m_LineCount);
 			}
-			AddColor(Begin, End, Color);
-		}
-
-		// 校验：与「保存 / 运行」用同一条逻辑，问题直接标在行号上。
-		State.m_vIssues = ValidateCfg(pText, GameClient()->m_Binds, *pConsole);
-		State.m_ExecsItself = qm_cfg_editor::ExecsItself(pText, State.m_LoadedPath);
-		State.m_vExecRefs = qm_cfg_editor::CollectExecRefs(pText);
-		State.m_vExecCanOpen.clear();
-		for(const auto &Ref : State.m_vExecRefs)
-		{
-			const bool Available = qm_cfg_editor::IsOwnedCfgPath(Ref.m_Path) && pStorage->FileExists(Ref.m_Path.c_str(), IStorage::TYPE_SAVE);
-			State.m_vExecCanOpen.push_back(Available);
+			Row += Rows;
+			if(End == std::string_view::npos)
+				break;
+			Start = End + 1;
 		}
 
 		State.m_CachedHash = TextHash;
-		State.m_CachedLineWidth = TextBand.w;
+		State.m_CachedLineWidth = EditRect.w;
 		State.m_CachedFontSize = CodeSize;
-		State.m_CachedRowStep = RowStep;
-		State.m_CachedTextFlags = TextFlags;
-		State.m_CachedFontPreset = FontPreset;
 	}
 
 	size_t CaretLine = 1;
 	size_t CaretColumn = 1;
+	qm_cfg_editor::CaretLineColumn(State.m_Editor.GetString(), State.m_Editor.GetCursorOffset(), CaretLine, CaretColumn);
 
-	// 补全键由菜单输入入口接管，早于多行输入对 Enter 的换行处理。
-	if(!RenderOnly)
+	// 当前行高亮：长文里一眼找到输入位置。
+	if(CaretLine >= 1 && CaretLine <= State.m_vVisualRowOfLine.size())
 	{
-		LoadCompletionSources(State, pConsole, pInput);
-		UpdateCompletion(State);
+		const float ScrollY = State.m_Editor.GetScrollOffsetY();
+		const float LineY = qm_cfg_editor::RowTopFor(TextOriginY, ScrollY, State.m_vVisualRowOfLine[CaretLine - 1], RowStep);
+		CUIRect LineRect{Gutter.x, LineY, Editor.w, RowStep};
+		DrawRoundedSurface(Ui(), LineRect, Accent.WithMultipliedAlpha(ui_token::cfg_editor::CURRENT_LINE_ALPHA), ColorRGBA(), ui_token::radius::TIGHT);
 	}
 
 	CUi::SEditBoxRenderOptions EditOptions;
 	EditOptions.m_DrawBackground = false;
-	EditOptions.m_ProcessInput = !RenderOnly && !State.m_LoadedPath.empty();
-	EditOptions.m_pColorSplits = State.m_vColorSplits.empty() ? nullptr : &State.m_vColorSplits;
-	std::string HoveredLink;
-	std::vector<IGraphics::CQuadItem> vHoveredLink;
-	if(EditOptions.m_ProcessInput && !State.m_vLinks.empty() && pInput->ModifierIsPressed() &&
-		!pInput->HasComposition() && !State.m_Completion.m_Open && Ui()->MouseHovered(&TextBand))
+	EditOptions.m_ProcessInput = !RenderOnly;
+	std::vector<STextColorSplit> vCompositionColors;
+	if(Composing)
 	{
-		const char *pText = State.m_Editor.GetString();
-		const vec2 Mouse = Ui()->MousePos();
-		CTextCursor Hit;
-		Hit.SetPosition({TextBand.x, TextBand.y - FrameScrollY});
-		Hit.m_FontSize = CodeSize;
-		Hit.m_LineWidth = TextBand.w;
-		Hit.m_LineSpacing = LineSpacing;
-		Hit.m_UseByteOffsets = true;
-		Hit.m_Flags = 0;
-		Hit.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_CALCULATE;
-		Hit.m_ReleaseMouse = Mouse;
-		pTextRender->TextEx(&Hit, pText);
-		for(const auto &Link : State.m_vLinks)
+		const int At = static_cast<int>(State.m_Editor.GetCursorOffset());
+		const int Length = pInput->GetCompositionLength();
+		for(auto Split : State.m_vColorSplits)
 		{
-			if(Hit.m_CursorCharacter < Link.m_StartByte || Hit.m_CursorCharacter > Link.m_EndByte)
-				continue;
-			CTextCursor LinkCursor;
-			LinkCursor.SetPosition({TextBand.x, TextBand.y - FrameScrollY});
-			LinkCursor.m_FontSize = CodeSize;
-			LinkCursor.m_LineWidth = TextBand.w;
-			LinkCursor.m_LineSpacing = LineSpacing;
-			LinkCursor.m_UseByteOffsets = true;
-			LinkCursor.m_Flags = 0;
-			LinkCursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
-			LinkCursor.m_RenderSelection = false;
-			LinkCursor.m_SelectionStart = Link.m_StartByte;
-			LinkCursor.m_SelectionEnd = Link.m_EndByte;
-			pTextRender->TextEx(&LinkCursor, pText);
-			if(QmConsoleText::ContainsPoint(LinkCursor.m_vSelectionQuads, Mouse) && QmConsoleText::TryLinkUrl(pText, Link, HoveredLink))
+			const int End = Split.m_CharIndex + Split.m_Length;
+			if(Split.m_CharIndex < At)
 			{
-				vHoveredLink = std::move(LinkCursor.m_vSelectionQuads);
-				break;
+				auto Before = Split;
+				Before.m_Length = std::min(End, At) - Split.m_CharIndex;
+				vCompositionColors.push_back(Before);
+			}
+			if(End > At)
+			{
+				Split.m_CharIndex = std::max(Split.m_CharIndex, At) + Length;
+				Split.m_Length = End + Length - Split.m_CharIndex;
+				vCompositionColors.push_back(Split);
 			}
 		}
 	}
-	const bool Held = Ui()->MouseButton(0);
-	if(!RenderOnly && Ui()->MouseButtonClicked(0))
-	{
-		State.m_PressedLink = HoveredLink;
-		State.m_LinkPressPosition = Ui()->MousePos();
-	}
-	const bool LinkGesture = !State.m_PressedLink.empty();
-	if(!RenderOnly && LinkGesture && !Held)
-	{
-		if(Ui()->LastMouseButton(0) && State.m_PressedLink == HoveredLink &&
-			length(Ui()->MousePos() - State.m_LinkPressPosition) <= Gap)
-		{
-			const bool Opened = str_startswith(HoveredLink.c_str(), "http://") ?
-						    os_open_link(HoveredLink.c_str()) != 0 :
-						    Client()->ViewLink(HoveredLink.c_str());
-			if(!Opened)
-			{
-				char aError[512];
-				str_format(aError, sizeof(aError), Localize("Failed to open the link '%s' in the default web browser."), HoveredLink.c_str());
-				SetMessage(State, aError, true);
-			}
-		}
-		State.m_PressedLink.clear();
-	}
+	EditOptions.m_pColorSplits = Composing ? &vCompositionColors : &State.m_vColorSplits;
+	// 长文编辑时光标必须跟手：输入动效的弹簧会让光标越过真实位置。
+	const float RenderedScrollY = State.m_Editor.GetScrollOffsetY();
+	const int SavedMotionLevel = g_Config.m_QmUiMotionLevel;
+	g_Config.m_QmUiMotionLevel = 0;
 	TextRender()->TextColor(CodeText);
-	{
-		const CUiScopedPointerInputSuppression SuppressLinkClick(Ui(), LinkGesture);
-		if(!State.m_LoadedPath.empty())
-			Ui()->DoEditBoxMultiLine(&State.m_Editor, &EditRect, CodeSize, LineSpacing, TEXTALIGN_TL, EditOptions);
-	}
+	Ui()->DoEditBoxMultiLine(&State.m_Editor, &EditRect, CodeSize, LineSpacing, TEXTALIGN_TL, EditOptions);
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
-	Ui()->ClipEnable(&TextBand);
-	for(const auto &Quad : vHoveredLink)
-		CUIRect{Quad.m_X, Quad.m_Y + Quad.m_Height - 1.0f, Quad.m_Width, 1.0f}.Draw(LinkColor, IGraphics::CORNER_NONE, 0.0f);
-	Ui()->ClipDisable();
-	qm_cfg_editor::CaretLineColumn(State.m_Editor.GetString(), State.m_Editor.GetCursorOffset(), CaretLine, CaretColumn);
-
-	// 输入框在绘制时处理鼠标定位。用它本帧确认的光标偏移标记当前行。
-	if(State.m_Editor.IsActive() && CaretLine < State.m_vVisualRowOfLine.size())
-	{
-		const int FirstRow = State.m_vVisualRowOfLine[CaretLine - 1];
-		const int NextRow = State.m_vVisualRowOfLine[CaretLine];
-		const float LineY = qm_cfg_editor::RowTopFor(TextBand.y, FrameScrollY, FirstRow, RowStep);
-		const CUIRect LineRect{Editor.x, LineY, Editor.w, (NextRow - FirstRow) * RowStep};
-		const CUIRect HighlightClip{Editor.x, TextBand.y, Editor.w, TextBand.h};
-		Ui()->ClipEnable(&HighlightClip);
-		DrawRoundedSurface(Ui(), LineRect, Accent.WithMultipliedAlpha(ui_token::cfg_editor::CURRENT_LINE_ALPHA), ColorRGBA(), ui_token::radius::TIGHT);
-		Ui()->ClipDisable();
-	}
+	g_Config.m_QmUiMotionLevel = SavedMotionLevel;
 
 	// 行号与正文共用同一条滚动偏移；有问题的行号标红。
-	if(!Ui()->DrawingSuppressed() && !State.m_LoadedPath.empty())
 	{
-		Ui()->ClipEnable(&Gutter);
-		for(size_t Index = 0; Index + 1 < State.m_vVisualRowOfLine.size(); ++Index)
+		// 本趟正文先绘制后推进滚动，装饰沿用实际绘制时的偏移。
+		if(!Composing)
 		{
-			const float NumberY = qm_cfg_editor::RowTopFor(TextBand.y, FrameScrollY, State.m_vVisualRowOfLine[Index], RowStep);
+			Ui()->ClipEnable(&EditRect);
+			for(size_t Index = 0; Index < State.m_vCodeLines.size(); ++Index)
+			{
+				const auto &Line = CodeLine(State, Index);
+				if(Line.m_vGlyphRanges.empty())
+					continue;
+				const int Row = State.m_vVisualRowOfLine[Index];
+				const float Top = qm_cfg_editor::RowTopFor(TextOriginY, RenderedScrollY, Row, RowStep);
+				const bool Last = Index + 1 == State.m_vVisualRowOfLine.size();
+				const float Bottom = Last ? EditRect.y + EditRect.h :
+							    qm_cfg_editor::RowTopFor(TextOriginY, RenderedScrollY, State.m_vVisualRowOfLine[Index + 1], RowStep);
+				if(Bottom < EditRect.y || Top >= EditRect.y + EditRect.h)
+					continue;
+				const std::string Text = State.m_AnalyzedText.substr(Line.m_Start, Line.m_Length);
+				CTextCursor Layout;
+				Layout.SetPosition({EditRect.x, Top});
+				Layout.m_FontSize = CodeSize;
+				Layout.m_LineWidth = EditRect.w;
+				Layout.m_LineSpacing = LineSpacing;
+				QmConsoleUi::DrawDiagnosticUnderlines(*TextRender(), Layout, Text.c_str(), Line.m_vGlyphRanges, ui_token::color::DANGER, CurrentPixelScale(Ui(), Graphics()));
+			}
+			Ui()->ClipDisable();
+		}
+		Ui()->ClipEnable(&Gutter);
+		for(size_t Index = 0; Index < State.m_vVisualRowOfLine.size(); ++Index)
+		{
+			const float NumberY = qm_cfg_editor::RowTopFor(TextOriginY, RenderedScrollY, State.m_vVisualRowOfLine[Index], RowStep);
 			if(NumberY + RowStep < Gutter.y || NumberY > Gutter.y + Gutter.h)
 				continue;
-			bool HasIssue = false;
-			for(const qm_cfg_editor::SIssueEntry &Issue : State.m_vIssues)
-			{
-				if(Issue.m_Line == Index + 1)
-				{
-					HasIssue = true;
-					break;
-				}
-			}
+			const bool HasIssue = !CodeLine(State, Index).m_Analysis.m_vIssues.empty();
+			// 行号矩形与正文行框同高、同顶边；文字水平右对齐到槽内，垂直取 TOP。
+			// 字号必须与正文完全一致（CodeSize），任何字号差都会让基线再错一次。
+			CUIRect NumberRect{Gutter.x, NumberY, Gutter.w - ui_token::cfg_editor::GUTTER_PADDING * Scale, RowStep};
 			TextRender()->TextColor(HasIssue ? ui_token::color::DANGER : TextColor.WithMultipliedAlpha(ui_token::cfg_editor::GUTTER_ALPHA));
 			char aNumber[16];
 			str_format(aNumber, sizeof(aNumber), "%zu", Index + 1);
-			const float NumberRight = Gutter.x + Gutter.w - ui_token::cfg_editor::GUTTER_PADDING * Scale;
-			pTextRender->Text(NumberRight - pTextRender->TextWidth(CodeSize, aNumber), NumberY, CodeSize, aNumber);
+			// TEXTALIGN_TR：顶对齐 + 右对齐。离屏行不参与绘制，避免长文件每帧
+			// 为几千个不可见行创建文本容器。
+			Ui()->DoLabel(&NumberRect, aNumber, CodeSize, TEXTALIGN_TR);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		}
 		Ui()->ClipDisable();
 	}
-	pTextRender->SetRenderFlags(PreviousFlags);
 
 	// ==== 补全浮层：正文之后绘制，才能用到渲染后的真实光标位置 ====
-	if(State.m_Completion.m_Open && !RenderOnly && !State.m_Completion.m_vCandidates.empty())
+	if(State.m_Completion.m_Open && !RenderOnly && !Composing && !State.m_Completion.m_Context.m_vCandidates.empty())
 	{
-		const int Count = static_cast<int>(State.m_Completion.m_vCandidates.size());
+		const int Count = static_cast<int>(State.m_Completion.m_Context.m_vCandidates.size());
 		const int VisibleRows = std::min(Count, ui_token::cfg_editor::MAX_COMPLETION_ROWS);
 		const vec2 Caret = State.m_Editor.GetCaretPosition();
 		const float CompRowH = ui_token::cfg_editor::COMPLETION_ROW_HEIGHT * Scale;
@@ -1622,6 +1616,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		CUIRect Panel{PanelX, PanelY, PanelW, PanelH};
 		DrawRoundedSurface(Ui(), Panel, ResolveConfiguredDropdownSurface(), Theme.m_Border, ui_token::radius::BASE, ui_token::bind_studio::BORDER_WIDTH);
 		// 高亮项必须能看见：候选多于可见行时，把窗口跟着选中项滚动。
+		const vec2 Mouse = Ui()->MousePos();
+		const bool MouseMoved = Mouse != State.m_Completion.m_LastMousePosition;
+		State.m_Completion.m_LastMousePosition = Mouse;
 		const int FirstRow = State.m_Completion.m_Active >= VisibleRows ? State.m_Completion.m_Active - VisibleRows + 1 : 0;
 		Ui()->ClipEnable(&Panel);
 		for(int Row = 0; Row < VisibleRows; ++Row)
@@ -1630,7 +1627,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			if(Index >= Count)
 				break;
 			CUIRect RowRect{Panel.x, Panel.y + CompRowH * static_cast<float>(Row), Panel.w, CompRowH};
-			if(Ui()->MouseDelta() != vec2(0.0f, 0.0f) && Ui()->MouseInside(&RowRect))
+			if(MouseMoved && Ui()->MouseInside(&RowRect))
 				State.m_Completion.m_Active = Index;
 			if(Index == State.m_Completion.m_Active)
 				DrawRoundedSurface(Ui(), RowRect, Accent.WithMultipliedAlpha(0.22f), ColorRGBA(), ui_token::radius::TIGHT);
@@ -1640,14 +1637,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			RowProps.m_MaxWidth = std::max(1.0f, Label.w);
 			RowProps.m_EllipsisAtEnd = true;
 			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(Index == State.m_Completion.m_Active ? 1.0f : 0.8f));
-			Ui()->DoLabel(&Label, State.m_Completion.m_vCandidates[Index].c_str(), UiSize, TEXTALIGN_ML, RowProps);
+			Ui()->DoLabel(&Label, State.m_Completion.m_Context.m_vCandidates[Index].c_str(), UiSize, TEXTALIGN_ML, RowProps);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		}
 		Ui()->ClipDisable();
 	}
 
 	// ==== 右侧 exec 引用栏：嵌套关系一览，点一下直接跳过去 ====
-	if(ExecRailWidth > 0.0f && !State.m_LoadedPath.empty())
+	if(ExecRailWidth > 0.0f)
 	{
 		CUIRect RailInner = ExecRail;
 		RailInner.Margin(PadX, &RailInner);
@@ -1663,37 +1660,13 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		Ui()->DoLabel(&RailHeader, Localize("This cfg runs"), Metrics.m_SmallSize, TEXTALIGN_ML, RailProps);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
-		vec2 ScrollOffset;
-		CScrollRegionParams ScrollParams = QmScrollRegionParamsForSize(EQmScrollSize::SMALL, Scale);
-		State.m_ExecScroll.Begin(&RailList, &ScrollOffset, &ScrollParams);
-		std::string OpenPath;
-		float RowY = RailList.y + ScrollOffset.y;
-		State.m_vIssueButtons.resize(State.m_vIssues.size());
-		for(size_t Index = 0; Index < State.m_vIssues.size(); ++Index)
-		{
-			const auto &Issue = State.m_vIssues[Index];
-			CUIRect Row{RailList.x, RowY, RailList.w, RowH};
-			RowY += RowH;
-			if(!State.m_ExecScroll.AddRect(Row))
-				continue;
-			char aLine[24];
-			str_format(aLine, sizeof(aLine), "L%zu", Issue.m_Line);
-			ui_widget::SListItemProps Props;
-			Props.m_pTrailingText = aLine;
-			Props.m_Disabled = RenderOnly;
-			const char *pMessage = Localize(qm_cfg_editor::IssueMessage(Issue.m_Issue));
-			if(ui_widget::ListItem(Ctx, &State.m_vIssueButtons[Index], pMessage, Row, Props) && !RenderOnly)
-			{
-				const size_t Offset = CfgLineOffset(State.m_Editor.GetString(), Issue.m_Line);
-				SelectCfgText(State, Ui(), Offset, Offset);
-			}
-			GameClient()->m_Tooltips.DoToolTipForRect(&State.m_vIssueButtons[Index], &Row, pMessage);
-		}
-		State.m_vExecRows.resize(State.m_vExecRefs.size());
+		Ui()->ClipEnable(&RailList);
+		float RowY = RailList.y;
+		while(State.m_vExecRows.size() < State.m_vExecRefs.size())
+			State.m_vExecRows.emplace_back();
 		if(State.m_ExecsItself)
 		{
 			CUIRect WarnRow{RailList.x, RowY, RailList.w, RowH};
-			State.m_ExecScroll.AddRect(WarnRow);
 			TextRender()->TextColor(ui_token::color::DANGER);
 			SLabelProperties WarnProps;
 			WarnProps.m_MaxWidth = std::max(1.0f, WarnRow.w);
@@ -1705,12 +1678,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		for(size_t Index = 0; Index < State.m_vExecRefs.size(); ++Index)
 		{
 			CUIRect Row{RailList.x, RowY, RailList.w, RowH};
-			RowY += Row.h + Gap * 0.5f;
-			if(!State.m_ExecScroll.AddRect(Row))
-				continue;
-			// 只跳「本库 cfg 目录里真实存在」的目标：外部 cfg 不是编辑器能打开的东西。
-			const std::string &Target = State.m_vExecRefs[Index].m_Path;
-			const bool Owned = State.m_vExecCanOpen[Index];
+			if(RowY + Row.h > RailList.y + RailList.h)
+				break;
+			const std::string Target = qm_cfg_editor::ExecRefCfgPath(State.m_vExecRefs[Index].m_Path);
+			const bool Owned = std::binary_search(State.m_vFiles.begin(), State.m_vFiles.end(), Target);
 			ui_widget::SListItemProps Props;
 			Props.m_Disabled = !Owned;
 			Props.m_pLeadingIcon = FONT_ICON_FILE;
@@ -1720,11 +1691,13 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			str_format(aLine, sizeof(aLine), "L%zu", State.m_vExecRefs[Index].m_Line);
 			Props.m_pTrailingText = aLine;
 			if(ui_widget::ListItem(Ctx, &State.m_vExecRows[Index], LeafName(State.m_vExecRefs[Index].m_Path).c_str(), Row, Props) && Owned)
-				OpenPath = Target;
+			{
+				if(!OpenCfgDocument(State, pStorage, Target))
+					SetMessage(State, Localize("That cfg file does not exist yet"), true);
+			}
+			RowY += Row.h + Gap * 0.5f;
 		}
-		State.m_ExecScroll.End();
-		if(!OpenPath.empty())
-			RequestDocument(EDocumentAction::OPEN, OpenPath);
+		Ui()->ClipDisable();
 	}
 
 	// ==== 状态栏：行列 / 行数 / 字节 / 脏标记 / 校验结果 / 操作反馈 ====
@@ -1735,22 +1708,22 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		str_format(aStatus, sizeof(aStatus), "%s %zu, %s %zu  ·  %zu %s  ·  %zu B%s",
 			Localize("Line"), CaretLine, Localize("Column"), CaretColumn,
 			qm_cfg_editor::CountLines(State.m_Editor.GetString()), Localize("Lines"),
-			State.m_Editor.GetLength(), State.IsDirty() ? "  ·  *" : "");
-		if(State.m_LoadedPath.empty())
-			aStatus[0] = '\0';
+			State.m_Editor.GetLength(), State.m_Dirty ? "  ·  *" : "");
 		bool IsError = State.m_MessageIsError;
-		if(!State.m_Message.empty() && (IsError || State.m_vIssues.empty()))
+		if(!State.m_Message.empty())
 		{
-			if(aStatus[0] != '\0')
-				str_append(aStatus, "  ·  ", sizeof(aStatus));
+			str_append(aStatus, "  ·  ", sizeof(aStatus));
 			str_append(aStatus, State.m_Message.c_str(), sizeof(aStatus));
 		}
 		else if(!State.m_vIssues.empty())
 		{
 			// 校验问题优先于「一切正常」的空白：有错就要在视线里。
-			const qm_cfg_editor::SIssueEntry &Issue = State.m_vIssues.front();
+			const auto AtCaret = std::find_if(State.m_vIssues.begin(), State.m_vIssues.end(), [CaretLine](const auto &Issue) { return Issue.m_Line == CaretLine; });
+			const qm_cfg_editor::SIssueEntry &Issue = AtCaret == State.m_vIssues.end() ? State.m_vIssues.front() : *AtCaret;
+			const std::string Message = Issue.m_Diagnostic ? QmConsoleLanguage::DiagnosticText(*Issue.m_Diagnostic) :
+									 Localize(qm_cfg_editor::IssueMessage(Issue.m_Issue));
 			char aIssue[256];
-			str_format(aIssue, sizeof(aIssue), "  ·  %s L%zu: %s", Localize("Problem"), Issue.m_Line, Localize(qm_cfg_editor::IssueMessage(Issue.m_Issue)));
+			str_format(aIssue, sizeof(aIssue), "  ·  %s L%zu: %s", Localize("Problem"), Issue.m_Line, Message.c_str());
 			str_append(aStatus, aIssue, sizeof(aStatus));
 			if(State.m_vIssues.size() > 1)
 			{
@@ -1783,7 +1756,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		const std::string Command = qm_cfg_editor::ExecCommandForPath(Path);
 		OpenBindPopup(this, BindTarget, pApplyBind, Command.empty() ? std::string() : Command);
 	}
-	if(!RenderOnly && g_BindCfgPopup.m_PendingOpen)
+	if(g_BindCfgPopup.m_PendingOpen)
 	{
 		g_BindCfgPopup.m_PendingOpen = false;
 		const CUIRect *pScreen = Ui()->Screen();
@@ -1868,20 +1841,10 @@ CUi::EPopupMenuFunctionResult CMenus::PopupBindCfgToKey(void *pContext, CUIRect 
 	const bool HasKey = pPopup->m_Slot.m_Key > 0 && pPopup->m_Slot.m_Key < KEY_LAST;
 	const bool HasCommand = !pPopup->m_Command.IsEmpty();
 	const bool CanConfirm = Interactive && HasKey && HasCommand;
-	const char *pExisting = HasKey ? pMenus->GameClient()->m_Binds.Get(pPopup->m_Slot) : "";
-	const bool Replacing = *pExisting && str_comp(pExisting, pPopup->m_Command.GetString()) != 0;
-	if(Replacing)
-	{
-		SLabelProperties Props;
-		Props.m_MaxWidth = std::max(1.0f, View.w);
-		Props.m_EllipsisAtEnd = true;
-		pMenus->Ui()->DoLabel(&View, pExisting, Metrics.m_SmallSize, TEXTALIGN_TL, Props);
-		pMenus->GameClient()->m_Tooltips.DoToolTipForRect(&pPopup->m_ConfirmButton, &View, pExisting);
-	}
 
 	if(ui_widget::SecondaryButton(Ctx, &pPopup->m_CancelButton, Localize("Cancel"), CancelRect, !Interactive))
 		return CUi::POPUP_CLOSE_CURRENT;
-	if(ui_widget::PrimaryButton(Ctx, &pPopup->m_ConfirmButton, Replacing ? Localize("Replace binding") : Localize("Bind to key"), ConfirmRect, !CanConfirm))
+	if(ui_widget::PrimaryButton(Ctx, &pPopup->m_ConfirmButton, Localize("Apply"), ConfirmRect, !CanConfirm))
 	{
 		if(HasKey && HasCommand)
 		{

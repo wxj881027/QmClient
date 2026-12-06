@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == Anuluj
 
+Above foreground
+== Nad pierwszym planem
+
 Accumulated client launch count (used by the sponsor reminder)
 == Łączna liczba uruchomień klienta (dla przypomnienia)
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Dostosuj szczegółowość pliku dziennika (-3=Brak, -2=Tylko błędy, -1=Ostrzeżenia, 0=Informacje, 1=Debugowanie, 2=Śledzenie)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Dostosuj widoczność ducha głównego świata i licznik szybkiego treningu
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == Wszyscy gracze
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Wszystkie pozostałe wiązania: tablica wyników, obserwacja, konsola, zrzuty ekranu, emotikony i narzędzia treningowe.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Pozostałe przypisania klawiszy: tabela wyników, obserwowanie, konsola, zrzuty ekranu i emotikony.
 
 All sounds
 == Wszystkie dźwięki
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Przegląd przypisań klawiszy
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Przypisz ratunek, punkt kontrolny, restart, teleportację, nagrywanie i akcje menu treningu
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == Czarny błysk: szczelina pustki
+
+Black hole
+== Czarna dziura
 
 Blank asset auto fallback
 == Automatyczny powrót pustego zasobu
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Jasne tła zmniejszają kontrast tekstu; utrzymuj nakładkę dostatecznie ciemną.
+
+Bright orange gradient
+== Jaskrawopomarańczowy gradient
 
 Brightness shift
 == Przesunięcie jasności
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Nie można przygotować listy słów. Poprzednie słowa pozostają aktywne.
 
-Cannot read cfg file
-== Nie można odczytać pliku CFG
-
 Cannot read complete word list file. Previous words remain active.
 == Nie można odczytać całego pliku. Poprzednie słowa pozostają aktywne.
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == Nazwa kategorii
+
+Celestial theme
+== Motyw kosmiczny
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Motyw kosmiczny tytułu: Księżyc, Słońce, Ziemia, gwiazda poranna, czarna dziura
 
 Censor replacement character
 == Znak zastępczy dla zablokowanych słów
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Sprawdzanie Steam…
 
+Cherry pink gradient
+== Gradient w kolorze kwiatu wiśni
+
 China rank
 == Ranking chiński
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == Klasyczny łuk
 
+Classic float
+== Klasyczne unoszenie
+
+Classic ice blue
+== Klasyczny lodowy błękit
+
 Classic PowerShell
 == Klasyczny PowerShell
+
+Classic text
+== Klasyczny kolor tekstu
+
+Classic text palette
+== Klasyczna paleta tekstu
+
+Classic title text palette (1-5)
+== Klasyczna paleta tekstu tytułu (1–5)
 
 Clear
 == Wyczyść
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Kliknij pole klawisza obok Przełącz kukłę, Skok dummy lub Kopia Dummy i naciśnij wybrany klawisz.
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Kliknij pole klawisza obok akcji i naciśnij wybrany klawisz. To te same akcje, które pokazuje menu treningu.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Kliknij pole klawisza obok Głosuj za i Głosuj przeciw i naciśnij wybrany klawisz dla każdego.
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Koloruj strefy tune na mapie według numeru tune zone
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Koloruje etykiety pobliskich przyspieszaczy według prędkości i kierunku zbliżania się bieżącego gracza.
 
 Color of authenticated player names on scoreboard
 == Kolor nazw uwierzytelnionych graczy na tablicy wyników
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == Własny tytuł
 
+Custom title text color
+== Własny kolor tekstu tytułu
+
 Custom translation prompt (overrides built-in)
 == Niestandardowy prompt tłumaczenia (zastępuje domyślny prompt)
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Przestarzałe. Użyj 'vote_muteid <client_id> <sekundy> <powód>' lub 'vote_muteip <ip> <sekundy> <powód>'
+
+Depth background
+== W głębi sceny
 
 Depth freeze tile overlay alpha (0-100)
 == Alpha nakładki kafli głębokiego zamrożenia (0-100)
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Przesunięcie Y wiersza siły tabliczki z nazwą kukły
 
+Dummy name plate title X offset
+== Przesunięcie X tytułu tabliczki nazwy manekina
+
+Dummy name plate title Y offset
+== Przesunięcie Y tytułu tabliczki nazwy manekina
+
 Dummy skin
 == Skóra dummy
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Każda usługa wymaga własnego klucza API i dostępu do sieci; po zmianie klucza uruchom ponownie test tłumaczenia.
+
+Earth
+== Ziemia
 
 Ease in out quad
 == Łagodne wejście-wyjście kwadratowe
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == Nie udało się załadować głównego zasobu: %s
 
-Failed to open the link '%s' in the default web browser.
-== Nie udało się otworzyć linku „%s” w domyślnej przeglądarce.
-
 Failed to prepare main asset image.
 == Nie udało się przygotować głównego obrazu zasobu.
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == Dopasuj widok
+
+Fix the problems in this cfg before applying it
+== Napraw problemy w tym cfg przed zastosowaniem
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Na pełnych serwerach wiersze tabeli wyników mają stałą wysokość; przewijaj kółkiem myszy, aby zobaczyć pozostałych
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Szerokość generowanego obrysu
 
+Gently follow the camera
+== Płynnie podążaj za kamerą
+
 Get all weapons
 == Otrzymaj całą broń
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == Przejdź do klatki
+
+Go!
+== Start!
 
 Gores
 == Gores
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == Nieprawidłowe ID klienta do przeniesienia do widzów
 
+Invalid color '%s'
+== Nieprawidłowy kolor „%s”
+
 Invalid command or parameters.
 == Nieprawidłowe polecenie lub parametry.
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == Nieprawidłowe ID
 
+Invalid integer '%s'
+== Nieprawidłowa liczba całkowita „%s”
+
 Invalid map file or filename.
 == Nieprawidłowy plik mapy lub nazwa pliku.
 
+Invalid number '%s'
+== Nieprawidłowa liczba „%s”
+
 Invalid option
 == Nieprawidłowa opcja
+
+Invalid option '%s'
+== Nieprawidłowa opcja „%s”
 
 Invalid or duplicate configuration path.
 == Nieprawidłowa lub zduplikowana ścieżka konfiguracji.
 
 Invalid path
 == Nieprawidłowa ścieżka
+
+Invalid player target '%s'
+== Nieprawidłowy gracz docelowy „%s”
 
 Invalid public word list response. Previous words remain active.
 == Nieprawidłowa odpowiedź publicznej listy słów. Poprzednie słowa pozostają aktywne.
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Świetliste karaoke
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Klawisze ruchu, skoku, strzału i haka oraz zoom kamery i skróty widoczności.
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Klawisze do ratunku treningowego, punktów kontrolnych, restartu świata treningowego, teleportacji, nagrywania i menu treningu.
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Klawisze drugiego tee: przełączanie na niego, skok, strzał i hak oraz kopiowanie twoich ruchów.
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == Reżyser na żywo
+
+Live speedup label colors
+== Dynamiczne kolory etykiet przyspieszaczy
 
 LLM API
 == LLM API
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == Minimalny czas między głosowaniami nad mapą (w sekundach)
 
+Mint green gradient
+== Miętowy gradient
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Minuty na serwerze, zanim gracz może wezwać głosowanie nad zmianą mapy (0 = wyłączone)
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == Różne
+
+Missing argument '%s'
+== Brakuje argumentu „%s”
 
 Mix rate
 == Częstotliwość miksowania
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == Więcej członków drużyny...
+
+Morning star
+== Gwiazda poranna
 
 Morph
 == Przekształcenie
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == Przesunięcie Y wiersza siły tabliczki z nazwą
+
+Name plate title X offset
+== Przesunięcie X tytułu tabliczki nazwy
+
+Name plate title Y offset
+== Przesunięcie Y tytułu tabliczki nazwy
 
 Name plates offset
 == Odstęp tabliczek z nazwami
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == Brak plików cfg
-
-No cfg open
-== Brak otwartego CFG
 
 No changes since last save
 == Brak zmian od ostatniego zapisu
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == Kontur
 
+Outline color count
+== Liczba kolorów obrysu
+
 Outline global opacity
 == Globalna przezroczystość konturu
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == Części są zapisywane w pliku skina; niezapisane zmiany przepadają po opuszczeniu strony.
+
+Pass threshold
+== Próg prędkości przejazdu
 
 Password
 == Hasło
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == Pozycja:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Ćwicz mapę prywatnie, ukryj ducha głównego świata, pokazuj czas przejazdu i przypisz klawisze do komend praktyki.
 
 Practice mode can't be enabled in team 0 mode.
 == Tryb treningowy nie może być włączony w trybie drużyny 0.
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == Zastąp wszystkich znajomych
 
-Replace binding
-== Zamień przypisanie
-
 Replace entity and wall textures with procedural fills and effects
 == Zastępuje tekstury encji i ścian procesowymi wypełnieniami i efektami.
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == Zaokrąglone zewnętrzne narożniki
 
+Rounded pill
+== Zaokrąglona kapsuła
+
 Route Echo messages to notifications
 == Przekierowuj wiadomości Echo do powiadomień
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == Zapisz
 
+Save (Ctrl+S)
+== Zapisz (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Zapisz powtórkę ostatniej zdefiniowanej liczby sekund
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == Zapisz listę banów w pliku
+
+Save before renaming
+== Zapisz przed zmianą nazwy
 
 Save changes
 == Zapisz zmiany
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == Zapisz bieżącą drużynę
 
+Save the file first
+== Najpierw zapisz plik
+
 Save the team as %s
 == Zapisz drużynę jako %s
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == Zapisano
+
+Saved and applied %d binds
+== Zapisano i zastosowano %d przypisań
 
 Saved with your title and shared with other QmClient players.
 == Zapisywany wraz z tytułem i udostępniany innym graczom QmClient.
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Pokaż mały podgląd kukły
 
+Show a subtle shimmer on title text
+== Pokazuj delikatny połysk tekstu tytułu
+
 Show advanced translation options
 == Pokaż zaawansowane opcje tłumaczenia
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Pokaż granice wybranych quadów. Pokazuje granice prostokąta obejmującego wiele quadów. Przydatne przy wyrównywaniu grupy
+
+Show brackets around plain titles
+== Ujmuj tytuły tekstowe w nawiasy
+
+Show brackets around titles without a backdrop
+== Ujmuj tytuły bez tła w nawiasy
 
 Show broadcast messages in-game
 == Pokaż komunikaty rozgłoszeniowe w grze
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == Pokaż flagę na tabliczce z nazwą
 
+Show floating lyrics in the map
+== Wyświetlaj unoszący się tekst piosenki na mapie
+
 Show freeze bar under frozen players indicating thaw time
 == Pokaż pasek zamrożenia pod zamrożonymi graczami wskazujący czas rozmrożenia
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == Pokaż kierunek ducha
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Pokazuj świecące, unoszące się wersy na mapie. Każdy nowy wers pozostaje w miejscu pojawienia się, a poprzednie unoszą się i zanikają
 
 Show Gores drown board
 == Pokaż tablicę utonięć Gores
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Pokaż obszary, na których pociski i lasery zamrożenia mogą zamrozić Tee
 
+Show the celestial title backdrop
+== Pokazuj tło tytułu kosmicznego
+
 Show the chat scrollbar on the right
 == Pokaż pasek przewijania czatu po prawej
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == Pokazuje czas bieżącej praktyki w HUD
 
+Show the QmClient logo on the title
+== Pokazuj logo QmClient na tytule
+
+Show the QmClient logo on the title backdrop
+== Pokazuj logo QmClient na tle tytułu
+
 Show the reason in name plates
 == Pokazuj powód na tabliczce z nazwą
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == Pokaż zasady serwera
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Pokazuje prędkość potrzebną do przejazdu pod prąd przez poziome i pionowe przyspieszacze, także przy wyłączonej nakładce obiektów.
+
 Show tiles layers from BG map
 == Pokaż warstwy kafelków z mapy tła encji
 
 Show timestamp on screenshots
 == Pokaż znacznik czasu na zrzutach ekranu
+
+Show title backdrop
+== Pokazuj tło tytułu
 
 Show title setting hints immediately in small text
 == Pokazuj od razu wskazówki ustawień tytułu małym tekstem
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == Miękkie światło dzienne
 
+Soft reveal
+== Łagodne wyłanianie
+
 Solid
 == Jednolity
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == Prędkość:
 
+Speedup label opacity
+== Krycie etykiet przyspieszaczy
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Próg prędkości przejazdu przez przyspieszacz (0: gwarantowany, 1: minimalny, 2: zakres).
+
+Speedup reverse hint
+== Wskazówka przejazdu przez przyspieszacz pod prąd
+
 Sphere
 == Kula
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == Tytuł wspierającego
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Wygląd tytułu wspierającego: 0 = kapsułka, 1–5 = paleta tekstu
-
 Sponsor title badge opacity (0-100)
 == Nieprzezroczystość odznaki tytułu sponsora (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Odznaka tytułu sponsora: 0 = księżyc, 1 = słońce
 
 Sponsors:
 == Sponsorzy:
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == Gwiazda
+
+Star aura
+== Gwiezdna aura
+
+Star horizon
+== Gwiezdny horyzont
 
 Stardust: Constellation
 == Gwiezdny pył: konstelacja
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Schemat statusu:
+
+Stay in the map
+== Zakotwicz na mapie
 
 Steam client path
 == Ścieżka klienta Steam
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Celowanie Sub-Tick
+
+Subtle title text shimmer
+== Delikatny połysk tekstu tytułu
 
 Success
 == Powodzenie
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Dziękujemy za wsparcie QmClient
 
+That cfg file does not exist yet
+== Ten plik cfg jeszcze nie istnieje
+
 The audio device couldn't be initialised.
 == Nie można zainicjować urządzenia audio.
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Motyw
 
+Theme gradient
+== Gradient motywu
+
+Theme solid
+== Jednolity kolor motywu
+
 Themes directory
 == Katalog motywów
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Te opcje zmieniają tylko przewidywanie w twoim kliencie; to, co widzą inni gracze, pozostaje bez zmian.
-
-These references will stop working:
-== Następujące odwołania przestaną działać:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Sterowanie rozumowaniem zależy od serwera modelu. Ustawienia domyślne nie gwarantują jego wyłączenia.
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == Tytuł
 
+Title backdrop shape
+== Kształt tła tytułu
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Kształt tła tytułu: 0 = kapsuła, 1 = aura, 2 = horyzont
+
 Title bob angular speed in 1/100 rad/s
 == Prędkość kątowa kołysania tytułu (1/100 rad/s)
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == Serwer tytułów nie obsługuje jeszcze stylów czatu
 
+Title server does not support extended appearance yet
+== Serwer tytułów nie obsługuje jeszcze rozszerzonego wyglądu
+
 Title server does not support text titles yet
 == Serwer tytułów jeszcze nie obsługuje tytułów tekstowych
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Styl tytułu
+
+Title text color mode
+== Tryb koloru tekstu tytułu
+
+Title text color: theme gradient, theme solid, classic, custom
+== Kolor tekstu tytułu: gradient motywu, jednolity kolor motywu, klasyczny, własny
 
 Title too long or contains unsupported characters
 == Tytuł jest za długi lub zawiera niedozwolone znaki
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == Za dużo plików konfiguracji.
+
+Too many nested commands
+== Zbyt wiele poziomów zagnieżdżenia poleceń
 
 Too many translation tasks
 == Zbyt wiele zadań tłumaczenia
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == Parametr strojenia
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== Wyłącz „Pokaż ducha głównego świata”, aby ukryć wszystkie Tee pochodzące z serwera, łącznie z innymi graczami; gdy duch pozostaje włączony, suwak krycia określa ich widoczność. Wiersze skrótów wysyłają te same komendy co menu praktyki, więc czat nie jest potrzebny.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Wyłącz „Pokazuj ducha głównego świata”, aby ukryć wszystkie Tee na serwerze, w tym innych graczy. Gdy opcja jest włączona, suwak krycia określa ich widoczność. W sekcji „Sterowanie” otwórz „Szybki trening”, aby przypisać klawisze do poleceń menu treningu.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Włącz „Automatyczny czat w wodzie", wpisz wybraną „Wiadomość na czacie", a w razie potrzeby włącz „Wysyłaj emotikonę w wodzie" wraz z jej ID.
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Nieznany argument. Sprawdź '/rescuemode list'
 
+Unknown command '%s'
+== Nieznane polecenie „%s”
+
+Unknown command '%s' (did you mean '%s'?)
+== Nieznane polecenie „%s”. Czy chodziło o „%s”?
+
 Unknown emote. Use /emote to see available emotes.
 == Nieznana emotka. Użyj /emote, aby zobaczyć dostępne emotki.
 
+Unknown key '%s'
+== Nieznany klawisz „%s”
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Nieznany parametr. Dozwolone wartości: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Nieznane ustawienie „%s”
 
 Unknown sponsor chat style
 == Nieznany styl czatu wspierającego
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == Niezapisane zmiany
 
+Unterminated quote
+== Niezamknięty cudzysłów
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Odznacz „Pokaż duże emotikony innych graczy" lub „Pokaż wystrzelone emotikony innych graczy", aby zmniejszyć bałagan; kliknij klawisz wyrzutni emotikonów, aby przypisać klawisz przełączający tryb wystrzeliwania.
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Bez tytułu
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Nietypowe częstotliwości odświeżania mogą powodować rozrywanie obrazu; wybierz natywną częstotliwość monitora.
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Używaj stałego marginesu predykcji podczas zamrożenia
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Umieść klawisz restartu w łatwo dostępnym miejscu, a klawisze nagrywania trzymaj osobno od sterowania ruchem.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Użyj alternatywnego wygładzania antiping, niekompatybilnego z cl_antiping_smooth
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == Prawidłowy
 
+Value '%s' is out of range
+== Wartość „%s” wykracza poza dozwolony zakres
+
 Vanilla skins only
 == Tylko oryginalne skórki
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == Pokaż wybrany plik póz
+
+Violet gradient
+== Fioletowy gradient
 
 Virtual joystick which always uses fire.
 == Wirtualny joystick, który zawsze używa ognia.
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Tekst w świecie gry
+
+World lyrics anchor
+== Zakotwiczenie tekstu piosenki w świecie gry
+
+World lyrics atmosphere
+== Efekty nastrojowe tekstu piosenki
+
+World lyrics color
+== Kolor tekstu piosenki w świecie gry
+
+World lyrics layer
+== Warstwa tekstu piosenki w świecie gry
+
+World lyrics style
+== Styl tekstu piosenki w świecie gry
+
+World speedup label opacity (0: invisible, 100: opaque).
+== Krycie etykiet przyspieszaczy na mapie (0: niewidoczne, 100: nieprzezroczyste).
 
 Write local console contents to a text file
 == Zapisz zawartość lokalnej konsoli do pliku tekstowego
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == %d innych…
+
+[Speedup reverse hint]
+Minimum
+== Minimalny
+
+[Speedup reverse hint]
+Range
+== Zakres
+
+[Speedup reverse hint]
+Stable
+== Gwarantowany
 
 [Start menu]
 Play

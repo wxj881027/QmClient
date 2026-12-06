@@ -1265,7 +1265,11 @@ TEST_F(QmBackgroundControlsIntegration, PopupHeaderTextAndBorderFadeWithParentAn
 		for(size_t i = 0; i < BaselineText.size(); ++i)
 		{
 			// 字形顶点颜色量化为8位；允许一个颜色步长，关闭时仍严格为零。
-			EXPECT_NEAR(m_Recording.m_vQuads[i].m_Color.a, BaselineText[i].m_Color.a * Alpha, 1.0f / 255.0f);
+			// 描边状态按 Alpha 淡出，同时 TextEx 会把正文 Alpha 烘进字形顶点，
+			// 因此描边最终提交为 Alpha²；正文提交保持线性。
+			const bool Outline = BaselineText[i].m_Color.a < 0.999f;
+			const float ExpectedAlpha = BaselineText[i].m_Color.a * (Outline ? Alpha * Alpha : Alpha);
+			EXPECT_NEAR(m_Recording.m_vQuads[i].m_Color.a, ExpectedAlpha, 1.0f / 255.0f);
 			if(Alpha == 0.0f)
 				EXPECT_FLOAT_EQ(m_Recording.m_vQuads[i].m_Color.a, 0.0f);
 		}
@@ -1279,6 +1283,7 @@ TEST_F(QmBackgroundControlsIntegration, ScoreboardButtonCentersRenderedGlyphsInI
 	ASSERT_FALSE(HasFatalFailure());
 	const CUIRect Button{20.3f, 22.7f, 165.6f, 24.0f};
 	constexpr float FontSize = 11.0f;
+	const float PixelTolerance = m_Ui.PixelSize();
 	ITextRender *pText = m_Ui.TextRender();
 	const CUiScopedTextRenderState TextState(*pText);
 	pText->SetRenderFlags(pText->GetRenderFlags() | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
@@ -1304,8 +1309,9 @@ TEST_F(QmBackgroundControlsIntegration, ScoreboardButtonCentersRenderedGlyphsInI
 		ASSERT_EQ(m_Recording.m_vQuads.size(), NumQuads);
 		const auto Surface = m_Recording.m_vSurfaces.front().m_Rect;
 		const vec2 InkCenter = ReferenceCenter + (m_Recording.m_vQuads.front().m_RawRect.TopLeft() - FirstGlyph);
-		EXPECT_NEAR(InkCenter.x, Surface.x + Surface.z * 0.5f, 0.001f);
-		EXPECT_NEAR(InkCenter.y, Surface.y + Surface.w * 0.5f, 0.001f);
+		// 参考测量关闭像素对齐；实际按钮按物理像素重新对齐，误差上限是一个 UI 像素。
+		EXPECT_NEAR(InkCenter.x, Surface.x + Surface.z * 0.5f, PixelTolerance);
+		EXPECT_NEAR(InkCenter.y, Surface.y + Surface.w * 0.5f, PixelTolerance);
 	}
 }
 
@@ -1380,8 +1386,8 @@ TEST_F(QmBackgroundControlsIntegration, ParentTransitionFadesControlsExactlyOnce
 			CUiScopedControlAlphaScale Transition(&m_Ui, TransitionAlpha);
 			DrawOpacityControls();
 			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextColor().a, Text.a * TransitionAlpha);
-			// 描边/选区比正文退得更快，避免从属行淡出时黑色轮廓叠成一块。
-			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextOutlineColor().a, Outline.a * TransitionAlpha * TransitionAlpha);
+			// 非缓冲文字路径绘制描边时还会乘一次正文顶点 Alpha；选区直接提交。
+			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextOutlineColor().a, Outline.a * TransitionAlpha);
 			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextSelectionColor().a, Selection.a * TransitionAlpha * TransitionAlpha);
 			ASSERT_EQ(m_Recording.m_vSurfaces.size(), Baseline.size());
 			for(size_t i = 0; i < Baseline.size(); ++i)

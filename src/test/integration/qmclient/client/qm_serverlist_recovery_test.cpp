@@ -1253,6 +1253,35 @@ TEST_F(QmServerListRecovery, PreviousSourceReorderKeepsPublishedSourceIdentity)
 	EXPECT_STREQ(pBest, pPrevious);
 }
 
+TEST_F(QmServerListRecovery, SuccessfulRefreshLogsProgressOnlyAtDebugVerbosity)
+{
+	class CProgressLogger : public ILogger
+	{
+		CLogFilter m_DebugFilter{LEVEL_DEBUG};
+
+	public:
+		int m_InfoMessages = 0;
+		int m_DebugMessages = 0;
+
+		void Log(const CLogMessage *pMessage) override
+		{
+			if(str_comp(pMessage->m_aSystem, "serverbrowser_http") != 0 ||
+				(!str_startswith(pMessage->Message(), "fetching serverlist") && !str_startswith(pMessage->Message(), "published serverlist")))
+				return;
+			m_InfoMessages += !m_Filter.Filters(pMessage);
+			m_DebugMessages += !m_DebugFilter.Filters(pMessage);
+		}
+	} Logger;
+	CLogScope Scope(&Logger);
+
+	Begin({"https://one.test/list"});
+	ASSERT_EQ(m_vRequests.size(), 1U);
+	m_vRequests[0]->Reply(List());
+	ASSERT_TRUE(Until([this] { return m_pBrowser->Revision() == 1; }));
+	EXPECT_EQ(Logger.m_InfoMessages, 0);
+	EXPECT_EQ(Logger.m_DebugMessages, 2);
+}
+
 TEST_F(QmServerListRecovery, LoggingFailureDoesNotDropRequestSubmission)
 {
 	CThrowingServerListLogger Logger("fetching serverlist");

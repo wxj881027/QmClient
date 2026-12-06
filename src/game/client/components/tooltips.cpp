@@ -430,7 +430,6 @@ void CTooltips::OnRender()
 	if(AlphaFactor <= 0.001f)
 		return;
 	CUiScopedGaussianBlur GaussianBlurScope(Ui(), AlphaFactor);
-	CQmTooltipTextScope TextScope(*TextRender());
 
 	// 尺寸唯一来源 ui_token::tooltip：设置页紧凑小字气泡是全局标准，
 	// 普通气泡不再另写一套更大的字号/内边距/外边距/宽度。
@@ -463,6 +462,8 @@ void CTooltips::OnRender()
 	if(Scale <= 0.0f)
 		return;
 
+	const bool Subpixel = QmTooltipTextIsMoving(FixedRect, Rect);
+	const CQmTooltipTextScope TextScope(*TextRender(), Subpixel);
 	const float ImageTop = Facts.m_Padding;
 	const vec2 TextPosition(Layout.m_Padding + Layout.m_TextOffsetX, Facts.m_Padding + PreviewHeight + Layout.m_TextOffsetY);
 	int BodyGlyphCount = 1;
@@ -486,7 +487,7 @@ void CTooltips::OnRender()
 	STextContainerIndex EllipsisIndex;
 	const STextContainerIndex *pCachedEllipsis = nullptr;
 	if(HasText && QmTooltipDrawEllipsis(Facts, BodyGlyphCount))
-		QmTooltipCreateText(*TextRender(), Layout, "…", TextPosition + vec2(0.0f, (Layout.m_VisibleLines - 1) * Layout.m_LineHeight), EllipsisIndex, true, &pCachedEllipsis);
+		QmTooltipCreateText(*TextRender(), Layout, "…", TextPosition + vec2(0.0f, (Layout.m_VisibleLines - 1) * Layout.m_LineHeight), EllipsisIndex, true, &pCachedEllipsis, Subpixel);
 
 	ColorRGBA TextColor = Theme.m_TextBody;
 	TextColor.a *= AlphaFactor;
@@ -495,10 +496,12 @@ void CTooltips::OnRender()
 	// 字形下伸部与描边可使用完整气泡内边距；动画只改变投影，不重新断行。
 	const CUIRect ClipRect = Rect;
 	Ui()->ClipEnable(&ClipRect);
-	float X0, Y0, X1, Y1;
-	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-	const CUIRect Projection = QmTooltipTextProjection({X0, Y0, X1 - X0, Y1 - Y0}, FixedRect, Rect);
-	Graphics()->MapScreen(Projection.x, Projection.y, Projection.x + Projection.w, Projection.y + Projection.h);
+	const auto Screen = Graphics()->GetScreen();
+	if(Subpixel)
+	{
+		const CUIRect Projection = QmTooltipTextProjection({Screen.m_TopLeft.x, Screen.m_TopLeft.y, Screen.Width(), Screen.Height()}, FixedRect, Rect);
+		Graphics()->MapScreen(Projection.x, Projection.y, Projection.x + Projection.w, Projection.y + Projection.h);
+	}
 	if(Preview.m_Visible)
 	{
 		const STooltipImage *pImage = Tooltip.m_pImage.get();
@@ -519,7 +522,8 @@ void CTooltips::OnRender()
 		if(Marker.Valid())
 			TextRender()->RenderTextContainer(Marker, TextColor, OutlineColor, FixedRect.x, FixedRect.y);
 	}
-	Graphics()->MapScreen(X0, Y0, X1, Y1);
+	if(Subpixel)
+		Graphics()->MapScreen(Screen);
 	Ui()->ClipDisable();
 	TextRender()->DeleteTextContainer(EllipsisIndex);
 }

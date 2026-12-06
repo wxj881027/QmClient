@@ -301,13 +301,12 @@ TEST(SettingsTeeLayout, FreezeOverlayChoosesOneCountdownStyle)
 	EXPECT_EQ(FreezeOverlay(150, false, false), EFreezeOverlay::NONE);
 }
 
-TEST(SettingsTeeLayout, FreezeOverlayRequiresAThawDeadline)
+TEST(SettingsTeeLayout, DeepFreezeUsesStarsWithoutFakingProgress)
 {
-	for(const int FreezeEnd : {-1, 0})
-	{
-		EXPECT_EQ(FreezeOverlay(FreezeEnd, true, true), EFreezeOverlay::NONE);
-		EXPECT_EQ(FreezeOverlay(FreezeEnd, true, false), EFreezeOverlay::NONE);
-	}
+	EXPECT_EQ(FreezeOverlay(-1, true, true), EFreezeOverlay::STARS);
+	EXPECT_EQ(FreezeOverlay(-1, true, false), EFreezeOverlay::NONE);
+	EXPECT_EQ(FreezeOverlay(0, true, true), EFreezeOverlay::NONE);
+	EXPECT_EQ(FreezeOverlay(0, true, false), EFreezeOverlay::NONE);
 }
 
 TEST(SettingsTeeLayout, FreezeStarsCountDownByRemainingSeconds)
@@ -317,6 +316,17 @@ TEST(SettingsTeeLayout, FreezeStarsCountDownByRemainingSeconds)
 	EXPECT_EQ(FreezeCountdownStars(100, 50), 2);
 	EXPECT_EQ(FreezeCountdownStars(50, 50), 1);
 	EXPECT_EQ(FreezeCountdownStars(0, 50), 0);
+}
+
+TEST(SettingsTeeLayout, DeepFreezeEmitsThreeStarsPerWave)
+{
+	EXPECT_EQ(FreezeStarAmount(-1, 0, 50), 3);
+	EXPECT_EQ(FreezeStarAmount(150, 150, 50), 3);
+	EXPECT_EQ(FreezeStarAmount(150, 100, 50), 2);
+	EXPECT_EQ(FreezeStarAmount(150, 50, 50), 1);
+	EXPECT_EQ(FreezeStarBurst(-1, 151, 50), 3);
+	EXPECT_EQ(FreezeStarBurst(150, 149, 50), 150);
+	EXPECT_EQ(FreezeStarBurst(150, 99, 50), 100);
 }
 
 TEST(SettingsTeeLayout, FreezeOverlayAlphaRespondsToSliderAndCurrentTile)

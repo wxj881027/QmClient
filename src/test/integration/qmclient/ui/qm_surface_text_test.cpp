@@ -1,5 +1,6 @@
 // 表面文字作用域与真实文字引擎协作，验证描边及父层透明度。
 #include <game/client/QmUi/UiSurfaceText.h>
+#include <game/client/components/scoreboard.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 
@@ -84,4 +85,43 @@ TEST_F(QmSurfaceText, NestedSurfacesPreserveCallerOpacityAndRestoreColors)
 	}
 	EXPECT_EQ(pTextRender->GetTextColor(), CallerText);
 	EXPECT_EQ(pTextRender->GetTextOutlineColor(), CallerOutline);
+}
+
+TEST_F(QmSurfaceText, ImmediateAndStreamedLabelsSubmitTheSameThemeOutline)
+{
+	for(int Mode : {0, 1})
+	{
+		SCOPED_TRACE(Mode);
+		g_Config.m_QmUiTextColorMode = Mode;
+		const CUiScopedSurfaceText Surface(m_Ui.TextRender(), ColorRGBA(Mode, Mode, Mode, 1));
+		const auto Outline = m_Ui.TextRender()->GetTextOutlineColor();
+		const size_t Before = Graphics().m_vTextSubmissions.size();
+		m_Ui.DoLabel(&m_Rect, "Theme outline", 12, TEXTALIGN_ML);
+		m_Ui.DoLabelStreamed(m_Label, &m_Rect, "Theme outline", 12, TEXTALIGN_ML);
+		ASSERT_EQ(Graphics().m_vTextSubmissions.size(), Before + 2);
+		EXPECT_EQ(Graphics().m_vTextSubmissions[Before].m_OutlineColor, Outline);
+		EXPECT_EQ(Graphics().m_vTextSubmissions[Before + 1].m_OutlineColor, Outline);
+	}
+}
+
+TEST_F(QmSurfaceText, ScoreboardTitleRestoresIntegralGlyphGeometryAfterScaling)
+{
+	Graphics().m_TextBuffering = false;
+	Graphics().m_RecordLegacyText = true;
+	m_Ui.Graphics()->MapScreen(0.125f, 0.125f, 960.125f, 540.125f);
+	const CUIRect Title{21.31f, 32.29f, 200.0f, 24.0f};
+	const auto Draw = [&](bool Subpixel) {
+		Graphics().m_vLegacyDraws.clear();
+		DrawScoreboardTitleLabel(m_Ui, Title, "H", 13.37f, TEXTALIGN_TL, Subpixel);
+	};
+	Draw(true);
+	ASSERT_FALSE(Graphics().m_vLegacyDraws.empty());
+	const auto Moving = Graphics().m_vLegacyDraws.front().m_Item;
+	EXPECT_GT(std::abs(Moving.m_Height * 2.0f - std::round(Moving.m_Height * 2.0f)), 0.01f);
+	Draw(false);
+	ASSERT_FALSE(Graphics().m_vLegacyDraws.empty());
+	const auto Resting = Graphics().m_vLegacyDraws.front().m_Item;
+	for(float Pixels : {(Resting.m_X - 0.125f) * 2.0f, (Resting.m_Y - 0.125f) * 2.0f, Resting.m_Height * 2.0f})
+		EXPECT_NEAR(Pixels, std::round(Pixels), 0.0001f);
+	EXPECT_EQ(m_Ui.TextRender()->GetRenderFlags(), 0u);
 }

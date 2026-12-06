@@ -309,10 +309,10 @@ namespace ui_widget
 					     pFocusAnim->GetValue(FocusKey, EUiAnimProperty::ALPHA, FocusTarget) :
 					     pFocusAnim->ResolveTargetValue(FocusKey, EUiAnimProperty::ALPHA, FocusTarget, ui_token::motion::INPUT_FOCUS_RING);
 		}
-		// 单行输入框 = 胶囊：外壳按行高取圆角（min(高*0.5, radius::CARD)），
+		// 单行输入框 = 胶囊：外壳按行高取圆角（默认夹在 radius::CARD，FullPill 取完整半高），
 		// 与列表胶囊行同一族；多行编辑器保持 radius::BASE 方角（首个/末个可见行
 		// 贴着矩形边，胶囊会把正文的首尾行切掉一角）。
-		float ShellRadius = ResolveInputCapsuleRadius(Layout.m_ShellRect);
+		float ShellRadius = ResolveInputCapsuleRadius(Layout.m_ShellRect, Options.m_FullPill);
 		if(Options.m_Mode == EInputFieldMode::MULTILINE)
 			ShellRadius = ui_token::radius::BASE;
 		else if(Options.m_ShellRadius >= 0.0f)
@@ -367,17 +367,14 @@ namespace ui_widget
 		if(!Options.m_ProcessInput && !RenderOnly)
 			pInput->Deactivate();
 
-		if(ProcessInput && Options.m_SearchHotkeyEnabled && Search && Ctx.m_pUi->Input()->ModifierIsPressed() && Ctx.m_pUi->Input()->KeyPress(KEY_F))
-		{
-			Ctx.m_pUi->SetActiveItem(pInput);
-			pInput->SelectAll();
-		}
-
 		const ColorRGBA InputIconColor = ResolveUiSurfaceIconColor(PlateColor, Ctx.m_pUi->TextRender()->GetTextColor());
 		const char *pLeadingIcon = Options.m_pLeadingIcon != nullptr ? Options.m_pLeadingIcon : (Search ? FontIcons::FONT_ICON_MAGNIFYING_GLASS : nullptr);
 		const int LeadingQmIcon = Options.m_LeadingQmIcon >= 0 ? Options.m_LeadingQmIcon : (Search ? static_cast<int>(EQmIcon::SEARCH) : -1);
 		if(!Ctx.m_pUi->MeasurementOnly())
-			DrawInputFieldIcon(Ctx, Layout.m_IconRect, pLeadingIcon, InputIconColor, LeadingQmIcon);
+		{
+			const CUIRect LeadingRect = ResolveInputInlineActionRect(Layout.m_IconRect, Ctx.m_UiScale, Options.m_FullPill);
+			DrawInputFieldIcon(Ctx, LeadingRect, pLeadingIcon, InputIconColor, LeadingQmIcon);
+		}
 		CUi::SEditBoxRenderOptions RenderOptions;
 		RenderOptions.m_DrawBackground = false;
 		RenderOptions.m_ProcessInput = ProcessInput;
@@ -390,6 +387,12 @@ namespace ui_widget
 		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
 			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		RenderOptions.m_pHitRect = &InputHitRect;
+		if(ProcessInput && Options.m_SearchHotkeyEnabled && Search && Ctx.m_pUi->Input()->ModifierIsPressed() && Ctx.m_pUi->Input()->KeyPress(KEY_F))
+		{
+			const CUIRect Visible = Ctx.m_pUi->IsClipped() ? InputHitRect.Intersection(*Ctx.m_pUi->ClipArea()) : InputHitRect;
+			if(Visible.w > 0.0f && Visible.h > 0.0f && Ctx.m_pUi->FocusTextInput(pInput))
+				pInput->SelectAll();
+		}
 		bool Changed = false;
 		if(!pInput->IsHidden() || !Ctx.m_pUi->MeasurementOnly())
 		{
@@ -405,8 +408,8 @@ namespace ui_widget
 
 		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && ClearAlpha > 0.01f)
 		{
-			const CUIRect &ClearRect = Layout.m_ClearRect;
-			const bool JoinedActions = HasTrailingAction && TrailingRect.w > 0.0f;
+			const CUIRect ClearRect = ResolveInputInlineActionRect(Layout.m_ClearRect, Ctx.m_UiScale, Options.m_FullPill);
+			const bool JoinedActions = !Options.m_FullPill && HasTrailingAction && TrailingRect.w > 0.0f;
 			// 清除按钮跟随内容出现/消失；槽位始终保留，文字不因 × 出现而重排。
 			CUiScopedControlAlphaScale ClearFade(Ctx.m_pUi, ClearAlpha);
 			SButtonSurfaceOptions ActionOptions;
@@ -414,33 +417,37 @@ namespace ui_widget
 			ActionOptions.m_TransparentInactive = true;
 			// 清除叉独占右端时只圆右角，和外壳胶囊共一条曲线；与尾部动作共存时
 			// 它是动作带里的矩形中段，不能继续套用独立图标按钮的圆形底。
-			ActionOptions.m_Corners = JoinedActions ? IGraphics::CORNER_NONE : IGraphics::CORNER_R;
-			ActionOptions.m_Radius = JoinedActions ? ui_token::radius::NONE : ShellRadius;
+			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : JoinedActions ? IGraphics::CORNER_NONE :
+													       IGraphics::CORNER_R;
+			ActionOptions.m_Radius = Options.m_FullPill ? ClearRect.h * 0.5f : JoinedActions ? ui_token::radius::NONE :
+													   ShellRadius;
 			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, pInput->GetClearButtonId(), ClearRect, ActionOptions);
 			DrawInputFieldIcon(Ctx, ClearRect, FontIcons::FONT_ICON_XMARK, InputIconColor.WithMultipliedAlpha(ClearAlpha), static_cast<int>(EQmIcon::CLOSE));
-			if(ShowClear && ProcessInput && Ctx.m_pUi->DoButtonLogic(pInput->GetClearButtonId(), 0, &ClearRect, BUTTONFLAG_LEFT))
+			if(ShowClear && ProcessInput && Ctx.m_pUi->DoButtonLogic(pInput->GetClearButtonId(), 0, &ClearRect, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT))
 			{
 				pInput->Clear();
-				Ctx.m_pUi->SetActiveItem(pInput);
+				Ctx.m_pUi->FocusTextInput(pInput);
 				Changed = true;
 			}
 		}
 		bool TrailingAction = false;
 		if(HasTrailingAction && TrailingRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly())
 		{
-			const bool JoinedActions = Clearable && Layout.m_ClearRect.w > 0.0f;
+			const CUIRect ActionRect = ResolveInputInlineActionRect(TrailingRect, Ctx.m_UiScale, Options.m_FullPill);
+			const bool JoinedActions = !Options.m_FullPill && Clearable && Layout.m_ClearRect.w > 0.0f;
 			SButtonSurfaceOptions ActionOptions;
 			ActionOptions.m_Role = EUiButtonRole::ICON;
-			ActionOptions.m_TransparentInactive = true;
-			ActionOptions.m_Corners = IGraphics::CORNER_R;
-			// 与清除槽同一条口径：尾部图标槽的右端跟外壳胶囊外沿对齐。
-			ActionOptions.m_Radius = ShellRadius;
+			ActionOptions.m_TransparentInactive = !Options.m_TrailingActionFill.has_value();
+			ActionOptions.m_Color = Options.m_TrailingActionFill;
+			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : (Clearable ? IGraphics::CORNER_NONE : IGraphics::CORNER_R);
+			// 与清除槽同一条口径：普通单行右端与外壳对齐，FullPill 内嵌为同心正圆。
+			ActionOptions.m_Radius = Options.m_FullPill ? ActionRect.h * 0.5f : ShellRadius;
 			ActionOptions.m_UseCallerRadius = JoinedActions;
-			DrawButtonSurface(Ctx, Options.m_pTrailingActionId, TrailingRect, ActionOptions);
+			DrawButtonSurface(Ctx, Options.m_pTrailingActionId, ActionRect, ActionOptions);
 			// 尾部图标必须带上动作 id：它是显隐动画的节点键，缺了就一直走静态字形。
-			DrawInputFieldIcon(Ctx, TrailingRect, Options.m_pTrailingActionIcon, InputIconColor, Options.m_TrailingActionQmIcon, Options.m_pTrailingActionId);
-			TrailingAction = ProcessInput && Ctx.m_pUi->DoButtonLogic(Options.m_pTrailingActionId, 0, &TrailingRect, BUTTONFLAG_LEFT) != 0;
+			DrawInputFieldIcon(Ctx, ActionRect, Options.m_pTrailingActionIcon, InputIconColor, Options.m_TrailingActionQmIcon, Options.m_pTrailingActionId);
+			TrailingAction = ProcessInput && Ctx.m_pUi->DoButtonLogic(Options.m_pTrailingActionId, 0, &ActionRect, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT) != 0;
 		}
 		if(Options.m_pTrailingText != nullptr && TrailingRect.w > 0.0f)
 		{

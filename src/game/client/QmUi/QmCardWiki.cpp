@@ -155,8 +155,14 @@ namespace
 			Localizable("Learn \"Toggle dummy\" first; the other dummy keys only help once you already play with a second tee."),
 		},
 		{
+			"deck:controls-fast-practice",
+			Localizable("Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu."),
+			Localizable("Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu."),
+			Localizable("Use a restart key you can reach quickly, and keep recording keys separate from movement controls."),
+		},
+		{
 			"deck:controls-miscellaneous",
-			Localizable("All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools."),
+			Localizable("All remaining binds: scoreboard, spectating, console, screenshots and emoticon."),
 			Localizable("Click the key field next to an action such as \"Scoreboard\", \"Spectate mode\" or \"Pie menu\" and press the key you want."),
 			Localizable("\"Active disconnect\" leaves the server without closing the client, so bind it only for deliberate use."),
 		},
@@ -559,7 +565,7 @@ namespace
 		{
 			"qm:fast_practice",
 			Localizable("Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands."),
-			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box."),
+			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu."),
 			Localizable("Only your own copy of the world is simulated: other players are server-side Tees, so switches you hit do not affect them. The ghost toggle and opacity apply to them too."),
 		},
 		{

@@ -78,17 +78,16 @@
 using namespace std::chrono_literals;
 
 // 屏幕尚未初始化或尺寸异常时，跳过会触发整数溢出的像素对齐。
-static float SafePixelAlign(float Value, float Scale)
+static float SafePixelAlign(float Value, float Scale, float Origin)
 {
-	if(!std::isfinite(Value) || !std::isfinite(Scale) || Scale <= 0.0f)
+	if(!std::isfinite(Value) || !std::isfinite(Scale) || !std::isfinite(Origin) || Scale <= 0.0f)
 		return Value;
-	const double PixelValue = static_cast<double>(Value) * static_cast<double>(Scale);
+	const double PixelValue = (static_cast<double>(Value) - Origin) * Scale;
 	const double MinSafe = static_cast<double>(std::numeric_limits<int>::min()) + 1.0;
 	const double MaxSafe = static_cast<double>(std::numeric_limits<int>::max()) - 1.0;
 	if(!std::isfinite(PixelValue) || PixelValue < MinSafe || PixelValue > MaxSafe)
 		return Value;
-	const double RoundedPixelValue = std::floor(PixelValue + (PixelValue >= 0.0 ? 0.5 : -0.5));
-	return static_cast<float>(RoundedPixelValue / static_cast<double>(Scale));
+	return static_cast<float>(Origin + std::round(PixelValue) / Scale);
 }
 
 // TClient
@@ -3094,6 +3093,12 @@ struct SStringInfo
 	std::vector<STextCharQuad> m_vCharacterQuads;
 };
 
+struct STextContainerGlyph
+{
+	int m_Character;
+	int m_Line;
+};
+
 struct STextContainer
 {
 	STextContainer()
@@ -3103,6 +3108,8 @@ struct STextContainer
 
 	SStringInfo m_StringInfo;
 	CTextSweepLayout m_SweepLayout;
+	std::vector<STextContainerGlyph> m_vGlyphPositions;
+	int m_TrackedCharacters = 0;
 
 	// keep these values to calculate offsets
 	float m_AlignedStartX;
@@ -3140,6 +3147,8 @@ struct STextContainer
 		m_StringInfo.m_QuadBufferObjectIndex = m_StringInfo.m_QuadBufferContainerIndex = m_StringInfo.m_SelectionQuadContainerIndex = -1;
 		m_StringInfo.m_vCharacterQuads.clear();
 		m_SweepLayout.Clear();
+		m_vGlyphPositions.clear();
+		m_TrackedCharacters = 0;
 
 		m_AlignedStartX = m_AlignedStartY = m_X = m_Y = 0.0f;
 		m_Flags = m_LineCount = m_CharCount = m_GlyphCount = 0;
@@ -3216,6 +3225,7 @@ class CTextRender : public IEngineTextRender
 		CTextCursor m_Input, m_Output;
 		FT_Face m_PreviewFace = nullptr;
 		vec2 m_PixelScale{};
+		vec2 m_PixelOrigin{};
 		EFontPreset m_Preset{};
 		unsigned m_Flags = 0;
 		ColorRGBA m_Fill{};
@@ -3246,7 +3256,7 @@ class CTextRender : public IEngineTextRender
 		m_vTextEffectQuads.clear();
 	}
 
-	void DrawTextEffectQuads(const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y)
+	void DrawTextEffectQuads(const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture = false)
 	{
 		if(m_vTextEffectQuads.empty())
 			return;
@@ -3255,7 +3265,7 @@ class CTextRender : public IEngineTextRender
 			return;
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
+		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
 		const CScreenMappingScope ScreenMapping(*Graphics(), ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 		Graphics()->MapScreen(ScreenX0 - Offset.x, ScreenY0 - Offset.y, ScreenX1 - Offset.x, ScreenY1 - Offset.y);
 		if(Graphics()->IsTextBufferingEnabled())
@@ -3281,7 +3291,7 @@ class CTextRender : public IEngineTextRender
 				Graphics()->IndicesNumRequiredNotify(static_cast<unsigned int>(BatchQuads) * 6);
 				Graphics()->TextureClear();
 				Graphics()->RenderText(m_TextEffectBufferContainer, static_cast<int>(BatchQuads), m_pGlyphMap->TextureDimension(),
-					m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
+					m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
 					Tint, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f));
 				BatchStart += BatchQuads;
 			}
@@ -3290,7 +3300,7 @@ class CTextRender : public IEngineTextRender
 		{
 			const float UVScale = 1.0f / m_pGlyphMap->TextureDimension();
 			Graphics()->FlushVertices();
-			Graphics()->TextureSet(m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL));
+			Graphics()->TextureSet(m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL));
 			Graphics()->QuadsBegin();
 			for(const auto &Quad : m_vTextEffectQuads)
 			{
@@ -3329,9 +3339,9 @@ class CTextRender : public IEngineTextRender
 		CScreenMappingScope &operator=(const CScreenMappingScope &) = delete;
 	};
 
-	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, float ScreenWidth, float ScreenHeight)
+	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
 	{
-		if((TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0)
+		if((TextContainer.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) != 0)
 			return Offset;
 		const float GraphicsWidth = Graphics()->ScreenWidth();
 		const float GraphicsHeight = Graphics()->ScreenHeight();
@@ -3341,8 +3351,8 @@ class CTextRender : public IEngineTextRender
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
 		return vec2(
-			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x) - TextContainer.m_AlignedStartX,
-			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y) - TextContainer.m_AlignedStartY);
+			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x, Origin.x) - TextContainer.m_AlignedStartX,
+			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y, Origin.y) - TextContainer.m_AlignedStartY);
 	}
 
 	std::chrono::nanoseconds m_CursorRenderTime;
@@ -5154,6 +5164,11 @@ public:
 		return m_SelectionColor;
 	}
 
+	STextContainerLayout GetTextContainerLayout() const override
+	{
+		return {m_pGraphics->ScreenPixelScale(), m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset};
+	}
+
 	void InitTextContainer(STextContainer &TextContainer, CTextCursor *pCursor)
 	{
 		TextContainer.m_SingleTimeUse = (m_RenderFlags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0;
@@ -5169,8 +5184,8 @@ public:
 		const vec2 FakeToScreen = vec2(
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
-		TextContainer.m_AlignedStartX = SafePixelAlign(pCursor->m_X, FakeToScreen.x);
-		TextContainer.m_AlignedStartY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y);
+		TextContainer.m_AlignedStartX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
+		TextContainer.m_AlignedStartY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
 		TextContainer.m_X = pCursor->m_X;
 		TextContainer.m_Y = pCursor->m_Y;
 		TextContainer.m_Flags = pCursor->m_Flags;
@@ -5191,13 +5206,15 @@ public:
 		const std::string_view Text(pText, QmTextLayoutByteLength(pText, Length));
 		const vec2 Scale = Graphics()->ScreenPixelScale();
 		const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
+		// 此缓存直接绘制绝对坐标；即使投影尺度相同，原点变化也可能改变像素相位。
+		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : Graphics()->GetScreen().m_TopLeft;
 		const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(pCursor->m_X)) * 31 + std::hash<float>{}(pCursor->m_Y);
 		auto &Bucket = m_aDrawCache[Hash % m_aDrawCache.size()];
 		for(auto &pEntry : Bucket)
 		{
 			// 回调可能读取每帧变化的颜色，地址相同也必须重新采样。
 			if(pCursor->m_pfnColorSampler == nullptr && pEntry && pEntry->m_Container.Valid() &&
-				pEntry->m_PixelScale == Scale && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
+				pEntry->m_PixelScale == Scale && pEntry->m_PixelOrigin == Origin && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
 				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
 			{
 				*pCursor = pEntry->m_Output;
@@ -5219,6 +5236,7 @@ public:
 			pEntry->m_PreviewFace = m_pGlyphMap->PreviewFace();
 			pEntry->m_Fill = m_Color;
 			pEntry->m_PixelScale = Scale;
+			pEntry->m_PixelOrigin = Origin;
 			pEntry->m_Input = *pCursor;
 			m_RenderFlags = Flags;
 			CreateTextContainer(pEntry->m_Container, pCursor, pText, static_cast<int>(Text.size()));
@@ -5261,7 +5279,7 @@ public:
 
 		if(const auto *pCached = CachedDrawContainer(pCursor, pText, Length))
 		{
-			RenderTextContainer(*pCached, DefaultTextColor(), DefaultTextOutlineColor());
+			RenderTextContainer(*pCached, DefaultTextColor(), m_OutlineColor);
 			return;
 		}
 
@@ -5283,11 +5301,7 @@ public:
 			if(TextCont.Valid())
 			{
 				if((pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
-				{
-					ColorRGBA TextColor = DefaultTextColor();
-					ColorRGBA TextColorOutline = DefaultTextOutlineColor();
-					RenderTextContainer(TextCont, TextColor, TextColorOutline);
-				}
+					RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
 			}
 			DeleteTextContainer(TextCont);
 		}
@@ -5342,6 +5356,8 @@ public:
 		}
 
 		const bool IsRendered = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
+		if(pCursor->m_TrackGlyphPositions)
+			m_vTextEffectQuads.reserve(20 * TextContainer.m_vGlyphPositions.size());
 
 		if(TextContainer.m_StringInfo.m_vCharacterQuads.empty() && TextContainer.m_StringInfo.m_SelectionQuadContainerIndex == -1 && IsRendered)
 		{
@@ -5409,8 +5425,8 @@ public:
 		const vec2 FakeToScreen = vec2(
 			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
 			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
-		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x);
-		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y);
+		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
+		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
 		// 正字号至少占一个物理像素；低分辨率的小字号不能退化为零行高。
 		const int ActualSize = maximum(1, round_truncate(pCursor->m_FontSize * FakeToScreen.y));
 		const bool Nameplate = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
@@ -5590,8 +5606,8 @@ public:
 			DrawY += pCursor->m_AlignedFontSize + pCursor->m_AlignedLineSpacing;
 			if((RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) == 0)
 			{
-				DrawX = SafePixelAlign(DrawX, FakeToScreen.x); // realign
-				DrawY = SafePixelAlign(DrawY, FakeToScreen.y);
+				DrawX = SafePixelAlign(DrawX, FakeToScreen.x, ScreenX0);
+				DrawY = SafePixelAlign(DrawY, FakeToScreen.y, ScreenY0);
 			}
 			LastSelX = DrawX;
 			LastSelWidth = 0;
@@ -5691,6 +5707,7 @@ public:
 					NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
 				}
 
+				const int TrackedCharacter = pCursor->m_TrackGlyphPositions && IsRendered ? TextContainer.m_TrackedCharacters++ : 0;
 				if(Character == '\n')
 				{
 					if((pCursor->m_Flags & TEXTFLAG_DISALLOW_NEWLINE) == 0)
@@ -5796,7 +5813,8 @@ public:
 
 					if((RenderFlags & TEXT_RENDER_FLAG_NO_OVERSIZE) != 0)
 					{
-						if(CharHeight + BearingY > pCursor->m_AlignedFontSize)
+						const float InkHeight = pGlyph->m_CharHeight * Scale * pCursor->m_AlignedFontSize;
+						if(InkHeight + BearingY > pCursor->m_AlignedFontSize)
 						{
 							BearingY = 0;
 							float ScaleChar = (CharHeight + BearingY) / pCursor->m_AlignedFontSize;
@@ -5877,8 +5895,10 @@ public:
 					if(Color.a != 0.f && IsRendered)
 					{
 						TextContainer.m_StringInfo.m_vCharacterQuads.emplace_back();
-						if(pCursor->m_TrackLineRanges)
+						if(pCursor->m_TrackLineRanges || pCursor->m_TrackGlyphPositions)
 							TextContainer.m_SweepLayout.AddQuad(LineCount, TextContainer.m_StringInfo.m_vCharacterQuads.size() - 1);
+						if(pCursor->m_TrackGlyphPositions)
+							TextContainer.m_vGlyphPositions.push_back({TrackedCharacter, TextContainer.m_SweepLayout.LineCount() - 1});
 						STextCharQuad &TextCharQuad = TextContainer.m_StringInfo.m_vCharacterQuads.back();
 
 						TextCharQuad.m_aVertices[0].m_X = CharX;
@@ -5942,8 +5962,10 @@ public:
 									if(!First)
 									{
 										TextContainer.m_StringInfo.m_vCharacterQuads.emplace_back();
-										if(pCursor->m_TrackLineRanges)
+										if(pCursor->m_TrackLineRanges || pCursor->m_TrackGlyphPositions)
 											TextContainer.m_SweepLayout.AddQuad(LineCount, TextContainer.m_StringInfo.m_vCharacterQuads.size() - 1);
+										if(pCursor->m_TrackGlyphPositions)
+											TextContainer.m_vGlyphPositions.push_back({TrackedCharacter, TextContainer.m_SweepLayout.LineCount() - 1});
 									}
 									First = false;
 									auto &Quad = TextContainer.m_StringInfo.m_vCharacterQuads.back();
@@ -6172,6 +6194,8 @@ public:
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		TextContainer.m_StringInfo.m_vCharacterQuads.clear();
 		TextContainer.m_SweepLayout.Clear();
+		TextContainer.m_vGlyphPositions.clear();
+		TextContainer.m_TrackedCharacters = 0;
 		TextContainer.m_HasSpatialGradient = false;
 		// the text buffer gets then recreated by the appended quads
 		AppendTextContainer(TextContainerIndex, pCursor, pText, Length);
@@ -6380,7 +6404,7 @@ public:
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
+		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
 		X = Offset.x;
 		Y = Offset.y;
 
@@ -6392,6 +6416,31 @@ public:
 		RenderTextContainer(TextContainerIndex, TextColor, TextOutlineColor);
 	}
 
+	static size_t FindTextContainerCharacter(const STextContainer &Container, float Progress, vec2 &Position)
+	{
+		const auto &vGlyphs = Container.m_vGlyphPositions;
+		const auto It = std::lower_bound(vGlyphs.begin(), vGlyphs.end(), std::floor(Progress),
+			[](const STextContainerGlyph &Glyph, float Character) { return Glyph.m_Character < Character; });
+		const size_t Index = It == vGlyphs.end() ? vGlyphs.size() - 1 : It - vGlyphs.begin();
+		const auto &aVertices = Container.m_StringInfo.m_vCharacterQuads[Index].m_aVertices;
+		const float Fraction = std::clamp(Progress - vGlyphs[Index].m_Character, 0.0f, 1.0f);
+		Position = vec2(mix(aVertices[0].m_X, aVertices[1].m_X, Fraction),
+			(aVertices[0].m_Y + aVertices[2].m_Y) * 0.5f);
+		return Index;
+	}
+
+	bool GetTextContainerCharacterPosition(STextContainerIndex Index, float CharacterProgress, vec2 &Position) override
+	{
+		if(!Index.Valid() || !std::isfinite(CharacterProgress))
+			return false;
+		const auto &Container = GetTextContainer(Index);
+		if(Container.m_vGlyphPositions.empty())
+			return false;
+		FindTextContainerCharacter(Container, CharacterProgress, Position);
+		Position -= vec2(Container.m_AlignedStartX, Container.m_AlignedStartY);
+		return true;
+	}
+
 	void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) override
 	{
 		if(!TextContainerIndex.Valid() || !m_pGlyphMap->TexturesReady() || Params.m_Color.a <= 0.0f ||
@@ -6400,28 +6449,38 @@ public:
 			return;
 		const STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		const auto &vSourceQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
-		const STextSweepLineRange Range = TextContainer.m_SweepLayout.Line(Params.m_Line);
+		vec2 Frontier;
+		const bool TrackFrontier = Params.m_CharacterProgress >= 0.0f && std::isfinite(Params.m_CharacterProgress) && !TextContainer.m_vGlyphPositions.empty();
+		const int Line = TrackFrontier ? TextContainer.m_vGlyphPositions[FindTextContainerCharacter(TextContainer, Params.m_CharacterProgress, Frontier)].m_Line : Params.m_Line;
+		const STextSweepLineRange Range = TextContainer.m_SweepLayout.Line(Line);
 		if(Range.m_Begin == Range.m_End)
 			return;
 
 		STextSweepBand Band{0.0f, Params.m_HalfWidth, Params.m_Slant};
-		float MinProjection = std::numeric_limits<float>::max();
-		float MaxProjection = std::numeric_limits<float>::lowest();
-		for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
+		if(TrackFrontier)
+			Band.m_Center = Band.Project(Frontier) - Band.m_HalfWidth * 0.5f;
+		else
 		{
-			const auto &Quad = vSourceQuads[QuadIndex];
-			for(const auto &Vertex : Quad.m_aVertices)
+			float MinProjection = std::numeric_limits<float>::max();
+			float MaxProjection = std::numeric_limits<float>::lowest();
+			for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
 			{
-				const float Projection = Band.Project(vec2(Vertex.m_X, Vertex.m_Y));
-				MinProjection = std::min(MinProjection, Projection);
-				MaxProjection = std::max(MaxProjection, Projection);
+				const auto &Quad = vSourceQuads[QuadIndex];
+				for(const auto &Vertex : Quad.m_aVertices)
+				{
+					const float Projection = Band.Project(vec2(Vertex.m_X, Vertex.m_Y));
+					MinProjection = std::min(MinProjection, Projection);
+					MaxProjection = std::max(MaxProjection, Projection);
+				}
 			}
+			Band.m_Center = TextSweepCenter(MinProjection, MaxProjection, Band.m_HalfWidth, Params.m_Progress);
 		}
-		Band.m_Center = TextSweepCenter(MinProjection, MaxProjection, Band.m_HalfWidth, Params.m_Progress);
 		// 一次只绘制当前行；工作网格复用容量，只上传光带命中的字形片段。
 		m_vTextEffectQuads.clear();
 		for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
 		{
+			if(TrackFrontier && TextContainer.m_vGlyphPositions[QuadIndex].m_Character >= Params.m_CharacterProgress)
+				break;
 			const auto &Quad = vSourceQuads[QuadIndex];
 			std::array<STextSweepVertex, 4> aVertices;
 			for(size_t i = 0; i < aVertices.size(); ++i)
@@ -6445,7 +6504,7 @@ public:
 		DrawTextEffectQuads(TextContainer, Params.m_Color, X, Y);
 	}
 
-	void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y) override
+	void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y, const STextGlyphFill *pGlyphFill) override
 	{
 		if(!Index.Valid() || !m_pGlyphMap->TexturesReady() || pfnSample == nullptr || Tint.a <= 0.0f)
 			return;
@@ -6455,21 +6514,40 @@ public:
 			CTextCursor::FColorSampler m_pfnSample;
 			const void *m_pContext;
 			vec2 m_Origin;
+			vec2 m_GlyphScale = vec2(1.0f, 1.0f);
+			float m_Character = 0.0f;
 		};
-		const SLocalSampler Sampler{pfnSample, pContext, vec2(TextContainer.m_AlignedStartX, TextContainer.m_AlignedStartY)};
+		SLocalSampler Sampler{pfnSample, pContext, vec2(TextContainer.m_AlignedStartX, TextContainer.m_AlignedStartY)};
 		const auto Sample = [](vec2 Position, const void *pLocalContext) {
 			const auto &Local = *static_cast<const SLocalSampler *>(pLocalContext);
-			return Local.m_pfnSample(Position - Local.m_Origin, Local.m_pContext);
+			return Local.m_pfnSample((Position - Local.m_Origin) * Local.m_GlyphScale + vec2(Local.m_Character, 0.0f), Local.m_pContext);
 		};
 		// 只重建填充网格，原容器的布局、字形 UV 与描边保持不变。
 		m_vTextEffectQuads.clear();
-		for(const auto &Glyph : TextContainer.m_StringInfo.m_vCharacterQuads)
+		const auto &vQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
+		if(pGlyphFill && TextContainer.m_vGlyphPositions.size() != vQuads.size())
+			return;
+		for(size_t Index = 0; Index < vQuads.size(); ++Index)
 		{
+			const auto &Glyph = vQuads[Index];
+			float Lift = 0.0f;
+			if(pGlyphFill)
+			{
+				const int Character = TextContainer.m_vGlyphPositions[Index].m_Character;
+				Sampler.m_Origin = vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y);
+				Sampler.m_GlyphScale = vec2(1.0f / std::max(0.001f, Glyph.m_aVertices[1].m_X - Sampler.m_Origin.x),
+					1.0f / std::max(0.001f, Glyph.m_aVertices[1].m_Y - Sampler.m_Origin.y));
+				Sampler.m_Character = static_cast<float>(Character);
+				if(pGlyphFill->m_pfnLift)
+					Lift = pGlyphFill->m_pfnLift(Character, pContext);
+			}
 			ForEachTextGradientCell(vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y),
 				vec2(Glyph.m_aVertices[1].m_X, Glyph.m_aVertices[1].m_Y),
 				vec2(Glyph.m_aVertices[3].m_U, Glyph.m_aVertices[3].m_V),
 				vec2(Glyph.m_aVertices[1].m_U, Glyph.m_aVertices[1].m_V),
 				Sample, &Sampler, Columns, Rows, [&](const STextGradientCell &Cell) {
+					if(pGlyphFill && std::all_of(Cell.m_aColors.begin(), Cell.m_aColors.end(), [](const ColorRGBA &Color) { return Color.a <= 0.0f; }))
+						return;
 					auto &Quad = m_vTextEffectQuads.emplace_back();
 					const int aCorners[] = {2, 3, 1, 0};
 					const auto &BaseColor = Glyph.m_aVertices[0].m_Color;
@@ -6478,7 +6556,7 @@ public:
 						const int Corner = aCorners[i];
 						auto &Vertex = Quad.m_aVertices[i];
 						Vertex.m_X = Cell.m_aPositions[Corner].x;
-						Vertex.m_Y = Cell.m_aPositions[Corner].y;
+						Vertex.m_Y = Cell.m_aPositions[Corner].y - Lift;
 						Vertex.m_U = Cell.m_aUvs[Corner].x;
 						Vertex.m_V = Cell.m_aUvs[Corner].y;
 						const auto &Color = Cell.m_aColors[Corner];
@@ -6489,7 +6567,7 @@ public:
 					}
 				});
 		}
-		DrawTextEffectQuads(TextContainer, Tint, X, Y);
+		DrawTextEffectQuads(TextContainer, Tint, X, Y, pGlyphFill && pGlyphFill->m_UseOutlineTexture);
 	}
 
 	int GetTextContainerRenderedLineCount(STextContainerIndex TextContainerIndex) override

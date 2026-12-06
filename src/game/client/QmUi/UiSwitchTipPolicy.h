@@ -307,6 +307,8 @@ namespace ui_switch_tip
 			"qm_singing",
 			"qm_solo_split_auto_team_lock",
 			"qm_solo_split_link_dummy",
+			"qm_speedup_reverse_hint",
+			"qm_speedup_reverse_live_color",
 			"qm_swap_ghosts",
 			"qm_translate_ftapi_auto_enable",
 			"qm_translate_llm_enable_thinking",

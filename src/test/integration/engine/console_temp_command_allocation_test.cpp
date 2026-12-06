@@ -2,6 +2,7 @@
 #include <engine/shared/console.h>
 
 #include <game/client/components/console.h>
+#include <game/client/components/qmclient/console_syntax.h>
 
 #include <gtest/gtest.h>
 #include <test/support/heap_allocation_probe.h>
@@ -150,56 +151,58 @@ TEST(ConsoleCompletionOwnership, SavedSuggestionSurvivesReuseOfTemporaryCommandS
 {
 	CConsole Console(CFGFLAG_SERVER);
 	Console.RegisterTemp("temporary_first", "", CFGFLAG_SERVER, "");
-	std::vector<std::string> vSuggestions;
-	ASSERT_EQ(Console.PossibleCommands("temporary_", CFGFLAG_SERVER, true, QmConsoleCompletion::CollectSuggestion, &vSuggestions), 1);
+	using namespace QmConsoleSyntax;
+	SSources Sources;
+	Sources.m_RemoteReady = true;
+	Sources.m_List = [&](EDomain, ESource, auto &vValues) {
+		Console.PossibleCommands("", CFGFLAG_SERVER, true, [](int, const char *pName, void *pUser) { static_cast<std::vector<std::string> *>(pUser)->emplace_back(pName); }, &vValues);
+	};
+	const auto Analysis = TryAnalyze("temporary_", 10, Sources, EDomain::REMOTE);
+	ASSERT_TRUE(Analysis);
 
 	Console.DeregisterTemp("temporary_first");
 	Console.RegisterTemp("temporary_next", "", CFGFLAG_SERVER, "");
 	ASSERT_NE(Console.GetCommandInfo("temporary_next", CFGFLAG_SERVER, true), nullptr);
 
-	ASSERT_EQ(vSuggestions.size(), 1u);
-	EXPECT_EQ(vSuggestions.front(), "temporary_first");
+	EXPECT_EQ(Analysis->m_Completion.m_vCandidates, (std::vector<std::string>{"temporary_first"}));
 }
 
-TEST(ConsoleCompletionOwnership, ArgumentCollectionFailureRejectsTheWholeRefreshAndCanRetry)
+TEST(ConsoleCompletionOwnership, CandidateCollectionFailureRejectsTheWholeRefreshAndCanRetry)
 {
 	CConsole Console(CFGFLAG_SERVER);
 	Console.RegisterTemp("remote_old", "", CFGFLAG_SERVER, "");
 	Console.RegisterTemp("argument_first", "", CFGFLAG_SERVER, "");
 	Console.RegisterTemp("argument_second", "", CFGFLAG_SERVER, "");
 
-	struct SArgumentCollection
-	{
-		std::vector<std::string> *m_pResult;
-		bool m_RejectSecond;
-	};
-	bool RejectSecond = false;
-	const auto Collect = [&](QmConsoleCompletion::SSuggestions &Result) {
-		Console.PossibleCommands("remote_", CFGFLAG_SERVER, true, QmConsoleCompletion::CollectSuggestion, &Result.m_vCommands);
-		SArgumentCollection Collection{&Result.m_vArguments, RejectSecond};
-		Console.PossibleCommands("argument_", CFGFLAG_SERVER, true, [](int Index, const char *pText, void *pUser) {
-			const auto &State = *static_cast<SArgumentCollection *>(pUser);
-			if(Index == 1 && State.m_RejectSecond)
+	using namespace QmConsoleSyntax;
+	SSources Sources;
+	Sources.m_RemoteReady = true;
+	bool Reject = false;
+	Sources.m_List = [&](EDomain, ESource, auto &vValues) {
+		struct SCollection
+		{
+			std::vector<std::string> &m_vValues;
+			bool m_Reject;
+		} Collection{vValues, Reject};
+		Console.PossibleCommands("", CFGFLAG_SERVER, true, [](int Index, const char *pName, void *pUser) {
+			auto &State = *static_cast<SCollection *>(pUser);
+			if(Index == 1 && State.m_Reject)
 				throw std::bad_alloc();
-			QmConsoleCompletion::CollectSuggestion(Index, pText, State.m_pResult); }, &Collection);
+			State.m_vValues.emplace_back(pName); }, &Collection);
 	};
-
-	const auto Original = QmConsoleCompletion::TryCollectSuggestions(Collect);
+	const auto Original = TryAnalyze("remote_", 7, Sources, EDomain::REMOTE);
 	ASSERT_TRUE(Original);
-	ASSERT_EQ(Original->m_vCommands.size(), 1u);
-	ASSERT_EQ(Original->m_vCommands.front(), "remote_old");
+	ASSERT_EQ(Original->m_Completion.m_vCandidates, (std::vector<std::string>{"remote_old"}));
 
 	Console.DeregisterTemp("remote_old");
 	Console.RegisterTemp("remote_new", "", CFGFLAG_SERVER, "");
-	RejectSecond = true;
-	EXPECT_FALSE(QmConsoleCompletion::TryCollectSuggestions(Collect));
+	Reject = true;
+	EXPECT_FALSE(TryAnalyze("remote_", 7, Sources, EDomain::REMOTE));
 
-	RejectSecond = false;
-	const auto Retry = QmConsoleCompletion::TryCollectSuggestions(Collect);
+	Reject = false;
+	const auto Retry = TryAnalyze("remote_", 7, Sources, EDomain::REMOTE);
 	ASSERT_TRUE(Retry);
-	ASSERT_EQ(Retry->m_vCommands.size(), 1u);
-	EXPECT_EQ(Retry->m_vCommands.front(), "remote_new");
-	EXPECT_EQ(Retry->m_vArguments.size(), 2u);
+	EXPECT_EQ(Retry->m_Completion.m_vCandidates, (std::vector<std::string>{"remote_new"}));
 }
 
 TEST(ConsoleCompletionFallback, PartialRemoteListUsesLocalCommandsOnlyWhileLoading)

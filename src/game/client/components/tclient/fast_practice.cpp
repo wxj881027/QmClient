@@ -777,7 +777,7 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World)
 	}
 	qm_map_mechanisms::SBuildOptions Options;
 	Options.m_pSnapshots = &vSnapshots;
-	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, Collision(), m_NextPracticeMapEntityId, Options);
+	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, m_NextPracticeMapEntityId, Options);
 	dbg_msg("fast_practice", "map mechanisms: pickups=%d doors=%d draggers=%d lights=%d",
 		Counts.m_Pickups, Counts.m_Doors, Counts.m_Draggers, Counts.m_Lights);
 }

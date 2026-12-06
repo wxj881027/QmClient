@@ -194,6 +194,8 @@ bool CQmFinishSummary::UpdateContext()
 
 void CQmFinishSummary::PrepareRequests(bool AfterFinish)
 {
+	const auto *pSnapshot = m_State.Snapshot();
+	const bool AfterFirstFinish = AfterFinish && pSnapshot && pSnapshot->m_IsFirstFinish;
 	CancelRequests();
 	m_QueriesEnabled = true;
 	// 等待新回包时沿用已取得的数据，连续通关也能取得最近的排名和总分。
@@ -207,14 +209,16 @@ void CQmFinishSummary::PrepareRequests(bool AfterFinish)
 			Needed = Needed || Query >= EQuery::IDENTITY;
 		m_aRequests[i].m_Done = !Needed;
 	}
-	// 同图同玩家短时间重复通关时复用国服快照，也缓存一次正常的空结果。
-	if(Now() < m_NextChinaSnapshot)
+	// 首通可能已让此前的空快照失效，其余查询继续复用短期缓存。
+	if(!AfterFirstFinish && Now() < m_NextChinaSnapshot)
 		m_aRequests[static_cast<size_t>(EQuery::CHINA_SNAPSHOT)].m_Done = true;
 	if(AfterFinish && !m_Data.m_Category.empty())
 		m_aRequests[static_cast<size_t>(EQuery::MAP)].m_Done = true;
 	if(m_Data.m_UserId >= 0)
 		m_aRequests[static_cast<size_t>(EQuery::IDENTITY)].m_Done = true;
-	m_NextRequest = Now() + (AfterFinish ? 0.5 : 0.0);
+	// 首通从当前请求窗口发起查榜，保留已有的请求间隔和退避。
+	if(!AfterFirstFinish)
+		m_NextRequest = Now() + (AfterFinish ? 0.5 : 0.0);
 }
 
 std::string CQmFinishSummary::QueryUrl(EQuery Query) const
@@ -281,6 +285,8 @@ void CQmFinishSummary::MergeResult(EQuery Query, const SRemoteData &Result)
 		m_Data.m_RankPoints = Result.m_RankPoints;
 		m_Data.m_CompletedMaps = Result.m_CompletedMaps;
 		m_Data.m_TotalMaps = Result.m_TotalMaps;
+		m_Data.m_ProgressCategory = Result.m_ProgressCategory;
+		m_Data.m_ProgressIncludesMap = Result.m_ProgressIncludesMap;
 		m_Data.m_LatestTimeMs = Result.m_LatestTimeMs;
 		m_Data.m_LatestTimestamp = Result.m_LatestTimestamp;
 		if(m_Data.m_Category.empty())
@@ -310,6 +316,8 @@ void CQmFinishSummary::MergeResult(EQuery Query, const SRemoteData &Result)
 	case EQuery::PROGRESS:
 		m_Data.m_CompletedMaps = Result.m_CompletedMaps;
 		m_Data.m_TotalMaps = Result.m_TotalMaps;
+		m_Data.m_ProgressCategory = Result.m_ProgressCategory;
+		m_Data.m_ProgressIncludesMap = Result.m_ProgressIncludesMap;
 		break;
 	case EQuery::TIMES:
 		m_Data.m_LatestTimeMs = Result.m_LatestTimeMs;
@@ -322,8 +330,12 @@ void CQmFinishSummary::MergeResult(EQuery Query, const SRemoteData &Result)
 void CQmFinishSummary::UpdateRequests(double CurrentTime)
 {
 	bool Changed = false;
-	for(size_t i = 0; i < m_aRequests.size(); ++i)
+	const auto *pSnapshot = m_State.Snapshot();
+	const bool RankFirst = m_Community == ECommunity::DDNET && m_FinishTimestamp > 0 && m_State.Visible() && pSnapshot && pSnapshot->m_IsFirstFinish;
+	const auto FirstQuery = RankFirst ? EQuery::PLAYER : EQuery::MAP;
+	for(size_t Offset = 0; Offset < m_aRequests.size(); ++Offset)
 	{
+		const size_t i = (static_cast<size_t>(FirstQuery) + Offset) % m_aRequests.size();
 		auto &Request = m_aRequests[i];
 		const EQuery Query = static_cast<EQuery>(i);
 		if(Request.m_pHttp && Request.m_pHttp->Done())
@@ -382,7 +394,8 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 			const auto &Official = m_aRequests[static_cast<size_t>(EQuery::CHINA)];
 			if(!Official.m_Succeeded && !Official.m_Done)
 				continue;
-			if(m_Data.m_ChinaRank || m_Data.m_ServerChinaRank)
+			const bool HasChinaRank = RankFirst ? pSnapshot->m_ChinaRank.m_Status == EStatus::READY : m_Data.m_ChinaRank || m_Data.m_ServerChinaRank;
+			if(HasChinaRank)
 			{
 				Request.m_Done = true;
 				Changed = true;
@@ -662,7 +675,11 @@ void CQmFinishSummary::Finish(int64_t TimeMs, std::optional<int64_t> Difference,
 		Summary.m_IsServerBest = true;
 	const bool Show = g_Config.m_QmFinishSummary && !g_Config.m_QmHudIslandUseOriginalStyle && g_Config.m_ClShowhud;
 	if(Show)
+	{
 		PrepareRequests(true);
+		if(Summary.m_IsFirstFinish)
+			UpdateRequests(Now());
+	}
 	RefreshSnapshot();
 	if(!Show)
 		m_State.Dismiss();

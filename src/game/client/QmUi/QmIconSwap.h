@@ -115,6 +115,7 @@ namespace ui_widget
 	// Salt 用来隔离同一页面里的多条轨道（不同图标共用一个 pId 指针时不至于撞车），
 	// pId 必须与按钮/标签 id 同源，这样同一控件在重绘时始终落在同一条轨道上。
 	SIconSwapBinding ResolveIconSwapBinding(const IUiContext &Ctx, EQmIconSwapPair Pair, EQmIcon IconA, const char *pGlyphA, EQmIcon IconB, const char *pGlyphB, float Target, uint64_t Salt, const void *pId, float Seconds = 0.26f, bool AutoSpring = false);
+	SIconSwapBinding ResolvePlayPauseIconSwapBinding(const IUiContext &Ctx, bool Playing, uint64_t Salt, const void *pId);
 
 	// 轨道活跃时画帧条/交叉淡化，静止时回落到两端之一的字形。
 	// 帧条与字形共用 QmIconFontSize(Rect)，所以过渡期不会比静止态大一圈。

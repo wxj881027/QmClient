@@ -507,6 +507,9 @@ A war group already has this name
 Abort
 == İptal
 
+Above foreground
+== Ön planın üstünde
+
 Accumulated client launch count (used by the sponsor reminder)
 == Toplam istemci başlatma sayısı (destekçi hatırlatması için)
 
@@ -807,6 +810,9 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Günlük dosyası ayrıntı düzeyini ayarla (-3=Yok, -2=Yalnızca Hatalar, -1=Uyarı, 0=Bilgi, 1=Hata Ayıklama, 2=İzleme)
 
+Adjust main-world ghost visibility and the fast practice timer
+== Ana dünya hayaletinin görünürlüğünü ve hızlı alıştırma sayacını ayarla
+
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
 
@@ -930,8 +936,8 @@ All maps
 All players
 == Tüm oyuncular
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Geri kalan tüm bağlamalar: skor tablosu, izleme, konsol, ekran görüntüsü, ifade ve alıştırma araçları.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Kalan tuş atamaları: skor tablosu, izleme, konsol, ekran görüntüleri ve ifadeler.
 
 All sounds
 == Tüm sesler
@@ -1920,6 +1926,9 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Tuş ataması özeti
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Kurtarma, kontrol noktası, yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü eylemlerini ata
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
@@ -1952,6 +1961,9 @@ Black
 
 Black Flash: Void Rift
 == Kara parıltı: boşluk yarığı
+
+Black hole
+== Kara delik
 
 Blank asset auto fallback
 == Boş varlık için otomatik geri dönüş
@@ -2060,6 +2072,9 @@ Breathe
 
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
 == Parlak arka planlar metin kontrastını düşürür; katmanı yeterince koyu tutun.
+
+Bright orange gradient
+== Parlak turuncu renk geçişi
 
 Brightness shift
 == Parlaklık kayması
@@ -2244,9 +2259,6 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Kelime listesi hazırlanamadı. Önceki kelimeler etkin kalıyor.
 
-Cannot read cfg file
-== CFG dosyası okunamadı
-
 Cannot read complete word list file. Previous words remain active.
 == Kelime listesi dosyası tamamen okunamıyor. Önceki kelimeler etkin kalır.
 
@@ -2315,6 +2327,12 @@ Category
 
 Category name
 == Kategori adı
+
+Celestial theme
+== Göksel tema
+
+Celestial title theme: moon, sun, earth, morning star, black hole
+== Göksel unvan teması: Ay, Güneş, Dünya, sabah yıldızı, kara delik
 
 Censor replacement character
 == Engellenen kelime değiştirme karakteri
@@ -2559,6 +2577,9 @@ Checking for updates...
 Checking Steam...
 == Steam kontrol ediliyor…
 
+Cherry pink gradient
+== Kiraz çiçeği pembesi renk geçişi
+
 China rank
 == Çin sıralaması
 
@@ -2724,8 +2745,23 @@ Classic
 Classic arc
 == Klasik yay
 
+Classic float
+== Klasik süzülme
+
+Classic ice blue
+== Klasik buz mavisi
+
 Classic PowerShell
 == Klasik PowerShell
+
+Classic text
+== Klasik metin rengi
+
+Classic text palette
+== Klasik metin paleti
+
+Classic title text palette (1-5)
+== Klasik unvan metni paleti (1–5)
 
 Clear
 == Temizle
@@ -2804,6 +2840,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Dummy'yi değiştir, Kukla zıplaması veya Yapay kopyalama yanındaki tuş alanına tıkla ve istediğin tuşa bas.
+
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Bir eylemin yanındaki tuş alanına tıklayın ve istediğiniz tuşa basın. Bunlar, alıştırma menüsünde gösterilen eylemlerin aynısıdır.
 
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Evet oyu ve Hayır oyu yanındaki tuş alanına tıkla ve her biri için istediğin tuşa bas.
@@ -2936,6 +2975,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Haritadaki tune bölgelerini tune zone numarasına göre renklendir
+
+Color nearby speedup labels according to the current player's speed and approach direction.
+== Yakındaki hızlandırıcı etiketlerini mevcut oyuncunun hızına ve yaklaşma yönüne göre renklendirir.
 
 Color of authenticated player names on scoreboard
 == Skor tablosunda doğrulanmış oyuncu adlarının rengi
@@ -3825,6 +3867,9 @@ Custom text color
 Custom title
 == Özel unvan
 
+Custom title text color
+== Özel unvan metni rengi
+
 Custom translation prompt (overrides built-in)
 == Özel Çeviri İstemi (Yerleşik İstemi Geçersiz Kılar)
 
@@ -4301,6 +4346,9 @@ Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <
 
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
 == Kullanımdan kaldırıldı. 'vote_muteid <client_id> <saniye> <sebep>' veya 'vote_muteip <ip> <saniye> <sebep>' kullanın
+
+Depth background
+== Derinlik arka planı
 
 Depth freeze tile overlay alpha (0-100)
 == Derin donma karo kaplama alfa (0-100).
@@ -4938,6 +4986,12 @@ Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
 == Dummy İsim Plakası Güç Satırı Y Kayması
 
+Dummy name plate title X offset
+== Kukla isim plakası başlığı X kaydırması
+
+Dummy name plate title Y offset
+== Kukla isim plakası başlığı Y kaydırması
+
 Dummy skin
 == Kukla derisi
 
@@ -5039,6 +5093,9 @@ E.g. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Her hizmetin kendi API anahtarı ve ağ erişimi gerekir; anahtarı değiştirdikten sonra çeviriyi test et'i yeniden çalıştır.
+
+Earth
+== Dünya
 
 Ease in out quad
 == Yavaş giriş yavaş çıkış ikinci derece
@@ -6099,9 +6156,6 @@ Failed to load camera path
 Failed to load main asset: %s
 == Ana varlık yüklenemedi: %s
 
-Failed to open the link '%s' in the default web browser.
-== '%s' bağlantısı varsayılan tarayıcıda açılamadı.
-
 Failed to prepare main asset image.
 == Ana varlık görüntüsü hazırlanamadı.
 
@@ -6356,6 +6410,9 @@ First page in console
 
 Fit view
 == Görünümü sığdır
+
+Fix the problems in this cfg before applying it
+== Uygulamadan önce bu cfg dosyasındaki sorunları giderin
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
@@ -6792,6 +6849,9 @@ Generated skin outline opacity
 Generated skin outline width
 == Oluşturulan dış çizgi genişliği
 
+Gently follow the camera
+== Kamerayı yumuşakça takip et
+
 Get all weapons
 == Tüm silahları al
 
@@ -6944,6 +7004,9 @@ Go forward the specified duration
 
 Go to keyframe
 == Anahtar kareye git
+
+Go!
+== Git!
 
 Gores
 == Gores
@@ -7965,6 +8028,9 @@ Invalid client id to kick
 Invalid client id to move to spectators
 == İzleyiciye taşınacak istemci kimliği geçersiz
 
+Invalid color '%s'
+== Geçersiz renk “%s”
+
 Invalid command or parameters.
 == Geçersiz komut veya parametreler.
 
@@ -7983,17 +8049,29 @@ Invalid Demo
 Invalid ID
 == Geçersiz ID
 
+Invalid integer '%s'
+== Geçersiz tam sayı “%s”
+
 Invalid map file or filename.
 == Geçersiz harita dosyası veya dosya adı.
 
+Invalid number '%s'
+== Geçersiz sayı “%s”
+
 Invalid option
 == Geçersiz seçenek
+
+Invalid option '%s'
+== Geçersiz seçenek “%s”
 
 Invalid or duplicate configuration path.
 == Yapılandırma yolu geçersiz veya yinelenmiş.
 
 Invalid path
 == Geçersiz yol
+
+Invalid player target '%s'
+== Geçersiz oyuncu hedefi “%s”
 
 Invalid public word list response. Previous words remain active.
 == Ortak kelime listesi yanıtı geçersiz. Önceki kelimeler etkin kalır.
@@ -8175,6 +8253,9 @@ k = Resend loss
 Kaomoji
 == Kaomoji
 
+Karaoke shimmer
+== Işıltılı karaoke
+
 Kawase
 == Kawase
 
@@ -8270,6 +8351,9 @@ Keypad
 
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Hareket, zıplama, ateş etme ve kanca tuşlarının yanı sıra kamera yakınlaştırma ve görünürlük kısayolları.
+
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Alıştırma kurtarma, kontrol noktaları, alıştırma dünyasını yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü tuşları.
 
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == İkinci tee için tuşlar: ona geçiş, zıplatma, ateş ettirme veya kanca attırma ve hareketlerini kopyalama.
@@ -8702,6 +8786,9 @@ Literal
 
 Live director
 == Canlı yönetmen
+
+Live speedup label colors
+== Hızlandırıcı etiketlerinde dinamik renkler
 
 LLM API
 == LLM API
@@ -9498,6 +9585,9 @@ Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
 == Harita oylamaları arasındaki minimum süre (saniye cinsinden)
 
+Mint green gradient
+== Nane yeşili renk geçişi
+
 Minutes on server before a player can call a map change vote (0 = disabled)
 == Bir oyuncunun harita değiştirme oylaması çağırmadan önce sunucuda geçirmesi gereken dakika (0 = devre dışı)
 
@@ -9509,6 +9599,9 @@ Misc
 
 Miscellaneous
 == Çeşitli
+
+Missing argument '%s'
+== Eksik bağımsız değişken “%s”
 
 Mix rate
 == Karıştırma oranı
@@ -9557,6 +9650,9 @@ More optimistic prediction along Tee's stable direction, reduces delay to stabil
 
 More teammates...
 == Daha fazla takım arkadaşı...
+
+Morning star
+== Sabah yıldızı
 
 Morph
 == Dönüşüm
@@ -9821,6 +9917,12 @@ Name plate strength line X offset
 
 Name plate strength line Y offset
 == İsim Plakası Güç/Zayıflık Satırı Y Kayması
+
+Name plate title X offset
+== İsim plakası başlığı X kaydırması
+
+Name plate title Y offset
+== İsim plakası başlığı Y kaydırması
 
 Name plates offset
 == İsim plakası ofseti
@@ -10088,9 +10190,6 @@ No candidate files match this search.
 
 No cfg files yet
 == Henüz cfg dosyası yok
-
-No cfg open
-== Açık CFG yok
 
 No changes since last save
 == Son kayıttan bu yana değişiklik yok
@@ -10815,6 +10914,9 @@ Outgoing translation target language code
 Outline
 == Ana hat
 
+Outline color count
+== Anahat renk sayısı
+
 Outline global opacity
 == Kontur genel opaklığı
 
@@ -10958,6 +11060,9 @@ Particles
 
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
 == Parçalar skin dosyasında saklanır; kaydedilmemiş değişiklikler sayfadan ayrılınca kaybolur.
+
+Pass threshold
+== Geçiş hızı eşiği
 
 Password
 == Parola
@@ -11609,9 +11714,6 @@ Position Y
 
 Position:
 == Konum:
-
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
-== Bir haritayı tek başınıza çalışın, ana dünya hayaletini gizleyin, tur süresini gösterin ve pratik komutlarını tuşlara atayın.
 
 Practice mode can't be enabled in team 0 mode.
 == Takım 0 modunda antrenman modu etkinleştirilemez.
@@ -12939,9 +13041,6 @@ Replace all
 Replace all friends
 == Tüm arkadaşları değiştir
 
-Replace binding
-== Bağlamayı değiştir
-
 Replace entity and wall textures with procedural fills and effects
 == Varlık ve duvar dokularını prosedürel dolgu ve efektlerle değiştirir.
 
@@ -13326,6 +13425,9 @@ Rounded caps
 Rounded outer corners
 == Yuvarlatılmış dış köşeler
 
+Rounded pill
+== Yuvarlak kapsül
+
 Route Echo messages to notifications
 == Echo mesajlarını bildirimlere yönlendir
 
@@ -13419,6 +13521,9 @@ Sat.
 Save
 == Kaydet
 
+Save (Ctrl+S)
+== Kaydet (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Son tanımlanan saniye sayısının tekrar oynatmasını kaydet
 
@@ -13436,6 +13541,9 @@ Save asset before closing?
 
 Save banlist in a file
 == Yasak listesini bir dosyaya kaydet
+
+Save before renaming
+== Yeniden adlandırmadan önce kaydedin
 
 Save changes
 == Değişiklikleri kaydet
@@ -13494,6 +13602,9 @@ Save the best demo of each race
 Save the current team
 == Geçerli takımı kaydet
 
+Save the file first
+== Önce dosyayı kaydedin
+
 Save the team as %s
 == Takımı %s olarak kaydet
 
@@ -13505,6 +13616,9 @@ Save-function is disabled on this server
 
 Saved
 == Kaydedildi
+
+Saved and applied %d binds
+== Kaydedildi ve %d bağlama uygulandı
 
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
@@ -14250,6 +14364,9 @@ Show a per-character wave on text titles locally
 Show a small view of the dummy
 == Dummy'nin küçük bir görünümünü göster
 
+Show a subtle shimmer on title text
+== Unvan metninde hafif parıltı göster
+
 Show advanced translation options
 == Gelişmiş çeviri seçeneklerini göster
 
@@ -14300,6 +14417,12 @@ Show blocked words in console
 
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
 == Seçili dörtgenlerin sınırlarını göster. Birden fazla dörtgen için sınırlayıcı dikdörtgen sınırlarını gösterir. Bir grubu hizalarken kullanışlıdır
+
+Show brackets around plain titles
+== Yalın unvanları köşeli ayraç içinde göster
+
+Show brackets around titles without a backdrop
+== Arka planı olmayan unvanları köşeli ayraç içinde göster
 
 Show broadcast messages in-game
 == Oyunda yayın mesajlarını göster
@@ -14511,6 +14634,9 @@ Show finish summary in Dynamic Island
 Show flag on name plate
 == İsim plakasında bayrak göster
 
+Show floating lyrics in the map
+== Haritada süzülen şarkı sözlerini göster
+
 Show freeze bar under frozen players indicating thaw time
 == Donmuş oyuncuların altında çözülme süresini belirten donma çubuğunu göster
 
@@ -14558,9 +14684,6 @@ Show ghost
 
 Show ghost direction
 == Hayalet yönünü göster
-
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
-== Haritada parlayan ve havada süzülen şarkı sözlerini göster. Her yeni satır belirdiği yerde kalır; önceki satırlar yükselerek yavaşça kaybolur
 
 Show Gores drown board
 == Gores boğulma panosunu göster
@@ -15132,6 +15255,9 @@ Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
 == Donma mermilerinin ve lazerlerinin bir Tee'yi dondurabileceği alanları göster
 
+Show the celestial title backdrop
+== Göksel unvanın arka planını göster
+
 Show the chat scrollbar on the right
 == Sohbet kaydırma çubuğunu sağda göster
 
@@ -15159,6 +15285,12 @@ Show the pet
 Show the practice run timer in the HUD
 == HUD'da bu pratiğin süresini gösterir
 
+Show the QmClient logo on the title
+== Unvanda QmClient logosunu göster
+
+Show the QmClient logo on the title backdrop
+== Unvan arka planında QmClient logosunu göster
+
 Show the reason in name plates
 == İsim plakasında nedeni göster
 
@@ -15168,11 +15300,17 @@ Show the screen center line
 Show the server rules
 == Sunucu kurallarını göster
 
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
+== Varlık katmanı kapalıyken bile yatay ve dikey hızlandırıcıları ters yönde geçmek için gereken hızı gösterir.
+
 Show tiles layers from BG map
 == BG haritasından döşeme katmanlarını göster
 
 Show timestamp on screenshots
 == Ekran görüntülerinde zaman damgasını göster
+
+Show title backdrop
+== Unvan arka planını göster
 
 Show title setting hints immediately in small text
 == Unvan ayarı ipuçlarını küçük yazıyla hemen göster
@@ -15660,6 +15798,9 @@ Soft
 Soft Day
 == Yumuşak Gün Işığı
 
+Soft reveal
+== Yumuşak belirme
+
 Solid
 == Düz
 
@@ -15846,6 +15987,15 @@ Speed up the demo
 Speed:
 == Hız:
 
+Speedup label opacity
+== Hızlandırıcı etiketi opaklığı
+
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+== Hızlandırıcıyı geçme hızı eşiği (0: garantili, 1: en düşük, 2: aralık).
+
+Speedup reverse hint
+== Hızlandırıcıyı ters yönde geçme ipucu
+
 Sphere
 == Küre
 
@@ -15876,14 +16026,8 @@ Sponsor support
 Sponsor title
 == Destekçi unvanı
 
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
-== Destekçi unvanı görünümü: 0 = kapsül, 1–5 = metin renk paleti
-
 Sponsor title badge opacity (0-100)
 == Destekçi unvanı rozetinin opaklığı (0-100)
-
-Sponsor title badge: 0 = moon, 1 = sun
-== Destekçi unvanı rozeti: 0 = ay, 1 = güneş
 
 Sponsors:
 == Sponsorlar:
@@ -15938,6 +16082,12 @@ Standard
 
 Star
 == Yıldız
+
+Star aura
+== Yıldız halesi
+
+Star horizon
+== Yıldız ufku
 
 Stardust: Constellation
 == Yıldız tozu: takımyıldız
@@ -16055,6 +16205,9 @@ Status normal, check details below if still experiencing issues
 
 Status Scheme:
 == Durum Şeması:
+
+Stay in the map
+== Haritada sabitle
 
 Steam client path
 == Steam istemci yolu
@@ -16202,6 +16355,9 @@ Styles kill, finish and system messages in the chat area.
 
 Sub-Tick aiming
 == Alt-Tik nişan alma
+
+Subtle title text shimmer
+== Unvan metninde hafif parıltı
 
 Success
 == Başarılı
@@ -16782,6 +16938,9 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient'ı desteklediğiniz için teşekkürler
 
+That cfg file does not exist yet
+== Bu cfg dosyası henüz yok
+
 The audio device couldn't be initialised.
 == Ses cihazı başlatılamadı.
 
@@ -16911,6 +17070,12 @@ The width of texture %s is not divisible by %d, or the height is not divisible b
 Theme
 == Tema
 
+Theme gradient
+== Tema renk geçişi
+
+Theme solid
+== Düz tema rengi
+
 Themes directory
 == Temalar dizini
 
@@ -16958,9 +17123,6 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Bu seçenekler yalnızca senin istemcindeki tahmini değiştirir; diğer oyuncuların gördüğü etkilenmez.
-
-These references will stop working:
-== Şu başvurular artık çalışmayacak:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Düşünme denetimi model sunucusuna bağlıdır. Sunucu varsayılanları düşünmenin kapalı olduğunu garanti etmez.
@@ -17232,6 +17394,12 @@ Titanium Silver
 Title
 == Başlık
 
+Title backdrop shape
+== Unvan arka planının şekli
+
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
+== Unvan arka planı şekli: 0 = kapsül, 1 = hale, 2 = ufuk
+
 Title bob angular speed in 1/100 rad/s
 == Unvan salınım açısal hızı (1/100 rad/s)
 
@@ -17265,6 +17433,9 @@ Title server does not support badge appearance yet
 Title server does not support chat styles yet
 == Unvan sunucusu henüz sohbet stillerini desteklemiyor
 
+Title server does not support extended appearance yet
+== Unvan sunucusu genişletilmiş görünümü henüz desteklemiyor
+
 Title server does not support text titles yet
 == Unvan sunucusu henüz metin biçimindeki unvanları desteklemiyor
 
@@ -17276,6 +17447,12 @@ Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 
 Title style
 == Unvan stili
+
+Title text color mode
+== Unvan metni renk modu
+
+Title text color: theme gradient, theme solid, classic, custom
+== Unvan metni rengi: tema renk geçişi, düz tema rengi, klasik, özel
 
 Title too long or contains unsupported characters
 == Unvan çok uzun veya desteklenmeyen karakterler içeriyor
@@ -17441,6 +17618,9 @@ Too many badges make busy servers hard to read, so keep only the ones you actual
 
 Too many configuration files.
 == Çok fazla yapılandırma dosyası var.
+
+Too many nested commands
+== Komutlar çok fazla iç içe geçmiş
 
 Too many translation tasks
 == Çok fazla çeviri görevi
@@ -17643,8 +17823,8 @@ Tune zone (map / override)
 Tuning parameter
 == Ayar parametresi
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
-== "Ana dünya hayaletini göster"i kapatınca diğer oyuncular dahil sunucudan gelen tüm Tee'ler gizlenir; açıkken opaklık kaydırıcısı ne kadar görüneceklerini belirler. Bağlantı satırları pratik menüsüyle aynı komutları gönderir, sohbet penceresini açmanız gerekmez.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== "Ana dünya hayaletini göster" seçeneğini kapatarak sunucudaki diğer oyuncular dahil tüm Tee'leri gizleyin. Açıkken opaklık kaydırıcısı görünürlüklerini belirler. Kontroller bölümünde "Hızlı alıştırma" seçeneğini açarak alıştırma menüsündeki komutlara tuş atayın.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == "Suda otomatik sohbet"i aç, istediğin "Sohbet mesajı"nı yaz ve istersen "Suda ifade gönder"i ID'siyle etkinleştir.
@@ -18000,11 +18180,23 @@ Unknown
 Unknown argument. Check '/rescuemode list'
 == Bilinmeyen argüman. '/rescuemode list' kontrol edin
 
+Unknown command '%s'
+== Bilinmeyen komut “%s”
+
+Unknown command '%s' (did you mean '%s'?)
+== Bilinmeyen komut “%s”. “%s” demek mi istediniz?
+
 Unknown emote. Use /emote to see available emotes.
 == Bilinmeyen ifade. Kullanılabilir ifadeleri görmek için /emote kullanın.
 
+Unknown key '%s'
+== Bilinmeyen tuş “%s”
+
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
 == Bilinmeyen parametre. Kabul edilen değerler: default, gametimer, broadcast, both, none
+
+Unknown setting '%s'
+== Bilinmeyen ayar “%s”
 
 Unknown sponsor chat style
 == Bilinmeyen destekçi sohbet stili
@@ -18072,6 +18264,9 @@ Unregister protocol and file extensions
 Unsaved changes
 == Kaydedilmemiş değişiklikler
 
+Unterminated quote
+== Kapatılmamış tırnak
+
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Kalabalığı azaltmak için diğer oyuncuların büyük ifadelerini veya fırlatılan ifadelerini göster seçeneklerini kaldır; fırlatma modunu açıp kapatan tuşu atamak için ifade fırlatma tuşuna tıkla.
 
@@ -18080,6 +18275,9 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Başlıksız
+
+untitled.cfg
+== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Sıra dışı yenileme hızları yırtılmaya yol açabilir; monitörün doğal hızını tercih edin.
@@ -18185,6 +18383,9 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Donmuşken sabit tahmin payı kullan
+
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Yeniden başlatma tuşunu kolayca erişebileceğiniz bir yere koyun ve kayıt tuşlarını hareket kontrollerinden ayrı tutun.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Alternatif antiping yumuşatma kullan, cl_antiping_smooth ile uyumsuz
@@ -18381,6 +18582,9 @@ VAD release delay (ms)
 Valid
 == Geçerli
 
+Value '%s' is out of range
+== “%s” değeri aralık dışında
+
 Vanilla skins only
 == Sadece orijinal skinler
 
@@ -18494,6 +18698,9 @@ View the people supporting QmClient development
 
 View the selected pose file
 == Seçili poz dosyasını görüntüle
+
+Violet gradient
+== Mor renk geçişi
 
 Virtual joystick which always uses fire.
 == Her zaman ateş kullanan sanal joystick.
@@ -19070,6 +19277,24 @@ Worker threads that convert captured frames to the encoder pixel format. 2-4 is 
 
 World lyrics
 == Dünyada şarkı sözleri
+
+World lyrics anchor
+== Dünyadaki şarkı sözlerinin sabitleme noktası
+
+World lyrics atmosphere
+== Şarkı sözleri atmosfer efektleri
+
+World lyrics color
+== Dünyadaki şarkı sözlerinin rengi
+
+World lyrics layer
+== Dünyadaki şarkı sözlerinin katmanı
+
+World lyrics style
+== Dünyadaki şarkı sözlerinin stili
+
+World speedup label opacity (0: invisible, 100: opaque).
+== Haritadaki hızlandırıcı etiketlerinin opaklığı (0: görünmez, 100: opak).
 
 Write local console contents to a text file
 == Yerel konsol içeriğini bir metin dosyasına yaz
@@ -19974,6 +20199,18 @@ AUTO
 [Spectators]
 %d others…
 == %d diğer…
+
+[Speedup reverse hint]
+Minimum
+== En düşük
+
+[Speedup reverse hint]
+Range
+== Aralık
+
+[Speedup reverse hint]
+Stable
+== Garantili
 
 [Start menu]
 Play

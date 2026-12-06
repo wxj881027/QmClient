@@ -169,6 +169,7 @@ A very large cursor can hide small UI elements underneath it.
 A vote is currently active.
 A war group already has this name
 Abort
+Above foreground
 Accumulated client launch count (used by the sponsor reminder)
 Action - Command
 Action - Echo
@@ -272,6 +273,7 @@ Adjust DDRace-specific HUD indicators
 Adjust game camera and FOV settings
 Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
+Adjust main-world ghost visibility and the fast practice timer
 Adjust mouse sensitivity and cursor limits
 Adjust nameplate options and compare the preview.
 Adjust player nameplate details and visibility
@@ -314,7 +316,7 @@ All items
 All maps
 All my tags are already on the server.
 All players
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
 All sounds
 All typefaces
 Allow /map.
@@ -653,6 +655,7 @@ Bind Menus
 Bind movement, jump, hook, and fire actions
 Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
 Bind scoreboard, emote, and console actions
 Bind to dummy tee
 Bind to key
@@ -664,6 +667,7 @@ Binds any command to a key, mouse button or wheel direction, including combinati
 Binds that use commands the client does not recognize, listed by their raw command text.
 Black
 Black Flash: Void Rift
+Black hole
 Blank asset auto fallback
 Blank material
 Blank: hides this asset
@@ -702,6 +706,7 @@ Bounded capture frame queue depth for demo export (higher values use more memory
 Bracketed title color: 0 = follow server, 1 = single color, 2 = rainbow
 Breathe
 Bright backgrounds reduce text contrast; keep the overlay dark enough.
+Bright orange gradient
 Brightness shift
 Broadcast message
 Broadcast shown to players using old DDNet client
@@ -767,7 +772,6 @@ Cannot join the target player's team
 Cannot load map tags. Please retry.
 Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
-Cannot read cfg file
 Cannot read complete word list file. Previous words remain active.
 Cannot read the wiki file
 Cannot remove the wiki file
@@ -793,6 +797,8 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 Category
 Category name
+Celestial theme
+Celestial title theme: moon, sun, earth, morning star, black hole
 Censor replacement character
 Censor word list (comma-separated)
 Center line color (requires qm_show_center)
@@ -875,6 +881,7 @@ Check your devices before tweaking thresholds; most silent-mic cases are simply 
 Checking for existing player with your name
 Checking for updates...
 Checking Steam...
+Cherry pink gradient
 China rank
 Chinese (Simplified)
 Chinese (Traditional)
@@ -931,7 +938,12 @@ Clan: %s
 Clan: unchanged
 Classic
 Classic arc
+Classic float
+Classic ice blue
 Classic PowerShell
+Classic text
+Classic text palette
+Classic title text palette (1-5)
 Clear
 Clear all favorite maps
 Clear all history
@@ -958,6 +970,7 @@ Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn 
 Click the key field beside "Chat", "Team chat" or "Chat command" and press the key you want to use.
 Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and press the key you want to use.
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
 Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
@@ -1004,6 +1017,7 @@ Collision hitbox
 Collision Line Opacity
 Color
 Color map tune zones by their tune zone number
+Color nearby speedup labels according to the current player's speed and approach direction.
 Color of authenticated player names on scoreboard
 Color of hook collision line tip segment
 Color of hook line hitting hookable tile
@@ -1305,6 +1319,7 @@ Custom Provider endpoint
 Custom Provider model name
 Custom text color
 Custom title
+Custom title text color
 Custom translation prompt (overrides built-in)
 Custom watermark text
 Custom zone RGB profile for 3D Bind Studio
@@ -1469,6 +1484,7 @@ Depending on the number of supplied arguments, teleport yourself to; (0.) where 
 Deprecated compatibility alias for qm_graphics_trace (macOS signposts)
 Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <seconds> <reason>'
 Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'
+Depth background
 Depth freeze tile overlay alpha (0-100)
 Depth unfreeze tile overlay alpha (0-100)
 Deselect
@@ -1684,6 +1700,8 @@ Dummy name plate right key icon X offset
 Dummy name plate right key icon Y offset
 Dummy name plate strength line X offset
 Dummy name plate strength line Y offset
+Dummy name plate title X offset
+Dummy name plate title Y offset
 Dummy only
 Dummy skin
 Dummy skin decoration
@@ -1719,6 +1737,7 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 E.g. @yourname
 Each service needs its own API key and network access; run "Test translation" after changing keys.
+Earth
 Ease in out quad
 Ease out cubic
 Echo follows the original chat color
@@ -2080,7 +2099,6 @@ Failed to fetch the replay list
 Failed to load
 Failed to load camera path
 Failed to load main asset: %s
-Failed to open the link '%s' in the default web browser.
 Failed to prepare main asset image.
 Failed to preview candidate file.
 Failed to preview import file.
@@ -2168,6 +2186,7 @@ Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
 Fit view
+Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
 Flag captured
@@ -2317,6 +2336,7 @@ General DDNet gameplay display: showing other players and their shadow opacity, 
 Generated skin outline color
 Generated skin outline opacity
 Generated skin outline width
+Gently follow the camera
 Get all weapons
 Getting game info
 Getting server list from master server
@@ -2368,6 +2388,7 @@ Go forward one marker
 Go forward one tick
 Go forward the specified duration
 Go to keyframe
+Go!
 Gores
 Gores actor
 Gores auto weapon switch
@@ -2717,16 +2738,21 @@ Invalid Axiom API response
 Invalid bound name
 Invalid client id to kick
 Invalid client id to move to spectators
+Invalid color '%s'
 Invalid command or parameters.
 Invalid configuration package metadata.
 Invalid configuration package path.
 Invalid configuration package.
 Invalid Demo
 Invalid ID
+Invalid integer '%s'
 Invalid map file or filename.
+Invalid number '%s'
 Invalid option
+Invalid option '%s'
 Invalid or duplicate configuration path.
 Invalid path
+Invalid player target '%s'
 Invalid public word list response. Previous words remain active.
 Invalid quoted word. Use one word per line.
 Invalid save number. Use a number from the save list.
@@ -2789,6 +2815,7 @@ Jump hint vertical position (% of screen height)
 Jungle theme
 k = Resend loss
 Kaomoji
+Karaoke shimmer
 Kawase
 Keep "Auto" unless you need something specific. "FIFO" gives the most stable pacing with no tearing; "Mailbox" keeps latency low on high-refresh displays but can stutter when the GPU falls behind; "Immediate" is useful for measuring raw frame time with V-Sync off, at the cost of visible tearing. If the selected mode is unsupported, the client falls back to FIFO and logs the actual mode.
 Keep hook when teleporting
@@ -2822,6 +2849,7 @@ Keyframe interval (GOP) in frames for demo export (0 = encoder default, 1 = all-
 Keyframe interval (GOP):
 Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 Keys that select each weapon and step to the next or previous one.
@@ -2969,6 +2997,7 @@ Lists TClient developers, contributors and project links.
 Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 Live director
+Live speedup label colors
 LLM API
 LLM provider
 LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
@@ -3242,10 +3271,12 @@ Minimum time
 Minimum time between kick votes (in seconds)
 Minimum time between kills (in seconds)
 Minimum time between map votes (in seconds)
+Mint green gradient
 Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 Misc
 Miscellaneous
+Missing argument '%s'
 Missing press event
 Mix rate
 Mixed
@@ -3263,6 +3294,7 @@ Monospace
 Moon
 More optimistic prediction along Tee's stable direction, reduces delay to stabilize
 More teammates...
+Morning star
 Morph
 MOTD
 Motion and focus feedback
@@ -3352,6 +3384,8 @@ Name plate right key icon X offset
 Name plate right key icon Y offset
 Name plate strength line X offset
 Name plate strength line Y offset
+Name plate title X offset
+Name plate title Y offset
 Name plates offset
 Name plates size
 Name shown in this list
@@ -3445,7 +3479,6 @@ No camera keyframes
 No candidate file selected.
 No candidate files match this search.
 No cfg files yet
-No cfg open
 No changes since last save
 No chat log selected
 No chat message available to repeat
@@ -3699,6 +3732,7 @@ Others only
 Outgoing language
 Outgoing translation target language code
 Outline
+Outline color count
 Outline global opacity
 Outline opacity
 Outline where freeze, deep freeze and death tiles take effect
@@ -3749,6 +3783,7 @@ Particle twinkle
 Particle type
 Particles
 Parts are stored in the skin file; unsaved changes are lost when leaving the page.
+Pass threshold
 Passed
 Password
 Password for Axiom alt account auto-login
@@ -3969,7 +4004,6 @@ Position X
 Position Y
 Position:
 Practice
-Practice a map privately, hide the main-world ghost, show a run timer and bind practice commands
 Practice mode can't be enabled in team 0 mode.
 Practice mode can't be enabled while team save or load is in progress
 Practice mode enabled for your team, happy practicing!
@@ -4415,7 +4449,6 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace
 Replace all
 Replace all friends
-Replace binding
 Replace entity and wall textures with procedural fills and effects
 Replace mode
 Replace mode 0=Regex 1=Full 2=Both
@@ -4550,6 +4583,7 @@ Round the outer corners of procedural entity and wall fills
 Round-trip time
 Rounded caps
 Rounded outer corners
+Rounded pill
 Route Echo messages to notifications
 Rows here usually come from old configs, so test each command before you rely on it.
 RTT
@@ -4582,12 +4616,14 @@ Same-size family
 Sans-serif
 Sat.
 Save
+Save (Ctrl+S)
 Save a replay of the last defined amount of seconds
 Save all changes before switching selected button?
 Save all changes before turning off the editor?
 Save and bind
 Save asset before closing?
 Save banlist in a file
+Save before renaming
 Save changes
 Save changes back to this preset
 Save drawings to a given csv file (defaults to map name)
@@ -4607,10 +4643,12 @@ Save skin
 Save team with code r.
 Save the best demo of each race
 Save the current team
+Save the file first
 Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
 Saved
+Saved and applied %d binds
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
@@ -4864,6 +4902,7 @@ Show a ghost of your best time after crossing the start line
 Show a MomentCap .poses file in game (no export)
 Show a per-character wave on text titles locally
 Show a small view of the dummy
+Show a subtle shimmer on title text
 Show advanced translation options
 Show air jump indicator
 Show all
@@ -4881,6 +4920,8 @@ Show banlist (page 1 by default, 20 entries per page)
 Show basic server information
 Show blocked words in console
 Show bounds of selected quads. Shows bounding rectangle bounds for multiple quads. Useful when aligning a group
+Show brackets around plain titles
+Show brackets around titles without a backdrop
 Show broadcast messages in-game
 Show chat
 Show chat (2 always show large chat area)
@@ -4952,6 +4993,7 @@ Show finish messages
 Show finish summary
 Show finish summary in Dynamic Island
 Show flag on name plate
+Show floating lyrics in the map
 Show freeze bar under frozen players indicating thaw time
 Show freeze bars
 Show freeze tile outlines
@@ -4968,7 +5010,6 @@ Show generated skin outline for local tees
 Show generated skin outline for other tees
 Show ghost
 Show ghost direction
-Show glowing, floating lyrics in the map. Each new line stays where it appears; previous lines rise and fade out
 Show Gores drown board
 Show graphics library warnings and errors if GPU supports (0 = none, 1 = minimal, 2 = impacting performance, 3 = verbose, 4 = all).
 Show grenade and laser trajectory preview
@@ -5160,6 +5201,7 @@ Show Tees in the Gores team drown board
 Show teleporter tile outlines
 Show text entities
 Show the areas where freeze projectiles and lasers can freeze a Tee
+Show the celestial title backdrop
 Show the chat scrollbar on the right
 Show the cursor while free spectating
 Show the Gores team drown board
@@ -5169,11 +5211,15 @@ Show the occasional sponsor reminder in the main menu
 Show the original text locally below translated outgoing messages
 Show the pet
 Show the practice run timer in the HUD
+Show the QmClient logo on the title
+Show the QmClient logo on the title backdrop
 Show the reason in name plates
 Show the screen center line
 Show the server rules
+Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.
 Show tiles layers from BG map
 Show timestamp on screenshots
+Show title backdrop
 Show title setting hints immediately in small text
 Show titles on nameplates
 Show toast
@@ -5337,6 +5383,7 @@ SodaMusic hook heartbeat timeout (milliseconds)
 SodaMusic hook helper path (empty=beside QmClient)
 Soft
 Soft Day
+Soft reveal
 Solid
 Solid favorite icon
 Solid friend icon
@@ -5400,6 +5447,9 @@ Speed
 Speed of camera moving to desired position (higher = faster)
 Speed up the demo
 Speed:
+Speedup label opacity
+Speedup pass threshold (0: stable, 1: minimum, 2: range).
+Speedup reverse hint
 Sphere
 Spin pop
 Split main and dummy into different teams for solo-run sync
@@ -5410,9 +5460,7 @@ Sponsor code already claimed
 Sponsor reminder
 Sponsor support
 Sponsor title
-Sponsor title appearance: 0 = capsule, 1-5 = text palette
 Sponsor title badge opacity (0-100)
-Sponsor title badge: 0 = moon, 1 = sun
 Sponsors:
 Spotify sp_dc cookie (from browser DevTools, long-lived)
 Spree
@@ -5431,6 +5479,8 @@ Staging memory
 Standalone
 Standard
 Star
+Star aura
+Star horizon
 Stardust: Constellation
 Start
 Start (s)
@@ -5472,6 +5522,7 @@ Status bar text color
 Status bar text opacity
 Status normal, check details below if still experiencing issues
 Status Scheme:
+Stay in the map
 Steam client path
 Steam client path (leave empty to detect automatically)
 Steam integration
@@ -5522,6 +5573,7 @@ Style kill, finish, and system messages
 Styles chat names and message colors, including gradients.
 Styles kill, finish and system messages in the chat area.
 Sub-Tick aiming
+Subtle title text shimmer
 Success
 Successfully saved the replay!
 Sudden Death
@@ -5725,6 +5777,7 @@ Text is too long for the selected translation service.
 Texture memory
 Thank you for your company and trust. This is what gives me the courage to keep going.
 Thanks for supporting QmClient
+That cfg file does not exist yet
 The audio device couldn't be initialised.
 The auth level you need to tele others
 The bind menu is full.
@@ -5768,6 +5821,8 @@ The update channel, automatic update checks, install-on-exit behavior and the cu
 The watermarked screenshot was saved next to the original
 The width of texture %s is not divisible by %d, or the height is not divisible by %d, which might cause visual bugs.
 Theme
+Theme gradient
+Theme solid
 Themes directory
 There are no times in the specified range
 There are no Tutorial servers available
@@ -5784,7 +5839,6 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 These options only change prediction on your client; what other players see is not affected.
-These references will stop working:
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 Thinking mode requires a reasoning model
 Thinking parameters
@@ -5877,6 +5931,8 @@ Timestamp
 Tiny Tee Size
 Titanium Silver
 Title
+Title backdrop shape
+Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
 Title bob angular speed in 1/100 rad/s
 Title bob wavelength in pixels
 Title color
@@ -5888,10 +5944,13 @@ Title per-character phase per pixel in 1/1000 px (0 = style default, 20 = visibl
 Title preview
 Title server does not support badge appearance yet
 Title server does not support chat styles yet
+Title server does not support extended appearance yet
 Title server does not support text titles yet
 Title server unavailable; retry
 Title spatial effect: 0 = polished, 1 = solid, 2 = classic Calamity, 3 = off
 Title style
+Title text color mode
+Title text color: theme gradient, theme solid, classic, custom
 Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 To
@@ -5950,6 +6009,7 @@ Token to register this server to a specific community
 Too many badges make busy servers hard to read, so keep only the ones you actually use.
 Too many configuration files.
 Too many nested binds
+Too many nested commands
 Too many translation tasks
 Toolbox page
 Top
@@ -6017,7 +6077,7 @@ Tune variable to value
 Tune variable to value or show current value
 Tune zone (map / override)
 Tuning parameter
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. The bind rows send the same commands as the practice menu, so a bound key needs no chat box.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
@@ -6137,9 +6197,13 @@ Uninvite player from team
 Unix socket server for IP address recording (Unix only)
 Unknown
 Unknown argument. Check '/rescuemode list'
+Unknown command '%s'
+Unknown command '%s' (did you mean '%s'?)
 Unknown emote. Use /emote to see available emotes.
 Unknown error
+Unknown key '%s'
 Unknown parameter. Accepted values: default, gametimer, broadcast, both, none
+Unknown setting '%s'
 Unknown sponsor chat style
 Unknown status
 Unknown title style
@@ -6164,10 +6228,12 @@ Unreachable node
 Unregister protocol and file extensions
 Unsaved changes
 Unsolo
+Unterminated quote
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
 Untitled
 Untitled flow
+untitled.cfg
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 Update
 Update a rcon key
@@ -6204,6 +6270,7 @@ Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 Use 12 hour clock
 Use 12-hour clock for local time
 Use a fixed prediction margin while frozen
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 Use alternative world tick calculation making hooks behave as if all players have Strong.
 Use animated title style (overrides qm_title_color_mode)
@@ -6274,6 +6341,7 @@ Valid
 Validate
 Validation
 Validation passed
+Value '%s' is out of range
 Vanilla skins only
 Variable custom font weight for Chinese/CJK text
 Variable custom font weight for Latin text
@@ -6313,6 +6381,7 @@ View tele found (at offset) with given number
 View the developers, contributors, and project links
 View the people supporting QmClient development
 View the selected pose file
+Violet gradient
 Virtual joystick which always uses fire.
 Virtual joystick which always uses hook.
 Virtual joystick which only aims and moves the mouse pointer relatively.
@@ -6509,6 +6578,12 @@ Word list file exceeds 2 MiB.
 Word list must be UTF-8 text without NUL characters.
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 World lyrics
+World lyrics anchor
+World lyrics atmosphere
+World lyrics color
+World lyrics layer
+World lyrics style
+World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file
 Write remote console contents to a text file
 Write the guide here
@@ -7782,6 +7857,9 @@ Zoom to current mouse target
 [Spectating]	Following %s
 [Spectating Camera Mode Icon]	AUTO
 [Spectators]	%d others…
+[Speedup reverse hint]	Minimum
+[Speedup reverse hint]	Range
+[Speedup reverse hint]	Stable
 [Start menu]	Play
 [Stuck input display scope]	All
 [Stuck input display scope]	Others

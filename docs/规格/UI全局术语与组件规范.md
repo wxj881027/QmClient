@@ -59,7 +59,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.1 设计 Token（design token）
 
 - 定义：所有尺寸、颜色、圆角、字号、动效参数只有一个来源；调用点选语义，不写数字。
-- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（44 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::global_search`（`HERO_*/DOCKED_*/RESULTS_GAP/HINT_*`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`（`MIN_WIDTH/MAX_WIDTH/TITLE_HEIGHT/BUTTON_HEIGHT/COMPACT_PADDING/COMPACT_MESSAGE_GAP/COMPACT_LINE_SPACING/COMPACT_BUTTON_SPACING/COMPACT_BUTTON_HEIGHT`）、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h`，命名空间按职责分组：`ui_token::color`（60 项，含搜索命中的 `SEARCH_MATCH_ON_DARK/SEARCH_MATCH_ON_LIGHT`）、`ui_token::spacing`、`ui_token::radius`（`NONE/TIGHT/BASE/SMALL_MENU/MENU/CARD/PILL`）、`ui_token::font`（`HEADLINE_LG/HEADLINE/TITLE/BODY/SMALL/CAPTION/TIP`）、`ui_token::motion`（44 项）、`ui_token::elevation`、`ui_token::control`（`PadX/PadY/IconBox/IconTextGap/TEXT_WIDTH_SLACK/ResolveTextMaxWidth/ResolveIconTextRow/SUFFIX_RATIO/SwitchMinWidth/SwitchTrackAspect`）、`ui_token::global_search`（`HERO_*/DOCKED_*/RESULTS_GAP/HINT_*`）、`ui_token::list`、`ui_token::settings` + `ui_token::settings::row`、`ui_token::feedback`、`ui_token::glow`、`ui_token::tooltip`、`ui_token::secondary_panel`、`ui_token::server_filter`、`ui_token::status_bar`、`ui_token::server_info`（`TITLE_SIZE/BODY_SIZE/TITLE_GAP/ROW_HEIGHT_RATIO/LABEL_WIDTH/CARD_RADIUS/TAGS_*`，整页只认一套行制：行高 = `BODY_SIZE × ROW_HEIGHT_RATIO`、标签列 = `LABEL_WIDTH`，备注行与开关行不再自带 `NOTE_*` 度量）、`ui_token::motd`（`FONT_SIZE/BOX_CELL_MIN_RATIO`）、`ui_token::motd`（`DESIGN_WIDTH/DESIGN_HEIGHT/TITLE_HEIGHT_RATIO/TITLE_GAP/BOX_GLYPHS_PER_STEP/FONT_SIZE`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP/ICON_Y_OFFSET`）、`ui_token::panel`（`GAP/PADDING/MARGIN/SURFACE_COLOR_SCALE`）、`ui_token::chat`（滚动条 + 气泡圆角派生 + `input::RowHeight/ButtonBorderWidth` 聊天输入行行高与翻译按钮描边）、`ui_token::player_card`（玩家信息卡分区度量）、`ui_token::text_caret`（`THICKNESS_PX/RADIUS_PX/BLOCK_RADIUS_PX/WIDTH_RATIO/OUTLINE_PX`）、`ui_token::confirm_dialog`（`MIN_WIDTH/MAX_WIDTH/TITLE_HEIGHT/BUTTON_HEIGHT/COMPACT_PADDING/COMPACT_MESSAGE_GAP/COMPACT_LINE_SPACING/COMPACT_BUTTON_SPACING/COMPACT_BUTTON_HEIGHT`）、`ui_token::dropdown`、`ui_token::discrete_slider`、`ui_token::ime`、`ui_token::hud::font`、`ui_token::vote_hud`（`PANEL_*/MINI_*/PADDING/HEADER_*/REASON_*/BARS_*/BUTTON_*/TITLE_FONT_SIZE/REASON_FONT_SIZE/TIME_*/RADIUS/MINI_RADIUS`）、`ui_token::page_title`（`FONT_SIZE/HEIGHT/ICON_SIZE/ICON_GAP`）、`ui_token::chat`（`SCROLLBAR_*/BUBBLE_*`、`BubbleRadius`）、`ui_token::player_card`（`SIDE_BY_SIDE_MIN_WIDTH/CARD_MAX_WIDTH/CARD_WIDTH_RATIO/STACK_CARD_HEIGHT_RATIO/LIST_CARD_GAP/PADDING/RADIUS/SECTION_GAP/HEADER_*/ACTION_*/ICON_*/STATUS_*/DETAIL_*/LIST_*/SEARCH_HEIGHT/COPY_TOAST_SECONDS`）、`ui_token::search_bar`（无卡片全局悬浮搜索栏的宽高度量、内嵌圆钮内缩、推荐词微胶囊、柔和投影与结果摘要分隔线）。
 - 禁止的反面写法：`Row.h - 2.0f` 这类就地魔数；为单个组件新开命名空间放通用色；用近似值复制已有 token（`PREVIEW_BACKDROP` 与 `SURFACE_OVERLAY` 二选一时必须复用）。
 - 好友面板专用度量：`ui_token::server_browser` 的 `EMPTY_STATE_*`、`FRIENDS_CATEGORY_*`、`FRIENDS_ADD_*` 统一空态按钮、分类表头与添加好友表单的行高、间距和按钮宽度；调用点不再写对应像素值。
 
@@ -73,8 +73,20 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：某块 UI 自己的身份色（不应随界面主题变化的部分）放在该组件自己的 `ui_token::` 命名空间；调用点只引用语义名，不写数字，也不把组件色塞进全局色表。
 - 灵动岛组件在 `UiTokens.h` 定义各组件的角色色与度量。地图进度（island progress）由 `QmHudMapProgress::ResolveProgressColor` 插值 `ui_token::island_progress` 的五个色阶。歌词小窗（lyrics island）由 `SQmLyricsIslandVisibility` 和 `QmRenderLyricsIsland` 使用 `ui_token::lyrics_island` 的暂停收起时长、显隐缩放与滑动度量。挂机彩蛋（island idle）由 `CQmIslandIdleEasterEgg` 使用 `ui_token::island_idle` 的挂机阈值、气泡配色和液滴度量。绘制处禁止另设角色色或覆盖独立地图进度条配色。
-- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）、`ui_token::world_lyrics::*`（世界歌词正文及光晕）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
+- 唯一实现：`UiTokens.h` 中的 `ui_token::finish_summary::*`（完成摘要卡数字、本服最高金色横幅及差值角色色）、`ui_token::island_swap::*`（灵动岛换位最后 10 秒双方名色与链环回退色）、`ui_token::island_vote::*`（灵动岛融合投票面板的胶囊、键帽、分隔线与几何度量）、`ui_token::map_preview::*`（预览背板及占位图标）和 `ui_token::tag::MONET_PALETTE`（标签与取色器共用的固定预设）；通用色仍走 `ui_token::color`。
 - 禁止的反面写法：在绘制代码里写 `ColorRGBA(...)` 数字字面量；把组件身份色放进 `ui_token::color` 变成全局色；同一组件两处各写一份近似色；用近似值复制已有 token。
+
+#### 加速逆向提示角色色（speedup reverse hint roles）
+
+- 定义：地图加速带标签与坐标旁 `Go!` 共用稳定通过、临界通过、速度不足、中性和不可直穿五种语义角色色。
+- 唯一实现：`src/game/client/QmUi/UiTokens.h` 的 `ui_token::speedup_hint::{PASS, MARGINAL, FAIL, NEUTRAL, IMPOSSIBLE}`。世界标签的字号、边缘间距和缩远隐藏门槛取 `LABEL_SIZE`、`LABEL_GAP`、`MIN_TILE_PIXELS`，`Go!` 字号取坐标行，间距按 `GO_GAP` 乘坐标字号。
+- 禁止的反面写法：在地图标签或名牌绘制时写角色色字面量，给每种状态单设颜色配置，或用 `Go!` 的颜色覆盖坐标本身。
+
+#### 世界歌词视觉 Token（World Lyrics visual tokens）
+
+- 定义：统一世界歌词在地图投影下的文字、配色、退场排布、跟随和氛围点缀参数。
+- 唯一实现：`UiTokens.h` 的 `ui_token::world_lyrics`。正文、译文和暗边分别使用 `TEXT`、`TRANSLATION`、`SHADOW`，经典冰蓝和四套双色渐变取 `PALETTES`，预设切换共用 `COLOR_SECONDS`，布局和动效使用同域尺寸、时长及阻尼参数。
+- 禁止的反面写法：在卡片和渲染代理里分别维护世界歌词颜色、尺寸或过渡参数；在全局主题加世界歌词专属颜色开关。
 
 ### 2.1b TClient 页面 Token（TClient page token）
 
@@ -311,9 +323,15 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.8f 控制台页脚状态行与输入提示区（console footer / hint block）
 
-- 定义：本地与远程控制台共用同一条底部页脚：左侧固定为 `行 x - y（当前/已锁定）`，右侧为快捷键提示；远程不再把这段信息放在左上头部。输入行下方的提示区按本帧真实内容动态占位：空输入为 0 行，搜索匹配为 1 行，命令帮助按可用宽度换行（最多 2 行）并与用法各占一行，合计最多 3 行。
+- 定义：本地与远程控制台共用同一条底部页脚：左侧固定为 `行 x - y（当前/已锁定）`，右侧为快捷键提示；远程不再把这段信息放在左上头部。输入行下方的提示区按本帧真实内容动态占位：空输入为 0 行，搜索匹配为 1 行，命令帮助最多换成 2 行，另留一行用法。候选条、诊断和简要用法可以各占一行，提示区合计最多 3 行。
 - 唯一实现：`QmConsoleUi::ResolveConsoleHintReserve`（`src/game/client/QmUi/QmConsoleUi.h`）；页脚与提示绘制调用点 `CGameConsole::OnRender`（`src/game/client/components/console.cpp`）。
 - 禁止的反面写法：远程与本地各写一条状态行或各用一套页脚高度；空输入仍固定预留提示行；把 `帮助:` 与 `用法:` 串在同一行互相覆盖；提示换行后越过页脚；为提示区另写一套行高/留白常量。
+
+### 2.8f.1 命令输入装饰（command input decoration）
+
+- 定义：F1、F2 与 Bind Studio CFG 共享控制台语法、诊断和补全上下文。嵌套命令按层着色，每层颜色覆盖该层的引号、空白、分号和 token。错误文字覆盖对应字节，未闭合引号只标记开引号，下划线沿实际排版绘制。控制台的 Ghost Text 从输入光标接续绘制，使用行末剩余宽度。
+- 唯一实现：`QmConsoleSyntax::Analyze` 产生 UTF-8 字节区间，`QmConsoleSyntaxUi` 负责错误色叠加，`QmConsoleUi::DrawDiagnosticUnderlines` 消费换算后的选区字形范围。
+- 禁止的反面写法：把 Ghost Text 写进真实输入缓冲区，或用未换行的文本宽度定位错误下划线。
 
 ### 2.8g 终端按钮折返手势（start menu console toggle）
 
@@ -456,16 +474,27 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.9 输入框（Input field）
 
-- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。
-- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；大号搜索条显式使用 `SInputFieldOptions::m_ShellRadius = ui_token::radius::PILL`；光晕 `ui_token::glow::*`。
+- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。
+- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；`SInputFieldOptions::m_FullPill` 取完整半高圆角，`m_ShellRadius` 给出显式圆角上限；光晕 `ui_token::glow::*`。
 - 禁止的反面写法：直接用 `CLineInput` 自绘外壳；单行输入写成方角；聚焦描边跟随强调色之外的第四种颜色；给光晕再开一条颜色配置；用强调色不透明度冒充光晕开关。
 
 ### 3.9a 输入框同行动作（input actions row）
 
 - 定义：输入框填充余宽，右侧动作共用行高和间距；窄行保留输入空间，动作等宽收缩。输入框自身的清除叉与尾部动作共存时，两个命中槽直接相接形成一条内部动作带：清除叉是矩形中段，尾部动作只在外壳右端保留胶囊曲率，不再各自画成独立圆形图标按钮。
-- 需要尾部动作的输入行通过 `SInputFieldOptions::m_MinTextWidth` 为正文预留两个全角字符的宽度。空间不足时，`ResolveInputFieldLayout` 依次收起前导放大镜和清空叉，右侧动作仍保留命中区。
-- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField`（`src/game/client/QmUi/UiForms.h` / `.cpp`）负责清除叉与尾部动作槽的接合；共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius`（`src/game/client/QmUi/UiButtons.h`）决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则同行放重命名、正则与删除，前两项以选中态表示开关值，并提供 tooltip。
+- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField` 负责清除叉与尾部动作槽的接合；共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius` 决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则同行放重命名、正则与删除，前两项以选中态表示开关值，并提供 tooltip。
 - 禁止的反面写法：调用点用固定像素逐个切右侧按钮；按钮与输入框紧贴；为同行图标另设行高；图标开关缺少选中态或 tooltip；输入框内共存的清除叉与尾部动作之间保留 gap，或让两颗图标各自显示圆形 hover 底。
+
+### 3.9b 全局悬浮搜索栏（Global search bar）
+
+- 定义：设置页「搜索」页签的无卡片悬浮主搜索入口。空态居中呈饱满全胶囊，上方承接随机 Logo 与每日一言、下方轻排最多 4 颗快捷推荐词微胶囊；输入查询后平滑上浮并展开与结果卡组等宽，下方衔接 `ui_tag` 命中摘要与 `DrawFadeDivider` 渐隐分隔线；零结果时给出无卡片居中空态与推荐词引导。空态右端内嵌同心圆形提交箭头，非空态切为同位清空叉，不出现双放大镜。
+- 唯一实现：`ui_token::search_bar::*`（`src/game/client/QmUi/UiTokens.h`）、`qm_search_header::{CSession, Layout, ResolveSearchBarLayout, ResolveSuggestionRowLayout, Render, RenderBarShadow}`（`src/game/client/QmUi/QmSearchHeader.h` / `.cpp`）、`ui_widget::InputField`（`m_Mode = SEARCH` + `m_FullPill = true` + `m_TrailingActionFill`）、`ui_widget::DrawFadeDivider`、`ui_tag::Draw`；调用点 `CMenus::RenderSettingsGlobalSearchContent`（`src/game/client/components/qmclient/menus_qmclient_search.cpp`）。
+- 禁止的反面写法：用 `SettingsCard` 卡片外壳与折叠箭头包裹全局搜索栏；在自带前导放大镜的搜索框旁再摆一颗外部放大镜按钮；在搜索栏正下方叠实心黑块投影污染毛玻璃底色（投影必须走 `DrawRoundedSurfaceGlow` 纯外扩环带）；在过渡期逐帧缩放搜索正文字号触发字形重栅格化；为推荐词胶囊或搜索栏底色新增独立颜色配置。
+
+| 形态 | 外壳与宽度 | 右侧动作 | 唯一实现 |
+| --- | --- | --- | --- |
+| 普通设置输入框 | 行内控件列，圆角上限 `radius::CARD` | 框内清空叉或显隐眼 | `ui_widget::InputField` |
+| 输入框同行动作 | 填充余宽 + 外部等高按钮组 | 多个外部状态/动作图标按钮 | `ResolveSettingsInputActionsLayout` + `ui_widget::InputField` |
+| 全局悬浮搜索栏 | 无卡片，空态居中限宽 / 结果态置顶全宽，完整半高全胶囊 + 纯外扩投影 | 框内同心正圆（空态提交箭头 / 非空态清空叉） | `qm_search_header::ResolveSearchBarLayout` + `ui_widget::InputField`（`m_FullPill`） |
 
 | 布局 | 主区域 | 右侧区域 | 唯一实现 |
 | --- | --- | --- | --- |
@@ -677,6 +706,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
 | Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
 | 模态确认 | 破坏性操作前 | 居中浮层 | 必须点确认/取消，Esc 等同取消 | `CUi::DoPopupMenu` + 确认上下文 |
+| 加速带速度标签 | 逆向提示开启且入口在可读视口内 | 地图世界空间，不占 HUD 布局 | 近距逆向接近或穿行时按速度变色 | `CQmSpeedupReverseHint`（`src/game/client/components/qmclient/speedup_reverse_hint.cpp`） |
+| 坐标旁 `Go!` | 角色命中逆向加速段，且坐标可见或达到唤出条件 | 坐标行尾部 | 每个角色仅展示一个目标段的状态，复用坐标行显隐与字号 | `CNamePlatePartSpeedupReverseGo`（`src/game/client/components/nameplates.cpp`） |
 
 ### 3.19 对比表：各类浮层与菜单
 
@@ -694,6 +725,13 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：取色器与皮肤 HSL 滑条的轨道，应显示「当前其它通道已生效」的真实颜色轴；OKLCH 的 H 轨与色环共用固定参考色，C 轨在 L 过低时按可见下限预览，保证当前色为纯黑时 H/C 仍是可读标尺。颜色值仍以 sRGB 的 `ColorRGBA` 输出，OKLCH 只作为取色器工作空间，不改变配置或皮肤存储格式。
 - 唯一实现：`qm_picker_color::ResolveChannelTrack` / `ToRgba` / `FromRgba`（`src/game/client/QmUi/ColorPickerColor.h`）；取色器接入 `CUi::PopupColorPicker`（`src/game/client/ui_popups.cpp`），皮肤接入 `CMenus::RenderHslaScrollbars`（`src/game/client/components/menus_settings.cpp`）。OKLCH 彩度上限与色域映射走 `OKLCH_MAX_CHROMA`；超出 sRGB 时保持 L/H 降低 C；H/C 可见性走 `OKLCH_HUE_REFERENCE_*` 与 `OKLCH_CHROMA_TRACK_MIN_LIGHTNESS`。
 - 禁止的反面写法：HSL 的 L 轨直接用黑→白线性插值（漏掉中点的饱和色）；HSL 的 S 轨固定用中亮度灰→纯色（无视当前 L）；HSV 的 S/V 轨固定用 V=1 或 S=1 的纯色（无视当前另一通道）；RGB 的 R/G/B 轨从黑→纯通道色（丢掉另外两个通道）；让 L/C/H 等通道轨道继承当前颜色的 alpha（轨道固定不透明，透明度只由 A 轨表达）；把 OKLCH 的 H/C 轨直接绑在当前 L/C 上（当前色为黑时整条轨道变黑）；通道轨道只靠渐变描边而没有固定外描边（纯黑轨道会失去边界）；把 OKLCH 的 C 直接裁到 0..1 或直接裁 RGB；在绘制代码里另写一份 OKLCH 换算。
+
+### 3.19b 渐变调色板行（Gradient palette row）
+
+- 定义：一行内从左到右显示色标，点击色块打开取色器，右侧的「＋」复制末尾色标，「－」移除末尾色标。数量上下限由配置可用的色标数量决定，至少保留一色。发言配置有多个色标时，在同一行的色块和加减按钮之间显示渐变预览，窄行优先留出操作空间。发言文字和该预览都用 15° 线性渐变，范围 110%，水平和垂直中心均为 50%。
+- 唯一实现：`CMenus::DoColorGradientPaletteRow`（`src/game/client/QmUi/cards/QmColorGradientEditor.cpp`）。`ResolveQmGradientPaletteRow` 计算色块、同行预览和按钮的位置，`SQmGradientPaletteStops` 直接绑定各卡片的颜色与数量。
+- 与单色行的区别：单色行用 `ResolveSettingsColorRowLayout` 在主行放置一个色块和重置按钮。渐变调色板行用色块的左右顺序表达渐变顺序，重置仍由卡片主行负责。
+- 禁止的反面写法：为同一组色标再提供数量滑条，或在各卡片中分别计算色块与加减按钮的位置。
 
 ### 3.20 公告行级排版（MOTD line layout）
 
@@ -715,13 +753,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.23 CFG 文本编辑器（cfg text editor）
 
-- 正文的当前行取本帧鼠标定位后的编辑偏移。多行光标与选区使用 UTF-8 字节偏移，换行前后保留不同位置。标题和文件树的就地改名共用 `InlineEditableLabel`，打开时全选原名，打开编辑的按压在释放前不参与新输入框的定位或失焦判定。
+- 定义：3D Bind 工作室的文稿工作区，也是设置-控制页的「CFG」页签：编辑 `qm_bind/` 下的 cfg 脚本并落盘。三栏包含可折叠的多层文件树、正文与 exec 引用栏。工具条包含撤销、重做、查找、绑定按键、还原、保存与独立的应用动作。`Ctrl+Z`、`Ctrl+Shift+Z`/`Ctrl+Y`、`Ctrl+F`、`Ctrl+H`、`Ctrl+G`、`Ctrl+/`、`Ctrl+S` 分别负责撤销、重做、查找、替换、跳行、切换注释和保存。保存只写盘，应用先校验、必要时保存，再执行当前 cfg。切换文档、新建或还原前确认是否放弃未保存修改；切回磁盘内容未变的文件时恢复光标、选区、滚动位置和撤销历史。
 
-- 定义：3D Bind 工作室的文稿工作区，也是设置-控制页的「CFG」页签：编辑 `qm_bind/` 下的 cfg 脚本并落盘。**外壳照二级菜单**——底层是主题地图（主菜单背景），上面是高斯模糊 + `ResolveConfiguredSecondaryPanelTheme()` 的弹层底 + 卡片描边，不用 HUD 那一档 0.16 表面系数把整页压黑。三栏一栏都不省：左侧是**文件树**（`DDNet` / `DDNet (portable)` → `qm_bind` → `*.cfg`；标题行 `EXPLORER` 带新建与刷新两个图标按钮；根目录行**没有折叠箭头**——它下面只有一个 `qm_bind`，点了没有第二个去处，只作为「文件真实落点」的说明并悬停给出绝对路径；`qm_bind` 是唯一可折叠层，箭头占一格；文件行缩进两层（根 + `qm_bind`），缩进宽度统一取 `ui_token::cfg_editor::TREE_CHEVRON_WIDTH`，文件图标因此落在父目录图标的竖线上；**当前打开的文件在行左缘有强调条 + 选中底**，行尾不再写文字标记；动作列只在悬停或选中时才让位，否则文件名会被压成省略号），中间是正文，右侧是这份脚本的 exec 引用栏（正文里 `exec` 到的其它 cfg 与行号，点一下跳过去，自引用直接标红报错）。左侧树与右侧引用栏均可滚动。切换文档、新建或还原时先确认是否放弃未保存修改；读取失败时保留当前正文。新建从文件树标题栏写入唯一空文件，刷新列表并选中文件。没有活动文档时显示「未打开 CFG」。**工具条高度取设置页控件高度**（`ResolveSettingsContentMetrics(...).m_LineHeight`），从左到右是：只读面包屑（`DDNet / qm_bind /`，便携包显示 `DDNet (portable)`，悬停给出存储层真实绝对路径）+ **就地可编辑标题**（空闲态就是文件名文字，双击才变输入框且宽度跟着文字走），右侧提供撤销、重做、查找、绑定按键、还原和保存。编辑区快捷键为 `Ctrl+Z`、`Ctrl+Shift+Z`（或 `Ctrl+Y`）和 `Ctrl+S`。**面板内容整体留一圈 `PANEL_PADDING` 内边距**（不是正文的 `CODE_PADDING_X`），工具条、三栏与状态栏都从这一圈之内起排；正文首行额外退 `CODE_TOP_INSET`，第一行字不会贴着编辑区圆角起排；正文底板、行号槽与正文三者的裁剪同源，不溢出面板圆角。正文左侧是行号槽（有校验问题的行号标红）、当前行高亮、按 UTF-8 字节位置的语法着色，`#` 注释中的网页链接用强调色，按住 Ctrl 可预览下划线并点击打开默认浏览器。底部状态栏给光标行列、行数、字节、脏标记、校验问题与操作反馈。cfg 是脚本而不是「一条 bind」：文件之间用 `exec qm_bind/x.cfg` 互相嵌套，**保存只落盘，绑定按键后由按键触发执行**。右栏的问题项可以点击跳行；`Ctrl+F` 查找，`Ctrl+H` 替换，`Ctrl+G` 跳行，`Ctrl+/` 切换注释。会话中切回磁盘内容未变的文件时恢复已保存文档的光标、选区、滚动和历史；「绑定按键」打开二级面板。输入时按光标所在词给出智能补全：行首是 `bind`/`unbind` 时补键名与修饰键前缀，是 `exec` 或已输入 `qm_bind/` 时补现有 cfg 文件，其余情况补控制台命令与 `bind`/`exec`/`echo` 等关键字。**补全浮层的键盘与鼠标分工固定**：`Up`/`Down` 移动高亮（循环）、`Tab` 或 `Enter` 接受、`Esc` 关闭；鼠标移入只改高亮。键盘处理在 `CMenus::OnInput` 转交多行输入之前执行。`Esc` 关闭后，候选在光标或输入前缀变化时重新计算。候选多于可见行时，浮层窗口跟随高亮项滚动。
+- 唯一实现：尺寸令牌 `ui_token::cfg_editor::*`；控件高度与字号 `ResolveSettingsContentMetrics`；纯逻辑 `qm_cfg_editor::{CEditHistory, SplitLines, CollectBindRequests, Validate, IssueMessage, ParseKeySlot, CountLines, CaretLineColumn, BuildDocument, SanitizeCfgFileName, BuildCfgPath, IsOwnedCfgPath, ScanCfgTree, ExecRefCfgPath, ExecCommandForPath, RowStepFor, RowTopFor, CollectExecRefs, ExecsItself, AnalyzeLine, CompletionAt}`；落盘复用 `qm_bind_workshop::SaveCfgFile`；编辑入口 `qm_cfg_editor_ui::HandleInput` 与 `CMenus::RenderSettingsBindCfgEditor`；读文件保留 UTF-8 BOM，写回时原样恢复；保存前比较磁盘正文与 BOM，外部修改时要求先还原；应用通过 `QmConsoleSyntax` 校验后执行 `ExecCommandForPath`。
 
-- 唯一实现：尺寸令牌 `ui_token::cfg_editor::{FONT_CODE, FONT_UI, LINE_SPACING_RATIO, GUTTER_MIN_WIDTH, GUTTER_PADDING, CODE_PADDING_*, TOOLBAR_*, STATUS_HEIGHT, FILE_RAIL_*, EXEC_RAIL_*, EXEC_ROW_HEIGHT, MAX_COMPLETION_ROWS, COMPLETION_*, CURRENT_LINE_ALPHA, GUTTER_ALPHA, COMMENT_ALPHA, STRING_ALPHA}`（`src/game/client/QmUi/UiTokens.h`，颜色不在此定义）；控件高度与字号 `ResolveSettingsContentMetrics`（`SettingsPageLayout.h`）；外壳 `ResolveConfiguredSecondaryPanelTheme` + `CUi::RenderGaussianBlur`（`UiTheme.h` / `ui.cpp`）；控件色 `ResolveConfiguredInputSurface` / `ResolveConfiguredControlSurface` / `ResolveConfiguredDropdownSurface` / `ResolveConfiguredTextColor` / `ResolveUiSurfaceForeground` 与 `CUi::QmControlTheme()`；便携包判定 `IsQmClientPortableBuild()`（`src/engine/client/qm_storage_mode.h`）；纯逻辑 `qm_cfg_editor::{SplitLines, CollectBindRequests, Validate, IssueMessage, ParseKeySlot, CountLines, CaretLineColumn, BuildDocument, SanitizeCfgFileName, BuildCfgPath, IsOwnedCfgPath, ExecCommandForPath, WordAt, MatchesCompletion, ApplyCompletion, CollectExecRefs, ExecsItself, SyntaxSpans}`（`src/game/client/components/qmclient/cfg_text_editor.h`）；落盘复用 `qm_bind_workshop::SaveCfgFile`（原子写 + 临时文件清理）；补全命令表取自 `qm_bind_editor::RegisteredCommands`，键名表取自 `IInput::KeyName`；编辑入口 `CMenus::RenderSettingsBindCfgEditor`、绑定面板 `CMenus::PopupBindCfgToKey`（`src/game/client/components/qmclient/cfg_editor_ui.cpp`），正文走 `CUi::DoEditBoxMultiLine`（`m_DrawBackground = false`，着色经 `CUi::SEditBoxRenderOptions::m_pColorSplits` 传入，用 `CLineInput::SetAnimateCaretPosition(false)` 关闭位置过渡，闪烁继续使用共享光标规则），**行号与当前行高亮共用正文的实际行步进**（从 `TextBoundingBox` 取得单行步进，`VisualLineStarts` 按正文宽度测得折行，`RowTopFor` 以当前帧的正文滚动偏移定位）；行号槽与正文共用 `ContentArea`（先整体上下各退 `CODE_TOP_INSET` / `CODE_PADDING_Y`，再在内部切槽与正文，否则序号整体比正文高一截）；行号右对齐并与正文共用字号、渲染标志和首行上沿；高亮覆盖当前逻辑行的全部续行；本帧行号使用 `DoEditBoxMultiLine` 推进滚动前的偏移；按钮一律走组件——文字动作 `ui_widget::{PrimaryButton, SecondaryButton}`（长条自动取胶囊端头），纯图标动作 `ui_widget::DoIconButton`（禁用态只压暗，不画红斜线），文件树行与 exec 引用行 `ui_widget::ListItem`（树形层级由 `SListItemProps::m_Depth` 给，行内文字自带 `m_MaxWidth` + `m_EllipsisAtEnd` 收省略号，行号走 `m_pTrailingText`），标题与行内改名 `ui_widget::InlineEditableLabel`，树的滚动走 `CScrollRegion` + `QmScrollRegionParamsForSize(EQmScrollSize::SMALL)`；折行测量使用 `CUi::DoEditBoxMultiLine` 内部 `VMargin` 水平内退后的宽度；改名的落盘只有 `CommitRename` 一个入口（树上双击、铅笔按钮、顶部标题都调它，检查同名目标后调用 `IStorage::MoveFileNoReplace`）；删除走 `CUi::ShowPopupConfirm`（`ETone::DANGER`）后由 `DeleteCfgFile` 执行；读键 `CKeyBinder::DoKeyReader`；弹层外壳 `ui_widget::SecondaryPanelProperties` + `ui_widget::CSecondaryPanel`；工作室入口在 `CMenus::RenderBindEditorWorkspace`（`bind_settings.cpp`）传入当前选中键槽与写回回调，设置页入口 `CMenus::RenderSettingsBindCfgEditor(MainView, EMPTY_BIND_SLOT, nullptr, ReadOnly)`（`menus_settings_controls.cpp`）。
-
-- 禁止的反面写法：给编辑器自带一套硬编码深色皮肤或 HUD 表面系数（外壳必须走二级面板主题 + 高斯模糊，`ui_token::cfg_editor` 里只能有尺寸与透明度档）；把 cfg 当成「一条 bind」写回（`bind`/`unbind` 之外的 `exec`/多行脚本必须留在文件里，由绑定的按键触发执行）；**在编辑器内立即执行脚本**（执行由绑定的按键触发）；给图标按钮画红斜线表示禁用（禁用只压暗，斜线是「被禁止」的强语义）；**让玩家改根目录或 `qm_bind/` 目录名**（根目录来自存储层，安装版与便携包位置不同；只允许改文件名，且文件名必须过 `BuildCfgPath`/`IsOwnedCfgPath`）；把「绑定到该键」做成直接写死 `exec` 的按钮（DDNet 的 bind 命令是任意控制台串，必须能选键、能编辑命令正文，并走二级面板）；工具条自造一套高度或自绘按钮（必须用设置页控件高度与胶囊/图标组件）；给行号槽单独判滚动；用 `DoEditBox` 单行输入承载整段 cfg；在 UI 层直接 `Binds.Bind` 而不经 `pApplyBind`（会绕过撤销栈与 3D 键帽反馈）；用第二份行数/校验/补全/着色实现（必须调用 `qm_cfg_editor` 与 `RegisteredCommands`）；用第二份改名/删除实现（必须走 `CommitRename` / `DeleteCfgFile`，否则「标题改名」和「树上改名」会各有一套重名与越界规则）；用名义字号和行距推算行步进（应使用渲染器测得的单行步进）；将行号垂直居中（行号需与正文行顶对齐）；给行号槽单独计算上下边界（必须与正文共用先退再切的 `ContentArea`）；用绘制后更新的滚动值画行号（该值供下一帧正文绘制）；**把补全的键盘处理放在多行输入事件之后**（`Enter` 先变成换行、`Up`/`Down` 先滚正文，候选根本选不动）；**让鼠标悬停无条件覆盖 `m_Active`**（指针停在浮层上时会把方向键选中的项逐帧改回去）；让正文或行号槽不夹进编辑区就绘制（直角会从面板圆角露出来）；**无条件给文件行预留两格动作位**（未悬停时文件名会被压成省略号，连正在编辑哪个文件都看不出来）；**给根目录加折叠箭头**（下面只有一个 `qm_bind`，点了没有第二个去处）；**打开空文件夹时自动写入示例文件**（只有显式保存才落盘，空目录保留新建入口）；把标题写成常驻 `InputField`（见 §3.12h）；按字形计着色位置（`STextColorSplit` 使用 UTF-8 字节偏移，须计入换行）；补全在空词前缀时列出全部候选；把 exec 引用栏做成静态说明文字（必须可点击跳转，并标出自引用）；正文按设置页大字阶排版。
+- 禁止的反面写法：把保存与应用合并成一个动作；在保存失败、磁盘正文已变化或配置仍有诊断时继续执行；丢弃 BOM、撤销历史或已保存文档的编辑现场；为编辑器另写命令解析、补全、语法着色或字节/字形坐标换算；切换文档时静默丢弃未保存正文；给根目录加折叠箭头；无条件为文件行动作列预留宽度；在 UI 层直接写绑定表而绕过 `pApplyBind`；用名义字号推算行步进或让行号槽自行计算滚动。
 
 ### 3.24 灵动岛换位切片与融合投票（Dynamic island swap slice and vote panel）
 

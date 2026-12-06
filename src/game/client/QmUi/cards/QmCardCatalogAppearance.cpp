@@ -150,6 +150,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			g_Config.m_ClNamePlatesStrong,
 			g_Config.m_Debug,
 			g_Config.m_ClNamePlatesSize,
+			g_Config.m_QmShowNameplateTitle,
+			g_Config.m_QmNameplateTitleScale,
+			g_Config.m_QmTitleTextWave,
 			g_Config.m_ClNamePlatesClanSize,
 			g_Config.m_ClNamePlatesIdsSize,
 			g_Config.m_ClNamePlatesCoordsSize,
@@ -571,7 +574,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				const unsigned OldFriendMessageHeartColor = g_Config.m_ClMessageFriendHeartColor;
 				{
 					CUIRect ColorRow;
-					// 行距由行自己声明：行后不再补 Space，下面的渐变设置块首行同样自带行距。
+					// 行距由行自己声明，行后不再补 Space。
 					if(Flow.Control("appearance-color-ClMessageFriendHeartColor", AppearanceMetrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(AppearanceMetrics.m_LineSpacing)))
 						DoLine_ColorPicker(&s_FriendMessageHeartReset, AppearanceMetrics, &ColorRow, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), true);
 				}
@@ -1014,6 +1017,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					g_Config.m_QmNameplateKeysRightOffsetY = CConfig::ms_QmNameplateKeysRightOffsetY;
 					g_Config.m_QmNameplateDummyNameOffsetX = CConfig::ms_QmNameplateDummyNameOffsetX;
 					g_Config.m_QmNameplateDummyNameOffsetY = CConfig::ms_QmNameplateDummyNameOffsetY;
+					g_Config.m_QmNameplateDummyTitleOffsetX = CConfig::ms_QmNameplateDummyTitleOffsetX;
+					g_Config.m_QmNameplateDummyTitleOffsetY = CConfig::ms_QmNameplateDummyTitleOffsetY;
 					g_Config.m_QmNameplateDummyClanOffsetX = CConfig::ms_QmNameplateDummyClanOffsetX;
 					g_Config.m_QmNameplateDummyClanOffsetY = CConfig::ms_QmNameplateDummyClanOffsetY;
 					g_Config.m_QmNameplateDummyHookOffsetX = CConfig::ms_QmNameplateDummyHookOffsetX;
@@ -1042,6 +1047,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					g_Config.m_QmNameplateClanOffsetY = CConfig::ms_QmNameplateClanOffsetY;
 					g_Config.m_QmNameplateNameOffsetX = CConfig::ms_QmNameplateNameOffsetX;
 					g_Config.m_QmNameplateNameOffsetY = CConfig::ms_QmNameplateNameOffsetY;
+					g_Config.m_QmNameplateTitleOffsetX = CConfig::ms_QmNameplateTitleOffsetX;
+					g_Config.m_QmNameplateTitleOffsetY = CConfig::ms_QmNameplateTitleOffsetY;
 				}
 				int Dummy = g_Config.m_ClDummy != (m_DummyNamePlatePreview ? 1 : 0);
 				GameClient()->m_NamePlates.RenderNamePlatePreview(PreviewArea, Dummy); });
