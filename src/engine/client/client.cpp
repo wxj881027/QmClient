@@ -3870,10 +3870,12 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 			m_ExpectedRconCommands = ExpectedRconCommands;
 			m_GotRconCommands = 0;
+			GameClient()->ForceUpdateConsoleRemoteCompletionSuggestions();
 		}
 		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_RCON_CMD_GROUP_END)
 		{
 			m_ExpectedRconCommands = -1;
+			GameClient()->ForceUpdateConsoleRemoteCompletionSuggestions();
 		}
 		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_MAPLIST_ADD)
 		{

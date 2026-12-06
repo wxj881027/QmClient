@@ -201,3 +201,43 @@ TEST(ConsoleCompletionOwnership, ArgumentCollectionFailureRejectsTheWholeRefresh
 	EXPECT_EQ(Retry->m_vCommands.front(), "remote_new");
 	EXPECT_EQ(Retry->m_vArguments.size(), 2u);
 }
+
+TEST(ConsoleCompletionFallback, PartialRemoteListUsesLocalCommandsOnlyWhileLoading)
+{
+	EXPECT_FALSE(QmConsoleCompletion::ShouldAppendLocalCommandFallback(false, true, true));
+	EXPECT_FALSE(QmConsoleCompletion::ShouldAppendLocalCommandFallback(true, false, true));
+	EXPECT_FALSE(QmConsoleCompletion::ShouldAppendLocalCommandFallback(true, true, false));
+	EXPECT_TRUE(QmConsoleCompletion::ShouldAppendLocalCommandFallback(true, true, true));
+}
+
+TEST(ConsoleCompletionFallback, AppendsMissingLocalSuggestionsWithoutDuplicatingRemoteOnes)
+{
+	std::vector<std::string> vSuggestions{"password", "pause_game"};
+	const std::vector<std::string> vFallback{"PASSWORD", "pause_game", "sv_map", "sv_rcon_password"};
+
+	QmConsoleCompletion::AppendMissingSuggestions(vSuggestions, vFallback);
+
+	ASSERT_EQ(vSuggestions.size(), 4u);
+	EXPECT_EQ(vSuggestions[0], "password");
+	EXPECT_EQ(vSuggestions[1], "pause_game");
+	EXPECT_EQ(vSuggestions[2], "sv_map");
+	EXPECT_EQ(vSuggestions[3], "sv_rcon_password");
+}
+
+TEST(ConsoleCompletionFallback, PartialRemoteListFallsBackToPermanentServerCommand)
+{
+	CConsole Console(CFGFLAG_SERVER);
+	Console.Register("password", "?r", CFGFLAG_SERVER, [](IConsole::IResult *, void *) {}, nullptr, "Server password");
+	Console.RegisterTemp("pause_game", "", CFGFLAG_SERVER, "Pause/unpause game");
+
+	std::vector<std::string> vSuggestions;
+	Console.PossibleCommands("pass", CFGFLAG_SERVER, true, QmConsoleCompletion::CollectSuggestion, &vSuggestions);
+	EXPECT_TRUE(vSuggestions.empty());
+
+	std::vector<std::string> vFallback;
+	Console.PossibleCommands("pass", CFGFLAG_SERVER, false, QmConsoleCompletion::CollectSuggestion, &vFallback);
+	QmConsoleCompletion::AppendMissingSuggestions(vSuggestions, vFallback);
+
+	ASSERT_EQ(vSuggestions.size(), 1u);
+	EXPECT_EQ(vSuggestions.front(), "password");
+}

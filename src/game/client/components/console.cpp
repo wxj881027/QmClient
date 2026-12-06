@@ -792,8 +792,19 @@ bool CGameConsole::CInstance::UpdateCompletionSuggestions()
 	GetCommand(m_aCompletionBuffer, aSearch);
 	const bool RemoteConsoleCompletion = m_Type == CGameConsole::CONSOLETYPE_REMOTE && m_pGameConsole->Client()->RconAuthed();
 	const bool UseTempCommands = RemoteConsoleCompletion && m_pGameConsole->Client()->UseTempRconCommands();
+	const bool AppendLocalFallback = QmConsoleCompletion::ShouldAppendLocalCommandFallback(
+		RemoteConsoleCompletion, UseTempCommands, m_pGameConsole->Client()->ReceivingRconCommands());
+	const auto CollectCommandSuggestions = [&](std::vector<std::string> &vSuggestions, const char *pSearch) {
+		m_pGameConsole->m_pConsole->PossibleCommands(pSearch, m_CompletionFlagmask, UseTempCommands, QmConsoleCompletion::CollectSuggestion, &vSuggestions);
+		if(AppendLocalFallback)
+		{
+			std::vector<std::string> vLocalSuggestions;
+			m_pGameConsole->m_pConsole->PossibleCommands(pSearch, m_CompletionFlagmask, false, QmConsoleCompletion::CollectSuggestion, &vLocalSuggestions);
+			QmConsoleCompletion::AppendMissingSuggestions(vSuggestions, vLocalSuggestions);
+		}
+	};
 	auto Suggestions = QmConsoleCompletion::TryCollectSuggestions([&](QmConsoleCompletion::SSuggestions &Result) {
-		m_pGameConsole->m_pConsole->PossibleCommands(aSearch, m_CompletionFlagmask, UseTempCommands, QmConsoleCompletion::CollectSuggestion, &Result.m_vCommands);
+		CollectCommandSuggestions(Result.m_vCommands, aSearch);
 		SortCompletions(Result.m_vCommands, aSearch);
 
 		// Argument completion
@@ -809,7 +820,7 @@ bool CGameConsole::CInstance::UpdateCompletionSuggestions()
 			else if(CompletionType == EArgumentCompletionType::KEY)
 				PossibleKeys(m_aCompletionBufferArgument, m_pGameConsole->Input(), QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
 			else if(CompletionType == EArgumentCompletionType::COMMAND)
-				m_pGameConsole->m_pConsole->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, QmConsoleCompletion::CollectSuggestion, &Result.m_vArguments);
+				CollectCommandSuggestions(Result.m_vArguments, m_aCompletionBufferArgument);
 			SortCompletions(Result.m_vArguments, m_aCompletionBufferArgument);
 		}
 	});
@@ -1180,8 +1191,11 @@ void CGameConsole::CInstance::UpdateCommandHint()
 	char aBuf[IConsole::CMDLINE_LENGTH];
 	StrCopyUntilSpace(aBuf, sizeof(aBuf), aCmd);
 
-	const IConsole::ICommandInfo *pCommand = m_pGameConsole->m_pConsole->GetCommandInfo(aBuf, m_CompletionFlagmask,
-		m_Type != CGameConsole::CONSOLETYPE_LOCAL && m_pGameConsole->Client()->RconAuthed() && m_pGameConsole->Client()->UseTempRconCommands());
+	const bool UseTempCommands = m_Type != CGameConsole::CONSOLETYPE_LOCAL && m_pGameConsole->Client()->RconAuthed() &&
+				     m_pGameConsole->Client()->UseTempRconCommands();
+	const IConsole::ICommandInfo *pCommand = m_pGameConsole->m_pConsole->GetCommandInfo(aBuf, m_CompletionFlagmask, UseTempCommands);
+	if(!pCommand && UseTempCommands && m_pGameConsole->Client()->ReceivingRconCommands())
+		pCommand = m_pGameConsole->m_pConsole->GetCommandInfo(aBuf, m_CompletionFlagmask, false);
 	m_CommandHint.reset();
 	m_CommandHintCopyFailed = false;
 	if(!pCommand)
