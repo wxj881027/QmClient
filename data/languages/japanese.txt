@@ -2244,6 +2244,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 単語リストを準備できません。以前の単語を引き続き使用します。
 
+Cannot read cfg file
+== CFG ファイルを読み込めません
+
 Cannot read complete word list file. Previous words remain active.
 == 単語リストファイルを完全に読み込めません。以前の単語を引き続き使用します。
 
@@ -2330,6 +2333,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== ディスク上の CFG が変更されました。保存する前に再読み込みしてください。
 
 cfg has no bindwheel entries
 == cfg にバインドホイールのエントリーがありません
@@ -6084,6 +6090,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == メインアセットのロードに失敗しました: %s
 
+Failed to open the link '%s' in the default web browser.
+== 既定のブラウザーでリンク「%s」を開けませんでした。
+
 Failed to prepare main asset image.
 == メインアセット画像の準備に失敗しました。
 
@@ -6338,9 +6347,6 @@ First page in console
 
 Fit view
 == 全体を収める
-
-Fix the problems in this cfg before applying it
-== 適用する前にこの cfg の問題を修正してください
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
@@ -10074,6 +10080,9 @@ No candidate files match this search.
 No cfg files yet
 == cfg ファイルはまだありません
 
+No cfg open
+== CFG を開いていません
+
 No changes since last save
 == 最後の保存から変更なし
 
@@ -13407,9 +13416,6 @@ Save asset before closing?
 Save banlist in a file
 == 禁止リストをファイルに保存
 
-Save before renaming
-== 名前を変更する前に保存してください
-
 Save changes
 == 変更を保存
 
@@ -13470,9 +13476,6 @@ Save the best demo of each race
 Save the current team
 == 現在のチームを保存
 
-Save the file first
-== 先にファイルを保存してください
-
 Save the team as %s
 == チームを %s として保存
 
@@ -13485,11 +13488,11 @@ Save-function is disabled on this server
 Saved
 == 保存しました
 
-Saved and applied %d binds
-== 保存して %d 件のバインドを適用しました
-
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
+
+Saved, but could not run cfg
+== 保存しましたが、CFG を実行できませんでした
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == 名前、チャット設定、バインドホイールのプリセットを含むクライアントプロファイルを丸ごと保存・読み込みします。
@@ -16761,9 +16764,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient へのご支援ありがとうございます
 
-That cfg file does not exist yet
-== その cfg ファイルはまだ存在しません
-
 The audio device couldn't be initialised.
 == オーディオデバイスを初期化できませんでした。
 
@@ -18059,9 +18059,6 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == 無題
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 特殊なリフレッシュレートはティアリングの原因になります。モニターのネイティブなリフレッシュレートをおすすめします。

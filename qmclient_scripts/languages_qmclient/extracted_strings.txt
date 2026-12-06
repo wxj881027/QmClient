@@ -767,6 +767,7 @@ Cannot join the target player's team
 Cannot load map tags. Please retry.
 Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
+Cannot read cfg file
 Cannot read complete word list file. Previous words remain active.
 Cannot read the wiki file
 Cannot remove the wiki file
@@ -798,6 +799,7 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 Ceramic White
 CFG
+Cfg changed on disk. Revert before saving.
 cfg has no bindwheel entries
 cfg installed
 cfg is not a legacy wheel script
@@ -2075,6 +2077,7 @@ Failed to fetch the replay list
 Failed to load
 Failed to load camera path
 Failed to load main asset: %s
+Failed to open the link '%s' in the default web browser.
 Failed to prepare main asset image.
 Failed to preview candidate file.
 Failed to preview import file.
@@ -2162,7 +2165,6 @@ Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
 Fit view
-Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
 Flag captured
@@ -3440,6 +3442,7 @@ No camera keyframes
 No candidate file selected.
 No candidate files match this search.
 No cfg files yet
+No cfg open
 No changes since last save
 No chat log selected
 No chat message available to repeat
@@ -4282,6 +4285,7 @@ Redeem
 Redeem your code and customize your title
 Redeem your sponsor code to unlock a custom title, shown in chat and on your nameplate.
 Redeems a sponsor code, sets the custom title it unlocks and picks how that title looks in chat.
+Redo
 Reduce prediction while frozen
 Reduced
 Reduced: uses shorter transitions everywhere
@@ -4577,7 +4581,6 @@ Save all changes before turning off the editor?
 Save and apply
 Save asset before closing?
 Save banlist in a file
-Save before renaming
 Save changes
 Save changes back to this preset
 Save current queue as a new preset
@@ -4598,13 +4601,12 @@ Save skin
 Save team with code r.
 Save the best demo of each race
 Save the current team
-Save the file first
 Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
 Saved
-Saved and applied %d binds
 Saved with your title and shared with other QmClient players.
+Saved, but could not run cfg
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
 Saving…
@@ -5717,7 +5719,6 @@ Text is too long for the selected translation service.
 Texture memory
 Thank you for your company and trust. This is what gives me the courage to keep going.
 Thanks for supporting QmClient
-That cfg file does not exist yet
 The audio device couldn't be initialised.
 The auth level you need to tele others
 The bind menu is full.
@@ -6160,7 +6161,6 @@ Untick "Show other players' large emoticons" or "Show other players' launched em
 Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
 Untitled
 Untitled flow
-untitled.cfg
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 Update
 Update a rcon key

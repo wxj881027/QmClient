@@ -188,7 +188,7 @@ namespace qm_bind_editor
 				EscapeNext = false;
 				continue;
 			}
-			if(Character == '\\')
+			if(Character == '\\' && Index + 1 < Text.size() && (Text[Index + 1] == '\\' || Text[Index + 1] == '"'))
 			{
 				Segment.push_back(Character);
 				EscapeNext = true;
@@ -220,7 +220,7 @@ namespace qm_bind_editor
 			Segment.push_back(Character);
 		}
 
-		if(InQuotes || EscapeNext)
+		if(InQuotes)
 		{
 			Result.m_Complete = false;
 			return Result;

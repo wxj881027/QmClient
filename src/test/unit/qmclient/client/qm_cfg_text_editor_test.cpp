@@ -190,6 +190,7 @@ TEST(QmCfgTextEditor, OnlyOwnedCfgPathsAreAccepted)
 	EXPECT_FALSE(IsOwnedCfgPath("/qm_bind/keys.cfg"));
 	EXPECT_FALSE(IsOwnedCfgPath("qm_bind\\keys.cfg"));
 	EXPECT_EQ(ExecCommandForPath("qm_bind/keys.cfg"), "exec qm_bind/keys.cfg");
+	EXPECT_EQ(ExecCommandForPath("qm_bind/My Keys.CFG"), "exec \"qm_bind/My Keys.CFG\"");
 	EXPECT_TRUE(ExecCommandForPath("elsewhere.cfg").empty());
 }
 
@@ -224,7 +225,7 @@ TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
 	const std::vector<SExecRef> vRefs = CollectExecRefs(
 		"# exec qm_bind/commented.cfg\n"
 		"bind h \"exec qm_bind/hammer.cfg\"\n"
-		"exec qm_bind/extra.cfg  # trailing comment\n"
+		"exec \"qm_bind/extra.cfg\"  # trailing comment\n"
 		"echo done\n");
 	ASSERT_EQ(vRefs.size(), 2u);
 	EXPECT_EQ(vRefs[0].m_Line, 2u);
@@ -235,22 +236,41 @@ TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
 	// 引号没闭合的行控制台不执行，也就算不上一条嵌套。
 	EXPECT_TRUE(CollectExecRefs("exec \"qm_bind/broken.cfg\n").empty());
 
-	// 自引用一定是死循环：目录前缀与裸文件名指同一个文件。
-	EXPECT_TRUE(ExecsItself("exec qm_bind/keys.cfg\n", "qm_bind/keys.cfg"));
-	EXPECT_TRUE(ExecsItself("exec keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_TRUE(ExecsItself("echo ok; exec qm_bind/keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("exec keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("exec other/keys.cfg\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("echo \"exec qm_bind/keys.cfg\"\n", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecsItself("bind h \"exec qm_bind/keys.cfg\"\n", "qm_bind/keys.cfg"));
 	EXPECT_FALSE(ExecsItself("exec qm_bind/other.cfg\n", "qm_bind/keys.cfg"));
 	EXPECT_FALSE(ExecsItself("exec keys.cfg\n", ""));
+}
+
+TEST(QmCfgTextEditor, ValidateChecksEveryCommandOnThePhysicalLine)
+{
+	const auto vIssues = Validate("# comment\nunbindall; bad_command; bind invalid \"say ; hi\"\n", [](std::string_view Key) { return Key != "invalid"; }, [](const char *pCommand) { return std::string_view(pCommand) != "bad_command"; });
+	ASSERT_EQ(vIssues.size(), 2u);
+	EXPECT_EQ(vIssues[0].m_Line, 2u);
+	EXPECT_EQ(vIssues[0].m_Issue, EIssue::INVALID_COMMAND);
+	EXPECT_EQ(vIssues[1].m_Line, 2u);
+	EXPECT_EQ(vIssues[1].m_Issue, EIssue::UNKNOWN_KEY);
+}
+
+TEST(QmCfgTextEditor, BackslashDoesNotHideACommandAfterSemicolon)
+{
+	const auto vIssues = Validate(R"(echo \; unknown)", nullptr,
+		[](const char *pCommand) { return std::string_view(pCommand) != "unknown"; });
+	ASSERT_EQ(vIssues.size(), 1u);
+	EXPECT_EQ(vIssues[0].m_Issue, EIssue::INVALID_COMMAND);
 }
 
 TEST(QmCfgTextEditor, SyntaxSpansCoverKeywordsKeysPathsAndComments)
 {
 	const std::string Text =
-		"# a comment\n"
+		"# 中文注释\r\n"
 		"bind ctrl+h \"exec qm_bind/hammer.cfg\"\n"
 		"say hello\n";
 
 	const std::vector<SSyntaxSpan> vSpans = SyntaxSpans(Text);
-	// 渲染序号按字形计：换行不占位，注释行之后的 bind 从第 11 个字形开始。
 	const auto Find = [&vSpans](const ESyntaxKind Kind) {
 		for(const SSyntaxSpan &Span : vSpans)
 			if(Span.m_Kind == Kind)
@@ -260,20 +280,17 @@ TEST(QmCfgTextEditor, SyntaxSpansCoverKeywordsKeysPathsAndComments)
 
 	const SSyntaxSpan Comment = Find(ESyntaxKind::COMMENT);
 	EXPECT_EQ(Comment.m_CharIndex, 0u);
-	EXPECT_EQ(Comment.m_Length, 11u);
+	EXPECT_EQ(Text.substr(Comment.m_CharIndex, Comment.m_Length), "# 中文注释");
 
 	const SSyntaxSpan Bind = Find(ESyntaxKind::KEYWORD);
-	EXPECT_EQ(Bind.m_CharIndex, 11u);
-	EXPECT_EQ(Bind.m_Length, 4u);
+	EXPECT_EQ(Bind.m_CharIndex, Text.find("bind"));
+	EXPECT_EQ(Text.substr(Bind.m_CharIndex, Bind.m_Length), "bind");
 
 	const SSyntaxSpan Key = Find(ESyntaxKind::KEY);
-	EXPECT_EQ(Key.m_CharIndex, 16u);
-	EXPECT_EQ(Key.m_Length, 6u);
+	EXPECT_EQ(Text.substr(Key.m_CharIndex, Key.m_Length), "ctrl+h");
 
-	// 字符串区间含两侧引号：着色和 STextColorSplit 一样按字形覆盖。
 	const SSyntaxSpan String = Find(ESyntaxKind::STRING);
-	EXPECT_EQ(String.m_CharIndex, 23u);
-	EXPECT_EQ(String.m_Length, 25u);
+	EXPECT_EQ(Text.substr(String.m_CharIndex, String.m_Length), "\"exec qm_bind/hammer.cfg\"");
 
 	// 区间按出现顺序排列、互不重叠：底色只覆盖有语义的词。
 	for(size_t Index = 1; Index < vSpans.size(); ++Index)
@@ -283,4 +300,49 @@ TEST(QmCfgTextEditor, SyntaxSpansCoverKeywordsKeysPathsAndComments)
 	const std::vector<SSyntaxSpan> vOnlyComment = SyntaxSpans("# bind a \"b\"\n");
 	ASSERT_EQ(vOnlyComment.size(), 1u);
 	EXPECT_EQ(vOnlyComment[0].m_Kind, ESyntaxKind::COMMENT);
+}
+
+TEST(QmCfgTextEditor, QuotedHashAndEscapedQuotesStayInTheString)
+{
+	const std::string Text = R"(echo "中#\"文"; exec qm_bind/next.cfg # tail)";
+	const auto vSpans = SyntaxSpans(Text);
+	ASSERT_EQ(vSpans.size(), 5u);
+	EXPECT_EQ(vSpans[1].m_Kind, ESyntaxKind::STRING);
+	EXPECT_EQ(Text.substr(vSpans[1].m_CharIndex, vSpans[1].m_Length), R"("中#\"文")");
+	EXPECT_EQ(vSpans[2].m_Kind, ESyntaxKind::KEYWORD);
+	EXPECT_EQ(vSpans[4].m_Kind, ESyntaxKind::COMMENT);
+}
+TEST(QmCfgEditHistory, UndoRestoresSelectionAndRedoRestoresReplacement)
+{
+	qm_cfg_editor::CEditHistory History;
+	History.Record("echo old\n", 0, 0, 0);
+	History.Record("echo old\n", 8, 5, 8);
+	History.Record("echo new\n", 8, 8, 8);
+	const auto *pUndo = History.Step(false);
+	ASSERT_NE(pUndo, nullptr);
+	EXPECT_EQ(pUndo->m_Text, "echo old\n");
+	EXPECT_EQ(pUndo->m_Cursor, 8u);
+	EXPECT_EQ(pUndo->m_Start, 5u);
+	EXPECT_EQ(pUndo->m_End, 8u);
+	EXPECT_FALSE(History.CanStep(false));
+	const auto *pRedo = History.Step(true);
+	ASSERT_NE(pRedo, nullptr);
+	EXPECT_EQ(pRedo->m_Text, "echo new\n");
+	EXPECT_EQ(pRedo->m_Start, pRedo->m_End);
+}
+
+TEST(QmCfgEditHistory, EditingAfterUndoReplacesRedoBranch)
+{
+	qm_cfg_editor::CEditHistory History;
+	History.Record("", 0, 0, 0);
+	History.Record("# original", 10, 10, 10);
+	ASSERT_NE(History.Step(false), nullptr);
+	History.Record("", 0, 0, 0);
+	EXPECT_TRUE(History.CanStep(true));
+	History.Record("# replacement", 13, 13, 13);
+	EXPECT_FALSE(History.CanStep(true));
+	ASSERT_NE(History.Step(false), nullptr);
+	const auto *pRedo = History.Step(true);
+	ASSERT_NE(pRedo, nullptr);
+	EXPECT_EQ(pRedo->m_Text, "# replacement");
 }

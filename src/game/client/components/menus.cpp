@@ -10161,7 +10161,8 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 		m_MenuOutsideClickHadPopup = m_Popup != POPUP_NONE || Ui()->IsPopupOpen();
 	}
 
-	if(m_BindEditorWorkspaceActive && IsActive() && HandleBindEditorWorkspaceInput(Event))
+	if(IsActive() && (HandleCfgEditorInput(Event) ||
+				 (m_BindEditorWorkspaceActive && HandleBindEditorWorkspaceInput(Event))))
 	{
 		MarkMenuInteraction();
 		return true;

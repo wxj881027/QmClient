@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CFG_TEXT_EDITOR_H
 
 #include <cstddef>
+#include <deque>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -11,6 +12,25 @@
 // 不依赖 CUi / IGraphics / CMenus，便于单测直接覆盖边界。
 namespace qm_cfg_editor
 {
+	struct SRevision
+	{
+		std::string m_Text;
+		size_t m_Cursor;
+		size_t m_Start;
+		size_t m_End;
+	};
+
+	class CEditHistory
+	{
+		std::deque<SRevision> m_Revisions;
+		size_t m_Index = 0;
+
+	public:
+		void Record(std::string_view Text, size_t Cursor, size_t Start, size_t End);
+		bool CanStep(bool Redo) const;
+		const SRevision *Step(bool Redo);
+	};
+
 	// 与控制台单行上限同源（qm_bind_editor::MAX_CONFIG_LINE_BYTES）。
 	inline constexpr size_t MAX_LINE_BYTES = 16384;
 
@@ -50,6 +70,7 @@ namespace qm_cfg_editor
 		TOO_MANY_NESTING,
 		MISSING_KEY,
 		UNKNOWN_KEY,
+		INVALID_COMMAND,
 	};
 
 	struct SIssueEntry
@@ -84,7 +105,8 @@ namespace qm_cfg_editor
 
 	// 逐行校验：单行字节上限、引号闭合、bind 嵌套深度、键名是否可识别。
 	// Lookup 为空时跳过键名检查（纯文本校验）。
-	std::vector<SIssueEntry> Validate(std::string_view Text, const FKeyLookup &Lookup = nullptr);
+	using FCommandCheck = std::function<bool(const char *)>;
+	std::vector<SIssueEntry> Validate(std::string_view Text, const FKeyLookup &Lookup = nullptr, const FCommandCheck &CheckCommand = nullptr);
 
 	// 逻辑行数（与 SplitLines 同一口径：结尾换行之后还有一行空行），至少 1。
 	size_t CountLines(std::string_view Text);
@@ -111,12 +133,9 @@ namespace qm_cfg_editor
 	// bind 到按键时写入的命令：exec qm_bind/<文件名>（控制台从 SAVE 目录解析）。
 	std::string ExecCommandForPath(std::string_view Path);
 
-	// 一行在屏幕上的真实步进（UI 单位）。
-	// 必须与 text.cpp 的绘制推进完全同源：DrawY += AlignedFontSize + AlignedLineSpacing，
-	// 其中两项都是 round_truncate(值 × PixelScale) / PixelScale。
-	// 行号槽、当前行高亮、可视行映射全部用它；用 FontSize + LineSpacing 会逐行漂移。
-	// PixelScale <= 0 时按 1 处理（无图形上下文时的兜底）。
-	float RowStepFor(float FontSize, float LineSpacing, float PixelScale);
+	// 每个逻辑行的首个可视行序号，末项为全文可视行数。
+	// 测量范围包含硬换行，渲染器返回的换行后空行由这里扣除。
+	std::vector<int> VisualLineStarts(std::string_view Text, const std::function<int(std::string_view)> &Measure);
 
 	// 第 RowIndex 行（按可视行计）的上沿 Y，给定首行起点与滚动偏移。
 	// 抽成函数只是为了让「行号与当前行高亮必须同式」这条契约可被单测锁住。
@@ -133,23 +152,23 @@ namespace qm_cfg_editor
 	std::string ApplyCompletion(std::string_view Text, size_t WordStart, size_t Cursor, std::string_view Suggestion);
 
 	// 一份 cfg 会通过 exec 拉起别的 cfg，这就是「嵌套」：控制台按行顺序展开，
-	// 同一文件被 exec 两次就会执行两次，exec 自己就是无限递归。
+	// bind 中的引用仅在玩家触发对应按键时执行。
 	struct SExecRef
 	{
 		// 从 1 起，便于状态栏与行号槽直接对应。
 		size_t m_Line = 0;
 		// 玩家写的原始目标（未做目录拼装），用于展示与打开。
 		std::string m_Path;
+		bool m_Deferred = false;
 	};
 
 	// 收集正文里所有 exec 的目标，按出现顺序；注释行与引号外的 '#' 之后不计。
 	std::vector<SExecRef> CollectExecRefs(std::string_view Text);
 
-	// 是否 exec 了自身：同一份文件自引用一定无限递归，编辑器必须当错误提示。
+	// 检查直接执行自身的命令，不把按键里的延迟引用算作递归。
 	bool ExecsItself(std::string_view Text, std::string_view OwnPath);
 
-	// 语法着色区间。m_CharIndex / m_Length 与 STextColorSplit 同口径：按字形计，
-	// 不是字节；这样多字节注释不会让后续行的着色整体错位。
+	// 语法着色区间。m_CharIndex / m_Length 对应 TextEx 使用的 UTF-8 字节范围。
 	enum class ESyntaxKind
 	{
 		KEYWORD, // bind / unbind / exec / echo / say / toggle 等控制台动词

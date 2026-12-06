@@ -6,6 +6,7 @@
 
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiInlineEdit.h>
 
 #include <test/support/icon_benchmark_graphics.h>
 #include <test/support/qm_real_ui_fixture.h>
@@ -184,6 +185,45 @@ namespace
 			RenderField(Opt);
 		}
 	};
+
+	TEST_F(QmNumericFieldEnter, InlineRenameKeepsFocusAfterDoubleClickOnLabelEdge)
+	{
+		ui_widget::SInlineEditState State;
+		ui_widget::SInlineEditOptions Opt;
+		Opt.m_HitOnlyText = true;
+		Opt.m_MinWidth = 32.0f;
+		const auto Render = [&] {
+			return ui_widget::InlineEditableLabel(ui_widget::ControlContext(&m_Ui), &State, "new.cfg", m_Rect, Opt);
+		};
+		MovePointer(vec2(m_Rect.x + 2.0f, m_Rect.y + 2.0f));
+		BeginFrame();
+		Render();
+		for(int Click = 0; Click < 2; ++Click)
+		{
+			m_Input.m_HeldKey = KEY_MOUSE_1;
+			BeginFrame();
+			Render();
+			if(Click == 1)
+			{
+				Render();
+				Render();
+			}
+			m_Input.m_HeldKey = 0;
+			BeginFrame();
+			Render();
+		}
+		ASSERT_TRUE(State.m_Editing);
+		ASSERT_TRUE(State.m_Input.IsActive());
+		EXPECT_EQ(State.m_Input.GetSelectionLength(), State.m_Input.GetLength());
+
+		IInput::CEvent Text{};
+		Text.m_Flags = IInput::FLAG_TEXT;
+		str_copy(Text.m_aText, "renamed.cfg");
+		m_Ui.OnInput(Text);
+		PressKey(KEY_RETURN);
+		EXPECT_EQ(Render(), ui_widget::EInlineEditResult::COMMITTED);
+		EXPECT_STREQ(State.m_Input.GetString(), "renamed.cfg");
+	}
 
 	TEST_F(QmNumericFieldEnter, EnterDeactivatesInputAndSubmits)
 	{

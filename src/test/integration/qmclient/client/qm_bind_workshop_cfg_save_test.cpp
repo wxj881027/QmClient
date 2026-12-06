@@ -47,6 +47,31 @@ TEST(QmBindWorkshopCfgSave, FailedReplacementLeavesDestinationAndRemovesCandidat
 	EXPECT_EQ(NumFiles, 0);
 }
 
+TEST(QmBindWorkshopCfgSave, EmptyCfgCanBeCreatedAndCanReplaceExistingContent)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	ASSERT_TRUE(SaveCfgFile(*pStorage, "empty.cfg", "", nullptr, 0, false));
+	EXPECT_TRUE(pStorage->FileExists("empty.cfg", IStorage::TYPE_SAVE));
+	ASSERT_TRUE(SaveCfgFile(*pStorage, "empty.cfg", "echo old\n"));
+	ASSERT_TRUE(SaveCfgFile(*pStorage, "empty.cfg", ""));
+	const IOHANDLE File = pStorage->OpenFile("empty.cfg", IOFLAG_READ, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	EXPECT_EQ(io_length(File), 0);
+	EXPECT_EQ(io_close(File), 0);
+}
+
+TEST(QmBindWorkshopCfgSave, CreatingCfgDoesNotReplaceAnExistingDestination)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	ASSERT_TRUE(SaveCfgFile(*pStorage, "draft.cfg", "echo original\n"));
+	EXPECT_FALSE(SaveCfgFile(*pStorage, "draft.cfg", "echo draft\n", nullptr, 0, false));
+	EXPECT_EQ(ReadCfg(*pStorage, "draft.cfg"), "echo original\n");
+}
+
 TEST(QmBindWorkshopCfgSave, PresetIsInstalledOnlyWhenBothCfgsExist)
 {
 	CTestInfo Info;

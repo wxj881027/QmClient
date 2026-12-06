@@ -2244,6 +2244,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Kelime listesi hazırlanamadı. Önceki kelimeler etkin kalıyor.
 
+Cannot read cfg file
+== CFG dosyası okunamadı
+
 Cannot read complete word list file. Previous words remain active.
 == Kelime listesi dosyası tamamen okunamıyor. Önceki kelimeler etkin kalır.
 
@@ -2330,6 +2333,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== Diskteki CFG değişti. Kaydetmeden önce yeniden yükleyin.
 
 cfg has no bindwheel entries
 == cfg içinde bind tekerleği girdisi yok
@@ -6084,6 +6090,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == Ana varlık yüklenemedi: %s
 
+Failed to open the link '%s' in the default web browser.
+== '%s' bağlantısı varsayılan tarayıcıda açılamadı.
+
 Failed to prepare main asset image.
 == Ana varlık görüntüsü hazırlanamadı.
 
@@ -6338,9 +6347,6 @@ First page in console
 
 Fit view
 == Görünümü sığdır
-
-Fix the problems in this cfg before applying it
-== Uygulamadan önce bu cfg dosyasındaki sorunları giderin
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
@@ -10074,6 +10080,9 @@ No candidate files match this search.
 No cfg files yet
 == Henüz cfg dosyası yok
 
+No cfg open
+== Açık CFG yok
+
 No changes since last save
 == Son kayıttan bu yana değişiklik yok
 
@@ -13407,9 +13416,6 @@ Save asset before closing?
 Save banlist in a file
 == Yasak listesini bir dosyaya kaydet
 
-Save before renaming
-== Yeniden adlandırmadan önce kaydedin
-
 Save changes
 == Değişiklikleri kaydet
 
@@ -13470,9 +13476,6 @@ Save the best demo of each race
 Save the current team
 == Geçerli takımı kaydet
 
-Save the file first
-== Önce dosyayı kaydedin
-
 Save the team as %s
 == Takımı %s olarak kaydet
 
@@ -13485,11 +13488,11 @@ Save-function is disabled on this server
 Saved
 == Kaydedildi
 
-Saved and applied %d binds
-== Kaydedildi ve %d bağlama uygulandı
-
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
+
+Saved, but could not run cfg
+== Kaydedildi, ancak CFG çalıştırılamadı
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == Ad, sohbet ayarları ve bind tekerleği ön ayarları dahil tüm istemci profillerini kaydeder ve yükler.
@@ -16761,9 +16764,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == QmClient'ı desteklediğiniz için teşekkürler
 
-That cfg file does not exist yet
-== Bu cfg dosyası henüz yok
-
 The audio device couldn't be initialised.
 == Ses cihazı başlatılamadı.
 
@@ -18059,9 +18059,6 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Başlıksız
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Sıra dışı yenileme hızları yırtılmaya yol açabilir; monitörün doğal hızını tercih edin.

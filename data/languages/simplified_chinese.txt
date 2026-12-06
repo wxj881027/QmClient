@@ -1972,7 +1972,7 @@ Bind to dummy tee
 == 绑定到分身
 
 Bind to key
-== 绑定到该键
+== 绑定按键
 
 Bind to main tee
 == 绑定到本体
@@ -2307,6 +2307,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 无法准备词表，继续使用上次成功加载的词条。
 
+Cannot read cfg file
+== 无法读取 CFG 文件
+
 Cannot read complete word list file. Previous words remain active.
 == 无法完整读取词表文件，继续使用上次成功加载的词条。
 
@@ -2399,6 +2402,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== 磁盘上的 CFG 已变更，请先重新读取再保存。
 
 cfg has no bindwheel entries
 == cfg 中没有绑定轮盘条目
@@ -6231,6 +6237,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == 加载主材质失败：%s
 
+Failed to open the link '%s' in the default web browser.
+== 无法在默认浏览器中打开链接「%s」。
+
 Failed to prepare main asset image.
 == 准备主要资源图片失败。
 
@@ -6491,9 +6500,6 @@ First page in console
 
 Fit view
 == 适配取景
-
-Fix the problems in this cfg before applying it
-== 请先修复此 cfg 中的问题再应用
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
@@ -10326,6 +10332,9 @@ No candidate files match this search.
 No cfg files yet
 == 还没有 cfg 文件
 
+No cfg open
+== 未打开 CFG
+
 No changes since last save
 == 自上次保存后没有更改
 
@@ -12852,6 +12861,9 @@ Redeem your sponsor code to unlock a custom title, shown in chat and on your nam
 Redeems a sponsor code, sets the custom title it unlocks and picks how that title looks in chat.
 == 领取认证码，设置它解锁的自定义头衔，并选择这个头衔在聊天里的显示样式。
 
+Redo
+== 重做
+
 Reduce prediction while frozen
 == 冻结时降低预测量
 
@@ -13737,9 +13749,6 @@ Save asset before closing?
 Save banlist in a file
 == 将禁止列表保存在文件中
 
-Save before renaming
-== 重命名前请先保存
-
 Save changes
 == 保存更改
 
@@ -13800,9 +13809,6 @@ Save the best demo of each race
 Save the current team
 == 保存当前队伍
 
-Save the file first
-== 请先保存文件
-
 Save the team as %s
 == 将队伍保存为 %s
 
@@ -13815,11 +13821,11 @@ Save-function is disabled on this server
 Saved
 == 已保存
 
-Saved and applied %d binds
-== 已保存并应用 %d 条绑定
-
 Saved with your title and shared with other QmClient players.
 == 随头衔一起保存，并同步给其他 QmClient 玩家。
+
+Saved, but could not run cfg
+== 已保存，无法执行 CFG
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == 保存和加载完整的客户端配置档，包括名称、聊天设置和绑定轮盘预设。
@@ -17157,9 +17163,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == 感谢您为 QmClient 做出的贡献
 
-That cfg file does not exist yet
-== 该 cfg 文件还不存在
-
 The audio device couldn't be initialised.
 == 初始化音频设备失败。
 
@@ -18485,9 +18488,6 @@ Untitled
 
 Untitled flow
 == 未命名流程
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 优先选显示器原生分辨率和刷新率，非整数缩放会让画面发软；高刷屏确认线材和显示器都支持后再选。窗口化全屏切换最快，独占全屏更适合需要最低延迟的场景。

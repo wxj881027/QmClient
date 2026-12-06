@@ -2244,6 +2244,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Не удалось подготовить список слов. Прежний список слов остаётся активным.
 
+Cannot read cfg file
+== Не удалось прочитать файл CFG
+
 Cannot read complete word list file. Previous words remain active.
 == Не удалось прочитать весь файл. Прежний список слов остаётся активным.
 
@@ -2330,6 +2333,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== Файл CFG изменился на диске. Перезагрузите его перед сохранением.
 
 cfg has no bindwheel entries
 == в cfg нет записей колёсика привязок
@@ -6084,6 +6090,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == Не удалось загрузить основной ресурс: %s
 
+Failed to open the link '%s' in the default web browser.
+== Не удалось открыть ссылку «%s» в браузере по умолчанию.
+
 Failed to prepare main asset image.
 == Не удалось подготовить основное изображение ресурса.
 
@@ -6338,9 +6347,6 @@ First page in console
 
 Fit view
 == Вписать в кадр
-
-Fix the problems in this cfg before applying it
-== Сначала исправьте проблемы в этом cfg, затем применяйте
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
@@ -10074,6 +10080,9 @@ No candidate files match this search.
 No cfg files yet
 == Файлов cfg пока нет
 
+No cfg open
+== Нет открытого CFG
+
 No changes since last save
 == Нет изменений с последнего сохранения
 
@@ -13407,9 +13416,6 @@ Save asset before closing?
 Save banlist in a file
 == Сохранить список банов в файл
 
-Save before renaming
-== Сохраните перед переименованием
-
 Save changes
 == Сохранить изменения
 
@@ -13470,9 +13476,6 @@ Save the best demo of each race
 Save the current team
 == Сохранить текущую команду
 
-Save the file first
-== Сначала сохраните файл
-
 Save the team as %s
 == Сохранить команду как %s
 
@@ -13485,11 +13488,11 @@ Save-function is disabled on this server
 Saved
 == Сохранено
 
-Saved and applied %d binds
-== Сохранено и применено привязок: %d
-
 Saved with your title and shared with other QmClient players.
 == Сохраняется вместе с титулом и передаётся другим игрокам QmClient.
+
+Saved, but could not run cfg
+== Файл сохранён, но выполнить CFG не удалось
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == Сохраняет и загружает полные профили клиента: имя, настройки чата и пресеты колеса привязок.
@@ -16761,9 +16764,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Спасибо за поддержку QmClient
 
-That cfg file does not exist yet
-== Такого файла cfg ещё нет
-
 The audio device couldn't be initialised.
 == Не удалось инициализировать аудиоустройство.
 
@@ -18059,9 +18059,6 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Без названия
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Необычные частоты обновления могут вызывать разрывы изображения; предпочитайте родную частоту монитора.

@@ -3635,6 +3635,7 @@ private:
 	// 设置页里背后是卡片，不能二次模糊。
 	void RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &BindTarget = EMPTY_BIND_SLOT,
 		const std::function<void(const CBindSlot &, const char *)> *pApplyBind = nullptr, bool ReadOnly = false, bool BlurBackdrop = false);
+	bool HandleCfgEditorInput(const IInput::CEvent &Event);
 	// 「绑定到该键」的二级面板：选按键 + 编辑 bind 代码，确认后写回绑定表。
 	static CUi::EPopupMenuFunctionResult PopupBindCfgToKey(void *pContext, CUIRect View, bool Active);
 

@@ -5460,6 +5460,8 @@ public:
 		bool SelectionUsedRelease = false;
 		int SelectionStartChar = -1;
 		int SelectionEndChar = -1;
+		int ByteOffset = pCursor->m_CharCount;
+		const auto TextOffset = [&]() { return pCursor->m_UseByteOffsets ? ByteOffset : pCursor->m_GlyphCount; };
 
 		const auto &&CheckInsideChar = [&](bool CheckOuter, vec2 CursorPos, float LastCharX, float LastCharWidth, float CharX, float CharWidth, float CharY) -> bool {
 			return (LastCharX - LastCharWidth / 2 <= CursorPos.x &&
@@ -5473,7 +5475,7 @@ public:
 			if(!SelectionStarted && !SelectionUsedCase &&
 				CheckInsideChar(CheckOuter, CursorPos, LastCharX, LastCharWidth, CharX, CharWidth, CharY))
 			{
-				SelectionChar = pCursor->m_GlyphCount;
+				SelectionChar = TextOffset();
 				SelectionStarted = !SelectionStarted;
 				SelectionUsedCase = true;
 			}
@@ -5489,7 +5491,7 @@ public:
 			if(SelectionStarted && !SelectionUsedCase &&
 				CheckOutsideChar(CheckOuter, CursorPos, CharX, CharWidth, CharY))
 			{
-				SelectionChar = pCursor->m_GlyphCount;
+				SelectionChar = TextOffset();
 				SelectionStarted = !SelectionStarted;
 				SelectionUsedCase = true;
 			}
@@ -5503,7 +5505,7 @@ public:
 			if(!SelectionStarted && !SelectionUsedCase &&
 				CheckLineEnd(CursorPos, LineEndX, CharY))
 			{
-				SelectionChar = pCursor->m_GlyphCount;
+				SelectionChar = TextOffset();
 				SelectionStarted = !SelectionStarted;
 				SelectionUsedCase = true;
 			}
@@ -5525,40 +5527,39 @@ public:
 			pCursor->m_HasCursorRenderedPosition = true;
 		};
 		const auto &&CheckCursorAtCharacter = [&](float CursorPosX, float CursorPosY) {
-			if(pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE && pCursor->m_GlyphCount == pCursor->m_CursorCharacter)
+			if(pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE && TextOffset() == pCursor->m_CursorCharacter)
 				SetCursorQuad(CursorPosX, CursorPosY);
 		};
 		const auto &&CheckSelectionSetAtCharacter = [&]() {
 			if(pCursor->m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_SET)
 				return;
-			if(pCursor->m_GlyphCount == pCursor->m_SelectionStart)
+			if(TextOffset() == pCursor->m_SelectionStart)
 			{
 				SelectionStarted = !SelectionStarted;
-				SelectionStartChar = pCursor->m_GlyphCount;
+				SelectionStartChar = TextOffset();
 				SelectionUsedPress = true;
 			}
-			if(pCursor->m_GlyphCount == pCursor->m_SelectionEnd)
+			if(TextOffset() == pCursor->m_SelectionEnd)
 			{
 				SelectionStarted = !SelectionStarted;
-				SelectionEndChar = pCursor->m_GlyphCount;
+				SelectionEndChar = TextOffset();
 				SelectionUsedRelease = true;
 			}
 		};
-		// 当前行起始处的字形序号：空行的行首就是上一行行尾，点击空行时用它定位。
-		int LineStartGlyph = 0;
+		int LineStartOffset = TextOffset();
 		const auto &&CheckCalculatedLineEnd = [&]() {
 			const float LineEndY = DrawY + pCursor->m_AlignedFontSize;
 			if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && pCursor->m_CursorCharacter == -1 &&
 				CheckLineEnd(pCursor->m_ReleaseMouse, LastCharX + LastCharWidth / 2.0f, LineEndY))
 			{
-				pCursor->m_CursorCharacter = pCursor->m_GlyphCount;
+				pCursor->m_CursorCharacter = TextOffset();
 			}
 			// 点在空行上，或点在行首左侧（这一行没有任何字形能命中）：落到该行行首，
 			// 否则点击会完全不生效，光标停在上一处，输入就插到了别的地方。
 			if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && pCursor->m_CursorCharacter == -1 &&
 				CheckLineEnd(pCursor->m_ReleaseMouse, std::numeric_limits<float>::lowest(), LineEndY))
 			{
-				pCursor->m_CursorCharacter = LineStartGlyph;
+				pCursor->m_CursorCharacter = LineStartOffset;
 			}
 			if(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE)
 			{
@@ -5567,13 +5568,13 @@ public:
 				CheckSelectionStartAtLineEnd(pCursor->m_ReleaseMouse, SelectionEndChar, SelectionUsedRelease, LineEndX, LineEndY);
 				if(SelectionStarted && !SelectionUsedRelease && CheckLineEnd(pCursor->m_ReleaseMouse, LineEndX, LineEndY))
 				{
-					SelectionEndChar = pCursor->m_GlyphCount;
+					SelectionEndChar = TextOffset();
 					SelectionStarted = !SelectionStarted;
 					SelectionUsedRelease = true;
 				}
 				if(SelectionStarted && !SelectionUsedPress && CheckLineEnd(pCursor->m_PressMouse, LineEndX, LineEndY))
 				{
-					SelectionStartChar = pCursor->m_GlyphCount;
+					SelectionStartChar = TextOffset();
 					SelectionStarted = !SelectionStarted;
 					SelectionUsedPress = true;
 				}
@@ -5597,7 +5598,8 @@ public:
 			LastCharX = DrawX;
 			LastCharWidth = 0;
 			++LineCount;
-			LineStartGlyph = pCursor->m_GlyphCount;
+			ByteOffset = pCursor->m_CharCount;
+			LineStartOffset = TextOffset();
 			return true;
 		};
 
@@ -5673,6 +5675,7 @@ public:
 			while(pCurrent < pBatchEnd || EllipsisPending)
 			{
 				const int PrevCharCount = pCursor->m_CharCount;
+				ByteOffset = PrevCharCount;
 				const bool IsEllipsis = std::exchange(EllipsisPending, false);
 				int Character = NextCharacter;
 				if(IsEllipsis)
@@ -5969,15 +5972,15 @@ public:
 
 					if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE)
 					{
-						if(pCursor->m_CursorCharacter == -1 && CheckInsideChar(pCursor->m_GlyphCount == 0, pCursor->m_ReleaseMouse, pCursor->m_GlyphCount == 0 ? std::numeric_limits<float>::lowest() : LastCharX, LastCharWidth, CharX, CharWidth, TmpY))
+						if(pCursor->m_CursorCharacter == -1 && CheckInsideChar(TextOffset() == 0, pCursor->m_ReleaseMouse, TextOffset() == 0 ? std::numeric_limits<float>::lowest() : LastCharX, LastCharWidth, CharX, CharWidth, TmpY))
 						{
-							pCursor->m_CursorCharacter = pCursor->m_GlyphCount;
+							pCursor->m_CursorCharacter = TextOffset();
 						}
 					}
 
 					if(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE)
 					{
-						if(pCursor->m_GlyphCount == 0)
+						if(TextOffset() == 0)
 						{
 							CheckSelectionStart(true, pCursor->m_PressMouse, SelectionStartChar, SelectionUsedPress, std::numeric_limits<float>::lowest(), 0, CharX, CharWidth, TmpY);
 							CheckSelectionStart(true, pCursor->m_ReleaseMouse, SelectionEndChar, SelectionUsedRelease, std::numeric_limits<float>::lowest(), 0, CharX, CharWidth, TmpY);
@@ -6035,6 +6038,7 @@ public:
 
 			if(NewLine)
 			{
+				ByteOffset = pCursor->m_CharCount;
 				if(pPrevBatchEnd == pBatchEnd)
 					break;
 				pPrevBatchEnd = pBatchEnd;
@@ -6065,6 +6069,7 @@ public:
 			}
 		}
 
+		ByteOffset = pCursor->m_CharCount;
 		if(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE)
 		{
 			pCursor->m_SelectionStart = -1;
@@ -6085,13 +6090,13 @@ public:
 		{
 			if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && pCursor->m_CursorCharacter == -1 && CheckOutsideChar(true, pCursor->m_ReleaseMouse, std::numeric_limits<float>::max(), 0, DrawY + pCursor->m_AlignedFontSize))
 			{
-				pCursor->m_CursorCharacter = pCursor->m_GlyphCount;
+				pCursor->m_CursorCharacter = TextOffset();
 			}
 			// 最后一行没有结尾换行：点在它的行首左侧时同样落到行首（下方空白仍按上面的全文末尾处理）。
 			if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && pCursor->m_CursorCharacter == -1 &&
 				CheckLineEnd(pCursor->m_ReleaseMouse, std::numeric_limits<float>::lowest(), DrawY + pCursor->m_AlignedFontSize))
 			{
-				pCursor->m_CursorCharacter = LineStartGlyph;
+				pCursor->m_CursorCharacter = LineStartOffset;
 			}
 
 			CheckCursorAtCharacter(LastSelX + LastSelWidth, DrawY);

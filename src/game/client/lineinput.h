@@ -133,6 +133,7 @@ private:
 	bool m_WasRendered;
 	// 多行输入：回车产生换行、粘贴保留换行；单行输入保持既有语义。
 	bool m_Multiline = false;
+	bool m_AnimateCaretPosition = true;
 
 	char m_ClearButtonId = 0;
 
@@ -240,6 +241,7 @@ public:
 	void SetClipboardLineCallback(const FClipboardLineCallback &pfnClipboardLineCallback) { m_pfnClipboardLineCallback = pfnClipboardLineCallback; }
 	// 多行输入由 DoEditBoxMultiLine 打开：回车写入换行，粘贴保留换行。
 	void SetMultiline(bool Multiline) { m_Multiline = Multiline; }
+	void SetAnimateCaretPosition(bool Animate) { m_AnimateCaretPosition = Animate; }
 	bool Multiline() const { return m_Multiline; }
 	void SetDisplayTextCallback(const FDisplayTextCallback &pfnDisplayTextCallback) { m_pfnDisplayTextCallback = pfnDisplayTextCallback; }
 	void SetCalculateOffsetCallback(const FCalculateOffsetCallback &pfnCalculateOffsetCallback) { m_pfnCalculateOffsetCallback = pfnCalculateOffsetCallback; }

@@ -2244,6 +2244,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == Nie można przygotować listy słów. Poprzednie słowa pozostają aktywne.
 
+Cannot read cfg file
+== Nie można odczytać pliku CFG
+
 Cannot read complete word list file. Previous words remain active.
 == Nie można odczytać całego pliku. Poprzednie słowa pozostają aktywne.
 
@@ -2330,6 +2333,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== Plik CFG zmienił się na dysku. Wczytaj go ponownie przed zapisaniem.
 
 cfg has no bindwheel entries
 == cfg nie zawiera wpisów koła wiązań
@@ -6084,6 +6090,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == Nie udało się załadować głównego zasobu: %s
 
+Failed to open the link '%s' in the default web browser.
+== Nie udało się otworzyć linku „%s” w domyślnej przeglądarce.
+
 Failed to prepare main asset image.
 == Nie udało się przygotować głównego obrazu zasobu.
 
@@ -6338,9 +6347,6 @@ First page in console
 
 Fit view
 == Dopasuj widok
-
-Fix the problems in this cfg before applying it
-== Napraw problemy w tym cfg przed zastosowaniem
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Na pełnych serwerach wiersze tabeli wyników mają stałą wysokość; przewijaj kółkiem myszy, aby zobaczyć pozostałych
@@ -10074,6 +10080,9 @@ No candidate files match this search.
 No cfg files yet
 == Brak plików cfg
 
+No cfg open
+== Brak otwartego CFG
+
 No changes since last save
 == Brak zmian od ostatniego zapisu
 
@@ -13407,9 +13416,6 @@ Save asset before closing?
 Save banlist in a file
 == Zapisz listę banów w pliku
 
-Save before renaming
-== Zapisz przed zmianą nazwy
-
 Save changes
 == Zapisz zmiany
 
@@ -13470,9 +13476,6 @@ Save the best demo of each race
 Save the current team
 == Zapisz bieżącą drużynę
 
-Save the file first
-== Najpierw zapisz plik
-
 Save the team as %s
 == Zapisz drużynę jako %s
 
@@ -13485,11 +13488,11 @@ Save-function is disabled on this server
 Saved
 == Zapisano
 
-Saved and applied %d binds
-== Zapisano i zastosowano %d przypisań
-
 Saved with your title and shared with other QmClient players.
 == Zapisywany wraz z tytułem i udostępniany innym graczom QmClient.
+
+Saved, but could not run cfg
+== Zapisano, ale nie udało się uruchomić pliku CFG
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == Zapisuje i wczytuje pełne profile klienta, w tym nazwę, ustawienia czatu i presety koła przypisań.
@@ -16761,9 +16764,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == Dziękujemy za wsparcie QmClient
 
-That cfg file does not exist yet
-== Ten plik cfg jeszcze nie istnieje
-
 The audio device couldn't be initialised.
 == Nie można zainicjować urządzenia audio.
 
@@ -18059,9 +18059,6 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == Bez tytułu
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == Nietypowe częstotliwości odświeżania mogą powodować rozrywanie obrazu; wybierz natywną częstotliwość monitora.

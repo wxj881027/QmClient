@@ -1927,7 +1927,7 @@ Bind to dummy tee
 == 綁定到分身
 
 Bind to key
-== 綁定到該鍵
+== 綁定按鍵
 
 Bind to main tee
 == 綁定到本體
@@ -2244,6 +2244,9 @@ Cannot open word list file. Previous words remain active.
 Cannot prepare word list. Previous words remain active.
 == 無法準備詞表，繼續使用上次成功載入的詞條。
 
+Cannot read cfg file
+== 無法讀取 CFG 檔案
+
 Cannot read complete word list file. Previous words remain active.
 == 無法完整讀取詞表檔案，繼續使用上次成功載入的詞條。
 
@@ -2330,6 +2333,9 @@ Ceramic White
 
 CFG
 == CFG
+
+Cfg changed on disk. Revert before saving.
+== 磁碟上的 CFG 已變更，請先重新讀取再儲存。
 
 cfg has no bindwheel entries
 == cfg 中沒有綁定輪盤條目
@@ -6084,6 +6090,9 @@ Failed to load camera path
 Failed to load main asset: %s
 == 載入主素材失敗：%s
 
+Failed to open the link '%s' in the default web browser.
+== 無法在預設瀏覽器中開啟連結「%s」。
+
 Failed to prepare main asset image.
 == 準備主要資源圖片失敗。
 
@@ -6338,9 +6347,6 @@ First page in console
 
 Fit view
 == 適配取景
-
-Fix the problems in this cfg before applying it
-== 請先修正此 cfg 中的問題再套用
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
@@ -10074,6 +10080,9 @@ No candidate files match this search.
 No cfg files yet
 == 尚無 cfg 檔案
 
+No cfg open
+== 未開啟 CFG
+
 No changes since last save
 == 自上次保存後沒有更改
 
@@ -13407,9 +13416,6 @@ Save asset before closing?
 Save banlist in a file
 == 將禁止列表保存在文件中
 
-Save before renaming
-== 重新命名前請先儲存
-
 Save changes
 == 保存更改
 
@@ -13470,9 +13476,6 @@ Save the best demo of each race
 Save the current team
 == 保存當前隊伍
 
-Save the file first
-== 請先儲存檔案
-
 Save the team as %s
 == 將隊伍保存為 %s
 
@@ -13485,11 +13488,11 @@ Save-function is disabled on this server
 Saved
 == 已儲存
 
-Saved and applied %d binds
-== 已儲存並套用 %d 條綁定
-
 Saved with your title and shared with other QmClient players.
 == 隨頭銜一起儲存，並同步給其他 QmClient 玩家。
+
+Saved, but could not run cfg
+== 已儲存，無法執行 CFG
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == 儲存與載入完整的客戶端配置文件，包含暱稱、聊天設定和綁定輪盤預設。
@@ -16761,9 +16764,6 @@ Thank you for your company and trust. This is what gives me the courage to keep 
 Thanks for supporting QmClient
 == 感謝您為 QmClient 做出的貢獻
 
-That cfg file does not exist yet
-== 該 cfg 檔案還不存在
-
 The audio device couldn't be initialised.
 == 初始化音頻設備失敗。
 
@@ -18059,9 +18059,6 @@ Untick "Use original style" to reach "Background color", the countdown options a
 
 Untitled
 == 未命名
-
-untitled.cfg
-== untitled.cfg
 
 Unusual refresh rates can cause tearing; prefer the monitor's native rate.
 == 優先選顯示器原生解析度和重新整理率，非整數縮放會讓畫面發軟；高刷屏確認線材和顯示器都支援後再選。視窗化全螢幕切換最快，獨佔全螢幕更適合需要最低延遲的場景。

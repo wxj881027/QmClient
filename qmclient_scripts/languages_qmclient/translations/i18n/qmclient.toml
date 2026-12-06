@@ -45668,8 +45668,8 @@ polish = "Działa dowolna komenda konsoli, np. +fire, say gg lub exec qm_bind/x.
 [[message]]
 key = "Bind to key"
 [message.translations]
-simplified_chinese = "绑定到该键"
-traditional_chinese = "綁定到該鍵"
+simplified_chinese = "绑定按键"
+traditional_chinese = "綁定按鍵"
 japanese = "このキーに割り当て"
 korean = "이 키에 바인드"
 russian = "Привязать к клавише"
@@ -45968,6 +45968,86 @@ brazilian_portuguese = "Novo cfg"
 portuguese = "Novo cfg"
 turkish = "Yeni cfg"
 polish = "Nowy cfg"
+
+[[message]]
+key = "Cannot read cfg file"
+[message.translations]
+simplified_chinese = "无法读取 CFG 文件"
+traditional_chinese = "無法讀取 CFG 檔案"
+japanese = "CFG ファイルを読み込めません"
+korean = "CFG 파일을 읽을 수 없습니다"
+russian = "Не удалось прочитать файл CFG"
+german = "CFG-Datei konnte nicht gelesen werden"
+spanish = "No se pudo leer el archivo CFG"
+french = "Impossible de lire le fichier CFG"
+brazilian_portuguese = "Não foi possível ler o arquivo CFG"
+portuguese = "Não foi possível ler o ficheiro CFG"
+turkish = "CFG dosyası okunamadı"
+polish = "Nie można odczytać pliku CFG"
+
+[[message]]
+key = "Cfg changed on disk. Revert before saving."
+[message.translations]
+simplified_chinese = "磁盘上的 CFG 已变更，请先重新读取再保存。"
+traditional_chinese = "磁碟上的 CFG 已變更，請先重新讀取再儲存。"
+japanese = "ディスク上の CFG が変更されました。保存する前に再読み込みしてください。"
+korean = "디스크의 CFG 파일이 변경되었습니다. 저장하기 전에 다시 불러오세요."
+russian = "Файл CFG изменился на диске. Перезагрузите его перед сохранением."
+german = "Die CFG-Datei wurde auf dem Datenträger geändert. Lade sie vor dem Speichern neu."
+spanish = "El CFG cambió en el disco. Vuelve a cargarlo antes de guardar."
+french = "Le CFG sur le disque a changé. Rechargez-le avant d’enregistrer."
+brazilian_portuguese = "O CFG no disco foi alterado. Recarregue-o antes de salvar."
+portuguese = "O CFG no disco foi alterado. Recarrega-o antes de guardar."
+turkish = "Diskteki CFG değişti. Kaydetmeden önce yeniden yükleyin."
+polish = "Plik CFG zmienił się na dysku. Wczytaj go ponownie przed zapisaniem."
+
+[[message]]
+key = "Failed to open the link '%s' in the default web browser."
+[message.translations]
+simplified_chinese = "无法在默认浏览器中打开链接「%s」。"
+traditional_chinese = "無法在預設瀏覽器中開啟連結「%s」。"
+japanese = "既定のブラウザーでリンク「%s」を開けませんでした。"
+korean = "기본 브라우저에서 링크 '%s'을(를) 열 수 없습니다."
+russian = "Не удалось открыть ссылку «%s» в браузере по умолчанию."
+german = "Der Link „%s“ konnte nicht im Standardbrowser geöffnet werden."
+spanish = "No se pudo abrir el enlace «%s» en el navegador predeterminado."
+french = "Impossible d’ouvrir le lien « %s » dans le navigateur par défaut."
+brazilian_portuguese = "Não foi possível abrir o link '%s' no navegador padrão."
+portuguese = "Não foi possível abrir a ligação «%s» no navegador predefinido."
+turkish = "'%s' bağlantısı varsayılan tarayıcıda açılamadı."
+polish = "Nie udało się otworzyć linku „%s” w domyślnej przeglądarce."
+
+[[message]]
+key = "Saved, but could not run cfg"
+[message.translations]
+simplified_chinese = "已保存，无法执行 CFG"
+traditional_chinese = "已儲存，無法執行 CFG"
+japanese = "保存しましたが、CFG を実行できませんでした"
+korean = "저장했지만 CFG를 실행할 수 없습니다"
+russian = "Файл сохранён, но выполнить CFG не удалось"
+german = "Gespeichert, aber die CFG-Datei konnte nicht ausgeführt werden"
+spanish = "Guardado, pero no se pudo ejecutar el CFG"
+french = "Enregistré, mais impossible d’exécuter le CFG"
+brazilian_portuguese = "Salvo, mas não foi possível executar o CFG"
+portuguese = "Guardado, mas não foi possível executar o CFG"
+turkish = "Kaydedildi, ancak CFG çalıştırılamadı"
+polish = "Zapisano, ale nie udało się uruchomić pliku CFG"
+
+[[message]]
+key = "No cfg open"
+[message.translations]
+simplified_chinese = "未打开 CFG"
+traditional_chinese = "未開啟 CFG"
+japanese = "CFG を開いていません"
+korean = "열린 CFG 없음"
+russian = "Нет открытого CFG"
+german = "Keine CFG geöffnet"
+spanish = "Ningún CFG abierto"
+french = "Aucun CFG ouvert"
+brazilian_portuguese = "Nenhum CFG aberto"
+portuguese = "Nenhum CFG aberto"
+turkish = "Açık CFG yok"
+polish = "Brak otwartego CFG"
 
 [[message]]
 key = "No cfg files yet"
