@@ -37,7 +37,10 @@ CControls::CControls()
 void CControls::OnReset()
 {
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-		ResetInput(Dummy, EHookReset::RELEASE_HELD);
+	{
+		ResetInput(Dummy, EHookReset::RELEASE_HELD, true);
+		m_aFastInput[Dummy] = m_aInputData[Dummy];
+	}
 	m_FastInputHookAction = false;
 	m_FastInputFireAction = false;
 
@@ -47,9 +50,9 @@ void CControls::OnReset()
 	m_LastSendTime = 0;
 }
 
-void CControls::ResetInput(int Dummy, EHookReset HookReset)
+void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 {
-	ResetHeldInput(m_aLastData[Dummy], m_aInputData[Dummy], HookReset);
+	ResetHeldInput(m_aLastData[Dummy], m_aInputData[Dummy], HookReset, RebaseCounters);
 
 	m_aInputDirectionLeft[Dummy] = 0;
 	m_aInputDirectionRight[Dummy] = 0;
