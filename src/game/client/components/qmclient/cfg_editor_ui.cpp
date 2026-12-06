@@ -78,7 +78,7 @@ namespace
 		int m_Tool = 0;
 		bool m_FocusTool = false;
 		int m_FindDirection = 0;
-		CButtonContainer m_ApplyButton, m_FindButton, m_NextMatch, m_ReplaceMatch, m_ReplaceAll;
+		CButtonContainer m_FindButton, m_NextMatch, m_ReplaceMatch, m_ReplaceAll;
 		std::vector<CButtonContainer> m_vIssueButtons;
 		bool m_SaveRequested = false;
 		std::vector<QmConsoleText::SRange> m_vLinks;
@@ -814,6 +814,87 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	static const char s_RootPathTooltipId = 0;
 	static CUi::SConfirmPopupContext s_DeleteConfirm;
 	static std::string s_DeletePath;
+	static std::optional<std::string> s_RenameName;
+	const auto RequestFileChange = [&](const std::string &Path, const char *pNewName) {
+		if(pNewName)
+		{
+			const std::string NewPath = qm_cfg_editor::BuildCfgPath(pNewName);
+			if(NewPath.empty() || NewPath == Path)
+			{
+				CommitRename(State, pStorage, Path, pNewName);
+				return;
+			}
+		}
+		std::string References;
+		size_t Omitted = 0;
+		const auto RefersToPath = [&](std::string_view Text) {
+			auto vRefs = qm_cfg_editor::CollectExecRefs(Text);
+			return std::any_of(vRefs.begin(), vRefs.end(), [&](auto &Ref) {
+#if defined(CONF_FAMILY_WINDOWS)
+				std::replace(Ref.m_Path.begin(), Ref.m_Path.end(), '\\', '/');
+				return str_comp_nocase(Ref.m_Path.c_str(), Path.c_str()) == 0;
+#else
+				return Ref.m_Path == Path;
+#endif
+			});
+		};
+		const auto AddReference = [&](const char *pName) {
+			if(References.size() + str_length(pName) >= 640)
+			{
+				++Omitted;
+				return;
+			}
+			References += "\n";
+			References += pName;
+		};
+		auto &Binds = GameClient()->m_Binds;
+		for(int Modifier = 0; Modifier < KeyModifier::COMBINATION_COUNT; ++Modifier)
+			for(int Key = KEY_FIRST + 1; Key < KEY_LAST; ++Key)
+				if(const char *pBind = Binds.Get(Key, Modifier); *pBind && RefersToPath(pBind))
+				{
+					char aKey[64];
+					Binds.GetKeyBindName(Key, Modifier, aKey, sizeof(aKey));
+					AddReference(aKey);
+				}
+		std::vector<std::string> vFiles;
+		pStorage->ListDirectory(IStorage::TYPE_SAVE, qm_cfg_editor::CFG_FOLDER, CollectCfgFile, &vFiles);
+		std::sort(vFiles.begin(), vFiles.end());
+		for(const auto &Name : vFiles)
+		{
+			const std::string Source = std::string(qm_cfg_editor::CFG_FOLDER) + "/" + Name;
+			std::string Text;
+			bool Bom = false;
+			if(Source != Path && ReadCfgText(pStorage, Source, Text, Bom) && RefersToPath(Text))
+				AddReference(Name.c_str());
+		}
+		if(pNewName && References.empty() && Omitted == 0)
+		{
+			CommitRename(State, pStorage, Path, pNewName);
+			return;
+		}
+		s_DeletePath = Path;
+		s_RenameName = pNewName ? std::optional<std::string>(pNewName) : std::nullopt;
+		s_DeleteConfirm.Reset();
+		s_DeleteConfirm.DefaultButtons();
+		s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
+		str_copy(s_DeleteConfirm.m_aTitle, pNewName ? Localize("Rename") : Localize("Delete cfg"));
+		char aMessage[256];
+		if(pNewName)
+			str_format(aMessage, sizeof(aMessage), "%s → %s", LeafName(Path).c_str(), pNewName);
+		else
+			str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), LeafName(Path).c_str());
+		std::string Message = aMessage;
+		if(!References.empty() || Omitted)
+		{
+			Message += "\n";
+			Message += Localize("These references will stop working:");
+			Message += References;
+			if(Omitted)
+				Message += "\n(+" + std::to_string(Omitted) + ")";
+		}
+		str_copy(s_DeleteConfirm.m_aMessage, Message.c_str());
+		Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
+	};
 
 	// ==== 左侧文件树：DDNet → qm_bind → *.cfg ====
 	const float RailWidth = std::min(ui_token::cfg_editor::FILE_RAIL_WIDTH * Scale, MainView.w * ui_token::cfg_editor::FILE_RAIL_RATIO);
@@ -976,7 +1057,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					const ui_widget::EInlineEditResult RenameResult = ui_widget::InlineEditableLabel(Ctx, &State.m_RenameEdit, State.m_vFiles[Index].c_str(), RowBody, RenameOptions);
 					if(RenameResult == ui_widget::EInlineEditResult::COMMITTED)
 					{
-						CommitRename(State, pStorage, Path, State.m_RenameEdit.m_Input.GetString());
+						RequestFileChange(Path, State.m_RenameEdit.m_Input.GetString());
 						State.m_RenamePath.clear();
 					}
 					else if(RenameResult == ui_widget::EInlineEditResult::CANCELED)
@@ -1014,15 +1095,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 							   IGraphics::CORNER_ALL, !RenderOnly, std::nullopt, true, nullptr, nullptr, -1.0f, std::nullopt) &&
 							!RenderOnly)
 						{
-							s_DeletePath = Path;
-							s_DeleteConfirm.Reset();
-							s_DeleteConfirm.DefaultButtons();
-							s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-							str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete cfg"));
-							char aMessage[256];
-							str_format(aMessage, sizeof(aMessage), Localize("Delete %s? This cannot be undone."), State.m_vFiles[Index].c_str());
-							str_copy(s_DeleteConfirm.m_aMessage, aMessage);
-							Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
+							RequestFileChange(Path, nullptr);
 						}
 					}
 					if(RowHovered)
@@ -1053,24 +1126,30 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	{
 		s_DeleteConfirm.Reset();
 		if(!s_DeletePath.empty())
-			DeleteCfgFile(State, pStorage, s_DeletePath);
+		{
+			if(!s_RenameName)
+				DeleteCfgFile(State, pStorage, s_DeletePath);
+			else
+				CommitRename(State, pStorage, s_DeletePath, s_RenameName->c_str());
+		}
 		s_DeletePath.clear();
+		s_RenameName.reset();
 	}
 	else if(!RenderOnly && s_DeleteConfirm.m_Result == CUi::SConfirmPopupContext::CANCELED)
 	{
 		s_DeleteConfirm.Reset();
 		s_DeletePath.clear();
+		s_RenameName.reset();
 	}
 
 	// ==== 工具条：只读面包屑 + 双击改名的标题 + 胶囊/图标动作 ====
 	bool RequestBindPopup = false;
 	{
 		CUIRect Inner = Toolbar;
-		CUIRect SaveRect, ApplyRect, FindRect, RevertRect, BindRect;
+		CUIRect SaveRect, FindRect, RevertRect, BindRect;
 		CUIRect UndoRect, RedoRect;
 		const float BindWidth = std::min(Inner.w * 0.28f, Metrics.m_BodySize * 10.0f);
 		Inner.VSplitRight(RowH, &Inner, &SaveRect);
-		Inner.VSplitRight(RowH, &Inner, &ApplyRect);
 		Inner.VSplitRight(RowH, &Inner, &FindRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 		Inner.VSplitRight(RowH, &Inner, &RedoRect);
@@ -1125,7 +1204,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			const std::string LoadedLeaf = LeafName(State.m_LoadedPath);
 			const auto TitleResult = ui_widget::InlineEditableLabel(Ctx, &State.m_TitleEdit, LoadedLeaf.c_str(), TitleRect, TitleOptions);
 			if(!RenderOnly && TitleResult == ui_widget::EInlineEditResult::COMMITTED)
-				CommitRename(State, pStorage, State.m_LoadedPath, State.m_TitleEdit.m_Input.GetString());
+				RequestFileChange(State.m_LoadedPath, State.m_TitleEdit.m_Input.GetString());
 			if(!RenderOnly && Ui()->MouseInside(&TitleRect))
 				GameClient()->m_Tooltips.DoToolTip(&State.m_TitleEdit.m_Input, &TitleRect, Localize("Double-click to rename"));
 		}
@@ -1185,26 +1264,6 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 			State.m_SaveRequested = false;
 		if(CanSave && (SaveClicked || SaveRequested))
 			SaveNow(Localize("Saved"));
-		if(ui_widget::DoIconButton(Ctx, &State.m_ApplyButton, EQmIcon::PLAY, FONT_ICON_PLAY, 0, ApplyRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
-			   HasDocument && !State.m_Editor.IsEmpty(), std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
-		{
-			const char *pText = State.m_Editor.GetString();
-			if(qm_cfg_editor::ExecsItself(pText, State.m_LoadedPath))
-				SetMessage(State, Localize("This cfg execs itself and would loop forever"), true);
-			else if(!ValidateCfg(pText, GameClient()->m_Binds, *pConsole).empty())
-			{
-				// 让状态栏显示具体行号及原因。
-				SetMessage(State, nullptr, false);
-			}
-			else if(SaveNow(Localize("Saved")))
-			{
-				if(!pConsole->ExecuteFile(State.m_LoadedPath.c_str(), IConsole::CLIENT_ID_UNSPECIFIED, true, IStorage::TYPE_SAVE, true))
-					SetMessage(State, Localize("Saved, but could not run cfg"), true);
-				else
-					SetMessage(State, Localize("Applied"), false);
-			}
-		}
-		GameClient()->m_Tooltips.DoToolTip(&State.m_ApplyButton, &ApplyRect, Localize("Save and apply"));
 		if(ui_widget::DoIconButton(Ctx, &State.m_FindButton, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, FindRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
 			   HasDocument, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 		{
@@ -1218,8 +1277,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 
 		// 「绑定到该键」是文字动作，按胶囊按钮呈现（长条自动取胶囊端头），
 		// 点开的是选键 + 写命令的二级面板。
-		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, Localize("Bind to key"), BindRect, !HasDocument))
-			RequestBindPopup = true;
+		const bool SaveBeforeBinding = State.IsDirty();
+		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, SaveBeforeBinding ? Localize("Save and bind") : Localize("Bind to key"), BindRect, !HasDocument))
+			RequestBindPopup = !SaveBeforeBinding || SaveNow(Localize("Saved"));
 		GameClient()->m_Tooltips.DoToolTip(&State.m_BindButton, &BindRect, Localize("Pick a key and edit the bind command"));
 	}
 
@@ -1808,10 +1868,20 @@ CUi::EPopupMenuFunctionResult CMenus::PopupBindCfgToKey(void *pContext, CUIRect 
 	const bool HasKey = pPopup->m_Slot.m_Key > 0 && pPopup->m_Slot.m_Key < KEY_LAST;
 	const bool HasCommand = !pPopup->m_Command.IsEmpty();
 	const bool CanConfirm = Interactive && HasKey && HasCommand;
+	const char *pExisting = HasKey ? pMenus->GameClient()->m_Binds.Get(pPopup->m_Slot) : "";
+	const bool Replacing = *pExisting && str_comp(pExisting, pPopup->m_Command.GetString()) != 0;
+	if(Replacing)
+	{
+		SLabelProperties Props;
+		Props.m_MaxWidth = std::max(1.0f, View.w);
+		Props.m_EllipsisAtEnd = true;
+		pMenus->Ui()->DoLabel(&View, pExisting, Metrics.m_SmallSize, TEXTALIGN_TL, Props);
+		pMenus->GameClient()->m_Tooltips.DoToolTipForRect(&pPopup->m_ConfirmButton, &View, pExisting);
+	}
 
 	if(ui_widget::SecondaryButton(Ctx, &pPopup->m_CancelButton, Localize("Cancel"), CancelRect, !Interactive))
 		return CUi::POPUP_CLOSE_CURRENT;
-	if(ui_widget::PrimaryButton(Ctx, &pPopup->m_ConfirmButton, Localize("Apply"), ConfirmRect, !CanConfirm))
+	if(ui_widget::PrimaryButton(Ctx, &pPopup->m_ConfirmButton, Replacing ? Localize("Replace binding") : Localize("Bind to key"), ConfirmRect, !CanConfirm))
 	{
 		if(HasKey && HasCommand)
 		{
