@@ -477,6 +477,9 @@ a player
 A player name is required.
 == Oyuncu adı gereklidir.
 
+A preset with this name already exists
+== Bu ada sahip bir ön ayar zaten var
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == Bir oyuncunun yanında açılan ve fısıldama, izleme, skin kopyalama gibi hızlı işlemler sunan radyal menü.
 
@@ -1142,9 +1145,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == Uygula
-
-Apply a preset first
-== Önce bir ön ayar uygulayın
 
 Apply a random skin from the dummy queue
 == Kukla kuyruğundan rastgele bir skin uygula
@@ -3672,6 +3672,9 @@ Create a profile, edit it, then switch profiles before playing on a different se
 Create a random skin
 == Rastgele bir skin oluştur
 
+Create preset
+== Ön ayar oluştur
+
 Created
 == Oluşturulma
 
@@ -3755,6 +3758,9 @@ Custom
 
 custom
 == özel
+
+Custom (draft)
+== Özel (taslak)
 
 Custom API key
 == Özel API anahtarı
@@ -5699,6 +5705,9 @@ Enter a phrase.
 
 Enter a player or clan name first
 == Önce bir oyuncu veya klan adı girin
+
+Enter a preset name
+== Bir ön ayar adı girin
 
 Enter a valid group name (other than none)
 == Geçerli bir grup adı girin (none dışında)
@@ -10647,9 +10656,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== Yeniden adlandırma iletişim kutusunu aç
-
 Open settings
 == Ayarları aç
 
@@ -11720,6 +11726,9 @@ Preset %d
 
 Preset bar
 == Ön ayar çubuğu
+
+Preset limit reached
+== Ön ayar sınırına ulaşıldı
 
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == libx264 ile video kodlarken ön ayar, varsayılan 5 (medium), 0 ultrafast, 9 placebo (en yavaş, önerilmez)
@@ -12921,8 +12930,17 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == Özel listelerde eşleşen her UTF-8 baytı, ortak listede ise her karakter için bir değiştirme karakteri gösterir. Kapalıyken eşleşmenin tamamı için tek karakter kullanır.
 
+Replace
+== Değiştir
+
+Replace all
+== Tümünü değiştir
+
 Replace all friends
 == Tüm arkadaşları değiştir
+
+Replace binding
+== Bağlamayı değiştir
 
 Replace entity and wall textures with procedural fills and effects
 == Varlık ve duvar dokularını prosedürel dolgu ve efektlerle değiştirir.
@@ -13170,6 +13188,9 @@ Restore old single-segment hook collision line behavior
 Restore recommended
 == Önerilenleri geri yükle
 
+Restore the applied skin queue preset
+== Uygulanan görünüm sırası ön ayarını geri yükle
+
 Restore the practice world to the state it had when fast practice was enabled
 == Pratik dünyasını hızlı pratik açıldığı andaki duruma döndürür
 
@@ -13407,8 +13428,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == Düzenleyiciyi kapatmadan önce tüm değişiklikler kaydedilsin mi?
 
-Save and apply
-== Kaydet ve uygula
+Save and bind
+== Kaydet ve bağla
 
 Save asset before closing?
 == Kapatmadan önce varlık kaydedilsin mi?
@@ -13421,9 +13442,6 @@ Save changes
 
 Save changes back to this preset
 == Değişiklikleri bu ön ayara kaydet
-
-Save current queue as a new preset
-== Geçerli sırayı yeni bir ön ayar olarak kaydet
 
 Save drawings to a given csv file (defaults to map name)
 == Çizimleri verilen bir csv dosyasına kaydet (varsayılan harita adı)
@@ -13490,9 +13508,6 @@ Saved
 
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
-
-Saved, but could not run cfg
-== Kaydedildi, ancak CFG çalıştırılamadı
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == Ad, sohbet ayarları ve bind tekerleği ön ayarları dahil tüm istemci profillerini kaydeder ve yükler.
@@ -14963,6 +14978,9 @@ Show practice timer
 
 Show pressed keys
 == Basılan tuşları göster
+
+Show Qm antibot status
+== Qm antibot durumunu göster
 
 Show Qm badge
 == Qm rozetini göster
@@ -16940,6 +16958,9 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Bu seçenekler yalnızca senin istemcindeki tahmini değiştirir; diğer oyuncuların gördüğü etkilenmez.
+
+These references will stop working:
+== Şu başvurular artık çalışmayacak:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Düşünme denetimi model sunucusuna bağlıdır. Sunucu varsayılanları düşünmenin kapalı olduğunu garanti etmez.

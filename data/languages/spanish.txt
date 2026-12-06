@@ -477,6 +477,9 @@ a player
 A player name is required.
 == Se requiere un nombre de jugador.
 
+A preset with this name already exists
+== Ya existe un preajuste con este nombre
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == Un menú radial que se abre junto a un jugador y ofrece acciones rápidas como susurrar, observar o copiar la skin.
 
@@ -1142,9 +1145,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == Aplicar
-
-Apply a preset first
-== Aplica un preset primero
 
 Apply a random skin from the dummy queue
 == Aplicar una skin aleatoria de la cola del Dummy
@@ -3672,6 +3672,9 @@ Create a profile, edit it, then switch profiles before playing on a different se
 Create a random skin
 == Crear un skin aleatorio
 
+Create preset
+== Crear preajuste
+
 Created
 == Creado
 
@@ -3755,6 +3758,9 @@ Custom
 
 custom
 == personalizado
+
+Custom (draft)
+== Personalizado (borrador)
 
 Custom API key
 == Clave API personalizada
@@ -5699,6 +5705,9 @@ Enter a phrase.
 
 Enter a player or clan name first
 == Introduce primero un nombre de jugador o clan
+
+Enter a preset name
+== Introduce un nombre de preajuste
 
 Enter a valid group name (other than none)
 == Introduce un nombre de grupo válido (distinto de none)
@@ -10647,9 +10656,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== Abrir diálogo de renombrar
-
 Open settings
 == Abrir ajustes
 
@@ -11720,6 +11726,9 @@ Preset %d
 
 Preset bar
 == Barra de preconfiguraciones
+
+Preset limit reached
+== Se alcanzó el límite de preajustes
 
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == Preajuste al codificar video con libx264, predeterminado 5 (medium), 0 es ultrafast, 9 es placebo (más lento, no recomendado)
@@ -12921,8 +12930,17 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == En listas personalizadas se muestra un carácter de reemplazo por byte UTF-8 de la coincidencia; en la lista pública, uno por carácter. Al desactivar, solo se muestra uno por coincidencia.
 
+Replace
+== Reemplazar
+
+Replace all
+== Reemplazar todo
+
 Replace all friends
 == Reemplazar todos los amigos
+
+Replace binding
+== Reemplazar vinculación
 
 Replace entity and wall textures with procedural fills and effects
 == Sustituye las texturas de entidades y muros por rellenos y efectos procedurales.
@@ -13170,6 +13188,9 @@ Restore old single-segment hook collision line behavior
 Restore recommended
 == Restaurar recomendados
 
+Restore the applied skin queue preset
+== Restaurar el preajuste aplicado de la cola de aspectos
+
 Restore the practice world to the state it had when fast practice was enabled
 == Devuelve el mundo de práctica al estado que tenía al activar la práctica rápida
 
@@ -13407,8 +13428,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == ¿Guardar todos los cambios antes de apagar el editor?
 
-Save and apply
-== Guardar y aplicar
+Save and bind
+== Guardar y vincular
 
 Save asset before closing?
 == ¿Guardar el activo antes de cerrar?
@@ -13421,9 +13442,6 @@ Save changes
 
 Save changes back to this preset
 == Guardar cambios en este preset
-
-Save current queue as a new preset
-== Guardar la cola actual como una nueva preconfiguración
 
 Save drawings to a given csv file (defaults to map name)
 == Guardar dibujos en un archivo csv dado (por defecto el nombre del mapa)
@@ -13490,9 +13508,6 @@ Saved
 
 Saved with your title and shared with other QmClient players.
 == Se guarda con tu título y se comparte con otros jugadores de QmClient.
-
-Saved, but could not run cfg
-== Guardado, pero no se pudo ejecutar el CFG
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == Guarda y carga perfiles completos del cliente, incluidos nombre, ajustes de chat y preajustes de la rueda de binds.
@@ -14963,6 +14978,9 @@ Show practice timer
 
 Show pressed keys
 == Mostrar teclas presionadas
+
+Show Qm antibot status
+== Mostrar estado antibot de Qm
 
 Show Qm badge
 == Mostrar insignia de Qm
@@ -16940,6 +16958,9 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Estas opciones solo cambian la predicción en tu cliente; no afectan a lo que ven los demás jugadores.
+
+These references will stop working:
+== Las siguientes referencias dejarán de funcionar:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == El control del razonamiento depende del servidor del modelo. Los valores predeterminados no garantizan que esté desactivado.

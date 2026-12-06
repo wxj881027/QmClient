@@ -1554,6 +1554,7 @@ void CSkins::OnConsoleInit()
 	Console()->Register("add_dummy_skin_queue_preset_item", "i[preset_index] s[skin_name]", CFGFLAG_CLIENT, ConAddDummySkinQueuePresetItem, this, "Add a skin to a dummy queue preset");
 	Console()->Register("add_skin_queue_preset_item_ex", "i[preset_index] s[skin_name] i[use_custom_color] i[color_body] i[color_feet]", CFGFLAG_CLIENT, ConAddSkinQueuePresetItemEx, this, "Add a colored skin to a queue preset");
 	Console()->Register("add_dummy_skin_queue_preset_item_ex", "i[preset_index] s[skin_name] i[use_custom_color] i[color_body] i[color_feet]", CFGFLAG_CLIENT, ConAddDummySkinQueuePresetItemEx, this, "Add a colored skin to a dummy queue preset");
+	Console()->Register("qm_skin_queue_applied_preset", "i[dummy] i[preset_index]", CFGFLAG_CLIENT, ConAppliedSkinQueuePreset, this, "Restore the applied skin queue preset");
 	Console()->Register("random_skin_queue", "", CFGFLAG_CLIENT, ConRandomSkinQueue, this, "Apply a random skin from the queue");
 	Console()->Register("random_dummy_skin_queue", "", CFGFLAG_CLIENT, ConRandomDummySkinQueue, this, "Apply a random skin from the dummy queue");
 
@@ -2151,6 +2152,7 @@ void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)
 			m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);
 		}
 		m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;
+		m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 		return;
 	}
 
@@ -2181,6 +2183,7 @@ void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)
 	}
 	ClampSkinQueueIndex(Dummy);
 	m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;
+	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 
 	m_aSkinQueueElapsed[Dummy] = 0ns;
 	m_aSkinQueueLastUpdate[Dummy].reset();
@@ -4441,9 +4444,11 @@ bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody,
 
 bool CSkins::AddActiveSkinQueue(const char *pName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy)
 {
-	// The playing queue (m_aSkinQueue) is the only editable workspace now;
-	// presets are read-only templates until Save / Save-As.
-	return AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy);
+	const int Applied = AppliedSkinQueuePresetIndex(Dummy);
+	if(!AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy))
+		return false;
+	PrepareSkinQueueEdit(Dummy, Applied);
+	return true;
 }
 
 bool CSkins::RemoveSkinQueue(const char *pName, int Dummy)
@@ -4466,6 +4471,7 @@ bool CSkins::RemoveSkinQueue(const CSkinQueueEntry &Entry, int Dummy)
 	}
 
 	const int RemovedIndex = (int)(It - Queue.begin());
+	PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
 	Queue.erase(It);
 	int &QueueIndex = SkinQueueIndexVar(Dummy);
 	m_aSkinQueueDirty[Dummy] = true;
@@ -4497,6 +4503,7 @@ void CSkins::MoveSkinQueueItem(size_t FromIndex, size_t ToIndex, int Dummy)
 		return;
 	}
 
+	PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
 	CSkinQueueEntry Moving = std::move(Queue[FromIndex]);
 	Queue.erase(Queue.begin() + FromIndex);
 	Queue.insert(Queue.begin() + ToIndex, std::move(Moving));
@@ -4551,11 +4558,8 @@ bool CSkins::ShuffleSkinQueue(int Dummy)
 {
 	if(Dummy < 0 || Dummy >= NUM_DUMMIES || m_aSkinQueue[Dummy].size() < 2)
 		return false;
+	PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
 	SkinQueueIndexVar(Dummy) = ShuffleSkinQueueEntries(m_aSkinQueue[Dummy], SkinQueueIndexVar(Dummy), (uint32_t)rand());
-	// 服务器预设是动态快照，编辑顺序后转为自定义队列，防止下一次同步覆盖排序。
-	SkinQueueRotateMapVar(Dummy) = 0;
-	if(m_aAppliedSkinQueuePresetIndex[Dummy] == (int)SKIN_QUEUE_SERVER_PRESET)
-		m_aAppliedSkinQueuePresetIndex[Dummy] = -1;
 	m_aSkinQueueDirty[Dummy] = true;
 	m_SkinList.ForceRefresh();
 	return true;
@@ -4567,7 +4571,9 @@ void CSkins::TrimSkinQueueToLimit(int Dummy)
 	const int Limit = maximum(0, SkinQueueLengthVar(Dummy));
 	if((int)Queue.size() > Limit)
 	{
+		PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
 		Queue.resize(Limit);
+		m_aSkinQueueDirty[Dummy] = true;
 		m_SkinList.ForceRefresh();
 	}
 	ClampSkinQueueIndex(Dummy);
@@ -4634,23 +4640,114 @@ bool CSkins::AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, bool
 	return true;
 }
 
+void CSkins::PrepareSkinQueueEdit(int Dummy, int Applied)
+{
+	if(Applied == (int)SKIN_QUEUE_SERVER_PRESET || SkinQueueRotateMapVar(Dummy))
+	{
+		// 手动编辑服务器队列后，停止同步，保留当前快照。
+		SkinQueueRotateMapVar(Dummy) = 0;
+		m_aAppliedSkinQueuePresetIndex[Dummy] = -1;
+	}
+	else
+		m_aAppliedSkinQueuePresetIndex[Dummy] = Applied;
+	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
+}
+
+int CSkins::AppliedSkinQueuePresetIndex(int Dummy) const
+{
+	const int Applied = m_aAppliedSkinQueuePresetIndex[Dummy];
+	if(m_aSkinQueuePresetIdentityKnown[Dummy])
+		return Applied >= 0 && (size_t)Applied < m_vSkinQueuePresets.size() ? Applied : -1;
+	if(SkinQueueRotateMapVar(Dummy))
+		return (int)SKIN_QUEUE_SERVER_PRESET;
+	if(Applied >= 0 || m_aSkinQueue[Dummy].empty())
+		return Applied >= 0 && (size_t)Applied < m_vSkinQueuePresets.size() ? Applied : -1;
+
+	int Match = -1;
+	for(size_t i = 0; i < m_vSkinQueuePresets.size(); ++i)
+	{
+		const auto &Preset = m_vSkinQueuePresets[i];
+		if(Preset.Kind() != CSkinQueuePreset::EKind::USER || Preset.m_Queue != m_aSkinQueue[Dummy])
+			continue;
+		if(Match >= 0)
+			return -1;
+		Match = (int)i;
+	}
+	return Match;
+}
+
+bool CSkins::SkinQueueDirty(int Dummy) const
+{
+	const int Applied = m_aAppliedSkinQueuePresetIndex[Dummy];
+	if(m_aSkinQueuePresetIdentityKnown[Dummy])
+	{
+		if(Applied == (int)SKIN_QUEUE_SERVER_PRESET)
+			return false;
+		if(Applied < 0 || (size_t)Applied >= m_vSkinQueuePresets.size())
+		{
+			const auto &Queue = m_aSkinQueue[Dummy];
+			return !Queue.empty() && std::none_of(m_vSkinQueuePresets.begin(), m_vSkinQueuePresets.end(), [&](const CSkinQueuePreset &Preset) {
+				return Preset.Kind() == CSkinQueuePreset::EKind::USER && Queue == Preset.m_Queue;
+			});
+		}
+		return m_aSkinQueueDirty[Dummy] && m_aSkinQueue[Dummy] != m_vSkinQueuePresets[Applied].m_Queue;
+	}
+	if(SkinQueueRotateMapVar(Dummy))
+		return false;
+	if(Applied < 0 || (size_t)Applied >= m_vSkinQueuePresets.size())
+	{
+		const auto &Queue = m_aSkinQueue[Dummy];
+		return !Queue.empty() && std::none_of(m_vSkinQueuePresets.begin(), m_vSkinQueuePresets.end(), [&](const CSkinQueuePreset &Preset) {
+			return Preset.Kind() == CSkinQueuePreset::EKind::USER && Queue == Preset.m_Queue;
+		});
+	}
+	return m_aSkinQueueDirty[Dummy] && m_aSkinQueue[Dummy] != m_vSkinQueuePresets[Applied].m_Queue;
+}
+
+CSkins::ESkinQueuePresetNameError CSkins::ValidateSkinQueuePresetName(const char *pName, int PresetIndex) const
+{
+	char aName[MAX_SKIN_LENGTH];
+	str_copy(aName, str_utf8_skip_whitespaces(pName), sizeof(aName));
+	str_utf8_trim_right(aName);
+	if(aName[0] == '\0')
+		return ESkinQueuePresetNameError::EMPTY;
+	const auto *pIgnored = PresetIndex >= 0 && (size_t)PresetIndex < m_vSkinQueuePresets.size() ? &m_vSkinQueuePresets[PresetIndex] : nullptr;
+	if(SkinQueuePresetNameInUse(m_vSkinQueuePresets, aName, pIgnored))
+		return ESkinQueuePresetNameError::DUPLICATE;
+	if(PresetIndex < 0 && m_vSkinQueuePresets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT)
+		return ESkinQueuePresetNameError::LIMIT;
+	return ESkinQueuePresetNameError::NONE;
+}
+
+bool CSkins::CreateNamedSkinQueuePreset(const char *pName, int Dummy)
+{
+	if(ValidateSkinQueuePresetName(pName, -1) != ESkinQueuePresetNameError::NONE)
+		return false;
+	char aName[MAX_SKIN_LENGTH];
+	str_copy(aName, str_utf8_skip_whitespaces(pName), sizeof(aName));
+	str_utf8_trim_right(aName);
+	return AddSkinQueuePreset(aName, Dummy);
+}
+
 bool CSkins::AddSkinQueuePresetFromCurrent(int Dummy)
 {
 	const auto &Queue = m_aSkinQueue[Dummy];
 	auto &Presets = m_vSkinQueuePresets;
-	if(Queue.empty() || Presets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT)
+	if(Presets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT)
 		return false;
 
 	char aPresetName[MAX_SKIN_LENGTH];
-	const char *pNameFormat = Localize("Preset %d");
-	const int FirstNumber = maximum(1, (int)Presets.size() - 1);
 	for(size_t Offset = 0; Offset <= Presets.size(); ++Offset)
 	{
-		str_format(aPresetName, sizeof(aPresetName), pNameFormat, FirstNumber + (int)Offset);
+		if(Offset == 0)
+			str_copy(aPresetName, Localize("Custom (draft)"));
+		else
+			str_format(aPresetName, sizeof(aPresetName), "%s %d", Localize("Custom (draft)"), (int)Offset + 1);
 		if(SkinQueuePresetNameInUse(Presets, aPresetName))
 			continue;
 		Presets.push_back({aPresetName, Queue, CSkinQueuePreset::EKind::USER});
 		m_aAppliedSkinQueuePresetIndex[Dummy] = (int)Presets.size() - 1;
+		m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 		m_aSkinQueueDirty[Dummy] = false;
 		return true;
 	}
@@ -4664,7 +4761,7 @@ bool CSkins::RenameSkinQueuePreset(size_t PresetIndex, const char *pName, int Du
 	{
 		return false;
 	}
-	if(Presets[PresetIndex].Kind() != CSkinQueuePreset::EKind::USER)
+	if(IsBuiltInSkinQueuePreset(PresetIndex))
 	{
 		return false;
 	}
@@ -4686,6 +4783,7 @@ void CSkins::ClearSkinQueue(int Dummy)
 	// Clear the playing queue only. AppliedPresetIndex is kept so clear-then-save
 	// still writes back to the preset the queue came from; the cleared state is
 	// just marked dirty until saved or another preset is applied.
+	PrepareSkinQueueEdit(Dummy, AppliedSkinQueuePresetIndex(Dummy));
 	m_aSkinQueue[Dummy].clear();
 	SkinQueueIndexVar(Dummy) = 0;
 	// Disable server rotation so the queue does not immediately refill from
@@ -4699,13 +4797,15 @@ void CSkins::ClearSkinQueue(int Dummy)
 
 bool CSkins::SaveSkinQueueToAppliedPreset(int Dummy)
 {
-	const int PresetIndex = m_aAppliedSkinQueuePresetIndex[Dummy];
+	const int PresetIndex = AppliedSkinQueuePresetIndex(Dummy);
 	if(!IsSkinQueuePresetWritable(PresetIndex, m_vSkinQueuePresets.size()))
 	{
 		// The UI turns a failed save (Server preset or nothing applied) into "Save As".
 		return false;
 	}
 	m_vSkinQueuePresets[PresetIndex].m_Queue = m_aSkinQueue[Dummy];
+	m_aAppliedSkinQueuePresetIndex[Dummy] = PresetIndex;
+	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 	m_aSkinQueueDirty[Dummy] = false;
 	m_SkinList.ForceRefresh();
 	return true;
@@ -4713,11 +4813,14 @@ bool CSkins::SaveSkinQueueToAppliedPreset(int Dummy)
 
 bool CSkins::ApplySkinQueuePreset(size_t PresetIndex, int Dummy)
 {
-	const auto &Presets = m_vSkinQueuePresets;
-	if(PresetIndex >= Presets.size())
+	if(PresetIndex >= m_vSkinQueuePresets.size())
 	{
 		return false;
 	}
+	// 覆盖播放队列前，将未保存的内容保留为独立预设。
+	if(SkinQueueDirty(Dummy) && !AddSkinQueuePresetFromCurrent(Dummy))
+		return false;
+	const auto &Presets = m_vSkinQueuePresets;
 	// 显式应用只更新指定目标；列表选择本身不改变正在使用的队列。
 	if(PresetIndex == SKIN_QUEUE_SERVER_PRESET)
 	{
@@ -4731,6 +4834,7 @@ bool CSkins::ApplySkinQueuePreset(size_t PresetIndex, int Dummy)
 		SkinQueueRotateMapVar(Dummy) = Presets[PresetIndex].Kind() == CSkinQueuePreset::EKind::SERVER ? 1 : 0;
 	}
 	m_aAppliedSkinQueuePresetIndex[Dummy] = (int)PresetIndex;
+	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 	m_aSkinQueueDirty[Dummy] = false;
 	m_aSkinQueueElapsed[Dummy] = 0ns;
 	m_aSkinQueueLastUpdate[Dummy].reset();
@@ -4750,11 +4854,11 @@ bool CSkins::RemoveSkinQueuePreset(size_t PresetIndex, int Dummy)
 	{
 		return false;
 	}
-	Presets.erase(Presets.begin() + PresetIndex);
 	for(int PresetDummy = 0; PresetDummy < NUM_DUMMIES; ++PresetDummy)
 	{
-		const int OldApplied = m_aAppliedSkinQueuePresetIndex[PresetDummy];
+		const int OldApplied = AppliedSkinQueuePresetIndex(PresetDummy);
 		m_aAppliedSkinQueuePresetIndex[PresetDummy] = NextAppliedPresetIndexAfterRemove(OldApplied, (int)PresetIndex);
+		m_aSkinQueuePresetIdentityKnown[PresetDummy] = true;
 		if(OldApplied == (int)PresetIndex)
 		{
 			// The playing queue no longer maps to any preset; flag it so the UI
@@ -4762,6 +4866,7 @@ bool CSkins::RemoveSkinQueuePreset(size_t PresetIndex, int Dummy)
 			m_aSkinQueueDirty[PresetDummy] = true;
 		}
 	}
+	Presets.erase(Presets.begin() + PresetIndex);
 	return true;
 }
 
@@ -5010,6 +5115,22 @@ void CSkins::ConAddDummySkinQueuePresetItemEx(IConsole::IResult *pResult, void *
 	pSelf->AddSkinQueuePresetItem(pResult->GetInteger(0), pResult->GetString(1), pResult->GetInteger(2) != 0, pResult->GetInteger(3), pResult->GetInteger(4), 0);
 }
 
+void CSkins::ConAppliedSkinQueuePreset(IConsole::IResult *pResult, void *pUserData)
+{
+	auto *pSelf = static_cast<CSkins *>(pUserData);
+	const int Dummy = pResult->GetInteger(0);
+	const int PresetIndex = pResult->GetInteger(1);
+	if(Dummy < 0 || Dummy >= NUM_DUMMIES)
+		return;
+	if(PresetIndex < -1 || PresetIndex >= (int)pSelf->m_vSkinQueuePresets.size())
+	{
+		log_warn("skins", "Ignoring invalid persisted skin queue preset %d for dummy %d", PresetIndex, Dummy);
+		return;
+	}
+	pSelf->m_aAppliedSkinQueuePresetIndex[Dummy] = PresetIndex;
+	pSelf->m_aSkinQueuePresetIdentityKnown[Dummy] = true;
+}
+
 void CSkins::ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData)
 {
 	auto *pSelf = static_cast<CSkins *>(pUserData);
@@ -5102,6 +5223,13 @@ void CSkins::OnQueueConfigSave(IConfigManager *pConfigManager)
 
 		for(const auto &QueueSkin : Preset.m_Queue)
 			WriteQueueEntry(QueueSkin, false, (int)QueuePresetIndex);
+	}
+
+	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+	{
+		char aBuffer[96];
+		str_format(aBuffer, sizeof(aBuffer), "qm_skin_queue_applied_preset %d %d", Dummy, AppliedSkinQueuePresetIndex(Dummy));
+		pConfigManager->WriteLine(aBuffer, ConfigDomain::QMCLIENT);
 	}
 }
 

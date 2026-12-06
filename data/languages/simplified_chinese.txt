@@ -483,6 +483,9 @@ a player
 A player name is required.
 == 玩家名不能为空。
 
+A preset with this name already exists
+== 已存在同名预设
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == 在玩家旁边展开的轮盘菜单，提供悄悄话、观战、复制皮肤等快速操作。
 
@@ -1163,9 +1166,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == 应用
-
-Apply a preset first
-== 先应用一个预设
 
 Apply a random skin from the dummy queue
 == 从分身皮肤队列随机应用一个皮肤
@@ -3765,6 +3765,9 @@ Create a profile, edit it, then switch profiles before playing on a different se
 Create a random skin
 == 随机创造皮肤
 
+Create preset
+== 创建预设
+
 Created
 == 创建日期
 
@@ -3851,6 +3854,9 @@ Custom
 
 custom
 == 自定义
+
+Custom (draft)
+== 自定义（草稿）
 
 Custom API key
 == 自定义 API 密钥
@@ -5828,6 +5834,9 @@ Enter a phrase.
 
 Enter a player or clan name first
 == 请先输入玩家名称或战队名称
+
+Enter a preset name
+== 输入预设名称
 
 Enter a valid group name (other than none)
 == 请输入有效的群组名称（不能为 none）
@@ -10935,9 +10944,6 @@ Open pie menu
 Open QmClient configuration file locations
 == 打开 QmClient 配置文件位置
 
-Open rename dialog
-== 打开重命名弹窗
-
 Open settings
 == 打开设置
 
@@ -12026,6 +12032,9 @@ Preset %d
 
 Preset bar
 == 预设栏
+
+Preset limit reached
+== 已达到预设数量上限
 
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == 使用 libx264 编码视频时的预设，默认 5（medium），0 为 ultrafast，9 为 placebo（最慢，不推荐）
@@ -13233,8 +13242,17 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == 自定义词表每匹配一个 UTF-8 字节就显示一个替换字符，公共词表则按字符数替换。关闭后，每次匹配只显示一个替换字符。
 
+Replace
+== 替换
+
+Replace all
+== 全部替换
+
 Replace all friends
 == 替换全部好友
+
+Replace binding
+== 替换绑定
 
 Replace entity and wall textures with procedural fills and effects
 == 用程序化填充与特效替换实体和墙体贴图
@@ -13494,6 +13512,9 @@ Restore old single-segment hook collision line behavior
 Restore recommended
 == 恢复推荐
 
+Restore the applied skin queue preset
+== 恢复当前应用的皮肤队列预设
+
 Restore the practice world to the state it had when fast practice was enabled
 == 把练习世界恢复到开启快速练习时的状态
 
@@ -13740,8 +13761,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == 是否在关闭编辑器前保存更改？
 
-Save and apply
-== 保存并应用
+Save and bind
+== 保存并绑定
 
 Save asset before closing?
 == 关闭前保存材质吗？
@@ -13754,9 +13775,6 @@ Save changes
 
 Save changes back to this preset
 == 将改动保存回此预设
-
-Save current queue as a new preset
-== 一键保存当前队列为新预设
 
 Save drawings to a given csv file (defaults to map name)
 == 将绘图保存到给定的 csv 文件（默认为地图名称）
@@ -13823,9 +13841,6 @@ Saved
 
 Saved with your title and shared with other QmClient players.
 == 随头衔一起保存，并同步给其他 QmClient 玩家。
-
-Saved, but could not run cfg
-== 已保存，无法执行 CFG
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == 保存和加载完整的客户端配置档，包括名称、聊天设置和绑定轮盘预设。
@@ -15317,6 +15332,9 @@ Show practice timer
 
 Show pressed keys
 == 显示按下的按键
+
+Show Qm antibot status
+== 显示 Qm 防机器人状态
 
 Show Qm badge
 == 显示 Qm 标识
@@ -17339,6 +17357,9 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == 默认全部保持关闭或默认值；只有高 Ping 且确认某种延迟模式更顺手时，才一次改一项并记录 tick 数。改动过大容易让位置和命中判断失真。
+
+These references will stop working:
+== 以下引用将停止工作：
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == 思考控制取决于模型服务。使用服务默认值不代表已关闭思考。

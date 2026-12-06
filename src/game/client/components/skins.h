@@ -778,8 +778,8 @@ public:
 
 	const std::vector<CSkinQueueEntry> &SkinQueue(int Dummy) const { return m_aSkinQueue[Dummy]; }
 	const std::vector<CSkinQueuePreset> &SkinQueuePresets(int Dummy) const { return m_vSkinQueuePresets; }
-	int AppliedSkinQueuePresetIndex(int Dummy) const { return m_aAppliedSkinQueuePresetIndex[Dummy]; }
-	bool SkinQueueDirty(int Dummy) const { return m_aSkinQueueDirty[Dummy]; }
+	int AppliedSkinQueuePresetIndex(int Dummy) const;
+	bool SkinQueueDirty(int Dummy) const;
 	static constexpr size_t SKIN_QUEUE_DEFAULT_PRESET = 0;
 	static constexpr size_t SKIN_QUEUE_SERVER_PRESET = 1;
 	bool IsBuiltInSkinQueuePreset(size_t PresetIndex) const { return PresetIndex < 2; }
@@ -829,6 +829,15 @@ public:
 	void TrimSkinQueueToLimit(int Dummy);
 	void TrimActiveSkinQueueToLimit(int Dummy);
 	bool AddSkinQueuePresetFromCurrent(int Dummy);
+	enum class ESkinQueuePresetNameError
+	{
+		NONE,
+		EMPTY,
+		DUPLICATE,
+		LIMIT
+	};
+	ESkinQueuePresetNameError ValidateSkinQueuePresetName(const char *pName, int PresetIndex) const;
+	bool CreateNamedSkinQueuePreset(const char *pName, int Dummy);
 	bool SaveSkinQueueToAppliedPreset(int Dummy);
 	bool RenameSkinQueuePreset(size_t PresetIndex, const char *pName, int Dummy);
 	void ClearSkinQueue(int Dummy);
@@ -1206,6 +1215,7 @@ private:
 	static void ConAddDummySkinQueuePresetItem(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddSkinQueuePresetItemEx(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddDummySkinQueuePresetItemEx(IConsole::IResult *pResult, void *pUserData);
+	static void ConAppliedSkinQueuePreset(IConsole::IResult *pResult, void *pUserData);
 	static void ConfigSaveQueueCallback(IConfigManager *pConfigManager, void *pUserData);
 	void OnQueueConfigSave(IConfigManager *pConfigManager);
 	static void ConchainRefreshSkinList(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -1213,6 +1223,7 @@ private:
 	void SyncSkinQueueFromMapPlayers(int Dummy);
 	void ApplySkinQueueCurrent(int Dummy);
 	void ClampSkinQueueIndex(int Dummy);
+	void PrepareSkinQueueEdit(int Dummy, int Applied);
 	bool AddSkinQueuePreset(const char *pName, int Dummy);
 	bool AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, int Dummy);
 	bool AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy);
@@ -1256,6 +1267,7 @@ private:
 	std::array<std::vector<CSkinQueueEntry>, NUM_DUMMIES> m_aSkinQueue;
 	std::vector<CSkinQueuePreset> m_vSkinQueuePresets;
 	std::array<int, NUM_DUMMIES> m_aAppliedSkinQueuePresetIndex = {};
+	std::array<bool, NUM_DUMMIES> m_aSkinQueuePresetIdentityKnown = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueueDirty = {};
 	std::array<std::chrono::nanoseconds, NUM_DUMMIES> m_aSkinQueueElapsed = {};
 	std::array<std::optional<std::chrono::nanoseconds>, NUM_DUMMIES> m_aSkinQueueLastUpdate = {};

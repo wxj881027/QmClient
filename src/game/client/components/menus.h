@@ -2631,17 +2631,6 @@ private:
 	std::vector<CButtonContainer> m_vButtonContainersNamePlateHookStrongWeakScope = {{}, {}, {}, {}, {}};
 	std::vector<CButtonContainer> m_vButtonContainersNamePlateKeyPresses = {{}, {}, {}, {}};
 	std::vector<CButtonContainer> m_vButtonContainersAntiPingPlayers = {{}, {}, {}};
-	class CSkinQueuePresetRenamePopupContext : public SPopupMenuId
-	{
-	public:
-		CMenus *m_pMenus = nullptr;
-		int m_Dummy = 0;
-		int m_PresetIndex = -1;
-		CLineInputBuffered<64> m_NameInput;
-		CButtonContainer m_ConfirmButton;
-		CButtonContainer m_CancelButton;
-	} m_SkinQueuePresetRenamePopupContext;
-
 	class CMapListItem
 	{
 	public:
@@ -2678,7 +2667,6 @@ private:
 		return str_comp_filenames(Lhs.m_aFilename, Rhs.m_aFilename) < 0;
 	}
 
-	static CUi::EPopupMenuFunctionResult PopupSkinQueuePresetRename(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupMapPicker(void *pContext, CUIRect View, bool Active);
 
 	void SetNeedSendInfo();

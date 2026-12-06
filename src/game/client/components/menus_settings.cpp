@@ -1754,53 +1754,6 @@ void CMenus::RenderSettingsDDNet(CUIRect MainView)
 	RenderSettingsCatalogPage(MainView, EffectiveDdnetTab == DDNET_TAB_PREDICTION ? "ddnet-prediction" : "ddnet");
 }
 
-CUi::EPopupMenuFunctionResult CMenus::PopupSkinQueuePresetRename(void *pContext, CUIRect View, bool Active)
-{
-	CSkinQueuePresetRenamePopupContext *pPopupContext = static_cast<CSkinQueuePresetRenamePopupContext *>(pContext);
-	CMenus *pMenus = pPopupContext->m_pMenus;
-	if(pMenus == nullptr)
-		return CUi::POPUP_CLOSE_CURRENT;
-	if(pPopupContext->m_Dummy < 0 || pPopupContext->m_Dummy > 1)
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	const auto &vPresets = pMenus->GameClient()->m_Skins.SkinQueuePresets(pPopupContext->m_Dummy);
-	if(pPopupContext->m_PresetIndex < 0 || pPopupContext->m_PresetIndex >= (int)vPresets.size())
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	// 弹层字号取设置页小字，输入框取正文，二者不再各自写死 10 / 11。
-	const SSettingsContentMetrics PopupMetrics = ResolveSettingsContentMetrics(View.w);
-	const float FontSize = PopupMetrics.m_SmallSize;
-	View.Margin(5.0f, &View);
-
-	CUIRect Label, Input, Buttons, Cancel, Confirm;
-	View.HSplitTop(12.0f, &Label, &View);
-	pMenus->DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-skin-queue-new-preset-name", &Label, Localize("New preset name"), FontSize, TEXTALIGN_ML);
-
-	View.HSplitTop(3.0f, nullptr, &View);
-	View.HSplitTop(18.0f, &Input, &View);
-	IUiContext SkinQueuePresetRenameTextInputCtx;
-	SkinQueuePresetRenameTextInputCtx.m_pUi = pMenus->Ui();
-	SkinQueuePresetRenameTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_skin_queue_preset_rename_text_input");
-	ui_widget::InputField(SkinQueuePresetRenameTextInputCtx, &pPopupContext->m_NameInput, Input, nullptr, PopupMetrics.m_BodySize);
-
-	View.HSplitTop(4.0f, nullptr, &View);
-	View.HSplitTop(18.0f, &Buttons, &View);
-	Buttons.VSplitMid(&Cancel, &Confirm, 3.0f);
-
-	const bool CancelPressed = pMenus->Ui()->DoButton_PopupMenu(&pPopupContext->m_CancelButton, Localize("Cancel"), &Cancel, FontSize, TEXTALIGN_MC) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE));
-	if(CancelPressed)
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	const bool ConfirmPressed = pMenus->Ui()->DoButton_PopupMenu(&pPopupContext->m_ConfirmButton, Localize("Rename"), &Confirm, FontSize, TEXTALIGN_MC) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER));
-	if(ConfirmPressed)
-	{
-		if(pMenus->GameClient()->m_Skins.RenameSkinQueuePreset((size_t)pPopupContext->m_PresetIndex, pPopupContext->m_NameInput.GetString(), pPopupContext->m_Dummy))
-			return CUi::POPUP_CLOSE_CURRENT;
-	}
-
-	return CUi::POPUP_KEEP_OPEN;
-}
-
 CUi::EPopupMenuFunctionResult CMenus::PopupMapPicker(void *pContext, CUIRect View, bool Active)
 {
 	CPopupMapPickerContext *pPopupContext = static_cast<CPopupMapPickerContext *>(pContext);

@@ -477,6 +477,9 @@ a player
 A player name is required.
 == プレイヤー名が必要です。
 
+A preset with this name already exists
+== 同じ名前のプリセットが既に存在します
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == プレイヤーの近くに開く円形メニューで、ささやき、観戦、スキンコピーなどを素早く実行できます。
 
@@ -1142,9 +1145,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == 適用
-
-Apply a preset first
-== まずプリセットを適用
 
 Apply a random skin from the dummy queue
 == ダミーキューからランダムにスキンを適用
@@ -3672,6 +3672,9 @@ Create a profile, edit it, then switch profiles before playing on a different se
 Create a random skin
 == ランダムなスキンを作成
 
+Create preset
+== プリセットを作成
+
 Created
 == 作成日
 
@@ -3755,6 +3758,9 @@ Custom
 
 custom
 == カスタム
+
+Custom (draft)
+== カスタム（下書き）
 
 Custom API key
 == カスタム API キー
@@ -5699,6 +5705,9 @@ Enter a phrase.
 
 Enter a player or clan name first
 == 先にプレイヤー名またはクラン名を入力してください
+
+Enter a preset name
+== プリセット名を入力してください
 
 Enter a valid group name (other than none)
 == 有効なグループ名を入力してください（none 以外）
@@ -10647,9 +10656,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== 名前変更ダイアログを開く
-
 Open settings
 == 設定を開く
 
@@ -11720,6 +11726,9 @@ Preset %d
 
 Preset bar
 == プリセットバー
+
+Preset limit reached
+== プリセットの上限に達しました
 
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == libx264 でビデオをエンコードする際のプリセット、デフォルト 5 (medium)、0 は ultrafast、9 は placebo（最も遅い、非推奨）
@@ -12921,8 +12930,17 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == 置換文字を、自作リストでは一致部分の UTF-8 バイト数だけ、公開リストでは文字数だけ繰り返します。オフなら一致部分ごとに 1 個だけ表示します。
 
+Replace
+== 置換
+
+Replace all
+== すべて置換
+
 Replace all friends
 == フレンドをすべて置き換える
+
+Replace binding
+== バインドを置換
 
 Replace entity and wall textures with procedural fills and effects
 == エンティティと壁のテクスチャをプロシージャル塗りとエフェクトに置き換えます
@@ -13170,6 +13188,9 @@ Restore old single-segment hook collision line behavior
 Restore recommended
 == 推奨値に戻す
 
+Restore the applied skin queue preset
+== 適用中のスキンキュープリセットを復元
+
 Restore the practice world to the state it had when fast practice was enabled
 == 練習ワールドを高速練習を開始した時点の状態に戻す
 
@@ -13407,8 +13428,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == エディターを閉じる前にすべての変更を保存しますか？
 
-Save and apply
-== 保存して適用
+Save and bind
+== 保存して割り当て
 
 Save asset before closing?
 == 閉じる前にアセットを保存しますか？
@@ -13421,9 +13442,6 @@ Save changes
 
 Save changes back to this preset
 == 変更をこのプリセットに保存
-
-Save current queue as a new preset
-== 現在のキューを新しいプリセットとして保存
 
 Save drawings to a given csv file (defaults to map name)
 == 描画を指定の csv ファイルに保存（デフォルトはマップ名）
@@ -13490,9 +13508,6 @@ Saved
 
 Saved with your title and shared with other QmClient players.
 == 称号と一緒に保存され、他のQmClientプレイヤーに共有されます。
-
-Saved, but could not run cfg
-== 保存しましたが、CFG を実行できませんでした
 
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 == 名前、チャット設定、バインドホイールのプリセットを含むクライアントプロファイルを丸ごと保存・読み込みします。
@@ -14963,6 +14978,9 @@ Show practice timer
 
 Show pressed keys
 == 押されたキーを表示
+
+Show Qm antibot status
+== Qm のアンチボット状態を表示
 
 Show Qm badge
 == Qm バッジを表示
@@ -16940,6 +16958,9 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == これらのオプションは自分のクライアントの予測だけを変え、他のプレイヤーに見えるものには影響しません。
+
+These references will stop working:
+== 次の参照は動作しなくなります：
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == 思考の制御はモデルサーバーに依存します。サーバーの既定値では思考の無効化は保証されません。

@@ -159,6 +159,7 @@ A manual source file takes priority over the selected candidate. Only this varia
 A pack missing files falls back to the default sounds.
 a player
 A player name is required.
+A preset with this name already exists
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 A ready-made look: the LXGW WenKai font, UI size, animations, panel transparency and UI colors, listed before you apply.
 A save is already being restored. Please wait.
@@ -386,7 +387,6 @@ Applied to %d same-family part(s).
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 Applies the current season's theme in its daytime version
 Apply
-Apply a preset first
 Apply a random skin from the dummy queue
 Apply a random skin from the queue
 Apply a saved profile by 1-based index to the current tee
@@ -1253,6 +1253,7 @@ Cream Macaron
 Create
 Create a profile, edit it, then switch profiles before playing on a different server.
 Create a random skin
+Create preset
 Created
 Credits
 Credits are read-only.
@@ -1282,6 +1283,7 @@ Curvature strength for the conic corner curve
 Curvature strength for the superellipse corner curve
 Custom
 custom
+Custom (draft)
 Custom API key
 Custom aspect ratio
 Custom aspect ratio, stored as x100 (e.g. 178=16:9, 233=21:9)
@@ -1941,6 +1943,7 @@ Enter a CP number from 1 to 255.
 Enter a folder name
 Enter a phrase.
 Enter a player or clan name first
+Enter a preset name
 Enter a valid group name (other than none)
 Enter clan name (matches all members)
 Enter fast practice
@@ -3643,7 +3646,6 @@ Open modal
 Open package folder
 Open pie menu
 Open QmClient configuration file locations
-Open rename dialog
 Open settings
 Open spectator mode selector
 Open standalone 3D bind editor workspace
@@ -4007,6 +4009,7 @@ Preparing demo playback
 Present mode
 Preset %d
 Preset bar
+Preset limit reached
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 Press '%s' to show cursor.
@@ -4409,7 +4412,10 @@ Renders your frame rate in the top right
 Repeat message
 Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
+Replace
+Replace all
 Replace all friends
+Replace binding
 Replace entity and wall textures with procedural fills and effects
 Replace mode
 Replace mode 0=Regex 1=Full 2=Both
@@ -4496,6 +4502,7 @@ Restore Kugou files
 Restore legacy votes
 Restore old single-segment hook collision line behavior
 Restore recommended
+Restore the applied skin queue preset
 Restore the practice world to the state it had when fast practice was enabled
 Restore the practice world to the state it had when fast practice was enabled. The recorded line is kept and a new segment is started.
 Restored previous bind
@@ -4578,12 +4585,11 @@ Save
 Save a replay of the last defined amount of seconds
 Save all changes before switching selected button?
 Save all changes before turning off the editor?
-Save and apply
+Save and bind
 Save asset before closing?
 Save banlist in a file
 Save changes
 Save changes back to this preset
-Save current queue as a new preset
 Save drawings to a given csv file (defaults to map name)
 Save failed!
 Save ghost
@@ -4606,7 +4612,6 @@ Save unsent chat draft
 Save-function is disabled on this server
 Saved
 Saved with your title and shared with other QmClient players.
-Saved, but could not run cfg
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
 Saving…
@@ -5104,6 +5109,7 @@ Show position and angle
 Show position and angle (mini debug)
 Show practice timer
 Show pressed keys
+Show Qm antibot status
 Show Qm badge
 Show Qm badge: identify via central server and mark QmClient users on nameplate/scoreboard
 Show QmClient config variables
@@ -5778,6 +5784,7 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 These options only change prediction on your client; what other players see is not affected.
+These references will stop working:
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 Thinking mode requires a reasoning model
 Thinking parameters

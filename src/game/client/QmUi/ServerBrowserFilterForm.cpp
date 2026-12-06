@@ -83,7 +83,7 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		int Index = 0;
 		for(const auto &[pValue, pLabel] : Entries)
 		{
-			if(ui_widget::FilterChip(ChipContext, pValue, Chips.m_aRects[Index], pLabel, *pValue != 0, true, Metrics.m_BodySize))
+			if(ui_widget::FilterChip(ChipContext, pValue, Chips.m_aRects[Index], Localize(pLabel), *pValue != 0, true, Metrics.m_BodySize))
 				*pValue ^= 1;
 			++Index;
 		}

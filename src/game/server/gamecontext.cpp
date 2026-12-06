@@ -4422,7 +4422,7 @@ void CGameContext::OnConsoleInit()
 	Console()->Register("votes", "?i[page]", CFGFLAG_SERVER, ConVotes, this, "Show all votes (page 0 by default, 20 entries per page)");
 	Console()->Register("dump_antibot", "", CFGFLAG_SERVER | CFGFLAG_STORE, ConDumpAntibot, this, "Dumps the antibot status");
 	Console()->Register("antibot", "r[command]", CFGFLAG_SERVER | CFGFLAG_STORE, ConAntibot, this, "Sends a command to the antibot");
-	Console()->Register("qm_antibot_status", "", CFGFLAG_SERVER, ConQmAntibotStatus, this, "显示 Qm 防 bot 状态");
+	Console()->Register("qm_antibot_status", "", CFGFLAG_SERVER, ConQmAntibotStatus, this, "Show Qm antibot status");
 
 	Console()->Chain("sv_motd", ConchainSpecialMotdupdate, this);
 
