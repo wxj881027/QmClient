@@ -255,6 +255,9 @@ namespace
 	struct STeeSettingsPageState
 	{
 		std::array<int, NUM_DUMMIES> m_aSelectedQueuePreset = {-1, -1};
+		int m_QueuePresetEditDummy = -1;
+		int m_QueuePresetEditIndex = -2;
+		bool m_QueuePresetFocusName = false;
 		bool m_QueueShowcase = true;
 		bool m_SkinListScrollActiveLastFrame = false;
 		int m_SkinListScrollCooldownFrames = 0;
@@ -288,6 +291,54 @@ namespace
 	};
 
 	STeeSettingsPageState gs_TeeSettingsPageState;
+
+	int QmSkinQueuePresetRowCount(int Dummy, int PresetCount)
+	{
+		const bool EditingNewPreset = gs_TeeSettingsPageState.m_QueuePresetEditDummy == Dummy &&
+					      gs_TeeSettingsPageState.m_QueuePresetEditIndex == -1;
+		return maximum(0, PresetCount) + (EditingNewPreset ? 1 : 0);
+	}
+
+	bool QmEnsureSelectedSkinQueuePresetIsEditable(CSkins &Skins, int Dummy)
+	{
+		int &Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
+		const auto &vPresets = Skins.SkinQueuePresets(Dummy);
+		if(Selected >= 0 && (size_t)Selected >= vPresets.size())
+		{
+			Selected = -1;
+			return true;
+		}
+		if(Selected < 0 || Selected == Skins.AppliedSkinQueuePresetIndex(Dummy))
+			return true;
+
+		const int TargetPreset = Selected;
+		if(!Skins.ApplySkinQueuePreset((size_t)TargetPreset, Dummy))
+			return false;
+		Selected = Skins.AppliedSkinQueuePresetIndex(Dummy);
+		return Selected == TargetPreset;
+	}
+
+	void QmShowSkinQueuePresetEditError(CUi *pUi)
+	{
+		static CUi::SMessagePopupContext s_PresetEditError;
+		str_copy(s_PresetEditError.m_aMessage, Localize("Preset limit reached"));
+		s_PresetEditError.ErrorColor();
+		pUi->ShowPopupMessage(0.0f, 0.0f, &s_PresetEditError);
+	}
+
+	bool QmSelectedSkinQueueContains(CSkins &Skins, const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy)
+	{
+		const int Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
+		const auto &vPresets = Skins.SkinQueuePresets(Dummy);
+		if(Selected < 0 || (size_t)Selected >= vPresets.size() || Selected == Skins.AppliedSkinQueuePresetIndex(Dummy))
+			return Skins.IsInSkinQueue(pSkinName, UseCustomColor, ColorBody, ColorFeet, Dummy);
+
+		return std::any_of(vPresets[Selected].m_Queue.begin(), vPresets[Selected].m_Queue.end(), [&](const CSkins::CSkinQueueEntry &Entry) {
+			return Entry.m_SkinName == pSkinName &&
+			       Entry.m_UseCustomColor == UseCustomColor &&
+			       (!UseCustomColor || (Entry.m_ColorBody == ColorBody && Entry.m_ColorFeet == ColorFeet));
+		});
+	}
 
 	using ETeeSkinCollection = EQmTeeSkinCollection;
 
@@ -1769,7 +1820,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		const bool ActionInteractive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
 		const float ActionIconSize = ui_token::control::IconBox(ActionQueueFontSize);
 		const float ActionGap = ui_token::spacing::XS * 0.5f;
-		const bool InSkinQueue = GameClient()->m_Skins.IsInSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+		const bool InSkinQueue = QmSelectedSkinQueueContains(GameClient()->m_Skins, pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
 		// 队列按钮只在「已在队列 / 本行悬浮 / 按钮自身悬浮」时存在；不存在就不占位。
 		const bool QueueActionPresent = InSkinQueue || Ui()->HotItem() == &RowIds.m_ListItem || Ui()->HotItem() == &RowIds.m_Queue;
 		RowIds.m_ActionStrip.Update(ActionNow, ActionFreq, ActionMotion, (QueueActionPresent ? 1u : 0u) | (1u << 1), ActionEaseSeconds, ActionInteractive);
@@ -1904,11 +1955,19 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				CUiScopedControlAlphaScale QueueActionFade(Ui(), QueueActionAlpha);
 				if(DoButtonSkinQueue(&RowIds.m_Queue, &RowIds.m_ListItem, InSkinQueue, false, &aActionRects[0]))
 				{
-					const bool Changed = InSkinQueue ?
-								     GameClient()->m_Skins.RemoveActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy) :
-								     GameClient()->m_Skins.AddActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
-					if(Changed)
-						gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy] = -1;
+					CommitSettingsTeeSkinEdits();
+					if(QmEnsureSelectedSkinQueuePresetIsEditable(GameClient()->m_Skins, QueueDummy))
+					{
+						const bool Changed = InSkinQueue ?
+									     GameClient()->m_Skins.RemoveActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy) :
+									     GameClient()->m_Skins.AddActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+						if(Changed)
+							gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy] = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
+					}
+					else
+					{
+						QmShowSkinQueuePresetEditError(Ui());
+					}
 				}
 				const char *pQueueTooltip = InSkinQueue ? Localize("Remove from queue") : Localize("Add to queue");
 				GameClient()->m_Tooltips.DoToolTip(&RowIds.m_Queue, &aActionRects[0], pQueueTooltip);
@@ -2682,7 +2741,8 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	const auto &SkinQueue = GameClient()->m_Skins.SkinQueue(QueueDummy);
 	const auto &ShowcaseQueue = PreviewPreset ? vQueuePresets[SelectedPresetIndex].m_Queue : SkinQueue;
 	const bool ShowcaseView = gs_TeeSettingsPageState.m_QueueShowcase;
-	const SSettingsTeeQueuePanelGeometry QueueGeometry = ResolveSettingsTeeQueuePanelGeometry(TeeMetrics, static_cast<int>(ShowcaseQueue.size()), static_cast<int>(vQueuePresets.size()), Content.w, ShowcaseView);
+	const SSettingsTeeQueuePanelGeometry QueueGeometry = ResolveSettingsTeeQueuePanelGeometry(
+		TeeMetrics, static_cast<int>(ShowcaseQueue.size()), QmSkinQueuePresetRowCount(QueueDummy, static_cast<int>(vQueuePresets.size())), Content.w, ShowcaseView);
 	const auto PresetDisplayName = [&vQueuePresets](size_t PresetIndex) {
 		if(PresetIndex == 0)
 			return Localize("Default preset");
@@ -3190,22 +3250,22 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	if(QueuePresets.h > 0.0f)
 	{
 		static CLineInputBuffered<64> s_NameInput;
-		static int s_EditIndex = -2;
-		static int s_EditTarget = -1;
-		static bool s_FocusName = false;
 		const auto EndEdit = [&] {
 			Ui()->ReleaseActiveTextInput(&s_NameInput);
-			s_EditIndex = -2;
-			s_FocusName = false;
+			gs_TeeSettingsPageState.m_QueuePresetEditDummy = -1;
+			gs_TeeSettingsPageState.m_QueuePresetEditIndex = -2;
+			gs_TeeSettingsPageState.m_QueuePresetFocusName = false;
 		};
-		if(!Ui()->RenderOnly() && (s_EditTarget != QueueDummy || s_EditIndex >= (int)vQueuePresets.size()))
+		int &EditIndex = gs_TeeSettingsPageState.m_QueuePresetEditIndex;
+		bool &FocusName = gs_TeeSettingsPageState.m_QueuePresetFocusName;
+		if(!Ui()->RenderOnly() && (gs_TeeSettingsPageState.m_QueuePresetEditDummy != QueueDummy || EditIndex >= (int)vQueuePresets.size()))
 			EndEdit();
-		bool Editing = s_EditTarget == QueueDummy && s_EditIndex >= -1;
+		bool Editing = gs_TeeSettingsPageState.m_QueuePresetEditDummy == QueueDummy && EditIndex >= -1;
 		int RenamePresetIndex = -1;
 		int RemovePresetIndex = -1;
 		CUIRect PresetHeader, PresetList;
 		QueuePresets.HSplitTop(TeeMetrics.m_LineHeight, &PresetHeader, &QueuePresets);
-		const auto PresetHeaderActions = ResolveSettingsInputActionsLayout(PresetHeader, 3, TeeMetrics);
+		const auto PresetHeaderActions = ResolveSettingsInputActionsLayout(PresetHeader, Editing ? 0 : 3, TeeMetrics);
 		PresetHeader = PresetHeaderActions.m_Input;
 		char aPresetLabel[128];
 		str_format(aPresetLabel, sizeof(aPresetLabel), "%s (%d)", Localize("Preset bar"), (int)vQueuePresets.size());
@@ -3216,33 +3276,37 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		PresetLabelProps.m_MaxWidth = PresetHeader.w;
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_queue_presets_label", &PresetHeader, aPresetLabel, BodySize, TEXTALIGN_ML, PresetLabelProps);
 		CUIRect SaveButton, SaveAsButton, RenamePresetButton;
-		SaveButton = PresetHeaderActions.m_Actions.m_aButtons[0];
-		SaveAsButton = PresetHeaderActions.m_Actions.m_aButtons[1];
-		RenamePresetButton = PresetHeaderActions.m_Actions.m_aButtons[2];
 		const bool HasAppliedPreset = ActivePresetIndex >= 0 && (size_t)ActivePresetIndex < vQueuePresets.size();
 		const bool CanSavePreset = HasAppliedPreset && ActivePresetIndex == AppliedPresetIndex && ActivePresetIndex != (int)CSkins::SKIN_QUEUE_SERVER_PRESET && QueueDirty;
 		const bool CanRenamePreset = HasAppliedPreset && !GameClient()->m_Skins.IsBuiltInSkinQueuePreset(ActivePresetIndex);
-		static CButtonContainer s_SavePresetButton;
-		if(Ui()->DoButton_QmIcon(&s_SavePresetButton, EQmIcon::CHECK, "\xEE\x86\x82", CanSavePreset && !Editing ? 0 : -1, &SaveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanSavePreset && !Editing)
+		bool CreatePreset = false;
+		if(!Editing)
 		{
-			GameClient()->m_Skins.SaveSkinQueueToAppliedPreset(QueueDummy);
+			SaveButton = PresetHeaderActions.m_Actions.m_aButtons[0];
+			SaveAsButton = PresetHeaderActions.m_Actions.m_aButtons[1];
+			RenamePresetButton = PresetHeaderActions.m_Actions.m_aButtons[2];
+			static CButtonContainer s_SavePresetButton;
+			if(Ui()->DoButton_QmIcon(&s_SavePresetButton, EQmIcon::CHECK, "\xEE\x86\x82", CanSavePreset ? 0 : -1, &SaveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanSavePreset)
+			{
+				GameClient()->m_Skins.SaveSkinQueueToAppliedPreset(QueueDummy);
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_SavePresetButton, &SaveButton, CanSavePreset ? Localize("Save changes back to this preset") : Localize("Apply a writable preset and edit first"));
+			static CButtonContainer s_SaveAsPresetButton;
+			CreatePreset = Ui()->DoButton_QmIcon(&s_SaveAsPresetButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &SaveAsButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL);
+			GameClient()->m_Tooltips.DoToolTip(&s_SaveAsPresetButton, &SaveAsButton, Localize("Create preset"));
+			static CButtonContainer s_RenameSelectedPresetButton;
+			if(Ui()->DoButton_QmIcon(&s_RenameSelectedPresetButton, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, CanRenamePreset ? 0 : -1, &RenamePresetButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanRenamePreset)
+			{
+				RenamePresetIndex = ActivePresetIndex;
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_RenameSelectedPresetButton, &RenamePresetButton, Localize("Rename"));
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SavePresetButton, &SaveButton, CanSavePreset ? Localize("Save changes back to this preset") : Localize("Apply a writable preset and edit first"));
-		static CButtonContainer s_SaveAsPresetButton;
-		const bool CreatePreset = Ui()->DoButton_QmIcon(&s_SaveAsPresetButton, EQmIcon::PLUS, FONT_ICON_PLUS, Editing ? -1 : 0, &SaveAsButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && !Editing;
-		GameClient()->m_Tooltips.DoToolTip(&s_SaveAsPresetButton, &SaveAsButton, Localize("Create preset"));
-		static CButtonContainer s_RenameSelectedPresetButton;
-		if(Ui()->DoButton_QmIcon(&s_RenameSelectedPresetButton, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, CanRenamePreset && !Editing ? 0 : -1, &RenamePresetButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanRenamePreset && !Editing)
-		{
-			RenamePresetIndex = ActivePresetIndex;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_RenameSelectedPresetButton, &RenamePresetButton, Localize("Rename"));
 		if(CreatePreset || RenamePresetIndex >= 0)
 		{
-			s_EditTarget = QueueDummy;
-			s_EditIndex = CreatePreset ? -1 : RenamePresetIndex;
+			gs_TeeSettingsPageState.m_QueuePresetEditDummy = QueueDummy;
+			EditIndex = CreatePreset ? -1 : RenamePresetIndex;
 			s_NameInput.Set(CreatePreset ? "" : vQueuePresets[RenamePresetIndex].m_Name.c_str());
-			s_FocusName = true;
+			FocusName = true;
 			Editing = true;
 		}
 
@@ -3286,31 +3350,30 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			s_PresetListBox.SetContainerPadding(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 			s_PresetListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 			s_PresetListBox.SetVisibleRowRange(ui_token::list::PRESET_MIN_VISIBLE_ROWS, ui_token::list::PRESET_MAX_VISIBLE_ROWS);
-			s_PresetListBox.DoStart(TeeMetrics.m_ListRowHeight, (int)vQueuePresets.size(), 1, 1, PresetSelectedOld, &PresetList, true, IGraphics::CORNER_ALL);
+			s_PresetListBox.DoStart(TeeMetrics.m_ListRowHeight, QmSkinQueuePresetRowCount(QueueDummy, (int)vQueuePresets.size()), 1, 1, PresetSelectedOld,
+				&PresetList, true, IGraphics::CORNER_ALL);
 			bool ConfirmName = false;
 			bool CancelName = false;
 			bool HoveredNameRow = false;
+			CUIRect NameEditorFrame{};
+			bool NameEditorFrameVisible = false;
 			const auto DrawNameEditor = [&](const CListboxItem &Item) {
 				if(!Item.m_Visible)
 					return;
-				HoveredNameRow = Ui()->MouseHovered(&Item.m_Rect);
+				NameEditorFrame = Item.m_Rect;
+				NameEditorFrameVisible = true;
+				HoveredNameRow = Ui()->MouseInside(&NameEditorFrame);
 				static CButtonContainer s_ConfirmName, s_CancelName;
 				using EError = CSkins::ESkinQueuePresetNameError;
 				auto &Skins = GameClient()->m_Skins;
-				const auto PreviousError = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), s_EditIndex);
+				const auto PreviousError = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), EditIndex);
 				CUIRect Controls = Item.m_ContentRect;
 				CUIRect ErrorLabel{};
 				if(PreviousError != EError::NONE && PreviousError != EError::EMPTY)
 					Controls.HSplitBottom(TeeMetrics.m_SmallSize, &Controls, &ErrorLabel);
 				const auto Actions = ResolveSettingsInputActionsLayout(Controls, 2, TeeMetrics);
-				if(s_FocusName && !Ui()->RenderOnly())
-				{
-					Ui()->SetActiveItem(&s_NameInput);
-					s_NameInput.SelectAll();
-					s_FocusName = false;
-				}
 				ui_widget::InputField(ui_widget::ControlContext(Ui()), &s_NameInput, Actions.m_Input, Localize("New preset name"), BodySize);
-				const auto Error = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), s_EditIndex);
+				const auto Error = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), EditIndex);
 				const char *pHint = Localize("Save");
 				if(Error == EError::EMPTY)
 					pHint = Localize("Enter a preset name");
@@ -3335,11 +3398,11 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 				if(Error != EError::NONE)
 					GameClient()->m_Tooltips.DoToolTip(&s_NameInput, &Actions.m_Input, pHint);
 			};
-			if(Editing && s_EditIndex >= 0 && s_FocusName)
+			if(Editing && EditIndex >= 0 && FocusName)
 				s_PresetListBox.ScrollToSelected();
 			for(size_t i = 0; i < vQueuePresets.size(); ++i)
 			{
-				const bool EditRow = Editing && s_EditIndex == (int)i;
+				const bool EditRow = Editing && EditIndex == (int)i;
 				const bool CanRemove = !Editing && !GameClient()->m_Skins.IsBuiltInSkinQueuePreset(i);
 				const float RemoveSize = EditRow ? PresetList.w : CanRemove ? ui_token::list::TrailingActionSize(BodySize) :
 											      0.0f;
@@ -3400,9 +3463,26 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 						GameClient()->m_Tooltips.DoToolTip(&s_vPresetRemoveButtons[i], &RemoveRect, Localize("Delete this preset"));
 				}
 			}
-			if(Editing && s_EditIndex == -1)
-				DrawNameEditor(s_PresetListBox.DoCustomRow(TeeMetrics.m_ListRowHeight, s_FocusName));
+			if(Editing && EditIndex == -1)
+			{
+				CListboxItem NewPresetItem = s_PresetListBox.DoCustomRow(TeeMetrics.m_ListRowHeight + ui_token::list::ROW_SPACING, FocusName);
+				NewPresetItem.m_Rect.HSplitTop(ui_token::list::ROW_SPACING, nullptr, &NewPresetItem.m_Rect);
+				NewPresetItem.m_ContentRect.y = NewPresetItem.m_Rect.y;
+				NewPresetItem.m_ContentRect.h = NewPresetItem.m_Rect.h;
+				DrawNameEditor(NewPresetItem);
+			}
 			const int PresetListSelectedIndex = s_PresetListBox.DoEnd();
+			if(Editing && FocusName && NameEditorFrameVisible && !Ui()->RenderOnly() && !Ui()->MeasurementOnly() &&
+				!Ui()->MouseButtonClicked(0) && !Ui()->MouseButtonClicked(1))
+			{
+				Ui()->SetActiveItem(&s_NameInput);
+				s_NameInput.Activate(EInputPriority::UI);
+				if(s_NameInput.IsActive())
+				{
+					s_NameInput.SelectAll();
+					FocusName = false;
+				}
+			}
 			if(s_PresetListBox.WasItemSelected())
 			{
 				SelectPresetIndex = PresetListSelectedIndex;
@@ -3410,11 +3490,28 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 
 			if(Editing)
 			{
-				const bool ClickedOutside = !CreatePreset && RenamePresetIndex < 0 && !HoveredNameRow &&
+				const bool ClickedOutside = !Ui()->RenderOnly() && !Ui()->MeasurementOnly() && !CreatePreset && RenamePresetIndex < 0 &&
+							    !(NameEditorFrameVisible && HoveredNameRow) &&
 							    (Ui()->MouseButtonClicked(0) || Ui()->MouseButtonClicked(1));
 				auto &Skins = GameClient()->m_Skins;
-				if(ClickedOutside || CancelName || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || (ConfirmName && (s_EditIndex < 0 ? Skins.CreateNamedSkinQueuePreset(s_NameInput.GetString(), QueueDummy) : Skins.RenameSkinQueuePreset((size_t)s_EditIndex, s_NameInput.GetString(), QueueDummy))))
+				if(ClickedOutside || CancelName || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+				{
 					EndEdit();
+				}
+				else if(ConfirmName)
+				{
+					const int EditIndexForAction = EditIndex;
+					const int NewPresetIndex = (int)vQueuePresets.size();
+					const bool Saved = EditIndexForAction < 0 ?
+								   Skins.CreateNamedSkinQueuePreset(s_NameInput.GetString(), QueueDummy) :
+								   Skins.RenameSkinQueuePreset((size_t)EditIndexForAction, s_NameInput.GetString(), QueueDummy);
+					if(Saved)
+					{
+						if(EditIndexForAction < 0)
+							SelectedPresetIndex = NewPresetIndex;
+						EndEdit();
+					}
+				}
 			}
 			else if(RemovePresetIndex >= 0)
 			{
@@ -3585,7 +3682,8 @@ namespace qm_card_catalog
 				const int Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
 				const bool Preview = Selected >= 0 && (size_t)Selected < vPresets.size() && Selected != Skins.AppliedSkinQueuePresetIndex(Dummy);
 				const auto &Queue = Preview ? vPresets[Selected].m_Queue : Skins.SkinQueue(Dummy);
-				return ResolveSettingsTeeQueuePanelHeight(Metrics, static_cast<int>(Queue.size()), static_cast<int>(vPresets.size()), Width, gs_TeeSettingsPageState.m_QueueShowcase);
+				return ResolveSettingsTeeQueuePanelHeight(Metrics, static_cast<int>(Queue.size()), QmSkinQueuePresetRowCount(Dummy, static_cast<int>(vPresets.size())), Width,
+					gs_TeeSettingsPageState.m_QueueShowcase);
 			};
 			Out.m_Render = [pMenus, Metrics](CUIRect Content) { pMenus->RenderSettingsTeeSkinQueue(Content, Metrics); };
 		}
