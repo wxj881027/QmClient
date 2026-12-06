@@ -228,7 +228,7 @@ public:
 	// Qm 防广告：影子禁言截止 tick，0 表示未禁言。
 	int m_QmShadowMutedUntil;
 
-	// Qm 防多开：协议侧真人特征与逐 tick 输入流状态。
+	// Qm 防 bot：协议侧真人特征与进服活动统计。
 	bool m_QmSeenScoreboard;
 	bool m_QmSeenWeaponSwitch;
 	bool m_QmSeenTargetMove;
@@ -239,11 +239,6 @@ public:
 	int m_QmHighPingSamples;
 	CNetObj_PlayerInput m_QmLastInput;
 	bool m_QmHasLastInput;
-	uint64_t m_QmLastActionHash;
-	uint64_t m_QmInputTransitionMask;
-	int m_QmInputTransitions;
-	int m_QmInputTick;
-	int m_QmLastSyncReportTick;
 	int QmHumanScore() const;
 
 	void UpdatePlaytime();

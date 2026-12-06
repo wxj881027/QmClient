@@ -460,17 +460,9 @@ private:
 	bool QmHandleAdKeyword(int ClientId, const char *pMessage, const char *pContext);
 	void QmTrackChatMessage(int ClientId, const char *pMessage);
 
-	// Qm 防多开：逐 tick 输入同步评分，只使用 [min][max] 这一半。
-	uint16_t m_aQmInputSyncScore[MAX_CLIENTS][MAX_CLIENTS];
-	uint16_t m_aQmInputSyncFull[MAX_CLIENTS][MAX_CLIENTS];
-	int m_aQmInputSyncTick[MAX_CLIENTS][MAX_CLIENTS];
-	int m_aQmInputSyncReportTick[MAX_CLIENTS][MAX_CLIENTS];
-
 	void QmTrackInput(int ClientId, const CNetObj_PlayerInput *pInput);
-	void QmCompareInputPair(int ClientId, int OtherId, const CNetObj_PlayerInput *pInput, const CNetObj_PlayerInput *pOtherInput);
-	void QmReportInputSync(int ClientId, int OtherId, int Score);
-	void QmResetInputSyncClient(int ClientId);
 	void QmCheckHighPingJoinMute();
+	static void ConQmAntibotStatus(IConsole::IResult *pResult, void *pUserData);
 
 	// DDRace Console Commands
 

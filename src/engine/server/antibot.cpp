@@ -2,7 +2,10 @@
 
 #include <antibot/antibot_interface.h>
 
-#include <base/system.h>
+#include <base/dbg.h>
+#include <base/mem.h>
+#include <base/str.h>
+#include <base/time.h>
 
 #include <engine/console.h>
 #include <engine/kernel.h>
@@ -98,9 +101,9 @@ void CAntibot::RoundEnd()
 	m_pGameServer = nullptr;
 	free(m_RoundData.m_Map.m_pTiles);
 }
-void CAntibot::ConsoleCommand(const char *pCommand)
+void CAntibot::ConsoleCommand(int ClientId, const char *pCommand)
 {
-	AntibotConsoleCommand(pCommand);
+	AntibotConsoleCommand(ClientId, pCommand);
 }
 void CAntibot::Update()
 {
@@ -230,7 +233,7 @@ void CAntibot::RoundEnd()
 {
 	m_pGameServer = nullptr;
 }
-void CAntibot::ConsoleCommand(const char *pCommand)
+void CAntibot::ConsoleCommand(int ClientId, const char *pCommand)
 {
 	if(str_comp(pCommand, "dump") == 0)
 	{

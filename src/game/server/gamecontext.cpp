@@ -52,41 +52,11 @@ namespace
 	constexpr int QM_SHADOW_MUTE_SECONDS = 600;
 	constexpr int QM_CHAT_FLAG_GATE_LENGTH = 64;
 	constexpr int QM_CHAT_KEYWORD_MUTE_SECONDS = 300;
-	constexpr int QM_INPUT_SYNC_MAX_SCORE = 200;
-	constexpr int QM_INPUT_SYNC_TRIGGER_SCORE = 150;
-	constexpr int QM_INPUT_SYNC_MIN_FULL = 60;
-	constexpr int QM_INPUT_SYNC_MIN_TRANSITIONS = 8;
-	constexpr int QM_INPUT_SYNC_MUTE_SECONDS = 600;
-	constexpr int QM_INPUT_SYNC_REPORT_COOLDOWN_SECONDS = 60;
-	constexpr int QM_INPUT_SYNC_JOIN_GRACE_SECONDS = 3;
 	constexpr int QM_ACTIVITY_GRACE_SECONDS = 5;
 	constexpr int QM_HIGH_PING_MS = 150;
 	constexpr int QM_HIGH_PING_JOIN_MUTE_SECONDS = 60;
 	constexpr int QM_HIGH_PING_JOIN_WINDOW_SECONDS = 5;
 	constexpr int QM_HIGH_PING_MIN_JOIN_SECONDS = 1;
-
-	uint64_t QmInputActionHash(const CNetObj_PlayerInput *pInput)
-	{
-		uint64_t Hash = 1469598103934665603ull;
-		auto Mix = [&Hash](int Value) {
-			Hash ^= (uint32_t)Value;
-			Hash *= 1099511628211ull;
-		};
-		Mix(pInput->m_Direction);
-		Mix(pInput->m_Jump);
-		Mix(pInput->m_Fire);
-		Mix(pInput->m_Hook);
-		Mix(pInput->m_WantedWeapon);
-		Mix(pInput->m_NextWeapon);
-		Mix(pInput->m_PrevWeapon);
-		return Hash;
-	}
-
-	bool QmInputIsActive(const CNetObj_PlayerInput *pInput)
-	{
-		return pInput->m_Direction != 0 || pInput->m_Jump != 0 || pInput->m_Fire != 0 || pInput->m_Hook != 0 ||
-		       pInput->m_WantedWeapon != 0 || pInput->m_NextWeapon != 0 || pInput->m_PrevWeapon != 0;
-	}
 
 	bool QmInputHasAction(const CNetObj_PlayerInput *pInput)
 	{
@@ -124,6 +94,75 @@ namespace
 		return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z');
 	}
 
+	void QmNormalizeChatText(const char *pIn, char *pOut, int OutSize)
+	{
+		int OutLen = 0;
+		const char *p = pIn;
+		while(*p && OutLen < OutSize - 1)
+		{
+			const char *pStart = p;
+			const int Code = str_utf8_decode(&p);
+			if(Code <= 0)
+				break;
+			// 去掉零宽字符，避免 bot 用不可见字符绕过关键词或相似度判断。
+			if(Code == 0x200B || Code == 0x200C || Code == 0x200D ||
+				Code == 0x200E || Code == 0x200F || Code == 0x2060 || Code == 0xFEFF)
+				continue;
+			int Normalized = Code;
+			if(Normalized >= 0xFF01 && Normalized <= 0xFF5E)
+				Normalized -= 0xFEE0;
+			if(Normalized < 128)
+			{
+				if(Normalized >= 'A' && Normalized <= 'Z')
+					Normalized += 'a' - 'A';
+				if((Normalized >= 'a' && Normalized <= 'z') || (Normalized >= '0' && Normalized <= '9'))
+					pOut[OutLen++] = (char)Normalized;
+				continue;
+			}
+			if(Normalized == 0x3000 || Normalized == 0x3001 || Normalized == 0x3002)
+				continue;
+			const int ByteLen = (int)(p - pStart);
+			if(OutLen + ByteLen >= OutSize)
+				break;
+			mem_copy(pOut + OutLen, pStart, ByteLen);
+			OutLen += ByteLen;
+		}
+		pOut[OutLen] = '\0';
+	}
+
+	void QmNormalizeKeywordLight(const char *pIn, char *pOut, int OutSize)
+	{
+		int OutLen = 0;
+		const char *p = pIn;
+		while(*p && OutLen < OutSize - 1)
+		{
+			const char *pStart = p;
+			const int Code = str_utf8_decode(&p);
+			if(Code <= 0)
+				break;
+			if(Code == 0x200B || Code == 0x200C || Code == 0x200D ||
+				Code == 0x200E || Code == 0x200F || Code == 0x2060 || Code == 0xFEFF)
+				continue;
+			int Normalized = Code;
+			if(Normalized >= 0xFF01 && Normalized <= 0xFF5E)
+				Normalized -= 0xFEE0;
+			if(Normalized < 128)
+			{
+				if(Normalized >= 'A' && Normalized <= 'Z')
+					Normalized += 'a' - 'A';
+				if(Normalized >= 32 && Normalized < 127)
+					pOut[OutLen++] = (char)Normalized;
+				continue;
+			}
+			const int ByteLen = (int)(p - pStart);
+			if(OutLen + ByteLen >= OutSize)
+				break;
+			mem_copy(pOut + OutLen, pStart, ByteLen);
+			OutLen += ByteLen;
+		}
+		pOut[OutLen] = '\0';
+	}
+
 	bool QmChatHangIsWhitelisted(const char *pOccurrence)
 	{
 		static const char *const s_apWhitelist[] = {
@@ -140,32 +179,39 @@ namespace
 
 	bool QmChatHasMuteKeyword(const char *pMessage)
 	{
+		char aCompact[MAX_CHAT_LENGTH];
+		char aLight[MAX_CHAT_LENGTH];
+		QmNormalizeChatText(pMessage, aCompact, sizeof(aCompact));
+		QmNormalizeKeywordLight(pMessage, aLight, sizeof(aLight));
+
 		static const char *const s_apKeywords[] = {
 			"http",
-			"t.me",
+			"tme",
 			"telegram",
-			"tg:",
 			"外挂",
+			"开挂",
+			"卖挂",
+			"买挂",
 			"破解",
 			"代练",
 		};
 		for(const char *pKeyword : s_apKeywords)
-			if(str_find_nocase(pMessage, pKeyword) != nullptr)
+			if(str_find_nocase(aCompact, pKeyword) != nullptr)
 				return true;
 
-		// 裸 tg 只按词边界匹配，避免 outgoing 等正常单词误伤。
-		const char *p = pMessage;
+		// 裸 tg 用保留分隔符的归一化文本按词边界匹配，避免 outgoing 等正常单词误伤。
+		const char *p = aLight;
 		while((p = str_find_nocase(p, "tg")) != nullptr)
 		{
-			const bool LeftBoundary = p == pMessage || !QmIsAsciiLetter(p[-1]);
+			const bool LeftBoundary = p == aLight || !QmIsAsciiLetter(p[-1]);
 			const bool RightBoundary = p[2] == '\0' || !QmIsAsciiLetter(p[2]);
 			if(LeftBoundary && RightBoundary)
 				return true;
 			p += 2;
 		}
 
-		// 裸“挂”只允许常见正常词，其余（开挂/卖挂/挂狗等）按广告/作弊词处理。
-		const char *pHang = pMessage;
+		// 裸“挂”用去掉分隔符的紧凑文本识别“挂 机”等写法，再按白名单放行。
+		const char *pHang = aCompact;
 		while((pHang = str_find_nocase(pHang, "挂")) != nullptr)
 		{
 			if(!QmChatHangIsWhitelisted(pHang))
@@ -234,10 +280,6 @@ CGameContext::CGameContext(bool Resetting) :
 		Fingerprint.m_Tick = 0;
 	}
 	m_QmChatFingerprintNext = 0;
-	mem_zero(m_aQmInputSyncScore, sizeof(m_aQmInputSyncScore));
-	mem_zero(m_aQmInputSyncFull, sizeof(m_aQmInputSyncFull));
-	mem_zero(m_aQmInputSyncTick, sizeof(m_aQmInputSyncTick));
-	mem_zero(m_aQmInputSyncReportTick, sizeof(m_aQmInputSyncReportTick));
 
 	m_pController = nullptr;
 
@@ -2024,7 +2066,6 @@ void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 
 	AbortVoteKickOnDisconnect(ClientId);
 	m_pController->OnPlayerDisconnect(m_apPlayers[ClientId], pReason);
-	QmResetInputSyncClient(ClientId);
 	delete m_apPlayers[ClientId];
 	m_apPlayers[ClientId] = nullptr;
 
@@ -2440,37 +2481,7 @@ void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 
 void CGameContext::QmNormalizeChat(const char *pIn, char *pOut, int OutSize)
 {
-	int OutLen = 0;
-	const char *p = pIn;
-	while(*p && OutLen < OutSize - 1)
-	{
-		const char *pStart = p;
-		const int Code = str_utf8_decode(&p);
-		if(Code <= 0)
-			break;
-		// 去掉零宽字符，避免 bot 用不可见字符绕过相似度判断。
-		if(Code == 0x200B || Code == 0x200C || Code == 0x200D || Code == 0xFEFF)
-			continue;
-		int Normalized = Code;
-		if(Normalized >= 0xFF01 && Normalized <= 0xFF5E)
-			Normalized -= 0xFEE0;
-		if(Normalized < 128)
-		{
-			if(Normalized >= 'A' && Normalized <= 'Z')
-				Normalized += 'a' - 'A';
-			if((Normalized >= 'a' && Normalized <= 'z') || (Normalized >= '0' && Normalized <= '9'))
-				pOut[OutLen++] = (char)Normalized;
-			continue;
-		}
-		if(Normalized == 0x3000 || Normalized == 0x3001 || Normalized == 0x3002)
-			continue;
-		const int ByteLen = (int)(p - pStart);
-		if(OutLen + ByteLen >= OutSize)
-			break;
-		mem_copy(pOut + OutLen, pStart, ByteLen);
-		OutLen += ByteLen;
-	}
-	pOut[OutLen] = '\0';
+	QmNormalizeChatText(pIn, pOut, OutSize);
 }
 
 float CGameContext::QmChatSimilarity(const char *pA, const char *pB)
@@ -2579,14 +2590,10 @@ void CGameContext::QmTrackInput(int ClientId, const CNetObj_PlayerInput *pInput)
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || m_apPlayers[ClientId] == nullptr)
 		return;
-
-	CPlayer *pPlayer = m_apPlayers[ClientId];
-	pPlayer->m_QmInputTransitionMask <<= 1;
-	pPlayer->m_QmInputTransitions = (int)std::bitset<64>(pPlayer->m_QmInputTransitionMask).count();
 	if(pInput == nullptr)
 		return;
 
-	const int Now = Server()->Tick();
+	CPlayer *pPlayer = m_apPlayers[ClientId];
 	bool HadActivity = false;
 	if(pInput->m_PlayerFlags & PLAYERFLAG_CHATTING)
 	{
@@ -2613,15 +2620,6 @@ void CGameContext::QmTrackInput(int ClientId, const CNetObj_PlayerInput *pInput)
 			pPlayer->m_QmSeenTargetMove = true;
 			HadActivity = true;
 		}
-
-		const uint64_t ActionHash = QmInputActionHash(pInput);
-		if(ActionHash != pPlayer->m_QmLastActionHash)
-			pPlayer->m_QmInputTransitionMask |= 1;
-		pPlayer->m_QmLastActionHash = ActionHash;
-	}
-	else
-	{
-		pPlayer->m_QmLastActionHash = QmInputActionHash(pInput);
 	}
 
 	if(QmInputHasAction(pInput))
@@ -2634,179 +2632,6 @@ void CGameContext::QmTrackInput(int ClientId, const CNetObj_PlayerInput *pInput)
 
 	pPlayer->m_QmLastInput = *pInput;
 	pPlayer->m_QmHasLastInput = true;
-	pPlayer->m_QmInputTick = Now;
-	pPlayer->m_QmInputTransitions = (int)std::bitset<64>(pPlayer->m_QmInputTransitionMask).count();
-
-	if(m_pController->IsGamePaused())
-		return;
-
-	// 每个 tick 客户端按编号顺序处理，因此只需和本 tick 已处理的更小编号比较。
-	for(int OtherId = 0; OtherId < ClientId; OtherId++)
-	{
-		CPlayer *pOther = m_apPlayers[OtherId];
-		if(pOther == nullptr || pOther->m_QmInputTick != Now)
-			continue;
-		QmCompareInputPair(ClientId, OtherId, pInput, &pOther->m_QmLastInput);
-	}
-}
-
-void CGameContext::QmCompareInputPair(int ClientId, int OtherId, const CNetObj_PlayerInput *pInput, const CNetObj_PlayerInput *pOtherInput)
-{
-	CPlayer *pPlayer = m_apPlayers[ClientId];
-	CPlayer *pOther = m_apPlayers[OtherId];
-	if(pPlayer == nullptr || pOther == nullptr)
-		return;
-	if(pPlayer->m_Moderating || pOther->m_Moderating)
-		return;
-	if(Server()->GetAuthedState(ClientId) > AUTHED_NO || Server()->GetAuthedState(OtherId) > AUTHED_NO)
-		return;
-	if(pPlayer->GetTeam() == TEAM_SPECTATORS || pOther->GetTeam() == TEAM_SPECTATORS)
-		return;
-	if(pPlayer->GetCharacter() == nullptr || pOther->GetCharacter() == nullptr)
-		return;
-	if(pPlayer->IsAfk() || pOther->IsAfk())
-		return;
-	if(pPlayer->IsPaused() || pOther->IsPaused())
-		return;
-
-	const int Now = Server()->Tick();
-	const int Grace = QM_INPUT_SYNC_JOIN_GRACE_SECONDS * Server()->TickSpeed();
-	if(Now - pPlayer->m_JoinTick < Grace || Now - pOther->m_JoinTick < Grace)
-		return;
-
-	uint16_t &Score = m_aQmInputSyncScore[OtherId][ClientId];
-	uint16_t &Full = m_aQmInputSyncFull[OtherId][ClientId];
-	const int LastTick = m_aQmInputSyncTick[OtherId][ClientId];
-	if(LastTick != 0 && Now - LastTick > 1)
-	{
-		Score = 0;
-		Full = 0;
-	}
-	m_aQmInputSyncTick[OtherId][ClientId] = Now;
-
-	if(!QmInputIsActive(pInput))
-	{
-		Score = Score > 1 ? Score - 1 : 0;
-		Full = Full > 1 ? Full - 1 : 0;
-		return;
-	}
-
-	CNetObj_PlayerInput FullA = *pInput;
-	CNetObj_PlayerInput FullB = *pOtherInput;
-	FullA.m_PlayerFlags = 0;
-	FullB.m_PlayerFlags = 0;
-	const bool FullMatch = mem_comp(&FullA, &FullB, sizeof(CNetObj_PlayerInput)) == 0;
-	CNetObj_PlayerInput ActionA = *pInput;
-	CNetObj_PlayerInput ActionB = *pOtherInput;
-	ActionA.m_TargetX = ActionA.m_TargetY = ActionA.m_PlayerFlags = 0;
-	ActionB.m_TargetX = ActionB.m_TargetY = ActionB.m_PlayerFlags = 0;
-	const bool ActionMatch = mem_comp(&ActionA, &ActionB, sizeof(CNetObj_PlayerInput)) == 0;
-
-	if(FullMatch)
-	{
-		Score = (uint16_t)std::min<int>(QM_INPUT_SYNC_MAX_SCORE, Score + 2);
-		Full = (uint16_t)std::min<int>(QM_INPUT_SYNC_MAX_SCORE, Full + 1);
-	}
-	else if(ActionMatch)
-	{
-		Score = (uint16_t)std::min<int>(QM_INPUT_SYNC_MAX_SCORE, Score + 1);
-		Full = Full > 0 ? Full - 1 : 0;
-	}
-	else
-	{
-		Score = Score > 2 ? Score - 2 : 0;
-		Full = Full > 2 ? Full - 2 : 0;
-	}
-
-	if(Score < QM_INPUT_SYNC_TRIGGER_SCORE || Full < QM_INPUT_SYNC_MIN_FULL)
-		return;
-	if(pPlayer->m_QmInputTransitions < QM_INPUT_SYNC_MIN_TRANSITIONS || pOther->m_QmInputTransitions < QM_INPUT_SYNC_MIN_TRANSITIONS)
-		return;
-
-	QmReportInputSync(OtherId, ClientId, Score);
-	Score = 0;
-	Full = 0;
-}
-
-void CGameContext::QmReportInputSync(int ClientId, int OtherId, int Score)
-{
-	CPlayer *pPlayer = m_apPlayers[ClientId];
-	CPlayer *pOther = m_apPlayers[OtherId];
-	if(pPlayer == nullptr || pOther == nullptr)
-		return;
-
-	const int Now = Server()->Tick();
-	const int Cooldown = QM_INPUT_SYNC_REPORT_COOLDOWN_SECONDS * Server()->TickSpeed();
-	const int PairA = std::min(ClientId, OtherId);
-	const int PairB = std::max(ClientId, OtherId);
-	int &ReportTick = m_aQmInputSyncReportTick[PairA][PairB];
-	if(ReportTick != 0 && Now - ReportTick < Cooldown)
-		return;
-	ReportTick = Now;
-
-	const NETADDR *pAddrA = Server()->ClientAddr(ClientId);
-	const NETADDR *pAddrB = Server()->ClientAddr(OtherId);
-	const bool SameIp = pAddrA != nullptr && pAddrB != nullptr && net_addr_comp_noport(pAddrA, pAddrB) == 0;
-	const bool SameVersion = GetClientVersion(ClientId) == GetClientVersion(OtherId);
-	const bool SameSixup = Server()->IsSixup(ClientId) == Server()->IsSixup(OtherId);
-	const bool SameSkin = str_comp(pPlayer->m_TeeInfos.m_aSkinName, pOther->m_TeeInfos.m_aSkinName) == 0;
-	const int HumanA = pPlayer->QmHumanScore();
-	const int HumanB = pOther->QmHumanScore();
-	const int TransA = pPlayer->m_QmInputTransitions;
-	const int TransB = pOther->m_QmInputTransitions;
-
-	dbg_msg("qm_antibot", "input-sync score=%d cid=%d(%s) cid=%d(%s) same_ip=%d same_ver=%d same_sixup=%d same_skin=%d human=%d/%d activity=%d/%d trans=%d/%d",
-		Score, ClientId, Server()->ClientName(ClientId), OtherId, Server()->ClientName(OtherId),
-		SameIp, SameVersion, SameSixup, SameSkin, HumanA, HumanB, pPlayer->m_QmActivityTicks, pOther->m_QmActivityTicks, TransA, TransB);
-
-	bool MutedA = false;
-	bool MutedB = false;
-	if(SameIp)
-	{
-		const int MuteTicks = QM_INPUT_SYNC_MUTE_SECONDS * Server()->TickSpeed();
-		pPlayer->m_QmShadowMutedUntil = maximum(pPlayer->m_QmShadowMutedUntil, Now + MuteTicks);
-		pOther->m_QmShadowMutedUntil = maximum(pOther->m_QmShadowMutedUntil, Now + MuteTicks);
-		MutedA = true;
-		MutedB = true;
-	}
-
-	const bool RecentA = pPlayer->m_QmLastSyncReportTick != 0 && Now - pPlayer->m_QmLastSyncReportTick < 5 * Server()->TickSpeed();
-	const bool RecentB = pOther->m_QmLastSyncReportTick != 0 && Now - pOther->m_QmLastSyncReportTick < 5 * Server()->TickSpeed();
-	pPlayer->m_QmLastSyncReportTick = Now;
-	pOther->m_QmLastSyncReportTick = Now;
-	if(RecentA || RecentB)
-		return;
-
-	if(MutedA)
-		SendChatTarget(ClientId, "检测到多开同步输入，聊天已临时限制 10 分钟。");
-	if(MutedB)
-		SendChatTarget(OtherId, "检测到多开同步输入，聊天已临时限制 10 分钟。");
-
-	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), "[防多开] %s / %s 同步输入 score=%d 同IP=%d 真人分=%d/%d",
-		Server()->ClientName(ClientId), Server()->ClientName(OtherId), Score, SameIp, HumanA, HumanB);
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		if(m_apPlayers[i] != nullptr && Server()->GetAuthedState(i) > AUTHED_NO)
-			SendChatTarget(i, aBuf);
-	}
-}
-
-void CGameContext::QmResetInputSyncClient(int ClientId)
-{
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		m_aQmInputSyncScore[ClientId][i] = 0;
-		m_aQmInputSyncScore[i][ClientId] = 0;
-		m_aQmInputSyncFull[ClientId][i] = 0;
-		m_aQmInputSyncFull[i][ClientId] = 0;
-		m_aQmInputSyncTick[ClientId][i] = 0;
-		m_aQmInputSyncTick[i][ClientId] = 0;
-		m_aQmInputSyncReportTick[ClientId][i] = 0;
-		m_aQmInputSyncReportTick[i][ClientId] = 0;
-	}
 }
 
 void CGameContext::QmCheckHighPingJoinMute()
@@ -4570,6 +4395,7 @@ void CGameContext::OnConsoleInit()
 	Console()->Register("votes", "?i[page]", CFGFLAG_SERVER, ConVotes, this, "Show all votes (page 0 by default, 20 entries per page)");
 	Console()->Register("dump_antibot", "", CFGFLAG_SERVER | CFGFLAG_STORE, ConDumpAntibot, this, "Dumps the antibot status");
 	Console()->Register("antibot", "r[command]", CFGFLAG_SERVER | CFGFLAG_STORE, ConAntibot, this, "Sends a command to the antibot");
+	Console()->Register("qm_antibot_status", "", CFGFLAG_SERVER, ConQmAntibotStatus, this, "显示 Qm 防 bot 状态");
 
 	Console()->Chain("sv_motd", ConchainSpecialMotdupdate, this);
 
@@ -5079,7 +4905,6 @@ CPlayer *CGameContext::CreatePlayer(int ClientId, int StartTeam, bool Afk, int L
 	if(m_apPlayers[ClientId])
 		delete m_apPlayers[ClientId];
 	m_apPlayers[ClientId] = new(ClientId) CPlayer(this, m_NextUniqueClientId, ClientId, StartTeam);
-	QmResetInputSyncClient(ClientId);
 	m_apPlayers[ClientId]->SetInitialAfk(Afk);
 	m_apPlayers[ClientId]->m_LastWhisperTo = LastWhisperTo;
 	m_NextUniqueClientId += 1;

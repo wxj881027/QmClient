@@ -75,11 +75,6 @@ void CPlayer::Reset()
 	m_QmHighPingSamples = 0;
 	mem_zero(&m_QmLastInput, sizeof(m_QmLastInput));
 	m_QmHasLastInput = false;
-	m_QmLastActionHash = 0;
-	m_QmInputTransitionMask = 0;
-	m_QmInputTransitions = 0;
-	m_QmInputTick = -1;
-	m_QmLastSyncReportTick = 0;
 	m_Moderating = false;
 	m_EyeEmoteEnabled = true;
 	if(Server()->IsSixup(m_ClientId))

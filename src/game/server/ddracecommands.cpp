@@ -673,13 +673,57 @@ void CGameContext::ConReloadCensorlist(IConsole::IResult *pResult, void *pUserDa
 void CGameContext::ConDumpAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand("dump");
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, "dump");
 }
 
 void CGameContext::ConAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand(pResult->GetString(0));
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, pResult->GetString(0));
+}
+
+void CGameContext::ConQmAntibotStatus(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(pResult->m_ClientId >= 0 && pSelf->Server()->GetAuthedState(pResult->m_ClientId) == AUTHED_NO)
+	{
+		pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "qm_antibot", "permission denied");
+		return;
+	}
+
+	pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "qm_antibot", "cid name ping act ticks human chat score weapon target emote afk mute shadow hp");
+	const int Now = pSelf->Server()->Tick();
+	char aBuf[256];
+	int Players = 0;
+	int NoActivity = 0;
+	int ShadowMuted = 0;
+	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	{
+		CPlayer *pPlayer = pSelf->m_apPlayers[ClientId];
+		if(pPlayer == nullptr)
+			continue;
+
+		IServer::CClientInfo Info;
+		const int Ping = pSelf->Server()->GetClientInfo(ClientId, &Info) ? Info.m_Latency : -1;
+		const std::optional<CMute> Muted = pSelf->m_Mutes.IsMuted(pSelf->Server()->ClientAddr(ClientId), true);
+		const int MuteSeconds = Muted.has_value() ? std::max(0, Muted->SecondsLeft()) : 0;
+		const int ShadowSeconds = std::max(0, (pPlayer->m_QmShadowMutedUntil - Now) / pSelf->Server()->TickSpeed());
+		Players++;
+		if(!pPlayer->m_QmHasActivity)
+			NoActivity++;
+		if(ShadowSeconds > 0)
+			ShadowMuted++;
+
+		str_format(aBuf, sizeof(aBuf), "%d '%s' %d %d %d %d %d %d %d %d %d %d %d %d %d",
+			ClientId, pSelf->Server()->ClientName(ClientId), Ping, pPlayer->m_QmHasActivity, pPlayer->m_QmActivityTicks,
+			pPlayer->QmHumanScore(), pPlayer->m_QmSeenChatting, pPlayer->m_QmSeenScoreboard,
+			pPlayer->m_QmSeenWeaponSwitch, pPlayer->m_QmSeenTargetMove, pPlayer->m_QmSeenEmote,
+			pPlayer->IsAfk(), MuteSeconds, ShadowSeconds, pPlayer->m_QmHighPingMuteApplied);
+		pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "qm_antibot", aBuf);
+	}
+
+	str_format(aBuf, sizeof(aBuf), "players=%d no_activity=%d shadow=%d", Players, NoActivity, ShadowMuted);
+	pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "qm_antibot", aBuf);
 }
 
 void CGameContext::ConDumpLog(IConsole::IResult *pResult, void *pUserData)
