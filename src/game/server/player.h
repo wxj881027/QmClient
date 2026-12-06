@@ -223,6 +223,29 @@ public:
 
 	bool m_Moderating;
 
+	// Qm 防广告：客户端是否真正打开过聊天框（PLAYERFLAG_CHATTING）。
+	bool m_QmSeenChatting;
+	// Qm 防广告：影子禁言截止 tick，0 表示未禁言。
+	int m_QmShadowMutedUntil;
+
+	// Qm 防多开：协议侧真人特征与逐 tick 输入流状态。
+	bool m_QmSeenScoreboard;
+	bool m_QmSeenWeaponSwitch;
+	bool m_QmSeenTargetMove;
+	bool m_QmSeenEmote;
+	bool m_QmHasActivity;
+	int m_QmActivityTicks;
+	bool m_QmHighPingMuteApplied;
+	int m_QmHighPingSamples;
+	CNetObj_PlayerInput m_QmLastInput;
+	bool m_QmHasLastInput;
+	uint64_t m_QmLastActionHash;
+	uint64_t m_QmInputTransitionMask;
+	int m_QmInputTransitions;
+	int m_QmInputTick;
+	int m_QmLastSyncReportTick;
+	int QmHumanScore() const;
+
 	void UpdatePlaytime();
 	void AfkTimer();
 	void SetAfk(bool Afk);

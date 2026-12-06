@@ -307,7 +307,7 @@ public:
 	void CallVote(int ClientId, const char *pDesc, const char *pCmd, const char *pReason, const char *pChatmsg, const char *pSixupDesc = nullptr);
 	void SendChatTarget(int To, const char *pText, int VersionFlags = FLAG_SIX | FLAG_SIXUP) const;
 	void SendChatTeam(int Team, const char *pText) const;
-	void SendChat(int ClientId, int Team, const char *pText, int SpamProtectionClientId = -1, int VersionFlags = FLAG_SIX | FLAG_SIXUP);
+	void SendChat(int ClientId, int Team, const char *pText, int SpamProtectionClientId = -1, int VersionFlags = FLAG_SIX | FLAG_SIXUP, bool OnlyToChatter = false);
 	void SendStartWarning(int ClientId, const char *pMessage);
 	void SendEmoticon(int ClientId, int Emoticon, int TargetClientId) const;
 	void SendWeaponPickup(int ClientId, int Weapon) const;
@@ -441,6 +441,36 @@ private:
 	uint32_t m_NextUniqueClientId = 1;
 	bool m_VoteWillPass;
 	CScore *m_pScore;
+
+	// Qm 防广告：最近公共聊天指纹，用于识别跨账号复制文案。
+	static constexpr int QM_CHAT_FINGERPRINT_COUNT = 256;
+	struct SQmChatFingerprint
+	{
+		char m_aNormalized[MAX_CHAT_LENGTH];
+		int m_Length;
+		int m_ClientId;
+		uint32_t m_UniqueClientId;
+		int m_Tick;
+	};
+	SQmChatFingerprint m_aQmChatFingerprints[QM_CHAT_FINGERPRINT_COUNT];
+	int m_QmChatFingerprintNext;
+
+	static void QmNormalizeChat(const char *pIn, char *pOut, int OutSize);
+	static float QmChatSimilarity(const char *pA, const char *pB);
+	bool QmHandleAdKeyword(int ClientId, const char *pMessage, const char *pContext);
+	void QmTrackChatMessage(int ClientId, const char *pMessage);
+
+	// Qm 防多开：逐 tick 输入同步评分，只使用 [min][max] 这一半。
+	uint16_t m_aQmInputSyncScore[MAX_CLIENTS][MAX_CLIENTS];
+	uint16_t m_aQmInputSyncFull[MAX_CLIENTS][MAX_CLIENTS];
+	int m_aQmInputSyncTick[MAX_CLIENTS][MAX_CLIENTS];
+	int m_aQmInputSyncReportTick[MAX_CLIENTS][MAX_CLIENTS];
+
+	void QmTrackInput(int ClientId, const CNetObj_PlayerInput *pInput);
+	void QmCompareInputPair(int ClientId, int OtherId, const CNetObj_PlayerInput *pInput, const CNetObj_PlayerInput *pOtherInput);
+	void QmReportInputSync(int ClientId, int OtherId, int Score);
+	void QmResetInputSyncClient(int ClientId);
+	void QmCheckHighPingJoinMute();
 
 	// DDRace Console Commands
 

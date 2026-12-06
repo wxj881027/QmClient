@@ -63,6 +63,23 @@ void CPlayer::Reset()
 	m_LastCommandPos = 0;
 	m_LastPlaytime = 0;
 	m_ChatScore = 0;
+	m_QmSeenChatting = false;
+	m_QmShadowMutedUntil = 0;
+	m_QmSeenScoreboard = false;
+	m_QmSeenWeaponSwitch = false;
+	m_QmSeenTargetMove = false;
+	m_QmSeenEmote = false;
+	m_QmHasActivity = false;
+	m_QmActivityTicks = 0;
+	m_QmHighPingMuteApplied = false;
+	m_QmHighPingSamples = 0;
+	mem_zero(&m_QmLastInput, sizeof(m_QmLastInput));
+	m_QmHasLastInput = false;
+	m_QmLastActionHash = 0;
+	m_QmInputTransitionMask = 0;
+	m_QmInputTransitions = 0;
+	m_QmInputTick = -1;
+	m_QmLastSyncReportTick = 0;
 	m_Moderating = false;
 	m_EyeEmoteEnabled = true;
 	if(Server()->IsSixup(m_ClientId))
@@ -633,6 +650,11 @@ void CPlayer::OnDirectInput(const CNetObj_PlayerInput *pNewInput)
 {
 	Server()->SetClientFlags(m_ClientId, pNewInput->m_PlayerFlags);
 
+	// 正常客户端打开聊天框后会持续上报 PLAYERFLAG_CHATTING；
+	// 无头广告 bot 通常只发 CL_SAY，不发送该状态。
+	if(pNewInput->m_PlayerFlags & PLAYERFLAG_CHATTING)
+		m_QmSeenChatting = true;
+
 	AfkTimer();
 
 	if(((pNewInput->m_PlayerFlags & PLAYERFLAG_SPEC_CAM) || GetClientVersion() < VERSION_DDNET_PLAYERFLAG_SPEC_CAM) && ((!m_pCharacter && m_Team == TEAM_SPECTATORS) || m_Paused) && m_SpectatorId == SPEC_FREEVIEW)
@@ -659,6 +681,9 @@ void CPlayer::OnPredictedEarlyInput(const CNetObj_PlayerInput *pNewInput)
 {
 	m_PlayerFlags = pNewInput->m_PlayerFlags;
 
+	if(m_PlayerFlags & PLAYERFLAG_CHATTING)
+		m_QmSeenChatting = true;
+
 	if(!m_pCharacter && m_Team != TEAM_SPECTATORS && (pNewInput->m_Fire & 1))
 		m_Spawning = true;
 
@@ -668,6 +693,16 @@ void CPlayer::OnPredictedEarlyInput(const CNetObj_PlayerInput *pNewInput)
 
 	if(m_pCharacter && !m_Paused && !(m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
 		m_pCharacter->OnDirectInput(pNewInput);
+}
+
+int CPlayer::QmHumanScore() const
+{
+	return (m_QmSeenChatting ? 1 : 0) +
+	       (m_QmSeenScoreboard ? 1 : 0) +
+	       (m_QmSeenWeaponSwitch ? 1 : 0) +
+	       (m_QmSeenTargetMove ? 1 : 0) +
+	       (m_QmSeenEmote ? 1 : 0) +
+	       (m_QmHasActivity ? 1 : 0);
 }
 
 int CPlayer::GetClientVersion() const
