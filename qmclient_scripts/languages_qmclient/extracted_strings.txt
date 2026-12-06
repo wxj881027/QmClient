@@ -9,7 +9,6 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 "Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
-"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 "Default (software)" is x264: CPU only, best quality, slowest.
 "Hammer Mode" applies even with both animations off, so check it if your hammer keeps turning with the cursor.
@@ -152,6 +151,7 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 A folder with that name already exists
 A folder with this name already exists
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 A key you assign here replaces whatever action used it before, so check your other keys after changing one.
 A keyword rule could not be saved. Check the trigger for => or a reserved prefix.
@@ -216,13 +216,18 @@ add a sqlserver
 Add a tag
 Add a type to the exclusion filter for a specific community
 Add a voting option
+Add an atomic profile
 Add an entry manually
+Add an entry to a specific bind wheel
 Add by
 Add category
+Add clan name
 Add command
 Add current cut to the export list
 Add debug dummy to server (Debug build only)
 Add demo timeline marker
+Add Entry
+Add entry
 Add friend
 Add function
 Add Item
@@ -232,7 +237,7 @@ Add one
 Add one shortcut per message; it is used when the target is on the list.
 Add options below
 Add or edit entries, then use the bind in chat to send the text.
-Add phrase
+Add or update a bind wheel
 Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
@@ -240,7 +245,6 @@ Add team clan:
 Add team name:
 Add the entire clan '%s' to '%s'
 Add to blocked words
-Add to identity menu
 Add to queue
 Add to war list
 Add war clan:
@@ -249,12 +253,13 @@ Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 Added
 Added %d missing required slot(s).
 Added %s as friend
-Added to this bind menu.
+Added to the dummy tee identity menu.
+Added to the main tee identity menu.
 Additional headers for register endpoint, comma-separated "header:value" pairs
 Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
+Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
 Adds a specific war entry
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 Adds default chat binds
 Adds dummy key, hammer, control and copy status to the HUD, plus your own bind status list.
@@ -283,7 +288,6 @@ Advanced
 Advanced options
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 After hammer fly, whether dummy switches back to previous weapon
-After Load
 After uploading again, use: reload or hot_reload
 Afterimage pop
 Agree
@@ -348,6 +352,7 @@ An update is ready. Quitting now installs it; the client will restart when the i
 And pick one randomly
 Angle
 Angle:
+Angry
 Angular gradient
 Animated title style id
 Animates the weapon in your hand when you switch or reload, plus an optional hammer rotation mode.
@@ -392,7 +397,9 @@ Apply Qm recommended appearance
 Apply quick input to other Tees as well
 Apply squishy Tee deformation to other players
 Apply to dummy
+Apply to dummy tee
 Apply to key
+Apply to main tee
 Apply to player
 Applying overwrites your font, UI scale, animation and panel colors at once, so note the values you like first.
 Applying this preset changes the appearance settings listed below.
@@ -647,7 +654,9 @@ Bind movement, jump, hook, and fire actions
 Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 Bind scoreboard, emote, and console actions
+Bind to dummy tee
 Bind to key
+Bind to main tee
 Bind voting and server browser actions
 Bind weapon selection and switching actions
 Binds
@@ -771,8 +780,9 @@ Cap update rate to save power
 Capsule end strength
 Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
-Capture current appearance
+Capture current as identity
 Capture queue
+Capture the current tee or choose a saved identity.
 Capture the flag
 Capture-the-flag event cue, used by CTF servers rather than ordinary DDNet racing.
 Card effects
@@ -788,7 +798,11 @@ Center line color (requires qm_show_center)
 Center line width (requires qm_show_center)
 Ceramic White
 CFG
+cfg has no bindwheel entries
 cfg installed
+cfg is not a legacy wheel script
+cfg not found or unreadable
+cfg not found; using current legacy entries from settings.cfg
 Change colors and style options, then compare the preview.
 Change directory
 Change indicator offset based on distance to other tees
@@ -866,19 +880,25 @@ Chinese font:
 Choose "Show players' key presses" as "Own", "Others" or "All", then adjust "Size of key press icons".
 Choose a position, then adjust width and size; the preview card shows the result.
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
+Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
 Choose a target, then set its color; entity lasers can follow team colors.
+Choose an asset
+Choose clan
 Choose colors for weapons and entity lasers
 Choose country flag
 Choose default eyes when joining a server
 Choose export name first.
+Choose flag
 Choose folder
 Choose Logo (PNG / WebP)
+Choose skin
 Choose the language used by the client
 Choose the menu font and cursor appearance
 Choose the menu font and font weight
 Choose the menu map and background colors
 Choose the new group color
+Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 Chooses the font family and weight used by the menus.
@@ -906,6 +926,7 @@ Clan name
 Clan name size on nameplate
 Clan plates size
 Clan: %s
+Clan: unchanged
 Classic
 Classic arc
 Classic PowerShell
@@ -1242,8 +1263,11 @@ Cube
 Current
 Current aspect ratio:
 Current aspect ratio: Show default
+Current clan: %s
 Current cut is invalid or already added
+Current dummy tee
 Current file
+Current main tee
 Current rescue mode: %s
 Current resolution
 Current status
@@ -1359,7 +1383,7 @@ Debug quad layer cluster clipping.
 Debug SQL.
 Debug tile layer clipping.
 Debug websockets
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
+Decides which skins the client downloads and whether list rows show release dates and authors.
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 Deep fly
 Deep freeze
@@ -1384,6 +1408,7 @@ default
 Default (software)
 Default appearance profile migration version
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
+Default eyes when joining a server
 Default input open failed
 Default length
 Default output open failed
@@ -1410,11 +1435,13 @@ Delete demo
 Delete entry
 Delete folder
 Delete group
+Delete identity
 Delete screenshot
 Delete selected
 Delete selected items
 Delete this preset
 Delete this tag
+Delete wheel
 Deleted
 Deleted "%s"
 Demo
@@ -1661,6 +1688,7 @@ Dummy skin marking
 Dummy skin queue current position
 Dummy skin queue max length
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
+Dummy tee
 Dummy window size
 Dummy window zoom
 Dump the client-side world state (practice branch, tracks, switchers, view session)
@@ -1720,6 +1748,7 @@ Elastic feel of the ESC menu sliding in from the top
 Elements too close to the edges overlap on ultrawide screens.
 Elevated
 Emoji completion
+Emote
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 Emote assets
 Emote commands are: /emote surprise /emote blink /emote close /emote angry /emote happy /emote pain /emote normal
@@ -1735,6 +1764,7 @@ Empty slots still take space, so clear the ones you no longer use.
 enable
 Enable "Map progress bar" and choose its location: Standalone, Player stats or Dynamic Island. Enable "Show player stats HUD" for the Player stats location.
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 Enable /swap
 Enable /team0 mode
@@ -1765,7 +1795,6 @@ Enable connections from vanilla 0.6 clients
 Enable controller
 Enable custom prediction margin when frozen
 Enable custom procedural entity colors
-Enable Deleting
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
 Enable dummy skin queue rotation
@@ -1798,7 +1827,6 @@ Enable HUD animations
 Enable HUD rainbow colors
 Enable in-game touch controls
 Enable Jelly Tee
-Enable KCP/legacy transport statistics query and sample output
 Enable keyboard shortcuts in replay player
 Enable keyword reply
 Enable Kugou Music hook integration
@@ -1860,7 +1888,6 @@ Enable Tee trail
 Enable tee trails
 Enable the badges you want; tune the nameplate size where it overlaps the game view.
 Enable the DDRace elements you use and set their scale.
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
 Enable the finished indicator and wait for player data
 Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then set the icon size and the maximum number of rows.
 Enable the guide line, then set its length, style and colors.
@@ -1874,7 +1901,6 @@ Enable thinking mode
 Enable thinking mode (slower)
 Enable tile outlines
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
 Enable UI runtime v2 debug logging
 Enable UPnP support (requires -DCONF_UPNP=ON at compile time).
 Enable visual markers for enemy list
@@ -1988,7 +2014,7 @@ Exit spectating on both tees when either is hammered awake by another player
 Expand
 Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
 Explode
 EXPLORER
 Export
@@ -2138,6 +2164,7 @@ First page in console
 Fit view
 Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
+Flag
 Flag captured
 Flag dropped
 Flag grab: enemy side
@@ -2392,7 +2419,9 @@ Hammer Mode
 Hammer skin steal
 Hammer swing
 Hammer: %s
+Hammering another player copies their corresponding skin
 Handwriting
+Happy
 Has people playing
 Has save
 Has unread news
@@ -2557,6 +2586,8 @@ Icon and number
 Icon symbols:
 Icons
 Identity
+Identity composer
+Identity name
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 If 1, current driver is in blocking error state.
 If a device disappears after unplugging headphones, reselect it or restart the client.
@@ -2605,14 +2636,8 @@ In-game crosshair rotation speed in degrees per second (0=static, negative=rever
 In-game crosshair scale percent (50=half, 200=double)
 Inactive color
 Include chat in the recording.
-Include clan when saving/loading config preset
-Include color when saving/loading config preset
-Include country flag when saving/loading config preset
-Include emoticon when saving/loading config preset
 Include game audio in the recording.
-Include name when saving/loading config preset
 Include seconds in local time display
-Include skin when saving/loading config preset
 Include Team 0
 Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
@@ -2867,6 +2892,7 @@ Learn "Toggle dummy" first; the other dummy keys only help once you already play
 Leave empty to detect automatically
 Leave empty to disable
 Leave empty to join public room
+Leave empty to keep the current name
 Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 Leave preview
@@ -2880,10 +2906,14 @@ Left FPS Keypad
 Left jump
 Left/right channel width
 Legacy bind script
+Legacy bind wheels could not be migrated.
+Legacy bind wheels migrated.
+Legacy keys found, but their cfg files could not be imported.
 Legacy option: connections that skip TLS verification are rejected
 Legacy realtime WebSocket URL (migrated to qm_websocket_url)
 Legacy settings card collapse states migrated
 Legacy team colors
+Legacy wheel
 Length
 Lenny:
 Let server start ghost
@@ -2908,6 +2938,7 @@ Lines %d - %d (%s)
 Link style
 Links open in the system browser.
 Links to related project and community websites.
+List
 List all commands that are available in practice mode
 List all commands which are accessible for given access level
 List all commands which are accessible for users
@@ -2921,7 +2952,6 @@ List filter mode
 List foes
 List friends
 List friends first in the spectator menu
-List KCP/legacy transport status and weak-network simulation metrics
 List local saves for current map (or specified map)
 List players containing name or all players
 Listen from camera center when spectating
@@ -2939,7 +2969,7 @@ LLM provider
 LLM Provider (0=ZhipuAI, 1=DeepSeek, 2=OpenAI, 3=Custom, 4=Shengyan)
 LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
-Load
+Load an identity clan list entry
 Load as ghost
 Load drawings from a given csv file (defaults to map name)
 Load save %s
@@ -3016,6 +3046,7 @@ Mailbox
 Main Asset
 Main menu
 Main only
+Main tee
 Main view
 Main-world ghost opacity
 Maintains the list of hostile players and groups plus the rules used to display them.
@@ -3035,7 +3066,7 @@ Manage client theme and menu preferences
 Manage hostile players, groups, and display rules
 Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
-Manage profiles and add identity entries to bind menus
+Manage personal identities and add identity entries to bind menus
 Manage the skin rotation queue
 Manages additional custom chat shortcuts that do not belong to the other groups.
 Manages chat shortcuts aimed at players on your war list.
@@ -3170,7 +3201,6 @@ Menu music
 Menu opacity (0-100)
 Menu panel color
 Menu panel opacity
-Menu type
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 Merge consecutive identical player messages within 2 seconds
 Merges chat messages repeated within a short time into a single line.
@@ -3185,6 +3215,9 @@ Microphone
 Microphone permission denied by system
 Microphone volume
 Microphone volume (percent)
+Migrate
+Migrate legacy
+Migrate legacy bind wheels
 Milliseconds to apply quick input early
 Min size
 Mini features
@@ -3316,8 +3349,8 @@ Name plate strength line X offset
 Name plate strength line Y offset
 Name plates offset
 Name plates size
+Name shown in this list
 Name to change to near finish (when qm_change_name_near_finish enabled)
-Name: %s
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 Nameplate hook strength icon scope (0=Own 1=Others 2=Strong hook 3=Weak hook 4=All players)
 Nameplate nickname scope (0=None 1=Current character 2=Own characters 3=Other players 4=Other players and own non-current characters 5=All)
@@ -3369,6 +3402,7 @@ New features
 New features (unread)
 New flow
 New folder
+New identity
 New IME
 New IME candidate bar background color
 New IME candidate bar opacity
@@ -3379,6 +3413,7 @@ New random timeout code
 New tag
 New version available
 New war group
+New wheel
 Newest first
 News
 Newyear theme
@@ -3427,8 +3462,10 @@ No entries match
 No entries yet
 No executable action
 No favorite maps yet
+No fields selected
 No functions bound
 No input device available
+No legacy bind wheels found.
 No limit
 No local saves file found (ddnet-saves.txt)
 No local servers found (ports %d-%d)
@@ -3470,6 +3507,7 @@ No results
 No Rules Defined, Kill em all!!
 No safe position found
 No saved maps found
+No saved profiles available yet. Capture the current tee first.
 No saved profiles available yet. Save one first.
 No saves found on this map
 No screenshot selected
@@ -3500,6 +3538,7 @@ Normal Color
 Normal message
 Normal message text gradient color
 Not added
+Not applied
 NOT CONNECTED
 Not connected to a game server
 Not connected to server
@@ -3563,6 +3602,7 @@ Online friends
 Online Players
 Only .wv files are supported right now.
 Only affects custom Tee colors.
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
 Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
@@ -3585,7 +3625,7 @@ Opacity of entity layers on the map such as death, freeze, unfreeze, teleport, c
 Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 Open
-Open a bind menu (identity, chat, assets, custom)
+Open a bind wheel by id
 Open a drive first
 Open a link to join the community.
 Open a link to reach the project.
@@ -3605,7 +3645,6 @@ Open settings
 Open spectator mode selector
 Open standalone 3D bind editor workspace
 Open the card and enable only the elements you want; each option explains what it draws.
-Open the custom bind menu
 Open the directory to add custom assets
 Open the directory to add custom skins
 Open the directory to add custom themes
@@ -3613,6 +3652,7 @@ Open the drafts folder
 Open the folder containing demo files
 Open the folder containing screenshots
 Open the guide
+Open the legacy bind wheel containing all entries
 Open the local console appearance settings
 Open the release page in a browser
 Open the selected folder
@@ -3663,7 +3703,6 @@ Output device not found
 Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 Output file name without extension.
-Output KCP negotiation, fallback, and session lifecycle debug logs
 Output resolution
 Output switch
 Output voice debug log
@@ -3671,20 +3710,18 @@ Output:
 Overall sponsor title badge color
 Overlay entities
 Overlay game tiles with opacity percentage
-Override
-Override current clan even if preset clan name is empty
 Override Death Tile Entity Alpha (0-100)
 Override Entity Alpha for Unfreeze Tiles (0-100)
 Override Freeze Tile Entity Alpha (0-100)
 Override location for ping estimation, available: auto, af, as, as:cn, eu, na, oc, sa (Automatic, Africa, Asia, China, Europe, North America, Oceania/Australia, South America
 Overview
-Overwrite clan even if empty
 Overwrites
 overwrites
 Own hook line width
 p = Ping latency
 Pack name
 packets
+Pain
 Panel
 Panel opacity
 Parent Folder
@@ -4001,6 +4038,7 @@ Preview hook collision colors and line styles
 Preview import file
 Preview laser bodies, outlines, and impacts
 Preview loading…
+Preview mode
 Preview path
 Preview player and dummy appearance
 Preview player and dummy nameplates
@@ -4227,6 +4265,7 @@ Receive voice from spectators/inactive players
 Receiving
 Recent
 Reclaim the last detached main or dummy Tee (default: main)
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
 Recommended settings
 Reconnect as new player
 Reconnect in %d sec
@@ -4300,6 +4339,7 @@ Remove a type from the exclusion filter for a specific community
 remove a voting option
 Remove all weapons
 Remove chat
+Remove clan name from list
 Remove friend
 Remove from favorites
 Remove from history
@@ -4314,7 +4354,6 @@ Remove team name:
 Remove war clan:
 Remove war name:
 Removed %s from friends
-Removed from this bind menu.
 Removes all bindwheel binds
 Removes all chat binds
 Removes all weapons from you
@@ -4399,7 +4438,6 @@ Request a position swap
 Request to swap positions with %s
 Request to swap your tee with another team member
 Requesting to join the game
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 Rescan fonts and query resolved Unicode face and glyph when qm_graphics_trace is enabled
 Rescue
@@ -4542,7 +4580,6 @@ Save banlist in a file
 Save before renaming
 Save changes
 Save changes back to this preset
-Save configuration
 Save current queue as a new preset
 Save drawings to a given csv file (defaults to map name)
 Save failed!
@@ -4550,7 +4587,6 @@ Save ghost
 Save last %d min
 Save loaded; local record removed.
 Save loaded; the local record could not be removed.
-Save phrase
 Save player names in replay
 Save PNG copy
 Save replay of best time per game
@@ -4566,12 +4602,6 @@ Save the file first
 Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
-Save/Load Clan
-Save/Load Colors
-Save/Load Emote
-Save/Load Flag
-Save/Load Name
-Save/Load Skin
 Saved
 Saved and applied %d binds
 Saved with your title and shared with other QmClient players.
@@ -4647,6 +4677,7 @@ Search players or clans
 Search presets
 Search results
 Search settings by title, feature, or keyword
+Search skins
 Search, filter, and manage skins
 Searches every skin the client knows and keeps favorite and recently used ones in separate tabs.
 Searches settings by card title, feature name or keyword.
@@ -5191,6 +5222,7 @@ Shows the rank of player with name r (your rank by default)
 Shows the real position of other players as a translucent ghost next to the position the client predicts.
 Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
+Shows the unfreeze progress bar while the Tee is frozen.
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 Shows X and Y coordinates on players' nameplates, for yourself, for other players, or both.
 Shows your tee and dummy side by side so you can set skin, colors and default eyes for each of them.
@@ -5223,6 +5255,7 @@ Size of key press icons
 Size of strength/weakness icon and number
 Skidding
 Skin
+Skin animation
 Skin copying is only available for 0.6 skins
 Skin could not be found.
 Skin could not be loaded due to an error. Check the local console for details.
@@ -5232,6 +5265,7 @@ Skin is loading.
 Skin list sort mode (0=Name, 1=Release date)
 Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL, 5=Vanilla)
 Skin options
+Skin outline
 Skin outline color
 Skin outline for other players
 Skin outline for self and dummy
@@ -5255,7 +5289,6 @@ Skin transition duration
 Skin transition easing
 Skin transition intensity
 Skin transition type
-Skin used for white feet base
 Skin: %s
 Skins directory
 Skip render frames if waiting for previous frame during update cycle
@@ -5306,6 +5339,7 @@ Solo split enter key
 Solo split key
 Solo split leave key
 Some fonts could not be loaded. Check the local console for details.
+Some legacy bind wheels could not be migrated.
 Some map images could not be loaded. Check the local console for details.
 Some map sounds could not be loaded. Check the local console for details.
 Something hookable
@@ -5489,6 +5523,7 @@ Super
 Superellipse
 Support is optional; nothing here changes client behavior.
 Support ♥
+Surprise
 Swap
 Swap ghosts with regular players
 Swap is disabled on this server.
@@ -5698,6 +5733,7 @@ The follow-skin style uses loaded entity textures; procedural styles preview the
 The force pause timer is now over, you can exit with /spec
 The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
+The identity menu is full.
 The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
@@ -5708,8 +5744,10 @@ The new directory cannot be inside the old one, or contain it
 The old directory is not safe to migrate automatically
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 The preview does not show every weapon; check in game.
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
 The preview uses your own name and colors; other players may look different.
 The preview uses your own Tee; other players may look different.
+The range decides whether only you, local Tees, or every visible player plays the animation.
 The rank 1 demo is already downloaded
 The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
@@ -5717,6 +5755,7 @@ The selected button is not visible. Do you want to deselect it or edit its visib
 The selected button is overlapping with other buttons.
 The server is running a non-standard tuning on a pure game type.
 The server rejected the map upload.
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
 The two keys that cast your vote: one for yes and one for no.
 The update channel, automatic update checks, install-on-exit behavior and the current update status.
 The watermarked screenshot was saved next to the original
@@ -5736,7 +5775,6 @@ There's a %s second delay between map-votes, please wait %s seconds.
 There's a %s second wait time between kick votes for each player please wait %s second(s)
 There's an unsaved change in the touch controls editor, you might want to save it.
 There's an unsaved map in the editor, you might want to save it.
-These effects are cosmetic and can cost a little performance on weaker GPUs.
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 These options only change prediction on your client; what other players see is not affected.
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
@@ -5752,6 +5790,7 @@ This folder contains files. Choose whether to move them to the new directory.
 This folder does not exist
 This friend has no player name. Switch to By clan to add them.
 This ID is not connected
+This identity has no atoms to bind.
 This is already the current directory
 This is the master switch for all interface animations
 This legacy switch is saved, but microphone capture currently uses only the manual mic volume.
@@ -5965,7 +6004,6 @@ Try toggling voice or reconnecting to server
 Trying Axiom auto login
 Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
-Tune additional world and player effects
 Tune in zone a variable to value
 Tune variable to value
 Tune variable to value or show current value
@@ -5992,7 +6030,6 @@ Turn on "Show chat bubbles above players", then adjust "Duration", "Bubble opaci
 Turn on "Show hook strength icon indicator", optionally add "Show hook strength number indicator", then choose a "Hook strength scope".
 Turn on "Show important server prompts as notifications" or "Route Echo messages to notifications", then set "Notification hold time" and "Notification text size".
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
@@ -6003,8 +6040,8 @@ Turning point (%d to %d blocks/s)
 Turning this off only changes your display.
 Turns controller input on and maps stick axes to aiming, with speed settings for play and for menus.
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
+Turns the Tee skin outline on or off.
 Tutorial
 Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
 Twinkle strength
@@ -6137,8 +6174,6 @@ Update notice
 Update or add a specific war group
 Update ready to install
 Update sources are temporarily unavailable
-Updated this configuration.
-Updated this phrase.
 Updates
 Updates per second while the window is inactive; 0 = unlimited
 Updating in the background · turn it off in Settings
@@ -6165,12 +6200,11 @@ Use a fixed prediction margin while frozen
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 Use alternative world tick calculation making hooks behave as if all players have Strong.
 Use animated title style (overrides qm_title_color_mode)
-Use colored skins for frozen tees
 Use compact list view for config variables
 Use configured outline colors and widths for procedural entities
 Use current map as background
 Use current name
-Use current settings
+Use current skin and colors
 Use custom chat bubble colors
 Use custom colors
 Use custom skins instead of the ninja tee
@@ -6220,6 +6254,7 @@ Use this folder
 Use warlist colors instead of regular colors
 Use warlist groups for indicator
 Use your latest input in local prediction before the next tick so movement appears sooner.
+Use your own colors on the frozen ninja skin
 User
 Uses the active action with the current aiming position.
 UTF-8 text, one word per line (max 2 MiB).
@@ -6387,7 +6422,9 @@ What level DDRace binding is set to (automatic, you don't need to use it).
 Wheel
 Wheel distance per tick; hold Alt for 3x
 Wheel down
+Wheel name
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
+Wheel style
 Wheel to zoom - drag empty space to pan
 Wheel up
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
@@ -6570,7 +6607,6 @@ Your friend %s is online and currently on map %s!
 Your locked team was killed because '%s' %s
 Your movements are not taken into account when calculating the line colors
 Your nickname '%s' is already used (%d points). Do you still want to use it?
-Your profile
 Your skin
 Your support has been recorded.
 Your swap request timed out %s seconds ago, use /swap again to request

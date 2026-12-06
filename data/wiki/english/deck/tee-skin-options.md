@@ -1,10 +1,10 @@
 ## What this controls
 
-Where skins are downloaded from, plus fat skins, metadata, and the name prefix. The skin list's source filter lives in Skin search.
+Where skins are downloaded from, plus list metadata. Fat skins and the skin name prefix live in Tee appearance. The skin list's source filter lives in Skin search.
 
 ## In game
 
-The most direct one is the prefix: with `santa` set, any skin named `cammo` is first looked up as `santa_cammo`, and only falls back to `cammo` when that is missing. It applies to all Tees.
+The prefix and fat skins moved to **Tee appearance**. With `santa` set there, any in-game skin named `cammo` is first looked up as `santa_cammo`, and only falls back to `cammo` when that is missing. It applies to every Tee, not just frozen or drowning ones. The skin search list and local player previews keep the original name so browsing and editing stay predictable.
 
 Fat skins stretch the body to 1.3x horizontally and vertically; feet and hitbox unchanged.
 
@@ -16,10 +16,9 @@ The "Data source" dropdown in Skin search filters by catalog membership and does
 | --- | --- | --- | --- |
 | Download skins | Missing skins are fetched from the official source and stored in downloadedskins | On | On a limited connection |
 | Download community skins | Falls back to the community source when the official one returns 404 | Off | You don't want third-party fetches |
-| Fat skins (DDFat) | Body scaled to 1.3x | Off | The proportions look wrong |
 | Show skin date and author | Adds a line with author and release date to list rows | Off | The list is too crowded |
 
-"Skin prefix" is a 12-character input. A mistake doesn't error out — the prefixed version just isn't found and it silently falls back to the original name. The kitty and santa buttons below are one-click presets.
+"Skin prefix" is a 12-character input in **Tee appearance**. A mistake doesn't error out — the prefixed version just isn't found and it silently falls back to the original name. The kitty and santa buttons below are one-click presets.
 
 ## Watch out
 

@@ -135,6 +135,13 @@ void CUi::InvokePopupCloseCallbacks(size_t FirstCallback) noexcept
 	}
 }
 
+void CUi::ResizePopupMenuDown(const SPopupMenuId *pId, float Height)
+{
+	for(auto &Popup : m_vPopupMenus)
+		if(Popup.m_pId == pId && !Popup.m_Closing)
+			Popup.m_Rect.h = std::clamp(Height, 0.0f, std::max(0.0f, Screen()->y + Screen()->h - Popup.m_Rect.y));
+}
+
 void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, float Height, void *pContext, FPopupMenuFunction pfnFunc, const SPopupMenuProperties &Props)
 {
 	if(RenderOnly())

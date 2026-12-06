@@ -26,6 +26,7 @@
 #include <game/client/QmUi/ColorPickerColor.h>
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmColorGradient.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -446,6 +447,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 
 	// 整数行：可见行由可用高度收敛，最后一行完整可见；列表再高也不越出内容区。
 	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, GridArea.h) / FlagCellStep)));
+	s_ListBox.SetDeferredItemFeedback(true);
 	s_ListBox.DoStart(FlagCellStep, s_vFiltered.size(), Columns, 1, SelectedIndex, &GridArea, false);
 	// 国码文字跟随设置页小字，不再写死 10（窄视口小字会缩到 9，写死就比别处大一号）。
 	const float CountryLabelSize = ResolveSettingsContentMetrics(GridArea.w).m_SmallSize;
@@ -459,8 +461,6 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 		if(!Item.m_Visible)
 			continue;
 
-		// 选中填充由 CListBox 的胶囊格轨道绘制（行内内缩给出格间缝隙），这里不再补描边。
-		// 内容区已含胶囊格的左右内退：旗标与国码都排在这里，纵向让 5 给上下呼吸。
 		const CUIRect CellContent = Item.m_ContentRect;
 		CUIRect FlagRect, Label;
 		CellContent.HMargin(5.0f, &FlagRect);
@@ -477,7 +477,8 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 			const float StaggerDelay = Col * 0.006f + Row * 0.015f;
 			FlagAnimStartTime = s_PopupOpenTime + (int64_t)(StaggerDelay * time_freq());
 		}
-		pMenus->GameClient()->m_CountryFlags.Render(pEntry->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagAnimStartTime);
+		const bool Hovered = Active && pUi->HotItem() == pEntry;
+		pMenus->GameClient()->m_CountryFlags.Render(*pEntry, ui_token::color::NEUTRAL_WHITE, FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagAnimStartTime, IsSelected || Hovered);
 
 		SLabelProperties Props;
 		if(Filtered.m_Match.has_value())
@@ -497,8 +498,13 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 	{
 		if(NewSelected >= 0 && (size_t)NewSelected < s_vFiltered.size() && QmCommitCountrySelection(pPopupContext->m_pCountry, pPopupContext->m_Selection))
 		{
-			pMenus->SetNeedSendInfo();
-			pMenus->m_TeeEntranceStartTime = time_get();
+			// 只有真正改写玩家/分身国旗时才需要重发玩家信息；身份组合器复用同一弹层，
+			// 写的是存档里的身份字段，不能顺手把当前玩家信息再发一遍。
+			if(pPopupContext->m_pCountry == &g_Config.m_PlayerCountry || pPopupContext->m_pCountry == &g_Config.m_ClDummyCountry)
+			{
+				pMenus->SetNeedSendInfo();
+				pMenus->m_TeeEntranceStartTime = time_get();
+			}
 		}
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
@@ -545,9 +551,9 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 	TeeIdentityTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
 	TeeIdentityTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tee_identity_text_inputs");
 	TeeIdentityTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_NameInput, NameInputRect, Client()->PlayerName(), BodySize))
+	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_NameInput, NameInputRect, Client()->PlayerName(), BodySize, nullptr, true))
 		SetNeedSendInfo(m_Dummy);
-	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_ClanInput, ClanInput, "", BodySize))
+	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_ClanInput, ClanInput, "", BodySize, nullptr, true))
 		SetNeedSendInfo();
 
 	static CButtonContainer s_FlagButton;
@@ -566,10 +572,11 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 	GameClient()->m_Tooltips.DoToolTip(&s_FlagButton, &FlagButton, Localize("Choose country flag"));
 
 	CUIRect FlagIcon = FlagButton;
-	const float OldWidth = FlagIcon.w;
-	FlagIcon.w = FlagIcon.h * 2.0f;
-	FlagIcon.x += (OldWidth - FlagIcon.w) / 2.0f;
-	GameClient()->m_CountryFlags.Render(*pCountry, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->HotItem() == &s_FlagButton ? 1.0f : 0.85f), FlagIcon.x, FlagIcon.y, FlagIcon.w, FlagIcon.h, m_TeeEntranceStartTime);
+	FlagIcon.w = std::min(FlagButton.w, Metrics.m_InputHeight * 2.0f);
+	FlagIcon.h = FlagIcon.w / 2.0f;
+	FlagIcon.x = FlagButton.Center().x - FlagIcon.w / 2.0f;
+	FlagIcon.y = FlagButton.Center().y - FlagIcon.h / 2.0f;
+	GameClient()->m_CountryFlags.Render(*pCountry, ui_token::color::NEUTRAL_WHITE, FlagIcon.x, FlagIcon.y, FlagIcon.w, FlagIcon.h, m_TeeEntranceStartTime, Ui()->VisualMouseHovered(&FlagButton));
 	if(pFlagButton != nullptr)
 		*pFlagButton = FlagButton;
 }
@@ -608,11 +615,13 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, Metrics.m_UiScale);
 	MainView = SubTabs.m_ContentRect;
 	CUIRect TabBar = SubTabs.m_TabBarRect;
-	TabBar.w = std::min(TabBar.w, 280.0f * Metrics.m_UiScale);
+	// 「个人身份（Profiles）」比原来的「配置文件」长，页签加宽到能完整显示；
+	// 窄窗口仍由 min 收到可用宽度，不会溢出页面。
+	TabBar.w = std::min(TabBar.w, 400.0f * Metrics.m_UiScale);
 	CUIRect aTabs[2];
 	TabBar.VSplitMid(&aTabs[0], &aTabs[1]);
 	static CButtonContainer s_aTabs[2];
-	const char *apLabels[] = {Localize("Tee"), Localize("Profiles")};
+	const char *apLabels[] = {Localize("Tee"), Localize("Personal identities")};
 	m_TeeSettingsSubTab = ui_widget::CapsuleTabBar(TabBarUiContext(), MakeUiScopeHash("settings_tee_sub_tabs_capsule"), aTabs, std::size(aTabs), m_TeeSettingsSubTab, SettingsCapsuleTabBarStyle());
 	for(int Tab = 0; Tab < 2; ++Tab)
 	{
@@ -1589,12 +1598,11 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 	const float MarginPerEntry = Metrics.m_LineSpacing;
 	const float PreviewMargin = std::max(1.0f, Metrics.m_LineSpacing * 0.5f);
 	const float RowsHeight = ResolveSettingsHslaRowsHeight(Metrics, Alpha);
-	const float PreviewHeight = std::min(RowsHeight, Metrics.m_LineHeight * 2.0f + Metrics.m_LineSpacing);
+	const float PreviewHeight = ResolveSettingsHslaPreviewSize(Metrics, Alpha);
 	const float OffY = std::max(0.0f, RowsHeight - PreviewHeight);
 
 	CUIRect Preview;
-	pRect->VSplitLeft(PreviewHeight, &Preview, pRect);
-	pRect->VSplitLeft(Metrics.m_LineSpacing, nullptr, pRect);
+	pRect->VSplitLeft(std::min(pRect->w, PreviewHeight), &Preview, nullptr);
 	Preview.HSplitTop(OffY / 2.0f, nullptr, &Preview);
 	Preview.HSplitTop(PreviewHeight, &Preview, nullptr);
 
@@ -1603,26 +1611,16 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 	Preview.Draw(color_cast<ColorRGBA>(Color.UnclampLighting(DarkestLight)), IGraphics::CORNER_ALL, ui_token::radius::BASE + PreviewMargin);
 
 	const qm_picker_color::STrackOptions TrackOptions{DarkestLight, true};
-	auto &&RenderTrack = [&](CUIRect *pColorRect, const qm_picker_color::SChannelTrack &Track) {
-		if(Track.m_NumStops < 2)
+	const auto RenderTrack = [&](CUIRect Rail, const qm_picker_color::SChannelTrack &Track) {
+		if(Ui()->DrawingSuppressed() || Track.m_NumStops < 2 || Rail.w <= 0.0f || Rail.h <= 0.0f)
 			return;
-		const int Segments = Track.m_NumStops - 1;
-		const float SegmentWidth = pColorRect->w / (float)Segments;
-		Graphics()->TextureClear();
-		Graphics()->QuadsBegin();
-		for(int Index = 0; Index < Segments; Index++)
-		{
-			const ColorRGBA Left = Track.m_aStops[Index];
-			const ColorRGBA Right = Track.m_aStops[Index + 1];
-			const IGraphics::CQuadItem Segment(
-				pColorRect->x + SegmentWidth * Index,
-				pColorRect->y,
-				SegmentWidth + (Index + 1 < Segments ? 0.5f : 0.0f),
-				pColorRect->h);
-			Graphics()->SetColor4(Left, Right, Left, Right);
-			Graphics()->QuadsDrawTL(&Segment, 1);
-		}
-		Graphics()->QuadsEnd();
+		SQmColorGradient Gradient;
+		Gradient.m_NumColors = std::min(Track.m_NumStops, (int)Gradient.m_aColors.size());
+		std::copy_n(Track.m_aStops.begin(), Gradient.m_NumColors, Gradient.m_aColors.begin());
+		SRoundedSurfaceParams Params;
+		Params.m_Radius = Rail.h * 0.5f;
+		Params.m_PixelSize = Ui()->PixelSize();
+		DrawRoundedGradientSurface(Graphics(), Rail, Gradient, 1.0f, ui_token::color::COLOR_TRANSPARENT, Params);
 	};
 
 	const int EntryCount = 3 + Alpha;
@@ -1632,16 +1630,11 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 		pRect->HSplitTop(SizePerEntry, &Button, pRect);
 		if(i + 1 < EntryCount)
 			pRect->HSplitTop(MarginPerEntry, nullptr, pRect);
-		const float MinimumLabelWidth = 72.0f * Metrics.m_UiScale;
-		const float MaximumLabelWidth = std::max(MinimumLabelWidth, pRect->w - 80.0f * Metrics.m_UiScale);
-		const float LabelWidth = std::clamp(pRect->w * 0.36f, MinimumLabelWidth, MaximumLabelWidth);
-		Button.VSplitLeft(LabelWidth, &Label, &Button);
+		Button = ResolveSettingsHslaSliderRect(Button, Metrics, Alpha, &Label);
 		Label.VMargin(Metrics.m_LineSpacing, &Label);
 
-		Button.Draw(ColorRGBA(0.15f, 0.15f, 0.15f, 1.0f), IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
-
 		CUIRect Rail;
-		Button.Margin(2.0f, &Rail);
+		Button.HMargin(2.0f, &Rail);
 
 		char aBuf[32];
 
@@ -1669,13 +1662,15 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 			Color,
 			{},
 			TrackOptions);
-		RenderTrack(&Rail, Track);
+		RenderTrack(Rail, Track);
 
 		ColorRGBA HandleColor = DisplayedColor;
 		if(i == 0)
 			HandleColor = color_cast<ColorRGBA>(ColorHSLA(Color.h, 1.0f, 0.5f, 1.0f));
 
-		Color[i] = Ui()->DoScrollbarH(&((char *)pColor)[i], &Button, Color[i], &HandleColor);
+		const void *pSliderId = &((char *)pColor)[i];
+		Color[i] = Ui()->DoScrollbarHLogic(pSliderId, &Button, Color[i]);
+		ui_widget::RenderHorizontalSlider(ui_widget::ControlContext(Ui()), pSliderId, Button, Color[i], &HandleColor, false);
 	}
 
 	if(OriginalColor != Color)

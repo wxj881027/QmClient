@@ -39,11 +39,11 @@ TEST(QmTeeCards, DefaultReadingOrderStartsWithSharedEditorAndLibrary)
 		ASSERT_GE(Index, 0) << pId;
 		vActive.push_back(Index);
 	}
-	ASSERT_EQ(vActive.size(), 6u);
+	ASSERT_EQ(vActive.size(), 9u);
 	const auto Columns = BuildSettingsCardDeckColumnOrder(Model, "tee", vActive);
 	std::vector<std::string> vOrder;
 	ForEachSettingsCardDeckVisualOrder(Columns, [&](int Index, int) { vOrder.emplace_back(Model.Entry(Index).m_pStableId); }, 2);
-	ASSERT_EQ(vOrder.size(), 6u);
+	ASSERT_EQ(vOrder.size(), 9u);
 	// 共享编辑器（身份预览）和皮肤库是全宽卡，永远排在最前。
 	EXPECT_EQ(vOrder[0], "deck:tee-identity");
 	EXPECT_EQ(vOrder[1], "deck:tee-skin-list");
@@ -60,7 +60,7 @@ TEST(QmTeeCards, SearchReturnsTheCardThatOwnsTheEditedSetting)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "deck:tee-skin-options"}, std::pair{"outline", "qm:skin_appearance"}})
+	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "qm:skin_appearance"}, std::pair{"fat", "qm:skin_appearance"}, std::pair{"outline", "qm:skin_appearance"}, std::pair{"qm_jelly_tee", "qm:skin_appearance"}, std::pair{"qm_fake_ctf_flags", "qm:skin_appearance"}, std::pair{"qm_tiny_tees", "qm:skin_appearance"}})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);

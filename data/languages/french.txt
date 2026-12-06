@@ -31,9 +31,6 @@
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Tout copier ne prend que les lignes filtrées ; vide donc la recherche si tu veux la liste complète.
 
-"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
-== La rotation de la teinte Tee ne marche qu'avec des couleurs personnalisées et ne fait rien tant que l'option Tee arc-en-ciel de TClient est active.
-
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 == « Source de données » détermine uniquement l'appartenance au catalogue et reste indépendante des téléchargements ; un même skin peut figurer dans plusieurs catalogues.
 
@@ -456,6 +453,9 @@ A folder with that name already exists
 A folder with this name already exists
 == Un dossier avec ce nom existe déjà
 
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
+== Un Tee gelé affiche le skin ninja. Active ceci pour le teinter avec ta propre couleur de corps au lieu du blanc pur.
+
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == Une touche déjà associée à une commande est écrasée ; vérifie donc tes autres raccourcis après avoir assigné ici.
 
@@ -639,14 +639,23 @@ Add a type to the exclusion filter for a specific community
 Add a voting option
 == Ajouter une option de vote
 
+Add an atomic profile
+== Ajouter un profil atomique
+
 Add an entry manually
 == Ajouter une entrée manuellement
+
+Add an entry to a specific bind wheel
+== Ajouter une entrée à une roue de touches spécifique
 
 Add by
 == Ajouter par
 
 Add category
 == Ajouter une catégorie
+
+Add clan name
+== Ajouter un nom de clan
 
 Add command
 == Ajouter une commande
@@ -659,6 +668,12 @@ Add debug dummy to server (Debug build only)
 
 Add demo timeline marker
 == Ajouter un marqueur de chronologie de démo
+
+Add Entry
+== Ajouter une entrée
+
+Add entry
+== Ajouter une entrée
 
 Add friend
 == Ajouter un ami
@@ -687,8 +702,8 @@ Add options below
 Add or edit entries, then use the bind in chat to send the text.
 == Ajoute ou modifie des entrées, puis utilise la touche de discussion pour envoyer le texte.
 
-Add phrase
-== Ajouter une phrase
+Add or update a bind wheel
+== Ajouter ou mettre à jour une roue de touches
 
 Add player '%s' to '%s'
 == Ajouter le joueur « %s » à « %s »
@@ -710,9 +725,6 @@ Add the entire clan '%s' to '%s'
 
 Add to blocked words
 == Ajouter aux mots bloqués
-
-Add to identity menu
-== Ajouter au menu d'identité
 
 Add to queue
 == Ajouter à la file
@@ -738,8 +750,11 @@ Added %d missing required slot(s).
 Added %s as friend
 == %s a été ajouté comme ami
 
-Added to this bind menu.
-== Ajouté à ce menu de binds.
+Added to the dummy tee identity menu.
+== Ajouté au menu d'identité du dummy.
+
+Added to the main tee identity menu.
+== Ajouté au menu d'identité du Tee principal.
 
 Additional headers for register endpoint, comma-separated "header:value" pairs
 == En-têtes supplémentaires pour le point de terminaison d'enregistrement, paires "en-tête:valeur" séparées par des virgules
@@ -750,11 +765,11 @@ Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 == Adresse à laquelle lier la console externe. Tout autre chose que "localhost" est dangereux.
 
+Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
+== Ajoute un contour de skin, des skins gros, un préfixe de skin festif, un cycle de teinte et un aperçu de noyade avec une dalle de mur solide et des cases de gel.
+
 Adds a specific war entry
 == Ajoute une entrée de guerre spécifique
-
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== Ajoute un contour aux skins, fait défiler lentement tes couleurs de Tee et dessine une ombre derrière les émoticônes.
 
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == Ajoute bordure, dégradé, arc-en-ciel et lueur au texte des plaques, avec des portées séparées pour jouer, observer et les demos.
@@ -839,9 +854,6 @@ After a successful upload, log in with F2 and run the change_map command; files 
 
 After hammer fly, whether dummy switches back to previous weapon
 == Après le hammer fly, si le dummy revient à l'arme précédente
-
-After Load
-== Après chargement
 
 After uploading again, use: reload or hot_reload
 == Après un nouvel envoi, utilisez : reload ou hot_reload
@@ -1032,6 +1044,9 @@ Angle
 Angle:
 == Angle :
 
+Angry
+== En colère
+
 Angular gradient
 == Dégradé angulaire
 
@@ -1157,6 +1172,12 @@ Apply squishy Tee deformation to other players
 
 Apply to dummy
 == Appliquer au dummy
+
+Apply to dummy tee
+== Appliquer au dummy
+
+Apply to main tee
+== Appliquer au Tee principal
 
 Apply to player
 == Appliquer au joueur
@@ -1902,8 +1923,14 @@ Bind overview
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to dummy tee
+== Lier au dummy
+
 Bind to key
 == Lier à la touche
+
+Bind to main tee
+== Lier au Tee principal
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -2250,11 +2277,14 @@ Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 == Extrémités de capsule : 0 = arc simple, 1 = extrémité soyeuse, 2 = courbure continue Apple
 
-Capture current appearance
-== Capturer l'apparence actuelle
+Capture current as identity
+== Capturer le Tee actuel comme identité
 
 Capture queue
 == File de capture
+
+Capture the current tee or choose a saved identity.
+== Capturez le Tee actuel ou choisissez une identité enregistrée.
 
 Capture the flag
 == Capture du drapeau (CTF)
@@ -2300,6 +2330,18 @@ Ceramic White
 
 CFG
 == CFG
+
+cfg has no bindwheel entries
+== cfg ne contient aucune entrée de roue de touches
+
+cfg is not a legacy wheel script
+== cfg n'est pas un script d'ancienne roue
+
+cfg not found or unreadable
+== cfg introuvable ou illisible
+
+cfg not found; using current legacy entries from settings.cfg
+== cfg introuvable ; utilisation des entrées anciennes actuelles de settings.cfg
 
 Change colors and style options, then compare the preview.
 == Change les couleurs et les options de style, puis compare avec l'aperçu.
@@ -2532,11 +2574,20 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 == Choisissez un préréglage ou « Personnalisé » pour saisir la largeur et la hauteur. « Suivre la fenêtre » utilise la résolution de rendu actuelle.
 
+Choose a profile
+== Choisir une identité
+
 Choose a screen position and font size, then check the preview card for wrapping.
 == Choisissez une position à l'écran et une taille de police, puis vérifiez les retours à la ligne dans la carte d'aperçu.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Choisis une cible, puis sa couleur ; les lasers d'entités peuvent suivre les couleurs d'équipe.
+
+Choose an asset
+== Choisir une ressource
+
+Choose clan
+== Choisir un clan
 
 Choose colors for weapons and entity lasers
 == Choose colors for weapons and entity lasers
@@ -2550,11 +2601,17 @@ Choose default eyes when joining a server
 Choose export name first.
 == Choisissez d'abord un nom d'exportation.
 
+Choose flag
+== Choisir un drapeau
+
 Choose folder
 == Choisir un dossier
 
 Choose Logo (PNG / WebP)
 == Choisir un logo (PNG / WebP)
+
+Choose skin
+== Choisir un skin
 
 Choose the language used by the client
 == Choose the language used by the client
@@ -2570,6 +2627,9 @@ Choose the menu map and background colors
 
 Choose the new group color
 == Choisir la couleur du nouveau groupe
+
+Choose value
+== Choisir une valeur
 
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Choisis quand l'enregistrement démarre et le nom des démos ; la vitesse de lecture et le suivi de caméra sont réglés ailleurs.
@@ -2648,6 +2708,9 @@ Clan plates size
 
 Clan: %s
 == Clan : %s
+
+Clan: unchanged
+== Clan : inchangé
 
 Classic
 == Classique
@@ -3639,11 +3702,20 @@ Current aspect ratio:
 Current aspect ratio: Show default
 == Rapport hauteur/largeur actuel : Afficher par défaut
 
+Current clan: %s
+== Clan actuel : %s
+
 Current cut is invalid or already added
 == La coupe actuelle est invalide ou déjà ajoutée
 
+Current dummy tee
+== Dummy actuel
+
 Current file
 == Fichier actuel
+
+Current main tee
+== Tee principal actuel
 
 Current rescue mode: %s
 == Mode de sauvetage actuel : %s
@@ -3984,8 +4056,8 @@ Debug tile layer clipping.
 Debug websockets
 == Déboguer WebSocket
 
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
-== Détermine les skins que le client télécharge et peut ajouter un préfixe pour charger des variantes de skin préfixées.
+Decides which skins the client downloads and whether list rows show release dates and authors.
+== Détermine quels skins le client télécharge et si les lignes de la liste affichent les dates de publication et les auteurs.
 
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 == Point de terminaison WebSocket dédié (vide utilise wss://qmclient.icu/ws)
@@ -4055,6 +4127,9 @@ Default appearance profile migration version
 
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
 == Mode d'affichage par défaut pour le temps : minuteur de jeu/manche ou diffusion. 0 = minuteur de jeu/manche, 1 = diffusion, 2 = 0+1, 3 = aucun
+
+Default eyes when joining a server
+== Expression à la connexion
 
 Default input open failed
 == Échec de l'ouverture de l'entrée par défaut
@@ -4128,6 +4203,9 @@ Delete folder
 Delete group
 == Supprimer le groupe
 
+Delete identity
+== Supprimer l'identité
+
 Delete screenshot
 == Supprimer la capture d'écran
 
@@ -4139,6 +4217,9 @@ Delete selected items
 
 Delete this preset
 == Supprimer ce préréglage
+
+Delete wheel
+== Supprimer la roue
 
 Deleted
 == Supprimé
@@ -4866,6 +4947,9 @@ Dummy skin queue max length
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
 == Intervalle de changement de la file de skins du Dummy (ms, 0=pas de rotation temporisée)
 
+Dummy tee
+== Tee dummy
+
 Dummy window size
 == Taille de la fenêtre du Dummy
 
@@ -5040,6 +5124,9 @@ Elevated
 Emoji completion
 == Complétion des émojis
 
+Emote
+== Émotion
+
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 == Durée de l'animation de la roue d'émoticônes et de raccourcis (ms, 0=Pas d'animation, 1000=1 sec)
 
@@ -5081,6 +5168,9 @@ Enable "Map progress bar" and choose its location: Standalone, Player stats or D
 
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
 == Activez « Afficher les fantômes non prédits des autres joueurs » puis réglez l'opacité des fantômes prédits et non prédits.
+
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
+== Active « Animation de changement de skin », puis choisis le type, la portée, la durée, l'atténuation et l'intensité.
 
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 == Activez « Essayer de renommer avant d'arriver », saisissez le nom d'arrivée et courez jusqu'à l'arrivée pour tester.
@@ -5171,9 +5261,6 @@ Enable custom prediction margin when frozen
 
 Enable custom procedural entity colors
 == Activer les couleurs personnalisées des entités procédurales
-
-Enable Deleting
-== Activer la suppression
 
 Enable Discord RPC (requires restart)
 == Activer Discord RPC (nécessite un redémarrage)
@@ -5270,9 +5357,6 @@ Enable in-game touch controls
 
 Enable Jelly Tee
 == Activer le Tee Jelly
-
-Enable KCP/legacy transport statistics query and sample output
-== Activer les statistiques de transport KCP/legacy et la sortie d'échantillonnage
 
 Enable keyboard shortcuts in replay player
 == Activer les raccourcis clavier dans le lecteur de rediffusion
@@ -5457,9 +5541,6 @@ Enable the badges you want; tune the nameplate size where it overlaps the game v
 Enable the DDRace elements you use and set their scale.
 == Active les éléments DDRace que tu utilises et règle leur échelle.
 
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
-== Activez les effets qui vous plaisent ; désactivez les Tees minuscules si les joueurs éloignés deviennent difficiles à voir.
-
 Enable the finished indicator and wait for player data
 == Activez l’indicateur de réussite et attendez les données du joueur
 
@@ -5498,9 +5579,6 @@ Enable tile outlines
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Activez les traînées, réglez leur longueur et leur fondu, puis coupez celles des autres joueurs si l'écran devient trop chargé.
-
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
-== Activer la négociation de transport UDP KCP (les anciens clients conservent l'UDP legacy, basculement à chaud)
 
 Enable UI runtime v2 debug logging
 == Activer les journaux de débogage de l'exécution v2 de l'interface utilisateur
@@ -5835,8 +5913,8 @@ Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Sections de personnalisation dépliées (format : stableId=1;stableId2=0;)
 
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
-== Expérimental : sans KCP et avec prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles.
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+== Expérimental : avec la prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles.
 
 Explode
 == Vue éclatée
@@ -6266,6 +6344,9 @@ Fix the problems in this cfg before applying it
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Sur les serveurs remplis, les lignes du tableau ont une hauteur fixe ; faites défiler avec la molette
+
+Flag
+== Drapeau
 
 Flag captured
 == Drapeau capturé
@@ -7017,8 +7098,14 @@ Hammer swing
 Hammer: %s
 == Marteau : %s
 
+Hammering another player copies their corresponding skin
+== Frapper un autre joueur au marteau copie son skin
+
 Handwriting
 == Manuscrite
+
+Happy
+== Heureux
 
 Has people playing
 == A des joueurs
@@ -7494,6 +7581,12 @@ Icons
 Identity
 == Identité
 
+Identity composer
+== Compositeur d'identité
+
+Identity name
+== Nom de l'identité
+
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == Si 1, enregistrement automatique une seule fois à la connexion ; si 0, l'enregistrement automatique redémarre après la fin de la partie
 
@@ -7635,29 +7728,11 @@ Inactive color
 Include chat in the recording.
 == Inclure le chat dans l’enregistrement.
 
-Include clan when saving/loading config preset
-== Inclure le clan lors de la sauvegarde/chargement du préréglage de configuration
-
-Include color when saving/loading config preset
-== Inclure la couleur lors de la sauvegarde/chargement du préréglage de configuration
-
-Include country flag when saving/loading config preset
-== Inclure le drapeau du pays lors de la sauvegarde/chargement du préréglage de configuration
-
-Include emoticon when saving/loading config preset
-== Inclure l'émoticône lors de la sauvegarde/chargement du préréglage de configuration
-
 Include game audio in the recording.
 == Inclure l’audio du jeu dans l’enregistrement.
 
-Include name when saving/loading config preset
-== Inclure le nom lors de la sauvegarde/chargement du préréglage de configuration
-
 Include seconds in local time display
 == Inclure les secondes dans l'affichage de l'heure locale
-
-Include skin when saving/loading config preset
-== Inclure le skin lors de la sauvegarde/chargement du préréglage de configuration
 
 Include Team 0
 == Inclure Team 0
@@ -8403,6 +8478,9 @@ Leave empty to disable
 Leave empty to join public room
 == Laissez vide pour rejoindre une salle publique
 
+Leave empty to keep the current name
+== Laisser vide pour conserver le nom actuel
+
 Leave empty to use default prompt
 == Laissez vide pour utiliser l'invite par défaut
 
@@ -8439,6 +8517,15 @@ Left/right channel width
 Legacy bind script
 == Script de binds hérité
 
+Legacy bind wheels could not be migrated.
+== Les anciennes roues de touches n'ont pas pu être migrées.
+
+Legacy bind wheels migrated.
+== Les anciennes roues de touches ont été migrées.
+
+Legacy keys found, but their cfg files could not be imported.
+== Des touches anciennes ont été trouvées, mais leurs fichiers cfg n'ont pas pu être importés.
+
 Legacy option: connections that skip TLS verification are rejected
 == Option héritée : les connexions qui ignorent la vérification TLS sont refusées
 
@@ -8450,6 +8537,9 @@ Legacy settings card collapse states migrated
 
 Legacy team colors
 == Anciennes couleurs d'équipe
+
+Legacy wheel
+== Ancienne roue
 
 Length
 == Durée
@@ -8520,6 +8610,9 @@ Links open in the system browser.
 Links to related project and community websites.
 == Liens vers les sites du projet et de la communauté.
 
+List
+== Liste
+
 List all commands that are available in practice mode
 == Lister toutes les commandes disponibles en mode entraînement
 
@@ -8558,9 +8651,6 @@ List friends
 
 List friends first in the spectator menu
 == Afficher les amis en premier dans le menu spectateur
-
-List KCP/legacy transport status and weak-network simulation metrics
-== Lister le statut du transport KCP/hérité et les métriques de simulation de réseau faible
 
 List local saves for current map (or specified map)
 == Lister les sauvegardes locales pour la carte actuelle (ou une carte spécifiée)
@@ -8613,8 +8703,8 @@ LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
 == Nombre de requêtes simultanées par défaut pour la traduction LLM (ajustement intelligent)
 
-Load
-== Charger
+Load an identity clan list entry
+== Charger une entrée de la liste des clans des identités
 
 Load as ghost
 == Charger comme fantôme
@@ -8826,6 +8916,9 @@ Main Asset
 Main menu
 == Menu principal
 
+Main tee
+== Tee principal
+
 Main-world ghost opacity
 == Opacité du fantôme du monde principal
 
@@ -8880,8 +8973,8 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 == Manage kaomoji chat shortcuts
 
-Manage profiles and add identity entries to bind menus
-== Gérer les profils et ajouter des entrées d'identité aux menus de binds
+Manage personal identities and add identity entries to bind menus
+== Gérer les identités personnelles et ajouter des entrées d'identité aux menus de touches
 
 Manage the skin rotation queue
 == Gérer la file de rotation des skins
@@ -9282,9 +9375,6 @@ Menu panel color
 Menu panel opacity
 == Opacité du panneau de menu
 
-Menu type
-== Type de menu
-
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 == Fusionner les messages echo identiques consécutifs dans cette fenêtre en millisecondes (0 désactive la fusion)
 
@@ -9326,6 +9416,15 @@ Microphone volume
 
 Microphone volume (percent)
 == Volume du microphone (pourcentage)
+
+Migrate
+== Migrer
+
+Migrate legacy
+== Migrer l'ancienne version
+
+Migrate legacy bind wheels
+== Migrer les anciennes roues de touches
 
 Milliseconds to apply quick input early
 == Millisecondes pour appliquer l'entrée rapide en avance
@@ -9714,11 +9813,11 @@ Name plates offset
 Name plates size
 == Taille des plaques de nom
 
+Name shown in this list
+== Nom affiché dans cette liste
+
 Name to change to near finish (when qm_change_name_near_finish enabled)
 == Nom à changer près de l'arrivée (quand qm_change_name_near_finish est activé)
-
-Name: %s
-== Nom : %s
 
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 == Nombre de pseudos gardant la qualité complète ; au-delà, les couches diminuent selon le nombre (plus haut = en garder plus)
@@ -9867,6 +9966,9 @@ New features (unread)
 New folder
 == Nouveau dossier
 
+New identity
+== Nouvelle identité
+
 New IME
 == Nouvel IME
 
@@ -9893,6 +9995,9 @@ New version available
 
 New war group
 == Nouveau groupe ennemi
+
+New wheel
+== Nouvelle roue
 
 Newest first
 == Plus récentes d’abord
@@ -10029,11 +10134,17 @@ No entries yet
 No favorite maps yet
 == Aucune carte favorite pour le moment
 
+No fields selected
+== Aucun champ sélectionné
+
 No functions bound
 == Aucune fonction assignée
 
 No input device available
 == Aucun périphérique d'entrée disponible
+
+No legacy bind wheels found.
+== Aucune ancienne roue de touches trouvée.
 
 No limit
 == Sans limite
@@ -10155,6 +10266,9 @@ No safe position found
 No saved maps found
 == Aucune carte enregistrée trouvée
 
+No saved profiles available yet. Capture the current tee first.
+== Aucune identité enregistrée. Capturez d'abord le Tee actuel.
+
 No saved profiles available yet. Save one first.
 == Aucun profil sauvegardé disponible. Sauvegardez-en un d'abord.
 
@@ -10229,6 +10343,9 @@ Normal message text gradient color
 
 Not added
 == Non ajouté
+
+Not applied
+== Non appliqué
 
 NOT CONNECTED
 == NON CONNECTÉ
@@ -10413,6 +10530,9 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 == N'affecte que les couleurs personnalisées du Tee.
 
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
+== Affecte uniquement le skin par défaut de secours et le skin de ninja gelé ; les skins préfixés correspondants doivent exister.
+
 Only allow authorized clients to vote
 == Autoriser uniquement les clients autorisés à voter
 
@@ -10473,8 +10593,8 @@ Opacity of other teams' tees and name plates
 Open
 == Ouvrir
 
-Open a bind menu (identity, chat, assets, custom)
-== Ouvrir un menu de binds (identité, chat, ressources, personnalisé)
+Open a bind wheel by id
+== Ouvrir une roue de touches par ID
 
 Open a drive first
 == Ouvrez d'abord un lecteur
@@ -10533,9 +10653,6 @@ Open standalone 3D bind editor workspace
 Open the card and enable only the elements you want; each option explains what it draws.
 == Ouvrez la carte et activez uniquement les éléments voulus ; chaque option indique ce qu’elle dessine.
 
-Open the custom bind menu
-== Ouvrir le menu de binds personnalisé
-
 Open the directory to add custom assets
 == Ouvrir le répertoire pour ajouter des éléments personnalisés
 
@@ -10556,6 +10673,9 @@ Open the folder containing screenshots
 
 Open the guide
 == Ouvrir le guide
+
+Open the legacy bind wheel containing all entries
+== Ouvrir l'ancienne roue de touches contenant toutes les entrées
 
 Open the local console appearance settings
 == Ouvrir les réglages d'apparence de la console locale
@@ -10707,9 +10827,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output file name without extension.
 == Nom du fichier de sortie sans extension.
 
-Output KCP negotiation, fallback, and session lifecycle debug logs
-== Afficher les logs de débogage de la négociation KCP, du fallback et du cycle de vie de la session
-
 Output resolution
 == Résolution de sortie
 
@@ -10731,12 +10848,6 @@ Overlay entities
 Overlay game tiles with opacity percentage
 == Superposer les tuiles de jeu avec un pourcentage d'opacité
 
-Override
-== Remplacer
-
-Override current clan even if preset clan name is empty
-== Remplacer le clan actuel même si le nom du clan du préréglage est vide
-
 Override Death Tile Entity Alpha (0-100)
 == Alpha des entités pour les tuiles mortelles (0-100)
 
@@ -10752,9 +10863,6 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 Overview
 == Aperçu
 
-Overwrite clan even if empty
-== Remplacer le clan même s'il est vide
-
 Own hook line width
 == Largeur de sa propre ligne de crochet
 
@@ -10766,6 +10874,9 @@ Pack name
 
 packets
 == paquets
+
+Pain
+== Douleur
 
 Panel
 == Panneau
@@ -11703,6 +11814,9 @@ Preview laser bodies, outlines, and impacts
 Preview loading…
 == Chargement de l'aperçu…
 
+Preview mode
+== Mode d'aperçu
+
 Preview path
 == Prévisualiser la trajectoire
 
@@ -12378,6 +12492,9 @@ Recent
 Reclaim the last detached main or dummy Tee (default: main)
 == Récupérer le dernier Tee principal ou dummy détaché (par défaut : main)
 
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
+== Reconnaissance : une touche exécute un cfg via exec avec +bindwheel.\nLe cfg est en lecture seule ; seules les lignes add_bindwheel / bindwheel sont importées.
+
 Recommended settings
 == Réglages recommandés
 
@@ -12597,6 +12714,9 @@ Remove all weapons
 Remove chat
 == Supprimer le chat
 
+Remove clan name from list
+== Retirer le nom du clan de la liste
+
 Remove friend
 == Supprimer l'ami
 
@@ -12638,9 +12758,6 @@ Remove war name:
 
 Removed %s from friends
 == %s a été retiré des amis
-
-Removed from this bind menu.
-== Retiré de ce menu de binds.
 
 Removes all bindwheel binds
 == Supprime toutes les touches de la roue de touches
@@ -12893,9 +13010,6 @@ Request to swap your tee with another team member
 
 Requesting to join the game
 == Demande de rejoindre la partie
-
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
-== Exiger un client compatible KCP pour mettre à niveau la session (désactiver pendant la période de test pour permettre le repli)
 
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 == Les abscisses arrondies au centième de case doivent rester identiques pendant tout l’intervalle. Le mode normal tolère un écart de 0,03 case.
@@ -13302,9 +13416,6 @@ Save changes
 Save changes back to this preset
 == Enregistrer les modifications dans ce préréglage
 
-Save configuration
-== Enregistrer la configuration
-
 Save current queue as a new preset
 == Sauvegarder la file actuelle comme nouveau préréglage
 
@@ -13325,9 +13436,6 @@ Save loaded; local record removed.
 
 Save loaded; the local record could not be removed.
 == Sauvegarde chargée, mais l’entrée locale n’a pas pu être supprimée.
-
-Save phrase
-== Enregistrer la phrase
 
 Save player names in replay
 == Sauvegarder les noms des joueurs dans la rediffusion
@@ -13373,24 +13481,6 @@ Save unsent chat draft
 
 Save-function is disabled on this server
 == La fonction de sauvegarde est désactivée sur ce serveur
-
-Save/Load Clan
-== Sauvegarder/Charger le clan
-
-Save/Load Colors
-== Sauvegarder/Charger les couleurs
-
-Save/Load Emote
-== Sauvegarder/Charger l'émoticône
-
-Save/Load Flag
-== Sauvegarder/Charger le drapeau
-
-Save/Load Name
-== Sauvegarder/Charger le nom
-
-Save/Load Skin
-== Sauvegarder/Charger le skin
 
 Saved
 == Enregistré
@@ -13610,6 +13700,9 @@ Search results
 
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
+
+Search skins
+== Rechercher des skins
 
 Search, filter, and manage skins
 == Rechercher, filtrer et gérer les skins
@@ -15228,6 +15321,9 @@ Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
 == Affiche les meilleurs classements du ladder mondial et régional à partir du rang i (1 par défaut, -1 pour le pire)
 
+Shows the unfreeze progress bar while the Tee is frozen.
+== Affiche la barre de dégel pendant que le Tee est gelé.
+
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 == Indique par une icône ou un nombre à côté du nom si chaque Tee peut encore être accroché.
 
@@ -15321,6 +15417,9 @@ Skidding
 Skin
 == Skin
 
+Skin animation
+== Animation de skin
+
 Skin copying is only available for 0.6 skins
 == Seuls les skins de la version 0.6 peuvent être copiés
 
@@ -15347,6 +15446,9 @@ Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL
 
 Skin options
 == Options de skin
+
+Skin outline
+== Contour de skin
 
 Skin outline color
 == Couleur du contour de skin
@@ -15416,9 +15518,6 @@ Skin transition intensity
 
 Skin transition type
 == Type de transition de skin
-
-Skin used for white feet base
-== Skin utilisé pour la base des pieds blancs
 
 Skin: %s
 == Skin : %s
@@ -15569,6 +15668,9 @@ Solo split leave key
 
 Some fonts could not be loaded. Check the local console for details.
 == Certaines polices n'ont pas pu être chargées. Consultez la console locale pour plus de détails.
+
+Some legacy bind wheels could not be migrated.
+== Certaines anciennes roues de touches n'ont pas pu être migrées.
 
 Some map images could not be loaded. Check the local console for details.
 == Certaines images de la carte n'ont pas pu être chargées. Vérifiez la console locale pour plus de détails.
@@ -16106,6 +16208,9 @@ Support is optional; nothing here changes client behavior.
 
 Support ♥
 == Soutien ♥
+
+Surprise
+== Surprise
 
 Swap
 == Échanger
@@ -16704,6 +16809,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == Le FPS auquel l'enregistreur doit enregistrer la rediffusion
 
+The identity menu is full.
+== Le menu d'identités est plein.
+
 The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 == La touche du lanceur ne fait que basculer le mode de lancement ; l'emoticon se choisit toujours avec ta touche d'emoticons habituelle.
 
@@ -16734,11 +16842,17 @@ The player you were whispering to hasn't reconnected yet or left. Please wait or
 The preview does not show every weapon; check in game.
 == L'aperçu ne montre pas toutes les armes ; vérifie en jeu.
 
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
+== L'aperçu montre des exemples pour toi, le dummy et un autre joueur ; le contour local affecte les deux premiers, celui des autres joueurs le troisième.
+
 The preview uses your own name and colors; other players may look different.
 == L'aperçu utilise ton nom et tes couleurs ; chez les autres joueurs, le rendu peut différer.
 
 The preview uses your own Tee; other players may look different.
 == L'aperçu utilise votre propre Tee ; l'affichage peut différer chez les autres joueurs.
+
+The range decides whether only you, local Tees, or every visible player plays the animation.
+== La portée détermine si l'animation ne se joue que sur toi, sur les Tees locaux ou sur tous les joueurs visibles.
 
 The rank 1 demo is already downloaded
 == La démo de rang 1 est déjà téléchargée
@@ -16760,6 +16874,9 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == Le serveur a refusé l’envoi de la carte.
+
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
+== Le préfixe de skin ne s'applique qu'au skin par défaut de secours et au skin ninja gelé ; le navigateur de skins et les autres cartes gardent les noms d'origine.
 
 The two keys that cast your vote: one for yes and one for no.
 == Les deux touches qui portent ton vote : une pour oui, une pour non.
@@ -16818,9 +16935,6 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 == Il y a une carte non sauvegardée dans l'éditeur, vous devriez la sauvegarder.
 
-These effects are cosmetic and can cost a little performance on weaker GPUs.
-== Ces effets sont purement esthétiques et peuvent coûter un peu de performance sur les GPU faibles.
-
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 == Ces options sont indépendantes. Activez uniquement les fonctions que vous utilisez pour garder le chat et le tableau des scores épurés.
 
@@ -16865,6 +16979,9 @@ This friend has no player name. Switch to By clan to add them.
 
 This ID is not connected
 == Cet ID n'est pas connecté
+
+This identity has no atoms to bind.
+== Cette identité n'a aucun atome à lier.
 
 This is already the current directory
 == C'est déjà le dossier actuel
@@ -17490,9 +17607,6 @@ Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
 == Tentative de détermination de la connectivité UDP…
 
-Tune additional world and player effects
-== Tune additional world and player effects
-
 Tune in zone a variable to value
 == Régler la variable de la zone a à la valeur
 
@@ -17571,9 +17685,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Active afficher mes coordonnées ou afficher les coordonnées des autres joueurs, puis choisis afficher X et afficher Y.
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== Active le contour du skin pour soi et le dummy ou pour les autres joueurs, puis règle épaisseur et opacité ; la rotation de la teinte Tee anime les couleurs personnalisées.
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == Active la caméra libre adoucie et règle la douceur cinématographique : bas réagit vite, haut dérive lentement.
 
@@ -17604,11 +17715,11 @@ Turns controller input on and maps stick axes to aiming, with speed settings for
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 == Affiche les messages importants du serveur et d'Echo sous forme de courtes cartes au lieu de lignes dans le chat.
 
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
-== Active des effets visuels supplémentaires, comme les Tees minuscules et l'animation gélatineuse du Tee.
-
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 == Active le chat vocal et règle le micro, le volume de lecture, l'activation vocale et les périphériques audio.
+
+Turns the Tee skin outline on or off.
+== Active ou désactive le contour de skin du Tee.
 
 Tutorial
 == Tutoriel
@@ -17991,12 +18102,6 @@ Update ready to install
 Update sources are temporarily unavailable
 == Les sources de mise à jour sont temporairement indisponibles
 
-Updated this configuration.
-== Configuration mise à jour.
-
-Updated this phrase.
-== Phrase mise à jour.
-
 Updates
 == Mises à jour
 
@@ -18072,9 +18177,6 @@ Use alternative world tick calculation making hooks behave as if all players hav
 Use animated title style (overrides qm_title_color_mode)
 == Utiliser le style de titre animé (remplace qm_title_color_mode)
 
-Use colored skins for frozen tees
-== Utiliser des skins colorés pour les tees gelés
-
 Use compact list view for config variables
 == Utiliser une vue en liste compacte pour les variables de configuration
 
@@ -18087,8 +18189,8 @@ Use current map as background
 Use current name
 == Utiliser le nom actuel
 
-Use current settings
-== Utiliser les réglages actuels
+Use current skin and colors
+== Utiliser le skin et les couleurs actuels
 
 Use custom chat bubble colors
 == Utiliser des couleurs personnalisées pour les bulles de discussion
@@ -18236,6 +18338,9 @@ Use warlist groups for indicator
 
 Use your latest input in local prediction before the next tick so movement appears sooner.
 == Prend en compte la dernière commande dans la prédiction locale avant le prochain tick pour afficher le mouvement plus tôt.
+
+Use your own colors on the frozen ninja skin
+== Utiliser tes propres couleurs sur le skin ninja gelé
 
 Uses the active action with the current aiming position.
 == Utilise l’action active avec la position de visée actuelle.
@@ -18717,8 +18822,14 @@ Wheel
 Wheel distance per tick; hold Alt for 3x
 == distance par cran de molette ; maintenez Alt pour 3x
 
+Wheel name
+== Nom de la roue
+
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
 == Sensation de molette : 0=Original (redémarre à chaque cran), 1=Doux (la vitesse se prolonge), 2=Ressort
+
+Wheel style
+== Style de la roue
 
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Si un autre joueur dégèle ton tee principal ou ton dummy au marteau, un indice apparaît au hasard en haut à gauche ou à droite de ton autre personnage, seulement si celui-ci est connecté et vivant.
@@ -19256,9 +19367,6 @@ Your movements are not taken into account when calculating the line colors
 
 Your nickname '%s' is already used (%d points). Do you still want to use it?
 == Votre pseudo '%s' est déjà utilisé (%d points). Voulez-vous quand même l'utiliser ?
-
-Your profile
-== Votre profil
 
 Your skin
 == Ton skin

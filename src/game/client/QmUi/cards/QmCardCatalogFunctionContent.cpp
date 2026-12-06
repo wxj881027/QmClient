@@ -425,6 +425,17 @@ void CMenus::RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight
 		RenderQmFunctionCheckbox(&g_Config.m_QmShowOtherSuperEmotes, "Show other players' large emoticons", Localize("Show other players' large emoticons"), &g_Config.m_QmShowOtherSuperEmotes, &Row, false);
 	if(Flow.Control("emoticon-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		RenderQmFunctionCheckbox(&g_Config.m_QmShowOtherLaunchEmotes, "Show other players' launched emoticons", Localize("Show other players' launched emoticons"), &g_Config.m_QmShowOtherLaunchEmotes, &Row, false);
+	if(Flow.Control("emoticon-shadow", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		RenderQmFunctionCheckbox(&g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow, &Row, false, Localize("Draw shadow behind emote"));
+	if(Flow.Control("emoticon-projectile-duration", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	{
+		CUIRect LabelColumn, ControlColumn;
+		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, "emoticon-projectile-duration", &LabelColumn, Localize("Emoticon projectile duration"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		static int s_ProjectileDurationInputId;
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_ProjectileDurationInputId, &Row, &g_Config.m_QmEmoticonProjectileDuration, &LabelColumn);
+		RenderQmSettingsSliderWithValueInput(&s_ProjectileDurationInputId, ControlColumn, &g_Config.m_QmEmoticonProjectileDuration, 1, 10, " s", false);
+	}
 	if(Flow.Control("emoticon-launch-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		RenderQmHudKeyBindRow(Row, s_ReaderButtonLaunchEmote, s_ClearButtonLaunchEmote,
 			Localize("Launch emote key"), "toggle_emote_launcher", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);

@@ -4839,6 +4839,22 @@ turkish = "Varsayılan ön ayar"
 polish = "Domyślny preset"
 
 [[message]]
+key = "Default eyes when joining a server"
+[message.translations]
+simplified_chinese = "进服默认表情"
+traditional_chinese = "進服預設表情"
+japanese = "サーバー参加時の表情"
+korean = "서버 접속 시 기본 표정"
+russian = "Выражение при входе"
+german = "Augen beim Serverbeitritt"
+spanish = "Expresión al entrar"
+french = "Expression à la connexion"
+brazilian_portuguese = "Expressão ao entrar"
+portuguese = "Expressão ao entrar"
+turkish = "Sunucuya giriş ifadesi"
+polish = "Mina po wejściu na serwer"
+
+[[message]]
 key = "Default zoom"
 [message.translations]
 simplified_chinese = "默认缩放"
@@ -7735,20 +7751,20 @@ turkish = "Çık ve kur"
 polish = "Wyjdź i zainstaluj"
 
 [[message]]
-key = "Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."
+key = "Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."
 [message.translations]
-simplified_chinese = "实验性：未启用 KCP 且服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。"
-traditional_chinese = "實驗性：未啟用 KCP 且伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。"
-japanese = "実験的機能。KCP が無効でサーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大3倍になり、下りの損失や遅れて届く複製の影響は残ります。"
-korean = "실험 기능: KCP가 꺼져 있고 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다."
-russian = "Экспериментально: без KCP и при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать."
-german = "Experimentell: Ohne KCP und mit PingEx werden anhand der Antwortstatistik der Hauptverbindung Kopien späterer ausgehender UDP-Pakete gesendet. Der Upload kann sich verdreifachen; Empfangsverluste und verspätete Duplikate können weiterhin stören."
-spanish = "Experimental: sin KCP y con soporte para PingEx, usa las estadísticas de respuesta de la conexión principal para añadir copias a los siguientes paquetes UDP salientes. El tráfico de subida puede triplicarse; las pérdidas de bajada y los duplicados tardíos aún pueden causar problemas."
-french = "Expérimental : sans KCP et avec prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles."
-brazilian_portuguese = "Experimental: sem KCP e com suporte a PingEx, usa as estatísticas de resposta das sondas da conexão principal para adicionar cópias aos próximos pacotes UDP enviados. O tráfego de upload pode triplicar; perdas na recepção e duplicatas atrasadas ainda podem causar problemas."
-portuguese = "Experimental: sem KCP e com suporte para PingEx, usa as estatísticas de resposta às sondas da ligação principal para acrescentar cópias aos próximos pacotes UDP enviados. O tráfego de envio pode triplicar; as perdas na receção e os duplicados tardios ainda podem causar problemas."
-turkish = "Deneysel: KCP kapalıyken ve PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir."
-polish = "Eksperymentalne: bez KCP i przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy."
+simplified_chinese = "实验性：服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。"
+traditional_chinese = "實驗性：伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。"
+japanese = "実験的機能。サーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大三倍になり、下りの損失や遅れて届く複製の影響は残ります。"
+korean = "실험 기능: 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다."
+russian = "Экспериментально: при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать."
+german = "Experimentell: Mit PingEx werden anhand der Antwortstatistik der Hauptverbindung Kopien späterer ausgehender UDP-Pakete gesendet. Der Upload kann sich verdreifachen; Empfangsverluste und verspätete Duplikate können weiterhin stören."
+spanish = "Experimental: con soporte para PingEx, usa las estadísticas de respuesta de la conexión principal para añadir copias a los siguientes paquetes UDP salientes. El tráfico de subida puede triplicarse; las pérdidas de bajada y los duplicados tardíos aún pueden causar problemas."
+french = "Expérimental : avec la prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles."
+brazilian_portuguese = "Experimental: com suporte a PingEx, usa as estatísticas de resposta das sondas da conexão principal para adicionar cópias aos próximos pacotes UDP enviados. O tráfego de upload pode triplicar; perdas na recepção e duplicatas atrasadas ainda podem causar problemas."
+portuguese = "Experimental: com suporte para PingEx, usa as estatísticas de resposta às sondas da ligação principal para acrescentar cópias aos próximos pacotes UDP enviados. O tráfego de envio pode triplicar; as perdas na receção e os duplicados tardios ainda podem causar problemas."
+turkish = "Deneysel: PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir."
+polish = "Eksperymentalne: przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy."
 
 [[message]]
 key = "Export"
@@ -18647,6 +18663,22 @@ turkish = "Donmuş oyuncuların altında çözülme süresini belirten donma çu
 polish = "Pokaż pasek zamrożenia pod zamrożonymi graczami wskazujący czas rozmrożenia"
 
 [[message]]
+key = "Shows the unfreeze progress bar while the Tee is frozen."
+[message.translations]
+simplified_chinese = "显示冻结 Tee 的解冻进度条。"
+traditional_chinese = "顯示凍結 Tee 的解凍進度條。"
+japanese = "ティーが凍結している間、解凍進行バーを表示します。"
+korean = "티가 얼어 있는 동안 해동 진행 표시줄을 표시합니다."
+russian = "Показывает полосу разморозки, пока Tee заморожен."
+german = "Zeigt den Auftaubalken an, während der Tee eingefroren ist."
+spanish = "Muestra la barra de descongelación mientras el Tee está congelado."
+french = "Affiche la barre de dégel pendant que le Tee est gelé."
+brazilian_portuguese = "Mostra a barra de descongelamento enquanto o Tee está congelado."
+portuguese = "Mostra a barra de descongelamento enquanto o Tee está congelado."
+turkish = "Tee donmuşken çözülme ilerleme çubuğunu gösterir."
+polish = "Pokazuje pasek rozmrażania, gdy Tee jest zamrożony."
+
+[[message]]
 key = "Show freeze bars"
 [message.translations]
 simplified_chinese = "显示解冻进度条"
@@ -20407,6 +20439,38 @@ turkish = "Skin yükleniyor."
 polish = "Skin jest ładowany."
 
 [[message]]
+key = "Preview mode"
+[message.translations]
+simplified_chinese = "预览模式"
+traditional_chinese = "預覽模式"
+japanese = "プレビューモード"
+korean = "미리보기 모드"
+russian = "Режим предпросмотра"
+german = "Vorschaumodus"
+spanish = "Modo de vista previa"
+french = "Mode d'aperçu"
+brazilian_portuguese = "Modo de pré-visualização"
+portuguese = "Modo de pré-visualização"
+turkish = "Önizleme modu"
+polish = "Tryb podglądu"
+
+[[message]]
+key = "Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist."
+[message.translations]
+simplified_chinese = "仅影响回退默认皮肤和冻结忍者皮肤；对应的带前缀皮肤必须存在。"
+traditional_chinese = "僅影響回退預設皮膚和凍結忍者皮膚；對應的帶前綴皮膚必須存在。"
+japanese = "フォールバックのデフォルトスキンと凍結忍者スキンにのみ影響します。対応するプレフィックス付きスキンが必要です。"
+korean = "대체 기본 스킨과 얼어붙은 닌자 스킨에만 적용됩니다. 해당 접두사가 붙은 스킨이 있어야 합니다."
+russian = "Влияет только на запасной скин по умолчанию и замороженный скин ниндзя; должны существовать соответствующие скины с префиксом."
+german = "Wirkt nur auf den Standard-Fallback-Skin und den eingefrorenen Ninja-Skin; passende Skins mit Präfix müssen vorhanden sein."
+spanish = "Solo afecta al skin predeterminado de reserva y al skin de ninja congelado; los skins con prefijo correspondientes deben existir."
+french = "Affecte uniquement le skin par défaut de secours et le skin de ninja gelé ; les skins préfixés correspondants doivent exister."
+brazilian_portuguese = "Afeta apenas o skin padrão de fallback e o skin de ninja congelado; os skins com prefixo correspondentes devem existir."
+portuguese = "Afeta apenas a skin predefinida de fallback e a skin de ninja congelado; as skins com prefixo correspondentes devem existir."
+turkish = "Yalnızca yedek varsayılan skini ve donmuş ninja skinini etkiler; eşleşen önekli skinler mevcut olmalıdır."
+polish = "Dotyczy tylko zapasowego domyślnego skina i zamrożonego skina ninja; pasujące skóry z prefiksem muszą istnieć."
+
+[[message]]
 key = "Skin prefix"
 [message.translations]
 simplified_chinese = "皮肤名称前缀"
@@ -20505,7 +20569,7 @@ polish = "Pomiń menu startowe"
 [[message]]
 key = "Skip the main menu"
 [message.translations]
-simplified_chinese = "跳过主菜单"
+simplified_chinese = "启动时跳过主菜单页面"
 traditional_chinese = "跳過主菜單"
 japanese = "メインメニューをスキップ"
 korean = "메인 메뉴 건너뛰기"
@@ -25247,7 +25311,7 @@ polish = "Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi 
 [[message]]
 key = "Install downloaded updates when quitting"
 [message.translations]
-simplified_chinese = "退出时安装已下载的更新"
+simplified_chinese = "退出时自动更新客户端"
 traditional_chinese = "退出時安裝已下載的更新"
 japanese = "終了時にダウンロード済みの更新をインストールする"
 korean = "종료할 때 다운로드한 업데이트 설치"
@@ -25343,7 +25407,7 @@ polish = "Gotowe do publikacji"
 [[message]]
 key = "Install a downloaded update when the client exits"
 [message.translations]
-simplified_chinese = "客户端退出时安装已下载的更新"
+simplified_chinese = "退出时自动更新客户端"
 traditional_chinese = "用戶端退出時安裝已下載的更新"
 japanese = "クライアント終了時にダウンロード済みの更新をインストールする"
 korean = "클라이언트 종료 시 다운로드한 업데이트 설치"

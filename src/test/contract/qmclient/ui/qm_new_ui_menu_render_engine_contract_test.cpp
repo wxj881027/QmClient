@@ -28,14 +28,6 @@
 #include <sstream>
 #include <string>
 
-TEST(QmNewUiMenuRenderEngineContract, KcpLogUsesBoundedFormatting)
-{
-	const std::string Source = ReadTextFile("src/engine/external/kcp/ikcp.c");
-
-	EXPECT_EQ(Source.find("vsprintf(buffer, fmt, argptr);"), std::string::npos);
-	EXPECT_NE(Source.find("vsnprintf(buffer, sizeof(buffer), fmt, argptr);"), std::string::npos);
-}
-
 TEST(QmNewUiMenuRenderEngineContract, ImplausibleRefreshRatesAreNotPersisted)
 {
 	const std::string Backend = ReadTextFile("src/engine/client/backend_sdl.cpp");

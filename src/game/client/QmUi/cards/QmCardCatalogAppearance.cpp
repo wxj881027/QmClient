@@ -343,19 +343,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					CheckboxRow(&g_Config.m_QmShowhudDummyAngle, "appearance-show-dummy-target-angle", Localize("Show dummy angle in movement info HUD"), &g_Config.m_QmShowhudDummyAngle);
 				}
 				LogPerfStage(Client(), "appearance_hud_ddrace_section", HudDdraceTimer.ElapsedMs(), false, "page=appearance tab=hud section=ddrace");
-				CPerfTimer HudFreezeBarsTimer;
-				CheckboxRow(&g_Config.m_ClShowFreezeBars, "appearance-show-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars);
-				// 冻结条不透明度由“显示冻结条”开关直接控制显隐，不再藏在“个性调整”里。
-				static CSettingsConditionalRows s_FreezeBarAlphaRows;
-				if(s_FreezeBarAlphaRows.Update(g_Config.m_ClShowFreezeBars != 0, FrameDt, MotionLevel))
-				{
-					const CSettingsContentRevealScope FreezeBarAlphaScope(Ui(), Flow, s_FreezeBarAlphaRows.Fade(MotionLevel));
-					CUIRect AlphaRow;
-					if(Flow.Control("appearance-freeze-bars-alpha-inside-freeze", LineSize, AlphaRow, RowSpacing))
-						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "appearance-freeze-bars-alpha-inside-freeze", &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, AlphaRow, Localize("Opacity of freeze bars inside freeze"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-				}
-				CheckboxRow(&g_Config.m_ClFreezeStars, "appearance-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars);
-				LogPerfStage(Client(), "appearance_hud_freeze_bars_section", HudFreezeBarsTimer.ElapsedMs(), false, "page=appearance tab=hud section=freeze_bars");
 			});
 			// 计分板颜色组独立成卡：原先塞在 HUD 卡的「个性调整」折叠区里，行 id 保持不变，
 			// 设置搜索、文本缓存和既有测试都不需要改 key。
@@ -870,10 +857,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				SetPreviewLine(PREVIEW_CLIENT, -1, CChat::ClientMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), "Echo command executed", FLAG_CLIENT, 0);
 			}
 
-			SetLineSkin(1, pMenus->GameClient()->m_Skins.Find("pinky"));
-			SetLineSkin(2, pMenus->GameClient()->m_Skins.Find("default"));
-			SetLineSkin(3, pMenus->GameClient()->m_Skins.Find("cammostripes"));
-			SetLineSkin(4, pMenus->GameClient()->m_Skins.Find("beast"));
+			SetLineSkin(1, pMenus->GameClient()->m_Skins.FindUnprefixed("pinky"));
+			SetLineSkin(2, pMenus->GameClient()->m_Skins.FindUnprefixed("default"));
+			SetLineSkin(3, pMenus->GameClient()->m_Skins.FindUnprefixed("cammostripes"));
+			SetLineSkin(4, pMenus->GameClient()->m_Skins.FindUnprefixed("beast"));
 
 			// Backgrounds first
 			if(!g_Config.m_ClChatOld)
@@ -1283,12 +1270,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				};
 
 				CTeeRenderInfo OwnSkinInfo;
-				OwnSkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
+				OwnSkinInfo.Apply(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin));
 				OwnSkinInfo.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
 				OwnSkinInfo.m_Size = 50.0f;
 
 				CTeeRenderInfo DummySkinInfo;
-				DummySkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClDummySkin));
+				DummySkinInfo.Apply(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClDummySkin));
 				DummySkinInfo.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
 				DummySkinInfo.m_Size = 50.0f;
 

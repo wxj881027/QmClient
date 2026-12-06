@@ -3285,7 +3285,7 @@ void CSkins::RequestSkinListLoad(int Index, ESettingsResourcePriority Priority)
 	const SSettingsSkinListEntry *pPlannedEntry = m_SkinList.PlannedEntry(Index);
 	if(pPlannedEntry == nullptr)
 		return;
-	const CSkinContainer *pSkinContainer = FindContainerOrNullptr(pPlannedEntry->m_Name.c_str(), false);
+	const CSkinContainer *pSkinContainer = FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
 	if(pSkinContainer != nullptr)
 		const_cast<CSkinContainer *>(pSkinContainer)->RequestLoad(Priority);
 }
@@ -3400,7 +3400,7 @@ bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool Progressi
 
 	// 选中皮肤与可见条目都要保持 LRU 使用痕迹：即使已就绪也不能停，
 	// 否则可见皮肤被回收后会在同一页面反复加载。
-	const CSkinContainer *pSelectedContainer = FindContainerOrNullptr(pSelectedSkin);
+	const CSkinContainer *pSelectedContainer = FindContainerOrNullptrUnprefixed(pSelectedSkin);
 	const bool SelectedReady = pSelectedContainer == nullptr ||
 				   pSelectedContainer->Skin() != nullptr ||
 				   pSelectedContainer->State() == CSkinContainer::EState::ERROR ||
@@ -3418,7 +3418,7 @@ bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool Progressi
 		{
 			const SSettingsSkinListEntry *pPlannedEntry = List.PlannedEntry(i);
 			if(pPlannedEntry != nullptr)
-				pContainer = FindContainerOrNullptr(pPlannedEntry->m_Name.c_str(), false);
+				pContainer = FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
 		}
 		if(pContainer == nullptr)
 			continue;
@@ -3452,7 +3452,7 @@ bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool Progressi
 		return false;
 	}
 
-	const CSkinContainer *pDefaultContainer = FindContainerOrNullptr("default");
+	const CSkinContainer *pDefaultContainer = FindContainerOrNullptrUnprefixed("default");
 	const bool DefaultReady = pDefaultContainer != nullptr && pDefaultContainer->Skin() != nullptr;
 	if(!DefaultReady)
 	{
@@ -3523,9 +3523,13 @@ void CSkins::QueueSkinListPlanJob()
 		vEntries.push_back(std::move(Entry));
 	};
 
+	std::unordered_set<std::string_view> BaseSkins;
 	for(const auto &[Name, pSkinContainer] : m_Skins)
 	{
+		const size_t Before = vEntries.size();
 		AddSkinListSnapshotEntry(pSkinContainer.get(), std::nullopt, false);
+		if(vEntries.size() != Before)
+			BaseSkins.emplace(Name);
 	}
 	// 原皮条目继承正在编辑的角色配色；指定配色的队列条目按外观在两边之间去重。
 	std::set<std::tuple<std::string, bool, int, int>> QueuedVariants;
@@ -3533,6 +3537,8 @@ void CSkins::QueueSkinListPlanJob()
 		if(!CSkin::IsValidName(QueueEntry.m_SkinName.c_str()))
 			return;
 		const auto QueueColorKey = MakeSkinListColorKey(QueueEntry.m_UseCustomColor, QueueEntry.m_ColorBody, QueueEntry.m_ColorFeet);
+		if(SkinListColorKeyEquals(QueueColorKey, MainColorKey) && SkinListColorKeyEquals(QueueColorKey, DummyColorKey) && BaseSkins.contains(QueueEntry.m_SkinName))
+			return;
 		if(!QueuedVariants.emplace(QueueEntry.m_SkinName, QueueColorKey.m_UseCustomColor, QueueColorKey.m_ColorBody, QueueColorKey.m_ColorFeet).second)
 			return;
 		auto SkinIt = m_Skins.find(QueueEntry.m_SkinName);
@@ -4274,6 +4280,11 @@ const CSkin *CSkins::Find(const char *pName)
 	return pSkin;
 }
 
+const CSkins::CSkinContainer *CSkins::FindContainerOrNullptrUnprefixed(const char *pName, bool RequestLoad)
+{
+	return FindContainerImpl(pName, RequestLoad);
+}
+
 const CSkins::CSkinContainer *CSkins::FindContainerOrNullptr(const char *pName, bool RequestLoad)
 {
 	const char *pSkinPrefix = SkinPrefix();
@@ -4331,6 +4342,24 @@ const CSkin *CSkins::FindOrNullptr(const char *pName)
 	{
 		return nullptr;
 	}
+	return pSkinContainer->m_pSkin.get();
+}
+
+const CSkin *CSkins::FindUnprefixed(const char *pName)
+{
+	const CSkinContainer *pSkinContainer = FindContainerImpl(pName);
+	if(pSkinContainer == nullptr || pSkinContainer->m_pSkin == nullptr)
+		pSkinContainer = FindContainerImpl("default");
+	if(pSkinContainer == nullptr || pSkinContainer->m_pSkin == nullptr)
+		return &m_PlaceholderSkin;
+	return pSkinContainer->m_pSkin.get();
+}
+
+const CSkin *CSkins::FindOrNullptrUnprefixed(const char *pName)
+{
+	const CSkinContainer *pSkinContainer = FindContainerImpl(pName);
+	if(pSkinContainer == nullptr || pSkinContainer->m_pSkin == nullptr)
+		return nullptr;
 	return pSkinContainer->m_pSkin.get();
 }
 
@@ -4800,6 +4829,11 @@ const char *CSkins::SkinPrefix() const
 		return m_aEventSkinPrefix;
 	}
 	return g_Config.m_ClSkinPrefix;
+}
+
+bool CSkins::HasEventSkinPrefix() const
+{
+	return m_aEventSkinPrefix[0] != '\0';
 }
 
 void CSkins::CSkinLoadJob::Run()

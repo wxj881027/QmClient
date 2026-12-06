@@ -41,18 +41,6 @@ const unsigned char g_aDummyMapData[] = {
 	0x60, 0x60, 0x60, 0x44, 0xC2, 0x00, 0x00, 0x38, 0x00, 0x05, 0x78, 0x9C,
 	0x63, 0x64, 0x60, 0x60, 0x60, 0x44, 0xC2, 0x00, 0x00, 0x38, 0x00, 0x05};
 
-const char *NetTransportName(ENetTransport Transport)
-{
-	switch(Transport)
-	{
-	case ENetTransport::LEGACY:
-		return "legacy";
-	case ENetTransport::KCP:
-		return "kcp";
-	}
-	return "unknown";
-}
-
 bool CNetServer::Open(NETADDR BindAddr, CNetBan *pNetBan, int MaxClients, int MaxClientsPerIp)
 {
 	// zero out the whole structure
@@ -108,10 +96,6 @@ void CNetServer::Close()
 	{
 		return;
 	}
-	for(int i = 0; i < MaxClients(); ++i)
-	{
-		DeactivateKcp(i);
-	}
 	net_udp_close(m_Socket);
 	m_Socket = nullptr;
 }
@@ -123,7 +107,6 @@ void CNetServer::Drop(int ClientId, const char *pReason)
 	if(m_pfnDelClient)
 		m_pfnDelClient(ClientId, pReason, m_pUser);
 
-	DeactivateKcp(ClientId);
 	m_aSlots[ClientId].m_Connection.Disconnect(pReason);
 }
 
@@ -142,24 +125,6 @@ void CNetServer::Update()
 	for(int i = 0; i < MaxClients(); i++)
 	{
 		CSlot &Slot = m_aSlots[i];
-		if(Slot.m_Transport == ENetTransport::KCP)
-		{
-			Slot.m_Kcp.Update();
-			Slot.m_TransportStats = Slot.m_Kcp.Stats();
-			if(Slot.m_Kcp.TimedOut(g_Config.m_ConnTimeout))
-			{
-				if(!Slot.m_Connection.m_TimeoutProtected)
-				{
-					Drop(i, "KCP timeout");
-					continue;
-				}
-
-				// Preserve timeout-protected tees on KCP the same way legacy UDP does.
-				Slot.m_Connection.SetTimedOut("Timeout");
-				DeactivateKcp(i);
-			}
-		}
-
 		Slot.m_Connection.Update();
 		if(Slot.m_Connection.State() == CNetConnection::EState::ERROR &&
 			(!Slot.m_Connection.m_TimeoutProtected ||
@@ -182,100 +147,7 @@ void CNetServer::EndFlushBatch()
 			continue;
 
 		m_aSlots[ClientId].m_Connection.Flush();
-		if(m_aSlots[ClientId].m_Transport == ENetTransport::KCP && m_aSlots[ClientId].m_Kcp.IsActive())
-			m_aSlots[ClientId].m_Kcp.Flush();
 	}
-}
-
-SNetTransportStats CNetServer::ClientTransportStats(int ClientId) const
-{
-	const CSlot &Slot = m_aSlots[ClientId];
-	SNetTransportStats Stats = Slot.m_Transport == ENetTransport::KCP ? Slot.m_Kcp.Stats() : Slot.m_TransportStats;
-	if(Slot.m_Transport == ENetTransport::LEGACY)
-	{
-		Stats.m_LossPermille = (int)std::clamp(Slot.m_Connection.PacketLoss() * 10.0f, 0.0f, 1000.0f);
-		Stats.m_ResendCount = Slot.m_Connection.PendingResendCount();
-		Stats.m_RttMs = -1;
-		Stats.m_SendQueueDepth = Stats.m_ResendCount;
-	}
-	Stats.m_SessionCount = KcpSessionCount();
-	return Stats;
-}
-
-int CNetServer::KcpSessionCount() const
-{
-	int Count = 0;
-	for(int ClientId = 0; ClientId < MaxClients(); ++ClientId)
-	{
-		if(m_aSlots[ClientId].m_Transport == ENetTransport::KCP &&
-			m_aSlots[ClientId].m_Connection.State() != CNetConnection::EState::OFFLINE &&
-			m_aSlots[ClientId].m_Connection.State() != CNetConnection::EState::ERROR)
-		{
-			++Count;
-		}
-	}
-	return Count;
-}
-
-bool CNetServer::KcpConvInUse(uint32_t Conv) const
-{
-	if(Conv == 0)
-		return true;
-	for(int ClientId = 0; ClientId < MaxClients(); ++ClientId)
-	{
-		const CSlot &Slot = m_aSlots[ClientId];
-		if(Slot.m_PendingKcpConv == Conv)
-			return true;
-		if(Slot.m_Kcp.IsActive() && Slot.m_Kcp.Conv() == Conv)
-			return true;
-	}
-	return false;
-}
-
-uint32_t CNetServer::NewKcpConv()
-{
-	for(int Attempts = 0; Attempts < 32; ++Attempts)
-	{
-		uint32_t Conv;
-		secure_random_fill(&Conv, sizeof(Conv));
-		Conv &= 0x7fffffffu;
-		Conv |= 1u;
-		if(!KcpConvInUse(Conv))
-			return Conv;
-	}
-	return 0;
-}
-
-bool CNetServer::ActivateKcp(int ClientId, uint32_t Conv)
-{
-	dbg_assert(ClientId >= 0 && ClientId < MaxClients(), "invalid client id");
-	CSlot &Slot = m_aSlots[ClientId];
-	if(!m_Socket || Slot.m_Connection.State() == CNetConnection::EState::OFFLINE || Slot.m_Connection.State() == CNetConnection::EState::ERROR)
-		return false;
-	if(!Slot.m_Kcp.Init(m_Socket, *Slot.m_Connection.PeerAddress(), Conv))
-		return false;
-	Slot.m_Transport = ENetTransport::KCP;
-	Slot.m_TransportStats = Slot.m_Kcp.Stats();
-	Slot.m_PendingKcpConv = 0;
-	Slot.m_Connection.SetPacketOutput(CNetKcpSession::PacketOutput, &Slot.m_Kcp);
-	return true;
-}
-
-void CNetServer::PrepareKcpUpgrade(int ClientId, uint32_t Conv)
-{
-	dbg_assert(ClientId >= 0 && ClientId < MaxClients(), "invalid client id");
-	m_aSlots[ClientId].m_PendingKcpConv = Conv;
-}
-
-void CNetServer::DeactivateKcp(int ClientId)
-{
-	dbg_assert(ClientId >= 0 && ClientId < MaxClients(), "invalid client id");
-	CSlot &Slot = m_aSlots[ClientId];
-	Slot.m_Connection.SetPacketOutput(nullptr, nullptr);
-	Slot.m_Kcp.Reset();
-	Slot.m_Transport = ENetTransport::LEGACY;
-	Slot.m_TransportStats = {};
-	Slot.m_PendingKcpConv = 0;
 }
 
 SECURITY_TOKEN CNetServer::GetGlobalToken()
@@ -418,7 +290,6 @@ int CNetServer::TryAcceptClient(NETADDR &Addr, SECURITY_TOKEN SecurityToken, int
 
 	// init connection slot
 	m_aSlots[Slot].m_Connection.DirectInit(Addr, SecurityToken, Token, Sixup);
-	DeactivateKcp(Slot);
 
 	if(VanillaAuth)
 	{
@@ -836,135 +707,6 @@ bool CNetServer::FakeNetFilterPacket(const NETADDR &Addr, const unsigned char *p
 	return FakeNetQueuePacket(Addr, pData, Bytes, DeliverTime);
 }
 
-int CNetServer::GetKcpClientSlot(uint32_t Conv, const NETADDR &Addr)
-{
-	for(int i = 0; i < MaxClients(); ++i)
-	{
-		CSlot &Slot = m_aSlots[i];
-		if(Slot.m_Transport != ENetTransport::KCP || !Slot.m_Kcp.IsActive() || Slot.m_Kcp.Conv() != Conv)
-			continue;
-		if(Slot.m_Kcp.IsPeerAddress(Addr) || Slot.m_Kcp.IsPeerAddressNoPort(Addr))
-			return i;
-	}
-	return -1;
-}
-
-int CNetServer::GetPendingKcpClientSlot(uint32_t Conv, const NETADDR &Addr)
-{
-	for(int i = 0; i < MaxClients(); ++i)
-	{
-		CSlot &Slot = m_aSlots[i];
-		if(Slot.m_PendingKcpConv != Conv)
-			continue;
-		if(Slot.m_Connection.State() == CNetConnection::EState::OFFLINE || Slot.m_Connection.State() == CNetConnection::EState::ERROR)
-			continue;
-		if(net_addr_comp_noport(Slot.m_Connection.PeerAddress(), &Addr) == 0)
-			return i;
-	}
-	return -1;
-}
-
-bool CNetServer::FeedKcpPacket(const NETADDR &Addr, const unsigned char *pData, int Bytes)
-{
-	uint32_t Conv;
-	if(!CNetKcpSession::UnpackHeader(pData, Bytes, &Conv, nullptr, nullptr))
-		return false;
-
-	int ClientId = GetKcpClientSlot(Conv, Addr);
-	if(ClientId < 0)
-	{
-		ClientId = GetPendingKcpClientSlot(Conv, Addr);
-		if(ClientId >= 0 && !ActivateKcp(ClientId, Conv))
-		{
-			DeactivateKcp(ClientId);
-			return false;
-		}
-	}
-	if(ClientId < 0)
-		return false;
-
-	CSlot &Slot = m_aSlots[ClientId];
-	if(!Slot.m_Kcp.Input(Addr, pData, Bytes, true))
-		return false;
-
-	if(Slot.m_Connection.UpdatePeerAddressForRebind(Addr))
-	{
-		Slot.m_Kcp.SetPeerAddress(Addr);
-	}
-	Slot.m_TransportStats = Slot.m_Kcp.Stats();
-	return true;
-}
-
-bool CNetServer::FetchKcpChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
-{
-	for(int ClientId = 0; ClientId < MaxClients(); ++ClientId)
-	{
-		CSlot &Slot = m_aSlots[ClientId];
-		if(Slot.m_Transport != ENetTransport::KCP || !Slot.m_Kcp.IsActive())
-			continue;
-
-		const int Size = Slot.m_Kcp.PeekSize();
-		if(Size <= 0 || Size > NET_MAX_PACKETSIZE)
-			continue;
-
-		unsigned char aBuffer[NET_MAX_PACKETSIZE];
-		const int Bytes = Slot.m_Kcp.Recv(aBuffer, sizeof(aBuffer));
-		if(Bytes <= 0)
-			continue;
-
-		bool Sixup = Slot.m_Connection.m_Sixup;
-		SECURITY_TOKEN Token;
-		*pResponseToken = NET_SECURITY_TOKEN_UNKNOWN;
-		if(CNetBase::UnpackPacket(aBuffer, Bytes, &m_RecvBuffer, Sixup, true, &Token, pResponseToken) != 0)
-			continue;
-
-		NETADDR Addr = *Slot.m_Connection.PeerAddress();
-		if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONNLESS)
-		{
-			pChunk->m_Flags = NETSENDFLAG_CONNLESS;
-			pChunk->m_ClientId = -1;
-			pChunk->m_Address = Addr;
-			pChunk->m_DataSize = m_RecvBuffer.m_DataSize;
-			pChunk->m_pData = m_RecvBuffer.m_aChunkData;
-			if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_EXTENDED)
-			{
-				pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
-				mem_copy(pChunk->m_aExtraData, m_RecvBuffer.m_aExtraData, sizeof(pChunk->m_aExtraData));
-			}
-			return true;
-		}
-
-		// 官方 7131ad28b：KCP 路径复用同一套控制消息分发，Slot 已知
-		const bool Control = (m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
-		if(Sixup && Control)
-		{
-			if(OnSixupCtrlMsg(Addr, pChunk, m_RecvBuffer.m_aChunkData[0], m_RecvBuffer, *pResponseToken, Token, ClientId) == 1)
-				return true;
-		}
-		else if(IsDDNetControlMsg(&m_RecvBuffer) && Control)
-		{
-			OnTokenCtrlMsg(Addr, m_RecvBuffer.m_aChunkData[0], m_RecvBuffer, ClientId);
-		}
-		else
-		{
-			OnPreConnMsg(Addr, m_RecvBuffer, ClientId);
-		}
-
-		if(Slot.m_Connection.Feed(&m_RecvBuffer, &Addr, Token, *pResponseToken))
-		{
-			if(!Control &&
-				m_RecvBuffer.m_DataSize > 0 &&
-				m_RecvBuffer.m_NumChunks > 0)
-			{
-				m_PacketChunkUnpacker.FeedPacket(Addr, m_RecvBuffer, &Slot.m_Connection, ClientId);
-				if(m_PacketChunkUnpacker.UnpackNextChunk(pChunk))
-					return true;
-			}
-		}
-	}
-	return false;
-}
-
 /*
 	TODO: chopp up this function into smaller working parts
 */
@@ -979,9 +721,6 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 				return 1;
 			m_PacketChunkUnpacker.Reset();
 		}
-		if(FetchKcpChunk(pChunk, pResponseToken))
-			return 1;
-
 		// 达到接收批次上限后返回主循环，避免持续洪泛阻塞游戏 tick。
 		if(g_Config.m_SvMaxPacketsPerRecv != 0 && m_NumRecvPackets >= g_Config.m_SvMaxPacketsPerRecv)
 			break;
@@ -1019,12 +758,6 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 				m_NumBanReplies++;
 				CNetBase::SendControlMsg(m_Socket, &Addr, 0, NET_CTRLMSG_CLOSE, aBuf, str_length(aBuf) + 1, NET_SECURITY_TOKEN_UNSUPPORTED);
 			}
-			continue;
-		}
-
-		if(CNetKcpSession::IsKcpPacket(pData, Bytes))
-		{
-			FeedKcpPacket(Addr, pData, Bytes);
 			continue;
 		}
 
@@ -1132,80 +865,7 @@ int CNetServer::Send(CNetChunk *pChunk)
 
 int CNetServer::SendClient(CNetChunk *pChunk)
 {
-	dbg_assert(
-		pChunk->m_ClientId >= 0 && pChunk->m_ClientId < MaxClients(),
-		"Invalid pChunk->m_ClientId: %d",
-		pChunk->m_ClientId);
-
-	switch(m_aSlots[pChunk->m_ClientId].m_Transport)
-	{
-	case ENetTransport::LEGACY:
-		return SendLegacy(pChunk);
-	case ENetTransport::KCP:
-	{
-		CSlot &Slot = m_aSlots[pChunk->m_ClientId];
-		if(!g_Config.m_SvKcp || !Slot.m_Kcp.IsActive())
-		{
-			DeactivateKcp(pChunk->m_ClientId);
-			return SendLegacy(pChunk);
-		}
-		if((pChunk->m_Flags & NETSENDFLAG_VITAL) == 0)
-		{
-			if((pChunk->m_Flags & NETSENDFLAG_FLUSH) == 0 || (!m_FlushBatch && !Slot.m_Connection.HasPendingPacketData()))
-				return SendLegacyBypass(pChunk);
-			if(pChunk->m_DataSize > NET_MAX_CHUNK_SIZE)
-				return SendLegacyBypass(pChunk);
-			if(Slot.m_Kcp.PendingSegments() >= NET_KCP_MAX_PENDING_SEGMENTS)
-			{
-				if(g_Config.m_SvKcpDebug)
-					dbg_msg("netserver", "kcp queue full for client %d", pChunk->m_ClientId);
-				return -1;
-			}
-
-			int Result = Slot.m_Connection.QueueChunk(0, pChunk->m_DataSize, pChunk->m_pData);
-			if(Result == 0)
-			{
-				if(m_FlushBatch)
-					m_aFlushPending[pChunk->m_ClientId] = true;
-				else
-				{
-					Result = Slot.m_Connection.Flush();
-					Slot.m_Kcp.Flush();
-					if(Result >= 0)
-						Result = 0;
-				}
-			}
-			Slot.m_TransportStats = Slot.m_Kcp.Stats();
-			return Result;
-		}
-		if(Slot.m_Kcp.PendingSegments() >= NET_KCP_MAX_PENDING_SEGMENTS)
-		{
-			if(g_Config.m_SvKcpDebug)
-				dbg_msg("netserver", "kcp queue full for client %d", pChunk->m_ClientId);
-			return -1;
-		}
-
-		int Flags = 0;
-		if(pChunk->m_Flags & NETSENDFLAG_VITAL)
-			Flags = NET_CHUNKFLAG_VITAL;
-		int Result = Slot.m_Connection.QueueChunk(Flags, pChunk->m_DataSize, pChunk->m_pData);
-		if(Result == 0 && (pChunk->m_Flags & NETSENDFLAG_FLUSH))
-		{
-			if(m_FlushBatch)
-				m_aFlushPending[pChunk->m_ClientId] = true;
-			else
-			{
-				Result = Slot.m_Connection.Flush();
-				Slot.m_Kcp.Flush();
-				if(Result >= 0)
-					Result = 0;
-			}
-		}
-		Slot.m_TransportStats = Slot.m_Kcp.Stats();
-		return Result;
-	}
-	}
-	return -1;
+	return SendLegacy(pChunk);
 }
 
 int CNetServer::SendLegacy(CNetChunk *pChunk)
@@ -1241,37 +901,6 @@ int CNetServer::SendLegacy(CNetChunk *pChunk)
 	return 0;
 }
 
-int CNetServer::SendLegacyBypass(CNetChunk *pChunk)
-{
-	if(pChunk->m_DataSize > NET_MAX_CHUNK_SIZE)
-	{
-		dbg_msg("netserver", "packet payload too big. %d. dropping packet", pChunk->m_DataSize);
-		return -1;
-	}
-
-	dbg_assert(
-		pChunk->m_ClientId >= 0 && pChunk->m_ClientId < MaxClients(),
-		"Invalid pChunk->m_ClientId: %d",
-		pChunk->m_ClientId);
-
-	CNetPacketConstruct Construct;
-	mem_zero(&Construct, sizeof(Construct));
-	Construct.m_Ack = m_aSlots[pChunk->m_ClientId].m_Connection.AckSequence();
-	Construct.m_NumChunks = 1;
-	Construct.m_DataSize = 0;
-
-	CNetChunkHeader Header;
-	Header.m_Flags = 0;
-	Header.m_Size = pChunk->m_DataSize;
-	Header.m_Sequence = -1;
-	unsigned char *pChunkData = Header.Pack(Construct.m_aChunkData, m_aSlots[pChunk->m_ClientId].m_Connection.m_Sixup ? 6 : 4);
-	mem_copy(pChunkData, pChunk->m_pData, pChunk->m_DataSize);
-	Construct.m_DataSize = (int)(pChunkData + pChunk->m_DataSize - Construct.m_aChunkData);
-
-	CNetBase::SendPacket(m_Socket, const_cast<NETADDR *>(m_aSlots[pChunk->m_ClientId].m_Connection.PeerAddress()), &Construct, m_aSlots[pChunk->m_ClientId].m_Connection.SecurityToken(), m_aSlots[pChunk->m_ClientId].m_Connection.m_Sixup);
-	return 0;
-}
-
 void CNetServer::SendTokenSixup(NETADDR &Addr, SECURITY_TOKEN Token)
 {
 	unsigned char aRequestTokenBuf[NET_TOKENREQUEST_DATASIZE] = {};
@@ -1293,8 +922,6 @@ bool CNetServer::HasErrored(int ClientId)
 void CNetServer::ResumeOldConnection(int ClientId, int OrigId)
 {
 	m_aSlots[ClientId].m_Connection.ResumeConnection(ClientAddr(OrigId), m_aSlots[OrigId].m_Connection.SeqSequence(), m_aSlots[OrigId].m_Connection.AckSequence(), m_aSlots[OrigId].m_Connection.SecurityToken(), m_aSlots[OrigId].m_Connection.ResendBuffer(), m_aSlots[OrigId].m_Connection.m_Sixup);
-	DeactivateKcp(ClientId);
-	DeactivateKcp(OrigId);
 	m_aSlots[OrigId].m_Connection.Reset();
 }
 

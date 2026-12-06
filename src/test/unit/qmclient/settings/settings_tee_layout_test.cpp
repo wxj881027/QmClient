@@ -1,6 +1,7 @@
 #include <game/client/QmUi/SettingsCardDeckLogic.h>
 #include <game/client/QmUi/cards/QmCardCatalogSkinMetrics.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeMetrics.h>
+#include <game/client/components/freeze_overlay.h>
 
 #include <gtest/gtest.h>
 
@@ -34,7 +35,7 @@ TEST(SettingsTeeLayout, EditorControlsStayInsideMeasuredHeightWithoutOverlapping
 			SCOPED_TRACE(Colors);
 			const auto Layout = ResolveSettingsTeeEditorLayout({10.0f, 20.0f, Width, 0.0f}, Metrics, Colors);
 			const CUIRect Bounds{10.0f, 20.0f, Width, Layout.m_Height};
-			std::vector<CUIRect> vControls{Layout.m_aPreviews[0], Layout.m_aPreviews[1], Layout.m_TargetLabel,
+			std::vector<CUIRect> vControls{Layout.m_aPreviews[0], Layout.m_aPreviews[1], Layout.m_EyesLabel,
 				Layout.m_Identity, Layout.m_SkinLabel, Layout.m_SkinInput, Layout.m_RandomSkin,
 				Layout.m_Eyes, Layout.m_CustomColors, Layout.m_RandomColors};
 			vControls.insert(vControls.end(), Layout.m_aSkinTransfers.begin(), Layout.m_aSkinTransfers.end());
@@ -91,8 +92,8 @@ TEST(SettingsTeeLayout, WideEditorUsesAvailableWidthAndNarrowEditorStacksFields)
 	const SSettingsContentMetrics Metrics;
 	const auto Narrow = ResolveSettingsTeeEditorLayout({0.0f, 0.0f, 320.0f, 0.0f}, Metrics, false);
 	const auto Wide = ResolveSettingsTeeEditorLayout({0.0f, 0.0f, 900.0f, 0.0f}, Metrics, false);
-	EXPECT_GE(Narrow.m_TargetLabel.y, Narrow.m_aPreviews[0].y + Narrow.m_aPreviews[0].h);
-	EXPECT_GT(Wide.m_TargetLabel.x, Wide.m_aPreviews[1].x + Wide.m_aPreviews[1].w);
+	EXPECT_GE(Narrow.m_Identity.y, Narrow.m_aPreviews[0].y + Narrow.m_aPreviews[0].h);
+	EXPECT_GT(Wide.m_Identity.x, Wide.m_aPreviews[1].x + Wide.m_aPreviews[1].w);
 	EXPECT_LT(Wide.m_Height, Narrow.m_Height);
 	EXPECT_TRUE(Narrow.m_StackIdentity);
 	const auto Identity = ResolveSettingsTeeIdentityFieldsLayout(Narrow.m_Identity, Metrics, true);
@@ -100,6 +101,10 @@ TEST(SettingsTeeLayout, WideEditorUsesAvailableWidthAndNarrowEditorStacksFields)
 	ExpectInside(Narrow.m_Identity, Identity.m_NameInput);
 	ExpectInside(Narrow.m_Identity, Identity.m_ClanInput);
 	ExpectInside(Narrow.m_Identity, Identity.m_FlagButton);
+	EXPECT_FLOAT_EQ(Identity.m_FlagButton.y, Identity.m_NameInput.y);
+	EXPECT_FLOAT_EQ(Identity.m_FlagButton.y + Identity.m_FlagButton.h, Identity.m_ClanInput.y + Identity.m_ClanInput.h);
+	EXPECT_LE(Identity.m_NameInput.x + Identity.m_NameInput.w, Identity.m_FlagButton.x);
+	EXPECT_LE(Identity.m_ClanInput.x + Identity.m_ClanInput.w, Identity.m_FlagButton.x);
 }
 
 TEST(SettingsTeeLayout, TransferButtonsStayBetweenPreviewsAtDifferentWidthsAndScales)
@@ -193,26 +198,31 @@ TEST(SettingsTeeLayout, WideLibraryToolbarCapsCollectionAndKeepsCountBesideIt)
 	EXPECT_FLOAT_EQ(Layout.m_Sort.y, Layout.m_Collection.y);
 }
 
-TEST(SettingsTeeLayout, SkinOptionsAndAppearanceGroupsFitTheirMeasuredBounds)
+TEST(SettingsTeeLayout, DrownPreviewKeepsFloorFreezeAndTeeInside)
 {
 	const SSettingsContentMetrics Metrics;
-	for(const float Width : {240.0f, 500.0f, 800.0f})
+	for(const float Width : {220.0f, 520.0f, 900.0f})
 	{
-		SCOPED_TRACE(Width);
-		const CUIRect View{15.0f, 30.0f, Width, 0.0f};
-		const auto Options = ResolveSettingsTeeOptionsLayout(View, Metrics);
-		const CUIRect OptionsBounds{View.x, View.y, Width, Options.m_Height};
-		ExpectInside(OptionsBounds, Options.m_Downloads);
-		ExpectInside(OptionsBounds, Options.m_Prefix);
-		ExpectSeparate(Options.m_Downloads, Options.m_Prefix);
-		const auto Appearance = ResolveSettingsSkinAppearanceLayout(View, Metrics);
-		const CUIRect AppearanceBounds{View.x, View.y, Width, Appearance.m_Height};
-		ExpectInside(AppearanceBounds, Appearance.m_Outline);
-		ExpectInside(AppearanceBounds, Appearance.m_Hue);
-		ExpectInside(AppearanceBounds, Appearance.m_Shadow);
-		ExpectSeparate(Appearance.m_Outline, Appearance.m_Hue);
-		ExpectSeparate(Appearance.m_Hue, Appearance.m_Shadow);
-		ExpectSeparate(Appearance.m_Outline, Appearance.m_Shadow);
+		for(const float Height : {ui_token::tee_preview::TILE_SIZE * (ui_token::tee_preview::FLOOR_ROWS + 1.0f), ui_token::tee_preview::TILE_SIZE * 6.0f})
+		{
+			SCOPED_TRACE(Width);
+			SCOPED_TRACE(Height);
+			const CUIRect View{20.0f, 40.0f, Width, Height};
+			const auto Layout = ResolveSettingsTeeDrownPreviewLayout(View, Metrics);
+			ExpectInside(Layout.m_Inner, Layout.m_Floor);
+			ExpectInside(Layout.m_Inner, Layout.m_Freeze);
+			EXPECT_FLOAT_EQ(Layout.m_Floor.w, Layout.m_Inner.w);
+			EXPECT_FLOAT_EQ(Layout.m_Freeze.w, Layout.m_Inner.w);
+			EXPECT_FLOAT_EQ(Layout.m_Freeze.y + Layout.m_Freeze.h, Layout.m_Floor.y);
+			EXPECT_GT(Layout.m_TileSize, 0.0f);
+			EXPECT_GT(Layout.m_TeeSize, 0.0f);
+			EXPECT_FLOAT_EQ(Layout.m_Floor.h, ui_token::tee_preview::TILE_SIZE * ui_token::tee_preview::FLOOR_ROWS);
+			EXPECT_FLOAT_EQ(Layout.m_TeeBase.x, Layout.m_Inner.x + Layout.m_Inner.w * 0.5f);
+			EXPECT_GE(Layout.m_TeeBase.y, Layout.m_Inner.y);
+			EXPECT_LE(Layout.m_TeeBase.y, Layout.m_Inner.y + Layout.m_Inner.h);
+			EXPECT_FLOAT_EQ(Layout.m_TeeBase.y, Layout.m_Floor.y);
+			EXPECT_LE(Layout.m_TeeSize, Layout.m_Freeze.h);
+		}
 	}
 }
 
@@ -282,4 +292,37 @@ TEST(SettingsTeeLayout, GlowHeightIncludesSlidersAndActualColorButtonHeight)
 		EXPECT_FLOAT_EQ(Color.m_ConsumedHeight, Remaining.h);
 		EXPECT_FLOAT_EQ(ResolveSettingsTeeGlowHeight(Metrics, false), Remaining.y - Metrics.m_LineSpacing);
 	}
+}
+TEST(SettingsTeeLayout, FreezeOverlayChoosesOneCountdownStyle)
+{
+	EXPECT_EQ(FreezeOverlay(150, true, true), EFreezeOverlay::STARS);
+	EXPECT_EQ(FreezeOverlay(150, true, false), EFreezeOverlay::BAR);
+	EXPECT_EQ(FreezeOverlay(150, false, true), EFreezeOverlay::NONE);
+	EXPECT_EQ(FreezeOverlay(150, false, false), EFreezeOverlay::NONE);
+}
+
+TEST(SettingsTeeLayout, FreezeOverlayRequiresAThawDeadline)
+{
+	for(const int FreezeEnd : {-1, 0})
+	{
+		EXPECT_EQ(FreezeOverlay(FreezeEnd, true, true), EFreezeOverlay::NONE);
+		EXPECT_EQ(FreezeOverlay(FreezeEnd, true, false), EFreezeOverlay::NONE);
+	}
+}
+
+TEST(SettingsTeeLayout, FreezeStarsCountDownByRemainingSeconds)
+{
+	EXPECT_EQ(FreezeCountdownStars(150, 50), 3);
+	EXPECT_EQ(FreezeCountdownStars(101, 50), 3);
+	EXPECT_EQ(FreezeCountdownStars(100, 50), 2);
+	EXPECT_EQ(FreezeCountdownStars(50, 50), 1);
+	EXPECT_EQ(FreezeCountdownStars(0, 50), 0);
+}
+
+TEST(SettingsTeeLayout, FreezeOverlayAlphaRespondsToSliderAndCurrentTile)
+{
+	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, true, 100), 0.5f);
+	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, true, 50), 0.25f);
+	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, true, 0), 0.0f);
+	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, false, 0), 0.5f);
 }

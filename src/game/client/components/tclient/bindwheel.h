@@ -21,7 +21,9 @@ enum
 {
 	BINDWHEEL_MAX_NAME = 64,
 	BINDWHEEL_MAX_CMD = 1024,
-	BINDWHEEL_MAX_BINDS = 64
+	BINDWHEEL_MAX_BINDS = 64,
+	BINDWHEEL_MAX_MENUS = 32,
+	BINDWHEEL_MAX_ID = 32,
 };
 
 class CBindWheel : public CComponent
@@ -41,6 +43,7 @@ class CBindWheel : public CComponent
 		qm_bind_menu::EMenu m_Menu = qm_bind_menu::EMenu::CUSTOM;
 		std::optional<qm_wheel_presets::SPreset> m_Preset;
 		bool m_LegacyScript = false;
+		bool m_KnownType = false;
 	};
 	std::map<std::string, SResolvedBind> m_ResolvedBinds;
 
@@ -48,6 +51,8 @@ class CBindWheel : public CComponent
 	static void ConOpenBindMenu(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddBindwheelLegacy(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddBindwheel(IConsole::IResult *pResult, void *pUserData);
+	static void ConAddBindwheelMenu(IConsole::IResult *pResult, void *pUserData);
+	static void ConAddBindwheelFor(IConsole::IResult *pResult, void *pUserData);
 	static void ConRemoveBindwheel(IConsole::IResult *pResult, void *pUserData);
 	static void ConRemoveAllBindwheelBinds(IConsole::IResult *pResult, void *pUserData);
 	static void ConBindwheelExecuteHover(IConsole::IResult *pResult, void *pUserData);
@@ -55,19 +60,33 @@ class CBindWheel : public CComponent
 	static void ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData);
 
 public:
+	class CWheel
+	{
+	public:
+		char m_aId[BINDWHEEL_MAX_ID] = "";
+		char m_aName[BINDWHEEL_MAX_NAME] = "";
+		qm_bind_menu::EMenu m_Type = qm_bind_menu::EMenu::CUSTOM;
+		EQmBindWheelLayout m_Layout = EQmBindWheelLayout::LIST;
+	};
+
 	class CBind
 	{
 	public:
 		char m_aName[BINDWHEEL_MAX_NAME] = "EMPTY";
 		char m_aCommand[BINDWHEEL_MAX_CMD] = "";
+		// 空字符串代表旧版公共轮盘条目；非空时只归属对应轮盘。
+		char m_aWheel[BINDWHEEL_MAX_ID] = "";
 
 		bool operator==(const CBind &Other) const
 		{
-			return str_comp(m_aName, Other.m_aName) == 0 && str_comp(m_aCommand, Other.m_aCommand) == 0;
+			return str_comp(m_aName, Other.m_aName) == 0 &&
+			       str_comp(m_aCommand, Other.m_aCommand) == 0 &&
+			       str_comp(m_aWheel, Other.m_aWheel) == 0;
 		}
 	};
 
 	std::vector<CBind> m_vBinds;
+	std::vector<CWheel> m_vWheels;
 
 	CBindWheel();
 	int Sizeof() const override { return sizeof(*this); }
@@ -81,9 +100,22 @@ public:
 
 	bool AddBind(const char *Name, const char *Command);
 	bool SetBind(int Index, const char *pName, const char *pCommand);
+	bool AddBindToWheel(const char *pWheelId, const char *pName, const char *pCommand);
+	bool SetBindForWheel(const char *pWheelId, int Index, const char *pName, const char *pCommand);
 	void RemoveBind(const char *Name, const char *Command);
 	void RemoveBind(int Index);
 	void RemoveAllBinds();
+	int FindWheel(const char *pWheelId) const;
+	int FindDefaultWheel(qm_bind_menu::EMenu Type) const;
+	int AddWheel(const char *pName, qm_bind_menu::EMenu Type, EQmBindWheelLayout Layout);
+	bool SetWheel(int Index, const char *pName, qm_bind_menu::EMenu Type, EQmBindWheelLayout Layout);
+	bool RemoveWheel(int Index);
+	bool IsBuiltinWheel(int Index) const;
+	const char *WheelDisplayName(int Index) const;
+	std::vector<int> VisibleBindIndices(int Wheel);
+	const char *WheelIdForBind(int Index) const;
+	std::optional<qm_bind_menu::EMenu> ClassifyCommand(const char *pCommand);
+	std::optional<std::string> ReadExecConfig(const char *pPath);
 
 	void ExecuteHoveredBind();
 	void ExecuteBind(int Bind);
@@ -91,22 +123,31 @@ public:
 	bool IsActive() const { return m_State.IsActive(); }
 	qm_bind_menu::EMenu MenuForBind(int Index);
 	const qm_wheel_presets::SPreset *PresetForBind(int Index);
+	const qm_wheel_presets::SPreset *PresetForCommand(const char *pCommand);
 
 private:
 	// 练习菜单条目按当前上下文临时生成，不写入 bind 配置；只在 PRACTICE 菜单打开时使用。
 	std::vector<CBind> m_vPracticeBinds;
 
 	void OpenMenu(qm_bind_menu::EMenu Menu);
+	void OpenWheel(int Wheel);
 	void ReleaseActiveMenu();
 	const SResolvedBind &ResolveBind(int Index);
 	const std::vector<CBind> &ActiveBinds() const;
-	std::optional<std::string> ReadExecConfig(const char *pPath);
+	const SResolvedBind &ResolveCommand(const char *pCommand);
+	void UnbindWheelTrigger(const char *pWheelId);
 	void RebuildPracticeBinds();
 	bool InNormalPractice() const;
 	void RebuildVisibleBinds();
 	void ClampListScroll();
 	int CurrentSelection() const;
 	int CurrentSourceIndex() const;
+	void EnsureDefaultWheels();
+	qm_bind_menu::EMenu ActiveMenu() const;
+	EQmBindWheelLayout ActiveLayout() const;
+	const char *DefaultWheelId(qm_bind_menu::EMenu Type) const;
+	const char *DefaultWheelName(qm_bind_menu::EMenu Type) const;
+	static bool ValidWheelId(const char *pWheelId);
 };
 
 #endif

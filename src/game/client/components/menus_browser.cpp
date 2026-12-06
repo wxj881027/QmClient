@@ -1737,9 +1737,13 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			else if(Id == COL_DIFFICULTY)
 			{
 				// 独立难度列显示类别与星级；无目录条目显示占位。
-				const CQmMapDifficultyCatalog::SEntry *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pItem, MapCategoryHintFromServer(pItem));
+				const char *pNameDifficulty = CMenus::GetDdnetSandboxKogDifficultyLabel(pItem);
+				const CQmMapDifficultyCatalog::SEntry *pDifficulty = pNameDifficulty == nullptr ? m_MapDifficultyCatalog.FindForServer(*pItem, MapCategoryHintFromServer(pItem)) : nullptr;
 				char aDifficulty[128];
-				FormatMapDifficultyText(*pItem, pDifficulty, aDifficulty, sizeof(aDifficulty));
+				if(pNameDifficulty != nullptr)
+					str_copy(aDifficulty, pNameDifficulty, sizeof(aDifficulty));
+				else
+					FormatMapDifficultyText(*pItem, pDifficulty, aDifficulty, sizeof(aDifficulty));
 				MeasureColumn(Id, aDifficulty[0] != '\0' ? aDifficulty : "--", FontSize);
 				if(aDifficulty[0] != '\0')
 				{

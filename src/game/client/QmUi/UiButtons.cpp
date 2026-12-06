@@ -270,6 +270,21 @@ namespace ui_widget
 			       ui_token::list::TrailingActionIconSize(BodySize)) != 0;
 	}
 
+	bool DoListRowDelete(const IUiContext &Ctx, const void *pId, const CUIRect &Row, const CUIRect &Rect, float BodySize, bool Selected, bool Enabled)
+	{
+		if(Ctx.m_pUi == nullptr)
+			return false;
+		const bool Show = Enabled && (Selected || Ctx.m_pUi->VisualMouseHovered(&Row));
+		float Alpha = Show ? 1.0f : 0.0f;
+		if(Ctx.m_pAnim != nullptr && g_Config.m_QmUiMotionLevel > 0)
+			Alpha = ResolveUiAnimSpringValue(*Ctx.m_pAnim, BuildUiAnimNodeKey(Ctx.m_ScopeHash, reinterpret_cast<uintptr_t>(pId)),
+				EUiAnimProperty::ALPHA, Alpha, ui_token::motion::ROW_REVEAL_OPEN_SPRING);
+		if(Alpha <= 0.0f && !Show)
+			return false;
+		const CUiScopedControlAlphaScale Fade(Ctx.m_pUi, Alpha);
+		return DoListRowAction(Ctx, pId, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, Rect, BodySize, Show);
+	}
+
 	namespace
 	{
 		bool DoStyledButton(const IUiContext &Ctx, CButtonContainer *pBtn, const char *pText, const CUIRect &Rect, bool Disabled, EUiButtonRole Role, const int Corners = IGraphics::CORNER_ALL, const bool DrawBorder = true, const EUiButtonGeometry Geometry = EUiButtonGeometry::CONTROL, const CUIRect *pSurfaceRect = nullptr, bool Selected = false, const ColorRGBA *pSurfaceColor = nullptr, bool SuppressGeometryAnimation = false, bool Interactive = true, const SButtonTrailingIcon *pTrailingIcon = nullptr)

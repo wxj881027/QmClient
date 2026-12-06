@@ -39,6 +39,8 @@ class CPlayers : public CComponent
 	void RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 
 	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha);
+	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
+	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, bool Preview = false);
 	// AttackTimeOverride：查看模式回放的播放头换算出的挥锤/开枪相位（秒）。
 	// 传入后不再用实时游戏 tick 推导，暂停、拖动进度时动画随播放头冻结或跳转。
 	void RenderPlayer(
@@ -111,6 +113,8 @@ public:
 
 	const std::shared_ptr<CManagedTeeRenderInfo> &NinjaTeeRenderInfo() const { return m_pNinjaTeeRenderInfo; }
 	const std::shared_ptr<CManagedTeeRenderInfo> &SpectatorTeeRenderInfo() const { return m_pSpectatorTeeRenderInfo; }
+	// 设置页冻结预览：直接复用 RenderPlayer 的 WEAPON_NINJA 分支。
+	void RenderFrozenKatanaPreview(vec2 Position, vec2 Direction, float TeeSize, float Alpha);
 };
 
 #endif

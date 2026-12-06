@@ -226,9 +226,6 @@ void CServer::CClient::Reset()
 	m_Snapshots.PurgeAll();
 	m_LastAckedSnapshot = -1;
 	m_LastInputTick = -1;
-	m_LastKcpInputSize = 0;
-	m_LastKcpInputTick = -1;
-	mem_zero(m_aLastKcpInput, sizeof(m_aLastKcpInput));
 	m_SnapRate = CClient::SNAPRATE_INIT;
 	m_Score = -1;
 	m_NextMapChunk = 0;
@@ -239,10 +236,6 @@ void CServer::CClient::Reset()
 	m_RedirectDropTime = 0;
 	// 官方 b946fa9a2：换图后也要清掉重连标记，不能只在进游戏和掉线时清
 	m_IngameBeforeRejoin = false;
-	m_KcpCapable = false;
-	m_KcpNegotiated = false;
-	m_KcpConv = 0;
-	m_KcpNegotiatedTime = 0;
 	m_CapabilitiesSent = false;
 	m_ClientBrand = EClientBrand::NONE;
 
@@ -1170,12 +1163,6 @@ void CServer::DoSnapshot()
 
 			if(DeltaSize)
 			{
-				const SNetTransportStats TransportStats = m_NetServer.ClientTransportStats(i);
-				if(m_NetServer.IsKcpActive(i) && TransportStats.m_SendQueueDepth >= NET_KCP_SOFT_PENDING_SEGMENTS)
-				{
-					m_aClients[i].m_SnapRate = CClient::SNAPRATE_RECOVER;
-				}
-
 				// compress it
 				const int MaxSize = MAX_SNAPSHOT_PACKSIZE;
 
@@ -1255,7 +1242,6 @@ int CServer::ClientRejoinCallback(int ClientId, void *pUser, bool Sixup, bool Va
 	pThis->m_aClients[ClientId].m_GotDDNetVersionPacket = false;
 	pThis->m_aClients[ClientId].m_DDNetVersionSettled = false;
 
-	pThis->m_NetServer.DeactivateKcp(ClientId);
 	pThis->m_aClients[ClientId].Reset();
 	// 官方 12841：保留游戏槽位，但连接状态退回握手流程
 	pThis->m_aClients[ClientId].m_IngameBeforeRejoin = true;
@@ -1292,7 +1278,6 @@ int CServer::NewClientNoAuthCallback(int ClientId, void *pUser)
 	pThis->m_aClients[ClientId].m_DDNetVersion = VERSION_NONE;
 	pThis->m_aClients[ClientId].m_GotDDNetVersionPacket = false;
 	pThis->m_aClients[ClientId].m_DDNetVersionSettled = false;
-	pThis->m_NetServer.DeactivateKcp(ClientId);
 	pThis->m_aClients[ClientId].Reset();
 
 	pThis->GameServer()->TeehistorianRecordPlayerJoin(ClientId, false);
@@ -1454,10 +1439,6 @@ void CServer::SendCapabilities(int ClientId)
 	CMsgPacker Msg(NETMSG_CAPABILITIES, true);
 	int Flags = SERVERCAPFLAG_DDNET | SERVERCAPFLAG_CHATTIMEOUTCODE | SERVERCAPFLAG_ANYPLAYERFLAG | SERVERCAPFLAG_PINGEX | SERVERCAPFLAG_ALLOWDUMMY | SERVERCAPFLAG_SYNCWEAPONINPUT;
 	int Version = SERVERCAP_CURVERSION;
-	if(Config()->m_SvKcp)
-	{
-		Flags |= SERVERCAPFLAG_KCP;
-	}
 	Msg.AddInt(Version); // version
 	Msg.AddInt(Flags); // flags
 	SendMsg(&Msg, MSGFLAG_VITAL, ClientId);
@@ -1514,33 +1495,6 @@ void CServer::UpdateClientBrand(int ClientId, const char *pVersionString)
 
 	m_aClients[ClientId].m_ClientBrand = ClientBrand;
 	SendClientBrandsToKnownClients();
-}
-
-void CServer::SendKcpFallback(int ClientId, const char *pReason)
-{
-	CMsgPacker Msg(NETMSG_KCP_FALLBACK, true);
-	Msg.AddString(pReason, 0);
-	SendMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH, ClientId);
-}
-
-void CServer::SendKcpFallbackLegacy(int ClientId, const char *pReason)
-{
-	if(ClientId < 0 || ClientId >= MaxClients())
-		return;
-
-	CMsgPacker Msg(NETMSG_KCP_FALLBACK, true);
-	Msg.AddString(pReason, 0);
-	CPacker Pack;
-	if(!RepackMsg(&Msg, Pack, m_aClients[ClientId].m_Sixup))
-		return;
-
-	CNetChunk Packet;
-	mem_zero(&Packet, sizeof(Packet));
-	Packet.m_ClientId = ClientId;
-	Packet.m_pData = Pack.Data();
-	Packet.m_DataSize = Pack.Size();
-	Packet.m_Flags = NETSENDFLAG_FLUSH;
-	m_NetServer.SendLegacyBypass(&Packet);
 }
 
 void CServer::SendMap(int ClientId)
@@ -1886,13 +1840,6 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 	{
 		return;
 	}
-	if(Config()->m_SvKcpDebug && Msg >= OFFSET_UUID)
-	{
-		char aBuf[256];
-		str_format(aBuf, sizeof(aBuf), "extended message cid=%d msg=%d sys=%d", ClientId, Msg, Sys);
-		Console()->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "server", aBuf);
-	}
-
 	if(m_aClients[ClientId].m_Sixup)
 	{
 		Msg = MsgFromSixup(Msg, Sys);
@@ -1948,76 +1895,7 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 	if(Sys)
 	{
 		// system message
-		if(Msg == NETMSG_KCP_CAPABLE)
-		{
-			if((pPacket->m_Flags & NET_CHUNKFLAG_VITAL) == 0 || m_aClients[ClientId].m_State < CClient::STATE_PREAUTH)
-			{
-				return;
-			}
-
-			const int Version = Unpacker.GetInt();
-			const int MaxPacketSize = Unpacker.GetInt();
-			const int MaxPayloadSize = Unpacker.GetInt();
-			Unpacker.GetInt(); // dummy connection marker, reserved for per-client fallback.
-			if(Unpacker.Error() || Version != 1 || MaxPacketSize < NET_MAX_PACKETSIZE || MaxPayloadSize < NET_MAX_CONNLESS_PAYLOAD)
-			{
-				SendKcpFallback(ClientId, "unsupported kcp capability");
-				return;
-			}
-
-			m_aClients[ClientId].m_KcpCapable = true;
-			if(m_aClients[ClientId].m_KcpNegotiated && m_NetServer.IsKcpActive(ClientId))
-			{
-				return;
-			}
-			if(!Config()->m_SvKcp)
-			{
-				m_NetServer.DeactivateKcp(ClientId);
-				m_aClients[ClientId].m_KcpNegotiated = false;
-				m_aClients[ClientId].m_KcpConv = 0;
-				SendKcpFallback(ClientId, "server kcp disabled");
-				return;
-			}
-
-			uint32_t Conv = (uint32_t)m_aClients[ClientId].m_KcpConv;
-			if(!m_aClients[ClientId].m_KcpNegotiated || Conv == 0)
-			{
-				Conv = m_NetServer.NewKcpConv();
-			}
-			if(Conv == 0)
-			{
-				SendKcpFallback(ClientId, "server kcp session id exhausted");
-				return;
-			}
-			CMsgPacker Msgp(NETMSG_KCP_ACCEPT, true);
-			Msgp.AddInt(1);
-			Msgp.AddInt((int)Conv);
-			if(m_NetServer.IsKcpActive(ClientId))
-			{
-				if(m_aClients[ClientId].m_KcpConv == (int)Conv)
-				{
-					return;
-				}
-				m_NetServer.DeactivateKcp(ClientId);
-			}
-			if(!m_NetServer.IsKcpPending(ClientId))
-			{
-				m_NetServer.PrepareKcpUpgrade(ClientId, Conv);
-			}
-			SendMsg(&Msgp, MSGFLAG_VITAL | MSGFLAG_FLUSH, ClientId);
-
-			m_aClients[ClientId].m_KcpNegotiated = true;
-			m_aClients[ClientId].m_KcpConv = (int)Conv;
-			m_aClients[ClientId].m_KcpNegotiatedTime = time_get();
-
-			if(Config()->m_SvKcpDebug)
-			{
-				char aBuf[256];
-				str_format(aBuf, sizeof(aBuf), "kcp capability accepted. cid=%d conv=%u addr=<{%s}>", ClientId, Conv, ClientAddrString(ClientId, true));
-				Console()->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "server", aBuf);
-			}
-		}
-		else if(Msg == NETMSG_CLIENTVER)
+		if(Msg == NETMSG_CLIENTVER)
 		{
 			// 官方 7131ad28b：重连中的连接也要接受版本包，但不改变槽位状态
 			const bool Rejoining = m_aClients[ClientId].m_IngameBeforeRejoin;
@@ -2172,23 +2050,6 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 		{
 			if(m_aClients[ClientId].m_State >= CClient::STATE_READY)
 			{
-				if(m_aClients[ClientId].m_KcpNegotiated && !m_NetServer.IsKcpActive(ClientId))
-				{
-					if(m_NetServer.IsKcpPending(ClientId))
-					{
-						return;
-					}
-					else
-					{
-						m_aClients[ClientId].m_KcpNegotiated = false;
-						m_aClients[ClientId].m_KcpConv = 0;
-					}
-				}
-				if(Config()->m_SvKcpRequired && !m_aClients[ClientId].m_KcpNegotiated)
-				{
-					m_NetServer.Drop(ClientId, "KCP transport required");
-					return;
-				}
 				char aBuf[256];
 				str_format(aBuf, sizeof(aBuf), "player has entered the game. ClientId=%d addr=<{%s}> sixup=%d", ClientId, ClientAddrString(ClientId, true), IsSixup(ClientId));
 				Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "server", aBuf);
@@ -2252,8 +2113,6 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 			{
 				return;
 			}
-			const int OriginalIntendedTick = IntendedTick;
-
 			m_aClients[ClientId].m_LastAckedSnapshot = LastAckedSnapshot;
 			if(m_aClients[ClientId].m_LastAckedSnapshot >= MIN_TICK)
 			{
@@ -2298,20 +2157,6 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 
 			// 在转发 pre-input 之前钳制，保证其他客户端与本服务端使用同一份输入。
 			GameServer()->OnClientPrepareInput(ClientId, pInput->m_aData);
-
-			if(m_NetServer.IsKcpActive(ClientId) &&
-				OriginalIntendedTick == m_aClients[ClientId].m_LastKcpInputTick &&
-				Size == m_aClients[ClientId].m_LastKcpInputSize &&
-				mem_comp(pInput->m_aData, m_aClients[ClientId].m_aLastKcpInput, Size) == 0)
-			{
-				return;
-			}
-			if(m_NetServer.IsKcpActive(ClientId))
-			{
-				m_aClients[ClientId].m_LastKcpInputTick = OriginalIntendedTick;
-				m_aClients[ClientId].m_LastKcpInputSize = Size;
-				mem_copy(m_aClients[ClientId].m_aLastKcpInput, pInput->m_aData, Size);
-			}
 
 			if(g_Config.m_SvPreInput &&
 				IntendedTick <= Tick() + 4 * TickSpeed() + 1 &&
@@ -3207,46 +3052,6 @@ void CServer::PumpNetwork()
 {
 	CNetChunk Packet;
 	SECURITY_TOKEN ResponseToken;
-	const bool PrintKcpStats = Config()->m_SvKcpStats &&
-				   (m_KcpLastStatsTime == 0 || time_get() - m_KcpLastStatsTime >= time_freq() * 5);
-
-	for(int ClientId = 0; ClientId < MaxClients(); ++ClientId)
-	{
-		if(!Config()->m_SvKcp && m_NetServer.IsKcpActive(ClientId))
-		{
-			SendKcpFallback(ClientId, "server kcp disabled");
-			SendKcpFallbackLegacy(ClientId, "server kcp disabled");
-			m_NetServer.DeactivateKcp(ClientId);
-			m_aClients[ClientId].m_KcpNegotiated = false;
-			m_aClients[ClientId].m_KcpConv = 0;
-		}
-		else if(m_NetServer.IsKcpActive(ClientId))
-		{
-			const SNetTransportStats Stats = m_NetServer.ClientTransportStats(ClientId);
-			if(Stats.m_SendQueueDepth >= NET_KCP_MAX_PENDING_SEGMENTS)
-			{
-				SendKcpFallback(ClientId, "server kcp queue full");
-				SendKcpFallbackLegacy(ClientId, "server kcp queue full");
-				m_NetServer.DeactivateKcp(ClientId);
-				m_aClients[ClientId].m_KcpNegotiated = false;
-				m_aClients[ClientId].m_KcpConv = 0;
-			}
-		}
-		if(PrintKcpStats && m_aClients[ClientId].m_State != CClient::STATE_EMPTY)
-		{
-			char aBuf[512];
-			const SNetTransportStats Stats = m_NetServer.ClientTransportStats(ClientId);
-			str_format(aBuf, sizeof(aBuf),
-				"id=%d transport=%s rtt=%d loss=%.1f%% resend=%d jitter=%d snap_delay=%d send_q=%d recv_q=%d bw_down=%d bw_up=%d sessions=%d",
-				ClientId, m_NetServer.ClientTransportName(ClientId), Stats.m_RttMs,
-				Stats.m_LossPermille / 10.0f, Stats.m_ResendCount, Stats.m_JitterMs,
-				m_aClients[ClientId].m_Latency, Stats.m_SendQueueDepth, Stats.m_RecvQueueDepth,
-				Stats.m_BandwidthDown, Stats.m_BandwidthUp, Stats.m_SessionCount);
-			Console()->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "kcp_stats", aBuf);
-		}
-	}
-	if(PrintKcpStats)
-		m_KcpLastStatsTime = time_get();
 
 	m_NetServer.Update();
 	m_NetServer.BeginFlushBatch();
@@ -4069,47 +3874,6 @@ void CServer::ConStatus(IConsole::IResult *pResult, void *pUser)
 		{
 			str_format(aBuf, sizeof(aBuf), "id=%d addr=<{%s}> connecting", i, pThis->ClientAddrString(i, true));
 		}
-		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "server", aBuf);
-	}
-}
-
-void CServer::ConKcpStatus(IConsole::IResult *pResult, void *pUser)
-{
-	char aBuf[1024];
-	CServer *pThis = static_cast<CServer *>(pUser);
-	const char *pName = pResult->NumArguments() == 1 ? pResult->GetString(0) : "";
-
-	str_format(aBuf, sizeof(aBuf), "kcp enabled=%d required=%d sessions=%d fake_queue=%d fake_dropped=%" PRIu64 " fake_delayed=%" PRIu64,
-		g_Config.m_SvKcp, g_Config.m_SvKcpRequired, pThis->m_NetServer.KcpSessionCount(),
-		pThis->m_NetServer.FakeNetQueueDepth(), pThis->m_NetServer.FakeNetDroppedPackets(), pThis->m_NetServer.FakeNetDelayedPackets());
-	pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "server", aBuf);
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		if(pThis->m_aClients[ClientId].m_State == CClient::STATE_EMPTY)
-			continue;
-		if(pThis->m_aClients[ClientId].m_KcpNegotiated && !pThis->m_NetServer.IsKcpActive(ClientId))
-		{
-			if(!pThis->m_NetServer.IsKcpPending(ClientId))
-			{
-				pThis->m_aClients[ClientId].m_KcpNegotiated = false;
-				pThis->m_aClients[ClientId].m_KcpConv = 0;
-			}
-		}
-
-		if(!str_utf8_find_nocase(pThis->m_aClients[ClientId].m_aName, pName))
-			continue;
-
-		const SNetTransportStats Stats = pThis->m_NetServer.ClientTransportStats(ClientId);
-		const int SnapshotDelayMs = pThis->m_aClients[ClientId].m_Latency;
-		str_format(aBuf, sizeof(aBuf),
-			"id=%d transport=%s kcp_capable=%d kcp_negotiated=%d conv=%d rtt=%d loss=%.1f%% resend=%d jitter=%d snap_delay=%d send_q=%d recv_q=%d bw_down=%d bw_up=%d session_count=%d",
-			ClientId, pThis->m_NetServer.ClientTransportName(ClientId),
-			pThis->m_aClients[ClientId].m_KcpCapable, pThis->m_aClients[ClientId].m_KcpNegotiated,
-			pThis->m_aClients[ClientId].m_KcpConv, Stats.m_RttMs,
-			Stats.m_LossPermille / 10.0f, Stats.m_ResendCount, Stats.m_JitterMs,
-			SnapshotDelayMs, Stats.m_SendQueueDepth, Stats.m_RecvQueueDepth,
-			Stats.m_BandwidthDown, Stats.m_BandwidthUp, Stats.m_SessionCount);
 		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "server", aBuf);
 	}
 }
@@ -4984,8 +4748,6 @@ void CServer::RegisterCommands()
 
 	Console()->Register("record", "?s[file]", CFGFLAG_SERVER | CFGFLAG_STORE, ConRecord, this, "Record to a file");
 	Console()->Register("stoprecord", "", CFGFLAG_SERVER, ConStopRecord, this, "Stop recording");
-	Console()->Register("kcp_status", "?r[name]", CFGFLAG_SERVER, ConKcpStatus, this, "List KCP/legacy transport status and weak-network simulation metrics");
-
 	Console()->Register("reload", "", CFGFLAG_SERVER, ConMapReload, this, "Reload the map");
 
 	Console()->Register("add_sqlserver", "s['r'|'w'] s[Database] s[Prefix] s[User] s[Password] s[IP] i[Port] ?i[SetUpDatabase ?] ?i[SSL ?]", CFGFLAG_SERVER | CFGFLAG_NONTEEHISTORIC, ConAddSqlServer, this, "add a sqlserver");

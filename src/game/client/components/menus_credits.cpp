@@ -486,6 +486,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 			ICON_TEEDATA,
 			ICON_DDSTATS,
 			ICON_AXIOM,
+			ICON_KEXUSAMA,
 			ICON_COUNT,
 		};
 		static IGraphics::CTextureHandle s_aSiteIcons[ICON_COUNT];
@@ -498,6 +499,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 			"qmclient/friendlinks/teedata.webp",
 			"qmclient/friendlinks/ddstats.webp",
 			"qmclient/friendlinks/axiom.webp",
+			"qmclient/friendlinks/kexusama.webp",
 		};
 		CSettingsContentLayoutFlow Flow(Content);
 		for(int i = 0; i < ICON_COUNT; ++i)
@@ -548,7 +550,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 		if(Flow.Control("friend-link-actions-4", LineHeight, Row, LineSpacing))
 		{
 			Row.VSplitMid(&LeftButton, &RightButton, LineSpacing);
-			if(DoSettingsButton_Menu(SETTINGS_CONTRIBUTORS, -1, -1, &s_DdnetSandboxButton, "credits-links-ddnet-sandbox", "DDNet Sandbox", 0, &LeftButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), 0.0f, -1.0f, EQmIcon::HOUSE, FONT_ICON_HOUSE) && Flow.Input() && !ReadOnly && !Ui()->RenderOnly())
+			if(DoSettingsButton_Menu(SETTINGS_CONTRIBUTORS, -1, -1, &s_DdnetSandboxButton, "credits-links-ddnet-sandbox", "DDNet Sandbox", 0, &LeftButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), 0.0f, -1.0f, EQmIcon::HOUSE, FONT_ICON_HOUSE, &s_aSiteIcons[ICON_KEXUSAMA]) && Flow.Input() && !ReadOnly && !Ui()->RenderOnly())
 				Client()->ViewLink("https://www.kexusama.cn/");
 		}
 	};

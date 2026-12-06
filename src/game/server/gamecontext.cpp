@@ -166,10 +166,32 @@ namespace
 	bool QmChatHangIsWhitelisted(const char *pOccurrence)
 	{
 		static const char *const s_apWhitelist[] = {
-			"挂机", "挂掉", "挂念", "挂钩", "挂起", "挂断", "挂彩", "挂失",
-			"挂靠", "挂名", "挂职", "挂面", "挂钟", "挂图", "挂历", "挂饰",
-			"挂件", "挂载", "挂账", "挂车", "挂牌", "挂帅", "挂虑", "挂心",
-			"挂怀", "挂碍",
+			"挂机",
+			"挂掉",
+			"挂念",
+			"挂钩",
+			"挂起",
+			"挂断",
+			"挂彩",
+			"挂失",
+			"挂靠",
+			"挂名",
+			"挂职",
+			"挂面",
+			"挂钟",
+			"挂图",
+			"挂历",
+			"挂饰",
+			"挂件",
+			"挂载",
+			"挂账",
+			"挂车",
+			"挂牌",
+			"挂帅",
+			"挂虑",
+			"挂心",
+			"挂怀",
+			"挂碍",
 		};
 		for(const char *pWord : s_apWhitelist)
 			if(str_startswith(pOccurrence, pWord))
@@ -2644,7 +2666,7 @@ void CGameContext::QmCheckHighPingJoinMute()
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
 		CPlayer *pPlayer = m_apPlayers[ClientId];
-		if(pPlayer == nullptr || pPlayer->m_QmHighPingMuteApplied)
+		if(pPlayer == nullptr || pPlayer->m_QmHighPingMuteApplied || !Server()->ClientIngame(ClientId))
 			continue;
 		if(pPlayer->m_Moderating || Server()->GetAuthedState(ClientId) > AUTHED_NO)
 		{

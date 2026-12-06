@@ -203,7 +203,7 @@ namespace ui_widget
 		Result.m_TrackRange = std::max(0.0f, Result.m_Rail.h - Result.m_Thumb.h);
 		return Result;
 	}
-	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner = nullptr);
+	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner = nullptr, bool DrawTrack = true);
 	enum class EInputFieldCapability : unsigned
 	{
 		DOUBLE_CLICK_SELECT_ALL = 1u << 0,

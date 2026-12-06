@@ -1164,14 +1164,17 @@ namespace ui_widget
 		}
 	}
 
-	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner)
+	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner, bool DrawTrack)
 	{
 		if(Ctx.m_pUi == nullptr || Ctx.m_pUi->MeasurementOnly())
 			return;
 		const auto Layout = ResolveHorizontalSliderLayout(Rect, Current);
-		const auto Style = ResolveUiSliderStyle(ThemeFor(Ctx), CUiScopedSurfaceText::CurrentSurface(), Ctx.m_pUi->VisualHotItem(pId), Ctx.m_pUi->CheckActiveItem(pId));
-		DrawControlSurface(Ctx, Layout.m_Track, Ctx.m_pUi->ScaleControlAlpha(Style.m_Track), ColorRGBA(), ui_token::radius::PILL);
-		DrawControlSurface(Ctx, Layout.m_Fill, Style.m_Fill, ColorRGBA(), ui_token::radius::PILL);
+		if(DrawTrack)
+		{
+			const auto Style = ResolveUiSliderStyle(ThemeFor(Ctx), CUiScopedSurfaceText::CurrentSurface(), Ctx.m_pUi->VisualHotItem(pId), Ctx.m_pUi->CheckActiveItem(pId));
+			DrawControlSurface(Ctx, Layout.m_Track, Ctx.m_pUi->ScaleControlAlpha(Style.m_Track), ColorRGBA(), ui_token::radius::PILL);
+			DrawControlSurface(Ctx, Layout.m_Fill, Style.m_Fill, ColorRGBA(), ui_token::radius::PILL);
+		}
 		DrawScrollbarHandle(Ctx, pId, Layout.m_Handle, true, pColorInner);
 	}
 

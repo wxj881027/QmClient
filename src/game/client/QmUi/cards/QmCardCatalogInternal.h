@@ -21,6 +21,23 @@
 #include <utility>
 #include <vector>
 
+class CGameClient;
+struct CTeeRenderInfo;
+
+namespace qm_tee_emote_slider
+{
+	struct SResult
+	{
+		int m_Emote = 0;
+		bool m_Changed = false;
+	};
+
+	const char *LocalizedName(int Emote);
+	SResult Do(const IUiContext &Ctx, CGameClient *pGameClient, const CUIRect &Rect, const SSettingsContentMetrics &Metrics,
+		const CTeeRenderInfo &TeeInfo, int Emote, bool Enabled, CButtonContainer *pButtons, const void *pSliderId,
+		uint64_t ThumbNodeKey, const char *pTooltipSuffix = nullptr);
+} // namespace qm_tee_emote_slider
+
 namespace qm_card_catalog
 {
 	// 仅接入已经显式声明全部内容行的模块；不拦截任意旧绘制函数来推测布局。

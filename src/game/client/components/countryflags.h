@@ -360,8 +360,8 @@ public:
 	bool PrewarmByIndicesReady(const std::vector<int> &vIndices);
 	void Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h);
 	void Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h);
-	void Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime);
-	void Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime);
+	void Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted = std::nullopt);
+	void Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted = std::nullopt);
 
 private:
 	enum

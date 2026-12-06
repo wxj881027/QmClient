@@ -68,6 +68,11 @@ TEST(QmNewUiMenuGameplaySocialContract, ShortServerNamesCoverKnownFamilies)
 	str_copy(Info.m_aGameType, "Gores");
 	EXPECT_STREQ(CMenus::GetServerbrowserDisplayName(&Info, aBuf, sizeof(aBuf)), "China - HappyHook");
 
+	// DDNet Sandbox 的 KoG 难度是服务器名后缀，短名只保留品牌，难度交给难度列。
+	str_copy(Info.m_aName, "DDNetSandbox KoG 困难");
+	str_copy(Info.m_aGameType, "Gores");
+	EXPECT_STREQ(CMenus::GetServerbrowserDisplayName(&Info, aBuf, sizeof(aBuf)), "DDNetSandbox KoG");
+
 	str_copy(Info.m_aName, "Axiom 北京 普通 - CHN1O 钩累死");
 	str_copy(Info.m_aGameType, "DDraceNetwork");
 	EXPECT_STREQ(CMenus::GetServerbrowserDisplayName(&Info, aBuf, sizeof(aBuf)), "普通 - CHN1O 北京");
@@ -186,4 +191,37 @@ TEST(QmNewUiMenuGameplaySocialContract, ShortServerNamesCoverKnownFamilies)
 	str_copy(Info.m_aName, "Plain Server Name");
 	str_copy(Info.m_aGameType, "DDraceNetwork");
 	EXPECT_STREQ(CMenus::GetServerbrowserDisplayName(&Info, aBuf, sizeof(aBuf)), "Plain Server Name");
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, DdnetSandboxKogDifficultyStaysOutOfShortName)
+{
+	CServerInfo Info{};
+	char aBuf[sizeof(Info.m_aName)];
+	struct SCase
+	{
+		const char *m_pName;
+		const char *m_pDisplayName;
+		const char *m_pDifficulty;
+	};
+	const SCase aCases[] = {
+		{"DDNetSandbox KoG 简单", "DDNetSandbox KoG", "简单"},
+		{"DDNetSandbox KoG 普通", "DDNetSandbox KoG", "普通"},
+		{"DDNetSandbox KoG 困难", "DDNetSandbox KoG", "困难"},
+		{"DDNetSandbox KoG 疯狂", "DDNetSandbox KoG", "疯狂"},
+		{"DDNetSandbox KoG 极限", "DDNetSandbox KoG", "极限"},
+		{"DDNet Sandbox KoG 简", "DDNet Sandbox KoG", "简单"},
+		{"DDNet Sandbox KoG 普", "DDNet Sandbox KoG", "普通"},
+		{"DDNet Sandbox KoG 困", "DDNet Sandbox KoG", "困难"},
+		{"DDNet Sandbox KoG 疯", "DDNet Sandbox KoG", "疯狂"},
+		{"DDNet Sandbox KoG 极", "DDNet Sandbox KoG", "极限"},
+	};
+
+	for(const SCase &Case : aCases)
+	{
+		str_copy(Info.m_aName, Case.m_pName);
+		str_copy(Info.m_aGameType, "Gores");
+		EXPECT_STREQ(CMenus::GetServerbrowserDisplayName(&Info, aBuf, sizeof(aBuf)), Case.m_pDisplayName);
+		EXPECT_STREQ(CMenus::GetDdnetSandboxKogDifficultyLabel(&Info), Case.m_pDifficulty);
+	}
+	EXPECT_EQ(CMenus::GetDdnetSandboxKogDifficultyLabel(nullptr), nullptr);
 }

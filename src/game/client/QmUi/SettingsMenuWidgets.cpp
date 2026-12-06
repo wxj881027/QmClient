@@ -113,13 +113,13 @@ bool CMenus::RenderQmFunctionCheckbox(const void *pId, const char *pTextId, cons
 	return Changed;
 }
 
-bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue)
+bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip, float Indent)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	// 行距由本行自己声明：声明阶段记到上一行末尾，行后不再补 Space，
 	// 卡底和下一行都不会再凭空多留一档，调用方也不用为此补边界间距。
-	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing), Indent);
 	if(!HasRow)
 		return false;
 	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
@@ -137,6 +137,13 @@ bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float Li
 	const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, *pValue, &Row, LabelProps, pOverrideTooltip == nullptr, -1.0f, true, pValue) != 0;
 	if(Changed)
 		*pValue ^= 1;
+	if(pOverrideTooltip == nullptr)
+	{
+		if(pTooltip != nullptr)
+			GameClient()->m_Tooltips.DoToolTip(pId, &Row, pTooltip);
+		else
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &Row);
+	}
 	return Changed;
 }
 

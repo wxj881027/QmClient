@@ -89,8 +89,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientMainCard(const qm_card_cat
 	const bool Render = Pass == qm_card_catalog::ETClientCardPass::RENDER;
 	if(str_comp(pStableId, "tclient:visual-nameplates") == 0)
 		return {LayoutTClientVisualNameplateCard(Ctx, Content, Render), Revision};
-	if(str_comp(pStableId, "tclient:visual-effects") == 0)
-		return {LayoutTClientVisualEffectsCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:input") == 0)
 		return {LayoutTClientInputCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:anti-latency-tools") == 0)

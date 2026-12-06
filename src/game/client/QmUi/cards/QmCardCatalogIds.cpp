@@ -74,6 +74,7 @@ namespace qm_card_catalog
 			"deck:appearance-name-plate-text",
 			"deck:appearance-name-plate-hook-strength",
 			"deck:appearance-name-plate-key-presses",
+			"tclient:visual-nameplates",
 		};
 
 		const std::vector<const char *> s_vTeeCards = {
@@ -82,7 +83,10 @@ namespace qm_card_catalog
 			"deck:tee-skin-options",
 			"deck:tee-skin-queue",
 			"qm:skin_appearance",
+			"qm:skin_transition",
 			"deck:tee-glow",
+			"tclient:rainbow",
+			"tclient:tee-trails",
 		};
 
 		const std::vector<const char *> s_vTitleCards = {
@@ -100,6 +104,7 @@ namespace qm_card_catalog
 			"deck:controls-dummy",
 			"deck:controls-miscellaneous",
 			"deck:controls-custom",
+			"tclient:cursor",
 		};
 
 		const std::vector<const char *> s_vGeneralCards = {
@@ -251,6 +256,11 @@ namespace qm_card_catalog
 		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
 			return ETClientCardFamily::NONE;
 		const char *pTab = pDefault->m_pDefaultTab;
+		if(str_comp(pStableId, "tclient:visual-nameplates") == 0 ||
+			str_comp(pStableId, "tclient:rainbow") == 0 ||
+			str_comp(pStableId, "tclient:tee-trails") == 0 ||
+			str_comp(pStableId, "tclient:cursor") == 0)
+			return ETClientCardFamily::MAIN;
 		if(str_comp(pTab, "tclient-bind-wheel") == 0)
 			return ETClientCardFamily::BIND_WHEEL;
 		if(str_comp(pTab, "tclient-chat-binds") == 0)

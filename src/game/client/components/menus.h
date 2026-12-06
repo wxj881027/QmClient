@@ -1160,6 +1160,39 @@ public:
 			return "传统";
 		return AxiomShortTypeDisplayName(pType);
 	}
+	static bool IsDdnetSandboxKogServer(const CServerInfo *pInfo)
+	{
+		if(pInfo == nullptr || str_find_nocase(pInfo->m_aGameType, "gores") == nullptr)
+			return false;
+		return str_startswith_nocase(pInfo->m_aName, "DDNetSandbox") != nullptr ||
+		       str_startswith_nocase(pInfo->m_aName, "DDNet Sandbox") != nullptr;
+	}
+	static const char *GetDdnetSandboxKogDifficultyLabel(const CServerInfo *pInfo)
+	{
+		if(!IsDdnetSandboxKogServer(pInfo) || str_find_nocase(pInfo->m_aName, "kog") == nullptr)
+			return nullptr;
+
+		const int NameLength = str_length(pInfo->m_aName);
+		for(const auto &Difficulty : {
+			    std::pair{"简单", "简单"},
+			    std::pair{"普通", "普通"},
+			    std::pair{"困难", "困难"},
+			    std::pair{"疯狂", "疯狂"},
+			    std::pair{"极限", "极限"},
+			    std::pair{"简", "简单"},
+			    std::pair{"普", "普通"},
+			    std::pair{"困", "困难"},
+			    std::pair{"疯", "疯狂"},
+			    std::pair{"极", "极限"},
+		    })
+		{
+			const int SuffixLength = str_length(Difficulty.first);
+			if(NameLength >= SuffixLength &&
+				str_comp_nocase_num(pInfo->m_aName + NameLength - SuffixLength, Difficulty.first, SuffixLength) == 0)
+				return Difficulty.second;
+		}
+		return nullptr;
+	}
 	static const char *GetServerbrowserDisplayName(const CServerInfo *pInfo, char *pBuffer, size_t BufferSize)
 	{
 		if(pInfo == nullptr || pBuffer == nullptr || BufferSize == 0)
@@ -1231,20 +1264,29 @@ public:
 
 		if(str_find_nocase(pInfo->m_aGameType, "gores") && str_find_nocase(pName, "kog"))
 		{
+			const bool IsDdnetSandbox = IsDdnetSandboxKogServer(pInfo);
 			const char *pShortName = pName;
 			const char *pScan = pName;
+			const char *pKogEnd = nullptr;
 			while(const char *pMatch = str_find_nocase(pScan, "kog"))
 			{
 				const char Prev = pMatch > pName ? pMatch[-1] : '\0';
 				const char Next = pMatch[3];
 				if(!IsAsciiWordChar(Prev) && !IsAsciiWordChar(Next))
 				{
+					pKogEnd = pMatch + 3;
 					pShortName = pMatch + 3;
 					while(*pShortName != '\0' && IsKogSeparator(*pShortName))
 						++pShortName;
 					break;
 				}
 				pScan = pMatch + 1;
+			}
+
+			if(IsDdnetSandbox && pKogEnd != nullptr)
+			{
+				str_copy(pBuffer, pName, minimum((int)(pKogEnd - pName) + 1, (int)BufferSize));
+				return pBuffer;
 			}
 
 			str_copy(pBuffer, str_skip_whitespaces_const(pShortName), BufferSize);
@@ -2557,6 +2599,13 @@ private:
 	void CommitSettingsTeeSkinEdits();
 	void RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
+	void SetSettingsTeeDrownPreviewFrozen(bool Frozen);
+	void RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsContentMetrics &Metrics, bool InputPass);
+	IGraphics::CRenderTargetHandle m_TeeDrownTarget;
+	int m_TeeDrownTargetWidth = 0;
+	int m_TeeDrownTargetHeight = 0;
+	CUIRect m_aTeeDrownHitBoxes[3]{};
+	int m_TeeDrownClickedSample = -1;
 	void RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void AdvanceSettingsTeeSkinListOffscreen();
@@ -3500,7 +3549,7 @@ private:
 	void RenderSettingsDDNet(CUIRect MainView);
 	FSettingsCardPreLayoutInput BuildTClientCardPreLayoutInput(const char *pStableId);
 	float LayoutTClientVisualNameplateCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
-	float LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
+	void RenderSettingsTeeVisualEffects(CUIRect &Content, const SSettingsContentMetrics &Metrics);
 	float LayoutTClientInputCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientAntiPingSmoothingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
@@ -3613,7 +3662,7 @@ private:
 	void RenderQmSettingsSliderWithValueInput(const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix, bool PrewarmOnly, unsigned Flags = 0u);
 	bool RenderQmFunctionCheckbox(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip = nullptr);
 	bool RenderQmFunctionCheckboxRow(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, bool PrewarmOnly, const char *pTooltip = nullptr);
-	bool RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue);
+	bool RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip = nullptr, float Indent = 0.0f);
 	void RenderQmVisualLabel(const char *pTextId, CUIRect *pRect, const char *pText, float FontSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {});
 	void RenderQmVisualStreamerContent(CUIRect &Content, float LineHeight, float LineSpacing);
 	void RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float LineSpacing, float BodySize);
@@ -3624,6 +3673,7 @@ private:
 	void RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ContentGap, bool PrewarmOnly);
 	void RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
+	void RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float ColumnGap, float LabelWidth);
 	void RenderQmVisualSpectatorModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

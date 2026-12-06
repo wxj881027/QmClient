@@ -170,7 +170,6 @@ void CNetClient::Close()
 	{
 		return;
 	}
-	DeactivateKcp();
 	m_QosPeerValidated = false;
 	ResetQos();
 	if(m_pStun)
@@ -185,7 +184,6 @@ void CNetClient::Close()
 void CNetClient::Disconnect(const char *pReason)
 {
 	m_PacketChunkUnpacker.Reset();
-	DeactivateKcp();
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Disconnect(pReason);
@@ -194,7 +192,6 @@ void CNetClient::Disconnect(const char *pReason)
 void CNetClient::Drop(const char *pReason)
 {
 	m_PacketChunkUnpacker.Reset();
-	DeactivateKcp();
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Drop(pReason);
@@ -298,17 +295,6 @@ void CNetClient::Update()
 	if(!m_Socket)
 		return;
 
-	if(m_Transport == ENetTransport::KCP)
-	{
-		m_Kcp.Update();
-		m_TransportStats = m_Kcp.Stats();
-		if(m_Kcp.TimedOut(g_Config.m_ConnTimeout))
-		{
-			Disconnect("KCP timeout");
-			return;
-		}
-	}
-
 	m_Connection.Update();
 	TryConfigureQos();
 	if(m_Connection.State() == CNetConnection::EState::ERROR)
@@ -320,7 +306,6 @@ void CNetClient::Update()
 
 void CNetClient::Connect(const NETADDR *pAddr, int NumAddrs)
 {
-	DeactivateKcp();
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Connect(pAddr, NumAddrs);
@@ -328,7 +313,6 @@ void CNetClient::Connect(const NETADDR *pAddr, int NumAddrs)
 
 void CNetClient::Connect7(const NETADDR *pAddr, int NumAddrs)
 {
-	DeactivateKcp();
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Connect7(pAddr, NumAddrs);
@@ -356,8 +340,6 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 				return 1;
 			m_PacketChunkUnpacker.Reset();
 		}
-		if(FetchKcpChunk(pChunk, pResponseToken, Sixup))
-			return 1;
 		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV)
 			return 0;
 
@@ -377,26 +359,6 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 
 		if(m_pStun && m_pStun->OnPacket(Addr, pData, Bytes))
 		{
-			continue;
-		}
-
-		if(CNetKcpSession::IsKcpPacket(pData, Bytes))
-		{
-			if(m_Transport == ENetTransport::KCP &&
-				m_Connection.State() != CNetConnection::EState::OFFLINE &&
-				m_Connection.State() != CNetConnection::EState::ERROR &&
-				m_Kcp.Input(Addr, pData, Bytes, true))
-			{
-				const NETADDR PreviousPeerAddr = *m_Connection.PeerAddress();
-				const bool PeerAddressUpdated = m_Connection.UpdatePeerAddressForRebind(Addr) && PreviousPeerAddr != *m_Connection.PeerAddress();
-				m_Kcp.SetPeerAddress(Addr);
-				if(PeerAddressUpdated)
-				{
-					ResetQos();
-					TryConfigureQos();
-				}
-				m_TransportStats = m_Kcp.Stats();
-			}
 			continue;
 		}
 
@@ -452,57 +414,6 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 	return 0;
 }
 
-bool CNetClient::FetchKcpChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup)
-{
-	if(m_Transport != ENetTransport::KCP || !m_Kcp.IsActive())
-		return false;
-
-	const int Size = m_Kcp.PeekSize();
-	if(Size <= 0 || Size > NET_MAX_PACKETSIZE)
-		return false;
-
-	unsigned char aBuffer[NET_MAX_PACKETSIZE];
-	const int Bytes = m_Kcp.Recv(aBuffer, sizeof(aBuffer));
-	if(Bytes <= 0)
-		return false;
-
-	SECURITY_TOKEN Token;
-	*pResponseToken = NET_SECURITY_TOKEN_UNKNOWN;
-	if(CNetBase::UnpackPacket(aBuffer, Bytes, &m_RecvBuffer, Sixup, true, &Token, pResponseToken) != 0)
-		return false;
-
-	NETADDR Addr = *m_Connection.PeerAddress();
-	if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONNLESS)
-	{
-		pChunk->m_Flags = NETSENDFLAG_CONNLESS;
-		pChunk->m_ClientId = -1;
-		pChunk->m_Address = Addr;
-		pChunk->m_DataSize = m_RecvBuffer.m_DataSize;
-		pChunk->m_pData = m_RecvBuffer.m_aChunkData;
-		if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_EXTENDED)
-		{
-			pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
-			mem_copy(pChunk->m_aExtraData, m_RecvBuffer.m_aExtraData, sizeof(pChunk->m_aExtraData));
-		}
-		return true;
-	}
-
-	const bool Control = (m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
-	if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
-		m_Connection.State() != CNetConnection::EState::ERROR &&
-		m_Connection.Feed(&m_RecvBuffer, &Addr, Token, *pResponseToken))
-	{
-		if(!Control &&
-			m_RecvBuffer.m_DataSize > 0 &&
-			m_RecvBuffer.m_NumChunks > 0)
-		{
-			m_PacketChunkUnpacker.FeedPacket(Addr, m_RecvBuffer, &m_Connection, 0);
-			return m_PacketChunkUnpacker.UnpackNextChunk(pChunk);
-		}
-	}
-	return false;
-}
-
 int CNetClient::Send(CNetChunk *pChunk)
 {
 	if(!m_Socket)
@@ -531,32 +442,6 @@ int CNetClient::Send(CNetChunk *pChunk)
 		if(pChunk->m_Flags & NETSENDFLAG_VITAL)
 			Flags = NET_CHUNKFLAG_VITAL;
 
-		if(m_Transport == ENetTransport::KCP && Flags == 0)
-		{
-			if((pChunk->m_Flags & NETSENDFLAG_FLUSH) == 0 || !m_Connection.HasPendingPacketData())
-				return SendLegacyBypass(pChunk);
-			if(pChunk->m_DataSize > NET_MAX_CHUNK_SIZE)
-				return SendLegacyBypass(pChunk);
-			if(m_Kcp.PendingSegments() >= NET_KCP_MAX_PENDING_SEGMENTS)
-				return -1;
-
-			const int Result = m_Connection.QueueChunk(0, pChunk->m_DataSize, pChunk->m_pData);
-			if(Result < 0)
-				return Result;
-			const int FlushResult = m_Connection.Flush();
-			m_Kcp.Flush();
-			if(FlushResult < 0)
-			{
-				return FlushResult;
-			}
-			return 0;
-		}
-
-		if(m_Transport == ENetTransport::KCP && m_Kcp.PendingSegments() >= NET_KCP_MAX_PENDING_SEGMENTS)
-		{
-			return -1;
-		}
-
 		const int Result = m_Connection.QueueChunk(Flags, pChunk->m_DataSize, pChunk->m_pData);
 		if(Result < 0)
 			return Result;
@@ -564,39 +449,10 @@ int CNetClient::Send(CNetChunk *pChunk)
 		if(pChunk->m_Flags & NETSENDFLAG_FLUSH)
 		{
 			const int FlushResult = m_Connection.Flush();
-			if(m_Transport == ENetTransport::KCP)
-				m_Kcp.Flush();
 			if(FlushResult < 0)
 				return FlushResult;
 		}
 	}
-	return 0;
-}
-
-int CNetClient::SendLegacyBypass(CNetChunk *pChunk)
-{
-	dbg_assert(pChunk->m_ClientId == 0, "erroneous client id");
-	if(pChunk->m_DataSize > NET_MAX_CHUNK_SIZE)
-	{
-		dbg_msg("netclient", "chunk payload too big. %d. dropping chunk", pChunk->m_DataSize);
-		return -1;
-	}
-
-	CNetPacketConstruct Construct;
-	mem_zero(&Construct, sizeof(Construct));
-	Construct.m_Ack = m_Connection.AckSequence();
-	Construct.m_NumChunks = 1;
-	Construct.m_DataSize = 0;
-
-	CNetChunkHeader Header;
-	Header.m_Flags = 0;
-	Header.m_Size = pChunk->m_DataSize;
-	Header.m_Sequence = -1;
-	unsigned char *pChunkData = Header.Pack(Construct.m_aChunkData, m_Connection.m_Sixup ? 6 : 4);
-	mem_copy(pChunkData, pChunk->m_pData, pChunk->m_DataSize);
-	Construct.m_DataSize = (int)(pChunkData + pChunk->m_DataSize - Construct.m_aChunkData);
-
-	CNetBase::SendPacket(m_Socket, const_cast<NETADDR *>(m_Connection.PeerAddress()), &Construct, m_Connection.SecurityToken(), m_Connection.m_Sixup);
 	return 0;
 }
 
@@ -611,42 +467,7 @@ int CNetClient::State() const
 
 int CNetClient::Flush()
 {
-	const int Result = m_Connection.Flush();
-	if(m_Transport == ENetTransport::KCP)
-		m_Kcp.Flush();
-	return Result;
-}
-
-bool CNetClient::ActivateKcp(uint32_t Conv)
-{
-	if(!m_Socket || m_Connection.State() == CNetConnection::EState::OFFLINE || m_Connection.State() == CNetConnection::EState::ERROR)
-		return false;
-	if(!m_Kcp.Init(m_Socket, *m_Connection.PeerAddress(), Conv))
-		return false;
-	m_Transport = ENetTransport::KCP;
-	m_TransportStats = m_Kcp.Stats();
-	m_Connection.SetPacketOutput(CNetKcpSession::PacketOutput, &m_Kcp);
-	return true;
-}
-
-void CNetClient::DeactivateKcp()
-{
-	m_Connection.SetPacketOutput(nullptr, nullptr);
-	m_Kcp.Reset();
-	m_Transport = ENetTransport::LEGACY;
-	m_TransportStats = {};
-}
-
-SNetTransportStats CNetClient::TransportStats() const
-{
-	if(m_Transport == ENetTransport::KCP)
-		return m_Kcp.Stats();
-	SNetTransportStats Stats = m_TransportStats;
-	Stats.m_RttMs = m_Connection.LastRttMs();
-	Stats.m_LossPermille = (int)std::clamp(m_Connection.PacketLoss() * 10.0f, 0.0f, 1000.0f);
-	Stats.m_ResendCount = m_Connection.PendingResendCount();
-	Stats.m_SendQueueDepth = Stats.m_ResendCount;
-	return Stats;
+	return m_Connection.Flush();
 }
 
 bool CNetClient::GotProblems(int64_t MaxLatency) const

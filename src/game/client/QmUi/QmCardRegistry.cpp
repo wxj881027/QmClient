@@ -183,8 +183,6 @@ namespace qm_card_registry
 
 			// === Tclient section（19）· tclient:<name>（id 不变；行序即两列默认阅读序）===
 			{"tclient:visual-font-cursor", "tclient", false, "Font cursor", "font cursor tclient visual", "Choose the menu font and cursor appearance", "tclient", "tclient:font"},
-			{"tclient:visual-nameplates", "tclient", false, "Nameplates", "nameplates tclient visual", "Adjust player nameplate details and visibility"},
-			{"tclient:visual-effects", "tclient", false, "Visual effects", "visual effects tclient", "Tune additional world and player effects"},
 			{"tclient:execute-on-join", "tclient", false, "Execute on join", "execute on join tclient", "Run selected commands after joining a server"},
 			{"tclient:voting", "tclient", false, "Voting", "voting tclient", "Customize vote display and interaction"},
 			{"tclient:auto-reply", "tclient", false, "Auto reply", "auto reply tclient", "Define automatic chat reply rules"},
@@ -194,13 +192,10 @@ namespace qm_card_registry
 			{"tclient:tee-status-bar", "tclient", false, "Tee status bar", "tee status bar tclient", "Build the status text shown above Tees"},
 			{"tclient:tile-outlines", "appearance-entity", false, "Tile outlines", "tile outlines tclient 墙体轮廓 qiangti lunkuo 轮廓 lunkuo 描边 miaobian 轮廓宽度 可钩方块 不可钩方块 qm_outline qm_outline_alpha qm_outline_solid_alpha qm_outline_in_entities", "Show configurable outlines around map tiles"},
 			{"tclient:ghost-tools", "tclient", false, "Ghost tools", "ghost tools tclient", "Configure ghost recording and playback tools"},
-			{"tclient:rainbow", "tclient", false, "Rainbow", "rainbow tclient", "Customize animated rainbow colors"},
-			{"tclient:tee-trails", "tclient", false, "Tee trails", "tee trails tclient", "Adjust trails rendered behind Tees"},
 			{"tclient:background-draw", "tclient", false, "Background draw", "background draw tclient", "Control custom background drawing"},
 			{"tclient:finish-name", "tclient", false, "Finish name", "finish name tclient", "Format player names after a finish"},
 			// 拆分后的字体与光标卡片；保留旧 stable id 作为迁移兼容项。
 			{"tclient:font", "tclient", false, "Font", "font tclient visual 怎么更换客户端字体", "Choose the menu font and font weight"},
-			{"tclient:cursor", "tclient", false, "Visual: Cursor", "cursor tclient visual", "Configure the ingame cursor scale"},
 
 			// === 设置 deck · deck:<page>-<card>（原无持久化；tab=归属页/子页，左右列由瀑布分配）===
 			// 贡献者页分两个子页签（credits-qmclient / credits-links）；DDNet/TClient 署名卡并入友链，全卡半宽。
@@ -221,11 +216,12 @@ namespace qm_card_registry
 			{"deck:player-identity", "player", false, Localizable("Player"), "player dummy name clan identity", "Edit player and dummy identity information"},
 			{"deck:player-country", "player", false, Localizable("Choose country flag"), "player dummy country flag", "Select the country flag for each player"},
 			{"deck:tee-identity", "tee", true, "Player preview", "tee player dummy identity preview colors eyes name clan 本体 分身 配色 表情 怎么给皮肤调色", "Preview player and dummy appearance"},
-			{"deck:tee-skin-options", "tee", false, "Skin options", "tee skin download options prefix metadata", "Configure skin downloads and prefixes"},
+			{"deck:tee-skin-options", "tee", false, "Skin options", "tee skin download options metadata", "Configure skin downloads and prefixes"},
 			{"deck:tee-skin-list", "tee", true, "Skin search", "tee skins search filter list favorite recent 最近 使用 皮肤 收藏", "Search, filter, and manage skins"},
 			{"deck:tee-skin-queue", "tee", false, "Skin queue", "tee skin queue rotation random preset interval", "Manage the skin rotation queue"},
 			{"deck:tee-glow", "tee", false, "Team tee glow", "tee team glow color rainbow spectate", "Color tee outlines by team for spectating"},
-			{"qm:skin_appearance", "tee", false, "Tee appearance", "Tee外观 tee waiguan 皮肤描边 pifu miaobian skin outline 边缘 bianyuan 颜色 yanse 粗细 cuxi 透明度 toumingdu 循环色调 xunhuan sediao hue 速度 sudu 分身 fenshen dummy 表情阴影 biaoqing yinying emoticon shadow 表情弹射时长 tanshe shichang projectile duration 皮肤切换 pifu qiehuan skin transition animation 换皮 huanpi 动画 donghua 锤中偷皮 chuizhong toupi hammer skin steal visual", "Configure Tee appearance and skins"},
+			{"qm:skin_appearance", "tee", false, "Tee appearance", "Tee外观 tee waiguan 皮肤描边 pifu miaobian skin outline 边缘 bianyuan 颜色 yanse 粗细 cuxi 透明度 toumingdu 循环色调 xunhuan sediao hue 速度 sudu 分身 fenshen dummy 表情弹射时长 tanshe shichang projectile duration 锤中偷皮 chuizhong toupi hammer skin steal 胖皮肤 fat skins DDFat 皮肤前缀 skin prefix santa kitty 落水预览 drown water freeze visual", "Configure Tee appearance and skins"},
+			{"qm:skin_transition", "tee", false, "Skin animation", "皮肤动画 pifu donghua skin transition animation 换皮 huanpi 动画 donghua 类型 leixing 范围 fanwei 时长 shichang 缓动 huandong 强度 qiangdu", "Plays an animation whenever your skin changes, including skins stolen with the hammer."},
 			{"deck:tee7-editor", "tee7", true, "Skin", "tee sixup skin editor", "Edit individual Tee 7 skin parts"},
 			{"deck:graphics-display", "graphics", false, Localizable("Graphics display"), "graphics display monitor window refresh rate update rate fps frame limit 刷新率 更新频率 帧率 客户端刷新率 省电 shengdian", "Window and monitor"},
 			// 图像页「视觉效果」子页签：原来一张「视觉」卡拆成形状/外观与全局主题两张，
@@ -256,7 +252,7 @@ namespace qm_card_registry
 			{"deck:tclient-chat-binds-warlist", "tclient-chat-binds", false, "Warlist", "chat binds warlist tclient", "Manage hostile-list chat shortcuts"},
 			{"deck:tclient-chat-binds-other", "tclient-chat-binds", false, "Other", "chat binds other tclient", "Manage additional custom chat shortcuts"},
 			{"deck:tclient-warlist", "tclient-warlist", true, "War List", "enemy hostile war list entries groups players settings tclient", "Manage hostile players, groups, and display rules"},
-			{"deck:tclient-profiles", "tclient-profiles", true, "Profiles", "profiles save load delete name identity chat assets bind menu 配置 身份 昵称 语录 资源 菜单", "Manage profiles and add identity entries to bind menus"},
+			{"deck:tclient-profiles", "tclient-profiles", true, "Personal identities", "profiles save load delete name identity chat assets bind menu 配置 个人身份 身份 昵称 语录 资源 菜单", "Manage personal identities and add identity entries to bind menus"},
 			{"deck:tclient-configs-actions", "tclient-configs", true, "Configuration", "configs changes filters variables values reset", "Review and reset changed configuration values"},
 			{"deck:appearance-hud-main", "appearance-hud", false, "HUD", "appearance hud main", "Configure health, ammo, timer, and race HUD"},
 			{"deck:appearance-hud-ddrace", "appearance-hud", false, "DDRace HUD", "appearance ddrace hud 客户端ID", "Adjust DDRace-specific HUD indicators"},
@@ -287,6 +283,10 @@ namespace qm_card_registry
 			{"deck:controls-dummy", "controls", false, "Dummy", "控制 控制页 分身 键位 controls dummy binds", "Bind dummy control and copy actions"},
 			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "控制 控制页 杂项 键位 controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
 			{"deck:controls-custom", "controls", false, "Custom", "控制 控制页 自定义 键位 controls custom binds", "Review and edit custom key bindings"},
+			{"tclient:visual-nameplates", "appearance-name-plate", false, "Nameplates", "nameplates tclient visual", "Adjust player nameplate details and visibility"},
+			{"tclient:rainbow", "tee", false, "Rainbow", "rainbow tclient", "Customize animated rainbow colors"},
+			{"tclient:tee-trails", "tee", false, "Tee trails", "tee trails tclient", "Adjust trails rendered behind Tees"},
+			{"tclient:cursor", "controls", false, "Visual: Cursor", "cursor tclient visual", "Configure the ingame cursor scale"},
 		};
 			// clang-format on
 			return Cards;
@@ -1185,7 +1185,7 @@ namespace qm_card_registry
 				if(pPlacement != nullptr)
 					vTarget.push_back(*pPlacement);
 			}
-			const std::vector<const char *> vAllowed = {"deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "deck:tee-glow", "qm:skin_appearance"};
+			const std::vector<const char *> vAllowed = {"deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "deck:tee-glow", "qm:skin_appearance", "qm:skin_transition", "tclient:rainbow", "tclient:tee-trails"};
 			if(vTarget.size() == vLegacy.size())
 				Changed = qm_card_order::MigrateExactLayout(Model, "tee", vLegacy, vTarget, vAllowed);
 		}
@@ -1196,7 +1196,8 @@ namespace qm_card_registry
 		{
 			const int AppearanceColumn = pAppearancePlacement->m_Column;
 			Model.MoveToTab("qm:skin_appearance", pAppearancePlacement->m_pDefaultTab, AppearanceColumn,
-				static_cast<int>(Model.ColumnIndices(pAppearancePlacement->m_pDefaultTab, AppearanceColumn).size()));
+				LegacyDefault && Changed ? pAppearancePlacement->m_OrderInColumn :
+							   static_cast<int>(Model.ColumnIndices(pAppearancePlacement->m_pDefaultTab, AppearanceColumn).size()));
 			Changed = true;
 		}
 		return Changed;

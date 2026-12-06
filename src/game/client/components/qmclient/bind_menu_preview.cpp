@@ -54,16 +54,16 @@ namespace qm_bind_menu_preview
 				Rect.w * Scale, Rect.h * Scale};
 		}
 
-		void Label(CUi *pUi, const CUIRect &Rect, const char *pText, float FontSize, int Align, const ColorRGBA &Color, bool Ellipsis = true)
+		bool Label(CUi *pUi, const CUIRect &Rect, const char *pText, float FontSize, int Align, const ColorRGBA &Color, bool Ellipsis = true)
 		{
 			if(pText == nullptr || pText[0] == '\0' || Rect.w <= 0.0f || Rect.h <= 0.0f)
-				return;
+				return false;
 			SLabelProperties Props;
 			Props.m_MaxWidth = Rect.w;
 			Props.m_EllipsisAtEnd = Ellipsis;
 			CUIRect DrawRect = Rect;
 			pUi->TextRender()->TextColor(Color);
-			pUi->DoLabel(&DrawRect, pText, FontSize, Align, Props);
+			return pUi->DoLabel(&DrawRect, pText, FontSize, Align, Props).m_Truncated;
 		}
 
 		std::optional<std::string> Value(const qm_wheel_presets::SIdentity &Identity, int Field)
@@ -164,28 +164,74 @@ namespace qm_bind_menu_preview
 			}
 		}
 
-		void RenderChat(CUi *pUi, const CUIRect &Rect, const SOption &Option, const qm_wheel_presets::SPreset &Preset,
+		bool RenderChat(CUi *pUi, const CUIRect &Rect, const SOption &Option, const qm_wheel_presets::SPreset &Preset,
 			const SUiTheme &Theme, float UiScale, float Alpha)
 		{
 			if(Preset.m_Chat.empty())
-				return;
-			const char *pTitle = Option.m_pName[0] != '\0' ? Option.m_pName : Preset.m_Chat.c_str();
+				return false;
+			const char *pTitle = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Chat");
 			CUIRect TitleRect = Rect;
 			TitleRect.h = std::min(Rect.h, Scaled(ui_token::font::BODY * 1.35f, UiScale));
 			Label(pUi, TitleRect, pTitle, Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
 				Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+			CUIRect TextRect = Rect;
+			TextRect.y = TitleRect.y + TitleRect.h;
+			TextRect.h = std::max(0.0f, Rect.y + Rect.h - TextRect.y);
+			if(TextRect.h <= 0.0f)
+				return true;
+			// 语录正文只占一行，超出部分交给悬浮提示显示全文。
+			const float ChatSize = Scaled(ui_token::font::SMALL, UiScale);
+			const bool Truncated = Label(pUi, TextRect, Preset.m_Chat.c_str(), ChatSize, TEXTALIGN_ML,
+				SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
+			// 文字引擎的 m_Truncated 在个别长行/缩放组合下不会置位；正文本身
+			// 横向超过可视宽度或包含硬换行时同样必须提供全文气泡。
+			const bool HasHiddenText = Preset.m_Chat.find('\n') != std::string::npos ||
+						   pUi->TextRender()->TextWidth(ChatSize, Preset.m_Chat.c_str()) > TextRect.w + 1.0f;
+			return Truncated || HasHiddenText;
 		}
 
 		void RenderAssets(CUi *pUi, const CUIRect &Rect, const SOption &Option,
-			const SUiTheme &Theme, float UiScale, float Alpha)
+			const qm_wheel_presets::SPreset &Preset, const SUiTheme &Theme, float UiScale, float Alpha)
 		{
 			CUIRect NameRect = Rect;
 			NameRect.h = std::min(Rect.h, Scaled(ui_token::font::BODY * 1.35f, UiScale));
 			Label(pUi, NameRect, Option.m_pName[0] ? Option.m_pName : Localize("Assets"),
 				Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+			const float SummarySize = Scaled(ui_token::font::SMALL, UiScale);
+			const float LineHeight = SummarySize * ui_token::bind_menu::ASSET_SUMMARY_LINE_SPACING_RATIO;
+			CUIRect Summary{Rect.x, NameRect.y + NameRect.h, Rect.w, std::max(0.0f, Rect.y + Rect.h - NameRect.y - NameRect.h)};
+			const int Capacity = std::clamp((int)std::floor(Summary.h / std::max(1.0f, LineHeight)), 0,
+				ui_token::bind_menu::ASSET_SUMMARY_MAX_LINES);
+			if(Capacity <= 0)
+				return;
+			// 先列玩家改过的分类，再用默认项补满剩余行；卡片高度不同也能把
+			// 空白区利用起来，完整明细仍由悬浮提示承担。
+			std::array<int, qm_wheel_presets::NUM_ASSETS> aOrder{};
+			int Count = 0;
+			for(int Pass = 0; Pass < 2; ++Pass)
+			{
+				for(int Index = 0; Index < qm_wheel_presets::NUM_ASSETS; ++Index)
+				{
+					const bool IsDefault = Preset.m_aAssets[Index].empty();
+					if((Pass == 0 && IsDefault) || (Pass == 1 && !IsDefault))
+						continue;
+					aOrder[Count++] = Index;
+				}
+			}
+			for(int LineIndex = 0; LineIndex < std::min(Capacity, Count); ++LineIndex)
+			{
+				const int Index = aOrder[LineIndex];
+				CUIRect Line;
+				Summary.HSplitTop(LineHeight, &Line, &Summary);
+				std::string Text = Localize(qm_wheel_presets::AssetCategoryName(Index));
+				Text += ": ";
+				Text += Preset.m_aAssets[Index].empty() ? Localize("Default") : Preset.m_aAssets[Index];
+				Label(pUi, Line, Text.c_str(), SummarySize, TEXTALIGN_ML,
+					SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
+			}
 		}
 
-		void RenderCustom(CUi *pUi, const CUIRect &Rect, const SOption &Option, const SUiTheme &Theme, float UiScale, float Alpha)
+		bool RenderCustom(CUi *pUi, const CUIRect &Rect, const SOption &Option, const SUiTheme &Theme, float UiScale, float Alpha)
 		{
 			CUIRect NameRect, CommandRect;
 			Rect.HSplitMid(&NameRect, &CommandRect);
@@ -193,10 +239,11 @@ namespace qm_bind_menu_preview
 			NameRect.h *= 0.52f;
 			CommandRect.y = NameRect.y + Scaled(ui_token::font::BODY * 1.35f, UiScale);
 			CommandRect.h = std::max(0.0f, Rect.y + Rect.h - CommandRect.y);
-			Label(pUi, NameRect, Option.m_pName[0] ? Option.m_pName : Localize("Untitled"), Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
-				Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
-			Label(pUi, CommandRect, Option.m_pCommand, Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
+			const bool NameTruncated = Label(pUi, NameRect, Option.m_pName[0] ? Option.m_pName : Localize("Untitled"),
+				Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+			const bool CommandTruncated = Label(pUi, CommandRect, Option.m_pCommand, Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
 				SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
+			return NameTruncated || CommandTruncated;
 		}
 
 		const qm_wheel_presets::SPreset *ResolvePreset(const SOption &Option)
@@ -208,32 +255,94 @@ namespace qm_bind_menu_preview
 			return s_Parsed ? &*s_Parsed : nullptr;
 		}
 
-		void RenderOptionContent(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu, const SOption &Option,
-			const SUiTheme &Theme, float UiScale, float Alpha)
+		std::string CompactIdentitySummary(const qm_wheel_presets::SPreset &Preset)
+		{
+			std::string Summary;
+			for(int Tee = 0; Tee < 2; ++Tee)
+			{
+				const auto &Identity = Preset.m_aTees[Tee];
+				if(!HasIdentity(Identity))
+					continue;
+				const std::string Name = Value(Identity, qm_wheel_presets::NAME).value_or("");
+				const std::string Clan = Value(Identity, qm_wheel_presets::CLAN).value_or("");
+				if(Name.empty() && Clan.empty())
+					continue;
+				if(!Summary.empty())
+					Summary += "  /  ";
+				Summary += Name.empty() ? Localize("Identity") : Name.c_str();
+				if(!Clan.empty())
+				{
+					Summary += " · ";
+					Summary += Clan;
+				}
+			}
+			return Summary;
+		}
+
+		bool RenderOptionContent(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu, const SOption &Option,
+			const SUiTheme &Theme, float UiScale, float Alpha, bool CompactRow = false)
 		{
 			if(Menu == qm_bind_menu::EMenu::CUSTOM || Menu == qm_bind_menu::EMenu::PRACTICE)
 			{
-				RenderCustom(pUi, Rect, Option, Theme, UiScale, Alpha);
-				return;
+				if(CompactRow)
+				{
+					std::string Text = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Untitled");
+					if(Option.m_pCommand[0] != '\0')
+					{
+						Text += "  ·  ";
+						Text += Option.m_pCommand;
+					}
+					return Label(pUi, Rect, Text.c_str(), Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
+						Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+				}
+				return RenderCustom(pUi, Rect, Option, Theme, UiScale, Alpha);
 			}
 			const auto *pPreset = ResolvePreset(Option);
 			if(pPreset == nullptr)
 			{
+				if(CompactRow)
+				{
+					std::string Text = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Untitled");
+					Text += "  ·  ";
+					Text += Localize("Legacy bind script");
+					return Label(pUi, Rect, Text.c_str(), Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
+						Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+				}
 				CUIRect NameRect = Rect;
 				NameRect.h = Scaled(ui_token::font::BODY * 1.4f, UiScale);
-				Label(pUi, NameRect, Option.m_pName[0] ? Option.m_pName : Localize("Untitled"), Scaled(ui_token::font::BODY, UiScale),
+				const bool NameTruncated = Label(pUi, NameRect, Option.m_pName[0] ? Option.m_pName : Localize("Untitled"), Scaled(ui_token::font::BODY, UiScale),
 					TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 				CUIRect HintRect = {Rect.x, NameRect.y + NameRect.h, Rect.w, std::max(0.0f, Rect.y + Rect.h - NameRect.y - NameRect.h)};
-				Label(pUi, HintRect, Localize("Legacy bind script"), Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
+				const bool HintTruncated = Label(pUi, HintRect, Localize("Legacy bind script"), Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
 					SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
-				return;
+				return NameTruncated || HintTruncated;
 			}
 			if(Menu == qm_bind_menu::EMenu::IDENTITY)
+			{
+				if(CompactRow)
+				{
+					const std::string Summary = CompactIdentitySummary(*pPreset);
+					return Label(pUi, Rect, Summary.empty() ? Localize("Identity") : Summary.c_str(),
+						Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+				}
 				RenderIdentity(pUi, pGameClient, Rect, *pPreset, Theme, UiScale, Alpha);
+			}
 			else if(Menu == qm_bind_menu::EMenu::CHAT)
-				RenderChat(pUi, Rect, Option, *pPreset, Theme, UiScale, Alpha);
+			{
+				return RenderChat(pUi, Rect, Option, *pPreset, Theme, UiScale, Alpha);
+			}
 			else if(Menu == qm_bind_menu::EMenu::ASSETS)
-				RenderAssets(pUi, Rect, Option, Theme, UiScale, Alpha);
+			{
+				if(CompactRow)
+				{
+					return Label(pUi, Rect, Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Assets"),
+						Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
+				}
+				RenderAssets(pUi, Rect, Option, *pPreset, Theme, UiScale, Alpha);
+				// 资源卡片只展示名称，具体分类值必须通过悬浮详情补全。
+				return true;
+			}
+			return false;
 		}
 
 	} // namespace
@@ -244,12 +353,13 @@ namespace qm_bind_menu_preview
 		const SUiTheme Theme = OptionTextTheme(ResolveConfiguredSecondaryPanelTheme(), Hovered);
 		CUIRect Content = Rect;
 		Content.Margin(Scaled(ui_token::spacing::SM, UiScale), &Content);
-		RenderOptionContent(pUi, pGameClient, Content, Menu, Option, Theme, UiScale, Alpha);
+		RenderOptionContent(pUi, pGameClient, Content, Menu, Option, Theme, UiScale, Alpha, true);
 		pUi->TextRender()->TextColor(Theme.m_TextBody);
 	}
 
 	void Render(CUi *pUi, CGameClient *pGameClient, const SLayout &Layout, qm_bind_menu::EMenu Menu,
-		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha, float ScaleReveal)
+		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha,
+		const char *pTitle, float ScaleReveal)
 	{
 		pUi->MapScreen();
 		pUi->Graphics()->BlendNormal();
@@ -257,6 +367,7 @@ namespace qm_bind_menu_preview
 		const float RevealScale = RevealScaleFor(Layout.m_Layout, ScaleReveal >= 0.0f ? ScaleReveal : Alpha);
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(Alpha, ui_token::panel::SURFACE_COLOR_SCALE);
+		const char *pResolvedTitle = pTitle != nullptr && pTitle[0] != '\0' ? pTitle : Localize(qm_bind_menu::LocalizedName(Menu));
 
 		if(Layout.m_Layout == qm_bind_menu::ELayout::WHEEL)
 		{
@@ -270,7 +381,7 @@ namespace qm_bind_menu_preview
 			const float HubHeight = Scaled(ui_token::font::HEADLINE * 1.8f, UiScale);
 			CUIRect Hub{Layout.m_Center.x - HubWidth * 0.5f, Layout.m_Center.y - HubHeight * 0.5f, HubWidth, HubHeight};
 			Hub = ScaleAbout(Hub, Layout.m_Center, RevealScale);
-			Label(pUi, Hub, Localize(qm_bind_menu::LocalizedName(Menu)), Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_MC,
+			Label(pUi, Hub, pResolvedTitle, Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_MC,
 				Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 
 			for(int Index = 0; Index < OptionCount; ++Index)
@@ -282,8 +393,11 @@ namespace qm_bind_menu_preview
 								ui_token::bind_menu::WHEEL_INNER_CARD_SCALE :
 								1.0f;
 				Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale * CardScale, &Content);
-				RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
 				if(Active)
+					DrawRoundedSurface(pUi, Card, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
+						ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
+				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
+				if(Active && NeedsTooltip)
 					pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Card,
 						BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
 			}
@@ -304,7 +418,7 @@ namespace qm_bind_menu_preview
 		const CUIRect Title = ScaleAbout(Layout.m_Title, PanelAnchor, RevealScale);
 		const CUIRect Rows = ScaleAbout(Layout.m_Rows, PanelAnchor, RevealScale);
 		DrawRoundedSurface(pUi, Panel, Surface, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
-		Label(pUi, Title, Localize(qm_bind_menu::LocalizedName(Menu)), Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_ML,
+		Label(pUi, Title, pResolvedTitle, Scaled(ui_token::font::HEADLINE, UiScale), TEXTALIGN_ML,
 			Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 		if(OptionCount == 0)
 		{
@@ -324,8 +438,11 @@ namespace qm_bind_menu_preview
 			const bool Active = Index == Hovered;
 			CUIRect Content = Row;
 			Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale, &Content);
-			RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
 			if(Active)
+				DrawRoundedSurface(pUi, Row, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
+					ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
+			const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha);
+			if(Active && NeedsTooltip)
 				pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Row,
 					BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
 		}
@@ -355,7 +472,6 @@ namespace qm_bind_menu_preview
 			return Text;
 		}
 
-		Add(pTitle);
 		if(Menu == qm_bind_menu::EMenu::CHAT)
 		{
 			if(pPreset->m_TeamChat)

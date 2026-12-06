@@ -337,7 +337,7 @@ bool CCountryFlags::PrewarmByIndicesReady(const std::vector<int> &vIndices)
 	return true;
 }
 
-void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime)
+void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted)
 {
 	ProcessCompletedJobs();
 	if(Flag.m_Texture.IsValid())
@@ -360,6 +360,13 @@ void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, f
 		if(RenderW <= 0.001f || RenderH <= 0.001f || RenderColor.a <= 0.001f)
 			return;
 
+		if(!Highlighted.value_or(true))
+		{
+			constexpr float IdleBrightness = 0.72f;
+			RenderColor.r *= IdleBrightness;
+			RenderColor.g *= IdleBrightness;
+			RenderColor.b *= IdleBrightness;
+		}
 		Graphics()->TextureSet(Flag.m_Texture);
 		Graphics()->SetColor(RenderColor);
 		Graphics()->QuadsSetRotation(0.0f);
@@ -377,7 +384,7 @@ void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, f
 	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, 0);
 }
 
-void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime)
+void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h, int64_t CustomStartTime, std::optional<bool> Highlighted)
 {
-	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, CustomStartTime);
+	Render(GetByCountryCode(CountryCode), Color, x, y, w, h, CustomStartTime, Highlighted);
 }

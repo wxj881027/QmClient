@@ -624,7 +624,7 @@ public:
 	}
 
 	void RenderCenterLines();
-	void RenderCtfFlag(vec2 Pos, float Alpha);
+	void RenderCtfFlag(vec2 Pos, float Alpha, float Scale = 1.0f);
 
 	bool ChatDoSpecId(const char *pInput);
 	bool InfoTaskDone() const { return m_pQmClientUpdateInfoTask && m_pQmClientUpdateInfoTask->State() == EHttpState::DONE; }

@@ -31,9 +31,6 @@
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == 导出前先清空搜索，确认复制的是完整列表；发现同一键有多条命令时到编辑器里逐条清理，不要直接清空整个键。
 
-"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
-== 描边宽度保持一两像素，太宽会糊住细节；色相循环只在自定义颜色下有效，速度放慢更耐看。人多时关掉他人描边和切换动画。
-
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 == 只开需要的下载来源，减少启动时的网络请求；前缀留空表示不替换。胖皮肤会改变碰撞观感但不改变判定，按喜好选择。
 
@@ -462,6 +459,9 @@ A folder with that name already exists
 A folder with this name already exists
 == 已有同名文件夹
 
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
+== 冻结时 Tee 会显示忍者皮肤。开启后改用你自己的皮肤颜色，而不是默认的纯白。
+
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == 只给真正会用的动作绑键，避免占掉移动键；绑定后到总览检查冲突。删除用垃圾桶，不要清空整个键。
 
@@ -654,14 +654,23 @@ Add a type to the exclusion filter for a specific community
 Add a voting option
 == 添加投票选项
 
+Add an atomic profile
+== 添加原子身份
+
 Add an entry manually
 == 手动新增条目
+
+Add an entry to a specific bind wheel
+== 向指定绑定轮盘添加条目
 
 Add by
 == 添加方式
 
 Add category
 == 新增分类
+
+Add clan name
+== 添加战队名
 
 Add command
 == 添加命令
@@ -674,6 +683,12 @@ Add debug dummy to server (Debug build only)
 
 Add demo timeline marker
 == 添加回放时间线标记
+
+Add Entry
+== 添加条目
+
+Add entry
+== 添加条目
 
 Add friend
 == 添加好友
@@ -702,8 +717,8 @@ Add options below
 Add or edit entries, then use the bind in chat to send the text.
 == 每条颜文字保存一个快捷文本，聊天绑定触发时把文本填入输入框并发送；过长的文本会被聊天长度上限截断。条目本身不绑定按键，按键由聊天绑定或命令触发。
 
-Add phrase
-== 添加语录
+Add or update a bind wheel
+== 添加或更新绑定轮盘
 
 Add player '%s' to '%s'
 == 将玩家「%s」加入「%s」
@@ -725,9 +740,6 @@ Add the entire clan '%s' to '%s'
 
 Add to blocked words
 == 添加到屏蔽词
-
-Add to identity menu
-== 添加到身份菜单
 
 Add to queue
 == 加入队列
@@ -753,8 +765,11 @@ Added %d missing required slot(s).
 Added %s as friend
 == 已将 %s 添加为好友
 
-Added to this bind menu.
-== 已添加到当前绑定菜单。
+Added to the dummy tee identity menu.
+== 已加入分身的身份菜单。
+
+Added to the main tee identity menu.
+== 已加入本体的身份菜单。
 
 Additional headers for register endpoint, comma-separated "header:value" pairs
 == 要发送到寄存器端点的额外标头，以逗号分隔的“标头：值”对
@@ -765,11 +780,11 @@ Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 == 绑定外部控制台的地址。除了“localhost”之外的任何内容都是危险的
 
+Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
+== 提供皮肤描边、胖皮肤、节日皮肤前缀、色相循环，以及含一格实体墙和冻结格子的落水预览。
+
 Adds a specific war entry
 == 添加指定敌对条目
-
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== 给皮肤加描边，让自定义 Tee 颜色缓慢循环，并在表情后面画出阴影。
 
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 给昵称文字加上边框、渐变、彩虹和发光效果，并分别作用于游戏、观战和 demo。
@@ -854,9 +869,6 @@ After a successful upload, log in with F2 and run the change_map command; files 
 
 After hammer fly, whether dummy switches back to previous weapon
 == 锤子飞后分身是否切换回上一把武器
-
-After Load
-== 加载后
 
 After uploading again, use: reload or hot_reload
 == 再次上传后，输入 reload 或 hot_reload 更新地图
@@ -1050,6 +1062,9 @@ Angle
 Angle:
 == 角度：
 
+Angry
+== 生气
+
 Angular gradient
 == 角度渐变
 
@@ -1182,8 +1197,14 @@ Apply squishy Tee deformation to other players
 Apply to dummy
 == 应用到分身
 
+Apply to dummy tee
+== 应用到分身
+
 Apply to key
 == 应用到按键
+
+Apply to main tee
+== 应用到本体
 
 Apply to player
 == 应用到本体
@@ -1947,8 +1968,14 @@ Bind overview
 Bind scoreboard, emote, and console actions
 == 绑定计分板、表情和控制台操作
 
+Bind to dummy tee
+== 绑定到分身
+
 Bind to key
 == 绑定到该键
+
+Bind to main tee
+== 绑定到本体
 
 Bind voting and server browser actions
 == 绑定投票和服务器浏览器操作
@@ -2319,11 +2346,14 @@ Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 == 胶囊端头：0 = 普通圆弧，1 = 丝滑端点，2 = 苹果连续曲率
 
-Capture current appearance
-== 读取当前外观
+Capture current as identity
+== 从当前 Tee 捕获身份
 
 Capture queue
 == 采集队列
+
+Capture the current tee or choose a saved identity.
+== 捕获当前 Tee，或选择一个已保存的身份。
 
 Capture the flag
 == 夺旗模式 (CTF)
@@ -2370,8 +2400,20 @@ Ceramic White
 CFG
 == CFG
 
+cfg has no bindwheel entries
+== cfg 中没有绑定轮盘条目
+
 cfg installed
 == cfg 已安装
+
+cfg is not a legacy wheel script
+== cfg 不是旧版轮盘脚本
+
+cfg not found or unreadable
+== 未找到 cfg 或无法读取
+
+cfg not found; using current legacy entries from settings.cfg
+== 未找到 cfg；改用 settings.cfg 中的现有旧条目
 
 Change colors and style options, then compare the preview.
 == 预览用本地玩家和分身皮肤重绘钩子辅助线，显示线宽、透明度、三种终点颜色和末端色；它按当前设置实时更新，但不模拟真实地图碰撞，因此只能检查配色和粗细是否易读。
@@ -2604,11 +2646,20 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 == 选择常用档位，或选“自定义”手动输入宽和高；跟随窗口使用当前渲染分辨率。
 
+Choose a profile
+== 选择个人身份
+
 Choose a screen position and font size, then check the preview card for wrapping.
 == 「状态栏」选择显示方案，「高度」「文字颜色」「文字透明度」「背景色」「背景透明度」控制排版和可读性；「标签」决定显示哪些字段，「12 小时制」「本地时间秒数」只改时间格式。
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == 每一类激光都有内芯色和外框色：步枪、霰弹、冻结、门和拖拽器分别独立。「内芯」填充光束主体，「外框」描边；实体激光（门、冻结、拖拽器）可按队伍色取色，武器激光保持自定义。颜色只改绘制，不改变激光判定。
+
+Choose an asset
+== 选择资源
+
+Choose clan
+== 选择战队
 
 Choose colors for weapons and entity lasers
 == 选择武器和实体激光的颜色
@@ -2622,11 +2673,17 @@ Choose default eyes when joining a server
 Choose export name first.
 == 请先填写导出名称。
 
+Choose flag
+== 选择国旗
+
 Choose folder
 == 选择文件夹
 
 Choose Logo (PNG / WebP)
 == 选择 Logo（PNG / WebP）
+
+Choose skin
+== 选择皮肤
 
 Choose the language used by the client
 == 选择客户端使用的语言
@@ -2642,6 +2699,9 @@ Choose the menu map and background colors
 
 Choose the new group color
 == 选择新群组的颜色
+
+Choose value
+== 选择数值
 
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == 「自动录制 demo」在对局中把服务器下发的原始网络数据写入文件，「最大 demo 数」到达上限后删除最旧文件。「回放长度」控制按 Esc 时保留的最近片段；「启用回放」「保存最佳成绩回放」决定是否落盘。「竞速影子」保存最佳成绩的移动轨迹，「影子透明度」「只保存更好成绩」控制显示和覆盖策略。
@@ -2723,6 +2783,9 @@ Clan plates size
 
 Clan: %s
 == 战队：%s
+
+Clan: unchanged
+== 战队：保持不变
 
 Classic
 == 经典
@@ -3732,11 +3795,20 @@ Current aspect ratio:
 Current aspect ratio: Show default
 == 当前宽高比：显示默认
 
+Current clan: %s
+== 当前战队：%s
+
 Current cut is invalid or already added
 == 当前裁剪无效或已添加
 
+Current dummy tee
+== 当前分身
+
 Current file
 == 当前文件
+
+Current main tee
+== 当前本体
 
 Current rescue mode: %s
 == 当前救援模式：%s
@@ -4083,8 +4155,8 @@ Debug tile layer clipping.
 Debug websockets
 == 调试 WebSocket
 
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
-== 决定客户端下载哪些皮肤，并可添加前缀来加载带前缀的皮肤变体。
+Decides which skins the client downloads and whether list rows show release dates and authors.
+== 决定客户端下载哪些皮肤，以及列表行是否显示发布日期和作者。
 
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 == 专用 WebSocket 地址（留空使用 wss://qmclient.icu/ws）
@@ -4157,6 +4229,9 @@ Default appearance profile migration version
 
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
 == 显示时间的默认方式是游戏/回合计时器或广播。0 = 游戏/回合计时器，1 = 广播，2 = 0+1，3 = 无
+
+Default eyes when joining a server
+== 进服默认表情
 
 Default input open failed
 == 默认输入打开失败
@@ -4236,6 +4311,9 @@ Delete folder
 Delete group
 == 删除群组
 
+Delete identity
+== 删除身份
+
 Delete screenshot
 == 删除截图
 
@@ -4250,6 +4328,9 @@ Delete this preset
 
 Delete this tag
 == 删除此标签
+
+Delete wheel
+== 删除轮盘
 
 Deleted
 == 已删除
@@ -4989,6 +5070,9 @@ Dummy skin queue max length
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
 == 分身皮肤队列切换间隔（毫秒，0=不做时间轮换）
 
+Dummy tee
+== 分身
+
 Dummy window size
 == 分身小窗大小
 
@@ -5166,6 +5250,9 @@ Elevated
 Emoji completion
 == 表情补全
 
+Emote
+== 表情
+
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 == 表情轮和绑定轮动画时长（毫秒，0=无动画，1000=1 秒）
 
@@ -5210,6 +5297,9 @@ Enable "Map progress bar" and choose its location: Standalone, Player stats or D
 
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
 == 影子工具把服务器位置和本地预测位置分开绘制：预测影子、未预测影子的透明度独立，可交换两者、把影子画成圆、隐藏冻结目标；「回放反馈」在观看 rank ghost 时本地播放声音和命中效果。
+
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
+== 开启「皮肤切换动画」，然后选择类型、范围、时长、缓动和强度。
 
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 == 接近终点时把当前名称替换为「终点名称」，让通关记录使用该名字；只改名称，不改战队、皮肤或颜色。名称过长会按协议截断。
@@ -5300,9 +5390,6 @@ Enable custom prediction margin when frozen
 
 Enable custom procedural entity colors
 == 启用程序化实体自定义颜色
-
-Enable Deleting
-== 启用删除
 
 Enable Discord RPC (requires restart)
 == 启用 Discord RPC（需要重启）
@@ -5399,9 +5486,6 @@ Enable in-game touch controls
 
 Enable Jelly Tee
 == 启用 Q 弹 Tee
-
-Enable KCP/legacy transport statistics query and sample output
-== 启用 KCP/传统传输统计查询和采样输出
 
 Enable keyboard shortcuts in replay player
 == 在回放玩家中启用键盘快捷键
@@ -5586,9 +5670,6 @@ Enable the badges you want; tune the nameplate size where it overlaps the game v
 Enable the DDRace elements you use and set their scale.
 == 「DDRace HUD」是总开关；「冻结条」按服务器同步的冻结倒计时绘制，条内透明度只影响冻结中的填充。「跳跃指示」「玩家速度」「坐标」「角度」「旁观人数」各自读取本地预测或服务器状态并在角落排版。「分身动作/速度/坐标/角度」只显示分身数据；「冻结星星」是冻结 Tee 的粒子效果。
 
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
-== 「迷你 Tee」缩小远处 Tee 的绘制尺寸，「果冻 Tee」在动作时做挤压变形，可分别作用于他人；「假 CTF 旗帜」和指示器尺寸是独立装饰项。全部只改绘制。
-
 Enable the finished indicator and wait for player data
 == 启用完成状态指示，并等待玩家数据加载
 
@@ -5627,9 +5708,6 @@ Enable tile outlines
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 拖尾记录 Tee 最近的位置并按长度、宽度、淡出和透明度绘制；颜色可固定或按队伍/彩虹，锥形收尾让轨迹更自然。「显示他人拖尾」控制是否绘制其他玩家。
-
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
-== 启用 UDP KCP 传输协商（旧客户端保持传统 UDP，支持热切换回退）
 
 Enable UI runtime v2 debug logging
 == 启用 UI 运行时 v2 调试日志
@@ -5970,8 +6048,8 @@ Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 已展开的个性调整分区（格式：stableId=1;stableId2=0;）
 
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
-== 实验性：未启用 KCP 且服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+== 实验性：服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。
 
 Explode
 == 爆炸视图
@@ -6419,6 +6497,9 @@ Fix the problems in this cfg before applying it
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
+
+Flag
+== 国旗
 
 Flag captured
 == 成功夺旗
@@ -7182,8 +7263,14 @@ Hammer swing
 Hammer: %s
 == 锤：%s
 
+Hammering another player copies their corresponding skin
+== 锤击其他玩家可复制其对应的皮肤
+
 Handwriting
 == 手写体
+
+Happy
+== 开心
 
 Has people playing
 == 有玩家
@@ -7677,6 +7764,12 @@ Icons
 Identity
 == 身份
 
+Identity composer
+== 身份组合器
+
+Identity name
+== 身份名称
+
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == 开启后，同一次连接的普通回放连续录制。关闭后，新一局开始时会另开一个普通回放文件。
 
@@ -7821,29 +7914,11 @@ Inactive color
 Include chat in the recording.
 == 录制时包含聊天框。
 
-Include clan when saving/loading config preset
-== 保存/加载配置方案时包含战队
-
-Include color when saving/loading config preset
-== 保存/加载配置方案时包含颜色
-
-Include country flag when saving/loading config preset
-== 保存/加载配置方案时包含国旗
-
-Include emoticon when saving/loading config preset
-== 保存/加载配置方案时包含表情
-
 Include game audio in the recording.
 == 录制时包含游戏声音。
 
-Include name when saving/loading config preset
-== 保存/加载配置方案时包含昵称
-
 Include seconds in local time display
 == 在本地时间显示中包含秒
-
-Include skin when saving/loading config preset
-== 保存/加载配置方案时包含皮肤
 
 Include Team 0
 == 包括 Team 0
@@ -7990,13 +8065,13 @@ Insane
 == 疯狂
 
 Install a downloaded update when the client exits
-== 客户端退出时安装已下载的更新
+== 退出时自动更新客户端
 
 Install and apply
 == 安装并应用
 
 Install downloaded updates when quitting
-== 退出时安装已下载的更新
+== 退出时自动更新客户端
 
 Installed
 == 已安装
@@ -8607,6 +8682,9 @@ Leave empty to disable
 Leave empty to join public room
 == 留空以进入公共房间
 
+Leave empty to keep the current name
+== 留空则保持当前名字
+
 Leave empty to use default prompt
 == 留空使用默认提示词
 
@@ -8646,6 +8724,15 @@ Left/right channel width
 Legacy bind script
 == 旧版绑定脚本
 
+Legacy bind wheels could not be migrated.
+== 旧版绑定轮盘无法迁移。
+
+Legacy bind wheels migrated.
+== 旧版绑定轮盘已迁移。
+
+Legacy keys found, but their cfg files could not be imported.
+== 找到旧版按键，但无法导入对应的 cfg 文件。
+
 Legacy option: connections that skip TLS verification are rejected
 == 旧版选项：跳过 TLS 校验的连接会被拒绝
 
@@ -8657,6 +8744,9 @@ Legacy settings card collapse states migrated
 
 Legacy team colors
 == 旧版队伍配色
+
+Legacy wheel
+== 旧版轮盘
 
 Length
 == 时长
@@ -8730,6 +8820,9 @@ Links open in the system browser.
 Links to related project and community websites.
 == 指向相关项目与社区网站的链接。
 
+List
+== 列表
+
 List all commands that are available in practice mode
 == 列出练习模式下可用的所有命令
 
@@ -8768,9 +8861,6 @@ List friends
 
 List friends first in the spectator menu
 == 旁观菜单中优先显示好友
-
-List KCP/legacy transport status and weak-network simulation metrics
-== 列出 KCP/旧传输状态和弱网模拟指标
 
 List local saves for current map (or specified map)
 == 列出当前地图（或指定地图）的本地保存
@@ -8823,8 +8913,8 @@ LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
 == LLM 翻译默认并发数（智能调整）
 
-Load
-== 加载
+Load an identity clan list entry
+== 加载个人身份的战队列表条目
 
 Load as ghost
 == 作为影子加载
@@ -9054,6 +9144,9 @@ Main menu
 Main only
 == 仅本体
 
+Main tee
+== 本体
+
 Main view
 == 主视角
 
@@ -9111,8 +9204,8 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 == 管理颜文字聊天快捷方式
 
-Manage profiles and add identity entries to bind menus
-== 管理预设，并向绑定菜单添加身份条目
+Manage personal identities and add identity entries to bind menus
+== 管理个人身份，并把身份条目添加到绑定菜单
 
 Manage the skin rotation queue
 == 管理皮肤轮换队列
@@ -9516,9 +9609,6 @@ Menu panel color
 Menu panel opacity
 == 菜单面板不透明度
 
-Menu type
-== 菜单类型
-
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 == 在此窗口（毫秒）内合并连续相同的 echo 消息（0 表示不合并）
 
@@ -9560,6 +9650,15 @@ Microphone volume
 
 Microphone volume (percent)
 == 麦克风音量（百分比）
+
+Migrate
+== 迁移
+
+Migrate legacy
+== 迁移旧版
+
+Migrate legacy bind wheels
+== 迁移旧版绑定轮盘
 
 Milliseconds to apply quick input early
 == 快速输入提前应用的毫秒数
@@ -9954,11 +10053,11 @@ Name plates offset
 Name plates size
 == 昵称大小
 
+Name shown in this list
+== 此列表中显示的名称
+
 Name to change to near finish (when qm_change_name_near_finish enabled)
 == 接近终点时要改成的名字（启用 qm_change_name_near_finish 时生效）
-
-Name: %s
-== 名称：%s
 
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 == 仍保持完整文字特效质量的名牌数量上限；超过后特效层数按人数递减（越大保留越多）
@@ -10113,6 +10212,9 @@ New flow
 New folder
 == 新建文件夹
 
+New identity
+== 新身份
+
 New IME
 == 新版 IME
 
@@ -10142,6 +10244,9 @@ New version available
 
 New war group
 == 新建敌对群组
+
+New wheel
+== 新建轮盘
 
 Newest first
 == 最新发布优先
@@ -10287,11 +10392,17 @@ No executable action
 No favorite maps yet
 == 暂无收藏地图
 
+No fields selected
+== 未选择任何字段
+
 No functions bound
 == 未绑定功能
 
 No input device available
 == 系统没有可用输入设备
+
+No legacy bind wheels found.
+== 未找到旧版绑定轮盘。
 
 No limit
 == 不限制
@@ -10416,6 +10527,9 @@ No safe position found
 No saved maps found
 == 未找到已保存的地图
 
+No saved profiles available yet. Capture the current tee first.
+== 还没有保存的身份。请先捕获当前 Tee。
+
 No saved profiles available yet. Save one first.
 == 没有可用模板，请先保存一个模板。
 
@@ -10505,6 +10619,9 @@ Normal message text gradient color
 
 Not added
 == 未添加
+
+Not applied
+== 不应用
 
 NOT CONNECTED
 == 连接未成功
@@ -10695,6 +10812,9 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 == 仅对自定义 Tee 颜色生效。
 
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
+== 仅影响回退默认皮肤和冻结忍者皮肤；对应的带前缀皮肤必须存在。
+
 Only allow authorized clients to vote
 == 只允许经过授权的客户端进行投票
 
@@ -10761,8 +10881,8 @@ Opacity of other teams' tees and name plates
 Open
 == 打开
 
-Open a bind menu (identity, chat, assets, custom)
-== 打开绑定菜单（身份、语录、资源、自定义）
+Open a bind wheel by id
+== 按 ID 打开绑定轮盘
 
 Open a drive first
 == 请先打开一个磁盘
@@ -10821,9 +10941,6 @@ Open standalone 3D bind editor workspace
 Open the card and enable only the elements you want; each option explains what it draws.
 == 这组 TClient HUD 包括屏幕中心准星/参考线、迷你调试信息、迷你投票提示、最近通知和旁观光标；每项独立绘制，位置和颜色分别配置。它们不改变 DDNet 原生 HUD。
 
-Open the custom bind menu
-== 打开自定义绑定菜单
-
 Open the directory to add custom assets
 == 打开用以添加自定义资源的文件夹路径
 
@@ -10844,6 +10961,9 @@ Open the folder containing screenshots
 
 Open the guide
 == 打开说明
+
+Open the legacy bind wheel containing all entries
+== 打开包含全部条目的旧版绑定轮盘
 
 Open the local console appearance settings
 == 打开本地控制台外观设置
@@ -10995,9 +11115,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output file name without extension.
 == 输出文件名，不含扩展名。
 
-Output KCP negotiation, fallback, and session lifecycle debug logs
-== 输出 KCP 协商、回退和会话生命周期调试日志
-
 Output resolution
 == 输出分辨率
 
@@ -11019,12 +11136,6 @@ Overlay entities
 Overlay game tiles with opacity percentage
 == 以一定百分比的不透明度覆盖游戏图块
 
-Override
-== 覆盖
-
-Override current clan even if preset clan name is empty
-== 即使配置方案里的战队名为空也覆盖当前战队
-
 Override Death Tile Entity Alpha (0-100)
 == 覆盖死亡图块的实体不透明度（0-100）
 
@@ -11039,9 +11150,6 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == 概览
-
-Overwrite clan even if empty
-== 即使战队为空也覆盖
 
 Overwrites
 == 会覆盖
@@ -11060,6 +11168,9 @@ Pack name
 
 packets
 == 个包
+
+Pain
+== 疼痛
 
 Panel
 == 面板
@@ -12009,6 +12120,9 @@ Preview laser bodies, outlines, and impacts
 Preview loading…
 == 预览加载中…
 
+Preview mode
+== 预览模式
+
 Preview path
 == 预览路径
 
@@ -12193,7 +12307,7 @@ Profiles
 == 配置文件
 
 Profiles file
-== 配置文件
+== 个人身份文件
 
 Progress bar color
 == 进度条颜色
@@ -12687,6 +12801,9 @@ Recent
 Reclaim the last detached main or dummy Tee (default: main)
 == 认领上次独立重连留下的主号或分身 Tee（默认：main）
 
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
+== 识别规则：同一按键执行 exec cfg 并带有 +bindwheel。\ncfg 只读；仅导入 add_bindwheel / bindwheel 行。
+
 Recommended settings
 == 建议设置
 
@@ -12906,6 +13023,9 @@ Remove all weapons
 Remove chat
 == 删除消息记录
 
+Remove clan name from list
+== 从列表移除战队名
+
 Remove friend
 == 删除好友
 
@@ -12947,9 +13067,6 @@ Remove war name:
 
 Removed %s from friends
 == 已将 %s 从好友中移除
-
-Removed from this bind menu.
-== 已从当前绑定菜单移除。
 
 Removes all bindwheel binds
 == 移除全部绑定轮盘绑定
@@ -13202,9 +13319,6 @@ Request to swap your tee with another team member
 
 Requesting to join the game
 == 正在请求加入游戏
-
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
-== 要求支持 KCP 的客户端升级会话（灰度发布期间保持关闭以支持回退）
 
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 == 在整个判定时段内，双方 X 坐标四舍五入到百分之一格后必须相同。普通模式允许相差 0.03 格。
@@ -13632,9 +13746,6 @@ Save changes
 Save changes back to this preset
 == 将改动保存回此预设
 
-Save configuration
-== 保存配置
-
 Save current queue as a new preset
 == 一键保存当前队列为新预设
 
@@ -13655,9 +13766,6 @@ Save loaded; local record removed.
 
 Save loaded; the local record could not be removed.
 == 存档读取成功，但未能删除本地记录。
-
-Save phrase
-== 保存语录
 
 Save player names in replay
 == 在回放中保存玩家名称
@@ -13703,24 +13811,6 @@ Save unsent chat draft
 
 Save-function is disabled on this server
 == 本服务器已禁用存档功能
-
-Save/Load Clan
-== 保存/加载战队
-
-Save/Load Colors
-== 保存/加载颜色
-
-Save/Load Emote
-== 保存/加载表情
-
-Save/Load Flag
-== 保存/加载国旗
-
-Save/Load Name
-== 保存/加载名称
-
-Save/Load Skin
-== 保存/加载皮肤
 
 Saved
 == 已保存
@@ -13946,6 +14036,9 @@ Search results
 
 Search settings by title, feature, or keyword
 == 按标题、功能或关键字搜索设置
+
+Search skins
+== 搜索皮肤
 
 Search, filter, and manage skins
 == 搜索、筛选和管理皮肤
@@ -14719,7 +14812,7 @@ Show entities
 == 实体层显示开关
 
 Show entities only (hide textures)
-== 仅显示实体层（隐藏贴图）
+== 使用实体层预览（隐藏贴图）
 
 Show entity layer
 == 显示实体层
@@ -15579,6 +15672,9 @@ Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
 == 显示全局与区域天梯从第 i 名开始的前列排名（默认 1，-1 为最差）
 
+Shows the unfreeze progress bar while the Tee is frozen.
+== 显示冻结 Tee 的解冻进度条。
+
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 == 用图标或名字旁的数字显示每个 Tee 是否还能被钩。
 
@@ -15675,6 +15771,9 @@ Skidding
 Skin
 == 皮肤
 
+Skin animation
+== 皮肤动画
+
 Skin copying is only available for 0.6 skins
 == 仅支持复制 0.6 皮肤
 
@@ -15701,6 +15800,9 @@ Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL
 
 Skin options
 == 皮肤选项
+
+Skin outline
+== 皮肤描边
 
 Skin outline color
 == 皮肤描边颜色
@@ -15771,9 +15873,6 @@ Skin transition intensity
 Skin transition type
 == 换皮动画类型
 
-Skin used for white feet base
-== 白脚底使用的皮肤
-
 Skin: %s
 == 皮肤：%s
 
@@ -15790,7 +15889,7 @@ Skip switch animation when hammering
 == 锤击时不播放切换武器动画
 
 Skip the main menu
-== 跳过主菜单
+== 启动时跳过主菜单页面
 
 Skip the weapon switch animation for hammer switches in Gores mode
 == 在 Gores 模式中自动切换武器时，自己的角色切到锤或从锤切出会跳过切换动画。实际切换仍会发生。
@@ -15923,6 +16022,9 @@ Solo split leave key
 
 Some fonts could not be loaded. Check the local console for details.
 == 未能加载某些字体。检查本地控制台以获取详情。
+
+Some legacy bind wheels could not be migrated.
+== 部分旧版绑定轮盘无法迁移。
 
 Some map images could not be loaded. Check the local console for details.
 == 未能加载某些地图图片。检查本地控制台以获取详情。
@@ -16472,6 +16574,9 @@ Support is optional; nothing here changes client behavior.
 
 Support ♥
 == 支持 ♥
+
+Surprise
+== 惊讶
 
 Swap
 == 交换
@@ -17100,6 +17205,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == 录像机应以哪个 FPS 录制回放。
 
+The identity menu is full.
+== 身份菜单已满。
+
 The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 == 人多时关掉发射表情可减少视觉噪声；大表情保留，沟通更直观。发射键放在不易误触的位置。
 
@@ -17130,11 +17238,17 @@ The player you were whispering to hasn't reconnected yet or left. Please wait or
 The preview does not show every weapon; check in game.
 == 先在预览里定好内芯与外框的明暗差，再进游戏看真实背景；如果预览里两类激光已经接近，实际对局中会更难分辨。
 
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
+== 预览会显示自己、分身和其他玩家三个样本；本地描边作用于前两个，其他玩家描边作用于第三个。
+
 The preview uses your own name and colors; other players may look different.
 == 把预览当作配色对照表：一次只改一类，确认名字、正文和背景三者都能分开。预览里的名字和皮肤来自本地设置，其他玩家实际显示可能不同。
 
 The preview uses your own Tee; other players may look different.
 == 先看预览确认不换行、不超出屏幕，再进游戏看实际位置；长标签在小字号下更容易挤在一起。
+
+The range decides whether only you, local Tees, or every visible player plays the animation.
+== 范围决定动画只在你、本地 Tee，还是所有可见玩家身上播放。
 
 The rank 1 demo is already downloaded
 == Rank 1 演示已下载过
@@ -17156,6 +17270,9 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == 服务器拒绝了地图上传。
+
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
+== 皮肤前缀只作用于回退的默认皮肤和冻结忍者皮肤；皮肤浏览器和其他卡片仍使用原始名称。
 
 The two keys that cast your vote: one for yes and one for no.
 == 投出你那一票的两个键：一个赞成，一个反对。
@@ -17214,9 +17331,6 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 == 编辑器中有尚未保存的地图，建议先保存。
 
-These effects are cosmetic and can cost a little performance on weaker GPUs.
-== 迷你 Tee 会让远处目标更难看清，竞技时关闭；果冻动画可以保留，但人数多时关掉他人效果。假旗帜只在娱乐地图使用。
-
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 == 只开自己认识的项；自动接受邀请和随机表情在陌生服务器上可能造成困扰，默认关闭。徽章和短名属于显示偏好，按需开启。
 
@@ -17261,6 +17375,9 @@ This friend has no player name. Switch to By clan to add them.
 
 This ID is not connected
 == 该 ID 未连接
+
+This identity has no atoms to bind.
+== 这份身份没有可绑定的原子。
 
 This is already the current directory
 == 这已经是当前目录
@@ -17901,9 +18018,6 @@ Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
 == 正在尝试检测 UDP 连接…
 
-Tune additional world and player effects
-== 调整额外的世界和玩家效果
-
 Tune in zone a variable to value
 == 将区域 a 的变量调到指定值
 
@@ -17982,9 +18096,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 坐标取玩家当前位置的 tile 小数，显示在自己的或其他玩家名字牌上，X/Y 可分别开关。「X 对齐提示」在另一名玩家与你或分身的 X 差值持续落在窗口内时给 X 上色；严格模式要求整段时间都精确到百分之一 tile，普通模式允许 0.03 tile 误差。
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== 「皮肤描边」为本地或其他 Tee 生成外轮廓，宽度、透明度、颜色独立；「自定义色相循环」按角度速度旋转主角色和分身的自定义颜色；「表情阴影」在表情后绘制阴影。皮肤切换动画可设置类型、时长、强度、缓动和作用范围。描边是运行时生成，不写回皮肤文件。
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == 自由观战时，鼠标移动先经过一层平滑再驱动镜头；平滑度 0 为立即响应，100 为最慢跟随。它只作用于实况和回放的自由旁观，不改变跟随玩家或正常游玩镜头。
 
@@ -18015,11 +18126,11 @@ Turns controller input on and maps stick axes to aiming, with speed settings for
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 == 把重要的服务器提示和 Echo 消息做成短提示卡，而不是聊天框里的普通一行。
 
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
-== 开启迷你 Tee、Q 弹 Tee 动画等额外视效。
-
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 == 开启语音聊天，并设置麦克风、播放音量、语音激活和音频设备。
+
+Turns the Tee skin outline on or off.
+== 打开或关闭 Tee 的皮肤描边。
 
 Tutorial
 == 教学
@@ -18417,12 +18528,6 @@ Update ready to install
 Update sources are temporarily unavailable
 == 更新源暂时不可用
 
-Updated this configuration.
-== 已更新此配置。
-
-Updated this phrase.
-== 已更新语录。
-
 Updates
 == 更新次数
 
@@ -18501,9 +18606,6 @@ Use alternative world tick calculation making hooks behave as if all players hav
 Use animated title style (overrides qm_title_color_mode)
 == 使用头衔动态风格（覆盖 qm_title_color_mode）
 
-Use colored skins for frozen tees
-== 冻结 Tee 使用彩色皮肤
-
 Use compact list view for config variables
 == 对配置变量使用紧凑列表视图
 
@@ -18516,8 +18618,8 @@ Use current map as background
 Use current name
 == 使用当前名称
 
-Use current settings
-== 读取当前设置
+Use current skin and colors
+== 使用当前皮肤和颜色
 
 Use custom chat bubble colors
 == 使用自定义消息气泡颜色
@@ -18665,6 +18767,9 @@ Use warlist groups for indicator
 
 Use your latest input in local prediction before the next tick so movement appears sooner.
 == 在下一个游戏刻之前把最新输入用于本地预测，按键后能更早看到角色动作。
+
+Use your own colors on the frozen ninja skin
+== 冻结忍者皮肤沿用自身颜色
 
 User
 == 自建
@@ -19167,8 +19272,14 @@ Wheel distance per tick; hold Alt for 3x
 Wheel down
 == 滚轮下
 
+Wheel name
+== 轮盘名称
+
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
 == 滚轮手感：0=原始（每格重新开始），1=平滑（速度延续），2=弹簧
+
+Wheel style
+== 轮盘样式
 
 Wheel to zoom - drag empty space to pan
 == 滚轮缩放 · 拖动空白平移
@@ -19715,9 +19826,6 @@ Your movements are not taken into account when calculating the line colors
 
 Your nickname '%s' is already used (%d points). Do you still want to use it?
 == 你使用的昵称 "%s" 已被使用（%d 分）。确认要使用这个名字吗？
-
-Your profile
-== 您的个人资料
 
 Your skin
 == 你的皮肤

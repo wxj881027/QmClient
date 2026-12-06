@@ -86,7 +86,6 @@ class CServer : public IServer
 	class CDbConnectionPool *m_pConnectionPool;
 
 	int m_PreviousDebugDummies = 0;
-	int64_t m_KcpLastStatsTime = 0;
 
 public:
 	// 测试与调试工具需要按 sv_dbg_dummies 立即同步假人。
@@ -157,9 +156,6 @@ public:
 
 		int m_LastAckedSnapshot;
 		int m_LastInputTick;
-		int m_LastKcpInputSize;
-		int m_LastKcpInputTick;
-		int m_aLastKcpInput[MAX_INPUT_SIZE];
 		CSnapshotStorage m_Snapshots;
 
 		CNetMsg_Sv_PreInput m_LastPreInput = {};
@@ -208,10 +204,6 @@ public:
 		char m_aDDNetVersionStr[64];
 		CUuid m_ConnectionId;
 		int64_t m_RedirectDropTime;
-		bool m_KcpCapable;
-		bool m_KcpNegotiated;
-		int m_KcpConv;
-		int64_t m_KcpNegotiatedTime;
 		bool m_CapabilitiesSent;
 		EClientBrand m_ClientBrand;
 
@@ -372,8 +364,6 @@ public:
 	void SendClientBrandsToKnownClients();
 	void UpdateClientBrand(int ClientId, const char *pVersionString);
 	bool CanReceiveClientBrands(int ClientId) const;
-	void SendKcpFallback(int ClientId, const char *pReason);
-	void SendKcpFallbackLegacy(int ClientId, const char *pReason);
 	void SendMap(int ClientId);
 	void SendMapData(int ClientId, int Chunk);
 	void SendMapReload(int ClientId);
@@ -466,7 +456,6 @@ public:
 	static void ConUptime(IConsole::IResult *pResult, void *pUser);
 	static void ConRecord(IConsole::IResult *pResult, void *pUser);
 	static void ConStopRecord(IConsole::IResult *pResult, void *pUser);
-	static void ConKcpStatus(IConsole::IResult *pResult, void *pUser);
 	static void ConMapReload(IConsole::IResult *pResult, void *pUser);
 	static void ConLogout(IConsole::IResult *pResult, void *pUser);
 	static void ConShowIps(IConsole::IResult *pResult, void *pUser);

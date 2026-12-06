@@ -1,21 +1,23 @@
 #include "freezebars.h"
 
+#include "freeze_overlay.h"
+
 #include <game/client/gameclient.h>
 
 namespace
 {
 	constexpr float FREEZE_BAR_WIDTH = 64.0f;
-	constexpr float FREEZE_BAR_HALF_WIDTH = FREEZE_BAR_WIDTH / 2.0f;
 	constexpr float FREEZE_BAR_HEIGHT = 16.0f;
 	// 与实机冻结条一致的挂点：Tee 中心下方 32 单位（屏幕坐标向下为正）。
 	constexpr float FREEZE_BAR_OFFSET_Y = 32.0f;
 }
 
-void CFreezeBars::RenderBarAt(const vec2 TeePos, const float Progress, const float Alpha)
+void CFreezeBars::RenderBarAt(const vec2 TeePos, const float Progress, const float Alpha, const float Scale)
 {
-	if(!g_Config.m_ClShowFreezeBars)
+	if(!g_Config.m_ClShowFreezeBars || Scale <= 0.0f || Alpha <= 0.0f)
 		return;
-	RenderFreezeBarPos(TeePos.x - FREEZE_BAR_HALF_WIDTH, TeePos.y + FREEZE_BAR_OFFSET_Y, FREEZE_BAR_WIDTH, FREEZE_BAR_HEIGHT, Progress, Alpha);
+	const float BarWidth = FREEZE_BAR_WIDTH * Scale;
+	RenderFreezeBarPos(TeePos.x - BarWidth * 0.5f, TeePos.y + FREEZE_BAR_OFFSET_Y * Scale, BarWidth, FREEZE_BAR_HEIGHT * Scale, Progress, Alpha);
 }
 
 void CFreezeBars::RenderFreezeBar(const int ClientId)
@@ -29,7 +31,7 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
 	const CCharacterCore *pCharacter = InPractice ? pPracticeCharacter : &GameClient()->m_aClients[ClientId].m_Predicted;
 
-	if(pCharacter->m_FreezeEnd <= 0 || pCharacter->m_FreezeStart == 0 || pCharacter->m_FreezeEnd <= pCharacter->m_FreezeStart || (pCharacter->m_IsInFreeze && g_Config.m_ClFreezeBarsAlphaInsideFreeze == 0))
+	if(FreezeOverlay(pCharacter->m_FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars) != EFreezeOverlay::BAR || pCharacter->m_FreezeStart == 0 || pCharacter->m_FreezeEnd <= pCharacter->m_FreezeStart)
 	{
 		return;
 	}
@@ -66,14 +68,9 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 		return;
 	}
 
-	float Alpha = 1.0f;
-	if(GameClient()->IsOtherTeam(ClientId))
-		Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
-	if(pCharacter->m_IsInFreeze)
-	{
-		Alpha *= g_Config.m_ClFreezeBarsAlphaInsideFreeze / 100.0f;
-	}
-
+	const bool InFreezeArea = pCharacter->m_IsInFreeze || (!InPractice &&
+								      (GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0);
+	const float Alpha = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
 	RenderBarAt(GameClient()->m_aClients[ClientId].m_RenderPos, FreezeProgress, Alpha);
 }
 

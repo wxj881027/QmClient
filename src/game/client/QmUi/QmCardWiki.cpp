@@ -444,7 +444,7 @@ namespace
 		},
 		{
 			"deck:tee-skin-options",
-			Localizable("Decides which skins the client downloads and can add a prefix to load prefixed skin variants."),
+			Localizable("Decides which skins the client downloads and whether list rows show release dates and authors."),
 			Localizable("Tick the download toggles, then use \"Data source\" in \"Skin search\" to choose which source catalog is shown."),
 			Localizable("\"Data source\" filters catalog membership and stays independent of downloads; the same skin can match several catalogs."),
 		},
@@ -672,9 +672,15 @@ namespace
 		},
 		{
 			"qm:skin_appearance",
-			Localizable("Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons."),
-			Localizable("Turn on \"Skin outline for self and dummy\" or \"Skin outline for other players\", then tune width and opacity; \"Cycle custom Tee hue\" animates custom colors."),
-			Localizable("\"Cycle custom Tee hue\" only works with custom colors and does nothing while the TClient rainbow Tee option is on."),
+			Localizable("Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles."),
+			Localizable("The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third."),
+			Localizable("The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names."),
+		},
+		{
+			"qm:skin_transition",
+			Localizable("Plays an animation whenever your skin changes, including skins stolen with the hammer."),
+			Localizable("Enable \"Skin transition animation\", then choose the type, range, duration, easing and intensity."),
+			Localizable("The range decides whether only you, local Tees, or every visible player plays the animation."),
 		},
 		{
 			"qm:solo_split",
@@ -831,12 +837,6 @@ namespace
 			Localizable("Draws outlines around map tiles so block edges are easier to see."),
 			Localizable("Enable the outlines, choose color and thickness, then test on a map with many different tiles."),
 			Localizable("Outlines can be distracting in fast maps; lower the opacity instead of disabling them."),
-		},
-		{
-			"tclient:visual-effects",
-			Localizable("Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation."),
-			Localizable("Enable the effects you like; turn tiny Tees off if distant players become hard to see."),
-			Localizable("These effects are cosmetic and can cost a little performance on weaker GPUs."),
 		},
 		{
 			"tclient:visual-font-cursor",

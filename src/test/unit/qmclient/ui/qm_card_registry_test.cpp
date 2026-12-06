@@ -80,8 +80,8 @@ TEST(QmCardRegistrySearch, InternalSettingLabelsAndConfigNamesFindTheContainingC
 		const char *m_pCard;
 	};
 	const SCase aCases[] = {
-		{"Emoticon projectile duration", "qm:skin_appearance"},
-		{"qm_emoticon_projectile_duration", "qm:skin_appearance"},
+		{"Emoticon projectile duration", "qm:emoticons"},
+		{"qm_emoticon_projectile_duration", "qm:emoticons"},
 		{"Skin outline for other players", "qm:skin_appearance"},
 		{"qm_skin_outline_others", "qm:skin_appearance"},
 		{"Show key press counts", "qm:input_overlay"},
@@ -267,8 +267,8 @@ TEST(QmCardRegistry, CoversCurrentTClientSectionIds)
 	};
 	const SExpectation aIds[] = {
 		{"tclient:visual-font-cursor", "tclient"},
-		{"tclient:visual-nameplates", "tclient"},
-		{"tclient:visual-effects", "tclient"},
+		{"tclient:visual-nameplates", "appearance-name-plate"},
+		{"tclient:cursor", "controls"},
 		// 预测相关三卡：实现仍是 TClient 卡，归属页是 DDNet 页的「网络补偿」子页签。
 		{"tclient:input", "ddnet-prediction"},
 		{"tclient:anti-latency-tools", "ddnet-prediction"},
@@ -281,8 +281,8 @@ TEST(QmCardRegistry, CoversCurrentTClientSectionIds)
 		{"tclient:hud", "tclient"},
 		{"tclient:tee-status-bar", "tclient"},
 		{"tclient:ghost-tools", "tclient"},
-		{"tclient:rainbow", "tclient"},
-		{"tclient:tee-trails", "tclient"},
+		{"tclient:rainbow", "tee"},
+		{"tclient:tee-trails", "tee"},
 		{"tclient:background-draw", "tclient"},
 		{"tclient:finish-name", "tclient"},
 	};
@@ -1214,7 +1214,7 @@ TEST(QmCardRegistry, QmCardsPreserveLegacyModuleSearchKeywords)
 	}
 }
 
-// 外观与换皮动画的功能词均指向 Tee 外观卡。
+// 外观词指向 Tee 外观卡；换皮动画已经有独立卡片。
 TEST(QmCardRegistry, SkinSettingsSearchFindsOwningCard)
 {
 	const qm_card_order::CModel Model = RegistryModelAfterRoundTrip();
@@ -1232,10 +1232,19 @@ TEST(QmCardRegistry, SkinSettingsSearchFindsOwningCard)
 			0)
 			<< pQuery;
 	};
-	for(const char *pQuery : {"皮肤描边", "循环色调", "表情阴影", "skin outline"})
+	for(const char *pQuery : {"皮肤描边", "循环色调", "skin outline"})
 		ExpectOwner(pQuery, "qm:skin_appearance", "qm:skin_transition", "tee");
 	for(const char *pQuery : {"锤中偷皮", "皮肤切换", "换皮", "skin transition animation"})
-		ExpectOwner(pQuery, "qm:skin_appearance", "qm:skin_transition", "tee");
+	{
+		if(std::string(pQuery) == "锤中偷皮")
+			ExpectOwner(pQuery, "qm:skin_appearance", "qm:skin_transition", "tee");
+		else
+			ExpectOwner(pQuery, "qm:skin_transition", "qm:skin_appearance", "tee");
+	}
+	const auto EmoteShadowResults = qm_card_registry::SearchCards("表情阴影", Model);
+	EXPECT_TRUE(std::any_of(EmoteShadowResults.begin(), EmoteShadowResults.end(), [](const auto &Result) {
+		return std::string(Result.m_pStableId) == "qm:emoticons";
+	}));
 }
 
 // 意图：QiaFen 三名分裂（枚举 QiaFen / UI 名 keyword_reply / 持久化 key qiafen）是迁移最大陷阱。

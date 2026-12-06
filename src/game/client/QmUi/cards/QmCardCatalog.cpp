@@ -195,6 +195,8 @@ namespace qm_card_catalog
 	{
 		if(str_comp(pStableId, "qm:key_binds") == 0)
 			return BuildFunctionCard(Ctx, qm_module::EQmModuleId::KeyBinds, Out);
+		if(IsTClientCard(pStableId))
+			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(ContainsStableId(ControlsCardStableIds(), pStableId))
 			return QmCardRenderHook::BuildControlsCard(Ctx, pStableId, Out);
 		if(ContainsStableId(GeneralCardStableIds(), pStableId))
@@ -213,8 +215,6 @@ namespace qm_card_catalog
 			return QmCardRenderHook::BuildNameplateCard(Ctx, pStableId, Out);
 		if(ContainsStableId(TeeCardStableIds(), pStableId))
 			return QmCardRenderHook::BuildTeeCard(Ctx, pStableId, Out);
-		if(IsTClientCard(pStableId))
-			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(IsStandardCard(pStableId))
 			return QmCardRenderHook::BuildStandardCard(Ctx, pStableId, Out);
 		qm_module::EQmModuleId Id = qm_module::EQmModuleId::Info;

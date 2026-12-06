@@ -5168,40 +5168,6 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		}
 	}
 
-	if(g_Config.m_ClFreezeStars && !m_SuppressEvents)
-	{
-		// CDamageInd 最多容纳 1024 个指示器，且本轮快照处理期间不会移除它们。
-		int RemainingStars = 1024;
-		for(int ClientId = 0; ClientId < MAX_CLIENTS && RemainingStars > 0; ++ClientId)
-		{
-			auto &Character = m_Snap.m_aCharacters[ClientId];
-			if(Character.m_Active && Character.m_HasExtendedData && Character.m_pPrevExtendedData)
-			{
-				const int64_t FreezeTimeNow = static_cast<int64_t>(Character.m_ExtendedData.m_FreezeEnd) - Client()->GameTick(g_Config.m_ClDummy);
-				const int64_t FreezeTimePrev = static_cast<int64_t>(Character.m_pPrevExtendedData->m_FreezeEnd) - Client()->PrevGameTick(g_Config.m_ClDummy);
-				const vec2 Pos(Character.m_Cur.m_X, Character.m_Cur.m_Y);
-				const int64_t StarsNow = (FreezeTimeNow + 1) / Client()->GameTickSpeed();
-				const int64_t StarsPrev = (FreezeTimePrev + 1) / Client()->GameTickSpeed();
-				if(StarsNow < StarsPrev || (StarsPrev == 0 && StarsNow > 0))
-				{
-					const float Alpha = OtherTeamAlpha(ClientId);
-					if(Alpha <= 0.0f)
-						continue;
-					const int64_t Amount = StarsNow + 1;
-					float Mid = 3 * pi / 2;
-					float Min = Mid - pi / 3;
-					float Max = Mid + pi / 3;
-					for(int j = 0; j < Amount && RemainingStars > 0; ++j)
-					{
-						float Angle = mix(Min, Max, (j + 1) / (float)(Amount + 2));
-						m_Effects.DamageIndicator(Pos, direction(Angle), Alpha);
-						--RemainingStars;
-					}
-				}
-			}
-		}
-	}
-
 	// Record m_LastRaceTick for g_Config.m_ClConfirmDisconnect/QuitTime
 	if(m_GameInfo.m_Race &&
 		Client()->State() == IClient::STATE_ONLINE &&
@@ -9149,7 +9115,13 @@ void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pMan
 
 	if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX)
 	{
-		const CSkin *pSkin = m_Skins.FindOrNullptr(CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : "default");
+		const char *pSkinName = CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : "default";
+		// 节日活动前缀是整包替换；普通 cl_skin_prefix 只作用于回退 default 和冻结忍者皮肤，
+		// 不再把玩家显式选择的皮肤整体改写成 santa_<name>。
+		const bool PrefixAppliesToName = m_Skins.HasEventSkinPrefix() ||
+						 str_comp_nocase(pSkinName, "default") == 0 ||
+						 str_comp_nocase(pSkinName, "x_ninja") == 0;
+		const CSkin *pSkin = PrefixAppliesToName ? m_Skins.FindOrNullptr(pSkinName) : m_Skins.FindOrNullptrUnprefixed(pSkinName);
 		if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
 		{
 			// 目标皮肤尚未加载完成或被卸载，先退回 "default"，避免把空贴图提交为可绘制皮肤。

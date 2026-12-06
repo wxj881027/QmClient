@@ -154,9 +154,9 @@ void qm_card_catalog::QmCardRenderHook::RenderQmSponsorChatMessagePreview(CMenus
 		}
 		else
 		{
-			const CSkin *pSkin = pMenus->GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin);
+			const CSkin *pSkin = pMenus->GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin);
 			if(pSkin == nullptr)
-				pSkin = pMenus->GameClient()->m_Skins.Find("default");
+				pSkin = pMenus->GameClient()->m_Skins.FindUnprefixed("default");
 			if(pSkin != nullptr)
 				Info.Apply(pSkin);
 		}

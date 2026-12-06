@@ -613,7 +613,11 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 			if((OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootOutlineLayer)) ||
 				(!OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootLayer)))
 				continue;
-			const IGraphics::CTextureHandle &FeetTexture = pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_FEET);
+			const CTeeRenderInfo::CSixup &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
+			const IGraphics::CTextureHandle &FeetTexture = (g_Config.m_QmWhiteFeet && !Sixup.m_aUseCustomColors[protocol7::SKINPART_FEET] &&
+									       IsDrawableTextureAlive(Graphics(), Sixup.m_aColorableTextures[protocol7::SKINPART_FEET])) ?
+									       Sixup.m_aColorableTextures[protocol7::SKINPART_FEET] :
+									       Sixup.PartTexture(protocol7::SKINPART_FEET);
 			if(!IsDrawableTextureAlive(Graphics(), FeetTexture))
 				continue;
 			Graphics()->TextureSet(FeetTexture);
@@ -636,11 +640,16 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				float ColorScale = 1.0f;
 				if(Indicate)
 					ColorScale = 0.5f;
-				Graphics()->SetColor(
-					pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].r * ColorScale,
-					pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].g * ColorScale,
-					pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].b * ColorScale,
-					pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].a * Alpha);
+				const bool WhiteFeet = g_Config.m_QmWhiteFeet && (pInfo->m_CustomColoredSkin || Sixup.m_aUseCustomColors[protocol7::SKINPART_FEET] ||
+											 IsDrawableTextureAlive(Graphics(), Sixup.m_aColorableTextures[protocol7::SKINPART_FEET]));
+				if(WhiteFeet)
+					Graphics()->SetColor(ColorScale, ColorScale, ColorScale, Alpha);
+				else
+					Graphics()->SetColor(
+						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].r * ColorScale,
+						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].g * ColorScale,
+						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].b * ColorScale,
+						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].a * Alpha);
 				Graphics()->SelectSprite7(client_data7::SPRITE_TEE_FOOT);
 			}
 
@@ -664,12 +673,10 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 		TinyTee = false;
 
 	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
-
-	// TClient：白脚皮肤只由配置与皮肤系统状态决定，与 Pass/Filling 无关。
-	// 提到循环外解析，避免每个 Tee 每帧重复做 4 次皮肤名查找与 usage 记录。
-	const CSkin *pWhiteFeetSkin = nullptr;
-	if(g_Config.m_QmWhiteFeet && pInfo->m_CustomColoredSkin)
-		pWhiteFeetSkin = GameClient()->m_Skins.FindOrNullptr(g_Config.m_QmWhiteFeetSkin);
+	// 白脚映射：只要当前皮肤存在可着色的脚部贴图，就允许用白色乘色显示。
+	// 不要求整套皮肤已经切到自定义颜色，否则未开自定义色的预览里开关完全看不出变化。
+	const bool WhiteFeet = g_Config.m_QmWhiteFeet && (pInfo->m_CustomColoredSkin ||
+								 IsDrawableTextureAlive(Graphics(), pInfo->m_ColorableRenderSkin.m_Feet));
 	// 描边在贴图之前画：整皮肤描边只有身体与脚两处，与经典皮肤的 Pass/Filling 无关。
 	if(pInfo->m_QmSkinOutlineWidth > 0 && Alpha > 0.0f)
 	{
@@ -680,9 +687,7 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 		if(pInfo->m_OriginalRenderSkin.m_QmBodyOutline && HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
 			pInfo->m_OriginalRenderSkin.m_QmBodyOutline->Render(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * (BodySize / 64.0f),
 				BodyScale * (64.0f * BodyRenderScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, pInfo->m_QmSkinOutlineWidth);
-		const auto &pFeetOutline = pWhiteFeetSkin != nullptr && IsDrawableTextureAlive(Graphics(), pWhiteFeetSkin->m_OriginalSkin.m_FeetOutline) ?
-						   pWhiteFeetSkin->m_OriginalSkin.m_QmFeetOutline :
-						   pInfo->m_OriginalRenderSkin.m_QmFeetOutline;
+		const auto &pFeetOutline = pInfo->m_OriginalRenderSkin.m_QmFeetOutline;
 		if(pFeetOutline)
 		{
 			const float FeetSize = pInfo->m_Size * (TinyTee ? TinyFeetScale * SizeMultiplier : 1.0f);
@@ -819,16 +824,20 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 					ColorScale = 0.5f;
 			}
 
+			// 白脚映射：保留当前皮肤自己的脚部色度贴图，只把乘色改成白色。
+			// 这样形状、锚点和脚部裁剪都与皮肤本身一致，不再借用 x_ninja 的脚部贴图。
+			const ColorRGBA FeetTint = WhiteFeet ? ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f) : pInfo->m_ColorFeet;
 			Graphics()->SetColor(OutLine ?
-						     TeeOutlineRenderColor(pInfo, pInfo->m_ColorFeet, Alpha) :
-						     ColorRGBA(pInfo->m_ColorFeet.r * ColorScale, pInfo->m_ColorFeet.g * ColorScale, pInfo->m_ColorFeet.b * ColorScale, Alpha));
+						     TeeOutlineRenderColor(pInfo, FeetTint, Alpha) :
+						     (WhiteFeet ? ColorRGBA(ColorScale, ColorScale, ColorScale, Alpha) :
+								  ColorRGBA(pInfo->m_ColorFeet.r * ColorScale, pInfo->m_ColorFeet.g * ColorScale, pInfo->m_ColorFeet.b * ColorScale, Alpha)));
 
 			const IGraphics::CTextureHandle *pFeetTexture = OutLine == 1 ? &pSkinTextures->m_FeetOutline : &pSkinTextures->m_Feet;
-			if(pWhiteFeetSkin != nullptr)
+			if(WhiteFeet && !pInfo->m_CustomColoredSkin)
 			{
-				const IGraphics::CTextureHandle &WhiteFeetTexture = OutLine == 1 ? pWhiteFeetSkin->m_OriginalSkin.m_FeetOutline : pWhiteFeetSkin->m_OriginalSkin.m_Feet;
-				if(IsDrawableTextureAlive(Graphics(), WhiteFeetTexture))
-					pFeetTexture = &WhiteFeetTexture;
+				const IGraphics::CTextureHandle *pWhiteFeetTexture = OutLine == 1 ? &pInfo->m_ColorableRenderSkin.m_FeetOutline : &pInfo->m_ColorableRenderSkin.m_Feet;
+				if(IsDrawableTextureAlive(Graphics(), *pWhiteFeetTexture))
+					pFeetTexture = pWhiteFeetTexture;
 			}
 			if(!IsDrawableTextureAlive(Graphics(), *pFeetTexture))
 				continue;

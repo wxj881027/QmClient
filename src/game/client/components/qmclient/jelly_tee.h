@@ -27,6 +27,7 @@ public:
 
 	void Reset();
 	SQmJellyDeform GetDeform(int ClientId, vec2 PrevVel, vec2 Vel, vec2 LookDir, bool InAir, bool WantOtherDir, float DeltaTime, vec2 ExtraDeformImpulse = vec2(0.0f, 0.0f), float ExtraCompression = 0.0f);
+	SQmJellyDeform GetPreviewDeform(size_t Sample, bool Enabled, bool Clicked, vec2 LookDir, float DeltaTime);
 
 private:
 	static constexpr int MAX_JELLY_CLIENTS = MAX_CLIENTS;
@@ -44,7 +45,9 @@ private:
 
 	CGameClient *m_pClient = nullptr;
 	std::array<CState, MAX_JELLY_CLIENTS> m_aStates{};
+	std::array<CState, 3> m_aPreviewStates{};
 
+	static SQmJellyDeform UpdateDeform(CState *pState, vec2 PrevVel, vec2 Vel, vec2 LookDir, bool InAir, bool WantOtherDir, float DeltaTime, vec2 ExtraDeformImpulse, float ExtraCompression);
 	bool IsEnabledFor(int ClientId) const;
 	CState *StateFor(int ClientId);
 };

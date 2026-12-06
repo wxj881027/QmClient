@@ -36,9 +36,6 @@ enum
 	SERVERCAPFLAG_PINGEX = 1 << 3,
 	SERVERCAPFLAG_ALLOWDUMMY = 1 << 4,
 	SERVERCAPFLAG_SYNCWEAPONINPUT = 1 << 5,
-	// Introduced in capabilities version 6. This is only an opt-in
-	// negotiation bit; legacy packet layout stays unchanged.
-	SERVERCAPFLAG_KCP = 1 << 6,
 };
 
 void RegisterUuids(CUuidManager *pManager);

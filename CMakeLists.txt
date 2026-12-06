@@ -2240,6 +2240,7 @@ set(EXPECTED_DATA
   qmclient/friendlinks/ddnet.webp
   qmclient/friendlinks/ddrace.webp
   qmclient/friendlinks/ddstats.webp
+  qmclient/friendlinks/kexusama.webp
   qmclient/friendlinks/qmclient.webp
   qmclient/friendlinks/shengyan.webp
   qmclient/friendlinks/teedata.webp
@@ -2927,7 +2928,6 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   network_conn.cpp
   network_console.cpp
   network_console_conn.cpp
-  network_kcp.cpp
   network_server.cpp
   network_stun.cpp
   packer.cpp
@@ -2974,13 +2974,6 @@ set_src(ENGINE_EXTERNAL GLOB src/engine/external
   tinyexpr.cpp
   tinyexpr.h
 )
-set(ENGINE_EXTERNAL_KCP
-  src/engine/external/kcp/ikcp.c
-  src/engine/external/kcp/ikcp.h
-  src/engine/external/kcp/LICENSE
-)
-list(APPEND ENGINE_EXTERNAL ${ENGINE_EXTERNAL_KCP})
-
 # ChaiScript for tclient
 file(GLOB_RECURSE ENGINE_EXTERNAL_CHAISCRIPT
   "${PROJECT_SOURCE_DIR}/src/engine/external/chaiscript/*.hpp"
@@ -3349,6 +3342,8 @@ if(CLIENT)
     QmUi/QmAnimCurves.h
     QmUi/QmDropdown.cpp
     QmUi/QmDropdown.h
+    QmUi/QmAlert.cpp
+    QmUi/QmAlert.h
     QmUi/QmChoiceDialog.cpp
     QmUi/QmChoiceDialog.h
     QmUi/QmPopconfirm.cpp
@@ -3540,6 +3535,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogTClientWarList.cpp
     QmUi/cards/QmCardCatalogTClientStatusBar.cpp
     QmUi/cards/QmCardCatalogTClientProfiles.cpp
+    QmUi/cards/QmProfilesLayout.h
     QmUi/cards/QmCardCatalogTClientConfigs.cpp
     QmUi/cards/QmCardCatalogTClientMain.cpp
     QmUi/cards/QmCardCatalogTClientFont.cpp
@@ -3644,6 +3640,7 @@ if(CLIENT)
     components/envelope_state.h
     components/flow.cpp
     components/flow.h
+    components/freeze_overlay.h
     components/freezebars.cpp
     components/freezebars.h
     components/ghost.cpp

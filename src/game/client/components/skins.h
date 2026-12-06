@@ -711,6 +711,12 @@ public:
 	const CSkinContainer *FindContainerOrNullptr(const char *pName, bool RequestLoad = true);
 	const CSkin *FindOrNullptr(const char *pName);
 	const CSkin *Find(const char *pName);
+	// 设置页的皮肤列表与本地预览按条目原名取皮肤，不套 cl_skin_prefix。
+	// 前缀只影响对局中的实际外观；否则填 santa 会让列表缩略图和玩家预览
+	// 都变成 santa_*，与正在浏览/编辑的条目对不上。
+	const CSkinContainer *FindContainerOrNullptrUnprefixed(const char *pName, bool RequestLoad = true);
+	const CSkin *FindUnprefixed(const char *pName);
+	const CSkin *FindOrNullptrUnprefixed(const char *pName);
 
 	void AddFavorite(const char *pName);
 	void RemoveFavorite(const char *pName);
@@ -832,6 +838,7 @@ public:
 	void RandomizeSkin(int Dummy);
 
 	const char *SkinPrefix() const;
+	bool HasEventSkinPrefix() const;
 
 	static bool IsSpecialSkin(const char *pName);
 	/**

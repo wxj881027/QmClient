@@ -2434,6 +2434,35 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 			continue;
 		}
 
+		// 官方 info 与自定义社区源可能包含同一 id（例如 away）。保留先出现的条目，
+		// 把后者的国家和服务器并入，避免筛选列表出现重复社区并丢失服务器归属。
+		const auto Existing = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&](const auto &Elem) {
+			return str_comp(Elem.Id(), NewCommunity.Id()) == 0;
+		});
+		if(Existing != m_vCommunities.end())
+		{
+			for(const auto &Country : NewCommunity.Countries())
+			{
+				const auto ExistingCountry = std::find_if(Existing->m_vCountries.begin(), Existing->m_vCountries.end(), [&](const auto &Elem) {
+					return str_comp(Elem.Name(), Country.Name()) == 0;
+				});
+				if(ExistingCountry == Existing->m_vCountries.end())
+					Existing->m_vCountries.push_back(Country);
+				else
+					ExistingCountry->m_vServers.insert(ExistingCountry->m_vServers.end(), Country.Servers().begin(), Country.Servers().end());
+			}
+			for(const auto &Type : NewCommunity.Types())
+			{
+				if(!Existing->HasType(Type.Name()))
+					Existing->m_vTypes.push_back(Type);
+			}
+			if(NewCommunity.m_HasFinishes)
+			{
+				Existing->m_HasFinishes = true;
+				Existing->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
+			}
+		}
+
 		for(const auto &Country : NewCommunity.Countries())
 		{
 			for(const auto &Server : Country.Servers())
@@ -2441,7 +2470,8 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 				m_CommunityServersByAddr.emplace(CommunityAddressKey(Server.Address()), CCommunityServer(NewCommunity.Id(), Country.Name(), Server.TypeName()));
 			}
 		}
-		m_vCommunities.push_back(std::move(NewCommunity));
+		if(Existing == m_vCommunities.end())
+			m_vCommunities.push_back(std::move(NewCommunity));
 	}
 
 	// Add default none community

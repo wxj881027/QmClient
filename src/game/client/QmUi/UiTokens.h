@@ -332,6 +332,18 @@ namespace ui_token::map_preview
 	inline constexpr float ZOOM_SMOOTH_SECONDS = 0.07f;
 } // namespace ui_token::map_preview
 
+// Tee 落水预览：背板内用实体层 tile 拼出底部地板墙与上方 freeze 区域。
+// 比例都以预览框自身尺寸为基准，不在调用点写死像素。
+namespace ui_token::tee_preview
+{
+	inline constexpr float HEIGHT_ROWS = 9.0f;
+	// 与游戏内实体层一致的 32 单位 tile；按界面缩放只做整数倍。
+	inline constexpr float TILE_SIZE = 32.0f;
+	// 三层实体地板：Tee 站在墙顶，向下发射的冻结星星也有足够空间显示。
+	inline constexpr int FLOOR_ROWS = 3;
+	inline constexpr float TEE_HEIGHT_TILES = 2.0f;
+} // namespace ui_token::tee_preview
+
 namespace ui_token::tag
 {
 	inline constexpr int MONET_HUE_COUNT = 12;
@@ -1059,32 +1071,33 @@ namespace ui_token::tclient
 	{
 		// 身份工作台：上方当前身份、下方身份库与检查器；宽屏内联，窄屏纵向堆叠。
 		inline constexpr float HERO_INLINE_MIN_WIDTH = 680.0f;
-		inline constexpr float HERO_ACTION_WIDTH_RATIO = 0.32f;
-		inline constexpr float HERO_ACTION_MIN_WIDTH = 210.0f;
-		inline constexpr float HERO_ACTION_MAX_WIDTH = 310.0f;
 		inline constexpr float HERO_TEE_SCALE = 4.0f;
 		inline constexpr float HERO_TEE_RATIO = 0.82f;
+		inline constexpr float HERO_AVATAR_MAX_WIDTH_RATIO = 0.58f;
 		inline constexpr float TEE_OFFSET_RATIO = 0.10f;
 		inline constexpr float HERO_INFO_LINES = 3.0f;
-		inline constexpr float HERO_ACTION_ROWS = 2.0f;
-		inline constexpr ColorRGBA HERO_FILL{0.25f, 0.55f, 0.85f, 0.10f};
 
 		// 身份库与检查器：两栏阈值、列宽、行高与可见行数。
 		inline constexpr float WORKSPACE_SPLIT_MIN_WIDTH = 760.0f;
-		inline constexpr float GALLERY_COLUMN_RATIO = 0.56f;
-		inline constexpr float GALLERY_COLUMN_MIN_WIDTH = 360.0f;
-		inline constexpr float INSPECTOR_COLUMN_MIN_WIDTH = 280.0f;
+		inline constexpr float GALLERY_COLUMN_RATIO = 0.50f;
+		inline constexpr float GALLERY_COLUMN_MIN_WIDTH = 320.0f;
+		inline constexpr float INSPECTOR_COLUMN_MIN_WIDTH = 320.0f;
 		inline constexpr float GALLERY_FILE_BUTTON_MAX_RATIO = 0.42f;
-		inline constexpr float GALLERY_TEE_SCALE = 2.2f;
-		inline constexpr float GALLERY_TEE_RATIO = 0.78f;
+		// 身份卡与 Hero 头像同族：同样的 Tee 缩放、比例和预览底板，读作同一套视觉。
+		inline constexpr float GALLERY_TEE_SCALE = HERO_TEE_SCALE;
+		inline constexpr float GALLERY_TEE_RATIO = HERO_TEE_RATIO;
 		inline constexpr float GALLERY_ROW_LINES = 3.0f;
 		inline constexpr float GALLERY_EMPTY_ROWS = 3.0f;
-		inline constexpr int GALLERY_VISIBLE_ROWS = 4;
+		// 双列网格：宽屏一行两张身份卡，窄到放不下两张卡时才退回单列。
+		inline constexpr int GALLERY_COLUMNS = 2;
+		inline constexpr float GALLERY_TWO_COLUMN_MIN_WIDTH = 360.0f;
+		inline constexpr float GALLERY_AVATAR_MAX_WIDTH_RATIO = 0.48f;
+		inline constexpr int GALLERY_VISIBLE_ROWS = 3;
 		inline constexpr float INSPECTOR_TEE_SCALE = 3.4f;
 		inline constexpr float INSPECTOR_TEE_RATIO = 0.78f;
 		inline constexpr float INSPECTOR_PREVIEW_LINES = 3.0f;
 		inline constexpr float INSPECTOR_LABEL_ROWS = 1.0f;
-		inline constexpr float INSPECTOR_ACTION_ROWS = 3.0f;
+		inline constexpr float INSPECTOR_ACTION_ROWS = 2.0f;
 		inline constexpr float INSPECTOR_STATUS_ROWS = 1.0f;
 		inline constexpr float PROFILE_PANEL_PADDING = 1.0f;
 		inline constexpr float PROFILE_HEADER_LINES = 1.0f;
@@ -1095,7 +1108,6 @@ namespace ui_token::tclient
 		// 原子编辑器：一次展示的原子行数、左侧标签列宽、选择器弹层尺寸。
 		inline constexpr int ATOM_COUNT = 5;
 		inline constexpr float ATOM_LABEL_WIDTH_EM = 5.0f;
-		inline constexpr float ATOM_PREVIEW_SCALE = 2.6f;
 		inline constexpr float PICKER_POPUP_WIDTH_RATIO = 0.34f;
 		inline constexpr float PICKER_POPUP_MIN_WIDTH = 320.0f;
 		inline constexpr float PICKER_POPUP_MAX_WIDTH = 460.0f;
@@ -1106,14 +1118,12 @@ namespace ui_token::tclient
 		inline constexpr float PICKER_POPUP_MARGIN_FACTOR = 2.0f;
 		inline constexpr float PICKER_TEE_RATIO = 0.74f;
 
-		// 条目装饰：选中条、字段覆盖圆点、右端跳转箭头。
-		inline constexpr float SELECTED_STRIPE_WIDTH = 2.0f;
+		// 条目装饰：字段覆盖圆点、国旗与右端跳转箭头。
 		inline constexpr float FIELD_DOT_DIAMETER_RATIO = 0.26f;
 		inline constexpr float FIELD_DOT_GAP_RATIO = 0.55f;
 		inline constexpr int FIELD_DOT_COUNT = ATOM_COUNT;
 		inline constexpr float FLAG_WIDTH_RATIO = 1.6f;
 		inline constexpr float FLAG_ASPECT_RATIO = 2.0f;
-		inline constexpr float ROW_CHEVRON_RATIO = 0.72f;
 	} // namespace ui_token::tclient::profiles
 
 	// —— 配置（Configs）页 ——
