@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,6 +65,21 @@ namespace
 	{
 		CLineInputBuffered<CFG_EDITOR_CAPACITY> m_Editor;
 		qm_cfg_editor::CEditHistory m_History;
+		struct SView
+		{
+			std::string m_Text;
+			bool m_Bom;
+			float m_Scroll;
+			size_t m_Cursor, m_Start, m_End;
+			qm_cfg_editor::CEditHistory m_History;
+		};
+		std::map<std::string, SView> m_Views;
+		CLineInputBuffered<256> m_Find, m_Replace, m_Line;
+		int m_Tool = 0;
+		bool m_FocusTool = false;
+		int m_FindDirection = 0;
+		CButtonContainer m_ApplyButton, m_FindButton, m_NextMatch, m_ReplaceMatch, m_ReplaceAll;
+		std::vector<CButtonContainer> m_vIssueButtons;
 		bool m_SaveRequested = false;
 		std::vector<QmConsoleText::SRange> m_vLinks;
 		std::string m_PressedLink;
@@ -81,6 +97,19 @@ namespace
 		bool IsDirty() const
 		{
 			return m_LoadedText != m_Editor.GetString();
+		}
+
+		void RememberView()
+		{
+			if(m_LoadedPath.empty())
+				return;
+			m_Views.erase(m_LoadedPath);
+			if(IsDirty())
+				return;
+			if(m_Views.size() >= 16)
+				m_Views.erase(m_Views.begin());
+			m_Views.emplace(m_LoadedPath, SView{m_LoadedText, m_HasBom, m_Editor.GetScrollOffsetY(),
+							      m_Editor.GetCursorOffset(), m_Editor.GetSelectionStart(), m_Editor.GetSelectionEnd(), std::move(m_History)});
 		}
 
 		void RecordEdit()
@@ -147,6 +176,74 @@ namespace
 		std::vector<qm_bind_editor::SRegisteredCommand> m_vCommands;
 		std::vector<std::string> m_vKeyNames;
 	};
+
+	void SelectCfgText(SCfgEditorState &State, CUi *pUi, size_t Start, size_t End)
+	{
+		State.m_Editor.SetCursorOffset(End);
+		State.m_Editor.SetSelection(Start, End);
+		pUi->SetActiveItem(&State.m_Editor);
+		State.m_Completion = {};
+	}
+
+	size_t CfgLineOffset(std::string_view Text, size_t Line)
+	{
+		size_t Offset = 0;
+		for(; Line > 1; --Line)
+		{
+			const size_t Next = Text.find('\n', Offset);
+			if(Next == std::string_view::npos)
+				break;
+			Offset = Next + 1;
+		}
+		return Offset;
+	}
+
+	void ToggleCfgComment(SCfgEditorState &State, CUi *pUi)
+	{
+		std::string Text = State.m_Editor.GetString();
+		const size_t Start = State.m_Editor.GetSelectionStart();
+		const size_t End = State.m_Editor.GetSelectionEnd();
+		const size_t First = Start == 0 ? 0 : Text.rfind('\n', Start - 1) + 1;
+		const size_t Last = Text.find('\n', End > Start && Text[End - 1] == '\n' ? End - 1 : End);
+		const size_t Limit = std::min(Last, Text.size());
+		std::vector<size_t> vStarts;
+		bool Remove = true;
+		for(size_t Pos = First; Pos <= Limit;)
+		{
+			const size_t Indent = Text.find_first_not_of(" \t", Pos);
+			const size_t Next = Text.find('\n', Pos);
+			if(Indent != std::string::npos && Indent < Next && Text[Indent] != '\r')
+			{
+				vStarts.push_back(Indent);
+				Remove &= Text[Indent] == '#';
+			}
+			if(Next >= Limit)
+				break;
+			Pos = Next + 1;
+		}
+		if(vStarts.empty())
+			return;
+		size_t NewStart = Start, NewEnd = End;
+		for(auto It = vStarts.rbegin(); It != vStarts.rend(); ++It)
+		{
+			const size_t Pos = *It;
+			const size_t Count = Remove && Pos + 1 < Text.size() && Text[Pos + 1] == ' ' ? 2 : 1;
+			const auto Adjust = [&](size_t &Offset) {
+				if(Offset >= Pos)
+					Offset = Remove ? Offset - std::min(Count, Offset - Pos) : Offset + 2;
+			};
+			Adjust(NewStart);
+			Adjust(NewEnd);
+			if(Remove)
+				Text.erase(Pos, Count);
+			else
+				Text.insert(Pos, "# ");
+		}
+		if(Text.size() >= CFG_EDITOR_CAPACITY)
+			return;
+		State.m_Editor.Set(Text.c_str());
+		SelectCfgText(State, pUi, NewStart, NewEnd);
+	}
 
 	std::vector<qm_cfg_editor::SIssueEntry> ValidateCfg(std::string_view Text, CBinds &Binds, IConsole &Console)
 	{
@@ -275,6 +372,9 @@ namespace
 		State.m_HasBom = HasBom;
 		State.m_History = {};
 		State.m_SaveRequested = false;
+		State.m_FindDirection = 0;
+		State.m_Tool = 0;
+		State.m_FocusTool = false;
 		State.m_PressedLink.clear();
 		State.RecordEdit();
 		State.m_Message.clear();
@@ -290,7 +390,7 @@ namespace
 		State.m_MessageIsError = IsError;
 	}
 
-	bool OpenCfgDocument(SCfgEditorState &State, IStorage *pStorage, const std::string &Path)
+	bool OpenCfgDocument(SCfgEditorState &State, IStorage *pStorage, const std::string &Path, bool RestoreView)
 	{
 		std::string Text;
 		bool HasBom = false;
@@ -299,7 +399,21 @@ namespace
 			SetMessage(State, Localize("Cannot read cfg file"), true);
 			return false;
 		}
+		if(RestoreView)
+			State.RememberView();
 		LoadCfgDocument(State, Path, Text, HasBom);
+		if(auto It = State.m_Views.find(Path); It != State.m_Views.end())
+		{
+			auto &View = It->second;
+			if(RestoreView && View.m_Text == Text && View.m_Bom == HasBom)
+			{
+				State.m_Editor.SetCursorOffset(View.m_Cursor);
+				State.m_Editor.SetSelection(View.m_Start, View.m_End);
+				State.m_Editor.SetScrollOffsetY(View.m_Scroll);
+				State.m_History = std::move(View.m_History);
+			}
+			State.m_Views.erase(It);
+		}
 		return true;
 	}
 
@@ -328,6 +442,12 @@ namespace
 		}
 		// 正在编辑的就是被改名的那份时，一起把文档路径换掉，避免下次保存又写回旧名。
 		ScanCfgFiles(State, pStorage);
+		State.m_Views.erase(NewPath);
+		if(auto View = State.m_Views.extract(OldPath); !View.empty())
+		{
+			View.key() = NewPath;
+			State.m_Views.insert(std::move(View));
+		}
 		if(Active)
 		{
 			State.m_LoadedPath = NewPath;
@@ -345,6 +465,7 @@ namespace
 			return false;
 		}
 		ScanCfgFiles(State, pStorage);
+		State.m_Views.erase(Path);
 		if(State.m_LoadedPath == Path)
 			LoadCfgDocument(State, "", "");
 		SetMessage(State, Localize("Deleted"), false);
@@ -495,12 +616,37 @@ bool CMenus::HandleCfgEditorInput(const IInput::CEvent &Event)
 		return false;
 	const int Key = Event.m_Key;
 	SCfgEditorState &State = CfgEditorState();
-	if(!State.m_Editor.IsActive() || State.m_LoadedPath.empty())
+	const bool ToolActive = State.m_Find.IsActive() || State.m_Replace.IsActive() || State.m_Line.IsActive();
+	if((!State.m_Editor.IsActive() && !ToolActive) || State.m_LoadedPath.empty())
 		return false;
+	if(State.m_Tool && Key == KEY_ESCAPE)
+	{
+		State.m_Tool = 0;
+		SelectCfgText(State, Ui(), State.m_Editor.GetSelectionStart(), State.m_Editor.GetSelectionEnd());
+		return true;
+	}
+	if(Key == KEY_F3)
+	{
+		State.m_FindDirection = Input()->ShiftIsPressed() ? -1 : 1;
+		return true;
+	}
 	State.RecordEdit();
 	if(Input()->ModifierIsPressed() && !Input()->AltIsPressed())
 	{
-		if(Key == KEY_Z || Key == KEY_Y)
+		if(Key == KEY_F || Key == KEY_H || Key == KEY_G)
+		{
+			State.m_Tool = Key == KEY_F ? 1 : Key == KEY_H ? 2 :
+									 3;
+			State.m_FocusTool = true;
+			State.m_Completion.m_Open = false;
+			return true;
+		}
+		if(Key == KEY_SLASH && !ToolActive)
+		{
+			ToggleCfgComment(State, Ui());
+			return true;
+		}
+		if(!ToolActive && (Key == KEY_Z || Key == KEY_Y))
 		{
 			State.Step(Key == KEY_Y || Input()->ShiftIsPressed());
 			return true;
@@ -511,6 +657,8 @@ bool CMenus::HandleCfgEditorInput(const IInput::CEvent &Event)
 			return true;
 		}
 	}
+	if(ToolActive)
+		return false;
 	if(Key != KEY_UP && Key != KEY_DOWN && Key != KEY_ESCAPE &&
 		Key != KEY_RETURN && Key != KEY_KP_ENTER && Key != KEY_TAB)
 		return false;
@@ -596,13 +744,14 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 				SetMessage(State, Localize("Cannot write cfg file"), true);
 				return;
 			}
+			State.RememberView();
 			LoadCfgDocument(State, NewPath, "");
 			ScanCfgFiles(State, pStorage);
 			State.m_FolderExpanded = true;
 		}
 		else
 		{
-			OpenCfgDocument(State, pStorage, Path);
+			OpenCfgDocument(State, pStorage, Path, Action == EDocumentAction::OPEN);
 		}
 	};
 	const auto RequestDocument = [&](EDocumentAction Action, const std::string &Path = std::string()) {
@@ -917,10 +1066,12 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	bool RequestBindPopup = false;
 	{
 		CUIRect Inner = Toolbar;
-		CUIRect SaveRect, RevertRect, BindRect;
+		CUIRect SaveRect, ApplyRect, FindRect, RevertRect, BindRect;
 		CUIRect UndoRect, RedoRect;
 		const float BindWidth = std::min(Inner.w * 0.28f, Metrics.m_BodySize * 10.0f);
 		Inner.VSplitRight(RowH, &Inner, &SaveRect);
+		Inner.VSplitRight(RowH, &Inner, &ApplyRect);
+		Inner.VSplitRight(RowH, &Inner, &FindRect);
 		Inner.VSplitRight(Gap, &Inner, nullptr);
 		Inner.VSplitRight(RowH, &Inner, &RedoRect);
 		Inner.VSplitRight(RowH, &Inner, &UndoRect);
@@ -1033,10 +1184,10 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		if(!RenderOnly)
 			State.m_SaveRequested = false;
 		if(CanSave && (SaveClicked || SaveRequested))
+			SaveNow(Localize("Saved"));
+		if(ui_widget::DoIconButton(Ctx, &State.m_ApplyButton, EQmIcon::PLAY, FONT_ICON_PLAY, 0, ApplyRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
+			   HasDocument && !State.m_Editor.IsEmpty(), std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
 		{
-			// 保存 = 落盘 + exec。cfg 的存在意义就是「被应用」，只写盘不生效
-			// 等于让玩家再找一个入口把同一件事做第二遍（上一版那个 Run 按钮）。
-			// 有校验问题时先拦住：半份脚本执行只会把绑定表改坏。
 			const char *pText = State.m_Editor.GetString();
 			if(qm_cfg_editor::ExecsItself(pText, State.m_LoadedPath))
 				SetMessage(State, Localize("This cfg execs itself and would loop forever"), true);
@@ -1045,14 +1196,24 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 				// 让状态栏显示具体行号及原因。
 				SetMessage(State, nullptr, false);
 			}
-			else if(SaveNow(Localize("Saved")) && *pText != '\0')
+			else if(SaveNow(Localize("Saved")))
 			{
 				if(!pConsole->ExecuteFile(State.m_LoadedPath.c_str(), IConsole::CLIENT_ID_UNSPECIFIED, true, IStorage::TYPE_SAVE, true))
 					SetMessage(State, Localize("Saved, but could not run cfg"), true);
+				else
+					SetMessage(State, Localize("Applied"), false);
 			}
 		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_ApplyButton, &ApplyRect, Localize("Save and apply"));
+		if(ui_widget::DoIconButton(Ctx, &State.m_FindButton, EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, 0, FindRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL,
+			   HasDocument, std::nullopt, false, nullptr, nullptr, -1.0f, std::nullopt))
+		{
+			State.m_Tool = 1;
+			State.m_FocusTool = true;
+		}
+		GameClient()->m_Tooltips.DoToolTip(&State.m_FindButton, &FindRect, Localize("Search"));
 		char aSaveTip[128];
-		str_format(aSaveTip, sizeof(aSaveTip), "%s (Ctrl+S)", Localize("Save and apply"));
+		str_format(aSaveTip, sizeof(aSaveTip), "%s (Ctrl+S)", Localize("Save"));
 		GameClient()->m_Tooltips.DoToolTip(&State.m_SaveButton, &SaveRect, aSaveTip);
 
 		// 「绑定到该键」是文字动作，按胶囊按钮呈现（长条自动取胶囊端头），
@@ -1060,6 +1221,96 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		if(ui_widget::SecondaryButton(Ctx, &State.m_BindButton, Localize("Bind to key"), BindRect, !HasDocument))
 			RequestBindPopup = true;
 		GameClient()->m_Tooltips.DoToolTip(&State.m_BindButton, &BindRect, Localize("Pick a key and edit the bind command"));
+	}
+
+	if(!State.m_LoadedPath.empty() && State.m_Tool)
+	{
+		CUIRect ToolRow;
+		Editor.HSplitTop(RowH, &ToolRow, &Editor);
+		const bool Jump = State.m_Tool == 3;
+		const bool Replace = State.m_Tool == 2;
+		CUIRect Primary, Next, One, All;
+		const float ButtonW = std::min(ToolRow.w * 0.19f, Metrics.m_BodySize * 8.0f);
+		ToolRow.VSplitRight(ButtonW, &ToolRow, &Next);
+		if(Replace)
+		{
+			ToolRow.VSplitRight(ButtonW, &ToolRow, &All);
+			ToolRow.VSplitRight(ButtonW, &ToolRow, &One);
+		}
+		ToolRow.VSplitLeft(Replace ? ToolRow.w * 0.5f : ToolRow.w, &Primary, &ToolRow);
+		CLineInput *pInput = Jump ? static_cast<CLineInput *>(&State.m_Line) : &State.m_Find;
+		if(!RenderOnly && State.m_FocusTool)
+		{
+			Ui()->SetActiveItem(pInput);
+			pInput->SelectAll();
+			State.m_FocusTool = false;
+		}
+		ui_widget::SInputFieldOptions Options;
+		Options.m_FontSize = UiSize;
+		Options.m_pPlaceholder = Jump ? Localize("Line") : Localize("Search");
+		Options.m_ReleaseFocusOnEnter = false;
+		ui_widget::InputField(Ctx, pInput, Primary, Options);
+		if(Replace)
+		{
+			Options.m_pPlaceholder = Localize("Replace");
+			ui_widget::InputField(Ctx, &State.m_Replace, ToolRow, Options);
+		}
+		const bool Enter = !RenderOnly && pInput->IsActive() && Ui()->HotkeyPressed(CUi::HOTKEY_ENTER);
+		if(Enter)
+			Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
+		if(ui_widget::SecondaryButton(Ctx, &State.m_NextMatch, Jump ? Localize("Go") : Localize("Next"), Next, RenderOnly) || Enter)
+		{
+			if(Jump)
+			{
+				const size_t Offset = CfgLineOffset(State.m_Editor.GetString(), std::max(1L, std::strtol(State.m_Line.GetString(), nullptr, 10)));
+				State.m_Tool = 0;
+				SelectCfgText(State, Ui(), Offset, Offset);
+			}
+			else
+				State.m_FindDirection = 1;
+		}
+		if(Replace)
+		{
+			const std::string_view Needle = State.m_Find.GetString();
+			const bool OneClicked = ui_widget::SecondaryButton(Ctx, &State.m_ReplaceMatch, Localize("Replace"), One, RenderOnly || Needle.empty());
+			const bool AllClicked = ui_widget::SecondaryButton(Ctx, &State.m_ReplaceAll, Localize("Replace all"), All, RenderOnly || Needle.empty());
+			if(OneClicked || AllClicked)
+			{
+				std::string Text = State.m_Editor.GetString();
+				const std::string_view Replacement = State.m_Replace.GetString();
+				size_t Pos = OneClicked ? Text.find(Needle, State.m_Editor.GetSelectionStart()) : Text.find(Needle);
+				if(OneClicked && Pos == std::string::npos)
+					Pos = Text.find(Needle);
+				const size_t First = Pos;
+				while(Pos != std::string::npos && Text.size() - Needle.size() + Replacement.size() < CFG_EDITOR_CAPACITY)
+				{
+					Text.replace(Pos, Needle.size(), Replacement);
+					Pos = AllClicked ? Text.find(Needle, Pos + Replacement.size()) : std::string::npos;
+				}
+				if(First != std::string::npos && Pos == std::string::npos && Text != State.m_Editor.GetString())
+				{
+					State.m_Editor.Set(Text.c_str());
+					SelectCfgText(State, Ui(), First, First + Replacement.size());
+				}
+			}
+		}
+	}
+	if(!RenderOnly && State.m_FindDirection)
+	{
+		const std::string_view Needle = State.m_Find.GetString();
+		const std::string_view Text = State.m_Editor.GetString();
+		if(!Needle.empty())
+		{
+			const size_t Start = State.m_Editor.GetSelectionStart();
+			size_t Match = State.m_FindDirection > 0 ? Text.find(Needle, State.m_Editor.GetSelectionEnd()) :
+				       Start == 0                ? std::string_view::npos :
+								   Text.rfind(Needle, Start - 1);
+			if(Match == std::string_view::npos)
+				Match = State.m_FindDirection > 0 ? Text.find(Needle) : Text.rfind(Needle);
+			if(Match != std::string_view::npos)
+				SelectCfgText(State, Ui(), Match, Match + Needle.size());
+		}
+		State.m_FindDirection = 0;
 	}
 
 	// ==== 正文：行号槽 + 当前行高亮 + 语法着色 + 多行输入 ====
@@ -1357,6 +1608,27 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 		State.m_ExecScroll.Begin(&RailList, &ScrollOffset, &ScrollParams);
 		std::string OpenPath;
 		float RowY = RailList.y + ScrollOffset.y;
+		State.m_vIssueButtons.resize(State.m_vIssues.size());
+		for(size_t Index = 0; Index < State.m_vIssues.size(); ++Index)
+		{
+			const auto &Issue = State.m_vIssues[Index];
+			CUIRect Row{RailList.x, RowY, RailList.w, RowH};
+			RowY += RowH;
+			if(!State.m_ExecScroll.AddRect(Row))
+				continue;
+			char aLine[24];
+			str_format(aLine, sizeof(aLine), "L%zu", Issue.m_Line);
+			ui_widget::SListItemProps Props;
+			Props.m_pTrailingText = aLine;
+			Props.m_Disabled = RenderOnly;
+			const char *pMessage = Localize(qm_cfg_editor::IssueMessage(Issue.m_Issue));
+			if(ui_widget::ListItem(Ctx, &State.m_vIssueButtons[Index], pMessage, Row, Props) && !RenderOnly)
+			{
+				const size_t Offset = CfgLineOffset(State.m_Editor.GetString(), Issue.m_Line);
+				SelectCfgText(State, Ui(), Offset, Offset);
+			}
+			GameClient()->m_Tooltips.DoToolTipForRect(&State.m_vIssueButtons[Index], &Row, pMessage);
+		}
 		State.m_vExecRows.resize(State.m_vExecRefs.size());
 		if(State.m_ExecsItself)
 		{
