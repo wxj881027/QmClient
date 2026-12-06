@@ -73,6 +73,7 @@ void CPlayer::Reset()
 	m_QmActivityTicks = 0;
 	m_QmHighPingMuteApplied = false;
 	m_QmHighPingSamples = 0;
+	m_QmHighPingMuteUntil = 0;
 	mem_zero(&m_QmLastInput, sizeof(m_QmLastInput));
 	m_QmHasLastInput = false;
 	m_Moderating = false;

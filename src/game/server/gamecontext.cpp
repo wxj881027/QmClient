@@ -2675,20 +2675,13 @@ void CGameContext::QmCheckHighPingJoinMute()
 			continue;
 
 		pPlayer->m_QmHighPingMuteApplied = true;
-		const std::optional<CMute> ExistingMute = m_Mutes.IsMuted(Server()->ClientAddr(ClientId), true);
-		if(ExistingMute.has_value() && !ExistingMute->m_InitialDelay)
-			continue;
-
-		int Seconds = QM_HIGH_PING_JOIN_MUTE_SECONDS;
-		if(ExistingMute.has_value())
-			Seconds = maximum(Seconds, ExistingMute->SecondsLeft() + QM_HIGH_PING_JOIN_MUTE_SECONDS);
-		if(!m_Mutes.Mute(Server()->ClientAddr(ClientId), Seconds, "High ping join delay", Server()->ClientName(ClientId), true))
-			continue;
+		const int MuteTicks = QM_HIGH_PING_JOIN_MUTE_SECONDS * Server()->TickSpeed();
+		pPlayer->m_QmHighPingMuteUntil = maximum(pPlayer->m_QmHighPingMuteUntil, Now + MuteTicks);
 
 		char aBuf[128];
-		str_format(aBuf, sizeof(aBuf), "检测到高延迟（%d ms），已额外限制发言 %d 秒。", Info.m_Latency, QM_HIGH_PING_JOIN_MUTE_SECONDS);
+		str_format(aBuf, sizeof(aBuf), "检测到高延迟（%d ms），已限制本客户端发言 %d 秒。", Info.m_Latency, QM_HIGH_PING_JOIN_MUTE_SECONDS);
 		SendChatTarget(ClientId, aBuf);
-		dbg_msg("qm_antibot", "high-ping join mute cid=%d ping=%d seconds=%d", ClientId, Info.m_Latency, Seconds);
+		dbg_msg("qm_antibot", "high-ping join mute cid=%d ping=%d seconds=%d scope=client", ClientId, Info.m_Latency, QM_HIGH_PING_JOIN_MUTE_SECONDS);
 	}
 }
 
@@ -2791,6 +2784,18 @@ void CGameContext::OnSayNetMessage(const CNetMsg_Cl_Say *pMsg, int ClientId, con
 		// 命中广告关键词直接按 IP 禁言 5 分钟，并丢弃本条消息。
 		if(QmHandleAdKeyword(ClientId, pMsg->m_pMessage, "chat"))
 			return;
+
+		const int HighPingRemaining = pPlayer->m_QmHighPingMuteUntil - Server()->Tick();
+		if(HighPingRemaining > 0)
+		{
+			const int HighPingSeconds = (HighPingRemaining + Server()->TickSpeed() - 1) / Server()->TickSpeed();
+			pPlayer->m_LastChat = Server()->Tick();
+			char aBuf[128];
+			str_format(aBuf, sizeof(aBuf), "检测到高延迟，你将在 %d 秒后可以发言。", HighPingSeconds);
+			SendChatTarget(ClientId, aBuf);
+			dbg_msg("qm_antibot", "drop chat high-ping mute cid=%d seconds=%d", ClientId, HighPingSeconds);
+			return;
+		}
 
 		// 进服后一直没有任何输入活动（移动、视角、聊天框、记分板、武器或表情）
 		// 的连接不允许发言；只要有一次轻微活动就放行。
@@ -5418,10 +5423,7 @@ bool CGameContext::ProcessSpamProtection(int ClientId, bool RespectChatInitialDe
 		char aChatMessage[128];
 		if(Muted->m_InitialDelay)
 		{
-			if(str_comp(Muted->m_aReason, "High ping join delay") == 0)
-				str_format(aChatMessage, sizeof(aChatMessage), "检测到高延迟，你将在 %d 秒后可以发言。", Muted->SecondsLeft());
-			else
-				str_format(aChatMessage, sizeof(aChatMessage), "本服务器有初始聊天延迟，你将在 %d 秒后可以发言。", Muted->SecondsLeft());
+			str_format(aChatMessage, sizeof(aChatMessage), "本服务器有初始聊天延迟，你将在 %d 秒后可以发言。", Muted->SecondsLeft());
 		}
 		else
 		{
@@ -5578,6 +5580,16 @@ void CGameContext::WhisperId(int ClientId, int VictimId, const char *pMessage)
 	// 影子禁言同样覆盖私聊，避免被限制的账号改用私聊继续投放广告。
 	if(m_apPlayers[ClientId]->m_QmShadowMutedUntil > Server()->Tick())
 		return;
+	const int HighPingRemaining = m_apPlayers[ClientId]->m_QmHighPingMuteUntil - Server()->Tick();
+	if(HighPingRemaining > 0)
+	{
+		const int HighPingSeconds = (HighPingRemaining + Server()->TickSpeed() - 1) / Server()->TickSpeed();
+		char aBuf[128];
+		str_format(aBuf, sizeof(aBuf), "检测到高延迟，你将在 %d 秒后可以私聊。", HighPingSeconds);
+		SendChatTarget(ClientId, aBuf);
+		dbg_msg("qm_antibot", "drop whisper high-ping mute cid=%d seconds=%d", ClientId, HighPingSeconds);
+		return;
+	}
 	if(Server()->GetAuthedState(ClientId) == AUTHED_NO && !m_apPlayers[ClientId]->m_Moderating &&
 		!m_apPlayers[ClientId]->m_QmHasActivity &&
 		Server()->Tick() - m_apPlayers[ClientId]->m_JoinTick > QM_ACTIVITY_GRACE_SECONDS * Server()->TickSpeed())

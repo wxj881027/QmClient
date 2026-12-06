@@ -708,6 +708,8 @@ void CGameContext::ConQmAntibotStatus(IConsole::IResult *pResult, void *pUserDat
 		const std::optional<CMute> Muted = pSelf->m_Mutes.IsMuted(pSelf->Server()->ClientAddr(ClientId), true);
 		const int MuteSeconds = Muted.has_value() ? std::max(0, Muted->SecondsLeft()) : 0;
 		const int ShadowSeconds = std::max(0, (pPlayer->m_QmShadowMutedUntil - Now) / pSelf->Server()->TickSpeed());
+		const int HighPingRemaining = pPlayer->m_QmHighPingMuteUntil - Now;
+		const int HighPingSeconds = HighPingRemaining > 0 ? (HighPingRemaining + pSelf->Server()->TickSpeed() - 1) / pSelf->Server()->TickSpeed() : 0;
 		Players++;
 		if(!pPlayer->m_QmHasActivity)
 			NoActivity++;
@@ -718,7 +720,7 @@ void CGameContext::ConQmAntibotStatus(IConsole::IResult *pResult, void *pUserDat
 			ClientId, pSelf->Server()->ClientName(ClientId), Ping, pPlayer->m_QmHasActivity, pPlayer->m_QmActivityTicks,
 			pPlayer->QmHumanScore(), pPlayer->m_QmSeenChatting, pPlayer->m_QmSeenScoreboard,
 			pPlayer->m_QmSeenWeaponSwitch, pPlayer->m_QmSeenTargetMove, pPlayer->m_QmSeenEmote,
-			pPlayer->IsAfk(), MuteSeconds, ShadowSeconds, pPlayer->m_QmHighPingMuteApplied);
+			pPlayer->IsAfk(), MuteSeconds, ShadowSeconds, HighPingSeconds);
 		pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "qm_antibot", aBuf);
 	}
 

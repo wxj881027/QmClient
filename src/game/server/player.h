@@ -237,6 +237,7 @@ public:
 	int m_QmActivityTicks;
 	bool m_QmHighPingMuteApplied;
 	int m_QmHighPingSamples;
+	int m_QmHighPingMuteUntil;
 	CNetObj_PlayerInput m_QmLastInput;
 	bool m_QmHasLastInput;
 	int QmHumanScore() const;
