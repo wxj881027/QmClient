@@ -119,10 +119,8 @@ namespace qm_card_catalog
 							g_Config.m_ClMouseFollowfactor = 0;
 					}
 				}
-				static CSettingsConditionalRows s_SmoothDynamicCameraRows;
-				if(s_SmoothDynamicCameraRows.Update(g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto SmoothDynamicCameraRevealScope = SettingsDependentRows::Reveal("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
-					const CSettingsContentRevealScope SmoothDynamicCameraRevealScope(pMenus->Ui(), Flow, s_SmoothDynamicCameraRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
 					{
 						if(g_Config.m_ClDyncamSmoothness)
@@ -316,7 +314,8 @@ namespace qm_card_catalog
 					return;
 				const CSettingsContentRevealScope SectionRevealScope(pMenus->Ui(), Flow, SectionReveal);
 				const auto DoRetention = [&](bool Enabled, int *pMax, const char *pId, const char *pText) {
-					if(!Enabled)
+					const auto RetentionRows = SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled);
+					if(!RetentionRows)
 						return;
 					// 行距归这一行自己声明；旧写法在行尾补一格、下面再补分区档，会叠成 3×。
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))

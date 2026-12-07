@@ -443,3 +443,62 @@ TEST(SettingsPersonalization, DrawAndReadOnlyInputCannotChangeExpansion)
 	EXPECT_TRUE(State.Expanded("card-a"));
 	EXPECT_NE(Card.Resolve()->Find("detail"), nullptr);
 }
+
+TEST(SettingsContentLayout, DisabledMotionSnapsBothDirections)
+{
+	CSettingsRowReveal Spring;
+	EXPECT_TRUE(Spring.Update(true, 0, 0));
+	EXPECT_FLOAT_EQ(Spring.Visual(0).m_Fade, 1);
+	EXPECT_FALSE(Spring.Update(false, 0, 0));
+	EXPECT_FLOAT_EQ(Spring.Visual(0).m_Fade, 0);
+}
+
+TEST(SettingsContentLayout, ReducedAndFullSpringsReverseWithTheirCurrentVelocity)
+{
+	for(int Level : {1, 2})
+	{
+		SCOPED_TRACE(Level);
+		CSettingsRowReveal Spring;
+		EXPECT_FALSE(Spring.Update(false, 0, Level));
+		Spring.Update(true, 0.016f, Level);
+		const float Opening = Spring.Visual(Level).m_Fade;
+		ASSERT_GT(Opening, 0);
+		ASSERT_LT(Opening, 1);
+		Spring.Update(false, 0.001f, Level);
+		EXPECT_GT(Spring.Visual(Level).m_Fade, Opening);
+		Spring.Update(false, 0.032f, Level);
+		const float Closing = Spring.Visual(Level).m_Fade;
+		Spring.Update(true, 0.001f, Level);
+		EXPECT_LT(Spring.Visual(Level).m_Fade, Closing);
+		for(int i = 0; i < 100; ++i)
+			Spring.Update(true, 0.016f, Level);
+		EXPECT_FLOAT_EQ(Spring.Visual(Level).m_Fade, 1);
+		for(int i = 0; i < 100; ++i)
+			Spring.Update(false, 0.016f, Level);
+		EXPECT_FALSE(Spring.Update(false, 0, Level));
+	}
+}
+
+TEST(SettingsContentLayout, ReplayingInputInTheSameFrameAdvancesTheSpringOnlyOnce)
+{
+	CSettingsRowReveal Spring;
+	Spring.Update(false, 0, 2, true, 1);
+	Spring.Update(true, 0.016f, 2, true, 2);
+	const float Progress = Spring.Visual(2).m_Fade;
+	ASSERT_GT(Progress, 0);
+	Spring.Update(true, 0.016f, 2, true, 2);
+	EXPECT_FLOAT_EQ(Spring.Visual(2).m_Fade, Progress);
+	Spring.Update(true, 0.016f, 2, true, 3);
+	EXPECT_GT(Spring.Visual(2).m_Fade, Progress);
+}
+
+TEST(SettingsContentLayout, ReducedMotionOpensFasterThanFullMotion)
+{
+	CSettingsRowReveal Reduced, Full;
+	Reduced.Update(false, 0, 1);
+	Full.Update(false, 0, 2);
+	Reduced.Update(true, 0.016f, 1);
+	Full.Update(true, 0.016f, 2);
+	EXPECT_GT(Reduced.Visual(1).m_Fade, Full.Visual(2).m_Fade);
+	EXPECT_LT(Reduced.Visual(1).m_Fade, 1.0f);
+}

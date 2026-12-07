@@ -2059,6 +2059,12 @@ namespace ui_token::motion
 		Spring.m_RestVelocity = 0.01f;
 		return Spring;
 	}();
+	inline constexpr SUiSpringConfig ROW_REVEAL_REDUCED_SPRING = [] {
+		auto Spring = SUiSpringConfig::FromResponse(0.14f, 1.0f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
 	inline constexpr SUiSpringConfig ROW_REVEAL_CLOSE_SPRING = [] {
 		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.16f, 1.0f);
 		Spring.m_RestEpsilon = 0.002f;

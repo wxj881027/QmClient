@@ -84,11 +84,8 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pValue, pId, pLabel, pValue);
 	};
 	Checkbox("tee-color-freeze", Localize("Use colored skins for frozen tees"), &g_Config.m_QmColorFreeze);
-	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	static CSettingsConditionalRows s_ColorFreezeRows;
-	if(s_ColorFreezeRows.Update(g_Config.m_QmColorFreeze, FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto Reveal = SettingsDependentRows::Reveal("color-freeze", this, Flow, g_Config.m_QmColorFreeze))
 	{
-		const CSettingsContentRevealScope Reveal(Ui(), Flow, s_ColorFreezeRows.Fade(g_Config.m_QmUiMotionLevel));
 		CUIRect Row;
 		if(Flow.Control("tee-color-freeze-darken", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TEE, -1, "tee-color-freeze-darken", &g_Config.m_QmColorFreezeDarken, &g_Config.m_QmColorFreezeDarken, &Row, Localize("Frozen color darkening"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -96,10 +93,8 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	}
 	Checkbox("tee-freeze-katana", Localize("Show katana on frozen players"), &g_Config.m_QmFreezeKatana);
 	Checkbox("tee-white-feet", Localize("Render all custom colored feet as white feet skin"), &g_Config.m_QmWhiteFeet);
-	static CSettingsConditionalRows s_WhiteFeetRows;
-	if(s_WhiteFeetRows.Update(g_Config.m_QmWhiteFeet, FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto Reveal = SettingsDependentRows::Reveal("white-feet", this, Flow, g_Config.m_QmWhiteFeet))
 	{
-		const CSettingsContentRevealScope Reveal(Ui(), Flow, s_WhiteFeetRows.Fade(g_Config.m_QmUiMotionLevel));
 		CUIRect Row;
 		if(Flow.Control("tee-white-feet-skin", Metrics.m_InputHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 		{
@@ -152,7 +147,8 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		static int s_ProjectileDurationId;
 		Slider(Shadow, "qmclient-emoticon-projectile-duration", Localize("Emoticon projectile duration"), &s_ProjectileDurationId, &g_Config.m_QmEmoticonProjectileDuration, 1, 10, " s");
 	}
-	if(!g_Config.m_QmSkinChangeTransition)
+	const auto SkinTransitionRows = SettingsDependentRows::Reveal("skin-transition", this, Flow, g_Config.m_QmSkinChangeTransition);
+	if(!SkinTransitionRows)
 		return;
 	CUIRect Row, LabelColumn, ControlColumn;
 	auto RenderDropDown = [&](const char *pTextId, const char *pText, int *pValue, int MaxValue, const char **ppNames, int NumNames, CUi::SDropDownState &State, CScrollRegion &ScrollRegion) {

@@ -167,10 +167,8 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				}
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			static CSettingsConditionalRows s_ReplayOptionsRows;
-			if(s_ReplayOptionsRows.Update(g_Config.m_ClReplays, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto ReplayOptionsRevealScope = SettingsDependentRows::Reveal("replay-options", this, Flow, g_Config.m_ClReplays))
 			{
-				const CSettingsContentRevealScope ReplayOptionsRevealScope(Ui(), Flow, s_ReplayOptionsRows.Fade(g_Config.m_QmUiMotionLevel));
 				if(Flow.Control("replay-length", DDNetMetrics.m_LineHeight, Button))
 				{
 					DoDDNetNumericField("ddnet-replay-default-length", &g_Config.m_ClReplayLength, &g_Config.m_ClReplayLength, Button, Localize("Default length"), 10, 600, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
@@ -193,10 +191,8 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClRaceGhost, &Button, Localize("Show a ghost of your best time after crossing the start line"));
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			static CSettingsConditionalRows s_RaceGhostRows;
-			if(s_RaceGhostRows.Update(g_Config.m_ClRaceGhost, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto RaceGhostRevealScope = SettingsDependentRows::Reveal("race-ghost", this, Flow, g_Config.m_ClRaceGhost))
 			{
-				const CSettingsContentRevealScope RaceGhostRevealScope(Ui(), Flow, s_RaceGhostRows.Fade(g_Config.m_QmUiMotionLevel));
 				if(Flow.Control("show-ghost", DDNetMetrics.m_LineHeight, Button))
 				{
 					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceShowGhost, "Show ghost", Localize("Show ghost"), g_Config.m_ClRaceShowGhost, &Button) && CanCommit)
@@ -222,10 +218,8 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				}
 				// 组边界这一档保持无条件声明（同文件其它开关块同写法）：收起时它照样占位，
 				// 展开那一帧不会先少一档再补回来；块内子选项关掉就整块不声明，打开时走行展开动画。
-				static CSettingsConditionalRows s_RaceSaveGhostRows;
-				if(s_RaceSaveGhostRows.Update(g_Config.m_ClRaceSaveGhost, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto RaceSaveGhostRevealScope = SettingsDependentRows::Reveal("race-save-ghost", this, Flow, g_Config.m_ClRaceSaveGhost))
 				{
-					const CSettingsContentRevealScope RaceSaveGhostRevealScope(Ui(), Flow, s_RaceSaveGhostRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("ghost-save-best", DDNetMetrics.m_LineHeight, Button))
 					{
 						if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhostSaveBest, "Only save improvements", Localize("Only save improvements"), g_Config.m_ClRaceGhostSaveBest, &Button) && CanCommit)
@@ -258,8 +252,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			// 约定 A：影子不透明度是「显示其他玩家」的内部配置项（从属行）。
 			// 主控关闭时整行不参与布局、不占高、不可交互；用 != OFF 覆盖「仅己方队伍」，
 			// 那条路径同样会画出半透明的其他玩家影子。
-			static SettingsDependentRows s_ShowOthersOpacityRows;
-			if(const auto ShowOthersOpacityRows = s_ShowOthersOpacityRows.Reveal(Ui(), Flow, g_Config.m_ClShowOthers != SHOW_OTHERS_OFF, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto ShowOthersOpacityRows = SettingsDependentRows::Reveal("show-others-opacity", this, Flow, g_Config.m_ClShowOthers != SHOW_OTHERS_OFF))
 			{
 				if(Flow.Control("show-others-opacity", DDNetMetrics.m_LineHeight, Button))
 				{
@@ -310,8 +303,6 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
 			CUIRect Button;
 			CPerfTimer PredictionSectionTimer;
-			const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-			const int MotionLevel = g_Config.m_QmUiMotionLevel;
 			const float AntiPingPlayersHeight = ResolveSettingsRadioRowLayout(ContentRect, 3, DDNetMetrics).m_Height;
 
 			// 预测余量：标签用新名，旧名「预测边距 / prediction margin」与配置名进 tooltip，
@@ -338,8 +329,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				}
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			static SettingsDependentRows s_AntiPingRows;
-			if(const auto AntiPingRows = s_AntiPingRows.Reveal(Ui(), Flow, g_Config.m_ClAntiPing != 0, FrameDt, MotionLevel))
+			if(const auto AntiPingRows = SettingsDependentRows::Reveal("anti-ping", this, Flow, g_Config.m_ClAntiPing != 0))
 			{
 				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button))
 				{
@@ -356,8 +346,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 					}
 				}
 				// 冻结玩家是 Interact 档的从属行：选 Off / All 时不参与布局、不占高。
-				static SettingsDependentRows s_AntiPingFrozenRows;
-				if(const auto AntiPingFrozenRows = s_AntiPingFrozenRows.Reveal(Ui(), Flow, QmAntiPingPlayersSettings::ShowsFrozenOption(g_Config.m_ClAntiPingPlayers), FrameDt, MotionLevel))
+				if(const auto AntiPingFrozenRows = SettingsDependentRows::Reveal("anti-ping-frozen", this, Flow, QmAntiPingPlayersSettings::ShowsFrozenOption(g_Config.m_ClAntiPingPlayers)))
 				{
 					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
 					{
@@ -405,8 +394,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			// 约定 A：最大包份数是上行冗余发送的从属行。
-			static SettingsDependentRows s_UpstreamRedundancyRows;
-			if(const auto UpstreamRedundancyRows = s_UpstreamRedundancyRows.Reveal(Ui(), Flow, g_Config.m_QmUpstreamRedundancy != 0, FrameDt, MotionLevel))
+			if(const auto UpstreamRedundancyRows = SettingsDependentRows::Reveal("upstream-redundancy", this, Flow, g_Config.m_QmUpstreamRedundancy != 0))
 			{
 				if(Flow.Control("upstream-redundancy-copies", DDNetMetrics.m_LineHeight, Button))
 					DoDDNetNumericField("ddnet-upstream-redundancy-copies", &g_Config.m_QmUpstreamRedundancyMaxCopies, &g_Config.m_QmUpstreamRedundancyMaxCopies, Button, Localize("Maximum packet copies"), 2, 3);

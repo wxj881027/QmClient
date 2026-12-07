@@ -22,6 +22,7 @@
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -205,9 +206,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		if(Flow.Control(pKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			DoLine_ColorPicker(&Id, Metrics, &Row, pTitle, &Value, color_cast<ColorRGBA>(ColorHSLA(Default)), false);
 	};
-	static SettingsDependentRows s_ColorRows;
 	{
-		const auto Reveal = s_ColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+		const auto Reveal = SettingsDependentRows::Reveal("color", this, Flow, g_Config.m_QmEntityCustomColors != 0);
 		if(Reveal)
 		{
 			ColorRow(s_aEntityColorIds[0], "entity-death-color", Localize("Kill"), g_Config.m_QmEntityDeathColor, CConfig::ms_QmEntityDeathColor);
@@ -223,29 +223,26 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 			ColorRow(s_QmEntityWallColorNoHookId, "entity-wall-color-nohook", Localize("Unhookable wall fill color"), g_Config.m_QmEntityWallColorNoHook, CConfig::ms_QmEntityWallColorNoHook);
 		}
 	}
-	static SettingsDependentRows s_OutlineRows;
 	{
-		const auto Reveal = s_OutlineRows.Reveal(Ui(), Flow, g_Config.m_QmEntitySurfaceOutline != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+		const auto Reveal = SettingsDependentRows::Reveal("outline", this, Flow, g_Config.m_QmEntitySurfaceOutline != 0);
 		if(Reveal)
 		{
 			static int s_OutlineWidthInputId;
 			RenderSlider(&s_OutlineWidthInputId, &g_Config.m_QmEntitySurfaceOutlineWidth, "m_QmEntitySurfaceOutlineWidth", Localize("Width"), 1, 16, "");
 			RenderToggle(&g_Config.m_QmEntityCustomOutlineColors, "entity-outline-colors", Localize("Custom outline colors"), &g_Config.m_QmEntityCustomOutlineColors);
-			static SettingsDependentRows s_OutlineColorRows;
-			const auto ColorReveal = s_OutlineColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityCustomOutlineColors != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+			const auto ColorReveal = SettingsDependentRows::Reveal("outline-color", this, Flow, g_Config.m_QmEntityCustomOutlineColors != 0);
 			if(ColorReveal)
 			{
 				RenderToggle(&g_Config.m_QmEntityUnifiedOutlineColor, "entity-unified-outline-color", Localize("Use one outline color"), &g_Config.m_QmEntityUnifiedOutlineColor);
-				static SettingsDependentRows s_UnifiedOutlineColorRows;
-				const auto UnifiedColorReveal = s_UnifiedOutlineColorRows.Reveal(Ui(), Flow, g_Config.m_QmEntityUnifiedOutlineColor != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-				if(UnifiedColorReveal)
+				CSettingsExclusiveReveal Fallback;
+				auto &PaletteGroup = QmSettingsExclusiveGroup("outline-palette", Fallback);
+				PaletteGroup.Update(g_Config.m_QmEntityUnifiedOutlineColor ? 0 : 1, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 0); Branch.Visible())
 				{
 					static CButtonContainer s_UnifiedOutlineColorId;
 					ColorRow(s_UnifiedOutlineColorId, "entity-unified-outline-color-value", Localize("Common outline color"), g_Config.m_QmEntityOutlineColor, CConfig::ms_QmEntityOutlineColor);
 				}
-				static SettingsDependentRows s_IndividualOutlineRows;
-				const auto IndividualColorReveal = s_IndividualOutlineRows.Reveal(Ui(), Flow, g_Config.m_QmEntityUnifiedOutlineColor == 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-				if(IndividualColorReveal)
+				if(const CSettingsExclusiveBranchScope Branch(Ui(), Flow, PaletteGroup, 1); Branch.Visible())
 				{
 					static CButtonContainer s_aOutlineColorIds[8];
 					ColorRow(s_aOutlineColorIds[0], "entity-outline-solid-color", Localize("Hookable tiles"), g_Config.m_QmOutlineColorSolid, CConfig::ms_QmOutlineColorSolid);
@@ -257,6 +254,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 					ColorRow(s_aOutlineColorIds[6], "entity-outline-death-color", Localize("Kill"), g_Config.m_QmOutlineColorKill, CConfig::ms_QmOutlineColorKill);
 					ColorRow(s_aOutlineColorIds[7], "entity-outline-tele-color", Localize("Tele"), g_Config.m_QmOutlineColorTele, CConfig::ms_QmOutlineColorTele);
 				}
+				Flow.SpaceExact(PaletteGroup.SlotPadding());
 			}
 		}
 	}
@@ -267,10 +265,8 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
 			g_Config.m_ClTextEntities ^= 1;
 	}
-	static CSettingsConditionalRows s_TextEntitiesSizeRows;
-	if(s_TextEntitiesSizeRows.Update(g_Config.m_ClTextEntities, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto TextEntitiesSizeRevealScope = SettingsDependentRows::Reveal("text-entities-size", this, Flow, g_Config.m_ClTextEntities))
 	{
-		const CSettingsContentRevealScope TextEntitiesSizeRevealScope(Ui(), Flow, s_TextEntitiesSizeRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("text-entities-size", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			CUIRect LabelColumn, ControlColumn;
@@ -736,8 +732,7 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 			g_Config.m_QmShowCollisionHitbox = 0;
 		}
 	}
-	static SettingsDependentRows s_HitboxRows;
-	const auto HitboxRows = s_HitboxRows.Reveal(Ui(), Flow, HitboxModeEnabled, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+	const auto HitboxRows = SettingsDependentRows::Reveal("hitbox", this, Flow, HitboxModeEnabled);
 	if(!HitboxRows)
 		return;
 
@@ -834,7 +829,8 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 		}
 	}
 
-	if(!g_Config.m_QmWeaponSwitchAnim && !g_Config.m_QmWeaponReloadAnim)
+	const auto WeaponAnimationRows = SettingsDependentRows::Reveal("weapon-animation", this, Flow, g_Config.m_QmWeaponSwitchAnim || g_Config.m_QmWeaponReloadAnim);
+	if(!WeaponAnimationRows)
 		return;
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:weapon_animation", CurrentSettingsContentMetrics(), &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
@@ -852,7 +848,7 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, Min, Max, pSuffix, PrewarmOnly);
 	};
 
-	if(g_Config.m_QmWeaponReloadAnim)
+	if(const auto WeaponReloadRows = SettingsDependentRows::Reveal("weapon-reload", this, Flow, g_Config.m_QmWeaponReloadAnim))
 	{
 		static int s_QmWeaponReloadAnimProbabilityInputId;
 		RenderValue("qmclient-weapon-reload-animation-probability", "Weapon reload animation probability", &s_QmWeaponReloadAnimProbabilityInputId, &g_Config.m_QmWeaponReloadAnimProbability, 0, 100, "%");
@@ -873,7 +869,8 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 			g_Config.m_QmWeaponSwitchAnimScope = NewScope;
 	}
 
-	if(!g_Config.m_QmWeaponSwitchAnim)
+	const auto WeaponSwitchRows = SettingsDependentRows::Reveal("weapon-switch", this, Flow, g_Config.m_QmWeaponSwitchAnim);
+	if(!WeaponSwitchRows)
 		return;
 
 	static int s_QmWeaponSwitchAnimDurationInputId;
@@ -903,7 +900,8 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmChatBubble, "qmclient-chat-bubble-enable", Localize("Show chat bubbles above players"), &g_Config.m_QmChatBubble);
-	if(!g_Config.m_QmChatBubble)
+	const auto ChatBubbleRows = SettingsDependentRows::Reveal("chat-bubble", this, Flow, g_Config.m_QmChatBubble);
+	if(!ChatBubbleRows)
 		return;
 
 	CUIRect StyleRow, StyleLabel, StyleControl;
@@ -1012,7 +1010,8 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 
 	// 下面这一行自己声明行距，这里不再补边界行距。
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmChatBubbleCustomColors, "qm-chat-bubble-custom-colors", Localize("Use custom colors"), &g_Config.m_QmChatBubbleCustomColors);
-	if(!g_Config.m_QmChatBubbleCustomColors)
+	const auto BubbleColorsRows = SettingsDependentRows::Reveal("bubble-colors", this, Flow, g_Config.m_QmChatBubbleCustomColors);
+	if(!BubbleColorsRows)
 		return;
 
 	static CButtonContainer s_ChatBubbleBgColorId;
@@ -1122,10 +1121,8 @@ void CMenus::RenderQmVisualSpectatorModeContent(CUIRect &Content, float LineHeig
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCinematicCamera, "qmclient-spectator-smoothing", Localize("Smooth free spectator camera"), &g_Config.m_QmCinematicCamera);
-	static CSettingsConditionalRows s_CinematicCameraRows;
-	if(s_CinematicCameraRows.Update(g_Config.m_QmCinematicCamera, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto CinematicCameraRevealScope = SettingsDependentRows::Reveal("cinematic-camera", this, Flow, g_Config.m_QmCinematicCamera))
 	{
-		const CSettingsContentRevealScope CinematicCameraRevealScope(Ui(), Flow, s_CinematicCameraRows.Fade(g_Config.m_QmUiMotionLevel));
 		static int s_SmoothnessInputId;
 		CUIRect Row, LabelColumn, ControlColumn;
 		const bool HasRow = Flow.Control("qm-spectator-smoothness", LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
@@ -1156,7 +1153,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmZoomInstantReverse, "Instant zoom reverse", Localize("Instant zoom reverse"), &g_Config.m_QmZoomInstantReverse);
 
-	if(g_Config.m_QmCameraDrift)
+	if(const auto DriftRows = SettingsDependentRows::Reveal("drift", this, Flow, g_Config.m_QmCameraDrift))
 	{
 		static int s_QmCameraDriftAmountInputId;
 		static int s_QmCameraDriftSmoothnessInputId;
@@ -1164,7 +1161,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderValue("qmclient-camera-drift-smoothness", "Drift smoothness", &s_QmCameraDriftSmoothnessInputId, &g_Config.m_QmCameraDriftSmoothness, 0, 100, "%");
 		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDriftReverse, "Drift direction", Localize("Drift direction"), &g_Config.m_QmCameraDriftReverse);
 	}
-	if(g_Config.m_QmDynamicFov)
+	if(const auto DynamicFovRows = SettingsDependentRows::Reveal("dynamic-fov", this, Flow, g_Config.m_QmDynamicFov))
 	{
 		static int s_QmDynamicFovAmountInputId;
 		static int s_QmDynamicFovSmoothnessInputId;
@@ -1205,7 +1202,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 			}
 		}
 	}
-	if(g_Config.m_QmAspectPreset == 6)
+	if(const auto CustomAspectRows = SettingsDependentRows::Reveal("custom-aspect", this, Flow, g_Config.m_QmAspectPreset == 6))
 	{
 		static int s_QmAspectRatioInputId;
 		const int OldAspectRatio = g_Config.m_QmAspectRatio;

@@ -3445,6 +3445,7 @@ private:
 	friend CMenusSettingsControls;
 	// 卡片目录分类模块经该桥接取用下面的私有内容渲染/输入助手（见 QmCardCatalog.h）。
 	friend struct qm_card_catalog::QmCardRenderHook;
+	friend class SettingsDependentRows;
 	CMenusStart m_MenusStart;
 
 	static int GhostlistFetchCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser);

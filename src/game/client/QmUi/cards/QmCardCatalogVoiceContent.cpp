@@ -22,6 +22,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -138,10 +139,8 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	if(Flow.Control("voice-enabled", LineHeight, Row))
 		DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceEnable, "Enable voice", Localize("Enable voice"), &g_Config.m_QmVoiceEnable, &Row, LineHeight);
 
-	static CSettingsConditionalRows s_VoiceEnableRows;
-	if(s_VoiceEnableRows.Update(g_Config.m_QmVoiceEnable, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto VoiceEnableRevealScope = SettingsDependentRows::Reveal("voice-enable", this, Flow, g_Config.m_QmVoiceEnable))
 	{
-		const CSettingsContentRevealScope VoiceEnableRevealScope(Ui(), Flow, s_VoiceEnableRows.Fade(g_Config.m_QmUiMotionLevel));
 		// 语音状态分区标题：只保留标题本身（副标题说明和标题挤成两行会把整块读成正文）。
 		// §9.1 分区标题统一入口：字号、颜色、段前距全部由 DoSettingsSectionHeading 定档，
 		// 卡内不再自己写标题 lambda。
@@ -407,9 +406,6 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 		// 展开状态仍写回原来的配置位（m_QmVoiceShowAdvanced），行 id 不变，
 		// 所以设置搜索与持久化都不用另存一份状态。
 		static CButtonContainer s_VoiceAdvancedFoldRowButton;
-		static CSettingsRowReveal s_VoiceAdvancedSectionReveal;
-		const bool VoiceAdvancedDeclared = s_VoiceAdvancedSectionReveal.Update(g_Config.m_QmVoiceShowAdvanced != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-		const SQmListEntryVisual VoiceAdvancedVisual = s_VoiceAdvancedSectionReveal.Visual(g_Config.m_QmUiMotionLevel);
 		CUIRect VoiceAdvancedFoldRow;
 		// 折叠行就是普通一行，行前只留一档行距（不再画分割线）。
 		if(Flow.Control("voice-advanced", LineHeight, VoiceAdvancedFoldRow, ui_token::settings::RowGap(LineSpacing)))
@@ -423,21 +419,20 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			if(VoiceAdvancedClicked && Flow.Input() && !ReadOnly)
 				g_Config.m_QmVoiceShowAdvanced = g_Config.m_QmVoiceShowAdvanced ? 0 : 1;
 		}
-		if(VoiceAdvancedDeclared)
+		const float AdvancedProgress = QmSettingsRowProgress("voice-advanced-section", g_Config.m_QmVoiceShowAdvanced != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+		if(AdvancedProgress > 0.0f)
 		{
 			// 块内第一行（voice-connection-status）自己声明行距，折叠行之后不再额外补 Space。
 			// 显隐复用统一曲线：高度按进度长出来，收起时先收高度再停声明。
-			const CSettingsContentRevealScope VoiceAdvancedRevealScope(Ui(), Flow, VoiceAdvancedVisual.m_Fade);
+			const CSettingsContentRevealScope VoiceAdvancedRevealScope(Ui(), Flow, AdvancedProgress, "voice-advanced-section", 0.0f, !g_Config.m_QmVoiceShowAdvanced);
 			if(Flow.Control("voice-connection-status", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			{
 				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceShowConnectionStatus, "Show voice connection status", Localize("Show voice connection status"), &g_Config.m_QmVoiceShowConnectionStatus, &Row, LineHeight);
 			}
 
 			// 状态块和其它条件行一样走入場动画：高度从 0 长出来、内容淡入，关掉时先收高度再停声明。
-			static CSettingsConditionalRows s_VoiceStatusRows;
-			if(s_VoiceStatusRows.Update(g_Config.m_QmVoiceShowConnectionStatus, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto VoiceStatusRevealScope = SettingsDependentRows::Reveal("voice-status", this, Flow, g_Config.m_QmVoiceShowConnectionStatus))
 			{
-				const CSettingsContentRevealScope VoiceStatusRevealScope(Ui(), Flow, s_VoiceStatusRows.Fade(g_Config.m_QmUiMotionLevel));
 				AddVoiceSectionLabel(Localize("Current status"), Localize("Start here to quickly diagnose if the issue is with device, server, or room"));
 				RenderVoiceStatusRow("voice-status-mic", Localize("Microphone"), LocalizeVoiceUiMicStatus(VoiceUiStatus));
 				RenderVoiceStatusRow("voice-status-speaker", Localize("Speaker"), LocalizeVoiceUiOutputStatus(VoiceUiStatus));
@@ -567,7 +562,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if((g_Config.m_QmVoiceNoiseSuppressEnable == 1 ? 1 : 0) != 0)
+			if(const auto NoiseRows = SettingsDependentRows::Reveal("noise-strength", this, Flow, g_Config.m_QmVoiceNoiseSuppressEnable == 1))
 			{
 				if(Flow.Control("voice-noise-strength", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 				{
@@ -587,7 +582,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceAgcEnable, "Auto gain control for mic (AGC, experimental)", Localize("Auto gain control for mic (AGC, experimental)"), &g_Config.m_QmVoiceAgcEnable, &Row, LineHeight);
 			}
 
-			if(g_Config.m_QmVoiceVadEnable)
+			if(const auto VadOptionsRows = SettingsDependentRows::Reveal("vad-options", this, Flow, g_Config.m_QmVoiceVadEnable))
 			{
 				if(Flow.Control("voice-vad-threshold", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 				{
@@ -630,7 +625,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceStereo, "Enable stereo positioning", Localize("Enable stereo positioning"), &g_Config.m_QmVoiceStereo, &Row, LineHeight);
 			}
 
-			if(g_Config.m_QmVoiceStereo)
+			if(const auto StereoOptionsRows = SettingsDependentRows::Reveal("stereo-options", this, Flow, g_Config.m_QmVoiceStereo))
 			{
 				if(Flow.Control("voice-stereo-width", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 				{
