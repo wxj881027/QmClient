@@ -4055,6 +4055,8 @@ if(CLIENT)
     components/qmclient/settings_asset_memory.h
     components/qmclient/settings_asset_list_merge.h
     components/qmclient/settings_asset_queue.h
+    components/qmclient/workshop_texture_catalog.cpp
+    components/qmclient/workshop_texture_catalog.h
     components/qmclient/settings_asset_search_view.h
     components/qmclient/settings_text_gap_sampler.h
     components/qmclient/search_answers.cpp
@@ -6305,6 +6307,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/assets_preview_memory_accounting_test.cpp
     src/test/unit/qmclient/settings/settings_asset_preview_lifecycle_test.cpp
     src/test/unit/qmclient/settings/settings_asset_priority_test.cpp
+    src/test/unit/qmclient/settings/workshop_texture_catalog_test.cpp
     src/test/unit/qmclient/settings/settings_asset_admission_test.cpp
     src/test/unit/qmclient/settings/settings_resource_visible_range_test.cpp
     src/test/unit/qmclient/settings/settings_runtime_cache_test.cpp
@@ -6574,6 +6577,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/map_image_decode_job.cpp
     src/game/client/components/qmclient/vote_map_library.cpp
     src/game/client/components/qmclient/vote_map_loader.cpp
+    src/game/client/components/qmclient/workshop_texture_catalog.cpp
     src/game/client/components/qmclient/hammer_hit_detection.cpp
     src/game/client/components/qmclient/axiom_scores.cpp
     src/game/client/components/qmclient/axiom_scores_data.cpp
