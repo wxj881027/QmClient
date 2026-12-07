@@ -42,7 +42,10 @@ namespace QmMusicLyrics
 			const float Preview = Paint.m_Style == EWorldLyricStyle::KARAOKE ? world_lyrics::PREVIEW_ALPHA : 0.0f;
 			const float Opacity = mix(Preview, 1.0f, Sung);
 			if(Paint.m_Pass == ETextPaintPass::SHADOW)
-				return ui_token::color::NEUTRAL_WHITE.WithAlpha(Opacity);
+			{
+				// 描边纹理包含字芯，半透明预告和羽化带下减弱透过填充的暗色。
+				return ui_token::color::NEUTRAL_WHITE.WithAlpha(Opacity * Opacity);
+			}
 			const ColorRGBA Highlight = WorldLyricPaletteColor(Paint.m_Palette, Position.y);
 			if(Paint.m_Pass == ETextPaintPass::GLOW)
 			{
@@ -171,6 +174,7 @@ namespace QmMusicLyrics
 		m_Particles = {};
 		m_EmissionLine = 0;
 		m_EmissionCharacter = 0.0f;
+		m_BakeZoom = 0.0f;
 		m_HasHeadingPosition = false;
 	}
 
@@ -215,6 +219,7 @@ namespace QmMusicLyrics
 		if(m_Epoch != State.Epoch())
 		{
 			m_Epoch = State.Epoch();
+			m_BakeZoom = 0.0f;
 			m_Stack = {};
 			m_Particles = {};
 			m_EmissionLine = 0;
@@ -230,13 +235,15 @@ namespace QmMusicLyrics
 			~SRestoreScreen() { m_Graphics.MapScreen(m_Screen); }
 		};
 		const SRestoreScreen RestoreScreen{Graphics, CScreenRect(vec2(X0, Y0), vec2(X1, Y1))};
-		constexpr unsigned BASE_FLAGS = TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET;
-		TextRender.SetRenderFlags(BASE_FLAGS | (Zooming ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
+		TextRender.SetRenderFlags(TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE |
+					  TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.TextOutlineColor(ui_token::color::NEUTRAL_WHITE);
 		TextRender.SetFontPreset(EFontPreset::DEFAULT_FONT);
-		// 缩放期间复用固定密度，停稳后按实际缩放排版；镜头平移不影响排版投影。
-		Graphics.MapScreenToGameInterface(0.0f, 0.0f, Zooming ? 1.0f : Zoom);
+		// 新行沿用缩放起手时的字形密度，实际绘制仍逐帧跟随镜头。
+		if(!Zooming || m_BakeZoom <= 0.0f)
+			m_BakeZoom = Zoom;
+		Graphics.MapScreenToGameInterface(0.0f, 0.0f, m_BakeZoom);
 
 		CWorldLyricStack::TBounds aBounds;
 		std::array<float, CWorldLyricsState::SLOT_COUNT> aAlphas{};
@@ -257,8 +264,6 @@ namespace QmMusicLyrics
 			const auto &Line = State.Lines()[Slot];
 			auto &aRows = m_aaRows[Slot];
 			const auto Visual = WorldLyricVisual(Line, Now);
-			const bool Subpixel = Zooming || Line.m_FadeAt >= 0.0 || Visual.m_Alpha < 1.0f;
-			TextRender.SetRenderFlags(BASE_FLAGS | (Subpixel ? TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT : 0));
 			float Height = 0.0f;
 			float Width = 0.0f;
 			int Rows = 0;

@@ -1,8 +1,11 @@
+#include <engine/client/glyph_outline.h>
+
 #include <game/client/components/qmclient/music_lyrics/music_world_lyrics.h>
 
 #include <test/support/prediction_allocation_failure.h>
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <new>
@@ -10,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -39,6 +43,22 @@ namespace
 		EFailure m_ContainerDeleteFailure = EFailure::NONE;
 		int m_ContainerDeleteCalls = 0;
 		int m_VertexColorCalls = 0;
+		struct SGlyphUpload
+		{
+			size_t m_Width;
+			size_t m_Height;
+			std::vector<uint8_t> m_vPixels;
+		};
+		bool m_RecordGlyphUploads = false;
+		std::vector<SGlyphUpload> m_vGlyphUploads;
+
+		bool UpdateTextTexture(CTextureHandle Texture, int X, int Y, size_t Width, size_t Height, uint8_t *pData, bool Moved) override
+		{
+			if(m_RecordGlyphUploads)
+				m_vGlyphUploads.push_back({Width, Height, {pData, pData + Width * Height}});
+			return CRealUiTestGraphics::UpdateTextTexture(Texture, X, Y, Width, Height, pData, Moved);
+		}
+
 		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};
 
 		void QuadsDrawTL(const CQuadItem *pItems, int Num) override
@@ -165,20 +185,20 @@ TEST_F(MusicWorldLyricsRenderer, SuccessfulRowsReuseTheirContainerAndRestoreCall
 	EXPECT_TRUE(Device().m_Containers.empty());
 }
 
-TEST_F(MusicWorldLyricsRenderer, SettledLyricsKeepPixelSizedGlyphsWhileDriftingByFractionalPixels)
+TEST_F(MusicWorldLyricsRenderer, SettledLyricsKeepWorldLineHeightWhileDriftingByFractionalPixels)
 {
-	SetLine("H");
+	m_State.Reset();
+	SetLine("H\nH");
 	Device().m_TextBuffering = false;
 	Device().m_RecordLegacyText = true;
 	const vec2 Camera{40.3f, 80.45f};
 	DrawAt(1.0, 2.0f, false, Camera);
-	ASSERT_FALSE(Device().m_vLegacyDraws.empty());
+	ASSERT_GE(Device().m_vLegacyDraws.size(), 2u);
 	const auto Quad = Device().m_vLegacyDraws.back().m_Item;
 	const auto Screen = Device().m_LegacyDrawScreen;
 	const vec2 Scale = Device().ScreenSize() / Screen.Size();
-	const vec2 Size = vec2(Quad.m_Width, Quad.m_Height) * Scale;
-	for(const float Pixel : {Size.x, Size.y})
-		EXPECT_NEAR(Pixel, std::round(Pixel), 0.001f);
+	const auto Previous = Device().m_vLegacyDraws[Device().m_vLegacyDraws.size() - 2].m_Item;
+	EXPECT_NEAR(Quad.m_Y - Previous.m_Y, QmMusicLyrics::world_lyrics::MAIN_SIZE, 0.001f);
 
 	Device().m_vLegacyDraws.clear();
 	DrawAt(1.0 + 1.0 / 240.0, 2.0f, false, Camera);
@@ -190,6 +210,56 @@ TEST_F(MusicWorldLyricsRenderer, SettledLyricsKeepPixelSizedGlyphsWhileDriftingB
 	const float DriftPixels = std::abs(NextY - FirstY);
 	EXPECT_GT(DriftPixels, 0.001f);
 	EXPECT_LT(DriftPixels, 0.999f);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, AtlasOutlineUsesFivePercentAcrossBothUiThresholds)
+{
+	using namespace QmMusicLyrics;
+	m_State.Reset();
+	SetLine("H");
+	Device().MapScreenToGameInterface(0.0f, 0.0f, 1.0f);
+	const float DefaultPixels = world_lyrics::MAIN_SIZE * Device().ScreenPixelScale().y;
+	PrepareCallerState();
+	DrawAt(1.0, 1.0f, false);
+	Device().m_RecordGlyphUploads = true;
+	for(int Pixels : {17, 18, 48, 49})
+	{
+		SCOPED_TRACE(Pixels);
+		Device().m_vGlyphUploads.clear();
+		DrawAt(1.0, DefaultPixels / Pixels, false);
+		ASSERT_EQ(Device().m_vGlyphUploads.size(), 2u);
+		const auto &Fill = Device().m_vGlyphUploads.front();
+		const auto &Outline = Device().m_vGlyphUploads.back();
+		ASSERT_EQ(Fill.m_Width, Outline.m_Width);
+		ASSERT_EQ(Fill.m_Height, Outline.m_Height);
+		ASSERT_FALSE(Fill.m_vPixels.empty());
+		ASSERT_GT(*std::max_element(Fill.m_vPixels.begin(), Fill.m_vPixels.end()), 0);
+		std::vector<uint8_t> vExpected(Fill.m_vPixels.size());
+		QmGrowGlyphOutlineContinuous(Fill.m_vPixels.data(), vExpected.data(), Fill.m_Width, Fill.m_Height, Pixels / 20.0f);
+		EXPECT_EQ(Outline.m_vPixels, vExpected);
+		ExpectCallerState();
+	}
+}
+
+TEST_F(MusicWorldLyricsRenderer, FadeAndZoomFromNonDefaultDensityKeepTheBakedRows)
+{
+	using namespace QmMusicLyrics;
+	m_State.Reset();
+	SetLine("main", "translation", static_cast<int>(EDisplayLanguage::BILINGUAL));
+	DrawAt(0.1, 1.6f, false);
+	ASSERT_EQ(Device().m_Containers.size(), 2u);
+	const auto Containers = Device().m_Containers;
+	DrawAt(1.0, 1.6f, false);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	DrawAt(1.1, 1.7f, true);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	DrawAt(1.2, 2.0f, true);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	DrawAt(1.3, 2.0f, false);
+	ASSERT_EQ(Device().m_Containers.size(), 2u);
+	for(const auto &Entry : Containers)
+		EXPECT_FALSE(Device().m_Containers.contains(Entry.first));
 	ExpectCallerState();
 }
 
@@ -206,6 +276,19 @@ TEST_F(MusicWorldLyricsRenderer, ZoomFramesReuseTheContainerUntilTheZoomSettles)
 	DrawAt(1.2, 2.0f, false);
 	ASSERT_EQ(Device().m_Containers.size(), 1u);
 	EXPECT_GT(Device().m_BufferBytes, Bytes);
+	ExpectCallerState();
+}
+
+TEST_F(MusicWorldLyricsRenderer, NewTranslationDuringZoomUsesTheExistingLyricDensity)
+{
+	using namespace QmMusicLyrics;
+	DrawAt(1.0, 1.6f, false);
+	SetLine("abc", "translation", static_cast<int>(EDisplayLanguage::BILINGUAL));
+	DrawAt(1.1, 2.0f, true);
+	ASSERT_EQ(Device().m_Containers.size(), 2u);
+	const auto Containers = Device().m_Containers;
+	DrawAt(1.2, 1.6f, false);
+	EXPECT_EQ(Device().m_Containers, Containers);
 	ExpectCallerState();
 }
 
@@ -405,6 +488,7 @@ TEST_F(MusicWorldLyricsRenderer, FeatheredRevealSubmitsNoTextOrOutlineAtZeroAndR
 
 TEST_F(MusicWorldLyricsRenderer, CharacterPositionsUseRealWrappedLayoutAndUtf8Codepoints)
 {
+	Text().SetRenderFlags(TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET);
 	STextContainerIndex Index;
 	CTextCursor Cursor;
 	Cursor.m_FontSize = 22.0f;
