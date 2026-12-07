@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <engine/keys.h>
 
 #include <game/client/QmUi/SettingsRowReveal.h>
@@ -102,7 +104,7 @@ TEST_F(QmSettingsDependentRows, DrawUsesNaturalRowsInsideThePublishedParentClip)
 	EXPECT_FLOAT_EQ(m_Text.y, 84);
 	EXPECT_FLOAT_EQ(m_Text.h, 36);
 	EXPECT_FLOAT_EQ(pLayout->Find("editor")->m_Rect.h, 40);
-	EXPECT_FLOAT_EQ(m_Clip.x, ParentClip.x);
+	EXPECT_FLOAT_EQ(m_Clip.x, std::max(ParentClip.x, 40.0f + ExpectedIndent));
 	EXPECT_FLOAT_EQ(m_Clip.y, ParentClip.y);
 	EXPECT_NEAR(m_Clip.y + m_Clip.h, 40 + pLayout->Find("below")->m_Rect.y, 0.001f);
 	EXPECT_FLOAT_EQ(m_Ui.ClipArea()->h, ParentClip.h);
