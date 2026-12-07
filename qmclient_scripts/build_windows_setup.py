@@ -53,6 +53,10 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	source = source.resolve(strict=True)
 	if not source.is_dir() or not (source / "DDNet.exe").is_file():
 		raise ValueError("source must contain the prepared normal-client setup payload")
+	# 安装版从任意位置启动时，SteamAPI_Init 依赖 exe 旁的 steam_appid.txt；
+	# 在安装器构建入口强制校验，避免调用方漏传后悄悄产出无法被 Steam 识别的包。
+	if not (source / "steam_appid.txt").is_file():
+		raise ValueError("source must contain steam_appid.txt for Steam recognition")
 	output = output.resolve()
 	native_build = native_build.resolve()
 	if native_build == output:
