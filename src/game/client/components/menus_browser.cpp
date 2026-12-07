@@ -1153,7 +1153,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		{
 			GameClient()->m_Tooltips.DoToolTip(&Col.m_Id, &Col.m_Rect, Localize("Sort by number of QmClient players"));
 		}
-		if(HasHeaderFavorite && !BlockHeaderButton)
+		// 调宽/换列手势只屏蔽表头排序，不应让悬浮热区把收藏按钮整颗隐藏。
+		if(HasHeaderFavorite)
 		{
 			static CButtonContainer s_HeaderFavoriteButton;
 			bool FavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly != 0;
