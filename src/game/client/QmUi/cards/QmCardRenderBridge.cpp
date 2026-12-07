@@ -25,9 +25,9 @@ bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionCheckboxRow(CMenus *pMen
 	return pMenus->RenderQmFunctionCheckboxRow(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly), pTooltip);
 }
 
-bool qm_card_catalog::QmCardRenderHook::RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue)
+bool qm_card_catalog::QmCardRenderHook::RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
 {
-	return pMenus->RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue);
+	return pMenus->RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, pTooltip);
 }
 
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualStreamerContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing)
@@ -73,6 +73,11 @@ void qm_card_catalog::QmCardRenderHook::RenderQmVisualCameraViewContent(CMenus *
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualSkinAppearanceContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	pMenus->RenderQmVisualSkinAppearanceContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
+}
+
+void qm_card_catalog::QmCardRenderHook::RenderQmVisualSkinTransitionContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+{
+	pMenus->RenderQmVisualSkinTransitionContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
 
 void qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresActorContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
@@ -270,11 +275,6 @@ void qm_card_catalog::QmCardRenderHook::RenderQmAppearancePresetContent(CMenus *
 void qm_card_catalog::QmCardRenderHook::RenderQmConsoleContent(CMenus *pMenus, CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
 {
 	pMenus->RenderQmConsoleContent(Content, Metrics, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
-
-void qm_card_catalog::QmCardRenderHook::RenderQmChatCompletionContent(CMenus *pMenus, CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
-{
-	pMenus->RenderQmChatCompletionContent(Content, Metrics, PrewarmOnly);
 }
 
 void qm_card_catalog::QmCardRenderHook::RenderQmSelfKillProtectionContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)

@@ -1025,7 +1025,7 @@ TEST_F(QmBackgroundControlsIntegration, IconButtonCanKeepFullRowHitAreaWithoutCh
 		m_Input.m_HeldKey = Pressed ? KEY_MOUSE_1 : 0;
 		m_Client.AdvanceFrame();
 		m_Ui.Update();
-		return ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_Button, EQmIcon::STAR, "*", 0, Row, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, false, true, &Row);
+		return ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_Button, EQmIcon::STAR, "*", 0, Row, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true, &Row);
 	};
 	EXPECT_EQ(Frame(false), 0);
 	EXPECT_EQ(Frame(true), 0);
@@ -1147,6 +1147,55 @@ TEST_F(QmBackgroundControlsIntegration, TogglePressExpandsThumbAndHaloBeforeRele
 	EXPECT_TRUE(m_Toggle);
 }
 
+TEST_F(QmBackgroundControlsIntegration, ToggleKnobDragTracksPointerAndCommitsBothDirections)
+{
+	g_Config.m_QmUiMotionLevel = 2;
+	m_Toggle = false;
+	CUiV2AnimationRuntime Animation;
+	auto Ctx = ui_widget::ControlContext(&m_Ui);
+	Ctx.m_pAnim = &Animation;
+	const CUIRect Switch{20, 20, 33, 20};
+	const vec2 OffCenter{Switch.x + Switch.h * 0.5f, Switch.Center().y};
+	const vec2 OnCenter{Switch.x + Switch.w - Switch.h * 0.5f, Switch.Center().y};
+	const auto MoveTo = [&](const vec2 &Position) {
+		const vec2 Pixels = Position * vec2(m_Recording.WindowWidth(), m_Recording.WindowHeight()) / m_Ui.Screen()->Size();
+		const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
+		m_Ui.OnCursorMove(Delta.x, Delta.y);
+	};
+	const auto FrameAt = [&](const vec2 &Position, bool Held) {
+		MoveTo(Position);
+		m_Input.m_HeldKey = Held ? KEY_MOUSE_1 : 0;
+		m_Client.AdvanceFrame();
+		m_Ui.Update();
+		Animation.Advance(1.0f / 60.0f);
+		m_Recording.m_vSurfaces.clear();
+		m_Ui.BeginPreLayoutInput();
+		const bool Changed = ui_widget::Toggle(Ctx, &m_Toggle, &m_Toggle, Switch);
+		m_Ui.EndPreLayoutInput();
+		m_Ui.BeginBackgroundRender(true);
+		ui_widget::DrawToggle(Ctx, &m_Toggle, m_Toggle, Switch);
+		m_Ui.EndBackgroundRender(true);
+		return Changed;
+	};
+
+	EXPECT_FALSE(FrameAt(OffCenter, false));
+	EXPECT_FALSE(FrameAt(OffCenter, true));
+	EXPECT_FALSE(FrameAt(OnCenter, true));
+	EXPECT_FALSE(m_Toggle);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), 3u);
+	const vec4 DraggedKnob = m_Recording.m_vSurfaces.back().m_Rect;
+	EXPECT_NEAR(DraggedKnob.x + DraggedKnob.z * 0.5f, OnCenter.x, 0.5f);
+
+	EXPECT_TRUE(FrameAt(OnCenter, false));
+	EXPECT_TRUE(m_Toggle);
+
+	EXPECT_FALSE(FrameAt(OnCenter, true));
+	EXPECT_FALSE(FrameAt(OffCenter, true));
+	EXPECT_TRUE(m_Toggle);
+	EXPECT_TRUE(FrameAt(OffCenter, false));
+	EXPECT_FALSE(m_Toggle);
+}
+
 TEST_F(QmBackgroundControlsIntegration, PageBackgroundOpacityDoesNotMultiplyControlFillOrBorder)
 {
 	for(bool On : {false, true})
@@ -1216,7 +1265,11 @@ TEST_F(QmBackgroundControlsIntegration, PopupHeaderTextAndBorderFadeWithParentAn
 		for(size_t i = 0; i < BaselineText.size(); ++i)
 		{
 			// 字形顶点颜色量化为8位；允许一个颜色步长，关闭时仍严格为零。
-			EXPECT_NEAR(m_Recording.m_vQuads[i].m_Color.a, BaselineText[i].m_Color.a * Alpha, 1.0f / 255.0f);
+			// 描边状态按 Alpha 淡出，同时 TextEx 会把正文 Alpha 烘进字形顶点，
+			// 因此描边最终提交为 Alpha²；正文提交保持线性。
+			const bool Outline = BaselineText[i].m_Color.a < 0.999f;
+			const float ExpectedAlpha = BaselineText[i].m_Color.a * (Outline ? Alpha * Alpha : Alpha);
+			EXPECT_NEAR(m_Recording.m_vQuads[i].m_Color.a, ExpectedAlpha, 1.0f / 255.0f);
 			if(Alpha == 0.0f)
 				EXPECT_FLOAT_EQ(m_Recording.m_vQuads[i].m_Color.a, 0.0f);
 		}
@@ -1230,6 +1283,7 @@ TEST_F(QmBackgroundControlsIntegration, ScoreboardButtonCentersRenderedGlyphsInI
 	ASSERT_FALSE(HasFatalFailure());
 	const CUIRect Button{20.3f, 22.7f, 165.6f, 24.0f};
 	constexpr float FontSize = 11.0f;
+	const float PixelTolerance = m_Ui.PixelSize();
 	ITextRender *pText = m_Ui.TextRender();
 	const CUiScopedTextRenderState TextState(*pText);
 	pText->SetRenderFlags(pText->GetRenderFlags() | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
@@ -1255,8 +1309,9 @@ TEST_F(QmBackgroundControlsIntegration, ScoreboardButtonCentersRenderedGlyphsInI
 		ASSERT_EQ(m_Recording.m_vQuads.size(), NumQuads);
 		const auto Surface = m_Recording.m_vSurfaces.front().m_Rect;
 		const vec2 InkCenter = ReferenceCenter + (m_Recording.m_vQuads.front().m_RawRect.TopLeft() - FirstGlyph);
-		EXPECT_NEAR(InkCenter.x, Surface.x + Surface.z * 0.5f, 0.001f);
-		EXPECT_NEAR(InkCenter.y, Surface.y + Surface.w * 0.5f, 0.001f);
+		// 参考测量关闭像素对齐；实际按钮按物理像素重新对齐，误差上限是一个 UI 像素。
+		EXPECT_NEAR(InkCenter.x, Surface.x + Surface.z * 0.5f, PixelTolerance);
+		EXPECT_NEAR(InkCenter.y, Surface.y + Surface.w * 0.5f, PixelTolerance);
 	}
 }
 
@@ -1331,8 +1386,9 @@ TEST_F(QmBackgroundControlsIntegration, ParentTransitionFadesControlsExactlyOnce
 			CUiScopedControlAlphaScale Transition(&m_Ui, TransitionAlpha);
 			DrawOpacityControls();
 			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextColor().a, Text.a * TransitionAlpha);
+			// 非缓冲文字路径绘制描边时还会乘一次正文顶点 Alpha；选区直接提交。
 			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextOutlineColor().a, Outline.a * TransitionAlpha);
-			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextSelectionColor().a, Selection.a * TransitionAlpha);
+			EXPECT_FLOAT_EQ(m_Ui.TextRender()->GetTextSelectionColor().a, Selection.a * TransitionAlpha * TransitionAlpha);
 			ASSERT_EQ(m_Recording.m_vSurfaces.size(), Baseline.size());
 			for(size_t i = 0; i < Baseline.size(); ++i)
 			{

@@ -402,7 +402,9 @@ float CornerRadius(vec2 Point, vec4 CornerRadii)
 
 float SdfFeather(float DistanceValue, float PixelSize)
 {
-	return max(PixelSize, length(vec2(dFdx(DistanceValue), dFdy(DistanceValue))));
+	// 像素足迹是方形：沿距离场法线的投影宽度是 |dFdx| + |dFdy|。
+	// 欧氏长度只有它的 1/√2（45° 斜边少约 29.3%），圆弧斜段因此发硬、发锯齿。
+	return max(PixelSize, abs(dFdx(DistanceValue)) + abs(dFdy(DistanceValue)));
 }
 
 float Coverage(float DistanceValue, float PixelSize)

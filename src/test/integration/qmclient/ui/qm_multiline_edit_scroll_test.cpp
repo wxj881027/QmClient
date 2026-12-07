@@ -100,6 +100,38 @@ TEST_F(QmMultilineEditScroll, ShortTextNeverScrolls)
 	EXPECT_LE(m_Field.GetScrollOffsetY(), 0.001f);
 }
 
+TEST_F(QmMultilineEditScroll, ClickAfterNewlineInsertsOnTheEmptySecondLine)
+{
+	m_Field.Set("1wada\n");
+	Focus();
+	const vec2 SecondLine = m_Field.GetCaretPosition();
+	ASSERT_GT(SecondLine.y, m_Rect.y);
+
+	auto &Selection = *m_Field.GetMouseSelection();
+	Selection.m_Selecting = true;
+	Selection.m_PressMouse = Selection.m_ReleaseMouse = SecondLine + vec2(8.0f, 3.0f);
+	m_Field.Render(&m_Rect, 12.0f, TEXTALIGN_TL, true, m_Rect.w, 3.0f);
+	EXPECT_EQ(m_Field.GetCursorOffset(), 6u);
+	EXPECT_NEAR(m_Field.GetCaretPosition().y, SecondLine.y, 0.01f);
+	TypeText("x");
+	EXPECT_STREQ(m_Field.GetString(), "1wada\nx");
+}
+
+TEST_F(QmMultilineEditScroll, OffsetsDistinguishBothSidesOfConsecutiveNewlines)
+{
+	m_Field.Set("中\n\nend");
+	Focus();
+	float PreviousY = m_Rect.y - 1.0f;
+	for(size_t Offset : {3u, 4u, 5u})
+	{
+		m_Field.SetCursorOffset(Offset);
+		m_Field.SelectNothing();
+		Draw();
+		EXPECT_GT(m_Field.GetCaretPosition().y, PreviousY) << Offset;
+		PreviousY = m_Field.GetCaretPosition().y;
+	}
+}
+
 TEST_F(QmMultilineEditScroll, ZeroHeightAnchorPreservesBottomAlignment)
 {
 	// 控制台传入零高度的底部锚点，输入文字应始终排在锚点上方。

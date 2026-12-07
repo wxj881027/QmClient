@@ -93,8 +93,15 @@ namespace qm_card_catalog
 		case EQmModuleId::Background3D: return ResolveQmHudBackground3DRevision(g_Config.m_Qm3DParticles != 0, g_Config.m_Qm3DParticlesColorMode == 1, g_Config.m_Qm3DParticlesGlow != 0, g_Config.m_Qm3DParticlesTrail != 0, g_Config.m_Qm3DParticlesPulse != 0, g_Config.m_Qm3DParticlesTwinkle != 0);
 		case EQmModuleId::GoresDrownBoard: return g_Config.m_QmGoresDrownBoard != 0 ? 1u : 0u;
 		case EQmModuleId::SkinAppearance:
-			return (g_Config.m_QmSkinChangeTransition ? 1u : 0u) |
-			       (g_Config.m_QmColorFreeze ? 2u : 0u) | (g_Config.m_QmWhiteFeet ? 4u : 0u);
+			return (g_Config.m_QmColorFreeze ? 1u : 0u) |
+			       (g_Config.m_QmWhiteFeet ? 2u : 0u) |
+			       (g_Config.m_QmCycleTeeHue ? 4u : 0u) |
+			       ((g_Config.m_QmSkinOutlineLocal || g_Config.m_QmSkinOutlineOthers) ? 8u : 0u) |
+			       (g_Config.m_QmTinyTees ? 16u : 0u) |
+			       (g_Config.m_QmJellyTee ? 32u : 0u) |
+			       (g_Config.m_ClShowNinja ? 64u : 0u);
+		case EQmModuleId::SkinTransition:
+			return g_Config.m_QmSkinChangeTransition ? 1u : 0u;
 		default: return 0u;
 		}
 	}

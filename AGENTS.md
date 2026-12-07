@@ -24,6 +24,24 @@ QmClient（栖梦客户端）基于 DDNet / TaterClient，主要使用 C++，辅
 - 首次配置：`cmd /c ".\qmclient_scripts\cmake-windows.cmd -G Ninja -S . -B cmake-build-fast -DCMAKE_BUILD_TYPE=Release -DIPO=OFF"`；测试目标 `run_cxx_tests`、`run_rust_tests`。
 - 同一目录下的构建、测试、benchmark、打包与 gate 串行运行；本地偏好仅读取 `.agents/machine.local.json`。
 
+### 迭代验证流程（默认按此执行）
+
+每个任务都必须完成最终验证；迭代期允许缩小测试范围来提速，最终 gate 只在任务完成后提交前才需要跑。
+
+1. **开发迭代（每个改动批次）**：只构建受影响的目标，先跑聚焦测试。
+   - 逻辑/搜索/设置索引：`--target testrunner`，再按套件过滤，例如
+     `.\cmake-build-fast\testrunner.exe --gtest_filter=QmCatalogSearch.*:QmSearchHeader.*:QmGlobalSearch.*:QmSearchAnswers.*:QmBindOverview.*`。
+   - 弹层/卡片生命周期：`--target qm-ui-popup-tests` 或 `--target qm-prediction-tests`，再按套件过滤。
+   - 迭代期不反复构建 `game-client`，也不反复执行 `run_cxx_tests`；这两项留给最终验证。
+2. **头文件批处理**：`UiTokens.h`、`menus.h`、`bind_overview.h` 及共享 QmUi 头会触发数百个对象重编。同类头文件改动尽量合并到一批，改完再构建一次。
+3. **交付前最终验证（每个任务至少一次）**：
+   - `--target game-client`；
+   - `--target run_cxx_tests`；
+   - 涉及 Rust 时 `--target run_rust_tests`；
+   - `python qmclient_scripts/gate/check_gate.py --mode quick`；发布风险改动使用 `--mode default`；
+   - `git diff --check` 与格式检查。
+4. **测试拆分原则**：优先新增/使用按领域拆分的测试可执行文件，避免为了一个搜索/设置用例重链 15k 用例的 `testrunner`；`run_cxx_tests` 会运行全部测试二进制，其中约 1k 个弹层测试每个约 190ms，不适合迭代期反复执行。
+
 ## 按需读取路由（先读再动手）
 
 执行具体任务前，仅加载命中的子规范或 skill，不递归加载无关文件：

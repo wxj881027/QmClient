@@ -79,7 +79,8 @@ TEST(SkinsContract, MapPlayerSkinQueueSyncReplacesCurrentQueue)
 	EXPECT_NE(SyncBody.find("m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue = Queue;"), std::string::npos);
 	EXPECT_NE(SyncBody.find("m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;"), std::string::npos);
 	EXPECT_EQ(SyncBody.find("m_vSkinQueuePresets[0].m_Queue"), std::string::npos);
-	// The content-matching fallback was removed; Applied is set explicitly.
+	// Server sync sets identity explicitly; legacy user configs use the unique
+	// content fallback in AppliedSkinQueuePresetIndex.
 	EXPECT_EQ(SyncBody.find("SkinQueueCurrentPresetIndex"), std::string::npos);
 	EXPECT_EQ(Source.find("FindMatchingSkinQueuePresetIndex"), std::string::npos);
 	// ApplySkinQueuePreset copies the preset into the playing queue, marks it
@@ -88,6 +89,11 @@ TEST(SkinsContract, MapPlayerSkinQueueSyncReplacesCurrentQueue)
 	EXPECT_NE(ApplyPresetBody.find("SkinQueueIndexVar(Dummy) = 0;"), std::string::npos);
 	EXPECT_NE(ApplyPresetBody.find("m_aAppliedSkinQueuePresetIndex[Dummy] = (int)PresetIndex;"), std::string::npos);
 	EXPECT_NE(ApplyPresetBody.find("m_aSkinQueueDirty[Dummy] = false;"), std::string::npos);
+	const size_t PresetDraftPos = ApplyPresetBody.find("AddSkinQueuePresetFromCurrent(Dummy)");
+	const size_t PresetsReferencePos = ApplyPresetBody.find("const auto &Presets = m_vSkinQueuePresets;");
+	ASSERT_NE(PresetDraftPos, std::string::npos);
+	ASSERT_NE(PresetsReferencePos, std::string::npos);
+	EXPECT_LT(PresetDraftPos, PresetsReferencePos);
 	EXPECT_NE(ApplyPresetBody.find("ApplySkinQueueCurrent(Dummy);"), std::string::npos);
 	EXPECT_EQ(ApplyPresetBody.find("m_aActiveSkinQueuePresetIndex"), std::string::npos);
 	EXPECT_EQ(ApplyPresetBody.find("SyncSkinQueueEntriesInPlace("), std::string::npos);
@@ -178,6 +184,108 @@ TEST(SkinsContract, SkinQueuePresetsAreSelectableEditableQueues)
 	EXPECT_EQ(Source.find("m_vSkinQueuePresets[PresetIndex].IsProtected()"), std::string::npos);
 }
 
+TEST(SkinsContract, AppliedSkinQueuePresetIdentityIsPersisted)
+{
+	std::ifstream HeaderFile(TestSourcePath("src/game/client/components/skins.h"));
+	ASSERT_TRUE(HeaderFile.good());
+	std::stringstream HeaderBuffer;
+	HeaderBuffer << HeaderFile.rdbuf();
+	const std::string Header = HeaderBuffer.str();
+	EXPECT_NE(Header.find("std::array<bool, NUM_DUMMIES> m_aSkinQueuePresetIdentityKnown"), std::string::npos);
+
+	std::ifstream SourceFile(TestSourcePath("src/game/client/components/skins.cpp"));
+	ASSERT_TRUE(SourceFile.good());
+	std::stringstream SourceBuffer;
+	SourceBuffer << SourceFile.rdbuf();
+	const std::string Source = SourceBuffer.str();
+	EXPECT_NE(Source.find("Console()->Register(\"qm_skin_queue_applied_preset\""), std::string::npos);
+
+	const std::string AppliedBody = FunctionBody(Source, "int CSkins::AppliedSkinQueuePresetIndex(int Dummy) const");
+	const std::string DirtyBody = FunctionBody(Source, "bool CSkins::SkinQueueDirty(int Dummy) const");
+	const std::string RestoreBody = FunctionBody(Source, "void CSkins::ConAppliedSkinQueuePreset(IConsole::IResult *pResult, void *pUserData)");
+	const std::string SaveBody = FunctionBody(Source, "void CSkins::OnQueueConfigSave(IConfigManager *pConfigManager)");
+	const size_t AppliedKnown = AppliedBody.find("if(m_aSkinQueuePresetIdentityKnown[Dummy])");
+	ASSERT_NE(AppliedKnown, std::string::npos);
+	EXPECT_LT(AppliedKnown, AppliedBody.find("if(SkinQueueRotateMapVar(Dummy))"));
+	EXPECT_NE(AppliedBody.find("Preset.m_Queue != m_aSkinQueue[Dummy]"), std::string::npos);
+	EXPECT_NE(AppliedBody.find("if(Match >= 0)"), std::string::npos);
+	EXPECT_NE(DirtyBody.find("if(m_aSkinQueuePresetIdentityKnown[Dummy])"), std::string::npos);
+	EXPECT_NE(RestoreBody.find("PresetIndex < -1 || PresetIndex >= (int)pSelf->m_vSkinQueuePresets.size()"), std::string::npos);
+	EXPECT_NE(RestoreBody.find("m_aSkinQueuePresetIdentityKnown[Dummy] = true"), std::string::npos);
+	EXPECT_NE(SaveBody.find("\"qm_skin_queue_applied_preset %d %d\""), std::string::npos);
+	EXPECT_NE(SaveBody.find("AppliedSkinQueuePresetIndex(Dummy)"), std::string::npos);
+}
+
+TEST(SkinsContract, TeeQueueShowcaseNavigationAppliesCurrentSkin)
+{
+	std::ifstream File(TestSourcePath("src/game/client/QmUi/cards/QmCardCatalogTee.cpp"));
+	ASSERT_TRUE(File.good());
+	std::stringstream Buffer;
+	Buffer << File.rdbuf();
+	const std::string Source = Buffer.str();
+	const std::string Body = FunctionBody(Source, "void CMenus::RenderSettingsTeeSkinQueue(");
+
+	EXPECT_NE(Body.find("const auto ApplyShowcaseIndex = [&](size_t Index)"), std::string::npos);
+	EXPECT_NE(Body.find("GameClient()->m_Skins.ApplySkinQueueIndex(Index, QueueDummy)"), std::string::npos);
+	EXPECT_NE(Body.find("s_ShowcaseIndex = (size_t)QueueIndex;"), std::string::npos);
+	EXPECT_NE(Body.find("ApplyShowcaseIndex(s_ShowcaseIndex);"), std::string::npos);
+}
+
+TEST(SkinsContract, TeeSkinQueueEditActivatesSelectedPresetBeforeMutation)
+{
+	// 皮肤列表按钮由菜单交互状态驱动，testrunner 没有整套 CUi/CMenus 生命周期；
+	// 这里只锁定无法拆成纯函数的关键接线顺序，队列算法本身仍由 skins 单测覆盖。
+	std::ifstream File(TestSourcePath("src/game/client/QmUi/cards/QmCardCatalogTee.cpp"));
+	ASSERT_TRUE(File.good());
+	std::stringstream Buffer;
+	Buffer << File.rdbuf();
+	const std::string Source = Buffer.str();
+	const std::string Body = FunctionBody(Source, "void CMenus::RenderSettingsTeeSkinList(");
+
+	const size_t ActivatePos = Body.find("QmEnsureSelectedSkinQueuePresetIsEditable(GameClient()->m_Skins, QueueDummy)");
+	const size_t AddPos = Body.find("AddActiveSkinQueue(pSkinContainer->Name()");
+	const size_t RemovePos = Body.find("RemoveActiveSkinQueue(pSkinContainer->Name()");
+	ASSERT_NE(ActivatePos, std::string::npos);
+	ASSERT_NE(AddPos, std::string::npos);
+	ASSERT_NE(RemovePos, std::string::npos);
+	EXPECT_LT(ActivatePos, AddPos);
+	EXPECT_LT(ActivatePos, RemovePos);
+	EXPECT_EQ(Body.find("m_aSelectedQueuePreset[QueueDummy] = -1"), std::string::npos);
+	EXPECT_NE(Body.find("m_aSelectedQueuePreset[QueueDummy] = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy)"), std::string::npos);
+
+	const std::string Helper = FunctionBody(Source, "bool QmEnsureSelectedSkinQueuePresetIsEditable(CSkins &Skins, int Dummy)");
+	EXPECT_NE(Helper.find("ApplySkinQueuePreset((size_t)TargetPreset, Dummy)"), std::string::npos);
+	EXPECT_NE(Helper.find("Selected = Skins.AppliedSkinQueuePresetIndex(Dummy)"), std::string::npos);
+}
+
+TEST(SkinsContract, TeePresetInlineEditorReservesRowAndSelectsCreatedPreset)
+{
+	std::ifstream File(TestSourcePath("src/game/client/QmUi/cards/QmCardCatalogTee.cpp"));
+	ASSERT_TRUE(File.good());
+	std::stringstream Buffer;
+	Buffer << File.rdbuf();
+	const std::string Source = Buffer.str();
+
+	const std::string RowCount = FunctionBody(Source, "int QmSkinQueuePresetRowCount(int Dummy, int PresetCount)");
+	EXPECT_NE(RowCount.find("m_QueuePresetEditIndex == -1"), std::string::npos);
+	EXPECT_NE(RowCount.find("PresetCount) + (EditingNewPreset ? 1 : 0)"), std::string::npos);
+
+	const std::string RenderBody = FunctionBody(Source, "void CMenus::RenderSettingsTeeSkinQueue(");
+	const size_t GeometryPos = RenderBody.find("QmSkinQueuePresetRowCount(QueueDummy, static_cast<int>(vQueuePresets.size()))");
+	const size_t StartPos = RenderBody.find("QmSkinQueuePresetRowCount(QueueDummy, (int)vQueuePresets.size())");
+	ASSERT_NE(GeometryPos, std::string::npos);
+	ASSERT_NE(StartPos, std::string::npos);
+	EXPECT_NE(RenderBody.find("DoCustomRow(TeeMetrics.m_ListRowHeight + ui_token::list::ROW_SPACING, FocusName)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("Editing && FocusName && NameEditorFrameVisible && !Ui()->RenderOnly() && !Ui()->MeasurementOnly()"), std::string::npos);
+	EXPECT_NE(RenderBody.find("!Ui()->MouseButtonClicked(0) && !Ui()->MouseButtonClicked(1)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("s_NameInput.Activate(EInputPriority::UI)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("ResolveSettingsInputActionsLayout(PresetHeader, Editing ? 0 : 3, TeeMetrics)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("Ui()->MouseInside(&NameEditorFrame)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("!(NameEditorFrameVisible && HoveredNameRow)"), std::string::npos);
+	EXPECT_NE(RenderBody.find("SelectedPresetIndex = NewPresetIndex;"), std::string::npos);
+	EXPECT_NE(Source.find("QmSkinQueuePresetRowCount(Dummy, static_cast<int>(vPresets.size()))"), std::string::npos);
+}
+
 TEST(SkinsContract, SkinQueuePresetCompatibilityKeepsLimitAndMigratesLegacyDummyPresetCommands)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
@@ -226,7 +334,7 @@ TEST(SkinsContract, SkinQueuePresetCompatibilityKeepsLimitAndMigratesLegacyDummy
 	EXPECT_NE(AddQueueBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT, maximum(0, SkinQueueLengthVar(Dummy)));"), std::string::npos);
 	EXPECT_NE(AddQueueBody.find("if((int)Queue.size() >= Limit)"), std::string::npos);
 	// AddActiveSkinQueue forwards to AddSkinQueue (the limit check lives in the latter).
-	EXPECT_NE(AddActiveBody.find("return AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy);"), std::string::npos);
+	EXPECT_NE(AddActiveBody.find("AddSkinQueue(pName, UseCustomColor, ColorBody, ColorFeet, Dummy)"), std::string::npos);
 	EXPECT_EQ(AddActiveBody.find("const int Limit = minimum(SKIN_QUEUE_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(Source.find("SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);
 	EXPECT_NE(AddPresetBody.find("Presets.size() >= SKIN_QUEUE_PRESET_HARD_LIMIT"), std::string::npos);

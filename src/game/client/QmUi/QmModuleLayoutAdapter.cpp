@@ -137,6 +137,7 @@ namespace qm_module
 		case EQmModuleId::BetterScoreboard: return "qm:better_scoreboard";
 		case EQmModuleId::Ime: return "qm:ime";
 		case EQmModuleId::AppearancePreset: return "qm:appearance_preset";
+		// 卡片已移除；保留枚举与 stableId 供旧布局解析，模型里找不到卡时会跳过。
 		case EQmModuleId::Tooltip: return "qm:tooltip";
 		case EQmModuleId::Console: return "qm:console";
 		case EQmModuleId::ChatCompletion: return "qm:chat_completion";

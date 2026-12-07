@@ -3,6 +3,18 @@
 #include <gtest/gtest.h>
 #include <test/test.h>
 
+TEST(QmFriendsCategoryDrag, OnlyCustomCategoriesCanBeReordered)
+{
+	EXPECT_FALSE(QmFriendsCategoryCanReorder(nullptr));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder(""));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder(IFriends::DEFAULT_CATEGORY));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder(IFriends::CLAN_MEMBERS_CATEGORY));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder(IFriends::OFFLINE_CATEGORY));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder("clan members"));
+	EXPECT_FALSE(QmFriendsCategoryCanReorder("offline"));
+	EXPECT_TRUE(QmFriendsCategoryCanReorder("Teammates"));
+}
+
 TEST(QmFriendsCategoryDrag, ClickAndSmallMovementDoNotReorder)
 {
 	SFriendsCategoryDragState State;

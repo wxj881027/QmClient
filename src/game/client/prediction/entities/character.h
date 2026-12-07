@@ -105,11 +105,11 @@ public:
 		Core.SetAntiPingInterfereCallback(+[](int, bool) {});
 		return Core;
 	}
-	void SetCore(CCharacterCore Core)
+	void SetCore(const CCharacterCore &Core)
 	{
 		// 快练编辑副本中的钩子，写回时同步实际世界的挂接关系。
 		m_Core.SetHookedPlayer(Core.HookedPlayer());
-		m_Core = std::move(Core);
+		m_Core = Core;
 		SetCoreWorld(GameWorld());
 	}
 	const CCharacterCore *Core() const { return &m_Core; }

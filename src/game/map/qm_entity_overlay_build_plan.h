@@ -150,7 +150,6 @@ inline ColorRGBA QmMixEntityMapColor(const ColorRGBA &Palette, const ColorRGBA &
 	if(Strength == 0 || MapColor.a <= 0.0f)
 		return Palette;
 
-	ColorHSLA PaletteHSLA = color_cast<ColorHSLA>(Palette);
 	ColorHSLA MapHSLA = color_cast<ColorHSLA>(MapColor);
 	MapHSLA.s = std::clamp(MapHSLA.s * 1.15f + 0.10f, 0.22f, 0.88f);
 	ColorRGBA Tinted = color_cast<ColorRGBA>(MapHSLA);

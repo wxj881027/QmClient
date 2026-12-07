@@ -43,11 +43,12 @@ namespace
 		typedef bool (CServerBrowser::*SortFunc)(int, int) const;
 		SortFunc m_pfnSort;
 		CServerBrowser *m_pThis;
+		bool m_Descending;
 
 	public:
-		CSortWrap(CServerBrowser *pServer, SortFunc Func) :
-			m_pfnSort(Func), m_pThis(pServer) {}
-		bool operator()(int a, int b) { return (g_Config.m_BrSortOrder ? (m_pThis->*m_pfnSort)(b, a) : (m_pThis->*m_pfnSort)(a, b)); }
+		CSortWrap(CServerBrowser *pServer, SortFunc Func, bool Descending) :
+			m_pfnSort(Func), m_pThis(pServer), m_Descending(Descending) {}
+		bool operator()(int a, int b) { return m_Descending ? (m_pThis->*m_pfnSort)(b, a) : (m_pThis->*m_pfnSort)(a, b); }
 	};
 
 	bool MatchesPart(const char *a, const char *b)
@@ -664,15 +665,27 @@ bool CServerBrowser::SortCompareQmClients(int Index1, int Index2) const
 	return m_vpServerlist[Index1]->m_Info.m_QmClientCount > m_vpServerlist[Index2]->m_Info.m_QmClientCount;
 }
 
-bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2) const
+bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2, bool Descending) const
 {
-	// 难度星级来自客户端注入的地图难度目录；未注入或未收录（-1）稳定排后，
-	// 同星级的相对顺序交给 stable_sort 保持，不在比较器里引入次级键。
-	const int Stars1 = m_MapDifficultyStarsFunction ? m_MapDifficultyStarsFunction(&m_vpServerlist[Index1]->m_Info) : -1;
-	const int Stars2 = m_MapDifficultyStarsFunction ? m_MapDifficultyStarsFunction(&m_vpServerlist[Index2]->m_Info) : -1;
-	if(Stars1 < 0 || Stars2 < 0)
-		return Stars2 < 0 && Stars1 >= 0;
-	return Stars1 < Stars2;
+	const SQmMapDifficultySortKey Key1 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index1]->m_Info) : SQmMapDifficultySortKey{};
+	const SQmMapDifficultySortKey Key2 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index2]->m_Info) : SQmMapDifficultySortKey{};
+	// 未收录/无难度始终排在最后，不随升/降序翻转。
+	const bool Known1 = Key1.m_Stars >= 0;
+	const bool Known2 = Key2.m_Stars >= 0;
+	if(Known1 != Known2)
+		return Known1;
+
+	// 分数是全局主键；娱乐图的 0 分也参与正常排序。缺失分数的旧条目排在
+	// 已知分数之后，再回退星级。
+	const bool HasPoints1 = Key1.m_Points >= 0;
+	const bool HasPoints2 = Key2.m_Points >= 0;
+	if(HasPoints1 != HasPoints2)
+		return HasPoints1;
+	if(HasPoints1 && Key1.m_Points != Key2.m_Points)
+		return Descending ? Key1.m_Points > Key2.m_Points : Key1.m_Points < Key2.m_Points;
+	if(Key1.m_Stars != Key2.m_Stars)
+		return Descending ? Key1.m_Stars > Key2.m_Stars : Key1.m_Stars < Key2.m_Stars;
+	return false;
 }
 
 bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::string, int> &Counts)
@@ -701,7 +714,7 @@ bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::strin
 		m_QmClientServerCounts.swap(Candidate);
 		for(size_t i = 0; i < m_vpServerlist.size(); ++i)
 			m_vpServerlist[i]->m_Info.m_QmClientCount = vCounts[i];
-		if(g_Config.m_BrSort == IServerBrowser::SORT_QM_CLIENTS)
+		if(GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
 			RequestResort();
 		return true;
 	}
@@ -719,6 +732,60 @@ int CServerBrowser::QmClientCountForServer(const CServerInfo &Info) const
 	net_addr_str(&Info.m_aAddresses[0], aAddress, sizeof(aAddress), true);
 	const auto It = m_QmClientServerCounts.find(aAddress);
 	return It == m_QmClientServerCounts.end() ? 0 : It->second;
+}
+
+const CCommunity *CServerBrowser::CurrentFavoriteCommunity() const
+{
+	if(m_ServerlistType < IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 ||
+		m_ServerlistType > IServerBrowser::TYPE_FAVORITE_COMMUNITY_5)
+		return nullptr;
+
+	const size_t WantedIndex = m_ServerlistType - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1;
+	size_t CurrentIndex = 0;
+	for(const auto &CommunityId : m_FavoriteCommunitiesFilter.Entries())
+	{
+		const CCommunity *pCommunity = Community(CommunityId.Id());
+		if(pCommunity == nullptr)
+			continue;
+		if(CurrentIndex == WantedIndex)
+			return pCommunity;
+		++CurrentIndex;
+	}
+	return nullptr;
+}
+
+bool CServerBrowser::UsesNoneCommunitySort() const
+{
+	const CCommunity *pCommunity = CurrentFavoriteCommunity();
+	return pCommunity != nullptr && str_comp(pCommunity->Id(), IServerBrowser::COMMUNITY_NONE) == 0;
+}
+
+int CServerBrowser::GetSortColumn() const
+{
+	return UsesNoneCommunitySort() ? m_NoneSortColumn : g_Config.m_BrSort;
+}
+
+int CServerBrowser::GetSortOrder() const
+{
+	return UsesNoneCommunitySort() ? m_NoneSortOrder : g_Config.m_BrSortOrder;
+}
+
+void CServerBrowser::SetSort(int Column, int Order)
+{
+	if(Column < IServerBrowser::SORT_NAME || Column > IServerBrowser::SORT_DIFFICULTY)
+		return;
+	Order = std::clamp(Order, 0, 2);
+	if(UsesNoneCommunitySort())
+	{
+		m_NoneSortColumn = Column;
+		m_NoneSortOrder = Order;
+	}
+	else
+	{
+		g_Config.m_BrSort = Column;
+		g_Config.m_BrSortOrder = Order;
+	}
+	RequestResort();
 }
 
 void CServerBrowser::Filter()
@@ -916,13 +983,13 @@ void CServerBrowser::Filter()
 
 int CServerBrowser::SortHash() const
 {
-	int i = g_Config.m_BrSort & 0xff;
+	int i = GetSortColumn() & 0xff;
 	i |= g_Config.m_BrFilterEmpty << 4;
 	i |= g_Config.m_BrFilterFull << 5;
 	i |= g_Config.m_BrFilterSpectators << 6;
 	i |= g_Config.m_BrFilterFriends << 7;
 	i |= g_Config.m_BrFilterPw << 8;
-	i |= g_Config.m_BrSortOrder << 9;
+	i |= GetSortOrder() << 9;
 	i |= g_Config.m_BrFilterGametypeStrict << 12;
 	i |= g_Config.m_BrFilterUnfinishedMap << 13;
 	i |= g_Config.m_BrFilterCountry << 14;
@@ -1066,26 +1133,31 @@ void CServerBrowser::Sort()
 	Filter();
 
 	// sort
-	if(g_Config.m_BrSortOrder == 2 && (g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS || g_Config.m_BrSort == IServerBrowser::SORT_PING))
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayersAndPing));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_NAME)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareName));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_PING)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortComparePing));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_MAP)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareMap));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMFRIENDS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumFriends));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_GAMETYPE)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareGametype));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_FAVORITES)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_QM_CLIENTS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients));
-	else if(g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareDifficulty));
+	const int SortColumn = GetSortColumn();
+	const int SortOrder = GetSortOrder();
+	const bool Descending = SortOrder != 0;
+	if(SortOrder == 2 && (SortColumn == IServerBrowser::SORT_NUMPLAYERS || SortColumn == IServerBrowser::SORT_PING))
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayersAndPing, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NAME)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareName, Descending));
+	else if(SortColumn == IServerBrowser::SORT_PING)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortComparePing, Descending));
+	else if(SortColumn == IServerBrowser::SORT_MAP)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareMap, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NUMFRIENDS)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumFriends, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NUMPLAYERS)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers, Descending));
+	else if(SortColumn == IServerBrowser::SORT_GAMETYPE)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareGametype, Descending));
+	else if(SortColumn == IServerBrowser::SORT_FAVORITES)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing, Descending));
+	else if(SortColumn == IServerBrowser::SORT_QM_CLIENTS)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients, Descending));
+	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), [this, Descending](int Index1, int Index2) {
+			return SortCompareDifficulty(Index1, Index2, Descending);
+		});
 
 	m_Sorthash = SortHash();
 	// 服务器筛选和排序完成后再整理社区，最后的资源交换不分配内存。
@@ -1309,8 +1381,9 @@ void CServerBrowser::SetLatency(NETADDR Addr, int Latency)
 	}
 	// 可见行自动补测会让延迟在浏览过程中从估算值变成实测值；按延迟排序时
 	// 必须重新排序，否则显示的顺序停留在补测前。
-	if(LatencyChanged && (g_Config.m_BrSort == IServerBrowser::SORT_PING ||
-				     (g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS && g_Config.m_BrSortOrder == 2)))
+	const int SortColumn = GetSortColumn();
+	if(LatencyChanged && (SortColumn == IServerBrowser::SORT_PING ||
+				     (SortColumn == IServerBrowser::SORT_NUMPLAYERS && GetSortOrder() == 2)))
 	{
 		RequestResort();
 	}
@@ -2361,6 +2434,35 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 			continue;
 		}
 
+		// 官方 info 与自定义社区源可能包含同一 id（例如 away）。保留先出现的条目，
+		// 把后者的国家和服务器并入，避免筛选列表出现重复社区并丢失服务器归属。
+		const auto Existing = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&](const auto &Elem) {
+			return str_comp(Elem.Id(), NewCommunity.Id()) == 0;
+		});
+		if(Existing != m_vCommunities.end())
+		{
+			for(const auto &Country : NewCommunity.Countries())
+			{
+				const auto ExistingCountry = std::find_if(Existing->m_vCountries.begin(), Existing->m_vCountries.end(), [&](const auto &Elem) {
+					return str_comp(Elem.Name(), Country.Name()) == 0;
+				});
+				if(ExistingCountry == Existing->m_vCountries.end())
+					Existing->m_vCountries.push_back(Country);
+				else
+					ExistingCountry->m_vServers.insert(ExistingCountry->m_vServers.end(), Country.Servers().begin(), Country.Servers().end());
+			}
+			for(const auto &Type : NewCommunity.Types())
+			{
+				if(!Existing->HasType(Type.Name()))
+					Existing->m_vTypes.push_back(Type);
+			}
+			if(NewCommunity.m_HasFinishes)
+			{
+				Existing->m_HasFinishes = true;
+				Existing->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
+			}
+		}
+
 		for(const auto &Country : NewCommunity.Countries())
 		{
 			for(const auto &Server : Country.Servers())
@@ -2368,7 +2470,8 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 				m_CommunityServersByAddr.emplace(CommunityAddressKey(Server.Address()), CCommunityServer(NewCommunity.Id(), Country.Name(), Server.TypeName()));
 			}
 		}
-		m_vCommunities.push_back(std::move(NewCommunity));
+		if(Existing == m_vCommunities.end())
+			m_vCommunities.push_back(std::move(NewCommunity));
 	}
 
 	// Add default none community

@@ -637,6 +637,29 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 		float CaptionRight = ReleaseIcon.x - PanelMetrics.m_Spacing;
 		if(g_Config.m_QmUpdateAutoCheck)
 		{
+			// 提示右侧的齿轮直接跳到设置页的「更新」卡片，并高亮自动更新开关；
+			// 不要求玩家先记住开关藏在哪个设置页。
+			CUIRect SettingsIcon = ReleaseIcon;
+			SettingsIcon.x -= SettingsIcon.w + PanelMetrics.m_Spacing;
+			static CButtonContainer s_UpdateSettingsButton;
+			if(ui_widget::IconButton(Ctx, &s_UpdateSettingsButton, EQmIcon::GEAR, FontIcons::FONT_ICON_GEAR, SettingsIcon))
+			{
+				qm_card_registry::SCardNavigationTarget Target;
+				Target.m_pTab = "general";
+				Target.m_pStableId = "deck:general-update";
+				if(NavigateToSettingsCard(Target, "deck:general-update", {"general-update-auto-check"}))
+				{
+					Update.m_UpdatePopupRequested = false;
+					m_Popup = POPUP_NONE;
+					SetShowStart(false);
+					SetMenuPage(PAGE_SETTINGS);
+					return;
+				}
+			}
+			if(Ctx.m_pTooltips != nullptr)
+				Ctx.m_pTooltips->DoToolTipForRect(&s_UpdateSettingsButton, &SettingsIcon, Localize("Open settings"));
+
+			CaptionRight = SettingsIcon.x - PanelMetrics.m_Spacing;
 			const char *pHint = Update.IsUpdateDownloading() ? Localize("Updating in the background · turn it off in Settings") : Localize("Auto update on · turn it off in Settings");
 			const float HintSize = PanelMetrics.m_FontSize * 0.8f;
 			const float NaturalWidth = TextRender()->TextWidth(HintSize, pHint);

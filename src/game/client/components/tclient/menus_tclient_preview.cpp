@@ -86,13 +86,6 @@ void CMenus::RenderDevSkin(vec2 RenderPos, float Size, const char *pSkinName, co
 	vec2 OffsetToMid;
 	CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &SkinInfo, OffsetToMid);
 	vec2 TeeRenderPos(RenderPos.x, RenderPos.y + OffsetToMid.y);
-	struct SRestoreWhiteFeet
-	{
-		int m_Previous;
-		~SRestoreWhiteFeet() { g_Config.m_QmWhiteFeet = m_Previous; }
-	};
-	const SRestoreWhiteFeet RestoreWhiteFeet{g_Config.m_QmWhiteFeet};
-	g_Config.m_QmWhiteFeet = 0;
 	if(pGlitch != nullptr)
 	{
 		const CUIRect Bounds{RenderPos.x - Size * 0.75f, RenderPos.y - Size * 0.5f, Size * 1.5f, Size};

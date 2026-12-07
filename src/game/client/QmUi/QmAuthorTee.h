@@ -10,7 +10,7 @@ namespace QmSponsorAuthors
 
 class CAnimState;
 class CRenderTools;
-class CTeeRenderInfo;
+struct CTeeRenderInfo;
 class CUi;
 class CUIRect;
 

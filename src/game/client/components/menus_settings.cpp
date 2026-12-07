@@ -26,6 +26,7 @@
 #include <game/client/QmUi/ColorPickerColor.h>
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmColorGradient.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmUiPerf.h>
@@ -448,6 +449,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 
 	// 整数行：可见行由可用高度收敛，最后一行完整可见；列表再高也不越出内容区。
 	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, GridArea.h) / FlagCellStep)));
+	s_ListBox.SetDeferredItemFeedback(true);
 	s_ListBox.DoStart(FlagCellStep, s_vFiltered.size(), Columns, 1, SelectedIndex, &GridArea, false);
 	// 国码文字跟随设置页小字，不再写死 10（窄视口小字会缩到 9，写死就比别处大一号）。
 	const float CountryLabelSize = ResolveSettingsContentMetrics(GridArea.w).m_SmallSize;
@@ -461,8 +463,6 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 		if(!Item.m_Visible)
 			continue;
 
-		// 选中填充由 CListBox 的胶囊格轨道绘制（行内内缩给出格间缝隙），这里不再补描边。
-		// 内容区已含胶囊格的左右内退：旗标与国码都排在这里，纵向让 5 给上下呼吸。
 		const CUIRect CellContent = Item.m_ContentRect;
 		CUIRect FlagRect, Label;
 		CellContent.HMargin(5.0f, &FlagRect);
@@ -479,7 +479,8 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 			const float StaggerDelay = Col * 0.006f + Row * 0.015f;
 			FlagAnimStartTime = s_PopupOpenTime + (int64_t)(StaggerDelay * time_freq());
 		}
-		pMenus->GameClient()->m_CountryFlags.Render(pEntry->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagAnimStartTime);
+		const bool Hovered = Active && pUi->HotItem() == pEntry;
+		pMenus->GameClient()->m_CountryFlags.Render(*pEntry, ui_token::color::NEUTRAL_WHITE, FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagAnimStartTime, IsSelected || Hovered);
 
 		SLabelProperties Props;
 		if(Filtered.m_Match.has_value())
@@ -499,8 +500,13 @@ CUi::EPopupMenuFunctionResult CMenus::PopupSettingsCountrySelection(void *pConte
 	{
 		if(NewSelected >= 0 && (size_t)NewSelected < s_vFiltered.size() && QmCommitCountrySelection(pPopupContext->m_pCountry, pPopupContext->m_Selection))
 		{
-			pMenus->SetNeedSendInfo();
-			pMenus->m_TeeEntranceStartTime = time_get();
+			// 只有真正改写玩家/分身国旗时才需要重发玩家信息；身份组合器复用同一弹层，
+			// 写的是存档里的身份字段，不能顺手把当前玩家信息再发一遍。
+			if(pPopupContext->m_pCountry == &g_Config.m_PlayerCountry || pPopupContext->m_pCountry == &g_Config.m_ClDummyCountry)
+			{
+				pMenus->SetNeedSendInfo();
+				pMenus->m_TeeEntranceStartTime = time_get();
+			}
 		}
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
@@ -545,9 +551,9 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 	TeeIdentityTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
 	TeeIdentityTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tee_identity_text_inputs");
 	TeeIdentityTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_NameInput, NameInputRect, Client()->PlayerName(), BodySize))
+	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_NameInput, NameInputRect, Client()->PlayerName(), BodySize, nullptr, true))
 		SetNeedSendInfo(m_Dummy);
-	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_ClanInput, ClanInput, "", BodySize))
+	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_ClanInput, ClanInput, "", BodySize, nullptr, true))
 		SetNeedSendInfo();
 
 	static CButtonContainer s_FlagButton;
@@ -569,10 +575,11 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 		FlagButton.Draw(ResolveConfiguredAccentColor(), IGraphics::CORNER_ALL, ui_token::radius::BASE);
 
 	CUIRect FlagIcon = FlagButton;
-	const float OldWidth = FlagIcon.w;
-	FlagIcon.w = FlagIcon.h * 2.0f;
-	FlagIcon.x += (OldWidth - FlagIcon.w) / 2.0f;
-	GameClient()->m_CountryFlags.Render(*pCountry, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->HotItem() == &s_FlagButton ? 1.0f : 0.85f), FlagIcon.x, FlagIcon.y, FlagIcon.w, FlagIcon.h, m_TeeEntranceStartTime);
+	FlagIcon.w = std::min(FlagButton.w, Metrics.m_InputHeight * 2.0f);
+	FlagIcon.h = FlagIcon.w / 2.0f;
+	FlagIcon.x = FlagButton.Center().x - FlagIcon.w / 2.0f;
+	FlagIcon.y = FlagButton.Center().y - FlagIcon.h / 2.0f;
+	GameClient()->m_CountryFlags.Render(*pCountry, ui_token::color::NEUTRAL_WHITE, FlagIcon.x, FlagIcon.y, FlagIcon.w, FlagIcon.h, m_TeeEntranceStartTime, Ui()->VisualMouseHovered(&FlagButton));
 	if(pFlagButton != nullptr)
 		*pFlagButton = FlagButton;
 }
@@ -1256,8 +1263,6 @@ void CMenus::RenderSettings(CUIRect MainView)
 	if(!CollectingMenuTextPlan && !Ui()->MeasurementOnly() && g_Config.m_UiSettingsPage != SETTINGS_TEE && m_SettingsCardDeckDisplayState.EnterView(CurrentSettingsCardDisplayViewKey()))
 	{
 		m_SettingsCardDeck.BeginDisplayCycle(++m_SettingsCardDeckDisplayCycle, true);
-		// 视图进入即请求自动聚焦：页号比较依赖 s_PrevSettingsPage 这个跨帧静态，
-		// 菜单重新打开时它可能已经是「搜索」，那条分支就不会再置位，聚焦随之中断。
 		if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
 			m_FocusSettingsSearchOnEntry = true;
 	}
@@ -1277,11 +1282,10 @@ void CMenus::RenderSettings(CUIRect MainView)
 			CommitSettingsTeeSkinEdits();
 			// 分类切换序号：主题/语言列表据此重放入场动画。
 			m_SettingsListEntryRestartSeq++;
-			// 切入「搜索」页时请求自动聚焦搜索输入框（一次性标志，渲染侧消费）。
-			if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
-				m_FocusSettingsSearchOnEntry = true;
 			if(s_PrevSettingsPage == SETTINGS_TEE && g_Config.m_UiSettingsPage != SETTINGS_TEE)
 				FinalizeTeeListDrainPerfSession();
+			if(g_Config.m_UiSettingsPage == SETTINGS_SEARCH)
+				m_FocusSettingsSearchOnEntry = true;
 			if(g_Config.m_UiSettingsPage == SETTINGS_TEE || g_Config.m_UiSettingsPage == SETTINGS_PLAYER)
 				m_TeeEntranceStartTime = time_get();
 			if(PerfDebugEnabled())
@@ -1587,12 +1591,11 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 	const float MarginPerEntry = Metrics.m_LineSpacing;
 	const float PreviewMargin = std::max(1.0f, Metrics.m_LineSpacing * 0.5f);
 	const float RowsHeight = ResolveSettingsHslaRowsHeight(Metrics, Alpha);
-	const float PreviewHeight = std::min(RowsHeight, Metrics.m_LineHeight * 2.0f + Metrics.m_LineSpacing);
+	const float PreviewHeight = ResolveSettingsHslaPreviewSize(Metrics, Alpha);
 	const float OffY = std::max(0.0f, RowsHeight - PreviewHeight);
 
 	CUIRect Preview;
-	pRect->VSplitLeft(PreviewHeight, &Preview, pRect);
-	pRect->VSplitLeft(Metrics.m_LineSpacing, nullptr, pRect);
+	pRect->VSplitLeft(std::min(pRect->w, PreviewHeight), &Preview, nullptr);
 	Preview.HSplitTop(OffY / 2.0f, nullptr, &Preview);
 	Preview.HSplitTop(PreviewHeight, &Preview, nullptr);
 
@@ -1601,26 +1604,16 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 	Preview.Draw(color_cast<ColorRGBA>(Color.UnclampLighting(DarkestLight)), IGraphics::CORNER_ALL, ui_token::radius::BASE + PreviewMargin);
 
 	const qm_picker_color::STrackOptions TrackOptions{DarkestLight, true};
-	auto &&RenderTrack = [&](CUIRect *pColorRect, const qm_picker_color::SChannelTrack &Track) {
-		if(Track.m_NumStops < 2)
+	const auto RenderTrack = [&](CUIRect Rail, const qm_picker_color::SChannelTrack &Track) {
+		if(Ui()->DrawingSuppressed() || Track.m_NumStops < 2 || Rail.w <= 0.0f || Rail.h <= 0.0f)
 			return;
-		const int Segments = Track.m_NumStops - 1;
-		const float SegmentWidth = pColorRect->w / (float)Segments;
-		Graphics()->TextureClear();
-		Graphics()->QuadsBegin();
-		for(int Index = 0; Index < Segments; Index++)
-		{
-			const ColorRGBA Left = Track.m_aStops[Index];
-			const ColorRGBA Right = Track.m_aStops[Index + 1];
-			const IGraphics::CQuadItem Segment(
-				pColorRect->x + SegmentWidth * Index,
-				pColorRect->y,
-				SegmentWidth + (Index + 1 < Segments ? 0.5f : 0.0f),
-				pColorRect->h);
-			Graphics()->SetColor4(Left, Right, Left, Right);
-			Graphics()->QuadsDrawTL(&Segment, 1);
-		}
-		Graphics()->QuadsEnd();
+		SQmColorGradient Gradient;
+		Gradient.m_NumColors = std::min(Track.m_NumStops, (int)Gradient.m_aColors.size());
+		std::copy_n(Track.m_aStops.begin(), Gradient.m_NumColors, Gradient.m_aColors.begin());
+		SRoundedSurfaceParams Params;
+		Params.m_Radius = Rail.h * 0.5f;
+		Params.m_PixelSize = Ui()->PixelSize();
+		DrawRoundedGradientSurface(Graphics(), Rail, Gradient, 1.0f, ui_token::color::COLOR_TRANSPARENT, Params);
 	};
 
 	const int EntryCount = 3 + Alpha;
@@ -1630,16 +1623,11 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 		pRect->HSplitTop(SizePerEntry, &Button, pRect);
 		if(i + 1 < EntryCount)
 			pRect->HSplitTop(MarginPerEntry, nullptr, pRect);
-		const float MinimumLabelWidth = 72.0f * Metrics.m_UiScale;
-		const float MaximumLabelWidth = std::max(MinimumLabelWidth, pRect->w - 80.0f * Metrics.m_UiScale);
-		const float LabelWidth = std::clamp(pRect->w * 0.36f, MinimumLabelWidth, MaximumLabelWidth);
-		Button.VSplitLeft(LabelWidth, &Label, &Button);
+		Button = ResolveSettingsHslaSliderRect(Button, Metrics, Alpha, &Label);
 		Label.VMargin(Metrics.m_LineSpacing, &Label);
 
-		Button.Draw(ColorRGBA(0.15f, 0.15f, 0.15f, 1.0f), IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
-
 		CUIRect Rail;
-		Button.Margin(2.0f, &Rail);
+		Button.HMargin(2.0f, &Rail);
 
 		char aBuf[32];
 
@@ -1667,13 +1655,15 @@ bool CMenus::RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alp
 			Color,
 			{},
 			TrackOptions);
-		RenderTrack(&Rail, Track);
+		RenderTrack(Rail, Track);
 
 		ColorRGBA HandleColor = DisplayedColor;
 		if(i == 0)
 			HandleColor = color_cast<ColorRGBA>(ColorHSLA(Color.h, 1.0f, 0.5f, 1.0f));
 
-		Color[i] = Ui()->DoScrollbarH(&((char *)pColor)[i], &Button, Color[i], &HandleColor);
+		const void *pSliderId = &((char *)pColor)[i];
+		Color[i] = Ui()->DoScrollbarHLogic(pSliderId, &Button, Color[i]);
+		ui_widget::RenderHorizontalSlider(ui_widget::ControlContext(Ui()), pSliderId, Button, Color[i], &HandleColor, false);
 	}
 
 	if(OriginalColor != Color)
@@ -1755,53 +1745,6 @@ void CMenus::RenderSettingsDDNet(CUIRect MainView)
 		DoButton_MenuTab(&s_aDdnetPageTabs[Tab], s_DdnetTabNames.Get(Tab), EffectiveDdnetTab == Tab, &aDdnetTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
 	// 子页签直接对应卡片目录页 key：卡片归属页由注册表决定，这里只决定渲染哪一页。
 	RenderSettingsCatalogPage(MainView, EffectiveDdnetTab == DDNET_TAB_PREDICTION ? "ddnet-prediction" : "ddnet");
-}
-
-CUi::EPopupMenuFunctionResult CMenus::PopupSkinQueuePresetRename(void *pContext, CUIRect View, bool Active)
-{
-	CSkinQueuePresetRenamePopupContext *pPopupContext = static_cast<CSkinQueuePresetRenamePopupContext *>(pContext);
-	CMenus *pMenus = pPopupContext->m_pMenus;
-	if(pMenus == nullptr)
-		return CUi::POPUP_CLOSE_CURRENT;
-	if(pPopupContext->m_Dummy < 0 || pPopupContext->m_Dummy > 1)
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	const auto &vPresets = pMenus->GameClient()->m_Skins.SkinQueuePresets(pPopupContext->m_Dummy);
-	if(pPopupContext->m_PresetIndex < 0 || pPopupContext->m_PresetIndex >= (int)vPresets.size())
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	// 弹层字号取设置页小字，输入框取正文，二者不再各自写死 10 / 11。
-	const SSettingsContentMetrics PopupMetrics = ResolveSettingsContentMetrics(View.w);
-	const float FontSize = PopupMetrics.m_SmallSize;
-	View.Margin(5.0f, &View);
-
-	CUIRect Label, Input, Buttons, Cancel, Confirm;
-	View.HSplitTop(12.0f, &Label, &View);
-	pMenus->DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-skin-queue-new-preset-name", &Label, Localize("New preset name"), FontSize, TEXTALIGN_ML);
-
-	View.HSplitTop(3.0f, nullptr, &View);
-	View.HSplitTop(18.0f, &Input, &View);
-	IUiContext SkinQueuePresetRenameTextInputCtx;
-	SkinQueuePresetRenameTextInputCtx.m_pUi = pMenus->Ui();
-	SkinQueuePresetRenameTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_skin_queue_preset_rename_text_input");
-	ui_widget::InputField(SkinQueuePresetRenameTextInputCtx, &pPopupContext->m_NameInput, Input, nullptr, PopupMetrics.m_BodySize);
-
-	View.HSplitTop(4.0f, nullptr, &View);
-	View.HSplitTop(18.0f, &Buttons, &View);
-	Buttons.VSplitMid(&Cancel, &Confirm, 3.0f);
-
-	const bool CancelPressed = pMenus->Ui()->DoButton_PopupMenu(&pPopupContext->m_CancelButton, Localize("Cancel"), &Cancel, FontSize, TEXTALIGN_MC) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE));
-	if(CancelPressed)
-		return CUi::POPUP_CLOSE_CURRENT;
-
-	const bool ConfirmPressed = pMenus->Ui()->DoButton_PopupMenu(&pPopupContext->m_ConfirmButton, Localize("Rename"), &Confirm, FontSize, TEXTALIGN_MC) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER));
-	if(ConfirmPressed)
-	{
-		if(pMenus->GameClient()->m_Skins.RenameSkinQueuePreset((size_t)pPopupContext->m_PresetIndex, pPopupContext->m_NameInput.GetString(), pPopupContext->m_Dummy))
-			return CUi::POPUP_CLOSE_CURRENT;
-	}
-
-	return CUi::POPUP_KEEP_OPEN;
 }
 
 CUi::EPopupMenuFunctionResult CMenus::PopupMapPicker(void *pContext, CUIRect View, bool Active)

@@ -452,6 +452,8 @@ public:
 	int m_SelectionStart = 0;
 	int m_SelectionEnd = 0;
 
+	// 多行输入用 UTF-8 字节偏移区分换行两侧的编辑位置。
+	bool m_UseByteOffsets = false;
 	ETextCursorCursorMode m_CursorMode = TEXT_CURSOR_CURSOR_MODE_NONE;
 	bool m_ForceCursorRendering = false;
 	// 输入框独立绘制光标，避免闪烁命令影响后续提交的文本命令。

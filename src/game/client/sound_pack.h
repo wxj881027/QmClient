@@ -17,6 +17,8 @@ public:
 		str_copy(m_aName, pName);
 	}
 
+	const char *Name() const { return m_aName; }
+
 	const char *Resolve(const char *pFilename, IStorage *pStorage, char *pBuffer, size_t BufferSize) const
 	{
 		if(!pStorage || pFilename == nullptr || pFilename[0] == '\0' || m_aName[0] == '\0')

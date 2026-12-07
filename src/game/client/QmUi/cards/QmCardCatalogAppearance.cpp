@@ -587,6 +587,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					pChat->RebuildChat();
 					ConfigManager()->Save();
 				}
+				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
 			});
 			const auto MeasureChatPreview = [this, pChat, RowSpacing, ShowChatPreview](float ContentWidth) {
 				const float RealFontSize = pChat->FontSize() * 2.0f;
@@ -863,10 +864,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				SetPreviewLine(PREVIEW_CLIENT, -1, CChat::ClientMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), "Echo command executed", FLAG_CLIENT, 0);
 			}
 
-			SetLineSkin(1, pMenus->GameClient()->m_Skins.Find("pinky"));
-			SetLineSkin(2, pMenus->GameClient()->m_Skins.Find("default"));
-			SetLineSkin(3, pMenus->GameClient()->m_Skins.Find("cammostripes"));
-			SetLineSkin(4, pMenus->GameClient()->m_Skins.Find("beast"));
+			SetLineSkin(1, pMenus->GameClient()->m_Skins.FindUnprefixed("pinky"));
+			SetLineSkin(2, pMenus->GameClient()->m_Skins.FindUnprefixed("default"));
+			SetLineSkin(3, pMenus->GameClient()->m_Skins.FindUnprefixed("cammostripes"));
+			SetLineSkin(4, pMenus->GameClient()->m_Skins.FindUnprefixed("beast"));
 
 			// Backgrounds first
 			if(!g_Config.m_ClChatOld)
@@ -1276,12 +1277,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				};
 
 				CTeeRenderInfo OwnSkinInfo;
-				OwnSkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
+				OwnSkinInfo.Apply(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin));
 				OwnSkinInfo.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
 				OwnSkinInfo.m_Size = 50.0f;
 
 				CTeeRenderInfo DummySkinInfo;
-				DummySkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClDummySkin));
+				DummySkinInfo.Apply(GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClDummySkin));
 				DummySkinInfo.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
 				DummySkinInfo.m_Size = 50.0f;
 

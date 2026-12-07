@@ -7,6 +7,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
+
+class CProfile;
 
 namespace qm_wheel_presets
 {
@@ -50,8 +53,21 @@ namespace qm_wheel_presets
 		std::array<std::string, NUM_ASSETS> m_aAssets;
 	};
 
+	struct SLegacyWheelEntry
+	{
+		std::string m_Name;
+		std::string m_Command;
+	};
+
+	struct SLegacyWheelConfig
+	{
+		std::vector<SLegacyWheelEntry> m_vEntries;
+		bool m_HasDeleteAll = false;
+	};
+
 	const char *IdentityCommand(int Tee, int Field);
 	const char *AssetCommand(int Index);
+	const char *AssetCategoryId(int Index);
 	const char *AssetCategoryName(int Index);
 	qm_bind_menu::EMenu MenuForType(EType Type);
 	std::optional<qm_bind_menu::EMenu> MenuForCommand(std::string_view Command);
@@ -61,6 +77,18 @@ namespace qm_wheel_presets
 	// 只读取可识别的配置行用于预览，不改变原 exec 命令的执行方式。
 	std::optional<SPreset> ParseLegacyConfig(std::string_view Text);
 	std::optional<std::string> ExecPath(std::string_view Command);
+	// 迁移用：只收集 add_bindwheel 条目，不执行脚本，也不改写源文件。
+	std::optional<SLegacyWheelConfig> ParseLegacyWheelConfig(std::string_view Text);
+	// 旧按键形如 "exec 加载改名字轮盘.cfg; +bindwheel"。
+	std::optional<std::string> LegacyWheelExecPath(std::string_view BindCommand);
+	// 迁移按键时保留同一键位上的其它动作，只替换旧 exec/触发命令。
+	std::optional<std::string> MigrateLegacyWheelCommand(std::string_view BindCommand, std::string_view SourcePath, std::string_view WheelId);
+	// 身份轮盘与个人身份（Profiles）联动：把 Profile 中显式包含的原子字段写进指定 Tee 的身份字段。
+	// 只改内存中的预设，由调用方决定何时 BuildCommand 落盘。
+	void ApplyProfileToIdentity(const CProfile &Profile, int Tee, SPreset &Preset);
+	// 按当前身份字段反查 Profile，用于重新打开编辑区时显示已选身份。
+	// 字段可能只是 Profile 的子集，因此只比较预设中实际存在的字段。
+	std::optional<int> MatchProfile(const SIdentity &Identity, const std::vector<CProfile> &vProfiles);
 
 } // namespace qm_wheel_presets
 

@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cstring>
-#include <utility>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace
@@ -46,6 +46,7 @@ namespace
 		}
 
 		uint32_t GraphicsResourcesResetVersion() const override { return m_Version; }
+		bool HasRoundedRectSdf() override { return false; }
 		int CreateQuadContainer(bool AutomaticUpload) override
 		{
 			if(m_FailCreate)

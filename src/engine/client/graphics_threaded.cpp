@@ -50,6 +50,13 @@
 
 class CSemaphore;
 
+// 命令缓冲区已接管裸指针所有权；release 后由渲染线程释放，智能指针不再负责。
+template<typename T, typename D>
+void QmReleaseOwnershipToCommand(std::unique_ptr<T, D> &pOwned)
+{
+	[[maybe_unused]] T *const pRaw = pOwned.release();
+}
+
 static std::thread::id gs_MainThreadId;
 static bool gs_MainThreadIdInitialized = false;
 // 圆角段数上限（栈数组大小）与预计算表的上限保持同一来源，避免两侧不一致。
@@ -657,7 +664,7 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRaw(const CImageInfo &I
 		log_error("graphics/texture", "Failed to queue texture upload: %s", Error.what());
 		return {};
 	}
-	pData.release();
+	QmReleaseOwnershipToCommand(pData);
 	Slots.Commit();
 	return CreateTextureHandle(Slots.Id(), Slots.Generation());
 }
@@ -698,7 +705,7 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRawMove(CImageInfo &Ima
 		log_error("graphics/texture", "Failed to queue texture upload: %s", Error.what());
 		return {};
 	}
-	pData.release();
+	QmReleaseOwnershipToCommand(pData);
 	Slots.Commit();
 	return CreateTextureHandle(Slots.Id(), Slots.Generation());
 }
@@ -1634,8 +1641,8 @@ bool CGraphics_Threaded::LoadTextTextures(size_t Width, size_t Height, CTextureH
 		log_error("graphics/texture", "Failed to queue text texture upload: %s", Error.what());
 		return false;
 	}
-	pFill.release();
-	pOutline.release();
+	QmReleaseOwnershipToCommand(pFill);
+	QmReleaseOwnershipToCommand(pOutline);
 	Slots.Commit();
 	TextTexture = CreateTextureHandle(Slots.Id(0), Slots.Generation(0));
 	TextOutlineTexture = CreateTextureHandle(Slots.Id(1), Slots.Generation(1));
@@ -1693,7 +1700,7 @@ bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, int x, int 
 		log_error("graphics/texture", "Failed to queue text texture update: %s", Error.what());
 		return false;
 	}
-	pUpload.release();
+	QmReleaseOwnershipToCommand(pUpload);
 
 	return true;
 }
@@ -1742,7 +1749,7 @@ bool CGraphics_Threaded::UpdateTexture(CTextureHandle TextureId, int x, int y, s
 		log_error("graphics/texture", "Failed to queue texture update: %s", Error.what());
 		return false;
 	}
-	pUpload.release();
+	QmReleaseOwnershipToCommand(pUpload);
 
 	return true;
 }
@@ -3302,7 +3309,7 @@ int CGraphics_Threaded::CreateMesh3D(const GL_SVertex3D *pVertices, int NumVerti
 			Cmd.m_pVertices = pHeapVertices;
 			AddCmd(Cmd);
 			Creation.Accepted();
-			OwnedUpload.release();
+			QmReleaseOwnershipToCommand(OwnedUpload);
 		}
 	});
 }
@@ -3854,7 +3861,7 @@ int CGraphics_Threaded::CreateBufferObject(size_t UploadDataSize, void *pUploadD
 			Cmd.m_pUploadData = pUploadData;
 			AddCmd(Cmd);
 			Creation.Accepted();
-			OwnedUpload.release();
+			QmReleaseOwnershipToCommand(OwnedUpload);
 		}
 		else
 		{
@@ -3912,7 +3919,7 @@ void CGraphics_Threaded::RecreateBufferObject(int BufferIndex, size_t UploadData
 	{
 		Cmd.m_pUploadData = pUploadData;
 		AddCmd(Cmd);
-		OwnedUpload.release();
+		QmReleaseOwnershipToCommand(OwnedUpload);
 	}
 	else
 	{
@@ -3965,7 +3972,7 @@ void CGraphics_Threaded::UpdateBufferObjectInternal(int BufferIndex, size_t Uplo
 	{
 		Cmd.m_pUploadData = pUploadData;
 		AddCmd(Cmd);
-		OwnedUpload.release();
+		QmReleaseOwnershipToCommand(OwnedUpload);
 	}
 	else
 	{

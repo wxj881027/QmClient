@@ -167,22 +167,13 @@ static void EnsureSharedAudioPacks(IStorage *pStorage)
 		RefreshSharedAudioPacks(pStorage);
 }
 
-void CMenus::RefreshAudioPackList()
+void CMenus::RefreshAudioPackList() const
 {
 	RefreshSharedAudioPacks(Storage());
 }
 
 uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards)
 {
-	static bool s_SndPackInit = false;
-	static char s_aSndPack[sizeof(g_Config.m_SndPack)] = "";
-
-	if(!s_SndPackInit)
-	{
-		str_copy(s_aSndPack, g_Config.m_SndPack, sizeof(s_aSndPack));
-		s_SndPackInit = true;
-	}
-
 	const SSettingsContentMetrics SoundMetrics = Ctx.m_Metrics;
 	const float BodySize = SoundMetrics.m_BodySize;
 	const float LineHeight = SoundMetrics.m_LineHeight;
@@ -236,7 +227,8 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				}
 			}
 			if(CanCommit)
-				m_NeedRestartSound = (g_Config.m_SndEnable && !Sound()->IsSoundEnabled()) || str_comp(g_Config.m_SndPack, s_aSndPack) != 0;
+				m_NeedRestartSound = (g_Config.m_SndEnable && !Sound()->IsSoundEnabled()) ||
+						     (!GameClient()->m_Sounds.IsReloading() && str_comp(g_Config.m_SndPack, GameClient()->m_Sounds.LoadedSoundPack()) != 0);
 			const auto SoundOptionsRows = SettingsDependentRows::Reveal("sound-options", this, Flow, g_Config.m_SndEnable);
 			if(!SoundOptionsRows)
 				return;
@@ -450,7 +442,6 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				str_copy(g_Config.m_SndPack, gs_vAudioPacks[SelectedPack].m_aName, sizeof(g_Config.m_SndPack));
 				if(GameClient()->m_Sounds.Reload())
 				{
-					str_copy(s_aSndPack, g_Config.m_SndPack, sizeof(s_aSndPack));
 					UpdateMusicState();
 				}
 				if(!m_AudioPackEditorState.m_PackNameInput.IsActive())
@@ -463,6 +454,7 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		BuildDefinitions(*pCards);
 	}
 	if(!RenderOnly)
-		m_NeedRestartSound = m_NeedRestartSound || str_comp(g_Config.m_SndPack, s_aSndPack) != 0;
+		m_NeedRestartSound = (g_Config.m_SndEnable && !Sound()->IsSoundEnabled()) ||
+				     (!GameClient()->m_Sounds.IsReloading() && str_comp(g_Config.m_SndPack, GameClient()->m_Sounds.LoadedSoundPack()) != 0);
 	return SoundLayoutRevision;
 }

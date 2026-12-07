@@ -268,7 +268,7 @@ namespace qm_bind_workshop
 	bool HasCompleteBuiltinCfgSet(IStorage &Storage, const SPreset &Preset);
 	// 内置 cfg 正文（纯数据，不读网络）。无内置内容时返回空串。
 	std::string BuildCfgContent(const SPreset &Preset, size_t VariantIndex);
-	bool SaveCfgFile(IStorage &Storage, const char *pFileName, std::string_view Content, char *pFullPath = nullptr, unsigned FullPathSize = 0) noexcept;
+	bool SaveCfgFile(IStorage &Storage, const char *pFileName, std::string_view Content, char *pFullPath = nullptr, unsigned FullPathSize = 0, bool ReplaceExisting = true) noexcept;
 	// cfg 行约束：单行 <= 255 字节、单条命令里的 bind 嵌套 <= 5 层。
 	// 返回第一条越界行号（1 起）；0 表示全部通过。
 	size_t FindCfgViolation(std::string_view Content);

@@ -18,7 +18,6 @@ namespace qm_card_catalog
 		// 这些清单用于选择卡片构建器。页面归属由注册表提供。
 		const std::vector<const char *> s_vVisualCards = {
 			"qm:appearance_preset",
-			"qm:chat_completion",
 			"qm:focus_mode",
 			"qm:camera_view",
 			"qm:spectator_mode",
@@ -82,6 +81,7 @@ namespace qm_card_catalog
 			"deck:tee-skin-options",
 			"deck:tee-skin-queue",
 			"qm:skin_appearance",
+			"qm:skin_transition",
 			"deck:tee-glow",
 		};
 
@@ -106,6 +106,7 @@ namespace qm_card_catalog
 			"deck:general-game",
 			"deck:general-language",
 			"deck:general-client",
+			"deck:general-update",
 			"deck:general-recording",
 			"deck:tclient-info-files",
 		};

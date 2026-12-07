@@ -25,5 +25,4 @@
 
 ## 相关
 
-- [聊天补全](qm:chat_completion)
 - [记分板改进](qm:better_scoreboard)

@@ -31,6 +31,7 @@
 #include <game/map/qm_entity_overlay_tint.h>
 #include <game/mapitems.h>
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -60,8 +61,9 @@ static void ApplyEntityOverlayTintToTile(CImageInfo &Image, size_t OffsetX, size
 
 namespace
 {
-	// 钩子碰撞预览需要的两个 tile（下标即 CMapImages::m_aHookPreviewTileTextures 槽位）。
-	constexpr int gs_aHookPreviewTileIndices[] = {TILE_NOHOOK, TILE_SOLID};
+	// 设置页的实体预览 tile（下标即 CMapImages::m_aHookPreviewTileTextures 槽位）：
+	// 钩子碰撞要看可钩/不可钩，Tee 落水预览还要看 freeze 水面。
+	constexpr int gs_aHookPreviewTileIndices[] = {TILE_NOHOOK, TILE_SOLID, TILE_FREEZE};
 
 	static int HookPreviewTileSlot(int TileIndex)
 	{
@@ -272,7 +274,7 @@ void CMapImages::OnInit()
 
 	Console()->Chain("cl_text_entities_size", ConchainClTextEntitiesSize, this);
 
-	// 空闲预热：后台解码钩子碰撞预览所需的两块 tile，
+	// 空闲预热：后台解码设置页预览所需的实体 tile，
 	// 把 PNG 解码成本挪离设置页首次点击，菜单会话不再加载完整 entities。
 	RequestHookPreviewTileTextures();
 }
@@ -1453,7 +1455,7 @@ void CMapImages::RequestHookPreviewTileTextures()
 	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
 	const int ModType = GetEntitiesModType(GameClient()->m_GameInfo);
 	if(HookPreviewKeyMatches(ModType, Masked) &&
-		m_aHookPreviewTileTextures[0].IsValid() && m_aHookPreviewTileTextures[1].IsValid())
+		std::all_of(std::begin(m_aHookPreviewTileTextures), std::end(m_aHookPreviewTileTextures), [](const IGraphics::CTextureHandle &Texture) { return Texture.IsValid(); }))
 		return;
 
 	HookPreviewKickJob();

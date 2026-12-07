@@ -79,7 +79,7 @@ TEST(DDNet199Sync, RejectsEscapeBindsAndUsesCurrentHookState)
 	const std::string Players = ReadTestSourceFile("src/game/client/components/players.cpp");
 
 	EXPECT_NE(Binds.find("if(Key == KEY_ESCAPE)"), std::string::npos);
-	EXPECT_NE(Players.find("if(pPlayerChar->m_HookState <= 0)"), std::string::npos);
+	EXPECT_NE(Players.find("if(Cur.m_HookState > 0 && Cur.m_HookedPlayer == -1"), std::string::npos);
 	EXPECT_EQ(Players.find("if(pPrevChar->m_HookState <= 0 || pPlayerChar->m_HookState <= 0)"), std::string::npos);
 }
 

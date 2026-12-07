@@ -46,8 +46,8 @@ public:
 	};
 
 	CQmSkinDownloadSession(IHttp &Http, std::vector<SSource> vSources,
-		std::shared_ptr<IQmSkinDataJob> pCacheJob, FRequest Request, FDecode Decode, FSubmit Submit, std::string CacheUrl = {}) :
-		m_Http(Http), m_vSources(std::move(vSources)), m_pJob(std::move(pCacheJob)), m_Request(std::move(Request)), m_Decode(std::move(Decode)), m_Submit(std::move(Submit)), m_CacheUrl(std::move(CacheUrl))
+		std::shared_ptr<IQmSkinDataJob> pCacheJob, FRequest Request, FDecode Decode, FSubmit Submit, const std::string &CacheUrl = {}) :
+		m_Http(Http), m_vSources(std::move(vSources)), m_pJob(std::move(pCacheJob)), m_Request(std::move(Request)), m_Decode(std::move(Decode)), m_Submit(std::move(Submit)), m_CacheUrl(CacheUrl)
 	{
 		std::vector<SSource> vFilteredSources;
 		for(const SSource &Source : m_vSources)

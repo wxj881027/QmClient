@@ -850,12 +850,13 @@ struct SSettingsTeeQueuePanelGeometry
 	bool m_StackInterval = false;
 	float m_IntervalHeight = 0.0f;
 	float m_QueueListViewportHeight = 0.0f;
+	float m_QueueShowcaseHeight = 0.0f;
 	float m_QueueListSurfaceHeight = 0.0f;
 	float m_QueuePresetHeight = 0.0f;
 	float m_ContentHeight = 0.0f;
 };
 
-inline SSettingsTeeQueuePanelGeometry ResolveSettingsTeeQueuePanelGeometry(const SSettingsContentMetrics &Metrics, const int QueueCount, const int PresetCount, float ContentWidth = 0.0f)
+inline SSettingsTeeQueuePanelGeometry ResolveSettingsTeeQueuePanelGeometry(const SSettingsContentMetrics &Metrics, const int QueueCount, const int PresetCount, float ContentWidth = 0.0f, bool Showcase = false)
 {
 	SSettingsTeeQueuePanelGeometry Geometry;
 	Geometry.m_VisibleQueueRows = ResolveSettingsTeeVisibleQueueRows(QueueCount);
@@ -863,20 +864,24 @@ inline SSettingsTeeQueuePanelGeometry ResolveSettingsTeeQueuePanelGeometry(const
 	Geometry.m_QueueListViewportHeight = ui_token::list::PaddedRowsHeight(Geometry.m_VisibleQueueRows, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight));
 	// 列表 Surface 包含上下内边距、标题与标题到首行的标准间距，viewport 始终只显示完整行；
 	// viewport 里的两档容器内边距和 CListBox 的自适应上限同源，末行的胶囊不贴容器圆角。
-	Geometry.m_QueueListSurfaceHeight = Metrics.m_LineSpacing * 3.0f + Metrics.m_LineHeight + Geometry.m_QueueListViewportHeight;
+	Geometry.m_QueueShowcaseHeight = Metrics.m_ListRowHeight * 3.0f;
+	Geometry.m_QueueListSurfaceHeight = Metrics.m_LineSpacing * 3.0f + Metrics.m_LineHeight + (Showcase ? Geometry.m_QueueShowcaseHeight : Geometry.m_QueueListViewportHeight);
 	Geometry.m_QueuePresetHeight = ResolveSettingsTeeQueuePresetHeight(Metrics, Geometry.m_VisiblePresetRows);
 	Geometry.m_StackInterval = ContentWidth < 250.0f * Metrics.m_UiScale;
 	Geometry.m_IntervalHeight = Metrics.m_InputHeight + (Geometry.m_StackInterval ? Metrics.m_LineHeight + Metrics.m_LineSpacing : 0.0f);
 	const float RequiredHeight =
-		Metrics.m_LineSpacing * 7.0f + Metrics.m_LineHeight * 5.0f + Geometry.m_IntervalHeight +
+		// 根容器只直接排三行文字：目标切换、启用轮换、进图随机换肤。
+		// 队列标题和预设标题已经在各自的 Surface 高度里计入，重复相加会让卡片
+		// 底部凭空多出两行多的空白（实机反馈：预设栏下方一条大空档）。
+		Metrics.m_LineSpacing * 5.0f + Metrics.m_LineHeight * 3.0f + Geometry.m_IntervalHeight +
 		Geometry.m_QueueListSurfaceHeight + Geometry.m_QueuePresetHeight;
 	Geometry.m_ContentHeight = RequiredHeight;
 	return Geometry;
 }
 
-inline float ResolveSettingsTeeQueuePanelHeight(const SSettingsContentMetrics &Metrics, const int QueueCount, const int PresetCount, float ContentWidth = 0.0f)
+inline float ResolveSettingsTeeQueuePanelHeight(const SSettingsContentMetrics &Metrics, const int QueueCount, const int PresetCount, float ContentWidth = 0.0f, bool Showcase = false)
 {
-	return ResolveSettingsTeeQueuePanelGeometry(Metrics, QueueCount, PresetCount, ContentWidth).m_ContentHeight;
+	return ResolveSettingsTeeQueuePanelGeometry(Metrics, QueueCount, PresetCount, ContentWidth, Showcase).m_ContentHeight;
 }
 
 struct SSettingsTeeEmoteSliderLayout

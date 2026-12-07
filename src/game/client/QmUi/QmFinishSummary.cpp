@@ -374,8 +374,8 @@ namespace
 			}
 
 			const SOdometerColumn &Col = Plan.m_aColumns[Slot.m_Place];
-			int8_t GlyphA = Col.m_FromDigit;
-			int8_t GlyphB = Col.m_FromDigit;
+			int8_t GlyphA;
+			int8_t GlyphB;
 			float Frac = 0.0f;
 			if(Col.m_SeqLen <= 1 || RollElapsed <= Col.m_Start)
 			{

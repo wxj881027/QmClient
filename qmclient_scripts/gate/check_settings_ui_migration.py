@@ -9,9 +9,9 @@ from pathlib import Path
 
 
 PAGE_STABLE_IDS = {
-	"general": ("deck:general-game", "deck:general-language", "deck:general-client", "deck:general-recording", "deck:tclient-info-files"),
+	"general": ("deck:general-game", "deck:general-language", "deck:general-client", "deck:general-update", "deck:general-recording", "deck:tclient-info-files"),
 	"player": ("deck:player-identity", "deck:player-country"),
-	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "deck:tee-glow"),
+	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "qm:skin_transition", "deck:tee-glow"),
 	"tee-effects": ("tclient:rainbow", "tclient:tee-trails", "tclient:visual-effects", "tclient:pet", "qm:weapon_animation"),
 	"tee7": ("deck:tee7-editor",),
 	# 图像页「显示选项」子页签：只留显示器/窗口与分辨率。
@@ -29,6 +29,7 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-chat-preview",
 		"qm:chat_bubble",
 		"deck:appearance-name-plate-settings",
+		"tclient:visual-nameplates",
 		"deck:appearance-name-plate-preview",
 		"deck:appearance-hook-collision-main",
 		"deck:appearance-hook-collision-preview",
@@ -38,7 +39,6 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-laser-enhanced",
 		"deck:appearance-laser-colors",
 		"deck:appearance-laser-preview",
-		"qm:chat_completion",
 		"qm:water_hammer",
 		"qm:coords",
 		"qm:weapon_trajectory",
@@ -47,6 +47,7 @@ PAGE_STABLE_IDS = {
 		"tclient:hud",
 	),
 	"controls": (
+		"tclient:cursor",
 		"deck:controls-movement",
 		"deck:controls-weapon",
 		"deck:controls-chat",

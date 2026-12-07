@@ -711,6 +711,12 @@ public:
 	const CSkinContainer *FindContainerOrNullptr(const char *pName, bool RequestLoad = true);
 	const CSkin *FindOrNullptr(const char *pName);
 	const CSkin *Find(const char *pName);
+	// 设置页的皮肤列表与本地预览按条目原名取皮肤，不套 cl_skin_prefix。
+	// 前缀只影响对局中的实际外观；否则填 santa 会让列表缩略图和玩家预览
+	// 都变成 santa_*，与正在浏览/编辑的条目对不上。
+	const CSkinContainer *FindContainerOrNullptrUnprefixed(const char *pName, bool RequestLoad = true);
+	const CSkin *FindUnprefixed(const char *pName);
+	const CSkin *FindOrNullptrUnprefixed(const char *pName);
 
 	void AddFavorite(const char *pName);
 	void RemoveFavorite(const char *pName);
@@ -772,8 +778,8 @@ public:
 
 	const std::vector<CSkinQueueEntry> &SkinQueue(int Dummy) const { return m_aSkinQueue[Dummy]; }
 	const std::vector<CSkinQueuePreset> &SkinQueuePresets(int Dummy) const { return m_vSkinQueuePresets; }
-	int AppliedSkinQueuePresetIndex(int Dummy) const { return m_aAppliedSkinQueuePresetIndex[Dummy]; }
-	bool SkinQueueDirty(int Dummy) const { return m_aSkinQueueDirty[Dummy]; }
+	int AppliedSkinQueuePresetIndex(int Dummy) const;
+	bool SkinQueueDirty(int Dummy) const;
 	static constexpr size_t SKIN_QUEUE_DEFAULT_PRESET = 0;
 	static constexpr size_t SKIN_QUEUE_SERVER_PRESET = 1;
 	bool IsBuiltInSkinQueuePreset(size_t PresetIndex) const { return PresetIndex < 2; }
@@ -823,6 +829,15 @@ public:
 	void TrimSkinQueueToLimit(int Dummy);
 	void TrimActiveSkinQueueToLimit(int Dummy);
 	bool AddSkinQueuePresetFromCurrent(int Dummy);
+	enum class ESkinQueuePresetNameError
+	{
+		NONE,
+		EMPTY,
+		DUPLICATE,
+		LIMIT
+	};
+	ESkinQueuePresetNameError ValidateSkinQueuePresetName(const char *pName, int PresetIndex) const;
+	bool CreateNamedSkinQueuePreset(const char *pName, int Dummy);
 	bool SaveSkinQueueToAppliedPreset(int Dummy);
 	bool RenameSkinQueuePreset(size_t PresetIndex, const char *pName, int Dummy);
 	void ClearSkinQueue(int Dummy);
@@ -832,6 +847,7 @@ public:
 	void RandomizeSkin(int Dummy);
 
 	const char *SkinPrefix() const;
+	bool HasEventSkinPrefix() const;
 
 	static bool IsSpecialSkin(const char *pName);
 	/**
@@ -1162,7 +1178,7 @@ private:
 	void LoadSkinCatalogCaches();
 	bool LoadSkinCatalogCache(SSkinCatalogRuntime &Catalog);
 	bool ParseSkinCatalog(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot) const;
-	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot Snapshot);
+	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot &&Snapshot);
 	void QueueSkinCatalogRequests();
 	void ProcessSkinCatalogRequests();
 	void RefreshSkinCatalogSourceMasks();
@@ -1199,6 +1215,7 @@ private:
 	static void ConAddDummySkinQueuePresetItem(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddSkinQueuePresetItemEx(IConsole::IResult *pResult, void *pUserData);
 	static void ConAddDummySkinQueuePresetItemEx(IConsole::IResult *pResult, void *pUserData);
+	static void ConAppliedSkinQueuePreset(IConsole::IResult *pResult, void *pUserData);
 	static void ConfigSaveQueueCallback(IConfigManager *pConfigManager, void *pUserData);
 	void OnQueueConfigSave(IConfigManager *pConfigManager);
 	static void ConchainRefreshSkinList(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -1206,6 +1223,7 @@ private:
 	void SyncSkinQueueFromMapPlayers(int Dummy);
 	void ApplySkinQueueCurrent(int Dummy);
 	void ClampSkinQueueIndex(int Dummy);
+	void PrepareSkinQueueEdit(int Dummy, int Applied);
 	bool AddSkinQueuePreset(const char *pName, int Dummy);
 	bool AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, int Dummy);
 	bool AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy);
@@ -1249,6 +1267,7 @@ private:
 	std::array<std::vector<CSkinQueueEntry>, NUM_DUMMIES> m_aSkinQueue;
 	std::vector<CSkinQueuePreset> m_vSkinQueuePresets;
 	std::array<int, NUM_DUMMIES> m_aAppliedSkinQueuePresetIndex = {};
+	std::array<bool, NUM_DUMMIES> m_aSkinQueuePresetIdentityKnown = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueueDirty = {};
 	std::array<std::chrono::nanoseconds, NUM_DUMMIES> m_aSkinQueueElapsed = {};
 	std::array<std::optional<std::chrono::nanoseconds>, NUM_DUMMIES> m_aSkinQueueLastUpdate = {};

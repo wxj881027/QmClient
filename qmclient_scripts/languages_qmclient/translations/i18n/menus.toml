@@ -1737,7 +1737,7 @@ polish = "Automatyczne upraszczanie efektów przy tłoku"
 [[message]]
 key = "Automatic game-end scoreboard screenshot"
 [message.translations]
-simplified_chinese = "自动游戏结束统计板屏幕截图"
+simplified_chinese = "游戏结束时自动截取计分板"
 traditional_chinese = "自動遊戲結束統計板屏幕截圖"
 japanese = "ゲーム終了時の自動スコアボードスクリーンショット"
 korean = "게임 종료 시 자동 점수판 스크린샷"
@@ -1769,7 +1769,7 @@ polish = "Automatycznie banuj adresy z czarnej listy"
 [[message]]
 key = "Automatically create statboard csv"
 [message.translations]
-simplified_chinese = "自动将统计板导出为 csv 文件"
+simplified_chinese = "自动将计分板导出为 CSV 文件"
 traditional_chinese = "自動將統計板導出為 csv 文件"
 japanese = "統計ボードの CSV を自動生成"
 korean = "통계판 CSV 자동 생성"
@@ -1849,7 +1849,7 @@ polish = "Automatycznie rób zrzut ekranu po zakończeniu gry"
 [[message]]
 key = "Automatically take statboard screenshot"
 [message.translations]
-simplified_chinese = "自动对统计板截图"
+simplified_chinese = "自动对计分板截图"
 traditional_chinese = "自動對統計板截圖"
 japanese = "統計ボードのスクリーンショットを自動撮影"
 korean = "통계판 스크린샷 자동 촬영"
@@ -4839,6 +4839,22 @@ turkish = "Varsayılan ön ayar"
 polish = "Domyślny preset"
 
 [[message]]
+key = "Default eyes when joining a server"
+[message.translations]
+simplified_chinese = "进服默认表情"
+traditional_chinese = "進服預設表情"
+japanese = "サーバー参加時の表情"
+korean = "서버 접속 시 기본 표정"
+russian = "Выражение при входе"
+german = "Augen beim Serverbeitritt"
+spanish = "Expresión al entrar"
+french = "Expression à la connexion"
+brazilian_portuguese = "Expressão ao entrar"
+portuguese = "Expressão ao entrar"
+turkish = "Sunucuya giriş ifadesi"
+polish = "Mina po wejściu na serwer"
+
+[[message]]
 key = "Default zoom"
 [message.translations]
 simplified_chinese = "默认缩放"
@@ -7735,20 +7751,20 @@ turkish = "Çık ve kur"
 polish = "Wyjdź i zainstaluj"
 
 [[message]]
-key = "Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."
+key = "Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."
 [message.translations]
-simplified_chinese = "实验性：未启用 KCP 且服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。"
-traditional_chinese = "實驗性：未啟用 KCP 且伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。"
-japanese = "実験的機能。KCP が無効でサーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大3倍になり、下りの損失や遅れて届く複製の影響は残ります。"
-korean = "실험 기능: KCP가 꺼져 있고 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다."
-russian = "Экспериментально: без KCP и при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать."
-german = "Experimentell: Ohne KCP und mit PingEx werden anhand der Antwortstatistik der Hauptverbindung Kopien späterer ausgehender UDP-Pakete gesendet. Der Upload kann sich verdreifachen; Empfangsverluste und verspätete Duplikate können weiterhin stören."
-spanish = "Experimental: sin KCP y con soporte para PingEx, usa las estadísticas de respuesta de la conexión principal para añadir copias a los siguientes paquetes UDP salientes. El tráfico de subida puede triplicarse; las pérdidas de bajada y los duplicados tardíos aún pueden causar problemas."
-french = "Expérimental : sans KCP et avec prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles."
-brazilian_portuguese = "Experimental: sem KCP e com suporte a PingEx, usa as estatísticas de resposta das sondas da conexão principal para adicionar cópias aos próximos pacotes UDP enviados. O tráfego de upload pode triplicar; perdas na recepção e duplicatas atrasadas ainda podem causar problemas."
-portuguese = "Experimental: sem KCP e com suporte para PingEx, usa as estatísticas de resposta às sondas da ligação principal para acrescentar cópias aos próximos pacotes UDP enviados. O tráfego de envio pode triplicar; as perdas na receção e os duplicados tardios ainda podem causar problemas."
-turkish = "Deneysel: KCP kapalıyken ve PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir."
-polish = "Eksperymentalne: bez KCP i przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy."
+simplified_chinese = "实验性：服务器支持 PingEx 时，按主连接的探测回复统计，为后续出站 UDP 包添加冗余副本。上传流量可能增至三倍；下行丢包和迟到的重复包仍可能造成问题。"
+traditional_chinese = "實驗性：伺服器支援 PingEx 時，依主連線的探測回覆統計，為後續送出的 UDP 封包增加副本。上傳流量可能增至三倍；下行掉包和遲到的重複封包仍可能造成問題。"
+japanese = "実験的機能。サーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大三倍になり、下りの損失や遅れて届く複製の影響は残ります。"
+korean = "실험 기능: 서버가 PingEx를 지원하면 주 연결의 탐사 응답 통계를 바탕으로 이후 송신 UDP 패킷에 복사본을 추가합니다. 업로드 트래픽이 세 배가 될 수 있으며 수신 손실과 늦게 도착하는 중복 패킷 문제는 남습니다."
+russian = "Экспериментально: при поддержке PingEx статистика ответов на пробы основного соединения определяет число копий последующих исходящих UDP-пакетов. Исходящий трафик может утроиться; потери на приёме и запоздалые копии всё ещё могут мешать."
+german = "Experimentell: Mit PingEx werden anhand der Antwortstatistik der Hauptverbindung Kopien späterer ausgehender UDP-Pakete gesendet. Der Upload kann sich verdreifachen; Empfangsverluste und verspätete Duplikate können weiterhin stören."
+spanish = "Experimental: con soporte para PingEx, usa las estadísticas de respuesta de la conexión principal para añadir copias a los siguientes paquetes UDP salientes. El tráfico de subida puede triplicarse; las pérdidas de bajada y los duplicados tardíos aún pueden causar problemas."
+french = "Expérimental : avec la prise en charge de PingEx, utilise les statistiques de réponse aux sondes de la connexion principale pour ajouter des copies aux prochains paquets UDP sortants. Le trafic montant peut tripler ; les pertes en réception et les doublons tardifs restent possibles."
+brazilian_portuguese = "Experimental: com suporte a PingEx, usa as estatísticas de resposta das sondas da conexão principal para adicionar cópias aos próximos pacotes UDP enviados. O tráfego de upload pode triplicar; perdas na recepção e duplicatas atrasadas ainda podem causar problemas."
+portuguese = "Experimental: com suporte para PingEx, usa as estatísticas de resposta às sondas da ligação principal para acrescentar cópias aos próximos pacotes UDP enviados. O tráfego de envio pode triplicar; as perdas na receção e os duplicados tardios ainda podem causar problemas."
+turkish = "Deneysel: PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir."
+polish = "Eksperymentalne: przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy."
 
 [[message]]
 key = "Export"
@@ -10169,7 +10185,7 @@ polish = "Ikony"
 [[message]]
 key = "If 1, auto record only once on connect; if 0, auto record restarts after game end"
 [message.translations]
-simplified_chinese = "若为 1，仅在连接时自动开始录制一次 demo；若为 0，游戏结束后也会重新自动开始录制"
+simplified_chinese = "开启后，同一次连接的普通回放连续录制。关闭后，新一局开始时会另开一个普通回放文件。"
 traditional_chinese = "若為 1，僅在連接時自動開始錄製一次 demo；若為 0，遊戲結束後也會重新自動開始錄製"
 japanese = "1 の場合、接続時に一度だけ自動録画を開始します。0 の場合、ゲーム終了後に自動録画が再開されます。"
 korean = "1이면 연결 시 한 번만 자동 녹화하고, 0이면 게임 종료 후 자동 녹화가 다시 시작됩니다."
@@ -10181,6 +10197,22 @@ brazilian_portuguese = "Se 1, grava automaticamente apenas uma vez ao conectar; 
 portuguese = "Se 1, grava automaticamente apenas uma vez ao conectar; se 0, a gravação automática recomeça após o fim do jogo"
 turkish = "1 ise, bağlantıda yalnızca bir kez otomatik kayıt yap; 0 ise, oyun bittikten sonra otomatik kayıt yeniden başlar"
 polish = "Jeśli 1, automatyczne nagrywanie tylko raz po połączeniu; jeśli 0, automatyczne nagrywanie wznawia się po zakończeniu gry"
+
+[[message]]
+key = "Start recording only on connect"
+[message.translations]
+simplified_chinese = "整次连接录为一个回放"
+traditional_chinese = "僅在進入伺服器時開始錄製"
+japanese = "接続時のみ録画を開始"
+korean = "서버에 접속할 때만 녹화 시작"
+russian = "Начинать запись только при подключении"
+german = "Aufnahme nur beim Verbinden starten"
+spanish = "Iniciar la grabación solo al conectar"
+french = "Démarrer l’enregistrement uniquement à la connexion"
+brazilian_portuguese = "Iniciar a gravação apenas ao conectar"
+portuguese = "Iniciar a gravação apenas ao ligar ao servidor"
+turkish = "Kaydı yalnızca sunucuya bağlanırken başlat"
+polish = "Rozpoczynaj nagrywanie tylko przy połączeniu"
 
 [[message]]
 key = "If 1, current driver is in blocking error state."
@@ -11785,7 +11817,7 @@ polish = "Maksymalna liczba automatycznych powtórek (0 = bez ograniczeń)"
 [[message]]
 key = "Maximum number of automatic scoreboard screenshots (0 = unlimited)"
 [message.translations]
-simplified_chinese = "自动创建的统计板屏幕截图的最大数量（0 = 无限制）"
+simplified_chinese = "自动保存的计分板截图上限（0 = 无限制）"
 traditional_chinese = "自動創建的統計板屏幕截圖的最大數量（0 = 無限制）"
 japanese = "自動スコアボードスクリーンショットの最大数（0 = 無制限）"
 korean = "자동 스코어보드 스크린샷 최대 개수 (0 = 무제한)"
@@ -17049,7 +17081,7 @@ polish = "Zapisz plik ustawień przy wyjściu"
 [[message]]
 key = "Save the best demo of each race"
 [message.translations]
-simplified_chinese = "保存每场游戏最佳记录的回放"
+simplified_chinese = "自动录制竞速最佳成绩回放"
 traditional_chinese = "保存每場遊戲最佳記錄的回放"
 japanese = "各レースのベストデモを保存"
 korean = "각 레이스의 최고 데모 저장"
@@ -18629,6 +18661,22 @@ brazilian_portuguese = "Mostrar barra de congelamento sob jogadores congelados i
 portuguese = "Mostrar barra de congelamento sob jogadores congelados indicando tempo de descongelamento"
 turkish = "Donmuş oyuncuların altında çözülme süresini belirten donma çubuğunu göster"
 polish = "Pokaż pasek zamrożenia pod zamrożonymi graczami wskazujący czas rozmrożenia"
+
+[[message]]
+key = "Shows the unfreeze progress bar while the Tee is frozen."
+[message.translations]
+simplified_chinese = "显示冻结 Tee 的解冻进度条。"
+traditional_chinese = "顯示凍結 Tee 的解凍進度條。"
+japanese = "ティーが凍結している間、解凍進行バーを表示します。"
+korean = "티가 얼어 있는 동안 해동 진행 표시줄을 표시합니다."
+russian = "Показывает полосу разморозки, пока Tee заморожен."
+german = "Zeigt den Auftaubalken an, während der Tee eingefroren ist."
+spanish = "Muestra la barra de descongelación mientras el Tee está congelado."
+french = "Affiche la barre de dégel pendant que le Tee est gelé."
+brazilian_portuguese = "Mostra a barra de descongelamento enquanto o Tee está congelado."
+portuguese = "Mostra a barra de descongelamento enquanto o Tee está congelado."
+turkish = "Tee donmuşken çözülme ilerleme çubuğunu gösterir."
+polish = "Pokazuje pasek rozmrażania, gdy Tee jest zamrożony."
 
 [[message]]
 key = "Show freeze bars"
@@ -20391,6 +20439,38 @@ turkish = "Skin yükleniyor."
 polish = "Skin jest ładowany."
 
 [[message]]
+key = "Preview mode"
+[message.translations]
+simplified_chinese = "预览模式"
+traditional_chinese = "預覽模式"
+japanese = "プレビューモード"
+korean = "미리보기 모드"
+russian = "Режим предпросмотра"
+german = "Vorschaumodus"
+spanish = "Modo de vista previa"
+french = "Mode d'aperçu"
+brazilian_portuguese = "Modo de pré-visualização"
+portuguese = "Modo de pré-visualização"
+turkish = "Önizleme modu"
+polish = "Tryb podglądu"
+
+[[message]]
+key = "Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist."
+[message.translations]
+simplified_chinese = "仅影响回退默认皮肤和冻结忍者皮肤；对应的带前缀皮肤必须存在。"
+traditional_chinese = "僅影響回退預設皮膚和凍結忍者皮膚；對應的帶前綴皮膚必須存在。"
+japanese = "フォールバックのデフォルトスキンと凍結忍者スキンにのみ影響します。対応するプレフィックス付きスキンが必要です。"
+korean = "대체 기본 스킨과 얼어붙은 닌자 스킨에만 적용됩니다. 해당 접두사가 붙은 스킨이 있어야 합니다."
+russian = "Влияет только на запасной скин по умолчанию и замороженный скин ниндзя; должны существовать соответствующие скины с префиксом."
+german = "Wirkt nur auf den Standard-Fallback-Skin und den eingefrorenen Ninja-Skin; passende Skins mit Präfix müssen vorhanden sein."
+spanish = "Solo afecta al skin predeterminado de reserva y al skin de ninja congelado; los skins con prefijo correspondientes deben existir."
+french = "Affecte uniquement le skin par défaut de secours et le skin de ninja gelé ; les skins préfixés correspondants doivent exister."
+brazilian_portuguese = "Afeta apenas o skin padrão de fallback e o skin de ninja congelado; os skins com prefixo correspondentes devem existir."
+portuguese = "Afeta apenas a skin predefinida de fallback e a skin de ninja congelado; as skins com prefixo correspondentes devem existir."
+turkish = "Yalnızca yedek varsayılan skini ve donmuş ninja skinini etkiler; eşleşen önekli skinler mevcut olmalıdır."
+polish = "Dotyczy tylko zapasowego domyślnego skina i zamrożonego skina ninja; pasujące skóry z prefiksem muszą istnieć."
+
+[[message]]
 key = "Skin prefix"
 [message.translations]
 simplified_chinese = "皮肤名称前缀"
@@ -20489,7 +20569,7 @@ polish = "Pomiń menu startowe"
 [[message]]
 key = "Skip the main menu"
 [message.translations]
-simplified_chinese = "跳过主菜单"
+simplified_chinese = "启动时跳过主菜单页面"
 traditional_chinese = "跳過主菜單"
 japanese = "メインメニューをスキップ"
 korean = "메인 메뉴 건너뛰기"
@@ -25231,7 +25311,7 @@ polish = "Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi 
 [[message]]
 key = "Install downloaded updates when quitting"
 [message.translations]
-simplified_chinese = "退出时安装已下载的更新"
+simplified_chinese = "退出时自动更新客户端"
 traditional_chinese = "退出時安裝已下載的更新"
 japanese = "終了時にダウンロード済みの更新をインストールする"
 korean = "종료할 때 다운로드한 업데이트 설치"
@@ -25327,7 +25407,7 @@ polish = "Gotowe do publikacji"
 [[message]]
 key = "Install a downloaded update when the client exits"
 [message.translations]
-simplified_chinese = "客户端退出时安装已下载的更新"
+simplified_chinese = "退出时自动更新客户端"
 traditional_chinese = "用戶端退出時安裝已下載的更新"
 japanese = "クライアント終了時にダウンロード済みの更新をインストールする"
 korean = "클라이언트 종료 시 다운로드한 업데이트 설치"

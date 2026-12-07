@@ -20,5 +20,4 @@ When an input box has focus, the candidate bar pops up next to the box's composi
 
 ## Related
 
-- [Chat completion](qm:chat_completion)
 - [Chat message appearance](deck:appearance-chat-messages)

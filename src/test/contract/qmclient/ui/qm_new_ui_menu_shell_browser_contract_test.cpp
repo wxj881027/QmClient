@@ -112,6 +112,15 @@ TEST(QmNewUiMenuShellBrowserContract, BrowserSkipsCommunityCacheWorkOnFirstOpenF
 	EXPECT_NE(Render.find("UpdateCommunityCache(false);"), std::string::npos);
 }
 
+TEST(QmNewUiMenuShellBrowserContract, ServerFilterChipLabelsAreLocalizedAtDrawTime)
+{
+	const std::string Source = ReadTextFile("src/game/client/QmUi/ServerBrowserFilterForm.cpp");
+	const std::string Body = FunctionBody(Source, "void CMenus::RenderServerbrowserFilterForm(");
+
+	EXPECT_NE(Body.find("Localizable(\"Has people playing\")"), std::string::npos);
+	EXPECT_NE(Body.find("ui_widget::FilterChip(ChipContext, pValue, Chips.m_aRects[Index], Localize(pLabel)"), std::string::npos);
+}
+
 TEST(QmNewUiMenuShellBrowserContract, CommunityIconsKeepUpdatingAfterFirstMenuFrame)
 {
 	const std::string Source = ReadTextFile("src/game/client/components/menus.cpp");

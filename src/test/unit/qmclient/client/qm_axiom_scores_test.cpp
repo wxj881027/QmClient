@@ -148,6 +148,16 @@ namespace
 		return QmParseAxiomSearchResponse(pJson, std::strlen(pJson), pPlayerName, Match);
 	}
 
+	EQmAxiomParseResult ParsePlayerSearch(const char *pJson, std::vector<SQmAxiomPlayerSearchMatch> &Matches)
+	{
+		return QmParseAxiomPlayerSearchResponse(pJson, std::strlen(pJson), Matches);
+	}
+
+	EQmAxiomParseResult ParseClanRanking(const char *pJson, const char *pClanName, int64_t &MemberCount)
+	{
+		return QmParseAxiomClanRankingResponse(pJson, std::strlen(pJson), pClanName, MemberCount);
+	}
+
 	EQmAxiomParseResult ParseInfo(const char *pJson, SQmAxiomModeScore &Score)
 	{
 		return QmParseAxiomInfoResponse(pJson, std::strlen(pJson), Score);
@@ -813,10 +823,150 @@ TEST(QmAxiomScoresUrl, EncodesPlayerNameAndKeepsModesSeparate)
 	const std::string SearchUrl = QmBuildAxiomSearchUrl("wolf test&dummy");
 	EXPECT_EQ(SearchUrl.find("https://api.axiom.teeworlds.cn/v1/query/search?"), 0u);
 	EXPECT_NE(SearchUrl.find("q=wolf%20test%26dummy"), std::string::npos);
+	EXPECT_EQ(QmBuildAxiomPlayerSearchUrl("Nameless Tee"), "https://api.axiom.teeworlds.cn/v1/open/search?q=Nameless%20Tee&page=1&limit=18");
+	EXPECT_EQ(QmBuildAxiomClanRankingUrl(), "https://api.axiom.teeworlds.cn/v1/open/ranking/clan/top?mode=gores&page=1&limit=500");
 
 	EXPECT_EQ(QmBuildAxiomInfoUrl(5528, EQmAxiomMode::GORES), "https://api.axiom.teeworlds.cn/v1/query/user/info?user_id=5528&mode=Gores");
 	EXPECT_EQ(QmBuildAxiomInfoUrl(5528, EQmAxiomMode::AXRACE), "https://api.axiom.teeworlds.cn/v1/query/user/info?user_id=5528&mode=AXRace");
 	EXPECT_EQ(QmBuildDdStatsPlayerUrl("wolf test&dummy"), "https://ddstats.tw/player/json?player=wolf%20test%26dummy");
+}
+
+TEST(QmAxiomScoresPlayerSearch, PublishesOnlyOneExactIdentity)
+{
+	CScopedAxiomApiKey Key("");
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SearchPlayerIdentity("  Nameless Tee ");
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	EXPECT_EQ(Http.Request(0).m_Url, "https://api.axiom.teeworlds.cn/v1/open/search?q=Nameless%20Tee&page=1&limit=18");
+	EXPECT_TRUE(Http.Request(0).m_ApiKey.empty());
+
+	Http.Request(0).m_pRequest->Complete(R"({"code":200,"data":{"items":[
+		{"user":{"user_id":5199,"player":{"name":"nameless tee"},"dummy":{"name":"Cv_popo"}}},
+		{"user":{"user_id":5200,"player":{"name":"nameless tee two"},"dummy":null}}
+	]}})");
+	Scores.OnUpdate();
+
+	const SQmAxiomPlayerIdentitySearchResult &Result = Scores.PlayerIdentitySearch();
+	EXPECT_EQ(Result.m_Status, EQmAxiomScoreStatus::READY);
+	EXPECT_EQ(Result.m_Query, "Nameless Tee");
+	EXPECT_EQ(Result.m_ExactPlayerName, "nameless tee");
+	ASSERT_EQ(Result.m_vMatches.size(), 2u);
+}
+
+TEST(QmAxiomScoresPlayerSearch, DummyExactMatchKeepsSearchedIdentity)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SearchPlayerIdentity("Cv_popo");
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	Http.Request(0).m_pRequest->Complete(R"({"code":200,"data":{"items":[
+		{"user":{"user_id":5199,"player":{"name":"nameless tee"},"dummy":{"name":"Cv_popo"}}}
+	]}})");
+	Scores.OnUpdate();
+
+	const SQmAxiomPlayerIdentitySearchResult &Result = Scores.PlayerIdentitySearch();
+	EXPECT_EQ(Result.m_Status, EQmAxiomScoreStatus::READY);
+	EXPECT_EQ(Result.m_ExactPlayerName, "Cv_popo");
+}
+
+TEST(QmAxiomScoresPlayerSearch, NoExactMatchIsNotFoundAndMultipleExactIdentitiesAreAmbiguous)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SearchPlayerIdentity("wolf");
+	Http.Request(0).m_pRequest->Complete(R"({"code":200,"data":{"items":[{"user":{"user_id":1,"player":{"name":"wolf_test"},"dummy":null}}]}})");
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_Status, EQmAxiomScoreStatus::NOT_FOUND);
+	EXPECT_TRUE(Scores.PlayerIdentitySearch().m_ExactPlayerName.empty());
+
+	Scores.SearchPlayerIdentity("dup");
+	Http.Request(1).m_pRequest->Complete(R"({"code":200,"data":{"items":[
+		{"user":{"user_id":2,"player":{"name":"dup"},"dummy":null}},
+		{"user":{"user_id":3,"player":{"name":"other"},"dummy":{"name":"dup"}}}
+	]}})");
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_Status, EQmAxiomScoreStatus::AMBIGUOUS);
+	EXPECT_TRUE(Scores.PlayerIdentitySearch().m_ExactPlayerName.empty());
+}
+
+TEST(QmAxiomScoresPlayerSearch, ReplacingQueryIgnoresLateResponse)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SearchPlayerIdentity("old");
+	const auto pOldRequest = Http.Request(0).m_pRequest;
+	Scores.SearchPlayerIdentity("new");
+	EXPECT_TRUE(pOldRequest->Aborted());
+
+	pOldRequest->Complete(R"({"code":200,"data":{"items":[{"user":{"user_id":1,"player":{"name":"old"},"dummy":null}}]}})");
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_Status, EQmAxiomScoreStatus::FETCHING);
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_Query, "new");
+
+	Http.Request(1).m_pRequest->Complete(R"({"code":200,"data":{"items":[{"user":{"user_id":2,"player":{"name":"new"},"dummy":null}}]}})");
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_Status, EQmAxiomScoreStatus::READY);
+	EXPECT_EQ(Scores.PlayerIdentitySearch().m_ExactPlayerName, "new");
+}
+
+TEST(QmAxiomScoresClanSummary, CachesExactClanMemberCount)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.EnsureClanSummary("S+");
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	Http.Request(0).m_pRequest->Complete(R"({"code":200,"data":{"items":[
+		{"name":"S+","member_count":32},
+		{"name":"Other","member_count":7}
+	]}})");
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.ClanSummary().m_Status, EQmAxiomScoreStatus::READY);
+	EXPECT_EQ(Scores.ClanSummary().m_ClanName, "S+");
+	EXPECT_EQ(Scores.ClanSummary().m_MemberCount, 32);
+
+	Scores.EnsureClanSummary("S+");
+	EXPECT_EQ(Http.m_vRequests.size(), 1u);
+	EXPECT_EQ(Scores.ClanSummary().m_ClanName, "S+");
+
+	Scores.AdvanceMs(30 * 60 * 1000 + 1);
+	Scores.EnsureClanSummary("S+");
+	ASSERT_EQ(Http.m_vRequests.size(), 2u);
+}
+
+TEST(QmAxiomScoresClanSummary, FailureUsesFiveMinuteRetryWindow)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.EnsureClanSummary("S+");
+	Http.Request(0).m_pRequest->Fail();
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.ClanSummary().m_Status, EQmAxiomScoreStatus::HTTP_ERROR);
+
+	Scores.EnsureClanSummary("S+");
+	EXPECT_EQ(Http.m_vRequests.size(), 1u);
+	Scores.AdvanceMs(5 * 60 * 1000 + 1);
+	Scores.EnsureClanSummary("S+");
+	ASSERT_EQ(Http.m_vRequests.size(), 2u);
+}
+
+TEST(QmAxiomScoresPlayerSearch, ParsesLiveOpenSearchShapeAndClanRankingShape)
+{
+	std::vector<SQmAxiomPlayerSearchMatch> vMatches;
+	EXPECT_EQ(ParsePlayerSearch(R"({"code":200,"data":{"items":[{"user":{"user_id":5199,"player":{"name":"nameless tee"},"dummy":{"name":"Cv_popo"}}}]}})", vMatches), EQmAxiomParseResult::SUCCESS);
+	ASSERT_EQ(vMatches.size(), 1u);
+	EXPECT_EQ(vMatches[0].m_UserId, 5199);
+	EXPECT_EQ(vMatches[0].m_PlayerName, "nameless tee");
+	EXPECT_EQ(vMatches[0].m_DummyName, "Cv_popo");
+	EXPECT_EQ(ParsePlayerSearch(R"({"code":200,"data":{"items":[]}})", vMatches), EQmAxiomParseResult::NOT_FOUND);
+	EXPECT_EQ(ParsePlayerSearch(R"({"code":500,"data":{"items":[]}})", vMatches), EQmAxiomParseResult::API_ERROR);
+	EXPECT_EQ(ParsePlayerSearch(R"({"code":200,"data":{"items":[{"user":{"user_id":0}}]}})", vMatches), EQmAxiomParseResult::INVALID_RESPONSE);
+
+	int64_t MemberCount = -1;
+	EXPECT_EQ(ParseClanRanking(R"({"code":200,"data":{"items":[{"name":"S+","member_count":32}]}})", "s+", MemberCount), EQmAxiomParseResult::SUCCESS);
+	EXPECT_EQ(MemberCount, 32);
+	EXPECT_EQ(ParseClanRanking(R"({"code":200,"data":{"items":[{"name":"Other","member_count":7}]}})", "S+", MemberCount), EQmAxiomParseResult::NOT_FOUND);
+	EXPECT_EQ(ParseClanRanking(R"({"code":200,"data":{"items":[{"name":"S+"}]}})", "S+", MemberCount), EQmAxiomParseResult::INVALID_RESPONSE);
 }
 
 TEST(QmAxiomScoresInfo, ParsesDdStatsGametypesAndValidatesPlayer)

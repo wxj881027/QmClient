@@ -15,6 +15,10 @@ private:
 
 	bool m_Add50hz;
 	int64_t m_LastUpdate50hz = 0;
+	bool m_AddPreview5hz = false;
+	bool m_AddPreview50hz = false;
+	int64_t m_LastPreview5hz = 0;
+	int64_t m_LastPreview50hz = 0;
 
 	bool m_Add25hz;
 	int64_t m_LastUpdate25hz = 0;
@@ -39,8 +43,8 @@ public:
 	void DamageIndicator(vec2 Pos, vec2 Dir, float Alpha);
 	int PlayerSpawn(vec2 Pos, float Alpha, float Volume);
 	void PlayerDeath(vec2 Pos, int ClientId, float Alpha);
-	void PowerupShine(vec2 Pos, vec2 Size, float Alpha);
-	void FreezingFlakes(vec2 Pos, vec2 Size, float Alpha);
+	void PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale = 1.0f, bool Preview = false);
+	void FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale = 1.0f, bool Preview = false);
 	void SparkleTrail(vec2 Pos, float Alpha);
 	void Confetti(vec2 Pos, float Alpha);
 

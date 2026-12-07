@@ -20,6 +20,7 @@ class BuildWindowsSetupTest(unittest.TestCase):
 		self.source = self.root / "中文 载荷"
 		self.source.mkdir()
 		(self.source / "DDNet.exe").write_bytes(b"client")
+		(self.source / "steam_appid.txt").write_bytes(b"412220\n")
 		self.output = self.root / "release"
 		self.native = self.root / "native build"
 		self.identity = "B0AB5D1A-7228-45F7-9DDC-AD453939B6EA"
@@ -41,6 +42,7 @@ class BuildWindowsSetupTest(unittest.TestCase):
 			result = self.build()
 		self.assertEqual(result.read_bytes(), b"native UI containing engine")
 		self.assertIn("/DSetupAppId={{" + self.identity + "}", self.commands[0])
+		self.assertIn("/DSetupAppIdGuid=" + self.identity, self.commands[0])
 		self.assertIn("-DQM_SETUP_APP_ID=" + self.identity, self.commands[1])
 		self.assertIn("-DQM_SETUP_VERSION=3.3-preview.2", self.commands[1])
 		self.assertIn("-DQM_SETUP_NUMERIC_VERSION=3,3,2,0", self.commands[1])
@@ -73,6 +75,13 @@ class BuildWindowsSetupTest(unittest.TestCase):
 				setup.numeric_version(version)
 		with self.assertRaises(ValueError):
 			setup.setup_identity("not-a-guid")
+
+	def test_rejects_payload_without_steam_appid_before_build(self) -> None:
+		(self.source / "steam_appid.txt").unlink()
+		with patch.object(setup.subprocess, "run") as runner, self.assertRaisesRegex(ValueError, "steam_appid"):
+			self.build()
+		runner.assert_not_called()
+		self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":

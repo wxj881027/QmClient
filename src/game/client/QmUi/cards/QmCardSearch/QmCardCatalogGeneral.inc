@@ -2,7 +2,8 @@
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_client[] = {
-		{Localizable("Skip the main menu"), nullptr, "跳过主菜单"},
+		{Localizable("Skip the main menu"), nullptr, "启动时跳过主菜单页面 跳过主菜单"},
+		{Localizable("Themes directory"), nullptr, "主题目录"},
 		{nullptr, "cl_menu_map", nullptr},
 		{nullptr, "cl_skip_start_menu", nullptr},
 		{Localizable("Checking Steam..."), nullptr, "正在检测 Steam…"},
@@ -16,6 +17,18 @@ namespace
 		{Localizable("Steam not found"), nullptr, "未找到 Steam"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-client", deck_general_client);
+}
+
+// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_update[] = {
+		{Localizable("Update channel"), "qm_update_preview_channel", "更新通道 正式版 预览"},
+		{Localizable("Check for updates automatically"), "qm_update_auto_check", "自动检查更新"},
+		{Localizable("Install downloaded updates when quitting"), "qm_update_install_on_exit", "退出时自动更新客户端 退出安装更新"},
+		{Localizable("Check for updates"), nullptr, "检查更新"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:general-update", deck_general_update);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
@@ -55,30 +68,32 @@ namespace
 #endif
 		{Localizable("Automatically add a watermark to screenshots"), nullptr, "截图自动水印 时间戳 地图名 自定义文本"},
 		{Localizable("Custom watermark text"), nullptr, "截图水印文本"},
-		{Localizable("Timestamp"), nullptr, "截图时间戳"},
-		{Localizable("Map name"), nullptr, "截图地图名"},
+		{Localizable("Show timestamp on screenshots"), nullptr, "截图时间戳"},
+		{Localizable("Show map name on screenshots"), nullptr, "截图地图名"},
+		{Localizable("Watermark position"), nullptr, "截图水印位置"},
 		{Localizable("Bottom left"), nullptr, "左下"},
 		{Localizable("Bottom right"), nullptr, "右下"},
 		{Localizable("Top left"), nullptr, "左上"},
 		{Localizable("Top right"), nullptr, "右上"},
-		{Localizable("Leave empty to use the default directory. Relative paths use the config directory."), nullptr, "留空则使用默认目录；相对路径基于配置目录。"},
-		{Localizable("Demos directory"), nullptr, "录像目录"},
-		{Localizable("Videos directory"), nullptr, "视频目录"},
 		{nullptr, "qm_screenshot_watermark", nullptr},
 		{nullptr, "qm_screenshot_watermark_timestamp", nullptr},
 		{nullptr, "qm_screenshot_watermark_map", nullptr},
 		{nullptr, "qm_screenshot_watermark_position", nullptr},
 		{nullptr, "qm_screenshot_watermark_text", nullptr},
-		{Localizable("Automatically create statboard csv"), nullptr, "自动将统计板导出为 csv 文件"},
+		{Localizable("Automatically create statboard csv"), nullptr, "自动将计分板导出为 CSV 文件"},
 		{Localizable("Automatically record demos"), nullptr, "自动录制回放"},
+		{Localizable("Start recording only on connect"), "cl_auto_demo_on_connect", "整次连接录为一个回放"},
+		{Localizable("Save the best demo of each race"), "cl_auto_race_record", "自动录制竞速最佳成绩回放"},
 		{Localizable("Automatically take game over screenshot"), nullptr, "自动对游戏结束画面截图"},
-		{Localizable("Automatically take statboard screenshot"), nullptr, "自动对统计板截图"},
+		{Localizable("Automatically take statboard screenshot"), nullptr, "自动对计分板截图"},
 		{Localizable("Max CSVs"), nullptr, "最大 CSV 数"},
-		{Localizable("Max Screenshots"), nullptr, "最大截图数"},
+		{Localizable("Max automatic screenshots"), nullptr, "最大自动截图数"},
+		{Localizable("Max statboard screenshots"), nullptr, "最大计分板截图数"},
 		{Localizable("Max demos"), nullptr, "最大回放数"},
 		{Localizable("Demo directory"), "qm_demo_directory", "回放保存目录 路径 demos"},
 		{Localizable("Video directory"), "qm_video_directory", "视频导出目录 路径 videos"},
 		{Localizable("Screenshot directory"), "qm_screenshot_directory", "截图保存目录 路径 screenshots"},
+		{Localizable("Ghosts directory"), "qm_ghost_directory", "影子目录 影子保存目录 路径 ghosts"},
 		{nullptr, "cl_auto_csv", nullptr},
 		{nullptr, "cl_auto_csv_max", nullptr},
 		{nullptr, "cl_auto_demo_max", nullptr},
@@ -87,6 +102,7 @@ namespace
 		{nullptr, "cl_auto_screenshot_max", nullptr},
 		{nullptr, "cl_auto_statboard_screenshot", nullptr},
 		{nullptr, "cl_auto_statboard_screenshot_max", nullptr},
+		{nullptr, "qm_ghost_directory", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-recording", deck_general_recording);
 }
@@ -99,8 +115,10 @@ namespace
 		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
 		{Localizable("Chat Binds"), nullptr, "聊天绑定"},
-		{Localizable("Profiles"), nullptr, "配置文件"},
-		{Localizable("QmClient Settings"), nullptr, "QmClient 设置"},
+		{Localizable("Settings file"), nullptr, "设置文件"},
+		{Localizable("Saves file"), nullptr, "存档密码文件"},
+		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},
+		{Localizable("Personal identities"), nullptr, "个人身份 配置文件"},
 		{Localizable("War List"), nullptr, "敌对列表"},
 		{Localizable("Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below."), nullptr, "包含设置、绑定、配置档、聊天绑定与敌对列表；可在下方额外选择 cfg 文件。"},
 		{Localizable("Copy a .qmconfig file into the package folder, then refresh."), nullptr, "把 .qmconfig 复制到配置包目录后刷新。"},
@@ -108,10 +126,6 @@ namespace
 		{Localizable("Complete restore replaces the listed files. A backup is saved before importing. The client will restart."), nullptr, "完整恢复会替换列出的文件；导入前自动备份，客户端将重启。"},
 		{Localizable("Replace settings, binds and the listed cfg files, then restart? The current configuration will be backed up first."), nullptr, "替换设置、绑定和列出的 cfg 文件并重启？当前配置会先备份。"},
 		{Localizable("Select a configuration package to preview its contents."), nullptr, "选择一个配置包以预览内容。"},
-		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},
-		{Localizable("Saves file"), nullptr, "存档密码文件"},
-		{Localizable("Settings file"), nullptr, "设置文件"},
-		{Localizable("Themes directory"), nullptr, "主题目录"},
-};
+	};
 	QM_CARD_SEARCH_REGISTER("deck:tclient-info-files", deck_tclient_info_files);
 }

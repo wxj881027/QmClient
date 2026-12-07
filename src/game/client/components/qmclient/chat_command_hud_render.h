@@ -24,9 +24,16 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 
 	const float Scale = CQmChatCommandHud::UI_SCALE;
 	const float FontSize = Layout.m_FontSize;
-	const SQmChatCompletionAppearance Appearance = QmChatCompletionAppearance(g_Config);
+	const float LayoutScale = FontSize / ui_token::font::BODY;
+	const float PanelPaddingX = ui_token::chat::command_hud::PANEL_PADDING_X * LayoutScale;
+	const float PanelPaddingY = ui_token::chat::command_hud::PANEL_PADDING_Y * LayoutScale;
+	const float RowMarginX = ui_token::chat::command_hud::ROW_MARGIN_X * LayoutScale;
+	const float RowMarginY = ui_token::chat::command_hud::ROW_MARGIN_Y * LayoutScale;
+	const float RowTextInsetX = RowMarginX + ui_token::chat::command_hud::ROW_TEXT_INSET_X * LayoutScale;
+	const float FooterFontSize = FontSize * ui_token::chat::command_hud::FOOTER_FONT_RATIO;
+	const SQmChatCompletionAppearance Appearance = QmChatCompletionAppearance();
 	const auto &Ime = Appearance.m_Theme;
-	const float Rounding = Ime.m_Radius * Scale;
+	const float Rounding = ui_token::chat::command_hud::PANEL_RADIUS * LayoutScale;
 	const CUIRect Panel{Layout.m_X, Layout.m_Y, Layout.m_W, Layout.m_H};
 	SRoundedSurfaceParams SurfaceParams;
 	SurfaceParams.m_Radius = Rounding;
@@ -47,9 +54,11 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	DrawRoundedSurface(pUi->Graphics(), Panel, Appearance.m_Background, Ime.m_PanelBorder, SurfaceParams);
 	const CUiScopedTextRenderState TextState(*pTextRender);
 	pTextRender->TextOutlineColor(ResolveUiSurfaceForeground(Ime.m_Text).WithAlpha(pTextRender->GetTextOutlineColor().a));
-	CUIRect Header{Panel.x + 5.0f * Scale, Panel.y, Panel.w - 10.0f * Scale, Layout.m_HeaderHeight};
+	// 标题、行文字与底栏提示共用同一条左基线：胶囊比文字多缩一档，
+	// 标题仍对齐文字而不是胶囊外缘。
+	CUIRect Header{Panel.x + PanelPaddingX + RowTextInsetX, Panel.y + PanelPaddingY, std::max(0.0f, Panel.w - 2.0f * (PanelPaddingX + RowTextInsetX)), Layout.m_HeaderFontSize};
 	CUIRect CountRect;
-	Header.VSplitRight(44.0f * Scale, &Header, &CountRect);
+	Header.VSplitRight(ui_token::chat::command_hud::HEADER_COUNT_WIDTH * LayoutScale, &Header, &CountRect);
 	SLabelProperties LabelProps;
 	LabelProps.m_EllipsisAtEnd = true;
 	LabelProps.m_StopAtEnd = true;
@@ -73,7 +82,7 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	char aCount[48];
 	str_format(aCount, sizeof(aCount), "%d-%d / %d", Hud.Offset() + 1, Hud.Offset() + Layout.m_VisibleRows, Hud.Count());
 	DrawLabel(CountRect, aCount, FontSize * 0.7f, TEXTALIGN_MR, Ime.m_TextMuted);
-	const CUIRect Divider{Panel.x + 5.0f * Scale, Panel.y + Layout.m_HeaderHeight - Scale, Panel.w - 10.0f * Scale, 0.5f * Scale};
+	const CUIRect Divider{Panel.x + PanelPaddingX, Panel.y + Layout.m_HeaderHeight - Scale * 0.5f, Panel.w - 2.0f * PanelPaddingX, 0.5f * Scale};
 	Divider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
 
 	const int HoveredRow = Hud.HoveredRow(MousePos.x, MousePos.y);
@@ -81,7 +90,7 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 	{
 		const int Index = Hud.Offset() + Row;
 		const auto &Candidate = Hud.Candidate(Index);
-		const CUIRect Rect{Panel.x, Panel.y + Layout.m_HeaderHeight + Row * Layout.m_RowHeight, Panel.w, Layout.m_RowHeight};
+		const CUIRect Rect{Panel.x + PanelPaddingX, Panel.y + Layout.m_HeaderHeight + Row * Layout.m_RowHeight, Panel.w - 2.0f * PanelPaddingX, Layout.m_RowHeight};
 		const bool Selected = Hud.Selected() == Index;
 		const bool Hovered = HoveredRow == Index;
 		// 未用方向键显式选中时，首项是 Tab / 右方向键的默认接受目标，用更柔和的底色给出视觉提示。
@@ -89,16 +98,22 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 		const bool Highlighted = Selected || Hovered || DefaultPrimary;
 		if(Highlighted)
 		{
-			// 内缩并保留圆角，末行选中时不会覆盖面板底部的圆角边界。
-			const float Inset = Scale;
-			CUIRect Selection;
-			Rect.Margin(Inset, &Selection);
+			// 选中底四周内缩，文字与行背景之间留出呼吸感；末行也不会覆盖面板底圆角。
+			CUIRect Selection = Rect;
+			Selection.x += RowMarginX;
+			Selection.w = std::max(0.0f, Selection.w - 2.0f * RowMarginX);
+			Selection.y += RowMarginY;
+			Selection.h = std::max(0.0f, Selection.h - 2.0f * RowMarginY);
 			SurfaceParams.m_BorderWidth = 0.0f;
-			SurfaceParams.m_Radius = std::min(Rounding - Inset, Selection.h * 0.5f);
-			const float HighlightAlpha = Selected ? 1.0f : (Hovered ? 0.65f : 0.40f);
-			DrawRoundedSurface(pUi->Graphics(), Selection, Ime.m_SelectedBg.WithMultipliedAlpha(HighlightAlpha), ColorRGBA(), SurfaceParams);
+			SurfaceParams.m_Radius = std::min(ui_token::chat::command_hud::ROW_RADIUS * LayoutScale, Selection.h * 0.5f);
+			DrawRoundedSurface(pUi->Graphics(), Selection, Ime.m_SelectedBg.WithMultipliedAlpha(Selected ? 1.0f : 0.65f), ColorRGBA(), SurfaceParams);
 		}
-		CUIRect Name{Rect.x + 5.0f * Scale, Rect.y + CQmChatCommandHud::ROW_PADDING_Y, Rect.w - 10.0f * Scale, FontSize + Scale};
+		// 名称 + 说明作为一个整块在行格内垂直居中；胶囊纵向内缩后，
+		// 文字仍能上下各留出一条稳定的呼吸缝。
+		const float DetailHeight = Layout.m_DetailFontSize > 0.0f ? CQmChatCommandHud::ROW_LINE_GAP + Layout.m_DetailFontSize : 0.0f;
+		const float TextBlockHeight = FontSize + DetailHeight;
+		const float TextTop = Rect.y + std::max(0.0f, (Rect.h - TextBlockHeight) * 0.5f);
+		CUIRect Name{Rect.x + RowTextInsetX, TextTop, std::max(0.0f, Rect.w - 2.0f * RowTextInsetX), FontSize + Scale};
 		const float DetailWidth = Name.w;
 		if(Candidate.m_UsageCount)
 		{
@@ -117,13 +132,19 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 				DrawLabel(Badge, aUsage, Size, TEXTALIGN_MR, Ime.m_TextMuted.WithMultipliedAlpha(Token::USAGE_TEXT_ALPHA));
 			}
 		}
-		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, (Selected || Hovered || DefaultPrimary) ? Ime.m_TextSelected : Ime.m_Text);
+		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, Highlighted ? Ime.m_TextSelected : Ime.m_Text);
 		if(Layout.m_DetailFontSize > 0.0f)
 		{
 			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, DetailWidth, Layout.m_DetailFontSize + Scale};
 			DrawLabel(Detail, Candidate.m_Detail.c_str(), Layout.m_DetailFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
 		}
 	}
+
+	const float FooterTop = Panel.y + Panel.h - Layout.m_FooterHeight;
+	const CUIRect FooterDivider{Panel.x + PanelPaddingX, FooterTop, Panel.w - 2.0f * PanelPaddingX, 0.5f * Scale};
+	FooterDivider.Draw(Ime.m_PanelBorder, IGraphics::CORNER_NONE, 0.0f);
+	const CUIRect Footer{Panel.x + PanelPaddingX + RowTextInsetX, FooterTop + ui_token::chat::command_hud::FOOTER_GAP * LayoutScale, std::max(0.0f, Panel.w - 2.0f * (PanelPaddingX + RowTextInsetX)), FooterFontSize + Scale};
+	DrawLabel(Footer, Localize("Tab / Enter: apply · Up/Down: select"), FooterFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
 }
 
 #endif

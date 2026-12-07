@@ -74,6 +74,33 @@ namespace qm_settings_search
 		const size_t End = Query.find_last_not_of(' ');
 		return End != std::string_view::npos ? Query.substr(0, End + 1) : std::string_view{};
 	}
+
+	inline bool IsSearchParticle(int Code)
+	{
+		return Code == 0x7684 || Code == 0x5730 || Code == 0x5f97;
+	}
+
+	// 折叠词组中间和末尾的“的/地/得”：保留词首用法（的确/的士），
+	// 词尾折叠让“短的”这类输入在逐字输入时仍能命中“短服务器名称”。
+	inline std::string StripSearchParticles(std::string_view Text)
+	{
+		std::string Result;
+		Result.reserve(Text.size());
+		size_t Index = 0;
+		while(Index < Text.size())
+		{
+			const char *pStart = Text.data() + Index;
+			const char *pCursor = pStart;
+			const int Code = str_utf8_decode(&pCursor);
+			if(Code < 0)
+				return {};
+			const size_t Length = static_cast<size_t>(pCursor - pStart);
+			if(!(Index != 0 && IsSearchParticle(Code)))
+				Result.append(pStart, Length);
+			Index += Length;
+		}
+		return Result;
+	}
 }
 
 #endif

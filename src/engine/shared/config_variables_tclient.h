@@ -185,7 +185,6 @@ MACRO_CONFIG_STR(QmRegexChatIgnore, qm_regex_chat_ignore, 512, "", CFGFLAG_CLIEN
 
 // Misc visual
 MACRO_CONFIG_INT(QmWhiteFeet, qm_white_feet, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Render all feet as solid white base")
-MACRO_CONFIG_STR(QmWhiteFeetSkin, qm_white_feet_skin, 255, "x_ninja", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Skin used for white feet base")
 MACRO_CONFIG_INT(QmMovingTilesEntities, qm_moving_tiles_entities, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "At full entity overlay, draw supported moving blocks and freeze zones so they remain visible without map artwork.")
 
 MACRO_CONFIG_INT(QmMiniDebug, qm_mini_debug, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show your coordinates and aim angle on the HUD, or those of the tee you are watching. Free view shows coordinates only.")
@@ -213,15 +212,6 @@ MACRO_CONFIG_INT(QmTinyTeesOthers, qm_tiny_tees_others, 1, 0, 1, CFGFLAG_CLIENT 
 
 MACRO_CONFIG_INT(QmCursorScale, qm_cursor_scale, 100, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "In-game crosshair scale percent (50=half, 200=double)")
 MACRO_CONFIG_INT(QmCursorRotation, qm_cursor_rotation, 0, -720, 720, CFGFLAG_CLIENT | CFGFLAG_SAVE, "In-game crosshair rotation speed in degrees per second (0=static, negative=reverse)")
-
-// Profiles
-MACRO_CONFIG_INT(QmProfileSkin, qm_profile_skin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include skin when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileName, qm_profile_name, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include name when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileClan, qm_profile_clan, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include clan when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileFlag, qm_profile_flag, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include country flag when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileColors, qm_profile_colors, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include color when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileEmote, qm_profile_emote, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Include emoticon when saving/loading config preset")
-MACRO_CONFIG_INT(QmProfileOverwriteClanWithEmpty, qm_profile_overwrite_clan_with_empty, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Override current clan even if preset clan name is empty")
 
 // Rainbow
 MACRO_CONFIG_INT(QmRainbowTees, qm_rainbow_tees, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable rainbow rendering for Tee")
@@ -332,7 +322,7 @@ MACRO_CONFIG_STR(QmExecuteOnJoin, qm_execute_on_join, 100, "", CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(QmExecuteOnJoinDelay, qm_execute_on_join_delay, 7, 7, 50000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tick delay before executing qm_execute_on_join")
 
 // Custom Communities
-MACRO_CONFIG_STR(QmCustomCommunitiesUrl, qm_custom_communities_url, 256, "https://raw.githubusercontent.com/SollyBunny/ddnet-custom-communities/refs/heads/main/custom-communities-ddnet-info.json", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom community list fetch URL (must be https, leave empty to disable)")
+MACRO_CONFIG_STR(QmCustomCommunitiesUrl, qm_custom_communities_url, 256, "https://raw.githubusercontent.com/TaterClient/ddnet-custom-communities/refs/heads/main/custom-communities-ddnet-info.json", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom community list fetch URL (must be https, leave empty to disable)")
 
 // Discord RPC
 MACRO_CONFIG_INT(QmDiscordRPC, qm_discord_rpc, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Discord RPC (requires restart)") // broken

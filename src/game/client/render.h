@@ -65,7 +65,7 @@ public:
 	bool operator!=(const CSkinDescriptor &Other) const { return !(*this == Other); }
 };
 
-class CTeeRenderInfo
+struct CTeeRenderInfo
 {
 public:
 	static bool IsDrawableTextureState(const bool IsValid, const bool IsNullTexture)

@@ -49,6 +49,7 @@ namespace qmclient::media_paths
 		DEMOS,
 		VIDEOS,
 		SCREENSHOTS,
+		GHOSTS,
 	};
 
 	inline int StorageType(const char *pPath)
@@ -63,6 +64,7 @@ namespace qmclient::media_paths
 		case EKind::DEMOS: return Config.m_QmDemoDirectory;
 		case EKind::VIDEOS: return Config.m_QmVideoDirectory;
 		case EKind::SCREENSHOTS: return Config.m_QmScreenshotDirectory;
+		case EKind::GHOSTS: return Config.m_QmGhostDirectory;
 		}
 		dbg_assert_failed("Invalid media kind");
 	}
@@ -74,6 +76,7 @@ namespace qmclient::media_paths
 		case EKind::DEMOS: return "demos";
 		case EKind::VIDEOS: return "videos";
 		case EKind::SCREENSHOTS: return "screenshots";
+		case EKind::GHOSTS: return "ghosts";
 		}
 		dbg_assert_failed("Invalid media kind");
 	}
@@ -143,12 +146,12 @@ namespace qmclient::media_paths
 		return CompletePath(pStorage, Path);
 	}
 
-	// 只映射这三类文件的逻辑根目录，保留其下全部子目录。
+	// 只映射这四类文件的逻辑根目录，保留其下全部子目录。
 	inline std::string Resolve(IStorage *pStorage, const CConfig &Config, const char *pLogicalPath)
 	{
 		std::string Path = pLogicalPath;
 		std::replace(Path.begin(), Path.end(), '\\', '/');
-		for(const EKind Kind : {EKind::DEMOS, EKind::VIDEOS, EKind::SCREENSHOTS})
+		for(const EKind Kind : {EKind::DEMOS, EKind::VIDEOS, EKind::SCREENSHOTS, EKind::GHOSTS})
 		{
 			const std::string Root = DefaultDirectory(Kind);
 			if(Path == Root || str_startswith(Path.c_str(), (Root + '/').c_str()))

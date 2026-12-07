@@ -99,6 +99,27 @@ SQmJellyDeform CQmJelly::GetDeform(int ClientId, vec2 PrevVel, vec2 Vel, vec2 Lo
 	}
 
 	pState->m_ClientId = ClientId;
+	return UpdateDeform(pState, PrevVel, Vel, LookDir, InAir, WantOtherDir, DeltaTime, ExtraDeformImpulse, ExtraCompression);
+}
+
+SQmJellyDeform CQmJelly::GetPreviewDeform(size_t Sample, bool Enabled, bool Clicked, vec2 LookDir, float DeltaTime)
+{
+	if(Sample >= m_aPreviewStates.size())
+		return {};
+	CState &State = m_aPreviewStates[Sample];
+	if(!Enabled || g_Config.m_QmJellyTeeStrength <= 0)
+	{
+		State = {};
+		return {};
+	}
+	if(Clicked)
+		State.m_CompressionVelocity = 2.2f * g_Config.m_QmJellyTeeStrength / 100.0f;
+	return UpdateDeform(&State, vec2(0.0f, 0.0f), vec2(0.0f, 0.0f), LookDir, false, false, DeltaTime, vec2(0.0f, 0.0f), 0.0f);
+}
+
+SQmJellyDeform CQmJelly::UpdateDeform(CState *pState, vec2 PrevVel, vec2 Vel, vec2 LookDir, bool InAir, bool WantOtherDir, float DeltaTime, vec2 ExtraDeformImpulse, float ExtraCompression)
+{
+	SQmJellyDeform Deform;
 	DeltaTime = std::clamp(DeltaTime, MIN_DELTA_TIME, MAX_DELTA_TIME);
 
 	if(!pState->m_Initialized)

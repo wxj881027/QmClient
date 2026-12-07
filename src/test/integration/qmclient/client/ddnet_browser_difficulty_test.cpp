@@ -43,13 +43,14 @@ TEST_F(DdnetBrowserDifficulty, MissingMapIsFetchedOnceAndRestoredFromCache)
 	EXPECT_STREQ(m_Http.m_vRequests[0]->Url(), "https://ddnet.org/maps/?json=New%20%26%20Map");
 	EXPECT_TRUE(m_Http.m_vRequests[0]->m_Header.empty());
 	const auto Revision = m_Catalog.Revision();
-	m_Http.m_vRequests[0]->Finish(R"({"name":"New & Map","type":"Brutal","difficulty":4})");
+	m_Http.m_vRequests[0]->Finish(R"({"name":"New & Map","type":"Brutal","difficulty":4,"points":27})");
 	ASSERT_TRUE(Poll());
 	EXPECT_GT(m_Catalog.Revision(), Revision);
 	EXPECT_TRUE(m_Catalog.DdnetCacheDirty());
 	const auto *pEntry = m_Catalog.FindForServer(m_Server);
 	ASSERT_NE(pEntry, nullptr);
 	EXPECT_EQ(pEntry->m_Category, "Brutal");
+	EXPECT_EQ(pEntry->m_Points, 27);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★★★☆");
 
 	CQmMapDifficultyCatalog Restored(MapHttpTest::CreateResponse);
@@ -58,19 +59,21 @@ TEST_F(DdnetBrowserDifficulty, MissingMapIsFetchedOnceAndRestoredFromCache)
 	str_copy(m_Server.m_aMap, "new & map");
 	ASSERT_NE(Restored.FindForServer(m_Server), nullptr);
 	EXPECT_EQ(Restored.FindForServer(m_Server)->m_Stars, 4);
+	EXPECT_EQ(Restored.FindForServer(m_Server)->m_Points, 27);
 	Restored.RequestDdnetDifficulty(m_Server, m_Http, m_Now);
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
 }
 
 TEST_F(DdnetBrowserDifficulty, BundledSqlRemainsAnImmediateOfflineSource)
 {
-	constexpr char aSql[] = "CREATE TABLE map_difficulty(map_name,category,stars);"
-				"INSERT INTO map_difficulty VALUES('New & Map','Novice',2);";
+	constexpr char aSql[] = "CREATE TABLE map_difficulty(map_name,category,stars,points);"
+				"INSERT INTO map_difficulty VALUES('New & Map','Novice',2,18);";
 	ASSERT_TRUE(m_Catalog.LoadSqlText(aSql, sizeof(aSql) - 1));
 	Request();
 	EXPECT_TRUE(m_Http.m_vRequests.empty());
 	ASSERT_NE(m_Catalog.FindForServer(m_Server), nullptr);
 	EXPECT_EQ(m_Catalog.FindForServer(m_Server)->m_Stars, 2);
+	EXPECT_EQ(m_Catalog.FindForServer(m_Server)->m_Points, 18);
 }
 
 TEST_F(DdnetBrowserDifficulty, UnrelatedCommunitiesAndModesDoNotQueryDdnet)

@@ -87,6 +87,20 @@ namespace
 		void SetAdditionalLogger(std::shared_ptr<ILogger> &&) override {}
 	};
 
+	class CThemeScanListStorage : public CThemeScanFailureStorage
+	{
+	public:
+		void ListDirectory(int, const char *, FS_LISTDIR_CALLBACK Callback, void *pUser) override
+		{
+			// 随包 themes 目录与玩家目录混在一起时，扫描仍要按来源区分封面与背景。
+			Callback("autumn.png", 0, 1, pUser);
+			Callback("autumn_day.map", 0, 1, pUser);
+			Callback("custom.png", 0, IStorage::TYPE_SAVE, pUser);
+			Callback("notes.txt", 0, IStorage::TYPE_SAVE, pUser);
+			Callback("folder", 1, IStorage::TYPE_SAVE, pUser);
+		}
+	};
+
 	class QmThemeListRequest : public ::testing::Test
 	{
 	protected:
@@ -119,6 +133,21 @@ namespace
 			EXPECT_EQ(io_close(File), 0);
 		}
 	};
+}
+
+TEST(QmThemeScan, BundledCoversAreExcludedWhileBundledMapsAndUserImagesStaySelectable)
+{
+	CThemeScanListStorage Storage;
+	const std::vector<SThemeFileEntry> Entries = ScanThemeEntries(Storage);
+	ASSERT_EQ(Entries.size(), 2u);
+	EXPECT_EQ(Entries[0].m_Name, "autumn");
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_TRUE(Entries[0].m_IsBundled);
+	EXPECT_EQ(Entries[0].m_DayFile, "autumn_day.map");
+	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
+	EXPECT_EQ(Entries[1].m_Name, "custom");
+	EXPECT_TRUE(Entries[1].m_IsImage);
+	EXPECT_FALSE(Entries[1].m_IsBundled);
 }
 
 TEST_F(QmThemeListRequest, CompleteScanPublishesSortedUniqueEntriesAfterDefaults)

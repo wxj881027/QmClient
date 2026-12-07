@@ -52,7 +52,7 @@ static constexpr float QmSponsorChatPreviewFontSize(float PreviewHeight, float C
 static_assert(QmSponsorChatPreviewFontSize(30.0f, 1.0f) == 8.0f);
 static_assert(QmSponsorChatPreviewFontSize(30.0f, 5.0f) == 10.0f);
 
-void CMenus::ClearQmTitlePreviewContainers()
+void CMenus::ClearQmTitlePreviewContainers() const
 {
 	s_TitleFinishedPreview.DeleteText(TextRender());
 	TextRender()->DeleteTextContainer(s_SponsorChatPreviewContainer);
@@ -180,9 +180,9 @@ void qm_card_catalog::QmCardRenderHook::RenderQmSponsorChatMessagePreview(CMenus
 		}
 		else
 		{
-			const CSkin *pSkin = pMenus->GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin);
+			const CSkin *pSkin = pMenus->GameClient()->m_Skins.FindUnprefixed(g_Config.m_ClPlayerSkin);
 			if(pSkin == nullptr)
-				pSkin = pMenus->GameClient()->m_Skins.Find("default");
+				pSkin = pMenus->GameClient()->m_Skins.FindUnprefixed("default");
 			if(pSkin != nullptr)
 				Info.Apply(pSkin);
 		}
@@ -511,7 +511,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 					static std::array<const char *, 5> s_apNames;
 					s_apNames = {Localize("Text 1"), Localize("Text 2"), Localize("Text 3"), Localize("Text 4"), Localize("Text 5")};
 					g_Config.m_QmTitleTextStyle = 1 + Choice(Row, Localize("Classic text palette"), g_Config.m_QmTitleTextStyle - 1,
-						s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextStyle);
+										  s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextStyle);
 				});
 			}
 			if(const CSettingsExclusiveBranchScope Branch(pMenus->Ui(), Flow, PaletteGroup, 1); Branch.Visible())
@@ -525,7 +525,6 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			Toggle(&g_Config.m_QmTitleTextShimmer, "qm-title-text-shimmer", Localize("Subtle title text shimmer"));
 			if(const auto TitleBracketsRows = SettingsDependentRows::Reveal("title-brackets", pMenus, Flow, !g_Config.m_QmTitleBackdropEnabled))
 				Toggle(&g_Config.m_QmTitleTextBrackets, "qm-title-text-brackets", Localize("Show brackets around plain titles"));
-
 		}
 
 		CUIRect Preview, PreviewLabel, TitlePreviewArea;

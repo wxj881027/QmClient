@@ -78,8 +78,6 @@ void CNetConnection::Reset()
 	m_Buffer.Init();
 
 	mem_zero(&m_Construct, sizeof(m_Construct));
-	m_pfnPacketOutput = nullptr;
-	m_pPacketOutputUser = nullptr;
 	m_QmUpstreamCopies = 1;
 }
 
@@ -161,18 +159,11 @@ int CNetConnection::Flush()
 		return 0;
 	}
 
-	// Packet output may modify the packet while packing it. Keep the queued
-	// construct unchanged until the output accepts it.
+	// PackPacket 会就地追加 token/压缩标志，发送必须用副本，
+	// 否则重传时会重复追加 token。
 	CNetPacketConstruct Packet = m_Construct;
 	Packet.m_Ack = m_Ack;
-	if(m_pfnPacketOutput)
-	{
-		const int Result = m_pfnPacketOutput(m_pPacketOutputUser, &Packet, m_SecurityToken, m_Sixup);
-		if(Result < 0)
-			return Result;
-	}
-	else
-		CNetBase::SendPacket(m_Socket, &m_PeerAddr, &Packet, m_SecurityToken, m_Sixup, m_QmUpstreamCopies);
+	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &Packet, m_SecurityToken, m_Sixup, m_QmUpstreamCopies);
 
 	// update send times
 	m_LastSendTime = time_get();
@@ -185,12 +176,6 @@ int CNetConnection::Flush()
 void CNetConnection::SetQmUpstreamCopies(int Copies)
 {
 	m_QmUpstreamCopies = std::clamp(Copies, 1, 3);
-}
-
-void CNetConnection::SetPacketOutput(NETFUNC_PACKETOUTPUT pfnPacketOutput, void *pUser)
-{
-	m_pfnPacketOutput = pfnPacketOutput;
-	m_pPacketOutputUser = pUser;
 }
 
 int CNetConnection::QueueChunkEx(int Flags, int DataSize, const void *pData, int Sequence)
@@ -281,22 +266,7 @@ void CNetConnection::SendControl(int ControlMsg, const void *pExtra, int ExtraSi
 
 	// send the control message
 	m_LastSendTime = time_get();
-	if(m_pfnPacketOutput)
-	{
-		CNetPacketConstruct Construct;
-		Construct.m_Flags = NET_PACKETFLAG_CONTROL;
-		Construct.m_Ack = m_Ack;
-		Construct.m_NumChunks = 0;
-		Construct.m_DataSize = 1 + ExtraSize;
-		Construct.m_aChunkData[0] = ControlMsg;
-		if(pExtra)
-			mem_copy(&Construct.m_aChunkData[1], pExtra, ExtraSize);
-		m_pfnPacketOutput(m_pPacketOutputUser, &Construct, m_SecurityToken, m_Sixup);
-	}
-	else
-	{
-		CNetBase::SendControlMsg(m_Socket, &m_PeerAddr, m_Ack, ControlMsg, pExtra, ExtraSize, m_SecurityToken, m_Sixup);
-	}
+	CNetBase::SendControlMsg(m_Socket, &m_PeerAddr, m_Ack, ControlMsg, pExtra, ExtraSize, m_SecurityToken, m_Sixup);
 }
 
 void CNetConnection::ResendChunk(CNetChunkResend *pResend)

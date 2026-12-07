@@ -55,6 +55,51 @@ namespace ui_widget
 												ResolveInputFallbackTheme();
 		}
 
+		uint64_t ToggleAnimationKey(const IUiContext &Ctx, const void *pId)
+		{
+			return BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x5A5Aull, reinterpret_cast<uint64_t>(pId));
+		}
+
+		CUiV2AnimationRuntime *ToggleAnimationRuntime(const IUiContext &Ctx)
+		{
+			return Ctx.m_pAnim != nullptr ? Ctx.m_pAnim : Ctx.m_pUi != nullptr ? Ctx.m_pUi->QmAnimationRuntime() :
+											     nullptr;
+		}
+
+		float ReadToggleProgress(const IUiContext &Ctx, const void *pId, bool Value)
+		{
+			const float Default = Value ? 1.0f : 0.0f;
+			CUiV2AnimationRuntime *pAnim = ToggleAnimationRuntime(Ctx);
+			return pAnim != nullptr ? pAnim->GetValue(ToggleAnimationKey(Ctx, pId), EUiAnimProperty::POS_X, Default) : Default;
+		}
+
+		void WriteToggleProgress(const IUiContext &Ctx, const void *pId, float Progress)
+		{
+			// 拖拽必须在输入趟直接改写轨道值，下一次 DrawToggle 才不会用旧目标
+			// 重新拉回弹簧；SetValue 同时取消正在播放的旧轨道。
+			CUiV2AnimationRuntime *pAnim = ToggleAnimationRuntime(Ctx);
+			if(pAnim != nullptr)
+				pAnim->SetValue(ToggleAnimationKey(Ctx, pId), EUiAnimProperty::POS_X, std::clamp(Progress, 0.0f, 1.0f));
+		}
+
+		struct STogglePressState
+		{
+			bool m_Active = false;
+			uint64_t m_Key = 0;
+			vec2 m_PressPos = vec2(0.0f, 0.0f);
+			float m_LastProgress = 0.0f;
+			bool m_Dragging = false;
+		};
+
+		STogglePressState gs_TogglePressState;
+
+		const STogglePressState *FindTogglePressState(const IUiContext &Ctx, const void *pId)
+		{
+			if(!gs_TogglePressState.m_Active || Ctx.m_pUi == nullptr || pId == nullptr)
+				return nullptr;
+			return gs_TogglePressState.m_Key == ToggleAnimationKey(Ctx, pId) ? &gs_TogglePressState : nullptr;
+		}
+
 		SInputFieldResult BuildInputFieldResult(const IUiContext &Ctx, CLineInput *pInput, bool Changed, bool WasActive, bool WasEmpty, bool Clearable)
 		{
 			const bool SubmitPressed = Ctx.m_pUi != nullptr && Ctx.m_pUi->HotkeyPressed(CUi::HOTKEY_ENTER);
@@ -214,9 +259,9 @@ namespace ui_widget
 		const bool HasIcon = Options.m_pLeadingIcon != nullptr || Search;
 		const bool HasTrailingAction = Options.m_pTrailingActionId != nullptr && Options.m_pTrailingActionIcon != nullptr;
 		const bool InlineTrailingText = Options.m_InlineTrailingText && Options.m_pTrailingText != nullptr && Options.m_pTrailingText[0] != '\0';
-		// 一个输入框里不放两个尾部图标：有显隐眼睛这类动作时就不再给清空叉号留槽位，
-		// 眼睛因此贴到输入框最右边，也不会和叉号抢点击区域。
-		const bool Clearable = Options.m_Clearable && !HasTrailingAction;
+		// 尾部动作与清除叉默认二选一；搜索框显式开启共存，尾部动作占最右端，
+		// 清除叉在它左侧。密码框等旧调用保持原来的单按钮外观。
+		const bool Clearable = Options.m_Clearable && (Options.m_AllowClearWithTrailingAction || !HasTrailingAction);
 		const float TrailingWidth = HasTrailingAction ? std::max(Options.m_TrailingWidth, Rect.h) : Options.m_TrailingWidth;
 		// 字号只允许「调用方给定」或「行高兜底」二者之一；以前是 min(给定, 0.8h*0.8)，
 		// 双 0.8 叠加会把正文压到 0.64 行高，行高一大文字就偏小。
@@ -267,7 +312,11 @@ namespace ui_widget
 		// 单行输入框 = 胶囊：外壳按行高取圆角（默认夹在 radius::CARD，FullPill 取完整半高），
 		// 与列表胶囊行同一族；多行编辑器保持 radius::BASE 方角（首个/末个可见行
 		// 贴着矩形边，胶囊会把正文的首尾行切掉一角）。
-		const float ShellRadius = Options.m_Mode == EInputFieldMode::MULTILINE ? ui_token::radius::BASE : ResolveInputCapsuleRadius(Layout.m_ShellRect, Options.m_FullPill);
+		float ShellRadius = ResolveInputCapsuleRadius(Layout.m_ShellRect, Options.m_FullPill);
+		if(Options.m_Mode == EInputFieldMode::MULTILINE)
+			ShellRadius = ui_token::radius::BASE;
+		else if(Options.m_ShellRadius >= 0.0f)
+			ShellRadius = std::min(std::max(0.0f, Layout.m_ShellRect.h) * 0.5f, Options.m_ShellRadius);
 		// 激活态光晕：外壳描边之外再铺两层光晕（内窄而亮、外宽而淡）。
 		// 光晕与焦点描边共用同一个判定与同一条淡入轨道，所以**任何**输入框聚焦都发光：
 		// 同一张卡片里搜索框、排除框、服务器地址框并排时，焦点落在哪个框上，哪个框就亮——
@@ -330,11 +379,13 @@ namespace ui_widget
 		RenderOptions.m_DrawBackground = false;
 		RenderOptions.m_ProcessInput = ProcessInput;
 		RenderOptions.m_ReleaseFocusOnEnter = Options.m_ReleaseFocusOnEnter;
+		// 带内联单位的是数值框：数字与单位都按各自最大字形居中，视觉中心一致。
+		RenderOptions.m_CenterVerticallyByInk = InlineTrailingText;
 		CUIRect InputHitRect = Layout.m_ShellRect;
-		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
-			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		if(HasTrailingAction && TrailingRect.w > 0.0f)
 			InputHitRect.VSplitRight(TrailingRect.w, &InputHitRect, nullptr);
+		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
+			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		RenderOptions.m_pHitRect = &InputHitRect;
 		if(ProcessInput && Options.m_SearchHotkeyEnabled && Search && Ctx.m_pUi->Input()->ModifierIsPressed() && Ctx.m_pUi->Input()->KeyPress(KEY_F))
 		{
@@ -358,14 +409,19 @@ namespace ui_widget
 		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && ClearAlpha > 0.01f)
 		{
 			const CUIRect ClearRect = ResolveInputInlineActionRect(Layout.m_ClearRect, Ctx.m_UiScale, Options.m_FullPill);
+			const bool JoinedActions = !Options.m_FullPill && HasTrailingAction && TrailingRect.w > 0.0f;
 			// 清除按钮跟随内容出现/消失；槽位始终保留，文字不因 × 出现而重排。
 			CUiScopedControlAlphaScale ClearFade(Ctx.m_pUi, ClearAlpha);
 			SButtonSurfaceOptions ActionOptions;
 			ActionOptions.m_Role = EUiButtonRole::ICON;
 			ActionOptions.m_TransparentInactive = true;
-			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : IGraphics::CORNER_R;
-			// 普通单行槽贴着外壳右端沿用外壳圆角；FullPill 收为同心正圆内嵌于右端胶囊内。
-			ActionOptions.m_Radius = Options.m_FullPill ? ClearRect.h * 0.5f : ShellRadius;
+			// 清除叉独占右端时只圆右角，和外壳胶囊共一条曲线；与尾部动作共存时
+			// 它是动作带里的矩形中段，不能继续套用独立图标按钮的圆形底。
+			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : JoinedActions ? IGraphics::CORNER_NONE :
+													       IGraphics::CORNER_R;
+			ActionOptions.m_Radius = Options.m_FullPill ? ClearRect.h * 0.5f : JoinedActions ? ui_token::radius::NONE :
+													   ShellRadius;
+			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, pInput->GetClearButtonId(), ClearRect, ActionOptions);
 			DrawInputFieldIcon(Ctx, ClearRect, FontIcons::FONT_ICON_XMARK, InputIconColor.WithMultipliedAlpha(ClearAlpha), static_cast<int>(EQmIcon::CLOSE));
 			if(ShowClear && ProcessInput && Ctx.m_pUi->DoButtonLogic(pInput->GetClearButtonId(), 0, &ClearRect, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT))
@@ -379,6 +435,7 @@ namespace ui_widget
 		if(HasTrailingAction && TrailingRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly())
 		{
 			const CUIRect ActionRect = ResolveInputInlineActionRect(TrailingRect, Ctx.m_UiScale, Options.m_FullPill);
+			const bool JoinedActions = !Options.m_FullPill && Clearable && Layout.m_ClearRect.w > 0.0f;
 			SButtonSurfaceOptions ActionOptions;
 			ActionOptions.m_Role = EUiButtonRole::ICON;
 			ActionOptions.m_TransparentInactive = !Options.m_TrailingActionFill.has_value();
@@ -386,13 +443,18 @@ namespace ui_widget
 			ActionOptions.m_Corners = Options.m_FullPill ? IGraphics::CORNER_ALL : (Clearable ? IGraphics::CORNER_NONE : IGraphics::CORNER_R);
 			// 与清除槽同一条口径：普通单行右端与外壳对齐，FullPill 内嵌为同心正圆。
 			ActionOptions.m_Radius = Options.m_FullPill ? ActionRect.h * 0.5f : ShellRadius;
+			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, Options.m_pTrailingActionId, ActionRect, ActionOptions);
 			// 尾部图标必须带上动作 id：它是显隐动画的节点键，缺了就一直走静态字形。
 			DrawInputFieldIcon(Ctx, ActionRect, Options.m_pTrailingActionIcon, InputIconColor, Options.m_TrailingActionQmIcon, Options.m_pTrailingActionId);
-			TrailingAction = ProcessInput && Ctx.m_pUi->DoButtonLogic(Options.m_pTrailingActionId, 0, &ActionRect, BUTTONFLAG_LEFT) != 0;
+			TrailingAction = ProcessInput && Ctx.m_pUi->DoButtonLogic(Options.m_pTrailingActionId, 0, &ActionRect, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT) != 0;
 		}
 		if(Options.m_pTrailingText != nullptr && TrailingRect.w > 0.0f)
-			Ctx.m_pUi->DoLabel(&TrailingRect, Options.m_pTrailingText, FontSize * ui_token::control::SUFFIX_RATIO, TEXTALIGN_MC);
+		{
+			const float SuffixFontSize = FontSize * ui_token::control::SUFFIX_RATIO;
+			CUIRect TrailingTextRect = TrailingRect;
+			Ctx.m_pUi->DoLabel(&TrailingTextRect, Options.m_pTrailingText, SuffixFontSize, TEXTALIGN_MC);
+		}
 
 		if(!ProcessInput)
 			return {};
@@ -809,13 +871,22 @@ namespace ui_widget
 		const SUiTheme Theme = ThemeFor(Ctx);
 		const ColorRGBA Backdrop = CUiScopedSurfaceText::CurrentSurface();
 		const bool Hovered = Enabled && Ctx.m_pUi->Enabled() && Ctx.m_pUi->VisualSurfaceHovered(pHitRect != nullptr ? pHitRect : &Rect);
-		const bool Pressed = Hovered && pId != nullptr && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0);
+		const STogglePressState *pPressState = FindTogglePressState(Ctx, pId);
+		const bool Dragging = pPressState != nullptr && pPressState->m_Dragging && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0);
+		const bool Pressed = Dragging || (Hovered && pId != nullptr && Ctx.m_pUi->IsActiveItem(pId) && Ctx.m_pUi->MouseButton(0));
 		float Progress = Value ? 1.0f : 0.0f;
 		float Press = Pressed ? 1.0f : 0.0f;
 		CUiV2AnimationRuntime *pAnim = Ctx.m_pAnim != nullptr ? Ctx.m_pAnim : Ctx.m_pUi->QmAnimationRuntime();
-		if(Animate && Enabled && pId != nullptr && pAnim != nullptr)
+		if(Dragging)
 		{
-			const uint64_t KnobKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x5A5Aull, reinterpret_cast<uint64_t>(pId));
+			// 拖拽期间滑块中心直接跟手，不再让弹簧追踪二值目标；轨道颜色也按
+			// 同一进度混合。松开后输入趟会把轨道从最后位置交还给弹簧。
+			Progress = pPressState->m_LastProgress;
+			Press = 1.0f;
+		}
+		else if(Animate && Enabled && pId != nullptr && pAnim != nullptr)
+		{
+			const uint64_t KnobKey = ToggleAnimationKey(Ctx, pId);
 			if(!Ctx.m_pUi->AnimationsBlocked())
 			{
 				Progress = ResolveUiAnimSpringValue(*pAnim, KnobKey, EUiAnimProperty::POS_X, Progress, ui_token::motion::TOGGLE);
@@ -926,6 +997,19 @@ namespace ui_widget
 			Ctx.m_pUi->DoLabel(&Rect, pMark, Rect.h * CUi::ms_FontmodHeight, TEXTALIGN_MC);
 	}
 
+	CLabelResult TruncatedLabel(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pText, float FontSize, int Align, SLabelProperties Props)
+	{
+		if(Ctx.m_pUi == nullptr || pText == nullptr)
+			return {};
+		if(Props.m_MaxWidth < 0.0f)
+			Props.m_MaxWidth = std::max(0.0f, Rect.w);
+		Props.m_EllipsisAtEnd = true;
+		// DoLabel 只在真正触发省略时才弹提示，没截断的标签不会占用 tooltip。
+		if(pId != nullptr)
+			Props.m_pTooltipId = pId;
+		return Ctx.m_pUi->DoLabel(&Rect, pText, FontSize, Align, Props);
+	}
+
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled, float FontSize)
 	{
 		if(Ctx.m_pUi == nullptr || pId == nullptr)
@@ -951,26 +1035,112 @@ namespace ui_widget
 		const float TextInset = std::max(ui_token::spacing::XS * 0.5f, FontSize * ui_token::server_filter::CHIP_TEXT_INSET_RATIO);
 		CUIRect LabelRect = Rect;
 		LabelRect.VMargin(std::min(TextInset, Rect.w * 0.25f), &LabelRect);
-		Props.m_MaxWidth = LabelRect.w;
-		Props.m_EllipsisAtEnd = true;
 		Props.m_MinimumFontSize = std::min(FontSize, ui_token::server_filter::CHIP_MIN_FONT_SIZE);
 		Props.SetColor(Enabled ? ui_token::color::TEXT_PRIMARY : ui_token::color::TEXT_DISABLED);
 		// 按钮字号由调用点给（设置面板里就是正文档），不再固定一档比正文更大的字号。
-		Ctx.m_pUi->DoLabel(&LabelRect, pLabel, FontSize, TEXTALIGN_MC, Props);
+		TruncatedLabel(Ctx, pId, LabelRect, pLabel, FontSize, TEXTALIGN_MC, Props);
 		return Pressed;
+	}
+
+	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput)
+	{
+		SToggleInputResult Result;
+		if(Ctx.m_pUi == nullptr || pId == nullptr || pValue == nullptr || Ctx.m_pUi->RenderOnly() || !ProcessInput)
+			return Result;
+
+		CUi *pUi = Ctx.m_pUi;
+		const uint64_t Key = ToggleAnimationKey(Ctx, pId);
+		const bool WasActive = pUi->CheckActiveItem(pId);
+		const int Clicked = pUi->DoButtonLogic(pId, 0, &HitRect, BUTTONFLAG_LEFT);
+		const bool Active = pUi->CheckActiveItem(pId);
+		if(!WasActive && Active && gs_TogglePressState.m_Active && gs_TogglePressState.m_Key != Key)
+			gs_TogglePressState.m_Active = false;
+		bool HasPressState = gs_TogglePressState.m_Active && gs_TogglePressState.m_Key == Key;
+
+		// 新按下时确认起点是否落在滑块上。全行点击区仍保留原行为，只有
+		// 从滑块按下的手势才进入拖拽。
+		if(!WasActive && Active)
+		{
+			const float PressProgress = ReadToggleProgress(Ctx, pId, *pValue);
+			const CUIRect KnobHit = ResolveToggleKnobHitRect(Rect, PressProgress);
+			if(KnobHit.Inside(pUi->MousePos()))
+			{
+				gs_TogglePressState = {true, Key, pUi->MousePos(), PressProgress, false};
+				HasPressState = true;
+			}
+			else if(HasPressState)
+			{
+				gs_TogglePressState.m_Active = false;
+				HasPressState = false;
+			}
+		}
+
+		if(HasPressState)
+		{
+			if(WasActive && !pUi->MouseButton(0))
+			{
+				const float Progress = ResolveToggleDragProgress(Rect, pUi->MouseX());
+				const float TrackHeight = ResolveToggleLayout(Rect, 0.0f).m_Track.h;
+				const bool Dragged = gs_TogglePressState.m_Dragging ||
+						     std::abs(pUi->MouseX() - gs_TogglePressState.m_PressPos.x) >= ui_token::control::SwitchDragThreshold(TrackHeight);
+				if(Dragged)
+				{
+					const bool NewValue = Progress >= 0.5f;
+					const bool Changed = NewValue != *pValue;
+					*pValue = NewValue;
+					WriteToggleProgress(Ctx, pId, Progress);
+					gs_TogglePressState.m_Active = false;
+					Result.m_Changed = Changed;
+					return Result;
+				}
+				// 滑块上的普通点击仍然走二值切换。
+				gs_TogglePressState.m_Active = false;
+			}
+			else if(!Active)
+			{
+				// ActiveItem 被页面切换、弹层或其它控件接管，不能继续提交旧手势。
+				gs_TogglePressState.m_Active = false;
+				return Result;
+			}
+			else if(pUi->MouseButton(0))
+			{
+				const float Progress = ResolveToggleDragProgress(Rect, pUi->MouseX());
+				gs_TogglePressState.m_LastProgress = Progress;
+				const float TrackHeight = ResolveToggleLayout(Rect, 0.0f).m_Track.h;
+				if(std::abs(pUi->MouseX() - gs_TogglePressState.m_PressPos.x) >= ui_token::control::SwitchDragThreshold(TrackHeight))
+					gs_TogglePressState.m_Dragging = true;
+				if(gs_TogglePressState.m_Dragging)
+				{
+					WriteToggleProgress(Ctx, pId, Progress);
+					Result.m_Dragging = true;
+					Result.m_DragProgress = Progress;
+				}
+				return Result;
+			}
+			else
+			{
+				gs_TogglePressState.m_Active = false;
+				return Result;
+			}
+		}
+
+		if(Clicked)
+		{
+			*pValue = !*pValue;
+			Result.m_Changed = true;
+		}
+		return Result;
 	}
 
 	bool Toggle(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, bool ProcessInput, bool Animate)
 	{
 		if(Ctx.m_pUi == nullptr || pValue == nullptr)
 			return false;
-		const bool Clicked = !Ctx.m_pUi->RenderOnly() && ProcessInput && Ctx.m_pUi->DoButtonLogic(pId, 0, &Rect, BUTTONFLAG_LEFT) != 0;
-		if(Clicked)
-			*pValue = !*pValue;
+		const SToggleInputResult Result = ToggleInput(Ctx, pId, pValue, Rect, Rect, ProcessInput);
 		if(!Ctx.m_pUi->DrawingSuppressed())
 			Ctx.m_pUi->DoConfigTooltip(pId, &Rect, pId);
 		DrawToggle(Ctx, pId, *pValue, Rect, true, Animate);
-		return Clicked;
+		return Result.m_Changed;
 	}
 
 	void DrawScrollbarHandle(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, bool Enabled, const ColorRGBA *pColorInner, const ColorRGBA *pHandleColorOverride)
@@ -1001,14 +1171,17 @@ namespace ui_widget
 		}
 	}
 
-	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner)
+	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner, bool DrawTrack)
 	{
 		if(Ctx.m_pUi == nullptr || Ctx.m_pUi->MeasurementOnly())
 			return;
 		const auto Layout = ResolveHorizontalSliderLayout(Rect, Current);
-		const auto Style = ResolveUiSliderStyle(ThemeFor(Ctx), CUiScopedSurfaceText::CurrentSurface(), Ctx.m_pUi->VisualHotItem(pId), Ctx.m_pUi->CheckActiveItem(pId));
-		DrawControlSurface(Ctx, Layout.m_Track, Ctx.m_pUi->ScaleControlAlpha(Style.m_Track), ColorRGBA(), ui_token::radius::PILL);
-		DrawControlSurface(Ctx, Layout.m_Fill, Style.m_Fill, ColorRGBA(), ui_token::radius::PILL);
+		if(DrawTrack)
+		{
+			const auto Style = ResolveUiSliderStyle(ThemeFor(Ctx), CUiScopedSurfaceText::CurrentSurface(), Ctx.m_pUi->VisualHotItem(pId), Ctx.m_pUi->CheckActiveItem(pId));
+			DrawControlSurface(Ctx, Layout.m_Track, Ctx.m_pUi->ScaleControlAlpha(Style.m_Track), ColorRGBA(), ui_token::radius::PILL);
+			DrawControlSurface(Ctx, Layout.m_Fill, Style.m_Fill, ColorRGBA(), ui_token::radius::PILL);
+		}
 		DrawScrollbarHandle(Ctx, pId, Layout.m_Handle, true, pColorInner);
 	}
 

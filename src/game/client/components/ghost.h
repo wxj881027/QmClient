@@ -98,8 +98,6 @@ private:
 		}
 	};
 
-	static const char *ms_pGhostDir;
-
 	class IGhostLoader *m_pGhostLoader = nullptr;
 	class IGhostRecorder *m_pGhostRecorder = nullptr;
 
@@ -286,7 +284,9 @@ public:
 
 	void SaveGhost(CMenus::CGhostItem *pItem);
 
-	const char *GetGhostDir() const { return ms_pGhostDir; }
+	std::string GetGhostDir() const;
+	// 默认目录需要跨保存/资源根查找，自定义绝对目录只查该目录。
+	int GetGhostDirStorageType() const;
 
 	class IGhostLoader *GhostLoader() const { return m_pGhostLoader; }
 	class IGhostRecorder *GhostRecorder() const { return m_pGhostRecorder; }

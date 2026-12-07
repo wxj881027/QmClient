@@ -66,6 +66,8 @@ public:
 		char m_Queue = 0;
 		char m_RightDoubleClick = 0;
 		char m_ErrorTooltip = 0;
+		char m_BodySwatch = 0;
+		char m_FeetSwatch = 0;
 		CQmSlotReflow::CItem m_Reflow;
 		// 卡片右上角的功能图标条：只按本帧真的会画的动作从右到左排，
 		// 出现/消失走同一条缓动（见 UiIconActionStrip.h 的公共约定）。

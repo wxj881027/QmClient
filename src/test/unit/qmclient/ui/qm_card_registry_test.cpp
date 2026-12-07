@@ -121,6 +121,17 @@ TEST(QmCardRegistry, RemovedTranslateUiCardStaysUnregistered)
 	}
 }
 
+TEST(QmCardRegistry, ChatCompletionAppearanceRedirectsToChatSettings)
+{
+	const char *pStableId = "qm:chat_completion";
+	const auto *pCard = qm_card_registry::FindByStableId(pStableId);
+	ASSERT_NE(pCard, nullptr);
+	const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pCard, RegistryModelAfterRoundTrip());
+	EXPECT_STREQ(Target.m_pTab, "appearance-chat");
+	EXPECT_STREQ(Target.m_pStableId, "deck:appearance-chat-settings");
+	EXPECT_FALSE(qm_card_catalog::HasCardModule(pStableId));
+}
+
 TEST(QmCardRegistry, BetterScoreboardCardIsRegisteredInToolsColumn)
 {
 	const auto *pCard = qm_card_registry::FindByStableId("qm:better_scoreboard");
@@ -1180,7 +1191,7 @@ TEST(QmCardRegistry, QmCardsPreserveLegacyModuleSearchKeywords)
 	}
 }
 
-// 外观与换皮动画的功能词均指向 Tee 外观卡。
+// 外观词指向 Tee 外观卡；换皮动画已经有独立卡片。
 TEST(QmCardRegistry, SkinSettingsSearchFindsOwningCard)
 {
 	const qm_card_order::CModel Model = RegistryModelAfterRoundTrip();
@@ -1198,10 +1209,16 @@ TEST(QmCardRegistry, SkinSettingsSearchFindsOwningCard)
 			0)
 			<< pQuery;
 	};
-	for(const char *pQuery : {"皮肤描边", "循环色调", "表情阴影", "skin outline"})
+	for(const char *pQuery : {"皮肤描边", "skin outline"})
 		ExpectOwner(pQuery, "qm:skin_appearance", "qm:skin_transition", "tee");
-	for(const char *pQuery : {"锤中偷皮", "皮肤切换", "换皮", "skin transition animation"})
-		ExpectOwner(pQuery, "qm:skin_appearance", "qm:skin_transition", "tee");
+	ExpectOwner("qm_cycle_tee_hue", "tclient:rainbow", "qm:skin_appearance", "tee-effects");
+	for(const char *pQuery : {"皮肤切换", "换皮", "skin transition animation"})
+		ExpectOwner(pQuery, "qm:skin_transition", "qm:skin_appearance", "tee");
+	ExpectOwner("qm_hammer_swap_skin", "qm:skin_appearance", "qm:skin_transition", "tee");
+	const auto EmoteShadowResults = qm_card_registry::SearchCards("表情阴影", Model);
+	EXPECT_TRUE(std::any_of(EmoteShadowResults.begin(), EmoteShadowResults.end(), [](const auto &Result) {
+		return std::string(Result.m_pStableId) == "qm:emoticons";
+	}));
 }
 
 // 意图：QiaFen 三名分裂（枚举 QiaFen / UI 名 keyword_reply / 持久化 key qiafen）是迁移最大陷阱。
@@ -1376,7 +1393,8 @@ TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 		EXPECT_EQ(std::count_if(Results.begin(), Results.end(), [](const auto &Result) {
 			const std::string Id = Result.m_pStableId;
 			return Id == "qm:fast_practice" || Id == "deck:controls-miscellaneous";
-		}), 0);
+		}),
+			0);
 	}
 }
 

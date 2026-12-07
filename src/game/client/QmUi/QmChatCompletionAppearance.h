@@ -2,8 +2,7 @@
 #define GAME_CLIENT_QMUI_QMCHATCOMPLETIONAPPEARANCE_H
 
 #include "QmTheme.h"
-
-#include <game/client/components/qmclient/console_appearance.h>
+#include "UiTheme.h"
 
 struct SQmChatCompletionAppearance
 {
@@ -12,17 +11,17 @@ struct SQmChatCompletionAppearance
 	qm_theme::SImeTheme m_Theme;
 };
 
-inline SQmChatCompletionAppearance QmChatCompletionAppearance(const CConfig &Config)
+inline SQmChatCompletionAppearance QmChatCompletionAppearance()
 {
-	const auto Palette = QmConsoleAppearance::Palette(Config);
 	auto Theme = qm_theme::ImeTheme(true);
-	Theme.m_PanelBg = Palette.m_aColors[QmConsoleAppearance::BACKGROUND];
-	Theme.m_PanelBorder = Palette.m_Border;
-	Theme.m_PanelShadow = Palette.m_Shadow;
-	Theme.m_Text = Palette.m_aColors[QmConsoleAppearance::TEXT];
-	Theme.m_TextMuted = Palette.m_MutedText;
-	Theme.m_TextSelected = Palette.m_aColors[QmConsoleAppearance::COMMAND];
-	Theme.m_SelectedBg = Theme.m_TextSelected.WithAlpha(0.20f);
+	Theme.m_PanelBg = ui_token::chat::completion::PANEL_BG;
+	Theme.m_PanelBorder = ui_token::chat::completion::PANEL_BORDER;
+	Theme.m_PanelShadow = ui_token::chat::completion::PANEL_SHADOW;
+	Theme.m_Text = ui_token::chat::completion::TEXT;
+	Theme.m_TextMuted = ui_token::chat::completion::TEXT_MUTED;
+	Theme.m_TextSelected = ui_token::chat::completion::TEXT_SELECTED;
+	// 选中底跟全局强调色走，与控制台命令语法色解耦；22% 与设置页选中行同档。
+	Theme.m_SelectedBg = ResolveConfiguredAccentColor().WithAlpha(0.22f);
 	return {Theme.m_PanelBg, Theme.m_PanelBg.a, Theme};
 }
 

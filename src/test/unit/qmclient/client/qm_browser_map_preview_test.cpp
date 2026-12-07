@@ -5,6 +5,15 @@
 
 #include <array>
 
+namespace
+{
+	void SettleZoom(CQmBrowserMapPreviewView &View)
+	{
+		for(int i = 0; i < 180 && View.ZoomAnimating(); ++i)
+			View.AdvanceZoom(1.0f / 60.0f);
+	}
+}
+
 TEST(QmBrowserMapPreviewView, StartFocusUsesReadableViewAndSurvivesViewportResize)
 {
 	CQmBrowserMapPreviewView View;
@@ -62,12 +71,18 @@ TEST(QmBrowserMapPreviewView, ZoomKeepsTheWorldPointUnderThePointer)
 	CQmBrowserMapPreviewView View;
 	View.Configure({32000, 18000}, {1500, 844});
 	View.ZoomAt(8, {0.5f, 0.5f});
-	const vec2 Anchor(0.75f, 0.3f);
+	SettleZoom(View);
+	// 避开地图边缘：中心会被 ClampCenter 限制，边界处的锚点允许轻微漂移。
+	const vec2 Anchor(0.6f, 0.4f);
 	const vec2 Before = View.Center() + View.ViewSize() * (Anchor - vec2(0.5f, 0.5f));
 	View.ZoomAt(1, Anchor);
-	const vec2 After = View.Center() + View.ViewSize() * (Anchor - vec2(0.5f, 0.5f));
-	EXPECT_NEAR(Before.x, After.x, 0.01f);
-	EXPECT_NEAR(Before.y, After.y, 0.01f);
+	for(int i = 0; i < 120 && View.ZoomAnimating(); ++i)
+	{
+		View.AdvanceZoom(1.0f / 60.0f);
+		const vec2 During = View.Center() + View.ViewSize() * (Anchor - vec2(0.5f, 0.5f));
+		EXPECT_NEAR(Before.x, During.x, 0.01f);
+		EXPECT_NEAR(Before.y, During.y, 0.01f);
+	}
 }
 
 TEST(QmBrowserMapPreviewView, WholeMapCanBeDraggedBeforeZooming)
@@ -88,6 +103,7 @@ TEST(QmBrowserMapPreviewView, LargeMapsCanZoomBeyondEightTimesToSeeIndividualTil
 	View.Configure({320000, 180000}, {1500, 844});
 	for(int i = 0; i < 80; ++i)
 		View.ZoomAt(1, {0.5f, 0.5f});
+	SettleZoom(View);
 	EXPECT_GT(View.ZoomFactor(), 64.0f);
 	EXPECT_LE(View.ViewSize().x, 400.0f);
 	EXPECT_GE(View.Zoom(), 0.25f);
@@ -98,6 +114,7 @@ TEST(QmBrowserMapPreviewView, DragMovesTheMapWithThePointerAndReverseAtBoundaryR
 	CQmBrowserMapPreviewView View;
 	View.Configure({32000, 18000}, {1500, 844});
 	View.ZoomAt(8, {0.5f, 0.5f});
+	SettleZoom(View);
 	const vec2 Before = View.Center();
 	View.BeginDrag({400, 200});
 	View.DragTo({450, 220}, {800, 450});
@@ -114,9 +131,11 @@ TEST(QmBrowserMapPreviewView, ZoomingBackOutRestoresTheWholeMapAndCenter)
 	CQmBrowserMapPreviewView View;
 	View.Configure({32000, 18000}, {1500, 844});
 	View.ZoomAt(8, {0.5f, 0.5f});
+	SettleZoom(View);
 	View.BeginDrag({0, 0});
 	View.DragTo({400, 250}, {800, 450});
 	View.ZoomAt(-32, {0.1f, 0.9f});
+	SettleZoom(View);
 	EXPECT_FLOAT_EQ(View.ZoomFactor(), 1.0f);
 	EXPECT_EQ(View.Center(), vec2(16000, 9000));
 }
@@ -126,6 +145,7 @@ TEST(QmBrowserMapPreviewView, ResizingPreservesZoomButChangingMapsResetsInteract
 	CQmBrowserMapPreviewView View;
 	View.Configure({32000, 18000}, {1500, 844});
 	View.ZoomAt(8, {0.5f, 0.5f});
+	SettleZoom(View);
 	const float Factor = View.ZoomFactor();
 	View.Configure({32000, 18000}, {1000, 1000});
 	EXPECT_FLOAT_EQ(View.ZoomFactor(), Factor);
@@ -141,6 +161,7 @@ TEST(QmBrowserMapPreviewView, DragAfterReleaseAndEmptyViewportLeaveCameraUnchang
 	CQmBrowserMapPreviewView View;
 	View.Configure({32000, 18000}, {1500, 844});
 	View.ZoomAt(8, {0.5f, 0.5f});
+	SettleZoom(View);
 	const vec2 Before = View.Center();
 	View.BeginDrag({0, 0});
 	View.DragTo({400, 200}, {0, 0});
@@ -148,4 +169,39 @@ TEST(QmBrowserMapPreviewView, DragAfterReleaseAndEmptyViewportLeaveCameraUnchang
 	View.EndDrag();
 	View.DragTo({400, 200}, {800, 450});
 	EXPECT_EQ(View.Center(), Before);
+}
+
+TEST(QmBrowserMapPreviewView, WheelZoomEasesTowardItsTargetAcrossFrames)
+{
+	CQmBrowserMapPreviewView View;
+	View.Configure({32000, 18000}, {1500, 844});
+	View.ZoomAt(4, {0.5f, 0.5f});
+	const float Target = View.TargetZoomFactor();
+	ASSERT_GT(Target, 1.0f);
+	View.AdvanceZoom(1.0f / 60.0f);
+	EXPECT_GT(View.ZoomFactor(), 1.0f);
+	EXPECT_LT(View.ZoomFactor(), Target);
+	EXPECT_TRUE(View.ZoomAnimating());
+	SettleZoom(View);
+	EXPECT_FALSE(View.ZoomAnimating());
+	EXPECT_FLOAT_EQ(View.ZoomFactor(), Target);
+}
+
+TEST(QmBrowserMapPreviewView, ZoomOutSettlesWhenAnchorWouldPanBeyondMapEdge)
+{
+	CQmBrowserMapPreviewView View;
+	View.Configure({32000, 18000}, {1500, 844});
+	View.ZoomAt(8, {0.5f, 0.5f});
+	SettleZoom(View);
+	View.BeginDrag({0, 0});
+	View.DragTo({10000, 0}, {800, 450});
+	View.EndDrag();
+	ASSERT_FLOAT_EQ(View.Center().x, 0.0f);
+
+	View.ZoomAt(-3, {0.9f, 0.5f});
+	ASSERT_GT(View.TargetZoomFactor(), 1.0f);
+	SettleZoom(View);
+	EXPECT_FALSE(View.ZoomAnimating());
+	EXPECT_FLOAT_EQ(View.Center().x, 0.0f);
+	EXPECT_FLOAT_EQ(View.ZoomFactor(), View.TargetZoomFactor());
 }

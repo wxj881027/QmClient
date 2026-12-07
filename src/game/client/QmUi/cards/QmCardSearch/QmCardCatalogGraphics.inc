@@ -122,8 +122,6 @@ namespace
 		{Localizable("Underscore: a line under the character that follows"), nullptr, "下划线：画在下一个字符下方的一条线"},
 		{nullptr, "qm_text_caret_style", nullptr},
 		{nullptr, "qm_ui_motion_level", nullptr},
-		{Localizable("Tooltip bounce animation"), "qm_tooltip_animation", "提示气泡回弹动画"},
-		{Localizable("Tooltip font size"), "qm_tooltip_font_size", "提示气泡字号"},
 		{Localizable("Tooltip preview"), nullptr, "提示气泡预览"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:graphics-interaction", deck_graphics_interaction);

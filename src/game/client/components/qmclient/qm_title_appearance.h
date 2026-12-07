@@ -108,7 +108,7 @@ inline unsigned QmTitleThemeConfigAfterStyleChange(EQmTitleBadgeStyle Old, EQmTi
 inline unsigned QmTitleThemeRgb(EQmTitleBadgeStyle Style, unsigned ConfigColor)
 {
 	return ConfigColor == QmTitleThemeConfigColor(Style) ? QmTitleBadgeDefaultColor(Style) :
-								    color_cast<ColorRGBA>(ColorHSLA(ConfigColor)).Pack(false);
+							       color_cast<ColorRGBA>(ColorHSLA(ConfigColor)).Pack(false);
 }
 
 inline constexpr float QM_TITLE_BADGE_HEIGHT = 24.0f;

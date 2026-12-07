@@ -397,22 +397,27 @@ class CMenus;
 class SettingsDependentRows
 {
 	std::optional<CSettingsContentRevealScope> m_Reveal;
+	float m_Progress = 0.0f;
 
-	SettingsDependentRows(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX)
+	SettingsDependentRows(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX, float IndentOverride = -1.0f)
 	{
 		const float Progress = QmSettingsRowProgress(pId, Visible, DeltaTime, MotionLevel, Frame);
+		m_Progress = Progress;
 		if(Progress <= 0.0f)
 			return;
-		m_Reveal.emplace(pUi, Flow, Progress, pId, ui_token::settings::row::SUB.m_Indent * UiScale, !Visible, ui_token::settings::row::SUB.m_Spacing * UiScale);
+		// 从属行左缩进必须按正文字号推导（2 个 CJK / 约 4 个拉丁字母），不能退化成固定 spacing 档。
+		const float Indent = IndentOverride >= 0.0f ? IndentOverride : ui_token::settings::SubRowIndent(ui_token::control::BodySizeFromScale(UiScale));
+		m_Reveal.emplace(pUi, Flow, Progress, pId, Indent, !Visible, ui_token::settings::row::SUB.m_Spacing * UiScale);
 	}
 
 public:
-	static SettingsDependentRows Reveal(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX)
+	static SettingsDependentRows Reveal(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX, float IndentOverride = -1.0f)
 	{
-		return SettingsDependentRows(pId, pUi, Flow, Visible, DeltaTime, MotionLevel, UiScale, Frame);
+		return SettingsDependentRows(pId, pUi, Flow, Visible, DeltaTime, MotionLevel, UiScale, Frame, IndentOverride);
 	}
 	static SettingsDependentRows Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible);
 	explicit operator bool() const { return m_Reveal.has_value(); }
+	float Progress() const { return m_Progress; }
 };
 
 inline void QmDrawSettingsSecondaryLabel(CUi &Ui, ITextRender &TextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props)

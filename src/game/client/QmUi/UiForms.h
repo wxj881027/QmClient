@@ -78,6 +78,27 @@ namespace ui_widget
 		return Layout;
 	}
 
+	// 指针横向位置换算成滑块进度：两端以滑块圆心的可移动范围为准，和
+	// ResolveToggleLayout 的 CenterX 使用同一段行程，拖拽时不会在端点贴边跳变。
+	inline float ResolveToggleDragProgress(const CUIRect &Rect, float MouseX)
+	{
+		const SToggleLayout Layout = ResolveToggleLayout(Rect, 0.0f);
+		const float Travel = Layout.m_Track.w - Layout.m_Track.h;
+		if(Travel <= 0.0f)
+			return 0.0f;
+		const float Start = Layout.m_Track.x + Layout.m_Track.h * 0.5f;
+		return std::clamp((MouseX - Start) / Travel, 0.0f, 1.0f);
+	}
+
+	// 按住滑块才进入拖拽；命中区按轨道高度外扩一档，视觉尺寸不变。
+	inline CUIRect ResolveToggleKnobHitRect(const CUIRect &Rect, float Progress)
+	{
+		const SToggleLayout Layout = ResolveToggleLayout(Rect, Progress);
+		CUIRect Hit = Layout.m_Knob;
+		Hit.Margin(-ui_token::control::SwitchKnobHitGrow(Layout.m_Track.h), &Hit);
+		return Hit;
+	}
+
 	struct SCircleCheckLayout
 	{
 		CUIRect m_Ring;
@@ -126,6 +147,10 @@ namespace ui_widget
 
 	// 两端渐隐的细分隔线：面板内分组用，替代背景板。
 	void DrawFadeDivider(CUi *pUi, const CUIRect &Rect);
+	// 单行文本的公共入口：超宽时按省略号收尾，并自动登记完整内容悬浮提示。
+	// pId 必须是稳定地址（控件状态、静态 ID），不要传栈上临时对象；传 nullptr 时只省略不提示。
+	// 调用方仍可通过 Props 控制颜色、最小字号等排版属性，本入口只补「省略 + 提示」语义。
+	CLabelResult TruncatedLabel(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pText, float FontSize, int Align, SLabelProperties Props = {});
 	// 多选筛选胶囊：选中态由调用方传入，返回是否被点击。标签按控件宽度省略，不换行。
 	// FontSize 缺省取胶囊档，但调用点应传正文档：按钮文字与正文同号才是同一条排版逻辑。
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
@@ -179,7 +204,7 @@ namespace ui_widget
 		Result.m_TrackRange = std::max(0.0f, Result.m_Rail.h - Result.m_Thumb.h);
 		return Result;
 	}
-	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner = nullptr);
+	void RenderHorizontalSlider(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, float Current, const ColorRGBA *pColorInner = nullptr, bool DrawTrack = true);
 	enum class EInputFieldCapability : unsigned
 	{
 		DOUBLE_CLICK_SELECT_ALL = 1u << 0,
@@ -315,22 +340,28 @@ namespace ui_widget
 			Layout.m_ContentRect.x += Consumed;
 			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
 		}
-		if(Clearable)
-		{
-			Layout.m_ClearRect = Rect;
-			Layout.m_ClearRect.w = std::min(SlotWidth, std::max(0.0f, Rect.w));
-			Layout.m_ClearRect.x = Rect.x + std::max(0.0f, Rect.w - Layout.m_ClearRect.w);
-			const float Consumed = std::min(Layout.m_ContentRect.w, SlotWidth + IconGapX);
-			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
-		}
+		// 尾部动作固定贴外壳右端，清除叉放在它左边：搜索框可以同时显示
+		// 「正文 × 搜索」，且两个点击槽都不与正文重叠。没有尾部动作时，
+		// 清除叉仍贴右端，保持原有单按钮输入框的外观。
+		const float RightEdge = Rect.x + Rect.w;
 		if(TrailingWidth > 0.0f)
 		{
 			Layout.m_TrailingRect = Rect;
 			Layout.m_TrailingRect.w = std::min(TrailingWidth, std::max(0.0f, Rect.w));
-			const float TrailingRight = Clearable ? Layout.m_ClearRect.x : Rect.x + Rect.w;
-			Layout.m_TrailingRect.x = std::max(Rect.x, TrailingRight - Layout.m_TrailingRect.w);
-			Layout.m_TrailingRect.w = std::max(0.0f, TrailingRight - Layout.m_TrailingRect.x);
+			Layout.m_TrailingRect.x = std::max(Rect.x, RightEdge - Layout.m_TrailingRect.w);
+			Layout.m_TrailingRect.w = std::max(0.0f, RightEdge - Layout.m_TrailingRect.x);
 			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_TrailingRect.w + IconGapX);
+			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
+		}
+		if(Clearable)
+		{
+			// 清除叉与尾部动作共存时两个槽位直接相接，合成输入框内部的一条
+			// 动作带；不再在它们之间留正文级 gap，否则看起来像两颗独立按钮。
+			const float ClearRight = TrailingWidth > 0.0f ? Layout.m_TrailingRect.x : RightEdge;
+			Layout.m_ClearRect = Rect;
+			Layout.m_ClearRect.w = std::min(SlotWidth, std::max(0.0f, ClearRight - Rect.x));
+			Layout.m_ClearRect.x = std::max(Rect.x, ClearRight - Layout.m_ClearRect.w);
+			const float Consumed = std::min(Layout.m_ContentRect.w, Layout.m_ClearRect.w + IconGapX);
 			Layout.m_ContentRect.w = std::max(0.0f, Layout.m_ContentRect.w - Consumed);
 		}
 		// 正文框沿用内容框的横向范围，只在纵向退让：行高不变 → 文字视觉中心不变。
@@ -431,6 +462,9 @@ namespace ui_widget
 		EInputFieldMode m_Mode = EInputFieldMode::TEXT;
 		EInputTextStyle m_TextStyle = EInputTextStyle::BODY;
 		bool m_Clearable = false;
+		// 默认与「输入框只放一个尾部动作」的旧约束一致；搜索框显式开启后，
+		// 清除叉在左、尾部动作在右，两者都保留独立点击槽。
+		bool m_AllowClearWithTrailingAction = false;
 		bool m_SearchHotkeyEnabled = false;
 		bool m_InlineTrailingText = false;
 		// 单行主搜索胶囊：取完整半高圆角并将右端动作槽收为同心内嵌正圆。
@@ -445,6 +479,8 @@ namespace ui_widget
 		float m_FontSize = ui_token::font::BODY;
 		float m_LineSpacing = 1.0f;
 		float m_MinTextWidth = 0.0f;
+		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
+		float m_ShellRadius = -1.0f;
 	};
 
 	inline int ResolveInputFieldTextAlign(const SInputFieldOptions &Options)
@@ -565,9 +601,21 @@ namespace ui_widget
 	};
 	bool NumericField(const IUiContext &Ctx, SNumericFieldState *pState, const void *pId, int *pValue, int Min, int Max, const CUIRect &Rect, const SNumericFieldOptions &Options);
 
+	// Boolean switch input shared by full-row settings switches and standalone
+	// controls. Dragging starts only from the knob; the click rect can be larger
+	// than the track. Returns whether the visible binary value changed.
+	struct SToggleInputResult
+	{
+		bool m_Changed = false;
+		bool m_Dragging = false;
+		float m_DragProgress = 0.0f;
+	};
+	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput = true);
+
 	// Boolean switch. Slider position animates with a spring driver between left
-	// (off) 与右侧 (on) 之间。调用者拥有更大的点击区域时可关闭内部输入；
-	// 预布局时可同时关闭动画。点击时返回 true。
+	// (off) 与右侧 (on) 之间；按住滑块拖动时直接跟手，松开后越过中点才提交。
+	// 调用者拥有更大的点击区域时可关闭内部输入；预布局时可同时关闭动画。
+	// 点击或拖拽改变值后返回 true。
 	bool Toggle(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, bool ProcessInput = true, bool Animate = true);
 
 	// Horizontal slider with a numeric label on the right. Wraps DoScrollbarH.

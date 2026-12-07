@@ -31,7 +31,8 @@ TEST(SkinsContract, ManagedTeeRenderInfoSkipsInvalidSixupSkinNames)
 
 	EXPECT_NE(Source.find("NormalizeSixupSkinName(SkinDescriptor.m_aSkinName"), std::string::npos);
 	EXPECT_NE(Source.find("CSkin::IsValidName(pManagedTeeRenderInfo->m_SkinDescriptor.m_aSkinName)"), std::string::npos);
-	EXPECT_NE(Source.find("m_Skins.FindOrNullptr(CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : \"default\")"), std::string::npos);
+	EXPECT_NE(Source.find("const char *pSkinName = CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : \"default\";"), std::string::npos);
+	EXPECT_NE(Source.find("m_Skins.FindOrNullptrUnprefixed(pSkinName)"), std::string::npos);
 }
 
 TEST(SkinsContract, ManagedTeeRenderInfoDefersUnloadedSkinInsteadOfApplyingFallback)
@@ -44,7 +45,8 @@ TEST(SkinsContract, ManagedTeeRenderInfoDefersUnloadedSkinInsteadOfApplyingFallb
 	const std::string RefreshSkinBody = Source.substr(RefreshSkinPos, RefreshSkinsPos - RefreshSkinPos);
 
 	EXPECT_NE(RefreshSkinBody.find("pManagedTeeRenderInfo->SetDescriptorRenderInfoReady(false);"), std::string::npos);
-	EXPECT_NE(RefreshSkinBody.find("m_Skins.FindOrNullptr(CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : \"default\")"), std::string::npos);
+	EXPECT_NE(RefreshSkinBody.find("const char *pSkinName = CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : \"default\";"), std::string::npos);
+	EXPECT_NE(RefreshSkinBody.find("m_Skins.FindOrNullptrUnprefixed(pSkinName)"), std::string::npos);
 	EXPECT_NE(RefreshSkinBody.find("bool SixReady = false;"), std::string::npos);
 	EXPECT_NE(RefreshSkinBody.find("SixReady = TeeInfo.SixDescriptorReady();"), std::string::npos);
 	EXPECT_NE(RefreshSkinBody.find("SevenReady = TeeInfo.SevenDescriptorReady();"), std::string::npos);

@@ -11,7 +11,7 @@
 #include <set>
 #include <string>
 
-TEST(QmNameplateCards, NameplatePageContainsItsFourSettingsCards)
+TEST(QmNameplateCards, NameplatePageContainsItsSettingsCards)
 {
 	const auto &vIds = qm_card_catalog::NameplateCardStableIds();
 	ASSERT_EQ(vIds.size(), 4u);

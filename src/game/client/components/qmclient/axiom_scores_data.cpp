@@ -10,6 +10,7 @@
 #include <engine/map.h>
 #include <engine/shared/json.h>
 
+#include <algorithm>
 #include <limits>
 #include <map>
 #include <memory>
@@ -22,6 +23,7 @@ namespace
 	constexpr size_t MAX_AXIOM_JSON_BYTES = 8 * 1024 * 1024;
 	constexpr unsigned long MAX_AXIOM_JSON_MEMORY = 32 * 1024 * 1024;
 	constexpr unsigned MAX_AXIOM_SEARCH_RESULTS = 64;
+	constexpr unsigned MAX_AXIOM_CLAN_RESULTS = 4096;
 	constexpr unsigned MAX_AXIOM_DIFFICULTIES = 128;
 	constexpr size_t MAX_AXIOM_PLAYER_NAME_BYTES = 256;
 	constexpr size_t MAX_AXIOM_DIFFICULTY_NAME_BYTES = 192;
@@ -164,6 +166,95 @@ namespace
 
 		OutMatch = std::move(Match);
 		return EQmAxiomParseResult::SUCCESS;
+	}
+
+	EQmAxiomParseResult ParsePlayerSearchRoot(const json_value *pRoot, std::vector<SQmAxiomPlayerSearchMatch> &OutMatches)
+	{
+		if(!pRoot || pRoot->type != json_object)
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+
+		const json_value *pCode = JsonField(pRoot, "code");
+		if(pCode->type != json_integer)
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+		if(pCode->u.integer != 200)
+			return EQmAxiomParseResult::API_ERROR;
+
+		const json_value *pData = JsonField(pRoot, "data");
+		const json_value *pItems = JsonField(pData, "items");
+		if(pData->type != json_object || pItems->type != json_array || pItems->u.array.length > MAX_AXIOM_SEARCH_RESULTS)
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+
+		std::vector<SQmAxiomPlayerSearchMatch> vMatches;
+		vMatches.reserve(pItems->u.array.length);
+		for(unsigned Index = 0; Index < pItems->u.array.length; ++Index)
+		{
+			const json_value *pItem = pItems->u.array.values[Index];
+			if(!pItem || pItem->type != json_object)
+				return EQmAxiomParseResult::INVALID_RESPONSE;
+
+			const json_value *pUser = JsonField(pItem, "user");
+			const json_value *pUserId = JsonField(pUser, "user_id");
+			if(pUser->type != json_object || pUserId->type != json_integer || pUserId->u.integer <= 0)
+				return EQmAxiomParseResult::INVALID_RESPONSE;
+
+			SQmAxiomPlayerSearchMatch Match;
+			Match.m_UserId = pUserId->u.integer;
+			if(!ReadOptionalString(JsonField(pUser, "player"), "name", Match.m_PlayerName) ||
+				!ReadOptionalString(JsonField(pUser, "dummy"), "name", Match.m_DummyName))
+			{
+				return EQmAxiomParseResult::INVALID_RESPONSE;
+			}
+			if(Match.m_PlayerName.empty() && Match.m_DummyName.empty())
+				continue;
+
+			const bool Duplicate = std::any_of(vMatches.begin(), vMatches.end(), [&](const SQmAxiomPlayerSearchMatch &Existing) {
+				return Existing.m_UserId == Match.m_UserId;
+			});
+			if(!Duplicate)
+				vMatches.push_back(std::move(Match));
+		}
+
+		if(vMatches.empty())
+			return EQmAxiomParseResult::NOT_FOUND;
+		OutMatches.swap(vMatches);
+		return EQmAxiomParseResult::SUCCESS;
+	}
+
+	EQmAxiomParseResult ParseClanRankingRoot(const json_value *pRoot, const char *pClanName, int64_t &OutMemberCount)
+	{
+		if(!pRoot || pRoot->type != json_object || !pClanName || pClanName[0] == '\0' || !str_utf8_check(pClanName))
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+
+		const json_value *pCode = JsonField(pRoot, "code");
+		if(pCode->type != json_integer)
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+		if(pCode->u.integer != 200)
+			return EQmAxiomParseResult::API_ERROR;
+
+		const json_value *pData = JsonField(pRoot, "data");
+		const json_value *pItems = JsonField(pData, "items");
+		if(pData->type != json_object || pItems->type != json_array || pItems->u.array.length > MAX_AXIOM_CLAN_RESULTS)
+			return EQmAxiomParseResult::INVALID_RESPONSE;
+
+		for(unsigned Index = 0; Index < pItems->u.array.length; ++Index)
+		{
+			const json_value *pItem = pItems->u.array.values[Index];
+			std::string Name;
+			std::optional<int64_t> MemberCount;
+			if(!pItem || pItem->type != json_object ||
+				!ReadString(pItem, "name", Name, MAX_AXIOM_PLAYER_NAME_BYTES) ||
+				!ReadOptionalNonNegativeInteger(pItem, "member_count", MemberCount))
+			{
+				return EQmAxiomParseResult::INVALID_RESPONSE;
+			}
+			if(str_comp_nocase(Name.c_str(), pClanName) != 0)
+				continue;
+			if(!MemberCount)
+				return EQmAxiomParseResult::INVALID_RESPONSE;
+			OutMemberCount = *MemberCount;
+			return EQmAxiomParseResult::SUCCESS;
+		}
+		return EQmAxiomParseResult::NOT_FOUND;
 	}
 
 	EQmAxiomParseResult ParseInfoRoot(const json_value *pRoot, SQmAxiomModeScore &OutScore)
@@ -392,6 +483,21 @@ std::string QmBuildAxiomSearchUrl(const char *pPlayerName)
 	return aUrl;
 }
 
+std::string QmBuildAxiomPlayerSearchUrl(const char *pQuery)
+{
+	char aEncodedQuery[1024];
+	EscapeUrl(aEncodedQuery, sizeof(aEncodedQuery), pQuery ? pQuery : "");
+	char aUrl[1400];
+	str_format(aUrl, sizeof(aUrl), "https://api.axiom.teeworlds.cn/v1/open/search?q=%s&page=1&limit=18", aEncodedQuery);
+	return aUrl;
+}
+
+std::string QmBuildAxiomClanRankingUrl()
+{
+	// 开放接口没有按名称查战队的参数；一次取完整榜单，客户端按名称精确匹配并缓存。
+	return "https://api.axiom.teeworlds.cn/v1/open/ranking/clan/top?mode=gores&page=1&limit=500";
+}
+
 std::string QmBuildAxiomInfoUrl(int64_t UserId, EQmAxiomMode Mode)
 {
 	char aUrl[256];
@@ -417,6 +523,36 @@ try
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
 	return ParseSearchRoot(pRoot.get(), pPlayerName, OutMatch);
+}
+catch(...)
+{
+	return EQmAxiomParseResult::INVALID_RESPONSE;
+}
+
+EQmAxiomParseResult QmParseAxiomPlayerSearchResponse(const char *pData, size_t DataSize, std::vector<SQmAxiomPlayerSearchMatch> &OutMatches) noexcept
+try
+{
+	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
+		return EQmAxiomParseResult::INVALID_RESPONSE;
+	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	if(!pRoot)
+		return EQmAxiomParseResult::INVALID_RESPONSE;
+	return ParsePlayerSearchRoot(pRoot.get(), OutMatches);
+}
+catch(...)
+{
+	return EQmAxiomParseResult::INVALID_RESPONSE;
+}
+
+EQmAxiomParseResult QmParseAxiomClanRankingResponse(const char *pData, size_t DataSize, const char *pClanName, int64_t &OutMemberCount) noexcept
+try
+{
+	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
+		return EQmAxiomParseResult::INVALID_RESPONSE;
+	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	if(!pRoot)
+		return EQmAxiomParseResult::INVALID_RESPONSE;
+	return ParseClanRankingRoot(pRoot.get(), pClanName, OutMemberCount);
 }
 catch(...)
 {

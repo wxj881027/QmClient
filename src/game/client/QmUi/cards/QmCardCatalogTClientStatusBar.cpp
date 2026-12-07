@@ -84,7 +84,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 	if(ReadOnly && !Ui()->RenderOnly())
 		pRenderOnlyGuard = std::make_unique<CUiRenderOnlyGuard>(Ui());
 	const float UiScale = SettingsPageUiScale(MainView.w);
-	const SSettingsPageLayoutFrame Page = Ctx.m_Page;
 	IUiContext TClientStatusSchemeTextInputCtx = SettingsUiContext("settings_tclient_status_scheme_text_inputs", UiScale);
 	if(ReadOnly)
 	{
@@ -254,7 +253,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 
 		LogTClientPerfStageEx("tclient_statusbar", "sections", ETClientSettingsPerfStage::INTERACTIVE_LAYER, SectionsTimer.ElapsedMs());
 	};
-	const auto RenderPreview = [this, &TClientStatusSchemeTextInputCtx, &GetStatusBarEditorLabel, &RenderStatusBarCodes, &RenderStatusBarPreview, &MeasureItems, Page, ReadOnly, StatusBarPreviewHeight](CUIRect &Content) {
+	const auto RenderPreview = [this, &TClientStatusSchemeTextInputCtx, &GetStatusBarEditorLabel, &RenderStatusBarCodes, &RenderStatusBarPreview, &MeasureItems, ReadOnly, StatusBarPreviewHeight](CUIRect &Content) {
 		CPerfTimer EditorTimer;
 		CSettingsContentLayoutFlow Flow(Content);
 		const int StatusItemTypeCount = (int)GameClient()->m_StatusBar.m_vpStatusItemTypes.size();

@@ -42,7 +42,7 @@ namespace
 				const CUIRect Hit = Actions.HitRect(*Actions.m_Copy);
 				if(m_Ui.MouseButtonClicked(0) && m_Ui.MouseHovered(&Hit))
 					EXPECT_NE(m_Ui.ActiveItem(), &m_RowId);
-				m_CopyResult = ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_CopyId, EQmIcon::COPY, nullptr, 0, *Actions.m_Copy, Actions.ACTION_BUTTON_FLAGS, IGraphics::CORNER_ALL, true, std::nullopt, false, true, &Hit);
+				m_CopyResult = ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_CopyId, EQmIcon::COPY, nullptr, 0, *Actions.m_Copy, Actions.ACTION_BUTTON_FLAGS, IGraphics::CORNER_ALL, true, std::nullopt, true, &Hit);
 			}
 			m_Ui.FinishCheck();
 		}

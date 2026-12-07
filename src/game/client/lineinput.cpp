@@ -56,6 +56,44 @@ namespace
 		Text = Normalized;
 	}
 
+	// 文本渲染器的 m_GlyphCount / m_CursorCharacter 按「实际渲染出来的字形」计数，换行不是字形；
+	// 而 str_utf8_offset_* 按字符计数，换行会占一个。多行文本直接用后者换算，偏移会少算
+	// 「光标之前的换行数」个字符——表现就是「在末尾输入，字符却插到前面几行」。
+	size_t QmGlyphToByteOffset(const char *pText, int GlyphCount)
+	{
+		if(pText == nullptr || GlyphCount <= 0)
+			return 0;
+		const char *pCursor = pText;
+		int Glyph = 0;
+		while(*pCursor != '\0')
+		{
+			const int Codepoint = str_utf8_decode(&pCursor);
+			if(Codepoint == '\n' || Codepoint == '\r')
+				continue;
+			if(++Glyph == GlyphCount)
+				return static_cast<size_t>(pCursor - pText);
+		}
+		return static_cast<size_t>(pCursor - pText);
+	}
+
+	int QmByteOffsetToGlyph(const char *pText, size_t ByteOffset)
+	{
+		if(pText == nullptr)
+			return 0;
+		const size_t Length = str_length(pText);
+		ByteOffset = std::min(ByteOffset, Length);
+		int Glyph = 0;
+		const char *pCursor = pText;
+		while(*pCursor != '\0' && static_cast<size_t>(pCursor - pText) < ByteOffset)
+		{
+			const int Codepoint = str_utf8_decode(&pCursor);
+			if(Codepoint == '\n' || Codepoint == '\r')
+				continue;
+			++Glyph;
+		}
+		return Glyph;
+	}
+
 	// 多行布局溢出输入框时从上往下排：按垂直居中排会让首行落到框外、末行也落到框外，
 	// 光标怎么滚都在看不见的地方。单行（LineWidth < 0）保持既有的居中观感。
 	// ScrollOffsetY 是可见带的上移量，0 表示内容顶部贴着输入框顶部。
@@ -479,7 +517,7 @@ bool CLineInput::ProcessInput(const IInput::CEvent &Event)
 	return KeyHandled;
 }
 
-STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits, ERenderMode Mode)
+STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Align, bool Changed, float LineWidth, float LineSpacing, const std::vector<STextColorSplit> &vColorSplits, ERenderMode Mode, bool CenterVerticallyByInk)
 {
 	const bool Draw = Mode == ERenderMode::DRAW;
 	const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
@@ -510,6 +548,13 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	}
 
 	CTextCursor Cursor;
+	Cursor.m_UseByteOffsets = m_Multiline;
+	const auto ToTextOffset = [&](size_t Offset) {
+		return Cursor.m_UseByteOffsets ? static_cast<int>(Offset) : QmByteOffsetToGlyph(pDisplayStr, Offset);
+	};
+	const auto ToActualOffset = [&](int Offset) {
+		return OffsetFromDisplayToActual(Cursor.m_UseByteOffsets ? static_cast<size_t>(Offset) : QmGlyphToByteOffset(pDisplayStr, Offset));
+	};
 	if(!Draw)
 		Cursor.m_Flags &= ~TEXTFLAG_RENDER;
 	// 光标和选区都不进入文本容器。选区先通过无渲染预遍历计算并绘制，
@@ -536,11 +581,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 				!IsPlaceholder && !IsHidden() && !m_MouseSelection.m_Selecting && (HasComposition || !HasSelection()));
 
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 单行时按可见字形高度做视觉垂直居中，与 DoLabel(TEXTALIGN_M?) 的观感一致；
-		// 整行框含字体上伸/下伸空白，直接按框居中会让数字等无下伸字形看起来偏上。
-		// 多行或无字形数据（空文本/IME 组合中）时退回整行框居中。
-		const float *pBiggestCharHeight = BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pBiggestCharHeight);
+		// 普通单行输入按字体行高居中，避免 "ca"→"ch" 时字形高度变化让整行上下跳。
+		// 数值框显式要求按最大字形居中（CenterVerticallyByInk），让数字与单位
+		// 共用同一视觉中心；多行或无字形数据仍走整行框居中。
+		const float *pInkHeight = CenterVerticallyByInk && BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pInkHeight);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 
 		Cursor.SetPosition(CursorPos);
@@ -576,14 +621,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 
 				if(SelectionCursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && SelectionCursor.m_CursorCharacter >= 0)
 				{
-					const size_t NewCursorOffset = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_CursorCharacter));
-					SetCursorOffset(OffsetFromDisplayToActual(NewCursorOffset));
+					SetCursorOffset(ToActualOffset(SelectionCursor.m_CursorCharacter));
 				}
 				if(SelectionCursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE && SelectionCursor.m_SelectionStart >= 0 && SelectionCursor.m_SelectionEnd >= 0)
 				{
-					const size_t NewSelectionStart = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_SelectionStart));
-					const size_t NewSelectionEnd = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_SelectionEnd));
-					SetSelection(OffsetFromDisplayToActual(NewSelectionStart), OffsetFromDisplayToActual(NewSelectionEnd));
+					SetSelection(ToActualOffset(SelectionCursor.m_SelectionStart), ToActualOffset(SelectionCursor.m_SelectionEnd));
 				}
 
 				if(Draw)
@@ -606,11 +648,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 			m_LastCompositionCursorPos = CaretOffset;
 			const size_t DisplayCompositionEnd = DisplayCursorOffset + Input()->GetCompositionLength();
 			Cursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
+			Cursor.m_CursorCharacter = ToTextOffset(CaretOffset);
 			Cursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
 			Cursor.m_SelectionHeightFactor = 0.1f;
-			Cursor.m_SelectionStart = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, DisplayCursorOffset));
-			Cursor.m_SelectionEnd = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, DisplayCompositionEnd));
+			Cursor.m_SelectionStart = ToTextOffset(DisplayCursorOffset);
+			Cursor.m_SelectionEnd = ToTextOffset(DisplayCompositionEnd);
 			TextRender()->TextSelectionColor(qm_theme::IME.m_CompositionSelection);
 			RenderTextWithSelectionUnderlay();
 			TextRender()->TextSelectionColor(PreviousTextSelectionColor);
@@ -620,30 +662,27 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 			const size_t Start = OffsetFromActualToDisplay(GetSelectionStart());
 			const size_t End = OffsetFromActualToDisplay(GetSelectionEnd());
 			Cursor.m_CursorMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_CURSOR_MODE_CALCULATE : TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
+			Cursor.m_CursorCharacter = ToTextOffset(CaretOffset);
 			Cursor.m_CalculateSelectionMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_SELECTION_MODE_CALCULATE : TEXT_CURSOR_SELECTION_MODE_SET;
-			Cursor.m_SelectionStart = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, Start));
-			Cursor.m_SelectionEnd = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, End));
+			Cursor.m_SelectionStart = ToTextOffset(Start);
+			Cursor.m_SelectionEnd = ToTextOffset(End);
 			RenderTextWithSelectionUnderlay();
 		}
 		else
 		{
 			Cursor.m_CursorMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_CURSOR_MODE_CALCULATE : TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
+			Cursor.m_CursorCharacter = ToTextOffset(CaretOffset);
 			Cursor.m_CalculateSelectionMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_SELECTION_MODE_CALCULATE : TEXT_CURSOR_SELECTION_MODE_NONE;
 			RenderTextWithSelectionUnderlay();
 		}
 
 		if(Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && Cursor.m_CursorCharacter >= 0)
 		{
-			const size_t NewCursorOffset = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_CursorCharacter));
-			SetCursorOffset(OffsetFromDisplayToActual(NewCursorOffset));
+			SetCursorOffset(ToActualOffset(Cursor.m_CursorCharacter));
 		}
 		if(Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE && Cursor.m_SelectionStart >= 0 && Cursor.m_SelectionEnd >= 0)
 		{
-			const size_t NewSelectionStart = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_SelectionStart));
-			const size_t NewSelectionEnd = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_SelectionEnd));
-			SetSelection(OffsetFromDisplayToActual(NewSelectionStart), OffsetFromDisplayToActual(NewSelectionEnd));
+			SetSelection(ToActualOffset(Cursor.m_SelectionStart), ToActualOffset(Cursor.m_SelectionEnd));
 		}
 
 		if(Cursor.m_HasCursorRenderedPosition)
@@ -666,9 +705,9 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	else
 	{
 		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pDisplayStr, -1, LineWidth, LineSpacing);
-		// 与激活态一致：单行按可见字形高度视觉居中，多行/无字形数据退回整行框居中。
-		const float *pBiggestCharHeight = BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
-		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pBiggestCharHeight);
+		// 与激活态一致：普通单行按行框居中，数值框可选按最大字形居中。
+		const float *pInkHeight = CenterVerticallyByInk && BoundingBox.m_LineCount == 1 && BoundingBox.m_MaxCharacterHeight > 0.0f ? &BoundingBox.m_MaxCharacterHeight : nullptr;
+		vec2 CursorPos = CUi::CalcAlignedCursorPos(pRect, BoundingBox.Size(), Align, pInkHeight);
 		QmApplyMultilineScrollY(LineWidth, pRect, BoundingBox, m_ScrollOffsetY, CursorPos);
 		Cursor.SetPosition(CursorPos);
 		Cursor.m_FontSize = FontSize;
@@ -704,8 +743,10 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 {
 	if(!Cursor.m_HasCursorRenderedPosition)
 		return;
-	const vec2 DrawPosition = m_InputMotion.ResolveCaret(Cursor.m_CursorRenderedPosition, Cursor.m_AlignedFontSize,
-		m_MouseSelection.m_Selecting || (!Input()->HasComposition() && HasSelection()) || m_ScrollOffsetChange != 0.0f);
+	const vec2 DrawPosition = m_AnimateCaretPosition ?
+					  m_InputMotion.ResolveCaret(Cursor.m_CursorRenderedPosition, Cursor.m_AlignedFontSize,
+						  m_MouseSelection.m_Selecting || (!Input()->HasComposition() && HasSelection()) || m_ScrollOffsetChange != 0.0f) :
+					  Cursor.m_CursorRenderedPosition;
 
 	const float CaretHeight = maximum(0.0f, Cursor.m_AlignedFontSize);
 	if(CaretHeight <= 0.0f)

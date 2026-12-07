@@ -23,5 +23,4 @@ Text entering a bubble passes through the word filter and the streamer sensitive
 
 ## Related
 
-- [Chat completion appearance](qm:chat_completion)
 - [Word filter](qm:block_words)

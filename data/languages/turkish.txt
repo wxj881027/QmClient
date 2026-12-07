@@ -145,6 +145,9 @@
 %s current race time is %s
 == %s'in mevcut yarış süresi %s
 
+%s free of %s
+== %s / %s boş
+
 %s from %s
 == %s（%s sunucusundan）
 
@@ -435,8 +438,14 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == Bu isimde bir demo zaten mevcut
 
+A folder with that name already exists
+== Bu ada sahip bir klasör zaten var
+
 A folder with this name already exists
 == Bu isimde bir klasör zaten mevcut
+
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
+== Donmuş Tee ninja skini gösterir. Saf beyaz yerine kendi vücut renginle renklendirmek için bunu aç.
 
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == Zaten bir komuta atanmış tuş üzerine yazılır; burada tuş atadıktan sonra diğer atamalarını yeniden kontrol et.
@@ -459,6 +468,9 @@ a player
 A player name is required.
 == Oyuncu adı gereklidir.
 
+A preset with this name already exists
+== Bu ada sahip bir ön ayar zaten var
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == Bir oyuncunun yanında açılan ve fısıldama, izleme, skin kopyalama gibi hızlı işlemler sunan radyal menü.
 
@@ -470,9 +482,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == Bu isimde bir ekran görüntüsü zaten mevcut
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== Saydam panel menüde iyi görünür ama oyunda okunması zordur; tutmak isterseniz önce aydınlık bir haritada deneyin.
 
 A Tee
 == Bir Tee
@@ -624,8 +633,14 @@ Add a type to the exclusion filter for a specific community
 Add a voting option
 == Bir oylama seçeneği ekle
 
+Add an atomic profile
+== Atomik profil ekle
+
 Add an entry manually
 == Kaydı el ile ekle
+
+Add an entry to a specific bind wheel
+== Belirli bir bind tekerleğine girdi ekle
 
 Add by
 == Ekleme ölçütü
@@ -633,8 +648,8 @@ Add by
 Add category
 == Kategori ekle
 
-Add clan
-== Klan ekle
+Add clan name
+== Klan adı ekle
 
 Add command
 == Komut ekle
@@ -648,11 +663,14 @@ Add debug dummy to server (Debug build only)
 Add demo timeline marker
 == Demo zaman çizelgesi işareti ekle
 
+Add Entry
+== Giriş Ekle
+
+Add entry
+== Girdi ekle
+
 Add friend
 == Arkadaş ekle
-
-Add friends by entering their name below or by clicking their name in the player list.
-== Arkadaş eklemek için aşağıya adını yazın veya oyuncu listesinde adına tıklayın.
 
 Add function
 == İşlev ekle
@@ -678,8 +696,8 @@ Add options below
 Add or edit entries, then use the bind in chat to send the text.
 == Girdileri ekle veya düzenle, sonra sohbette bağlantıyı kullanarak metni gönder.
 
-Add phrase
-== İfade ekle
+Add or update a bind wheel
+== Bir bind tekerleği ekle veya güncelle
 
 Add player '%s' to '%s'
 == '%s' oyuncusunu '%s' grubuna ekle
@@ -699,17 +717,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == '%s' klanının tamamını '%s' grubuna ekle
 
-Add to %s
-== %s içine ekle
-
 Add to blocked words
 == Engellenen kelimelere ekle
-
-Add to category
-== Kategoriye ekle
-
-Add to identity menu
-== Kimlik menüsüne ekle
 
 Add to queue
 == Sıraya ekle
@@ -726,14 +735,20 @@ Add war name:
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Yalnızca onları izlemek için İstemci Kimlikleri ekle/kaldır (-1 sıfırlar)
 
+Added
+== Eklendi
+
 Added %d missing required slot(s).
 == %d adet eksik zorunlu yuva eklendi.
 
 Added %s as friend
 == %s arkadaş olarak eklendi
 
-Added to this bind menu.
-== Bu bağlama menüsüne eklendi.
+Added to the dummy tee identity menu.
+== Dummy kimlik menüsüne eklendi.
+
+Added to the main tee identity menu.
+== Ana Tee kimlik menüsüne eklendi.
 
 Additional headers for register endpoint, comma-separated "header:value" pairs
 == Kayıt uç noktası için ek başlıklar, virgülle ayrılmış "başlık:değer" çiftleri
@@ -831,9 +846,6 @@ After a successful upload, log in with F2 and run the change_map command; files 
 After hammer fly, whether dummy switches back to previous weapon
 == Çekiç uçuşundan sonra dummy'nin önceki silaha geri dönüp dönmeyeceği
 
-After Load
-== Yüklemeden Sonra
-
 After uploading again, use: reload or hot_reload
 == Yeniden yükledikten sonra şunu kullanın: reload veya hot_reload
 
@@ -905,6 +917,9 @@ All maps
 
 All players
 == Tüm oyuncular
+
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Kalan tuş atamaları: skor tablosu, izleme, konsol, ekran görüntüleri ve ifadeler.
 
 All sounds
 == Tüm sesler
@@ -1020,6 +1035,9 @@ Angle
 Angle:
 == Açı:
 
+Angry
+== Kızgın
+
 Angular gradient
 == Açısal gradyan
 
@@ -1119,9 +1137,6 @@ Applies the current season's theme in its daytime version
 Apply
 == Uygula
 
-Apply a preset first
-== Önce bir ön ayar uygulayın
-
 Apply a random skin from the dummy queue
 == Kukla kuyruğundan rastgele bir skin uygula
 
@@ -1148,6 +1163,12 @@ Apply squishy Tee deformation to other players
 
 Apply to dummy
 == Dummy’ye uygula
+
+Apply to dummy tee
+== Dummy'ye uygula
+
+Apply to main tee
+== Ana Tee'ye uygula
 
 Apply to player
 == Oyuncuya uygula
@@ -1887,11 +1908,20 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Tuş ataması özeti
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Kurtarma, kontrol noktası, yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü eylemlerini ata
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to dummy tee
+== Dummy'ye bağla
+
 Bind to key
 == Tuşa bağla
+
+Bind to main tee
+== Ana Tee'ye bağla
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -2178,6 +2208,9 @@ Can't swap with yourself
 Cancel
 == İptal
 
+Cancel move
+== Taşımayı iptal et
+
 Cancel translation test
 == Çeviri testini iptal et
 
@@ -2238,11 +2271,14 @@ Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 == Kapsül uçları: 0 = düz yay, 1 = ipeksi uç, 2 = Apple sürekli eğrilik
 
-Capture current appearance
-== Mevcut görünümü yakala
+Capture current as identity
+== Mevcut Tee'yi kimlik olarak yakala
 
 Capture queue
 == Yakalama kuyruğu
+
+Capture the current tee or choose a saved identity.
+== Mevcut Tee'yi yakalayın veya kayıtlı bir kimlik seçin.
 
 Capture the flag
 == Bayrak kapmaca (CTF)
@@ -2295,8 +2331,26 @@ Ceramic White
 CFG
 == CFG
 
+Cfg changed on disk. Revert before saving.
+== Diskteki CFG değişti. Kaydetmeden önce yeniden yükleyin.
+
+cfg has no bindwheel entries
+== cfg içinde bind tekerleği girdisi yok
+
+cfg is not a legacy wheel script
+== cfg eski bir tekerlek betiği değil
+
+cfg not found or unreadable
+== cfg bulunamadı veya okunamadı
+
+cfg not found; using current legacy entries from settings.cfg
+== cfg bulunamadı; settings.cfg içindeki mevcut eski girdiler kullanılıyor
+
 Change colors and style options, then compare the preview.
 == Renkleri ve stil seçeneklerini değiştirin, ardından önizlemeyle karşılaştırın.
+
+Change directory
+== Dizini değiştir
 
 Change indicator offset based on distance to other tees
 == Gösterge ofsetini diğer teelere olan mesafeye göre değiştir
@@ -2324,6 +2378,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == Yakınlaştırmayı değiştir
+
+Change...
+== Değiştir…
 
 Changes how the vote menu looks and how you interact with running votes.
 == Oylama menüsünün görünümünü ve süren oylamalarla etkileşiminizi değiştirir.
@@ -2386,7 +2443,7 @@ Chat command (e.g. showall 1)
 == Sohbet komutu (ör. showall 1)
 
 Chat completion appearance
-== Sohbet tamamlama görünümü
+== Chat completion appearance
 
 Chat emoji completion
 == Sohbette emoji tamamlama
@@ -2529,11 +2586,20 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 == Bir ön ayar seçin veya genişlik ve yükseklik girmek için 'Özel'i seçin. 'Pencereyi izle' geçerli işleme çözünürlüğünü kullanır.
 
+Choose a profile
+== Kimlik seç
+
 Choose a screen position and font size, then check the preview card for wrapping.
 == Ekran konumunu ve yazı boyutunu seç, ardından önizleme kartında satır kayması olup olmadığına bak.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Bir hedef seçin, ardından rengini ayarlayın; varlık lazerleri takım renklerini izleyebilir.
+
+Choose an asset
+== Varlık seç
+
+Choose clan
+== Klan seç
 
 Choose colors for weapons and entity lasers
 == Choose colors for weapons and entity lasers
@@ -2547,11 +2613,20 @@ Choose default eyes when joining a server
 Choose export name first.
 == Önce dışa aktarma adını seçin.
 
+Choose flag
+== Bayrak seç
+
+Choose folder
+== Klasör seç
+
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 == Anahtar geri sayımı Tee’yi takip edebilir, Dinamik adada gösterilebilir veya iki yerde de görünebilir.
 
 Choose Logo (PNG / WebP)
 == Logo seç (PNG / WebP)
+
+Choose skin
+== Skin seç
 
 Choose the language used by the client
 == Choose the language used by the client
@@ -2567,6 +2642,9 @@ Choose the menu map and background colors
 
 Choose the new group color
 == Yeni grup rengini seç
+
+Choose value
+== Değer seç
 
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Kaydın ne zaman başlayacağını ve demoların nasıl adlandırılacağını seçin; oynatma hızı ve kamera takibi ayrıdır.
@@ -2646,6 +2724,9 @@ Clan plates size
 Clan: %s
 == Klan: %s
 
+Clan: unchanged
+== Klan: değişmeden
+
 Classic
 == Klasik
 
@@ -2715,8 +2796,8 @@ Clearable text...
 Clears the voting options
 == Oylama seçeneklerini temizler
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== O dosyayı açmak için QmClient Ayarları, Profiller, Savaş Listesi veya Sohbet Bağlantıları'na tıkla; tüm bir seti dışa ya da içe aktarmak için yapılandırma paketlerini kullan.
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== O konumu açmak için "Ayar dosyası", "Kayıt dosyası", "Yapılandırma dizini", "Kişisel kimlikler", "Savaş listesi" veya "Sohbet bağları"na tıklayın; ardından tüm seti dışa veya içe aktarmak için "Yapılandırma paketleri"ni kullanın.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Klavye görselindeki ya da fare bölümündeki bir tuşa tıkla, İşlev ekle ile komut ekle veya yakalama düğmesiyle var olan atamayı taşı.
@@ -2748,6 +2829,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Dummy'yi değiştir, Kukla zıplaması veya Yapay kopyalama yanındaki tuş alanına tıkla ve istediğin tuşa bas.
 
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Bir eylemin yanındaki tuş alanına tıklayın ve istediğiniz tuşa basın. Bunlar, alıştırma menüsünde gösterilen eylemlerin aynısıdır.
+
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Evet oyu ve Hayır oyu yanındaki tuş alanına tıkla ve her biri için istediğin tuşa bas.
 
@@ -2768,6 +2852,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == Bu oyuncunun adını panoya kopyalamak için tıklayın
+
+Click to expand or collapse; right-click or use the gear to manage
+== Genişletmek veya daraltmak için tıklayın; yönetmek için sağ tıklayın veya dişliyi kullanın
 
 Click to remove this clan from your friends list.
 == Bu klanı arkadaş listenizden kaldırmak için tıklayın.
@@ -2913,11 +3000,8 @@ Colors
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == Her Tee'nin çevresini yarış takımına göre renklendirir, böylece takım arkadaşlarıyla rakipleri kolayca ayırırsın.
 
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== Sohbette yazarken sohbet komutlarını ve ifadeleri öneren açılır listenin renkleri ve saydamlığı.
-
 Colors for chat command and emoji completion
-== Sohbette komut ve emoji tamamlama renkleri
+== Colors for chat command and emoji completion
 
 Colors of the hook collision line, in case of a possible collision with:
 == Olası çarpma durumunda kanca yardım çizgisi renkleri:
@@ -3504,6 +3588,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == Çeviri servisine bağlanılamadı. Daha sonra tekrar deneyin.
 
+Could not create the folder
+== Klasör oluşturulamadı
+
 Could not delete "%s"
 == "%s" silinemedi
 
@@ -3579,6 +3666,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == Yapılandırmayı geri yüklemek için dosyalar hazırlanamadı.
 
+Could not start the directory migration
+== Dizin taşıması başlatılamadı
+
 Count players only
 == Sadece oyuncuları say
 
@@ -3606,14 +3696,17 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == Krem Makaron
 
+Create
+== Oluştur
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Bir profil oluştur, düzenle ve başka bir sunucuda oynamadan önce profil değiştir.
 
 Create a random skin
 == Rastgele bir skin oluştur
 
-Create category
-== Kategori oluştur
+Create preset
+== Ön ayar oluştur
 
 Created
 == Oluşturulma
@@ -3651,11 +3744,20 @@ Current aspect ratio:
 Current aspect ratio: Show default
 == Mevcut en boy oranı: Varsayılanı göster
 
+Current clan: %s
+== Mevcut klan: %s
+
 Current cut is invalid or already added
 == Geçerli kesim geçersiz veya zaten eklendi
 
+Current dummy tee
+== Mevcut dummy
+
 Current file
 == Geçerli dosya
+
+Current main tee
+== Mevcut ana Tee
 
 Current rescue mode: %s
 == Mevcut kurtarma modu: %s
@@ -3689,6 +3791,9 @@ Custom
 
 custom
 == özel
+
+Custom (draft)
+== Özel (taslak)
 
 Custom API key
 == Özel API anahtarı
@@ -3999,8 +4104,8 @@ Debug tile layer clipping.
 Debug websockets
 == WebSocket hata ayıkla
 
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
-== İstemcinin hangi skinleri indireceğini belirler ve önekli skin varyantlarını yüklemek için önek ekleyebilir.
+Decides which skins the client downloads and whether list rows show release dates and authors.
+== İstemcinin hangi skinleri indireceğini ve liste satırlarında yayın tarihleri ile yazarların gösterilip gösterilmeyeceğini belirler.
 
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 == Özel WebSocket adresi (boşsa wss://qmclient.icu/ws kullanılır)
@@ -4070,6 +4175,9 @@ Default appearance profile migration version
 
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
 == Zaman için varsayılan görüntüleme modu: oyun/tur zamanlayıcısı veya yayın. 0 = oyun/tur zamanlayıcısı, 1 = yayın, 2 = 0+1, 3 = yok
+
+Default eyes when joining a server
+== Sunucuya giriş ifadesi
 
 Default input open failed
 == Varsayılan giriş açılamadı
@@ -4143,6 +4251,9 @@ Delete folder
 Delete group
 == Grubu sil
 
+Delete identity
+== Kimliği sil
+
 Delete screenshot
 == Ekran görüntüsünü sil
 
@@ -4154,6 +4265,9 @@ Delete selected items
 
 Delete this preset
 == Bu ön ayarı sil
+
+Delete wheel
+== Tekerleği sil
 
 Deleted
 == Silindi
@@ -4292,6 +4406,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 
 Direction Keys
 == Yön Tuşları
+
+Directory changed
+== Dizin değiştirildi
+
+Directory migration cancelled; the old directory is still active
+== Dizin taşıması iptal edildi; eski dizin kullanılmaya devam ediyor.
+
+Directory unchanged
+== Dizin değişmedi
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== Dizin değişmedi: %d dosya taşındı, %d başarısız. Yeniden deneyin veya başka bir klasör seçin.
 
 disable
 == devre dışı bırak
@@ -4581,11 +4707,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Seçili filigranı sürükleyerek taşıyın. Orijinal görüntü korunur.
 
+Drag the Tee avatar to another category to move this friend.
+== Bu arkadaşı taşımak için Tee avatarını başka bir kategoriye sürükleyin.
+
 Drag the three sliders; master scales the other two.
 == Üç kaydırıcıyı sürükleyin; ana ses diğer ikisini ölçekler.
-
-Drag to another category to move this friend.
-== Bu arkadaşı taşımak için başka bir kategoriye sürükleyin.
 
 Drag to pan, scroll to zoom
 == Kaydırmak için sürükleyin, yakınlaştırmak için tekerleği kullanın
@@ -4849,10 +4975,10 @@ Dummy name plate strength line Y offset
 == Dummy İsim Plakası Güç Satırı Y Kayması
 
 Dummy name plate title X offset
-== Kuklanın isim plakasındaki unvanın X eksenindeki kayması
+== Kukla isim plakası başlığı X kaydırması
 
 Dummy name plate title Y offset
-== Kuklanın isim plakasındaki unvanın Y eksenindeki kayması
+== Kukla isim plakası başlığı Y kaydırması
 
 Dummy skin
 == Kukla derisi
@@ -4874,6 +5000,9 @@ Dummy skin queue max length
 
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
 == Kukla skin kuyruğu geçiş aralığı (ms, 0=zamanlanmış döndürme yok)
+
+Dummy tee
+== Dummy Tee
 
 Dummy window size
 == Kukla pencere boyutu
@@ -4946,6 +5075,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
+
+E.g. @yourname
+== Örn. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Her hizmetin kendi API anahtarı ve ağ erişimi gerekir; anahtarı değiştirdikten sonra çeviriyi test et'i yeniden çalıştır.
@@ -5043,6 +5175,9 @@ Elevated
 Emoji completion
 == Emoji tamamlama
 
+Emote
+== İfade
+
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 == İfade ve bağlama tekerleği animasyon süresi (ms, 0=Animasyon yok, 1000=1 sn)
 
@@ -5084,6 +5219,9 @@ Enable "Map progress bar" and choose its location: Standalone, Player stats or D
 
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
 == "Diğer oyuncuların tahmin edilmemiş hayaletlerini göster" seçeneğini açın, sonra tahmin edilen ve edilmeyen hayalet opaklığını ayarlayın.
+
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
+== "Skin geçiş animasyonu"nu aç, ardından türü, aralığı, süreyi, yumuşatmayı ve yoğunluğu seç.
 
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 == "Bitişten önce ad değiştirmeyi dene" seçeneğini açın, bitiş adını girin ve denemek için bitişe koşun.
@@ -5174,9 +5312,6 @@ Enable custom prediction margin when frozen
 
 Enable custom procedural entity colors
 == Prosedürel varlıklar için özel renkleri etkinleştir
-
-Enable Deleting
-== Silmeyi Etkinleştir
 
 Enable Discord RPC (requires restart)
 == Discord RPC'yi etkinleştir (yeniden başlatma gerektirir)
@@ -5273,9 +5408,6 @@ Enable in-game touch controls
 
 Enable Jelly Tee
 == Jelly Tee'yi Etkinleştir
-
-Enable KCP/legacy transport statistics query and sample output
-== KCP/legacy ulaşım istatistik sorgulamasını ve örnek çıktısını etkinleştir
 
 Enable keyboard shortcuts in replay player
 == Tekrar oynatıcısında klavye kısayollarını etkinleştir
@@ -5454,9 +5586,6 @@ Enable Tee trail
 Enable tee trails
 == Tee izlerini etkinleştir
 
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
-== Sevdiğiniz efektleri açın; uzaktaki oyuncular zor görünmeye başlarsa küçük Tee'leri kapatın.
-
 Enable the finished indicator and wait for player data
 == Tamamlanma göstergesini açıp oyuncu verilerini bekleyin
 
@@ -5498,9 +5627,6 @@ Enable tile outlines
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == İzleri açın, uzunluk ve solma seçin, ekran kalabalıklaşırsa diğer oyuncuların izlerini kapatın.
-
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
-== UDP KCP ulaşım anlaşmasını etkinleştir (eski istemciler legacy UDP'yi korur, sıcak geçiş geri dönüşü)
 
 Enable UI runtime v2 debug logging
 == UI Runtime v2 hata ayıklama günlüklerini etkinleştir
@@ -5607,11 +5733,17 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == 1 ile 255 arasında bir CP numarası girin.
 
+Enter a folder name
+== Bir klasör adı girin
+
 Enter a phrase.
 == Bir ifade girin.
 
 Enter a player or clan name first
 == Önce bir oyuncu veya klan adı girin
+
+Enter a preset name
+== Bir ön ayar adı girin
 
 Enter a valid group name (other than none)
 == Geçerli bir grup adı girin (none dışında)
@@ -5832,8 +5964,8 @@ Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Genişletilmiş kişiselleştirme bölümleri (biçim: stableId=1;stableId2=0;)
 
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
-== Deneysel: KCP kapalıyken ve PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir.
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+== Deneysel: PingEx destekleniyorsa ana bağlantının yoklama yanıt istatistiklerine göre sonraki giden UDP paketlerine kopyalar ekler. Gönderim trafiği üç katına çıkabilir; indirmedeki kayıplar ve geciken kopyalar hâlâ sorun yaratabilir.
 
 Explode
 == Patlatılmış Görünüm
@@ -6090,9 +6222,6 @@ Favorite icon color
 Favorite map
 == Favori harita
 
-Favorite maps
-== Favori haritalar
-
 Favorite server
 == Favori sunucu
 
@@ -6152,6 +6281,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Bağlanma ve katılma komutu alanlarını doldurun, birden fazla komutu noktalı virgülle ayırın ve sunucu henüz hazır değilse gecikmeyi artırın.
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== Adrese göre filtreleyin; kısmi eşleşme desteklenir. örn. 127.0.0.1:8303
 
 Filter by group
 == Gruba göre filtrele
@@ -6252,11 +6384,11 @@ First page in console
 Fit view
 == Görünümü sığdır
 
-Fix the problems in this cfg before applying it
-== Uygulamadan önce bu cfg dosyasındaki sorunları giderin
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
+
+Flag
+== Bayrak
 
 Flag captured
 == Bayrak ele geçirildi
@@ -6284,6 +6416,9 @@ Folder
 
 Folder Link
 == Klasör Bağlantısı
+
+Folder name
+== Klasör adı
 
 Follow
 == Takip et
@@ -6546,6 +6681,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Yalnızca arkadaşlar
 
+From
+== Kaynak
+
 Front
 == Ön
 
@@ -6696,6 +6834,9 @@ Ghost active
 Ghost active (%d)
 == Hayalet etkin (%d)
 
+Ghost directory
+== Hayalet dizini
+
 Ghost ready
 == Hayalet hazır
 
@@ -6804,6 +6945,9 @@ Glow range
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == Glif rasterleştirme: 0=yalnızca eşzamanlı, 1=arka plan CPU iş parçacığıyla ön yükleme, 2=arka plan GPU kapsama ön yüklemesi (görünen metin her zaman eşzamanlı)
 
+Go
+== Git
+
 Go back one marker
 == Bir işaretçi geri git
 
@@ -6872,6 +7016,9 @@ Gradient horizontal position
 
 Gradient range
 == Gradyan boyutu
+
+Gradient settings
+== Gradyan ayarları
 
 Gradient type
 == Gradyan türü
@@ -6993,8 +7140,14 @@ Hammer swing
 Hammer: %s
 == Çekiç: %s
 
+Hammering another player copies their corresponding skin
+== Başka bir oyuncuya çekiçle vurmak onun skinini kopyalar
+
 Handwriting
 == El yazısı
+
+Happy
+== Mutlu
 
 Has people playing
 == Oynayan kişi var
@@ -7470,6 +7623,12 @@ Icons
 Identity
 == Kimlik
 
+Identity composer
+== Kimlik oluşturucu
+
+Identity name
+== Kimlik adı
+
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == 1 ise, bağlantıda yalnızca bir kez otomatik kayıt yap; 0 ise, oyun bittikten sonra otomatik kayıt yeniden başlar
 
@@ -7611,29 +7770,11 @@ Inactive color
 Include chat in the recording.
 == Kayda sohbeti dahil et.
 
-Include clan when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken klanı dahil et
-
-Include color when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken rengi dahil et
-
-Include country flag when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken ülke bayrağını dahil et
-
-Include emoticon when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken ifadeyi dahil et
-
 Include game audio in the recording.
 == Kayda oyun sesini dahil et.
 
-Include name when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken adı dahil et
-
 Include seconds in local time display
 == Yerel saat görüntüsünde saniyeleri dahil et
-
-Include skin when saving/loading config preset
-== Yapılandırma ön ayarını kaydederken/yüklerken skin'i dahil et
 
 Include Team 0
 == Team 0 dahil edilsin
@@ -7703,9 +7844,6 @@ Infinite hook for super players on/off.
 
 Infinity symbol
 == Sonsuzluk simgesi
-
-Info
-== Bilgi
 
 Info Messages
 == Bilgi Mesajları
@@ -7892,6 +8030,9 @@ Invalid option '%s'
 
 Invalid or duplicate configuration path.
 == Yapılandırma yolu geçersiz veya yinelenmiş.
+
+Invalid path
+== Geçersiz yol
 
 Invalid player target '%s'
 == Geçersiz oyuncu hedefi “%s”
@@ -8175,6 +8316,9 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Hareket, zıplama, ateş etme ve kanca tuşlarının yanı sıra kamera yakınlaştırma ve görünürlük kısayolları.
 
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Alıştırma kurtarma, kontrol noktaları, alıştırma dünyasını yeniden başlatma, ışınlanma, kayıt ve alıştırma menüsü tuşları.
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == İkinci tee için tuşlar: ona geçiş, zıplatma, ateş ettirme veya kanca attırma ve hareketlerini kopyalama.
 
@@ -8397,11 +8541,11 @@ Leave empty to disable
 Leave empty to join public room
 == Genel odaya katılmak için boş bırakın
 
+Leave empty to keep the current name
+== Mevcut adı korumak için boş bırakın
+
 Leave empty to use default prompt
 == Varsayılan istemi kullanmak için boş bırakın
-
-Leave empty to use the default directory. Relative paths use the config directory.
-== Varsayılan dizin için boş bırakın. Göreli yollar yapılandırma dizinini temel alır.
 
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Normal sunucularda kapalı bırakın: otomatik değiştirme silah tuşlarınızı ezer, bu yüzden seçiminiz ateş etmeden değişebilir.
@@ -8436,6 +8580,15 @@ Left/right channel width
 Legacy bind script
 == Eski bağlama betiği
 
+Legacy bind wheels could not be migrated.
+== Eski bind tekerlekleri taşınamadı.
+
+Legacy bind wheels migrated.
+== Eski bind tekerlekleri taşındı.
+
+Legacy keys found, but their cfg files could not be imported.
+== Eski tuşlar bulundu ancak ilgili cfg dosyaları içe aktarılamadı.
+
 Legacy option: connections that skip TLS verification are rejected
 == Eski seçenek: TLS doğrulamasını atlayan bağlantılar reddedilir
 
@@ -8447,6 +8600,9 @@ Legacy settings card collapse states migrated
 
 Legacy team colors
 == Eski takım renkleri
+
+Legacy wheel
+== Eski tekerlek
 
 Length
 == Uzunluk
@@ -8517,6 +8673,9 @@ Links open in the system browser.
 Links to related project and community websites.
 == İlgili proje ve topluluk sitelerine bağlantı verir.
 
+List
+== Liste
+
 List all commands that are available in practice mode
 == Pratik modunda mevcut olan tüm komutları listele
 
@@ -8555,9 +8714,6 @@ List friends
 
 List friends first in the spectator menu
 == İzleyici menüsünde arkadaşları önce listele
-
-List KCP/legacy transport status and weak-network simulation metrics
-== KCP/eski taşıma durumunu ve zayıf ağ simülasyon metriklerini listele
 
 List local saves for current map (or specified map)
 == Geçerli harita (veya belirtilen harita) için yerel kayıtları listele
@@ -8613,8 +8769,8 @@ LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
 == LLM çeviri varsayılan eşzamanlılık sayısı (akıllı ayarlama)
 
-Load
-== Yükle
+Load an identity clan list entry
+== Kimlikler için klan listesinden bir kayıt yükle
 
 Load as ghost
 == Hayalet olarak yükle
@@ -8711,6 +8867,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == Yerel konsol günlük kategori filtre maskesi (bit bayrakları)
+
+Local Disk
+== Yerel disk
 
 Local game mode statistics
 == Yerel oyun modu istatistikleri
@@ -8823,6 +8982,9 @@ Main Asset
 Main menu
 == Ana menü
 
+Main tee
+== Ana Tee
+
 Main-world ghost opacity
 == Ana dünya hayaleti opaklığı
 
@@ -8877,8 +9039,8 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 == Manage kaomoji chat shortcuts
 
-Manage profiles and add identity entries to bind menus
-== Profilleri yönetin ve kimlik girişlerini bağlama menülerine ekleyin
+Manage personal identities and add identity entries to bind menus
+== Kişisel kimlikleri yönetin ve kimlik girdilerini bind menülerine ekleyin
 
 Manage the skin rotation queue
 == Skin döndürme kuyruğunu yönet
@@ -9105,6 +9267,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == Uzaktan konsol kimlik doğrulaması için maksimum deneme sayısı
 
+Max automatic screenshots
+== Maksimum otomatik ekran görüntüsü
+
 Max CSVs
 == Maksimum CSV
 
@@ -9129,11 +9294,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == Donmuş Tee HUD'ında maksimum satır sayısı
 
-Max Screenshots
-== Maksimum Ekran Görüntüsü
-
 Max size
 == Maksimum boyut
+
+Max statboard screenshots
+== Maksimum istatistik ekran görüntüsü
 
 Max stroke entries to keep
 == Tutulacak maksimum kontur girişi
@@ -9279,9 +9444,6 @@ Menu panel color
 Menu panel opacity
 == Menü paneli opaklığı
 
-Menu type
-== Menü türü
-
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 == Bu pencere içinde (milisaniye) art arda gelen aynı echo mesajlarını birleştir (0 birleştirmeyi kapatır)
 
@@ -9323,6 +9485,15 @@ Microphone volume
 
 Microphone volume (percent)
 == Mikrofon ses seviyesi (yüzde)
+
+Migrate
+== Taşı
+
+Migrate legacy
+== Eski sürümü taşı
+
+Migrate legacy bind wheels
+== Eski bind tekerleklerini taşı
 
 Milliseconds to apply quick input early
 == Hızlı girişi erken uygulamak için milisaniye
@@ -9477,6 +9648,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == Arkadaş kategorisini bir konuma taşı
 
+Move and switch
+== Taşı ve değiştir
+
 Move down (decrease priority)
 == Aşağı taşı (önceliği düşür)
 
@@ -9498,6 +9672,12 @@ Move to category
 Move up (increase match color priority)
 == Yukarı taşı (eşleşme rengi önceliğini artır)
 
+Moved %d files and removed %d duplicates
+== %d dosya taşındı ve %d yinelenen kaldırıldı
+
+Moved %d files to the new directory
+== %d dosya yeni dizine taşındı
+
 Movement
 == Hareket
 
@@ -9509,6 +9689,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == Hareketli blok ve donma alanı tahmini (deneysel)
+
+Moving files... %d moved, %d failed
+== Dosyalar taşınıyor... %d taşındı, %d başarısız
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 paylaşım için en uyumlusu, MOV kurgu standardı ve ProRes için zorunlu, MKV kayıpsız arşive uygun ama kurgu programlarında desteği zayıf.
@@ -9703,10 +9886,10 @@ Name plate strength line Y offset
 == İsim Plakası Güç/Zayıflık Satırı Y Kayması
 
 Name plate title X offset
-== İsim plakasındaki unvanın X eksenindeki kayması
+== İsim plakası başlığı X kaydırması
 
 Name plate title Y offset
-== İsim plakasındaki unvanın Y eksenindeki kayması
+== İsim plakası başlığı Y kaydırması
 
 Name plates offset
 == İsim plakası ofseti
@@ -9714,11 +9897,11 @@ Name plates offset
 Name plates size
 == İsim plakası boyutu
 
+Name shown in this list
+== Bu listede gösterilen ad
+
 Name to change to near finish (when qm_change_name_near_finish enabled)
 == Bitişe yakın değiştirilecek isim (qm_change_name_near_finish etkinleştirildiğinde)
-
-Name: %s
-== İsim: %s
 
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 == Tam metin efekti kalitesini koruyan isim levhası sayısı; aşılırsa efekt katmanları kişi sayısına göre azalır (yüksek = daha çok koru)
@@ -9861,6 +10044,12 @@ New features
 New features (unread)
 == Yeni özellikler (okunmadı)
 
+New folder
+== Yeni klasör
+
+New identity
+== Yeni kimlik
+
 New IME
 == Yeni IME
 
@@ -9887,6 +10076,9 @@ New version available
 
 New war group
 == Yeni savaş grubu
+
+New wheel
+== Yeni tekerlek
 
 Newest first
 == Önce en yeniler
@@ -10008,6 +10200,9 @@ No director players available
 No downloadable portable package for this version
 == Bu sürüm için indirilebilir taşınabilir paket henüz yok
 
+No drives found
+== Sürücü bulunamadı
+
 No empty team left.
 == Boş takım kalmadı.
 
@@ -10020,14 +10215,17 @@ No entries yet
 No favorite maps yet
 == Henüz favori harita yok
 
-No filter
-== Filtresiz
+No fields selected
+== Hiçbir alan seçilmedi
 
 No functions bound
 == Atanmış işlev yok
 
 No input device available
 == Kullanılabilir giriş cihazı yok
+
+No legacy bind wheels found.
+== Eski bind tekerleği bulunamadı.
 
 No limit
 == Sınır yok
@@ -10095,6 +10293,9 @@ No password
 No peer
 == Eş yok
 
+No player found with that exact name.
+== Bu tam ada sahip bir oyuncu bulunamadı.
+
 No player nearby
 == Yakınlarda oyuncu yok
 
@@ -10146,6 +10347,9 @@ No safe position found
 No saved maps found
 == Kaydedilmiş harita bulunamadı
 
+No saved profiles available yet. Capture the current tee first.
+== Henüz kayıtlı kimlik yok. Önce mevcut Tee'yi yakalayın.
+
 No saved profiles available yet. Save one first.
 == Henüz kaydedilmiş profil yok. Önce bir tane kaydedin.
 
@@ -10175,6 +10379,9 @@ No sounds match this search.
 
 No status bar items
 == Durum çubuğu öğesi yok
+
+No subfolders
+== Alt klasör yok
 
 No such savegame for this map
 == Bu harita için böyle bir kayıt yok
@@ -10214,6 +10421,12 @@ Normal message
 
 Normal message text gradient color
 == Normal mesaj metni gradyan rengi
+
+Not added
+== Eklenmedi
+
+Not applied
+== Uygulanmadı
 
 not bound
 == atanmamış
@@ -10401,6 +10614,9 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 == Yalnızca özel Tee renklerini etkiler.
 
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
+== Yalnızca yedek varsayılan skini ve donmuş ninja skinini etkiler; eşleşen önekli skinler mevcut olmalıdır.
+
 Only allow authorized clients to vote
 == Yalnızca yetkili istemcilerin oy kullanmasına izin ver
 
@@ -10418,6 +10634,9 @@ Only save improvements
 
 Only show after joining a team
 == Yalnızca bir takıma katıldıktan sonra göster
+
+Only show favorite maps
+== Yalnızca favori haritaları göster
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Arkadaş ve takım filtrelerinden bağımsız olarak yalnızca bahsetmeleri, özel mesajları ve kendi mesajlarını göster; sistem mesajlarını ve susturma ayarlarını koru
@@ -10455,8 +10674,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == Diğer takımların Tee ve isim etiketlerinin opaklığı
 
-Open a bind menu (identity, chat, assets, custom)
-== Bağlama menüsü aç (kimlik, sohbet, varlık, özel)
+Open
+== Aç
+
+Open a bind wheel by id
+== Bir bind tekerleğini kimliğe göre aç
+
+Open a drive first
+== Önce bir sürücü açın
 
 Open a link to join the community.
 == Topluluğa katılmak için bir bağlantı açın.
@@ -10497,9 +10722,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== Yeniden adlandırma iletişim kutusunu aç
-
 Open settings
 == Ayarları aç
 
@@ -10511,12 +10733,6 @@ Open standalone 3D bind editor workspace
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Kartı açın ve yalnızca istediğiniz öğeleri etkinleştirin; her seçenek ne çizdiğini açıklar.
-
-Open the custom bind menu
-== Özel bağlama menüsünü aç
-
-Open the directory that contains the configuration and user files
-== Yapılandırma ve kullanıcı dosyalarını içeren dizini aç
 
 Open the directory to add custom assets
 == Özel varlıklar eklemek için dizini aç
@@ -10539,23 +10755,20 @@ Open the folder containing screenshots
 Open the guide
 == Kılavuzu aç
 
+Open the legacy bind wheel containing all entries
+== Tüm girdileri içeren eski bind tekerleğini aç
+
 Open the local console appearance settings
 == Yerel konsol görünüm ayarlarını aç
 
 Open the release page in a browser
 == Sürüm sayfasını tarayıcıda aç
 
-Open the saves file
-== Kayıtlı oyun dosyasını aç
-
 Open the selected folder
 == Seçili klasörü aç
 
 Open the selected screenshot
 == Seçili ekran görüntüsünü aç
-
-Open the settings file
-== Ayarlar dosyasını aç
 
 OpenAI
 == OpenAI
@@ -10695,9 +10908,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output file name without extension.
 == Uzantı olmadan çıktı dosyası adı.
 
-Output KCP negotiation, fallback, and session lifecycle debug logs
-== KCP anlaşması, geri dönüş ve oturum yaşam döngüsü hata ayıklama günlüklerini çıktıla
-
 Output resolution
 == Çıktı çözünürlüğü
 
@@ -10719,12 +10929,6 @@ Overlay entities
 Overlay game tiles with opacity percentage
 == Oyun döşemelerini opaklık yüzdesiyle kapla
 
-Override
-== Geçersiz Kıl
-
-Override current clan even if preset clan name is empty
-== Ön ayar klan adı boş olsa bile mevcut klanı geçersiz kıl
-
 Override Death Tile Entity Alpha (0-100)
 == Ölüm Bloklarının Varlık Alfa Değerini Geçersiz Kıl (0-100)
 
@@ -10740,9 +10944,6 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 Overview
 == Genel bakış
 
-Overwrite clan even if empty
-== Boş olsa bile klanı üzerine yaz
-
 Own hook line width
 == Kendi kanca çizgisi genişliği
 
@@ -10754,6 +10955,9 @@ Pack name
 
 packets
 == paket
+
+Pain
+== Acı
 
 Panel
 == Panel
@@ -10932,6 +11136,9 @@ Personal best pending
 Personal best:
 == Kişisel en iyi:
 
+Personal identities
+== Kişisel kimlikler (Profiles)
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == Süreyi duyuruda veya oyun/tur zamanlayıcısında gösterme kişisel ayarı, zamanlayıcı s, burada s = duyuru için broadcast, oyun/tur zamanlayıcısı için gametimer, döngü için cycle, her ikisi için both, zamanlayıcı yok için none ve geçerli durumu göstermek için hiçbir şey
 
@@ -10961,6 +11168,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == İfade
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== "Stable" veya "Preview" seçin, "Güncellemeleri otomatik olarak denetle"yi açın veya kapatın, ardından güncelleme panelini açmak için "Güncellemeleri denetle"yi kullanın.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Bir renk ön ayarı veya özel bir renk seçin, ardından normal veya kalın yazı ağırlığını seçin.
@@ -11172,6 +11382,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == Kanca tutunulamaz bir yüzeye çarptığında çalar.
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== Arama sayfası maskotuna tıklandığında çalınır; üç varyanttan biri rastgele seçilir.
+
 Played when using the second jump in the air.
 == Havada ikinci zıplama kullanıldığında çalar.
 
@@ -11273,6 +11486,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == Oyuncu itme arka plan 3D parçacık yoğunluğu
+
+Player search failed.
+== Oyuncu araması başarısız oldu.
 
 Player skin
 == Oyuncu derisi
@@ -11580,6 +11796,9 @@ Preset %d
 Preset bar
 == Ön ayar çubuğu
 
+Preset limit reached
+== Ön ayar sınırına ulaşıldı
+
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == libx264 ile video kodlarken ön ayar, varsayılan 5 (medium), 0 ultrafast, 9 placebo (en yavaş, önerilmez)
 
@@ -11646,6 +11865,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == Sabit bir görünüm ön ayarını incele ve uygula
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== Preview sürümleri daha az kararlı olabilir; beklenmeyen bir davranış görürseniz "Stable"a geri dönün.
+
 Preview built with %d skipped slot(s).
 == Önizleme %d atlanan yuva ile oluşturuldu.
 
@@ -11675,6 +11897,9 @@ Preview laser bodies, outlines, and impacts
 
 Preview loading…
 == Önizleme yükleniyor…
+
+Preview mode
+== Önizleme modu
 
 Preview path
 == Yolu önizle
@@ -12005,9 +12230,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== QmClient Ayarları
 
 QmClient sidebar module collapse state
 == Qimeng kenar çubuğu modülü daraltma durumu
@@ -12357,6 +12579,9 @@ Recent whisper
 Reclaim the last detached main or dummy Tee (default: main)
 == Son ayrılan ana veya kukla Tee'yi geri al (varsayılan: main)
 
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
+== Tanıma: bir tuş, exec cfg ile birlikte +bindwheel çalıştırır.\ncfg salt okunurdur; yalnızca add_bindwheel / bindwheel satırları içe aktarılır.
+
 Recommended settings
 == Önerilen ayarlar
 
@@ -12576,6 +12801,9 @@ Remove all weapons
 Remove chat
 == Sohbeti kaldır
 
+Remove clan name from list
+== Klan adını listeden kaldır
+
 Remove friend
 == Arkadaşı kaldır
 
@@ -12617,9 +12845,6 @@ Remove war name:
 
 Removed %s from friends
 == %s arkadaşlardan kaldırıldı
-
-Removed from this bind menu.
-== Bu bağlama menüsünden kaldırıldı.
 
 Removes all bindwheel binds
 == Tüm bind tekerleği bağlantılarını kaldırır
@@ -12774,8 +12999,17 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == Özel listelerde eşleşen her UTF-8 baytı, ortak listede ise her karakter için bir değiştirme karakteri gösterir. Kapalıyken eşleşmenin tamamı için tek karakter kullanır.
 
+Replace
+== Değiştir
+
+Replace all
+== Tümünü değiştir
+
 Replace all friends
 == Tüm arkadaşları değiştir
+
+Replace binding
+== Bağlamayı değiştir
 
 Replace entity and wall textures with procedural fills and effects
 == Varlık ve duvar dokularını prosedürel dolgu ve efektlerle değiştirir.
@@ -12876,9 +13110,6 @@ Request to swap your tee with another team member
 Requesting to join the game
 == Oyuna katılma isteği gönderiliyor
 
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
-== KCP uyumlu istemcinin oturumu yükseltmesini gerektir (geri dönüş için gri tonlama sırasında kapalı tut)
-
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 == Karenin yüzde birine yuvarlanan X koordinatları süre boyunca eşleşmelidir. Normal modda 0,03 kareye kadar fark kabul edilir.
 
@@ -12978,12 +13209,6 @@ Reset stats when joining a server
 Reset to defaults
 == Varsayılana sıfırla
 
-Reset tooltip appearance
-== Araç ipucu görünümünü sıfırla
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== Araç ipucu görünümünü sıfırlamak, varsayılan yazı boyutunu ve zıplama animasyonunu geri getirir.
-
 Reset tuning after each map change
 == Her harita değişikliğinden sonra ayarı sıfırla
 
@@ -13034,6 +13259,9 @@ Restore old single-segment hook collision line behavior
 
 Restore recommended
 == Önerilenleri geri yükle
+
+Restore the applied skin queue preset
+== Uygulanan görünüm sırası ön ayarını geri yükle
 
 Restore the practice world to the state it had when fast practice was enabled
 == Pratik dünyasını hızlı pratik açıldığı andaki duruma döndürür
@@ -13263,6 +13491,9 @@ Sat.
 Save
 == Kaydet
 
+Save (Ctrl+S)
+== Kaydet (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Son tanımlanan saniye sayısının tekrar oynatmasını kaydet
 
@@ -13272,8 +13503,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == Düzenleyiciyi kapatmadan önce tüm değişiklikler kaydedilsin mi?
 
-Save and apply
-== Kaydet ve uygula
+Save and bind
+== Kaydet ve bağla
 
 Save asset before closing?
 == Kapatmadan önce varlık kaydedilsin mi?
@@ -13289,12 +13520,6 @@ Save changes
 
 Save changes back to this preset
 == Değişiklikleri bu ön ayara kaydet
-
-Save configuration
-== Yapılandırmayı kaydet
-
-Save current queue as a new preset
-== Geçerli sırayı yeni bir ön ayar olarak kaydet
 
 Save drawings to a given csv file (defaults to map name)
 == Çizimleri verilen bir csv dosyasına kaydet (varsayılan harita adı)
@@ -13313,9 +13538,6 @@ Save loaded; local record removed.
 
 Save loaded; the local record could not be removed.
 == Kayıt yüklendi ancak yerel kayıt girdisi silinemedi.
-
-Save phrase
-== İfadeyi kaydet
 
 Save player names in replay
 == Tekrar oynatmada oyuncu adlarını kaydet
@@ -13362,29 +13584,8 @@ Save unsent chat draft
 Save-function is disabled on this server
 == Kaydetme işlevi bu sunucuda devre dışı
 
-Save/Load Clan
-== Klanı Kaydet/Yükle
-
-Save/Load Colors
-== Renkleri Kaydet/Yükle
-
-Save/Load Emote
-== Emojiyi Kaydet/Yükle
-
-Save/Load Flag
-== Bayrağı Kaydet/Yükle
-
-Save/Load Name
-== İsmi Kaydet/Yükle
-
-Save/Load Skin
-== Görünümü Kaydet/Yükle
-
 Saved
 == Kaydedildi
-
-Saved and applied %d binds
-== Kaydedildi ve %d bağlama uygulandı
 
 Saved with your title and shared with other QmClient players.
 == Unvanınla birlikte kaydedilir ve diğer QmClient oyuncularıyla paylaşılır.
@@ -13560,6 +13761,9 @@ Search donor asset
 Search entries or reasons
 == Kayıt veya neden ara
 
+Search for a player by name below, or add one from the player list.
+== Aşağıda oyuncu adı arayın veya oyuncu listesinden ekleyin.
+
 Search ghosts
 == Hayaletleri ara
 
@@ -13575,11 +13779,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == Harita veya yapımcı ara
 
+Search mascot poke
+== Arama maskotunu dürtme
+
 Search matches config names too, so qm_ queries find raw options.
 == Arama yapılandırma adlarıyla da eşleşir, bu yüzden qm_ sorguları ham seçenekleri bulur.
 
 Search online fonts…
 == Çevrimiçi yazı tiplerini ara…
+
+Search player name
+== Oyuncu adı ara
 
 Search players or clans
 == Oyuncu veya klan ara
@@ -13589,6 +13799,9 @@ Search results
 
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
+
+Search skins
+== Skin ara
 
 Search, filter, and manage skins
 == Skin arama, filtreleme ve yönetim
@@ -13604,6 +13817,9 @@ Searching
 
 Searching all map folders...
 == Tüm harita klasörleri aranıyor...
+
+Searching...
+== Aranıyor…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Gerçek zamanlı el sıkışmada gönderilen Sec-WebSocket-Protocol
@@ -13784,6 +14000,9 @@ Serif
 
 Server
 == Sunucu
+
+Server address filter
+== Sunucu adresi filtresi
 
 Server address to filter
 == Filtrelenecek sunucu adresi
@@ -14055,8 +14274,8 @@ Short pain voice
 Short server names
 == Kısa sunucu adları
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== QmClient ayarlarını, profilleri, savaş listesini ve sohbet bağlantılarını açan kısayollar ile yapılandırma paketleri.
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== Ayar dosyası, kayıt dosyası, yapılandırma dizini, kişisel kimlikler, savaş listesi ve sohbet bağlarını açan kısayollar ile yapılandırma paketleri.
 
 Shotgun
 == Pompalı tüfek
@@ -14628,6 +14847,9 @@ Show main-world ghost
 Show map details
 == Harita detaylarını göster
 
+Show map name on screenshots
+== Ekran görüntülerinde harita adını göster
+
 Show map progress bar (beta)
 == Harita ilerleme çubuğunu göster (kapalı beta)
 
@@ -14838,6 +15060,9 @@ Show practice timer
 Show pressed keys
 == Basılan tuşları göster
 
+Show Qm antibot status
+== Qm antibot durumunu göster
+
 Show Qm badge
 == Qm rozetini göster
 
@@ -15039,6 +15264,9 @@ Show the speed needed to cross axis-aligned speedups in reverse, even when the e
 Show tiles layers from BG map
 == BG haritasından döşeme katmanlarını göster
 
+Show timestamp on screenshots
+== Ekran görüntülerinde zaman damgasını göster
+
 Show title backdrop
 == Unvan arka planını göster
 
@@ -15210,6 +15438,9 @@ Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
 == i. sıradan başlayarak küresel ve bölgesel merdivenin en iyi sıralamalarını gösterir (varsayılan 1, -1 en kötü)
 
+Shows the unfreeze progress bar while the Tee is frozen.
+== Tee donmuşken çözülme ilerleme çubuğunu gösterir.
+
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 == Her Tee'nin hâlâ kancalanabilir olup olmadığını adının yanında simge ya da sayıyla gösterir.
 
@@ -15303,6 +15534,9 @@ Skidding
 Skin
 == Skin
 
+Skin animation
+== Skin animasyonu
+
 Skin copying is only available for 0.6 skins
 == Yalnızca 0.6 görünümleri kopyalanabilir
 
@@ -15329,6 +15563,9 @@ Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL
 
 Skin options
 == Görünüm seçenekleri
+
+Skin outline
+== Skin konturu
 
 Skin outline color
 == Skin dış çizgi rengi
@@ -15398,9 +15635,6 @@ Skin transition intensity
 
 Skin transition type
 == Görünüm geçiş türü
-
-Skin used for white feet base
-== Beyaz ayak tabanı için kullanılan skin
 
 Skin: %s
 == Görünüm: %s
@@ -15554,6 +15788,9 @@ Solo split leave key
 
 Some fonts could not be loaded. Check the local console for details.
 == Bazı yazı tipleri yüklenemedi. Ayrıntılar için yerel konsolu kontrol edin.
+
+Some legacy bind wheels could not be migrated.
+== Bazı eski bind tekerlekleri taşınamadı.
 
 Some map images could not be loaded. Check the local console for details.
 == Bazı harita görselleri yüklenemedi. Ayrıntılar için yerel konsola bakın.
@@ -15855,6 +16092,9 @@ Start recording a demo
 Start recording a video
 == Bir video kaydetmeye başla
 
+Start recording only on connect
+== Kaydı yalnızca sunucuya bağlanırken başlat
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == Hızlı pratik hattının kaydını başlatır veya duraklatmadan sonra devam eder. Kayıt her zaman manueldir: basılmadan hiçbir şey kaydedilmez.
 
@@ -16098,6 +16338,9 @@ Support is optional; nothing here changes client behavior.
 Support ♥
 == Destek ♥
 
+Surprise
+== Şaşkınlık
+
 Swap
 == Takas
 
@@ -16130,6 +16373,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 
 Switch on the status rows you need, then list the binds you want to watch.
 == Gereken durum anahtarlarını aç, ardından izlemek istediğin bind'leri listeye ekle.
+
+Switch only
+== Yalnızca değiştir
 
 Switch opacity
 == Değiştirme opaklığı
@@ -16226,6 +16472,9 @@ System message text gradient color
 
 System prompt text color
 == Sistem istemi metin rengi
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter: uygula · Yukarı/Aşağı: seç
 
 Tactical
 == Taktik
@@ -16659,6 +16908,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == Komut boş, eksik veya yerel yapılandırma satırı sınırını aşıyor.
 
+The configured directory is invalid
+== Yapılandırılan dizin geçersiz
+
 The downloaded file is not a valid demo
 == İndirilen dosya geçerli bir demo değil
 
@@ -16667,6 +16919,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Belirtilen numaraya sahip ekstra menü etkinleştirilir.
+
+The folder name contains invalid characters
+== Klasör adı geçersiz karakterler içeriyor
+
+The folder path is too long
+== Klasör yolu çok uzun
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == Doku stili yüklenmiş varlık dokularını kullanır; prosedürel stiller geçerli dolgu ve dış çizgi ayarlarını gösterir.
@@ -16679,6 +16937,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == Kaydedicinin tekrarı kaydetmesi gereken FPS.
+
+The identity menu is full.
+== Kimlik menüsü dolu.
 
 The list only affects your client and is not shared with other players.
 == Liste yalnızca senin istemcini etkiler, diğer oyuncularla paylaşılmaz.
@@ -16695,17 +16956,29 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 The name "default" is reserved.
 == "default" adı ayrılmıştır.
 
+The new directory cannot be inside the old one, or contain it
+== Yeni dizin eskisinin içinde olamaz veya eskisini içeremez.
+
+The old directory is not safe to migrate automatically
+== Eski dizini otomatik taşımak güvenli değil.
+
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == Fısıldadığınız oyuncu henüz yeniden bağlanmadı veya oyundan ayrıldı. Biraz bekleyin ya da başka birine fısıldayın
 
 The preview does not show every weapon; check in game.
 == Önizleme her silahı göstermez; oyun içinde kontrol edin.
 
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
+== Önizleme sen, dummy ve diğer oyuncu örneklerini gösterir; yerel kontur ilk ikisine, diğer oyuncu konturu üçüncüsüne uygulanır.
+
 The preview uses your own name and colors; other players may look different.
 == Önizleme kendi adınızı ve renklerinizi kullanır; diğer oyuncular farklı görünebilir.
 
 The preview uses your own Tee; other players may look different.
 == Önizleme kendi Tee'ni kullanır; diğer oyuncularda görünüm farklı olabilir.
+
+The range decides whether only you, local Tees, or every visible player plays the animation.
+== Aralık, animasyonun yalnızca sende, yerel Tee'lerde mi yoksa görünen tüm oyuncularda mı oynayacağını belirler.
 
 The rank 1 demo is already downloaded
 == Rank 1 demosu zaten indirildi
@@ -16727,6 +17000,12 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == Sunucu harita yüklemesini reddetti.
+
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
+== Skin öneki yalnızca yedek varsayılan skine ve donmuş ninja skinine uygulanır; skin tarayıcısı ve diğer kartlar özgün adları korur.
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== Güncelleme kanalı, otomatik güncelleme denetimleri, çıkışta yükleme davranışı ve mevcut güncelleme durumu.
 
 The watermarked screenshot was saved next to the original
 == Filigranlı ekran görüntüsü orijinalin yanına kaydedildi
@@ -16785,14 +17064,14 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 == Düzenleyicide kaydedilmemiş bir harita var, kaydetmek isteyebilirsiniz.
 
-These effects are cosmetic and can cost a little performance on weaker GPUs.
-== Bu efektler yalnızca görseldir ve zayıf GPU'larda biraz performans kaybına yol açabilir.
-
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 == Bu seçenekler birbirinden bağımsızdır. Yalnızca kullandığınız özellikleri açarak sohbeti ve puan tablosunu sade tutabilirsiniz.
 
 These options only change prediction on your client; what other players see is not affected.
 == Bu seçenekler yalnızca senin istemcindeki tahmini değiştirir; diğer oyuncuların gördüğü etkilenmez.
+
+These references will stop working:
+== Şu başvurular artık çalışmayacak:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Düşünme denetimi model sunucusuna bağlıdır. Sunucu varsayılanları düşünmenin kapalı olduğunu garanti etmez.
@@ -16818,11 +17097,26 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Bu bağlantıda bağlıyken ad değiştirilemez. Önce kayıtlı adlarla yeniden bağlanın.
 
+This folder cannot be used as a media directory
+== Bu klasör medya dizini olarak kullanılamaz.
+
+This folder contains files. Choose whether to move them to the new directory.
+== Bu klasör dosyalar içeriyor. Yeni dizine taşınsınlar mı seçin.
+
+This folder does not exist
+== Bu klasör mevcut değil
+
 This friend has no player name. Switch to By clan to add them.
 == Bu arkadaşın oyuncu adı yok. Eklemek için 'Klana göre' seçeneğine geçin.
 
 This ID is not connected
 == Bu ID bağlı değil
+
+This identity has no atoms to bind.
+== Bu kimliğin bağlanacak atomu yok.
+
+This is already the current directory
+== Bu zaten geçerli dizin
 
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
@@ -16838,6 +17132,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == Bu yalnızca kendi ekranınızı etkiler; oylamalar yine sunucu kurallarına göre işler.
+
+This PC
+== Bu bilgisayar
 
 This person has disabled receiving whispers
 == Bu kişi fısıltı almayı devre dışı bıraktı
@@ -16910,9 +17207,6 @@ Tick "Enable 3D background particles", pick a "Particle type", then set "Particl
 
 Tick "Enable voice", then open "Advanced options" to pick "Input device" and "Output device"; "Auto unmute when speaking" frees your mute key.
 == Sesi etkinleştir seçeneğini işaretle, gelişmiş seçeneklerden giriş ve çıkış aygıtını seç; konuşunca sessizliği otomatik kaldır, sessize alma tuşunu boşaltır.
-
-Tick "Launch Steam automatically when starting externally"; if Steam is not found, type its path or press "Detect Steam again".
-== Dışarıdan başlatırken Steam'i otomatik aç seçeneğini işaretle; Steam bulunamazsa yolunu yaz veya Steam'i yeniden bul düğmesine bas.
 
 Tick "Position jump hint", then move it with "Horizontal position" and "Vertical position" in percent and pick a readable "Font size".
 == Zıplama ipucunu göster seçeneğini işaretleyin, yatay konum ve dikey konum ile yüzde olarak taşıyın ve okunaklı bir yazı tipi boyutu seçin.
@@ -17115,6 +17409,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == Unvan dalga gücü (0-3, 0 = kapalı)
 
+To
+== Hedef
+
 to check a server setting say /settings and setting's name, setting names are:
 == Bir sunucu ayarını görmek için /settings ve ayar adını yazın. Ayar adları şunlardır:
 
@@ -17282,12 +17579,6 @@ Toolbox page
 
 Tools
 == Araçlar
-
-Tooltip bounce animation
-== Araç ipucu sıçrama animasyonu
-
-Tooltip font size
-== Araç ipucu yazı boyutu
 
 Tooltip preview
 == Araç ipucu ön izlemesi
@@ -17586,11 +17877,11 @@ Turns controller input on and maps stick axes to aiming, with speed settings for
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 == Önemli sunucu uyarılarını ve Echo mesajlarını sohbet kutusundaki satır yerine kısa kartlar olarak gösterir.
 
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
-== Küçük Tee'ler ve jöle gibi Tee animasyonu gibi ekstra görsel efektleri açar.
-
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 == Sesli sohbeti açar; mikrofon, çalma ses düzeyi, sesle etkinleştirme ve ses aygıtlarını ayarlar.
+
+Turns the Tee skin outline on or off.
+== Tee skin konturunu açar veya kapatır.
 
 Tutorial
 == Eğitim
@@ -17603,6 +17894,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == Tür
+
+Type a folder path
+== Klasör yolu yazın
 
 Type a map name or choose one from the list.
 == Bir harita adı yazın veya listeden birini seçin.
@@ -17979,12 +18273,6 @@ Update ready to install
 Update sources are temporarily unavailable
 == Güncelleme kaynakları geçici olarak kullanılamıyor
 
-Updated this configuration.
-== Yapılandırma güncellendi.
-
-Updated this phrase.
-== İfade güncellendi.
-
 Updates
 == Güncellemeler
 
@@ -18051,6 +18339,9 @@ Use 12-hour clock for local time
 Use a fixed prediction margin while frozen
 == Donmuşken sabit tahmin payı kullan
 
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Yeniden başlatma tuşunu kolayca erişebileceğiniz bir yere koyun ve kayıt tuşlarını hareket kontrollerinden ayrı tutun.
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Alternatif antiping yumuşatma kullan, cl_antiping_smooth ile uyumsuz
 
@@ -18059,9 +18350,6 @@ Use alternative world tick calculation making hooks behave as if all players hav
 
 Use animated title style (overrides qm_title_color_mode)
 == Animasyonlu unvan stili kullan (qm_title_color_mode'u geçersiz kılar)
-
-Use colored skins for frozen tees
-== Donmuş teeler için renkli görünümler kullan
 
 Use compact list view for config variables
 == Yapılandırma değişkenleri için kompakt liste görünümü kullan
@@ -18075,8 +18363,8 @@ Use current map as background
 Use current name
 == Geçerli adı kullan
 
-Use current settings
-== Geçerli ayarları kullan
+Use current skin and colors
+== Mevcut skin ve renkleri kullan
 
 Use custom chat bubble colors
 == Özel sohbet balonu renkleri kullan
@@ -18213,6 +18501,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == Favorileri gruplamak için `add_favorite`'den önce kullanın. `end_favorite_group` ile bitirin
 
+Use this folder
+== Bu klasörü kullan
+
 Use warlist colors instead of regular colors
 == Normal renkler yerine savaş listesi renklerini kullan
 
@@ -18221,6 +18512,9 @@ Use warlist groups for indicator
 
 Use your latest input in local prediction before the next tick so movement appears sooner.
 == Hareketin daha erken görünmesi için son girdiyi bir sonraki oyun adımından önce yerel tahmine katar.
+
+Use your own colors on the frozen ninja skin
+== Donmuş ninja skininde kendi renklerini kullan
 
 Uses the active action with the current aiming position.
 == Mevcut nişan alma konumuyla etkin eylemi kullanır.
@@ -18594,6 +18888,9 @@ Watermark
 Watermark editor
 == Filigran düzenleyici
 
+Watermark position
+== Filigran konumu
+
 Wave
 == Dalga
 
@@ -18699,8 +18996,14 @@ Wheel
 Wheel distance per tick; hold Alt for 3x
 == Tekerlek kademesi başına mesafe; 3x için Alt basılı tutun
 
+Wheel name
+== Tekerlek adı
+
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
 == Tekerlek hissi: 0=Orijinal (her adımda yeniden başlar), 1=Yumuşak (hız devam eder), 2=Yay
+
+Wheel style
+== Tekerlek stili
 
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Başka bir oyuncu ana tee'yi veya kuklayı çekiçle çözdüğünde, diğer yerel karakter bağlı ve hayattaysa onun sol veya sağ üstünde rastgele bir ipucu gösterir.
@@ -19254,9 +19557,6 @@ Your movements are not taken into account when calculating the line colors
 Your nickname '%s' is already used (%d points). Do you still want to use it?
 == '%s' takma adınız zaten kullanılıyor (%d puan). Yine de kullanmak istiyor musunuz?
 
-Your profile
-== Profiliniz
-
 Your skin
 == Skininiz
 
@@ -19547,12 +19847,24 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Gösterim kapsamı Tee renkleri ve simgeler için geçerlidir. Her simge yön tuşu göstergesinden bağımsız olarak açılıp kapatılabilir.
 
 [card-wiki]
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== "Ana menüyü atla"yı işaretleyin; themes dizinini açmak için "Tema" başlığının yanındaki klasör simgesini, yeniden taramak için yenile simgesini kullanın.
+
+[card-wiki]
+Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
+== Zayıf makinelerde kapatın: kartlar anında açılır ve kaydırılır. İmleç biçimi yalnızca görseldir: üç stil de aynı karakter hücresine sığar.
+
+[card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "İsim plakası metin efektleri"ni açın, "Kişisel ayarlar"ı açıp "Kenarlık", "Gradyan", "Gökkuşağı" veya "Parlama"yı etkinleştirin ve ilgili aralıkları ve renkleri ayarlayın.
 
 [card-wiki]
 Use cl_show_perf 1 to show the panel.
 == Paneli göstermek için cl_show_perf 1 yazın.
+
+[card-wiki]
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== Ana menünün atlanıp atlanmadığı, menü tema listesi ve themes klasörü kısayolu.
 
 [Collision hitbox]
 All players

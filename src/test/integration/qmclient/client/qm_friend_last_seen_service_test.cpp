@@ -28,7 +28,7 @@ namespace
 	constexpr const char *CACHE_FILE = qm_storage::FRIEND_LAST_SEEN_CACHE_FILE;
 	const std::string LEGACY_CANDIDATE = std::string(CACHE_FILE) + ".tmp";
 	constexpr const char *OLD_CACHE = R"({"version":1,"players":[{"name":"Alice","date":"2026-10-20","checked_at":"100"}]})";
-	constexpr const char *RESPONSE = R"({"recent_player_info":[{"name":"Alice","last_seen":"2026-10-23"}]})";
+	constexpr const char *RESPONSE = R"({"recent_player_info":[{"name":"Alice","last_seen":"2026-10-23","skin_name":"greyfox","skin_color_body":1179485,"skin_color_feet":16747520}]})";
 
 	class CFriendLastSeenServiceTest : public ::testing::Test
 	{
@@ -244,6 +244,10 @@ TEST_F(CFriendLastSeenServiceTest, CompletedResponseUsesNativePoolAndKeepsTheNor
 	Update(NOW + 1);
 	ASSERT_NE(m_Service.Find("Alice"), nullptr);
 	EXPECT_EQ(m_Service.Find("Alice")->m_Date, "2026-10-23");
+	EXPECT_EQ(m_Service.Find("Alice")->m_SkinName, "greyfox");
+	EXPECT_TRUE(m_Service.Find("Alice")->m_CustomSkinColors);
+	EXPECT_EQ(m_Service.Find("Alice")->m_SkinColorBody, 1179485);
+	EXPECT_EQ(m_Service.Find("Alice")->m_SkinColorFeet, 16747520);
 	EXPECT_EQ(m_Service.Find("Alice")->m_Status, EQmFriendLastSeenStatus::READY);
 	EXPECT_EQ(m_Http.m_Submissions, 1);
 }

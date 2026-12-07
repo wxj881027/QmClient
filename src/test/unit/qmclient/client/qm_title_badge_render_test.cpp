@@ -142,7 +142,8 @@ namespace
 			{
 				const auto &Item = pItems[Index];
 				m_vQuads.push_back({{vec2(Item.m_X0, Item.m_Y0), vec2(Item.m_X1, Item.m_Y1),
-					vec2(Item.m_X2, Item.m_Y2), vec2(Item.m_X3, Item.m_Y3)}, m_aColors});
+							    vec2(Item.m_X2, Item.m_Y2), vec2(Item.m_X3, Item.m_Y3)},
+					m_aColors});
 			}
 		}
 		void RenderQuadContainerEx(int Id, int, int, float X, float Y, float ScaleX, float ScaleY) override

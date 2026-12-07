@@ -1,7 +1,8 @@
 #include <game/client/components/qmclient/qm_title_badge.h>
 
-#include <cmath>
 #include <test/support/qm_real_ui_fixture.h>
+
+#include <cmath>
 
 class QmTitleBadgeText : public qm_ui_test::CRealUiFixture
 {

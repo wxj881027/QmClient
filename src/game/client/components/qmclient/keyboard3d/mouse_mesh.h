@@ -68,7 +68,7 @@ namespace qm_mouse_mesh
 
 	// 生成整只鼠标（14 件 MouseCAD 零件 + 1 条分型缝密封条，毫米制）。
 	// 同一份参数下结果确定，可重复调用。
-	SModel Generate(const qm_mouse_shape::SParams &Params, const ELod Lod = ELod::MEDIUM);
+	SModel Generate(const qm_mouse_shape::SParams &Params, ELod Lod = ELod::MEDIUM);
 
 	// 按 partId 找零件，找不到返回 nullptr。调用方用它取某个按键的拾取盒。
 	const SRawMesh *FindPart(const SModel &Model, const char *pPartId);

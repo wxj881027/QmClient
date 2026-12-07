@@ -141,9 +141,11 @@ namespace
 	{
 	public:
 		CMapRenderer m_Renderer;
-		bool AdvanceMapLoad(int MaxLayers)
+		CMapLoadTask::TClock::time_point m_LastDeadline = CMapLoadTask::TClock::time_point::max();
+		bool AdvanceMapLoad(int MaxLayers, CMapLoadTask::TClock::time_point Deadline = CMapLoadTask::TClock::time_point::max())
 		{
-			m_Renderer.LoadStep(MaxLayers);
+			m_LastDeadline = Deadline;
+			m_Renderer.LoadStep(MaxLayers, Deadline);
 			return m_Renderer.IsLoadFinished();
 		}
 		void UnloadMap() { m_Renderer.Clear(); }
@@ -296,6 +298,7 @@ TEST_F(MapPreviewLayerRetryIntegration, NormalPreparationKeepsTheOneLayerPerCall
 	EXPECT_TRUE(Advance(0.0f));
 	EXPECT_EQ(m_Graphics.m_ObjectCreates, 2);
 	EXPECT_FALSE(m_Preparation.HasFailed());
+	EXPECT_LT(m_pRenderer->m_LastDeadline, CMapLoadTask::TClock::time_point::max());
 }
 
 TEST_F(MapPreviewLayerRetryIntegration, AllocationFailureReleasesPartialResourcesAndRetriesAfterTwoSeconds)

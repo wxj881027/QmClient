@@ -37,3 +37,23 @@ TEST(ControlsInputReset, PreservesHeldHookDuringTemporaryReset)
 	EXPECT_EQ(Input.m_Jump, 0);
 	EXPECT_EQ(Input.m_Fire, 6);
 }
+
+TEST(ControlsInputReset, RebasesPressedCountersOnConnectionReset)
+{
+	CNetObj_PlayerInput LastInput = {};
+	LastInput.m_Fire = 2;
+	LastInput.m_NextWeapon = 3;
+	LastInput.m_PrevWeapon = 5;
+	LastInput.m_TargetX = 128;
+	CNetObj_PlayerInput Input = LastInput;
+
+	CControls::ResetHeldInput(LastInput, Input, CControls::EHookReset::RELEASE_HELD, true);
+
+	EXPECT_EQ(LastInput.m_Fire, 0);
+	EXPECT_EQ(LastInput.m_NextWeapon, 0);
+	EXPECT_EQ(LastInput.m_PrevWeapon, 0);
+	EXPECT_EQ(Input.m_Fire, 0);
+	EXPECT_EQ(Input.m_NextWeapon, 0);
+	EXPECT_EQ(Input.m_PrevWeapon, 0);
+	EXPECT_EQ(Input.m_TargetX, 128);
+}

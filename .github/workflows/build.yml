@@ -433,7 +433,7 @@ jobs:
         run: |
           $source = (Resolve-Path build).Path
           $setupSource = Join-Path (Resolve-Path build).Path 'setup-source'
-          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/prepare_setup_source.py --source $source --data (Resolve-Path data).Path --output $setupSource
+          & "${{ steps.setup-python.outputs.python-path }}" qmclient_scripts/prepare_setup_source.py --source $source --data (Resolve-Path data).Path --output $setupSource --steam-appid-file (Resolve-Path steam_appid.txt).Path
           if ($LASTEXITCODE -ne 0) { throw 'Setup payload preparation failed' }
           $versionHeader = Get-Content src/game/version.h -Raw
           $version = [regex]::Match($versionHeader, '#define QMCLIENT_BASE_VERSION "([^"]+)"').Groups[1].Value

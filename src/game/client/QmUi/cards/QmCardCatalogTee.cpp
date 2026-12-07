@@ -21,6 +21,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
@@ -29,11 +30,15 @@
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogInternal.h>
+#include <game/client/QmUi/cards/QmCardCatalogSkinMetrics.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeMetrics.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeSkinListState.h>
 #include <game/client/animstate.h>
 #include <game/client/components/countryflags.h>
+#include <game/client/components/freeze_overlay.h>
+#include <game/client/components/mapimages.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/jelly_tee.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/components/qmclient/tee_color_code.h>
@@ -48,6 +53,7 @@
 #include <game/client/ui_listbox.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
+#include <game/map/render_map.h>
 
 #include <algorithm>
 #include <array>
@@ -66,7 +72,7 @@ using namespace FontIcons;
 
 namespace
 {
-	void GetSettingsTeePreviewBounds(const CAnimState *pAnim, const CTeeRenderInfo &Info, float &MinX, float &MinY, float &MaxX, float &MaxY)
+	void GetSettingsTeePreviewBounds(const CAnimState *pAnim, const CTeeRenderInfo &Info, float &MinX, float &MinY, float &MaxX, float &MaxY, float *pFeetMaxY = nullptr)
 	{
 		if(Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid())
 		{
@@ -74,6 +80,8 @@ namespace
 			MaxX = Info.m_Size * 0.5f;
 			MinY = -Info.m_Size * 0.5f;
 			MaxY = Info.m_Size * 0.74f;
+			if(pFeetMaxY != nullptr)
+				*pFeetMaxY = MaxY;
 			return;
 		}
 
@@ -91,6 +99,7 @@ namespace
 		MaxY = MinY + BodyHeight;
 
 		const CAnimKeyframe *apFeet[] = {pAnim->GetFrontFoot(), pAnim->GetBackFoot()};
+		float FeetMaxY = -999999.0f;
 		for(const CAnimKeyframe *pFoot : apFeet)
 		{
 			const vec2 FootPos = vec2(pFoot->m_X * AnimScale, pFoot->m_Y * AnimScale);
@@ -103,7 +112,31 @@ namespace
 			MinY = minimum(MinY, FeetMinY);
 			MaxX = maximum(MaxX, FeetMinX + FeetWidth);
 			MaxY = maximum(MaxY, FeetMinY + FeetHeight);
+			FeetMaxY = maximum(FeetMaxY, FeetMinY + FeetHeight);
 		}
+		if(pFeetMaxY != nullptr)
+			*pFeetMaxY = FeetMaxY > -999998.0f ? FeetMaxY : MaxY;
+	}
+
+	// 预览里显式选中的皮肤永远按原名解析；只有名称缺失/尚未就绪时才回退到
+	// 带 cl_skin_prefix 的 default。这样前缀不会再把“当前皮肤”整体替换成 santa_*。
+	const CSkin *ResolvePreviewSkin(CSkins &Skins, const char *pName)
+	{
+		if(pName != nullptr && pName[0] != '\0')
+		{
+			// 与 RefreshSkin 的前缀规则一致：节日整包前缀、回退 default、
+			// 冻结忍者 x_ninja 才套 cl_skin_prefix，其余显式皮肤按原名。
+			const bool PrefixApplies = Skins.HasEventSkinPrefix() ||
+						   str_comp_nocase(pName, "default") == 0 ||
+						   str_comp_nocase(pName, "x_ninja") == 0;
+			const CSkins::CSkinContainer *pContainer = PrefixApplies ? Skins.FindContainerOrNullptr(pName) : Skins.FindContainerOrNullptrUnprefixed(pName);
+			if(pContainer != nullptr && pContainer->Skin() != nullptr)
+				return pContainer->Skin().get();
+		}
+		const CSkin *pFallback = Skins.FindOrNullptr("default");
+		if(pFallback != nullptr)
+			return pFallback;
+		return Skins.FindUnprefixed("default");
 	}
 
 	bool PerfDebugEnabled()
@@ -222,6 +255,10 @@ namespace
 	struct STeeSettingsPageState
 	{
 		std::array<int, NUM_DUMMIES> m_aSelectedQueuePreset = {-1, -1};
+		int m_QueuePresetEditDummy = -1;
+		int m_QueuePresetEditIndex = -2;
+		bool m_QueuePresetFocusName = false;
+		bool m_QueueShowcase = true;
 		bool m_SkinListScrollActiveLastFrame = false;
 		int m_SkinListScrollCooldownFrames = 0;
 		int m_SkinListPostScrollRecoveryFrames = 0;
@@ -254,6 +291,54 @@ namespace
 	};
 
 	STeeSettingsPageState gs_TeeSettingsPageState;
+
+	int QmSkinQueuePresetRowCount(int Dummy, int PresetCount)
+	{
+		const bool EditingNewPreset = gs_TeeSettingsPageState.m_QueuePresetEditDummy == Dummy &&
+					      gs_TeeSettingsPageState.m_QueuePresetEditIndex == -1;
+		return maximum(0, PresetCount) + (EditingNewPreset ? 1 : 0);
+	}
+
+	bool QmEnsureSelectedSkinQueuePresetIsEditable(CSkins &Skins, int Dummy)
+	{
+		int &Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
+		const auto &vPresets = Skins.SkinQueuePresets(Dummy);
+		if(Selected >= 0 && (size_t)Selected >= vPresets.size())
+		{
+			Selected = -1;
+			return true;
+		}
+		if(Selected < 0 || Selected == Skins.AppliedSkinQueuePresetIndex(Dummy))
+			return true;
+
+		const int TargetPreset = Selected;
+		if(!Skins.ApplySkinQueuePreset((size_t)TargetPreset, Dummy))
+			return false;
+		Selected = Skins.AppliedSkinQueuePresetIndex(Dummy);
+		return Selected == TargetPreset;
+	}
+
+	void QmShowSkinQueuePresetEditError(CUi *pUi)
+	{
+		static CUi::SMessagePopupContext s_PresetEditError;
+		str_copy(s_PresetEditError.m_aMessage, Localize("Preset limit reached"));
+		s_PresetEditError.ErrorColor();
+		pUi->ShowPopupMessage(0.0f, 0.0f, &s_PresetEditError);
+	}
+
+	bool QmSelectedSkinQueueContains(CSkins &Skins, const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet, int Dummy)
+	{
+		const int Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
+		const auto &vPresets = Skins.SkinQueuePresets(Dummy);
+		if(Selected < 0 || (size_t)Selected >= vPresets.size() || Selected == Skins.AppliedSkinQueuePresetIndex(Dummy))
+			return Skins.IsInSkinQueue(pSkinName, UseCustomColor, ColorBody, ColorFeet, Dummy);
+
+		return std::any_of(vPresets[Selected].m_Queue.begin(), vPresets[Selected].m_Queue.end(), [&](const CSkins::CSkinQueueEntry &Entry) {
+			return Entry.m_SkinName == pSkinName &&
+			       Entry.m_UseCustomColor == UseCustomColor &&
+			       (!UseCustomColor || (Entry.m_ColorBody == ColorBody && Entry.m_ColorFeet == ColorFeet));
+		});
+	}
 
 	using ETeeSkinCollection = EQmTeeSkinCollection;
 
@@ -370,6 +455,11 @@ namespace
 void CMenus::ClearSettingsTeePreviewCache()
 {
 	gs_TeeSkinCollection.m_Cache.Invalidate();
+	if(m_TeeDrownTarget.IsValid())
+		Graphics()->DestroyRenderTarget(&m_TeeDrownTarget);
+	for(auto &HitBox : m_aTeeDrownHitBoxes)
+		HitBox = {};
+	m_TeeDrownClickedSample = -1;
 }
 
 void CMenus::FinalizeTeeListDrainPerfSession()
@@ -382,150 +472,161 @@ void CMenus::FinalizeTeeListDrainPerfSession()
 	ResetTeeSettingsPageState();
 }
 
-namespace
+namespace qm_tee_emote_slider
 {
-	struct STeeOptionsContentState
+	const char *LocalizedName(const int Emote)
 	{
-		std::array<CSettingsContentLayoutCache, 2> m_aCaches;
-		std::array<std::shared_ptr<const CSettingsContentLayout>, 2> m_apLayouts;
-	};
-	thread_local STeeOptionsContentState *s_pTeeOptionsContent = nullptr;
-}
+		switch(Emote)
+		{
+		case EMOTE_NORMAL: return Localize("Normal");
+		case EMOTE_PAIN: return Localize("Pain");
+		case EMOTE_HAPPY: return Localize("Happy");
+		case EMOTE_SURPRISE: return Localize("Surprise");
+		case EMOTE_ANGRY: return Localize("Angry");
+		case EMOTE_BLINK: return Localize("Blink");
+		default: return Localize("Normal");
+		}
+	}
+
+	SResult Do(const IUiContext &Ctx, CGameClient *pGameClient, const CUIRect &Rect, const SSettingsContentMetrics &Metrics,
+		const CTeeRenderInfo &TeeInfo, const int Emote, const bool Enabled, CButtonContainer *pButtons, const void *pSliderId,
+		const uint64_t ThumbNodeKey, const char *pTooltipSuffix)
+	{
+		SResult Result;
+		Result.m_Emote = std::clamp(Emote, 0, NUM_EMOTES - 1);
+		CUi *pUi = Ctx.m_pUi;
+		if(pUi == nullptr || pGameClient == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
+			return Result;
+
+		const float UiScale = Metrics.m_UiScale;
+		const SSettingsTeeEmoteSliderLayout SliderLayout = ResolveSettingsTeeEmoteSliderLayout(Rect, Metrics);
+		const CUIRect &Track = SliderLayout.m_TrackRect;
+		const float TargetSize = SliderLayout.m_TeeSize;
+
+		CTeeRenderInfo EyeInfo = TeeInfo;
+		EyeInfo.m_Size = TargetSize;
+		float MinX, MinY, MaxX, MaxY;
+		GetSettingsTeePreviewBounds(CAnimState::GetIdle(), EyeInfo, MinX, MinY, MaxX, MaxY);
+		EyeInfo.m_Size = std::min(TargetSize, SettingsSkinPreviewSize(Track.h, Track.w / (float)NUM_EMOTES - Metrics.m_LineSpacing,
+							      TargetSize, MaxX - MinX, MaxY - MinY));
+
+		if(Enabled && !pUi->RenderOnly() && !pUi->IsPopupOpen())
+		{
+			const bool MouseInsideTrack = pUi->MouseHovered(&Track);
+			if(pUi->CheckActiveItem(pSliderId))
+			{
+				if(pUi->MouseButton(0))
+					Result.m_Emote = ResolveTeeEmoteSliderTargetFromPoint(Track, pUi->MouseX());
+				else
+					pUi->SetActiveItem(nullptr);
+			}
+			else if(MouseInsideTrack)
+			{
+				if(pUi->MouseButtonClicked(0))
+				{
+					pUi->SetActiveItem(pSliderId);
+					Result.m_Emote = ResolveTeeEmoteSliderTargetFromPoint(Track, pUi->MouseX());
+				}
+				else if(pUi->HotItem() == nullptr)
+					pUi->SetHotItem(pSliderId);
+			}
+			pUi->RegisterWheelOwner(pSliderId, EUiWheelOwnerPriority::COMPOSITE_CONTROL, Track, MouseInsideTrack);
+			float WheelDelta = 0.0f;
+			if(pUi->TryConsumeWheel(pSliderId, &WheelDelta))
+				Result.m_Emote = StepTeeEmoteSlider(Result.m_Emote, WheelDelta > 0.0f ? -1 : 1);
+		}
+		Result.m_Changed = Result.m_Emote != std::clamp(Emote, 0, NUM_EMOTES - 1);
+
+		DrawRoundedSurface(Ctx, Track, ColorRGBA(0.0f, 0.0f, 0.0f, 0.18f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.06f), ui_token::radius::PILL);
+		auto *pUiRuntime = pGameClient->UiRuntimeV2();
+		const CUIRect AnimatedThumb = ResolveSettingsTeeEmoteSliderThumb(SliderLayout, Result.m_Emote, UiScale,
+			(pUiRuntime != nullptr && !pUi->AnimationsBlocked()) ? &pUiRuntime->AnimRuntime() : nullptr, ThumbNodeKey);
+		DrawRoundedSurface(Ctx, AnimatedThumb, ColorRGBA(1.0f, 1.0f, 1.0f, 0.20f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.18f), ui_token::radius::PILL);
+
+		for(int EmoteIndex = 0; EmoteIndex < NUM_EMOTES; ++EmoteIndex)
+		{
+			const CUIRect &Slot = SliderLayout.m_aSlotRects[EmoteIndex];
+			const bool IsActive = EmoteIndex == Result.m_Emote;
+			const bool IsHovered = pUi->VisualSurfaceHovered(&Slot) && !pUi->IsPopupOpen();
+			if(IsHovered && !IsActive)
+			{
+				CUIRect HoverRect;
+				Slot.Margin(2.5f * UiScale, &HoverRect);
+				DrawRoundedSurface(Ctx, HoverRect, ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), ColorRGBA(), ui_token::radius::PILL);
+			}
+			vec2 Offset;
+			CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &EyeInfo, Offset);
+			const float TeeAlpha = IsActive ? 1.0f : (IsHovered ? 0.90f : 0.78f);
+			if(!pUi->DrawingSuppressed())
+			{
+				pUi->ClipEnable(&Slot);
+				pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &EyeInfo, EmoteIndex, vec2(1.0f, 0.0f),
+					Slot.Center() + Offset + vec2(SettingsSkinPreviewCenterOffset(MinX, MaxX) * EyeInfo.m_Size / TargetSize, 0.0f), TeeAlpha);
+				pUi->ClipDisable();
+			}
+			char aTooltip[128];
+			if(pTooltipSuffix != nullptr && pTooltipSuffix[0] != '\0')
+				str_format(aTooltip, sizeof(aTooltip), "%s (%d) - %s", LocalizedName(EmoteIndex), EmoteIndex, pTooltipSuffix);
+			else
+				str_format(aTooltip, sizeof(aTooltip), "%s (%d)", LocalizedName(EmoteIndex), EmoteIndex);
+			const void *pTooltipId = pButtons != nullptr ? &pButtons[EmoteIndex] : pSliderId;
+			pGameClient->m_Tooltips.DoToolTip(pTooltipId, &Slot, aTooltip);
+		}
+		return Result;
+	}
+} // namespace qm_tee_emote_slider
 
 void CMenus::RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &TeeMetrics)
 {
-	const float BodySize = TeeMetrics.m_BodySize;
 	CSettingsContentLayoutFlow Flow(Content);
 	bool ShouldRefresh = false;
-	std::array<SSettingsCardDefinition, 2> aColumns;
-	aColumns[0].m_RenderMeasured = [&](CUIRect &Downloads) {
-		CSettingsContentLayoutFlow Column(Downloads);
-		const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
-			CUIRect Row;
-			if(!Column.Control(pId, TeeMetrics.m_LineHeight, Row, Spacing))
-				return false;
-			const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pValue, pId, pLabel, *pValue, &Row);
-			if(!Changed || !Column.Input() || Ui()->RenderOnly())
-				return false;
-			*pValue ^= 1;
-			return true;
-		};
-		ShouldRefresh = Checkbox("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
-		ShouldRefresh = Checkbox("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
-		CUIRect DdStatsRow;
-		if(Column.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow, TeeMetrics.m_LineSpacing))
-		{
-			SLabelProperties DdStatsLabelProps;
-			DdStatsLabelProps.m_DisallowNewline = true;
-			DdStatsLabelProps.m_StopAtEnd = true;
-			DdStatsLabelProps.m_MinimumFontSize = 6.0f;
-			const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
-				Localize("Download DDStats skins (including unapproved skins)"), g_Config.m_QmDownloadDdStatsSkins, &DdStatsRow, DdStatsLabelProps, true, TeeMetrics.m_SmallSize);
-			if(Changed && Column.Input() && !Ui()->RenderOnly())
-			{
-				g_Config.m_QmDownloadDdStatsSkins ^= 1;
-				ShouldRefresh = true;
-			}
-		}
-		Checkbox("tee-fat-skins", Localize("Fat skins (DDFat)"), &g_Config.m_ClFatSkins, TeeMetrics.m_LineSpacing);
-		Checkbox("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
-	};
-	aColumns[1].m_RenderMeasured = [&](CUIRect &Prefix) {
-		CSettingsContentLayoutFlow Column(Prefix);
+	const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
 		CUIRect Row;
-		// 标签、输入框与预设胶囊同排，比原先三行布局更紧凑。
-		if(Column.Control("tee-skin-prefix-row", TeeMetrics.m_InputHeight, Row))
-		{
-			CUIRect LabelColumn, Controls;
-			SplitSettingsControlRow(Row, TeeMetrics, &LabelColumn, &Controls);
-			DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_skin_prefix_label", &LabelColumn, Localize("Skin prefix"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-
-			// 预设胶囊至少占两段可点宽度，输入框留够最小宽度后吃掉剩余；列太窄时控件自身退化成下拉。
-			const float SegmentMinWidth = std::max(72.0f, TeeMetrics.m_InputHeight * 3.0f);
-			CUIRect InputRect, PresetRect;
-			Controls.VSplitRight(std::min(2.0f * SegmentMinWidth, std::max(0.0f, Controls.w - 88.0f * TeeMetrics.m_UiScale)), &InputRect, &PresetRect);
-			InputRect.VSplitRight(TeeMetrics.m_LineSpacing, &InputRect, nullptr);
-			static CLineInput s_SkinPrefixInput(g_Config.m_ClSkinPrefix, sizeof(g_Config.m_ClSkinPrefix));
-			ui_widget::SInputFieldOptions InputOptions;
-			InputOptions.m_Clearable = true;
-			InputOptions.m_FontSize = BodySize;
-			const bool Changed = ui_widget::InputField(SettingsUiContext("settings_tee_skin_prefix_text_input", TeeMetrics.m_UiScale), &s_SkinPrefixInput, InputRect, InputOptions).m_Changed;
-			ShouldRefresh = (Changed && Column.Input() && !Ui()->RenderOnly()) || ShouldRefresh;
-
-			static const char *s_apPrefixes[] = {"kitty", "santa"};
-			static CButtonContainer s_aPrefixButtons[std::size(s_apPrefixes)];
-			int CurrentPrefix = -1;
-			for(size_t Index = 0; Index < std::size(s_apPrefixes); ++Index)
-			{
-				if(str_comp(g_Config.m_ClSkinPrefix, s_apPrefixes[Index]) == 0)
-				{
-					CurrentPrefix = (int)Index;
-					break;
-				}
-			}
-			const int NewPrefix = DoSegmentedChoice(s_aPrefixButtons, s_apPrefixes, (int)std::size(s_apPrefixes), CurrentPrefix, PresetRect, ui_token::radius::BASE, nullptr, BodySize);
-			if(NewPrefix >= 0 && NewPrefix != CurrentPrefix && Column.Input() && !Ui()->RenderOnly())
-			{
-				str_copy(g_Config.m_ClSkinPrefix, s_apPrefixes[NewPrefix]);
-				ShouldRefresh = true;
-			}
-		}
+		if(!Flow.Control(pId, TeeMetrics.m_LineHeight, Row, Spacing))
+			return false;
+		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pValue, pId, pLabel, *pValue, &Row);
+		if(!Changed || !Flow.Input() || Ui()->RenderOnly())
+			return false;
+		*pValue ^= 1;
+		return true;
 	};
-	const auto *pScope = CSettingsContentLayoutScope::Current();
-	if(pScope == nullptr)
+	ShouldRefresh = Checkbox("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
+	ShouldRefresh = Checkbox("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
+	CUIRect DdStatsRow;
+	if(Flow.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow, TeeMetrics.m_LineSpacing))
 	{
-		const auto Layout = ResolveSettingsTeeOptionsLayout(Content, TeeMetrics);
-		CUIRect Downloads = Layout.m_Downloads, Prefix = Layout.m_Prefix;
-		aColumns[0].m_RenderMeasured(Downloads);
-		aColumns[1].m_RenderMeasured(Prefix);
-	}
-	else
-	{
-		dbg_assert(s_pTeeOptionsContent != nullptr, "missing Tee options declaration owner");
-		const float Width = pScope->m_pLayout ? pScope->m_pLayout->Width() : Content.w;
-		auto Layout = ResolveSettingsTeeOptionsLayout({Content.x, Content.y, Width, 0}, TeeMetrics);
-		const bool Inline = Layout.m_Downloads.y == Layout.m_Prefix.y;
-		std::array<CUIRect, 2> aViews{Layout.m_Downloads, Layout.m_Prefix};
-		for(size_t Index = 0; Index < aColumns.size(); ++Index)
+		SLabelProperties DdStatsLabelProps;
+		DdStatsLabelProps.m_DisallowNewline = true;
+		DdStatsLabelProps.m_StopAtEnd = true;
+		DdStatsLabelProps.m_MinimumFontSize = 6.0f;
+		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
+			Localize("Download DDStats skins (including unapproved skins)"), g_Config.m_QmDownloadDdStatsSkins, &DdStatsRow, DdStatsLabelProps, true, TeeMetrics.m_SmallSize);
+		if(Changed && Flow.Input() && !Ui()->RenderOnly())
 		{
-			qm_settings_content::UseDeclaredContent(aColumns[Index], Ui(), TextRender());
-			if(Flow.Declaring())
-				s_pTeeOptionsContent->m_apLayouts[Index] = aColumns[Index].m_ResolveContentLayout(s_pTeeOptionsContent->m_aCaches[Index], aViews[Index].w);
-			if(s_pTeeOptionsContent->m_apLayouts[Index])
-				aViews[Index].h = s_pTeeOptionsContent->m_apLayouts[Index]->Height();
-		}
-		const float Height = Inline ? std::max(aViews[0].h, aViews[1].h) : aViews[0].h + TeeMetrics.m_SectionGap + aViews[1].h;
-		CUIRect Block;
-		if(!Flow.Control("tee-skin-options-columns", Height, Block))
-			return;
-		aViews[0].x = aViews[1].x = Block.x;
-		aViews[0].y = aViews[1].y = Block.y;
-		if(Inline)
-			aViews[1].x += aViews[0].w + TeeMetrics.m_SectionGap;
-		else
-			aViews[1].y += aViews[0].h + TeeMetrics.m_SectionGap;
-		for(size_t Index = 0; Index < aColumns.size(); ++Index)
-		{
-			const auto &pLayout = s_pTeeOptionsContent->m_apLayouts[Index];
-			if(!pLayout || pLayout->Width() <= 0.0f)
-				continue;
-			if(Flow.Input() && !Ui()->RenderOnly())
-				aColumns[Index].m_ContentLayoutInput(*pLayout, aViews[Index]);
-			else if(Flow.Drawing())
-				aColumns[Index].m_ContentLayoutDraw(*pLayout, aViews[Index]);
+			g_Config.m_QmDownloadDdStatsSkins ^= 1;
+			ShouldRefresh = true;
 		}
 	}
+	Checkbox("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
 	if(ShouldRefresh)
 		RefreshSettingsTeeSkins();
 }
 
 namespace
 {
+	enum class ETeeDrownPreviewMode : int
+	{
+		NORMAL = 0,
+		FROZEN,
+		DEEP_FROZEN,
+		COUNT,
+	};
+
 	struct STeeEditorState
 	{
 		std::array<CButtonContainer, NUM_DUMMIES> m_aPreviewButtons;
-		std::array<CButtonContainer, 2> m_aPreviewModes;
-		bool m_FrozenPreview = false;
+		std::array<CButtonContainer, (size_t)ETeeDrownPreviewMode::COUNT> m_aPreviewModes;
+		int m_DrownPreviewMode = (int)ETeeDrownPreviewMode::NORMAL;
 		std::array<CButtonContainer, 3> m_aSkinTransfers;
 		std::array<CLineInput, NUM_DUMMIES> m_aSkinInputs;
 		std::array<SSettingsPreviewSkinTransitionState, NUM_DUMMIES> m_aTransitions;
@@ -533,7 +634,7 @@ namespace
 	STeeEditorState gs_TeeEditorState;
 }
 
-void CMenus::CommitSettingsTeeSkinEdits()
+void CMenus::CommitSettingsTeeSkinEdits() const
 {
 	if(Ui()->RenderOnly())
 		return;
@@ -592,19 +693,329 @@ bool CMenus::ProcessSettingsTeeEditorInput(CUIRect Content, const SSettingsConte
 void CMenus::RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics)
 {
 	CUIRect ModeLabel, ModeControl;
-	SplitSettingsControlRow(Row, Metrics, &ModeLabel, &ModeControl, ESettingsControlWidth::SHORT_CHOICE);
-	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-preview-mode", &ModeLabel, Localize("Preview"), Metrics.m_BodySize, TEXTALIGN_ML);
-	const char *apModes[] = {Localize("Normal"), Localize("Freeze")};
-	const int Mode = DoSegmentedChoice(gs_TeeEditorState.m_aPreviewModes.data(), apModes, std::size(apModes), gs_TeeEditorState.m_FrozenPreview, ModeControl, ui_token::radius::BASE, nullptr, Metrics.m_BodySize);
+	SplitSettingsControlRow(Row, Metrics, &ModeLabel, &ModeControl, ESettingsControlWidth::LONG_CHOICE);
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-preview-mode", &ModeLabel, Localize("Preview mode"), Metrics.m_BodySize, TEXTALIGN_ML);
+	// 胶囊滑块靠右，并给三段留出足够宽度，避免 PrepareSettingsChoice 退化成下拉框。
+	const float ModeWidth = std::min(ModeControl.w, std::max(3.0f * 64.0f, 280.0f * Metrics.m_UiScale));
+	ModeControl.VSplitRight(ModeWidth, nullptr, &ModeControl);
+	const char *apModes[] = {Localize("Normal"), Localize("Freeze"), Localize("Deep freeze")};
+	const int Mode = DoSegmentedChoice(gs_TeeEditorState.m_aPreviewModes.data(), apModes, std::size(apModes), gs_TeeEditorState.m_DrownPreviewMode, ModeControl, ui_token::radius::PILL, nullptr, Metrics.m_BodySize);
 	if(!Ui()->RenderOnly() && !Ui()->MeasurementOnly())
-		gs_TeeEditorState.m_FrozenPreview = Mode == 1;
+		gs_TeeEditorState.m_DrownPreviewMode = Mode;
+}
+
+void CMenus::SetSettingsTeeDrownPreviewFrozen(const bool Frozen)
+{
+	gs_TeeEditorState.m_DrownPreviewMode = Frozen ? (int)ETeeDrownPreviewMode::FROZEN : (int)ETeeDrownPreviewMode::NORMAL;
+}
+
+void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsContentMetrics &Metrics, bool InputPass)
+{
+	if(InputPass)
+	{
+		m_TeeDrownClickedSample = -1;
+		if(g_Config.m_QmJellyTee && Ui()->MouseHovered(&Rect) && Ui()->MouseButtonClicked(0))
+		{
+			for(int Sample = 0; Sample < (int)std::size(m_aTeeDrownHitBoxes); ++Sample)
+			{
+				const auto &Local = m_aTeeDrownHitBoxes[Sample];
+				const CUIRect HitBox{Rect.x + Local.x * Rect.w, Rect.y + Local.y * Rect.h, Local.w * Rect.w, Local.h * Rect.h};
+				if(HitBox.w > 0.0f && HitBox.h > 0.0f && (Sample < 2 || g_Config.m_QmJellyTeeOthers) && Ui()->MouseHovered(&HitBox))
+				{
+					m_TeeDrownClickedSample = Sample;
+					break;
+				}
+			}
+		}
+		return;
+	}
+	if(Ui()->DrawingSuppressed() || Rect.w <= 0.0f || Rect.h <= 0.0f)
+		return;
+	const SSettingsTeeDrownPreviewLayout Layout = ResolveSettingsTeeDrownPreviewLayout(Rect, Metrics);
+	if(Layout.m_Floor.h <= 0.0f || Layout.m_TeeSize <= 0.0f)
+		return;
+
+	const float Radius = std::min(ui_token::radius::CARD, std::min(Rect.w, Rect.h) * 0.5f);
+	const float PixelSize = Ui()->PixelSize();
+	const int Width = std::clamp((int)std::ceil(Rect.w / PixelSize), 1, 4096);
+	const int Height = std::clamp((int)std::ceil(Rect.h / PixelSize), 1, 2160);
+	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width > m_TeeDrownTargetWidth || Height > m_TeeDrownTargetHeight))
+	{
+		if(m_TeeDrownTarget.IsValid())
+			Graphics()->DestroyRenderTarget(&m_TeeDrownTarget);
+		m_TeeDrownTargetWidth = Width;
+		m_TeeDrownTargetHeight = Height;
+		m_TeeDrownTarget = Graphics()->CreateRenderTarget(Width, Height);
+	}
+	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::PREVIEW_BACKDROP);
+	if(Offscreen)
+		Graphics()->MapScreen(Rect.x, Rect.y, Rect.x + Rect.w, Rect.y + Rect.h);
+	else
+		Rect.Draw(ui_token::color::PREVIEW_BACKDROP, IGraphics::CORNER_NONE, 0.0f);
+
+	auto &MapImages = GameClient()->m_MapImages;
+	IGraphics::CTextureHandle SolidTexture, WaterTexture;
+	const auto SolidSource = MapImages.GetHookPreviewTileSource(TILE_SOLID, SolidTexture);
+	const auto WaterSource = MapImages.GetHookPreviewTileSource(TILE_FREEZE, WaterTexture);
+
+	const auto DrawTileGrid = [&](int TileIndex, const CUIRect &Area, const CMapImages::EHookPreviewTileSource Source, const IGraphics::CTextureHandle &Texture) {
+		if(Source == CMapImages::EHookPreviewTileSource::UNAVAILABLE)
+			return false;
+		const auto DrawBand = [&](const CUIRect &Band) {
+			const CUIRect Clip = Area.Intersection(Band);
+			if(Clip.w <= 0.0f || Clip.h <= 0.0f)
+				return;
+			if(Offscreen)
+			{
+				// 裁剪接口接收屏幕像素，后端再将其映射到当前渲染目标。
+				const int ScreenHeight = Graphics()->ScreenHeight();
+				const int Top = round_to_int((Clip.y - Rect.y) / Rect.h * ScreenHeight);
+				const int Bottom = round_to_int((Clip.y + Clip.h - Rect.y) / Rect.h * ScreenHeight);
+				Graphics()->ClipEnable(0, Top, Graphics()->ScreenWidth(), Bottom - Top);
+			}
+			else
+				Ui()->ClipEnable(&Clip);
+			const bool SmallTexture = Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE;
+			Graphics()->TextureSet(SmallTexture ? Texture : MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH));
+			if(SmallTexture)
+			{
+				Graphics()->QuadsBegin();
+				Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+			}
+			Graphics()->SetColor(ui_token::color::NEUTRAL_WHITE);
+			const float Bottom = Area.y + Area.h;
+			const float TileSize = Layout.m_TileSize;
+			const float FirstX = Area.x + std::floor((Clip.x - Area.x) / TileSize) * TileSize;
+			const float FirstY = Bottom - (std::floor((Bottom - Clip.y - Clip.h) / TileSize) + 1.0f) * TileSize;
+			const int Rows = std::max(0, (int)std::ceil((FirstY + TileSize - Clip.y) / TileSize));
+			const int Columns = std::max(0, (int)std::ceil((Clip.x + Clip.w - FirstX) / TileSize));
+			for(int Row = 0; Row < Rows; ++Row)
+			{
+				const float Y = FirstY - Row * TileSize;
+				for(int Column = 0; Column < Columns; ++Column)
+				{
+					const float X = FirstX + Column * TileSize;
+					if(SmallTexture)
+					{
+						const IGraphics::CQuadItem Tile(X, Y, TileSize, TileSize);
+						Graphics()->QuadsDrawTL(&Tile, 1);
+					}
+					else
+						RenderMap()->RenderTile(X, Y, TileIndex, TileSize, ui_token::color::NEUTRAL_WHITE);
+				}
+			}
+			if(SmallTexture)
+				Graphics()->QuadsEnd();
+			if(Offscreen)
+				Graphics()->ClipDisable();
+			else
+				Ui()->ClipDisable();
+		};
+
+		DrawBand(Area);
+		return true;
+	};
+
+	// 预览场景固定包含实体层 freeze 水；模式只切换 Tee 自身的冻结/正常状态。
+	DrawTileGrid(TILE_FREEZE, Layout.m_Freeze, WaterSource, WaterTexture);
+	if(!DrawTileGrid(TILE_SOLID, Layout.m_Floor, SolidSource, SolidTexture))
+		Layout.m_Floor.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
+
+	const ETeeDrownPreviewMode PreviewMode = (ETeeDrownPreviewMode)std::clamp(gs_TeeEditorState.m_DrownPreviewMode, 0, (int)ETeeDrownPreviewMode::COUNT - 1);
+	const bool Frozen = PreviewMode != ETeeDrownPreviewMode::NORMAL;
+	const bool DeepFrozen = PreviewMode == ETeeDrownPreviewMode::DEEP_FROZEN;
+	CSkins &Skins = GameClient()->m_Skins;
+	const ColorRGBA OutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
+	const double NowSeconds = time_get_nanoseconds().count() / 1000000000.0;
+	// 预览场景固定有实体层 freeze，因此冻结 Tee 属于“冻结区内”，进度条和星星
+	// 共用 cl_freezebars_alpha_inside_freeze；0% 时两种冻结效果一起隐藏。
+	const float FreezeAlpha = FreezeOverlayAlpha(1.0f, true, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
+	struct SPreviewSample
+	{
+		const CSkin *m_pSkin;
+		bool m_CustomColors;
+		int m_ColorBody;
+		int m_ColorFeet;
+		bool m_Outline;
+		bool m_HueCycle;
+		const char *m_pLabel;
+	};
+	const SPreviewSample aSamples[] = {
+		{ResolvePreviewSkin(Skins, g_Config.m_ClPlayerSkin), g_Config.m_ClPlayerUseCustomColor != 0,
+			(int)g_Config.m_ClPlayerColorBody, (int)g_Config.m_ClPlayerColorFeet, g_Config.m_QmSkinOutlineLocal != 0,
+			g_Config.m_QmCycleTeeHue != 0, Localize("Player")},
+		{ResolvePreviewSkin(Skins, g_Config.m_ClDummySkin), g_Config.m_ClDummyUseCustomColor != 0,
+			(int)g_Config.m_ClDummyColorBody, (int)g_Config.m_ClDummyColorFeet, g_Config.m_QmSkinOutlineLocal != 0,
+			g_Config.m_QmCycleTeeHue != 0 && g_Config.m_QmCycleTeeHueDummy != 0, Localize("Dummy")},
+		// Other 采样使用“回退默认皮肤”，因此会跟随 cl_skin_prefix；显式皮肤仍按原名解析。
+		{Skins.FindOrNullptr("default"), false, 0, 0, g_Config.m_QmSkinOutlineOthers != 0, false, Localize("Other")},
+	};
+	const float SlotWidth = Layout.m_Inner.w / (float)std::size(aSamples);
+	const float SlotPadding = ui_token::spacing::XS * Metrics.m_UiScale;
+	struct SPreviewOverlay
+	{
+		vec2 m_TeePos;
+		float m_Size;
+		float m_MinY;
+		const char *m_pLabel;
+		int m_Index;
+		bool m_Frozen;
+		bool m_DeepFrozen;
+	};
+	std::array<SPreviewOverlay, std::size(aSamples)> aOverlays{};
+	size_t NumOverlays = 0;
+	const bool ShowKatana = Frozen && g_Config.m_QmFreezeKatana;
+	GameClient()->m_Particles.UpdatePreview(Frozen, ShowKatana);
+	if(!Offscreen)
+		Ui()->ClipEnable(&Layout.m_Inner);
+	for(auto &HitBox : m_aTeeDrownHitBoxes)
+		HitBox = {};
+	for(size_t SampleIndex = 0; SampleIndex < std::size(aSamples); ++SampleIndex)
+	{
+		const SPreviewSample &Sample = aSamples[SampleIndex];
+		CUIRect Slot{Layout.m_Inner.x + SlotWidth * SampleIndex, Layout.m_Inner.y, SlotWidth, Layout.m_Inner.h};
+		Slot.HMargin(std::min(SlotPadding, Slot.w * 0.1f), &Slot);
+		if(Slot.w <= 1.0f)
+			continue;
+
+		CTeeRenderInfo TeeInfo;
+		TeeInfo.Apply(Sample.m_pSkin);
+		TeeInfo.ApplyColors(Sample.m_CustomColors, Sample.m_ColorBody, Sample.m_ColorFeet);
+		if(Frozen)
+			TeeInfo.m_TeeRenderFlags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
+		if(Frozen && g_Config.m_ClShowNinja)
+		{
+			const auto &pNinja = GameClient()->m_Players.NinjaTeeRenderInfo();
+			if(pNinja && pNinja->TeeRenderInfo().Valid())
+				TeeInfo.ApplyNinjaSkin(pNinja->TeeRenderInfo(), TeeInfo, g_Config.m_ClDummy, GameClient()->IsTeamPlay(),
+					g_Config.m_QmColorFreeze, g_Config.m_QmColorFreezeFeet, g_Config.m_QmColorFreezeDarken);
+		}
+		if(Sample.m_Outline && g_Config.m_QmSkinOutlineWidth > 0)
+		{
+			TeeInfo.m_QmSkinOutlineWidth = g_Config.m_QmSkinOutlineWidth;
+			TeeInfo.m_QmSkinOutlineColor = OutlineColor;
+		}
+		if(Sample.m_HueCycle)
+		{
+			SQmTeeHueCycleConfig Hue;
+			Hue.m_Enabled = true;
+			Hue.m_PlayerUsesCustomColors = Sample.m_CustomColors;
+			Hue.m_TClientRainbowTees = g_Config.m_QmRainbowTees != 0;
+			Hue.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
+			Hue.m_TimeSeconds = NowSeconds;
+			Hue.m_SixupIndex = g_Config.m_ClDummy;
+			QmApplyTeeHueCycle(TeeInfo, Hue);
+		}
+		// 先按游戏内渲染边界测量，再缩放到槽位宽度和 freeze 高度内；
+		// 最后以脚底贴合地板顶面定位，保证 Tee 全身可见。
+		TeeInfo.m_Size = std::max(1.0f, Layout.m_TeeSize);
+		float MinX, MinY, MaxX, MaxY, FeetMaxY;
+		GetSettingsTeePreviewBounds(CAnimState::GetIdle(), TeeInfo, MinX, MinY, MaxX, MaxY);
+		const float BoundsWidth = std::max(0.001f, MaxX - MinX);
+		const float BoundsHeight = std::max(0.001f, MaxY - MinY);
+		// 地板允许被脚部/胖皮肤下缘覆盖，按「冻结区 + 半格地板」计算可用高度，
+		// 避免为了把整个包围盒塞进水面而把 Tee 缩得过小。
+		const float AvailableHeight = Layout.m_Freeze.h + Layout.m_Floor.h * 0.5f;
+		const float Fit = std::min(1.0f, std::min((Slot.w - SlotPadding) / BoundsWidth, AvailableHeight / BoundsHeight));
+		TeeInfo.m_Size = std::max(0.0f, TeeInfo.m_Size * Fit);
+		if(TeeInfo.m_Size <= 0.0f)
+			continue;
+		GetSettingsTeePreviewBounds(CAnimState::GetIdle(), TeeInfo, MinX, MinY, MaxX, MaxY, &FeetMaxY);
+		// 以脚底而不是整体包围盒贴地：胖皮肤的放大会让身体下缘低于脚底，
+		// 之前按 MaxY 对齐会把脚抬离地面，看起来像悬空。
+		const vec2 TeePos = vec2(
+			Slot.Center().x + SettingsSkinPreviewCenterOffset(MinX, MaxX),
+			Layout.m_Floor.y - FeetMaxY);
+		const vec2 Delta = Ui()->MousePos() - TeePos;
+		const float Distance = length(Delta);
+		// 与玩家预览卡一致：靠近 Tee 时避免向上看，触摸范围内显示开心表情。
+		const float InteractionDistance = 20.0f;
+		const vec2 Direction = Distance < InteractionDistance ? normalize(vec2(Delta.x, maximum(Delta.y, 0.5f))) : normalize(Delta);
+		const int Emote = Distance < InteractionDistance ? EMOTE_HAPPY : (Frozen ? EMOTE_PAIN : EMOTE_NORMAL);
+		const CUIRect TeeHitBox{TeePos.x + MinX, TeePos.y + MinY, MaxX - MinX, MaxY - MinY};
+		m_aTeeDrownHitBoxes[SampleIndex] = {(TeeHitBox.x - Rect.x) / Rect.w, (TeeHitBox.y - Rect.y) / Rect.h, TeeHitBox.w / Rect.w, TeeHitBox.h / Rect.h};
+		SQmJellyDeform Deform;
+		if(CQmJelly *pJelly = GameClient()->JellyTee())
+		{
+			const bool JellyEnabled = g_Config.m_QmJellyTee && (SampleIndex < 2 || g_Config.m_QmJellyTeeOthers);
+			const bool Clicked = JellyEnabled && m_TeeDrownClickedSample == (int)SampleIndex;
+			Deform = pJelly->GetPreviewDeform(SampleIndex, JellyEnabled, Clicked, Direction, GameClient()->UiRuntimeV2()->FrameDt());
+		}
+		if(g_Config.m_QmFakeCtfFlags > 0)
+			GameClient()->m_TClient.RenderCtfFlag(TeePos, 1.0f, TeeInfo.m_Size / 64.0f);
+		// 与 RenderPlayer 一致：武器先画，Tee 身体后画，刀身中段会被身体遮住。
+		if(ShowKatana)
+		{
+			GameClient()->m_Players.RenderFrozenKatanaPreview(TeePos, Direction, TeeInfo.m_Size, 1.0f);
+		}
+		const CAnimState *pIdle = CAnimState::GetIdle();
+		const bool WasLocalTee = RenderTools()->m_LocalTeeRender;
+		RenderTools()->m_LocalTeeRender = SampleIndex == 0;
+		RenderTools()->RenderTee(pIdle, &TeeInfo, Emote, Direction, TeePos, 1.0f,
+			Deform.m_BodyScale, Deform.m_FeetScale, Deform.m_BodyAngle, Deform.m_FeetAngle);
+		RenderTools()->m_LocalTeeRender = WasLocalTee;
+		if(Frozen)
+		{
+			const float TeeScale = TeeInfo.m_Size / 64.0f;
+			float AnimScale, BaseSize;
+			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&TeeInfo, AnimScale, BaseSize);
+			const vec2 BodyPos = TeePos + vec2(pIdle->GetBody()->m_X, pIdle->GetBody()->m_Y) * AnimScale;
+			GameClient()->m_Effects.FreezingFlakes(BodyPos, vec2(32.0f, 32.0f) * TeeScale, 1.0f, TeeScale, true);
+		}
+		if(NumOverlays < aOverlays.size())
+			aOverlays[NumOverlays++] = {TeePos, TeeInfo.m_Size, MinY, Sample.m_pLabel, (int)SampleIndex, Frozen, DeepFrozen};
+	}
+	// 粒子在玩家之后、冻结条/星星之前绘制，和游戏内组件顺序一致。
+	GameClient()->m_Particles.RenderPreview();
+	for(size_t OverlayIndex = 0; OverlayIndex < NumOverlays; ++OverlayIndex)
+	{
+		const SPreviewOverlay &Overlay = aOverlays[OverlayIndex];
+		const int FreezeEnd = Overlay.m_DeepFrozen ? -1 : (Overlay.m_Frozen ? 1 : 0);
+		const EFreezeOverlay Effect = FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars);
+		const float Scale = Overlay.m_Size / 64.0f;
+		constexpr int CountdownSeconds = 3;
+		const double Elapsed = std::fmod(NowSeconds, CountdownSeconds);
+		if(Effect == EFreezeOverlay::BAR)
+		{
+			const float Progress = 1.0f - (float)(Elapsed / CountdownSeconds);
+			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeAlpha, Scale);
+		}
+		else if(Effect == EFreezeOverlay::STARS)
+		{
+			const int64_t Burst = (int64_t)std::floor(NowSeconds);
+			const int Amount = FreezeStarAmount(FreezeEnd, CountdownSeconds - (int)Elapsed, 1);
+			const float TimeSinceBurst = (float)std::fmod(Elapsed, 1.0);
+			GameClient()->m_DamageInd.RenderFreezeStarsPreview(Overlay.m_TeePos, Burst, Amount, TimeSinceBurst, FreezeAlpha, Scale);
+		}
+		const float LabelBottom = Overlay.m_TeePos.y + Overlay.m_MinY - 2.0f * (Overlay.m_Size / 64.0f);
+		GameClient()->m_NamePlates.RenderNamePlateTextPreview(vec2(Overlay.m_TeePos.x, LabelBottom), Overlay.m_pLabel, Overlay.m_Index);
+	}
+	m_TeeDrownClickedSample = -1;
+	if(!Offscreen)
+	{
+		Ui()->ClipDisable();
+		return;
+	}
+	Graphics()->EndRenderTarget();
+	IGraphics::SRenderTargetDrawParams Draw;
+	Draw.m_X = Rect.x;
+	Draw.m_Y = Rect.y;
+	Draw.m_W = Rect.w;
+	Draw.m_H = Rect.h;
+	Draw.m_Rounding = Radius;
+	Draw.m_Corners = IGraphics::CORNER_ALL;
+	Draw.m_EdgeFeather = PixelSize * 1.25f;
+	Draw.m_NativeTextureCoordinates = true;
+	Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
+	Draw.m_CornerCurve = static_cast<float>(g_Config.m_QmUiCornerCurve);
+	Draw.m_CornerSeam = QmEffectiveCapsuleSeam();
+	Graphics()->DrawRenderTarget(m_TeeDrownTarget, Draw);
 }
 
 void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &TeeMetrics)
 {
 	const float UiScale = TeeMetrics.m_UiScale;
 	const float BodySize = TeeMetrics.m_BodySize;
-	const float Gap = TeeMetrics.m_LineSpacing;
 	const int Target = m_Dummy ? 1 : 0;
 	int *pUseCustomColor = m_Dummy ? &g_Config.m_ClDummyUseCustomColor : &g_Config.m_ClPlayerUseCustomColor;
 	unsigned *pColorBody = m_Dummy ? &g_Config.m_ClDummyColorBody : &g_Config.m_ClPlayerColorBody;
@@ -659,20 +1070,9 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 
 		const CUIRect &TeeRect = PreviewLayout.m_Tee;
 		CTeeRenderInfo OwnInfo;
-		OwnInfo.Apply(GameClient()->m_Skins.Find(pPreviewSkin));
+		OwnInfo.Apply(GameClient()->m_Skins.FindUnprefixed(pPreviewSkin));
 		OwnInfo.ApplyColors(Dummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor, Dummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody, Dummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet);
 		const char *pRenderedSkin = pPreviewSkin;
-		if(gs_TeeEditorState.m_FrozenPreview)
-		{
-			OwnInfo.m_TeeRenderFlags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
-			const auto &pNinja = GameClient()->m_Players.NinjaTeeRenderInfo();
-			if(g_Config.m_ClShowNinja && pNinja && pNinja->TeeRenderInfo().Valid())
-			{
-				OwnInfo.ApplyNinjaSkin(pNinja->TeeRenderInfo(), OwnInfo, PreviewTarget, false,
-					g_Config.m_QmColorFreeze, g_Config.m_QmColorFreezeFeet, g_Config.m_QmColorFreezeDarken);
-				pRenderedSkin = "x_ninja";
-			}
-		}
 		const float RequestedSize = 52.0f * UiScale;
 		OwnInfo.m_Size = RequestedSize;
 		float MinX, MinY, MaxX, MaxY;
@@ -706,7 +1106,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		const vec2 Delta = Ui()->MousePos() - Position;
 		const float Distance = length(Delta);
 		const vec2 Direction = Distance > 0.001f ? normalize(Delta) : vec2(1.0f, 0.0f);
-		const int Emote = gs_TeeEditorState.m_FrozenPreview ? EMOTE_PAIN : (Distance < 20.0f ? EMOTE_HAPPY : (Dummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes));
+		const int Emote = Distance < 20.0f ? EMOTE_HAPPY : (Dummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes);
 		if(!Ui()->DrawingSuppressed() && TeeScale > 0.001f && TeeAlphaScale > 0.001f)
 		{
 			Current.m_Size *= TeeScale;
@@ -724,7 +1124,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), pPrevious, &Current, Emote, Direction, Position, Transition.Progress(Now));
 			Ui()->ClipDisable();
 		}
-		const CSkins::CSkinContainer *pContainer = GameClient()->m_Skins.FindContainerOrNullptr(pPreviewSkin);
+		const CSkins::CSkinContainer *pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPreviewSkin);
 		if(pContainer == nullptr || pContainer->State() != CSkins::CSkinContainer::EState::LOADED)
 		{
 			CUIRect Status{TeeRect.x, TeeRect.y, TeeMetrics.m_ButtonHeight, TeeMetrics.m_ButtonHeight};
@@ -747,9 +1147,8 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		}
 	}
 
-	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-edit-target", &Layout.m_TargetLabel, m_Dummy ? Localize("Dummy") : Localize("Player"), BodySize, TEXTALIGN_ML);
 	RenderSettingsTeeIdentity(Layout.m_Identity, nullptr, BodySize, Layout.m_StackIdentity);
-	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-current-skin", &Layout.m_SkinLabel, Localize("Your skin"), BodySize, TEXTALIGN_ML);
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-current-skin", &Layout.m_SkinLabel, Localize("Skin"), BodySize, TEXTALIGN_ML);
 	CLineInput &SkinInput = gs_TeeEditorState.m_aSkinInputs[Target];
 	SkinInput.SetBuffer(pSkinName, SkinNameSize);
 	SkinInput.SetEmptyText("default");
@@ -785,84 +1184,42 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 	}
 
 	CTeeRenderInfo EyeInfo;
-	EyeInfo.Apply(GameClient()->m_Skins.Find(pSkinName[0] == '\0' ? "default" : pSkinName));
+	EyeInfo.Apply(GameClient()->m_Skins.FindUnprefixed(pSkinName[0] == '\0' ? "default" : pSkinName));
 	EyeInfo.ApplyColors(*pUseCustomColor, *pColorBody, *pColorFeet);
-	const SSettingsTeeEmoteSliderLayout SliderLayout = ResolveSettingsTeeEmoteSliderLayout(Layout.m_Eyes, TeeMetrics);
-	const CUIRect &Track = SliderLayout.m_TrackRect;
-	const float EyeRequestedSize = SliderLayout.m_TeeSize;
-	EyeInfo.m_Size = EyeRequestedSize;
-	float EyeMinX, EyeMinY, EyeMaxX, EyeMaxY;
-	GetSettingsTeePreviewBounds(CAnimState::GetIdle(), EyeInfo, EyeMinX, EyeMinY, EyeMaxX, EyeMaxY);
-	EyeInfo.m_Size = std::min(EyeRequestedSize, SettingsSkinPreviewSize(Track.h, Track.w / (float)NUM_EMOTES - Gap, EyeRequestedSize, EyeMaxX - EyeMinX, EyeMaxY - EyeMinY));
 	static char s_aEyeSliderIds[NUM_DUMMIES];
 	static CButtonContainer s_aEyes[NUM_DUMMIES][NUM_EMOTES];
 	const void *pSliderId = &s_aEyeSliderIds[Target];
-	const auto SetEmote = [&](int Emote) {
-		if(*pEmote == Emote)
-			return;
-		*pEmote = Emote;
-		if(Target == g_Config.m_ClDummy)
-			GameClient()->m_Emoticon.EyeEmote(Emote);
-	};
-	if(!Ui()->RenderOnly() && !Ui()->IsPopupOpen())
-	{
-		const bool MouseInsideTrack = Ui()->MouseHovered(&Track);
-		if(Ui()->CheckActiveItem(pSliderId))
-		{
-			if(Ui()->MouseButton(0))
-				SetEmote(ResolveTeeEmoteSliderTargetFromPoint(Track, Ui()->MouseX()));
-			else
-				Ui()->SetActiveItem(nullptr);
-		}
-		else if(MouseInsideTrack)
-		{
-			if(Ui()->MouseButtonClicked(0))
-			{
-				Ui()->SetActiveItem(pSliderId);
-				SetEmote(ResolveTeeEmoteSliderTargetFromPoint(Track, Ui()->MouseX()));
-			}
-			else if(Ui()->HotItem() == nullptr)
-				Ui()->SetHotItem(pSliderId);
-		}
-		Ui()->RegisterWheelOwner(pSliderId, EUiWheelOwnerPriority::COMPOSITE_CONTROL, Track, MouseInsideTrack);
-		float WheelDelta = 0.0f;
-		if(Ui()->TryConsumeWheel(pSliderId, &WheelDelta))
-			SetEmote(StepTeeEmoteSlider(*pEmote, WheelDelta > 0.0f ? -1 : 1));
-	}
-	DrawRoundedSurface(TabBarUiContext(), Track, ColorRGBA(0.0f, 0.0f, 0.0f, 0.18f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.06f), ui_token::radius::PILL);
-	const int ActiveEmote = std::clamp(*pEmote, 0, NUM_EMOTES - 1);
-	auto *pUiRuntime = GameClient()->UiRuntimeV2();
 	const uint64_t ThumbNodeKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_tee_eyes_slider_thumb"), Target);
-	// 测量/文字收集趟冻结滑块弹簧（AnimationsBlocked），防止预热帧把滑块推到目标位；
-	// DRAW 回放与直绘（两 depth 相等）正常推进。
-	const CUIRect AnimatedThumb = ResolveSettingsTeeEmoteSliderThumb(SliderLayout, ActiveEmote, UiScale, (pUiRuntime != nullptr && !Ui()->AnimationsBlocked()) ? &pUiRuntime->AnimRuntime() : nullptr, ThumbNodeKey);
-	DrawRoundedSurface(TabBarUiContext(), AnimatedThumb, ColorRGBA(1.0f, 1.0f, 1.0f, 0.20f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.18f), ui_token::radius::PILL);
-	static const char *s_apEmoteNames[] = {"Normal", "Pain", "Happy", "Surprise", "Angry", "Blink"};
-	for(int Emote = 0; Emote < NUM_EMOTES; ++Emote)
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-default-eyes-label", &Layout.m_EyesLabel, Localize("Default eyes when joining a server"), BodySize, TEXTALIGN_ML);
+	const auto EmoteResult = qm_tee_emote_slider::Do(TabBarUiContext(), GameClient(), Layout.m_Eyes, TeeMetrics, EyeInfo, *pEmote,
+		true, s_aEyes[Target], pSliderId, ThumbNodeKey, Localize("Choose default eyes when joining a server"));
+	if(EmoteResult.m_Changed)
 	{
-		const CUIRect &Slot = SliderLayout.m_aSlotRects[Emote];
-		const bool IsActive = Emote == ActiveEmote;
-		const bool IsHovered = Ui()->VisualSurfaceHovered(&Slot) && !Ui()->IsPopupOpen();
-		if(IsHovered && !IsActive)
-		{
-			CUIRect HoverRect;
-			Slot.Margin(2.5f * UiScale, &HoverRect);
-			DrawRoundedSurface(TabBarUiContext(), HoverRect, ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), ColorRGBA(), ui_token::radius::PILL);
-		}
-		vec2 Offset;
-		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &EyeInfo, Offset);
-		const float TeeAlpha = IsActive ? 1.0f : (IsHovered ? 0.90f : 0.78f);
-		if(!Ui()->DrawingSuppressed())
-		{
-			Ui()->ClipEnable(&Slot);
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &EyeInfo, Emote, vec2(1.0f, 0.0f), Slot.Center() + Offset + vec2(SettingsSkinPreviewCenterOffset(EyeMinX, EyeMaxX) * EyeInfo.m_Size / EyeRequestedSize, 0.0f), TeeAlpha);
-			Ui()->ClipDisable();
-		}
-		char aTooltip[128];
-		str_format(aTooltip, sizeof(aTooltip), "%s (%d) - %s", Localize(s_apEmoteNames[Emote]), Emote, Localize("Choose default eyes when joining a server"));
-		GameClient()->m_Tooltips.DoToolTip(&s_aEyes[Target][Emote], &Slot, aTooltip);
+		*pEmote = EmoteResult.m_Emote;
+		if(Target == g_Config.m_ClDummy)
+			GameClient()->m_Emoticon.EyeEmote(EmoteResult.m_Emote);
 	}
 	DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), *pUseCustomColor, &Layout.m_CustomColors);
+	static CSettingsRowReveal s_aRandomColorReveal[NUM_DUMMIES];
+	static CButtonContainer s_RandomColors;
+	auto &RandomReveal = s_aRandomColorReveal[Target];
+	const int MotionLevel = g_Config.m_QmUiMotionLevel;
+	if(RandomReveal.Update(*pUseCustomColor != 0, GameClient()->UiRuntimeV2()->FrameDt(), MotionLevel))
+	{
+		const CUiScopedControlAlphaScale Fade(Ui(), RandomReveal.Visual(MotionLevel).m_Fade);
+		const bool Randomize = ui_widget::DoIconButton(TabBarUiContext(), &s_RandomColors, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE,
+			0, Layout.m_RandomColors, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, *pUseCustomColor != 0);
+		if(Randomize)
+		{
+			CommitSettingsTeeSkinEdits();
+			*pColorBody = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
+			*pColorFeet = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
+			SetNeedSendInfo(m_Dummy);
+			GameClient()->m_Skins.RecordRecentSkin(Target);
+		}
+		if(*pUseCustomColor)
+			GameClient()->m_Tooltips.DoToolTip(&s_RandomColors, &Layout.m_RandomColors, Localize("Random Colors"));
+	}
 	if(!*pUseCustomColor)
 	{
 		if(!Ui()->MouseButton(0) && !SkinInput.IsActive())
@@ -870,16 +1227,6 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		return;
 	}
 
-	static CButtonContainer s_RandomColors;
-	if(Ui()->DoButton_QmIcon(&s_RandomColors, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE, 0, &Layout.m_RandomColors, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
-	{
-		CommitSettingsTeeSkinEdits();
-		*pColorBody = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
-		*pColorFeet = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
-		SetNeedSendInfo(m_Dummy);
-		GameClient()->m_Skins.RecordRecentSkin(Target);
-	}
-	GameClient()->m_Tooltips.DoToolTip(&s_RandomColors, &Layout.m_RandomColors, Localize("Random Colors"));
 	static CLineInputBuffered<QM_TEE_COLOR_CODE_INPUT_SIZE> s_aaColorCodes[NUM_DUMMIES][2];
 	const std::array<unsigned *, 2> apColors = {pColorBody, pColorFeet};
 	const std::array<const char *, 2> apLabels = {Localize("Body"), Localize("Feet")};
@@ -888,8 +1235,9 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 	bool EditingText = SkinInput.IsActive();
 	for(int Part = 0; Part < 2; ++Part)
 	{
-		CUIRect Label, Code;
-		aTitles[Part].VSplitLeft(aTitles[Part].w * 0.42f, &Label, &Code);
+		CUIRect Label;
+		const CUIRect Code = ResolveSettingsHslaSliderRect(aTitles[Part], TeeMetrics, false);
+		aTitles[Part].VSplitLeft(Code.x - aTitles[Part].x, &Label, nullptr);
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, Part == 0 ? "tee_custom_color_body_label" : "tee_custom_color_feet_label", &Label, apLabels[Part], BodySize, TEXTALIGN_ML);
 		CLineInput &Input = s_aaColorCodes[Target][Part];
 		if(!Input.IsActive())
@@ -940,7 +1288,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	CUIRect Button, Label;
 	char aBuf[128 + IO_MAX_PATH_LENGTH];
 	CSkins::CSkinList &SkinList = GameClient()->m_Skins.SkinList();
-	const CSkin *pDefaultSkin = GameClient()->m_Skins.Find("default");
+	const CSkin *pDefaultSkin = GameClient()->m_Skins.FindUnprefixed("default");
 	const auto RenderDefaultSkinPlaceholder = [&](const CUIRect &PreviewRect) {
 		if(pDefaultSkin == nullptr || Ui()->DrawingSuppressed())
 			return;
@@ -1488,7 +1836,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		const bool ActionInteractive = !Ui()->MeasurementOnly() && !Ui()->RenderOnly();
 		const float ActionIconSize = ui_token::control::IconBox(ActionQueueFontSize);
 		const float ActionGap = ui_token::spacing::XS * 0.5f;
-		const bool InSkinQueue = GameClient()->m_Skins.IsInSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+		const bool InSkinQueue = QmSelectedSkinQueueContains(GameClient()->m_Skins, pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
 		// 队列按钮只在「已在队列 / 本行悬浮 / 按钮自身悬浮」时存在；不存在就不占位。
 		const bool QueueActionPresent = InSkinQueue || Ui()->HotItem() == &RowIds.m_ListItem || Ui()->HotItem() == &RowIds.m_Queue;
 		RowIds.m_ActionStrip.Update(ActionNow, ActionFreq, ActionMotion, (QueueActionPresent ? 1u : 0u) | (1u << 1), ActionEaseSeconds, ActionInteractive);
@@ -1507,7 +1855,13 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		const float ActionReserve = RowIds.m_ActionStrip.ReserveWidth(ActionIconSize, ActionGap, ActionNow, ActionFreq, ActionEaseSeconds);
 		{
 			CUIRect LabelContent = Label;
-			if(EntryColorKey.has_value())
+			const bool BodyColorable = pSkin != nullptr && CTeeRenderInfo::IsDrawableTexture(pSkin->m_ColorableSkin.m_Body);
+			const bool FeetColorable = pSkin != nullptr && CTeeRenderInfo::IsDrawableTexture(pSkin->m_ColorableSkin.m_Feet);
+			// 只有真正带 colorable 贴图的部件才吃自定义颜色；给不可染色皮肤画色块
+			// 会让玩家以为 Tee 已经变色，和实际渲染对不上。
+			// 色块必须和同格 Tee 的渲染取同一份颜色：选中的皮肤用当前调色板，
+			// 最近皮肤变体用该变体自己的记录，否则两处对不上。
+			if(EntryUseCustomColor && (BodyColorable || FeetColorable))
 			{
 				CUIRect Swatches, BodySwatch, FeetSwatch;
 				LabelContent.VSplitLeft(20.0f, &Swatches, &LabelContent);
@@ -1517,8 +1871,29 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				Swatches.VSplitLeft(8.0f, &FeetSwatch, nullptr);
 				const ColorRGBA BodyColor = EntryUseCustomColor ? color_cast<ColorRGBA>(ColorHSLA(EntryColorBody).UnclampLighting(ColorHSLA::DARKEST_LGT)) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.45f);
 				const ColorRGBA FeetColor = EntryUseCustomColor ? color_cast<ColorRGBA>(ColorHSLA(EntryColorFeet).UnclampLighting(ColorHSLA::DARKEST_LGT)) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.45f);
-				BodySwatch.Draw(BodyColor, IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
-				FeetSwatch.Draw(FeetColor, IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
+				if(BodyColorable)
+					BodySwatch.Draw(BodyColor, IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
+				if(FeetColorable)
+					FeetSwatch.Draw(FeetColor, IGraphics::CORNER_ALL, ui_token::radius::TIGHT);
+				if(!Ui()->MeasurementOnly())
+				{
+					const auto BodyCode = QmFormatTeeColorCode(EntryColorBody);
+					const auto FeetCode = QmFormatTeeColorCode(EntryColorFeet);
+					char aBodyTooltip[64];
+					char aFeetTooltip[64];
+					str_format(aBodyTooltip, sizeof(aBodyTooltip), "%s: %s", Localize("Body"), BodyCode.data());
+					str_format(aFeetTooltip, sizeof(aFeetTooltip), "%s: %s", Localize("Feet"), FeetCode.data());
+					if(BodyColorable)
+					{
+						Ui()->RegisterPassiveHotItem(&RowIds.m_BodySwatch, &BodySwatch);
+						GameClient()->m_Tooltips.DoToolTip(&RowIds.m_BodySwatch, &BodySwatch, aBodyTooltip);
+					}
+					if(FeetColorable)
+					{
+						Ui()->RegisterPassiveHotItem(&RowIds.m_FeetSwatch, &FeetSwatch);
+						GameClient()->m_Tooltips.DoToolTip(&RowIds.m_FeetSwatch, &FeetSwatch, aFeetTooltip);
+					}
+				}
 			}
 			SLabelProperties Props;
 			// 可用宽度 = 行宽 − 图标条当前占位 − 文本缝；名称既不许换行也不许钻到图标下面。
@@ -1596,13 +1971,18 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				CUiScopedControlAlphaScale QueueActionFade(Ui(), QueueActionAlpha);
 				if(DoButtonSkinQueue(&RowIds.m_Queue, &RowIds.m_ListItem, InSkinQueue, false, &aActionRects[0]))
 				{
-					if(InSkinQueue)
+					CommitSettingsTeeSkinEdits();
+					if(QmEnsureSelectedSkinQueuePresetIsEditable(GameClient()->m_Skins, QueueDummy))
 					{
-						GameClient()->m_Skins.RemoveActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+						const bool Changed = InSkinQueue ?
+									     GameClient()->m_Skins.RemoveActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy) :
+									     GameClient()->m_Skins.AddActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+						if(Changed)
+							gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy] = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
 					}
 					else
 					{
-						GameClient()->m_Skins.AddActiveSkinQueue(pSkinContainer->Name(), EntryUseCustomColor, EntryColorBody, EntryColorFeet, QueueDummy);
+						QmShowSkinQueuePresetEditError(Ui());
 					}
 				}
 				const char *pQueueTooltip = InSkinQueue ? Localize("Remove from queue") : Localize("Add to queue");
@@ -1717,7 +2097,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			const CSkins::CSkinContainer *pBackgroundContainer = vSkinList[BackgroundIndex].SkinContainer();
 			const SSettingsSkinListEntry *pBackgroundPlannedEntry = AllSkinsCollection ? SkinList.PlannedEntry((int)BackgroundIndex) : nullptr;
 			if(pBackgroundContainer == nullptr && pBackgroundPlannedEntry != nullptr)
-				pBackgroundContainer = GameClient()->m_Skins.FindContainerOrNullptr(pBackgroundPlannedEntry->m_Name.c_str(), false);
+				pBackgroundContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pBackgroundPlannedEntry->m_Name.c_str(), false);
 			if(pBackgroundContainer == nullptr || pBackgroundContainer->IsCatalogOnly() || pBackgroundContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
 
@@ -2250,7 +2630,7 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 			{
 				const SSettingsSkinListEntry *pPlannedEntry = SkinList.PlannedEntry((int)Index);
 				if(pPlannedEntry != nullptr)
-					pContainer = GameClient()->m_Skins.FindContainerOrNullptr(pPlannedEntry->m_Name.c_str(), false);
+					pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
 			}
 			if(pContainer == nullptr || pContainer->IsCatalogOnly() || pContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
@@ -2337,17 +2717,18 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 
 void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentMetrics &TeeMetrics)
 {
+	static char s_CarouselDragId;
 	const float UiScale = TeeMetrics.m_UiScale;
 	const float BodySize = TeeMetrics.m_BodySize;
 	const int QueueDummy = m_Dummy ? 1 : 0;
 	CUIRect QueueSection = Content;
 	// 队列条目预览以当前子页的皮肤为底，再逐条覆盖队列条目的皮肤与颜色
 	const char *pQueueBaseSkinName = QueueDummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin;
-	const CSkins::CSkinContainer *pQueueBaseContainer = GameClient()->m_Skins.FindContainerOrNullptr(pQueueBaseSkinName[0] == '\0' ? "default" : pQueueBaseSkinName);
+	const CSkins::CSkinContainer *pQueueBaseContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pQueueBaseSkinName[0] == '\0' ? "default" : pQueueBaseSkinName);
 	if(pQueueBaseContainer != nullptr && pQueueBaseContainer->IsSpecial())
 		pQueueBaseContainer = nullptr;
 	CTeeRenderInfo OwnSkinInfo;
-	OwnSkinInfo.Apply(pQueueBaseContainer == nullptr || pQueueBaseContainer->Skin() == nullptr ? GameClient()->m_Skins.Find("default") : pQueueBaseContainer->Skin().get());
+	OwnSkinInfo.Apply(pQueueBaseContainer == nullptr || pQueueBaseContainer->Skin() == nullptr ? GameClient()->m_Skins.FindUnprefixed("default") : pQueueBaseContainer->Skin().get());
 	OwnSkinInfo.ApplyColors(QueueDummy ? g_Config.m_ClDummyUseCustomColor != 0 : g_Config.m_ClPlayerUseCustomColor != 0, QueueDummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody, QueueDummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet);
 	OwnSkinInfo.m_Size = 60.0f;
 	int &QueueEnabled = QueueDummy ? g_Config.m_QmDummySkinQueueEnabled : g_Config.m_QmSkinQueueEnabled;
@@ -2356,13 +2737,17 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	int &QueueRandomJoin = QueueDummy ? g_Config.m_QmDummySkinQueueRandomJoin : g_Config.m_QmSkinQueueRandomJoin;
 	const int AppliedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
 	int &SelectedPresetIndex = gs_TeeSettingsPageState.m_aSelectedQueuePreset[QueueDummy];
-	if(SelectedPresetIndex < 0 || (size_t)SelectedPresetIndex >= GameClient()->m_Skins.SkinQueuePresets(QueueDummy).size())
-		SelectedPresetIndex = AppliedPresetIndex >= 0 ? AppliedPresetIndex : 0;
-	const int ActivePresetIndex = SelectedPresetIndex;
+	const auto &vQueuePresets = GameClient()->m_Skins.SkinQueuePresets(QueueDummy);
+	if(SelectedPresetIndex >= 0 && (size_t)SelectedPresetIndex >= vQueuePresets.size())
+		SelectedPresetIndex = -1;
+	const int ActivePresetIndex = SelectedPresetIndex >= 0 ? SelectedPresetIndex : AppliedPresetIndex;
+	const bool PreviewPreset = SelectedPresetIndex >= 0 && SelectedPresetIndex != AppliedPresetIndex;
 	const bool QueueDirty = GameClient()->m_Skins.SkinQueueDirty(QueueDummy);
 	const auto &SkinQueue = GameClient()->m_Skins.SkinQueue(QueueDummy);
-	const auto &vQueuePresets = GameClient()->m_Skins.SkinQueuePresets(QueueDummy);
-	const SSettingsTeeQueuePanelGeometry QueueGeometry = ResolveSettingsTeeQueuePanelGeometry(TeeMetrics, static_cast<int>(SkinQueue.size()), static_cast<int>(vQueuePresets.size()), Content.w);
+	const auto &ShowcaseQueue = PreviewPreset ? vQueuePresets[SelectedPresetIndex].m_Queue : SkinQueue;
+	const bool ShowcaseView = gs_TeeSettingsPageState.m_QueueShowcase;
+	const SSettingsTeeQueuePanelGeometry QueueGeometry = ResolveSettingsTeeQueuePanelGeometry(
+		TeeMetrics, static_cast<int>(ShowcaseQueue.size()), QmSkinQueuePresetRowCount(QueueDummy, static_cast<int>(vQueuePresets.size())), Content.w, ShowcaseView);
 	const auto PresetDisplayName = [&vQueuePresets](size_t PresetIndex) {
 		if(PresetIndex == 0)
 			return Localize("Default preset");
@@ -2392,9 +2777,10 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		QueueEnabled ^= 1;
 	}
 	char aCurrentQueueLabel[128];
-	if(AppliedPresetIndex >= 0 && (size_t)AppliedPresetIndex < vQueuePresets.size())
+	const int DisplayedPresetIndex = PreviewPreset ? SelectedPresetIndex : AppliedPresetIndex;
+	if(DisplayedPresetIndex >= 0 && (size_t)DisplayedPresetIndex < vQueuePresets.size())
 	{
-		str_format(aCurrentQueueLabel, sizeof(aCurrentQueueLabel), Localize("Queue preset: %s"), PresetDisplayName((size_t)AppliedPresetIndex));
+		str_format(aCurrentQueueLabel, sizeof(aCurrentQueueLabel), Localize("Queue preset: %s"), PresetDisplayName((size_t)DisplayedPresetIndex));
 	}
 	else
 	{
@@ -2463,24 +2849,178 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	QueueSection.HSplitTop(minimum(QueueSection.h, QueueGeometry.m_QueueListSurfaceHeight), &QueueList, &QueueSection);
 	QueueSection.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueueSection);
 	QueueSection.HSplitTop(minimum(QueueSection.h, QueueGeometry.m_QueuePresetHeight), &QueuePresets, &QueueSection);
-	QueueList.Margin(TeeMetrics.m_LineSpacing, &QueueList);
+	// 只保留上下留白，不再左右内缩：队列标题和预设标题必须与上方的
+	// “启用轮换 / 切换间隔 / 进图随机换肤”共用同一条左基线。
+	QueueList.HMargin(TeeMetrics.m_LineSpacing, &QueueList);
 	QueuePresets.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueuePresets);
-	QueuePresets.Margin(TeeMetrics.m_LineSpacing, &QueuePresets);
+	QueuePresets.HMargin(TeeMetrics.m_LineSpacing, &QueuePresets);
 
 	CUIRect QueueListHeader, QueueListBody;
 	QueueList.HSplitTop(TeeMetrics.m_LineHeight, &QueueListHeader, &QueueListBody);
 	QueueListBody.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueueListBody);
-	QueueListBody.HSplitTop(minimum(QueueListBody.h, QueueGeometry.m_QueueListViewportHeight), &QueueListBody, nullptr);
+	QueueListBody.HSplitTop(minimum(QueueListBody.h, ShowcaseView ? QueueGeometry.m_QueueShowcaseHeight : QueueGeometry.m_QueueListViewportHeight), &QueueListBody, nullptr);
 	CUIRect QueueListHeaderLabel, QueueRandomRect, QueueShuffleRect, ClearQueueRect;
-	const auto QueueHeaderActions = ResolveSettingsInputActionsLayout(QueueListHeader, 3, TeeMetrics);
+	const auto QueueHeaderActions = ResolveSettingsInputActionsLayout(QueueListHeader, PreviewPreset ? 1 : 4, TeeMetrics);
 	QueueListHeaderLabel = QueueHeaderActions.m_Input;
 	QueueRandomRect = QueueHeaderActions.m_Actions.m_aButtons[0];
 	QueueShuffleRect = QueueHeaderActions.m_Actions.m_aButtons[1];
 	ClearQueueRect = QueueHeaderActions.m_Actions.m_aButtons[2];
 	CurrentQueueLabelProps.m_MaxWidth = QueueListHeaderLabel.w;
 	Ui()->DoLabel(&QueueListHeaderLabel, aCurrentQueueLabel, BodySize, TEXTALIGN_ML, CurrentQueueLabelProps);
+	static CButtonContainer s_QueueViewButton;
+	const CUIRect &ViewButton = QueueHeaderActions.m_Actions.m_aButtons[PreviewPreset ? 0 : 3];
+	if(Ui()->DoButton_QmIcon(&s_QueueViewButton, ShowcaseView ? EQmIcon::LIST_UL : EQmIcon::LAYER_GROUP, ShowcaseView ? FONT_ICON_LIST_UL : FONT_ICON_LAYER_GROUP, 0, &ViewButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+		gs_TeeSettingsPageState.m_QueueShowcase = !ShowcaseView;
+	GameClient()->m_Tooltips.DoToolTip(&s_QueueViewButton, &ViewButton, ShowcaseView ? Localize("List") : Localize("Preview"));
+	if((!ShowcaseView || ShowcaseQueue.size() < 2) && !Ui()->RenderOnly() && Ui()->IsActiveItem(&s_CarouselDragId))
+		Ui()->SetActiveItem(nullptr);
+	if(ShowcaseView && QueueListBody.h > 0.0f && QueueListBody.w > 0.0f)
+	{
+		CUIRect Showcase = QueueListBody;
+		if(ShowcaseQueue.empty())
+		{
+			Ui()->DoLabel(&Showcase, Localize("Queue is empty"), BodySize, TEXTALIGN_MC);
+		}
+		else
+		{
+			static size_t s_ShowcaseIndex = 0;
+			static int s_ShowcaseDummy = -1;
+			static int s_ShowcasePreset = -2;
+			static float s_Offset = 0.0f;
+			static float s_Velocity = 0.0f;
+			static float s_DragAnchor = 0.0f;
+			static float s_DragStartX = 0.0f;
+			static int s_PressedSlot = 0;
+			static int64_t s_LastDraw = 0;
+			if(s_ShowcaseDummy != QueueDummy || s_ShowcasePreset != DisplayedPresetIndex)
+			{
+				if(!Ui()->RenderOnly() && Ui()->IsActiveItem(&s_CarouselDragId))
+					Ui()->SetActiveItem(nullptr);
+				s_ShowcaseIndex = 0;
+				s_Offset = s_Velocity = 0.0f;
+				s_ShowcaseDummy = QueueDummy;
+				s_ShowcasePreset = DisplayedPresetIndex;
+			}
+			const size_t Count = ShowcaseQueue.size();
+			if(!PreviewPreset && !Ui()->IsActiveItem(&s_CarouselDragId) &&
+				std::abs(s_Offset) < 0.001f && QueueIndex >= 0 && (size_t)QueueIndex < Count &&
+				s_ShowcaseIndex != (size_t)QueueIndex)
+			{
+				s_ShowcaseIndex = (size_t)QueueIndex;
+				s_Offset = s_Velocity = 0.0f;
+			}
+			s_ShowcaseIndex %= Count;
+			const float ButtonSize = minimum(TeeMetrics.m_LineHeight, Showcase.w * 0.2f);
+			CUIRect Previous{Showcase.x, Showcase.Center().y - ButtonSize * 0.5f, ButtonSize, ButtonSize};
+			CUIRect Next = Previous;
+			Next.x = Showcase.x + Showcase.w - ButtonSize;
+			const CUIRect Track{Showcase.x + ButtonSize, Showcase.y, Showcase.w - 2.0f * ButtonSize, Showcase.h};
+			const bool ShowNeighbors = Count > 1 && Track.w >= 9.0f * BodySize;
+			const float TileWidth = Track.w / (ShowNeighbors ? 3.0f : 1.0f);
+			const auto ApplyShowcaseIndex = [&](size_t Index) {
+				if(PreviewPreset || Index >= SkinQueue.size())
+					return;
+				CommitSettingsTeeSkinEdits();
+				if(GameClient()->m_Skins.ApplySkinQueueIndex(Index, QueueDummy))
+					GameClient()->m_Skins.RecordRecentSkin(QueueDummy);
+			};
+			const auto Move = [&](int Direction) {
+				s_ShowcaseIndex = (s_ShowcaseIndex + (Direction < 0 ? Count - 1 : 1)) % Count;
+				s_Offset = std::clamp(s_Offset + Direction, -1.0f, 1.0f);
+				ApplyShowcaseIndex(s_ShowcaseIndex);
+			};
+			if(Count > 1)
+			{
+				static CButtonContainer s_Previous, s_Next;
+				if(Ui()->DoButton_QmIcon(&s_Previous, EQmIcon::CHEVRON_LEFT, FONT_ICON_CHEVRON_LEFT, 0, &Previous, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+					Move(-1);
+				if(Ui()->DoButton_QmIcon(&s_Next, EQmIcon::CHEVRON_RIGHT, FONT_ICON_CHEVRON_RIGHT, 0, &Next, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+					Move(1);
+				GameClient()->m_Tooltips.DoToolTip(&s_Previous, &Previous, Localize("Previous"));
+				GameClient()->m_Tooltips.DoToolTip(&s_Next, &Next, Localize("Next"));
+			}
+			if(Count > 1 && !Ui()->RenderOnly())
+			{
+				const float Pointer = (Ui()->MouseX() - Track.x) / TileWidth;
+				if(Ui()->CheckActiveItem(&s_CarouselDragId))
+				{
+					s_Offset = std::clamp(Pointer - s_DragAnchor, -1.0f, 1.0f);
+					if(!Ui()->MouseButton(0))
+					{
+						Ui()->SetActiveItem(nullptr);
+						const bool Clicked = std::abs(Ui()->MouseX() - s_DragStartX) < 5.0f;
+						if(Clicked)
+						{
+							if(s_PressedSlot != 0)
+							{
+								s_ShowcaseIndex = (size_t)((static_cast<int>(s_ShowcaseIndex) + static_cast<int>(Count) + s_PressedSlot) % static_cast<int>(Count));
+								s_Offset = s_PressedSlot > 0 ? 1.0f : -1.0f;
+								s_Velocity = 0.0f;
+							}
+							ApplyShowcaseIndex(s_ShowcaseIndex);
+						}
+						else if(std::abs(s_Offset) >= 0.25f)
+							Move(s_Offset < 0.0f ? 1 : -1);
+					}
+				}
+				else if(!Ui()->ActiveItem() && Ui()->MouseHovered(&Track) && Ui()->MouseButtonClicked(0))
+				{
+					s_DragAnchor = Pointer - s_Offset;
+					s_DragStartX = Ui()->MouseX();
+					const float CenterPointer = ShowNeighbors ? 1.5f : 0.5f;
+					s_PressedSlot = std::clamp((int)std::round(Pointer - CenterPointer - s_Offset), -1, 1);
+					s_Velocity = 0.0f;
+					Ui()->SetActiveItem(&s_CarouselDragId);
+				}
+			}
+			if(!Ui()->DrawingSuppressed())
+			{
+				const int64_t Now = time_get();
+				const float Dt = minimum(0.05f, (float)(Now - s_LastDraw) / time_freq());
+				s_LastDraw = Now;
+				if(!Ui()->IsActiveItem(&s_CarouselDragId))
+					QmSpringAdvance(s_Offset, s_Velocity, 0.0f, ui_token::motion::SLIDER_KNOB_SPRING, Dt);
+			}
+			Ui()->ClipEnable(&Track);
+			const int Radius = Count == 1 ? 0 : ShowNeighbors ? 2 :
+									    1;
+			for(int Slot = -Radius; Slot <= Radius; ++Slot)
+			{
+				const float Position = Slot + s_Offset;
+				const float Visibility = std::clamp((ShowNeighbors ? 2.0f : 1.0f) - std::abs(Position), 0.0f, 1.0f);
+				if(Visibility <= 0.0f || (Count == 2 && (Slot % 2 == 0 ? Slot != 0 : Slot != (s_Offset > 0.0f ? -1 : s_Offset < 0.0f ? 1 :
+															     s_ShowcaseIndex == 0    ? 1 :
+																		       -1))))
+					continue;
+				const size_t Index = static_cast<size_t>((static_cast<int>(s_ShowcaseIndex) + static_cast<int>(Count) + Slot) % static_cast<int>(Count));
+				const auto &Entry = ShowcaseQueue[Index];
+				const float Focus = std::clamp(1.0f - std::abs(Position), 0.0f, 1.0f);
+				const float Scale = std::lerp(0.65f, 1.0f, Focus);
+				const CUIRect Tile{Showcase.Center().x + (Position - 0.5f) * TileWidth, Showcase.y, TileWidth, Showcase.h};
+				{
+					CUIRect Portrait, Caption;
+					Tile.HSplitBottom(TeeMetrics.m_LineHeight, &Portrait, &Caption);
+					Caption.VMargin(TeeMetrics.m_LineSpacing, &Caption);
+					SLabelProperties CaptionProps = CurrentQueueLabelProps;
+					CaptionProps.m_MaxWidth = Caption.w;
+					CUiScopedControlAlphaScale Fade(Ui(), Visibility);
+					Ui()->DoLabel(&Caption, Entry.m_SkinName.c_str(), BodySize, TEXTALIGN_MC, CaptionProps);
+					if(!Ui()->DrawingSuppressed())
+					{
+						CTeeRenderInfo Info = OwnSkinInfo;
+						Info.Apply(GameClient()->m_Skins.FindUnprefixed(Entry.m_SkinName.c_str()));
+						Info.ApplyColors(Entry.m_UseCustomColor, Entry.m_ColorBody, Entry.m_ColorFeet);
+						Info.m_Size = maximum(0.0f, minimum(Portrait.w, Portrait.h) - TeeMetrics.m_LineSpacing) * Scale;
+						if(Info.m_Size > 0.0f)
+							RenderTools()->RenderIdleTeeAtCenter(&Info, Portrait.Center(), EMOTE_NORMAL, vec2(1.0f, 0.0f), Scale * Visibility);
+					}
+				}
+			}
+			Ui()->ClipDisable();
+		}
+	}
 	static CButtonContainer s_TeeRandomSkinQueueButton;
-	if(Ui()->DoButton_QmIcon(&s_TeeRandomSkinQueueButton, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE, 0, &QueueRandomRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+	if(!PreviewPreset && Ui()->DoButton_QmIcon(&s_TeeRandomSkinQueueButton, EQmIcon::DICE_FIVE, FONT_ICON_DICE_FIVE, 0, &QueueRandomRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
 	{
 		if(!SkinQueue.empty())
 		{
@@ -2489,18 +3029,21 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			GameClient()->m_Skins.RecordRecentSkin(QueueDummy);
 		}
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_TeeRandomSkinQueueButton, &QueueRandomRect, Localize("Apply a random skin from the queue"));
+	if(!PreviewPreset)
+		GameClient()->m_Tooltips.DoToolTip(&s_TeeRandomSkinQueueButton, &QueueRandomRect, Localize("Apply a random skin from the queue"));
 	static CButtonContainer s_TeeShuffleSkinQueueButton;
 	const bool CanShuffleQueue = SkinQueue.size() > 1;
-	if(Ui()->DoButton_QmIcon(&s_TeeShuffleSkinQueueButton, EQmIcon::ARROWS_LEFT_RIGHT, FONT_ICON_ARROWS_LEFT_RIGHT, CanShuffleQueue ? 0 : -1, &QueueShuffleRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanShuffleQueue)
+	if(!PreviewPreset && Ui()->DoButton_QmIcon(&s_TeeShuffleSkinQueueButton, EQmIcon::ARROWS_LEFT_RIGHT, FONT_ICON_ARROWS_LEFT_RIGHT, CanShuffleQueue ? 0 : -1, &QueueShuffleRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanShuffleQueue)
 		GameClient()->m_Skins.ShuffleSkinQueue(QueueDummy);
-	GameClient()->m_Tooltips.DoToolTip(&s_TeeShuffleSkinQueueButton, &QueueShuffleRect, Localize("Shuffle skin queue"));
+	if(!PreviewPreset)
+		GameClient()->m_Tooltips.DoToolTip(&s_TeeShuffleSkinQueueButton, &QueueShuffleRect, Localize("Shuffle skin queue"));
 	static CButtonContainer s_TeeClearCurrentSkinQueueButton;
-	if(Ui()->DoButton_QmIcon(&s_TeeClearCurrentSkinQueueButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &ClearQueueRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+	if(!PreviewPreset && Ui()->DoButton_QmIcon(&s_TeeClearCurrentSkinQueueButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, &ClearQueueRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
 	{
 		GameClient()->m_Skins.ClearSkinQueue(QueueDummy);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_TeeClearCurrentSkinQueueButton, &ClearQueueRect, Localize("Clear current queue"));
+	if(!PreviewPreset)
+		GameClient()->m_Tooltips.DoToolTip(&s_TeeClearCurrentSkinQueueButton, &ClearQueueRect, Localize("Clear current queue"));
 
 	static CListBox s_QueueListBox;
 	static std::vector<char> s_QueueItemIds;
@@ -2519,20 +3062,20 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		s_QueueDragging = false;
 	}
 
-	if(s_QueueDragIndex >= (int)SkinQueue.size())
+	if(ShowcaseView || PreviewPreset || s_QueueDragIndex >= (int)SkinQueue.size())
 	{
 		s_QueueDragIndex = -1;
 		s_QueueDragging = false;
 	}
 
-	if(SkinQueue.empty())
+	if(!ShowcaseView && ShowcaseQueue.empty())
 	{
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_queue_empty_label", &QueueListBody, Localize("Queue is empty"), BodySize, TEXTALIGN_MC);
 	}
-	else
+	else if(!ShowcaseView)
 	{
-		s_QueueItemIds.resize(SkinQueue.size());
-		s_QueueRemoveIds.resize(SkinQueue.size());
+		s_QueueItemIds.resize(ShowcaseQueue.size());
+		s_QueueRemoveIds.resize(ShowcaseQueue.size());
 
 		int DragTarget = s_QueueDragIndex;
 		int LastVisible = -1;
@@ -2553,12 +3096,14 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		// 容器内边距：容器高度已在 ResolveSettingsTeeQueuePanelGeometry 里按
 		// PaddedRowsHeight 计入两档留白，这里声明同一档，首/末行的胶囊不贴容器圆角。
 		s_QueueListBox.SetContainerPadding(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
+		s_QueueListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 		s_QueueListBox.SetVisibleRowRange(1, ui_token::list::SKIN_QUEUE_MAX_VISIBLE_ROWS);
 		s_QueueListBox.SetActive(!Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
-		s_QueueListBox.DoStart(TeeMetrics.m_ListRowHeight, (int)SkinQueue.size(), 1, 1, -1, &QueueListBody, true, IGraphics::CORNER_ALL);
-		for(size_t i = 0; i < SkinQueue.size(); ++i)
+		s_QueueListBox.DoStart(TeeMetrics.m_ListRowHeight, (int)ShowcaseQueue.size(), 1, 1, -1, &QueueListBody, true, IGraphics::CORNER_ALL);
+		for(size_t i = 0; i < ShowcaseQueue.size(); ++i)
 		{
-			const CListboxItem Item = s_QueueListBox.DoNextItem(&s_QueueItemIds[i], (int)i == QueueIndex);
+			const float RemoveSize = PreviewPreset ? 0.0f : ui_token::list::TrailingActionSize(BodySize);
+			const CListboxItem Item = s_QueueListBox.DoNextItem(&s_QueueItemIds[i], !PreviewPreset && (int)i == QueueIndex, -1.0f, vec2(0.0f, 0.0f), RemoveSize);
 			if(!Item.m_Visible)
 			{
 				continue;
@@ -2589,8 +3134,8 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 
 			// 行内左右内边距已由 CListBox 的胶囊行按字号让出，这里只排图标和删除按钮。
 			CUIRect DragRect = Item.m_ContentRect;
-			CUIRect RemoveRect;
-			DragRect.VSplitRight(20.0f, &DragRect, &RemoveRect);
+			DragRect.VSplitRight(RemoveSize, &DragRect, nullptr);
+			const CUIRect RemoveRect = Item.TrailingAction(RemoveSize);
 			CUIRect DragArea = DragRect;
 
 			const float TeeSize = minimum(16.0f, TeeMetrics.m_ListRowHeight - 4.0f);
@@ -2598,33 +3143,30 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 			DragRect.VSplitLeft(TeeSize + 6.0f, &TeeRect, &LabelRect);
 
 			char aEntryLabel[64];
-			str_format(aEntryLabel, sizeof(aEntryLabel), "%d. %s", (int)i + 1, SkinQueue[i].m_SkinName.c_str());
+			str_format(aEntryLabel, sizeof(aEntryLabel), "%d. %s", (int)i + 1, ShowcaseQueue[i].m_SkinName.c_str());
 			LabelRect.VSplitLeft(4.0f, nullptr, &LabelRect);
 			Ui()->DoLabel(&LabelRect, aEntryLabel, BodySize, TEXTALIGN_ML);
 
-			const CSkins::CSkinQueueEntry &QueueEntry = SkinQueue[i];
-			const CSkin *pQueueSkin = GameClient()->m_Skins.Find(QueueEntry.m_SkinName.c_str());
+			const CSkins::CSkinQueueEntry &QueueEntry = ShowcaseQueue[i];
+			const CSkin *pQueueSkin = GameClient()->m_Skins.FindUnprefixed(QueueEntry.m_SkinName.c_str());
 			CTeeRenderInfo QueueInfo = OwnSkinInfo;
 			QueueInfo.Apply(pQueueSkin);
 			QueueInfo.ApplyColors(QueueEntry.m_UseCustomColor, QueueEntry.m_ColorBody, QueueEntry.m_ColorFeet);
 			QueueInfo.m_Size = TeeSize;
 			if(!Ui()->DrawingSuppressed())
 				RenderTools()->RenderIdleTeeAtCenter(&QueueInfo, TeeRect.Center());
+			if(PreviewPreset)
+				continue;
 
-			TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-			TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-			const float RemoveAlpha = Ui()->HotItem() == &s_QueueRemoveIds[i] ? 0.2f : 0.0f;
-			TextRender()->TextColor(ColorRGBA(0.9f, 0.3f, 0.3f, 0.7f + RemoveAlpha));
-			// 同一行左侧是 BodySize 的皮肤名，移除图标也跟行文字同号，而不是小字档。
-			Ui()->DoLabel_QmIcon(&RemoveRect, EQmIcon::TRASH, FONT_ICON_TRASH, ui_token::control::IconBox(BodySize), TEXTALIGN_MC);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-			TextRender()->SetRenderFlags(0);
-			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-			if(Ui()->DoButtonLogic(&s_QueueRemoveIds[i], 0, &RemoveRect, BUTTONFLAG_LEFT))
+			// 行尾动作与 Bind 条目共用同一套按钮尺寸与图标墨迹；未悬浮/未选中时隐藏。
+			const bool ShowRemove = Item.m_Selected || Ui()->VisualMouseHovered(&Item.m_Rect);
+			if(ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &s_QueueRemoveIds[i], Item.m_Rect,
+				   RemoveRect, BodySize, Item.m_Selected))
 			{
 				RemoveIndex = (int)i;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_QueueRemoveIds[i], &RemoveRect, Localize("Remove from queue"));
+			if(ShowRemove)
+				GameClient()->m_Tooltips.DoToolTip(&s_QueueRemoveIds[i], &RemoveRect, Localize("Remove from queue"));
 
 			if(s_QueueDragIndex == -1 && Ui()->MouseButtonClicked(0) && Ui()->MouseHovered(&DragArea))
 			{
@@ -2713,9 +3255,23 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 
 	if(QueuePresets.h > 0.0f)
 	{
+		static CLineInputBuffered<64> s_NameInput;
+		const auto EndEdit = [&] {
+			Ui()->ReleaseActiveTextInput(&s_NameInput);
+			gs_TeeSettingsPageState.m_QueuePresetEditDummy = -1;
+			gs_TeeSettingsPageState.m_QueuePresetEditIndex = -2;
+			gs_TeeSettingsPageState.m_QueuePresetFocusName = false;
+		};
+		int &EditIndex = gs_TeeSettingsPageState.m_QueuePresetEditIndex;
+		bool &FocusName = gs_TeeSettingsPageState.m_QueuePresetFocusName;
+		if(!Ui()->RenderOnly() && (gs_TeeSettingsPageState.m_QueuePresetEditDummy != QueueDummy || EditIndex >= (int)vQueuePresets.size()))
+			EndEdit();
+		bool Editing = gs_TeeSettingsPageState.m_QueuePresetEditDummy == QueueDummy && EditIndex >= -1;
+		int RenamePresetIndex = -1;
+		int RemovePresetIndex = -1;
 		CUIRect PresetHeader, PresetList;
 		QueuePresets.HSplitTop(TeeMetrics.m_LineHeight, &PresetHeader, &QueuePresets);
-		const auto PresetHeaderActions = ResolveSettingsInputActionsLayout(PresetHeader, 4, TeeMetrics);
+		const auto PresetHeaderActions = ResolveSettingsInputActionsLayout(PresetHeader, Editing ? 0 : 3, TeeMetrics);
 		PresetHeader = PresetHeaderActions.m_Input;
 		char aPresetLabel[128];
 		str_format(aPresetLabel, sizeof(aPresetLabel), "%s (%d)", Localize("Preset bar"), (int)vQueuePresets.size());
@@ -2725,43 +3281,40 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		PresetLabelProps.m_MinimumFontSize = 6.0f;
 		PresetLabelProps.m_MaxWidth = PresetHeader.w;
 		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_queue_presets_label", &PresetHeader, aPresetLabel, BodySize, TEXTALIGN_ML, PresetLabelProps);
-		CUIRect SaveButton, SaveAsButton, RenamePresetButton, RemovePresetButton;
-		SaveButton = PresetHeaderActions.m_Actions.m_aButtons[0];
-		SaveAsButton = PresetHeaderActions.m_Actions.m_aButtons[1];
-		RenamePresetButton = PresetHeaderActions.m_Actions.m_aButtons[2];
-		RemovePresetButton = PresetHeaderActions.m_Actions.m_aButtons[3];
+		CUIRect SaveButton, SaveAsButton, RenamePresetButton;
 		const bool HasAppliedPreset = ActivePresetIndex >= 0 && (size_t)ActivePresetIndex < vQueuePresets.size();
 		const bool CanSavePreset = HasAppliedPreset && ActivePresetIndex == AppliedPresetIndex && ActivePresetIndex != (int)CSkins::SKIN_QUEUE_SERVER_PRESET && QueueDirty;
-		const bool CanSaveAsPreset = !SkinQueue.empty();
-		const bool CanRenamePreset = HasAppliedPreset && ActivePresetIndex != (int)CSkins::SKIN_QUEUE_SERVER_PRESET;
-		const bool CanRemovePreset = HasAppliedPreset && (size_t)ActivePresetIndex >= 2;
-		static CButtonContainer s_SavePresetButton;
-		if(Ui()->DoButton_QmIcon(&s_SavePresetButton, EQmIcon::CHECK, "\xEE\x86\x82", CanSavePreset ? 0 : -1, &SaveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanSavePreset)
+		const bool CanRenamePreset = HasAppliedPreset && !GameClient()->m_Skins.IsBuiltInSkinQueuePreset(ActivePresetIndex);
+		bool CreatePreset = false;
+		if(!Editing)
 		{
-			GameClient()->m_Skins.SaveSkinQueueToAppliedPreset(QueueDummy);
+			SaveButton = PresetHeaderActions.m_Actions.m_aButtons[0];
+			SaveAsButton = PresetHeaderActions.m_Actions.m_aButtons[1];
+			RenamePresetButton = PresetHeaderActions.m_Actions.m_aButtons[2];
+			static CButtonContainer s_SavePresetButton;
+			if(Ui()->DoButton_QmIcon(&s_SavePresetButton, EQmIcon::CHECK, "\xEE\x86\x82", CanSavePreset ? 0 : -1, &SaveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanSavePreset)
+			{
+				GameClient()->m_Skins.SaveSkinQueueToAppliedPreset(QueueDummy);
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_SavePresetButton, &SaveButton, CanSavePreset ? Localize("Save changes back to this preset") : Localize("Apply a writable preset and edit first"));
+			static CButtonContainer s_SaveAsPresetButton;
+			CreatePreset = Ui()->DoButton_QmIcon(&s_SaveAsPresetButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &SaveAsButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL);
+			GameClient()->m_Tooltips.DoToolTip(&s_SaveAsPresetButton, &SaveAsButton, Localize("Create preset"));
+			static CButtonContainer s_RenameSelectedPresetButton;
+			if(Ui()->DoButton_QmIcon(&s_RenameSelectedPresetButton, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, CanRenamePreset ? 0 : -1, &RenamePresetButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanRenamePreset)
+			{
+				RenamePresetIndex = ActivePresetIndex;
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_RenameSelectedPresetButton, &RenamePresetButton, Localize("Rename"));
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SavePresetButton, &SaveButton, CanSavePreset ? Localize("Save changes back to this preset") : Localize("Apply a writable preset and edit first"));
-		static CButtonContainer s_SaveAsPresetButton;
-		if(Ui()->DoButton_QmIcon(&s_SaveAsPresetButton, EQmIcon::COPY, FONT_ICON_COPY, CanSaveAsPreset ? 0 : -1, &SaveAsButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanSaveAsPreset)
+		if(CreatePreset || RenamePresetIndex >= 0)
 		{
-			if(GameClient()->m_Skins.AddSkinQueuePresetFromCurrent(QueueDummy))
-				SelectedPresetIndex = GameClient()->m_Skins.AppliedSkinQueuePresetIndex(QueueDummy);
+			gs_TeeSettingsPageState.m_QueuePresetEditDummy = QueueDummy;
+			EditIndex = CreatePreset ? -1 : RenamePresetIndex;
+			s_NameInput.Set(CreatePreset ? "" : vQueuePresets[RenamePresetIndex].m_Name.c_str());
+			FocusName = true;
+			Editing = true;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_SaveAsPresetButton, &SaveAsButton, CanSaveAsPreset ? Localize("Save current queue as a new preset") : Localize("Queue is empty"));
-		static CButtonContainer s_RenameSelectedPresetButton;
-		static CButtonContainer s_RemoveSelectedPresetButton;
-		int RenamePresetIndex = -1;
-		int RemovePresetIndex = -1;
-		if(Ui()->DoButton_QmIcon(&s_RenameSelectedPresetButton, EQmIcon::PEN_TO_SQUARE, FONT_ICON_PEN_TO_SQUARE, CanRenamePreset ? 0 : -1, &RenamePresetButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanRenamePreset)
-		{
-			RenamePresetIndex = ActivePresetIndex;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_RenameSelectedPresetButton, &RenamePresetButton, CanRenamePreset ? Localize("Open rename dialog") : Localize("Apply a preset first"));
-		if(Ui()->DoButton_QmIcon(&s_RemoveSelectedPresetButton, EQmIcon::TRASH, FONT_ICON_TRASH, CanRemovePreset ? 0 : -1, &RemovePresetButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL) && CanRemovePreset)
-		{
-			RemovePresetIndex = ActivePresetIndex;
-		}
-		GameClient()->m_Tooltips.DoToolTip(&s_RemoveSelectedPresetButton, &RemovePresetButton, CanRemovePreset ? Localize("Delete this preset") : Localize("Apply a preset first"));
 
 		QueuePresets.HSplitTop(TeeMetrics.m_LineSpacing, nullptr, &QueuePresets);
 		CUIRect ApplyRow, ApplyPlayer, ApplyDummy;
@@ -2774,9 +3327,9 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		ApplyDummy = ApplyActions.m_aButtons[1];
 		static CButtonContainer s_aApplyQueuePresetButtons[NUM_DUMMIES];
 		int ApplyPresetTarget = -1;
-		if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aApplyQueuePresetButtons[0], "tee-queue-apply-player", Localize("Apply to player"), HasAppliedPreset ? 0 : -1, &ApplyPlayer, TeeMetrics) && HasAppliedPreset)
+		if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aApplyQueuePresetButtons[0], "tee-queue-apply-player", Localize("Apply to player"), HasAppliedPreset && !Editing ? 0 : -1, &ApplyPlayer, TeeMetrics) && HasAppliedPreset && !Editing)
 			ApplyPresetTarget = 0;
-		if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aApplyQueuePresetButtons[1], "tee-queue-apply-dummy", Localize("Apply to dummy"), HasAppliedPreset ? 0 : -1, &ApplyDummy, TeeMetrics) && HasAppliedPreset)
+		if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aApplyQueuePresetButtons[1], "tee-queue-apply-dummy", Localize("Apply to dummy"), HasAppliedPreset && !Editing ? 0 : -1, &ApplyDummy, TeeMetrics) && HasAppliedPreset && !Editing)
 			ApplyPresetTarget = 1;
 		PresetList = QueuePresets;
 		if(vQueuePresets.empty())
@@ -2787,30 +3340,94 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 		{
 			static CListBox s_PresetListBox;
 			static std::vector<char> s_vPresetItemIds;
+			static std::vector<CButtonContainer> s_vPresetRemoveButtons;
 			s_vPresetItemIds.resize(vQueuePresets.size());
+			s_vPresetRemoveButtons.resize(vQueuePresets.size());
 
 			int SelectPresetIndex = -1;
 			const int PresetSelectedOld = ActivePresetIndex >= 0 ? ActivePresetIndex : -1;
 			s_PresetListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 			s_PresetListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
 			// 统一行外观：胶囊整行 + token 行距（预设栏原本就用这半档行距）+ 按字号
-			// 派生的行内内边距，可见 2~3 行，滚动条覆盖在行右侧不占行宽。
+			// 派生的行内内边距，可见 2~5 行，滚动条覆盖在行右侧不占行宽。
 			s_PresetListBox.SetCapsuleRows(BodySize);
 			// 容器内边距：预设栏高度同样在测高处（ResolveSettingsTeeQueuePresetHeight）按
 			// PaddedRowsHeight 计入两档留白，这里声明同一档。
 			s_PresetListBox.SetContainerPadding(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
+			s_PresetListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(TeeMetrics.m_ListRowHeight));
 			s_PresetListBox.SetVisibleRowRange(ui_token::list::PRESET_MIN_VISIBLE_ROWS, ui_token::list::PRESET_MAX_VISIBLE_ROWS);
 			s_PresetListBox.SetActive(!Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr);
-			s_PresetListBox.DoStart(TeeMetrics.m_ListRowHeight, (int)vQueuePresets.size(), 1, 1, PresetSelectedOld, &PresetList, true, IGraphics::CORNER_ALL);
+			s_PresetListBox.DoStart(TeeMetrics.m_ListRowHeight, QmSkinQueuePresetRowCount(QueueDummy, (int)vQueuePresets.size()), 1, 1, PresetSelectedOld,
+				&PresetList, true, IGraphics::CORNER_ALL);
+			bool ConfirmName = false;
+			bool CancelName = false;
+			bool HoveredNameRow = false;
+			CUIRect NameEditorFrame{};
+			bool NameEditorFrameVisible = false;
+			const auto DrawNameEditor = [&](const CListboxItem &Item) {
+				if(!Item.m_Visible)
+					return;
+				NameEditorFrame = Item.m_Rect;
+				NameEditorFrameVisible = true;
+				HoveredNameRow = Ui()->MouseInside(&NameEditorFrame);
+				static CButtonContainer s_ConfirmName, s_CancelName;
+				using EError = CSkins::ESkinQueuePresetNameError;
+				auto &Skins = GameClient()->m_Skins;
+				const auto PreviousError = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), EditIndex);
+				CUIRect Controls = Item.m_ContentRect;
+				CUIRect ErrorLabel{};
+				if(PreviousError != EError::NONE && PreviousError != EError::EMPTY)
+					Controls.HSplitBottom(TeeMetrics.m_SmallSize, &Controls, &ErrorLabel);
+				const auto Actions = ResolveSettingsInputActionsLayout(Controls, 2, TeeMetrics);
+				ui_widget::InputField(ui_widget::ControlContext(Ui()), &s_NameInput, Actions.m_Input, Localize("New preset name"), BodySize);
+				const auto Error = Skins.ValidateSkinQueuePresetName(s_NameInput.GetString(), EditIndex);
+				const char *pHint = Localize("Save");
+				if(Error == EError::EMPTY)
+					pHint = Localize("Enter a preset name");
+				else if(Error == EError::DUPLICATE)
+					pHint = Localize("A preset with this name already exists");
+				else if(Error == EError::LIMIT)
+					pHint = Localize("Preset limit reached");
+				if(ErrorLabel.h > 0.0f && Error != EError::NONE && Error != EError::EMPTY)
+				{
+					SLabelProperties Props;
+					Props.m_MaxWidth = ErrorLabel.w;
+					Props.m_StopAtEnd = true;
+					Ui()->DoLabel(&ErrorLabel, pHint, TeeMetrics.m_SmallSize, TEXTALIGN_ML, Props);
+				}
+				const CUIRect &Confirm = Actions.m_Actions.m_aButtons[0];
+				const CUIRect &Cancel = Actions.m_Actions.m_aButtons[1];
+				const bool Clicked = Ui()->DoButton_QmIcon(&s_ConfirmName, EQmIcon::CHECK, "\xEE\x86\x82", Error == EError::NONE ? 0 : -1, &Confirm, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL);
+				ConfirmName = (Clicked || (s_NameInput.IsActive() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))) && Error == EError::NONE;
+				CancelName = Ui()->DoButton_QmIcon(&s_CancelName, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &Cancel, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL);
+				GameClient()->m_Tooltips.DoToolTip(&s_ConfirmName, &Confirm, pHint);
+				GameClient()->m_Tooltips.DoToolTip(&s_CancelName, &Cancel, Localize("Cancel"));
+				if(Error != EError::NONE)
+					GameClient()->m_Tooltips.DoToolTip(&s_NameInput, &Actions.m_Input, pHint);
+			};
+			if(Editing && EditIndex >= 0 && FocusName)
+				s_PresetListBox.ScrollToSelected();
 			for(size_t i = 0; i < vQueuePresets.size(); ++i)
 			{
-				const CListboxItem Item = s_PresetListBox.DoNextItem(&s_vPresetItemIds[i], ActivePresetIndex == (int)i);
+				const bool EditRow = Editing && EditIndex == (int)i;
+				const bool CanRemove = !Editing && !GameClient()->m_Skins.IsBuiltInSkinQueuePreset(i);
+				const float RemoveSize = EditRow ? PresetList.w : CanRemove ? ui_token::list::TrailingActionSize(BodySize) :
+											      0.0f;
+				const CListboxItem Item = s_PresetListBox.DoNextItem(&s_vPresetItemIds[i], ActivePresetIndex == (int)i,
+					-1.0f, vec2(0.0f, 0.0f), RemoveSize);
 				if(!Item.m_Visible)
 					continue;
+				if(EditRow)
+				{
+					DrawNameEditor(Item);
+					continue;
+				}
 
 				// 提示框仍贴整行；文字排进已内退的内容区，不再自己补左缩进。
 				CUIRect SelectRect = Item.m_Rect;
 				CUIRect NameRect = Item.m_ContentRect;
+				if(CanRemove)
+					NameRect.VSplitRight(RemoveSize + ui_token::spacing::XS, &NameRect, nullptr);
 
 				char aEntryLabel[96];
 				if(GameClient()->m_Skins.IsBuiltInSkinQueuePreset(i))
@@ -2842,27 +3459,66 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 					pPresetTooltip = Localize("Select a preset, then apply it to player or dummy");
 				}
 				GameClient()->m_Tooltips.DoToolTip(&s_vPresetItemIds[i], &SelectRect, pPresetTooltip);
+				// 删除入口只在行尾出现，且只对玩家自建预设可用；内置预设连槽位都不保留。
+				if(CanRemove)
+				{
+					const CUIRect RemoveRect = Item.TrailingAction(RemoveSize);
+					if(ui_widget::DoListRowDelete(ui_widget::ControlContext(Ui()), &s_vPresetRemoveButtons[i], Item.m_Rect,
+						   RemoveRect, BodySize, Item.m_Selected))
+						RemovePresetIndex = (int)i;
+					if(Item.m_Selected || Ui()->VisualMouseHovered(&Item.m_Rect))
+						GameClient()->m_Tooltips.DoToolTip(&s_vPresetRemoveButtons[i], &RemoveRect, Localize("Delete this preset"));
+				}
+			}
+			if(Editing && EditIndex == -1)
+			{
+				CListboxItem NewPresetItem = s_PresetListBox.DoCustomRow(TeeMetrics.m_ListRowHeight + ui_token::list::ROW_SPACING, FocusName);
+				NewPresetItem.m_Rect.HSplitTop(ui_token::list::ROW_SPACING, nullptr, &NewPresetItem.m_Rect);
+				NewPresetItem.m_ContentRect.y = NewPresetItem.m_Rect.y;
+				NewPresetItem.m_ContentRect.h = NewPresetItem.m_Rect.h;
+				DrawNameEditor(NewPresetItem);
 			}
 			const int PresetListSelectedIndex = s_PresetListBox.DoEnd();
+			if(Editing && FocusName && NameEditorFrameVisible && !Ui()->RenderOnly() && !Ui()->MeasurementOnly() &&
+				!Ui()->MouseButtonClicked(0) && !Ui()->MouseButtonClicked(1))
+			{
+				Ui()->SetActiveItem(&s_NameInput);
+				s_NameInput.Activate(EInputPriority::UI);
+				if(s_NameInput.IsActive())
+				{
+					s_NameInput.SelectAll();
+					FocusName = false;
+				}
+			}
 			if(s_PresetListBox.WasItemSelected())
 			{
 				SelectPresetIndex = PresetListSelectedIndex;
 			}
 
-			if(RenamePresetIndex >= 0 && (size_t)RenamePresetIndex < vQueuePresets.size())
+			if(Editing)
 			{
-				m_SkinQueuePresetRenamePopupContext.m_pMenus = this;
-				m_SkinQueuePresetRenamePopupContext.m_Dummy = QueueDummy;
-				m_SkinQueuePresetRenamePopupContext.m_PresetIndex = RenamePresetIndex;
-				m_SkinQueuePresetRenamePopupContext.m_NameInput.Set(vQueuePresets[RenamePresetIndex].m_Name.c_str());
-				m_SkinQueuePresetRenamePopupContext.m_NameInput.SelectAll();
-				auto Props = ui_widget::SecondaryPanelProperties(ui_widget::ESecondaryPanelPlacement::ANCHORED);
-				Props.m_OnClosed = [this] { Ui()->ReleaseActiveTextInput(&m_SkinQueuePresetRenamePopupContext.m_NameInput); };
-				Ui()->DoPopupMenu(&m_SkinQueuePresetRenamePopupContext, Ui()->MouseX(), Ui()->MouseY(), 260.0f, 72.0f, &m_SkinQueuePresetRenamePopupContext, PopupSkinQueuePresetRename, Props);
-			}
-			else if(SelectPresetIndex >= 0)
-			{
-				SelectedPresetIndex = SelectPresetIndex;
+				const bool ClickedOutside = !Ui()->RenderOnly() && !Ui()->MeasurementOnly() && !CreatePreset && RenamePresetIndex < 0 &&
+							    !(NameEditorFrameVisible && HoveredNameRow) &&
+							    (Ui()->MouseButtonClicked(0) || Ui()->MouseButtonClicked(1));
+				auto &Skins = GameClient()->m_Skins;
+				if(ClickedOutside || CancelName || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+				{
+					EndEdit();
+				}
+				else if(ConfirmName)
+				{
+					const int EditIndexForAction = EditIndex;
+					const int NewPresetIndex = (int)vQueuePresets.size();
+					const bool Saved = EditIndexForAction < 0 ?
+								   Skins.CreateNamedSkinQueuePreset(s_NameInput.GetString(), QueueDummy) :
+								   Skins.RenameSkinQueuePreset((size_t)EditIndexForAction, s_NameInput.GetString(), QueueDummy);
+					if(Saved)
+					{
+						if(EditIndexForAction < 0)
+							SelectedPresetIndex = NewPresetIndex;
+						EndEdit();
+					}
+				}
 			}
 			else if(RemovePresetIndex >= 0)
 			{
@@ -2870,14 +3526,27 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 				for(int &Index : gs_TeeSettingsPageState.m_aSelectedQueuePreset)
 					Index = CSkins::NextAppliedPresetIndexAfterRemove(Index, RemovePresetIndex);
 			}
+			else if(SelectPresetIndex >= 0)
+			{
+				SelectedPresetIndex = PreviewPreset && SelectPresetIndex == SelectedPresetIndex ? -1 : SelectPresetIndex;
+			}
 			else if(ApplyPresetTarget >= 0)
 			{
 				CommitSettingsTeeSkinEdits();
 				const SQmRecentTeeSkin Before = QmCurrentTeeSkin(g_Config, ApplyPresetTarget != 0);
-				GameClient()->m_Skins.ApplySkinQueuePreset((size_t)ActivePresetIndex, ApplyPresetTarget);
-				gs_TeeSettingsPageState.m_aSelectedQueuePreset[ApplyPresetTarget] = ActivePresetIndex;
-				if(!(Before == QmCurrentTeeSkin(g_Config, ApplyPresetTarget != 0)))
-					GameClient()->m_Skins.RecordRecentSkin(ApplyPresetTarget);
+				if(GameClient()->m_Skins.ApplySkinQueuePreset((size_t)ActivePresetIndex, ApplyPresetTarget))
+				{
+					gs_TeeSettingsPageState.m_aSelectedQueuePreset[ApplyPresetTarget] = ActivePresetIndex;
+					if(!(Before == QmCurrentTeeSkin(g_Config, ApplyPresetTarget != 0)))
+						GameClient()->m_Skins.RecordRecentSkin(ApplyPresetTarget);
+				}
+				else
+				{
+					static CUi::SMessagePopupContext s_ApplyPresetError;
+					str_copy(s_ApplyPresetError.m_aMessage, Localize("Preset limit reached"));
+					s_ApplyPresetError.ErrorColor();
+					Ui()->ShowPopupMessage(0.0f, 0.0f, &s_ApplyPresetError);
+				}
 			}
 		}
 	}
@@ -2963,6 +3632,8 @@ namespace qm_card_catalog
 			return false;
 		if(str_comp(pStableId, "qm:skin_appearance") == 0)
 			return BuildSkinCard(Ctx, qm_module::EQmModuleId::SkinAppearance, Out);
+		if(str_comp(pStableId, "qm:skin_transition") == 0)
+			return BuildSkinCard(Ctx, qm_module::EQmModuleId::SkinTransition, Out);
 		const qm_card_registry::SCardDefault *pDefault = qm_card_registry::FindByStableId(pStableId);
 		if(pDefault == nullptr)
 			return false;
@@ -2983,15 +3654,11 @@ namespace qm_card_catalog
 		}
 		else if(str_comp(pStableId, "deck:tee-skin-options") == 0)
 		{
-			auto pState = std::make_shared<STeeOptionsContentState>();
-			Out.m_RenderMeasured = [pMenus, Metrics, pState, ReadOnly = Ctx.m_ReadOnly](CUIRect &Content) {
-				auto *pPrevious = s_pTeeOptionsContent;
-				s_pTeeOptionsContent = pState.get();
+			Out.m_RenderMeasured = [pMenus, Metrics, ReadOnly = Ctx.m_ReadOnly](CUIRect &Content) {
 				// 后台只隔离输入；只有测量和预热才抑制真实控件绘制。
 				const bool PrewarmOnly = pMenus->Ui()->MeasurementOnly() || pMenus->m_MenuTextPlanCollecting || (ReadOnly && !pMenus->Ui()->BackgroundRender());
 				const CUiScopedMeasurement Measurement(pMenus->Ui(), PrewarmOnly);
 				pMenus->RenderSettingsTeeOptions(Content, Metrics);
-				s_pTeeOptionsContent = pPrevious;
 			};
 			UseDeclaredModuleContent(Ctx, Out);
 			return true;
@@ -3015,7 +3682,13 @@ namespace qm_card_catalog
 		{
 			MeasureBlock = [pMenus, Metrics](float Width) {
 				const CSkins &Skins = pMenus->GameClient()->m_Skins;
-				return ResolveSettingsTeeQueuePanelHeight(Metrics, static_cast<int>(Skins.SkinQueue(pMenus->m_Dummy).size()), static_cast<int>(Skins.SkinQueuePresets(pMenus->m_Dummy).size()), Width);
+				const int Dummy = pMenus->m_Dummy;
+				const auto &vPresets = Skins.SkinQueuePresets(Dummy);
+				const int Selected = gs_TeeSettingsPageState.m_aSelectedQueuePreset[Dummy];
+				const bool Preview = Selected >= 0 && (size_t)Selected < vPresets.size() && Selected != Skins.AppliedSkinQueuePresetIndex(Dummy);
+				const auto &Queue = Preview ? vPresets[Selected].m_Queue : Skins.SkinQueue(Dummy);
+				return ResolveSettingsTeeQueuePanelHeight(Metrics, static_cast<int>(Queue.size()), QmSkinQueuePresetRowCount(Dummy, static_cast<int>(vPresets.size())), Width,
+					gs_TeeSettingsPageState.m_QueueShowcase);
 			};
 			Out.m_Render = [pMenus, Metrics](CUIRect Content) { pMenus->RenderSettingsTeeSkinQueue(Content, Metrics); };
 		}

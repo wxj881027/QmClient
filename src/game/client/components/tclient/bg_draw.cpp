@@ -494,10 +494,7 @@ void CBgDraw::OnShutdown()
 	m_MapActive = false;
 }
 
-CBgDraw::CBgDraw() :
-	m_pvItems(new std::list<CBgDrawItem>())
-{
-}
+CBgDraw::CBgDraw() = default;
 
 CBgDraw::~CBgDraw()
 {

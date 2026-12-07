@@ -8,9 +8,40 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 namespace qm_cfg_editor
 {
+	void CEditHistory::Record(std::string_view Text, size_t Cursor, size_t Start, size_t End)
+	{
+		if(!m_Revisions.empty() && m_Revisions[m_Index].m_Text == Text)
+		{
+			m_Revisions[m_Index].m_Cursor = Cursor;
+			m_Revisions[m_Index].m_Start = Start;
+			m_Revisions[m_Index].m_End = End;
+			return;
+		}
+		if(!m_Revisions.empty())
+			m_Revisions.resize(m_Index + 1);
+		m_Revisions.push_back({std::string(Text), Cursor, Start, End});
+		if(m_Revisions.size() > 128)
+			m_Revisions.pop_front();
+		m_Index = m_Revisions.size() - 1;
+	}
+
+	bool CEditHistory::CanStep(bool Redo) const
+	{
+		return Redo ? m_Index + 1 < m_Revisions.size() : m_Index > 0;
+	}
+
+	const SRevision *CEditHistory::Step(bool Redo)
+	{
+		if(!CanStep(Redo))
+			return nullptr;
+		m_Index = Redo ? m_Index + 1 : m_Index - 1;
+		return &m_Revisions[m_Index];
+	}
+
 	static_assert(MAX_LINE_BYTES == qm_bind_editor::MAX_CONFIG_LINE_BYTES, "cfg editor must share the config line limit");
 
 	namespace
@@ -139,7 +170,9 @@ namespace qm_cfg_editor
 				const std::string Name(reinterpret_cast<const char *>(NameUtf8.data()), NameUtf8.size());
 				if(!str_utf8_check(Name.c_str()) || !ValidPathComponent(Name) || It->path().u8string().size() >= IO_MAX_PATH_LENGTH)
 					continue;
-				const std::string Path = RelativePath + "/" + Name;
+				std::string Path = RelativePath;
+				Path += '/';
+				Path += Name;
 				if(IsDirectory || IsOwnedCfgPath(Path))
 					vEntries.push_back({Path, Depth, IsDirectory});
 			}
@@ -340,6 +373,28 @@ namespace qm_cfg_editor
 		return qm_bind_editor::BindCommand(KeyName, Command) + "\n";
 	}
 
+	std::optional<SCfgTextEdit> ApplyQuotePair(const std::string_view Text, const size_t Cursor,
+		const size_t SelectionStart, const size_t SelectionEnd, const size_t Capacity)
+	{
+		const size_t At = std::min(Cursor, Text.size());
+		if(SelectionStart != SelectionEnd)
+			return std::nullopt;
+		if(At < Text.size() && Text[At] == '"')
+		{
+			// 光标已经在自动补出的右引号前，再按一次引号只跨过它。
+			return SCfgTextEdit{std::string(Text), At + 1};
+		}
+		size_t Backslashes = 0;
+		for(size_t Pos = At; Pos > 0 && Text[Pos - 1] == '\\'; --Pos)
+			++Backslashes;
+		const bool Escaped = Backslashes % 2 == 1;
+		if(Text.size() + (Escaped ? 1 : 2) >= Capacity)
+			return std::nullopt;
+		std::string Result(Text);
+		Result.insert(At, Escaped ? "\"" : "\"\"");
+		return SCfgTextEdit{std::move(Result), At + 1};
+	}
+
 	std::string SanitizeCfgFileName(const std::string_view Name)
 	{
 		std::string Stem;
@@ -416,6 +471,12 @@ namespace qm_cfg_editor
 		return IsOwnedCfgPath(Path) ? Path : std::string();
 	}
 
+	bool ExecRefPointsToPath(const std::string_view RefPath, const std::string_view OwnedPath)
+	{
+		const std::string Target = ExecRefCfgPath(RefPath);
+		return !Target.empty() && EqualsNoCase(Target, OwnedPath);
+	}
+
 	std::string ExecCommandForPath(const std::string_view Path)
 	{
 		if(!IsOwnedCfgPath(Path))
@@ -439,6 +500,25 @@ namespace qm_cfg_editor
 		return std::max(Step > 0.0f ? Step : FontSize + LineSpacing, Minimum);
 	}
 
+	float LineHeightFor(const float FontSize, const float PixelScale)
+	{
+		// TextRender 用 AlignedFontSize 绘制单行字框，行距只推进下一行。
+		const float Scale = PixelScale > 0.0f && std::isfinite(PixelScale) ? PixelScale : 1.0f;
+		return static_cast<float>(std::max(1, round_truncate(FontSize * Scale))) / Scale;
+	}
+
+	float RowContentInsetFor(const float RowStep, const float LineHeight, const float VisualTop, const float VisualBottom)
+	{
+		const float Step = std::max(0.0f, RowStep);
+		const float Height = std::max(0.0f, LineHeight);
+		const float Fallback = std::max(0.0f, (Step - Height) * 0.5f);
+		if(!std::isfinite(VisualTop) || !std::isfinite(VisualBottom) || VisualBottom <= VisualTop)
+			return Fallback;
+		// 字框起点 + 墨迹中心 = 行中心，行号和正文才会围绕同一条视觉中线。
+		const float Inset = Step * 0.5f - (VisualTop + VisualBottom) * 0.5f;
+		return std::clamp(Inset, 0.0f, std::max(0.0f, Step - Height));
+	}
+
 	float RowTopFor(const float FirstRowTopY, const float ScrollOffsetY, const int RowIndex, const float RowStep)
 	{
 		return FirstRowTopY - ScrollOffsetY + static_cast<float>(RowIndex) * RowStep;
@@ -458,10 +538,22 @@ namespace qm_cfg_editor
 				if(Token.m_Kind != QmConsoleSyntax::EToken::STRING)
 					Token.m_Value.erase(Token.m_Value.find_last_not_of(" \t\r") + 1);
 				if(!Token.m_Value.empty())
-					vRefs.push_back({Line, std::move(Token.m_Value)});
+					vRefs.push_back({Line, std::move(Token.m_Value), Token.m_NestingDepth > 0});
 			}
 		});
 		return vRefs;
+	}
+
+	bool ReferencesCfgPath(const std::string_view Text, const std::string_view OwnedPath)
+	{
+		if(OwnedPath.empty())
+			return false;
+		for(const SExecRef &Ref : CollectExecRefs(Text))
+		{
+			if(ExecRefPointsToPath(Ref.m_Path, OwnedPath))
+				return true;
+		}
+		return false;
 	}
 
 	bool ExecsItself(const std::string_view Text, const std::string_view OwnPath)
@@ -470,7 +562,7 @@ namespace qm_cfg_editor
 			return false;
 		for(const SExecRef &Ref : CollectExecRefs(Text))
 		{
-			if(EqualsNoCase(ExecRefCfgPath(Ref.m_Path), OwnPath))
+			if(!Ref.m_Deferred && ExecRefPointsToPath(Ref.m_Path, OwnPath))
 				return true;
 		}
 		return false;

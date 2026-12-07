@@ -37,9 +37,11 @@ TEST(QmNewUiMenuGameplaySocialContract, ProtectedFriendCategoriesCannotBeRenamed
 	ASSERT_NE(ProtectedFnEnd, std::string::npos);
 	const std::string ProtectedBody = Source.substr(ProtectedFn, ProtectedFnEnd - ProtectedFn);
 
-	EXPECT_NE(ProtectedBody.find("IFriends::DEFAULT_CATEGORY"), std::string::npos);
-	EXPECT_NE(ProtectedBody.find("IsClanMembersCategory(pCategory)"), std::string::npos);
-	EXPECT_NE(ProtectedBody.find("IsOfflineFriendsCategory(pCategory)"), std::string::npos);
+	EXPECT_NE(ProtectedBody.find("QmFriendsCategoryIsPreset(pCategory)"), std::string::npos);
+	const std::string DragSource = ReadTextFile("src/game/client/components/qmclient/friends_category_drag.h");
+	EXPECT_NE(DragSource.find("IFriends::DEFAULT_CATEGORY"), std::string::npos);
+	EXPECT_NE(DragSource.find("IFriends::CLAN_MEMBERS_CATEGORY"), std::string::npos);
+	EXPECT_NE(DragSource.find("IFriends::OFFLINE_CATEGORY"), std::string::npos);
 
 	const size_t Popup = Source.find("CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory");
 	ASSERT_NE(Popup, std::string::npos);
@@ -49,29 +51,61 @@ TEST(QmNewUiMenuGameplaySocialContract, ProtectedFriendCategoriesCannotBeRenamed
 	EXPECT_NE(PopupBody.find("Localize(\"Delete category\"), &Button, FontSize, TEXTALIGN_MC, 0.0f, false, !IsProtectedCategory"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplaySocialContract, FriendAddPopupExposesCreateCategoryAction)
+TEST(QmNewUiMenuGameplaySocialContract, CommunitiesFilterCollapsesFromTitleButton)
+{
+	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
+	const std::string RenderCommunities = FunctionBody(Source, "void CMenus::RenderServerbrowserCommunitiesFilter(");
+	const std::string RenderBrowser = FunctionBody(Source, "void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)");
+
+	EXPECT_NE(RenderCommunities.find("RenderSettingsCardCollapseButton(CollapseCtx"), std::string::npos);
+	EXPECT_NE(RenderCommunities.find("m_CommunitiesFilterCollapsed = !m_CommunitiesFilterCollapsed;"), std::string::npos);
+	EXPECT_NE(RenderCommunities.find("if(!BodyVisible)\n\t\treturn;"), std::string::npos);
+	EXPECT_NE(RenderCommunities.find("Ui()->ClipEnable(&VisibleBody);"), std::string::npos);
+	EXPECT_NE(RenderBrowser.find("ServerBrowserCommunitiesFilterHeight(CommunitiesExpandT)"), std::string::npos);
+	EXPECT_NE(RenderBrowser.find("LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_CommunitiesFilterExpand.m_To, CommunitiesExpandTarget)"), std::string::npos);
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, FriendAddPanelUsesOfficialDdnetPlayerSearch)
 {
 	const std::string Header = ReadTextFile("src/game/client/components/menus.h");
 	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
 
-	EXPECT_NE(Header.find("m_FriendsAddCategoryCreateButton"), std::string::npos);
-	EXPECT_NE(Source.find("Localize(\"Create category\")"), std::string::npos);
-	EXPECT_NE(Source.find("m_FriendsCategoryPopupContext.m_Mode = CFriendsCategoryPopupContext::MODE_ADD"), std::string::npos);
+	EXPECT_EQ(Header.find("m_FriendsAddCategoryCreateButton"), std::string::npos);
+	EXPECT_EQ(Header.find("m_FriendsAddCategoryDropDownState"), std::string::npos);
+	EXPECT_NE(Header.find("m_FriendAddCategoryIndex"), std::string::npos);
+	EXPECT_EQ(Source.find("SearchPlayerIdentity"), std::string::npos);
+	EXPECT_EQ(Source.find("PlayerIdentitySearch"), std::string::npos);
+	EXPECT_EQ(Source.find("EnsureClanSummary"), std::string::npos);
+	EXPECT_EQ(Source.find("ClanSummary()"), std::string::npos);
+	EXPECT_NE(Source.find("m_QmDdnetPlayerSearch.Search"), std::string::npos);
+	EXPECT_NE(Source.find("EQmIcon::SEARCH"), std::string::npos);
+	EXPECT_NE(Source.find("ui_tag::DrawInRect"), std::string::npos);
+	EXPECT_NE(Source.find("\"%lldpts\""), std::string::npos);
+	EXPECT_NE(Source.find("CFriendsCategoryPopupContext::MODE_ADD"), std::string::npos);
 	EXPECT_NE(Source.find("Ui()->DoPopupMenu(&m_FriendsCategoryPopupContext"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryEditPopupHasRoomForInputAndActions)
+TEST(QmNewUiMenuGameplaySocialContract, OfflineCardsPrefixBothLastSeenRows)
 {
 	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
-	constexpr float RequiredHeight = 5.0f * 2.0f + 12.0f + 3.0f + 18.0f + 6.0f + 20.0f;
+	const std::string Friends = FunctionBody(Source, "void CMenus::RenderServerbrowserFriends(");
 
-	EXPECT_FLOAT_EQ(CMenus::FriendsCategoryEditPopupHeight(), RequiredHeight);
+	EXPECT_NE(Source.find("static void FormatOfflineLastSeenLabel"), std::string::npos);
+	EXPECT_EQ(CountSubstring(Source, "Localize(\"Last seen (DDStats): %s\")"), 1u);
+	EXPECT_EQ(CountSubstring(Friends, "FormatOfflineLastSeenLabel("), 2u);
+}
+
+TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryPopupHasRoomForInputAndActions)
+{
+	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
+
 	EXPECT_GT(CMenus::FriendsCategoryActionsPopupHeight(), 60.0f);
-	EXPECT_NE(Source.find("CMenus::FriendsCategoryEditPopupHeight()"), std::string::npos);
+	EXPECT_NE(Source.find("CMenus::FriendsCategoryActionsPopupHeight()"), std::string::npos);
+	EXPECT_EQ(Source.find("CMenus::FriendsCategoryEditPopupHeight()"), std::string::npos);
 	EXPECT_NE(Source.find("CMenus::SecondaryPanelRect("), std::string::npos);
 	EXPECT_EQ(Source.find("250.0f, 62.0f"), std::string::npos);
 	EXPECT_EQ(Source.find("250.0f, 110.0f"), std::string::npos);
-	EXPECT_EQ(Source.find("280.0f, CMenus::FriendsCategoryEditPopupHeight()"), std::string::npos);
+	EXPECT_EQ(Source.find("280.0f, CMenus::FriendsCategoryActionsPopupHeight()"), std::string::npos);
 }
 
 TEST(QmNewUiMenuGameplaySocialContract, ShortServerNamesKeepDisplayNameHighlightPath)

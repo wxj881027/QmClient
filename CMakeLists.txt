@@ -2268,6 +2268,7 @@ set(EXPECTED_DATA
   qmclient/friendlinks/ddnet.webp
   qmclient/friendlinks/ddrace.webp
   qmclient/friendlinks/ddstats.webp
+  qmclient/friendlinks/kexusama.webp
   qmclient/friendlinks/qmclient.webp
   qmclient/friendlinks/shengyan.webp
   qmclient/friendlinks/teedata.webp
@@ -2955,7 +2956,6 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   network_conn.cpp
   network_console.cpp
   network_console_conn.cpp
-  network_kcp.cpp
   network_server.cpp
   network_stun.cpp
   packer.cpp
@@ -3002,13 +3002,6 @@ set_src(ENGINE_EXTERNAL GLOB src/engine/external
   tinyexpr.cpp
   tinyexpr.h
 )
-set(ENGINE_EXTERNAL_KCP
-  src/engine/external/kcp/ikcp.c
-  src/engine/external/kcp/ikcp.h
-  src/engine/external/kcp/LICENSE
-)
-list(APPEND ENGINE_EXTERNAL ${ENGINE_EXTERNAL_KCP})
-
 # ChaiScript for tclient
 file(GLOB_RECURSE ENGINE_EXTERNAL_CHAISCRIPT
   "${PROJECT_SOURCE_DIR}/src/engine/external/chaiscript/*.hpp"
@@ -3377,6 +3370,10 @@ if(CLIENT)
     QmUi/QmAnimCurves.h
     QmUi/QmDropdown.cpp
     QmUi/QmDropdown.h
+    QmUi/QmAlert.cpp
+    QmUi/QmAlert.h
+    QmUi/QmChoiceDialog.cpp
+    QmUi/QmChoiceDialog.h
     QmUi/QmPopconfirm.cpp
     QmUi/QmPopconfirm.h
     QmUi/QmPopconfirmGeometry.h
@@ -3509,6 +3506,8 @@ if(CLIENT)
     QmUi/QmCardRegistry.h
     QmUi/QmSearchHeader.cpp
     QmUi/QmSearchHeader.h
+    QmUi/QmSearchMascot.cpp
+    QmUi/QmSearchMascot.h
     QmUi/QmCardWiki.cpp
     QmUi/QmCardWiki.h
     QmUi/QmCardWikiPanel.cpp
@@ -3544,6 +3543,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogFunction.cpp
     QmUi/cards/QmWordFilterFileCard.cpp
     QmUi/cards/QmCardCatalogGeneral.cpp
+    QmUi/cards/QmMediaDirectorySettings.cpp
     QmUi/cards/QmConfigPackageCard.cpp
     QmUi/cards/QmFriendCodeCard.cpp
     QmUi/cards/QmCardCatalogPlayer.cpp
@@ -3564,6 +3564,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogTClientWarList.cpp
     QmUi/cards/QmCardCatalogTClientStatusBar.cpp
     QmUi/cards/QmCardCatalogTClientProfiles.cpp
+    QmUi/cards/QmProfilesLayout.h
     QmUi/cards/QmCardCatalogTClientConfigs.cpp
     QmUi/cards/QmCardCatalogTClientMain.cpp
     QmUi/cards/QmCardCatalogTClientFont.cpp
@@ -3593,8 +3594,6 @@ if(CLIENT)
     QmUi/cards/QmColorGradientEditor.h
     QmUi/cards/QmChatGradientEditor.cpp
     QmUi/cards/QmCardCatalogConsole.cpp
-    QmUi/cards/QmCardCatalogTooltip.cpp
-    QmUi/cards/QmCardCatalogChatCompletion.cpp
     QmUi/cards/QmCardCatalogFunctionMetrics.h
     QmUi/cards/QmCardCatalogHud.cpp
     QmUi/cards/QmCardCatalogInternal.h
@@ -3671,6 +3670,7 @@ if(CLIENT)
     components/envelope_state.h
     components/flow.cpp
     components/flow.h
+    components/freeze_overlay.h
     components/freezebars.cpp
     components/freezebars.h
     components/ghost.cpp
@@ -3757,8 +3757,15 @@ if(CLIENT)
     components/qmclient/axiom_scores_data.cpp
     components/qmclient/axiom_scores_data.h
     components/qmclient/axiom_scores_parse_job.h
+    components/qmclient/ddnet_player_search.cpp
+    components/qmclient/ddnet_player_search.h
+    components/qmclient/ddnet_player_search_data.cpp
+    components/qmclient/ddnet_player_search_data.h
     components/qmclient/finish_summary.cpp
     components/qmclient/finish_summary.h
+    components/qmclient/media_drives.cpp
+    components/qmclient/media_drives.h
+    components/qmclient/media_migration.cpp
     components/qmclient/finish_summary_data.cpp
     components/qmclient/finish_summary_data.h
     components/qmclient/finish_summary_state.h
@@ -4839,6 +4846,28 @@ if(CLIENT)
     endif()
     list(APPEND TARGETS_OWN qm-client-updater)
     list(APPEND TARGETS_LINK qm-client-updater)
+    # 卸载器复用更新窗口的自绘管线，只替换标题和确认/完成按钮。
+    set(QM_UNINSTALLER_ICON "${QM_UPDATER_ICON}")
+    set(QM_UNINSTALLER_ARTWORK "${QM_UPDATER_ARTWORK}")
+    set(QM_UNINSTALLER_MANIFEST_ARCH "${QM_UPDATER_MANIFEST_ARCH}")
+    set(QM_UNINSTALLER_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.manifest")
+    configure_file(src/qm/uninstall/uninstall.manifest.in "${QM_UNINSTALLER_MANIFEST}" @ONLY)
+    set(QM_UNINSTALLER_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+    set(QM_UNINSTALLER_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+    set(QM_UNINSTALLER_VERSION ${QMCLIENT_PACKAGE_VERSION})
+    configure_file(src/qm/uninstall/uninstall.rc.in "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UNINSTALLER_MANIFEST}")
+    add_executable(qm-client-uninstaller WIN32 src/qm/uninstall/uninstall_main.cpp src/qm/update/update_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc")
+    set_property(TARGET qm-client-uninstaller PROPERTY OUTPUT_NAME QmClient-Uninstaller)
+    target_link_libraries(qm-client-uninstaller PRIVATE ${PLATFORM_LIBS} comctl32.lib d2d1 dwrite dwmapi windowscodecs ole32 shell32 uxtheme d3d11 dxgi dcomp uuid)
+    target_compile_definitions(qm-client-uninstaller PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:NTDDI_VERSION=0x06020000>"
+      "$<$<COMPILE_LANGUAGE:CXX>:_WIN32_WINNT=0x0602>")
+    if(MSVC)
+      target_link_options(qm-client-uninstaller PRIVATE /ENTRY:wWinMainCRTStartup /MANIFEST:NO)
+    endif()
+    list(APPEND TARGETS_OWN qm-client-uninstaller)
+    list(APPEND TARGETS_LINK qm-client-uninstaller)
   endif()
 
 endif()
@@ -5437,6 +5466,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/ui/qm_console_scroll_test.cpp
     src/test/unit/qmclient/ui/qm_console_caret_test.cpp
     src/test/unit/qmclient/settings/qm_search_header_test.cpp
+    src/test/unit/qmclient/settings/qm_search_mascot_test.cpp
     src/test/unit/qmclient/settings/qm_search_answers_test.cpp
     src/test/unit/qmclient/ui/qm_interaction_source_test.cpp
     src/test/unit/qmclient/ui/qm_console_ui_layout_test.cpp
@@ -5745,6 +5775,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_outline_viewport_test.cpp
     src/test/unit/qmclient/client/qm_mod_weapon_text_test.cpp
     src/test/unit/qmclient/client/qm_axiom_scores_test.cpp
+    src/test/unit/qmclient/client/qm_ddnet_player_search_test.cpp
+    src/game/client/components/qmclient/ddnet_player_search_data.cpp
     src/test/integration/qmclient/client/qm_axiom_parse_dispatch_test.cpp
     src/test/integration/qmclient/client/qm_axiom_cache_budget_test.cpp
     src/test/integration/qmclient/client/qm_axiom_persistence_test.cpp
@@ -5926,6 +5958,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_storage_path_test.cpp
     src/test/unit/qmclient/client/qm_media_paths_test.cpp
     src/test/integration/qmclient/client/qm_media_paths_storage_test.cpp
+    src/test/unit/qmclient/client/qm_media_drives_test.cpp
+    src/test/integration/qmclient/client/qm_media_migration_test.cpp
     src/test/integration/qmclient/client/qm_race_demo_storage_test.cpp
     src/test/unit/qmclient/client/qm_demo_camera_path_test.cpp
     src/test/unit/qmclient/client/qm_demo_camera_file_test.cpp
@@ -6572,6 +6606,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmWikiStore.cpp
     src/game/client/QmUi/cards/QmCardCatalogIds.cpp
     src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
+    src/game/client/components/qmclient/media_drives.cpp
+    src/game/client/components/qmclient/media_migration.cpp
     src/game/client/QmUi/SettingsCardDeckLogic.cpp
     src/game/client/QmUi/SettingsCardCollapseState.cpp
     src/game/client/QmUi/SettingsCardWidthState.cpp
@@ -7101,7 +7137,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/qm_sound_card_pack_selection_test.cpp
       src/test/integration/qmclient/settings/qm_player_indicator_war_group_test.cpp
       src/test/integration/qmclient/settings/qm_bind_command_card_commit_test.cpp
-      src/test/unit/qmclient/settings/qm_chat_completion_card_preview_test.cpp
       src/test/unit/qmclient/settings/qm_graphics_mode_choice_test.cpp
       src/test/unit/qmclient/settings/qm_menu_settings_card_layout_migration_test.cpp
       src/test/integration/qmclient/ui/qm_popup_blur_scope_test.cpp
@@ -7493,6 +7528,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_axiom_response_failure_test.cpp
       src/test/unit/qmclient/client/qm_statistics_file_read_test.cpp
       src/game/client/components/qmclient/axiom_scores_data.cpp
+      src/game/client/components/qmclient/ddnet_player_search_data.cpp
       src/engine/client/sqlite.cpp
       src/test/unit/engine/recent_glyph_cache_test.cpp
       src/test/integration/qmclient/client/qm_warlist_cache_prepare_test.cpp
@@ -7972,6 +8008,9 @@ if(TARGET game-client)
 endif()
 if(TARGET qm-client-updater)
   list(APPEND CPACK_TARGETS qm-client-updater)
+endif()
+if(TARGET qm-client-uninstaller AND NOT QMCLIENT_PORTABLE)
+  list(APPEND CPACK_TARGETS qm-client-uninstaller)
 endif()
 if(TARGET game-server)
   list(APPEND CPACK_TARGETS game-server)

@@ -242,51 +242,43 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			str_format(aMessage, sizeof(aMessage), pFormat, pPath);
 			qm_ui::Toast(EQmToastKind::FAILED, aMessage);
 		};
-		CUIRect Left, Right;
-		const auto FileButtons = [&](const CUIRect &Rect, int LeftId, int RightId, ConfigDomain LeftDomain, ConfigDomain RightDomain, const char *pLeft, const char *pRight) {
-			static constexpr const char *s_apFileIds[] = {"tclient-files-qmclient-settings", "tclient-files-profiles", "tclient-files-warlist", "tclient-files-chatbinds"};
+		static constexpr const char *s_apFileIds[] = {
+			"tclient-files-settings-file",
+			"tclient-files-saves-file",
+			"tclient-files-config-directory",
+			"tclient-files-identities",
+			"tclient-files-warlist",
+			"tclient-files-chatbinds",
+		};
+		static ui_widget::SSettingsActionGroupState s_aFileWidths[3];
+		const auto FileButtons = [&](const CUIRect &Rect, int Row, const char *pLeft, const char *pRight, auto &&LeftAction, auto &&RightAction) {
 			const char *apLabels[] = {pLeft, pRight};
-			static ui_widget::SSettingsActionGroupState s_aFileWidths[2];
-			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aFileWidths[LeftId / 2], Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
-			Left = Actions.m_aButtons[0];
-			Right = Actions.m_aButtons[1];
-			if(pTooltips != nullptr && LeftDomain == ConfigDomain::QMCLIENT)
-				pTooltips->DoToolTipForRect(&State.m_aButtons[LeftId], &Left, Localize("Open the settings file"));
-			const auto Open = [&](ConfigDomain Domain) {
-				const char *pPath = s_aConfigDomains[Domain].m_aConfigPath;
-				if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
-					ShowOpenError(Localize("Failed to open file '%s'.", "Editor"), pPath);
-			};
-			if(Button(LeftId, s_apFileIds[LeftId], pLeft, Left))
-				Open(LeftDomain);
-			if(Button(RightId, s_apFileIds[RightId], pRight, Right))
-				Open(RightDomain);
+			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aFileWidths[Row], Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
+			if(Button(Row * 2, s_apFileIds[Row * 2], pLeft, Actions.m_aButtons[0]))
+				LeftAction();
+			if(Button(Row * 2 + 1, s_apFileIds[Row * 2 + 1], pRight, Actions.m_aButtons[1]))
+				RightAction();
 		};
-		RowAction("config-files-primary", 1, [&](CUIRect Rect) { FileButtons(Rect, 0, 1, ConfigDomain::QMCLIENT, ConfigDomain::TCLIENTPROFILES, Localize("QmClient Settings"), Localize("Profiles")); });
-		RowAction("config-files-secondary", 1, [&](CUIRect Rect) { FileButtons(Rect, 2, 3, ConfigDomain::TCLIENTWARLIST, ConfigDomain::TCLIENTCHATBINDS, Localize("War List"), Localize("Chat Binds")); });
-		const auto OpenShortcut = [&](CButtonContainer &Id, const char *pTextId, const char *pLabel, const char *pPath, bool CreateDirectory, const char *pTooltip, const CUIRect &Rect) {
-			if(pTooltips != nullptr)
-				pTooltips->DoToolTipForRect(&Id, &Rect, pTooltip);
-			if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &Id, pTextId, pLabel, 0, &Rect, Metrics) && Interactive)
-			{
-				if(CreateDirectory)
-					pMenus->Storage()->CreateFolder(pPath, IStorage::TYPE_SAVE);
-				ViewPath(pPath);
-			}
+		const auto OpenFile = [&](const char *pPath) {
+			if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
+				ShowOpenError(Localize("Failed to open file '%s'.", "Editor"), pPath);
 		};
-		static CButtonContainer s_SavesButtonId, s_ConfigDirButtonId, s_ThemesDirButtonId;
-		RowAction("config-files-saves", 1, [&](CUIRect Rect) {
-			OpenShortcut(s_SavesButtonId, "general-saves-file", Localize("Saves file"), SAVES_FILE, false, Localize("Open the saves file"), Rect);
+		const auto OpenConfigDirectory = [&] {
+			char aPath[IO_MAX_PATH_LENGTH];
+			pMenus->Storage()->GetCompletePath(IStorage::TYPE_SAVE, "", aPath, sizeof(aPath));
+			pMenus->Client()->ViewFile(aPath);
+		};
+		RowAction("config-files-primary", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 0, Localize("Settings file"), Localize("Saves file"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::QMCLIENT].m_aConfigPath); }, [&] { OpenFile(SAVES_FILE); });
 		});
-		RowAction("general-directories", 1, [&](CUIRect Rect) {
-			static ui_widget::SSettingsActionGroupState s_DirectoryWidths;
-			const char *apLabels[] = {Localize("Config directory"), Localize("Themes directory")};
-			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pUi, s_DirectoryWidths, Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
-			OpenShortcut(s_ConfigDirButtonId, "general-config-directory", apLabels[0], "", false, Localize("Open the directory that contains the configuration and user files"), Actions.m_aButtons[0]);
-			OpenShortcut(s_ThemesDirButtonId, "general-themes-directory", apLabels[1], "themes", true, Localize("Open the directory to add custom themes"), Actions.m_aButtons[1]);
+		RowAction("config-files-identities", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 1, Localize("Config directory"), Localize("Personal identities"), [&] { OpenConfigDirectory(); }, [&] { pMenus->SetSettingsPageFromCardTab("tee-profiles"); });
+		});
+		RowAction("config-files-secondary", 1, [&](CUIRect Rect) {
+			FileButtons(Rect, 2, Localize("War List"), Localize("Chat Binds"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTWARLIST].m_aConfigPath); }, [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTCHATBINDS].m_aConfigPath); });
 		});
 		RowAction("config-package-toggle", 1, [&](CUIRect Rect) {
-			if(Button(4, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))
+			if(Button(6, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))
 			{
 				State.m_Open = !State.m_Open;
 				// 列表入场不依赖渲染间隙启发：反复展开的间隔常常短于 0.4 秒，
@@ -433,7 +425,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 				});
 				Text("config-restore-help", Localize("Complete restore replaces the listed files. A backup is saved before importing. The client will restart."), 2);
 				RowAction("config-restore-action", 1, [&](CUIRect Rect) {
-					if(Button(7, "config-package-restore", Localize("Import and restart"), Rect))
+					if(Button(8, "config-package-restore", Localize("Import and restart"), Rect))
 					{
 						// 等待确认时暂停底层输入，保留玩家打开弹窗时所见的预览。
 						auto &Confirm = State.m_RestoreConfirm;
@@ -490,7 +482,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 	return true;
 }
 
-void CMenus::PopupConfirmRestoreConfigPackage()
+void CMenus::PopupConfirmRestoreConfigPackage() const
 {
 	auto &State = PackageUi();
 	if(!State.m_PreviewValid)

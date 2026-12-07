@@ -63,9 +63,9 @@ void CEffects::DamageIndicator(vec2 Pos, vec2 Dir, float Alpha)
 	GameClient()->m_DamageInd.Create(Pos, Dir, Alpha);
 }
 
-void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha)
+void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!m_Add50hz)
+	if(!(Preview ? m_AddPreview50hz : m_Add50hz))
 		return;
 
 	CParticle p;
@@ -74,24 +74,26 @@ void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha)
 	p.m_Pos = Pos + vec2(random_float(-0.5f, 0.5f), random_float(-0.5f, 0.5f)) * Size;
 	p.m_Vel = vec2(0.0f, 0.0f);
 	p.m_LifeSpan = 0.5f;
-	p.m_StartSize = 16.0f;
+	p.m_StartSize = 16.0f * Scale;
 	p.m_EndSize = 0.0f;
 	p.m_Rot = random_angle();
 	p.m_Rotspeed = pi * 2.0f;
-	p.m_Gravity = 500.0f;
+	p.m_Gravity = 500.0f * Scale;
 	p.m_Friction = 0.9f;
 	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
-	GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
+	p.m_Collides = !Preview;
+	GameClient()->m_Particles.Add(Preview ? CParticles::GROUP_PREVIEW_GENERAL : CParticles::GROUP_GENERAL, &p);
 }
 
-void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha)
+void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!m_Add5hz)
+	if(!(Preview ? m_AddPreview5hz : m_Add5hz))
 		return;
 
-	if(GetQmFocusModeDecisions().m_HideFreezeEffects)
+	// 预览不受对局专注模式影响，否则设置页永远看不到冻结雪花。
+	if(!Preview && GetQmFocusModeDecisions().m_HideFreezeEffects)
 		return;
 
 	CParticle p;
@@ -100,20 +102,20 @@ void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha)
 	p.m_Pos = Pos + vec2(random_float(-0.5f, 0.5f), random_float(-0.5f, 0.5f)) * Size;
 	p.m_Vel = vec2(0.0f, 0.0f);
 	p.m_LifeSpan = 1.5f;
-	p.m_StartSize = random_float(0.5f, 1.5f) * 16.0f;
+	p.m_StartSize = random_float(0.5f, 1.5f) * 16.0f * Scale;
 	p.m_EndSize = p.m_StartSize * 0.5f;
 	p.m_UseAlphaFading = true;
 	p.m_StartAlpha = 1.0f;
 	p.m_EndAlpha = 0.0f;
 	p.m_Rot = random_angle();
 	p.m_Rotspeed = pi;
-	p.m_Gravity = random_float(250.0f);
+	p.m_Gravity = random_float(250.0f) * Scale;
 	p.m_Friction = 0.9f;
 	p.m_FlowAffected = 0.0f;
 	p.m_Collides = false;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
-	GameClient()->m_Particles.Add(CParticles::GROUP_EXTRA, &p);
+	GameClient()->m_Particles.Add(Preview ? CParticles::GROUP_PREVIEW_EXTRA : CParticles::GROUP_EXTRA, &p);
 }
 
 void CEffects::SparkleTrail(vec2 Pos, float Alpha)
@@ -456,15 +458,17 @@ void CEffects::OnRender()
 {
 	const float Speed = GameClient()->GetAnimationPlaybackSpeed();
 	const int64_t Now = time();
-	auto UpdateClock = [&](bool &Add, int64_t &LastUpdate, int Frequency) {
-		Add = (Now - LastUpdate) / (float)time_freq() * Speed > 1.0f / Frequency;
+	auto UpdateClock = [&](bool &Add, int64_t &LastUpdate, int Frequency, float PlaybackSpeed) {
+		Add = (Now - LastUpdate) / (float)time_freq() * PlaybackSpeed > 1.0f / Frequency;
 		if(Add)
 			LastUpdate = Now;
 	};
-	UpdateClock(m_Add5hz, m_LastUpdate5hz, 5);
-	UpdateClock(m_Add25hz, m_LastUpdate25hz, 25);
-	UpdateClock(m_Add50hz, m_LastUpdate50hz, 50);
-	UpdateClock(m_Add100hz, m_LastUpdate100hz, 100);
+	UpdateClock(m_Add5hz, m_LastUpdate5hz, 5, Speed);
+	UpdateClock(m_Add25hz, m_LastUpdate25hz, 25, Speed);
+	UpdateClock(m_Add50hz, m_LastUpdate50hz, 50, Speed);
+	UpdateClock(m_Add100hz, m_LastUpdate100hz, 100, Speed);
+	UpdateClock(m_AddPreview5hz, m_LastPreview5hz, 5, 1.0f);
+	UpdateClock(m_AddPreview50hz, m_LastPreview50hz, 50, 1.0f);
 
 	if(m_Add50hz)
 		GameClient()->m_Flow.Update();

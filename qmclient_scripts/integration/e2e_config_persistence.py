@@ -99,10 +99,14 @@ def scenario_profile_load_preserves_default_eyes_for_invalid_emote(binary: Path,
 	settings.parent.mkdir(parents=True)
 	settings.write_text(
 		'player_name "BeforeLoad"\nplayer_default_eyes 2\n'
-		"qm_profile_name 1\nqm_profile_emote 1\nqm_sponsor_nudge_at 100000000\n",
+		"qm_sponsor_nudge_at 100000000\n",
 		encoding="utf-8",
 	)
-	profiles.write_text('add_profile -1 -1 -2 6 "" "AfterLoad" ""\n', encoding="utf-8")
+	# 65 = NAME | EMOTE：名字有效，表情 6 越界应被忽略。
+	# 63 个反斜杠转义后占 126 字节，再加前后引号，超过旧写入缓冲区。
+	escaped_label = "\\" * 126
+	profile_line = f'add_profile_atomic 65 0 -1 -1 -2 6 "{escaped_label}" "" "AfterLoad" ""'
+	profiles.write_text(f"{profile_line}\n", encoding="utf-8")
 	client = start_client(binary, root, "profile-invalid-emote")
 	try:
 		client.wait_for(lambda line: line.startswith("client: version"), "client startup", 30)
@@ -115,6 +119,8 @@ def scenario_profile_load_preserves_default_eyes_for_invalid_emote(binary: Path,
 			raise AssertionError("profile did not apply its valid name")
 		if "player_default_eyes 2" not in saved:
 			raise AssertionError("invalid profile emote replaced the previous default eyes")
+		if profile_line not in profiles.read_text(encoding="utf-8").splitlines():
+			raise AssertionError("saving the profile changed its escaped label")
 	finally:
 		client.stop()
 

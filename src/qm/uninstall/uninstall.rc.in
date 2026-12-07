@@ -1,0 +1,27 @@
+#include <windows.h>
+#pragma code_page(65001)
+1 ICON "@QM_UNINSTALLER_ICON@"
+1 RT_MANIFEST "@QM_UNINSTALLER_MANIFEST@"
+102 RCDATA "@QM_UNINSTALLER_ARTWORK@"
+1 VERSIONINFO
+FILEVERSION @QM_UNINSTALLER_VERSION_MAJOR@,@QM_UNINSTALLER_VERSION_MINOR@,0,0
+PRODUCTVERSION @QM_UNINSTALLER_VERSION_MAJOR@,@QM_UNINSTALLER_VERSION_MINOR@,0,0
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "CompanyName", "QmClient"
+      VALUE "FileDescription", "QmClient 卸载程序"
+      VALUE "FileVersion", "@QM_UNINSTALLER_VERSION@"
+      VALUE "ProductName", "QmClient"
+      VALUE "ProductVersion", "@QM_UNINSTALLER_VERSION@"
+      VALUE "OriginalFilename", "QmClient-Uninstaller.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END

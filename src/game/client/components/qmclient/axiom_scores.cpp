@@ -23,6 +23,8 @@ namespace
 {
 	constexpr int64_t AXIOM_MATCH_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 	constexpr int64_t AXIOM_POINTS_CACHE_TTL_MS = 30 * 60 * 1000;
+	constexpr int64_t AXIOM_CLAN_SUMMARY_TTL_MS = 30 * 60 * 1000;
+	constexpr int64_t AXIOM_CLAN_SUMMARY_FAILURE_RETRY_MS = 5 * 60 * 1000;
 	constexpr int64_t AXIOM_FAILURE_RETRY_MS = 30 * 1000;
 	// 连续失败的退避上限：5 分钟后不再增长，避免服务端长时间不可用时持续重打。
 	constexpr int64_t AXIOM_FAILURE_RETRY_MAX_MS = 5 * 60 * 1000;
@@ -706,6 +708,314 @@ void CQmAxiomScores::AbortActiveRequests(bool ResetFetchingStates) noexcept
 	++m_Generation;
 }
 
+void CQmAxiomScores::AbortSocialRequests(const bool ResetFetchingStates) noexcept
+{
+	if(m_PlayerSearchRequest.m_pRequest)
+	{
+		TryAbortRequest(m_PlayerSearchRequest.m_pRequest);
+		m_PlayerSearchRequest.m_pRequest.reset();
+		if(ResetFetchingStates && m_PlayerSearchResult.m_Status == EQmAxiomScoreStatus::FETCHING)
+			m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::NOT_REQUESTED;
+	}
+	if(m_ClanSummaryRequest.m_pRequest)
+	{
+		TryAbortRequest(m_ClanSummaryRequest.m_pRequest);
+		m_ClanSummaryRequest.m_pRequest.reset();
+		if(ResetFetchingStates && m_ClanSummaryResult.m_Status == EQmAxiomScoreStatus::FETCHING)
+			m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::NOT_REQUESTED;
+	}
+	m_PlayerSearchRequest.m_PlayerName.clear();
+	m_ClanSummaryRequest.m_PlayerName.clear();
+	++m_PlayerSearchGeneration;
+	++m_ClanSummaryGeneration;
+}
+
+void CQmAxiomScores::SearchPlayerIdentity(const char *pQuery) noexcept
+try
+{
+	char aQuery[AXIOM_MAX_QUERY_NAME_BYTES + 1] = {};
+	str_copy(aQuery, str_utf8_skip_whitespaces(pQuery != nullptr ? pQuery : ""), sizeof(aQuery));
+	str_utf8_trim_right(aQuery);
+
+	if(m_PlayerSearchRequest.m_pRequest)
+	{
+		TryAbortRequest(m_PlayerSearchRequest.m_pRequest);
+		m_PlayerSearchRequest.m_pRequest.reset();
+	}
+	m_PlayerSearchRequest.m_PlayerName.clear();
+	++m_PlayerSearchGeneration;
+
+	m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::NOT_REQUESTED;
+	m_PlayerSearchResult.m_Query.clear();
+	m_PlayerSearchResult.m_vMatches.clear();
+	m_PlayerSearchResult.m_ExactPlayerName.clear();
+	m_PlayerSearchResult.m_ErrorDetail.clear();
+	if(aQuery[0] == '\0')
+		return;
+
+	m_PlayerSearchResult.m_Query = aQuery;
+	const size_t QueryLength = str_length(aQuery);
+	if(QueryLength > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(aQuery))
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::INVALID_RESPONSE;
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, "invalid query name");
+		return;
+	}
+
+	const char *pApiKey = g_Config.m_QmAxiomApiKey;
+	if(!m_OpenApiBudget.TryStart(CurrentTick(), pApiKey[0] != '\0'))
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, "rate limited");
+		return;
+	}
+
+	const std::string Url = QmBuildAxiomPlayerSearchUrl(aQuery);
+	auto pRequest = StartRequest(Url.c_str(), AXIOM_SEARCH_TIMEOUT_MS, pApiKey);
+	if(!pRequest)
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, "request could not start");
+		return;
+	}
+
+	m_PlayerSearchRequest.m_pRequest = std::move(pRequest);
+	m_PlayerSearchRequest.m_PlayerName = aQuery;
+	m_PlayerSearchRequest.m_Generation = m_PlayerSearchGeneration;
+	m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::FETCHING;
+}
+catch(...)
+{
+	m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::INVALID_RESPONSE;
+	SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, "request could not start");
+}
+
+void CQmAxiomScores::EnsureClanSummary(const char *pClanName) noexcept
+try
+{
+	char aClanName[AXIOM_MAX_QUERY_NAME_BYTES + 1] = {};
+	str_copy(aClanName, str_utf8_skip_whitespaces(pClanName != nullptr ? pClanName : ""), sizeof(aClanName));
+	str_utf8_trim_right(aClanName);
+	if(aClanName[0] == '\0')
+	{
+		const bool HadRequest = m_ClanSummaryRequest.m_pRequest != nullptr;
+		const bool HadResult = !m_ClanSummaryResult.m_ClanName.empty() || m_ClanSummaryResult.m_Status != EQmAxiomScoreStatus::NOT_REQUESTED;
+		if(!HadRequest && !HadResult)
+			return;
+		if(m_ClanSummaryRequest.m_pRequest)
+		{
+			TryAbortRequest(m_ClanSummaryRequest.m_pRequest);
+			m_ClanSummaryRequest.m_pRequest.reset();
+		}
+		m_ClanSummaryRequest.m_PlayerName.clear();
+		++m_ClanSummaryGeneration;
+		m_ClanSummaryResult = {};
+		return;
+	}
+
+	const int64_t Now = CurrentTick();
+	const bool SameClan = str_comp_nocase(m_ClanSummaryResult.m_ClanName.c_str(), aClanName) == 0;
+	if(SameClan && m_ClanSummaryResult.m_Status == EQmAxiomScoreStatus::READY &&
+		IsWithinWindow(m_ClanSummaryLastSuccessTick, Now, AXIOM_CLAN_SUMMARY_TTL_MS))
+	{
+		return;
+	}
+	if(SameClan && IsFailureStatus(m_ClanSummaryResult.m_Status) &&
+		IsWithinWindow(m_ClanSummaryLastFailureTick, Now, AXIOM_CLAN_SUMMARY_FAILURE_RETRY_MS))
+	{
+		return;
+	}
+	if(m_ClanSummaryRequest.m_pRequest && m_ClanSummaryRequest.m_PlayerName == aClanName)
+		return;
+	if(m_ClanSummaryRequest.m_pRequest)
+		TryAbortRequest(m_ClanSummaryRequest.m_pRequest);
+	m_ClanSummaryRequest.m_pRequest.reset();
+	m_ClanSummaryRequest.m_PlayerName.clear();
+	++m_ClanSummaryGeneration;
+
+	if(!SameClan)
+	{
+		m_ClanSummaryResult = {};
+		m_ClanSummaryLastSuccessTick = 0;
+		m_ClanSummaryLastFailureTick = 0;
+	}
+	m_ClanSummaryResult.m_ClanName = aClanName;
+
+	const size_t ClanNameLength = str_length(aClanName);
+	if(ClanNameLength > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(aClanName))
+	{
+		m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::INVALID_RESPONSE;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, "invalid clan name");
+		m_ClanSummaryLastFailureTick = Now;
+		return;
+	}
+
+	const char *pApiKey = g_Config.m_QmAxiomApiKey;
+	if(!m_OpenApiBudget.TryStart(Now, pApiKey[0] != '\0'))
+	{
+		m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, "rate limited");
+		m_ClanSummaryLastFailureTick = Now;
+		return;
+	}
+
+	const std::string Url = QmBuildAxiomClanRankingUrl();
+	auto pRequest = StartRequest(Url.c_str(), AXIOM_SEARCH_TIMEOUT_MS, pApiKey);
+	if(!pRequest)
+	{
+		m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, "request could not start");
+		m_ClanSummaryLastFailureTick = Now;
+		return;
+	}
+
+	m_ClanSummaryRequest.m_pRequest = std::move(pRequest);
+	m_ClanSummaryRequest.m_PlayerName = aClanName;
+	m_ClanSummaryRequest.m_Generation = m_ClanSummaryGeneration;
+	if(m_ClanSummaryResult.m_Status != EQmAxiomScoreStatus::READY)
+		m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::FETCHING;
+}
+catch(...)
+{
+	m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::INVALID_RESPONSE;
+	SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, "request could not start");
+	m_ClanSummaryLastFailureTick = CurrentTick();
+}
+
+void CQmAxiomScores::ProcessPlayerSearchRequest()
+{
+	if(!m_PlayerSearchRequest.m_pRequest || !m_PlayerSearchRequest.m_pRequest->Done())
+		return;
+
+	std::shared_ptr<IQmAxiomHttpRequest> pRequest = std::move(m_PlayerSearchRequest.m_pRequest);
+	const uint64_t ResponseGeneration = m_PlayerSearchRequest.m_Generation;
+	const std::string ResponseQuery = std::move(m_PlayerSearchRequest.m_PlayerName);
+	if(ResponseGeneration != m_PlayerSearchGeneration || ResponseQuery != m_PlayerSearchResult.m_Query)
+		return;
+
+	m_PlayerSearchResult.m_ErrorDetail.clear();
+	if(!pRequest->TransportSucceeded())
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, pRequest->ErrorDetail());
+		return;
+	}
+
+	const int64_t Now = CurrentTick();
+	const int StatusCode = pRequest->StatusCode();
+	if(StatusCode == 429)
+		m_OpenApiBudget.RateLimited(Now);
+	if(StatusCode != 200)
+	{
+		m_PlayerSearchResult.m_Status = StatusCode == 404 ? EQmAxiomScoreStatus::NOT_FOUND : EQmAxiomScoreStatus::HTTP_ERROR;
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, pRequest->ErrorDetail());
+		return;
+	}
+
+	const unsigned char *pData = nullptr;
+	size_t DataSize = 0;
+	pRequest->Result(&pData, &DataSize);
+	std::vector<SQmAxiomPlayerSearchMatch> vMatches;
+	const EQmAxiomParseResult ParseResult = QmParseAxiomPlayerSearchResponse(reinterpret_cast<const char *>(pData), DataSize, vMatches);
+	m_PlayerSearchResult.m_vMatches = std::move(vMatches);
+	m_PlayerSearchResult.m_ExactPlayerName.clear();
+	if(ParseResult != EQmAxiomParseResult::SUCCESS)
+	{
+		m_PlayerSearchResult.m_Status = ParseStatus(ParseResult);
+		SetErrorDetail(m_PlayerSearchResult.m_ErrorDetail, QmAxiomParseResultLabel(ParseResult));
+		return;
+	}
+
+	int64_t ExactUserId = 0;
+	bool Ambiguous = false;
+	for(const SQmAxiomPlayerSearchMatch &Match : m_PlayerSearchResult.m_vMatches)
+	{
+		const bool PlayerNameMatches = !Match.m_PlayerName.empty() && str_comp_nocase(Match.m_PlayerName.c_str(), ResponseQuery.c_str()) == 0;
+		const bool DummyNameMatches = !Match.m_DummyName.empty() && str_comp_nocase(Match.m_DummyName.c_str(), ResponseQuery.c_str()) == 0;
+		if(!PlayerNameMatches && !DummyNameMatches)
+			continue;
+
+		const char *pMatchedName = PlayerNameMatches ? Match.m_PlayerName.c_str() : Match.m_DummyName.c_str();
+		if(ExactUserId == 0)
+		{
+			ExactUserId = Match.m_UserId;
+			m_PlayerSearchResult.m_ExactPlayerName = pMatchedName;
+		}
+		else if(ExactUserId != Match.m_UserId)
+		{
+			Ambiguous = true;
+			break;
+		}
+	}
+
+	if(Ambiguous)
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::AMBIGUOUS;
+		m_PlayerSearchResult.m_ExactPlayerName.clear();
+		return;
+	}
+	if(m_PlayerSearchResult.m_ExactPlayerName.empty())
+	{
+		m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::NOT_FOUND;
+		return;
+	}
+	m_PlayerSearchResult.m_Status = EQmAxiomScoreStatus::READY;
+}
+
+void CQmAxiomScores::ProcessClanSummaryRequest()
+{
+	if(!m_ClanSummaryRequest.m_pRequest || !m_ClanSummaryRequest.m_pRequest->Done())
+		return;
+
+	std::shared_ptr<IQmAxiomHttpRequest> pRequest = std::move(m_ClanSummaryRequest.m_pRequest);
+	const uint64_t ResponseGeneration = m_ClanSummaryRequest.m_Generation;
+	const std::string ResponseClanName = std::move(m_ClanSummaryRequest.m_PlayerName);
+	if(ResponseGeneration != m_ClanSummaryGeneration || ResponseClanName != m_ClanSummaryResult.m_ClanName)
+		return;
+
+	const int64_t Now = CurrentTick();
+	m_ClanSummaryResult.m_ErrorDetail.clear();
+	if(!pRequest->TransportSucceeded())
+	{
+		m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::HTTP_ERROR;
+		m_ClanSummaryResult.m_MemberCount = -1;
+		m_ClanSummaryLastFailureTick = Now;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, pRequest->ErrorDetail());
+		return;
+	}
+
+	const int StatusCode = pRequest->StatusCode();
+	if(StatusCode == 429)
+		m_OpenApiBudget.RateLimited(Now);
+	if(StatusCode != 200)
+	{
+		m_ClanSummaryResult.m_Status = StatusCode == 404 ? EQmAxiomScoreStatus::NOT_FOUND : EQmAxiomScoreStatus::HTTP_ERROR;
+		m_ClanSummaryResult.m_MemberCount = -1;
+		m_ClanSummaryLastFailureTick = Now;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, pRequest->ErrorDetail());
+		return;
+	}
+
+	const unsigned char *pData = nullptr;
+	size_t DataSize = 0;
+	pRequest->Result(&pData, &DataSize);
+	int64_t MemberCount = -1;
+	const EQmAxiomParseResult ParseResult = QmParseAxiomClanRankingResponse(reinterpret_cast<const char *>(pData), DataSize, ResponseClanName.c_str(), MemberCount);
+	if(ParseResult != EQmAxiomParseResult::SUCCESS)
+	{
+		m_ClanSummaryResult.m_Status = ParseStatus(ParseResult);
+		m_ClanSummaryResult.m_MemberCount = -1;
+		m_ClanSummaryLastFailureTick = Now;
+		SetErrorDetail(m_ClanSummaryResult.m_ErrorDetail, QmAxiomParseResultLabel(ParseResult));
+		return;
+	}
+
+	m_ClanSummaryResult.m_Status = EQmAxiomScoreStatus::READY;
+	m_ClanSummaryResult.m_MemberCount = MemberCount;
+	m_ClanSummaryLastSuccessTick = Now;
+	m_ClanSummaryLastFailureTick = 0;
+}
+
 void CQmAxiomScores::SetMode(EQmAxiomMode Mode)
 {
 	if(m_Mode == Mode)
@@ -1359,6 +1669,8 @@ void CQmAxiomScores::OnUpdate()
 	ProcessModeRequests();
 	ProcessDdStatsRequest();
 	ProcessScoreboardRequests();
+	ProcessPlayerSearchRequest();
+	ProcessClanSummaryRequest();
 	FinishActiveQueryIfIdle();
 }
 
@@ -1366,6 +1678,11 @@ void CQmAxiomScores::OnReset()
 {
 	AbortActiveRequests(true);
 	AbortScoreboardRequests();
+	AbortSocialRequests(true);
+	m_PlayerSearchResult = {};
+	m_ClanSummaryResult = {};
+	m_ClanSummaryLastSuccessTick = 0;
+	m_ClanSummaryLastFailureTick = 0;
 	// 重置是生命周期边界，下一次进入在线状态应允许立即重新查询。
 	for(auto &[Name, Entry] : m_Cache)
 	{
@@ -1387,6 +1704,7 @@ void CQmAxiomScores::OnShutdown()
 {
 	AbortActiveRequests(false);
 	AbortScoreboardRequests();
+	AbortSocialRequests(false);
 	m_Cache.clear();
 }
 
@@ -1396,6 +1714,7 @@ void CQmAxiomScores::OnStateChange(int NewState, int OldState)
 	{
 		AbortActiveRequests(true);
 		AbortScoreboardRequests();
+		AbortSocialRequests(true);
 		m_Mode = EQmAxiomMode::NONE;
 	}
 	else if(NewState == IClient::STATE_ONLINE && OldState < IClient::STATE_ONLINE)
@@ -1403,6 +1722,7 @@ void CQmAxiomScores::OnStateChange(int NewState, int OldState)
 		// 每次入服都重新查询；取消旧入服代际，保留最近成功数据供刷新期间显示。
 		AbortActiveRequests(true);
 		AbortScoreboardRequests();
+		AbortSocialRequests(true);
 		for(auto &[Name, Entry] : m_Cache)
 		{
 			Entry.m_LastSearchSuccessTick = 0;

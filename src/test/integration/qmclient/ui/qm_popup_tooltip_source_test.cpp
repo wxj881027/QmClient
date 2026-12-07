@@ -3,6 +3,7 @@
 // 任何一侧退回“只看 UnderlyingPointerInputBlocked”都会让弹窗内提示整体消失。
 #include <engine/keys.h>
 
+#include <game/client/components/tooltips.h>
 #include <game/client/ui.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -75,6 +76,30 @@ TEST_F(QmPopupTooltipSource, BlockingPopupStillSuppressesUnderlyingSources)
 	EXPECT_FALSE(m_Ui.MouseInsideOpenPopupMenu());
 	// 指针就在这块矩形里，但它在弹窗外：仍按旧的阻断语义不出提示。
 	EXPECT_FALSE(m_Ui.TooltipSourceHovered(&Underlying, false));
+}
+
+TEST_F(QmPopupTooltipSource, BlockingPopupSuppressesForcedUnderlyingTooltips)
+{
+	m_Popup.DefaultButtons();
+	str_copy(m_Popup.m_aMessage, "Delete this skin?");
+	m_Ui.ShowPopupConfirm(0.0f, 0.0f, &m_Popup);
+	const CUIRect *pPopup = m_Ui.GetPopupMenuRect(&m_Popup);
+	ASSERT_NE(pPopup, nullptr);
+
+	Frame(pPopup->Center());
+	ASSERT_TRUE(m_Ui.PointerInputBlocked());
+
+	CTooltip Underlying{nullptr, CUIRect{10.0f, 10.0f, 40.0f, 20.0f}, "info", 100, true};
+	Underlying.m_HoverByRect = true;
+	Underlying.m_ForcedHover = true;
+	Underlying.m_FromPopup = false;
+	EXPECT_FALSE(QmTooltipHovered(Underlying, m_Ui));
+
+	CTooltip Inside{nullptr, CUIRect{pPopup->x + 4.0f, pPopup->y + 4.0f, pPopup->w - 8.0f, pPopup->h - 8.0f}, "info", 100, true};
+	Inside.m_HoverByRect = true;
+	Inside.m_ForcedHover = true;
+	Inside.m_FromPopup = true;
+	EXPECT_TRUE(QmTooltipHovered(Inside, m_Ui));
 }
 
 TEST_F(QmPopupTooltipSource, ClosingPopupRestoresUnderlyingSources)

@@ -16,7 +16,8 @@ namespace
 
 	float SetSingleRowLayout(CQmChatCommandHud &Hud)
 	{
-		const float AvailableHeight = Hud.Layout().m_HeaderHeight + Hud.Layout().m_RowHeight + 0.1f;
+		Hud.SetLayout(10.0f, 250.0f, 200.0f, 1000.0f, 8.0f, 0.0f, 500.0f);
+		const float AvailableHeight = Hud.Layout().m_HeaderHeight + Hud.Layout().m_RowHeight + Hud.Layout().m_FooterHeight + 0.1f;
 		Hud.SetLayout(10.0f, 100.0f, 200.0f, AvailableHeight, 8.0f, 0.0f, 500.0f);
 		return AvailableHeight;
 	}
@@ -278,10 +279,26 @@ TEST(QmChatCommandHud, SelectionBeforeFirstLayoutBecomesVisibleWhenLayoutIsAvail
 	EXPECT_EQ(Hud.Layout().m_VisibleRows, 0);
 	ASSERT_TRUE(Hud.MoveSelection(-1, "/", 1));
 	EXPECT_EQ(Hud.Selected(), 2);
-	Hud.SetLayout(10.0f, 100.0f, 200.0f, 30.0f, 8.0f, 0.0f, 500.0f);
+	SetSingleRowLayout(Hud);
 	ASSERT_EQ(Hud.Layout().m_VisibleRows, 1);
 	EXPECT_EQ(Hud.Offset(), 2);
 	EXPECT_EQ(Hud.HoveredRow(20.0f, RowCenterY(Hud, 0)), Hud.Selected());
+}
+
+TEST(QmChatCommandHud, FooterDoesNotSelectOrCompleteACandidate)
+{
+	CQmChatCommandHud Hud;
+	AddServerCandidates(Hud, "/ra", 3);
+	SetSingleRowLayout(Hud);
+	ASSERT_EQ(Hud.Layout().m_VisibleRows, 1);
+	const auto &Layout = Hud.Layout();
+	const float FooterY = Layout.m_Y + Layout.m_H - Layout.m_FooterHeight * 0.5f;
+	EXPECT_EQ(Hud.HoveredRow(20.0f, FooterY), -1);
+	EXPECT_TRUE(Hud.Press(20.0f, FooterY, "/ra", 3));
+	std::string Completion;
+	size_t Cursor = 0;
+	EXPECT_FALSE(Hud.Release(20.0f, FooterY, "/ra", 3, Completion, Cursor));
+	EXPECT_TRUE(Completion.empty());
 }
 
 TEST(QmChatCommandHud, ClickingOutsidePanelCancelsKeyboardSelection)

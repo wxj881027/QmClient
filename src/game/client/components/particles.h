@@ -91,6 +91,9 @@ public:
 		GROUP_EXPLOSIONS,
 		GROUP_EXTRA,
 		GROUP_GENERAL,
+		// 设置页冻结预览专用；只由 RenderPreview 在 UI 坐标系里绘制。
+		GROUP_PREVIEW_EXTRA,
+		GROUP_PREVIEW_GENERAL,
 		NUM_GROUPS
 	};
 
@@ -103,6 +106,8 @@ public:
 	void OnRender() override;
 	void OnInit() override;
 	void RenderGroup(int Group);
+	void UpdatePreview(bool Frozen, bool Katana);
+	void RenderPreview();
 
 private:
 	int m_ParticleQuadContainerIndex;
@@ -118,9 +123,12 @@ private:
 	int m_aFirstPart[NUM_GROUPS];
 
 	float m_FrictionFraction = 0.0f;
+	float m_PreviewFrictionFraction = 0.0f;
 	int64_t m_LastRenderTime = 0;
+	int64_t m_LastPreviewTime = 0;
 
-	void Update(float TimePassed);
+	void Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction);
+	void Remove(int Group, int Id);
 
 	template<int TGROUP>
 	class CRenderGroup : public CComponent

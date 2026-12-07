@@ -68,6 +68,7 @@ TEST_F(QmStreamedLabelColor, ColorSplitBakesIntoGlyphFillColors)
 TEST_F(QmStreamedLabelColor, ColorSplitDrawsWithWhiteTintAndControlAlpha)
 {
 	m_Ui.TextRender()->TextColor(ColorRGBA(0.5f, 0.25f, 0.125f, 1.0f));
+	const ColorRGBA Outline = m_Ui.TextRender()->GetTextOutlineColor();
 	UiGraphics()->m_vTextSubmissions.clear();
 	DrawStreamed("Match", SolidColor(RedColor()));
 	ASSERT_EQ(UiGraphics()->m_vTextSubmissions.size(), 1u);
@@ -85,6 +86,7 @@ TEST_F(QmStreamedLabelColor, ColorSplitDrawsWithWhiteTintAndControlAlpha)
 		const auto FadedSubmission = UiGraphics()->m_vTextSubmissions.back();
 		EXPECT_FLOAT_EQ(FadedSubmission.m_TextColor.r, 1.0f);
 		EXPECT_FLOAT_EQ(FadedSubmission.m_TextColor.a, 0.5f) << "淡入淡出必须继续作用在烘色容器上";
+		EXPECT_FLOAT_EQ(FadedSubmission.m_OutlineColor.a, Outline.a * 0.5f);
 	}
 	m_Ui.TextRender()->TextColor(WhiteColor());
 }
@@ -139,6 +141,7 @@ TEST_F(QmStreamedLabelColor, RebuiltContainerShowsNewColor)
 TEST_F(QmStreamedLabelColor, PlainLabelKeepsDrawTimeTint)
 {
 	m_Ui.TextRender()->TextColor(ColorRGBA(0.25f, 0.5f, 0.75f, 1.0f));
+	const ColorRGBA Outline = m_Ui.TextRender()->GetTextOutlineColor();
 	UiGraphics()->m_vTextSubmissions.clear();
 	DrawStreamed("Match", SLabelProperties{});
 	ASSERT_EQ(UiGraphics()->m_vTextSubmissions.size(), 1u);
@@ -146,6 +149,16 @@ TEST_F(QmStreamedLabelColor, PlainLabelKeepsDrawTimeTint)
 	EXPECT_FLOAT_EQ(PlainSubmission.m_TextColor.r, 0.25f) << "无色段标签的底色必须等于调用方颜色";
 	EXPECT_FLOAT_EQ(PlainSubmission.m_TextColor.g, 0.5f);
 	EXPECT_FLOAT_EQ(PlainSubmission.m_TextColor.b, 0.75f);
+
+	{
+		const CUiScopedControlAlphaScale AlphaScale(&m_Ui, 0.5f);
+		UiGraphics()->m_vTextSubmissions.clear();
+		DrawStreamed("Match", SLabelProperties{});
+		ASSERT_EQ(UiGraphics()->m_vTextSubmissions.size(), 1u);
+		const auto FadedSubmission = UiGraphics()->m_vTextSubmissions.back();
+		EXPECT_FLOAT_EQ(FadedSubmission.m_TextColor.a, 0.5f) << "未烘色标签不能重复应用父层显隐";
+		EXPECT_FLOAT_EQ(FadedSubmission.m_OutlineColor.a, Outline.a * 0.5f) << "描边不能被第三次淡出";
+	}
 
 	UiGraphics()->m_TextBuffering = false;
 	m_Ui.TextRender()->TextColor(WhiteColor());

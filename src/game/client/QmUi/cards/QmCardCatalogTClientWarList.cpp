@@ -811,7 +811,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN, EQmIcon::CHEVRON_UP, FONT_ICON_CHEVRON_UP,
 				s_Reversed ? 1.0f : 0.0f, str_quickhash("warlist-sort"), &s_Sort);
 			const ui_widget::SIconButtonIconDraw Draw{&ui_widget::DrawIconSwapBinding, &Swap};
-			if(Ui()->DoButton_QmIcon(&s_Sort, EQmIcon::COUNT, nullptr, 0, &Sort, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, false, false, &Draw) && CanInput)
+			if(Ui()->DoButton_QmIcon(&s_Sort, EQmIcon::COUNT, nullptr, 0, &Sort, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, false, &Draw) && CanInput)
 				s_Reversed = !s_Reversed;
 			Tooltip(&s_Sort, Sort, Localize("Reverse order"));
 		}

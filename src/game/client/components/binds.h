@@ -287,7 +287,6 @@ class CBinds : public CComponent
 
 	static void ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData);
 
-	CBindSlot GetBindSlot(const char *pBindString) const;
 	int DetectDeepflyModeFromAllBinds() const;
 	void OnBindChanged(int Key, int Modifiers) const noexcept;
 
@@ -321,6 +320,7 @@ public:
 	const char *Get(int KeyId, int ModifierCombination) const;
 	const char *Get(const CBindSlot &BindSlot) const;
 	void GetKey(const char *pBindStr, char *pBuf, size_t BufSize) const;
+	CBindSlot GetBindSlot(const char *pBindString) const;
 	static int GetModifierMask(IInput *pInput);
 	static int GetModifierMaskOfKey(int Key);
 	static bool IsReservedShortcutChord(int ModifierMask)

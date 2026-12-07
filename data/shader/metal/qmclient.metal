@@ -668,7 +668,9 @@ float RoundedRectCornerRadius(float2 Point, float4 CornerRadii)
 
 float RoundedRectCoverage(float DistanceValue, float PixelSize)
 {
-	const float Feather = max(PixelSize, length(float2(dfdx(DistanceValue), dfdy(DistanceValue))));
+	// 像素足迹是方形：沿距离场法线的投影宽度是 |dfdx| + |dfdy|。
+	// 欧氏长度只有它的 1/√2（45° 斜边少约 29.3%），圆弧斜段因此发硬、发锯齿。
+	const float Feather = max(PixelSize, abs(dfdx(DistanceValue)) + abs(dfdy(DistanceValue)));
 	return 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, DistanceValue);
 }
 

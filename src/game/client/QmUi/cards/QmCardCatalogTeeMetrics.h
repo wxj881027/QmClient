@@ -6,6 +6,22 @@
 
 #include <array>
 
+inline float ResolveSettingsHslaPreviewSize(const SSettingsContentMetrics &Metrics, bool Alpha)
+{
+	return std::min(ResolveSettingsHslaRowsHeight(Metrics, Alpha), Metrics.m_LineHeight * 2.0f + Metrics.m_LineSpacing);
+}
+
+inline CUIRect ResolveSettingsHslaSliderRect(const CUIRect &Row, const SSettingsContentMetrics &Metrics, bool Alpha, CUIRect *pLabel = nullptr)
+{
+	CUIRect Slider = Row;
+	Slider.VSplitLeft(std::min(Slider.w, ResolveSettingsHslaPreviewSize(Metrics, Alpha) + Metrics.m_LineSpacing), nullptr, &Slider);
+	const float MinimumLabelWidth = 72.0f * Metrics.m_UiScale;
+	const float MaximumLabelWidth = std::max(MinimumLabelWidth, Slider.w - 80.0f * Metrics.m_UiScale);
+	const float LabelWidth = std::min(Slider.w, std::clamp(Slider.w * 0.36f, MinimumLabelWidth, MaximumLabelWidth));
+	Slider.VSplitLeft(LabelWidth, pLabel, &Slider);
+	return Slider;
+}
+
 inline float ResolveSettingsTeeGlowHeight(const SSettingsContentMetrics &Metrics, bool CustomColor)
 {
 	return ResolveSettingsRowsHeight(4, Metrics.m_LineHeight, Metrics.m_LineSpacing) +
@@ -46,28 +62,38 @@ inline SSettingsTeeIdentityFieldsLayout ResolveSettingsTeeIdentityFieldsLayout(c
 	{
 		ClanRow.y += NameRow.h + Gap;
 		Layout.m_Height += ClanRow.h + Gap;
+		CUIRect Fields;
+		View.VSplitRight(std::min(View.w * 0.25f, Layout.m_Height * 2.0f), &Fields, &Layout.m_FlagButton);
+		Fields.VSplitRight(std::min(Gap, Fields.w), &Fields, nullptr);
+		NameRow.w = ClanRow.w = Fields.w;
+		Layout.m_FlagButton.h = Layout.m_Height;
 	}
 	else
 	{
 		NameRow.VSplitMid(&NameRow, &ClanRow, Gap * 2.0f);
 	}
-	NameRow.VSplitLeft(std::min(NameRow.w * 0.32f, 52.0f * Metrics.m_UiScale), &Layout.m_NameLabel, &Layout.m_NameInput);
-	ClanRow.VSplitLeft(std::min(ClanRow.w * 0.26f, 45.0f * Metrics.m_UiScale), &Layout.m_ClanLabel, &ClanRow);
-	ClanRow.VSplitRight(std::min(ClanRow.w * 0.36f, Metrics.m_ButtonHeight * 2.0f), &Layout.m_ClanInput, &Layout.m_FlagButton);
-	Layout.m_ClanInput.VSplitRight(std::min(Gap, Layout.m_ClanInput.w), &Layout.m_ClanInput, nullptr);
+	const float NameLabelWidth = std::min(NameRow.w * 0.32f, 52.0f * Metrics.m_UiScale);
+	NameRow.VSplitLeft(NameLabelWidth, &Layout.m_NameLabel, &Layout.m_NameInput);
+	ClanRow.VSplitLeft(Stacked ? NameLabelWidth : std::min(ClanRow.w * 0.26f, 45.0f * Metrics.m_UiScale), &Layout.m_ClanLabel, &ClanRow);
+	Layout.m_ClanInput = ClanRow;
+	if(!Stacked)
+	{
+		ClanRow.VSplitRight(std::min(ClanRow.w * 0.36f, Metrics.m_ButtonHeight * 2.0f), &Layout.m_ClanInput, &Layout.m_FlagButton);
+		Layout.m_ClanInput.VSplitRight(std::min(Gap, Layout.m_ClanInput.w), &Layout.m_ClanInput, nullptr);
+	}
 	return Layout;
 }
 
 struct SSettingsTeeEditorLayout
 {
 	std::array<CUIRect, 2> m_aPreviews;
-	CUIRect m_TargetLabel;
 	CUIRect m_Identity;
 	CUIRect m_SkinLabel;
 	CUIRect m_SkinInput;
 	CUIRect m_RandomSkin;
 	std::array<CUIRect, 3> m_aSkinTransfers;
 	CUIRect m_Eyes;
+	CUIRect m_EyesLabel;
 	CUIRect m_CustomColors;
 	CUIRect m_RandomColors;
 	SSettingsTeeCustomColorsLayout m_Colors;
@@ -123,15 +149,15 @@ inline SSettingsTeeEditorLayout ResolveSettingsTeeEditorLayout(const CUIRect &Vi
 	};
 	if(!Wide)
 		Previews = NextRow(112.0f * Metrics.m_UiScale);
-	Layout.m_TargetLabel = NextRow(Metrics.m_LineHeight);
-	Layout.m_StackIdentity = Editor.w < 460.0f * Metrics.m_UiScale;
-	const float IdentityHeight = ResolveSettingsTeeIdentityFieldsLayout({Editor.x, Y, Editor.w, 0.0f}, Metrics, Layout.m_StackIdentity).m_Height;
-	Layout.m_Identity = NextRow(IdentityHeight);
+	Layout.m_StackIdentity = true;
+	const auto IdentityFields = ResolveSettingsTeeIdentityFieldsLayout({Editor.x, Y, Editor.w, 0.0f}, Metrics, Layout.m_StackIdentity);
+	Layout.m_Identity = NextRow(IdentityFields.m_Height);
 	CUIRect SkinRow = NextRow(Metrics.m_InputHeight);
-	SkinRow.VSplitLeft(std::min(SkinRow.w * 0.28f, 84.0f * Metrics.m_UiScale), &Layout.m_SkinLabel, &SkinRow);
+	SkinRow.VSplitLeft(IdentityFields.m_NameLabel.w, &Layout.m_SkinLabel, &SkinRow);
 	SkinRow.VSplitRight(Metrics.m_ButtonHeight, &Layout.m_SkinInput, &Layout.m_RandomSkin);
 	Layout.m_SkinInput.VSplitRight(Gap, &Layout.m_SkinInput, nullptr);
 	Layout.m_Eyes = NextRow(ResolveSettingsTeeEmoteSliderLayout({}, Metrics).m_Height);
+	Layout.m_Eyes.VSplitLeft(std::min(Layout.m_Eyes.w * 0.30f, Metrics.m_BodySize * 10.0f), &Layout.m_EyesLabel, &Layout.m_Eyes);
 	CUIRect ColorsRow = NextRow(Metrics.m_LineHeight);
 	ColorsRow.VSplitRight(Metrics.m_ButtonHeight, &Layout.m_CustomColors, &Layout.m_RandomColors);
 	Layout.m_CustomColors.VSplitRight(Gap, &Layout.m_CustomColors, nullptr);
@@ -153,37 +179,6 @@ inline SSettingsTeeEditorLayout ResolveSettingsTeeEditorLayout(const CUIRect &Vi
 		Y += Layout.m_Colors.m_Height;
 	}
 	Layout.m_Height = Y - View.y;
-	return Layout;
-}
-
-struct SSettingsTeeOptionsLayout
-{
-	CUIRect m_Downloads;
-	CUIRect m_Prefix;
-	float m_Height = 0.0f;
-};
-
-inline SSettingsTeeOptionsLayout ResolveSettingsTeeOptionsLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics)
-{
-	SSettingsTeeOptionsLayout Layout;
-	const float DownloadsHeight = ResolveSettingsRowsHeight(4, Metrics.m_LineHeight, Metrics.m_LineSpacing);
-	// 前缀区只有一行（标签 + 输入框 + 预设胶囊同排）。这里曾按改造前的三行布局
-	// 预留 3 行高度，改成单行后测量没跟着收，卡片底部凭空多出两行的空白——
-	// 「最后一行到卡片边框的边距」因此比别的卡大得多。
-	const float PrefixHeight = Metrics.m_InputHeight;
-	if(View.w >= 540.0f * Metrics.m_UiScale)
-	{
-		View.VSplitMid(&Layout.m_Downloads, &Layout.m_Prefix, Metrics.m_SectionGap);
-		Layout.m_Downloads.h = DownloadsHeight;
-		Layout.m_Prefix.h = PrefixHeight;
-		Layout.m_Height = std::max(DownloadsHeight, PrefixHeight);
-	}
-	else
-	{
-		Layout.m_Downloads = {View.x, View.y, View.w, DownloadsHeight};
-		Layout.m_Prefix = {View.x, View.y + DownloadsHeight + Metrics.m_SectionGap, View.w, PrefixHeight};
-		Layout.m_Height = DownloadsHeight + Metrics.m_SectionGap + PrefixHeight;
-	}
 	return Layout;
 }
 

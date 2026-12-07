@@ -759,12 +759,6 @@ MACRO_CONFIG_STR(SvBannedVersions, sv_banned_versions, 128, "", CFGFLAG_SERVER, 
 MACRO_CONFIG_INT(SvNetlimit, sv_netlimit, 0, 0, 10000, CFGFLAG_SERVER, "Netlimit: maximum traffic allowed per client (kb/s)")
 MACRO_CONFIG_INT(SvNetlimitAlpha, sv_netlimit_alpha, 50, 1, 100, CFGFLAG_SERVER, "Netlimit: exponential moving average alpha")
 
-// KCP transport migration. Legacy clients stay on UDP and upgraded clients can fall back per session.
-MACRO_CONFIG_INT(SvKcp, sv_kcp, 1, 0, 1, CFGFLAG_SERVER, "Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)")
-MACRO_CONFIG_INT(SvKcpRequired, sv_kcp_required, 0, 0, 1, CFGFLAG_SERVER, "Require KCP-capable client to upgrade session (keep off during grayscale for fallback)")
-MACRO_CONFIG_INT(SvKcpDebug, sv_kcp_debug, 0, 0, 1, CFGFLAG_SERVER, "Output KCP negotiation, fallback, and session lifecycle debug logs")
-MACRO_CONFIG_INT(SvKcpStats, sv_kcp_stats, 0, 0, 1, CFGFLAG_SERVER, "Enable KCP/legacy transport statistics query and sample output")
-
 // Server-side weak network simulation for transport regression tests.
 MACRO_CONFIG_INT(SvNetFakeLoss, sv_net_fake_loss, 0, 0, 100, CFGFLAG_SERVER, "Weak network test: server receive random packet loss percentage")
 MACRO_CONFIG_INT(SvNetFakeJitter, sv_net_fake_jitter, 0, 0, 1000, CFGFLAG_SERVER, "Weak network test: server receive random jitter range (ms)")

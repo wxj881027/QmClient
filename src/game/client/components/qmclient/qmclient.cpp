@@ -1336,11 +1336,11 @@ void CQmClient::OnUpdate()
 		if(m_QmMarkdownBroadcastCacheDirty)
 			SaveQmMarkdownBroadcastCache();
 		else if(m_QmMarkdownBroadcastCacheWriter.NeedsRetry())
-			m_QmMarkdownBroadcastCacheWriter.TryFlush([this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); });
+			m_QmMarkdownBroadcastCacheWriter.TryFlush([this](std::shared_ptr<IJob> &&pJob) { return Engine()->TryAddJob(std::move(pJob)); });
 		if(m_QmSponsorsCacheDirty)
 			SaveQmSponsorsCache();
 		else if(m_QmSponsorsCacheWriter.NeedsRetry())
-			m_QmSponsorsCacheWriter.TryFlush([this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); });
+			m_QmSponsorsCacheWriter.TryFlush([this](std::shared_ptr<IJob> &&pJob) { return Engine()->TryAddJob(std::move(pJob)); });
 	}
 	// 主线程创建一致快照，后台完成写入、刷盘和替换；不在游玩帧等待磁盘。
 	const int64_t StatisticsNow = time_get();
@@ -1739,7 +1739,7 @@ void CQmClient::SaveQmMarkdownBroadcastCache()
 	// 序列化与文件操作在作业里完成，不占用主线程，也不访问组件与配置。
 	m_QmMarkdownBroadcastCacheDirty = true;
 	if(m_QmMarkdownBroadcastCacheWriter.TryEnqueue(aPath, QMCLIENT_MARKDOWN_BROADCAST_CACHE_VERSION, m_QmMarkdownBroadcast.Version(), m_QmMarkdownBroadcast.Markdown(),
-		   [this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); }))
+		   [this](std::shared_ptr<IJob> &&pJob) { return Engine()->TryAddJob(std::move(pJob)); }))
 		m_QmMarkdownBroadcastCacheDirty = false;
 }
 
@@ -1825,7 +1825,7 @@ void CQmClient::SaveQmSponsorsCache()
 	Storage()->GetCompletePath(IStorage::TYPE_SAVE, QMCLIENT_SPONSORS_CACHE_FILE, aPath, sizeof(aPath));
 	m_QmSponsorsCacheDirty = true;
 	if(m_QmSponsorsCacheWriter.TryEnqueue(aPath, QMCLIENT_MARKDOWN_BROADCAST_CACHE_VERSION, m_QmSponsors.Version(), m_QmSponsors.Markdown(),
-		   [this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); }))
+		   [this](std::shared_ptr<IJob> &&pJob) { return Engine()->TryAddJob(std::move(pJob)); }))
 		m_QmSponsorsCacheDirty = false;
 }
 

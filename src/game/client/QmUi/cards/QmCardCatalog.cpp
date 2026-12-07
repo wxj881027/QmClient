@@ -21,7 +21,8 @@
 SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible)
 {
 	const auto *pRuntime = pMenus->GameClient()->UiRuntimeV2();
-	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, pMenus->CurrentSettingsContentMetrics().m_UiScale, pRuntime->FrameClock().m_FrameId);
+	const SSettingsContentMetrics Metrics = pMenus->CurrentSettingsContentMetrics();
+	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, ui_token::settings::SubRowIndent(Metrics.m_BodySize));
 }
 
 namespace qm_card_catalog
@@ -195,6 +196,8 @@ namespace qm_card_catalog
 	{
 		if(str_comp(pStableId, "qm:key_binds") == 0)
 			return BuildFunctionCard(Ctx, qm_module::EQmModuleId::KeyBinds, Out);
+		if(IsTClientCard(pStableId))
+			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(ContainsStableId(ControlsCardStableIds(), pStableId))
 			return QmCardRenderHook::BuildControlsCard(Ctx, pStableId, Out);
 		if(ContainsStableId(GeneralCardStableIds(), pStableId))
@@ -213,8 +216,6 @@ namespace qm_card_catalog
 			return QmCardRenderHook::BuildNameplateCard(Ctx, pStableId, Out);
 		if(ContainsStableId(TeeCardStableIds(), pStableId))
 			return QmCardRenderHook::BuildTeeCard(Ctx, pStableId, Out);
-		if(IsTClientCard(pStableId))
-			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(IsStandardCard(pStableId))
 			return QmCardRenderHook::BuildStandardCard(Ctx, pStableId, Out);
 		qm_module::EQmModuleId Id = qm_module::EQmModuleId::Info;
@@ -222,8 +223,6 @@ namespace qm_card_catalog
 			return false;
 		if(Id == qm_module::EQmModuleId::Voice)
 			return BuildFunctionCard(Ctx, Id, Out);
-		if(Id == qm_module::EQmModuleId::ChatCompletion)
-			return BuildChatCompletionCard(Ctx, Out);
 		if(Id == qm_module::EQmModuleId::ChatBubble || Id == qm_module::EQmModuleId::EntityOverlay || ContainsStableId(VisualCardStableIds(), pStableId))
 			return BuildVisualCard(Ctx, Id, Out);
 		if(ContainsStableId(FunctionCardStableIds(), pStableId))

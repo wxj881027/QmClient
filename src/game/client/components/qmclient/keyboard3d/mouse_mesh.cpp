@@ -40,12 +40,6 @@ namespace qm_mouse_mesh
 			return std::sqrt(V.x * V.x + V.y * V.y + V.z * V.z);
 		}
 
-		vec3 Norm(const vec3 &V)
-		{
-			const float L = Length(V);
-			return L > 1e-9f ? vec3(V.x / L, V.y / L, V.z / L) : vec3(0.0f, 1.0f, 0.0f);
-		}
-
 		float Hypot2(const float A, const float B)
 		{
 			return std::sqrt(A * A + B * B);
@@ -54,24 +48,6 @@ namespace qm_mouse_mesh
 		float Hypot3(const float A, const float B, const float C)
 		{
 			return std::sqrt(A * A + B * B + C * C);
-		}
-
-		// 中心差分求顶面法线（槽底两侧也不翻面）
-		vec3 SurfaceNormalAt(const SParams &P, const float T, const float U, const bool Grooves, const bool Wheel)
-		{
-			constexpr float Eps = 1.0f / 256.0f;
-			const vec3 T0 = EvalSurface(P, std::max(0.0f, T - Eps), U, Grooves, Wheel);
-			const vec3 T1 = EvalSurface(P, std::min(1.0f, T + Eps), U, Grooves, Wheel);
-			const vec3 U0 = EvalSurface(P, T, std::max(-1.0f, U - Eps), Grooves, Wheel);
-			const vec3 U1 = EvalSurface(P, T, std::min(1.0f, U + Eps), Grooves, Wheel);
-			const vec3 A(U1.x - U0.x, U1.y - U0.y, U1.z - U0.z);
-			const vec3 B(T1.x - T0.x, T1.y - T0.y, T1.z - T0.z);
-			vec3 N(A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x);
-			const float L = Length(N);
-			if(L <= 1e-9f)
-				return vec3(0.0f, 1.0f, 0.0f);
-			N = vec3(N.x / L, N.y / L, N.z / L);
-			return N.y < 0.0f ? vec3(-N.x, -N.y, -N.z) : N;
 		}
 
 		// 等距（弧长比例）UV：1 UV 单位 = 135mm，侧壁与顶面同密度，没有接缝拉伸。
@@ -96,11 +72,6 @@ namespace qm_mouse_mesh
 		}
 
 		// 二分：顶面高度在纵向 T 处跨过分型腰线（+Clearance）的外侧 |U|
-		float OuterUAtBelt(const SParams &P, const bool Right, const float T, const float Clearance)
-		{
-			return SolveOuterUAtBelt(P, Right, T, Clearance);
-		}
-
 		// 二分：纵向 T 处顶面高度等于腰线（+Clearance）的 |U|，用于贴壁采样
 		float BeltUAtT(const SParams &P, const bool Right, const float T, const float Clearance)
 		{
@@ -362,9 +333,9 @@ namespace qm_mouse_mesh
 					for(int C = 0; C < Cols; ++C)
 					{
 						const int A = vGrid[static_cast<size_t>(R)][static_cast<size_t>(C)];
-						const int B = vGrid[static_cast<size_t>(R)][static_cast<size_t>(C + 1)];
-						const int D = vGrid[static_cast<size_t>(R + 1)][static_cast<size_t>(C)];
-						const int E = vGrid[static_cast<size_t>(R + 1)][static_cast<size_t>(C + 1)];
+						const int B = vGrid[static_cast<size_t>(R)][static_cast<size_t>(C) + 1];
+						const int D = vGrid[static_cast<size_t>(R) + 1][static_cast<size_t>(C)];
+						const int E = vGrid[static_cast<size_t>(R) + 1][static_cast<size_t>(C) + 1];
 						if(!FlipWinding)
 							AddQuad(A, D, E, B);
 						else
@@ -424,7 +395,7 @@ namespace qm_mouse_mesh
 						const float Dz = Pt.y - Cz;
 						const float Dist = std::max(1e-6f, Hypot2(Dx, Dz));
 						const float Factor = std::max(0.15f, (Dist - Inset) / Dist);
-						vOut.push_back(vec2(Cx + Dx * Factor, Cz + Dz * Factor));
+						vOut.emplace_back(Cx + Dx * Factor, Cz + Dz * Factor);
 					}
 					return vOut;
 				};
@@ -558,9 +529,9 @@ namespace qm_mouse_mesh
 			for(int K = 0; K < Steps; ++K)
 			{
 				const SBeltSample &A = vInner[static_cast<size_t>(K)];
-				const SBeltSample &B = vInner[static_cast<size_t>(K + 1)];
+				const SBeltSample &B = vInner[static_cast<size_t>(K) + 1];
 				const SBeltSample &OA = vOuter[static_cast<size_t>(K)];
-				const SBeltSample &OB = vOuter[static_cast<size_t>(K + 1)];
+				const SBeltSample &OB = vOuter[static_cast<size_t>(K) + 1];
 
 				// 按键底面外沿必须真的高于下裙顶沿，否则这一段没有缝可封
 				// （前唇整段、鼻端收口处就是这种情况）。
@@ -903,7 +874,7 @@ namespace qm_mouse_mesh
 				}
 				for(int K = 0; K < PerimSteps; ++K)
 					Builder.AddQuad(vOuter[static_cast<size_t>(K)], vInner[static_cast<size_t>(K)],
-						vInner[static_cast<size_t>(K + 1)], vOuter[static_cast<size_t>(K + 1)]);
+						vInner[static_cast<size_t>(K) + 1], vOuter[static_cast<size_t>(K) + 1]);
 			}
 
 			// Patch B：掌根穹顶（从分型线到 t = 1），侧翼与 Patch A 严丝合缝
@@ -958,9 +929,9 @@ namespace qm_mouse_mesh
 				}
 				for(int c = 0; c < WSteps; ++c)
 				{
-					if(vAboveBelt[static_cast<size_t>(c)] || vAboveBelt[static_cast<size_t>(c + 1)])
-						Builder.AddQuad(vOuter[static_cast<size_t>(c + 1)], vOuter[static_cast<size_t>(c)],
-							vInner[static_cast<size_t>(c)], vInner[static_cast<size_t>(c + 1)]);
+					if(vAboveBelt[static_cast<size_t>(c)] || vAboveBelt[static_cast<size_t>(c) + 1])
+						Builder.AddQuad(vOuter[static_cast<size_t>(c) + 1], vOuter[static_cast<size_t>(c)],
+							vInner[static_cast<size_t>(c)], vInner[static_cast<size_t>(c) + 1]);
 				}
 			}
 
@@ -1209,20 +1180,20 @@ namespace qm_mouse_mesh
 
 			for(int C = 0; C < USteps; ++C)
 			{
-				Builder.AddQuad(vOuterGrid[0][static_cast<size_t>(C)], vOuterGrid[0][static_cast<size_t>(C + 1)],
-					vInnerGrid[0][static_cast<size_t>(C + 1)], vInnerGrid[0][static_cast<size_t>(C)]);
-				Builder.AddQuad(vOuterGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C + 1)],
+				Builder.AddQuad(vOuterGrid[0][static_cast<size_t>(C)], vOuterGrid[0][static_cast<size_t>(C) + 1],
+					vInnerGrid[0][static_cast<size_t>(C) + 1], vInnerGrid[0][static_cast<size_t>(C)]);
+				Builder.AddQuad(vOuterGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C) + 1],
 					vOuterGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C)],
 					vInnerGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C)],
-					vInnerGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C + 1)]);
+					vInnerGrid[static_cast<size_t>(TSteps)][static_cast<size_t>(C) + 1]);
 			}
 			for(int R = 0; R < TSteps; ++R)
 			{
-				Builder.AddQuad(vOuterGrid[static_cast<size_t>(R + 1)][0], vOuterGrid[static_cast<size_t>(R)][0],
-					vInnerGrid[static_cast<size_t>(R)][0], vInnerGrid[static_cast<size_t>(R + 1)][0]);
+				Builder.AddQuad(vOuterGrid[static_cast<size_t>(R) + 1][0], vOuterGrid[static_cast<size_t>(R)][0],
+					vInnerGrid[static_cast<size_t>(R)][0], vInnerGrid[static_cast<size_t>(R) + 1][0]);
 				Builder.AddQuad(vOuterGrid[static_cast<size_t>(R)][static_cast<size_t>(USteps)],
-					vOuterGrid[static_cast<size_t>(R + 1)][static_cast<size_t>(USteps)],
-					vInnerGrid[static_cast<size_t>(R + 1)][static_cast<size_t>(USteps)],
+					vOuterGrid[static_cast<size_t>(R) + 1][static_cast<size_t>(USteps)],
+					vInnerGrid[static_cast<size_t>(R) + 1][static_cast<size_t>(USteps)],
 					vInnerGrid[static_cast<size_t>(R)][static_cast<size_t>(USteps)]);
 			}
 
@@ -1242,14 +1213,14 @@ namespace qm_mouse_mesh
 				const float T = 0.5f - 0.5f * std::cos((static_cast<float>(i) / static_cast<float>(Steps)) * PI);
 				const vec3 Pt = EvalSurface(P, T, -1.0f, false, false);
 				const float ZScale = Lerp(0.922f, 0.968f, SmoothStep(0.0f, 0.25f, T));
-				vContour.push_back(vec2(Pt.x * 0.93f, Pt.z * ZScale));
+				vContour.emplace_back(Pt.x * 0.93f, Pt.z * ZScale);
 			}
 			for(int i = Steps - 1; i >= 1; --i)
 			{
 				const float T = 0.5f - 0.5f * std::cos((static_cast<float>(i) / static_cast<float>(Steps)) * PI);
 				const vec3 Pt = EvalSurface(P, T, 1.0f, false, false);
 				const float ZScale = Lerp(0.922f, 0.968f, SmoothStep(0.0f, 0.25f, T));
-				vContour.push_back(vec2(Pt.x * 0.93f, Pt.z * ZScale));
+				vContour.emplace_back(Pt.x * 0.93f, Pt.z * ZScale);
 			}
 
 			const float MinX = -P.m_Width * 0.52f;
@@ -1280,7 +1251,7 @@ namespace qm_mouse_mesh
 					for(int k = 0; k <= 5; ++k)
 					{
 						const float A = Lerp(C.m_A0, C.m_A1, static_cast<float>(k) / 5.0f);
-						vBay.push_back(vec2(C.m_Cx + std::cos(A) * BayR, C.m_Cz + std::sin(A) * BayR));
+						vBay.emplace_back(C.m_Cx + std::cos(A) * BayR, C.m_Cz + std::sin(A) * BayR);
 					}
 				}
 				Builder.AddBeveledPad(vBay, SKATE_HEIGHT_MM - 0.06f, SKATE_HEIGHT_MM + 0.3f, 0.35f, true, MinX, MaxX, MinZ, MaxZ);
@@ -1300,7 +1271,7 @@ namespace qm_mouse_mesh
 			for(int i = 0; i < Segs; ++i)
 			{
 				const float A = (static_cast<float>(i) / static_cast<float>(Segs)) * (PI * 2.0f);
-				vLens.push_back(vec2(std::cos(A) * 3.8f, SensorZ + std::sin(A) * 5.8f));
+				vLens.emplace_back(std::cos(A) * 3.8f, SensorZ + std::sin(A) * 5.8f);
 			}
 			Builder.AddBeveledPad(vLens, SKATE_HEIGHT_MM - 0.04f, SKATE_HEIGHT_MM + 0.5f, 0.45f);
 			return Builder.Build("sensor_lens", ERole::SENSOR_LENS);
@@ -1320,7 +1291,7 @@ namespace qm_mouse_mesh
 				for(int i = 0; i < Segs; ++i)
 				{
 					const float A = (static_cast<float>(i) / static_cast<float>(Segs)) * (PI * 2.0f);
-					vPts.push_back(vec2(DiyX + std::cos(A) * DiyR, CtrlZ + std::sin(A) * DiyR));
+					vPts.emplace_back(DiyX + std::cos(A) * DiyR, CtrlZ + std::sin(A) * DiyR);
 				}
 				Diy.AddBeveledPad(vPts, SKATE_HEIGHT_MM - 0.14f, SKATE_HEIGHT_MM + 0.35f, 0.45f);
 			}
@@ -1334,7 +1305,7 @@ namespace qm_mouse_mesh
 				for(int i = 0; i < Segs; ++i)
 				{
 					const float A = (static_cast<float>(i) / static_cast<float>(Segs)) * (PI * 2.0f);
-					vPts.push_back(vec2(PwrX + std::cos(A) * PwrRx, CtrlZ + std::sin(A) * PwrRz));
+					vPts.emplace_back(PwrX + std::cos(A) * PwrRx, CtrlZ + std::sin(A) * PwrRz);
 				}
 				Power.AddBeveledPad(vPts, SKATE_HEIGHT_MM - 0.16f, SKATE_HEIGHT_MM + 0.35f, 0.45f);
 			}
@@ -1360,7 +1331,7 @@ namespace qm_mouse_mesh
 					const float CosA = std::cos(Angle);
 					const float T = Lerp(TInner, TOuter, std::pow(std::max(0.0f, CosA), 0.72f));
 					const vec3 Pt = EvalSurface(P, T, SinA < 0.0f ? -1.0f : 1.0f, false, false);
-					vPts.push_back(vec2((SinA < 0.0f ? -1.0f : 1.0f) * std::abs(Pt.x) * WidthScale * std::abs(SinA), Pt.z));
+					vPts.emplace_back((SinA < 0.0f ? -1.0f : 1.0f) * std::abs(Pt.x) * WidthScale * std::abs(SinA), Pt.z);
 				}
 				for(int i = ArcSteps - 1; i >= 1; --i)
 				{
@@ -1370,7 +1341,7 @@ namespace qm_mouse_mesh
 					const float T = TInner + Bow;
 					const SHalfWidths Hw = EvalHalfWidths(P, T);
 					const float MaxX = (XFrac < 0.0f ? Hw.m_Left : Hw.m_Right) * WidthScale * 0.88f;
-					vPts.push_back(vec2(XFrac * MaxX, (T - 0.5f) * P.m_Length));
+					vPts.emplace_back(XFrac * MaxX, (T - 0.5f) * P.m_Length);
 				}
 				Builder.AddBeveledPad(vPts, 0.0f, SKATE_HEIGHT_MM + 0.08f, 0.65f);
 			};

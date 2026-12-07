@@ -1,15 +1,21 @@
 #include "QmCardRegistry.h"
 
+#include "SettingsSearchQuery.h"
+
 #include <base/system.h>
 
+#include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 
 #include <game/client/QmUi/cards/QmCardCatalogSearch.h>
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <iterator>
 #include <new>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -128,7 +134,7 @@ namespace qm_card_registry
 		static const std::vector<SCardDefault> s_aDefaults = [] {
 		std::vector<SCardDefault> Cards = {
 			// === 栖梦侧栏模块 · qm:<key>（来源 s_aQmModuleDefaults + 数据债补录；行序即默认阅读序）===
-			{"qm:chat_completion", "appearance-chat", false, "Chat completion appearance", "聊天补全外观 liaotian buquan waiguan 补全预览 聊天指令 命令 表情 配色 本地控制台 chat command emoji completion appearance preview local console palette", "Colors for chat command and emoji completion"},
+			{"qm:chat_completion", "appearance-chat", false, "Chat completion appearance", "聊天补全外观 liaotian buquan waiguan 补全预览 聊天指令 命令 表情 配色 本地控制台 chat command emoji completion appearance preview local console palette", "Colors for chat command and emoji completion", nullptr, "deck:appearance-chat-settings"},
 			{"qm:tooltip", "graphics-visual", false, "Tooltips", "提示 气泡 说明 字号 回弹 tooltip help font bounce qm_tooltip_font_size qm_tooltip_animation", "Appearance of help bubbles", nullptr, "deck:graphics-interaction"},
 			{"qm:info", "visual", true, "QmClient", "qmclient info", "QmClient information and project links", "credits-qmclient", "deck:qmclient-contributors-community"},
 			{"qm:appearance_preset", "graphics-visual", true, "Qm recommended appearance", "栖梦 推荐 预设 外观 字体 霞鹜文楷 lxgw wenkai font preset recommended appearance qm_custom_font qm_custom_font_cjk ui_color qm_ui_scale qm_ui_motion_level qm_gaussian_blur", "Preview and apply a fixed appearance preset"},
@@ -176,8 +182,8 @@ namespace qm_card_registry
 			{"qm:gores_drown_board", "qm-gameplay", false, "Gores drown board", "Gores Kog 落水 luoshui 冻结 dongjie 死亡 siwang 排行 paixing 榜单 bangdan 队伍 duiwu Tee 透明度 toumingdu 人数 renshu hud", "Configure the Gores team drown board"},
 			{"qm:nameplate_text", "hud", false, "Nameplate text", "nameplate text hud 名字 mingzi 名牌 mingpai 文字 wenzi", "Customize additional nameplate text", "appearance-name-plate", "deck:appearance-name-plate-text"}, // 旧模块入口继续定位到外观页的文字卡片。
 			{"qm:laser", "visual", false, "Laser", "激光设置 jiguang laser 增强特效 zengqiang texiao 辉光强度 huiguang qiangdu 激光大小 daxiao 半透明 bantouming 圆角端点 yuanjiao duandian 脉冲速度 maichong sudu 脉冲幅度 maichong fudu visual", "Customize laser shape and effects", "appearance-laser", "deck:appearance-laser-enhanced"}, // 数据债：原无 tab 归属，B1 补 visual；功能由外观页承载
-			{"qm:bind_editor", "controls", true, Localizable("Bind"), "绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
-			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
+			{"qm:bind_editor", "controls", true, Localizable("Bind"), "控制 控制页 绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
+			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "控制 控制页 绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
 
 			// === Tclient section（19）· tclient:<name>（id 不变；行序即两列默认阅读序）===
 			{"tclient:visual-font-cursor", "graphics-visual", false, "Font cursor", "font cursor tclient visual", "Choose the menu font and cursor appearance", "graphics-visual", "tclient:font"},
@@ -212,17 +218,19 @@ namespace qm_card_registry
 			{"deck:global-search-results", "global-search", true, "Search", "global search result cards", "Open a matching settings card directly"},
 			{"deck:general-game", "general", false, Localizable("Game"), "general game camera weapon 动态镜头 dongtai jingtou 平滑 pinghua 拾取切枪 shiqu qieqiang 弹药 danyao", "Configure camera, weapon, and gameplay defaults"},
 			{"deck:general-language", "general", false, Localizable("Language"), "general language localization 语言 yuyan 中文 zhongwen 英文 yingwen", "Choose the language used by the client"},
-			{"deck:general-client", "general", false, Localizable("Client"), "general client theme update steam 主菜单 zhucaidan 更新 gengxin 主题 zhuti", "Manage client theme and menu preferences"},
+			{"deck:general-client", "general", false, Localizable("Client"), "general client theme steam 主菜单 zhucaidan 跳过主菜单 tiaoguo 主题 zhuti 主题目录 zhuti mulu 刷新 shuaxin", "Manage client theme and menu preferences"},
+			{"deck:general-update", "general", false, Localizable("Update"), "update channel auto check install on exit stable preview 更新 更新通道 自动检查 退出安装 版本 检查更新", "Check for updates"},
 			{"deck:general-recording", "general", false, Localizable("Demo"), "general demo screenshot video directory path csv recording 自动录像 zidong luxiang 回放保存目录 路径 截图 jietu 视频导出 计分板 jifenban 导出 daochu 录制回放", "Automate demos, screenshots, and match exports"},
-			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings profiles war list chat binds 配置文件 peizhi wenjian 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
+			{"deck:tclient-info-files", "general", false, "Config Files", "config files settings saves directory identities profiles war list chat binds 配置文件 peizhi wenjian 设置文件 存档密码文件 配置目录 个人身份 配置方案 peizhi fangan 战争列表 zhanzheng liebiao 聊天绑定 liaotian bangding", "Open QmClient configuration file locations"},
 			{"deck:player-identity", "player", false, Localizable("Player"), "player dummy name clan identity", "Edit player and dummy identity information", nullptr, "deck:tee-identity"},
 			{"deck:player-country", "player", false, Localizable("Choose country flag"), "player dummy country flag", "Select the country flag for each player", nullptr, "deck:tee-identity"},
 			{"deck:tee-identity", "tee", true, "Player preview", "tee player dummy identity preview colors eyes name clan 本体 分身 配色 表情 怎么给皮肤调色", "Preview player and dummy appearance"},
-			{"deck:tee-skin-options", "tee", false, "Skin options", "tee skin download options prefix metadata", "Configure skin downloads and prefixes"},
+			{"deck:tee-skin-options", "tee", false, "Skin options", "tee skin download options metadata", "Configure skin downloads and prefixes"},
 			{"deck:tee-skin-list", "tee", true, "Skin search", "tee skins search filter list favorite recent 最近 使用 皮肤 收藏", "Search, filter, and manage skins"},
 			{"deck:tee-skin-queue", "tee", false, "Skin queue", "tee skin queue rotation random preset interval", "Manage the skin rotation queue"},
 			{"deck:tee-glow", "tee", false, "Team tee glow", "tee team glow color rainbow spectate", "Color tee outlines by team for spectating"},
-			{"qm:skin_appearance", "tee", false, "Tee appearance", "Tee外观 tee waiguan 皮肤描边 pifu miaobian skin outline 边缘 bianyuan 颜色 yanse 粗细 cuxi 透明度 toumingdu 皮肤切换 pifu qiehuan skin transition animation 换皮 huanpi 动画 donghua 锤中偷皮 chuizhong toupi hammer skin steal visual", "Configure Tee appearance and skins"},
+			{"qm:skin_appearance", "tee", false, "Tee appearance", "Tee外观 tee waiguan 皮肤描边 pifu miaobian skin outline 边缘 bianyuan 颜色 yanse 粗细 cuxi 透明度 toumingdu 锤中偷皮 chuizhong toupi hammer skin steal 胖皮肤 fat skins DDFat 皮肤前缀 skin prefix santa kitty 落水预览 drown water freeze visual", "Configure Tee appearance and skins"},
+			{"qm:skin_transition", "tee", false, "Skin animation", "皮肤动画 pifu donghua skin transition animation 换皮 huanpi 动画 donghua 类型 leixing 范围 fanwei 时长 shichang 缓动 huandong 强度 qiangdu", "Plays an animation whenever your skin changes, including skins stolen with the hammer."},
 			{"deck:tee7-editor", "tee7", true, "Skin", "tee sixup skin editor", "Edit individual Tee 7 skin parts"},
 			{"deck:graphics-display", "graphics", false, Localizable("Graphics display"), "graphics display monitor window refresh rate update rate fps frame limit 刷新率 更新频率 帧率 客户端刷新率 省电 shengdian", "Window and monitor"},
 			// 图像页「视觉效果」子页签：原来一张「视觉」卡拆成形状/外观与全局主题两张，
@@ -253,7 +261,7 @@ namespace qm_card_registry
 			{"deck:tclient-chat-binds-warlist", "tclient-chat-binds", false, "Warlist", "chat binds warlist tclient", "Manage hostile-list chat shortcuts"},
 			{"deck:tclient-chat-binds-other", "tclient-chat-binds", false, "Other", "chat binds other tclient", "Manage additional custom chat shortcuts"},
 			{"deck:tclient-warlist", "tclient-warlist", true, "War List", "enemy hostile war list entries groups players settings tclient", "Manage hostile players, groups, and display rules"},
-			{"deck:tclient-profiles", "tclient-profiles", true, "Profiles", "profiles save load delete name identity chat assets bind menu 配置 身份 昵称 语录 资源 菜单", "Manage profiles and add identity entries to bind menus"},
+			{"deck:tclient-profiles", "tclient-profiles", true, "Personal identities", "profiles save load delete name identity chat assets bind menu 配置 个人身份 身份 昵称 语录 资源 菜单", "Manage personal identities and add identity entries to bind menus"},
 			{"deck:tclient-configs-actions", "controls-configs", true, "Configuration", "configs changes filters variables values reset", "Review and reset changed configuration values"},
 			{"deck:appearance-hud-main", "appearance-hud", false, "HUD", "appearance hud main", "Configure health, ammo, timer, and race HUD"},
 			{"deck:appearance-hud-ddrace", "appearance-hud", false, "DDRace HUD", "appearance ddrace hud 客户端ID", "Adjust DDRace-specific HUD indicators"},
@@ -274,17 +282,17 @@ namespace qm_card_registry
 			{"deck:appearance-laser-colors", "appearance-laser", false, "Laser colors", "appearance laser colors weapons entities", "Choose colors for weapons and entity lasers"},
 			{"deck:appearance-laser-preview", "appearance-laser", false, "Preview", "appearance laser preview", "Preview laser bodies, outlines, and impacts"},
 			{"deck:appearance-entity-preview", "appearance-entity", false, Localizable("Entity layer preview"), "appearance entity layer preview walls freeze unfreeze death teleporter", "Preview procedural walls and entity tiles with the current appearance settings"},
-			{"deck:controls-mouse", "controls", false, "Mouse", "controls mouse sensitivity 八角定位 鼠标灵敏度", "Adjust mouse sensitivity and cursor limits"},
-			{"deck:controls-controller", "controls", false, "Controller", "controls controller joystick", "Enable and calibrate controller input"},
-			{"qm:key_binds", "controls", false, "Key binds", "按键绑定 anjian bangding bind 快捷键 kuaijiejian 常用绑定 changyong bangding controls", "Common key bindings"},
-			{"deck:controls-movement", "controls", false, "Movement", "controls movement binds", "Bind movement, jump, hook, and fire actions"},
-			{"deck:controls-weapon", "controls", false, "Weapon", "controls weapon binds 武器辅助线 fuzhuxian 武器弹道辅助线", "Bind weapon selection and switching actions"},
-			{"deck:controls-voting", "controls", false, "Voting", "controls voting binds", "Bind voting and server browser actions", nullptr, "deck:controls-miscellaneous"},
-			{"deck:controls-chat", "controls", false, "Chat", "controls chat binds", "Bind chat, team chat, and history actions"},
-			{"deck:controls-dummy", "controls", false, "Dummy", "controls dummy binds", "Bind dummy control and copy actions"},
-			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
-			{"deck:controls-fast-practice", "controls", false, "Fast practice", "controls 快速练习 kuaisu lianxi fast practice 练习绑定 lianxi bangding practice binds 救援 jiuyuan rescue 检查点 jianchadian checkpoint 重生点 chongshengdian respawn 重开 chongkai restart 传送 chuansong teleport 录制 luzhi record 快捷菜单 kuaijie caidan practice menu", nullptr},
-			{"deck:controls-custom", "controls", false, "Custom", "controls custom binds", "Review and edit custom key bindings"},
+			{"deck:controls-mouse", "controls", false, "Mouse", "控制 控制页 controls mouse sensitivity 鼠标 鼠标灵敏度 光标 八角定位", "Adjust mouse sensitivity and cursor limits"},
+			{"deck:controls-controller", "controls", false, "Controller", "控制 控制页 controls controller joystick 手柄 摇杆", "Enable and calibrate controller input"},
+			{"qm:key_binds", "controls", false, "Key binds", "控制 控制页 键位 按键绑定 anjian bangding bind 快捷键 kuaijiejian 常用绑定 changyong bangding controls", "Common key bindings"},
+			{"deck:controls-movement", "controls", false, "Movement", "控制 控制页 移动 跳跃 钩索 开火 键位 controls movement binds", "Bind movement, jump, hook, and fire actions"},
+			{"deck:controls-weapon", "controls", false, "Weapon", "控制 控制页 武器 切枪 键位 controls weapon binds 武器辅助线 fuzhuxian 武器弹道辅助线", "Bind weapon selection and switching actions"},
+			{"deck:controls-voting", "controls", false, "Voting", "控制 控制页 投票 键位 controls voting binds", "Bind voting and server browser actions", nullptr, "deck:controls-miscellaneous"},
+			{"deck:controls-chat", "controls", false, "Chat", "控制 控制页 聊天 键位 controls chat binds", "Bind chat, team chat, and history actions"},
+			{"deck:controls-dummy", "controls", false, "Dummy", "控制 控制页 分身 键位 controls dummy binds", "Bind dummy control and copy actions"},
+			{"deck:controls-miscellaneous", "controls", false, "Miscellaneous", "控制 控制页 杂项 键位 controls miscellaneous binds active disconnect 主动断开 zhudong duankai 异常断开 yichang duankai timeout disconnect qm_timeout_disconnect 计分板怎么呼出鼠标 旁观模式按键", "Bind scoreboard, emote, and console actions"},
+			{"deck:controls-fast-practice", "controls", false, "Fast practice", "controls 快速练习 kuaisu lianxi fast practice 练习绑定 lianxi bangding practice binds 救援 jiuyuan rescue 检查点 jianchadian checkpoint 重生点 chongshengdian respawn 重开 chongkai restart 传送 chuansong teleport 录制 luzhi record 快捷菜单 kuaijie caidan practice menu", "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"},
+			{"deck:controls-custom", "controls", false, "Custom", "控制 控制页 自定义 键位 controls custom binds", "Review and edit custom key bindings"},
 		};
 			// clang-format on
 			return Cards;
@@ -362,6 +370,188 @@ namespace qm_card_registry
 		return pDefault != nullptr ? ResolveLocalizedDescription(*pDefault) : nullptr;
 	}
 
+	namespace
+	{
+		constexpr int SEARCH_MAX_MATCHES = 3;
+		// 字段权重只影响排序：标题精确命中 > 关键词 > 设置标签 > 配置名 > 描述 > 别名。
+		constexpr int SEARCH_WEIGHT_TITLE = 20;
+		constexpr int SEARCH_WEIGHT_KEYWORDS = 12;
+		constexpr int SEARCH_WEIGHT_LABEL = 10;
+		constexpr int SEARCH_WEIGHT_CONFIG = 8;
+		constexpr int SEARCH_WEIGHT_DESCRIPTION = 6;
+		constexpr int SEARCH_WEIGHT_ALIAS = 5;
+
+		// 空格、制表符与全角空格分隔查询词；每个词都必须命中同一张卡片的任一字段。
+		std::vector<std::string> SplitSearchQuery(const char *pQuery)
+		{
+			std::vector<std::string> vTokens;
+			std::string Token;
+			const auto Flush = [&]() {
+				if(!Token.empty())
+				{
+					vTokens.push_back(Token);
+					Token.clear();
+				}
+			};
+			for(const char *p = pQuery; p != nullptr && p[0] != '\0';)
+			{
+				const unsigned char c = (unsigned char)p[0];
+				if(c == ' ' || c == '\t' || c == '\n' || c == '\r')
+				{
+					Flush();
+					++p;
+					continue;
+				}
+				if(c == 0xE3 && (unsigned char)p[1] == 0x80 && (unsigned char)p[2] == 0x80)
+				{
+					Flush();
+					p += 3;
+					continue;
+				}
+				Token.push_back(*p);
+				++p;
+			}
+			Flush();
+			return vTokens;
+		}
+
+		constexpr size_t SEARCH_MAX_FUZZY_TOKEN = 24;
+
+		bool IsFuzzyWordCharacter(int Code)
+		{
+			return (Code >= 'a' && Code <= 'z') || (Code >= 0x3400 && Code <= 0x4dbf) || (Code >= 0x4e00 && Code <= 0x9fff);
+		}
+
+		bool HasSearchStem(const std::string &Text)
+		{
+			for(const char *p = Text.c_str(); *p != '\0';)
+			{
+				const int Code = str_utf8_tolower_codepoint(str_utf8_decode(&p));
+				if(qm_settings_search::IsSearchParticle(Code))
+					continue;
+				if(IsFuzzyWordCharacter(Code) || (Code >= '0' && Code <= '9'))
+					return true;
+			}
+			return false;
+		}
+
+		std::vector<std::string> BuildParticleStrippedTokens(const std::vector<std::string> &vTokens)
+		{
+			std::vector<std::string> vStripped;
+			vStripped.reserve(vTokens.size());
+			bool Changed = false;
+			for(const std::string &Token : vTokens)
+			{
+				std::string Stripped = qm_settings_search::StripSearchParticles(Token);
+				if(Stripped != Token)
+				{
+					Changed = true;
+					if(!HasSearchStem(Stripped))
+						return vTokens;
+				}
+				vStripped.push_back(std::move(Stripped));
+			}
+			return Changed ? vStripped : vTokens;
+		}
+
+		struct SFuzzySearchToken
+		{
+			std::array<int, SEARCH_MAX_FUZZY_TOKEN> m_aCharacters{};
+			size_t m_Length = 0;
+
+			explicit SFuzzySearchToken(const char *pLowerToken)
+			{
+				while(*pLowerToken != '\0')
+				{
+					const int Code = str_utf8_decode(&pLowerToken);
+					if(m_Length == m_aCharacters.size() || !IsFuzzyWordCharacter(Code))
+					{
+						m_Length = 0;
+						return;
+					}
+					m_aCharacters[m_Length++] = Code;
+				}
+				// 单字、短缩写、数字和配置名继续按原有精确匹配规则搜索。
+				if(m_Length < 4)
+					m_Length = 0;
+			}
+		};
+
+		bool MatchesWithOneEdit(std::span<const int> Longer, std::span<const int> Shorter)
+		{
+			if(Longer.size() < Shorter.size())
+				std::swap(Longer, Shorter);
+			if(Longer.size() - Shorter.size() > 1)
+				return false;
+			const auto [FirstLeft, FirstRight] = std::mismatch(Longer.begin(), Longer.end(), Shorter.begin(), Shorter.end());
+			if(Longer.size() != Shorter.size())
+				return std::equal(FirstLeft + 1, Longer.end(), FirstRight, Shorter.end());
+			if(FirstLeft == Longer.end() || std::equal(FirstLeft + 1, Longer.end(), FirstRight + 1, Shorter.end()))
+				return true;
+			return Longer.end() - FirstLeft >= 2 && *FirstLeft == FirstRight[1] && FirstLeft[1] == *FirstRight &&
+			       std::equal(FirstLeft + 2, Longer.end(), FirstRight + 2, Shorter.end());
+		}
+
+		bool FuzzyWordMatch(const char *pText, const SFuzzySearchToken &Token)
+		{
+			std::array<int, SEARCH_MAX_FUZZY_TOKEN + 1> aWord;
+			size_t Length = 0;
+			while(true)
+			{
+				const int Code = str_utf8_tolower_codepoint(str_utf8_decode(&pText));
+				if(IsFuzzyWordCharacter(Code))
+				{
+					if(Length < aWord.size())
+						aWord[Length] = Code;
+					++Length;
+					continue;
+				}
+				if(Length >= Token.m_Length - 1 && Length <= Token.m_Length + 1 &&
+					MatchesWithOneEdit({aWord.data(), Length}, {Token.m_aCharacters.data(), Token.m_Length}))
+					return true;
+				if(Code == 0)
+					return false;
+				Length = 0;
+			}
+		}
+
+		constexpr size_t SEARCH_MAX_MATCH_KEYS = 8;
+		// 长帮助句不是可绘制行：仍参与卡片打分，但不塞进命中列表/定位键。
+		constexpr size_t SEARCH_MAX_MATCH_TEXT = 80;
+
+		int SearchMatchScore(const char *pText, const std::string &Token, int Weight, const SFuzzySearchToken *pFuzzyToken)
+		{
+			if(pText == nullptr || pText[0] == '\0')
+				return 0;
+			const char *pMatchEnd = nullptr;
+			const char *pMatch = str_utf8_find_nocase(pText, Token.c_str(), &pMatchEnd);
+			if(pMatch != nullptr)
+				return pMatch == pText && pMatchEnd[0] == '\0' ? Weight * 2 : Weight;
+			if(pFuzzyToken != nullptr &&
+				(Weight != SEARCH_WEIGHT_LABEL || str_length(pText) <= SEARCH_MAX_MATCH_TEXT) && FuzzyWordMatch(pText, *pFuzzyToken))
+				return Weight / 5;
+			return 0;
+		}
+
+		void AddSearchKey(std::vector<std::string> &vKeys, const char *pText)
+		{
+			if(pText == nullptr || pText[0] == '\0' || vKeys.size() >= SEARCH_MAX_MATCH_KEYS)
+				return;
+			if(std::any_of(vKeys.begin(), vKeys.end(), [pText](const std::string &Existing) { return Existing == pText; }))
+				return;
+			vKeys.emplace_back(pText);
+		}
+
+		void AddSearchMatch(std::vector<std::string> &vMatches, const char *pText)
+		{
+			if(pText == nullptr || pText[0] == '\0' || vMatches.size() >= SEARCH_MAX_MATCHES)
+				return;
+			if(std::any_of(vMatches.begin(), vMatches.end(), [pText](const std::string &Existing) { return Existing == pText; }))
+				return;
+			vMatches.emplace_back(pText);
+		}
+	}
+
 	SCardNavigationTarget ResolveCardNavigationTarget(const SCardDefault &Default, const qm_card_order::CModel &Model, bool Sixup)
 	{
 		const int StateIndex = Default.m_pStableId != nullptr ? Model.FindByStableId(Default.m_pStableId) : -1;
@@ -391,6 +581,299 @@ namespace qm_card_registry
 			return {pTab, pStableId};
 		}
 		return {pCurrentTab, Default.m_pStableId};
+	}
+
+	std::string LowerUtf8(const char *pText)
+	{
+		std::string Lower;
+		if(pText == nullptr)
+			return Lower;
+		while(*pText != '\0')
+		{
+			const int Code = str_utf8_tolower_codepoint(str_utf8_decode(&pText));
+			char aBuffer[8];
+			const int Length = str_utf8_encode(aBuffer, Code);
+			if(Length > 0)
+				Lower.append(aBuffer, Length);
+		}
+		return Lower;
+	}
+
+	void AppendLowerUtf8(std::string &Out, const char *pText)
+	{
+		if(pText == nullptr || pText[0] == '\0')
+			return;
+		Out += LowerUtf8(pText);
+		Out.push_back('\n');
+	}
+
+	// 每张卡的检索文本预折叠为小写：查询词先在大字符串里做一次子串预筛，
+	// 不命中就连 Localize 和逐字段打分都省掉。语言文件变化时整体重建。
+	const std::vector<std::string> &SearchHaystacks()
+	{
+		static std::vector<std::string> s_vHaystacks;
+		static std::string s_Language;
+		static size_t s_LanguageCount = 0;
+		const std::vector<SCardDefault> &vDefaults = DefaultsTable();
+		const char *pLanguage = g_Config.m_ClLanguagefile;
+		std::string Language = pLanguage != nullptr ? pLanguage : "";
+		const size_t LanguageCount = g_Localization.Languages().size();
+		if(s_Language == Language && s_LanguageCount == LanguageCount && s_vHaystacks.size() == vDefaults.size())
+			return s_vHaystacks;
+
+		std::vector<std::string> vHaystacks(vDefaults.size());
+		for(size_t CardIndex = 0; CardIndex < vDefaults.size(); ++CardIndex)
+		{
+			const SCardDefault &Default = vDefaults[CardIndex];
+			const qm_card_registry::SCardSettingSearch *pSettings = nullptr;
+			size_t SettingCount = 0;
+			qm_card_catalog::FindSearchMetadata(Default.m_pStableId, &pSettings, &SettingCount);
+			std::string &Haystack = vHaystacks[CardIndex];
+			AppendLowerUtf8(Haystack, Default.m_pTitle);
+			AppendLowerUtf8(Haystack, Default.m_pTitle != nullptr ? Localize(Default.m_pTitle) : nullptr);
+			AppendLowerUtf8(Haystack, Default.m_pSearchKeywords);
+			AppendLowerUtf8(Haystack, Default.m_pDescription);
+			AppendLowerUtf8(Haystack, Default.m_pDescription != nullptr ? Localize(Default.m_pDescription) : nullptr);
+			for(size_t SettingIndex = 0; SettingIndex < SettingCount; ++SettingIndex)
+			{
+				const SCardSettingSearch &Setting = pSettings[SettingIndex];
+				AppendLowerUtf8(Haystack, Setting.m_pLabel);
+				AppendLowerUtf8(Haystack, Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr);
+				AppendLowerUtf8(Haystack, Setting.m_pConfigName);
+				AppendLowerUtf8(Haystack, Setting.m_pAliases);
+			}
+		}
+		// 大小相同不代表内容完整，键与整份检索文本必须一起提交。
+		s_vHaystacks.swap(vHaystacks);
+		s_Language.swap(Language);
+		s_LanguageCount = LanguageCount;
+		return s_vHaystacks;
+	}
+
+	static std::vector<SCardSearchResult> SearchCardsMatching(const std::vector<std::string> &vTokens, const qm_card_order::CModel &Model, bool AllowFuzzy, bool Sixup)
+	{
+		std::vector<SCardSearchResult> vResults;
+		if(vTokens.empty())
+			return vResults;
+
+		struct SCandidate
+		{
+			SCardSearchResult m_Result;
+			int m_Score = 0;
+		};
+		std::vector<SCandidate> vCandidates;
+		const std::vector<SCardDefault> &vDefaults = DefaultsTable();
+		const std::vector<std::string> &vHaystacks = SearchHaystacks();
+		std::vector<std::string> vLowerTokens;
+		vLowerTokens.reserve(vTokens.size());
+		for(const std::string &Token : vTokens)
+			vLowerTokens.push_back(LowerUtf8(Token.c_str()));
+		std::vector<SFuzzySearchToken> vFuzzyTokens;
+		if(AllowFuzzy)
+		{
+			vFuzzyTokens.reserve(vTokens.size());
+			for(const std::string &LowerToken : vLowerTokens)
+				vFuzzyTokens.emplace_back(LowerToken.c_str());
+			if(std::none_of(vFuzzyTokens.begin(), vFuzzyTokens.end(), [](const auto &Token) { return Token.m_Length != 0; }))
+				return vResults;
+		}
+		vCandidates.reserve(vDefaults.size());
+		for(size_t CardIndex = 0; CardIndex < vDefaults.size(); ++CardIndex)
+		{
+			const SCardDefault &Default = vDefaults[CardIndex];
+			if(Default.m_pStableId == nullptr)
+				continue;
+			// 查询词缺失时只允许一个词进入错字容错，避免把不相干的词分开凑分。
+			bool HaystackMiss = false;
+			size_t FuzzyTokenIndex = vTokens.size();
+			for(size_t Index = 0; Index < vLowerTokens.size(); ++Index)
+			{
+				if(vHaystacks[CardIndex].find(vLowerTokens[Index]) != std::string::npos)
+					continue;
+				if(!AllowFuzzy || FuzzyTokenIndex != vTokens.size() || vFuzzyTokens[Index].m_Length == 0)
+				{
+					HaystackMiss = true;
+					break;
+				}
+				FuzzyTokenIndex = Index;
+			}
+			if(HaystackMiss)
+				continue;
+			const auto FieldScore = [&](const char *pField, size_t Index, int Weight, bool FuzzyField = true) {
+				const auto *pFuzzyToken = FuzzyField && Index == FuzzyTokenIndex ? &vFuzzyTokens[Index] : nullptr;
+				return SearchMatchScore(pField, vTokens[Index], Weight, pFuzzyToken);
+			};
+			// 搜索时才解析设置表：静态注册器可能晚于 DefaultsTable 的首次构建。
+			const qm_card_registry::SCardSettingSearch *pSettings = nullptr;
+			size_t SettingCount = 0;
+			qm_card_catalog::FindSearchMetadata(Default.m_pStableId, &pSettings, &SettingCount);
+			const char *pLocalizedTitle = Default.m_pTitle != nullptr ? Localize(Default.m_pTitle) : "";
+			const char *pLocalizedDescription = Default.m_pDescription != nullptr ? Localize(Default.m_pDescription) : "";
+			SCandidate Candidate;
+			int Score = 0;
+			bool MatchesAllTokens = true;
+			for(size_t TokenIndex = 0; TokenIndex < vTokens.size(); ++TokenIndex)
+			{
+				int TokenScore = std::max(FieldScore(pLocalizedTitle, TokenIndex, SEARCH_WEIGHT_TITLE), FieldScore(Default.m_pTitle, TokenIndex, SEARCH_WEIGHT_TITLE));
+				TokenScore = std::max(TokenScore, FieldScore(Default.m_pSearchKeywords, TokenIndex, SEARCH_WEIGHT_KEYWORDS));
+				TokenScore = std::max(TokenScore, FieldScore(pLocalizedDescription, TokenIndex, SEARCH_WEIGHT_DESCRIPTION, false));
+				TokenScore = std::max(TokenScore, FieldScore(Default.m_pDescription, TokenIndex, SEARCH_WEIGHT_DESCRIPTION, false));
+				for(size_t Index = 0; Index < SettingCount; ++Index)
+				{
+					const SCardSettingSearch &Setting = pSettings[Index];
+					const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr;
+					const int LabelScore = std::max(FieldScore(Setting.m_pLabel, TokenIndex, SEARCH_WEIGHT_LABEL), FieldScore(pLocalizedLabel, TokenIndex, SEARCH_WEIGHT_LABEL));
+					const int ConfigScore = FieldScore(Setting.m_pConfigName, TokenIndex, SEARCH_WEIGHT_CONFIG, false);
+					TokenScore = std::max(TokenScore, LabelScore);
+					TokenScore = std::max(TokenScore, ConfigScore);
+					TokenScore = std::max(TokenScore, FieldScore(Setting.m_pAliases, TokenIndex, SEARCH_WEIGHT_ALIAS));
+				}
+				if(TokenScore == 0)
+				{
+					MatchesAllTokens = false;
+					break;
+				}
+				Score += TokenScore;
+			}
+			if(!MatchesAllTokens)
+				continue;
+
+			// 命中项按设置项累计分数：同时命中多个查询词的标签优先展示，最多保留前几条。
+			struct SSettingMatch
+			{
+				int m_Score;
+				const SCardSettingSearch *m_pSetting;
+				const char *m_pDisplay;
+			};
+			std::vector<SSettingMatch> vSettingMatches;
+			for(size_t Index = 0; Index < SettingCount; ++Index)
+			{
+				const SCardSettingSearch &Setting = pSettings[Index];
+				const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr;
+				const char *pLabel = pLocalizedLabel != nullptr && pLocalizedLabel[0] != '\0' ? pLocalizedLabel : Setting.m_pLabel;
+				int SettingScore = 0;
+				const char *pDisplay = nullptr;
+				for(size_t TokenIndex = 0; TokenIndex < vTokens.size(); ++TokenIndex)
+				{
+					const int LabelScore = std::max(FieldScore(Setting.m_pLabel, TokenIndex, SEARCH_WEIGHT_LABEL), FieldScore(pLocalizedLabel, TokenIndex, SEARCH_WEIGHT_LABEL));
+					const int ConfigScore = FieldScore(Setting.m_pConfigName, TokenIndex, SEARCH_WEIGHT_CONFIG, false);
+					SettingScore += std::max({LabelScore, ConfigScore, FieldScore(Setting.m_pAliases, TokenIndex, SEARCH_WEIGHT_ALIAS)});
+					if(LabelScore > 0)
+						pDisplay = pLabel;
+					else if(ConfigScore > 0 && pDisplay == nullptr)
+						pDisplay = Setting.m_pConfigName;
+				}
+				if(SettingScore == 0)
+					continue;
+				// 只命中别名时，仍用实际标签或配置名定位。
+				if(pDisplay == nullptr)
+					pDisplay = pLabel != nullptr && pLabel[0] != '\0' ? pLabel : Setting.m_pConfigName;
+				if(pDisplay != nullptr && (Setting.m_pConfigName != nullptr || str_length(pDisplay) <= SEARCH_MAX_MATCH_TEXT))
+					vSettingMatches.push_back({SettingScore, &Setting, pDisplay});
+			}
+			std::stable_sort(vSettingMatches.begin(), vSettingMatches.end(), [](const auto &Left, const auto &Right) { return Left.m_Score > Right.m_Score; });
+			// 先按分数排序再填键：展示的前几条命中项一定拥有定位键，不会滚到声明顺序更靠前的其他行。
+			for(const auto &Match : vSettingMatches)
+			{
+				AddSearchMatch(Candidate.m_Result.m_vMatches, Match.m_pDisplay);
+				AddSearchKey(Candidate.m_Result.m_vMatchKeys, Match.m_pDisplay);
+				AddSearchKey(Candidate.m_Result.m_vMatchKeys, Match.m_pSetting->m_pLabel);
+				AddSearchKey(Candidate.m_Result.m_vMatchKeys, Match.m_pSetting->m_pConfigName);
+			}
+
+			// 旧入口只贡献检索词；命中后展示实际承载设置的卡片，并按该 ID 去重。
+			const auto Target = ResolveCardNavigationTarget(Default, Model, Sixup);
+			const SCardDefault *pCard = Default.m_pNavigationStableId != nullptr ? FindByStableId(Target.m_pStableId) : &Default;
+			if(pCard == nullptr)
+				pCard = &Default;
+			Candidate.m_Score = Score;
+			Candidate.m_Result.m_pStableId = pCard->m_pStableId;
+			Candidate.m_Result.m_Title = pCard->m_pTitle != nullptr ? Localize(pCard->m_pTitle) : "";
+			Candidate.m_Result.m_Description = ResolveLocalizedDescription(*pCard);
+			Candidate.m_Result.m_Target = Target;
+			const auto Existing = std::find_if(vCandidates.begin(), vCandidates.end(), [pCard](const SCandidate &Other) {
+				return str_comp(Other.m_Result.m_pStableId, pCard->m_pStableId) == 0;
+			});
+			if(Existing != vCandidates.end())
+			{
+				// 同一张承载卡被多个旧入口命中时，保留分数更高、命中项更贴切的那条。
+				if(Candidate.m_Score > Existing->m_Score)
+					*Existing = std::move(Candidate);
+				continue;
+			}
+			vCandidates.push_back(std::move(Candidate));
+		}
+
+		std::stable_sort(vCandidates.begin(), vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) { return Left.m_Score > Right.m_Score; });
+		vResults.reserve(vCandidates.size());
+		for(SCandidate &Candidate : vCandidates)
+			vResults.push_back(std::move(Candidate.m_Result));
+		return vResults;
+	}
+
+	static std::vector<SCardSearchResult> SearchCardsPrimary(const char *pQuery, const qm_card_order::CModel &Model, bool Sixup)
+	{
+		if(pQuery == nullptr || !str_utf8_check(pQuery))
+			return {};
+		const auto vTokens = SplitSearchQuery(pQuery);
+		auto vResults = SearchCardsMatching(vTokens, Model, false, Sixup);
+		if(!vResults.empty() || vTokens.empty())
+			return vResults;
+
+		// 精确输入优先，其次尝试问句中的检索词。两次均无命中才允许错字容错。
+		const std::string Normalized = qm_settings_search::NormalizeQuery(pQuery);
+		const std::string Question(qm_settings_search::StripQuestion(Normalized));
+		const auto vQuestionTokens = SplitSearchQuery(Question.c_str());
+		if(vQuestionTokens != vTokens)
+		{
+			vResults = SearchCardsMatching(vQuestionTokens, Model, false, Sixup);
+			if(!vResults.empty())
+				return vResults;
+		}
+		const auto vParticleTokens = BuildParticleStrippedTokens(vQuestionTokens);
+		if(vParticleTokens != vQuestionTokens)
+		{
+			vResults = SearchCardsMatching(vParticleTokens, Model, false, Sixup);
+			if(!vResults.empty())
+				return vResults;
+		}
+		vResults = SearchCardsMatching(vQuestionTokens, Model, true, Sixup);
+		if(!vResults.empty() || vParticleTokens == vQuestionTokens)
+			return vResults;
+		return SearchCardsMatching(vParticleTokens, Model, true, Sixup);
+	}
+
+	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model, bool Sixup)
+	{
+		auto vResults = SearchCardsPrimary(pQuery, Model, Sixup);
+		if(pQuery == nullptr || !str_utf8_check(pQuery))
+			return vResults;
+		// 主检索管线只覆盖整词/错字；未命中时交给本地化索引做拼音与跨字缩写匹配。
+		if(vResults.empty())
+			return SearchCardsLocalized(pQuery, Model, Sixup);
+		// 主检索可能只命中卡片标题或错字行；用本地化索引补齐行定位键，保持原有排序。
+		for(auto &Localized : SearchCardsLocalized(pQuery, Model, Sixup))
+		{
+			const auto Existing = std::find_if(vResults.begin(), vResults.end(), [&Localized](const SCardSearchResult &Result) {
+				return str_comp(Result.m_pStableId, Localized.m_pStableId) == 0;
+			});
+			if(Existing == vResults.end())
+				continue;
+			if(Existing->m_vMatches.empty())
+				Existing->m_vMatches = std::move(Localized.m_vMatches);
+			for(std::string &Key : Localized.m_vMatchKeys)
+			{
+				if(std::find(Existing->m_vMatchKeys.begin(), Existing->m_vMatchKeys.end(), Key) == Existing->m_vMatchKeys.end())
+					Existing->m_vMatchKeys.push_back(std::move(Key));
+			}
+		}
+		return vResults;
+	}
+
+	void PrepareSearchIndex()
+	{
+		SearchHaystacks();
+		PrepareLocalizedSearchIndex();
 	}
 
 	const char *MigrateLegacyKey(const char *pLegacyKey)
@@ -752,7 +1235,7 @@ namespace qm_card_registry
 				if(pPlacement != nullptr)
 					vTarget.push_back(*pPlacement);
 			}
-			const std::vector<const char *> vAllowed = {"deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "deck:tee-glow", "qm:skin_appearance"};
+			const std::vector<const char *> vAllowed = {"deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "deck:tee-glow", "qm:skin_appearance", "qm:skin_transition", "tclient:rainbow", "tclient:tee-trails"};
 			if(vTarget.size() == vLegacy.size())
 				Changed = qm_card_order::MigrateExactLayout(Model, "tee", vLegacy, vTarget, vAllowed);
 		}
@@ -763,7 +1246,8 @@ namespace qm_card_registry
 		{
 			const int AppearanceColumn = pAppearancePlacement->m_Column;
 			Model.MoveToTab("qm:skin_appearance", pAppearancePlacement->m_pDefaultTab, AppearanceColumn,
-				static_cast<int>(Model.ColumnIndices(pAppearancePlacement->m_pDefaultTab, AppearanceColumn).size()));
+				LegacyDefault && Changed ? pAppearancePlacement->m_OrderInColumn :
+							   static_cast<int>(Model.ColumnIndices(pAppearancePlacement->m_pDefaultTab, AppearanceColumn).size()));
 			Changed = true;
 		}
 		return Changed;

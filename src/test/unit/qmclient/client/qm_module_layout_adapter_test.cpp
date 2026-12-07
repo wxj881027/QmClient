@@ -644,7 +644,7 @@ TEST(QmModuleLayoutAdapter, MigrateGlobalCardOrderPreservesLegacyTClientOrder)
 	EXPECT_TRUE(MigrateQmLayoutToGlobalCardOrder(Defaults));
 
 	const std::string Result(g_Config.m_QmGlobalCardOrder);
-	EXPECT_NE(Result.find("tclient:visual-nameplates|tclient|left|0;"), std::string::npos);
+	EXPECT_NE(Result.find("tclient:visual-nameplates|appearance-name-plate|left|0;"), std::string::npos);
 	// 旧 tclient 顺序的列/序仍被保留，但归属页跟随注册表：预测三卡已整卡迁到
 	// DDNet 页的「网络补偿」子页签（ddnet-prediction），迁移输出不再写回 tclient。
 	EXPECT_NE(Result.find("tclient:input|ddnet-prediction|right|0;"), std::string::npos);
@@ -689,8 +689,8 @@ TEST(QmModuleLayoutAdapter, MigrateGlobalCardOrderIsIdempotent)
 	EXPECT_STREQ(g_Config.m_QmGlobalCardOrder, "qm:chat_bubble|search|1|0;");
 }
 
-// 已移除的换皮卡不再写回，全局布局仍保留 Tee 外观卡的用户位置。
-TEST(QmModuleLayoutAdapter, RemovedSkinTransitionCardKeepsAppearanceLayout)
+// 换皮卡恢复注册后，旧布局里的位置继续保留，Tee 外观卡的用户位置不被改写。
+TEST(QmModuleLayoutAdapter, RestoredSkinTransitionCardKeepsAppearanceLayout)
 {
 	char aSerialized[256];
 	qm_card_order::CModel OldModel;
@@ -698,12 +698,15 @@ TEST(QmModuleLayoutAdapter, RemovedSkinTransitionCardKeepsAppearanceLayout)
 	ASSERT_TRUE(OldModel.Serialize(aSerialized, sizeof(aSerialized)));
 	qm_card_order::CModel ReloadedModel;
 	ASSERT_TRUE(ReloadedModel.LoadMerged(aSerialized, qm_card_registry::BuildDefaultEntries()));
-	EXPECT_EQ(ReloadedModel.FindByStableId("qm:skin_transition"), -1);
+	const int TransitionIndex = ReloadedModel.FindByStableId("qm:skin_transition");
+	ASSERT_GE(TransitionIndex, 0);
+	EXPECT_STREQ(ReloadedModel.Entry(TransitionIndex).m_pDefaultTab, "search");
+	EXPECT_EQ(ReloadedModel.Entry(TransitionIndex).m_Column, 2);
 	const int AppearanceIndex = ReloadedModel.FindByStableId("qm:skin_appearance");
 	ASSERT_GE(AppearanceIndex, 0);
 	EXPECT_STREQ(ReloadedModel.Entry(AppearanceIndex).m_pDefaultTab, "search");
 	EXPECT_EQ(ReloadedModel.Entry(AppearanceIndex).m_Column, 2);
 	char aGlobalSerialized[sizeof(g_Config.m_QmGlobalCardOrder)];
 	ASSERT_TRUE(ReloadedModel.Serialize(aGlobalSerialized, sizeof(aGlobalSerialized)));
-	EXPECT_EQ(std::string(aGlobalSerialized).find("qm:skin_transition"), std::string::npos);
+	EXPECT_NE(std::string(aGlobalSerialized).find("qm:skin_transition"), std::string::npos);
 }

@@ -53,22 +53,20 @@ TEST(QmSearchHeader, EveryPlaceholderCanBeSelectedOnFirstEntry)
 	}
 }
 
-TEST(QmSearchHeader, EnterAndSearchButtonSubmitOnlyTheVisiblePlaceholder)
+TEST(QmSearchHeader, TabAcceptsOnlyTheVisiblePlaceholderOnBlankInput)
 {
 	qm_search_header::CSession Session;
 	Session.Enter(1, 0, 0, 3);
 	const char *apEmpty[] = {nullptr, ""};
 	for(const char *pBlank : apEmpty)
 	{
-		EXPECT_EQ(Session.PlaceholderForSubmit(pBlank, false, false), nullptr);
-		EXPECT_STREQ(Session.PlaceholderForSubmit(pBlank, true, false), Session.Placeholder());
-		EXPECT_STREQ(Session.PlaceholderForSubmit(pBlank, false, true), Session.Placeholder());
+		EXPECT_EQ(Session.PlaceholderForAccept(pBlank, false), nullptr);
+		EXPECT_STREQ(Session.PlaceholderForAccept(pBlank, true), Session.Placeholder());
 	}
 	for(const char *pQuery : {" ", "　", " \t　", "地图", "　我的搜索  ", Session.Placeholder()})
 	{
 		SCOPED_TRACE(pQuery);
-		EXPECT_EQ(Session.PlaceholderForSubmit(pQuery, true, false), nullptr);
-		EXPECT_EQ(Session.PlaceholderForSubmit(pQuery, false, true), nullptr);
+		EXPECT_EQ(Session.PlaceholderForAccept(pQuery, true), nullptr);
 	}
 }
 
@@ -76,11 +74,11 @@ TEST(QmSearchHeader, ClearingAndResubmittingUsesTheCurrentlyDisplayedPlaceholder
 {
 	qm_search_header::CSession Session;
 	Session.Enter(1, 0, 0, 5);
-	const char *pFirstQuery = Session.PlaceholderForSubmit("", false, true);
+	const char *pFirstQuery = Session.PlaceholderForAccept("", true);
 	ASSERT_STREQ(pFirstQuery, Session.Placeholder());
 	Session.Enter(2, 0, 0, 5);
-	EXPECT_EQ(Session.PlaceholderForSubmit(pFirstQuery, true, false), nullptr);
-	const char *pNextQuery = Session.PlaceholderForSubmit("", true, false);
+	EXPECT_EQ(Session.PlaceholderForAccept(pFirstQuery, true), nullptr);
+	const char *pNextQuery = Session.PlaceholderForAccept("", true);
 	EXPECT_STREQ(pNextQuery, Session.Placeholder());
 	EXPECT_STRNE(pNextQuery, pFirstQuery);
 }
@@ -125,21 +123,13 @@ TEST(QmSearchHeader, ClosingAndReopeningChangesPlaceholderEvenInSameCycle)
 	EXPECT_STRNE(Session.Placeholder(), pFirst);
 }
 
-TEST(QmSearchHeader, QueryRemovesHeaderAndPlacesInputAtTop)
-{
-	const auto Layout = qm_search_header::Layout({20.0f, 30.0f, 600.0f, 400.0f}, 100.0f, 1.0f, true, 0);
-	EXPECT_FLOAT_EQ(Layout.m_Logo.h, 0.0f);
-	EXPECT_FLOAT_EQ(Layout.m_Subtitle.h, 0.0f);
-	EXPECT_FLOAT_EQ(Layout.m_InputOffsetY, 0.0f);
-}
-
 TEST(QmSearchHeader, EmptySearchAnchorsLogoAtQuarterAndInputCardAtHalf)
 {
 	const CUIRect Viewport{20.0f, 30.0f, 900.0f, 600.0f};
 	for(int Image = 0; Image < qm_search_header::NUM_LOGOS; ++Image)
 	{
 		SCOPED_TRACE(Image);
-		const auto Layout = qm_search_header::Layout(Viewport, 100.0f, 1.0f, false, Image);
+		const auto Layout = qm_search_header::Layout(Viewport, 100.0f, 1.0f, Image);
 		ASSERT_GT(Layout.m_Logo.h, 0.0f);
 		EXPECT_FLOAT_EQ(Layout.m_Logo.x + Layout.m_Logo.w * 0.5f, Viewport.x + Viewport.w * 0.5f);
 		EXPECT_NEAR(Layout.m_Logo.y + Layout.m_Logo.h * 0.5f, Viewport.y + Viewport.h * 0.25f, 0.001f);
@@ -156,7 +146,7 @@ TEST(QmSearchHeader, ChangingInputCardHeightKeepsItsCenterAtHalf)
 	for(const float InputHeight : aInputHeights)
 	{
 		SCOPED_TRACE(InputHeight);
-		const auto Layout = qm_search_header::Layout(Viewport, InputHeight, 1.0f, false, 0);
+		const auto Layout = qm_search_header::Layout(Viewport, InputHeight, 1.0f, 0);
 		ASSERT_GT(Layout.m_Logo.h, 0.0f);
 		EXPECT_NEAR(Layout.m_Logo.y + Layout.m_Logo.h * 0.5f, Viewport.y + Viewport.h * 0.25f, 0.001f);
 		EXPECT_FLOAT_EQ(Layout.m_InputOffsetY + InputHeight * 0.5f, Viewport.h * 0.5f);
@@ -167,7 +157,7 @@ TEST(QmSearchHeader, ChangingInputCardHeightKeepsItsCenterAtHalf)
 TEST(QmSearchHeader, LargeScaleKeepsQuarterAndHalfAnchorsWhenSpaceAllows)
 {
 	const CUIRect Viewport{20.0f, 30.0f, 1400.0f, 1200.0f};
-	const auto Layout = qm_search_header::Layout(Viewport, 240.0f, 2.0f, false, 1);
+	const auto Layout = qm_search_header::Layout(Viewport, 240.0f, 2.0f, 1);
 	ASSERT_GT(Layout.m_Logo.h, 0.0f);
 	EXPECT_NEAR(Layout.m_Logo.y + Layout.m_Logo.h * 0.5f, Viewport.y + Viewport.h * 0.25f, 0.001f);
 	EXPECT_FLOAT_EQ(Layout.m_InputOffsetY + 120.0f, Viewport.h * 0.5f);
@@ -177,7 +167,7 @@ TEST(QmSearchHeader, LargeScaleKeepsQuarterAndHalfAnchorsWhenSpaceAllows)
 TEST(QmSearchHeader, SmallViewportAndLargeScaleKeepHeaderInsideViewport)
 {
 	const CUIRect Viewport{20.0f, 30.0f, 180.0f, 260.0f};
-	const auto Layout = qm_search_header::Layout(Viewport, 120.0f, 2.0f, false, 0);
+	const auto Layout = qm_search_header::Layout(Viewport, 120.0f, 2.0f, 0);
 	EXPECT_GT(Layout.m_Logo.h, 0.0f);
 	EXPECT_GE(Layout.m_Logo.x, Viewport.x);
 	EXPECT_GE(Layout.m_Logo.y, Viewport.y);
@@ -189,7 +179,7 @@ TEST(QmSearchHeader, SmallViewportAndLargeScaleKeepHeaderInsideViewport)
 
 TEST(QmSearchHeader, VeryShortViewportReservesSpaceForInput)
 {
-	const auto Layout = qm_search_header::Layout({0.0f, 0.0f, 200.0f, 130.0f}, 100.0f, 1.0f, false, 0);
+	const auto Layout = qm_search_header::Layout({0.0f, 0.0f, 200.0f, 130.0f}, 100.0f, 1.0f, 0);
 	EXPECT_FLOAT_EQ(Layout.m_Logo.h, 0.0f);
 	EXPECT_FLOAT_EQ(Layout.m_InputOffsetY, 15.0f);
 }
@@ -229,7 +219,7 @@ TEST(QmSearchHeader, EachImageKeepsItsVisibleArtworkAspectRatio)
 	const float aExpectedAspects[] = {1505.0f / 497.0f, 1505.0f / 634.0f, 1285.0f / 431.0f};
 	for(int Image = 0; Image < qm_search_header::NUM_LOGOS; ++Image)
 	{
-		const auto Layout = qm_search_header::Layout({0.0f, 0.0f, 600.0f, 400.0f}, 100.0f, 1.0f, false, Image);
+		const auto Layout = qm_search_header::Layout({0.0f, 0.0f, 600.0f, 400.0f}, 100.0f, 1.0f, Image);
 		ASSERT_GT(Layout.m_Logo.h, 0.0f);
 		EXPECT_EQ(Layout.m_LogoIndex, Image);
 		EXPECT_NEAR(Layout.m_Logo.w / Layout.m_Logo.h, aExpectedAspects[Image], 0.001f) << Image;
@@ -242,7 +232,7 @@ TEST(QmSearchHeader, SubtitleUsesMiddleSeventyPercentOfViewport)
 	{
 		SCOPED_TRACE(Width);
 		const CUIRect Viewport{20.0f, 30.0f, Width, 600.0f};
-		const auto Layout = qm_search_header::Layout(Viewport, 100.0f, 1.0f, false, 0);
+		const auto Layout = qm_search_header::Layout(Viewport, 100.0f, 1.0f, 0);
 		ASSERT_GT(Layout.m_Subtitle.h, 0.0f);
 		EXPECT_FLOAT_EQ(Layout.m_Subtitle.w, Width * 0.7f);
 		EXPECT_NEAR(Layout.m_Subtitle.x - Viewport.x, Width * 0.15f, 0.001f);
@@ -258,7 +248,7 @@ TEST(QmSearchHeader, MultilineSubtitleReservesHeightBeforeInput)
 		const CUIRect Viewport{20.0f, 30.0f, 900.0f, 600.0f * Scale};
 		const float TextHeight = 80.0f * Scale;
 		const float InputHeight = 100.0f * Scale;
-		const auto Layout = qm_search_header::Layout(Viewport, InputHeight, Scale, false, 0, TextHeight);
+		const auto Layout = qm_search_header::Layout(Viewport, InputHeight, Scale, 0, TextHeight);
 		ASSERT_GT(Layout.m_Logo.h, 0.0f);
 		EXPECT_FLOAT_EQ(Layout.m_Subtitle.h, TextHeight);
 		EXPECT_GT(Layout.m_Subtitle.y, Layout.m_Logo.y + Layout.m_Logo.h);
@@ -274,11 +264,11 @@ TEST(QmSearchHeader, WrappingSubtitleKeepsLogoSizeAndMovesInputBelowText)
 	for(int Image = 0; Image < qm_search_header::NUM_LOGOS; ++Image)
 	{
 		SCOPED_TRACE(Image);
-		const auto SingleLine = qm_search_header::Layout(Viewport, InputHeight, 1.0f, false, Image);
+		const auto SingleLine = qm_search_header::Layout(Viewport, InputHeight, 1.0f, Image);
 		for(const float TextHeight : {50.0f, 80.0f, 300.0f})
 		{
 			SCOPED_TRACE(TextHeight);
-			const auto Wrapped = qm_search_header::Layout(Viewport, InputHeight, 1.0f, false, Image, TextHeight);
+			const auto Wrapped = qm_search_header::Layout(Viewport, InputHeight, 1.0f, Image, TextHeight);
 			EXPECT_FLOAT_EQ(Wrapped.m_Logo.w, SingleLine.m_Logo.w);
 			EXPECT_FLOAT_EQ(Wrapped.m_Logo.h, SingleLine.m_Logo.h);
 			EXPECT_GE(Wrapped.m_Logo.y, Viewport.y);
@@ -289,6 +279,63 @@ TEST(QmSearchHeader, WrappingSubtitleKeepsLogoSizeAndMovesInputBelowText)
 			EXPECT_LE(Wrapped.m_InputOffsetY + InputHeight, Viewport.h);
 		}
 	}
+}
+
+TEST(QmSearchHeader, GlobalSearchLayoutCentersHeroFieldAndDocksResultsAboveComposer)
+{
+	const CUIRect Viewport{20.0f, 30.0f, 900.0f, 600.0f};
+	const float BodySize = 20.0f;
+	const auto Hero = qm_search_header::ResolveGlobalSearchLayout(Viewport, BodySize, 1.0f, false, 220.0f);
+	EXPECT_FALSE(Hero.m_Docked);
+	EXPECT_FLOAT_EQ(Hero.m_Field.y, Viewport.y + 220.0f);
+	EXPECT_FLOAT_EQ(Hero.m_Field.x + Hero.m_Field.w * 0.5f, Viewport.x + Viewport.w * 0.5f);
+	EXPECT_FLOAT_EQ(Hero.m_Field.h, 60.0f);
+	EXPECT_FLOAT_EQ(Hero.m_ResultsViewport.h, 0.0f);
+
+	const auto Docked = qm_search_header::ResolveGlobalSearchLayout(Viewport, BodySize, 1.0f, true);
+	EXPECT_TRUE(Docked.m_Docked);
+	EXPECT_FLOAT_EQ(Docked.m_Field.x + Docked.m_Field.w * 0.5f, Viewport.x + Viewport.w * 0.5f);
+	EXPECT_FLOAT_EQ(Docked.m_Field.y + Docked.m_Field.h + ui_token::global_search::DOCKED_BOTTOM_MARGIN, Viewport.y + Viewport.h);
+	EXPECT_FLOAT_EQ(Docked.m_ResultsViewport.y, Viewport.y);
+	EXPECT_FLOAT_EQ(Docked.m_ResultsViewport.h + ui_token::global_search::RESULTS_GAP + Docked.m_Field.h + ui_token::global_search::DOCKED_BOTTOM_MARGIN, Viewport.h);
+	EXPECT_LE(Docked.m_ResultsViewport.y + Docked.m_ResultsViewport.h, Docked.m_Field.y);
+}
+
+TEST(QmSearchHeader, GlobalSearchFieldNeverExceedsNarrowViewport)
+{
+	const CUIRect Viewport{10.0f, 20.0f, 180.0f, 260.0f};
+	for(const bool Docked : {false, true})
+	{
+		SCOPED_TRACE(Docked);
+		const auto Layout = qm_search_header::ResolveGlobalSearchLayout(Viewport, 20.0f, 2.0f, Docked, 80.0f);
+		EXPECT_FLOAT_EQ(Layout.m_Field.w, Viewport.w);
+		EXPECT_GE(Layout.m_Field.x, Viewport.x);
+		EXPECT_LE(Layout.m_Field.x + Layout.m_Field.w, Viewport.x + Viewport.w + 0.001f);
+		EXPECT_GE(Layout.m_Field.y, Viewport.y);
+		EXPECT_LE(Layout.m_Field.y + Layout.m_Field.h, Viewport.y + Viewport.h + 0.001f);
+	}
+}
+
+TEST(QmSearchHeader, SearchHintKeepsSuggestionAndTabChipInsideTheField)
+{
+	const CUIRect Content{100.0f, 40.0f, 500.0f, 60.0f};
+	const auto Hint = qm_search_header::ResolveSearchHintLayout(Content, 180.0f, 48.0f, 36.0f, 28.0f, 1.0f);
+	EXPECT_FLOAT_EQ(Hint.m_Suggestion.x, Content.x);
+	EXPECT_FLOAT_EQ(Hint.m_Key.x, Content.x + 180.0f + ui_token::global_search::HINT_GAP);
+	EXPECT_GE(Hint.m_Key.x, Hint.m_Suggestion.x + Hint.m_Suggestion.w);
+	EXPECT_LE(Hint.m_Action.x + Hint.m_Action.w, Content.x + Content.w + 0.001f);
+	EXPECT_GE(Hint.m_Key.y, Content.y);
+	EXPECT_LE(Hint.m_Key.y + Hint.m_Key.h, Content.y + Content.h);
+}
+
+TEST(QmSearchHeader, LongSuggestionLeavesTheTabChipVisible)
+{
+	const CUIRect Content{100.0f, 40.0f, 300.0f, 60.0f};
+	const auto Hint = qm_search_header::ResolveSearchHintLayout(Content, 900.0f, 48.0f, 36.0f, 28.0f, 1.0f);
+	EXPECT_LT(Hint.m_Suggestion.w, Content.w);
+	EXPECT_GE(Hint.m_Key.x, Content.x);
+	EXPECT_LE(Hint.m_Key.x + Hint.m_Key.w, Content.x + Content.w + 0.001f);
+	EXPECT_LE(Hint.m_Action.x + Hint.m_Action.w, Content.x + Content.w + 0.001f);
 }
 
 TEST(QmSearchHeader, SessionSelectsDistinctShortSuggestionsExcludingCurrentPlaceholder)

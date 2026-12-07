@@ -50,6 +50,27 @@ TEST(DdnetMapDifficultyCache, InvalidReloadDoesNotReplaceUsableEntries)
 	EXPECT_EQ(Catalog.Find("Reef"), pEntry);
 }
 
+TEST(DdnetMapDifficultyCache, LegacyCacheWithoutPointsIsFilledFromSql)
+{
+	constexpr char aCache[] = R"({"version":1,"entries":[{"name":"Reef","type":"Brutal","difficulty":4}]})";
+	constexpr char aSql[] = R"sql(
+		CREATE TABLE map_difficulty (map_name TEXT NOT NULL, category TEXT NOT NULL, stars INTEGER NOT NULL, points INTEGER NOT NULL DEFAULT -1);
+		INSERT INTO map_difficulty VALUES ('Reef', 'Brutal', 4, 27);
+	)sql";
+	CQmMapDifficultyCatalog Catalog;
+	ASSERT_TRUE(Catalog.LoadDdnetCacheJson(aCache, sizeof(aCache) - 1));
+	const auto *pCached = Catalog.Find("Reef");
+	ASSERT_NE(pCached, nullptr);
+	EXPECT_EQ(pCached->m_Points, -1);
+	ASSERT_TRUE(Catalog.LoadSqlText(aSql, sizeof(aSql) - 1));
+	const auto *pMerged = Catalog.Find("Reef");
+	ASSERT_NE(pMerged, nullptr);
+	EXPECT_EQ(pMerged->m_Category, "Brutal");
+	EXPECT_EQ(pMerged->m_Stars, 4);
+	EXPECT_EQ(pMerged->m_Points, 27);
+	EXPECT_TRUE(Catalog.DdnetCacheDirty());
+}
+
 TEST(DdnetMapDifficultyCache, CachedDdnetStarsDoNotLeakAcrossCommunities)
 {
 	constexpr char aCache[] = R"({"version":1,"entries":[{"name":"SharedMap","type":"Brutal","difficulty":4}]})";
@@ -69,10 +90,10 @@ TEST(DdnetMapDifficultyCache, CachedDdnetStarsDoNotLeakAcrossCommunities)
 TEST(MapDifficultyCatalog, LoadsEntriesAndUsesCategoryHint)
 {
 	constexpr char aSql[] = R"sql(
-		CREATE TABLE map_difficulty (map_name TEXT NOT NULL, category TEXT NOT NULL, stars INTEGER NOT NULL);
-		INSERT INTO map_difficulty VALUES ('Alpha', 'Novice', 1);
-		INSERT INTO map_difficulty VALUES ('Alpha', 'Brutal', 4);
-		INSERT INTO map_difficulty VALUES ('Beta', 'Race', 0);
+		CREATE TABLE map_difficulty (map_name TEXT NOT NULL, category TEXT NOT NULL, stars INTEGER NOT NULL, points INTEGER NOT NULL DEFAULT -1);
+		INSERT INTO map_difficulty VALUES ('Alpha', 'Novice', 1, 4);
+		INSERT INTO map_difficulty VALUES ('Alpha', 'Brutal', 4, 24);
+		INSERT INTO map_difficulty VALUES ('Beta', 'Race', 0, 0);
 	)sql";
 
 	CQmMapDifficultyCatalog Catalog;
@@ -84,17 +105,32 @@ TEST(MapDifficultyCatalog, LoadsEntriesAndUsesCategoryHint)
 	EXPECT_EQ(pBrutal->m_MapName, "Alpha");
 	EXPECT_EQ(pBrutal->m_Category, "Brutal");
 	EXPECT_EQ(pBrutal->m_Stars, 4);
+	EXPECT_EQ(pBrutal->m_Points, 24);
 
 	const CQmMapDifficultyCatalog::SEntry *pFallback = Catalog.Find("ALPHA");
 	ASSERT_NE(pFallback, nullptr);
 	EXPECT_EQ(pFallback->m_Category, "Brutal");
 	EXPECT_EQ(pFallback->m_Stars, 4);
+	EXPECT_EQ(pFallback->m_Points, 24);
 
 	const CQmMapDifficultyCatalog::SEntry *pBeta = Catalog.Find("beta", "missing");
 	ASSERT_NE(pBeta, nullptr);
 	EXPECT_EQ(pBeta->m_Category, "Race");
 	EXPECT_EQ(pBeta->m_Stars, 0);
+	EXPECT_EQ(pBeta->m_Points, 0);
 	EXPECT_EQ(Catalog.Find("unknown"), nullptr);
+}
+
+TEST(MapDifficultyCatalog, LegacySqlWithoutPointsKeepsDifficultyUsable)
+{
+	constexpr char aSql[] = "CREATE TABLE map_difficulty(map_name,category,stars);"
+				"INSERT INTO map_difficulty VALUES('Legacy','Novice',1);";
+	CQmMapDifficultyCatalog Catalog;
+	ASSERT_TRUE(Catalog.LoadSqlText(aSql, sizeof(aSql) - 1));
+	const auto *pEntry = Catalog.Find("Legacy");
+	ASSERT_NE(pEntry, nullptr);
+	EXPECT_EQ(pEntry->m_Stars, 1);
+	EXPECT_EQ(pEntry->m_Points, -1);
 }
 
 TEST(MapDifficultyCatalog, RejectsMissingOrInvalidSchema)
@@ -239,6 +275,7 @@ TEST(MapDifficultyCatalog, AxiomAnnouncementProvidesThreeStarsAndDoesNotReplaceD
 	EXPECT_EQ(pEntry->m_Stars, 2);
 	EXPECT_EQ(pEntry->m_MaxStars, 3);
 	EXPECT_EQ(pEntry->m_Category, "简单");
+	EXPECT_EQ(pEntry->m_Points, 2);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★☆");
 	ASSERT_NE(Catalog.Find("SharedMap", "Novice"), nullptr);
 	EXPECT_EQ(Catalog.Find("SharedMap", "Novice")->m_Stars, 1);
@@ -255,6 +292,7 @@ TEST(MapDifficultyCatalog, AxiomCurrentAnnouncementStoresFiveStarGoresRating)
 	EXPECT_EQ(pEntry->m_Category, "疯狂");
 	EXPECT_EQ(pEntry->m_Stars, 3);
 	EXPECT_EQ(pEntry->m_MaxStars, 5);
+	EXPECT_EQ(pEntry->m_Points, 42);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★★☆☆");
 	EXPECT_EQ(Catalog.FindForServer(Server, "Novice"), pEntry);
 }
@@ -272,8 +310,10 @@ TEST(MapDifficultyCatalog, AxiomCurrentAnnouncementKeepsGoresAndAxraceRatingsInd
 	ASSERT_NE(pGores, nullptr);
 	ASSERT_NE(pRace, nullptr);
 	EXPECT_EQ(pGores->m_Category, "疯狂");
+	EXPECT_EQ(pGores->m_Points, 42);
 	EXPECT_STREQ(pGores->StarLabel(), "★★★☆☆");
 	EXPECT_EQ(pRace->m_Category, "古典.中阶");
+	EXPECT_EQ(pRace->m_Points, 42);
 	EXPECT_STREQ(pRace->StarLabel(), "★★★★★");
 }
 
@@ -284,6 +324,7 @@ TEST(MapDifficultyCatalog, AxiomCurrentAnnouncementAcceptsUnknownMapDuringDownlo
 	Server.m_aMap[0] = '\0';
 	ASSERT_TRUE(Catalog.RecordAxiomMotd(Server, AxiomCurrentMotd("SharedMap", "普通", "★★☆☆☆").c_str()));
 	ASSERT_NE(Catalog.FindForServer(AxiomServer()), nullptr);
+	EXPECT_EQ(Catalog.FindForServer(AxiomServer())->m_Points, 42);
 	EXPECT_STREQ(Catalog.FindForServer(AxiomServer())->StarLabel(), "★★☆☆☆");
 }
 
@@ -314,6 +355,11 @@ TEST(MapDifficultyCatalog, AxiomCurrentAnnouncementRejectsAmbiguousOrMalformedDi
 		SCOPED_TRACE(Motd);
 		EXPECT_FALSE(Catalog.RecordAxiomMotd(Server, Motd.c_str()));
 	}
+	std::string BadPoints = AxiomCurrentMotd("SharedMap", "疯狂", "★★★✰✰");
+	const size_t PointsPos = BadPoints.find("│ 分数：42");
+	ASSERT_NE(PointsPos, std::string::npos);
+	BadPoints.replace(PointsPos, str_length("│ 分数：42"), "│ 分数：bad");
+	EXPECT_FALSE(Catalog.RecordAxiomMotd(Server, BadPoints.c_str()));
 	EXPECT_EQ(Catalog.SerializeAxiomCache(), Before);
 }
 
@@ -329,6 +375,7 @@ TEST(MapDifficultyCatalog, AxiomScaleChangeReplacesLegacyRatingForSameMap)
 	ASSERT_NE(pEntry, nullptr);
 	EXPECT_EQ(pEntry->m_Stars, 3);
 	EXPECT_EQ(pEntry->m_MaxStars, 5);
+	EXPECT_EQ(pEntry->m_Points, 42);
 	const std::string Json = Catalog.SerializeAxiomCache();
 	EXPECT_NE(Json.find("\"max_stars\": 5"), std::string::npos);
 	EXPECT_EQ(Json.find("\"max_stars\": 3"), std::string::npos);
@@ -346,6 +393,7 @@ TEST(MapDifficultyCatalog, AxiomCurrentCacheRoundTripPreservesFiveStarScale)
 	ASSERT_NE(pEntry, nullptr);
 	EXPECT_EQ(pEntry->m_Category, "疯狂");
 	EXPECT_EQ(pEntry->m_MaxStars, 5);
+	EXPECT_EQ(pEntry->m_Points, 42);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★★☆☆");
 }
 

@@ -19,6 +19,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <utility>
 
 void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 {
@@ -28,13 +29,8 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 	Metrics.m_LineHeight = ui_token::server_filter::LINE_HEIGHT;
 	Metrics.m_BodySize = ui_token::server_filter::BODY_FONT_SIZE * CUi::ms_FontmodHeight;
 	Metrics.m_LineSpacing = ui_token::server_filter::LINE_SPACING;
-	Metrics.m_InputHeight = Metrics.m_LineHeight;
+	Metrics.m_InputHeight = ui_token::server_filter::CONTROL_HEIGHT;
 	Metrics.m_SectionGap = ui_token::server_filter::SECTION_GAP;
-	const auto Entry = [](int *pValue, const char *pTextId) {
-		SSettingsToggleEntry Result{pValue, pTextId, Localize(pTextId)};
-		Result.m_ShowCheckmark = true;
-		return Result;
-	};
 	const auto LabelHeight = [&](const char *pText, float Size) {
 		return std::max(Size, TextRender()->TextBoundingBox(Size, pText, -1, std::max(1.0f, View.w)).m_H);
 	};
@@ -75,16 +71,33 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		DrawLabel(pText, Metrics.m_BodySize, ui_token::color::TEXT_SECONDARY);
 		View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
 	};
+	// 快捷开关与下方难度/模式共用同一套筛选胶囊：纯文本居中，选中只换常亮底 + 描边，
+	// 不再额外画圆形指示与对勾。
+	const auto DrawChipToggleGroup = [&](std::initializer_list<std::pair<int *, const char *>> Entries) {
+		const int Count = (int)Entries.size();
+		if(Count <= 0)
+			return;
+		const IUiContext ChipContext = SettingsUiContext("server_browser_filter_quick_toggle");
+		const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, Count, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH,
+			ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
+		int Index = 0;
+		for(const auto &[pValue, pLabel] : Entries)
+		{
+			if(ui_widget::FilterChip(ChipContext, pValue, Chips.m_aRects[Index], Localize(pLabel), *pValue != 0, true, Metrics.m_BodySize))
+				*pValue ^= 1;
+			++Index;
+		}
+		View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
+	};
 
 	DrawSection(Localize("Common filters"));
-	DoSettingsToggleButtonGroup(-1, -1, -1, View, {
-							      Entry(&g_Config.m_BrFilterEmpty, Localizable("Has people playing")),
-							      Entry(&g_Config.m_BrFilterFull, Localizable("Server not full")),
-							      Entry(&g_Config.m_BrFilterFriends, Localizable("Show friends only")),
-							      Entry(&g_Config.m_BrFilterPw, Localizable("No password")),
-							      Entry(&g_Config.m_BrFilterLogin, Localizable("No login required")),
-						      },
-		Metrics);
+	DrawChipToggleGroup({
+		{&g_Config.m_BrFilterEmpty, Localizable("Has people playing")},
+		{&g_Config.m_BrFilterFull, Localizable("Server not full")},
+		{&g_Config.m_BrFilterFriends, Localizable("Show friends only")},
+		{&g_Config.m_BrFilterPw, Localizable("No password")},
+		{&g_Config.m_BrFilterLogin, Localizable("No login required")},
+	});
 
 	// 按地址筛选列表。注意与底部「服务器地址」输入框区分：那个是要连接的地址，这个只过滤列表，
 	// 不复用 m_UiServerAddress；它是引擎里 m_BrFilterServerAddress 的唯一入口。
@@ -96,27 +109,51 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		ui_widget::SInputFieldOptions AddressFilterOptions;
 		AddressFilterOptions.m_FontSize = Metrics.m_BodySize;
 		AddressFilterOptions.m_Clearable = true;
-		AddressFilterOptions.m_pPlaceholder = Localize("Server address:");
+		AddressFilterOptions.m_pPlaceholder = Localize("Server address filter");
 		if(ui_widget::InputField(SettingsUiContext("server_browser_filter_address"), &s_ServerAddressFilterInput, Input, AddressFilterOptions).m_Changed)
 			Client()->ServerBrowserUpdate();
+		GameClient()->m_Tooltips.DoToolTip(&s_ServerAddressFilterInput, &Input,
+			Localize("Filter by address; partial match supported. e.g. 127.0.0.1:8303"));
 	}
 
 	DrawSection(Localize("Player count"));
-	DoSettingsToggleButtonGroup(-1, -1, -1, View, {
-							      Entry(&g_Config.m_BrFilterSpectators, Localizable("Count players only")),
-							      Entry(&g_Config.m_BrFilterConnectingPlayers, Localizable("Filter connecting players")),
-						      },
-		Metrics);
+	{
+		// 「0 玩家」与底部快捷筛选共用同一份配置：右侧面板也要能设置只看空服。
+		char aEmptyOnlyLabel[32];
+		str_format(aEmptyOnlyLabel, sizeof(aEmptyOnlyLabel), "0 %s", Localize("Players"));
+		static int s_aPlayerCountChipIds[3];
+		const IUiContext ChipContext = SettingsUiContext("server_browser_filter_player_count");
+		const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 3, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH,
+			ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
+		int *pValues[] = {&g_Config.m_BrFilterSpectators, &g_Config.m_BrFilterConnectingPlayers, &g_Config.m_QmMapBrowserEmptyOnly};
+		const char *pLabels[] = {Localize("Count players only"), Localize("Filter connecting players"), aEmptyOnlyLabel};
+		bool EmptyOnlyChanged = false;
+		for(int Index = 0; Index < Chips.m_Count; ++Index)
+		{
+			if(ui_widget::FilterChip(ChipContext, &s_aPlayerCountChipIds[Index], Chips.m_aRects[Index], pLabels[Index], *pValues[Index] != 0, true, Metrics.m_BodySize))
+			{
+				*pValues[Index] ^= 1;
+				// 空服开关直接参与引擎过滤，改动后立即刷新；另外两项由下一帧的 Filter 接管。
+				if(Index == 2)
+					EmptyOnlyChanged = true;
+			}
+		}
+		if(EmptyOnlyChanged)
+			Client()->ServerBrowserUpdate();
+		View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
+	}
 
 	if(ServerBrowser()->CommunityCache().AnyRanksAvailable())
 	{
 		DrawSection(Localize("Map progress"));
 		const bool WasIndicatingFinished = g_Config.m_BrIndicateFinished != 0;
-		const SSettingsToggleEntry Finished = Entry(&g_Config.m_BrIndicateFinished, Localizable("Indicate map finish"));
 		if(WasIndicatingFinished)
-			DoSettingsToggleButtonGroup(-1, -1, -1, View, {Finished, Entry(&g_Config.m_BrFilterUnfinishedMap, Localizable("Unfinished map"))}, Metrics);
+			DrawChipToggleGroup({
+				{&g_Config.m_BrIndicateFinished, Localizable("Indicate map finish")},
+				{&g_Config.m_BrFilterUnfinishedMap, Localizable("Unfinished map")},
+			});
 		else
-			DoSettingsToggleButtonGroup(-1, -1, -1, View, {Finished}, Metrics);
+			DrawChipToggleGroup({{&g_Config.m_BrIndicateFinished, Localizable("Indicate map finish")}});
 		if(!g_Config.m_BrIndicateFinished)
 			g_Config.m_BrFilterUnfinishedMap = 0;
 		else if(!WasIndicatingFinished)
@@ -128,7 +165,7 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 	{
 		static int s_aStarChipIds[6];
 		const IUiContext ChipContext = SettingsUiContext("server_browser_filter_stars");
-		const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 6, ui_token::server_filter::CHIP_STAR_MIN_WIDTH, ResolveSettingsControlHeight(Metrics.m_BodySize), ui_token::server_filter::CHIP_GAP);
+		const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 6, ui_token::server_filter::CHIP_STAR_MIN_WIDTH, ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
 		int StarMask = g_Config.m_QmMapBrowserStarMask;
 		bool StarMaskChanged = false;
 		if(ui_widget::FilterChip(ChipContext, &s_aStarChipIds[0], Chips.m_aRects[0], Localize("All"), StarMask == 0, true, Metrics.m_BodySize))
@@ -170,7 +207,7 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		const auto DrawChipGroup = [&](const char *const *ppKeys, const char *const *ppLabels, int Count, int IdOffset, bool Translate) {
 			// 分类两两成对（Novice/Moderate、Brutal/Insane…）时四格一行正好排出两对，
 			// 五格一行会把族内配对拆开，反而更难扫。
-			const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, Count, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH, ResolveSettingsControlHeight(Metrics.m_BodySize), ui_token::server_filter::CHIP_GAP, ui_token::server_filter::CHIP_LABEL_PER_ROW);
+			const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, Count, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH, ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP, ui_token::server_filter::CHIP_LABEL_PER_ROW);
 			for(int Index = 0; Index < Chips.m_Count; ++Index)
 			{
 				const int Bit = QmMapVotes::MapBrowserCategoryBit(ppKeys[Index]);
@@ -183,10 +220,20 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 			View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
 		};
 		DrawChipGroup(s_apCategoryKeys, s_apCategoryKeys, NumCategories, 0, true);
-		// DDmaX 子系列：标题即族名，四个子类只留短名，避免长标签被省略成同一个前缀。
+		// DDmaX 子系列：中文族名「古典」后面保留规范英文族名，既不再误用「经典」，
+		// 也避免只剩「古典」时和工坊的 Classic 变体混淆。非中文语言族名本身
+		// 就是 DDmaX，不再重复成「DDmaX · DDmaX」。
+		const char *pDdmxFamily = Localize("DDmaX");
 		char aDdmxTitle[64];
-		str_format(aDdmxTitle, sizeof(aDdmxTitle), "%s · %s", Localize("DDmaX"), Localize("Classic"));
-		DrawSubsection(aDdmxTitle);
+		if(str_comp(pDdmxFamily, "DDmaX") == 0)
+		{
+			DrawSubsection(pDdmxFamily);
+		}
+		else
+		{
+			str_format(aDdmxTitle, sizeof(aDdmxTitle), "%s · DDmaX", pDdmxFamily);
+			DrawSubsection(aDdmxTitle);
+		}
 		DrawChipGroup(s_apDdmxKeys, s_apDdmxLabels, NumDdmx, NumCategories, false);
 		if(CategoryMaskChanged)
 		{

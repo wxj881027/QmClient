@@ -454,7 +454,7 @@ void CMenusSettingsControls::UpdateSearchMatches()
 	}
 }
 
-void CMenus::ResetSettingsControls()
+void CMenus::ResetSettingsControls() const
 {
 	GameClient()->m_Binds.SetDefaults();
 

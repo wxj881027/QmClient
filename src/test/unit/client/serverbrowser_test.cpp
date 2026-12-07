@@ -532,6 +532,34 @@ TEST(ServerBrowserPanelLayout, DecreasingHeightShrinksListBeforeStatusContent)
 	EXPECT_GE(Short.m_Status.y, Short.m_List.y + Short.m_List.h);
 }
 
+TEST(ServerBrowserPanelLayout, FriendsSearchBarSharesAddressInputBottomInset)
+{
+	const CUIRect View{8.0f, 16.0f, 960.0f, 500.0f};
+	const auto Panels = QmBrowserPanelLayout(View, false);
+	const auto Status = QmBrowserStatusLayout(Panels.m_StatusViewport, false);
+	const float AddressGap = (Panels.m_Status.y + Panels.m_Status.h) - (Status.m_AddressInput.y + Status.m_AddressInput.h);
+
+	const auto Search = QmFriendsSearchLayout(Panels.m_ToolboxContent,
+		ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT,
+		ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+	const float SearchGap = (Panels.m_Toolbox.y + Panels.m_Toolbox.h) - (Search.m_SearchBar.y + Search.m_SearchBar.h);
+
+	EXPECT_NEAR(AddressGap, SearchGap, 0.5f);
+	EXPECT_FLOAT_EQ(SearchGap, ui_token::panel::PADDING + ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET);
+	EXPECT_FLOAT_EQ(Search.m_SearchBar.h, ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+	EXPECT_FLOAT_EQ(Search.m_Results.h, ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT);
+	EXPECT_FLOAT_EQ(Search.m_Results.y + Search.m_Results.h + ui_token::server_browser::FRIENDS_SEARCH_RESULT_GAP, Search.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Search.m_SearchBar.y + Search.m_SearchBar.h,
+		Panels.m_ToolboxContent.y + Panels.m_ToolboxContent.h - ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET);
+	ExpectBrowserRectWithin(Search.m_Results, Panels.m_ToolboxContent);
+	ExpectBrowserRectWithin(Search.m_SearchBar, Panels.m_ToolboxContent);
+
+	const auto Empty = QmFriendsSearchLayout(Panels.m_ToolboxContent, 0.0f, ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+	EXPECT_FLOAT_EQ(Empty.m_Results.h, 0.0f);
+	EXPECT_FLOAT_EQ(Empty.m_SearchBar.y, Search.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Empty.m_SearchBar.h, Search.m_SearchBar.h);
+}
+
 TEST(ServerBrowserPanelLayout, ExtremelyLowViewportClipsContentWithoutCompressingControls)
 {
 	for(float Height : {0.0f, 1.0f, 20.0f, 60.0f, 80.0f})
@@ -551,27 +579,16 @@ TEST(ServerBrowserPanelLayout, ExtremelyLowViewportClipsContentWithoutCompressin
 	}
 }
 
-TEST(ServerBrowserStatusLayout, NarrowContentStacksFieldsFilterAndActionsWithoutOverlap)
+TEST(ServerBrowserStatusLayout, NarrowContentStacksFieldsAndActionsWithoutOverlap)
 {
 	const CUIRect Area{40.0f, 50.0f, 180.0f, 40.0f};
 	const auto Layout = QmBrowserStatusLayout(Area, true);
 	EXPECT_GE(Layout.m_SearchInput.y, Layout.m_SearchLabel.y + Layout.m_SearchLabel.h);
 	EXPECT_GE(Layout.m_ExcludeLabel.y, Layout.m_SearchInput.y + Layout.m_SearchInput.h);
 	EXPECT_GE(Layout.m_AddressLabel.y, Layout.m_ExcludeInput.y + Layout.m_ExcludeInput.h);
-	EXPECT_GE(Layout.m_MapFilter.y, Layout.m_AddressInput.y + Layout.m_AddressInput.h);
-	EXPECT_GE(Layout.m_Players.y, Layout.m_MapFilter.y + Layout.m_MapFilter.h);
+	EXPECT_GE(Layout.m_Players.y, Layout.m_AddressInput.y + Layout.m_AddressInput.h);
 	EXPECT_GE(Layout.m_RefreshButton.y, Layout.m_Servers.y + Layout.m_Servers.h);
 	EXPECT_GE(Layout.m_ConnectButton.x, Layout.m_RefreshButton.x + Layout.m_RefreshButton.w);
-}
-
-TEST(ServerBrowserStatusLayout, MapFilterRemainsWideEnoughToRenderAcrossInlineTransition)
-{
-	for(float Width : {549.0f, 550.0f, 600.0f, 666.0f, 667.0f})
-	{
-		SCOPED_TRACE(Width);
-		const auto Layout = QmBrowserStatusLayout({0.0f, 0.0f, Width, 100.0f}, false);
-		EXPECT_GE(Layout.m_MapFilter.w, 150.0f);
-	}
 }
 
 TEST(ServerBrowserStatusLayout, WidthTransitionsKeepEveryControlWithinMeasuredContent)
@@ -584,42 +601,20 @@ TEST(ServerBrowserStatusLayout, WidthTransitionsKeepEveryControlWithinMeasuredCo
 		for(const CUIRect &Rect : {Layout.m_RefreshBar, Layout.m_SearchLabel, Layout.m_SearchInput,
 			    Layout.m_ExcludeLabel, Layout.m_ExcludeInput, Layout.m_AddressLabel, Layout.m_AddressInput,
 			    Layout.m_Players, Layout.m_Servers, Layout.m_RefreshButton, Layout.m_ConnectButton,
-			    Layout.m_MapFilter, Layout.m_Notice})
+			    Layout.m_Notice})
 			ExpectBrowserRectWithin(Rect, Content);
 		EXPECT_FLOAT_EQ(Layout.m_SearchInput.h, 20.0f);
 		EXPECT_FLOAT_EQ(Layout.m_ConnectButton.h, 24.0f);
 	}
 }
 
-TEST(ServerBrowserMapFilterLayout, SliderSwitchesAndStateLabelStayInsideTheirColumns)
+TEST(ServerBrowserStatusLayout, WideContentCapsTheInputColumn)
 {
-	for(float Width : {1.0f, 30.0f, 80.0f, 140.0f, 220.0f, 350.0f})
-	{
-		SCOPED_TRACE(Width);
-		const CUIRect Area{10.0f, 20.0f, Width, 64.0f};
-		const auto Layout = QmBrowserMapFilterLayout(Area, 1200.0f);
-		for(const CUIRect &Rect : {Layout.m_Heading, Layout.m_CurrentLabel, Layout.m_Slider,
-			    Layout.m_EmptyGroup, Layout.m_EmptyLabel, Layout.m_EmptyToggle,
-			    Layout.m_FavoriteGroup, Layout.m_FavoriteLabel, Layout.m_FavoriteToggle, Layout.m_FavoriteIcon})
-			ExpectBrowserRectWithin(Rect, Area);
-		EXPECT_GE(Layout.m_Slider.x, Layout.m_CurrentLabel.x + Layout.m_CurrentLabel.w);
-		EXPECT_GE(Layout.m_EmptyToggle.x, Layout.m_EmptyLabel.x + Layout.m_EmptyLabel.w);
-		EXPECT_GE(Layout.m_FavoriteToggle.x, Layout.m_FavoriteLabel.x + Layout.m_FavoriteLabel.w);
-		EXPECT_GE(Layout.m_FavoriteIcon.x, Layout.m_FavoriteToggle.x + Layout.m_FavoriteToggle.w);
-		EXPECT_FLOAT_EQ(Layout.m_ContentHeight, QmBrowserMapFilterContentHeight(Width));
-	}
-}
-
-TEST(ServerBrowserMapFilterLayout, StateLabelAndSliderShareARowAboveBothSwitches)
-{
-	const CUIRect Area{10.0f, 20.0f, 320.0f, 64.0f};
-	const auto Layout = QmBrowserMapFilterLayout(Area, 60.0f);
-	EXPECT_FLOAT_EQ(Layout.m_Slider.y, Layout.m_CurrentLabel.y);
-	EXPECT_GT(Layout.m_Slider.w, 100.0f);
-	// 开关行整体位于滑条行下方，且空服开关与收藏组分占左右两半，互不重叠。
-	EXPECT_GT(Layout.m_EmptyGroup.y, Layout.m_CurrentLabel.y + Layout.m_CurrentLabel.h);
-	EXPECT_GT(Layout.m_FavoriteGroup.y, Layout.m_CurrentLabel.y + Layout.m_CurrentLabel.h);
-	EXPECT_LE(Layout.m_EmptyGroup.x + Layout.m_EmptyGroup.w, Layout.m_FavoriteGroup.x);
+	const auto Layout = QmBrowserStatusLayout({0.0f, 0.0f, 1600.0f, 100.0f}, false);
+	const float FieldWidth = Layout.m_AddressInput.x + Layout.m_AddressInput.w - Layout.m_AddressLabel.x;
+	EXPECT_FLOAT_EQ(FieldWidth, ui_token::server_browser::STATUS_FIELD_MAX_WIDTH);
+	// 输入列封顶后，右侧的在线人数与刷新/连接仍贴住面板右边。
+	EXPECT_FLOAT_EQ(Layout.m_ConnectButton.x + Layout.m_ConnectButton.w, 1600.0f);
 }
 
 TEST(ServerBrowserPanelLayout, ResizeRecoveryRestoresOriginalContentAndListAllocation)
@@ -824,45 +819,133 @@ TEST_F(CServerBrowserStateTest, QmClientCountSortFollowsPushedDistributionInBoth
 	EXPECT_EQ(m_Browser.SortedGet(2)->m_QmClientCount, 7);
 }
 
-TEST_F(CServerBrowserStateTest, DifficultySortRanksKnownMapsByStarsAndUnknownsLast)
+TEST_F(CServerBrowserStateTest, DifficultySortUsesPointsAndKeepsUnknownsLast)
 {
-	// 难度排序依赖客户端注入的星级回调；未收录地图（-1）升序排最后。
-	CServerBrowserTestAccess::SetDifficultyStarsFunction(m_Browser, [](const CServerInfo *pInfo) {
+	// 难度排序依赖客户端注入的排序键：全局按分数排序，娱乐图的 0 分也参与；
+	// 未收录地图始终排后。
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [](const CServerInfo *pInfo) {
+		SQmMapDifficultySortKey Key;
 		if(str_comp(pInfo->m_aMap, "One Star") == 0)
-			return 1;
-		if(str_comp(pInfo->m_aMap, "Three Stars") == 0)
-			return 3;
-		if(str_comp(pInfo->m_aMap, "Five Stars") == 0)
-			return 5;
-		return -1;
+			Key = {1, 20};
+		else if(str_comp(pInfo->m_aMap, "Three Stars") == 0)
+			Key = {3, 60};
+		else if(str_comp(pInfo->m_aMap, "Five Stars") == 0)
+			Key = {5, 120};
+		else if(str_comp(pInfo->m_aMap, "Fun Map") == 0)
+			Key = {0, 0};
+		return Key;
 	});
 	AddServer("127.0.0.1:8303", "Unknown", "Unknown Map");
 	AddServer("127.0.0.1:8304", "Hard", "Five Stars");
 	AddServer("127.0.0.1:8305", "Easy", "One Star");
 	AddServer("127.0.0.1:8306", "Mid", "Three Stars");
+	AddServer("127.0.0.1:8307", "Fun", "Fun Map");
 	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
 	CServerBrowserTestAccess::Sort(m_Browser);
-	ASSERT_EQ(m_Browser.NumSortedServers(), 4);
-	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "One Star");
-	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Three Stars");
-	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Five Stars");
-	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Unknown Map");
+	ASSERT_EQ(m_Browser.NumSortedServers(), 5);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Fun Map");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "One Star");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Three Stars");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Five Stars");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Unknown Map");
 
 	g_Config.m_BrSortOrder = 1;
 	CServerBrowserTestAccess::Sort(m_Browser);
-	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Unknown Map");
-	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Five Stars");
-	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Three Stars");
-	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "One Star");
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Five Stars");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Three Stars");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "One Star");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Fun Map");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Unknown Map");
 
 	// 未注入回调时全部视为未收录：排序退化为保持过滤顺序。
-	CServerBrowserTestAccess::SetDifficultyStarsFunction(m_Browser, nullptr);
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, nullptr);
 	g_Config.m_BrSortOrder = 0;
 	CServerBrowserTestAccess::Sort(m_Browser);
 	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Unknown Map");
 	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Five Stars");
 	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "One Star");
 	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Three Stars");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Fun Map");
+}
+
+TEST_F(CServerBrowserStateTest, DifficultySortUsesPointsBeforeStars)
+{
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [](const CServerInfo *pInfo) {
+		SQmMapDifficultySortKey Key;
+		if(str_comp(pInfo->m_aMap, "High Stars Low Points") == 0)
+			Key = {5, 50};
+		else if(str_comp(pInfo->m_aMap, "Low Stars High Points") == 0)
+			Key = {1, 500};
+		else if(str_comp(pInfo->m_aMap, "No Points") == 0)
+			Key = {3, -1};
+		else if(str_comp(pInfo->m_aMap, "Fun Map") == 0)
+			Key = {0, 0};
+		return Key;
+	});
+	AddServer("127.0.0.1:8303", "Unknown", "Unknown Map");
+	AddServer("127.0.0.1:8304", "Fun", "Fun Map");
+	AddServer("127.0.0.1:8305", "NoPoints", "No Points");
+	AddServer("127.0.0.1:8306", "HighStars", "High Stars Low Points");
+	AddServer("127.0.0.1:8307", "LowStars", "Low Stars High Points");
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	g_Config.m_BrSortOrder = 0;
+	CServerBrowserTestAccess::Sort(m_Browser);
+	ASSERT_EQ(m_Browser.NumSortedServers(), 5);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Fun Map");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "High Stars Low Points");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Low Stars High Points");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "No Points");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Unknown Map");
+
+	g_Config.m_BrSortOrder = 1;
+	CServerBrowserTestAccess::Sort(m_Browser);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Low Stars High Points");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "High Stars Low Points");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Fun Map");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "No Points");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Unknown Map");
+}
+
+TEST_F(CServerBrowserStateTest, DifficultySortUsesPointsAcrossCategories)
+{
+	// 官方分数表本身跨类别递增：简单 5 星 5 分、中阶 1 星 7 分、疯狂 1 星 18 分、
+	// 疯狂（Insane）1 星 34 分，因此按分数排序时不会出现简单图沉底。
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [](const CServerInfo *pInfo) {
+		SQmMapDifficultySortKey Key;
+		if(str_comp(pInfo->m_aMap, "Novice") == 0)
+			Key = {5, 5};
+		else if(str_comp(pInfo->m_aMap, "Moderate") == 0)
+			Key = {1, 7};
+		else if(str_comp(pInfo->m_aMap, "Brutal") == 0)
+			Key = {1, 18};
+		else if(str_comp(pInfo->m_aMap, "Insane") == 0)
+			Key = {1, 34};
+		else if(str_comp(pInfo->m_aMap, "Fun") == 0)
+			Key = {0, 0};
+		return Key;
+	});
+	AddServer("127.0.0.1:8303", "Novice", "Novice");
+	AddServer("127.0.0.1:8304", "Moderate", "Moderate");
+	AddServer("127.0.0.1:8305", "Brutal", "Brutal");
+	AddServer("127.0.0.1:8306", "Insane", "Insane");
+	AddServer("127.0.0.1:8307", "Fun", "Fun");
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	g_Config.m_BrSortOrder = 0;
+	CServerBrowserTestAccess::Sort(m_Browser);
+	ASSERT_EQ(m_Browser.NumSortedServers(), 5);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Fun");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Novice");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Moderate");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Brutal");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Insane");
+
+	g_Config.m_BrSortOrder = 1;
+	CServerBrowserTestAccess::Sort(m_Browser);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "Insane");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "Brutal");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "Moderate");
+	EXPECT_STREQ(m_Browser.SortedGet(3)->m_aMap, "Novice");
+	EXPECT_STREQ(m_Browser.SortedGet(4)->m_aMap, "Fun");
 }
 
 TEST_F(CServerBrowserStateTest, QmClientCountsStayCurrentWhileSortingByName)
