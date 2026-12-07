@@ -998,25 +998,37 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 	{
 		char aKey[64];
 		GameClient()->m_Binds.GetKey("toggle_scoreboard_cursor", aKey, sizeof(aKey));
-		char aHint[128];
-		if(aKey[0] == '\0')
-			str_format(aHint, sizeof(aHint), Localize("'%s' not bound."), "toggle_scoreboard_cursor");
-		else
-			str_format(aHint, sizeof(aHint), Localize("Press '%s' to show cursor."), aKey);
-		const float HintWidth = TextRender()->TextWidth(11.0f, aHint) + 2.0f * SCOREBOARD_FOOTER_PAD_X + 6.0f;
+		const bool Bound = aKey[0] != '\0';
+		const char *pHint = Bound ? Localize("Show cursor") : Localize("not bound");
+		const char *pKey = Bound ? aKey : "toggle_scoreboard_cursor";
+		const float KeyWidth = TextRender()->TextWidth(11.0f, pKey) + 2.0f * ui_token::spacing::XS;
+		const float HintWidth = TextRender()->TextWidth(11.0f, pHint) + KeyWidth + ui_token::spacing::XS + 2.0f * SCOREBOARD_FOOTER_PAD_X + 6.0f;
 		const CUIRect Hint = QmScoreboardFooterBlock(Footer, CursorY, HintWidth, 20.0f, 0.0f);
-		if(Hint.w > 0.0f)
-			RenderCursorHint(Hint, aHint);
+		if(Hint.w > 2.0f * SCOREBOARD_FOOTER_PAD_X)
+			RenderCursorHint(Hint, pHint, pKey, KeyWidth, Bound);
 	}
 }
 
-void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint)
+void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint, const char *pKey, float KeyWidth, bool Bound)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
 	Hint.Draw(ScoreboardUiColorSurface(ContentAlpha), IGraphics::CORNER_ALL, SCOREBOARD_PANEL_RADIUS);
-	CUIRect Label = Hint;
-	Label.x += SCOREBOARD_FOOTER_PAD_X;
-	Label.w = maximum(0.0f, Label.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
+	CUIRect Content, Label, Key;
+	Hint.VMargin(SCOREBOARD_FOOTER_PAD_X, &Content);
+	const float Gap = minimum(ui_token::spacing::XS, Content.w);
+	const float ChipWidth = minimum(KeyWidth, (Content.w - Gap) * 0.65f);
+	if(Bound)
+	{
+		Content.VSplitRight(ChipWidth, &Label, &Key);
+		Label.VSplitRight(Gap, &Label, nullptr);
+	}
+	else
+	{
+		Content.VSplitLeft(ChipWidth, &Key, &Label);
+		Label.VSplitLeft(Gap, nullptr, &Label);
+	}
+	Key.HMargin(2.0f, &Key);
+	Key.Draw(ScoreboardWithUiAlpha(ui_token::color::ACCENT_PRIMARY_DIM, ContentAlpha), IGraphics::CORNER_ALL, ui_token::radius::SMALL_MENU);
 	TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha));
 	TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(ContentAlpha));
 	SLabelProperties Props;
@@ -1024,6 +1036,8 @@ void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint)
 	Props.m_EllipsisAtEnd = true;
 	Props.m_MinimumFontSize = 9.0f;
 	Ui()->DoLabel(&Label, pHint, 11.0f, TEXTALIGN_MC, Props);
+	Props.m_MaxWidth = Key.w;
+	Ui()->DoLabel(&Key, pKey, 11.0f, TEXTALIGN_MC, Props);
 }
 
 void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
@@ -1970,7 +1984,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		// ping
 		if(g_Config.m_ClEnablePingColor)
 		{
-			TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA((300.0f - std::clamp(pInfo->m_Latency, 0, 300)) / 1000.0f, 1.0f, 0.5f)).WithMultipliedAlpha(ItemAlpha));
+			TextRender()->TextColor(CRenderTools::GetPingTextColor(pInfo->m_Latency).WithMultipliedAlpha(ItemAlpha));
 		}
 		else
 		{

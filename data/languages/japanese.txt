@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' があなたのチームをロックしました。レース開始後、キルするとチーム全員が死亡します。
 
-'%s' not bound.
-== 「%s」は割り当てられていません。
-
 '%s' unlocked your team.
 == '%s' があなたのチームのロックを解除しました。
 
@@ -811,7 +808,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
 
 Adjust main-world ghost visibility and the fast practice timer
-== 主世界ゴーストの表示と高速練習タイマーを調整
+== メインワールドのゴースト表示と高速プラクティスのタイマーを設定します
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -7006,7 +7003,7 @@ Go to keyframe
 == キーフレームへ移動
 
 Go!
-== ゴー！
+== 今だ！
 
 Gores
 == ゴア
@@ -9570,8 +9567,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == キック投票を開始するために必要な最小プレイヤー数
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 予約スロットを使用するための最小 rcon 認証レベル。4 = rcon 認証無効
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 予約スロットの使用に必要な最低 RCON 権限。"" にすると RCON 認証では予約スロットを使えません
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 最小チームサイズ（これより小さいチームでフィニッシュしてもチームランクは付与されません）
@@ -10466,6 +10463,9 @@ Not added
 
 Not applied
 == 適用しない
+
+not bound
+== 未割り当て
 
 NOT CONNECTED
 == 未接続
@@ -11846,9 +11846,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == マップを選択のボタンでファイルを選び、アップロード先のサーバーとプレイヤーを確認してからマップをアップロードのボタンを押します。キャンセルで中止できます。
-
-Press '%s' to show cursor.
-== '%s' を押すとカーソルが表示されます。
 
 Press a key…
 == キーを押してください…
@@ -14525,6 +14522,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == サーバー間追跡を表示
+
+Show cursor
+== カーソルを表示
 
 Show daily message to client
 == クライアントにデイリーメッセージを表示
@@ -17842,7 +17842,7 @@ Tuning parameter
 == 調整パラメーター
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== 「メイン世界のゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー内のすべての Tee が非表示になります。オンにすると、不透明度スライダーで表示の濃さを調整できます。コントロールで「高速練習」を開き、練習メニューのコマンドにキーを割り当ててください。
+== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 「水中で自動チャット」をオンにして送りたい「チャットメッセージ」を入力し、必要なら「水中で表情を送信」と表情 ID も設定します。
@@ -20081,6 +20081,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Esc または Tab を押して閉じる…
+
+[Important alert message]
+Tap to dismiss…
+== タップして閉じる…
 
 [Ingame controller mode]
 Absolute

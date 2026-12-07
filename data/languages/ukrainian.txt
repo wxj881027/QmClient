@@ -1925,9 +1925,6 @@ Update now
 Updating…
 == Оновлення…
 
-Uploading map data to GPU
-== Вивантаження даних мапи до відеокарти
-
 Use current map as background
 == Використовувати поточну мапу як тло
 
@@ -4200,4 +4197,38 @@ Activating mod weapon on %d: %s\n
 
 [data_version.h]
 You have probably only installed the TClient DDNet.exe which is not supported, please use the entire TClient folder
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
+Initializing layers
+== 
+
+Credits
+== 
+
+Join
+== 
+
+Hold Shift to be more precise.
+== 
+
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

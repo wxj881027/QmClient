@@ -515,3 +515,14 @@ TEST_F(HttpFileResult, FreshRequestCanPublishAfterFailedPublication)
 	EXPECT_EQ(Retry.State(), EHttpState::DONE);
 	EXPECT_EQ(Cached(), "new");
 }
+
+TEST_F(HttpFileResult, UnsolicitedNotModifiedKeepsTheCachedFile)
+{
+	CFileResultRequest Request(m_pStorage.get());
+	Request.SkipByFileTime(false);
+	ASSERT_TRUE(Request.Start());
+	Request.Complete(EHttpState::DONE, 304);
+	EXPECT_EQ(Request.State(), EHttpState::ERROR);
+	EXPECT_EQ(Cached(), "old");
+	EXPECT_FALSE(fs_is_file(Request.TemporaryPath()));
+}

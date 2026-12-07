@@ -129,14 +129,17 @@ fi
 function build_for_type() {
 	# Remove absolute build paths from binary
 	build_extra_cflags="-ffile-prefix-map=${ANDROID_TOOLCHAIN_ROOT}=ANDROID_TOOLCHAIN_ROOT"
+	build_ipo=OFF
 	if [[ "${BUILD_TYPE}" == "Release" ]]; then
 		build_extra_cflags="${build_extra_cflags} ${ANDROID_EXTRA_RELEASE_CFLAGS}"
+		build_ipo=ON
 	fi
 
 	cmake \
 		-H. \
 		-G "Ninja" \
 		-DPREFER_BUNDLED_LIBS=ON \
+		-DIPO="${build_ipo}" \
 		-DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
 		-DCMAKE_C_FLAGS="${build_extra_cflags}" \
 		-DCMAKE_CXX_FLAGS="${build_extra_cflags}" \

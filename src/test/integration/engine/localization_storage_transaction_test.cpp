@@ -275,3 +275,15 @@ TEST_F(LocalizationStorageTransaction, IndexCandidateKeepsMetadataAndExistingTru
 	EXPECT_EQ(German.m_CountryCode, 276);
 	EXPECT_EQ(German.m_vLanguageCodes, (std::vector<std::string>{"de", "de-DE"}));
 }
+
+TEST_F(LocalizationStorageTransaction, InvalidCountryCodesDoNotHideFollowingLanguages)
+{
+	Write("languages/index.txt",
+		"First\n== First\n== abc\n== aa\n"
+		"Second\n== Second\n== 999999\n== bb\n"
+		"German\n== Deutsch\n== 276\n== de\n");
+	m_Database.LoadIndexfile(m_pReadStorage.get(), nullptr);
+	ASSERT_EQ(m_Database.Languages().size(), 2u);
+	EXPECT_EQ(m_Database.Languages()[0].m_Name, "Deutsch");
+	EXPECT_EQ(m_Database.Languages()[0].m_CountryCode, 276);
+}

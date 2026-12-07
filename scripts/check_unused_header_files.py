@@ -50,6 +50,8 @@ def find_unused_header_files(directory):
 
 	used_files.add("pch.h")
 
+	used_files.add("pch.h")  # Precompiled header
+
 	return header_files - used_files
 
 

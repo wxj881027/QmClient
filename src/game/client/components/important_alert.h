@@ -22,6 +22,7 @@ class CImportantAlert : public CComponent
 	STextContainerIndex m_TitleTextContainerIndex;
 	STextContainerIndex m_MessageTextContainerIndex;
 	STextContainerIndex m_CloseHintTextContainerIndex;
+	bool m_CloseHintShownForTouch = false;
 	std::optional<CUIRect> m_DismissTouchRect;
 	std::optional<IInput::CTouchFinger> m_DismissTouchFinger;
 

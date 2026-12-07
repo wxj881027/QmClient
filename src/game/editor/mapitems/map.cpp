@@ -671,6 +671,7 @@ void CEditorMap::InsertEnvelope(int Index, std::shared_ptr<CEnvelope> &pEnvelope
 	m_SelectedEnvelope = MoveEnvelope(EnvelopeCount, Index);
 	DeselectEnvPoints();
 	m_SelectedQuadEnvelope = -1;
+	m_SelectedQuadEnvelopePoint = -1;
 }
 
 void CEditorMap::UpdateEnvelopeReferences(int Index, std::shared_ptr<CEnvelope> &pEnvelope, std::vector<std::shared_ptr<IEditorEnvelopeReference>> &vpEditorObjectReferences)
@@ -700,7 +701,8 @@ std::vector<std::shared_ptr<IEditorEnvelopeReference>> CEditorMap::DeleteEnvelop
 	auto vpEditorObjectReferences = VisitEnvelopeReferences(RemoveReference);
 
 	m_vpEnvelopes.erase(m_vpEnvelopes.begin() + Index);
-	RemoveReference(m_SelectedQuadEnvelope);
+	if(RemoveReference(m_SelectedQuadEnvelope))
+		m_SelectedQuadEnvelopePoint = -1;
 	if(Index == m_SelectedEnvelope)
 		DeselectEnvPoints();
 	else if(Index < m_SelectedEnvelope)

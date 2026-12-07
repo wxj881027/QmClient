@@ -10,6 +10,7 @@
 
 #include <engine/console.h>
 #include <engine/shared/linereader.h>
+#include <engine/shared/protocol.h>
 #include <engine/storage.h>
 
 #include <algorithm>
@@ -75,8 +76,13 @@ try
 			(void)LineReader.Get();
 			continue;
 		}
-		char aCountryCode[128];
-		str_copy(aCountryCode, pLine + 3);
+		int ParsedCountryCode;
+		if(!str_toint(pLine + 3, &ParsedCountryCode) || ParsedCountryCode < CountryCode::MINIMUM || ParsedCountryCode > CountryCode::MAXIMUM)
+		{
+			log_error("localization", "Invalid country code '%s' for language '%s'", pLine + 3, aEnglishName);
+			(void)LineReader.Get();
+			continue;
+		}
 
 		pLine = LineReader.Get();
 		if(!pLine)
@@ -107,7 +113,7 @@ try
 
 		char aFilename[IO_MAX_PATH_LENGTH];
 		str_format(aFilename, sizeof(aFilename), "languages/%s.txt", aEnglishName);
-		vLanguages.emplace_back(aNativeName, aFilename, str_toint(aCountryCode), vLanguageCodes);
+		vLanguages.emplace_back(aNativeName, aFilename, ParsedCountryCode, vLanguageCodes);
 	}
 
 	std::sort(vLanguages.begin(), vLanguages.end());

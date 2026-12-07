@@ -93,6 +93,7 @@ class CTestLogLogger : public ILogger
 {
 	std::mutex m_Mutex;
 	std::vector<std::string> m_vLines;
+	const bool m_Verbose = std::getenv("QM_TEST_VERBOSE") != nullptr;
 
 public:
 	void Log(const CLogMessage *pMessage) override
@@ -101,7 +102,10 @@ public:
 		if(CPredictionAllocationFailure::Active())
 			return;
 		std::lock_guard<std::mutex> Lock(m_Mutex);
-		m_vLines.emplace_back(pMessage->m_aLine, pMessage->m_LineLength);
+		if(m_Verbose)
+			std::fprintf(stderr, "%.*s\n", pMessage->m_LineLength, pMessage->m_aLine);
+		else
+			m_vLines.emplace_back(pMessage->m_aLine, pMessage->m_LineLength);
 	}
 
 	void Clear()

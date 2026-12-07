@@ -753,6 +753,12 @@ void CCharacter::OnDirectInput(const CNetObj_PlayerInput *pNewInput)
 	mem_copy(&m_LatestInput, pNewInput, sizeof(m_LatestInput));
 	m_NumInputs++;
 
+	if(pNewInput->m_PlayerFlags & PLAYERFLAG_SPEC_CAM)
+	{
+		m_LatestInput.m_TargetX = m_LatestPrevInput.m_TargetX;
+		m_LatestInput.m_TargetY = m_LatestPrevInput.m_TargetY;
+	}
+
 	// it is not allowed to aim in the center
 	if(m_LatestInput.m_TargetX == 0 && m_LatestInput.m_TargetY == 0)
 		m_LatestInput.m_TargetY = -1;
@@ -2488,8 +2494,7 @@ void CCharacter::DDRaceInit()
 	m_Paused = false;
 	m_DDRaceState = ERaceState::NONE;
 	m_PrevPos = m_Pos;
-	for(bool &Set : m_aSetSavePos)
-		Set = false;
+	std::fill(std::begin(m_aSetSavePos), std::end(m_aSetSavePos), false);
 	m_LastBroadcast = 0;
 	m_TeamBeforeSuper = 0;
 	m_Core.m_Id = GetPlayer()->GetCid();

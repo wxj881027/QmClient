@@ -679,9 +679,6 @@ Team %d
 Some map images could not be loaded. Check the local console for details.
 == Unele imagini ale hărții nu au putut fi încărcate. Verificați consola pentru detalii.
 
-Uploading map data to GPU
-== Se încarcă datele hărții pe placa grafică (GPU)
-
 Some map sounds could not be loaded. Check the local console for details.
 == Unele sunete ale hărții nu au putut fi încărcate. Verificați consola pentru detalii.
 
@@ -2175,13 +2172,13 @@ AntiPing: prediction margin
 
 [Graphics error]
 Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.
-== 
+== Memorie VRAM epuizată. Încearcă să setezi "cl_skins_loaded_max" la o valoare mai mică sau să elimini elementele personalizate (skin-uri, entități etc.), în special cele cu rezoluție mare.
 
 Press Ctrl+Shift+G to disable debug graphs.
-== 
+== Apăsați Ctrl+Shift+G pentru a dezactiva graficele de depanare.
 
 Team save in progress. You'll be able to load with '/load %s'
-== 
+== Salvarea echipei este în curs. Vei putea încărca folosind '/load %s'
 
 Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails
 == 
@@ -3387,4 +3384,38 @@ Changing name to %s near finish
 
 [translate]
 %s to %s failed: %s
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
+Initializing layers
+== 
+
+Credits
+== 
+
+Join
+== 
+
+Hold Shift to be more precise.
+== 
+
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

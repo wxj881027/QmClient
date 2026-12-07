@@ -1253,8 +1253,10 @@ public:
 	int m_PendingCustomAssetReloadStep = -1;
 	int m_PendingCustomAssetReloadFallback = -1;
 
-	struct SClientGameSkin
+	class CGameSkin
 	{
+	public:
+		bool m_Loaded = false;
 		// health armor hud
 		IGraphics::CTextureHandle m_SpriteHealthFull;
 		IGraphics::CTextureHandle m_SpriteHealthEmpty;
@@ -1340,11 +1342,12 @@ public:
 		}
 	};
 
-	SClientGameSkin m_GameSkin;
-	bool m_GameSkinLoaded = false;
+	CGameSkin m_GameSkin;
 
-	struct SClientParticlesSkin
+	class CParticlesSkin
 	{
+	public:
+		bool m_Loaded = false;
 		IGraphics::CTextureHandle m_SpriteParticleSlice;
 		IGraphics::CTextureHandle m_SpriteParticleBall;
 		IGraphics::CTextureHandle m_aSpriteParticleSplat[3];
@@ -1356,23 +1359,25 @@ public:
 		IGraphics::CTextureHandle m_aSpriteParticles[10];
 	};
 
-	SClientParticlesSkin m_ParticlesSkin;
-	bool m_ParticlesSkinLoaded = false;
+	CParticlesSkin m_ParticlesSkin;
 	int m_SpawnEventsProcessed = 0;
 	int m_SpawnEffectsDispatched = 0;
 	int m_SpawnEffectsFiltered = 0;
 	int m_SpawnParticleAddFailures = 0;
 
-	struct SClientEmoticonsSkin
+	class CEmoticonsSkin
 	{
+	public:
+		bool m_Loaded = false;
 		IGraphics::CTextureHandle m_aSpriteEmoticons[16];
 	};
 
-	SClientEmoticonsSkin m_EmoticonsSkin;
-	bool m_EmoticonsSkinLoaded = false;
+	CEmoticonsSkin m_EmoticonsSkin;
 
-	struct SClientHudSkin
+	class CHudSkin
 	{
+	public:
+		bool m_Loaded = false;
 		IGraphics::CTextureHandle m_SpriteHudAirjump;
 		IGraphics::CTextureHandle m_SpriteHudAirjumpEmpty;
 		IGraphics::CTextureHandle m_SpriteHudSolo;
@@ -1406,11 +1411,12 @@ public:
 		IGraphics::CTextureHandle m_SpriteHudDummyCopy;
 	};
 
-	SClientHudSkin m_HudSkin;
-	bool m_HudSkinLoaded = false;
+	CHudSkin m_HudSkin;
 
-	struct SClientExtrasSkin
+	class CExtrasSkin
 	{
+	public:
+		bool m_Loaded = false;
 		IGraphics::CTextureHandle m_SpriteParticleSnowflake;
 		IGraphics::CTextureHandle m_SpriteParticleSparkle;
 		IGraphics::CTextureHandle m_SpritePulley;
@@ -1418,8 +1424,7 @@ public:
 		IGraphics::CTextureHandle m_aSpriteParticles[4];
 	};
 
-	SClientExtrasSkin m_ExtrasSkin;
-	bool m_ExtrasSkinLoaded = false;
+	CExtrasSkin m_ExtrasSkin;
 
 	const std::vector<CSnapEntities> &SnapEntities() { return m_vSnapEntities; }
 

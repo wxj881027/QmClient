@@ -5479,6 +5479,20 @@ public:
 		int ByteOffset = pCursor->m_CharCount;
 		const auto TextOffset = [&]() { return pCursor->m_UseByteOffsets ? ByteOffset : pCursor->m_GlyphCount; };
 
+		const auto &&CheckChar = [&](vec2 CursorPos, float CharX, float CharWidth, float CharY) -> bool {
+			float AlignedCharTop = CharY - pCursor->m_AlignedFontSize;
+			float AlignedCharBottom = CharY + pCursor->m_AlignedLineSpacing;
+			if((RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) == 0)
+			{
+				AlignedCharTop = SafePixelAlign(AlignedCharTop, FakeToScreen.y, ScreenY0);
+				AlignedCharBottom = SafePixelAlign(AlignedCharBottom, FakeToScreen.y, ScreenY0);
+			}
+			return (CharX + CharWidth / 2.0f > CursorPos.x &&
+				       CursorPos.y >= AlignedCharTop &&
+				       CursorPos.y < AlignedCharBottom) ||
+			       (CursorPos.x >= pCursor->m_X &&
+				       CursorPos.y < AlignedCharTop);
+		};
 		const auto &&CheckInsideChar = [&](bool CheckOuter, vec2 CursorPos, float LastCharX, float LastCharWidth, float CharX, float CharWidth, float CharY) -> bool {
 			return (LastCharX - LastCharWidth / 2 <= CursorPos.x &&
 				       CharX + CharWidth / 2 > CursorPos.x &&
@@ -5497,9 +5511,7 @@ public:
 			}
 		};
 		const auto &&CheckOutsideChar = [&](bool CheckOuter, vec2 CursorPos, float CharX, float CharWidth, float CharY) -> bool {
-			return (CharX + CharWidth / 2 > CursorPos.x &&
-				       CursorPos.y >= CharY - pCursor->m_AlignedFontSize &&
-				       CursorPos.y < CharY + pCursor->m_AlignedLineSpacing) ||
+			return CheckChar(CursorPos, CharX, CharWidth, CharY) ||
 			       (CheckOuter &&
 				       CursorPos.y >= CharY + pCursor->m_AlignedLineSpacing);
 		};

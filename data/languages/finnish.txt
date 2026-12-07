@@ -1156,9 +1156,6 @@ Team %d
 Some map images could not be loaded. Check the local console for details.
 == Joitakin kartan kuvia ei voitu ladata. Tarkasta paikallinen konsoli yksityiskohtia varten.
 
-Uploading map data to GPU
-== Ladataan karttatietoja GPU:lle
-
 Some map sounds could not be loaded. Check the local console for details.
 == Joitakin kartan ääniä ei voitu ladata. Tarkasta paikallinen konsoli yksityiskohtia varten.
 
@@ -3387,4 +3384,38 @@ Changing name to %s near finish
 
 [translate]
 %s to %s failed: %s
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
+Initializing layers
+== 
+
+Credits
+== 
+
+Join
+== 
+
+Hold Shift to be more precise.
+== 
+
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

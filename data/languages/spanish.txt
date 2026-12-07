@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' bloqueó tu equipo. Después de que comience la carrera, matar matará a todos en tu equipo.
 
-'%s' not bound.
-== '%s' no está asignada.
-
 '%s' unlocked your team.
 == '%s' desbloqueó tu equipo.
 
@@ -811,7 +808,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == Ajustar la verbosidad del archivo de registro (-3=Ninguno, -2=Solo errores, -1=Advertencia, 0=Info, 1=Depuración, 2=Traza)
 
 Adjust main-world ghost visibility and the fast practice timer
-== Ajustar la visibilidad del fantasma del mundo principal y el temporizador de práctica rápida
+== Ajusta la visibilidad de los fantasmas del mundo principal y el temporizador de práctica rápida
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -7006,7 +7003,7 @@ Go to keyframe
 == Ir al fotograma clave
 
 Go!
-== ¡Vamos!
+== ¡Ya!
 
 Gores
 == Gores
@@ -9570,8 +9567,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Jugadores mínimos requeridos para iniciar una votación de expulsión
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Nivel mínimo de autenticación rcon para usar espacios reservados. 4 = autenticación rcon deshabilitada.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Nivel mínimo de autorización RCON para usar una plaza reservada. Con "", no se puede acceder a estas plazas mediante RCON.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Tamaño mínimo del equipo (terminar en un equipo más pequeño no otorgará rango de equipo).
@@ -10466,6 +10463,9 @@ Not added
 
 Not applied
 == No aplicado
+
+not bound
+== no bindeado
 
 NOT CONNECTED
 == NO CONECTADO
@@ -11846,9 +11846,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Pulsa seleccionar mapa para elegir un archivo, revisa el servidor y el jugador de destino de la subida y pulsa subir mapa; cancelar lo detiene.
-
-Press '%s' to show cursor.
-== Pulsa '%s' para mostrar el cursor.
 
 Press a key…
 == Presiona una tecla…
@@ -14525,6 +14522,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Mostrar seguimiento entre servidores
+
+Show cursor
+== Mostrar cursor
 
 Show daily message to client
 == Mostrar mensaje diario al cliente
@@ -17842,7 +17842,7 @@ Tuning parameter
 == Parámetro de ajuste
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Desactiva «Mostrar fantasma del mundo principal» para ocultar a todos los Tee del servidor, incluidos otros jugadores. Si está activado, el control de opacidad determina su visibilidad. En «Controles», abre «Práctica rápida» para asignar teclas a los comandos del menú de práctica.
+== Desactiva «Mostrar fantasma del mundo principal» para ocultar todos los Tees del servidor, incluidos los de otros jugadores. Si está activado, puedes ajustar su visibilidad con el control de opacidad. En «Controles», abre «Práctica rápida» para asignar teclas a los comandos del menú de práctica.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Activa «Chat automático en el agua», escribe el «Mensaje de chat» que quieras y, si lo deseas, activa «Enviar emoticono en el agua» con su ID.
@@ -20081,6 +20081,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Presiona Esc o Tabulador para descartar…
+
+[Important alert message]
+Tap to dismiss…
+== Toca para descartar…
 
 [Ingame controller mode]
 Absolute

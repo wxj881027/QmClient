@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s'가 당신의 팀을 잠갔습니다. 레이스가 시작된 후 죽으면 팀 전체가 사망합니다.
 
-'%s' not bound.
-== '%s'이(가) 바인딩되지 않았습니다.
-
 '%s' unlocked your team.
 == '%s'가 당신의 팀 잠금을 해제했습니다.
 
@@ -811,7 +808,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == 로그 파일 상세도 조정 (-3=없음, -2=오류만, -1=경고, 0=정보, 1=디버그, 2=추적)
 
 Adjust main-world ghost visibility and the fast practice timer
-== 메인 월드 고스트 표시와 빠른 연습 타이머 조정
+== 메인 월드 고스트 표시와 빠른 연습 타이머 설정
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -7006,7 +7003,7 @@ Go to keyframe
 == 키프레임으로 이동
 
 Go!
-== 출발!
+== 지금!
 
 Gores
 == 고어스
@@ -9570,8 +9567,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == 추방 투표를 시작하는 데 필요한 최소 플레이어 수
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 예약 슬롯을 사용하는 데 필요한 최소 rcon 인증 레벨. 4 = rcon 인증 비활성화
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 예약 슬롯을 사용하는 데 필요한 최소 RCON 권한. ""로 설정하면 RCON 인증으로 예약 슬롯을 사용할 수 없습니다
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 최소 팀 규모 (더 작은 팀으로 완료하면 팀 랭크가 부여되지 않음)
@@ -10466,6 +10463,9 @@ Not added
 
 Not applied
 == 적용 안 함
+
+not bound
+== 지정되지 않음
 
 NOT CONNECTED
 == 연결되지 않음
@@ -11846,9 +11846,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == 맵 선택으로 파일을 고르고 업로드 대상 서버와 플레이어를 확인한 뒤 맵 업로드를 누릅니다. 취소로 멈출 수 있습니다.
-
-Press '%s' to show cursor.
-== '%s'을(를) 눌러 커서를 표시하세요.
 
 Press a key…
 == 키를 누르세요…
@@ -14525,6 +14522,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == 서버 간 따라가기 표시
+
+Show cursor
+== 커서 표시
 
 Show daily message to client
 == 클라이언트에게 일일 메시지 표시
@@ -17842,7 +17842,7 @@ Tuning parameter
 == 튜닝 매개변수
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== "메인 월드 고스트 표시"를 끄면 다른 플레이어를 포함한 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 보일지 설정할 수 있습니다. 설정 > 컨트롤에서 빠른 연습을 열어 연습 메뉴 명령에 키를 바인딩하세요.
+== “메인 월드 고스트 표시”를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 잘 보일지 조절할 수 있습니다. “조작”에서 “빠른 연습”을 열어 연습 메뉴 명령에 키를 지정하세요.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == "물에 빠지면 자동 채팅"을 켜고 보낼 "채팅 메시지"를 입력한 뒤, 원하면 "물에 빠지면 이모티콘 보내기"와 이모티콘 ID를 설정하세요.
@@ -20081,6 +20081,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Esc 또는 Tab을 눌러 닫으십시오…
+
+[Important alert message]
+Tap to dismiss…
+== 눌러서 닫기…
 
 [Ingame controller mode]
 Absolute

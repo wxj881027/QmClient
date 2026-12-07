@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' 鎖定了你們的隊伍。比賽開始後，任何人使用 kill 都會導致整隊死亡
 
-'%s' not bound.
-== 「%s」未綁定。
-
 '%s' unlocked your team.
 == '%s' 解鎖了你們的隊伍
 
@@ -811,7 +808,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == 調整日誌文件中的信息量（-3 = 無，-2 = 僅錯誤，-1 = 警告，0 = 信息，1 = 調試，2 = 跟蹤）
 
 Adjust main-world ghost visibility and the fast practice timer
-== 調整主世界影子的可見性與快速練習計時器
+== 調整主世界影子的可見性和快速練習計時器
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -7006,7 +7003,7 @@ Go to keyframe
 == 定位關鍵影格
 
 Go!
-== 出發！
+== 走！
 
 Gores
 == Gores 模式
@@ -9570,8 +9567,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == 發起踢人投票所需的最少玩家數
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 使用保留插槽所需的最低 rcon 身份驗證級別。4 = rcon 身份驗證已禁用
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 使用保留名額所需的最低 RCON 權限。設為 "" 時，無法透過 RCON 驗證使用保留名額
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 最小隊伍規模（在小於此規模的隊伍中完成比賽不會給你帶來隊伍排名）
@@ -10466,6 +10463,9 @@ Not added
 
 Not applied
 == 不套用
+
+not bound
+== 未綁定
 
 NOT CONNECTED
 == 連接未成功
@@ -11846,9 +11846,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == 上傳把本地 .map 檔案分塊傳送到設定端點，顯示進度和伺服器返回的錯誤；目標伺服器和上傳玩家在開始前固定。檔案超過 64 MiB 或端點為空時不會開始。
-
-Press '%s' to show cursor.
-== 按「%s」顯示光標
 
 Press a key…
 == 按任意鍵…
@@ -14525,6 +14522,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == 顯示跨服跟隨
+
+Show cursor
+== 顯示游標
 
 Show daily message to client
 == 顯示給客戶端的每日消息
@@ -17842,7 +17842,7 @@ Tuning parameter
 == 調校參數
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== 關閉「顯示主世界影子」可隱藏伺服器中的所有 Tee，包括其他玩家；開啟後，不透明度滑桿決定它們的可見程度。在「控制」中開啟「快速練習」，可為練習選單中的指令綁定按鍵。
+== 關閉「顯示主世界影子」會隱藏伺服器上的所有 Tee，包括其他玩家。開啟時，可以用不透明度滑桿調整它們的可見程度。在「控制」中開啟「快速練習」，即可為練習選單中的指令綁定按鍵。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件觸發後，按設定機率傳送聊天訊息；「表情」開關額外傳送指定 ID 的表情。訊息文字為空時不傳送，機率低於 100% 時不是每次死亡都觸發。
@@ -20081,6 +20081,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == 按 Esc 或 Tab 關閉…
+
+[Important alert message]
+Tap to dismiss…
+== 輕觸以關閉…
 
 [Ingame controller mode]
 Absolute

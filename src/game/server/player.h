@@ -110,7 +110,9 @@ public:
 	// 最后发送的投票项；仅在 m_SendVoteIndex 大于零时读取。列表发送完成后追加的投票项从此处继续发送。
 	const CVoteOptionServer *m_pLastSentVoteOption;
 
-	CTeeInfo m_TeeInfos;
+	const CTeeInfo &TeeInfos() const { return m_TeeInfos; }
+	void SetTeeInfos(const CTeeInfo &TeeInfos);
+	void SetTeeInfos(const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet);
 	void InvalidateClientInfo() { m_ClientInfoValid = false; }
 
 	int m_DieTick;
@@ -131,6 +133,7 @@ public:
 	} m_Latency;
 
 private:
+	CTeeInfo m_TeeInfos;
 	CNetObj_ClientInfo m_ClientInfo = {};
 	bool m_ClientInfoValid = false;
 

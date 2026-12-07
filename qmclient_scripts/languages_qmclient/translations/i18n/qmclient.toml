@@ -47218,22 +47218,6 @@ turkish = "“%s” değeri aralık dışında"
 polish = "Wartość „%s” wykracza poza dozwolony zakres"
 
 [[message]]
-key = "Adjust main-world ghost visibility and the fast practice timer"
-[message.translations]
-simplified_chinese = "调整主世界影子的可见性和快速练习计时器"
-traditional_chinese = "調整主世界影子的可見性與快速練習計時器"
-japanese = "主世界ゴーストの表示と高速練習タイマーを調整"
-korean = "메인 월드 고스트 표시와 빠른 연습 타이머 조정"
-russian = "Настроить видимость призрака основного мира и таймер быстрой тренировки"
-german = "Sichtbarkeit des Hauptwelt-Geists und den Schnellübungstimer anpassen"
-spanish = "Ajustar la visibilidad del fantasma del mundo principal y el temporizador de práctica rápida"
-french = "Régler la visibilité du fantôme du monde principal et le minuteur d'entraînement rapide"
-brazilian_portuguese = "Ajustar a visibilidade do fantasma do mundo principal e o cronômetro do treino rápido"
-portuguese = "Ajustar a visibilidade do fantasma do mundo principal e o temporizador do treino rápido"
-turkish = "Ana dünya hayaletinin görünürlüğünü ve hızlı alıştırma sayacını ayarla"
-polish = "Dostosuj widoczność ducha głównego świata i licznik szybkiego treningu"
-
-[[message]]
 key = "Dummy name plate title X offset"
 [message.translations]
 simplified_chinese = "分身名牌标题 X 偏移"
@@ -47264,22 +47248,6 @@ brazilian_portuguese = "Deslocamento Y do título da placa de nome do dummy"
 portuguese = "Deslocamento Y do título da placa de nome do boneco"
 turkish = "Kukla isim plakası başlığı Y kaydırması"
 polish = "Przesunięcie Y tytułu tabliczki nazwy manekina"
-
-[[message]]
-key = "Go!"
-[message.translations]
-simplified_chinese = "出发！"
-traditional_chinese = "出發！"
-japanese = "ゴー！"
-korean = "출발!"
-russian = "Вперёд!"
-german = "Los!"
-spanish = "¡Vamos!"
-french = "C'est parti !"
-brazilian_portuguese = "Vai!"
-portuguese = "Vamos!"
-turkish = "Git!"
-polish = "Start!"
 
 [[message]]
 key = "Name plate title X offset"
@@ -47328,22 +47296,6 @@ brazilian_portuguese = "Salvar (Ctrl+S)"
 portuguese = "Guardar (Ctrl+S)"
 turkish = "Kaydet (Ctrl+S)"
 polish = "Zapisz (Ctrl+S)"
-
-[[message]]
-key = "Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu."
-[message.translations]
-simplified_chinese = "关闭“显示主世界影子”可隐藏服务器中的所有 Tee，包括其他玩家；开启后，不透明度滑块决定它们的可见程度。在“控制”中打开“快速练习”，可为练习菜单中的命令绑定按键。"
-traditional_chinese = "關閉「顯示主世界影子」可隱藏伺服器中的所有 Tee，包括其他玩家；開啟後，不透明度滑桿決定它們的可見程度。在「控制」中開啟「快速練習」，可為練習選單中的指令綁定按鍵。"
-japanese = "「メイン世界のゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー内のすべての Tee が非表示になります。オンにすると、不透明度スライダーで表示の濃さを調整できます。コントロールで「高速練習」を開き、練習メニューのコマンドにキーを割り当ててください。"
-korean = "\"메인 월드 고스트 표시\"를 끄면 다른 플레이어를 포함한 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 보일지 설정할 수 있습니다. 설정 > 컨트롤에서 빠른 연습을 열어 연습 메뉴 명령에 키를 바인딩하세요."
-russian = "Отключите «Показывать призрака основного мира», чтобы скрыть всех Tee на сервере, включая других игроков. Если параметр включён, ползунок непрозрачности задаёт их видимость. В разделе «Управление» откройте «Быстрая тренировка», чтобы назначить клавиши командам меню тренировки."
-german = "Schalte „Geist der Hauptwelt anzeigen“ aus, um alle Tees auf dem Server einschließlich anderer Spieler zu verbergen. Wenn die Option aktiviert ist, bestimmt der Deckkraftregler, wie sichtbar sie sind. Öffne unter „Steuerung“ die „Schnellübung“, um den Befehlen im Übungsmenü Tasten zuzuweisen."
-spanish = "Desactiva «Mostrar fantasma del mundo principal» para ocultar a todos los Tee del servidor, incluidos otros jugadores. Si está activado, el control de opacidad determina su visibilidad. En «Controles», abre «Práctica rápida» para asignar teclas a los comandos del menú de práctica."
-french = "Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tee du serveur, y compris les autres joueurs. Lorsque l’option est active, le curseur d’opacité détermine leur visibilité. Dans « Commandes », ouvrez « Entraînement rapide » pour attribuer des touches aux commandes du menu d’entraînement."
-brazilian_portuguese = "Desative \"Mostrar fantasma do mundo principal\" para ocultar todos os Tee do servidor, incluindo outros jogadores. Quando estiver ativo, o controle de opacidade define a visibilidade. Em \"Controles\", abra \"Treino rápido\" para vincular teclas aos comandos do menu de treino."
-portuguese = "Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tee do servidor, incluindo outros jogadores. Quando está ativo, o controlo de opacidade define a visibilidade. Em «Controlos», abra «Treino rápido» para associar teclas aos comandos do menu de treino."
-turkish = "\"Ana dünya hayaletini göster\" seçeneğini kapatarak sunucudaki diğer oyuncular dahil tüm Tee'leri gizleyin. Açıkken opaklık kaydırıcısı görünürlüklerini belirler. Kontroller bölümünde \"Hızlı alıştırma\" seçeneğini açarak alıştırma menüsündeki komutlara tuş atayın."
-polish = "Wyłącz „Pokazuj ducha głównego świata”, aby ukryć wszystkie Tee na serwerze, w tym innych graczy. Gdy opcja jest włączona, suwak krycia określa ich widoczność. W sekcji „Sterowanie” otwórz „Szybki trening”, aby przypisać klawisze do poleceń menu treningu."
 
 [[message]]
 key = "Parameter completion"

@@ -196,3 +196,21 @@ TEST_F(QmConsoleLogTextLayout, ClickingTheSecondWrappedLineHitsItsFirstCharacter
 	const vec2 Mouse{ui_token::panel::PADDING + 1.0f, Top + Measured.Height() * 0.75f};
 	EXPECT_EQ(Layout.CharacterAt(TextRender, pText, Top, Measured.m_LineCount, Mouse), 4);
 }
+
+TEST_F(QmConsoleLogTextLayout, ClickingAfterConsecutiveNewlinesCountsBothCharacters)
+{
+	m_Ui.MapScreen();
+	auto &TextRender = *m_Ui.TextRender();
+	const auto Layout = QmConsoleUi::LogTextLayout(300.0f, false, 14.0f, 1.0f);
+	const float Top = 30.0f;
+	const char *pText = "A\n\nB";
+	auto Measured = Layout.Cursor(Top, 3);
+	Measured.m_Flags = 0;
+	TextRender.TextEx(&Measured, pText);
+	ASSERT_EQ(Measured.m_LineCount, 3);
+
+	const float LineHeight = Measured.m_AlignedFontSize + Measured.m_AlignedLineSpacing;
+	const float FirstCenter = Top + Measured.m_AlignedFontSize * 0.5f;
+	EXPECT_EQ(Layout.CharacterAt(TextRender, pText, Top, 3, {Layout.m_Left + 1, FirstCenter + LineHeight}), 2);
+	EXPECT_EQ(Layout.CharacterAt(TextRender, pText, Top, 3, {Layout.m_Left + 1, FirstCenter + 2 * LineHeight}), 3);
+}

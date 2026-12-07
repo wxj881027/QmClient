@@ -181,6 +181,11 @@ include(cmake/QmAppleGraphics.cmake)
 option(EXCEPTION_HANDLING "Enable crashdumps (only works with Windows)" ON)
 option(IPO "Enable interprocedural optimizations" ON)
 option(PRECOMPILE_HEADERS "Precompile commonly used headers to speed up compilation (requires CMake 3.16)" ON)
+list(LENGTH CMAKE_OSX_ARCHITECTURES NUM_OSX_ARCHITECTURES)
+if(PRECOMPILE_HEADERS AND NUM_OSX_ARCHITECTURES GREATER 1)
+  # 多架构 Apple 构建不能共用同一份预编译头。
+  set(PRECOMPILE_HEADERS OFF)
+endif()
 option(FUSE_LD "Linker to use" OFF)
 option(SECURITY_COMPILER_FLAGS "Whether to set security-relevant compiler flags like -D_FORTIFY_SOURCE=3 and -fstack-protector-strong" ON)
 option(QM_DISABLE_PARALLEL_COMPILE "Disable /MP for compiler warnings-sensitive gates" OFF)
@@ -3241,6 +3246,8 @@ if(CLIENT)
     render_target_pool.h
     input.cpp
     input.h
+    keyboard.cpp
+    keyboard.h
     input_ime.h
     input_sdl3.h
     input_tsf.cpp
@@ -3610,6 +3617,7 @@ if(CLIENT)
     QmUi/QmModuleTypes.h
     animstate.cpp
     animstate.h
+    assets.cpp
     component.cpp
     component.h
     components/assets_preview_scale.h
@@ -4309,6 +4317,7 @@ if(CLIENT)
     laser_data.h
     lineinput.cpp
     lineinput.h
+    multiview.cpp
     map_settings.h
     pickup_data.cpp
     pickup_data.h
@@ -7616,6 +7625,14 @@ endif()
     WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
     USES_TERMINAL
   )
+  add_custom_target(run_cxx_tests_verbose
+    COMMAND ${CMAKE_COMMAND} -E env QM_TEST_VERBOSE=1 GTEST_BRIEF=0 ${CMAKE_COMMAND} -P ${QM_CXX_TEST_SCRIPT}
+    COMMENT "Running unit tests with full logs"
+    DEPENDS ${CXX_TEST_DEPENDS}
+    WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
+    USES_TERMINAL
+  )
+  add_custom_target(run_tests_verbose DEPENDS run_cxx_tests_verbose)
   add_custom_target(run_tests
     DEPENDS run_cxx_tests
   )
@@ -7629,6 +7646,7 @@ endif()
     #
     # See also https://github.com/rust-lang/rust/issues/39016.
     add_dependencies(run_tests run_rust_tests)
+    add_dependencies(run_tests_verbose run_rust_tests)
   endif()
 endif()
 
@@ -8506,7 +8524,7 @@ source_group_tree(src)
 
 if(ANTIBOT)
   # Allow the antibot library to use functions from the server binary.
-  add_cxx_compiler_flag_if_supported(OUR_FLAGS_LINK -rdynamic)
+  add_linker_flag_if_supported(OUR_FLAGS_LINK -rdynamic)
   set_own_rpath(game-server)
 endif()
 

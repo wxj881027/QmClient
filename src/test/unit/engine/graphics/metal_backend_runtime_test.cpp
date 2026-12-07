@@ -154,10 +154,10 @@ namespace
 			CCommandBuffer::SCommand_Update_Viewport UpdateViewport;
 			UpdateViewport.m_X = 0;
 			UpdateViewport.m_Y = 0;
-			UpdateViewport.m_Width = Width;
-			UpdateViewport.m_Height = Height;
 			if(!SDL_GetWindowSizeInPixels(m_pWindow, &UpdateViewport.m_DrawableWidth, &UpdateViewport.m_DrawableHeight))
 				return false;
+			UpdateViewport.m_Width = UpdateViewport.m_DrawableWidth;
+			UpdateViewport.m_Height = UpdateViewport.m_DrawableHeight;
 			UpdateViewport.m_ByResize = true;
 			return m_pBackend->RunCommand(&UpdateViewport) == RUN_COMMAND_COMMAND_HANDLED;
 		}
@@ -930,6 +930,42 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 	EXPECT_LE(pPixels[0], 2);
 	EXPECT_GE(pPixels[1], 250);
 	EXPECT_LE(pPixels[2], 2);
+	Image.Free();
+}
+
+TEST(MetalBackendRuntime, CroppedViewportKeepsScreenshotsAtCanvasSize)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	CCommandBuffer::SCommand_Update_Viewport Viewport;
+	ASSERT_TRUE(Runtime.DrawableSize(Viewport.m_DrawableWidth, Viewport.m_DrawableHeight));
+	ASSERT_GT(Viewport.m_DrawableWidth, 2);
+	ASSERT_GT(Viewport.m_DrawableHeight, 2);
+	Viewport.m_X = 1;
+	Viewport.m_Y = 1;
+	Viewport.m_Width = Viewport.m_DrawableWidth - 2;
+	Viewport.m_Height = Viewport.m_DrawableHeight - 2;
+	Viewport.m_ByResize = true;
+	pBackend->StartCommands(3, 1);
+	ASSERT_TRUE(RunCommand(pBackend, &Viewport));
+	CCommandBuffer::SCommand_Clear Clear;
+	Clear.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
+	Clear.m_ForceClear = true;
+	ASSERT_TRUE(RunCommand(pBackend, &Clear));
+	CImageInfo Image;
+	bool Swapped = false;
+	CCommandBuffer::SCommand_TrySwapAndScreenshot Screenshot;
+	Screenshot.m_pImage = &Image;
+	Screenshot.m_pSwapped = &Swapped;
+	ASSERT_TRUE(RunCommand(pBackend, &Screenshot));
+	pBackend->EndCommands();
+	EXPECT_TRUE(Swapped);
+	ASSERT_NE(Image.m_pData, nullptr);
+	EXPECT_EQ(Image.m_Width, Viewport.m_Width);
+	EXPECT_EQ(Image.m_Height, Viewport.m_Height);
+	const auto *pPixels = static_cast<const uint8_t *>(Image.m_pData);
+	EXPECT_GE(pPixels[1], 250);
 	Image.Free();
 }
 

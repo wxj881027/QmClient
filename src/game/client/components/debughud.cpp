@@ -123,7 +123,7 @@ float CDebugHud::RenderParticleDiagnostics(float StartY)
 	RenderRow(Localize("Spawn effects filtered"), aBuf);
 	str_format(aBuf, sizeof(aBuf), "%d", GameClient()->m_SpawnParticleAddFailures);
 	RenderRow(Localize("Spawn particle failures"), aBuf);
-	RenderRow(Localize("Particle skin"), GameClient()->m_ParticlesSkinLoaded ? Localize("Valid") : Localize("Invalid"));
+	RenderRow(Localize("Particle skin"), GameClient()->m_ParticlesSkin.m_Loaded ? Localize("Valid") : Localize("Invalid"));
 
 	return y;
 }

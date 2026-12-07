@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' 锁定了你们的队伍。比赛开始后，任何人使用 kill 都会导致整队死亡
 
-'%s' not bound.
-== 「%s」未绑定。
-
 '%s' unlocked your team.
 == '%s' 解锁了你们的队伍
 
@@ -7171,7 +7168,7 @@ Go to keyframe
 == 定位关键帧
 
 Go!
-== 出发！
+== 走！
 
 Gores
 == Gores 模式
@@ -9804,8 +9801,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == 发起踢人投票所需的最少玩家数
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 使用保留插槽所需的最低 rcon 身份验证级别。4 = rcon 身份验证已禁用
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 使用预留槽位所需的最低 RCON 权限。设为 "" 时，无法通过 RCON 身份验证使用预留槽位
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 最小队伍规模（在小于此规模的队伍中完成比赛不会给你带来队伍排名）
@@ -10742,6 +10739,9 @@ Not added
 
 Not applied
 == 不应用
+
+not bound
+== 未绑定
 
 NOT CONNECTED
 == 连接未成功
@@ -12152,9 +12152,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == 上传把本地 .map 文件分块发送到设定端点，显示进度和服务器返回的错误；目标服务器和上传玩家在开始前固定。文件超过 64 MiB 或端点为空时不会开始。
-
-Press '%s' to show cursor.
-== 按「%s」显示光标
 
 Press a key…
 == 按任意键…
@@ -14876,6 +14873,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == 显示跨服跟随
+
+Show cursor
+== 显示光标
 
 Show daily message to client
 == 显示给客户端的每日消息
@@ -18256,7 +18256,7 @@ Tuning parameter
 == 调校参数
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== 关闭“显示主世界影子”可隐藏服务器中的所有 Tee，包括其他玩家；开启后，不透明度滑块决定它们的可见程度。在“控制”中打开“快速练习”，可为练习菜单中的命令绑定按键。
+== 关闭“显示主世界影子”会隐藏服务器上的所有 Tee，包括其他玩家。开启时，可以用不透明度滑条调整它们的可见程度。在“控制”中打开“快速练习”，即可为练习菜单中的命令绑定按键。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件触发后，按设定概率发送聊天消息；「表情」开关额外发送指定 ID 的表情。消息文本为空时不发送，概率低于 100% 时不是每次死亡都触发。
@@ -24131,6 +24131,10 @@ TIME SWITCH: Deactivates switch (e.g. opens door) with the same number for a set
 == 时间开关：在设定的秒数内禁用相同编号的开关（例如开门）。
 
 [Editor]
+Time ×%.3f
+== 时间 ×%.3f
+
+[Editor]
 Timebar. Press left-click to drag. Hold ctrl to be more precise.
 == 时间条：左键拖动，按住 Ctrl 精细调整。
 
@@ -24289,6 +24293,10 @@ Use Shift+Mouse wheel up/down to adjust the angle.
 [Editor]
 Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.
 == 按住 Shift 并向上/向下滚动鼠标滚轮可调整图块编号。按 Ctrl+F 可将所有图块编号改为第一个未使用的编号。
+
+[Editor]
+Value ×%.3f
+== 值 ×%.3f
 
 [Editor]
 Value:
@@ -24597,6 +24605,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == 按 Esc 或 Tab 关闭…
+
+[Important alert message]
+Tap to dismiss…
+== 点击以关闭…
 
 [Ingame controller mode]
 Absolute

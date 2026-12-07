@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' заблокировал(а) вашу команду. После старта заезда убийство убьёт всех в команде.
 
-'%s' not bound.
-== '%s' не назначена.
-
 '%s' unlocked your team.
 == '%s' разблокировал(а) вашу команду.
 
@@ -811,7 +808,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == Настроить подробность файла журнала (-3=Нет, -2=Только ошибки, -1=Предупреждения, 0=Информация, 1=Отладка, 2=Трассировка)
 
 Adjust main-world ghost visibility and the fast practice timer
-== Настроить видимость призрака основного мира и таймер быстрой тренировки
+== Настройка видимости призраков основного мира и таймера быстрой тренировки
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -9570,8 +9567,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Минимальное количество игроков для начала голосования за кик
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Минимальный уровень авторизации rcon для использования зарезервированных слотов. 4 = авторизация rcon отключена.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Минимальный уровень доступа RCON для использования зарезервированного слота. При значении "" доступ к слоту через RCON отключён.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Минимальный размер команды (финиш в меньшей команде не даст командный рейтинг).
@@ -10467,6 +10464,9 @@ Not added
 Not applied
 == Не применять
 
+not bound
+== не назначено
+
 NOT CONNECTED
 == НЕ ПОДКЛЮЧЕНО
 
@@ -10918,7 +10918,7 @@ Outline
 == Контур
 
 Outline color count
-== Количество цветов обводки
+== Количество цветов контура
 
 Outline global opacity
 == Глобальная непрозрачность контуров
@@ -11846,9 +11846,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Нажмите выбрать карту, проверьте целевой сервер и игрока для загрузки, затем нажмите загрузить карту; отмена остановит её.
-
-Press '%s' to show cursor.
-== Нажмите '%s', чтобы показать курсор.
 
 Press a key…
 == Нажмите клавишу…
@@ -14525,6 +14522,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Показывать переход за игроком между серверами
+
+Show cursor
+== Показать курсор
 
 Show daily message to client
 == Показывать ежедневное сообщение клиенту
@@ -17842,7 +17842,7 @@ Tuning parameter
 == Параметр настройки
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Отключите «Показывать призрака основного мира», чтобы скрыть всех Tee на сервере, включая других игроков. Если параметр включён, ползунок непрозрачности задаёт их видимость. В разделе «Управление» откройте «Быстрая тренировка», чтобы назначить клавиши командам меню тренировки.
+== Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee сервера, включая других игроков. Когда этот параметр включён, их видимость можно менять ползунком непрозрачности. Чтобы назначить клавиши командам из меню тренировки, откройте «Быстрая тренировка» в разделе «Управление».
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Включите «Автосообщение при падении в воду», впишите нужное «Сообщение в чат» и при желании включите «Отправлять эмоцию» с её ID.
@@ -20081,6 +20081,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Нажмите Esc или Tab, чтобы закрыть…
+
+[Important alert message]
+Tap to dismiss…
+== Нажмите, чтобы закрыть…
 
 [Ingame controller mode]
 Absolute

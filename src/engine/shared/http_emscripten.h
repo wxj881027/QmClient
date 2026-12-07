@@ -42,6 +42,8 @@ private:
 
 	emscripten_fetch_t *m_pFetch = nullptr;
 	bool m_CallbackFinished = false;
+	uint64_t m_LowSpeedOffset = 0;
+	std::chrono::nanoseconds m_LowSpeedCheckTime{};
 
 	bool ConfigureAndRun();
 	void OnSuccess(emscripten_fetch_t *pFetch);

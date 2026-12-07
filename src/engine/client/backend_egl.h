@@ -59,7 +59,6 @@ class CCommandProcessor_EGL_GL : public CGraphicsBackend_Threaded::ICommandProce
 	CCommandProcessorFragment_EGL m_EGL;
 	CCommandProcessorFragment_General m_General;
 
-	EBackendType m_BackendType;
 	SGfxErrorContainer m_Error;
 	SGfxWarningContainer m_Warning;
 
