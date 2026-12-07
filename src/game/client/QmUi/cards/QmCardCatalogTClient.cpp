@@ -32,7 +32,7 @@ namespace qm_tclient_cards
 				CUIRect Content{0, 0, Width, 0};
 				{
 					qm_settings_content::CContentDeclarationUiGuard Guard(pRegions->m_pUi);
-					CSettingsContentLayoutScope Scope(vRows);
+					CSettingsContentLayoutScope Scope(vRows, &Region.m_Cache.Animations());
 					Render(Content);
 				}
 				auto *pText = pRegions->m_pText;

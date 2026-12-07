@@ -7040,6 +7040,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/integration/qmclient/ui/qm_dropdown_search_failure_test.cpp
       src/test/integration/qmclient/ui/qm_popup_selection_preparation_failure_test.cpp
       src/test/integration/qmclient/ui/qm_discrete_slider_spring_test.cpp
+      src/test/integration/qmclient/ui/qm_settings_dependent_rows_test.cpp
       src/test/integration/qmclient/ui/qm_settings_personalization_test.cpp
       src/test/integration/qmclient/ui/qm_numeric_field_enter_test.cpp
       src/test/integration/qmclient/ui/qm_ime_menu_input_test.cpp

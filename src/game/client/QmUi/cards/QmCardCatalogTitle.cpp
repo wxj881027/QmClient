@@ -1,4 +1,6 @@
 // 头衔卡片独立于页面，贡献者页和全局搜索共用同一份控件与预览。
+#include <game/client/QmUi/SettingsRowReveal.h>
+
 #include "QmCardCatalogInternal.h"
 
 #include <base/math.h>
@@ -461,7 +463,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 				}
 			});
 			Toggle(&g_Config.m_QmTitleBackdropEnabled, "qm-title-backdrop-enabled", Localize("Show title backdrop"));
-			if(g_Config.m_QmTitleBackdropEnabled)
+			if(const auto TitleBackdropRows = SettingsDependentRows::Reveal("title-backdrop", pMenus, Flow, g_Config.m_QmTitleBackdropEnabled))
 			{
 				RowAction("title-backdrop-shape", [&](CUIRect Row) {
 					CUIRect Label, Control;
@@ -498,7 +500,10 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 					s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextColorMode);
 			});
 			const auto Mode = static_cast<EQmTitleTextColorMode>(g_Config.m_QmTitleTextColorMode);
-			if(Mode == EQmTitleTextColorMode::CLASSIC)
+			CSettingsExclusiveReveal Fallback;
+			auto &PaletteGroup = QmSettingsExclusiveGroup("title-text-palette", Fallback);
+			PaletteGroup.Update(Mode == EQmTitleTextColorMode::CLASSIC ? 0 : Mode == EQmTitleTextColorMode::CUSTOM ? 1 : -1, 2, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+			if(const CSettingsExclusiveBranchScope Branch(pMenus->Ui(), Flow, PaletteGroup, 0); Branch.Visible())
 			{
 				RowAction("title-classic-text", [&](CUIRect Row) {
 					static CUi::SDropDownState s_State;
@@ -509,15 +514,16 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 						s_apNames, s_State, s_Scroll, &g_Config.m_QmTitleTextStyle);
 				});
 			}
-			if(Mode == EQmTitleTextColorMode::CUSTOM)
+			if(const CSettingsExclusiveBranchScope Branch(pMenus->Ui(), Flow, PaletteGroup, 1); Branch.Visible())
 			{
 				RowAction("title-custom-text-color", [&](CUIRect Row) {
 					static CButtonContainer s_Reset;
 					Picker(Row, s_Reset, Localize("Custom title text color"), g_Config.m_QmTitleTextColor, ui_token::color::NEUTRAL_WHITE);
 				});
 			}
+			Flow.SpaceExact(PaletteGroup.SlotPadding());
 			Toggle(&g_Config.m_QmTitleTextShimmer, "qm-title-text-shimmer", Localize("Subtle title text shimmer"));
-			if(!g_Config.m_QmTitleBackdropEnabled)
+			if(const auto TitleBracketsRows = SettingsDependentRows::Reveal("title-brackets", pMenus, Flow, !g_Config.m_QmTitleBackdropEnabled))
 				Toggle(&g_Config.m_QmTitleTextBrackets, "qm-title-text-brackets", Localize("Show brackets around plain titles"));
 
 		}

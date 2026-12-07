@@ -83,7 +83,8 @@ void CMenus::RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight,
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDummyMiniView, "Enable dummy window", Localize("Enable dummy window"), &g_Config.m_QmDummyMiniView);
-	if(!g_Config.m_QmDummyMiniView)
+	const auto DummyViewRows = SettingsDependentRows::Reveal("dummy-view", this, Flow, g_Config.m_QmDummyMiniView);
+	if(!DummyViewRows)
 		return;
 	// 「启用虚拟窗口」→「仅当另一个 Tee 不在屏幕时显示」是一个新分区：间距由这一行声明成分区档。
 	// 旧写法先补 LineHeight*0.8 再让行补 1×，两份叠加，实际间距随行高漂移。
@@ -124,7 +125,8 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcEnable, "Enable system media control", Localize("Enable system media control"), &g_Config.m_QmSmtcEnable);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSmtcShowHud, "Show system media info on HUD", Localize("Show system media info on HUD"), &g_Config.m_QmSmtcShowHud);
 
-	if(g_Config.m_QmHudIslandUseOriginalStyle)
+	const auto IslandOptionsRows = SettingsDependentRows::Reveal("island-options", this, Flow, !g_Config.m_QmHudIslandUseOriginalStyle);
+	if(!IslandOptionsRows)
 		return;
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
@@ -133,7 +135,7 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHookCountdown, "Enable hook countdown", Localize("Enable hook countdown"), &g_Config.m_QmHookCountdown);
 	// 开关倒计时：总开关决定是否显示，两个位置开关决定显示在跟随 Tee 的圆环上还是灵动岛里，可同时勾选。
 	const bool CountdownChanged = DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSwitchCountdown, "Enable switch countdown", Localize("Enable switch countdown"), &g_Config.m_QmSwitchCountdown);
-	if(g_Config.m_QmSwitchCountdown)
+	if(const auto SwitchCountdownRows = SettingsDependentRows::Reveal("switch-countdown", this, Flow, g_Config.m_QmSwitchCountdown))
 	{
 		int FollowTee = QmHudSwitchCountdownShowsFollowTee(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
 		int MediaIsland = QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
@@ -175,10 +177,8 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		}
 	}
 
-	static CSettingsConditionalRows s_HookCountdownRows;
-	if(s_HookCountdownRows.Update(g_Config.m_QmHookCountdown, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto HookCountdownRevealScope = SettingsDependentRows::Reveal("hook-countdown", this, Flow, g_Config.m_QmHookCountdown))
 	{
-		const CSettingsContentRevealScope HookCountdownRevealScope(Ui(), Flow, s_HookCountdownRows.Fade(g_Config.m_QmUiMotionLevel));
 		// 尺寸：50%–200%，与 HUD 其它百分比配置同一口径。
 		CUIRect SizeRow;
 		if(Flow.Control("qmclient-hook-countdown-size", CurrentSettingsContentMetrics().m_LineHeight, SizeRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
@@ -316,7 +316,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}
-	if(g_Config.m_QmKugouHookEnable != 0)
+	if(const auto KugouActionsRows = SettingsDependentRows::Reveal("kugou-actions", this, Flow, g_Config.m_QmKugouHookEnable != 0))
 	{
 		CUIRect Row, SetupButton, RestoreButton;
 		if(Flow.Control("hud-lyrics-kugou-actions", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -334,7 +334,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 				GameClient()->m_MusicLyricsIntegration.RunKugouSetup(Restore);
 		}
 	}
-	if(g_Config.m_QmKugouHookEnable != 0 || g_Config.m_QmQQMusicHookEnable != 0)
+	if(const auto HookStatusRows = SettingsDependentRows::Reveal("hook-status", this, Flow, g_Config.m_QmKugouHookEnable != 0 || g_Config.m_QmQQMusicHookEnable != 0))
 	{
 		CUIRect Row;
 		if(Flow.Control("qmclient-music-hook-status", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -344,10 +344,8 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 			RenderQmHudLabel("qmclient-music-hook-status", &Row, aStatus, CurrentSettingsContentMetrics().m_BodySize);
 		}
 	}
-	static CSettingsConditionalRows s_SpotifyLyricsRows;
-	if(s_SpotifyLyricsRows.Update(g_Config.m_QmSpotifyEnable != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto SpotifyLyricsRevealScope = SettingsDependentRows::Reveal("spotify-lyrics", this, Flow, g_Config.m_QmSpotifyEnable != 0))
 	{
-		const CSettingsContentRevealScope SpotifyLyricsRevealScope(Ui(), Flow, s_SpotifyLyricsRows.Fade(g_Config.m_QmUiMotionLevel));
 		static CLineInput s_SpotifySpDc(g_Config.m_QmSpotifySpDc, sizeof(g_Config.m_QmSpotifySpDc));
 		CUIRect Row, LabelColumn, InputColumn;
 		if(Flow.Control("qmclient-lyrics-spotify-sp-dc", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -364,20 +362,22 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	}
 	// LX Music 由本机 HTTP 轮询,连接状态只能靠一行文本反馈:
 	// 端口冲突(常见于 LX 数据同步服务)与开放 API 未开启都在这里说明。
-	if(g_Config.m_QmLxMusicEnable != 0)
+	if(const auto LxOptionsRows = SettingsDependentRows::Reveal("lx-options", this, Flow, g_Config.m_QmLxMusicEnable != 0))
 	{
 		CUIRect Row;
 		// 开放 API 已开启时不再显示按钮:点它只会得到「已经是开启状态」。
 		// 写入动作必须由用户触发,因为 LX 退出时会覆盖配置文件。
-		if(GameClient()->m_LxMusicIntegration.NeedsOpenApiSetup() &&
-			Flow.Control("qmclient-lyrics-lxmusic-enable-api", CurrentSettingsContentMetrics().m_LineHeight, Row))
+		if(const auto SetupRows = SettingsDependentRows::Reveal("lx-api-setup", this, Flow, GameClient()->m_LxMusicIntegration.NeedsOpenApiSetup()))
 		{
-			static CButtonContainer s_LxEnableApi;
-			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD,
-				   &s_LxEnableApi, "qmclient-lyrics-lxmusic-enable-api", Localize("Turn on LX Music open API"), 0, &Row,
-				   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) &&
-				!PrewarmOnly && !Ui()->RenderOnly())
-				GameClient()->m_LxMusicIntegration.EnableOpenApi();
+			if(Flow.Control("qmclient-lyrics-lxmusic-enable-api", CurrentSettingsContentMetrics().m_LineHeight, Row))
+			{
+				static CButtonContainer s_LxEnableApi;
+				if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD,
+					   &s_LxEnableApi, "qmclient-lyrics-lxmusic-enable-api", Localize("Turn on LX Music open API"), 0, &Row,
+					   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) &&
+					!PrewarmOnly && !Ui()->RenderOnly())
+					GameClient()->m_LxMusicIntegration.EnableOpenApi();
+			}
 			Flow.Space(LineSpacing);
 		}
 		if(Flow.Control("qmclient-lyrics-lxmusic-status", CurrentSettingsContentMetrics().m_LineHeight, Row))
@@ -439,12 +439,10 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 	CSettingsContentLayoutFlow Flow(Content);
 	// 这一块由 Basic 内容里的「个性调整」折叠行驱动：显隐走与其它条件行同一条曲线，
 	// 收起动画播完之前继续占位，避免高度先塌、内容再凭空消失。收缩到 0 就不再声明。
-	static CSettingsRowReveal s_NotificationsAdvancedSectionReveal;
-	const bool NotificationsAdvancedDeclared = s_NotificationsAdvancedSectionReveal.Update(g_Config.m_QmHudNotificationsShowAdvanced != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
-	if(!NotificationsAdvancedDeclared)
+	const float AdvancedProgress = QmSettingsRowProgress("notification-advanced-section", g_Config.m_QmHudNotificationsShowAdvanced != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+	if(AdvancedProgress <= 0.0f)
 		return;
-	const SQmListEntryVisual NotificationsAdvancedVisual = s_NotificationsAdvancedSectionReveal.Visual(g_Config.m_QmUiMotionLevel);
-	const CSettingsContentRevealScope NotificationsAdvancedRevealScope(Ui(), Flow, NotificationsAdvancedVisual.m_Fade);
+	const CSettingsContentRevealScope NotificationsAdvancedRevealScope(Ui(), Flow, AdvancedProgress, "notification-advanced-section", 0.0f, !g_Config.m_QmHudNotificationsShowAdvanced);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
 	const auto DeclaredCheckbox = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		CUIRect Row;
@@ -454,7 +452,7 @@ void CMenus::RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSe
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudNotificationsUseCategoryFilters, "Use notification category filters", Localize("Use notification category filters"), &g_Config.m_QmHudNotificationsUseCategoryFilters);
-	if(g_Config.m_QmHudNotificationsUseCategoryFilters)
+	if(const auto NotificationFiltersRows = SettingsDependentRows::Reveal("notification-filters", this, Flow, g_Config.m_QmHudNotificationsUseCategoryFilters))
 	{
 		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, Content,
 			{
@@ -591,8 +589,7 @@ void CMenus::RenderQmHudCoordsContent(CUIRect &Content, const SSettingsContentMe
 		DoQmSettingsCheckboxAuto(&g_Config.m_QmSpeedupReverseHint, "qm-speedup-reverse-hint", Localize("Speedup reverse hint"), &g_Config.m_QmSpeedupReverseHint, &Row, LineHeight);
 	}
 
-	static SettingsDependentRows s_SpeedupReverseRows;
-	if(const auto SpeedupReverseRows = s_SpeedupReverseRows.Reveal(Ui(), Flow, g_Config.m_QmSpeedupReverseHint != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto SpeedupReverseRows = SettingsDependentRows::Reveal("speedup-reverse", this, Flow, g_Config.m_QmSpeedupReverseHint != 0))
 	{
 		if(Flow.Control("qm-speedup-reverse-mode", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
 		{
@@ -672,7 +669,8 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
 	};
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoard, "Show Gores drown board", Localize("Show Gores drown board"), &g_Config.m_QmGoresDrownBoard);
-	if(!g_Config.m_QmGoresDrownBoard)
+	const auto DrownBoardRows = SettingsDependentRows::Reveal("drown-board", this, Flow, g_Config.m_QmGoresDrownBoard);
+	if(!DrownBoardRows)
 		return;
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmGoresDrownBoardIncludeTeam0, "Include Team 0", Localize("Include Team 0"), &g_Config.m_QmGoresDrownBoardIncludeTeam0);

@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/menus.h>
@@ -129,7 +130,8 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlay, "Show inputs", Localize("Show inputs"), &g_Config.m_QmInputOverlay);
-	if(!g_Config.m_QmInputOverlay)
+	const auto InputOverlayRows = SettingsDependentRows::Reveal("input-overlay", this, Flow, g_Config.m_QmInputOverlay);
+	if(!InputOverlayRows)
 		return;
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
@@ -207,10 +209,8 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
-	static CSettingsConditionalRows s_PlayerStatsMapProgressRows;
-	if(s_PlayerStatsMapProgressRows.Update(g_Config.m_QmPlayerStatsMapProgress, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto PlayerStatsMapProgressRevealScope = SettingsDependentRows::Reveal("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
 	{
-		const CSettingsContentRevealScope PlayerStatsMapProgressRevealScope(Ui(), Flow, s_PlayerStatsMapProgressRows.Fade(g_Config.m_QmUiMotionLevel));
 		CUIRect LocationRow, LocationLabel, LocationControl;
 		if(Flow.Control("qmclient-map-progress-location", LineHeight, LocationRow))
 		{
@@ -238,7 +238,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
 			}
 		}
-		if(g_Config.m_QmPlayerStatsMapProgressStyle == 0)
+		if(const auto StandaloneProgressRows = SettingsDependentRows::Reveal("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
 		{
 			CUIRect Row, LabelColumn, ControlColumn;
 			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {

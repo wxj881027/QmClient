@@ -1,5 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include <game/client/QmUi/SettingsRowReveal.h>
+
 #include <base/log.h>
 #include <base/math.h>
 #include <base/os.h>
@@ -405,7 +407,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					OnChanged(NewValue);
 			};
 
-			if(VulkanPresentModeVisible)
+			if(const auto PresentModeRows = SettingsDependentRows::Reveal("present-mode", this, Flow, VulkanPresentModeVisible))
 			{
 				RowAction("graphics-present-mode", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
 					static CUi::SDropDownState s_PresentModeDropDownState;
@@ -512,8 +514,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			}
 
 			// 自定义频率是从属行：其它模式下不存在、不占高，显隐走统一布局过渡。
-			static SettingsDependentRows s_BackgroundRefreshLimitRows;
-			if(const auto BackgroundRefreshLimitRows = s_BackgroundRefreshLimitRows.Reveal(Ui(), Flow, g_Config.m_QmBackgroundRefreshMode == 1, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto BackgroundRefreshLimitRows = SettingsDependentRows::Reveal("background-refresh-limit", this, Flow, g_Config.m_QmBackgroundRefreshMode == 1))
 			{
 				CUIRect BackgroundRefreshLimitRow;
 				if(Flow.Control("graphics-background-refresh-limit", GraphicsMetrics.m_LineHeight, BackgroundRefreshLimitRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
@@ -717,7 +718,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 圆角强度与胶囊端头：原圆弧档没有可调项，两行都不占位；
 			// 数值不随切档清空，切回连续曲率档时沿用上一次的值。
-			if(g_Config.m_QmUiCornerCurve != 0)
+			if(const auto CornerOptionsRows = SettingsDependentRows::Reveal("corner-options", this, Flow, g_Config.m_QmUiCornerCurve != 0))
 			{
 				RowAction("graphics-corner-curvature", GraphicsMetrics.m_LineHeight, [&](CUIRect CornerCurvatureRow) {
 					// 强度按档位分开记忆：每档一个配置，切档时各自回到自己的值。
@@ -749,8 +750,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				// 苹果胶囊端部强度：只在这一档出现，独立于上方的「圆角曲率」。
 				// 胶囊的端头是半圆，和卡片圆角不是同一类形状，共用一个滑杆两边都调不准。
 				// 显隐走设置页统一的布局过渡，和「个性调整」里那些子项同一套动画。
-				static SettingsDependentRows s_CapsuleStrengthRows;
-				if(const auto CapsuleStrengthRows = s_CapsuleStrengthRows.Reveal(Ui(), Flow, g_Config.m_QmUiCapsuleStyle == 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto CapsuleStrengthRows = SettingsDependentRows::Reveal("capsule-strength", this, Flow, g_Config.m_QmUiCapsuleStyle == 2))
 				{
 					RowAction("graphics-capsule-strength", GraphicsMetrics.m_LineHeight, [&](CUIRect CapsuleStrengthRow) {
 						DoGraphicsNumericField("graphics-capsule-strength", &g_Config.m_QmUiCapsuleAppleStrength, &g_Config.m_QmUiCapsuleAppleStrength, CapsuleStrengthRow, Localize("Capsule end strength"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
@@ -774,15 +774,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 「模糊模式」是「启用背景模糊」的从属行：缩进一档表明从属关系，关闭模糊时不出现，
 			// 显隐走设置页统一的布局过渡，下面的颜色行跟着让位（与胶囊端部强度同一套机制）。
 			// 模糊关掉时模式本身没有任何作用，留着只会让人以为它还在生效。
-			static SettingsDependentRows s_BlurModeRows;
-			if(const auto BlurModeRows = s_BlurModeRows.Reveal(Ui(), Flow, g_Config.m_QmGaussianBlur != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto BlurModeRows = SettingsDependentRows::Reveal("blur-mode", this, Flow, g_Config.m_QmGaussianBlur != 0))
 			{
 				CUIRect BlurModeRow;
 				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
 				{
-					const float Indent = ui_token::settings::row::SUB.m_Indent * GraphicsMetrics.m_UiScale;
-					BlurModeRow.x += Indent;
-					BlurModeRow.w = maximum(0.0f, BlurModeRow.w - Indent);
 					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {
 						Localize("Smooth and accurate blur with the highest GPU cost."),
@@ -854,17 +850,19 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 				}
 			});
-			CUIRect TextCustomColorRow;
-			if(TextCustomColorVisible && Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
+			if(const auto Rows = SettingsDependentRows::Reveal("custom-text-color", this, Flow, TextCustomColorVisible))
 			{
-				static CButtonContainer s_TextCustomColorResetId;
-				const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
-				DoLine_ColorPicker(&s_TextCustomColorResetId, ColorMetrics, &TextCustomColorRow, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), false, nullptr, false);
-				if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
-					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
-			}
-			if(TextCustomColorVisible)
+				CUIRect TextCustomColorRow;
+				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
+				{
+					static CButtonContainer s_TextCustomColorResetId;
+					const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
+					DoLine_ColorPicker(&s_TextCustomColorResetId, ColorMetrics, &TextCustomColorRow, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), false, nullptr, false);
+					if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
+						InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
+				}
 				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
+			}
 		});
 		AddCard(IconsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
@@ -907,7 +905,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				return;
 			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
-			if(CustomColor)
+			if(const auto CustomIconColorRows = SettingsDependentRows::Reveal("custom-icon-color", this, Flow, CustomColor))
 			{
 				SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 				ColorMetrics.m_LineSpacing = 0.0f;
@@ -943,7 +941,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					g_Config.m_QmHudIslandSignalColorMode = NewValue + 1;
 				});
 			});
-			if(QmSignalIconColorMode() == QM_SIGNAL_COLOR_CUSTOM)
+			if(const auto SignalRows = SettingsDependentRows::Reveal("signal-color", this, Flow, QmSignalIconColorMode() == QM_SIGNAL_COLOR_CUSTOM))
 			{
 				RowAction("graphics-signal-icon-color", GraphicsMetrics.m_ButtonHeight, [&](CUIRect SignalColorRow) {
 					DoLine_ColorPicker(&s_GraphicsSignalIconColorResetId, SemanticColorMetrics, &SignalColorRow, Localize("Connection icon custom color"), &g_Config.m_QmHudIslandSignalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudIslandSignalColor)), false, nullptr, false, false);
@@ -1128,7 +1126,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 弹簧档的三个参数只在选中弹簧时出现：另外两档是固定时长补间，不读它们，
 			// 常驻会让"改了没反应"变成新的困惑源。
-			if(static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING)
+			if(const auto SpringOptionsRows = SettingsDependentRows::Reveal("spring-options", this, Flow, static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING))
 			{
 				RowAction("graphics-ScrollSpringResponse", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringResponseRow) {
 					DoGraphicsNumericField("graphics-scroll-spring-response", &g_Config.m_QmUiScrollSpringResponse, &g_Config.m_QmUiScrollSpringResponse, SpringResponseRow, Localize("Spring response"), 80, 600, &CUi::ms_LinearScrollbarScale, "ms");

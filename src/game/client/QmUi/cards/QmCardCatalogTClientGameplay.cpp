@@ -144,10 +144,8 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 	CUIRect Row;
 	if(Flow.Control("remove-anti", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRemoveAnti, "tclient-remove-anti-freeze", Localize("Reduce prediction while frozen"), &g_Config.m_QmRemoveAnti, &Row, LineSize);
-	static CSettingsConditionalRows s_RemoveAntiRows;
-	if(s_RemoveAntiRows.Update(g_Config.m_QmRemoveAnti, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto RemoveAntiRevealScope = SettingsDependentRows::Reveal("remove-anti", this, Flow, g_Config.m_QmRemoveAnti))
 	{
-		const CSettingsContentRevealScope RemoveAntiRevealScope(Ui(), Flow, s_RemoveAntiRows.Fade(g_Config.m_QmUiMotionLevel));
 		CUIRect AmountButton, DelayButton;
 		if(Flow.Input() && !Ui()->RenderOnly() && g_Config.m_QmUnfreezeLagDelayTicks < g_Config.m_QmUnfreezeLagTicks)
 			g_Config.m_QmUnfreezeLagDelayTicks = g_Config.m_QmUnfreezeLagTicks;
@@ -165,10 +163,8 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmUnpredOthersInFreeze, "tclient-unpred-others-in-freeze", Localize("Dont predict other players if you are frozen"), &g_Config.m_QmUnpredOthersInFreeze, &Row, LineSize);
 	if(Flow.Control("frozen-margin-toggle", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmPredMarginInFreeze, "tclient-pred-margin-in-freeze", Localize("Use a fixed prediction margin while frozen"), &g_Config.m_QmPredMarginInFreeze, &Row, LineSize);
-	static CSettingsConditionalRows s_PredMarginInFreezeRows;
-	if(s_PredMarginInFreezeRows.Update(g_Config.m_QmPredMarginInFreeze, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto PredMarginInFreezeRevealScope = SettingsDependentRows::Reveal("pred-margin-in-freeze", this, Flow, g_Config.m_QmPredMarginInFreeze))
 	{
-		const CSettingsContentRevealScope PredMarginInFreezeRevealScope(Ui(), Flow, s_PredMarginInFreezeRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("frozen-margin", LineSize, Button, RowSpacing))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-frozen-margin", &g_Config.m_QmPredMarginInFreezeAmount, &g_Config.m_QmPredMarginInFreezeAmount, &Button, Localize("Frozen prediction margin"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "ms");
 	}
@@ -337,10 +333,8 @@ float CMenus::LayoutTClientFinishNameCard(const qm_card_catalog::SQmCardBuildCon
 	CUIRect ToggleRow;
 	if(Flow.Control("finish-name-toggle", LineSize, ToggleRow, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmChangeNameNearFinish, "tclient-change-name-near-finish", Localize("Attempt to change your name when near finish"), &g_Config.m_QmChangeNameNearFinish, &ToggleRow, LineSize);
-	static CSettingsConditionalRows s_FinishNameRows;
-	if(s_FinishNameRows.Update(g_Config.m_QmChangeNameNearFinish, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto FinishNameRevealScope = SettingsDependentRows::Reveal("finish-name", this, Flow, g_Config.m_QmChangeNameNearFinish))
 	{
-		const CSettingsContentRevealScope FinishNameRevealScope(Ui(), Flow, s_FinishNameRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("finish-name", LineSize, FinishNameBox, RowSpacing))
 		{
 			FinishNameBox.VSplitMid(&Label, &Button);

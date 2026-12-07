@@ -10,6 +10,7 @@
 
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -411,7 +412,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 			if(CanInput && Source >= 0 && Source < 4)
 				s_Source = static_cast<ESource>(Source);
 		}
-		if(HasPlayerSearch(s_Source) && Flow.Control("quick-search", Metrics.m_InputHeight, Row, Gap))
+		if(const auto Rows = SettingsDependentRows::Reveal("player-search", this, Flow, HasPlayerSearch(s_Source)); Rows && Flow.Control("quick-search", Metrics.m_InputHeight, Row, Gap))
 			Input(s_PlayerSearchInput, Row, Localize("Search players or clans"), true);
 
 		static std::vector<SCandidate> s_vCandidates;
@@ -651,13 +652,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				s_NewColor = color_cast<ColorHSLA>(NEW_GROUP_COLOR).Pack(false);
 			}
 		}
-		const float FrameDt = ReadOnly ? 0.0f : GameClient()->UiRuntimeV2()->FrameDt();
-		const int Motion = ReadOnly ? 0 : g_Config.m_QmUiMotionLevel;
-		static SettingsDependentRows s_New, s_Rename, s_Color;
-		SettingsDependentRows PreviewNew, PreviewRename, PreviewColor;
 		const bool Creating = s_GroupEdit == EGroupEdit::NEW;
 		{
-			const auto Reveal = (ReadOnly ? PreviewNew : s_New).Reveal(Ui(), Flow, Creating, FrameDt, Motion);
+			const auto Reveal = SettingsDependentRows::Reveal("group-new", this, Flow, Creating);
 			if(Reveal && Flow.Control("groups-create", Metrics.m_InputHeight, Row, Gap))
 				RenderGroupName(Row, true, Creating);
 		}
@@ -757,14 +754,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		}
 		const bool Renaming = s_GroupEdit == EGroupEdit::RENAME && GroupIndex(WarList, s_pRenameGroup) > 0;
 		{
-			const auto Reveal = (ReadOnly ? PreviewRename : s_Rename).Reveal(Ui(), Flow, Renaming, FrameDt, Motion);
+			const auto Reveal = SettingsDependentRows::Reveal("group-rename", this, Flow, Renaming);
 			if(Reveal && Flow.Control("groups-rename", Metrics.m_InputHeight, Row, Gap))
 				RenderGroupName(Row, false, Renaming);
 		}
 
 		const int SelectedGroup = GroupIndex(WarList, s_pGroupSelection);
 		const bool HasColor = SelectedGroup > 0 && s_pGroupSelection->m_Removable;
-		const auto Reveal = (ReadOnly ? PreviewColor : s_Color).Reveal(Ui(), Flow, HasColor, FrameDt, Motion);
+		const auto Reveal = SettingsDependentRows::Reveal("group-color", this, Flow, HasColor);
 		if(Reveal && Flow.Control("groups-color", Metrics.m_ButtonHeight, Row, Gap))
 		{
 			static CButtonContainer s_ResetColor;

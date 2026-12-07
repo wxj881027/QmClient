@@ -149,10 +149,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 
 	// DeepL 说明与 API Key 输入
-	static CSettingsConditionalRows s_DeeplKeyRows;
-	if(s_DeeplKeyRows.Update(IsDeeplBackend, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto DeeplKeyRevealScope = SettingsDependentRows::Reveal("deepl-key", this, Flow, IsDeeplBackend))
 	{
-		const CSettingsContentRevealScope DeeplKeyRevealScope(Ui(), Flow, s_DeeplKeyRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(!Flow.Declaring())
 			GameClient()->m_Tooltips.DoToolTipForRect(&s_TranslateBackendDropDownState, &Row, Localize("DeepL API quota depends on your subscription. Get an API key at deepl.com."));
 
@@ -167,10 +165,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
 
-	static CSettingsConditionalRows s_BaiduKeyRows;
-	if(s_BaiduKeyRows.Update(IsBaiduBackend, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto BaiduKeyRevealScope = SettingsDependentRows::Reveal("baidu-key", this, Flow, IsBaiduBackend))
 	{
-		const CSettingsContentRevealScope BaiduKeyRevealScope(Ui(), Flow, s_BaiduKeyRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("translate-row-7", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
@@ -245,10 +241,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 
 	// FTAPI 自动翻译开关（仅在 FTAPI 后端时显示）
-	static CSettingsConditionalRows s_FtapiRows;
-	if(s_FtapiRows.Update(IsFtapiBackend, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto FtapiRevealScope = SettingsDependentRows::Reveal("ftapi", this, Flow, IsFtapiBackend))
 	{
-		const CSettingsContentRevealScope FtapiRevealScope(Ui(), Flow, s_FtapiRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("translate-row-11", LineHeight, Row))
 		{
 			RenderCheckbox(&g_Config.m_QmTranslateFtapiAutoEnable, "Enable FTAPI auto-translate (may overload the service)", Localize("Enable FTAPI auto-translate (may overload the service)"), &g_Config.m_QmTranslateFtapiAutoEnable, &Row, LineHeight);
@@ -315,10 +309,11 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	// 切换后端时旧分支收起、新分支展开共用一条进度，槽高由互补的补齐撑住，
 	// 不会再出现两块同时占位、端点标签叠在一起、卡片高度先涨后缩。
 	const int BackendExclusiveBranch = IsTencentCloudBackend ? 0 : (IsLibreTranslateBackend ? 1 : -1);
-	static CSettingsExclusiveReveal s_TranslateEndpointReveal;
-	s_TranslateEndpointReveal.Update(BackendExclusiveBranch, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+	CSettingsExclusiveReveal EndpointFallback;
+	auto &EndpointGroup = QmSettingsExclusiveGroup("translate-endpoint", EndpointFallback);
+	EndpointGroup.Update(BackendExclusiveBranch, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 	{
-		const CSettingsExclusiveBranchScope TencentEndpointBranch(Ui(), Flow, s_TranslateEndpointReveal, 0);
+		const CSettingsExclusiveBranchScope TencentEndpointBranch(Ui(), Flow, EndpointGroup, 0);
 		if(TencentEndpointBranch.Visible())
 		{
 			if(Flow.Control("translate-row-13", LineHeight, Row))
@@ -333,7 +328,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 	}
 	{
-		const CSettingsExclusiveBranchScope LibreEndpointBranch(Ui(), Flow, s_TranslateEndpointReveal, 1);
+		const CSettingsExclusiveBranchScope LibreEndpointBranch(Ui(), Flow, EndpointGroup, 1);
 		if(LibreEndpointBranch.Visible())
 		{
 			if(Flow.Control("translate-row-14", LineHeight, Row))
@@ -347,14 +342,15 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
 	}
-	Flow.Space(s_TranslateEndpointReveal.SlotPadding());
+	Flow.SpaceExact(EndpointGroup.SlotPadding());
 	// LLM 后端的端点配置在 Provider 选择区域显示
 
 	// 腾讯云的区域与密钥行同样是「腾讯云 / LibreTranslate」互斥二选一，用同一套互斥组处理。
-	static CSettingsExclusiveReveal s_TranslateCredentialReveal;
-	s_TranslateCredentialReveal.Update(BackendExclusiveBranch, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
+	CSettingsExclusiveReveal CredentialFallback;
+	auto &CredentialGroup = QmSettingsExclusiveGroup("translate-credential", CredentialFallback);
+	CredentialGroup.Update(BackendExclusiveBranch, 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
 	{
-		const CSettingsExclusiveBranchScope TencentCredentialBranch(Ui(), Flow, s_TranslateCredentialReveal, 0);
+		const CSettingsExclusiveBranchScope TencentCredentialBranch(Ui(), Flow, CredentialGroup, 0);
 		if(TencentCredentialBranch.Visible())
 		{
 			if(Flow.Control("translate-row-15", LineHeight, Row))
@@ -387,7 +383,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 	}
 	{
-		const CSettingsExclusiveBranchScope LibreCredentialBranch(Ui(), Flow, s_TranslateCredentialReveal, 1);
+		const CSettingsExclusiveBranchScope LibreCredentialBranch(Ui(), Flow, CredentialGroup, 1);
 		if(LibreCredentialBranch.Visible())
 		{
 			if(Flow.Control("translate-row-18", LineHeight, Row))
@@ -401,14 +397,12 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
 	}
-	Flow.Space(s_TranslateCredentialReveal.SlotPadding());
+	Flow.SpaceExact(CredentialGroup.SlotPadding());
 
 	const int LlmProvider = g_Config.m_QmTranslateLlmProvider;
 	const bool IsShengyanLlmProvider = LlmProvider == 4;
-	static CSettingsConditionalRows s_LlmBackendRows;
-	if(s_LlmBackendRows.Update(IsLlmBackend, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto LlmBackendRevealScope = SettingsDependentRows::Reveal("llm-backend", this, Flow, IsLlmBackend))
 	{
-		const CSettingsContentRevealScope LlmBackendRevealScope(Ui(), Flow, s_LlmBackendRows.Fade(g_Config.m_QmUiMotionLevel));
 		// LLM Provider 选择
 		const std::array<const char *, 5> LlmProviderDropDownNames = {
 			Localize("Zhipu AI"),
@@ -436,7 +430,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-		if(LlmProvider == 3)
+		if(const auto AuthRows = SettingsDependentRows::Reveal("custom-provider-auth", this, Flow, LlmProvider == 3))
 		{
 			const std::array<const char *, 2> AuthNames = {Localize("Bearer API key"), Localize("Local service without authentication")};
 			static CUi::SDropDownState s_LlmCustomAuth;
@@ -466,151 +460,153 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
 
-		// 各 Provider 的 API Key 输入框（静态变量，分别绑定到不同配置）
-		static CLineInput s_LlmApiKeyZhipu(g_Config.m_QmTranslateLlmKeyZhipu, sizeof(g_Config.m_QmTranslateLlmKeyZhipu));
-		static CLineInput s_LlmApiKeyDeepseek(g_Config.m_QmTranslateLlmKeyDeepseek, sizeof(g_Config.m_QmTranslateLlmKeyDeepseek));
-		static CLineInput s_LlmApiKeyOpenai(g_Config.m_QmTranslateLlmKeyOpenai, sizeof(g_Config.m_QmTranslateLlmKeyOpenai));
-		static CLineInput s_LlmApiKeyCustom(g_Config.m_QmTranslateLlmKeyCustom, sizeof(g_Config.m_QmTranslateLlmKeyCustom));
-
-		// 根据 Provider 显示对应的 API Key 输入框
-		if(!IsShengyanLlmProvider && Flow.Control("translate-row-23", LineHeight, Row))
+		if(const auto ProviderRows = SettingsDependentRows::Reveal("provider-credentials", this, Flow, !IsShengyanLlmProvider))
 		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			// 各 Provider 的 API Key 输入框（静态变量，分别绑定到不同配置）
+			static CLineInput s_LlmApiKeyZhipu(g_Config.m_QmTranslateLlmKeyZhipu, sizeof(g_Config.m_QmTranslateLlmKeyZhipu));
+			static CLineInput s_LlmApiKeyDeepseek(g_Config.m_QmTranslateLlmKeyDeepseek, sizeof(g_Config.m_QmTranslateLlmKeyDeepseek));
+			static CLineInput s_LlmApiKeyOpenai(g_Config.m_QmTranslateLlmKeyOpenai, sizeof(g_Config.m_QmTranslateLlmKeyOpenai));
+			static CLineInput s_LlmApiKeyCustom(g_Config.m_QmTranslateLlmKeyCustom, sizeof(g_Config.m_QmTranslateLlmKeyCustom));
 
-			CLineInput *pActiveKeyInput = nullptr;
-			ui_widget::SPasswordFieldState *pActiveKeyState = nullptr;
-			static ui_widget::SPasswordFieldState s_aLlmApiKeyStates[4];
-			// 各分支都会赋值，默认分支覆盖其余取值，无需初始值。
-			const char *pKeyLabel;
-			const char *pKeyPlaceholder;
-			switch(LlmProvider)
+			// 根据 Provider 显示对应的 API Key 输入框
+			if(Flow.Control("translate-row-23", LineHeight, Row))
 			{
-			case 0: // Zhipu AI
-				pKeyLabel = Localize("Zhipu API key");
-				pKeyPlaceholder = "ZHIPU_API_KEY";
-				pActiveKeyInput = &s_LlmApiKeyZhipu;
-				pActiveKeyState = &s_aLlmApiKeyStates[0];
-				break;
-			case 1: // DeepSeek
-				pKeyLabel = Localize("DeepSeek API key");
-				pKeyPlaceholder = "DEEPSEEK_API_KEY";
-				pActiveKeyInput = &s_LlmApiKeyDeepseek;
-				pActiveKeyState = &s_aLlmApiKeyStates[1];
-				break;
-			case 2: // OpenAI
-				pKeyLabel = Localize("OpenAI API key");
-				pKeyPlaceholder = "OPENAI_API_KEY";
-				pActiveKeyInput = &s_LlmApiKeyOpenai;
-				pActiveKeyState = &s_aLlmApiKeyStates[2];
-				break;
-			case 3: // Custom
-			default:
-				pKeyLabel = Localize("Custom API key");
-				pKeyPlaceholder = "API_KEY";
-				pActiveKeyInput = &s_LlmApiKeyCustom;
-				pActiveKeyState = &s_aLlmApiKeyStates[3];
-				break;
+				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+
+				CLineInput *pActiveKeyInput = nullptr;
+				ui_widget::SPasswordFieldState *pActiveKeyState = nullptr;
+				static ui_widget::SPasswordFieldState s_aLlmApiKeyStates[4];
+				// 各分支都会赋值，默认分支覆盖其余取值，无需初始值。
+				const char *pKeyLabel;
+				const char *pKeyPlaceholder;
+				switch(LlmProvider)
+				{
+				case 0: // Zhipu AI
+					pKeyLabel = Localize("Zhipu API key");
+					pKeyPlaceholder = "ZHIPU_API_KEY";
+					pActiveKeyInput = &s_LlmApiKeyZhipu;
+					pActiveKeyState = &s_aLlmApiKeyStates[0];
+					break;
+				case 1: // DeepSeek
+					pKeyLabel = Localize("DeepSeek API key");
+					pKeyPlaceholder = "DEEPSEEK_API_KEY";
+					pActiveKeyInput = &s_LlmApiKeyDeepseek;
+					pActiveKeyState = &s_aLlmApiKeyStates[1];
+					break;
+				case 2: // OpenAI
+					pKeyLabel = Localize("OpenAI API key");
+					pKeyPlaceholder = "OPENAI_API_KEY";
+					pActiveKeyInput = &s_LlmApiKeyOpenai;
+					pActiveKeyState = &s_aLlmApiKeyStates[2];
+					break;
+				case 3: // Custom
+				default:
+					pKeyLabel = Localize("Custom API key");
+					pKeyPlaceholder = "API_KEY";
+					pActiveKeyInput = &s_LlmApiKeyCustom;
+					pActiveKeyState = &s_aLlmApiKeyStates[3];
+					break;
+				}
+
+				Ui()->DoLabel(&LabelCol, pKeyLabel, BodySize, TEXTALIGN_ML);
+				if(pActiveKeyInput != nullptr && pActiveKeyState != nullptr)
+					RenderPasswordInput(pActiveKeyInput, ControlCol, pActiveKeyState, BodySize, pKeyPlaceholder);
 			}
 
-			Ui()->DoLabel(&LabelCol, pKeyLabel, BodySize, TEXTALIGN_ML);
-			if(pActiveKeyInput != nullptr && pActiveKeyState != nullptr)
-				RenderPasswordInput(pActiveKeyInput, ControlCol, pActiveKeyState, BodySize, pKeyPlaceholder);
-		}
-
-		// 各 Provider 的模型配置
-		if(!IsShengyanLlmProvider && Flow.Control("translate-row-24", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-			RenderLabel("qmclient-translate-llm-model", &LabelCol, Localize("Model"), BodySize);
-
-			static CLineInput s_LlmModelZhipu(g_Config.m_QmTranslateLlmModelZhipu, sizeof(g_Config.m_QmTranslateLlmModelZhipu));
-			static CLineInput s_LlmModelDeepseek(g_Config.m_QmTranslateLlmModelDeepseek, sizeof(g_Config.m_QmTranslateLlmModelDeepseek));
-			static CLineInput s_LlmModelOpenai(g_Config.m_QmTranslateLlmModelOpenai, sizeof(g_Config.m_QmTranslateLlmModelOpenai));
-			static CLineInput s_LlmModelCustom(g_Config.m_QmTranslateLlmModelCustom, sizeof(g_Config.m_QmTranslateLlmModelCustom));
-
-			CLineInput *pActiveModelInput = nullptr;
-			char *pModelConfigValue = nullptr;
-			size_t ModelConfigSize = 0;
-			const char *pModelEmptyText = "model-name";
-			// 非空表示该 Provider 提供预设模型列表（下拉 + 自定义输入组合）
-			std::vector<const char *> vModelPresets;
-			switch(LlmProvider)
+			// 各 Provider 的模型配置
+			if(Flow.Control("translate-row-24", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			{
-			case 0: // Zhipu AI
-				pModelEmptyText = "glm-4.7-flash";
-				s_LlmModelZhipu.SetEmptyText(pModelEmptyText);
-				pActiveModelInput = &s_LlmModelZhipu;
-				pModelConfigValue = g_Config.m_QmTranslateLlmModelZhipu;
-				ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelZhipu);
-				vModelPresets = {"glm-4.7-flash", "glm-4.7-flashx", "glm-4.7", "glm-5.1"};
-				break;
-			case 1: // DeepSeek
-				pModelEmptyText = "deepseek-flash";
-				s_LlmModelDeepseek.SetEmptyText(pModelEmptyText);
-				pActiveModelInput = &s_LlmModelDeepseek;
-				pModelConfigValue = g_Config.m_QmTranslateLlmModelDeepseek;
-				ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelDeepseek);
-				vModelPresets = {"deepseek-flash", "deepseek-v4-pro"};
-				break;
-			case 2: // OpenAI
-				pModelEmptyText = "gpt-5.6-luna";
-				s_LlmModelOpenai.SetEmptyText(pModelEmptyText);
-				pActiveModelInput = &s_LlmModelOpenai;
-				pModelConfigValue = g_Config.m_QmTranslateLlmModelOpenai;
-				ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelOpenai);
-				vModelPresets = {"gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"};
-				break;
-			case 3: // Custom
-			default:
-				s_LlmModelCustom.SetEmptyText(pModelEmptyText);
-				pActiveModelInput = &s_LlmModelCustom;
-				break;
+				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+				RenderLabel("qmclient-translate-llm-model", &LabelCol, Localize("Model"), BodySize);
+
+				static CLineInput s_LlmModelZhipu(g_Config.m_QmTranslateLlmModelZhipu, sizeof(g_Config.m_QmTranslateLlmModelZhipu));
+				static CLineInput s_LlmModelDeepseek(g_Config.m_QmTranslateLlmModelDeepseek, sizeof(g_Config.m_QmTranslateLlmModelDeepseek));
+				static CLineInput s_LlmModelOpenai(g_Config.m_QmTranslateLlmModelOpenai, sizeof(g_Config.m_QmTranslateLlmModelOpenai));
+				static CLineInput s_LlmModelCustom(g_Config.m_QmTranslateLlmModelCustom, sizeof(g_Config.m_QmTranslateLlmModelCustom));
+
+				CLineInput *pActiveModelInput = nullptr;
+				char *pModelConfigValue = nullptr;
+				size_t ModelConfigSize = 0;
+				const char *pModelEmptyText = "model-name";
+				// 非空表示该 Provider 提供预设模型列表（下拉 + 自定义输入组合）
+				std::vector<const char *> vModelPresets;
+				switch(LlmProvider)
+				{
+				case 0: // Zhipu AI
+					pModelEmptyText = "glm-4.7-flash";
+					s_LlmModelZhipu.SetEmptyText(pModelEmptyText);
+					pActiveModelInput = &s_LlmModelZhipu;
+					pModelConfigValue = g_Config.m_QmTranslateLlmModelZhipu;
+					ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelZhipu);
+					vModelPresets = {"glm-4.7-flash", "glm-4.7-flashx", "glm-4.7", "glm-5.1"};
+					break;
+				case 1: // DeepSeek
+					pModelEmptyText = "deepseek-flash";
+					s_LlmModelDeepseek.SetEmptyText(pModelEmptyText);
+					pActiveModelInput = &s_LlmModelDeepseek;
+					pModelConfigValue = g_Config.m_QmTranslateLlmModelDeepseek;
+					ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelDeepseek);
+					vModelPresets = {"deepseek-flash", "deepseek-v4-pro"};
+					break;
+				case 2: // OpenAI
+					pModelEmptyText = "gpt-5.6-luna";
+					s_LlmModelOpenai.SetEmptyText(pModelEmptyText);
+					pActiveModelInput = &s_LlmModelOpenai;
+					pModelConfigValue = g_Config.m_QmTranslateLlmModelOpenai;
+					ModelConfigSize = sizeof(g_Config.m_QmTranslateLlmModelOpenai);
+					vModelPresets = {"gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"};
+					break;
+				case 3: // Custom
+				default:
+					s_LlmModelCustom.SetEmptyText(pModelEmptyText);
+					pActiveModelInput = &s_LlmModelCustom;
+					break;
+				}
+				if(pActiveModelInput && vModelPresets.empty())
+				{
+					// 自定义 Provider 无预设，保持纯文本输入
+					RenderTextInput(pActiveModelInput, ControlCol, pActiveModelInput->GetEmptyText(), BodySize);
+				}
+				else if(pActiveModelInput)
+				{
+					// 预设下拉 + 自定义输入组合；末位「自定义」仅切换为手输，不覆盖当前值
+					static CUi::SDropDownState s_LlmModelDropDownState;
+					static CScrollRegion s_LlmModelDropDownScrollRegion;
+					s_LlmModelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_LlmModelDropDownScrollRegion;
+
+					std::vector<const char *> vModelNames(vModelPresets);
+					vModelNames.push_back(Localize("Custom…"));
+					const int CustomIndex = static_cast<int>(vModelNames.size()) - 1;
+					auto FindPresetIndex = [&vModelPresets, CustomIndex](const char *pValue) -> int {
+						for(size_t i = 0; i < vModelPresets.size(); ++i)
+						{
+							if(str_comp(pValue, vModelPresets[i]) == 0)
+								return static_cast<int>(i);
+						}
+						return CustomIndex;
+					};
+
+					CUIRect ModelDropRect, ModelEditRect;
+					ControlCol.VSplitMid(&ModelDropRect, &ModelEditRect);
+					ModelDropRect.VMargin(1.0f, &ModelDropRect);
+					ModelEditRect.VMargin(1.0f, &ModelEditRect);
+
+					const int ModelOldSel = FindPresetIndex(pModelConfigValue);
+					const int ModelNewSel = DoSettingsDropDown(&ModelDropRect, ModelOldSel, vModelNames.data(), vModelNames.size(), s_LlmModelDropDownState, {}, pModelConfigValue, nullptr, &Row);
+					if(!PrewarmOnly && !Ui()->RenderOnly() && ModelNewSel >= 0 && ModelNewSel != ModelOldSel && ModelNewSel != CustomIndex)
+						str_copy(pModelConfigValue, vModelPresets[ModelNewSel], ModelConfigSize);
+
+					pActiveModelInput->SetEmptyText(pModelEmptyText);
+					ui_widget::STextFieldOptions ModelInputOptions;
+					ModelInputOptions.m_pPlaceholder = pModelEmptyText;
+					ModelInputOptions.m_FontSize = BodySize;
+					ModelInputOptions.m_Corners = IGraphics::CORNER_ALL;
+					ModelInputOptions.m_TextAlign = TEXTALIGN_MC;
+					RenderTextInput(pActiveModelInput, ModelEditRect, ModelInputOptions);
+				}
 			}
-			if(pActiveModelInput && vModelPresets.empty())
-			{
-				// 自定义 Provider 无预设，保持纯文本输入
-				RenderTextInput(pActiveModelInput, ControlCol, pActiveModelInput->GetEmptyText(), BodySize);
-			}
-			else if(pActiveModelInput)
-			{
-				// 预设下拉 + 自定义输入组合；末位「自定义」仅切换为手输，不覆盖当前值
-				static CUi::SDropDownState s_LlmModelDropDownState;
-				static CScrollRegion s_LlmModelDropDownScrollRegion;
-				s_LlmModelDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_LlmModelDropDownScrollRegion;
-
-				std::vector<const char *> vModelNames(vModelPresets);
-				vModelNames.push_back(Localize("Custom…"));
-				const int CustomIndex = static_cast<int>(vModelNames.size()) - 1;
-				auto FindPresetIndex = [&vModelPresets, CustomIndex](const char *pValue) -> int {
-					for(size_t i = 0; i < vModelPresets.size(); ++i)
-					{
-						if(str_comp(pValue, vModelPresets[i]) == 0)
-							return static_cast<int>(i);
-					}
-					return CustomIndex;
-				};
-
-				CUIRect ModelDropRect, ModelEditRect;
-				ControlCol.VSplitMid(&ModelDropRect, &ModelEditRect);
-				ModelDropRect.VMargin(1.0f, &ModelDropRect);
-				ModelEditRect.VMargin(1.0f, &ModelEditRect);
-
-				const int ModelOldSel = FindPresetIndex(pModelConfigValue);
-				const int ModelNewSel = DoSettingsDropDown(&ModelDropRect, ModelOldSel, vModelNames.data(), vModelNames.size(), s_LlmModelDropDownState, {}, pModelConfigValue, nullptr, &Row);
-				if(!PrewarmOnly && !Ui()->RenderOnly() && ModelNewSel >= 0 && ModelNewSel != ModelOldSel && ModelNewSel != CustomIndex)
-					str_copy(pModelConfigValue, vModelPresets[ModelNewSel], ModelConfigSize);
-
-				pActiveModelInput->SetEmptyText(pModelEmptyText);
-				ui_widget::STextFieldOptions ModelInputOptions;
-				ModelInputOptions.m_pPlaceholder = pModelEmptyText;
-				ModelInputOptions.m_FontSize = BodySize;
-				ModelInputOptions.m_Corners = IGraphics::CORNER_ALL;
-				ModelInputOptions.m_TextAlign = TEXTALIGN_MC;
-				RenderTextInput(pActiveModelInput, ModelEditRect, ModelInputOptions);
-			}
-		}
-		if(!IsShengyanLlmProvider)
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
+		}
 	}
 
 	// 出站目标语言（常驻）
@@ -631,7 +627,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 
 	// 「个性调整」折叠行：展开状态仍写回原配置位（m_QmTranslateShowAdvanced），行 id 不变。
-	// 下面的高级分组各自已由 CSettingsConditionalRows 驱动显隐，折叠行本身不再套第二层
+	// 下面的高级分组各自已由 SettingsDependentRows 驱动显隐，折叠行本身不再套第二层
 	// 显隐：两层进度相乘会让动画变成 ease²，收起时还会两处同时缩高。
 	static CButtonContainer s_TranslateAdvancedFoldRowButton;
 	CUIRect TranslateAdvancedFoldRow;
@@ -646,10 +642,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			g_Config.m_QmTranslateShowAdvanced = g_Config.m_QmTranslateShowAdvanced ? 0 : 1;
 	}
 
-	static CSettingsConditionalRows s_TranslateAdvancedDetectRows;
-	if(s_TranslateAdvancedDetectRows.Update(g_Config.m_QmTranslateShowAdvanced, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto TranslateAdvancedDetectRevealScope = SettingsDependentRows::Reveal("translate-advanced-detect", this, Flow, g_Config.m_QmTranslateShowAdvanced))
 	{
-		const CSettingsContentRevealScope TranslateAdvancedDetectRevealScope(Ui(), Flow, s_TranslateAdvancedDetectRows.Fade(g_Config.m_QmUiMotionLevel));
 		// 本地语言检测阈值：块首间距按 A 型规则由这一行自己声明（折叠行之后不再补 Space）。
 		if(Flow.Control("translate-row-27", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
@@ -673,10 +667,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 
 	// LLM 端点（高级；Custom Provider 必填，始终显示）
-	static CSettingsConditionalRows s_LlmEndpointRows;
-	if(s_LlmEndpointRows.Update(IsLlmBackend && !IsShengyanLlmProvider && (g_Config.m_QmTranslateShowAdvanced || LlmProvider == 3), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto LlmEndpointRevealScope = SettingsDependentRows::Reveal("llm-endpoint", this, Flow, IsLlmBackend && !IsShengyanLlmProvider && (g_Config.m_QmTranslateShowAdvanced || LlmProvider == 3)))
 	{
-		const CSettingsContentRevealScope LlmEndpointRevealScope(Ui(), Flow, s_LlmEndpointRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("translate-row-29", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
@@ -717,10 +709,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	}
 
 	// LLM 并发、思考模式与提示词（高级）
-	static CSettingsConditionalRows s_LlmAdvancedRows;
-	if(s_LlmAdvancedRows.Update(IsLlmBackend && g_Config.m_QmTranslateShowAdvanced, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto LlmAdvancedRevealScope = SettingsDependentRows::Reveal("llm-advanced", this, Flow, IsLlmBackend && g_Config.m_QmTranslateShowAdvanced))
 	{
-		const CSettingsContentRevealScope LlmAdvancedRevealScope(Ui(), Flow, s_LlmAdvancedRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("translate-row-30", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
@@ -753,7 +743,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			}
 		}
 
-		if(!IsShengyanLlmProvider)
+		if(const auto ThinkingRows = SettingsDependentRows::Reveal("provider-thinking", this, Flow, !IsShengyanLlmProvider))
 		{
 			// 思考模式开关
 			if(Flow.Control("translate-row-32", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -794,10 +784,8 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
 
-	static CSettingsConditionalRows s_TranslateAdvancedMiscRows;
-	if(s_TranslateAdvancedMiscRows.Update(g_Config.m_QmTranslateShowAdvanced, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto TranslateAdvancedMiscRevealScope = SettingsDependentRows::Reveal("translate-advanced-misc", this, Flow, g_Config.m_QmTranslateShowAdvanced))
 	{
-		const CSettingsContentRevealScope TranslateAdvancedMiscRevealScope(Ui(), Flow, s_TranslateAdvancedMiscRows.Fade(g_Config.m_QmUiMotionLevel));
 		// 原文语言由接收、发送翻译共用
 		if(Flow.Control("translate-row-34", LineHeight, Row))
 		{

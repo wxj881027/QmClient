@@ -28,6 +28,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -367,17 +368,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			}
 		}
 		static CButtonContainer s_WheelButton;
-		if(IsSelectedProfileValid() && Flow.Control("tclient-profile-wheel", ProfileMetrics.m_ButtonHeight, Row, RowSpacing))
+		if(const auto Rows = SettingsDependentRows::Reveal("profile-wheel", this, Flow, IsSelectedProfileValid()); Rows && Flow.Control("tclient-profile-wheel", ProfileMetrics.m_ButtonHeight, Row, RowSpacing))
 		{
 			if(DoTClientSettingsButton_Menu(&s_WheelButton, "tclient-profile-wheel", Localize("Add to identity menu"), 0, &Row) && !ReadOnly && !Ui()->RenderOnly())
 				AddSelectedProfileToIdentityMenu();
 		}
 		if(Flow.Control("tclient-profile-enable-deleting", LineSize, Row, RowSpacing))
 			DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&s_AllowDelete, "tclient-profile-enable-deleting", Localizable("Enable Deleting"), &s_AllowDelete, &Row, LineSize);
-		static CSettingsConditionalRows s_ProfileDeleteRows;
-		if(s_ProfileDeleteRows.Update(s_AllowDelete, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+		if(const auto ProfileDeleteRevealScope = SettingsDependentRows::Reveal("profile-delete", this, Flow, s_AllowDelete))
 		{
-			const CSettingsContentRevealScope ProfileDeleteRevealScope(Ui(), Flow, s_ProfileDeleteRows.Fade(g_Config.m_QmUiMotionLevel));
 			// 收起动画仍会绘制按钮，关闭开关时立即禁用操作。
 			const int DeleteActionState = s_AllowDelete ? 0 : -1;
 			if(Flow.Control("tclient-profile-delete", ProfileMetrics.m_ButtonHeight, Row, RowSpacing))

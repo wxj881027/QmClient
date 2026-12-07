@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_SETTINGSCONTENTLAYOUT_H
 #define GAME_CLIENT_QMUI_SETTINGSCONTENTLAYOUT_H
 
+#include "SettingsRowSpring.h"
+
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -8,7 +10,9 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,9 +43,14 @@ struct SSettingsContentRowDeclaration
 	float m_ColumnGap = 0.0f;
 	bool m_TextColumns = false;
 
+	// 区块标记只参与解析，行矩形始终保留完整绘制高度。
+	size_t m_RevealEnd = 0;
+	float m_Progress = 1.0f;
+	float m_LeadingSpacing = 0.0f;
+
 	bool operator==(const SSettingsContentRowDeclaration &Other) const
 	{
-		return m_Id == Other.m_Id && m_Text == Other.m_Text && m_MinimumHeight == Other.m_MinimumHeight && m_FontSize == Other.m_FontSize && m_Indent == Other.m_Indent && m_Spacing == Other.m_Spacing && m_WrappedText == Other.m_WrappedText && m_ControlText == Other.m_ControlText && m_TextLineSpacing == Other.m_TextLineSpacing && m_TextPadding == Other.m_TextPadding && m_SecondaryText == Other.m_SecondaryText && m_PrimaryFraction == Other.m_PrimaryFraction && m_ColumnGap == Other.m_ColumnGap && m_TextColumns == Other.m_TextColumns;
+		return m_RevealEnd == Other.m_RevealEnd && m_Progress == Other.m_Progress && m_LeadingSpacing == Other.m_LeadingSpacing && m_Id == Other.m_Id && m_Text == Other.m_Text && m_MinimumHeight == Other.m_MinimumHeight && m_FontSize == Other.m_FontSize && m_Indent == Other.m_Indent && m_Spacing == Other.m_Spacing && m_WrappedText == Other.m_WrappedText && m_ControlText == Other.m_ControlText && m_TextLineSpacing == Other.m_TextLineSpacing && m_TextPadding == Other.m_TextPadding && m_SecondaryText == Other.m_SecondaryText && m_PrimaryFraction == Other.m_PrimaryFraction && m_ColumnGap == Other.m_ColumnGap && m_TextColumns == Other.m_TextColumns;
 	}
 };
 
@@ -51,15 +60,38 @@ struct SSettingsContentLayoutRow
 	CUIRect m_Rect;
 };
 
+class CSettingsExclusiveReveal;
+
+struct SSettingsRowAnimations
+{
+	std::map<std::string, CSettingsRowReveal, std::less<>> m_Springs;
+	std::map<std::string, std::shared_ptr<CSettingsExclusiveReveal>, std::less<>> m_Exclusive;
+};
+
+struct SSettingsRevealGeometry
+{
+	std::string m_Id;
+	CUIRect m_Rect;
+	float m_Progress;
+};
+
 // 解析后只通过 const 所有权发布。测量、输入与绘制共用相对坐标，动画只平移原点。
 class CSettingsContentLayout
 {
 	friend class CSettingsContentLayoutCache;
 	std::vector<SSettingsContentLayoutRow> m_vRows;
+	std::vector<SSettingsRevealGeometry> m_vReveals;
+	std::shared_ptr<SSettingsRowAnimations> m_pAnimations;
 	float m_Width = 0.0f;
 	float m_Height = 0.0f;
 
 public:
+	SSettingsRowAnimations *Animations() const { return m_pAnimations.get(); }
+	const SSettingsRevealGeometry *FindReveal(const char *pId) const
+	{
+		const auto It = std::find_if(m_vReveals.begin(), m_vReveals.end(), [pId](const auto &Group) { return Group.m_Id == pId; });
+		return It == m_vReveals.end() ? nullptr : &*It;
+	}
 	float Width() const { return m_Width; }
 	float Height() const { return m_Height; }
 	const std::vector<SSettingsContentLayoutRow> &Rows() const { return m_vRows; }
@@ -74,11 +106,18 @@ class CSettingsContentLayoutCache
 {
 	std::vector<SSettingsContentRowDeclaration> m_vDeclarations;
 	std::shared_ptr<const CSettingsContentLayout> m_pLayout;
+	std::shared_ptr<SSettingsRowAnimations> m_pAnimations;
 	uint64_t m_FontRevision = UINT64_MAX;
 	// 声明缓冲由缓存持有并复用：每帧每张卡都会重新声明内容，不能每次新建 vector。
 	std::vector<SSettingsContentRowDeclaration> m_vScratchDeclarations;
 
 public:
+	SSettingsRowAnimations &Animations()
+	{
+		if(!m_pAnimations)
+			m_pAnimations = std::make_shared<SSettingsRowAnimations>();
+		return *m_pAnimations;
+	}
 	using FMeasureText = std::function<float(const char *, float, float)>;
 	using FMeasureControlText = std::function<float(const SSettingsContentRowDeclaration &, float)>;
 	std::vector<SSettingsContentRowDeclaration> &ScratchDeclarations()
@@ -96,33 +135,52 @@ public:
 		auto pLayout = std::make_shared<CSettingsContentLayout>();
 		pLayout->m_Width = Width;
 		pLayout->m_vRows.reserve(Declarations.size());
-		for(const auto &Declaration : Declarations)
-		{
-			const float Indent = std::clamp(Declaration.m_Indent, 0.0f, Width);
-			const float RowWidth = std::max(0.0f, Width - Indent);
-			float Height = std::max(0.0f, Declaration.m_MinimumHeight);
-			if(Declaration.m_TextColumns && MeasureText)
+		pLayout->m_pAnimations = m_pAnimations;
+		const auto ResolveRange = [&](const auto &Self, size_t Begin, size_t End, float BlockIndent) -> void {
+			for(size_t i = Begin; i < End; ++i)
 			{
-				const auto Columns = ResolveSettingsTextColumns({0, 0, RowWidth, Height}, Declaration.m_PrimaryFraction, Declaration.m_ColumnGap);
-				const char *apText[] = {Declaration.m_Text.c_str(), Declaration.m_SecondaryText.c_str()};
-				for(int Index = 0; Index < 2; ++Index)
+				const auto &Declaration = Declarations[i];
+				if(Declaration.m_RevealEnd)
 				{
-					if(Columns[Index].w <= 0.0f)
-						continue;
-					const float TextHeight = MeasureText(apText[Index], Columns[Index].w, Declaration.m_FontSize);
+					const float Top = pLayout->m_Height;
+					const float Left = std::clamp(BlockIndent + Declaration.m_Indent, 0.0f, Width);
+					const size_t Next = std::min(End, Declaration.m_RevealEnd);
+					if(Top > 0.0f)
+						pLayout->m_Height += Declaration.m_LeadingSpacing;
+					Self(Self, i + 1, Next, Left);
+					const float VisibleHeight = (pLayout->m_Height - Top) * Declaration.m_Progress;
+					pLayout->m_vReveals.push_back({Declaration.m_Id, {Left, Top, Width - Left, VisibleHeight}, Declaration.m_Progress});
+					pLayout->m_Height = Top + VisibleHeight + Declaration.m_Spacing;
+					i = Next - 1;
+					continue;
+				}
+				const float Indent = std::clamp(BlockIndent + Declaration.m_Indent, 0.0f, Width);
+				const float RowWidth = std::max(0.0f, Width - Indent);
+				float Height = std::max(0.0f, Declaration.m_MinimumHeight);
+				if(Declaration.m_TextColumns && MeasureText)
+				{
+					const auto Columns = ResolveSettingsTextColumns({0, 0, RowWidth, Height}, Declaration.m_PrimaryFraction, Declaration.m_ColumnGap);
+					const char *apText[] = {Declaration.m_Text.c_str(), Declaration.m_SecondaryText.c_str()};
+					for(int Index = 0; Index < 2; ++Index)
+					{
+						if(Columns[Index].w <= 0.0f)
+							continue;
+						const float TextHeight = MeasureText(apText[Index], Columns[Index].w, Declaration.m_FontSize);
+						if(std::isfinite(TextHeight))
+							Height = std::max(Height, TextHeight);
+					}
+				}
+				else if(Declaration.m_WrappedText && RowWidth > 0.0f && (MeasureText || (Declaration.m_ControlText && MeasureControlText)))
+				{
+					const float TextHeight = Declaration.m_ControlText && MeasureControlText ? MeasureControlText(Declaration, RowWidth) : MeasureText(Declaration.m_Text.c_str(), RowWidth, Declaration.m_FontSize);
 					if(std::isfinite(TextHeight))
 						Height = std::max(Height, TextHeight);
 				}
+				pLayout->m_vRows.push_back({Declaration, {Declaration.m_ControlText ? BlockIndent : Indent, pLayout->m_Height, Declaration.m_ControlText ? Width - BlockIndent : RowWidth, Height}});
+				pLayout->m_Height += Height + std::max(0.0f, Declaration.m_Spacing);
 			}
-			else if(Declaration.m_WrappedText && RowWidth > 0.0f && (MeasureText || (Declaration.m_ControlText && MeasureControlText)))
-			{
-				const float TextHeight = Declaration.m_ControlText && MeasureControlText ? MeasureControlText(Declaration, RowWidth) : MeasureText(Declaration.m_Text.c_str(), RowWidth, Declaration.m_FontSize);
-				if(std::isfinite(TextHeight))
-					Height = std::max(Height, TextHeight);
-			}
-			pLayout->m_vRows.push_back({Declaration, {Declaration.m_ControlText ? 0.0f : Indent, pLayout->m_Height, Declaration.m_ControlText ? Width : RowWidth, Height}});
-			pLayout->m_Height += Height + std::max(0.0f, Declaration.m_Spacing);
-		}
+		};
+		ResolveRange(ResolveRange, 0, Declarations.size(), 0.0f);
 		m_vDeclarations.swap(Declarations);
 		m_FontRevision = FontRevision;
 		m_pLayout = std::move(pLayout);
@@ -162,8 +220,12 @@ public:
 	bool m_HasOrigin = false;
 	// 已由声明方自行预留行距的行：后续对该行的间距只按较大者合并，避免重复叠加成双倍空隙。
 	size_t m_MinimumSpacingRow = SIZE_MAX;
-	CSettingsContentLayoutScope(std::vector<SSettingsContentRowDeclaration> &vRows) : m_pPrevious(s_pCurrent), m_Pass(ESettingsContentPass::DECLARE), m_pDeclarations(&vRows) { s_pCurrent = this; }
-	CSettingsContentLayoutScope(const CSettingsContentLayout &Layout, ESettingsContentPass Pass) : m_pPrevious(s_pCurrent), m_Pass(Pass), m_pLayout(&Layout) { s_pCurrent = this; }
+	size_t m_LastGroup = SIZE_MAX;
+	float m_SubRowSpacing = -1.0f;
+	size_t m_AnonymousGroup = 0;
+	SSettingsRowAnimations *m_pAnimations = nullptr;
+	CSettingsContentLayoutScope(std::vector<SSettingsContentRowDeclaration> &vRows, SSettingsRowAnimations *pAnimations = nullptr) : m_pPrevious(s_pCurrent), m_Pass(ESettingsContentPass::DECLARE), m_pDeclarations(&vRows), m_pAnimations(pAnimations ? pAnimations : (s_pCurrent ? s_pCurrent->m_pAnimations : nullptr)) { s_pCurrent = this; }
+	CSettingsContentLayoutScope(const CSettingsContentLayout &Layout, ESettingsContentPass Pass) : m_pPrevious(s_pCurrent), m_Pass(Pass), m_pLayout(&Layout), m_pAnimations(Layout.Animations() ? Layout.Animations() : (s_pCurrent ? s_pCurrent->m_pAnimations : nullptr)) { s_pCurrent = this; }
 	// 专用二维编辑器自行解析内部几何；外层只登记真实块尺寸，内部不复用卡片行坐标。
 	CSettingsContentLayoutScope() : m_pPrevious(s_pCurrent), m_Pass(ESettingsContentPass::DRAW) { s_pCurrent = nullptr; }
 	~CSettingsContentLayoutScope() { s_pCurrent = m_pPrevious; }
@@ -177,12 +239,6 @@ class CSettingsContentLayoutFlow
 	CUIRect &m_Content;
 	CSettingsContentLayoutScope *m_pScope = CSettingsContentLayoutScope::Current();
 	const CUIRect m_Origin;
-	// 展开/收起过渡的缩放系数：区间内声明的行按它缩放高度与行距，布局随之重算，
-	// 下面的行因此会平滑让位，而不是瞬间跳一格。默认 1（无过渡）。
-	float m_RevealScale = 1.0f;
-	float m_RevealStack[8] = {};
-	int m_RevealDepth = 0;
-
 	const SSettingsContentLayoutRow *Place(const char *pId, CUIRect &Row)
 	{
 		const auto *pRow = m_pScope->m_pLayout->Find(pId);
@@ -229,10 +285,25 @@ public:
 		{
 			if(m_pScope->m_pDeclarations == nullptr)
 				return 0.0f;
-			float Height = 0.0f;
-			for(const auto &Declaration : *m_pScope->m_pDeclarations)
-				Height += std::max(0.0f, Declaration.m_MinimumHeight) + std::max(0.0f, Declaration.m_Spacing);
-			return Height;
+			const auto &vRows = *m_pScope->m_pDeclarations;
+			const auto Measure = [&](const auto &Self, size_t Begin, size_t End) -> float {
+				float Height = 0.0f;
+				for(size_t i = Begin; i < End; ++i)
+				{
+					const auto &Row = vRows[i];
+					Height += Row.m_Spacing;
+					if(Row.m_RevealEnd)
+					{
+						const size_t Next = std::min(End, Row.m_RevealEnd);
+						Height += (Row.m_LeadingSpacing + Self(Self, i + 1, Next)) * Row.m_Progress;
+						i = Next - 1;
+					}
+					else
+						Height += std::max(0.0f, Row.m_MinimumHeight);
+				}
+				return Height;
+			};
+			return Measure(Measure, 0, vRows.size());
 		}
 		if(m_pScope != nullptr)
 			return m_pScope->m_pLayout != nullptr ? m_pScope->m_pLayout->Height() : 0.0f;
@@ -250,60 +321,129 @@ public:
 	}
 	bool Control(const char *pId, float Height, CUIRect &Row, float SpacingBefore = 0.0f)
 	{
-		const float ScaledHeight = std::max(0.0f, Height * m_RevealScale);
-		// 行距不要在这里预先乘系数：Space() 内部会按展开进度缩放一次，先乘一遍会变成
-		// 系数平方（过渡中行距被压得过死，展开结束才「弹」回正常值）。
-		const float UnscaledSpacing = std::max(0.0f, SpacingBefore);
+		Height = std::max(0.0f, Height);
 		if(Declaring())
 		{
-			Space(UnscaledSpacing);
-			m_pScope->m_pDeclarations->push_back({pId, {}, ScaledHeight});
+			Space(SpacingBefore);
+			m_pScope->m_pDeclarations->push_back({pId, {}, Height});
 			return false;
 		}
 		if(m_pScope)
 			return Place(pId, Row) != nullptr && Row.w > 0.0f && Row.h > 0.0f;
 		if(m_Content.y != m_Origin.y)
-			Space(UnscaledSpacing);
-		m_Content.HSplitTop(ScaledHeight, &Row, &m_Content);
+			Space(SpacingBefore);
+		m_Content.HSplitTop(Height, &Row, &m_Content);
 		return true;
 	}
 
-	// 展开/收起过渡：Progress 0..1，区间内新声明的行按进度缩放，区间外不受影响；
-	// 支持嵌套（例如折叠区里再套一层开关驱动的参数行），系数相乘。
-	void BeginReveal(float Progress)
+	struct SReveal
 	{
-		if(m_RevealDepth < (int)std::size(m_RevealStack))
-			m_RevealStack[m_RevealDepth] = m_RevealScale;
-		++m_RevealDepth;
-		m_RevealScale *= std::clamp(Progress, 0.0f, 1.0f);
-	}
+		size_t m_Start = SIZE_MAX;
+		float m_Top = 0.0f;
+		float m_PreviousSpacing = -1.0f;
+		float m_Progress = 1.0f;
+		std::optional<CUIRect> m_Clip;
+	};
 
-	void EndReveal()
+	SReveal BeginReveal(float Progress, const char *pId = nullptr, float Indent = 0.0f, float SubRowSpacing = -1.0f)
 	{
-		if(m_RevealDepth <= 0)
-			return;
-		--m_RevealDepth;
-		if(m_RevealDepth < (int)std::size(m_RevealStack))
-			m_RevealScale = m_RevealStack[m_RevealDepth];
-	}
-	void Space(float Height)
-	{
-		const float ScaledHeight = std::max(0.0f, Height * m_RevealScale);
+		SReveal Reveal;
+		Reveal.m_Progress = std::clamp(Progress, 0.0f, 1.0f);
+		Reveal.m_Top = m_Content.y;
+		if(!m_pScope)
+			return Reveal;
+		std::string Anonymous;
+		if(!pId)
+		{
+			Anonymous = "#" + std::to_string(m_pScope->m_AnonymousGroup++);
+			pId = Anonymous.c_str();
+		}
 		if(Declaring())
 		{
-			if(!m_pScope->m_pDeclarations->empty())
+			auto &vRows = *m_pScope->m_pDeclarations;
+			Reveal.m_Start = vRows.size();
+			vRows.push_back({pId});
+			vRows.back().m_Progress = Reveal.m_Progress;
+			vRows.back().m_Indent = Indent;
+			vRows.back().m_RevealEnd = SIZE_MAX;
+			Reveal.m_PreviousSpacing = m_pScope->m_SubRowSpacing;
+			if(SubRowSpacing >= 0.0f)
+				m_pScope->m_SubRowSpacing = SubRowSpacing;
+		}
+		else if(const auto *pGroup = m_pScope->m_pLayout->FindReveal(pId))
+		{
+			Reveal.m_Progress = pGroup->m_Progress;
+			if(Reveal.m_Progress < 1.0f)
 			{
-				auto &Back = m_pScope->m_pDeclarations->back();
-				// 自留行距的行只取较大者：调用方再声明同一处间距时不会叠成两倍。
-				if(m_pScope->m_pDeclarations->size() - 1 == m_pScope->m_MinimumSpacingRow)
-					Back.m_Spacing = std::max(Back.m_Spacing, ScaledHeight);
-				else
-					Back.m_Spacing += ScaledHeight;
+				Reveal.m_Clip = pGroup->m_Rect;
+				Reveal.m_Clip->x += m_Origin.x;
+				Reveal.m_Clip->y += m_Origin.y;
 			}
 		}
-		else if(m_pScope == nullptr)
-			m_Content.HSplitTop(ScaledHeight, nullptr, &m_Content);
+		else
+			Reveal.m_Clip = CUIRect{};
+		return Reveal;
 	}
+
+	void EndReveal(const SReveal &Reveal)
+	{
+		if(Declaring())
+		{
+			auto &vRows = *m_pScope->m_pDeclarations;
+			vRows[Reveal.m_Start].m_RevealEnd = vRows.size();
+			m_pScope->m_LastGroup = Reveal.m_Start;
+			m_pScope->m_SubRowSpacing = Reveal.m_PreviousSpacing;
+		}
+		else if(!m_pScope)
+		{
+			const float Hidden = (m_Content.y - Reveal.m_Top) * (1.0f - Reveal.m_Progress);
+			m_Content.y -= Hidden;
+			m_Content.h += Hidden;
+		}
+	}
+
+	float RowSpacing(float Spacing) const
+	{
+		if(Spacing > 0.0f && m_pScope && m_pScope->m_SubRowSpacing >= 0.0f)
+			return m_pScope->m_SubRowSpacing;
+		return std::max(0.0f, Spacing);
+	}
+	// 折叠行已预留的行距可以跨过紧随其后的区块边界抵扣。
+	void ReserveSpacing(float Height)
+	{
+		ApplySpacing(Height, true);
+	}
+	void Space(float Height) { ApplySpacing(RowSpacing(Height), false); }
+	void SpaceExact(float Height) { ApplySpacing(Height, false); }
+
+private:
+	void ApplySpacing(float Height, bool Reserve)
+	{
+		Height = std::max(0.0f, Height);
+		if(Declaring())
+		{
+			auto &vRows = *m_pScope->m_pDeclarations;
+			if(vRows.empty())
+				return;
+			const size_t Last = m_pScope->m_LastGroup;
+			const size_t Index = Last < vRows.size() && vRows[Last].m_RevealEnd == vRows.size() ? Last : vRows.size() - 1;
+			auto &Row = vRows[Index];
+			const bool Leading = Row.m_RevealEnd == SIZE_MAX;
+			float &Gap = Leading ? Row.m_LeadingSpacing : Row.m_Spacing;
+			if(Reserve || Index == m_pScope->m_MinimumSpacingRow)
+				Gap = std::max(Gap, Height);
+			else if(Leading && Index && Index - 1 == m_pScope->m_MinimumSpacingRow)
+				Gap += std::max(0.0f, Height - vRows[Index - 1].m_Spacing);
+			else
+				Gap += Height;
+			if(Reserve)
+				m_pScope->m_MinimumSpacingRow = Index;
+		}
+		else if(!m_pScope)
+			m_Content.HSplitTop(Height, nullptr, &m_Content);
+	}
+
+public:
 	// 多行输入测量 control 列的文本，回放仍发布包含 label 的完整行。
 	bool MeasuredControl(const char *pId, const char *pText, float MinimumHeight, float FontSize, float ControlIndent, float TextLineSpacing, float TextPadding, CUIRect &Row, const CSettingsContentLayoutCache::FMeasureControlText &Measure)
 	{
@@ -323,9 +463,7 @@ public:
 	{
 		if(Declaring())
 		{
-			// 文本行的行后间距也要跟着展开进度缩放，否则过渡中它和 Control 行的节奏不一致
-			// （Control 由 Space() 缩放一次，这里手动补同一次缩放）。
-			m_pScope->m_pDeclarations->push_back({pId, pText, std::max(FontSize, MinimumHeight), FontSize, Indent, std::max(0.0f, Spacing) * m_RevealScale, true});
+			m_pScope->m_pDeclarations->push_back({pId, pText, std::max(FontSize, MinimumHeight), FontSize, Indent, RowSpacing(Spacing), true});
 			return;
 		}
 		CUIRect Row;
@@ -346,7 +484,7 @@ public:
 	}
 	void TextColumns(const char *pId, const char *pPrimary, const char *pSecondary, float FontSize, float MinimumHeight, float PrimaryFraction, float Gap, float Spacing, const CSettingsContentLayoutCache::FMeasureText &Measure, const std::function<void(const CUIRect &, const char *)> &Draw)
 	{
-		SSettingsContentRowDeclaration Declaration{pId, pPrimary, MinimumHeight, FontSize, 0.0f, Spacing};
+		SSettingsContentRowDeclaration Declaration{pId, pPrimary, MinimumHeight, FontSize, 0.0f, RowSpacing(Spacing)};
 		Declaration.m_SecondaryText = pSecondary;
 		Declaration.m_PrimaryFraction = PrimaryFraction;
 		Declaration.m_ColumnGap = Gap;

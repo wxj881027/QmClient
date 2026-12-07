@@ -93,23 +93,17 @@ namespace qm_card_catalog
 				NumericField(Flow, "appearance-name-plates-size", Localize("Name plates size"), &g_Config.m_ClNamePlatesSize, -50, 100);
 				NumericField(Flow, "appearance-name-plates-offset", Localize("Name plates offset"), &g_Config.m_ClNamePlatesOffset, 10, 50);
 				// 战队名尺寸只在上面的开关打开后出现：收起时整块不声明，展开按行长高。
-				static CSettingsConditionalRows s_ClanPlatesSizeRows;
-				if(s_ClanPlatesSizeRows.Update(g_Config.m_ClNamePlatesClan, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto ClanPlatesSizeRevealScope = SettingsDependentRows::Reveal("clan-plates-size", pMenus, Flow, g_Config.m_ClNamePlatesClan))
 				{
-					const CSettingsContentRevealScope ClanPlatesSizeRevealScope(pMenus->Ui(), Flow, s_ClanPlatesSizeRows.Fade(g_Config.m_QmUiMotionLevel));
 					NumericField(Flow, "appearance-clan-plates-size", Localize("Clan plates size"), &g_Config.m_ClNamePlatesClanSize, -50, 100);
 				}
 				NumericField(Flow, "appearance-coords-size", Localize("Coords size"), &g_Config.m_ClNamePlatesCoordsSize, -50, 100);
 				// 客户端 ID 的两行随开关展开；内层「单独一行 → 字号」再套一层，两层各自动画，互不抢系数。
-				static CSettingsConditionalRows s_ClientIdsRows;
-				if(s_ClientIdsRows.Update(g_Config.m_ClNamePlatesIds, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto ClientIdsRevealScope = SettingsDependentRows::Reveal("client-ids", pMenus, Flow, g_Config.m_ClNamePlatesIds))
 				{
-					const CSettingsContentRevealScope ClientIdsRevealScope(pMenus->Ui(), Flow, s_ClientIdsRows.Fade(g_Config.m_QmUiMotionLevel));
 					CheckBox(Flow, "appearance-client-ids-separate-line", Localize("Show client IDs on a separate line"), &g_Config.m_ClNamePlatesIdsSeparateLine);
-					static CSettingsConditionalRows s_ClientIdsSizeRows;
-					if(s_ClientIdsSizeRows.Update(g_Config.m_ClNamePlatesIdsSeparateLine, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+					if(const auto ClientIdsSizeRevealScope = SettingsDependentRows::Reveal("client-ids-size", pMenus, Flow, g_Config.m_ClNamePlatesIdsSeparateLine))
 					{
-						const CSettingsContentRevealScope ClientIdsSizeRevealScope(pMenus->Ui(), Flow, s_ClientIdsSizeRows.Fade(g_Config.m_QmUiMotionLevel));
 						NumericField(Flow, "appearance-client-ids-size", Localize("Client IDs size"), &g_Config.m_ClNamePlatesIdsSize, -50, 100);
 					}
 				}
@@ -226,10 +220,8 @@ namespace qm_card_catalog
 				CheckBox(Flow, "appearance-nameplate-text-auto-lod", Localize("Automatic effect LOD when crowded"), &g_Config.m_QmNameplateEffectAutoLod);
 				// 阈值只在自动 LOD 打开后出现：收起时整块不声明（不占高、不收命中），
 				// 展开时按行展开动画长高，下面的颜色行跟着让位。
-				static CSettingsConditionalRows s_NameplateAutoLodRows;
-				if(s_NameplateAutoLodRows.Update(g_Config.m_QmNameplateEffectAutoLod, CardCtx.m_FrameDt, g_Config.m_QmUiMotionLevel))
+				if(const auto NameplateAutoLodRevealScope = SettingsDependentRows::Reveal("nameplate-auto-lod", pMenus, Flow, g_Config.m_QmNameplateEffectAutoLod))
 				{
-					const CSettingsContentRevealScope NameplateAutoLodRevealScope(pMenus->Ui(), Flow, s_NameplateAutoLodRows.Fade(g_Config.m_QmUiMotionLevel));
 					NumericField(Flow, "appearance-nameplate-text-lod-threshold", Localize("Full quality nameplate count"), &g_Config.m_QmNameplateEffectLodThreshold, 4, 64);
 				}
 				static CButtonContainer s_BorderColor, s_GradientColor, s_GlowColor;
@@ -258,7 +250,8 @@ namespace qm_card_catalog
 				const bool HasToggle = NextRow(Flow, "hook-strength-enabled", Row);
 				if(HasToggle && pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, &g_Config.m_ClNamePlatesStrong, "appearance-show-hook-strength-icon", Localize("Show hook strength icon indicator"), g_Config.m_ClNamePlatesStrong, &Row, SingleLineProps))
 					g_Config.m_ClNamePlatesStrong = g_Config.m_ClNamePlatesStrong ? 0 : 1;
-				if(!g_Config.m_ClNamePlatesStrong)
+				const auto HookStrengthRows = SettingsDependentRows::Reveal("hook-strength", pMenus, Flow, g_Config.m_ClNamePlatesStrong);
+				if(!HookStrengthRows)
 					return;
 				static int s_StrongNumberId;
 				if(NextRow(Flow, "hook-strength-number", Row))
@@ -304,7 +297,7 @@ namespace qm_card_catalog
 						{Localize("None", "Show players' key presses"), Localize("Own", "Show players' key presses"), Localize("Others", "Show players' key presses"), Localize("All", "Show players' key presses")},
 						{0, 3, 1, 2}, g_Config.m_ClShowDirection, Metrics, &g_Config.m_ClShowDirection);
 				}
-				if(g_Config.m_ClShowDirection > 0)
+				if(const auto DirectionSizeRows = SettingsDependentRows::Reveal("direction-size", pMenus, Flow, g_Config.m_ClShowDirection > 0))
 					NumericField(Flow, "appearance-key-press-icons-size", Localize("Size of key press icons"), &g_Config.m_ClDirectionSize, -50, 100);
 			};
 		}

@@ -133,11 +133,8 @@ float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuild
 		}
 	}
 	// 开关驱动的参数行：高度按进度长出来、下面的行跟着让位，开/关都不再硬跳。
-	const int MotionLevel = g_Config.m_QmUiMotionLevel;
-	static CSettingsConditionalRows s_TinyTeeSizeRows;
-	if(s_TinyTeeSizeRows.Update(g_Config.m_QmTinyTees > 0, Ctx.m_UiContext.m_FrameDt, MotionLevel))
+	if(const auto RevealScope = SettingsDependentRows::Reveal("tiny-tee-size", this, Flow, g_Config.m_QmTinyTees > 0))
 	{
-		const CSettingsContentRevealScope RevealScope(Ui(), Flow, s_TinyTeeSizeRows.Fade(MotionLevel));
 		if(Flow.Control("tiny-tee-size", LineSize, Row, RowSpacing))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-tiny-tee-size", &g_Config.m_QmTinyTeeSize, &g_Config.m_QmTinyTeeSize, &Row, Localize("Tiny Tee Size"), 85, 115);
@@ -158,10 +155,8 @@ float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuild
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmJellyTee, "tclient-enable-jelly-tee", Localize("Enable Jelly Tee"), &g_Config.m_QmJellyTee, &Row, LineSize);
 	}
-	static CSettingsConditionalRows s_JellyDetailRows;
-	if(s_JellyDetailRows.Update(g_Config.m_QmJellyTee != 0, Ctx.m_UiContext.m_FrameDt, MotionLevel))
+	if(const auto RevealScope = SettingsDependentRows::Reveal("jelly-detail", this, Flow, g_Config.m_QmJellyTee != 0))
 	{
-		const CSettingsContentRevealScope RevealScope(Ui(), Flow, s_JellyDetailRows.Fade(MotionLevel));
 		if(Flow.Control("jelly-others", LineSize, Row, RowSpacing))
 		{
 			DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmJellyTeeOthers, "tclient-jelly-others", Localize("Jelly others"), &g_Config.m_QmJellyTeeOthers, &Row, LineSize);
@@ -241,10 +236,8 @@ float CMenus::LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBui
 		{
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-offset", &g_Config.m_QmIndicatorOffset, &g_Config.m_QmIndicatorOffset, &Row, IndicatorVariableDistance ? Localize("Indicator min offset") : Localize("Indicator offset"), 16, 200);
 		}
-		static CSettingsConditionalRows s_IndicatorVariableDistanceRows;
-		if(s_IndicatorVariableDistanceRows.Update(IndicatorVariableDistance, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+		if(const auto IndicatorVariableDistanceRevealScope = SettingsDependentRows::Reveal("indicator-variable-distance", this, Flow, IndicatorVariableDistance))
 		{
-			const CSettingsContentRevealScope IndicatorVariableDistanceRevealScope(Ui(), Flow, s_IndicatorVariableDistanceRows.Fade(g_Config.m_QmUiMotionLevel));
 			if(Flow.Control("max-offset", LineSize, Row, RowSpacing))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-offset-max", &g_Config.m_QmIndicatorOffsetMax, &g_Config.m_QmIndicatorOffsetMax, &Row, Localize("Indicator max offset"), 16, 200);
@@ -254,10 +247,8 @@ float CMenus::LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBui
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-max-distance", &g_Config.m_QmIndicatorMaxDistance, &g_Config.m_QmIndicatorMaxDistance, &Row, Localize("Indicator max distance"), 500, 7000);
 			}
 		}
-		static CSettingsConditionalRows s_WarListIndicatorRows;
-		if(s_WarListIndicatorRows.Update(g_Config.m_QmWarListIndicator, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+		if(const auto WarListIndicatorRevealScope = SettingsDependentRows::Reveal("war-list-indicator", this, Flow, g_Config.m_QmWarListIndicator))
 		{
-			const CSettingsContentRevealScope WarListIndicatorRevealScope(Ui(), Flow, s_WarListIndicatorRows.Fade(g_Config.m_QmUiMotionLevel));
 			if(Flow.Control("warlist-colors", LineSize, Row, RowSpacing))
 			{
 				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorColors, "tclient-warlist-indicator-colors", Localize("Use warlist colors instead of regular colors"), &g_Config.m_QmWarListIndicatorColors, &Row, LineSize);
@@ -280,7 +271,7 @@ float CMenus::LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBui
 				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorTeam, "tclient-warlist-indicator-team", aBuf, &g_Config.m_QmWarListIndicatorTeam, &Row, LineSize);
 			}
 		}
-		if(!g_Config.m_QmWarListIndicatorColors || !g_Config.m_QmWarListIndicator)
+		if(const auto IndicatorColorsRows = SettingsDependentRows::Reveal("indicator-colors", this, Flow, !g_Config.m_QmWarListIndicatorColors || !g_Config.m_QmWarListIndicator))
 		{
 			if(Flow.Control("alive-color", LineSize, Row, RowSpacing))
 			{
@@ -337,10 +328,8 @@ float CMenus::LayoutTClientTeeStatusBarCard(const qm_card_catalog::SQmCardBuildC
 				g_Config.m_QmShowFrozenText = g_Config.m_QmShowFrozenText >= 1 ? 0 : 1;
 		}
 	}
-	static CSettingsConditionalRows s_ShowFrozenCountRows;
-	if(s_ShowFrozenCountRows.Update(g_Config.m_QmShowFrozenText, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+	if(const auto ShowFrozenCountRevealScope = SettingsDependentRows::Reveal("show-frozen-count", this, Flow, g_Config.m_QmShowFrozenText))
 	{
-		const CSettingsContentRevealScope ShowFrozenCountRevealScope(Ui(), Flow, s_ShowFrozenCountRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("show-frozen-count", LineSize, Row, RowSpacing))
 		{
 			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_CountFrozenText, &Row, &g_Config.m_QmShowFrozenText);
@@ -402,11 +391,6 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aOutlineResetButtons[(int)qm_outline::EType::COUNT];
 	static CButtonContainer s_aOutlineAddButtons[(int)qm_outline::EType::COUNT];
 	static CButtonContainer s_aOutlineRemoveButtons[(int)qm_outline::EType::COUNT];
-	// 每个类型的参数行各自记一条显隐轨道：开关打开淡入上浮，关掉后播完再收高度。
-	static CSettingsRowReveal s_aTypeReveal[(int)qm_outline::EType::COUNT];
-	const int MotionLevel = g_Config.m_QmUiMotionLevel;
-	const float FrameDt = Ctx.m_UiContext.m_FrameDt;
-	const float SubIndent = ui_token::settings::row::SUB.m_Indent * Metrics.m_UiScale;
 	const auto OutlineType = [&](qm_outline::EType Type, const char *pId, const char *pName, int &Enabled, int &Width, unsigned ColorDefault) {
 		const auto Palette = qm_outline::PaletteConfig(Type);
 		const int Index = (int)Type;
@@ -438,41 +422,30 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			}
 			GameClient()->m_Tooltips.DoToolTip(&s_aOutlineResetButtons[Index], &TypeLayout.m_ResetButtonRect, Localize("Reset"));
 		}
-		if(!s_aTypeReveal[Index].Update(Enabled != 0, FrameDt, MotionLevel))
+		const auto Reveal = SettingsDependentRows::Reveal(pId, this, Flow, Enabled != 0);
+		if(!Reveal)
 			return;
-		const SQmListEntryVisual RevealVisual = s_aTypeReveal[Index].Visual(MotionLevel);
 		// 参数行缩进一级，标签带类型前缀：一屏里出现多组「宽度」时仍能对上号。
 		const std::string WidthId = std::string(pId) + "-width";
 		char aWidthLabel[128];
 		str_format(aWidthLabel, sizeof(aWidthLabel), "%s · %s", pName, Localize("Width", "Outlines"));
-		// 高度按进度长出来（下面的类型行跟着让位），内容按最终高度画并套进度透明度，
-		// 避免动画中途文字被压扁。
-		Flow.BeginReveal(RevealVisual.m_Fade);
-		std::optional<CUiScopedControlAlphaScale> RevealFade;
-		if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
-			RevealFade.emplace(Ui(), RevealVisual.m_Fade);
 		if(Flow.Control(WidthId.c_str(), LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
-			TypeRow.h = LineSize;
-			TypeRow.x += SubIndent;
-			TypeRow.w = std::max(0.0f, TypeRow.w - SubIndent);
 			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
 		}
 		char aPaletteId[64];
 		str_format(aPaletteId, sizeof(aPaletteId), "%s-palette", pId);
 		if(Flow.Control(aPaletteId, Metrics.m_ButtonHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
-			TypeRow.VSplitLeft(std::clamp(SubIndent, 0.0f, TypeRow.w), nullptr, &TypeRow);
 			DoColorGradientPaletteRow(TypeRow, {Palette.m_apColors, Palette.m_Count}, &s_aOutlineAddButtons[Index],
 				&s_aOutlineRemoveButtons[Index], Metrics, false, !CanEdit || !Enabled);
 		}
 		char aPreviewId[64];
 		str_format(aPreviewId, sizeof(aPreviewId), "%s-gradient-preview", pId);
-		if(NumColors > 1 && Flow.Control(aPreviewId, LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
+		if(const auto Rows = SettingsDependentRows::Reveal(aPreviewId, this, Flow, NumColors > 1); Rows && Flow.Control(aPreviewId, LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
 			if(const auto *pGradient = qm_outline::Gradient(Type))
 			{
-				TypeRow.VSplitLeft(SubIndent, nullptr, &TypeRow);
 				CUIRect Label, Preview;
 				TypeRow.VSplitMid(&Label, &Preview);
 				DoSettingsLabel(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, aPreviewId, &Label, Localize("Gradient"), BodySize, TEXTALIGN_ML);
@@ -481,12 +454,11 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 					Preview.HMargin(Preview.h * 0.25f, &Preview);
 					Graphics()->TextureClear();
 					Graphics()->QuadsBegin();
-					qm_outline::DrawGradientRect(Graphics(), {pGradient, Preview.x, Preview.x + Preview.w}, {Preview.x, Preview.y, Preview.w, Preview.h}, RevealVisual.m_Fade);
+					qm_outline::DrawGradientRect(Graphics(), {pGradient, Preview.x, Preview.x + Preview.w}, {Preview.x, Preview.y, Preview.w, Preview.h}, Ui()->ControlAlphaScale());
 					Graphics()->QuadsEnd();
 				}
 			}
 		}
-		Flow.EndReveal();
 	};
 	// 每个图块种类一行、各自开关/宽度/颜色：可钩与不可钩墙体分开，冻结与深度冻结、
 	// 解冻与深度解冻也分开，不用再靠“某类型 · 深度颜色”这种隐藏子项。
@@ -690,10 +662,8 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old && New >= 0 && New < int(std::size(aStyleIds)))
 				g_Config.m_QmTeeTrailStyle = aStyleIds[New];
 		}
-		static CSettingsConditionalRows s_TeeTrailSolidColorRows;
-		if(s_TeeTrailSolidColorRows.Update(g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID, Ctx.m_UiContext.m_FrameDt, g_Config.m_QmUiMotionLevel))
+		if(const auto TeeTrailSolidColorRevealScope = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
 		{
-			const CSettingsContentRevealScope TeeTrailSolidColorRevealScope(Ui(), Flow, s_TeeTrailSolidColorRows.Fade(g_Config.m_QmUiMotionLevel));
 			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
 			{
 				static CButtonContainer s_TeeTrailColor;

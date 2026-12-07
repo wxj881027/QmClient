@@ -4,7 +4,7 @@
 规则：设置卡片的行声明只能来自 CSettingsContentLayoutFlow（Flow.Control /
 Flow.Text / Flow.TextColumns 等）。这类行如果被 g_Config 的布尔开关直接包住，
 展开/收起时高度会瞬变（内容先跳、行后让位）。凡是这种 if 块，必须同一作用域内
-出现 CSettingsConditionalRows 或 CSettingsRevealScope / CSettingsContentRevealScope，
+使用 SettingsDependentRows::Reveal 声明从属行，
 否则报违规。
 
 用法：python qmclient_scripts/check_settings_reveal.py [--list]
@@ -21,17 +21,10 @@ ROW_CALL = re.compile(r"\bFlow\.(Control|Text|TextColumns|MeasuredControl)\(")
 # 所以「单语句 if(g_Config...) Helper(...)」要单独认出来，否则这类条件行永远逃过检查。
 ROW_HELPER_CALL = re.compile(r"\b(NextRow|NumericField|CheckBox|DeclaredCheckbox|ToggleRow|ColorPickerRow|RadioRow)\s*\(")
 CONFIG_IF = re.compile(r"^\s*if\s*\(\s*g_Config\.m_[A-Za-z0-9_]+\s*\)")
-REVEAL = re.compile(r"CSettingsConditionalRows|CSettingsRevealScope|CSettingsContentRevealScope|BeginReveal\(")
 # 这些开关驱动的是整卡/整页开关或呈现方式，不是行显隐，允许无动画。
 # 键是「相对仓库根的 posix 路径:if 起始行」，值里的 marker 必须仍然出现在该行上：
 # 行号漂移或那一行被改动后条目立刻失效并重新报违规，不留一条永远沉默的豁免。
-ALLOW_IDS = {
-    "src/game/client/QmUi/cards/QmCardCatalogTitle.cpp:273": (
-        "g_Config.m_QmTitleInstantHints",
-        "只切换悬浮提示的呈现方式（即时小提示 / 延迟提示），既不声明也不收起任何行；"
-        "扫描器按大括号配对，会把紧跟其后的 Flow.Text 称号状态行一并算进 if 范围。",
-    ),
-}
+ALLOW_IDS = {}
 
 
 def scan(path: Path):
@@ -41,37 +34,21 @@ def scan(path: Path):
     while i < len(lines):
         line = lines[i]
         if CONFIG_IF.match(line):
-            # 单语句条件行：if(g_Config...) Helper(...); —— 没有大括号，按到分号为止取 body。
-            if "{" not in line:
-                body = [line]
-                depth = line.count("(") - line.count(")")
-                j = i
-                while depth > 0 and j + 1 < len(lines):
-                    j += 1
-                    body.append(lines[j])
-                    depth += lines[j].count("(") - lines[j].count(")")
-                text = "\n".join(body)
-                if ROW_HELPER_CALL.search(text) and not REVEAL.search(text):
-                    problems.append((i + 1, line.strip()[:90], j + 1))
-                i = j + 1
-                continue
-            # 找到块结束（按大括号配对）
-            depth = 0
-            started = False
-            body = []
-            j = i
-            while j < len(lines):
-                depth += lines[j].count("{") - lines[j].count("}")
-                if "{" in lines[j]:
-                    started = True
-                body.append(lines[j])
-                if started and depth <= 0:
-                    break
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
                 j += 1
+            if j == len(lines):
+                break
+            body = [lines[j]]
+            depth = lines[j].count("{") - lines[j].count("}")
+            while depth > 0 and j + 1 < len(lines):
+                j += 1
+                body.append(lines[j])
+                depth += lines[j].count("{") - lines[j].count("}")
             text = "\n".join(body)
-            if ROW_CALL.search(text) and not REVEAL.search(text):
+            if ROW_CALL.search(text) or ROW_HELPER_CALL.search(text):
                 problems.append((i + 1, line.strip()[:90], j + 1))
-            i = j + 1
+            i += 1
             continue
         i += 1
     return problems
@@ -106,7 +83,7 @@ def main() -> int:
             total += 1
             print(f"{rel}:{start}-{end} 条件行没有展开动画: {snippet}")
     if total:
-        print(f"\n共 {total} 处。给这些块加 CSettingsConditionalRows + CSettingsContentRevealScope；")
+        print(f"\n共 {total} 处。请用 SettingsDependentRows::Reveal 声明这些从属行。")
         print("确实不是行显隐的，在 ALLOW_IDS 里登记行号和理由（--list 查看已登记项）。")
         return 1
     print(f"设置页条件行动画检查通过（已登记跳过 {allowed} 处）。")
