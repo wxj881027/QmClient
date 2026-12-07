@@ -74664,42 +74664,42 @@
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1337,
+      "line": 1336,
       "text": "Envelope point. Left mouse to drag. Hold ctrl to be more precise. Hold shift to alter time. Shift+right click to delete.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1472,
+      "line": 1470,
       "text": "Bezier out-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1605,
+      "line": 1602,
       "text": "Bezier in-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1676,
+      "line": 1673,
       "text": "Press shift to scale the time. Press alt to scale along midpoint. Press ctrl to be more precise.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 2055,
+      "line": 2052,
       "text": "Time ×%.3f",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 2057,
+      "line": 2054,
       "text": "Value ×%.3f",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -109597,62 +109597,62 @@
     {
       "file": "src/game/client/assets.cpp",
       "line": 1,
-      "text": "gameclient.h",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/assets.cpp",
-      "line": 3,
       "text": "components/assets_resource_registry.h",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 24,
+      "line": 2,
+      "text": "gameclient.h",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/assets.cpp",
+      "line": 23,
       "text": "default",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 31,
+      "line": 30,
       "text": "assets/%s/%s/%s",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 35,
+      "line": 34,
       "text": "assets/%s/%s.png",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 364,
+      "line": 363,
       "text": "Emoticon asset '%s' is empty and stays blank",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 364,
+      "line": 363,
       "text": "graphics",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 548,
+      "line": 547,
       "text": "graphics",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/assets.cpp",
-      "line": 548,
+      "line": 547,
       "text": "HUD asset '%s' is empty and stays blank",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
@@ -178280,42 +178280,42 @@
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1337,
+      "line": 1336,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1472,
+      "line": 1470,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1605,
+      "line": 1602,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1676,
+      "line": 1673,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 2055,
+      "line": 2052,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 2057,
+      "line": 2054,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"

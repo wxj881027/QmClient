@@ -1,6 +1,5 @@
-#include "gameclient.h"
-
 #include "components/assets_resource_registry.h"
+#include "gameclient.h"
 
 #include <base/log.h>
 #include <base/str.h>

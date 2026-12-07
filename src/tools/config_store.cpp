@@ -4,8 +4,8 @@
 #include <base/str.h>
 
 #include <engine/shared/datafile.h>
-#include <engine/shared/map.h>
 #include <engine/shared/linereader.h>
+#include <engine/shared/map.h>
 #include <engine/storage.h>
 
 #include <game/mapitems.h>

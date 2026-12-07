@@ -37,7 +37,7 @@ static bool DiffTileLayer(std::unique_ptr<IEngineMap> apMaps[2], const char **pM
 	{
 		apTile[i] = static_cast<const T *>(apMaps[i]->GetData(aData[i]));
 		if(apTile[i] != nullptr && (Width <= 0 || Height <= 0 ||
-			   static_cast<uint64_t>(Width) * Height > static_cast<size_t>(apMaps[i]->GetDataSize(aData[i])) / sizeof(T)))
+						   static_cast<uint64_t>(Width) * Height > static_cast<size_t>(apMaps[i]->GetDataSize(aData[i])) / sizeof(T)))
 		{
 			log_error(TOOL_NAME, "invalid tile layer dimensions in \"%s\"", pMapNames[i]);
 			return false;

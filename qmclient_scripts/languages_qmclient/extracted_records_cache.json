@@ -7621,14 +7621,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1605
+      "line": 1602
     },
     {
       "key": "Bezier out-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1472
+      "line": 1470
     },
     {
       "key": "Big icons can overlap names and nearby tees, so shrink \"Size of key press icons\" when many players are close.",
@@ -24127,7 +24127,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1337
+      "line": 1336
     },
     {
       "key": "Erase items on the in game background",
@@ -49796,7 +49796,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1676
+      "line": 1673
     },
     {
       "key": "Pressed hammer icon color",
@@ -72490,7 +72490,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 2055
+      "line": 2052
     },
     {
       "key": "Timebar. Press left-click to drag. Hold ctrl to be more precise.",
@@ -77404,7 +77404,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 2057
+      "line": 2054
     },
     {
       "key": "Value:",

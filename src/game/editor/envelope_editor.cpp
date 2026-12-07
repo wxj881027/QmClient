@@ -1309,7 +1309,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								Ui()->SetActiveItem(pId);
 								m_Operation = EEnvelopeEditorOp::OP_SELECT;
 
-
 								m_MouseStart = Ui()->MousePos();
 							}
 							else if(Ui()->MouseButtonClicked(1))
@@ -1447,7 +1446,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 									Ui()->SetActiveItem(pId);
 									m_Operation = EEnvelopeEditorOp::OP_SELECT;
 
-
 									m_MouseStart = Ui()->MousePos();
 								}
 								else if(Ui()->MouseButtonClicked(1))
@@ -1579,7 +1577,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								{
 									Ui()->SetActiveItem(pId);
 									m_Operation = EEnvelopeEditorOp::OP_SELECT;
-
 
 									m_MouseStart = Ui()->MousePos();
 								}
