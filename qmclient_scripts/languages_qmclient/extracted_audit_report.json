@@ -1,9 +1,9 @@
 {
   "summary": {
-    "must_i18n": 11614,
-    "business_data": 14462,
-    "test_only": 9971,
-    "needs_review": 5669,
+    "must_i18n": 11627,
+    "business_data": 14494,
+    "test_only": 10083,
+    "needs_review": 5670,
     "violation": 0
   },
   "must_i18n": [
@@ -47350,203 +47350,273 @@
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1273,
+      "line": 807,
+      "text": "Reply to whisper",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 858,
+      "text": "Player",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 863,
+      "text": "Reply to whisper",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 869,
+      "text": "Recent whisper",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 875,
+      "text": "Recent whisper",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 881,
+      "text": "Mentioned you",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 886,
+      "text": "Same team",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 891,
+      "text": "Friend",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 1546,
       "text": "Append saved word list chunk",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1274,
+      "line": 1547,
       "text": "Reload word list files",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1275,
+      "line": 1548,
       "text": "Say in chat",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1276,
+      "line": 1549,
       "text": "Say in team chat",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1277,
+      "line": 1550,
       "text": "Enable chat with all/team mode",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1278,
+      "line": 1551,
       "text": "Show chat",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1279,
+      "line": 1552,
       "text": "Echo the text in chat window",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1280,
+      "line": 1553,
       "text": "Echo the config value in chat window",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1281,
+      "line": 1554,
       "text": "Clear chat messages",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1877,
+      "line": 2176,
       "text": "All",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1879,
+      "line": 2178,
       "text": "Team",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1886,
+      "line": 2185,
       "text": "Whisper",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1889,
+      "line": 2188,
       "text": "Chat",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1970,
+      "line": 2269,
       "text": "Send to",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2000,
+      "line": 2299,
       "text": "All",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2005,
+      "line": 2304,
       "text": "Team",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3210,
+      "line": 3544,
       "text": "Translated text hidden due to streamer mode",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4754,
+      "line": 5148,
       "text": "Whisper",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4828,
+      "line": 5222,
       "text": "Whisper target left the game",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4923,
+      "line": 5328,
+      "text": "Close",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 5328,
+      "text": "Emoticons",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 5328,
       "text": "Right-click to disable auto-translate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4923,
+      "line": 5329,
       "text": "Right-click to enable auto-translate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5126,
+      "line": 5533,
       "text": "Chat",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5170,
+      "line": 5577,
       "text": "Copy",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5175,
+      "line": 5582,
       "text": "Add one",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5180,
+      "line": 5587,
       "text": "Reply",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5185,
+      "line": 5592,
       "text": "Spectate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5195,
+      "line": 5602,
       "text": "Mute player",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5200,
+      "line": 5607,
       "text": "Add to blocked words",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5205,
+      "line": 5612,
       "text": "Copy name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -60726,8 +60796,22 @@
       "reason": "active source key (localize_or_localizable)"
     },
     {
-      "file": "src/game/client/components/qmclient/chat_command_hud_render.h",
-      "line": 72,
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 616,
+      "text": "Player completion",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 617,
+      "text": "Parameter completion",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 619,
       "text": "Command completion",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -61002,6 +61086,13 @@
       "file": "src/game/client/components/qmclient/chat_emoji_hud_render.h",
       "line": 82,
       "text": "Emoji completion",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_emoji_hud_render.h",
+      "line": 82,
+      "text": "Emoticons",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -112025,939 +112116,939 @@
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 963,
+      "line": 808,
+      "text": "w",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 814,
+      "text": "whisper",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 829,
+      "text": "w",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 829,
+      "text": "whisper",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 833,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 1232,
       "text": "event=server_message_presentation line_age_ms=%.0f class=%d state=%d force_visible=%d show_large=%d text_container=%d text_container_valid=%d render_alpha=%.3f layout_visibility=%.3f",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 968,
+      "line": 1237,
       "text": "perf/autodiag_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1054,
+      "line": 1327,
       "text": "all",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1056,
+      "line": 1329,
       "text": "team",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1059,
+      "line": 1332,
       "text": "chat",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1059,
+      "line": 1332,
       "text": "expected all or team as mode",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1128,
+      "line": 1401,
       "text": "Invalid config variable: %s",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1213,
+      "line": 1486,
       "text": "— %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1214,
+      "line": 1487,
       "text": "chat/client",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1229,
+      "line": 1502,
       "text": "— %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1230,
+      "line": 1503,
       "text": "chat/client",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1273,
+      "line": 1546,
       "text": "qm_block_words_list_append",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1273,
+      "line": 1546,
       "text": "s[hex]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1274,
+      "line": 1547,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1274,
+      "line": 1547,
       "text": "qm_reload_word_files",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1275,
+      "line": 1548,
       "text": "r[message]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1275,
+      "line": 1548,
       "text": "say",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1276,
+      "line": 1549,
       "text": "r[message]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1276,
+      "line": 1549,
       "text": "say_team",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1277,
+      "line": 1550,
       "text": "chat",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1277,
+      "line": 1550,
       "text": "s['team'|'all'] ?r[message]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1278,
+      "line": 1551,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1278,
+      "line": 1551,
       "text": "+show_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1279,
+      "line": 1552,
       "text": "echo",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1279,
+      "line": 1552,
       "text": "r[message]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1280,
+      "line": 1553,
       "text": "echo_config",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1280,
+      "line": 1553,
       "text": "r[config]",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1281,
+      "line": 1554,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1281,
+      "line": 1554,
       "text": "clear_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1290,
+      "line": 1564,
       "text": "cl_chat_old",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1291,
+      "line": 1565,
       "text": "cl_chat_size",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1292,
+      "line": 1566,
       "text": "cl_chat_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1294,
+      "line": 1568,
       "text": "center_x",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1294,
+      "line": 1568,
       "text": "center_y",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1300,
+      "line": 1574,
       "text": "qm_chat_%s_gradient_%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1585,
+      "line": 1875,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1589,
+      "line": 1879,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1589,
+      "line": 1879,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1664,
+      "line": 1954,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1664,
+      "line": 1954,
       "text": "\"",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1679,
+      "line": 1969,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1681,
+      "line": 1971,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1681,
+      "line": 1971,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1683,
+      "line": 1973,
       "text": ":",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1886,
+      "line": 2185,
       "text": "%s %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2088,
+      "line": 2422,
       "text": "chat/server",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2101,
+      "line": 2435,
       "text": "event=server_message_received handled=%d show_chat_system=%d notifications=%d focus_hide_info=%d focus_hide_prompt=%d route=%d class=%d text_len=%d",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2105,
+      "line": 2439,
       "text": "perf/autodiag_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2114,
+      "line": 2448,
       "text": "' invited you to team ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2116,
+      "line": 2450,
       "text": "' invited you to team ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2117,
+      "line": 2451,
       "text": "' invited you to team ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2117,
+      "line": 2451,
       "text": ". Use /team ",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2121,
+      "line": 2455,
       "text": "' 邀请你加入 ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2121,
+      "line": 2455,
       "text": "。输入 /team ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2123,
+      "line": 2457,
       "text": "' 邀请你加入 ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2124,
+      "line": 2458,
       "text": "' 邀请你加入 ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2124,
+      "line": 2458,
       "text": "。输入 /team ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2127,
+      "line": 2461,
       "text": "' 邀请你加入 ",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2128,
+      "line": 2462,
       "text": " 队",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2129,
+      "line": 2463,
       "text": " 队",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2135,
+      "line": 2469,
       "text": "/team %s",
       "category": "business_data",
       "reason": "chat or console command template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2194,
+      "line": 2528,
       "text": "Team successfully saved by ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2195,
+      "line": 2529,
       "text": ". Use '/load ",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2196,
+      "line": 2530,
       "text": "' on ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2197,
+      "line": 2531,
       "text": " to continue",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2197,
+      "line": 2531,
       "text": "' to continue",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2236,
+      "line": 2570,
       "text": "chat",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2236,
+      "line": 2570,
       "text": "Failed to create chat log folder '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2248,
+      "line": 2582,
       "text": "%Y-%m-%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2265,
+      "line": 2599,
       "text": "%Y-%m-%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2285,
+      "line": 2619,
       "text": "client %d",
       "category": "business_data",
       "reason": "console command format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2295,
+      "line": 2629,
       "text": "%s/%s%s%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2298,
+      "line": 2632,
       "text": "[%s] [%s] %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2300,
+      "line": 2634,
       "text": "[%s] [%s] %s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2311,
+      "line": 2645,
       "text": "chat",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2311,
+      "line": 2645,
       "text": "Failed to open chat log '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2329,
+      "line": 2663,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2331,
+      "line": 2665,
       "text": "chat/all",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2336,
+      "line": 2670,
       "text": "*** ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2337,
+      "line": 2671,
       "text": "chat/server",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2343,
+      "line": 2677,
       "text": "chat/client",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2368,
+      "line": 2702,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2372,
+      "line": 2706,
       "text": "chat/whisper",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2378,
+      "line": 2712,
       "text": "chat/team",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2391,
+      "line": 2725,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2391,
+      "line": 2725,
       "text": "%s%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2391,
+      "line": 2725,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2454,
+      "line": 2788,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2480,
+      "line": 2814,
       "text": "chat/whisper",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2482,
+      "line": 2816,
       "text": "chat/team",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2484,
+      "line": 2818,
       "text": "chat/server",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2486,
+      "line": 2820,
       "text": "chat/client",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2488,
+      "line": 2822,
       "text": "chat/all",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2490,
+      "line": 2824,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2494,
+      "line": 2828,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2494,
+      "line": 2828,
       "text": "%s%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2494,
+      "line": 2828,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2504,
+      "line": 2838,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2513,
+      "line": 2847,
       "text": " [%d]: ",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2521,
+      "line": 2855,
       "text": " [%d]",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2566,
+      "line": 2900,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2662,
+      "line": 2996,
       "text": ", ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2666,
+      "line": 3000,
       "text": "屏蔽词: %s",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2668,
+      "line": 3002,
       "text": "chat/blocklist",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2848,
+      "line": 3182,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2860,
+      "line": 3194,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2909,
+      "line": 3243,
       "text": "%s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2910,
+      "line": 3244,
       "text": "DDNet Chat",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2990,
+      "line": 3324,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3029,
+      "line": 3363,
       "text": "event=server_message_prepare_skip reason=collapsed class=%d text_container=%d text_container_valid=%d",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3031,
+      "line": 3365,
       "text": "perf/autodiag_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3140,
+      "line": 3474,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3143,
+      "line": 3477,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3151,
+      "line": 3485,
       "text": "[%d] ",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3153,
+      "line": 3487,
       "text": " [%d]",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3158,
+      "line": 3492,
       "text": "'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3158,
+      "line": 3492,
       "text": "Team save in progress. You'll be able to load with '/load ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3160,
+      "line": 3494,
       "text": "Team save in progress. You'll be able to load with '/load *** *** ***'",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3162,
+      "line": 3496,
       "text": "if it fails",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3162,
+      "line": 3496,
       "text": "Team save in progress. You'll be able to load with '/load",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3164,
+      "line": 3498,
       "text": "Team save in progress. You'll be able to load with '/load *** *** ***' if save is successful or with '/load *** *** ***' if it fails",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3166,
+      "line": 3500,
       "text": " to continue",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3166,
+      "line": 3500,
       "text": "Team successfully saved by ",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3168,
+      "line": 3502,
       "text": "Team successfully saved by ***. Use '/load *** *** ***' to continue",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3264,
+      "line": 3598,
       "text": ",",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3279,
+      "line": 3613,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3289,
+      "line": 3623,
       "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3357,
+      "line": 3691,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 3394,
+      "line": 3728,
       "text": ",",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/chat.cpp",
-      "line": 3417,
-      "text": ": ",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/chat.cpp",
-      "line": 3482,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/chat.cpp",
-      "line": 3579,
-      "text": "event=server_message_upload_requested class=%d text_container=%d text_buffering=%d",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/chat.cpp",
-      "line": 3581,
-      "text": "perf/autodiag_chat",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/chat.cpp",
-      "line": 3705,
-      "text": ": ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
@@ -112970,77 +113061,126 @@
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4368,
-      "text": "event=server_message_render_skip reason=invalid_text_container class=%d text_container=%d",
+      "line": 3816,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 3913,
+      "text": "event=server_message_upload_requested class=%d text_container=%d text_buffering=%d",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4369,
+      "line": 3915,
       "text": "perf/autodiag_chat",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4470,
+      "line": 4040,
+      "text": ": ",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 4087,
+      "text": ": ",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 4763,
+      "text": "event=server_message_render_skip reason=invalid_text_container class=%d text_container=%d",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 4764,
+      "text": "perf/autodiag_chat",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 4865,
       "text": "Welcome to QmClient",
       "category": "business_data",
       "reason": "chat command preview, preview fixture, or streamer mask data"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4495,
+      "line": 4890,
       "text": "loading...",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4522,
+      "line": 4917,
       "text": "%s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4714,
+      "line": 5046,
+      "text": "chat",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 5046,
+      "text": "Failed to save chat command usage",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/chat.cpp",
+      "line": 5108,
       "text": "/w ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4716,
+      "line": 5110,
       "text": "/whisper ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4754,
+      "line": 5148,
       "text": "%s %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4795,
+      "line": 5189,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5053,
+      "line": 5460,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 5062,
+      "line": 5469,
       "text": "%s: ",
       "category": "business_data",
       "reason": "display formatting template"
@@ -113096,77 +113236,77 @@
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 486,
+      "line": 498,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 487,
+      "line": 499,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 488,
+      "line": 500,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 584,
+      "line": 596,
       "text": "/w \"",
       "category": "business_data",
       "reason": "chat or console command template"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 596,
+      "line": 608,
       "text": "say /spec \"",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 605,
+      "line": 617,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 605,
+      "line": 617,
       "text": "*** ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 607,
+      "line": 619,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 608,
+      "line": 620,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 634,
+      "line": 646,
       "text": "/team ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/chat.h",
-      "line": 638,
+      "line": 650,
       "text": "/vote particle",
       "category": "business_data",
       "reason": "chat or console command template"
@@ -135341,25 +135481,193 @@
       "reason": "empty or whitespace literal"
     },
     {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 55,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 66,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 317,
+      "text": " || Lower == ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 318,
+      "text": " || Lower == ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 332,
+      "text": " || Lower == ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 345,
+      "text": " || Lower == ",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 354,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 356,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 358,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 360,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 361,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 363,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 365,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 366,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 391,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 392,
+      "text": ") || Is(",
+      "category": "business_data",
+      "reason": "source expression string fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_context.h",
+      "line": 441,
+      "text": ", ",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
       "file": "src/game/client/components/qmclient/chat_command_hud.h",
-      "line": 116,
+      "line": 4,
+      "text": "chat_command_context.h",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 5,
+      "text": "chat_command_usage.h",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 182,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/chat_command_hud.h",
-      "line": 141,
+      "line": 251,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/chat_command_hud.h",
-      "line": 141,
+      "line": 275,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 276,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 277,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 327,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 358,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_hud.h",
+      "line": 379,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/chat_command_hud_render.h",
@@ -135451,6 +135759,13 @@
       "text": "), aCommand, ",
       "category": "business_data",
       "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_usage.h",
+      "line": 27,
+      "text": "qmclient/state/chat_command_usage.txt",
+      "category": "business_data",
+      "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/chat_emoji.cpp",
@@ -135713,7 +136028,7 @@
     },
     {
       "file": "src/game/client/components/qmclient/chat_emoji_hud.h",
-      "line": 125,
+      "line": 160,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -203481,6 +203796,20 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/integration/qmclient/client/qm_chat_command_usage_storage_test.cpp",
+      "line": 12,
+      "text": "/spec Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/client/qm_chat_command_usage_storage_test.cpp",
+      "line": 14,
+      "text": "/Spec Bob",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/integration/qmclient/client/qm_chat_emoji_load_test.cpp",
       "line": 288,
       "text": "WebP support is not enabled",
@@ -210855,6 +211184,41 @@
       "file": "src/test/integration/qmclient/ui/qm_card_summary_layout_test.cpp",
       "line": 491,
       "text": "first long word, second long word, third long word, fourth long word, fifth long word",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp",
+      "line": 80,
+      "text": "/w ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp",
+      "line": 81,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp",
+      "line": 82,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp",
+      "line": 88,
+      "text": "Player completion",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/integration/qmclient/ui/qm_chat_command_hud_render_test.cpp",
+      "line": 106,
+      "text": "Spectate a player",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -227092,6 +227456,713 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 538,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 552,
+      "text": "i[switch] ?i['0'|'1'] ?i[seconds]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 559,
+      "text": "s r",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 566,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 567,
+      "text": "/w \"A \\\"B",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 574,
+      "text": "A \"B",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 576,
+      "text": "/w \"Player A\" hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 580,
+      "text": "?r[player name]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 581,
+      "text": "/rank Nameless T",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 587,
+      "text": "Nameless T",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 592,
+      "text": "/w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 593,
+      "text": "/w \"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 593,
+      "text": "Player A",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 594,
+      "text": "/w \"A\\\"\\\\B\"",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 602,
+      "text": "/w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 608,
+      "text": "/w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 615,
+      "text": "/w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 619,
+      "text": "/w \"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 622,
+      "text": "/w \"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 630,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 630,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 631,
+      "text": "Give weapon",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 632,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 633,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 637,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 638,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 639,
+      "text": "w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 643,
+      "text": "w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 646,
+      "text": "addweapon ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 650,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 650,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 651,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 652,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 655,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 658,
+      "text": " Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 663,
+      "text": "/w Alice ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 671,
+      "text": "Last teleport",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 672,
+      "text": "s[x] s[y]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 672,
+      "text": "Teleport XY",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 673,
+      "text": "?r[player name]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 696,
+      "text": "/w ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 698,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 701,
+      "text": "Player completion",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 705,
+      "text": "Player A",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 705,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 706,
+      "text": "Recent whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 710,
+      "text": "Player A",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 714,
+      "text": "\"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 714,
+      "text": "/w ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 718,
+      "text": "/w ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 719,
+      "text": "/w \"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 723,
+      "text": "/w \"Player A\" :a",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 724,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 733,
+      "text": "/w Pl",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 734,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 735,
+      "text": "Player A",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 735,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 738,
+      "text": "/w Pl",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 738,
+      "text": "ayer A ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 742,
+      "text": "/w Pl",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 743,
+      "text": "/w \"Player A\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 750,
+      "text": "/w \"栖梦",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 752,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 753,
+      "text": "栖梦 玩家",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 756,
+      "text": " 玩家\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 761,
+      "text": "/w \"栖梦 玩家\" ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 768,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 769,
+      "text": "Lock team",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 771,
+      "text": "Parameter completion",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 777,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 779,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 780,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 781,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 785,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 786,
+      "text": "/lock 1",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 790,
+      "text": "/lock 1",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 794,
+      "text": "/lock ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 795,
+      "text": "Lock team",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 803,
+      "text": "/setswitch 4 ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 804,
+      "text": "i[switch] ?i['0'|'1'] ?i[seconds]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 804,
+      "text": "Set switch",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 812,
+      "text": "/setswitch 4 ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 813,
+      "text": "/setswitch 4 0",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 816,
+      "text": "/help ra",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 817,
+      "text": "Show help",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 819,
+      "text": "Show rank",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 820,
+      "text": "Show time",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 823,
+      "text": "/help ra",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 824,
+      "text": "/help ra",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 825,
+      "text": "/help race",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 832,
+      "text": "/w Al hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 833,
+      "text": "s[player name] r[message]",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 834,
+      "text": "Reply to whisper",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 838,
+      "text": "/w Al hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 841,
+      "text": "/w Al hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 842,
+      "text": "/w Al hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 843,
+      "text": "/w Alice hello",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 850,
+      "text": "/ name",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 853,
+      "text": "/SpEc Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 869,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp",
+      "line": 880,
+      "text": "/w Alice",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp",
       "line": 25,
       "text": "/team 2",
@@ -227627,6 +228698,34 @@
       "file": "src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp",
       "line": 265,
       "text": "/w player :ax",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp",
+      "line": 295,
+      "text": "前缀后缀",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp",
+      "line": 296,
+      "text": "前缀",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp",
+      "line": 304,
+      "text": "前缀:bx后缀",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp",
+      "line": 305,
+      "text": "前缀:bx",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -267492,161 +268591,161 @@
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 1252,
+      "line": 1525,
       "text": "Cannot append word list: invalid UTF-8 or capacity exceeded",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 2119,
+      "line": 2453,
       "text": "' invited you to team ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4473,
+      "line": 4868,
       "text": "one sec",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4474,
+      "line": 4869,
       "text": "Vote passed: /restart",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4476,
+      "line": 4871,
       "text": "gl hf",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4477,
+      "line": 4872,
       "text": "Map changed to QmClient",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4478,
+      "line": 4873,
       "text": "left side is clear",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4480,
+      "line": 4875,
       "text": "Hey, I'm spamming here!",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4481,
+      "line": 4876,
       "text": "DYL finished in 01:23.456",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4483,
+      "line": 4878,
       "text": "that was close",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4485,
+      "line": 4880,
       "text": "Vote started: /map Kobra 2",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4487,
+      "line": 4882,
       "text": "wait for me",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4488,
+      "line": 4883,
       "text": "DYL entered and joined the game",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4490,
+      "line": 4885,
       "text": "hi DYL",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4491,
+      "line": 4886,
       "text": "This line is long on purpose so the preview shows a message that wraps at the full chat width",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4494,
+      "line": 4889,
       "text": "Vote passed: /map Kobra 2",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4496,
+      "line": 4891,
       "text": "take the top route",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4497,
+      "line": 4892,
       "text": "Map changed to Kobra 2",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4498,
+      "line": 4893,
       "text": "go go go",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4499,
+      "line": 4894,
       "text": "nice one",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4500,
+      "line": 4895,
       "text": "DYL finished in 00:58.120",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4501,
+      "line": 4896,
       "text": "new pb?",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/chat.cpp",
-      "line": 4503,
+      "line": 4898,
       "text": "Vote passed: /restart",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -270763,6 +271862,13 @@
       "file": "src/game/client/components/qmclient/chat_bubble_state.h",
       "line": 91,
       "text": "invalid chat bubble text metrics",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/chat_command_usage.h",
+      "line": 64,
+      "text": " \\t\\r\\n",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },

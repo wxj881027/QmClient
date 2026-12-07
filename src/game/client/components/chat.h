@@ -392,6 +392,11 @@ private:
 	std::vector<CCommand> m_vServerCommands;
 	bool m_ServerCommandsNeedSorting;
 	uint64_t m_ServerCommandsRevision = 0;
+	QmChatCommandContext::CInteractionTracker m_InteractionTracker;
+	uint64_t m_OfferedPendingWhisperSeq = 0;
+	uint64_t m_PlayerRosterRevision = 1;
+	uint64_t m_LastPlayerRosterHash = 0;
+	CQmChatCommandUsage m_CommandUsage;
 	CQmChatCommandHud m_CommandHud;
 	CQmChatEmojiHud m_EmojiHud;
 
@@ -436,6 +441,9 @@ private:
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
 	void HideCompletionHuds();
 	void RenderCompletionHuds();
+	void RefreshPlayerRosterRevision();
+	bool ServerSupportsWhisperCommand() const;
+	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;
 	bool HandleCommandHudInput(const IInput::CEvent &Event);
 	void UpdateCommandHudCandidates();
 	void ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor);
@@ -472,6 +480,10 @@ private:
 		bool m_AutoTranslateEnabled = false;
 	};
 	STranslateButtonState m_TranslateButton;
+	CUIRect m_EmojiButtonRect{};
+	bool m_TouchEmojiPressed = false;
+	bool m_TouchEmojiPanelPressed = false;
+	CQmChatTranslateButton m_EmojiButtonInput;
 
 	CTranslateSettingsPopup m_LanguagePopupContext;
 	bool m_LanguageMenuOpen = false;
@@ -710,7 +722,7 @@ public:
 	vec2 GetChatMousePos() const;
 	vec2 GetChatLocalMousePos() const;
 	vec2 GetUiMousePos() const;
-	void RenderTranslateButton(const CUIRect &ButtonRect);
+	void RenderInputButton(const CUIRect &ButtonRect, bool Emoji);
 	void ToggleAutoTranslate();
 	void OpenLanguageMenu();
 	void CloseLanguageMenu();
@@ -769,7 +781,7 @@ public:
 	// @param Team MODE_ALL=0 MODE_TEAM=1
 	// @param pLine the chat message
 	// 返回是否已发送或由本地命令处理，失败时调用方可保留消息。
-	bool SendChat(int Team, const char *pLine, const char *pLocalOriginal = nullptr, int Connection = -1);
+	bool SendChat(int Team, const char *pLine, const char *pLocalOriginal = nullptr, int Connection = -1, const char *pUsageLine = nullptr);
 	bool SendAutomaticChat(int Connection, const char *pLine);
 	void InvalidateOutgoingConnection(int Connection)
 	{
