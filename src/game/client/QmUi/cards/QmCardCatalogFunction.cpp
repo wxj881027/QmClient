@@ -37,10 +37,8 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		DoLine_ColorPicker(&s_BlockWordsConsoleColorId, CurrentSettingsContentMetrics(), &Row, Localize("Console color"), &g_Config.m_QmBlockWordsConsoleColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBlockWordsConsoleColor)), false);
 	RenderCheckbox(&g_Config.m_QmPublicBlockWords, Localizable("Use public word filter"), &g_Config.m_QmPublicBlockWords);
 	// 公共词表的计数与状态说明：开关关掉就整块不声明，打开时按展开进度长高、下面的行让位。
-	static CSettingsConditionalRows s_PublicWordFilterRows;
-	if(s_PublicWordFilterRows.Update(g_Config.m_QmPublicBlockWords, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto PublicWordFilterRevealScope = SettingsDependentRows::Reveal("public-word-filter", this, Flow, g_Config.m_QmPublicBlockWords))
 	{
-		const CSettingsContentRevealScope PublicWordFilterRevealScope(Ui(), Flow, s_PublicWordFilterRows.Fade(g_Config.m_QmUiMotionLevel));
 		const auto &PublicWords = GameClient()->m_Chat.PublicWordFilter();
 		char aCount[128];
 		str_format(aCount, sizeof(aCount), Localize("Public words: %d"), static_cast<int>(PublicWords.Words().size()));
@@ -74,10 +72,8 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	}
 	// 块前这一档改由块内第一行自己声明：文件行 helper 也自带行距了，
 	// 块外再留一档会在块收起时叠成双倍。
-	static CSettingsConditionalRows s_BlockWordsReplaceRows;
-	if(s_BlockWordsReplaceRows.Update(g_Config.m_QmBlockWordsAction == 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto BlockWordsReplaceRevealScope = SettingsDependentRows::Reveal("block-words-replace", this, Flow, g_Config.m_QmBlockWordsAction == 0))
 	{
-		const CSettingsContentRevealScope BlockWordsReplaceRevealScope(Ui(), Flow, s_BlockWordsReplaceRows.Fade(g_Config.m_QmUiMotionLevel));
 		RenderCheckbox(&g_Config.m_QmBlockWordsMultiReplace, Localizable("Use multi-char replacement based on word length"), &g_Config.m_QmBlockWordsMultiReplace);
 
 		if(Flow.Control("qmclient-word-filter-replacement-chars", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -183,10 +179,8 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
 
-	static CSettingsConditionalRows s_AutoTeamLockRows;
-	if(s_AutoTeamLockRows.Update(g_Config.m_QmAutoTeamLock, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto AutoTeamLockRevealScope = SettingsDependentRows::Reveal("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
 	{
-		const CSettingsContentRevealScope AutoTeamLockRevealScope(Ui(), Flow, s_AutoTeamLockRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("hj-assist-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -195,10 +189,8 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmAutoTeamLockDelayInputId, ControlColumn, &g_Config.m_QmAutoTeamLockDelay, 0, 30, "s", PrewarmOnly);
 		}
 	}
-	static CSettingsConditionalRows s_PausedSpectatorFadeRows;
-	if(s_PausedSpectatorFadeRows.Update(g_Config.m_QmPausedSpectatorFade, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto PausedSpectatorFadeRevealScope = SettingsDependentRows::Reveal("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
 	{
-		const CSettingsContentRevealScope PausedSpectatorFadeRevealScope(Ui(), Flow, s_PausedSpectatorFadeRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("hj-assist-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -207,10 +199,8 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmPausedSpectatorAlphaInputId, ControlColumn, &g_Config.m_QmPausedSpectatorAlpha, 0, 100, "%", PrewarmOnly);
 		}
 	}
-	static CSettingsConditionalRows s_DistanceLinkRows;
-	if(s_DistanceLinkRows.Update(g_Config.m_QmDummyDistanceLink, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto RevealScope = SettingsDependentRows::Reveal("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
 	{
-		const CSettingsContentRevealScope RevealScope(Ui(), Flow, s_DistanceLinkRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("hj-assist-link-style", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);

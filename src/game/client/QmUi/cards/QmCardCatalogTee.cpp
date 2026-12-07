@@ -2924,10 +2924,8 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 	};
 	Slider("tee-team-glow-strength", Localize("Team tee glow intensity"), &g_Config.m_QmTeamTeeGlowStrength);
 	Slider("tee-team-glow-size", Localize("Team tee glow halo size"), &g_Config.m_QmTeamTeeGlowSize);
-	static CSettingsConditionalRows s_TeamTeeGlowTeam0Rows;
-	if(s_TeamTeeGlowTeam0Rows.Update(g_Config.m_QmTeamTeeGlowTeam0Mode == 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto TeamTeeGlowTeam0RevealScope = SettingsDependentRows::Reveal("team-tee-glow-team0", this, Flow, g_Config.m_QmTeamTeeGlowTeam0Mode == 2))
 	{
-		const CSettingsContentRevealScope TeamTeeGlowTeam0RevealScope(Ui(), Flow, s_TeamTeeGlowTeam0Rows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("tee-team-glow-team0-color", TeeMetrics.m_ButtonHeight, TeeGlowRow, ui_token::settings::RowGap(TeeMetrics.m_LineSpacing)))
 		{
 			static CButtonContainer s_Team0GlowColorId;

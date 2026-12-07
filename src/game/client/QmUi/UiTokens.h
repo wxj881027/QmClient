@@ -1200,6 +1200,7 @@ namespace ui_token::chat
 		inline constexpr float ROW_HEIGHT_MIN = 16.0f;
 		// 按钮与右侧文字之间的缝。
 		inline constexpr float BUTTON_GAP = 4.0f;
+		inline constexpr float ButtonSlotWidth(float Diameter) { return Diameter + BUTTON_GAP; }
 		// 按钮描边宽度占直径的比例：圆形图标按钮只需要一圈勾边。
 		// 固定 1 单位在 8 单位直径的小圆上就是八分之一，读起来是「粗框」而不是「描边」。
 		inline constexpr float BUTTON_BORDER_RATIO = 0.05f;
@@ -1221,6 +1222,13 @@ namespace ui_token::chat
 			return std::max(0.0f, Diameter) * BUTTON_BORDER_RATIO;
 		}
 	} // namespace input
+
+	namespace command_hud
+	{
+		inline constexpr float USAGE_FONT_RATIO = 0.7f;
+		inline constexpr float USAGE_TEXT_ALPHA = 0.85f;
+		inline constexpr float USAGE_GAP_EM = 0.5f;
+	}
 
 	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
 	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
@@ -2055,6 +2063,12 @@ namespace ui_token::motion
 	// 开关从属行展开时保留轻微弹性，收起时使用临界阻尼。
 	inline constexpr SUiSpringConfig ROW_REVEAL_OPEN_SPRING = [] {
 		SUiSpringConfig Spring = SUiSpringConfig::FromResponse(0.22f, 0.92f);
+		Spring.m_RestEpsilon = 0.002f;
+		Spring.m_RestVelocity = 0.01f;
+		return Spring;
+	}();
+	inline constexpr SUiSpringConfig ROW_REVEAL_REDUCED_SPRING = [] {
+		auto Spring = SUiSpringConfig::FromResponse(0.14f, 1.0f);
 		Spring.m_RestEpsilon = 0.002f;
 		Spring.m_RestVelocity = 0.01f;
 		return Spring;

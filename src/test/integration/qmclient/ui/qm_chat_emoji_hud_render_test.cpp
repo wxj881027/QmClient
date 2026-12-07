@@ -114,3 +114,23 @@ TEST_F(QmChatEmojiHudRender, OpenGridUsesCurrentConsoleBackgroundAndCommandColor
 	g_Config.m_QmConsoleOpacity = 35;
 	CheckColors();
 }
+
+TEST_F(QmChatEmojiHudRender, BrowserTileAcceptsClickWithoutColonAndPreservesSuffix)
+{
+	CQmChatEmojiHud Hud;
+	Hud.ToggleBrowser("abcd", 2);
+	Hud.SetLayout(20, 260, 220, 8, 4, 520);
+	std::vector<CUIRect> vTiles;
+	QmRenderChatEmojiHudWithDrawer(Hud, &m_Ui, m_Ui.TextRender(), vec2(-1, -1), [&](EQmChatEmoji, const CUIRect &Tile) {
+		vTiles.push_back(Tile);
+		return true;
+	});
+	ASSERT_EQ(vTiles.size(), QM_CHAT_EMOJI_COUNT);
+	const vec2 Center = vTiles[1].Center();
+	ASSERT_TRUE(Hud.Press(Center.x, Center.y, "abcd", 2));
+	std::string Text;
+	size_t Cursor;
+	ASSERT_TRUE(Hud.Release(Center.x, Center.y, "abcd", 2, Text, Cursor));
+	EXPECT_EQ(Text, "ab:bxcd");
+	EXPECT_EQ(Cursor, 5u);
+}

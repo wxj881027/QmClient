@@ -9291,6 +9291,9 @@ Mention
 Mention option color
 == メンションオプションの色
 
+Mentioned you
+== あなたにメンション
+
 Menu accent panel opacity
 == メニューアクセントパネルの不透明度
 
@@ -10812,6 +10815,9 @@ Panel
 Panel opacity
 == パネルの不透明度
 
+Parameter completion
+== パラメーター補完
+
 Parent Folder
 == 親フォルダ
 
@@ -11246,6 +11252,9 @@ Player chat message
 
 Player clan
 == プレイヤーのクラン
+
+Player completion
+== プレイヤー補完
 
 Player count
 == 人数カウント
@@ -12399,6 +12408,9 @@ Receiving
 Recent
 == 最近
 
+Recent whisper
+== 最近のささやき
+
 Reclaim the last detached main or dummy Tee (default: main)
 == 前回分離したメインまたはダミーの Tee を取り戻す（既定: main）
 
@@ -12903,6 +12915,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == 最後の whisper 相手に送信：%s
 
+Reply to whisper
+== ささやきに返信
+
 Reply with dummy
 == ダミーで返信
 
@@ -13295,6 +13310,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == スコアボードの同クラン色
+
+Same team
+== 同じチーム
 
 Same-size family
 == 同系・同サイズ

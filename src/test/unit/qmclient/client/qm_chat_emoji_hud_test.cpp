@@ -288,3 +288,39 @@ TEST(QmChatEmojiHud, ReleaseMismatchAndDisablingClearSelection)
 	EXPECT_EQ(Hud.Selected(), -1);
 	EXPECT_EQ(Hud.Count(), 0);
 }
+
+TEST(QmChatEmojiHud, BrowserInsertsAtUtf8CursorWithoutReplacingAdjacentText)
+{
+	CQmChatEmojiHud Hud;
+	const char *pDraft = "前缀后缀";
+	const size_t Cursor = str_length("前缀");
+	Hud.ToggleBrowser(pDraft, Cursor);
+	ASSERT_TRUE(Hud.Browsing(pDraft, Cursor));
+	ASSERT_EQ(Hud.Count(), (int)QM_CHAT_EMOJI_COUNT);
+	ASSERT_TRUE(Hud.MoveSelectionHorizontal(1, pDraft, Cursor));
+	std::string Result;
+	size_t End;
+	ASSERT_TRUE(Hud.CompleteSelected(pDraft, Cursor, Result, End));
+	EXPECT_EQ(Result, "前缀:bx后缀");
+	EXPECT_EQ(End, str_length("前缀:bx"));
+	EXPECT_FALSE(Hud.Active());
+}
+
+TEST(QmChatEmojiHud, ToggleAndDismissStayClosedUntilDraftChanges)
+{
+	CQmChatEmojiHud Hud;
+	Hud.ToggleBrowser("", 0);
+	Hud.ToggleBrowser("", 0);
+	PopulateAllEmojis(Hud, "", 0);
+	EXPECT_FALSE(Hud.Active());
+	Hud.ToggleBrowser("", 0);
+	PopulateAllEmojis(Hud, ":s", 2);
+	EXPECT_FALSE(Hud.Browsing(":s", 2));
+	ASSERT_EQ(Hud.Count(), 2);
+	Hud.Dismiss();
+	PopulateAllEmojis(Hud, ":s", 2);
+	EXPECT_FALSE(Hud.Active());
+	Hud.ToggleBrowser(":s", 2);
+	PopulateAllEmojis(Hud, "/", 1);
+	EXPECT_FALSE(Hud.Active());
+}

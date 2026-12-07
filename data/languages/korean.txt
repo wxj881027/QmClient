@@ -9291,6 +9291,9 @@ Mention
 Mention option color
 == 멘션 옵션 색상
 
+Mentioned you
+== 나를 언급함
+
 Menu accent panel opacity
 == 메뉴 강조 패널 불투명도
 
@@ -10812,6 +10815,9 @@ Panel
 Panel opacity
 == 패널 불투명도
 
+Parameter completion
+== 매개변수 자동 완성
+
 Parent Folder
 == 상위 폴더
 
@@ -11246,6 +11252,9 @@ Player chat message
 
 Player clan
 == 플레이어 클랜
+
+Player completion
+== 플레이어 자동 완성
 
 Player count
 == 인원 집계
@@ -12399,6 +12408,9 @@ Receiving
 Recent
 == 최근
 
+Recent whisper
+== 최근 귓속말
+
 Reclaim the last detached main or dummy Tee (default: main)
 == 마지막으로 분리한 본체 또는 더미 티 되찾기 (기본값: main)
 
@@ -12903,6 +12915,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == 마지막 귓속말 대상에게 답장: %s
 
+Reply to whisper
+== 귓속말 답장
+
 Reply with dummy
 == 더미로 답장
 
@@ -13295,6 +13310,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == 점수판에서 같은 클랜 색상
+
+Same team
+== 같은 팀
 
 Same-size family
 == 같은 계열·크기

@@ -6,6 +6,8 @@
 #include <game/client/QmUi/cards/QmCardCatalogSearch.h>
 #include <game/client/QmUi/cards/QmSearchAnswerCard.h>
 
+#include <game/localization.h>
+
 #include <new>
 #include <stdexcept>
 #include <utility>
@@ -16,6 +18,7 @@ struct CSettingsGlobalSearchCache::SSnapshot
 	std::string m_Language;
 	bool m_Sixup = false;
 	uint64_t m_TextGeneration = 0;
+	uint64_t m_LanguageRevision = 0;
 	uint64_t m_LayoutRevision = 0;
 	const IStorage *m_pStorage = nullptr;
 	SSettingsGlobalSearchResults m_Results;
@@ -25,7 +28,7 @@ struct CSettingsGlobalSearchCache::SSnapshot
 	bool Matches(const char *pQuery, const char *pLanguage, bool Sixup, uint64_t TextGeneration, uint64_t LayoutRevision, const IStorage *pStorage) const noexcept
 	{
 		return m_Query == pQuery && m_Language == pLanguage && m_Sixup == Sixup &&
-		       m_TextGeneration == TextGeneration && m_LayoutRevision == LayoutRevision && m_pStorage == pStorage;
+		       m_LanguageRevision == g_Localization.Revision() && m_TextGeneration == TextGeneration && m_LayoutRevision == LayoutRevision && m_pStorage == pStorage;
 	}
 };
 
@@ -47,12 +50,15 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 		Candidate->m_Language = pLanguage;
 		Candidate->m_Sixup = Sixup;
 		Candidate->m_TextGeneration = TextGeneration;
+		Candidate->m_LanguageRevision = g_Localization.Revision();
 		Candidate->m_LayoutRevision = LayoutRevision;
 		Candidate->m_pStorage = pStorage;
 		auto &Results = Candidate->m_Results;
 		if(!qm_search_answers::TrySearch(pQuery, Results.m_Answers))
 			return false;
-		if(pQuery[0] != '\0')
+		if(pQuery[0] == '\0')
+			qm_card_registry::PrepareSearchIndex();
+		else
 		{
 			Results.m_vWikiMatches = m_WikiIndex.Search(pQuery, pStorage);
 			auto vCards = qm_card_registry::SearchCards(pQuery, SourceModel);
@@ -94,6 +100,7 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 			Current.m_Query.swap(Candidate->m_Query);
 			Current.m_Language.swap(Candidate->m_Language);
 			std::swap(Current.m_Sixup, Candidate->m_Sixup);
+			std::swap(Current.m_LanguageRevision, Candidate->m_LanguageRevision);
 			std::swap(Current.m_TextGeneration, Candidate->m_TextGeneration);
 			std::swap(Current.m_LayoutRevision, Candidate->m_LayoutRevision);
 			std::swap(Current.m_pStorage, Candidate->m_pStorage);

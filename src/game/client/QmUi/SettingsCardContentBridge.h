@@ -52,7 +52,7 @@ namespace qm_settings_content
 			std::vector<SSettingsContentRowDeclaration> &vRows = Cache.ScratchDeclarations();
 			{
 				CContentDeclarationUiGuard Guard(pUi);
-				CSettingsContentLayoutScope Scope(vRows);
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
 				CUIRect Rect{0, 0, Width, 0};
 				Content(Rect);
 			}

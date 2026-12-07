@@ -25,8 +25,7 @@ void CMenus::RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, flo
 
 	// 约定 A：不透明度只在影子可见时存在，隐藏时不占高、不可交互。
 	// 它必须紧跟影子开关：中间插一行别的配置会让"这个滑杆调的是谁"变得费解。
-	static SettingsDependentRows s_MainWorldAlphaRows;
-	if(const auto MainWorldAlphaRows = s_MainWorldAlphaRows.Reveal(Ui(), Flow, g_Config.m_QmFastPracticeShowMainWorld != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto MainWorldAlphaRows = SettingsDependentRows::Reveal("main-world-alpha", this, Flow, g_Config.m_QmFastPracticeShowMainWorld != 0))
 	{
 		static int s_MainWorldAlphaInputId;
 		CUIRect LabelColumn, ControlColumn;

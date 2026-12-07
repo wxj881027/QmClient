@@ -16,6 +16,7 @@
 #include <game/client/QmUi/SettingsCardDeck.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -253,12 +254,12 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 	CSettingsContentLayoutFlow Flow(View);
 	CUIRect Button;
 	const bool HasToggle = Flow.Control("controls-enable-controller", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing));
-	const bool WasJoystickEnabled = g_Config.m_InpControllerEnable;
 	if(HasToggle && DoSettingsControlsCheckBox(&g_Config.m_InpControllerEnable, "controls-enable-controller", Localize("Enable controller"), g_Config.m_InpControllerEnable, &Button))
 	{
 		g_Config.m_InpControllerEnable ^= 1;
 	}
-	if(!WasJoystickEnabled) // Use old value because this was used to allocate the available height
+	const auto DeviceRows = SettingsDependentRows::Reveal("controller", &GameClient()->m_Menus, Flow, g_Config.m_InpControllerEnable);
+	if(!DeviceRows)
 	{
 		return;
 	}
@@ -304,7 +305,6 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 			}
 		}
 
-		const bool WasAbsolute = g_Config.m_InpControllerAbsolute;
 		CUIRect ModeRow;
 		if(Flow.Control("controls-mode", m_CardMetrics.m_LineHeight, ModeRow, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 			GameClient()->m_Menus.DoSettingsLine_RadioMenu(CMenus::SETTINGS_CONTROLS, -1, -1, ModeRow, "controls-ingame-controller-mode-label", Localize("Ingame controller mode"),
@@ -315,7 +315,7 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 				g_Config.m_InpControllerAbsolute,
 				ResolveSettingsContentMetrics(View.w));
 
-		if(!WasAbsolute) // Use old value because this was used to allocate the available height
+		if(const auto RelativeRows = SettingsDependentRows::Reveal("relative-sensitivity", &GameClient()->m_Menus, Flow, !g_Config.m_InpControllerAbsolute))
 		{
 			if(Flow.Control("controls-ingame-controller-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 				DoSettingsControlsNumericField("controls-ingame-controller-sens-label", &g_Config.m_InpControllerSens, &g_Config.m_InpControllerSens, Button, Localize("Ingame controller sens."), 1, 500,

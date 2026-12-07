@@ -3173,6 +3173,7 @@ Measure a fixed cold glyph batch with performance diagnostics enabled
 Medium
 Mention
 Mention option color
+Mentioned you
 Menu accent panel opacity
 Menu button hover
 Menu camera rotation radius
@@ -3700,6 +3701,7 @@ Pack name
 packets
 Panel
 Panel opacity
+Parameter completion
 Parent Folder
 Parsing voice server address
 Part color updated.
@@ -3847,6 +3849,7 @@ Player already invited
 Player body color
 Player chat message
 Player clan
+Player completion
 Player count
 Player country (ISO 3166-1 numeric code)
 Player country filter in server browser (ISO 3166-1 numeric)
@@ -4234,6 +4237,7 @@ Receive translation method
 Receive voice from spectators/inactive players
 Receiving
 Recent
+Recent whisper
 Reclaim the last detached main or dummy Tee (default: main)
 Recommended settings
 Reconnect as new player
@@ -4402,6 +4406,7 @@ Reply content
 Reply to messages from muted players
 Reply to the last whisper target
 Reply to the last whisper target: %s
+Reply to whisper
 Reply with dummy
 Request a position swap
 Request to swap positions with %s
@@ -4540,6 +4545,7 @@ Sakura Pink
 Same as "vote no"
 Same clan color in scoreboard
 Same function
+Same team
 Same-size family
 Sans-serif
 Sat.

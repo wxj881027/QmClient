@@ -110,7 +110,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_entity_overlay[] = {
-		{Localizable("Overlay entities"), nullptr, "显示实体层 叠层不透明度"},
+		{Localizable("Overlay entities"), "cl_overlay_entities", "显示实体层 实体层不透明度 叠层不透明度"},
 		{Localizable("CP opacity"), nullptr, "CP 点不透明度"},
 		{Localizable("Death opacity"), nullptr, "死亡不透明度"},
 		{Localizable("Deep freeze opacity"), nullptr, "深度冻结不透明度"},
@@ -120,7 +120,6 @@ namespace
 		{Localizable("Switch opacity"), nullptr, "开关不透明度"},
 		{Localizable("Teleport opacity"), nullptr, "传送不透明度"},
 		{Localizable("Unfreeze opacity"), nullptr, "解冻不透明度"},
-		{nullptr, "cl_overlay_entities", nullptr},
 		{nullptr, "qm_entity_overlay_death_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_freeze_alpha", nullptr},
 		{nullptr, "qm_entity_overlay_deep_unfreeze_alpha", nullptr},

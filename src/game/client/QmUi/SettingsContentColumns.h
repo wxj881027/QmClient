@@ -27,7 +27,7 @@ inline void RenderSettingsContentColumns(const char *pId, CUIRect &Content, SSet
 			std::vector<SSettingsContentRowDeclaration> vRows;
 			CUIRect Region{0, 0, aWidths[Column], 0};
 			{
-				CSettingsContentLayoutScope Scope(vRows);
+				CSettingsContentLayoutScope Scope(vRows, &State.m_aCaches[Column].Animations());
 				aRender[Column](Region);
 			}
 			State.m_apLayouts[Column] = State.m_aCaches[Column].Resolve(vRows, aWidths[Column], FontRevision, MeasureText);

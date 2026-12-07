@@ -1,5 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include <game/client/QmUi/SettingsRowReveal.h>
+
 #include <base/log.h>
 #include <base/math.h>
 #include <base/perf_timer.h>
@@ -276,8 +278,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				DeclaredCheckbox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowhud, "appearance-show-ingame-hud", Localize("Show ingame HUD"), &g_Config.m_ClShowhud, &LeftView, LineSize, RowSpacing, AppearanceBodySize);
 				// 主 HUD 卡逐行声明：本地时间秒是“始终显示本地时间”的从属行，
 				// 必须紧跟父行插入，不能再塞进 DDRace HUD 卡或整组之后。
-				const int MotionLevel = g_Config.m_QmUiMotionLevel;
-				const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 				const auto ToggleRow = [&](const char *pTextId, const char *pText, int *pValue) {
 					CUIRect Row;
 					if(Flow.Control(pTextId, LineSize, Row, RowSpacing))
@@ -286,10 +286,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				ToggleRow("appearance-show-health-shields-ammo", Localize("Show health, shields and ammo"), &g_Config.m_ClShowhudHealthAmmo);
 				ToggleRow("appearance-show-score", Localize("Show score"), &g_Config.m_ClShowhudScore);
 				ToggleRow("appearance-show-local-time-always", Localize("Show local time always"), &g_Config.m_ClShowLocalTimeAlways);
-				static CSettingsConditionalRows s_LocalTimeSecondsRows;
-				if(s_LocalTimeSecondsRows.Update(g_Config.m_ClShowLocalTimeAlways != 0, FrameDt, MotionLevel))
+				if(const auto SecondsScope = SettingsDependentRows::Reveal("local-time-seconds", this, Flow, g_Config.m_ClShowLocalTimeAlways != 0))
 				{
-					const CSettingsContentRevealScope SecondsScope(Ui(), Flow, s_LocalTimeSecondsRows.Fade(MotionLevel));
 					ToggleRow("appearance-show-local-time-seconds", Localize("Show seconds in local time"), &g_Config.m_QmShowLocalTimeSeconds);
 				}
 				ToggleRow("appearance-show-spectator-cursor", Localize("Show spectator cursor"), &g_Config.m_ClSpecCursor);
@@ -302,8 +300,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CPerfTimer HudDdraceTimer;
 				// 这张卡的每一行都走同一个行距规则：行自己声明 RowSpacing 行距，
 				// 不再混用「组」组件（它自带另一套行距），否则相邻行距会一张卡里两种节奏。
-				const int MotionLevel = g_Config.m_QmUiMotionLevel;
-				const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 				int RowIndex = 0;
 				const auto CheckboxRow = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 					CUIRect Row;
@@ -314,10 +310,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CheckboxRow(&g_Config.m_ClShowIds, "appearance-show-client-ids", Localize("Show client IDs (scoreboard, chat, spectating)"), &g_Config.m_ClShowIds);
 				CheckboxRow(&g_Config.m_ClShowhudDDRace, "appearance-show-ddrace-hud", Localize("Show DDRace HUD"), &g_Config.m_ClShowhudDDRace);
 				// DDRace HUD 的子项：开关打开才出现，显隐走布局过渡。
-				static CSettingsConditionalRows s_DdraceSubRows;
-				if(s_DdraceSubRows.Update(g_Config.m_ClShowhudDDRace != 0, FrameDt, MotionLevel))
+				if(const auto SubRowsScope = SettingsDependentRows::Reveal("ddrace-sub", this, Flow, g_Config.m_ClShowhudDDRace != 0))
 				{
-					const CSettingsContentRevealScope SubRowsScope(Ui(), Flow, s_DdraceSubRows.Fade(MotionLevel));
 					CheckboxRow(&g_Config.m_ClHudRainbowColors, "appearance-hud-rainbow-colors", Localize("HUD rainbow colors"), &g_Config.m_ClHudRainbowColors);
 					CheckboxRow(&g_Config.m_ClShowhudJumpsIndicator, "appearance-show-jumps-indicator", Localize("Show jumps indicator"), &g_Config.m_ClShowhudJumpsIndicator);
 				}
@@ -325,34 +319,26 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CheckboxRow(&g_Config.m_ClShowhudDummyActions, "appearance-show-dummy-actions", Localize("Show dummy actions"), &g_Config.m_ClShowhudDummyActions);
 				// 卡键、锤子、分身控制与同步状态由同页的 DDRace HUD Pro 卡片提供。
 				CheckboxRow(&g_Config.m_ClShowhudPlayerPosition, "appearance-show-player-position", Localize("Show player position"), &g_Config.m_ClShowhudPlayerPosition);
-				static CSettingsConditionalRows s_DummyPositionRows;
-				if(s_DummyPositionRows.Update(g_Config.m_ClShowhudPlayerPosition != 0, FrameDt, MotionLevel))
+				if(const auto DummyPositionScope = SettingsDependentRows::Reveal("dummy-position", this, Flow, g_Config.m_ClShowhudPlayerPosition != 0))
 				{
-					const CSettingsContentRevealScope DummyPositionScope(Ui(), Flow, s_DummyPositionRows.Fade(MotionLevel));
 					CheckboxRow(&g_Config.m_QmShowhudDummyPosition, "appearance-show-dummy-position", Localize("Show dummy position in movement info HUD"), &g_Config.m_QmShowhudDummyPosition);
 				}
 				CheckboxRow(&g_Config.m_ClShowhudPlayerSpeed, "appearance-show-player-speed", Localize("Show player speed"), &g_Config.m_ClShowhudPlayerSpeed);
-				static CSettingsConditionalRows s_DummySpeedRows;
-				if(s_DummySpeedRows.Update(g_Config.m_ClShowhudPlayerSpeed != 0, FrameDt, MotionLevel))
+				if(const auto DummySpeedScope = SettingsDependentRows::Reveal("dummy-speed", this, Flow, g_Config.m_ClShowhudPlayerSpeed != 0))
 				{
-					const CSettingsContentRevealScope DummySpeedScope(Ui(), Flow, s_DummySpeedRows.Fade(MotionLevel));
 					CheckboxRow(&g_Config.m_QmShowhudDummySpeed, "appearance-show-dummy-speed", Localize("Show dummy velocity in movement info HUD"), &g_Config.m_QmShowhudDummySpeed);
 				}
 				CheckboxRow(&g_Config.m_ClShowhudPlayerAngle, "appearance-show-player-target-angle", Localize("Show player target angle"), &g_Config.m_ClShowhudPlayerAngle);
-				static CSettingsConditionalRows s_DummyAngleRows;
-				if(s_DummyAngleRows.Update(g_Config.m_ClShowhudPlayerAngle != 0, FrameDt, MotionLevel))
+				if(const auto DummyAngleScope = SettingsDependentRows::Reveal("dummy-angle", this, Flow, g_Config.m_ClShowhudPlayerAngle != 0))
 				{
-					const CSettingsContentRevealScope DummyAngleScope(Ui(), Flow, s_DummyAngleRows.Fade(MotionLevel));
 					CheckboxRow(&g_Config.m_QmShowhudDummyAngle, "appearance-show-dummy-target-angle", Localize("Show dummy angle in movement info HUD"), &g_Config.m_QmShowhudDummyAngle);
 				}
 				LogPerfStage(Client(), "appearance_hud_ddrace_section", HudDdraceTimer.ElapsedMs(), false, "page=appearance tab=hud section=ddrace");
 				CPerfTimer HudFreezeBarsTimer;
 				CheckboxRow(&g_Config.m_ClShowFreezeBars, "appearance-show-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars);
 				// 冻结条不透明度由“显示冻结条”开关直接控制显隐，不再藏在“个性调整”里。
-				static CSettingsConditionalRows s_FreezeBarAlphaRows;
-				if(s_FreezeBarAlphaRows.Update(g_Config.m_ClShowFreezeBars != 0, FrameDt, MotionLevel))
+				if(const auto FreezeBarAlphaScope = SettingsDependentRows::Reveal("freeze-bar-alpha", this, Flow, g_Config.m_ClShowFreezeBars != 0))
 				{
-					const CSettingsContentRevealScope FreezeBarAlphaScope(Ui(), Flow, s_FreezeBarAlphaRows.Fade(MotionLevel));
 					CUIRect AlphaRow;
 					if(Flow.Control("appearance-freeze-bars-alpha-inside-freeze", LineSize, AlphaRow, RowSpacing))
 						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "appearance-freeze-bars-alpha-inside-freeze", &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, AlphaRow, Localize("Opacity of freeze bars inside freeze"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -450,10 +436,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
-				static CSettingsConditionalRows s_AppearanceAlwaysShowChatRows;
-				if(s_AppearanceAlwaysShowChatRows.Update(g_Config.m_ClShowChat, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto AppearanceAlwaysShowChatRevealScope = SettingsDependentRows::Reveal("appearance-always-show-chat", this, Flow, g_Config.m_ClShowChat))
 				{
-					const CSettingsContentRevealScope AppearanceAlwaysShowChatRevealScope(Ui(), Flow, s_AppearanceAlwaysShowChatRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("appearance-always-show-chat", LineSize, Button, RowSpacing))
 					{
 						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowChat, &Button, &g_Config.m_ClShowChat);
@@ -477,10 +461,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						{&g_Config.m_QmChatLogAutoSave, "appearance-chat-log-auto-save", Localize("Auto save chat log")},
 					},
 					AppearanceMetrics, !RenderOnly);
-				static CSettingsConditionalRows s_AppearanceChatLogKeepDaysRows;
-				if(s_AppearanceChatLogKeepDaysRows.Update(g_Config.m_QmChatLogAutoSave, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto AppearanceChatLogKeepDaysRevealScope = SettingsDependentRows::Reveal("appearance-chat-log-keep-days", this, Flow, g_Config.m_QmChatLogAutoSave))
 				{
-					const CSettingsContentRevealScope AppearanceChatLogKeepDaysRevealScope(Ui(), Flow, s_AppearanceChatLogKeepDaysRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("appearance-chat-log-keep-days", LineSize, Button, RowSpacing))
 					{
 						DoAppearanceNumericField(APPEARANCE_TAB_CHAT, "appearance-chat-log-keep-days", &g_Config.m_QmChatLogKeepDays, &g_Config.m_QmChatLogKeepDays, Button, Localize("Chat log retention days"), 0, 3650, &CUi::ms_LinearScrollbarScale, 0, "", Localize("Days"));
@@ -1093,10 +1075,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
-				static CSettingsConditionalRows s_AppearanceHookCollOwnRows;
-				if(s_AppearanceHookCollOwnRows.Update(g_Config.m_ClShowHookCollOwn, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto AppearanceHookCollOwnRevealScope = SettingsDependentRows::Reveal("appearance-hook-coll-own", this, Flow, g_Config.m_ClShowHookCollOwn))
 				{
-					const CSettingsContentRevealScope AppearanceHookCollOwnRevealScope(Ui(), Flow, s_AppearanceHookCollOwnRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("appearance-always-show-own-hook-collision", LineSize, Button, RowSpacing))
 					{
 						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowHookCollOwn, &Button, &g_Config.m_ClShowHookCollOwn);
@@ -1113,10 +1093,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
-				static CSettingsConditionalRows s_AppearanceHookCollOtherRows;
-				if(s_AppearanceHookCollOtherRows.Update(g_Config.m_ClShowHookCollOther, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto AppearanceHookCollOtherRevealScope = SettingsDependentRows::Reveal("appearance-hook-coll-other", this, Flow, g_Config.m_ClShowHookCollOther))
 				{
-					const CSettingsContentRevealScope AppearanceHookCollOtherRevealScope(Ui(), Flow, s_AppearanceHookCollOtherRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("appearance-always-show-other-hook-collision", LineSize, Button, RowSpacing))
 					{
 						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowHookCollOther, &Button, &g_Config.m_ClShowHookCollOther);
@@ -1185,7 +1163,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				// 按下后四行取色器仅在"自定义按下后颜色"开启时渲染；关闭时不占用布局，
 				// 高度过渡由设置卡片外壳按测量变化自动承载。
-				if(g_Config.m_QmHookCollPressedCustom != 0)
+				if(const auto PressedHookColorsRows = SettingsDependentRows::Reveal("pressed-hook-colors", this, Flow, g_Config.m_QmHookCollPressedCustom != 0))
 				{
 					{
 						// 按下后颜色（未瞄准可钩物体）：开关开启时始终生效，默认为原色的高亮变体
@@ -1432,10 +1410,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-opacity", &g_Config.m_QmLaserAlpha, &g_Config.m_QmLaserAlpha, Button, Localize("Opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				DeclaredCheckbox(SETTINGS_APPEARANCE, APPEARANCE_TAB_LASER, &g_Config.m_QmLaserRoundCaps, "appearance-laser-rounded-caps", Localize("Rounded caps"), &g_Config.m_QmLaserRoundCaps, &EnhancedCardContent, LineSize, RowSpacing, AppearanceBodySize);
-				static CSettingsConditionalRows s_AppearanceLaserPulseRows;
-				if(s_AppearanceLaserPulseRows.Update(g_Config.m_QmLaserEnhanced, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto AppearanceLaserPulseRevealScope = SettingsDependentRows::Reveal("appearance-laser-pulse", this, Flow, g_Config.m_QmLaserEnhanced))
 				{
-					const CSettingsContentRevealScope AppearanceLaserPulseRevealScope(Ui(), Flow, s_AppearanceLaserPulseRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("appearance-laser-pulse-speed", LineSize, Button, RowSpacing))
 					{
 						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-speed", &g_Config.m_QmLaserPulseSpeed, &g_Config.m_QmLaserPulseSpeed, Button, Localize("Pulse speed"), 10, 500);

@@ -9291,6 +9291,9 @@ Mention
 Mention option color
 == Цвет опции упоминания
 
+Mentioned you
+== Упомянул вас
+
 Menu accent panel opacity
 == Прозрачность акцентной панели меню
 
@@ -10812,6 +10815,9 @@ Panel
 Panel opacity
 == Непрозрачность панели
 
+Parameter completion
+== Дополнение параметров
+
 Parent Folder
 == Родительская папка
 
@@ -11246,6 +11252,9 @@ Player chat message
 
 Player clan
 == Клан игрока
+
+Player completion
+== Дополнение игроков
 
 Player count
 == Подсчёт игроков
@@ -12399,6 +12408,9 @@ Receiving
 Recent
 == Недавние
 
+Recent whisper
+== Недавний шёпот
+
 Reclaim the last detached main or dummy Tee (default: main)
 == Вернуть последнего отделённого основного или дамми ти (по умолчанию: main)
 
@@ -12903,6 +12915,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == Ответить последнему адресату шепота: %s
 
+Reply to whisper
+== Ответить на шёпот
+
 Reply with dummy
 == Ответить дамми
 
@@ -13295,6 +13310,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == Цвет одного клана в таблице лидеров
+
+Same team
+== Одна команда
 
 Same-size family
 == Группа по размеру

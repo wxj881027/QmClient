@@ -1,5 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include <game/client/QmUi/SettingsRowReveal.h>
+
 #include <base/log.h>
 #include <base/math.h>
 #include <base/perf_timer.h>
@@ -235,7 +237,8 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			if(CanCommit)
 				m_NeedRestartSound = (g_Config.m_SndEnable && !Sound()->IsSoundEnabled()) || str_comp(g_Config.m_SndPack, s_aSndPack) != 0;
-			if(!g_Config.m_SndEnable)
+			const auto SoundOptionsRows = SettingsDependentRows::Reveal("sound-options", this, Flow, g_Config.m_SndEnable);
+			if(!SoundOptionsRows)
 				return;
 			if(Flow.Control("SndMusic", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
 			{

@@ -33,7 +33,6 @@ public:
 
 private:
 	std::map<std::string, bool, std::less<>> m_Expanded;
-	std::map<std::string, CSettingsRowReveal, std::less<>> m_Reveals;
 
 public:
 	bool Expanded(const char *pStableId) const
@@ -53,15 +52,10 @@ public:
 	// 避免高度先塌、内容再凭空消失。
 	bool AdvanceReveal(const char *pStableId, const bool Visible, const float DeltaTime, const int MotionLevel, float *pProgressOut)
 	{
-		const auto It = m_Reveals.find(pStableId);
-		const bool FirstSeen = It == m_Reveals.end();
-		CSettingsRowReveal &Reveal = It != m_Reveals.end() ? It->second : m_Reveals.emplace(pStableId, CSettingsRowReveal()).first->second;
-		if(FirstSeen && Visible)
-			Reveal.SnapVisible(QmInteractiveRevealSeconds(MotionLevel));
-		const bool Declared = Reveal.Update(Visible, DeltaTime, MotionLevel);
-		if(pProgressOut != nullptr)
-			*pProgressOut = Declared ? Reveal.Visual(MotionLevel).m_Fade : 0.0f;
-		return Declared;
+		const float Progress = QmSettingsRowProgress(pStableId, Visible, DeltaTime, MotionLevel);
+		if(pProgressOut)
+			*pProgressOut = Progress;
+		return Progress > 0.0f;
 	}
 
 	// 逐条解析，坏分段跳过而不中断整串；空串等价于「全部收起」。
@@ -201,33 +195,18 @@ bool SettingsPersonalizationSectionEx(CSettingsPersonalizationState &State, CUIR
 	const float LineHeight = std::max(0.0f, Metrics.m_LineHeight);
 	const float LineSpacing = std::max(0.0f, Metrics.m_LineSpacing);
 	const float ContentTop = Content.y;
-	CSettingsContentLayoutScope *pScope = CSettingsContentLayoutScope::Current();
-	const bool LayoutDeclaring = pScope != nullptr && pScope->m_Pass == ESettingsContentPass::DECLARE && pScope->m_pDeclarations != nullptr;
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	// 折叠行就是普通一行：行前只留一个标准行距，不再为分割线预留额外空白带。
 	const float ReservedSpacing = LineSpacing;
-	if(LayoutDeclaring && !pScope->m_pDeclarations->empty())
-		pScope->m_pDeclarations->back().m_Spacing = std::max(pScope->m_pDeclarations->back().m_Spacing, ReservedSpacing);
-	else if(pScope == nullptr)
-		Flow.Space(ReservedSpacing); // 非声明式卡片没有布局回放，自己留出一档行距
+	Flow.ReserveSpacing(ReservedSpacing);
 	if(Flow.Control("personalization", LineHeight, Row))
 	{
 		const bool Clicked = Button(&Expanded, Row, Expanded, DrawDivider && Row.y > ContentTop);
 		if(Clicked && Flow.Input() && !ReadOnly)
 			Expanded = !Expanded;
 	}
-	if(LayoutDeclaring && !pScope->m_pDeclarations->empty())
-	{
-		// 行后间距先记入声明；展开内容再声明同一处间距时只取较大者。
-		auto &Current = pScope->m_pDeclarations->back();
-		Current.m_Spacing = std::max(Current.m_Spacing, LineSpacing);
-		pScope->m_MinimumSpacingRow = pScope->m_pDeclarations->size() - 1;
-	}
-	else
-	{
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
-	}
+	Flow.ReserveSpacing(LineSpacing);
 	return Expanded;
 }
 

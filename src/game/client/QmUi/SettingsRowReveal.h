@@ -19,17 +19,11 @@
 #include <optional>
 #include <stdexcept>
 
-// 开关驱动的条件行（打开开关后才出现的配置行）的显隐动效。
-// 从属行的占高与淡入共用弹簧进度，切换方向时沿用当前速度。
-// 一帧里卡片内容会跑多趟（DECLARE 量高度 / INPUT 收命中 / DRAW 绘制），
-// 进度只按帧推进一次，否则动画会按趟数成倍加速。没有布局作用域时（自绘卡片）
-// 本来就一帧一趟，照常推进。
+// 声明趟可在一次输入前后各跑一次。只有交互趟消费帧时间。
 inline bool QmSettingsRevealShouldAdvance()
 {
-	const CSettingsContentLayoutScope *pScope = CSettingsContentLayoutScope::Current();
-	// 用 DECLARE 趟推进：量高度在每帧最先跑，进度和高度同帧生效，点击后不会
-	// “内容先动、行晚一帧让位”。DRAW 趟只读，避免一帧推进多次。
-	return pScope == nullptr || pScope->m_Pass == ESettingsContentPass::DECLARE;
+	const auto *pScope = CSettingsContentLayoutScope::Current();
+	return !pScope || pScope->m_Pass == ESettingsContentPass::INPUT;
 }
 
 // 交互显隐的时长与曲线：时长读 ui_token::motion::INTERACTIVE_REVEAL_*，
@@ -51,125 +45,40 @@ inline float QmInteractiveRevealProgress(const float ElapsedSeconds, const int M
 	return 1.0f - Remaining * Remaining * Remaining;
 }
 
-class CSettingsRowReveal
-{
-public:
-	// Visible = 本帧这一行该不该出现。返回本帧是否仍要声明/绘制：
-	// 消失动画播完之前继续占位，否则会先塌掉高度、再看到内容凭空消失。
-	bool Update(const bool Visible, const float DeltaTime, const int MotionLevel)
-	{
-		const float Target = Visible ? 1.0f : 0.0f;
-		if(MotionLevel <= 0)
-		{
-			m_Visible = Visible;
-			m_Progress = Target;
-			m_Velocity = 0.0f;
-			return m_Visible;
-		}
-
-		if(Visible)
-			m_Visible = true;
-		if(!m_Visible || (Visible && m_Progress == 1.0f && m_Velocity == 0.0f) || !QmSettingsRevealShouldAdvance())
-			return m_Visible;
-
-		SUiSpringConfig Spring = Visible ? ui_token::motion::ROW_REVEAL_OPEN_SPRING : ui_token::motion::ROW_REVEAL_CLOSE_SPRING;
-		if(MotionLevel == 1)
-		{
-			Spring = SUiSpringConfig::FromResponse(0.14f, 1.0f);
-			Spring.m_RestEpsilon = 0.002f;
-			Spring.m_RestVelocity = 0.01f;
-		}
-		QmSpringAdvance(m_Progress, m_Velocity, Target, Spring, DeltaTime);
-		if(!Visible && m_Progress <= 0.003f && std::abs(m_Velocity) <= 0.02f)
-		{
-			m_Progress = 0.0f;
-			m_Velocity = 0.0f;
-			m_Visible = false;
-		}
-		else if(Visible && std::abs(m_Progress - Target) <= Spring.m_RestEpsilon && std::abs(m_Velocity) <= Spring.m_RestVelocity)
-		{
-			m_Progress = 1.0f;
-			m_Velocity = 0.0f;
-		}
-		return m_Visible;
-	}
-
-	SQmListEntryVisual Visual(int) const
-	{
-		// 块显隐不叠上浮位移：高度本身在长/缩，再位移会看着发跳。
-		return {std::clamp(m_Progress, 0.0f, 1.0f), 0.0f};
-	}
-
-	// 直接就位：读档即展开的区块不该在打开设置页时补播一次入场。
-	void SnapVisible(float)
-	{
-		m_Visible = true;
-		m_Progress = 1.0f;
-		m_Velocity = 0.0f;
-	}
-
-private:
-	bool m_Visible = false;
-	float m_Progress = 0.0f;
-	float m_Velocity = 0.0f;
-};
-
-// 折叠区/条件区块的显隐作用域：构造时把块内声明的行按进度压高度、并整体套一层
-// 透明度，析构自动收尾。调用方只需要「不可见就 return」+ 一行作用域声明。
-// 进度由 CSettingsRowReveal 提供，区块自身的尺寸变化交给卡片高度动画。
+// 声明趟登记区块边界；输入和绘制共用发布的可见高度。
 class CSettingsContentRevealScope
 {
+	CSettingsContentLayoutFlow &m_Flow;
+	CSettingsContentLayoutFlow::SReveal m_Reveal;
+	CUi *m_pClipUi = nullptr;
+	std::optional<CUiScopedControlAlphaScale> m_Alpha;
+	std::optional<CUiScopedPointerInputSuppression> m_Suppress;
+
 public:
-	CSettingsContentRevealScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, const float Progress)
+	CSettingsContentRevealScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, float Progress, const char *pId = nullptr, float Indent = 0.0f, bool Closing = false, float SubRowSpacing = -1.0f) :
+		m_Flow(Flow), m_Reveal(Flow.BeginReveal(Progress, pId, Indent, SubRowSpacing))
 	{
-		m_pFlow = &Flow;
-		m_Progress = std::clamp(Progress, 0.0f, 1.0f);
-		m_pFlow->BeginReveal(m_Progress);
-		if(pUi != nullptr && m_Progress < 0.999f)
-			m_Alpha.emplace(pUi, m_Progress);
+		if(!pUi || Flow.Declaring())
+			return;
+		if(m_Reveal.m_Progress < 1.0f)
+			m_Alpha.emplace(pUi, m_Reveal.m_Progress);
+		if(m_Reveal.m_Clip)
+		{
+			pUi->ClipEnable(&*m_Reveal.m_Clip);
+			m_pClipUi = pUi;
+		}
+		m_Suppress.emplace(pUi, Closing || (m_Reveal.m_Clip && !pUi->MouseInsideClip()));
 	}
 
 	~CSettingsContentRevealScope()
 	{
-		if(m_pFlow != nullptr)
-			m_pFlow->EndReveal();
+		if(m_pClipUi)
+			m_pClipUi->ClipDisable();
+		m_Flow.EndReveal(m_Reveal);
 	}
 
 	CSettingsContentRevealScope(const CSettingsContentRevealScope &) = delete;
 	CSettingsContentRevealScope &operator=(const CSettingsContentRevealScope &) = delete;
-
-private:
-	CSettingsContentLayoutFlow *m_pFlow = nullptr;
-	float m_Progress = 1.0f;
-	std::optional<CUiScopedControlAlphaScale> m_Alpha;
-};
-
-// 开关/按钮驱动的一组条件行：第一次遇到「可见」时直接就位（打开设置页时不该
-// 补播一次入场），之后显隐才走过渡。调用方三行接入：
-//   static CSettingsConditionalRows s_Rows;
-//   if(s_Rows.Update(Cond, FrameDt, MotionLevel)) {
-//       const CSettingsContentRevealScope Scope(Ui(), Flow, s_Rows.Fade(MotionLevel));
-//       ...声明行...
-//   }
-class CSettingsConditionalRows
-{
-public:
-	bool Update(const bool Visible, const float DeltaTime, const int MotionLevel)
-	{
-		if(!m_Initialized)
-		{
-			m_Initialized = true;
-			if(Visible)
-				m_Reveal.SnapVisible(QmInteractiveRevealSeconds(MotionLevel));
-		}
-		return m_Reveal.Update(Visible, DeltaTime, MotionLevel);
-	}
-
-	float Fade(const int MotionLevel) const { return m_Reveal.Visual(MotionLevel).m_Fade; }
-
-private:
-	CSettingsRowReveal m_Reveal;
-	bool m_Initialized = false;
 };
 
 // 这一段内容能否用 CSettingsContentLayoutFlow::AdvancedHeight() 量出占高：
@@ -181,7 +90,7 @@ inline bool QmSettingsRevealCanMeasureContent(const CSettingsContentLayoutFlow &
 }
 
 // 互斥分支：同一个槽位里「同一时刻只该出现一个」的几块内容之间的交叉过渡。
-// 和 CSettingsConditionalRows 的区别有两点：
+// 和 SettingsDependentRows 的区别有两点：
 //   * 收起与展开共用同一条进度（同时长、同一条 ease-out 曲线）。各块不再自己计时，
 //     切换时不会两块各自按自己的节奏占位、挤出约 200ms 的叠合；
 //   * 过渡期间槽高恒定。SlotPadding() 补一档 Flow.Space，让
@@ -198,7 +107,7 @@ inline bool QmSettingsRevealCanMeasureContent(const CSettingsContentLayoutFlow &
 //       }
 //   }
 //   { ...另一个分支，同上... }
-//   Flow.Space(s_BackendReveal.SlotPadding());
+//   Flow.SpaceExact(s_BackendReveal.SlotPadding());
 // 用 BranchScope 时不要自己再套一层 CSettingsContentRevealScope，系数已经进去了。
 // 量占高走 Flow.AdvancedHeight()：分支的行高/行距按系数缩放后登记，所以含自动换行
 // 文本的分支只能估到「声明高度」，槽高宁可略矮也不会把卡片撑歪（超额部分在收尾里放掉）。
@@ -415,6 +324,19 @@ private:
 	bool m_Initialized = false;
 };
 
+// 无交互实例的测量使用调用栈上的分支状态。
+inline CSettingsExclusiveReveal &QmSettingsExclusiveGroup(const char *pId, CSettingsExclusiveReveal &Fallback)
+{
+	const auto *pScope = CSettingsContentLayoutScope::Current();
+	if(!pScope || !pScope->m_pAnimations)
+		return Fallback;
+	auto &Groups = pScope->m_pAnimations->m_Exclusive;
+	auto It = Groups.find(pId);
+	if(It == Groups.end())
+		It = Groups.emplace(pId, std::make_shared<CSettingsExclusiveReveal>()).first;
+	return *It->second;
+}
+
 // 互斥组里的一个分支：构造时按系数压入展开比例并记下 Flow 已推进的高度，
 // 析构时把本分支实际占用的高度登记回组里。系数为 0 的分支整块不声明。
 class CSettingsExclusiveBranchScope
@@ -428,7 +350,7 @@ public:
 			return;
 		m_Visible = true;
 		m_StartHeight = Flow.AdvancedHeight();
-		m_Reveal.emplace(pUi, Flow, Fade);
+		m_Reveal.emplace(pUi, Flow, Fade, nullptr, 0.0f, Group.m_Target != Branch);
 	}
 
 	~CSettingsExclusiveBranchScope()
@@ -455,56 +377,42 @@ private:
 	std::optional<CSettingsContentRevealScope> m_Reveal;
 };
 
-// ---------------------------------------------------------------------------
-// 约定 A：从属行（Dependent row）
-// ---------------------------------------------------------------------------
-// 从属行 = 只有父控件的当前值成立时才存在的行。父项关闭时它**不参与布局、不占高、
-// 不可交互**（不是「变灰的禁用态」，也不是固定高度留白）。父控件叫「主控行」。
-//
-// 实现只有一种：CSettingsConditionalRows + CSettingsContentRevealScope（显隐动画、
-// 测高与绘制同源）。SettingsDependentRows 只是把这两步固化成一行，以后所有从属行
-// 都调它，不允许再手写第二套「if(父项) 声明 / 或者干脆不声明」：
-//
-//   static SettingsDependentRows s_ShowOthersOpacityRows;
-//   if(const auto OpacityRows = s_ShowOthersOpacityRows.Reveal(Ui(), Flow, Cond, FrameDt, g_Config.m_QmUiMotionLevel))
-//   {
-//       ...声明从属行（含它们自留的行距）...
-//   }
-//
-// 作用域析构即收尾（EndReveal），块外面的行按展开系数平滑让位；第一次遇到
-// 「可见」直接就位，打开设置页时不会补播一次入场动画。
+// 同一个稳定 ID 在分类页和搜索页各有自己的弹簧。独立测量没有交互实例，直接按配置就位。
+inline float QmSettingsRowProgress(const char *pId, bool Visible, float DeltaTime, int MotionLevel, uint64_t Frame = UINT64_MAX)
+{
+	const auto *pScope = CSettingsContentLayoutScope::Current();
+	if(!pScope || !pScope->m_pAnimations)
+		return Visible ? 1.0f : 0.0f;
+	auto &Springs = pScope->m_pAnimations->m_Springs;
+	auto It = Springs.find(pId);
+	if(It == Springs.end())
+		It = Springs.try_emplace(pId).first;
+	auto &Spring = It->second;
+	Spring.Update(Visible, DeltaTime, MotionLevel, QmSettingsRevealShouldAdvance(), Frame);
+	return Spring.Visual(MotionLevel).m_Fade;
+}
+
+class CMenus;
+
 class SettingsDependentRows
 {
-public:
-	// 本帧这一组从属行要不要声明/绘制；可见时同时把展开系数压进 Flow 与整体透明度。
-	class SScope
+	std::optional<CSettingsContentRevealScope> m_Reveal;
+
+	SettingsDependentRows(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX)
 	{
-	public:
-		SScope(CUi *pUi, CSettingsContentLayoutFlow &Flow, SettingsDependentRows &Owner, const bool Visible, const float DeltaTime, const int MotionLevel)
-		{
-			if(!Owner.m_Rows.Update(Visible, DeltaTime, MotionLevel))
-				return;
-			m_Visible = true;
-			m_Reveal.emplace(pUi, Flow, Owner.m_Rows.Fade(MotionLevel));
-		}
-
-		SScope(const SScope &) = delete;
-		SScope &operator=(const SScope &) = delete;
-
-		explicit operator bool() const { return m_Visible; }
-
-	private:
-		bool m_Visible = false;
-		std::optional<CSettingsContentRevealScope> m_Reveal;
-	};
-
-	SScope Reveal(CUi *pUi, CSettingsContentLayoutFlow &Flow, const bool Visible, const float DeltaTime, const int MotionLevel)
-	{
-		return SScope(pUi, Flow, *this, Visible, DeltaTime, MotionLevel);
+		const float Progress = QmSettingsRowProgress(pId, Visible, DeltaTime, MotionLevel, Frame);
+		if(Progress <= 0.0f)
+			return;
+		m_Reveal.emplace(pUi, Flow, Progress, pId, ui_token::settings::row::SUB.m_Indent * UiScale, !Visible, ui_token::settings::row::SUB.m_Spacing * UiScale);
 	}
 
-private:
-	CSettingsConditionalRows m_Rows;
+public:
+	static SettingsDependentRows Reveal(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX)
+	{
+		return SettingsDependentRows(pId, pUi, Flow, Visible, DeltaTime, MotionLevel, UiScale, Frame);
+	}
+	static SettingsDependentRows Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible);
+	explicit operator bool() const { return m_Reveal.has_value(); }
 };
 
 inline void QmDrawSettingsSecondaryLabel(CUi &Ui, ITextRender &TextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props)
