@@ -97,17 +97,30 @@ jobs:
           tar -xzf "${root}/sdk.tar.gz" -C "${root}"
           rm -f "${root}/sdk.tar.gz" "${root}/sdk.tar.gz.aa" "${root}/sdk.tar.gz.ab"
 
+          # 官方公开包内是 native-linux-x64-<version>-Release.zip，需要再解一层；
+          # 旧版镜像如果是裸目录结构则直接使用。
+          native=""
           toolchain="$(find "${root}" -path '*/linux/native/build/cmake/ohos.toolchain.cmake' -print -quit)"
-          if [ -z "${toolchain}" ]; then
-            echo "OpenHarmony toolchain not found in the extracted SDK" >&2
-            find "${root}" -name ohos.toolchain.cmake >&2
-            exit 1
+          if [ -n "${toolchain}" ]; then
+            native="$(cd "$(dirname "${toolchain}")/../.." && pwd)"
           fi
-          native="$(cd "$(dirname "${toolchain}")/../.." && pwd)"
+          if [ -z "${native}" ] || [ ! -d "${native}" ]; then
+            native_zip="$(find "${root}" -name 'native-linux-x64-*.zip' -print -quit)"
+            if [ -z "${native_zip}" ]; then
+              echo "OpenHarmony Linux native archive not found" >&2
+              find "${root}" -maxdepth 3 >&2
+              exit 1
+            fi
+            mkdir -p "${root}/linux-sdk"
+            unzip -oq "${native_zip}" -d "${root}/linux-sdk"
+            rm -f "${native_zip}"
+            native="${root}/linux-sdk/native"
+          fi
+          test -f "${native}/build/cmake/ohos.toolchain.cmake"
           echo "native=${native}" >> "${GITHUB_OUTPUT}"
           "${native}/llvm/bin/clang" --version
-          test -f "${native}/sysroot/usr/lib/${OHOS_ARCH}/libc++_shared.so"
-          test -f "${native}/sysroot/usr/lib/${OHOS_ARCH}/libvulkan.so"
+          test -f "${native}/llvm/lib/aarch64-linux-ohos/libc++_shared.so"
+          test -f "${native}/sysroot/usr/lib/aarch64-linux-ohos/libvulkan.so"
           du -sh "${root}"
 
       - name: Configure and build
