@@ -98,11 +98,29 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 			const float HighlightAlpha = Selected ? 1.0f : (Hovered ? 0.65f : 0.40f);
 			DrawRoundedSurface(pUi->Graphics(), Selection, Ime.m_SelectedBg.WithMultipliedAlpha(HighlightAlpha), ColorRGBA(), SurfaceParams);
 		}
-		const CUIRect Name{Rect.x + 5.0f * Scale, Rect.y + CQmChatCommandHud::ROW_PADDING_Y, Rect.w - 10.0f * Scale, FontSize + Scale};
+		CUIRect Name{Rect.x + 5.0f * Scale, Rect.y + CQmChatCommandHud::ROW_PADDING_Y, Rect.w - 10.0f * Scale, FontSize + Scale};
+		const float DetailWidth = Name.w;
+		if(Candidate.m_UsageCount)
+		{
+			namespace Token = ui_token::chat::command_hud;
+			char aUsage[32];
+			str_format(aUsage, sizeof(aUsage), "×%u", Candidate.m_UsageCount);
+			const float Size = FontSize * Token::USAGE_FONT_RATIO;
+			const float Gap = FontSize * Token::USAGE_GAP_EM;
+			const float Width = pTextRender->TextWidth(Size, aUsage);
+			// 命令名优先，窄面板放不下两者时不绘制次数。
+			if(Width + Gap + pTextRender->TextWidth(FontSize, Candidate.m_Name.c_str()) <= Name.w)
+			{
+				CUIRect Badge;
+				Name.VSplitRight(Width, &Name, &Badge);
+				Name.w -= Gap;
+				DrawLabel(Badge, aUsage, Size, TEXTALIGN_MR, Ime.m_TextMuted.WithMultipliedAlpha(Token::USAGE_TEXT_ALPHA));
+			}
+		}
 		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, (Selected || Hovered || DefaultPrimary) ? Ime.m_TextSelected : Ime.m_Text);
 		if(Layout.m_DetailFontSize > 0.0f)
 		{
-			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, Name.w, Layout.m_DetailFontSize + Scale};
+			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, DetailWidth, Layout.m_DetailFontSize + Scale};
 			DrawLabel(Detail, Candidate.m_Detail.c_str(), Layout.m_DetailFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
 		}
 	}

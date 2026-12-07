@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_COMMAND_HUD_H
 
 #include "chat_command_context.h"
+#include "chat_command_usage.h"
 
 #include <base/str.h>
 
@@ -39,6 +40,7 @@ public:
 		bool m_HasParams = false;
 		std::string m_InsertText;
 		std::string m_DisplayMatch;
+		unsigned m_UsageCount = 0;
 		int m_SortTier = 2;
 		int m_SecondaryTier = 100;
 		uint64_t m_RecencySeq = 0;
@@ -256,7 +258,7 @@ public:
 		m_vCandidates.push_back(std::move(Candidate));
 	}
 
-	void AddServerCommand(const char *pName, const char *pParams, const char *pHelp)
+	void AddServerCommand(const char *pName, const char *pParams, const char *pHelp, SQmChatCommandUsage Usage = {})
 	{
 		if(m_Source != ESource::SERVER || pName == nullptr || pName[0] == '\0')
 			return;
@@ -283,6 +285,8 @@ public:
 		Candidate.m_InsertText = Candidate.m_Name;
 		Candidate.m_DisplayMatch = Candidate.m_Name;
 		Candidate.m_SortTier = MatchRank;
+		Candidate.m_UsageCount = Usage.m_UsageCount;
+		Candidate.m_RecencySeq = Usage.m_LastUsedSeq;
 		m_vCandidates.push_back(std::move(Candidate));
 	}
 
@@ -387,6 +391,10 @@ public:
 			std::stable_sort(m_vCandidates.begin(), m_vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) {
 				if(Left.m_SortTier != Right.m_SortTier)
 					return Left.m_SortTier < Right.m_SortTier;
+				if(Left.m_UsageCount != Right.m_UsageCount)
+					return Left.m_UsageCount > Right.m_UsageCount;
+				if(Left.m_RecencySeq != Right.m_RecencySeq)
+					return Left.m_RecencySeq > Right.m_RecencySeq;
 				return str_comp_nocase(Left.m_Name.c_str(), Right.m_Name.c_str()) < 0;
 			});
 			return;

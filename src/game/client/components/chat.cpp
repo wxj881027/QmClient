@@ -551,6 +551,9 @@ void CChat::HideCompletionHuds()
 {
 	m_CommandHud.Hide();
 	m_EmojiHud.Hide();
+	m_EmojiButtonInput.Reset();
+	m_TouchEmojiPressed = false;
+	m_TouchEmojiPanelPressed = false;
 }
 
 void CChat::RenderCompletionHuds()
@@ -629,6 +632,7 @@ uint64_t CChat::CommandHudSourceRevision(bool *pOutHasPendingWhisper) const
 		Hash *= 1099511628211ULL;
 	};
 	Mix64(m_ServerCommandsRevision);
+	Mix64(m_CommandUsage.Revision());
 	Mix64(m_InteractionTracker.Revision());
 	Mix64(m_PlayerRosterRevision);
 	Mix64(static_cast<uint64_t>(m_Mode));
@@ -645,6 +649,11 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 	const size_t Cursor = m_Input.GetCursorOffset();
 	if(Event.m_Flags & IInput::FLAG_PRESS)
 	{
+		if(Event.m_Key == KEY_ESCAPE && m_EmojiHud.Active())
+		{
+			m_EmojiHud.Dismiss();
+			return true;
+		}
 		if(Event.m_Key == KEY_UP || Event.m_Key == KEY_DOWN)
 		{
 			const int Direction = Event.m_Key == KEY_UP ? -1 : 1;
@@ -716,7 +725,15 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 		const bool CommandPressed = m_CommandHud.Press(MousePos.x, MousePos.y, pInput, Cursor);
 		const bool EmojiPressed = m_EmojiHud.Press(MousePos.x, MousePos.y, pInput, Cursor);
 		if(!CommandPressed && !EmojiPressed)
+		{
+			if(m_EmojiHud.Active())
+			{
+				m_EmojiHud.Dismiss();
+				// 翻译按钮仍需收到这次按下，松手即可切换弹层。
+				return !m_TranslateButton.m_RectValid || !CUIRect{m_TranslateButton.m_X, m_TranslateButton.m_Y, m_TranslateButton.m_W, m_TranslateButton.m_H}.Inside(GetChatLocalMousePos());
+			}
 			return false;
+		}
 		// 补全浮层按下不能同时开始输入框选字或聊天记录拖选。
 		m_Input.GetMouseSelection()->m_Selecting = false;
 		m_MouseIsPress = false;
@@ -737,6 +754,11 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 
 void CChat::ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor)
 {
+	// 容量不足时保留原草稿和后半段文字，不插入半个短码。
+	size_t Bytes, Chars;
+	str_utf8_stats(Completion.c_str(), m_Input.GetMaxSize(), m_Input.GetMaxChars(), &Bytes, &Chars);
+	if(Bytes != Completion.size())
+		return;
 	m_Input.Set(Completion.c_str());
 	m_Input.SetCursorOffset(minimum(Cursor, m_Input.GetLength()));
 	m_Input.SelectNothing();
@@ -750,6 +772,11 @@ void CChat::UpdateCommandHudCandidates()
 {
 	const char *pInput = m_Input.GetString();
 	const size_t Cursor = m_Input.GetCursorOffset();
+	if(g_Config.m_QmChatEmojiCompletion && m_EmojiHud.Browsing(pInput, Cursor))
+	{
+		m_CommandHud.Hide();
+		return;
+	}
 	bool HasPendingWhisper = false;
 	const uint64_t SourceRevision = CommandHudSourceRevision(&HasPendingWhisper);
 	const auto GetLiveName = [this](int ClientId) -> const char * {
@@ -784,7 +811,7 @@ void CChat::UpdateCommandHudCandidates()
 						m_CommandHud.AddQuickCommand("w", QuickCmd.c_str(), pQuickDetail, true);
 						m_OfferedPendingWhisperSeq = m_InteractionTracker.PendingWhisperSeq();
 					}
-					else if(HasLongWhisper && !Prefix.empty() && str_startswith_nocase("whisper", Prefix.c_str()))
+					else if(HasLongWhisper && str_startswith_nocase("whisper", Prefix.c_str()))
 					{
 						const std::string QuickCmd = QmChatCommandContext::FormatWhisperCommand("whisper", pPeerName, false);
 						m_CommandHud.AddQuickCommand("whisper", QuickCmd.c_str(), pQuickDetail, true);
@@ -793,7 +820,7 @@ void CChat::UpdateCommandHudCandidates()
 				}
 			}
 			for(const auto &Command : m_vServerCommands)
-				m_CommandHud.AddServerCommand(Command.m_aName, Command.m_aParams, Localize(Command.m_aHelpText));
+				m_CommandHud.AddServerCommand(Command.m_aName, Command.m_aParams, Localize(Command.m_aHelpText), m_CommandUsage.Lookup(Command.m_aName));
 		}
 		else if(m_CommandHud.Source() == CQmChatCommandHud::ESource::ARGUMENT)
 		{
@@ -950,6 +977,7 @@ void CChat::ClearLines()
 	m_ScrollbarDragging = false;
 	m_ScrollbarDragOffset = 0.0f;
 	m_ChatInputMapRect = {};
+	m_EmojiButtonRect = {};
 	m_TranslateButton.m_RectValid = false;
 	m_TranslateButton.m_Input.Reset();
 	m_LastMousePos.reset();
@@ -1013,7 +1041,7 @@ void CChat::UpdatePointerState()
 	{
 		const IInput::CTouchFingerState &Finger = vFingers.front();
 		const bool NewFinger = !m_PointerFinger.has_value() || *m_PointerFinger != Finger.m_Finger;
-		m_Pointer.m_LocalPos = vec2(Finger.m_Position.x * m_ChatInputMapRect.w, Finger.m_Position.y * m_ChatInputMapRect.h);
+		m_Pointer.m_LocalPos = SQmChatViewport{m_ChatInputMapRect, vec2(1, 1)}.ToLocal(Finger.m_Position);
 		m_Pointer.m_Down = true;
 		m_Pointer.m_Pressed = NewFinger;
 		m_Pointer.m_SecondaryPressed = false;
@@ -1022,7 +1050,8 @@ void CChat::UpdatePointerState()
 	}
 
 	const vec2 WindowSize = vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()));
-	m_Pointer.m_LocalPos = SQmChatViewport{m_ChatInputMapRect, WindowSize}.ToLocal(Ui()->UpdatedMousePos());
+	if(!m_PointerFinger.has_value())
+		m_Pointer.m_LocalPos = SQmChatViewport{m_ChatInputMapRect, WindowSize}.ToLocal(Ui()->UpdatedMousePos());
 	m_Pointer.m_Down = Input()->KeyIsPressed(KEY_MOUSE_1);
 	m_Pointer.m_Pressed = Input()->KeyPress(KEY_MOUSE_1);
 	m_Pointer.m_SecondaryPressed = Input()->KeyPress(KEY_MOUSE_2);
@@ -1283,12 +1312,12 @@ void CChat::OnStateChange(int NewState, int OldState)
 
 void CChat::ConSay(IConsole::IResult *pResult, void *pUserData)
 {
-	((CChat *)pUserData)->SendChat(0, pResult->GetString(0));
+	((CChat *)pUserData)->SendChat(0, pResult->GetString(0), nullptr, -1, pResult->GetString(0));
 }
 
 void CChat::ConSayTeam(IConsole::IResult *pResult, void *pUserData)
 {
-	((CChat *)pUserData)->SendChat(1, pResult->GetString(0));
+	((CChat *)pUserData)->SendChat(1, pResult->GetString(0), nullptr, -1, pResult->GetString(0));
 }
 
 void CChat::ConChat(IConsole::IResult *pResult, void *pUserData)
@@ -1528,6 +1557,7 @@ void CChat::OnConsoleInit()
 void CChat::OnInit()
 {
 	Reset();
+	m_CommandUsage.Load(*Storage());
 	m_PublicWords.Initialize(Storage(), g_Config.m_QmPublicBlockWords != 0);
 	ReloadWordFilterFile(false);
 	ReloadWordFilterFile(true);
@@ -1567,6 +1597,22 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	{
 		// 同一批输入可能包含前缀和方向键，候选不能依赖上一帧渲染。
 		UpdateCommandHudCandidates();
+		// 桌面按钮按下与释放配对；触屏由同一帧的指针状态处理。
+		if(Event.m_Key == KEY_MOUSE_1 && Input()->TouchFingerStates().empty() && !m_PointerFinger.has_value())
+		{
+			const bool Inside = m_EmojiButtonRect.w > 0 && m_EmojiButtonRect.Inside(GetChatLocalMousePos());
+			const auto Action = m_EmojiButtonInput.Update(Event.m_Key, Event.m_Flags, Inside, g_Config.m_QmChatEmojiCompletion && m_EmojiButtonRect.w > 0);
+			if(Action != CQmChatTranslateButton::EAction::NONE)
+			{
+				if(Action == CQmChatTranslateButton::EAction::OPEN_SETTINGS)
+					m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+				return true;
+			}
+		}
+		// 原始触摸已由 UpdatePointerState 采样，合成的左键不能再完成一次选择。
+		if(Event.m_Key == KEY_MOUSE_1 && (!Input()->TouchFingerStates().empty() || m_PointerFinger.has_value()) &&
+			(m_TouchEmojiPressed || m_TouchEmojiPanelPressed || m_EmojiHud.Active()))
+			return true;
 		if(HandleCommandHudInput(Event))
 			return true;
 	}
@@ -3878,6 +3924,7 @@ void CChat::OnRender()
 {
 	m_ChatLogWrites.TrySubmit([this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); });
 	m_PublicWords.Update(Http(), Storage(), g_Config.m_QmPublicBlockWords != 0, time_get() / time_freq());
+	m_EmojiButtonRect = {};
 	m_TranslateButton.m_RectValid = false;
 	ReloadWordFilterFile(false, false);
 	ReloadWordFilterFile(true, false);
@@ -3922,7 +3969,7 @@ void CChat::OnRender()
 		// 固定连接的译文排队期间身份变化时丢弃，不能换玩家代发。
 		if(Pending.m_Connection >= 0 && (Pending.m_ClientId < 0 || Pending.m_ClientId != GameClient()->m_aLocalIds[Pending.m_Connection]))
 			return true;
-		return SendChat(Pending.m_Team, Pending.m_Text.c_str(), Pending.m_Original.empty() ? nullptr : Pending.m_Original.c_str(), Pending.m_Connection);
+		return SendChat(Pending.m_Team, Pending.m_Text.c_str(), Pending.m_Original.empty() ? nullptr : Pending.m_Original.c_str(), Pending.m_Connection, Pending.m_RecordCommand ? Pending.m_Text.c_str() : nullptr);
 	});
 
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
@@ -3992,7 +4039,8 @@ void CChat::OnRender()
 	const bool MobileChannelChips = QmUiMobilePlatform();
 	const float InputPrefixWidth = MobileChannelChips ? InputModeLabelWidth + InputChannelChipWidth + 8.0f : InputModeLabelWidth + TextRender()->TextWidth(ScaledFontSize, ": ");
 	// 翻译按钮在输入行最左侧，行宽先扣除按钮区，再扣除「全体」等前缀。
-	const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth);
+	const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion && !Input()->HasComposition();
+	const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 	char aCommandPreview[MAX_LINE_LENGTH];
 	const char *pChatInput = m_Input.GetString();
 	// 用法提示从原始正文取参数，输入被遮挡时也要隐藏提示。
@@ -4010,7 +4058,7 @@ void CChat::OnRender()
 	// 这样预览的底边和真正打开聊天框时的最低一行一致；但不激活输入框。
 	if(InputActive || HudEditorPreview)
 	{
-		const SQmChatInputLayout InputLayout = QmChatResolveInputLayout(x, y, InputLineWidth, ScaledFontSize, InputPrefixWidth);
+		const SQmChatInputLayout InputLayout = QmChatResolveInputLayout(x, y, InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 		ChatContentRight = maximum(ChatContentRight, InputLayout.m_TextStartX + InputPrefixWidth);
 
 		// render chat input
@@ -4067,11 +4115,42 @@ void CChat::OnRender()
 		// 触摸点输入行：正文区移动光标并拉起软键盘；前缀打开发送对象；松手补一次软键盘。
 		// 聊天输入是自绘的，不像 DoEditBox 会自动维护鼠标选择状态，这里补齐同样的流程。
 		const CUIRect InputTranslateButtonRect = {InputLayout.m_ButtonX, InputLayout.m_ButtonY, InputLayout.m_ButtonW, InputLayout.m_ButtonH};
+		const CUIRect EmojiButtonRect{InputLayout.m_EmojiButtonX, InputLayout.m_ButtonY, InputLayout.m_ButtonW, InputLayout.m_ButtonH};
 		const vec2 InputMousePos = PointerLocalPos();
 		const bool AnyChatPopupOpenNow = Ui()->IsPopupOpen(&m_LanguagePopupContext) || Ui()->IsPopupOpen(&m_ChatLinePopupContext) || Ui()->IsPopupOpen(&m_TargetPopupContext);
 		const bool PointerInsideText = m_InputTextRect.Inside(InputMousePos);
 		const bool PointerInsideTranslate = InputTranslateButtonRect.Inside(InputMousePos);
 		CLineInput::SMouseSelection *pMouseSelection = m_Input.GetMouseSelection();
+		if(ShowEmojiButton && InputActive && !HudEditorPreview && !AnyChatPopupOpenNow)
+		{
+			const bool InsideEmoji = EmojiButtonRect.Inside(InputMousePos);
+			const SQmChatViewport TouchViewport{m_ChatInputMapRect, vec2(300.0f * Graphics()->ScreenAspect(), 300.0f)};
+			const CUIRect Touch = TouchViewport.ToPixels({InputMousePos.x, InputMousePos.y, 0, 0});
+			if(m_PointerFinger && PointerPressed())
+			{
+				m_TouchEmojiPressed = InsideEmoji;
+				if(!InsideEmoji && m_EmojiHud.Active())
+				{
+					m_TouchEmojiPanelPressed = m_EmojiHud.Press(Touch.x, Touch.y, m_Input.GetString(), m_Input.GetCursorOffset());
+					if(!m_TouchEmojiPanelPressed)
+						m_EmojiHud.Dismiss();
+				}
+			}
+			if(!PointerDown())
+			{
+				if(m_TouchEmojiPressed && InsideEmoji)
+					m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+				if(m_TouchEmojiPanelPressed)
+				{
+					std::string Completion;
+					size_t Cursor;
+					if(m_EmojiHud.Release(Touch.x, Touch.y, m_Input.GetString(), m_Input.GetCursorOffset(), Completion, Cursor))
+						ApplyCommandHudCompletion(Completion, Cursor);
+				}
+				m_TouchEmojiPressed = false;
+				m_TouchEmojiPanelPressed = false;
+			}
+		}
 		// 翻译按钮：按下记一笔，松手打开翻译弹窗。这里必须优先于正文区判断，
 		// 否则同一根手指会被当成“点正文”，结果弹出输入法而不是二级弹窗。
 		if(!AnyChatPopupOpenNow && !HudEditorPreview && !PointerDown() && m_TouchTranslatePressed)
@@ -4133,9 +4212,9 @@ void CChat::OnRender()
 			}
 		}
 		ExtendBounds(x, InputClippingRect.y, InputClippingRect.x + InputClippingRect.w - x, InputClippingRect.h);
-		const SQmChatInputPixelClip InputPixelClip = QmChatInputPixelClip(InputClippingRect,
-			m_ChatInputMapRect, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
-		Graphics()->ClipEnable(InputPixelClip.m_X, InputPixelClip.m_Y, InputPixelClip.m_W, InputPixelClip.m_H);
+		const SQmChatViewport ClipViewport{m_ChatInputMapRect, vec2(Graphics()->ScreenWidth(), Graphics()->ScreenHeight())};
+		const auto InputPixelClip = ClipViewport.ClipPixels(InputClippingRect);
+		Graphics()->ClipEnable((int)InputPixelClip.x, (int)InputPixelClip.y, (int)InputPixelClip.w, (int)InputPixelClip.h);
 
 		float ScrollOffset = m_Input.GetScrollOffset();
 		float ScrollOffsetChange = m_Input.GetScrollOffsetChange();
@@ -4179,7 +4258,7 @@ void CChat::OnRender()
 			HideCompletionHuds();
 
 		// 补全提示也属于正文区域，不能跨过独立的翻译按钮操作区。
-		Graphics()->ClipEnable(InputPixelClip.m_X, InputPixelClip.m_Y, InputPixelClip.m_W, InputPixelClip.m_H);
+		Graphics()->ClipEnable((int)InputPixelClip.x, (int)InputPixelClip.y, (int)InputPixelClip.w, (int)InputPixelClip.h);
 		// 自动补全提示：优先展示智能命令/参数/私信行内灰字（与候选浮层实时联动），关闭时回退到官方 DDNet 提示。
 		const std::string CommandGhost = (CanShowCompletionHuds && g_Config.m_QmChatCommandCompletion && !m_Input.HasSelection()) ?
 							 m_CommandHud.GhostText(m_Input.GetString(), m_Input.GetCursorOffset(), !m_EditingNewLine) :
@@ -4268,7 +4347,9 @@ void CChat::OnRender()
 		// 渲染翻译按钮：固定在输入行最左侧，「全体: 」等前缀从按钮右侧开始。
 		const CUIRect TranslateButtonRect = {InputLayout.m_ButtonX, InputLayout.m_ButtonY, InputLayout.m_ButtonW, InputLayout.m_ButtonH};
 		ExtendBounds(TranslateButtonRect.x, TranslateButtonRect.y, TranslateButtonRect.w, TranslateButtonRect.h);
-		RenderTranslateButton(TranslateButtonRect);
+		RenderInputButton(TranslateButtonRect, false);
+		if(ShowEmojiButton)
+			RenderInputButton(EmojiButtonRect, true);
 
 		// 关闭按钮不画在聊天视口里：这个视口的映射与触摸坐标不一致，
 		// 画出来的按钮点不到（实测）。改为由触控聊天按钮承担关闭职责。
@@ -4282,6 +4363,7 @@ void CChat::OnRender()
 	}
 	else
 	{
+		m_EmojiButtonRect = {};
 		m_TranslateButton.m_RectValid = false;
 		m_InputPrefixRect = {};
 		m_InputModeRect = {};
@@ -4479,12 +4561,12 @@ void CChat::OnRender()
 	m_TargetMenuOpen = Ui()->IsPopupOpen(&m_TargetPopupContext);
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || m_TargetMenuOpen;
 	const bool MouseDown = PointerDown();
-	const bool InsideInputBlock =
-		InputBlockRectValid &&
-		MousePos.x >= InputBlockRect.x &&
-		MousePos.x <= InputBlockRect.x + InputBlockRect.w &&
-		MousePos.y >= InputBlockRect.y &&
-		MousePos.y <= InputBlockRect.y + InputBlockRect.h;
+	const bool InsideInputBlock = m_EmojiButtonRect.Inside(MousePos) ||
+				      (InputBlockRectValid &&
+					      MousePos.x >= InputBlockRect.x &&
+					      MousePos.x <= InputBlockRect.x + InputBlockRect.w &&
+					      MousePos.y >= InputBlockRect.y &&
+					      MousePos.y <= InputBlockRect.y + InputBlockRect.h);
 	const bool InsideTranslateButton =
 		m_TranslateButton.m_RectValid &&
 		MousePos.x >= m_TranslateButton.m_X &&
@@ -4945,7 +5027,7 @@ bool CChat::SendAutomaticChat(int Connection, const char *pLine)
 	return SendChatOnConn(Connection, 0, pLine, false, false);
 }
 
-bool CChat::SendChat(int Team, const char *pLine, const char *pLocalOriginal, int Connection)
+bool CChat::SendChat(int Team, const char *pLine, const char *pLocalOriginal, int Connection, const char *pUsageLine)
 {
 	if(pLine && GameClient()->TClientComponent().TryHandleLocalSaveReply(pLine))
 		return true;
@@ -4956,14 +5038,13 @@ bool CChat::SendChat(int Team, const char *pLine, const char *pLocalOriginal, in
 	if(GameClient()->m_FastPractice.ConsumePracticeChatCommand(Team, pLine))
 		return true;
 
-	if(Connection >= 0)
-		return SendChatOnConn(Connection, Team, pLine, false, true, pLocalOriginal);
-
-	if(!SendChatOnConn(g_Config.m_ClDummy, Team, pLine, false, true, pLocalOriginal))
+	if(!SendChatOnConn(Connection >= 0 ? Connection : g_Config.m_ClDummy, Team, pLine, false, true, pLocalOriginal))
 		return false;
 
 	// 当前连接成功后再同步另一连接，避免重试时重复执行已同步的命令。
-	if(Client()->DummyConnected() && ShouldSyncDummyCommandToOther(pLine))
+	if(pUsageLine && m_CommandUsage.Record(pUsageLine) && !m_CommandUsage.Save(*Storage()))
+		dbg_msg("chat", "Failed to save chat command usage");
+	if(Connection < 0 && Client()->DummyConnected() && ShouldSyncDummyCommandToOther(pLine))
 		SendChatOnConn(!g_Config.m_ClDummy, Team, pLine);
 	return true;
 }
@@ -5086,13 +5167,13 @@ CChat::EChatSendResult CChat::SendChatQueued(int Team, const char *pLine, bool A
 		{
 			char aLine[MAX_LINE_LENGTH];
 			const char *pName = GameClient()->m_aClients[Target->m_ClientId].m_aName;
-			if(!BuildWhisperCommand(aLine, sizeof(aLine), pName, Target->m_pMessage) || !SendChat(0, aLine, nullptr, Connection))
+			if(!BuildWhisperCommand(aLine, sizeof(aLine), pName, Target->m_pMessage) || !SendChat(0, aLine, nullptr, Connection, pLine))
 				return EChatSendResult::REJECTED;
 			return EChatSendResult::HANDLED;
 		}
 	}
 
-	const auto SendSensitive = [&] { return SendChat(Team, pLine, nullptr, Connection); };
+	const auto SendSensitive = [&] { return SendChat(Team, pLine, nullptr, Connection, ManualInput ? pLine : nullptr); };
 	const auto SendOrdinary = [&] {
 		// 显式语言后缀先于自动检测，已识别请求的失败也不能漏发原文。
 		if(AllowOutgoingTranslation && GameClient()->m_Translate.TryTranslateOutgoingChat(Team, pLine, TranslateOnce))
@@ -5105,13 +5186,13 @@ CChat::EChatSendResult CChat::SendChatQueued(int Team, const char *pLine, bool A
 		}
 
 		const auto PrepareMessage = [&] {
-			return CPendingChatMessages::SMessage{Team, Connection, Connection >= 0 ? GameClient()->m_aLocalIds[Connection] : -1, pLine, pLocalOriginal != nullptr ? pLocalOriginal : ""};
+			return CPendingChatMessages::SMessage{Team, Connection, Connection >= 0 ? GameClient()->m_aLocalIds[Connection] : -1, pLine, pLocalOriginal != nullptr ? pLocalOriginal : "", ManualInput};
 		};
 		auto Message = CPendingChatMessages::TryPrepare(PrepareMessage);
 		if(!Message)
 			return EChatSendResult::REJECTED;
 		const auto SendMessage = [&](const CPendingChatMessages::SMessage &Pending) {
-			return SendChat(Pending.m_Team, Pending.m_Text.c_str(), Pending.m_Original.empty() ? nullptr : Pending.m_Original.c_str(), Pending.m_Connection);
+			return SendChat(Pending.m_Team, Pending.m_Text.c_str(), Pending.m_Original.empty() ? nullptr : Pending.m_Original.c_str(), Pending.m_Connection, Pending.m_RecordCommand ? Pending.m_Text.c_str() : nullptr);
 		};
 		const EChatSendResult Result = static_cast<EChatSendResult>(m_PendingChatMessages.Admit(m_LastChatSend, time(), time_freq(), std::move(*Message), SendMessage));
 
@@ -5177,23 +5258,28 @@ vec2 CChat::GetUiMousePos() const
 	return vec2(pScreen->x, pScreen->y) + Ui()->UpdatedMousePos() * vec2(pScreen->w, pScreen->h) / WindowSize;
 }
 
-void CChat::RenderTranslateButton(const CUIRect &ButtonRect)
+void CChat::RenderInputButton(const CUIRect &ButtonRect, bool Emoji)
 {
 	using namespace FontIcons;
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 
-	m_TranslateButton.m_X = ButtonRect.x;
-	m_TranslateButton.m_Y = ButtonRect.y;
-	m_TranslateButton.m_W = ButtonRect.w;
-	m_TranslateButton.m_H = ButtonRect.h;
-	m_TranslateButton.m_RectValid = true;
+	if(Emoji)
+		m_EmojiButtonRect = ButtonRect;
+	else
+	{
+		m_TranslateButton.m_X = ButtonRect.x;
+		m_TranslateButton.m_Y = ButtonRect.y;
+		m_TranslateButton.m_W = ButtonRect.w;
+		m_TranslateButton.m_H = ButtonRect.h;
+		m_TranslateButton.m_RectValid = true;
+	}
 
 	const vec2 MousePos = PointerLocalPos();
 	const bool Hovered = !Ui()->IsPopupOpen() && ButtonRect.Inside(MousePos);
 
-	const bool IsOpen = m_LanguageMenuOpen;
+	const bool IsOpen = Emoji ? m_EmojiHud.Active() : m_LanguageMenuOpen;
 	m_TranslateButton.m_AutoTranslateEnabled = g_Config.m_QmTranslateAutoOutgoing != 0;
-	const bool IsEnabled = m_TranslateButton.m_AutoTranslateEnabled;
+	const bool IsEnabled = Emoji ? IsOpen : m_TranslateButton.m_AutoTranslateEnabled;
 
 	// 圆形图标按钮：按钮区本身就是正方形（宽高都取输入行行高），按胶囊档绘制即正圆。
 	const float Diameter = minimum(ButtonRect.w, ButtonRect.h);
@@ -5226,17 +5312,24 @@ void CChat::RenderTranslateButton(const CUIRect &ButtonRect)
 				     ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.95f);
 	// 图标走图集（失败回退 FONT_ICON_LANGUAGE）；单字形无需 streamed 文本缓存。
-	Ui()->DoLabel_QmIcon(&IconRect, EQmIcon::LANGUAGE, FONT_ICON_LANGUAGE, IconSize, TEXTALIGN_MC);
+	if(Emoji && GameClient()->m_QmChatEmoji.CanRender(EQmChatEmoji::HEHE))
+	{
+		const float Size = QmChatTranslateIconGlyphSize(Diameter);
+		GameClient()->m_QmChatEmoji.Render(EQmChatEmoji::HEHE, Circle.x + (Diameter - Size) * 0.5f, Circle.y + (Diameter - Size) * 0.5f, Size, Size, 1.0f);
+	}
+	else
+		Ui()->DoLabel_QmIcon(&IconRect, Emoji ? EQmIcon::HEART : EQmIcon::LANGUAGE, Emoji ? FONT_ICON_HEART : FONT_ICON_LANGUAGE, IconSize, TEXTALIGN_MC);
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
 
 	if(Hovered)
 	{
-		const char *pTooltip = IsEnabled ? Localize("Right-click to disable auto-translate") : Localize("Right-click to enable auto-translate");
+		const char *pTooltip = Emoji ? (IsOpen ? Localize("Close") : Localize("Emoticons")) : IsEnabled ? Localize("Right-click to disable auto-translate") :
+														  Localize("Right-click to enable auto-translate");
 		const SQmChatViewport Viewport{m_ChatInputMapRect, vec2(maximum(1, Graphics()->WindowWidth()), maximum(1, Graphics()->WindowHeight()))};
 		const CUIRect TooltipRect = Viewport.ToUi(ButtonRect, *Ui()->Screen());
-		GameClient()->m_Tooltips.DoToolTipForRect(&m_TranslateButton, &TooltipRect, pTooltip);
+		GameClient()->m_Tooltips.DoToolTipForRect(Emoji ? static_cast<const void *>(&m_EmojiButtonRect) : static_cast<const void *>(&m_TranslateButton), &TooltipRect, pTooltip);
 	}
 }
 
@@ -5287,6 +5380,7 @@ void CChat::OpenLanguageMenu()
 		CloseLanguageMenu();
 		return;
 	}
+	HideCompletionHuds();
 	m_LanguageMenuOpen = true;
 	// 打开/关闭都会走这里：先把「按下翻译按钮」的候选状态清掉，
 	// 否则关掉菜单后同一根手指的抬起会把菜单又弹回来。

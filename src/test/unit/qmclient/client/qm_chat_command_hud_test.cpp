@@ -843,3 +843,46 @@ TEST(QmChatCommandHud, MidStringArgumentCompletionDoesNotTriggerGhostOrDuplicate
 	EXPECT_EQ(Completion, "/w Alice hello");
 	EXPECT_EQ(Cursor, 8U);
 }
+
+TEST(QmChatCommandUsage, RecordsOnlyCommandNameAndEvictsLeastUsedOldest)
+{
+	CQmChatCommandUsage Usage;
+	for(const char *pInput : {"", "ordinary", "/", "/ name", "//", "/bad/name"})
+		EXPECT_FALSE(Usage.Record(pInput));
+	EXPECT_EQ(Usage.Revision(), 0u);
+	ASSERT_TRUE(Usage.Record("/SpEc Alice"));
+	ASSERT_TRUE(Usage.Record("/oldest"));
+	ASSERT_TRUE(Usage.Record("/SPEC\tBob"));
+	for(size_t i = 0; i < CQmChatCommandUsage::CAPACITY - 1; ++i)
+		ASSERT_TRUE(Usage.Record(("/cmd" + std::to_string(i)).c_str()));
+	EXPECT_EQ(Usage.Lookup("sPeC").m_UsageCount, 2u);
+	EXPECT_EQ(Usage.Lookup("oldest").m_UsageCount, 0u);
+	EXPECT_GT(Usage.Lookup("cmd1").m_LastUsedSeq, Usage.Lookup("cmd0").m_LastUsedSeq);
+	EXPECT_EQ(Usage.Serialize().find("Alice"), std::string::npos);
+}
+
+TEST(QmChatCommandHud, UsageBreaksTiesWithinMatchRankAndNeverAddsAbsentCommands)
+{
+	CQmChatCommandHud Hud;
+	const auto Populate = [&](const char *pText) {
+		ASSERT_TRUE(Hud.BeginUpdate(pText, str_length(pText), true, 1));
+		Hud.AddQuickCommand("w", "/w Alice", "Reply");
+		Hud.AddServerCommand("spec", "", "", {2, 1});
+		Hud.AddServerCommand("spawn", "", "", {1, 5});
+		Hud.AddServerCommand("speed", "", "", {1, 7});
+		Hud.AddServerCommand("aspec", "", "", {9, 9});
+		Hud.AddServerCommand("sp", "", "");
+		Hud.AddServerCommand("away", "", "");
+		Hud.EndUpdate();
+	};
+	Populate("/");
+	ASSERT_EQ(Hud.Count(), 7);
+	const char *apSlash[] = {"/w Alice", "/aspec", "/spec", "/speed", "/spawn", "/away", "/sp"};
+	for(int i = 0; i < Hud.Count(); ++i)
+		EXPECT_EQ(Hud.Candidate(i).m_Name, apSlash[i]);
+	Populate("/sp");
+	ASSERT_EQ(Hud.Count(), 5);
+	const char *apPrefix[] = {"/sp", "/spec", "/speed", "/spawn", "/aspec"};
+	for(int i = 0; i < Hud.Count(); ++i)
+		EXPECT_EQ(Hud.Candidate(i).m_Name, apPrefix[i]);
+}

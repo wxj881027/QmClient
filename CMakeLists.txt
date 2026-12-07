@@ -3800,6 +3800,7 @@ if(CLIENT)
     components/qmclient/chat_gradient.h
     components/qmclient/chat_command_hud.h
     components/qmclient/chat_command_hud_render.h
+    components/qmclient/chat_command_usage.h
     components/qmclient/chat_emoji.cpp
     components/qmclient/chat_emoji_hud.h
     components/qmclient/chat_emoji_hud_render.h
@@ -5750,6 +5751,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_pet_frame_test.cpp
     src/test/unit/qmclient/client/qm_chat_interactions_test.cpp
     src/test/unit/qmclient/client/qm_chat_message_filter_test.cpp
+    src/test/integration/qmclient/client/qm_chat_command_usage_storage_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp

@@ -1199,3 +1199,17 @@ TEST(QmChatLineMenuLayout, AllViewportCornersKeepScreenMargin)
 		EXPECT_LE(Menu.y + Menu.h, Screen.y + Screen.h - qm_chat_line_menu::SCREEN_MARGIN);
 	}
 }
+
+TEST(QmChatInputLayout, EmojiSlotMovesPrefixAndPreservesRightEdgeAtEveryFontSize)
+{
+	for(float Size : {6.0f, 12.0f, 30.0f})
+	{
+		const auto One = QmChatResolveInputLayout(16, 100, 300, Size, 20, false);
+		const auto Two = QmChatResolveInputLayout(16, 100, 300, Size, 20, true);
+		const float Slot = Two.m_ButtonW + ui_token::chat::input::BUTTON_GAP;
+		EXPECT_FLOAT_EQ(Two.m_EmojiButtonX, One.m_TextStartX);
+		EXPECT_FLOAT_EQ(Two.m_EmojiButtonX - Two.m_ButtonX, Slot);
+		EXPECT_FLOAT_EQ(Two.m_TextStartX - Two.m_EmojiButtonX, Slot);
+		EXPECT_FLOAT_EQ(Two.m_TextStartX + Two.m_MessageMaxWidth, One.m_TextStartX + One.m_MessageMaxWidth);
+	}
+}

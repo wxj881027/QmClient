@@ -60,6 +60,7 @@ private:
 	size_t m_TokenStart = 0;
 	size_t m_TokenEnd = 0;
 	size_t m_ColonLength = 0;
+	bool m_Browsing = false;
 	bool m_Enabled = false;
 	bool m_Valid = false;
 	bool m_Active = false;
@@ -96,23 +97,57 @@ private:
 		Completion.assign(m_Input, 0, m_TokenStart);
 		// 保留用户输入的半角 ':' 或全角 '：'。
 		Completion.append(m_Input, m_TokenStart, m_ColonLength);
-		Completion += Candidate.m_Code.substr(1);
+		Completion.append(Candidate.m_Code, m_Browsing ? 0 : 1, std::string::npos);
 		NewCursor = Completion.size();
 		Completion.append(m_Input, m_TokenEnd, std::string::npos);
 		// 补全只编辑一次；再次 Enter 交还聊天发送路径。
-		Hide();
+		// 已插入的短码本身也以冒号开头；输入再次改变前不要重新弹出宫格。
+		Dismiss();
+		m_Input = Completion;
+		m_Cursor = NewCursor;
 		return true;
 	}
 
 public:
 	void Hide()
 	{
+		m_Browsing = false;
 		m_Valid = false;
 		m_Active = false;
 		m_Layout = {};
 		m_RowOffset = 0;
 		m_PressedIndex = -1;
 		m_Selected = -1;
+	}
+
+	void Dismiss()
+	{
+		Hide();
+		m_Valid = true;
+		m_vCandidates.clear();
+	}
+
+	bool Browsing() const { return m_Browsing; }
+	bool Browsing(const char *pInput, size_t Cursor) const { return m_Browsing && MatchesInput(pInput, Cursor); }
+
+	void ToggleBrowser(const char *pInput, size_t Cursor)
+	{
+		if(Active() && MatchesInput(pInput, Cursor))
+		{
+			Dismiss();
+			return;
+		}
+		if(!pInput || Cursor > str_length(pInput))
+			return;
+		Hide();
+		m_Input = pInput;
+		m_Cursor = m_TokenStart = m_TokenEnd = Cursor;
+		m_ColonLength = 0;
+		m_Browsing = m_Enabled = m_Valid = m_Active = true;
+		m_vCandidates.clear();
+		for(const auto &Emoji : QM_CHAT_EMOJI_DEFINITIONS)
+			AddEmoji(Emoji);
+		m_Selected = 0;
 	}
 
 	bool BeginUpdate(const char *pInput, size_t Cursor, bool Enabled)
@@ -359,7 +394,7 @@ public:
 	bool MoveSelection(int Direction, const char *pInput, size_t Cursor, bool HistoryNavigationActive = false)
 	{
 		// 从历史回填的草稿仍可显示表情候选，上下键继续交给历史浏览。
-		if(HistoryNavigationActive || !MatchesInput(pInput, Cursor) || m_vCandidates.empty() || Direction == 0)
+		if((HistoryNavigationActive && !m_Browsing) || !MatchesInput(pInput, Cursor) || m_vCandidates.empty() || Direction == 0)
 			return false;
 		const int Total = Count();
 		const int Columns = std::max(1, m_Layout.m_Columns);
@@ -400,7 +435,7 @@ public:
 	bool MoveSelectionHorizontal(int Direction, const char *pInput, size_t Cursor, bool HistoryNavigationActive = false)
 	{
 		// 仅在已进入宫格键盘选中态后才接管左右键，避免未选表情时抢走输入光标移动。
-		if(HistoryNavigationActive || m_Selected < 0 || !MatchesInput(pInput, Cursor) || m_vCandidates.empty() || Direction == 0)
+		if((HistoryNavigationActive && !m_Browsing) || m_Selected < 0 || !MatchesInput(pInput, Cursor) || m_vCandidates.empty() || Direction == 0)
 			return false;
 		const int Total = Count();
 		m_Selected = (m_Selected + (Direction > 0 ? 1 : -1) + Total) % Total;

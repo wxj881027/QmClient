@@ -97,3 +97,19 @@ TEST_F(QmChatCommandHudRender, DefaultTopCandidateHighlightsSubtlyAndArgumentMod
 	});
 	EXPECT_TRUE(HasPrimaryTint);
 }
+
+TEST_F(QmChatCommandHudRender, UsageBadgeAddsLabelOnlyWhenCommandNameFits)
+{
+	const auto Labels = [&](float Width, unsigned Count) {
+		CQmChatCommandHud Hud;
+		Hud.BeginUpdate("/", 1, true, 1);
+		Hud.AddServerCommand("spectate_long_player_name", "s[player]", "Spectate a player", {Count, Count});
+		Hud.EndUpdate();
+		Hud.SetLayout(0, 200, Width, 160, 14, 0, Width);
+		Graphics().m_vTextSubmissions.clear();
+		QmRenderChatCommandHud(Hud, &m_Ui, m_Ui.TextRender(), vec2(-1, -1));
+		return Graphics().m_vTextSubmissions.size();
+	};
+	EXPECT_EQ(Labels(400, 4), Labels(400, 0) + 1);
+	EXPECT_EQ(Labels(45, 4), Labels(45, 0));
+}
