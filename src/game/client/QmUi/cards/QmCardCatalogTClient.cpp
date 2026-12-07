@@ -76,8 +76,6 @@ namespace qm_card_catalog
 			return pMenus->RunTClientMainCard(Ctx, pStableId, Content, Pass);
 		case ETClientCardFamily::BIND_WHEEL:
 			return pMenus->RunTClientBindWheelCard(Ctx, pStableId, Content, Pass);
-		case ETClientCardFamily::CHAT_BINDS:
-			return pMenus->RunTClientChatBindsCard(Ctx, pStableId, Content, Pass);
 		case ETClientCardFamily::WARLIST:
 			return pMenus->RunTClientWarListCard(Ctx, pStableId, Content, Pass);
 		case ETClientCardFamily::STATUS_BAR:

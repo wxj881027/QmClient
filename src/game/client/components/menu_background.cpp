@@ -118,13 +118,13 @@ void CMenuBackground::ParseLoadedMapPositions()
 	}
 }
 
-void CMenuBackground::BeginLoadedMapAsync()
+void CMenuBackground::BeginLoadedMapAsync(const std::string &MapPath)
 {
-	m_pLayers->Init(m_pMap, true);
+	m_pLayers->Init(m_pMap, true, false);
 	ParseLoadedMapPositions();
 	m_pImages->Unload();
 	m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
-	m_pImages->m_ImageLoad = m_pImages->LoadMapImages(m_pLayers, m_pMap, true);
+	m_pImages->m_ImageLoad = m_pImages->LoadMapImages(m_pLayers, m_pMap, true, MapPath);
 	m_MapImagesLoading = true;
 }
 
@@ -262,7 +262,7 @@ void CMenuBackground::AdvanceLoading()
 		{
 			m_pOwnedBackgroundMap->Adopt(std::move(*pJob->Map()));
 			m_pMap = m_pBackgroundMap;
-			BeginLoadedMapAsync();
+			BeginLoadedMapAsync(pJob->Path());
 		}
 		catch(const std::bad_alloc &)
 		{

@@ -74,15 +74,13 @@ TEST(SettingsPageCompatibility, LegacyTClientSessionSlotsKeepTheFourTools)
 {
 	using namespace qm_tclient_cards;
 	using namespace qm_tclient_menu;
-	const int aTools[] = {TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_WARLIST, TCLIENT_TAB_BINDCHAT, TCLIENT_TAB_STATUSBAR};
-	ASSERT_EQ(std::size(aTools), NUMBER_OF_TCLIENT_TABS);
-	for(int OldSlot = 1; OldSlot <= static_cast<int>(std::size(aTools)); ++OldSlot)
-	{
-		SCOPED_TRACE(OldSlot);
-		EXPECT_EQ(TClientTabFromSession(OldSlot), aTools[OldSlot - 1]);
-		EXPECT_EQ(TClientTabToSession(aTools[OldSlot - 1]), OldSlot);
-	}
-	for(int OldSlot : {-1, 0, 5, 1000})
+	EXPECT_EQ(TClientTabFromSession(1), TCLIENT_TAB_BINDWHEEL);
+	EXPECT_EQ(TClientTabFromSession(2), TCLIENT_TAB_WARLIST);
+	EXPECT_EQ(TClientTabFromSession(4), TCLIENT_TAB_STATUSBAR);
+	EXPECT_EQ(TClientTabToSession(TCLIENT_TAB_BINDWHEEL), 1);
+	EXPECT_EQ(TClientTabToSession(TCLIENT_TAB_WARLIST), 2);
+	EXPECT_EQ(TClientTabToSession(TCLIENT_TAB_STATUSBAR), 4);
+	for(const int OldSlot : {-1, 0, 3, 5})
 		EXPECT_EQ(TClientTabFromSession(OldSlot), TCLIENT_TAB_BINDWHEEL);
 }
 

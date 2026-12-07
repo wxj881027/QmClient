@@ -11,15 +11,25 @@ namespace qm_tclient_menu
 		return Tab >= 0 && Tab < qm_tclient_cards::NUMBER_OF_TCLIENT_TABS ? Tab : qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
 	}
 
+	// 会话缓存继续使用原编号；旧聊天绑定页 (3) 与旧设置页 (0) 都回到绑定菜单。
 	inline constexpr int TClientTabFromSession(int Tab)
 	{
-		// 会话缓存中的工具页仍使用旧索引 1–4，已移除的 0 回到绑定菜单。
-		return Tab > 0 ? ResolveTClientSettingsTab(Tab - 1) : qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
+		switch(Tab)
+		{
+		case 2: return qm_tclient_cards::TCLIENT_TAB_WARLIST;
+		case 4: return qm_tclient_cards::TCLIENT_TAB_STATUSBAR;
+		default: return qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
+		}
 	}
 
 	inline constexpr int TClientTabToSession(int Tab)
 	{
-		return ResolveTClientSettingsTab(Tab) + 1;
+		switch(Tab)
+		{
+		case qm_tclient_cards::TCLIENT_TAB_WARLIST: return 2;
+		case qm_tclient_cards::TCLIENT_TAB_STATUSBAR: return 4;
+		default: return 1;
+		}
 	}
 
 	// 保留旧视觉、HUD 和功能页的会话编号，3、4 留给旧贡献者页和配置页。

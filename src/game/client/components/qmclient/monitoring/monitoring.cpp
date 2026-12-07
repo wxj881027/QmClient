@@ -138,6 +138,7 @@ void CQmMonitoring::ResetHistory()
 
 void CQmMonitoring::OnInit()
 {
+	m_HudText.Init(Ui(), 3);
 	ResetHistory();
 	QmUpdateDevicePerfSamplerState(ProcessPerfSamplerState(), true);
 }
@@ -425,12 +426,12 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 		TextRender()->TextColor(Theme.m_TextTitle);
 		CUIRect RateRect, TimeRect;
 		Summary.VSplitLeft(Summary.w / 3.0f, &RateRect, &TimeRect);
-		Ui()->DoLabel(&RateRect, aFps, ui_token::font::TITLE * Scale, TEXTALIGN_ML);
+		Ui()->DoLabelStreamed(*m_HudText.Rect(0), &RateRect, aFps, ui_token::font::TITLE * Scale, TEXTALIGN_ML);
 		str_format(aLine, sizeof(aLine), "%s  %s", Localize("Frame time"), aFrame);
-		Ui()->DoLabel(&TimeRect, aLine, ui_token::font::BODY * Scale, TEXTALIGN_MR);
+		Ui()->DoLabelStreamed(*m_HudText.Rect(1), &TimeRect, aLine, ui_token::font::BODY * Scale, TEXTALIGN_MR);
 		TextRender()->TextColor(Theme.m_TextBody.WithMultipliedAlpha(ui_token::color::TEXT_SECONDARY.a));
 		str_format(aLine, sizeof(aLine), "%s  %s     %s  %s", Localize("RTT"), aRtt, Localize("Prediction lead"), aPrediction);
-		Ui()->DoLabel(&Network, aLine, ui_token::font::BODY * Scale, TEXTALIGN_ML);
+		Ui()->DoLabelStreamed(*m_HudText.Rect(2), &Network, aLine, ui_token::font::BODY * Scale, TEXTALIGN_ML);
 	}
 	catch(const std::bad_alloc &)
 	{

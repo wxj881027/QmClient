@@ -54,7 +54,6 @@
 #include <game/client/components/qmclient/wheel_presets.h>
 #include <game/client/components/section_loader.h>
 #include <game/client/components/skins.h>
-#include <game/client/components/tclient/bindchat.h>
 #include <game/client/components/tclient/bindwheel.h>
 #include <game/client/components/tclient/skinprofiles.h>
 #include <game/client/components/tclient/trails.h>

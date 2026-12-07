@@ -534,12 +534,6 @@ Active: Hook
 Add
 == 추가
 
-Add [group] [clan] [reason]:
-== 추가 [그룹] [클랜] [사유]:
-
-Add [group] [name] [reason]:
-== 추가 [그룹] [이름] [사유]:
-
 Add a bind to the bindwheel
 == 바인드 휠에 바인드 추가
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == 서버를 즐겨찾기에 추가
-
-Add a shortcut, then use it in chat to send the text.
-== 바로가기를 추가한 뒤 채팅에서 사용해 전송하세요.
 
 Add a skin as a favorite
 == 스킨을 즐겨찾기에 추가
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == 하나 추가
 
-Add one shortcut per message; it is used when the target is on the list.
-== 메시지마다 빠른 채팅을 하나씩 추가하며, 대상이 목록에 있을 때 사용됩니다.
-
 Add options below
 == 아래에서 옵션을 추가하세요
-
-Add or edit entries, then use the bind in chat to send the text.
-== 항목을 추가하거나 편집한 뒤 채팅에서 바인드를 써서 전송하세요.
 
 Add or update a bind wheel
 == 바인드 휠 추가 또는 업데이트
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 규칙 목록에서 규칙을 추가하고 답장 내용에 답을 채운 뒤, 트리거 제한에서 키워드 답장 사용을 켜고 자동 답장 대기 시간을 설정합니다.
 
-Add team clan:
-== 팀 클랜 추가:
-
-Add team name:
-== 팀 이름 추가:
-
 Add the entire clan '%s' to '%s'
 == 클랜 '%s' 전체를 '%s'에 추가
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == 전쟁 목록에 추가
-
-Add war clan:
-== 전쟁 클랜 추가:
-
-Add war name:
-== 전쟁 이름 추가:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 독점적으로 관전할 클라이언트 ID 추가/제거 (-1은 초기화)
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == 채팅 알림음 볼륨
 
-Chat Binds
-== 채팅 바인드
-
 Chat box width
 == 채팅 상자 너비
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == 투표 옵션을 지웁니다
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== "설정 파일", "세이브 파일", "설정 디렉터리", "개인 ID", "War List", "채팅 바인드"를 클릭하면 해당 위치가 열립니다. 그런 다음 "설정 패키지"로 전체 세트를 내보내거나 가져올 수 있습니다.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == 키보드 그림이나 마우스 항목에서 키를 클릭한 뒤 기능 추가로 명령을 더하거나, 캡처 버튼으로 기존 바인드를 옮깁니다.
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == 콘솔: 명령어 색상
 
+Console command executed after joining server
+== 서버 접속 후 실행되는 콘솔 명령
+
+Console command executed before connecting to server
+== 서버 연결 전 실행되는 콘솔 명령
+
 Console font size
 == 콘솔: 글꼴 크기
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == 잘라낸 구간들
-
-Cute:
-== 귀여움:
 
 Cyber
 == 사이버
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == 복제
+
+Duplicate chat shortcut title
+== 채팅 바로가기 제목이 중복됩니다
 
 Duration
 == 지속 시간
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == 깃발 복귀
-
-Flip:
-== 뒤집기:
 
 Fluid
 == 유체
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == 구성 요소 초기화 중
 
-Initializing layers
-== 레이어 초기화 중
-
 Initializing map layers
 == 맵 레이어 초기화 중
-
-Initializing map logic
-== 맵 로직 초기화 중
 
 Ink: Paper Bloom
 == 수묵: 종이 위의 번짐
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == 작게 유지하고 가장자리 근처에 두세요. 힌트는 맵 위에 그려져 조준 중인 타일을 가릴 수 있습니다.
-
-Keep messages short so they fit in one chat line.
-== 채팅 한 줄에 들어가도록 메시지를 짧게 유지하세요.
 
 Keep square inside game window
 == 사각형을 게임 창 안에 유지
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == 길이
 
-Lenny:
-== 레니 ͡° ͜ʖ ͡°:
-
 Let server start ghost
 == 서버가 고스트를 시작하도록 함
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == 데모 정보 로딩 중
 
-Loading ghost files
-== 고스트 파일 로딩 중
-
-Loading map
-== 맵 로딩 중
-
 Loading map file from storage
 == 저장소에서 맵 파일 로딩 중
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == 스킨 순환 큐 관리
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== 다른 그룹에 속하지 않는 추가 사용자 지정 채팅 바로가기를 관리합니다.
-
-Manages chat shortcuts aimed at players on your war list.
-== 전쟁 목록에 있는 플레이어를 대상으로 하는 빠른 채팅을 관리합니다.
-
-Manages the kaomoji shortcuts used by chat binds.
-== 채팅 바인드에 쓰이는 카오모지 바로가기를 관리합니다.
 
 Manga: Ink Slash
 == 만화풍: 먹빛 참격
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == 창이 비활성화될 때 음소거
-
-Mute:
-== 음소거:
 
 Muted
 == 음소거됨
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == 제거
 
-Remove [group] [clan]:
-== [그룹] [클랜] 제거:
-
-Remove [group] [name]:
-== [그룹] [이름] 제거:
-
 Remove a bind from the bindwheel
 == 바인드 휠에서 바인드 제거
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == IP 주소를 가진 플레이어의 투표권 제거
-
-Remove shortcuts you no longer use to keep the list readable.
-== 더 이상 쓰지 않는 바로가기를 지워 목록을 보기 좋게 유지하세요.
-
-Remove team clan:
-== 팀 클랜 제거:
-
-Remove team name:
-== 팀 이름 제거:
-
-Remove war clan:
-== 전쟁 클랜 제거:
-
-Remove war name:
-== 전쟁 이름 제거:
 
 Removed %s from friends
 == %s 님을 친구에서 제거했습니다
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == 짧은 서버 이름
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== 설정 파일, 세이브 파일, 설정 디렉터리, 개인 ID, War List, 채팅 바인드를 여는 바로 가기와 설정 패키지입니다.
-
 Shotgun
 == 샷건
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == 축소
-
-Shrug:
-== 어깨 으쓱：
 
 Shuffle skin queue
 == 스킨 큐 순서 섞기
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == 번역
 
-Translate ID:
-== 번역 ID：
-
 Translate keys before interpreting them, respect keyboard layout
 == 키를 해석하기 전에 변환하여 키보드 레이아웃 존중
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == 받은 메시지 번역 언어
-
-Translate:
-== 번역：
 
 Translated chat text size as a percentage of the original text (50-100)
 == 원문 글자 크기에 대한 채팅 번역문 글자 크기의 백분율 (50-100)
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == 미완료 맵이 먼저 표시됩니다
 
-Unflip:
-== 뒤집기 취소：
-
 Unfreeze
 == 얼음 해제
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == 목록 인덱스로 플레이어 음소거 해제
-
-Unmute:
-== 음소거 해제：
 
 Unmuted
 == 음소거 해제됨
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == 매우 고품질, 매우 느림
-
-Very long kaomoji are split by the chat length limit.
-== 너무 긴 카오모지는 채팅 길이 제한에 따라 나뉩니다.
 
 Very thick borders make text look blurry; keep them near the defaults.
 == 테두리가 너무 두꺼우면 글자가 흐려 보입니다. 기본값 근처로 유지하세요.

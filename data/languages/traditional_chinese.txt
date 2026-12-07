@@ -534,12 +534,6 @@ Active: Hook
 Add
 == 添加
 
-Add [group] [clan] [reason]:
-== 添加 [組名] [戰隊名] [原因]
-
-Add [group] [name] [reason]:
-== 添加 [組名] [玩家名] [原因]
-
 Add a bind to the bindwheel
 == 向綁定輪盤添加綁定
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == 將伺服器添加為收藏夾
-
-Add a shortcut, then use it in chat to send the text.
-== 自定義聊天快捷方式儲存文字或命令，觸發時走正常聊天傳送流程；與顏文字、敵對列表分組互不影響。文字內容不會自動翻譯。
 
 Add a skin as a favorite
 == 將皮膚添加為收藏夾
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == 加一
 
-Add one shortcut per message; it is used when the target is on the list.
-== 每條快捷方式針對敵對列表中的玩家；目標在列表上時觸發對應文字，不在列表時不會自動傳送。文字同樣受聊天長度和傳送頻率限制。
-
 Add options below
 == 在下方加入選項
-
-Add or edit entries, then use the bind in chat to send the text.
-== 每條顏文字儲存一個快捷文字，聊天繫結觸發時把文字填入輸入框併傳送；過長的文字會被聊天長度上限截斷。條目本身不繫結按鍵，按鍵由聊天繫結或命令觸發。
 
 Add or update a bind wheel
 == 新增或更新綁定輪盤
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == 規則列表每行儲存關鍵詞、可選正則和回覆文字；聊天命中後按冷卻傳送回覆，可指定由分身傳送。規則按順序匹配，冷卻對所有規則共用。
 
-Add team clan:
-== 添加友好戰隊：
-
-Add team name:
-== 添加友好玩家：
-
 Add the entire clan '%s' to '%s'
 == 將整個戰隊「%s」加入「%s」
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == 加入敵對列表
-
-Add war clan:
-== 添加敵對戰隊：
-
-Add war name:
-== 添加敵對玩家：
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 添加/移除要專門旁觀的客戶端 ID（-1 重置）
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == 聊天提示音量
 
-Chat Binds
-== 聊天綁定
-
 Chat box width
 == 聊天框寬度
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == 清除投票選項
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== 點擊「設定檔」「存檔檔」「設定目錄」「個人身分」「敵對清單」或「聊天綁定」即可開啟對應位置，再使用「設定包」匯出或匯入整組設定。
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == 按鍵編輯器把命令寫到使用者端的繫結表，支援鍵盤、滑鼠鍵、滾輪方向和 Ctrl/Alt/Shift/Win 組合；捕獲按鈕把一個已有繫結整體移到新鍵。一個鍵可以儲存多條命令，執行時按註冊順序派發。
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == 控制台: 命令顏色
 
+Console command executed after joining server
+== 進入伺服器後執行的控制台命令
+
+Console command executed before connecting to server
+== 連接伺服器前執行的控制台命令
+
 Console font size
 == 控制台: 字號
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == 裁剪片段
-
-Cute:
-== 可愛：
 
 Cyber
 == 賽博
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == 複製
+
+Duplicate chat shortcut title
+== 聊天快捷項目標題重複
 
 Duration
 == 持續時間
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == 旗幟歸還
-
-Flip:
-== 翻轉：
 
 Fluid
 == 流體
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == 正在初始化遊戲引擎
 
-Initializing layers
-== 正在初始化地圖圖層
-
 Initializing map layers
 == 正在初始化地圖圖層
-
-Initializing map logic
-== 正在初始化地圖邏輯
 
 Ink: Paper Bloom
 == 水墨：宣紙漾墨
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == 字號保持小，放在不擋路線的邊緣；顏色要和地圖高對比。練習卡點時開，正式跑圖可以關掉。
-
-Keep messages short so they fit in one chat line.
-== 訊息保持簡短，避免在緊張對局中佔滿聊天；只給確認的敵對目標使用，誤發到公共聊天會很難收回。
 
 Keep square inside game window
 == 視窗內保持方形
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == 時長
 
-Lenny:
-== Lenny ͡° ͜ʖ ͡°：
-
 Let server start ghost
 == 讓伺服器啟動 ghost
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == 正在載入回放資訊
 
-Loading ghost files
-== 正在加載影子文件
-
-Loading map
-== 加載地圖
-
 Loading map file from storage
 == 正在從硬盤中加載地圖文件
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == 管理皮膚輪換佇列
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== 管理不屬於其他分類的額外自訂聊天捷徑。
-
-Manages chat shortcuts aimed at players on your war list.
-== 管理面向敵對列表中玩家的聊天快速發言。
-
-Manages the kaomoji shortcuts used by chat binds.
-== 管理聊天綁定使用的表情符號捷徑。
 
 Manga: Ink Slash
 == 漫畫風：墨斬
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == 窗口未激活時靜音
-
-Mute:
-== 禁言：
 
 Muted
 == 已靜音
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == 刪除
 
-Remove [group] [clan]:
-== 刪除 [組名] [戰隊名]：
-
-Remove [group] [name]:
-== 刪除 [組名] [玩家名]：
-
 Remove a bind from the bindwheel
 == 從綁定輪盤移除綁定
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == 刪除具有 IP 地址的玩家的投票權
-
-Remove shortcuts you no longer use to keep the list readable.
-== 只保留日常會用到的短語，按場景命名；公共聊天內容注意不要包含會被伺服器過濾的詞。
-
-Remove team clan:
-== 刪除友好戰隊：
-
-Remove team name:
-== 刪除友好玩家：
-
-Remove war clan:
-== 刪除敵對戰隊
-
-Remove war name:
-== 刪除敵對玩家：
 
 Removed %s from friends
 == 已將 %s 移出好友
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == 短伺服器名稱
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== 這些捷徑可開啟設定檔、存檔檔、設定目錄、個人身分、敵對清單和聊天綁定，並可管理設定包。
-
 Shotgun
 == 霰彈槍
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == 收縮
-
-Shrug:
-== 聳肩：
 
 Shuffle skin queue
 == 隨機排序皮膚佇列
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == 翻譯
 
-Translate ID:
-== 翻譯 ID：
-
 Translate keys before interpreting them, respect keyboard layout
 == 在解釋按鍵之前先翻譯按鍵，尊重鍵盤佈局
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == 收到訊息譯為
-
-Translate:
-== 翻譯：
 
 Translated chat text size as a percentage of the original text (50-100)
 == 聊天譯文字號相對於原文字號的百分比（50-100）
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == 未完成地圖優先顯示
 
-Unflip:
-== 取消翻轉：
-
 Unfreeze
 == 解凍
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == 按列表索引取消玩家靜音
-
-Unmute:
-== 取消禁言：
 
 Unmuted
 == 未靜音
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == 品質很高，速度非常慢
-
-Very long kaomoji are split by the chat length limit.
-== 把最常用的顏文字放前面，長度控制在一條聊天內；含特殊符號的條目先在聊天裡試發，確認伺服器沒有過濾。
 
 Very thick borders make text look blurry; keep them near the defaults.
 == 保持邊框開啟並把不透明度設在能區分卡片又不遮住背景的範圍；彩虹標題適合展示，長時間閱讀時關掉更省眼。邊框不要過粗，否則文字邊緣會發糊。

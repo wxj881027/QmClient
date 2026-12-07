@@ -14,6 +14,7 @@
 #include <game/client/components/qmclient/bind_menu.h>
 #include <game/client/components/qmclient/bind_menu_preview.h>
 #include <game/client/components/qmclient/bounded_file_reader.h>
+#include <game/client/components/qmclient/chat_wheel_shortcuts.h>
 #include <game/client/components/qmclient/practice_menu.h>
 #include <game/client/components/qmclient/wheel_presets.h>
 #include <game/client/components/tclient/fast_practice.h>
@@ -514,6 +515,25 @@ std::vector<int> CBindWheel::VisibleBindIndices(int Wheel)
 		}
 	}
 	return vIndices;
+}
+
+const qm_wheel_presets::SPreset *CBindWheel::FindChatShortcut(const char *pTitle, int IgnoreIndex)
+{
+	return qm_chat_wheel_shortcuts::FindFirst(pTitle, IgnoreIndex, [&](const auto &Match) {
+		for(int Wheel = 0; Wheel < static_cast<int>(m_vWheels.size()); ++Wheel)
+		{
+			if(m_vWheels[Wheel].m_Type != qm_bind_menu::EMenu::CHAT)
+				continue;
+			for(int Index : VisibleBindIndices(Wheel))
+				if(Match(Index, m_vBinds[Index].m_aName, [&] { return PresetForBind(Index); }))
+					return;
+		}
+	});
+}
+
+bool CBindWheel::HasDuplicateChatShortcut(const char *pTitle, int IgnoreIndex)
+{
+	return FindChatShortcut(qm_chat_wheel_shortcuts::NormalizeTitle(pTitle).c_str(), IgnoreIndex) != nullptr;
 }
 
 void CBindWheel::UnbindWheelTrigger(const char *pWheelId)

@@ -1,9 +1,13 @@
 #ifndef GAME_MAP_MAP_LOAD_TASK_H
 #define GAME_MAP_MAP_LOAD_TASK_H
 
+#include <engine/shared/qm_loading_frame_budget.h>
+
 #include <chrono>
 #include <coroutine>
 #include <exception>
+#include <new>
+#include <stdexcept>
 #include <utility>
 
 // 地图准备在主线程分段执行。暂停保留当前遍历位置与临时缓冲，取消时一起析构。
@@ -40,8 +44,14 @@ public:
 	}
 
 	bool Done() const { return !m_Handle || m_Handle.done(); }
-	bool Resume()
+	bool Resume(TClock::time_point Deadline = TClock::time_point::max())
 	{
+		struct CRestoreDeadline
+		{
+			TClock::time_point m_Previous;
+			~CRestoreDeadline() { s_Deadline = m_Previous; }
+		};
+		const CRestoreDeadline Restore{std::exchange(s_Deadline, Deadline)};
 		if(!Done())
 		{
 			THandle Leaf = m_Handle;
@@ -57,7 +67,7 @@ public:
 	{
 		do
 		{
-			if(Resume())
+			if(Resume(Deadline))
 				return true;
 		} while(TClock::now() < Deadline);
 		return false;
@@ -89,36 +99,65 @@ public:
 		}
 	};
 	CAwaiter operator co_await() const { return {m_Handle}; }
+	static bool SliceExpired() { return TClock::now() >= s_Deadline; }
 
 private:
 	explicit CMapLoadTask(THandle Handle) :
 		m_Handle(Handle) {}
 	THandle m_Handle{};
+	inline static thread_local TClock::time_point s_Deadline = TClock::time_point::max();
 };
 
 // 单块地图准备工作的连续占用预算：大地图的一整层扫描、纹理坐标生成等
-// 循环在到达预算时主动让出，避免 RunUntil 的 2ms 切片被单个长循环打穿。
+// 循环在到达当前帧的截止时间时主动让出。
 class CMapLoadSliceBudget
 {
 public:
-	explicit CMapLoadSliceBudget(std::chrono::microseconds Budget = std::chrono::microseconds(1000)) :
-		m_Budget(Budget),
-		m_NextYield(CMapLoadTask::TClock::now() + Budget)
+	bool Expired() const { return CMapLoadTask::SliceExpired(); }
+};
+
+// 可选显示缓存只在功能可见时推进。每个组件至多占用资源预算的一小部分。
+class COptionalMapPreparation
+{
+	CMapLoadTask m_Task;
+	bool m_Ready = false;
+	bool m_Failed = false;
+
+public:
+	template<typename TStart>
+	bool Advance(int RefreshRate, TStart &&Start)
 	{
+		if(m_Ready || m_Failed)
+			return m_Ready;
+		try
+		{
+			if(m_Task.Done())
+				m_Task = Start();
+			m_Ready = m_Task.RunUntil(CMapLoadTask::TClock::now() + QmLoadingFrameBudget(RefreshRate).m_Resources / 6);
+			if(m_Ready)
+				m_Task = {};
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_Failed = true;
+		}
+		catch(const std::length_error &)
+		{
+			m_Failed = true;
+		}
+		if(m_Failed)
+			m_Task = {};
+		return m_Ready;
 	}
 
-	bool Expired()
+	bool HasWork() const { return m_Ready || m_Failed || !m_Task.Done(); }
+	bool Pending() const { return !m_Task.Done(); }
+	void Reset()
 	{
-		const auto Now = CMapLoadTask::TClock::now();
-		if(Now < m_NextYield)
-			return false;
-		m_NextYield = Now + m_Budget;
-		return true;
+		m_Task = {};
+		m_Ready = false;
+		m_Failed = false;
 	}
-
-private:
-	std::chrono::microseconds m_Budget;
-	CMapLoadTask::TClock::time_point m_NextYield;
 };
 
 #endif

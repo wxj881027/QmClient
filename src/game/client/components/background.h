@@ -348,7 +348,6 @@ protected:
 	CMapImages *m_pBackgroundImages;
 	std::shared_ptr<IJob> m_pBackgroundMapLoadJob;
 	bool m_BackgroundImagesLoading = false;
-	CMapLoadTask m_BackgroundGameTileSkips;
 
 	virtual CBackgroundEngineMap *CreateBGMap();
 	void ClearImageBackground(bool UnloadTexture = true);

@@ -534,12 +534,6 @@ Active: Hook
 Add
 == 追加
 
-Add [group] [clan] [reason]:
-== 追加 [グループ] [クラン] [理由]：
-
-Add [group] [name] [reason]:
-== 追加 [グループ] [名前] [理由]：
-
 Add a bind to the bindwheel
 == バインドホイールにバインドを追加
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == サーバーをお気に入りに追加
-
-Add a shortcut, then use it in chat to send the text.
-== ショートカットを追加し、チャットでそれを使って送信します。
 
 Add a skin as a favorite
 == スキンをお気に入りに追加
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == 追加
 
-Add one shortcut per message; it is used when the target is on the list.
-== メッセージごとにクイックチャットを 1 つ追加し、相手がリストにいるときに使います。
-
 Add options below
 == 下のリストから追加してください
-
-Add or edit entries, then use the bind in chat to send the text.
-== 項目を追加または編集し、チャットでバインドを使って送信します。
 
 Add or update a bind wheel
 == バインドホイールを追加または更新
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == ルール一覧でルールを追加し、返信内容に答えを入れてから、トリガー制限でキーワード返信を有効にするをオンにし、自動返信のクールダウンを設定します。
 
-Add team clan:
-== 友好クランを追加：
-
-Add team name:
-== 友好プレイヤーを追加：
-
 Add the entire clan '%s' to '%s'
 == クラン「%s」全体を「%s」に追加
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == 敵対リストに追加
-
-Add war clan:
-== 敵対クランを追加：
-
-Add war name:
-== 敵対プレイヤーを追加：
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 専用観戦するクライアント ID を追加/削除（-1 でリセット）
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == チャットビープ音量
 
-Chat Binds
-== チャットバインド
-
 Chat box width
 == チャットボックスの幅
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == 投票オプションをクリア
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== 「設定ファイル」「セーブファイル」「設定ディレクトリ」「個人ID」「War List」「チャットバインド」をクリックするとその場所が開きます。その後「設定パッケージ」でセット全体をエクスポートまたはインポートできます。
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == キーボード図かマウス欄でキーをクリックし、機能を追加でコマンドを足すか、キャプチャボタンで既存の割り当てを移動します。
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == コンソール: コマンドの色
 
+Console command executed after joining server
+== サーバー参加後に実行されるコンソールコマンド
+
+Console command executed before connecting to server
+== サーバー接続前に実行されるコンソールコマンド
+
 Console font size
 == コンソール: 文字サイズ
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == カットセグメント
-
-Cute:
-== かわいい：
 
 Cyber
 == サイバー
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == 複製
+
+Duplicate chat shortcut title
+== チャットショートカットのタイトルが重複しています
 
 Duration
 == 持続時間
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == フラッグ返還
-
-Flip:
-== 反転：
 
 Fluid
 == 流体
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == コンポーネントを初期化中
 
-Initializing layers
-== レイヤーを初期化中
-
 Initializing map layers
 == マップレイヤーを初期化中
-
-Initializing map logic
-== マップロジックを初期化中
 
 Ink: Paper Bloom
 == 墨：和紙のにじみ
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == 小さめにして端の近くに置きましょう。ヒントはマップ上に描画されるため、狙っているタイルを覆うことがあります。
-
-Keep messages short so they fit in one chat line.
-== チャット 1 行に収まるよう、メッセージは短く保ちましょう。
 
 Keep square inside game window
 == 四角形をゲームウィンドウ内に保つ
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == 長さ
 
-Lenny:
-== Lenny ͡° ͜ʖ ͡°:
-
 Let server start ghost
 == サーバーにゴーストを開始させる
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == デモ情報を読み込み中
 
-Loading ghost files
-== ゴーストファイルを読み込み中
-
-Loading map
-== マップを読み込み中
-
 Loading map file from storage
 == ストレージからマップファイルを読み込み中
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == スキンローテーションキューを管理
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== 他のグループに属さない追加のカスタムチャットショートカットを管理します。
-
-Manages chat shortcuts aimed at players on your war list.
-== 敵対リストのプレイヤー向けのクイックチャットを管理します。
-
-Manages the kaomoji shortcuts used by chat binds.
-== チャットバインドで使う顔文字のショートカットを管理します。
 
 Manga: Ink Slash
 == 漫画風：墨の斬撃
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == ウィンドウが非アクティブなときにミュート
-
-Mute:
-== ミュート：
 
 Muted
 == ミュート済み
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == 削除
 
-Remove [group] [clan]:
-== 削除 [グループ] [クラン]：
-
-Remove [group] [name]:
-== 削除 [グループ] [名前]：
-
 Remove a bind from the bindwheel
 == バインドホイールからバインドを削除
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == IP アドレスを持つプレイヤーから投票権を削除
-
-Remove shortcuts you no longer use to keep the list readable.
-== 使わなくなったショートカットを削除して、リストを見やすく保ちます。
-
-Remove team clan:
-== 友好クランを削除：
-
-Remove team name:
-== 友好プレイヤー名を削除：
-
-Remove war clan:
-== 敵対クランを削除
-
-Remove war name:
-== 敵対プレイヤー名を削除：
 
 Removed %s from friends
 == %s をフレンドから削除しました
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == 短いサーバー名
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== 設定ファイル、セーブファイル、設定ディレクトリ、個人ID、War List、チャットバインドを開くショートカットと、設定パッケージがあります。
-
 Shotgun
 == ショットガン
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == 縮小
-
-Shrug:
-== 肩をすくめる：
 
 Shuffle skin queue
 == スキンキューをシャッフル
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == 翻訳
 
-Translate ID:
-== 翻訳 ID：
-
 Translate keys before interpreting them, respect keyboard layout
 == キーを解釈する前に変換し、キーボードレイアウトを尊重
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == 受信メッセージの翻訳先
-
-Translate:
-== 翻訳：
 
 Translated chat text size as a percentage of the original text (50-100)
 == チャット翻訳文の文字サイズを原文の文字サイズに対する割合で指定（50-100）
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == 未完了のマップを優先表示
 
-Unflip:
-== 反転解除：
-
 Unfreeze
 == 解凍
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == リストインデックスでプレイヤーのミュートを解除
-
-Unmute:
-== ミュート解除：
 
 Unmuted
 == ミュート解除済み
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == 非常に高画質、非常に遅い
-
-Very long kaomoji are split by the chat length limit.
-== 長すぎる顔文字はチャットの文字数制限で分割されます。
 
 Very thick borders make text look blurry; keep them near the defaults.
 == 枠線が太すぎると文字がぼやけます。既定値付近に保ってください。

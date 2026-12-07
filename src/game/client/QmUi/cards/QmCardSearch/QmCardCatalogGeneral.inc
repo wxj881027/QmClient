@@ -114,7 +114,7 @@ namespace
 		{Localizable("Configuration packages"), nullptr, "配置包 打包 qmconfig"},
 		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
-		{Localizable("Chat Binds"), nullptr, "聊天绑定"},
+		{Localizable("Bind Menus"), nullptr, "绑定菜单"},
 		{Localizable("Settings file"), nullptr, "设置文件"},
 		{Localizable("Saves file"), nullptr, "存档密码文件"},
 		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},

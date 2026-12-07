@@ -4,12 +4,13 @@
 #include <engine/image.h>
 #include <engine/shared/jobs.h>
 
+#include <memory>
 #include <string>
-#include <vector>
 
+class CDataFileReader;
 class IStorage;
 
-// 每个任务独占源字节和像素。换图后仍在运行的任务不访问旧地图或图形接口。
+// 任务拥有解码后的像素。内嵌图片可依次复用独立的后台地图读取器。
 class CMapImageDecodeJob final : public IJob
 {
 	IStorage *m_pStorage;
@@ -21,8 +22,9 @@ public:
 	void Run() override;
 
 	std::string m_Path;
-	std::vector<unsigned char> m_vCompressed;
-	unsigned m_UncompressedSize = 0;
+	std::shared_ptr<CDataFileReader> m_pEmbeddedMap;
+	std::string m_MapPath;
+	int m_MapDataIndex = -1;
 	CImageInfo m_Image;
 	int m_PngliteIncompatible = 0;
 	// 0 表示保留原始分辨率；菜单背景等只用于屏幕渲染的场景可设置上限，

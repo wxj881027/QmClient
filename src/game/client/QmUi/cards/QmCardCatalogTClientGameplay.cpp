@@ -44,7 +44,6 @@
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/section_loader.h>
 #include <game/client/components/skins.h>
-#include <game/client/components/tclient/bindchat.h>
 #include <game/client/components/tclient/bindwheel.h>
 #include <game/client/components/tclient/trails.h>
 #include <game/client/gameclient.h>
@@ -214,24 +213,25 @@ void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSe
 	DoSettingsSectionHeading(Ui(), Flow, "ddnet-join-commands", Localize("Execute on join"), Metrics);
 	const IUiContext InputCtx = SettingsUiContext("settings_ddnet_join_commands", Metrics.m_UiScale);
 	const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
-	const auto CommandRow = [&](const char *pId, const char *pLabel, CLineInput &Input, const char *pPlaceholder = nullptr) {
+	const auto CommandRow = [&](const char *pId, const char *pLabel, CLineInput &Input, const char *pConfig, const char *pPlaceholder) {
 		CUIRect Row, Label, Control;
 		if(!Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
 			return;
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		DoSettingsLabel(SETTINGS_DDNET, DDNET_TAB_GENERAL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Input, &Row, pConfig, &Label);
 		ui_widget::InputField(InputCtx, &Input, Control, pPlaceholder, Metrics.m_BodySize);
 	};
 	static CLineInput s_BeforeConnect(g_Config.m_QmExecuteOnConnect, sizeof(g_Config.m_QmExecuteOnConnect));
 	static CLineInput s_OnConnect(g_Config.m_QmExecuteOnJoin, sizeof(g_Config.m_QmExecuteOnJoin));
 	static CLineInput s_RunOnJoinInput(g_Config.m_ClRunOnJoin, sizeof(g_Config.m_ClRunOnJoin));
-	CommandRow("before-connect", Localize("Execute before connecting"), s_BeforeConnect);
-	CommandRow("on-connect", Localize("Execute on connect"), s_OnConnect);
+	CommandRow("before-connect", Localize("Execute before connecting"), s_BeforeConnect, g_Config.m_QmExecuteOnConnect, Localize("Console command"));
+	CommandRow("on-connect", Localize("Execute on connect"), s_OnConnect, g_Config.m_QmExecuteOnJoin, Localize("Console command"));
 	CUIRect Row;
 	if(Flow.Control("join-delay", Metrics.m_LineHeight, Row, Gap))
 		DoBoundedTClientNumericField(*this, InputCtx, DDNET_TAB_GENERAL, "join-delay", g_Config.m_QmExecuteOnJoinDelay, Row, 140, 2000,
 			{.m_pLabel = Localize("Delay"), .m_pSuffix = "ms", .m_FontSize = Metrics.m_BodySize, .m_ValueMultiplier = 20, .m_InputMin = 7, .m_InputMax = 50000}, SETTINGS_DDNET);
-	CommandRow("run-on-join-input", Localize("Run on join"), s_RunOnJoinInput, Localize("Chat command (e.g. showall 1)"));
+	CommandRow("run-on-join-input", Localize("Run on join"), s_RunOnJoinInput, g_Config.m_ClRunOnJoin, Localize("Chat command (e.g. showall 1)"));
 }
 
 float CMenus::LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render)

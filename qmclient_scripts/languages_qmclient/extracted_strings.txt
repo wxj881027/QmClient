@@ -180,8 +180,6 @@ Active moderator mode enabled for you.
 Active: Fire
 Active: Hook
 Add
-Add [group] [clan] [reason]:
-Add [group] [name] [reason]:
 Add a bind to the bindwheel
 Add a chat bind
 Add a clan war entry
@@ -204,7 +202,6 @@ Add a profile
 Add a queue preset
 Add a rcon key
 Add a server as a favorite
-Add a shortcut, then use it in chat to send the text.
 Add a skin as a favorite
 Add a skin to a dummy queue preset
 Add a skin to a queue preset
@@ -232,21 +229,15 @@ Add Item
 Add keyframe
 Add latency for antiping (0 to disable)
 Add one
-Add one shortcut per message; it is used when the target is on the list.
 Add options below
-Add or edit entries, then use the bind in chat to send the text.
 Add or update a bind wheel
 Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-Add team clan:
-Add team name:
 Add the entire clan '%s' to '%s'
 Add to blocked words
 Add to queue
 Add to war list
-Add war clan:
-Add war name:
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 Added
 Added %d missing required slot(s).
@@ -824,7 +815,6 @@ Character effects
 Chat
 Chat background color
 Chat beep volume
-Chat Binds
 Chat box width
 Chat bubble
 Chat bubble background color
@@ -955,7 +945,6 @@ Clear recent skins
 Clear remote console
 Clearable text...
 Clears the voting options
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 Click a language in the list to apply it right away; the flag on the left shows which one is selected.
 Click a row such as "HDF" or "Left jump", press the key you want, and use the trash icon to remove a bind.
@@ -1156,6 +1145,8 @@ Console color scheme
 Console color scheme: 0=modern terminal, 1=classic PowerShell, 2=custom, 3+=Windows Terminal schemes
 Console command
 Console command color
+Console command executed after joining server
+Console command executed before connecting to server
 Console font size
 Console line spacing
 Console link color
@@ -1333,7 +1324,6 @@ Cut interval
 Cut length
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 Cut segments
-Cute:
 Cyber
 Cycle custom Tee hue
 Cycle custom Tee hue for dummy simultaneously
@@ -1715,6 +1705,7 @@ Dump zone tuning in zone x
 dumps all sqlservers readservers = r, writeservers = w
 Dumps the antibot status
 Duplicate
+Duplicate chat shortcut title
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
@@ -2184,7 +2175,6 @@ Flag dropped
 Flag grab: enemy side
 Flag grab: player side
 Flag returned
-Flip:
 Flow library
 Flow loaded
 Fluid
@@ -2683,9 +2673,7 @@ Ingame cursor scale
 Ingame mouse sens.
 Initializing assets
 Initializing components
-Initializing layers
 Initializing map layers
-Initializing map logic
 Ink: Paper Bloom
 Input
 Input device
@@ -2810,7 +2798,6 @@ Keep hook when teleporting
 Keep inside game window
 Keep it small and in a corner; a large overlay covers the map and hides what matters.
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
-Keep messages short so they fit in one chat line.
 Keep square inside game window
 Keep the defaults unless you play with high ping; then try one option at a time and compare.
 Keep the feeling of the maximum cursor distance independent of resolution
@@ -2936,7 +2923,6 @@ Legacy settings card collapse states migrated
 Legacy team colors
 Legacy wheel
 Length
-Lenny:
 Let server start ghost
 Let server start race recorder
 Let's play together!
@@ -3010,8 +2996,6 @@ Loading Demo
 Loading demo file from storage
 Loading demo files
 Loading demo info
-Loading ghost files
-Loading map
 Loading map file from storage
 Loading map tags…
 Loading maps…
@@ -3090,9 +3074,6 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 Manage personal identities and add identity entries to bind menus
 Manage the skin rotation queue
-Manages additional custom chat shortcuts that do not belong to the other groups.
-Manages chat shortcuts aimed at players on your war list.
-Manages the kaomoji shortcuts used by chat binds.
 Manga: Ink Slash
 Manual
 Manual concurrency: %d
@@ -3342,7 +3323,6 @@ Mute weapon sounds
 Mute weapon switch sound
 Mute when not active
 Mute when window inactive
-Mute:
 Muted
 Muted players
 my_%s
@@ -4348,8 +4328,6 @@ Remote console password (full access)
 Remote console password for helper (limited access)
 Remote console password for moderator (limited access)
 Remove
-Remove [group] [clan]:
-Remove [group] [name]:
 Remove a bind from the bindwheel
 Remove a chat bind
 Remove a clan war entry
@@ -4378,11 +4356,6 @@ Remove Item
 Remove Logo
 Remove right to vote from player with client ID
 Remove right to vote from player with IP address
-Remove shortcuts you no longer use to keep the list readable.
-Remove team clan:
-Remove team name:
-Remove war clan:
-Remove war name:
 Removed %s from friends
 Removes all bindwheel binds
 Removes all chat binds
@@ -4872,7 +4845,6 @@ Sharpen
 Shield pickup range
 Short pain voice
 Short server names
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
 Shotgun
 Shotgun / laser pickup
 Shotgun fire
@@ -5267,7 +5239,6 @@ Shows whether each tee can still be hooked, as an icon or a number beside the na
 Shows X and Y coordinates on players' nameplates, for yourself, for other players, or both.
 Shows your tee and dummy side by side so you can set skin, colors and default eyes for each of them.
 Shrink
-Shrug:
 Shuffle skin queue
 Shut down
 Shutdown server when empty
@@ -6017,7 +5988,6 @@ Trail opacity
 Trail width
 Trails add drawing work, so lower the length on low-end machines.
 Translate
-Translate ID:
 Translate keys before interpreting them, respect keyboard layout
 Translate last message (of a given name)
 Translate last message of the person with this id
@@ -6025,7 +5995,6 @@ Translate only when needed
 Translate only when not in target language
 Translate outgoing messages to
 Translate received messages to
-Translate:
 Translated chat text size as a percentage of the original text (50-100)
 Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
@@ -6169,7 +6138,6 @@ Unfinished map data not fetched
 Unfinished map data refreshing
 Unfinished maps
 Unfinished maps are shown first
-Unflip:
 Unfreeze
 Unfreeze opacity
 Unfreeze tile outline color
@@ -6204,7 +6172,6 @@ Unmute emoticons
 Unmute player with client ID
 Unmute player with IP address
 Unmute player with list index
-Unmute:
 Unmuted
 Unpin friend
 Unpredictable ghost opacity (0-100)
@@ -6342,7 +6309,6 @@ Vertical sync (may cause lag)
 Very fast encode
 Very high
 Very high quality, very slow
-Very long kaomoji are split by the chat length limit.
 Very thick borders make text look blurry; keep them near the defaults.
 Video Background
 Video directory

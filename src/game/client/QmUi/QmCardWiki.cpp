@@ -355,24 +355,6 @@ namespace
 			Localizable("If the wheel feels crowded, remove unused slots in the editor card."),
 		},
 		{
-			"deck:tclient-chat-binds-kaomoji",
-			Localizable("Manages the kaomoji shortcuts used by chat binds."),
-			Localizable("Add or edit entries, then use the bind in chat to send the text."),
-			Localizable("Very long kaomoji are split by the chat length limit."),
-		},
-		{
-			"deck:tclient-chat-binds-other",
-			Localizable("Manages additional custom chat shortcuts that do not belong to the other groups."),
-			Localizable("Add a shortcut, then use it in chat to send the text."),
-			Localizable("Remove shortcuts you no longer use to keep the list readable."),
-		},
-		{
-			"deck:tclient-chat-binds-warlist",
-			Localizable("Manages chat shortcuts aimed at players on your war list."),
-			Localizable("Add one shortcut per message; it is used when the target is on the list."),
-			Localizable("Keep messages short so they fit in one chat line."),
-		},
-		{
 			"deck:tclient-configs-actions",
 			Localizable("Reviews configuration values that differ from their defaults and resets them."),
 			Localizable("Filter the list by name, select the values to change back, then confirm before resetting."),
@@ -386,8 +368,8 @@ namespace
 		},
 		{
 			"deck:tclient-info-files",
-			Localizable("Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages."),
-			Localizable("Click \"Settings file\", \"Saves file\", \"Config directory\", \"Personal identities\", \"War List\" or \"Chat Binds\" to open that location, then use \"Configuration packages\" to export or import a whole set."),
+			Localizable("Open QmClient configuration file locations"),
+			Localizable("Select a configuration package to preview its contents."),
 			Localizable("An import replaces settings and binds and then restarts the client, so export your current setup first."),
 		},
 		{

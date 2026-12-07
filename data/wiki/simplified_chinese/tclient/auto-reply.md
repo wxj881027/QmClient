@@ -24,4 +24,4 @@
 ## 相关
 
 - [屏蔽词](qm:block_words)
-- [其他聊天快捷语](deck:tclient-chat-binds-other)
+- [绑定菜单编辑器](deck:tclient-bind-wheel-editor)

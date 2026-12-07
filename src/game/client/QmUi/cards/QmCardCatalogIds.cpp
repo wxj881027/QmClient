@@ -253,8 +253,6 @@ namespace qm_card_catalog
 		const char *pTab = pDefault->m_pDefaultTab;
 		if(str_comp(pTab, "tclient-bind-wheel") == 0)
 			return ETClientCardFamily::BIND_WHEEL;
-		if(str_comp(pTab, "tclient-chat-binds") == 0)
-			return ETClientCardFamily::CHAT_BINDS;
 		if(str_comp(pTab, "tclient-warlist") == 0)
 			return ETClientCardFamily::WARLIST;
 		if(str_comp(pTab, "tclient-status-bar") == 0)

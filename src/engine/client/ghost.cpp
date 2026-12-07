@@ -324,9 +324,9 @@ CGhostLoader::CGhostLoader()
 	ResetBuffer();
 }
 
-void CGhostLoader::Init()
+void CGhostLoader::Init(IStorage *pStorage)
 {
-	m_pStorage = Kernel()->RequestInterface<IStorage>();
+	m_pStorage = pStorage ? pStorage : Kernel()->RequestInterface<IStorage>();
 }
 
 void CGhostLoader::ResetBuffer()

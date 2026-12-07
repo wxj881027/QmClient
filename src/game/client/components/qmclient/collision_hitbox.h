@@ -7,6 +7,7 @@
 #include <base/color.h>
 
 #include <game/client/component.h>
+#include <game/map/map_load_task.h>
 
 #include <vector>
 
@@ -26,6 +27,8 @@ enum ECollisionHitboxType
 class CCollisionHitbox : public CComponent
 {
 private:
+	COptionalMapPreparation m_MapPreparation;
+	CMapLoadTask PrepareMap();
 	ivec2 m_MapDataSize;
 	std::vector<int> m_vMapData;
 

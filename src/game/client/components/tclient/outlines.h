@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_TCLIENT_OUTLINES_H
 
 #include <game/client/component.h>
+#include <game/map/map_load_task.h>
 #include <game/map/qm_outline_gradient.h>
 
 #include <new>
@@ -45,6 +46,8 @@ bool QmPrepareOutlineMapCache(ivec2 &Size, std::vector<int> &vData, TBuild &&Bui
 class COutlines : public CComponent
 {
 private:
+	COptionalMapPreparation m_MapPreparation;
+	CMapLoadTask PrepareMap();
 	ivec2 m_MapDataSize;
 	std::vector<int> m_vMapData;
 	qm_outline::CRegions m_GradientRegions;

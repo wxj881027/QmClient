@@ -78,6 +78,7 @@ static bool QuadLayerUsesMovingWaterImage(IMap *pMap, const CMapItemLayerQuads *
 
 void CMovingTiles::Reset()
 {
+	m_MapPreparation.Reset();
 	m_vQuads.clear();
 	m_HasAxiomOrGoresOnlyQuads = false;
 }
@@ -121,10 +122,14 @@ void CMovingTiles::OnStateChange(int NewState, int OldState)
 void CMovingTiles::OnMapLoad()
 {
 	Reset();
+}
 
+CMapLoadTask CMovingTiles::PrepareMap()
+{
 	IMap *pMap = Layers()->Map();
 	if(!pMap)
-		return;
+		co_return;
+	CMapLoadSliceBudget SliceBudget;
 
 	int GroupsStart;
 	int LayersStart;
@@ -138,6 +143,8 @@ void CMovingTiles::OnMapLoad()
 		CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(pMap->GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
+			if(SliceBudget.Expired())
+				co_await std::suspend_always{};
 			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(pMap->GetItem(LayersStart + pGroup->m_StartLayer + LayerIndex));
 			if(pLayer->m_Type != LAYERTYPE_QUADS)
 				continue;
@@ -180,6 +187,8 @@ void CMovingTiles::OnMapLoad()
 
 			for(CQuad &Quad : MapRenderItems::QuadData(*pMap, *pQuadLayer))
 			{
+				if(SliceBudget.Expired())
+					co_await std::suspend_always{};
 				CQuadData QuadData;
 				QuadData.m_pQuad = &Quad;
 				QuadData.m_pGroup = pGroup;
@@ -200,7 +209,15 @@ void CMovingTiles::OnMapLoad()
 
 void CMovingTiles::OnRender()
 {
-	if(g_Config.m_ClOverlayEntities != 100 || !g_Config.m_QmMovingTilesEntities || m_vQuads.empty())
+	if(!g_Config.m_QmMovingTilesEntities)
+	{
+		if(m_MapPreparation.HasWork())
+			Reset();
+		return;
+	}
+	if(g_Config.m_ClOverlayEntities != 100 || (Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
+		return;
+	if(!m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); }) || m_vQuads.empty())
 		return;
 
 	// 保存调用方坐标系，避免地图分组的偏移和视差影响后续名牌等组件。

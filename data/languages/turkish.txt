@@ -534,12 +534,6 @@ Active: Hook
 Add
 == Ekle
 
-Add [group] [clan] [reason]:
-== Ekle [grup] [klan] [sebep]:
-
-Add [group] [name] [reason]:
-== Ekle [grup] [isim] [sebep]:
-
 Add a bind to the bindwheel
 == Bind tekerleğine bir bind ekle
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == Bir sunucuyu favorilere ekle
-
-Add a shortcut, then use it in chat to send the text.
-== Bir kısayol ekle, sonra sohbette kullanarak metni gönder.
 
 Add a skin as a favorite
 == Bir skin'i favorilere ekle
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == Bir tane ekle
 
-Add one shortcut per message; it is used when the target is on the list.
-== Her mesaj için ayrı bir kısayol ekle; hedef listede olduğunda kullanılır.
-
 Add options below
 == Aşağıdan seçenek ekleyin
-
-Add or edit entries, then use the bind in chat to send the text.
-== Girdileri ekle veya düzenle, sonra sohbette bağlantıyı kullanarak metni gönder.
 
 Add or update a bind wheel
 == Bir bind tekerleği ekle veya güncelle
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Kural listesinde kural ekleyin, yanıt içeriğine cevabı yazın, sonra tetikleme sınırları altında anahtar sözcük yanıtını etkinleştir seçeneğini açıp otomatik yanıt bekleme süresini ayarlayın.
 
-Add team clan:
-== Takım klanı ekle:
-
-Add team name:
-== Takım ismi ekle:
-
 Add the entire clan '%s' to '%s'
 == '%s' klanının tamamını '%s' grubuna ekle
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == Savaş listesine ekle
-
-Add war clan:
-== Savaş klanı ekle:
-
-Add war name:
-== Savaş ismi ekle:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Yalnızca onları izlemek için İstemci Kimlikleri ekle/kaldır (-1 sıfırlar)
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == Sohbet bip sesi sesi
 
-Chat Binds
-== Sohbet Bağlantıları
-
 Chat box width
 == Sohbet kutusu genişliği
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == Oylama seçeneklerini temizler
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== O konumu açmak için "Ayar dosyası", "Kayıt dosyası", "Yapılandırma dizini", "Kişisel kimlikler", "Savaş listesi" veya "Sohbet bağları"na tıklayın; ardından tüm seti dışa veya içe aktarmak için "Yapılandırma paketleri"ni kullanın.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Klavye görselindeki ya da fare bölümündeki bir tuşa tıkla, İşlev ekle ile komut ekle veya yakalama düğmesiyle var olan atamayı taşı.
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == Konsol: komut rengi
 
+Console command executed after joining server
+== Sunucuya katıldıktan sonra yürütülen konsol komutu
+
+Console command executed before connecting to server
+== Sunucuya bağlanmadan önce yürütülen konsol komutu
+
 Console font size
 == Konsol: yazı tipi boyutu
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == Kesim bölümleri
-
-Cute:
-== Sevimli:
 
 Cyber
 == Siber
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == Çoğalt
+
+Duplicate chat shortcut title
+== Sohbet kısayolu başlığı zaten kullanılıyor
 
 Duration
 == Süre
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == Bayrak geri döndü
-
-Flip:
-== Çevir:
 
 Fluid
 == Akışkan
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == Bileşenler başlatılıyor
 
-Initializing layers
-== Katmanlar başlatılıyor
-
 Initializing map layers
 == Harita katmanları başlatılıyor
-
-Initializing map logic
-== Harita mantığı başlatılıyor
 
 Ink: Paper Bloom
 == Mürekkep: kâğıtta çiçeklenme
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == Küçük tutun ve bir kenara yakın koyun: ipucu haritanın üzerine çizilir ve nişan aldığınız karoyu kapatabilir.
-
-Keep messages short so they fit in one chat line.
-== Mesajları tek sohbet satırına sığacak kadar kısa tut.
 
 Keep square inside game window
 == Kareyi oyun penceresi içinde tut
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == Uzunluk
 
-Lenny:
-== Lenny:
-
 Let server start ghost
 == Sunucunun ghost başlatmasına izin ver
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == Demo bilgisi yükleniyor
 
-Loading ghost files
-== Hayalet dosyaları yükleniyor
-
-Loading map
-== Harita yükleniyor
-
 Loading map file from storage
 == Depolamadan harita dosyası yükleniyor
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == Skin döndürme kuyruğunu yönet
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== Diğer gruplara ait olmayan ek özel sohbet kısayollarını yönetir.
-
-Manages chat shortcuts aimed at players on your war list.
-== Savaş listendeki oyunculara yönelik hızlı sohbet mesajlarını yönetir.
-
-Manages the kaomoji shortcuts used by chat binds.
-== Sohbet bağlantılarında kullanılan kaomoji kısayollarını yönetir.
 
 Manga: Ink Slash
 == Manga: mürekkep kesiği
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == Pencere etkin değilken sustur
-
-Mute:
-== Sessize Al:
 
 Muted
 == Sessize alındı
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == Kaldır
 
-Remove [group] [clan]:
-== Kaldır [grup] [klan]:
-
-Remove [group] [name]:
-== Kaldır [grup] [isim]:
-
 Remove a bind from the bindwheel
 == Bind tekerleğinden bir bind kaldır
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == IP adresine sahip oyuncunun oy kullanma hakkını kaldır
-
-Remove shortcuts you no longer use to keep the list readable.
-== Listeyi okunaklı tutmak için artık kullanmadığın kısayolları kaldır.
-
-Remove team clan:
-== Takım klanını kaldır:
-
-Remove team name:
-== Takım ismini kaldır:
-
-Remove war clan:
-== Savaş klanını kaldır:
-
-Remove war name:
-== Savaş ismini kaldır:
 
 Removed %s from friends
 == %s arkadaşlardan kaldırıldı
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == Kısa sunucu adları
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== Ayar dosyası, kayıt dosyası, yapılandırma dizini, kişisel kimlikler, savaş listesi ve sohbet bağlarını açan kısayollar ile yapılandırma paketleri.
-
 Shotgun
 == Pompalı tüfek
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == Daralt
-
-Shrug:
-== Omuz silkme:
 
 Shuffle skin queue
 == Skin kuyruğunu karıştır
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == Çevir
 
-Translate ID:
-== Çeviri ID'si:
-
 Translate keys before interpreting them, respect keyboard layout
 == Tuşları yorumlamadan önce çevir, klavye düzenine saygı göster
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == Alınan mesajların çeviri dili
-
-Translate:
-== Çevir:
 
 Translated chat text size as a percentage of the original text (50-100)
 == Çevrilmiş sohbet metninin boyutu, özgün metin boyutunun yüzdesi olarak (50-100)
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == Tamamlanmamış haritalar önce gösterilir
 
-Unflip:
-== Çevirmeyi Geri Al:
-
 Unfreeze
 == Çözülme
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == Liste indeksine sahip oyuncunun sessize alınmasını kaldır
-
-Unmute:
-== Sessizi Kaldır:
 
 Unmuted
 == Sessiz değil
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == Çok yüksek kalite, çok yavaş
-
-Very long kaomoji are split by the chat length limit.
-== Çok uzun kaomojiler sohbet uzunluk sınırı yüzünden bölünür.
 
 Very thick borders make text look blurry; keep them near the defaults.
 == Çok kalın kenarlıklar metni bulanık gösterir; varsayılan değerlere yakın kalın.

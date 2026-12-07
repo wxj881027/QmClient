@@ -35,6 +35,7 @@
 #include <game/client/components/qmclient/chat_input_layout.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/chat_scrollbar.h>
+#include <game/client/components/qmclient/chat_wheel_shortcuts.h>
 #include <game/client/components/qmclient/chat_whisper_targets.h>
 #include <game/client/components/qmclient/colored_parts.h>
 #include <game/client/components/qmclient/demo_display.h>
@@ -1733,8 +1734,17 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 
 		const bool InvertTranslation = Input()->KeyIsPressed(KEY_LCTRL) || Input()->KeyIsPressed(KEY_RCTRL);
 		bool SelectedWhisperTarget = false;
-		if(GameClient()->m_BindChat.ChatDoBinds(m_Input.GetString()))
-			; // Do nothing as bindchat was executed
+		const auto Shortcut = qm_chat_wheel_shortcuts::Resolve(m_Input.GetString(), m_Mode == MODE_TEAM, m_Mode == MODE_WHISPER,
+			[this](const char *pTitle) { return GameClient()->m_BindWheel.FindChatShortcut(pTitle); },
+			[this](const char *pText) { return GameClient()->m_BindChat.ChatDoBinds(pText); });
+		if(Shortcut.m_pPreset)
+		{
+			const auto Options = ResolveTranslateSendOptions(g_Config.m_QmTranslateAutoOutgoing != 0, InvertTranslation);
+			if(SendChatQueued(Shortcut.m_TeamChat ? 1 : 0, Shortcut.m_pPreset->m_Chat.c_str(), Options.m_AllowTranslation, nullptr, -1, true, Options.m_TranslateOnce) == EChatSendResult::REJECTED)
+				return true;
+		}
+		else if(Shortcut.m_LegacyHandled)
+			; // 旧绑定已执行。
 		else if(GameClient()->m_TClient.ChatDoSpecId(m_Input.GetString()))
 			; // Do nothing as specid was executed
 		else if(m_Mode != MODE_TEAM && TryHandleWhisperCommand(m_Input.GetString()))

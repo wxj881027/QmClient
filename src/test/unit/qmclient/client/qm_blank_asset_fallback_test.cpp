@@ -1,9 +1,11 @@
 #include <base/system.h>
 
+#include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/image.h>
 
 #include <game/client/components/assets_resource_registry.h>
+#include <generated/client_data.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
@@ -372,4 +374,57 @@ TEST(QmBlankAssetFallback, ExtractSpriteImageRejectsMissingSpriteMissingDataAndB
 	EXPECT_EQ(Result.m_pData, nullptr);
 
 	Atlas.Free();
+}
+
+TEST(QmBlankAssetFallback, Game06HasVisibleHealthAndFreezePickups)
+{
+	const std::string Path = TestSourcePath("data/assets/game/game_06.png");
+	CImageInfo Atlas;
+	int PngliteIncompatible;
+	ASSERT_TRUE(CImageLoader::LoadPng(io_open(Path.c_str(), IOFLAG_READ), Path.c_str(), Atlas, PngliteIncompatible));
+	for(int SpriteId : {SPRITE_PICKUP_HEALTH, SPRITE_PICKUP_FREEZE})
+	{
+		CImageInfo Pickup;
+		const bool Extracted = ExtractSpriteImage(Atlas, &g_pData->m_aSprites[SpriteId], Pickup);
+		EXPECT_TRUE(Extracted);
+		if(Extracted)
+			EXPECT_FALSE(IsImageRectFullyTransparent(Pickup, 0, 0, Pickup.m_Width, Pickup.m_Height));
+		Pickup.Free();
+	}
+	Atlas.Free();
+}
+
+TEST(QmBlankAssetFallback, LegacyCustomGameAtlasRequestsVisibleDefaultFreezePickup)
+{
+	const CDataSprite &FreezePickup = g_pData->m_aSprites[SPRITE_PICKUP_FREEZE];
+	CImageInfo LegacyAtlas = MakeRgbaImage(FreezePickup.m_pSet->m_Gridx, FreezePickup.m_pSet->m_Gridy);
+	SetPixel(LegacyAtlas, 10, 2, 255, 255, 255, 255);
+	EXPECT_TRUE(NeedsGameFreezePickupFallback(LegacyAtlas, FreezePickup, true));
+	LegacyAtlas.Free();
+
+	const std::string Path = TestSourcePath("data/game.png");
+	CImageInfo DefaultAtlas;
+	int PngliteIncompatible;
+	ASSERT_TRUE(CImageLoader::LoadPng(io_open(Path.c_str(), IOFLAG_READ), Path.c_str(), DefaultAtlas, PngliteIncompatible));
+	CImageInfo Pickup;
+	const bool Extracted = ExtractSpriteImage(DefaultAtlas, &FreezePickup, Pickup);
+	EXPECT_TRUE(Extracted);
+	if(Extracted)
+		EXPECT_FALSE(IsImageRectFullyTransparent(Pickup, 0, 0, Pickup.m_Width, Pickup.m_Height));
+	Pickup.Free();
+	DefaultAtlas.Free();
+}
+
+TEST(QmBlankAssetFallback, BuiltInBlankGameAtlasKeepsFreezePickupInvisible)
+{
+	const CDataSprite &FreezePickup = g_pData->m_aSprites[SPRITE_PICKUP_FREEZE];
+	CImageInfo BlankAtlas = MakeRgbaImage(FreezePickup.m_pSet->m_Gridx, FreezePickup.m_pSet->m_Gridy);
+	EXPECT_FALSE(NeedsGameFreezePickupFallback(BlankAtlas, FreezePickup, false));
+	CImageInfo Pickup;
+	const bool Extracted = ExtractSpriteImage(BlankAtlas, &FreezePickup, Pickup);
+	EXPECT_TRUE(Extracted);
+	if(Extracted)
+		EXPECT_TRUE(IsImageRectFullyTransparent(Pickup, 0, 0, Pickup.m_Width, Pickup.m_Height));
+	Pickup.Free();
+	BlankAtlas.Free();
 }

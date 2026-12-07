@@ -534,12 +534,6 @@ Active: Hook
 Add
 == Adicionar
 
-Add [group] [clan] [reason]:
-== Adicionar [grupo] [clã] [motivo]:
-
-Add [group] [name] [reason]:
-== Adicionar [grupo] [nome] [motivo]:
-
 Add a bind to the bindwheel
 == Adicionar um bind à roda de binds
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == Adicionar um servidor como favorito
-
-Add a shortcut, then use it in chat to send the text.
-== Adiciona um atalho e usa-o no chat para enviar o texto.
 
 Add a skin as a favorite
 == Adicionar uma skin como favorita
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == Adicionar um
 
-Add one shortcut per message; it is used when the target is on the list.
-== Adiciona um atalho por mensagem; é usado quando o alvo está na lista.
-
 Add options below
 == Adicione opções abaixo
-
-Add or edit entries, then use the bind in chat to send the text.
-== Adiciona ou edita entradas e, no chat, usa o bind para enviar o texto.
 
 Add or update a bind wheel
 == Adicionar ou atualizar uma roda de binds
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Adicione regras em lista de regras, preencha a resposta em conteúdo da resposta e, em limites de ativação, ative a resposta por palavra-chave e defina o tempo de espera da resposta automática.
 
-Add team clan:
-== Adicionar clã aliado:
-
-Add team name:
-== Adicionar nome aliado:
-
 Add the entire clan '%s' to '%s'
 == Adicionar todo o clã «%s» a «%s»
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == Adicionar à lista de guerra
-
-Add war clan:
-== Adicionar clã inimigo:
-
-Add war name:
-== Adicionar nome inimigo:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Adicionar/remover IDs de cliente para os espetar exclusivamente (-1 para redefinir)
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == Volume do bipe do chat
 
-Chat Binds
-== Binds de Chat
-
 Chat box width
 == Largura da caixa de chat
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == Limpa as opções de votação
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== Clique em "Ficheiro de definições", "Ficheiro de saves", "Diretório de configuração", "Identidades pessoais", "Lista de guerra" ou "Atalhos de chat" para abrir esse local; depois use "Pacotes de configuração" para exportar ou importar um conjunto completo.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Clica numa tecla na imagem do teclado ou na área do rato, adiciona um comando com Adicionar função ou move uma atribuição com o botão de captura.
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == Consola: cor dos comandos
 
+Console command executed after joining server
+== Comando de consola executado após entrar no servidor
+
+Console command executed before connecting to server
+== Comando de consola executado antes de conectar ao servidor
+
 Console font size
 == Consola: tamanho da letra
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == Segmentos de corte
-
-Cute:
-== Fofo:
 
 Cyber
 == Ciber
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == Duplicar
+
+Duplicate chat shortcut title
+== O título do atalho de chat já está em uso
 
 Duration
 == Duração
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == Bandeira devolvida
-
-Flip:
-== Inverter:
 
 Fluid
 == Fluido
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == A inicializar componentes
 
-Initializing layers
-== A inicializar camadas
-
 Initializing map layers
 == A inicializar camadas do mapa
-
-Initializing map logic
-== A inicializar lógica do mapa
 
 Ink: Paper Bloom
 == Tinta: florescer no papel
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == Mantenha-a pequena e junto à borda: a dica é desenhada sobre o mapa e pode tapar o tile que está a apontar.
-
-Keep messages short so they fit in one chat line.
-== Mantém as mensagens curtas para caberem numa linha do chat.
 
 Keep square inside game window
 == Manter o quadrado dentro da janela do jogo
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == Duração
 
-Lenny:
-== Lenny ͡° ͜ʖ ͡°:
-
 Let server start ghost
 == Deixar servidor iniciar ghost
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == A carregar informações da demo
 
-Loading ghost files
-== A carregar ficheiros fantasma
-
-Loading map
-== A carregar mapa
-
 Loading map file from storage
 == A carregar ficheiro de mapa do armazenamento
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == Gerir a fila de rotação de skins
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== Gerir atalhos de chat personalizados adicionais que não pertencem aos outros grupos.
-
-Manages chat shortcuts aimed at players on your war list.
-== Gere mensagens rápidas para jogadores da tua lista de guerra.
-
-Manages the kaomoji shortcuts used by chat binds.
-== Gerir os atalhos de kaomoji usados pelos binds de chat.
 
 Manga: Ink Slash
 == Manga: corte de tinta
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == Silenciar quando a janela está inativa
-
-Mute:
-== Silenciar:
 
 Muted
 == Silenciado
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == Remover
 
-Remove [group] [clan]:
-== Remover [grupo] [clã]:
-
-Remove [group] [name]:
-== Remover [grupo] [nome]:
-
 Remove a bind from the bindwheel
 == Remover um bind da roda de binds
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == Remover direito de voto do jogador com endereço IP
-
-Remove shortcuts you no longer use to keep the list readable.
-== Remove os atalhos que já não usas para manteres a lista legível.
-
-Remove team clan:
-== Remover clã aliado:
-
-Remove team name:
-== Remover nome aliado:
-
-Remove war clan:
-== Remover clã inimigo:
-
-Remove war name:
-== Remover nome inimigo:
 
 Removed %s from friends
 == %s foi removido dos amigos
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == Nomes de servidor curtos
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== Atalhos para abrir o ficheiro de definições, o ficheiro de saves, o diretório de configuração, as identidades pessoais, a lista de guerra e os atalhos de chat, além dos pacotes de configuração.
-
 Shotgun
 == Caçadeira
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == Encolher
-
-Shrug:
-== Encolher os ombros:
 
 Shuffle skin queue
 == Baralhar a fila de skins
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == Traduzir
 
-Translate ID:
-== Traduzir ID:
-
 Translate keys before interpreting them, respect keyboard layout
 == Traduzir teclas antes de interpretá-las, respeitar o layout do teclado
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == Traduzir mensagens recebidas para
-
-Translate:
-== Traduzir:
 
 Translated chat text size as a percentage of the original text (50-100)
 == Tamanho do texto traduzido do chat como percentagem do tamanho do texto original (50-100)
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == Mapas incompletos são mostrados primeiro
 
-Unflip:
-== Desinverter:
-
 Unfreeze
 == Descongelar
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == Dessilenciar jogador com índice de lista
-
-Unmute:
-== Reativar som:
 
 Unmuted
 == Som ativado
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == Qualidade muito alta, muito lento
-
-Very long kaomoji are split by the chat length limit.
-== Kaomoji muito longos são divididos pelo limite de comprimento do chat.
 
 Very thick borders make text look blurry; keep them near the defaults.
 == Contornos muito grossos tornam o texto desfocado; mantenha valores próximos das predefinições.

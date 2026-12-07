@@ -534,12 +534,6 @@ Active: Hook
 Add
 == Добавить
 
-Add [group] [clan] [reason]:
-== Добавить [группа] [клан] [причина]:
-
-Add [group] [name] [reason]:
-== Добавить [группа] [имя] [причина]:
-
 Add a bind to the bindwheel
 == Добавить привязку на колёсико привязок
 
@@ -605,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == Добавить сервер в избранное
-
-Add a shortcut, then use it in chat to send the text.
-== Добавьте ярлык, затем используйте его в чате, чтобы отправить текст.
 
 Add a skin as a favorite
 == Добавить скин в избранное
@@ -687,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == Добавить один
 
-Add one shortcut per message; it is used when the target is on the list.
-== Для каждого сообщения добавьте отдельный ярлык: он сработает, если адресат есть в списке.
-
 Add options below
 == Добавьте пункты ниже
-
-Add or edit entries, then use the bind in chat to send the text.
-== Добавьте или измените записи, затем отправьте текст привязкой в чате.
 
 Add or update a bind wheel
 == Добавить или обновить колесо привязок
@@ -708,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Добавьте правила в список правил, заполните текст ответа, затем в ограничениях срабатывания включите автоответ по ключевым словам и задайте задержку автоответа.
 
-Add team clan:
-== Добавить дружественный клан:
-
-Add team name:
-== Добавить дружественное имя:
-
 Add the entire clan '%s' to '%s'
 == Добавить весь клан «%s» в «%s»
 
@@ -725,12 +704,6 @@ Add to queue
 
 Add to war list
 == Добавить в список врагов
-
-Add war clan:
-== Добавить враждебный клан:
-
-Add war name:
-== Добавить враждебное имя:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Добавить/удалить ID клиентов для наблюдения только за ними (-1 для сброса)
@@ -2406,9 +2379,6 @@ Chat background color
 Chat beep volume
 == Громкость звукового сигнала чата
 
-Chat Binds
-== Чат-привязки
-
 Chat box width
 == Ширина окна чата
 
@@ -2795,9 +2765,6 @@ Clearable text...
 
 Clears the voting options
 == Очищает варианты голосования
-
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== Нажмите «Файл настроек», «Файл сохранений», «Каталог конфигурации», «Личные идентификаторы», «Список врагов» или «Привязки чата», чтобы открыть это место, затем используйте «Пакеты конфигурации» для экспорта или импорта всего набора.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Нажмите клавишу на картинке клавиатуры или в разделе мыши, затем добавьте команду через Добавить действие либо перенесите готовую привязку кнопкой захвата.
@@ -3384,6 +3351,12 @@ Console command
 Console command color
 == Консоль: цвет команд
 
+Console command executed after joining server
+== Команда консоли, выполняемая после подключения к серверу
+
+Console command executed before connecting to server
+== Команда консоли, выполняемая перед подключением к серверу
+
 Console font size
 == Консоль: размер шрифта
 
@@ -3908,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == Отрезки обрезки
-
-Cute:
-== Мило:
 
 Cyber
 == Кибер
@@ -5027,6 +4997,9 @@ Dumps the antibot status
 
 Duplicate
 == Дублировать
+
+Duplicate chat shortcut title
+== Название чат-команды уже используется
 
 Duration
 == Длительность
@@ -6404,9 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == Флаг возвращён
-
-Flip:
-== Отразить:
 
 Fluid
 == Жидкость
@@ -7869,14 +7839,8 @@ Initializing assets
 Initializing components
 == Инициализация компонентов
 
-Initializing layers
-== Инициализация слоёв
-
 Initializing map layers
 == Инициализация слоёв карты
-
-Initializing map logic
-== Инициализация логики карты
 
 Ink: Paper Bloom
 == Тушь: цветение на бумаге
@@ -8237,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == Держите её маленькой и у края: подсказка рисуется поверх карты и может закрыть блок, в который вы целитесь.
-
-Keep messages short so they fit in one chat line.
-== Делайте сообщения короткими, чтобы они помещались в одну строку чата.
 
 Keep square inside game window
 == Удерживать квадрат внутри окна игры
@@ -8607,9 +8568,6 @@ Legacy wheel
 Length
 == Длительность
 
-Lenny:
-== Ленни:
-
 Let server start ghost
 == Разрешить серверу запускать ghost
 
@@ -8826,12 +8784,6 @@ Loading demo files
 Loading demo info
 == Загрузка информации о демо
 
-Loading ghost files
-== Загрузка файлов призраков
-
-Loading map
-== Загрузка карты
-
 Loading map file from storage
 == Загрузка файла карты из хранилища
 
@@ -9044,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == Управление очередью ротации скинов
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== Управляет дополнительными своими ярлыками чата, не входящими в другие группы.
-
-Manages chat shortcuts aimed at players on your war list.
-== Управляет быстрыми сообщениями для игроков из списка врагов.
-
-Manages the kaomoji shortcuts used by chat binds.
-== Управляет ярлыками каомодзи для чат-привязок.
 
 Manga: Ink Slash
 == Манга: чернильный разрез
@@ -9791,9 +9734,6 @@ Mute when not active
 
 Mute when window inactive
 == Отключить звук при неактивном окне
-
-Mute:
-== Заглушить:
 
 Muted
 == Заглушён
@@ -12738,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == Удалить
 
-Remove [group] [clan]:
-== Удалить [группа] [клан]:
-
-Remove [group] [name]:
-== Удалить [группа] [имя]:
-
 Remove a bind from the bindwheel
 == Удалить привязку с колёсика привязок
 
@@ -12827,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == Лишить права голоса игрока с IP-адресом
-
-Remove shortcuts you no longer use to keep the list readable.
-== Удаляйте ненужные ярлыки, чтобы список оставался читаемым.
-
-Remove team clan:
-== Удалить дружественный клан:
-
-Remove team name:
-== Удалить дружественное имя:
-
-Remove war clan:
-== Удалить враждебный клан:
-
-Remove war name:
-== Удалить враждебное имя:
 
 Removed %s from friends
 == %s удален из друзей
@@ -14274,9 +14193,6 @@ Short pain voice
 Short server names
 == Короткие названия серверов
 
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== Ярлыки для открытия файла настроек, файла сохранений, каталога конфигурации, личных идентификаторов, списка врагов и привязок чата, а также пакеты конфигурации.
-
 Shotgun
 == Дробовик
 
@@ -15452,9 +15368,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 
 Shrink
 == Свернуть
-
-Shrug:
-== Пожатие плечами:
 
 Shuffle skin queue
 == Перемешать очередь скинов
@@ -17643,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == Перевести
 
-Translate ID:
-== ID перевода:
-
 Translate keys before interpreting them, respect keyboard layout
 == Переводить клавиши перед их интерпретацией, учитывать раскладку клавиатуры
 
@@ -17666,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == Язык перевода входящих
-
-Translate:
-== Перевести:
 
 Translated chat text size as a percentage of the original text (50-100)
 == Размер текста перевода чата в процентах от размера исходного текста (50-100)
@@ -18096,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == Незавершённые карты отображаются первыми
 
-Unflip:
-== Отменить отражение:
-
 Unfreeze
 == Разморозка
 
@@ -18197,9 +18101,6 @@ Unmute player with IP address
 
 Unmute player with list index
 == Снять заглушение с игрока по индексу в списке
-
-Unmute:
-== Снять заглушение:
 
 Unmuted
 == Звук включён
@@ -18581,9 +18482,6 @@ Very high
 
 Very high quality, very slow
 == Очень высокое качество, очень медленно
-
-Very long kaomoji are split by the chat length limit.
-== Слишком длинные каомодзи разбиваются из-за ограничения длины чата.
 
 Very thick borders make text look blurry; keep them near the defaults.
 == Слишком толстые границы делают текст размытым; держитесь близко к значениям по умолчанию.

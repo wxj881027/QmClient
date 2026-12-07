@@ -167,15 +167,19 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		m_GameSkin.m_Loaded = false;
 	}
 
-	// 为不可见资源准备默认图回退
-	std::optional<CImageInfo> FallbackImgInfo;
-	// 只有开关打开时才需要回退来源；关闭时（默认）不解码这张默认图集，省下它的内存与解码时间。
-	if(g_Config.m_QmBlankAssetFallback != 0 && ImageValid && !IsDefault)
+	const CDataSprite &FreezePickup = g_pData->m_aSprites[SPRITE_PICKUP_FREEZE];
+	const bool AllowBlankFallback = g_Config.m_QmBlankAssetFallback != 0;
+	const bool ReplaceFreezePickup = ImageValid && NeedsGameFreezePickupFallback(ImgInfo, FreezePickup, !IsDefault && !IsBlankAsset);
+	std::optional<CImageInfo> DefaultAtlas;
+	if(ImageValid && !IsDefault && (AllowBlankFallback || ReplaceFreezePickup))
 	{
 		CImageInfo ImgDefaultInfo;
 		if(Graphics()->LoadPng(ImgDefaultInfo, g_pData->m_aImages[IMAGE_GAME].m_pFilename, IStorage::TYPE_ALL))
-			FallbackImgInfo = std::move(ImgDefaultInfo);
+			DefaultAtlas = std::move(ImgDefaultInfo);
 	}
+	// 仅为缺失雪花解码默认图集时，其余槽位仍遵循空白素材回退设置。
+	const std::optional<CImageInfo> NoFallback;
+	const auto &FallbackImgInfo = AllowBlankFallback ? DefaultAtlas : NoFallback;
 
 	if(ImageValid)
 	{
@@ -259,7 +263,9 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 
 		// pickups
 		m_GameSkin.m_SpritePickupHealth = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_HEALTH]);
-		m_GameSkin.m_SpritePickupFreeze = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_FREEZE]);
+		m_GameSkin.m_SpritePickupFreeze = ReplaceFreezePickup && DefaultAtlas ?
+						      Graphics()->LoadSpriteTexture(*DefaultAtlas, std::nullopt, &FreezePickup) :
+						      Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &FreezePickup);
 		m_GameSkin.m_SpritePickupArmor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR]);
 		m_GameSkin.m_SpritePickupHammer = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_HAMMER]);
 		m_GameSkin.m_SpritePickupGun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_GUN]);
@@ -303,8 +309,8 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		m_GameSkin.m_Loaded = true;
 	}
 	ImgInfo.Free();
-	if(FallbackImgInfo.has_value())
-		FallbackImgInfo.value().Free();
+	if(DefaultAtlas)
+		DefaultAtlas->Free();
 }
 
 void CGameClient::LoadEmoticonsSkin(const char *pPath, bool AsDir)

@@ -9,14 +9,22 @@
 
 #include <sqlite3.h>
 
+#include <chrono>
+#include <condition_variable>
 #include <limits>
+#include <mutex>
 #include <new>
+#include <system_error>
+#include <thread>
 #include <unordered_map>
 
 namespace
 {
 	constexpr char LOAD_PINGS[] = "SELECT ip_address, ping, strftime('%s', utc_timestamp) FROM server_pings";
-	constexpr char STORE_PING[] = "INSERT OR REPLACE INTO server_pings (ip_address, ping, utc_timestamp) VALUES (?, ?, datetime('now'))";
+	constexpr char STORE_PING[] =
+		"INSERT INTO server_pings (ip_address, ping, utc_timestamp) VALUES (?, ?, datetime(?, 'unixepoch')) "
+		"ON CONFLICT(ip_address) DO UPDATE SET ping=excluded.ping, utc_timestamp=excluded.utc_timestamp "
+		"WHERE strftime('%s', server_pings.utc_timestamp) IS NULL OR CAST(strftime('%s', server_pings.utc_timestamp) AS INTEGER) <= ?3";
 
 	class CStatementReset
 	{
@@ -55,7 +63,7 @@ namespace
 		};
 
 		CServerBrowserPingCache(IConsole *pConsole, IStorage *pStorage);
-		~CServerBrowserPingCache() override = default;
+		~CServerBrowserPingCache() override;
 
 		void Load() override;
 
@@ -68,9 +76,18 @@ namespace
 
 		CSqlite m_pDisk;
 		CSqliteStmt m_pLoadStmt;
-		CSqliteStmt m_pStoreStmt;
+		using TEntries = std::unordered_map<NETADDR, CEntry>;
+		TEntries m_Entries;
+		std::mutex m_WriteLock;
+		std::condition_variable m_WriteReady;
+		TEntries m_PendingWrites;
+		TEntries m_CompletedWrites;
+		uint64_t m_WriteRevision = 0;
+		bool m_StopWriter = false;
+		std::thread m_Writer;
 
-		std::unordered_map<NETADDR, CEntry> m_Entries;
+		void WriteLoop(IStorage *pStorage);
+		static bool WriteBatch(sqlite3 *pSqlite, CSqliteStmt &pStore, const TEntries &Batch);
 	};
 
 	CServerBrowserPingCache::CServerBrowserPingCache(IConsole *pConsole, IStorage *pStorage) :
@@ -91,7 +108,99 @@ namespace
 			return;
 		}
 		m_pLoadStmt = SqlitePrepare(pSqlite, LOAD_PINGS);
-		m_pStoreStmt = SqlitePrepare(pSqlite, STORE_PING);
+		try
+		{
+			m_Writer = std::thread(&CServerBrowserPingCache::WriteLoop, this, pStorage);
+		}
+		catch(const std::system_error &)
+		{
+			log_error("serverbrowse_ping_cache", "could not start background ping cache writer");
+		}
+	}
+
+	CServerBrowserPingCache::~CServerBrowserPingCache()
+	{
+		{
+			const std::lock_guard Lock(m_WriteLock);
+			m_StopWriter = true;
+		}
+		m_WriteReady.notify_one();
+		if(m_Writer.joinable())
+			m_Writer.join();
+	}
+
+	bool CServerBrowserPingCache::WriteBatch(sqlite3 *pSqlite, CSqliteStmt &pStore, const TEntries &Batch)
+	{
+		if(!pStore)
+			pStore = SqlitePrepare(pSqlite, STORE_PING);
+		if(!pStore || SQLITE_HANDLE_ERROR(sqlite3_exec(pSqlite, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr)) != SQLITE_OK)
+			return false;
+
+		bool Success = true;
+		for(const auto &[Address, Entry] : Batch)
+		{
+			const CStatementReset Reset(pStore.get());
+			char aAddr[NETADDR_MAXSTRSIZE];
+			net_addr_str(&Address, aAddr, sizeof(aAddr), false);
+			if(SQLITE_HANDLE_ERROR(sqlite3_bind_text(pStore.get(), 1, aAddr, -1, SQLITE_TRANSIENT)) != SQLITE_OK ||
+				SQLITE_HANDLE_ERROR(sqlite3_bind_int(pStore.get(), 2, Entry.m_Ping)) != SQLITE_OK ||
+				SQLITE_HANDLE_ERROR(sqlite3_bind_int64(pStore.get(), 3, Entry.m_UtcTimestamp)) != SQLITE_OK ||
+				SQLITE_HANDLE_ERROR(sqlite3_step(pStore.get())) != SQLITE_DONE)
+			{
+				Success = false;
+				break;
+			}
+		}
+		if(Success && SQLITE_HANDLE_ERROR(sqlite3_exec(pSqlite, "COMMIT", nullptr, nullptr, nullptr)) == SQLITE_OK)
+			return true;
+		SQLITE_HANDLE_ERROR(sqlite3_exec(pSqlite, "ROLLBACK", nullptr, nullptr, nullptr));
+		return false;
+	}
+
+	void CServerBrowserPingCache::WriteLoop(IStorage *pStorage)
+	{
+		CSqlite pDisk;
+		CSqliteStmt pStore;
+		uint64_t LastRevision = 0;
+		std::unique_lock Lock(m_WriteLock);
+		while(true)
+		{
+			m_WriteReady.wait(Lock, [&] { return m_StopWriter || m_WriteRevision != LastRevision; });
+			if(m_PendingWrites.empty() && m_StopWriter)
+				return;
+			// 从首条待写记录起攒 200 ms。退出时立即处理最后一批。
+			m_WriteReady.wait_for(Lock, std::chrono::milliseconds(200), [&] { return m_StopWriter; });
+
+			TEntries Batch;
+			Batch.swap(m_PendingWrites);
+			LastRevision = m_WriteRevision;
+			const bool Stopping = m_StopWriter;
+			Lock.unlock();
+			if(!pDisk)
+			{
+				pDisk = SqliteOpen(pStorage, "ddnet-cache.sqlite3");
+				if(pDisk)
+					sqlite3_busy_timeout(pDisk.get(), 200);
+			}
+			const bool Saved = pDisk && WriteBatch(pDisk.get(), pStore, Batch);
+			if(Stopping)
+				return;
+			Lock.lock();
+			try
+			{
+				if(Saved)
+				{
+					for(const auto &[Address, Entry] : Batch)
+						m_CompletedWrites.insert_or_assign(Address, Entry);
+				}
+				else
+					m_PendingWrites.merge(Batch); // 同一地址已到达的新测量优先。
+			}
+			catch(const std::bad_alloc &)
+			{
+				log_error("serverbrowse_ping_cache", "could not retain pending ping cache write state");
+			}
+		}
 	}
 
 	void CServerBrowserPingCache::Load()
@@ -99,6 +208,18 @@ namespace
 	{
 		if(m_pDisk)
 		{
+			TEntries Completed;
+			{
+				const std::lock_guard Lock(m_WriteLock);
+				Completed.swap(m_CompletedWrites);
+			}
+			for(const auto &[Address, Written] : Completed)
+			{
+				const auto It = m_Entries.find(Address);
+				if(It != m_Entries.end() && It->second.m_Ping == Written.m_Ping && It->second.m_UtcTimestamp == Written.m_UtcTimestamp)
+					It->second.m_Unpersisted = false;
+			}
+
 			sqlite3 *pSqlite = m_pDisk.get();
 			IConsole *pConsole = m_pConsole;
 			if(!m_pLoadStmt)
@@ -201,29 +322,16 @@ namespace
 		NETADDR StoredAddr = Addr;
 		StoredAddr.type &= ~NETTYPE_TW7;
 		StoredAddr.port = 0;
-		auto Entry = m_Entries.insert_or_assign(StoredAddr, CEntry{Ping, time_timestamp(), true}).first;
-		if(m_pDisk)
+		const CEntry Entry{Ping, time_timestamp(), true};
+		m_Entries.insert_or_assign(StoredAddr, Entry);
+		if(m_Writer.joinable())
 		{
-			sqlite3 *pSqlite = m_pDisk.get();
-			IConsole *pConsole = m_pConsole;
-			char aAddr[NETADDR_MAXSTRSIZE];
-			net_addr_str(&StoredAddr, aAddr, sizeof(aAddr), false);
-
-			if(!m_pStoreStmt)
-				m_pStoreStmt = SqlitePrepare(pSqlite, STORE_PING);
-			CStatementReset Reset(m_pStoreStmt.get());
-			bool Error = !m_pStoreStmt;
-			Error = Error || SQLITE_HANDLE_ERROR(sqlite3_bind_text(m_pStoreStmt.get(), 1, aAddr, -1, SQLITE_TRANSIENT)) != SQLITE_OK;
-			Error = Error || SQLITE_HANDLE_ERROR(sqlite3_bind_int(m_pStoreStmt.get(), 2, Ping)) != SQLITE_OK;
-			Error = Error || SQLITE_HANDLE_ERROR(sqlite3_step(m_pStoreStmt.get())) != SQLITE_DONE;
-			if(Error)
 			{
-				pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "serverbrowse_ping_cache", "failed to store ping");
+				const std::lock_guard Lock(m_WriteLock);
+				m_PendingWrites.insert_or_assign(StoredAddr, Entry);
+				++m_WriteRevision;
 			}
-			else
-			{
-				Entry->second.m_Unpersisted = false;
-			}
+			m_WriteReady.notify_one();
 		}
 	}
 	catch(const std::bad_alloc &)

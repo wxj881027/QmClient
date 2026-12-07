@@ -390,7 +390,7 @@ TEST(SettingsCardDeck, ProductionPageProjectionsCoverEveryActiveCardOnce)
 		"visual", "hud", "qm-gameplay", "qm-social", "qm-tools", "tee", "tee-effects", "tclient-profiles",
 		"controls", "controls-configs", "general", "graphics", "graphics-visual", "sound", "ddnet", "player",
 		"appearance-chat", "appearance-hud", "appearance-name-plate", "appearance-laser", "appearance-hook-collision",
-		"tclient-bind-wheel", "tclient-warlist", "tclient-chat-binds", "tclient-status-bar",
+		"tclient-bind-wheel", "tclient-warlist", "tclient-status-bar",
 	};
 	for(const char *pTab : apTabs)
 	{

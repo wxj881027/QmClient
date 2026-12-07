@@ -8,6 +8,7 @@
 #include <engine/shared/protocol.h>
 
 #include <game/client/component.h>
+#include <game/map/map_load_task.h>
 
 #include <array>
 #include <optional>
@@ -31,6 +32,8 @@ class CQmSpeedupReverseHint : public CComponent
 		std::array<std::array<char, 48>, 3> m_aaText;
 	};
 
+	COptionalMapPreparation m_MapPreparation;
+	CMapLoadTask PrepareMap();
 	std::vector<qm_speedup_reverse_hint::SRun> m_vRuns;
 	std::vector<qm_speedup_reverse_hint::SThresholds> m_vThresholds;
 	std::vector<SCluster> m_vClusters;
