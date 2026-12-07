@@ -384,9 +384,11 @@ protected:
 	IGraphics::CTextureHandle GetTexture() const override;
 	// 实体层在运行期仍要读取 tile 数据，不能在上传 GPU 后释放。
 	bool IsDesignLayer() const override { return false; }
-	void BuildProceduralGrid();
+	CMapLoadTask BuildProceduralGrid();
 	CMapLoadTask PrepareProceduralMarkers();
-	void UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
+	unsigned ProceduralSurfaceVisibility() const;
+	CMapLoadTask UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
+	void EnsureProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void UnloadProceduralSurfaces();
 	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
 		const ColorRGBA &BaseColor,
@@ -510,7 +512,9 @@ private:
 	static constexpr char TELE_GLYPHS[] = "0123456789";
 	static constexpr int TELE_GLYPH_CELL = 64;
 	static constexpr int TELE_GLYPH_COLUMNS = 8;
-	bool PrepareGlyphSdf();
+	CMapLoadTask PrepareGlyphSdf();
+	bool EnsureGlyphSdf();
+	CMapLoadTask m_GlyphSdfTask;
 	bool DrawGlyphSdfLabel(const char *pLabel, vec2 Center, float FontSize, float PixelSize, ColorRGBA Color);
 	std::array<ivec2, sizeof(TELE_GLYPHS) - 1> m_aGlyphSizes{};
 	IGraphics::CTextureHandle m_GlyphSdf;

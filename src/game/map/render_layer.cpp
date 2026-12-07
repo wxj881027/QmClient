@@ -2469,8 +2469,9 @@ IGraphics::CTextureHandle CRenderLayerEntityBase::GetTexture() const
 	return m_pMapImages->GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
 }
 
-void CRenderLayerEntityBase::BuildProceduralGrid()
+CMapLoadTask CRenderLayerEntityBase::BuildProceduralGrid()
 {
+	CMapLoadSliceBudget SliceBudget;
 	m_ProceduralGridBuilt = true;
 	m_ProceduralSurfaceVisibility = ~0u;
 	m_ProceduralSurfaceEdges.Clear();
@@ -2482,30 +2483,34 @@ void CRenderLayerEntityBase::BuildProceduralGrid()
 	m_ProceduralGridSize = {0, 0};
 	m_HasWallTiles = false;
 	if(m_pTiles == nullptr || m_pLayerTilemap == nullptr || m_pLayerTilemap->m_Width <= 0 || m_pLayerTilemap->m_Height <= 0)
-		return;
+		co_return;
 
 	const size_t Width = (size_t)m_pLayerTilemap->m_Width;
 	const size_t Height = (size_t)m_pLayerTilemap->m_Height;
 	constexpr size_t MaxTiles = 4096 * 4096;
 	if(Width > std::numeric_limits<size_t>::max() / Height)
-		return;
+		co_return;
 	const size_t NumTiles = Width * Height;
 	if(NumTiles > MaxTiles)
-		return;
+		co_return;
 
 	try
 	{
-		m_vProceduralGrid.assign(NumTiles, 0);
-		m_vProceduralSurfaceTopology.resize(NumTiles);
+		m_vProceduralGrid.reserve(NumTiles);
+		m_vProceduralSurfaceTopology.reserve(NumTiles);
 	}
 	catch(const std::bad_alloc &)
 	{
 		m_vProceduralGrid.clear();
 		m_vProceduralSurfaceTopology.clear();
-		return;
+		co_return;
 	}
 	for(size_t i = 0; i < NumTiles; ++i)
 	{
+		if(i % 256 == 0 && SliceBudget.Expired())
+			co_await std::suspend_always{};
+		m_vProceduralGrid.push_back(0);
+		m_vProceduralSurfaceTopology.push_back(0);
 		const int Index = m_pTiles[i].m_Index;
 		if(Index == TILE_SOLID)
 		{
@@ -2532,6 +2537,8 @@ void CRenderLayerEntityBase::BuildProceduralGrid()
 	{
 		for(int X = 0; X < (int)Width; ++X)
 		{
+			if(X % 256 == 0 && SliceBudget.Expired())
+				co_await std::suspend_always{};
 			int &Cell = m_vProceduralGrid[(size_t)Y * Width + X];
 			const int Type = QmEntityGridType(Cell);
 			const bool Wall = QmEntityGridIsWallBlock(Type);
@@ -2551,8 +2558,12 @@ void CRenderLayerEntityBase::BuildProceduralGrid()
 		{
 			for(int Y = 0; Y < m_ProceduralGridSize.y; ++Y)
 				for(int X = 0; X < m_ProceduralGridSize.x; ++X)
+				{
+					if(X % 256 == 0 && SliceBudget.Expired())
+						co_await std::suspend_always{};
 					if(QmEntityGridCategory(QmEntityGridType(m_vProceduralGrid[static_cast<size_t>(Y) * Width + X])) != CQmEntityOverlayBuildPlan::NUM_CATEGORIES)
 						m_ProceduralFillCells.Add(X, Y, {});
+				}
 			m_ProceduralFillCells.Finish();
 		}
 		catch(const std::bad_alloc &)
@@ -2560,7 +2571,7 @@ void CRenderLayerEntityBase::BuildProceduralGrid()
 			m_ProceduralFillCells.Clear();
 		}
 	}
-	UpdateProceduralSurfaceTopology();
+	co_await UpdateProceduralSurfaceTopology();
 }
 
 void CRenderLayerEntityBase::SetProceduralSurfaceTele(const CMapItemLayerTilemap *pTele)
@@ -2569,11 +2580,8 @@ void CRenderLayerEntityBase::SetProceduralSurfaceTele(const CMapItemLayerTilemap
 		m_ProceduralSurfaceTeleData = pTele->m_Tele;
 }
 
-void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRegions)
+unsigned CRenderLayerEntityBase::ProceduralSurfaceVisibility() const
 {
-	if(m_vProceduralGrid.empty())
-		return;
-
 	unsigned Visibility = 0;
 	for(int Type = 1; Type <= CQmEntityOverlayBuildPlan::NUM_CATEGORIES; ++Type)
 	{
@@ -2587,9 +2595,27 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRe
 	const bool ExtendMapBoundary = g_Config.m_QmEntityMapEdgeExtend != 0;
 	Visibility |= (static_cast<unsigned>(TeleVisible) << 16) | (static_cast<unsigned>(CheckpointVisible) << 17) |
 		      (static_cast<unsigned>(ExtendMapBoundary) << 18);
+	return Visibility;
+}
+
+void CRenderLayerEntityBase::EnsureProceduralSurfaceTopology(bool NeedGradientRegions)
+{
+	if(!m_vProceduralGrid.empty() && (ProceduralSurfaceVisibility() != m_ProceduralSurfaceVisibility || (NeedGradientRegions && !m_GradientRegions.Attempted())))
+		UpdateProceduralSurfaceTopology(NeedGradientRegions).Finish();
+}
+
+CMapLoadTask CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRegions)
+{
+	if(m_vProceduralGrid.empty())
+		co_return;
+	CMapLoadSliceBudget SliceBudget;
+	const unsigned Visibility = ProceduralSurfaceVisibility();
+	const bool TeleVisible = (Visibility & (1u << 16)) != 0;
+	const bool CheckpointVisible = (Visibility & (1u << 17)) != 0;
+	const bool ExtendMapBoundary = (Visibility & (1u << 18)) != 0;
 	const bool TopologyChanged = Visibility != m_ProceduralSurfaceVisibility;
 	if(!TopologyChanged && (!NeedGradientRegions || m_GradientRegions.Attempted()))
-		return;
+		co_return;
 	if(TopologyChanged)
 	{
 		m_ProceduralSurfaceVisibility = Visibility;
@@ -2639,7 +2665,21 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRe
 	if(NeedGradientRegions)
 		m_GradientRegions.Ensure(Width, Height, [&](size_t Index) { return GetMaterial((int)(Index % Width), (int)(Index / Width)); });
 	if(!TopologyChanged)
-		return;
+		co_return;
+	const auto BuildSurface = [&](std::span<unsigned> Topology) -> CMapLoadTask {
+		for(size_t Index = 0; Index < Topology.size(); Index += 4096)
+		{
+			if(SliceBudget.Expired())
+				co_await std::suspend_always{};
+			std::fill_n(Topology.begin() + Index, std::min<size_t>(4096, Topology.size() - Index), 0u);
+		}
+		for(int Y = 0; Y <= Height; ++Y)
+		{
+			if(SliceBudget.Expired())
+				co_await std::suspend_always{};
+			QmAccumulateEntitySurfaceTopologyRow(Width, Height, Y, Topology, GetMaterial, ExtendMapBoundary);
+		}
+	};
 	std::span<const unsigned> SurfaceTopology = m_vProceduralSurfaceTopology;
 	if(m_pSharedSurfaceTopology && pPeerTiles)
 	{
@@ -2648,8 +2688,14 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRe
 		{
 			if(Shared.m_Visibility != Visibility || Shared.m_vCells.size() != m_vProceduralGrid.size())
 			{
-				Shared.m_vCells.resize(m_vProceduralGrid.size());
-				QmBuildEntitySurfaceTopology(Width, Height, Shared.m_vCells, GetMaterial, ExtendMapBoundary);
+				Shared.m_vCells.reserve(m_vProceduralGrid.size());
+				while(Shared.m_vCells.size() < m_vProceduralGrid.size())
+				{
+					if(SliceBudget.Expired())
+						co_await std::suspend_always{};
+					Shared.m_vCells.resize(std::min(m_vProceduralGrid.size(), Shared.m_vCells.size() + 4096));
+				}
+				co_await BuildSurface(Shared.m_vCells);
 				Shared.m_Visibility = Visibility;
 			}
 			SurfaceTopology = Shared.m_vCells;
@@ -2660,12 +2706,14 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRe
 		}
 	}
 	if(SurfaceTopology.data() == m_vProceduralSurfaceTopology.data())
-		QmBuildEntitySurfaceTopology(Width, Height, m_vProceduralSurfaceTopology, GetMaterial, ExtendMapBoundary);
+		co_await BuildSurface(m_vProceduralSurfaceTopology);
 	bool CacheEdges = true;
 	for(int Y = 0; Y < Height; ++Y)
 	{
 		for(int X = 0; X < Width; ++X)
 		{
+			if(X % 256 == 0 && SliceBudget.Expired())
+				co_await std::suspend_always{};
 			const size_t Index = (size_t)Y * Width + X;
 			if(Visible(QmEntityGridType(m_vProceduralGrid[Index])))
 			{
@@ -2697,7 +2745,7 @@ void CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGradientRe
 	{
 		try
 		{
-			m_ProceduralWallRuns.Build(Width, Height, m_vProceduralGrid, m_vProceduralSurfaceTopology);
+			co_await m_ProceduralWallRuns.BuildSliced(Width, Height, m_vProceduralGrid, m_vProceduralSurfaceTopology);
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -2746,7 +2794,7 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 		return;
 	}
 	if(!m_ProceduralGridBuilt)
-		BuildProceduralGrid();
+		BuildProceduralGrid().Finish();
 	if(m_vProceduralGrid.empty() || m_pTiles == nullptr || m_ProceduralGridSize.x <= 0 || m_ProceduralGridSize.y <= 0 || Params.m_EntityOverlayVal <= 0)
 		return;
 	if(Graphics()->HasProceduralEntityBatch())
@@ -2768,7 +2816,7 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 	const int EndY = std::min(Range->m_Y1, m_ProceduralGridSize.y);
 
 	const int Width = m_ProceduralGridSize.x;
-	UpdateProceduralSurfaceTopology();
+	EnsureProceduralSurfaceTopology();
 	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	constexpr bool UseMaterialTexture = false;
@@ -2945,7 +2993,7 @@ void CRenderLayerEntityBase::RenderSdfDigits(int Value, float CenterX, float Cen
 void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParams &Params)
 {
 	if(!m_ProceduralGridBuilt)
-		BuildProceduralGrid();
+		BuildProceduralGrid().Finish();
 	if(m_vProceduralGrid.empty() || m_pTiles == nullptr || m_ProceduralGridSize.x <= 0 || m_ProceduralGridSize.y <= 0 || Params.m_EntityOverlayVal <= 0)
 		return;
 
@@ -2964,7 +3012,7 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 
 	const int Width = m_ProceduralGridSize.x;
 	const int Height = m_ProceduralGridSize.y;
-	UpdateProceduralSurfaceTopology();
+	EnsureProceduralSurfaceTopology();
 	const int ArcSegments = QmEntityArcSegments(ENTITY_CORNER_RADIUS * QmEntityPixelsPerWorldUnit(Graphics()));
 	const bool RoundedCorners = QmEntityUseRoundedCorners(Graphics());
 	auto Surface = [&](size_t Index) {
@@ -3103,8 +3151,8 @@ bool CRenderLayerEntityBase::ShouldRenderProceduralWallFill(const CRenderLayerPa
 	if(!UseProceduralWallSurface() || Params.m_EntityOverlayVal <= 0)
 		return false;
 	if(!m_ProceduralGridBuilt)
-		BuildProceduralGrid();
-	UpdateProceduralSurfaceTopology();
+		BuildProceduralGrid().Finish();
+	EnsureProceduralSurfaceTopology();
 	return m_HasWallTiles;
 }
 
@@ -3336,7 +3384,7 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 			Outline.m_Color = QmEntityApplyBrightness(Outline.m_Color, Motion.m_Brightness);
 		}
 	}
-	UpdateProceduralSurfaceTopology(HasGradient);
+	EnsureProceduralSurfaceTopology(HasGradient);
 	Graphics()->TextureClear();
 	Graphics()->BlendNormal();
 	Graphics()->QuadsBegin();
@@ -3644,7 +3692,7 @@ CMapLoadTask CRenderLayerEntityGame::Init()
 		m_LayerClip = LayerClip;
 	}
 	co_await PrepareDistantProceduralSurfaces(Plan, HasWallTiles);
-	BuildProceduralGrid();
+	co_await BuildProceduralGrid();
 }
 
 void CRenderLayerEntityGame::Unload()
@@ -3867,7 +3915,7 @@ CMapLoadTask CRenderLayerEntityFront::Init()
 		m_LayerClip = LayerClip;
 	}
 	co_await PrepareDistantProceduralSurfaces(Plan, HasWallTiles);
-	BuildProceduralGrid();
+	co_await BuildProceduralGrid();
 }
 
 void CRenderLayerEntityFront::Unload()
@@ -4051,7 +4099,7 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 	if(HasLabels && TextRender() && Graphics()->HasRoundedRectSdf() && Graphics()->HasRoundedRectSdfTexture())
 	{
 		co_await std::suspend_always{};
-		PrepareGlyphSdf();
+		co_await PrepareGlyphSdf();
 	}
 }
 
@@ -4072,6 +4120,7 @@ void CRenderLayerEntityTele::SetProceduralSurfacePeers(const CMapItemLayerTilema
 
 void CRenderLayerEntityTele::Unload()
 {
+	m_GlyphSdfTask = {};
 	CRenderLayerTile::Unload();
 	m_ProceduralTeleCells.Clear();
 	m_vProceduralTeleTopology.clear();
@@ -4096,15 +4145,15 @@ void CRenderLayerEntityTele::Unload()
 	}
 }
 
-bool CRenderLayerEntityTele::PrepareGlyphSdf()
+CMapLoadTask CRenderLayerEntityTele::PrepareGlyphSdf()
 {
 	const uint64_t Revision = TextRender()->GlyphAtlasRevision();
 	if(m_GlyphSdfRevision == Revision)
 	{
 		if(!m_GlyphSdf.IsValid() || m_GlyphSdf.IsNullTexture())
-			return false;
+			co_return;
 		if(Graphics()->IsTextureHandleAllocated(m_GlyphSdf))
-			return true;
+			co_return;
 	}
 	if(m_GlyphSdf.IsValid())
 		Graphics()->UnloadTexture(&m_GlyphSdf);
@@ -4116,27 +4165,44 @@ bool CRenderLayerEntityTele::PrepareGlyphSdf()
 	Image.m_Width = AtlasSize;
 	Image.m_Height = AtlasSize;
 	Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Image.m_pData = static_cast<uint8_t *>(calloc(AtlasSize * AtlasSize, 4));
-	if(!Image.m_pData)
-		return false;
+	std::unique_ptr<uint8_t, decltype(&free)> pPixels(static_cast<uint8_t *>(calloc(AtlasSize * AtlasSize, 4)), free);
+	if(!pPixels)
+		co_return;
+	CMapLoadSliceBudget SliceBudget;
 
 	for(size_t Index = 0; Index < m_aGlyphSizes.size(); ++Index)
 	{
+		if(SliceBudget.Expired())
+			co_await std::suspend_always{};
 		std::array<unsigned char, TELE_GLYPH_CELL * TELE_GLYPH_CELL> aPixels{};
 		ivec2 Size;
 		if(!TextRender()->RasterizeGlyphSdf(TELE_GLYPHS[Index], 40, aPixels.data(), TELE_GLYPH_CELL, Size))
-		{
-			Image.Free();
-			return false;
-		}
+			co_return;
 		m_aGlyphSizes[Index] = Size;
 		const size_t Offset = Index / TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL * AtlasSize + Index % TELE_GLYPH_COLUMNS * TELE_GLYPH_CELL;
 		for(int Row = 0; Row < Size.y; ++Row)
 			for(int Column = 0; Column < Size.x; ++Column)
-				Image.m_pData[(Offset + Row * AtlasSize + Column) * 4] = aPixels[Row * TELE_GLYPH_CELL + Column];
+				pPixels.get()[(Offset + Row * AtlasSize + Column) * 4] = aPixels[Row * TELE_GLYPH_CELL + Column];
 	}
+	if(Revision != TextRender()->GlyphAtlasRevision())
+		co_return;
+	Image.m_pData = pPixels.release();
 	m_GlyphSdf = Graphics()->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "tele-glyph-sdf");
-	return m_GlyphSdf.IsValid() && !m_GlyphSdf.IsNullTexture();
+}
+
+bool CRenderLayerEntityTele::EnsureGlyphSdf()
+{
+	const auto IsUsable = [&] { return m_GlyphSdf.IsValid() && !m_GlyphSdf.IsNullTexture() && Graphics()->IsTextureHandleAllocated(m_GlyphSdf); };
+	if(m_GlyphSdfTask.Done())
+	{
+		if(m_GlyphSdfRevision == TextRender()->GlyphAtlasRevision() && (IsUsable() || !m_GlyphSdf.IsValid() || m_GlyphSdf.IsNullTexture()))
+			return IsUsable();
+		m_GlyphSdfTask = PrepareGlyphSdf();
+	}
+	if(!Graphics()->IsIdle() || !m_GlyphSdfTask.RunUntil(CMapLoadTask::TClock::now() + QmLoadingFrameBudget(Graphics()->ScreenRefreshRate()).m_Resources / 6))
+		return false;
+	m_GlyphSdfTask = {};
+	return IsUsable();
 }
 
 bool CRenderLayerEntityTele::DrawGlyphSdfLabel(const char *pLabel, vec2 Center, float FontSize, float PixelSize, ColorRGBA Color)
@@ -4238,7 +4304,7 @@ bool CRenderLayerEntityTele::RenderTileLayerProcedural(const CRenderLayerParams 
 	const int TextOverlayLimit = std::max(g_Config.m_GfxTextOverlay, 1);
 	const bool DrawLabels = Params.m_RenderText && pTextRender != nullptr && (ScreenX1 - ScreenX0) / 32.0f <= Graphics()->ScreenWidth() / TextOverlayLimit &&
 				(ScreenY1 - ScreenY0) / 32.0f <= Graphics()->ScreenHeight() / TextOverlayLimit;
-	const bool GlyphSdf = DrawLabels && Sdf && Graphics()->HasRoundedRectSdfTexture() && PrepareGlyphSdf();
+	const bool GlyphSdf = DrawLabels && Sdf && Graphics()->HasRoundedRectSdfTexture() && EnsureGlyphSdf();
 	const ColorRGBA PreviousTextColor = DrawLabels ? pTextRender->GetTextColor() : ColorRGBA();
 	const ColorRGBA PreviousOutlineColor = DrawLabels ? pTextRender->GetTextOutlineColor() : ColorRGBA();
 	Graphics()->TextureClear();

@@ -26,6 +26,21 @@ TEST(SettingsSearchReveal, LocateRevokesThePreviewAndTheNextCardUsesTheTargetKey
 	qm_settings_reveal::Clear();
 }
 
+TEST(SettingsSearchReveal, ATitleOnlyLocateHighlightsOnlyItsTargetCardUntilExpiry)
+{
+	qm_settings_reveal::Clear();
+	EXPECT_TRUE(qm_settings_reveal::PublishRequest("deck:tclient-configs-actions", {}));
+	EXPECT_TRUE(qm_settings_reveal::TargetsCard("deck:tclient-configs-actions"));
+	EXPECT_FALSE(qm_settings_reveal::TargetsCard("tclient:cursor"));
+	{
+		const qm_settings_reveal::CCardScope Card("deck:tclient-configs-actions", nullptr, true);
+		EXPECT_FALSE(qm_settings_reveal::ShouldReveal("Config Filters", nullptr));
+	}
+	qm_settings_reveal::State().m_ExpireSeconds = qm_settings_reveal::NowSeconds() - 1.0;
+	EXPECT_FALSE(qm_settings_reveal::TargetsCard("deck:tclient-configs-actions"));
+	qm_settings_reveal::Clear();
+}
+
 TEST(SettingsSearchReveal, ReplacingPreviewsDoesNotLeaveDanglingKeys)
 {
 	qm_settings_reveal::Clear();

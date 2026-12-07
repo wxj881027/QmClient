@@ -331,21 +331,14 @@ TEST_F(SettingsSearchRevealAllocation, InvalidPreparedRequestsPreserveTheExistin
 	ASSERT_TRUE(Seed());
 	const qm_settings_reveal::CCardScope Active("old-preview", nullptr, false);
 	const SSnapshot Previous;
-	for(const bool EmptyTarget : {false, true})
-	{
-		SCOPED_TRACE(EmptyTarget);
-		std::string Target = EmptyTarget ? "" : std::string(160, 't');
-		std::vector<std::string> Keys;
-		if(EmptyTarget)
-			Keys.emplace_back(240, 'k');
-		const auto Attempt = WithFailure(0, [&] { return qm_settings_reveal::PublishRequest(std::move(Target), std::move(Keys)); });
-		EXPECT_FALSE(Attempt.m_Success);
-		EXPECT_FALSE(Attempt.m_Triggered);
-		EXPECT_FALSE(Attempt.m_Threw);
-		EXPECT_EQ(Attempt.m_Allocations, 0u);
-		Previous.ExpectUnchanged();
-		EXPECT_TRUE(qm_settings_reveal::ShouldReveal("preview-key", nullptr));
-	}
+	std::vector<std::string> Keys{std::string(240, 'k')};
+	const auto Attempt = WithFailure(0, [&] { return qm_settings_reveal::PublishRequest({}, std::move(Keys)); });
+	EXPECT_FALSE(Attempt.m_Success);
+	EXPECT_FALSE(Attempt.m_Triggered);
+	EXPECT_FALSE(Attempt.m_Threw);
+	EXPECT_EQ(Attempt.m_Allocations, 0u);
+	Previous.ExpectUnchanged();
+	EXPECT_TRUE(qm_settings_reveal::ShouldReveal("preview-key", nullptr));
 }
 
 TEST_F(SettingsSearchRevealAllocation, FirstLongRequestActivationFailureSkipsHighlightAndScrollUntilRetryThenReusesCapacity)

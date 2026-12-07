@@ -6,6 +6,15 @@ namespace
 		{Localizable("Themes directory"), nullptr, "主题目录"},
 		{nullptr, "cl_menu_map", nullptr},
 		{nullptr, "cl_skip_start_menu", nullptr},
+		{Localizable("Checking Steam..."), nullptr, "正在检测 Steam…"},
+		{Localizable("Enter the Steam client program path, without command arguments"), nullptr, "填写 Steam 客户端程序路径，不要附带启动参数"},
+		{Localizable("Launch Steam automatically when starting externally"), "qm_steam_auto_launch", "从外部启动时自动启动 Steam"},
+		{Localizable("Manual Steam path is invalid; using automatic detection"), nullptr, "手动填写的 Steam 路径无效，已使用自动检测"},
+		{Localizable("Steam client path (leave empty to detect automatically)"), "qm_steam_client_path", "Steam 客户端路径（留空自动检测）"},
+		{Localizable("Steam is installed"), nullptr, "Steam 已安装"},
+		{Localizable("Steam is installed but not running"), nullptr, "Steam 已安装，尚未启动"},
+		{Localizable("Steam is running"), nullptr, "Steam 已运行"},
+		{Localizable("Steam not found"), nullptr, "未找到 Steam"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-client", deck_general_client);
 }
@@ -105,7 +114,7 @@ namespace
 		{Localizable("Configuration packages"), nullptr, "配置包 打包 qmconfig"},
 		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
-		{Localizable("Chat Binds"), nullptr, "聊天绑定"},
+		{Localizable("Bind Menus"), nullptr, "绑定菜单"},
 		{Localizable("Settings file"), nullptr, "设置文件"},
 		{Localizable("Saves file"), nullptr, "存档密码文件"},
 		{Localizable("Config directory"), nullptr, "配置目录（cfg）"},

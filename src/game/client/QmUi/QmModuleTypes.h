@@ -64,6 +64,7 @@ namespace qm_module
 		Console,
 		SpectatorMode,
 		ChatCompletion,
+		Timers,
 		Count,
 	};
 

@@ -31,6 +31,9 @@
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Копировать все берёт только отфильтрованные строки, поэтому сначала очистите поиск, если нужен весь список.
 
+"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
+== Циклическая смена оттенка Tee работает только с пользовательскими цветами и ничего не делает, пока включена радужная опция Tee в TClient.
+
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 == «Источник данных» определяет только состав каталога и не зависит от загрузок; один скин может входить в несколько каталогов.
 
@@ -46,12 +49,6 @@
 "Hook strength scope" limits which players get the marker, so pick "All" if it seems missing.
 == Область силы крюка ограничивает, кому ставится метка, поэтому выбирайте Все, если её не видно.
 
-"Ingame mouse sens." changes your aim, so adjust it in small steps and test it on a warm-up map.
-== Чувствительность мыши (игра) напрямую меняет прицел, поэтому правьте её мелкими шагами и проверяйте на разминочной карте.
-
-"None" hides all name plates including your own team, so choose "Others" if you only want a cleaner screen.
-== Вариант Нет скрывает все таблички, включая вашу команду, поэтому выбирайте Другие, если просто нужен чистый экран.
-
 "Scoreboard filter" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty.
 == Фильтр оставляет только игроков с подходящим именем или кланом; если таблица кажется пустой, очистите фильтр.
 
@@ -60,9 +57,6 @@
 
 "Switch weapon on pickup" grabs whatever you walk over, which can override the weapon you wanted to keep.
 == Переключать оружие при подборе хватает всё, на что вы наступаете, и может заменить оружие, которое вы хотели сохранить.
-
-"Use original style" hides the color and countdown options below it.
-== При включённом использовании исходного стиля параметры цвета и отсчёта под ним скрываются.
 
 "X alignment hint with me" colors another player's X after it matches yours for the set "Detection time".
 == Подсказка совпадения X со мной окрашивает X другого игрока, когда он совпадает с вашим в течение заданного времени обнаружения.
@@ -492,9 +486,6 @@ A screenshot with this name already exists
 A Tee
 == Игрок
 
-A very large cursor can hide small UI elements underneath it.
-== Слишком крупный курсор может скрывать мелкие элементы интерфейса под собой.
-
 A vote is currently active.
 == Голосование в данный момент активно.
 
@@ -542,12 +533,6 @@ Active: Hook
 
 Add
 == Добавить
-
-Add [group] [clan] [reason]:
-== Добавить [группа] [клан] [причина]:
-
-Add [group] [name] [reason]:
-== Добавить [группа] [имя] [причина]:
 
 Add a bind to the bindwheel
 == Добавить привязку на колёсико привязок
@@ -614,9 +599,6 @@ Add a rcon key
 
 Add a server as a favorite
 == Добавить сервер в избранное
-
-Add a shortcut, then use it in chat to send the text.
-== Добавьте ярлык, затем используйте его в чате, чтобы отправить текст.
 
 Add a skin as a favorite
 == Добавить скин в избранное
@@ -696,14 +678,8 @@ Add latency for antiping (0 to disable)
 Add one
 == Добавить один
 
-Add one shortcut per message; it is used when the target is on the list.
-== Для каждого сообщения добавьте отдельный ярлык: он сработает, если адресат есть в списке.
-
 Add options below
 == Добавьте пункты ниже
-
-Add or edit entries, then use the bind in chat to send the text.
-== Добавьте или измените записи, затем отправьте текст привязкой в чате.
 
 Add or update a bind wheel
 == Добавить или обновить колесо привязок
@@ -717,12 +693,6 @@ Add players or groups, then choose which markers and chat highlights apply to th
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
 == Добавьте правила в список правил, заполните текст ответа, затем в ограничениях срабатывания включите автоответ по ключевым словам и задайте задержку автоответа.
 
-Add team clan:
-== Добавить дружественный клан:
-
-Add team name:
-== Добавить дружественное имя:
-
 Add the entire clan '%s' to '%s'
 == Добавить весь клан «%s» в «%s»
 
@@ -734,12 +704,6 @@ Add to queue
 
 Add to war list
 == Добавить в список врагов
-
-Add war clan:
-== Добавить враждебный клан:
-
-Add war name:
-== Добавить враждебное имя:
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Добавить/удалить ID клиентов для наблюдения только за ними (-1 для сброса)
@@ -768,9 +732,6 @@ Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 == Адрес для привязки внешней консоли. Всё, кроме "localhost", опасно.
 
-Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
-== Добавляет обводку скина, толстые скины, праздничный префикс скинов, цикл оттенка и предпросмотр утопления с одной твёрдой стеной и клетками заморозки.
-
 Adds a specific war entry
 == Добавляет конкретную запись войны
 
@@ -785,9 +746,6 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Добавляет в HUD строки со временем жизни, числом спасений и заморозок, соотношением хука влево/вправо и полосу прогресса карты.
-
-Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status.
-== Добавляет в HUD строки для зажатых клавиш, состояния молота, управления dummy и состояния копии dummy.
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Добавляет в таблицу счёта проверку очков, показ после смерти, прокрутку для людных серверов и фильтр по имени.
@@ -1124,6 +1082,9 @@ APP ID
 
 Appearance
 == Внешний вид
+
+Appearance of help bubbles
+== Внешний вид всплывающих подсказок
 
 Append saved word list chunk
 == Добавить сохранённый фрагмент списка слов
@@ -1553,9 +1514,6 @@ Automates what happens right after a hammer wakes your frozen tee: unspec, tee s
 
 Automatic (Shengyan service)
 == Автоматически (служба Shengyan)
-
-Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
-== Автоответ в чате, когда кто-то пишет заданное вами ключевое слово; по желанию отправляет ваш dummy.
 
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 == Автозапись демо, снимки по завершении игры и экспорт в CSV, их лимиты файлов и папки сохранения, а также водяные знаки на снимках.
@@ -2175,9 +2133,6 @@ Camera drift intensity (0-200)
 Camera drift smoothness (0=instant, 100=smoothest)
 == Плавность дрейфа камеры (0=мгновенно, 100=максимально плавно)
 
-Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio.
-== Эффекты камеры в игре: дрейф камеры, FOV в зависимости от скорости, мгновенный обратный зум, масштаб интерфейса и фиксированное соотношение сторон.
-
 Camera follow cursor dead zone
 == Мёртвая зона следования камеры за курсором
 
@@ -2412,6 +2367,9 @@ Changes: %d
 Changing name to %s near finish
 == Смена имени на %s возле финиша
 
+Character effects
+== Эффекты персонажа
+
 Chat
 == Чат
 
@@ -2420,9 +2378,6 @@ Chat background color
 
 Chat beep volume
 == Громкость звукового сигнала чата
-
-Chat Binds
-== Чат-привязки
 
 Chat box width
 == Ширина окна чата
@@ -2456,6 +2411,9 @@ Chat command
 
 Chat command (e.g. showall 1)
 == Команда чата (например: showall 1)
+
+Chat completion appearance
+== Chat completion appearance
 
 Chat emoji completion
 == Автодополнение эмодзи в чате
@@ -2631,6 +2589,9 @@ Choose flag
 Choose folder
 == Выбрать папку
 
+Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+== Отсчёт переключателя можно показывать рядом с Tee, на динамическом острове или в обоих местах.
+
 Choose Logo (PNG / WebP)
 == Выбрать логотип (PNG / WebP)
 
@@ -2805,9 +2766,6 @@ Clearable text...
 Clears the voting options
 == Очищает варианты голосования
 
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
-== Нажмите «Файл настроек», «Файл сохранений», «Каталог конфигурации», «Личные идентификаторы», «Список врагов» или «Привязки чата», чтобы открыть это место, затем используйте «Пакеты конфигурации» для экспорта или импорта всего набора.
-
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Нажмите клавишу на картинке клавиатуры или в разделе мыши, затем добавьте команду через Добавить действие либо перенесите готовую привязку кнопкой захвата.
 
@@ -2846,9 +2804,6 @@ Click the key field next to "Vote yes" and "Vote no" and press the key you want 
 
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
 == Щёлкните поле клавиши рядом с действием вроде прыжка или крюка и нажмите нужную клавишу: ожидающее поле примет следующее нажатие.
-
-Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
-== Щёлкните поле клавиши рядом с действием вроде таблицы лидеров, режима наблюдения или кругового меню и нажмите нужную клавишу.
 
 Click to add this community to favorites
 == Нажмите, чтобы добавить это сообщество в избранное
@@ -3011,6 +2966,9 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == Окрашивает ореол вокруг каждого Tee по его команде в гонке, чтобы легко отличать союзников от соперников.
+
+Colors for chat command and emoji completion
+== Colors for chat command and emoji completion
 
 Colors of the hook collision line, in case of a possible collision with:
 == Цвета линии захвата при возможном столкновении с:
@@ -3194,6 +3152,9 @@ Configure health, ammo, timer, and race HUD
 
 Configure HJ unfreeze assistance
 == Configure HJ unfreeze assistance
+
+Configure hook and switch countdowns
+== Настройка отсчёта для крюка и переключателей
 
 Configure hook range and collision guide lines
 == Configure hook range and collision guide lines
@@ -3390,6 +3351,12 @@ Console command
 Console command color
 == Консоль: цвет команд
 
+Console command executed after joining server
+== Команда консоли, выполняемая после подключения к серверу
+
+Console command executed before connecting to server
+== Команда консоли, выполняемая перед подключением к серверу
+
 Console font size
 == Консоль: размер шрифта
 
@@ -3495,6 +3462,9 @@ Controller jitter tolerance
 Controls
 == Управление
 
+Controls / Bindings
+== Управление / клавиши
+
 Controls demo recording and playback behavior.
 == Управляет записью и воспроизведением демо.
 
@@ -3506,9 +3476,6 @@ Controls laser shape, glow and animation.
 
 Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur.
 == Управляет формой и цветами, общими для всего интерфейса: кривая углов, торцы капсул, поверхности, акцент, фоны элементов управления и всплывающих панелей, режим цвета текста и размытие.
-
-Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers.
-== Определяет, что показывать рядом с именами других игроков: клан-теги, отметки друзей, идентификаторы клиентов.
 
 Converse
 == Продолжить личное сообщение
@@ -3914,9 +3881,6 @@ Cut points can only land on keyframes. Smaller values add more cut points and la
 
 Cut segments
 == Отрезки обрезки
-
-Cute:
-== Мило:
 
 Cyber
 == Кибер
@@ -4584,9 +4548,6 @@ Do not show Tees visible on screen
 Do not translate server messages
 == Не переводить сообщения сервера
 
-Do not use it to spam: servers may punish repeated automatic messages.
-== Не используйте для спама: серверы могут наказать за повторяющиеся автоматические сообщения.
-
 Document too large for the editor (%d of %d bytes)
 == Документ слишком большой для редактора клиента (%d из %d байт)
 
@@ -5037,6 +4998,9 @@ Dumps the antibot status
 Duplicate
 == Дублировать
 
+Duplicate chat shortcut title
+== Название чат-команды уже используется
+
 Duration
 == Длительность
 
@@ -5148,9 +5112,6 @@ Edit player and dummy identity information
 Edit skin texture
 == Редактировать текстуру скина
 
-Edit the name and clan fields; the dummy keeps its own values.
-== Отредактируйте поля имени и клана; у дамми свои значения.
-
 Edit touch controls
 == Редактировать сенсорное управление
 
@@ -5180,9 +5141,6 @@ Elastic back
 
 Elastic feel of the ESC menu sliding in from the top
 == Упругость появления меню ESC сверху
-
-Elements too close to the edges overlap on ultrawide screens.
-== Элементы, стоящие слишком близко к краям, на ультрашироких экранах перекрываются.
 
 Elevated
 == Повышено
@@ -5601,12 +5559,6 @@ Enable Tee trail
 Enable tee trails
 == Включить следы ти
 
-Enable the badges you want; tune the nameplate size where it overlaps the game view.
-== Включите нужные значки; если они перекрывают игровое поле, настройте размер таблички с именем.
-
-Enable the DDRace elements you use and set their scale.
-== Включите нужные элементы DDRace и задайте их масштаб.
-
 Enable the finished indicator and wait for player data
 == Включите индикатор прохождения и дождитесь данных игрока
 
@@ -5615,6 +5567,9 @@ Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then s
 
 Enable the guide line, then set its length, style and colors.
 == Включите линию столкновения, затем задайте её длину, стиль и цвета.
+
+Enable the hook countdown to customize its size, colors, and endless-hook indicator.
+== Включите отсчёт крюка, чтобы настроить размер, цвета и индикатор бесконечного крюка.
 
 Enable the indicator; choose its distance mode and whether war-list players get a different color.
 == Включите индикатор, выберите режим расстояния и то, получат ли игроки из war-list другой цвет.
@@ -6198,9 +6153,6 @@ Fallback group
 Fast encode
 == Быстрое кодирование
 
-Fast flashing colors are hard to read, so keep the speed moderate.
-== Быстро мигающие цвета плохо читаются, поэтому держите скорость умеренной.
-
 Fast input
 == Быстрый ввод
 
@@ -6212,9 +6164,6 @@ Fast input changes how inputs are timed, so disable it if a server reports unusu
 
 Fast input others
 == Быстрый ввод для других
-
-Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line.
-== Готовые клавиши для частых действий с дамми, прицеливанием и спасением: HDF, DF, прицел под 45°, прыжки в стороны и линия траектории оружия.
 
 Fast practice
 == Быстрая тренировка
@@ -6408,9 +6357,6 @@ First page in console
 Fit view
 == Вписать в кадр
 
-Fix the problems in this cfg before applying it
-== Сначала исправьте проблемы в этом cfg, затем применяйте
-
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == На переполненных серверах строки таблицы имеют фиксированную высоту, остальных игроков просматривайте колесом мыши
 
@@ -6431,12 +6377,6 @@ Flag grab: player side
 
 Flag returned
 == Флаг возвращён
-
-Flags are cosmetic and can be hidden by other clients.
-== Флаги косметические, и другие клиенты могут их скрывать.
-
-Flip:
-== Отразить:
 
 Fluid
 == Жидкость
@@ -6761,9 +6701,6 @@ Fun
 
 Function row
 == Ряд F-клавиш
-
-Functions
-== Функции
 
 Game
 == Игра
@@ -7902,14 +7839,8 @@ Initializing assets
 Initializing components
 == Инициализация компонентов
 
-Initializing layers
-== Инициализация слоёв
-
 Initializing map layers
 == Инициализация слоёв карты
-
-Initializing map logic
-== Инициализация логики карты
 
 Ink: Paper Bloom
 == Тушь: цветение на бумаге
@@ -8270,9 +8201,6 @@ Keep it small and in a corner; a large overlay covers the map and hides what mat
 
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
 == Держите её маленькой и у края: подсказка рисуется поверх карты и может закрыть блок, в который вы целитесь.
-
-Keep messages short so they fit in one chat line.
-== Делайте сообщения короткими, чтобы они помещались в одну строку чата.
 
 Keep square inside game window
 == Удерживать квадрат внутри окна игры
@@ -8640,9 +8568,6 @@ Legacy wheel
 Length
 == Длительность
 
-Lenny:
-== Ленни:
-
 Let server start ghost
 == Разрешить серверу запускать ghost
 
@@ -8859,12 +8784,6 @@ Loading demo files
 Loading demo info
 == Загрузка информации о демо
 
-Loading ghost files
-== Загрузка файлов призраков
-
-Loading map
-== Загрузка карты
-
 Loading map file from storage
 == Загрузка файла карты из хранилища
 
@@ -9077,15 +8996,6 @@ Manage personal identities and add identity entries to bind menus
 
 Manage the skin rotation queue
 == Управление очередью ротации скинов
-
-Manages additional custom chat shortcuts that do not belong to the other groups.
-== Управляет дополнительными своими ярлыками чата, не входящими в другие группы.
-
-Manages chat shortcuts aimed at players on your war list.
-== Управляет быстрыми сообщениями для игроков из списка врагов.
-
-Manages the kaomoji shortcuts used by chat binds.
-== Управляет ярлыками каомодзи для чат-привязок.
 
 Manga: Ink Slash
 == Манга: чернильный разрез
@@ -9825,9 +9735,6 @@ Mute when not active
 Mute when window inactive
 == Отключить звук при неактивном окне
 
-Mute:
-== Заглушить:
-
 Muted
 == Заглушён
 
@@ -10013,9 +9920,6 @@ Nameplate X alignment hint highlight color
 
 Nameplates
 == Именные таблички
-
-Names are sent to the server and shown to other players.
-== Имена отправляются на сервер и видны другим игрокам.
 
 Native scale (1.0)
 == Нативный масштаб (1.0)
@@ -10863,9 +10767,6 @@ Optional start and end time in seconds. Leave both empty to export the whole dem
 Options
 == Параметры
 
-Options here affect networking or identity; test on a server before using them in matches.
-== Настройки здесь влияют на сеть или идентичность; проверьте их на сервере, прежде чем использовать в матчах.
-
 Or visit DDNet.org
 == Или посетите DDNet.org
 
@@ -11213,9 +11114,6 @@ Pick "Stable" or "Preview", enable or disable "Check for updates automatically",
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Выберите пресет цвета или свой цвет, затем обычное или жирное начертание.
-
-Pick a country for each player.
-== Выберите страну для каждого игрока.
 
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 == Выберите семейство; если у него несколько начертаний, возьмите то, что читается в мелком размере.
@@ -12780,12 +12678,6 @@ Remote console password for moderator (limited access)
 Remove
 == Удалить
 
-Remove [group] [clan]:
-== Удалить [группа] [клан]:
-
-Remove [group] [name]:
-== Удалить [группа] [имя]:
-
 Remove a bind from the bindwheel
 == Удалить привязку с колёсика привязок
 
@@ -12869,21 +12761,6 @@ Remove right to vote from player with client ID
 
 Remove right to vote from player with IP address
 == Лишить права голоса игрока с IP-адресом
-
-Remove shortcuts you no longer use to keep the list readable.
-== Удаляйте ненужные ярлыки, чтобы список оставался читаемым.
-
-Remove team clan:
-== Удалить дружественный клан:
-
-Remove team name:
-== Удалить дружественное имя:
-
-Remove war clan:
-== Удалить враждебный клан:
-
-Remove war name:
-== Удалить враждебное имя:
 
 Removed %s from friends
 == %s удален из друзей
@@ -13049,6 +12926,9 @@ Replace all
 
 Replace all friends
 == Заменить всех друзей
+
+Replace binding
+== Заменить привязку
 
 Replace entity and wall textures with procedural fills and effects
 == Заменяет текстуры сущностей и стен процедурной заливкой и эффектами.
@@ -13362,9 +13242,6 @@ Review and edit custom key bindings
 Review and reset changed configuration values
 == Review and reset changed configuration values
 
-Review the entries and change only what you understand; defaults are tuned for normal play.
-== Проверьте записи и меняйте только то, что понимаете; значения по умолчанию рассчитаны на обычную игру.
-
 Reviews configuration values that differ from their defaults and resets them.
 == Показывает настройки, отличающиеся от значений по умолчанию, и сбрасывает их.
 
@@ -13503,9 +13380,6 @@ Run selected commands after joining a server
 Run server
 == Запустить сервер
 
-Runs commands automatically when you connect to a server, split into a connect part and a join part.
-== Автоматически выполняет команды при подключении к серверу, разделив их на часть подключения и часть входа.
-
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Запускает вашу личную копию карты, а сервер оставляет вашего настоящего ти на месте входа; в комплекте таймер забега и привязки команд практики.
 
@@ -13631,9 +13505,6 @@ Save-function is disabled on this server
 
 Saved
 == Сохранено
-
-Saved and applied %d binds
-== Сохранено и применено привязок: %d
 
 Saved with your title and shared with other QmClient players.
 == Сохраняется вместе с титулом и передаётся другим игрокам QmClient.
@@ -13956,9 +13827,6 @@ Selecting download source...
 Selection
 == Выбор
 
-Selects the country flag shown for you and for the dummy.
-== Выбирает флаг страны для вас и для дамми.
-
 Self
 == Себя
 
@@ -14039,9 +13907,6 @@ Sends a command to the antibot
 
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 == Отправляет сохранённый файл .map из клиента на публичный тестовый сервер и показывает прогресс и ошибки.
-
-Sends an automatic chat reply when someone whispers you while you are muted or away.
-== Автоматически отвечает в чате, когда вам шепчут, а вы в муте или отошли.
 
 Separate Dynamic Island
 == Отделить от Dynamic Island
@@ -14244,14 +14109,8 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == Устанавливает один из двух режимов спасения (авто или вручную). Выводит текущий режим, если аргументы не указаны.
 
-Sets player and dummy name, clan and identity information.
-== Задаёт имя игрока и дамми, клан и сведения об идентичности.
-
 Sets the position, size and text style of the status bar.
 == Задаёт положение, размер и стиль текста строки состояния.
-
-Sets the scale of the in-game cursor.
-== Задаёт масштаб курсора в игре.
 
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 == Задаёт размер готового видео; «По размеру окна» использует текущее разрешение рендера.
@@ -14333,9 +14192,6 @@ Short pain voice
 
 Short server names
 == Короткие названия серверов
-
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
-== Ярлыки для открытия файла настроек, файла сохранений, каталога конфигурации, личных идентификаторов, списка врагов и привязок чата, а также пакеты конфигурации.
 
 Shotgun
 == Дробовик
@@ -15513,9 +15369,6 @@ Shows your tee and dummy side by side so you can set skin, colors and default ey
 Shrink
 == Свернуть
 
-Shrug:
-== Пожатие плечами:
-
 Shuffle skin queue
 == Перемешать очередь скинов
 
@@ -16163,12 +16016,6 @@ Start skin queue from a random position when entering a map
 
 Start the export paused
 == Начать экспорт на паузе
-
-Start with one or two rows; all four at once crowd the corner during a run.
-== Начните с одной-двух строк; все четыре разом перегружают угол во время прохождения.
-
-Starts Steam automatically when the client is launched from outside, so Steam records your playtime.
-== Автоматически запускает Steam при запуске клиента извне, чтобы Steam учитывал ваше игровое время.
 
 Statboard
 == Статистика
@@ -17007,9 +16854,6 @@ The FPS at which the recorder should record replay.
 The identity menu is full.
 == Меню идентичностей заполнено.
 
-The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
-== Клавиша запуска только переключает режим: саму эмоцию вы по-прежнему выбираете обычной клавишей эмоций.
-
 The list only affects your client and is not shared with other players.
 == Список действует только в вашем клиенте и не передаётся другим игрокам.
 
@@ -17072,9 +16916,6 @@ The server rejected the map upload.
 
 The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
 == Префикс скина применяется только к резервному скину по умолчанию и скину замёрзшего ниндзя; браузер скинов и другие карточки сохраняют исходные имена.
-
-The two keys that cast your vote: one for yes and one for no.
-== Две клавиши для голосования: одна за, другая против.
 
 The update channel, automatic update checks, install-on-exit behavior and the current update status.
 == Канал обновлений, автоматическая проверка обновлений, установка при выходе и текущее состояние обновления.
@@ -17141,6 +16982,9 @@ These options are independent, so enable only the features you use to keep chat 
 
 These options only change prediction on your client; what other players see is not affected.
 == Эти параметры меняют предсказание только в вашем клиенте и не влияют на то, что видят другие игроки.
+
+These references will stop working:
+== Следующие ссылки перестанут работать:
 
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 == Управление рассуждениями зависит от сервера модели. Его настройки по умолчанию не гарантируют отключение рассуждений.
@@ -17277,9 +17121,6 @@ Tick "Enable 3D background particles", pick a "Particle type", then set "Particl
 Tick "Enable voice", then open "Advanced options" to pick "Input device" and "Output device"; "Auto unmute when speaking" frees your mute key.
 == Отметьте включить голос, откройте дополнительные параметры и выберите устройство ввода и вывода; автоснятие мьюта при речи освобождает клавишу мьюта.
 
-Tick "Launch Steam automatically when starting externally"; if Steam is not found, type its path or press "Detect Steam again".
-== Включите автозапуск Steam при внешнем старте; если Steam не найден, укажите путь или нажмите повторно найти Steam.
-
 Tick "Position jump hint", then move it with "Horizontal position" and "Vertical position" in percent and pick a readable "Font size".
 == Включите показ подсказки прыжка, сдвиньте её положением по горизонтали и положением по вертикали в процентах и выберите читаемый размер шрифта.
 
@@ -17399,6 +17240,9 @@ Timer is displayed in %s
 
 Timer isn't displayed.
 == Таймер не отображается.
+
+Timers
+== Таймеры
 
 Timestamp
 == Временная метка
@@ -17646,6 +17490,15 @@ Too many translation tasks
 Toolbox page
 == Страница инструментов
 
+Tools
+== Инструменты
+
+Tooltip preview
+== Предпросмотр подсказки
+
+Tooltips
+== Подсказки
+
 Top
 == Сверху
 
@@ -17703,9 +17556,6 @@ Trails add drawing work, so lower the length on low-end machines.
 Translate
 == Перевести
 
-Translate ID:
-== ID перевода:
-
 Translate keys before interpreting them, respect keyboard layout
 == Переводить клавиши перед их интерпретацией, учитывать раскладку клавиатуры
 
@@ -17726,9 +17576,6 @@ Translate outgoing messages to
 
 Translate received messages to
 == Язык перевода входящих
-
-Translate:
-== Перевести:
 
 Translated chat text size as a percentage of the original text (50-100)
 == Размер текста перевода чата в процентах от размера исходного текста (50-100)
@@ -17825,6 +17672,9 @@ Trying Axiom dummy auto login
 
 Trying to determine UDP connectivity…
 == Попытка определить UDP-соединение…
+
+Tune additional world and player effects
+== Tune additional world and player effects
 
 Tune in zone a variable to value
 == Настроить переменную в зоне a на значение
@@ -17942,9 +17792,6 @@ Turns the Tee skin outline on or off.
 
 Tutorial
 == Обучение
-
-Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
-== Настраивает верхнюю капсулу HUD и её дополнения: цвет фона, команду, название песни, отсчёты хука и переключения.
 
 Twinkle strength
 == Сила мерцания
@@ -18156,9 +18003,6 @@ Unfinished maps
 Unfinished maps are shown first
 == Незавершённые карты отображаются первыми
 
-Unflip:
-== Отменить отражение:
-
 Unfreeze
 == Разморозка
 
@@ -18258,9 +18102,6 @@ Unmute player with IP address
 Unmute player with list index
 == Снять заглушение с игрока по индексу в списке
 
-Unmute:
-== Снять заглушение:
-
 Unmuted
 == Звук включён
 
@@ -18287,9 +18128,6 @@ Unterminated quote
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Снимите галочки «Показывать большие эмоции других игроков» и «Показывать запущенные эмоции», чтобы меньше отвлекаться. Нажав на клавишу запуска эмоций, назначьте переключатель этого режима.
-
-Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
-== Снимите галочку использовать исходный стиль, чтобы открыть цвет фона, настройки отсчёта и постоянный показ песни с исполнителем; показ команды работает в обоих стилях.
 
 Untitled
 == Без названия
@@ -18645,9 +18483,6 @@ Very high
 Very high quality, very slow
 == Очень высокое качество, очень медленно
 
-Very long kaomoji are split by the chat length limit.
-== Слишком длинные каомодзи разбиваются из-за ограничения длины чата.
-
 Very thick borders make text look blurry; keep them near the defaults.
 == Слишком толстые границы делают текст размытым; держитесь близко к значениям по умолчанию.
 
@@ -18867,9 +18702,6 @@ Vote yes
 Vote yes/no
 == Голосовать да/нет
 
-Votes often appear while you are still moving, so keep both keys easy to reach.
-== Голосования часто появляются на ходу, поэтому держите обе клавиши под рукой.
-
 Voting
 == Голосование
 
@@ -19028,9 +18860,6 @@ Weapon switch rotation
 
 Weapon teleport
 == Оружейный телепорт
-
-Weapon Trajectory
-== Траектория оружия
 
 Weapon trajectory
 == Траектория оружия
@@ -19322,9 +19151,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == Напишите описание здесь
-
-Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized.
-== Напишите текст ответа; выберите, срабатывает ли он для игроков в муте и открывается ли панель свёрнутой.
 
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 == Когда ваш ти при падении в воду погибает, автоматически отправляет сообщение в чат и, по желанию, эмоцию.
@@ -19887,10 +19713,6 @@ Convenience options for chat, the scoreboard and tune zones.
 == Дополнительные параметры чата, таблицы счёта и зон настроек.
 
 [card-wiki]
-Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
-== Пользовательские темы помещаются в каталог themes; после добавления файлов обновите список. Расположение файлов настроек, сохранений и профилей указано в карточке «Файлы конфигурации».
-
-[card-wiki]
 Enable a music source to display its lyrics.
 == Включите источник музыки для показа текста песни.
 
@@ -20141,6 +19963,18 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Использовать действие
+
+[Settings tab]
+Gameplay
+== Геймплей
+
+[Settings tab]
+Profiles
+== Профили
+
+[Settings tab]
+Social
+== Социальное
 
 [Show name plates]
 All

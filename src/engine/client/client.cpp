@@ -76,6 +76,7 @@
 #include <engine/shared/protocolglue.h>
 #include <engine/shared/qm_background_refresh.h>
 #include <engine/shared/qm_default_profile.h>
+#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/shared/qm_removed_config.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/shared/rust_version.h>
@@ -101,7 +102,11 @@
 #include <game/client/components/qmclient/screenshot_clipboard.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
 #include <game/client/frame_scheduler.h>
+#include <game/collision.h>
+#include <game/layers.h>
 #include <game/localization.h>
+#include <game/map/map_render_items.h>
+#include <game/mapitems.h>
 #include <game/version.h>
 
 #if defined(CONF_VIDEORECORDER)
@@ -128,6 +133,7 @@ namespace
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <exception>
 #include <iterator>
@@ -153,13 +159,18 @@ class CMapLoadJob final : public IJob
 {
 	IStorage *m_pStorage;
 	std::vector<std::string> m_vPaths;
+	std::string m_SearchMap;
+	std::string m_DownloadTemp;
 	std::optional<SHA256_DIGEST> m_WantedSha256;
 	unsigned m_WantedCrc;
 	std::unique_ptr<CMap> m_pLoadedMap;
+	CLayers m_LoadedLayers;
+	std::shared_ptr<CCollision> m_pPreparedCollision;
 	std::string m_LoadedPath;
 	std::string m_Error;
 	double m_ElapsedMs = 0.0;
 	bool m_Success = false;
+	bool m_DownloadPublishFailed = false;
 
 protected:
 	void Run() override
@@ -167,31 +178,51 @@ protected:
 		const auto Start = std::chrono::steady_clock::now();
 		try
 		{
-			for(const std::string &Path : m_vPaths)
+			if(!m_DownloadTemp.empty() && State() != STATE_ABORTED &&
+				!map_download::Publish(*m_pStorage, m_DownloadTemp.c_str(), m_vPaths.front().c_str()))
 			{
+				m_DownloadPublishFailed = true;
+				return;
+			}
+			const auto LoadCandidate = [&](const std::string &Path) {
 				if(State() == STATE_ABORTED)
-					break;
+					return false;
 				auto pCandidate = std::make_unique<CMap>(m_pStorage);
-				if(!pCandidate->Load(Path.c_str(), IStorage::TYPE_ALL))
-					continue;
-				if(State() == STATE_ABORTED)
-					break;
+				if(!pCandidate->Load(Path.c_str(), IStorage::TYPE_ALL) || State() == STATE_ABORTED)
+					return false;
 
 				if(m_WantedSha256.has_value() && pCandidate->Sha256() != m_WantedSha256.value())
 				{
 					m_Error = "map differs from the server (SHA-256 mismatch)";
-					continue;
+					return false;
 				}
 				if(!m_WantedSha256.has_value() && m_WantedCrc != 0 && pCandidate->Crc() != m_WantedCrc)
 				{
 					m_Error = "map differs from the server (CRC mismatch)";
-					continue;
+					return false;
 				}
 
+				m_LoadedLayers.Init(pCandidate.get(), false, true, true);
+				m_pPreparedCollision = std::make_shared<CCollision>();
+				m_pPreparedCollision->Init(&m_LoadedLayers);
+				MapRenderItems::PrefetchDesignResources(*pCandidate, [this] { return State() == STATE_ABORTED; });
+				if(State() == STATE_ABORTED)
+					return false;
 				m_LoadedPath = Path;
 				m_pLoadedMap = std::move(pCandidate);
 				m_Success = true;
-				break;
+				return true;
+			};
+			for(const std::string &Path : m_vPaths)
+				if(LoadCandidate(Path) || State() == STATE_ABORTED)
+					break;
+			if(!m_Success && State() != STATE_ABORTED && !m_SearchMap.empty())
+			{
+				char aPath[IO_MAX_PATH_LENGTH];
+				char aFilename[IO_MAX_PATH_LENGTH];
+				str_format(aFilename, sizeof(aFilename), "%s.map", m_SearchMap.c_str());
+				if(m_pStorage->FindFile(aFilename, "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath)))
+					LoadCandidate(aPath);
 			}
 		}
 		catch(const std::exception &Error)
@@ -206,9 +237,11 @@ protected:
 	}
 
 public:
-	CMapLoadJob(IStorage *pStorage, std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc) :
+	CMapLoadJob(IStorage *pStorage, std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, const char *pSearchMap, const char *pDownloadTemp) :
 		m_pStorage(pStorage),
 		m_vPaths(std::move(vPaths)),
+		m_SearchMap(pSearchMap ? pSearchMap : ""),
+		m_DownloadTemp(pDownloadTemp ? pDownloadTemp : ""),
 		m_WantedSha256(WantedSha256),
 		m_WantedCrc(WantedCrc)
 	{
@@ -216,10 +249,179 @@ public:
 	}
 
 	bool Success() const { return m_Success; }
+	bool DownloadPublishFailed() const { return m_DownloadPublishFailed; }
 	const std::string &LoadedPath() const { return m_LoadedPath; }
 	const std::string &Error() const { return m_Error; }
 	double ElapsedMs() const { return m_ElapsedMs; }
 	std::unique_ptr<CMap> TakeMap() { return std::move(m_pLoadedMap); }
+	std::shared_ptr<CCollision> TakeCollision() { return std::move(m_pPreparedCollision); }
+};
+
+class CMapDownloadWriteJob final : public IJob
+{
+	IStorage *m_pStorage;
+	std::string m_Path;
+	std::mutex m_Lock;
+	std::condition_variable m_Wakeup;
+	std::vector<unsigned char> m_vPending;
+	std::atomic<size_t> m_QueuedBytes{0};
+	bool m_Complete = false;
+	bool m_Opened = false;
+	bool m_Saved = false;
+	bool m_KeepFile = false;
+
+	void Run() override
+	{
+		CMapDownloadFile File;
+		if(State() == STATE_ABORTED || !File.Open(*m_pStorage, m_Path.c_str()))
+			return;
+		m_Opened = true;
+
+		std::vector<unsigned char> vBatch;
+		for(;;)
+		{
+			{
+				std::unique_lock Lock(m_Lock);
+				// 引擎关闭也可能直接取消 job，定期重查状态以释放等待线程。
+				m_Wakeup.wait_for(Lock, std::chrono::milliseconds(50), [&] { return State() == STATE_ABORTED || m_Complete || !m_vPending.empty(); });
+				if(State() == STATE_ABORTED)
+					return;
+				if(m_vPending.empty())
+				{
+					if(m_Complete)
+						break;
+					continue;
+				}
+				vBatch.swap(m_vPending);
+			}
+			if(!File.Write(vBatch.data(), static_cast<unsigned>(vBatch.size())))
+				return;
+			m_QueuedBytes.fetch_sub(vBatch.size(), std::memory_order_relaxed);
+			vBatch.clear();
+		}
+		m_Saved = File.Close();
+	}
+
+public:
+	CMapDownloadWriteJob(IStorage *pStorage, const char *pPath) :
+		m_pStorage(pStorage), m_Path(pPath)
+	{
+		Abortable(true);
+	}
+
+	~CMapDownloadWriteJob() override
+	{
+		if(m_Opened && !m_KeepFile)
+			m_pStorage->RemoveFile(m_Path.c_str(), IStorage::TYPE_SAVE);
+	}
+
+	bool Append(const unsigned char *pData, unsigned Size)
+	{
+		try
+		{
+			{
+				const std::lock_guard Lock(m_Lock);
+				if(m_Complete || Done())
+					return false;
+				m_vPending.insert(m_vPending.end(), pData, pData + Size);
+				m_QueuedBytes.fetch_add(Size, std::memory_order_relaxed);
+			}
+			m_Wakeup.notify_one();
+			return true;
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
+	}
+
+	bool Accepting() const { return !m_Complete && !Done(); }
+	bool Backlogged() const { return m_QueuedBytes.load(std::memory_order_relaxed) >= 512 * 1024; }
+	bool Saved() const { return m_Saved; }
+	const char *Path() const { return m_Path.c_str(); }
+	void KeepFile() { m_KeepFile = true; }
+
+	void Complete()
+	{
+		{
+			const std::lock_guard Lock(m_Lock);
+			m_Complete = true;
+		}
+		m_Wakeup.notify_one();
+	}
+
+	void Cancel()
+	{
+		Abort();
+		m_Wakeup.notify_one();
+	}
+};
+
+class CConnectionLookupJob final : public IJob
+{
+	std::string m_Address;
+	int m_NetType;
+
+protected:
+	void Run() override
+	{
+		const char *pNextAddr = m_Address.c_str();
+		char aBuffer[128];
+		while(State() != STATE_ABORTED && (pNextAddr = str_next_token(pNextAddr, ",", aBuffer, sizeof(aBuffer))))
+		{
+			NETADDR NextAddr;
+			char aHost[128];
+			const int UrlParseResult = net_addr_from_url(&NextAddr, aBuffer, aHost, sizeof(aHost));
+			bool Sixup = NextAddr.type & NETTYPE_TW7;
+			if(UrlParseResult > 0)
+				str_copy(aHost, aBuffer);
+
+			if(net_host_lookup(aHost, &NextAddr, m_NetType) != 0)
+			{
+				log_error("client", "could not find address of %s", aHost);
+				continue;
+			}
+			if(m_NumConnectAddrs == (int)std::size(m_aConnectAddrs))
+			{
+				log_warn("client", "too many connect addresses, ignoring %s", aHost);
+				continue;
+			}
+			if(NextAddr.port == 0)
+			{
+				NextAddr.port = 8303;
+			}
+			if(Sixup)
+				NextAddr.type |= NETTYPE_TW7;
+			else
+				m_OnlySixup = false;
+
+			char aNextAddr[NETADDR_MAXSTRSIZE];
+			net_addr_str(&NextAddr, aNextAddr, sizeof(aNextAddr), true);
+			log_debug("client", "resolved connect address '%s' to %s", aBuffer, aNextAddr);
+
+			m_aConnectAddrs[m_NumConnectAddrs++] = NextAddr;
+		}
+	}
+
+public:
+	const uint64_t m_Generation;
+	const NETADDR m_LastAddr;
+	const std::optional<std::string> m_Password;
+	const bool m_UseSilentPassword;
+	NETADDR m_aConnectAddrs[MAX_SERVER_ADDRESSES]{};
+	int m_NumConnectAddrs = 0;
+	bool m_OnlySixup = true;
+
+	CConnectionLookupJob(const char *pAddress, int NetType, uint64_t Generation, NETADDR LastAddr, const char *pPassword, bool UseSilentPassword) :
+		m_Address(pAddress),
+		m_NetType(NetType),
+		m_Generation(Generation),
+		m_LastAddr(LastAddr),
+		m_Password(pPassword ? std::make_optional<std::string>(pPassword) : std::nullopt),
+		m_UseSilentPassword(UseSilentPassword)
+	{
+		Abortable(true);
+	}
 };
 
 static constexpr ColorRGBA gs_ClientNetworkPrintColor{0.7f, 1, 0.7f, 1.0f};
@@ -278,7 +480,6 @@ static constexpr char gs_aMapResourcePreparationError[] = "Could not prepare map
 // 网络积压分帧处理，避免异常 burst 把整个渲染帧占满。
 static constexpr int gs_NetworkPumpMaxChunksPerFrame = 256;
 static constexpr std::chrono::nanoseconds gs_NetworkPumpOnlineBudget = 2ms;
-static constexpr std::chrono::nanoseconds gs_NetworkPumpLoadingBudget = 6ms;
 static constexpr int64_t gs_HangTimeoutSeconds = 10;
 // QmClient: 退出兜底超时（秒）。正常退出通常 1-2 秒，超过该时间视为退出清理挂起。
 static constexpr int64_t gs_ForcedExitTimeoutSeconds = 10;
@@ -855,10 +1056,22 @@ void CClient::SendReady(int Conn)
 
 void CClient::SendMapRequest()
 {
-	dbg_assert(!m_MapdownloadFileTemp, "Map download already in progress");
-	if(!m_MapdownloadFileTemp.Open(*Storage(), m_aMapdownloadFilenameTemp))
+	dbg_assert(!m_pMapDownloadWriter, "Map download already in progress");
+	char aTemporary[IO_MAX_PATH_LENGTH];
+	str_format(aTemporary, sizeof(aTemporary), "%s.udp-%" PRIu64, m_aMapdownloadFilenameTemp, ++m_MapDownloadWriteSerial);
+	try
 	{
-		ReportMapDownloadSaveFailure(m_aMapdownloadFilenameTemp);
+		m_pMapDownloadWriter = std::make_shared<CMapDownloadWriteJob>(Storage(), aTemporary);
+	}
+	catch(const std::bad_alloc &)
+	{
+		ReportMapDownloadSaveFailure(aTemporary);
+		return;
+	}
+	if(!Engine()->TryAddJob(m_pMapDownloadWriter))
+	{
+		m_pMapDownloadWriter.reset();
+		ReportMapDownloadSaveFailure(aTemporary);
 		return;
 	}
 	map_download::SendRequest(IsSixup(), m_MapdownloadChunk, [this](CMsgPacker &Msg) {
@@ -1417,55 +1630,38 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 	str_format(aMsg, sizeof(aMsg), "connecting to '%s'", m_aConnectAddressStr);
 	m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", aMsg, gs_ClientNetworkPrintColor);
 
-	int NumConnectAddrs = 0;
-	NETADDR aConnectAddrs[MAX_SERVER_ADDRESSES];
-	mem_zero(aConnectAddrs, sizeof(aConnectAddrs));
-	const char *pNextAddr = pAddress;
-	char aBuffer[128];
-	bool OnlySixup = true;
-	while((pNextAddr = str_next_token(pNextAddr, ",", aBuffer, sizeof(aBuffer))))
+	try
 	{
-		NETADDR NextAddr;
-		char aHost[128];
-		const int UrlParseResult = net_addr_from_url(&NextAddr, aBuffer, aHost, sizeof(aHost));
-		bool Sixup = NextAddr.type & NETTYPE_TW7;
-		if(UrlParseResult > 0)
-			str_copy(aHost, aBuffer);
-
-		if(net_host_lookup(aHost, &NextAddr, m_aNetClient[CONN_MAIN].NetType()) != 0)
-		{
-			log_error("client", "could not find address of %s", aHost);
-			continue;
-		}
-		if(NumConnectAddrs == (int)std::size(aConnectAddrs))
-		{
-			log_warn("client", "too many connect addresses, ignoring %s", aHost);
-			continue;
-		}
-		if(NextAddr.port == 0)
-		{
-			NextAddr.port = 8303;
-		}
-		if(Sixup)
-			NextAddr.type |= NETTYPE_TW7;
-		else
-			OnlySixup = false;
-
-		char aNextAddr[NETADDR_MAXSTRSIZE];
-		net_addr_str(&NextAddr, aNextAddr, sizeof(aNextAddr), true);
-		log_debug("client", "resolved connect address '%s' to %s", aBuffer, aNextAddr);
-
-		if(NextAddr == LastAddr)
-		{
-			m_SendPassword = true;
-		}
-
-		aConnectAddrs[NumConnectAddrs] = NextAddr;
-		NumConnectAddrs += 1;
+		m_pConnectionLookup = std::make_shared<CConnectionLookupJob>(m_aConnectAddressStr, m_aNetClient[CONN_MAIN].NetType(), m_ConnectionGeneration, LastAddr, pPassword, UseSilentPassword);
 	}
+	catch(const std::bad_alloc &)
+	{
+		log_error("client", "could not allocate connection lookup");
+		return;
+	}
+	if(!Engine()->TryAddJob(m_pConnectionLookup))
+	{
+		m_pConnectionLookup.reset();
+		log_error("client", "connection lookup worker is unavailable");
+		return;
+	}
+	SetState(IClient::STATE_CONNECTING);
+}
+
+void CClient::PollConnectionLookup()
+{
+	if(!m_pConnectionLookup || !m_pConnectionLookup->Done())
+		return;
+	const auto pJob = std::move(m_pConnectionLookup);
+	if(State() != IClient::STATE_CONNECTING || pJob->m_Generation != m_ConnectionGeneration)
+		return;
+
+	const int NumConnectAddrs = pJob->State() == IJob::STATE_DONE ? pJob->m_NumConnectAddrs : 0;
+	const auto &aConnectAddrs = pJob->m_aConnectAddrs;
 
 	if(NumConnectAddrs == 0)
 	{
+		SetState(IClient::STATE_OFFLINE);
 		log_error("client", "could not find any connect address");
 		char aWarning[256];
 		str_format(aWarning, sizeof(aWarning), Localize("Could not resolve connect address '%s'. See local console for details."), m_aConnectAddressStr);
@@ -1474,6 +1670,10 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 		AddWarning(Warning);
 		return;
 	}
+
+	for(int Index = 0; Index < NumConnectAddrs; ++Index)
+		if(aConnectAddrs[Index] == pJob->m_LastAddr)
+			m_SendPassword = true;
 
 	m_ConnectionId = RandomUuid();
 	ServerInfoRequest();
@@ -1486,15 +1686,18 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 		m_pConsole->ExecuteLine(g_Config.m_QmExecuteOnConnect, IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	m_pGameClient->SetConnectInfo(nullptr);
+	if(pJob->m_Generation != m_ConnectionGeneration || State() != IClient::STATE_CONNECTING)
+		return;
 
-	if(m_SendPassword && !UseSilentPassword)
+	const char *pPassword = pJob->m_Password ? pJob->m_Password->c_str() : nullptr;
+	if(m_SendPassword && !pJob->m_UseSilentPassword)
 		pPassword = g_Config.m_Password;
 	str_copy(m_aPassword, pPassword ? pPassword : "");
 	m_SendPassword = false;
 
 	m_CanReceiveServerCapabilities = true;
 
-	m_Sixup = OnlySixup;
+	m_Sixup = pJob->m_OnlySixup;
 	if(m_Sixup)
 	{
 		m_aNetClient[CONN_MAIN].Connect7(aConnectAddrs, NumConnectAddrs);
@@ -1505,7 +1708,6 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 	}
 
 	m_aNetClient[CONN_MAIN].RefreshStun();
-	SetState(IClient::STATE_CONNECTING);
 
 	m_aInputtimeMarginGraphs[CONN_MAIN].Init(-150.0f, 150.0f);
 	m_aGametimeMarginGraphs[CONN_MAIN].Init(-150.0f, 150.0f);
@@ -1515,6 +1717,10 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
 
 void CClient::DisconnectWithReason(const char *pReason)
 {
+	++m_ConnectionGeneration;
+	if(m_pConnectionLookup)
+		m_pConnectionLookup->Abort();
+	m_pConnectionLookup.reset();
 	if(!m_SuppressAutoReconnectOnNextOffline)
 	{
 		m_LastDisconnectWasSilent = false;
@@ -2402,8 +2608,6 @@ void CClient::PrepareMapLoad()
 	SetState(IClient::STATE_LOADING);
 	GameClient()->OnMapLoadStart();
 	SetLoadingStateDetail(IClient::ELoadingStateDetail::LOADING_MAP);
-	if((bool)m_LoadingCallback)
-		m_LoadingCallback(IClient::ELoadingCallbackDetail::MAP);
 
 	// 加载新地图前停止 demo 录制。
 	for(int Recorder = 0; Recorder < RECORDER_MAX; Recorder++)
@@ -2522,11 +2726,11 @@ const char *CClient::LoadMapSearch(const char *pMapName, const std::optional<SHA
 	return s_aErrorMsg;
 }
 
-void CClient::StartMapLoad(std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, EMapLoadSource Source)
+void CClient::StartMapLoad(std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, EMapLoadSource Source, const char *pSearchMap, const char *pDownloadTemp)
 {
 	try
 	{
-		m_pMapLoadJob = std::make_shared<CMapLoadJob>(Storage(), std::move(vPaths), WantedSha256, WantedCrc);
+		m_pMapLoadJob = std::make_shared<CMapLoadJob>(Storage(), std::move(vPaths), WantedSha256, WantedCrc, pSearchMap, pDownloadTemp);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -2579,10 +2783,6 @@ void CClient::StartMapSearch(const char *pMapName, const std::optional<SHA256_DI
 			FormatMapDownloadFilename(pMapName, std::nullopt, WantedCrc, false, aPath, sizeof(aPath));
 			vPaths.emplace_back(aPath);
 		}
-		char aMapFile[IO_MAX_PATH_LENGTH];
-		str_format(aMapFile, sizeof(aMapFile), "%s.map", pMapName);
-		if(Storage()->FindFile(aMapFile, "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath)))
-			vPaths.emplace_back(aPath);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -2591,7 +2791,7 @@ void CClient::StartMapSearch(const char *pMapName, const std::optional<SHA256_DI
 	}
 
 	PrepareMapLoad();
-	StartMapLoad(std::move(vPaths), WantedSha256, WantedCrc, EMapLoadSource::LOCAL);
+	StartMapLoad(std::move(vPaths), WantedSha256, WantedCrc, EMapLoadSource::LOCAL, pMapName);
 }
 
 void CClient::StartMapDownload(const char *pMapUrl, int MapSize)
@@ -2662,6 +2862,8 @@ void CClient::PollMapLoad()
 			ResetMapDownload(false);
 			SendMapRequest();
 		}
+		else if(pJob->DownloadPublishFailed())
+			ReportMapDownloadSaveFailure(m_aMapdownloadFilename);
 		else
 		{
 			char aError[256];
@@ -2674,6 +2876,7 @@ void CClient::PollMapLoad()
 	std::unique_ptr<CMap> pLoadedMap = pJob->TakeMap();
 	dbg_assert(pLoadedMap != nullptr, "Successful map load job must contain a map");
 	static_cast<CMap *>(m_pMap)->Adopt(std::move(*pLoadedMap));
+	GameClient()->SetPreparedMapCollision(pJob->TakeCollision());
 	str_copy(m_aCurrentMap, m_aMapdownloadName);
 	str_copy(m_aCurrentMapPath, pJob->LoadedPath().c_str());
 	char aBuf[256];
@@ -3095,7 +3298,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		}
 		else if(Conn == CONN_MAIN && Msg == NETMSG_MAP_DATA)
 		{
-			if(!m_MapdownloadFileTemp)
+			if(!m_pMapDownloadWriter || !m_pMapDownloadWriter->Accepting())
 			{
 				return;
 			}
@@ -3137,9 +3340,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			if(Unpacker.Error())
 				return;
 
-			if(!m_MapdownloadFileTemp.Write(pData, static_cast<unsigned>(Size)))
+			if(!m_pMapDownloadWriter->Append(pData, static_cast<unsigned>(Size)))
 			{
-				ReportMapDownloadSaveFailure(m_aMapdownloadFilenameTemp);
+				ReportMapDownloadSaveFailure(m_pMapDownloadWriter->Path());
 				return;
 			}
 
@@ -3149,14 +3352,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 				Last = m_MapdownloadAmount == m_TranslationContext.m_MapdownloadTotalsize;
 
 			if(Last)
-			{
-				if(!m_MapdownloadFileTemp.Close())
-				{
-					ReportMapDownloadSaveFailure(m_aMapdownloadFilenameTemp);
-					return;
-				}
-				FinishMapDownload(EMapLoadSource::GAME_SERVER);
-			}
+				m_pMapDownloadWriter->Complete();
 			else
 			{
 				// request new chunk
@@ -3886,7 +4082,9 @@ void CClient::ResetMapDownload(bool ResetActive)
 		m_pMapdownloadTask = nullptr;
 	}
 
-	m_MapdownloadFileTemp.Close();
+	if(m_pMapDownloadWriter)
+		m_pMapDownloadWriter->Cancel();
+	m_pMapDownloadWriter.reset();
 
 	if(Storage()->FileExists(m_aMapdownloadFilenameTemp, IStorage::TYPE_SAVE))
 	{
@@ -3914,19 +4112,23 @@ void CClient::ReportMapDownloadSaveFailure(const char *pFilename)
 	DisconnectWithReason(aError);
 }
 
-void CClient::FinishMapDownload(EMapLoadSource Source)
+void CClient::PollMapDownloadWriter()
 {
-	if(!map_download::Publish(*Storage(), m_aMapdownloadFilenameTemp, m_aMapdownloadFilename))
+	if(!m_pMapDownloadWriter || !m_pMapDownloadWriter->Done())
+		return;
+	auto pJob = std::move(m_pMapDownloadWriter);
+	if(pJob->State() != IJob::STATE_DONE || !pJob->Saved())
 	{
-		if(Source == EMapLoadSource::HTTP)
-		{
-			ResetMapDownload(false);
-			SendMapRequest();
-			return;
-		}
-		ReportMapDownloadSaveFailure(m_aMapdownloadFilename);
+		ReportMapDownloadSaveFailure(pJob->Path());
 		return;
 	}
+	str_copy(m_aMapdownloadFilenameTemp, pJob->Path());
+	pJob->KeepFile();
+	FinishMapDownload(EMapLoadSource::GAME_SERVER);
+}
+
+void CClient::FinishMapDownload(EMapLoadSource Source)
+{
 	m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client/network", "download complete, loading map");
 	std::vector<std::string> vPaths;
 	try
@@ -3938,7 +4140,7 @@ void CClient::FinishMapDownload(EMapLoadSource Source)
 		DisconnectWithReason("could not prepare downloaded map path");
 		return;
 	}
-	StartMapLoad(std::move(vPaths), m_MapdownloadSha256, m_MapdownloadCrc, Source);
+	StartMapLoad(std::move(vPaths), m_MapdownloadSha256, m_MapdownloadCrc, Source, nullptr, m_aMapdownloadFilenameTemp);
 }
 
 void CClient::ResetDDNetInfoTask()
@@ -4073,6 +4275,7 @@ int CClient::ConnectNetTypes() const
 
 void CClient::PumpNetwork()
 {
+	PollConnectionLookup();
 #if defined(CONF_PLATFORM_IOS)
 	RecreateBrokenSockets();
 #endif
@@ -4088,7 +4291,7 @@ void CClient::PumpNetwork()
 		// check for errors of main and dummy
 		if(State() != IClient::STATE_OFFLINE && State() < IClient::STATE_QUITTING)
 		{
-			if(m_aNetClient[CONN_MAIN].State() == NETSTATE_OFFLINE)
+			if(!m_pConnectionLookup && m_aNetClient[CONN_MAIN].State() == NETSTATE_OFFLINE)
 			{
 				// This will also disconnect the dummy, so the branch below is an `else if`
 				DisconnectInternal();
@@ -4136,7 +4339,22 @@ void CClient::PumpNetwork()
 	CNetChunk Packet;
 	SECURITY_TOKEN ResponseToken;
 	const std::chrono::nanoseconds NetworkPumpStart = time_get_nanoseconds();
-	const std::chrono::nanoseconds NetworkPumpBudget = State() == IClient::STATE_ONLINE ? gs_NetworkPumpOnlineBudget : gs_NetworkPumpLoadingBudget;
+	const bool LoadingBudgetActive = State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING;
+	auto NetworkPumpBudget = gs_NetworkPumpOnlineBudget;
+	if(LoadingBudgetActive)
+	{
+		const auto Budget = QmLoadingFrameBudget(Graphics()->ScreenRefreshRate());
+		if(m_LoadingNetworkWindow.count() == 0 || NetworkPumpStart - m_LoadingNetworkWindow >= Budget.m_Frame)
+		{
+			m_LoadingNetworkWindow = NetworkPumpStart;
+			m_LoadingNetworkSpent = {};
+		}
+		NetworkPumpBudget = Budget.m_Network - m_LoadingNetworkSpent;
+		if(NetworkPumpBudget <= std::chrono::nanoseconds::zero())
+			return;
+	}
+	else
+		m_LoadingNetworkWindow = {};
 	const bool PerfEnabled = QmPerfEnabled();
 	const int SnapshotConn = g_Config.m_ClDummy;
 	const bool TrackSnapshotGap = PerfEnabled && m_QmPerfFileLoggerActive && State() == IClient::STATE_ONLINE;
@@ -4165,6 +4383,7 @@ void CClient::PumpNetwork()
 	{
 		const int Conn = (FirstConn + ConnIndex) % NUM_CONNS;
 		while(NetworkChunksProcessed < gs_NetworkPumpMaxChunksPerFrame &&
+			(Conn != CONN_MAIN || !m_pMapDownloadWriter || !m_pMapDownloadWriter->Backlogged()) &&
 			(NetworkChunksProcessed == 0 || time_get_nanoseconds() - NetworkPumpStart < NetworkPumpBudget))
 		{
 			int HasPacket;
@@ -4240,6 +4459,8 @@ void CClient::PumpNetwork()
 		}
 	}
 
+	if(LoadingBudgetActive)
+		m_LoadingNetworkSpent += time_get_nanoseconds() - NetworkPumpStart;
 	if(PerfEnabled)
 	{
 		const auto PumpEnd = time_get_nanoseconds();
@@ -4679,6 +4900,7 @@ void CClient::Update()
 	}
 	else
 		PumpNetwork();
+	PollMapDownloadWriter();
 	if(UpdateStagePerf)
 	{
 		CPerfTimer PollMapLoadTimer;
@@ -4697,14 +4919,7 @@ void CClient::Update()
 	else
 		UpdateUpstreamRedundancy();
 
-	if(UpdateStagePerf)
-	{
-		CPerfTimer ResourcePrepareTimer;
-		GameClient()->OnConnectionResourceUpdate();
-		m_QmPerfUpdateResourcePrepareMs = ResourcePrepareTimer.ElapsedMs();
-	}
-	else
-		GameClient()->OnConnectionResourceUpdate();
+	m_QmPerfUpdateResourcePrepareMs = 0.0;
 	if(GameClient()->ConnectionResourcePreparationFailed())
 	{
 		DisconnectWithReason(gs_aMapResourcePreparationError);
@@ -5107,8 +5322,9 @@ void CClient::Update()
 		});
 	}
 
-	// update the server browser
-	if(UpdateStagePerf)
+	// 连接中保留当前服务器列表，延后自动刷新和排序。
+	const bool BrowserActive = State() != IClient::STATE_CONNECTING && State() != IClient::STATE_LOADING;
+	if(BrowserActive && UpdateStagePerf)
 	{
 		CPerfTimer StageTimer;
 		m_ServerBrowser.Update();
@@ -5120,8 +5336,10 @@ void CClient::Update()
 		else
 			QmPerfLogStage("perf/main_thread", "serverbrowser_update", m_QmPerfUpdateServerBrowserMs, false, this, nullptr, nullptr, aExtra);
 	}
-	else
+	else if(BrowserActive)
 		m_ServerBrowser.Update();
+	else
+		m_QmPerfUpdateServerBrowserMs = 0.0;
 
 	if(MainThreadStagePerf)
 	{
@@ -5433,6 +5651,7 @@ void CClient::Run()
 	auto LastTime = time_get_nanoseconds();
 	int64_t LastRenderTime = time_get();
 	int64_t NextUpdateTime = time_get();
+	int64_t NextHiddenLoadingStep = 0;
 	int64_t NextRenderTime = time_get();
 	int LastIdleRenderThrottleRate = -1;
 	int LastRequestedRenderThrottleRate = -1;
@@ -5717,7 +5936,7 @@ void CClient::Run()
 			bool AsyncRenderOld = g_Config.m_GfxAsyncRenderOld;
 			// 后台节拍按模式解析：跟随显示器 / 自定义 cl_refresh_rate_inactive / 不限。
 			// 每帧重算，切换模式或显示器刷新率变化后无需重启；前台限帧更低时沿用前台值。
-			const int InactiveRefreshRate = QmResolveBackgroundRefreshRate(QmBackgroundRefreshModeFromConfig(g_Config.m_QmBackgroundRefreshMode), g_Config.m_ClRefreshRateInactive, g_Config.m_GfxScreenRefreshRate, g_Config.m_ClRefreshRate);
+			const int InactiveRefreshRate = QmResolveBackgroundRefreshRate(QmBackgroundRefreshModeFromConfig(g_Config.m_QmBackgroundRefreshMode), g_Config.m_ClRefreshRateInactive, Graphics()->ScreenRefreshRate(), g_Config.m_ClRefreshRate);
 			Inactive = InactiveRefreshRate > 0 && !m_pGraphics->WindowActive();
 			const int RefreshRate = Inactive ? InactiveRefreshRate : g_Config.m_ClRefreshRate;
 			bool UpdateDue = true;
@@ -5770,12 +5989,23 @@ void CClient::Run()
 				FrameRateLimitedLoops += !RenderDue;
 			}
 
+			if(BackendReady && RenderDue && (IsRenderActive || State() == IClient::STATE_LOADING))
+			{
+				// 只在准备提交渲染帧时推进资源。最小化时仍按显示周期推进连接。
+				if(IsRenderActive || Now >= NextHiddenLoadingStep)
+				{
+					CPerfTimer ResourcePrepareTimer(PerfEnabled);
+					GameClient()->OnConnectionResourceUpdate();
+					m_QmPerfUpdateResourcePrepareMs = ResourcePrepareTimer.ElapsedMs();
+					NextHiddenLoadingStep = Now + time_freq() / std::max(60, Graphics()->ScreenRefreshRate());
+				}
+			}
 			if(IsRenderActive && BackendReady && RenderDue)
 			{
 				if(PerfEnabled)
 				{
 					m_PerfRenderLimit = GfxRefreshRate ? GfxRefreshRate : RefreshRate;
-					const int DisplayRate = g_Config.m_GfxScreenRefreshRate;
+					const int DisplayRate = Graphics()->ScreenRefreshRate();
 					if(g_Config.m_GfxVsync && DisplayRate > 0 && (m_PerfRenderLimit == 0 || DisplayRate < m_PerfRenderLimit))
 						m_PerfRenderLimit = DisplayRate;
 				}

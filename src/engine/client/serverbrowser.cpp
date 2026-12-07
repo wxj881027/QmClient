@@ -715,7 +715,7 @@ bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::strin
 		for(size_t i = 0; i < m_vpServerlist.size(); ++i)
 			m_vpServerlist[i]->m_Info.m_QmClientCount = vCounts[i];
 		if(GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
-			RequestResort();
+			m_NeedResort = true;
 		return true;
 	}
 	catch(const std::bad_alloc &)
@@ -1385,7 +1385,7 @@ void CServerBrowser::SetLatency(NETADDR Addr, int Latency)
 	if(LatencyChanged && (SortColumn == IServerBrowser::SORT_PING ||
 				     (SortColumn == IServerBrowser::SORT_NUMPLAYERS && GetSortOrder() == 2)))
 	{
-		RequestResort();
+		m_NeedResort = true;
 	}
 }
 
@@ -1536,7 +1536,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 		}
 	}
 	RemoveRequest(pEntry);
-	RequestResort();
+	m_NeedResort = true;
 }
 
 void CServerBrowser::Refresh(int Type, bool Force)
@@ -1958,7 +1958,7 @@ void CServerBrowser::UpdateFromHttp(const CCommunity *pWantedCommunity)
 		}
 	}
 
-	RequestResort();
+	m_NeedResort = true;
 }
 
 void CServerBrowser::CleanUp()
@@ -2065,12 +2065,14 @@ void CServerBrowser::Update()
 		}
 	}
 
-	// check if we need to resort
-	if(m_Sorthash != SortHash() || m_NeedResort || m_SortUpdateFailed)
+	const bool FilterOrOrderChanged = m_Sorthash != SortHash();
+	const int64_t SortNow = UpdateNow();
+	if(FilterOrOrderChanged || m_NeedResort || m_SortUpdateFailed)
 	{
-		if(m_SortUpdateFailed && UpdateNow() < m_SortUpdateRetryAt)
+		if(m_SortUpdateFailed && SortNow < m_SortUpdateRetryAt)
 			return;
-		TrySort();
+		if((FilterOrOrderChanged || SortNow >= m_SortNotBefore) && TrySort())
+			m_SortNotBefore = SortNow + time_freq() / 5;
 	}
 }
 
@@ -2142,7 +2144,7 @@ public:
 			m_Browser.m_CommunityListDirty = true;
 		for(const auto &Entry : m_vEntries)
 			Entry.Publish();
-		m_Browser.RequestResort();
+		m_Browser.m_NeedResort = true;
 		m_Browser.m_CommunityUpdateFailed = false;
 		m_Browser.m_CommunityUpdateRetryAt = 0;
 	}

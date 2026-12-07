@@ -58,7 +58,8 @@ namespace qm_card_catalog
 			Revision |= static_cast<uint64_t>(g_Config.m_QmTranslateLlmEnableThinking != 0) << 13;
 			return Revision;
 		}
-		case EQmModuleId::QiaFen: return Layout.m_KeywordRulesRevision;
+		case EQmModuleId::QiaFen:
+			return (Layout.m_KeywordRulesRevision << 2) | (g_Config.m_QmAutoReplyMuted ? 1u : 0u) | (g_Config.m_QmAutoReplyMinimized ? 2u : 0u);
 		case EQmModuleId::PieMenu: return (g_Config.m_QmPieMenuEnabled ? 1u : 0u) | (Layout.m_CrossServerFollowActive ? 2u : 0u);
 		case EQmModuleId::MapUpload: return 1u;
 		case EQmModuleId::HJAssist: return (g_Config.m_QmAutoTeamLock ? 1u : 0u) | (g_Config.m_QmPausedSpectatorFade ? 2u : 0u) | (g_Config.m_QmDummyDistanceLink ? 4u : 0u);
@@ -86,7 +87,8 @@ namespace qm_card_catalog
 			return Revision;
 		}
 		case EQmModuleId::Voice: return ResolveQmHudVoiceRevision(g_Config.m_QmVoiceEnable != 0, g_Config.m_QmVoiceShowAdvanced != 0, g_Config.m_QmVoiceShowConnectionStatus != 0, g_Config.m_QmVoiceNoiseSuppressEnable, g_Config.m_QmVoiceVadEnable != 0, g_Config.m_QmVoiceStereo != 0);
-		case EQmModuleId::DynamicIsland: return (DynamicIslandOriginalStyle ? 1u : 0u) | (g_Config.m_QmSwitchCountdown ? 2u : 0u);
+		case EQmModuleId::DynamicIsland: return DynamicIslandOriginalStyle ? 1u : 0u;
+		case EQmModuleId::Timers: return (g_Config.m_QmHookCountdown ? 1u : 0u) | (g_Config.m_QmSwitchCountdown ? 2u : 0u);
 		case EQmModuleId::Lyrics: return (g_Config.m_QmSpotifyEnable ? 1u : 0u) | (g_Config.m_QmKugouHookEnable ? 2u : 0u) | (g_Config.m_QmQQMusicHookEnable ? 4u : 0u) | (g_Config.m_QmLxMusicEnable ? 8u : 0u); // 来源附加行影响布局高度
 		case EQmModuleId::Background3D: return ResolveQmHudBackground3DRevision(g_Config.m_Qm3DParticles != 0, g_Config.m_Qm3DParticlesColorMode == 1, g_Config.m_Qm3DParticlesGlow != 0, g_Config.m_Qm3DParticlesTrail != 0, g_Config.m_Qm3DParticlesPulse != 0, g_Config.m_Qm3DParticlesTwinkle != 0);
 		case EQmModuleId::GoresDrownBoard: return g_Config.m_QmGoresDrownBoard != 0 ? 1u : 0u;

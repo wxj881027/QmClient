@@ -1,9 +1,7 @@
 #ifndef GAME_CLIENT_QMUI_QMPOPCONFIRMGEOMETRY_H
 #define GAME_CLIENT_QMUI_QMPOPCONFIRMGEOMETRY_H
 
-#include <base/math.h>
-
-#include <game/client/ui_rect.h>
+#include "QmDialogLayout.h"
 
 #include <algorithm>
 
@@ -11,24 +9,18 @@
 // 最后整体夹紧到视口内。纯几何、不依赖渲染上下文，便于行为测试。
 namespace qm_popconfirm_layout
 {
-	inline constexpr float OFFSET = 6.0f;
-	inline constexpr float SCREEN_MARGIN = 4.0f;
-
 	inline CUIRect ResolveRect(const CUIRect &Anchor, float Width, float Height, const CUIRect &Bounds)
 	{
+		const CUIRect Available = qm_dialog::InsetBounds(Bounds, ui_token::popconfirm::VIEWPORT_MARGIN);
 		CUIRect Rect;
-		Rect.w = Width;
-		Rect.h = Height;
-		Rect.x = Anchor.x + Anchor.w - Width;
-		Rect.y = Anchor.y + Anchor.h + OFFSET;
-		if(Rect.y + Rect.h > Bounds.y + Bounds.h - SCREEN_MARGIN)
-			Rect.y = Anchor.y - Height - OFFSET;
-		const float MinX = Bounds.x + SCREEN_MARGIN;
-		const float MaxX = std::max(MinX, Bounds.x + Bounds.w - Width - SCREEN_MARGIN);
-		const float MinY = Bounds.y + SCREEN_MARGIN;
-		const float MaxY = std::max(MinY, Bounds.y + Bounds.h - Height - SCREEN_MARGIN);
-		Rect.x = std::clamp(Rect.x, MinX, MaxX);
-		Rect.y = std::clamp(Rect.y, MinY, MaxY);
+		Rect.w = std::clamp(Width, 0.0f, Available.w);
+		Rect.h = std::clamp(Height, 0.0f, Available.h);
+		Rect.x = Anchor.x + Anchor.w - Rect.w;
+		Rect.y = Anchor.y + Anchor.h + ui_token::popconfirm::ANCHOR_GAP;
+		if(Rect.y + Rect.h > Available.y + Available.h)
+			Rect.y = Anchor.y - Rect.h - ui_token::popconfirm::ANCHOR_GAP;
+		Rect.x = std::clamp(Rect.x, Available.x, Available.x + (Available.w - Rect.w));
+		Rect.y = std::clamp(Rect.y, Available.y, Available.y + (Available.h - Rect.h));
 		return Rect;
 	}
 } // namespace qm_popconfirm_layout

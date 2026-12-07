@@ -8,8 +8,10 @@
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/menus_qmclient_internal.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui_scrollregion.h>
 
@@ -86,8 +88,11 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	const auto QmPageMs = [] { return time_get() * 1000.0 / (double)time_freq(); };
 	const double QmEntryMs = QmPageMs();
 	const bool ReadOnly = PrewarmOnly || Ui()->RenderOnly();
-	const bool TrackTClient = !ReadOnly && str_comp(pTab, "tclient") == 0;
-	CPerfTimer LayoutBudgetTimer;
+	if(m_SettingsTextContextPage >= 0)
+	{
+		m_SettingsTextContextTab = SettingsTextPlanVisibleContext(false)[2];
+		m_SettingsTextContextSubtab = m_SettingsTextContextTab;
+	}
 	std::optional<qm_tclient_cards::CUiRenderOnlyGuard> ReadOnlyGuard;
 	if(ReadOnly && !Ui()->RenderOnly())
 		ReadOnlyGuard.emplace(Ui());
@@ -109,10 +114,23 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	Ctx.m_pScrollRegion = pScroll;
 	const auto &vIds = qm_card_catalog::CatalogPageStableIds(pTab);
 	const double QmPrepareStartMs = QmPageMs();
-	const uint64_t ContentRevision = qm_card_catalog::QmCardRenderHook::PrepareStandardCards(Ctx, vIds) ^ qm_card_catalog::QmCardRenderHook::PrepareTClientCards(Ctx, vIds);
+	const auto CardStyle = QmSettingsCardStyle(Ctx.m_Metrics.m_UiScale);
+	Ctx.m_Padding = CardStyle.m_Padding;
+	Ctx.m_CornerRadius = CardStyle.m_CornerRadius;
+	const auto FunctionLayout = str_comp(pTab, "qm-social") == 0 ?
+		qm_settings_menu::ResolveFunctionCardLayoutState(GameClient()->m_CrossServerFollow.IsActive()) :
+		qm_card_catalog::SQmFunctionCardLayoutState{};
+	uint64_t ContentRevision = qm_card_catalog::QmCardRenderHook::PrepareStandardCards(Ctx, vIds);
+	ContentRevision = ContentRevision * 1099511628211ULL ^ qm_card_catalog::QmCardRenderHook::PrepareTClientCards(Ctx, vIds);
+	for(const char *pId : vIds)
+	{
+		qm_module::EQmModuleId ModuleId;
+		if(str_startswith(pId, "qm:") != nullptr && qm_module::QmModuleIdFromStableId(pId, &ModuleId))
+			ContentRevision = ContentRevision * 1099511628211ULL ^ qm_card_catalog::MeasureModuleCardRevision(ModuleId, FunctionLayout);
+	}
 	const double QmPrepareMs = QmPageMs() - QmPrepareStartMs;
 	const double DefinitionsStart = QmPageMs();
-	const uint64_t Revision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, ContentRevision ^ str_quickhash(pTab) ^ (str_comp(pTab, "appearance-chat") == 0 ? qm_card_catalog::MeasureModuleCardRevision(qm_module::EQmModuleId::ChatBubble) : 0));
+	const uint64_t Revision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, ContentRevision);
 	const auto BuildDefinitions = [Ctx, &vIds](std::vector<SSettingsCardDefinition> &vCards) {
 		qm_card_catalog::BuildCards(Ctx, vIds, vCards);
 	};
@@ -123,9 +141,7 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	}
 	const auto ScrollPolicy = QmResolveScrollPolicy({EQmScrollProfile::SETTINGS_OUTER}, Ctx.m_Metrics.m_UiScale, 0.0f);
 	const CScrollRegionParams ScrollParams = QmScrollRegionParamsFromPolicy(ScrollPolicy);
-	SSettingsCardDeckFrameDiagnostics Diagnostics;
 	SSettingsCardDeckInput InputState;
-	InputState.m_pDiagnostics = TrackTClient ? &Diagnostics : nullptr;
 	InputState.m_AllowHeaderDrag = !ReadOnly;
 	InputState.m_pScrollParams = Ui()->MeasurementOnly() ? nullptr : &ScrollParams;
 	if(!ReadOnly)
@@ -142,7 +158,10 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	const uint64_t MeasurementEnvironmentRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, 0);
 	qm_card_catalog::ResetCardBuildTimings();
 	const double CatalogRenderStart = time_get() * 1000.0 / (double)time_freq();
-	const auto Result = SettingsCardDeckForRenderPass().RenderCached(Ctx.m_UiContext, Ctx.m_Page, pTab, Revision, BuildDefinitions, SettingsCardOrderModelForRenderPass(), pScroll, InputState, SettingsCardMotionSpec(), SettingsCardDeckVisualOptions(), MeasurementEnvironmentRevision);
+	SSettingsCardDeckVisualOptions VisualOptions = SettingsCardDeckVisualOptions();
+	if(str_comp(pTab, "graphics-visual") == 0)
+		VisualOptions.m_LeadingFullWidthCards = 1;
+	const auto Result = SettingsCardDeckForRenderPass().RenderCached(Ctx.m_UiContext, Ctx.m_Page, pTab, Revision, BuildDefinitions, SettingsCardOrderModelForRenderPass(), pScroll, InputState, SettingsCardMotionSpec(), VisualOptions, MeasurementEnvironmentRevision);
 	qm_card_catalog::LogCardBuildTimings(pTab);
 	{
 		const double Now = QmPageMs();
@@ -153,17 +172,4 @@ void CMenus::RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool 
 	}
 	if(!ReadOnly && Result.m_OrderChanged)
 		SaveSettingsCardOrderModel();
-	if(TrackTClient)
-	{
-		m_SettingsTClientCurrentScrollY = pScroll->ContentScrollOffsetY();
-		m_SettingsRuntimeMetadata.m_LastScrollPage = SETTINGS_TCLIENT;
-		m_SettingsRuntimeMetadata.m_LastScrollY = m_SettingsTClientCurrentScrollY;
-		m_SettingsRuntimeMetadata.m_Valid = true;
-		SSettingsUiBudgetFrame UiBudget;
-		UiBudget.m_LayoutMs = LayoutBudgetTimer.ElapsedMs();
-		UiBudget.m_VisibleWidgets = static_cast<int>(Diagnostics.m_RenderedCardCount);
-		UiBudget.m_Tab = m_TClientSettingsTab;
-		UiBudget.m_Subtab = m_TClientSettingsTab;
-		LogSettingsUiBudget("settings:tclient", UiBudget);
-	}
 }

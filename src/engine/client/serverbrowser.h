@@ -324,7 +324,11 @@ public:
 	static constexpr int64_t PING_SAME_IP_DEDUP_SECONDS = 10;
 	void RequestServerPing(const NETADDR &Addr) override;
 	bool IsChineseServer(const CServerInfo &Info) const override;
-	void RequestResort() { m_NeedResort = true; }
+	void RequestResort()
+	{
+		m_NeedResort = true;
+		m_SortNotBefore = 0;
+	}
 
 	int NumServers() const override { return m_vpServerlist.size(); }
 	const CServerInfo *Get(int Index) const override;
@@ -452,6 +456,7 @@ private:
 	bool m_NeedResort;
 	bool m_SortUpdateFailed = false;
 	int64_t m_SortUpdateRetryAt = 0;
+	int64_t m_SortNotBefore = 0;
 	std::unique_ptr<CSortBackup> m_pSortBackup;
 	// None 社区页签单独保存用户手动选择的排序，避免写入全局 br_sort 后
 	// 污染 DDNet/Axiom 等页签；未手动选择时固定延迟升序。

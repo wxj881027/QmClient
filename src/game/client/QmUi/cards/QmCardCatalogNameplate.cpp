@@ -90,6 +90,10 @@ namespace qm_card_catalog
 					Metrics, Flow.Input());
 				CheckBox(Flow, "appearance-show-client-ids-name-plates", Localize("Show client IDs in name plates"), &g_Config.m_ClNamePlatesIds);
 
+				CheckBox(Flow, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle);
+				CheckBox(Flow, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry);
+				CheckBox(Flow, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins);
+
 				NumericField(Flow, "appearance-name-plates-size", Localize("Name plates size"), &g_Config.m_ClNamePlatesSize, -50, 100);
 				NumericField(Flow, "appearance-name-plates-offset", Localize("Name plates offset"), &g_Config.m_ClNamePlatesOffset, 10, 50);
 				// 战队名尺寸只在上面的开关打开后出现：收起时整块不声明，展开按行长高。

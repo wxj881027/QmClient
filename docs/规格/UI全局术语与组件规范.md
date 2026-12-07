@@ -691,8 +691,27 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
 - 唯一实现：`ui_widget::Modal` / `ui_widget::Toast` / `ui_widget::AnimatePresence`（`UiOverlays.h`）、`CUi::ShowPopupConfirm` 链路（`src/game/client/ui_popups.cpp`）；尺寸 `ui_token::confirm_dialog::*`、动效 `ui_token::motion::MODAL_FADE_SCALE` / `TOAST_SLIDE`。全局通知由 `qm_ui::CToastQueue` 按条目年龄计算透明度、位移和缩放。`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。
-- 无标题紧凑确认的正文内边距、正文行距、正文到按钮间距、按钮间距与按钮高度统一取 `ui_token::confirm_dialog::COMPACT_*`；宽度优先按单行文案展开，最多 `MAX_WIDTH`（400），仅达到上限或视口可用宽度不足时换行。标题确认仍取 `TITLE_HEIGHT/BUTTON_HEIGHT` 与 `ui_token::spacing::*`。
 - 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死。
+
+### 3.16a 气泡确认（Popconfirm）
+
+- **定义**　锚定当前控件的轻确认，跟随滚动，锚点离开视口时取消。
+- **唯一实现**　`QmShowPopconfirm` 与 `qm_popconfirm_layout::ResolveRect` 使用 `ui_token::popconfirm`。正文和按钮由 `QmDialogLayout.h` 按同一内容宽度测量和绘制，危险操作使用 `ui_token::color::DANGER`。
+- **禁止的反面写法**　按正文宽度忽略按钮和内边距，脱离列表裁剪区摆放，添加全屏遮罩或绑定回车确认。
+
+### 3.16b 模态确认（ConfirmDialog）
+
+- **定义**　需要玩家决定是否继续的弹窗，标题可选，回车不触发动作。
+- **唯一实现**　`CUi::ShowPopupConfirm` 使用 `ui_token::confirm_dialog` 与 `QmDialogLayout.h`。外宽为正文、标题和按钮组留出空间，并受视口限制。多动作确认可沿用同一排版，例如资源编辑器退出确认。
+- **禁止的反面写法**　给无标题模式另设紧凑字号，把危险操作画成普通按钮，或按固定单行高度裁切正文。
+
+### 3.16c 消息提示弹窗（Alert）
+
+- **定义**　居中展示需要玩家阅读的消息，回车和 Esc 可关闭。
+- **唯一实现**　`CUi::ShowPopupMessage` 使用同一套 `ui_token::confirm_dialog` 正文档、行间距与自适应宽度。错误正文取 `ui_token::color::DANGER`。
+- **禁止的反面写法**　测量时另算一套内容内边距，或用消息提示弹窗承载需要玩家决定的操作。
+
+上述 Token 均为未缩放的 UI 单位。资源编辑器按其 `UiScale` 换算一遍后供测量和绘制共用。
 
 ### 3.17 状态栏角色色（Status bar roles）
 
@@ -709,7 +728,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 控件内后缀 | 常量显示 | 控件内部右侧 | 随控件值变化 | `ResolveInlineTrailingTextLayout` |
 | Tooltip | 悬停/聚焦 | 浮层，不占布局 | 移开即消失；配置项自动取描述 | `CTooltips::DoToolTip` / `ui_widget::Tooltip` |
 | Toast | 事件触发 | 浮层，不占布局 | 计时自动消失 | `ui_widget::Toast` |
-| 模态确认 | 破坏性操作前 | 居中浮层 | 必须点确认/取消，Esc 等同取消 | `CUi::DoPopupMenu` + 确认上下文 |
+| 气泡确认 | 单条操作前 | 锚定浮层 | 点确认或取消，Esc、点外部和锚点移出视口时取消 | `QmShowPopconfirm` |
+| 模态确认 | 破坏性操作前 | 居中浮层 | 点确认或取消，Esc 按取消处理 | `CUi::ShowPopupConfirm` |
+| 消息提示弹窗 | 需要阅读消息时 | 居中浮层 | 回车或 Esc 关闭 | `CUi::ShowPopupMessage` |
 | 加速带速度标签 | 逆向提示开启且入口在可读视口内 | 地图世界空间，不占 HUD 布局 | 近距逆向接近或穿行时按速度变色 | `CQmSpeedupReverseHint`（`src/game/client/components/qmclient/speedup_reverse_hint.cpp`） |
 | 坐标旁 `Go!` | 角色命中逆向加速段，且坐标可见或达到唤出条件 | 坐标行尾部 | 每个角色仅展示一个目标段的状态，复用坐标行显隐与字号 | `CNamePlatePartSpeedupReverseGo`（`src/game/client/components/nameplates.cpp`） |
 
@@ -720,7 +741,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 下拉浮层 | 点触发器 | 覆盖在内容上，不撑开布局 | 选中、点外部、Esc、触发器失焦 | `CQmDropdownState` + `CUi::DoSettingsDropDown` |
 | 自绘 picker 的下拉触发器 | 点触发器 | 内容列里占一行，与输入框同高 | 弹层展开由调用方管，Esc/选中/点外部同一套 | `ui_widget::DropdownTrigger` |
 | 二级菜单 | 点父项 | 覆盖，带 `m_BlockUnderlyingPointerInput` 语义 | 点外部、Esc、父项切换、父容器销毁 | `CSecondaryPanel` + `SPopupMenuProperties` |
-| 模态确认 | 操作请求 | 居中遮罩 | 确认/取消/Esc | `CUi::DoPopupMenu` + `SConfirmPopupContext` |
+| 气泡确认 | 点条目动作 | 锚定在容器内 | 确认、取消、Esc、点外部或锚点移出视口 | `QmShowPopconfirm` |
+| 模态确认 | 操作请求 | 居中遮罩 | 确认/取消/Esc | `CUi::ShowPopupConfirm` + `SConfirmPopupContext` |
+| 消息提示弹窗 | 消息到达 | 居中遮罩 | 回车/Esc | `CUi::ShowPopupMessage` |
 | 轻提示 | 事件 | 角落浮层 | 计时结束 | `ui_widget::Toast` |
 | 颜色选择器 | 点色块 | 浮层，锚定指针 | 选中、点外部、Esc | `SettingsColorPicker.h` + `CUi::ShowPopupColorPicker` |
 

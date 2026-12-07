@@ -122,6 +122,7 @@ namespace
 		{Localizable("Underscore: a line under the character that follows"), nullptr, "下划线：画在下一个字符下方的一条线"},
 		{nullptr, "qm_text_caret_style", nullptr},
 		{nullptr, "qm_ui_motion_level", nullptr},
+		{Localizable("Tooltip preview"), nullptr, "提示气泡预览"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:graphics-interaction", deck_graphics_interaction);
 }
@@ -219,6 +220,7 @@ namespace
 		{nullptr, "qm_ui_opacity", nullptr},
 		{nullptr, "qm_ui_text_color_mode", nullptr},
 		{nullptr, "qm_ui_text_custom_color", nullptr},
+		{Localizable("UI scale"), "qm_ui_scale", "UI 大小"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:graphics-theme", deck_graphics_theme);
 }

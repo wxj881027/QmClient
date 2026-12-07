@@ -61,21 +61,6 @@ TEST(QmNewUiMenuShellSettingsContract, QmLocalizationEnglishOverlayUsesExplicitE
 	EXPECT_NE(Source.find("g_Localization.Load(g_Config.m_ClLanguagefile, Storage(), Console());"), std::string::npos);
 }
 
-TEST(QmNewUiMenuShellSettingsContract, QmClientTabLabelsDoNotCacheLocalizedPointers)
-{
-	const std::string Source = ReadTextFile("src/game/client/components/qmclient/menus_qmclient.cpp");
-
-	EXPECT_EQ(Source.find("static const char *s_apQmTabNames"), std::string::npos);
-	EXPECT_EQ(Source.find("s_aQmLanguageFile"), std::string::npos);
-	EXPECT_NE(Source.find("const char *apQmTabNames[NUMBER_OF_QMCLIENT_SETTINGS_TABS] = {};"), std::string::npos);
-	EXPECT_NE(Source.find("apQmTabNames[QMCLIENT_SETTINGS_TAB_VISUAL] = Localize(\"Visuals\");"), std::string::npos);
-	EXPECT_NE(Source.find("apQmTabNames[QMCLIENT_SETTINGS_TAB_FUNCTION] = Localize(\"Functions\");"), std::string::npos);
-	EXPECT_NE(Source.find("apQmTabNames[QMCLIENT_SETTINGS_TAB_HUD] = Localize(\"HUD\");"), std::string::npos);
-	// 贡献者页签并入顶层贡献者页：页签栏不再分配 Contributors 标签，枚举值仅作持久化占位。
-	EXPECT_EQ(Source.find("apQmTabNames[QMCLIENT_SETTINGS_TAB_CONTRIBUTORS]"), std::string::npos);
-	EXPECT_NE(Source.find("apQmTabNames[QMCLIENT_SETTINGS_TAB_CONFIG] = Localize(\"Config\");"), std::string::npos);
-}
-
 TEST(QmNewUiMenuShellSettingsContract, AssetsPreviewUsesInnerFrameRectForPreviewImage)
 {
 	const std::string Source = ReadTextFile("src/game/client/components/menus_settings_assets.cpp");

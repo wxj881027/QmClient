@@ -248,7 +248,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			"tclient-files-config-directory",
 			"tclient-files-identities",
 			"tclient-files-warlist",
-			"tclient-files-chatbinds",
+			"tclient-files-bind-menus",
 		};
 		static ui_widget::SSettingsActionGroupState s_aFileWidths[3];
 		const auto FileButtons = [&](const CUIRect &Rect, int Row, const char *pLeft, const char *pRight, auto &&LeftAction, auto &&RightAction) {
@@ -275,7 +275,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			FileButtons(Rect, 1, Localize("Config directory"), Localize("Personal identities"), [&] { OpenConfigDirectory(); }, [&] { pMenus->SetSettingsPageFromCardTab("tee-profiles"); });
 		});
 		RowAction("config-files-secondary", 1, [&](CUIRect Rect) {
-			FileButtons(Rect, 2, Localize("War List"), Localize("Chat Binds"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTWARLIST].m_aConfigPath); }, [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTCHATBINDS].m_aConfigPath); });
+			FileButtons(Rect, 2, Localize("War List"), Localize("Bind Menus"), [&] { OpenFile(s_aConfigDomains[ConfigDomain::TCLIENTWARLIST].m_aConfigPath); }, [&] { pMenus->SetSettingsPageFromCardTab("tclient-bind-wheel"); });
 		});
 		RowAction("config-package-toggle", 1, [&](CUIRect Rect) {
 			if(Button(6, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))

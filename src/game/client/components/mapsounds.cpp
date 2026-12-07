@@ -5,6 +5,7 @@
 #include <engine/demo.h>
 #include <engine/engine.h>
 #include <engine/shared/config.h>
+#include <engine/shared/datafile.h>
 #include <engine/shared/jobs.h>
 #include <engine/sound.h>
 
@@ -31,13 +32,15 @@ public:
 	struct SInput
 	{
 		int m_SoundIndex = -1;
-		std::vector<unsigned char> m_vData;
-		std::string m_Path;
-		std::string m_Name;
+		int m_NameIndex = -1;
+		int m_DataIndex = -1;
+		bool m_External = false;
 	};
 
 private:
 	ISound *m_pSound;
+	IStorage *m_pStorage;
+	std::string m_MapPath;
 	std::vector<SInput> m_vInputs;
 	std::vector<int> m_vSampleIds;
 	std::atomic<bool> m_InlineComplete = false;
@@ -48,30 +51,53 @@ protected:
 	void Run() override { Decode(); }
 
 public:
-	CQmMapSoundDecodeJob(ISound *pSound, std::vector<SInput> &&vInputs) :
+	CQmMapSoundDecodeJob(ISound *pSound, IStorage *pStorage, const char *pMapPath, std::vector<SInput> &&vInputs) :
 		m_pSound(pSound),
+		m_pStorage(pStorage),
+		m_MapPath(pMapPath),
 		m_vInputs(std::move(vInputs)),
 		m_vSampleIds(m_vInputs.size(), -1)
 	{
+		Abortable(true);
 	}
 
 	void Decode()
 	{
-		for(size_t Index = 0; Index < m_vInputs.size(); ++Index)
+		CDataFileReader Map;
+		if(State() != STATE_ABORTED && Map.Open(m_pStorage, m_MapPath.c_str(), IStorage::TYPE_ALL_OR_ABSOLUTE))
 		{
-			const SInput &Input = m_vInputs[Index];
-			try
+			for(size_t Index = 0; Index < m_vInputs.size() && State() != STATE_ABORTED; ++Index)
 			{
-				if(!Input.m_Path.empty())
-					m_vSampleIds[Index] = m_pSound->LoadOpus(Input.m_Path.c_str());
-				else if(!Input.m_vData.empty())
-					m_vSampleIds[Index] = m_pSound->LoadOpusFromMem(Input.m_vData.data(), Input.m_vData.size(), false, Input.m_Name.c_str());
-			}
-			catch(...)
-			{
-				m_vSampleIds[Index] = -1;
+				const SInput &Input = m_vInputs[Index];
+				try
+				{
+					const char *pName = Map.GetDataString(Input.m_NameIndex);
+					if(Input.m_External)
+					{
+						char aPath[IO_MAX_PATH_LENGTH];
+						if(pName && pName[0] && str_length(pName) <= (int)(sizeof(aPath) - sizeof("mapres/.opus")))
+						{
+							str_format(aPath, sizeof(aPath), "mapres/%s.opus", pName);
+							m_vSampleIds[Index] = m_pSound->LoadOpus(aPath);
+						}
+					}
+					else
+					{
+						const int Size = Map.GetDataSize(Input.m_DataIndex);
+						if(Size > 0)
+							if(const auto *pData = Map.GetData(Input.m_DataIndex))
+								m_vSampleIds[Index] = m_pSound->LoadOpusFromMem(pData, Size, false, pName ? pName : "(error)");
+						Map.UnloadData(Input.m_DataIndex);
+					}
+				}
+				catch(...)
+				{
+					m_vSampleIds[Index] = -1;
+				}
 			}
 		}
+		else if(State() != STATE_ABORTED)
+			log_error("mapsounds", "Could not reopen map for sound decoding: '%s'.", m_MapPath.c_str());
 		m_EndNs = time_get_nanoseconds().count();
 		m_InlineComplete.store(true, std::memory_order_release);
 	}
@@ -155,120 +181,29 @@ void CMapSounds::OnMapLoad()
 	pMap->GetType(MAPITEMTYPE_SOUND, &Start, &m_Count);
 
 	m_Count = std::clamp<int>(m_Count, 0, MAX_MAPSOUNDS);
-	const CCollision &MapCollision = *Collision();
-	const auto ReleaseSoundData = [&](int DataIndex, const void *pData) {
-		// 声音条目可与碰撞层共用数据索引，生命周期由地图管理。
-		if(pData == MapCollision.GameLayer() || pData == MapCollision.TeleLayer() ||
-			pData == MapCollision.SpeedupLayer() || pData == MapCollision.FrontLayer() ||
-			pData == MapCollision.SwitchLayer() || pData == MapCollision.TuneLayer())
-			return;
-		pMap->UnloadData(DataIndex);
-	};
 
 	std::vector<CQmMapSoundDecodeJob::SInput> vInputs;
 	bool ShowWarning = false;
 	try
 	{
 		vInputs.reserve(m_Count);
+		for(int Index = 0; Index < m_Count; ++Index)
+		{
+			const auto Item = MapRenderItems::ReadSound(*pMap, Start + Index);
+			if(!Item)
+			{
+				log_error("mapsounds", "Failed to load map sound %d: invalid header.", Index);
+				ShowWarning = true;
+				continue;
+			}
+			vInputs.push_back({Index, Item->m_SoundName, Item->m_SoundData, Item->m_External != 0});
+		}
 	}
 	catch(const std::bad_alloc &)
 	{
 		ShowWarning = true;
 	}
-	for(int i = 0; i < m_Count; i++)
-	{
-		const auto SoundItem = MapRenderItems::ReadSound(*pMap, Start + i);
-		if(!SoundItem)
-		{
-			log_error("mapsounds", "Failed to load map sound %d: invalid header.", i);
-			ShowWarning = true;
-			m_aSounds[i] = -1;
-			continue;
-		}
-		const char *pName = pMap->GetDataString(SoundItem->m_SoundName);
-		if(pName == nullptr || pName[0] == '\0')
-		{
-			if(SoundItem->m_External)
-			{
-				log_error("mapsounds", "Failed to load map sound %d: failed to load name.", i);
-				ShowWarning = true;
-				m_aSounds[i] = -1;
-				continue;
-			}
-			pName = "(error)";
-		}
 
-		if(SoundItem->m_External)
-		{
-			char aBuf[IO_MAX_PATH_LENGTH];
-			constexpr int MaxNameLength = sizeof(aBuf) - sizeof("mapres/.opus");
-			if(str_length(pName) > MaxNameLength)
-			{
-				log_error("mapsounds", "Failed to load map sound %d: external path is too long.", i);
-				m_aSounds[i] = -1;
-				ShowWarning = true;
-			}
-			else
-			{
-				try
-				{
-					str_format(aBuf, sizeof(aBuf), "mapres/%s.opus", pName);
-					CQmMapSoundDecodeJob::SInput Input;
-					Input.m_SoundIndex = i;
-					Input.m_Path = aBuf;
-					Input.m_Name = pName;
-					vInputs.push_back(std::move(Input));
-				}
-				catch(const std::bad_alloc &)
-				{
-					ShowWarning = true;
-				}
-			}
-			ReleaseSoundData(SoundItem->m_SoundName, pName);
-		}
-		else
-		{
-			const void *pData = pMap->GetData(SoundItem->m_SoundData);
-			if(pData == nullptr)
-			{
-				log_error("mapsounds", "Failed to load map sound %d: failed to load data.", i);
-				ShowWarning = true;
-				m_aSounds[i] = -1;
-				continue;
-			}
-			const int SoundDataSize = pMap->GetDataSize(SoundItem->m_SoundData);
-			if(SoundDataSize <= 0)
-			{
-				log_error("mapsounds", "Failed to load map sound %d: invalid data size %d.", i, SoundDataSize);
-				ShowWarning = true;
-				ReleaseSoundData(SoundItem->m_SoundData, pData);
-				continue;
-			}
-			CQmMapSoundDecodeJob::SInput Input;
-			Input.m_SoundIndex = i;
-			const auto *pBytes = static_cast<const unsigned char *>(pData);
-			try
-			{
-				Input.m_Name = pName;
-				Input.m_vData.assign(pBytes, pBytes + SoundDataSize);
-			}
-			catch(const std::bad_alloc &)
-			{
-				ShowWarning = true;
-				ReleaseSoundData(SoundItem->m_SoundData, pData);
-				continue;
-			}
-			ReleaseSoundData(SoundItem->m_SoundData, pData);
-			try
-			{
-				vInputs.push_back(std::move(Input));
-			}
-			catch(const std::bad_alloc &)
-			{
-				ShowWarning = true;
-			}
-		}
-	}
 	m_DecodeWarning = ShowWarning;
 	if(vInputs.empty())
 	{
@@ -290,7 +225,7 @@ void CMapSounds::OnMapLoad()
 	m_DecodeReady = false;
 	try
 	{
-		m_pDecodeJob = std::make_shared<CQmMapSoundDecodeJob>(Sound(), std::move(vInputs));
+		m_pDecodeJob = std::make_shared<CQmMapSoundDecodeJob>(Sound(), Storage(), Client()->GetCurrentMapPath(), std::move(vInputs));
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -299,9 +234,15 @@ void CMapSounds::OnMapLoad()
 	}
 	if(m_pDecodeJob)
 	{
-		if(Client()->State() != IClient::STATE_LOADING || !Engine()->TryAddJob(m_pDecodeJob))
+		if(Client()->State() != IClient::STATE_LOADING)
 			m_pDecodeJob->Decode();
-		if(QmPerfEnabled())
+		else if(!Engine()->TryAddJob(m_pDecodeJob))
+		{
+			m_pDecodeJob.reset();
+			m_DecodeWarning = true;
+			m_DecodeReady = true;
+		}
+		if(m_pDecodeJob && QmPerfEnabled())
 		{
 			char aPayload[192];
 			str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_start count=%zu", m_pDecodeJob->Inputs().size());
@@ -513,6 +454,7 @@ void CMapSounds::Clear()
 		}
 		else
 		{
+			m_pDecodeJob->Abort();
 			try
 			{
 				m_vRetiredDecodeJobs.push_back(std::move(m_pDecodeJob));

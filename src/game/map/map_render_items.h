@@ -179,6 +179,38 @@ namespace MapRenderItems
 			return {};
 		return ReadDataItems<CQuad>(Map, Layer.m_Data, Layer.m_NumQuads, EDataCountPolicy::REQUIRE_ALL, Swap);
 	}
+
+	// 文件工作线程预读在渲染阶段会借用的装饰数据。物理层由碰撞初始化独立处理。
+	template<typename TCanceled>
+	void PrefetchDesignResources(IMap &Map, TCanceled &&Canceled)
+	{
+		int Start, Count;
+		Map.GetType(MAPITEMTYPE_LAYER, &Start, &Count);
+		for(int Index = Start; Index < Start + Count && !Canceled(); ++Index)
+		{
+			const int ItemSize = Map.GetItemSize(Index);
+			if(ItemSize < static_cast<int>(sizeof(CMapItemLayer)))
+				continue;
+			const auto *pLayer = static_cast<const CMapItemLayer *>(Map.GetItem(Index));
+			if(!pLayer)
+				continue;
+			if(pLayer->m_Type == LAYERTYPE_TILES && ItemSize >= static_cast<int>(sizeof(CMapItemLayerTilemap_v2)))
+			{
+				const auto *pTile = reinterpret_cast<const CMapItemLayerTilemap_v2 *>(pLayer);
+				if(pTile->m_Flags == 0)
+					Map.GetData(pTile->m_Data);
+			}
+			else if(pLayer->m_Type == LAYERTYPE_QUADS)
+			{
+				if(const auto *pQuads = QuadLayer(Map, Index))
+					QuadData(Map, *pQuads);
+			}
+		}
+		Map.GetType(MAPITEMTYPE_IMAGE, &Start, &Count);
+		for(int Index = Start; Index < Start + Count && !Canceled(); ++Index)
+			if(const auto Image = ReadImage(Map, Index))
+				Map.GetDataString(Image->m_ImageName);
+	}
 }
 
 #endif

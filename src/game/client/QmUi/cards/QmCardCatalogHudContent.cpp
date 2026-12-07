@@ -47,19 +47,6 @@
 
 using namespace FontIcons;
 
-void CMenus::RenderQmHudBindStatusContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, APPEARANCE_TAB_HUD, Content,
-		{
-			{&g_Config.m_ClShowhudKeyStatusReset, "appearance-show-key-stuck-status", Localize("Show key stuck status")},
-			{&g_Config.m_ClShowhudKeyStatusHammer, "appearance-show-hammer-status", Localize("Show hammer status")},
-			{&g_Config.m_ClShowhudKeyStatusControl, "appearance-show-dummy-control-status", Localize("Show dummy control status")},
-			{&g_Config.m_ClShowhudKeyStatusSync, "appearance-show-dummy-copy-status", Localize("Show dummy copy status")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
-}
-
 void CMenus::RenderQmHudDebugGraphContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
@@ -110,7 +97,7 @@ void CMenus::RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight,
 	RenderValue("qmclient-dummy-window-zoom", "Dummy window zoom", &s_QmDummyMiniViewZoomInputId, &g_Config.m_QmDummyMiniViewZoom, 10, 300);
 }
 
-void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight, float LineSpacing, bool OriginalStyle)
+void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight, float LineSpacing)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
@@ -130,36 +117,6 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		return;
 
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFinishSummary, "Show finish summary", Localize("Show finish summary"), &g_Config.m_QmFinishSummary);
-
-	// 钩子倒计时是独立开关：钩住玩家时在钩链中点显示倒计时环。
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHookCountdown, "Enable hook countdown", Localize("Enable hook countdown"), &g_Config.m_QmHookCountdown);
-	// 开关倒计时：总开关决定是否显示，两个位置开关决定显示在跟随 Tee 的圆环上还是灵动岛里，可同时勾选。
-	const bool CountdownChanged = DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSwitchCountdown, "Enable switch countdown", Localize("Enable switch countdown"), &g_Config.m_QmSwitchCountdown);
-	if(const auto SwitchCountdownRows = SettingsDependentRows::Reveal("switch-countdown", this, Flow, g_Config.m_QmSwitchCountdown))
-	{
-		int FollowTee = QmHudSwitchCountdownShowsFollowTee(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
-		int MediaIsland = QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
-		const int CurrentMode = std::clamp(g_Config.m_QmSwitchCountdownMode, static_cast<int>(EQmSwitchCountdownMode::FOLLOW_TEE), static_cast<int>(EQmSwitchCountdownMode::BOTH));
-		bool LocationChanged = false;
-
-		// 位置开关不绑定配置项，用固定地址当按钮 ID，避免取栈变量地址导致 ID 漂移。
-		// 控件 id 的权威定义已随卡片目录迁至 QmUi/cards/QmCardCatalogHud.cpp（内部头提供取用入口），
-		// 渲染路径与卡片路径必须共用同一组 id，否则同一次点击会被两条路径各处理一次。
-		LocationChanged |= DeclaredCheckbox(Content, LineHeight, LineSpacing, qm_card_catalog::SwitchCountdownFollowTeeId(), "qmclient-switch-countdown-follow-tee", Localize("Follow Tee"), &FollowTee);
-		LocationChanged |= DeclaredCheckbox(Content, LineHeight, LineSpacing, qm_card_catalog::SwitchCountdownMediaIslandId(), "qmclient-switch-countdown-media-island", Localize("Show in Dynamic Island"), &MediaIsland);
-
-		if(CountdownChanged || LocationChanged)
-		{
-			// 两个位置都不勾时倒计时无处可显示，直接关掉总开关，避免界面与渲染结果互相打架。
-			if(FollowTee == 0 && MediaIsland == 0)
-			{
-				g_Config.m_QmSwitchCountdown = 0;
-				FollowTee = 0;
-				MediaIsland = 1;
-			}
-			g_Config.m_QmSwitchCountdownMode = QmHudSwitchCountdownModeFromLocations(FollowTee != 0, MediaIsland != 0, CurrentMode);
-		}
-	}
 	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHudIslandAlwaysShowTrackDetails, "Always show song title and artist", Localize("Always show song title and artist"), &g_Config.m_QmHudIslandAlwaysShowTrackDetails);
 	float SectionReveal = 0.0f;
 	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:dynamic_island", CurrentSettingsContentMetrics(), &SectionReveal, Ui()->RenderOnly()))
@@ -176,16 +133,30 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 			DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 		}
 	}
+}
 
-	if(const auto HookCountdownRevealScope = SettingsDependentRows::Reveal("hook-countdown", this, Flow, g_Config.m_QmHookCountdown))
+void CMenus::RenderQmHudTimersContent(CUIRect &Content)
+{
+	CSettingsContentLayoutFlow Flow(Content);
+	const auto &Metrics = CurrentSettingsContentMetrics();
+	const float LineHeight = Metrics.m_LineHeight;
+	const float LineSpacing = Metrics.m_LineSpacing;
+	const auto DeclaredCheckbox = [&](float Gap, const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		CUIRect Row;
+		return Flow.Control(pTextId, LineHeight, Row, Gap) && RenderQmHudCheckbox(Row, LineHeight, 0.0f, pId, pTextId, pText, pValue);
+	};
+
+	// 钩子倒计时是独立开关：钩住玩家时在钩链中点显示倒计时环。
+	DeclaredCheckbox(ui_token::settings::RowGap(LineSpacing), &g_Config.m_QmHookCountdown, "Enable hook countdown", Localize("Enable hook countdown"), &g_Config.m_QmHookCountdown);
+	if(const auto HookCountdownRows = SettingsDependentRows::Reveal("hook-countdown", this, Flow, g_Config.m_QmHookCountdown))
 	{
 		// 尺寸：50%–200%，与 HUD 其它百分比配置同一口径。
 		CUIRect SizeRow;
-		if(Flow.Control("qmclient-hook-countdown-size", CurrentSettingsContentMetrics().m_LineHeight, SizeRow, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
+		if(Flow.Control("qmclient-hook-countdown-size", Metrics.m_LineHeight, SizeRow, ui_token::settings::SubRowGap(LineSpacing)))
 		{
 			CUIRect SizeLabel, SizeControl;
-			SplitSettingsControlRow(SizeRow, CurrentSettingsContentMetrics(), &SizeLabel, &SizeControl);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-size-label", &SizeLabel, Localize("Hook countdown size"), CurrentSettingsContentMetrics().m_BodySize, TEXTALIGN_ML, {}, (int)SizeLabel.w);
+			SplitSettingsControlRow(SizeRow, Metrics, &SizeLabel, &SizeControl);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-size-label", &SizeLabel, Localize("Hook countdown size"), Metrics.m_BodySize, TEXTALIGN_ML, {}, (int)SizeLabel.w);
 			static int s_HookCountdownSizeId;
 			RenderQmSettingsSliderWithValueInput(&s_HookCountdownSizeId, SizeControl, &g_Config.m_QmHookCountdownSize, 50, 200, "%", Ui()->RenderOnly());
 		}
@@ -195,13 +166,13 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 		// 无限钩是另一套彩虹色，这里只管普通钩的进度环。
 		{
 			CUIRect ColorRow;
-			if(Flow.Control("qmclient-hook-countdown-colors", CurrentSettingsContentMetrics().m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("qmclient-hook-countdown-colors", Metrics.m_ButtonHeight, ColorRow, ui_token::settings::SubRowGap(LineSpacing)))
 			{
 				CUIRect ColorLabel, ColorControls;
-				SplitSettingsControlRow(ColorRow, CurrentSettingsContentMetrics(), &ColorLabel, &ColorControls);
-				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-colors-label", &ColorLabel, Localize("Hook countdown colors"), CurrentSettingsContentMetrics().m_BodySize, TEXTALIGN_ML, {}, (int)ColorLabel.w);
-				constexpr float SwatchGap = 4.0f;
-				const float SwatchWidth = (ColorControls.w - SwatchGap * 2.0f) / 3.0f;
+				SplitSettingsControlRow(ColorRow, Metrics, &ColorLabel, &ColorControls);
+				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-colors-label", &ColorLabel, Localize("Hook countdown colors"), Metrics.m_BodySize, TEXTALIGN_ML, {}, (int)ColorLabel.w);
+				const float SwatchGap = std::min(ui_token::spacing::XS * Metrics.m_UiScale, ColorControls.w / 3.0f);
+				const float SwatchWidth = std::max(0.0f, ColorControls.w - SwatchGap * 2.0f) / 3.0f;
 				unsigned int *apStageColors[] = {&g_Config.m_QmHookCountdownColor, &g_Config.m_QmHookCountdownWarningColor, &g_Config.m_QmHookCountdownUrgentColor};
 				for(int Stage = 0; Stage < 3; ++Stage)
 				{
@@ -215,23 +186,51 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 
 		// 无限钩的指示样式：∞ 符号或圆环，两者都用同一套彩虹流动色。
 		CUIRect StyleRow;
-		if(Flow.Control("qmclient-hook-countdown-endless-style", CurrentSettingsContentMetrics().m_LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("qmclient-hook-countdown-endless-style", Metrics.m_LineHeight, StyleRow, ui_token::settings::SubRowGap(LineSpacing)))
 		{
 			CUIRect StyleLabel, StyleControl;
-			SplitSettingsControlRow(StyleRow, CurrentSettingsContentMetrics(), &StyleLabel, &StyleControl);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-endless-style-label", &StyleLabel, Localize("Endless hook indicator"), CurrentSettingsContentMetrics().m_BodySize, TEXTALIGN_ML, {}, (int)StyleLabel.w);
+			SplitSettingsControlRow(StyleRow, Metrics, &StyleLabel, &StyleControl);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, "qmclient-hook-countdown-endless-style-label", &StyleLabel, Localize("Endless hook indicator"), Metrics.m_BodySize, TEXTALIGN_ML, {}, (int)StyleLabel.w);
 			// 两个选项互斥：点哪个就把配置设成对应档位。
 			int InfinityStyle = g_Config.m_QmHookCountdownEndlessStyle == 0 ? 1 : 0;
 			int RingStyle = g_Config.m_QmHookCountdownEndlessStyle == 1 ? 1 : 0;
 			static CButtonContainer s_InfinityStyleId;
 			static CButtonContainer s_RingStyleId;
 			CUIRect InfinityButton, RingButton;
-			StyleControl.VSplitMid(&InfinityButton, &RingButton, 4.0f);
+			StyleControl.VSplitMid(&InfinityButton, &RingButton, ui_token::spacing::XS * Metrics.m_UiScale);
 			const bool RenderOnly = Ui()->RenderOnly();
 			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_InfinityStyleId, "qmclient-hook-countdown-style-infinity", Localize("Infinity symbol"), InfinityStyle, &InfinityButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) && !RenderOnly)
 				g_Config.m_QmHookCountdownEndlessStyle = 0;
 			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_RingStyleId, "qmclient-hook-countdown-style-ring", Localize("Rainbow ring"), RingStyle, &RingButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE) && !RenderOnly)
 				g_Config.m_QmHookCountdownEndlessStyle = 1;
+		}
+	}
+
+	// 开关倒计时：总开关决定是否显示，两个位置开关决定显示在跟随 Tee 的圆环上还是灵动岛里，可同时勾选。
+	const bool CountdownChanged = DeclaredCheckbox(ui_token::settings::SectionGap(LineSpacing), &g_Config.m_QmSwitchCountdown, "Enable switch countdown", Localize("Enable switch countdown"), &g_Config.m_QmSwitchCountdown);
+	if(const auto SwitchCountdownRows = SettingsDependentRows::Reveal("switch-countdown", this, Flow, g_Config.m_QmSwitchCountdown))
+	{
+		int FollowTee = QmHudSwitchCountdownShowsFollowTee(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
+		int MediaIsland = QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) ? 1 : 0;
+		const int CurrentMode = std::clamp(g_Config.m_QmSwitchCountdownMode, static_cast<int>(EQmSwitchCountdownMode::FOLLOW_TEE), static_cast<int>(EQmSwitchCountdownMode::BOTH));
+		bool LocationChanged = false;
+
+		// 位置开关不绑定配置项，用固定地址当按钮 ID，避免取栈变量地址导致 ID 漂移。
+		// 控件 id 的权威定义已随卡片目录迁至 QmUi/cards/QmCardCatalogHud.cpp（内部头提供取用入口），
+		// 渲染路径与卡片路径必须共用同一组 id，否则同一次点击会被两条路径各处理一次。
+		LocationChanged |= DeclaredCheckbox(ui_token::settings::SubRowGap(LineSpacing), qm_card_catalog::SwitchCountdownFollowTeeId(), "qmclient-switch-countdown-follow-tee", Localize("Follow Tee"), &FollowTee);
+		LocationChanged |= DeclaredCheckbox(ui_token::settings::SubRowGap(LineSpacing), qm_card_catalog::SwitchCountdownMediaIslandId(), "qmclient-switch-countdown-media-island", Localize("Show in Dynamic Island"), &MediaIsland);
+
+		if(CountdownChanged || LocationChanged)
+		{
+			// 两个位置都不勾时倒计时无处可显示，直接关掉总开关，避免界面与渲染结果互相打架。
+			if(FollowTee == 0 && MediaIsland == 0)
+			{
+				g_Config.m_QmSwitchCountdown = 0;
+				FollowTee = 0;
+				MediaIsland = 1;
+			}
+			g_Config.m_QmSwitchCountdownMode = QmHudSwitchCountdownModeFromLocations(FollowTee != 0, MediaIsland != 0, CurrentMode);
 		}
 	}
 }

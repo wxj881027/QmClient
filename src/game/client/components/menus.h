@@ -161,6 +161,7 @@ struct SQmGradientGeometryState;
 struct SQmGradientPaletteStops;
 
 class CMenus;
+class CSettingsContentLayoutFlow;
 class CMenusSettingsControls;
 
 class CMenus : public CComponent
@@ -296,7 +297,7 @@ private:
 
 	bool m_SkinListScrollToSelected = false;
 	int64_t m_TeeEntranceStartTime = 0;
-	int m_TeeSettingsSubTab = 0;
+	int m_TeeSettingsSubTab = TEE_TAB_TEE;
 	std::optional<std::chrono::nanoseconds> m_SkinList7LastRefreshTime;
 	std::optional<std::chrono::nanoseconds> m_SkinPartsList7LastRefreshTime;
 	std::unordered_map<const void *, std::unique_ptr<ui_widget::SNumericFieldState>> m_vpSettingsNumericFieldStates;
@@ -2287,6 +2288,8 @@ protected:
 	// found in menus.cpp
 	void Render();
 	void RenderPopupFullscreen(CUIRect Screen);
+	CUIElement m_ConnectionPopupText;
+	CUIElement m_LoadingPopupText;
 	void RenderPopupConnecting(CUIRect Screen);
 	void RenderPopupLoading(CUIRect Screen);
 #if defined(CONF_VIDEORECORDER)
@@ -2787,13 +2790,21 @@ public:
 	enum
 	{
 		QMCLIENT_SETTINGS_TAB_VISUAL = 0,
-		QMCLIENT_SETTINGS_TAB_FUNCTION,
 		QMCLIENT_SETTINGS_TAB_HUD,
-		// 贡献者内容已移到顶层贡献者页，这里只保留占位以维持持久化 tab 索引不变
-		//（旧配置可能仍是 3；直接删掉会让 CONFIG 前移，落到别人的页签上）。
-		QMCLIENT_SETTINGS_TAB_CONTRIBUTORS,
-		QMCLIENT_SETTINGS_TAB_CONFIG,
+		QMCLIENT_SETTINGS_TAB_GAMEPLAY,
+		QMCLIENT_SETTINGS_TAB_SOCIAL,
+		QMCLIENT_SETTINGS_TAB_TOOLS,
 		NUMBER_OF_QMCLIENT_SETTINGS_TABS,
+	};
+	static constexpr const char *ms_apQmClientSettingsTabKeys[] = {"visual", "hud", "qm-gameplay", "qm-social", "qm-tools"};
+	static_assert(std::size(ms_apQmClientSettingsTabKeys) == NUMBER_OF_QMCLIENT_SETTINGS_TABS);
+
+	enum
+	{
+		TEE_TAB_TEE = 0,
+		TEE_TAB_EFFECTS,
+		TEE_TAB_PROFILES,
+		NUMBER_OF_TEE_TABS,
 	};
 
 	// 顶层「贡献者」页的子页签（其他子页签已并入友链）。
@@ -2936,14 +2947,12 @@ public:
 
 	std::vector<CGhostItem> m_vGhosts;
 
-	std::chrono::nanoseconds m_GhostPopulateStartTime{0};
-
-	// QmClient: 当前正在扫描的影子目录（ghosts 根目录或其 rank_ghost 子目录）
-	char m_aGhostScanDir[IO_MAX_PATH_LENGTH] = "";
-	bool m_GhostScanIsRankDir = false;
-	int m_GhostScanStorageType = IStorage::TYPE_ALL;
+	class CGhostListLoadJob;
+	std::shared_ptr<CGhostListLoadJob> m_pGhostListLoadJob;
 
 	void GhostlistPopulate();
+	void PollGhostlist();
+	void CancelGhostlistLoad();
 	CGhostItem *GetOwnGhost();
 	bool UpdateOwnGhost(CGhostItem Item);
 	void DeleteGhostItem(int Index);
@@ -3352,9 +3361,11 @@ private:
 	float SettingsPageUiScale(float ContentWidth) const;
 	SSettingsContentMetrics CurrentSettingsContentMetrics() const;
 	SSettingsPageLayoutFrame SettingsPageLayout(const CUIRect &ContentView, float UiScale) const;
+	uint64_t CurrentSettingsCardDisplayViewKey() const;
 	bool SetSettingsPageFromCardTab(const char *pTab);
 	bool NavigateToSettingsCard(const qm_card_registry::SCardNavigationTarget &Target, const char *pHighlightStableId = nullptr, const std::vector<std::string> &vHighlightKeys = {});
 	void RequestSettingsCardFocus(const char *pStableId);
+	void ResolveSettingsCardTextContext(EMenuTextScope Scope, int &Page, int &Tab, int &Subtab) const;
 	void PrepareSettingsAdaptiveBudgetInput(SSettingsAdaptiveBudgetInput &Input);
 	CUIRect MenuTextOuterScreen() const;
 	// 所有 UI 自适应预算共用同一口径：目标帧取当前显示器刷新率，
@@ -3384,8 +3395,6 @@ private:
 	float m_TextContainerUploadMsEwma = 0.0f;
 	float m_GlyphRasterizeMsEwma = 0.0f;
 	float m_GlyphUploadMsEwma = 0.0f;
-	float m_SettingsTClientCurrentScrollY = 0.0f;
-	bool m_SettingsTClientScrollRestorePending = false;
 	bool m_SettingsPageSwitchActive = false;
 	bool m_SettingsScrollActive = false;
 	bool m_MenuUiPerfScrollActive = false;
@@ -3527,8 +3536,6 @@ private:
 	friend class SettingsDependentRows;
 	CMenusStart m_MenusStart;
 
-	static int GhostlistFetchCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser);
-
 	// found in menus_ingame.cpp
 	void RenderInGameNetwork(CUIRect MainView);
 	void RenderGhost(CUIRect MainView);
@@ -3539,12 +3546,11 @@ private:
 	// found in menus_settings.cpp
 	void RenderSettingsDDNet(CUIRect MainView);
 	FSettingsCardPreLayoutInput BuildTClientCardPreLayoutInput(const char *pStableId);
-	float LayoutTClientVisualNameplateCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
-	void RenderSettingsTeeVisualEffects(CUIRect &Content, const SSettingsContentMetrics &Metrics);
+	float LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientInputCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientAntiPingSmoothingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
-	float LayoutTClientAutoExecuteCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
+	void RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSettingsContentMetrics &Metrics);
 	float LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 	float LayoutTClientTeeStatusBarCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
@@ -3556,7 +3562,6 @@ private:
 	float LayoutTClientFinishNameCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 
 	qm_card_catalog::STClientCardResult RunTClientBindWheelCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
-	qm_card_catalog::STClientCardResult RunTClientChatBindsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientWarListCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientStatusBarCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientProfilesCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
@@ -3575,13 +3580,9 @@ private:
 
 	// found in menus_qmclient.cpp
 	void RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsTClientSettings(CUIRect MainView, bool PrewarmOnly = false);
 	SSettingsSection BuildTClientThemeCacheSection();
-	SSettingsSection BuildTClientCursorCacheSection();
-	SSettingsSection BuildTClientAutoReplyCacheSection();
 	SSettingsSection BuildTClientPetCacheSection();
 	SSettingsSection BuildTClientHudCacheSection();
-	std::vector<SSettingsSection> BuildTClientLeftCacheSections();
 	std::vector<SSettingsSection> BuildTClientRightCacheSections();
 	void ConfigureSettingsCardSection(SSettingsSection &Section, const char *pTitle, const char *pStableCardId, std::function<float(CUIRect &, bool)> LayoutSection, float TopMargin);
 	float RenderTClientCacheSectionFallback(CUIRect &CurrentColumn, float TopMargin, float (CMenus::*pLayoutSection)(CUIRect &, bool));
@@ -3590,7 +3591,6 @@ private:
 	void BuildQmClientSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView, int Tab);
 	void BuildContributorsSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView, int Tab);
 	float LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render);
-	float LayoutTClientAutoReplyCacheSection(CUIRect &CurrentColumn, bool Render);
 	float LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool Render);
 	float LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool Render);
 	float RenderTClientHudInteractiveLayer(CUIRect &CurrentColumn);
@@ -3601,14 +3601,12 @@ private:
 	bool PrewarmSettingsPageResources(int Page, int Tab, const CUIRect &ContentView);
 	bool PrewarmSettingsAssetResources();
 	void RenderSettingsTClientBindWheel(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsTClientChatBinds(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsTClientWarList(CUIRect MainView, bool PrewarmOnly);
 	void AppendTClientDeveloperCard(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void AppendDdnetContributorCard(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void RenderSettingsTClientStatusBar(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsTClientProfiles(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsTClientConfigs(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsTClientSidebar(CUIRect MainView);
 	void RenderSettingsQmClient(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsGlobalSearch(CUIRect MainView, bool PrewarmOnly = false);
@@ -3616,9 +3614,6 @@ private:
 	void RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly = false);
 	void RenderSettingsQmClientContent(CUIRect MainView, bool PrewarmOnly);
 	void AppendQmClientContributorCards(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly, int SponsorsRevision, bool HasSponsorDeveloper);
-	void RenderSettingsQmClientVisualDeck(CUIRect MainView, bool PrewarmOnly);
-	void RenderSettingsQmClientHudDeck(CUIRect MainView, bool PrewarmOnly);
-	void RenderSettingsQmClientFunctionDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsQmClientBindDeck(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsBindWorkshop(CUIRect MainView, bool PrewarmOnly = false);
 	// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本并落盘（cfg 之间可 exec 嵌套）。
@@ -3692,7 +3687,7 @@ private:
 	void RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionMiniFeaturesContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-	void RenderQmSteamContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
+	void RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSettingsContentMetrics &Metrics);
 	void RenderQmAppearancePresetContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
 	void RenderQmConsoleContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly);
 	void RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
@@ -3704,11 +3699,11 @@ private:
 	void RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ButtonHeight, float CardPadding, float CornerRadius, bool PrewarmOnly);
 	void RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-	void RenderQmHudBindStatusContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudDebugGraphContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool Expanded, bool PrewarmOnly);
-	void RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight, float LineSpacing, bool OriginalStyle);
+	void RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight, float LineSpacing);
+	void RenderQmHudTimersContent(CUIRect &Content);
 	void RenderQmHudNotificationsBasicContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudNotificationsAdvancedContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);

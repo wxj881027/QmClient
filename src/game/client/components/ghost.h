@@ -63,6 +63,7 @@ struct CGhostCharacter : public CGhostCharacter_NoTick
 
 class CGhost : public CComponent
 {
+	friend class CMenus;
 public:
 	enum
 	{
@@ -174,6 +175,8 @@ private:
 	void StopRecord(int Time = -1);
 	void StopRender();
 
+	static bool ReadTrack(IGhostLoader &Loader, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha, unsigned MapCrc, CGhostItem &Candidate);
+	int PublishTrack(CGhostItem &Candidate);
 	std::shared_ptr<CManagedTeeRenderInfo> CreateRenderInfo(const CGhostItem &Ghost);
 
 	static void ConGPlay(IConsole::IResult *pResult, void *pUserData);

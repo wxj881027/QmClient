@@ -1674,29 +1674,18 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	EditOptions.m_ProcessInput = !RenderOnly;
 	EditOptions.m_pHitRect = &EditRect;
 	EditOptions.m_HandleMultilineWheel = false;
+	EditOptions.m_pColorSplits = &State.m_vColorSplits;
 	std::vector<STextColorSplit> vCompositionColors;
 	if(Composing)
 	{
-		const int At = static_cast<int>(State.m_Editor.GetCursorOffset());
-		const int Length = pInput->GetCompositionLength();
-		for(auto Split : State.m_vColorSplits)
+		const auto [Start, End] = State.m_Editor.GetSelectionOrCursorRange();
+		const QmConsoleSyntaxUi::SCompositionEdit Composition{{Start, End}, std::string_view(pInput->GetComposition(), pInput->GetCompositionLength())};
+		if(Composition.ChangesText())
 		{
-			const int End = Split.m_CharIndex + Split.m_Length;
-			if(Split.m_CharIndex < At)
-			{
-				auto Before = Split;
-				Before.m_Length = std::min(End, At) - Split.m_CharIndex;
-				vCompositionColors.push_back(Before);
-			}
-			if(End > At)
-			{
-				Split.m_CharIndex = std::max(Split.m_CharIndex, At) + Length;
-				Split.m_Length = End + Length - Split.m_CharIndex;
-				vCompositionColors.push_back(Split);
-			}
+			vCompositionColors = QmConsoleSyntaxUi::RemapColorSplits(State.m_vColorSplits, Composition);
+			EditOptions.m_pColorSplits = &vCompositionColors;
 		}
 	}
-	EditOptions.m_pColorSplits = Composing ? &vCompositionColors : &State.m_vColorSplits;
 	const float RenderedScrollY = State.m_Editor.GetScrollOffsetY();
 	TextRender()->TextColor(CodeText);
 	Ui()->DoEditBoxMultiLine(&State.m_Editor, &TextRect, CodeSize, LineSpacing, TEXTALIGN_TL, EditOptions);

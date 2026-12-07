@@ -8145,3 +8145,35 @@ brazilian_portuguese = "Desative “Mostrar fantasma do mundo principal” para 
 portuguese = "Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tees do servidor, incluindo os dos outros jogadores. Com a opção ativa, ajuste a sua visibilidade com o controlo deslizante de opacidade. Em «Controlos», abra «Prática rápida» para associar teclas aos comandos do menu de prática."
 turkish = "Diğer oyuncularınkiler dâhil sunucudaki tüm Tee’leri gizlemek için “Ana dünya hayaletini göster” seçeneğini kapatın. Seçenek açıkken görünürlüğü opaklık kaydırıcısıyla ayarlayabilirsiniz. Antrenman menüsündeki komutlara tuş atamak için “Kontroller” altında “Hızlı antrenman” bölümünü açın."
 polish = "Wyłącz „Pokaż ducha głównego świata”, aby ukryć wszystkie Tee z serwera, również te należące do innych graczy. Gdy ta opcja jest włączona, widoczność Tee można regulować suwakiem krycia. W sekcji „Sterowanie” otwórz „Szybkie ćwiczenie”, aby przypisać klawisze do poleceń z menu ćwiczeń."
+
+[[message]]
+key = "Choose Follow Tee, Dynamic Island, or both for the switch countdown."
+[message.translations]
+simplified_chinese = "机关门倒计时可跟随 Tee、显示在灵动岛中，也可以同时显示在两处。"
+traditional_chinese = "開關倒數可跟隨 Tee、顯示在靈動島中，也可同時顯示在兩處。"
+japanese = "スイッチのカウントダウンは Tee に追従する表示、ダイナミックアイランドでの表示、または両方を選べます。"
+korean = "스위치 카운트다운을 Tee를 따라 표시하거나 다이나믹 아일랜드에 표시하거나 두 곳 모두에 표시할 수 있습니다."
+russian = "Отсчёт переключателя можно показывать рядом с Tee, на динамическом острове или в обоих местах."
+german = "Der Schalter-Countdown kann dem Tee folgen, auf der dynamischen Insel erscheinen oder an beiden Orten angezeigt werden."
+spanish = "La cuenta atrás del interruptor puede seguir al Tee, aparecer en la Isla dinámica o mostrarse en ambos sitios."
+french = "Le compte à rebours de l’interrupteur peut suivre le Tee, apparaître dans l’Île dynamique ou s’afficher aux deux endroits."
+brazilian_portuguese = "A contagem regressiva do interruptor pode seguir o Tee, aparecer na Ilha dinâmica ou ser exibida nos dois lugares."
+portuguese = "A contagem decrescente do interruptor pode seguir o Tee, aparecer na Ilha dinâmica ou ser mostrada nos dois locais."
+turkish = "Anahtar geri sayımı Tee’yi takip edebilir, Dinamik adada gösterilebilir veya iki yerde de görünebilir."
+polish = "Odliczanie przełącznika może podążać za Tee, pojawiać się na dynamicznej wyspie albo w obu miejscach."
+
+[[message]]
+key = "Enable the hook countdown to customize its size, colors, and endless-hook indicator."
+[message.translations]
+simplified_chinese = "启用钩子倒计时后，可调整大小、颜色和无限钩指示。"
+traditional_chinese = "啟用鉤子倒數後，可調整大小、顏色和無限鉤指示。"
+japanese = "フックのカウントダウンを有効にすると、サイズ、色、無限フックのインジケーターを変更できます。"
+korean = "훅 카운트다운을 켜면 크기, 색상, 무한 훅 표시를 조정할 수 있습니다."
+russian = "Включите отсчёт крюка, чтобы настроить размер, цвета и индикатор бесконечного крюка."
+german = "Aktiviere den Haken-Countdown, um Größe, Farben und die Unendlich-Haken-Anzeige anzupassen."
+spanish = "Activa la cuenta atrás del gancho para ajustar su tamaño, sus colores y el indicador de gancho infinito."
+french = "Activez le compte à rebours du grappin pour régler sa taille, ses couleurs et l’indicateur de grappin infini."
+brazilian_portuguese = "Ative a contagem regressiva do gancho para ajustar o tamanho, as cores e o indicador de gancho infinito."
+portuguese = "Ativa a contagem decrescente do gancho para ajustar o tamanho, as cores e o indicador de gancho infinito."
+turkish = "Boyutunu, renklerini ve sonsuz kanca göstergesini ayarlamak için kanca geri sayımını etkinleştir."
+polish = "Włącz odliczanie haka, aby dostosować rozmiar, kolory i wskaźnik nieskończonego haka."

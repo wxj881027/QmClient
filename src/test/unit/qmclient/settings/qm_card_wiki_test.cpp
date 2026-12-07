@@ -67,6 +67,14 @@ TEST(CardWikiTest, LookupIsStableAndIgnoresUnknownIds)
 	EXPECT_EQ(FindCardWikiCopy(""), nullptr);
 }
 
+TEST(CardWikiTest, RetiredCardLinksOpenTheHostArticle)
+{
+	const auto *pHost = FindCardWikiCopy("deck:graphics-interaction");
+	ASSERT_NE(pHost, nullptr);
+	EXPECT_EQ(FindCardWikiCopy("qm:tooltip"), pHost);
+	EXPECT_NE(FindCardWikiCopy("qm:timers"), nullptr);
+}
+
 TEST(CardWikiTest, EntriesAreSortedByStableId)
 {
 	// 查表用二分，排序是它的前提；顺序错乱必须在这里失败，而不是悄悄查不到。

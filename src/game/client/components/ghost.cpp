@@ -490,6 +490,7 @@ void CGhost::ListPracticeGroups(std::vector<SPracticeGroup> &vOut) const
 
 void CGhost::OnRender()
 {
+	GameClient()->m_Menus.PollGhostlist();
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
@@ -1106,15 +1107,26 @@ void CGhost::ManualSeek(int RelativeTick)
 
 int CGhost::Load(const char *pFilename)
 {
-	int Slot = GetSlot();
-	if(Slot == -1)
+	if(GetSlot() == -1)
 		return -1;
-
 	CGhostItem Candidate;
-	if(!GhostLoader()->Load(pFilename, Client()->GetCurrentMap(), GameClient()->Map()->Sha256(), GameClient()->Map()->Crc()))
+	const auto *pMap = GameClient()->Map();
+	if(!ReadTrack(*GhostLoader(), pFilename, Client()->GetCurrentMap(), pMap->Sha256(), pMap->Crc(), Candidate))
 		return -1;
+	return PublishTrack(Candidate);
+}
 
-	const CGhostInfo Info = *GhostLoader()->GetInfo();
+bool CGhost::ReadTrack(IGhostLoader &Loader, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha, unsigned MapCrc, CGhostItem &Candidate)
+{
+	if(!Loader.Load(pFilename, pMap, MapSha, MapCrc))
+		return false;
+	struct CCloseTrack
+	{
+		IGhostLoader &m_Loader;
+		~CCloseTrack() { m_Loader.Close(); }
+	};
+	const CCloseTrack Close{Loader};
+	const CGhostInfo Info = *Loader.GetInfo();
 
 	str_copy(Candidate.m_aPlayer, Info.m_aOwner);
 
@@ -1125,7 +1137,7 @@ int CGhost::Load(const char *pFilename)
 	bool Error = false;
 
 	int Type;
-	while(GhostLoader()->ReadNextType(&Type))
+	while(Loader.ReadNextType(&Type))
 	{
 		if(Index == Info.m_NumTicks && (Type == GHOSTDATA_TYPE_CHARACTER || Type == GHOSTDATA_TYPE_CHARACTER_NO_TICK))
 		{
@@ -1136,7 +1148,7 @@ int CGhost::Load(const char *pFilename)
 
 		if(Type == GHOSTDATA_TYPE_SKIN && !FoundSkin)
 		{
-			if(!GhostLoader()->ReadData(Type, &Candidate.m_Skin, sizeof(CGhostSkin)))
+			if(!Loader.ReadData(Type, &Candidate.m_Skin, sizeof(CGhostSkin)))
 			{
 				log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read ghost data: failed to read skin");
 				Error = true;
@@ -1152,7 +1164,7 @@ int CGhost::Load(const char *pFilename)
 				Error = true;
 				break;
 			}
-			else if(!Candidate.m_Path.ReadAndAdd([&](CGhostCharacter &Value) { return GhostLoader()->ReadData(Type, &Value, sizeof(CGhostCharacter_NoTick)); }))
+			else if(!Candidate.m_Path.ReadAndAdd([&](CGhostCharacter &Value) { return Loader.ReadData(Type, &Value, sizeof(CGhostCharacter_NoTick)); }))
 			{
 				log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read ghost data: failed to read ghost character (without tick)");
 				Error = true;
@@ -1169,7 +1181,7 @@ int CGhost::Load(const char *pFilename)
 				Error = true;
 				break;
 			}
-			else if(!Candidate.m_Path.ReadAndAdd([&](CGhostCharacter &Value) { return GhostLoader()->ReadData(Type, &Value, sizeof(CGhostCharacter)); }))
+			else if(!Candidate.m_Path.ReadAndAdd([&](CGhostCharacter &Value) { return Loader.ReadData(Type, &Value, sizeof(CGhostCharacter)); }))
 			{
 				log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read ghost data: failed to read ghost character (with tick)");
 				Error = true;
@@ -1180,7 +1192,7 @@ int CGhost::Load(const char *pFilename)
 		}
 		else if(Type == GHOSTDATA_TYPE_START_TICK)
 		{
-			if(!GhostLoader()->ReadData(Type, &Candidate.m_StartTick, sizeof(int)))
+			if(!Loader.ReadData(Type, &Candidate.m_StartTick, sizeof(int)))
 			{
 				log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read ghost data: failed to read start tick");
 				Error = true;
@@ -1189,8 +1201,6 @@ int CGhost::Load(const char *pFilename)
 		}
 	}
 
-	GhostLoader()->Close();
-
 	if(!Error && Index != Info.m_NumTicks)
 	{
 		log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read all ghost data (got '%d' ticks, wanted '%d' ticks)", Index, Info.m_NumTicks);
@@ -1198,12 +1208,12 @@ int CGhost::Load(const char *pFilename)
 	}
 
 	if(Error)
-		return -1;
+		return false;
 
 	if(!qm_ghost_timeline::Prepare(Candidate.m_Path, FoundCharacterTick, Candidate.m_StartTick))
 	{
 		log_error_color(LOG_COLOR_GHOST, "ghost", "Failed to read ghost data: invalid timeline");
-		return -1;
+		return false;
 	}
 
 	if(!FoundSkin)
@@ -1211,6 +1221,14 @@ int CGhost::Load(const char *pFilename)
 		SetGhostSkinData(&Candidate.m_Skin, "default", 0, 0, 0);
 	}
 	str_copy(Candidate.m_aFilename, pFilename);
+	return true;
+}
+
+int CGhost::PublishTrack(CGhostItem &Candidate)
+{
+	const int Slot = GetSlot();
+	if(Slot == -1)
+		return -1;
 	return ghost_run::Prepare(m_aActiveGhosts[Slot], Candidate, [this](const CGhostItem &Ghost) { return CreateRenderInfo(Ghost); }) ? Slot : -1;
 }
 
@@ -1407,8 +1425,7 @@ void CGhost::OnMapLoad()
 	OnReset();
 	m_PersonalBest.Reset();
 	UnloadAll();
-	for(auto &Ghost : GameClient()->m_Menus.m_vGhosts)
-		Ghost.m_Slot = -1;
+	GameClient()->m_Menus.m_vGhosts.clear();
 	GameClient()->m_Menus.GhostlistPopulate();
 	m_AllowRestart = false;
 }

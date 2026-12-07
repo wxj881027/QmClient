@@ -278,9 +278,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				DeclaredCheckbox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowhud, "appearance-show-ingame-hud", Localize("Show ingame HUD"), &g_Config.m_ClShowhud, &LeftView, LineSize, RowSpacing, AppearanceBodySize);
 				// 主 HUD 卡逐行声明：本地时间秒是“始终显示本地时间”的从属行，
 				// 必须紧跟父行插入，不能再塞进 DDRace HUD 卡或整组之后。
-				const auto ToggleRow = [&](const char *pTextId, const char *pText, int *pValue) {
+				const auto ToggleRow = [&](const char *pTextId, const char *pText, int *pValue, bool Dependent = false) {
 					CUIRect Row;
-					if(Flow.Control(pTextId, LineSize, Row, RowSpacing))
+					if(Flow.Control(pTextId, LineSize, Row, Dependent ? ui_token::settings::SubRowGap(RowSpacing) : ui_token::settings::RowGap(RowSpacing)))
 						DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, pValue, pTextId, pText, pValue, &Row, LineSize, 0.0f, AppearanceBodySize);
 				};
 				ToggleRow("appearance-show-health-shields-ammo", Localize("Show health, shields and ammo"), &g_Config.m_ClShowhudHealthAmmo);
@@ -288,23 +288,28 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				ToggleRow("appearance-show-local-time-always", Localize("Show local time always"), &g_Config.m_ClShowLocalTimeAlways);
 				if(const auto SecondsScope = SettingsDependentRows::Reveal("local-time-seconds", this, Flow, g_Config.m_ClShowLocalTimeAlways != 0))
 				{
-					ToggleRow("appearance-show-local-time-seconds", Localize("Show seconds in local time"), &g_Config.m_QmShowLocalTimeSeconds);
+					ToggleRow("appearance-show-local-time-seconds", Localize("Show seconds in local time"), &g_Config.m_QmShowLocalTimeSeconds, true);
 				}
 				ToggleRow("appearance-show-spectator-cursor", Localize("Show spectator cursor"), &g_Config.m_ClSpecCursor);
+				ToggleRow("tclient-render-cursor-spec", Localize("Show the cursor while free spectating"), &g_Config.m_QmRenderCursorSpec);
+				if(const auto CursorRows = SettingsDependentRows::Reveal("free-view-cursor", this, Flow, g_Config.m_QmRenderCursorSpec))
+				{
+					CUIRect Row;
+					if(Flow.Control("tclient-freeview-cursor-opacity", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "tclient-freeview-cursor-opacity", &g_Config.m_QmRenderCursorSpecAlpha, &g_Config.m_QmRenderCursorSpecAlpha, Row, Localize("Freeview cursor opacity"), 0, 100);
+				}
 				ToggleRow("appearance-show-votes-after-voting", Localize("Show votes window after voting"), &g_Config.m_ClShowVotesAfterVoting);
+				ToggleRow("tclient-mini-vote-hud", Localize("Show compact vote HUD"), &g_Config.m_QmMiniVoteHud);
 				LogPerfStage(Client(), "appearance_hud_core_section", HudCoreTimer.ElapsedMs(), false, "page=appearance tab=hud section=core");
 			});
 			AddCard(1, 0.0f, [=, this](CUIRect ContentRect) mutable {
 				CUIRect RightView = ContentRect;
 				CSettingsContentLayoutFlow Flow(RightView);
 				CPerfTimer HudDdraceTimer;
-				// 这张卡的每一行都走同一个行距规则：行自己声明 RowSpacing 行距，
-				// 不再混用「组」组件（它自带另一套行距），否则相邻行距会一张卡里两种节奏。
-				int RowIndex = 0;
-				const auto CheckboxRow = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+				const auto CheckboxRow = [&](const void *pId, const char *pTextId, const char *pText, int *pValue, bool Dependent = false) {
 					CUIRect Row;
-					const float SpacingBefore = RowIndex++ == 0 ? 0.0f : RowSpacing;
-					if(Flow.Control(pTextId, LineSize, Row, SpacingBefore))
+					const float Gap = Dependent ? ui_token::settings::SubRowGap(RowSpacing) : ui_token::settings::RowGap(RowSpacing);
+					if(Flow.Control(pTextId, LineSize, Row, Gap))
 						DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, pId, pTextId, pText, pValue, &Row, LineSize, 0.0f, AppearanceBodySize);
 				};
 				CheckboxRow(&g_Config.m_ClShowIds, "appearance-show-client-ids", Localize("Show client IDs (scoreboard, chat, spectating)"), &g_Config.m_ClShowIds);
@@ -312,26 +317,25 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// DDRace HUD 的子项：开关打开才出现，显隐走布局过渡。
 				if(const auto SubRowsScope = SettingsDependentRows::Reveal("ddrace-sub", this, Flow, g_Config.m_ClShowhudDDRace != 0))
 				{
-					CheckboxRow(&g_Config.m_ClHudRainbowColors, "appearance-hud-rainbow-colors", Localize("HUD rainbow colors"), &g_Config.m_ClHudRainbowColors);
-					CheckboxRow(&g_Config.m_ClShowhudJumpsIndicator, "appearance-show-jumps-indicator", Localize("Show jumps indicator"), &g_Config.m_ClShowhudJumpsIndicator);
+					CheckboxRow(&g_Config.m_ClHudRainbowColors, "appearance-hud-rainbow-colors", Localize("HUD rainbow colors"), &g_Config.m_ClHudRainbowColors, true);
+					CheckboxRow(&g_Config.m_ClShowhudJumpsIndicator, "appearance-show-jumps-indicator", Localize("Show jumps indicator"), &g_Config.m_ClShowhudJumpsIndicator, true);
 				}
 				CheckboxRow(&g_Config.m_ClShowhudSpectatorCount, "appearance-show-spectator-count", Localize("Show number of spectators"), &g_Config.m_ClShowhudSpectatorCount);
 				CheckboxRow(&g_Config.m_ClShowhudDummyActions, "appearance-show-dummy-actions", Localize("Show dummy actions"), &g_Config.m_ClShowhudDummyActions);
-				// 卡键、锤子、分身控制与同步状态由同页的 DDRace HUD Pro 卡片提供。
 				CheckboxRow(&g_Config.m_ClShowhudPlayerPosition, "appearance-show-player-position", Localize("Show player position"), &g_Config.m_ClShowhudPlayerPosition);
 				if(const auto DummyPositionScope = SettingsDependentRows::Reveal("dummy-position", this, Flow, g_Config.m_ClShowhudPlayerPosition != 0))
 				{
-					CheckboxRow(&g_Config.m_QmShowhudDummyPosition, "appearance-show-dummy-position", Localize("Show dummy position in movement info HUD"), &g_Config.m_QmShowhudDummyPosition);
+					CheckboxRow(&g_Config.m_QmShowhudDummyPosition, "appearance-show-dummy-position", Localize("Show dummy position in movement info HUD"), &g_Config.m_QmShowhudDummyPosition, true);
 				}
 				CheckboxRow(&g_Config.m_ClShowhudPlayerSpeed, "appearance-show-player-speed", Localize("Show player speed"), &g_Config.m_ClShowhudPlayerSpeed);
 				if(const auto DummySpeedScope = SettingsDependentRows::Reveal("dummy-speed", this, Flow, g_Config.m_ClShowhudPlayerSpeed != 0))
 				{
-					CheckboxRow(&g_Config.m_QmShowhudDummySpeed, "appearance-show-dummy-speed", Localize("Show dummy velocity in movement info HUD"), &g_Config.m_QmShowhudDummySpeed);
+					CheckboxRow(&g_Config.m_QmShowhudDummySpeed, "appearance-show-dummy-speed", Localize("Show dummy velocity in movement info HUD"), &g_Config.m_QmShowhudDummySpeed, true);
 				}
 				CheckboxRow(&g_Config.m_ClShowhudPlayerAngle, "appearance-show-player-target-angle", Localize("Show player target angle"), &g_Config.m_ClShowhudPlayerAngle);
 				if(const auto DummyAngleScope = SettingsDependentRows::Reveal("dummy-angle", this, Flow, g_Config.m_ClShowhudPlayerAngle != 0))
 				{
-					CheckboxRow(&g_Config.m_QmShowhudDummyAngle, "appearance-show-dummy-target-angle", Localize("Show dummy angle in movement info HUD"), &g_Config.m_QmShowhudDummyAngle);
+					CheckboxRow(&g_Config.m_QmShowhudDummyAngle, "appearance-show-dummy-target-angle", Localize("Show dummy angle in movement info HUD"), &g_Config.m_QmShowhudDummyAngle, true);
 				}
 				LogPerfStage(Client(), "appearance_hud_ddrace_section", HudDdraceTimer.ElapsedMs(), false, "page=appearance tab=hud section=ddrace");
 				CPerfTimer HudFreezeBarsTimer;
@@ -340,10 +344,15 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				if(const auto FreezeBarAlphaScope = SettingsDependentRows::Reveal("freeze-bar-alpha", this, Flow, g_Config.m_ClShowFreezeBars != 0))
 				{
 					CUIRect AlphaRow;
-					if(Flow.Control("appearance-freeze-bars-alpha-inside-freeze", LineSize, AlphaRow, RowSpacing))
+					if(Flow.Control("appearance-freeze-bars-alpha-inside-freeze", LineSize, AlphaRow, ui_token::settings::SubRowGap(RowSpacing)))
 						DoAppearanceNumericField(APPEARANCE_TAB_HUD, "appearance-freeze-bars-alpha-inside-freeze", &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, AlphaRow, Localize("Opacity of freeze bars inside freeze"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 				}
 				CheckboxRow(&g_Config.m_ClFreezeStars, "appearance-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars);
+				DoSettingsSectionHeading(Ui(), Flow, "appearance-bind-status-heading", Localize("DDRace HUD Pro"), AppearanceMetrics);
+				CheckboxRow(&g_Config.m_ClShowhudKeyStatusReset, "appearance-show-key-stuck-status", Localize("Show key stuck status"), &g_Config.m_ClShowhudKeyStatusReset);
+				CheckboxRow(&g_Config.m_ClShowhudKeyStatusHammer, "appearance-show-hammer-status", Localize("Show hammer status"), &g_Config.m_ClShowhudKeyStatusHammer);
+				CheckboxRow(&g_Config.m_ClShowhudKeyStatusControl, "appearance-show-dummy-control-status", Localize("Show dummy control status"), &g_Config.m_ClShowhudKeyStatusControl);
+				CheckboxRow(&g_Config.m_ClShowhudKeyStatusSync, "appearance-show-dummy-copy-status", Localize("Show dummy copy status"), &g_Config.m_ClShowhudKeyStatusSync);
 				LogPerfStage(Client(), "appearance_hud_freeze_bars_section", HudFreezeBarsTimer.ElapsedMs(), false, "page=appearance tab=hud section=freeze_bars");
 			});
 			// 计分板颜色组独立成卡：原先塞在 HUD 卡的「个性调整」折叠区里，行 id 保持不变，
@@ -1582,6 +1591,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmNameplateEffectAutoLod != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(RenderOnly ? 1 : 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowhudDDRace != 0);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmRenderCursorSpec != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowFreezeBars != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowChat != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatLogAutoSave != 0);

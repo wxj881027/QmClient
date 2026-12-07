@@ -13,6 +13,16 @@ namespace
 		++*pPixels;
 	}
 
+	CMapLoadTask PrepareWithinSlice(bool &Yielded, bool &Published)
+	{
+		if(CMapLoadSliceBudget().Expired())
+		{
+			Yielded = true;
+			co_await std::suspend_always{};
+		}
+		Published = true;
+	}
+
 	CMapLoadTask PrepareLayer(std::shared_ptr<int> pPixels, int &Published)
 	{
 		co_await PreparePixels(pPixels);
@@ -49,4 +59,16 @@ TEST(MapLoadTask, ReplacingASuspendedLayerReleasesItsBuffersWithoutPublishing)
 	EXPECT_EQ(Published, 0);
 	Task.Finish();
 	EXPECT_EQ(Published, 22);
+}
+
+TEST(MapLoadTask, ExpiredFrameDeadlineYieldsBeforePublishing)
+{
+	bool Yielded = false;
+	bool Published = false;
+	auto Task = PrepareWithinSlice(Yielded, Published);
+	EXPECT_FALSE(Task.RunUntil(CMapLoadTask::TClock::time_point::min()));
+	EXPECT_TRUE(Yielded);
+	EXPECT_FALSE(Published);
+	Task.Finish();
+	EXPECT_TRUE(Published);
 }

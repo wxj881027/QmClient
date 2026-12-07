@@ -170,10 +170,8 @@ namespace qm_tclient_cards
 
 	enum
 	{
-		TCLIENT_TAB_SETTINGS = 0,
-		TCLIENT_TAB_BINDWHEEL,
+		TCLIENT_TAB_BINDWHEEL = 0,
 		TCLIENT_TAB_WARLIST,
-		TCLIENT_TAB_BINDCHAT,
 		TCLIENT_TAB_STATUSBAR,
 		NUMBER_OF_TCLIENT_TABS
 	};
@@ -244,10 +242,10 @@ namespace qm_tclient_cards
 	const float Margin = ui_token::tclient::page::MARGIN;
 	inline std::vector<CButtonContainer> s_vTinyTeeModeButtons = {{}, {}, {}};
 	inline int s_CountFrozenText = 0;
-	inline CUi::SDropDownState s_TrailDropDownState;
-	inline CScrollRegion s_TrailDropDownScrollRegion;
-	inline CUi::SDropDownState s_TrailStyleDropDownState;
-	inline CScrollRegion s_TrailStyleDropDownScrollRegion;
+	extern CUi::SDropDownState s_TrailDropDownState;
+	extern CScrollRegion s_TrailDropDownScrollRegion;
+	extern CUi::SDropDownState s_TrailStyleDropDownState;
+	extern CScrollRegion s_TrailStyleDropDownScrollRegion;
 
 	inline float TClientSettingsRowsHeight(const int NumRows)
 	{
@@ -367,17 +365,15 @@ namespace qm_tclient_cards
 			Hash = HashValueFnv1a64(Hash, g_Config.m_QmAutoMargin);
 			return HashValueFnv1a64(Hash, g_Config.m_ClSubTickAiming);
 		}
-		if(str_comp(pStableCardId, "tclient:cursor") == 0)
-			return Hash;
+		if(str_comp(pStableCardId, "tclient:visual-effects") == 0)
+		{
+			Hash = HashValueFnv1a64(Hash, g_Config.m_QmTinyTees > 0);
+			return HashValueFnv1a64(Hash, g_Config.m_QmJellyTee);
+		}
 		if(str_comp(pStableCardId, "tclient:anti-latency-tools") == 0)
 		{
 			Hash = HashValueFnv1a64(Hash, g_Config.m_QmRemoveAnti);
 			return HashValueFnv1a64(Hash, g_Config.m_QmPredMarginInFreeze);
-		}
-		if(str_comp(pStableCardId, "tclient:auto-reply") == 0)
-		{
-			Hash = HashValueFnv1a64(Hash, g_Config.m_QmAutoReplyMuted);
-			return HashValueFnv1a64(Hash, g_Config.m_QmAutoReplyMinimized);
 		}
 		if(str_comp(pStableCardId, "tclient:player-indicator") == 0)
 		{
@@ -387,7 +383,6 @@ namespace qm_tclient_cards
 		}
 		if(str_comp(pStableCardId, "tclient:hud") == 0)
 		{
-			Hash = HashValueFnv1a64(Hash, g_Config.m_QmRenderCursorSpec);
 			Hash = HashValueFnv1a64(Hash, g_Config.m_QmNotifyWhenLast);
 			return HashValueFnv1a64(Hash, g_Config.m_QmShowCenter);
 		}
@@ -395,6 +390,8 @@ namespace qm_tclient_cards
 			return HashValueFnv1a64(Hash, g_Config.m_QmShowFrozenText > 0);
 		if(str_comp(pStableCardId, "tclient:finish-name") == 0)
 			return HashValueFnv1a64(Hash, g_Config.m_QmChangeNameNearFinish != 0);
+		if(str_comp(pStableCardId, "tclient:rainbow") == 0)
+			return HashValueFnv1a64(Hash, g_Config.m_QmCycleTeeHue != 0);
 		if(str_comp(pStableCardId, "tclient:tee-trails") == 0)
 			return HashValueFnv1a64(Hash, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID);
 		return Hash;

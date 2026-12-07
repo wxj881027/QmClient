@@ -5,6 +5,8 @@
 #include <engine/storage.h>
 
 #include <game/client/components/background.h>
+#include <game/layers.h>
+#include <game/map/map_render_items.h>
 
 #include <memory>
 #include <string>
@@ -23,6 +25,11 @@ protected:
 		if(State() == STATE_ABORTED)
 			return;
 		m_Success = m_pMap->Load(m_MapPath.c_str(), IStorage::TYPE_ALL);
+		if(!m_Success || State() == STATE_ABORTED)
+			return;
+		CLayers Layers;
+		Layers.Init(m_pMap.get(), true);
+		MapRenderItems::PrefetchDesignResources(*m_pMap, [this] { return State() == STATE_ABORTED; });
 	}
 
 public:
@@ -33,6 +40,7 @@ public:
 		Abortable(true);
 	}
 
+	const std::string &Path() const { return m_MapPath; }
 	bool Succeeded() const { return m_Success; }
 	CBackgroundEngineMap *Map() const { return m_pMap.get(); }
 };

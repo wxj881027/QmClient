@@ -14,6 +14,11 @@
 #include <utility>
 #include <vector>
 
+class CImageInfo;
+struct CDataSprite;
+
+bool NeedsGameFreezePickupFallback(const CImageInfo &Image, const CDataSprite &Sprite, bool IsCustom);
+
 enum class EAssetResourceKind
 {
 	DIRECTORY,

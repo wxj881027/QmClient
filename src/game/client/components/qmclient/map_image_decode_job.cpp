@@ -5,12 +5,12 @@
 
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
+#include <engine/shared/datafile.h>
 #include <engine/storage.h>
-
-#include <zlib.h>
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 
 CMapImageDecodeJob::CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace) :
@@ -29,7 +29,26 @@ void CMapImageDecodeJob::Run()
 	if(State() == STATE_ABORTED)
 		return;
 	CPerfTimer Timer(m_Trace);
-	if(m_pStorage)
+	if(m_pEmbeddedMap)
+	{
+		if(!m_pEmbeddedMap->IsOpen() && !m_pEmbeddedMap->Open(m_pStorage, m_MapPath.c_str(), IStorage::TYPE_ALL_OR_ABSOLUTE))
+			return;
+		size_t PixelBytes;
+		const int DataSize = m_pEmbeddedMap->GetDataSize(m_MapDataIndex);
+		if(DataSize <= 0 || !m_Image.DataSize(PixelBytes) || PixelBytes == 0 || PixelBytes > static_cast<size_t>(DataSize))
+			return;
+		const void *pData = m_pEmbeddedMap->GetData(m_MapDataIndex);
+		if(pData && State() != STATE_ABORTED)
+		{
+			m_Image.m_pData = static_cast<uint8_t *>(malloc(PixelBytes));
+			if(m_Image.m_pData)
+				std::memcpy(m_Image.m_pData, pData, PixelBytes);
+		}
+		m_pEmbeddedMap->UnloadData(m_MapDataIndex);
+		m_ReadMs = Timer.ElapsedMs();
+		Timer.Reset();
+	}
+	else if(m_pStorage)
 	{
 		void *pData = nullptr;
 		unsigned Size = 0;
@@ -59,16 +78,6 @@ void CMapImageDecodeJob::Run()
 			if(m_Image.m_Format != CImageInfo::FORMAT_RGBA)
 				m_Image.Free();
 		}
-	}
-	else
-	{
-		size_t PixelBytes;
-		if(!m_Image.DataSize(PixelBytes) || PixelBytes == 0 || PixelBytes > m_UncompressedSize)
-			return;
-		m_Image.m_pData = static_cast<uint8_t *>(malloc(m_UncompressedSize));
-		unsigned long Size = m_UncompressedSize;
-		if(!m_Image.m_pData || uncompress(m_Image.m_pData, &Size, m_vCompressed.data(), static_cast<unsigned long>(m_vCompressed.size())) != Z_OK || Size != m_UncompressedSize)
-			m_Image.Free();
 	}
 	if(m_Image.m_pData && m_MaxDimension > 0)
 	{

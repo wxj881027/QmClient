@@ -17,7 +17,10 @@ namespace qm_ui_test
 		int m_RawPressedKey = 0;
 		int m_HeldKey = 0;
 		bool m_Modifier = false;
+		bool m_Shift = false;
 		bool m_Composing = false;
+		std::string m_CompositionText = "x";
+		int m_CompositionCursor = 0;
 		int m_CandidateCount = 0;
 		int m_TextInputStarts = 0;
 		int m_TextInputStops = 0;
@@ -27,7 +30,7 @@ namespace qm_ui_test
 		void Clear() override { m_RawPressedKey = 0; }
 		float GetUpdateTime() const override { return 0.0f; }
 		bool ModifierIsPressed() const override { return m_Modifier; }
-		bool ShiftIsPressed() const override { return false; }
+		bool ShiftIsPressed() const override { return m_Shift; }
 		bool AltIsPressed() const override { return false; }
 		bool KeyIsPressed(int Key) const override { return m_HeldKey != 0 && Key == m_HeldKey; }
 		bool KeyPress(int Key) const override { return m_RawPressedKey != 0 && Key == m_RawPressedKey; }
@@ -55,10 +58,10 @@ namespace qm_ui_test
 			m_CandidateCount = 0;
 		}
 		void EnsureScreenKeyboardShown() override {}
-		const char *GetComposition() const override { return m_Composing ? "x" : ""; }
+		const char *GetComposition() const override { return m_Composing ? m_CompositionText.c_str() : ""; }
 		bool HasComposition() const override { return QmImeCompositionIsActive(m_Composing, m_CandidateCount); }
-		int GetCompositionCursor() const override { return 0; }
-		int GetCompositionLength() const override { return m_Composing ? 1 : 0; }
+		int GetCompositionCursor() const override { return m_Composing ? m_CompositionCursor : 0; }
+		int GetCompositionLength() const override { return m_Composing ? static_cast<int>(m_CompositionText.size()) : 0; }
 		const char *GetCandidate(int) const override { return ""; }
 		int GetCandidateCount() const override { return m_CandidateCount; }
 		int GetCandidateSelectedIndex() const override { return -1; }

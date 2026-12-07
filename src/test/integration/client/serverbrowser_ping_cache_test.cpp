@@ -37,6 +37,7 @@ namespace
 		void TearDown() override { g_Config.m_QmPingCacheMaxAgeHours = m_OldMaxAge; }
 		void CreateCache()
 		{
+			m_pCache.reset();
 			m_pCache.reset(CreateServerBrowserPingCache(m_pConsole.get(), m_pStorage.get()));
 		}
 		int Execute(const char *pSql)
@@ -85,6 +86,7 @@ TEST_F(ServerBrowserPingCache, MultipleAddressesUseTheLowestAvailableMeasurement
 TEST_F(ServerBrowserPingCache, ReopeningAndRepeatedLoadsKeepPersistedMeasurements)
 {
 	CreateCache();
+	m_pCache->CachePing(m_Localhost4, 111);
 	m_pCache->CachePing(m_Localhost4, 1337);
 	m_pCache->CachePing(m_Localhost6, 345);
 	CreateCache();
@@ -200,7 +202,8 @@ TEST_F(ServerBrowserPingCache, EquivalentDiskAddressesKeepTheNewestMeasurement)
 TEST_F(ServerBrowserPingCache, FailedReadKeepsOldCacheAndNextLoadCanRecover)
 {
 	CreateCache();
-	m_pCache->CachePing(m_Localhost4, 100);
+	ASSERT_EQ(Execute("INSERT INTO server_pings VALUES ('127.0.0.1', 100, datetime('now'))"), SQLITE_OK);
+	m_pCache->Load();
 	// 真实 SQLite 查询先产出一行，再在下一行触发整数溢出错误。
 	ASSERT_EQ(Execute("DROP TABLE server_pings; CREATE VIEW server_pings AS SELECT '127.0.0.1' AS ip_address, 200 AS ping, datetime('now') AS utc_timestamp UNION ALL SELECT '[::1]', 300, abs(-9223372036854775808)"), SQLITE_OK);
 	m_pCache->Load();
@@ -218,6 +221,9 @@ TEST_F(ServerBrowserPingCache, FailedWriteKeepsMemoryAndNextMeasurementPersists)
 	ASSERT_EQ(Execute("CREATE TRIGGER fail_ping BEFORE INSERT ON server_pings BEGIN SELECT RAISE(ABORT, 'injected write failure'); END"), SQLITE_OK);
 	m_pCache->CachePing(m_Localhost4, 111);
 	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 111);
+	CreateCache();
+	m_pCache->Load();
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), -1);
 	ASSERT_EQ(Execute("DROP TRIGGER fail_ping"), SQLITE_OK);
 	m_pCache->CachePing(m_Localhost4, 222);
 	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 222);

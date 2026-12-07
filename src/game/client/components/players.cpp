@@ -90,6 +90,8 @@ static bool HasQmJellyHammerImpact(const CGameClient *pGameClient, int ClientId)
 
 static int QmWeaponAnimationTuneZone(const CGameClient *pGameClient, const CCollision *pCollision, int ClientId, const CNetObj_Character &Player)
 {
+	if(!pGameClient->m_GameWorld.m_WorldConfig.m_UseTuneZones)
+		return 0;
 	bool HasExtendedData = false;
 	int TuneZoneOverride = -1;
 	if(ClientId >= 0 && ClientId < MAX_CLIENTS)
@@ -100,7 +102,8 @@ static int QmWeaponAnimationTuneZone(const CGameClient *pGameClient, const CColl
 			TuneZoneOverride = Character.m_ExtendedData.m_TuneZoneOverride;
 	}
 	return QmResolveWeaponAnimationTuneZone(HasExtendedData, TuneZoneOverride, vec2(Player.m_X, Player.m_Y), [pCollision](vec2 Position) {
-		return pCollision->IsTune(pCollision->GetMapIndex(Position));
+		const int TileZone = pCollision->IsTune(pCollision->GetMapIndex(Position));
+		return TileZone != 0 ? TileZone : pCollision->GetQmAxiomQuadTuneZone(Position);
 	});
 }
 
@@ -245,7 +248,7 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	}
 }
 
-void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const bool Preview)
+void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview)
 {
 	if(Scale <= 0.0f)
 		return;
@@ -258,14 +261,14 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 
 	if(Direction.x < 0.0f)
 	{
-		Graphics()->QuadsSetRotation(-pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f);
+		Graphics()->QuadsSetRotation(-pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle);
 		WeaponPosition.x -= Weapon.m_Offsetx * Scale;
 		if(AllowEffects)
 			GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
 	else
 	{
-		Graphics()->QuadsSetRotation(-pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f);
+		Graphics()->QuadsSetRotation(-pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle);
 		if(AllowEffects)
 			GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
@@ -285,7 +288,7 @@ void CPlayers::RenderFrozenKatanaPreview(const vec2 Position, const vec2 Directi
 	// 纯 idle 的 attach angle 为 0，会把 -π/2 的刀转成竖直。
 	State.Add(&g_pData->m_aAnimations[ANIM_NINJA_SWING], 1.0f, 1.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-	RenderNinjaWeapon(State, Position, Direction, Alpha, Scale, true, false, vec2(0.0f, 0.0f), true);
+	RenderNinjaWeapon(State, Position, Direction, Alpha, Scale, true, false, vec2(0.0f, 0.0f), 0.0f, true);
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
@@ -922,7 +925,7 @@ void CPlayers::RenderPlayer(
 	{
 		PredictLocalWeapons = true;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
-		LastAttackTime = (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
+		LastAttackTime = std::max(0.0f, (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed());
 	}
 	// 查看模式：挥锤/开枪相位由回放播放头推导。实时 tick 在暂停时仍在走，
 	// 直接沿用会让暂停画面的锤子一直上下摆动。
@@ -1099,57 +1102,7 @@ void CPlayers::RenderPlayer(
 			float Recoil = 0.0f;
 			vec2 WeaponPosition;
 			bool IsSit = Inactive && !InAir && Stationary;
-			vec2 WeaponSwitchOffset = vec2(0.0f, 0.0f);
-			float WeaponSwitchAngle = 0.0f;
-			// Gores 自动切锤来回换武器，按选项跳过由此产生的切换动画。
-			const bool SkipGoresSwitchAnim = ClientId >= 0 && ClientId < MAX_CLIENTS &&
-							 GameClient()->m_TClient.ShouldSkipGoresHammerSwitchAnimation(ClientId, m_aWeaponSwitchLastWeapons[ClientId], Player.m_Weapon);
-			const bool WeaponSwitchAnimEnabled = g_Config.m_QmWeaponSwitchAnim && ShouldRenderWeaponAnimation(ClientId) && !SkipGoresSwitchAnim;
-			const bool WeaponReloadAnimEnabled = g_Config.m_QmWeaponReloadAnim && ShouldRenderWeaponAnimation(ClientId);
-			if(ClientId >= 0 && ClientId < MAX_CLIENTS)
-			{
-				SQmWeaponReloadAnimationState &ReloadAnimationState = m_aWeaponReloadAnimationStates[ClientId];
-				if(ReloadAnimationState.m_ObservedAttackTick != Player.m_AttackTick)
-				{
-					const int AttackTuneZone = QmWeaponAnimationTuneZone(GameClient(), Collision(), ClientId, Player);
-					const bool PlayReloadAnimation = WeaponReloadAnimEnabled && QmWeaponUsesReloadFlip(Player.m_Weapon) &&
-									 QmWeaponReloadAnimationSelected(g_Config.m_QmWeaponReloadAnimProbability, random_float());
-					ReloadAnimationState.ObserveAttack(Player.m_AttackTick, Player.m_Weapon, AttackTuneZone, PlayReloadAnimation);
-				}
-
-				if(m_aWeaponSwitchLastWeapons[ClientId] != Player.m_Weapon)
-				{
-					if(WeaponSwitchAnimEnabled && m_aWeaponSwitchLastWeapons[ClientId] != -1)
-						m_aWeaponSwitchStartTimes[ClientId] = Client()->LocalTime();
-					m_aWeaponSwitchLastWeapons[ClientId] = Player.m_Weapon;
-				}
-
-				constexpr float SwitchAnimDuration = 0.3f;
-				const float TimeSinceSwitch = (float)(Client()->LocalTime() - m_aWeaponSwitchStartTimes[ClientId]);
-				if(WeaponSwitchAnimEnabled)
-				{
-					const float SwitchAnimDuration = maximum(g_Config.m_QmWeaponSwitchAnimDurationMs, 1) / 1000.0f;
-					const float TimeSinceSwitch = (float)(Client()->LocalTime() - m_aWeaponSwitchStartTimes[ClientId]);
-					if(TimeSinceSwitch >= 0.0f && TimeSinceSwitch < SwitchAnimDuration)
-					{
-						const float Progress = TimeSinceSwitch / SwitchAnimDuration;
-						const float Ease = QmEvaluateVisualEasing(Progress, g_Config.m_QmWeaponSwitchAnimEasing);
-						const float RotationRadians = (g_Config.m_QmWeaponSwitchAnimRotation / 180.0f) * pi;
-						WeaponSwitchOffset += mix(Direction * (float)g_Config.m_QmWeaponSwitchAnimDistance, vec2(0.0f, 0.0f), Ease);
-						WeaponSwitchAngle += (1.0f - Ease) * RotationRadians;
-					}
-				}
-
-				if(WeaponReloadAnimEnabled && ReloadAnimationState.MatchesAttack(Player.m_AttackTick, Player.m_Weapon))
-				{
-					const float ReloadSeconds = QmWeaponReloadDelaySeconds(*GameClient()->GetTuning(ReloadAnimationState.m_AttackTuneZone), Player.m_Weapon);
-					const float DefaultReloadSeconds = QmWeaponReloadDelaySeconds(CTuningParams::DEFAULT, Player.m_Weapon);
-					const SQmWeaponReloadRotation ReloadRotation = QmWeaponReloadRotation(LastAttackTime, ReloadSeconds, DefaultReloadSeconds, Client()->GameTickSpeed(), Direction.x < 0.0f);
-					const bool FireOverridesSwitchRotation = WeaponSwitchAnimEnabled && QmWeaponReloadAnimationEligible(ReloadSeconds, DefaultReloadSeconds, Client()->GameTickSpeed()) &&
-										 LastAttackTime >= 0.0f && LastAttackTime < SwitchAnimDuration && TimeSinceSwitch >= 0.0f && TimeSinceSwitch < SwitchAnimDuration;
-					WeaponSwitchAngle = QmResolveWeaponAnimationRotation(WeaponSwitchAngle, ReloadRotation, FireOverridesSwitchRotation);
-				}
-			}
+			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = ResolveWeaponAnimation(ClientId, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
 			{
@@ -1217,7 +1170,7 @@ void CPlayers::RenderPlayer(
 					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
 					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 					RenderHand(&RenderInfo,
-						Position + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
+						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
 				}
@@ -1226,7 +1179,7 @@ void CPlayers::RenderPlayer(
 			}
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
-				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset);
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle);
 
 				// HADOKEN
 				if(!Focus.m_HideMuzzleEffects &&
@@ -1330,6 +1283,7 @@ void CPlayers::RenderPlayer(
 
 						vec2 DirectionY(-Direction.y, Direction.x);
 						vec2 MuzzlePos = WeaponPosition + Direction * g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleoffsetx + DirectionY * OffsetY;
+						Graphics()->QuadsSetRotation(Angle);
 						Graphics()->TextureSet(GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][MuzzleIteX]);
 						Graphics()->RenderQuadContainerAsSprite(m_aWeaponSpriteMuzzleQuadContainerIndex[CurrentWeapon], MuzzleQuadOffset, MuzzlePos.x, MuzzlePos.y);
 					}
@@ -1578,7 +1532,7 @@ void CPlayers::RenderPlayerGhost(
 	{
 		PredictLocalWeapons = true;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED;
-		LastAttackTime = (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED;
+		LastAttackTime = std::max(0.0f, (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED);
 	}
 	if(AttackTimeOverride.has_value())
 	{
@@ -1736,6 +1690,7 @@ void CPlayers::RenderPlayerGhost(
 			float Recoil = 0.0f;
 			vec2 WeaponPosition;
 			bool IsSit = Inactive && !InAir && Stationary;
+			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = ResolveWeaponAnimation(ClientId, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
 			{
@@ -1756,16 +1711,16 @@ void CPlayers::RenderPlayerGhost(
 					if(!Inactive || LastAttackTime * HammerAnimationTimeScale < 1.0f)
 					{
 						if(Direction.x < 0)
-							Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2);
+							Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle);
 						else
-							Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2);
+							Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle);
 					}
 					else
 					{
-						Graphics()->QuadsSetRotation(Direction.x < 0 ? 100.0f : 500.0f);
+						Graphics()->QuadsSetRotation((Direction.x < 0 ? 100.0f : 500.0f) + WeaponSwitchAngle);
 					}
 
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 					break;
 				}
 				case 1:
@@ -1784,8 +1739,8 @@ void CPlayers::RenderPlayerGhost(
 					if(Direction.x < 0.0f)
 						QuadsRotation += pi;
 
-					Graphics()->QuadsSetRotation(QuadsRotation);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+					Graphics()->QuadsSetRotation(QuadsRotation + WeaponSwitchAngle);
+					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 					break;
 				}
 				case 2:
@@ -1799,10 +1754,10 @@ void CPlayers::RenderPlayerGhost(
 					if(IsSit)
 						WeaponPosition.y += 3.0f;
 
-					Graphics()->QuadsSetRotation(Angle + 2 * pi);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
+					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 					RenderHand(&RenderInfo,
-						Position + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
+						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
 				}
@@ -1811,25 +1766,7 @@ void CPlayers::RenderPlayerGhost(
 			}
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
-				WeaponPosition = Position;
-				WeaponPosition.y += g_pData->m_Weapons.m_aId[CurrentWeapon].m_Offsety;
-				if(IsSit)
-					WeaponPosition.y += 3.0f;
-
-				if(Direction.x < 0.0f)
-				{
-					Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2.0f);
-					WeaponPosition.x -= g_pData->m_Weapons.m_aId[CurrentWeapon].m_Offsetx;
-					if(AllowEffects)
-						GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f), vec2(32.0f, 12.0f), Alpha);
-				}
-				else
-				{
-					Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2.0f);
-					if(AllowEffects)
-						GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f), vec2(32.0f, 12.0f), Alpha);
-				}
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle);
 
 				// HADOKEN
 				if(AllowEffects && !Focus.m_HideMuzzleEffects &&
@@ -1890,8 +1827,8 @@ void CPlayers::RenderPlayerGhost(
 					WeaponPosition.y += 3.0f;
 				if(Player.m_Weapon == WEAPON_GUN && g_Config.m_ClOldGunPosition)
 					WeaponPosition.y -= 8;
-				Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2 + Angle);
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+				Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2 + Angle + WeaponSwitchAngle);
+				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 			}
 
 			if(AllowEffects && !Focus.m_HideMuzzleEffects &&
@@ -1932,6 +1869,7 @@ void CPlayers::RenderPlayerGhost(
 
 						vec2 DirectionY(-Direction.y, Direction.x);
 						vec2 MuzzlePos = WeaponPosition + Direction * g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleoffsetx + DirectionY * OffsetY;
+						Graphics()->QuadsSetRotation(Angle);
 						Graphics()->TextureSet(GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][MuzzleIteX]);
 						Graphics()->RenderQuadContainerAsSprite(m_aWeaponSpriteMuzzleQuadContainerIndex[CurrentWeapon], MuzzleQuadOffset, MuzzlePos.x, MuzzlePos.y);
 					}
@@ -1999,6 +1937,48 @@ bool CPlayers::ShouldRenderWeaponAnimation(int ClientId) const
 	}
 }
 
+CPlayers::SWeaponAnimationPose CPlayers::ResolveWeaponAnimation(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted)
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return {};
+
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool Paused = (Demo && DemoPlayer()->BaseInfo()->m_Paused) ||
+			    (GameClient()->m_Snap.m_pGameInfoObj && (GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED));
+	const int TickSpeed = Client()->GameTickSpeed();
+	const double Clock = Demo ? Client()->PrevGameTick(0) / static_cast<double>(TickSpeed) + Client()->GameTickTime(0) : Client()->LocalTime();
+	const bool EnabledForPlayer = ShouldRenderWeaponAnimation(ClientId);
+	SQmWeaponAnimationState &State = m_aWeaponAnimationStates[ClientId];
+	const bool AnimateSwitch = EnabledForPlayer && g_Config.m_QmWeaponSwitchAnim &&
+				   !GameClient()->m_TClient.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
+	if(State.Observe({Player.m_Weapon, Prev.m_AttackTick, Player.m_AttackTick, Clock, Paused, Predicted, AnimateSwitch}))
+	{
+		const int Probability = g_Config.m_QmWeaponReloadAnimProbability;
+		State.m_PlayReload = EnabledForPlayer && g_Config.m_QmWeaponReloadAnim && QmWeaponUsesReloadFlip(Player.m_Weapon) &&
+				     (Probability >= 100 || (Probability > 0 && QmWeaponReloadAnimationSelected(Probability, random_float())));
+		if(State.m_PlayReload)
+		{
+			State.m_FacingLeft = Direction.x < 0.0f;
+			State.m_AttackTuneZone = QmWeaponAnimationTuneZone(GameClient(), Collision(), ClientId, Player);
+		}
+	}
+
+	if(State.m_PlayReload && State.m_AttackWeapon == Player.m_Weapon && EnabledForPlayer && g_Config.m_QmWeaponReloadAnim)
+	{
+		const float Delay = QmWeaponReloadDelaySeconds(*GameClient()->GetTuning(State.m_AttackTuneZone), Player.m_Weapon);
+		const float DefaultDelay = QmWeaponReloadDelaySeconds(CTuningParams::DEFAULT, Player.m_Weapon);
+		const auto Rotation = QmWeaponReloadRotation(State.ReloadElapsed(AttackElapsed, TickSpeed), Delay, DefaultDelay, TickSpeed, State.m_FacingLeft);
+		return {vec2(0.0f, 0.0f), Rotation.m_Angle};
+	}
+
+	const float SwitchDuration = maximum(g_Config.m_QmWeaponSwitchAnimDurationMs, 1) / 1000.0f;
+	const float Progress = State.SwitchProgress(SwitchDuration);
+	if(Progress >= 1.0f)
+		return {};
+	const float Strength = 1.0f - QmEvaluateVisualEasing(Progress, g_Config.m_QmWeaponSwitchAnimEasing);
+	return {Direction * (Strength * g_Config.m_QmWeaponSwitchAnimDistance), Strength * (g_Config.m_QmWeaponSwitchAnimRotation / 180.0f) * pi};
+}
+
 void CPlayers::OnRender()
 {
 	if(GameClient()->ReplaySessionStatus().ViewMode())
@@ -2049,6 +2029,7 @@ void CPlayers::OnRender()
 
 		// predict freeze skin only for local players
 		bool Frozen = false;
+		bool WeaponFrozen = false;
 		if(i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1])
 		{
 			const CCharacterCore &Predicted = ClientData.m_Predicted;
@@ -2059,12 +2040,14 @@ void CPlayers::OnRender()
 			if(Predicted.m_Invincible)
 				aRenderInfo[i].m_TeeRenderFlags |= TEE_EFFECT_SPARKLE;
 
-			Frozen = Predicted.m_FreezeEnd != 0 || Predicted.m_LiveFrozen;
+			WeaponFrozen = Predicted.m_FreezeEnd != 0;
+			Frozen = WeaponFrozen || Predicted.m_LiveFrozen;
 			// TClient
 			if(GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
 			{
 				const CCharacterCore &RegularPredicted = ClientData.m_RegularPredicted;
-				Frozen = RegularPredicted.m_FreezeEnd != 0 || RegularPredicted.m_LiveFrozen;
+				WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;
+				Frozen = WeaponFrozen || RegularPredicted.m_LiveFrozen;
 			}
 		}
 		else
@@ -2076,11 +2059,12 @@ void CPlayers::OnRender()
 			if(ClientData.m_Invincible)
 				aRenderInfo[i].m_TeeRenderFlags |= TEE_EFFECT_SPARKLE;
 
-			Frozen = ClientData.m_FreezeEnd != 0 || ClientData.m_LiveFrozen;
+			WeaponFrozen = ClientData.m_FreezeEnd != 0;
+			Frozen = WeaponFrozen || ClientData.m_LiveFrozen;
 		}
 
 		// TClient
-		if(g_Config.m_QmFreezeKatana > 0 && Frozen)
+		if(g_Config.m_QmFreezeKatana > 0 && WeaponFrozen)
 		{
 			aRenderCurForTee[i].m_Weapon = WEAPON_NINJA;
 			aRenderInfo[i].m_TeeRenderFlags &= ~TEE_NO_WEAPON;
@@ -2242,11 +2226,16 @@ void CPlayers::OnMapLoad()
 	m_HookCollVisibility.OnMapLoad(Collision()->TeleLayer(), (size_t)Collision()->GetWidth() * Collision()->GetHeight());
 }
 
+void CPlayers::ResetWeaponAnimation(int ClientId)
+{
+	if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+		m_aWeaponAnimationStates[ClientId] = {};
+}
+
 void CPlayers::OnReset()
 {
-	std::fill(std::begin(m_aWeaponSwitchLastWeapons), std::end(m_aWeaponSwitchLastWeapons), -1);
-	std::fill(std::begin(m_aWeaponSwitchStartTimes), std::end(m_aWeaponSwitchStartTimes), 0.0);
-	std::fill(std::begin(m_aWeaponReloadAnimationStates), std::end(m_aWeaponReloadAnimationStates), SQmWeaponReloadAnimationState());
+	for(auto &State : m_aWeaponAnimationStates)
+		State = {};
 }
 
 void CPlayers::OnInit()

@@ -1,25 +1,12 @@
 #include "QmPopconfirm.h"
 
-#include "UiSurface.h"
+#include "QmPopconfirmGeometry.h"
 #include "UiTheme.h"
-#include "UiTokens.h"
-
-#include <base/math.h>
 
 #include <game/localization.h>
 
-#include <algorithm>
-#include <cmath>
-
 namespace
 {
-	constexpr float POPCONFIRM_MAX_TEXT_WIDTH = 220.0f;
-	constexpr float POPCONFIRM_FONT_SIZE = 10.0f;
-	constexpr float POPCONFIRM_BUTTON_HEIGHT = 14.0f;
-	constexpr float POPCONFIRM_PADDING = 8.0f;
-	constexpr float POPCONFIRM_BUTTON_SPACING = 5.0f;
-	constexpr float POPCONFIRM_LABEL_GAP = 4.0f;
-
 	CUi::EPopupMenuFunctionResult PopconfirmDraw(void *pContext, CUIRect View, bool Active)
 	{
 		SQmPopconfirmContext *pPopconfirm = static_cast<SQmPopconfirmContext *>(pContext);
@@ -28,24 +15,18 @@ namespace
 		if(Active && pPopconfirm->m_SourceFrame != pUI->PopupSourceFrame())
 			return CUi::POPUP_CLOSE_CURRENT;
 
-		CUIRect Label, ButtonBar, CancelButton, ConfirmButton;
-		View.HSplitBottom(POPCONFIRM_BUTTON_HEIGHT, &Label, &ButtonBar);
-		Label.h = std::max(0.0f, Label.h - POPCONFIRM_LABEL_GAP);
-		ButtonBar.VSplitMid(&CancelButton, &ConfirmButton, POPCONFIRM_BUTTON_SPACING);
-
-		pUI->TextRender()->Text(Label.x, Label.y, POPCONFIRM_FONT_SIZE, pPopconfirm->m_aMessage, Label.w);
+		const auto &Metrics = qm_dialog::POPCONFIRM_METRICS;
+		const CUIRect Buttons = qm_dialog::DrawContent(*pUI, View, Metrics, pPopconfirm->m_aMessage, true);
 		if(!Active)
 			return CUi::POPUP_KEEP_OPEN;
 
-		if(pUI->DoButton_PopupMenu(&pPopconfirm->m_CancelButton, pPopconfirm->m_aCancel, &CancelButton, POPCONFIRM_FONT_SIZE, TEXTALIGN_MC))
+		if(qm_dialog::DrawButton(*pUI, pPopconfirm->m_CancelButton, Buttons, Metrics, pPopconfirm->m_aCancel, 0, 2))
 		{
 			pPopconfirm->m_Canceled = true;
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 
-		const std::optional<ColorRGBA> ConfirmColor =
-			pPopconfirm->m_ToneDanger ? std::optional<ColorRGBA>(ui_token::color::DANGER) : std::nullopt;
-		if(pUI->DoButton_PopupMenu(&pPopconfirm->m_ConfirmButton, pPopconfirm->m_aConfirm, &ConfirmButton, POPCONFIRM_FONT_SIZE, TEXTALIGN_MC, 0.0f, false, true, ConfirmColor))
+		if(qm_dialog::DrawButton(*pUI, pPopconfirm->m_ConfirmButton, Buttons, Metrics, pPopconfirm->m_aConfirm, 1, 2, pPopconfirm->m_ToneDanger))
 		{
 			pPopconfirm->m_Confirmed = true;
 			return CUi::POPUP_CLOSE_CURRENT;
@@ -71,16 +52,17 @@ void QmShowPopconfirm(CUi *pUi, SQmPopconfirmContext *pContext, const CUIRect &A
 	if(pUi == nullptr || pContext == nullptr || pUi->RenderOnly())
 		return;
 
-	const float TextWidth = std::min(std::ceil(pUi->TextRender()->TextWidth(POPCONFIRM_FONT_SIZE, pContext->m_aMessage, -1, -1.0f) + 0.5f), POPCONFIRM_MAX_TEXT_WIDTH);
-	float TextHeight = 0.0f;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	pUi->TextRender()->TextWidth(POPCONFIRM_FONT_SIZE, pContext->m_aMessage, -1, TextWidth, 0, TextSizeProps);
-
-	const float Width = TextWidth + 2.0f * POPCONFIRM_PADDING;
-	const float Height = TextHeight + POPCONFIRM_LABEL_GAP + POPCONFIRM_BUTTON_HEIGHT + 2.0f * POPCONFIRM_PADDING;
 	const CUIRect &Bounds = pBounds != nullptr ? *pBounds : *pUi->Screen();
-	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Anchor, Width, Height, Bounds);
+	const CUIRect Available = qm_dialog::InsetBounds(Bounds, ui_token::popconfirm::VIEWPORT_MARGIN);
+	if(Available.w <= 0.0f || Available.h <= 0.0f)
+	{
+		pContext->m_Canceled = true;
+		pUi->ClosePopupMenu(pContext);
+		return;
+	}
+	const auto Size = qm_dialog::Measure(*pUi->TextRender(), Available, qm_dialog::POPCONFIRM_METRICS,
+		pContext->m_aMessage, {pContext->m_aCancel, pContext->m_aConfirm});
+	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Anchor, Size.m_Width, Size.m_Height, Bounds);
 
 	pContext->m_pUI = pUi;
 	pContext->m_SourceFrame = pUi->PopupSourceFrame();
@@ -96,6 +78,9 @@ void QmShowPopconfirm(CUi *pUi, SQmPopconfirmContext *pContext, const CUIRect &A
 	Props.m_BlockUnderlyingScroll = false;
 	Props.m_Animate = true;
 	Props.m_AutoReposition = false;
+	Props.m_ContentInset = Size.m_Inset;
+	Props.m_ClipToViewport = true;
+	Props.m_Viewport = Bounds;
 	// 资源列表仍显示锚点时才会重新提交气泡，离开来源后由弹层栈取消。
 	Props.m_RequireSourceRefresh = true;
 	Props.m_SourceFrame = pContext->m_SourceFrame;

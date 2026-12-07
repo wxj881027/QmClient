@@ -40,6 +40,7 @@ public:
 	~CCollision();
 
 	void Init(CLayers *pLayers);
+	void AdoptPrepared(CCollision &&Prepared, CLayers *pLayers);
 	void Unload();
 	void FillAntibot(CAntibotMapData *pMapData) const;
 

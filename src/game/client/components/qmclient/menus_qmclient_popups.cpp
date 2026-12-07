@@ -148,8 +148,8 @@ namespace
 			Localizable("Weapon animation"),
 			Localizable("Your weapon slides and rotates in when you switch, and flips while reloading."),
 			Localizable("Enable weapon switch animation or reload animation, then tune range, duration, rotation and easing."),
-			Localizable("Visuals"),
-			"visual",
+			Localizable("Character effects"),
+			"tee-effects",
 			"qm:weapon_animation",
 		},
 		{
@@ -164,8 +164,8 @@ namespace
 			Localizable("Message merging"),
 			Localizable("Merges chat messages repeated within a short time into a single line."),
 			Localizable("Turn on \"Message merging\" in Dream Features."),
-			Localizable("Functions"),
-			"function",
+			Localizable("Tools"),
+			"qm-tools",
 			"qm:mini_features",
 		},
 	};
@@ -515,7 +515,8 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 	{
 		const SQmNewFeatureEntry &Entry = g_aQmNewFeatures[Index];
 		char aEntryPath[192];
-		str_format(aEntryPath, sizeof(aEntryPath), "%s → QmClient → %s → %s", Localize("Settings"), Localize(Entry.m_pSection), Localize(Entry.m_pName));
+		const char *pPage = str_comp(Entry.m_pCardTab, "tee-effects") == 0 ? Localize("Tee") : "QmClient";
+		str_format(aEntryPath, sizeof(aEntryPath), "%s → %s → %s → %s", Localize("Settings"), pPage, Localize(Entry.m_pSection), Localize(Entry.m_pName));
 		char aEntryLine[256];
 		str_format(aEntryLine, sizeof(aEntryLine), Localize("Entry: %s"), aEntryPath);
 		const int SummaryLines = QmWrappedLineCount(TextRender(), BodySize, Localize(Entry.m_pSummary), TextWidth);

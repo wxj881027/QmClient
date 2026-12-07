@@ -1,11 +1,26 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
 #include "assets_resource_registry.h"
 
+#include <engine/gfx/image_manipulation.h>
+#include <engine/image.h>
+#include <generated/client_data.h>
+
 #include <algorithm>
 #include <cstring>
 #include <new>
 #include <unordered_map>
 #include <unordered_set>
+
+bool NeedsGameFreezePickupFallback(const CImageInfo &Image, const CDataSprite &Sprite, bool IsCustom)
+{
+	if(!IsCustom)
+		return false;
+
+	size_t X, Y, Width, Height;
+	return ResolveSpritePixelRect(Image.m_Width, Image.m_Height, Sprite.m_pSet->m_Gridx, Sprite.m_pSet->m_Gridy,
+		       Sprite.m_X, Sprite.m_Y, Sprite.m_W, Sprite.m_H, X, Y, Width, Height) &&
+	       IsImageRectFullyTransparent(Image, X, Y, Width, Height);
+}
 
 SEntitiesAssetSelection ResolveEntitiesAssetSelection(std::string_view AssetName, bool BlankAssetFallback)
 {

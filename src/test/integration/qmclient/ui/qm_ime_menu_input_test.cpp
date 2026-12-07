@@ -3,6 +3,7 @@
 
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/qm_ime_manager.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -95,6 +96,33 @@ namespace
 			const vec2 Delta = Pixels - m_Ui.UpdatedMousePos();
 			m_Ui.OnCursorMove(Delta.x, Delta.y);
 		}
+
+		static constexpr float INPUT_FONT_SIZE = 12.0f;
+
+		STextBoundingBox DrawLine(float LineWidth = -1.0f, float LineSpacing = 0.0f)
+		{
+			m_Ui.MapScreen();
+			m_Graphics.m_vLegacyDraws.clear();
+			m_Graphics.m_RecordLegacyText = true;
+			const auto Box = m_Search.Render(&m_Rect, INPUT_FONT_SIZE, TEXTALIGN_TL, true, LineWidth, LineSpacing);
+			m_Graphics.m_RecordLegacyText = false;
+			return Box;
+		}
+
+		const IGraphics::CQuadItem *CompositionUnderline() const
+		{
+			for(const auto &Quad : m_Graphics.m_vLegacyDraws)
+			{
+				if(Quad.m_Color == ui_token::ime::COMPOSITION_SELECTION)
+					return &Quad.m_Item;
+			}
+			return nullptr;
+		}
+
+		float TextWidth(const char *pText) const
+		{
+			return m_Ui.TextRender()->TextWidth(INPUT_FONT_SIZE, pText);
+		}
 	};
 
 	TEST_F(QmImeMenuInput, ImeConsumedEnterKeepsFocusAfterCompositionEndsBeforeDrawing)
@@ -120,6 +148,181 @@ namespace
 			Draw(m_Search);
 			EXPECT_STREQ(m_Search.GetString(), "中文筛选");
 		}
+	}
+
+	TEST_F(QmImeMenuInput, CompositionReplacesFullSelectionForBothDirectionsAndCtrlA)
+	{
+		for(int SelectionKey : {KEY_HOME, KEY_END, KEY_A})
+		{
+			SCOPED_TRACE(SelectionKey);
+			BeginFrame();
+			Focus(m_Search);
+			m_Search.Set("DYL");
+			m_Search.SetCursorOffset(SelectionKey == KEY_END ? 0 : m_Search.GetLength());
+			m_Input.m_Modifier = SelectionKey == KEY_A;
+			m_Input.m_Shift = SelectionKey != KEY_A;
+			Key(SelectionKey);
+			m_Input.m_Modifier = m_Input.m_Shift = false;
+			ASSERT_EQ(m_Search.GetSelectionLength(), 3u);
+
+			m_Input.m_Composing = true;
+			m_Input.m_CompositionText = "sd";
+			m_Input.m_CompositionCursor = 1;
+			const auto Box = DrawLine();
+			EXPECT_FLOAT_EQ(Box.m_W, TextWidth("sd"));
+			EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("s"), m_Ui.PixelSize());
+			const auto *pUnderline = CompositionUnderline();
+			ASSERT_NE(pUnderline, nullptr);
+			EXPECT_NEAR(pUnderline->m_X, m_Rect.x, m_Ui.PixelSize());
+			EXPECT_NEAR(pUnderline->m_Width, TextWidth("sd"), m_Ui.PixelSize());
+			EXPECT_STREQ(m_Search.GetString(), "DYL");
+			EXPECT_EQ(m_Search.GetSelectionLength(), 3u);
+			m_Input.m_Composing = false;
+		}
+	}
+
+	TEST_F(QmImeMenuInput, PartialUtf8SelectionUsesDisplayBytesForCaretAndUnderline)
+	{
+		struct SCase
+		{
+			const char *m_pOriginal;
+			size_t m_Start;
+			size_t m_End;
+			const char *m_pDisplay;
+			const char *m_pPrefix;
+			const char *m_pCaretPrefix;
+			bool m_Hidden;
+		};
+		const SCase aCases[] = {
+			{"甲乙尾", 0, 3, "输入乙尾", "", "输", false},
+			{"甲DYL尾", 3, 6, "甲输入尾", "甲", "甲输", false},
+			{"头前DYL", 6, 9, "头前输入", "头前", "头前输", false},
+			{"甲DYL尾", 3, 6, "*输入*", "*", "*输", true},
+		};
+		for(const auto &Case : aCases)
+		{
+			SCOPED_TRACE(Case.m_pDisplay);
+			BeginFrame();
+			Focus(m_Search);
+			m_Search.Set(Case.m_pOriginal);
+			m_Search.SetHidden(Case.m_Hidden);
+			m_Search.SetCursorOffset(Case.m_End);
+			m_Search.SetSelection(Case.m_Start, Case.m_End);
+			m_Input.m_Composing = true;
+			m_Input.m_CompositionText = "输入";
+			m_Input.m_CompositionCursor = 3;
+			const auto Box = DrawLine();
+			EXPECT_FLOAT_EQ(Box.m_W, TextWidth(Case.m_pDisplay));
+			EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth(Case.m_pCaretPrefix), m_Ui.PixelSize());
+			const auto *pUnderline = CompositionUnderline();
+			ASSERT_NE(pUnderline, nullptr);
+			EXPECT_NEAR(pUnderline->m_X, m_Rect.x + TextWidth(Case.m_pPrefix), m_Ui.PixelSize());
+			EXPECT_NEAR(pUnderline->m_Width, TextWidth("输入"), m_Ui.PixelSize());
+			EXPECT_STREQ(m_Search.GetString(), Case.m_pOriginal);
+			m_Input.m_Composing = false;
+		}
+	}
+
+	TEST_F(QmImeMenuInput, CompositionReplacingANewlineUsesTheResultingMultilineLayout)
+	{
+		BeginFrame();
+		Focus(m_Search, ui_widget::EInputFieldMode::MULTILINE);
+		m_Search.Set("first\n甲 DYL\nZ");
+		m_Search.SetCursorOffset(10);
+		m_Search.SetSelection(10, 14);
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "输入";
+		m_Input.m_CompositionCursor = 3;
+		const auto Box = DrawLine(m_Rect.w, 2.0f);
+		EXPECT_EQ(Box.m_LineCount, 2);
+		EXPECT_FLOAT_EQ(Box.m_W, TextWidth("甲 输入Z"));
+		EXPECT_GT(m_Search.GetCaretPosition().y, Box.m_Y);
+		EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("甲 输"), m_Ui.PixelSize());
+		EXPECT_STREQ(m_Search.GetString(), "first\n甲 DYL\nZ");
+	}
+
+	TEST_F(QmImeMenuInput, CompositionAtLineBoundariesUnderlinesTheNewTextAndKeepsCaretOnItsLine)
+	{
+		BeginFrame();
+		Focus(m_Search, ui_widget::EInputFieldMode::MULTILINE);
+		m_Search.Set("first\nDYL\nZ");
+		m_Search.SetCursorOffset(6);
+		m_Search.SetSelection(6, 9);
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "输入";
+		m_Input.m_CompositionCursor = 6;
+		const auto Box = DrawLine(m_Rect.w, 2.0f);
+		EXPECT_EQ(Box.m_LineCount, 3);
+		const auto *pUnderline = CompositionUnderline();
+		ASSERT_NE(pUnderline, nullptr);
+		EXPECT_NEAR(pUnderline->m_X, m_Rect.x, m_Ui.PixelSize());
+		EXPECT_NEAR(pUnderline->m_Width, TextWidth("输入"), m_Ui.PixelSize());
+		EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("输入"), m_Ui.PixelSize());
+		EXPECT_LT(m_Search.GetCaretPosition().y, pUnderline->m_Y);
+	}
+
+	TEST_F(QmImeMenuInput, CandidateOnlyCompositionKeepsSelectionHiddenAndSuppressesPlaceholder)
+	{
+		BeginFrame();
+		Focus(m_Search);
+		m_Search.Set("DYL");
+		m_Search.SelectAll();
+		m_Search.SetEmptyText("Search for settings");
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "sd";
+		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("sd"));
+
+		m_Input.m_Composing = false;
+		m_Input.m_CandidateCount = 3;
+		ASSERT_TRUE(m_Input.HasComposition());
+		EXPECT_FLOAT_EQ(DrawLine().m_W, 0.0f);
+		EXPECT_EQ(CompositionUnderline(), nullptr);
+		EXPECT_STREQ(m_Search.GetString(), "DYL");
+		EXPECT_EQ(m_Search.GetSelectionLength(), 3u);
+		m_Search.Set("");
+		EXPECT_FLOAT_EQ(DrawLine().m_W, 0.0f);
+	}
+
+	TEST_F(QmImeMenuInput, ImeCommitReplacesTheOriginalSelectedBytes)
+	{
+		BeginFrame();
+		Focus(m_Search);
+		m_Search.Set("甲DYL尾");
+		m_Search.SetCursorOffset(3);
+		m_Search.SetSelection(3, 6);
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "sd";
+		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲sd尾"));
+		Key(KEY_RETURN);
+		EXPECT_STREQ(m_Search.GetString(), "甲DYL尾");
+
+		m_Input.m_Composing = false;
+		Text("猫");
+		EXPECT_STREQ(m_Search.GetString(), "甲猫尾");
+		EXPECT_EQ(m_Search.GetCursorOffset(), 6u);
+		EXPECT_FALSE(m_Search.HasSelection());
+	}
+
+	TEST_F(QmImeMenuInput, CancelledCompositionRestoresTheOriginalTextAndSelection)
+	{
+		BeginFrame();
+		Focus(m_Search);
+		m_Search.Set("甲DYL尾");
+		m_Search.SetCursorOffset(6);
+		m_Search.SetSelection(3, 6);
+		m_Input.m_Composing = true;
+		m_Input.m_CompositionText = "sd";
+		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲sd尾"));
+
+		// 模拟输入法消费 Esc 后结束组合，没有提交文字。
+		m_Input.m_Composing = false;
+		Text("");
+		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲DYL尾"));
+		EXPECT_EQ(CompositionUnderline(), nullptr);
+		EXPECT_STREQ(m_Search.GetString(), "甲DYL尾");
+		EXPECT_EQ(m_Search.GetCursorOffset(), 6u);
+		EXPECT_EQ(m_Search.GetSelectionStart(), 3u);
+		EXPECT_EQ(m_Search.GetSelectionEnd(), 6u);
 	}
 
 	TEST_F(QmImeMenuInput, SearchHotkeyFocusesAndSelectsAll)

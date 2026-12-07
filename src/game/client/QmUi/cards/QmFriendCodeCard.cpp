@@ -78,7 +78,7 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 		bool Clicked = false;
 		if(Flow.Control(pId, Metrics.m_ButtonHeight, Row))
 		{
-			Clicked = pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_FUNCTION, CMenus::QMCLIENT_SETTINGS_TAB_FUNCTION, &State.m_aButtons[Index], pId, pLabel, 0, &Row, Metrics);
+			Clicked = pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, &State.m_aButtons[Index], pId, pLabel, 0, &Row, Metrics);
 		}
 		Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
 		return Clicked && Interactive && !State.m_ConfirmPending && (Index != 2 || !State.m_Publication.Pending());

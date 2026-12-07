@@ -30,9 +30,9 @@ int SettingsCanonicalPage(int Page)
 	switch(Page)
 	{
 	case CMenus::SETTINGS_LANGUAGE: return CMenus::SETTINGS_GENERAL;
-	case CMenus::SETTINGS_PLAYER: return CMenus::SETTINGS_TEE;
-	case CMenus::SETTINGS_CONFIGS:
-		return CMenus::SETTINGS_QMCLIENT;
+	case CMenus::SETTINGS_PLAYER:
+	case CMenus::SETTINGS_PROFILES: return CMenus::SETTINGS_TEE;
+	case CMenus::SETTINGS_CONFIGS: return CMenus::SETTINGS_CONTROLS;
 	default:
 		return Page;
 	}

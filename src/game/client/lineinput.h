@@ -14,6 +14,8 @@
 
 #include <game/client/ui_rect.h>
 
+#include <utility>
+
 #include <string>
 
 enum class EInputPriority
@@ -209,6 +211,11 @@ public:
 	size_t GetSelectionEnd() const { return m_SelectionEnd; }
 	size_t GetSelectionLength() const { return m_SelectionEnd - m_SelectionStart; }
 	bool HasSelection() const { return GetSelectionLength() > 0; }
+	// 原缓冲区中的 UTF-8 字节区间，适用于组合串替换和基于原文的着色。
+	std::pair<size_t, size_t> GetSelectionOrCursorRange() const
+	{
+		return HasSelection() ? std::pair{GetSelectionStart(), GetSelectionEnd()} : std::pair{GetCursorOffset(), GetCursorOffset()};
+	}
 	void SetSelection(size_t Start, size_t End);
 	void SelectNothing() { SetSelection(GetCursorOffset(), GetCursorOffset()); }
 	void SelectAll()

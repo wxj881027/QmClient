@@ -317,8 +317,8 @@ MACRO_CONFIG_INT(QmModWeapon, qm_mod_weapon, 0, 0, 1, CFGFLAG_CLIENT, "Command e
 MACRO_CONFIG_STR(QmModWeaponCommand, qm_mod_weapon_command, 256, "rcon kill_pl", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Command executed by qm_mod_weapon, target id appended at end")
 
 // Run on join
-MACRO_CONFIG_STR(QmExecuteOnConnect, qm_execute_on_connect, 100, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "")
-MACRO_CONFIG_STR(QmExecuteOnJoin, qm_execute_on_join, 100, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "")
+MACRO_CONFIG_STR(QmExecuteOnConnect, qm_execute_on_connect, 100, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Console command executed before connecting to server")
+MACRO_CONFIG_STR(QmExecuteOnJoin, qm_execute_on_join, 100, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Console command executed after joining server")
 MACRO_CONFIG_INT(QmExecuteOnJoinDelay, qm_execute_on_join_delay, 7, 7, 50000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tick delay before executing qm_execute_on_join")
 
 // Custom Communities

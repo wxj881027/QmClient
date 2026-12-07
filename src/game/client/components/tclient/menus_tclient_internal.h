@@ -6,21 +6,47 @@
 
 namespace qm_tclient_menu
 {
-	inline int CanonicalizePersistedTClientTab(int Tab)
+	inline constexpr int ResolveTClientSettingsTab(int Tab)
 	{
-		if(Tab < 0 || Tab >= qm_tclient_cards::NUMBER_OF_TCLIENT_TABS)
-			return qm_tclient_cards::TCLIENT_TAB_SETTINGS;
-		return Tab;
+		return Tab >= 0 && Tab < qm_tclient_cards::NUMBER_OF_TCLIENT_TABS ? Tab : qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
 	}
 
-	inline int CanonicalizePersistedQmClientTab(int Tab)
+	// 会话缓存继续使用原编号；旧聊天绑定页 (3) 与旧设置页 (0) 都回到绑定菜单。
+	inline constexpr int TClientTabFromSession(int Tab)
 	{
-		// 贡献者子页签并入顶层贡献者页后枚举值只作占位；持久化里的旧值回落到首个子页签。
-		if(Tab == CMenus::QMCLIENT_SETTINGS_TAB_CONTRIBUTORS)
-			return CMenus::QMCLIENT_SETTINGS_TAB_VISUAL;
-		if(Tab < 0 || Tab >= CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS)
-			return CMenus::QMCLIENT_SETTINGS_TAB_VISUAL;
-		return Tab;
+		switch(Tab)
+		{
+		case 2: return qm_tclient_cards::TCLIENT_TAB_WARLIST;
+		case 4: return qm_tclient_cards::TCLIENT_TAB_STATUSBAR;
+		default: return qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
+		}
+	}
+
+	inline constexpr int TClientTabToSession(int Tab)
+	{
+		switch(Tab)
+		{
+		case qm_tclient_cards::TCLIENT_TAB_WARLIST: return 2;
+		case qm_tclient_cards::TCLIENT_TAB_STATUSBAR: return 4;
+		default: return 1;
+		}
+	}
+
+	// 保留旧视觉、HUD 和功能页的会话编号，3、4 留给旧贡献者页和配置页。
+	inline constexpr int LEGACY_QM_CONFIGS_TAB = 4;
+	inline constexpr int QmClientTabToSession(int Tab)
+	{
+		constexpr int aSessionTabs[] = {0, 2, 1, 5, 6};
+		static_assert(std::size(aSessionTabs) == CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS);
+		return Tab >= 0 && Tab < CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS ? aSessionTabs[Tab] : aSessionTabs[CMenus::QMCLIENT_SETTINGS_TAB_VISUAL];
+	}
+
+	inline constexpr int QmClientTabFromSession(int Tab)
+	{
+		for(int Index = 0; Index < CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS; ++Index)
+			if(QmClientTabToSession(Index) == Tab)
+				return Index;
+		return CMenus::QMCLIENT_SETTINGS_TAB_VISUAL;
 	}
 
 	inline CUIRect TClientSettingsContentView(CUIRect MainView, CUIRect *pTabBar = nullptr)

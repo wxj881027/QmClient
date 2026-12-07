@@ -198,7 +198,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	if(Flow.Control("ime-reset-all", RowHeight, Row, ui_token::settings::ActionGap(LineSpacing)))
 	{
 		static CButtonContainer s_ResetAll;
-		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, &s_ResetAll, "ime-reset-all", Localize("Reset IME appearance"), 0, &Row, Metrics) && !ReadOnly)
+		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_ResetAll, "ime-reset-all", Localize("Reset IME appearance"), 0, &Row, Metrics) && !ReadOnly)
 		{
 			for(const auto &Entry : aControls)
 			{

@@ -513,27 +513,14 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		AddCard(MiscellaneousSpec, [=, this](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
-			CUIRect Button, Label;
+			CUIRect Button;
 			static CButtonContainer s_ButtonTimeout;
 			if(Flow.Control("timeout-code", DDNetMetrics.m_LineHeight, Button))
 			{
 				if(DoSettingsButton_Menu(SETTINGS_DDNET, -1, -1, &s_ButtonTimeout, "ddnet-new-random-timeout-code", Localize("New random timeout code"), 0, &Button) && CanCommit)
 					Client()->GenerateTimeoutSeed();
 			}
-			// 超时码按钮与「加入后执行」是两段内容：取分区分档，原来的 +5.0 是早期硬编补丁。
-			if(Flow.Control("run-on-join-label", DDNetMetrics.m_LineHeight, Label, ui_token::settings::SectionGap(DDNetMetrics.m_LineSpacing)))
-			{
-				CUIElement &Element = SettingsTextElement(SETTINGS_DDNET, -1, "ddnet-run-on-join-label");
-				DoSettingsLabelStreamed(Element, &Label, Localize("Run on join"), BodySize, TEXTALIGN_ML);
-			}
-			if(Flow.Control("run-on-join-input", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
-			{
-				static CLineInput s_RunOnJoinInput(g_Config.m_ClRunOnJoin, sizeof(g_Config.m_ClRunOnJoin));
-				IUiContext InputCtx;
-				InputCtx.m_pUi = Ui();
-				InputCtx.m_ScopeHash = MakeUiScopeHash("settings_ddnet_run_on_join_text_input");
-				ui_widget::InputField(InputCtx, &s_RunOnJoinInput, Button, Localize("Chat command (e.g. showall 1)"), BodySize);
-			}
+			RenderDDNetJoinCommands(Flow, DDNetMetrics);
 #if defined(CONF_FAMILY_WINDOWS)
 			// 加入后执行区 → 文件扩展名注册：真分区，间距由这一行自己声明（原来先补 1× 再补 2×，叠成 3×）。
 			if(Flow.Control("unregister-shell", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(DDNetMetrics.m_LineSpacing)))

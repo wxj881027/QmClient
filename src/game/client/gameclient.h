@@ -233,6 +233,7 @@ class CGameClient : public IGameClient
 	// 预测世界和快速练习分支销毁激光门时仍会访问碰撞层。
 	CLayers m_Layers;
 	CCollision m_Collision;
+	std::shared_ptr<CCollision> m_pPreparedMapCollision;
 
 public:
 	struct SDemoHudPlaybackState
@@ -988,6 +989,7 @@ public:
 	void OnConnectionResourceUpdate() override;
 	bool ConnectionResourcePreparationFailed() const override { return m_ConnectionResourcePreparation.Failed(); }
 	void OnMapLoadStart() override;
+	void SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision) override;
 	void OnRender() override;
 	void OnUpdate() override;
 	int RenderThrottleRefreshRate() const override;

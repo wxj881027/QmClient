@@ -258,39 +258,10 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		OutlineSlider("qmclient-skin-outline-opacity", Localize("Skin outline opacity"), &s_AlphaId, &g_Config.m_QmSkinOutlineAlpha, 0, 100, "%");
 	}
 
-	char aHueTooltip[512];
-	str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
-	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, aHueTooltip) &&
-		g_Config.m_QmCycleTeeHue != 0)
-		SetSettingsTeeDrownPreviewFrozen(false);
-	if(const auto HueRows = SettingsDependentRows::Reveal("cycle-tee-hue", this, Flow, g_Config.m_QmCycleTeeHue != 0))
-	{
-		CUIRect Row, Label, Control;
-		if(Flow.Control("qmclient-cycle-tee-hue-dummy", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-		{
-			if(DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmCycleTeeHueDummy, "qmclient-cycle-tee-hue-dummy", Localize("Also apply to dummy"), g_Config.m_QmCycleTeeHueDummy, &Row, SLabelProperties{}, true, BodySize))
-				g_Config.m_QmCycleTeeHueDummy ^= 1;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmCycleTeeHueDummy, &Row, &g_Config.m_QmCycleTeeHueDummy, &Row);
-		}
-		if(Flow.Control("qmclient-cycle-tee-hue-speed", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-		{
-			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
-			SLabelProperties Props;
-			Props.m_DisallowNewline = true;
-			Props.m_StopAtEnd = true;
-			Props.m_MinimumFontSize = 6.0f;
-			Props.m_MaxWidth = Label.w;
-			RenderQmVisualLabel("qmclient-cycle-tee-hue-speed", &Label, Localize("Hue speed"), BodySize, TEXTALIGN_ML, Props);
-			static int s_HueSpeedId;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_HueSpeedId, &Row, &g_Config.m_QmCycleTeeHueSpeed, &Label);
-			RenderQmSettingsSliderWithValueInput(&s_HueSpeedId, Control, &g_Config.m_QmCycleTeeHueSpeed, 0, 360, "°/s", PrewarmOnly);
-		}
-	}
 	char aHammerTooltip[256];
 	str_format(aHammerTooltip, sizeof(aHammerTooltip), "%s\n%s", Localize("Hammer skin steal"), Localize("Hammering another player copies their corresponding skin"));
 	Checkbox("qmclient-hammer-skin-steal", Localize("Hammer skin steal"), &g_Config.m_QmHammerSwapSkin, aHammerTooltip);
 	Checkbox("tee-white-feet", Localize("Render all custom colored feet as white feet skin"), &g_Config.m_QmWhiteFeet);
-	RenderSettingsTeeVisualEffects(Content, Metrics);
 
 	// 冻结相关 HUD 与 Tee 外观共用同一份预览，开关和从属参数放在这里才能立即看到效果。
 	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_ClShowFreezeBars, "tee-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars,

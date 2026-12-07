@@ -145,3 +145,63 @@ TEST_F(CGraphicsCommandBatchTest, MergeNeedsNoAdditionalCommandStorage)
 	EXPECT_TRUE(m_Buffer.TryMergeRenderCommand(MakeCommand()));
 	EXPECT_EQ(m_Buffer.m_CommandCount, 1u);
 }
+
+TEST_F(CGraphicsCommandBatchTest, UnusedBackdropLeavesWorldAndHudInOrder)
+{
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Clear{}));
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer{}));
+	m_Buffer.EndBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Swap{}));
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_CLEAR);
+	EXPECT_EQ(m_Buffer.Head()->m_pNext->m_Cmd, CCommandBuffer::CMD_SWAP);
+	EXPECT_EQ(m_Buffer.Head()->m_pNext->m_pNext, nullptr);
+}
+
+TEST_F(CGraphicsCommandBatchTest, BackdropConsumerKeepsCaptureAtOriginalBoundary)
+{
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer{}));
+	m_Buffer.EndBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Clear{}));
+	m_Buffer.UseBackdropCommands();
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER);
+	EXPECT_EQ(m_Buffer.Head()->m_pNext->m_Cmd, CCommandBuffer::CMD_CLEAR);
+}
+
+TEST_F(CGraphicsCommandBatchTest, BackdropWithResourceCreationKeepsWholeGroup)
+{
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_Create{}));
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer{}));
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_CREATE);
+}
+
+TEST_F(CGraphicsCommandBatchTest, BackdropCrossingSubmissionKeepsBothBuffers)
+{
+	CCommandBuffer NextBuffer{8192, 1024};
+	m_Buffer.BeginBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer{}));
+
+	// 捕获已经提交；后半段命令写入另一个缓冲，必须照常执行。
+	ASSERT_TRUE(NextBuffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass{}));
+	NextBuffer.EndBackdropCommands();
+	NextBuffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 1u);
+	ASSERT_EQ(NextBuffer.m_CommandCount, 1u);
+	EXPECT_EQ(NextBuffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS);
+
+	m_Buffer.Reset();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_End{}));
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.DiscardUnusedBackdrop();
+	ASSERT_EQ(m_Buffer.m_CommandCount, 1u);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_END);
+}

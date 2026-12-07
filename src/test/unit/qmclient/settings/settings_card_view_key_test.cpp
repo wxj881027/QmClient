@@ -14,22 +14,23 @@ TEST(SettingsCardViewKey, ChangesWhenAnySettingsSubTabChanges)
 	EXPECT_NE(Base, ResolveSettingsCardDisplayViewKey(0, 0, 1, 0, 0));
 	EXPECT_NE(Base, ResolveSettingsCardDisplayViewKey(0, 0, 0, 1, 0));
 	EXPECT_NE(Base, ResolveSettingsCardDisplayViewKey(0, 0, 0, 0, 1));
+	EXPECT_NE(Base, ResolveSettingsCardDisplayViewKey(0, 0, 0, 0, 0, 0, 0, 1));
 	EXPECT_EQ(Base, ResolveSettingsCardDisplayViewKey(0, 0, 0, 0, 0));
 }
 
 TEST(SettingsCardViewKey, BoundaryIdentifiersRemainDistinctForEachViewField)
 {
 	const std::array<int, 5> Values{std::numeric_limits<int>::min(), -1, 0, 1, std::numeric_limits<int>::max()};
-	for(size_t Field = 0; Field < 6; ++Field)
+	for(size_t Field = 0; Field < 8; ++Field)
 	{
 		SCOPED_TRACE(Field);
 		std::unordered_set<uint64_t> Keys;
 		for(int Value : Values)
 		{
 			SCOPED_TRACE(Value);
-			std::array<int, 6> View{};
+			std::array<int, 8> View{};
 			View[Field] = Value;
-			EXPECT_TRUE(Keys.insert(ResolveSettingsCardDisplayViewKey(View[0], View[1], View[2], View[3], View[4], View[5])).second);
+			EXPECT_TRUE(Keys.insert(ResolveSettingsCardDisplayViewKey(View[0], View[1], View[2], View[3], View[4], View[5], View[6], View[7])).second);
 		}
 	}
 }

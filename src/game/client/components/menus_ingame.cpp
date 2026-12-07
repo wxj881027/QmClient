@@ -9,7 +9,9 @@
 #include <base/math.h>
 #include <base/perf_timer.h>
 
+#include <engine/client/ghost.h>
 #include <engine/console.h>
+#include <engine/engine.h>
 #include <engine/demo.h>
 #include <engine/favorites.h>
 #include <engine/friends.h>
@@ -19,6 +21,7 @@
 #include <engine/keys.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
 #include <engine/shared/localization.h>
 #include <engine/storage.h>
@@ -2442,123 +2445,150 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 	else
 		RenderServerbrowser(MainView, false); // 服务器列表、状态栏与工具箱，不叠加整页背景。
 }
-// ghost stuff
-int CMenus::GhostlistFetchCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser)
+class CMenus::CGhostListLoadJob final : public IJob
 {
-	CMenus *pSelf = (CMenus *)pUser;
-	const char *pMap = pSelf->Client()->GetCurrentMap();
-	// QmClient: /pg 保存的练习线路是"影子组"目录（多轨 .gho + events.qmevt）。
-	// 组不是单个文件，不能被下面的 .gho 规则过滤掉；用 events.qmevt 识别，
-	// 并取 track0.gho 的文件头作为列表项信息。
-	if(IsDir)
+	IStorage *m_pStorage;
+	const int m_StorageType;
+	const std::string m_Directory;
+	const std::string m_Map;
+	const SHA256_DIGEST m_MapSha;
+	const unsigned m_MapCrc;
+	const std::string m_PlayerName;
+	CGhostLoader m_Loader;
+
+	static int ReadEntry(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser)
 	{
-		char aDir[IO_MAX_PATH_LENGTH];
-		char aEvents[IO_MAX_PATH_LENGTH];
-		char aMain[IO_MAX_PATH_LENGTH];
-		str_format(aDir, sizeof(aDir), "%s/%s", pSelf->m_aGhostScanDir, pInfo->m_pName);
-		str_format(aEvents, sizeof(aEvents), "%s/events.qmevt", aDir);
-		str_format(aMain, sizeof(aMain), "%s/track0.gho", aDir);
-		if(!pSelf->Storage()->FileExists(aEvents, pSelf->m_GhostScanStorageType))
+		auto &Job = *static_cast<CGhostListLoadJob *>(pUser);
+		if(Job.State() == STATE_ABORTED)
+			return 1;
+		if(!IsDir && (!str_endswith(pInfo->m_pName, ".gho") || !str_startswith(pInfo->m_pName, Job.m_Map.c_str())))
 			return 0;
+
+		CGhostItem Row;
+		str_format(Row.m_aFilename, sizeof(Row.m_aFilename), "%s/%s", Job.m_Directory.c_str(), pInfo->m_pName);
+		Row.m_Date = pInfo->m_TimeModified;
+		Row.m_PracticeGroup = IsDir != 0;
+		char aTrack[IO_MAX_PATH_LENGTH];
+		if(IsDir)
+		{
+			char aEvents[IO_MAX_PATH_LENGTH];
+			str_format(aEvents, sizeof(aEvents), "%s/events.qmevt", Row.m_aFilename);
+			if(!Job.m_pStorage->FileExists(aEvents, Job.m_StorageType))
+				return 0;
+			str_format(aTrack, sizeof(aTrack), "%s/track0.gho", Row.m_aFilename);
+		}
+		else
+			str_copy(aTrack, Row.m_aFilename);
+
 		CGhostInfo Info;
-		if(!pSelf->GameClient()->m_Ghost.GhostLoader()->GetGhostInfo(aMain, &Info, pMap,
-			   pSelf->GameClient()->Map()->Sha256(), pSelf->GameClient()->Map()->Crc()))
-			return 0;
-		CMenus::CGhostItem Item;
-		str_copy(Item.m_aFilename, aDir);
-		str_copy(Item.m_aPlayer, Info.m_aOwner);
-		Item.m_PracticeGroup = true;
-		Item.m_Failed = false;
-		Item.m_Date = pInfo->m_TimeModified;
-		Item.m_Time = Info.m_Time;
-		if(Item.m_Time > 0)
-			pSelf->m_vGhosts.push_back(Item);
+		if(Job.m_Loader.GetGhostInfo(aTrack, &Info, Job.m_Map.c_str(), Job.m_MapSha, Job.m_MapCrc) && Info.m_Time > 0)
+		{
+			str_copy(Row.m_aPlayer, Info.m_aOwner);
+			Row.m_Time = Info.m_Time;
+			Job.m_vRows.push_back(Row);
+		}
 		return 0;
 	}
-	// QmClient: rank 影子位于独立子目录，文件名不要求以地图名开头
-	// （地图匹配由下面的 GetGhostInfo 完成）；普通影子维持原有前缀规则。
-	if(!str_endswith(pInfo->m_pName, ".gho"))
-		return 0;
-	if(!pSelf->m_GhostScanIsRankDir && !str_startswith(pInfo->m_pName, pMap))
-		return 0;
 
-	char aFilename[IO_MAX_PATH_LENGTH];
-	str_format(aFilename, sizeof(aFilename), "%s/%s", pSelf->m_aGhostScanDir, pInfo->m_pName);
-
-	CGhostInfo Info;
-	if(!pSelf->GameClient()->m_Ghost.GhostLoader()->GetGhostInfo(aFilename, &Info, pMap, pSelf->GameClient()->Map()->Sha256(), pSelf->GameClient()->Map()->Crc()))
-		return 0;
-
-	CGhostItem Item;
-	str_copy(Item.m_aFilename, aFilename);
-	str_copy(Item.m_aPlayer, Info.m_aOwner);
-	Item.m_RankGhost = pSelf->m_GhostScanIsRankDir;
-	Item.m_Date = pInfo->m_TimeModified;
-	Item.m_Time = Info.m_Time;
-	if(Item.m_Time > 0)
-		pSelf->m_vGhosts.push_back(Item);
-
-	if(time_get_nanoseconds() - pSelf->m_GhostPopulateStartTime > 500ms)
+	void Run() override
 	{
-		pSelf->RenderLoading(Localize("Loading ghost files"), "", 0);
+		m_Loader.Init(m_pStorage);
+		m_pStorage->ListDirectoryInfo(m_StorageType, m_Directory.c_str(), ReadEntry, this);
+		const CGhostItem *pBest = nullptr;
+		for(const CGhostItem &Row : m_vRows)
+			if(!Row.m_PracticeGroup && Row.m_aPlayer == m_PlayerName && (!pBest || Row < *pBest))
+				pBest = &Row;
+		if(pBest && State() != STATE_ABORTED)
+			m_BestReady = CGhost::ReadTrack(m_Loader, pBest->m_aFilename, m_Map.c_str(), m_MapSha, m_MapCrc, m_BestTrack);
 	}
 
-	return 0;
+public:
+	std::vector<CGhostItem> m_vRows;
+	CGhost::CGhostItem m_BestTrack;
+	bool m_BestReady = false;
+
+	CGhostListLoadJob(IStorage *pStorage, int StorageType, std::string Directory, const char *pMap, SHA256_DIGEST MapSha, unsigned MapCrc, const char *pPlayerName) :
+		m_pStorage(pStorage),
+		m_StorageType(StorageType),
+		m_Directory(std::move(Directory)),
+		m_Map(pMap),
+		m_MapSha(MapSha),
+		m_MapCrc(MapCrc),
+		m_PlayerName(pPlayerName)
+	{
+		Abortable(true);
+	}
+};
+
+void CMenus::CancelGhostlistLoad()
+{
+	if(m_pGhostListLoadJob)
+		m_pGhostListLoadJob->Abort();
+	m_pGhostListLoadJob.reset();
 }
 
 void CMenus::GhostlistPopulate()
 {
-	struct SActiveGhost
-	{
-		char m_aFilename[IO_MAX_PATH_LENGTH];
-		int m_Slot;
-	};
-	std::vector<SActiveGhost> vActiveGhosts;
-	for(const CGhostItem &Ghost : m_vGhosts)
-	{
-		if(Ghost.m_Slot < 0 || !Ghost.HasFile() || !GameClient()->m_Ghost.IsSlotLoadedWith(Ghost.m_Slot, Ghost.m_aFilename))
-			continue;
-		SActiveGhost Active;
-		str_copy(Active.m_aFilename, Ghost.m_aFilename);
-		Active.m_Slot = Ghost.m_Slot;
-		vActiveGhosts.push_back(Active);
-	}
-
-	m_vGhosts.clear();
-	GameClient()->m_Ghost.RestoreUnsavedBest(m_vGhosts);
-	m_GhostPopulateStartTime = time_get_nanoseconds();
+	CancelGhostlistLoad();
 	const std::string GhostDir = GameClient()->m_Ghost.GetGhostDir();
 	if(GhostDir.empty())
 		return;
-	str_copy(m_aGhostScanDir, GhostDir.c_str());
-	m_GhostScanIsRankDir = false;
-	m_GhostScanStorageType = GameClient()->m_Ghost.GetGhostDirStorageType();
-	Storage()->ListDirectoryInfo(m_GhostScanStorageType, GhostDir.c_str(), GhostlistFetchCallback, this);
-	// QmClient: rank 回放数据位于 qmclient/content/rank1，与影子页完全分离
+	try
+	{
+		auto pJob = std::make_shared<CGhostListLoadJob>(Storage(), GameClient()->m_Ghost.GetGhostDirStorageType(), GhostDir,
+			Client()->GetCurrentMap(), GameClient()->Map()->Sha256(), GameClient()->Map()->Crc(), Client()->PlayerName());
+		if(Engine()->TryAddJob(pJob))
+			m_pGhostListLoadJob = std::move(pJob);
+	}
+	catch(const std::bad_alloc &)
+	{
+		log_error("ghost", "could not allocate ghost list loading job");
+	}
+}
+
+void CMenus::PollGhostlist()
+{
+	if(!m_pGhostListLoadJob)
+		return;
+	if(Client()->State() == IClient::STATE_OFFLINE)
+	{
+		CancelGhostlistLoad();
+		return;
+	}
+	if(!m_pGhostListLoadJob->Done())
+		return;
+	auto pJob = std::move(m_pGhostListLoadJob);
+	if(pJob->State() != IJob::STATE_DONE)
+		return;
+
+	// 扫描期间玩家还能启用影子或保存新的个人纪录。
+	auto &Ghost = GameClient()->m_Ghost;
+	for(const CGhostItem &Previous : m_vGhosts)
+	{
+		if(!Previous.HasFile() || !Ghost.IsSlotLoadedWith(Previous.m_Slot, Previous.m_aFilename))
+			continue;
+		const auto It = std::find_if(pJob->m_vRows.begin(), pJob->m_vRows.end(), [&](const auto &Row) { return str_comp(Row.m_aFilename, Previous.m_aFilename) == 0; });
+		if(It != pJob->m_vRows.end())
+			It->m_Slot = Previous.m_Slot;
+		else
+			pJob->m_vRows.push_back(Previous);
+	}
+	m_vGhosts = std::move(pJob->m_vRows);
+	Ghost.RestoreUnsavedBest(m_vGhosts);
 	SortGhostlist();
 
 	CGhostItem *pOwnGhost = nullptr;
-	for(auto &Ghost : m_vGhosts)
+	for(auto &Row : m_vGhosts)
 	{
-		Ghost.m_Failed = false;
-		for(const SActiveGhost &Active : vActiveGhosts)
-		{
-			if(str_comp(Ghost.m_aFilename, Active.m_aFilename) == 0)
-			{
-				Ghost.m_Slot = Active.m_Slot;
-				break;
-			}
-		}
-		// 练习线路组指向目录而不是 .gho 文件，自动加载会把目录当回放读并失败。
-		if(!Ghost.m_PracticeGroup && str_comp(Ghost.m_aPlayer, Client()->PlayerName()) == 0 && (!pOwnGhost || Ghost < *pOwnGhost))
-			pOwnGhost = &Ghost;
+		Row.m_Own = false;
+		if(!Row.m_PracticeGroup && str_comp(Row.m_aPlayer, Client()->PlayerName()) == 0 && (!pOwnGhost || Row < *pOwnGhost))
+			pOwnGhost = &Row;
 	}
-
 	if(pOwnGhost)
 	{
 		pOwnGhost->m_Own = true;
-		if(pOwnGhost->m_Slot < 0 && pOwnGhost->HasFile())
-			pOwnGhost->m_Slot = GameClient()->m_Ghost.Load(pOwnGhost->m_aFilename);
+		if(pOwnGhost->m_Slot < 0 && pJob->m_BestReady && str_comp(pOwnGhost->m_aFilename, pJob->m_BestTrack.m_aFilename) == 0)
+			pOwnGhost->m_Slot = Ghost.PublishTrack(pJob->m_BestTrack);
 	}
 }
 

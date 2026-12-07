@@ -41,6 +41,9 @@ namespace
 		{nullptr, "qm_limit_mouse_to_screen", nullptr},
 		{nullptr, "inp_mousesens", nullptr},
 		{nullptr, "ui_mousesens", nullptr},
+		{Localizable("Ingame cursor scale"), "qm_cursor_scale", "游戏内光标缩放"},
+		{Localizable("Ingame cursor rotation"), "qm_cursor_rotation", "游戏内光标旋转"},
+		{Localizable("Visual: Cursor"), nullptr, "视觉：光标"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-mouse", deck_controls_mouse);
 }

@@ -62,6 +62,7 @@ public:
 	enum class ETab
 	{
 		CONTROLS,
+		CONFIGS,
 		WORKSHOP,
 		// CFG 文本编辑器：编辑 qm_bind/ 下的 cfg 脚本，可运行、可绑定 exec（取代旧的蓝图页签）。
 		CFG_EDITOR,
@@ -111,7 +112,7 @@ private:
 	void RenderSettingsJoystick(CUIRect View, bool ReadOnly);
 	void RenderJoystickAxisPicker(CUIRect View, bool ReadOnly);
 	void RenderJoystickBar(const CUIRect *pRect, float Current, float Tolerance, bool Active);
-	bool DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u);
+	bool DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "");
 
 	void DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}) const;
 	void DoSettingsControlsMenuLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &Props = {}, int MaxWidth = -1) const;

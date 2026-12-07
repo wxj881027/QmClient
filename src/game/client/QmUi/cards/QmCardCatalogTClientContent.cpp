@@ -43,7 +43,6 @@
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/section_loader.h>
 #include <game/client/components/skins.h>
-#include <game/client/components/tclient/bindchat.h>
 #include <game/client/components/tclient/bindwheel.h>
 #include <game/client/components/tclient/trails.h>
 #include <game/client/gameclient.h>
@@ -94,44 +93,6 @@ void CMenus::ConfigureSettingsCardSection(SSettingsSection &Section, const char 
 	Section.m_RenderCompactFn = [LayoutSection](CUIRect &Col) { return LayoutSection(Col, true); };
 	Section.m_RenderFullFn = Section.m_RenderCompactFn;
 }
-float CMenus::LayoutTClientAutoReplyCacheSection(CUIRect &CurrentColumn, bool Render)
-{
-	CUIRect ReplyRect;
-	IUiContext TClientAutoReplyTextInputCtx;
-	TClientAutoReplyTextInputCtx.m_pUi = Ui();
-	TClientAutoReplyTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	TClientAutoReplyTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	TClientAutoReplyTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tclient_auto_reply_text_inputs");
-	TClientAutoReplyTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	const float SavedY = CurrentColumn.y;
-	CSettingsContentLayoutFlow Flow(CurrentColumn);
-
-	CUIRect MutedToggle;
-	if(Flow.Control("tclient-auto-reply-muted", LineSize, MutedToggle, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAutoReplyMuted, "tclient-auto-reply-muted", Localize("Automatically reply to muted players"), &g_Config.m_QmAutoReplyMuted, &MutedToggle, LineSize);
-	if(const auto AutoReplyMutedRevealScope = SettingsDependentRows::Reveal("auto-reply-muted", this, Flow, g_Config.m_QmAutoReplyMuted))
-	{
-		if(Flow.Control("tclient-auto-reply-muted-message", LineSize, ReplyRect, RowSpacing))
-		{
-			static CLineInput s_MutedReply(g_Config.m_QmAutoReplyMutedMessage, sizeof(g_Config.m_QmAutoReplyMutedMessage));
-			s_MutedReply.SetEmptyText(Localize("I muted you"));
-			ui_widget::InputField(TClientAutoReplyTextInputCtx, &s_MutedReply, ReplyRect, nullptr, EditBoxFontSize);
-		}
-	}
-	CUIRect MinimizedToggle;
-	if(Flow.Control("tclient-auto-reply-minimized", LineSize, MinimizedToggle, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAutoReplyMinimized, "tclient-auto-reply-minimized", Localize("Automatically reply while the window is unfocused"), &g_Config.m_QmAutoReplyMinimized, &MinimizedToggle, LineSize);
-	if(const auto AutoReplyMinimizedRevealScope = SettingsDependentRows::Reveal("auto-reply-minimized", this, Flow, g_Config.m_QmAutoReplyMinimized))
-	{
-		if(Flow.Control("tclient-auto-reply-minimized-message", LineSize, ReplyRect, RowSpacing))
-		{
-			static CLineInput s_MinimizedReply(g_Config.m_QmAutoReplyMinimizedMessage, sizeof(g_Config.m_QmAutoReplyMinimizedMessage));
-			s_MinimizedReply.SetEmptyText(Localize("I am away from the game window"));
-			ui_widget::InputField(TClientAutoReplyTextInputCtx, &s_MinimizedReply, ReplyRect, nullptr, EditBoxFontSize);
-		}
-	}
-	return CurrentColumn.y - SavedY;
-}
 float CMenus::LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool)
 {
 	CUIRect Label, Button, PetSkinBox;
@@ -173,24 +134,15 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 	const float SavedY = CurrentColumn.y;
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
 	CUIRect Row;
-	if(Flow.Control("tclient-mini-vote-hud", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmMiniVoteHud, "tclient-mini-vote-hud", Localize("Show compact vote HUD"), &g_Config.m_QmMiniVoteHud, &Row, LineSize);
-	if(Flow.Control("tclient-mini-debug", LineSize, Row, RowSpacing))
+	if(Flow.Control("tclient-mini-debug", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
-	if(Flow.Control("tclient-render-cursor-spec", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRenderCursorSpec, "tclient-render-cursor-spec", Localize("Show the cursor while free spectating"), &g_Config.m_QmRenderCursorSpec, &Row, LineSize);
-	if(Flow.Control("tclient-notify-when-last", LineSize, Row, RowSpacing))
+	if(Flow.Control("tclient-notify-when-last", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNotifyWhenLast, "tclient-notify-when-last", Localize("Notify when only one tee is still alive:"), &g_Config.m_QmNotifyWhenLast, &Row, LineSize);
-	if(Flow.Control("tclient-show-center-line", LineSize, Row, RowSpacing))
+	if(Flow.Control("tclient-show-center-line", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
-	if(const auto FreeViewCursorRevealScope = SettingsDependentRows::Reveal("free-view-cursor", this, Flow, g_Config.m_QmRenderCursorSpec))
-	{
-		if(Flow.Control("tclient-freeview-cursor-opacity", LineSize, Button, RowSpacing))
-			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-freeview-cursor-opacity", &g_Config.m_QmRenderCursorSpecAlpha, &g_Config.m_QmRenderCursorSpecAlpha, &Button, Localize("Freeview cursor opacity"), 0, 100);
-	}
 	if(const auto NotifyWhenLastRevealScope = SettingsDependentRows::Reveal("notify-when-last", this, Flow, g_Config.m_QmNotifyWhenLast))
 	{
-		if(Flow.Control("tclient-notify-last-text-color", LineSize, NotificationConfig, RowSpacing))
+		if(Flow.Control("tclient-notify-last-text-color", LineSize, NotificationConfig, ui_token::settings::SubRowGap(RowSpacing)))
 		{
 			NotificationConfig.VSplitMid(&Button, &NotificationConfig);
 			static CLineInput s_LastInput(g_Config.m_QmNotifyWhenLastText, sizeof(g_Config.m_QmNotifyWhenLastText));
@@ -199,34 +151,26 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 			static CButtonContainer s_ClientNotifyWhenLastColor;
 			DoLine_ColorPicker(&s_ClientNotifyWhenLastColor, CurrentSettingsContentMetrics(), &NotificationConfig, "", &g_Config.m_QmNotifyWhenLastColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNotifyWhenLastColor)), false);
 		}
-		if(Flow.Control("tclient-notify-last-x", LineSize, Button, RowSpacing))
+		if(Flow.Control("tclient-notify-last-x", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-notify-last-x", &g_Config.m_QmNotifyWhenLastX, &g_Config.m_QmNotifyWhenLastX, &Button, Localize("Horizontal position"), 1, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-		if(Flow.Control("tclient-notify-last-y", LineSize, Button, RowSpacing))
+		if(Flow.Control("tclient-notify-last-y", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-notify-last-y", &g_Config.m_QmNotifyWhenLastY, &g_Config.m_QmNotifyWhenLastY, &Button, Localize("Vertical position"), 1, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-		if(Flow.Control("tclient-notify-last-size", LineSize, Button, RowSpacing))
+		if(Flow.Control("tclient-notify-last-size", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-notify-last-size", &g_Config.m_QmNotifyWhenLastSize, &g_Config.m_QmNotifyWhenLastSize, &Button, Localize("Font size"), 1, 50);
 	}
 	if(const auto ShowCenterLineRevealScope = SettingsDependentRows::Reveal("show-center-line", this, Flow, g_Config.m_QmShowCenter))
 	{
 		CUIRect CenterColor;
-		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor, RowSpacing))
+		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor, ui_token::settings::SubRowGap(RowSpacing)))
 		{
 			static CButtonContainer s_ShowCenterLineColor;
 			// 默认色必须按 HSL 打包解回色块：配置项存的是 HSLA 位模式，直接当 RGBA 用会得到另一种颜色。
 			DoLine_ColorPicker(&s_ShowCenterLineColor, CurrentSettingsContentMetrics(), &CenterColor, Localize("Screen center line color"), &g_Config.m_QmShowCenterColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmShowCenterColor, true)), false, nullptr, true);
 		}
-		if(Flow.Control("tclient-center-line-width", LineSize, Button, RowSpacing))
+		if(Flow.Control("tclient-center-line-width", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-center-line-width", &g_Config.m_QmShowCenterWidth, &g_Config.m_QmShowCenterWidth, &Button, Localize("Screen center line width"), 0, 20);
 	}
 	return CurrentColumn.y - SavedY;
-}
-SSettingsSection CMenus::BuildTClientAutoReplyCacheSection()
-{
-	SSettingsSection S;
-	S.m_pName = "Auto reply";
-	ConfigureSettingsCardSection(S, Localizable("Auto reply"), "tclient:auto-reply", [this](CUIRect &Col, bool Render) -> float { return LayoutTClientAutoReplyCacheSection(Col, Render); }, MarginBetweenSections);
-	S.m_DependencyConfigInts = {&g_Config.m_QmAutoReplyMuted, &g_Config.m_QmAutoReplyMinimized};
-	return S;
 }
 SSettingsSection CMenus::BuildTClientPetCacheSection()
 {
@@ -242,9 +186,7 @@ SSettingsSection CMenus::BuildTClientHudCacheSection()
 	S.m_pName = "HUD";
 	ConfigureSettingsCardSection(S, "HUD", "tclient:hud", [this](CUIRect &Col, bool Render) -> float { return LayoutTClientHudCacheSection(Col, Render); }, Margin);
 	S.m_DependencyConfigInts = {
-		&g_Config.m_QmMiniVoteHud,
 		&g_Config.m_QmMiniDebug,
-		&g_Config.m_QmRenderCursorSpec,
 		&g_Config.m_QmNotifyWhenLast,
 		&g_Config.m_QmNotifyWhenLastX,
 		&g_Config.m_QmNotifyWhenLastY,
