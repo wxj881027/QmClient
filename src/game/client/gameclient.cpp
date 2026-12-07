@@ -2612,7 +2612,8 @@ void CGameClient::OnRender()
 		m_Menus.RenderBackgroundLayer();
 		if(BackgroundLayerActive)
 			Ui()->EndBackgroundLayer();
-		Ui()->BeginBackgroundFrame();
+		const bool AllowUnusedBackdrop = !m_Menus.IsActive() && (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK);
+		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
 	};
 	const auto RenderComponent = [&](CComponent *pComponent) {
 		if(pComponent == &m_Hud)

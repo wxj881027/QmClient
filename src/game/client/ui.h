@@ -37,6 +37,7 @@ enum class EQmIcon;
 class IClient;
 class IGraphics;
 class IKernel;
+class IOptionalBackdrop;
 class CUiScopedQuadBatch;
 class CUiScopedGaussianBlur;
 class CUiScopedGaussianBlurSuppression;
@@ -1104,6 +1105,7 @@ private:
 
 	IClient *m_pClient;
 	IGraphics *m_pGraphics;
+	IOptionalBackdrop *m_pOptionalBackdrop = nullptr;
 	IInput *m_pInput;
 	ITextRender *m_pTextRender;
 	float m_BackgroundAlphaScale = 1.0f;
@@ -1140,7 +1142,7 @@ public:
 	bool BackgroundLayerActive() const { return m_BackgroundLayerActive; }
 	// 标记“背景已结束、前景尚未开始”的帧边界，并准备本帧模糊源。
 	// 同一帧重复调用无副作用；未调用时 PrepareGaussianBlur 不会读取交换链。
-	void BeginBackgroundFrame();
+	void BeginBackgroundFrame(bool AllowUnusedBackdrop = false);
 	bool BackgroundFrameBegun() const;
 
 	static const CLinearScrollbarScale ms_LinearScrollbarScale;
@@ -1235,7 +1237,7 @@ public:
 	bool PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget);
 	bool PrepareGaussianBlur();
 	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
-	IGraphics::CRenderTargetHandle GaussianBlurTarget() const { return m_GaussianBlurTarget; }
+	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。
 	void ResetGaussianBlurFromTarget()
