@@ -23,7 +23,6 @@
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
-#include <game/client/QmUi/UiTag.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -345,29 +344,27 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 	const SCardMotionSpec Motion = SettingsCardMotionSpec();
 
 	// —— 无卡片悬浮搜索栏 ——
-	// 空态时居中呈饱满全胶囊，上方配 Logo 与标语、下方轻排快捷推荐词微胶囊；
-	// 输入查询后平滑上浮并展开对齐下方结果卡组，下方以极轻的统计标签与渐隐线衔接结果区。
-	const float SearchInputFontSize = BodySize * ui_token::search_bar::FONT_SCALE;
-	const bool ShowMatchCount = HasSearchQuery && HasSnapshot;
-	const float TargetBarHeight = (HasSearchQuery ? ui_token::search_bar::COMPACT_HEIGHT : ui_token::search_bar::HERO_HEIGHT) * UiScale;
+	// 空态保持 Logo、标语和居中的大号输入条；输入查询后输入条沉到结果区底部，
+	// 吉祥物贴着输入条右侧，结果卡只占输入条上方的空间。
+	const float HeroFieldHeight = qm_search_header::GlobalSearchFieldHeight(BodySize, UiScale, false);
 	const float SubtitleWidth = qm_search_header::SubtitleWidth(Page.m_ContentViewport);
 	const float SubtitleHeight = !HasSearchQuery && SubtitleWidth > 0.0f ?
 					     TextRender()->TextBoundingBox(14.0f * UiScale, m_GlobalSearchHeaderSession.Text(), -1, SubtitleWidth).m_H + 8.0f * UiScale :
 					     0.0f;
-	const auto HeaderLayout = qm_search_header::Layout(Page.m_ContentViewport, TargetBarHeight, UiScale, HasSearchQuery, m_GlobalSearchHeaderSession.LogoIndex(), SubtitleHeight);
-	const auto TargetBarLayout = qm_search_header::ResolveSearchBarLayout(Page.m_ContentViewport, UiScale, HasSearchQuery, HeaderLayout.m_InputOffsetY, ShowMatchCount, Page.m_CardGap);
-	CUIRect AnimatedBarRect = TargetBarLayout.m_BarRect;
+	const auto HeaderLayout = qm_search_header::Layout(Page.m_ContentViewport, HeroFieldHeight, UiScale, m_GlobalSearchHeaderSession.LogoIndex(), SubtitleHeight);
+	const auto SearchLayout = qm_search_header::ResolveGlobalSearchLayout(
+		Page.m_ContentViewport, BodySize, UiScale, HasSearchQuery, HeaderLayout.m_InputOffsetY);
+	CUIRect AnimatedBarRect = SearchLayout.m_Field;
 	CUiV2AnimationRuntime *pSearchAnimRuntime = ReadOnly ? nullptr : &GameClient()->UiRuntimeV2()->AnimRuntime();
 	if(pSearchAnimRuntime != nullptr)
 	{
 		const uint64_t BarAnimKey = BuildUiAnimNodeKey(str_quickhash("global-search"), str_quickhash("global-search-bar-rect"));
-		AnimatedBarRect.x = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::POS_X, TargetBarLayout.m_BarRect.x, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
-		AnimatedBarRect.y = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::POS_Y, TargetBarLayout.m_BarRect.y, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
-		AnimatedBarRect.w = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::WIDTH, TargetBarLayout.m_BarRect.w, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
-		AnimatedBarRect.h = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::HEIGHT, TargetBarLayout.m_BarRect.h, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
+		AnimatedBarRect.x = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::POS_X, SearchLayout.m_Field.x, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
+		AnimatedBarRect.y = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::POS_Y, SearchLayout.m_Field.y, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
+		AnimatedBarRect.w = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::WIDTH, SearchLayout.m_Field.w, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
+		AnimatedBarRect.h = ResolveUiAnimValue(*pSearchAnimRuntime, BarAnimKey, EUiAnimProperty::HEIGHT, SearchLayout.m_Field.h, Motion.m_ReflowDuration, EEasing::EASE_OUT_QUART);
 	}
-	const float AnimatedTopDelta = AnimatedBarRect.y - TargetBarLayout.m_BarRect.y;
-	const float AnimatedBottomDelta = (AnimatedBarRect.y + AnimatedBarRect.h) - (TargetBarLayout.m_BarRect.y + TargetBarLayout.m_BarRect.h);
+	const float AnimatedTopDelta = AnimatedBarRect.y - SearchLayout.m_Field.y;
 
 	// 右下角吉祥物只复用玩家皮肤。空态带 Tips 气泡，结果态缩一档停在输入条右侧；
 	// 横向空间不足时由布局解析器直接隐藏。
@@ -508,152 +505,14 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		}
 		Ui()->ClipDisable();
 	}
-	// 进入「搜索」页第一帧自动聚焦输入框：同时建立 ActiveItem 与 CLineInput 激活态，
-	// 之后由 DoEditBox 的激活维持逻辑接管；一次性消费，点击其他控件可正常移走焦点。
-	// 页签在按下帧切换页面，同一帧的这次按下会让 DoEditBox 判成「点击输入框外部」并
-	// 立刻释放刚建立的焦点；推迟到按下事件已消费的下一帧再聚焦，避免聚焦被同一次点击撤销。
-	if(SearchInputAvailable && m_FocusSettingsSearchOnEntry && !Ui()->MouseButtonClicked(0))
-	{
-		m_FocusSettingsSearchOnEntry = false;
-		Ui()->SetActiveItem(&m_GlobalCardSearchInput);
-		m_GlobalCardSearchInput.Activate(EInputPriority::UI);
-		m_GlobalCardSearchInput.SelectAll();
-	}
-	// 空查询时 Tab 直接接受当前推荐词，与普通输入框的 Tab 导航互斥。
-	if(SearchInputAvailable && ModuleSearchInput.IsEmpty() && !Input()->ShiftIsPressed() && Ui()->ConsumeHotkey(CUi::HOTKEY_TAB))
-	{
-		if(const char *pQuery = m_GlobalSearchHeaderSession.PlaceholderForAccept(ModuleSearchInput.GetString(), true))
-		{
-			ModuleSearchInput.Set(pQuery);
-			ReleaseSettingsSearchInput(Ui(), &ModuleSearchInput);
-		}
-	}
-	{
-		static CButtonContainer s_SearchSubmitButton;
-		const float ShellRadius = ui_widget::ResolveInputCapsuleRadius(AnimatedBarRect, true);
-		qm_search_header::RenderBarShadow(SearchCtx, AnimatedBarRect, ShellRadius, UiScale);
-		ui_widget::SInputFieldOptions InputOptions;
-		InputOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
-		InputOptions.m_FullPill = true;
-		InputOptions.m_SearchHotkeyEnabled = SearchInputAvailable;
-		InputOptions.m_FontSize = SearchInputFontSize;
-		InputOptions.m_MinTextWidth = SearchInputFontSize * 2.0f;
-		InputOptions.m_pPlaceholder = m_GlobalSearchHeaderSession.Placeholder();
-		if(HasSearchQuery)
-		{
-			InputOptions.m_Clearable = true;
-		}
-		else
-		{
-			InputOptions.m_Clearable = false;
-			InputOptions.m_pTrailingActionId = &s_SearchSubmitButton;
-			InputOptions.m_pTrailingActionIcon = FontIcons::FONT_ICON_CHEVRON_RIGHT;
-			InputOptions.m_TrailingActionQmIcon = static_cast<int>(EQmIcon::ARROW_RIGHT);
-			InputOptions.m_TrailingActionFill = Ui()->QmControlTheme().m_Selected;
-		}
-		const CUiScopedMeasurement PrewarmInput(Ui(), PrewarmOnly && !Ui()->RenderOnly());
-		const ui_widget::SInputFieldResult Result = ui_widget::InputField(SearchCtx, &m_GlobalCardSearchInput, AnimatedBarRect, InputOptions);
-		if(!ReadOnly)
-		{
-			if(!HasSearchQuery)
-			{
-				const auto FieldLayout = ui_widget::ResolveInputFieldLayout(AnimatedBarRect, true, false, UiScale, AnimatedBarRect.h, SearchInputFontSize, InputOptions.m_MinTextWidth);
-				const CUIRect SubmitRect = ui_widget::ResolveInputInlineActionRect(FieldLayout.m_TrailingRect, UiScale, true);
-				if(SubmitRect.w > 0.0f && SubmitRect.h > 0.0f)
-					GameClient()->m_Tooltips.DoToolTip(&s_SearchSubmitButton, &SubmitRect, Localize("Search"));
-			}
-			if(const char *pQuery = m_GlobalSearchHeaderSession.PlaceholderForSubmit(m_GlobalCardSearchInput.GetString(), Result.m_Submitted, Result.m_TrailingAction))
-				m_GlobalCardSearchInput.Set(pQuery);
-			if(Result.m_TrailingAction)
-				Ui()->ReleaseActiveTextInput(&m_GlobalCardSearchInput);
-		}
-	}
-	if(!HasSearchQuery && TargetBarLayout.m_SuggestionsArea.h > 0.0f)
-	{
-		static std::array<CButtonContainer, ui_token::search_bar::MAX_SUGGESTION_CHIPS> s_aHeroSuggestionButtons;
-		CUIRect SuggestionsArea = TargetBarLayout.m_SuggestionsArea;
-		SuggestionsArea.y += AnimatedBottomDelta;
-		if(SuggestionsArea.y + SuggestionsArea.h <= Page.m_ContentViewport.y + Page.m_ContentViewport.h)
-			RenderSuggestionChips(SuggestionsArea, s_aHeroSuggestionButtons);
-	}
-	if(ShowMatchCount && TargetBarLayout.m_SummaryRect.h > 0.0f)
-	{
-		CUIRect SummaryRect = TargetBarLayout.m_SummaryRect;
-		SummaryRect.y += AnimatedBottomDelta;
-		const ColorRGBA TagFill = Ui()->QmControlTheme().m_Selected;
-		const float TagGap = ui_token::search_bar::SUMMARY_TAG_GAP * UiScale;
-		const auto DrawSummaryTag = [&](CUIRect &Slot, const char *pText) {
-			if(Slot.w <= 0.0f)
-				return;
-			const float Needed = ui_tag::MeasureWidth(TextRender(), pText, UiScale);
-			if(Needed > Slot.w)
-				return;
-			const CUIRect Drawn = ui_tag::Draw(Ui(), Slot, pText, ui_tag::EColorMode::FIXED, TagFill, nullptr, 1.0f, UiScale);
-			if(Drawn.w > 0.0f)
-				Slot.VSplitLeft(std::min(Slot.w, Drawn.w + TagGap), nullptr, &Slot);
-		};
-		if(SearchAnswerCount > 0 || SearchMatchedGlobalCardCount > 0 || WikiMatchCount > 0)
-		{
-			CUIRect TagSlot = SummaryRect;
-			char aTag[96];
-			if(SearchAnswerCount > 0)
-			{
-				str_format(aTag, sizeof(aTag), "%d 个常见问题", SearchAnswerCount);
-				DrawSummaryTag(TagSlot, aTag);
-			}
-			if(SearchMatchedGlobalCardCount > 0)
-			{
-				str_format(aTag, sizeof(aTag), "%d 个设置卡片", SearchMatchedGlobalCardCount);
-				DrawSummaryTag(TagSlot, aTag);
-			}
-			if(WikiMatchCount > 0)
-			{
-				str_format(aTag, sizeof(aTag), "%d 篇 DDNet Wiki", WikiMatchCount);
-				DrawSummaryTag(TagSlot, aTag);
-			}
-		}
-		else
-		{
-			SLabelProperties Props;
-			Props.m_MaxWidth = std::max(1.0f, SummaryRect.w);
-			Props.m_EllipsisAtEnd = true;
-			TextRender()->TextColor(ui_token::color::TEXT_SECONDARY);
-			Ui()->DoLabel(&SummaryRect, "0 个设置卡片 · 0 个常见问题", SmallSize, TEXTALIGN_ML, Props);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-		}
-		if(TargetBarLayout.m_DividerRect.h > 0.0f)
-		{
-			CUIRect DividerRect = TargetBarLayout.m_DividerRect;
-			DividerRect.y += AnimatedBottomDelta;
-			ui_widget::DrawFadeDivider(Ui(), DividerRect);
-		}
-	}
+	if(m_SettingsPopupViewport.w <= 0.0f)
+		m_SettingsPopupViewport = Page.m_ScrollViewport;
 
-	if(!DefinitionsRevision)
-	{
-		RenderMascot();
-		return;
-	}
-
-	// 结果卡组从顶部搜索区底部（含动画中的位置）开始，让位动画期间同步跟随。
-	SSettingsPageLayoutFrame DeckPage = Page;
-	{
-		const float DeckTopDelta = std::max(0.0f, TargetBarLayout.m_DeckTopDelta + AnimatedBottomDelta);
-		const auto ShiftRectDown = [DeckTopDelta](CUIRect &Rect) {
-			Rect.y += DeckTopDelta;
-			Rect.h = std::max(0.0f, Rect.h - DeckTopDelta);
-		};
-		ShiftRectDown(DeckPage.m_ScrollViewport);
-		ShiftRectDown(DeckPage.m_UnreservedScrollViewport);
-		ShiftRectDown(DeckPage.m_ContentViewport);
-		ShiftRectDown(DeckPage.m_aColumns[0]);
-		ShiftRectDown(DeckPage.m_aColumns[1]);
-	}
 	// 无匹配结果时以清爽的无卡片居中提示承接，并附快捷推荐词方便一键换词。
 	const bool ShowZeroResults = HasSearchQuery && HasSnapshot && SearchMatchedGlobalCardCount == 0 && SearchAnswerCount == 0 && WikiMatchCount == 0;
-	if(ShowZeroResults)
+	if(ShowZeroResults && DefinitionsRevision)
 	{
-		const CUIRect &EmptyView = DeckPage.m_ContentViewport;
+		const CUIRect &EmptyView = SearchLayout.m_ResultsViewport;
 		if(EmptyView.w > 0.0f && EmptyView.h > 0.0f)
 		{
 			float CursorY = EmptyView.y + ui_token::search_bar::EMPTY_STATE_TOP_GAP * UiScale;
@@ -686,50 +545,178 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 				RenderSuggestionChips(EmptyChipsArea, s_aEmptySuggestionButtons);
 			}
 		}
-		RenderMascot();
-		return;
 	}
-	// 搜索结果复用各页卡片定义；下拉框弹层必须使用当前结果卡组的实时 viewport。
-	m_SettingsPopupViewport = DeckPage.m_ScrollViewport;
+	else if(HasSearchQuery && DefinitionsRevision && pSearchResults != nullptr)
+	{
+		SSettingsPageLayoutFrame DeckPage = Page;
+		const CUIRect &ResultsViewport = SearchLayout.m_ResultsViewport;
+		DeckPage.m_ScrollViewport = ResultsViewport;
+		DeckPage.m_UnreservedScrollViewport = ResultsViewport;
+		DeckPage.m_ContentViewport = ResultsViewport;
+		DeckPage.m_aColumns[0] = {ResultsViewport.x, ResultsViewport.y, std::max(0.0f, (ResultsViewport.w - DeckPage.m_CardGap) * 0.5f), ResultsViewport.h};
+		DeckPage.m_aColumns[1] = {
+			DeckPage.m_aColumns[0].x + DeckPage.m_aColumns[0].w + DeckPage.m_CardGap,
+			ResultsViewport.y,
+			std::max(0.0f, ResultsViewport.w - DeckPage.m_aColumns[0].w - DeckPage.m_CardGap),
+			ResultsViewport.h};
+		DeckPage.m_TwoColumns = ResultsViewport.w >= ui_token::settings::TWO_COLUMN_MIN_WIDTH;
+		if(!DeckPage.m_TwoColumns)
+		{
+			DeckPage.m_aColumns[0] = ResultsViewport;
+			DeckPage.m_aColumns[1] = {};
+		}
+		// 搜索结果复用各页卡片定义；下拉框弹层必须使用当前结果卡组的实时 viewport。
+		m_SettingsPopupViewport = DeckPage.m_ScrollViewport;
 
-	SSettingsCardDeckInput InputState;
-	InputState.m_MouseX = ResultsReadOnly ? 0.0f : Ui()->MouseX();
-	InputState.m_MouseY = ResultsReadOnly ? 0.0f : Ui()->MouseY();
-	InputState.m_MousePressed = !ResultsReadOnly && Ui()->MouseButtonClicked(0);
-	InputState.m_MouseDown = !ResultsReadOnly && Ui()->MouseButton(0);
-	InputState.m_MouseReleased = !ResultsReadOnly && !InputState.m_MouseDown && Ui()->LastMouseButton(0);
-	InputState.m_CtrlPressed = false;
-	// 搜索结果按匹配顺序排列，不修改分类页的持久布局。
-	InputState.m_AllowHeaderDrag = false;
-	InputState.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	InputState.m_pScrollParams = Ui()->MeasurementOnly() ? nullptr : &ScrollParams;
-	const uint64_t MeasurementEnvironmentRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, 0);
-	auto VisualOptions = SettingsCardDeckVisualOptions();
-	// 答案默认占据整行，先于左右两列设置卡片。
-	VisualOptions.m_LeadingFullWidthCards = 2;
-	static CSettingsCardDeck s_GlobalSearchPrewarmDeck;
-	CSettingsCardDeck &CardDeck = Ui()->MeasurementOnly() ? s_GlobalSearchPrewarmDeck : m_SettingsCardDeck;
-	qm_card_order::CModel &DeckOrderModel = s_GlobalSearchCache.OrderModel(Ui()->MeasurementOnly());
-	s_pGlobalSearchLocateId = nullptr;
-	const auto RenderResults = [&] {
-		CardDeck.RenderCached(SearchCtx, DeckPage, "global-search", *DefinitionsRevision, BuildDefinitions, DeckOrderModel, Ui()->MeasurementOnly() ? nullptr : &s_GlobalSearchScrollRegion, InputState, Motion, VisualOptions, MeasurementEnvironmentRevision);
-	};
-	if(CacheCurrent)
-		RenderResults();
-	else
-	{
-		const CUiScopedBackgroundRender PendingResults(Ui());
-		RenderResults();
+		SSettingsCardDeckInput InputState;
+		InputState.m_MouseX = ResultsReadOnly ? 0.0f : Ui()->MouseX();
+		InputState.m_MouseY = ResultsReadOnly ? 0.0f : Ui()->MouseY();
+		InputState.m_MousePressed = !ResultsReadOnly && Ui()->MouseButtonClicked(0);
+		InputState.m_MouseDown = !ResultsReadOnly && Ui()->MouseButton(0);
+		InputState.m_MouseReleased = !ResultsReadOnly && !InputState.m_MouseDown && Ui()->LastMouseButton(0);
+		InputState.m_CtrlPressed = false;
+		// 搜索结果按匹配顺序排列，不修改分类页的持久布局。
+		InputState.m_AllowHeaderDrag = false;
+		InputState.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+		InputState.m_pScrollParams = Ui()->MeasurementOnly() ? nullptr : &ScrollParams;
+		const uint64_t MeasurementEnvironmentRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, 0);
+		auto VisualOptions = SettingsCardDeckVisualOptions();
+		// 答案默认占据整行，先于左右两列设置卡片。
+		VisualOptions.m_LeadingFullWidthCards = 2;
+		static CSettingsCardDeck s_GlobalSearchPrewarmDeck;
+		CSettingsCardDeck &CardDeck = Ui()->MeasurementOnly() ? s_GlobalSearchPrewarmDeck : m_SettingsCardDeck;
+		qm_card_order::CModel &DeckOrderModel = s_GlobalSearchCache.OrderModel(Ui()->MeasurementOnly());
+		s_pGlobalSearchLocateId = nullptr;
+		const auto RenderResults = [&] {
+			CardDeck.RenderCached(SearchCtx, DeckPage, "global-search", *DefinitionsRevision, BuildDefinitions, DeckOrderModel, Ui()->MeasurementOnly() ? nullptr : &s_GlobalSearchScrollRegion, InputState, Motion, VisualOptions, MeasurementEnvironmentRevision);
+		};
+		if(CacheCurrent)
+			RenderResults();
+		else
+		{
+			const CUiScopedBackgroundRender PendingResults(Ui());
+			RenderResults();
+		}
+		// 卡组按稳定 ID 消费定位请求，等搜索卡组结束后再把请求交给目标页。
+		if(const char *pLocateId = std::exchange(s_pGlobalSearchLocateId, nullptr))
+		{
+			const auto &vCards = pSearchResults->m_vAllVisibleCards;
+			const auto It = std::find_if(vCards.begin(), vCards.end(), [pLocateId](const SQmGlobalSearchCard &Card) {
+				return str_comp(Card.m_pStableId, pLocateId) == 0;
+			});
+			if(It != vCards.end() && NavigateToSettingsCard(It->m_Target, It->m_pStableId, It->m_vMatchKeys))
+				Ui()->ReleaseActiveTextInput(&m_GlobalCardSearchInput);
+		}
 	}
-	// 卡组按稳定 ID 消费定位请求，等搜索卡组结束后再把请求交给目标页。
-	if(const char *pLocateId = std::exchange(s_pGlobalSearchLocateId, nullptr))
+
+	// 进入「搜索」页第一帧自动聚焦输入框：同时建立 ActiveItem 与 CLineInput 激活态，
+	// 之后由 DoEditBox 的激活维持逻辑接管；一次性消费，点击其他控件可正常移走焦点。
+	// 页签在按下帧切换页面，同一帧的这次按下会让 DoEditBox 判成「点击输入框外部」并
+	// 立刻释放刚建立的焦点；推迟到按下事件已消费的下一帧再聚焦，避免聚焦被同一次点击撤销。
+	if(SearchInputAvailable && m_FocusSettingsSearchOnEntry && !Ui()->MouseButtonClicked(0))
 	{
-		const auto &vCards = pSearchResults->m_vAllVisibleCards;
-		const auto It = std::find_if(vCards.begin(), vCards.end(), [pLocateId](const SQmGlobalSearchCard &Card) {
-			return str_comp(Card.m_pStableId, pLocateId) == 0;
-		});
-		if(It != vCards.end() && NavigateToSettingsCard(It->m_Target, It->m_pStableId, It->m_vMatchKeys))
-			Ui()->ReleaseActiveTextInput(&m_GlobalCardSearchInput);
+		m_FocusSettingsSearchOnEntry = false;
+		Ui()->SetActiveItem(&m_GlobalCardSearchInput);
+		m_GlobalCardSearchInput.Activate(EInputPriority::UI);
+		m_GlobalCardSearchInput.SelectAll();
+	}
+	// 空查询时 Tab 直接接受当前推荐词，与普通输入框的 Tab 导航互斥。
+	if(SearchInputAvailable && ModuleSearchInput.IsEmpty() && !Input()->ShiftIsPressed() && Ui()->ConsumeHotkey(CUi::HOTKEY_TAB))
+	{
+		if(const char *pQuery = m_GlobalSearchHeaderSession.PlaceholderForAccept(ModuleSearchInput.GetString(), true))
+		{
+			ModuleSearchInput.Set(pQuery);
+			ReleaseSettingsSearchInput(Ui(), &ModuleSearchInput);
+		}
+	}
+	if(AnimatedBarRect.w > 0.0f && AnimatedBarRect.h > 0.0f)
+	{
+		const float SearchInputFontSize = BodySize * (HasSearchQuery ? ui_token::global_search::DOCKED_FONT_RATIO : ui_token::global_search::HERO_FONT_RATIO);
+		const float ShellRadius = ui_widget::ResolveInputCapsuleRadius(AnimatedBarRect, true);
+		qm_search_header::RenderBarShadow(SearchCtx, AnimatedBarRect, ShellRadius, UiScale);
+		static CButtonContainer s_GlobalSearchSubmitButton;
+		IUiContext InputCtx = SettingsUiContext("settings_global_search_field", UiScale);
+		if(ReadOnly)
+		{
+			InputCtx.m_pAnim = nullptr;
+			InputCtx.m_pTree = nullptr;
+		}
+		ui_widget::SInputFieldOptions InputOptions;
+		InputOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
+		InputOptions.m_FullPill = true;
+		InputOptions.m_Clearable = HasSearchQuery;
+		InputOptions.m_SearchHotkeyEnabled = SearchInputAvailable;
+		InputOptions.m_FontSize = SearchInputFontSize;
+		InputOptions.m_MinTextWidth = SearchInputFontSize * 2.0f;
+		// 推荐词、Tab 键帽和动作提示由下方统一自绘，两种状态保持同一套基线。
+		InputOptions.m_pPlaceholder = "";
+		if(HasSearchQuery)
+		{
+			// 结果态沿用目标设计：清除叉在左、圆形前进按钮固定在最右端。
+			InputOptions.m_AllowClearWithTrailingAction = true;
+			InputOptions.m_pTrailingActionId = &s_GlobalSearchSubmitButton;
+			InputOptions.m_pTrailingActionIcon = FontIcons::FONT_ICON_CHEVRON_RIGHT;
+			InputOptions.m_TrailingActionQmIcon = static_cast<int>(EQmIcon::ARROW_RIGHT);
+			InputOptions.m_TrailingActionFill = Ui()->QmControlTheme().m_Selected;
+		}
+		const CUiScopedMeasurement PrewarmInput(Ui(), PrewarmOnly && !Ui()->RenderOnly());
+		const ui_widget::SInputFieldResult InputResult = ui_widget::InputField(InputCtx, &ModuleSearchInput, AnimatedBarRect, InputOptions);
+		if(!ReadOnly)
+		{
+			if(HasSearchQuery)
+			{
+				const auto FieldLayout = ui_widget::ResolveInputFieldLayout(
+					AnimatedBarRect, true, true, UiScale, AnimatedBarRect.h, SearchInputFontSize, InputOptions.m_MinTextWidth);
+				const CUIRect SubmitRect = ui_widget::ResolveInputInlineActionRect(FieldLayout.m_TrailingRect, UiScale, true);
+				if(SubmitRect.w > 0.0f && SubmitRect.h > 0.0f)
+					GameClient()->m_Tooltips.DoToolTip(&s_GlobalSearchSubmitButton, &SubmitRect, Localize("Search"));
+			}
+			if(const char *pQuery = m_GlobalSearchHeaderSession.PlaceholderForSubmit(ModuleSearchInput.GetString(), InputResult.m_Submitted, InputResult.m_TrailingAction))
+				ModuleSearchInput.Set(pQuery);
+		}
+
+		const bool ShowSuggestion = ModuleSearchInput.IsEmpty() && !Input()->HasComposition();
+		if(ShowSuggestion)
+		{
+			const auto FieldLayout = ui_widget::ResolveInputFieldLayout(
+				AnimatedBarRect, true, true, UiScale, 0.0f, SearchInputFontSize, InputOptions.m_MinTextWidth);
+			CUIRect HintContent = FieldLayout.m_ContentRect;
+			const float CaretGutter = ui_token::global_search::HINT_CARET_GUTTER * UiScale;
+			HintContent.x += CaretGutter;
+			HintContent.w = std::max(0.0f, HintContent.w - CaretGutter);
+			const char *pSuggestion = m_GlobalSearchHeaderSession.Placeholder();
+			const char *pAction = Localize("Search");
+			const float HintTextSize = SmallSize * ui_token::global_search::HINT_TEXT_SIZE_RATIO;
+			const float SuggestionWidth = TextRender()->TextWidth(SearchInputFontSize, pSuggestion);
+			const float ActionWidth = TextRender()->TextWidth(HintTextSize, pAction);
+			const float KeyPad = ui_token::global_search::HINT_KEY_PAD_X * UiScale;
+			const float KeyWidth = std::max(TextRender()->TextWidth(SmallSize, "TAB") + KeyPad * 2.0f, ui_token::global_search::HINT_KEY_MIN_WIDTH * UiScale);
+			const float KeyHeight = std::min(AnimatedBarRect.h, AnimatedBarRect.h * ui_token::global_search::HINT_KEY_HEIGHT_RATIO);
+			const qm_search_header::SSearchHintLayout HintLayout = qm_search_header::ResolveSearchHintLayout(
+				HintContent, SuggestionWidth, KeyWidth, ActionWidth, KeyHeight, UiScale);
+
+			SLabelProperties SuggestionProps;
+			SuggestionProps.m_MaxWidth = HintLayout.m_Suggestion.w;
+			SuggestionProps.m_EllipsisAtEnd = true;
+			SuggestionProps.SetColor(ui_token::color::TEXT_SECONDARY.WithAlpha(ui_token::global_search::SUGGESTION_ALPHA));
+			Ui()->DoLabel(&HintLayout.m_Suggestion, pSuggestion, SearchInputFontSize, TEXTALIGN_ML, SuggestionProps);
+
+			static CButtonContainer s_GlobalSearchHintKey;
+			ui_widget::SButtonSurfaceOptions KeyOptions;
+			KeyOptions.m_Role = EUiButtonRole::SECONDARY;
+			KeyOptions.m_Radius = ui_token::radius::TIGHT;
+			KeyOptions.m_BorderWidth = ui_token::feedback::ICON_BORDER_WIDTH;
+			KeyOptions.m_HoveredOverride = false;
+			const ColorRGBA KeyFill = ui_widget::DrawButtonSurface(InputCtx, &s_GlobalSearchHintKey, HintLayout.m_Key, KeyOptions);
+			CUiScopedSurfaceText KeyText(TextRender(), KeyFill);
+			Ui()->DoLabel(&HintLayout.m_Key, "TAB", SmallSize, TEXTALIGN_MC);
+
+			SLabelProperties ActionProps;
+			ActionProps.m_MaxWidth = HintLayout.m_Action.w;
+			ActionProps.m_EllipsisAtEnd = true;
+			ActionProps.SetColor(ui_token::color::TEXT_SECONDARY.WithAlpha(ui_token::global_search::HINT_ALPHA));
+			Ui()->DoLabel(&HintLayout.m_Action, pAction, HintTextSize, TEXTALIGN_ML, ActionProps);
+		}
 	}
 	RenderMascot();
 }
