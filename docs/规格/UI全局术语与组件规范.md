@@ -755,9 +755,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：3D Bind 工作室的文稿工作区，也是设置-控制页的「CFG」页签：编辑 `qm_bind/` 下的 cfg 脚本并落盘。三栏包含可折叠的多层文件树、正文与 exec 引用栏。工具条包含撤销、重做、查找、绑定按键、还原、保存与独立的应用动作。`Ctrl+Z`、`Ctrl+Shift+Z`/`Ctrl+Y`、`Ctrl+F`、`Ctrl+H`、`Ctrl+G`、`Ctrl+/`、`Ctrl+S` 分别负责撤销、重做、查找、替换、跳行、切换注释和保存。保存只写盘，应用先校验、必要时保存，再执行当前 cfg。切换文档、新建或还原前确认是否放弃未保存修改；切回磁盘内容未变的文件时恢复光标、选区、滚动位置和撤销历史。
 
-- 唯一实现：尺寸令牌 `ui_token::cfg_editor::*`；控件高度与字号 `ResolveSettingsContentMetrics`；纯逻辑 `qm_cfg_editor::{CEditHistory, SplitLines, CollectBindRequests, Validate, IssueMessage, ParseKeySlot, CountLines, CaretLineColumn, BuildDocument, SanitizeCfgFileName, BuildCfgPath, IsOwnedCfgPath, ScanCfgTree, ExecRefCfgPath, ExecCommandForPath, RowStepFor, RowTopFor, CollectExecRefs, ExecsItself, AnalyzeLine, CompletionAt}`；落盘复用 `qm_bind_workshop::SaveCfgFile`；编辑入口 `qm_cfg_editor_ui::HandleInput` 与 `CMenus::RenderSettingsBindCfgEditor`；读文件保留 UTF-8 BOM，写回时原样恢复；保存前比较磁盘正文与 BOM，外部修改时要求先还原；应用通过 `QmConsoleSyntax` 校验后执行 `ExecCommandForPath`。
+- 唯一实现：尺寸令牌 `ui_token::cfg_editor::*`；控件高度与字号 `ResolveSettingsContentMetrics`；纯逻辑 `qm_cfg_editor::{CEditHistory, SplitLines, CollectBindRequests, Validate, IssueMessage, ParseKeySlot, CountLines, CaretLineColumn, BuildDocument, SanitizeCfgFileName, BuildCfgPath, IsOwnedCfgPath, ScanCfgTree, ExecRefCfgPath, ExecCommandForPath, RowStepFor, LineHeightFor, RowContentInsetFor, RowTopFor, ApplyQuotePair, CollectExecRefs, ExecsItself, AnalyzeLine, CompletionAt}`；落盘复用 `qm_bind_workshop::SaveCfgFile`；编辑入口 `qm_cfg_editor_ui::HandleInput` 与 `CMenus::RenderSettingsBindCfgEditor`；正文、行号与光标共用 `TextRender` 实测字高、可见墨迹边界和排版原点；双引号自动补对，引号内自由文本沿用命令补全语义；正文滚动走 `CScrollRegion` 覆盖式滚动条，滚轮由该容器独占，多行输入关闭内部滚轮；读文件保留 UTF-8 BOM，写回时原样恢复；保存前比较磁盘正文与 BOM，外部修改时要求先还原；应用通过 `QmConsoleSyntax` 校验后执行 `ExecCommandForPath`。
 
-- 禁止的反面写法：把保存与应用合并成一个动作；在保存失败、磁盘正文已变化或配置仍有诊断时继续执行；丢弃 BOM、撤销历史或已保存文档的编辑现场；为编辑器另写命令解析、补全、语法着色或字节/字形坐标换算；切换文档时静默丢弃未保存正文；给根目录加折叠箭头；无条件为文件行动作列预留宽度；在 UI 层直接写绑定表而绕过 `pApplyBind`；用名义字号推算行步进或让行号槽自行计算滚动。
+- 禁止的反面写法：把保存与应用合并成一个动作；在保存失败、磁盘正文已变化或配置仍有诊断时继续执行；丢弃 BOM、撤销历史或已保存文档的编辑现场；为编辑器另写命令解析、补全、语法着色或字节/字形坐标换算；切换文档时静默丢弃未保存正文；给根目录加折叠箭头；无条件为文件行动作列预留宽度；在 UI 层直接写绑定表而绕过 `pApplyBind`；用名义字号推算行步进或让行号槽自行计算滚动；把包含行距的行步进当成光标字框高度；再给行号套一层独立垂直居中，导致数字、正文和光标基线分离；让正文与多行输入同时消费同一滚轮或反转滚动方向；引号内命令完成后仍按自由文本跳过自动空格；在 CFG 绘制期间临时关闭全局动效等级。
 
 ### 3.24 灵动岛换位切片与融合投票（Dynamic island swap slice and vote panel）
 
