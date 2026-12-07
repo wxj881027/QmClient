@@ -51,6 +51,7 @@ void CListBox::Reset()
 	m_InitialScrollPending = true;
 	m_EntryAnimationElapsedSec = -1.0f;
 	m_EntryAnimation.Reset();
+	m_SynchronizedEntryAlpha.reset();
 	m_EntryAlphaScope.reset();
 	m_EntryBaseIndexCaptured = false;
 	m_BackgroundCorners = IGraphics::CORNER_ALL;
@@ -208,7 +209,7 @@ void CListBox::DoSpacing(float Spacing)
 	m_ListBoxView = View;
 }
 
-void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners)
+void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect, bool Background, int BackgroundCorners, std::optional<float> SynchronizedEntryAlpha)
 {
 	CUIRect View;
 	if(pRect)
@@ -329,13 +330,13 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 		   m_AutoScrollSelectionOnReentry, m_LastDrawTime != 0, Now - m_LastDrawTime, Frequency, SelectedIndex))
 		m_ListBoxUpdateScroll = true;
 	m_LastDrawTime = Now;
-	const bool EntryAnimationEnabled = g_Config.m_QmUiMotionLevel > 0;
+	m_SynchronizedEntryAlpha = SynchronizedEntryAlpha;
+	const bool EntryAnimationEnabled = !m_SynchronizedEntryAlpha.has_value() && g_Config.m_QmUiMotionLevel > 0;
 	// F1 后台仍显示同一列表；只有纯测量不参与可见动画生命周期。
 	const EQmListEntryRenderPass AnimationPass = Ui()->MeasurementOnly()  ? EQmListEntryRenderPass::MEASUREMENT :
 						     Ui()->BackgroundRender() ? EQmListEntryRenderPass::BACKGROUND :
 										EQmListEntryRenderPass::INTERACTIVE;
-	const float EntryElapsed = m_EntryAnimation.Resolve(Now, Frequency, EntryAnimationEnabled, g_Config.m_QmUiMotionLevel, AnimationPass);
-	m_EntryAnimationElapsedSec = EntryElapsed;
+	m_EntryAnimationElapsedSec = m_EntryAnimation.Resolve(Now, Frequency, EntryAnimationEnabled, g_Config.m_QmUiMotionLevel, AnimationPass);
 	m_EntryAlphaScope.reset();
 	m_EntryBaseIndexCaptured = false;
 	if(QmListBoxShouldScrollToInitialSelection(m_InitialScrollPending, SelectedIndex))
@@ -483,17 +484,7 @@ CListboxItem CListBox::DoNextRow(vec2 Offset)
 	Item.m_Rect.w = maximum(0.0f, Item.m_Rect.w - m_RowReserveRight);
 
 	Item.m_Selected = m_ListBoxSelectedIndex == m_ListBoxItemIndex;
-	// 依次自裁剪框内浮现：行内容先画在最终矩形下方位移处，同时把裁剪
-	// 收紧到「最终矩形 ∩ 滚动裁剪」，被遮蔽的部分随弹入逐步露出（maskRise）。
-	if(!m_EntryBaseIndexCaptured)
-	{
-		m_EntryBaseItemIndex = m_ListBoxItemIndex;
-		m_EntryBaseIndexCaptured = true;
-	}
-	const SQmListEntryVisual EntryVisual = QmListEntryVisual(m_EntryAnimationElapsedSec, (m_ListBoxItemIndex - m_EntryBaseItemIndex) / maximum(1, m_ListBoxItemsPerRow), g_Config.m_QmUiMotionLevel);
-	if(EntryVisual.m_Fade < 0.999f)
-		m_EntryAlphaScope.emplace(Ui(), EntryVisual.m_Fade);
-	Item.m_Rect = QmListBoxEntryAnimatedRect(Item.m_Rect, m_EntryAnimationFadeOnly ? 0.0f : EntryVisual.m_OffsetY);
+	ApplyEntryAnimation(Item.m_Rect);
 	// 滚动范围已按槽位登记；内容、裁剪、反馈和点击共用移动后的矩形。
 	Item.m_Rect.x += Offset.x;
 	Item.m_Rect.y += Offset.y;
@@ -518,6 +509,27 @@ void CListBox::QmRestoreEntryScope()
 	// 注意 CUi::ClipEnable 是裁剪栈（Enable=压入交集、Disable=出栈），
 	// 若未来行级需要裁剪，恢复必须用 ClipDisable 而非再 ClipEnable。
 	m_EntryAlphaScope.reset();
+}
+
+void CListBox::ApplyEntryAnimation(CUIRect &Rect)
+{
+	if(m_SynchronizedEntryAlpha.has_value())
+	{
+		if(*m_SynchronizedEntryAlpha < 1.0f)
+			m_EntryAlphaScope.emplace(Ui(), *m_SynchronizedEntryAlpha);
+		return;
+	}
+
+	if(!m_EntryBaseIndexCaptured)
+	{
+		m_EntryBaseItemIndex = m_ListBoxItemIndex;
+		m_EntryBaseIndexCaptured = true;
+	}
+	const int RowIndex = (m_ListBoxItemIndex - m_EntryBaseItemIndex) / maximum(1, m_ListBoxItemsPerRow);
+	const SQmListEntryVisual EntryVisual = QmListEntryVisual(m_EntryAnimationElapsedSec, RowIndex, g_Config.m_QmUiMotionLevel);
+	if(EntryVisual.m_Fade < 0.999f)
+		m_EntryAlphaScope.emplace(Ui(), EntryVisual.m_Fade);
+	Rect = QmListBoxEntryAnimatedRect(Rect, m_EntryAnimationFadeOnly ? 0.0f : EntryVisual.m_OffsetY);
 }
 
 CListboxItem CListBox::DoNextItem(const void *pId, bool Selected, float CornerRadius, vec2 Offset, float TrailingActionSize)
@@ -674,15 +686,7 @@ CListboxItem CListBox::DoCustomRow(float Height, bool ScrollHere)
 	// 间距由调用方自己折进 Height（画廊空态行传 RowHeight、demo 列表提示行传表头行高）。
 	m_ListBoxView.HSplitTop(Height, &Item.m_Rect, &m_ListBoxView);
 	m_ScrollRegion.AddRect(Item.m_Rect, ScrollHere);
-	if(!m_EntryBaseIndexCaptured)
-	{
-		m_EntryBaseItemIndex = m_ListBoxItemIndex;
-		m_EntryBaseIndexCaptured = true;
-	}
-	const SQmListEntryVisual EntryVisual = QmListEntryVisual(m_EntryAnimationElapsedSec, (m_ListBoxItemIndex - m_EntryBaseItemIndex) / maximum(1, m_ListBoxItemsPerRow), g_Config.m_QmUiMotionLevel);
-	if(EntryVisual.m_Fade < 0.999f)
-		m_EntryAlphaScope.emplace(Ui(), EntryVisual.m_Fade);
-	Item.m_Rect = QmListBoxEntryAnimatedRect(Item.m_Rect, m_EntryAnimationFadeOnly ? 0.0f : EntryVisual.m_OffsetY);
+	ApplyEntryAnimation(Item.m_Rect);
 	// 自定义行也要有内容矩形：以前留全 0，胶囊列表里插一行自定义内容就会拿到 0 宽，
 	// 只能退回用整行矩形（于是又贴边）。这里与普通行走同一套内退规则。
 	Item.m_ContentRect = Item.m_Rect;

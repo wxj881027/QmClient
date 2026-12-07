@@ -28,6 +28,7 @@
 #include <game/client/QmUi/QmAuthorTee.h>
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmIslandNotice.h>
+#include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmPlayersMenu.h>
 #include <game/client/QmUi/QmScreenshotEditor.h>
@@ -1665,9 +1666,9 @@ protected:
 	SQmMenuHitRegions m_MenuHitRegions;
 	bool m_BrowserRefreshPending = false;
 	bool m_BrowserRefreshPendingForce = false;
-	// 切到浏览器页时递增；各列表（服务器列表、社区/国家/类型过滤）比对
-	// 序号重启入场动画（渲染间隙启发在背景趟持续渲染下永不触发）。
-	int m_BrowserListEntryRestartSeq = 0;
+	// 浏览器换页时结束旧表头的拖拽或列宽调整。
+	int m_BrowserPageChangeSeq = 0;
+	CQmSynchronizedListEntryAnimation m_BrowserEntryAnimation;
 	// 社区过滤卡只折叠列表内容，不丢筛选状态；标题与折叠按钮始终可见。
 	bool m_CommunitiesFilterCollapsed = false;
 	bool m_BrowserColumnResizeCursor = false;
@@ -1706,7 +1707,6 @@ protected:
 	bool m_ForceRefreshLanPage = false;
 	float m_MenuPageTransitionDirection = 0.0f;
 	float m_GamePageTransitionDirection = 0.0f;
-	float m_BrowserTabTransitionDirection = 0.0f;
 	std::chrono::nanoseconds m_LastMenuInteractionTime{0};
 	void MarkMenuInteraction();
 
@@ -2525,7 +2525,7 @@ private:
 	int m_SelectedServerIndex = -1;
 	bool m_ServerBrowserShouldRevealSelection;
 	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
-	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
+	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated, float EntryAlpha);
 	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive);
 	// 地图预览弹窗：行内触发（悬停 200ms / 右键）与弹层内容。
 	void OpenMapPreviewPopup(const CServerInfo *pItem);

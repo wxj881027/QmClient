@@ -225,6 +225,43 @@ namespace
 		}
 	}
 
+	TEST_F(QmListBoxRowSpacing, SynchronizedEntryKeepsRowPositionAndAlphaWhenVirtualizedRangeChanges)
+	{
+		g_Config.m_QmUiMotionLevel = 2;
+		constexpr float RowHeight = 20.0f;
+		constexpr float EntryAlpha = 0.8f;
+		const CUIRect View{20.0f, 20.0f, 200.0f, 100.0f};
+		std::array<int, 10> aIds{};
+		CUIElement *pLabels = m_Ui.GetNewUIElement((int)aIds.size());
+		CListBox List;
+		List.DoAutoSpacing(0.0f);
+		for(const int FirstItem : {1, 2})
+		{
+			SCOPED_TRACE(FirstItem);
+			BeginFrame();
+			List.SetActive(false);
+			List.DoStart(RowHeight, (int)aIds.size(), 1, 3, -1, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
+			UiGraphics()->m_vTextSubmissions.clear();
+			List.SkipItems(FirstItem);
+			for(int Index = FirstItem; Index <= 3; ++Index)
+			{
+				SCOPED_TRACE(Index);
+				const CListboxItem Item = List.DoNextItem(&aIds[Index]);
+				EXPECT_TRUE(Item.m_Visible);
+				EXPECT_FLOAT_EQ(Item.m_Rect.y, View.y + Index * RowHeight);
+				EXPECT_FLOAT_EQ(Item.m_ContentRect.y, Item.m_Rect.y);
+				m_Ui.DoLabelStreamed(*pLabels->Rect(Index), &Item.m_ContentRect, "Server", 10.0f, TEXTALIGN_ML);
+			}
+			List.SkipItems((int)aIds.size() - 4);
+			List.DoEnd();
+			const auto &vSubmissions = UiGraphics()->m_vTextSubmissions;
+			EXPECT_EQ(vSubmissions.size(), (size_t)(4 - FirstItem));
+			for(const auto &Submission : vSubmissions)
+				EXPECT_FLOAT_EQ(Submission.m_TextColor.a, EntryAlpha);
+			EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
+		}
+	}
+
 	TEST_F(QmListBoxRowSpacing, LargeGridSkipKeepsColumnAndRowAfterPartialRow)
 	{
 		CListBox List;

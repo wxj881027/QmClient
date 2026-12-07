@@ -106,3 +106,101 @@ TEST(QmListEntryAnimation, ResetStartsANewDisplayCycle)
 	// Reduced 档整体浮现起点仍是 +4。
 	EXPECT_NEAR(QmListEntryVisual(0.0f, 0, 1).m_OffsetY, 4.0f, 0.001f);
 }
+
+TEST(QmSynchronizedListEntryAnimation, ReducedMotionSettlesBeforeFullMotion)
+{
+	for(const int Level : {0, 1, 2})
+	{
+		SCOPED_TRACE(Level);
+		CUiV2AnimationRuntime Runtime;
+		CQmSynchronizedListEntryAnimation Animation;
+		const float Start = Animation.Resolve(Runtime, 1, 1, 0, Level, INTERACTIVE);
+		if(Level == 0)
+			EXPECT_FLOAT_EQ(Start, 1.0f);
+		else
+		{
+			EXPECT_GT(Start, 0.5f);
+			EXPECT_LT(Start, 1.0f);
+		}
+
+		Runtime.Advance(0.10f);
+		const float AfterReducedDuration = Animation.Resolve(Runtime, 1, 2, 0, Level, INTERACTIVE);
+		if(Level == 2)
+		{
+			EXPECT_GT(AfterReducedDuration, Start);
+			EXPECT_LT(AfterReducedDuration, 1.0f);
+		}
+		else
+			EXPECT_FLOAT_EQ(AfterReducedDuration, 1.0f);
+
+		Runtime.Advance(0.02f);
+		EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 3, 0, Level, INTERACTIVE), 1.0f);
+	}
+}
+
+TEST(QmSynchronizedListEntryAnimation, RapidTabChangesFinishTheCurrentFadeWithoutReplaying)
+{
+	CUiV2AnimationRuntime Runtime;
+	CQmSynchronizedListEntryAnimation Animation;
+	const float Start = Animation.Resolve(Runtime, 1, 1, 0, 2, INTERACTIVE);
+	Runtime.Advance(0.04f);
+	const float BeforeSwitch = Animation.Resolve(Runtime, 1, 2, 0, 2, INTERACTIVE);
+	EXPECT_GT(BeforeSwitch, Start);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 2, 1, 2, INTERACTIVE), BeforeSwitch);
+
+	Runtime.Advance(0.04f);
+	EXPECT_GT(Animation.Resolve(Runtime, 1, 3, 2, 2, INTERACTIVE), BeforeSwitch);
+	Runtime.Advance(0.05f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 4, 2, 2, INTERACTIVE), 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 5, 3, 2, INTERACTIVE), Start);
+}
+
+TEST(QmSynchronizedListEntryAnimation, ConsoleOverlayReadsTheCurrentFadeAndDoesNotReplayOnReturn)
+{
+	CUiV2AnimationRuntime Runtime;
+	CQmSynchronizedListEntryAnimation Animation;
+	Animation.Resolve(Runtime, 1, 1, 0, 2, INTERACTIVE);
+	Runtime.Advance(0.04f);
+	const float BeforeConsole = Animation.Resolve(Runtime, 1, 2, 0, 2, INTERACTIVE);
+	EXPECT_LT(BeforeConsole, 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 2, 0, 2, BACKGROUND), BeforeConsole);
+	Runtime.Advance(0.04f);
+	EXPECT_GT(Animation.Resolve(Runtime, 1, 3, 0, 2, BACKGROUND), BeforeConsole);
+	Runtime.Advance(0.05f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 4, 0, 2, BACKGROUND), 1.0f);
+	for(uint64_t Frame = 5; Frame <= 40; ++Frame)
+	{
+		Runtime.Advance(0.016f);
+		EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, Frame, 0, 2, BACKGROUND), 1.0f);
+	}
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 41, 0, 2, INTERACTIVE), 1.0f);
+}
+
+TEST(QmSynchronizedListEntryAnimation, ContentFirstDrawnBehindConsoleStaysSettledOnReturn)
+{
+	CUiV2AnimationRuntime Runtime;
+	CQmSynchronizedListEntryAnimation Animation;
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 1, 0, 2, BACKGROUND), 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 2, 0, 2, INTERACTIVE), 1.0f);
+}
+
+TEST(QmSynchronizedListEntryAnimation, MeasurementDoesNotStartOrKeepAnEntryVisible)
+{
+	CUiV2AnimationRuntime Runtime;
+	CQmSynchronizedListEntryAnimation Animation;
+	const float Start = Animation.Resolve(Runtime, 1, 1, 0, 2, INTERACTIVE);
+	Runtime.Advance(0.13f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 2, 0, 2, MEASUREMENT), 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 3, 0, 2, MEASUREMENT), 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 4, 0, 2, INTERACTIVE), Start);
+}
+
+TEST(QmSynchronizedListEntryAnimation, DisablingMotionClearsTheRunningFade)
+{
+	CUiV2AnimationRuntime Runtime;
+	CQmSynchronizedListEntryAnimation Animation;
+	EXPECT_LT(Animation.Resolve(Runtime, 1, 1, 0, 2, INTERACTIVE), 1.0f);
+	Runtime.Advance(0.04f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 2, 0, 0, BACKGROUND), 1.0f);
+	EXPECT_FLOAT_EQ(Animation.Resolve(Runtime, 1, 3, 0, 2, INTERACTIVE), 1.0f);
+}

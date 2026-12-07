@@ -249,8 +249,8 @@ private:
 	int64_t m_LastDrawTime = 0;
 	float m_EntryAnimationElapsedSec;
 	CQmListEntryAnimation m_EntryAnimation;
-	// 依次淡入 + 上浮入场：当前行的父层显隐系数已推入，待下一行发射或
-	// DoEnd 时恢复。
+	std::optional<float> m_SynchronizedEntryAlpha;
+	// 当前行的入场透明度在下一行或 DoEnd 前恢复。
 	std::optional<CUiScopedControlAlphaScale> m_EntryAlphaScope;
 	// 行延迟基准：本帧首个发射行的绝对索引（SkipItems 后），滚动到中段
 	// 重放时错开也从头算起。
@@ -308,6 +308,7 @@ private:
 	bool m_ScrollFeedbackSnap = false;
 	int m_FeedbackNumItems = -1;
 	void QmRestoreEntryScope();
+	void ApplyEntryAnimation(CUIRect &Rect);
 	// 行反馈圆角：调用点没显式给半径时，单列整行是胶囊，多列网格沿用旧的小圆角。
 	float ResolveRowCornerRadius() const;
 	ColorRGBA m_SelectedItemActiveColor;
@@ -410,7 +411,8 @@ public:
 	// 因此窗口高度、条目数变化时都是同一条速度，不会随帧率变快变慢。
 	float StepRowReserveRight(float Target);
 	void DoSpacing(float Spacing = 20.0f);
-	void DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect = nullptr, bool Background = true, int BackgroundCorners = IGraphics::CORNER_ALL);
+	// 传入容器当前帧的透明度时，所有行原位使用同一入场值。
+	void DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsPerScroll, int SelectedIndex, const CUIRect *pRect = nullptr, bool Background = true, int BackgroundCorners = IGraphics::CORNER_ALL, std::optional<float> SynchronizedEntryAlpha = std::nullopt);
 	int ItemIndex() const { return m_ListBoxItemIndex; }
 	int ItemsPerRow() const { return m_ListBoxItemsPerRow; }
 	float RowHeight() const { return m_ListBoxRowHeight; }

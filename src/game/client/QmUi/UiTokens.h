@@ -2481,6 +2481,11 @@ namespace ui_token::motion
 	// 错开生效的最大行数：超过之后一起启动，避免长列表末尾等太久。
 	inline constexpr int LIST_ENTRY_STAGGER_MAX_ROWS = 28;
 
+	// 同步淡入只调透明度，起步时内容已经可读。两档时长由调用方直接选择。
+	inline constexpr float LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA = 0.76f;
+	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE{.m_DurationSec = 0.12f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
+	inline constexpr SUiAnimTransition LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED{.m_DurationSec = 0.10f, .m_Easing = EEasing::EASE_OUT, .m_RespectMotionLevel = false};
+
 	// 输入光标闪烁：所有输入框共用同一条周期与占空比。相位只由绝对时间推导，
 	// 组件不保存跨帧起点，所以并排的两个输入框不会各闪各的。
 	inline constexpr float CARET_BLINK_PERIOD_SEC = 1.0f;
