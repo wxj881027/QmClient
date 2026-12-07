@@ -294,3 +294,41 @@ TEST_F(CNameplateDensityTest, InvalidSamplingFloorCannotConsumeBudgetOrChangeRev
 	}
 	EXPECT_TRUE(m_Density.Update(1.3f, 1.0f, GRID, false, 6, 16, m_Budget, 1.3f));
 }
+
+TEST(QmNameplateMultiView, PlayersFirstSeenAtDifferentZoomsRecoverAcrossFrames)
+{
+	CQmNameplateDensity Close, Far, Farthest;
+	int Budget = 1;
+	auto Update = [&](CQmNameplateDensity &Density, float NativeRatio) {
+		return Density.Update(NativeRatio, 1.0f, GRID, true, 3, 1, Budget, NativeRatio, true);
+	};
+	ASSERT_TRUE(Update(Close, 1.0f));
+	ASSERT_TRUE(Update(Far, 0.3f));
+	ASSERT_TRUE(Update(Farthest, 0.1f));
+
+	Budget = 1;
+	EXPECT_FALSE(Update(Close, 1.0f));
+	EXPECT_TRUE(Update(Far, 1.0f));
+	EXPECT_FALSE(Update(Farthest, 1.0f));
+	EXPECT_GE(Far.Ratio(), 1.0f);
+	EXPECT_LT(Farthest.Ratio(), 1.0f);
+
+	Budget = 1;
+	EXPECT_FALSE(Update(Close, 1.0f));
+	EXPECT_FALSE(Update(Far, 1.0f));
+	EXPECT_TRUE(Update(Farthest, 1.0f));
+	EXPECT_FLOAT_EQ(Farthest.Ratio(), Close.Ratio());
+}
+
+TEST_F(CNameplateDensityTest, MultiViewRetainsSufficientSamplingWhileZooming)
+{
+	ASSERT_TRUE(Update(1.0f));
+	m_Budget = 16;
+	// 拉远和小字额外采样均可等待；物理像素需求超过缓存时才占用预算。
+	EXPECT_FALSE(m_Density.Update(0.3f, 1.0f, GRID, true, 6, 16, m_Budget, 0.25f, true));
+	EXPECT_FALSE(m_Density.Update(1.25f, 1.0f, GRID, true, 6, 16, m_Budget, 1.0f, true));
+	EXPECT_EQ(m_Budget, 16);
+	EXPECT_TRUE(m_Density.Update(1.0f, 2.0f, GRID, true, 6, 16, m_Budget, 1.0f, true));
+	EXPECT_GE(m_Density.Ratio() * 2.0f, 2.0f);
+	EXPECT_EQ(m_Budget, 10);
+}
