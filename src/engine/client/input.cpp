@@ -4,7 +4,7 @@
 
 #include "input_ime.h"
 #include "input_sdl3.h"
-#include "keynames.h"
+#include "keyboard.h"
 
 #include <base/log.h>
 #include <base/perf_timer.h>
@@ -486,8 +486,7 @@ bool CInput::KeyPress(int Key) const
 
 const char *CInput::KeyName(int Key) const
 {
-	dbg_assert(Key >= KEY_FIRST && Key < KEY_LAST, "Key invalid: %d", Key);
-	return g_aaKeyStrings[Key];
+	return ::KeyName(Key);
 }
 
 int CInput::FindKeyByName(const char *pKeyName) const

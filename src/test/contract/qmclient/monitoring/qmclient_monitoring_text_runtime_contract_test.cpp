@@ -86,7 +86,7 @@ TEST(QmMonitoringTextRuntimeContract, SettingsStableTextVisibleMissBuildsSynchro
 
 TEST(QmMonitoringTextRuntimeContract, DefaultExtrasFailureClearsPublishedState)
 {
-	const std::string GameClient = ReadRepoFile("src/game/client/gameclient.cpp");
+	const std::string GameClient = ReadRepoFile("src/game/client/assets.cpp");
 	const std::string LoadExtras = ExtractSourceFunctionBody(GameClient, "void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)");
 	ASSERT_FALSE(LoadExtras.empty());
 	const size_t CandidateFailure = LoadExtras.find("UnloadExtrasSkin(Candidate);");
@@ -94,5 +94,5 @@ TEST(QmMonitoringTextRuntimeContract, DefaultExtrasFailureClearsPublishedState)
 	ASSERT_NE(CandidateFailure, std::string::npos);
 	ASSERT_NE(DefaultFailure, std::string::npos);
 	EXPECT_NE(LoadExtras.find("m_ExtrasSkin = {};", DefaultFailure), std::string::npos);
-	EXPECT_NE(LoadExtras.find("m_ExtrasSkinLoaded = false;", DefaultFailure), std::string::npos);
+	EXPECT_NE(LoadExtras.find("m_ExtrasSkin.m_Loaded = false;", DefaultFailure), std::string::npos);
 }

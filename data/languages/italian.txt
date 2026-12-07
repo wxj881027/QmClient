@@ -1064,9 +1064,6 @@ Multi-View
 Team %d
 == Squadra %d
 
-Uploading map data to GPU
-== Caricando dati mappa alla GPU
-
 Trying to determine UDP connectivity…
 == Provando a determinare l'UDP connectivity…
 
@@ -3387,4 +3384,38 @@ Changing name to %s near finish
 
 [translate]
 %s to %s failed: %s
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
+Initializing layers
+== 
+
+Credits
+== 
+
+Join
+== 
+
+Hold Shift to be more precise.
+== 
+
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

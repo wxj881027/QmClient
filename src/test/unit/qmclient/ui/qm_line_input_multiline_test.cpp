@@ -93,3 +93,21 @@ TEST(LineInputMultiline, SingleLinePasteStillFlattensLineBreaks)
 	EXPECT_TRUE(Line.ProcessInput(PressEvent(KEY_V)));
 	EXPECT_STREQ(Line.GetString(), "a b");
 }
+
+TEST(LineInput, LongHiddenTextMasksEveryCharacter)
+{
+	CLineInputBuffered<512> Line;
+	const std::string Text(180, 'a');
+	Line.Set(Text.c_str());
+	Line.SetHidden(true);
+	EXPECT_EQ(std::string(Line.GetDisplayedString()), std::string(Text.size(), '*'));
+}
+
+TEST(LineInput, HiddenCursorOffsetsFollowUtf8Boundaries)
+{
+	CLineInputBuffered<32> Line;
+	Line.Set("a界b");
+	Line.SetHidden(true);
+	EXPECT_EQ(Line.OffsetFromActualToDisplay(4), 2u);
+	EXPECT_EQ(Line.OffsetFromDisplayToActual(2), 4u);
+}

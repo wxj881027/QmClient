@@ -1292,8 +1292,7 @@ void CChat::Reset()
 	m_LastPlayerRosterHash = 0;
 	++m_PlayerRosterRevision;
 
-	for(int64_t &LastSoundPlayed : m_aLastSoundPlayed)
-		LastSoundPlayed = 0;
+	std::fill(std::begin(m_aLastSoundPlayed), std::end(m_aLastSoundPlayed), 0);
 }
 
 void CChat::OnRelease()

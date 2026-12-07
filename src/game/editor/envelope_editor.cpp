@@ -86,6 +86,7 @@ std::shared_ptr<CEnvelope> CEnvelopeEditor::RefreshSelectedEnvelope(bool FromToo
 		{
 			Map()->DeselectEnvPoints();
 			Map()->m_SelectedQuadEnvelope = -1;
+			Map()->m_SelectedQuadEnvelopePoint = -1;
 		}
 		Ui()->ReleaseActiveTextInput(&m_NameInput);
 		m_NameInput.SetBuffer(nullptr, 0, 0);
@@ -1167,7 +1168,8 @@ void CEnvelopeEditor::Render(CUIRect View)
 
 						const void *pId = &pEnvelope->m_vPoints[i].m_aValues[c];
 
-						if(Map()->IsEnvPointSelected(i, c))
+						if((Map()->m_SelectedQuadEnvelope == -1 && Map()->IsEnvPointSelected(i, c)) ||
+							(Map()->m_SelectedQuadEnvelope == Map()->m_SelectedEnvelope && Map()->m_SelectedQuadEnvelopePoint == i))
 						{
 							Graphics()->SetColor(1, 1, 1, 1);
 							CUIRect Background = {
@@ -1285,7 +1287,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 							else if(!Ui()->MouseButton(0))
 							{
 								Ui()->SetActiveItem(nullptr);
-								Map()->m_SelectedQuadEnvelope = -1;
 
 								if(m_Operation == EEnvelopeEditorOp::OP_SELECT)
 								{
@@ -1307,7 +1308,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 							{
 								Ui()->SetActiveItem(pId);
 								m_Operation = EEnvelopeEditorOp::OP_SELECT;
-								Map()->m_SelectedQuadEnvelope = Map()->m_SelectedEnvelope;
 
 								m_MouseStart = Ui()->MousePos();
 							}
@@ -1429,7 +1429,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								else if(!Ui()->MouseButton(0))
 								{
 									Ui()->SetActiveItem(nullptr);
-									Map()->m_SelectedQuadEnvelope = -1;
 
 									if(m_Operation == EEnvelopeEditorOp::OP_SELECT)
 										Map()->SelectTangentOutPoint(i, c);
@@ -1446,7 +1445,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								{
 									Ui()->SetActiveItem(pId);
 									m_Operation = EEnvelopeEditorOp::OP_SELECT;
-									Map()->m_SelectedQuadEnvelope = Map()->m_SelectedEnvelope;
 
 									m_MouseStart = Ui()->MousePos();
 								}
@@ -1563,7 +1561,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								else if(!Ui()->MouseButton(0))
 								{
 									Ui()->SetActiveItem(nullptr);
-									Map()->m_SelectedQuadEnvelope = -1;
 
 									if(m_Operation == EEnvelopeEditorOp::OP_SELECT)
 										Map()->SelectTangentInPoint(i, c);
@@ -1580,7 +1577,6 @@ void CEnvelopeEditor::Render(CUIRect View)
 								{
 									Ui()->SetActiveItem(pId);
 									m_Operation = EEnvelopeEditorOp::OP_SELECT;
-									Map()->m_SelectedQuadEnvelope = Map()->m_SelectedEnvelope;
 
 									m_MouseStart = Ui()->MousePos();
 								}
@@ -1803,7 +1799,67 @@ void CEnvelopeEditor::Render(CUIRect View)
 				}
 			}
 		}
+
+		if(m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT ||
+			m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_X ||
+			m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_Y)
+		{
+			for(int PointIndex = 0; PointIndex < (int)pEnvelope->m_vPoints.size(); PointIndex++)
+			{
+				for(int Channel = 0; Channel < pEnvelope->GetChannels(); Channel++)
+				{
+					const void *pPointId = &pEnvelope->m_vPoints[PointIndex].m_aValues[Channel];
+					const void *pTangentInId = &pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aInTangentDeltaX[Channel];
+					const void *pTangentOutId = &pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aOutTangentDeltaX[Channel];
+					if((m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_X ||
+						   m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_Y) &&
+						Ui()->CheckActiveItem(pPointId))
+					{
+						if(m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_X)
+						{
+							RenderPointTimeTooltip(View, PointIndex, pEnvelope);
+						}
+						else
+						{
+							RenderPointValueTooltip(View, PointIndex, pEnvelope, aapNames[pEnvelope->GetChannels() - 1]);
+						}
+						PointIndex = pEnvelope->m_vPoints.size();
+						break;
+					}
+					else if(m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT &&
+						Ui()->CheckActiveItem(pTangentInId))
+					{
+						RenderTangentInTooltip(View, PointIndex, Channel, pEnvelope);
+						PointIndex = pEnvelope->m_vPoints.size();
+						break;
+					}
+					else if(m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT &&
+						Ui()->CheckActiveItem(pTangentOutId))
+					{
+						RenderTangentOutTooltip(View, PointIndex, Channel, pEnvelope);
+						PointIndex = pEnvelope->m_vPoints.size();
+						break;
+					}
+				}
+			}
+		}
+		else if(m_Operation == EEnvelopeEditorOp::OP_SCALE)
+		{
+			RenderScaleTooltip(View, pEnvelope);
+		}
+		else if(Ui()->CheckActiveItem(&Map()->m_EnvelopeEvaluator.m_AnimateTime))
+		{
+			RenderTimebarTooltip(View, pEnvelope);
+		}
 	}
+}
+
+bool CEnvelopeEditor::IsPointOperationActive() const
+{
+	return m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT ||
+	       m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_X ||
+	       m_Operation == EEnvelopeEditorOp::OP_DRAG_POINT_Y ||
+	       m_Operation == EEnvelopeEditorOp::OP_SCALE;
 }
 
 void CEnvelopeEditor::RenderColorBar(CUIRect ColorBar, const std::shared_ptr<CEnvelope> &pEnvelope)
@@ -1847,4 +1903,229 @@ void CEnvelopeEditor::RenderColorBar(CUIRect ColorBar, const std::shared_ptr<CEn
 	Ui()->ClipDisable();
 	ColorBarBackground.h -= Ui()->Screen()->h / Graphics()->ScreenHeight(); // hack to fix alignment of bottom border
 	ColorBarBackground.DrawOutline(ColorRGBA(0.7f, 0.7f, 0.7f, 1.0f));
+}
+
+static constexpr float TOOLTIP_MARGIN = 5.0f;
+static constexpr float TOOLTIP_FONT_SIZE = 10.0f;
+
+void CEnvelopeEditor::RenderPointTimeTooltip(CUIRect View, int PointIndex, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	const CFixedTime Time = pEnvelope->m_vPoints[PointIndex].m_Time;
+	int SelectedChannelsCount = 0;
+	int64_t SelectedValuesSum = 0;
+	for(auto [SelectedIndex, SelectedChannel] : Map()->m_vSelectedEnvelopePoints)
+	{
+		if(PointIndex != SelectedIndex)
+		{
+			continue;
+		}
+
+		++SelectedChannelsCount;
+		SelectedValuesSum += pEnvelope->m_vPoints[SelectedIndex].m_aValues[SelectedChannel];
+	}
+
+	if(SelectedChannelsCount == 0)
+		return;
+
+	char aTimeLabel[32];
+	str_format(aTimeLabel, sizeof(aTimeLabel), "%.3fs", Time.AsSeconds());
+
+	const float TimeWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aTimeLabel);
+
+	CUIRect TooltipRect = CUIRect{
+		EnvelopeToScreenX(View, Time.AsSeconds()),
+		EnvelopeToScreenY(View, fx2f(SelectedValuesSum / SelectedChannelsCount)),
+		TimeWidth + 2.0f * TOOLTIP_MARGIN,
+		TOOLTIP_FONT_SIZE + 2.0f * TOOLTIP_MARGIN,
+	};
+	RenderTooltip(&TooltipRect, View);
+
+	Ui()->DoLabel(&TooltipRect, aTimeLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+}
+
+void CEnvelopeEditor::RenderPointValueTooltip(CUIRect View, int PointIndex, const std::shared_ptr<CEnvelope> &pEnvelope, const char *const *ppChannelNames)
+{
+	bool aChannelSelected[CEnvPoint::MAX_CHANNELS] = {false, false, false, false};
+	int SelectedChannelsCount = 0;
+	char aaValueLabels[CEnvPoint::MAX_CHANNELS][32];
+	float aValueWidths[CEnvPoint::MAX_CHANNELS];
+	float MaxValueWidth = -1.0f;
+	int64_t SelectedValuesSum = 0;
+	for(auto [SelectedIndex, SelectedChannel] : Map()->m_vSelectedEnvelopePoints)
+	{
+		if(PointIndex != SelectedIndex)
+		{
+			continue;
+		}
+
+		aChannelSelected[SelectedChannel] = true;
+		++SelectedChannelsCount;
+
+		str_format(aaValueLabels[SelectedChannel], sizeof(aaValueLabels[SelectedChannel]), "%.3f",
+			fx2f(pEnvelope->m_vPoints[SelectedIndex].m_aValues[SelectedChannel]));
+
+		aValueWidths[SelectedChannel] = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aaValueLabels[SelectedChannel]);
+		MaxValueWidth = std::max(MaxValueWidth, aValueWidths[SelectedChannel]);
+		SelectedValuesSum += pEnvelope->m_vPoints[SelectedIndex].m_aValues[SelectedChannel];
+	}
+	if(SelectedChannelsCount == 0)
+		return;
+
+	const float MaxChannelWidth = 12.0f;
+	CUIRect TooltipRect = CUIRect{
+		EnvelopeToScreenX(View, pEnvelope->m_vPoints[PointIndex].m_Time.AsSeconds()),
+		EnvelopeToScreenY(View, fx2f(SelectedValuesSum / SelectedChannelsCount)),
+		MaxChannelWidth + MaxValueWidth + 3.0f * TOOLTIP_MARGIN,
+		SelectedChannelsCount * TOOLTIP_FONT_SIZE + 2.0f * TOOLTIP_MARGIN,
+	};
+	RenderTooltip(&TooltipRect, View);
+
+	for(int SelectedChannel = 0; SelectedChannel < pEnvelope->GetChannels(); ++SelectedChannel)
+	{
+		if(!aChannelSelected[SelectedChannel])
+		{
+			continue;
+		}
+		CUIRect Row, Label;
+		TooltipRect.HSplitTop(TOOLTIP_FONT_SIZE, &Row, &TooltipRect);
+		Row.VSplitLeft(MaxChannelWidth, &Label, &Row);
+		Ui()->DoLabel(&Label, ppChannelNames[SelectedChannel], TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+		Row.VSplitLeft(TOOLTIP_MARGIN, nullptr, &Label);
+		Ui()->DoLabel(&Label, aaValueLabels[SelectedChannel], TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+	}
+}
+
+void CEnvelopeEditor::RenderTangentInTooltip(CUIRect View, int PointIndex, int Channel, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	const CFixedTime Time = pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aInTangentDeltaX[Channel];
+	const int Value = pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aInTangentDeltaY[Channel];
+	RenderTangentTooltip(View, PointIndex, Channel, Time, Value, pEnvelope);
+}
+
+void CEnvelopeEditor::RenderTangentOutTooltip(CUIRect View, int PointIndex, int Channel, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	const CFixedTime Time = pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aOutTangentDeltaX[Channel];
+	const int Value = pEnvelope->m_vPoints[PointIndex].m_Bezier.m_aOutTangentDeltaY[Channel];
+	RenderTangentTooltip(View, PointIndex, Channel, Time, Value, pEnvelope);
+}
+
+void CEnvelopeEditor::RenderTangentTooltip(CUIRect View, int PointIndex, int Channel, CFixedTime Time, int Value, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	char aTimeLabel[32];
+	str_format(aTimeLabel, sizeof(aTimeLabel), "%.3fs", Time.AsSeconds());
+	char aValueLabel[32];
+	str_format(aValueLabel, sizeof(aValueLabel), "%.3f", fx2f(Value));
+
+	const float TimeWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aTimeLabel);
+	const float ValueWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aValueLabel);
+
+	CUIRect TooltipRect = CUIRect{
+		EnvelopeToScreenX(View, TangentTimeSeconds(pEnvelope->m_vPoints[PointIndex].m_Time, Time)),
+		EnvelopeToScreenY(View, TangentValue(pEnvelope->m_vPoints[PointIndex].m_aValues[Channel], Value)),
+		TimeWidth + ValueWidth + 3.0f * TOOLTIP_MARGIN,
+		TOOLTIP_FONT_SIZE + 2.0f * TOOLTIP_MARGIN,
+	};
+	RenderTooltip(&TooltipRect, View);
+
+	CUIRect TimeLabel, ValueLabel;
+	TooltipRect.VSplitLeft(TimeWidth, &TimeLabel, &TooltipRect);
+	TooltipRect.VSplitLeft(TOOLTIP_MARGIN, nullptr, &TooltipRect);
+	TooltipRect.VSplitLeft(ValueWidth, &ValueLabel, &TooltipRect);
+	Ui()->DoLabel(&TimeLabel, aTimeLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+	Ui()->DoLabel(&ValueLabel, aValueLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+}
+
+void CEnvelopeEditor::RenderScaleTooltip(CUIRect View, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	if(Map()->m_vSelectedEnvelopePoints.empty())
+		return;
+
+	int64_t SelectedTimesSum = 0;
+	int64_t SelectedValuesSum = 0;
+	for(auto [SelectedIndex, SelectedChannel] : Map()->m_vSelectedEnvelopePoints)
+	{
+		SelectedTimesSum += pEnvelope->m_vPoints[SelectedIndex].m_Time.GetInternal();
+		SelectedValuesSum += pEnvelope->m_vPoints[SelectedIndex].m_aValues[SelectedChannel];
+	}
+
+	char aTimeLabel[32];
+	str_format(aTimeLabel, sizeof(aTimeLabel), Localize("Time ×%.3f", "Editor"), m_ScaleFactor.x);
+	char aValueLabel[32];
+	str_format(aValueLabel, sizeof(aValueLabel), Localize("Value ×%.3f", "Editor"), m_ScaleFactor.y);
+
+	const float TimeWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aTimeLabel);
+	const float ValueWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aValueLabel);
+
+	CUIRect TooltipRect = CUIRect{
+		EnvelopeToScreenX(View, CFixedTime(SelectedTimesSum / (int64_t)Map()->m_vSelectedEnvelopePoints.size()).AsSeconds()),
+		EnvelopeToScreenY(View, fx2f(SelectedValuesSum / (int64_t)Map()->m_vSelectedEnvelopePoints.size())),
+		std::max(TimeWidth, ValueWidth) + 2.0f * TOOLTIP_MARGIN,
+		2.0f * TOOLTIP_FONT_SIZE + 2.0f * TOOLTIP_MARGIN,
+	};
+	RenderTooltip(&TooltipRect, View);
+
+	CUIRect TimeLabel, ValueLabel;
+	TooltipRect.HSplitTop(TOOLTIP_FONT_SIZE, &TimeLabel, &ValueLabel);
+	Ui()->DoLabel(&TimeLabel, aTimeLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+	Ui()->DoLabel(&ValueLabel, aValueLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+}
+
+void CEnvelopeEditor::RenderTimebarTooltip(CUIRect View, const std::shared_ptr<CEnvelope> &pEnvelope)
+{
+	const float Time = Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed;
+	const float EndTime = pEnvelope->EndTime();
+	const float LoopedTime = EndTime > 0.0f ? std::fmod(Time, EndTime) : 0.0f;
+	const float CurrentTimebarX = EnvelopeToScreenX(View, Time);
+	const float LoopedTimebarX = EnvelopeToScreenX(View, LoopedTime);
+	const float TooltipTimebarX =
+		in_range(CurrentTimebarX, View.x + TOOLTIP_MARGIN, View.x + View.w - TOOLTIP_MARGIN) ||
+				!in_range(LoopedTimebarX, View.x + TOOLTIP_MARGIN, View.x + View.w - TOOLTIP_MARGIN) ?
+			CurrentTimebarX :
+			LoopedTimebarX;
+
+	char aTimeLabel[32];
+	str_format(aTimeLabel, sizeof(aTimeLabel), "%.3fs", Time);
+
+	const float TimeWidth = TextRender()->TextWidth(TOOLTIP_FONT_SIZE, aTimeLabel);
+
+	CUIRect TooltipRect = CUIRect{
+		TooltipTimebarX,
+		Ui()->MouseY(),
+		TimeWidth + 2.0f * TOOLTIP_MARGIN,
+		TOOLTIP_FONT_SIZE + 2.0f * TOOLTIP_MARGIN,
+	};
+	RenderTooltip(&TooltipRect, View);
+
+	Ui()->DoLabel(&TooltipRect, aTimeLabel, TOOLTIP_FONT_SIZE, TEXTALIGN_ML);
+}
+
+void CEnvelopeEditor::RenderTooltip(CUIRect *pTooltipRect, CUIRect Boundary)
+{
+	pTooltipRect->y -= pTooltipRect->h / 2.0f;
+
+	const float OffsetX = 10.0f;
+	if(pTooltipRect->x + OffsetX < Boundary.x + TOOLTIP_MARGIN)
+	{
+		pTooltipRect->x = Boundary.x + TOOLTIP_MARGIN;
+	}
+	else if(pTooltipRect->x + OffsetX + pTooltipRect->w > Boundary.x + Boundary.w - TOOLTIP_MARGIN)
+	{
+		pTooltipRect->x = std::clamp(pTooltipRect->x - OffsetX - pTooltipRect->w, Boundary.x + TOOLTIP_MARGIN, std::max(Boundary.x + TOOLTIP_MARGIN, Boundary.x + Boundary.w - TOOLTIP_MARGIN - pTooltipRect->w));
+	}
+	else
+	{
+		pTooltipRect->x += OffsetX;
+	}
+
+	if(pTooltipRect->y < Boundary.y + TOOLTIP_MARGIN)
+	{
+		pTooltipRect->y = Boundary.y + TOOLTIP_MARGIN;
+	}
+	else if(pTooltipRect->y + pTooltipRect->h > Boundary.y + Boundary.h - TOOLTIP_MARGIN)
+	{
+		pTooltipRect->y = std::max(Boundary.y + Boundary.h - TOOLTIP_MARGIN - pTooltipRect->h, Boundary.y + TOOLTIP_MARGIN);
+	}
+
+	pTooltipRect->Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), IGraphics::CORNER_ALL, 3.0f);
+	pTooltipRect->Margin(TOOLTIP_MARGIN, pTooltipRect);
 }

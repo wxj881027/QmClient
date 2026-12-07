@@ -27,8 +27,6 @@ bool CLineInput::ms_TextInputAutoManaged = false;
 vec2 CLineInput::ms_CompositionWindowPosition = vec2(0.0f, 0.0f);
 float CLineInput::ms_CompositionLineHeight = 0.0f;
 
-char CLineInput::ms_aStars[128] = "";
-
 namespace
 {
 	// 粘贴文本清洗：单行输入把控制字符压成空格（既有语义）；
@@ -56,44 +54,6 @@ namespace
 		// str_sanitize 保留 \r \n \t，这里已经没有 \r，效果等于「只保留换行与制表符」。
 		str_sanitize(Normalized.data());
 		Text = Normalized;
-	}
-
-	// 文本渲染器的 m_GlyphCount / m_CursorCharacter 按「实际渲染出来的字形」计数，换行不是字形；
-	// 而 str_utf8_offset_* 按字符计数，换行会占一个。多行文本直接用后者换算，偏移会少算
-	// 「光标之前的换行数」个字符——表现就是「在末尾输入，字符却插到前面几行」。
-	size_t QmGlyphToByteOffset(const char *pText, int GlyphCount)
-	{
-		if(pText == nullptr || GlyphCount <= 0)
-			return 0;
-		const char *pCursor = pText;
-		int Glyph = 0;
-		while(*pCursor != '\0')
-		{
-			const int Codepoint = str_utf8_decode(&pCursor);
-			if(Codepoint == '\n' || Codepoint == '\r')
-				continue;
-			if(++Glyph == GlyphCount)
-				return static_cast<size_t>(pCursor - pText);
-		}
-		return static_cast<size_t>(pCursor - pText);
-	}
-
-	int QmByteOffsetToGlyph(const char *pText, size_t ByteOffset)
-	{
-		if(pText == nullptr)
-			return 0;
-		const size_t Length = str_length(pText);
-		ByteOffset = std::min(ByteOffset, Length);
-		int Glyph = 0;
-		const char *pCursor = pText;
-		while(*pCursor != '\0' && static_cast<size_t>(pCursor - pText) < ByteOffset)
-		{
-			const int Codepoint = str_utf8_decode(&pCursor);
-			if(Codepoint == '\n' || Codepoint == '\r')
-				continue;
-			++Glyph;
-		}
-		return Glyph;
 	}
 
 	// 多行布局溢出输入框时从上往下排：按垂直居中排会让首行落到框外、末行也落到框外，
@@ -168,7 +128,7 @@ void CLineInput::SetRange(const char *pString, size_t Begin, size_t End)
 		{
 			if(AddedCharSize)
 				mem_copy(m_pStr + Begin, pString, AddedCharSize);
-			mem_move(m_pStr + Begin + AddedCharSize, m_pStr + Begin + RemovedCharSize, m_Len - Begin - AddedCharSize);
+			mem_move(m_pStr + Begin + AddedCharSize, m_pStr + Begin + RemovedCharSize, m_Len - Begin - RemovedCharSize);
 		}
 		else if(AddedCharSize > RemovedCharSize)
 		{
@@ -215,11 +175,8 @@ const char *CLineInput::GetDisplayedString()
 	if(!IsHidden())
 		return m_pStr;
 
-	const size_t NumStars = minimum(GetNumChars(), sizeof(ms_aStars) - 1);
-	for(size_t i = 0; i < NumStars; ++i)
-		ms_aStars[i] = '*';
-	ms_aStars[NumStars] = '\0';
-	return ms_aStars;
+	m_StarsBuffer.resize(GetNumChars(), '*');
+	return m_StarsBuffer.c_str();
 }
 
 void CLineInput::MoveCursor(EMoveDirection Direction, bool MoveWord, const char *pStr, size_t MaxSize, size_t *pCursorPos)
@@ -278,7 +235,7 @@ size_t CLineInput::OffsetFromActualToDisplay(size_t ActualOffset)
 size_t CLineInput::OffsetFromDisplayToActual(size_t DisplayOffset)
 {
 	if(IsHidden() || (m_pfnCalculateOffsetCallback && m_pfnCalculateOffsetCallback()))
-		return str_utf8_offset_bytes_to_chars(m_pStr, DisplayOffset);
+		return str_utf8_offset_chars_to_bytes(m_pStr, DisplayOffset);
 	return DisplayOffset;
 }
 
@@ -619,13 +576,13 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 
 				if(SelectionCursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && SelectionCursor.m_CursorCharacter >= 0)
 				{
-					const size_t NewCursorOffset = QmGlyphToByteOffset(pDisplayStr, SelectionCursor.m_CursorCharacter);
+					const size_t NewCursorOffset = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_CursorCharacter));
 					SetCursorOffset(OffsetFromDisplayToActual(NewCursorOffset));
 				}
 				if(SelectionCursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE && SelectionCursor.m_SelectionStart >= 0 && SelectionCursor.m_SelectionEnd >= 0)
 				{
-					const size_t NewSelectionStart = QmGlyphToByteOffset(pDisplayStr, SelectionCursor.m_SelectionStart);
-					const size_t NewSelectionEnd = QmGlyphToByteOffset(pDisplayStr, SelectionCursor.m_SelectionEnd);
+					const size_t NewSelectionStart = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_SelectionStart));
+					const size_t NewSelectionEnd = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, SelectionCursor.m_SelectionEnd));
 					SetSelection(OffsetFromDisplayToActual(NewSelectionStart), OffsetFromDisplayToActual(NewSelectionEnd));
 				}
 
@@ -649,11 +606,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 			m_LastCompositionCursorPos = CaretOffset;
 			const size_t DisplayCompositionEnd = DisplayCursorOffset + Input()->GetCompositionLength();
 			Cursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = QmByteOffsetToGlyph(pDisplayStr, CaretOffset);
+			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
 			Cursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
 			Cursor.m_SelectionHeightFactor = 0.1f;
-			Cursor.m_SelectionStart = QmByteOffsetToGlyph(pDisplayStr, DisplayCursorOffset);
-			Cursor.m_SelectionEnd = QmByteOffsetToGlyph(pDisplayStr, DisplayCompositionEnd);
+			Cursor.m_SelectionStart = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, DisplayCursorOffset));
+			Cursor.m_SelectionEnd = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, DisplayCompositionEnd));
 			TextRender()->TextSelectionColor(qm_theme::IME.m_CompositionSelection);
 			RenderTextWithSelectionUnderlay();
 			TextRender()->TextSelectionColor(PreviousTextSelectionColor);
@@ -663,29 +620,29 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 			const size_t Start = OffsetFromActualToDisplay(GetSelectionStart());
 			const size_t End = OffsetFromActualToDisplay(GetSelectionEnd());
 			Cursor.m_CursorMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_CURSOR_MODE_CALCULATE : TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = QmByteOffsetToGlyph(pDisplayStr, CaretOffset);
+			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
 			Cursor.m_CalculateSelectionMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_SELECTION_MODE_CALCULATE : TEXT_CURSOR_SELECTION_MODE_SET;
-			Cursor.m_SelectionStart = QmByteOffsetToGlyph(pDisplayStr, Start);
-			Cursor.m_SelectionEnd = QmByteOffsetToGlyph(pDisplayStr, End);
+			Cursor.m_SelectionStart = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, Start));
+			Cursor.m_SelectionEnd = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, End));
 			RenderTextWithSelectionUnderlay();
 		}
 		else
 		{
 			Cursor.m_CursorMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_CURSOR_MODE_CALCULATE : TEXT_CURSOR_CURSOR_MODE_SET;
-			Cursor.m_CursorCharacter = QmByteOffsetToGlyph(pDisplayStr, CaretOffset);
+			Cursor.m_CursorCharacter = static_cast<int>(str_utf8_offset_bytes_to_chars(pDisplayStr, CaretOffset));
 			Cursor.m_CalculateSelectionMode = m_MouseSelection.m_Selecting ? TEXT_CURSOR_SELECTION_MODE_CALCULATE : TEXT_CURSOR_SELECTION_MODE_NONE;
 			RenderTextWithSelectionUnderlay();
 		}
 
 		if(Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE && Cursor.m_CursorCharacter >= 0)
 		{
-			const size_t NewCursorOffset = QmGlyphToByteOffset(pDisplayStr, Cursor.m_CursorCharacter);
+			const size_t NewCursorOffset = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_CursorCharacter));
 			SetCursorOffset(OffsetFromDisplayToActual(NewCursorOffset));
 		}
 		if(Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE && Cursor.m_SelectionStart >= 0 && Cursor.m_SelectionEnd >= 0)
 		{
-			const size_t NewSelectionStart = QmGlyphToByteOffset(pDisplayStr, Cursor.m_SelectionStart);
-			const size_t NewSelectionEnd = QmGlyphToByteOffset(pDisplayStr, Cursor.m_SelectionEnd);
+			const size_t NewSelectionStart = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_SelectionStart));
+			const size_t NewSelectionEnd = str_utf8_offset_chars_to_bytes(pDisplayStr, std::max(0, Cursor.m_SelectionEnd));
 			SetSelection(OffsetFromDisplayToActual(NewSelectionStart), OffsetFromDisplayToActual(NewSelectionEnd));
 		}
 

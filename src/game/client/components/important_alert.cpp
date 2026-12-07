@@ -107,12 +107,17 @@ void CImportantAlert::RenderImportantAlert()
 
 	if(Seconds > MINIMUM_ACTIVE_SECONDS)
 	{
+		const bool TouchActive = g_Config.m_ClTouchControls != 0;
+		if(m_CloseHintTextContainerIndex.Valid() && m_CloseHintShownForTouch != TouchActive)
+			TextRender()->DeleteTextContainer(m_CloseHintTextContainerIndex);
 		if(!m_CloseHintTextContainerIndex.Valid())
 		{
 			CTextCursor Cursor;
 			Cursor.m_FontSize = CloseHintFontSize;
 			Cursor.m_LineWidth = Width;
-			TextRender()->CreateTextContainer(m_CloseHintTextContainerIndex, &Cursor, Localize("Press Esc or Tab to dismiss…", "Important alert message"));
+			TextRender()->CreateTextContainer(m_CloseHintTextContainerIndex, &Cursor,
+				TouchActive ? Localize("Tap to dismiss…", "Important alert message") : Localize("Press Esc or Tab to dismiss…", "Important alert message"));
+			m_CloseHintShownForTouch = TouchActive;
 		}
 		if(m_CloseHintTextContainerIndex.Valid())
 		{
@@ -122,7 +127,7 @@ void CImportantAlert::RenderImportantAlert()
 				TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Alpha * CloseHintAlpha),
 				Width / 2.0f - TextRender()->GetBoundingBoxTextContainer(m_CloseHintTextContainerIndex).m_W / 2.0f, 40.0f - CloseHintFontSize - 2.0f);
 		}
-		if(g_Config.m_ClTouchControls)
+		if(TouchActive)
 		{
 			const float TouchPadding = 10.0f;
 			float TextWidth = 0.0f;

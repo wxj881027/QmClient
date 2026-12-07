@@ -230,6 +230,7 @@ TEST_F(MapTileInputBudget, LegacyLayerPrefixesLoadWithoutUnusedPhysicsIndices)
 		ASSERT_EQ(LayersNum, 2);
 		const auto *pDecor = static_cast<const CMapItemLayerTilemap *>(m_pMap->GetItem(LayersStart + 1));
 		EXPECT_EQ(m_pMap->GetItemSize(LayersStart + 1), static_cast<int>(sizeof(*pDecor)));
+		EXPECT_EQ(pDecor->m_Version, 3);
 		EXPECT_EQ(pDecor->m_Tele, -1);
 		EXPECT_EQ(pDecor->m_Tune, -1);
 		EXPECT_NE(m_pMap->GetData(pDecor->m_Data), nullptr);

@@ -277,7 +277,7 @@ protected:
 
 	// Abort the request if `OnData()` returns something other than
 	// `DataSize`.
-	size_t OnData(const char *pData, size_t DataSize);
+	[[nodiscard]] size_t OnData(const char *pData, size_t DataSize);
 	void OnCompletionInternal(EHttpState State);
 	// 回调失败也必须发布终态并唤醒等待者，不重复执行已部分完成的消费者。
 	void PublishCompletion(EHttpState State);

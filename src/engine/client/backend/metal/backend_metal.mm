@@ -199,6 +199,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	CMetalRenderTargetState m_RenderTargetState;
 	uint32_t m_DrawableWidth = 0;
 	uint32_t m_DrawableHeight = 0;
+	uint32_t m_ViewportX = 0;
+	uint32_t m_ViewportY = 0;
+	uint32_t m_ViewportWidth = 0;
+	uint32_t m_ViewportHeight = 0;
 	size_t m_StreamMemoryBytes = 0;
 	size_t m_BufferMemoryBytes = 0;
 	std::vector<STextureSlot> m_vTextureSlots;
@@ -641,7 +645,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	bool HasValidBackbufferContents() const
 	{
 		const SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
-		return Frame.m_BackbufferHasContents && Frame.m_BackbufferTexture != nil && Frame.m_BackbufferWidth == m_DrawableWidth && Frame.m_BackbufferHeight == m_DrawableHeight && m_DrawableWidth > 0 && m_DrawableHeight > 0;
+		return Frame.m_BackbufferHasContents && Frame.m_BackbufferTexture != nil && Frame.m_BackbufferWidth == m_ViewportWidth && Frame.m_BackbufferHeight == m_ViewportHeight && m_ViewportWidth > 0 && m_ViewportHeight > 0;
 	}
 
 	id<MTLTexture> CurrentBackbufferTexture() const
@@ -2149,15 +2153,27 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return "Metal";
 	}
 
-	void UpdateDrawableSize(int Width, int Height)
+	void UpdateViewport(int DrawableWidth, int DrawableHeight, int X, int Y, int Width, int Height)
 	{
 		if(m_pWindow == nullptr || m_pLayer == nullptr)
 			return;
 
 		CAMetalLayer *pLayer = (__bridge CAMetalLayer *)m_pLayer;
-		pLayer.drawableSize = CGSizeMake(std::max(Width, 0), std::max(Height, 0));
-		m_DrawableWidth = static_cast<uint32_t>(std::max(Width, 0));
-		m_DrawableHeight = static_cast<uint32_t>(std::max(Height, 0));
+		DrawableWidth = std::max(DrawableWidth, 0);
+		DrawableHeight = std::max(DrawableHeight, 0);
+		X = std::clamp(X, 0, DrawableWidth);
+		Y = std::clamp(Y, 0, DrawableHeight);
+		Width = std::clamp(Width, 0, DrawableWidth - X);
+		Height = std::clamp(Height, 0, DrawableHeight - Y);
+		if(m_ViewportWidth != static_cast<uint32_t>(Width) || m_ViewportHeight != static_cast<uint32_t>(Height))
+			EndActiveEncoders();
+		pLayer.drawableSize = CGSizeMake(DrawableWidth, DrawableHeight);
+		m_DrawableWidth = DrawableWidth;
+		m_DrawableHeight = DrawableHeight;
+		m_ViewportX = X;
+		m_ViewportY = Y;
+		m_ViewportWidth = Width;
+		m_ViewportHeight = Height;
 	}
 
 	void ConfigureLayer()
@@ -2199,7 +2215,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		dbg_msg("gfx/metal", "layer configured: vsync=%d display_sync=%d allows_next_drawable_timeout=%d max_drawables=%lu framebuffer_only=%d presents_with_transaction=%d refresh_hz=%d", m_VSync ? 1 : 0, DisplaySync, pLayer.allowsNextDrawableTimeout ? 1 : 0, static_cast<unsigned long>(pLayer.maximumDrawableCount), pLayer.framebufferOnly ? 1 : 0, pLayer.presentsWithTransaction ? 1 : 0, m_PresentRefreshRateHz);
 		int Width = 0, Height = 0;
 		SDL_GetWindowSizeInPixels(m_pWindow, &Width, &Height);
-		UpdateDrawableSize(Width, Height);
+		UpdateViewport(Width, Height, 0, 0, Width, Height);
 	}
 
 	bool VideoCaptureActive() const
@@ -2599,23 +2615,23 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		// 屏幕绘制先进入私有 backbuffer，避免每个逻辑帧在首个绘制命令
 		// 上获取 CAMetalLayer drawable，从而被合成器的刷新节奏背压。
-		if(m_DrawableWidth == 0 || m_DrawableHeight == 0)
+		if(m_DrawableWidth == 0 || m_DrawableHeight == 0 || m_ViewportWidth == 0 || m_ViewportHeight == 0)
 		{
 			m_SkipCurrentFrame = true;
 			return false;
 		}
-		if(!EnsureBackbufferTexture(m_DrawableWidth, m_DrawableHeight))
+		if(!EnsureBackbufferTexture(m_ViewportWidth, m_ViewportHeight))
 		{
 			m_SkipCurrentFrame = true;
 			return false;
 		}
 		if(m_MultiSamplingCount > 0)
 		{
-			if(!EnsureMultiSampleTexture(m_DrawableWidth, m_DrawableHeight))
+			if(!EnsureMultiSampleTexture(m_ViewportWidth, m_ViewportHeight))
 				return false;
-			return BeginRenderEncoderForTexture(m_aFrameSlots[m_CurrentFrameSlot].m_MultiSampleTexture, m_DrawableWidth, m_DrawableHeight, ClearColor, CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear, true, CurrentBackbufferTexture());
+			return BeginRenderEncoderForTexture(m_aFrameSlots[m_CurrentFrameSlot].m_MultiSampleTexture, m_ViewportWidth, m_ViewportHeight, ClearColor, CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear, true, CurrentBackbufferTexture());
 		}
-		return BeginRenderEncoderForTexture(CurrentBackbufferTexture(), m_DrawableWidth, m_DrawableHeight, ClearColor, CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear, true);
+		return BeginRenderEncoderForTexture(CurrentBackbufferTexture(), m_ViewportWidth, m_ViewportHeight, ClearColor, CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear, true);
 	}
 
 	bool BeginRenderEncoderForTexture(id<MTLTexture> Texture, uint32_t Width, uint32_t Height, const MTLClearColor &ClearColor, MTLLoadAction LoadAction, bool Backbuffer, id<MTLTexture> ResolveTexture = nil)
@@ -3176,8 +3192,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(m_CurrentRenderEncoder == nil)
 			return;
-		uint32_t Width = m_DrawableWidth;
-		uint32_t Height = m_DrawableHeight;
+		uint32_t Width = m_ViewportWidth;
+		uint32_t Height = m_ViewportHeight;
 		const int ActiveTargetId = m_RenderTargetState.ActiveTargetId();
 		if(ActiveTargetId >= 0 && static_cast<size_t>(ActiveTargetId) < m_vRenderTargets.size())
 		{
@@ -3715,7 +3731,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		const bool HasDrawable = HasValidBackbufferContents();
 		if(HasDrawable)
 		{
-			PresentedReadback = EncodeDrawableReadback(m_DrawableWidth, m_DrawableHeight, PresentedRowBytes);
+			PresentedReadback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);
 			if(PresentedReadback == nil)
 			{
 				ReleaseMetalObject(Readback);
@@ -3731,7 +3747,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		if(HasDrawable)
 		{
-			StoreLastPresentedReadback(PresentedReadback, m_DrawableWidth, m_DrawableHeight, PresentedRowBytes);
+			StoreLastPresentedReadback(PresentedReadback, m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);
 			ReleaseMetalObject(m_LastPresentedCommandBuffer);
 			m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
 			m_FrameState.MarkReadbackPresented();
@@ -3834,6 +3850,29 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 	}
 
+	bool ClearOutsideViewport(id<MTLTexture> DrawableTexture)
+	{
+		if(m_ViewportWidth == m_DrawableWidth && m_ViewportHeight == m_DrawableHeight)
+			return true;
+
+		// drawable 的初始像素未定义，先清黑再把私有 backbuffer 贴到视口位置。
+		MTLRenderPassDescriptor *pPass = [MTLRenderPassDescriptor renderPassDescriptor];
+		pPass.colorAttachments[0].texture = DrawableTexture;
+		pPass.colorAttachments[0].loadAction = MTLLoadActionClear;
+		pPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+		pPass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+		id<MTLRenderCommandEncoder> Encoder = [m_CurrentCommandBuffer renderCommandEncoderWithDescriptor:pPass];
+		if(Encoder == nil)
+			return false;
+		[Encoder endEncoding];
+		if(m_MetalPerfEnabled)
+		{
+			++m_MetalPerfEncoderCount;
+			++m_MetalPerfRenderEncoderCount;
+		}
+		return true;
+	}
+
 	bool CommitCurrentFrame(bool Present, bool WaitForCompletion)
 	{
 		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted)
@@ -3890,14 +3929,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				if(m_MetalPerfEnabled)
 					++m_MetalPerfDrawableUnavailableCount;
 			}
-			else
+			else if(ClearOutsideViewport(DrawableTexture))
 			{
 				m_CurrentBlitEncoder = RetainMetalObject([m_CurrentCommandBuffer blitCommandEncoder]);
 				if(m_MetalPerfEnabled && m_CurrentBlitEncoder != nil)
 					++m_MetalPerfBlitEncoderCount;
 				if(m_CurrentBlitEncoder != nil)
 				{
-					[m_CurrentBlitEncoder copyFromTexture:CurrentBackbufferTexture() sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(m_DrawableWidth, m_DrawableHeight, 1) toTexture:DrawableTexture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+					[m_CurrentBlitEncoder copyFromTexture:CurrentBackbufferTexture() sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(m_ViewportWidth, m_ViewportHeight, 1) toTexture:DrawableTexture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(m_ViewportX, m_ViewportY, 0)];
 					[m_CurrentBlitEncoder endEncoding];
 					ReleaseMetalObject(m_CurrentBlitEncoder);
 					m_CurrentBlitEncoder = nil;
@@ -4065,8 +4104,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 		id<MTLBuffer> Readback = nil;
 		size_t RowBytes = 0;
-		uint32_t Width = m_DrawableWidth;
-		uint32_t Height = m_DrawableHeight;
+		uint32_t Width = m_ViewportWidth;
+		uint32_t Height = m_ViewportHeight;
 		if(!*pCommand->m_pSwapped && m_FrameState.ConsumeReadbackPresented())
 		{
 			*pCommand->m_pSwapped = true;
@@ -4152,14 +4191,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		{
 			const int X = pCommand->m_Position.x;
 			const int Y = pCommand->m_Position.y;
-			if(X < 0 || Y < 0 || static_cast<uint32_t>(X) >= m_DrawableWidth || static_cast<uint32_t>(Y) >= m_DrawableHeight)
+			if(X < 0 || Y < 0 || static_cast<uint32_t>(X) >= m_ViewportWidth || static_cast<uint32_t>(Y) >= m_ViewportHeight)
 				return RUN_COMMAND_COMMAND_HANDLED;
 			if(!HasValidBackbufferContents())
 				return RUN_COMMAND_COMMAND_HANDLED;
 			EndActiveEncoders();
 			ClearLastPresentedReadback();
 			size_t VideoRowBytes = 0;
-			id<MTLBuffer> VideoReadback = VideoCaptureActive() ? EncodeDrawableReadback(m_DrawableWidth, m_DrawableHeight, VideoRowBytes) : nil;
+			id<MTLBuffer> VideoReadback = VideoCaptureActive() ? EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, VideoRowBytes) : nil;
 			EndActiveEncoders();
 			const size_t RowBytes = 256;
 			id<MTLBuffer> Readback = [m_Device newBufferWithLength:RowBytes options:MTLResourceStorageModeShared];
@@ -4191,7 +4230,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			}
 			if(VideoReadback != nil)
 			{
-				StoreLastPresentedReadback(VideoReadback, m_DrawableWidth, m_DrawableHeight, VideoRowBytes);
+				StoreLastPresentedReadback(VideoReadback, m_ViewportWidth, m_ViewportHeight, VideoRowBytes);
 				ReleaseMetalObject(m_LastPresentedCommandBuffer);
 				m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
 			}
@@ -4218,12 +4257,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		{
 			ClearLastPresentedReadback();
 			size_t RowBytes = 0;
-			id<MTLBuffer> Readback = EncodeDrawableReadback(m_DrawableWidth, m_DrawableHeight, RowBytes);
+			id<MTLBuffer> Readback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, RowBytes);
 			id<MTLCommandBuffer> PresentedCommandBuffer = Readback != nil ? RetainMetalObject(m_CurrentCommandBuffer) : nil;
 			const bool CommitSucceeded = CommitCurrentFrame(true, false);
 			if(CommitSucceeded && Readback != nil)
 			{
-				StoreLastPresentedReadback(Readback, m_DrawableWidth, m_DrawableHeight, RowBytes);
+				StoreLastPresentedReadback(Readback, m_ViewportWidth, m_ViewportHeight, RowBytes);
 				ReleaseMetalObject(m_LastPresentedCommandBuffer);
 				m_LastPresentedCommandBuffer = PresentedCommandBuffer;
 				PresentedCommandBuffer = nil;
@@ -4547,7 +4586,7 @@ public:
 			case CCommandBuffer::CMD_UPDATE_VIEWPORT:
 			{
 				const auto *pCommand = static_cast<const CCommandBuffer::SCommand_Update_Viewport *>(pBaseCommand);
-				UpdateDrawableSize(pCommand->m_DrawableWidth, pCommand->m_DrawableHeight);
+				UpdateViewport(pCommand->m_DrawableWidth, pCommand->m_DrawableHeight, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
 				return RUN_COMMAND_COMMAND_HANDLED;
 			}
 			case CCommandBuffer::CMD_CREATE_BUFFER_OBJECT:

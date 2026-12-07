@@ -258,7 +258,7 @@ class CScoreboard : public CComponent
 	void RenderFooter(CUIRect Footer);
 	// 旁观者列表按实测行数/行宽收缩，背景只包住内容；返回实际占用的面板矩形。
 	CUIRect RenderSpectators(CUIRect Area, float &CursorY, float Gap);
-	void RenderCursorHint(CUIRect Hint, const char *pHint);
+	void RenderCursorHint(CUIRect Hint, const char *pHint, const char *pKey, float KeyWidth, bool Bound);
 	void RenderSoundMuteBar(CUIRect ScoreboardRect);
 	void RenderTeamModeIcons(float x, float y, float IconSize, const SQmScoreboardTeamModeState &State, float Alpha);
 	void UpdateTeamModeCache();

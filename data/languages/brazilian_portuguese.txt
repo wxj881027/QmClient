@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' trancou seu time. Após a corrida começar, matar matará todos no seu time.
 
-'%s' not bound.
-== '%s' não está atribuído.
-
 '%s' unlocked your team.
 == '%s' destrancou seu time.
 
@@ -799,7 +796,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == Ajustar verbosidade do arquivo de log (-3=Nenhum, -2=Apenas erros, -1=Aviso, 0=Info, 1=Debug, 2=Trace)
 
 Adjust main-world ghost visibility and the fast practice timer
-== Adjust main-world ghost visibility and the fast practice timer
+== Ajuste a visibilidade dos fantasmas do mundo principal e o cronômetro da prática rápida
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -4879,10 +4876,10 @@ Dummy name plate strength line Y offset
 == Deslocamento Y da linha de força da placa de nome do dummy
 
 Dummy name plate title X offset
-== Dummy name plate title X offset
+== Deslocamento em X do título na placa de nome do dummy
 
 Dummy name plate title Y offset
-== Dummy name plate title Y offset
+== Deslocamento em Y do título na placa de nome do dummy
 
 Dummy skin
 == Skin do Dummy
@@ -6877,7 +6874,7 @@ Go to keyframe
 == Ir ao quadro-chave
 
 Go!
-== Go!
+== Vai!
 
 Gores
 == Gores
@@ -6923,9 +6920,6 @@ Gradient horizontal position
 
 Gradient range
 == Tamanho do gradiente
-
-Gradient settings
-== Configurações do gradiente
 
 Gradient type
 == Tipo de gradiente
@@ -9417,8 +9411,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Número mínimo de jogadores necessário para iniciar uma votação de kick
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Nível mínimo de autenticação rcon para usar slots reservados. 4 = autenticação rcon desativada.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Nível mínimo de autorização RCON para usar uma vaga reservada. Com "", não é possível usar essas vagas via RCON.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Tamanho mínimo da equipe (terminar em uma equipe menor não dará classificação de equipe).
@@ -9757,10 +9751,10 @@ Name plate strength line Y offset
 == Deslocamento Y da linha de força/fracasso da placa de nome
 
 Name plate title X offset
-== Name plate title X offset
+== Deslocamento em X do título na placa de nome
 
 Name plate title Y offset
-== Name plate title Y offset
+== Deslocamento em Y do título na placa de nome
 
 Name plates offset
 == Deslocamento das placas de nome
@@ -10272,6 +10266,9 @@ Normal message
 Normal message text gradient color
 == Cor gradiente do texto de mensagens normais
 
+not bound
+== não associado
+
 NOT CONNECTED
 == NÃO CONECTADO
 
@@ -10721,6 +10718,9 @@ Outgoing translation target language code
 
 Outline
 == Contorno
+
+Outline color count
+== Número de cores do contorno
 
 Outline global opacity
 == Opacidade global do contorno
@@ -11642,9 +11642,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Pressione selecionar mapa para escolher um arquivo, confira o servidor e o jogador de destino do envio e pressione enviar mapa; cancelar interrompe.
-
-Press '%s' to show cursor.
-== Pressione '%s' para mostrar o cursor.
 
 Press a key…
 == Pressione uma tecla…
@@ -14321,6 +14318,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Mostrar seguir entre servidores
+
+Show cursor
+== Mostrar cursor
 
 Show daily message to client
 == Mostrar mensagem diária ao cliente
@@ -17578,7 +17578,7 @@ Tuning parameter
 == Parâmetro de ajuste
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Desative “Mostrar fantasma do mundo principal” para ocultar todos os Tees do servidor, incluindo os dos outros jogadores. Com a opção ativada, ajuste a visibilidade deles na barra de opacidade. Em “Controles”, abra “Prática rápida” para atribuir teclas aos comandos do menu de prática.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Ligue "Chat automático na água", digite a "Mensagem de chat" desejada e, se quiser, ative "Enviar emoticon na água" com o ID.
@@ -19811,6 +19811,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Pressione Esc ou Tab para dispensar…
+
+[Important alert message]
+Tap to dismiss…
+== Toque para descartar…
 
 [Ingame controller mode]
 Absolute

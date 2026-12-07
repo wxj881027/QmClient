@@ -124,7 +124,7 @@ namespace qm_ui_test
 		void AddWarning(const SWarning &Warning) override { throw std::logic_error("unexpected UI client boundary call"); }
 		std::optional<SWarning> CurrentWarning() override { throw std::logic_error("unexpected UI client boundary call"); }
 		CChecksumData *ChecksumData() override { throw std::logic_error("unexpected UI client boundary call"); }
-		int UdpConnectivity(int NetType) override { throw std::logic_error("unexpected UI client boundary call"); }
+		EConnectivity UdpConnectivity(int NetType) override { throw std::logic_error("unexpected UI client boundary call"); }
 		bool ViewLink(const char *pLink) override { throw std::logic_error("unexpected UI client boundary call"); }
 		bool ViewFile(const char *pFilename) override { throw std::logic_error("unexpected UI client boundary call"); }
 #if defined(CONF_FAMILY_WINDOWS)

@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' a verrouillé votre équipe. Après le début de la course, tuer tuera tous les membres de votre équipe.
 
-'%s' not bound.
-== « %s » n'est pas assigné.
-
 '%s' unlocked your team.
 == '%s' a déverrouillé votre équipe.
 
@@ -799,7 +796,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == Ajuster la verbosité du fichier journal (-3=Aucun, -2=Erreurs uniquement, -1=Avertissement, 0=Info, 1=Débogage, 2=Trace)
 
 Adjust main-world ghost visibility and the fast practice timer
-== Adjust main-world ghost visibility and the fast practice timer
+== Régler la visibilité des fantômes du monde principal et le chronomètre de l’entraînement rapide
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -4879,10 +4876,10 @@ Dummy name plate strength line Y offset
 == Décalage Y de la ligne de force du panneau de nom du dummy
 
 Dummy name plate title X offset
-== Dummy name plate title X offset
+== Décalage en X du titre sur la plaque de nom du dummy
 
 Dummy name plate title Y offset
-== Dummy name plate title Y offset
+== Décalage en Y du titre sur la plaque de nom du dummy
 
 Dummy skin
 == Apparence du Dummy
@@ -6877,7 +6874,7 @@ Go to keyframe
 == Aller à l’image clé
 
 Go!
-== Go!
+== Allez !
 
 Gores
 == Gores
@@ -6923,9 +6920,6 @@ Gradient horizontal position
 
 Gradient range
 == Étendue du dégradé
-
-Gradient settings
-== Réglages du dégradé
 
 Gradient type
 == Type de dégradé
@@ -9417,8 +9411,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Nombre minimum de joueurs requis pour lancer un vote d'exclusion
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Niveau d'authentification rcon minimum pour utiliser les emplacements réservés. 4 = authentification rcon désactivée.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Niveau d’autorisation RCON minimal pour utiliser une place réservée. Avec "", l’accès aux places réservées par RCON est désactivé.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Taille minimale de l'équipe (terminer dans une équipe plus petite n'accordera pas de classement d'équipe).
@@ -9757,10 +9751,10 @@ Name plate strength line Y offset
 == Décalage Y de la ligne de force du panneau de nom
 
 Name plate title X offset
-== Name plate title X offset
+== Décalage en X du titre sur la plaque de nom
 
 Name plate title Y offset
-== Name plate title Y offset
+== Décalage en Y du titre sur la plaque de nom
 
 Name plates offset
 == Décalage des plaques de nom
@@ -10272,6 +10266,9 @@ Normal message
 Normal message text gradient color
 == Couleur dégradée du texte des messages normaux
 
+not bound
+== non assigné
+
 NOT CONNECTED
 == NON CONNECTÉ
 
@@ -10721,6 +10718,9 @@ Outgoing translation target language code
 
 Outline
 == Contour
+
+Outline color count
+== Nombre de couleurs du contour
 
 Outline global opacity
 == Opacité globale des contours
@@ -11642,9 +11642,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Appuyez sur choisir une carte, vérifiez le serveur et le joueur cibles, puis appuyez sur envoyer la carte ; annuler l'interrompt.
-
-Press '%s' to show cursor.
-== Appuyez sur « %s » pour afficher le curseur.
 
 Press a key…
 == Appuyez sur une touche…
@@ -14321,6 +14318,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Afficher le suivi entre serveurs
+
+Show cursor
+== Afficher le curseur
 
 Show daily message to client
 == Afficher le message quotidien au client
@@ -17578,7 +17578,7 @@ Tuning parameter
 == Paramètre de réglage
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== Désactivez « Afficher le fantôme du monde principal » pour masquer tous les Tees du serveur, y compris ceux des autres joueurs. Si cette option est activée, réglez leur visibilité avec le curseur d’opacité. Dans « Contrôles », ouvrez « Entraînement rapide » pour attribuer des touches aux commandes du menu d’entraînement.
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == Active « Chat auto dans l'eau », saisis le « Message de chat » voulu et, en option, active « Envoyer un emoticon dans l'eau » avec son ID.
@@ -19811,6 +19811,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Appuyez sur Échap ou Tab pour fermer…
+
+[Important alert message]
+Tap to dismiss…
+== Touchez pour fermer…
 
 [Ingame controller mode]
 Absolute

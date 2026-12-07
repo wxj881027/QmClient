@@ -48,7 +48,7 @@ TEST_F(CGlslShaderSourceTest, NativeStoredShaderPreservesLongLineForBoundedStack
 	ASSERT_EQ(std::string(pLine), Source);
 	CGLSLCompiler Compiler(2, 1, 0, false, 0.0f);
 	std::string Output;
-	Compiler.ParseLine(Output, pLine, GLSL_SHADER_COMPILER_TYPE_FRAGMENT);
+	Compiler.ParseLine(Output, pLine, CGLSLCompiler::EShaderType::FRAGMENT);
 	EXPECT_EQ(Output, Expected);
 	EXPECT_EQ(Reader.Get(), nullptr);
 }
@@ -64,7 +64,7 @@ TEST_F(CGlslShaderSourceTest, NativeLineReaderKeepsBlankLinesAndIndependentConve
 	while(const char *pLine = Reader.Get())
 	{
 		std::string Line;
-		Compiler.ParseLine(Line, pLine, GLSL_SHADER_COMPILER_TYPE_FRAGMENT);
+		Compiler.ParseLine(Line, pLine, CGLSLCompiler::EShaderType::FRAGMENT);
 		vLines.push_back(std::move(Line));
 	}
 	EXPECT_EQ(vLines, (std::vector<std::string>{"vec4 Color = texture2D(s, uv);", "", "texture2D(t, coord);"}));
