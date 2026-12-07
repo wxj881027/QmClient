@@ -15,7 +15,7 @@
 #include <vector>
 
 // 搜索结果的逐行定位：搜索页可为多张结果卡设置预览键，卡片绘制时只让
-// 当前卡片内命中的标签显示黄色文字；点“定位”时切换为单卡请求并滚动到首行。
+// 当前卡片内命中的标签显示黄色文字；点“定位”时滚动并强调目标卡片，再定位命中行。
 // 状态全部留在客户端 UI 层，不触碰配置或页面状态。
 namespace qm_settings_reveal
 {
@@ -89,7 +89,7 @@ namespace qm_settings_reveal
 	// 候选由调用方完整持有，切页等外部状态提交后不再分配。
 	inline bool PublishRequest(std::string TargetCard, std::vector<std::string> Keys) noexcept
 	{
-		if(TargetCard.empty() || Keys.empty())
+		if(TargetCard.empty())
 			return false;
 		SState &S = State();
 		const double ExpireSeconds = NowSeconds() + 5.0;
@@ -165,6 +165,12 @@ namespace qm_settings_reveal
 		return !S.m_TargetCard.empty();
 	}
 
+	inline bool TargetsCard(const char *pCardStableId)
+	{
+		const SState &S = State();
+		return pCardStableId != nullptr && !S.m_TargetCard.empty() && S.m_TargetCard == pCardStableId && NowSeconds() < S.m_ExpireSeconds;
+	}
+
 	inline void BeginCard(const char *pCardStableId, CScrollRegion *pScrollRegion, bool Interactive)
 	{
 		SState &S = State();
@@ -179,6 +185,8 @@ namespace qm_settings_reveal
 		const std::vector<std::string> *pActiveKeys = nullptr;
 		if(TargetRequest)
 		{
+			if(S.m_vKeys.empty())
+				return;
 			pActiveKeys = &S.m_vKeys;
 		}
 		else

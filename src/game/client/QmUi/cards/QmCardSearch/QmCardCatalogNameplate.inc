@@ -70,6 +70,9 @@ namespace
 		{nullptr, "cl_nameplates_size", nullptr},
 		{nullptr, "cl_nameplates_teamcolors", nullptr},
 		{nullptr, "qm_nameplate_show_scope", nullptr},
+		{Localizable("Show country flags in nameplates"), "qm_nameplate_country", "在玩家昵称旁显示国旗"},
+		{Localizable("Show ping colored circle in nameplates"), "qm_nameplate_ping_circle", "在玩家昵称旁显示延迟颜色圆圈"},
+		{Localizable("Show skin names in nameplate"), "qm_nameplate_skins", "在玩家昵称旁显示皮肤名"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:appearance-name-plate-settings", deck_appearance_name_plate_settings);
 }

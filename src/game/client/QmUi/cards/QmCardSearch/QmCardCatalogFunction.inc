@@ -70,6 +70,8 @@ namespace
 		{nullptr, "qm_emoticon_shadow", nullptr},
 		{nullptr, "qm_show_other_launch_emotes", nullptr},
 		{nullptr, "qm_show_other_super_emotes", nullptr},
+		{Localizable("Emoticon projectile duration"), "qm_emoticon_projectile_duration", "表情弹射时长"},
+		{Localizable("Emoticon shadow"), "qm_emoticon_shadow", "表情阴影"},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:emoticons", qm_emoticons);
 }
@@ -235,14 +237,11 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_key_binds[] = {
 		{Localizable("45° Aim"), nullptr, "45°瞄准"},
-		{Localizable("Active disconnect"), nullptr, "主动断开"},
 		{Localizable("DF"), nullptr, "DF"},
 		{Localizable("Gap aim rescue"), nullptr, "瞄缝救人"},
 		{Localizable("HDF"), nullptr, "HDF"},
 		{Localizable("Left jump"), nullptr, "左跳"},
 		{Localizable("Right jump"), nullptr, "右跳"},
-		{Localizable("Weapon Trajectory"), nullptr, "武器辅助线"},
-		{nullptr, "qm_timeout_disconnect", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:key_binds", qm_key_binds);
 }
@@ -396,6 +395,11 @@ namespace
 		{nullptr, "qm_keyword_reply_enabled", nullptr},
 		{nullptr, "qm_keyword_reply_rules", nullptr},
 		{nullptr, "qm_keyword_reply_use_dummy", nullptr},
+		{Localizable("Auto reply"), nullptr, "自动回复"},
+		{Localizable("Automatically reply to muted players"), "qm_auto_reply_muted", "对已屏蔽发言的玩家自动回复"},
+		{Localizable("Automatically reply while the window is unfocused"), "qm_auto_reply_minimized", "切屏时自动回复"},
+		{Localizable("I am away from the game window"), "qm_auto_reply_minimized_message", "我不在游戏窗口前"},
+		{Localizable("I muted you"), "qm_auto_reply_muted_message", "我屏蔽你了"},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:qiafen", qm_qiafen);
 }
@@ -560,7 +564,7 @@ namespace
 		{Localizable("Detailed reason"), nullptr, "详细原因"},
 		{Localizable("Disconnected"), nullptr, "已断开连接"},
 		{Localizable("Enable stereo positioning"), nullptr, "启用立体声定位"},
-		{Localizable("Enable voice"), nullptr, "启用语音"},
+		{Localizable("Enable voice"), "qm_voice_enable", "启用语音"},
 		{Localizable("Full map listen in same room"), nullptr, "同房间全图收听"},
 		{Localizable("Input device"), nullptr, "输入设备"},
 		{Localizable("Input device not found"), nullptr, "输入设备不存在"},
@@ -637,7 +641,6 @@ namespace
 		{Localizable("Waiting to open output device"), nullptr, "等待打开输出设备"},
 		{nullptr, "qm_voice_agc_enable", nullptr},
 		{nullptr, "qm_voice_bitrate_profile", nullptr},
-		{nullptr, "qm_voice_enable", nullptr},
 		{nullptr, "qm_voice_group_global", nullptr},
 		{nullptr, "qm_voice_input_device", nullptr},
 		{nullptr, "qm_voice_mic_mute", nullptr},

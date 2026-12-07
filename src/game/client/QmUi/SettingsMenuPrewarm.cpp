@@ -36,7 +36,7 @@ void CMenus::BuildContributorsSettingsMenuTextPlan(std::vector<SMenuTextPlanItem
 
 void CMenus::BuildTClientSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUIRect MainView, int Tab)
 {
-	Tab = CanonicalizePersistedTClientTab(Tab);
+	Tab = ResolveTClientSettingsTab(Tab);
 	const CSettingsTextPlanValueRestore SettingsPageRestore(g_Config.m_UiSettingsPage);
 	const CSettingsTextPlanValueRestore TabRestore(m_TClientSettingsTab);
 	const CSettingsTextPlanCollectionScope CollectionScope(m_MenuTextPlanCollecting, m_pMenuTextPlanCollection, m_MenuTextPlanPendingActive, m_MenuTextPlanPendingItem, vItems);

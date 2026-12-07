@@ -223,13 +223,11 @@ namespace qm_card_catalog
 			return false;
 		if(Id == qm_module::EQmModuleId::Voice)
 			return BuildFunctionCard(Ctx, Id, Out);
-		if(str_comp(pStableId, "qm:steam") == 0)
-			return BuildSteamCard(Ctx, Id, Out);
 		if(Id == qm_module::EQmModuleId::ChatBubble || Id == qm_module::EQmModuleId::EntityOverlay || ContainsStableId(VisualCardStableIds(), pStableId))
 			return BuildVisualCard(Ctx, Id, Out);
 		if(ContainsStableId(FunctionCardStableIds(), pStableId))
 			return BuildFunctionCard(Ctx, Id, Out);
-		if(Id == qm_module::EQmModuleId::BindStatusHud || ContainsStableId(HudCardStableIds(), pStableId))
+		if(ContainsStableId(HudCardStableIds(), pStableId))
 			return BuildHudCard(Ctx, Id, Out);
 		return false;
 	}

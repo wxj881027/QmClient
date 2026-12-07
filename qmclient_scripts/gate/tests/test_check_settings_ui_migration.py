@@ -4,7 +4,7 @@ import unittest
 
 from qmclient_scripts.gate.check_settings_ui_migration import (
 	CATALOG_PAGE_SOURCES, PAGE_CATALOGUE_LIST, PAGE_FUNCTIONS, PAGE_ROUTE_TABS,
-	PAGE_STABLE_IDS, _CATALOGUE_LIST_STATICS, _DEFAULT_SOURCE, _PAGE_SOURCE,
+	PAGE_STABLE_IDS, REGISTRY_LIST_PAGES, _CATALOGUE_LIST_STATICS, _DEFAULT_SOURCE, _PAGE_SOURCE,
 	_contains_forbidden_token, _find_legacy_color_picker_geometry, _find_raw_font_literals,
 	_find_rect_derived_font_arguments, _find_rect_derived_font_assignments,
 	audit_catalog_build_contracts, audit_page, audit_shared_contracts,
@@ -38,6 +38,8 @@ class SettingsUiMigrationAuditTest(unittest.TestCase):
 			else:
 				body = f'RenderSettingsCatalogPage(MainView, "{tabs[0]}");'
 			self.write("src/game/client/QmUi/cards/" + CATALOG_PAGE_SOURCES[page], "// 独立编译单元\n")
+		elif page in REGISTRY_LIST_PAGES:
+			body = f'qm_card_catalog::BuildCards(Ctx, qm_card_catalog::CatalogPageStableIds("{tabs[0]}"), Cards);'
 		elif page in PAGE_CATALOGUE_LIST:
 			list_name = PAGE_CATALOGUE_LIST[page]
 			body = f"qm_card_catalog::BuildCards(Ctx, qm_card_catalog::{list_name}(), Cards);"
@@ -122,26 +124,32 @@ class SettingsUiMigrationAuditTest(unittest.TestCase):
 		self.write("src/game/client/QmUi/QmCardRegistry.cpp", '// Cards = {{"deck:player-identity", "player", 0}};\nconst char *pText = "deck:player-country";')
 		self.assertTrue(any("registry entry missing" in error for error in audit_page(self.root, "player")))
 
-	def test_explicit_category_requires_its_accessor_and_card(self):
-		self.make_page("qmclient_visual")
-		stable_id = PAGE_STABLE_IDS["qmclient_visual"][0]
-		self.replace("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", f'"{stable_id}"', '"unrelated"')
-		self.assertTrue(any(f"{stable_id}: catalogue category entry missing" in error for error in audit_page(self.root, "qmclient_visual")))
+	def test_qmclient_uses_the_shared_tab_table_for_rendering_and_navigation(self):
+		self.make_page("qmclient")
+		tabs = ", ".join(f'"{tab}"' for tab in PAGE_ROUTE_TABS["qmclient"])
+		self.write("src/game/client/components/menus.h", f"static const char *ms_apQmClientSettingsTabKeys[] = {{{tabs}}};")
+		self.write(_PAGE_SOURCE["qmclient"], "void CMenus::RenderSettingsQmClientContent() { RenderSettingsCatalogPage(MainView, ms_apQmClientSettingsTabKeys[Tab]); }")
+		self.write("src/game/client/components/menus.cpp", "bool CMenus::SetSettingsPageFromCardTab(const char *pTab) { return FindTab(ms_apQmClientSettingsTabKeys, pTab); }")
+		self.assertEqual(audit_page(self.root, "qmclient"), [])
+		self.replace("src/game/client/components/menus.h", '"qm-social"', '"unrelated"')
+		errors = audit_page(self.root, "qmclient")
+		self.assertTrue(any("qm-social: catalog page route missing" in error for error in errors))
+		self.assertTrue(any("qm-social: registry/navigation entry missing" in error for error in errors))
 
 	def test_explicit_category_accessor_cannot_return_another_list(self):
-		self.make_page("general")
-		self.replace("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", "return s_vGeneralCards;", "return s_vOtherCards;")
-		self.assertTrue(any("catalogue category entry missing" in error for error in audit_page(self.root, "general")))
+		self.make_page("tee")
+		self.replace("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", "return s_vTeeCards;", "return s_vOtherCards;")
+		self.assertTrue(any("catalogue category entry missing" in error for error in audit_page(self.root, "tee")))
 
 	def test_duplicate_explicit_category_card_is_rejected(self):
-		self.make_page("general")
-		self.replace("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", '"deck:general-game"', '"deck:general-game", "deck:general-game"')
-		self.assertTrue(any("catalogue category entry missing or duplicated" in error for error in audit_page(self.root, "general")))
+		self.make_page("tee")
+		self.replace("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", '"deck:tee-identity"', '"deck:tee-identity", "deck:tee-identity"')
+		self.assertTrue(any("catalogue category entry missing or duplicated" in error for error in audit_page(self.root, "tee")))
 
-	def test_missing_explicit_category_delegation_is_rejected(self):
+	def test_missing_registry_category_delegation_is_rejected(self):
 		self.make_page("controls")
-		self.replace(_PAGE_SOURCE["controls"], "qm_card_catalog::ControlsCardStableIds()", "OtherCards()")
-		self.assertTrue(any("category delegation missing" in error for error in audit_page(self.root, "controls")))
+		self.replace(_PAGE_SOURCE["controls"], 'qm_card_catalog::CatalogPageStableIds("controls")', "OtherCards()")
+		self.assertTrue(any("catalog page delegation missing" in error for error in audit_page(self.root, "controls")))
 
 	def test_warlist_single_registry_card_is_the_migration_terminal_state(self):
 		self.assertEqual(audit_page(self.make_page("tclient_warlist"), "tclient_warlist"), [])

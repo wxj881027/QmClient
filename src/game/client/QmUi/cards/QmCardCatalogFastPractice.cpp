@@ -32,7 +32,7 @@ void CMenus::RenderQmFastPracticeContent(CUIRect &Content, float LineHeight, flo
 		if(Flow.Control("fast-practice-main-world-alpha", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, "fast-practice-main-world-alpha", &LabelColumn, Localize("Main-world ghost opacity"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "fast-practice-main-world-alpha", &LabelColumn, Localize("Main-world ghost opacity"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_MainWorldAlphaInputId, &Row, &g_Config.m_QmFastPracticeMainWorldAlpha, &LabelColumn);
 			RenderQmSettingsSliderWithValueInput(&s_MainWorldAlphaInputId, ControlColumn, &g_Config.m_QmFastPracticeMainWorldAlpha, 0, 100, "%", PrewarmOnly);
 		}

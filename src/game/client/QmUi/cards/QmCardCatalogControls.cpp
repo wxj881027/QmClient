@@ -57,7 +57,7 @@ const char *CMenusSettingsControls::BindGroupCardStableId(const EBindOptionGroup
 	static constexpr const char *s_apStableIds[(int)EBindOptionGroup::NUM] = {
 		"deck:controls-movement",
 		"deck:controls-weapon",
-		"deck:controls-voting",
+		"deck:controls-miscellaneous",
 		"deck:controls-chat",
 		"deck:controls-dummy",
 		"deck:controls-miscellaneous",
@@ -83,11 +83,12 @@ int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const ch
 	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect);
 }
 
-bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags)
+bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags, const char *pSuffix)
 {
 	const float BodySize = m_CardMetrics.m_BodySize;
 	ui_widget::SNumericFieldOptions Options;
 	Options.m_pLabel = pLabel;
+	Options.m_pSuffix = pSuffix;
 	Options.m_pScale = pScale;
 	Options.m_Flags = Flags;
 	Options.m_FontSize = BodySize;
@@ -104,7 +105,7 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 	CSettingsContentLayoutFlow Flow(View);
 	for(CBindOption &BindOption : m_vBindOptions)
 	{
-		if(BindOption.m_Group != Group)
+		if(BindOption.m_Group != Group && !(Group == EBindOptionGroup::MISCELLANEOUS && BindOption.m_Group == EBindOptionGroup::VOTING))
 		{
 			continue;
 		}
@@ -114,9 +115,7 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		const float Height = m_CardMetrics.m_LineHeight * Count + m_CardMetrics.m_LineSpacing * (Count > 0 ? Count - 1 : 0) + 4.0f;
 		char aRowId[64];
 		str_format(aRowId, sizeof(aRowId), "controls-bind-%d", (int)(&BindOption - m_vBindOptions.data()));
-		const bool HasRow = Flow.Control(aRowId, Height, KeyReaders);
-		Flow.Space(ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing));
-		if(!HasRow)
+		if(!Flow.Control(aRowId, Height, KeyReaders, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 			continue;
 		if(!ReadOnly && m_pCardScrollRegion != nullptr && !m_pCardScrollRegion->AddRect(KeyReaders) && !m_SearchMatchReveal)
 		{
@@ -247,6 +246,11 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 
 	if(Flow.Control("controls-ui-mouse-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
 		DoSettingsControlsNumericField("controls-ui-mouse-sens-label", &g_Config.m_UiMousesens, &g_Config.m_UiMousesens, Button, Localize("UI mouse sens."), 1, 500, &CUi::ms_LogarithmicScrollbarScale);
+
+	if(Flow.Control("tclient-cursor-scale", m_CardMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(m_CardMetrics.m_LineSpacing)))
+		DoSettingsControlsNumericField("tclient-cursor-scale", &g_Config.m_QmCursorScale, &g_Config.m_QmCursorScale, Button, Localize("Ingame cursor scale"), 0, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
+	if(Flow.Control("tclient-cursor-rotation", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		DoSettingsControlsNumericField("tclient-cursor-rotation", &g_Config.m_QmCursorRotation, &g_Config.m_QmCursorRotation, Button, Localize("Ingame cursor rotation"), -720, 720, &CUi::ms_LinearScrollbarScale, 0, "deg/s");
 }
 
 void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
@@ -517,7 +521,7 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 	for(int GroupIndex = 0; GroupIndex < (int)EBindOptionGroup::NUM; ++GroupIndex)
 	{
 		const EBindOptionGroup Group = static_cast<EBindOptionGroup>(GroupIndex);
-		if(str_comp(pStableId, BindGroupCardStableId(Group)) != 0)
+		if(Group == EBindOptionGroup::VOTING || str_comp(pStableId, BindGroupCardStableId(Group)) != 0)
 			continue;
 
 		Out.m_Render = [this, Group, ReadOnly](CUIRect Rect) { RenderSettingsBinds(Group, Rect, ReadOnly); };

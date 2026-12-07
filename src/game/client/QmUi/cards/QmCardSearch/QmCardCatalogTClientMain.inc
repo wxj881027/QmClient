@@ -3,14 +3,12 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_anti_latency_tools[] = {
 		{Localizable("Anti Latency Tools"), nullptr, "延迟补偿工具"},
-		{Localizable("Base prediction margin"), nullptr, "基础预测量"},
 		{Localizable("Delay before reduction"), nullptr, "降低前延迟"},
 		{Localizable("Dont predict other players if you are frozen"), nullptr, "被冻结时不预测其他玩家"},
 		{Localizable("Frozen prediction margin"), nullptr, "冻结时预测量"},
 		{Localizable("Maximum reduction"), nullptr, "最大降低量"},
 		{Localizable("Reduce prediction while frozen"), nullptr, "冻结时降低预测量"},
 		{Localizable("Use a fixed prediction margin while frozen"), nullptr, "冻结时使用固定预测量"},
-		{nullptr, "cl_prediction_margin", nullptr},
 		{nullptr, "qm_pred_margin_in_freeze", nullptr},
 		{nullptr, "qm_pred_margin_in_freeze_amount", nullptr},
 		{nullptr, "qm_remove_anti", nullptr},
@@ -37,20 +35,6 @@ namespace
 		{nullptr, "qm_bg_draw_width", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("tclient:background-draw", tclient_background_draw);
-}
-
-// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_execute_on_join[] = {
-		{Localizable("Delay"), nullptr, "延迟"},
-		{Localizable("Execute before connecting"), nullptr, "连接前执行"},
-		{Localizable("Execute on connect"), nullptr, "连接时执行"},
-		{nullptr, "qm_execute_on_connect", nullptr},
-		{nullptr, "qm_execute_on_join", nullptr},
-		{nullptr, "qm_execute_on_join_delay", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:execute-on-join", tclient_execute_on_join);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
@@ -141,20 +125,15 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_hud[] = {
 		{Localizable("Font size"), nullptr, "字体大小"},
-		{Localizable("Freeview cursor opacity"), nullptr, "自由旁观光标不透明度"},
 		{Localizable("HUD"), nullptr, "HUD"},
 		{Localizable("Horizontal position"), nullptr, "水平位置"},
 		{Localizable("Notify when only one tee is still alive:"), nullptr, "当只剩一名存活者时提示："},
 		{Localizable("Screen center line color"), nullptr, "屏幕中心线颜色"},
 		{Localizable("Screen center line width"), nullptr, "屏幕中心线宽度"},
-		{Localizable("Show compact vote HUD"), nullptr, "显示小型投票 HUD"},
 		{Localizable("Show position and angle (mini debug)"), nullptr, "显示位置和角度（小型调试）"},
-		{Localizable("Show the cursor while free spectating"), nullptr, "自由观战时显示光标"},
 		{Localizable("Show the screen center line"), nullptr, "显示屏幕中心线"},
 		{Localizable("Vertical position"), nullptr, "垂直位置"},
 		{Localizable("You're the last one!"), nullptr, "就你一个啦！"},
-		{nullptr, "qm_cursor_in_spec", nullptr},
-		{nullptr, "qm_cursor_in_spec_alpha", nullptr},
 		{nullptr, "qm_last_notify", nullptr},
 		{nullptr, "qm_last_notify_color", nullptr},
 		{nullptr, "qm_last_notify_size", nullptr},
@@ -162,7 +141,6 @@ namespace
 		{nullptr, "qm_last_notify_x", nullptr},
 		{nullptr, "qm_last_notify_y", nullptr},
 		{nullptr, "qm_mini_debug", nullptr},
-		{nullptr, "qm_mini_vote_hud", nullptr},
 		{nullptr, "qm_show_center", nullptr},
 		{nullptr, "qm_show_center_color", nullptr},
 		{nullptr, "qm_show_center_width", nullptr},
@@ -277,7 +255,7 @@ namespace
 		{Localizable("Black"), nullptr, "黑色"},
 		{Localizable("Pulse"), nullptr, "脉冲"},
 		{Localizable("Rainbow"), nullptr, "彩虹"},
-		{Localizable("Rainbow Tees"), nullptr, "彩虹色 Tee"},
+		{Localizable("Rainbow Tees"), "qm_rainbow_tees", "彩虹色 Tee"},
 		{Localizable("Legacy team colors"), nullptr, "旧版队伍配色"},
 		{Localizable("Rainbow hook"), nullptr, "彩虹色钩索"},
 		{Localizable("Rainbow others"), nullptr, "将彩虹带给每个人！"},
@@ -288,9 +266,11 @@ namespace
 		{nullptr, "qm_rainbow_mode", nullptr},
 		{nullptr, "qm_rainbow_others", nullptr},
 		{nullptr, "qm_rainbow_speed", nullptr},
-		{nullptr, "qm_rainbow_tees", nullptr},
 		{nullptr, "qm_old_team_colors", nullptr},
 		{nullptr, "qm_rainbow_weapon", nullptr},
+		{Localizable("Also apply to dummy"), "qm_cycle_tee_hue_dummy", "同时应用到分身"},
+		{Localizable("Cycle custom Tee hue"), "qm_cycle_tee_hue", "循环自定义 Tee 色调"},
+		{Localizable("Hue speed"), "qm_cycle_tee_hue_speed", "变色速度"},
 	};
 	QM_CARD_SEARCH_REGISTER("tclient:rainbow", tclient_rainbow);
 }
@@ -363,19 +343,31 @@ namespace
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-
-// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_visual_nameplates[] = {
-		{Localizable("Show country flags in nameplates"), nullptr, "在玩家昵称旁显示国旗"},
-		{Localizable("Show ping colored circle in nameplates"), nullptr, "在玩家昵称旁显示延迟颜色圆圈"},
-		{Localizable("Show skin names in nameplate"), nullptr, "在玩家昵称旁显示皮肤名"},
-		{nullptr, "qm_nameplate_country", nullptr},
-		{nullptr, "qm_nameplate_ping_circle", nullptr},
-		{nullptr, "qm_nameplate_skins", nullptr},
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_visual_effects[] = {
+		{Localizable("All"), nullptr, "全体"},
+		{Localizable("Blue"), nullptr, "蓝色"},
+		{Localizable("Enable Jelly Tee"), nullptr, "启用 Q 弹 Tee 果冻变形 果冻弹跳"},
+		{Localizable("Fake CTF flags"), nullptr, "伪 CTF 旗帜"},
+		{Localizable("Jelly duration"), nullptr, "回弹时长"},
+		{Localizable("Jelly others"), nullptr, "其他玩家也使用 Q 弹 Tee"},
+		{Localizable("Jelly strength"), nullptr, "Q 弹强度"},
+		{Localizable("None"), nullptr, "无"},
+		{Localizable("Red"), nullptr, "红色"},
+		{Localizable("Self"), nullptr, "自身"},
+		{Localizable("Smaller tees"), nullptr, "小尺寸 Tee"},
+		{Localizable("Tiny Tee Size"), nullptr, "迷你 Tee 大小"},
+		{nullptr, "qm_fake_ctf_flags", nullptr},
+		{nullptr, "qm_indicator_tees_size", nullptr},
+		{nullptr, "qm_jelly_tee", nullptr},
+		{nullptr, "qm_jelly_tee_duration", nullptr},
+		{nullptr, "qm_jelly_tee_others", nullptr},
+		{nullptr, "qm_jelly_tee_strength", nullptr},
+		{nullptr, "qm_tiny_tees", nullptr},
+		{nullptr, "qm_tiny_tees_others", nullptr},
 	};
-	QM_CARD_SEARCH_REGISTER("tclient:visual-nameplates", tclient_visual_nameplates);
+	QM_CARD_SEARCH_REGISTER("tclient:visual-effects", tclient_visual_effects);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。

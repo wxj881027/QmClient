@@ -98,16 +98,9 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	PrepareSettingsCards(ResolveSettingsContentMetrics(MainView.w), ReadOnly, Ui()->MeasurementOnly() ? nullptr : &m_SettingsScrollRegion);
 	LogControlsPerfStage(GameClient()->Client(), "controls_tab_shell", ShellTimer.ElapsedMs(), false, "page=controls");
 
-	// 控制页只有一行三个并列页签：「控制 / 指令工坊 / CFG」。
-	// 绑定编辑卡（键盘、参数与配置持久化）作为第二个页签承载，标准控制卡片里
-	// 不再复制一套绑定状态；指令工坊与 CFG 文本编辑器则直接复用各自的页面入口。
-	// 页签行沿用其他设置页的高度与上下间距，只在最外层解析一次子页签布局：
-	// 页签行以下就是内容区，不再有第二行页签，也就没有第二份高度与间距。
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, m_CardMetrics.m_UiScale);
 	CUIRect TabBar = SubTabs.m_TabBarRect;
 	MainView = SubTabs.m_ContentRect;
-	// 三个页签整行等分：等宽是胶囊滑块与槽位逐格对齐的前提，也保证页签始终排在
-	// 同一行 —— 按文字宽度排版会让「指令工坊」把后面的页签挤到下一行。
 	CUIRect aTabSlots[static_cast<size_t>(ETab::NUM)];
 	CUIRect TabRemainder = TabBar;
 	const float TabWidth = std::max(0.0f, TabBar.w) / static_cast<float>(ETab::NUM);
@@ -115,19 +108,29 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 		TabRemainder.VSplitLeft(TabWidth, &aTabSlots[Index], &TabRemainder);
 	const int ActiveTab = static_cast<int>(m_Tab);
 	const int SelectedTab = ui_widget::CapsuleTabBar(GameClient()->m_Menus.TabBarUiContext(), MakeUiScopeHash("settings_controls_tabs_capsule"), aTabSlots, static_cast<int>(ETab::NUM), ActiveTab, GameClient()->m_Menus.SettingsCapsuleTabBarStyle());
-	if(!ReadOnly && SelectedTab >= 0)
+	if(!ReadOnly && SelectedTab >= 0 && SelectedTab != ActiveTab)
+	{
 		m_Tab = static_cast<ETab>(SelectedTab);
+		auto &Menus = GameClient()->m_Menus;
+		if(Menus.m_SettingsCardDeckDisplayState.EnterView(Menus.CurrentSettingsCardDisplayViewKey()))
+			Menus.m_SettingsCardDeck.BeginDisplayCycle(++Menus.m_SettingsCardDeckDisplayCycle, true);
+		Menus.m_SettingsTextContextTab = SelectedTab;
+		Menus.m_SettingsTextContextSubtab = SelectedTab;
+	}
 	static CButtonContainer s_aControlsTabs[static_cast<size_t>(ETab::NUM)] = {};
 	// 选中态由 CapsuleTabBar 的滑块承担，DoButton_MenuTab 只负责文字与 hover 反馈。
-	const char *const apTabLabels[] = {Localize("Controls"), Localize("Command Workshop"), Localize("CFG")};
+	const char *const apTabLabels[] = {Localize("Controls / Bindings"), Localize("Config"), Localize("Command Workshop"), Localize("CFG")};
 	static_assert(sizeof(apTabLabels) / sizeof(apTabLabels[0]) == static_cast<size_t>(ETab::NUM), "control tab labels must match ETab");
 	for(size_t Index = 0; Index < static_cast<size_t>(ETab::NUM); ++Index)
-		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * m_CardMetrics.m_UiScale, true);
 
 	if(m_Tab != ETab::CONTROLS)
 	{
 		switch(m_Tab)
 		{
+		case ETab::CONFIGS:
+			GameClient()->m_Menus.RenderSettingsCatalogPage(MainView, "controls-configs", ReadOnly);
+			break;
 		case ETab::WORKSHOP:
 			GameClient()->m_Menus.RenderSettingsBindWorkshop(MainView, ReadOnly);
 			break;
@@ -237,7 +240,6 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	CPerfTimer BindListTimer;
 	uint64_t CardLayoutRevision = SettingsCardsRevision(ReadOnly);
 	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (s_aCollapsed[static_cast<int>(qm_module::EQmModuleId::KeyBinds)] ? 1u : 0u);
-	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(GameClient()->m_Menus.m_SettingsCardDeckDisplayCycle, GameClient()->m_Menus.m_MenuTextPoolGeneration, MainView.w, CardLayoutRevision);
 	qm_card_catalog::SQmCardBuildContext CardBuild;
 	CardBuild.m_pMenus = &GameClient()->m_Menus;
 	CardBuild.m_ReadOnly = ReadOnly;
@@ -248,8 +250,11 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	CardBuild.m_pCollapsed = s_aCollapsed.data();
 	CardBuild.m_pCollapseButtons = s_aCollapseButtons.data();
 	CardBuild.m_pToggleCollapsed = ToggleCollapsed;
-	const auto BuildDefinitions = [CardBuild](std::vector<SSettingsCardDefinition> &vCards) {
-		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::ControlsCardStableIds(), vCards);
+	const auto &vCardIds = qm_card_catalog::CatalogPageStableIds("controls");
+	CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ qm_card_catalog::QmCardRenderHook::PrepareTClientCards(CardBuild, vCardIds);
+	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(GameClient()->m_Menus.m_SettingsCardDeckDisplayCycle, GameClient()->m_Menus.m_MenuTextPoolGeneration, MainView.w, CardLayoutRevision);
+	const auto BuildDefinitions = [CardBuild, &vCardIds](std::vector<SSettingsCardDefinition> &vCards) {
+		qm_card_catalog::BuildCards(CardBuild, vCardIds, vCards);
 	};
 	if(!ReadOnly && m_SearchMatchReveal && !m_vSearchMatches.empty() && m_CurrentSearchMatch >= 0 && m_CurrentSearchMatch < (int)m_vSearchMatches.size())
 	{

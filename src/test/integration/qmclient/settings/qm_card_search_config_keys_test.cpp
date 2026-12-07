@@ -1,6 +1,7 @@
 #include <base/str.h>
 
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/cards/QmCardCatalog.h>
 
 #include <gtest/gtest.h>
 
@@ -16,9 +17,9 @@ namespace
 	};
 
 	constexpr SSearchCase s_aCases[] = {
-		{"dummy_country", "cl_dummy_country", "deck:player-country"},
-		{"dummy_clan", "cl_dummy_clan", "deck:player-identity"},
-		{"dummy_name", "cl_dummy_name", "deck:player-identity"},
+		{"dummy_country", "cl_dummy_country", "deck:tee-identity"},
+		{"dummy_clan", "cl_dummy_clan", "deck:tee-identity"},
+		{"dummy_name", "cl_dummy_name", "deck:tee-identity"},
 	};
 }
 
@@ -51,8 +52,67 @@ TEST(QmCardSearchConfigKeys, FormerSearchTermsUseCurrentConfigNamesAsMatchKeys)
 			return str_comp(Candidate.m_pStableId, Case.m_pCard) == 0;
 		});
 		ASSERT_NE(Result, vResults.end());
-		EXPECT_NE(std::find(Result->m_vMatches.begin(), Result->m_vMatches.end(), Case.m_pConfigKey), Result->m_vMatches.end());
+		EXPECT_STREQ(Result->m_Target.m_pTab, "tee");
 		EXPECT_NE(std::find(Result->m_vMatchKeys.begin(), Result->m_vMatchKeys.end(), Case.m_pConfigKey), Result->m_vMatchKeys.end());
+	}
+}
+
+TEST(QmCardSearchConfigKeys, RetiredPlayerCardsResolveTheEditorForTheActiveProtocol)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	EXPECT_TRUE(qm_card_catalog::CatalogPageStableIds("player").empty());
+	for(const char *pOldId : {"deck:player-identity", "deck:player-country"})
+	{
+		const auto *pOld = qm_card_registry::FindByStableId(pOldId);
+		ASSERT_NE(pOld, nullptr);
+		EXPECT_STREQ(qm_card_registry::ResolveCardNavigationTarget(*pOld, Model).m_pStableId, "deck:tee-identity");
+		const auto SixupTarget = qm_card_registry::ResolveCardNavigationTarget(*pOld, Model, true);
+		EXPECT_STREQ(SixupTarget.m_pTab, "tee7");
+		EXPECT_STREQ(SixupTarget.m_pStableId, "deck:tee7-editor");
+	}
+	for(const char *pQuery : {"player_name", "cl_dummy_country", "Choose country flag"})
+	{
+		SCOPED_TRACE(pQuery);
+		const auto vResults = qm_card_registry::SearchCards(pQuery, Model, true);
+		EXPECT_EQ(std::count_if(vResults.begin(), vResults.end(), [](const auto &Result) {
+			return str_comp(Result.m_pStableId, "deck:tee7-editor") == 0 && str_comp(Result.m_Target.m_pTab, "tee7") == 0;
+		}), 1);
+	}
+}
+
+TEST(QmCardSearchConfigKeys, MovedConfigKeysLocateTheirVisibleControlLabels)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	struct SCase
+	{
+		const char *m_pKey;
+		const char *m_pCard;
+		const char *m_pTab;
+		const char *m_pLabel;
+	};
+	constexpr SCase aCases[] = {
+		{"qm_ui_scale", "deck:graphics-theme", "graphics-visual", "UI scale"},
+		{"qm_hook_countdown", "qm:timers", "hud", "Enable hook countdown"},
+		{"qm_voice_enable", "qm:voice", "qm-social", "Enable voice"},
+		{"cl_run_on_join", "deck:ddnet-miscellaneous", "ddnet", "Run on join"},
+		{"qm_cycle_tee_hue", "tclient:rainbow", "tee-effects", "Cycle custom Tee hue"},
+		{"qm_emoticon_shadow", "qm:emoticons", "qm-social", "Emoticon shadow"},
+		{"qm_steam_auto_launch", "deck:general-client", "general", "Launch Steam automatically when starting externally"},
+	};
+	for(const auto &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pKey);
+		const auto vResults = qm_card_registry::SearchCards(Case.m_pKey, Model);
+		const auto Result = std::find_if(vResults.begin(), vResults.end(), [&](const auto &Candidate) {
+			return str_comp(Candidate.m_pStableId, Case.m_pCard) == 0;
+		});
+		ASSERT_NE(Result, vResults.end());
+		EXPECT_STREQ(Result->m_Target.m_pTab, Case.m_pTab);
+		EXPECT_STREQ(Result->m_Target.m_pStableId, Case.m_pCard);
+		EXPECT_NE(std::find(Result->m_vMatchKeys.begin(), Result->m_vMatchKeys.end(), Case.m_pKey), Result->m_vMatchKeys.end());
+		EXPECT_NE(std::find(Result->m_vMatchKeys.begin(), Result->m_vMatchKeys.end(), Case.m_pLabel), Result->m_vMatchKeys.end());
 	}
 }
 

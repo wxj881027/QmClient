@@ -9,17 +9,15 @@
 "Active disconnect" leaves the server without closing the client, so bind it only for deliberate use.
 "Advanced options" adds category filters and colors; join, version, rules and help texts still stay in chat.
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
+"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 "Default (software)" is x264: CPU only, best quality, slowest.
 "Hammer Mode" applies even with both animations off, so check it if your hammer keeps turning with the cursor.
 "Hide player messages" removes the whole line, including team chat that merely mentions a blocked word.
 "Hook strength scope" limits which players get the marker, so pick "All" if it seems missing.
-"Ingame mouse sens." changes your aim, so adjust it in small steps and test it on a warm-up map.
-"None" hides all name plates including your own team, so choose "Others" if you only want a cleaner screen.
 "Scoreboard filter" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty.
 "Show on key" needs a key bound to +showweapontrajectory; if nothing appears, switch to "Always show".
 "Switch weapon on pickup" grabs whatever you walk over, which can override the weapon you wanted to keep.
-"Use original style" hides the color and countdown options below it.
 "X alignment hint with me" colors another player's X after it matches yours for the set "Detection time".
 %.0f Bps
 %.2f KiB
@@ -164,7 +162,6 @@ A ready-made look: the LXGW WenKai font, UI size, animations, panel transparency
 A save is already being restored. Please wait.
 A screenshot with this name already exists
 A Tee
-A very large cursor can hide small UI elements underneath it.
 A vote is currently active.
 A war group already has this name
 Abort
@@ -183,8 +180,6 @@ Active moderator mode enabled for you.
 Active: Fire
 Active: Hook
 Add
-Add [group] [clan] [reason]:
-Add [group] [name] [reason]:
 Add a bind to the bindwheel
 Add a chat bind
 Add a clan war entry
@@ -207,7 +202,6 @@ Add a profile
 Add a queue preset
 Add a rcon key
 Add a server as a favorite
-Add a shortcut, then use it in chat to send the text.
 Add a skin as a favorite
 Add a skin to a dummy queue preset
 Add a skin to a queue preset
@@ -235,21 +229,15 @@ Add Item
 Add keyframe
 Add latency for antiping (0 to disable)
 Add one
-Add one shortcut per message; it is used when the target is on the list.
 Add options below
-Add or edit entries, then use the bind in chat to send the text.
 Add or update a bind wheel
 Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-Add team clan:
-Add team name:
 Add the entire clan '%s' to '%s'
 Add to blocked words
 Add to queue
 Add to war list
-Add war clan:
-Add war name:
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 Added
 Added %d missing required slot(s).
@@ -259,13 +247,11 @@ Added to the main tee identity menu.
 Additional headers for register endpoint, comma-separated "header:value" pairs
 Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
-Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
 Adds a specific war entry
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 Adds default chat binds
 Adds dummy key, hammer, control and copy status to the HUD, plus your own bind status list.
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
-Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status.
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 Adjust DDNet gameplay indicators and assists
 Adjust DDRace-specific HUD indicators
@@ -380,6 +366,7 @@ Anything smaller than the window supersamples: the frame is drawn at window size
 API key
 APP ID
 Appearance
+Appearance of help bubbles
 Append saved word list chunk
 Append to log file instead of overwriting
 Apple
@@ -526,7 +513,6 @@ Auto-translation mode (0=Trigger on common source languages only, 1=Always trans
 Automate demos, screenshots, and match exports
 Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint.
 Automatic (Shengyan service)
-Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 Automatic effect LOD when crowded
 Automatic game-end scoreboard screenshot
@@ -741,7 +727,6 @@ Call vote
 Camera
 Camera drift intensity (0-200)
 Camera drift smoothness (0=instant, 100=smoothest)
-Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio.
 Camera follow cursor dead zone
 Camera follow cursor factor
 Camera movement transition amount, 0=instant, 100=slow and smooth
@@ -826,10 +811,10 @@ Changes how the vote menu looks and how you interact with running votes.
 Changes the font used by the menus and how large the in-game cursor is drawn.
 Changes: %d
 Changing name to %s near finish
+Character effects
 Chat
 Chat background color
 Chat beep volume
-Chat Binds
 Chat box width
 Chat bubble
 Chat bubble background color
@@ -841,6 +826,7 @@ Chat bubble text color
 Chat bubble transparency (0-100)
 Chat command
 Chat command (e.g. showall 1)
+Chat completion appearance
 Chat emoji completion
 Chat export cancelled
 Chat export failed
@@ -899,6 +885,7 @@ Choose default eyes when joining a server
 Choose export name first.
 Choose flag
 Choose folder
+Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 Choose Logo (PNG / WebP)
 Choose skin
 Choose the language used by the client
@@ -958,7 +945,6 @@ Clear recent skins
 Clear remote console
 Clearable text...
 Clears the voting options
-Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 Click a language in the list to apply it right away; the flag on the left shows which one is selected.
 Click a row such as "HDF" or "Left jump", press the key you want, and use the trash icon to remove a bind.
@@ -972,7 +958,6 @@ Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and pres
 Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
-Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
 Click to add this community to favorites
 Click to copy map name
 Click to copy the map name
@@ -1029,6 +1014,7 @@ Color tee outlines by team for spectating
 Colorize ping on scoreboard
 Colors
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
+Colors for chat command and emoji completion
 Colors of the hook collision line, in case of a possible collision with:
 Colors the scoreboard rows: authenticated players, players of the same clan, friends, and clan members in the friends list.
 Colors too close to the map background are hard to read while moving.
@@ -1092,6 +1078,7 @@ Configure game and client preferences
 Configure ghost recording and playback tools
 Configure health, ammo, timer, and race HUD
 Configure HJ unfreeze assistance
+Configure hook and switch countdowns
 Configure hook range and collision guide lines
 Configure HUD island appearance
 Configure identity, chat, assets, and custom bind menus
@@ -1158,6 +1145,8 @@ Console color scheme
 Console color scheme: 0=modern terminal, 1=classic PowerShell, 2=custom, 3+=Windows Terminal schemes
 Console command
 Console command color
+Console command executed after joining server
+Console command executed before connecting to server
 Console font size
 Console line spacing
 Console link color
@@ -1193,11 +1182,11 @@ Controller axis tolerance for jitter
 Controller GUID of the active controller
 Controller jitter tolerance
 Controls
+Controls / Bindings
 Controls demo recording and playback behavior.
 Controls how the settings cards themselves are drawn: card background, border and the rainbow title effect.
 Controls laser shape, glow and animation.
 Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur.
-Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers.
 Converse
 Converse with the last person you whispered to (private message)
 Convert threads
@@ -1335,7 +1324,6 @@ Cut interval
 Cut length
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 Cut segments
-Cute:
 Cyber
 Cycle custom Tee hue
 Cycle custom Tee hue for dummy simultaneously
@@ -1563,7 +1551,6 @@ Do not set this variable, instead create a ddnet-serverlist-urls.cfg next to set
 Do not set, used to mark official tutorial server
 Do not show Tees visible on screen
 Do not translate server messages
-Do not use it to spam: servers may punish repeated automatic messages.
 Document too large for the editor (%d of %d bytes)
 Done
 Donor (drag parts from left)
@@ -1718,6 +1705,7 @@ Dump zone tuning in zone x
 dumps all sqlservers readservers = r, writeservers = w
 Dumps the antibot status
 Duplicate
+Duplicate chat shortcut title
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
@@ -1756,7 +1744,6 @@ Edit individual Tee 7 skin parts
 Edit note
 Edit player and dummy identity information
 Edit skin texture
-Edit the name and clan fields; the dummy keeps its own values.
 Edit touch controls
 Editing (all-intra H.264 / MP4)
 Editing: %s
@@ -1767,7 +1754,6 @@ Efficient sharing (HEVC / MP4)
 Elastic
 Elastic back
 Elastic feel of the ESC menu sliding in from the top
-Elements too close to the edges overlap on ultrawide screens.
 Elevated
 Emoji completion
 Emote
@@ -1908,11 +1894,10 @@ Enable team chat message sound
 Enable team chat sound
 Enable Tee trail
 Enable tee trails
-Enable the badges you want; tune the nameplate size where it overlaps the game view.
-Enable the DDRace elements you use and set their scale.
 Enable the finished indicator and wait for player data
 Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then set the icon size and the maximum number of rows.
 Enable the guide line, then set its length, style and colors.
+Enable the hook countdown to customize its size, colors, and endless-hook indicator.
 Enable the indicator; choose its distance mode and whether war-list players get a different color.
 Enable the message types you want and choose their colors.
 Enable the outlines, choose color and thickness, then test on a map with many different tiles.
@@ -2113,12 +2098,10 @@ Fairly fast encode
 Fake CTF flags
 Fallback group
 Fast encode
-Fast flashing colors are hard to read, so keep the speed moderate.
 Fast input
 Fast input (reduce visual latency)
 Fast input changes how inputs are timed, so disable it if a server reports unusual behavior.
 Fast input others
-Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line.
 Fast practice
 Fast, lightweight blur with a softer approximation.
 Faster export playback
@@ -2185,7 +2168,6 @@ Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
 Fit view
-Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
 Flag captured
@@ -2193,8 +2175,6 @@ Flag dropped
 Flag grab: enemy side
 Flag grab: player side
 Flag returned
-Flags are cosmetic and can be hidden by other clients.
-Flip:
 Flow library
 Flow loaded
 Fluid
@@ -2307,7 +2287,6 @@ Fullscreen
 Fully block enemy players
 Fun
 Function row
-Functions
 Game
 Game / predicted tick
 Game assets
@@ -2694,9 +2673,7 @@ Ingame cursor scale
 Ingame mouse sens.
 Initializing assets
 Initializing components
-Initializing layers
 Initializing map layers
-Initializing map logic
 Ink: Paper Bloom
 Input
 Input device
@@ -2821,7 +2798,6 @@ Keep hook when teleporting
 Keep inside game window
 Keep it small and in a corner; a large overlay covers the map and hides what matters.
 Keep it small and near an edge: the hint draws over the map and can cover the tile you are aiming at.
-Keep messages short so they fit in one chat line.
 Keep square inside game window
 Keep the defaults unless you play with high ping; then try one option at a time and compare.
 Keep the feeling of the maximum cursor distance independent of resolution
@@ -2947,7 +2923,6 @@ Legacy settings card collapse states migrated
 Legacy team colors
 Legacy wheel
 Length
-Lenny:
 Let server start ghost
 Let server start race recorder
 Let's play together!
@@ -3021,8 +2996,6 @@ Loading Demo
 Loading demo file from storage
 Loading demo files
 Loading demo info
-Loading ghost files
-Loading map
 Loading map file from storage
 Loading map tags…
 Loading maps…
@@ -3101,9 +3074,6 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 Manage personal identities and add identity entries to bind menus
 Manage the skin rotation queue
-Manages additional custom chat shortcuts that do not belong to the other groups.
-Manages chat shortcuts aimed at players on your war list.
-Manages the kaomoji shortcuts used by chat binds.
 Manga: Ink Slash
 Manual
 Manual concurrency: %d
@@ -3353,7 +3323,6 @@ Mute weapon sounds
 Mute weapon switch sound
 Mute when not active
 Mute when window inactive
-Mute:
 Muted
 Muted players
 my_%s
@@ -3416,7 +3385,6 @@ Nameplate weak hook icon color
 Nameplate X alignment hint duration window (ms)
 Nameplate X alignment hint highlight color
 Nameplates
-Names are sent to the server and shown to other players.
 Native scale (1.0)
 Navigation
 Need to have started the map to swap with a player.
@@ -3715,7 +3683,6 @@ Optional export range in seconds. Leave empty to export the whole demo.
 Optional reason (can appear under the name plate)
 Optional start and end time in seconds. Leave both empty to export the whole demo.
 Options
-Options here affect networking or identity; test on a server before using them in matches.
 Or visit DDNet.org
 Original
 Original and translation
@@ -3835,7 +3802,6 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 Phrase
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 Pick a color preset or a custom color, then choose regular or bold weight.
-Pick a country for each player.
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
 Pick a key and edit the bind command
@@ -4362,8 +4328,6 @@ Remote console password (full access)
 Remote console password for helper (limited access)
 Remote console password for moderator (limited access)
 Remove
-Remove [group] [clan]:
-Remove [group] [name]:
 Remove a bind from the bindwheel
 Remove a chat bind
 Remove a clan war entry
@@ -4392,11 +4356,6 @@ Remove Item
 Remove Logo
 Remove right to vote from player with client ID
 Remove right to vote from player with IP address
-Remove shortcuts you no longer use to keep the list readable.
-Remove team clan:
-Remove team name:
-Remove war clan:
-Remove war name:
 Removed %s from friends
 Removes all bindwheel binds
 Removes all chat binds
@@ -4452,6 +4411,7 @@ Repeat the replacement character per UTF-8 byte in custom word lists or per char
 Replace
 Replace all
 Replace all friends
+Replace binding
 Replace entity and wall textures with procedural fills and effects
 Replace mode
 Replace mode 0=Regex 1=Full 2=Both
@@ -4561,7 +4521,6 @@ Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep o
 Revert
 Review and edit custom key bindings
 Review and reset changed configuration values
-Review the entries and change only what you understand; defaults are tuned for normal play.
 Reviews configuration values that differ from their defaults and resets them.
 Rewind practice world
 RGB
@@ -4609,7 +4568,6 @@ Run on join
 Run profiler to check 3D/2D array texture sampling works correctly
 Run selected commands after joining a server
 Run server
-Runs commands automatically when you connect to a server, split into a connect part and a join part.
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 Sakura
 Sakura Pink
@@ -4653,7 +4611,6 @@ Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
 Saved
-Saved and applied %d binds
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
@@ -4764,7 +4721,6 @@ Selected node
 Selected timertype is not supported by your client
 Selecting download source...
 Selection
-Selects the country flag shown for you and for the dummy.
 Self
 Self and dummy
 Self and friends
@@ -4793,7 +4749,6 @@ Sending locally, suggest the other party unmute or confirm they can receive
 Sending, waiting for peer echo
 Sends a command to the antibot
 Sends a saved .map file from your client to the public test server and reports progress and errors.
-Sends an automatic chat reply when someone whispers you while you are muted or away.
 Sensitivity only
 Separate Dynamic Island
 Separate with commas
@@ -4862,9 +4817,7 @@ Sets encoder, container and quality in one step: Daily is H.264 + MP4, High qual
 Sets laser colors for weapons and entities.
 Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
-Sets player and dummy name, clan and identity information.
 Sets the position, size and text style of the status bar.
-Sets the scale of the in-game cursor.
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
@@ -4892,7 +4845,6 @@ Sharpen
 Shield pickup range
 Short pain voice
 Short server names
-Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
 Shotgun
 Shotgun / laser pickup
 Shotgun fire
@@ -5287,7 +5239,6 @@ Shows whether each tee can still be hooked, as an icon or a number beside the na
 Shows X and Y coordinates on players' nameplates, for yourself, for other players, or both.
 Shows your tee and dummy side by side so you can set skin, colors and default eyes for each of them.
 Shrink
-Shrug:
 Shuffle skin queue
 Shut down
 Shutdown server when empty
@@ -5506,8 +5457,6 @@ Start recording only on connect
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 Start skin queue from a random position when entering a map
 Start the export paused
-Start with one or two rows; all four at once crowd the corner during a run.
-Starts Steam automatically when the client is launched from outside, so Steam records your playtime.
 Statboard
 State - Toggle
 State - Toggle restore
@@ -5800,7 +5749,6 @@ The force pause timer is now over, you can exit with /spec
 The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 The identity menu is full.
-The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 The map progress bar only fills on Gores maps; the other three lines work on any server.
@@ -5822,7 +5770,6 @@ The selected button is overlapping with other buttons.
 The server is running a non-standard tuning on a pure game type.
 The server rejected the map upload.
 The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
-The two keys that cast your vote: one for yes and one for no.
 The update channel, automatic update checks, install-on-exit behavior and the current update status.
 The watermarked screenshot was saved next to the original
 The width of texture %s is not divisible by %d, or the height is not divisible by %d, which might cause visual bugs.
@@ -5845,6 +5792,7 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 These options only change prediction on your client; what other players see is not affected.
+These references will stop working:
 Thinking controls depend on the model server. Server defaults do not guarantee that thinking is disabled.
 Thinking mode requires a reasoning model
 Thinking parameters
@@ -5892,7 +5840,6 @@ Tick "Auto-connect dummy" to connect the dummy for you, then bind "Solo split ke
 Tick "Dynamic Camera" to turn it on; "Smooth Dynamic Camera" adds glide to its movement, and the weapon switches are separate rows below.
 Tick "Enable 3D background particles", pick a "Particle type", then set "Particle count", "Particle speed" and "Particle color".
 Tick "Enable voice", then open "Advanced options" to pick "Input device" and "Output device"; "Auto unmute when speaking" frees your mute key.
-Tick "Launch Steam automatically when starting externally"; if Steam is not found, type its path or press "Detect Steam again".
 Tick "Position jump hint", then move it with "Horizontal position" and "Vertical position" in percent and pick a readable "Font size".
 Tick "Replace non-friend names with ID", "Replace non-friend skins with default" or "Use default flags on scoreboard"; words come from a "Word list file".
 Tick "Show Gores drown board"; set "Players shown" and "Card opacity", and add "Show player Tee" for avatars.
@@ -5933,6 +5880,7 @@ Timeout in seconds before swap option expires
 Timeout seed
 Timer is displayed in %s
 Timer isn't displayed.
+Timers
 Timestamp
 Tiny Tee Size
 Titanium Silver
@@ -6018,6 +5966,9 @@ Too many nested binds
 Too many nested commands
 Too many translation tasks
 Toolbox page
+Tools
+Tooltip preview
+Tooltips
 Top
 Top left
 Top right
@@ -6037,7 +5988,6 @@ Trail opacity
 Trail width
 Trails add drawing work, so lower the length on low-end machines.
 Translate
-Translate ID:
 Translate keys before interpreting them, respect keyboard layout
 Translate last message (of a given name)
 Translate last message of the person with this id
@@ -6045,7 +5995,6 @@ Translate only when needed
 Translate only when not in target language
 Translate outgoing messages to
 Translate received messages to
-Translate:
 Translated chat text size as a percentage of the original text (50-100)
 Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
@@ -6078,6 +6027,7 @@ Try toggling voice or reconnecting to server
 Trying Axiom auto login
 Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
+Tune additional world and player effects
 Tune in zone a variable to value
 Tune variable to value
 Tune variable to value or show current value
@@ -6117,7 +6067,6 @@ Turns important server prompts and Echo messages into short popups instead of pl
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 Turns the Tee skin outline on or off.
 Tutorial
-Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
 Twinkle strength
 Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
 Type
@@ -6189,7 +6138,6 @@ Unfinished map data not fetched
 Unfinished map data refreshing
 Unfinished maps
 Unfinished maps are shown first
-Unflip:
 Unfreeze
 Unfreeze opacity
 Unfreeze tile outline color
@@ -6224,7 +6172,6 @@ Unmute emoticons
 Unmute player with client ID
 Unmute player with IP address
 Unmute player with list index
-Unmute:
 Unmuted
 Unpin friend
 Unpredictable ghost opacity (0-100)
@@ -6236,7 +6183,6 @@ Unsaved changes
 Unsolo
 Unterminated quote
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
-Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
 Untitled
 Untitled flow
 untitled.cfg
@@ -6363,7 +6309,6 @@ Vertical sync (may cause lag)
 Very fast encode
 Very high
 Very high quality, very slow
-Very long kaomoji are split by the chat length limit.
 Very thick borders make text look blurry; keep them near the defaults.
 Video Background
 Video directory
@@ -6437,7 +6382,6 @@ Vote passed enforced by authorized player
 Vote started automatically
 Vote yes
 Vote yes/no
-Votes often appear while you are still moving, so keep both keys easy to reach.
 Voting
 Vulkan API version: 14=prefer 1.4 then 1.3 then 1.1, 13=prefer 1.3 then 1.1, 11=force 1.1
 Vulkan presentation mode: 0=auto, 1=immediate, 2=mailbox, 3=fifo
@@ -6491,7 +6435,6 @@ Weapon switch duration
 Weapon switch easing
 Weapon switch rotation
 Weapon teleport
-Weapon Trajectory
 Weapon trajectory
 Weapon trajectory helper alpha
 Weapon trajectory helper color
@@ -6593,7 +6536,6 @@ World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file
 Write remote console contents to a text file
 Write the guide here
-Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized.
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 Writing item %d failed
 Written %d items
@@ -6768,7 +6710,6 @@ Zoom to current mouse target
 [card-wiki]	Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.
 [card-wiki]	Client-side prediction and latency compensation: prediction margin, AntiPing and its predicted entities, predicted events, upstream packet redundancy and DSCP traffic marking.
 [card-wiki]	Convenience options for chat, the scoreboard and tune zones.
-[card-wiki]	Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
 [card-wiki]	Enable a music source to display its lyrics.
 [card-wiki]	Highlight held hammer and hook inputs while frozen
 [card-wiki]	Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
@@ -7846,6 +7787,9 @@ Zoom to current mouse target
 [Predefined touch button behaviors]	Spectate
 [Predefined touch button behaviors]	Swap Action
 [Predefined touch button behaviors]	Use Action
+[Settings tab]	Gameplay
+[Settings tab]	Profiles
+[Settings tab]	Social
 [Show name plates]	All
 [Show name plates]	Current
 [Show name plates]	None

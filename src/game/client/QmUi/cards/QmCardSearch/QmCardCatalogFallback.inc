@@ -108,34 +108,6 @@ namespace
 
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_auto_reply[] = {
-		{Localizable("Auto reply"), nullptr, "自动回复"},
-		{Localizable("Automatically reply to muted players"), nullptr, "对已屏蔽发言的玩家自动回复"},
-		{Localizable("Automatically reply while the window is unfocused"), nullptr, "切屏时自动回复"},
-		{Localizable("I am away from the game window"), nullptr, "我不在游戏窗口前"},
-		{Localizable("I muted you"), nullptr, "我屏蔽你了"},
-		{nullptr, "qm_auto_reply_minimized", nullptr},
-		{nullptr, "qm_auto_reply_minimized_message", nullptr},
-		{nullptr, "qm_auto_reply_muted", nullptr},
-		{nullptr, "qm_auto_reply_muted_message", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:auto-reply", tclient_auto_reply);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_cursor[] = {
-		{Localizable("Ingame cursor scale"), nullptr, "游戏内光标缩放"},
-		{Localizable("Ingame cursor rotation"), nullptr, "游戏内光标旋转"},
-		{Localizable("Visual: Cursor"), nullptr, "视觉：光标"},
-		{nullptr, "qm_cursor_scale", nullptr},
-		{nullptr, "qm_cursor_rotation", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:cursor", tclient_cursor);
-}
-
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tee7_editor[] = {
 		{Localizable("Are you sure that you want to delete '%s'?"), nullptr, "你确定要删除'%s'吗？"},
 		{Localizable("Basic"), nullptr, "基本"},
@@ -148,11 +120,13 @@ namespace
 		{Localizable("Unable to delete skin"), nullptr, "无法删除皮肤"},
 		{nullptr, "cl_dummy", nullptr},
 		{nullptr, "cl_skin_filter_string", nullptr},
-		{nullptr, "qm_cycle_tee_hue", nullptr},
-		{nullptr, "qm_cycle_tee_hue_dummy", nullptr},
-		{nullptr, "qm_cycle_tee_hue_speed", nullptr},
-		{nullptr, "qm_rainbow_tees", nullptr},
 		{nullptr, "qm_ui_motion_level", nullptr},
+		{Localizable("Name"), "player_name", "名称 本体昵称"},
+		{Localizable("Clan"), "player_clan", "战队"},
+		{Localizable("Choose country flag"), "player_country", "国旗"},
+		{Localizable("Name"), "dummy_name", "cl_dummy_name 分身昵称"},
+		{Localizable("Clan"), "dummy_clan", "cl_dummy_clan 分身战队"},
+		{Localizable("Choose country flag"), "dummy_country", "cl_dummy_country 分身国旗"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:tee7-editor", deck_tee7_editor);
 }
@@ -192,15 +166,6 @@ namespace
 		{Localizable("Prev. weapon"), "+prevweapon", "上一个武器"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-weapon", deck_controls_weapon);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_voting[] = {
-		{Localizable("Vote yes"), "vote yes", "赞成"},
-		{Localizable("Vote no"), "vote no", "反对"},
-	};
-	QM_CARD_SEARCH_REGISTER("deck:controls-voting", deck_controls_voting);
 }
 
 namespace
@@ -253,6 +218,8 @@ namespace
 		{Localizable("Lock team"), "say /lock", "锁定队伍"},
 		{Localizable("Show entities"), "toggle cl_overlay_entities 0 100", "实体层显示开关"},
 		{Localizable("Show HUD"), "toggle cl_showhud 0 1", "HUD 开关"},
+		{Localizable("Vote yes"), "vote yes", "赞成"},
+		{Localizable("Vote no"), "vote no", "反对"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-miscellaneous", deck_controls_miscellaneous);
 }

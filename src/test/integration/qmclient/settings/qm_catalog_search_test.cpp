@@ -38,6 +38,8 @@ TEST(QmCatalogSearch, EveryDefaultCardResolvesDeclaredSearchTable)
 	};
 	for(const qm_card_registry::SCardDefault &Card : qm_card_registry::Defaults())
 	{
+		if(Card.m_pNavigationStableId != nullptr)
+			continue;
 		const qm_card_registry::SCardSettingSearch *pSettings = nullptr;
 		size_t SettingCount = 0;
 		const bool Found = qm_card_catalog::FindSearchMetadata(Card.m_pStableId, &pSettings, &SettingCount);
@@ -79,7 +81,7 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"inp_mousesens", "deck:controls-mouse"},
 		{"Maximum cursor distance", "deck:controls-mouse"},
 		{"inp_controller_tolerance", "deck:controls-controller"},
-		{"player_name", "deck:player-identity"},
+		{"player_name", "deck:tee-identity"},
 		{"gfx_fsaa_samples", "deck:graphics-display"},
 		{"qm_background_refresh_mode", "deck:graphics-display"},
 		{"cl_refresh_rate_inactive", "deck:graphics-display"},
@@ -105,7 +107,10 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"CJK font weight:", "tclient:font"},
 		{"中日韩字体字重", "tclient:font"},
 		{"qm_statusbar_height", "deck:tclient-status-bar-settings"},
-		{"qm_cycle_tee_hue_dummy", "deck:tee7-editor"},
+		{"qm_cycle_tee_hue_dummy", "tclient:rainbow"},
+		{"Vote yes", "deck:controls-miscellaneous"},
+		{"Vote no", "deck:controls-miscellaneous"},
+		{"+showweapontrajectory", "deck:controls-weapon"},
 		{"Replay ghost sounds and effects", "tclient:ghost-tools"},
 		{"qm_ghost_view_feedback", "tclient:ghost-tools"},
 		{"影子回放音效", "tclient:ghost-tools"},
@@ -116,8 +121,8 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		{"Separate Dynamic Island", "qm:lyrics"},
 		{"Show lyrics in Dynamic Island", "qm:lyrics"},
 		{"Enable Netease music Hook", "qm:lyrics"},
-		{"Infinity symbol", "qm:dynamic_island"},
-		{"Hook countdown size", "qm:dynamic_island"},
+		{"Infinity symbol", "qm:timers"},
+		{"Hook countdown size", "qm:timers"},
 		{"qm_smtc_enable", "qm:dynamic_island"},
 		{"qm_smtc_show_hud", "qm:dynamic_island"},
 		{"Enable system media control", "qm:dynamic_island"},
@@ -160,7 +165,7 @@ TEST(QmCatalogSearch, ControlPageCardsAreAllSearchable)
 		{"Key binds", "qm:key_binds"},
 		{"Movement", "deck:controls-movement"},
 		{"Weapon", "deck:controls-weapon"},
-		{"Voting", "deck:controls-voting"},
+		{"Voting", "deck:controls-miscellaneous"},
 		{"Chat", "deck:controls-chat"},
 		{"Dummy", "deck:controls-dummy"},
 		{"Miscellaneous", "deck:controls-miscellaneous"},
@@ -181,7 +186,7 @@ TEST(QmCatalogSearch, ControlPageCardsAreAllSearchable)
 
 	const auto ChineseResults = qm_card_registry::SearchCards("控制", Model);
 	for(const char *pExpected : {"deck:controls-mouse", "deck:controls-controller", "qm:key_binds", "deck:controls-movement",
-		    "deck:controls-weapon", "deck:controls-voting", "deck:controls-chat", "deck:controls-dummy",
+		    "deck:controls-weapon", "deck:controls-chat", "deck:controls-dummy",
 		    "deck:controls-miscellaneous", "deck:controls-custom", "qm:bind_editor", "qm:bind_overview"})
 	{
 		SCOPED_TRACE(pExpected);
@@ -801,4 +806,70 @@ TEST(QmCatalogSearch, ExactResultsPrecedeFuzzyResultsInTheSameQuery)
 	}));
 	for(const char *pNoise : {"qzjxv", "桦鹭渺", "qm_zxq_vjq", "scoreborad zzzznotfound"})
 		EXPECT_TRUE(qm_card_registry::SearchCards(pNoise, Model).empty()) << pNoise;
+}
+
+TEST(QmCatalogSearch, LocateResultsReachTheReorganizedDecks)
+{
+	qm_card_order::CModel Model;
+	ASSERT_TRUE(Model.LoadMerged(
+		"qm:weapon_animation|visual|left|0;qm:gores|function|right|0;qm:voice|hud|left|0;"
+		"qm:better_scoreboard|function|left|0;deck:tclient-configs-actions|tclient-configs|full|0;",
+		qm_card_registry::BuildDefaultEntries()));
+	ASSERT_TRUE(qm_card_registry::RepairMisplacedCardTabs(Model));
+
+	struct SCase
+	{
+		const char *m_pQuery;
+		const char *m_pStableId;
+		const char *m_pTab;
+	};
+	const SCase aCases[] = {
+		{"qm_weapon_switch_anim", "qm:weapon_animation", "tee-effects"},
+		{"qm_gores", "qm:gores", "qm-gameplay"},
+		{"qm_voice_mic_volume", "qm:voice", "qm-social"},
+		{"qm_scoreboard_scroll", "qm:better_scoreboard", "qm-tools"},
+		{"qm_ui_compact_list", "deck:tclient-configs-actions", "controls-configs"},
+		{"qm_cursor_rotation", "deck:controls-mouse", "controls"},
+		{"qm_hook_countdown_warning_color", "qm:timers", "hud"},
+		{"qm_switch_countdown_mode", "qm:timers", "hud"},
+		{"qm_ui_scale", "deck:graphics-theme", "graphics-visual"},
+		{"qm_emoticon_shadow", "qm:emoticons", "qm-social"},
+		{"qm_cycle_tee_hue_speed", "tclient:rainbow", "tee-effects"},
+		{"cl_prediction_margin", "deck:ddnet-prediction", "ddnet-prediction"},
+		{"qm_steam_auto_launch", "deck:general-client", "general"},
+		{"cl_run_on_join", "deck:ddnet-miscellaneous", "ddnet"},
+		{"qm_execute_on_join_delay", "deck:ddnet-miscellaneous", "ddnet"},
+		{"qm_nameplate_ping_circle", "deck:appearance-name-plate-settings", "appearance-name-plate"},
+		{"qm_tooltip_font_size", "deck:graphics-interaction", "graphics-visual"},
+		{"cl_showhud_key_status_reset", "deck:appearance-hud-ddrace", "appearance-hud"},
+		{"qm_auto_reply_muted_message", "qm:qiafen", "qm-social"},
+		{"qm_cursor_in_spec_alpha", "deck:appearance-hud-main", "appearance-hud"},
+		{"qm_mini_vote_hud", "deck:appearance-hud-main", "appearance-hud"},
+		{"qm_show_center_width", "tclient:hud", "appearance-hud"},
+	};
+	for(const auto &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pStableId);
+		const auto vResults = qm_card_registry::SearchCards(Case.m_pQuery, Model);
+		const auto It = std::find_if(vResults.begin(), vResults.end(), [&](const auto &Result) {
+			return str_comp(Result.m_pStableId, Case.m_pStableId) == 0;
+		});
+		ASSERT_NE(It, vResults.end());
+		EXPECT_STREQ(It->m_Target.m_pTab, Case.m_pTab);
+		EXPECT_STREQ(It->m_Target.m_pStableId, Case.m_pStableId);
+		const auto &vCards = qm_card_catalog::CatalogPageStableIds(It->m_Target.m_pTab);
+		EXPECT_TRUE(std::any_of(vCards.begin(), vCards.end(), [&](const char *pId) { return str_comp(pId, It->m_Target.m_pStableId) == 0; }));
+		EXPECT_TRUE(qm_settings_reveal::KeyMatches(It->m_vMatchKeys, Case.m_pQuery, nullptr));
+	}
+}
+
+TEST(QmCatalogSearch, OldFontCursorAliasFindsTheFontOnGraphicsBeforeLayoutLoads)
+{
+	const qm_card_order::CModel Empty;
+	const auto *pAlias = qm_card_registry::FindByStableId("tclient:visual-font-cursor");
+	ASSERT_NE(pAlias, nullptr);
+	const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pAlias, Empty);
+	EXPECT_STREQ(Target.m_pTab, "graphics-visual");
+	EXPECT_STREQ(Target.m_pStableId, "tclient:font");
+	EXPECT_FALSE(qm_card_catalog::HasCardModule(pAlias->m_pStableId));
 }

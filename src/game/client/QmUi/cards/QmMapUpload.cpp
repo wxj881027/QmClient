@@ -224,7 +224,7 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 	CUIRect Row;
 	const auto LabelRow = [&](const char *pId, const char *pValue) {
 		if(Flow.Control(pId, LineHeight, Row))
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, pId, &Row, pValue, BodySize, TEXTALIGN_ML, SingleLine);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, pId, &Row, pValue, BodySize, TEXTALIGN_ML, SingleLine);
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	};
 	str_format(aText, sizeof(aText), Localize("Target server: %s"), g_Config.m_QmMapUploadEndpoint[0] ? g_Config.m_QmMapUploadEndpoint : Localize("None"));
@@ -241,7 +241,7 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 		const auto Actions = ui_widget::PrepareSettingsActionGroup(*Ui(), s_ActionWidths, Row, apActions, 2, CurrentSettingsContentMetrics());
 		const CUIRect SelectButton = Actions.m_aButtons[0], ActionButton = Actions.m_aButtons[1];
 		static CButtonContainer s_SelectButton, s_UploadButton, s_CancelButton;
-		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, &s_SelectButton, "qmclient-map-upload-select", Localize("Select map"), Busy || PrewarmOnly ? -1 : 0, &SelectButton) && Flow.Input() && !Busy && !ReadOnly)
+		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, &s_SelectButton, "qmclient-map-upload-select", Localize("Select map"), Busy || PrewarmOnly ? -1 : 0, &SelectButton) && Flow.Input() && !Busy && !ReadOnly)
 		{
 			m_QmMapUploadPicker.m_pMenus = this;
 			m_QmMapUploadPicker.m_SearchInput.Clear();
@@ -257,13 +257,13 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 		if(Busy)
 		{
 			const bool CanCancel = !PrewarmOnly && m_QmMapUpload.Status() == QmMapUpload::EStatus::UPLOADING;
-			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, &s_CancelButton, "qmclient-map-upload-cancel", Localize("Cancel"), CanCancel ? 0 : -1, &ActionButton) && Flow.Input() && CanCancel && !ReadOnly)
+			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, &s_CancelButton, "qmclient-map-upload-cancel", Localize("Cancel"), CanCancel ? 0 : -1, &ActionButton) && Flow.Input() && CanCancel && !ReadOnly)
 				m_QmMapUpload.Cancel();
 		}
 		else
 		{
 			const bool CanUpload = !PrewarmOnly && m_aQmMapUploadPath[0] != '\0';
-			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, &s_UploadButton, "qmclient-map-upload-submit", Localize("Upload map"), CanUpload ? 0 : -1, &ActionButton) && Flow.Input() && CanUpload && !ReadOnly)
+			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, &s_UploadButton, "qmclient-map-upload-submit", Localize("Upload map"), CanUpload ? 0 : -1, &ActionButton) && Flow.Input() && CanUpload && !ReadOnly)
 			{
 				// 提交时快照当前控制角色的服务端名字，随后切换分身不会改变本次上传。
 				str_copy(m_aQmMapUploadPlayer, QmMapUploadPlayerName());
@@ -304,7 +304,7 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 				SLabelProperties Wrapped;
 				Wrapped.m_MaxWidth = TextRect.w;
 				Wrapped.m_EnableWidthCheck = false;
-				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, pId, &TextRect, pText, BodySize, TEXTALIGN_TL, Wrapped); }, MinimumHeight);
+				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, pId, &TextRect, pText, BodySize, TEXTALIGN_TL, Wrapped); }, MinimumHeight);
 	};
 	TextRow("qmclient-map-upload-status", pStatus, LineHeight);
 	// 服务端详情保留旧两行最小区域，超出时按真实正文换行测高，不能永久裁剪掉错误原因。

@@ -16,7 +16,6 @@ namespace
 		{Localizable("Enable dynamic FOV"), nullptr, "启用动态视野"},
 		{Localizable("Instant zoom reverse"), nullptr, "反向缩放立即生效"},
 		{Localizable("Off"), nullptr, "关"},
-		{Localizable("UI scale"), nullptr, "UI 大小"},
 		{nullptr, "qm_aspect_preset", nullptr},
 		{nullptr, "qm_aspect_ratio", nullptr},
 		{nullptr, "qm_camera_drift", nullptr},
@@ -26,7 +25,6 @@ namespace
 		{nullptr, "qm_dynamic_fov", nullptr},
 		{nullptr, "qm_dynamic_fov_amount", nullptr},
 		{nullptr, "qm_dynamic_fov_smoothness", nullptr},
-		{nullptr, "qm_ui_scale", nullptr},
 		{nullptr, "qm_zoom_instant_reverse", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:camera_view", qm_camera_view);

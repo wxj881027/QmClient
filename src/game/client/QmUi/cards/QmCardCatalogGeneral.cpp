@@ -180,8 +180,9 @@ namespace qm_card_catalog
 						g_Config.m_ClSkipStartMenu ^= 1;
 				}
 				CUIRect ThemeList;
-				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, GeneralMetrics.m_SectionGap))
+				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);
+				pMenus->RenderQmSteamSettings(Flow, GeneralMetrics);
 			};
 
 			UseDeclared();
@@ -194,7 +195,7 @@ namespace qm_card_catalog
 				CUIRect Button;
 				auto &Update = pMenus->GameClient()->m_TClient;
 				CUIRect UpdateRow;
-				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow))
+				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 				{
 					CUIRect UpdateLabel, UpdateControl;
 					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
@@ -212,21 +213,18 @@ namespace qm_card_catalog
 						Update.RequestQmClientUpdateCheck();
 					}
 				}
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button) &&
+				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
 				{
 					g_Config.m_QmUpdateAutoCheck ^= 1;
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button) &&
+				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
 					g_Config.m_QmUpdateInstallOnExit ^= 1;
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
 				CUIRect StatusRow, StatusLabel, UpdateButtonRect;
-				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow))
+				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
 				{
 					static CButtonContainer s_CheckUpdateButton;
 					static ui_widget::SSettingsActionGroupState s_UpdateStatusWidths;

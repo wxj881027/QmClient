@@ -161,7 +161,7 @@ namespace
 		{Localizable("AntiPing: predict weapons"), nullptr, "延迟补偿：预测武器"},
 		{Localizable("Predict events (experimental)"), nullptr, "预测事件（实验性）"},
 		{Localizable("Sounds and particles"), nullptr, "声音与粒子效果"},
-		{Localizable("Prediction margin"), nullptr, "预测余量 预测边距 prediction margin 旧名"},
+		{Localizable("Prediction margin"), "cl_prediction_margin", "预测余量 预测边距 prediction margin 旧名"},
 		{Localizable("Smooth prediction margin"), nullptr, "平滑预测余量"},
 		{Localizable("Predict other tees and projectiles locally to show movement sooner. Their positions may shift when server updates arrive."), nullptr, "尝试预测其他实体来降低高延迟带来的卡顿感"},
 		{Localizable("Upstream redundancy (experimental)"), nullptr, "上行冗余发送（实验性）"},
@@ -174,11 +174,11 @@ namespace
 		{nullptr, "cl_antiping_players", nullptr},
 		{nullptr, "cl_antiping_weapons", nullptr},
 		{nullptr, "cl_predict_events", nullptr},
-		{nullptr, "cl_prediction_margin", nullptr},
 		{nullptr, "qm_net_qos", nullptr},
 		{nullptr, "qm_prediction_margin_smooth", nullptr},
 		{nullptr, "qm_upstream_redundancy", nullptr},
 		{nullptr, "qm_upstream_redundancy_max_copies", nullptr},
+		{Localizable("Base prediction margin"), nullptr, "基础预测量"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-prediction", deck_ddnet_prediction);
 }
@@ -188,8 +188,12 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_ddnet_miscellaneous[] = {
 		{Localizable("Chat command (e.g. showall 1)"), nullptr, "聊天指令（例如：showall 1）"},
-		{Localizable("Run on join"), nullptr, "进入时执行"},
-		{nullptr, "cl_run_on_join", nullptr},
+		{Localizable("Run on join"), "cl_run_on_join", "进入时执行"},
+		{Localizable("Delay"), "qm_execute_on_join_delay", "延迟"},
+		{Localizable("Execute before connecting"), "qm_execute_on_connect", "连接前执行"},
+		{Localizable("Execute on connect"), "qm_execute_on_join", "连接时执行"},
+		{Localizable("New random timeout code"), nullptr, "生成随机超时码"},
+		{Localizable("Unregister protocol and file extensions"), nullptr, "取消注册协议与文件扩展名"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-miscellaneous", deck_ddnet_miscellaneous);
 }

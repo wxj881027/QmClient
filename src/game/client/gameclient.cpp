@@ -1199,7 +1199,6 @@ void CGameClient::DismissSponsorNudge(bool Permanent)
 void CGameClient::OpenSponsorPage()
 {
 	g_Config.m_UiSettingsPage = CMenus::SETTINGS_QMCLIENT;
-	m_Menus.m_QmClientSettingsTab = CMenus::QMCLIENT_SETTINGS_TAB_CONTRIBUTORS;
 	m_Menus.SetMenuPage(CMenus::PAGE_SETTINGS);
 }
 

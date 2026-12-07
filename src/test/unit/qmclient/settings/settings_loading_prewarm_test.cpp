@@ -3,11 +3,36 @@
 #include <game/client/QmUi/QmSearchHeader.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SettingsTextPlanUnits.h>
+#include <game/client/components/menus.h>
 #include <game/client/components/settings_resource_jobs.h>
+#include <game/client/components/tclient/menus_tclient_internal.h>
 
 #include <gtest/gtest.h>
 
 #include <vector>
+
+TEST(SettingsTextPlan, ReorganizedSettingTabsEachGetAPrewarmUnit)
+{
+	const int ConfigTab = static_cast<int>(CMenusSettingsControls::ETab::CONFIGS);
+	const int aBasePages[] = {CMenus::SETTINGS_CONTROLS, CMenus::SETTINGS_TEE};
+	const SSettingsMenuTextPlanSubtabGroup aGroups[] = {{CMenus::SETTINGS_CONTROLS, static_cast<int>(CMenusSettingsControls::ETab::NUM)}};
+	const auto vUnits = QmSettingsTextPlanUnits(false, CMenus::SETTINGS_CONTROLS, ConfigTab, false, CMenus::SETTINGS_TCLIENT, CMenus::SETTINGS_QMCLIENT,
+		0, 0, qm_tclient_cards::NUMBER_OF_TCLIENT_TABS, CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS, -1,
+		CMenus::SETTINGS_CONTRIBUTORS, CMenus::CREDITS_SETTINGS_TAB_NUM, aBasePages, aGroups, CMenus::SETTINGS_TEE, CMenus::NUMBER_OF_TEE_TABS, 2);
+	ASSERT_FALSE(vUnits.empty());
+	EXPECT_EQ(vUnits.front().m_Kind, MENU_TEXT_PLAN_UNIT_VISIBLE_SETTINGS);
+	EXPECT_EQ(vUnits.front().m_Tab, ConfigTab);
+	const auto CountTab = [&](int Page, int Tab, int Target = -1) {
+		return std::count_if(vUnits.begin(), vUnits.end(), [=](const auto &Unit) { return Unit.m_Page == Page && Unit.m_Tab == Tab && Unit.m_Subtab == Target; });
+	};
+	EXPECT_EQ(CountTab(CMenus::SETTINGS_CONTROLS, ConfigTab), 1);
+	for(int Tab : {CMenus::QMCLIENT_SETTINGS_TAB_VISUAL, CMenus::QMCLIENT_SETTINGS_TAB_HUD, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, CMenus::QMCLIENT_SETTINGS_TAB_TOOLS})
+		EXPECT_EQ(CountTab(CMenus::SETTINGS_QMCLIENT, Tab), 1);
+	for(int Tab : {CMenus::TEE_TAB_TEE, CMenus::TEE_TAB_EFFECTS, CMenus::TEE_TAB_PROFILES})
+		for(int Target : {0, 1})
+			EXPECT_EQ(CountTab(CMenus::SETTINGS_TEE, Tab, Target), 1);
+	EXPECT_EQ(std::count_if(vUnits.begin(), vUnits.end(), [](const auto &Unit) { return Unit.m_Kind == MENU_TEXT_PLAN_UNIT_TCLIENT_TAB; }), 4);
+}
 
 TEST(SettingsLoadingPrewarm, AdvanceRequiresNoProgressToFinish)
 {

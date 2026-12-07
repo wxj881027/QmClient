@@ -15,8 +15,7 @@ namespace qm_card_catalog
 {
 	namespace
 	{
-		// 分类页的卡片清单（stableId 与 QmCardRegistry 的默认 Placement 表同源）。
-		// 页面从这里取"该有哪些卡"，卡片实现则分派到对应的卡片模块文件。
+		// 这些清单用于选择卡片构建器。页面归属由注册表提供。
 		const std::vector<const char *> s_vVisualCards = {
 			"qm:appearance_preset",
 			"qm:focus_mode",
@@ -47,7 +46,6 @@ namespace qm_card_catalog
 			"qm:map_upload",
 			"qm:hj_assist",
 			"qm:solo_split",
-			"qm:steam",
 		};
 
 		const std::vector<const char *> s_vHudCards = {
@@ -59,6 +57,7 @@ namespace qm_card_catalog
 			"qm:hud_notifications",
 			"qm:voice",
 			"qm:dynamic_island",
+			"qm:timers",
 			"qm:lyrics",
 			"qm:background_3d",
 			"qm:gores_drown_board",
@@ -74,7 +73,6 @@ namespace qm_card_catalog
 			"deck:appearance-name-plate-text",
 			"deck:appearance-name-plate-hook-strength",
 			"deck:appearance-name-plate-key-presses",
-			"tclient:visual-nameplates",
 		};
 
 		const std::vector<const char *> s_vTeeCards = {
@@ -85,8 +83,6 @@ namespace qm_card_catalog
 			"qm:skin_appearance",
 			"qm:skin_transition",
 			"deck:tee-glow",
-			"tclient:rainbow",
-			"tclient:tee-trails",
 		};
 
 		const std::vector<const char *> s_vTitleCards = {
@@ -99,13 +95,11 @@ namespace qm_card_catalog
 			"qm:key_binds",
 			"deck:controls-movement",
 			"deck:controls-weapon",
-			"deck:controls-voting",
 			"deck:controls-chat",
 			"deck:controls-dummy",
 			"deck:controls-miscellaneous",
 			"deck:controls-fast-practice",
 			"deck:controls-custom",
-			"tclient:cursor",
 		};
 
 		const std::vector<const char *> s_vGeneralCards = {
@@ -173,7 +167,7 @@ namespace qm_card_catalog
 
 	bool HasCardModule(const char *pStableId)
 	{
-		return IsTClientCard(pStableId) || IsStandardCard(pStableId) || (pStableId != nullptr && (str_comp(pStableId, "qm:chat_bubble") == 0 || str_comp(pStableId, "qm:entity_overlay") == 0 || str_comp(pStableId, "qm:bind_status_hud") == 0)) || ContainsStableId(s_vVisualCards, pStableId) || ContainsStableId(s_vFunctionCards, pStableId) || ContainsStableId(s_vHudCards, pStableId) || ContainsStableId(s_vBindCards, pStableId) || ContainsStableId(s_vNameplateCards, pStableId) || ContainsStableId(s_vTeeCards, pStableId) || ContainsStableId(s_vTitleCards, pStableId) || ContainsStableId(s_vGeneralCards, pStableId) || ContainsStableId(s_vControlsCards, pStableId);
+		return IsTClientCard(pStableId) || IsStandardCard(pStableId) || (pStableId != nullptr && (str_comp(pStableId, "qm:chat_bubble") == 0 || str_comp(pStableId, "qm:entity_overlay") == 0)) || ContainsStableId(s_vVisualCards, pStableId) || ContainsStableId(s_vFunctionCards, pStableId) || ContainsStableId(s_vHudCards, pStableId) || ContainsStableId(s_vBindCards, pStableId) || ContainsStableId(s_vNameplateCards, pStableId) || ContainsStableId(s_vTeeCards, pStableId) || ContainsStableId(s_vTitleCards, pStableId) || ContainsStableId(s_vGeneralCards, pStableId) || ContainsStableId(s_vControlsCards, pStableId);
 	}
 
 	const std::vector<const char *> &ControlsCardStableIds()
@@ -237,7 +231,7 @@ namespace qm_card_catalog
 		if(pStableId == nullptr || str_startswith(pStableId, "deck:") == nullptr)
 			return -1;
 		const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
-		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr)
+		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
 			return -1;
 		for(size_t Index = 0; Index < std::size(s_apStandardTabs); ++Index)
 			if(str_comp(pDefault->m_pDefaultTab, s_apStandardTabs[Index]) == 0)
@@ -257,12 +251,7 @@ namespace qm_card_catalog
 		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
 			return ETClientCardFamily::NONE;
 		const char *pTab = pDefault->m_pDefaultTab;
-		if(str_comp(pStableId, "tclient:visual-nameplates") == 0 ||
-			str_comp(pStableId, "tclient:rainbow") == 0 ||
-			str_comp(pStableId, "tclient:tee-trails") == 0 ||
-			str_comp(pStableId, "tclient:cursor") == 0)
-			return ETClientCardFamily::MAIN;
-		if(str_comp(pTab, "tclient-bind-wheel") == 0 || str_comp(pTab, "tclient-chat-binds") == 0)
+		if(str_comp(pTab, "tclient-bind-wheel") == 0)
 			return ETClientCardFamily::BIND_WHEEL;
 		if(str_comp(pTab, "tclient-warlist") == 0)
 			return ETClientCardFamily::WARLIST;
@@ -270,9 +259,9 @@ namespace qm_card_catalog
 			return ETClientCardFamily::STATUS_BAR;
 		if(str_comp(pTab, "tclient-profiles") == 0)
 			return ETClientCardFamily::PROFILES;
-		if(str_comp(pTab, "tclient-configs") == 0)
+		if(str_comp(pTab, "controls-configs") == 0)
 			return ETClientCardFamily::CONFIGS;
-		if(str_comp(pTab, "tclient") == 0 || str_comp(pTab, "ddnet-prediction") == 0 || str_comp(pTab, "appearance-entity") == 0)
+		if(str_startswith(pStableId, "tclient:") != nullptr)
 			return ETClientCardFamily::MAIN;
 		return ETClientCardFamily::NONE;
 	}
@@ -288,7 +277,7 @@ namespace qm_card_catalog
 			std::map<std::string, std::vector<const char *>> Cards;
 			for(const auto &Default : qm_card_registry::Defaults())
 			{
-				if(!IsStandardCard(Default.m_pStableId) && !IsTClientCard(Default.m_pStableId) && str_comp(Default.m_pStableId, "qm:chat_bubble") != 0 && str_comp(Default.m_pStableId, "qm:entity_overlay") != 0 && str_comp(Default.m_pStableId, "qm:bind_status_hud") != 0)
+				if(Default.m_pDefaultTab == nullptr || Default.m_pNavigationTab != nullptr || Default.m_pNavigationStableId != nullptr || !HasCardModule(Default.m_pStableId))
 					continue;
 				Cards[Default.m_pDefaultTab].push_back(Default.m_pStableId);
 			}

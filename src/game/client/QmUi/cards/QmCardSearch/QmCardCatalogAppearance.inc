@@ -127,6 +127,10 @@ namespace
 		{nullptr, "qm_showhud_dummy_angle", nullptr},
 		{nullptr, "qm_showhud_dummy_position", nullptr},
 		{nullptr, "qm_showhud_dummy_speed", nullptr},
+		{Localizable("Show dummy control status"), "cl_showhud_key_status_control", "显示分身控制状态"},
+		{Localizable("Show dummy copy status"), "cl_showhud_key_status_sync", "显示分身同步状态"},
+		{Localizable("Show hammer status"), "cl_showhud_key_status_hammer", "显示锤状态"},
+		{Localizable("Show key stuck status"), "cl_showhud_key_status_reset", "显示卡键状态"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:appearance-hud-ddrace", deck_appearance_hud_ddrace);
 }
@@ -149,6 +153,9 @@ namespace
 		{nullptr, "cl_showhud_healthammo", nullptr},
 		{nullptr, "cl_showhud_score", nullptr},
 		{nullptr, "cl_spec_cursor", nullptr},
+		{Localizable("Freeview cursor opacity"), "qm_cursor_in_spec_alpha", "自由旁观光标不透明度"},
+		{Localizable("Show compact vote HUD"), "qm_mini_vote_hud", "显示小型投票 HUD"},
+		{Localizable("Show the cursor while free spectating"), "qm_cursor_in_spec", "自由观战时显示光标"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:appearance-hud-main", deck_appearance_hud_main);
 }

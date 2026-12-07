@@ -86,16 +86,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientMainCard(const qm_card_cat
 		return {0.0f, Revision};
 	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);
 	const bool Render = Pass == qm_card_catalog::ETClientCardPass::RENDER;
-	if(str_comp(pStableId, "tclient:visual-nameplates") == 0)
-		return {LayoutTClientVisualNameplateCard(Ctx, Content, Render), Revision};
+	if(str_comp(pStableId, "tclient:visual-effects") == 0)
+		return {LayoutTClientVisualEffectsCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:input") == 0)
 		return {LayoutTClientInputCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:anti-latency-tools") == 0)
 		return {LayoutTClientAntiLatencyToolsCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:improved-anti-ping") == 0)
 		return {LayoutTClientAntiPingSmoothingCard(Ctx, Content, Render), Revision};
-	if(str_comp(pStableId, "tclient:execute-on-join") == 0)
-		return {LayoutTClientAutoExecuteCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:voting") == 0)
 		return {LayoutTClientVotingCard(Ctx, Content, Render), Revision};
 	if(str_comp(pStableId, "tclient:player-indicator") == 0)
@@ -119,10 +117,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientMainCard(const qm_card_cat
 	{
 		if(str_comp(pStableId, "tclient:font") == 0)
 			Section = BuildTClientThemeCacheSection();
-		else if(str_comp(pStableId, "tclient:cursor") == 0)
-			Section = BuildTClientCursorCacheSection();
-		else if(str_comp(pStableId, "tclient:auto-reply") == 0)
-			Section = BuildTClientAutoReplyCacheSection();
 		else if(str_comp(pStableId, "tclient:pet") == 0)
 			Section = BuildTClientPetCacheSection();
 		else if(str_comp(pStableId, "tclient:hud") == 0)
