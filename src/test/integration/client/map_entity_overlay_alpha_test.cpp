@@ -39,6 +39,9 @@ namespace
 		float m_ViewScale = 1.0f;
 		float m_ViewX = 0.0f;
 		int m_LegacyTeleQuads = 0;
+		int m_AtlasPasses = 0;
+		int m_AtlasIndex = 0;
+		std::vector<std::pair<int, float>> m_vAtlasTiles;
 		int m_GeometryBatches = 0;
 		int m_GeometryCircles = 0;
 		uint32_t m_BufferedBorderTiles = 0;
@@ -141,12 +144,19 @@ namespace
 				}
 			}
 		}
-		void QuadsTex3DBegin() override {}
+		void QuadsTex3DBegin() override { ++m_AtlasPasses; }
 		void QuadsTex3DEnd() override {}
-		void QuadsTex3DDrawTL(const CQuadItem *, int Count) override { m_LegacyTeleQuads += Count; }
+		void QuadsTex3DDrawTL(const CQuadItem *, int Count) override
+		{
+			m_LegacyTeleQuads += Count;
+			m_vAtlasTiles.insert(m_vAtlasTiles.end(), Count, {m_AtlasIndex, m_FreeformColor.a});
+		}
 		void TrianglesBegin() override { m_InTriangles = true; }
 		void TrianglesEnd() override { m_InTriangles = false; }
-		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
+		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int Index) override
+		{
+			m_AtlasIndex = Index;
+		}
 		void SetColorVertex(const CColorVertex *pColors, size_t Num) override
 		{
 			m_HasGradientVertexColors = Num == m_aVertexColors.size();
@@ -978,4 +988,23 @@ TEST_F(MapEntityOverlayAlphaIntegration, HidingFrontFreezeRestoresTheAdjacentGam
 	Draw(100);
 	ASSERT_EQ(m_Graphics.m_vProceduralEdges.size(), 1u);
 	EXPECT_EQ(m_Graphics.m_vProceduralEdges.front(), QM_ENTITY_INTERIOR_NEIGHBORS);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, ImmediateAtlasCombinesMatchingCategoriesAndHonorsLiveOpacityChanges)
+{
+	m_Graphics.m_TileBuffering = false;
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	g_Config.m_QmEntityOverlayDeathAlpha = 100;
+	g_Config.m_QmEntityOverlayFreezeAlpha = 100;
+	g_Config.m_QmEntityOverlayUnfreezeAlpha = 100;
+	g_Config.m_QmEntityOverlayDeepFreezeAlpha = 100;
+	g_Config.m_QmEntityOverlayDeepUnfreezeAlpha = 100;
+	Draw(50);
+	EXPECT_EQ(m_Graphics.m_AtlasPasses, 4);
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<std::pair<int, float>>{{TILE_FREEZE, 0.5f}, {TILE_DEATH, 0.5f}}));
+
+	g_Config.m_QmEntityOverlayFreezeAlpha = 25;
+	m_Graphics.m_vAtlasTiles.clear();
+	Draw(50);
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<std::pair<int, float>>{{TILE_DEATH, 0.5f}, {TILE_FREEZE, 0.125f}}));
 }

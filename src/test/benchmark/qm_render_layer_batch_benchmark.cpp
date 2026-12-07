@@ -4,6 +4,7 @@
 //  2. 只有中间一段可见——逐行合并相邻行
 // 被测入口是生产实现 QmBuildTileLayerDrawRanges，基准只提供合成 tile 数据，
 // 不复制合并算法。这里测的是 CPU 侧批次折算，不含 GPU 绘制调用成本。
+#include <game/map/qm_entity_neighbors.h>
 #include <game/map/qm_entity_procedural.h>
 #include <game/map/render_layer.h>
 
@@ -231,3 +232,40 @@ static void BM_ProceduralSurfaceTopologyBuild(benchmark::State &State)
 	State.SetItemsProcessed(State.iterations() * NumCells);
 }
 BENCHMARK(BM_ProceduralSurfaceTopologyBuild)->Args({128, 0})->Args({128, 1})->Args({512, 0})->Args({512, 1})->Unit(benchmark::kMicrosecond);
+
+// 贴图模式的单色墙体。视口横跨地图左边界或完全在图内，测稳态遍历，不含 GPU 提交。
+static void BM_TexturedOutlineViewport(benchmark::State &State)
+{
+	constexpr int Width = 256;
+	constexpr int Height = 96;
+	const int Columns = static_cast<int>(State.range(0));
+	const int Rows = Columns * 9 / 16;
+	const int Start = State.range(1) ? -Columns / 2 : 16;
+	std::vector<int> vTiles(Width * Height);
+	for(int Y = 8; Y < Height; Y += 16)
+		std::fill_n(vTiles.begin() + Y * Width, Width, 8);
+
+	const auto Visit = [&] {
+		int Count = 0;
+		for(int Y = 0; Y < Rows; ++Y)
+		{
+			QmVisitOutlineRow(vTiles, Width, Height, Y, Start, Start + Columns, [](int Type, int, int) { return Type == 8; }, [&](int X, int, int Neighbors) {
+				benchmark::DoNotOptimize(X);
+				benchmark::DoNotOptimize(Neighbors);
+				++Count;
+			});
+		}
+		return Count;
+	};
+	const int Expected = Columns * ((Rows + 7) / 16);
+	if(Visit() != Expected)
+	{
+		State.SkipWithError("Unexpected visible wall coverage");
+		return;
+	}
+	for(auto _ : State)
+		benchmark::DoNotOptimize(Visit());
+	State.SetItemsProcessed(State.iterations() * Rows * Columns);
+	State.counters["visible_edges"] = Expected;
+}
+BENCHMARK(BM_TexturedOutlineViewport)->Args({48, 0})->Args({48, 1})->Args({160, 0})->Args({160, 1})->ArgNames({"columns", "map_edge"})->Unit(benchmark::kMicrosecond);
