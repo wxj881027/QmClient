@@ -103,7 +103,7 @@ TEST_F(QmConfirmPopupResult, CancelingWritesCanceledResult)
 	EXPECT_FALSE(m_Ui.IsPopupOpen(&Context));
 }
 
-TEST_F(QmConfirmPopupResult, CompactPanelButtonsLeaveVerticalTextBreathingRoom)
+TEST_F(QmConfirmPopupResult, UntitledPanelButtonsLeaveVerticalTextBreathingRoom)
 {
 	CUi::SConfirmPopupContext Context;
 	ShowUntitledPanel(Context, "Remove this friend?");
@@ -113,12 +113,12 @@ TEST_F(QmConfirmPopupResult, CompactPanelButtonsLeaveVerticalTextBreathingRoom)
 	const CUIRect Cancel = RenderedPanelButton(false);
 	constexpr float SubPixelSlack = 1.0f;
 	EXPECT_NEAR(Confirm.h, Cancel.h, SubPixelSlack);
-	EXPECT_GE(Confirm.h, ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT - SubPixelSlack);
-	EXPECT_GE(Cancel.x - pPopup->x, ui_token::confirm_dialog::COMPACT_PADDING - SubPixelSlack);
-	EXPECT_GE(Confirm.x - (Cancel.x + Cancel.w), ui_token::confirm_dialog::COMPACT_BUTTON_SPACING - SubPixelSlack);
-	EXPECT_GE(pPopup->y + pPopup->h - (Confirm.y + Confirm.h), ui_token::confirm_dialog::COMPACT_PADDING - SubPixelSlack);
+	EXPECT_GE(Confirm.h, ui_token::confirm_dialog::BUTTON_HEIGHT - SubPixelSlack);
+	EXPECT_GE(Cancel.x - pPopup->x, ui_token::confirm_dialog::PADDING - SubPixelSlack);
+	EXPECT_GE(Confirm.x - (Cancel.x + Cancel.w), ui_token::confirm_dialog::BUTTON_SPACING - SubPixelSlack);
+	EXPECT_GE(pPopup->y + pPopup->h - (Confirm.y + Confirm.h), ui_token::confirm_dialog::PADDING - SubPixelSlack);
 	// 确认键上方至少容纳正文顶部内边距、一行正文和正文到按钮的间距。
-	EXPECT_GE(Confirm.y - pPopup->y, ui_token::confirm_dialog::COMPACT_PADDING + CUi::SConfirmPopupContext::POPUP_FONT_SIZE + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP - SubPixelSlack);
+	EXPECT_GE(Confirm.y - pPopup->y, ui_token::confirm_dialog::PADDING + ui_token::confirm_dialog::FONT_SIZE + ui_token::confirm_dialog::LABEL_GAP - SubPixelSlack);
 
 	Frame(Confirm.Center(), false);
 	Frame(Confirm.Center(), true);
@@ -126,7 +126,7 @@ TEST_F(QmConfirmPopupResult, CompactPanelButtonsLeaveVerticalTextBreathingRoom)
 	EXPECT_EQ(Context.m_Result, CUi::SConfirmPopupContext::CONFIRMED);
 }
 
-TEST_F(QmConfirmPopupResult, CompactPanelExpandsLongMessageInsteadOfWrapping)
+TEST_F(QmConfirmPopupResult, UntitledPanelKeepsChineseMessageOnOneLine)
 {
 	CUi::SConfirmPopupContext Context;
 	ShowUntitledPanel(Context, "Remove this friend?");
@@ -139,12 +139,12 @@ TEST_F(QmConfirmPopupResult, CompactPanelExpandsLongMessageInsteadOfWrapping)
 	const CUIRect *pLongPopup = m_Ui.GetPopupMenuRect(&Context);
 	ASSERT_NE(pLongPopup, nullptr);
 	constexpr float SubPixelSlack = 1.0f;
-	EXPECT_GT(pLongPopup->w, ShortPopup.w);
+	EXPECT_GE(pLongPopup->w, ShortPopup.w);
 	// 屏幕足够宽时保持单行，不因固定的 200px 正文上限掉成两行。
 	EXPECT_NEAR(pLongPopup->h, ShortPopup.h, SubPixelSlack);
 }
 
-TEST_F(QmConfirmPopupResult, CompactPanelCapsWidthAtTokenMaximum)
+TEST_F(QmConfirmPopupResult, UntitledPanelCapsWidthAtTokenMaximum)
 {
 	CUi::SConfirmPopupContext Context;
 	const std::string LongMessage(200, 'W');
@@ -249,4 +249,90 @@ TEST_F(QmConfirmPopupResult, TitledPanelGrowsForLongWarningWithinViewport)
 	EXPECT_LE(pPopup->w, ui_token::confirm_dialog::MAX_WIDTH);
 	EXPECT_GE(pPopup->y, m_Ui.Screen()->y);
 	EXPECT_LE(pPopup->y + pPopup->h, m_Ui.Screen()->y + m_Ui.Screen()->h);
+}
+
+TEST_F(QmConfirmPopupResult, TitleIsOptionalForTheSameAdaptiveWidthAndButtonRow)
+{
+	m_Ui.MapScreen();
+	for(bool Titled : {false, true})
+	{
+		SCOPED_TRACE(Titled);
+		CUi::SConfirmPopupContext Context;
+		if(Titled)
+			str_copy(Context.m_aTitle, "Reset");
+		ShowUntitledPanel(Context, "Reset settings?");
+		const CUIRect *pPopup = m_Ui.GetPopupMenuRect(&Context);
+		ASSERT_NE(pPopup, nullptr);
+		EXPECT_FLOAT_EQ(pPopup->w, ui_token::confirm_dialog::MIN_WIDTH);
+		const auto Cancel = RenderedPanelButton(false);
+		const auto Confirm = RenderedPanelButton(true);
+		EXPECT_NEAR(Confirm.h, ui_token::confirm_dialog::BUTTON_HEIGHT, m_Ui.PixelSize());
+		EXPECT_NEAR(Confirm.x - (Cancel.x + Cancel.w), ui_token::confirm_dialog::BUTTON_SPACING, m_Ui.PixelSize());
+		m_Ui.ClosePopupMenu(&Context);
+
+		const std::string LongMessage(100, 'W');
+		ShowUntitledPanel(Context, LongMessage.c_str());
+		pPopup = m_Ui.GetPopupMenuRect(&Context);
+		ASSERT_NE(pPopup, nullptr);
+		EXPECT_FLOAT_EQ(pPopup->w, ui_token::confirm_dialog::MAX_WIDTH);
+		m_Ui.ClosePopupMenu(&Context);
+	}
+}
+
+TEST_F(QmConfirmPopupResult, MessageUsesItsMeasuredContentWidthAndLineSpacing)
+{
+	m_Ui.MapScreen();
+	CUi::SMessagePopupContext Context;
+	Context.ErrorColor();
+	str_copy(Context.m_aMessage, "Unable to save the file.\nChoose a different folder.");
+	m_Ui.ShowPopupMessage(0.0f, 0.0f, &Context);
+	Frame({0.0f, 0.0f}, false);
+
+	const CUIRect *pPopup = m_Ui.GetPopupMenuRect(&Context);
+	ASSERT_NE(pPopup, nullptr);
+	ASSERT_FALSE(Graphics().m_vTextSubmissions.empty());
+	const auto &Clip = Graphics().m_vTextSubmissions.back().m_Clip;
+	const float ContentWidth = pPopup->w - 2 * ui_token::confirm_dialog::PADDING;
+	const float PixelScaleY = Graphics().ScreenHeight() / m_Ui.Screen()->h;
+	EXPECT_NEAR(Clip.m_W * m_Ui.PixelSize(), ContentWidth, m_Ui.PixelSize());
+	const auto Message = m_Ui.TextRender()->TextBoundingBox(ui_token::confirm_dialog::FONT_SIZE, Context.m_aMessage,
+		-1, ContentWidth, ui_token::confirm_dialog::LINE_SPACING);
+	EXPECT_EQ(Message.m_LineCount, 2);
+	EXPECT_NEAR(Clip.m_H / PixelScaleY, Message.m_H, 1.0f / PixelScaleY);
+	EXPECT_EQ(Context.m_TextColor, ui_token::color::DANGER);
+
+	Key(KEY_RETURN);
+	Frame({0.0f, 0.0f}, false);
+	EXPECT_FALSE(m_Ui.IsPopupOpen(&Context));
+}
+
+TEST_F(QmConfirmPopupResult, DangerActionOnEitherButtonRetainsHoverAndPressFeedback)
+{
+	m_Ui.MapScreen();
+	g_Config.m_QmUiTextColorMode = 3;
+	g_Config.m_QmUiTextCustomColor = color_cast<ColorHSLA>(ui_token::color::DANGER).Pack(false);
+	for(bool Confirm : {false, true})
+	{
+		SCOPED_TRACE(Confirm);
+		CUi::SConfirmPopupContext Context;
+		Context.m_Tone = Confirm ? CUi::SConfirmPopupContext::ETone::DANGER : CUi::SConfirmPopupContext::ETone::NEUTRAL;
+		Context.m_CancelTone = Confirm ? CUi::SConfirmPopupContext::ETone::NEUTRAL : CUi::SConfirmPopupContext::ETone::DANGER;
+		Graphics().m_vTextSubmissions.clear();
+		ShowUntitledPanel(Context, "Discard changes?");
+		const vec2 Position = RenderedPanelButton(Confirm).Center();
+		const auto Fill = [&]() { return Graphics().m_vRoundedSubmissions.at(Graphics().m_vRoundedSubmissions.size() - (Confirm ? 1 : 2)).m_FillColor; };
+		EXPECT_EQ(Fill(), ui_token::color::DANGER);
+		const auto &vLabels = Graphics().m_vTextSubmissions;
+		ASSERT_GE(vLabels.size(), 2u);
+		const auto Outline = vLabels[vLabels.size() - (Confirm ? 1 : 2)].m_OutlineColor;
+		EXPECT_EQ(Outline, ui_token::color::NEUTRAL_WHITE.WithAlpha(Outline.a));
+		Frame(Position, false);
+		const auto Hovered = Fill();
+		EXPECT_NE(Hovered, ui_token::color::DANGER);
+		Frame(Position, true);
+		Frame(Position, true);
+		EXPECT_NE(Fill(), Hovered);
+		Frame(Position, false);
+		EXPECT_EQ(Context.m_Result, Confirm ? CUi::SConfirmPopupContext::CONFIRMED : CUi::SConfirmPopupContext::CANCELED);
+	}
 }

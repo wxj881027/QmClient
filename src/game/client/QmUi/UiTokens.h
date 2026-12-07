@@ -1797,26 +1797,6 @@ namespace ui_token::assets_editor
 	inline constexpr auto GHOST = color::SURFACE_ELEVATED;
 }
 
-namespace ui_token::confirm_dialog
-{
-	// 单行短提示时的最小宽度，低于它按钮会挤在一行挤不开。
-	inline constexpr float MIN_WIDTH = 300.0f;
-	// 最大宽度：再长的文案换行，避免确认框无限拉宽。
-	inline constexpr float MAX_WIDTH = 400.0f;
-	// 标题区高度。
-	inline constexpr float TITLE_HEIGHT = 24.0f;
-	// 底部按钮高度（与设置页按钮同档）。
-	inline constexpr float BUTTON_HEIGHT = 28.0f;
-	// 无标题紧凑确认：正文四周、正文到按钮、按钮之间的间距，以及按钮高度。
-	// 10 号字放进 20 高按钮，上下各留约 5px，避免确认键文字贴边。
-	inline constexpr float COMPACT_PADDING = spacing::MD;
-	inline constexpr float COMPACT_MESSAGE_GAP = spacing::MD;
-	// 无标题确认多行正文的行间留白，测量高度与绘制必须共用同一值。
-	inline constexpr float COMPACT_LINE_SPACING = spacing::XS;
-	inline constexpr float COMPACT_BUTTON_SPACING = spacing::SM;
-	inline constexpr float COMPACT_BUTTON_HEIGHT = 20.0f;
-} // namespace ui_token::confirm_dialog
-
 // 投影偏移标尺：三档高度对应三种「离页面多远」。
 // 页面主标题：设置页顶部的「设置」与工作区标题（收藏地图 / 地图游玩历史 / 本地存档）
 // 共用一档。字号单独成档，不再借用 ui_token::font 的正文/大标题档，
@@ -1972,6 +1952,43 @@ namespace ui_token::font
 	// 最小提示字：角标、单位、极次要信息。
 	inline constexpr float TIP = 9.0f;
 } // namespace ui_token::font
+
+// 两种弹窗的尺寸使用未缩放的 UI 单位。
+namespace ui_token::confirm_dialog
+{
+	inline constexpr float MIN_WIDTH = 300.0f;
+	inline constexpr float MAX_WIDTH = 400.0f;
+	inline constexpr float FONT_SIZE = font::BODY;
+	inline constexpr float LINE_SPACING = spacing::XS;
+	inline constexpr float LINE_SPACING_RATIO = LINE_SPACING / FONT_SIZE;
+	inline constexpr float PADDING = spacing::LG;
+	inline constexpr float VIEWPORT_MARGIN = spacing::LG;
+	inline constexpr float TITLE_FONT_SIZE = font::HEADLINE_LG;
+	inline constexpr float TITLE_HEIGHT = 24.0f;
+	inline constexpr float TITLE_GAP = spacing::MD;
+	inline constexpr float LABEL_GAP = spacing::XL;
+	inline constexpr float BUTTON_HEIGHT = 28.0f;
+	inline constexpr float BUTTON_SPACING = spacing::SM;
+	inline constexpr float BUTTON_PADDING = spacing::SM;
+	inline constexpr float BUTTON_MIN_FONT_SIZE = font::SMALL;
+	inline constexpr float BUTTON_TEXT_CONTRAST = 4.5f;
+} // namespace ui_token::confirm_dialog
+
+namespace ui_token::popconfirm
+{
+	inline constexpr float MIN_WIDTH = 128.0f;
+	inline constexpr float MAX_WIDTH = 240.0f;
+	inline constexpr float FONT_SIZE = font::BODY;
+	inline constexpr float LINE_SPACING = FONT_SIZE * confirm_dialog::LINE_SPACING_RATIO;
+	inline constexpr float PADDING = spacing::SM;
+	inline constexpr float LABEL_GAP = spacing::XS;
+	inline constexpr float BUTTON_HEIGHT = 22.0f;
+	inline constexpr float BUTTON_SPACING = spacing::SM;
+	inline constexpr float BUTTON_PADDING = spacing::XS;
+	inline constexpr float BUTTON_MIN_FONT_SIZE = font::SMALL;
+	inline constexpr float ANCHOR_GAP = 6.0f;
+	inline constexpr float VIEWPORT_MARGIN = spacing::XS;
+} // namespace ui_token::popconfirm
 
 // 玩家页（ESC 菜单「玩家」== PAGE_PLAYERS）的左右两栏与右侧玩家信息卡。
 // 卡内分区固定为「头部（皮肤/名字/国家）→ 操作胶囊 → 图标复制 → 状态 → 玩家信息细节」，

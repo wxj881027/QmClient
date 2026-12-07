@@ -102,6 +102,7 @@ namespace
 			gs_TouchConfirm.DefaultButtons();
 		}
 		gs_TouchConfirm.m_Tone = Danger ? CUi::SConfirmPopupContext::ETone::DANGER : CUi::SConfirmPopupContext::ETone::NEUTRAL;
+		gs_TouchConfirm.m_CancelTone = Action == ETouchConfirm::SWITCH_SELECTED ? CUi::SConfirmPopupContext::ETone::DANGER : CUi::SConfirmPopupContext::ETone::NEUTRAL;
 		str_copy(gs_TouchConfirm.m_aMessage, pMessage, sizeof(gs_TouchConfirm.m_aMessage));
 		const CUiScopedInteractionOwner PopupOwner(pUi, pUi, TOUCH_CONTROLS_POPUP_SOURCE);
 		pUi->ShowPopupConfirm(pUi->MouseX(), pUi->MouseY(), &gs_TouchConfirm);

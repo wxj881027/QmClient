@@ -1,5 +1,6 @@
 #include "QmCardCatalogInternal.h"
 #include "QmMediaDirectorySettings.h"
+#include "QmRecordingCardLayout.h"
 
 #include <base/str.h>
 #include <base/system.h>
@@ -259,33 +260,34 @@ namespace qm_card_catalog
 				if(!pMenus->Ui()->RenderOnly())
 					qm_media_directory::Poll(pMenus);
 				const float RowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
-				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, const float LeadingGap = 0.0f) {
-					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Button))
+				const auto DrawToggle = [&](int *pEnabled, const char *pId, const char *pText, const CUIRect &Row) {
+					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Row))
 						*pEnabled ^= 1;
 				};
-				DoToggle(&g_Config.m_ClAutoDemoRecord, "general-auto-demo-record", Localize("Automatically record demos"));
-				if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
-				{
-					if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
-						pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
-						g_Config.m_ClAutoDemoOnConnect ^= 1;
-				}
-				DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap);
-				DoToggle(&g_Config.m_ClAutoScreenshot, "general-auto-screenshot", Localize("Automatically take game over screenshot"), RowGap);
-				DoToggle(&g_Config.m_ClAutoStatboardScreenshot, "general-auto-statboard-screenshot", Localize("Automatically take statboard screenshot"), RowGap);
-				DoToggle(&g_Config.m_ClAutoCSV, "general-auto-csv", Localize("Automatically create statboard csv"), RowGap);
+				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, float LeadingGap) {
+					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap))
+						DrawToggle(pEnabled, pId, pText, Button);
+				};
+				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle,
+					[&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) {
+						DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE);
+					},
+					[&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled); },
+					[&] {
+						if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
+						{
+							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
+								pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
+								g_Config.m_ClAutoDemoOnConnect ^= 1;
+						}
+						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap);
+					});
 				if(qm_screenshot_clipboard::Supported())
 				{
 					DoToggle(&g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), RowGap);
 				}
+				DoToggle(&g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), RowGap);
 				Flow.Space(RowGap);
-				{
-					SQmCardBuildContext WatermarkCtx;
-					WatermarkCtx.m_pMenus = pMenus;
-					WatermarkCtx.m_UiContext = GeneralCardCtx;
-					WatermarkCtx.m_Metrics = GeneralMetrics;
-					RenderScreenshotWatermarkSettings(WatermarkCtx, Content, true);
-				}
 				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
 				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
 				if(qm_mobile_spectator::Enabled())
@@ -303,36 +305,28 @@ namespace qm_card_catalog
 					}
 					Flow.Space(GeneralMetrics.m_SectionGap);
 				}
-				float SectionReveal = 0.0f;
-				if(!PersonalizationReveal(pMenus, Content, "deck:general-recording", GeneralMetrics, &SectionReveal))
-					return;
-				const CSettingsContentRevealScope SectionRevealScope(pMenus->Ui(), Flow, SectionReveal);
-				const auto DoRetention = [&](bool Enabled, int *pMax, const char *pId, const char *pText) {
-					const auto RetentionRows = SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled);
-					if(!RetentionRows)
-						return;
-					// 行距归这一行自己声明；旧写法在行尾补一格、下面再补分区档，会叠成 3×。
-					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
-						DoNumericField(pId, pMax, pMax, Button, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE);
-				};
-				DoRetention(g_Config.m_ClAutoDemoRecord, &g_Config.m_ClAutoDemoMax, "general-auto-demo-max", Localize("Max demos"));
-				DoRetention(g_Config.m_ClAutoScreenshot, &g_Config.m_ClAutoScreenshotMax, "general-auto-screenshot-max", Localize("Max automatic screenshots"));
-				DoRetention(g_Config.m_ClAutoStatboardScreenshot, &g_Config.m_ClAutoStatboardScreenshotMax, "general-auto-statboard-screenshot-max", Localize("Max statboard screenshots"));
-				DoRetention(g_Config.m_ClAutoCSV, &g_Config.m_ClAutoCSVMax, "general-auto-csv-max", Localize("Max CSVs"));
-				Flow.Space(GeneralMetrics.m_SectionGap);
-				qm_media_directory::Render(pMenus, Flow, GeneralMetrics, GeneralCardCtx);
-				if(qm_mobile_spectator::Enabled())
-				{
-					CUIRect MediaRow;
-					if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))
-					{
-						// 手机上的文件位置交给系统文件管理器；导出的文件统一在「下载/QmClient」。
-						static CButtonContainer s_Downloads;
-						if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_Downloads, "general-mobile-downloads", Localize("Open downloads folder"), 0, &MediaRow, GeneralMetrics))
-							pMenus->GameClient()->m_QmMobileSpectator.ShowMediaFiles(false);
-					}
-					Flow.Space(GeneralMetrics.m_SectionGap);
-				}
+				qm_recording_card::RenderPersonalization(pMenus->Ui(), Flow,
+					[&](float *pReveal) { return PersonalizationReveal(pMenus, Content, "deck:general-recording", GeneralMetrics, pReveal); },
+					[&] {
+						qm_media_directory::Render(pMenus, Flow, GeneralMetrics, GeneralCardCtx);
+						if(qm_mobile_spectator::Enabled())
+						{
+							CUIRect MediaRow;
+							if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))
+							{
+								// 手机上的文件位置交给系统文件管理器；导出的文件统一在「下载/QmClient」。
+								static CButtonContainer s_Downloads;
+								if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_Downloads, "general-mobile-downloads", Localize("Open downloads folder"), 0, &MediaRow, GeneralMetrics))
+									pMenus->GameClient()->m_QmMobileSpectator.ShowMediaFiles(false);
+							}
+							Flow.Space(GeneralMetrics.m_SectionGap);
+						}
+						SQmCardBuildContext WatermarkCtx;
+						WatermarkCtx.m_pMenus = pMenus;
+						WatermarkCtx.m_UiContext = GeneralCardCtx;
+						WatermarkCtx.m_Metrics = GeneralMetrics;
+						RenderScreenshotWatermarkSettings(WatermarkCtx, Content, false);
+					});
 			};
 
 			UseDeclared();

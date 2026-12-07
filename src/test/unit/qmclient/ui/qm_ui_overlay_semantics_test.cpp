@@ -131,7 +131,7 @@ TEST(QmPopconfirmLayout, FlipsAboveAnchorWhenBottomIsTight)
 	const CUIRect Anchor = MakeRect(500.0f, 740.0f, 40.0f, 20.0f);
 	const CUIRect Screen = MakeRect(0.0f, 0.0f, 1000.0f, 800.0f);
 	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Anchor, 200.0f, 60.0f, Screen);
-	EXPECT_FLOAT_EQ(Rect.y, 740.0f - 60.0f - qm_popconfirm_layout::OFFSET);
+	EXPECT_FLOAT_EQ(Rect.y, 740.0f - 60.0f - ui_token::popconfirm::ANCHOR_GAP);
 }
 
 TEST(QmPopconfirmLayout, ClampsInsideViewport)
@@ -139,7 +139,7 @@ TEST(QmPopconfirmLayout, ClampsInsideViewport)
 	const CUIRect Anchor = MakeRect(10.0f, 100.0f, 40.0f, 20.0f);
 	const CUIRect Screen = MakeRect(0.0f, 0.0f, 1000.0f, 800.0f);
 	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Anchor, 200.0f, 60.0f, Screen);
-	EXPECT_FLOAT_EQ(Rect.x, qm_popconfirm_layout::SCREEN_MARGIN);
+	EXPECT_FLOAT_EQ(Rect.x, ui_token::popconfirm::VIEWPORT_MARGIN);
 	EXPECT_GE(Rect.y, qm_popconfirm_layout::SCREEN_MARGIN);
 	EXPECT_LE(Rect.x + Rect.w, Screen.w);
 }
@@ -156,4 +156,16 @@ TEST(QmPopconfirmLayout, StaysInsideParentBounds)
 	EXPECT_LE(Rect.x + Rect.w, Bounds.x + Bounds.w + 0.01f);
 	// 下方放不下就翻到锚点上方，而不是飞出容器。
 	EXPECT_LT(Rect.y, Anchor.y);
+}
+
+TEST(QmPopconfirmLayout, OversizedPopupShrinksInsideNarrowAndShortParent)
+{
+	const CUIRect Bounds = MakeRect(30.0f, 70.0f, 6.0f, 9.0f);
+	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Bounds, 240.0f, 80.0f, Bounds);
+	EXPECT_GT(Rect.w, 0.0f);
+	EXPECT_GT(Rect.h, 0.0f);
+	EXPECT_GE(Rect.x, Bounds.x);
+	EXPECT_GE(Rect.y, Bounds.y);
+	EXPECT_LE(Rect.x + Rect.w, Bounds.x + Bounds.w);
+	EXPECT_LE(Rect.y + Rect.h, Bounds.y + Bounds.h);
 }

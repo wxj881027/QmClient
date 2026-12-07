@@ -2046,22 +2046,23 @@ void CGameConsole::OnRender()
 		const bool WasChanged = pConsole->m_Input.WasChanged();
 		const bool WasCursorChanged = pConsole->m_Input.WasCursorChanged();
 		const bool Changed = WasChanged || WasCursorChanged || FontChanged;
-		const char *pComposition = pConsole->m_Input.IsActive() && Input()->HasComposition() ? Input()->GetComposition() : nullptr;
+		QmConsoleSyntaxUi::SCompositionEdit Composition;
+		if(pConsole->m_Input.IsActive() && Input()->HasComposition())
+		{
+			const auto [Start, End] = pConsole->m_Input.GetSelectionOrCursorRange();
+			Composition = {{Start, End}, std::string_view(Input()->GetComposition(), Input()->GetCompositionLength())};
+		}
 		const bool Highlight = AnalysisReady && g_Config.m_QmConsoleHighlightCommands;
+		const bool HasDiagnostics = Highlight && !pConsole->m_Analysis.m_vDiagnostics.empty();
 		const float InputWidth = std::max(1.0f, Screen.w - 10.0f - x);
 		std::vector<STextColorSplit> vInputColors;
-		if(Highlight)
-			QmConsoleSyntaxUi::PrepareInputColors(pConsole->GetString(), pConsole->m_Input.GetCursorOffset(), pComposition,
-				Palette, vInputColors, &pConsole->m_Analysis);
+		std::string Display;
+		const bool ColorsReady = Highlight && QmConsoleSyntaxUi::PrepareInputColors(pConsole->GetString(), Composition,
+			Palette, vInputColors, &pConsole->m_Analysis, HasDiagnostics ? &Display : nullptr);
 		pConsole->m_BoundingBox = pConsole->m_Input.Render(&InputCursorRect, FontSize, TEXTALIGN_BL, Changed, InputWidth, ConsoleLineSpacing(FontSize), vInputColors);
-		if(Highlight && !pConsole->m_Analysis.m_vDiagnostics.empty())
+		if(HasDiagnostics && ColorsReady)
 		{
-			std::string Display(pConsole->GetString());
-			const size_t CompositionAt = pConsole->m_AnalyzedCursor;
-			const size_t CompositionLength = pComposition ? str_length(pComposition) : 0;
-			if(pComposition)
-				Display.insert(CompositionAt, pComposition);
-			const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(pConsole->m_Analysis, CompositionAt, CompositionLength);
+			const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(pConsole->m_Analysis, Composition);
 			QmConsoleText::CRangeCursor Glyphs(Display.c_str());
 			std::vector<QmConsoleText::SRange> vGlyphRanges;
 			vGlyphRanges.reserve(vRanges.size());

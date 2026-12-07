@@ -58,6 +58,7 @@ namespace qm_ui_test
 			CUIRect m_Screen;
 			ColorRGBA m_TextColor;
 			ColorRGBA m_OutlineColor;
+			SClipRect m_Clip;
 		};
 		std::vector<STextSubmission> m_vTextSubmissions;
 		// 只在设备调用前注入一次失败，文字创建/删除仍由真实引擎执行。
@@ -138,7 +139,8 @@ namespace qm_ui_test
 			if(std::exchange(m_FailTextDraw, false))
 				throw std::bad_alloc();
 			CIconBenchmarkGraphics::RenderText(Container, Quads, TextureSize, Texture, Outline, Color, OutlineColor);
-			m_vTextSubmissions.push_back({m_MapRect, Color, OutlineColor});
+			m_vTextSubmissions.push_back({m_MapRect, Color, OutlineColor,
+				m_vClipStack.empty() ? SClipRect{0, 0, m_ScreenWidth, m_ScreenHeight} : m_vClipStack.back()});
 		}
 		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved = false) override
 		{

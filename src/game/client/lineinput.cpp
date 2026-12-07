@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string_view>
 
 IInput *CLineInput::ms_pInput = nullptr;
 ITextRender *CLineInput::ms_pTextRender = nullptr;
@@ -533,11 +534,10 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 		m_WasRendered = true;
 
 	const char *pDisplayStr = GetDisplayedString();
-	const bool HasComposition = Input()->HasComposition();
-
-	// IME 状态是全局的，只有当前输入框有组合文本时才隐藏它自己的提示文本。
-	const bool HasVisibleComposition = IsActive() && HasComposition && Input()->GetCompositionLength() > 0;
-	const bool IsPlaceholder = pDisplayStr[0] == '\0' && !HasVisibleComposition && m_pEmptyText != nullptr;
+	const bool Active = IsActive();
+	const bool HasComposition = Active && Input()->HasComposition();
+	// 候选翻页时组合串可能暂时为空，活跃输入框仍处于组合态。
+	const bool IsPlaceholder = pDisplayStr[0] == '\0' && !HasComposition && m_pEmptyText != nullptr;
 	if(IsPlaceholder)
 	{
 		pDisplayStr = m_pEmptyText;
@@ -561,19 +561,28 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	// 再绘制文字，避免全选覆盖文字或污染后续 UI 文本的容器命令。
 	Cursor.m_RenderCursor = false;
 	Cursor.m_RenderSelection = false;
-	if(IsActive())
+	if(Active)
 	{
-		const size_t CursorOffset = GetCursorOffset();
-		const size_t DisplayCursorOffset = OffsetFromActualToDisplay(CursorOffset);
-		const size_t CompositionStart = CursorOffset + Input()->GetCompositionCursor();
-		const size_t DisplayCompositionStart = OffsetFromActualToDisplay(CompositionStart);
-		const size_t CaretOffset = HasComposition ? DisplayCompositionStart : DisplayCursorOffset;
-
+		size_t CaretOffset = OffsetFromActualToDisplay(GetCursorOffset());
+		size_t DisplayCompositionStart = 0;
+		size_t DisplayCompositionEnd = 0;
 		std::string DisplayStrBuffer;
 		if(HasComposition)
 		{
-			const std::string DisplayStr = std::string(pDisplayStr);
-			DisplayStrBuffer = DisplayStr.substr(0, DisplayCursorOffset) + Input()->GetComposition() + DisplayStr.substr(DisplayCursorOffset);
+			const auto [ReplaceStart, ReplaceEnd] = GetSelectionOrCursorRange();
+			const std::string_view DisplayStr(pDisplayStr);
+			const size_t DisplayReplaceStart = std::min(OffsetFromActualToDisplay(ReplaceStart), DisplayStr.size());
+			const size_t DisplayReplaceEnd = std::min(OffsetFromActualToDisplay(ReplaceEnd), DisplayStr.size());
+			const int CompositionLength = Input()->GetCompositionLength();
+			const size_t CompositionCursorByte = static_cast<size_t>(std::clamp(Input()->GetCompositionCursor(), 0, CompositionLength));
+			DisplayCompositionStart = DisplayReplaceStart;
+			DisplayCompositionEnd = DisplayCompositionStart + CompositionLength;
+			CaretOffset = DisplayCompositionStart + CompositionCursorByte;
+			// 只替换显示区间。保留原文和选区，交给文本提交事件一起写入。
+			DisplayStrBuffer.reserve(DisplayStr.size() - (DisplayReplaceEnd - DisplayReplaceStart) + CompositionLength);
+			DisplayStrBuffer.append(DisplayStr.substr(0, DisplayReplaceStart));
+			DisplayStrBuffer.append(Input()->GetComposition(), CompositionLength);
+			DisplayStrBuffer.append(DisplayStr.substr(DisplayReplaceEnd));
 			pDisplayStr = DisplayStrBuffer.c_str();
 		}
 		if(Draw)
@@ -646,12 +655,11 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 			// cursor movement does not cause an input event that would set the Changed variable.
 			Cursor.m_ForceCursorRendering |= m_LastCompositionCursorPos != CaretOffset;
 			m_LastCompositionCursorPos = CaretOffset;
-			const size_t DisplayCompositionEnd = DisplayCursorOffset + Input()->GetCompositionLength();
 			Cursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
 			Cursor.m_CursorCharacter = ToTextOffset(CaretOffset);
 			Cursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
 			Cursor.m_SelectionHeightFactor = 0.1f;
-			Cursor.m_SelectionStart = ToTextOffset(DisplayCursorOffset);
+			Cursor.m_SelectionStart = ToTextOffset(DisplayCompositionStart);
 			Cursor.m_SelectionEnd = ToTextOffset(DisplayCompositionEnd);
 			TextRender()->TextSelectionColor(qm_theme::IME.m_CompositionSelection);
 			RenderTextWithSelectionUnderlay();

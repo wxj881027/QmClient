@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "QmUi/QmAnimResolve.h"
+#include "QmUi/QmDialogLayout.h"
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmPopupPointer.h"
 #include "QmUi/QmPopupSource.h"
@@ -832,7 +833,7 @@ void CUi::SMessagePopupContext::DefaultColor(ITextRender *pTextRender)
 
 void CUi::SMessagePopupContext::ErrorColor()
 {
-	m_TextColor = ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f);
+	m_TextColor = ui_token::color::DANGER;
 }
 
 CUi::EPopupMenuFunctionResult CUi::PopupMessage(void *pContext, CUIRect View, bool Active)
@@ -840,27 +841,24 @@ CUi::EPopupMenuFunctionResult CUi::PopupMessage(void *pContext, CUIRect View, bo
 	SMessagePopupContext *pMessagePopup = static_cast<SMessagePopupContext *>(pContext);
 	CUi *pUI = pMessagePopup->m_pUI;
 
-	pUI->TextRender()->TextColor(pMessagePopup->m_TextColor);
-	pUI->TextRender()->Text(View.x, View.y, SMessagePopupContext::POPUP_FONT_SIZE, pMessagePopup->m_aMessage, View.w);
-	pUI->TextRender()->TextColor(pUI->TextRender()->DefaultTextColor());
+	qm_dialog::DrawContent(*pUI, View, qm_dialog::ConfirmMetrics(), pMessagePopup->m_aMessage, false, "", pMessagePopup->m_TextColor);
 
 	return (Active && pUI->ConsumeHotkey(HOTKEY_ENTER)) ? CUi::POPUP_CLOSE_CURRENT : CUi::POPUP_KEEP_OPEN;
 }
 
 void CUi::ShowPopupMessage(float X, float Y, SMessagePopupContext *pContext)
 {
-	const float TextWidth = minimum(std::ceil(TextRender()->TextWidth(SMessagePopupContext::POPUP_FONT_SIZE, pContext->m_aMessage, -1, -1.0f) + 0.5f), SMessagePopupContext::POPUP_MAX_WIDTH);
-	float TextHeight = 0.0f;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	TextRender()->TextWidth(SMessagePopupContext::POPUP_FONT_SIZE, pContext->m_aMessage, -1, TextWidth, 0, TextSizeProps);
+	const CUIRect Available = qm_dialog::InsetBounds(*Screen(), ui_token::confirm_dialog::VIEWPORT_MARGIN);
+	const auto Size = qm_dialog::Measure(*TextRender(), Available, qm_dialog::ConfirmMetrics(), pContext->m_aMessage);
 	pContext->m_pUI = this;
 	SPopupMenuProperties Props;
 	Props.m_CenterInViewport = true;
 	Props.m_BlockUnderlyingPointerInput = true;
 	Props.m_BlockUnderlyingScroll = true;
 	Props.m_Animate = true;
-	DoPopupMenu(pContext, X, Y, TextWidth + 10.0f, TextHeight + 10.0f, pContext, PopupMessage, Props);
+	Props.m_AutoReposition = false;
+	Props.m_ContentInset = Size.m_Inset;
+	DoPopupMenu(pContext, X, Y, Size.m_Width, Size.m_Height, pContext, PopupMessage, Props);
 }
 
 CUi::SConfirmPopupContext::SConfirmPopupContext()
@@ -887,34 +885,26 @@ void CUi::SConfirmPopupContext::DefaultButtons()
 
 void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, bool CenterInViewport)
 {
-	const bool Titled = pContext->m_aTitle[0] != '\0';
-	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float Inset = Titled ? ui_token::spacing::LG : ui_token::confirm_dialog::COMPACT_PADDING;
-	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
-	const float MessageWidth = std::ceil(TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, -1.0f) + 0.5f);
-	const float ButtonWidth = maximum(TextRender()->TextWidth(FontSize, pContext->m_aPositiveButtonLabel), TextRender()->TextWidth(FontSize, pContext->m_aNegativeButtonLabel)) + 2.0f * ui_token::spacing::SM;
-	const float MaxPopupWidth = std::max(2.0f * Inset + 1.0f, std::min(ui_token::confirm_dialog::MAX_WIDTH, Screen()->w - 2.0f * ui_token::spacing::LG));
-	// 无标题确认优先保持单行；超过 Token 上限或屏幕放不下时才换行。
-	float PopupWidth = minimum(maximum(MessageWidth, 2.0f * ButtonWidth + ui_token::confirm_dialog::COMPACT_BUTTON_SPACING) + 2.0f * Inset, MaxPopupWidth);
-	if(Titled)
+	const CUIRect Available = qm_dialog::InsetBounds(*Screen(), ui_token::confirm_dialog::VIEWPORT_MARGIN);
+	const auto Size = qm_dialog::Measure(*TextRender(), Available, qm_dialog::ConfirmMetrics(), pContext->m_aMessage,
+		{pContext->m_aNegativeButtonLabel, pContext->m_aPositiveButtonLabel}, pContext->m_aTitle);
+	if(!CenterInViewport)
 	{
-		const float TitleWidth = TextRender()->TextWidth(ui_token::font::HEADLINE_LG, pContext->m_aTitle);
-		const float RequiredWidth = std::max({MessageWidth, TitleWidth, 2.0f * ButtonWidth + ui_token::spacing::SM}) + 2.0f * Inset;
-		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxPopupWidth), MaxPopupWidth);
+		const float MaxX = Available.x + (Available.w - Size.m_Width);
+		const float MaxY = Available.y + (Available.h - Size.m_Height);
+		X = std::clamp(X > MaxX ? X - Size.m_Width : X, Available.x, MaxX);
+		Y = std::clamp(Y > MaxY ? Y - Size.m_Height : Y, Available.y, MaxY);
 	}
-	const float TextHeight = TextRender()->TextBoundingBox(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, LineSpacing).m_H;
-	const float PopupHeight = Titled ? TextHeight + ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::spacing::MD + ui_token::spacing::XL + ui_token::confirm_dialog::BUTTON_HEIGHT + 2.0f * Inset :
-					   TextHeight + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP + ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT + 2.0f * Inset;
 	pContext->m_pUI = this;
 	pContext->m_Result = SConfirmPopupContext::UNSET;
 	SPopupMenuProperties Props;
-	// 资源下载确认可锚定点击位置，居中确认仍沿用原有遮罩。
 	Props.m_CenterInViewport = CenterInViewport;
 	Props.m_BlockUnderlyingPointerInput = true;
 	Props.m_BlockUnderlyingScroll = true;
 	Props.m_Animate = true;
-	Props.m_ContentInset = Inset;
-	DoPopupMenu(pContext, X, Y, PopupWidth, PopupHeight, pContext, PopupConfirm, Props);
+	Props.m_AutoReposition = false;
+	Props.m_ContentInset = Size.m_Inset;
+	DoPopupMenu(pContext, X, Y, Size.m_Width, Size.m_Height, pContext, PopupConfirm, Props);
 }
 
 CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bool Active)
@@ -922,50 +912,16 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 	SConfirmPopupContext *pConfirmPopup = static_cast<SConfirmPopupContext *>(pContext);
 	CUi *pUI = pConfirmPopup->m_pUI;
 
-	const bool Titled = pConfirmPopup->m_aTitle[0] != '\0';
-	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float ButtonHeight = Titled ? ui_token::confirm_dialog::BUTTON_HEIGHT : ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT;
-	const float ButtonSpacing = Titled ? ui_token::spacing::SM : ui_token::confirm_dialog::COMPACT_BUTTON_SPACING;
-	const float ButtonPadding = Titled ? ui_token::spacing::SM : 0.0f;
-	const float MinimumFontSize = Titled ? ui_token::font::SMALL : -1.0f;
-	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
-	if(Titled)
-	{
-		CUIRect Title;
-		View.HSplitTop(ui_token::confirm_dialog::TITLE_HEIGHT, &Title, &View);
-		SLabelProperties TitleProps;
-		TitleProps.m_MaxWidth = Title.w;
-		TitleProps.m_EllipsisAtEnd = true;
-		pUI->DoLabel(&Title, pConfirmPopup->m_aTitle, ui_token::font::HEADLINE_LG, TEXTALIGN_ML, TitleProps);
-		View.HSplitTop(ui_token::spacing::MD, nullptr, &View);
-	}
-	CUIRect Label, ButtonBar, CancelButton, ConfirmButton;
-	View.HSplitBottom(ButtonHeight, &Label, &ButtonBar);
-	ButtonBar.VSplitMid(&CancelButton, &ConfirmButton, ButtonSpacing);
-
-	if(Titled)
-	{
-		pUI->TextRender()->Text(Label.x, Label.y, FontSize, pConfirmPopup->m_aMessage, Label.w);
-	}
-	else
-	{
-		CTextCursor Cursor;
-		Cursor.SetPosition(vec2(Label.x, Label.y));
-		Cursor.m_FontSize = FontSize;
-		Cursor.m_LineWidth = Label.w;
-		Cursor.m_LineSpacing = LineSpacing;
-		pUI->TextRender()->TextEx(&Cursor, pConfirmPopup->m_aMessage);
-	}
-
-	if(pUI->DoButton_PopupMenu(&pConfirmPopup->m_CancelButton, pConfirmPopup->m_aNegativeButtonLabel, &CancelButton, FontSize, TEXTALIGN_MC, ButtonPadding, false, true, std::nullopt, MinimumFontSize))
+	const auto Metrics = qm_dialog::ConfirmMetrics();
+	const CUIRect Buttons = qm_dialog::DrawContent(*pUI, View, Metrics, pConfirmPopup->m_aMessage, true, pConfirmPopup->m_aTitle);
+	using ETone = SConfirmPopupContext::ETone;
+	if(qm_dialog::DrawButton(*pUI, pConfirmPopup->m_CancelButton, Buttons, Metrics, pConfirmPopup->m_aNegativeButtonLabel, 0, 2, pConfirmPopup->m_CancelTone == ETone::DANGER) && Active)
 	{
 		pConfirmPopup->m_Result = SConfirmPopupContext::CANCELED;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 
-	const std::optional<ColorRGBA> ConfirmColor =
-		pConfirmPopup->m_Tone == SConfirmPopupContext::ETone::DANGER ? std::optional<ColorRGBA>(ui_token::color::DANGER) : std::nullopt;
-	if(pUI->DoButton_PopupMenu(&pConfirmPopup->m_ConfirmButton, pConfirmPopup->m_aPositiveButtonLabel, &ConfirmButton, FontSize, TEXTALIGN_MC, ButtonPadding, false, true, ConfirmColor, MinimumFontSize))
+	if(qm_dialog::DrawButton(*pUI, pConfirmPopup->m_ConfirmButton, Buttons, Metrics, pConfirmPopup->m_aPositiveButtonLabel, 1, 2, pConfirmPopup->m_Tone == ETone::DANGER) && Active)
 	{
 		pConfirmPopup->m_Result = SConfirmPopupContext::CONFIRMED;
 		return CUi::POPUP_CLOSE_CURRENT;

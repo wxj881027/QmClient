@@ -1627,7 +1627,7 @@ public:
 	CLabelResult DoLabel_QmIcon(const CUIRect *pRect, EQmIcon Icon, const char *pFallbackIcon, float Size, int Align, const SLabelProperties &LabelProps = {}) const;
 	int DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, unsigned Flags, int Corners = IGraphics::CORNER_ALL, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, bool TransparentInactive = false, const ui_widget::SIconButtonIconDraw *pIconDraw = nullptr, float Radius = -1.0f, float IconSize = -1.0f);
 	// only used for popup menus
-	int DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding = 0.0f, bool TransparentInactive = false, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, float MinimumFontSize = -1.0f, float TextInsetX = 0.0f, bool CenterTextInk = false);
+	int DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding = 0.0f, bool TransparentInactive = false, bool Enabled = true, std::optional<ColorRGBA> ButtonColor = std::nullopt, float MinimumFontSize = -1.0f, float TextInsetX = 0.0f, bool CenterTextInk = false, float MinimumTextContrast = 0.0f);
 
 	// value selector
 	SEditResult<int64_t> DoValueSelectorWithState(const void *pId, const CUIRect *pRect, const char *pLabel, int64_t Current, int64_t Min, int64_t Max, const SValueSelectorProperties &Props = {});
@@ -1689,9 +1689,6 @@ public:
 
 	struct SMessagePopupContext : public SPopupMenuId
 	{
-		static constexpr float POPUP_MAX_WIDTH = 200.0f;
-		static constexpr float POPUP_FONT_SIZE = 10.0f;
-
 		CUi *m_pUI; // set by CUi when popup is shown
 		char m_aMessage[1024];
 		ColorRGBA m_TextColor;
@@ -1709,23 +1706,21 @@ public:
 			CONFIRMED,
 			CANCELED,
 		};
-		// 危险等级：DANGER 只改确认键配色，不改变布局；删除类操作必须显式指定，
-		// 避免「删除」和「保存」长得一模一样。
+		// 危险色用于将丢弃、覆盖等操作与其它动作区分开。
 		enum class ETone
 		{
 			NEUTRAL = 0,
 			DANGER,
 		};
-		static constexpr float POPUP_FONT_SIZE = 10.0f;
-
 		CUi *m_pUI; // set by CUi when popup is shown
 		char m_aPositiveButtonLabel[128];
 		char m_aNegativeButtonLabel[128];
 		char m_aMessage[1024];
-		// 非空标题启用标准确认面板；未指定标题的调用点保留原有紧凑布局。
+		// 非空时在正文上方显示标题。
 		char m_aTitle[128] = {};
 		EConfirmationResult m_Result;
 		ETone m_Tone = ETone::NEUTRAL;
+		ETone m_CancelTone = ETone::NEUTRAL;
 
 		CButtonContainer m_CancelButton;
 		CButtonContainer m_ConfirmButton;

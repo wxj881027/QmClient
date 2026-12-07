@@ -1,8 +1,6 @@
 #ifndef GAME_CLIENT_QMUI_QMPOPCONFIRM_H
 #define GAME_CLIENT_QMUI_QMPOPCONFIRM_H
 
-#include "QmPopconfirmGeometry.h"
-
 #include <game/client/ui.h>
 
 // 气泡确认的上下文。必须比弹层活得久（调用点通常用 static）。

@@ -327,7 +327,7 @@ TEST(QmCfgTextEditor, DocumentErrorColorsCountAllBytesOfThePreviousComment)
 	const auto Analysis = AnalyzeLine(std::string_view(Text).substr(LineStart), 2, Sources);
 	const auto Palette = QmConsoleAppearance::ResolvePalette(0, 96, {});
 	std::vector<STextColorSplit> vLineSplits, vDocumentSplits;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, 0, nullptr, Palette, vLineSplits, &Analysis.m_Syntax));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, {}, Palette, vLineSplits, &Analysis.m_Syntax));
 	QmConsoleSyntaxUi::AppendLineSplits(vLineSplits, LineStart, vDocumentSplits);
 	ASSERT_EQ(vDocumentSplits.size(), 1u);
 	EXPECT_EQ(vDocumentSplits[0].m_CharIndex, 9);
@@ -348,7 +348,7 @@ TEST(QmCfgTextEditor, UnclosedNestedQuotesAfterUtf8CommentPreserveBothPayloadLay
 	ASSERT_EQ(Analysis.m_vIssues.size(), 2u);
 	const auto Palette = QmConsoleAppearance::ResolvePalette(0, 96, {});
 	std::vector<STextColorSplit> vLineSplits, vDocumentSplits;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, 0, nullptr, Palette, vLineSplits, &Analysis.m_Syntax));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str() + LineStart, {}, Palette, vLineSplits, &Analysis.m_Syntax));
 	QmConsoleSyntaxUi::AppendLineSplits(vLineSplits, LineStart, vDocumentSplits);
 	const int Outer = static_cast<int>(Text.find('"'));
 	const int Inner = static_cast<int>(Text.find("\\\""));
