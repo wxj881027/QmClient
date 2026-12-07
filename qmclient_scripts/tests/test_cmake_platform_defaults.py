@@ -108,6 +108,13 @@ class CmakePlatformDefaultsTest(unittest.TestCase):
 		# 硬件后端依赖 D3D11 + DXGI + DirectComposition；缺一个都会退回软件路径。
 		self.assertIn("d3d11 dxgi dcomp", cmake_source)
 
+	def test_windows_defines_native_uninstaller_target(self) -> None:
+		cmake_source = (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+		self.assertIn("add_executable(qm-client-uninstaller WIN32 src/qm/uninstall/uninstall_main.cpp", cmake_source)
+		self.assertIn("src/qm/update/update_window.cpp", cmake_source)
+		self.assertIn('set_property(TARGET qm-client-uninstaller PROPERTY OUTPUT_NAME QmClient-Uninstaller)', cmake_source)
+		self.assertIn("list(APPEND CPACK_TARGETS qm-client-uninstaller)", cmake_source)
+
 
 if __name__ == "__main__":
 	unittest.main()

@@ -21,7 +21,7 @@ class IndirectLocalizationContractTest(unittest.TestCase):
             },
             "src/game/client/components/menus_settings.cpp": {
                 "HUD", "Chat", "Name Plate", "Hook Collisions",
-                "Info Messages", "Laser",
+                "Laser",
             },
             "src/game/client/components/menus_settings_assets.cpp": {
                 "Entities", "Game", "Emoticons", "Particles", "HUD",
@@ -68,13 +68,12 @@ class IndirectLocalizationContractTest(unittest.TestCase):
     # 这些用例调用正式提取器检查 active key 登记，不验证卡片渲染或语言切换行为。
     def test_card_registry_titles_and_descriptions_remain_registered_for_generation(self):
         titles = {
-            "Chat completion appearance",
             "?!Stuck keys!?",
             "Collision hitbox",
+            "Info Messages",
             "QmClient",
         }
         descriptions = {
-            "Colors for chat command and emoji completion",
             "QmClient information and project links",
             "Highlight held hammer and hook inputs while frozen",
         }
@@ -107,7 +106,7 @@ class IndirectLocalizationContractTest(unittest.TestCase):
         must_i18n = {(record.line, record.text) for record in report.must_i18n}
         business_data = {(record.line, record.text) for record in report.business_data}
 
-        self.assertIn("Chat completion appearance", {text for _, text in must_i18n})
+        self.assertIn("?!Stuck keys!?", {text for _, text in must_i18n})
         # 同一条字面量不能同时被登记成可翻译文案和元数据。
         self.assertFalse(must_i18n & business_data)
         self.assertIn("qm:info", {text for _, text in business_data})

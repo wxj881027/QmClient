@@ -21,6 +21,7 @@ public:
 	CQmPreparedSkinTextures() = default;
 	CQmPreparedSkinTextures(const CQmPreparedSkinTextures &) = delete;
 	CQmPreparedSkinTextures &operator=(const CQmPreparedSkinTextures &) = delete;
+	// NOLINTNEXTLINE(modernize-use-equals-default) -- CImageInfo 没有析构函数，必须显式释放
 	~CQmPreparedSkinTextures()
 	{
 		for(auto &aImages : m_aaImages)

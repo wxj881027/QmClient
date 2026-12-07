@@ -85,7 +85,8 @@ namespace
 
 	// 分档决定排序，档内再比较字段、词首、整词及紧凑度。
 	constexpr size_t MAX_MATCHES = 3;
-	constexpr size_t MAX_KEYS = MAX_MATCHES * 3;
+	// 定位键不随展示条数截断：同分命中可能排在同组后续行，截断会让搜索找不到该行。
+	constexpr size_t MAX_KEYS = 24;
 	constexpr int TIER = 1000;
 	constexpr int EXACT = 3 * TIER;
 	constexpr int EQUIVALENT = 2 * TIER;
@@ -440,12 +441,12 @@ namespace
 	}
 }
 
-void qm_card_registry::PrepareSearchIndex()
+void qm_card_registry::PrepareLocalizedSearchIndex()
 {
 	(void)SearchIndex();
 }
 
-std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCards(const char *pQuery, const qm_card_order::CModel &Model)
+std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCardsLocalized(const char *pQuery, const qm_card_order::CModel &Model)
 {
 	if(!pQuery || !str_utf8_check(pQuery))
 		return {};
@@ -534,12 +535,11 @@ std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCards(c
 				break;
 			if(std::find(Result.m_vMatches.begin(), Result.m_vMatches.end(), Match.m_pDisplay) != Result.m_vMatches.end())
 				continue;
-			Result.m_vMatches.emplace_back(Match.m_pDisplay);
+			if(Result.m_vMatches.size() < MAX_MATCHES)
+				Result.m_vMatches.emplace_back(Match.m_pDisplay);
 			AddUnique(Result.m_vMatchKeys, Match.m_pRow->m_Label.c_str(), MAX_KEYS);
 			AddUnique(Result.m_vMatchKeys, Match.m_pRow->m_pSetting->m_pLabel, MAX_KEYS);
 			AddUnique(Result.m_vMatchKeys, Match.m_pRow->m_pSetting->m_pConfigName, MAX_KEYS);
-			if(Result.m_vMatches.size() == MAX_MATCHES)
-				break;
 		}
 		const auto *pDefault = Card.m_pDefault;
 		if(pDefault->m_pNavigationStableId)

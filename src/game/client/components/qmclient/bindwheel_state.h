@@ -24,17 +24,25 @@ class CQmBindWheelState
 	bool m_Active = false;
 	std::optional<int> m_PendingBind;
 	qm_bind_menu::EMenu m_Menu = qm_bind_menu::EMenu::CUSTOM;
+	// -1 表示旧版 +bindwheel 的公共视图；其它值对应 CBindWheel::m_vWheels。
+	int m_Wheel = -1;
 
 public:
 	bool IsActive() const { return m_Active; }
 	qm_bind_menu::EMenu Menu() const { return m_Menu; }
+	int Wheel() const { return m_Wheel; }
 	void Open(qm_bind_menu::EMenu Menu)
 	{
+		Open(-1, Menu);
+	}
+	void Open(int Wheel, qm_bind_menu::EMenu Menu)
+	{
 		// 按住触发键会重复下发“按下”；同一菜单重复打开不能清空当前选择。
-		if(m_Active && m_Menu == Menu)
+		if(m_Active && m_Menu == Menu && m_Wheel == Wheel)
 			return;
 		m_Active = true;
 		m_Menu = Menu;
+		m_Wheel = Wheel;
 		m_PendingBind.reset();
 	}
 	void TriggerRelease(qm_bind_menu::EMenu Menu, int SelectedBind)
@@ -61,6 +69,7 @@ public:
 	void Cancel()
 	{
 		m_Active = false;
+		m_Wheel = -1;
 		InvalidateSelection();
 	}
 	void InvalidateSelection() { m_PendingBind.reset(); }

@@ -67,3 +67,44 @@ TEST_F(ServerBrowserCommunityLoad, TopLevelFieldsTakePriorityOverLegacyIconField
 	ASSERT_EQ(pCommunity->Countries()[0].Servers().size(), 1U);
 	EXPECT_EQ(pCommunity->Countries()[0].Servers()[0].Address().port, 8301);
 }
+
+TEST_F(ServerBrowserCommunityLoad, DuplicateCommunityIdMergesServersAndTypes)
+{
+	const char *pOfficialJson = R"({"communities":[{
+		"id":"away","name":"Away","has_finishes":false,
+		"icon":{"sha256":"0000000000000000000000000000000000000000000000000000000000000000","url":"https://official.test/away"},
+		"servers":[]
+	}]})";
+	json_value *pOfficial = JsonParse(pOfficialJson, str_length(pOfficialJson));
+	ASSERT_NE(pOfficial, nullptr);
+	const char *pCustomJson = R"({"communities":[{
+		"id":"away","name":"Away","has_finishes":true,"finishes":["Race"],
+		"icon":{"sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://custom.test/away"},
+		"servers":[{"name":"BRA","flagId":76,"servers":{"Gores":["127.0.0.1:8310"]}}]
+	}]})";
+	json_value *pCustom = JsonParse(pCustomJson, str_length(pCustomJson));
+	ASSERT_NE(pCustom, nullptr);
+	CServerBrowserTestAccess::SetCustomSource(m_Browser, [pCustom](std::vector<json_value *> &vCommunities) {
+		const json_value &Communities = (*pCustom)["communities"];
+		ASSERT_EQ(Communities.type, json_array);
+		vCommunities.insert(vCommunities.end(), Communities.u.array.values, Communities.u.array.values + Communities.u.array.length);
+	});
+	CServerBrowserTestAccess::LoadCommunities(m_Browser, pOfficial);
+	json_value_free(pCustom);
+
+	int AwayCount = 0;
+	for(const auto &Community : m_Browser.Communities())
+	{
+		if(str_comp(Community.Id(), "away") == 0)
+			AwayCount++;
+	}
+	EXPECT_EQ(AwayCount, 1);
+	const auto *pCommunity = m_Browser.Community("away");
+	ASSERT_NE(pCommunity, nullptr);
+	EXPECT_TRUE(pCommunity->HasRanks());
+	EXPECT_EQ(pCommunity->HasRank("Race"), CServerInfo::RANK_RANKED);
+	ASSERT_EQ(pCommunity->Countries().size(), 1U);
+	EXPECT_STREQ(pCommunity->Countries()[0].Name(), "BRA");
+	ASSERT_EQ(pCommunity->Countries()[0].Servers().size(), 1U);
+	EXPECT_EQ(pCommunity->Countries()[0].Servers()[0].Address().port, 8310);
+}

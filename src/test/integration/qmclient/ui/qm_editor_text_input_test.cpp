@@ -468,6 +468,30 @@ namespace
 		}
 	}
 
+	TEST_F(QmEditorTextInput, SingleLineCaretYDoesNotMoveWhenGlyphsGainAscendersOrDescenders)
+	{
+		Focus(m_First);
+		float ExpectedY = 0.0f;
+		bool HasExpected = false;
+		for(const char *pText : {"ca", "ch", "cg", "123", "测试"})
+		{
+			SCOPED_TRACE(pText);
+			m_First.Set(pText);
+			m_First.Render(&m_Rect, 12.0f, TEXTALIGN_ML, true, -1.0f, 0.0f);
+			const float CaretY = m_First.GetCaretPosition().y;
+			if(!HasExpected)
+			{
+				ExpectedY = CaretY;
+				HasExpected = true;
+			}
+			else
+			{
+				// 单行输入按固定字体行高居中：字形上伸/下伸不能改变整行与光标位置。
+				EXPECT_NEAR(CaretY, ExpectedY, 0.01f);
+			}
+		}
+	}
+
 	TEST_F(QmEditorTextInput, SettingsCompletionSurvivesModifierReleaseBeforeDraw)
 	{
 		Focus(m_First);

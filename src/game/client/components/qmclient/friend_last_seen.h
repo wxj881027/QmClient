@@ -50,6 +50,8 @@ public:
 	void OnUpdate() override;
 	void OnShutdown() override;
 	const SQmFriendLastSeenEntry *Get(const char *pName);
+	// 头像资料独立于“显示最近在线”开关：离线好友与搜索卡片都要能读到 DDStats 缓存皮肤。
+	const SQmFriendLastSeenEntry *GetProfile(const char *pName);
 };
 
 #endif

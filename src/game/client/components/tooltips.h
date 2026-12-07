@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_TOOLTIPS_H
 #define GAME_CLIENT_COMPONENTS_TOOLTIPS_H
 
+#include <engine/graphics.h>
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/QmAnimResolve.h>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <new>
 #include <optional>
 #include <string>
@@ -41,15 +43,19 @@ inline constexpr float QM_TOOLTIP_SIDE_POP_DISTANCE = 8.0f;
 // 整段正文一个字形都排不出去，绘制层却仍然会补一个省略号标记，气泡就只剩下一个 …。
 inline constexpr float QM_TOOLTIP_MIN_GLYPHS_PER_LINE = 8.0f;
 
-// 所有气泡共用 ui_token::tooltip 一套尺寸。设置页紧凑小字气泡是基准，
-// qm_tooltip_font_size 的值就是字号本身（默认等于 FONT_SIZE），对全部气泡统一缩放；
-// 默认配置下设置页、服务器列表、好友列表的字号/内边距/外边距/圆角/宽度上限完全一致。
-// 不再做「配置 14 = 1 倍」的二次换算：那样老存档调到 20 会被压成 14.3，
-// 而且设置页预览按配置值直接画字，会比真实气泡大一号。
-inline float QmTooltipFontScale(const int ConfiguredFontSize)
+// 悬浮提示里的预览图由调用方提供纹理；Release 由调用方在确认提示不再引用后执行，
+// 避免进程退出时静态缓存晚于图形后端析构而反向解引用陈旧的 IGraphics。
+struct STooltipImage
 {
-	return std::clamp(ConfiguredFontSize, 10, 24) / ui_token::tooltip::FONT_SIZE_CONFIG_REFERENCE;
-}
+	IGraphics *m_pGraphics = nullptr;
+	IGraphics::CTextureHandle m_Texture;
+	int m_Width = 0;
+	int m_Height = 0;
+
+	void Release();
+};
+
+std::shared_ptr<STooltipImage> QmCreateTooltipImage(IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture, int Width, int Height);
 
 // EASE_OUT_QUART 单调收口（0.88 → 1.0，无过冲回弹）：气泡常锚在控件/弹层
 // 边缘，ease-out-back 的过冲会被读作「弹层展开在弹」（用户明确要求下拉
@@ -152,24 +158,28 @@ struct SQmTooltipTextFacts
 	float m_Padding = 0.0f;
 	float m_Margin = 0.0f;
 	float m_WrapWidth = 1.0f;
+	float m_LineSpacing = 0.0f;
 	int m_BodyMaxLines = 0; // 0 = 不限制行数
 	bool m_DrawEllipsis = false;
 };
 
-inline SQmTooltipTextFacts QmResolveTooltipText(ITextRender &TextRender, const char *pText, float FontSize, float WidthHint, const CUIRect &Screen)
+inline SQmTooltipTextFacts QmResolveTooltipText(ITextRender &TextRender, const char *pText, float FontSize, float WidthHint, const CUIRect &Screen, float ReservedHeight = 0.0f)
 {
 	SQmTooltipTextFacts Facts;
 	Facts.m_FontSize = std::max(1.0f, FontSize);
 	Facts.m_UiScale = Facts.m_FontSize / ui_token::tooltip::FONT_SIZE;
 	Facts.m_Margin = ui_token::tooltip::MARGIN * Facts.m_UiScale;
 	Facts.m_Padding = ui_token::tooltip::PADDING * Facts.m_UiScale;
-	const vec2 Available(std::max(0.0f, Screen.w - 2.0f * Facts.m_Margin), std::max(0.0f, Screen.h - 2.0f * Facts.m_Margin));
+	const vec2 Available(std::max(0.0f, Screen.w - 2.0f * Facts.m_Margin),
+		std::max(0.0f, Screen.h - 2.0f * Facts.m_Margin - std::max(0.0f, ReservedHeight)));
 	const float ReadableWidth = ui_token::tooltip::MAX_WIDTH * Facts.m_UiScale;
 	const float RequestedWidth = WidthHint > 0.0f ? WidthHint : ReadableWidth;
 	// 窄视口也不把正文压到「一个词里连 3 个字都放不下」：留一个按字号折算的下限，
 	// 同时不超过真实可用宽度（屏幕更窄时仍按屏幕收缩并正常截断）。
 	const float MinimumWidth = std::min(Available.x, Facts.m_FontSize * QM_TOOLTIP_MIN_GLYPHS_PER_LINE);
-	Facts.m_Layout = QmTooltipMeasureText(TextRender, pText, Facts.m_FontSize, std::max(RequestedWidth, MinimumWidth), Available, Facts.m_Padding);
+	Facts.m_LineSpacing = ui_token::tooltip::LINE_SPACING * Facts.m_UiScale;
+	Facts.m_Layout = QmTooltipMeasureText(TextRender, pText, Facts.m_FontSize, std::max(RequestedWidth, MinimumWidth), Available,
+		Facts.m_Padding, Facts.m_LineSpacing);
 	Facts.m_WrapWidth = std::max(1.0f, Facts.m_Layout.m_LineWidth);
 	if(Facts.m_Layout.m_VisibleLines <= 0)
 		return Facts;
@@ -222,6 +232,8 @@ struct CTooltip
 	bool m_HasTextAnchor = false;
 	uint64_t m_SourceFrame = 0;
 	bool m_SourceAvailable = true;
+	// 放在末尾，保持既有聚合初始化的字段顺序不变。
+	std::shared_ptr<const STooltipImage> m_pImage;
 };
 
 // 只记录实际提交的来源证据；没有登记不能证明来源被隐藏或销毁。
@@ -505,7 +517,13 @@ template<typename TUi>
 inline bool QmTooltipHovered(const CTooltip &Tooltip, TUi &Ui)
 {
 	if(Tooltip.m_ForcedHover)
+	{
+		// 强制悬浮只跳过“指针必须落在矩形内”这一层，弹层遮挡仍要生效；
+		// 否则设置页预览卡的提示会在二级弹层打开后继续浮在最上层。
+		if constexpr(requires { Ui.TooltipSourceHoveredForced(&Tooltip.m_Rect, Tooltip.m_FromPopup); })
+			return Ui.TooltipSourceHoveredForced(&Tooltip.m_Rect, Tooltip.m_FromPopup);
 		return true;
+	}
 	bool Hovered;
 	if constexpr(requires { Ui.TooltipSourceHovered(&Tooltip.m_Rect, Tooltip.m_FromPopup); })
 		Hovered = Ui.TooltipSourceHovered(&Tooltip.m_Rect, Tooltip.m_FromPopup);
@@ -546,7 +564,7 @@ class CTooltips : public CComponent
 	 * @param Tooltip A reference to the tooltip that should be active.
 	 */
 	void SetActiveTooltip(CTooltip &Tooltip);
-	void DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint, float FontSize, bool SmallInstant, bool HoverByRect, bool Immediate = false, bool Fallback = false, const CUIRect *pAnchor = nullptr, EQmTooltipPlacement Placement = EQmTooltipPlacement::AUTO, bool ForceHover = false);
+	void DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint, float FontSize, bool SmallInstant, bool HoverByRect, bool Immediate = false, bool Fallback = false, const CUIRect *pAnchor = nullptr, EQmTooltipPlacement Placement = EQmTooltipPlacement::AUTO, bool ForceHover = false, const std::shared_ptr<const STooltipImage> &pImage = {});
 
 	void RecordSource(const void *pId, const CUIRect &Rect);
 	void ClearActiveTooltip();
@@ -570,8 +588,14 @@ public:
 	void DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint = -1.0f);
 	// 说明标签不抢占控件的 HotItem，通过可见悬浮区域触发提示。
 	void DoToolTipForRect(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint = -1.0f);
+	// Bind 面板等需要“先停留再出现”的提示：不使用设置页的即时小字路径，
+	// 仍按普通气泡的停留与淡入节奏显示。
+	void DoToolTipDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint = -1.0f);
+	void DoToolTipForRectDelayed(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint = -1.0f);
 	// 游戏内虚拟光标不跟随系统鼠标位置；调用方已判定悬浮时跳过矩形命中检查。
 	void DoToolTipForRectForced(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint = -1.0f);
+	// 延迟气泡内追加一张预览图；纹理未就绪时传空指针，等后台任务完成后下一帧补上。
+	void DoToolTipWithImage(const void *pId, const CUIRect *pNearRect, const char *pText, const std::shared_ptr<const STooltipImage> &pImage, float WidthHint = -1.0f);
 	// 指定气泡首选展开方向：屏幕空间足够时从控件该侧向外弹出，不足则回落默认布局。
 	void DoToolTipFromSide(const void *pId, const CUIRect *pNearRect, const char *pText, EQmTooltipPlacement Placement, float WidthHint = -1.0f);
 	// 控件显式提供配置绑定；后续普通提示会追加同一命令，保留原说明。

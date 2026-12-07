@@ -118,6 +118,7 @@ namespace
 		float m_RenderedZoom = 0.0f;
 		bool m_RenderedEntities = false;
 		unsigned m_RenderedBackgroundColor = 0;
+		ColorRGBA m_RenderedBackdrop{};
 		char m_aRenderedBackground[IO_MAX_PATH_LENGTH] = {};
 		int m_TargetHeight = 0;
 		int m_TargetWidth = 0;
@@ -128,6 +129,10 @@ namespace
 		bool m_Retiring = false;
 		float m_LastUseTime = 0.0f;
 		float m_RetryAfterTime = 0.0f;
+		// 每次完整重绘递增；左下提示的模糊缓存据此判断是否需要重算。
+		uint64_t m_RenderSerial = 0;
+		// 高帧率下相机移动时隔帧重绘，避免预览离屏渲染把整帧拖慢。
+		bool m_RenderPhase = false;
 
 		void CancelLoad() noexcept
 		{
@@ -136,26 +141,187 @@ namespace
 		}
 	};
 
-	// 预览框里的下载进度：轨道 + 已完成比例 + 百分比文字。
-	void DrawDownloadProgress(CGameClient *pGameClient, const CUIRect &Rect, int Progress)
+	// 下载状态整块居中：文字在上、进度条在下，不再贴着预览框底部。
+	void DrawCenteredPreviewStatus(CUi *pUi, const CUIRect &Rect, const char *pLabel, int Progress)
 	{
-		CUi *pUi = pGameClient->Ui();
 		if(pUi == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		const int Percent = std::clamp(Progress, 0, 100);
-		CUIRect Track, Label;
-		Rect.HSplitBottom(std::min(Rect.h, ui_token::font::BODY * 3.0f), &Label, nullptr);
-		Label.HSplitTop(std::min(Label.h, ui_token::settings::ROW_HEIGHT * 0.5f), &Track, nullptr);
-		Track.w = std::min(Track.w * 0.6f, 240.0f);
-		Track.x = Rect.x + (Rect.w - Track.w) * 0.5f;
+		const float BlockWidth = std::min(maximum(0.0f, Rect.w - 2.0f * ui_token::spacing::LG),
+			std::clamp(Rect.w * 0.55f, 160.0f, 420.0f));
+		const float LabelHeight = ui_token::font::BODY * 1.35f;
+		const float TrackHeight = maximum(3.0f, ui_token::font::BODY * 0.35f);
+		const float BlockHeight = LabelHeight + ui_token::spacing::SM + TrackHeight;
+		if(BlockWidth <= 2.0f || Rect.h < BlockHeight)
+			return;
+		const CUIRect Block(Rect.x + (Rect.w - BlockWidth) * 0.5f, Rect.y + (Rect.h - BlockHeight) * 0.5f, BlockWidth, BlockHeight);
+		CUIRect Label, Track;
+		Block.HSplitTop(LabelHeight, &Label, &Track);
+		Track.HSplitTop(ui_token::spacing::SM, nullptr, &Track);
+		Track.HSplitTop(TrackHeight, &Track, nullptr);
+
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		pUi->DoLabel(&Label, pLabel, ui_token::font::BODY, TEXTALIGN_MC, LabelProps);
+
 		DrawRoundedSurface(pUi, Track, ui_token::color::LIST_ITEM_HOVER, ColorRGBA(), Track.h * 0.5f);
 		CUIRect Fill = Track;
 		Fill.w *= Percent / 100.0f;
-		if(Fill.w > 1.0f)
+		if(Progress >= 0 && Fill.w > 1.0f)
 			DrawRoundedSurface(pUi, Fill, pUi->QmControlTheme().m_Accent, ColorRGBA(), Track.h * 0.5f);
+	}
+
+	void DrawDownloadProgress(CGameClient *pGameClient, const CUIRect &Rect, int Progress)
+	{
+		CUi *pUi = pGameClient->Ui();
+		if(pUi == nullptr)
+			return;
 		char aBuf[64];
-		str_format(aBuf, sizeof(aBuf), Localize("Downloading map %d%%"), Percent);
-		pUi->DoLabel(&Label, aBuf, ui_token::font::SMALL, TEXTALIGN_MC);
+		if(Progress >= 0)
+			str_format(aBuf, sizeof(aBuf), Localize("Downloading map %d%%"), std::clamp(Progress, 0, 100));
+		else
+			str_copy(aBuf, Localize("Downloading map"));
+		DrawCenteredPreviewStatus(pUi, Rect, aBuf, Progress);
+	}
+
+	// 预览凹槽底板：与设置卡片预览同一配方（面板层色压暗 25%），但强制不透明，
+	// 避免地图留白处把菜单主题背景透进来。
+	ColorRGBA ResolvePreviewBackdrop()
+	{
+		const ColorRGBA Surface = CompositeUiSurface(ResolveConfiguredSecondaryPanelTheme().m_Surface);
+		const float Darken = 1.0f - ui_token::color::PREVIEW_BACKDROP.a;
+		return ColorRGBA(Surface.r * Darken, Surface.g * Darken, Surface.b * Darken, 1.0f);
+	}
+
+	// 左下操作提示：模糊底只在相机静止、地图内容变化后重算一次并缓存，
+	// 其余帧直接绘制缓存，避免每帧一次全屏降采样 + 高斯模糊。
+	template<typename TRenderer>
+	void DrawMapPreviewHint(CGameClient *pGameClient, CUi *pUi, TRenderer &Renderer, SMapPreviewEntry &Entry, const CUIRect &Preview, bool TopLeftOrigin, bool CameraMoving)
+	{
+		if(pGameClient == nullptr || pUi == nullptr || pUi->Graphics() == nullptr || !Entry.m_RenderTarget.IsValid())
+			return;
+		const char *pHint = Localize("Drag to pan, scroll to zoom");
+		const auto Metrics = ui_widget::ResolveSecondaryPanelMetrics(pUi->Screen()->w);
+		const float HintHeight = std::min(Metrics.m_RowHeight, Preview.h * 0.5f);
+		const float HintMaxWidth = maximum(0.0f, Preview.w - 2.0f * Metrics.m_Spacing);
+		const float HintTextWidth = pUi->TextRender()->TextWidth(Metrics.m_FontSize, pHint, -1, -1.0f);
+		const float HintWidth = std::min(HintMaxWidth, HintTextWidth + 2.0f * Metrics.m_Spacing);
+		if(HintHeight <= 2.0f || HintWidth <= 2.0f * Metrics.m_Spacing || Preview.h < HintHeight + 2.0f * Metrics.m_Spacing)
+			return;
+		const CUIRect Hint(Preview.x + Metrics.m_Spacing, Preview.y + Preview.h - HintHeight - Metrics.m_Spacing, HintWidth, HintHeight);
+
+		IGraphics *pGraphics = pUi->Graphics();
+		if(g_Config.m_QmGaussianBlur && pGraphics->IsRenderTargetGaussianBlurSupported())
+		{
+			const uint32_t ResetVersion = pGraphics->GraphicsResourcesResetVersion();
+			const int BlurWidth = UiGaussianBlurTargetDimension(pGraphics->ScreenWidth());
+			const int BlurHeight = UiGaussianBlurTargetDimension(pGraphics->ScreenHeight());
+			if(BlurWidth <= 0 || BlurHeight <= 0)
+				return;
+			if(Renderer.m_HintBlurResetVersion != ResetVersion)
+			{
+				// 旧图形代的句柄已失效，只清身份，不向新设备发删除。
+				Renderer.m_HintBlurTarget.Invalidate();
+				Renderer.m_HintBlurResetVersion = ResetVersion;
+				Renderer.m_HintBlurWidth = 0;
+				Renderer.m_HintBlurHeight = 0;
+				Renderer.m_HintBlurSerial = 0;
+				Renderer.m_aHintBlurMap[0] = '\0';
+			}
+			const bool CacheSized = Renderer.m_HintBlurTarget.IsValid() && Renderer.m_HintBlurWidth == BlurWidth && Renderer.m_HintBlurHeight == BlurHeight;
+			const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
+			bool CacheUsable = CacheSized && Renderer.m_HintBlurMode == BlurMode && str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
+			const bool CacheFresh = CacheUsable && Renderer.m_HintBlurSerial == Entry.m_RenderSerial;
+			if(!CacheFresh && (!CameraMoving || !CacheUsable))
+			{
+				if(pUi->PrepareGaussianBlurFromTarget(Entry.m_RenderTarget) && pUi->GaussianBlurTargetReady())
+				{
+					if(!CacheSized)
+					{
+						if(Renderer.m_HintBlurTarget.IsValid())
+							pGraphics->DestroyRenderTarget(&Renderer.m_HintBlurTarget);
+						Renderer.m_HintBlurTarget = pGraphics->CreateRenderTarget(BlurWidth, BlurHeight);
+						Renderer.m_HintBlurWidth = Renderer.m_HintBlurTarget.IsValid() ? BlurWidth : 0;
+						Renderer.m_HintBlurHeight = Renderer.m_HintBlurTarget.IsValid() ? BlurHeight : 0;
+					}
+					if(Renderer.m_HintBlurTarget.IsValid())
+					{
+						pUi->FlushQuadBatch();
+						bool Copied = false;
+						try
+						{
+							CQmMapPreviewDrawScope CopyScope(*pUi);
+							if(CopyScope.BeginRenderTarget(Renderer.m_HintBlurTarget, ui_token::color::COLOR_TRANSPARENT))
+							{
+								CacheUsable = false;
+								Renderer.m_aHintBlurMap[0] = '\0';
+								pGraphics->MapScreen(0.0f, 0.0f, (float)BlurWidth, (float)BlurHeight);
+								IGraphics::SRenderTargetDrawParams CopyParams;
+								CopyParams.m_W = (float)BlurWidth;
+								CopyParams.m_H = (float)BlurHeight;
+								pGraphics->DrawRenderTarget(pUi->GaussianBlurTarget(), CopyParams);
+								CopyScope.EndRenderTarget();
+								Copied = true;
+							}
+						}
+						catch(const std::bad_alloc &)
+						{
+						}
+						catch(const std::length_error &)
+						{
+						}
+						if(Copied)
+						{
+							CacheUsable = true;
+							Renderer.m_HintBlurMode = BlurMode;
+							Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
+							str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
+						}
+					}
+				}
+				pUi->ResetGaussianBlurFromTarget();
+			}
+
+			if(CacheUsable)
+			{
+				const auto U = [&](float X) { return std::clamp((X - Preview.x) / Preview.w, 0.0f, 1.0f); };
+				const auto V = [&](float Y) { return std::clamp((Y - Preview.y) / Preview.h, 0.0f, 1.0f); };
+				IGraphics::SRenderTargetDrawParams Params;
+				Params.m_X = Hint.x;
+				Params.m_Y = Hint.y;
+				Params.m_W = Hint.w;
+				Params.m_H = Hint.h;
+				Params.m_Alpha = pUi->ControlAlphaScale();
+				Params.m_Corners = IGraphics::CORNER_ALL;
+				Params.m_Rounding = Hint.h * 0.5f;
+				Params.m_CornerSmoothing = QmEffectiveCornerSmoothing();
+				Params.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
+				Params.m_CornerSeam = QmEffectiveCapsuleSeam();
+				if(TopLeftOrigin)
+					Params.SetTextureCoordinates(U(Hint.x), V(Hint.y), U(Hint.x + Hint.w), V(Hint.y + Hint.h));
+				else
+					Params.SetTextureCoordinates(U(Hint.x), 1.0f - V(Hint.y + Hint.h), U(Hint.x + Hint.w), 1.0f - V(Hint.y));
+				try
+				{
+					pGraphics->DrawRenderTarget(Renderer.m_HintBlurTarget, Params);
+				}
+				catch(const std::bad_alloc &)
+				{
+				}
+				catch(const std::length_error &)
+				{
+				}
+			}
+		}
+
+		DrawRoundedSurface(pUi, Hint, ui_token::color::SURFACE_ELEVATED.WithAlpha(ui_token::map_preview::HINT_SURFACE_ALPHA), ColorRGBA(), Hint.h * 0.5f);
+		SLabelProperties HintProps;
+		HintProps.m_MaxWidth = maximum(0.0f, Hint.w - 2.0f * Metrics.m_Spacing);
+		HintProps.m_EllipsisAtEnd = true;
+		CUIRect HintLabel = Hint;
+		HintLabel.VMargin(Metrics.m_Spacing, &HintLabel);
+		pUi->DoLabel(&HintLabel, pHint, Metrics.m_FontSize, TEXTALIGN_ML, HintProps);
 	}
 } // namespace
 
@@ -339,6 +505,50 @@ namespace
 	struct SRenderer
 	{
 		std::unique_ptr<CQmMapPreviewCache> m_pCache;
+		IGraphics *m_pGraphics = nullptr;
+		// 左下提示模糊的独立副本：共享模糊目标每帧会被其它 UI 复用，
+		// 不能跨帧直接引用；只在一张地图静止且重绘后拷贝一次。
+		IGraphics::CRenderTargetHandle m_HintBlurTarget;
+		int m_HintBlurWidth = 0;
+		int m_HintBlurHeight = 0;
+		int m_HintBlurMode = -1;
+		uint64_t m_RenderSerial = 0;
+		uint64_t m_HintBlurSerial = 0;
+		uint32_t m_HintBlurResetVersion = 0;
+		char m_aHintBlurMap[MAX_MAP_LENGTH] = {};
+
+		// 终态析构不碰图形设备；图形存活期间的替换 / Shutdown 显式释放。
+		void ReleaseHintBlur()
+		{
+			if(m_pGraphics != nullptr && m_HintBlurTarget.IsValid() && m_HintBlurResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
+				m_pGraphics->DestroyRenderTarget(&m_HintBlurTarget);
+			else
+				m_HintBlurTarget.Invalidate();
+		}
+	};
+
+	// 预览画布可以有独立于游戏视口的宽高比；渲染地图层期间临时覆盖，
+	// 结束后恢复原值（原值本来就等于窗口比例时清回 0，避免窗口缩放后留下旧比例）。
+	class CScopedPreviewAspect
+	{
+		IGraphics &m_Graphics;
+		float m_PreviousAspect = 1.0f;
+		bool m_RestoreOverride = false;
+
+	public:
+		CScopedPreviewAspect(IGraphics &Graphics, float Aspect) :
+			m_Graphics(Graphics)
+		{
+			m_PreviousAspect = Graphics.GameScreenAspect();
+			m_RestoreOverride = std::abs(m_PreviousAspect - Graphics.ScreenAspect()) > 1e-4f;
+			Graphics.SetGameScreenAspectOverride(Aspect);
+		}
+		~CScopedPreviewAspect()
+		{
+			m_Graphics.SetGameScreenAspectOverride(m_RestoreOverride ? m_PreviousAspect : 0.0f);
+		}
+		CScopedPreviewAspect(const CScopedPreviewAspect &) = delete;
+		CScopedPreviewAspect &operator=(const CScopedPreviewAspect &) = delete;
 	};
 
 	void DrawCanvas(void *pRenderState, CGameClient *pGameClient, CQmMapPreviewPanel::SContext *pCtx, CUIRect Preview, CUi *pUi, bool Active)
@@ -348,12 +558,14 @@ namespace
 			return;
 		CQmMapPreviewCache *pCache = pRenderer->m_pCache.get();
 
-		// 预览框背板。
-		CUiScopedGaussianBlurSuppression PreviewBlurSuppression(pUi);
-		Preview.Draw(ui_token::map_preview::BACKDROP, IGraphics::CORNER_ALL, 6.0f);
-		Preview.Margin(1.0f, &Preview);
+		// 预览框背板：与设置卡片预览同一配方，但保持不透明，
+		// 地图留白处不再把菜单主题背景透出来。
+		const ColorRGBA PreviewBackdrop = ResolvePreviewBackdrop();
+		DrawRoundedSurface(pUi, Preview, PreviewBackdrop, ColorRGBA(), ui_token::radius::TIGHT);
 
 		const float Now = pGameClient->Client()->GlobalTime();
+		const float InputDt = pCtx->m_LastInputTime > 0.0f ? std::clamp(Now - pCtx->m_LastInputTime, 0.0f, 0.1f) : 0.0f;
+		pCtx->m_LastInputTime = Now;
 		SMapPreviewEntry *pEntry = pCache->Acquire(pCtx->m_Target.m_aMapName, Now, pGameClient);
 		if(CQmMapPreviewCacheEntries<SMapPreviewEntry>::IsInitializing(pEntry) || pEntry->m_LayerPreparation.HasFailed())
 		{
@@ -406,15 +618,30 @@ namespace
 			return;
 		}
 
-		// 使用引擎同一投影宽高比，画布内居中留边，避免拉伸。
-		const float Aspect = pGameClient->Graphics()->GameScreenAspect();
+		// 预览画布铺满整个内容区：宽高比取预览框本身，不再沿用游戏视口留边。
+		const CUIRect DrawRect = Preview;
+		const float Aspect = Preview.w / std::max(1.0f, Preview.h);
+		float BaseW, BaseH;
+		pGameClient->Graphics()->CalcScreenParams(Aspect, 1.0f, &BaseW, &BaseH);
+		auto &Camera = pCtx->m_View;
+		Camera.Configure(pEntry->m_WorldSize, vec2(BaseW, BaseH));
+		if(!pCtx->m_InitialViewSet)
+		{
+			if(pEntry->m_Start)
+				Camera.FocusStart(*pEntry->m_Start);
+			pCtx->m_InitialViewSet = true;
+		}
+		QmBrowserMapPreviewInput(*pUi, Camera, DrawRect, Active, InputDt);
+		// 移动中按 180Hz 以上的输入帧隔帧重绘：预览纹理本身是全屏离屏渲染，
+		// 每帧重绘会把帧率拖到两百多；隔帧后在 360+ 帧下预览仍有 180Hz 更新。
+		const bool CameraMoving = Camera.Dragging() || Camera.ZoomAnimating();
+		const bool DeferForHighFps = CameraMoving && InputDt > 0.0f && InputDt < (1.0f / 180.0f);
+
 		// 使用画布对应的物理像素，避免高分屏把固定纹理再次放大。
-		const float CanvasWidth = std::min(Preview.w, Preview.h * Aspect);
-		const int TargetWidth = std::clamp((int)std::ceil(CanvasWidth * pGameClient->Graphics()->ScreenWidth() / pUi->Screen()->w), 128, 4096);
+		const int TargetWidth = std::clamp((int)std::ceil(Preview.w * pGameClient->Graphics()->ScreenWidth() / pUi->Screen()->w), 128, 4096);
 		const int TargetHeight = maximum(32, (int)std::round(TargetWidth / Aspect));
 		const uint32_t ResetVersion = pGameClient->Graphics()->GraphicsResourcesResetVersion();
-		const bool Reset = pEntry->m_GraphicsResetVersion != ResetVersion;
-		if(Reset)
+		if(pEntry->m_GraphicsResetVersion != ResetVersion)
 			pEntry->m_RenderTarget.Invalidate();
 		if(!pEntry->m_RenderTarget.IsValid() || pEntry->m_TargetWidth != TargetWidth || pEntry->m_TargetHeight != TargetHeight)
 		{
@@ -450,36 +677,23 @@ namespace
 			return;
 		}
 
-		float DrawW = Preview.w;
-		float DrawH = DrawW / Aspect;
-		if(DrawH > Preview.h)
-		{
-			DrawH = Preview.h;
-			DrawW = DrawH * Aspect;
-		}
-		const CUIRect DrawRect(Preview.x + (Preview.w - DrawW) * 0.5f, Preview.y + (Preview.h - DrawH) * 0.5f, DrawW, DrawH);
-		float BaseW, BaseH;
-		pGameClient->Graphics()->CalcScreenParams(Aspect, 1.0f, &BaseW, &BaseH);
-		auto &Camera = pCtx->m_View;
-		Camera.Configure(pEntry->m_WorldSize, vec2(BaseW, BaseH));
-		if(!pCtx->m_InitialViewSet)
-		{
-			if(pEntry->m_Start)
-				Camera.FocusStart(*pEntry->m_Start);
-			pCtx->m_InitialViewSet = true;
-		}
-		QmBrowserMapPreviewInput(*pUi, Camera, DrawRect, Active);
 		const bool EntityOnly = g_Config.m_QmMapPreviewEntityOnly != 0;
 		const bool DynamicBackground = EntityOnly && !IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities) && !IsBackgroundImageExtension(g_Config.m_ClBackgroundEntities);
-		const bool ViewChanged = Camera.Center() != pEntry->m_RenderedCenter || Camera.Zoom() != pEntry->m_RenderedZoom || EntityOnly != pEntry->m_RenderedEntities ||
+		const bool ViewChanged = Camera.Center() != pEntry->m_RenderedCenter || Camera.Zoom() != pEntry->m_RenderedZoom || EntityOnly != pEntry->m_RenderedEntities || PreviewBackdrop != pEntry->m_RenderedBackdrop ||
 					 (EntityOnly && (pEntry->m_RenderedBackgroundColor != g_Config.m_ClBackgroundEntitiesColor || str_comp(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities) != 0)) || DynamicBackground;
-		if(pEntry->m_NeedsRender || ViewChanged)
+		const bool DeferRender = DeferForHighFps && !pEntry->m_NeedsRender && pEntry->m_RenderPhase;
+		pEntry->m_RenderPhase = DeferForHighFps ? !pEntry->m_RenderPhase : false;
+		if(pEntry->m_NeedsRender || (ViewChanged && !DeferRender))
 		{
 			try
 			{
+				// 离屏渲染期间禁用共享高斯模糊，避免预览内部触发 UI 玻璃效果；
+				// 左下提示的模糊在作用域结束后单独准备。
+				CUiScopedGaussianBlurSuppression RenderBlurSuppression(pUi);
+				CScopedPreviewAspect AspectScope(*pGameClient->Graphics(), Aspect);
 				CQmMapPreviewDrawScope DrawScope(*pUi);
 				pEntry->m_pRenderer->SetEntityOnly(EntityOnly);
-				if(DrawScope.BeginRenderTarget(pEntry->m_RenderTarget, ui_token::map_preview::BACKDROP))
+				if(DrawScope.BeginRenderTarget(pEntry->m_RenderTarget, PreviewBackdrop))
 				{
 					// Begin 已清除旧像素；只有整次绘制与 End 成功才重新标记完整。
 					pEntry->m_NeedsRender = true;
@@ -492,8 +706,10 @@ namespace
 					pEntry->m_RenderedZoom = Camera.Zoom();
 					pEntry->m_RenderedEntities = EntityOnly;
 					pEntry->m_RenderedBackgroundColor = g_Config.m_ClBackgroundEntitiesColor;
+					pEntry->m_RenderedBackdrop = PreviewBackdrop;
 					str_copy(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities);
 					pEntry->m_NeedsRender = false;
+					pEntry->m_RenderSerial = ++pRenderer->m_RenderSerial;
 				}
 			}
 			catch(const std::bad_alloc &)
@@ -519,18 +735,20 @@ namespace
 		DrawParams.m_H = DrawRect.h;
 		DrawParams.m_Alpha = pUi->ControlAlphaScale();
 		DrawParams.m_Corners = IGraphics::CORNER_ALL;
-		DrawParams.m_Rounding = ui_token::radius::BASE;
+		DrawParams.m_Rounding = ui_token::radius::TIGHT;
 		DrawParams.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 		DrawParams.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
 		DrawParams.m_CornerSeam = QmEffectiveCapsuleSeam();
 		if(Backend == QmDummyMiniViewLayout::EBackend::VULKAN)
 			DrawParams.SetTextureCoordinates(0.0f, 0.0f, 1.0f, 1.0f);
 		const CUIRect Clip = pUi->IsClipped() ? Preview.Intersection(*pUi->ClipArea()) : Preview;
+		bool Drawn = false;
 		try
 		{
 			CQmMapPreviewDrawScope DrawScope(*pUi);
 			pUi->ClipEnable(&Clip);
 			pGameClient->Graphics()->DrawRenderTarget(pEntry->m_RenderTarget, DrawParams);
+			Drawn = true;
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -538,6 +756,8 @@ namespace
 		catch(const std::length_error &)
 		{
 		}
+		if(Drawn)
+			DrawMapPreviewHint(pGameClient, pUi, *pRenderer, *pEntry, DrawRect, Backend == QmDummyMiniViewLayout::EBackend::VULKAN, CameraMoving);
 	}
 } // namespace
 
@@ -558,6 +778,7 @@ void CQmMapPreviewPanel::Init(CGameClient *pGameClient)
 	try
 	{
 		auto pRenderer = std::make_unique<SRenderer>();
+		pRenderer->m_pGraphics = pGameClient->Graphics();
 		pRenderer->m_pCache = std::make_unique<CQmMapPreviewCache>(pGameClient->Graphics());
 		// 候选全部备齐后才回收原包；删除失败的包仍占着 owner，不能被候选覆盖。
 		auto *pPrevious = static_cast<SRenderer *>(m_pRenderState);
@@ -566,6 +787,8 @@ void CQmMapPreviewPanel::Init(CGameClient *pGameClient)
 			m_pfnDrawCanvas = nullptr;
 			return;
 		}
+		if(pPrevious != nullptr)
+			pPrevious->ReleaseHintBlur();
 		if(m_pfnDestroyRenderState != nullptr)
 			m_pfnDestroyRenderState(m_pRenderState);
 		m_pGameClient = pGameClient;
@@ -592,6 +815,8 @@ void CQmMapPreviewPanel::Shutdown()
 	auto *pRenderer = static_cast<SRenderer *>(m_pRenderState);
 	if(pRenderer != nullptr && !pRenderer->m_pCache->Clear())
 		return;
+	if(pRenderer != nullptr)
+		pRenderer->ReleaseHintBlur();
 	if(m_pfnDestroyRenderState != nullptr)
 		m_pfnDestroyRenderState(m_pRenderState);
 	m_pRenderState = nullptr;

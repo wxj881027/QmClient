@@ -7,6 +7,8 @@
 
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -157,7 +159,7 @@ namespace QmConsoleAppearance
 					ColorRGBA(0.647f, 0.839f, 0.612f, 1.0f), ColorRGBA(0.839f, 0.647f, 0.898f, 1.0f),
 					ColorRGBA(0.424f, 0.714f, 1.0f, 1.0f), ColorRGBA(0.957f, 0.529f, 0.443f, 1.0f),
 					ColorRGBA(0.976f, 0.945f, 0.647f, 1.0f)},
-			{}, {}, {}, {}, ColorRGBA(1.0f, 0.43f, 0.43f, 1.0f), {}};
+			{}, {}, {}, {}, ui_token::color::DANGER, {}};
 		if(Scheme == 1)
 		{
 			Result.m_aColors[BACKGROUND] = ColorRGBA(0.004f, 0.141f, 0.337f, 1.0f);

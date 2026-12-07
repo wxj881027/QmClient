@@ -135,6 +135,13 @@ void CUi::InvokePopupCloseCallbacks(size_t FirstCallback) noexcept
 	}
 }
 
+void CUi::ResizePopupMenuDown(const SPopupMenuId *pId, float Height)
+{
+	for(auto &Popup : m_vPopupMenus)
+		if(Popup.m_pId == pId && !Popup.m_Closing)
+			Popup.m_Rect.h = std::clamp(Height, 0.0f, std::max(0.0f, Screen()->y + Screen()->h - Popup.m_Rect.y));
+}
+
 void CUi::DoPopupMenu(const SPopupMenuId *pId, float X, float Y, float Width, float Height, void *pContext, FPopupMenuFunction pfnFunc, const SPopupMenuProperties &Props)
 {
 	if(RenderOnly())
@@ -882,23 +889,22 @@ void CUi::ShowPopupConfirm(float X, float Y, SConfirmPopupContext *pContext, boo
 {
 	const bool Titled = pContext->m_aTitle[0] != '\0';
 	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float Inset = Titled ? ui_token::spacing::LG : PopupMenuContentInset() * 0.5f;
+	const float Inset = Titled ? ui_token::spacing::LG : ui_token::confirm_dialog::COMPACT_PADDING;
+	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
 	const float MessageWidth = std::ceil(TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, -1.0f) + 0.5f);
-	float PopupWidth = minimum(MessageWidth, SConfirmPopupContext::POPUP_MAX_WIDTH) + 2.0f * Inset;
+	const float ButtonWidth = maximum(TextRender()->TextWidth(FontSize, pContext->m_aPositiveButtonLabel), TextRender()->TextWidth(FontSize, pContext->m_aNegativeButtonLabel)) + 2.0f * ui_token::spacing::SM;
+	const float MaxPopupWidth = std::max(2.0f * Inset + 1.0f, std::min(ui_token::confirm_dialog::MAX_WIDTH, Screen()->w - 2.0f * ui_token::spacing::LG));
+	// 无标题确认优先保持单行；超过 Token 上限或屏幕放不下时才换行。
+	float PopupWidth = minimum(maximum(MessageWidth, 2.0f * ButtonWidth + ui_token::confirm_dialog::COMPACT_BUTTON_SPACING) + 2.0f * Inset, MaxPopupWidth);
 	if(Titled)
 	{
 		const float TitleWidth = TextRender()->TextWidth(ui_token::font::HEADLINE_LG, pContext->m_aTitle);
-		const float ButtonWidth = maximum(TextRender()->TextWidth(FontSize, pContext->m_aPositiveButtonLabel), TextRender()->TextWidth(FontSize, pContext->m_aNegativeButtonLabel)) + 2.0f * ui_token::spacing::SM;
 		const float RequiredWidth = std::max({MessageWidth, TitleWidth, 2.0f * ButtonWidth + ui_token::spacing::SM}) + 2.0f * Inset;
-		const float MaxWidth = std::min(ui_token::confirm_dialog::MAX_WIDTH, std::max(2.0f * Inset + 1.0f, Screen()->w - 2.0f * ui_token::spacing::LG));
-		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxWidth), MaxWidth);
+		PopupWidth = std::clamp(RequiredWidth, std::min(ui_token::confirm_dialog::MIN_WIDTH, MaxPopupWidth), MaxPopupWidth);
 	}
-	float TextHeight = 0.0f;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	TextRender()->TextWidth(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, 0, TextSizeProps);
+	const float TextHeight = TextRender()->TextBoundingBox(FontSize, pContext->m_aMessage, -1, PopupWidth - 2.0f * Inset, LineSpacing).m_H;
 	const float PopupHeight = Titled ? TextHeight + ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::spacing::MD + ui_token::spacing::XL + ui_token::confirm_dialog::BUTTON_HEIGHT + 2.0f * Inset :
-					   TextHeight + SConfirmPopupContext::POPUP_BUTTON_HEIGHT + SConfirmPopupContext::POPUP_BUTTON_SPACING + 2.0f * Inset;
+					   TextHeight + ui_token::confirm_dialog::COMPACT_MESSAGE_GAP + ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT + 2.0f * Inset;
 	pContext->m_pUI = this;
 	pContext->m_Result = SConfirmPopupContext::UNSET;
 	SPopupMenuProperties Props;
@@ -918,10 +924,11 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 
 	const bool Titled = pConfirmPopup->m_aTitle[0] != '\0';
 	const float FontSize = Titled ? ui_token::font::BODY : SConfirmPopupContext::POPUP_FONT_SIZE;
-	const float ButtonHeight = Titled ? ui_token::confirm_dialog::BUTTON_HEIGHT : SConfirmPopupContext::POPUP_BUTTON_HEIGHT;
-	const float ButtonSpacing = Titled ? ui_token::spacing::SM : SConfirmPopupContext::POPUP_BUTTON_SPACING;
+	const float ButtonHeight = Titled ? ui_token::confirm_dialog::BUTTON_HEIGHT : ui_token::confirm_dialog::COMPACT_BUTTON_HEIGHT;
+	const float ButtonSpacing = Titled ? ui_token::spacing::SM : ui_token::confirm_dialog::COMPACT_BUTTON_SPACING;
 	const float ButtonPadding = Titled ? ui_token::spacing::SM : 0.0f;
 	const float MinimumFontSize = Titled ? ui_token::font::SMALL : -1.0f;
+	const float LineSpacing = Titled ? 0.0f : ui_token::confirm_dialog::COMPACT_LINE_SPACING;
 	if(Titled)
 	{
 		CUIRect Title;
@@ -936,7 +943,19 @@ CUi::EPopupMenuFunctionResult CUi::PopupConfirm(void *pContext, CUIRect View, bo
 	View.HSplitBottom(ButtonHeight, &Label, &ButtonBar);
 	ButtonBar.VSplitMid(&CancelButton, &ConfirmButton, ButtonSpacing);
 
-	pUI->TextRender()->Text(Label.x, Label.y, FontSize, pConfirmPopup->m_aMessage, Label.w);
+	if(Titled)
+	{
+		pUI->TextRender()->Text(Label.x, Label.y, FontSize, pConfirmPopup->m_aMessage, Label.w);
+	}
+	else
+	{
+		CTextCursor Cursor;
+		Cursor.SetPosition(vec2(Label.x, Label.y));
+		Cursor.m_FontSize = FontSize;
+		Cursor.m_LineWidth = Label.w;
+		Cursor.m_LineSpacing = LineSpacing;
+		pUI->TextRender()->TextEx(&Cursor, pConfirmPopup->m_aMessage);
+	}
 
 	if(pUI->DoButton_PopupMenu(&pConfirmPopup->m_CancelButton, pConfirmPopup->m_aNegativeButtonLabel, &CancelButton, FontSize, TEXTALIGN_MC, ButtonPadding, false, true, std::nullopt, MinimumFontSize))
 	{
@@ -3109,11 +3128,7 @@ void CUi::ShowPopupColorPicker(float X, float Y, SColorPickerPopupContext *pCont
 	pContext->m_HexInput.SetBuffer(pContext->m_aHexBuffer, (int)sizeof(pContext->m_aHexBuffer));
 
 	// 二级菜单弹窗页面：视口内居中，阻断下层滚动与指针交互。
-	SPopupMenuProperties PopupProps;
-	PopupProps.m_CenterInViewport = true;
-	PopupProps.m_BlockUnderlyingPointerInput = true;
-	PopupProps.m_BlockUnderlyingScroll = true;
-	PopupProps.m_Animate = true;
+	SPopupMenuProperties PopupProps = ui_widget::SecondaryPanelProperties();
 	// 收尾只处理没跑内容回调的关闭路径（外部点击、ClosePopupMenu、分组收起）：
 	// 补提交未解析的输入文本，并丢弃未确认的草稿。✓ 已在回调里脱钩，✕/Esc 已自行清理。
 	PopupProps.m_OnClosed = [pContext]() {

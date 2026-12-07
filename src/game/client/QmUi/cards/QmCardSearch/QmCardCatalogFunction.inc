@@ -61,9 +61,13 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_emoticons[] = {
+		{Localizable("Emoticon projectile duration"), nullptr, "表情弹射时长"},
+		{Localizable("Emoticon shadow"), nullptr, "表情阴影"},
 		{Localizable("Launch emote key"), nullptr, "发射表情按键"},
 		{Localizable("Show other players' large emoticons"), nullptr, "显示他人的超大表情"},
 		{Localizable("Show other players' launched emoticons"), nullptr, "显示他人的发射表情"},
+		{nullptr, "qm_emoticon_projectile_duration", nullptr},
+		{nullptr, "qm_emoticon_shadow", nullptr},
 		{nullptr, "qm_show_other_launch_emotes", nullptr},
 		{nullptr, "qm_show_other_super_emotes", nullptr},
 	};

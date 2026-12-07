@@ -73,6 +73,11 @@ TEST_F(QmBrowserMapPreviewInteraction, WheelZoomBelongsToCanvasAndDoesNotScrollU
 {
 	Frame({200, 180}, false);
 	Open();
+	for(int i = 0; i < 120 && m_View.ZoomAnimating(); ++i)
+	{
+		Frame({200, 180}, false);
+		m_Ui.RenderPopupMenus();
+	}
 	ASSERT_TRUE(m_Ui.BeginWheelOwnershipFrame(100, 120.0f, false));
 	int PageOwner = 0;
 	m_Ui.RegisterWheelOwner(&PageOwner, EUiWheelOwnerPriority::PAGE, *m_Ui.Screen(), true);
@@ -80,11 +85,22 @@ TEST_F(QmBrowserMapPreviewInteraction, WheelZoomBelongsToCanvasAndDoesNotScrollU
 	EXPECT_FALSE(m_Ui.TryConsumeWheel(&PageOwner, &Delta));
 	const float Before = m_View.ZoomFactor();
 	m_Ui.RenderPopupMenus();
+	// 单格滚轮先更新目标，当前缩放会在后续帧连续趋近。
+	EXPECT_GT(m_View.ZoomFactor(), Before);
+	EXPECT_LT(m_View.ZoomFactor(), Before * 1.25f);
+	EXPECT_FLOAT_EQ(m_View.TargetZoomFactor(), Before * 1.25f);
+	for(int i = 0; i < 120 && m_View.ZoomAnimating(); ++i)
+	{
+		Frame({200, 180}, false);
+		m_Ui.RenderPopupMenus();
+	}
+	EXPECT_FALSE(m_View.ZoomAnimating());
 	EXPECT_FLOAT_EQ(m_View.ZoomFactor(), Before * 1.25f);
 	Frame({200, 70}, false);
 	ASSERT_TRUE(m_Ui.BeginWheelOwnershipFrame(101, 120.0f, false));
+	const float Target = m_View.TargetZoomFactor();
 	m_Ui.RenderPopupMenus();
-	EXPECT_FLOAT_EQ(m_View.ZoomFactor(), Before * 1.25f);
+	EXPECT_FLOAT_EQ(m_View.TargetZoomFactor(), Target);
 }
 
 TEST_F(QmBrowserMapPreviewInteraction, EscapeCancelsDraggingAndReopeningDoesNotContinueOldGesture)

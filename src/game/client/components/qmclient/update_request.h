@@ -284,11 +284,12 @@ namespace qm_update
 		}
 		void Reset(bool DiscardCompleted = false) noexcept
 		{
-			for(size_t Index = 0; Index < NUM_FILES; ++Index)
+			size_t Index = 0;
+			for(auto &Request : m_apRequests)
 			{
-				auto &Request = m_apRequests[Index];
-				if(m_apCleanup[Index] && (DiscardCompleted || !Request || Request->State() != EHttpState::DONE))
-					m_apCleanup[Index]->Cancel();
+				auto &Cleanup = m_apCleanup[Index];
+				if(Cleanup && (DiscardCompleted || !Request || Request->State() != EHttpState::DONE))
+					Cleanup->Cancel();
 				try
 				{
 					if(Request && !Request->Done())
@@ -299,7 +300,8 @@ namespace qm_update
 					// 单项取消失败不阻止其余附件释放，独立清理状态仍标记为已取消。
 				}
 				Request.reset();
-				m_apCleanup[Index].reset();
+				Cleanup.reset();
+				++Index;
 			}
 		}
 		template<typename FPrepare>

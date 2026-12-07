@@ -267,6 +267,9 @@ private:
 	bool m_DeferredItemFeedback = false;
 	// 条目不足时容器仍铺满调用方给的高度（网格画廊用）。
 	bool m_FillViewportHeight = false;
+	// 调用点显式设过 FillViewportHeight 时优先用它；设置页列表默认开启，
+	// 但个别网格仍可显式关闭回到旧排版。
+	bool m_FillViewportHeightOverridden = false;
 	// 统一行外观（胶囊行）：行距、行内左右内边距和覆盖式滚动条都由它开启。
 	bool m_CapsuleRows = false;
 	float m_RowInsetX = 0.0f;
@@ -293,6 +296,10 @@ private:
 	float m_ContainerPaddingX = 0.0f;
 	float m_ContainerPaddingY = 0.0f;
 	bool m_ContainerPaddingOverridden = false;
+	// 单列胶囊行的额外横向留白（显式能力）：默认 0，调用点声明后行背景
+	// 在容器左右各内缩同一档，选中胶囊不再贴容器边。
+	float m_ContainerPaddingXOverride = 0.0f;
+	bool m_ContainerPaddingXOverridden = false;
 	bool m_HeaderThisFrame = false;
 	// 本帧是否画了容器背板：只有背板才有圆角，胶囊行也才需要为它内退。
 	bool m_BackgroundDrawn = false;
@@ -338,10 +345,21 @@ public:
 	// 画当前条目的选中/悬浮反馈（仅在 SetDeferredItemFeedback(true) 时使用）。
 	// Index 传循环里的条目序号（DoNextItem 之后组件游标已指向下一格）。
 	void DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadius);
+	// 行式列表的默认反馈矩形：整行 m_Rect 负责背景，m_ContentRect 负责文字/图标，
+	// 两者之间由 SetCapsuleRows 派生的 RowInsetX 留出边距。调用点不要再把
+	// ContentRect 当背景传进来，否则选中胶囊会与文字左缘贴齐。
+	void DrawItemFeedback(int Index, const CListboxItem &Item, float CornerRadius)
+	{
+		DrawItemFeedback(Index, Item.m_Rect, CornerRadius);
+	}
 	// 高度填满调用方给的矩形（**显式能力**，默认关闭）：条目不足时组件默认把
 	// 容器收成内容高度，面板下方留出一块「没画到」的空档。网格画廊要的是
 	// 容器始终铺满面板，内容短就只在上方排版、下方留白由容器背景承担。
-	void SetFillViewportHeight(bool Fill) { m_FillViewportHeight = Fill; }
+	void SetFillViewportHeight(bool Fill)
+	{
+		m_FillViewportHeight = Fill;
+		m_FillViewportHeightOverridden = true;
+	}
 
 	void DoHeader(const CUIRect *pRect, const char *pTitle, float HeaderHeight = 20.0f, float Spacing = 2.0f, int BackgroundCorners = IGraphics::CORNER_ALL);
 	// 行距：在**行首**推进一次（多列网格每行只算一次，第一行不算），DoNextItem 与
@@ -358,11 +376,19 @@ public:
 	// 容器内边距（**显式能力**，默认 0）：行区在容器四边内缩，选中/悬浮胶囊不再压在
 	// 容器圆角上。调用点声明档位时**必须同时**把 2×padding 算进列表高度
 	// （ui_token::list::PaddedRowsHeight），否则组件会为保行数把留白兜底缩回 0。
-	// 纵向留白给所有列表；横向留白只给多列网格（单列行的左右本就有行内内退与滚动条让位）。
+	// 纵向留白给所有列表；横向留白默认只给多列网格，单列列表需要呼吸感时
+	// 用 SetContainerPaddingX 显式声明。
 	void SetContainerPadding(float Padding)
 	{
 		m_ContainerPadding = std::max(0.0f, Padding);
 		m_ContainerPaddingOverridden = true;
+	}
+	// 单列胶囊行的横向留白（**显式能力**，默认 0）：行背景左右各内缩一档，
+	// 选中胶囊与容器左右缘之间保留固定边距；不影响可见行数与行高。
+	void SetContainerPaddingX(float Padding)
+	{
+		m_ContainerPaddingXOverride = std::max(0.0f, Padding);
+		m_ContainerPaddingXOverridden = true;
 	}
 	// 本帧实际生效的纵向留白（未声明或高度不足时为 0）。
 	float ContainerPadding() const { return m_ContainerPaddingY; }

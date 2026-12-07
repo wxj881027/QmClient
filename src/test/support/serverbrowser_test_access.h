@@ -63,9 +63,9 @@ public:
 	{
 		Browser.SetLatency(Address, Latency);
 	}
-	static void SetDifficultyStarsFunction(CServerBrowser &Browser, std::function<int(const CServerInfo *)> Function)
+	static void SetDifficultySortKeyFunction(CServerBrowser &Browser, std::function<SQmMapDifficultySortKey(const CServerInfo *)> Function)
 	{
-		Browser.m_MapDifficultyStarsFunction = std::move(Function);
+		Browser.m_MapDifficultySortKeyFunction = std::move(Function);
 	}
 	static uint64_t HttpRevision(const CServerBrowser &Browser) { return Browser.m_HttpRevision; }
 	static bool RefreshPending(const CServerBrowser &Browser) { return Browser.m_RefreshingHttp; }

@@ -16,6 +16,25 @@ TEST(TextLayoutString, ByteLengthClampsToLimitAndTerminator)
 	EXPECT_EQ(QmTextLayoutByteLength("abc", 0), 0);
 }
 
+TEST(TextLayoutString, CjkBreaksBetweenCharactersAndKeepsPunctuationAttached)
+{
+	const auto Length = [](const char *pText) { return QmTextWordLength(pText, pText + str_length(pText)); };
+	// 每个 CJK 字符结束一个排版单元，下一行可以从下一个汉字开始。
+	EXPECT_EQ(Length("中文"), 3);
+	EXPECT_EQ(Length("Hello中文"), 5);
+	// 收尾标点跟随前一个字，开标点跟随下一个字。
+	EXPECT_EQ(Length("文。"), 6);
+	EXPECT_EQ(Length("「中"), 6);
+	EXPECT_EQ(Length("文」"), 6);
+	EXPECT_EQ(Length("Hello。world"), 8);
+	// 空白起始必须至少推进一个字符，且拉丁词尾仍沿用旧语义吃掉一个分隔符。
+	EXPECT_EQ(Length(" "), 1);
+	EXPECT_EQ(Length("Hello "), 6);
+	// 拉丁词内的小数点、括号和撇号不产生断点。
+	EXPECT_EQ(Length("1.5"), 3);
+	EXPECT_EQ(Length("don't"), 5);
+}
+
 TEST(TextWordMeasureCursor, CopiesLayoutFieldsWithoutRenderState)
 {
 	CTextCursor Source;

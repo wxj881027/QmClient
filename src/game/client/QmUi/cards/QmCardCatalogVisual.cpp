@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-// 视觉分类卡片入口（10 张，含恢复的禅模式与卡锤高亮）：皮肤卡与卡锤卡委托独立模块，其他卡在此提供测量、输入和渲染。
+// 视觉分类卡片入口（9 张，含恢复的禅模式与卡锤高亮）：皮肤卡与卡锤卡委托独立模块，其他卡在此提供测量、输入和渲染。
 // 页面（栖梦「视觉」页、搜索页）只声明"这一页有这些卡"。
 namespace qm_card_catalog
 {
@@ -75,8 +75,6 @@ namespace qm_card_catalog
 			return QmCardRenderHook::BuildWaterHammerCard(Ctx, Id, Out);
 		case EQmModuleId::AppearancePreset:
 			return BuildAppearancePresetCard(Ctx, Out);
-		case EQmModuleId::Tooltip:
-			return BuildTooltipCard(Ctx, Out);
 		default:
 			return false;
 		}

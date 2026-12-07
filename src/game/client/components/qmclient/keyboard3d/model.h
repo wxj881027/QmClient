@@ -222,7 +222,7 @@ namespace qm_keyboard3d
 	const SFinishPalette &FinishPaletteSpec(EMaterialFinishId Id);
 	// 鼠标配色：MATCH_KEYBOARD 这一档在求值时读键盘调色板，其余几档自带完整色表。
 	// 按值返回：跟随键盘那档需要现算四支颜色，不能返回静态表的引用。
-	const SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette);
+	SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette);
 	const char *LegendModeLabel(ELegendMode Mode);
 	const char *LegendModeTooltip(ELegendMode Mode);
 	ColorRGBA ColorFromHexRgb(uint32_t Hex, float Alpha = 1.0f);

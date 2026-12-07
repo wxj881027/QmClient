@@ -11,7 +11,7 @@ from pathlib import Path
 PAGE_STABLE_IDS = {
 	"general": ("deck:general-game", "deck:general-language", "deck:general-client", "deck:general-recording", "deck:tclient-info-files"),
 	"player": ("deck:player-identity", "deck:player-country"),
-	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "deck:tee-glow"),
+	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "deck:tee-glow", "tclient:rainbow", "tclient:tee-trails"),
 	"tee7": ("deck:tee7-editor",),
 	# 图像页「显示选项」子页签：只留显示器/窗口与分辨率。
 	"graphics": ("deck:graphics-display", "deck:graphics-modes"),
@@ -30,6 +30,7 @@ PAGE_STABLE_IDS = {
 		"qm:chat_bubble",
 		"qm:bind_status_hud",
 		"deck:appearance-name-plate-settings",
+		"tclient:visual-nameplates",
 		"deck:appearance-name-plate-preview",
 		"deck:appearance-hook-collision-main",
 		"deck:appearance-hook-collision-preview",
@@ -41,6 +42,7 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-laser-preview",
 	),
 	"controls": (
+		"tclient:cursor",
 		"deck:controls-movement",
 		"deck:controls-weapon",
 		"deck:controls-voting",
@@ -91,8 +93,6 @@ PAGE_STABLE_IDS = {
 	"global_search": ("deck:global-search-input", "deck:global-search-results"),
 	"tclient": (
 		"tclient:visual-font-cursor",
-		"tclient:visual-nameplates",
-		"tclient:visual-effects",
 		"tclient:execute-on-join",
 		"tclient:voting",
 		"tclient:auto-reply",
@@ -101,8 +101,6 @@ PAGE_STABLE_IDS = {
 		"tclient:hud",
 		"tclient:tee-status-bar",
 		"tclient:ghost-tools",
-		"tclient:rainbow",
-		"tclient:tee-trails",
 		"tclient:background-draw",
 		"tclient:finish-name",
 	),

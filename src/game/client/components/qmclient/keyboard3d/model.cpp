@@ -104,7 +104,7 @@ namespace qm_keyboard3d
 			const float Hx = std::max(0.0f, Width * 0.5f - R);
 			const float Hz = std::max(0.0f, Depth * 0.5f - R);
 			std::vector<SRingSample2D> vPts;
-			vPts.reserve(static_cast<size_t>(4 * (CornerSegs + 1)));
+			vPts.reserve((static_cast<size_t>(CornerSegs) + 1) * 4);
 			const std::array<vec2, 4> aCenters = {
 				vec2(Hx, -Hz),
 				vec2(-Hx, -Hz),
@@ -557,7 +557,7 @@ namespace qm_keyboard3d
 				{
 					const float Tx = static_cast<float>(gx) / static_cast<float>(GridX);
 					const float X = -HalfW + Tx * PlateW;
-					vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx)] = EvalVertexColor(X, Z);
+					vGridColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)] = EvalVertexColor(X, Z);
 				}
 			}
 
@@ -569,10 +569,10 @@ namespace qm_keyboard3d
 				{
 					const float X0 = -HalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * PlateW;
 					const float X1 = -HalfW + (static_cast<float>(gx + 1) / static_cast<float>(GridX)) * PlateW;
-					const GL_SColor &C00 = vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx)];
-					const GL_SColor &C10 = vGridColors[static_cast<size_t>(gz * (GridX + 1) + gx + 1)];
-					const GL_SColor &C01 = vGridColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx)];
-					const GL_SColor &C11 = vGridColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx + 1)];
+					const GL_SColor &C00 = vGridColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)];
+					const GL_SColor &C10 = vGridColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx) + 1];
+					const GL_SColor &C01 = vGridColors[(static_cast<size_t>(gz) + 1) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)];
+					const GL_SColor &C11 = vGridColors[(static_cast<size_t>(gz) + 1) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx) + 1];
 
 					// +Y 朝上 CCW: (X0, Z1) -> (X1, Z1) -> (X1, Z0)
 					vOut.push_back({vec3(X0, TopY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_PLATE});
@@ -646,7 +646,7 @@ namespace qm_keyboard3d
 				for(int gx = 0; gx <= GridX; ++gx)
 				{
 					const float X = -DeskHalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
-					vColors[static_cast<size_t>(gz * (GridX + 1) + gx)] = EvalDeskVertex(X, Z);
+					vColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)] = EvalDeskVertex(X, Z);
 				}
 			}
 
@@ -658,10 +658,10 @@ namespace qm_keyboard3d
 				{
 					const float X0 = -DeskHalfW + (static_cast<float>(gx) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
 					const float X1 = -DeskHalfW + (static_cast<float>(gx + 1) / static_cast<float>(GridX)) * (DeskHalfW * 2.0f);
-					const GL_SColor &C00 = vColors[static_cast<size_t>(gz * (GridX + 1) + gx)];
-					const GL_SColor &C10 = vColors[static_cast<size_t>(gz * (GridX + 1) + gx + 1)];
-					const GL_SColor &C01 = vColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx)];
-					const GL_SColor &C11 = vColors[static_cast<size_t>((gz + 1) * (GridX + 1) + gx + 1)];
+					const GL_SColor &C00 = vColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)];
+					const GL_SColor &C10 = vColors[static_cast<size_t>(gz) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx) + 1];
+					const GL_SColor &C01 = vColors[(static_cast<size_t>(gz) + 1) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx)];
+					const GL_SColor &C11 = vColors[(static_cast<size_t>(gz) + 1) * (static_cast<size_t>(GridX) + 1) + static_cast<size_t>(gx) + 1];
 					vOut.push_back({vec3(X0, DeskY, Z1), UpN, vec2(0.0f, 1.0f), C01, MAT_DESK_MAT});
 					vOut.push_back({vec3(X1, DeskY, Z1), UpN, vec2(1.0f, 1.0f), C11, MAT_DESK_MAT});
 					vOut.push_back({vec3(X1, DeskY, Z0), UpN, vec2(1.0f, 0.0f), C10, MAT_DESK_MAT});
@@ -1124,7 +1124,7 @@ namespace qm_keyboard3d
 		return s_aPalettes[Index];
 	}
 
-	const SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette)
+	SMouseFinishPalette MouseFinishPaletteSpec(EMouseFinishId Id, const SFinishPalette &KeyboardPalette)
 	{
 		// 三档独立配色都按「类肤外壳 + 同色主键 + 深一档侧键/底壳」的层次给色，
 		// 不跟键盘材质板走：鼠标是手在摸的东西，浅色键盘配黑鼠标也应当成立。
@@ -1752,18 +1752,18 @@ namespace qm_keyboard3d
 				const qm_mouse_mesh::SRawMesh *pPart = qm_mouse_mesh::FindPart(MsModel, pPartId);
 				if(pPart == nullptr || pPart->m_vPositions.empty())
 					return false;
-				float MinX = 1e30f, MaxX = -1e30f, MinY = 1e30f, MaxY = -1e30f, MinZ = 1e30f, MaxZ = -1e30f;
+				float PartMinX = 1e30f, PartMaxX = -1e30f, PartMinY = 1e30f, PartMaxY = -1e30f, PartMinZ = 1e30f, PartMaxZ = -1e30f;
 				for(size_t i = 0; i + 2 < pPart->m_vPositions.size(); i += 3)
 				{
-					MinX = std::min(MinX, pPart->m_vPositions[i + 0]);
-					MaxX = std::max(MaxX, pPart->m_vPositions[i + 0]);
-					MinY = std::min(MinY, pPart->m_vPositions[i + 1]);
-					MaxY = std::max(MaxY, pPart->m_vPositions[i + 1]);
-					MinZ = std::min(MinZ, pPart->m_vPositions[i + 2]);
-					MaxZ = std::max(MaxZ, pPart->m_vPositions[i + 2]);
+					PartMinX = std::min(PartMinX, pPart->m_vPositions[i + 0]);
+					PartMaxX = std::max(PartMaxX, pPart->m_vPositions[i + 0]);
+					PartMinY = std::min(PartMinY, pPart->m_vPositions[i + 1]);
+					PartMaxY = std::max(PartMaxY, pPart->m_vPositions[i + 1]);
+					PartMinZ = std::min(PartMinZ, pPart->m_vPositions[i + 2]);
+					PartMaxZ = std::max(PartMaxZ, pPart->m_vPositions[i + 2]);
 				}
-				OutMin = MsWorld(MinX, MinY, MinZ);
-				OutMax = MsWorld(MaxX, MaxY, MaxZ);
+				OutMin = MsWorld(PartMinX, PartMinY, PartMinZ);
+				OutMax = MsWorld(PartMaxX, PartMaxY, PartMaxZ);
 				return true;
 			};
 

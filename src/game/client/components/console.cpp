@@ -590,7 +590,7 @@ void CGameConsole::ForceUpdateRemoteCompletionSuggestions()
 	m_LocalConsole.m_CompletionDirty = true;
 }
 
-QmConsoleSyntax::SSources CGameConsole::CInstance::CompletionSources()
+QmConsoleSyntax::SSources CGameConsole::CInstance::CompletionSources() const
 {
 	return QmConsoleLanguage::Sources(*m_pGameConsole->Console(), *m_pGameConsole->ConfigManager(),
 		*m_pGameConsole->Input(), *m_pGameConsole->Client(), *m_pGameConsole->Storage(), m_pGameConsole->m_CompletionCfgFiles);
@@ -651,8 +651,8 @@ try
 			Hint = vCandidates.front();
 	}
 	m_CommandHint = Hint.empty() || (Completion.m_Domain == EDomain::REMOTE && !Ready) ?
-			       std::nullopt :
-			       Sources.m_FindCommand(Completion.m_Domain, Hint);
+				std::nullopt :
+				Sources.m_FindCommand(Completion.m_Domain, Hint);
 	m_AnalyzedText = Text;
 	m_AnalyzedCursor = Cursor;
 	m_AnalyzedRemoteReady = Ready;
@@ -1861,7 +1861,7 @@ void CGameConsole::OnRender()
 		const bool AnalysisReady = !pConsole->m_Input.IsEmpty() && pConsole->UpdateCompletionSuggestions();
 		const auto &Completion = pConsole->m_CompletionCycle.Current(pConsole->m_Analysis.m_Completion);
 		const bool ShowCandidates = AnalysisReady && !pConsole->m_Input.HasSelection() &&
-			!Input()->HasComposition() && !Completion.m_vCandidates.empty();
+					    !Input()->HasComposition() && !Completion.m_vCandidates.empty();
 		std::string DiagnosticText;
 		char aCommandHelpText[1024] = "";
 		char aCommandUsageText[1024] = "";
@@ -2064,6 +2064,7 @@ void CGameConsole::OnRender()
 			const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(pConsole->m_Analysis, CompositionAt, CompositionLength);
 			QmConsoleText::CRangeCursor Glyphs(Display.c_str());
 			std::vector<QmConsoleText::SRange> vGlyphRanges;
+			vGlyphRanges.reserve(vRanges.size());
 			for(const auto &[Start, End] : vRanges)
 				vGlyphRanges.push_back(Glyphs.Next(Display.c_str() + Start, Display.c_str() + End));
 			CTextCursor Layout;

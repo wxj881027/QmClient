@@ -358,13 +358,11 @@ namespace
 			IGraphics::CORNER_ALL,
 			Enabled,
 			std::nullopt,
-			false,
 			true,
 			nullptr,
 			nullptr,
 			-1.0f,
-			std::nullopt,
-			false);
+			std::nullopt);
 	}
 
 	bool RenderStudioChipButton(
@@ -806,7 +804,6 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 		Flow.Space(LineSpacing);
 		if(!Flow.Declaring())
 			State.m_KeyButtonCount = 0;
-		const bool KeyCaptureActive = GameClient()->m_KeyBinder.IsActive();
 		// 抬起即解除"按下期间冻结"：按下到松手之间悬停不改变选中，松手后立刻恢复悬停跟随。
 		// 真正落在某颗键上的点击会在下面 DoButtonLogic 返回时重新置位，保留用户点选的那颗键。
 		if(!ReadOnly && State.m_KeyPressFrozen && !Ui()->MouseButton(0))
@@ -1493,9 +1490,10 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			// 正文与「命令」输入框同一条内退：输入框正文从 PadX 起排，行这里先退 PadX
 			// 再放强调点，两行左缘因此落在同一条竖线上。
 			const float PadX = ui_token::control::PadX(BodySize);
+			const float RemoveSize = ui_token::list::TrailingActionSize(BodySize);
 			CUIRect Content, Marker, Label, RemoveSlot;
 			Node.VSplitLeft(PadX, nullptr, &Content);
-			Content.VSplitRight(Node.h, &Content, &RemoveSlot);
+			Content.VSplitRight(RemoveSize, &Content, &RemoveSlot);
 			Content.VSplitLeft(LineHeight * 0.30f, &Marker, &Label);
 			Label.VSplitLeft(ui_token::control::IconTextGap(BodySize), nullptr, &Label);
 			Label.VSplitRight(PadX * 0.5f, &Label, nullptr);
@@ -1529,7 +1527,8 @@ void CMenus::RenderQmBindKeyInspectorColumn(CUIRect &Right, const SSettingsConte
 			const bool CanRemoveNow = RemoveAvailable && !Ui()->IsPopupOpen();
 			if(pControls != nullptr)
 			{
-				const bool RemoveClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &pControls->m_Remove, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, 0, RemoveSlot, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, RemoveAvailable, std::nullopt, false, true) != 0;
+				const bool RemoveClicked = ui_widget::DoListRowAction(ui_widget::ControlContext(Ui()), &pControls->m_Remove,
+					EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, RemoveSlot, BodySize, RemoveAvailable);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				StudioToolTip(&GameClient()->m_Tooltips, &pControls->m_Remove, &RemoveSlot, Localize("Delete"));
 				if(RemoveClicked && CanRemoveNow && RemoveRow < 0)
@@ -1654,7 +1653,6 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const float Scale = Metrics.m_UiScale;
 	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	const float TitleSize = ui_token::bind_studio::FONT_TITLE * Scale;
-	const float BodySize = ui_token::bind_studio::FONT_BODY * Scale;
 	const float SmallSize = ui_token::bind_studio::FONT_SMALL * Scale;
 	const float MicroSize = ui_token::bind_studio::FONT_MICRO * Scale;
 	const float ChipGap = ui_token::bind_studio::CHIP_GAP * Scale;

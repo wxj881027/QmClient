@@ -683,9 +683,9 @@ namespace qm_bind_workshop
 		return pCfg->m_pContent;
 	}
 
-	bool SaveCfgFile(IStorage &Storage, const char *pFileName, std::string_view Content, char *pFullPath, unsigned FullPathSize) noexcept
+	bool SaveCfgFile(IStorage &Storage, const char *pFileName, std::string_view Content, char *pFullPath, unsigned FullPathSize, bool ReplaceExisting) noexcept
 	{
-		if(pFileName == nullptr || pFileName[0] == '\0' || Content.empty() || Content.size() > std::numeric_limits<unsigned>::max())
+		if(pFileName == nullptr || pFileName[0] == '\0' || Content.size() > std::numeric_limits<unsigned>::max())
 			return false;
 		try
 		{
@@ -726,10 +726,15 @@ namespace qm_bind_workshop
 						}
 					}
 				} Cleanup{Storage, aCandidate};
-				const bool Written = io_write(File, Content.data(), static_cast<unsigned>(Content.size())) == Content.size() && io_error(File) == 0;
+				const bool Written = (Content.empty() || io_write(File, Content.data(), static_cast<unsigned>(Content.size())) == Content.size()) && io_error(File) == 0;
 				const bool Synced = Written && io_sync(File) == 0;
 				const bool Closed = io_close(File) == 0;
-				if(!Synced || !Closed || !Storage.RenameFile(aCandidate, pFileName, IStorage::TYPE_SAVE, false))
+				if(!Synced || !Closed)
+					return false;
+				const bool Installed = ReplaceExisting ?
+							       Storage.RenameFile(aCandidate, pFileName, IStorage::TYPE_SAVE, false) :
+							       Storage.MoveFileNoReplace(aCandidate, pFileName, IStorage::TYPE_SAVE);
+				if(!Installed)
 					return false;
 				Cleanup.m_Active = false;
 				if(pFullPath != nullptr && FullPathSize != 0)

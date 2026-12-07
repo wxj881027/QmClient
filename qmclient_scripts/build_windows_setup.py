@@ -71,7 +71,9 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 		compiler, f"/DSourceDir={source}", f"/DOutputDir={engine_output}", f"/DAppVersion={version}",
 		f"/DSetupArch={setup_arch}",
 		f"/DZhTwMessages={zh_tw}",
-		"/DSetupAppId={{" + identity + "}", str(INSTALLER_SCRIPT),
+		"/DSetupAppId={{" + identity + "}",
+		f"/DSetupAppIdGuid={identity}",
+		str(INSTALLER_SCRIPT),
 	], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 	engine_log = native_build / "engine-compile.log"
 	engine_log.write_bytes(result.stdout)

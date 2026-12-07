@@ -232,6 +232,22 @@ public:
 	static std::optional<bool> Override() { return s_Filled; }
 };
 
+// 好友爱心开关的实心态覆盖：与社区收藏星一致，由「当前是否为好友」决定，
+// 不受全局「实心好友图标」徽标偏好影响。
+class CQmFriendHeartFillScope
+{
+	inline static thread_local std::optional<bool> s_Filled;
+	std::optional<bool> m_Previous;
+
+public:
+	explicit CQmFriendHeartFillScope(bool Filled) :
+		m_Previous(s_Filled) { s_Filled = Filled; }
+	~CQmFriendHeartFillScope() { s_Filled = m_Previous; }
+	CQmFriendHeartFillScope(const CQmFriendHeartFillScope &) = delete;
+	CQmFriendHeartFillScope &operator=(const CQmFriendHeartFillScope &) = delete;
+	static std::optional<bool> Override() { return s_Filled; }
+};
+
 // 语义图标实心态：两个开关彼此独立，互不影响；其余图标不受控。
 // 实心沿用同一 Phosphor 码位、仅切换到随包 Fill 字面（EFontPreset::ICON_FONT_FILL），
 // 字体实测：heart/star 在 Fill 字面为 1 轮廓实心，Regular/Bold/Light 为 2 轮廓空心。
@@ -245,7 +261,12 @@ inline bool QmUiIconFilledStyle(EQmIcon Icon)
 		return g_Config.m_QmUiFavoriteIconFilled != 0;
 	}
 	if(Icon == EQmIcon::HEART)
+	{
+		// 好友爱心开关的临时字形覆盖优先于全局徽标偏好。
+		if(const std::optional<bool> Override = CQmFriendHeartFillScope::Override(); Override.has_value())
+			return *Override;
 		return g_Config.m_QmUiFriendIconFilled != 0;
+	}
 	return false;
 }
 

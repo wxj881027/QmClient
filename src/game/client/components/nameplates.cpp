@@ -932,7 +932,7 @@ private:
 	vec2 BadgeSize() const
 	{
 		return m_Appearance.m_BackdropEnabled ? QmTitleBadgeSize(m_TextVisualBounds.w, m_FontSize, m_Appearance.m_ShowLogo) :
-						     vec2(m_TextVisualBounds.w, m_FontSize);
+							vec2(m_TextVisualBounds.w, m_FontSize);
 	}
 };
 
@@ -1922,6 +1922,7 @@ public:
 	CNamePlate m_aNamePlateFrameReferences[MAX_CLIENTS];
 	CNamePlate m_aPreviewNamePlates[2];
 	CNamePlate m_aPreviewFrameReferences[2];
+	CNamePlate m_aPreviewLabelPlates[3];
 	float m_PreviewContentSpan = 0.0f;
 	SChatBubbleAnimState m_aChatBubbleAnim[MAX_CLIENTS];
 	qm_chat_bubble::CCloudRenderer m_CloudRenderer;
@@ -2809,6 +2810,33 @@ void CNamePlates::RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy)
 	NamePlate.Render(*GameClient(), NameplateBottomMiddle, pFrameNamePlate);
 }
 
+void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, const char *pText, const int Slot)
+{
+	if(pText == nullptr || Slot < 0 || Slot >= 3)
+		return;
+	CNamePlateData Data{};
+	Data.m_InGame = false;
+	Data.m_Dummy = false;
+	Data.m_Local = false;
+	Data.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	Data.m_ShowName = true;
+	Data.m_UseTextEffects = g_Config.m_QmNameplateTextEffectsEnabled != 0 && g_Config.m_QmNameplateTextEffects != 0;
+	str_copy(Data.m_aName, pText);
+	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_ShowFriendMark = false;
+	Data.m_ShowClientId = false;
+	Data.m_ShowClan = false;
+	Data.m_ShowCoords = false;
+	Data.m_ShowDirection = false;
+	Data.m_ShowHookStrongWeak = false;
+	Data.m_ShowHookStrongWeakId = false;
+	Data.m_ClientId = Slot;
+	CNamePlate &NamePlate = m_pData->m_aPreviewLabelPlates[Slot];
+	if(!NamePlate.Update(*GameClient(), Data))
+		return;
+	NamePlate.Render(*GameClient(), PositionBottomMiddle);
+}
+
 void CNamePlates::ResetNamePlates()
 {
 	for(CNamePlate &NamePlate : m_pData->m_aNamePlates)
@@ -2818,6 +2846,8 @@ void CNamePlates::ResetNamePlates()
 	for(CNamePlate &NamePlate : m_pData->m_aPreviewNamePlates)
 		NamePlate.Reset(*GameClient());
 	for(CNamePlate &NamePlate : m_pData->m_aPreviewFrameReferences)
+		NamePlate.Reset(*GameClient());
+	for(CNamePlate &NamePlate : m_pData->m_aPreviewLabelPlates)
 		NamePlate.Reset(*GameClient());
 	for(SCoordXAlignState &CoordXAlignState : m_pData->m_aCoordXAlign)
 		CoordXAlignState = SCoordXAlignState();

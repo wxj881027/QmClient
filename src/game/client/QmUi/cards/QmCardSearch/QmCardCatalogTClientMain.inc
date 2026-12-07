@@ -363,32 +363,6 @@ namespace
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_visual_effects[] = {
-		{Localizable("All"), nullptr, "全体"},
-		{Localizable("Blue"), nullptr, "蓝色"},
-		{Localizable("Enable Jelly Tee"), nullptr, "启用 Q 弹 Tee 果冻变形 果冻弹跳"},
-		{Localizable("Fake CTF flags"), nullptr, "伪 CTF 旗帜"},
-		{Localizable("Jelly duration"), nullptr, "回弹时长"},
-		{Localizable("Jelly others"), nullptr, "其他玩家也使用 Q 弹 Tee"},
-		{Localizable("Jelly strength"), nullptr, "Q 弹强度"},
-		{Localizable("None"), nullptr, "无"},
-		{Localizable("Red"), nullptr, "红色"},
-		{Localizable("Self"), nullptr, "自身"},
-		{Localizable("Smaller tees"), nullptr, "小尺寸 Tee"},
-		{Localizable("Tiny Tee Size"), nullptr, "迷你 Tee 大小"},
-		{nullptr, "qm_fake_ctf_flags", nullptr},
-		{nullptr, "qm_indicator_tees_size", nullptr},
-		{nullptr, "qm_jelly_tee", nullptr},
-		{nullptr, "qm_jelly_tee_duration", nullptr},
-		{nullptr, "qm_jelly_tee_others", nullptr},
-		{nullptr, "qm_jelly_tee_strength", nullptr},
-		{nullptr, "qm_tiny_tees", nullptr},
-		{nullptr, "qm_tiny_tees_others", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:visual-effects", tclient_visual_effects);
-}
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace

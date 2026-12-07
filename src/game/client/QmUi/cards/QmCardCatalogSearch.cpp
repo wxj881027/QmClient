@@ -79,7 +79,6 @@ namespace
 #include "QmCardSearch/QmCardCatalogTClientStatusBar.inc"
 #include "QmCardSearch/QmCardCatalogTClientWarList.inc"
 #include "QmCardSearch/QmCardCatalogTee.inc"
-#include "QmCardSearch/QmCardCatalogTooltip.inc"
 #include "QmCardSearch/QmCardCatalogVisual.inc"
 #include "QmCardSearch/QmCardCatalogWaterHammer.inc"
 #undef QM_CARD_SEARCH_REGISTER

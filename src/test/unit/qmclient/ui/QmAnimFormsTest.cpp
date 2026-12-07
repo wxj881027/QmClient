@@ -33,15 +33,15 @@ namespace
 
 }
 
-TEST(InputField, ClearAndTrailingSlotsDoNotOverlap)
+TEST(InputField, ClearAndTrailingSlotsJoinWithoutGap)
 {
 	const CUIRect Rect{10.0f, 20.0f, 160.0f, 32.0f};
 	const ui_widget::SInputFieldLayout Layout = ui_widget::ResolveInputFieldLayout(Rect, false, true, 1.0f, Rect.h);
 
 	EXPECT_GT(Layout.m_ClearRect.w, 0.0f);
 	EXPECT_GT(Layout.m_TrailingRect.w, 0.0f);
-	EXPECT_LE(Layout.m_TrailingRect.x + Layout.m_TrailingRect.w, Layout.m_ClearRect.x);
-	EXPECT_LT(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_TrailingRect.x);
+	EXPECT_FLOAT_EQ(Layout.m_ClearRect.x + Layout.m_ClearRect.w, Layout.m_TrailingRect.x);
+	EXPECT_LT(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_ClearRect.x);
 }
 
 TEST(InputField, ActivationRequiresPressStartingInsideField)
@@ -264,6 +264,32 @@ TEST(ToggleLayout, PressGrowsTheRoundKnobAboutTheRestingCenterInEitherState)
 		EXPECT_EQ(Pressed.m_Halo.Center(), Rest.m_Knob.Center());
 		EXPECT_FLOAT_EQ(Pressed.m_Halo.h, 40.0f);
 	}
+}
+
+TEST(ToggleLayout, DragProgressUsesKnobCenterTravelAndClampsOutsideTheTrack)
+{
+	const CUIRect Rect{10, 20, 54, 32};
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 26.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 48.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 37.0f), 0.5f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 0.0f), 0.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(Rect, 80.0f), 1.0f);
+	EXPECT_FLOAT_EQ(ui_widget::ResolveToggleDragProgress(CUIRect{10, 20, 0, 20}, 10.0f), 0.0f);
+}
+
+TEST(ToggleLayout, KnobHitRectExpandsTheRestingKnobWithoutChangingTheVisualLayout)
+{
+	const CUIRect Rect{10, 20, 54, 32};
+	const auto Layout = ui_widget::ResolveToggleLayout(Rect, 0.0f);
+	const CUIRect Hit = ui_widget::ResolveToggleKnobHitRect(Rect, 0.0f);
+	const float Grow = ui_token::control::SwitchKnobHitGrow(Layout.m_Track.h);
+	EXPECT_FLOAT_EQ(Hit.x, Layout.m_Knob.x - Grow);
+	EXPECT_FLOAT_EQ(Hit.y, Layout.m_Knob.y - Grow);
+	EXPECT_FLOAT_EQ(Hit.w, Layout.m_Knob.w + Grow * 2.0f);
+	EXPECT_FLOAT_EQ(Hit.h, Layout.m_Knob.h + Grow * 2.0f);
+	EXPECT_TRUE(Hit.Inside(Layout.m_Knob.Center()));
+	EXPECT_TRUE(Hit.Inside(vec2(Layout.m_Knob.x - Grow * 0.5f, Layout.m_Knob.Center().y)));
+	EXPECT_FALSE(Hit.Inside(vec2(Layout.m_Knob.x - Grow * 1.5f, Layout.m_Knob.Center().y)));
 }
 
 TEST(CircleCheckLayout, RingStaysInsideTheRowAndScalesWithHeight)

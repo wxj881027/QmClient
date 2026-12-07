@@ -9,6 +9,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/lineinput.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
 
@@ -86,6 +87,10 @@ void CListBox::Reset()
 	m_ContainerPaddingX = 0.0f;
 	m_ContainerPaddingY = 0.0f;
 	m_ContainerPaddingOverridden = false;
+	m_ContainerPaddingXOverride = 0.0f;
+	m_ContainerPaddingXOverridden = false;
+	m_FillViewportHeight = false;
+	m_FillViewportHeightOverridden = false;
 	m_HeaderThisFrame = false;
 	m_BackgroundDrawn = false;
 }
@@ -243,11 +248,16 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	// 行为与旧版逐位一致。
 	m_ContainerPaddingX = 0.0f;
 	m_ContainerPaddingY = 0.0f;
+	if(m_ContainerPaddingXOverridden && m_ContainerPaddingXOverride > 0.0f)
+	{
+		// 单列胶囊行显式要边距时，左右各内缩同一档；纵向边距仍走另一套声明。
+		m_ContainerPaddingX = m_ContainerPaddingXOverride;
+	}
 	if(m_ContainerPaddingOverridden && m_ContainerPadding > 0.0f)
 	{
-		// 横向留白只给多列网格：单列胶囊行左右本就有行内内退与滚动条让位，
-		// 再横缩会让行宽随列/行变化（实机反馈：整排卡片跟着变窄）。
-		m_ContainerPaddingX = m_ListBoxItemsPerRow > 1 ? m_ContainerPadding : 0.0f;
+		// 横向留白默认只给多列网格；单列需要时由 SetContainerPaddingX 单独声明。
+		if(!m_ContainerPaddingXOverridden && m_ListBoxItemsPerRow > 1)
+			m_ContainerPaddingX = m_ContainerPadding;
 		m_ContainerPaddingY = m_ContainerPadding;
 	}
 	// 包裹式胶囊行不额外上下内缩：滚动区就等于调用方给的矩形，高度是否「严格整数行」
@@ -257,23 +267,17 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	// 自适应高度：按条目数和行高算出内容高度，只在调用方给的上限内取，调用点不必
 	// 再自己 std::min；超出的部分交给滚动条。空列表不占高度。内边距计入高度，
 	// 所以行数不会被内边距吃掉（「该 8 行还是 8 行」）。
+	// 设置页列表默认在内容不足一屏时垂直居中：外层容器高度通常由卡片测高决定，
+	// 行数少于容器容量时若仍贴顶，就会在底部留下一条像“漏画”的空白。显式
+	// SetFillViewportHeight 仍可覆盖该策略；非设置列表保持旧的贴顶行为。
+	const bool FillViewportHeight = m_FillViewportHeight ||
+					((m_ScrollProfile == EQmScrollProfile::SETTINGS_INNER ||
+						 m_ScrollProfile == EQmScrollProfile::SETTINGS_GRID) &&
+						!m_FillViewportHeightOverridden);
 	if(m_MaxVisibleRows > 0)
 	{
 		const int VisibleRows = ui_token::list::VisibleRows(m_ListBoxNumItems, m_ListBoxItemsPerRow, m_MinVisibleRows, m_MaxVisibleRows);
-		if(m_FillViewportHeight)
-		{
-			// 铺满视口：调用方给的矩形就是面板本身，行数不够（或最后一行只剩半行）时也不能
-			// 把视图收窄，否则面板底部会留一条没画到的空档（网格画廊两种情形都撞上过）。
-			// 内容块比视口矮时（只有一行、行高又封了顶），把富余高度对半分给上下内边距，
-			// 网格垂直居中——只贴顶部、底部空一大块，看起来就像列表画漏了一截。
-			const int PerRow = maximum(1, m_ListBoxItemsPerRow);
-			const int ContentRows = maximum(1, (m_ListBoxNumItems + PerRow - 1) / PerRow);
-			const float Block = ui_token::list::RowsHeight(ContentRows, m_ListBoxRowHeight, m_AutoSpacing);
-			const float Slack = maximum(0.0f, View.h - Block);
-			// 内容比视口高时 Slack 为 0，内边距退回调用方声明的那一档。
-			m_ContainerPaddingY = maximum(m_ContainerPaddingY, Slack * 0.5f);
-		}
-		else
+		if(!FillViewportHeight)
 		{
 			View.h = minimum(View.h, ui_token::list::PaddedRowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing, m_ContainerPaddingY));
 			// 兜底：调用方高度不足以容纳「行内容 + 两档内边距」时，留白只在多出来的
@@ -281,6 +285,18 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 			const float Slack = maximum(0.0f, View.h - ui_token::list::RowsHeight(VisibleRows, m_ListBoxRowHeight, m_AutoSpacing));
 			m_ContainerPaddingY = minimum(m_ContainerPaddingY, Slack * 0.5f);
 		}
+	}
+	if(FillViewportHeight)
+	{
+		// 铺满视口：调用方给的矩形就是面板本身，行数不够（或最后一行只剩半行）时也不能
+		// 把视图收窄，否则面板底部会留一条没画到的空档。内容块比视口矮时把富余高度
+		// 对半分给上下内边距，整体垂直居中，而不是只贴顶部、底部空一大块。
+		const int PerRow = maximum(1, m_ListBoxItemsPerRow);
+		const int ContentRows = maximum(1, (m_ListBoxNumItems + PerRow - 1) / PerRow);
+		const float Block = ui_token::list::RowsHeight(ContentRows, m_ListBoxRowHeight, m_AutoSpacing);
+		const float Slack = maximum(0.0f, View.h - Block);
+		// 内容比视口高时 Slack 为 0，内边距退回调用方声明的那一档。
+		m_ContainerPaddingY = maximum(m_ContainerPaddingY, Slack * 0.5f);
 	}
 	// 容器圆角按容器长宽推导；带标题的列表沿用 DoHeader 用整容器算出的那一档。
 	if(!m_HeaderThisFrame)
@@ -386,14 +402,19 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	const int NumRows = (m_ListBoxNumItems + maximum(1, m_ListBoxItemsPerRow) - 1) / maximum(1, m_ListBoxItemsPerRow);
 	const float ContentHeight = ui_token::list::RowsHeight(NumRows, m_ListBoxRowHeight, m_AutoSpacing);
 	// 胶囊行：覆盖式滚动条不占行宽，行右侧要让出滚动条那一列，行胶囊右缘不贴轨道。
-	// 默认仍然恒定让位——服务器列表用 SkipItems 做可见范围裁剪，本帧拿不到真实内容高度。
-	// 显式开启 SetReserveRightWhenOverflowing 的列表（服务器信息里的玩家行）能拿到
-	// 真实内容高度，于是只在滚动条真出现时让位，并把这个宽度做成过渡动画。
+	// 菜单/服务器列表默认恒定让位——服务器列表用 SkipItems 做可见范围裁剪，本帧拿不到
+	// 真实内容高度。设置页列表的条目数与容器高度同源，未溢出时不需要预留滚动条列：
+	// 否则没有滚动条却只在右侧多一截留白，行胶囊看起来整体偏左。显式
+	// SetReserveRightWhenOverflowing 仍可覆盖该策略。
+	const bool ReserveRightWhenOverflowing = m_ReserveWhenOverflowing ||
+						 ((m_ScrollProfile == EQmScrollProfile::SETTINGS_INNER ||
+							  m_ScrollProfile == EQmScrollProfile::SETTINGS_GRID) &&
+							 m_CapsuleRows);
 	if(m_CapsuleRows && m_ListBoxItemsPerRow <= 1)
 	{
 		const bool Overflows = ContentHeight > maximum(0.0f, m_ListBoxView.h) + 0.5f;
-		const float Target = m_ReserveWhenOverflowing && !Overflows ? 0.0f : RowReserveWidth();
-		m_RowReserveRight = m_ReserveWhenOverflowing ? StepRowReserveRight(Target) : Target;
+		const float Target = ReserveRightWhenOverflowing && !Overflows ? 0.0f : RowReserveWidth();
+		m_RowReserveRight = ReserveRightWhenOverflowing ? StepRowReserveRight(Target) : Target;
 	}
 	m_ScrollRegion.SetContentHeightForNextFrame(ContentHeight);
 	m_ScrollRegion.Begin(&m_ListBoxView, &ScrollOffset, &ScrollParams);
@@ -531,7 +552,11 @@ CListboxItem CListBox::DoNextItem(const void *pId, bool Selected, float CornerRa
 	{
 		if(m_Active)
 		{
-			if(Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) || (ItemClicked == 1 && Ui()->DoDoubleClickLogic(pId)))
+			// 文本输入正在接收键盘时，列表不能先消费 Enter：Bind 等页面的
+			// 输入框排在列表之后渲染，若这里先吃掉回车，输入框就永远收不到
+			// 提交事件（表现为按 Enter 无反应、光标继续闪）。
+			const bool TextInputActive = CLineInput::GetActiveInput() != nullptr;
+			if((!TextInputActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)) || (ItemClicked == 1 && Ui()->DoDoubleClickLogic(pId)))
 			{
 				m_ListBoxItemActivated = true;
 				Ui()->SetActiveItem(nullptr);

@@ -184,7 +184,8 @@ void CMenus::RenderServerControl(CUIRect MainView)
 	CQmMapPreviewPanel::STarget Target;
 	str_copy(Target.m_aMapName, pPreviewName, sizeof(Target.m_aMapName));
 	str_copy(Target.m_aCaption, aCaption, sizeof(Target.m_aCaption));
-	Target.m_AllowDownload = true;
+	// Axiom 地图没有公开下载 API：只预览本地缓存，玩家进服后再由客户端缓存。
+	Target.m_AllowDownload = !Axiom;
 	m_MapPreviewPanel.Init(GameClient());
 	m_MapPreviewPanel.DoIconButton(ui_widget::ControlContext(Ui()), &State.m_MapPreviewButton, &State.m_MapPreview, PreviewButton, Target, pPreviewName[0] != '\0');
 	GameClient()->m_Tooltips.DoToolTip(&State.m_MapPreviewButton, &PreviewButton, Localize("Map preview"));
@@ -625,7 +626,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		const ColorRGBA PreviousText = TextRender()->GetTextColor();
 		const CQmIconSemanticColorScope SemanticColor;
 		TextRender()->TextColor(Favorite ? ResolveUiSurfaceIconColor(SurfaceText.Surface(), ui_token::color::FAVORITE) : PreviousText.WithMultipliedAlpha(0.3f));
-		const bool FavoriteClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &Map.m_Points, EQmIcon::STAR, FontIcons::FONT_ICON_STAR, 0, Marker, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, false, true, &Marker) != 0;
+		const bool FavoriteClicked = ui_widget::DoIconButton(ui_widget::ControlContext(Ui()), &Map.m_Points, EQmIcon::STAR, FontIcons::FONT_ICON_STAR, 0, Marker, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true, &Marker) != 0;
 		TextRender()->TextColor(PreviousText);
 		if(FavoriteClicked)
 		{
@@ -737,7 +738,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 				IsFavorite ? 1.0f : 0.0f, str_quickhash("vote-favorite-star"), &s_Favorite, 0.26f, true);
 			FavoriteDraw = {&ui_widget::DrawIconSwapBinding, &FavoriteBinding};
 		}
-		const bool FavoriteClicked = Ui()->DoButton_QmIcon(&s_Favorite, FavoriteMorph ? EQmIcon::COUNT : EQmIcon::STAR, FavoriteMorph ? nullptr : FontIcons::FONT_ICON_STAR, IsFavorite, &Favorite, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, pSelected != nullptr, std::nullopt, false, false, FavoriteMorph ? &FavoriteDraw : nullptr) != 0;
+		const bool FavoriteClicked = Ui()->DoButton_QmIcon(&s_Favorite, FavoriteMorph ? EQmIcon::COUNT : EQmIcon::STAR, FavoriteMorph ? nullptr : FontIcons::FONT_ICON_STAR, IsFavorite, &Favorite, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, pSelected != nullptr, std::nullopt, false, FavoriteMorph ? &FavoriteDraw : nullptr) != 0;
 		TextRender()->TextColor(PreviousFavoriteColor);
 		if(FavoriteClicked)
 		{

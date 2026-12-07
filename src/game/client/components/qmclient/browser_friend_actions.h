@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_FRIEND_ACTIONS_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_FRIEND_ACTIONS_H
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/ui.h>
 
 #include <algorithm>
@@ -42,7 +43,7 @@ struct SQmBrowserFriendActions
 // Content 已扣除跟随胶囊的当前槽宽。按条目支持的动作预留文字空间，悬停不改变截断位置。
 inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bool Hovered, bool IsPlayerFriend, bool HasName, bool Pinned)
 {
-	constexpr float IconSize = 13.0f;
+	constexpr float IconSize = ui_token::server_browser::FRIENDS_ACTION_ICON_SIZE;
 	constexpr float Gap = 2.0f;
 	constexpr float RowHeight = 16.0f;
 	float Right = Content.x + Content.w;

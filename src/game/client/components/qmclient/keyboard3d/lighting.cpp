@@ -323,7 +323,7 @@ namespace qm_keyboard3d
 				std::clamp(Z.m_Brightness, 0, 100),
 				HzTenths,
 				Hex);
-			if(Written < 0 || static_cast<size_t>(Offset + Written) >= sizeof(aBuf))
+			if(Written < 0 || Offset + Written >= static_cast<int>(sizeof(aBuf)))
 				break;
 			Offset += Written;
 		}
@@ -338,37 +338,64 @@ namespace qm_keyboard3d
 		if(pPipe == nullptr)
 			return false;
 
-		int Enabled = 1;
-		int Master = 88;
-		int Sync = 1;
-		if(std::sscanf(pText, "%d,%d,%d", &Enabled, &Master, &Sync) != 3)
+		const auto ParseInt = [](const char *&pCursor, const int Base, long &OutValue) {
+			char *pEnd = nullptr;
+			OutValue = std::strtol(pCursor, &pEnd, Base);
+			if(pEnd == pCursor)
+				return false;
+			pCursor = pEnd;
+			return true;
+		};
+		const char *pCursor = pText;
+		long Enabled = 0;
+		long Master = 0;
+		long Sync = 0;
+		if(!ParseInt(pCursor, 10, Enabled) || *pCursor != ',')
+			return false;
+		const char *pMasterCursor = pCursor + 1;
+		if(!ParseInt(pMasterCursor, 10, Master) || *pMasterCursor != ',')
+			return false;
+		const char *pSyncCursor = pMasterCursor + 1;
+		if(!ParseInt(pSyncCursor, 10, Sync) || pSyncCursor != pPipe)
 			return false;
 
 		SRgbProfile Parsed = DefaultRgbProfile();
 		Parsed.m_Enabled = Enabled != 0;
-		Parsed.m_MasterBrightness = std::clamp(Master, 0, 100);
+		Parsed.m_MasterBrightness = std::clamp(static_cast<int>(Master), 0, 100);
 		Parsed.m_SyncUnderglow = Sync != 0;
 
-		const char *pCursor = pPipe + 1;
-		for(size_t i = 0; i < Parsed.m_aZones.size(); ++i)
+		const char *pZoneCursor = pPipe + 1;
+		for(SRgbZoneConfig &Z : Parsed.m_aZones)
 		{
-			if(pCursor == nullptr || pCursor[0] == '\0')
+			if(pZoneCursor == nullptr || pZoneCursor[0] == '\0')
 				return false;
-			int ZEn = 1;
-			int ZEff = 0;
-			int ZBr = 85;
-			int ZHzTenths = 0;
-			unsigned int ZHex = 0xffffff;
-			if(std::sscanf(pCursor, "%d,%d,%d,%d,%x", &ZEn, &ZEff, &ZBr, &ZHzTenths, &ZHex) != 5)
+			long ZEn = 0;
+			long ZEff = 0;
+			long ZBr = 0;
+			long ZHzTenths = 0;
+			long ZHex = 0;
+			if(!ParseInt(pZoneCursor, 10, ZEn) || *pZoneCursor != ',')
 				return false;
-			SRgbZoneConfig &Z = Parsed.m_aZones[i];
+			const char *pEffCursor = pZoneCursor + 1;
+			if(!ParseInt(pEffCursor, 10, ZEff) || *pEffCursor != ',')
+				return false;
+			const char *pBrCursor = pEffCursor + 1;
+			if(!ParseInt(pBrCursor, 10, ZBr) || *pBrCursor != ',')
+				return false;
+			const char *pHzCursor = pBrCursor + 1;
+			if(!ParseInt(pHzCursor, 10, ZHzTenths) || *pHzCursor != ',')
+				return false;
+			const char *pHexCursor = pHzCursor + 1;
+			if(!ParseInt(pHexCursor, 16, ZHex))
+				return false;
+			pZoneCursor = pHexCursor;
 			Z.m_Enabled = ZEn != 0;
-			Z.m_Effect = static_cast<ERgbEffect>(std::clamp(ZEff, 0, static_cast<int>(ERgbEffect::NUM_EFFECTS) - 1));
-			Z.m_Brightness = std::clamp(ZBr, 0, 100);
+			Z.m_Effect = static_cast<ERgbEffect>(std::clamp(static_cast<int>(ZEff), 0, static_cast<int>(ERgbEffect::NUM_EFFECTS) - 1));
+			Z.m_Brightness = std::clamp(static_cast<int>(ZBr), 0, 100);
 			Z.m_BlinkHz = std::clamp(static_cast<float>(ZHzTenths) * 0.1f, 0.0f, 4.0f);
-			Z.m_Color = HexVec3(ZHex);
-			const char *pSemi = std::strchr(pCursor, ';');
-			pCursor = pSemi != nullptr ? (pSemi + 1) : nullptr;
+			Z.m_Color = HexVec3(static_cast<uint32_t>(ZHex));
+			const char *pSemi = std::strchr(pZoneCursor, ';');
+			pZoneCursor = pSemi != nullptr ? (pSemi + 1) : nullptr;
 		}
 		OutProfile = Parsed;
 		return true;

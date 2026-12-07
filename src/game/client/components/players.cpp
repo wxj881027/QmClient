@@ -245,6 +245,51 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	}
 }
 
+void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const bool Preview)
+{
+	if(Scale <= 0.0f)
+		return;
+	const auto &Weapon = g_pData->m_Weapons.m_aId[WEAPON_NINJA];
+	vec2 WeaponPosition = Position;
+	WeaponPosition.y += Weapon.m_Offsety * Scale;
+	if(IsSit)
+		WeaponPosition.y += 3.0f * Scale;
+	WeaponPosition += SwitchOffset * Scale;
+
+	if(Direction.x < 0.0f)
+	{
+		Graphics()->QuadsSetRotation(-pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f);
+		WeaponPosition.x -= Weapon.m_Offsetx * Scale;
+		if(AllowEffects)
+			GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
+	}
+	else
+	{
+		Graphics()->QuadsSetRotation(-pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f);
+		if(AllowEffects)
+			GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
+	}
+
+	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_NINJA]);
+	const int QuadOffset = WEAPON_NINJA * 2 + (Direction.x < 0.0f ? 1 : 0);
+	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, Scale, Scale);
+}
+
+void CPlayers::RenderFrozenKatanaPreview(const vec2 Position, const vec2 Direction, const float TeeSize, const float Alpha)
+{
+	const float Scale = maximum(0.0f, TeeSize) / 64.0f;
+	if(Scale <= 0.0f)
+		return;
+	CAnimState State = *CAnimState::GetIdle();
+	// 使用收刀完成的忍者动画帧（attach angle = -0.25），旋转后刀身才是横的；
+	// 纯 idle 的 attach angle 为 0，会把 -π/2 的刀转成竖直。
+	State.Add(&g_pData->m_aAnimations[ANIM_NINJA_SWING], 1.0f, 1.0f);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+	RenderNinjaWeapon(State, Position, Direction, Alpha, Scale, true, false, vec2(0.0f, 0.0f), true);
+	Graphics()->QuadsSetRotation(0.0f);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+}
+
 void CPlayers::RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha)
 {
 	// in-game hand size is 15 when tee size is 64
@@ -1181,26 +1226,7 @@ void CPlayers::RenderPlayer(
 			}
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
-				WeaponPosition = Position;
-				WeaponPosition.y += g_pData->m_Weapons.m_aId[CurrentWeapon].m_Offsety;
-				if(IsSit)
-					WeaponPosition.y += 3.0f;
-				WeaponPosition += WeaponSwitchOffset;
-
-				if(Direction.x < 0.0f)
-				{
-					Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2.0f);
-					WeaponPosition.x -= g_pData->m_Weapons.m_aId[CurrentWeapon].m_Offsetx;
-					if(AllowEffects)
-						GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f), vec2(32.0f, 12.0f), Alpha);
-				}
-				else
-				{
-					Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2.0f);
-					if(AllowEffects)
-						GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f), vec2(32.0f, 12.0f), Alpha);
-				}
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset);
 
 				// HADOKEN
 				if(!Focus.m_HideMuzzleEffects &&

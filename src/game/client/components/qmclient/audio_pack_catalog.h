@@ -145,6 +145,7 @@ namespace qm_audio_pack
 			{"ctf_grab_en", Localizable("Flag grab: enemy side"), Localizable("Capture-the-flag event cue, used by CTF servers rather than ordinary DDNet racing."), ECategory::FLAGS, EContext::OTHER_MODES},
 			{"ctf_capture", Localizable("Flag captured"), Localizable("Capture-the-flag event cue, used by CTF servers rather than ordinary DDNet racing."), ECategory::FLAGS, EContext::OTHER_MODES},
 			{"menu", Localizable("Menu music"), Localizable("Played while offline when menu music is enabled."), ECategory::MUSIC, EContext::DDNET},
+			{"qm_mascot_poke", Localizable("Search mascot poke"), Localizable("Played when the search page mascot is clicked; three variants are picked at random."), ECategory::INTERFACE, EContext::DDNET},
 		};
 		for(const auto &Info : s_aSounds)
 			if(pSetName != nullptr && str_comp(Info.m_pSetName, pSetName) == 0)

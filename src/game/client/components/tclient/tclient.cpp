@@ -2132,10 +2132,10 @@ void CTClient::RenderCenterLines()
 	}
 }
 
-void CTClient::RenderCtfFlag(vec2 Pos, float Alpha)
+void CTClient::RenderCtfFlag(vec2 Pos, float Alpha, float Scale)
 {
 	// from CItems::RenderFlag
-	float Size = 42.0f;
+	const float Size = 42.0f * Scale;
 	int QuadOffset;
 	if(g_Config.m_QmFakeCtfFlags == 1)
 	{
@@ -2149,7 +2149,7 @@ void CTClient::RenderCtfFlag(vec2 Pos, float Alpha)
 	}
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-	Graphics()->RenderQuadContainerAsSprite(GameClient()->m_Items.m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y - Size * 0.75f);
+	Graphics()->RenderQuadContainerAsSprite(GameClient()->m_Items.m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y - Size * 0.75f, Scale, Scale);
 }
 
 void CTClient::ResetPlayerStats(int Dummy)

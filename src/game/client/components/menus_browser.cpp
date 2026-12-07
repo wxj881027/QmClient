@@ -47,6 +47,7 @@
 #include <game/client/components/qmclient/browser_selection.h>
 #include <game/client/components/qmclient/browser_status_layout.h>
 #include <game/client/components/qmclient/browser_workspace_route.h>
+#include <game/client/components/qmclient/ddnet_player_search_data.h>
 #include <game/client/components/qmclient/dummy_mini_view_layout.h>
 #include <game/client/components/qmclient/favorite_map_note_input.h>
 #include <game/client/components/qmclient/favorite_map_vote.h>
@@ -102,10 +103,8 @@ static constexpr float SERVER_LIST_TEXT_SIZE = 11.0f;
 static constexpr float SERVER_LIST_SCROLLBAR_RAIL_ALPHA_SCALE = 0.28f;
 // 筛选工具箱里的三张胶囊列表（社区 / 国家 / 类型）的行高与可见行数。
 // 槽位高度、列表渲染和滚动步进都从这里取，卡片高度不会和实际行数差半行。
-static constexpr float COMMUNITY_FILTER_ROW_HEIGHT = 13.0f;
 static constexpr float COUNTRY_FILTER_ROW_HEIGHT = 18.0f;
 static constexpr float TYPE_FILTER_ROW_HEIGHT = 13.0f;
-static constexpr int COMMUNITY_FILTER_VISIBLE_ROWS = 4;
 static constexpr int COUNTRY_FILTER_VISIBLE_ROWS = 4;
 
 // 筛选胶囊列表的整数行占位：N 行行高 + 行间 (N-1) 档 + 上下两档容器内边距，
@@ -319,7 +318,7 @@ static bool IsOfflineFriendsCategory(const char *pCategory)
 
 static bool IsProtectedFriendsCategory(const char *pCategory)
 {
-	return pCategory != nullptr && (str_comp_nocase(pCategory, IFriends::DEFAULT_CATEGORY) == 0 || IsClanMembersCategory(pCategory) || IsOfflineFriendsCategory(pCategory));
+	return QmFriendsCategoryIsPreset(pCategory);
 }
 
 static const char *LocalizeFriendsCategory(const char *pCategory)
@@ -333,6 +332,21 @@ static const char *LocalizeFriendsCategory(const char *pCategory)
 	if(IsOfflineFriendsCategory(pCategory))
 		return Localize("Offline");
 	return pCategory;
+}
+
+static void FormatOfflineLastSeenLabel(char *pBuf, int BufSize, const char *pValue)
+{
+	char aLastSeen[128];
+	str_format(aLastSeen, sizeof(aLastSeen), Localize("Last seen (DDStats): %s"), pValue);
+	str_format(pBuf, BufSize, "%s · %s", Localize("Offline"), aLastSeen);
+}
+
+static bool FriendSearchQueryMatchesInput(const std::string &Query, const char *pInput)
+{
+	char aInput[256];
+	str_copy(aInput, str_utf8_skip_whitespaces(pInput != nullptr ? pInput : ""), sizeof(aInput));
+	str_utf8_trim_right(aInput);
+	return Query == aInput;
 }
 
 // 沿圆角卡片边缘取点；距离按实际周长回绕，圆弧段用半径参数化，避免折角处颜色跳变。
@@ -442,9 +456,9 @@ static void DrawFriendFollowRing(CUi *pUi, const CUIRect &Rect, float Alpha, boo
 {
 	if(pUi == nullptr || Alpha <= 0.01f)
 		return;
-	// 几何必须与卡片本体完全一致：卡片的圆角是 ui_token::radius::SMALL_MENU，
+	// 几何必须与卡片本体完全一致：卡片的圆角是 FRIENDS_CARD_RADIUS，
 	// 光环若另取半径或额外内缩，加宽卡片后两者会明显对不上。
-	const float Radius = minimum(ui_token::radius::SMALL_MENU, minimum(Rect.w, Rect.h) * 0.5f);
+	const float Radius = minimum(ui_token::server_browser::FRIENDS_CARD_RADIUS, minimum(Rect.w, Rect.h) * 0.5f);
 	const CUIRect Ring = Rect;
 	const float Perimeter = 2.0f * maximum(0.0f, Ring.w + Ring.h - 4.0f * Radius) + 2.0f * pi * Radius;
 	if(Perimeter <= 16.0f)
@@ -598,19 +612,20 @@ static ColorRGBA GetServerListPingColor(const CServerInfo *pInfo, int OwnLocatio
 
 void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)
 {
-	const auto *pDifficulty = str_comp_nocase(pItem->m_aCommunityId, "axiom") == 0 ?
-					  m_MapDifficultyCatalog.FindForServer(*pItem) :
-					  m_MapDifficultyCatalog.Find(pItem->m_aMap);
-	const char *pStars = pDifficulty != nullptr ? pDifficulty->StarLabel() : "";
+	const auto *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pItem, MapCategoryHintFromServer(pItem));
+	char aDifficulty[128];
+	FormatMapDifficultyText(*pItem, pDifficulty, aDifficulty, sizeof(aDifficulty));
 	char aCaption[192];
-	if(pStars[0] != '\0')
-		str_format(aCaption, sizeof(aCaption), "%s · %s · %d/%d", pStars, pItem->m_aGameType, pItem->m_NumFilteredPlayers, ServerBrowser()->Max(*pItem));
+	if(aDifficulty[0] != '\0')
+		str_format(aCaption, sizeof(aCaption), "%s · %s · %d/%d", aDifficulty, pItem->m_aGameType, pItem->m_NumFilteredPlayers, ServerBrowser()->Max(*pItem));
 	else
 		str_format(aCaption, sizeof(aCaption), "%s · %d/%d", pItem->m_aGameType, pItem->m_NumFilteredPlayers, ServerBrowser()->Max(*pItem));
 
 	CQmMapPreviewPanel::STarget Target;
 	str_copy(Target.m_aMapName, pItem->m_aMap, sizeof(Target.m_aMapName));
 	str_copy(Target.m_aCaption, aCaption, sizeof(Target.m_aCaption));
+	// Axiom 没有公开地图下载 API：未进服时只读本地缓存，进服后再由客户端缓存。
+	Target.m_AllowDownload = str_comp_nocase(pItem->m_aCommunityId, "axiom") != 0;
 	m_MapPreviewPanel.Init(GameClient());
 	m_MapPreviewPanel.Open(ui_widget::ControlContext(Ui()), &m_MapPreviewPopupContext, Target);
 }
@@ -636,20 +651,26 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		s_LastRestartSeq = m_BrowserListEntryRestartSeq;
 	}
 
-	// 难度排序依赖客户端注入的星级目录（引擎侧没有目录数据）。首次渲染列表时
+	// 难度排序依赖客户端注入的目录（引擎侧没有星级/分数数据）。首次渲染列表时
 	// 注入一次，并补偿启动期已持久化的难度排序——注入前的 Sort 只能拿到 -1。
-	static bool s_DifficultyStarsHookInstalled = false;
-	if(!s_DifficultyStarsHookInstalled)
+	static bool s_DifficultySortKeyHookInstalled = false;
+	if(!s_DifficultySortKeyHookInstalled)
 	{
-		s_DifficultyStarsHookInstalled = true;
+		s_DifficultySortKeyHookInstalled = true;
 		auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser());
 		if(pServerBrowserImpl != nullptr)
 		{
-			pServerBrowserImpl->m_MapDifficultyStarsFunction = [this](const CServerInfo *pInfo) {
+			pServerBrowserImpl->m_MapDifficultySortKeyFunction = [this](const CServerInfo *pInfo) {
 				const CQmMapDifficultyCatalog::SEntry *pEntry = pInfo != nullptr ? m_MapDifficultyCatalog.FindForServer(*pInfo, MapCategoryHintFromServer(pInfo)) : nullptr;
-				return pEntry != nullptr ? pEntry->m_Stars : -1;
+				SQmMapDifficultySortKey Key;
+				if(pEntry != nullptr)
+				{
+					Key.m_Stars = pEntry->m_Stars;
+					Key.m_Points = pEntry->m_Points;
+				}
+				return Key;
 			};
-			if(g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY)
+			if(ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 				pServerBrowserImpl->RequestResort();
 		}
 	}
@@ -672,9 +693,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	{
 		CUIRect ResetBtn;
 		Headers.VSplitLeft(ms_ListheaderHeight, &ResetBtn, &Headers);
-		// 左侧留一点呼吸边距：按钮不贴列表左边缘（右侧不动，后面各列的对齐不变）。
-		ResetBtn.VSplitLeft(4.0f, nullptr, &ResetBtn);
-		ResetBtn.Margin(1.0f, &ResetBtn);
+		// 表头已经在胶囊内容区里，按钮直接用满这一整格：旧实现的 4 + 1
+		// 双重内缩把 15 高表头压成 9×9，图标比旁边的收藏星还小。
 		static CButtonContainer s_ResetColsButton;
 		if(Ui()->DoButton_QmIcon(&s_ResetColsButton, EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &ResetBtn, BUTTONFLAG_LEFT))
 		{
@@ -1014,7 +1034,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 	}
 
-	const bool PlayersOrPing = (g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS || g_Config.m_BrSort == IServerBrowser::SORT_PING);
+	const int SortColumn = ServerBrowser()->GetSortColumn();
+	const int SortOrder = ServerBrowser()->GetSortOrder();
+	const bool PlayersOrPing = (SortColumn == IServerBrowser::SORT_NUMPLAYERS || SortColumn == IServerBrowser::SORT_PING);
 
 	// 表头拖拽换列：按住内容列表头横移超过阈值进入换列（竖线指示落点），
 	// 松开提交并持久化 br_col_order；未超过阈值的按压仍走普通的点击排序。
@@ -1077,15 +1099,25 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 
 		Ui()->ClipEnable(&Col.m_Rect);
-		int Checked = g_Config.m_BrSort == Col.m_Sort;
-		if(PlayersOrPing && g_Config.m_BrSortOrder == 2 && (Col.m_Sort == IServerBrowser::SORT_NUMPLAYERS || Col.m_Sort == IServerBrowser::SORT_PING))
+		int Checked = SortColumn == Col.m_Sort;
+		if(PlayersOrPing && SortOrder == 2 && (Col.m_Sort == IServerBrowser::SORT_NUMPLAYERS || Col.m_Sort == IServerBrowser::SORT_PING))
 			Checked = 2;
 
 		const char *pCaption = Col.m_Id == COL_QM_CLIENTS ? Col.m_pCaption : Localize(Col.m_pCaption);
 		const bool BlockHeaderButton = s_HeaderGesture.ResizeColumn() >= 0 || (HoveredHandle >= 0 && s_HeaderGesture.ReorderColumn() < 0);
+		// 地图列头右侧留出收藏筛选按钮：表头点击排序的命中要避开它。
+		CUIRect HeaderButtonRect = Col.m_Rect;
+		CUIRect HeaderFavoriteRect{};
+		const bool HasHeaderFavorite = Col.m_Id == COL_MAP && Col.m_Rect.w >= 44.0f && Col.m_Rect.h >= 14.0f;
+		if(HasHeaderFavorite)
+		{
+			const float FavoriteSize = std::min(18.0f, Col.m_Rect.h);
+			Col.m_Rect.VSplitRight(FavoriteSize + 2.0f, &HeaderButtonRect, &HeaderFavoriteRect);
+			HeaderFavoriteRect.VMargin((HeaderFavoriteRect.h - FavoriteSize) * 0.5f, &HeaderFavoriteRect);
+		}
 		if(BlockHeaderButton)
 			Ui()->BeginBackgroundRender(true);
-		const bool HeaderClicked = DoButton_GridHeader(&Col.m_Id, pCaption, Checked, &Col.m_Rect, g_Config.m_BrSortOrder != 0, Col.m_TextAlign, QmBrowserTableLabelProperties(Col.m_Rect.w));
+		const bool HeaderClicked = DoButton_GridHeader(&Col.m_Id, pCaption, Checked, &HeaderButtonRect, SortOrder != 0, Col.m_TextAlign, QmBrowserTableLabelProperties(HeaderButtonRect.w));
 		if(BlockHeaderButton)
 			Ui()->EndBackgroundRender(true);
 		if(HeaderClicked)
@@ -1093,11 +1125,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			// 这次按压演变成了拖拽换列：吞掉点击，不触发排序。
 			if(Col.m_Sort != -1 && s_HeaderGesture.AllowsSort())
 			{
-				if(g_Config.m_BrSort == Col.m_Sort)
-					g_Config.m_BrSortOrder = (g_Config.m_BrSortOrder + 1) % (PlayersOrPing ? 3 : 2);
-				else
-					g_Config.m_BrSortOrder = 0;
-				g_Config.m_BrSort = Col.m_Sort;
+				const int NewOrder = SortColumn == Col.m_Sort ? (SortOrder + 1) % (PlayersOrPing ? 3 : 2) : 0;
+				ServerBrowser()->SetSort(Col.m_Sort, NewOrder);
 			}
 		}
 		HeaderIndex++;
@@ -1123,6 +1152,41 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		else if(Col.m_Id == COL_QM_CLIENTS)
 		{
 			GameClient()->m_Tooltips.DoToolTip(&Col.m_Id, &Col.m_Rect, Localize("Sort by number of QmClient players"));
+		}
+		if(HasHeaderFavorite && !BlockHeaderButton)
+		{
+			static CButtonContainer s_HeaderFavoriteButton;
+			bool FavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly != 0;
+			const bool FavoriteMorph = g_Config.m_QmUiFavoriteIconFilled != 0;
+			const ColorRGBA PreviousFavoriteColor = TextRender()->GetTextColor();
+			if(!FavoriteOnly)
+				TextRender()->TextColor(PreviousFavoriteColor.WithMultipliedAlpha(0.62f));
+			const CQmIconSemanticColorScope FavoriteIconColorScope(!FavoriteOnly);
+			const CQmFavoriteStarFillScope FavoriteFillScope(FavoriteOnly);
+			ui_widget::SIconSwapBinding FavoriteBinding;
+			ui_widget::SIconButtonIconDraw FavoriteDraw;
+			if(FavoriteMorph)
+			{
+				IUiContext FavoriteCtx = ui_widget::ControlContext(Ui());
+				FavoriteBinding = ui_widget::ResolveIconSwapBinding(
+					FavoriteCtx, EQmIconSwapPair::STAR_FAVORITE,
+					EQmIcon::STAR, FontIcons::FONT_ICON_STAR,
+					EQmIcon::STAR, FontIcons::FONT_ICON_STAR,
+					FavoriteOnly ? 1.0f : 0.0f, str_quickhash("browser-map-header-favorite-star"), &s_HeaderFavoriteButton, 0.26f, true);
+				FavoriteDraw = {&ui_widget::DrawIconSwapBinding, &FavoriteBinding};
+			}
+			const bool FavoriteClicked = Ui()->DoButton_QmIcon(&s_HeaderFavoriteButton,
+							     FavoriteMorph ? EQmIcon::COUNT : EQmIcon::STAR,
+							     FavoriteMorph ? nullptr : FONT_ICON_STAR,
+							     FavoriteOnly ? 1 : 0, &HeaderFavoriteRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true,
+							     std::nullopt, true, FavoriteMorph ? &FavoriteDraw : nullptr) != 0;
+			TextRender()->TextColor(PreviousFavoriteColor);
+			GameClient()->m_Tooltips.DoToolTip(&s_HeaderFavoriteButton, &HeaderFavoriteRect, Localize("Only show favorite maps"));
+			if(FavoriteClicked)
+			{
+				g_Config.m_QmMapBrowserFavoriteOnly = FavoriteOnly ? 0 : 1;
+				Client()->ServerBrowserUpdate();
+			}
 		}
 		Ui()->ClipDisable();
 	}
@@ -1214,7 +1278,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	Ui()->ClipDisable();
 
 	const int64_t Now = time_get();
-	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask || g_Config.m_BrSort == IServerBrowser::SORT_DIFFICULTY;
+	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask || ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY;
 	auto RequestDifficulty = [&](const CServerInfo &Server) {
 		if(!Ui()->RenderOnly())
 		{
@@ -1313,15 +1377,21 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			if(IsLanTab)
 			{
 				CUIRect Label, Button;
-				View.HMargin((View.h - (16.0f + 18.0f + 8.0f)) / 2.0f, &Label);
-				Label.HSplitTop(16.0f, &Label, &Button);
-				Button.HSplitTop(8.0f, nullptr, &Button);
-				Button.VMargin((Button.w - 320.0f) / 2.0f, &Button);
+				const float EmptyStateHeight = ui_token::server_browser::EMPTY_STATE_TITLE_HEIGHT +
+							       ui_token::server_browser::EMPTY_STATE_TITLE_BUTTON_GAP +
+							       ui_token::server_browser::EMPTY_STATE_BUTTON_HEIGHT;
+				View.HMargin((View.h - EmptyStateHeight) / 2.0f, &Label);
+				Label.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_HEIGHT, &Label, &Button);
+				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_TITLE_BUTTON_GAP, nullptr, &Button);
+				Button.HSplitTop(ui_token::server_browser::EMPTY_STATE_BUTTON_HEIGHT, &Button, nullptr);
+				Button.VMargin(maximum(0.0f, (Button.w - ui_token::server_browser::EMPTY_STATE_BUTTON_WIDTH) / 2.0f), &Button);
 				char aBuf[128];
 				str_format(aBuf, sizeof(aBuf), Localize("No local servers found (ports %d-%d)"), IServerBrowser::LAN_PORT_BEGIN, IServerBrowser::LAN_PORT_END);
 				Ui()->DoLabel(&Label, aBuf, 16.0f, TEXTALIGN_MC);
 				static CButtonContainer s_StartLocalServerButton;
-				if(DoButton_Menu(&s_StartLocalServerButton, Localize("Start and connect to local server"), 0, &Button))
+				if(DoButton_Menu(&s_StartLocalServerButton, Localize("Start and connect to local server"), 0, &Button,
+					   BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::BASE, 0.0f,
+					   ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), nullptr, ui_token::server_browser::EMPTY_STATE_BUTTON_FONT_SIZE))
 				{
 					if(GameClient()->m_LocalServer.IsServerRunning())
 					{
@@ -1589,8 +1659,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 								s_StarDt = s_StarDtTick == 0 ? 1.0f / 60.0f : std::clamp((float)(StarNowTick - s_StarDtTick) / (float)maximum<int64_t>(1, time_freq()), 1.0f / 1000.0f, 0.1f);
 								s_StarDtTick = StarNowTick;
 							}
-							const float Step = g_Config.m_QmUiMotionLevel > 0 ? s_StarDt / 0.35f : 1.0f;
-							StarIt->second = std::min(1.0f, StarIt->second + Step);
+							StarIt->second = ui_widget::AdvanceIconPop(StarIt->second, s_StarDt, g_Config.m_QmUiMotionLevel > 0);
 						}
 						const float StarGrow = std::clamp(StarIt->second, 0.0f, 1.0f);
 						if(StarGrow >= 1.0f)
@@ -1602,10 +1671,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						else
 						{
 							// 生长曲线铺满整段时长：三次缓出 + 中段轻微鼓起，落位回到 1.0。
-							const float StarEaseOut = 1.0f - std::pow(1.0f - StarGrow, 3.0f);
-							const float StarBulge = 1.0f + 0.10f * std::sin(3.14159265f * StarGrow);
-							const float StarScale = (0.25f + 0.75f * StarEaseOut) * StarBulge;
-							const float StarAlpha = std::clamp(0.15f + 0.85f * StarGrow, 0.0f, 1.0f);
+							const float StarScale = ui_widget::IconPopScale(StarGrow);
+							const float StarAlpha = ui_widget::IconPopAlpha(StarGrow);
 							// 字形等比缩放：QmIconLabelRect 的边长由 Size 决定，字体度量跟着盒子走。
 							const float IconSize = std::clamp(14.0f * StarScale, 2.0f, 22.0f);
 							// 只改这一帧的文本色，退出时恢复进入前颜色，避免污染后续列。
@@ -1665,19 +1732,34 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			else if(Id == COL_DIFFICULTY)
 			{
 				// 独立难度列显示类别与星级；无目录条目显示占位。
-				const CQmMapDifficultyCatalog::SEntry *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pItem, MapCategoryHintFromServer(pItem));
+				const char *pNameDifficulty = CMenus::GetDdnetSandboxKogDifficultyLabel(pItem);
+				const CQmMapDifficultyCatalog::SEntry *pDifficulty = pNameDifficulty == nullptr ? m_MapDifficultyCatalog.FindForServer(*pItem, MapCategoryHintFromServer(pItem)) : nullptr;
 				char aDifficulty[128];
-				FormatMapDifficultyText(*pItem, pDifficulty, aDifficulty, sizeof(aDifficulty));
+				if(pNameDifficulty != nullptr)
+					str_copy(aDifficulty, pNameDifficulty, sizeof(aDifficulty));
+				else
+					FormatMapDifficultyText(*pItem, pDifficulty, aDifficulty, sizeof(aDifficulty));
 				MeasureColumn(Id, aDifficulty[0] != '\0' ? aDifficulty : "--", FontSize);
 				if(aDifficulty[0] != '\0')
 				{
+					char aTooltip[192];
+					str_copy(aTooltip, aDifficulty);
+					if(pDifficulty != nullptr && pDifficulty->m_Points >= 0)
+					{
+						char aPoints[64];
+						str_format(aPoints, sizeof(aPoints), "%s: %dpts", Localize("Points"), pDifficulty->m_Points);
+						str_append(aTooltip, "\n", sizeof(aTooltip));
+						str_append(aTooltip, aPoints, sizeof(aTooltip));
+					}
 					SLabelProperties Props;
 					Props.m_MaxWidth = Button.w;
 					Props.m_StopAtEnd = true;
 					Props.m_EllipsisAtEnd = true;
 					Props.m_EnableWidthCheck = false;
 					Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_DIFFICULTY);
+					Props.m_pTooltipText = aTooltip;
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, aDifficulty, FontSize, TEXTALIGN_ML, Props);
+					GameClient()->m_Tooltips.DoToolTipDelayed(pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, aTooltip);
 				}
 				else
 				{
@@ -1914,112 +1996,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	WasListboxItemActivated = s_ListBox.WasItemActivated();
 }
 
-void CMenus::RenderServerbrowserMapFilterSelector(CUIRect Selector)
-{
-	if(Selector.w < 150.0f || Selector.h <= 0.0f)
-		return;
-
-	static ui_widget::SDiscreteSliderState s_SliderState;
-	static int s_SliderId;
-	static int s_EmptyToggleId;
-	static int s_FavoriteToggleId;
-	const IUiContext Context = SettingsUiContext("server_browser_map_filter");
-
-	// 滑条档位直接读写类别掩码：0 不筛选，1-6 依次是两种模式通用的六个难度档位。
-	int SliderLevel = QmMapVotes::MapBrowserCategoryLevel(g_Config.m_QmMapBrowserCategoryMask);
-
-	const SQmBrowserMapFilterLayout Layout = QmBrowserMapFilterLayout(Selector, TextRender()->TextWidth(11.0f, Localize("Favorite maps")));
-	SLabelProperties HeadingProps;
-	HeadingProps.m_MaxWidth = Layout.m_Heading.w;
-	HeadingProps.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Layout.m_Heading, Localize("Server filter"), 14.0f, TEXTALIGN_MC, HeadingProps);
-	CUIRect CurrentLabel = Layout.m_CurrentLabel;
-	const CUIRect SliderRect = Layout.m_Slider;
-
-	const bool SliderChanged = ui_widget::DiscreteSlider(Context, &s_SliderId, s_SliderState, &SliderLevel, 0, 6, SliderRect);
-	if(SliderChanged)
-	{
-		g_Config.m_QmMapBrowserCategoryMask = QmMapVotes::MapBrowserCategoryMaskForLevel(SliderLevel);
-		Client()->ServerBrowserUpdate();
-	}
-
-	// 左侧文本跟随滑块：显示当前档位名；多选或右侧面板勾了专属类别时显示「自定义」。
-	char aCurrentLabel[48];
-	const int DisplayLevel = SliderLevel;
-	if(DisplayLevel < 0 || DisplayLevel > 6)
-		str_copy(aCurrentLabel, Localize("Custom"));
-	else if(DisplayLevel == 0)
-		str_copy(aCurrentLabel, Localize("No filter"));
-	else
-		str_copy(aCurrentLabel, Localize(QmMapVotes::s_apMapBrowserCategoryKeys[DisplayLevel - 1]));
-	if(DisplayLevel >= 0 && DisplayLevel <= 6)
-		TextRender()->TextColor(ui_widget::ResolveDiscreteSliderStyle(DisplayLevel, 0, 6).m_Color);
-	SLabelProperties CurrentProps;
-	CurrentProps.m_MaxWidth = CurrentLabel.w;
-	CurrentProps.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&CurrentLabel, aCurrentLabel, 11.0f, TEXTALIGN_MR, CurrentProps);
-	TextRender()->TextColor(TextRender()->DefaultTextColor());
-	GameClient()->m_Tooltips.DoToolTip(&s_SliderId, &SliderRect, Localize("Difficulty"));
-
-	// 只看空服：与难度档位互相独立，两者可叠加。
-	bool EmptyOnly = g_Config.m_QmMapBrowserEmptyOnly != 0;
-	{
-		char aLabel[32];
-		str_format(aLabel, sizeof(aLabel), "0 %s", Localize("Players"));
-		SLabelProperties Props;
-		Props.m_MaxWidth = Layout.m_EmptyLabel.w;
-		Props.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&Layout.m_EmptyLabel, aLabel, 11.0f, TEXTALIGN_MR, Props);
-	}
-	if(ui_widget::Toggle(Context, &s_EmptyToggleId, &EmptyOnly, Layout.m_EmptyToggle))
-	{
-		g_Config.m_QmMapBrowserEmptyOnly = EmptyOnly ? 1 : 0;
-		Client()->ServerBrowserUpdate();
-	}
-	GameClient()->m_Tooltips.DoToolTip(&s_EmptyToggleId, &Layout.m_EmptyGroup, Localize("Filter empty servers in browser"));
-
-	// 收藏开关与开关左右并列：右侧「收藏地图」文本说明 + 开关 + 星标，整组右对齐。
-	bool FavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly != 0;
-	const CUIRect FavoriteToggle = Layout.m_FavoriteToggle;
-	CUIRect FavoriteIcon = Layout.m_FavoriteIcon;
-	const CUIRect FavoriteGroup = Layout.m_FavoriteGroup;
-	SLabelProperties FavoriteProps;
-	FavoriteProps.m_MaxWidth = Layout.m_FavoriteLabel.w;
-	FavoriteProps.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Layout.m_FavoriteLabel, Localize("Favorite maps"), 11.0f, TEXTALIGN_MR, FavoriteProps);
-	if(ui_widget::Toggle(Context, &s_FavoriteToggleId, &FavoriteOnly, FavoriteToggle))
-	{
-		g_Config.m_QmMapBrowserFavoriteOnly = FavoriteOnly ? 1 : 0;
-		Client()->ServerBrowserUpdate();
-	}
-	FavoriteIcon.VMargin(std::min(1.0f, FavoriteIcon.w * 0.25f), &FavoriteIcon);
-	if(g_Config.m_QmUiFavoriteIconFilled != 0)
-	{
-		// 收藏点亮：开关拨动时描边 ↔ 实心形变（实心样式关着时两端同形，走下方原绘制）。
-		// 染色与静止态同源：DrawIconSwapBinding 内部走 ConfiguredQmUiIconColor 的收藏语义色。
-		IUiContext FavoriteSwapCtx = ui_widget::ControlContext(Ui());
-		ui_widget::SIconSwapBinding FavoriteSwap = ui_widget::ResolveIconSwapBinding(
-			FavoriteSwapCtx, EQmIconSwapPair::STAR_FAVORITE,
-			EQmIcon::STAR, FontIcons::FONT_ICON_STAR,
-			EQmIcon::STAR, FontIcons::FONT_ICON_STAR,
-			FavoriteOnly ? 1.0f : 0.0f, str_quickhash("map-filter-favorite-star"), &s_FavoriteToggleId, 0.26f, true);
-		ui_widget::DrawIconSwapBinding(FavoriteSwapCtx, FavoriteIcon, TextRender()->GetTextColor(), &FavoriteSwap);
-	}
-	else
-	{
-		// 与投票页的收藏开关同源：开启实心、关闭空心，字形由填充作用域决定。
-		const CQmFavoriteStarFillScope FavoriteStarFillScope(FavoriteOnly);
-		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-		TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-		TextRender()->TextColor(FavoriteOnly ? ColorRGBA(1.0f, 0.85f, 0.2f, 1.0f) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.62f));
-		Ui()->DoLabel_QmIcon(&FavoriteIcon, EQmIcon::STAR, FONT_ICON_STAR, 13.0f, TEXTALIGN_MC);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		TextRender()->SetRenderFlags(0);
-		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-	}
-	GameClient()->m_Tooltips.DoToolTip(&s_FavoriteToggleId, &FavoriteGroup, Localize("Favorite maps"));
-}
-
 // 状态栏不再有提示行：用户明确说「服务器列表刷新失败，正在显示上次列表」这一行没必要，
 // 所以这里连绘制带占位一起删掉。布局接口（QmBrowserStatusLayout / QmBrowserPanelLayout
 // 的 ShowNotice）仍然保留，浏览器两处调用一律传 false：既不画字，也不为它预留高度，
@@ -2071,7 +2047,7 @@ static void ApplyFriendsScrollbar(CScrollRegionParams &Params, float TrackInset)
 	Params.m_HideScrollbar = false;
 }
 
-void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated)
+void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive)
 {
 	if(StatusBox.w <= 0.0f || StatusBox.h <= 0.0f)
 		return;
@@ -2175,9 +2151,6 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 			Client()->ServerBrowserUpdate();
 	}
 
-	if(Layout.m_MapFilter.w > 0.0f)
-		RenderServerbrowserMapFilterSelector(Layout.m_MapFilter);
-
 	// render status
 	{
 		const CUIRect ServersOnline = Layout.m_Servers;
@@ -2259,7 +2232,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 			Props.m_Color = ui_token::color::SUCCESS.WithAlpha(0.5f);
 
 			static CButtonContainer s_ConnectButton;
-			if(Ui()->DoButton_Menu(m_ConnectButton, &s_ConnectButton, ConnectLabelFunc, &ButtonConnect, Props) || WasListboxItemActivated || (!Ui()->IsPopupOpen() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+			if(Ui()->DoButton_Menu(m_ConnectButton, &s_ConnectButton, ConnectLabelFunc, &ButtonConnect, Props) || WasListboxItemActivated || (ServerBrowserShouldConnectOnEnter(Ui()->IsPopupOpen(), TextInputWasActive) && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
 			{
 				Connect(g_Config.m_UiServerAddress);
 			}
@@ -2321,6 +2294,26 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 	// countries and types filters
 	if(ServerBrowser()->CommunityCache().CountriesTypesFilterAvailable())
 	{
+		// 与国家/模式页签同属一组：补上与上方筛选项一致的分区标题与渐隐分割线。
+		char aSectionTitle[64];
+		str_format(aSectionTitle, sizeof(aSectionTitle), "%s/%s", Localize("Countries"), Localize("Game mode"));
+		const float BodySize = ui_token::server_filter::BODY_FONT_SIZE * CUi::ms_FontmodHeight;
+		const float TitleSize = BodySize * ui_token::server_filter::SECTION_TITLE_SCALE;
+		View.HSplitTop(ui_token::spacing::MD, nullptr, &View);
+		CUIRect SectionTitle;
+		View.HSplitTop(std::max(TitleSize, TextRender()->TextBoundingBox(TitleSize, aSectionTitle).m_H), &SectionTitle, &View);
+		SLabelProperties SectionProps;
+		SectionProps.m_MaxWidth = SectionTitle.w;
+		SectionProps.m_EnableWidthCheck = false;
+		SectionProps.m_MinimumFontSize = std::min(TitleSize, BodySize);
+		SectionProps.SetColor(ui_token::color::TEXT_PRIMARY);
+		Ui()->DoLabel(&SectionTitle, aSectionTitle, TitleSize, TEXTALIGN_ML, SectionProps);
+		View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
+		CUIRect SectionDivider;
+		View.HSplitTop(ui_token::server_filter::DIVIDER_HEIGHT, &SectionDivider, &View);
+		ui_widget::DrawFadeDivider(Ui(), SectionDivider);
+		View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
+
 		const ColorRGBA ColorActive = BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, 0.3f));
 		const ColorRGBA ColorInactive = BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f));
 		// 页签的**选中态**只表达「当前在哪一页」，用主题选中色（强调色派生），与列表行/格、
@@ -2635,14 +2628,30 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 	ScrollRegion.End();
 }
 
-void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View)
+void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float ExpandT)
 {
 	CUIRect Tab;
-	View.HSplitTop(19.0f, &Tab, &View);
+	View.HSplitTop(ui_token::server_browser::COMMUNITY_FILTER_TITLE_HEIGHT, &Tab, &View);
+	const bool CollapsedTarget = m_CommunitiesFilterCollapsed;
+	const bool BodyVisible = ExpandT > 0.001f;
 	// 社区卡片是工具箱面板内部的顶层卡片，圆角必须与面板自身（radius::CARD）
 	// 一致，否则外缘大圆角里会套一圈明显更方的小圆角。
-	Tab.Draw(BrowserOpacityColor(ui_token::color::SURFACE_SUBHEADER.WithAlpha(0.3f)), IGraphics::CORNER_T, ui_token::radius::CARD);
+	Tab.Draw(BrowserOpacityColor(ui_token::color::SURFACE_SUBHEADER.WithAlpha(0.3f)), BodyVisible ? IGraphics::CORNER_T : IGraphics::CORNER_ALL, ui_token::radius::CARD);
 	Ui()->DoLabel(&Tab, Localize("Communities"), 12.0f, TEXTALIGN_MC);
+
+	CUIRect CollapseButton = Tab;
+	CollapseButton.VSplitRight(ui_token::server_browser::COMMUNITY_FILTER_TITLE_HEIGHT, nullptr, &CollapseButton);
+	CollapseButton.Margin(2.0f, &CollapseButton);
+	static CButtonContainer s_CommunityCollapseButton;
+	IUiContext CollapseCtx = ui_widget::ControlContext(Ui());
+	CollapseCtx.m_pTooltips = &GameClient()->m_Tooltips;
+	RenderSettingsCardCollapseButton(CollapseCtx, CollapseButton, CollapsedTarget, 1.0f, &s_CommunityCollapseButton);
+	if(Ui()->DoButtonLogic(&s_CommunityCollapseButton, 0, &CollapseButton, BUTTONFLAG_LEFT))
+		m_CommunitiesFilterCollapsed = !m_CommunitiesFilterCollapsed;
+
+	if(!BodyVisible)
+		return;
+
 	View.Draw(BrowserOpacityColor(ui_token::color::SURFACE_SUBHEADER), IGraphics::CORNER_B, ui_token::radius::CARD);
 
 	const int MaxEntries = ServerBrowser()->Communities().size();
@@ -2657,13 +2666,21 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View)
 		return;
 	}
 
+	// 高度动画按真实高度裁剪，不把四行内容重新压缩成更少行：展开时从上往下
+	// 露出原有的四行卡片，收起时再反向裁掉，行几何在整个过渡里保持稳定。
+	const CUIRect VisibleBody = View;
+	CUIRect ContentView = View;
+	ContentView.h = FilterGridExtent(ui_token::server_browser::COMMUNITY_FILTER_VISIBLE_ROWS, ui_token::server_browser::COMMUNITY_FILTER_ROW_HEIGHT);
+	Ui()->ClipEnable(&VisibleBody);
+	CUiScopedPointerInputSuppression InputSuppression(Ui(), ExpandT < 0.999f);
+
 	const int EntriesPerRow = 1;
 
 	static CScrollRegion s_ScrollRegion;
 	static std::vector<unsigned char> s_vItemIds;
 	static std::vector<unsigned char> s_vFavoriteButtonIds;
 
-	const float RowHeight = COMMUNITY_FILTER_ROW_HEIGHT;
+	const float RowHeight = ui_token::server_browser::COMMUNITY_FILTER_ROW_HEIGHT;
 
 	const auto &&GetItemName = [&](int ItemIndex) {
 		return ServerBrowser()->Communities()[ItemIndex].Id();
@@ -2715,7 +2732,8 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View)
 	};
 
 	s_vFavoriteButtonIds.resize(MaxEntries);
-	RenderServerbrowserDDNetFilter(View, ServerBrowser()->CommunitiesFilter(), RowHeight, MaxEntries, EntriesPerRow, s_ScrollRegion, s_vItemIds, true, GetItemName, RenderItem);
+	RenderServerbrowserDDNetFilter(ContentView, ServerBrowser()->CommunitiesFilter(), RowHeight, MaxEntries, EntriesPerRow, s_ScrollRegion, s_vItemIds, true, GetItemName, RenderItem);
+	Ui()->ClipDisable();
 }
 
 void CMenus::RenderServerbrowserCountriesFilter(CUIRect View)
@@ -3183,12 +3201,19 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 	}
 
 	View.HSplitTop(RowGap, nullptr, &View);
-	View.HSplitTop(Metrics.m_ButtonHeight, &Button, &View);
+	View.HSplitTop(ui_token::server_browser::INFO_COPY_BUTTON_HEIGHT, &Button, &View);
 	static CButtonContainer s_CopyButton;
 	// 次级按钮与设置卡片里的同档按钮是同一入口（ui_widget::SecondaryButton）：
-	// 字号按 Ctx.m_UiScale 取同一档正文字号，胶囊半径也与卡片一致，不再用菜单
-	// 按钮的「行高 × FontmodHeight」自行推字号。
-	if(ui_widget::SecondaryButton(SettingsUiContext("server_browser_info_copy", Metrics.m_UiScale), &s_CopyButton, Localize("Copy info"), Button))
+	// 字号按 Ctx.m_UiScale 取同一档正文字号，胶囊半径也与卡片一致；尾部复制图标
+	// 与文字作为一组居中，不再靠调用点绝对定位。
+	const ui_widget::SButtonTrailingIcon CopyIcon{
+		EQmIcon::COPY,
+		FONT_ICON_COPY,
+		ui_token::server_browser::INFO_COPY_ICON_SIZE,
+		ui_token::server_browser::INFO_COPY_ICON_GAP,
+	};
+	if(ui_widget::SecondaryButton(SettingsUiContext("server_browser_info_copy", Metrics.m_UiScale), &s_CopyButton, Localize("Copy info"), Button,
+		   false, EUiButtonGeometry::CONTROL, false, &CopyIcon))
 	{
 		char aInfo[512];
 		str_format(aInfo, sizeof(aInfo),
@@ -3220,6 +3245,8 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 
 	static CListBox s_ListBox;
 	s_ListBox.SetCapsuleRows(FontSize);
+	// 按钮容器按槽位复用，保证鼠标按下/抬起跨帧时命中同一个控件。
+	static CButtonContainer s_aHeartButtons[MAX_CLIENTS];
 	// 玩家行是本页唯一能拿到真实内容高度的列表：没有滚动条时行胶囊占满整宽，
 	// 滚动条出现的那一刻横向让出一列（带过渡），不再一直空着一条轨道。
 	s_ListBox.SetReserveRightWhenOverflowing(true);
@@ -3231,12 +3258,14 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 	for(size_t i = 0; i < pSelectedServer->m_vClients.size(); i++)
 	{
 		const CServerInfo::CClient &CurrentClient = pSelectedServer->m_vClients[i];
-		const CListboxItem Item = s_ListBox.DoNextItem(&CurrentClient);
+		// 最右侧是好友爱心：从整行选择命中区里让出去，避免按下爱心时先被行抢走、
+		// 松开后没法稳定触发爱心按钮。
+		const CListboxItem Item = s_ListBox.DoNextItem(&CurrentClient, false, -1.0f, vec2(0.0f, 0.0f), ui_token::server_browser::PLAYER_CARD_HEART_SLOT_WIDTH);
 		if(!Item.m_Visible)
 			continue;
 		auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
 
-		CUIRect Skin, Name, Clan, Score, Flag;
+		CUIRect Skin, Name, Clan, Score, Flag, Heart;
 		const ColorRGBA Color = PlayerBackgroundColor(CurrentClient.m_FriendState == IFriends::FRIEND_PLAYER, CurrentClient.m_FriendState == IFriends::FRIEND_CLAN, CurrentClient.m_Afk, false, false);
 		// 好友/战队/离开色块与胶囊行同形同内缩，不再是一块方角底色。
 		CUIRect RowRect = Item.m_Rect;
@@ -3247,14 +3276,18 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 		Name.VSplitLeft(34.0f, &Score, &Name);
 		Name.VSplitLeft(18.0f, &Skin, &Name);
 		Name.VSplitRight(26.0f, &Name, &Flag);
+		Name.VSplitRight(ui_token::server_browser::PLAYER_CARD_HEART_SLOT_WIDTH, &Name, &Heart);
 		Flag.HMargin(6.0f, &Flag);
+		Heart.HMargin(ui_token::server_browser::PLAYER_CARD_HEART_MARGIN_Y, &Heart);
 		Name.HSplitTop(12.0f, &Name, &Clan);
 
 		// score
 		char aTemp[16];
 		QmFormatBrowserScore(aTemp, CurrentClient, pSelectedServer->m_ClientScoreKind);
-
-		Ui()->DoLabel(&Score, aTemp, FontSize, TEXTALIGN_ML);
+		SLabelProperties ScoreProps;
+		if(!CurrentClient.m_Player)
+			ScoreProps.SetColor(ui_token::color::SPECTATOR);
+		Ui()->DoLabel(&Score, aTemp, FontSize, TEXTALIGN_ML, ScoreProps);
 
 		// render tee if available
 		if(CurrentClient.m_aSkin[0] != '\0')
@@ -3311,26 +3344,33 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 		// flag
 		const int CountryCode = g_Config.m_QmStreamerScoreboardDefaultFlags ? -1 : CurrentClient.m_Country;
 		GameClient()->m_CountryFlags.Render(CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), Flag.x, Flag.y, Flag.w, Flag.h);
-	}
 
-	const int NewSelected = s_ListBox.DoEnd();
-	if(s_ListBox.WasItemSelected())
-	{
-		const CServerInfo::CClient &SelectedClient = pSelectedServer->m_vClients[NewSelected];
-		if(SelectedClient.m_FriendState == IFriends::FRIEND_PLAYER)
+		// 好友爱心：整行不再承担「点击加好友」，爱心是唯一入口；只在行悬浮时出现，
+		// 与社区收藏星同一套淡入/悬浮放大动画。好友实心、非好友空心。
+		const bool IsFriend = CurrentClient.m_FriendState == IFriends::FRIEND_PLAYER;
+		CButtonContainer *pHeartButton = &s_aHeartButtons[std::clamp((int)i, 0, MAX_CLIENTS - 1)];
+		CUIRect HeartHit = Heart;
+		HeartHit.h = std::max(HeartHit.h, 20.0f);
+		HeartHit.y -= (HeartHit.h - Heart.h) * 0.5f;
+		const bool ShowHeart = Ui()->MouseHovered(&RowRect);
+		const bool HeartClicked = DoButton_FriendHeart(pHeartButton, ShowHeart, IsFriend, &Heart, &HeartHit, ui_token::server_browser::FRIENDS_ACTION_ICON_SIZE) != 0;
+		GameClient()->m_Tooltips.DoToolTip(pHeartButton, &HeartHit, IsFriend ? Localize("Remove friend") : Localize("Add friend"));
+		if(HeartClicked && IsFriend)
 		{
-			GameClient()->Friends()->RemoveFriend(SelectedClient.m_aName, SelectedClient.m_aClan);
+			GameClient()->Friends()->RemoveFriend(CurrentClient.m_aName, CurrentClient.m_aClan);
+			FriendlistOnUpdate();
+			Client()->ServerBrowserUpdate();
 		}
-		else
+		else if(HeartClicked)
 		{
 			const int DefaultCategoryIndex = maximum(0, GameClient()->Friends()->FindCategory(GameClient()->Friends()->DefaultCategory()));
-			if(m_FriendAddCategoryIndex < 0 || m_FriendAddCategoryIndex >= GameClient()->Friends()->NumCategories() || IsClanMembersCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)))
-				m_FriendAddCategoryIndex = DefaultCategoryIndex;
-			GameClient()->Friends()->AddFriend(SelectedClient.m_aName, SelectedClient.m_aClan, GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex));
+			GameClient()->Friends()->AddFriend(CurrentClient.m_aName, CurrentClient.m_aClan, GameClient()->Friends()->GetCategory(DefaultCategoryIndex));
+			FriendlistOnUpdate();
+			Client()->ServerBrowserUpdate();
 		}
-		FriendlistOnUpdate();
-		Client()->ServerBrowserUpdate();
 	}
+
+	s_ListBox.DoEnd();
 }
 
 void CMenus::RenderServerbrowserFriends(CUIRect View)
@@ -3356,8 +3396,28 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	const float FollowTagWidth = ui_tag::MeasureWidth(TextRender(), Localize("Follow"));
 	const float FollowTagSlotWidth = FollowTagWidth + FollowTagRightInset;
 
+	static CLineInputBuffered<MAX_NAME_LENGTH> s_FriendSearchInput;
+	static CButtonContainer s_FriendSearchButton;
+	static CButtonContainer s_FriendSearchAddButton;
+	static CButtonContainer s_FriendSearchRemoveButton;
+	static CButtonContainer s_FriendSearchCardButton;
+	static int s_FriendSearchCommunityTooltip;
+	const SQmDdnetPlayerSearchResult &PlayerSearch = GameClient()->m_QmDdnetPlayerSearch.Result();
+	const bool SearchMatchesInput = FriendSearchQueryMatchesInput(PlayerSearch.m_Query, s_FriendSearchInput.GetString());
+	const bool ShowSearchCard = SearchMatchesInput && PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::READY && !PlayerSearch.m_PlayerName.empty();
+	const bool ShowSearchStatus = SearchMatchesInput &&
+				      (PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::FETCHING ||
+					      PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::NOT_FOUND ||
+					      PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::HTTP_ERROR ||
+					      PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::INVALID_RESPONSE);
+	constexpr float SearchResultCardHeight = ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT;
+	constexpr float SearchResultStatusHeight = ui_token::server_browser::FRIENDS_SEARCH_RESULT_STATUS_HEIGHT;
+	const float SearchResultHeight = ShowSearchCard ? SearchResultCardHeight : (ShowSearchStatus ? SearchResultStatusHeight : 0.0f);
+	const float SearchBottomHeight = QmFriendsSearchHeight(SearchResultHeight, ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+	const bool CanAddFriends = GameClient()->Friends()->NumFriends() < IFriends::MAX_FRIENDS;
+
 	CUIRect List, ServerFriends;
-	View.HSplitBottom(92.0f, &List, &ServerFriends);
+	View.HSplitBottom(CanAddFriends ? SearchBottomHeight : 0.0f, &List, &ServerFriends);
 	List.HSplitTop(5.0f, nullptr, &List);
 
 	FriendlistOnUpdate();
@@ -3366,10 +3426,57 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	if(!m_BrowserFriendList.Update(*GameClient()->Friends(), *ServerBrowser(), g_Config.m_ClFriendsIgnoreClan != 0))
 		return;
 	const auto &vvFriends = m_BrowserFriendList.Groups();
+	const auto FindFriendByName = [&](const char *pName) -> const CQmBrowserFriendList::CItem * {
+		if(pName == nullptr || pName[0] == '\0')
+			return nullptr;
+		for(const auto &vGroup : vvFriends)
+		{
+			for(const auto &Friend : vGroup)
+			{
+				if(Friend.FriendState() == IFriends::FRIEND_PLAYER && str_comp(Friend.Name(), pName) == 0)
+					return &Friend;
+			}
+		}
+		return nullptr;
+	};
+
+	struct SQmOnlinePlayerMatch
+	{
+		const CServerInfo *m_pServer = nullptr;
+		const CServerInfo::CClient *m_pClient = nullptr;
+	};
+	// 搜索结果不是好友时也要能显示“当前在线”：按精确名字扫描当前服务器列表，
+	// 同名出现在多台服务器时取延迟最低的一台。只在搜索卡片可见时调用。
+	const auto FindOnlinePlayer = [&](const char *pName) -> SQmOnlinePlayerMatch {
+		if(pName == nullptr || pName[0] == '\0')
+			return {};
+		SQmOnlinePlayerMatch Best;
+		int BestLatency = -1;
+		const int NumServers = ServerBrowser()->NumServers();
+		for(int ServerIndex = 0; ServerIndex < NumServers; ++ServerIndex)
+		{
+			const CServerInfo *pServer = ServerBrowser()->Get(ServerIndex);
+			if(pServer == nullptr)
+				continue;
+			for(const CServerInfo::CClient &Client : pServer->m_vClients)
+			{
+				if(str_comp(Client.m_aName, pName) != 0)
+					continue;
+				if(Best.m_pClient == nullptr || (pServer->m_Latency >= 0 && (BestLatency < 0 || pServer->m_Latency < BestLatency)))
+				{
+					Best.m_pServer = pServer;
+					Best.m_pClient = &Client;
+					BestLatency = pServer->m_Latency;
+				}
+			}
+		}
+		return Best;
+	};
 
 	bool OpenRemovePopup = false;
 	static CScrollRegion s_FriendsMoveCategoryPopupScrollRegion;
 	static CScrollRegion s_FriendsActionPopupScrollRegion;
+	static CScrollRegion s_FriendsAddCategoryPopupScrollRegion;
 
 	const CServerInfo *pSelectedServer = ServerBrowser()->SortedGet(m_SelectedServerIndex);
 	int TotalFriendItems = 0;
@@ -3378,6 +3485,38 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	m_vFriendTooltipText.clear();
 	m_vFriendTooltipText.resize(TotalFriendItems);
 	int VisibleFriendItems = 0;
+
+	if(m_FriendSearchRemoveRequested)
+	{
+		m_FriendSearchRemoveRequested = false;
+		OpenRemovePopup = m_HasRemoveFriend;
+	}
+
+	if(m_FriendSearchLocatePending)
+	{
+		bool Found = false;
+		for(int CategoryIndex = 0; CategoryIndex < NumCategories && !Found; ++CategoryIndex)
+		{
+			for(const auto &Friend : vvFriends[CategoryIndex])
+			{
+				if(Friend.FriendState() == IFriends::FRIEND_PLAYER && str_comp(Friend.Name(), m_aFriendSearchLocateName) == 0)
+				{
+					Found = true;
+					if(CategoryIndex < (int)m_vFriendsCategoryExpanded.size() && !m_vFriendsCategoryExpanded[CategoryIndex])
+					{
+						m_vFriendsCategoryExpanded[CategoryIndex] = true;
+						SaveFriendsCategoryExpandedState();
+					}
+					break;
+				}
+			}
+		}
+		if(!Found)
+		{
+			m_FriendSearchLocatePending = false;
+			m_aFriendSearchLocateName[0] = '\0';
+		}
+	}
 
 	// friends list
 	static CScrollRegion s_ScrollRegion;
@@ -3414,7 +3553,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		bool m_Active = false;
 		bool m_Valid = false;
 		int m_DraggedIndex = -1;
-		int m_InsertIndex = 0;
+		int m_TargetIndex = -1;
 		CUIRect m_LineRect = {};
 	};
 	static SFriendsCategoryDropPreview s_CategoryDropPreview;
@@ -3515,10 +3654,11 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	{
 		// header
 		CUIRect Header, HeaderAction, GroupIcon, GroupLabel, ManageButton;
-		List.HSplitTop(ms_ListheaderHeight, &Header, &List);
+		List.HSplitTop(ui_token::server_browser::FRIENDS_CATEGORY_HEIGHT, &Header, &List);
 		s_ScrollRegion.AddRect(Header);
 		vCategoryHeaders.push_back({CategoryIndex, Header});
 		const char *pCategoryName = GameClient()->Friends()->GetCategory(CategoryIndex);
+		const bool CanReorderCategory = QmFriendsCategoryCanReorder(pCategoryName);
 		// 表头矩形是「胶囊 / 切换热区 / 齿轮 / 图标 + 标签」四段派生的唯一来源：两处
 		// Split 都拿同一条未改写的 Header 当输入。此前先 Header.VSplitLeft(...) 改写
 		// 自身，再把改窄后的矩形拿去切齿轮——齿轮位置只是两处宽度差刚好抵消才对得上；
@@ -3550,11 +3690,9 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		DrawRoundedSurface(Ui(), Header, HeaderColor, ColorRGBA(), ui_token::radius::PILL);
 		CUIRect HeaderLabel = Header;
 		HeaderLabel.VSplitLeft(HeaderLabel.h, &GroupIcon, &GroupLabel);
-		GroupIcon.Margin(2.0f, &GroupIcon);
-		TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-		TextRender()->TextColor(HeaderHovered ? TextRender()->DefaultTextColor() : ColorRGBA(0.6f, 0.6f, 0.6f, 1.0f));
-		// 分组展开 ⇄ 折叠：加/减方框形变（外框常量、加号竖臂压平），拖拽表头时按折叠显示。
-		// 展开进度 ExpandT 是唯一事实：图标形变跟意图，行高与下方内容让位跟进度。
+		GroupIcon.Margin(ui_token::server_browser::FRIENDS_CATEGORY_BUTTON_INSET, &GroupIcon);
+		// 分组展开 ⇄ 折叠：复用设置卡片的 chevron 外观，拖拽表头时按折叠显示。
+		// 展开进度 ExpandT 是唯一事实：图标与下方内容让位跟进度。
 		const bool WantsExpanded = m_vFriendsCategoryExpanded[CategoryIndex] && !DraggingAnyHeader && !DraggingFriend;
 		const bool ExpandMotion = g_Config.m_QmUiMotionLevel > 0 && !Ui()->MeasurementOnly();
 		if(s_vCategoryExpand.size() < (size_t)NumCategories)
@@ -3568,25 +3706,35 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			ExpandAnim.Retarget(ExpandTarget, FadeNow, FadeFreq);
 		const float ExpandT = ExpandMotion ? ExpandAnim.Current(FadeNow, FadeFreq) : ExpandTarget;
 		const bool GroupExpanded = ExpandT > 0.001f;
-		IUiContext GroupIconCtx = ui_widget::ControlContext(Ui());
-		ui_widget::SIconSwapBinding GroupIconBinding = ui_widget::ResolveIconSwapBinding(
-			GroupIconCtx, EQmIconSwapPair::SQUARE_PLUS_MINUS,
-			EQmIcon::SQUARE_PLUS, FONT_ICON_SQUARE_PLUS,
-			EQmIcon::SQUARE_MINUS, FONT_ICON_SQUARE_MINUS,
-			WantsExpanded ? 1.0f : 0.0f, str_quickhash("friends-category-icon"), pCategoryName);
-		ui_widget::DrawIconSwapBinding(GroupIconCtx, QmIconLabelRect(GroupIcon, GroupIcon.h * CUi::ms_FontmodHeight, TEXTALIGN_MC), TextRender()->GetTextColor(), &GroupIconBinding);
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+		const IUiContext GroupIconCtx = ui_widget::ControlContext(Ui());
+		RenderSettingsCardCollapseButton(GroupIconCtx, GroupIcon, !WantsExpanded, 1.0f, &m_vFriendsCategoryExpanded[CategoryIndex]);
 		// 标签右缘收到齿轮左边：两者都来自同一条 Header 派生（见函数开头那次 Split）。
 		GroupLabel.w = maximum(ManageButton.x - GroupLabel.x, 0.0f);
-		str_format(aBuf, sizeof(aBuf), "%s (%d)", LocalizeFriendsCategory(pCategoryName), (int)vvFriends[CategoryIndex].size());
-		Ui()->DoLabel(&GroupLabel, aBuf, FontSize, TEXTALIGN_ML);
+		const int OnlineCount = (int)vvFriends[CategoryIndex].size();
+		if(IsClanMembersCategory(pCategoryName))
+		{
+			const bool HasClanName = g_Config.m_PlayerClan[0] != '\0';
+			// 官方 DDNet 没有可靠的战队成员总数接口；这里只显示当前在线成员数
+			// 与本地战队名，不能用 Axiom 的社区榜单伪造 0/X。
+			if(HasClanName)
+				str_format(aBuf, sizeof(aBuf), "%s (%d) · %s", LocalizeFriendsCategory(pCategoryName), OnlineCount, g_Config.m_PlayerClan);
+			else
+				str_format(aBuf, sizeof(aBuf), "%s (%d)", LocalizeFriendsCategory(pCategoryName), OnlineCount);
+		}
+		else
+			str_format(aBuf, sizeof(aBuf), "%s (%d)", LocalizeFriendsCategory(pCategoryName), OnlineCount);
+		SLabelProperties CategoryLabelProps;
+		CategoryLabelProps.m_MaxWidth = maximum(0.0f, GroupLabel.w);
+		CategoryLabelProps.m_DisallowNewline = true;
+		CategoryLabelProps.m_EllipsisAtEnd = true;
+		Ui()->DoLabel(&GroupLabel, aBuf, FontSize, TEXTALIGN_ML, CategoryLabelProps);
 		if(DraggingThisHeader)
 			DrawCategoryDragOutline(Header);
 
 		auto OpenCategoryManagePopup = [&]() {
 			m_FriendsCategoryPopupContext.m_pMenus = this;
 			str_copy(m_FriendsCategoryPopupContext.m_aCategoryName, pCategoryName);
+			m_FriendsCategoryPopupContext.m_aAddFriendTarget[0] = '\0';
 			m_FriendsCategoryPopupContext.m_Mode = CFriendsCategoryPopupContext::MODE_ACTIONS;
 			m_FriendsCategoryPopupContext.m_NameInput.Clear();
 			const CUIRect Panel = CMenus::SecondaryPanelRect(Ui()->MouseX(), Ui()->MouseY(), 220.0f, CMenus::FriendsCategoryActionsPopupHeight() + CUi::PopupMenuContentInset(), *Ui()->Screen());
@@ -3597,10 +3745,11 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			OpenCategoryManagePopup();
 		}
 		GameClient()->m_Tooltips.DoToolTip(&m_vFriendsCategoryManageButtons[CategoryIndex], &ManageButton, Localize("Manage categories"));
-		GameClient()->m_Tooltips.DoToolTip(&m_vFriendsCategoryExpanded[CategoryIndex], &HeaderAction, Localize("Drag to reorder; right-click or use the gear to manage"));
+		GameClient()->m_Tooltips.DoToolTip(&m_vFriendsCategoryExpanded[CategoryIndex], &HeaderAction,
+			CanReorderCategory ? Localize("Drag to reorder; right-click or use the gear to manage") : Localize("Click to expand or collapse; right-click or use the gear to manage"));
 
 		const int HeaderResult = Ui()->DoButtonLogic(&m_vFriendsCategoryExpanded[CategoryIndex], 0, &HeaderAction, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT);
-		if(!DraggingAnyHeader && !DraggingFriend && Ui()->MouseButtonClicked(0) && HeaderInside && !Ui()->IsPopupOpen() && Ui()->IsActiveItem(&m_vFriendsCategoryExpanded[CategoryIndex]))
+		if(CanReorderCategory && !DraggingAnyHeader && !DraggingFriend && Ui()->MouseButtonClicked(0) && HeaderInside && !Ui()->IsPopupOpen() && Ui()->IsActiveItem(&m_vFriendsCategoryExpanded[CategoryIndex]))
 			s_CategoryDragState.Begin(CategoryIndex, Header, vec2(Ui()->MouseX(), Ui()->MouseY()));
 		if(!DraggingAnyHeader && HeaderResult == 2 && !DraggingFriend)
 		{
@@ -3647,6 +3796,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				const char *pNote = IsPlayerFriend ? GameClient()->Friends()->GetFriendNote(Friend.Name(), Friend.Clan()) : "";
 				const bool HasNote = pNote[0] != '\0';
 				const bool ShowLastSeen = g_Config.m_QmFriendLastSeen && IsPlayerFriend && Friend.ServerInfo() == nullptr;
+				const SQmFriendLastSeenEntry *pProfile = IsPlayerFriend && Friend.ServerInfo() == nullptr ? GameClient()->m_QmFriendLastSeen.GetProfile(Friend.Name()) : nullptr;
 				const unsigned NameHash = str_quickhash(Friend.Name());
 				const unsigned ClanHash = str_quickhash(Friend.Clan());
 				const unsigned AddrHash = Friend.ServerInfo() != nullptr ? str_quickhash(Friend.ServerInfo()->m_aAddress) : 0;
@@ -3659,11 +3809,18 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				const void *pCommunityTooltipId = reinterpret_cast<const void *>(FriendUiIdBase | 0x5);
 				const void *pSkinTooltipId = reinterpret_cast<const void *>(FriendUiIdBase | 0x7);
 				GroupArea.HSplitTop(FriendRowHeight(Friend), &Rect, &GroupArea);
+				if(m_FriendSearchLocatePending && GroupExpanded && ExpandT > 0.999f &&
+					Friend.FriendState() == IFriends::FRIEND_PLAYER && str_comp(Friend.Name(), m_aFriendSearchLocateName) == 0)
+				{
+					s_ScrollRegion.AddRect(Rect, true);
+					m_FriendSearchLocatePending = false;
+					m_aFriendSearchLocateName[0] = '\0';
+				}
 				if(s_ScrollRegion.RectClipped(Rect) || Rect.y + Rect.h > GroupClip.y + GroupClip.h + 0.5f)
 					continue;
 				++VisibleFriendItems;
 
-				const SQmFriendLastSeenEntry *pLastSeen = ShowLastSeen ? GameClient()->m_QmFriendLastSeen.Get(Friend.Name()) : nullptr;
+				const SQmFriendLastSeenEntry *pLastSeen = ShowLastSeen ? pProfile : nullptr;
 				const CUIRect RowHit = Rect;
 				CUIRect FriendRow = Rect;
 				const bool Inside = Ui()->MouseHovered(&RowHit);
@@ -3694,7 +3851,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 					{
 						if(!TooltipText.empty())
 							TooltipText.append("\n");
-						TooltipText.append(Localize("Drag to another category to move this friend."));
+						TooltipText.append(Localize("Drag the Tee avatar to another category to move this friend."));
 					}
 					if(ShowLastSeen)
 					{
@@ -3728,7 +3885,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				// 上浮归位：绘制矩形整体下移，动画结束后回到布局位置。
 				Rect.y += CardVisual.m_OffsetY;
 				FriendRow.y += CardVisual.m_OffsetY;
-				DrawRoundedSurface(Ui(), Rect, CardFill, ColorRGBA(), ui_token::radius::SMALL_MENU);
+				DrawRoundedSurface(Ui(), Rect, CardFill, ColorRGBA(), ui_token::server_browser::FRIENDS_CARD_RADIUS);
 				Rect.Margin(2.0f, &Rect);
 				const uint64_t FollowTagKey = BuildUiAnimNodeKey(MakeUiScopeHash("browser_friend_follow_tag"), FriendUiIdBase);
 				const float FollowTagTargetWidth = FollowingThisFriend ? FollowTagSlotWidth : 0.0f;
@@ -3782,17 +3939,30 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				CUIRect Skin;
 				Rect.VSplitLeft(Rect.h, &Skin, &Rect);
 				Rect.VSplitLeft(2.0f, nullptr, &Rect);
-				if(Friend.Skin()[0] != '\0')
+				const char *pFriendSkin = Friend.Skin();
+				bool FriendCustomSkinColors = Friend.CustomSkinColors();
+				int FriendSkinColorBody = Friend.CustomSkinColorBody();
+				int FriendSkinColorFeet = Friend.CustomSkinColorFeet();
+				if(pFriendSkin[0] == '\0' && pProfile != nullptr && !pProfile->m_SkinName.empty())
 				{
-					const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), Friend.Skin(), Friend.CustomSkinColors(), Friend.CustomSkinColorBody(), Friend.CustomSkinColorFeet());
+					pFriendSkin = pProfile->m_SkinName.c_str();
+					FriendCustomSkinColors = pProfile->m_CustomSkinColors;
+					FriendSkinColorBody = pProfile->m_SkinColorBody;
+					FriendSkinColorFeet = pProfile->m_SkinColorFeet;
+				}
+				else if(pFriendSkin[0] == '\0' && (Friend.Skin7(protocol7::SKINPART_BODY)[0] != '\0' || IsPlayerFriend))
+				{
+					pFriendSkin = "default";
+					FriendCustomSkinColors = false;
+					FriendSkinColorBody = 0;
+					FriendSkinColorFeet = 0;
+				}
+				if(pFriendSkin[0] != '\0')
+				{
+					const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), pFriendSkin, FriendCustomSkinColors, FriendSkinColorBody, FriendSkinColorFeet);
 					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + Skin.w / 2.0f, Skin.y + Skin.h * 0.55f), Friend.IsAfk() ? EMOTE_BLINK : EMOTE_NORMAL);
 					Ui()->DoButtonLogic(pSkinTooltipId, 0, &Skin, BUTTONFLAG_NONE);
-					GameClient()->m_Tooltips.DoToolTip(pSkinTooltipId, &Skin, Friend.Skin());
-				}
-				else if(Friend.Skin7(protocol7::SKINPART_BODY)[0] != '\0')
-				{
-					const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), "default", false, 0, 0);
-					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + Skin.w / 2.0f, Skin.y + Skin.h * 0.55f), Friend.IsAfk() ? EMOTE_BLINK : EMOTE_NORMAL);
+					GameClient()->m_Tooltips.DoToolTip(pSkinTooltipId, &Skin, pFriendSkin);
 				}
 				Rect.HSplitTop(11.0f, &NameLabel, &ClanLabel);
 
@@ -3846,7 +4016,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 						else if(pLastSeen->m_Status == EQmFriendLastSeenStatus::ERROR)
 							pValue = Localize("Unavailable");
 					}
-					str_format(aBuf, sizeof(aBuf), Localize("Last seen (DDStats): %s"), pValue);
+					FormatOfflineLastSeenLabel(aBuf, sizeof(aBuf), pValue);
 					SLabelProperties LastSeenProps;
 					LastSeenProps.m_MaxWidth = maximum(0.0f, InfoLabel.w);
 					LastSeenProps.m_DisallowNewline = true;
@@ -3857,7 +4027,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				const IUiContext Context = ui_widget::ControlContext(Ui());
 				const auto DoAction = [&](const CUIRect &IconRect, const void *pId, EQmIcon Icon, const char *pGlyph, int Checked, const char *pTooltip, const ui_widget::SIconButtonIconDraw *pDraw = nullptr) {
 					const CUIRect Hit = decltype(Actions)::HitRect(IconRect);
-					const bool Pressed = ui_widget::DoIconButton(Context, pId, Icon, pGlyph, Checked, IconRect, decltype(Actions)::ACTION_BUTTON_FLAGS, IGraphics::CORNER_ALL, true, std::nullopt, false, true, &Hit, pDraw) != 0;
+					const bool Pressed = ui_widget::DoIconButton(Context, pId, Icon, pGlyph, Checked, IconRect, decltype(Actions)::ACTION_BUTTON_FLAGS, IGraphics::CORNER_ALL, true, std::nullopt, true, &Hit, pDraw) != 0;
 					GameClient()->m_Tooltips.DoToolTip(pId, &IconRect, pTooltip);
 					if(Pressed)
 						ButtonResult = 0;
@@ -3888,7 +4058,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 					m_HasRemoveFriend = true;
 					OpenRemovePopup = true;
 				}
-				if(IsPlayerFriend && Ui()->MouseButtonClicked(0) && Inside && (RowFlags & BUTTONFLAG_LEFT) && !Ui()->IsPopupOpen() && (Ui()->IsActiveItem(pListItemId) || Ui()->ActiveItem() == nullptr))
+				if(IsPlayerFriend && Ui()->MouseButtonClicked(0) && Inside && Ui()->MouseHovered(&Skin) && (RowFlags & BUTTONFLAG_LEFT) && !Ui()->IsPopupOpen() && (Ui()->IsActiveItem(pListItemId) || Ui()->ActiveItem() == nullptr))
 				{
 					s_FriendDragState.Begin(pListItemId, Friend.FriendState(), Friend.Name(), Friend.Clan(), GameClient()->Friends()->GetFriendCategory(Friend.Name(), Friend.Clan()), FriendRow, vec2(Ui()->MouseX(), Ui()->MouseY()));
 					if(Ui()->ActiveItem() == nullptr)
@@ -3958,7 +4128,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 
 			if(GameClient()->Friends()->NumFriends() == 0 && CategoryIndex == 0)
 			{
-				const char *pText = Localize("Add friends by entering their name below or by clicking their name in the player list.");
+				const char *pText = Localize("Search for a player by name below, or add one from the player list.");
 				const float DescriptionMargin = 2.0f;
 				const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, pText, -1, List.w - 2 * DescriptionMargin);
 				CUIRect EmptyDescription;
@@ -3977,7 +4147,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		// space
 		{
 			CUIRect Space;
-			List.HSplitTop(SpacingH, &Space, &List);
+			List.HSplitTop(ui_token::server_browser::FRIENDS_CATEGORY_ROW_GAP, &Space, &List);
 			s_ScrollRegion.AddRect(Space);
 		}
 	}
@@ -3985,19 +4155,31 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 	auto UpdateCategoryDropPreview = [&]() {
 		s_CategoryDropPreview = SFriendsCategoryDropPreview();
 
-		if(s_CategoryDragState.m_DraggingIndex < 0 || NumCategories <= 1)
+		if(s_CategoryDragState.m_DraggingIndex < 0 || NumCategories <= 1 ||
+			!QmFriendsCategoryCanReorder(GameClient()->Friends()->GetCategory(s_CategoryDragState.m_DraggingIndex)))
 			return;
 
 		if(!Ui()->MouseHovered(&ListViewport))
 			return;
 
+		for(const auto &HeaderInfo : vCategoryHeaders)
+		{
+			if(HeaderInfo.m_CategoryIndex == s_CategoryDragState.m_DraggingIndex || !Ui()->MouseHovered(&HeaderInfo.m_Rect))
+				continue;
+			if(!QmFriendsCategoryCanReorder(GameClient()->Friends()->GetCategory(HeaderInfo.m_CategoryIndex)))
+				return;
+		}
+
 		std::vector<const SFriendsCategoryHeaderInfo *> vFilteredHeaders;
 		vFilteredHeaders.reserve(vCategoryHeaders.size());
 		for(const auto &HeaderInfo : vCategoryHeaders)
 		{
-			if(HeaderInfo.m_CategoryIndex != s_CategoryDragState.m_DraggingIndex)
+			if(HeaderInfo.m_CategoryIndex != s_CategoryDragState.m_DraggingIndex &&
+				QmFriendsCategoryCanReorder(GameClient()->Friends()->GetCategory(HeaderInfo.m_CategoryIndex)))
 				vFilteredHeaders.push_back(&HeaderInfo);
 		}
+		if(vFilteredHeaders.empty())
+			return;
 
 		int InsertIndex = 0;
 		const float MouseY = Ui()->MouseY();
@@ -4008,7 +4190,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				++InsertIndex;
 		}
 
-		float LineY = ListViewport.y + ms_ListheaderHeight * 0.5f;
+		float LineY = ListViewport.y + ui_token::server_browser::FRIENDS_CATEGORY_HEIGHT * 0.5f;
 		if(!vFilteredHeaders.empty())
 		{
 			if(InsertIndex <= 0)
@@ -4028,6 +4210,16 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			}
 		}
 
+		const int FromIndex = s_CategoryDragState.m_DraggingIndex;
+		int TargetIndex = minimum(vFilteredHeaders.front()->m_CategoryIndex, FromIndex);
+		if(InsertIndex >= (int)vFilteredHeaders.size())
+			TargetIndex = maximum(vFilteredHeaders.back()->m_CategoryIndex, FromIndex);
+		else if(InsertIndex > 0)
+		{
+			const int NextIndex = vFilteredHeaders[InsertIndex]->m_CategoryIndex;
+			TargetIndex = NextIndex - (FromIndex < NextIndex ? 1 : 0);
+		}
+
 		const float LinePadding = std::clamp(6.0f * UiScale, 3.0f, 8.0f);
 		CUIRect LineRect;
 		LineRect.x = ListViewport.x + LinePadding;
@@ -4038,7 +4230,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		s_CategoryDropPreview.m_Active = true;
 		s_CategoryDropPreview.m_Valid = true;
 		s_CategoryDropPreview.m_DraggedIndex = s_CategoryDragState.m_DraggingIndex;
-		s_CategoryDropPreview.m_InsertIndex = InsertIndex;
+		s_CategoryDropPreview.m_TargetIndex = TargetIndex;
 		s_CategoryDropPreview.m_LineRect = LineRect;
 	};
 
@@ -4066,8 +4258,10 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			return false;
 
 		const int FromIndex = s_CategoryDropPreview.m_DraggedIndex;
-		const int ToIndex = std::clamp(s_CategoryDropPreview.m_InsertIndex, 0, NumCategories - 1);
-		if(FromIndex == ToIndex)
+		const int ToIndex = s_CategoryDropPreview.m_TargetIndex;
+		if(FromIndex == ToIndex || ToIndex < 0 || ToIndex >= NumCategories ||
+			!QmFriendsCategoryCanReorder(GameClient()->Friends()->GetCategory(FromIndex)) ||
+			!QmFriendsCategoryCanReorder(GameClient()->Friends()->GetCategory(ToIndex)))
 			return false;
 
 		char aSelectedCategory[IFriends::MAX_FRIEND_CATEGORY_LENGTH] = {};
@@ -4166,7 +4360,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				for(int MoveCategoryIndex = 0; MoveCategoryIndex < NumCategories; ++MoveCategoryIndex)
 				{
 					const char *pMoveCategory = GameClient()->Friends()->GetCategory(MoveCategoryIndex);
-					if(IsClanMembersCategory(pMoveCategory))
+					if(IsClanMembersCategory(pMoveCategory) || IsOfflineFriendsCategory(pMoveCategory))
 						continue;
 					m_FriendsMoveCategoryPopupContext.m_vEntries.emplace_back(pMoveCategory);
 				}
@@ -4269,6 +4463,55 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		m_aMoveCategoryFriendClan[0] = '\0';
 	}
 
+	if(m_OpenFriendAddCategoryPopup)
+	{
+		m_OpenFriendAddCategoryPopup = false;
+		m_FriendsCategoryPopupContext.m_pMenus = this;
+		m_FriendsCategoryPopupContext.m_Mode = CFriendsCategoryPopupContext::MODE_ADD;
+		m_FriendsCategoryPopupContext.m_aCategoryName[0] = '\0';
+		m_FriendsCategoryPopupContext.m_NameInput.Clear();
+		const CUIRect Panel = SecondaryPanelRect(Ui()->MouseX(), Ui()->MouseY(), 220.0f, FriendsCategoryAddPopupHeight() + CUi::PopupMenuContentInset(), *Ui()->Screen());
+		Ui()->DoPopupMenu(&m_FriendsCategoryPopupContext, Panel.x, Panel.y, Panel.w, Panel.h, &m_FriendsCategoryPopupContext, PopupFriendsCategory, FriendsPopupProperties());
+	}
+
+	if(m_HasFriendAddCategory && m_FriendsAddCategoryPopupContext.m_pSelection != nullptr)
+	{
+		const int SelectionIndex = m_FriendsAddCategoryPopupContext.m_SelectionIndex;
+		if(SelectionIndex >= 0 && SelectionIndex < (int)m_vFriendAddCategoryNames.size())
+		{
+			const char *pCategory = m_vFriendAddCategoryNames[SelectionIndex].c_str();
+			if(m_aFriendAddCategoryName[0] != '\0')
+			{
+				GameClient()->Friends()->AddFriend(m_aFriendAddCategoryName, "", pCategory);
+				const int CategoryIndex = GameClient()->Friends()->FindCategory(pCategory);
+				if(CategoryIndex >= 0)
+					m_FriendAddCategoryIndex = CategoryIndex;
+				str_copy(m_aFriendSearchLocateName, m_aFriendAddCategoryName, sizeof(m_aFriendSearchLocateName));
+				m_FriendSearchLocatePending = true;
+				FriendlistOnUpdate();
+				Client()->ServerBrowserUpdate();
+			}
+		}
+		else if(SelectionIndex == (int)m_vFriendAddCategoryNames.size())
+		{
+			str_copy(m_FriendsCategoryPopupContext.m_aAddFriendTarget, m_aFriendAddCategoryName, sizeof(m_FriendsCategoryPopupContext.m_aAddFriendTarget));
+			m_FriendsCategoryPopupContext.m_pMenus = this;
+			m_FriendsCategoryPopupContext.m_Mode = CFriendsCategoryPopupContext::MODE_ADD;
+			m_FriendsCategoryPopupContext.m_aCategoryName[0] = '\0';
+			m_FriendsCategoryPopupContext.m_NameInput.Clear();
+			m_OpenFriendAddCategoryPopup = true;
+		}
+		m_FriendsAddCategoryPopupContext.Reset();
+		m_HasFriendAddCategory = false;
+		m_aFriendAddCategoryName[0] = '\0';
+	}
+	else if(m_HasFriendAddCategory && !Ui()->IsPopupOpen(&m_FriendsAddCategoryPopupContext))
+	{
+		m_FriendsAddCategoryPopupContext.Reset();
+		m_HasFriendAddCategory = false;
+		m_aFriendAddCategoryName[0] = '\0';
+	}
+
 	if(OpenRemovePopup && m_HasRemoveFriend)
 	{
 		char aMessage[256];
@@ -4298,109 +4541,237 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		}
 	}
 
-	// add friend
-	if(GameClient()->Friends()->NumFriends() < IFriends::MAX_FRIENDS)
+	// 官方 DDNet 玩家搜索：输入框固定在底部，结果卡片位于其上方。
+	if(CanAddFriends)
 	{
-		CUIRect Button;
-		ServerFriends.Margin(5.0f, &ServerFriends);
+		const IUiContext AddFriendCtx = SettingsUiContext("server_browser_add_friend_text_inputs");
+		const float RowHeight = ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT;
+		const SQmFriendsSearchLayout FriendsSearch = QmFriendsSearchLayout(ServerFriends, SearchResultHeight, RowHeight);
+		const CUIRect &SearchArea = FriendsSearch.m_Results;
+		const CUIRect &SearchBar = FriendsSearch.m_SearchBar;
 
-		ServerFriends.HSplitTop(18.0f, &Button, &ServerFriends);
-		str_format(aBuf, sizeof(aBuf), "%s:", Localize("Name"));
-		Ui()->DoLabel(&Button, aBuf, FontSize + 2.0f, TEXTALIGN_ML);
-		Button.VSplitLeft(80.0f, nullptr, &Button);
-		static CLineInputBuffered<MAX_NAME_LENGTH> s_NameInput;
-		const IUiContext ServerBrowserAddFriendTextInputCtx = SettingsUiContext("server_browser_add_friend_text_inputs");
+		if(ShowSearchCard)
+		{
+			CUIRect Card;
+			SearchArea.HSplitTop(SearchResultCardHeight, &Card, nullptr);
+			const CQmBrowserFriendList::CItem *pFriend = FindFriendByName(PlayerSearch.m_PlayerName.c_str());
+			const bool Added = pFriend != nullptr;
+			const SQmOnlinePlayerMatch Online = FindOnlinePlayer(PlayerSearch.m_PlayerName.c_str());
+			const bool OnlineNow = Online.m_pClient != nullptr;
+			const bool Inside = Ui()->MouseHovered(&Card);
+			// 复用好友卡的同一套几何：2px 内边距、底部 10px 信息行、21px 主体、
+			// 左侧 Tee、右侧状态与动作槽。
+			DrawRoundedSurface(Ui(), Card, PlayerBackgroundColor(Added || OnlineNow, false, !OnlineNow, false, Inside), ColorRGBA(), ui_token::server_browser::FRIENDS_CARD_RADIUS);
+
+			CUIRect Inner = Card;
+			Inner.Margin(2.0f, &Inner);
+			CUIRect InfoLabel;
+			Inner.HSplitBottom(10.0f, &Inner, &InfoLabel);
+			CUIRect Body = Inner;
+			Body.HSplitTop(21.0f, &Body, nullptr);
+
+			const char *pTagText = Added ? Localize("Added") : Localize("Not added");
+			constexpr float ActionSize = 13.0f;
+			const float TagWidth = ui_tag::MeasureWidth(TextRender(), pTagText);
+			CUIRect LabelArea = Body;
+			CUIRect ActionSlot, TagSlot;
+			LabelArea.VSplitRight(ActionSize, &LabelArea, &ActionSlot);
+			LabelArea.VSplitRight(4.0f, &LabelArea, nullptr);
+			LabelArea.VSplitRight(std::min(TagWidth, std::max(0.0f, LabelArea.w - Body.h - 2.0f)), &LabelArea, &TagSlot);
+			ActionSlot.h = ActionSize;
+			ActionSlot.y = Body.y + (Body.h - ActionSize) * 0.5f;
+
+			CUIRect CardBody = Card;
+			CardBody.w = maximum(0.0f, LabelArea.x + LabelArea.w - Card.x);
+			CUIRect Skin;
+			LabelArea.VSplitLeft(Body.h, &Skin, &LabelArea);
+			LabelArea.VSplitLeft(2.0f, nullptr, &LabelArea);
+
+			const SQmFriendLastSeenEntry *pProfile = GameClient()->m_QmFriendLastSeen.GetProfile(PlayerSearch.m_PlayerName.c_str());
+			const char *pSkin = "default";
+			bool CustomSkinColors = false;
+			int SkinColorBody = 0;
+			int SkinColorFeet = 0;
+			if(OnlineNow)
+			{
+				if(Online.m_pClient->m_aSkin[0] != '\0')
+					pSkin = Online.m_pClient->m_aSkin;
+				CustomSkinColors = Online.m_pClient->m_CustomSkinColors;
+				SkinColorBody = Online.m_pClient->m_CustomSkinColorBody;
+				SkinColorFeet = Online.m_pClient->m_CustomSkinColorFeet;
+			}
+			else if(pProfile != nullptr && !pProfile->m_SkinName.empty())
+			{
+				pSkin = pProfile->m_SkinName.c_str();
+				CustomSkinColors = pProfile->m_CustomSkinColors;
+				SkinColorBody = pProfile->m_SkinColorBody;
+				SkinColorFeet = pProfile->m_SkinColorFeet;
+			}
+			const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), pSkin, CustomSkinColors, SkinColorBody, SkinColorFeet);
+			RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + Skin.w / 2.0f, Skin.y + Skin.h * 0.55f), OnlineNow && Online.m_pClient->m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
+
+			CUIRect Name, Secondary;
+			LabelArea.HSplitTop(11.0f, &Name, &Secondary);
+			SLabelProperties NameProps;
+			NameProps.m_MaxWidth = maximum(0.0f, Name.w);
+			NameProps.m_DisallowNewline = true;
+			NameProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&Name, PlayerSearch.m_PlayerName.c_str(), FontSize - 1.0f, TEXTALIGN_ML, NameProps);
+
+			char aSecondary[192];
+			const char *pClan = OnlineNow ? Online.m_pClient->m_aClan : (pFriend != nullptr ? pFriend->Clan() : "");
+			if(pClan[0] != '\0')
+				str_format(aSecondary, sizeof(aSecondary), "%s · %lldpts", pClan, (long long)PlayerSearch.m_Points);
+			else
+				str_format(aSecondary, sizeof(aSecondary), "%lldpts", (long long)PlayerSearch.m_Points);
+			SLabelProperties SecondaryProps;
+			SecondaryProps.m_MaxWidth = maximum(0.0f, Secondary.w);
+			SecondaryProps.m_DisallowNewline = true;
+			SecondaryProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&Secondary, aSecondary, FontSize - 2.0f, TEXTALIGN_ML, SecondaryProps);
+
+			if(TagSlot.w > 0.0f)
+			{
+				const CUIRect TagRect = ui_tag::FitRect(TagSlot, TagWidth);
+				const ColorRGBA TagBase = Added ? color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClFriendsListFriendColor)) : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmUiAccentColor));
+				ui_tag::DrawInRect(Ui(), TagRect, pTagText, ui_tag::EColorMode::DERIVED, TagBase);
+			}
+
+			if(OnlineNow)
+			{
+				const CCommunity *pCommunity = ServerBrowser()->Community(Online.m_pServer->m_aCommunityId);
+				if(pCommunity != nullptr)
+				{
+					const CCommunityIcon *pIcon = m_CommunityIcons.Find(pCommunity->Id());
+					if(pIcon != nullptr)
+					{
+						CUIRect CommunityIcon;
+						InfoLabel.VSplitLeft(21.0f, &CommunityIcon, &InfoLabel);
+						InfoLabel.VSplitLeft(2.0f, nullptr, &InfoLabel);
+						m_CommunityIcons.Render(pIcon, CommunityIcon, true);
+						Ui()->DoButtonLogic(&s_FriendSearchCommunityTooltip, 0, &CommunityIcon, BUTTONFLAG_NONE);
+						GameClient()->m_Tooltips.DoToolTip(&s_FriendSearchCommunityTooltip, &CommunityIcon, pCommunity->Name());
+					}
+				}
+				char aLatency[16];
+				CServerInfo::FormatLatency(aLatency, Online.m_pServer->m_Latency);
+				if(aLatency[0] != '\0')
+					str_format(aBuf, sizeof(aBuf), "%s | %s | %s", Online.m_pServer->m_aMap, Online.m_pServer->m_aGameType, aLatency);
+				else
+					str_format(aBuf, sizeof(aBuf), "%s | %s", Online.m_pServer->m_aMap, Online.m_pServer->m_aGameType);
+				SLabelProperties InfoProps;
+				InfoProps.m_MaxWidth = maximum(0.0f, InfoLabel.w);
+				InfoProps.m_DisallowNewline = true;
+				InfoProps.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&InfoLabel, aBuf, FontSize - 2.0f, TEXTALIGN_ML, InfoProps);
+			}
+			else
+			{
+				const char *pValue = Localize("No record");
+				if(pProfile != nullptr)
+				{
+					if(!pProfile->m_Date.empty())
+						pValue = pProfile->m_Date.c_str();
+					else if(pProfile->m_Status == EQmFriendLastSeenStatus::LOADING)
+						pValue = Localize("Querying...");
+					else if(pProfile->m_Status == EQmFriendLastSeenStatus::ERROR)
+						pValue = Localize("Unavailable");
+				}
+				FormatOfflineLastSeenLabel(aBuf, sizeof(aBuf), pValue);
+				SLabelProperties LastSeenProps;
+				LastSeenProps.m_MaxWidth = maximum(0.0f, InfoLabel.w);
+				LastSeenProps.m_DisallowNewline = true;
+				LastSeenProps.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&InfoLabel, aBuf, FontSize - 2.0f, TEXTALIGN_ML, LastSeenProps);
+			}
+
+			if(Added && Ui()->DoButtonLogic(&s_FriendSearchCardButton, 0, &CardBody, BUTTONFLAG_LEFT))
+			{
+				str_copy(m_aFriendSearchLocateName, PlayerSearch.m_PlayerName.c_str(), sizeof(m_aFriendSearchLocateName));
+				m_FriendSearchLocatePending = true;
+			}
+
+			const IUiContext SearchCardContext = ui_widget::ControlContext(Ui());
+			const CUIRect ActionHit = SQmBrowserFriendActions::HitRect(ActionSlot);
+			if(Added)
+			{
+				if(ui_widget::DoIconButton(SearchCardContext, &s_FriendSearchRemoveButton, EQmIcon::TRASH, FONT_ICON_TRASH, 0, ActionSlot,
+					   BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, IGraphics::CORNER_ALL, true, std::nullopt, true, &ActionHit))
+				{
+					str_copy(m_aRemoveFriendName, PlayerSearch.m_PlayerName.c_str(), sizeof(m_aRemoveFriendName));
+					str_copy(m_aRemoveFriendClan, pFriend != nullptr ? pFriend->Clan() : "", sizeof(m_aRemoveFriendClan));
+					m_RemoveFriendState = IFriends::FRIEND_PLAYER;
+					m_HasRemoveFriend = true;
+					m_FriendSearchRemoveRequested = true;
+				}
+				GameClient()->m_Tooltips.DoToolTip(&s_FriendSearchRemoveButton, &ActionSlot, Localize("Remove friend"));
+			}
+			else
+			{
+				if(ui_widget::DoIconButton(SearchCardContext, &s_FriendSearchAddButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, ActionSlot,
+					   BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT, IGraphics::CORNER_ALL, true, std::nullopt, true, &ActionHit))
+				{
+					str_copy(m_aFriendAddCategoryName, PlayerSearch.m_PlayerName.c_str(), sizeof(m_aFriendAddCategoryName));
+					m_vFriendAddCategoryNames.clear();
+					m_FriendsAddCategoryPopupContext.Reset();
+					m_FriendsAddCategoryPopupContext.m_pScrollRegion = &s_FriendsAddCategoryPopupScrollRegion;
+					m_FriendsAddCategoryPopupContext.m_Scrollable = true;
+					str_copy(m_FriendsAddCategoryPopupContext.m_aMessage, Localize("Add friend"));
+					StyleFriendsSelectionPopup(m_FriendsAddCategoryPopupContext);
+					for(int CategoryIndex = 0; CategoryIndex < NumCategories; ++CategoryIndex)
+					{
+						const char *pCategory = GameClient()->Friends()->GetCategory(CategoryIndex);
+						if(IsClanMembersCategory(pCategory) || IsOfflineFriendsCategory(pCategory))
+							continue;
+						m_vFriendAddCategoryNames.emplace_back(pCategory);
+						m_FriendsAddCategoryPopupContext.m_vEntries.emplace_back(LocalizeFriendsCategory(pCategory));
+					}
+					m_FriendsAddCategoryPopupContext.m_vEntries.emplace_back(Localize("Add category"));
+					m_HasFriendAddCategory = true;
+					Ui()->ShowPopupSelection(Ui()->MouseX(), Ui()->MouseY(), &m_FriendsAddCategoryPopupContext);
+				}
+				GameClient()->m_Tooltips.DoToolTip(&s_FriendSearchAddButton, &ActionSlot, Localize("Add friend"));
+			}
+		}
+		else if(ShowSearchStatus)
+		{
+			CUIRect Status;
+			SearchArea.HSplitTop(SearchResultStatusHeight, &Status, nullptr);
+			const char *pText = PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::FETCHING  ? Localize("Searching...") :
+					    PlayerSearch.m_Status == EQmDdnetPlayerSearchStatus::NOT_FOUND ? Localize("No player found with that exact name.") :
+													     Localize("Player search failed.");
+			SLabelProperties StatusProps;
+			StatusProps.m_MaxWidth = maximum(0.0f, Status.w);
+			StatusProps.m_DisallowNewline = true;
+			StatusProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&Status, pText, FontSize, TEXTALIGN_ML, StatusProps);
+		}
+
 		ui_widget::SInputFieldOptions AddFriendInputOptions;
 		AddFriendInputOptions.m_FontSize = FontSize + 2.0f;
-		ui_widget::InputField(ServerBrowserAddFriendTextInputCtx, &s_NameInput, Button, AddFriendInputOptions);
-
-		ServerFriends.HSplitTop(3.0f, nullptr, &ServerFriends);
-		ServerFriends.HSplitTop(18.0f, &Button, &ServerFriends);
-		str_format(aBuf, sizeof(aBuf), "%s:", Localize("Clan"));
-		Ui()->DoLabel(&Button, aBuf, FontSize + 2.0f, TEXTALIGN_ML);
-		Button.VSplitLeft(80.0f, nullptr, &Button);
-		static CLineInputBuffered<MAX_CLAN_LENGTH> s_ClanInput;
-		ui_widget::InputField(ServerBrowserAddFriendTextInputCtx, &s_ClanInput, Button, AddFriendInputOptions);
-
-		ServerFriends.HSplitTop(3.0f, nullptr, &ServerFriends);
-		ServerFriends.HSplitTop(18.0f, &Button, &ServerFriends);
-		str_format(aBuf, sizeof(aBuf), "%s:", Localize("Add to category"));
-		Ui()->DoLabel(&Button, aBuf, FontSize + 2.0f, TEXTALIGN_ML);
-		Button.VSplitLeft(80.0f, nullptr, &Button);
-		std::vector<std::string> vDisplayedCategories;
-		std::vector<const char *> vpCategories;
-		std::vector<int> vCategoryIndices;
-		vDisplayedCategories.reserve(NumCategories);
-		vpCategories.reserve(NumCategories);
-		vCategoryIndices.reserve(NumCategories);
-		for(int CategoryIndex = 0; CategoryIndex < NumCategories; ++CategoryIndex)
+		AddFriendInputOptions.m_Mode = ui_widget::EInputFieldMode::TEXT;
+		AddFriendInputOptions.m_Clearable = true;
+		AddFriendInputOptions.m_AllowClearWithTrailingAction = true;
+		AddFriendInputOptions.m_pPlaceholder = Localize("Search player name");
+		AddFriendInputOptions.m_pTrailingActionId = &s_FriendSearchButton;
+		AddFriendInputOptions.m_pTrailingActionIcon = FONT_ICON_MAGNIFYING_GLASS;
+		AddFriendInputOptions.m_TrailingActionQmIcon = static_cast<int>(EQmIcon::SEARCH);
+		AddFriendInputOptions.m_TrailingWidth = RowHeight;
+		const ui_widget::SInputFieldResult SearchInputResult = ui_widget::InputField(AddFriendCtx, &s_FriendSearchInput, SearchBar, AddFriendInputOptions);
+		if(SearchInputResult.m_Submitted)
 		{
-			const char *pCategory = GameClient()->Friends()->GetCategory(CategoryIndex);
-			if(IsClanMembersCategory(pCategory))
-				continue;
-			vDisplayedCategories.emplace_back(LocalizeFriendsCategory(pCategory));
-			vpCategories.push_back(vDisplayedCategories.back().c_str());
-			vCategoryIndices.push_back(CategoryIndex);
+			// 搜索框先于状态栏渲染：提交后输入框会失焦，若不在这里消费回车，
+			// 同一帧稍后的连接按钮会把同一次 Enter 当成“连接选中服务器”。
+			Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
 		}
-
-		if(vCategoryIndices.empty())
+		if(SearchInputResult.m_Cleared)
+			GameClient()->m_QmDdnetPlayerSearch.Clear();
+		if(SearchInputResult.m_TrailingAction || SearchInputResult.m_Submitted)
 		{
-			const int DefaultCategoryIndex = maximum(0, GameClient()->Friends()->FindCategory(GameClient()->Friends()->DefaultCategory()));
-			vCategoryIndices.push_back(DefaultCategoryIndex);
-			vDisplayedCategories.emplace_back(LocalizeFriendsCategory(GameClient()->Friends()->GetCategory(DefaultCategoryIndex)));
-			vpCategories.push_back(vDisplayedCategories.back().c_str());
-		}
-
-		int DropDownSelection = 0;
-		for(int SelectionIndex = 0; SelectionIndex < (int)vCategoryIndices.size(); ++SelectionIndex)
-		{
-			if(vCategoryIndices[SelectionIndex] == m_FriendAddCategoryIndex)
-			{
-				DropDownSelection = SelectionIndex;
-				break;
-			}
-		}
-
-		if(m_FriendAddCategoryIndex < 0 || m_FriendAddCategoryIndex >= NumCategories || IsClanMembersCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)))
-			m_FriendAddCategoryIndex = vCategoryIndices[DropDownSelection];
-		if(!vpCategories.empty())
-		{
-			static CScrollRegion s_FriendsCategoryDropDownScrollRegion;
-			m_FriendsAddCategoryDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_FriendsCategoryDropDownScrollRegion;
-			CUIRect CategoryDropDown, CreateCategoryButton;
-			Button.VSplitRight(Button.h, &CategoryDropDown, &CreateCategoryButton);
-			CategoryDropDown.VSplitRight(3.0f, &CategoryDropDown, nullptr);
-			DropDownSelection = Ui()->DoDropDown(&CategoryDropDown, DropDownSelection, vpCategories.data(), (int)vpCategories.size(), m_FriendsAddCategoryDropDownState);
-			if(DropDownSelection >= 0 && DropDownSelection < (int)vCategoryIndices.size())
-				m_FriendAddCategoryIndex = vCategoryIndices[DropDownSelection];
-			if(Ui()->DoButton_QmIcon(&m_FriendsAddCategoryCreateButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &CreateCategoryButton, BUTTONFLAG_LEFT))
-			{
-				m_FriendsCategoryPopupContext.m_pMenus = this;
-				m_FriendsCategoryPopupContext.m_aCategoryName[0] = '\0';
-				m_FriendsCategoryPopupContext.m_Mode = CFriendsCategoryPopupContext::MODE_ADD;
-				m_FriendsCategoryPopupContext.m_NameInput.Clear();
-				const CUIRect Panel = CMenus::SecondaryPanelRect(Ui()->MouseX(), Ui()->MouseY(), 220.0f, CMenus::FriendsCategoryEditPopupHeight() + CUi::PopupMenuContentInset(), *Ui()->Screen());
-				Ui()->DoPopupMenu(&m_FriendsCategoryPopupContext, Panel.x, Panel.y, Panel.w, Panel.h, &m_FriendsCategoryPopupContext, PopupFriendsCategory, FriendsPopupProperties());
-			}
-			GameClient()->m_Tooltips.DoToolTip(&m_FriendsAddCategoryCreateButton, &CreateCategoryButton, Localize("Create category"));
-		}
-
-		ServerFriends.HSplitTop(3.0f, nullptr, &ServerFriends);
-		ServerFriends.HSplitTop(18.0f, &Button, &ServerFriends);
-		static CButtonContainer s_AddButton;
-		char aAddButtonLabel[128];
-		if(s_NameInput.IsEmpty() && !s_ClanInput.IsEmpty())
-			str_copy(aAddButtonLabel, Localize("Add clan"));
-		else
-			str_format(aAddButtonLabel, sizeof(aAddButtonLabel), Localize("Add to %s"), LocalizeFriendsCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)));
-		if(DoButton_Menu(&s_AddButton, aAddButtonLabel, 0, &Button))
-		{
-			const char *pCategory = GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex);
-			GameClient()->Friends()->AddFriend(s_NameInput.GetString(), s_ClanInput.GetString(), pCategory);
-			s_NameInput.Clear();
-			s_ClanInput.Clear();
-			FriendlistOnUpdate();
-			Client()->ServerBrowserUpdate();
+			if(!s_FriendSearchInput.IsEmpty())
+				GameClient()->m_QmDdnetPlayerSearch.Search(s_FriendSearchInput.GetString());
+			else
+				GameClient()->m_QmDdnetPlayerSearch.Clear();
 		}
 	}
 }
@@ -4442,6 +4813,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 		if(pMenus->Ui()->DoButton_PopupMenu(&pPopupContext->m_AddButton, Localize("Add category"), &Button, FontSize, TEXTALIGN_MC, 0.0f, false, true, ButtonColor(&pPopupContext->m_AddButton), ui_token::font::SMALL))
 		{
 			pPopupContext->m_Mode = CFriendsCategoryPopupContext::MODE_ADD;
+			pPopupContext->m_aAddFriendTarget[0] = '\0';
 			pPopupContext->m_NameInput.Clear();
 			return CUi::POPUP_KEEP_OPEN;
 		}
@@ -4489,7 +4861,10 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 
 	const bool CancelPressed = ui_widget::SecondaryButton(FriendsCategoryTextInputCtx, &pPopupContext->m_CancelButton, Localize("Cancel"), Cancel) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE));
 	if(CancelPressed)
+	{
+		pPopupContext->m_aAddFriendTarget[0] = '\0';
 		return CUi::POPUP_CLOSE_CURRENT;
+	}
 
 	const bool ConfirmPressed = ui_widget::PrimaryButton(FriendsCategoryTextInputCtx, &pPopupContext->m_ConfirmButton, AddingCategory ? Localize("Add") : Localize("Rename"), Confirm) || (Active && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER));
 	if(ConfirmPressed)
@@ -4508,12 +4883,23 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 
 			if(Changed)
 			{
+				if(AddingCategory && pPopupContext->m_aAddFriendTarget[0] != '\0')
+					pFriends->AddFriend(pPopupContext->m_aAddFriendTarget, "", aCategory);
 				pMenus->FriendlistOnUpdate();
 				const int NewCategory = pFriends->FindCategory(aCategory);
 				if(NewCategory >= 0)
+				{
 					pMenus->m_FriendAddCategoryIndex = NewCategory;
+					if(pPopupContext->m_aAddFriendTarget[0] != '\0')
+					{
+						str_copy(pMenus->m_aFriendSearchLocateName, pPopupContext->m_aAddFriendTarget, sizeof(pMenus->m_aFriendSearchLocateName));
+						pMenus->m_FriendSearchLocatePending = true;
+						pMenus->Client()->ServerBrowserUpdate();
+					}
+				}
 			}
 		}
+		pPopupContext->m_aAddFriendTarget[0] = '\0';
 
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
@@ -4685,7 +5071,8 @@ void CMenus::FriendlistOnUpdate()
 	if(m_FriendAddCategoryIndex < 0 || m_FriendAddCategoryIndex >= NumCategories)
 		m_FriendAddCategoryIndex = 0;
 
-	if(IsClanMembersCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)))
+	if(IsClanMembersCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)) ||
+		IsOfflineFriendsCategory(GameClient()->Friends()->GetCategory(m_FriendAddCategoryIndex)))
 	{
 		const int DefaultCategoryIndex = GameClient()->Friends()->FindCategory(GameClient()->Friends()->DefaultCategory());
 		m_FriendAddCategoryIndex = DefaultCategoryIndex >= 0 ? DefaultCategoryIndex : 0;
@@ -5398,7 +5785,7 @@ void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 	GameClient()->m_Tooltips.DoToolTip(&s_InfoTabButton, &InfoTabButton, Localize("Server info"));
 
 	static CButtonContainer s_FriendsTabButton;
-	DoButton_MenuTab(&s_FriendsTabButton, FONT_ICON_HEART, g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_FRIENDS, &FriendsTabButton, IGraphics::CORNER_ALL, &m_aAnimatorsSmallPage[SMALL_TAB_BROWSER_FRIENDS], nullptr, nullptr, nullptr, 10.0f, nullptr, nullptr, -1.0f, true);
+	DoButton_MenuTab(&s_FriendsTabButton, FONT_ICON_USERS, g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_FRIENDS, &FriendsTabButton, IGraphics::CORNER_ALL, &m_aAnimatorsSmallPage[SMALL_TAB_BROWSER_FRIENDS], nullptr, nullptr, nullptr, 10.0f, nullptr, nullptr, -1.0f, true);
 	GameClient()->m_Tooltips.DoToolTip(&s_FriendsTabButton, &FriendsTabButton, Localize("Friends"));
 
 	TextRender()->SetRenderFlags(0);
@@ -5458,6 +5845,20 @@ void CMenus::RenderServerbrowserToolBox(CUIRect ToolBox)
 void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 {
 	m_SelectedServerIndex = -1;
+	// 本帧开始时是否有输入框持有文本焦点：状态栏连接按钮要用这个快照判断
+	// 回车归属。好友面板里的搜索框会在同一帧更早渲染并可能提交后失焦，
+	// 若到连接按钮处再读 active input，看到的已经是 nullptr。
+	const bool TextInputWasActive = CLineInput::GetActiveInput() != nullptr;
+	// 社区卡片与好友分类共用同一条 0.15s 本地缓动：只有交互趟推进状态，
+	// 背景/测量趟只读，避免同一帧多趟渲染把展开动画提前推到终点。
+	static SLocalEasedProgress s_CommunitiesFilterExpand;
+	const int64_t CommunitiesNow = time_get();
+	const int64_t CommunitiesFreq = maximum<int64_t>(1, time_freq());
+	const float CommunitiesExpandTarget = m_CommunitiesFilterCollapsed ? 0.0f : 1.0f;
+	if(LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_CommunitiesFilterExpand.m_To, CommunitiesExpandTarget))
+		s_CommunitiesFilterExpand.Retarget(CommunitiesExpandTarget, CommunitiesNow, CommunitiesFreq);
+	const bool CommunitiesExpandMotion = g_Config.m_QmUiMotionLevel > 0 && !Ui()->MeasurementOnly();
+	const float CommunitiesExpandT = CommunitiesExpandMotion ? s_CommunitiesFilterExpand.Current(CommunitiesNow, CommunitiesFreq) : CommunitiesExpandTarget;
 	// 切换服务器确认的结果：确认后按 Connect() 记下的地址连过去；
 	// 取消、或被页面切换收掉时只清状态，不动当前连接。
 	if(s_SwitchServerPending)
@@ -5575,7 +5976,7 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 
 	{
 		CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelElevatedColor());
-		RenderServerbrowserStatusBox(StatusBox, WasListboxItemActivated);
+		RenderServerbrowserStatusBox(StatusBox, WasListboxItemActivated, TextInputWasActive);
 	}
 
 	if(ToolBoxBase.w > 0.0f && ToolBoxBase.h > 0.0f)
@@ -5591,10 +5992,11 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 		if(g_Config.m_UiPage == PAGE_INTERNET || g_Config.m_UiPage == PAGE_FAVORITES)
 		{
 			CUIRect CommunityFilter;
-			// 社区卡片 = 标题 + 整数行（胶囊行行高 + 半档行距），末行完整可见。
-			ToolBox.HSplitTop(19.0f + FilterGridExtent(COMMUNITY_FILTER_VISIBLE_ROWS, COMMUNITY_FILTER_ROW_HEIGHT), &CommunityFilter, &ToolBox);
+			// 社区卡片 = 标题 + 整数行（胶囊行行高 + 半档行距），末行完整可见；
+			// 展开进度同时驱动卡片高度与内容裁剪，收起后只保留标题行。
+			ToolBox.HSplitTop(ServerBrowserCommunitiesFilterHeight(CommunitiesExpandT), &CommunityFilter, &ToolBox);
 			ToolBox.HSplitTop(8.0f, nullptr, &ToolBox);
-			RenderServerbrowserCommunitiesFilter(CommunityFilter);
+			RenderServerbrowserCommunitiesFilter(CommunityFilter, CommunitiesExpandT);
 		}
 
 		ToolBox.HSplitTop(24.0f, &TabBar, &ToolBox);

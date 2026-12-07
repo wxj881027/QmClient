@@ -6,32 +6,32 @@ using namespace QmConsoleSyntax;
 
 namespace
 {
-SSources CompletionSources()
-{
-	SSources Sources;
-	Sources.m_FindCommand = [](EDomain, std::string_view Name) -> std::optional<SCommand> {
-		if(Name == "bind")
-			return SCommand{"bind", "s[key] ?r[command]", "", {}};
-		if(Name == "toggle" || Name == "+toggle_restore")
-			return SCommand{std::string(Name), "s[setting] s[value]", "", {}};
-		if(Name == "vote")
-			return SCommand{"vote", "s['yes'|'no']", "", {}};
-		if(Name == "exec")
-			return SCommand{"exec", "r[file]", "", {}};
-		return std::nullopt;
-	};
-	Sources.m_List = [](EDomain, ESource Source, auto &vValues) {
-		if(Source == ESource::COMMAND)
-			vValues = {"+jump", "+toggle_restore", "cl_show_fps", "cl_show_hud", "bind"};
-		else if(Source == ESource::SETTING)
-			vValues = {"cl_dummy"};
-		else if(Source == ESource::KEY)
-			vValues = {"mouse1", "escape"};
-		else if(Source == ESource::CFG_FILE)
-			vValues = {"qm_bind/a file.cfg"};
-	};
-	return Sources;
-}
+	SSources CompletionSources()
+	{
+		SSources Sources;
+		Sources.m_FindCommand = [](EDomain, std::string_view Name) -> std::optional<SCommand> {
+			if(Name == "bind")
+				return SCommand{"bind", "s[key] ?r[command]", "", {}};
+			if(Name == "toggle" || Name == "+toggle_restore")
+				return SCommand{std::string(Name), "s[setting] s[value]", "", {}};
+			if(Name == "vote")
+				return SCommand{"vote", "s['yes'|'no']", "", {}};
+			if(Name == "exec")
+				return SCommand{"exec", "r[file]", "", {}};
+			return std::nullopt;
+		};
+		Sources.m_List = [](EDomain, ESource Source, auto &vValues) {
+			if(Source == ESource::COMMAND)
+				vValues = {"+jump", "+toggle_restore", "cl_show_fps", "cl_show_hud", "bind"};
+			else if(Source == ESource::SETTING)
+				vValues = {"cl_dummy"};
+			else if(Source == ESource::KEY)
+				vValues = {"mouse1", "escape"};
+			else if(Source == ESource::CFG_FILE)
+				vValues = {"qm_bind/a file.cfg"};
+		};
+		return Sources;
+	}
 }
 
 TEST(QmConsoleCompletion, ReplacesOnlyTokenAtCursorAcrossStatementsAndNestedQuotes)
@@ -132,7 +132,7 @@ TEST(QmConsoleCompletion, GhostNeedsAnEndOfLinePrefixAndAcceptsTheRankedCandidat
 	EXPECT_EQ(GhostText(Text, Text.size(), Context, {}), "ow_fps");
 	EXPECT_TRUE(GhostText(Text, 3, Context, {}).empty());
 	for(const SGhostInput State : {SGhostInput{.m_Searching = true}, SGhostInput{.m_Hidden = true},
-		     SGhostInput{.m_HasSelection = true}, SGhostInput{.m_Composing = true}, SGhostInput{.m_Cycling = true}})
+		    SGhostInput{.m_HasSelection = true}, SGhostInput{.m_Composing = true}, SGhostInput{.m_Cycling = true}})
 	{
 		EXPECT_TRUE(GhostText(Text, Text.size(), Context, State).empty());
 		EXPECT_FALSE(AcceptGhost(Text, Text.size(), Context, State, Sources, 1024));
@@ -143,13 +143,37 @@ TEST(QmConsoleCompletion, GhostNeedsAnEndOfLinePrefixAndAcceptsTheRankedCandidat
 	EXPECT_EQ(Edit->m_Cursor, Edit->m_Text.size());
 }
 
-TEST(QmConsoleCompletion, CommentsAndFreeTextHaveNoCommandCandidates)
+TEST(QmConsoleCompletion, QuotedFreeTextCompletesCommandsWithoutTouchingTheClosingQuote)
 {
 	const auto Sources = CompletionSources();
-	for(const std::string_view Text : {"# cl_sh", "echo cl_sh", "say \"cl_sh", "echo 1; # +ju"})
+	for(const std::string_view Text : {"# cl_sh", "echo cl_sh", "echo 1; # +ju"})
 	{
 		SCOPED_TRACE(Text);
 		EXPECT_TRUE(Analyze(Text, Text.size(), Sources).m_Completion.m_vCandidates.empty());
+	}
+	for(const std::string_view Text : {"say \"cl_sh", "say \"cl_sh\""})
+	{
+		SCOPED_TRACE(Text);
+		const size_t Cursor = Text.ends_with('"') ? Text.size() - 1 : Text.size();
+		const auto Context = Analyze(Text, Cursor, Sources).m_Completion;
+		ASSERT_FALSE(Context.m_vCandidates.empty());
+		const auto Edit = ApplyCompletion(Text, Context, Context.m_vCandidates.front(), Sources, 1024);
+		ASSERT_TRUE(Edit);
+		EXPECT_EQ(Edit->m_Text, Text.ends_with('"') ? "say \"cl_show_fps\"" : "say \"cl_show_fps");
+	}
+	for(const std::pair<std::string_view, std::string_view> Case : {
+		    std::pair<std::string_view, std::string_view>{"say \"bin", "say \"bind "},
+		    std::pair<std::string_view, std::string_view>{"say \"bin\"", "say \"bind\""},
+	    })
+	{
+		SCOPED_TRACE(Case.first);
+		const size_t Cursor = Case.first.ends_with('"') ? Case.first.size() - 1 : Case.first.size();
+		const auto Context = Analyze(Case.first, Cursor, Sources).m_Completion;
+		ASSERT_EQ(Context.m_Role, ERole::COMMAND);
+		ASSERT_FALSE(Context.m_vCandidates.empty());
+		const auto Edit = ApplyCompletion(Case.first, Context, Context.m_vCandidates.front(), Sources, 1024);
+		ASSERT_TRUE(Edit);
+		EXPECT_EQ(Edit->m_Text, Case.second);
 	}
 }
 

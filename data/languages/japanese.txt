@@ -31,9 +31,6 @@
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == すべてコピーは絞り込んだ行だけをコピーするので、全体が欲しいときは先に検索を消してください。
 
-"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
-== カスタム Tee の色相切り替えはカスタムカラー専用で、TClient のレインボー Tee がオンの間は何も起きません。
-
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 == 「データソース」はカタログの収録範囲だけを決め、ダウンロードとは独立しています。同じスキンが複数のカタログに属することもあります。
 
@@ -153,6 +150,9 @@
 
 %s current race time is %s
 == %s の現在のレースタイムは %s です
+
+%s free of %s
+== %s / %s 空き
 
 %s from %s
 == %s（%s から）
@@ -444,8 +444,14 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == この名前のデモは既に存在します
 
+A folder with that name already exists
+== 同じ名前のフォルダーは既に存在します
+
 A folder with this name already exists
 == この名前のフォルダーは既に存在します
+
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
+== 凍結したTeeは忍者スキンになります。オンにすると純白の代わりに自分のスキンカラーで着色します。
 
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == すでにコマンドが割り当てられているキーは上書きされます。ここで割り当てた後は他のキー設定も確認してください。
@@ -468,6 +474,9 @@ a player
 A player name is required.
 == プレイヤー名が必要です。
 
+A preset with this name already exists
+== 同じ名前のプリセットが既に存在します
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == プレイヤーの近くに開く円形メニューで、ささやき、観戦、スキンコピーなどを素早く実行できます。
 
@@ -479,9 +488,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == この名前のスクリーンショットは既に存在します
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== 透けるパネルはメニューでは良く見えても、ゲーム内では読みにくいので、残す前に明るいマップで確認しましょう。
 
 A Tee
 == 他の Tee
@@ -636,8 +642,14 @@ Add a type to the exclusion filter for a specific community
 Add a voting option
 == 投票オプションを追加
 
+Add an atomic profile
+== アトミックプロファイルを追加
+
 Add an entry manually
 == 項目を手動で追加
+
+Add an entry to a specific bind wheel
+== 指定したバインドホイールにエントリーを追加
 
 Add by
 == 追加方法
@@ -645,8 +657,8 @@ Add by
 Add category
 == カテゴリを追加
 
-Add clan
-== クランを追加
+Add clan name
+== クラン名を追加
 
 Add command
 == コマンドを追加
@@ -660,11 +672,14 @@ Add debug dummy to server (Debug build only)
 Add demo timeline marker
 == デモタイムラインマーカーを追加
 
+Add Entry
+== エントリーを追加
+
+Add entry
+== エントリーを追加
+
 Add friend
 == フレンドを追加
-
-Add friends by entering their name below or by clicking their name in the player list.
-== 以下の名前入力欄にフレンドの名前を入力するか、プレイヤーリストで名前をクリックしてフレンドを追加します。
 
 Add function
 == 機能を追加
@@ -690,8 +705,8 @@ Add options below
 Add or edit entries, then use the bind in chat to send the text.
 == 項目を追加または編集し、チャットでバインドを使って送信します。
 
-Add phrase
-== フレーズを追加
+Add or update a bind wheel
+== バインドホイールを追加または更新
 
 Add player '%s' to '%s'
 == プレイヤー「%s」を「%s」に追加
@@ -711,17 +726,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == クラン「%s」全体を「%s」に追加
 
-Add to %s
-== %s に追加
-
 Add to blocked words
 == ブロック単語に追加
-
-Add to category
-== カテゴリに追加
-
-Add to identity menu
-== アイデンティティメニューに追加
 
 Add to queue
 == キューに追加
@@ -738,14 +744,20 @@ Add war name:
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 専用観戦するクライアント ID を追加/削除（-1 でリセット）
 
+Added
+== 追加済み
+
 Added %d missing required slot(s).
 == 不足している必須スロット %d 個を追加しました。
 
 Added %s as friend
 == %s をフレンドとして追加しました
 
-Added to this bind menu.
-== このバインドメニューに追加しました。
+Added to the dummy tee identity menu.
+== ダミーのIDメニューに追加しました。
+
+Added to the main tee identity menu.
+== メインTeeのIDメニューに追加しました。
 
 Additional headers for register endpoint, comma-separated "header:value" pairs
 == レジスターエンドポイント用の追加ヘッダー、カンマ区切りの「ヘッダー:値」ペア
@@ -756,11 +768,11 @@ Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 == 外部コンソールをバインドするアドレス。「localhost」以外は危険です。
 
+Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
+== スキン輪郭、太ったスキン、イベントスキンの接頭辞、色相サイクル、1 マスの固体壁とフリーズタイルを使った溺れプレビューを追加します。
+
 Adds a specific war entry
 == 特定の敵対エントリーを追加
-
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== スキンに輪郭を付け、カスタム Tee カラーをゆっくり循環させ、エモートの後ろに影を描きます。
 
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == ネームプレートの文字に枠線、グラデーション、レインボー、発光の効果を加えます。プレイ、観戦、デモで範囲を分けられます。
@@ -822,9 +834,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 Adjust the opacity of entity overlays
 == エンティティオーバーレイの不透明度を調整します
 
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== ここでツールチップの文字サイズとバウンスアニメーションを調整します。背景はポップアップ層の色に従います。
-
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
 
@@ -851,9 +860,6 @@ After a successful upload, log in with F2 and run the change_map command; files 
 
 After hammer fly, whether dummy switches back to previous weapon
 == ハンマーフライ後、ダミーが以前の武器に戻るかどうか
-
-After Load
-== ロード後
 
 After uploading again, use: reload or hot_reload
 == 再アップロード後、reload または hot_reload を実行します
@@ -927,8 +933,8 @@ All maps
 All players
 == すべてのプレイヤー
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 残りすべてのバインド。スコアボード、観戦、コンソール、スクリーンショット、表情、練習ツールです。
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== その他のキー割り当て：スコアボード、観戦、コンソール、スクリーンショット、エモート。
 
 All sounds
 == すべてのサウンド
@@ -1044,6 +1050,9 @@ Angle
 Angle:
 == 角度：
 
+Angry
+== 怒り
+
 Angular gradient
 == 角度グラデーション
 
@@ -1116,9 +1125,6 @@ APP ID
 Appearance
 == 外観
 
-Appearance of help bubbles
-== ヘルプ吹き出しの外観
-
 Append saved word list chunk
 == 保存済み単語リストの断片を追加
 
@@ -1142,9 +1148,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == 適用
-
-Apply a preset first
-== まずプリセットを適用
 
 Apply a random skin from the dummy queue
 == ダミーキューからランダムにスキンを適用
@@ -1172,6 +1175,12 @@ Apply squishy Tee deformation to other players
 
 Apply to dummy
 == ダミーに適用
+
+Apply to dummy tee
+== ダミーに適用
+
+Apply to main tee
+== メインTeeに適用
 
 Apply to player
 == プレイヤーに適用
@@ -1914,11 +1923,20 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == キー割り当て一覧
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== 救助、チェックポイント、再開始、テレポート、録画、練習メニュー操作を割り当てる
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to dummy tee
+== ダミーにバインド
+
 Bind to key
 == このキーに割り当て
+
+Bind to main tee
+== メインTeeにバインド
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -2208,6 +2226,9 @@ Can't swap with yourself
 Cancel
 == キャンセル
 
+Cancel move
+== 移動をキャンセル
+
 Cancel translation test
 == 翻訳テストをキャンセル
 
@@ -2268,11 +2289,14 @@ Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 == カプセル端: 0 = 通常の円弧、1 = なめらかな端点、2 = Apple 連続曲率
 
-Capture current appearance
-== 現在の外見を取得
+Capture current as identity
+== 現在のTeeをIDとしてキャプチャ
 
 Capture queue
 == キャプチャキュー
+
+Capture the current tee or choose a saved identity.
+== 現在のTeeをキャプチャするか、保存済みのIDを選択します。
 
 Capture the flag
 == キャプチャー・ザ・フラッグ (CTF)
@@ -2325,8 +2349,26 @@ Ceramic White
 CFG
 == CFG
 
+Cfg changed on disk. Revert before saving.
+== ディスク上の CFG が変更されました。保存する前に再読み込みしてください。
+
+cfg has no bindwheel entries
+== cfg にバインドホイールのエントリーがありません
+
+cfg is not a legacy wheel script
+== cfg は旧版ホイールスクリプトではありません
+
+cfg not found or unreadable
+== cfg が見つからないか読み取れません
+
+cfg not found; using current legacy entries from settings.cfg
+== cfg が見つかりません。settings.cfg の現在の旧エントリーを使用します
+
 Change colors and style options, then compare the preview.
 == 色とスタイルのオプションを変えて、プレビューと見比べます。
+
+Change directory
+== ディレクトリを変更
 
 Change indicator offset based on distance to other tees
 == 他の Tee との距離に基づいてインジケーターオフセットを変更
@@ -2354,6 +2396,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == ズーム変更
+
+Change...
+== 変更…
 
 Changes how the vote menu looks and how you interact with running votes.
 == 投票メニューの見た目と、進行中の投票への操作方法を変更します。
@@ -2411,9 +2456,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == チャットコマンド（例：showall 1）
-
-Chat completion appearance
-== チャット補完の外観
 
 Chat emoji completion
 == チャットの絵文字補完
@@ -2556,11 +2598,20 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 == プリセットを選ぶか、「カスタム」で幅と高さを入力します。「ウィンドウに合わせる」は現在のレンダリング解像度を使用します。
 
+Choose a profile
+== 個人アイデンティティを選択
+
 Choose a screen position and font size, then check the preview card for wrapping.
 == 画面上の位置と文字サイズを選び、プレビューカードで折り返しを確認します。
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == 対象を選んで色を設定します。エンティティのレーザーはチームカラーに合わせられます。
+
+Choose an asset
+== アセットを選択
+
+Choose clan
+== クランを選択
 
 Choose colors for weapons and entity lasers
 == Choose colors for weapons and entity lasers
@@ -2574,8 +2625,17 @@ Choose default eyes when joining a server
 Choose export name first.
 == 最初にエクスポート名を入力してください。
 
+Choose flag
+== 国旗を選択
+
+Choose folder
+== フォルダーを選択
+
 Choose Logo (PNG / WebP)
 == ロゴを選択 (PNG / WebP)
+
+Choose skin
+== スキンを選択
 
 Choose the language used by the client
 == Choose the language used by the client
@@ -2591,6 +2651,9 @@ Choose the menu map and background colors
 
 Choose the new group color
 == 新しいグループの色を選択
+
+Choose value
+== 値を選択
 
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == 録画を始めるタイミングとデモの命名方法を選びます。再生速度とカメラ追従は別項目です。
@@ -2670,6 +2733,9 @@ Clan plates size
 Clan: %s
 == クラン：%s
 
+Clan: unchanged
+== クラン：変更なし
+
 Classic
 == クラシック
 
@@ -2739,8 +2805,8 @@ Clearable text...
 Clears the voting options
 == 投票オプションをクリア
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== QmClient 設定、プロファイル、敵対リスト、チャットバインドをクリックするとそのファイルが開きます。まとめて書き出し・読み込みするには設定パッケージを使います。
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== 「設定ファイル」「セーブファイル」「設定ディレクトリ」「個人ID」「War List」「チャットバインド」をクリックするとその場所が開きます。その後「設定パッケージ」でセット全体をエクスポートまたはインポートできます。
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == キーボード図かマウス欄でキーをクリックし、機能を追加でコマンドを足すか、キャプチャボタンで既存の割り当てを移動します。
@@ -2772,6 +2838,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == ダミー切り替え、ダミージャンプ、ダミーコピーの横にあるキー欄をクリックし、使いたいキーを押します。
 
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== 操作の横にあるキー欄をクリックし、使用したいキーを押してください。練習メニューに表示される操作と同じです。
+
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 賛成と反対の横にあるキー欄をクリックし、それぞれに使いたいキーを押します。
 
@@ -2795,6 +2864,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == クリックしてこのプレイヤー名をクリップボードにコピー
+
+Click to expand or collapse; right-click or use the gear to manage
+== クリックで展開・折りたたみ。右クリックまたは歯車で管理
 
 Click to remove this clan from your friends list.
 == クリックしてこのクランをフレンドリストから削除します。
@@ -2939,12 +3011,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == チームごとに各 Tee の周囲に光輪を色付けし、味方と相手を見分けやすくします。
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== チャット入力中にチャットコマンドや顔文字を候補表示するポップアップの色と不透明度。
-
-Colors for chat command and emoji completion
-== チャットのコマンド・絵文字補完の配色
 
 Colors of the hook collision line, in case of a possible collision with:
 == フック補助線の色（以下の対象と衝突する可能性がある場合）：
@@ -3528,6 +3594,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == 翻訳サービスに接続できませんでした。しばらくしてから再試行してください。
 
+Could not create the folder
+== フォルダーを作成できませんでした
+
 Could not delete "%s"
 == 「%s」を削除できませんでした
 
@@ -3603,6 +3672,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == 設定復元用のファイルを準備できませんでした。
 
+Could not start the directory migration
+== ディレクトリの移動を開始できませんでした
+
 Count players only
 == プレイヤーのみカウント
 
@@ -3630,14 +3702,17 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == クリームマカロン
 
+Create
+== 作成
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == プロファイルを作成して編集し、別のサーバーで遊ぶ前にプロファイルを切り替えます。
 
 Create a random skin
 == ランダムなスキンを作成
 
-Create category
-== カテゴリを作成
+Create preset
+== プリセットを作成
 
 Created
 == 作成日
@@ -3675,11 +3750,20 @@ Current aspect ratio:
 Current aspect ratio: Show default
 == 現在のアスペクト比：デフォルトを表示
 
+Current clan: %s
+== 現在のクラン：%s
+
 Current cut is invalid or already added
 == 現在のカットは無効か、すでに追加されています
 
+Current dummy tee
+== 現在のダミー
+
 Current file
 == 現在のファイル
+
+Current main tee
+== 現在のメインTee
 
 Current rescue mode: %s
 == 現在のレスキューモード：%s
@@ -3713,6 +3797,9 @@ Custom
 
 custom
 == カスタム
+
+Custom (draft)
+== カスタム（下書き）
 
 Custom API key
 == カスタム API キー
@@ -4023,8 +4110,8 @@ Debug tile layer clipping.
 Debug websockets
 == WebSocket をデバッグ
 
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
-== クライアントがダウンロードするスキンを決め、プレフィックスを付けてプレフィックス付きスキン変種を読み込むこともできます。
+Decides which skins the client downloads and whether list rows show release dates and authors.
+== クライアントがどのスキンをダウンロードするか、リスト行に公開日と作者を表示するかを決めます。
 
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 == 専用 WebSocket エンドポイント（空欄なら wss://qmclient.icu/ws を使用）
@@ -4094,6 +4181,9 @@ Default appearance profile migration version
 
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
 == 時間のデフォルト表示モード：ゲーム/ラウンドタイマーまたはブロードキャスト。0 = ゲーム/ラウンドタイマー、1 = ブロードキャスト、2 = 0+1、3 = なし
+
+Default eyes when joining a server
+== サーバー参加時の表情
 
 Default input open failed
 == デフォルト入力のオープンに失敗
@@ -4167,6 +4257,9 @@ Delete folder
 Delete group
 == グループを削除
 
+Delete identity
+== IDを削除
+
 Delete screenshot
 == スクリーンショットを削除
 
@@ -4178,6 +4271,9 @@ Delete selected items
 
 Delete this preset
 == このプリセットを削除
+
+Delete wheel
+== ホイールを削除
 
 Deleted
 == 削除しました
@@ -4316,6 +4412,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 
 Direction Keys
 == 方向キー
+
+Directory changed
+== ディレクトリを変更しました
+
+Directory migration cancelled; the old directory is still active
+== ディレクトリの移動をキャンセルしました。古いディレクトリが引き続き使用されます。
+
+Directory unchanged
+== ディレクトリは変更されていません
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== ディレクトリは変更されていません: %d 個のファイルを移動し、%d 個が失敗しました。再試行するか、別のフォルダーを選択してください。
 
 disable
 == 無効
@@ -4608,11 +4716,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 選択した透かしをドラッグして移動します。元の画像は保持されます。
 
+Drag the Tee avatar to another category to move this friend.
+== Tee のアバターを別のカテゴリにドラッグして、このフレンドを移動します。
+
 Drag the three sliders; master scales the other two.
 == 3 つのスライダーをドラッグします。マスターは残り 2 つの音量をまとめて増減させます。
-
-Drag to another category to move this friend.
-== 別のカテゴリにドラッグして、このフレンドを移動します。
 
 Drag to pan, scroll to zoom
 == ドラッグで移動、ホイールで拡大・縮小
@@ -4876,10 +4984,10 @@ Dummy name plate strength line Y offset
 == ダミーネームプレート強度行 Y オフセット
 
 Dummy name plate title X offset
-== ダミーのネームプレートの称号の X オフセット
+== ダミーネームプレートのタイトル X オフセット
 
 Dummy name plate title Y offset
-== ダミーのネームプレートの称号の Y オフセット
+== ダミーネームプレートのタイトル Y オフセット
 
 Dummy skin
 == ダミースキン
@@ -4901,6 +5009,9 @@ Dummy skin queue max length
 
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
 == ダミースキンキューの切替間隔（ミリ秒、0=時刻によるローテーションなし）
+
+Dummy tee
+== 分身
 
 Dummy window size
 == ダミーウィンドウサイズ
@@ -4973,6 +5084,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == ダイナミックアイランド接続アイコンのカスタム色
+
+E.g. @yourname
+== 例：@yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == 各サービスにはそれぞれのAPIキーとネットワーク接続が必要です。キーを変えたらテスト翻訳をもう一度実行してください。
@@ -5076,6 +5190,9 @@ Elevated
 Emoji completion
 == 絵文字補完
 
+Emote
+== エモート
+
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 == エモートとバインディングホイールのアニメーション時間（ms、0=アニメーションなし、1000=1 秒）
 
@@ -5117,6 +5234,9 @@ Enable "Map progress bar" and choose its location: Standalone, Player stats or D
 
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
 == 「他のプレイヤーの未予測ゴーストを表示」をオンにし、予測ゴーストと未予測ゴーストの不透明度を調整します。
+
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
+== 「スキン切り替えアニメーション」をオンにして、種類、範囲、時間、イージング、強さを選びます。
 
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 == 「ゴール前に名前を変えてみる」をオンにして、ゴール時の名前を入力し、ゴールまで走って試してください。
@@ -5207,9 +5327,6 @@ Enable custom prediction margin when frozen
 
 Enable custom procedural entity colors
 == プロシージャルエンティティのカスタム色を有効化
-
-Enable Deleting
-== 削除を有効化
 
 Enable Discord RPC (requires restart)
 == Discord RPC を有効化（再起動が必要）
@@ -5306,9 +5423,6 @@ Enable in-game touch controls
 
 Enable Jelly Tee
 == ジェリー Tee を有効化
-
-Enable KCP/legacy transport statistics query and sample output
-== KCP/レガシー転送統計クエリとサンプル出力を有効にする
 
 Enable keyboard shortcuts in replay player
 == リプレイプレーヤーでキーボードショートカットを有効にする
@@ -5493,9 +5607,6 @@ Enable the badges you want; tune the nameplate size where it overlaps the game v
 Enable the DDRace elements you use and set their scale.
 == 使う DDRace 要素を有効にし、その拡大率を設定します。
 
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
-== 好みの効果を有効にしてください。遠くのプレイヤーが見えにくい場合はミニ Tee をオフにします。
-
 Enable the finished indicator and wait for player data
 == クリア表示を有効にし、プレイヤーデータの取得をお待ちください
 
@@ -5534,9 +5645,6 @@ Enable tile outlines
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == 軌跡を有効にして長さとフェードを選び、画面がごちゃつくなら他プレイヤーの軌跡はオフにします。
-
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
-== UDP KCP 転送ネゴシエーションを有効にする（古いクライアントはレガシー UDP を維持、ホットスイッチフォールバック）
 
 Enable UI runtime v2 debug logging
 == UI ランタイム v2 デバッグログを有効化
@@ -5643,11 +5751,17 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == 1～255 の CP 番号を入力してください。
 
+Enter a folder name
+== フォルダー名を入力してください
+
 Enter a phrase.
 == フレーズを入力してください。
 
 Enter a player or clan name first
 == 先にプレイヤー名またはクラン名を入力してください
+
+Enter a preset name
+== プリセット名を入力してください
 
 Enter a valid group name (other than none)
 == 有効なグループ名を入力してください（none 以外）
@@ -5868,8 +5982,8 @@ Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == 展開済みの個別調整セクション（形式: stableId=1;stableId2=0;）
 
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
-== 実験的機能。KCP が無効でサーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大3倍になり、下りの損失や遅れて届く複製の影響は残ります。
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+== 実験的機能。サーバーが PingEx に対応している場合、メイン接続のプローブ応答統計に基づき、その後の送信 UDP パケットに複製を追加します。上り通信量は最大三倍になり、下りの損失や遅れて届く複製の影響は残ります。
 
 Explode
 == 分解表示
@@ -6132,9 +6246,6 @@ Favorite icon color
 Favorite map
 == お気に入りのマップ
 
-Favorite maps
-== お気に入りのマップ
-
 Favorite server
 == お気に入りサーバー
 
@@ -6194,6 +6305,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 接続コマンドと参加コマンドの欄を入力し、複数のコマンドはセミコロンで区切ります。サーバーの準備ができていないときは遅延を増やしてください。
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== アドレスで絞り込みます。部分一致に対応。例: 127.0.0.1:8303
 
 Filter by group
 == グループで絞り込む
@@ -6300,6 +6414,9 @@ Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 人数の多いサーバーでは行の高さを固定にし、ホイールでスクロールして表示します
 
+Flag
+== 国旗
+
 Flag captured
 == フラッグ奪取完了
 
@@ -6329,6 +6446,9 @@ Folder
 
 Folder Link
 == フォルダリンク
+
+Folder name
+== フォルダー名
 
 Follow
 == フォロー
@@ -6591,6 +6711,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == フレンドのみ
 
+From
+== 移動元
+
 Front
 == 正面
 
@@ -6744,6 +6867,9 @@ Ghost active
 Ghost active (%d)
 == ゴースト有効（%d）
 
+Ghost directory
+== ゴーストディレクトリ
+
 Ghost ready
 == ゴースト準備完了
 
@@ -6852,6 +6978,9 @@ Glow range
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == グリフのラスタライズ: 0=同期のみ、1=バックグラウンド CPU ワーカーで先読み、2=バックグラウンド GPU カバレッジで先読み（表示中のテキストは常に同期）
 
+Go
+== 移動
+
 Go back one marker
 == マーカーを1つ戻る
 
@@ -6920,6 +7049,9 @@ Gradient horizontal position
 
 Gradient range
 == グラデーションの範囲
+
+Gradient settings
+== グラデーション設定
 
 Gradient type
 == グラデーションの種類
@@ -7041,8 +7173,14 @@ Hammer swing
 Hammer: %s
 == ハンマー：%s
 
+Hammering another player copies their corresponding skin
+== 他のプレイヤーをハンマーで殴ると、そのプレイヤーのスキンをコピーできます
+
 Handwriting
 == 手書き
+
+Happy
+== 喜び
 
 Has people playing
 == プレイヤーがいる
@@ -7518,6 +7656,12 @@ Icons
 Identity
 == アイデンティティ
 
+Identity composer
+== IDコンポーザー
+
+Identity name
+== ID名
+
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == 1 の場合、接続時に一度だけ自動録画を開始します。0 の場合、ゲーム終了後に自動録画が再開されます。
 
@@ -7659,29 +7803,11 @@ Inactive color
 Include chat in the recording.
 == 録画にチャットを含めます。
 
-Include clan when saving/loading config preset
-== 設定プリセットの保存/読み込み時にクランを含める
-
-Include color when saving/loading config preset
-== 設定プリセットの保存/読み込み時に色を含める
-
-Include country flag when saving/loading config preset
-== 設定プリセットの保存/読み込み時に国旗を含める
-
-Include emoticon when saving/loading config preset
-== 設定プリセットの保存/読み込み時に絵文字を含める
-
 Include game audio in the recording.
 == 録画にゲーム音声を含めます。
 
-Include name when saving/loading config preset
-== 設定プリセットの保存/読み込み時に名前を含める
-
 Include seconds in local time display
 == ローカル時刻表示に秒を含める
-
-Include skin when saving/loading config preset
-== 設定プリセットの保存/読み込み時にスキンを含める
 
 Include Team 0
 == Team 0 を含める
@@ -7751,9 +7877,6 @@ Infinite hook for super players on/off.
 
 Infinity symbol
 == 無限記号
-
-Info
-== 情報
 
 Info Messages
 == 情報メッセージ
@@ -7940,6 +8063,9 @@ Invalid option '%s'
 
 Invalid or duplicate configuration path.
 == 設定ファイルのパスが無効または重複しています。
+
+Invalid path
+== 無効なパス
 
 Invalid player target '%s'
 == 無効なプレイヤー指定「%s」
@@ -8223,6 +8349,9 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
 
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== 練習用の救助、チェックポイント、練習ワールドの再開始、テレポート、録画、練習メニューを開くキー。
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 二つ目の tee 用のキー。切り替え、ジャンプ・射撃・フック、そして自分の動きのコピーです。
 
@@ -8445,11 +8574,11 @@ Leave empty to disable
 Leave empty to join public room
 == 空欄にして公開ルームに入室
 
+Leave empty to keep the current name
+== 空欄のままにすると現在の名前を維持します
+
 Leave empty to use default prompt
 == 空欄にしてデフォルトプロンプトを使用
-
-Leave empty to use the default directory. Relative paths use the config directory.
-== 空欄の場合は既定の保存先を使います。相対パスの基準は設定フォルダーです。
 
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 通常のサーバーではオフのままに。自動切り替えが武器キーを上書きするため、撃つ前に武器が変わることがあります。
@@ -8484,6 +8613,15 @@ Left/right channel width
 Legacy bind script
 == 旧式のバインドスクリプト
 
+Legacy bind wheels could not be migrated.
+== 旧版バインドホイールを移行できませんでした。
+
+Legacy bind wheels migrated.
+== 旧版バインドホイールを移行しました。
+
+Legacy keys found, but their cfg files could not be imported.
+== 旧版キーは見つかりましたが、対応する cfg ファイルをインポートできませんでした。
+
 Legacy option: connections that skip TLS verification are rejected
 == 旧オプション：TLS 検証を省略する接続は拒否されます
 
@@ -8495,6 +8633,9 @@ Legacy settings card collapse states migrated
 
 Legacy team colors
 == 旧バージョンのチームカラー
+
+Legacy wheel
+== 旧版ホイール
 
 Length
 == 長さ
@@ -8565,6 +8706,9 @@ Links open in the system browser.
 Links to related project and community websites.
 == 関連プロジェクトやコミュニティサイトへのリンクです。
 
+List
+== リスト
+
 List all commands that are available in practice mode
 == プラクティスモードで使用可能なすべてのコマンドを一覧表示
 
@@ -8603,9 +8747,6 @@ List friends
 
 List friends first in the spectator menu
 == 観戦メニューでフレンドを優先表示
-
-List KCP/legacy transport status and weak-network simulation metrics
-== KCP/レガシートランスポートステータスと弱体ネットワークシミュレーションメトリクスを一覧表示
 
 List local saves for current map (or specified map)
 == 現在のマップ（または指定マップ）のローカルセーブを一覧表示
@@ -8661,8 +8802,8 @@ LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
 == LLM 翻訳デフォルト同時実行数（スマート調整）
 
-Load
-== ロード
+Load an identity clan list entry
+== 個人アイデンティティのクランリスト項目を読み込む
 
 Load as ghost
 == ゴーストとして読み込む
@@ -8759,6 +8900,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == ローカルコンソールのログ分類フィルターマスク（ビットフラグ）
+
+Local Disk
+== ローカルディスク
 
 Local game mode statistics
 == ローカルゲームモード統計
@@ -8871,6 +9015,9 @@ Main Asset
 Main menu
 == メインメニュー
 
+Main tee
+== 本体
+
 Main-world ghost opacity
 == メインワールドゴーストの不透明度
 
@@ -8925,8 +9072,8 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 == Manage kaomoji chat shortcuts
 
-Manage profiles and add identity entries to bind menus
-== プロファイルを管理し、アイデンティティ項目をバインドメニューに追加
+Manage personal identities and add identity entries to bind menus
+== 個人アイデンティティを管理し、ID 項目をバインドメニューに追加
 
 Manage the skin rotation queue
 == スキンローテーションキューを管理
@@ -9153,6 +9300,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == リモートコンソール認証の最大試行回数
 
+Max automatic screenshots
+== 自動スクリーンショットの最大数
+
 Max CSVs
 == 最大 CSV 数
 
@@ -9177,11 +9327,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == 凍結 Tee HUD の最大行数
 
-Max Screenshots
-== 最大スクリーンショット数
-
 Max size
 == 最大サイズ
+
+Max statboard screenshots
+== 統計ボードのスクリーンショット最大数
 
 Max stroke entries to keep
 == 保持する最大ストロークエントリ数
@@ -9327,9 +9477,6 @@ Menu panel color
 Menu panel opacity
 == メニューパネルの不透明度
 
-Menu type
-== メニューの種類
-
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 == このウィンドウ（ミリ秒）内で連続する同一の echo メッセージを統合する（0 で統合しない）
 
@@ -9371,6 +9518,15 @@ Microphone volume
 
 Microphone volume (percent)
 == マイク音量（パーセント）
+
+Migrate
+== 移行
+
+Migrate legacy
+== 旧版を移行
+
+Migrate legacy bind wheels
+== 旧版バインドホイールを移行
 
 Milliseconds to apply quick input early
 == クイック入力を早めるミリ秒数
@@ -9525,6 +9681,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == フレンドカテゴリを指定位置へ移動
 
+Move and switch
+== 移動して切り替え
+
 Move down (decrease priority)
 == 下へ移動（優先度を下げる）
 
@@ -9546,6 +9705,12 @@ Move to category
 Move up (increase match color priority)
 == 上へ移動（マッチ色の優先度を上げる）
 
+Moved %d files and removed %d duplicates
+== %d 個のファイルを移動し、%d 個の重複を削除しました
+
+Moved %d files to the new directory
+== %d 個のファイルを新しいディレクトリに移動しました
+
 Movement
 == 移動
 
@@ -9557,6 +9722,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == 移動ブロックと凍結領域の予測（実験的）
+
+Moving files... %d moved, %d failed
+== ファイルを移動中... %d 個移動済み、%d 個失敗
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 は共有向けで最も互換性が高く、MOV は編集ソフトの標準で ProRes に必須、MKV は可逆アーカイブ向けですが編集ソフトの対応は乏しいです。
@@ -9751,10 +9919,10 @@ Name plate strength line Y offset
 == ネームプレート強弱行 Y オフセット
 
 Name plate title X offset
-== ネームプレートの称号の X オフセット
+== ネームプレートのタイトル X オフセット
 
 Name plate title Y offset
-== ネームプレートの称号の Y オフセット
+== ネームプレートのタイトル Y オフセット
 
 Name plates offset
 == ネームプレートのオフセット
@@ -9762,11 +9930,11 @@ Name plates offset
 Name plates size
 == ネームプレートのサイズ
 
+Name shown in this list
+== この一覧に表示する名前
+
 Name to change to near finish (when qm_change_name_near_finish enabled)
 == ゴール付近で変更する名前（qm_change_name_near_finish が有効な場合）
-
-Name: %s
-== 名前：%s
 
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 == 文字効果をフル品質で保つネームプレート数。超えると人数に応じて効果層を減らします（大きいほど保持）
@@ -9912,6 +10080,12 @@ New features
 New features (unread)
 == 新機能（未読）
 
+New folder
+== 新しいフォルダー
+
+New identity
+== 新しいID
+
 New IME
 == 新しいIME
 
@@ -9938,6 +10112,9 @@ New version available
 
 New war group
 == 新しい戦争グループ
+
+New wheel
+== 新しいホイール
 
 Newest first
 == リリースが新しい順
@@ -10059,6 +10236,9 @@ No director players available
 No downloadable portable package for this version
 == このバージョンのポータブル版パッケージはまだありません
 
+No drives found
+== ドライブが見つかりません
+
 No empty team left.
 == 空いているチームはもうありません。
 
@@ -10071,14 +10251,17 @@ No entries yet
 No favorite maps yet
 == まだお気に入りマップはありません
 
-No filter
-== 指定なし
+No fields selected
+== フィールドが選択されていません
 
 No functions bound
 == 機能が割り当てられていません
 
 No input device available
 == 利用可能な入力デバイスがありません
+
+No legacy bind wheels found.
+== 旧版バインドホイールが見つかりません。
 
 No limit
 == 制限なし
@@ -10146,6 +10329,9 @@ No password
 No peer
 == ピアなし
 
+No player found with that exact name.
+== その正確な名前のプレイヤーは見つかりませんでした。
+
 No player nearby
 == 近くにプレイヤーがいません
 
@@ -10197,6 +10383,9 @@ No safe position found
 No saved maps found
 == 保存済みのマップが見つかりません
 
+No saved profiles available yet. Capture the current tee first.
+== 保存済みのIDはまだありません。先に現在のTeeをキャプチャしてください。
+
 No saved profiles available yet. Save one first.
 == 保存されたプロファイルはまだありません。先に保存してください。
 
@@ -10226,6 +10415,9 @@ No sounds match this search.
 
 No status bar items
 == ステータスバーアイテムがありません
+
+No subfolders
+== サブフォルダーなし
 
 No such savegame for this map
 == このマップに対応するセーブがありません
@@ -10265,6 +10457,12 @@ Normal message
 
 Normal message text gradient color
 == 通常メッセージ文字グラデーション色
+
+Not added
+== 未追加
+
+Not applied
+== 適用しない
 
 not bound
 == 未割り当て
@@ -10452,6 +10650,9 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 == カスタムTeeの色にのみ影響します。
 
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
+== フォールバックのデフォルトスキンと凍結忍者スキンにのみ影響します。対応するプレフィックス付きスキンが必要です。
+
 Only allow authorized clients to vote
 == 認証されたクライアントのみ投票を許可
 
@@ -10469,6 +10670,9 @@ Only save improvements
 
 Only show after joining a team
 == チーム参加後にのみ表示
+
+Only show favorite maps
+== お気に入りマップのみ表示
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == フレンドやチームのフィルターに関係なく、自分への呼びかけ、ささやき、自分の発言のみ表示。システムメッセージとミュート設定は維持
@@ -10506,8 +10710,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == 他チームのTeeとネームプレートの不透明度
 
-Open a bind menu (identity, chat, assets, custom)
-== バインドメニューを開く（アイデンティティ、チャット、アセット、カスタム）
+Open
+== 開く
+
+Open a bind wheel by id
+== ID でバインドホイールを開く
+
+Open a drive first
+== 先にドライブを開いてください
 
 Open a link to join the community.
 == リンクを開いてコミュニティに参加できます。
@@ -10548,9 +10758,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== 名前変更ダイアログを開く
-
 Open settings
 == 設定を開く
 
@@ -10562,12 +10769,6 @@ Open standalone 3D bind editor workspace
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == カードを開いて必要な要素だけを有効にしてください。各オプションには描画内容の説明があります。
-
-Open the custom bind menu
-== カスタムバインドメニューを開く
-
-Open the directory that contains the configuration and user files
-== 設定ファイルとユーザーファイルを含むディレクトリを開く
 
 Open the directory to add custom assets
 == カスタムアセットを追加するディレクトリを開く
@@ -10590,23 +10791,20 @@ Open the folder containing screenshots
 Open the guide
 == ガイドを開く
 
+Open the legacy bind wheel containing all entries
+== すべてのエントリーを含む旧版バインドホイールを開く
+
 Open the local console appearance settings
 == ローカルコンソールの外観設定を開く
 
 Open the release page in a browser
 == リリースページをブラウザで開く
 
-Open the saves file
-== セーブファイルを開く
-
 Open the selected folder
 == 選択したフォルダを開く
 
 Open the selected screenshot
 == 選択したスクリーンショットを開く
-
-Open the settings file
-== 設定ファイルを開く
 
 OpenAI
 == OpenAI
@@ -10749,9 +10947,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output file name without extension.
 == 拡張子を除いた出力ファイル名です。
 
-Output KCP negotiation, fallback, and session lifecycle debug logs
-== KCP ネゴシエーション、フォールバック、セッションライフサイクルのデバッグログを出力
-
 Output resolution
 == 出力解像度
 
@@ -10773,12 +10968,6 @@ Overlay entities
 Overlay game tiles with opacity percentage
 == 不透明度パーセンテージでゲームタイルをオーバーレイ
 
-Override
-== 上書き
-
-Override current clan even if preset clan name is empty
-== プリセットのクラン名が空でも現在のクランを上書き
-
 Override Death Tile Entity Alpha (0-100)
 == デスタイルのエンティティアルファを上書き（0-100）
 
@@ -10794,9 +10983,6 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 Overview
 == 概要
 
-Overwrite clan even if empty
-== クランが空でも上書き
-
 Own hook line width
 == 自分のフックラインの幅
 
@@ -10808,6 +10994,9 @@ Pack name
 
 packets
 == パケット
+
+Pain
+== 痛み
 
 Panel
 == パネル
@@ -10986,6 +11175,9 @@ Personal best pending
 Personal best:
 == 自己ベスト：
 
+Personal identities
+== 個人アイデンティティ（Profiles）
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == ブロードキャストまたはゲーム/ラウンドタイマーに時間を表示する個人設定、タイマー s、s = broadcast はブロードキャスト、gametimer はゲーム/ラウンドタイマー、cycle はサイクル、both は両方、none はタイマーなし、空欄は現在のステータスを表示
 
@@ -11015,6 +11207,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == フレーズ
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== 「Stable」または「Preview」を選択し、「自動的に更新を確認」を有効または無効にしてから、「更新を確認」で更新パネルを開きます。
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == プリセット色かカスタム色を選び、次にウェイトを標準か太字から選びます。
@@ -11229,6 +11424,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == フックがフック不可の表面に当たったときに再生されます。
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== 検索ページのマスコットをクリックしたときに再生されます。3 つのバリエーションからランダムに選ばれます。
+
 Played when using the second jump in the air.
 == 空中で二段ジャンプを使ったときに再生されます。
 
@@ -11330,6 +11528,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == プレイヤーが押す背景 3D パーティクルの強度
+
+Player search failed.
+== プレイヤー検索に失敗しました。
 
 Player skin
 == プレイヤースキン
@@ -11637,6 +11838,9 @@ Preset %d
 Preset bar
 == プリセットバー
 
+Preset limit reached
+== プリセットの上限に達しました
+
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == libx264 でビデオをエンコードする際のプリセット、デフォルト 5 (medium)、0 は ultrafast、9 は placebo（最も遅い、非推奨）
 
@@ -11703,6 +11907,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == 固定の外観プリセットを確認して適用
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== プレビュービルドは不安定な場合があります。予期しない動作があれば「Stable」に戻してください。
+
 Preview built with %d skipped slot(s).
 == %d 個のスロットをスキップしてプレビューを生成しました。
 
@@ -11732,6 +11939,9 @@ Preview laser bodies, outlines, and impacts
 
 Preview loading…
 == プレビューを読み込み中…
+
+Preview mode
+== プレビューモード
 
 Preview path
 == パスをプレビュー
@@ -12062,9 +12272,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== QmClient 設定
 
 QmClient sidebar module collapse state
 == 栖夢サイドバーモジュール折りたたみ状態
@@ -12414,6 +12621,9 @@ Recent whisper
 Reclaim the last detached main or dummy Tee (default: main)
 == 前回分離したメインまたはダミーの Tee を取り戻す（既定: main）
 
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
+== 判定規則：同じキーが exec cfg と +bindwheel を同時に実行します。\ncfg は読み取り専用で、add_bindwheel / bindwheel 行のみをインポートします。
+
 Recommended settings
 == おすすめ設定
 
@@ -12633,6 +12843,9 @@ Remove all weapons
 Remove chat
 == チャットを削除
 
+Remove clan name from list
+== リストからクラン名を削除
+
 Remove friend
 == フレンドを削除
 
@@ -12674,9 +12887,6 @@ Remove war name:
 
 Removed %s from friends
 == %s をフレンドから削除しました
-
-Removed from this bind menu.
-== このバインドメニューから削除しました。
 
 Removes all bindwheel binds
 == すべてのバインドホイールバインドを削除
@@ -12831,6 +13041,12 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == 置換文字を、自作リストでは一致部分の UTF-8 バイト数だけ、公開リストでは文字数だけ繰り返します。オフなら一致部分ごとに 1 個だけ表示します。
 
+Replace
+== 置換
+
+Replace all
+== すべて置換
+
 Replace all friends
 == フレンドをすべて置き換える
 
@@ -12933,9 +13149,6 @@ Request to swap your tee with another team member
 Requesting to join the game
 == ゲームへの参加をリクエスト中
 
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
-== KCP 対応クライアントにセッションアップグレードを要求（グレースケール中はフォールバックのためにオフのまま）
-
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 == 判定時間中、タイル単位で小数第2位まで丸めた X 座標が一致すると強調します。通常は 0.03 タイルまでの差を許容します。
 
@@ -13035,12 +13248,6 @@ Reset stats when joining a server
 Reset to defaults
 == デフォルトにリセット
 
-Reset tooltip appearance
-== ツールチップの外観を初期化
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== ツールチップの外観をリセットすると、既定の文字サイズとバウンスアニメーションに戻ります。
-
 Reset tuning after each map change
 == マップ変更ごとにチューニングをリセット
 
@@ -13091,6 +13298,9 @@ Restore old single-segment hook collision line behavior
 
 Restore recommended
 == 推奨値に戻す
+
+Restore the applied skin queue preset
+== 適用中のスキンキュープリセットを復元
 
 Restore the practice world to the state it had when fast practice was enabled
 == 練習ワールドを高速練習を開始した時点の状態に戻す
@@ -13326,6 +13536,9 @@ Sat.
 Save
 == 保存
 
+Save (Ctrl+S)
+== 保存（Ctrl+S）
+
 Save a replay of the last defined amount of seconds
 == 最後に指定した秒数のリプレイを保存
 
@@ -13335,8 +13548,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == エディターを閉じる前にすべての変更を保存しますか？
 
-Save and apply
-== 保存して適用
+Save and bind
+== 保存して割り当て
 
 Save asset before closing?
 == 閉じる前にアセットを保存しますか？
@@ -13352,12 +13565,6 @@ Save changes
 
 Save changes back to this preset
 == 変更をこのプリセットに保存
-
-Save configuration
-== 設定を保存
-
-Save current queue as a new preset
-== 現在のキューを新しいプリセットとして保存
 
 Save drawings to a given csv file (defaults to map name)
 == 描画を指定の csv ファイルに保存（デフォルトはマップ名）
@@ -13376,9 +13583,6 @@ Save loaded; local record removed.
 
 Save loaded; the local record could not be removed.
 == セーブは読み込まれましたが、ローカルの記録を削除できませんでした。
-
-Save phrase
-== フレーズを保存
 
 Save player names in replay
 == リプレイにプレイヤー名を保存
@@ -13424,24 +13628,6 @@ Save unsent chat draft
 
 Save-function is disabled on this server
 == このサーバーではセーブ機能が無効です
-
-Save/Load Clan
-== クランを保存/読み込み
-
-Save/Load Colors
-== 色を保存/読み込み
-
-Save/Load Emote
-== エモートを保存/読み込み
-
-Save/Load Flag
-== 国旗を保存/読み込み
-
-Save/Load Name
-== 名前を保存/読み込み
-
-Save/Load Skin
-== スキンを保存/読み込み
 
 Saved
 == 保存しました
@@ -13623,6 +13809,9 @@ Search donor asset
 Search entries or reasons
 == 項目や理由を検索
 
+Search for a player by name below, or add one from the player list.
+== 下の検索欄でプレイヤー名を検索するか、プレイヤーリストから追加します。
+
 Search ghosts
 == ゴーストを検索
 
@@ -13638,11 +13827,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == マップ名・作者を検索
 
+Search mascot poke
+== 検索マスコットのつつき
+
 Search matches config names too, so qm_ queries find raw options.
 == 検索は設定名にも一致するため、qm_ で検索すると元のオプションが見つかります。
 
 Search online fonts…
 == オンラインフォントを検索…
+
+Search player name
+== プレイヤー名を検索
 
 Search players or clans
 == プレイヤー・クランを検索
@@ -13652,6 +13847,9 @@ Search results
 
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
+
+Search skins
+== スキンを検索
 
 Search, filter, and manage skins
 == スキンの検索・フィルター・管理
@@ -13667,6 +13865,9 @@ Searching
 
 Searching all map folders...
 == すべてのマップフォルダーを検索中…
+
+Searching...
+== 検索中…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == リアルタイムハンドシェイクで送信する Sec-WebSocket-Protocol
@@ -13853,6 +14054,9 @@ Serif
 
 Server
 == サーバー
+
+Server address filter
+== サーバーアドレスフィルター
 
 Server address to filter
 == フィルタリングするサーバーアドレス
@@ -14130,8 +14334,8 @@ Short pain voice
 Short server names
 == 短いサーバー名
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== QmClient の設定、プロファイル、敵対リスト、チャットバインドを開くショートカットと、設定パッケージ。
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== 設定ファイル、セーブファイル、設定ディレクトリ、個人ID、War List、チャットバインドを開くショートカットと、設定パッケージがあります。
 
 Shotgun
 == ショットガン
@@ -14703,6 +14907,9 @@ Show main-world ghost
 Show map details
 == マップの詳細を表示
 
+Show map name on screenshots
+== スクリーンショットにマップ名を表示
+
 Show map progress bar (beta)
 == マップ進行バーを表示（ベータテスト中）
 
@@ -14913,6 +15120,9 @@ Show practice timer
 Show pressed keys
 == 押されたキーを表示
 
+Show Qm antibot status
+== Qm のアンチボット状態を表示
+
 Show Qm badge
 == Qm バッジを表示
 
@@ -15114,6 +15324,9 @@ Show the speed needed to cross axis-aligned speedups in reverse, even when the e
 Show tiles layers from BG map
 == BG マップのタイルレイヤーを表示
 
+Show timestamp on screenshots
+== スクリーンショットにタイムスタンプを表示
+
 Show title backdrop
 == 称号の背景を表示
 
@@ -15285,6 +15498,9 @@ Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
 == グローバルおよびリージョナルラダーの上位ランクを i 位から表示（デフォルトは 1、-1 で最下位）
 
+Shows the unfreeze progress bar while the Tee is frozen.
+== ティーが凍結している間、解凍進行バーを表示します。
+
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 == 各 Tee がまだフックできるかを、名前の横のアイコンや数値で示します。
 
@@ -15378,6 +15594,9 @@ Skidding
 Skin
 == スキン
 
+Skin animation
+== スキンアニメーション
+
 Skin copying is only available for 0.6 skins
 == スキンのコピーは 0.6 スキンのみ対応しています
 
@@ -15404,6 +15623,9 @@ Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL
 
 Skin options
 == スキンオプション
+
+Skin outline
+== スキン輪郭
 
 Skin outline color
 == スキンアウトラインの色
@@ -15473,9 +15695,6 @@ Skin transition intensity
 
 Skin transition type
 == スキン切り替えタイプ
-
-Skin used for white feet base
-== 白い足のベースに使用するスキン
 
 Skin: %s
 == スキン：%s
@@ -15629,6 +15848,9 @@ Solo split leave key
 
 Some fonts could not be loaded. Check the local console for details.
 == 一部のフォントを読み込めませんでした。詳細はローカルコンソールを確認してください。
+
+Some legacy bind wheels could not be migrated.
+== 一部の旧版バインドホイールを移行できませんでした。
 
 Some map images could not be loaded. Check the local console for details.
 == 一部のマップ画像を読み込めませんでした。詳細はローカルコンソールを確認してください。
@@ -15930,6 +16152,9 @@ Start recording a demo
 Start recording a video
 == 動画の録画を開始
 
+Start recording only on connect
+== 接続時のみ録画を開始
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == 高速練習ラインの録画を開始するか、一時停止後に再開します。録画は常に手動です。押すまで何も記録されません。
 
@@ -16179,6 +16404,9 @@ Support is optional; nothing here changes client behavior.
 Support ♥
 == サポート ♥
 
+Surprise
+== 驚き
+
 Swap
 == スワップ
 
@@ -16211,6 +16439,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 
 Switch on the status rows you need, then list the binds you want to watch.
 == 必要な状態スイッチをオンにし、監視したいbindをカスタムリストに入力します。
+
+Switch only
+== 切り替えのみ
 
 Switch opacity
 == 切り替え不透明度
@@ -16307,6 +16538,9 @@ System message text gradient color
 
 System prompt text color
 == システムプロンプトテキスト色
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter：適用 · 上下キー：選択
 
 Tactical
 == タクティカル
@@ -16740,6 +16974,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == コマンドが空、不完全、またはローカル設定行の上限を超えています。
 
+The configured directory is invalid
+== 設定されたディレクトリは無効です
+
 The downloaded file is not a valid demo
 == ダウンロードしたファイルは有効なデモではありません
 
@@ -16748,6 +16985,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == 指定された番号のエクストラメニューが有効になります。
+
+The folder name contains invalid characters
+== フォルダー名に無効な文字が含まれています
+
+The folder path is too long
+== フォルダーのパスが長すぎます
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == スキン準拠スタイルは読み込み済みのエンティティテクスチャを使用し、プロシージャルスタイルは現在の塗りと輪郭設定を表示します。
@@ -16761,6 +17004,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == レコーダーがリプレイを録画する FPS
 
+The identity menu is full.
+== IDメニューがいっぱいです。
+
 The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 == ランチャーのキーは発射モードを切り替えるだけで、どの表情を出すかは通常の表情キーで選びます。
 
@@ -16769,9 +17015,6 @@ The list only affects your client and is not shared with other players.
 
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == チャットで日本語・中国語・韓国語を入力するときに表示される IME 候補バーの見た目と動作。
-
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== ボタンや設定項目、バインド行にマウスを重ねたときに出るヒント吹き出しの見た目を設定します。
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == マップ進行バーは Gores マップでのみ伸びます。残りの 3 行はどのサーバーでも機能します。
@@ -16782,17 +17025,29 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 The name "default" is reserved.
 == 「default」という名前は予約されています。
 
+The new directory cannot be inside the old one, or contain it
+== 新しいディレクトリを古いディレクトリの内側に置いたり、古いディレクトリを含めたりすることはできません。
+
+The old directory is not safe to migrate automatically
+== 古いディレクトリは自動移動に適していません。
+
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == あなたがささやき中だったプレイヤーは、まだ再接続していないか退出しました。少し待つか、別の相手にささやいてください
 
 The preview does not show every weapon; check in game.
 == プレビューにはすべての武器が表示されません。ゲーム内で確認してください。
 
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
+== プレビューには自分・ダミー・他のプレイヤーの 3 サンプルが表示されます。ローカル輪郭は最初の 2 つ、他プレイヤー輪郭は 3 つ目に適用されます。
+
 The preview uses your own name and colors; other players may look different.
 == プレビューは自分の名前と色を使うため、他のプレイヤーは違って見える場合があります。
 
 The preview uses your own Tee; other players may look different.
 == プレビューは自分の Tee で表示されるため、他のプレイヤーでは見え方が異なります。
+
+The range decides whether only you, local Tees, or every visible player plays the animation.
+== 範囲は、自分だけ、ローカルの Tee、または表示中のすべてのプレイヤーでアニメーションを再生するかを決めます。
 
 The rank 1 demo is already downloaded
 == ランク1デモは既にダウンロード済みです
@@ -16815,8 +17070,14 @@ The server is running a non-standard tuning on a pure game type.
 The server rejected the map upload.
 == サーバーがマップのアップロードを拒否しました。
 
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
+== スキン接頭辞はフォールバックの既定スキンと凍結忍者スキンにのみ適用され、スキンブラウザや他のカードは元の名前のままです。
+
 The two keys that cast your vote: one for yes and one for no.
 == 投票用のキーは二つ。賛成用と反対用が一つずつです。
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== 更新チャンネル、自動更新確認、終了時のインストール動作、現在の更新状態。
 
 The watermarked screenshot was saved next to the original
 == ウォーターマーク付きのスクリーンショットを元画像の隣に保存しました
@@ -16875,9 +17136,6 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 == エディターに未保存のマップがあります。保存することをお勧めします。
 
-These effects are cosmetic and can cost a little performance on weaker GPUs.
-== これらの効果は見た目だけのもので、非力な GPU では少し性能を消費します。
-
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 == これらのオプションは独立しています。使う機能だけを有効にすると、チャットとスコアボードがすっきりします。
 
@@ -16908,11 +17166,26 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == この接続では接続中に名前を変更できません。保存された名前で再接続してください。
 
+This folder cannot be used as a media directory
+== このフォルダーはメディアディレクトリとして使用できません。
+
+This folder contains files. Choose whether to move them to the new directory.
+== このフォルダーにはファイルがあります。新しいディレクトリへ移動するか選択してください。
+
+This folder does not exist
+== このフォルダーは存在しません
+
 This friend has no player name. Switch to By clan to add them.
 == このフレンドにはプレイヤー名がありません。「クラン順」に切り替えて追加してください。
 
 This ID is not connected
 == この ID は接続されていません
+
+This identity has no atoms to bind.
+== このIDにはバインドできるアトムがありません。
+
+This is already the current directory
+== これはすでに現在のディレクトリです
 
 This is the master switch for all interface animations
 == すべてのインターフェースアニメーションの総合スイッチ
@@ -16928,6 +17201,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == これは自分の画面だけに影響します。投票はサーバーのルールに従います。
+
+This PC
+== このPC
 
 This person has disabled receiving whispers
 == このプレイヤーはささやきの受信を無効にしています
@@ -17202,6 +17478,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == 称号の波の強さ（0-3、0 = 無効）
 
+To
+== 移動先
+
 to check a server setting say /settings and setting's name, setting names are:
 == サーバー設定を確認するには /settings と設定名を入力します。設定名は次のとおりです:
 
@@ -17366,18 +17645,6 @@ Too many translation tasks
 
 Toolbox page
 == ツールボックスページ
-
-Tooltip bounce animation
-== ツールチップの弾むアニメーション
-
-Tooltip font size
-== ツールチップの文字サイズ
-
-Tooltip preview
-== ツールチップのプレビュー
-
-Tooltips
-== ツールチップ
 
 Top
 == 真上
@@ -17559,9 +17826,6 @@ Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
 == UDP 接続を確認中…
 
-Tune additional world and player effects
-== Tune additional world and player effects
-
 Tune in zone a variable to value
 == ゾーン a の変数を値にチューニング
 
@@ -17640,9 +17904,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 自分の座標を表示または他のプレイヤーの座標を表示をオンにし、次に X を表示と Y を表示を選びます。
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== 自分と dummy のスキンの輪郭か他のプレイヤーのスキンの輪郭をオンにして、太さと不透明度を調整します。カスタム Tee の色相切り替えがカスタムカラーを動かします。
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == 自由観戦カメラの平滑化をオンにして映画的平滑度を設定します。低いほど機敏、高いほどゆっくり流れます。
 
@@ -17673,11 +17934,11 @@ Turns controller input on and maps stick axes to aiming, with speed settings for
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 == 重要なサーバー案内や Echo メッセージを、チャット欄の一行ではなく短いポップアップで表示します。
 
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
-== ミニ Tee やゼリーのような Tee アニメーションなどの追加視覚効果を有効にします。
-
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 == ボイスチャットを有効にし、マイク、再生音量、音声検出、オーディオデバイスを設定します。
+
+Turns the Tee skin outline on or off.
+== Tee のスキン輪郭をまとめてオン/オフします。
 
 Tutorial
 == チュートリアル
@@ -17693,6 +17954,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == タイプ
+
+Type a folder path
+== フォルダーのパスを入力
 
 Type a map name or choose one from the list.
 == マップ名を入力するか、リストから選んでください。
@@ -18072,12 +18336,6 @@ Update ready to install
 Update sources are temporarily unavailable
 == 更新元は一時的に利用できません
 
-Updated this configuration.
-== この設定を更新しました。
-
-Updated this phrase.
-== フレーズを更新しました。
-
 Updates
 == 更新回数
 
@@ -18144,6 +18402,9 @@ Use 12-hour clock for local time
 Use a fixed prediction margin while frozen
 == 凍結中は固定の予測マージンを使用する
 
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== 再開始キーはすぐ押せる位置に置き、録画キーは移動操作から離してください。
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし
 
@@ -18152,9 +18413,6 @@ Use alternative world tick calculation making hooks behave as if all players hav
 
 Use animated title style (overrides qm_title_color_mode)
 == タイトルのアニメーションスタイルを使う（qm_title_color_mode を上書き）
-
-Use colored skins for frozen tees
-== 凍結 Tee にカラースキンを使用
 
 Use compact list view for config variables
 == 設定変数にコンパクトリスト表示を使用
@@ -18168,8 +18426,8 @@ Use current map as background
 Use current name
 == 現在の名前を使用
 
-Use current settings
-== 現在の設定を使用
+Use current skin and colors
+== 現在のスキンと色を使用
 
 Use custom chat bubble colors
 == チャット吹き出しにカスタムカラーを使用
@@ -18306,6 +18564,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == `add_favorite` の前にこれを使用してお気に入りをグループ化します。`end_favorite_group` で終了します
 
+Use this folder
+== このフォルダーを使用
+
 Use warlist colors instead of regular colors
 == 通常の色の代わりに敵対リストの色を使用
 
@@ -18314,6 +18575,9 @@ Use warlist groups for indicator
 
 Use your latest input in local prediction before the next tick so movement appears sooner.
 == 次のティックを待たずに最新の入力を手元の予測に反映し、動きを早く表示します。
+
+Use your own colors on the frozen ninja skin
+== 凍結時の忍者スキンに自分の色を使う
 
 Uses the active action with the current aiming position.
 == 現在の照準位置でアクティブアクションを使用します。
@@ -18690,6 +18954,9 @@ Watermark
 Watermark editor
 == 透かしエディター
 
+Watermark position
+== 透かしの位置
+
 Wave
 == ウェーブ
 
@@ -18798,8 +19065,14 @@ Wheel
 Wheel distance per tick; hold Alt for 3x
 == ホイール目盛りごとの移動距離。Alt で 3 倍
 
+Wheel name
+== ホイール名
+
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
 == ホイールのスクロール感：0=オリジナル（1ティックごとにリセット）、1=スムーズ（速度を引き継ぐ）、2=スプリング
+
+Wheel style
+== ホイールスタイル
 
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == 他のプレイヤーが本体かダミーをハンマーで解凍すると、もう一方が接続中で生存している場合に限り、その左上か右上にランダムに通知を表示します。
@@ -19356,9 +19629,6 @@ Your movements are not taken into account when calculating the line colors
 Your nickname '%s' is already used (%d points). Do you still want to use it?
 == ニックネーム '%s' は既に使用されています（%d ポイント）。それでも使用しますか？
 
-Your profile
-== あなたのプロフィール
-
 Your skin
 == 自分のスキン
 
@@ -19617,6 +19887,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == チャット、スコアボード、調整ゾーンの便利な設定。
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== カスタムテーマは themes ディレクトリに置き、ファイルを追加したら更新してください。設定・セーブ・プロファイルのファイル位置は「設定ファイル」カードにあります。
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == 歌詞を表示する音楽ソースを有効にします。
 
@@ -19649,12 +19923,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == 表示対象は Tee の色とアイコンの両方に適用されます。各アイコンは方向キー表示と独立して切り替えられます。
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== 更新レートとフレームレートの上限は画像ページへ移しました。描画設定の隣にあるべき項目で、ここには属しません。
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== 「メインメニューをスキップ」にチェックを入れ、「設定ファイル」や「テーマディレクトリ」から各場所を開けます。
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== 「メインメニューをスキップ」にチェックを入れ、「テーマ」見出しの横にあるフォルダーアイコンで themes ディレクトリを開き、更新アイコンで再スキャンします。
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19669,8 +19939,8 @@ Use cl_show_perf 1 to show the panel.
 == cl_show_perf 1 を入力するとパネルが表示されます。
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== メインメニューをスキップするか、コミュニティのマップタグ、起動時のクラッシュレポート、設定・セーブ・テーマのフォルダを開く入口です。
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== メインメニューをスキップするかどうか、メニューテーマの一覧と themes フォルダーのショートカット。
 
 [Collision hitbox]
 All players

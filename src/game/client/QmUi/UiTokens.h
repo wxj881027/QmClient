@@ -113,6 +113,9 @@ namespace ui_token::color
 	// 收藏星与好友名的颜色；两者不随主题强调色变，玩家靠颜色认人。
 	inline constexpr ColorRGBA FAVORITE{1.0f, 0.85f, 0.0f, 1.0f};
 	inline constexpr ColorRGBA FRIEND{0.95f, 0.45f, 0.62f, 1.0f};
+	// 观战者（SPEC）标签：复用服务器列表延迟色带中段（约 150ms）的黄色，
+	// 让「非玩家」在玩家行里与延迟数字共用同一档可读黄色。
+	inline constexpr ColorRGBA SPECTATOR{1.0f, 0.90f, 0.0f, 1.0f};
 	// 列表分组标题的底色层，比普通行更弱，只用来区分组与组。
 	inline constexpr ColorRGBA SURFACE_SUBHEADER{0.0f, 0.0f, 0.0f, 0.15f};
 
@@ -174,6 +177,18 @@ namespace ui_token::color
 	inline ColorRGBA UiColorAccent(ColorRGBA UiColor, float AlphaScale)
 	{
 		return UiColor.WithAlpha(std::clamp(UiColor.a * AlphaScale, 0.0f, 1.0f));
+	}
+
+	// 在两个颜色之间做受控色相/明度偏转，保留基色透明度。toast 这类
+	// 「界面底色 + 语义指引」的表面统一走这里，不在调用点写 lerp 系数。
+	inline ColorRGBA UiColorMix(ColorRGBA Base, ColorRGBA Tint, float Amount)
+	{
+		const float T = std::clamp(Amount, 0.0f, 1.0f);
+		return ColorRGBA(
+			Base.r + (Tint.r - Base.r) * T,
+			Base.g + (Tint.g - Base.g) * T,
+			Base.b + (Tint.b - Base.b) * T,
+			Base.a);
 	}
 } // namespace ui_token::color
 
@@ -306,7 +321,28 @@ namespace ui_token::map_preview
 {
 	inline constexpr ColorRGBA BACKDROP{0.055f, 0.065f, 0.085f, 1.0f};
 	inline constexpr ColorRGBA PLACEHOLDER_ICON{0.55f, 0.58f, 0.62f, 1.0f};
+	// 预览框右上角工具按钮：不占布局，只在悬浮/启用时提供轻量反馈。
+	inline constexpr float TOOL_BUTTON_SIZE = 18.0f;
+	inline constexpr float TOOL_BUTTON_ICON_SIZE = 10.0f;
+	// 与 spacing::SM 同值；本命名空间位于 spacing 定义之前，不能直接引用。
+	inline constexpr float TOOL_BUTTON_MARGIN = 8.0f;
+	// 左下角操作提示压在地图上：低透明度底 + 地图模糊，避免整块挡图。
+	inline constexpr float HINT_SURFACE_ALPHA = 0.42f;
+	// 滚轮缩放的目标值按指数趋近，单格滚轮不再一帧跳 1.25 倍。
+	inline constexpr float ZOOM_SMOOTH_SECONDS = 0.07f;
 } // namespace ui_token::map_preview
+
+// Tee 落水预览：背板内用实体层 tile 拼出底部地板墙与上方 freeze 区域。
+// 比例都以预览框自身尺寸为基准，不在调用点写死像素。
+namespace ui_token::tee_preview
+{
+	inline constexpr float HEIGHT_ROWS = 9.0f;
+	// 与游戏内实体层一致的 32 单位 tile；按界面缩放只做整数倍。
+	inline constexpr float TILE_SIZE = 32.0f;
+	// 三层实体地板：Tee 站在墙顶，向下发射的冻结星星也有足够空间显示。
+	inline constexpr int FLOOR_ROWS = 3;
+	inline constexpr float TEE_HEIGHT_TILES = 2.0f;
+} // namespace ui_token::tee_preview
 
 namespace ui_token::tag
 {
@@ -611,7 +647,6 @@ namespace ui_token::control
 	inline constexpr float ICON_INK_RATIO = 0.8f;
 	// 输入框尾部单位/后缀相对正文的比例，沿用既有观感，只留这一处。
 	inline constexpr float SUFFIX_RATIO = 0.82f;
-
 	// 控件左右内边距：至少一个 XS，随正文放大（0.5 字号）。
 	constexpr float PadX(const float BodySize) { return std::max(spacing::XS, BodySize * 0.5f); }
 	// 控件上下内边距：由「行高 - 正文字号」的一半得出，保证文字垂直居中。
@@ -670,6 +705,10 @@ namespace ui_token::control
 	inline constexpr float SWITCH_HALO_RATIO = 40.0f / 32.0f;
 	inline constexpr float SWITCH_HALO_PRESS_ALPHA = 0.12f;
 	inline constexpr float SWITCH_OUTLINE_RATIO = 2.0f / 32.0f;
+	// 按住滑块拖拽时，命中区向外扩一档，避免细轨道上的小圆点难以抓住；
+	// 位移超过阈值才进入拖拽，未移动的点击仍走原来的二值切换。
+	constexpr float SwitchKnobHitGrow(const float TrackHeight) { return std::max(1.0f, TrackHeight * 0.16f); }
+	constexpr float SwitchDragThreshold(const float TrackHeight) { return std::max(1.0f, TrackHeight * 0.12f); }
 	// 圆形多选指示器：直径按行高派生，外圈描边与选中实心圆都按直径取比例。
 	inline constexpr float CIRCLE_CHECK_DIAMETER_RATIO = 0.62f;
 	inline constexpr float CIRCLE_CHECK_BORDER_RATIO = 0.09f;
@@ -758,11 +797,36 @@ namespace ui_token::settings
 
 	// 间距语义三档。以前各卡自己乘 0.35/0.4/0.5/0.6/0.75/1.15，或者写 +2.0/+5.0，
 	// 结果同一张卡里相邻两行的距离和「行距」没有关系。现在只允许选档位：
-	//   SubRowGap  —— 缩进后的子行（第二层内容），比常规行距紧一档；
+	//   SubRowGap  —— 缩进后的子行（第二层内容），与常规行距同档；
 	//   RowGap     —— 相邻两行（= 页面行距本身）；
 	//   SectionGap —— 卡片内两个分区之间（= 原来的 m_SectionGap，2 倍行距）。
 	// 参数一律传已经算好的 LineSpacing（含 UiScale），这里不再引入新的绝对像素。
-	constexpr float SubRowGap(const float LineSpacing) { return LineSpacing * 0.5f; }
+	// 从属行行距：与卡片主行完全同档。层级由左缩进表达，行距再压紧会让
+	// 输入框/下拉框这类高控件在动画中互相挤压。
+	constexpr float SubRowGap(const float LineSpacing) { return LineSpacing; }
+	// 从属行左缩进：约两个字宽。CJK 两个字、拉丁字母约四个字母，视觉上落在同一档。
+	// 由字号推导，不写死像素，跟随 UI 缩放。
+	constexpr float SubRowIndent(const float FontSize) { return FontSize * 2.0f; }
+	// 从属行收起到这个系数以下后不再提交绘制：行高已经压得很低，继续画只会
+	// 让上下两行文字叠在一起；此时透明度也已接近 0，直接停画不会出现跳变。
+	inline constexpr float SUB_ROW_DRAW_CUTOFF = 0.35f;
+	// 从属行的完整样式：缩进（中文 2 字 / 拉丁约 4 字母）与行前距一起交给
+	// SettingsDependentRows，调用点不再手写 SubRowIndent/SubRowGap 或改 CUIRect。
+	struct SSubRowStyle
+	{
+		float m_Indent;
+		float m_Gap;
+		// 已由 Flow 取到整行、但内容需要自行排版时，用它统一套缩进。
+		void Apply(CUIRect &Row) const
+		{
+			Row.x += m_Indent;
+			Row.w = std::max(0.0f, Row.w - m_Indent);
+		}
+	};
+	constexpr SSubRowStyle MakeSubRowStyle(const float FontSize, const float LineSpacing)
+	{
+		return {SubRowIndent(FontSize), SubRowGap(LineSpacing)};
+	}
 	constexpr float RowGap(const float LineSpacing) { return LineSpacing; }
 	// 分区之间：两倍行距（没写进注释清单里的那一条，语义见上方说明）。
 	constexpr float SectionGap(const float LineSpacing) { return LineSpacing * 2.0f; }
@@ -770,6 +834,77 @@ namespace ui_token::settings
 	// 这个档位只该出现在「卡尾动作」，不要拿来当行间或普通分区。
 	constexpr float ActionGap(const float LineSpacing) { return LineSpacing * 4.0f; }
 } // namespace ui_token::settings
+
+namespace ui_token::toast
+{
+	inline constexpr float HEIGHT = 36.0f;
+	inline constexpr float PADDING_X = 16.0f;
+	inline constexpr float GAP = 6.0f;
+	inline constexpr float BOTTOM_MARGIN = 24.0f;
+	inline constexpr float MIN_WIDTH = 180.0f;
+	inline constexpr float MAX_WIDTH = 460.0f;
+	inline constexpr float ACTION_HEIGHT = 24.0f;
+	// Toast 只比界面底色深一小档：它仍是界面的一部分，不是独立黑色浮层。
+	inline constexpr float SURFACE_DARKEN = 0.92f;
+	inline constexpr float SURFACE_ALPHA = 0.94f;
+	inline constexpr float KIND_TINT = 0.10f;
+	inline constexpr float BORDER_TINT = 0.28f;
+	inline constexpr float BORDER_ALPHA = 0.26f;
+} // namespace ui_token::toast
+
+// 全局搜索页的独立输入条：空查询时是居中的大号搜索条，提交后固定在结果区底部。
+// 这里只放搜索页自身的尺寸与比例；颜色、表面和描边继续走全局控件/输入框主题。
+namespace ui_token::global_search
+{
+	// 空态搜索条：居中、约占内容区七成宽，并用最大/最小宽度兜住宽屏与窄屏。
+	inline constexpr float HERO_WIDTH_RATIO = 0.72f;
+	inline constexpr float HERO_MIN_WIDTH = 360.0f;
+	inline constexpr float HERO_MAX_WIDTH = 900.0f;
+	inline constexpr float HERO_HEIGHT_RATIO = 3.0f; // × 正文字号
+	inline constexpr float HERO_FONT_RATIO = 1.35f; // × 正文字号
+	inline constexpr float HERO_MIN_HEIGHT = 44.0f;
+	inline constexpr float HERO_MAX_HEIGHT = 92.0f;
+
+	// 结果态搜索条：固定在底部，略窄于空态，让结果区保留更多纵向空间。
+	inline constexpr float DOCKED_WIDTH_RATIO = 0.68f;
+	inline constexpr float DOCKED_MIN_WIDTH = 320.0f;
+	inline constexpr float DOCKED_MAX_WIDTH = 820.0f;
+	inline constexpr float DOCKED_HEIGHT_RATIO = 1.95f;
+	inline constexpr float DOCKED_FONT_RATIO = 1.18f; // × 正文字号
+	inline constexpr float DOCKED_MIN_HEIGHT = 32.0f;
+	inline constexpr float DOCKED_MAX_HEIGHT = 56.0f;
+	// 页面 viewport 已含 PAGE_INSET，这里只再留一档常规缝，避免贴底输入条离底边过远。
+	inline constexpr float DOCKED_BOTTOM_MARGIN = spacing::SM;
+
+	// 结果区与底部输入条之间的缝；输入条移动时仍按目标位置裁结果区。
+	inline constexpr float RESULTS_GAP = 14.0f;
+
+	// 自动补全提示：「推荐词 + [Tab] 搜索」。键帽宽度由文字实测后夹取。
+	inline constexpr float HINT_GAP = 8.0f;
+	// 聚焦且为空时，推荐词右移留出光标位置；两种状态文字起点保持一致。
+	inline constexpr float HINT_CARET_GUTTER = 3.0f;
+	inline constexpr float HINT_KEY_PAD_X = 7.0f;
+	inline constexpr float HINT_KEY_MIN_WIDTH = 38.0f;
+	inline constexpr float HINT_KEY_HEIGHT_RATIO = 0.46f; // × 输入条高度
+	inline constexpr float HINT_TEXT_SIZE_RATIO = 0.86f; // × 小字字号
+	inline constexpr float SUGGESTION_ALPHA = 0.86f;
+	inline constexpr float HINT_ALPHA = 0.64f;
+
+	// 搜索页右下角吉祥物：尺寸按内容视口比例夹取，避免窄屏或超宽屏压过页面主体。
+	inline constexpr float MASCOT_SIZE = 88.0f;
+	inline constexpr float MASCOT_MARGIN = spacing::LG;
+	inline constexpr float MASCOT_FIELD_GAP = spacing::MD;
+	inline constexpr float MASCOT_MAX_VP_HEIGHT = 0.22f;
+	inline constexpr float MASCOT_MAX_VP_WIDTH = 0.16f;
+	inline constexpr float MASCOT_LOOK_RADIUS_RATIO = 2.2f; // × 吉祥物尺寸
+	// 结果态：吉祥物缩一档并贴住右下角，和更矮的底部输入条并排。
+	inline constexpr float MASCOT_DOCKED_SCALE = 0.78f;
+	inline constexpr float MASCOT_DOCKED_MARGIN = spacing::SM;
+	inline constexpr float MASCOT_FIELD_GAP_X = spacing::MD;
+	// 空态聊天气泡：内容为随机 Tips，最多一行。
+	inline constexpr float MASCOT_BUBBLE_GAP = spacing::XS;
+	inline constexpr float MASCOT_BUBBLE_MAX_WIDTH = 240.0f;
+} // namespace ui_token::global_search
 
 namespace ui_token::tee_preview
 {
@@ -813,8 +948,13 @@ namespace ui_token::list
 	inline constexpr int SKIN_QUEUE_MAX_VISIBLE_ROWS = 6;
 	// 预设栏下限：至少 2 行，避免只有 1 项时卡片塌成一条。
 	inline constexpr int PRESET_MIN_VISIBLE_ROWS = 2;
-	// 预设栏上限：3 行封顶，预设再多也滚动而不是把卡片拉高。
-	inline constexpr int PRESET_MAX_VISIBLE_ROWS = 3;
+	// 预设栏上限：5 行封顶；预设多时一次多看两条，仍由滚动条兜底。
+	inline constexpr int PRESET_MAX_VISIBLE_ROWS = 5;
+	// 行尾动作按钮：按钮边长按图标盒推导，图标墨迹与正文同字号。
+	// Bind 轮盘预设、选项、皮肤队列与预设栏共用这一档，避免同一列表里
+	// 一处图标大一档、一处小一档。
+	inline float TrailingActionSize(const float BodySize) { return control::IconBox(BodySize); }
+	inline float TrailingActionIconSize(const float BodySize) { return std::max(0.0f, BodySize); }
 	// 主题（菜单中的背景图）列表：原来 DoStart 的 RowsPerScroll 是 3，内容区由外层卡片
 	// 给多少吃多少，视图高度停不到整行上，最上/最下一行的胶囊会被切一半。现在最少 3 行
 	// （沿用原 RowsPerScroll 的设计意图，主题至少 3 个内置项，卡片不会因此变矮）、最多 8 行；
@@ -894,6 +1034,61 @@ namespace ui_token::list
 	}
 } // namespace ui_token::list
 
+// 服务器浏览器好友页的固定度量：分类表头、空态按钮与添加好友表单共用一套，
+// 不再让行高、按钮宽度和行距散落在 menus_browser.cpp 的布局代码里。
+namespace ui_token::server_browser
+{
+	// 本地服务器空态：标题到按钮只留一条窄缝，按钮按常规控件高度绘制。
+	inline constexpr float EMPTY_STATE_TITLE_HEIGHT = 16.0f;
+	inline constexpr float EMPTY_STATE_TITLE_BUTTON_GAP = 8.0f;
+	// 空态按钮是文本按钮：行高必须大于字号，才能形成可见的上下内边距。
+	inline constexpr float EMPTY_STATE_BUTTON_HEIGHT = 28.0f;
+	inline constexpr float EMPTY_STATE_BUTTON_FONT_SIZE = 14.0f;
+	// 空态动作按钮不再占满整行；宽度只比常规对话框按钮略宽。
+	inline constexpr float EMPTY_STATE_BUTTON_WIDTH = 280.0f;
+
+	// 好友/战队卡片行内动作图标（置顶、跟随、复制、删除）的统一尺寸。
+	inline constexpr float FRIENDS_ACTION_ICON_SIZE = 13.0f;
+	// 好友分类表头：动作图标与卡片置顶图标同档，高度 = 图标 + 上下内边距，
+	// 不再单独取更粗的一档把表头撑高。
+	inline constexpr float FRIENDS_CATEGORY_BUTTON_INSET = 3.0f;
+	inline constexpr float FRIENDS_CATEGORY_HEIGHT = FRIENDS_ACTION_ICON_SIZE + 2.0f * FRIENDS_CATEGORY_BUTTON_INSET;
+	inline constexpr float FRIENDS_CATEGORY_ROW_GAP = 2.0f;
+	// 好友卡（含搜索结果卡）圆角：比原来的小菜单档再软一档，跟随光环共用同一值。
+	inline constexpr float FRIENDS_CARD_RADIUS = radius::BASE;
+	// 服务器信息玩家卡片右侧的好友爱心：与旗标同高，单独留一个方形按钮槽，
+	// 不再把「点击整行加好友」藏在行点击里。
+	inline constexpr float PLAYER_CARD_HEART_SLOT_WIDTH = 20.0f;
+	inline constexpr float PLAYER_CARD_HEART_MARGIN_Y = 6.0f;
+	// 服务器信息「复制服务器信息」按钮：图标 + 文本的次级胶囊，行高高于普通
+	// 文本按钮，给上下留出明确内边距。
+	inline constexpr float INFO_COPY_BUTTON_HEIGHT = 26.0f;
+	inline constexpr float INFO_COPY_ICON_SIZE = 13.0f;
+	inline constexpr float INFO_COPY_ICON_GAP = 6.0f;
+
+	// 添加好友区：搜索框、结果行和操作按钮共用常规控件高度。
+	inline constexpr float FRIENDS_ADD_ROW_HEIGHT = 22.0f;
+	inline constexpr float FRIENDS_SEARCH_RESULT_CARD_HEIGHT = 36.0f;
+	inline constexpr float FRIENDS_SEARCH_RESULT_STATUS_HEIGHT = 12.0f;
+	inline constexpr float FRIENDS_SEARCH_RESULT_GAP = 2.0f;
+	// 搜索行左右内缩与「好友列表 → 结果卡」的顶部缝。此前这两个方向与底部留白
+	// 共用同一个 5，结果搜索框底边比状态栏地址输入框高出 3px。
+	inline constexpr float FRIENDS_SEARCH_SIDE_INSET = 5.0f;
+	inline constexpr float FRIENDS_SEARCH_TOP_GAP = 5.0f;
+	// 搜索行底部补距：叠加面板 PADDING(10) 后为 12，与状态栏「服务器地址」
+	// 输入框到面板底的留白同档（地址输入框下方另有 2px 内容余量）。
+	inline constexpr float FRIENDS_SEARCH_BOTTOM_INSET = 2.0f;
+
+	// 底部状态栏输入列（标签 + 输入框）的最大宽度：窗口再宽也不把搜索/地址
+	// 拉成整行长条，右侧仍留给在线人数与刷新/连接按钮。
+	inline constexpr float STATUS_FIELD_MAX_WIDTH = 380.0f;
+
+	// 社区筛选卡：标题 + 四行胶囊网格；展开进度只缩放内容高度，行几何不变。
+	inline constexpr float COMMUNITY_FILTER_ROW_HEIGHT = 13.0f;
+	inline constexpr int COMMUNITY_FILTER_VISIBLE_ROWS = 4;
+	inline constexpr float COMMUNITY_FILTER_TITLE_HEIGHT = 19.0f;
+} // namespace ui_token::server_browser
+
 // TClient 专属页面（字体/档案/配置/战争列表/状态栏/视觉/绑轮盘）的排版与动效事实。
 // 这些数值只服务 TClient 页，不进入通用设置页基调；页面内不再出现裸浮点。
 // 数值与迁移前逐一对应，不改公式，只把「这一个数是什么」写成名字。
@@ -954,43 +1149,61 @@ namespace ui_token::tclient
 	// —— 档案（Profiles）页 ——
 	namespace profiles
 	{
-		// 预览尺寸：Tee 与色块随按钮/行高成倍放大。
-		inline constexpr float PREVIEW_TEE_SCALE = 2.0f;
-		inline constexpr float PREVIEW_COLOR_SCALE = 2.0f;
-		// 占位十字：高度/宽度比例、线宽、圆角、图标尺寸。
-		inline constexpr float CROSS_HEIGHT_RATIO = 0.4f;
-		inline constexpr float CROSS_WIDTH_RATIO = 0.5f;
-		inline constexpr float CROSS_THICKNESS = 2.0f;
-		inline constexpr float CROSS_RADIUS = 1.0f;
-		inline constexpr ColorRGBA CROSS_COLOR{0.65f, 0.65f, 0.65f, 0.8f};
-		inline constexpr float CROSS_ICON_SIZE = 20.0f;
-		// Tee 预览向上偏移：帽檐容易越界，按 1/10 身高抬一点。
-		inline constexpr float TEE_OFFSET_DIVISOR = 10.0f;
-		// 色块圆角、国旗宽度倍数、三行预览的分行。
-		inline constexpr float COLOR_SWATCH_RADIUS = 2.0f;
-		inline constexpr float FLAG_WIDTH_SCALE = 2.0f;
-		inline constexpr float PREVIEW_ROW_DIVISOR = 3.0f;
-		inline constexpr float PREVIEW_ROW_SPAN = 3.0f;
-		inline constexpr float PREVIEW_RADIUS = 4.0f;
-		inline constexpr ColorRGBA OWN_PREVIEW_COLOR{1.0f, 1.0f, 1.0f, 0.035f};
-		inline constexpr ColorRGBA DUMMY_PREVIEW_COLOR{0.25f, 0.55f, 0.85f, 0.08f};
-		inline constexpr float PREVIEW_WIDTH_SCALE = 2.5f;
-		// 单行内联布局：按钮跨度、预览占宽比例、行内两段间距。
-		inline constexpr float INLINE_BUTTON_SPAN = 2.0f;
-		inline constexpr float INLINE_PREVIEW_WIDTH_RATIO = 0.55f;
-		inline constexpr float INLINE_ROW_GAP_COUNT = 2.0f;
-		// 卡片高度：展开/收起各按行高与行距的组合。
-		inline constexpr float EXPANDED_ROWS = 8.0f;
-		inline constexpr float EXPANDED_GAPS = 3.0f;
-		inline constexpr float COLLAPSED_ROWS = 4.0f;
-		// 「档案」按钮与列表：最小宽度/高度由标题宽与行高推导。
-		inline constexpr float PROFILES_BUTTON_MIN_SPAN = 4.0f;
-		inline constexpr float PROFILES_BUTTON_MAX_RATIO = 1.25f;
-		inline constexpr float LIST_MIN_WIDTH_ROWS = 6.0f;
-		inline constexpr float LABEL_BUTTON_SPAN = 2.0f;
-		inline constexpr float LIST_MIN_HEIGHT_ROWS = 3.0f;
-		inline constexpr float LIST_BUTTON_ROWS = 3.0f;
-		inline constexpr float LIST_LINE_SPANS = 2.0f;
+		// 身份工作台：上方当前身份、下方身份库与检查器；宽屏内联，窄屏纵向堆叠。
+		inline constexpr float HERO_INLINE_MIN_WIDTH = 680.0f;
+		inline constexpr float HERO_TEE_SCALE = 4.0f;
+		inline constexpr float HERO_TEE_RATIO = 0.82f;
+		inline constexpr float HERO_AVATAR_MAX_WIDTH_RATIO = 0.58f;
+		inline constexpr float TEE_OFFSET_RATIO = 0.10f;
+		inline constexpr float HERO_INFO_LINES = 3.0f;
+
+		// 身份库与检查器：两栏阈值、列宽、行高与可见行数。
+		inline constexpr float WORKSPACE_SPLIT_MIN_WIDTH = 760.0f;
+		inline constexpr float GALLERY_COLUMN_RATIO = 0.50f;
+		inline constexpr float GALLERY_COLUMN_MIN_WIDTH = 320.0f;
+		inline constexpr float INSPECTOR_COLUMN_MIN_WIDTH = 320.0f;
+		inline constexpr float GALLERY_FILE_BUTTON_MAX_RATIO = 0.42f;
+		// 身份卡与 Hero 头像同族：同样的 Tee 缩放、比例和预览底板，读作同一套视觉。
+		inline constexpr float GALLERY_TEE_SCALE = HERO_TEE_SCALE;
+		inline constexpr float GALLERY_TEE_RATIO = HERO_TEE_RATIO;
+		inline constexpr float GALLERY_ROW_LINES = 3.0f;
+		inline constexpr float GALLERY_EMPTY_ROWS = 3.0f;
+		// 双列网格：宽屏一行两张身份卡，窄到放不下两张卡时才退回单列。
+		inline constexpr int GALLERY_COLUMNS = 2;
+		inline constexpr float GALLERY_TWO_COLUMN_MIN_WIDTH = 360.0f;
+		inline constexpr float GALLERY_AVATAR_MAX_WIDTH_RATIO = 0.48f;
+		inline constexpr int GALLERY_VISIBLE_ROWS = 3;
+		inline constexpr float INSPECTOR_TEE_SCALE = 3.4f;
+		inline constexpr float INSPECTOR_TEE_RATIO = 0.78f;
+		inline constexpr float INSPECTOR_PREVIEW_LINES = 3.0f;
+		inline constexpr float INSPECTOR_LABEL_ROWS = 1.0f;
+		inline constexpr float INSPECTOR_ACTION_ROWS = 2.0f;
+		inline constexpr float INSPECTOR_STATUS_ROWS = 1.0f;
+		inline constexpr float PROFILE_PANEL_PADDING = 1.0f;
+		inline constexpr float PROFILE_HEADER_LINES = 1.0f;
+		inline constexpr ColorRGBA PANEL_FILL{0.0f, 0.0f, 0.0f, 0.14f};
+		inline constexpr ColorRGBA PANEL_BORDER = ui_token::color::BORDER_SUBTLE;
+		inline constexpr ColorRGBA AVATAR_FILL = ui_token::color::PREVIEW_SURFACE;
+
+		// 原子编辑器：一次展示的原子行数、左侧标签列宽、选择器弹层尺寸。
+		inline constexpr int ATOM_COUNT = 5;
+		inline constexpr float ATOM_LABEL_WIDTH_EM = 5.0f;
+		inline constexpr float PICKER_POPUP_WIDTH_RATIO = 0.34f;
+		inline constexpr float PICKER_POPUP_MIN_WIDTH = 320.0f;
+		inline constexpr float PICKER_POPUP_MAX_WIDTH = 460.0f;
+		inline constexpr float PICKER_POPUP_HEIGHT_RATIO = 0.55f;
+		inline constexpr float PICKER_POPUP_MIN_HEIGHT = 320.0f;
+		inline constexpr float PICKER_POPUP_MAX_HEIGHT = 560.0f;
+		inline constexpr float PICKER_POPUP_HALF = 0.5f;
+		inline constexpr float PICKER_POPUP_MARGIN_FACTOR = 2.0f;
+		inline constexpr float PICKER_TEE_RATIO = 0.74f;
+
+		// 条目装饰：字段覆盖圆点、国旗与右端跳转箭头。
+		inline constexpr float FIELD_DOT_DIAMETER_RATIO = 0.26f;
+		inline constexpr float FIELD_DOT_GAP_RATIO = 0.55f;
+		inline constexpr int FIELD_DOT_COUNT = ATOM_COUNT;
+		inline constexpr float FLAG_WIDTH_RATIO = 1.6f;
+		inline constexpr float FLAG_ASPECT_RATIO = 2.0f;
 	} // namespace ui_token::tclient::profiles
 
 	// —— 配置（Configs）页 ——
@@ -1066,6 +1279,7 @@ namespace ui_token::tclient
 	namespace visual
 	{
 		inline constexpr float TYPE_ICON_SIZE = 18.0f;
+		inline constexpr float GRADIENT_PREVIEW_VERTICAL_MARGIN_RATIO = 0.25f;
 		inline constexpr float FADE_COMPLETE_EPSILON = 0.999f;
 	} // namespace ui_token::tclient::visual
 
@@ -1073,6 +1287,46 @@ namespace ui_token::tclient
 	namespace bindwheel
 	{
 		inline constexpr float TEXT_ROW_HEIGHT_RATIO = 1.5f;
+		// 旧版迁移弹窗：左侧来源列表、右侧迁移后预览。
+		inline constexpr float MIGRATION_LIST_WIDTH_RATIO = 0.38f;
+		inline constexpr float MIGRATION_LIST_MIN_WIDTH_ROWS = 10.0f;
+		inline constexpr float MIGRATION_LIST_MAX_WIDTH_RATIO = 0.52f;
+		inline constexpr float MIGRATION_HEADER_HEIGHT_ROWS = 3.2f;
+		inline constexpr float MIGRATION_TITLE_HEIGHT_ROWS = 1.25f;
+		inline constexpr float MIGRATION_INFO_HEIGHT_ROWS = 3.0f;
+		inline constexpr float MIGRATION_PREVIEW_RESERVED_ROWS = 3.0f;
+		inline constexpr float MIGRATION_EMPTY_TITLE_HEIGHT_ROWS = 2.0f;
+		inline constexpr float MIGRATION_BUTTON_WIDTH = 140.0f;
+		inline constexpr float MIGRATION_BUTTON_MAX_WIDTH_RATIO = 0.45f;
+		inline constexpr float MIGRATION_POPUP_MIN_WIDTH = 760.0f;
+		inline constexpr float MIGRATION_POPUP_MIN_HEIGHT = 460.0f;
+		inline constexpr float MIGRATION_POPUP_WIDTH_RATIO = 0.62f;
+		inline constexpr float MIGRATION_POPUP_HEIGHT_RATIO = 0.68f;
+		inline constexpr float MIGRATION_SCREEN_MARGIN = 16.0f;
+		// 身份/资源条目的二级选择弹层：宽度按屏幕比例夹在固定区间内。
+		inline constexpr float CHOICE_POPUP_WIDTH_RATIO = 0.42f;
+		inline constexpr float CHOICE_POPUP_MIN_WIDTH = 420.0f;
+		inline constexpr float CHOICE_POPUP_MAX_WIDTH = 620.0f;
+		inline constexpr float CHOICE_POPUP_HEIGHT_RATIO = 0.62f;
+		inline constexpr float CHOICE_POPUP_MIN_HEIGHT = 360.0f;
+		inline constexpr float CHOICE_POPUP_MAX_HEIGHT = 620.0f;
+		inline constexpr float CHOICE_POPUP_HALF = 0.5f;
+		inline constexpr float CHOICE_POPUP_MARGIN_FACTOR = 2.0f;
+		inline constexpr float PROFILE_ROW_HEIGHT_ROWS = 2.2f;
+		inline constexpr float ASSET_ROW_HEIGHT_ROWS = 1.8f;
+		// 资源二级选择器只保留整高列表，预览改由延迟悬浮提示承担。
+		inline constexpr float ASSET_LIST_PADDING_FACTOR = 2.0f;
+		// 悬停稳定后再发解码作业；快速扫过列表时不逐行排队。
+		inline constexpr float ASSET_PREVIEW_HOVER_DELAY_SECONDS = 0.08f;
+		// 无文件可读的 default/blank 资源使用程序化棋盘格占位，避免悬浮预览空一块。
+		inline constexpr ColorRGBA ASSET_PLACEHOLDER_DEFAULT_DARK{0.22f, 0.27f, 0.34f, 1.0f};
+		inline constexpr ColorRGBA ASSET_PLACEHOLDER_DEFAULT_LIGHT{0.32f, 0.39f, 0.48f, 1.0f};
+		inline constexpr ColorRGBA ASSET_PLACEHOLDER_BLANK_DARK{0.20f, 0.21f, 0.24f, 1.0f};
+		inline constexpr ColorRGBA ASSET_PLACEHOLDER_BLANK_LIGHT{0.29f, 0.30f, 0.34f, 1.0f};
+		inline constexpr float PROFILE_AVATAR_HEIGHT_RATIO = 0.78f;
+		inline constexpr float PROFILE_AVATAR_WIDTH_RATIO = 0.28f;
+		inline constexpr float PROFILE_AVATAR_Y_OFFSET_RATIO = 0.08f;
+		inline constexpr float PROFILE_NAME_HEIGHT_RATIO = 0.56f;
 	} // namespace ui_token::tclient::bindwheel
 
 	// —— TClient 容器公共排版 ——
@@ -1107,9 +1361,17 @@ namespace ui_token::bind_menu
 	inline constexpr float WHEEL_CARD_WIDTH_MIN = 92.0f;
 	inline constexpr float WHEEL_CARD_WIDTH_MAX = 176.0f;
 	inline constexpr float WHEEL_CARD_HEIGHT_ROWS = 2.8f;
+	// “选项”列表只放单行标题/基本信息，行高就是列表标准行高；
+	// 旧值 2.0 会把单行条目撑成两倍高，选中胶囊上下留白也跟着翻倍。
+	inline constexpr float OPTION_ROW_HEIGHT_ROWS = 1.0f;
+	// 语录条目在标题下再带一行正文；正文超出由悬浮提示补全。
+	inline constexpr float CHAT_OPTION_ROW_HEIGHT_ROWS = 2.0f;
 	inline constexpr float PANEL_ROW_HEIGHT_ROWS = 3.0f;
 	inline constexpr float ASSET_WHEEL_CARD_HEIGHT_ROWS = 3.2f;
 	inline constexpr float ASSET_PANEL_ROW_HEIGHT_ROWS = 3.8f;
+	// 资源卡片标题下的分类摘要：最多四行，剩余信息交给悬浮提示。
+	inline constexpr float ASSET_SUMMARY_LINE_SPACING_RATIO = 1.18f;
+	inline constexpr int ASSET_SUMMARY_MAX_LINES = 4;
 	inline constexpr int WHEEL_SINGLE_RING_MAX = 12;
 	inline constexpr float WHEEL_INNER_RADIUS_RATIO = 0.60f;
 	inline constexpr float WHEEL_INNER_CARD_SCALE = 0.88f;
@@ -1223,12 +1485,54 @@ namespace ui_token::chat
 		}
 	} // namespace input
 
+	// 聊天命令补全单列浮层（聊天逻辑单位；设置页预览按正文字号等比换算）。
+	// 面板、行背景与底栏提示共用这一套内边距和圆角，避免调用点各写一份像素值。
 	namespace command_hud
 	{
+		// 面板内容到面板边缘的内边距：左右给行背景留出外圈，上下给标题与底栏留白。
+		inline constexpr float PANEL_PADDING_X = spacing::SM;
+		inline constexpr float PANEL_PADDING_Y = spacing::SM * 0.75f;
+		// 整个浮层面板的圆角：大面板档，与设置卡片同一档，四角在实机上有明确弧度。
+		inline constexpr float PANEL_RADIUS = radius::CARD;
+		// 标题与首行、末行与底栏之间的缝。
+		inline constexpr float HEADER_GAP = spacing::XS;
+		inline constexpr float FOOTER_GAP = spacing::XS;
+		// 选中行背景相对行格的内缩：左右一整档，胶囊不再贴着面板内缘；
+		// 纵向只留半档，保证文字仍完整落在胶囊里。
+		inline constexpr float ROW_MARGIN_X = spacing::SM;
+		inline constexpr float ROW_MARGIN_Y = spacing::XS * 0.5f;
+		// 行内文字相对行背景边缘的额外内退：与左侧背景内缩叠加，文字不贴胶囊。
+		inline constexpr float ROW_TEXT_INSET_X = spacing::SM;
+		// 选中行是胶囊：绘制层按短边一半兜底。
+		inline constexpr float ROW_RADIUS = radius::PILL;
+		// 标题右侧计数占宽与底栏提示字号比例。
+		inline constexpr float HEADER_COUNT_WIDTH = 44.0f;
+		inline constexpr float FOOTER_FONT_RATIO = 0.68f;
+		// 命令使用次数徽标：字号、透明度与命令名之间的间距。
 		inline constexpr float USAGE_FONT_RATIO = 0.7f;
 		inline constexpr float USAGE_TEXT_ALPHA = 0.85f;
 		inline constexpr float USAGE_GAP_EM = 0.5f;
-	}
+	} // namespace command_hud
+
+	// 聊天补全浮层的配色令牌。设置卡片与五项独立配色配置都已移除，颜色不再读取
+	// qm_console_* 运行期方案；这里冻结旧控制台默认方案（自定义 0x00002C / 0x0000CC /
+	// 0x26DFCF + 80% 不透明度）的实际输出值，作为补全浮层唯一的配色支点。
+	// 选中底仍在 QmChatCompletionAppearance 里取全局强调色，不在本组里重复定义。
+	namespace completion
+	{
+		// 面板底：旧控制台自定义默认色 0x00002C，80% 不透明度。
+		inline constexpr ColorRGBA PANEL_BG{44.0f / 255.0f, 44.0f / 255.0f, 44.0f / 255.0f, 0.80f};
+		// 面板描边：背景向正文色混合 18%。
+		inline constexpr ColorRGBA PANEL_BORDER{73.0f / 255.0f, 73.0f / 255.0f, 73.0f / 255.0f, 0.80f};
+		// 面板投影：面板底色的 40% 透明度。
+		inline constexpr ColorRGBA PANEL_SHADOW{44.0f / 255.0f, 44.0f / 255.0f, 44.0f / 255.0f, 0.32f};
+		// 正文：旧控制台自定义默认色 0x0000CC。
+		inline constexpr ColorRGBA TEXT{204.0f / 255.0f, 204.0f / 255.0f, 204.0f / 255.0f, 1.0f};
+		// 弱化正文：正文向背景混合 25%。
+		inline constexpr ColorRGBA TEXT_MUTED{164.0f / 255.0f, 164.0f / 255.0f, 164.0f / 255.0f, 1.0f};
+		// 选中行文字：旧控制台自定义命令色 0x26DFCF。
+		inline constexpr ColorRGBA TEXT_SELECTED{249.0f / 255.0f, 240.0f / 255.0f, 165.0f / 255.0f, 1.0f};
+	} // namespace completion
 
 	// 聊天表情补全宫格浮层（聊天逻辑单位，300 虚拟屏高）。
 	// 与单列文字型的命令补全分离：按大图宫格呈现表情贴图与短码，不复用窄行高度。
@@ -1316,7 +1620,9 @@ namespace ui_token::settings::row
 	inline constexpr SRowMetrics PRIMARY{spacing::SM, 0.0f};
 	// 分组标题行：上方留 LG，与上一组拉开一段，不缩进。
 	inline constexpr SRowMetrics GROUP_HEADER{spacing::LG, 0.0f};
-	// 子行（第二层内容）：上方只留 XS，左侧缩进 MD 表示从属关系。
+	// 子行（第二层内容）：上方只留 XS。整组从属行的左缩进由
+	// ui_token::settings::SubRowIndent(BodySize) 按字号推导（2 个 CJK / 约 4 个拉丁字母），
+	// 不取这里的固定 spacing 档，避免换字号后缩进看起来忽宽忽窄。
 	inline constexpr SRowMetrics SUB{spacing::XS, spacing::MD};
 	// 分隔行：上下对称留 SM，画一条细分隔线。
 	inline constexpr SRowMetrics DIVIDER{spacing::SM, 0.0f};
@@ -1421,8 +1727,9 @@ namespace ui_token::server_filter
 	// 胶囊内文字左右内边距相对字号的比例：格子变窄后文字不再顶到胶囊端头，
 	// 但比例压得比按钮小，四格一行时中文短标签仍能完整显示。
 	inline constexpr float CHIP_TEXT_INSET_RATIO = 0.45f;
-	// 筛选胶囊高度。
-	inline constexpr float CHIP_HEIGHT = 24.0f;
+	// 筛选面板单行控件高度：地址过滤输入框与筛选胶囊共用这一档，
+	// 输入框不再比按钮矮一截。
+	inline constexpr float CONTROL_HEIGHT = 20.0f;
 	// 相邻胶囊之间的间距。
 	inline constexpr float CHIP_GAP = 4.0f;
 	// FilterChip 是筛选胶囊与设置页二选一胶囊的唯一绘制入口，字号随该组统一。
@@ -1494,12 +1801,20 @@ namespace ui_token::confirm_dialog
 {
 	// 单行短提示时的最小宽度，低于它按钮会挤在一行挤不开。
 	inline constexpr float MIN_WIDTH = 300.0f;
-	// 最大宽度：再长的文案换行，不把弹窗拉成一条横贯屏幕的窄条。
-	inline constexpr float MAX_WIDTH = 380.0f;
+	// 最大宽度：再长的文案换行，避免确认框无限拉宽。
+	inline constexpr float MAX_WIDTH = 400.0f;
 	// 标题区高度。
 	inline constexpr float TITLE_HEIGHT = 24.0f;
 	// 底部按钮高度（与设置页按钮同档）。
 	inline constexpr float BUTTON_HEIGHT = 28.0f;
+	// 无标题紧凑确认：正文四周、正文到按钮、按钮之间的间距，以及按钮高度。
+	// 10 号字放进 20 高按钮，上下各留约 5px，避免确认键文字贴边。
+	inline constexpr float COMPACT_PADDING = spacing::MD;
+	inline constexpr float COMPACT_MESSAGE_GAP = spacing::MD;
+	// 无标题确认多行正文的行间留白，测量高度与绘制必须共用同一值。
+	inline constexpr float COMPACT_LINE_SPACING = spacing::XS;
+	inline constexpr float COMPACT_BUTTON_SPACING = spacing::SM;
+	inline constexpr float COMPACT_BUTTON_HEIGHT = 20.0f;
 } // namespace ui_token::confirm_dialog
 
 // 投影偏移标尺：三档高度对应三种「离页面多远」。
@@ -1733,24 +2048,31 @@ namespace ui_token::player_card
 
 // 气泡（tooltip）的唯一尺寸来源。设置页的紧凑小字气泡就是全局标准，服务器列表、
 // 好友列表等普通气泡不再各用一套更大的字号/内边距；行距由文字引擎按同一字号
-// 推导，所以字号统一即行距统一，这里不另设行距。
+// 推导，并额外留一档轻薄行距，避免多行资源详情挤成一整块。
 namespace ui_token::tooltip
 {
 	// 阅读字号，与设置页小字同一档。
 	inline constexpr float FONT_SIZE = font::SMALL;
-	// qm_tooltip_font_size 的值就是字号本身：默认值等于 FONT_SIZE，缩放系数为 1。
-	// 内边距、外边距、圆角、宽度上限都按 FONT_SIZE 的比例定义，所以配置调大时
-	// 它们跟着等比放大。这里不做「配置 14 = 1 倍」的二次换算，否则设置页里的
-	// 「气泡预览」用配置值直接画字，预览会比真实气泡大一号。
-	inline constexpr float FONT_SIZE_CONFIG_REFERENCE = FONT_SIZE;
 	// 相对于 FONT_SIZE 的比例：内边距 0.3 字高、外边距 0.4 字高、圆角 0.3 字高。
 	inline constexpr float PADDING = 3.0f;
 	// 气泡与锚点/屏幕边缘的外边距：一个气泡离目标多远。
 	inline constexpr float MARGIN = 4.0f;
 	// 气泡圆角：小圆角，读作贴在目标旁边而不是浮窗。
 	inline constexpr float RADIUS = 3.0f;
+	// 多行正文的额外行距：只拉大行与行之间的缝，不改变字号与单行高度。
+	inline constexpr float LINE_SPACING = 1.0f;
 	// 默认阅读宽度上限；设置页与普通页面共用同一档，窄视口按比例收窄。
 	inline constexpr float MAX_WIDTH = 300.0f;
+
+	// 气泡内预览图：按自然比例缩放到阅读宽度附近，小图允许适度放大但设下限，
+	// 同时限制屏幕占比，避免大图把提示推出可视区域。
+	inline constexpr float PREVIEW_MAX_WIDTH = 300.0f;
+	inline constexpr float PREVIEW_MIN_WIDTH = 64.0f;
+	inline constexpr float PREVIEW_MAX_SCREEN_WIDTH_RATIO = 0.42f;
+	inline constexpr float PREVIEW_MAX_SCREEN_HEIGHT_RATIO = 0.42f;
+	inline constexpr float PREVIEW_GAP = 4.0f;
+	// 气泡实际最多画到阅读宽度，1024 已足够且能避免把 4K 素材整张留在显存。
+	inline constexpr int PREVIEW_TEXTURE_MAX_SIZE = 1024;
 } // namespace ui_token::tooltip
 
 // HUD 基础字号按 300 逻辑高度定义：辅助信息、正文、重点数值、关键提示。

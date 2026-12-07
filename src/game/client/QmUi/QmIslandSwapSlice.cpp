@@ -65,8 +65,10 @@ namespace
 				Graphics.TextureSet(Input.m_HookChainTexture);
 				Graphics.QuadsBegin();
 				Graphics.SetColor(ui_token::color::NEUTRAL_WHITE.WithAlpha(Alpha));
-				for(float SegRight = ChainRight; SegRight > Start + 0.01f; SegRight -= HeadW)
+				const int Segments = std::max(0, (int)std::ceil((ChainRight - Start - 0.01f) / HeadW));
+				for(int Segment = 0; Segment < Segments; ++Segment)
 				{
+					const float SegRight = ChainRight - Segment * HeadW;
 					const float SegLeft = SegRight - HeadW;
 					const float ClampedLeft = std::max(Start, SegLeft);
 					if(!OverlapsHudSpan(ClampedLeft, SegRight, ClipX0, ClipX1, Margin))

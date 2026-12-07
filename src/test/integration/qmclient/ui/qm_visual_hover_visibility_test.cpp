@@ -91,6 +91,44 @@ TEST_F(QmVisualHoverVisibility, BlockingPopupKeepsSurfaceHoverButBlocksInputHove
 	m_Ui.ClosePopupMenus();
 }
 
+TEST_F(QmVisualHoverVisibility, CenteredModalPanelSuppressesUnderlyingSurfaceHover)
+{
+	const CUIRect Row{40, 40, 240, 24};
+	Frame({80, 50});
+
+	struct SProbe
+	{
+		CUi *m_pUi = nullptr;
+		bool m_PopupContentHovered = false;
+	};
+	SProbe Probe{&m_Ui};
+	SPopupMenuId PopupId;
+	SPopupMenuProperties Props;
+	Props.m_CenterInViewport = true;
+	Props.m_BlockUnderlyingPointerInput = true;
+	Props.m_Animate = false;
+	Props.m_AutoReposition = false;
+	const auto KeepOpen = [](void *pContext, CUIRect View, bool) {
+		auto &Probe = *static_cast<SProbe *>(pContext);
+		Probe.m_PopupContentHovered = Probe.m_pUi->VisualSurfaceHovered(&View);
+		return CUi::POPUP_KEEP_OPEN;
+	};
+	m_Ui.DoPopupMenu(&PopupId, 20, 20, 400, 300, &Probe, KeepOpen, Props);
+	ASSERT_TRUE(m_Ui.IsPopupOpen(&PopupId));
+	// 页面先于弹层绘制：居中模态面板打开期间，底层控件不能亮。
+	EXPECT_FALSE(m_Ui.VisualSurfaceHovered(&Row));
+	EXPECT_FALSE(m_Ui.VisualHotItem(&Row));
+
+	// 居中面板忽略调用点坐标；把指针移到视口中心，弹层内容仍应保留悬浮。
+	Frame({m_Ui.Screen()->w * 0.5f, m_Ui.Screen()->h * 0.5f});
+	m_Ui.RenderPopupMenus();
+	EXPECT_TRUE(Probe.m_PopupContentHovered);
+
+	m_Ui.ClosePopupMenus();
+	Frame({80, 50});
+	EXPECT_TRUE(m_Ui.VisualSurfaceHovered(&Row));
+}
+
 TEST_F(QmVisualHoverVisibility, SplitActionButtonFrameAgreesWithItsHalvesInBackgroundPass)
 {
 	CButtonContainer Left;

@@ -70,7 +70,7 @@ bool CBinds::CBindsSpecial::OnInput(const IInput::CEvent &Event)
 			return false;
 		if(GameClient()->m_Menus.BindEditorWorkspaceActive())
 		{
-			const int ModifierMask = m_pBinds->GetModifierMask(GameClient()->Input());
+			const int ModifierMask = CBinds::GetModifierMask(GameClient()->Input());
 			const char *pBound = m_pBinds->Get(Event.m_Key, ModifierMask);
 			const bool IsPerfBind = pBound != nullptr && (str_find_nocase(pBound, "cl_show_perf") != nullptr || str_find_nocase(pBound, "qm_perf") != nullptr);
 			if(!IsPerfBind)

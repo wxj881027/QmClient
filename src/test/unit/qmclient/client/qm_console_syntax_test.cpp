@@ -16,52 +16,52 @@ namespace
 
 namespace
 {
-QmConsoleSyntax::SSources SyntaxSources()
-{
-	using namespace QmConsoleSyntax;
-	SSources Sources;
-	Sources.m_FindCommand = [](EDomain Domain, std::string_view Name) -> std::optional<SCommand> {
-		if(Domain == EDomain::REMOTE)
-		{
-			if(Name == "sv_map")
-				return SCommand{"sv_map", "?r", "", {}};
+	QmConsoleSyntax::SSources SyntaxSources()
+	{
+		using namespace QmConsoleSyntax;
+		SSources Sources;
+		Sources.m_FindCommand = [](EDomain Domain, std::string_view Name) -> std::optional<SCommand> {
+			if(Domain == EDomain::REMOTE)
+			{
+				if(Name == "sv_map")
+					return SCommand{"sv_map", "?r", "", {}};
+				return std::nullopt;
+			}
+			if(Name == "bind")
+				return SCommand{"bind", "s[key] ?r[command]", "", {}};
+			if(Name == "rcon" || Name == "echo" || Name == "say")
+				return SCommand{std::string(Name), "r[text]", "", {}};
+			if(Name == "+jump" || Name == "+fire")
+				return SCommand{std::string(Name), "", "", {}};
+			if(Name == "toggle" || Name == "+toggle")
+				return SCommand{std::string(Name), "s[config] s[first] s[second]", "", {}};
+			if(Name == "cl_show_fps" || Name == "old_fps")
+				return SCommand{"cl_show_fps", "?i", "", {EConfig::INT, 0, 1}};
+			if(Name == "types")
+				return SCommand{"types", "i[int] f[float] c[color] v[target] s['first'|'second']", "", {}};
 			return std::nullopt;
-		}
-		if(Name == "bind")
-			return SCommand{"bind", "s[key] ?r[command]", "", {}};
-		if(Name == "rcon" || Name == "echo" || Name == "say")
-			return SCommand{std::string(Name), "r[text]", "", {}};
-		if(Name == "+jump" || Name == "+fire")
-			return SCommand{std::string(Name), "", "", {}};
-		if(Name == "toggle" || Name == "+toggle")
-			return SCommand{std::string(Name), "s[config] s[first] s[second]", "", {}};
-		if(Name == "cl_show_fps" || Name == "old_fps")
-			return SCommand{"cl_show_fps", "?i", "", {EConfig::INT, 0, 1}};
-		if(Name == "types")
-			return SCommand{"types", "i[int] f[float] c[color] v[target] s['first'|'second']", "", {}};
-		return std::nullopt;
-	};
-	Sources.m_IsValidKey = [](std::string_view Name) {
-		return Name == "k" || Name == "j" || Name == "ctrl+alt+k" || Name == "mouse1" || Name == "mouse5";
-	};
-	Sources.m_FindConfig = [](EDomain, std::string_view Name) {
-		return Name == "cl_show_fps" || Name == "cl_dummy_hammer" ? SConfig{EConfig::INT, 0, 1} : SConfig{};
-	};
-	Sources.m_List = [](EDomain Domain, ESource Source, auto &vNames) {
-		if(Source == ESource::COMMAND)
-			vNames = Domain == EDomain::LOCAL ? std::vector<std::string>{"cl_show_fps", "bind", "+jump", "say", "echo"} : std::vector<std::string>{"sv_map"};
-		else if(Source == ESource::SETTING)
-			vNames = {"cl_show_fps", "cl_dummy_hammer"};
-	};
-	return Sources;
-}
+		};
+		Sources.m_IsValidKey = [](std::string_view Name) {
+			return Name == "k" || Name == "j" || Name == "ctrl+alt+k" || Name == "mouse1" || Name == "mouse5";
+		};
+		Sources.m_FindConfig = [](EDomain, std::string_view Name) {
+			return Name == "cl_show_fps" || Name == "cl_dummy_hammer" ? SConfig{EConfig::INT, 0, 1} : SConfig{};
+		};
+		Sources.m_List = [](EDomain Domain, ESource Source, auto &vNames) {
+			if(Source == ESource::COMMAND)
+				vNames = Domain == EDomain::LOCAL ? std::vector<std::string>{"cl_show_fps", "bind", "+jump", "say", "echo"} : std::vector<std::string>{"sv_map"};
+			else if(Source == ESource::SETTING)
+				vNames = {"cl_show_fps", "cl_dummy_hammer"};
+		};
+		return Sources;
+	}
 }
 
 TEST(QmConsoleSyntax, UnknownCommandsMapToOriginalBytesAtEveryNestingLevel)
 {
 	using namespace QmConsoleSyntax;
 	for(const std::string_view Text : {"badcmd", "bind k badcmd", "bind k \"badcmd; +jump\"",
-		     "echo 中文; bind k \"bind j \\\"badcmd\\\"\"", "mc;bind k badcmd"})
+		    "echo 中文; bind k \"bind j \\\"badcmd\\\"\"", "mc;bind k badcmd"})
 	{
 		SCOPED_TRACE(Text);
 		const auto Result = Analyze(Text, std::nullopt, SyntaxSources());

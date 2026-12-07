@@ -22,7 +22,8 @@ namespace qm_bind_menu_preview
 	void RenderOption(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu,
 		const SOption &Option, float UiScale, float Alpha, bool Hovered = false);
 	void Render(CUi *pUi, CGameClient *pGameClient, const SLayout &Layout, qm_bind_menu::EMenu Menu,
-		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha, float ScaleReveal = -1.0f);
+		const SOption *pOptions, int OptionCount, int Hovered, int Scroll, float UiScale, float Alpha,
+		const char *pTitle = nullptr, float ScaleReveal = -1.0f);
 	std::string BuildHoverText(qm_bind_menu::EMenu Menu, const SOption &Option, const qm_wheel_presets::SPreset *pPreset);
 } // namespace qm_bind_menu_preview
 

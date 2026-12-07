@@ -25,10 +25,10 @@ public:
 	char m_aDesc[128];
 	char m_aLetters[STATUSBAR_TYPE_LETTERS] = {};
 	bool m_ShowLabel = true;
-	CStatusItem(std::function<void()> Render, std::function<float()> Width, const char *pLetters, const char *pName, const char *pDisplayName, const char *pDesc, bool ShowLabel = true)
+	CStatusItem(const std::function<void()> &Render, const std::function<float()> &Width, const char *pLetters, const char *pName, const char *pDisplayName, const char *pDesc, bool ShowLabel = true)
 	{
-		m_RenderItem = std::move(Render);
-		m_GetWidth = std::move(Width);
+		m_RenderItem = Render;
+		m_GetWidth = Width;
 		str_copy(m_aLetters, pLetters);
 		str_copy(m_aName, pName);
 		str_copy(m_aDisplayName, pDisplayName[0] != '\0' ? pDisplayName : pName);

@@ -191,7 +191,6 @@ public:
 	bool m_PingEx = false;
 	bool m_AllowDummy = false;
 	bool m_SyncWeaponInput = false;
-	bool m_Kcp = false;
 };
 
 class CClient : public IClient, public CDemoPlayer::IListener
@@ -428,10 +427,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_CanReceiveServerCapabilities = false;
 	bool m_ServerSentCapabilities = false;
 	CServerCapabilities m_ServerCapabilities;
-	bool m_KcpNegotiationPending = false;
-	bool m_KcpNegotiated = false;
-	int64_t m_KcpNegotiationStartTime = 0;
-	int m_KcpNegotiationConv = 0;
 
 public:
 	bool ServerCapAnyPlayerFlag() const override { return m_ServerCapabilities.m_AnyPlayerFlag; }
@@ -590,8 +585,6 @@ public:
 
 	void SendTClientInfo(int Conn);
 	void SendInfo(int Conn);
-	void SendKcpCapability(int Conn);
-	void SendKcpProbe(int Conn);
 	void SendEnterGame(int Conn);
 	void SendReady(int Conn);
 	void SendMapRequest();

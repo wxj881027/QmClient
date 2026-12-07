@@ -1316,6 +1316,26 @@ bool CUi::TooltipSourceHovered(const CUIRect *pRect, const bool FromPopup) const
 	});
 }
 
+bool CUi::TooltipSourceHoveredForced(const CUIRect *pRect, const bool FromPopup) const
+{
+	if(RenderOnly() || pRect == nullptr)
+		return false;
+	// 强制悬浮的本意是绕过“必须有真实指针”的限制，不是绕过弹层遮挡。
+	if(!UnderlyingPointerInputBlocked())
+		return true;
+	if(!FromPopup)
+		return false;
+	const vec2 Mouse = MousePos();
+	const CUIRect Source = *pRect;
+	return std::any_of(m_vPopupMenus.begin(), m_vPopupMenus.end(), [Mouse, &Source](const SPopupMenu &PopupMenu) {
+		if(PopupMenu.m_Closing || !PopupMenu.m_Props.m_BlockUnderlyingPointerInput || !PopupMenu.m_Rect.Inside(Mouse))
+			return false;
+		return Source.x >= PopupMenu.m_Rect.x && Source.y >= PopupMenu.m_Rect.y &&
+		       Source.x + Source.w <= PopupMenu.m_Rect.x + PopupMenu.m_Rect.w &&
+		       Source.y + Source.h <= PopupMenu.m_Rect.y + PopupMenu.m_Rect.h;
+	});
+}
+
 void CUi::ConvertMouseMove(float *pX, float *pY, IInput::ECursorType CursorType) const
 {
 	float Factor = 1.0f;
@@ -2470,9 +2490,14 @@ void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &Rect
 	const ColorRGBA BaseTint = RectEl.TextContainerTint();
 	// 信号家族颜色由调用方决定（RectEl.m_TextColor 即调用方算好的最终色），
 	// 不叠加全局图标色；对比色也直接跟随，避免弱档琥珀被解析成黑描边。
-	const ColorRGBA Color = ScaleControlAlpha(IconTintApplies ? ConfiguredQmUiIconColor(BaseTint, Icon) : BaseTint);
+	ColorRGBA Color = IconTintApplies ? ConfiguredQmUiIconColor(BaseTint, Icon) : BaseTint;
+	// streamed 标签每次绘制前会缓存当前 TextRender 颜色，未烘色容器和描边已经
+	// 包含 CUiScopedControlAlphaScale 的系数。只有烘色容器以白色为底色，需要
+	// 在这里单独应用一次父层显隐；否则正文会二次淡出、描边会三次淡出。
+	if(RectEl.m_TextColorBaked)
+		Color = ScaleControlAlpha(Color);
 	const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
-	const ColorRGBA OutlineColor = ScaleControlAlpha(IconTintApplies ? ConfiguredQmUiIconContrastColor(Color) : RectEl.m_TextOutlineColor);
+	const ColorRGBA OutlineColor = IconTintApplies ? ConfiguredQmUiIconContrastColor(Color) : RectEl.m_TextOutlineColor;
 	TextRender()->RenderTextContainer(RectEl.m_UITextContainer, Color, OutlineColor, CursorPos.x, CursorPos.y);
 	CQmIconDrawDiagnostics::Record(RectEl.m_NumQmIcons);
 }
@@ -2584,7 +2609,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 			DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), EditBoxRounding, 0.0f, Corners);
 		ClipEnable(pRect);
 		Textbox.x -= pLineInput->IsEmpty() ? 0.0f : pLineInput->GetScrollOffset();
-		pLineInput->Render(&Textbox, FontSize, Align, false, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+		pLineInput->Render(&Textbox, FontSize, Align, false, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW, RenderOptions.m_CenterVerticallyByInk);
 		ClipDisable();
 		return false;
 	}
@@ -2632,7 +2657,8 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	}
 	if(Enabled() && (Active || m_pLastActiveItem == pLineInput))
 		TrackActiveTextInput(pLineInput);
-	if(Enabled() && Active)
+	// 鼠标按下应立即激活；直接触控必须先确认这次手势不是列表滚动，等下一帧再激活。
+	if(Enabled() && Active && !(JustGotActive && m_DirectTouchInput))
 		pLineInput->Activate(EInputPriority::UI);
 	else
 		pLineInput->Deactivate();
@@ -2678,7 +2704,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 		DrawRoundedSurface(this, *pRect, ResolveConfiguredInputSurface(), ColorRGBA(), EditBoxRounding, 0.0f, Corners);
 	ClipEnable(pRect);
 	Textbox.x -= ScrollOffset;
-	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, Align, Changed || CursorChanged, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW);
+	const STextBoundingBox BoundingBox = pLineInput->Render(&Textbox, FontSize, Align, Changed || CursorChanged, -1.0f, 0.0f, vColorSplits, PreLayoutInput() ? CLineInput::ERenderMode::GEOMETRY : CLineInput::ERenderMode::DRAW, RenderOptions.m_CenterVerticallyByInk);
 	ClipDisable();
 
 	// Scroll left or right if necessary
@@ -2769,7 +2795,8 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 
 	if(Enabled() && (Active || m_pLastActiveItem == pLineInput))
 		TrackActiveTextInput(pLineInput);
-	if(Enabled() && Active && !JustGotActive)
+	// 与单行输入一致：触控按下先挂起，鼠标按下当帧立即激活。
+	if(Enabled() && Active && !(JustGotActive && m_DirectTouchInput))
 		pLineInput->Activate(EInputPriority::UI);
 	else
 		pLineInput->Deactivate();
@@ -2822,13 +2849,13 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	}
 	// 滚轮：固定高度的多行输入框没有外层滚动区可借，滚轮必须自己消费，
 	// 否则回顾上文只能靠光标跟随被动移动，往上翻根本没人接手。
-	if(!MeasurementOnly() && Active)
+	if(!MeasurementOnly() && Active && RenderOptions.m_HandleMultilineWheel)
 	{
 		const bool ContentOverflows = BoundingBox.m_H > VisibleBand.h;
 		RegisterWheelOwner(pLineInput, EUiWheelOwnerPriority::POPUP, VisibleBand, ContentOverflows);
 		float WheelDelta = 0.0f;
 		if(ContentOverflows && TryConsumeWheel(pLineInput, &WheelDelta))
-			ScrollOffsetYChange += WheelDelta * FontSize * 1.5f;
+			ScrollOffsetYChange -= WheelDelta * FontSize * 1.5f;
 	}
 	DoSmoothScrollLogic(&ScrollOffsetY, &ScrollOffsetYChange, VisibleBand.h, BoundingBox.m_H, true);
 	pLineInput->SetScrollOffsetY(ScrollOffsetY);
@@ -3110,9 +3137,9 @@ CLabelResult CUi::DoLabel_QmIcon(const CUIRect *pRect, EQmIcon Icon, const char 
 	return DoLabel(pRect, pFallbackIcon, Size, Align, LabelProps);
 }
 
-int CUi::DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, const unsigned Flags, int Corners, bool Enabled, const std::optional<ColorRGBA> ButtonColor, bool ShowSlash, bool TransparentInactive, const ui_widget::SIconButtonIconDraw *pIconDraw, float Radius)
+int CUi::DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, const unsigned Flags, int Corners, bool Enabled, const std::optional<ColorRGBA> ButtonColor, bool TransparentInactive, const ui_widget::SIconButtonIconDraw *pIconDraw, float Radius, float IconSize)
 {
-	return ui_widget::DoIconButton(ui_widget::ControlContext(this), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, Enabled, ButtonColor, ShowSlash, TransparentInactive, nullptr, pIconDraw, Radius);
+	return ui_widget::DoIconButton(ui_widget::ControlContext(this), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, Enabled, ButtonColor, TransparentInactive, nullptr, pIconDraw, Radius, std::nullopt, IconSize);
 }
 
 int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding, bool TransparentInactive, bool Enabled, const std::optional<ColorRGBA> ButtonColor, float MinimumFontSize, float TextInsetX, bool CenterTextInk)

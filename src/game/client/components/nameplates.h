@@ -31,6 +31,8 @@ public:
 	void RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign = true);
 	float MeasurePreviewAreaHeight() const;
 	void RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy);
+	// 设置页预览标签：复用游戏内名牌排版与文字效果，只画名字行。
+	void RenderNamePlateTextPreview(vec2 PositionBottomMiddle, const char *pText, int Slot);
 	void RenderChatBubble(vec2 Position, int ClientId, float Alpha);
 	void RenderCloudBubble(const qm_chat_bubble::SLayout &Layout, const qm_chat_bubble::SPalette &Colors, float Assembly = 1.0f);
 	void ResetNamePlates();

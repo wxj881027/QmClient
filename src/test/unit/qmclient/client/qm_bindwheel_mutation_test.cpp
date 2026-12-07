@@ -32,6 +32,17 @@ TEST(QmBindWheelMutation, SuccessfulChangePublishesTheEntryAndInvalidatesPending
 	EXPECT_FALSE(State.TakePendingBind());
 }
 
+TEST(QmBindWheelMutation, ActiveWheelIdentitySurvivesSelectionReleaseForTheCloseAnimation)
+{
+	CQmBindWheelState State;
+	State.Open(7, qm_bind_menu::EMenu::CHAT);
+	EXPECT_EQ(State.Wheel(), 7);
+	State.ReleaseActive(1);
+	EXPECT_EQ(State.Wheel(), 7);
+	EXPECT_EQ(State.Menu(), qm_bind_menu::EMenu::CHAT);
+	EXPECT_EQ(State.TakePendingBind(), 1);
+}
+
 TEST(QmBindWheelMutation, InitialAllocationFailureKeepsEmptyEntriesAndPendingSelection)
 {
 	auto State = Pending(0);

@@ -155,8 +155,14 @@ namespace
 			Localizable("Learn \"Toggle dummy\" first; the other dummy keys only help once you already play with a second tee."),
 		},
 		{
+			"deck:controls-fast-practice",
+			Localizable("Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu."),
+			Localizable("Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu."),
+			Localizable("Use a restart key you can reach quickly, and keep recording keys separate from movement controls."),
+		},
+		{
 			"deck:controls-miscellaneous",
-			Localizable("All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools."),
+			Localizable("All remaining binds: scoreboard, spectating, console, screenshots and emoticon."),
 			Localizable("Click the key field next to an action such as \"Scoreboard\", \"Spectate mode\" or \"Pie menu\" and press the key you want."),
 			Localizable("\"Active disconnect\" leaves the server without closing the client, so bind it only for deliberate use."),
 		},
@@ -222,9 +228,9 @@ namespace
 		},
 		{
 			"deck:general-client",
-			Localizable("Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.", "card-wiki"),
-			Localizable("Tick \"Skip the main menu\", and use \"Settings file\" or \"Themes directory\" to open those locations.", "card-wiki"),
-			Localizable("The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.", "card-wiki"),
+			Localizable("Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.", "card-wiki"),
+			Localizable("Tick \"Skip the main menu\"; use the folder icon next to the \"Theme\" header to open the themes directory, and the refresh icon to rescan it.", "card-wiki"),
+			Localizable("Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.", "card-wiki"),
 		},
 		{
 			"deck:general-game",
@@ -243,6 +249,12 @@ namespace
 			Localizable("Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks."),
 			Localizable("Turn on \"Automatically record demos\" or a screenshot option, set \"Max demos\" or \"Max Screenshots\", and fill \"Demo directory\" or \"Screenshot directory\" to move the files."),
 			Localizable("Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.", "card-wiki"),
+		},
+		{
+			"deck:general-update",
+			Localizable("The update channel, automatic update checks, install-on-exit behavior and the current update status."),
+			Localizable("Pick \"Stable\" or \"Preview\", enable or disable \"Check for updates automatically\", then use \"Check for updates\" to open the update panel."),
+			Localizable("Preview builds may be less stable; switch back to \"Stable\" if you see unexpected behavior."),
 		},
 		{
 			"deck:global-search-input",
@@ -390,8 +402,8 @@ namespace
 		},
 		{
 			"deck:tclient-info-files",
-			Localizable("Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages."),
-			Localizable("Click \"QmClient Settings\", \"Profiles\", \"War List\" or \"Chat Binds\" to open that file, then use \"Configuration packages\" to export or import a whole set."),
+			Localizable("Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages."),
+			Localizable("Click \"Settings file\", \"Saves file\", \"Config directory\", \"Personal identities\", \"War List\" or \"Chat Binds\" to open that location, then use \"Configuration packages\" to export or import a whole set."),
 			Localizable("An import replaces settings and binds and then restarts the client, so export your current setup first."),
 		},
 		{
@@ -438,7 +450,7 @@ namespace
 		},
 		{
 			"deck:tee-skin-options",
-			Localizable("Decides which skins the client downloads and can add a prefix to load prefixed skin variants."),
+			Localizable("Decides which skins the client downloads and whether list rows show release dates and authors."),
 			Localizable("Tick the download toggles, then use \"Data source\" in \"Skin search\" to choose which source catalog is shown."),
 			Localizable("\"Data source\" filters catalog membership and stays independent of downloads; the same skin can match several catalogs."),
 		},
@@ -507,12 +519,6 @@ namespace
 			Localizable("Shows each player's latest chat message in a bubble above their head, in addition to the chat box."),
 			Localizable("Turn on \"Show chat bubbles above players\", then adjust \"Duration\", \"Bubble opacity\" and \"Font size\", or pick your own colors."),
 			Localizable("Zen mode hides chat bubbles even when this is on, and a long \"Duration\" leaves old lines on screen."),
-		},
-		{
-			"qm:chat_completion",
-			Localizable("Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat."),
-			Localizable("Open the local console appearance settings"),
-			Localizable("A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it."),
 		},
 		{
 			"qm:collision_hitbox",
@@ -672,9 +678,15 @@ namespace
 		},
 		{
 			"qm:skin_appearance",
-			Localizable("Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons."),
-			Localizable("Turn on \"Skin outline for self and dummy\" or \"Skin outline for other players\", then tune width and opacity; \"Cycle custom Tee hue\" animates custom colors."),
-			Localizable("\"Cycle custom Tee hue\" only works with custom colors and does nothing while the TClient rainbow Tee option is on."),
+			Localizable("Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles."),
+			Localizable("The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third."),
+			Localizable("The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names."),
+		},
+		{
+			"qm:skin_transition",
+			Localizable("Plays an animation whenever your skin changes, including skins stolen with the hammer."),
+			Localizable("Enable \"Skin transition animation\", then choose the type, range, duration, easing and intensity."),
+			Localizable("The range decides whether only you, local Tees, or every visible player plays the animation."),
 		},
 		{
 			"qm:solo_split",
@@ -699,12 +711,6 @@ namespace
 			Localizable("Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details."),
 			Localizable("Tick \"Replace non-friend names with ID\", \"Replace non-friend skins with default\" or \"Use default flags on scoreboard\"; words come from a \"Word list file\"."),
 			Localizable("It only changes what you see: your own name, chat and skin are still sent to the server and stay visible to others."),
-		},
-		{
-			"qm:tooltip",
-			Localizable("The look of the help bubbles that appear when you hover over buttons, settings and bind rows."),
-			Localizable("Adjust the tooltip font size and bounce animation here. The background follows the popup layer color."),
-			Localizable("Reset tooltip appearance to restore the default font size and bounce animation."),
 		},
 		{
 			"qm:translate",
@@ -837,12 +843,6 @@ namespace
 			Localizable("Draws outlines around map tiles so block edges are easier to see."),
 			Localizable("Enable the outlines, choose color and thickness, then test on a map with many different tiles."),
 			Localizable("Outlines can be distracting in fast maps; lower the opacity instead of disabling them."),
-		},
-		{
-			"tclient:visual-effects",
-			Localizable("Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation."),
-			Localizable("Enable the effects you like; turn tiny Tees off if distant players become hard to see."),
-			Localizable("These effects are cosmetic and can cost a little performance on weaker GPUs."),
 		},
 		{
 			"tclient:visual-font-cursor",

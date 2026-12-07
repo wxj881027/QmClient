@@ -382,12 +382,12 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	auto OutlineColor = [&](const SSample &Sample) {
 		const bool Wall = Sample.m_Type == QM_ENTITY_GRID_WALL_SOLID || Sample.m_Type == QM_ENTITY_GRID_WALL_NOHOOK;
 		const bool SolidWall = Sample.m_Type == QM_ENTITY_GRID_WALL_SOLID;
-		const bool Custom = g_Config.m_QmEntityCustomOutlineColors != 0;
-		const float Alpha = Wall && !Custom ? g_Config.m_QmEntityWallAlpha * 0.0085f :
+		const bool OutlineCustom = g_Config.m_QmEntityCustomOutlineColors != 0;
+		const float Alpha = Wall && !OutlineCustom ? g_Config.m_QmEntityWallAlpha * 0.0085f :
 				    Wall            ? g_Config.m_QmEntityWallAlpha * g_Config.m_QmOutlineAlpha * g_Config.m_QmOutlineSolidAlpha * 0.0001f :
-				    Custom          ? g_Config.m_QmOutlineAlpha * 0.01f :
+				    OutlineCustom   ? g_Config.m_QmOutlineAlpha * 0.01f :
 						      0.85f;
-		if(!Custom)
+		if(!OutlineCustom)
 		{
 			if(Wall)
 				return ColorRGBA(Enamel ? (SolidWall ? 0xB7A6A4 : 0xA9B6C7) : (SolidWall ? 0xB9D2E6 : 0xC9B08E), false).WithAlpha(Alpha);
@@ -477,7 +477,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 				const int Type = aScene[(size_t)Y * SceneWidth + X];
 				if(Type == 0)
 					continue;
-				const auto SampleIt = std::find_if(std::begin(aSamples), std::end(aSamples), [&](const SSample &Sample) { return Sample.m_Type == Type; });
+				const auto *const SampleIt = std::find_if(std::begin(aSamples), std::end(aSamples), [&](const SSample &Sample) { return Sample.m_Type == Type; });
 				if(SampleIt == std::end(aSamples))
 					continue;
 				const float Left = SceneLeft + X * Cell;

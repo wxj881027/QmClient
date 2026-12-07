@@ -66,8 +66,6 @@ namespace
 	{
 		// 浮动面板/弹层底板：比 SURFACE_ELEVATED 更沉、接近不透明，压在卡片上才不糊。
 		inline constexpr ColorRGBA PANEL_SURFACE{0.07f, 0.08f, 0.10f, 0.98f};
-		// 弹层与选中行的描边：比 CONTAINER_BORDER 强一档，暗底上才看得出边。
-		inline constexpr ColorRGBA SOFT_BORDER{1.0f, 1.0f, 1.0f, 0.18f};
 	}
 
 	constexpr int MAX_PRESETS = 64;

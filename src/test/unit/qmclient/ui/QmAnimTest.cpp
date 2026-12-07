@@ -454,7 +454,7 @@ TEST(SettingsPageLayout, TeeQueueListViewportUsesCompleteRowsAndPrioritizesQueue
 	EXPECT_GE(ThreeRowsHeight - ResolveSettingsListViewportHeight(3, Metrics.m_ListRowHeight, PresetRowSpacing), Metrics.m_LineHeight + Metrics.m_ButtonHeight);
 	EXPECT_EQ(ResolveSettingsTeeVisiblePresetRows(0), 2);
 	EXPECT_EQ(ResolveSettingsTeeVisiblePresetRows(3), 3);
-	EXPECT_EQ(ResolveSettingsTeeVisiblePresetRows(12), 3);
+	EXPECT_EQ(ResolveSettingsTeeVisiblePresetRows(12), ui_token::list::PRESET_MAX_VISIBLE_ROWS);
 	EXPECT_EQ(ResolveSettingsTeeVisibleQueueRows(1), 1);
 	// 皮肤队列超过上限就交给覆盖式滚动条：上限之后无论多少行，可见行数都封顶。
 	EXPECT_EQ(ResolveSettingsTeeVisibleQueueRows(ui_token::list::SKIN_QUEUE_MAX_VISIBLE_ROWS), ui_token::list::SKIN_QUEUE_MAX_VISIBLE_ROWS);
@@ -469,9 +469,11 @@ TEST(SettingsPageLayout, TeeQueueListViewportUsesCompleteRowsAndPrioritizesQueue
 		ui_token::list::PaddedRowsHeight(ui_token::list::SKIN_QUEUE_MAX_VISIBLE_ROWS, Metrics.m_ListRowHeight, ui_token::list::ROW_SPACING, ui_token::list::ContainerPadding(Metrics.m_ListRowHeight)));
 	EXPECT_FLOAT_EQ(NineQueueItems.m_QueueListViewportHeight, EightQueueItems.m_QueueListViewportHeight);
 	EXPECT_FLOAT_EQ(EightQueueItems.m_QueueListSurfaceHeight, Metrics.m_LineHeight + Metrics.m_LineSpacing * 3.0f + EightQueueItems.m_QueueListViewportHeight);
-	EXPECT_EQ(EightQueueItems.m_VisiblePresetRows, 3);
+	EXPECT_EQ(EightQueueItems.m_VisiblePresetRows, ui_token::list::PRESET_MAX_VISIBLE_ROWS);
 	const float StackedIntervalHeight = Metrics.m_LineHeight + Metrics.m_LineSpacing + Metrics.m_InputHeight;
-	EXPECT_GE(EightQueueItems.m_ContentHeight, Metrics.m_LineSpacing * 5.0f + Metrics.m_LineHeight + StackedIntervalHeight + EightQueueItems.m_QueueListSurfaceHeight + EightQueueItems.m_QueuePresetHeight);
+	EXPECT_FLOAT_EQ(EightQueueItems.m_ContentHeight,
+		Metrics.m_LineSpacing * 5.0f + Metrics.m_LineHeight * 3.0f + StackedIntervalHeight +
+			EightQueueItems.m_QueueListSurfaceHeight + EightQueueItems.m_QueuePresetHeight);
 }
 
 TEST(SettingsPageLayout, TeeCustomColorsUseTwoStackedFullWidthGroups)

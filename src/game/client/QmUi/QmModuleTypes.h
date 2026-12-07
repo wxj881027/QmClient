@@ -59,6 +59,7 @@ namespace qm_module
 		BetterScoreboard,
 		Ime,
 		AppearancePreset,
+		// 卡片已移除；保留枚举避免重编号后续模块，旧布局解析仍可识别并跳过。
 		Tooltip,
 		Console,
 		SpectatorMode,

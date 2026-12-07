@@ -212,7 +212,7 @@ private:
 	bool m_HookPreviewMasked = false;
 	bool m_HookPreviewFailed = false; // 当前 key 下解码失败（包缺失/损坏），key 变化前不再重试
 	bool m_HookPreviewJobPending = false;
-	IGraphics::CTextureHandle m_aHookPreviewTileTextures[2]; // [0]=TILE_NOHOOK [1]=TILE_SOLID
+	IGraphics::CTextureHandle m_aHookPreviewTileTextures[3]; // [0]=TILE_NOHOOK [1]=TILE_SOLID [2]=TILE_FREEZE
 	std::shared_ptr<IJob> m_pHookPreviewJob;
 
 	static void ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);

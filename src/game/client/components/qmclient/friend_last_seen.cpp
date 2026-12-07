@@ -25,9 +25,16 @@ const SQmFriendLastSeenEntry *CQmFriendLastSeen::Get(const char *pName)
 	return g_Config.m_QmFriendLastSeen ? m_Service.Get(pName, time_timestamp()) : nullptr;
 }
 
+const SQmFriendLastSeenEntry *CQmFriendLastSeen::GetProfile(const char *pName)
+{
+	return m_Service.Get(pName, time_timestamp());
+}
+
 void CQmFriendLastSeen::OnUpdate()
 {
-	m_Service.Update(*GameClient()->Friends(), *Engine(), *Http(), g_Config.m_QmFriendLastSeen != 0, time_timestamp());
+	// 队列只由 Get/GetProfile 决定；始终处理缓存，才能让关闭“显示最近在线”后
+	// 仍为可见离线好友和搜索结果补齐皮肤。
+	m_Service.Update(*GameClient()->Friends(), *Engine(), *Http(), true, time_timestamp());
 }
 
 void CQmFriendLastSeen::OnShutdown()

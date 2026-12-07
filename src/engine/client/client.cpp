@@ -839,38 +839,6 @@ void CClient::SendInfo(int Conn)
 	Msg.AddString(GameClient()->NetVersion());
 	Msg.AddString(m_aPassword);
 	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
-	SendKcpCapability(Conn);
-}
-
-void CClient::SendKcpCapability(int Conn)
-{
-	if(Conn != CONN_MAIN)
-		return;
-	CMsgPacker Msg(NETMSG_KCP_CAPABLE, true);
-	Msg.AddInt(1); // negotiation version
-	Msg.AddInt(NET_MAX_PACKETSIZE);
-	Msg.AddInt(NET_MAX_CONNLESS_PAYLOAD);
-	Msg.AddInt(Conn == CONN_DUMMY ? 1 : 0);
-	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
-	if(g_Config.m_Debug)
-	{
-		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "sent kcp capability", gs_ClientNetworkPrintColor);
-	}
-
-	m_KcpNegotiationPending = true;
-	m_KcpNegotiationStartTime = time_get();
-}
-
-void CClient::SendKcpProbe(int Conn)
-{
-	if(Conn != CONN_MAIN || !m_aNetClient[Conn].IsKcpActive())
-		return;
-	CMsgPacker Msg(NETMSG_KCP_CAPABLE, true);
-	Msg.AddInt(1);
-	Msg.AddInt(NET_MAX_PACKETSIZE);
-	Msg.AddInt(NET_MAX_CONNLESS_PAYLOAD);
-	Msg.AddInt(0);
-	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
 }
 
 void CClient::SendEnterGame(int Conn)
@@ -983,8 +951,6 @@ float CClient::PingMs() const
 	const int Conn = g_Config.m_ClDummy;
 	if(!IsGameConnectionAlive())
 		return -1.0f;
-	if(m_aNetClient[Conn].IsKcpActive())
-		return (float)m_aNetClient[Conn].TransportStats().m_RttMs;
 	return (float)m_aGamePingProbes[Conn].m_RttMs;
 }
 
@@ -1041,7 +1007,7 @@ void CClient::UpdateGamePing()
 		SGamePingProbe &Probe = m_aGamePingProbes[Conn];
 		if(Conn == CONN_MAIN && m_ManualPingProbe.HandleTimeout(Now, Frequency))
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client/network", "ping timeout");
-		if(m_aNetClient[Conn].State() != NETSTATE_ONLINE || m_aNetClient[Conn].IsKcpActive())
+		if(m_aNetClient[Conn].State() != NETSTATE_ONLINE)
 		{
 			Probe.Reset();
 			continue;
@@ -1148,8 +1114,6 @@ void CClient::SendInput()
 			m_aCurrentInput[i] %= 200;
 
 			SendMsg(i, &Msg, MSGFLAG_FLUSH);
-			if(i == CONN_MAIN && m_aNetClient[i].IsKcpActive())
-				SendMsg(i, &Msg, MSGFLAG_FLUSH);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's
 			// impossible to use grenade with frozen dummy that gets hammered...
@@ -1590,10 +1554,6 @@ void CClient::DisconnectWithReason(const char *pReason)
 	m_MapDetails = std::nullopt;
 	m_ServerSentCapabilities = false;
 	m_ServerCapabilities = {};
-	m_KcpNegotiationPending = false;
-	m_KcpNegotiated = false;
-	m_KcpNegotiationStartTime = 0;
-	m_KcpNegotiationConv = 0;
 	m_UseTempRconCommands = 0;
 	m_ExpectedRconCommands = -1;
 	m_GotRconCommands = 0;
@@ -2988,10 +2948,6 @@ static CServerCapabilities GetServerCapabilities(int Version, int Flags, bool Si
 	{
 		Result.m_SyncWeaponInput = true;
 	}
-	if(Version >= 6)
-	{
-		Result.m_Kcp = Flags & SERVERCAPFLAG_KCP;
-	}
 	return Result;
 }
 
@@ -3075,58 +3031,6 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			m_ServerCapabilities = GetServerCapabilities(Version, Flags, IsSixup());
 			m_CanReceiveServerCapabilities = false;
 			m_ServerSentCapabilities = true;
-			if(m_ServerCapabilities.m_Kcp && !m_KcpNegotiated && !m_KcpNegotiationPending)
-			{
-				SendKcpCapability(Conn);
-			}
-		}
-		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_KCP_ACCEPT)
-		{
-			const int Version = Unpacker.GetInt();
-			const int Conv = Unpacker.GetInt();
-			if(Unpacker.Error() || Version != 1 || Conv <= 0)
-			{
-				return;
-			}
-			if(!m_aNetClient[Conn].ActivateKcp((uint32_t)Conv))
-			{
-				m_KcpNegotiationPending = false;
-				m_KcpNegotiated = false;
-				m_KcpNegotiationConv = 0;
-				if(g_Config.m_Debug)
-				{
-					m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "kcp negotiation accepted but activation failed", gs_ClientNetworkErrPrintColor);
-				}
-				return;
-			}
-			m_KcpNegotiationPending = false;
-			m_KcpNegotiated = true;
-			m_KcpNegotiationConv = Conv;
-			SendKcpProbe(Conn);
-			if(g_Config.m_Debug)
-			{
-				char aBuf[128];
-				str_format(aBuf, sizeof(aBuf), "kcp negotiation accepted conv=%d", Conv);
-				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", aBuf, gs_ClientNetworkPrintColor);
-			}
-		}
-		else if(Conn == CONN_MAIN && Msg == NETMSG_KCP_FALLBACK)
-		{
-			const char *pReason = Unpacker.GetString(CUnpacker::SANITIZE_CC);
-			if(Unpacker.Error())
-			{
-				return;
-			}
-			m_KcpNegotiationPending = false;
-			m_KcpNegotiated = false;
-			m_KcpNegotiationConv = 0;
-			m_aNetClient[Conn].DeactivateKcp();
-			if(g_Config.m_Debug)
-			{
-				char aBuf[256];
-				str_format(aBuf, sizeof(aBuf), "kcp negotiation fallback reason='%s'", pReason);
-				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", aBuf, gs_ClientNetworkPrintColor);
-			}
 		}
 		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_CLIENT_BRANDS)
 		{
@@ -3772,6 +3676,22 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 					// apply snapshot, cycle pointers
 					m_aReceivedSnapshots[Conn]++;
 
+					if(Conn == CONN_MAIN && State() == IClient::STATE_LOADING &&
+						m_aReceivedSnapshots[Conn] == 1 && GameTick >= MIN_TICK && GameTick <= MAX_TICK)
+					{
+						// 首份快照已入库，用中立输入确认它，让服务端可以发送后续增量。
+						const CNetObj_PlayerInput Input = {0, 0, -1};
+						const auto aInput = std::bit_cast<std::array<int, sizeof(Input) / sizeof(int)>>(Input);
+						static_assert(aInput.size() == MIN_INPUT_SIZE);
+						CMsgPacker InputMsg(NETMSG_INPUT, true);
+						InputMsg.AddInt(GameTick);
+						InputMsg.AddInt(GameTick);
+						InputMsg.AddInt(sizeof(Input));
+						for(const int Value : aInput)
+							InputMsg.AddInt(Value);
+						SendMsg(Conn, &InputMsg, MSGFLAG_FLUSH);
+					}
+
 					// TClient
 					if(!m_aExecuteOnJoinDone[Conn] && m_aReceivedSnapshots[Conn] > g_Config.m_QmExecuteOnJoinDelay)
 					{
@@ -3854,10 +3774,12 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 			m_ExpectedRconCommands = ExpectedRconCommands;
 			m_GotRconCommands = 0;
+			GameClient()->ForceUpdateConsoleRemoteCompletionSuggestions();
 		}
 		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_RCON_CMD_GROUP_END)
 		{
 			m_ExpectedRconCommands = -1;
+			GameClient()->ForceUpdateConsoleRemoteCompletionSuggestions();
 		}
 		else if(Conn == CONN_MAIN && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0 && Msg == NETMSG_MAPLIST_ADD)
 		{
@@ -4198,16 +4120,6 @@ void CClient::PumpNetwork()
 			SetLoadingStateDetail(IClient::ELoadingStateDetail::INITIAL);
 			SendInfo(CONN_MAIN);
 		}
-		if(m_KcpNegotiationPending && !m_KcpNegotiated && time_get() - m_KcpNegotiationStartTime > time_freq() * 3)
-		{
-			m_KcpNegotiationPending = false;
-			m_KcpNegotiationStartTime = 0;
-			if(g_Config.m_Debug)
-			{
-				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "kcp negotiation timed out, using legacy udp", gs_ClientNetworkPrintColor);
-			}
-		}
-
 		// progress on dummy connect when the connection is online
 		if(m_DummySendConnInfo && m_aNetClient[CONN_DUMMY].State() == NETSTATE_ONLINE)
 		{
@@ -4651,8 +4563,7 @@ void CClient::UpdateDemoIntraTimers()
 void CClient::UpdateUpstreamRedundancy()
 {
 	const bool MainOnline = State() == IClient::STATE_ONLINE && m_aNetClient[CONN_MAIN].State() == NETSTATE_ONLINE;
-	// KCP 已有自己的输入冗余和重传，避免在现有发送策略上再次叠加。
-	const bool ProbeEnabled = MainOnline && g_Config.m_QmUpstreamRedundancy && m_ServerCapabilities.m_PingEx && !m_aNetClient[CONN_MAIN].IsKcpActive();
+	const bool ProbeEnabled = MainOnline && g_Config.m_QmUpstreamRedundancy && m_ServerCapabilities.m_PingEx;
 	const int64_t Now = time_get();
 	if(ProbeEnabled != m_UpstreamProbeEnabled)
 	{

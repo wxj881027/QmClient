@@ -17,6 +17,7 @@ namespace ui_widget
 		pState->m_Input.Set(pText != nullptr ? pText : "");
 		pState->m_Editing = true;
 		pState->m_JustEntered = true;
+		pState->m_OpeningPress = false;
 		str_copy(pState->m_aOriginal, pText != nullptr ? pText : "");
 	}
 
@@ -72,7 +73,7 @@ namespace ui_widget
 		const CUIRect Field{Row.x, Row.y + (Row.h - FieldHeight) * 0.5f, Width, FieldHeight};
 		const float TextPadX = std::min(Options.m_Padding, std::max(0.0f, Field.w * 0.35f));
 		CUIRect TextRect = Field;
-		TextRect.HMargin(TextPadX, &TextRect);
+		TextRect.VMargin(TextPadX, &TextRect);
 
 		CUi::SEditBoxRenderOptions RenderOptions;
 		RenderOptions.m_DrawBackground = false;
@@ -80,31 +81,41 @@ namespace ui_widget
 		// 回车由组件自己判定：DoEditBox 直接吃掉回车会让「提交」和「失焦」走两条
 		// 不同路径，取消（Esc）就再也对不上了。
 		RenderOptions.m_ReleaseFocusOnEnter = false;
+		RenderOptions.m_pHitRect = &Field;
 		const ColorRGBA Ring = Ctx.m_pTheme != nullptr ? Ctx.m_pTheme->m_FocusRing : ui_token::color::ACCENT_PRIMARY;
 		const float RingWidth = Ctx.m_pTheme != nullptr ? Ctx.m_pTheme->m_FocusRingWidth : 1.0f;
 		const bool HoveredField = pUi->MouseInside(&Field);
 		// 编辑态常驻外壳：上一版只在悬停时画，编辑中反而是「裸文本框」。
 		if(!RenderOnly)
 			DrawRoundedSurface(pUi, Field, ResolveConfiguredInputSurface(), Ring, Field.h * 0.5f, RingWidth);
-		pUi->DoEditBox(&pState->m_Input, &TextRect, Options.m_FontSize, IGraphics::CORNER_ALL, {}, TEXTALIGN_ML, RenderOptions);
-
-		if(pState->m_JustEntered && !RenderOnly)
+		const bool Entering = pState->m_JustEntered && !RenderOnly;
+		if(!RenderOnly)
 		{
-			pState->m_JustEntered = false;
-			pUi->SetActiveItem(&pState->m_Input);
-			pState->m_Input.SelectAll();
+			const bool PointerPressed = pUi->MouseButton(0) || pUi->MouseButtonClicked(0);
+			pState->m_OpeningPress = (Entering || pState->m_OpeningPress) && PointerPressed;
+			if(Entering)
+			{
+				pState->m_JustEntered = false;
+				pUi->SetActiveItem(&pState->m_Input);
+				pState->m_Input.SelectAll();
+			}
+		}
+		{
+			const CUiScopedPointerInputSuppression SuppressOpeningClick(pUi, pState->m_OpeningPress);
+			pUi->DoEditBox(&pState->m_Input, &TextRect, Options.m_FontSize, IGraphics::CORNER_ALL, {}, TEXTALIGN_ML, RenderOptions);
 		}
 
-		if(RenderOnly)
+		if(RenderOnly || Entering)
 			return EInlineEditResult::NONE;
 
 		const bool EnterPressed = pUi->HotkeyPressed(CUi::HOTKEY_ENTER);
 		const bool EscapePressed = pUi->HotkeyPressed(CUi::HOTKEY_ESCAPE);
-		const bool ClickedOutside = (pUi->MouseButtonClicked(0) || pUi->MouseButtonClicked(1)) && !HoveredField;
+		const bool ClickedOutside = !pState->m_OpeningPress && (pUi->MouseButtonClicked(0) || pUi->MouseButtonClicked(1)) && !HoveredField;
 		const bool StillActive = pUi->IsActiveItem(&pState->m_Input) || pState->m_Input.IsActive();
 
 		if(EscapePressed)
 		{
+			pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
 			pState->m_Input.Set(pState->m_aOriginal);
 			pState->m_Editing = false;
 			pUi->ReleaseActiveTextInput(&pState->m_Input);
@@ -112,6 +123,8 @@ namespace ui_widget
 		}
 		if(EnterPressed || ClickedOutside || !StillActive)
 		{
+			if(EnterPressed)
+				pUi->ConsumeHotkey(CUi::HOTKEY_ENTER);
 			pState->m_Editing = false;
 			pUi->ReleaseActiveTextInput(&pState->m_Input);
 			return str_comp(pState->m_Input.GetString(), pState->m_aOriginal) != 0 ? EInlineEditResult::COMMITTED : EInlineEditResult::CANCELED;

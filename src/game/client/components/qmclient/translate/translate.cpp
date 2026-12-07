@@ -42,11 +42,12 @@ namespace
 
 		explicit SChatPlayerRoster(const CGameClient &Client)
 		{
-			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			int Id = 0;
+			for(const auto &Player : Client.m_aClients)
 			{
-				const auto &Player = Client.m_aClients[Id];
 				if(Player.m_Active)
 					m_aPlayers[m_Count++] = {Player.m_aName, Id};
+				++Id;
 			}
 		}
 	};

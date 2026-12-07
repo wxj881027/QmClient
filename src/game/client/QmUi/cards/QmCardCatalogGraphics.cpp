@@ -1,7 +1,5 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
-#include <game/client/QmUi/SettingsRowReveal.h>
-
 #include <base/log.h>
 #include <base/math.h>
 #include <base/os.h>
@@ -308,6 +306,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 卡片测高已把两档容器内边距算进列表高度（ResolveSettingsGraphicsModesGeometry
 			// 用 PaddedRowsHeight），这里显式声明同一个档位，组件才会在内边距内侧排版。
 			s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(RowHeightResList));
+			// 单列胶囊行再声明横向留白：选中行背景左右都不贴列表容器边缘。
+			// 无滚动条时也不为右侧滚动条列让位，胶囊在容器内保持左右对称。
+			s_ListBox.SetContainerPaddingX(ui_token::list::ContainerPadding(RowHeightResList));
+			s_ListBox.SetReserveRightWhenOverflowing(true);
 			s_ListBox.SetVisibleRowRange(1, ui_token::list::MAX_VISIBLE_ROWS);
 			s_ListBox.DoStart(RowHeightResList, s_NumNodes, 1, 3, SelectedOld, &ModeList);
 
@@ -407,7 +409,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					OnChanged(NewValue);
 			};
 
-			if(const auto PresentModeRows = SettingsDependentRows::Reveal("present-mode", this, Flow, VulkanPresentModeVisible))
+			if(VulkanPresentModeVisible)
 			{
 				RowAction("graphics-present-mode", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
 					static CUi::SDropDownState s_PresentModeDropDownState;
@@ -718,7 +720,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 圆角强度与胶囊端头：原圆弧档没有可调项，两行都不占位；
 			// 数值不随切档清空，切回连续曲率档时沿用上一次的值。
-			if(const auto CornerOptionsRows = SettingsDependentRows::Reveal("corner-options", this, Flow, g_Config.m_QmUiCornerCurve != 0))
+			if(g_Config.m_QmUiCornerCurve != 0)
 			{
 				RowAction("graphics-corner-curvature", GraphicsMetrics.m_LineHeight, [&](CUIRect CornerCurvatureRow) {
 					// 强度按档位分开记忆：每档一个配置，切档时各自回到自己的值。
@@ -777,7 +779,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			if(const auto BlurModeRows = SettingsDependentRows::Reveal("blur-mode", this, Flow, g_Config.m_QmGaussianBlur != 0))
 			{
 				CUIRect BlurModeRow;
-				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::row::SUB.m_Spacing))
 				{
 					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {
@@ -850,19 +852,17 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 				}
 			});
-			if(const auto Rows = SettingsDependentRows::Reveal("custom-text-color", this, Flow, TextCustomColorVisible))
+			CUIRect TextCustomColorRow;
+			if(TextCustomColorVisible && Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
 			{
-				CUIRect TextCustomColorRow;
-				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
-				{
-					static CButtonContainer s_TextCustomColorResetId;
-					const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
-					DoLine_ColorPicker(&s_TextCustomColorResetId, ColorMetrics, &TextCustomColorRow, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), false, nullptr, false);
-					if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
-						InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
-				}
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
+				static CButtonContainer s_TextCustomColorResetId;
+				const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
+				DoLine_ColorPicker(&s_TextCustomColorResetId, ColorMetrics, &TextCustomColorRow, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), false, nullptr, false);
+				if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
+					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 			}
+			if(TextCustomColorVisible)
+				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
 		});
 		AddCard(IconsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
@@ -905,7 +905,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				return;
 			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
-			if(const auto CustomIconColorRows = SettingsDependentRows::Reveal("custom-icon-color", this, Flow, CustomColor))
+			if(CustomColor)
 			{
 				SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 				ColorMetrics.m_LineSpacing = 0.0f;
@@ -941,7 +941,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					g_Config.m_QmHudIslandSignalColorMode = NewValue + 1;
 				});
 			});
-			if(const auto SignalRows = SettingsDependentRows::Reveal("signal-color", this, Flow, QmSignalIconColorMode() == QM_SIGNAL_COLOR_CUSTOM))
+			if(QmSignalIconColorMode() == QM_SIGNAL_COLOR_CUSTOM)
 			{
 				RowAction("graphics-signal-icon-color", GraphicsMetrics.m_ButtonHeight, [&](CUIRect SignalColorRow) {
 					DoLine_ColorPicker(&s_GraphicsSignalIconColorResetId, SemanticColorMetrics, &SignalColorRow, Localize("Connection icon custom color"), &g_Config.m_QmHudIslandSignalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHudIslandSignalColor)), false, nullptr, false, false);
@@ -1126,7 +1126,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 弹簧档的三个参数只在选中弹簧时出现：另外两档是固定时长补间，不读它们，
 			// 常驻会让"改了没反应"变成新的困惑源。
-			if(const auto SpringOptionsRows = SettingsDependentRows::Reveal("spring-options", this, Flow, static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING))
+			if(static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING)
 			{
 				RowAction("graphics-ScrollSpringResponse", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringResponseRow) {
 					DoGraphicsNumericField("graphics-scroll-spring-response", &g_Config.m_QmUiScrollSpringResponse, &g_Config.m_QmUiScrollSpringResponse, SpringResponseRow, Localize("Spring response"), 80, 600, &CUi::ms_LinearScrollbarScale, "ms");

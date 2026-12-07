@@ -29,6 +29,14 @@ class IStorage;
 class IHttp;
 class IHttpRequest;
 
+// 客户端注入的地图难度排序键：分数是主排序，星级用于缺失分数时的回退；
+// 未收录地图始终排在已知难度之后。
+struct SQmMapDifficultySortKey
+{
+	int m_Stars = -1;
+	int m_Points = -1;
+};
+
 class CCommunityId
 {
 	char m_aId[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
@@ -376,6 +384,9 @@ public:
 	bool QueueRequest(CServerEntry *pEntry);
 	CServerEntry *Find(const NETADDR &Addr) override;
 	int GetCurrentType() override { return m_ServerlistType; }
+	int GetSortColumn() const override;
+	int GetSortOrder() const override;
+	void SetSort(int Column, int Order) override;
 	bool IsRegistered(const NETADDR &Addr);
 
 private:
@@ -442,6 +453,10 @@ private:
 	bool m_SortUpdateFailed = false;
 	int64_t m_SortUpdateRetryAt = 0;
 	std::unique_ptr<CSortBackup> m_pSortBackup;
+	// None 社区页签单独保存用户手动选择的排序，避免写入全局 br_sort 后
+	// 污染 DDNet/Axiom 等页签；未手动选择时固定延迟升序。
+	int m_NoneSortColumn = IServerBrowser::SORT_PING;
+	int m_NoneSortOrder = 0;
 	uint64_t m_FriendListRevision = 0;
 	int m_Sorthash;
 
@@ -470,9 +485,11 @@ private:
 	bool SortCompareNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareFavoritesNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareQmClients(int Index1, int Index2) const;
-	bool SortCompareDifficulty(int Index1, int Index2) const;
+	bool SortCompareDifficulty(int Index1, int Index2, bool Descending) const;
 
 	//
+	const CCommunity *CurrentFavoriteCommunity() const;
+	bool UsesNoneCommunitySort() const;
 	void Filter();
 	void Sort();
 	bool TrySort();
@@ -521,8 +538,8 @@ private:
 	std::function<void(std::vector<json_value *> &)> m_CustomCommunitiesFunction = nullptr;
 	friend class CCustomCommunities;
 
-	// QmClient: 难度星级由客户端注入（Qm 地图难度目录），未注入或未收录返回 -1。
-	std::function<int(const CServerInfo *)> m_MapDifficultyStarsFunction = nullptr;
+	// QmClient: 难度排序键由客户端注入（Qm 地图难度目录），未注入或未收录返回星级 -1。
+	std::function<SQmMapDifficultySortKey(const CServerInfo *)> m_MapDifficultySortKeyFunction = nullptr;
 	friend class CMenus;
 };
 

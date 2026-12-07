@@ -241,6 +241,10 @@ namespace qm_search_header
 		{
 			return (EnterSubmitted || SearchClicked) && (pQuery == nullptr || pQuery[0] == '\0') ? Placeholder() : nullptr;
 		}
+		const char *PlaceholderForAccept(const char *pQuery, bool AcceptPressed) const
+		{
+			return PlaceholderForSubmit(pQuery, AcceptPressed, false);
+		}
 	};
 
 	struct SLayout
@@ -287,6 +291,83 @@ namespace qm_search_header
 		const float TextWidth = SubtitleWidth(Viewport);
 		Result.m_Subtitle = {Viewport.x + (Viewport.w - TextWidth) * 0.5f, Result.m_Logo.y + LogoHeight + Gap, TextWidth, SubtitleHeight};
 		Result.m_InputOffsetY = std::max(Result.m_InputOffsetY, Top + HeaderHeight);
+		return Result;
+	}
+
+	inline SLayout Layout(const CUIRect &Viewport, float InputHeight, float UiScale, int LogoIndex, float TextHeight = 0.0f)
+	{
+		return Layout(Viewport, InputHeight, UiScale, false, LogoIndex, TextHeight);
+	}
+
+	struct SGlobalSearchLayout
+	{
+		CUIRect m_ResultsViewport{};
+		CUIRect m_Field{};
+		bool m_Docked = false;
+	};
+
+	inline float GlobalSearchFieldWidth(const CUIRect &Viewport, float UiScale, bool Docked)
+	{
+		const float Scale = std::max(UiScale, 0.1f);
+		const float Ratio = Docked ? ui_token::global_search::DOCKED_WIDTH_RATIO : ui_token::global_search::HERO_WIDTH_RATIO;
+		const float MinWidth = (Docked ? ui_token::global_search::DOCKED_MIN_WIDTH : ui_token::global_search::HERO_MIN_WIDTH) * Scale;
+		const float MaxWidth = (Docked ? ui_token::global_search::DOCKED_MAX_WIDTH : ui_token::global_search::HERO_MAX_WIDTH) * Scale;
+		const float Available = std::max(0.0f, Viewport.w);
+		return std::min(std::max(Available * Ratio, std::min(MinWidth, Available)), std::min(MaxWidth, Available));
+	}
+
+	inline float GlobalSearchFieldHeight(const float BodySize, float UiScale, bool Docked)
+	{
+		const float Scale = std::max(UiScale, 0.1f);
+		const float Ratio = Docked ? ui_token::global_search::DOCKED_HEIGHT_RATIO : ui_token::global_search::HERO_HEIGHT_RATIO;
+		const float MinHeight = (Docked ? ui_token::global_search::DOCKED_MIN_HEIGHT : ui_token::global_search::HERO_MIN_HEIGHT) * Scale;
+		const float MaxHeight = (Docked ? ui_token::global_search::DOCKED_MAX_HEIGHT : ui_token::global_search::HERO_MAX_HEIGHT) * Scale;
+		return std::clamp(std::max(BodySize, 1.0f) * Ratio, MinHeight, MaxHeight);
+	}
+
+	// 空态由 Layout() 给出输入条顶部；结果态固定贴底，并从输入条顶部向上裁结果区。
+	inline SGlobalSearchLayout ResolveGlobalSearchLayout(const CUIRect &Viewport, float BodySize, float UiScale, bool Docked, float EmptyFieldTop = 0.0f)
+	{
+		SGlobalSearchLayout Result;
+		Result.m_Docked = Docked;
+		const float Width = GlobalSearchFieldWidth(Viewport, UiScale, Docked);
+		const float Height = GlobalSearchFieldHeight(BodySize, UiScale, Docked);
+		const float BottomMargin = ui_token::global_search::DOCKED_BOTTOM_MARGIN * UiScale;
+		const float MaxTop = std::max(0.0f, Viewport.h - Height);
+		const float Top = Docked ? Viewport.y + std::max(0.0f, Viewport.h - BottomMargin - Height) : Viewport.y + std::clamp(EmptyFieldTop, 0.0f, MaxTop);
+		Result.m_Field = {Viewport.x + (Viewport.w - Width) * 0.5f, Top, Width, Height};
+		if(Docked)
+		{
+			const float ResultsBottom = std::max(Viewport.y, Result.m_Field.y - ui_token::global_search::RESULTS_GAP * UiScale);
+			Result.m_ResultsViewport = {Viewport.x, Viewport.y, Viewport.w, std::max(0.0f, ResultsBottom - Viewport.y)};
+		}
+		return Result;
+	}
+
+	struct SSearchHintLayout
+	{
+		CUIRect m_Suggestion{};
+		CUIRect m_Key{};
+		CUIRect m_Action{};
+	};
+
+	// 推荐词后接键帽和动作提示；推荐词过长时键帽停在右侧，推荐词按剩余宽度省略。
+	inline SSearchHintLayout ResolveSearchHintLayout(const CUIRect &Content, float SuggestionWidth, float KeyWidth, float ActionWidth, float KeyHeight, float UiScale)
+	{
+		SSearchHintLayout Result;
+		if(Content.w <= 0.0f || Content.h <= 0.0f)
+			return Result;
+		const float Gap = ui_token::global_search::HINT_GAP * UiScale;
+		const float KeyWidthClamped = std::min(std::max(0.0f, KeyWidth), Content.w);
+		const float ActionWidthClamped = std::min(std::max(0.0f, ActionWidth), Content.w);
+		const float Reserved = KeyWidthClamped + Gap + ActionWidthClamped;
+		const float MaxKeyX = std::max(Content.x, Content.x + Content.w - Reserved);
+		const float KeyX = std::clamp(Content.x + std::max(0.0f, SuggestionWidth) + Gap, Content.x, MaxKeyX);
+		const float KeyHeightClamped = std::min(std::max(0.0f, KeyHeight), Content.h);
+		Result.m_Suggestion = {Content.x, Content.y, std::max(0.0f, KeyX - Gap - Content.x), Content.h};
+		Result.m_Key = {KeyX, Content.y + (Content.h - KeyHeightClamped) * 0.5f, KeyWidthClamped, KeyHeightClamped};
+		const float ActionX = Result.m_Key.x + Result.m_Key.w + Gap;
+		Result.m_Action = {ActionX, Content.y, std::max(0.0f, Content.x + Content.w - ActionX), Content.h};
 		return Result;
 	}
 

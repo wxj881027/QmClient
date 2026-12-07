@@ -251,6 +251,9 @@ container.sounds.Add(SoundSet("ctf_capture", ["audio/sfx_ctf_cap_pl.wv"]))
 
 container.sounds.Add(SoundSet("menu", ["audio/music_menu.wv"]))
 
+# 栖梦搜索页吉祥物的戳一戳音效：轻啵、duang 回弹、双音提示（Opus；加载器按扩展名选择解码器）。
+container.sounds.Add(SoundSet("qm_mascot_poke", FileList("audio/qm_mascot_poke-%02d.opus", 3)))
+
 image_null = Image("null", "")
 image_particles = Image("particles", "particles.png")
 image_game = Image("game", "game.png")

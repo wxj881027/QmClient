@@ -8,6 +8,21 @@
 
 #include <game/client/ui_rect.h>
 
+// Friends / Clan Members / Offline 是好友系统提供的功能分类，不是玩家自建分类。
+// 分类拖拽只允许在自建分类之间重排，避免把离线或战队成员从固定语义位置移走。
+inline bool QmFriendsCategoryIsPreset(const char *pCategory)
+{
+	return pCategory != nullptr &&
+	       (str_comp_nocase(pCategory, IFriends::DEFAULT_CATEGORY) == 0 ||
+		       str_comp_nocase(pCategory, IFriends::CLAN_MEMBERS_CATEGORY) == 0 ||
+		       str_comp_nocase(pCategory, IFriends::OFFLINE_CATEGORY) == 0);
+}
+
+inline bool QmFriendsCategoryCanReorder(const char *pCategory)
+{
+	return pCategory != nullptr && pCategory[0] != '\0' && !QmFriendsCategoryIsPreset(pCategory);
+}
+
 struct SFriendsCategoryDragState
 {
 	int m_PressedIndex = -1;

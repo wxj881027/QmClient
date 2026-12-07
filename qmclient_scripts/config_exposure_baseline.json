@@ -87,6 +87,46 @@
 			"note": "名牌作用域迁移标记，代码内部状态"
 		},
 		{
+			"name": "qm_outline_color_count_deep_freeze",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露深度冻结颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_deep_unfreeze",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露深度解冻颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_freeze",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露冻结颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_kill",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露自杀区域颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_nohook",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露不可钩墙体颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_solid",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露可钩墙体颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_tele",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露传送区域颜色数量"
+		},
+		{
+			"name": "qm_outline_color_count_unfreeze",
+			"category": "in-context",
+			"note": "TClient 描边卡通过 PaletteConfig 暴露解冻颜色数量"
+		},
+		{
 			"name": "qm_netease_hook_helper_path",
 			"category": "internal",
 			"note": "网易云助手路径，首次使用时自动探测"

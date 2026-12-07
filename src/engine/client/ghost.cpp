@@ -19,7 +19,8 @@ static bool GhostPathFits(IStorage *pStorage, const char *pFilename)
 	// 存储前缀也占固定缓冲；截断可能使临时路径与正式路径重合。
 	char aRoot[IO_MAX_PATH_LENGTH];
 	pStorage->GetCompletePath(IStorage::TYPE_SAVE, "", aRoot, sizeof(aRoot));
-	return static_cast<size_t>(str_length(aRoot)) + static_cast<size_t>(str_length(pFilename)) < IO_MAX_PATH_LENGTH;
+	const size_t Prefix = fs_is_relative_path(pFilename) ? static_cast<size_t>(str_length(aRoot)) : 0;
+	return Prefix + static_cast<size_t>(str_length(pFilename)) < IO_MAX_PATH_LENGTH;
 }
 
 int CGhostHeader::GetTicks() const
@@ -48,7 +49,7 @@ IOHANDLE CGhostRecorder::CFileOperations::Open(IStorage *pStorage, const char *p
 	{
 		if(!GhostPathFits(pStorage, pFilename))
 			return nullptr;
-		return pStorage->OpenFile(pFilename, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE);
+		return pStorage->OpenFile(pFilename, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE_OR_ABSOLUTE);
 	}
 	catch(...)
 	{
@@ -62,7 +63,8 @@ bool CGhostRecorder::CFileOperations::Rename(IStorage *pStorage, const char *pSo
 	{
 		if(!GhostPathFits(pStorage, pSource) || !GhostPathFits(pStorage, pDestination))
 			return false;
-		return pStorage->RenameFile(pSource, pDestination, IStorage::TYPE_SAVE, false);
+		const int Type = fs_is_relative_path(pSource) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE;
+		return pStorage->RenameFile(pSource, pDestination, Type, false);
 	}
 	catch(...)
 	{
@@ -76,7 +78,8 @@ bool CGhostRecorder::CFileOperations::Remove(IStorage *pStorage, const char *pFi
 	{
 		if(!GhostPathFits(pStorage, pFilename))
 			return false;
-		return pStorage->RemoveFile(pFilename, IStorage::TYPE_SAVE);
+		const int Type = fs_is_relative_path(pFilename) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE;
+		return pStorage->RemoveFile(pFilename, Type);
 	}
 	catch(...)
 	{
@@ -150,7 +153,7 @@ int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_
 	{
 		try
 		{
-			if(!m_pStorage->FileExists(m_aTemporary, IStorage::TYPE_SAVE))
+			if(!m_pStorage->FileExists(m_aTemporary, IStorage::TYPE_SAVE_OR_ABSOLUTE))
 				break;
 		}
 		catch(...)
@@ -337,7 +340,7 @@ void CGhostLoader::ResetBuffer()
 
 IOHANDLE CGhostLoader::ReadHeader(CGhostHeader &Header, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc, bool LogMapMismatch) const
 {
-	IOHANDLE File = m_pStorage->OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_SAVE);
+	IOHANDLE File = m_pStorage->OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_SAVE_OR_ABSOLUTE);
 	if(!File)
 	{
 		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to open ghost file '%s' for reading", pFilename);

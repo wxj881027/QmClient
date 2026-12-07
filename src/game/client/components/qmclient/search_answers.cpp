@@ -238,7 +238,7 @@ namespace qm_search_answers
 				{"角色拖尾", "移动拖尾", "人物拖尾"}, {"tclient:tee-trails"}},
 			{"jelly", "怎么让角色像果冻一样回弹？",
 				"在 TClient 的视觉效果卡片中启用“Q 弹 Tee”，用强度和回弹时长调整效果。其他玩家是否也显示 Q 弹效果可以单独选。",
-				{"果冻变形", "果冻Tee", "果冻弹跳", "角色回弹"}, {"tclient:visual-effects"}},
+				{"果冻变形", "果冻Tee", "果冻弹跳", "角色回弹"}, {"qm:skin_appearance"}},
 			{"skin-outline", "怎么给 Tee 的皮肤加一圈轮廓？",
 				"在皮肤外观卡片中开启自己和分身的皮肤描边，调整轮廓的颜色、宽度和透明度。其他玩家的描边有独立开关。",
 				{"皮肤描边", "皮肤轮廓", "角色描边"}, {"qm:skin_appearance"}},

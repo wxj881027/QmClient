@@ -31,6 +31,56 @@ TEST(ThemeScan, ScanCandidateRestrictsToListedPngAndMap)
 	EXPECT_FALSE(IsThemeScanCandidate(nullptr));
 }
 
+TEST(ThemeScan, BundledCoverImagesAreNotSelectableThemes)
+{
+	EXPECT_FALSE(IsSelectableThemeFile("autumn.png", false, true));
+	EXPECT_FALSE(IsSelectableThemeFile("rand.png", false, true));
+	EXPECT_TRUE(IsSelectableThemeFile("autumn.map", false, true));
+	EXPECT_TRUE(IsSelectableThemeFile("autumn_day.map", false, true));
+	EXPECT_TRUE(IsSelectableThemeFile("photo.png", false, false));
+	EXPECT_FALSE(IsSelectableThemeFile("folder.png", true, false));
+}
+
+TEST(ThemeScan, BundledCoverDoesNotProduceAThemeEntry)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "autumn.png", false, true);
+	AppendThemeFileEntry(Entries, "rand.png", false, true);
+	AppendThemeFileEntry(Entries, "autumn_day.map", false, true);
+	ASSERT_EQ(Entries.size(), 1u);
+	EXPECT_EQ(Entries[0].m_Name, "autumn");
+	EXPECT_FALSE(Entries[0].m_IsImage);
+	EXPECT_TRUE(Entries[0].m_IsBundled);
+	EXPECT_EQ(Entries[0].m_DayFile, "autumn_day.map");
+	EXPECT_EQ(Entries[0].m_IconPath, "themes/autumn.png");
+}
+
+TEST(ThemeScan, UserDirectoryImagesRemainSelectableThemes)
+{
+	std::vector<SThemeFileEntry> Entries;
+	AppendThemeFileEntry(Entries, "photo.png", false, false);
+	ASSERT_EQ(Entries.size(), 1u);
+	EXPECT_EQ(Entries[0].m_Name, "photo");
+	EXPECT_TRUE(Entries[0].m_IsImage);
+	EXPECT_FALSE(Entries[0].m_IsBundled);
+	EXPECT_EQ(Entries[0].m_AnyFile, "photo.png");
+}
+
+TEST(ThemeScan, RandomSelectionOnlyUsesScannedThemes)
+{
+	EXPECT_EQ(SelectRandomThemeIndex(0, 4, 0), SIZE_MAX);
+	EXPECT_EQ(SelectRandomThemeIndex(4, 4, 0), SIZE_MAX);
+	EXPECT_EQ(SelectRandomThemeIndex(3, 4, 123), SIZE_MAX);
+	EXPECT_EQ(SelectRandomThemeIndex(5, 4, 0), 4u);
+	EXPECT_EQ(SelectRandomThemeIndex(5, 4, 999), 4u);
+	EXPECT_EQ(SelectRandomThemeIndex(7, 4, 0), 4u);
+	EXPECT_EQ(SelectRandomThemeIndex(7, 4, 1), 5u);
+	EXPECT_EQ(SelectRandomThemeIndex(7, 4, 2), 6u);
+	EXPECT_EQ(SelectRandomThemeIndex(7, 4, 3), 4u);
+	EXPECT_EQ(SelectRandomThemeIndex(2, 0, 0), 0u);
+	EXPECT_EQ(SelectRandomThemeIndex(2, 0, 1), 1u);
+}
+
 TEST(ThemeScan, CandidatePathBuilding)
 {
 	EXPECT_EQ(BuildThemeCandidatePath("themes/autumn_night", ".map"), "themes/autumn_night.map");

@@ -36,6 +36,7 @@ namespace ui_widget
 		bool m_Editing = false;
 		// 本帧刚进入编辑态：需要把光标放到末尾并全选，避免接着上一份残留。
 		bool m_JustEntered = false;
+		bool m_OpeningPress = false;
 		char m_aOriginal[192] = {};
 	};
 

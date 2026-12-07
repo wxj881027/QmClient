@@ -29,6 +29,18 @@ enum class EBindOptionGroup
 	NUM,
 };
 
+// 分组到控制页卡片稳定 ID 的单一映射：控制页、Bind 一览和搜索索引共用。
+inline constexpr const char *s_apBindGroupCardStableIds[(int)EBindOptionGroup::NUM] = {
+	"deck:controls-movement",
+	"deck:controls-weapon",
+	"deck:controls-voting",
+	"deck:controls-chat",
+	"deck:controls-dummy",
+	"deck:controls-miscellaneous",
+	"deck:controls-fast-practice",
+	"deck:controls-custom",
+};
+
 struct SKnownBindAction
 {
 	EBindOptionGroup m_Group;
@@ -112,6 +124,8 @@ inline constexpr auto s_aFastPracticeBindActions = [] {
 
 inline constexpr auto s_aKnownBindActions = [] {
 	std::array<SKnownBindAction, std::size(s_aStandardBindActions) + s_aFastPracticeBindActions.size()> aActions{};
+	// MSVC 的 std::array 迭代器不是裸指针，不能写成 auto *const。
+	// NOLINTNEXTLINE(readability-qualified-auto)
 	const auto PracticeStart = std::copy(std::begin(s_aStandardBindActions), std::end(s_aStandardBindActions), aActions.begin());
 	std::copy(s_aFastPracticeBindActions.begin(), s_aFastPracticeBindActions.end(), PracticeStart);
 	return aActions;

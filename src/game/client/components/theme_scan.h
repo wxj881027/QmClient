@@ -159,11 +159,28 @@ inline std::string ThemeIconPathFromName(const char *pName)
 	return std::string("themes/") + aBaseName + ".png";
 }
 
+// 内置主题的 png 只是同名 .map 的封面，不是可选背景；
+// 玩家目录（TYPE_SAVE）里的 png 仍可作为独立背景。
+inline bool IsSelectableThemeFile(const char *pName, bool IsDirectory, bool IsBundled)
+{
+	if(IsDirectory || !IsThemeScanCandidate(pName))
+		return false;
+	return !IsBundled || !IsBackgroundImageExtension(pName);
+}
+
+// 从内置功能项之后的实际主题里均匀抽取；没有可选项时返回 SIZE_MAX。
+inline size_t SelectRandomThemeIndex(size_t ThemeCount, size_t FirstSelectable, unsigned int RandomValue)
+{
+	if(FirstSelectable >= ThemeCount)
+		return SIZE_MAX;
+	return FirstSelectable + RandomValue % (ThemeCount - FirstSelectable);
+}
+
 // 地图与图片分别成条：同名 png 与 map 是两种背景，不能互相吞并。
 // 同一种类的 _day/_night 变体归并到一条，选中后按当前时段挑文件。
 inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const char *pName, bool IsDirectory, bool IsBundled = false)
 {
-	if(IsDirectory || !IsThemeScanCandidate(pName))
+	if(!IsSelectableThemeFile(pName, IsDirectory, IsBundled))
 		return;
 	const std::string Name = ThemeBaseName(pName);
 	if(Name.empty())
@@ -226,7 +243,8 @@ inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const c
 }
 
 // 选中条目后挑实际文件：不分昼夜优先，其次当前时段，最后回退另一时段。
-inline const std::string &ResolveThemeEntryFile(const std::string &AnyFile, const std::string &DayFile, const std::string &NightFile, bool IsDaytime)
+// 返回副本：调用方可能传入临时拼接出来的文件名，引用返回会悬垂。
+inline std::string ResolveThemeEntryFile(const std::string &AnyFile, const std::string &DayFile, const std::string &NightFile, bool IsDaytime)
 {
 	if(!AnyFile.empty())
 		return AnyFile;
@@ -236,7 +254,7 @@ inline const std::string &ResolveThemeEntryFile(const std::string &AnyFile, cons
 	return IsDaytime ? NightFile : DayFile;
 }
 
-inline const std::string &ResolveThemeEntryFile(const SThemeFileEntry &Entry, bool IsDaytime)
+inline std::string ResolveThemeEntryFile(const SThemeFileEntry &Entry, bool IsDaytime)
 {
 	return ResolveThemeEntryFile(Entry.m_AnyFile, Entry.m_DayFile, Entry.m_NightFile, IsDaytime);
 }

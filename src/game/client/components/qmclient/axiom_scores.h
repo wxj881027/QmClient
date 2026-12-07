@@ -77,6 +77,25 @@ struct SQmAxiomPlayerResult
 	const SQmAxiomModeResult &Mode(EQmAxiomMode Mode) const;
 };
 
+// 好友面板身份查询：只确认名字并返回规范化后的角色名，不预取积分数据。
+struct SQmAxiomPlayerIdentitySearchResult
+{
+	EQmAxiomScoreStatus m_Status = EQmAxiomScoreStatus::NOT_REQUESTED;
+	std::string m_Query;
+	std::vector<SQmAxiomPlayerSearchMatch> m_vMatches;
+	std::string m_ExactPlayerName;
+	std::string m_ErrorDetail;
+};
+
+// 当前战队在 Axiom 战队榜里的总成员数；仅用于好友分类标题的 0/X 展示。
+struct SQmAxiomClanSummaryResult
+{
+	EQmAxiomScoreStatus m_Status = EQmAxiomScoreStatus::NOT_REQUESTED;
+	std::string m_ClanName;
+	int64_t m_MemberCount = -1;
+	std::string m_ErrorDetail;
+};
+
 class CQmAxiomScores : public CComponent
 {
 	struct SPointsEntry
@@ -124,6 +143,8 @@ class CQmAxiomScores : public CComponent
 	SRequestSlot m_SearchRequest;
 	std::array<SRequestSlot, 2> m_aModeRequests;
 	SRequestSlot m_DdStatsRequest;
+	SRequestSlot m_PlayerSearchRequest;
+	SRequestSlot m_ClanSummaryRequest;
 	std::shared_ptr<CQmAxiomDdStatsParseJob> m_pDdStatsParseJob;
 	std::shared_ptr<CHttpResponseBufferBudget> m_pResponseBufferBudget;
 	std::string m_ActivePlayerName;
@@ -131,6 +152,12 @@ class CQmAxiomScores : public CComponent
 	EQmAxiomMode m_Mode = EQmAxiomMode::NONE;
 	CQmAxiomRequestBudget m_OpenApiBudget;
 	uint64_t m_Generation = 0;
+	uint64_t m_PlayerSearchGeneration = 0;
+	uint64_t m_ClanSummaryGeneration = 0;
+	SQmAxiomPlayerIdentitySearchResult m_PlayerSearchResult;
+	SQmAxiomClanSummaryResult m_ClanSummaryResult;
+	int64_t m_ClanSummaryLastSuccessTick = 0;
+	int64_t m_ClanSummaryLastFailureTick = 0;
 	IQmAxiomHttp *m_pHttpOverride = nullptr;
 	bool m_PersistentCacheDirty = false;
 	bool m_DdStatsEnabled = true;
@@ -146,11 +173,14 @@ class CQmAxiomScores : public CComponent
 	static void ClearFailure(int &ConsecutiveFailures);
 
 	void AbortActiveRequests(bool ResetFetchingStates) noexcept;
+	void AbortSocialRequests(bool ResetFetchingStates) noexcept;
 	void BeginActiveQuery(const char *pPlayerName);
 	void StartSearchRequest(const char *pPlayerName, SCacheEntry &Entry) noexcept;
 	void StartModeRequest(const char *pPlayerName, SCacheEntry &Entry, EQmAxiomMode Mode) noexcept;
 	void StartDdStatsRequest(const char *pPlayerName, SCacheEntry &Entry) noexcept;
 	void ProcessSearchRequest();
+	void ProcessPlayerSearchRequest();
+	void ProcessClanSummaryRequest();
 	void ProcessModeRequests();
 	void ProcessDdStatsRequest();
 	void FinishActiveQueryIfIdle();
@@ -186,6 +216,12 @@ public:
 	EQmAxiomMode Mode() const { return m_Mode; }
 
 	void EnsureScoreboardQueried(const char *pPlayerName) noexcept;
+	// 玩家名精确查询：输入/回车触发，不跟随每次键盘输入自动请求。
+	void SearchPlayerIdentity(const char *pQuery) noexcept;
+	const SQmAxiomPlayerIdentitySearchResult &PlayerIdentitySearch() const { return m_PlayerSearchResult; }
+	// 好友页打开或当前战队变更时调用；内部按 TTL 缓存。
+	void EnsureClanSummary(const char *pClanName) noexcept;
+	const SQmAxiomClanSummaryResult &ClanSummary() const { return m_ClanSummaryResult; }
 	CQmAxiomRequestBudget &OpenApiBudget() { return m_OpenApiBudget; }
 	// 统计页需要完整的双模式数据和 DDStats 时长。
 	void EnsureQueried(const char *pPlayerName) noexcept;

@@ -22,4 +22,3 @@ Open F1 and the panel renders with your font size and background color. With "Hi
 ## Related
 
 - [Debug mode](qm:debug_mode)
-- [Chat completion](qm:chat_completion)

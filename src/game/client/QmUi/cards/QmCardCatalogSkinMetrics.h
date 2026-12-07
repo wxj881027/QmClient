@@ -2,53 +2,41 @@
 #define GAME_CLIENT_QMUI_CARDS_QMCARDCATALOGSKINMETRICS_H
 
 #include <game/client/QmUi/SettingsPageLayout.h>
-
-struct SSettingsSkinAppearanceLayout
-{
-	CUIRect m_Outline;
-	CUIRect m_Hue;
-	CUIRect m_Shadow;
-	float m_Height = 0.0f;
-};
-
-inline SSettingsSkinAppearanceLayout ResolveSettingsSkinAppearanceLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics)
-{
-	SSettingsSkinAppearanceLayout Layout;
-	// 常用开关由外层声明；这里只测量展开后的颜色、描边和速度参数。
-	// 组高 = N 行 + (N-1) 档行距：末行之后不再留行距。以前按 N × RowStep 测量，
-	// 把「末行行距」也算进组里，组间距于是变成 行距 + SectionGap（「变色速度」
-	// 上方比正常行距大三倍）。绘制侧每行仍是「本行 + 行距」，末行的尾巴会落在
-	// 组矩形之外被自然吃掉，两边视觉一致。
-	const float OutlineHeight = 3.0f * Metrics.m_LineHeight + 2.0f * Metrics.m_LineSpacing;
-	const float HueHeight = Metrics.m_LineHeight;
-	float Bottom;
-	if(View.w >= 640.0f * Metrics.m_UiScale)
-	{
-		View.VSplitMid(&Layout.m_Outline, &Layout.m_Hue, Metrics.m_SectionGap);
-		Layout.m_Outline.h = OutlineHeight;
-		Layout.m_Hue.h = HueHeight;
-		Bottom = View.y + std::max(OutlineHeight, HueHeight);
-	}
-	else
-	{
-		Layout.m_Outline = {View.x, View.y, View.w, OutlineHeight};
-		Layout.m_Hue = {View.x, View.y + OutlineHeight + Metrics.m_SectionGap, View.w, HueHeight};
-		Bottom = Layout.m_Hue.y + HueHeight;
-	}
-	Layout.m_Shadow = {View.x, Bottom + Metrics.m_SectionGap, View.w, Metrics.m_LineHeight};
-	Layout.m_Height = Layout.m_Shadow.y + Layout.m_Shadow.h - View.y;
-	return Layout;
-}
-
-inline float ResolveQmVisualSkinAppearanceHeight(const SSettingsContentMetrics &Metrics, float Width = 0.0f)
-{
-	return ResolveSettingsSkinAppearanceLayout({0.0f, 0.0f, Width, 0.0f}, Metrics).m_Height;
-}
+#include <game/client/QmUi/UiTokens.h>
 
 inline float ResolveQmVisualSkinTransitionHeight(const SSettingsContentMetrics &Metrics, const bool Enabled)
 {
 	// 偷皮和动画开关始终可见，五行高级参数仅在开启动画时显示。
 	return (2.0f + (Enabled ? 5.0f : 0.0f)) * Metrics.m_RowStep;
+}
+
+struct SSettingsTeeDrownPreviewLayout
+{
+	CUIRect m_Inner;
+	CUIRect m_Floor;
+	CUIRect m_Freeze;
+	float m_TileSize = 0.0f;
+	float m_TeeSize = 0.0f;
+	vec2 m_TeeBase = vec2(0.0f, 0.0f);
+};
+
+inline SSettingsTeeDrownPreviewLayout ResolveSettingsTeeDrownPreviewLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics)
+{
+	SSettingsTeeDrownPreviewLayout Layout;
+	Layout.m_Inner = View;
+	if(Layout.m_Inner.w <= 0.0f || Layout.m_Inner.h <= 0.0f)
+		return Layout;
+
+	Layout.m_TileSize = std::max(1.0f, std::round(ui_token::tee_preview::TILE_SIZE * Metrics.m_UiScale));
+	const float FloorHeight = std::min(Layout.m_Inner.h, Layout.m_TileSize * ui_token::tee_preview::FLOOR_ROWS);
+	Layout.m_Floor = {Layout.m_Inner.x, Layout.m_Inner.y + Layout.m_Inner.h - FloorHeight, Layout.m_Inner.w, FloorHeight};
+	Layout.m_Freeze = {Layout.m_Inner.x, Layout.m_Inner.y, Layout.m_Inner.w, Layout.m_Floor.y - Layout.m_Inner.y};
+	if(Layout.m_Floor.h <= 0.0f)
+		return Layout;
+
+	Layout.m_TeeSize = std::min(Layout.m_TileSize * ui_token::tee_preview::TEE_HEIGHT_TILES, Layout.m_Freeze.h);
+	Layout.m_TeeBase = vec2(Layout.m_Inner.x + Layout.m_Inner.w * 0.5f, Layout.m_Floor.y);
+	return Layout;
 }
 
 #endif // GAME_CLIENT_QMUI_CARDS_QMCARDCATALOGSKINMETRICS_H

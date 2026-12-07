@@ -65,7 +65,7 @@ public:
 
 	int SnapInput(int *pData);
 	void ClampMousePos();
-	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset)
+	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)
 	{
 		LastInput.m_Direction = 0;
 		// 模拟松开开火键，保留输入计数器。
@@ -75,10 +75,18 @@ public:
 		LastInput.m_Jump = 0;
 		if(HookReset == EHookReset::RELEASE_HELD)
 			LastInput.m_Hook = 0;
+		// 服务器在连接/换图重建时会把该客户端的上一份输入清零；
+		// 客户端必须同步把按键计数器归零，否则第一包会被计数成一次按下。
+		if(RebaseCounters)
+		{
+			LastInput.m_Fire = 0;
+			LastInput.m_NextWeapon = 0;
+			LastInput.m_PrevWeapon = 0;
+		}
 		Input = LastInput;
 	}
 
-	void ResetInput(int Dummy, EHookReset HookReset = EHookReset::KEEP_HELD);
+	void ResetInput(int Dummy, EHookReset HookReset = EHookReset::KEEP_HELD, bool RebaseCounters = false);
 	bool CheckNewInput();
 
 private:

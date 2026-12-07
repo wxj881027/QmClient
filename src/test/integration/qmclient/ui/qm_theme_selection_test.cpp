@@ -77,3 +77,27 @@ TEST(ThemeSelection, NarrowRowsPreserveNameWidthBeforeAllocatingPreview)
 	EXPECT_FLOAT_EQ(Empty.m_Label.w, 0.0f);
 	EXPECT_FLOAT_EQ(Empty.m_Icon.w, 0.0f);
 }
+
+TEST(ThemeSelection, HeaderDirectoryAndRefreshButtonsNeverOverlap)
+{
+	const float ButtonSide = 24.0f;
+	const float RightInset = 8.0f;
+	const float ButtonSpacing = 4.0f;
+	for(const float Width : {320.0f, 220.0f, 120.0f, 40.0f, 0.0f})
+	{
+		SCOPED_TRACE(Width);
+		const CUIRect Header{10.0f, 20.0f, Width, 24.0f};
+		const auto Layout = ResolveThemeHeaderActionLayout(Header, ButtonSide, RightInset, ButtonSpacing);
+		EXPECT_GE(Layout.m_ThemesDirectory.w, 0.0f);
+		EXPECT_GE(Layout.m_Refresh.w, 0.0f);
+		EXPECT_FLOAT_EQ(Layout.m_ThemesDirectory.w, Layout.m_Refresh.w);
+		// 目录按钮必须完整落在刷新按钮左侧，二者共享同一条右边界的切分结果。
+		EXPECT_LE(Layout.m_ThemesDirectory.x + Layout.m_ThemesDirectory.w, Layout.m_Refresh.x + 0.001f);
+		EXPECT_LE(Layout.m_Refresh.x + Layout.m_Refresh.w, Header.x + Header.w - std::min(RightInset, Width) + 0.001f);
+	}
+
+	const auto Wide = ResolveThemeHeaderActionLayout({10.0f, 20.0f, 320.0f, 24.0f}, ButtonSide, RightInset, ButtonSpacing);
+	EXPECT_FLOAT_EQ(Wide.m_Refresh.w, ButtonSide);
+	EXPECT_FLOAT_EQ(Wide.m_ThemesDirectory.w, ButtonSide);
+	EXPECT_FLOAT_EQ(Wide.m_Refresh.x - (Wide.m_ThemesDirectory.x + Wide.m_ThemesDirectory.w), ButtonSpacing);
+}

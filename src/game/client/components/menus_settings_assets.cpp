@@ -3158,7 +3158,7 @@ static void ClearAssetList(std::vector<TName> &vList, IGraphics *pGraphics)
 	vList.clear();
 }
 
-void CMenus::SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds)
+void CMenus::SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds) const
 {
 	SWorkshopHudState *pWorkshopState = WorkshopStateByTab(ASSETS_TAB_ENTITY_BG);
 	if(pWorkshopState == nullptr)
@@ -5884,7 +5884,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					s_DeleteConfirmAnchorVisible = true;
 				}
 				GameClient()->m_Tooltips.DoToolTip(&s_vLocalDeleteButtons[i], &Shell.m_ActionButtonRect, Localize("Delete"));
-				if(Ui()->DoButton_QmIcon(&s_vLocalDeleteButtons[i], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, false, true))
+				if(Ui()->DoButton_QmIcon(&s_vLocalDeleteButtons[i], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, true))
 				{
 					DeleteLocalRequested = true;
 					str_copy(aDeleteLocalName, pItem->m_aName, sizeof(aDeleteLocalName));
@@ -7348,7 +7348,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 							s_WorkshopDeleteAnchorVisible = true;
 						}
 						GameClient()->m_Tooltips.DoToolTip(&s_vWorkshopLocalDeleteButtons[LocalIndex], &Shell.m_ActionButtonRect, Localize("Delete"));
-						if(Ui()->DoButton_QmIcon(&s_vWorkshopLocalDeleteButtons[LocalIndex], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, false, true))
+						if(Ui()->DoButton_QmIcon(&s_vWorkshopLocalDeleteButtons[LocalIndex], EQmIcon::TRASH, FONT_ICON_TRASH, 0, &Shell.m_ActionButtonRect, IGraphics::CORNER_ALL, IGraphics::CORNER_ALL, true, std::nullopt, true))
 						{
 							DeleteLocalRequested = true;
 							str_copy(aDeleteLocalName, pItem->m_aName, sizeof(aDeleteLocalName));
@@ -7445,7 +7445,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					const EQmIcon ActionIconEnum = Downloading ? EQmIcon::ARROW_ROTATE_RIGHT : EQmIcon::DOWNLOAD_SIMPLE;
 					const char *pActionIcon = Downloading ? FONT_ICON_ARROW_ROTATE_RIGHT : FONT_ICON_DOWNLOAD_SIMPLE;
 					GameClient()->m_Tooltips.DoToolTip(&vWorkshopActionButtons[AssetIndex], &Shell.m_ActionButtonRect, Downloading ? Localize("Downloading…") : Localize("Download"));
-					if(Ui()->DoButton_QmIcon(&vWorkshopActionButtons[AssetIndex], ActionIconEnum, pActionIcon, 0, &Shell.m_ActionButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !Downloading, std::nullopt, false, true))
+					if(Ui()->DoButton_QmIcon(&vWorkshopActionButtons[AssetIndex], ActionIconEnum, pActionIcon, 0, &Shell.m_ActionButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !Downloading, std::nullopt, true))
 					{
 						DownloadRequested = true;
 						RequestedDownloadAssetIndex = AssetIndex;

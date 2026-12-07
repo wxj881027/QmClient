@@ -163,6 +163,13 @@ namespace
 		double m_FpsStamp = 0.0;
 		std::vector<STextFormat> m_vFormats;
 		std::wstring m_Version;
+		std::wstring m_Heading;
+		bool m_HasActions = false;
+		std::wstring m_ActionMessage;
+		std::wstring m_PrimaryLabel;
+		std::wstring m_SecondaryLabel;
+		std::wstring m_IndeterminateLabel;
+		int m_ActionResult = 0;
 	};
 
 	SState g_State;
@@ -337,6 +344,43 @@ namespace
 		if(!pBrush)
 			return;
 		pTarget->DrawTextLayout({Rect.left, Rect.top}, pLayout, pBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+	}
+
+	// 按钮文字必须在整个按钮矩形里居中；普通 Text 的布局高度只有一行，
+	// 不能把 48px 高的按钮当成垂直居中容器。
+	void TextCentered(ID2D1RenderTarget *pTarget, const std::wstring &Value, D2D1_RECT_F Rect, float Size, UINT32 Rgb, bool Bold)
+	{
+		IDWriteTextFormat *pFormat = TextFormat(Size, Bold, DWRITE_TEXT_ALIGNMENT_CENTER);
+		if(!pFormat)
+			return;
+		ComPtr<IDWriteTextLayout> pLayout;
+		if(FAILED(g_State.m_pWrite->CreateTextLayout(Value.c_str(), static_cast<UINT32>(Value.size()), pFormat,
+			   Rect.right - Rect.left, Rect.bottom - Rect.top, &pLayout)))
+			return;
+		pLayout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+		ID2D1SolidColorBrush *pBrush = Brush(pTarget, Rgb);
+		if(!pBrush)
+			return;
+		pTarget->DrawTextLayout({Rect.left, Rect.top}, pLayout.Get(), pBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+	}
+
+	void TextWrapped(ID2D1RenderTarget *pTarget, const std::wstring &Value, D2D1_RECT_F Rect, float Size, UINT32 Rgb)
+	{
+		ComPtr<IDWriteTextFormat> pFormat;
+		if(FAILED(g_State.m_pWrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+			   DWRITE_FONT_STRETCH_NORMAL, Size, g_State.m_English ? L"en-US" : L"zh-CN", &pFormat)))
+			return;
+		pFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+		pFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+		pFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+		ComPtr<IDWriteTextLayout> pLayout;
+		if(FAILED(g_State.m_pWrite->CreateTextLayout(Value.c_str(), static_cast<UINT32>(Value.size()), pFormat.Get(),
+			   Rect.right - Rect.left, Rect.bottom - Rect.top, &pLayout)))
+			return;
+		ID2D1SolidColorBrush *pBrush = Brush(pTarget, Rgb);
+		if(!pBrush)
+			return;
+		pTarget->DrawTextLayout({Rect.left, Rect.top}, pLayout.Get(), pBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
 	}
 
 	// 让 DWM 的窗口边框/圆角/深色标题区跟随配色。窗口本身是自绘的，这里只影响
@@ -699,6 +743,18 @@ namespace
 			pTarget->DrawLine({CenterX - 5, CenterY}, {CenterX + 5, CenterY}, pBrush, 1.5f, g_State.m_pRound.Get());
 	}
 
+	void PaintActionButton(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, const std::wstring &Label, bool Primary, bool Hover, bool Press, const STheme &Theme)
+	{
+		const float Offset = Press ? 1.0f : 0.0f;
+		const D2D1_RECT_F Face{Rect.left + Offset, Rect.top + Offset, Rect.right - Offset, Rect.bottom - Offset};
+		const UINT32 FaceColor = Primary ? (Hover ? 0xC24D77 : Theme.Accent()) :
+						   (Hover ? Theme.HoverTint() : Theme.Background());
+		Fill(pTarget, Face, FaceColor, 12);
+		if(!Primary)
+			Stroke(pTarget, Face, Theme.Border(), 12);
+		TextCentered(pTarget, Label, Face, 14, Primary ? 0xFFFFFF : Theme.Foreground(), Primary);
+	}
+
 	// 主题切换动画的时长与缓动：0.45s 三次方缓出，末段慢下来更像系统级过渡。
 	constexpr float THEME_ANIM_SECONDS = 0.45f;
 	float ThemeAnimProgress()
@@ -722,6 +778,8 @@ namespace
 			return false;
 		if(g_State.m_ThemeAnimating)
 			return true;
+		if(g_State.m_HasActions)
+			return false;
 		return g_State.m_Indeterminate && !g_State.m_HasProgress.load();
 	}
 
@@ -767,7 +825,7 @@ namespace
 		if(!g_State.m_Version.empty())
 			Text(pTarget, g_State.m_Version, {36, 380, 244, 402}, 11, Theme.Muted());
 
-		Text(pTarget, Tr(L"正在更新", L"Updating"), {296, 52, 712, 96}, 28, Theme.Foreground(), true);
+		Text(pTarget, g_State.m_Heading.empty() ? Tr(L"正在更新", L"Updating") : g_State.m_Heading, {296, 52, 712, 96}, 28, Theme.Foreground(), true);
 
 		PaintWindowButton(pTarget, {WIDTH - 140, 12, WIDTH - 104, 44}, 3, Theme);
 		PaintWindowButton(pTarget, {WIDTH - 96, 12, WIDTH - 60, 44}, 1, Theme);
@@ -777,6 +835,19 @@ namespace
 	void PaintDynamic(ID2D1RenderTarget *pTarget, bool Dark)
 	{
 		const STheme Theme{Dark};
+
+		if(g_State.m_HasActions)
+		{
+			TextWrapped(pTarget, g_State.m_ActionMessage, {296, 112, 712, 312}, 15, Theme.Muted());
+			const bool HasSecondary = !g_State.m_SecondaryLabel.empty();
+			const D2D1_RECT_F PrimaryRect = HasSecondary ? D2D1::RectF(296, 340, 500, 388) : D2D1::RectF(296, 340, 712, 388);
+			PaintActionButton(pTarget, PrimaryRect, g_State.m_PrimaryLabel, true,
+				g_State.m_HoverButton == 4, g_State.m_HoverButton == 4 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0, Theme);
+			if(HasSecondary)
+				PaintActionButton(pTarget, {512, 340, 712, 388}, g_State.m_SecondaryLabel, false,
+					g_State.m_HoverButton == 5, g_State.m_HoverButton == 5 && (GetKeyState(VK_LBUTTON) & 0x8000) != 0, Theme);
+			return;
+		}
 
 		// 状态行：标题与百分比之间。以前是原生 STATIC 子控件，自绘化之后
 		// 这里漏掉了绘制，窗口中间就一直是空的。
@@ -793,7 +864,7 @@ namespace
 		if(HasProgress)
 			Text(pTarget, std::to_wstring(static_cast<int>(Progress * 100)) + L"%", {296, 194, 712, 260}, 44, Theme.Foreground(), true);
 		else
-			Text(pTarget, Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, 32, Theme.Foreground(), true);
+			Text(pTarget, g_State.m_IndeterminateLabel.empty() ? Tr(L"准备中", L"Preparing") : g_State.m_IndeterminateLabel, {296, 194, 712, 260}, 32, Theme.Foreground(), true);
 
 		Fill(pTarget, {296, 282, 712, 290}, Theme.Border(), 4);
 		const UINT32 Rose = Theme.Accent();
@@ -997,6 +1068,14 @@ namespace
 	{
 		const float DipX = static_cast<float>(X) * 96.0f / static_cast<float>(g_State.m_Dpi);
 		const float DipY = static_cast<float>(Y) * 96.0f / static_cast<float>(g_State.m_Dpi);
+		if(g_State.m_HasActions && DipY >= 340 && DipY <= 388)
+		{
+			const bool HasSecondary = !g_State.m_SecondaryLabel.empty();
+			if(DipX >= 296 && DipX <= (HasSecondary ? 500 : 712))
+				return 4;
+			if(HasSecondary && DipX >= 512 && DipX <= 712)
+				return 5;
+		}
 		if(DipY < 12 || DipY > 44)
 			return 0;
 		if(DipX >= WIDTH - 140 && DipX <= WIDTH - 104)
@@ -1068,6 +1147,10 @@ namespace
 				PostMessageW(hWnd, WM_CLOSE, 0, 0);
 			else if(Button == 3)
 				ToggleTheme();
+			else if(Button == 4)
+				g_State.m_ActionResult = 1;
+			else if(Button == 5)
+				g_State.m_ActionResult = 2;
 			return 0;
 		}
 		case WM_SETTINGCHANGE:
@@ -1104,6 +1187,11 @@ namespace
 			// 演示、失败后停留）允许正常关闭，否则用户只能去任务管理器结束进程。
 			if(g_State.m_Writing)
 				return 0;
+			if(g_State.m_HasActions)
+			{
+				g_State.m_ActionResult = 2;
+				return 0;
+			}
 			DestroyWindow(hWnd);
 			return 0;
 		case WM_QUERYENDSESSION:
@@ -1164,56 +1252,140 @@ namespace
 
 namespace QmUpdateUi
 {
+	namespace
+	{
+		HWND CreateWindowInternal(void *pInstance, const wchar_t *pWindowTitle, const wchar_t *pHeading, const wchar_t *pStatus, const wchar_t *pVersion, bool English)
+		{
+			const auto Instance = static_cast<HINSTANCE>(pInstance);
+			g_State.m_English = English;
+			// 左侧品牌区始终显示版本：调用方没给（还没读到已安装版本）时用本程序的版本资源，
+			// 至少不会是一片空白。
+			g_State.m_Version = pVersion != nullptr && *pVersion != L'\0' ? pVersion : ExecutableVersion();
+			g_State.m_Heading = pHeading != nullptr ? pHeading : L"";
+			g_State.m_HasActions = false;
+			g_State.m_ActionMessage.clear();
+			g_State.m_PrimaryLabel.clear();
+			g_State.m_SecondaryLabel.clear();
+			g_State.m_IndeterminateLabel.clear();
+			g_State.m_ActionResult = 0;
+			g_State.m_Indeterminate = true;
+			g_State.m_StartTick = Now();
+			if(!CreateInfrastructure(pInstance))
+				return nullptr;
+
+			g_State.m_Dpi = ReadSystemDpi();
+			WNDCLASSEXW Class{};
+			Class.cbSize = sizeof(Class);
+			Class.hInstance = Instance;
+			Class.lpfnWndProc = WindowProc;
+			Class.lpszClassName = L"QmClientUpdateWindow";
+			Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+			Class.hIcon = LoadIconW(Instance, MAKEINTRESOURCEW(1));
+			if(!RegisterClassExW(&Class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+				return nullptr;
+
+			const DWORD Style = WS_POPUP | WS_BORDER | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+			RECT Rect{0, 0, Pixels(WIDTH), Pixels(HEIGHT)};
+			using FAdjustRect = BOOL(WINAPI *)(LPRECT, DWORD, BOOL, DWORD, UINT);
+			const auto pAdjustRect = reinterpret_cast<FAdjustRect>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "AdjustWindowRectExForDpi"));
+			if(pAdjustRect)
+				pAdjustRect(&Rect, Style, FALSE, 0, g_State.m_Dpi);
+			else
+				AdjustWindowRectEx(&Rect, Style, FALSE, 0);
+			RECT WorkArea{0, 0, Pixels(WIDTH), Pixels(HEIGHT)};
+			SystemParametersInfoW(SPI_GETWORKAREA, 0, &WorkArea, 0);
+			const int WindowWidth = Rect.right - Rect.left;
+			const int WindowHeight = Rect.bottom - Rect.top;
+			const int X = WorkArea.left + (WorkArea.right - WorkArea.left - WindowWidth) / 2;
+			const int Y = WorkArea.top + (WorkArea.bottom - WorkArea.top - WindowHeight) / 2;
+			const std::wstring Title = pWindowTitle != nullptr ? pWindowTitle : Tr(L"QmClient 更新", L"QmClient Update");
+			const HWND Window = CreateWindowExW(WS_EX_APPWINDOW, Class.lpszClassName, Title.c_str(), Style, X, Y, WindowWidth, WindowHeight, nullptr, nullptr, Instance, nullptr);
+			if(!Window)
+				return nullptr;
+			g_State.m_Window = Window;
+			ReadTheme();
+
+			if(pStatus != nullptr)
+				SetStatus(pStatus, true);
+			ApplyPendingStatus();
+			ShowWindow(Window, SW_SHOWNORMAL);
+			RenderFrame();
+			return Window;
+		}
+	}
+
 	HWND Create(void *pInstance, const wchar_t *pStatus, const wchar_t *pVersion, bool English)
 	{
-		const auto Instance = static_cast<HINSTANCE>(pInstance);
-		g_State.m_English = English;
-		// 左侧品牌区始终显示版本：调用方没给（还没读到已安装版本）时用本程序的版本资源，
-		// 至少不会是一片空白。
-		g_State.m_Version = pVersion != nullptr && *pVersion != L'\0' ? pVersion : ExecutableVersion();
-		g_State.m_Indeterminate = true;
-		g_State.m_StartTick = Now();
-		if(!CreateInfrastructure(pInstance))
-			return nullptr;
+		return CreateWindowInternal(pInstance, nullptr, nullptr, pStatus, pVersion, English);
+	}
 
-		g_State.m_Dpi = ReadSystemDpi();
-		WNDCLASSEXW Class{};
-		Class.cbSize = sizeof(Class);
-		Class.hInstance = Instance;
-		Class.lpfnWndProc = WindowProc;
-		Class.lpszClassName = L"QmClientUpdateWindow";
-		Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-		Class.hIcon = LoadIconW(Instance, MAKEINTRESOURCEW(1));
-		if(!RegisterClassExW(&Class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
-			return nullptr;
+	HWND CreateOperation(void *pInstance, const wchar_t *pWindowTitle, const wchar_t *pHeading, const wchar_t *pStatus, const wchar_t *pVersion, bool English)
+	{
+		return CreateWindowInternal(pInstance, pWindowTitle, pHeading, pStatus, pVersion, English);
+	}
 
-		const DWORD Style = WS_POPUP | WS_BORDER | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-		RECT Rect{0, 0, Pixels(WIDTH), Pixels(HEIGHT)};
-		using FAdjustRect = BOOL(WINAPI *)(LPRECT, DWORD, BOOL, DWORD, UINT);
-		const auto pAdjustRect = reinterpret_cast<FAdjustRect>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "AdjustWindowRectExForDpi"));
-		if(pAdjustRect)
-			pAdjustRect(&Rect, Style, FALSE, 0, g_State.m_Dpi);
-		else
-			AdjustWindowRectEx(&Rect, Style, FALSE, 0);
-		RECT WorkArea{0, 0, Pixels(WIDTH), Pixels(HEIGHT)};
-		SystemParametersInfoW(SPI_GETWORKAREA, 0, &WorkArea, 0);
-		const int WindowWidth = Rect.right - Rect.left;
-		const int WindowHeight = Rect.bottom - Rect.top;
-		const int X = WorkArea.left + (WorkArea.right - WorkArea.left - WindowWidth) / 2;
-		const int Y = WorkArea.top + (WorkArea.bottom - WorkArea.top - WindowHeight) / 2;
-		const std::wstring Title = Tr(L"QmClient 更新", L"QmClient Update");
-		const HWND Window = CreateWindowExW(WS_EX_APPWINDOW, Class.lpszClassName, Title.c_str(), Style, X, Y, WindowWidth, WindowHeight, nullptr, nullptr, Instance, nullptr);
-		if(!Window)
-			return nullptr;
-		g_State.m_Window = Window;
-		ReadTheme();
-
-		if(pStatus != nullptr)
-			SetStatus(pStatus, true);
-		ApplyPendingStatus();
-		ShowWindow(Window, SW_SHOWNORMAL);
+	void SetHeading(const wchar_t *pText)
+	{
+		g_State.m_Heading = pText != nullptr ? pText : L"";
+		g_State.m_Layouts.clear();
 		RenderFrame();
-		return Window;
+	}
+
+	void SetIndeterminateLabel(const wchar_t *pText)
+	{
+		g_State.m_IndeterminateLabel = pText != nullptr ? pText : L"";
+		g_State.m_Layouts.clear();
+		RenderFrame();
+	}
+
+	void ShowActions(const wchar_t *pMessage, const wchar_t *pPrimary, const wchar_t *pSecondary)
+	{
+		g_State.m_ActionMessage = pMessage != nullptr ? pMessage : L"";
+		g_State.m_PrimaryLabel = pPrimary != nullptr ? pPrimary : L"";
+		g_State.m_SecondaryLabel = pSecondary != nullptr ? pSecondary : L"";
+		g_State.m_HasActions = true;
+		g_State.m_ActionResult = 0;
+		g_State.m_HoverButton = 0;
+		g_State.m_Indeterminate = false;
+		g_State.m_Layouts.clear();
+		RenderFrame();
+	}
+
+	void HideActions()
+	{
+		g_State.m_HasActions = false;
+		g_State.m_ActionMessage.clear();
+		g_State.m_PrimaryLabel.clear();
+		g_State.m_SecondaryLabel.clear();
+		g_State.m_ActionResult = 0;
+		g_State.m_HoverButton = 0;
+		RenderFrame();
+	}
+
+	EAction RunActionLoop()
+	{
+		while(g_State.m_Window != nullptr && g_State.m_ActionResult == 0)
+		{
+			MSG Message;
+			while(PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
+			{
+				if(Message.message == WM_QUIT)
+					return EAction::NONE;
+				if(!IsDialogMessageW(g_State.m_Window, &Message))
+				{
+					TranslateMessage(&Message);
+					DispatchMessageW(&Message);
+				}
+			}
+			if(NeedsFrame())
+				FrameTick();
+			else
+				Sleep(2);
+		}
+		const int Result = g_State.m_ActionResult;
+		g_State.m_ActionResult = 0;
+		return Result == 1 ? EAction::PRIMARY : Result == 2 ? EAction::SECONDARY :
+								      EAction::NONE;
 	}
 
 	bool NeedsFrame()

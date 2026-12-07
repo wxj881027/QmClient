@@ -31,9 +31,6 @@
 "Copy all" only copies the filtered rows, so clear the search first if you want your whole list.
 == Kopiuj wszystko kopiuje tylko przefiltrowane wiersze, więc najpierw wyczyść wyszukiwanie, jeśli chcesz całą listę.
 
-"Cycle custom Tee hue" only works with custom colors and does nothing while the TClient rainbow Tee option is on.
-== Cykliczna zmiana odcienia Tee działa tylko z własnymi kolorami i nic nie robi, gdy w TClient włączona jest opcja tęczowego Tee.
-
 "Data source" filters catalog membership and stays independent of downloads; the same skin can match several catalogs.
 == „Źródło danych” określa tylko przynależność do katalogu i jest niezależne od pobierania; ten sam skin może należeć do kilku katalogów.
 
@@ -153,6 +150,9 @@
 
 %s current race time is %s
 == Aktualny czas wyścigu %s to %s
+
+%s free of %s
+== %s wolne z %s
 
 %s from %s
 == %s z %s
@@ -444,8 +444,14 @@ A damped spring drives the offset; reversing slows it before it turns
 A demo with this name already exists
 == Demo o tej nazwie już istnieje
 
+A folder with that name already exists
+== Folder o tej nazwie już istnieje
+
 A folder with this name already exists
 == Folder o tej nazwie już istnieje
+
+A frozen Tee shows the ninja skin. Enable this to tint it with your own body color instead of plain white.
+== Zamrożony Tee pokazuje skina ninja. Włącz, aby zabarwić go własnym kolorem ciała zamiast czystej bieli.
 
 A key that already has a command is overwritten, so recheck your other binds after assigning keys here.
 == Klawisz z przypisaną komendą zostanie nadpisany, więc po przypisaniu tutaj sprawdź pozostałe przypisania.
@@ -468,6 +474,9 @@ a player
 A player name is required.
 == Wymagana jest nazwa gracza.
 
+A preset with this name already exists
+== Zestaw o tej nazwie już istnieje
+
 A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.
 == Menu promieniste otwierane przy graczu, oferujące szybkie akcje, takie jak szept, obserwacja czy kopiowanie skina.
 
@@ -479,9 +488,6 @@ A save is already being restored. Please wait.
 
 A screenshot with this name already exists
 == Zrzut ekranu o tej nazwie już istnieje
-
-A see-through panel looks fine in the menu but is hard to read in game, so check it on a bright map before keeping it.
-== Przezroczysty panel ładnie wygląda w menu, ale w grze trudno go czytać, więc sprawdź go na jasnej mapie, zanim zostawisz.
 
 A Tee
 == Inny gracz
@@ -636,8 +642,14 @@ Add a type to the exclusion filter for a specific community
 Add a voting option
 == Dodaj opcję głosowania
 
+Add an atomic profile
+== Dodaj profil atomowy
+
 Add an entry manually
 == Dodaj wpis ręcznie
+
+Add an entry to a specific bind wheel
+== Dodaj wpis do określonego koła wiązań
 
 Add by
 == Dodaj według
@@ -645,8 +657,8 @@ Add by
 Add category
 == Dodaj kategorię
 
-Add clan
-== Dodaj klan
+Add clan name
+== Dodaj nazwę klanu
 
 Add command
 == Dodaj komendę
@@ -660,11 +672,14 @@ Add debug dummy to server (Debug build only)
 Add demo timeline marker
 == Dodaj znacznik osi czasu dema
 
+Add Entry
+== Dodaj wpis
+
+Add entry
+== Dodaj wpis
+
 Add friend
 == Dodaj znajomego
-
-Add friends by entering their name below or by clicking their name in the player list.
-== Dodaj znajomych, wpisując ich nazwę poniżej lub klikając ich nazwę na liście graczy.
 
 Add function
 == Dodaj funkcję
@@ -690,8 +705,8 @@ Add options below
 Add or edit entries, then use the bind in chat to send the text.
 == Dodaj lub edytuj wpisy, a potem użyj wiązania na czacie, aby wysłać tekst.
 
-Add phrase
-== Dodaj frazę
+Add or update a bind wheel
+== Dodaj lub zaktualizuj koło wiązań
 
 Add player '%s' to '%s'
 == Dodaj gracza „%s” do „%s”
@@ -711,17 +726,8 @@ Add team name:
 Add the entire clan '%s' to '%s'
 == Dodaj cały klan „%s” do „%s”
 
-Add to %s
-== Dodaj do %s
-
 Add to blocked words
 == Dodaj do zablokowanych słów
-
-Add to category
-== Dodaj do kategorii
-
-Add to identity menu
-== Dodaj do menu tożsamości
 
 Add to queue
 == Dodaj do kolejki
@@ -738,14 +744,20 @@ Add war name:
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Dodaj/usuń ID klientów, aby obserwować ich wyłącznie (-1 aby zresetować)
 
+Added
+== Dodano
+
 Added %d missing required slot(s).
 == Dodano %d brakujących wymaganych slotów.
 
 Added %s as friend
 == Dodano %s jako znajomego
 
-Added to this bind menu.
-== Dodano do tego menu bindów.
+Added to the dummy tee identity menu.
+== Dodano do menu tożsamości dublera.
+
+Added to the main tee identity menu.
+== Dodano do menu tożsamości głównego Tee.
 
 Additional headers for register endpoint, comma-separated "header:value" pairs
 == Dodatkowe nagłówki dla punktu końcowego rejestracji, pary "nagłówek:wartość" oddzielone przecinkami
@@ -756,11 +768,11 @@ Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 == Adres do powiązania zewnętrznej konsoli. Wszystko inne niż "localhost" jest niebezpieczne.
 
+Adds a skin outline, fat skins, a festival skin prefix, hue cycling and a drowning preview with one solid wall tile and freeze tiles.
+== Dodaje obrys skina, grube skiny, świąteczny prefiks skinów, cykl odcienia oraz podgląd utonięcia z jedną ścianą i polami zamrożenia.
+
 Adds a specific war entry
 == Dodaje określony wpis wojny
-
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== Dodaje obrys skórkom, powoli przewija własne kolory Tee i rysuje cień za emotikonami.
 
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == Dodaje obramowanie, gradient, tęczę i poświatę do tekstu tabliczek, z osobnymi zakresami dla gry, obserwacji i dem.
@@ -822,9 +834,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 Adjust the opacity of entity overlays
 == Dostosowuje krycie nakładek encji.
 
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== Tutaj dostosujesz rozmiar czcionki i animację odbicia podpowiedzi. Tło podąża za kolorem warstwy wyskakujących okien.
-
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
 
@@ -851,9 +860,6 @@ After a successful upload, log in with F2 and run the change_map command; files 
 
 After hammer fly, whether dummy switches back to previous weapon
 == Czy po locie młotkiem kukła przełącza się z powrotem na poprzednią broń
-
-After Load
-== Po załadowaniu
 
 After uploading again, use: reload or hot_reload
 == Po ponownym przesłaniu użyj: reload lub hot_reload
@@ -927,8 +933,8 @@ All maps
 All players
 == Wszyscy gracze
 
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Wszystkie pozostałe wiązania: tablica wyników, obserwacja, konsola, zrzuty ekranu, emotikony i narzędzia treningowe.
+All remaining binds: scoreboard, spectating, console, screenshots and emoticon.
+== Pozostałe przypisania klawiszy: tabela wyników, obserwowanie, konsola, zrzuty ekranu i emotikony.
 
 All sounds
 == Wszystkie dźwięki
@@ -1044,6 +1050,9 @@ Angle
 Angle:
 == Kąt:
 
+Angry
+== Zły
+
 Angular gradient
 == Gradient kątowy
 
@@ -1116,9 +1125,6 @@ APP ID
 Appearance
 == Wygląd
 
-Appearance of help bubbles
-== Wygląd dymków pomocy
-
 Append saved word list chunk
 == Dopisz zapisany fragment listy słów
 
@@ -1142,9 +1148,6 @@ Applies the current season's theme in its daytime version
 
 Apply
 == Zastosuj
-
-Apply a preset first
-== Najpierw zastosuj preset
 
 Apply a random skin from the dummy queue
 == Zastosuj losową skórkę z kolejki Dummy
@@ -1172,6 +1175,12 @@ Apply squishy Tee deformation to other players
 
 Apply to dummy
 == Zastosuj do dummy
+
+Apply to dummy tee
+== Zastosuj do dublera
+
+Apply to main tee
+== Zastosuj do głównego Tee
 
 Apply to player
 == Zastosuj do gracza
@@ -1914,11 +1923,20 @@ Bind only to IPv4, otherwise bind to all interfaces
 Bind overview
 == Przegląd przypisań klawiszy
 
+Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions
+== Przypisz ratunek, punkt kontrolny, restart, teleportację, nagrywanie i akcje menu treningu
+
 Bind scoreboard, emote, and console actions
 == Bind scoreboard, emote, and console actions
 
+Bind to dummy tee
+== Przypisz do dublera
+
 Bind to key
 == Przypisz do klawisza
+
+Bind to main tee
+== Przypisz do głównego Tee
 
 Bind voting and server browser actions
 == Bind voting and server browser actions
@@ -2208,6 +2226,9 @@ Can't swap with yourself
 Cancel
 == Anuluj
 
+Cancel move
+== Anuluj przenoszenie
+
 Cancel translation test
 == Anuluj test tłumaczenia
 
@@ -2268,11 +2289,14 @@ Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 == Końce kapsuły: 0 = zwykły łuk, 1 = gładki koniec, 2 = ciągła krzywizna Apple
 
-Capture current appearance
-== Przechwyć obecny wygląd
+Capture current as identity
+== Przechwyć bieżący Tee jako tożsamość
 
 Capture queue
 == Kolejka przechwytywania
+
+Capture the current tee or choose a saved identity.
+== Przechwyć bieżący Tee lub wybierz zapisaną tożsamość.
 
 Capture the flag
 == Zdobycie flagi (CTF)
@@ -2325,8 +2349,26 @@ Ceramic White
 CFG
 == CFG
 
+Cfg changed on disk. Revert before saving.
+== Plik CFG zmienił się na dysku. Wczytaj go ponownie przed zapisaniem.
+
+cfg has no bindwheel entries
+== cfg nie zawiera wpisów koła wiązań
+
+cfg is not a legacy wheel script
+== cfg nie jest skryptem starego koła
+
+cfg not found or unreadable
+== nie znaleziono cfg lub nie można go odczytać
+
+cfg not found; using current legacy entries from settings.cfg
+== nie znaleziono cfg; używane są bieżące stare wpisy z settings.cfg
+
 Change colors and style options, then compare the preview.
 == Zmień kolory i opcje stylu, a potem porównaj z podglądem.
+
+Change directory
+== Zmień katalog
 
 Change indicator offset based on distance to other tees
 == Zmień przesunięcie wskaźnika w zależności od odległości do innych tee
@@ -2354,6 +2396,9 @@ Change values in the settings card and watch this preview update.
 
 Change zoom
 == Zmień zoom
+
+Change...
+== Zmień…
 
 Changes how the vote menu looks and how you interact with running votes.
 == Zmienia wygląd menu głosowania i sposób obsługi trwających głosowań.
@@ -2411,9 +2456,6 @@ Chat command
 
 Chat command (e.g. showall 1)
 == Komenda czatu (np. showall 1)
-
-Chat completion appearance
-== Wygląd uzupełniania na czacie
 
 Chat emoji completion
 == Uzupełnianie emoji na czacie
@@ -2556,11 +2598,20 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 == Wybierz preset lub „Niestandardowy”, aby wprowadzić szerokość i wysokość. „Dopasuj do okna” używa bieżącej rozdzielczości renderowania.
 
+Choose a profile
+== Wybierz tożsamość
+
 Choose a screen position and font size, then check the preview card for wrapping.
 == Wybierz położenie na ekranie i rozmiar czcionki, a potem sprawdź na karcie podglądu, czy tekst się zawija.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Wybierz cel, a potem ustaw jego kolor; lasery obiektów mogą używać kolorów drużyny.
+
+Choose an asset
+== Wybierz zasób
+
+Choose clan
+== Wybierz klan
 
 Choose colors for weapons and entity lasers
 == Choose colors for weapons and entity lasers
@@ -2574,8 +2625,17 @@ Choose default eyes when joining a server
 Choose export name first.
 == Najpierw wybierz nazwę eksportu.
 
+Choose flag
+== Wybierz flagę
+
+Choose folder
+== Wybierz folder
+
 Choose Logo (PNG / WebP)
 == Wybierz logo (PNG / WebP)
+
+Choose skin
+== Wybierz skórkę
 
 Choose the language used by the client
 == Choose the language used by the client
@@ -2591,6 +2651,9 @@ Choose the menu map and background colors
 
 Choose the new group color
 == Wybierz kolor nowej grupy
+
+Choose value
+== Wybierz wartość
 
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Wybierz, kiedy zaczyna się nagrywanie i jak nazywane są dema; prędkość odtwarzania i podążanie kamery ustawia się osobno.
@@ -2670,6 +2733,9 @@ Clan plates size
 Clan: %s
 == Klan: %s
 
+Clan: unchanged
+== Klan: bez zmian
+
 Classic
 == Klasyczny
 
@@ -2739,8 +2805,8 @@ Clearable text...
 Clears the voting options
 == Czyści opcje głosowania
 
-Click "QmClient Settings", "Profiles", "War List" or "Chat Binds" to open that file, then use "Configuration packages" to export or import a whole set.
-== Kliknij Ustawienia QmClient, Profile, Lista wojenna lub Wiązania czatu, aby otworzyć plik, a pakietów konfiguracji użyj do eksportu lub importu całego zestawu.
+Click "Settings file", "Saves file", "Config directory", "Personal identities", "War List" or "Chat Binds" to open that location, then use "Configuration packages" to export or import a whole set.
+== Kliknij „Plik ustawień”, „Plik zapisów”, „Katalog konfiguracji”, „Osobiste tożsamości”, „Lista wojenna” lub „Skróty czatu”, aby otworzyć tę lokalizację, a następnie użyj „Pakietów konfiguracji”, aby wyeksportować lub zaimportować cały zestaw.
 
 Click a key on the keyboard picture or under "Mouse", then add a command with "Add function" or use the capture button to move an existing bind.
 == Kliknij klawisz na obrazku klawiatury lub w sekcji myszy, dodaj komendę przez Dodaj funkcję albo przenieś istniejące przypisanie przyciskiem przechwytywania.
@@ -2772,6 +2838,9 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Kliknij pole klawisza obok Przełącz kukłę, Skok dummy lub Kopia Dummy i naciśnij wybrany klawisz.
 
+Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
+== Kliknij pole klawisza obok akcji i naciśnij wybrany klawisz. To te same akcje, które pokazuje menu treningu.
+
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Kliknij pole klawisza obok Głosuj za i Głosuj przeciw i naciśnij wybrany klawisz dla każdego.
 
@@ -2795,6 +2864,9 @@ Click to copy this clan's name to clipboard
 
 Click to copy this player's name to clipboard
 == Kliknij, aby skopiować nazwę tego gracza do schowka
+
+Click to expand or collapse; right-click or use the gear to manage
+== Kliknij, aby rozwinąć lub zwinąć; kliknij prawym lub użyj zębatki, aby zarządzać
 
 Click to remove this clan from your friends list.
 == Kliknij, aby usunąć ten klan z listy znajomych.
@@ -2939,12 +3011,6 @@ Colors
 
 Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart.
 == Koloruje poświatę wokół każdego Tee według drużyny wyścigu, by łatwo odróżnić sojuszników od rywali.
-
-Colors and opacity of the popup list that suggests chat commands and emoticons while you type in chat.
-== Kolory i krycie listy podpowiadającej polecenia czatu i emotikony podczas pisania na czacie.
-
-Colors for chat command and emoji completion
-== Kolory uzupełniania poleceń i emoji na czacie
 
 Colors of the hook collision line, in case of a possible collision with:
 == Kolory linii asysty haka, w przypadku możliwej kolizji z:
@@ -3528,6 +3594,9 @@ Could not connect dummy
 Could not connect to the translation service. Please try again later.
 == Nie udało się połączyć z usługą tłumaczenia. Spróbuj ponownie później.
 
+Could not create the folder
+== Nie udało się utworzyć folderu
+
 Could not delete "%s"
 == Nie można usunąć "%s"
 
@@ -3603,6 +3672,9 @@ Could not save touch controls to file. See local console for details.
 Could not stage configuration restore.
 == Nie udało się przygotować plików do przywrócenia konfiguracji.
 
+Could not start the directory migration
+== Nie można rozpocząć przenoszenia katalogu
+
 Count players only
 == Licz tylko graczy
 
@@ -3630,14 +3702,17 @@ Crazy shotgun bullet sound on/off
 Cream Macaron
 == Kremowy makaronik
 
+Create
+== Utwórz
+
 Create a profile, edit it, then switch profiles before playing on a different server.
 == Utwórz profil, edytuj go i przełącz profil przed grą na innym serwerze.
 
 Create a random skin
 == Stwórz losowy skin
 
-Create category
-== Utwórz kategorię
+Create preset
+== Utwórz zestaw
 
 Created
 == Utworzono
@@ -3675,11 +3750,20 @@ Current aspect ratio:
 Current aspect ratio: Show default
 == Aktualny współczynnik proporcji: Pokaż domyślny
 
+Current clan: %s
+== Obecny klan: %s
+
 Current cut is invalid or already added
 == Bieżące przycięcie jest nieprawidłowe lub już dodane
 
+Current dummy tee
+== Bieżący dubler
+
 Current file
 == Bieżący plik
+
+Current main tee
+== Bieżący główny Tee
 
 Current rescue mode: %s
 == Aktualny tryb ratunkowy: %s
@@ -3713,6 +3797,9 @@ Custom
 
 custom
 == niestandardowy
+
+Custom (draft)
+== Niestandardowy (szkic)
 
 Custom API key
 == Niestandardowy klucz API
@@ -4023,8 +4110,8 @@ Debug tile layer clipping.
 Debug websockets
 == Debuguj WebSocket
 
-Decides which skins the client downloads and can add a prefix to load prefixed skin variants.
-== Określa, które skiny pobiera klient, i pozwala dodać prefiks, aby wczytywać warianty skinów z prefiksem.
+Decides which skins the client downloads and whether list rows show release dates and authors.
+== Decyduje, które skiny klient pobiera i czy wiersze listy pokazują daty wydania i autorów.
 
 Dedicated WebSocket endpoint (empty uses wss://qmclient.icu/ws)
 == Dedykowany adres WebSocket (puste używa wss://qmclient.icu/ws)
@@ -4094,6 +4181,9 @@ Default appearance profile migration version
 
 Default display mode for time: game/round timer or broadcast. 0 = game/round timer, 1 = broadcast, 2 = 0+1, 3 = none
 == Domyślny tryb wyświetlania czasu: timer gry/rundy lub komunikat. 0 = timer gry/rundy, 1 = komunikat, 2 = 0+1, 3 = brak
+
+Default eyes when joining a server
+== Mina po wejściu na serwer
 
 Default input open failed
 == Domyślne otwarcie wejścia nie powiodło się
@@ -4167,6 +4257,9 @@ Delete folder
 Delete group
 == Usuń grupę
 
+Delete identity
+== Usuń tożsamość
+
 Delete screenshot
 == Usuń zrzut ekranu
 
@@ -4178,6 +4271,9 @@ Delete selected items
 
 Delete this preset
 == Usuń ten preset
+
+Delete wheel
+== Usuń koło
 
 Deleted
 == Usunięto
@@ -4316,6 +4412,18 @@ Direct weapon keys are faster than cycling, so bind at least the weapons you use
 
 Direction Keys
 == Klawisze kierunkowe
+
+Directory changed
+== Katalog zmieniony
+
+Directory migration cancelled; the old directory is still active
+== Przenoszenie katalogu anulowane; nadal używany jest stary katalog.
+
+Directory unchanged
+== Katalog bez zmian
+
+Directory unchanged: moved %d files, %d failed. Retry or choose another folder.
+== Katalog bez zmian: przeniesiono %d plików, %d niepowodzeń. Spróbuj ponownie lub wybierz inny folder.
 
 disable
 == wyłącz
@@ -4608,11 +4716,11 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Przeciągnij wybrany znak wodny, aby go przesunąć. Oryginalny obraz zostanie zachowany.
 
+Drag the Tee avatar to another category to move this friend.
+== Przeciągnij awatar Tee do innej kategorii, aby przenieść tego znajomego.
+
 Drag the three sliders; master scales the other two.
 == Przeciągnij trzy suwaki; głośność główna skaluje pozostałe dwa.
-
-Drag to another category to move this friend.
-== Przeciągnij tego znajomego do innej kategorii, aby go przenieść.
 
 Drag to pan, scroll to zoom
 == Przeciągnij, aby przesunąć; przewijaj, aby przybliżyć
@@ -4876,10 +4984,10 @@ Dummy name plate strength line Y offset
 == Przesunięcie Y wiersza siły tabliczki z nazwą kukły
 
 Dummy name plate title X offset
-== Przesunięcie tytułu na tabliczce z nazwą kukły w osi X
+== Przesunięcie X tytułu tabliczki nazwy manekina
 
 Dummy name plate title Y offset
-== Przesunięcie tytułu na tabliczce z nazwą kukły w osi Y
+== Przesunięcie Y tytułu tabliczki nazwy manekina
 
 Dummy skin
 == Skóra dummy
@@ -4901,6 +5009,9 @@ Dummy skin queue max length
 
 Dummy skin queue switch interval (ms, 0=no timed rotation, random start only)
 == Interwał zmiany kolejki skórek Dummy (ms, 0=brak rotacji czasowej)
+
+Dummy tee
+== Tee zastępczy
 
 Dummy window size
 == Rozmiar okna Dummy
@@ -4973,6 +5084,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 
 Dynamic island connection icon custom color
 == Niestandardowy kolor ikony połączenia wyspy
+
+E.g. @yourname
+== Np. @yourname
 
 Each service needs its own API key and network access; run "Test translation" after changing keys.
 == Każda usługa wymaga własnego klucza API i dostępu do sieci; po zmianie klucza uruchom ponownie test tłumaczenia.
@@ -5076,6 +5190,9 @@ Elevated
 Emoji completion
 == Uzupełnianie emoji
 
+Emote
+== Emocja
+
 Emote and binding wheel animation duration (ms, 0=No animation, 1000=1 sec)
 == Czas trwania animacji koła emotek i wiązań (ms, 0=Brak animacji, 1000=1 sekunda)
 
@@ -5117,6 +5234,9 @@ Enable "Map progress bar" and choose its location: Standalone, Player stats or D
 
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
 == Włącz „Pokaż nieprzewidziane duchy innych graczy", a potem ustaw krycie duchów przewidywanych i nieprzewidzianych.
+
+Enable "Skin transition animation", then choose the type, range, duration, easing and intensity.
+== Włącz „Animację zmiany skina”, a następnie wybierz typ, zakres, czas trwania, wygładzanie i intensywność.
 
 Enable "Try to rename before finishing", then fill in the finishing name and run to the finish to test it.
 == Włącz „Próbuj zmienić nazwę przed metą", wpisz nazwę na metę i przebiegnij do mety, aby sprawdzić.
@@ -5207,9 +5327,6 @@ Enable custom prediction margin when frozen
 
 Enable custom procedural entity colors
 == Włącza własne kolory encji proceduralnych
-
-Enable Deleting
-== Włącz usuwanie
 
 Enable Discord RPC (requires restart)
 == Włącz Discord RPC (wymaga restartu)
@@ -5306,9 +5423,6 @@ Enable in-game touch controls
 
 Enable Jelly Tee
 == Włącz Jelly Tee
-
-Enable KCP/legacy transport statistics query and sample output
-== Włącz zapytania o statystyki transportu KCP/legacy i przykładowe wyjście
 
 Enable keyboard shortcuts in replay player
 == Włącz skróty klawiszowe w odtwarzaczu powtórek
@@ -5493,9 +5607,6 @@ Enable the badges you want; tune the nameplate size where it overlaps the game v
 Enable the DDRace elements you use and set their scale.
 == Włącz używane elementy DDRace i ustaw ich skalę.
 
-Enable the effects you like; turn tiny Tees off if distant players become hard to see.
-== Włącz efekty, które lubisz; wyłącz maleńkie Tee, jeśli odlegli gracze stają się słabo widoczni.
-
 Enable the finished indicator and wait for player data
 == Włącz wskaźnik ukończenia i poczekaj na dane gracza
 
@@ -5534,9 +5645,6 @@ Enable tile outlines
 
 Enable trails, choose length and fade, then turn off other players' trails if the screen gets crowded.
 == Włącz smugi, ustaw długość i zanikanie, a gdy ekran robi się tłoczny, wyłącz smugi innych graczy.
-
-Enable UDP KCP transport negotiation (old clients keep legacy UDP, hot-switch fallback)
-== Włącz negocjację transportu UDP KCP (starsi klienci zachowują legacy UDP, możliwość wyłączenia na gorąco)
 
 Enable UI runtime v2 debug logging
 == Włącz dziennik debugowania UI Runtime v2
@@ -5643,11 +5751,17 @@ Enter a command and keep the menu under 64 entries.
 Enter a CP number from 1 to 255.
 == Wpisz numer CP od 1 do 255.
 
+Enter a folder name
+== Wprowadź nazwę folderu
+
 Enter a phrase.
 == Wpisz frazę.
 
 Enter a player or clan name first
 == Najpierw wpisz nazwę gracza lub klanu
+
+Enter a preset name
+== Wprowadź nazwę zestawu
 
 Enter a valid group name (other than none)
 == Wpisz prawidłową nazwę grupy (inną niż none)
@@ -5868,8 +5982,8 @@ Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 == Rozwinięte sekcje personalizacji (format: stableId=1;stableId2=0;)
 
-Experimental: without KCP and with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
-== Eksperymentalne: bez KCP i przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy.
+Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
+== Eksperymentalne: przy obsłudze PingEx dodaje kopie do kolejnych wychodzących pakietów UDP na podstawie statystyk odpowiedzi na sondy głównego połączenia. Ruch wysyłany może wzrosnąć trzykrotnie; straty przy odbiorze i spóźnione duplikaty nadal mogą powodować problemy.
 
 Explode
 == Widok rozstrzelony
@@ -6132,9 +6246,6 @@ Favorite icon color
 Favorite map
 == Ulubiona mapa
 
-Favorite maps
-== Ulubione mapy
-
 Favorite server
 == Ulubiony serwer
 
@@ -6194,6 +6305,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Wypełnij pola poleceń połączenia i dołączania, oddziel kilka poleceń średnikami, a jeśli serwer nie jest jeszcze gotowy, zwiększ opóźnienie.
+
+Filter by address; partial match supported. e.g. 127.0.0.1:8303
+== Filtruj po adresie; obsługiwane jest częściowe dopasowanie, np. 127.0.0.1:8303
 
 Filter by group
 == Filtruj według grupy
@@ -6300,6 +6414,9 @@ Fix the problems in this cfg before applying it
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Na pełnych serwerach wiersze tabeli wyników mają stałą wysokość; przewijaj kółkiem myszy, aby zobaczyć pozostałych
 
+Flag
+== Flaga
+
 Flag captured
 == Flaga zdobyta
 
@@ -6329,6 +6446,9 @@ Folder
 
 Folder Link
 == Link do folderu
+
+Folder name
+== Nazwa folderu
 
 Follow
 == Obserwuj
@@ -6591,6 +6711,9 @@ Friends imported for this session, but saving settings failed.
 Friends only
 == Tylko znajomi
 
+From
+== Z
+
 Front
 == Przód
 
@@ -6744,6 +6867,9 @@ Ghost active
 Ghost active (%d)
 == Duch aktywny (%d)
 
+Ghost directory
+== Katalog duchów
+
 Ghost ready
 == Duch gotowy
 
@@ -6852,6 +6978,9 @@ Glow range
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 == Rasteryzacja glifów: 0=tylko synchronicznie, 1=wstępne ładowanie przez wątek CPU w tle, 2=wstępne ładowanie przez pokrycie GPU w tle (widoczny tekst zawsze synchronicznie)
 
+Go
+== Przejdź
+
 Go back one marker
 == Wróć do poprzedniego znacznika
 
@@ -6920,6 +7049,9 @@ Gradient horizontal position
 
 Gradient range
 == Rozmiar gradientu
+
+Gradient settings
+== Ustawienia gradientu
 
 Gradient type
 == Typ gradientu
@@ -7041,8 +7173,14 @@ Hammer swing
 Hammer: %s
 == Młotek: %s
 
+Hammering another player copies their corresponding skin
+== Uderzenie innego gracza młotkiem kopiuje jego skina
+
 Handwriting
 == Odręczna
+
+Happy
+== Wesoły
 
 Has people playing
 == Są gracze
@@ -7518,6 +7656,12 @@ Icons
 Identity
 == Tożsamość
 
+Identity composer
+== Kompozytor tożsamości
+
+Identity name
+== Nazwa tożsamości
+
 If 1, auto record only once on connect; if 0, auto record restarts after game end
 == Jeśli 1, automatyczne nagrywanie tylko raz po połączeniu; jeśli 0, automatyczne nagrywanie wznawia się po zakończeniu gry
 
@@ -7659,29 +7803,11 @@ Inactive color
 Include chat in the recording.
 == Dołącz czat do nagrania.
 
-Include clan when saving/loading config preset
-== Uwzględnij klan przy zapisywaniu/wczytywaniu presetów konfiguracji
-
-Include color when saving/loading config preset
-== Uwzględnij kolor przy zapisywaniu/wczytywaniu presetów konfiguracji
-
-Include country flag when saving/loading config preset
-== Uwzględnij flagę kraju przy zapisywaniu/wczytywaniu presetów konfiguracji
-
-Include emoticon when saving/loading config preset
-== Uwzględnij emotikonę przy zapisywaniu/wczytywaniu presetów konfiguracji
-
 Include game audio in the recording.
 == Dołącz dźwięk gry do nagrania.
 
-Include name when saving/loading config preset
-== Uwzględnij nazwę przy zapisywaniu/wczytywaniu presetów konfiguracji
-
 Include seconds in local time display
 == Uwzględnij sekundy w wyświetlaniu czasu lokalnego
-
-Include skin when saving/loading config preset
-== Uwzględnij skórkę przy zapisywaniu/wczytywaniu presetów konfiguracji
 
 Include Team 0
 == Uwzględnij Team 0
@@ -7751,9 +7877,6 @@ Infinite hook for super players on/off.
 
 Infinity symbol
 == Symbol nieskończoności
-
-Info
-== Informacje
 
 Info Messages
 == Wiadomości informacyjne
@@ -7940,6 +8063,9 @@ Invalid option '%s'
 
 Invalid or duplicate configuration path.
 == Nieprawidłowa lub zduplikowana ścieżka konfiguracji.
+
+Invalid path
+== Nieprawidłowa ścieżka
 
 Invalid player target '%s'
 == Nieprawidłowy gracz docelowy „%s”
@@ -8223,6 +8349,9 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Klawisze ruchu, skoku, strzału i haka oraz zoom kamery i skróty widoczności.
 
+Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
+== Klawisze do ratunku treningowego, punktów kontrolnych, restartu świata treningowego, teleportacji, nagrywania i menu treningu.
+
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Klawisze drugiego tee: przełączanie na niego, skok, strzał i hak oraz kopiowanie twoich ruchów.
 
@@ -8445,11 +8574,11 @@ Leave empty to disable
 Leave empty to join public room
 == Pozostaw puste, aby dołączyć do publicznego pokoju
 
+Leave empty to keep the current name
+== Pozostaw puste, aby zachować bieżącą nazwę
+
 Leave empty to use default prompt
 == Pozostaw puste, aby użyć domyślnego promptu
-
-Leave empty to use the default directory. Relative paths use the config directory.
-== Pozostaw puste, aby użyć domyślnego katalogu. Ścieżki względne zaczynają się w katalogu konfiguracji.
 
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Na zwykłych serwerach pozostaw wyłączone: automatyczna zmiana nadpisuje klawisze broni, więc wybór może się zmienić, zanim strzelisz.
@@ -8484,6 +8613,15 @@ Left/right channel width
 Legacy bind script
 == Starszy skrypt bindów
 
+Legacy bind wheels could not be migrated.
+== Nie udało się zmigrować starych kół wiązań.
+
+Legacy bind wheels migrated.
+== Stare koła wiązań zostały zmigrowane.
+
+Legacy keys found, but their cfg files could not be imported.
+== Znaleziono stare klawisze, ale nie udało się zaimportować powiązanych plików cfg.
+
 Legacy option: connections that skip TLS verification are rejected
 == Opcja przestarzała: połączenia pomijające weryfikację TLS są odrzucane
 
@@ -8495,6 +8633,9 @@ Legacy settings card collapse states migrated
 
 Legacy team colors
 == Stare kolory drużyn
+
+Legacy wheel
+== Stare koło
 
 Length
 == Długość
@@ -8565,6 +8706,9 @@ Links open in the system browser.
 Links to related project and community websites.
 == Linki do powiązanych stron projektu i społeczności.
 
+List
+== Lista
+
 List all commands that are available in practice mode
 == Wymień wszystkie polecenia dostępne w trybie treningowym
 
@@ -8603,9 +8747,6 @@ List friends
 
 List friends first in the spectator menu
 == Pokazuj znajomych jako pierwszych w menu widza
-
-List KCP/legacy transport status and weak-network simulation metrics
-== Wymień status transportu KCP/legacy i metryki symulacji słabej sieci
 
 List local saves for current map (or specified map)
 == Lista lokalnych zapisów dla bieżącej mapy (lub określonej mapy)
@@ -8661,8 +8802,8 @@ LLM translation concurrency (0=auto)
 LLM translation default concurrency (smart adjustment)
 == Domyślna liczba jednoczesnych tłumaczeń LLM (inteligentne dostosowanie)
 
-Load
-== Załaduj
+Load an identity clan list entry
+== Wczytaj wpis z listy klanów dla tożsamości
 
 Load as ghost
 == Wczytaj jako duch
@@ -8759,6 +8900,9 @@ Local
 
 Local console log category filter mask (bit flags)
 == Maska filtra kategorii dziennika konsoli lokalnej (flagi bitowe)
+
+Local Disk
+== Dysk lokalny
 
 Local game mode statistics
 == Statystyki lokalnych trybów gry
@@ -8871,6 +9015,9 @@ Main Asset
 Main menu
 == Menu główne
 
+Main tee
+== Główny Tee
+
 Main-world ghost opacity
 == Krycie ducha głównego świata
 
@@ -8925,8 +9072,8 @@ Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
 == Manage kaomoji chat shortcuts
 
-Manage profiles and add identity entries to bind menus
-== Zarządzaj profilami i dodawaj wpisy tożsamości do menu bindów
+Manage personal identities and add identity entries to bind menus
+== Zarządzaj tożsamościami osobistymi i dodawaj wpisy tożsamości do menu wiązań
 
 Manage the skin rotation queue
 == Zarządzaj kolejką rotacji skórek
@@ -9153,6 +9300,9 @@ Matched with callable peer
 Max attempts for remote console authentication
 == Maksymalna liczba prób uwierzytelnienia konsoli zdalnej
 
+Max automatic screenshots
+== Maksymalna liczba automatycznych zrzutów ekranu
+
 Max CSVs
 == Maks. CSV
 
@@ -9177,11 +9327,11 @@ Max prediction ticks reduced
 Max rows in frozen Tee HUD
 == Maksymalna liczba wierszy w HUD zamrożonego Tee
 
-Max Screenshots
-== Maks. zrzutów ekranu
-
 Max size
 == Maksymalny rozmiar
+
+Max statboard screenshots
+== Maksymalna liczba zrzutów ekranu statystyk
 
 Max stroke entries to keep
 == Maksymalna liczba przechowywanych wpisów obrysu
@@ -9327,9 +9477,6 @@ Menu panel color
 Menu panel opacity
 == Krycie panelu menu
 
-Menu type
-== Typ menu
-
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 == Scalaj kolejne identyczne wiadomości echo w tym oknie w milisekundach (0 wyłącza scalanie)
 
@@ -9371,6 +9518,15 @@ Microphone volume
 
 Microphone volume (percent)
 == Głośność mikrofonu (procent)
+
+Migrate
+== Migruj
+
+Migrate legacy
+== Migruj starą wersję
+
+Migrate legacy bind wheels
+== Migruj stare koła wiązań
 
 Milliseconds to apply quick input early
 == Milisekundy do wcześniejszego zastosowania szybkiego wprowadzania
@@ -9525,6 +9681,9 @@ Mouse speed for aiming and for menus, and how far your cursor may travel from th
 Move a friend category to a position
 == Przenieś kategorię znajomych na pozycję
 
+Move and switch
+== Przenieś i przełącz
+
 Move down (decrease priority)
 == Przenieś w dół (zmniejsz priorytet)
 
@@ -9546,6 +9705,12 @@ Move to category
 Move up (increase match color priority)
 == Przenieś w górę (zwiększ priorytet koloru dopasowania)
 
+Moved %d files and removed %d duplicates
+== Przeniesiono %d plików i usunięto %d duplikatów
+
+Moved %d files to the new directory
+== Przeniesiono %d plików do nowego katalogu
+
 Movement
 == Ruch
 
@@ -9557,6 +9722,9 @@ Moves to the tile with x/y-number ii
 
 Moving block and freeze prediction (experimental)
 == Przewidywanie ruchomych bloków i stref zamrożenia (eksperymentalne)
+
+Moving files... %d moved, %d failed
+== Przenoszenie plików... przeniesiono %d, %d niepowodzeń
 
 MP4 is the most compatible for sharing, MOV is the editing standard and required by ProRes, and MKV suits lossless archives but is poorly supported by editors.
 == MP4 jest najbardziej zgodny przy udostępnianiu, MOV to standard montażu i wymóg ProRes, a MKV nadaje się do archiwów bezstratnych, ale jest słabo obsługiwany przez edytory.
@@ -9751,10 +9919,10 @@ Name plate strength line Y offset
 == Przesunięcie Y wiersza siły tabliczki z nazwą
 
 Name plate title X offset
-== Przesunięcie tytułu na tabliczce z nazwą w osi X
+== Przesunięcie X tytułu tabliczki nazwy
 
 Name plate title Y offset
-== Przesunięcie tytułu na tabliczce z nazwą w osi Y
+== Przesunięcie Y tytułu tabliczki nazwy
 
 Name plates offset
 == Odstęp tabliczek z nazwami
@@ -9762,11 +9930,11 @@ Name plates offset
 Name plates size
 == Rozmiar tabliczek z nazwami
 
+Name shown in this list
+== Nazwa widoczna na tej liście
+
 Name to change to near finish (when qm_change_name_near_finish enabled)
 == Nazwa do zmiany blisko mety (gdy włączone qm_change_name_near_finish)
-
-Name: %s
-== Nazwa: %s
 
 Nameplate count that still keeps full text effect quality; beyond it effect layers scale down by count (higher=keep more)
 == Liczba tabliczek z pełną jakością efektów; powyżej warstwy efektów maleją wraz z liczbą graczy (wyżej = zachowaj więcej)
@@ -9912,6 +10080,12 @@ New features
 New features (unread)
 == Nowości (nieprzeczytane)
 
+New folder
+== Nowy folder
+
+New identity
+== Nowa tożsamość
+
 New IME
 == Nowe IME
 
@@ -9938,6 +10112,9 @@ New version available
 
 New war group
 == Nowa grupa wojenna
+
+New wheel
+== Nowe koło
 
 Newest first
 == Od najnowszych
@@ -10059,6 +10236,9 @@ No director players available
 No downloadable portable package for this version
 == Brak pakietu przenośnego do pobrania dla tej wersji
 
+No drives found
+== Nie znaleziono dysków
+
 No empty team left.
 == Nie pozostała żadna pusta drużyna.
 
@@ -10071,14 +10251,17 @@ No entries yet
 No favorite maps yet
 == Brak ulubionych map
 
-No filter
-== Bez filtra
+No fields selected
+== Nie wybrano żadnych pól
 
 No functions bound
 == Brak przypisanych funkcji
 
 No input device available
 == Brak dostępnego urządzenia wejściowego
+
+No legacy bind wheels found.
+== Nie znaleziono starych kół wiązań.
 
 No limit
 == Bez limitu
@@ -10146,6 +10329,9 @@ No password
 No peer
 == Brak peera
 
+No player found with that exact name.
+== Nie znaleziono gracza o tej dokładnej nazwie.
+
 No player nearby
 == Żaden gracz w pobliżu
 
@@ -10197,6 +10383,9 @@ No safe position found
 No saved maps found
 == Nie znaleziono zapisanych map
 
+No saved profiles available yet. Capture the current tee first.
+== Brak zapisanych tożsamości. Najpierw przechwyć bieżący Tee.
+
 No saved profiles available yet. Save one first.
 == Brak zapisanych profili. Najpierw zapisz jeden.
 
@@ -10226,6 +10415,9 @@ No sounds match this search.
 
 No status bar items
 == Brak elementów paska statusu
+
+No subfolders
+== Brak podfolderów
 
 No such savegame for this map
 == Brak takiego zapisu dla tej mapy
@@ -10265,6 +10457,12 @@ Normal message
 
 Normal message text gradient color
 == Kolor gradientu tekstu zwykłych wiadomości
+
+Not added
+== Nie dodano
+
+Not applied
+== Nie zastosowano
 
 not bound
 == nieprzypisane
@@ -10452,6 +10650,9 @@ Only .wv files are supported right now.
 Only affects custom Tee colors.
 == Dotyczy tylko własnych kolorów Tee.
 
+Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
+== Dotyczy tylko zapasowego domyślnego skina i zamrożonego skina ninja; pasujące skóry z prefiksem muszą istnieć.
+
 Only allow authorized clients to vote
 == Zezwalaj tylko autoryzowanym klientom na głosowanie
 
@@ -10469,6 +10670,9 @@ Only save improvements
 
 Only show after joining a team
 == Pokaż tylko po dołączeniu do drużyny
+
+Only show favorite maps
+== Pokaż tylko ulubione mapy
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Pokazuj tylko wzmianki, wiadomości prywatne i własne niezależnie od filtrów znajomych i drużyny; zachowaj wiadomości systemowe i wyciszenie graczy
@@ -10506,8 +10710,14 @@ Opacity of freeze bars inside freeze
 Opacity of other teams' tees and name plates
 == Przezroczystość tee i tabliczek innych drużyn
 
-Open a bind menu (identity, chat, assets, custom)
-== Otwórz menu bindów (tożsamość, czat, zasoby, własne)
+Open
+== Otwórz
+
+Open a bind wheel by id
+== Otwórz koło wiązań według ID
+
+Open a drive first
+== Najpierw otwórz dysk
 
 Open a link to join the community.
 == Otwórz link, aby dołączyć do społeczności.
@@ -10548,9 +10758,6 @@ Open pie menu
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
 
-Open rename dialog
-== Otwórz okno zmiany nazwy
-
 Open settings
 == Otwórz ustawienia
 
@@ -10562,12 +10769,6 @@ Open standalone 3D bind editor workspace
 
 Open the card and enable only the elements you want; each option explains what it draws.
 == Otwórz kartę i włącz tylko potrzebne elementy; każda opcja opisuje, co rysuje.
-
-Open the custom bind menu
-== Otwórz własne menu bindów
-
-Open the directory that contains the configuration and user files
-== Otwórz katalog zawierający pliki konfiguracyjne i użytkownika
 
 Open the directory to add custom assets
 == Otwórz katalog, aby dodać niestandardowe zasoby
@@ -10590,23 +10791,20 @@ Open the folder containing screenshots
 Open the guide
 == Otwórz przewodnik
 
+Open the legacy bind wheel containing all entries
+== Otwórz stare koło wiązań ze wszystkimi wpisami
+
 Open the local console appearance settings
 == Otwórz ustawienia wyglądu konsoli lokalnej
 
 Open the release page in a browser
 == Otwórz stronę wydania w przeglądarce
 
-Open the saves file
-== Otwórz plik zapisów
-
 Open the selected folder
 == Otwórz wybrany folder
 
 Open the selected screenshot
 == Otwórz wybrany zrzut ekranu
-
-Open the settings file
-== Otwórz plik ustawień
 
 OpenAI
 == OpenAI
@@ -10749,9 +10947,6 @@ Output device open failed, try reconnecting speakers/headphones or reselecting o
 Output file name without extension.
 == Nazwa pliku wyjściowego bez rozszerzenia.
 
-Output KCP negotiation, fallback, and session lifecycle debug logs
-== Wyjście dzienników debugowania negocjacji KCP, wycofania i cyklu życia sesji
-
 Output resolution
 == Rozdzielczość wyjściowa
 
@@ -10773,12 +10968,6 @@ Overlay entities
 Overlay game tiles with opacity percentage
 == Nakładaj kafelki gry z procentową przezroczystością
 
-Override
-== Nadpisz
-
-Override current clan even if preset clan name is empty
-== Zastąp bieżący klan, nawet jeśli nazwa klanu w presecie jest pusta
-
 Override Death Tile Entity Alpha (0-100)
 == Zastąpienie alfa encji dla śmiercionośnych płytek (0-100)
 
@@ -10794,9 +10983,6 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 Overview
 == Przegląd
 
-Overwrite clan even if empty
-== Nadpisz klan nawet jeśli pusty
-
 Own hook line width
 == Szerokość linii własnego haka
 
@@ -10808,6 +10994,9 @@ Pack name
 
 packets
 == pak.
+
+Pain
+== Ból
 
 Panel
 == Panel
@@ -10986,6 +11175,9 @@ Personal best pending
 Personal best:
 == Rekord osobisty:
 
+Personal identities
+== Tożsamości osobiste (Profiles)
+
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 == Osobiste ustawienie wyświetlania czasu w transmisji lub timerze gry/rundy, timer s, gdzie s = broadcast dla transmisji, gametimer dla timera gry/rundy, cycle dla cyklu, both dla obu, none dla braku timera i nic, aby pokazać bieżący status
 
@@ -11015,6 +11207,9 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 
 Phrase
 == Fraza
+
+Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+== Wybierz „Stable” lub „Preview”, włącz lub wyłącz „Automatycznie sprawdzaj aktualizacje”, a następnie użyj „Sprawdź aktualizacje”, aby otworzyć panel aktualizacji.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Wybierz preset kolorów lub własny kolor, a następnie grubość zwykłą albo pogrubioną.
@@ -11229,6 +11424,9 @@ Played when the hook attaches to another player.
 Played when the hook hits an unhookable surface.
 == Odtwarzany, gdy hak uderza w powierzchnię, o którą nie można się zaczepić.
 
+Played when the search page mascot is clicked; three variants are picked at random.
+== Odtwarzane po kliknięciu maskotki strony wyszukiwania; losowo wybierany jest jeden z trzech wariantów.
+
 Played when using the second jump in the air.
 == Odtwarzany podczas wykonywania drugiego skoku w powietrzu.
 
@@ -11330,6 +11528,9 @@ Player push radius for background 3D particles
 
 Player push strength for background 3D particles
 == Siła 3D cząstek tła popychanych przez gracza
+
+Player search failed.
+== Wyszukiwanie gracza nie powiodło się.
 
 Player skin
 == Skóra gracza
@@ -11637,6 +11838,9 @@ Preset %d
 Preset bar
 == Pasek presetów
 
+Preset limit reached
+== Osiągnięto limit zestawów
+
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 == Preset podczas kodowania wideo za pomocą libx264, domyślnie 5 (medium), 0 to ultrafast, 9 to placebo (najwolniejszy, niezalecany)
 
@@ -11703,6 +11907,9 @@ Preview 'Hook collisions' being pressed
 Preview and apply a fixed appearance preset
 == Sprawdź i zastosuj ustalony zestaw ustawień wyglądu
 
+Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
+== Kompilacje Preview mogą być mniej stabilne; w razie nieoczekiwanego zachowania wróć do „Stable”.
+
 Preview built with %d skipped slot(s).
 == Podgląd zbudowany z pominięciem %d slotów.
 
@@ -11732,6 +11939,9 @@ Preview laser bodies, outlines, and impacts
 
 Preview loading…
 == Wczytywanie podglądu…
+
+Preview mode
+== Tryb podglądu
 
 Preview path
 == Podgląd ścieżki
@@ -12062,9 +12272,6 @@ QmClient community and project information
 
 QmClient information and project links
 == QmClient information and project links
-
-QmClient Settings
-== Ustawienia QmClient
 
 QmClient sidebar module collapse state
 == Stan zwinięcia modułów paska bocznego QmDream
@@ -12414,6 +12621,9 @@ Recent whisper
 Reclaim the last detached main or dummy Tee (default: main)
 == Odzyskaj ostatnio odłączonego głównego lub dummy Tee (domyślnie: main)
 
+Recognition: one key runs an exec cfg together with +bindwheel.\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.
+== Rozpoznawanie: jeden klawisz uruchamia exec cfg razem z +bindwheel.\ncfg jest tylko do odczytu; importowane są wyłącznie wiersze add_bindwheel / bindwheel.
+
 Recommended settings
 == Zalecane ustawienia
 
@@ -12633,6 +12843,9 @@ Remove all weapons
 Remove chat
 == Usuń czat
 
+Remove clan name from list
+== Usuń nazwę klanu z listy
+
 Remove friend
 == Usuń znajomego
 
@@ -12674,9 +12887,6 @@ Remove war name:
 
 Removed %s from friends
 == %s usunięto ze znajomych
-
-Removed from this bind menu.
-== Usunięto z tego menu bindów.
 
 Removes all bindwheel binds
 == Usuwa wszystkie wiązania z koła wiązań
@@ -12831,6 +13041,12 @@ Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
 == Na własnej liście wstawia znak zastępczy za każdy bajt UTF-8 dopasowania, a na liście publicznej za każdy znak. Po wyłączeniu wstawia tylko jeden znak na dopasowanie.
 
+Replace
+== Zamień
+
+Replace all
+== Zamień wszystko
+
 Replace all friends
 == Zastąp wszystkich znajomych
 
@@ -12933,9 +13149,6 @@ Request to swap your tee with another team member
 Requesting to join the game
 == Żądanie dołączenia do gry
 
-Require KCP-capable client to upgrade session (keep off during grayscale for fallback)
-== Wymagaj klienta obsługującego KCP do uaktualnienia sesji (wyłącz podczas okresu przejściowego dla kompatybilności wstecznej)
-
 Require matching X coordinates rounded to hundredths of a tile for the whole interval. Normal mode allows a difference of 0.03 tiles.
 == Współrzędne X zaokrąglone do setnych części kafelka muszą się zgadzać przez cały przedział czasu. Zwykły tryb dopuszcza różnicę 0,03 kafelka.
 
@@ -13035,12 +13248,6 @@ Reset stats when joining a server
 Reset to defaults
 == Przywróć domyślne
 
-Reset tooltip appearance
-== Przywróć wygląd podpowiedzi
-
-Reset tooltip appearance to restore the default font size and bounce animation.
-== Przywrócenie wyglądu podpowiedzi przywraca domyślny rozmiar czcionki i animację odbicia.
-
 Reset tuning after each map change
 == Resetuj ustawienia po każdej zmianie mapy
 
@@ -13091,6 +13298,9 @@ Restore old single-segment hook collision line behavior
 
 Restore recommended
 == Przywróć zalecane
+
+Restore the applied skin queue preset
+== Przywróć zastosowany zestaw kolejki skórek
 
 Restore the practice world to the state it had when fast practice was enabled
 == Przywraca świat ćwiczeń do stanu z momentu włączenia szybkiej praktyki
@@ -13326,6 +13536,9 @@ Sat.
 Save
 == Zapisz
 
+Save (Ctrl+S)
+== Zapisz (Ctrl+S)
+
 Save a replay of the last defined amount of seconds
 == Zapisz powtórkę ostatniej zdefiniowanej liczby sekund
 
@@ -13335,8 +13548,8 @@ Save all changes before switching selected button?
 Save all changes before turning off the editor?
 == Zapisać wszystkie zmiany przed wyłączeniem edytora?
 
-Save and apply
-== Zapisz i zastosuj
+Save and bind
+== Zapisz i przypisz
 
 Save asset before closing?
 == Zapisać zasób przed zamknięciem?
@@ -13352,12 +13565,6 @@ Save changes
 
 Save changes back to this preset
 == Zapisz zmiany w tym presecie
-
-Save configuration
-== Zapisz konfigurację
-
-Save current queue as a new preset
-== Zapisz bieżącą kolejkę jako nowy preset
 
 Save drawings to a given csv file (defaults to map name)
 == Zapisz rysunki do podanego pliku csv (domyślnie nazwa mapy)
@@ -13376,9 +13583,6 @@ Save loaded; local record removed.
 
 Save loaded; the local record could not be removed.
 == Zapis wczytany, ale nie udało się usunąć lokalnego wpisu.
-
-Save phrase
-== Zapisz frazę
 
 Save player names in replay
 == Zapisz nazwy graczy w powtórce
@@ -13424,24 +13628,6 @@ Save unsent chat draft
 
 Save-function is disabled on this server
 == Funkcja zapisu jest wyłączona na tym serwerze
-
-Save/Load Clan
-== Zapisz/Wczytaj klan
-
-Save/Load Colors
-== Zapisz/Wczytaj kolory
-
-Save/Load Emote
-== Zapisz/Wczytaj emotkę
-
-Save/Load Flag
-== Zapisz/Wczytaj flagę
-
-Save/Load Name
-== Zapisz/Wczytaj nazwę
-
-Save/Load Skin
-== Zapisz/Wczytaj skórkę
 
 Saved
 == Zapisano
@@ -13623,6 +13809,9 @@ Search donor asset
 Search entries or reasons
 == Szukaj wpisów lub powodów
 
+Search for a player by name below, or add one from the player list.
+== Wyszukaj gracza po nazwie poniżej lub dodaj go z listy graczy.
+
 Search ghosts
 == Szukaj duchów
 
@@ -13638,11 +13827,17 @@ Search maps for Rank 1 replays ...
 Search maps or mappers
 == Szukaj map lub autorów
 
+Search mascot poke
+== Szturchanie maskotki wyszukiwania
+
 Search matches config names too, so qm_ queries find raw options.
 == Wyszukiwanie obejmuje też nazwy konfiguracji, więc zapytania qm_ znajdują surowe opcje.
 
 Search online fonts…
 == Szukaj czcionek online…
+
+Search player name
+== Szukaj nazwy gracza
 
 Search players or clans
 == Szukaj graczy lub klanów
@@ -13652,6 +13847,9 @@ Search results
 
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
+
+Search skins
+== Szukaj skórek
 
 Search, filter, and manage skins
 == Wyszukuj, filtruj i zarządzaj skórkami
@@ -13667,6 +13865,9 @@ Searching
 
 Searching all map folders...
 == Przeszukiwanie wszystkich folderów map...
+
+Searching...
+== Wyszukiwanie…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Sec-WebSocket-Protocol wysyłany podczas uzgadniania w czasie rzeczywistym
@@ -13853,6 +14054,9 @@ Serif
 
 Server
 == Serwer
+
+Server address filter
+== Filtr adresu serwera
 
 Server address to filter
 == Adres serwera do filtrowania
@@ -14130,8 +14334,8 @@ Short pain voice
 Short server names
 == Krótkie nazwy serwerów
 
-Shortcuts that open your QmClient settings, profiles, war list and chat binds, plus configuration packages.
-== Skróty otwierające ustawienia QmClient, profile, listę wojenną i wiązania czatu oraz pakiety konfiguracji.
+Shortcuts that open your settings file, saves file, config directory, personal identities, war list and chat binds, plus configuration packages.
+== Skróty otwierające plik ustawień, plik zapisów, katalog konfiguracji, osobiste tożsamości, listę wojenną i skróty czatu oraz pakiety konfiguracji.
 
 Shotgun
 == Strzelba
@@ -14703,6 +14907,9 @@ Show main-world ghost
 Show map details
 == Pokaż szczegóły mapy
 
+Show map name on screenshots
+== Pokaż nazwę mapy na zrzutach ekranu
+
 Show map progress bar (beta)
 == Pokaż pasek postępu mapy (wersja beta)
 
@@ -14913,6 +15120,9 @@ Show practice timer
 Show pressed keys
 == Pokaż wciśnięte klawisze
 
+Show Qm antibot status
+== Pokaż stan antibota Qm
+
 Show Qm badge
 == Pokaż odznakę Qm
 
@@ -15114,6 +15324,9 @@ Show the speed needed to cross axis-aligned speedups in reverse, even when the e
 Show tiles layers from BG map
 == Pokaż warstwy kafelków z mapy tła encji
 
+Show timestamp on screenshots
+== Pokaż znacznik czasu na zrzutach ekranu
+
 Show title backdrop
 == Pokazuj tło tytułu
 
@@ -15285,6 +15498,9 @@ Shows the team rank of player with name r (your team rank by default)
 Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)
 == Pokazuje najlepsze rankingi globalnej i regionalnej drabinki zaczynając od rangi i (domyślnie 1, -1 dla najgorszego)
 
+Shows the unfreeze progress bar while the Tee is frozen.
+== Pokazuje pasek rozmrażania, gdy Tee jest zamrożony.
+
 Shows whether each tee can still be hooked, as an icon or a number beside the name.
 == Pokazuje przy nazwie ikoną lub liczbą, czy danego Tee można jeszcze zahaczyć.
 
@@ -15378,6 +15594,9 @@ Skidding
 Skin
 == Skórka
 
+Skin animation
+== Animacja skina
+
 Skin copying is only available for 0.6 skins
 == Można kopiować tylko skórki w wersji 0.6
 
@@ -15404,6 +15623,9 @@ Skin list source filter (0=All, 1=Official, 2=Community, 3=DDStats, 4=Custom URL
 
 Skin options
 == Opcje skórki
+
+Skin outline
+== Obrys skina
 
 Skin outline color
 == Kolor obrysu skina
@@ -15473,9 +15695,6 @@ Skin transition intensity
 
 Skin transition type
 == Typ przejścia skórki
-
-Skin used for white feet base
-== Skórka używana dla białej podstawy stóp
 
 Skin: %s
 == Skórka: %s
@@ -15629,6 +15848,9 @@ Solo split leave key
 
 Some fonts could not be loaded. Check the local console for details.
 == Niektóre czcionki nie mogły zostać załadowane. Sprawdź konsolę lokalną, aby uzyskać szczegóły.
+
+Some legacy bind wheels could not be migrated.
+== Niektórych starych kół wiązań nie udało się zmigrować.
 
 Some map images could not be loaded. Check the local console for details.
 == Niektóre obrazy map nie mogły zostać załadowane. Sprawdź lokalną konsolę, aby uzyskać szczegóły.
@@ -15930,6 +16152,9 @@ Start recording a demo
 Start recording a video
 == Rozpocznij nagrywanie wideo
 
+Start recording only on connect
+== Rozpoczynaj nagrywanie tylko przy połączeniu
+
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 == Rozpoczyna nagrywanie linii szybkiej praktyki lub wznawia je po pauzie. Nagrywanie jest zawsze ręczne: dopóki nie zostanie naciśnięte, nic nie jest zapisywane.
 
@@ -16179,6 +16404,9 @@ Support is optional; nothing here changes client behavior.
 Support ♥
 == Wsparcie ♥
 
+Surprise
+== Zaskoczenie
+
 Swap
 == Zamień
 
@@ -16211,6 +16439,9 @@ Switch on only the ones you recognize; chat completion affects the chat input, a
 
 Switch on the status rows you need, then list the binds you want to watch.
 == Włącz potrzebne przełączniki stanu, a następnie wpisz do listy bindy, które chcesz śledzić.
+
+Switch only
+== Tylko przełącz
 
 Switch opacity
 == Nieprzezroczystość przełącznika
@@ -16307,6 +16538,9 @@ System message text gradient color
 
 System prompt text color
 == Kolor tekstu komunikatu systemowego
+
+Tab / Enter: apply · Up/Down: select
+== Tab / Enter: zastosuj · Góra/Dół: wybierz
 
 Tactical
 == Taktyczny
@@ -16740,6 +16974,9 @@ The card only appears while such a bind exists; click its key field to change th
 The command is empty, incomplete, or exceeds the local config line limit.
 == Polecenie jest puste, niekompletne lub przekracza limit wiersza lokalnej konfiguracji.
 
+The configured directory is invalid
+== Skonfigurowany katalog jest nieprawidłowy
+
 The downloaded file is not a valid demo
 == Pobrany plik nie jest prawidłowym demem
 
@@ -16748,6 +16985,12 @@ The extra menu button which toggles visibility of buttons with "Extra Menu" visi
 
 The extra menu with the given number is activated.
 == Dodatkowe menu o podanym numerze jest aktywowane.
+
+The folder name contains invalid characters
+== Nazwa folderu zawiera nieprawidłowe znaki
+
+The folder path is too long
+== Ścieżka folderu jest zbyt długa
 
 The follow-skin style uses loaded entity textures; procedural styles preview their current fill and outline settings.
 == Styl tekstur używa już załadowanych tekstur encji; style proceduralne pokazują bieżące wypełnienie i obrysy.
@@ -16761,6 +17004,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == FPS, z jakim rejestrator powinien nagrywać powtórkę.
 
+The identity menu is full.
+== Menu tożsamości jest pełne.
+
 The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
 == Klawisz wyrzutni tylko przełącza tryb wystrzeliwania; samą emotikonę nadal wybierasz zwykłym klawiszem emotikon.
 
@@ -16769,9 +17015,6 @@ The list only affects your client and is not shared with other players.
 
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == Wygląd i działanie paska kandydatów IME, który pojawia się przy pisaniu po chińsku, japońsku lub koreańsku na czacie.
-
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== Wygląd dymków pomocy pojawiających się po najechaniu na przyciski, ustawienia i wiersze przypisań.
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Pasek postępu mapy wypełnia się tylko na mapach Gores; pozostałe trzy wiersze działają na każdym serwerze.
@@ -16782,17 +17025,29 @@ The message is sent on every water death, so keep it short; leaving "Chat messag
 The name "default" is reserved.
 == Nazwa "default" jest zarezerwowana.
 
+The new directory cannot be inside the old one, or contain it
+== Nowy katalog nie może znajdować się wewnątrz starego ani go zawierać.
+
+The old directory is not safe to migrate automatically
+== Starego katalogu nie można bezpiecznie przenieść automatycznie.
+
 The player you were whispering to hasn't reconnected yet or left. Please wait or whisper to someone else
 == Gracz, do którego szeptałeś, nie połączył się ponownie lub wyszedł. Poczekaj albo szepnij do kogoś innego
 
 The preview does not show every weapon; check in game.
 == Podgląd nie pokazuje każdej broni; sprawdź w grze.
 
+The preview shows Player, Dummy and Other samples; local outline affects the first two and other-player outline affects the third.
+== Podgląd pokazuje próbki ciebie, dummy'ego i innego gracza; lokalny obrys działa na pierwsze dwie, obrys innych graczy na trzecią.
+
 The preview uses your own name and colors; other players may look different.
 == Podgląd używa twojej nazwy i kolorów; u innych graczy może wyglądać inaczej.
 
 The preview uses your own Tee; other players may look different.
 == Podgląd używa twojego Tee; u innych graczy może wyglądać inaczej.
+
+The range decides whether only you, local Tees, or every visible player plays the animation.
+== Zakres decyduje, czy animacja odtwarza się tylko u ciebie, u lokalnych Tee, czy u wszystkich widocznych graczy.
 
 The rank 1 demo is already downloaded
 == Demo rangi 1 jest już pobrana
@@ -16815,8 +17070,14 @@ The server is running a non-standard tuning on a pure game type.
 The server rejected the map upload.
 == Serwer odrzucił przesłanie mapy.
 
+The skin prefix only applies to the fallback default skin and the frozen ninja skin; the skin browser and other cards keep the original names.
+== Prefiks skina dotyczy tylko awaryjnego skina domyślnego i zamrożonego skina ninja; przeglądarka skinów i inne karty zachowują oryginalne nazwy.
+
 The two keys that cast your vote: one for yes and one for no.
 == Dwa klawisze oddające twój głos: jeden za, drugi przeciw.
+
+The update channel, automatic update checks, install-on-exit behavior and the current update status.
+== Kanał aktualizacji, automatyczne sprawdzanie aktualizacji, instalowanie przy zamykaniu i bieżący stan aktualizacji.
 
 The watermarked screenshot was saved next to the original
 == Zrzut z dodanym znakiem wodnym zapisano obok oryginału
@@ -16875,9 +17136,6 @@ There's an unsaved change in the touch controls editor, you might want to save i
 There's an unsaved map in the editor, you might want to save it.
 == W edytorze jest niezapisana mapa, warto ją zapisać.
 
-These effects are cosmetic and can cost a little performance on weaker GPUs.
-== Te efekty są tylko wizualne i mogą trochę obciążać słabsze GPU.
-
 These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered.
 == Te opcje są niezależne. Włączaj tylko używane funkcje, aby czat i tabela wyników pozostały przejrzyste.
 
@@ -16908,11 +17166,26 @@ This cfg runs
 This connection cannot change names while connected. Reconnect with the saved names first.
 == To połączenie nie pozwala zmieniać nazw w trakcie sesji. Połącz się ponownie z zapisanymi nazwami.
 
+This folder cannot be used as a media directory
+== Ten folder nie może być używany jako katalog multimediów.
+
+This folder contains files. Choose whether to move them to the new directory.
+== Ten folder zawiera pliki. Wybierz, czy przenieść je do nowego katalogu.
+
+This folder does not exist
+== Ten folder nie istnieje
+
 This friend has no player name. Switch to By clan to add them.
 == Ten znajomy nie ma nazwy gracza. Przełącz na „Według klanu”, aby go dodać.
 
 This ID is not connected
 == To ID nie jest połączone
+
+This identity has no atoms to bind.
+== Ta tożsamość nie ma atomów do przypisania.
+
+This is already the current directory
+== To już jest bieżący katalog
 
 This is the master switch for all interface animations
 == Główny przełącznik wszystkich animacji interfejsu
@@ -16928,6 +17201,9 @@ This name cannot be used for files and folders
 
 This only affects your own screen; votes still follow the server rules.
 == To wpływa tylko na twój ekran; głosowania nadal podlegają regułom serwera.
+
+This PC
+== Ten komputer
 
 This person has disabled receiving whispers
 == Ta osoba wyłączyła otrzymywanie szeptów
@@ -17202,6 +17478,9 @@ Title too long or contains unsupported characters
 Title wave strength (0-3, 0 = off)
 == Siła fali tytułu (0-3, 0 = wyłączone)
 
+To
+== Do
+
 to check a server setting say /settings and setting's name, setting names are:
 == Aby sprawdzić ustawienie serwera, wpisz /settings i nazwę ustawienia. Nazwy ustawień:
 
@@ -17366,18 +17645,6 @@ Too many translation tasks
 
 Toolbox page
 == Strona skrzynki narzędziowej
-
-Tooltip bounce animation
-== Sprężysta animacja podpowiedzi
-
-Tooltip font size
-== Rozmiar czcionki podpowiedzi
-
-Tooltip preview
-== Podgląd podpowiedzi
-
-Tooltips
-== Podpowiedzi
 
 Top
 == Góra
@@ -17559,9 +17826,6 @@ Trying Axiom dummy auto login
 Trying to determine UDP connectivity…
 == Próba określenia łączności UDP…
 
-Tune additional world and player effects
-== Tune additional world and player effects
-
 Tune in zone a variable to value
 == Dostrój zmienną w strefie a do wartości
 
@@ -17640,9 +17904,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Włącz pokazuj własne współrzędne lub pokazuj współrzędne innych graczy, a potem wybierz pokazuj X i pokazuj Y.
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== Włącz obrys skórki własnej i dummy lub obrys skórki innych graczy, potem ustaw grubość i krycie; cykliczna zmiana odcienia Tee ożywia własne kolory.
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == Włącz wygładzanie kamery swobodnego oglądania i ustaw kinowe wygładzenie: niskie reaguje żwawo, wysokie płynie wolno.
 
@@ -17673,11 +17934,11 @@ Turns controller input on and maps stick axes to aiming, with speed settings for
 Turns important server prompts and Echo messages into short popups instead of plain lines in the chat box.
 == Pokazuje ważne komunikaty serwera i wiadomości Echo jako krótkie karty zamiast linii w oknie czatu.
 
-Turns on extra visual effects such as tiny Tees and the jelly-like Tee animation.
-== Włącza dodatkowe efekty wizualne, takie jak maleńkie Tee i galaretowata animacja Tee.
-
 Turns on voice chat and sets your microphone, playback volume, voice activation and audio devices.
 == Włącza czat głosowy i ustawia mikrofon, głośność odtwarzania, aktywację głosem i urządzenia audio.
+
+Turns the Tee skin outline on or off.
+== Włącza lub wyłącza obrys skina Tee.
 
 Tutorial
 == Samouczek
@@ -17693,6 +17954,9 @@ Two keys that block or allow killing yourself with K, so you cannot die by accid
 
 Type
 == Typ
+
+Type a folder path
+== Wpisz ścieżkę folderu
 
 Type a map name or choose one from the list.
 == Wpisz nazwę mapy lub wybierz ją z listy.
@@ -18072,12 +18336,6 @@ Update ready to install
 Update sources are temporarily unavailable
 == Źródła aktualizacji są tymczasowo niedostępne
 
-Updated this configuration.
-== Zaktualizowano konfigurację.
-
-Updated this phrase.
-== Zaktualizowano frazę.
-
 Updates
 == Aktualizacje
 
@@ -18144,6 +18402,9 @@ Use 12-hour clock for local time
 Use a fixed prediction margin while frozen
 == Używaj stałego marginesu predykcji podczas zamrożenia
 
+Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
+== Umieść klawisz restartu w łatwo dostępnym miejscu, a klawisze nagrywania trzymaj osobno od sterowania ruchem.
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Użyj alternatywnego wygładzania antiping, niekompatybilnego z cl_antiping_smooth
 
@@ -18152,9 +18413,6 @@ Use alternative world tick calculation making hooks behave as if all players hav
 
 Use animated title style (overrides qm_title_color_mode)
 == Użyj animowanego stylu tytułu (zastępuje qm_title_color_mode)
-
-Use colored skins for frozen tees
-== Użyj kolorowych skórek dla zamrożonych tee
 
 Use compact list view for config variables
 == Użyj widoku kompaktowej listy dla zmiennych konfiguracyjnych
@@ -18168,8 +18426,8 @@ Use current map as background
 Use current name
 == Użyj bieżącej nazwy
 
-Use current settings
-== Użyj bieżących ustawień
+Use current skin and colors
+== Użyj bieżącej skórki i kolorów
 
 Use custom chat bubble colors
 == Użyj własnych kolorów dymków czatu
@@ -18306,6 +18564,9 @@ Use this after `add_favorite` to group favorites. Start with `begin_favorite_gro
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 == Użyj tego przed `add_favorite`, aby grupować ulubione. Zakończ przez `end_favorite_group`
 
+Use this folder
+== Użyj tego folderu
+
 Use warlist colors instead of regular colors
 == Użyj kolorów listy wrogów zamiast zwykłych
 
@@ -18314,6 +18575,9 @@ Use warlist groups for indicator
 
 Use your latest input in local prediction before the next tick so movement appears sooner.
 == Uwzględnia ostatnie polecenie w lokalnej predykcji jeszcze przed następnym krokiem symulacji, aby wcześniej pokazać ruch.
+
+Use your own colors on the frozen ninja skin
+== Używaj własnych kolorów dla zamrożonego skina ninja
 
 Uses the active action with the current aiming position.
 == Używa aktywnej akcji z bieżącą pozycją celowania.
@@ -18690,6 +18954,9 @@ Watermark
 Watermark editor
 == Edytor znaków wodnych
 
+Watermark position
+== Pozycja znaku wodnego
+
 Wave
 == Fala
 
@@ -18798,8 +19065,14 @@ Wheel
 Wheel distance per tick; hold Alt for 3x
 == Dystans na skok kółka; przytrzymaj Alt dla 3x
 
+Wheel name
+== Nazwa koła
+
 Wheel scroll feel: 0=Original (each tick restarts), 1=Smooth (velocity carries over), 2=Spring
 == Odczucie przewijania: 0=Oryginalne (reset przy każdym kroku), 1=Gładkie (prędkość jest zachowana), 2=Sprężyna
+
+Wheel style
+== Styl koła
 
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Gdy inny gracz odmrozi młotkiem twojego głównego tee lub dummy, wskazówka pojawi się losowo nad drugą lokalną postacią, po lewej lub prawej stronie, tylko jeśli ta postać jest połączona i żyje.
@@ -19356,9 +19629,6 @@ Your movements are not taken into account when calculating the line colors
 Your nickname '%s' is already used (%d points). Do you still want to use it?
 == Twój pseudonim '%s' jest już używany (%d punktów). Czy nadal chcesz go używać?
 
-Your profile
-== Twój profil
-
 Your skin
 == Twoja skórka
 
@@ -19617,6 +19887,10 @@ Convenience options for chat, the scoreboard and tune zones.
 == Dodatkowe opcje czatu, tabeli wyników i stref ustawień.
 
 [card-wiki]
+Custom themes go in the themes directory; refresh after adding files. File locations for settings, saves and profiles are in the Config Files card.
+== Własne motywy trafiają do katalogu themes; po dodaniu plików odśwież listę. Lokalizacje plików ustawień, zapisów i profili znajdują się na karcie „Pliki konfiguracji”.
+
+[card-wiki]
 Enable a music source to display its lyrics.
 == Włącz źródło muzyki, aby wyświetlić tekst utworu.
 
@@ -19649,12 +19923,8 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Zakres dotyczy kolorów Tee i ikon. Każdą ikonę można włączać niezależnie od wyświetlania klawiszy kierunku.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== Limity częstotliwości aktualizacji i klatek przeniesiono na stronę Grafiki; należą one do ustawień renderowania, nie tutaj.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== Zaznacz „Pomiń menu główne” i użyj „Pliku ustawień” lub „Katalogu motywów”, aby otworzyć te lokalizacje.
+Tick "Skip the main menu"; use the folder icon next to the "Theme" header to open the themes directory, and the refresh icon to rescan it.
+== Zaznacz „Pomiń menu główne”; użyj ikony folderu obok nagłówka „Motyw”, aby otworzyć katalog themes, oraz ikony odświeżania, aby go ponownie przeskanować.
 
 [card-wiki]
 Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
@@ -19669,8 +19939,8 @@ Use cl_show_perf 1 to show the panel.
 == Wpisz cl_show_perf 1, aby wyświetlić panel.
 
 [card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== Pomijanie menu głównego, tagi map społeczności, raporty o awariach przy starcie oraz foldery ustawień, zapisów i motywów.
+Whether the main menu is skipped, plus the menu theme list and its themes folder shortcut.
+== Czy menu główne jest pomijane, a także lista motywów menu i skrót do katalogu themes.
 
 [Collision hitbox]
 All players

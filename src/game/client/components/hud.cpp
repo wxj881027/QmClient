@@ -5187,8 +5187,8 @@ void CHud::RenderMediaIsland()
 					}
 					else if(LeftPlan.m_RecordingOnLeft)
 					{
-						const float Breath = MotionLevel > 0 ? 0.75f + 0.25f * std::sin(static_cast<float>(std::fmod(static_cast<double>(Now) / time_freq(), 2.0)) * pi) : 1.0f;
-						DrawSmoothCircle(Graphics(), Center, MetaFontSize * 0.32f, ui_token::color::DANGER.WithAlpha(Breath * EntranceContentAlpha));
+						const float RecordingBreath = MotionLevel > 0 ? 0.75f + 0.25f * std::sin(static_cast<float>(std::fmod(static_cast<double>(Now) / time_freq(), 2.0)) * pi) : 1.0f;
+						DrawSmoothCircle(Graphics(), Center, MetaFontSize * 0.32f, ui_token::color::DANGER.WithAlpha(RecordingBreath * EntranceContentAlpha));
 					}
 					else if(LeftPlan.m_MapProgressOnLeft)
 					{
@@ -7784,12 +7784,6 @@ try
 			float FeetBottom = BaseSize / 4.2f;
 			if(!CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), TeeInfo.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY)))
 			{
-				if(g_Config.m_QmWhiteFeet && TeeInfo.m_CustomColoredSkin)
-				{
-					const CSkin *pWhiteFeetSkin = GameClient()->m_Skins.FindOrNullptr(g_Config.m_QmWhiteFeetSkin);
-					if(pWhiteFeetSkin != nullptr && CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), pWhiteFeetSkin->m_OriginalSkin.m_Feet))
-						TeeInfo.m_SkinMetrics.m_Feet = pWhiteFeetSkin->m_Metrics.m_Feet;
-				}
 				vec2 FeetOffset;
 				float FeetWidth, FeetHeight;
 				CRenderTools::GetRenderTeeFeetSize(pIdleState, &TeeInfo, FeetOffset, FeetWidth, FeetHeight);

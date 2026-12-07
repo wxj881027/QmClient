@@ -29,6 +29,8 @@ CParticles::CParticles()
 void CParticles::OnReset()
 {
 	m_LastRenderTime = time_get();
+	m_LastPreviewTime = 0;
+	m_PreviewFrictionFraction = 0.0f;
 	// reset particles
 	for(int i = 0; i < MAX_PARTICLES; i++)
 	{
@@ -48,13 +50,13 @@ bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
 	if(!std::isfinite(TimePassed) || !pPart->CanMove(vec2(0.0f, 0.0f)))
 		return false;
 
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+	if(Group < GROUP_PREVIEW_EXTRA && Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
 		const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
 		if(pInfo->m_Paused)
 			return false;
 	}
-	else
+	else if(Group < GROUP_PREVIEW_EXTRA)
 	{
 		if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)
 			return false;
@@ -83,28 +85,45 @@ bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
 	return true;
 }
 
-void CParticles::Update(float TimePassed)
+void CParticles::Remove(int Group, int Id)
+{
+	CParticle &Particle = m_aParticles[Id];
+	if(Particle.m_PrevPart != -1)
+		m_aParticles[Particle.m_PrevPart].m_NextPart = Particle.m_NextPart;
+	else
+		m_aFirstPart[Group] = Particle.m_NextPart;
+	if(Particle.m_NextPart != -1)
+		m_aParticles[Particle.m_NextPart].m_PrevPart = Particle.m_PrevPart;
+
+	if(m_FirstFree != -1)
+		m_aParticles[m_FirstFree].m_PrevPart = Id;
+	Particle.m_PrevPart = -1;
+	Particle.m_NextPart = m_FirstFree;
+	m_FirstFree = Id;
+}
+
+void CParticles::Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction)
 {
 	if(!std::isfinite(TimePassed) || TimePassed <= 0.0f)
 		return;
 
-	m_FrictionFraction += TimePassed;
+	FrictionFraction += TimePassed;
 
-	if(m_FrictionFraction > 2.0f) // safety measure
-		m_FrictionFraction = 0;
+	if(FrictionFraction > 2.0f) // safety measure
+		FrictionFraction = 0;
 
 	int FrictionCount = 0;
-	while(m_FrictionFraction > 0.05f)
+	while(FrictionFraction > 0.05f)
 	{
 		FrictionCount++;
-		m_FrictionFraction -= 0.05f;
+		FrictionFraction -= 0.05f;
 	}
 
 	const CCollision *pCollision = Collision();
 	const bool QuadCollisionEnabled = pCollision->QmAxiomQuadCollisionEnabled();
-	for(int &FirstPart : m_aFirstPart)
+	for(int Group = FirstGroup; Group < EndGroup; ++Group)
 	{
-		int i = FirstPart;
+		int i = m_aFirstPart[Group];
 		while(i != -1)
 		{
 			int Next = m_aParticles[i].m_NextPart;
@@ -139,21 +158,7 @@ void CParticles::Update(float TimePassed)
 			}
 			else
 			{
-				// remove it from the group list
-				if(m_aParticles[i].m_PrevPart != -1)
-					m_aParticles[m_aParticles[i].m_PrevPart].m_NextPart = m_aParticles[i].m_NextPart;
-				else
-					FirstPart = m_aParticles[i].m_NextPart;
-
-				if(m_aParticles[i].m_NextPart != -1)
-					m_aParticles[m_aParticles[i].m_NextPart].m_PrevPart = m_aParticles[i].m_PrevPart;
-
-				// insert to the free list
-				if(m_FirstFree != -1)
-					m_aParticles[m_FirstFree].m_PrevPart = i;
-				m_aParticles[i].m_PrevPart = -1;
-				m_aParticles[i].m_NextPart = m_FirstFree;
-				m_FirstFree = i;
+				Remove(Group, i);
 			}
 
 			i = Next;
@@ -168,8 +173,28 @@ void CParticles::OnRender()
 
 	set_new_tick();
 	const int64_t Now = time();
-	Update((float)((Now - m_LastRenderTime) / (double)time_freq()) * GameClient()->GetAnimationPlaybackSpeed());
+	Update((float)((Now - m_LastRenderTime) / (double)time_freq()) * GameClient()->GetAnimationPlaybackSpeed(), 0, GROUP_PREVIEW_EXTRA, m_FrictionFraction);
 	m_LastRenderTime = Now;
+}
+
+void CParticles::UpdatePreview(bool Frozen, bool Katana)
+{
+	const int64_t Now = time_get();
+	if(m_LastPreviewTime != 0)
+		Update((float)((Now - m_LastPreviewTime) / (double)time_freq()), GROUP_PREVIEW_EXTRA, NUM_GROUPS, m_PreviewFrictionFraction);
+	m_LastPreviewTime = Now;
+	if(!Frozen)
+		while(m_aFirstPart[GROUP_PREVIEW_EXTRA] != -1)
+			Remove(GROUP_PREVIEW_EXTRA, m_aFirstPart[GROUP_PREVIEW_EXTRA]);
+	if(!Katana)
+		while(m_aFirstPart[GROUP_PREVIEW_GENERAL] != -1)
+			Remove(GROUP_PREVIEW_GENERAL, m_aFirstPart[GROUP_PREVIEW_GENERAL]);
+}
+
+void CParticles::RenderPreview()
+{
+	RenderGroup(GROUP_PREVIEW_EXTRA);
+	RenderGroup(GROUP_PREVIEW_GENERAL);
 }
 
 void CParticles::OnInit()
@@ -199,13 +224,15 @@ void CParticles::OnInit()
 
 void CParticles::RenderGroup(int Group)
 {
-	const bool IsExtraGroup = Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA;
+	if(m_aFirstPart[Group] == -1)
+		return;
+	const bool IsExtraGroup = Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA || Group == GROUP_PREVIEW_EXTRA;
 	if((IsExtraGroup && !GameClient()->m_ExtrasSkin.m_Loaded) || (!IsExtraGroup && !GameClient()->m_ParticlesSkin.m_Loaded))
 		return;
 	IGraphics::CTextureHandle *aParticles = GameClient()->m_ParticlesSkin.m_aSpriteParticles;
 	int FirstParticleOffset = SPRITE_PART_SLICE;
 	int ParticleQuadContainerIndex = m_ParticleQuadContainerIndex;
-	if(Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA)
+	if(IsExtraGroup)
 	{
 		aParticles = GameClient()->m_ExtrasSkin.m_aSpriteParticles;
 		FirstParticleOffset = SPRITE_PART_SNOWFLAKE;

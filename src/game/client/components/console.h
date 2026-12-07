@@ -22,9 +22,12 @@
 #include <game/client/ui.h>
 #include <game/client/ui_scrollregion.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,6 +39,57 @@ enum
 	CONSOLE_OPEN,
 	CONSOLE_CLOSING,
 };
+
+namespace QmConsoleCompletion
+{
+	inline void CollectSuggestion(int, const char *pText, void *pUser)
+	{
+		auto &vSuggestions = *static_cast<std::vector<std::string> *>(pUser);
+		vSuggestions.emplace_back(pText);
+	}
+
+	// 远程指令仍在下发时，本地同版本的服务端指令表可以立即提供标准命令；
+	// 下发完成后必须切回服务器清单，避免把服务器未注册的本地命令当成候选。
+	inline bool ShouldAppendLocalCommandFallback(bool RemoteConsoleCompletion, bool UseTempRconCommands, bool ReceivingRconCommands)
+	{
+		return RemoteConsoleCompletion && UseTempRconCommands && ReceivingRconCommands;
+	}
+
+	inline void AppendMissingSuggestions(std::vector<std::string> &Target, const std::vector<std::string> &Fallback)
+	{
+		for(const std::string &Suggestion : Fallback)
+		{
+			const bool Exists = std::any_of(Target.begin(), Target.end(), [&](const std::string &Existing) {
+				return str_comp_nocase(Existing.c_str(), Suggestion.c_str()) == 0;
+			});
+			if(!Exists)
+				Target.push_back(Suggestion);
+		}
+	}
+
+	struct SSuggestions
+	{
+		std::vector<std::string> m_vCommands;
+		std::vector<std::string> m_vArguments;
+	};
+
+	template<typename FCollect>
+	std::optional<SSuggestions> TryCollectSuggestions(const FCollect &Collect)
+	try
+	{
+		std::optional<SSuggestions> Result(std::in_place);
+		Collect(*Result);
+		return Result;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return std::nullopt;
+	}
+	catch(const std::length_error &)
+	{
+		return std::nullopt;
+	}
+}
 
 class CConsoleLogger;
 class CQmChatExportJob;
@@ -186,7 +240,7 @@ private:
 
 		bool IsInputHidden() const;
 		bool UpdateCompletionSuggestions(bool KeepCycle = false);
-		QmConsoleSyntax::SSources CompletionSources();
+		QmConsoleSyntax::SSources CompletionSources() const;
 		QmConsoleSyntax::SGhostInput GhostInput() const;
 		bool ApplyCompletionEdit(const std::optional<QmConsoleSyntax::SEdit> &Edit, bool KeepCycle = false);
 
