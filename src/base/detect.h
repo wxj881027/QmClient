@@ -46,7 +46,14 @@
 #define PLATFORM_STRING "openbsd"
 #endif
 
-#if defined(__ANDROID__)
+#if defined(__OHOS__)
+#define CONF_FAMILY_UNIX 1
+#define CONF_FAMILY_STRING "unix"
+#define CONF_PLATFORM_HARMONYOS 1
+#define PLATFORM_STRING "harmonyos"
+#define CONF_BACKEND_OPENGL_ES 1
+#define CONF_BACKEND_OPENGL_ES3 1
+#elif defined(__ANDROID__)
 #define CONF_FAMILY_UNIX 1
 #define CONF_FAMILY_STRING "unix"
 #define CONF_PLATFORM_ANDROID 1

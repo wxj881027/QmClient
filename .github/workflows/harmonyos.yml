@@ -1,0 +1,182 @@
+name: HarmonyOS
+
+on:
+  pull_request:
+  push:
+    branches: [master, dyl_dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # 与本地验证使用的 SDK 保持一致（API 26 / native 26.0.1.130）。
+  OHOS_SDK_VERSION: v7.0
+  OHOS_BUILD_DIR: build-harmonyos
+  OHOS_ARCH: arm64-v8a
+
+jobs:
+  build_harmonyos:
+    name: HarmonyOS arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Verify HarmonyOS prebuilts
+        run: |
+          set -euo pipefail
+          missing=0
+          for lib in \
+            ddnet-libs/sdl/harmonyos/libarm64/libSDL3.so \
+            ddnet-libs/curl/harmonyos/libarm64/libcurl.a \
+            ddnet-libs/freetype/harmonyos/libarm64/libfreetype.a \
+            ddnet-libs/opus/harmonyos/libarm64/libopus.a \
+            ddnet-libs/png/harmonyos/libarm64/libpng16.a \
+            ddnet-libs/sqlite3/harmonyos/libarm64/libsqlite3.a \
+            ddnet-libs/wavpack/harmonyos/libarm64/libwavpack.a \
+            ddnet-libs/webp/harmonyos/libarm64/libwebp.a; do
+            if [ ! -f "${lib}" ]; then
+              echo "Missing HarmonyOS prebuilt: ${lib}"
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            echo "ddnet-libs is missing HarmonyOS slices; update the submodule first." >&2
+            exit 1
+          fi
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@d62db5f07c26379fc4b4e0916f098a92573c3b03  # v1.2.23
+        with:
+          key: harmonyos-${{ runner.os }}
+          max-size: 500M
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+        with:
+          targets: aarch64-unknown-linux-ohos
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc  # v2.9.1
+
+      - name: Install host dependencies
+        uses: ./.github/actions/linux-deps
+
+      - name: Restore OpenHarmony SDK
+        id: ohos-sdk
+        run: |
+          set -euo pipefail
+          root="${RUNNER_TEMP}/ohos-sdk"
+          mkdir -p "${root}"
+          base="https://github.com/openharmony-rs/ohos-sdk/releases/download/${OHOS_SDK_VERSION}"
+          for part in aa ab; do
+            curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+              -o "${root}/sdk.tar.gz.${part}" \
+              "${base}/ohos-sdk-windows_linux-public.tar.gz.${part}"
+          done
+          cat "${root}/sdk.tar.gz.aa" "${root}/sdk.tar.gz.ab" > "${root}/sdk.tar.gz"
+          expected="$(curl -fsSL --retry 3 "${base}/ohos-sdk-windows_linux-public.tar.gz.sha256" | tr -d '[:space:]')"
+          echo "${expected}  ${root}/sdk.tar.gz" | sha256sum -c -
+          tar -xzf "${root}/sdk.tar.gz" -C "${root}"
+          rm -f "${root}/sdk.tar.gz" "${root}/sdk.tar.gz.aa" "${root}/sdk.tar.gz.ab"
+
+          toolchain="$(find "${root}" -path '*/linux/native/build/cmake/ohos.toolchain.cmake' -print -quit)"
+          if [ -z "${toolchain}" ]; then
+            echo "OpenHarmony toolchain not found in the extracted SDK" >&2
+            find "${root}" -name ohos.toolchain.cmake >&2
+            exit 1
+          fi
+          native="$(cd "$(dirname "${toolchain}")/../.." && pwd)"
+          echo "native=${native}" >> "${GITHUB_OUTPUT}"
+          "${native}/llvm/bin/clang" --version
+          test -f "${native}/sysroot/usr/lib/${OHOS_ARCH}/libc++_shared.so"
+          test -f "${native}/sysroot/usr/lib/${OHOS_ARCH}/libvulkan.so"
+          du -sh "${root}"
+
+      - name: Configure and build
+        run: |
+          set -euo pipefail
+          chmod +x qmclient_scripts/harmonyos/cmake_harmonyos.sh
+          qmclient_scripts/harmonyos/cmake_harmonyos.sh \
+            "${{ steps.ohos-sdk.outputs.native }}" \
+            "${OHOS_BUILD_DIR}" \
+            Release
+
+      - name: Verify native artifacts
+        run: |
+          set -euo pipefail
+          native="${{ steps.ohos-sdk.outputs.native }}"
+          lib_dir="mobile/harmonyos/qmclient/entry/libs/${OHOS_ARCH}"
+          for artifact in "${lib_dir}/libmain.so" "${lib_dir}/libSDL3.so"; do
+            if [ ! -f "${artifact}" ]; then
+              echo "Missing staged artifact: ${artifact}" >&2
+              exit 1
+            fi
+            size="$(stat -c%s "${artifact}")"
+            if [ "${size}" -lt 1000000 ]; then
+              echo "Staged artifact too small: ${artifact} (${size} bytes)" >&2
+              exit 1
+            fi
+            echo "Verified ${artifact} (${size} bytes)"
+          done
+          if ! file "${lib_dir}/libmain.so" | grep -q 'ELF 64-bit LSB shared object'; then
+            echo "libmain.so is not an ELF64 shared object:" >&2
+            file "${lib_dir}/libmain.so" >&2
+            exit 1
+          fi
+          if ! file "${lib_dir}/libmain.so" | grep -q 'aarch64'; then
+            echo "libmain.so is not AArch64:" >&2
+            file "${lib_dir}/libmain.so" >&2
+            exit 1
+          fi
+          for needed in libSDL3.so libc++_shared.so; do
+            if ! "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" | grep -q "NEEDED.*${needed}"; then
+              echo "libmain.so is missing DT_NEEDED ${needed}" >&2
+              "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" >&2
+              exit 1
+            fi
+          done
+          "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" | grep NEEDED
+
+      - name: Upload HarmonyOS native libs
+        uses: actions/upload-artifact@v6
+        with:
+          name: package-harmonyos-native
+          path: |
+            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libmain.so
+            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libSDL3.so
+            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libc++_shared.so
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "## Build Summary"
+            echo "- **Platform**: HarmonyOS (OpenHarmony SDK ${OHOS_SDK_VERSION}, ${OHOS_ARCH})"
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Libraries**: libmain.so, libSDL3.so, libc++_shared.so"
+            echo "- **HAP packaging**: local DevEco/hvigor only; signing material is not stored in the repository."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show ccache statistics (HarmonyOS)
+        if: always()
+        run: ccache --show-stats || true

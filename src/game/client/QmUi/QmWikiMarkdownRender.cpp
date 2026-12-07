@@ -303,7 +303,7 @@ namespace
 				ColorRGBA Color = PieceColor(Style, BaseColor, Piece.m_Style);
 				const float X = Left + Offset + Piece.m_X;
 				const bool IsLink = (Piece.m_Style & WIKI_INLINE_LINK) != 0 && !Piece.m_Target.empty();
-				CUIRect HitRect(X, Y, std::max(2.0f, Piece.m_Width), LineHeight);
+				CUIRect HitRect{X, Y, std::max(2.0f, Piece.m_Width), LineHeight};
 				const bool Hovered = IsLink && Ctx.m_pUi != nullptr && Ctx.m_pUi->MouseHovered(&HitRect);
 				if(Hovered)
 					Color = Style.m_Text;

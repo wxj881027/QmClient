@@ -204,6 +204,15 @@ std::unique_ptr<ILogger> log_logger_android();
 /**
  * @ingroup Log
  *
+ * Logger for sending logs to the HarmonyOS system log.
+ *
+ * Should only be called when targeting the HarmonyOS platform.
+ */
+std::unique_ptr<ILogger> log_logger_harmonyos();
+
+/**
+ * @ingroup Log
+ *
  * Logger combining a vector of other loggers.
  *
  * 写入时按后端隔离 C++ 异常，仍尝试其余后端。

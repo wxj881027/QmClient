@@ -180,12 +180,12 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 					const char *pNameMatchStart = str_utf8_find_nocase(Entry.m_aCountryCodeString, s_FlagFilterInput.GetString(), &pNameMatchEnd);
 					if(pNameMatchStart != nullptr)
 					{
-						s_vFilteredFlags.emplace_back(&Entry, std::make_pair<int, int>(pNameMatchStart - Entry.m_aCountryCodeString, pNameMatchEnd - pNameMatchStart));
+						s_vFilteredFlags.push_back({&Entry, std::make_pair<int, int>(pNameMatchStart - Entry.m_aCountryCodeString, pNameMatchEnd - pNameMatchStart)});
 					}
 				}
 				else
 				{
-					s_vFilteredFlags.emplace_back(&Entry, std::nullopt);
+					s_vFilteredFlags.push_back({&Entry, std::nullopt});
 				}
 			}
 

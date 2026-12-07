@@ -20,7 +20,7 @@ private:
 	bool m_MapActive = false;
 	std::array<CBgDrawItem *, NUM_DUMMIES> m_apActiveItems = {};
 	std::array<std::optional<vec2>, NUM_DUMMIES> m_aLastPos;
-	std::list<CBgDrawItem> *m_pvItems = new std::list<CBgDrawItem>();
+	std::list<CBgDrawItem> *m_pvItems = nullptr;
 	static void ConBgDraw(IConsole::IResult *pResult, void *pUserData);
 	static void ConBgDrawErase(IConsole::IResult *pResult, void *pUserData);
 	static void ConBgDrawReset(IConsole::IResult *pResult, void *pUserData);
