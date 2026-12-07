@@ -3374,6 +3374,7 @@ if(CLIENT)
     QmUi/QmAlert.h
     QmUi/QmChoiceDialog.cpp
     QmUi/QmChoiceDialog.h
+    QmUi/QmDialogLayout.h
     QmUi/QmPopconfirm.cpp
     QmUi/QmPopconfirm.h
     QmUi/QmPopconfirmGeometry.h
@@ -3543,6 +3544,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogFunction.cpp
     QmUi/cards/QmWordFilterFileCard.cpp
     QmUi/cards/QmCardCatalogGeneral.cpp
+    QmUi/cards/QmRecordingCardLayout.h
     QmUi/cards/QmMediaDirectorySettings.cpp
     QmUi/cards/QmConfigPackageCard.cpp
     QmUi/cards/QmFriendCodeCard.cpp

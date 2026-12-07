@@ -47,7 +47,7 @@ namespace
 TEST(QmConsoleInputColors, CommandAndNumberKeepNormalByteRanges)
 {
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("echo 2", 6, nullptr, Palette, vColors));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("echo 2", {}, Palette, vColors));
 	ASSERT_EQ(vColors.size(), 2u);
 	EXPECT_EQ(vColors[0].m_CharIndex, 0);
 	EXPECT_EQ(vColors[0].m_Length, 4);
@@ -62,7 +62,7 @@ TEST(QmConsoleInputColors, CompositionInsideNumberChangesOnlyPreparedDisplayColo
 	std::string Text = "echo 12";
 	std::string Composition = "中文";
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 6, Composition.c_str(), Palette, vColors));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {{6, 6}, Composition}, Palette, vColors));
 	ASSERT_EQ(vColors.size(), 2u);
 	EXPECT_EQ(vColors[1].m_CharIndex, 5);
 	EXPECT_EQ(vColors[1].m_Length, 8);
@@ -74,20 +74,20 @@ TEST(QmConsoleInputColors, CompositionInsideNumberChangesOnlyPreparedDisplayColo
 TEST(QmConsoleInputColors, CompositionInsideQuotesKeepsUtf8BytePositions)
 {
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("echo \"\"", 6, "中文", Palette, vColors));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("echo \"\"", {{6, 6}, "中文"}, Palette, vColors));
 	ASSERT_EQ(vColors.size(), 2u);
 	EXPECT_EQ(vColors[1].m_CharIndex, 5);
 	EXPECT_EQ(vColors[1].m_Length, 8);
 	EXPECT_EQ(vColors[1].m_Color, Palette.m_aColors[QmConsoleAppearance::STRING]);
 }
 
-TEST(QmConsoleInputColors, InvalidCompositionOffsetDiscardsOldDecoration)
+TEST(QmConsoleInputColors, InvalidCompositionRangeDiscardsOldDecoration)
 {
-	for(int Offset : {-1, 8})
+	for(const auto &Range : {QmConsoleSyntax::SRange{std::string::npos, std::string::npos}, QmConsoleSyntax::SRange{6, 8}, QmConsoleSyntax::SRange{6, 5}})
 	{
-		SCOPED_TRACE(Offset);
+		SCOPED_TRACE(testing::Message() << Range.m_RawStart << ", " << Range.m_RawEnd);
 		std::vector<STextColorSplit> vColors{{0, 4, Palette.m_MutedText}};
-		EXPECT_FALSE(QmConsoleSyntaxUi::PrepareInputColors("echo 12", Offset, "中文", Palette, vColors));
+		EXPECT_FALSE(QmConsoleSyntaxUi::PrepareInputColors("echo 12", {Range, "中文"}, Palette, vColors));
 		EXPECT_TRUE(vColors.empty());
 	}
 }
@@ -95,7 +95,7 @@ TEST(QmConsoleInputColors, InvalidCompositionOffsetDiscardsOldDecoration)
 TEST(QmConsoleInputColors, EmptyInputClearsPreviouslyPreparedColors)
 {
 	std::vector<STextColorSplit> vColors{{0, 4, Palette.m_MutedText}};
-	EXPECT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("", 0, nullptr, Palette, vColors));
+	EXPECT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("", {}, Palette, vColors));
 	EXPECT_TRUE(vColors.empty());
 }
 
@@ -113,7 +113,7 @@ TEST(QmConsoleInputColors, NestedErrorOverridesStringColorAtUtf8ByteRange)
 	const std::string Text = "echo 中文; bind k \"bind j \\\"badcmd\\\"\"";
 	const auto Analysis = Analyze(Text, {}, Sources);
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 0, nullptr, Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {}, Palette, vColors, &Analysis));
 	const auto Red = std::find_if(vColors.begin(), vColors.end(), [](const auto &Color) { return Color.m_Color == Palette.m_Error; });
 	ASSERT_NE(Red, vColors.end());
 	EXPECT_EQ(Red->m_CharIndex, static_cast<int>(Text.find("badcmd")));
@@ -131,7 +131,7 @@ TEST(QmConsoleInputColors, CompositionNeverInheritsRedFromTheCommittedError)
 	SAnalysis Analysis;
 	Analysis.m_vDiagnostics.push_back({{0, Text.size()}, EIssue::UNKNOWN_COMMAND, Text, {}});
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 3, "中文", Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {{3, 3}, "中文"}, Palette, vColors, &Analysis));
 	ASSERT_EQ(vColors.size(), 3u);
 	EXPECT_EQ(vColors[0].m_Color, Palette.m_Error);
 	EXPECT_EQ(vColors[0].m_Length, 3);
@@ -142,13 +142,66 @@ TEST(QmConsoleInputColors, CompositionNeverInheritsRedFromTheCommittedError)
 	EXPECT_EQ(vColors[2].m_CharIndex, 9);
 }
 
+TEST(QmConsoleInputColors, ReplacingSelectedUtf8BytesRetainsOnlyDiagnosticFragmentsOutsideTheComposition)
+{
+	using namespace QmConsoleSyntax;
+	const std::string Text = "bad甲cmd; echo 2";
+	const auto Analysis = Analyze(Text, std::nullopt, BindSources());
+	ASSERT_EQ(Analysis.m_vDiagnostics.size(), 1u);
+	const QmConsoleSyntaxUi::SCompositionEdit Composition{{3, 6}, "中文"};
+	std::vector<STextColorSplit> vColors;
+	std::string Display;
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), Composition, Palette, vColors, &Analysis, &Display));
+	EXPECT_EQ(Display, "bad中文cmd; echo 2");
+	EXPECT_EQ(ColorAt(vColors, 2), Palette.m_Error);
+	EXPECT_NE(ColorAt(vColors, 3), Palette.m_Error);
+	EXPECT_NE(ColorAt(vColors, 8), Palette.m_Error);
+	EXPECT_EQ(ColorAt(vColors, 9), Palette.m_Error);
+	EXPECT_EQ(ColorAt(vColors, Display.find("echo")), Palette.m_aColors[QmConsoleAppearance::COMMAND]);
+
+	const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(Analysis, Composition);
+	ASSERT_EQ(vRanges.size(), 2u);
+	QmConsoleText::CRangeCursor Glyphs(Display.c_str());
+	const auto Prefix = Glyphs.Next(Display.c_str() + vRanges[0].m_RawStart, Display.c_str() + vRanges[0].m_RawEnd);
+	const auto Suffix = Glyphs.Next(Display.c_str() + vRanges[1].m_RawStart, Display.c_str() + vRanges[1].m_RawEnd);
+	EXPECT_EQ(Prefix.m_StartChar, 0);
+	EXPECT_EQ(Prefix.m_EndChar, 3);
+	EXPECT_EQ(Suffix.m_StartChar, 5);
+	EXPECT_EQ(Suffix.m_EndChar, 8);
+}
+
+TEST(QmConsoleInputColors, CandidateOnlyCompositionRemovesSelectedErrorAndRelocatesFollowingColors)
+{
+	using namespace QmConsoleSyntax;
+	const auto Analysis = Analyze("bad; echo 2", std::nullopt, BindSources());
+	ASSERT_EQ(Analysis.m_vDiagnostics.size(), 1u);
+	const QmConsoleSyntaxUi::SCompositionEdit Composition{{0, 5}, ""};
+	std::vector<STextColorSplit> vColors;
+	std::string Display;
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors("bad; echo 2", Composition, Palette, vColors, &Analysis, &Display));
+	EXPECT_EQ(Display, "echo 2");
+	EXPECT_TRUE(QmConsoleSyntaxUi::ErrorRanges(Analysis, Composition).empty());
+	EXPECT_EQ(ColorAt(vColors, 0), Palette.m_aColors[QmConsoleAppearance::COMMAND]);
+	EXPECT_EQ(ColorAt(vColors, 5), Palette.m_aColors[QmConsoleAppearance::NUMBER]);
+}
+
+TEST(QmConsoleInputColors, CachedDocumentColorsSkipSelectedBytesAndLeaveTheCompositionUncolored)
+{
+	const ColorRGBA Command = Palette.m_aColors[QmConsoleAppearance::COMMAND];
+	const ColorRGBA Parameter = Palette.m_aColors[QmConsoleAppearance::PARAMETER];
+	const std::vector<STextColorSplit> vDocument{{0, 8, Command}, {8, 3, Palette.m_Error}, {11, 3, Parameter}};
+	const auto vDisplay = QmConsoleSyntaxUi::RemapColorSplits(vDocument, {{2, 11}, "新"});
+	const std::vector<STextColorSplit> vExpected{{0, 2, Command}, {5, 3, Parameter}};
+	EXPECT_EQ(vDisplay, vExpected);
+}
+
 TEST(QmConsoleInputColors, LayerColorsCoverWhitespaceSeparatorsAndUtf8InsideNestedBinds)
 {
 	const std::string Text = R"(bind mouse5 "echo 鼠标前侧键开启df;bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"")";
 	const auto Analysis = QmConsoleSyntax::Analyze(Text, {}, BindSources());
 	ASSERT_TRUE(Analysis.m_vDiagnostics.empty());
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 0, nullptr, Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {}, Palette, vColors, &Analysis));
 	EXPECT_EQ(ColorAt(vColors, 0), Palette.m_aColors[QmConsoleAppearance::COMMAND]);
 	EXPECT_EQ(ColorAt(vColors, Text.find("mouse5")), Palette.m_aColors[QmConsoleAppearance::PARAMETER]);
 	EXPECT_NE(Palette.NestingColor(1), Palette.NestingColor(2));
@@ -167,7 +220,7 @@ TEST(QmConsoleInputColors, ThirdLayerColorsTheEscapedQuotesAndItsPayload)
 	const auto Analysis = QmConsoleSyntax::Analyze(Text, {}, BindSources());
 	ASSERT_TRUE(Analysis.m_vDiagnostics.empty());
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 0, nullptr, Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {}, Palette, vColors, &Analysis));
 	const size_t Fire = Text.find("+fire");
 	EXPECT_NE(Palette.NestingColor(2), Palette.NestingColor(3));
 	for(size_t Byte = Fire - 4; Byte < Fire + 9; ++Byte)
@@ -189,7 +242,7 @@ TEST(QmConsoleInputColors, NestedErrorsOverrideOnlyTheirTokensAndProduceSeparate
 	EXPECT_EQ(vRanges[1].m_RawStart, Config);
 	EXPECT_EQ(vRanges[1].m_RawEnd, Config + 14);
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 0, nullptr, Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {}, Palette, vColors, &Analysis));
 	EXPECT_EQ(ColorAt(vColors, Fire), Palette.m_Error);
 	EXPECT_EQ(ColorAt(vColors, Config), Palette.m_Error);
 	EXPECT_EQ(ColorAt(vColors, Fire + 4), Palette.NestingColor(2));
@@ -207,7 +260,7 @@ TEST(QmConsoleInputColors, UnclosedQuotesKeepTheirNestedPayloadColors)
 	const auto Analysis = QmConsoleSyntax::Analyze(Text, Text.size(), BindSources());
 	ASSERT_EQ(Analysis.m_vDiagnostics.size(), 2u);
 	std::vector<STextColorSplit> vColors;
-	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), static_cast<int>(Text.size()), nullptr, Palette, vColors, &Analysis));
+	ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {}, Palette, vColors, &Analysis));
 	const size_t Outer = Text.find('"');
 	const size_t Inner = Text.find("\\\"");
 	for(size_t Byte = Outer; Byte < Text.size(); ++Byte)
@@ -245,7 +298,7 @@ TEST(QmConsoleInputColors, PreparationAllocationFailuresDiscardPartialColorsAndA
 		bool Ready, Triggered;
 		{
 			CPredictionAllocationFailure Fault(BeforeFailure);
-			Ready = QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 5, Composition.c_str(), Palette, vColors);
+			Ready = QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {{5, 5}, Composition}, Palette, vColors);
 			Triggered = Fault.Triggered();
 		}
 		if(!Triggered)
@@ -258,7 +311,7 @@ TEST(QmConsoleInputColors, PreparationAllocationFailuresDiscardPartialColorsAndA
 		++Failures;
 		EXPECT_FALSE(Ready);
 		EXPECT_TRUE(vColors.empty());
-		ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), 5, Composition.c_str(), Palette, vColors));
+		ASSERT_TRUE(QmConsoleSyntaxUi::PrepareInputColors(Text.c_str(), {{5, 5}, Composition}, Palette, vColors));
 		EXPECT_FALSE(vColors.empty());
 	}
 	EXPECT_TRUE(Completed);

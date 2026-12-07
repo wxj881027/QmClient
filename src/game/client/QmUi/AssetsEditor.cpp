@@ -1,6 +1,7 @@
 #include <generated/client_data.h>
 
 #include <game/client/QmUi/AssetsEditorLayout.h>
+#include <game/client/QmUi/QmDialogLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -255,7 +256,9 @@ namespace
 {
 	struct SExitDialog : SPopupMenuId
 	{
-		SSettingsContentMetrics m_Metrics;
+		vec2 m_AvailableSize{};
+		float m_Scale = 1.0f;
+		bool m_NeedsLayout = false;
 		bool m_Accepted = false;
 	};
 	SExitDialog gs_ExitDialog;
@@ -272,45 +275,50 @@ void CMenus::AssetsEditorRenderExitConfirm(const CUIRect &Rect)
 		AssetsEditorExecutePendingAction();
 		return;
 	}
-	if(Ui()->IsPopupOpen(&gs_ExitDialog))
+	const float Scale = ResolveSettingsContentMetrics(Rect.w).m_UiScale;
+	CUIRect Available = qm_dialog::InsetBounds(*Ui()->Screen(), ui_token::confirm_dialog::VIEWPORT_MARGIN * Scale);
+	Available.w = std::min(Available.w, Rect.w);
+	Available.h = std::min(Available.h, Rect.h);
+	if(Ui()->IsPopupOpen(&gs_ExitDialog) && !gs_ExitDialog.m_NeedsLayout &&
+		gs_ExitDialog.m_AvailableSize == Available.Size() && gs_ExitDialog.m_Scale == Scale)
 		return;
 
-	gs_ExitDialog.m_Metrics = ResolveSettingsContentMetrics(Rect.w);
-	const auto &Metrics = gs_ExitDialog.m_Metrics;
-	const float Scale = Metrics.m_UiScale;
-	const float Padding = ui_token::panel::PADDING * Scale;
-	const float Width = std::min(Rect.w, ui_token::confirm_dialog::MAX_WIDTH * Scale);
-	const float Height = std::min(Rect.h, 3 * Padding + (ui_token::confirm_dialog::TITLE_HEIGHT + ui_token::confirm_dialog::BUTTON_HEIGHT) * Scale + Metrics.m_LineHeight);
+	gs_ExitDialog.m_AvailableSize = Available.Size();
+	gs_ExitDialog.m_Scale = Scale;
+	gs_ExitDialog.m_NeedsLayout = false;
+	const auto &State = m_AssetsEditorState;
+	const char *pMessage = State.m_StatusIsError ? State.m_aStatusMessage : Localize("You have unsaved changes.");
+	const auto Size = qm_dialog::Measure(*TextRender(), Available, qm_dialog::ConfirmMetrics(Scale), pMessage,
+		{Localize("Save"), Localize("Discard"), Localize("Cancel")}, Localize("Save asset before closing?"));
 	SPopupMenuProperties Props;
 	Props.m_CenterInViewport = true;
 	Props.m_BlockUnderlyingPointerInput = true;
 	Props.m_BlockUnderlyingScroll = true;
 	Props.m_IgnoreOpeningClick = true;
-	Props.m_ContentInset = std::min({Padding, Width / 2, Height / 2});
+	Props.m_AutoReposition = false;
+	Props.m_ContentInset = Size.m_Inset;
 	Props.m_OnClosed = [this]() {
 		if(!gs_ExitDialog.m_Accepted)
 			m_AssetsEditorState.m_PendingAction.reset();
 	};
-	Ui()->DoPopupMenu(&gs_ExitDialog, Rect.x, Rect.y, Width, Height, this, [](void *pContext, CUIRect Box, bool Active) {
+	Ui()->DoPopupMenu(&gs_ExitDialog, Rect.x, Rect.y, Size.m_Width, Size.m_Height, this, [](void *pContext, CUIRect Box, bool Active) {
 		auto *pMenus = static_cast<CMenus *>(pContext);
 		auto &State = pMenus->m_AssetsEditorState;
-		const auto &M = gs_ExitDialog.m_Metrics;
-		CUIRect Title, Message, Buttons;
-		Box.HSplitTop(std::min(Box.h, ui_token::confirm_dialog::TITLE_HEIGHT * M.m_UiScale), &Title, &Box);
-		Box.HSplitBottom(std::min(Box.h, ui_token::confirm_dialog::BUTTON_HEIGHT * M.m_UiScale), &Message, &Buttons);
-		Label(pMenus->Ui(), Title, Localize("Save asset before closing?"), M.m_HeadlineSize, ResolveConfiguredTextColor());
-		Label(pMenus->Ui(), Message, State.m_StatusIsError ? State.m_aStatusMessage : Localize("You have unsaved changes."), M.m_BodySize, State.m_StatusIsError ? ui_token::color::DANGER : ui_token::color::TEXT_SECONDARY);
-		static ui_widget::SSettingsActionGroupState s_Group;
+		const auto Metrics = qm_dialog::ConfirmMetrics(gs_ExitDialog.m_Scale);
+		const char *pMessage = State.m_StatusIsError ? State.m_aStatusMessage : Localize("You have unsaved changes.");
+		const auto ErrorColor = State.m_StatusIsError ? std::optional<ColorRGBA>(ui_token::color::DANGER) : std::nullopt;
+		const CUIRect Buttons = qm_dialog::DrawContent(*pMenus->Ui(), Box, Metrics, pMessage, true, Localize("Save asset before closing?"), ErrorColor);
 		static CButtonContainer s_aActions[3];
 		const char *apLabels[] = {Localize("Save"), Localize("Discard"), Localize("Cancel")};
-		const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_Group, Buttons, apLabels, 3, M);
-		const char *apIds[] = {"assets-editor-save-close", "assets-editor-discard", "assets-editor-cancel"};
 		for(int i = 0; i < 3; ++i)
 		{
-			if(pMenus->DoSettingsButton_Menu(SETTINGS_ASSETS, -1, -1, &s_aActions[i], apIds[i], apLabels[i], 0, &Actions.m_aButtons[i], M) && Active)
+			if(qm_dialog::DrawButton(*pMenus->Ui(), s_aActions[i], Buttons, Metrics, apLabels[i], i, 3, i == 1) && Active)
 			{
 				if(i == 0 && !pMenus->AssetsEditorExport())
+				{
+					gs_ExitDialog.m_NeedsLayout = true;
 					return CUi::POPUP_KEEP_OPEN;
+				}
 				gs_ExitDialog.m_Accepted = i != 2;
 				return CUi::POPUP_CLOSE_CURRENT;
 			}

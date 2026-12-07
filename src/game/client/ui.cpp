@@ -3142,7 +3142,7 @@ int CUi::DoButton_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const
 	return ui_widget::DoIconButton(ui_widget::ControlContext(this), pButtonContainer, Icon, pFallbackIcon, Checked, *pRect, Flags, Corners, Enabled, ButtonColor, TransparentInactive, nullptr, pIconDraw, Radius, std::nullopt, IconSize);
 }
 
-int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding, bool TransparentInactive, bool Enabled, const std::optional<ColorRGBA> ButtonColor, float MinimumFontSize, float TextInsetX, bool CenterTextInk)
+int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pText, const CUIRect *pRect, float Size, int Align, float Padding, bool TransparentInactive, bool Enabled, const std::optional<ColorRGBA> ButtonColor, float MinimumFontSize, float TextInsetX, bool CenterTextInk, float MinimumTextContrast)
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(this);
 	ui_widget::SButtonSurfaceOptions Options;
@@ -3156,6 +3156,19 @@ int CUi::DoButton_PopupMenu(CButtonContainer *pButtonContainer, const char *pTex
 	Options.m_Color = ButtonColor;
 	const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(this), pButtonContainer, *pRect, Options);
 	CUiScopedSurfaceText SurfaceText(TextRender(), Fill);
+	if(MinimumTextContrast > 0.0f)
+	{
+		const ColorRGBA Preferred = TextRender()->GetTextColor();
+		const float Background = UiSurfaceLuminance(SurfaceText.Surface());
+		const float Foreground = UiSurfaceLuminance(Preferred);
+		const float Contrast = (std::max(Background, Foreground) + 0.05f) / (std::min(Background, Foreground) + 0.05f);
+		if(Contrast < MinimumTextContrast)
+		{
+			const ColorRGBA Fallback = ResolveUiSurfaceForeground(SurfaceText.Surface());
+			TextRender()->TextColor(Fallback.WithAlpha(Preferred.a));
+			TextRender()->TextOutlineColor(ResolveUiSurfaceForeground(Fallback).WithAlpha(TextRender()->GetTextOutlineColor().a));
+		}
+	}
 
 	// 行背景仍占满整行；只把文字从左右边缘退开，避免贴着胶囊圆角。
 	// 左右方向必须用 VMargin（HMargin 在这个仓库是上下），轴向与档位都在 token 里算好；

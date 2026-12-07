@@ -5,6 +5,9 @@
 #include "console_syntax.h"
 #include "console_text.h"
 
+#include <string_view>
+#include <utility>
+
 namespace QmConsoleSyntaxUi
 {
 	using namespace QmConsoleSyntax;
@@ -34,24 +37,54 @@ namespace QmConsoleSyntaxUi
 		}
 	}
 
-	inline std::vector<SRange> ErrorRanges(const SAnalysis &Analysis, size_t CompositionAt = 0, size_t CompositionLength = 0)
+	// 保留区间使用原文的 UTF-8 字节位置，显示区间跳过组合串。
+	struct SCompositionEdit
+	{
+		SRange m_Replaced{};
+		std::string_view m_Text = "";
+
+		bool ChangesText() const { return !m_Text.empty() || m_Replaced.m_RawStart != m_Replaced.m_RawEnd; }
+
+		bool Apply(std::string &Display) const
+		{
+			const auto [Start, End] = m_Replaced;
+			if(Start > End || End > Display.size())
+				return false;
+			if(ChangesText())
+				Display.replace(Start, End - Start, m_Text);
+			return true;
+		}
+
+		template<typename FAppend>
+		void ForEachRetainedRange(SRange Range, FAppend &&Append) const
+		{
+			const auto [Start, End] = Range;
+			if(Start >= End)
+				return;
+			if(!ChangesText())
+			{
+				Append(Range);
+				return;
+			}
+
+			const auto [ReplaceStart, ReplaceEnd] = m_Replaced;
+			const size_t PrefixEnd = std::min(End, ReplaceStart);
+			if(Start < PrefixEnd)
+				Append({Start, PrefixEnd});
+			const size_t SuffixStart = std::max(Start, ReplaceEnd);
+			if(SuffixStart < End)
+			{
+				const size_t DisplaySuffix = ReplaceStart + m_Text.size();
+				Append({DisplaySuffix + (SuffixStart - ReplaceEnd), DisplaySuffix + (End - ReplaceEnd)});
+			}
+		}
+	};
+
+	inline std::vector<SRange> ErrorRanges(const SAnalysis &Analysis, const SCompositionEdit &Composition = {})
 	{
 		std::vector<SRange> vRanges;
 		for(const auto &Diagnostic : Analysis.m_vDiagnostics)
-		{
-			const auto [Start, End] = Diagnostic.m_Range;
-			if(Start >= End)
-				continue;
-			if(CompositionLength == 0 || End <= CompositionAt)
-				vRanges.push_back({Start, End});
-			else if(Start >= CompositionAt)
-				vRanges.push_back({Start + CompositionLength, End + CompositionLength});
-			else
-			{
-				vRanges.push_back({Start, CompositionAt});
-				vRanges.push_back({CompositionAt + CompositionLength, End + CompositionLength});
-			}
-		}
+			Composition.ForEachRetainedRange(Diagnostic.m_Range, [&](SRange Range) { vRanges.push_back(Range); });
 		std::sort(vRanges.begin(), vRanges.end(), [](const auto &A, const auto &B) { return A.m_RawStart < B.m_RawStart; });
 		size_t Count = 0;
 		for(const auto Range : vRanges)
@@ -80,22 +113,35 @@ namespace QmConsoleSyntaxUi
 		}
 	}
 
-	inline bool PrepareInputColors(const char *pText, int CursorOffset, const char *pComposition,
-		const QmConsoleAppearance::SPalette &Palette, std::vector<STextColorSplit> &vColors, const SAnalysis *pAnalysis = nullptr)
+	inline std::vector<STextColorSplit> RemapColorSplits(const std::vector<STextColorSplit> &vDocumentSplits, const SCompositionEdit &Composition)
+	{
+		std::vector<STextColorSplit> vColors;
+		vColors.reserve(vDocumentSplits.size());
+		for(const auto &Split : vDocumentSplits)
+		{
+			if(Split.m_CharIndex < 0 || Split.m_Length <= 0)
+				continue;
+			const size_t Start = Split.m_CharIndex;
+			Composition.ForEachRetainedRange({Start, Start + Split.m_Length}, [&](SRange Range) {
+				vColors.emplace_back(static_cast<int>(Range.m_RawStart), static_cast<int>(Range.m_RawEnd - Range.m_RawStart), Split.m_Color, Split.m_ColorEnd);
+			});
+		}
+		return vColors;
+	}
+
+	inline bool PrepareInputColors(const char *pText, const SCompositionEdit &Composition,
+		const QmConsoleAppearance::SPalette &Palette, std::vector<STextColorSplit> &vColors, const SAnalysis *pAnalysis = nullptr, std::string *pDisplayText = nullptr)
 	{
 		vColors.clear();
+		if(pDisplayText != nullptr)
+			pDisplayText->clear();
 		try
 		{
 			std::string DisplayText(pText);
-			const size_t CompositionLength = pComposition ? str_length(pComposition) : 0;
-			if(pComposition)
-			{
-				if(CursorOffset < 0 || static_cast<size_t>(CursorOffset) > DisplayText.size())
-					return false;
-				DisplayText.insert(CursorOffset, pComposition);
-			}
+			if(!Composition.Apply(DisplayText))
+				return false;
 			std::vector<STextColorSplit> vLayers;
-			if(CompositionLength == 0 && pAnalysis)
+			if(!Composition.ChangesText() && pAnalysis)
 			{
 				for(const auto &Token : pAnalysis->m_vTokens)
 				{
@@ -106,8 +152,10 @@ namespace QmConsoleSyntaxUi
 			else
 				AppendColors(DisplayText.c_str(), Palette, vLayers);
 			if(pAnalysis)
-				AppendErrors(ErrorRanges(*pAnalysis, CursorOffset, CompositionLength), Palette.m_Error, vLayers);
+				AppendErrors(ErrorRanges(*pAnalysis, Composition), Palette.m_Error, vLayers);
 			QmConsoleText::ComposeColorSplits(DisplayText.c_str(), vLayers, vColors);
+			if(pDisplayText != nullptr)
+				*pDisplayText = std::move(DisplayText);
 			return true;
 		}
 		catch(const std::bad_alloc &)
