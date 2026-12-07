@@ -209,14 +209,6 @@ void COutlines::OnRender()
 	if(!Range)
 		return;
 
-	auto GetTile = [&](int x, int y) {
-		x = std::clamp(x, 0, m_MapDataSize.x - 1);
-		y = std::clamp(y, 0, m_MapDataSize.y - 1);
-		// 必须掩掉高位：邻接缓存把 8 邻域位写在 tile 高位（见 qm_entity_neighbors.h），
-		// 不掩码会让 `GetTile(...) >= Type` 的邻域比较被缓存位污染。
-		return m_vMapData[y * m_MapDataSize.x + x] & 15;
-	};
-
 	// 配置与颜色只随帧变化，不随 tile 变化。
 	struct COutlineConfig
 	{
@@ -259,39 +251,33 @@ void COutlines::OnRender()
 	aColors[OUTLINE_SOLID].a *= g_Config.m_QmOutlineSolidAlpha / 100.0f;
 	aColors[OUTLINE_NOHOOK].a *= g_Config.m_QmOutlineSolidAlpha / 100.0f;
 
+	std::array<bool, OUTLINE_SOLID + 1> aEnabled{};
+	const bool ProceduralOverlay = g_Config.m_ClOverlayEntities && QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle);
+	for(int Type = OUTLINE_UNFREEZE; Type <= OUTLINE_SOLID; ++Type)
+	{
+		const bool Replaced = QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)) ||
+			(ProceduralOverlay && (Type == OUTLINE_SOLID || Type == OUTLINE_NOHOOK || Type == OUTLINE_TELE));
+		aEnabled[Type] = !Replaced && aConfigs[Type].m_Enable && aConfigs[Type].m_Width > 0 && aColors[Type].a > 0.0f;
+	}
+	const auto Enabled = [&](int Type, int X, int Y) {
+		if(Type <= OUTLINE_SOLID)
+			return aEnabled[Type];
+		static bool s_InvalidOutlineTypeWarned = false;
+		if(!s_InvalidOutlineTypeWarned)
+		{
+			s_InvalidOutlineTypeWarned = true;
+			log_warn("outlines", "Invalid outline type %d at %d,%d on %dx%d map", Type, X, Y, m_MapDataSize.x, m_MapDataSize.y);
+		}
+		return false;
+	};
+
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
-
 	for(int y = Range->m_Begin.y; y < Range->m_End.y; y++)
 	{
-		for(int x = Range->m_Begin.x; x < Range->m_End.x; x++)
-		{
-			const int Type = GetTile(x, y);
-			if(Type == OUTLINE_NONE)
-				continue;
-			if(Type < OUTLINE_NONE || Type > OUTLINE_SOLID)
-			{
-				static bool s_InvalidOutlineTypeWarned = false;
-				if(!s_InvalidOutlineTypeWarned)
-				{
-					s_InvalidOutlineTypeWarned = true;
-					log_warn("outlines", "Invalid outline type %d at %d,%d on %dx%d map", Type, x, y, m_MapDataSize.x, m_MapDataSize.y);
-				}
-				continue;
-			}
-			// 程序化样式由实体层自己画区域描边，这里跳过同类轮廓避免双线。
-			if(QmEntityProceduralFillReplacesCategory(g_Config.m_QmEntityRenderStyle, QmOutlineCategory(Type)) ||
-				((Type == OUTLINE_SOLID || Type == OUTLINE_NOHOOK) && g_Config.m_ClOverlayEntities &&
-					QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle)) ||
-				(Type == OUTLINE_TELE && g_Config.m_ClOverlayEntities && QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle)))
-				continue;
+		QmVisitOutlineRow(m_vMapData, m_MapDataSize.x, m_MapDataSize.y, y, Range->m_Begin.x, Range->m_End.x, Enabled, [&](int x, int Type, int Neighbors) {
 			const COutlineConfig &Config = aConfigs[Type];
 			const ColorRGBA &OutlineColor = aColors[Type];
-			if(!Config.m_Enable || Config.m_Width <= 0 || OutlineColor.a <= 0.0f)
-				continue;
-			// Find neighbours：8 邻域位缓存在 tile 高位（低三位仍是地图类型），避免逐帧重算。
-			int &Tile = m_vMapData[std::clamp(y, 0, m_MapDataSize.y - 1) * m_MapDataSize.x + std::clamp(x, 0, m_MapDataSize.x - 1)];
-			const int Neighbors = QmOutlineCachedNeighbors(Tile, x, y, m_MapDataSize.x, m_MapDataSize.y, GetTile);
 			bool aNeighbors[8];
 			for(int i = 0; i < 8; ++i)
 				aNeighbors[i] = (Neighbors & (1 << i)) != 0;
@@ -338,7 +324,7 @@ void COutlines::OnRender()
 					aQuads[NumQuads++] = IGraphics::CQuadItem(x * Scale + Scale - Config.m_Width, y * Scale + Config.m_Width, Config.m_Width, Scale - Config.m_Width * 2.0f);
 			}
 			if(NumQuads <= 0)
-				continue;
+				return;
 
 			if(apGradients[Type] && m_GradientRegions.Ready())
 			{
@@ -354,7 +340,7 @@ void COutlines::OnRender()
 				Graphics()->SetColor(OutlineColor);
 				Graphics()->QuadsDrawTL(aQuads, NumQuads);
 			}
-		}
+		});
 	}
 
 	Graphics()->QuadsEnd();
