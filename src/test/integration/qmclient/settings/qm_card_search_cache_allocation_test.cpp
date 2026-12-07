@@ -79,8 +79,8 @@ namespace
 			Triggered = Failure.Triggered();
 		}
 		const auto Retried = qm_card_registry::SearchCards(pQuery, Model);
-		// 只改变检索缓存键，不加载译文；冷进程的空语言数据库保持相同搜索语义。
-		str_copy(g_Config.m_ClLanguagefile, "allocation-probe-complete-index");
+		// 卸载空语言库使索引失效，用独立重建结果核对重试后的数据。
+		g_Localization.Load("", nullptr, nullptr);
 		const auto Expected = qm_card_registry::SearchCards(pQuery, Model);
 		if(Expected.empty() || !SameResults(Retried, Expected))
 			return 3;

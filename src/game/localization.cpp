@@ -185,6 +185,7 @@ try
 	{
 		m_vStrings.clear();
 		m_StringsHeap.Reset();
+		++m_Revision;
 		return true;
 	}
 
@@ -266,6 +267,7 @@ try
 	else if(HasReplacements)
 		m_StringsHeap.Absorb(Candidate.m_StringsHeap);
 	m_vStrings.swap(Candidate.m_vStrings);
+	++m_Revision;
 	return true;
 }
 catch(...)
@@ -285,6 +287,7 @@ void CLocalizationDatabase::AddString(const char *pOrgStr, const char *pNewStr, 
 		m_vStrings.emplace_back(Hash, ContextHash, m_StringsHeap.StoreString(*pNewStr ? pNewStr : pOrgStr));
 	else
 		It->m_pReplacement = m_StringsHeap.StoreString(*pNewStr ? pNewStr : pOrgStr);
+	++m_Revision;
 }
 
 const char *CLocalizationDatabase::FindString(unsigned Hash, unsigned ContextHash, bool AllowDefaultContextFallback) const
