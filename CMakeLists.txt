@@ -3240,6 +3240,7 @@ if(CLIENT)
     quad_container_render.h
     graphics_upload_data.h
     graphics_vertex_budget.h
+    optional_backdrop.h
     graphics_threaded_sprites.cpp
     render_target_readback_queue.h
     graphics_readback_completion.h

@@ -24,6 +24,7 @@
 #include <base/system.h>
 
 #include <engine/client.h>
+#include <engine/client/optional_backdrop.h>
 #include <engine/graphics.h>
 #include <engine/input.h>
 #include <engine/keys.h>
@@ -296,6 +297,7 @@ void CUi::Init(IKernel *pKernel)
 	m_ControlAlphaScale = 1.0f;
 	m_pClient = pKernel->RequestInterface<IClient>();
 	m_pGraphics = pKernel->RequestInterface<IGraphics>();
+	m_pOptionalBackdrop = dynamic_cast<IOptionalBackdrop *>(m_pGraphics);
 	m_pInput = pKernel->RequestInterface<IInput>();
 	m_pTextRender = pKernel->RequestInterface<ITextRender>();
 	m_LatchedMouseButtons = 0;
@@ -370,6 +372,7 @@ void CUi::OnShutdown()
 	if(m_pGraphics == nullptr || m_pTextRender == nullptr)
 		return;
 	OnElementsReset();
+	m_pOptionalBackdrop = nullptr;
 	m_pClient = nullptr;
 	m_pGraphics = nullptr;
 	m_pInput = nullptr;
@@ -533,7 +536,7 @@ void CUi::EndBackgroundLayer()
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
-void CUi::BeginBackgroundFrame()
+void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
 {
 	const uint64_t Frame = Client()->PerfFrame();
 	if(m_BackgroundFrame == Frame)
@@ -557,7 +560,11 @@ void CUi::BeginBackgroundFrame()
 	// 没有离屏层（FSAA 关闭/后端不支持）才必须在此刻、文字之前捕获交换链。
 	if(m_BackgroundLayerTarget.IsValid())
 		return;
+	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
+		m_pOptionalBackdrop->BeginBackdropCommands();
 	PrepareGaussianBlur();
+	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
+		m_pOptionalBackdrop->EndBackdropCommands();
 }
 
 bool CUi::BackgroundFrameBegun() const
@@ -809,6 +816,13 @@ bool CUi::PrepareGaussianBlur()
 	return true;
 }
 
+IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
+{
+	if(m_pOptionalBackdrop)
+		m_pOptionalBackdrop->UseBackdropCommands();
+	return m_GaussianBlurTarget;
+}
+
 void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding)
 {
 	// 调用方（模糊作用域与 HUD 背景）只看作用域，不看 qm_gaussian_blur，因此功能关闭时
@@ -877,7 +891,7 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		1.0f - (MaskRect.y - ScreenY0) / MappedHeight,
 		(MaskRect.x + MaskRect.w - ScreenX0) / MappedWidth,
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
-	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
+	Graphics()->DrawRenderTarget(GaussianBlurTarget(), DrawParams);
 	if(IsClipped())
 		UpdateClipping();
 	else

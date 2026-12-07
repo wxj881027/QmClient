@@ -1,4 +1,5 @@
 // 验证真实 UI 模糊作用域的进入、继承、抑制与恢复。
+#include <engine/client/optional_backdrop.h>
 #include <engine/keys.h>
 
 #include <game/client/QmUi/SecondaryPanel.h>
@@ -129,11 +130,16 @@ TEST_F(QmPopupBlurScope, DisabledPopupSuppressionRestoresIndependentScope)
 namespace
 {
 	// 仅替换 GPU 提交，缓存、失败闩和作用域逻辑均执行生产 CUi。
-	class CBlurBoundaryGraphics : public CIconBenchmarkGraphics
+	class CBlurBoundaryGraphics : public CIconBenchmarkGraphics, public IOptionalBackdrop
 	{
 		int m_NextTarget = 0;
 
 	public:
+		int m_OptionalBegin = 0, m_OptionalEnd = 0, m_OptionalUses = 0;
+		void BeginBackdropCommands() override { ++m_OptionalBegin; }
+		void EndBackdropCommands() override { ++m_OptionalEnd; }
+		void UseBackdropCommands() override { ++m_OptionalUses; }
+
 		bool m_CaptureSupported = true, m_BlurSupported = true;
 		bool m_CaptureSucceeds = true, m_BlurSucceeds = true;
 		bool m_MultisampleTargets = false;
@@ -296,6 +302,38 @@ TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCaptur
 	EXPECT_EQ(m_Graphics.m_Captures, 0);
 	EXPECT_EQ(m_Graphics.m_Blurs, 0);
 	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+}
+
+TEST_F(QmUiBlurGraphics, IngameBackdropBecomesRequiredOnlyWhenSampled)
+{
+	m_Ui.BeginBackgroundFrame(true);
+	EXPECT_EQ(m_Graphics.m_OptionalBegin, 1);
+	EXPECT_EQ(m_Graphics.m_OptionalEnd, 1);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
+
+	const CUIRect Clip{0.0f, 0.0f, 10.0f, 10.0f};
+	m_Ui.ClipEnable(&Clip);
+	m_Ui.RenderGaussianBlur(m_Rect);
+	m_Ui.ClipDisable();
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
+	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+
+	m_Ui.RenderGaussianBlur(m_Rect);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	EXPECT_EQ(m_Graphics.m_Blurs, 1);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+}
+
+TEST_F(QmUiBlurGraphics, RequestingBlurTextureDirectlyKeepsPreparedBackdrop)
+{
+	m_Ui.BeginBackgroundFrame(true);
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlur());
+	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
+
+	EXPECT_TRUE(m_Ui.GaussianBlurTarget().IsValid());
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
 }
 
 TEST_F(QmUiBlurGraphics, CaptureSupportedBackgroundSkipsOffscreenLayer)
