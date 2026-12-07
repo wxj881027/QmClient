@@ -12,13 +12,13 @@ PAGE_STABLE_IDS = {
 	"general": ("deck:general-game", "deck:general-language", "deck:general-client", "deck:general-recording", "deck:tclient-info-files"),
 	"player": ("deck:player-identity", "deck:player-country"),
 	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "deck:tee-glow"),
+	"tee-effects": ("tclient:rainbow", "tclient:tee-trails", "tclient:visual-effects", "tclient:pet", "qm:weapon_animation"),
 	"tee7": ("deck:tee7-editor",),
 	# 图像页「显示选项」子页签：只留显示器/窗口与分辨率。
 	"graphics": ("deck:graphics-display", "deck:graphics-modes"),
-	# 图像页「视觉效果」子页签：卡片外观、界面形状与主题、图标、动效四张卡同属外观类。
-	"graphics-visual": ("deck:graphics-card-effects", "deck:graphics-theme", "deck:graphics-icons", "deck:graphics-interaction"),
+	"graphics-visual": ("qm:appearance_preset", "tclient:font", "deck:graphics-card-effects", "deck:graphics-theme", "deck:graphics-icons", "deck:graphics-interaction"),
 	"sound": ("deck:sound-toggle", "deck:sound-volume", "deck:sound-audio-pack"),
-	"ddnet": ("deck:ddnet-demo", "deck:ddnet-gameplay", "deck:ddnet-background", "deck:ddnet-miscellaneous"),
+	"ddnet": ("deck:ddnet-demo", "deck:ddnet-gameplay", "deck:ddnet-background", "deck:ddnet-miscellaneous", "tclient:ghost-tools"),
 	# DDNet 页内的「网络补偿」子页签：客户端预测卡 + 从 TClient 页整卡迁来的三张预测/延迟补偿卡。
 	"ddnet-prediction": ("deck:ddnet-prediction", "tclient:input", "tclient:anti-latency-tools", "tclient:improved-anti-ping"),
 	"appearance": (
@@ -28,7 +28,6 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-chat-messages",
 		"deck:appearance-chat-preview",
 		"qm:chat_bubble",
-		"qm:bind_status_hud",
 		"deck:appearance-name-plate-settings",
 		"deck:appearance-name-plate-preview",
 		"deck:appearance-hook-collision-main",
@@ -39,11 +38,17 @@ PAGE_STABLE_IDS = {
 		"deck:appearance-laser-enhanced",
 		"deck:appearance-laser-colors",
 		"deck:appearance-laser-preview",
+		"qm:chat_completion",
+		"qm:water_hammer",
+		"qm:coords",
+		"qm:weapon_trajectory",
+		"tclient:tee-status-bar",
+		"tclient:player-indicator",
+		"tclient:hud",
 	),
 	"controls": (
 		"deck:controls-movement",
 		"deck:controls-weapon",
-		"deck:controls-voting",
 		"deck:controls-chat",
 		"deck:controls-dummy",
 		"deck:controls-miscellaneous",
@@ -52,66 +57,21 @@ PAGE_STABLE_IDS = {
 		"deck:controls-controller",
 		"qm:key_binds",
 	),
-	"qmclient_hud": (
-		"qm:coords",
-		"qm:player_stats",
-		"qm:debug_graph",
-		"qm:input_overlay",
-		"qm:hud_notifications",
-		"qm:voice",
-		"qm:dummy_miniview",
-		"qm:dynamic_island",
-		"qm:lyrics",
-		"qm:background_3d",
-	),
-	"qmclient_function": (
-		"qm:gores_actor",
-		"qm:gores",
-		"qm:emoticons",
-		"qm:mini_features",
-		"qm:jump_hint",
-		"qm:weapon_trajectory",
-		"qm:friend_notify",
-		"qm:block_words",
-		"qm:qiafen",
-		"qm:translate",
-		"qm:pie_menu",
-		"qm:map_upload",
-		"qm:hj_assist",
-		"qm:solo_split",
-	),
-	"qmclient_visual": (
-		"qm:camera_view",
-		"qm:focus_mode",
-		"qm:weapon_animation",
-		"qm:collision_hitbox",
-		"qm:streamer",
+	"qmclient": (
+		"qm:camera_view", "qm:spectator_mode", "qm:collision_hitbox", "qm:focus_mode", "qm:streamer", "qm:background_3d",
+		"qm:dynamic_island", "qm:timers", "qm:lyrics", "qm:player_stats", "qm:dummy_miniview", "qm:input_overlay", "qm:hud_notifications", "qm:debug_graph",
+		"qm:hj_assist", "qm:solo_split", "qm:self_kill_protection", "qm:fast_practice", "qm:gores", "qm:gores_actor", "qm:gores_drown_board", "qm:jump_hint",
+		"qm:voice", "qm:translate", "qm:block_words", "qm:qiafen", "qm:friend_notify", "qm:pie_menu", "qm:emoticons", "qm:ime",
+		"qm:mini_features", "qm:better_scoreboard", "qm:map_upload", "tclient:voting", "tclient:finish-name", "tclient:background-draw",
 	),
 	"contributors": ("deck:qmclient-contributors-community", "deck:qmclient-contributors-title", "deck:qmclient-contributors-sponsors", "deck:credits-friend-links", "deck:qmclient-contributors-ddnet", "deck:tclient-info-developers"),
 	"global_search": ("deck:global-search-input", "deck:global-search-results"),
-	"tclient": (
-		"tclient:visual-font-cursor",
-		"tclient:visual-nameplates",
-		"tclient:visual-effects",
-		"tclient:execute-on-join",
-		"tclient:voting",
-		"tclient:auto-reply",
-		"tclient:player-indicator",
-		"tclient:pet",
-		"tclient:hud",
-		"tclient:tee-status-bar",
-		"tclient:ghost-tools",
-		"tclient:rainbow",
-		"tclient:tee-trails",
-		"tclient:background-draw",
-		"tclient:finish-name",
-	),
 	"tclient_bind_wheel": ("deck:tclient-bind-wheel-editor", "deck:tclient-bind-wheel-preview"),
 	"tclient_chat_binds": ("deck:tclient-chat-binds-kaomoji", "deck:tclient-chat-binds-warlist", "deck:tclient-chat-binds-other"),
 	"tclient_warlist": ("deck:tclient-warlist",),
 	"tclient_status_bar": ("deck:tclient-status-bar-settings", "deck:tclient-status-bar-preview"),
 	"tclient_profiles": ("deck:tclient-profiles",),
-	"tclient_configs": ("deck:tclient-configs-actions",),
+	"controls_configs": ("deck:tclient-configs-actions",),
 	"assets": (),
 }
 
@@ -119,6 +79,7 @@ PAGE_FUNCTIONS = {
 	"general": ("CMenus::RenderSettingsGeneral",),
 	"player": ("CMenus::RenderSettingsPlayer",),
 	"tee": ("CMenus::RenderSettingsTee(CUIRect MainView)",),
+	"tee-effects": ("CMenus::RenderSettingsTee(CUIRect MainView)",),
 	"tee7": ("CMenus::RenderSettingsTee7(CUIRect MainView)",),
 	"graphics": ("CMenus::RenderSettingsGraphics",),
 	"graphics-visual": ("CMenus::RenderSettingsGraphics",),
@@ -127,18 +88,15 @@ PAGE_FUNCTIONS = {
 	"ddnet-prediction": ("CMenus::RenderSettingsDDNet",),
 	"appearance": ("CMenus::RenderSettingsAppearance",),
 	"controls": ("CMenusSettingsControls::Render",),
-	"qmclient_hud": ("CMenus::RenderSettingsQmClientHudDeck",),
-	"qmclient_function": ("CMenus::RenderSettingsQmClientFunctionDeck",),
-	"qmclient_visual": ("CMenus::RenderSettingsQmClientVisualDeck",),
+	"qmclient": ("CMenus::RenderSettingsQmClientContent",),
 	"contributors": ("CMenus::RenderSettingsContributors",),
 	"global_search": ("CMenus::RenderSettingsGlobalSearchContent",),
-	"tclient": ("CMenus::RenderSettingsTClientSettings",),
 	"tclient_bind_wheel": ("CMenus::RenderSettingsTClientBindWheel",),
 	"tclient_chat_binds": ("CMenus::RenderSettingsTClientChatBinds",),
 	"tclient_warlist": ("CMenus::RenderSettingsTClientWarList",),
 	"tclient_status_bar": ("CMenus::RenderSettingsTClientStatusBar",),
 	"tclient_profiles": ("CMenus::RenderSettingsTClientProfiles",),
-	"tclient_configs": ("CMenus::RenderSettingsTClientConfigs",),
+	"controls_configs": ("CMenusSettingsControls::Render",),
 	"assets": ("CMenus::RenderSettingsCustom",),
 }
 
@@ -146,6 +104,7 @@ PAGE_ROUTE_TABS = {
 	"general": ("general",),
 	"player": ("player",),
 	"tee": ("tee",),
+	"tee-effects": ("tee-effects",),
 	"tee7": ("tee7",),
 	"graphics": ("graphics",),
 	"graphics-visual": ("graphics-visual",),
@@ -161,18 +120,15 @@ PAGE_ROUTE_TABS = {
 		"appearance-laser",
 	),
 	"controls": ("controls",),
-	"qmclient_hud": ("hud",),
-	"qmclient_function": ("function",),
-	"qmclient_visual": ("visual",),
+	"qmclient": ("visual", "hud", "qm-gameplay", "qm-social", "qm-tools"),
 	"contributors": ("qmclient-contributors",),
 	"global_search": (),
-	"tclient": ("tclient",),
 	"tclient_bind_wheel": ("tclient-bind-wheel",),
 	"tclient_chat_binds": ("tclient-chat-binds",),
 	"tclient_warlist": ("tclient-warlist",),
 	"tclient_status_bar": ("tclient-status-bar",),
 	"tclient_profiles": ("tclient-profiles",),
-	"tclient_configs": ("tclient-configs",),
+	"controls_configs": ("controls-configs",),
 	"assets": (),
 }
 
@@ -237,45 +193,32 @@ REGISTRY_FORBIDDEN = {
 _PAGE_SOURCE = {
 	"controls": Path("src/game/client/components/menus_settings_controls.cpp"),
 	"tee7": Path("src/game/client/components/menus_settings7.cpp"),
-	"qmclient_hud": Path("src/game/client/components/qmclient/menus_qmclient.cpp"),
-	"qmclient_function": Path("src/game/client/components/qmclient/menus_qmclient.cpp"),
-	"qmclient_visual": Path("src/game/client/components/qmclient/menus_qmclient.cpp"),
+	"qmclient": Path("src/game/client/components/qmclient/menus_qmclient.cpp"),
 	"contributors": Path("src/game/client/components/menus_credits.cpp"),
 	"global_search": Path("src/game/client/components/qmclient/menus_qmclient_search.cpp"),
-	"tclient": Path("src/game/client/components/tclient/menus_tclient.cpp"),
 	"tclient_bind_wheel": Path("src/game/client/components/tclient/menus_tclient.cpp"),
 	"tclient_chat_binds": Path("src/game/client/components/tclient/menus_tclient.cpp"),
 	"tclient_warlist": Path("src/game/client/components/tclient/menus_tclient.cpp"),
 	"tclient_status_bar": Path("src/game/client/components/tclient/menus_tclient.cpp"),
 	"tclient_profiles": Path("src/game/client/components/tclient/menus_tclient.cpp"),
-	"tclient_configs": Path("src/game/client/components/tclient/menus_tclient.cpp"),
+	"controls_configs": Path("src/game/client/components/menus_settings_controls.cpp"),
 	"assets": Path("src/game/client/components/menus_settings_assets.cpp"),
 }
 _DEFAULT_SOURCE = Path("src/game/client/components/menus_settings.cpp")
 _REGISTRY_SOURCE = Path("src/game/client/QmUi/QmCardRegistry.cpp")
 _NAVIGATION_SOURCE = Path("src/game/client/components/menus.cpp")
+_MENUS_HEADER = Path("src/game/client/components/menus.h")
 # 卡片生产的归属：页面声明「这一页有哪些卡片」，具体生产在全局卡片目录的分类模块里（N3）。
 _CATALOGUE_SOURCE = Path("src/game/client/QmUi/cards/QmCardCatalogIds.cpp")
-PAGE_CATALOGUE_LIST = {
-	"controls": "ControlsCardStableIds",
-	"general": "GeneralCardStableIds",
-	"tee": "TeeCardStableIds",
-	"qmclient_hud": "HudCardStableIds",
-	"qmclient_function": "FunctionCardStableIds",
-	"qmclient_visual": "VisualCardStableIds",
-}
-_CATALOGUE_LIST_STATICS = {
-	"ControlsCardStableIds": "s_vControlsCards",
-	"GeneralCardStableIds": "s_vGeneralCards",
-	"TeeCardStableIds": "s_vTeeCards",
-	"HudCardStableIds": "s_vHudCards",
-	"FunctionCardStableIds": "s_vFunctionCards",
-	"VisualCardStableIds": "s_vVisualCards",
-}
+PAGE_CATALOGUE_LIST = {"tee": "TeeCardStableIds"}
+_CATALOGUE_LIST_STATICS = {"TeeCardStableIds": "s_vTeeCards"}
+REGISTRY_LIST_PAGES = {"controls", "general"}
 
 
 # registry 驱动的页面已迁入目录模块；这里只约束入口、归属和注册。
 CATALOG_PAGE_SOURCES = {
+	"qmclient": "QmCardCatalogStandard.cpp",
+	"tee-effects": "QmCardCatalogTClientMain.cpp",
 	"player": "QmCardCatalogPlayer.cpp",
 	"tee7": "QmCardCatalogTee7.cpp",
 	"graphics": "QmCardCatalogGraphics.cpp",
@@ -283,13 +226,12 @@ CATALOG_PAGE_SOURCES = {
 	"ddnet": "QmCardCatalogDDNet.cpp",
 	"ddnet-prediction": "QmCardCatalogDDNet.cpp",
 	"appearance": "QmCardCatalogAppearance.cpp",
-	"tclient": "QmCardCatalogTClientMain.cpp",
 	"tclient_bind_wheel": "QmCardCatalogTClientBindWheel.cpp",
 	"tclient_chat_binds": "QmCardCatalogTClientChatBinds.cpp",
 	"tclient_warlist": "QmCardCatalogTClientWarList.cpp",
 	"tclient_status_bar": "QmCardCatalogTClientStatusBar.cpp",
 	"tclient_profiles": "QmCardCatalogTClientProfiles.cpp",
-	"tclient_configs": "QmCardCatalogTClientConfigs.cpp",
+	"controls_configs": "QmCardCatalogTClientConfigs.cpp",
 }
 _CARDS_DIRECTORY = Path("src/game/client/QmUi/cards")
 
@@ -402,9 +344,12 @@ def _read(root: Path, relative: Path) -> str:
 		return ""
 
 
-def _navigation_has_route(navigation: str, route: str) -> bool:
+def _navigation_has_route(navigation: str, route: str, header: str) -> bool:
 	set_page_body = _extract_function_body(navigation, "CMenus::SetSettingsPageFromCardTab") or ""
-	return f'str_comp(pTab, "{route}") == 0' in set_page_body
+	if f'str_comp(pTab, "{route}") == 0' in set_page_body:
+		return True
+	return ("ms_apQmClientSettingsTabKeys" in _mask_cpp_comments_and_strings(set_page_body)
+		and route in _string_literals(_initializer(header, "ms_apQmClientSettingsTabKeys")))
 
 
 def _mask_cpp_comments_and_strings(source: str) -> str:
@@ -612,25 +557,29 @@ def audit_page(repo_root: Path, page: str) -> list[str]:
 	contract_source = page_source
 	entries = _registry_entries(_read(repo_root, _REGISTRY_SOURCE))
 	navigation = _read(repo_root, _NAVIGATION_SOURCE)
-	if page in CATALOG_PAGE_SOURCES:
-		# 接线属于迁移架构合同；布局、滚动、测量和输入行为由运行时测试负责。
-		calls = list(_iter_cpp_call_arguments(page_source, "RenderSettingsCatalogPage"))
+	header = _read(repo_root, _MENUS_HEADER)
+	if page in CATALOG_PAGE_SOURCES or page in REGISTRY_LIST_PAGES:
+		# 页面从注册表派生卡片清单，直接渲染或把清单交给专用 Deck。
+		entry = "CatalogPageStableIds" if page in REGISTRY_LIST_PAGES else "RenderSettingsCatalogPage"
+		calls = list(_iter_cpp_call_arguments(page_source, entry))
 		if not calls:
 			errors.append(f"{page}: catalog page delegation missing")
 		tabs = PAGE_ROUTE_TABS[page]
 		delegated_tabs = []
 		for start, end, _, arguments in calls:
 			delegated_tabs.extend(_string_literals(page_source[start:end]))
-			if len(arguments) > 1 and (array := re.match(r"(\w+)\s*\[", arguments[1])):
-				delegated_tabs.extend(_string_literals(_initializer(page_source, array.group(1))))
+			if entry == "RenderSettingsCatalogPage" and len(arguments) > 1 and (array := re.match(r"(\w+)\s*\[", arguments[1])):
+				name = array.group(1)
+				delegated_tabs.extend(_string_literals(_initializer(page_source, name) or _initializer(header, name)))
 		for tab in tabs:
 			if tab not in delegated_tabs:
 				errors.append(f"{page}: {tab}: catalog page route missing")
-		producer = _CARDS_DIRECTORY / CATALOG_PAGE_SOURCES[page]
-		producer_source = _read(repo_root, producer)
-		contract_source += "\n" + producer_source
-		if not producer_source.strip():
-			errors.append(f"{page}: {producer}: catalog producer source missing")
+		if page in CATALOG_PAGE_SOURCES:
+			producer = _CARDS_DIRECTORY / CATALOG_PAGE_SOURCES[page]
+			producer_source = _read(repo_root, producer)
+			contract_source += "\n" + producer_source
+			if not producer_source.strip():
+				errors.append(f"{page}: {producer}: catalog producer source missing")
 		for stable_id in PAGE_STABLE_IDS[page]:
 			if len(entries.get(stable_id, [])) == 1 and entries[stable_id][0] not in tabs:
 				errors.append(f"{page}: {stable_id}: registry category mismatch")
@@ -649,7 +598,7 @@ def audit_page(repo_root: Path, page: str) -> list[str]:
 		if token in entries:
 			errors.append(f"{page}: {token}: legacy registry entry remains")
 	for route in PAGE_ROUTE_TABS[page]:
-		if not _navigation_has_route(navigation, route):
+		if not _navigation_has_route(navigation, route, header):
 			errors.append(f"{page}: {route}: registry/navigation entry missing")
 	if page == "controls":
 		contract_source += "\n" + _read(repo_root, _CARDS_DIRECTORY / "QmCardCatalogControls.cpp")

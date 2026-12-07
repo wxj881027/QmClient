@@ -1,5 +1,4 @@
 #include <game/client/QmUi/SettingsCardDeckLogic.h>
-#include <game/client/QmUi/cards/QmCardCatalogSkinMetrics.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeMetrics.h>
 
 #include <gtest/gtest.h>
@@ -193,7 +192,7 @@ TEST(SettingsTeeLayout, WideLibraryToolbarCapsCollectionAndKeepsCountBesideIt)
 	EXPECT_FLOAT_EQ(Layout.m_Sort.y, Layout.m_Collection.y);
 }
 
-TEST(SettingsTeeLayout, SkinOptionsAndAppearanceGroupsFitTheirMeasuredBounds)
+TEST(SettingsTeeLayout, SkinOptionsGroupsFitTheirMeasuredBounds)
 {
 	const SSettingsContentMetrics Metrics;
 	for(const float Width : {240.0f, 500.0f, 800.0f})
@@ -205,14 +204,6 @@ TEST(SettingsTeeLayout, SkinOptionsAndAppearanceGroupsFitTheirMeasuredBounds)
 		ExpectInside(OptionsBounds, Options.m_Downloads);
 		ExpectInside(OptionsBounds, Options.m_Prefix);
 		ExpectSeparate(Options.m_Downloads, Options.m_Prefix);
-		const auto Appearance = ResolveSettingsSkinAppearanceLayout(View, Metrics);
-		const CUIRect AppearanceBounds{View.x, View.y, Width, Appearance.m_Height};
-		ExpectInside(AppearanceBounds, Appearance.m_Outline);
-		ExpectInside(AppearanceBounds, Appearance.m_Hue);
-		ExpectInside(AppearanceBounds, Appearance.m_Shadow);
-		ExpectSeparate(Appearance.m_Outline, Appearance.m_Hue);
-		ExpectSeparate(Appearance.m_Hue, Appearance.m_Shadow);
-		ExpectSeparate(Appearance.m_Outline, Appearance.m_Shadow);
 	}
 }
 

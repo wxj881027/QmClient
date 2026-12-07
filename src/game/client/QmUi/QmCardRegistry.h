@@ -131,7 +131,7 @@ namespace qm_card_registry
 	const char *ResolveDescriptionKey(const SCardDefault &Default);
 	const char *ResolveLocalizedDescription(const SCardDefault &Default);
 	const char *ResolveLocalizedDescription(const char *pStableId);
-	SCardNavigationTarget ResolveCardNavigationTarget(const SCardDefault &Default, const qm_card_order::CModel &Model);
+	SCardNavigationTarget ResolveCardNavigationTarget(const SCardDefault &Default, const qm_card_order::CModel &Model, bool Sixup = false);
 
 	// 栖梦旧 key（持久化 key）→ stableId 迁移映射（从注册表派生，DRY）。
 	// 命中返回 "qm:<key>"，未命中或 nullptr 返回 nullptr。
@@ -178,7 +178,7 @@ namespace qm_card_registry
 	// 搜索页空态即可预建当前译文的索引，首次输入复用它。
 	void PrepareSearchIndex();
 	// 从单一注册表构建本地化搜索视图，并以当前 model placement 返回导航 tab。
-	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model);
+	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model, bool Sixup = false);
 } // namespace qm_card_registry
 
 #endif // GAME_CLIENT_QMUI_QMCARDREGISTRY_H

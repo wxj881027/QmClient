@@ -227,12 +227,6 @@ namespace
 		       (VisibleTab < 0 ? ItemTab < 0 : ItemTab == VisibleTab);
 	}
 
-	int CanonicalizeTClientCacheTab(int Tab)
-	{
-		// TClient 页签不再支持隐藏，缓存槽位只需收敛到合法 tab 区间。
-		// TCLIENT_TAB_* 枚举是 menus_tclient.cpp / menus_qmclient.cpp 的文件级枚举。
-		return std::clamp(Tab, 0, qm_tclient_cards::NUMBER_OF_TCLIENT_TABS - 1);
-	}
 
 }
 
@@ -1173,7 +1167,8 @@ void CMenus::LoadSettingsCardOrderModel()
 		const bool QmLayoutChanged = qm_module::LoadLegacyQmLayoutIntoModel(Candidate, g_Config.m_QmSidebarCardOrder);
 		const bool TClientLayoutChanged = qm_module::LoadLegacyTClientLayoutIntoModel(Candidate, g_Config.m_QmSettingsCardOrder);
 		const bool LegacyKeyBindsMoved = qm_card_registry::RepairLegacyKeyBindsTab(Candidate);
-		const bool CandidateChanged = QmLayoutChanged || TClientLayoutChanged || LegacyKeyBindsMoved;
+		const bool CardTabsRepaired = qm_card_registry::RepairMisplacedCardTabs(Candidate);
+		const bool CandidateChanged = QmLayoutChanged || TClientLayoutChanged || LegacyKeyBindsMoved || CardTabsRepaired;
 		if(!PersistCandidate(Candidate, CandidateChanged, true))
 		{
 			m_SettingsCardOrderLoaded = true;
@@ -7155,6 +7150,12 @@ SSettingsPageLayoutFrame CMenus::SettingsPageLayout(const CUIRect &ContentView, 
 	return ResolveSettingsPageLayoutForScrollViewport(Page, Page.m_ScrollViewport, m_SettingsShellLayout.m_UiScale);
 }
 
+uint64_t CMenus::CurrentSettingsCardDisplayViewKey() const
+{
+	return ResolveSettingsCardDisplayViewKey(g_Config.m_UiSettingsPage, m_Dummy ? 1 : 0, m_AppearanceSettingsTab, m_TClientSettingsTab, m_QmClientSettingsTab, m_CreditsSettingsTab, g_Config.m_QmDdnetTab,
+		static_cast<int>(m_MenusSettingsControls.m_Tab));
+}
+
 bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 {
 	if(pTab == nullptr || pTab[0] == '\0')
@@ -7162,31 +7163,27 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	const int PreviousPage = g_Config.m_UiSettingsPage;
 	if(str_comp(pTab, "general") == 0)
 		g_Config.m_UiSettingsPage = SETTINGS_GENERAL;
-	else if(str_comp(pTab, "player") == 0)
-		g_Config.m_UiSettingsPage = SETTINGS_PLAYER;
-	else if(str_comp(pTab, "tee") == 0)
+	else if(str_comp(pTab, "player") == 0 || str_comp(pTab, "tee") == 0 || str_comp(pTab, "tee7") == 0)
+	{
 		g_Config.m_UiSettingsPage = SETTINGS_TEE;
-	else if(str_comp(pTab, "tee7") == 0)
+		m_TeeSettingsSubTab = TEE_TAB_TEE;
+	}
+	else if(str_comp(pTab, "tee-effects") == 0)
+	{
 		g_Config.m_UiSettingsPage = SETTINGS_TEE;
-	else if(str_comp(pTab, "visual") == 0)
-	{
-		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_VISUAL;
+		m_TeeSettingsSubTab = TEE_TAB_EFFECTS;
 	}
-	else if(str_comp(pTab, "function") == 0)
+	else if(const auto *pQmTab = std::find_if(std::begin(ms_apQmClientSettingsTabKeys), std::end(ms_apQmClientSettingsTabKeys),
+			[pTab](const char *pKey) { return str_comp(pTab, pKey) == 0; });
+		pQmTab != std::end(ms_apQmClientSettingsTabKeys))
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_FUNCTION;
+		m_QmClientSettingsTab = static_cast<int>(pQmTab - std::begin(ms_apQmClientSettingsTabKeys));
 	}
-	else if(str_comp(pTab, "hud") == 0)
+	else if(str_comp(pTab, "function") == 0 || str_comp(pTab, "qmclient-overview") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_HUD;
-	}
-	else if(str_comp(pTab, "qmclient-overview") == 0)
-	{
-		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_VISUAL;
+		m_QmClientSettingsTab = str_comp(pTab, "function") == 0 ? QMCLIENT_SETTINGS_TAB_GAMEPLAY : QMCLIENT_SETTINGS_TAB_VISUAL;
 	}
 	else if(str_comp(pTab, "qmclient-contributors") == 0 || str_comp(pTab, "credits-qmclient") == 0)
 	{
@@ -7207,7 +7204,7 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	else if(str_comp(pTab, "tclient") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 0;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
 	}
 	else if(str_comp(pTab, "bind") == 0 || str_comp(pTab, "qmclient-bind") == 0 || str_comp(pTab, "bind-official") == 0)
 	{
@@ -7227,22 +7224,22 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 	else if(str_comp(pTab, "tclient-bind-wheel") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 1;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
 	}
 	else if(str_comp(pTab, "tclient-warlist") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 2;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_WARLIST;
 	}
 	else if(str_comp(pTab, "tclient-chat-binds") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 3;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_BINDCHAT;
 	}
 	else if(str_comp(pTab, "tclient-status-bar") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 4;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_STATUSBAR;
 	}
 	else if(str_comp(pTab, "tclient-info") == 0)
 	{
@@ -7250,11 +7247,14 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 		g_Config.m_UiSettingsPage = SETTINGS_CONTRIBUTORS;
 	}
 	else if(str_comp(pTab, "tclient-profiles") == 0)
-		g_Config.m_UiSettingsPage = SETTINGS_PROFILES;
-	else if(str_comp(pTab, "tclient-configs") == 0)
 	{
-		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_CONFIG;
+		g_Config.m_UiSettingsPage = SETTINGS_TEE;
+		m_TeeSettingsSubTab = TEE_TAB_PROFILES;
+	}
+	else if(str_comp(pTab, "controls-configs") == 0 || str_comp(pTab, "tclient-configs") == 0)
+	{
+		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
+		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CONFIGS);
 	}
 	else if(str_comp(pTab, "graphics") == 0)
 	{
@@ -7281,7 +7281,10 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 		g_Config.m_QmDdnetTab = DDNET_TAB_PREDICTION;
 	}
 	else if(str_comp(pTab, "controls") == 0)
+	{
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
+		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CONTROLS);
+	}
 	else if(str_comp(pTab, "appearance-hud") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_APPEARANCE;
@@ -7332,21 +7335,35 @@ bool CMenus::NavigateToSettingsCard(const qm_card_registry::SCardNavigationTarge
 	try
 	{
 		// 定位与高亮先完整准备；切页只改标量和页签，之后无分配提交。
-		std::string RevealStableId(Target.m_pStableId);
-		std::string HighlightStableId;
+		const auto *pDefault = qm_card_registry::FindByStableId(Target.m_pStableId);
+		const auto Destination = pDefault != nullptr && pDefault->m_pNavigationStableId != nullptr ?
+								  qm_card_registry::ResolveCardNavigationTarget(*pDefault, SettingsCardOrderModel(), Client()->IsSixup()) :
+								  Target;
+		std::string RevealStableId(Destination.m_pStableId);
+		std::string HighlightStableId(Destination.m_pStableId);
 		std::vector<std::string> vHighlightKeysCandidate;
 		if(!vHighlightKeys.empty())
 		{
 			if(pHighlightStableId == nullptr || pHighlightStableId[0] == '\0')
 				return false;
-			HighlightStableId = pHighlightStableId;
 			vHighlightKeysCandidate = vHighlightKeys;
 		}
-		if(!SetSettingsPageFromCardTab(Target.m_pTab))
+		if(!SetSettingsPageFromCardTab(Destination.m_pTab))
 			return false;
+		if(RevealStableId == "deck:tee-identity" || RevealStableId == "deck:tee7-editor")
+		{
+			const auto MatchesConfig = [&](const char *pName, const char *pClan, const char *pCountry) {
+				return qm_settings_reveal::KeyMatches(vHighlightKeys, pName, nullptr) ||
+				       qm_settings_reveal::KeyMatches(vHighlightKeys, pClan, nullptr) ||
+				       qm_settings_reveal::KeyMatches(vHighlightKeys, pCountry, nullptr);
+			};
+			if(MatchesConfig("dummy_name", "dummy_clan", "dummy_country"))
+				m_Dummy = true;
+			else if(MatchesConfig("player_name", "player_clan", "player_country"))
+				m_Dummy = false;
+		}
 		m_SettingsCardDeck.RequestReveal(std::move(RevealStableId));
-		if(!vHighlightKeys.empty())
-			qm_settings_reveal::PublishRequest(std::move(HighlightStableId), std::move(vHighlightKeysCandidate));
+		qm_settings_reveal::PublishRequest(std::move(HighlightStableId), std::move(vHighlightKeysCandidate));
 		return true;
 	}
 	catch(const std::bad_alloc &)
@@ -7630,11 +7647,23 @@ CUIElement &CMenus::SettingsTextElement(int Page, int Tab, const char *pTextId, 
 	return MenuTextElement(MENU_TEXT_SCOPE_SETTINGS, Page, Tab, -1, pTextId, StyleKey);
 }
 
+void CMenus::ResolveSettingsCardTextContext(EMenuTextScope Scope, int &Page, int &Tab, int &Subtab) const
+{
+	// TClient 和栖梦卡片沿用原控件样式，文本计划的索引跟随本次渲染的宿主页签。
+	if(Scope != MENU_TEXT_SCOPE_SETTINGS || (Page != SETTINGS_TCLIENT && Page != SETTINGS_QMCLIENT) || m_SettingsTextContextPage < 0)
+		return;
+	Page = m_SettingsTextContextPage;
+	Tab = m_SettingsTextContextTab;
+	if(Subtab >= 0)
+		Subtab = m_SettingsTextContextSubtab;
+}
+
 void CMenus::CollectMenuTextPlanItem(EMenuTextScope Scope, int Page, int Tab, int Subtab, const char *pTextId, const char *pText, const CUIRect *pRect, float FontSize, int Align, const SLabelProperties &LabelProps, const SMenuTextStyleKey &StyleKey, const char *pSourceTag)
 {
 	if(!m_MenuTextPlanCollecting || m_pMenuTextPlanCollection == nullptr || pTextId == nullptr || pTextId[0] == '\0' || pText == nullptr || pText[0] == '\0' || pRect == nullptr || FontSize <= 0.0f || pRect->w <= 0.0f || pRect->h <= 0.0f)
 		return;
 
+	ResolveSettingsCardTextContext(Scope, Page, Tab, Subtab);
 	SMenuTextPlanItem Item;
 	Item.m_Scope = Scope;
 	Item.m_Page = Page;
@@ -7875,6 +7904,7 @@ void CMenus::SyncMenuTextPoolIdentity(uint64_t CurrentFrame)
 
 CUIElement &CMenus::MenuTextElement(EMenuTextScope Scope, int Page, int Tab, int Subtab, const char *pTextId, const SMenuTextStyleKey &StyleKey)
 {
+	ResolveSettingsCardTextContext(Scope, Page, Tab, Subtab);
 	if(m_MenuTextPlanCollecting)
 	{
 		m_MenuTextPlanPendingItem = {};
@@ -8612,8 +8642,12 @@ std::array<int, 3> CMenus::SettingsTextPlanVisibleContext(bool Ingame)
 	case SETTINGS_GRAPHICS: Tab = g_Config.m_QmGraphicsTab; break;
 	case SETTINGS_APPEARANCE: Tab = m_AppearanceSettingsTab; break;
 	case SETTINGS_DDNET: Tab = g_Config.m_QmDdnetTab; break;
-	case SETTINGS_CONTROLS: Tab = static_cast<int>(m_MenusSettingsControls.m_Tab); break;
-	case SETTINGS_TEE: Tab = m_TeeSettingsSubTab * 2 + (m_Dummy ? 1 : 0); break;
+	case SETTINGS_CONTROLS:
+		Tab = static_cast<int>(g_Config.m_UiSettingsPage == SETTINGS_CONFIGS ? CMenusSettingsControls::ETab::CONFIGS : m_MenusSettingsControls.m_Tab);
+		break;
+	case SETTINGS_TEE:
+		Tab = (g_Config.m_UiSettingsPage == SETTINGS_PROFILES ? TEE_TAB_PROFILES : m_TeeSettingsSubTab) * 2 + (m_Dummy ? 1 : 0);
+		break;
 	default: break;
 	}
 	return {0, Page, Tab};
@@ -8632,24 +8666,9 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 		if(LayoutSignature != 0)
 			m_SettingsMenuTextPlanLayoutSignature = LayoutSignature;
 		std::string Operation = MenuTextPlanOperation(pOperation);
-		const int CurrentPage = SettingsCanonicalPage(g_Config.m_UiSettingsPage);
-		int CurrentTab = -1;
-		if(CurrentPage == SETTINGS_TCLIENT)
-			CurrentTab = m_TClientSettingsTab;
-		else if(CurrentPage == SETTINGS_QMCLIENT)
-			CurrentTab = m_QmClientSettingsTab;
-		else if(CurrentPage == SETTINGS_CONTRIBUTORS)
-			CurrentTab = m_CreditsSettingsTab;
-		else if(CurrentPage == SETTINGS_GRAPHICS)
-			CurrentTab = g_Config.m_QmGraphicsTab;
-		else if(CurrentPage == SETTINGS_APPEARANCE)
-			CurrentTab = m_AppearanceSettingsTab;
-		else if(CurrentPage == SETTINGS_DDNET)
-			CurrentTab = g_Config.m_QmDdnetTab;
-		else if(CurrentPage == SETTINGS_CONTROLS)
-			CurrentTab = static_cast<int>(m_MenusSettingsControls.m_Tab);
-		else if(CurrentPage == SETTINGS_TEE)
-			CurrentTab = m_TeeSettingsSubTab * 2 + (m_Dummy ? 1 : 0);
+		const auto VisibleContext = SettingsTextPlanVisibleContext(false);
+		const int CurrentPage = VisibleContext[1];
+		const int CurrentTab = VisibleContext[2];
 		// 当前可见页必须在队首：全量计划未完成时切换页面，先把新页面的首屏预建排到最前，
 		// 不能沿用上一页的可见单元顺序。计划已完成时 SettingsMenuTextPrebuildReady 会在
 		// 更外层提前返回，不会因为单纯切页反复重建。
@@ -8728,11 +8747,8 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 		}
 
 		const bool PreferQmClient = SettingsCanonicalPage(m_SettingsRuntimeMetadata.m_LastPage) == SETTINGS_QMCLIENT;
-		const int LastTClientTab = CanonicalizeTClientCacheTab(m_SettingsRuntimeMetadata.m_LastTClientTab);
-		int LastQmClientTab = std::clamp(m_SettingsRuntimeMetadata.m_LastQmTab, 0, NUMBER_OF_QMCLIENT_SETTINGS_TABS - 1);
-		// 贡献者页签的枚举值只是持久化占位，回落到首个子页签。
-		if(LastQmClientTab == QMCLIENT_SETTINGS_TAB_CONTRIBUTORS)
-			LastQmClientTab = QMCLIENT_SETTINGS_TAB_VISUAL;
+		const int LastTClientTab = qm_tclient_menu::ResolveTClientSettingsTab(m_SettingsRuntimeMetadata.m_LastTClientTab);
+		const int LastQmClientTab = std::clamp(m_SettingsRuntimeMetadata.m_LastQmTab, 0, NUMBER_OF_QMCLIENT_SETTINGS_TABS - 1);
 		static constexpr int s_aBaseSettingsPages[] = {
 			SETTINGS_GENERAL,
 			SETTINGS_TEE,
@@ -8744,7 +8760,6 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 			SETTINGS_DDNET,
 			SETTINGS_SEARCH,
 			SETTINGS_CONTRIBUTORS,
-			SETTINGS_PROFILES,
 		};
 		const std::array<SSettingsMenuTextPlanSubtabGroup, 4> aSubtabGroups = {{
 			{SETTINGS_GRAPHICS, NUMBER_OF_GRAPHICS_TABS},
@@ -8754,9 +8769,9 @@ bool CMenus::PrepareSettingsMenuTextPlanCollectionUnits(const char *pOperationOv
 		}};
 		auto vUnits = QmSettingsTextPlanUnits(false, CurrentPage, CurrentTab,
 			PreferQmClient, SETTINGS_TCLIENT, SETTINGS_QMCLIENT, LastTClientTab, LastQmClientTab,
-			qm_tclient_cards::NUMBER_OF_TCLIENT_TABS, NUMBER_OF_QMCLIENT_SETTINGS_TABS, QMCLIENT_SETTINGS_TAB_CONTRIBUTORS,
+			qm_tclient_cards::NUMBER_OF_TCLIENT_TABS, NUMBER_OF_QMCLIENT_SETTINGS_TABS, -1,
 			SETTINGS_CONTRIBUTORS, CREDITS_SETTINGS_TAB_NUM, s_aBaseSettingsPages, aSubtabGroups,
-			SETTINGS_TEE, 2, 2);
+			SETTINGS_TEE, NUMBER_OF_TEE_TABS, 2);
 
 		m_vSettingsMenuTextPrebuildPlan.clear();
 		m_SettingsMenuTextPlannedDescriptors.clear();
@@ -8840,7 +8855,7 @@ void CMenus::CollectSettingsMenuTextPlanUnit(const SSettingsMenuTextPlanCollecti
 		const CSettingsTextPlanValueRestore DummyRestore(m_Dummy);
 		const CSettingsTextPlanCollectionScope CollectionScope(m_MenuTextPlanCollecting, m_pMenuTextPlanCollection, m_MenuTextPlanPendingActive, m_MenuTextPlanPendingItem, vItems);
 		g_Config.m_UiSettingsPage = Unit.m_Page;
-		m_TeeSettingsSubTab = std::clamp(Unit.m_Tab, 0, 1);
+		m_TeeSettingsSubTab = std::clamp(Unit.m_Tab, 0, NUMBER_OF_TEE_TABS - 1);
 		m_Dummy = Unit.m_Subtab != 0;
 		RunSettingsTextPlanMeasurement(Ui(), [&] { RenderSettings(SettingsMainView); });
 		break;
@@ -9064,8 +9079,9 @@ void CMenus::BuildVisibleSettingsMenuTextPlan(std::vector<SMenuTextPlanItem> &vI
 	}
 
 	const CSettingsTextPlanValueRestore SettingsPageRestore(g_Config.m_UiSettingsPage);
+	const CSettingsTextPlanValueRestore ControlsTabRestore(m_MenusSettingsControls.m_Tab);
+	const CSettingsTextPlanValueRestore TeeSubTabRestore(m_TeeSettingsSubTab);
 	const CSettingsTextPlanCollectionScope CollectionScope(m_MenuTextPlanCollecting, m_pMenuTextPlanCollection, m_MenuTextPlanPendingActive, m_MenuTextPlanPendingItem, vItems);
-	g_Config.m_UiSettingsPage = Page;
 	RunSettingsTextPlanMeasurement(Ui(), [&] { RenderSettings(MainView); });
 }
 

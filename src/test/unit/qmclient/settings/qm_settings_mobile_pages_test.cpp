@@ -2,6 +2,7 @@
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/settings_runtime_cache.h>
+#include <game/client/components/tclient/menus_tclient_internal.h>
 
 #include <gtest/gtest.h>
 
@@ -63,16 +64,39 @@ TEST(SettingsMobilePages, OutOfRangePagesAreNotVisible)
 	EXPECT_FALSE(SettingsPageVisibleForPlatform(-1, false));
 	EXPECT_FALSE(SettingsPageVisibleForPlatform(CMenus::SETTINGS_LENGTH, false));
 }
-// 字体卡片是 TClient 的实现，也归属 TClient 页：玩家在该页调整菜单字体。
-TEST(SettingsMobilePages, FontCardBelongsToTClientPage)
+TEST(SettingsPageCompatibility, OldConfigAndProfilePagesResolveToTheirCurrentParents)
 {
-	const auto &vGraphics = qm_card_catalog::CatalogPageStableIds("graphics");
-	const auto &vTClient = qm_card_catalog::CatalogPageStableIds("tclient");
-	const bool InGraphics = std::any_of(vGraphics.begin(), vGraphics.end(), [](const char *pId) { return str_comp(pId, "tclient:font") == 0; });
-	const bool InTClient = std::any_of(vTClient.begin(), vTClient.end(), [](const char *pId) { return str_comp(pId, "tclient:font") == 0; });
-	EXPECT_FALSE(InGraphics);
-	EXPECT_TRUE(InTClient);
+	EXPECT_EQ(SettingsCanonicalPage(CMenus::SETTINGS_CONFIGS), CMenus::SETTINGS_CONTROLS);
+	EXPECT_EQ(SettingsCanonicalPage(CMenus::SETTINGS_PROFILES), CMenus::SETTINGS_TEE);
 }
+
+TEST(SettingsPageCompatibility, LegacyTClientSessionSlotsKeepTheFourTools)
+{
+	using namespace qm_tclient_cards;
+	using namespace qm_tclient_menu;
+	const int aTools[] = {TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_WARLIST, TCLIENT_TAB_BINDCHAT, TCLIENT_TAB_STATUSBAR};
+	ASSERT_EQ(std::size(aTools), NUMBER_OF_TCLIENT_TABS);
+	for(int OldSlot = 1; OldSlot <= static_cast<int>(std::size(aTools)); ++OldSlot)
+	{
+		SCOPED_TRACE(OldSlot);
+		EXPECT_EQ(TClientTabFromSession(OldSlot), aTools[OldSlot - 1]);
+		EXPECT_EQ(TClientTabToSession(aTools[OldSlot - 1]), OldSlot);
+	}
+	for(int OldSlot : {-1, 0, 5, 1000})
+		EXPECT_EQ(TClientTabFromSession(OldSlot), TCLIENT_TAB_BINDWHEEL);
+}
+
+TEST(SettingsPageCompatibility, QmSessionSlotsReserveOldConfigAndContributorValues)
+{
+	using namespace qm_tclient_menu;
+	EXPECT_EQ(QmClientTabFromSession(1), CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY);
+	EXPECT_EQ(QmClientTabFromSession(2), CMenus::QMCLIENT_SETTINGS_TAB_HUD);
+	EXPECT_EQ(QmClientTabFromSession(3), CMenus::QMCLIENT_SETTINGS_TAB_VISUAL);
+	EXPECT_EQ(QmClientTabFromSession(LEGACY_QM_CONFIGS_TAB), CMenus::QMCLIENT_SETTINGS_TAB_VISUAL);
+	for(int Tab = 0; Tab < CMenus::NUMBER_OF_QMCLIENT_SETTINGS_TABS; ++Tab)
+		EXPECT_EQ(QmClientTabFromSession(QmClientTabToSession(Tab)), Tab);
+}
+
 // 当前移动端只改单列排版，字号与行高保持桌面基线；等排版允许再整体放大。
 TEST(SettingsMobilePages, MobileTextScaleMatchesDesktopBaseline)
 {

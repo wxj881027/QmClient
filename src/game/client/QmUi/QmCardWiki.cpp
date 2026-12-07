@@ -3,6 +3,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "QmCardWiki.h"
 
+#include "QmCardRegistry.h"
+
 #include <base/system.h>
 
 #include <engine/shared/localization.h>
@@ -61,14 +63,14 @@ namespace
 		{
 			"deck:appearance-hud-ddrace",
 			Localizable("Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time."),
-			Localizable("Enable the DDRace elements you use and set their scale."),
+			Localizable("Tick any of \"Show key stuck status\", \"Show hammer status\", \"Show dummy control status\" or \"Show dummy copy status\"."),
 			Localizable("DDRace HUD is driven by server messages, so it stays empty on servers without DDRace."),
 		},
 		{
 			"deck:appearance-hud-main",
 			Localizable("Configures the main HUD: health, ammo, timer, race progress and their positions."),
 			Localizable("Enable each element, then set its position and size; the HUD draws on top of the game world."),
-			Localizable("Elements too close to the edges overlap on ultrawide screens."),
+			Localizable("Show the cursor while free spectating"),
 		},
 		{
 			"deck:appearance-info-messages",
@@ -116,7 +118,7 @@ namespace
 			"deck:appearance-name-plate-settings",
 			Localizable("Chooses which name plates are drawn and adds clan, team color, friend icon, coordinates and client IDs to them."),
 			Localizable("Pick a scope under \"Show name plates\", then set \"Name plates size\" and \"Name plates offset\"; clan and client ID lines have their own switches."),
-			Localizable("\"None\" hides all name plates including your own team, so choose \"Others\" if you only want a cleaner screen."),
+			Localizable("Too many badges make busy servers hard to read, so keep only the ones you actually use."),
 		},
 		{
 			"deck:appearance-name-plate-text",
@@ -156,27 +158,21 @@ namespace
 		},
 		{
 			"deck:controls-miscellaneous",
-			Localizable("All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools."),
-			Localizable("Click the key field next to an action such as \"Scoreboard\", \"Spectate mode\" or \"Pie menu\" and press the key you want."),
+			Localizable("Bind scoreboard, emote, and console actions"),
+			Localizable("Click the key field next to \"Vote yes\" and \"Vote no\" and press the key you want for each."),
 			Localizable("\"Active disconnect\" leaves the server without closing the client, so bind it only for deliberate use."),
 		},
 		{
 			"deck:controls-mouse",
 			Localizable("Mouse speed for aiming and for menus, and how far your cursor may travel from the tee."),
 			Localizable("Set \"Ingame mouse sens.\" for aiming and \"UI mouse sens.\" for menus, then limit the cursor with \"Minimum cursor distance\" and \"Maximum cursor distance\"."),
-			Localizable("\"Ingame mouse sens.\" changes your aim, so adjust it in small steps and test it on a warm-up map."),
+			Localizable("Increase the scale if the pointer is hard to see; decrease it for a cleaner look."),
 		},
 		{
 			"deck:controls-movement",
 			Localizable("Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts."),
 			Localizable("Click the key field next to an action such as \"Jump\" or \"Hook\" and press the key you want; a waiting field takes your next key."),
 			Localizable("A key you assign here replaces whatever action used it before, so check your other keys after changing one."),
-		},
-		{
-			"deck:controls-voting",
-			Localizable("The two keys that cast your vote: one for yes and one for no."),
-			Localizable("Click the key field next to \"Vote yes\" and \"Vote no\" and press the key you want for each."),
-			Localizable("Votes often appear while you are still moving, so keep both keys easy to reach."),
 		},
 		{
 			"deck:controls-weapon",
@@ -211,8 +207,8 @@ namespace
 		{
 			"deck:ddnet-miscellaneous",
 			Localizable("Collects the remaining DDNet client preferences that do not belong to other cards."),
-			Localizable("Review the entries and change only what you understand; defaults are tuned for normal play."),
-			Localizable("Options here affect networking or identity; test on a server before using them in matches."),
+			Localizable("Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet."),
+			Localizable("Commands run once per connection, not on every map change; remove the parts that print errors."),
 		},
 		{
 			"deck:ddnet-prediction",
@@ -222,9 +218,9 @@ namespace
 		},
 		{
 			"deck:general-client",
-			Localizable("Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.", "card-wiki"),
-			Localizable("Tick \"Skip the main menu\", and use \"Settings file\" or \"Themes directory\" to open those locations.", "card-wiki"),
-			Localizable("The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.", "card-wiki"),
+			Localizable("Manage client theme and menu preferences"),
+			Localizable("Tick \"Launch Steam automatically when starting externally\"; if Steam is not found, type its path or press \"Detect Steam again\"."),
+			Localizable("Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\"."),
 		},
 		{
 			"deck:general-game",
@@ -278,7 +274,7 @@ namespace
 			"deck:graphics-interaction",
 			Localizable("Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field.", "card-wiki"),
 			Localizable("Choose off, reduced or full; this single switch drives every animation. Then pick a caret shape for the settings, console and chat input fields.", "card-wiki"),
-			Localizable("Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.", "card-wiki"),
+			Localizable("Reset tooltip appearance to restore the default font size and bounce animation."),
 		},
 		{
 			"deck:graphics-modes",
@@ -291,18 +287,6 @@ namespace
 			Localizable("Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur."),
 			Localizable("Pick a text color mode first; the custom color row only appears for the custom mode."),
 			Localizable("Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design."),
-		},
-		{
-			"deck:player-country",
-			Localizable("Selects the country flag shown for you and for the dummy."),
-			Localizable("Pick a country for each player."),
-			Localizable("Flags are cosmetic and can be hidden by other clients."),
-		},
-		{
-			"deck:player-identity",
-			Localizable("Sets player and dummy name, clan and identity information."),
-			Localizable("Edit the name and clan fields; the dummy keeps its own values."),
-			Localizable("Names are sent to the server and shown to other players."),
 		},
 		{
 			"deck:qmclient-contributors-community",
@@ -485,12 +469,6 @@ namespace
 			Localizable("\"Copy all\" only copies the filtered rows, so clear the search first if you want your whole list."),
 		},
 		{
-			"qm:bind_status_hud",
-			Localizable("Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status."),
-			Localizable("Tick any of \"Show key stuck status\", \"Show hammer status\", \"Show dummy control status\" or \"Show dummy copy status\"."),
-			Localizable("Start with one or two rows; all four at once crowd the corner during a run."),
-		},
-		{
 			"qm:block_words",
 			Localizable("Replaces or hides chat lines that match words on your own list before they are shown to you."),
 			Localizable("Turn on \"Enable word filter list\", type the words into \"Word Filter\" separated by commas, then choose \"Replace mode\" or \"Hide player messages\" under \"Behavior\"."),
@@ -498,7 +476,7 @@ namespace
 		},
 		{
 			"qm:camera_view",
-			Localizable("Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio."),
+			Localizable("Adjust game camera and FOV settings"),
 			Localizable("Turn on \"Enable camera drift\" or \"Enable dynamic FOV\", then tune \"Drift intensity\" and \"Dynamic FOV intensity\"; use \"Aspect ratio preset\" to force a view shape."),
 			Localizable("Drift and dynamic FOV are cosmetic and can make aiming feel floaty, so start with a low intensity in a warm-up map."),
 		},
@@ -540,15 +518,15 @@ namespace
 		},
 		{
 			"qm:dynamic_island",
-			Localizable("Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns."),
-			Localizable("Untick \"Use original style\" to reach \"Background color\", the countdown options and \"Always show song title and artist\"; \"Show team\" works in both styles."),
-			Localizable("\"Use original style\" hides the color and countdown options below it."),
+			Localizable("Configure HUD island appearance"),
+			Localizable("Show system media info on HUD"),
+			Localizable("Always show song title and artist"),
 		},
 		{
 			"qm:emoticons",
 			Localizable("Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher."),
 			Localizable("Untick \"Show other players' large emoticons\" or \"Show other players' launched emoticons\"; click \"Launch emote key\" to assign the key that turns launching on and off."),
-			Localizable("The launcher key only switches launch mode, so you still choose the emote with your normal emote key."),
+			Localizable("Emoticon projectile duration"),
 		},
 		{
 			"qm:entity_overlay",
@@ -624,7 +602,7 @@ namespace
 		},
 		{
 			"qm:key_binds",
-			Localizable("Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line."),
+			Localizable("Common key bindings"),
 			Localizable("Click a row such as \"HDF\" or \"Left jump\", press the key you want, and use the trash icon to remove a bind."),
 			Localizable("A key that already has a command is overwritten, so recheck your other binds after assigning keys here."),
 		},
@@ -660,7 +638,7 @@ namespace
 		},
 		{
 			"qm:qiafen",
-			Localizable("Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy."),
+			Localizable("Define automatic chat reply rules"),
 			Localizable("Add rules in \"Rule list\", fill the answer in \"Reply content\", then under \"Trigger limits\" turn on \"Enable keyword reply\" and set \"Auto reply cooldown\"."),
 			Localizable("Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server."),
 		},
@@ -672,9 +650,9 @@ namespace
 		},
 		{
 			"qm:skin_appearance",
-			Localizable("Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons."),
-			Localizable("Turn on \"Skin outline for self and dummy\" or \"Skin outline for other players\", then tune width and opacity; \"Cycle custom Tee hue\" animates custom colors."),
-			Localizable("\"Cycle custom Tee hue\" only works with custom colors and does nothing while the TClient rainbow Tee option is on."),
+			Localizable("Configure Tee appearance and skins"),
+			Localizable("Skin outline for self and dummy"),
+			Localizable("Skin transition animation"),
 		},
 		{
 			"qm:solo_split",
@@ -689,22 +667,16 @@ namespace
 			Localizable("Only free spectating is affected, not normal play; set \"Cinematic smoothness\" to 0 to keep instant camera response."),
 		},
 		{
-			"qm:steam",
-			Localizable("Starts Steam automatically when the client is launched from outside, so Steam records your playtime."),
-			Localizable("Tick \"Launch Steam automatically when starting externally\"; if Steam is not found, type its path or press \"Detect Steam again\"."),
-			Localizable("Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\"."),
-		},
-		{
 			"qm:streamer",
 			Localizable("Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details."),
 			Localizable("Tick \"Replace non-friend names with ID\", \"Replace non-friend skins with default\" or \"Use default flags on scoreboard\"; words come from a \"Word list file\"."),
 			Localizable("It only changes what you see: your own name, chat and skin are still sent to the server and stay visible to others."),
 		},
 		{
-			"qm:tooltip",
-			Localizable("The look of the help bubbles that appear when you hover over buttons, settings and bind rows."),
-			Localizable("Adjust the tooltip font size and bounce animation here. The background follows the popup layer color."),
-			Localizable("Reset tooltip appearance to restore the default font size and bounce animation."),
+			"qm:timers",
+			Localizable("Configure hook and switch countdowns"),
+			Localizable("Enable the hook countdown to customize its size, colors, and endless-hook indicator."),
+			Localizable("Choose Follow Tee, Dynamic Island, or both for the switch countdown."),
 		},
 		{
 			"qm:translate",
@@ -743,28 +715,10 @@ namespace
 			Localizable("These options only change prediction on your client; what other players see is not affected."),
 		},
 		{
-			"tclient:auto-reply",
-			Localizable("Sends an automatic chat reply when someone whispers you while you are muted or away."),
-			Localizable("Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized."),
-			Localizable("Do not use it to spam: servers may punish repeated automatic messages."),
-		},
-		{
 			"tclient:background-draw",
 			Localizable("Draws temporary strokes on your own screen background while a bound key is held and the mouse moves."),
 			Localizable("Bind a key to \"Draw at mouse position\", hold it in game and move the mouse to draw, then set color, width and how long strokes stay visible."),
 			Localizable("Strokes are local only and vanish when you leave the map; set the fade time to 0 to keep them until you draw again."),
-		},
-		{
-			"tclient:cursor",
-			Localizable("Sets the scale of the in-game cursor."),
-			Localizable("Increase the scale if the pointer is hard to see; decrease it for a cleaner look."),
-			Localizable("A very large cursor can hide small UI elements underneath it."),
-		},
-		{
-			"tclient:execute-on-join",
-			Localizable("Runs commands automatically when you connect to a server, split into a connect part and a join part."),
-			Localizable("Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet."),
-			Localizable("Commands run once per connection, not on every map change; remove the parts that print errors."),
 		},
 		{
 			"tclient:finish-name",
@@ -818,7 +772,7 @@ namespace
 			"tclient:rainbow",
 			Localizable("Applies an animated rainbow color to selected elements such as nameplates or the hook."),
 			Localizable("Choose which parts get the rainbow; adjust speed and saturation to taste."),
-			Localizable("Fast flashing colors are hard to read, so keep the speed moderate."),
+			Localizable("\"Cycle custom Tee hue\" only works with custom colors and does nothing while the TClient rainbow Tee option is on."),
 		},
 		{
 			"tclient:tee-status-bar",
@@ -851,12 +805,6 @@ namespace
 			Localizable("Custom fonts only cover the characters they include, so pick a font with CJK support if Chinese text looks different."),
 		},
 		{
-			"tclient:visual-nameplates",
-			Localizable("Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers."),
-			Localizable("Enable the badges you want; tune the nameplate size where it overlaps the game view."),
-			Localizable("Too many badges make busy servers hard to read, so keep only the ones you actually use."),
-		},
-		{
 			"tclient:voting",
 			Localizable("Changes how the vote menu looks and how you interact with running votes."),
 			Localizable("Adjust the display options; open a vote to check the layout before joining a busy server."),
@@ -871,14 +819,18 @@ const SCardWikiCopy *FindCardWikiCopy(const char *pStableId)
 	if(pStableId == nullptr || pStableId[0] == '\0')
 		return nullptr;
 	// 卡片标题栏每帧都要判断有没有 ⓘ，所以按 id 升序表做二分，避免逐条线性扫描。
-	const SCardWikiCopy *pBegin = std::begin(s_aCardWikiCopies);
-	const SCardWikiCopy *pEnd = std::end(s_aCardWikiCopies);
-	const SCardWikiCopy *pFound = std::lower_bound(pBegin, pEnd, pStableId, [](const SCardWikiCopy &Copy, const char *pKey) {
-		return str_comp(Copy.m_pStableId, pKey) < 0;
-	});
-	if(pFound == pEnd || str_comp(pFound->m_pStableId, pStableId) != 0)
-		return nullptr;
-	return pFound;
+	const auto Lookup = [](const char *pKey) -> const SCardWikiCopy * {
+		const auto *pBegin = std::begin(s_aCardWikiCopies);
+		const auto *pEnd = std::end(s_aCardWikiCopies);
+		const auto *pFound = std::lower_bound(pBegin, pEnd, pKey, [](const SCardWikiCopy &Copy, const char *pNeedle) {
+			return str_comp(Copy.m_pStableId, pNeedle) < 0;
+		});
+		return pFound != pEnd && str_comp(pFound->m_pStableId, pKey) == 0 ? pFound : nullptr;
+	};
+	if(const auto *pCopy = Lookup(pStableId))
+		return pCopy;
+	const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
+	return pDefault != nullptr && pDefault->m_pNavigationStableId != nullptr ? Lookup(pDefault->m_pNavigationStableId) : nullptr;
 }
 
 bool HasCardWikiCopy(const char *pStableId)

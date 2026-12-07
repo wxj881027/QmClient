@@ -160,7 +160,7 @@ private:
 
 // 页面和当前子 Tab 共同定义一次 card deck 的可见视图。
 // 子 Tab 改变时必须重新播放入场动画，但不能影响卡片在 model 中的持久化顺序。
-inline uint64_t ResolveSettingsCardDisplayViewKey(const int Page, const int PlayerTab, const int AppearanceTab, const int TClientTab, const int QmClientTab, const int CreditsTab = 0, const int DdnetTab = 0)
+inline uint64_t ResolveSettingsCardDisplayViewKey(const int Page, const int PlayerTab, const int AppearanceTab, const int TClientTab, const int QmClientTab, const int CreditsTab = 0, const int DdnetTab = 0, const int ControlsTab = 0)
 {
 	uint64_t Key = 1469598103934665603ULL;
 	const auto Mix = [&Key](const int Value) {
@@ -175,6 +175,7 @@ inline uint64_t ResolveSettingsCardDisplayViewKey(const int Page, const int Play
 	Mix(CreditsTab);
 	// DDNet 页的页内子页签（常规 / 网络补偿）也要算进视图 key，否则切子页签不重播入场。
 	Mix(DdnetTab);
+	Mix(ControlsTab);
 	return Key;
 }
 

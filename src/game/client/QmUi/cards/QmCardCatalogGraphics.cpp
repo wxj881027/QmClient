@@ -681,15 +681,24 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		// 界面背后那一层玻璃，不属于卡片自己的外观。
 		AddCard(ThemeSpec, [this, GraphicsMetrics, BodySize, DoGraphicsNumericField](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
-			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
+			const auto RowAction = [&](const char *pId, float Height, auto &&Action, bool Dependent = false) {
 				CUIRect Row;
-				if(Flow.Control(pId, Height, Row))
+				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing);
+				if(Flow.Control(pId, Height, Row, Gap))
 					Action(Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
 			};
 			const bool TextCustomColorVisible = g_Config.m_QmUiTextColorMode == 3;
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 			ColorMetrics.m_LineSpacing = 0.0f;
+
+			RowAction("qmclient-ui-scale", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
+				CUIRect Label, Control;
+				SplitSettingsControlRow(Row, GraphicsMetrics, &Label, &Control);
+				DoSettingsLabel(SETTINGS_GRAPHICS, GRAPHICS_TAB_VISUAL, "qmclient-ui-scale", &Label, Localize("UI scale"), BodySize, TEXTALIGN_ML);
+				static int s_QmUiScaleInputId;
+				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmUiScaleInputId, &Row, &g_Config.m_QmUiScale, &Label);
+				RenderQmSettingsSliderWithValueInput(&s_QmUiScaleInputId, Control, &g_Config.m_QmUiScale, 50, 200, "%", Ui()->RenderOnly(), CUi::SCROLLBAR_OPTION_DELAYUPDATE);
+			});
 
 			// 圆角曲线四档：原圆弧是旧外观（同时关掉沿边生长与曲线），其余三档都是
 			// 连续曲率，区别只在曲率沿弧长怎么分布。小控件受 25% 生长上限约束，
@@ -724,7 +733,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					// 强度按档位分开记忆：每档一个配置，切档时各自回到自己的值。
 					int *pSmoothing = QmCornerSmoothingForCurve(g_Config.m_QmUiCornerCurve);
 					DoGraphicsNumericField("graphics-corner-curvature", pSmoothing, pSmoothing, CornerCurvatureRow, Localize("Corner curvature"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
-				});
+				}, true);
 
 				// 胶囊端头两档：普通胶囊 = 正圆弧端头；丝滑 = 只把直边靠端帽的一段往外鼓一点点，
 				// 端帽本身仍是精确正圆，所以不会出现端头被拉平、胶囊变方。
@@ -745,7 +754,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					const int PickedStyle = DoSegmentedChoice(s_aCapsuleStyleButtons, apCapsuleStyleLabels, 3, CurrentStyle, CapsuleStyleSegments);
 					if(PickedStyle != CurrentStyle)
 						g_Config.m_QmUiCapsuleStyle = PickedStyle;
-				});
+				}, true);
 
 				// 苹果胶囊端部强度：只在这一档出现，独立于上方的「圆角曲率」。
 				// 胶囊的端头是半圆，和卡片圆角不是同一类形状，共用一个滑杆两边都调不准。
@@ -754,7 +763,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				{
 					RowAction("graphics-capsule-strength", GraphicsMetrics.m_LineHeight, [&](CUIRect CapsuleStrengthRow) {
 						DoGraphicsNumericField("graphics-capsule-strength", &g_Config.m_QmUiCapsuleAppleStrength, &g_Config.m_QmUiCapsuleAppleStrength, CapsuleStrengthRow, Localize("Capsule end strength"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
-					});
+					}, true);
 				}
 			}
 
@@ -762,7 +771,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 间距全部由「主控行 -> 从属行」的 SubRowGap 与「从属行 -> 下一行」的 RowGap 给出，
 			// 否则 RowAction 的尾距叠加 SubRowGap 会出现双倍空隙（实测界面主题卡首屏）。
 			CUIRect BlurToggleRow;
-			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow))
+			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow, ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing)))
 			{
 				const bool BlurSupported = Graphics()->IsBackbufferCaptureSupported() && Graphics()->IsRenderTargetGaussianBlurSupported();
 				char aBlurLabel[192];
@@ -796,9 +805,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					GameClient()->m_Tooltips.DoToolTip(&s_aGraphicsBlurModeButtons[0], &BlurModeRow, apBlurModeTooltips[std::clamp(g_Config.m_QmBlurMode, 0, (int)std::size(apBlurModeTooltips) - 1)]);
 				}
 			}
-			// 从属行收起时也保留这一档行距：显隐只影响中间那半档，下一行不会跳。
-			Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
-
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
 			// 这里只有开关，不额外给光晕开一条颜色配置（见 UI 视觉分组与自定义边界）。
 			RowAction("graphics-focus-glow", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
@@ -853,7 +859,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			if(const auto Rows = SettingsDependentRows::Reveal("custom-text-color", this, Flow, TextCustomColorVisible))
 			{
 				CUIRect TextCustomColorRow;
-				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
+				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
 				{
 					static CButtonContainer s_TextCustomColorResetId;
 					const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
@@ -861,7 +867,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
 						InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 				}
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
 			}
 		});
 		AddCard(IconsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {
@@ -966,11 +971,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		});
 		AddCard(InteractionSpec, [this, GraphicsMetrics, BodySize, DoGraphicsNumericField](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
-			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
+			const auto RowAction = [&](const char *pId, float Height, auto &&Action, bool Dependent = false) {
+				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing);
 				CUIRect Row;
-				if(Flow.Control(pId, Height, Row))
+				if(Flow.Control(pId, Height, Row, Gap))
 					Action(Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
 			};
 
 			RowAction("graphics-motion", GraphicsMetrics.m_LineHeight, [&](CUIRect MotionRow) {
@@ -1094,60 +1099,63 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			float SectionReveal = 0.0f;
-			if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:graphics-interaction", GraphicsMetrics, &SectionReveal))
-				return;
-			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-
-			RowAction("graphics-ScrollFeel", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollFeelRow) {
-				CUIRect Label, Segments;
-				SplitSettingsControlRow(ScrollFeelRow, GraphicsMetrics, &Label, &Segments, ESettingsControlWidth::LONG_CHOICE);
-				DoSettingsLabel(SETTINGS_GRAPHICS, -1, "graphics-scroll-feel-label", &Label, Localize("Scroll feel"), BodySize, TEXTALIGN_ML);
-				static CButtonContainer s_aScrollFeelButtons[3];
-				// 展示顺序（原版 → 顺滑 → 弹簧）由这里显式映射，不依赖枚举值大小；
-				// 枚举把原版钉在 0（零初始化语义），生产默认档由配置默认值决定。
-				static constexpr EQmScrollFeel s_aScrollFeelOrder[] = {EQmScrollFeel::ORIGINAL, EQmScrollFeel::SMOOTH, EQmScrollFeel::SPRING};
-				const char *apScrollFeelLabels[] = {Localize("Original"), Localize("Smooth"), Localize("Spring")};
-				int CurrentScrollFeel = 1;
-				for(int i = 0; i < 3; ++i)
-					if(s_aScrollFeelOrder[i] == static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel))
-						CurrentScrollFeel = i;
-				const int NewScrollFeel = DoSegmentedChoice(s_aScrollFeelButtons, apScrollFeelLabels, 3, CurrentScrollFeel, Segments);
-				if(NewScrollFeel != CurrentScrollFeel)
-					g_Config.m_QmUiScrollFeel = static_cast<int>(s_aScrollFeelOrder[NewScrollFeel]);
-				// 整行 tooltip 跟随当前档位：三档的差别只在"怎么走向目标"，
-				// 所以文案直接说明这一点，而不是重复档位名。
-				const char *apScrollFeelTooltips[] = {
-					Localize("Every wheel tick restarts from rest, matching the original client"),
-					Localize("Consecutive wheel ticks carry their velocity into one continuous glide"),
-					Localize("A damped spring drives the offset; reversing slows it before it turns"),
-				};
-				GameClient()->m_Tooltips.DoToolTip(&s_aScrollFeelButtons[0], &ScrollFeelRow, apScrollFeelTooltips[std::clamp(NewScrollFeel, 0, (int)std::size(apScrollFeelTooltips) - 1)]);
-			});
-
-			// 弹簧档的三个参数只在选中弹簧时出现：另外两档是固定时长补间，不读它们，
-			// 常驻会让"改了没反应"变成新的困惑源。
-			if(const auto SpringOptionsRows = SettingsDependentRows::Reveal("spring-options", this, Flow, static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING))
+			if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:graphics-interaction", GraphicsMetrics, &SectionReveal))
 			{
-				RowAction("graphics-ScrollSpringResponse", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringResponseRow) {
-					DoGraphicsNumericField("graphics-scroll-spring-response", &g_Config.m_QmUiScrollSpringResponse, &g_Config.m_QmUiScrollSpringResponse, SpringResponseRow, Localize("Spring response"), 80, 600, &CUi::ms_LinearScrollbarScale, "ms");
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringResponse, &SpringResponseRow, Localize("Spring settle time; lower is snappier, higher feels heavier"));
+				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+
+				RowAction("graphics-ScrollFeel", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollFeelRow) {
+					CUIRect Label, Segments;
+					SplitSettingsControlRow(ScrollFeelRow, GraphicsMetrics, &Label, &Segments, ESettingsControlWidth::LONG_CHOICE);
+					DoSettingsLabel(SETTINGS_GRAPHICS, -1, "graphics-scroll-feel-label", &Label, Localize("Scroll feel"), BodySize, TEXTALIGN_ML);
+					static CButtonContainer s_aScrollFeelButtons[3];
+					// 展示顺序（原版 → 顺滑 → 弹簧）由这里显式映射，不依赖枚举值大小；
+					// 枚举把原版钉在 0（零初始化语义），生产默认档由配置默认值决定。
+					static constexpr EQmScrollFeel s_aScrollFeelOrder[] = {EQmScrollFeel::ORIGINAL, EQmScrollFeel::SMOOTH, EQmScrollFeel::SPRING};
+					const char *apScrollFeelLabels[] = {Localize("Original"), Localize("Smooth"), Localize("Spring")};
+					int CurrentScrollFeel = 1;
+					for(int i = 0; i < 3; ++i)
+						if(s_aScrollFeelOrder[i] == static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel))
+							CurrentScrollFeel = i;
+					const int NewScrollFeel = DoSegmentedChoice(s_aScrollFeelButtons, apScrollFeelLabels, 3, CurrentScrollFeel, Segments);
+					if(NewScrollFeel != CurrentScrollFeel)
+						g_Config.m_QmUiScrollFeel = static_cast<int>(s_aScrollFeelOrder[NewScrollFeel]);
+					// 整行 tooltip 跟随当前档位：三档的差别只在"怎么走向目标"，
+					// 所以文案直接说明这一点，而不是重复档位名。
+					const char *apScrollFeelTooltips[] = {
+						Localize("Every wheel tick restarts from rest, matching the original client"),
+						Localize("Consecutive wheel ticks carry their velocity into one continuous glide"),
+						Localize("A damped spring drives the offset; reversing slows it before it turns"),
+					};
+					GameClient()->m_Tooltips.DoToolTip(&s_aScrollFeelButtons[0], &ScrollFeelRow, apScrollFeelTooltips[std::clamp(NewScrollFeel, 0, (int)std::size(apScrollFeelTooltips) - 1)]);
 				});
 
-				RowAction("graphics-ScrollSpringDamping", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringDampingRow) {
-					DoGraphicsNumericField("graphics-scroll-spring-damping", &g_Config.m_QmUiScrollSpringDamping, &g_Config.m_QmUiScrollSpringDamping, SpringDampingRow, Localize("Spring damping"), 50, 100, &CUi::ms_LinearScrollbarScale, "%");
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringDamping, &SpringDampingRow, Localize("Spring firmness; 100 stops without overshoot, lower bounces past"));
-				});
+				// 弹簧档的三个参数只在选中弹簧时出现：另外两档是固定时长补间，不读它们，
+				// 常驻会让"改了没反应"变成新的困惑源。
+				if(const auto SpringOptionsRows = SettingsDependentRows::Reveal("spring-options", this, Flow, static_cast<EQmScrollFeel>(g_Config.m_QmUiScrollFeel) == EQmScrollFeel::SPRING))
+				{
+					RowAction("graphics-ScrollSpringResponse", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringResponseRow) {
+						DoGraphicsNumericField("graphics-scroll-spring-response", &g_Config.m_QmUiScrollSpringResponse, &g_Config.m_QmUiScrollSpringResponse, SpringResponseRow, Localize("Spring response"), 80, 600, &CUi::ms_LinearScrollbarScale, "ms");
+						GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringResponse, &SpringResponseRow, Localize("Spring settle time; lower is snappier, higher feels heavier"));
+					}, true);
 
-				RowAction("graphics-ScrollBounce", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollBounceRow) {
-					DoGraphicsNumericField("graphics-scroll-bounce", &g_Config.m_QmUiScrollBounce, &g_Config.m_QmUiScrollBounce, ScrollBounceRow, Localize("End bounce"), 0, 64);
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollBounce, &ScrollBounceRow, Localize("How far a wheel or drag can push past an end, in UI pixels; 0 disables"));
+					RowAction("graphics-ScrollSpringDamping", GraphicsMetrics.m_LineHeight, [&](CUIRect SpringDampingRow) {
+						DoGraphicsNumericField("graphics-scroll-spring-damping", &g_Config.m_QmUiScrollSpringDamping, &g_Config.m_QmUiScrollSpringDamping, SpringDampingRow, Localize("Spring damping"), 50, 100, &CUi::ms_LinearScrollbarScale, "%");
+						GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollSpringDamping, &SpringDampingRow, Localize("Spring firmness; 100 stops without overshoot, lower bounces past"));
+					}, true);
+
+					RowAction("graphics-ScrollBounce", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollBounceRow) {
+						DoGraphicsNumericField("graphics-scroll-bounce", &g_Config.m_QmUiScrollBounce, &g_Config.m_QmUiScrollBounce, ScrollBounceRow, Localize("End bounce"), 0, 64);
+						GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollBounce, &ScrollBounceRow, Localize("How far a wheel or drag can push past an end, in UI pixels; 0 disables"));
+					}, true);
+				}
+
+				RowAction("graphics-ScrollStep", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollStepRow) {
+					DoGraphicsNumericField("graphics-scroll-step", &g_Config.m_QmUiScrollStep, &g_Config.m_QmUiScrollStep, ScrollStepRow, Localize("Scroll step"), 2, 100);
+					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollStep, &ScrollStepRow, Localize("Wheel distance per tick; hold Alt for 3x"));
 				});
 			}
 
-			RowAction("graphics-ScrollStep", GraphicsMetrics.m_LineHeight, [&](CUIRect ScrollStepRow) {
-				DoGraphicsNumericField("graphics-scroll-step", &g_Config.m_QmUiScrollStep, &g_Config.m_QmUiScrollStep, ScrollStepRow, Localize("Scroll step"), 2, 100);
-				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmUiScrollStep, &ScrollStepRow, Localize("Wheel distance per tick; hold Alt for 3x"));
-			});
+			RenderQmTooltipSettings(Flow, GraphicsMetrics);
 		});
 	};
 	uint64_t GraphicsLayoutRevision = GraphicsModesMeasureRevision;
@@ -1156,6 +1164,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(OldWindowMode);
 	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(RenderOnly ? 1 : 0);
 	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ GraphicsVisualMeasureRevision;
+	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmTooltipFontSize);
 	GraphicsLayoutRevision = GraphicsLayoutRevision * 1099511628211ULL ^ GraphicsDisplayMeasureRevision;
 	// 手感档位决定弹簧参数两行是否参与布局，属于"影响行集合"的状态，必须参与
 	// 高度测量缓存键；否则切到弹簧档后行已渲染、卡片高度却还是旧的，内容被裁。

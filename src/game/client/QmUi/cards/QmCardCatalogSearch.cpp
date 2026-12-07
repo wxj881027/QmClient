@@ -67,10 +67,8 @@ namespace
 #include "QmCardSearch/QmCardCatalogGraphics.inc"
 #include "QmCardSearch/QmCardCatalogHud.inc"
 #include "QmCardSearch/QmCardCatalogNameplate.inc"
-#include "QmCardSearch/QmCardCatalogPlayer.inc"
 #include "QmCardSearch/QmCardCatalogSkin.inc"
 #include "QmCardSearch/QmCardCatalogSound.inc"
-#include "QmCardSearch/QmCardCatalogSteam.inc"
 #include "QmCardSearch/QmCardCatalogTClient.inc"
 #include "QmCardSearch/QmCardCatalogTClientBindWheel.inc"
 #include "QmCardSearch/QmCardCatalogTClientConfigs.inc"
@@ -79,7 +77,6 @@ namespace
 #include "QmCardSearch/QmCardCatalogTClientStatusBar.inc"
 #include "QmCardSearch/QmCardCatalogTClientWarList.inc"
 #include "QmCardSearch/QmCardCatalogTee.inc"
-#include "QmCardSearch/QmCardCatalogTooltip.inc"
 #include "QmCardSearch/QmCardCatalogVisual.inc"
 #include "QmCardSearch/QmCardCatalogWaterHammer.inc"
 #undef QM_CARD_SEARCH_REGISTER

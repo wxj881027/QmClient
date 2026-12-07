@@ -61,7 +61,7 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 		else
 		{
 			Results.m_vWikiMatches = m_WikiIndex.Search(pQuery, pStorage);
-			auto vCards = qm_card_registry::SearchCards(pQuery, SourceModel);
+			auto vCards = qm_card_registry::SearchCards(pQuery, SourceModel, Sixup);
 			qm_card_catalog::AddAnswerCards(Results.m_Answers, SourceModel, vCards);
 			Results.m_vAllVisibleCards.reserve(vCards.size());
 			for(auto &Card : vCards)

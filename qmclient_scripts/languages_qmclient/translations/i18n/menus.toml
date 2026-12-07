@@ -25355,3 +25355,52 @@ brazilian_portuguese = "Nível mínimo de autorização RCON para usar uma vaga 
 portuguese = "Nível mínimo de autorização RCON para usar uma vaga reservada. Com \"\", não é possível usar essas vagas por RCON."
 turkish = "Ayrılmış bir slotu kullanmak için gereken en düşük RCON yetki düzeyi. \"\" seçilirse bu slotlar RCON ile kullanılamaz."
 polish = "Minimalny poziom uprawnień RCON wymagany do użycia zarezerwowanego miejsca. Wartość \"\" wyłącza dostęp do tych miejsc przez RCON."
+
+[[message]]
+key = "Character effects"
+[message.translations]
+simplified_chinese = "角色特效"
+traditional_chinese = "角色特效"
+japanese = "キャラクターエフェクト"
+korean = "캐릭터 효과"
+russian = "Эффекты персонажа"
+german = "Figureneffekte"
+spanish = "Efectos del personaje"
+french = "Effets du personnage"
+brazilian_portuguese = "Efeitos do personagem"
+portuguese = "Efeitos da personagem"
+turkish = "Karakter efektleri"
+polish = "Efekty postaci"
+
+[[message]]
+key = "Controls / Bindings"
+[message.translations]
+simplified_chinese = "控制/按键"
+traditional_chinese = "控制 / 按鍵"
+japanese = "操作 / キー設定"
+korean = "조작 / 키 설정"
+russian = "Управление / клавиши"
+german = "Steuerung / Tasten"
+spanish = "Controles / teclas"
+french = "Commandes / touches"
+brazilian_portuguese = "Controles / teclas"
+portuguese = "Controlos / teclas"
+turkish = "Kontroller / Tuşlar"
+polish = "Sterowanie / klawisze"
+
+[[message]]
+key = "Profiles"
+context = "Settings tab"
+[message.translations]
+simplified_chinese = "档案"
+traditional_chinese = "檔案"
+japanese = "プロファイル"
+korean = "프로필"
+russian = "Профили"
+german = "Profile"
+spanish = "Perfiles"
+french = "Profils"
+brazilian_portuguese = "Perfis"
+portuguese = "Perfis"
+turkish = "Profiller"
+polish = "Profile"

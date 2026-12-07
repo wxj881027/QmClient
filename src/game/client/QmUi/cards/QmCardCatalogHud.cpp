@@ -41,9 +41,14 @@ namespace qm_card_catalog
 		return &s_SwitchCountdownMediaIslandId;
 	}
 
-	void QmCardRenderHook::RenderQmHudDynamicIslandContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, bool OriginalStyle)
+	void QmCardRenderHook::RenderQmHudDynamicIslandContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing)
 	{
-		pMenus->RenderQmHudDynamicIslandContent(Content, LineHeight, LineSpacing, OriginalStyle);
+		pMenus->RenderQmHudDynamicIslandContent(Content, LineHeight, LineSpacing);
+	}
+
+	void QmCardRenderHook::RenderQmHudTimersContent(CMenus *pMenus, CUIRect &Content)
+	{
+		pMenus->RenderQmHudTimersContent(Content);
 	}
 
 	bool BuildHudCard(const SQmCardBuildContext &Ctx, const EQmModuleId Id, SSettingsCardDefinition &Out)
@@ -97,16 +102,16 @@ namespace qm_card_catalog
 			Add(Id, "qm:voice", "Voice", "Voice chat settings and diagnostics", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudVoiceContent(pMenus, Content, Metrics, LabelWidth, ReadOnly); });
 			return true;
 		case EQmModuleId::DynamicIsland:
-			Add(Id, "qm:dynamic_island", "Dynamic Island", "HUD island appearance settings", [pMenus, LineHeight, LineSpacing](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudDynamicIslandContent(pMenus, Content, LineHeight, LineSpacing, g_Config.m_QmHudIslandUseOriginalStyle != 0); });
+			Add(Id, "qm:dynamic_island", "Dynamic Island", "HUD island appearance settings", [pMenus, LineHeight, LineSpacing](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudDynamicIslandContent(pMenus, Content, LineHeight, LineSpacing); });
+			return true;
+		case EQmModuleId::Timers:
+			Add(Id, "qm:timers", "Timers", "Configure hook and switch countdowns", [pMenus](CUIRect &Content) { QmCardRenderHook::RenderQmHudTimersContent(pMenus, Content); });
 			return true;
 		case EQmModuleId::Lyrics:
 			Add(Id, "qm:lyrics", "Lyrics", "Configure the lyrics display", [pMenus, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudLyricsContent(pMenus, Content, LineHeight, LineSpacing, ReadOnly); });
 			return true;
 		case EQmModuleId::Background3D:
 			Add(Id, "qm:background_3d", "3D Background", "Configure background 3D particle effects", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudBackground3DContent(pMenus, Content, Metrics, LabelWidth, ReadOnly); });
-			return true;
-		case EQmModuleId::BindStatusHud:
-			Add(Id, "qm:bind_status_hud", "DDRace HUD Pro", "Dummy key/hammer/control/copy status switches", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudBindStatusContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });
 			return true;
 		case EQmModuleId::GoresDrownBoard:
 			Add(Id, "qm:gores_drown_board", "Gores drown board", "Team drown death leaderboard", [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmHudGoresDrownBoardContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, ReadOnly); });

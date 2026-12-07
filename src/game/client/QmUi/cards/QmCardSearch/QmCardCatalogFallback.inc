@@ -108,34 +108,6 @@ namespace
 
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_auto_reply[] = {
-		{Localizable("Auto reply"), nullptr, "自动回复"},
-		{Localizable("Automatically reply to muted players"), nullptr, "对已屏蔽发言的玩家自动回复"},
-		{Localizable("Automatically reply while the window is unfocused"), nullptr, "切屏时自动回复"},
-		{Localizable("I am away from the game window"), nullptr, "我不在游戏窗口前"},
-		{Localizable("I muted you"), nullptr, "我屏蔽你了"},
-		{nullptr, "qm_auto_reply_minimized", nullptr},
-		{nullptr, "qm_auto_reply_minimized_message", nullptr},
-		{nullptr, "qm_auto_reply_muted", nullptr},
-		{nullptr, "qm_auto_reply_muted_message", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:auto-reply", tclient_auto_reply);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_cursor[] = {
-		{Localizable("Ingame cursor scale"), nullptr, "游戏内光标缩放"},
-		{Localizable("Ingame cursor rotation"), nullptr, "游戏内光标旋转"},
-		{Localizable("Visual: Cursor"), nullptr, "视觉：光标"},
-		{nullptr, "qm_cursor_scale", nullptr},
-		{nullptr, "qm_cursor_rotation", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("tclient:cursor", tclient_cursor);
-}
-
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tee7_editor[] = {
 		{Localizable("Are you sure that you want to delete '%s'?"), nullptr, "你确定要删除'%s'吗？"},
 		{Localizable("Basic"), nullptr, "基本"},
@@ -148,11 +120,13 @@ namespace
 		{Localizable("Unable to delete skin"), nullptr, "无法删除皮肤"},
 		{nullptr, "cl_dummy", nullptr},
 		{nullptr, "cl_skin_filter_string", nullptr},
-		{nullptr, "qm_cycle_tee_hue", nullptr},
-		{nullptr, "qm_cycle_tee_hue_dummy", nullptr},
-		{nullptr, "qm_cycle_tee_hue_speed", nullptr},
-		{nullptr, "qm_rainbow_tees", nullptr},
 		{nullptr, "qm_ui_motion_level", nullptr},
+		{Localizable("Name"), "player_name", "名称 本体昵称"},
+		{Localizable("Clan"), "player_clan", "战队"},
+		{Localizable("Choose country flag"), "player_country", "国旗"},
+		{Localizable("Name"), "dummy_name", "cl_dummy_name 分身昵称"},
+		{Localizable("Clan"), "dummy_clan", "cl_dummy_clan 分身战队"},
+		{Localizable("Choose country flag"), "dummy_country", "cl_dummy_country 分身国旗"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:tee7-editor", deck_tee7_editor);
 }
@@ -202,28 +176,16 @@ namespace
 		{Localizable("Pistol"), nullptr, "手枪"},
 		{Localizable("Prev. weapon"), nullptr, "上一个武器"},
 		{Localizable("Shotgun"), nullptr, "霰弹枪"},
-		{Localizable("Weapon trajectory"), nullptr, "武器弹道辅助线"},
+		{Localizable("Weapon trajectory"), nullptr, "武器弹道辅助线 +showweapontrajectory"},
 		{nullptr, nullptr, "+weapon1"},
 		{nullptr, nullptr, "+weapon2"},
 		{nullptr, nullptr, "+weapon3"},
 		{nullptr, nullptr, "+weapon4"},
 		{nullptr, nullptr, "+weapon5"},
-		{nullptr, nullptr, "+showweapontrajectory"},
 		{nullptr, nullptr, "+nextweapon"},
 		{nullptr, nullptr, "+prevweapon"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-weapon", deck_controls_weapon);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_voting[] = {
-		{Localizable("Vote no"), nullptr, "反对"},
-		{Localizable("Vote yes"), nullptr, "赞成"},
-		{nullptr, nullptr, "vote yes"},
-		{nullptr, nullptr, "vote no"},
-	};
-	QM_CARD_SEARCH_REGISTER("deck:controls-voting", deck_controls_voting);
 }
 
 namespace
@@ -271,7 +233,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_miscellaneous[] = {
-		{Localizable("Active disconnect"), nullptr, "主动断开"},
+		{Localizable("Active disconnect"), "qm_timeout_disconnect", "主动断开"},
 		{Localizable("Console"), nullptr, "控制台"},
 		{Localizable("Emoticon"), nullptr, "表情"},
 		{Localizable("Lock team"), nullptr, "锁定队伍"},
@@ -288,7 +250,6 @@ namespace
 		{Localizable("Spectate teleport"), nullptr, "观战传送"},
 		{Localizable("Statboard"), nullptr, "统计板"},
 		{nullptr, "qm_spec_teleport", nullptr},
-		{nullptr, "qm_timeout_disconnect", nullptr},
 		{nullptr, nullptr, "+emote"},
 		{nullptr, nullptr, "+spectate"},
 		{nullptr, nullptr, "qm_spec_teleport"},
@@ -305,6 +266,8 @@ namespace
 		{nullptr, nullptr, "say /lock"},
 		{nullptr, nullptr, "toggle cl_overlay_entities 0 100"},
 		{nullptr, nullptr, "toggle cl_showhud 0 1"},
+		{Localizable("Vote no"), nullptr, "反对 vote no"},
+		{Localizable("Vote yes"), nullptr, "赞成 vote yes"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-miscellaneous", deck_controls_miscellaneous);
 }

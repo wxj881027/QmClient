@@ -85,16 +85,6 @@ namespace
 	constexpr const char *SETTINGS_RUNTIME_CACHE_METADATA_FILE = qm_storage::SETTINGS_METADATA_FILE;
 }
 
-std::vector<SSettingsSection> CMenus::BuildTClientLeftCacheSections()
-{
-	std::vector<SSettingsSection> vSections;
-	vSections.push_back(BuildTClientThemeCacheSection());
-	vSections.push_back(BuildTClientCursorCacheSection());
-	vSections.push_back(BuildTClientAutoReplyCacheSection());
-	vSections.push_back(BuildTClientPetCacheSection());
-	return vSections;
-}
-
 std::vector<SSettingsSection> CMenus::BuildTClientRightCacheSections()
 {
 	std::vector<SSettingsSection> vSections;
@@ -118,31 +108,33 @@ void CMenus::LoadSettingsRuntimeCacheMetadata()
 	const SSettingsRuntimeCacheKey PersistedRuntimeKey = ToSettingsRuntimeCacheKey(SessionCache.m_RuntimeKey);
 	const bool RuntimeKeyMatches = SettingsRuntimeCacheKeyMatches(CurrentRuntimeKey, PersistedRuntimeKey);
 	m_SettingsRuntimeMetadata.m_LastPage = SessionCache.m_LastSettingsPage;
-	m_SettingsRuntimeMetadata.m_LastTClientTab = CanonicalizePersistedTClientTab(SessionCache.m_LastTClientTab >= 0 ? SessionCache.m_LastTClientTab : 0);
-	m_SettingsRuntimeMetadata.m_LastQmTab = CanonicalizePersistedQmClientTab(SessionCache.m_LastQmTab >= 0 ? SessionCache.m_LastQmTab : 0);
+	m_SettingsRuntimeMetadata.m_LastTClientTab = TClientTabFromSession(SessionCache.m_LastTClientTab);
+	m_SettingsRuntimeMetadata.m_LastQmTab = QmClientTabFromSession(SessionCache.m_LastQmTab);
 	m_SettingsRuntimeMetadata.m_LastScrollPage = SessionCache.m_Valid && RuntimeKeyMatches ? SETTINGS_TCLIENT : -1;
 	m_SettingsRuntimeMetadata.m_LastScrollY = RuntimeKeyMatches ? SessionCache.m_LastScrollY : 0.0f;
 	m_SettingsRuntimeMetadata.m_RuntimeKey = CurrentRuntimeKey;
 	m_SettingsRuntimeMetadata.m_Valid = SessionCache.m_Valid && RuntimeKeyMatches;
-	if(m_SettingsRuntimeMetadata.m_LastPage == SETTINGS_CONFIGS)
+	const bool LegacyQmConfigs = SessionCache.m_LastSettingsPage == SETTINGS_QMCLIENT && SessionCache.m_LastQmTab == LEGACY_QM_CONFIGS_TAB;
+	if(LegacyQmConfigs || SessionCache.m_LastSettingsPage == SETTINGS_CONFIGS)
 	{
-		m_SettingsRuntimeMetadata.m_LastPage = SETTINGS_QMCLIENT;
-		m_SettingsRuntimeMetadata.m_LastQmTab = QMCLIENT_SETTINGS_TAB_CONFIG;
+		m_SettingsRuntimeMetadata.m_LastPage = SETTINGS_CONTROLS;
+		if(g_Config.m_UiSettingsPage == SETTINGS_CONTROLS || g_Config.m_UiSettingsPage == SETTINGS_CONFIGS ||
+			(LegacyQmConfigs && g_Config.m_UiSettingsPage == SETTINGS_QMCLIENT))
+		{
+			g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
+			m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CONFIGS);
+		}
 	}
 	if(SessionCache.m_LastTClientTab >= 0)
-		m_TClientSettingsTab = CanonicalizePersistedTClientTab(SessionCache.m_LastTClientTab);
-	m_SettingsTClientCurrentScrollY = RuntimeKeyMatches ? SessionCache.m_LastScrollY : 0.0f;
-	m_SettingsTClientScrollRestorePending = SessionCache.m_Valid && RuntimeKeyMatches;
+		m_TClientSettingsTab = m_SettingsRuntimeMetadata.m_LastTClientTab;
 	if(SessionCache.m_LastQmTab >= 0)
-		m_QmClientSettingsTab = CanonicalizePersistedQmClientTab(SessionCache.m_LastQmTab);
+		m_QmClientSettingsTab = m_SettingsRuntimeMetadata.m_LastQmTab;
 }
 
 void CMenus::SaveSettingsRuntimeCacheMetadata()
 {
 	if(m_SettingsRuntimeMetadata.m_LastPage < 0 && g_Config.m_UiSettingsPage >= 0)
 		m_SettingsRuntimeMetadata.m_LastPage = g_Config.m_UiSettingsPage;
-	m_SettingsRuntimeMetadata.m_LastQmTab = CanonicalizePersistedQmClientTab(m_QmClientSettingsTab);
-	m_SettingsRuntimeMetadata.m_LastTClientTab = CanonicalizePersistedTClientTab(m_TClientSettingsTab);
 	if(m_SettingsRuntimeMetadata.m_LastPage >= 0)
 		m_SettingsRuntimeMetadata.m_Valid = true;
 	SSessionUiCache SessionCache;
@@ -150,8 +142,10 @@ void CMenus::SaveSettingsRuntimeCacheMetadata()
 	SessionCache.m_RuntimeKey = MakeSettingsSectionRuntimeKey(CacheView, Graphics());
 	m_SettingsRuntimeMetadata.m_RuntimeKey = ToSettingsRuntimeCacheKey(SessionCache.m_RuntimeKey);
 	SessionCache.m_LastSettingsPage = m_SettingsRuntimeMetadata.m_LastPage;
-	SessionCache.m_LastTClientTab = m_SettingsRuntimeMetadata.m_LastTClientTab;
-	SessionCache.m_LastQmTab = m_SettingsRuntimeMetadata.m_LastQmTab;
+	if(SessionCache.m_LastSettingsPage == SETTINGS_CONTROLS && m_MenusSettingsControls.m_Tab == CMenusSettingsControls::ETab::CONFIGS)
+		SessionCache.m_LastSettingsPage = SETTINGS_CONFIGS;
+	SessionCache.m_LastTClientTab = TClientTabToSession(m_TClientSettingsTab);
+	SessionCache.m_LastQmTab = QmClientTabToSession(m_QmClientSettingsTab);
 	SessionCache.m_LastScrollY = m_SettingsRuntimeMetadata.m_LastScrollPage == SETTINGS_TCLIENT ? m_SettingsRuntimeMetadata.m_LastScrollY : 0.0f;
 	SessionCache.m_Valid = m_SettingsRuntimeMetadata.m_Valid;
 	CSectionLoader::SaveSessionCache(SessionCache, SETTINGS_RUNTIME_CACHE_METADATA_FILE, Storage());

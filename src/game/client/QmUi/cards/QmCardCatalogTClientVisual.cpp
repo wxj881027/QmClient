@@ -78,36 +78,6 @@
 using namespace FontIcons;
 using namespace qm_tclient_cards;
 
-float CMenus::LayoutTClientVisualNameplateCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render)
-{
-	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);
-	const float StartY = Content.y;
-	std::vector<SSettingsContentRowDeclaration> vRows;
-	std::optional<CSettingsContentLayoutScope> MeasureScope;
-	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
-		MeasureScope.emplace(vRows);
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row;
-	if(Flow.Control("ping-circle", LineSize, Row, RowSpacing))
-	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNameplatePingCircle, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle, &Row, LineSize);
-	}
-	if(Flow.Control("country", LineSize, Row, RowSpacing))
-	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNameplateCountry, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry, &Row, LineSize);
-	}
-	if(Flow.Control("skins", LineSize, Row, RowSpacing))
-	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmNameplateSkins, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins, &Row, LineSize);
-	}
-	if(MeasureScope)
-	{
-		CSettingsContentLayoutCache Cache;
-		return Cache.Resolve(vRows, Content.w, 0, {})->Height();
-	}
-	return Content.y - StartY;
-}
-
 float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render)
 {
 	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);
@@ -575,6 +545,27 @@ float CMenus::LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContex
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-rainbow-speed", &g_Config.m_QmRainbowSpeed, &g_Config.m_QmRainbowSpeed, &Row, Localize("Rainbow speed"), 0, 5000, &CUi::ms_LogarithmicScrollbarScale, 0, "%");
 	}
+	if(Flow.Control("Cycle custom Tee hue", LineSize, Row, ui_token::settings::SectionGap(RowSpacing)))
+	{
+		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, &Row, LineSize);
+		char aHueTooltip[512];
+		str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
+		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmCycleTeeHue, &Row, aHueTooltip);
+	}
+	if(const auto HueRows = SettingsDependentRows::Reveal("custom-tee-hue", this, Flow, g_Config.m_QmCycleTeeHue))
+	{
+		if(Flow.Control("Also apply to dummy", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+			DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy, &Row, LineSize);
+		if(Flow.Control("qmclient-cycle-tee-hue-speed", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+		{
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
+			DoSettingsLabel(SETTINGS_TEE, TEE_TAB_EFFECTS, "qmclient-cycle-tee-hue-speed", &Label, Localize("Hue speed"), Ctx.m_Metrics.m_BodySize, TEXTALIGN_ML);
+			static int s_HueSpeedId;
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_HueSpeedId, &Row, &g_Config.m_QmCycleTeeHueSpeed, &Label);
+			RenderQmSettingsSliderWithValueInput(&s_HueSpeedId, Control, &g_Config.m_QmCycleTeeHueSpeed, 0, 360, "°/s", Ui()->RenderOnly());
+		}
+	}
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;
@@ -729,3 +720,11 @@ float CMenus::LayoutTClientBackgroundDrawCard(const qm_card_catalog::SQmCardBuil
 	}
 	return Content.y - StartY;
 }
+
+namespace qm_tclient_cards
+{
+	CUi::SDropDownState s_TrailDropDownState;
+	CScrollRegion s_TrailDropDownScrollRegion;
+	CUi::SDropDownState s_TrailStyleDropDownState;
+	CScrollRegion s_TrailStyleDropDownScrollRegion;
+} // namespace qm_tclient_cards

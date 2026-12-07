@@ -76,7 +76,7 @@ using namespace qm_tclient_cards;
 
 namespace
 {
-	void DoBoundedTClientNumericField(CMenus &Menus, const IUiContext &InputCtx, int Tab, const char *pTextId, int &Value, const CUIRect &Rect, int Min, int Max, ui_widget::SNumericFieldOptions Options)
+	void DoBoundedTClientNumericField(CMenus &Menus, const IUiContext &InputCtx, int Tab, const char *pTextId, int &Value, const CUIRect &Rect, int Min, int Max, ui_widget::SNumericFieldOptions Options, int Page = CMenus::SETTINGS_TCLIENT)
 	{
 		Options.m_Flags = CUi::SCROLLBAR_OPTION_NOCLAMPVALUE;
 		// 保留超出滑条范围的合法配置值，提交时最多放宽到配置项本身的边界。
@@ -84,7 +84,7 @@ namespace
 			Options.m_InputMin = -1;
 		if(Value <= ui_widget::SliderInputStoredMaximum(Max, Options.m_ValueMultiplier))
 			Options.m_InputMax = -1;
-		if(Menus.PrepareSettingsNumericFieldLabel(CMenus::SETTINGS_TCLIENT, Tab, Tab, pTextId, Rect, Options.m_pLabel, Options.m_Flags, Options))
+		if(Menus.PrepareSettingsNumericFieldLabel(Page, Tab, Tab, pTextId, Rect, Options.m_pLabel, Options.m_Flags, Options))
 			return;
 		ui_widget::NumericField(InputCtx, Menus.GetSettingsNumericFieldState(&Value), &Value, &Value, Min, Max, Rect, Options);
 	}
@@ -133,15 +133,7 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Button, Label;
-	if(Flow.Control("prediction-margin", LineSize, Button, RowSpacing))
-	{
-		const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
-		const IUiContext InputCtx = SettingsUiContext("settings_slider_input", BodySize / ui_token::font::BODY);
-		DoBoundedTClientNumericField(*this, InputCtx, m_TClientSettingsTab, "tclient-prediction-margin", g_Config.m_ClPredictionMargin, Button, 10, 75,
-			{.m_pLabel = Localize("Base prediction margin"), .m_pSuffix = "ms", .m_FontSize = BodySize, .m_InputMin = 1, .m_InputMax = 300});
-	}
-	CUIRect Row;
+	CUIRect Button, Label, Row;
 	if(Flow.Control("remove-anti", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRemoveAnti, "tclient-remove-anti-freeze", Localize("Reduce prediction while frozen"), &g_Config.m_QmRemoveAnti, &Row, LineSize);
 	if(const auto RemoveAntiRevealScope = SettingsDependentRows::Reveal("remove-anti", this, Flow, g_Config.m_QmRemoveAnti))
@@ -217,50 +209,29 @@ float CMenus::LayoutTClientAntiPingSmoothingCard(const qm_card_catalog::SQmCardB
 	return Content.y - StartY;
 }
 
-float CMenus::LayoutTClientAutoExecuteCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render)
+void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSettingsContentMetrics &Metrics)
 {
-	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);
-	const float StartY = Content.y;
-	std::vector<SSettingsContentRowDeclaration> vRows;
-	std::optional<CSettingsContentLayoutScope> MeasureScope;
-	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
-		MeasureScope.emplace(vRows);
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Button, Label;
-	CUIRect Box;
-	IUiContext TClientAutoExecuteTextInputCtx;
-	TClientAutoExecuteTextInputCtx.m_pUi = Ui();
-	TClientAutoExecuteTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	TClientAutoExecuteTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	TClientAutoExecuteTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tclient_auto_execute_text_inputs");
-	TClientAutoExecuteTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
-	if(Flow.Control("before-connect", LineSize, Box, RowSpacing))
-	{
-		Box.VSplitMid(&Label, &Button);
-		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Execute before connecting"), FontSize, TEXTALIGN_ML);
-		static CLineInput s_LineInput(g_Config.m_QmExecuteOnConnect, sizeof(g_Config.m_QmExecuteOnConnect));
-		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, nullptr, EditBoxFontSize);
-	}
-	if(Flow.Control("on-connect", LineSize, Box, RowSpacing))
-	{
-		Box.VSplitMid(&Label, &Button);
-		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Execute on connect"), FontSize, TEXTALIGN_ML);
-		static CLineInput s_LineInput(g_Config.m_QmExecuteOnJoin, sizeof(g_Config.m_QmExecuteOnJoin));
-		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, nullptr, EditBoxFontSize);
-	}
-	if(Flow.Control("join-delay", LineSize, Button, RowSpacing))
-	{
-		const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
-		const IUiContext InputCtx = SettingsUiContext("tclient_slider_input", BodySize / ui_token::font::BODY);
-		DoBoundedTClientNumericField(*this, InputCtx, m_TClientSettingsTab, nullptr, g_Config.m_QmExecuteOnJoinDelay, Button, 140, 2000,
-			{.m_pLabel = Localize("Delay"), .m_pSuffix = "ms", .m_FontSize = BodySize, .m_ValueMultiplier = 20, .m_InputMin = 7, .m_InputMax = 50000});
-	}
-	if(MeasureScope)
-	{
-		CSettingsContentLayoutCache Cache;
-		return Cache.Resolve(vRows, Content.w, 0, {})->Height();
-	}
-	return Content.y - StartY;
+	DoSettingsSectionHeading(Ui(), Flow, "ddnet-join-commands", Localize("Execute on join"), Metrics);
+	const IUiContext InputCtx = SettingsUiContext("settings_ddnet_join_commands", Metrics.m_UiScale);
+	const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
+	const auto CommandRow = [&](const char *pId, const char *pLabel, CLineInput &Input, const char *pPlaceholder = nullptr) {
+		CUIRect Row, Label, Control;
+		if(!Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
+			return;
+		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+		DoSettingsLabel(SETTINGS_DDNET, DDNET_TAB_GENERAL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
+		ui_widget::InputField(InputCtx, &Input, Control, pPlaceholder, Metrics.m_BodySize);
+	};
+	static CLineInput s_BeforeConnect(g_Config.m_QmExecuteOnConnect, sizeof(g_Config.m_QmExecuteOnConnect));
+	static CLineInput s_OnConnect(g_Config.m_QmExecuteOnJoin, sizeof(g_Config.m_QmExecuteOnJoin));
+	static CLineInput s_RunOnJoinInput(g_Config.m_ClRunOnJoin, sizeof(g_Config.m_ClRunOnJoin));
+	CommandRow("before-connect", Localize("Execute before connecting"), s_BeforeConnect);
+	CommandRow("on-connect", Localize("Execute on connect"), s_OnConnect);
+	CUIRect Row;
+	if(Flow.Control("join-delay", Metrics.m_LineHeight, Row, Gap))
+		DoBoundedTClientNumericField(*this, InputCtx, DDNET_TAB_GENERAL, "join-delay", g_Config.m_QmExecuteOnJoinDelay, Row, 140, 2000,
+			{.m_pLabel = Localize("Delay"), .m_pSuffix = "ms", .m_FontSize = Metrics.m_BodySize, .m_ValueMultiplier = 20, .m_InputMin = 7, .m_InputMax = 50000}, SETTINGS_DDNET);
+	CommandRow("run-on-join-input", Localize("Run on join"), s_RunOnJoinInput, Localize("Chat command (e.g. showall 1)"));
 }
 
 float CMenus::LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render)

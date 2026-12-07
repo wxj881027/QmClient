@@ -49,12 +49,6 @@
 "Hook strength scope" limits which players get the marker, so pick "All" if it seems missing.
 == Zakres siły haka ogranicza, kto dostaje znacznik, więc wybierz Wszyscy, jeśli go nie widzisz.
 
-"Ingame mouse sens." changes your aim, so adjust it in small steps and test it on a warm-up map.
-== Czułość myszy (w grze) zmienia celowanie, więc zmieniaj ją małymi krokami i testuj na mapie rozgrzewkowej.
-
-"None" hides all name plates including your own team, so choose "Others" if you only want a cleaner screen.
-== Brak ukrywa wszystkie tabliczki, także twojej drużyny, więc wybierz Inni, jeśli chcesz tylko czystszy ekran.
-
 "Scoreboard filter" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty.
 == Filtr tabeli wyników zostawia tylko graczy o pasującej nazwie lub klanie; jeśli tabela wygląda na pustą, wyczyść filtr.
 
@@ -63,9 +57,6 @@
 
 "Switch weapon on pickup" grabs whatever you walk over, which can override the weapon you wanted to keep.
 == Przełącz broń po podniesieniu bierze każdą broń, na którą wejdziesz, i może podmienić tę, którą chciałeś zachować.
-
-"Use original style" hides the color and countdown options below it.
-== Przy włączonym używaj oryginalnego stylu opcje koloru i odliczania poniżej są ukryte.
 
 "X alignment hint with me" colors another player's X after it matches yours for the set "Detection time".
 == Podpowiedź wyrównania X ze mną koloruje X innego gracza, gdy przez ustawiony czas wykrywania pokrywa się z twoim.
@@ -486,9 +477,6 @@ A see-through panel looks fine in the menu but is hard to read in game, so check
 A Tee
 == Inny gracz
 
-A very large cursor can hide small UI elements underneath it.
-== Bardzo duży kursor może zasłaniać małe elementy interfejsu pod nim.
-
 A vote is currently active.
 == Głosowanie jest obecnie aktywne.
 
@@ -759,9 +747,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == Dodaje określony wpis wojny
 
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== Dodaje obrys skórkom, powoli przewija własne kolory Tee i rysuje cień za emotikonami.
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == Dodaje obramowanie, gradient, tęczę i poświatę do tekstu tabliczek, z osobnymi zakresami dla gry, obserwacji i dem.
 
@@ -773,9 +758,6 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Dodaje do HUD wiersze z czasem życia, liczbą uratowań i zamrożeń, proporcją haka lewo/prawo oraz pasek postępu mapy.
-
-Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status.
-== Dodaje do HUD wiersze ze stanem zablokowanych klawiszy, młotka, sterowania dummy i kopiowania dummy.
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Dodaje do tabeli wyników sprawdzanie punktów, wyświetlanie po śmierci, przewijanie na zatłoczonych serwerach i filtr po nazwie.
@@ -821,9 +803,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == Dostosowuje krycie nakładek encji.
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== Tutaj dostosujesz rozmiar czcionki i animację odbicia podpowiedzi. Tło podąża za kolorem warstwy wyskakujących okien.
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -926,9 +905,6 @@ All maps
 
 All players
 == Wszyscy gracze
-
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== Wszystkie pozostałe wiązania: tablica wyników, obserwacja, konsola, zrzuty ekranu, emotikony i narzędzia treningowe.
 
 All sounds
 == Wszystkie dźwięki
@@ -1545,9 +1521,6 @@ Automates what happens right after a hammer wakes your frozen tee: unspec, tee s
 Automatic (Shengyan service)
 == Automatycznie (usługa Shengyan)
 
-Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
-== Automatyczne odpowiedzi na czacie, gdy ktoś napisze ustawione słowo kluczowe, opcjonalnie wysyłane przez twojego dummy.
-
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 == Automatyczne dema, zrzuty na koniec gry i eksport CSV, ich limity plików i foldery zapisu oraz znak wodny na zrzutach.
 
@@ -2157,9 +2130,6 @@ Camera drift intensity (0-200)
 Camera drift smoothness (0=instant, 100=smoothest)
 == Płynność dryfu kamery (0=natychmiastowy, 100=najpłynniejszy)
 
-Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio.
-== Efekty kamery w grze: dryf kamery, FOV zależne od prędkości, natychmiastowe odwrócenie zoomu, skala interfejsu i stały współczynnik proporcji.
-
 Camera follow cursor dead zone
 == Strefa martwa podążania kamery za kursorem
 
@@ -2366,6 +2336,9 @@ Changes: %d
 
 Changing name to %s near finish
 == Zmiana nazwy na %s w pobliżu mety
+
+Character effects
+== Efekty postaci
 
 Chat
 == Czat
@@ -2574,6 +2547,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == Najpierw wybierz nazwę eksportu.
 
+Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+== Odliczanie przełącznika może podążać za Tee, pojawiać się na dynamicznej wyspie albo w obu miejscach.
+
 Choose Logo (PNG / WebP)
 == Wybierz logo (PNG / WebP)
 
@@ -2777,9 +2753,6 @@ Click the key field next to "Vote yes" and "Vote no" and press the key you want 
 
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
 == Kliknij pole klawisza obok akcji takiej jak Skok czy Hak i naciśnij wybrany klawisz; oczekujące pole przyjmie następny klawisz.
-
-Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
-== Kliknij pole klawisza obok akcji takiej jak Tablica wyników, Tryb obserwacji lub Menu kołowe i naciśnij wybrany klawisz.
 
 Click to add this community to favorites
 == Kliknij, aby dodać tę społeczność do ulubionych
@@ -3129,6 +3102,9 @@ Configure health, ammo, timer, and race HUD
 Configure HJ unfreeze assistance
 == Configure HJ unfreeze assistance
 
+Configure hook and switch countdowns
+== Ustawienia odliczania haka i przełączników
+
 Configure hook range and collision guide lines
 == Configure hook range and collision guide lines
 
@@ -3429,6 +3405,9 @@ Controller jitter tolerance
 Controls
 == Sterowanie
 
+Controls / Bindings
+== Sterowanie / klawisze
+
 Controls demo recording and playback behavior.
 == Steruje nagrywaniem i odtwarzaniem dem.
 
@@ -3440,9 +3419,6 @@ Controls laser shape, glow and animation.
 
 Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur.
 == Steruje kształtem i kolorami wspólnymi dla całego interfejsu: krzywa narożników, końce kapsuł, powierzchnie, kolor akcentu, tła kontrolek i warstw wysuwanych, tryb koloru tekstu i rozmycie.
-
-Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers.
-== Określa, co wyświetla się obok nazw innych graczy, np. tagi klanów, oznaczenia znajomych i identyfikatory klienta.
 
 Converse
 == Kontynuuj prywatną rozmowę
@@ -4476,9 +4452,6 @@ Do not show Tees visible on screen
 Do not translate server messages
 == Nie tłumacz wiadomości serwera
 
-Do not use it to spam: servers may punish repeated automatic messages.
-== Nie używaj tego do spamu: serwery mogą karać za powtarzane automatyczne wiadomości.
-
 Document too large for the editor (%d of %d bytes)
 == Dokument jest za duży dla edytora (%d z %d bajtów)
 
@@ -5034,9 +5007,6 @@ Edit player and dummy identity information
 Edit skin texture
 == Edytuj teksturę skina
 
-Edit the name and clan fields; the dummy keeps its own values.
-== Edytuj pola nazwy i klanu; dummy zachowuje własne wartości.
-
 Edit touch controls
 == Edytuj sterowanie dotykowe
 
@@ -5066,9 +5036,6 @@ Elastic back
 
 Elastic feel of the ESC menu sliding in from the top
 == Sprężystość menu ESC wysuwanego z góry
-
-Elements too close to the edges overlap on ultrawide screens.
-== Elementy zbyt blisko krawędzi nachodzą na siebie na ekranach ultrapanoramicznych.
 
 Elevated
 == Podwyższone
@@ -5487,12 +5454,6 @@ Enable Tee trail
 Enable tee trails
 == Włącz ślady tee
 
-Enable the badges you want; tune the nameplate size where it overlaps the game view.
-== Włącz wybrane odznaki; jeśli nachodzą na widok gry, dostosuj rozmiar tabliczki z nazwą.
-
-Enable the DDRace elements you use and set their scale.
-== Włącz używane elementy DDRace i ustaw ich skalę.
-
 Enable the effects you like; turn tiny Tees off if distant players become hard to see.
 == Włącz efekty, które lubisz; wyłącz maleńkie Tee, jeśli odlegli gracze stają się słabo widoczni.
 
@@ -5504,6 +5465,9 @@ Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then s
 
 Enable the guide line, then set its length, style and colors.
 == Włącz linię kolizji, a potem ustaw jej długość, styl i kolory.
+
+Enable the hook countdown to customize its size, colors, and endless-hook indicator.
+== Włącz odliczanie haka, aby dostosować rozmiar, kolory i wskaźnik nieskończonego haka.
 
 Enable the indicator; choose its distance mode and whether war-list players get a different color.
 == Włącz wskaźnik, wybierz tryb odległości oraz czy gracze z war-list mają dostawać inny kolor.
@@ -6084,9 +6048,6 @@ Fallback group
 Fast encode
 == Szybkie kodowanie
 
-Fast flashing colors are hard to read, so keep the speed moderate.
-== Szybko migające kolory są trudne do odczytania, więc utrzymuj umiarkowaną prędkość.
-
 Fast input
 == Szybkie wejście
 
@@ -6098,9 +6059,6 @@ Fast input changes how inputs are timed, so disable it if a server reports unusu
 
 Fast input others
 == Szybkie wejście innych
-
-Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line.
-== Gotowe klawisze do typowych akcji z dummy, celowania i ratunku: HDF, DF, celowanie pod 45 stopni, skoki i linia toru broni.
 
 Fast practice
 == Szybkie ćwiczenie
@@ -6314,9 +6272,6 @@ Flag grab: player side
 
 Flag returned
 == Flaga zwrócona
-
-Flags are cosmetic and can be hidden by other clients.
-== Flagi są wyłącznie ozdobne i inne klienty mogą je ukrywać.
 
 Flip:
 == Odwróć:
@@ -6638,9 +6593,6 @@ Fun
 
 Function row
 == Rząd funkcyjny
-
-Functions
-== Funkcje
 
 Game
 == Gra
@@ -9846,9 +9798,6 @@ Nameplate X alignment hint highlight color
 Nameplates
 == Tabliczki z nazwami
 
-Names are sent to the server and shown to other players.
-== Nazwy są wysyłane na serwer i widoczne dla innych graczy.
-
 Native scale (1.0)
 == Natywna skala (1.0)
 
@@ -10665,9 +10614,6 @@ Optional start and end time in seconds. Leave both empty to export the whole dem
 Options
 == Opcje
 
-Options here affect networking or identity; test on a server before using them in matches.
-== Opcje tutaj wpływają na sieć lub tożsamość; przetestuj je na serwerze, zanim użyjesz ich w meczach.
-
 Or visit DDNet.org
 == Lub odwiedź DDNet.org
 
@@ -11018,9 +10964,6 @@ Phrase
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Wybierz preset kolorów lub własny kolor, a następnie grubość zwykłą albo pogrubioną.
-
-Pick a country for each player.
-== Wybierz kraj dla każdego gracza.
 
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 == Wybierz rodzinę; jeśli oferuje kilka grubości, weź taką, która pozostaje czytelna przy małych rozmiarach.
@@ -13152,9 +13095,6 @@ Review and edit custom key bindings
 Review and reset changed configuration values
 == Review and reset changed configuration values
 
-Review the entries and change only what you understand; defaults are tuned for normal play.
-== Przejrzyj pozycje i zmieniaj tylko to, co rozumiesz; wartości domyślne są dobrane do normalnej gry.
-
 Reviews configuration values that differ from their defaults and resets them.
 == Przegląda wartości konfiguracji różne od domyślnych i przywraca je.
 
@@ -13292,9 +13232,6 @@ Run selected commands after joining a server
 
 Run server
 == Uruchom serwer
-
-Runs commands automatically when you connect to a server, split into a connect part and a join part.
-== Automatycznie wykonuje polecenia po połączeniu z serwerem, podzielone na część połączenia i część dołączania.
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == Uruchamia własną kopię mapy, a serwer zostawia twojego prawdziwego Tee tam, gdzie wszedłeś; w zestawie czas przejazdu i klawisze komend praktyki.
@@ -13755,9 +13692,6 @@ Selecting download source...
 Selection
 == Wybór
 
-Selects the country flag shown for you and for the dummy.
-== Wybiera flagę kraju wyświetlaną przy tobie i przy dummy.
-
 Self
 == Ja
 
@@ -13838,9 +13772,6 @@ Sends a command to the antibot
 
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 == Wysyła zapisany plik .map z klienta na publiczny serwer testowy i pokazuje postęp oraz błędy.
-
-Sends an automatic chat reply when someone whispers you while you are muted or away.
-== Wysyła automatyczną odpowiedź na czacie, gdy ktoś szepcze do ciebie, gdy jesteś wyciszony lub nieobecny.
 
 Separate Dynamic Island
 == Oddziel Dynamic Island
@@ -14040,14 +13971,8 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == Ustaw jeden z dwóch trybów ratunku (auto lub manualny). Wyświetla bieżący tryb, jeśli nie podano argumentów
 
-Sets player and dummy name, clan and identity information.
-== Ustawia nazwę gracza i dummy, klan oraz dane tożsamości.
-
 Sets the position, size and text style of the status bar.
 == Ustawia położenie, rozmiar i styl tekstu paska statusu.
-
-Sets the scale of the in-game cursor.
-== Ustawia skalę kursora w grze.
 
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 == Ustawia rozmiar gotowego wideo; opcja „Jak okno" bierze bieżącą rozdzielczość renderowania.
@@ -15939,12 +15864,6 @@ Start skin queue from a random position when entering a map
 Start the export paused
 == Rozpocznij eksport wstrzymany
 
-Start with one or two rows; all four at once crowd the corner during a run.
-== Zacznij od jednego lub dwóch wierszy; wszystkie cztery naraz zapełniają róg podczas przejścia.
-
-Starts Steam automatically when the client is launched from outside, so Steam records your playtime.
-== Uruchamia Steam automatycznie, gdy klient jest startowany z zewnątrz, aby Steam zapisywał czas gry.
-
 Statboard
 == Tablica statystyk
 
@@ -16761,17 +16680,11 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == FPS, z jakim rejestrator powinien nagrywać powtórkę.
 
-The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
-== Klawisz wyrzutni tylko przełącza tryb wystrzeliwania; samą emotikonę nadal wybierasz zwykłym klawiszem emotikon.
-
 The list only affects your client and is not shared with other players.
 == Lista działa tylko w twoim kliencie i nie jest udostępniana innym graczom.
 
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == Wygląd i działanie paska kandydatów IME, który pojawia się przy pisaniu po chińsku, japońsku lub koreańsku na czacie.
-
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== Wygląd dymków pomocy pojawiających się po najechaniu na przyciski, ustawienia i wiersze przypisań.
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Pasek postępu mapy wypełnia się tylko na mapach Gores; pozostałe trzy wiersze działają na każdym serwerze.
@@ -16814,9 +16727,6 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == Serwer odrzucił przesłanie mapy.
-
-The two keys that cast your vote: one for yes and one for no.
-== Dwa klawisze oddające twój głos: jeden za, drugi przeciw.
 
 The watermarked screenshot was saved next to the original
 == Zrzut z dodanym znakiem wodnym zapisano obok oryginału
@@ -17124,6 +17034,9 @@ Timer is displayed in %s
 Timer isn't displayed.
 == Licznik czasu nie jest wyświetlany.
 
+Timers
+== Odliczanie
+
 Timestamp
 == Znacznik czasu
 
@@ -17366,6 +17279,9 @@ Too many translation tasks
 
 Toolbox page
 == Strona skrzynki narzędziowej
+
+Tools
+== Narzędzia
 
 Tooltip bounce animation
 == Sprężysta animacja podpowiedzi
@@ -17640,9 +17556,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == Włącz pokazuj własne współrzędne lub pokazuj współrzędne innych graczy, a potem wybierz pokazuj X i pokazuj Y.
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== Włącz obrys skórki własnej i dummy lub obrys skórki innych graczy, potem ustaw grubość i krycie; cykliczna zmiana odcienia Tee ożywia własne kolory.
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == Włącz wygładzanie kamery swobodnego oglądania i ustaw kinowe wygładzenie: niskie reaguje żwawo, wysokie płynie wolno.
 
@@ -17681,9 +17594,6 @@ Turns on voice chat and sets your microphone, playback volume, voice activation 
 
 Tutorial
 == Samouczek
-
-Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
-== Dostraja górną pigułkę HUD i jej dodatki: kolor tła, drużynę, tytuł utworu, odliczania haka i przełączania.
 
 Twinkle strength
 == Siła migotania
@@ -18023,9 +17933,6 @@ Unterminated quote
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == Odznacz „Pokaż duże emotikony innych graczy" lub „Pokaż wystrzelone emotikony innych graczy", aby zmniejszyć bałagan; kliknij klawisz wyrzutni emotikonów, aby przypisać klawisz przełączający tryb wystrzeliwania.
-
-Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
-== Odznacz używaj oryginalnego stylu, aby przejść do koloru tła, opcji odliczania i zawsze pokazuj tytuł oraz wykonawcę; pokazuj drużynę działa w obu stylach.
 
 Untitled
 == Bez tytułu
@@ -18603,9 +18510,6 @@ Vote yes
 Vote yes/no
 == Głosuj tak/nie
 
-Votes often appear while you are still moving, so keep both keys easy to reach.
-== Głosowania pojawiają się często, gdy wciąż się ruszasz, więc trzymaj oba klawisze pod ręką.
-
 Voting
 == Głosowanie
 
@@ -18761,9 +18665,6 @@ Weapon switch rotation
 
 Weapon teleport
 == Teleportacja bronią
-
-Weapon Trajectory
-== Trajektoria broni
 
 Weapon trajectory
 == Trajektoria broni
@@ -19049,9 +18950,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == Napisz opis tutaj
-
-Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized.
-== Wpisz treść odpowiedzi; wybierz, czy ma działać dla wyciszonych graczy i czy panel ma startować zminimalizowany.
 
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 == Pisze wiadomość na czacie i opcjonalnie wysyła emotikonę, gdy twój tee ginie w wodzie.
@@ -19649,28 +19547,12 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == Zakres dotyczy kolorów Tee i ikon. Każdą ikonę można włączać niezależnie od wyświetlania klawiszy kierunku.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== Limity częstotliwości aktualizacji i klatek przeniesiono na stronę Grafiki; należą one do ustawień renderowania, nie tutaj.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== Zaznacz „Pomiń menu główne” i użyj „Pliku ustawień” lub „Katalogu motywów”, aby otworzyć te lokalizacje.
-
-[card-wiki]
-Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
-== Na słabszych komputerach wyłącz: karty otwierają się i przewijają natychmiast. Kształt kursora jest tylko estetyczny: wszystkie trzy style mieszczą się w tej samej komórce znaku.
-
-[card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == Włącz „Efekty tekstowe tabliczki z nazwą”, otwórz „Ustawienia osobiste”, a następnie włącz „Obramowanie”, „Gradient”, „Tęcza” lub „Poświata” i ustaw odpowiednie zakresy i kolory.
 
 [card-wiki]
 Use cl_show_perf 1 to show the panel.
 == Wpisz cl_show_perf 1, aby wyświetlić panel.
-
-[card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== Pomijanie menu głównego, tagi map społeczności, raporty o awariach przy starcie oraz foldery ustawień, zapisów i motywów.
 
 [Collision hitbox]
 All players
@@ -19871,6 +19753,18 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Użyj akcji
+
+[Settings tab]
+Gameplay
+== Rozgrywka
+
+[Settings tab]
+Profiles
+== Profile
+
+[Settings tab]
+Social
+== Społecznościowe
 
 [Show name plates]
 All

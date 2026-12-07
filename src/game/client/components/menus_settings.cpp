@@ -30,6 +30,7 @@
 #include <game/client/QmUi/QmLocalizedLabels.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SecondaryPanel.h>
+#include <game/client/QmUi/SettingsSearchReveal.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
@@ -305,7 +306,7 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 	CardBuild.m_Metrics = GeneralMetrics;
 	CardBuild.m_UiContext = GeneralCardCtx;
 	const auto BuildDefinitions = [CardBuild](std::vector<SSettingsCardDefinition> &vCards) {
-		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::GeneralCardStableIds(), vCards);
+		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::CatalogPageStableIds("general"), vCards);
 	};
 	const uint64_t GeneralToggleMask = qm_card_catalog::GeneralMeasureContentRevision();
 	const uint64_t GeneralLayoutRevision = ResolveSettingsGeneralLayoutRevision(RenderOnly, GeneralToggleMask, MainView.h, (int)g_Localization.Languages().size(), (int)GameClient()->m_MenuBackground.GetThemes().size());
@@ -536,10 +537,8 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 	CUIRect ClanInput = Fields.m_ClanInput;
 	CUIRect FlagButton = Fields.m_FlagButton;
 
-	CUIElement &NameLabelElement = SettingsTextElement(SETTINGS_TEE, -1, "tee-name-label");
-	DoSettingsLabelStreamed(NameLabelElement, &NameLabel, Localize("Name"), BodySize, TEXTALIGN_ML);
-	CUIElement &ClanLabelElement = SettingsTextElement(SETTINGS_TEE, -1, "tee-clan-label");
-	DoSettingsLabelStreamed(ClanLabelElement, &ClanLabel, Localize("Clan"), BodySize, TEXTALIGN_ML);
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-name-label", &NameLabel, Localize("Name"), BodySize, TEXTALIGN_ML);
+	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-clan-label", &ClanLabel, Localize("Clan"), BodySize, TEXTALIGN_ML);
 	IUiContext TeeIdentityTextInputCtx;
 	TeeIdentityTextInputCtx.m_pUi = Ui();
 	TeeIdentityTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
@@ -564,7 +563,10 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 		const CUIRect PanelRect = ResolveSettingsSecondaryPanelRect(*Ui()->Screen());
 		Ui()->DoPopupMenu(&s_PopupCountryId, FlagButton.x, FlagButton.y + FlagButton.h, PanelRect.w, PanelRect.h, &s_PopupCountryContext, PopupSettingsCountrySelection, PopupProps);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_FlagButton, &FlagButton, Localize("Choose country flag"));
+	const char *pFlagLabel = Localize("Choose country flag");
+	GameClient()->m_Tooltips.DoToolTip(&s_FlagButton, &FlagButton, pFlagLabel);
+	if(!m_MenuTextPlanCollecting && qm_settings_reveal::OnRow(m_Dummy ? "dummy_country" : "player_country", pFlagLabel, FlagButton))
+		FlagButton.Draw(ResolveConfiguredAccentColor(), IGraphics::CORNER_ALL, ui_token::radius::BASE);
 
 	CUIRect FlagIcon = FlagButton;
 	const float OldWidth = FlagIcon.w;
@@ -608,17 +610,21 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	const bool RenderOnly = Ui()->RenderOnly();
 	const SSettingsSubTabLayoutFrame SubTabs = ResolveSettingsSubTabLayout(MainView, Metrics.m_UiScale);
 	MainView = SubTabs.m_ContentRect;
-	CUIRect TabBar = SubTabs.m_TabBarRect;
-	TabBar.w = std::min(TabBar.w, 280.0f * Metrics.m_UiScale);
-	CUIRect aTabs[2];
-	TabBar.VSplitMid(&aTabs[0], &aTabs[1]);
-	static CButtonContainer s_aTabs[2];
-	const char *apLabels[] = {Localize("Tee"), Localize("Profiles")};
-	m_TeeSettingsSubTab = ui_widget::CapsuleTabBar(TabBarUiContext(), MakeUiScopeHash("settings_tee_sub_tabs_capsule"), aTabs, std::size(aTabs), m_TeeSettingsSubTab, SettingsCapsuleTabBarStyle());
-	for(int Tab = 0; Tab < 2; ++Tab)
-	{
-		DoButton_MenuTab(&s_aTabs[Tab], apLabels[Tab], m_TeeSettingsSubTab == Tab, &aTabs[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
-	}
+	const float TabWidth = SubTabs.m_TabBarRect.w / NUMBER_OF_TEE_TABS;
+	CUIRect aTabs[NUMBER_OF_TEE_TABS];
+	CUIRect Remaining = SubTabs.m_TabBarRect;
+	for(CUIRect &Slot : aTabs)
+		Remaining.VSplitLeft(TabWidth, &Slot, &Remaining);
+	static CButtonContainer s_aTabs[NUMBER_OF_TEE_TABS];
+	const char *const apLabels[] = {Localize("Tee"), Localize("Character effects"), Localize("Profiles", "Settings tab")};
+	static_assert(std::size(apLabels) == NUMBER_OF_TEE_TABS);
+	const int ActiveTab = std::clamp(m_TeeSettingsSubTab, 0, NUMBER_OF_TEE_TABS - 1);
+	const int SelectedTab = ui_widget::CapsuleTabBar(TabBarUiContext(), MakeUiScopeHash("settings_tee_sub_tabs_capsule"), aTabs, NUMBER_OF_TEE_TABS, ActiveTab, SettingsCapsuleTabBarStyle());
+	const int Tab = RenderOnly ? ActiveTab : SelectedTab;
+	if(!RenderOnly)
+		m_TeeSettingsSubTab = Tab;
+	for(int Index = 0; Index < NUMBER_OF_TEE_TABS; ++Index)
+		DoButton_MenuTab(&s_aTabs[Index], apLabels[Index], Tab == Index, &aTabs[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * Metrics.m_UiScale, true);
 	if(!m_MenuTextPlanCollecting && !Ui()->MeasurementOnly())
 	{
 		const uint64_t DisplayKey = (static_cast<uint64_t>(SETTINGS_TEE) << 32) | static_cast<uint64_t>(m_TeeSettingsSubTab + 1);
@@ -628,10 +634,20 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			m_TeeEntranceStartTime = time_get();
 		}
 	}
-	if(m_TeeSettingsSubTab == 1)
+	if(Tab != TEE_TAB_TEE)
 	{
-		CommitSettingsTeeSkinEdits();
-		RenderSettingsTClientProfiles(MainView);
+		if(!RenderOnly)
+			CommitSettingsTeeSkinEdits();
+		if(Tab == TEE_TAB_EFFECTS)
+			RenderSettingsCatalogPage(MainView, "tee-effects", RenderOnly);
+		else
+			RenderSettingsTClientProfiles(MainView, RenderOnly);
+		return;
+	}
+
+	if(Client()->IsSixup())
+	{
+		RenderSettingsTee7(MainView);
 		return;
 	}
 
@@ -1090,14 +1106,12 @@ void CMenus::RenderSettings(CUIRect MainView)
 		SelectSettingsPage(g_Config.m_UiSettingsPage);
 	}
 	if(g_Config.m_UiSettingsPage == SETTINGS_CONFIGS)
-	{
-		g_Config.m_UiSettingsPage = SETTINGS_QMCLIENT;
-		m_QmClientSettingsTab = QMCLIENT_SETTINGS_TAB_CONFIG;
-	}
-	else
-	{
-		g_Config.m_UiSettingsPage = SettingsCanonicalPage(g_Config.m_UiSettingsPage);
-	}
+		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CONFIGS);
+	else if(g_Config.m_UiSettingsPage == SETTINGS_PROFILES)
+		m_TeeSettingsSubTab = TEE_TAB_PROFILES;
+	else if(g_Config.m_UiSettingsPage == SETTINGS_PLAYER)
+		m_TeeSettingsSubTab = TEE_TAB_TEE;
+	g_Config.m_UiSettingsPage = SettingsCanonicalPage(g_Config.m_UiSettingsPage);
 	if(!CollectingMenuTextPlan && g_Config.m_UiSettingsPage != SETTINGS_SOUND && (m_AudioPackEditorState.m_Open || m_AudioPackEditorState.m_Initialized))
 		AudioPackEditorClose();
 
@@ -1239,8 +1253,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 			LogPerfStage(Client(), "settings_tabbar", StageTimer.ElapsedMs(), false, aTabBarExtra);
 		}
 	}
-	const uint64_t SettingsDisplayViewKey = ResolveSettingsCardDisplayViewKey(g_Config.m_UiSettingsPage, m_Dummy ? 1 : 0, m_AppearanceSettingsTab, m_TClientSettingsTab, m_QmClientSettingsTab, m_CreditsSettingsTab, g_Config.m_QmDdnetTab);
-	if(!CollectingMenuTextPlan && !Ui()->MeasurementOnly() && g_Config.m_UiSettingsPage != SETTINGS_TEE && m_SettingsCardDeckDisplayState.EnterView(SettingsDisplayViewKey))
+	if(!CollectingMenuTextPlan && !Ui()->MeasurementOnly() && g_Config.m_UiSettingsPage != SETTINGS_TEE && m_SettingsCardDeckDisplayState.EnterView(CurrentSettingsCardDisplayViewKey()))
 	{
 		m_SettingsCardDeck.BeginDisplayCycle(++m_SettingsCardDeckDisplayCycle, true);
 		// 视图进入即请求自动聚焦：页号比较依赖 s_PrevSettingsPage 这个跨帧静态，
@@ -1310,16 +1323,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 		const int PreviousTextContextTab = m_SettingsTextContextTab;
 		const int PreviousTextContextSubtab = m_SettingsTextContextSubtab;
 		m_SettingsTextContextPage = g_Config.m_UiSettingsPage;
-		if(g_Config.m_UiSettingsPage == SETTINGS_TCLIENT)
-			m_SettingsTextContextTab = m_TClientSettingsTab;
-		else if(g_Config.m_UiSettingsPage == SETTINGS_QMCLIENT)
-			m_SettingsTextContextTab = m_QmClientSettingsTab;
-		else if(g_Config.m_UiSettingsPage == SETTINGS_CONTROLS)
-			m_SettingsTextContextTab = static_cast<int>(m_MenusSettingsControls.m_Tab);
-		else if(g_Config.m_UiSettingsPage == SETTINGS_TEE)
-			m_SettingsTextContextTab = m_TeeSettingsSubTab * 2 + (m_Dummy ? 1 : 0);
-		else
-			m_SettingsTextContextTab = -1;
+		m_SettingsTextContextTab = SettingsTextPlanVisibleContext(false)[2];
 		m_SettingsTextContextSubtab = m_SettingsTextContextTab;
 		int NumSections = 0;
 		int NumSectionsVisible = 0;
@@ -1333,10 +1337,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 		{
 			if(!CollectingMenuTextPlan)
 				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_TEE);
-			if(Client()->IsSixup())
-				RenderSettingsTee7(ContentView);
-			else
-				RenderSettingsTee(ContentView);
+			RenderSettingsTee(ContentView);
 		}
 		else if(g_Config.m_UiSettingsPage == SETTINGS_APPEARANCE)
 		{
@@ -1401,12 +1402,6 @@ void CMenus::RenderSettings(CUIRect MainView)
 			if(!CollectingMenuTextPlan)
 				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_RESERVED1);
 			RenderSettingsContributors(ContentView, CollectingMenuTextPlan);
-		}
-		else if(g_Config.m_UiSettingsPage == SETTINGS_PROFILES)
-		{
-			if(!CollectingMenuTextPlan)
-				GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_RESERVED1);
-			RenderSettingsTClientProfiles(ContentView);
 		}
 		else
 		{

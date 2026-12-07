@@ -22,17 +22,14 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 	if(!ReadOnly)
 		EnsureSettingsBindCache();
 
-	const CTClientCardMetricsScope PageMetrics(ResolveSettingsContentMetrics(MainView.w));
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(MainView.w);
+	const CTClientCardMetricsScope PageMetrics(Metrics);
 	CPerfTimer RenderTimer;
 	if(!ReadOnly)
 		AdvancePreviewTime(Client()->RenderFrameTime());
 
 	CUIRect TabBar;
-	int ActiveTab = m_TClientSettingsTab;
-	if(ActiveTab < 0 || ActiveTab >= NUMBER_OF_TCLIENT_TABS)
-		ActiveTab = TCLIENT_TAB_SETTINGS;
-	if(!ReadOnly)
-		m_TClientSettingsTab = ActiveTab;
+	const int ActiveTab = ResolveTClientSettingsTab(m_TClientSettingsTab);
 
 	MainView = TClientSettingsContentView(MainView, &TabBar);
 	const float TabWidth = TabBar.w / (float)NUMBER_OF_TCLIENT_TABS;
@@ -42,7 +39,6 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 	static CQmLocalizedLabelCache s_TClientTabNames;
 	const bool TabNamesRefreshed = s_TClientTabNames.Refresh(g_Config.m_ClLanguagefile,
 		{
-			Localizable("Settings"),
 			Localizable("Bind Menus"),
 			Localizable("War List"),
 			Localizable("Chat Binds"),
@@ -53,37 +49,16 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 		InvalidateTClientSettingsRuntimeCacheSections(ESettingsCacheDirtyReason::LANGUAGE);
 	}
 
-	// 胶囊 Tabbar：可见页签槽位先算完，再画容器与滑块，最后画页签文字。
-	CUIRect aTClientTabSlots[NUMBER_OF_TCLIENT_TABS];
-	int aTClientTabPages[NUMBER_OF_TCLIENT_TABS];
-	int NumTClientTabs = 0;
-	int ActiveTClientTab = -1;
-	{
-		CUIRect TabsRemainder = TabBar;
-		for(int Tab = 0; Tab < NUMBER_OF_TCLIENT_TABS; ++Tab)
-		{
-			TabsRemainder.VSplitLeft(TabWidth, &aTClientTabSlots[NumTClientTabs], &TabsRemainder);
-			aTClientTabPages[NumTClientTabs] = Tab;
-			if(ActiveTab == Tab)
-				ActiveTClientTab = NumTClientTabs;
-			++NumTClientTabs;
-		}
-	}
-	if(NumTClientTabs > 0)
-	{
-		const IUiContext TClientTabBarCtx = TabBarUiContext();
-		const int SelectedTab = ui_widget::CapsuleTabBar(TClientTabBarCtx, MakeUiScopeHash("settings_tclient_tabs_capsule"), aTClientTabSlots, NumTClientTabs, ActiveTClientTab, SettingsCapsuleTabBarStyle());
-		if(!ReadOnly && SelectedTab >= 0)
-		{
-			ActiveTab = aTClientTabPages[SelectedTab];
-			m_TClientSettingsTab = ActiveTab;
-		}
-		for(int TabIndex = 0; TabIndex < NumTClientTabs; ++TabIndex)
-		{
-			const int Tab = aTClientTabPages[TabIndex];
-			DoButton_MenuTab(&s_aPageTabs[Tab], s_TClientTabNames.Get(Tab), ActiveTab == Tab, &aTClientTabSlots[TabIndex], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
-		}
-	}
+	CUIRect aTabSlots[NUMBER_OF_TCLIENT_TABS];
+	CUIRect Remaining = TabBar;
+	for(CUIRect &Slot : aTabSlots)
+		Remaining.VSplitLeft(TabWidth, &Slot, &Remaining);
+	const int SelectedTab = ui_widget::CapsuleTabBar(TabBarUiContext(), MakeUiScopeHash("settings_tclient_tabs_capsule"), aTabSlots, NUMBER_OF_TCLIENT_TABS, ActiveTab, SettingsCapsuleTabBarStyle());
+	const int Tab = !ReadOnly && SelectedTab >= 0 ? SelectedTab : ActiveTab;
+	if(!ReadOnly)
+		m_TClientSettingsTab = Tab;
+	for(int Index = 0; Index < NUMBER_OF_TCLIENT_TABS; ++Index)
+		DoButton_MenuTab(&s_aPageTabs[Index], s_TClientTabNames.Get(Index), Tab == Index, &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * Metrics.m_UiScale, true);
 
 	CUIRect ContentView = MainView;
 	// 子 Tab 的入场由设置 Card Deck 统一处理，避免和页面级位移动效叠加。
@@ -91,23 +66,18 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 
 	{
 		CPerfTimer StageTimer;
-		if(ActiveTab == TCLIENT_TAB_SETTINGS)
+		switch(Tab)
 		{
-			RenderSettingsTClientSettings(ContentView, ReadOnly);
+		case TCLIENT_TAB_BINDWHEEL: RenderSettingsTClientBindWheel(ContentView, ReadOnly); break;
+		case TCLIENT_TAB_WARLIST: RenderSettingsTClientWarList(ContentView, ReadOnly); break;
+		case TCLIENT_TAB_BINDCHAT: RenderSettingsTClientChatBinds(ContentView, ReadOnly); break;
+		case TCLIENT_TAB_STATUSBAR: RenderSettingsTClientStatusBar(ContentView, ReadOnly); break;
 		}
-		if(ActiveTab == TCLIENT_TAB_BINDCHAT)
-			RenderSettingsTClientChatBinds(ContentView, ReadOnly);
-		if(ActiveTab == TCLIENT_TAB_BINDWHEEL)
-			RenderSettingsTClientBindWheel(ContentView, ReadOnly);
-		if(ActiveTab == TCLIENT_TAB_WARLIST)
-			RenderSettingsTClientWarList(ContentView, ReadOnly);
-		if(ActiveTab == TCLIENT_TAB_STATUSBAR)
-			RenderSettingsTClientStatusBar(ContentView, ReadOnly);
 		char aExtra[96];
-		str_format(aExtra, sizeof(aExtra), "tab=%d transition=%d", ActiveTab, TransitionActive ? 1 : 0);
+		str_format(aExtra, sizeof(aExtra), "tab=%d transition=%d", Tab, TransitionActive ? 1 : 0);
 		LogTClientPerfStageEx("tclient_tab", nullptr, ETClientSettingsPerfStage::TAB_SHELL, StageTimer.ElapsedMs(), TransitionActive, aExtra);
 		const char *pTabShellStage = nullptr;
-		switch(ActiveTab)
+		switch(Tab)
 		{
 		case TCLIENT_TAB_BINDCHAT: pTabShellStage = "tclient_tab_3_shell"; break;
 		case TCLIENT_TAB_STATUSBAR: pTabShellStage = "tclient_tab_4_shell"; break;
@@ -119,18 +89,13 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 	}
 
 	char aExtra[96];
-	str_format(aExtra, sizeof(aExtra), "tab=%d transition=%d", ActiveTab, TransitionActive ? 1 : 0);
+	str_format(aExtra, sizeof(aExtra), "tab=%d transition=%d", Tab, TransitionActive ? 1 : 0);
 	LogTClientPerfStage("tclient_page_total", RenderTimer.ElapsedMs(), false, aExtra);
 	if(!ReadOnly)
 	{
-		m_SettingsRuntimeMetadata.m_LastTClientTab = ActiveTab;
+		m_SettingsRuntimeMetadata.m_LastTClientTab = Tab;
 		m_SettingsRuntimeMetadata.m_Valid = true;
 	}
-}
-
-void CMenus::RenderSettingsTClientSettings(CUIRect MainView, bool PrewarmOnly)
-{
-	RenderSettingsCatalogPage(MainView, "tclient", PrewarmOnly);
 }
 
 void CMenus::RenderSettingsTClientBindWheel(CUIRect MainView, bool PrewarmOnly)
@@ -156,9 +121,4 @@ void CMenus::RenderSettingsTClientStatusBar(CUIRect MainView, bool PrewarmOnly)
 void CMenus::RenderSettingsTClientProfiles(CUIRect MainView, bool PrewarmOnly)
 {
 	RenderSettingsCatalogPage(MainView, "tclient-profiles", PrewarmOnly);
-}
-
-void CMenus::RenderSettingsTClientConfigs(CUIRect MainView, bool PrewarmOnly)
-{
-	RenderSettingsCatalogPage(MainView, "tclient-configs", PrewarmOnly);
 }

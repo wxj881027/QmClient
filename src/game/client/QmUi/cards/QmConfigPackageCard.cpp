@@ -14,6 +14,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
+#include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/config_package.h>
 #include <game/client/components/tooltips.h>
@@ -249,6 +250,8 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aFileWidths[LeftId / 2], Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
 			Left = Actions.m_aButtons[0];
 			Right = Actions.m_aButtons[1];
+			if(pTooltips != nullptr && LeftDomain == ConfigDomain::QMCLIENT)
+				pTooltips->DoToolTipForRect(&State.m_aButtons[LeftId], &Left, Localize("Open the settings file"));
 			const auto Open = [&](ConfigDomain Domain) {
 				const char *pPath = s_aConfigDomains[Domain].m_aConfigPath;
 				if(!pMenus->Storage()->FileExists(pPath, IStorage::TYPE_SAVE) || !ViewPath(pPath))
@@ -261,6 +264,27 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 		};
 		RowAction("config-files-primary", 1, [&](CUIRect Rect) { FileButtons(Rect, 0, 1, ConfigDomain::QMCLIENT, ConfigDomain::TCLIENTPROFILES, Localize("QmClient Settings"), Localize("Profiles")); });
 		RowAction("config-files-secondary", 1, [&](CUIRect Rect) { FileButtons(Rect, 2, 3, ConfigDomain::TCLIENTWARLIST, ConfigDomain::TCLIENTCHATBINDS, Localize("War List"), Localize("Chat Binds")); });
+		const auto OpenShortcut = [&](CButtonContainer &Id, const char *pTextId, const char *pLabel, const char *pPath, bool CreateDirectory, const char *pTooltip, const CUIRect &Rect) {
+			if(pTooltips != nullptr)
+				pTooltips->DoToolTipForRect(&Id, &Rect, pTooltip);
+			if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &Id, pTextId, pLabel, 0, &Rect, Metrics) && Interactive)
+			{
+				if(CreateDirectory)
+					pMenus->Storage()->CreateFolder(pPath, IStorage::TYPE_SAVE);
+				ViewPath(pPath);
+			}
+		};
+		static CButtonContainer s_SavesButtonId, s_ConfigDirButtonId, s_ThemesDirButtonId;
+		RowAction("config-files-saves", 1, [&](CUIRect Rect) {
+			OpenShortcut(s_SavesButtonId, "general-saves-file", Localize("Saves file"), SAVES_FILE, false, Localize("Open the saves file"), Rect);
+		});
+		RowAction("general-directories", 1, [&](CUIRect Rect) {
+			static ui_widget::SSettingsActionGroupState s_DirectoryWidths;
+			const char *apLabels[] = {Localize("Config directory"), Localize("Themes directory")};
+			const auto Actions = ui_widget::PrepareSettingsActionGroup(*pUi, s_DirectoryWidths, Rect, apLabels, 2, Metrics, ESettingsActionGroupWidth::FILL);
+			OpenShortcut(s_ConfigDirButtonId, "general-config-directory", apLabels[0], "", false, Localize("Open the directory that contains the configuration and user files"), Actions.m_aButtons[0]);
+			OpenShortcut(s_ThemesDirButtonId, "general-themes-directory", apLabels[1], "themes", true, Localize("Open the directory to add custom themes"), Actions.m_aButtons[1]);
+		});
 		RowAction("config-package-toggle", 1, [&](CUIRect Rect) {
 			if(Button(4, "config-package-manager", Localize("Configuration packages"), Rect, State.m_Open))
 			{

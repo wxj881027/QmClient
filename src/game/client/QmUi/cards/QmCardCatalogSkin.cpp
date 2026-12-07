@@ -1,5 +1,4 @@
 #include "QmCardCatalogInternal.h"
-#include "QmCardCatalogSkinMetrics.h"
 
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
@@ -66,18 +65,6 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		g_Config.m_ClShowNinja ^= 1;
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinOutlineLocal, "Skin outline for self and dummy", Localize("Skin outline for self and dummy"), &g_Config.m_QmSkinOutlineLocal);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinOutlineOthers, "Skin outline for other players", Localize("Skin outline for other players"), &g_Config.m_QmSkinOutlineOthers);
-	CUIRect HueToggle;
-	// 上面的勾选行和这里的色相开关都用同一条规则：行自己声明行距，行后不再补 Space。
-	if(Flow.Control("Cycle custom Tee hue", LineHeight, HueToggle, ui_token::settings::RowGap(LineSpacing)))
-	{
-		if(DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), g_Config.m_QmCycleTeeHue, &HueToggle) && Flow.Input() && !Ui()->RenderOnly())
-			g_Config.m_QmCycleTeeHue ^= 1;
-		char aHueTooltip[512];
-		str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
-		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmCycleTeeHue, &HueToggle, aHueTooltip);
-	}
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmHammerSwapSkin, "Hammer skin steal", Localize("Hammer skin steal"), &g_Config.m_QmHammerSwapSkin);
 	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinChangeTransition, "Skin transition animation", Localize("Skin transition animation"), &g_Config.m_QmSkinChangeTransition);
 	const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue) {
@@ -109,44 +96,25 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		return;
 	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
+	CUIRect OutlineColor;
+	if(Flow.Control("skin-outline-color", Metrics.m_ButtonHeight, OutlineColor, ui_token::settings::RowGap(LineSpacing)))
 	{
-		CUIRect Details;
-		if(!Flow.Control("skin-appearance-details", ResolveQmVisualSkinAppearanceHeight(Metrics, Content.w), Details))
-			return;
-		const CSettingsContentLayoutScope InternalGeometry;
-		const SSettingsSkinAppearanceLayout Layout = ResolveSettingsSkinAppearanceLayout(Details, Metrics);
-		CUIRect Outline = Layout.m_Outline;
-		CUIRect Hue = Layout.m_Hue;
-		CUIRect Shadow = Layout.m_Shadow;
-		const auto Slider = [&](CUIRect &Group, const char *pId, const char *pText, const void *pSliderId, int *pValue, int Min, int Max, const char *pSuffix) {
-			CUIRect Row, Label, Control;
-			ConsumeSettingsControlRow(Group, CurrentSettingsContentMetrics(), &Row);
-			Group.HSplitTop(LineSpacing, nullptr, &Group);
-			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
-			SLabelProperties Props;
-			Props.m_DisallowNewline = true;
-			Props.m_StopAtEnd = true;
-			Props.m_MinimumFontSize = 6.0f;
-			Props.m_MaxWidth = Label.w;
-			RenderQmVisualLabel(pId, &Label, pText, BodySize, TEXTALIGN_ML, Props);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pSliderId, &Row, pValue, &Label);
-			RenderQmSettingsSliderWithValueInput(pSliderId, Control, pValue, Min, Max, pSuffix, PrewarmOnly);
-		};
 		static CButtonContainer s_OutlineColor;
-		DoLine_ColorPicker(&s_OutlineColor, Metrics, &Outline, Localize("Skin outline color"), &g_Config.m_QmSkinOutlineColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmSkinOutlineColor)), false);
-		static int s_WidthId, s_AlphaId;
-		Slider(Outline, "qmclient-skin-outline-width", Localize("Skin outline width"), &s_WidthId, &g_Config.m_QmSkinOutlineWidth, 1, 6, "");
-		Slider(Outline, "qmclient-skin-outline-opacity", Localize("Skin outline opacity"), &s_AlphaId, &g_Config.m_QmSkinOutlineAlpha, 0, 100, "%");
-
-		static int s_HueSpeedId;
-		int DisabledSpeed = g_Config.m_QmCycleTeeHueSpeed;
-		if(!g_Config.m_QmCycleTeeHue)
-			TextRender()->TextColor(ColorRGBA(0.8f, 0.8f, 0.8f, 0.55f));
-		Slider(Hue, "qmclient-cycle-tee-hue-speed", Localize("Hue speed"), &s_HueSpeedId, g_Config.m_QmCycleTeeHue ? &g_Config.m_QmCycleTeeHueSpeed : &DisabledSpeed, 0, 360, "°/s");
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		static int s_ProjectileDurationId;
-		Slider(Shadow, "qmclient-emoticon-projectile-duration", Localize("Emoticon projectile duration"), &s_ProjectileDurationId, &g_Config.m_QmEmoticonProjectileDuration, 1, 10, " s");
+		DoLine_ColorPicker(&s_OutlineColor, Metrics, &OutlineColor, Localize("Skin outline color"), &g_Config.m_QmSkinOutlineColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmSkinOutlineColor)), false);
 	}
+	const auto OutlineSlider = [&](const char *pId, const char *pText, const void *pSliderId, int *pValue, int Min, int Max, const char *pSuffix) {
+		CUIRect Row, Label, Control;
+		if(!Flow.Control(pId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			return;
+		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+		RenderQmVisualLabel(pId, &Label, pText, BodySize);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pSliderId, &Row, pValue, &Label);
+		RenderQmSettingsSliderWithValueInput(pSliderId, Control, pValue, Min, Max, pSuffix, PrewarmOnly);
+	};
+	static int s_WidthId, s_AlphaId;
+	OutlineSlider("qmclient-skin-outline-width", Localize("Skin outline width"), &s_WidthId, &g_Config.m_QmSkinOutlineWidth, 1, 6, "");
+	OutlineSlider("qmclient-skin-outline-opacity", Localize("Skin outline opacity"), &s_AlphaId, &g_Config.m_QmSkinOutlineAlpha, 0, 100, "%");
+
 	const auto SkinTransitionRows = SettingsDependentRows::Reveal("skin-transition", this, Flow, g_Config.m_QmSkinChangeTransition);
 	if(!SkinTransitionRows)
 		return;

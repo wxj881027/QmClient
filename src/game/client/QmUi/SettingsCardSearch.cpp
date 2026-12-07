@@ -445,7 +445,7 @@ void qm_card_registry::PrepareSearchIndex()
 	(void)SearchIndex();
 }
 
-std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCards(const char *pQuery, const qm_card_order::CModel &Model)
+std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCards(const char *pQuery, const qm_card_order::CModel &Model, bool Sixup)
 {
 	if(!pQuery || !str_utf8_check(pQuery))
 		return {};
@@ -542,13 +542,13 @@ std::vector<qm_card_registry::SCardSearchResult> qm_card_registry::SearchCards(c
 				break;
 		}
 		const auto *pDefault = Card.m_pDefault;
+		Result.m_Target = ResolveCardNavigationTarget(*pDefault, Model, Sixup);
 		if(pDefault->m_pNavigationStableId)
-			if(const auto *pTarget = FindByStableId(pDefault->m_pNavigationStableId))
+			if(const auto *pTarget = FindByStableId(Result.m_Target.m_pStableId))
 				pDefault = pTarget;
 		Result.m_pStableId = pDefault->m_pStableId;
 		Result.m_Title = pDefault->m_pTitle ? Localize(pDefault->m_pTitle) : "";
 		Result.m_Description = ResolveLocalizedDescription(*pDefault);
-		Result.m_Target = ResolveCardNavigationTarget(*pDefault, Model);
 		const auto Existing = std::find_if(vCandidates.begin(), vCandidates.end(), [&](const auto &Other) {
 			return str_comp(Other.m_Result.m_pStableId, Result.m_pStableId) == 0;
 		});

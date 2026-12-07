@@ -73,22 +73,6 @@ namespace
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_bind_status_hud[] = {
-		{Localizable("Show dummy control status"), nullptr, "显示分身控制状态"},
-		{Localizable("Show dummy copy status"), nullptr, "显示分身同步状态"},
-		{Localizable("Show hammer status"), nullptr, "显示锤状态"},
-		{Localizable("Show key stuck status"), nullptr, "显示卡键状态"},
-		{nullptr, "cl_showhud_key_status_control", nullptr},
-		{nullptr, "cl_showhud_key_status_hammer", nullptr},
-		{nullptr, "cl_showhud_key_status_reset", nullptr},
-		{nullptr, "cl_showhud_key_status_sync", nullptr},
-	};
-	QM_CARD_SEARCH_REGISTER("qm:bind_status_hud", qm_bind_status_hud);
-}
-
-// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_coords[] = {
 		{Localizable("Detection time"), nullptr, "判定时间"},
 		{Localizable("Live speedup label colors"), "qm_speedup_reverse_live_color", "加速带实时变色"},
@@ -149,25 +133,10 @@ namespace
 		{nullptr, "qm_finish_summary", nullptr},
 		{Localizable("Always show song title and artist"), nullptr, "始终显示歌曲名与歌手"},
 		{Localizable("Background color"), nullptr, "背景颜色 灵动岛背景"},
-		{Localizable("Enable hook countdown"), nullptr, "启用钩子倒计时"},
-		{Localizable("Enable switch countdown"), nullptr, "启用开关倒计时 机关门倒计时"},
-		{Localizable("Endless hook indicator"), nullptr, "无限钩指示样式"},
-		{Localizable("Follow Tee"), nullptr, "跟随 Tee 圆环"},
-		{Localizable("Hook countdown colors"), nullptr, "钩子倒计时颜色 三段色阶"},
-		{Localizable("Hook countdown size"), nullptr, "钩子倒计时大小"},
-		{Localizable("Infinity symbol"), nullptr, "无穷符号 ∞"},
-		{Localizable("Rainbow ring"), nullptr, "彩虹圆环"},
-		{Localizable("Show in Dynamic Island"), nullptr, "在灵动岛中显示"},
 		{Localizable("Show team"), nullptr, "显示队伍"},
 		{Localizable("Use original style"), nullptr, "使用原始样式"},
 		{Localizable("Enable system media control"), nullptr, "启用系统媒体控制 系统媒体控制 smtc"},
 		{Localizable("Show system media info on HUD"), nullptr, "在 HUD 上显示系统媒体信息 歌曲信息 歌名"},
-		{nullptr, "qm_hook_countdown", nullptr},
-		{nullptr, "qm_hook_countdown_color", nullptr},
-		{nullptr, "qm_hook_countdown_endless_style", nullptr},
-		{nullptr, "qm_hook_countdown_size", nullptr},
-		{nullptr, "qm_hook_countdown_urgent_color", nullptr},
-		{nullptr, "qm_hook_countdown_warning_color", nullptr},
 		{nullptr, "qm_hud_island_always_show_track_details", nullptr},
 		{nullptr, "qm_hud_island_bg_color", nullptr},
 		{nullptr, "qm_hud_island_bg_opacity", nullptr},
@@ -175,10 +144,23 @@ namespace
 		{nullptr, "qm_hud_island_use_original_style", nullptr},
 		{nullptr, "qm_smtc_enable", nullptr},
 		{nullptr, "qm_smtc_show_hud", nullptr},
-		{nullptr, "qm_switch_countdown", nullptr},
-		{nullptr, "qm_switch_countdown_mode", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:dynamic_island", qm_dynamic_island);
+
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_timers[] = {
+		{Localizable("Enable hook countdown"), "qm_hook_countdown", "启用钩子倒计时"},
+		{Localizable("Enable switch countdown"), "qm_switch_countdown", "启用开关倒计时 机关门倒计时"},
+		{Localizable("Endless hook indicator"), "qm_hook_countdown_endless_style", "无限钩指示样式"},
+		{Localizable("Follow Tee"), "qm_switch_countdown_mode", "跟随 Tee 圆环"},
+		{Localizable("Hook countdown colors"), "qm_hook_countdown_color", "钩子倒计时颜色 三段色阶"},
+		{Localizable("Hook countdown size"), "qm_hook_countdown_size", "钩子倒计时大小"},
+		{Localizable("Infinity symbol"), nullptr, "无穷符号 ∞"},
+		{Localizable("Rainbow ring"), nullptr, "彩虹圆环"},
+		{Localizable("Show in Dynamic Island"), nullptr, "在灵动岛中显示"},
+		{Localizable("Hook countdown colors"), "qm_hook_countdown_warning_color", "钩子倒计时颜色 三段色阶"},
+		{Localizable("Hook countdown colors"), "qm_hook_countdown_urgent_color", "钩子倒计时颜色 三段色阶"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:timers", qm_timers);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。

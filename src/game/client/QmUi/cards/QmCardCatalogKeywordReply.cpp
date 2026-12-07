@@ -8,6 +8,10 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
+#include <game/client/QmUi/SettingsSearchReveal.h>
+#include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
@@ -198,10 +202,50 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 	const float RowGap = ui_token::settings::RowGap(LineSpacing);
 	IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_keyword_reply_text_inputs", UiScale);
 	CUIRect Row, LabelColumn, ControlColumn;
+	DoSettingsSectionHeading(Ui(), Flow, "status-auto-reply", Localize("Auto reply"), Metrics);
+	const auto StatusReply = [&](const char *pToggleId, const char *pInputId, const char *pLabel, int &Enabled, CLineInput &Reply, const char *pDefaultText) {
+		if(Flow.Control(pToggleId, LineHeight, Row, RowGap))
+			RenderQmFunctionCheckbox(&Enabled, pToggleId, pLabel, &Enabled, &Row, !CanCommit);
+		if(const auto ReplyRows = SettingsDependentRows::Reveal(pToggleId, this, Flow, Enabled))
+		{
+			if(Flow.Control(pInputId, Metrics.m_InputHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+			{
+				Reply.SetEmptyText(pDefaultText);
+				const bool Highlight = !m_MenuTextPlanCollecting && qm_settings_reveal::OnRow(pInputId, pDefaultText, Row);
+				ui_widget::InputField(TextInputCtx, &Reply, Row, nullptr, BodySize);
+				if(Highlight)
+					DrawRoundedSurface(Ui(), Row, ColorRGBA(0, 0, 0, 0), ResolveConfiguredAccentColor(), ui_token::radius::BASE, Ui()->PixelSize());
+			}
+		}
+	};
+	static CLineInput s_MutedReply(g_Config.m_QmAutoReplyMutedMessage, sizeof(g_Config.m_QmAutoReplyMutedMessage));
+	static CLineInput s_MinimizedReply(g_Config.m_QmAutoReplyMinimizedMessage, sizeof(g_Config.m_QmAutoReplyMinimizedMessage));
+	StatusReply("tclient-auto-reply-muted", "tclient-auto-reply-muted-message", Localize("Automatically reply to muted players"), g_Config.m_QmAutoReplyMuted, s_MutedReply, Localize("I muted you"));
+	StatusReply("tclient-auto-reply-minimized", "tclient-auto-reply-minimized-message", Localize("Automatically reply while the window is unfocused"), g_Config.m_QmAutoReplyMinimized, s_MinimizedReply, Localize("I am away from the game window"));
+	DoSettingsSectionHeading(Ui(), Flow, "qmclient-keyword-reply-rules", Localize("Keyword rules"), Metrics);
 	const bool CanSaveRules = CanCommit && SyncKeywordRuleRows(*Ui());
 	const char *apTabs[] = {Localize("Rule list"), Localize("Reply content"), Localize("Trigger limits")};
-	if(Flow.Control("keyword-tabs", LineHeight, Row))
+	QmKeywordReplyRules::SEditorChanges Changes;
+	if(Flow.Control("keyword-tabs", LineHeight, Row, RowGap))
 	{
+		if(s_KeywordReplyTab == 0)
+		{
+			const auto HeaderActions = ResolveSettingsInputActionsLayout(Row, 1, Metrics);
+			Row = HeaderActions.m_Input;
+			const CUIRect &Add = HeaderActions.m_Actions.m_aButtons[0];
+			const bool CanAddRule = s_vKeywordRuleRows.size() < MAX_KEYWORD_RULE_ROWS;
+			if(DoButton_Menu_QmIcon(&s_KeywordAddRuleButton, EQmIcon::PLUS, FONT_ICON_PLUS, CanAddRule ? 0 : -1, &Add, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL) && CanCommit)
+			{
+				s_vKeywordRuleRows.push_back(CreateAutoReplyRuleInputRow());
+				// 容器接收规则后，同时登记 UI 焦点和文本输入。
+				CLineInput &TriggerInput = s_vKeywordRuleRows.back()->m_TriggerInput;
+				Ui()->SetActiveItem(&TriggerInput);
+				TriggerInput.Activate(EInputPriority::UI);
+				Changes.m_Added = true;
+			}
+			if(!PrewarmOnly)
+				GameClient()->m_Tooltips.DoToolTip(&s_KeywordAddRuleButton, &Add, Localize("Add"));
+		}
 		const int NewTab = DoNavigationTabs(s_aKeywordTabButtons, apTabs, std::size(apTabs), s_KeywordReplyTab, Row, ui_token::radius::BASE, nullptr, BodySize);
 		if(CanCommit)
 		{
@@ -219,7 +263,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		if(Flow.Control("keyword-cooldown", LineHeight, Row, RowGap))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, "qmclient-keyword-reply-auto-reply-cooldown", &LabelColumn, Localize("Auto reply cooldown"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-auto-reply-cooldown", &LabelColumn, Localize("Auto reply cooldown"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 			static int s_QmAutoReplyCooldownInputId;
 			RenderQmSettingsSliderWithValueInput(&s_QmAutoReplyCooldownInputId, ControlColumn, &g_Config.m_QmAutoReplyCooldown, 0, 30, "s", !CanCommit);
 		}
@@ -232,26 +276,6 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		return;
 	}
 
-	QmKeywordReplyRules::SEditorChanges Changes;
-	if(Flow.Control("keyword-rules-heading", LineHeight, Row, RowGap))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, "qmclient-keyword-reply-rules", &LabelColumn, Localize("Keyword rules"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-		const auto HeaderActions = ResolveSettingsInputActionsLayout(ControlColumn, 1, Metrics);
-		const CUIRect &Add = HeaderActions.m_Actions.m_aButtons[0];
-		const bool CanAddRule = s_vKeywordRuleRows.size() < MAX_KEYWORD_RULE_ROWS;
-		if(s_KeywordReplyTab == 0 && DoButton_Menu_QmIcon(&s_KeywordAddRuleButton, EQmIcon::PLUS, FONT_ICON_PLUS, CanAddRule ? 0 : -1, &Add, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, ui_token::radius::PILL) && CanCommit)
-		{
-			s_vKeywordRuleRows.push_back(CreateAutoReplyRuleInputRow());
-			// 容器接收规则后，同时登记 UI 焦点和文本输入。
-			CLineInput &TriggerInput = s_vKeywordRuleRows.back()->m_TriggerInput;
-			Ui()->SetActiveItem(&TriggerInput);
-			TriggerInput.Activate(EInputPriority::UI);
-			Changes.m_Added = true;
-		}
-		if(s_KeywordReplyTab == 0 && !PrewarmOnly)
-			GameClient()->m_Tooltips.DoToolTip(&s_KeywordAddRuleButton, &Add, Localize("Add"));
-	}
 	for(size_t Index = 0; Index < s_vKeywordRuleRows.size();)
 	{
 		auto &pRule = s_vKeywordRuleRows[Index];
@@ -333,7 +357,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		Flow.Space(RowGap);
 		Flow.Text("keyword-validation", pValidation, 0.0f, SmallSize, 0.0f, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, SmallSize](const CUIRect &Rect, const char *pText) {
 				TextRender()->TextColor(1.0f, 0.2f, 0.2f, 1.0f);
-				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, "qmclient-keyword-reply-rule-validation", &Rect, pText, SmallSize, TEXTALIGN_ML, {}, (int)Rect.w);
+				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-keyword-reply-rule-validation", &Rect, pText, SmallSize, TEXTALIGN_ML, {}, (int)Rect.w);
 				TextRender()->TextColor(TextRender()->DefaultTextColor()); }, LineHeight);
 	}
 }

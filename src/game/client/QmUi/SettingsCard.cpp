@@ -8,6 +8,7 @@
 #include "SettingsCardSubtitle.h"
 #include "SettingsIconFeedback.h"
 #include "SettingsPageLayout.h"
+#include "SettingsSearchReveal.h"
 #include "SettingsToggleInput.h"
 #include "UiButtons.h"
 #include "UiContext.h"
@@ -138,10 +139,9 @@ SSettingsCardFrame SettingsCard(const IUiContext &Ctx, const SSettingsCardFrame 
 	// 普通 hover 只显示卡片内副标题；重排与拖放反馈只改变边框，卡片背景透明度保持稳定，避免滚动或切页时闪烁。
 	// 完成反馈只属于显式拖放。普通高度/布局变化不得改变卡片 chrome，
 	// 否则半透明卡片在展开、折叠或首次布局时会表现为一次亮闪。
-	// 普通卡片只是内容容器，指针进入不改变背景。拖放才需要轮廓反馈，
-	// 且不能被“常驻边框”关闭选项一并隐藏。
+	// 拖放与搜索定位复用强调描边，关闭常驻边框时仍可见。
 	const bool DrawNormalBorder = VisualOptions.m_AlwaysShowBorders;
-	const bool DrawAttentionBorder = SettingsCardInteractionBorderVisible(DrawState);
+	const bool DrawAttentionBorder = SettingsCardInteractionBorderVisible(DrawState) || qm_settings_reveal::TargetsCard(Spec.m_pStableId);
 	ColorRGBA Border = DrawAttentionBorder ? Theme.m_BorderFocused : VisualOptions.m_BorderColor;
 	Border.a *= DrawState.m_DrawAlpha;
 	ColorRGBA Surface = ResolveSettingsCardSurfaceColor(VisualOptions.m_UseSurfaceColor ? VisualOptions.m_SurfaceColor : Theme.m_Surface, DrawState);

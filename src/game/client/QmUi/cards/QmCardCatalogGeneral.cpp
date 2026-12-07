@@ -167,55 +167,14 @@ namespace qm_card_catalog
 				}
 				// 更新频率与渲染帧率上限都挪到图像页：那里才有「画多少帧」的上下文，
 				// 两行放在一起玩家才能看懂两者的区别。
-				Flow.Space(GeneralMetrics.m_SectionGap);
-				static CButtonContainer s_SettingsButtonId, s_SavesButtonId, s_ConfigButtonId, s_ThemesButtonId;
-				const auto DoOpenButton = [pMenus, GeneralMetrics](CButtonContainer &Id, const char *pTextId, const char *pText, const char *pPath, bool CreateDirectory, const char *pTooltip, const CUIRect &ButtonRect) {
-					if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &Id, pTextId, pText, 0, &ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::BASE, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), 0.0f, GeneralMetrics.m_BodySize))
-					{
-						char aPath[IO_MAX_PATH_LENGTH];
-						pMenus->Storage()->GetCompletePath(IStorage::TYPE_SAVE, pPath, aPath, sizeof(aPath));
-						if(CreateDirectory)
-							pMenus->Storage()->CreateFolder(pPath, IStorage::TYPE_SAVE);
-						pMenus->Client()->ViewFile(aPath);
-					}
-					pMenus->GameClient()->m_Tooltips.DoToolTip(&Id, &ButtonRect, pTooltip);
-				};
-				for(int RowIndex = 0; RowIndex < 2; ++RowIndex)
-				{
-					CUIRect Row, LeftButton, RightButton;
-					if(!Flow.Control(RowIndex == 0 ? "general-config-files" : "general-directories", GeneralMetrics.m_LineHeight, Row))
-					{
-						if(RowIndex == 0)
-							Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-						continue;
-					}
-					static ui_widget::SSettingsActionGroupState s_aDirectoryWidths[2];
-					const char *apLabels[] = {RowIndex == 0 ? Localize("Settings file") : Localize("Config directory"), RowIndex == 0 ? Localize("Saves file") : Localize("Themes directory")};
-					const auto Actions = ui_widget::PrepareSettingsActionGroup(*pMenus->Ui(), s_aDirectoryWidths[RowIndex], Row, apLabels, 2, GeneralMetrics, ESettingsActionGroupWidth::FILL);
-					LeftButton = Actions.m_aButtons[0];
-					RightButton = Actions.m_aButtons[1];
-					if(RowIndex == 0)
-					{
-						DoOpenButton(s_SettingsButtonId, "general-settings-file", Localize("Settings file"), s_aConfigDomains[ConfigDomain::QMCLIENT].m_aConfigPath, false, Localize("Open the settings file"), LeftButton);
-						DoOpenButton(s_SavesButtonId, "general-saves-file", Localize("Saves file"), SAVES_FILE, false, Localize("Open the saves file"), RightButton);
-					}
-					else
-					{
-						DoOpenButton(s_ConfigButtonId, "general-config-directory", Localize("Config directory"), "", false, Localize("Open the directory that contains the configuration and user files"), LeftButton);
-						DoOpenButton(s_ThemesButtonId, "general-themes-directory", Localize("Themes directory"), "themes", true, Localize("Open the directory to add custom themes"), RightButton);
-					}
-					if(RowIndex == 0)
-						Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-				}
 				CUIRect ThemeList;
-				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, GeneralMetrics.m_SectionGap))
+				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);
 				// 更新设置收在客户端卡里：通道、自动检查、退出安装都是「客户端行为」，
 				// 更新弹窗只留状态与下载/安装动作，不再塞配置。
 				auto &Update = pMenus->GameClient()->m_TClient;
-				Flow.Space(GeneralMetrics.m_SectionGap);
 				CUIRect UpdateRow;
-				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow))
+				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 				{
 					CUIRect UpdateLabel, UpdateControl;
 					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
@@ -233,21 +192,18 @@ namespace qm_card_catalog
 						Update.RequestQmClientUpdateCheck();
 					}
 				}
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button) &&
+				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
 				{
 					g_Config.m_QmUpdateAutoCheck ^= 1;
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
-				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button) &&
+				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
 					g_Config.m_QmUpdateInstallOnExit ^= 1;
-				Flow.Space(ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing));
 				CUIRect StatusRow, StatusLabel, UpdateButtonRect;
-				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow))
+				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
 				{
 					static CButtonContainer s_CheckUpdateButton;
 					static ui_widget::SSettingsActionGroupState s_UpdateStatusWidths;
@@ -266,6 +222,7 @@ namespace qm_card_catalog
 					if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_CheckUpdateButton, "general-update-open", Localize("Check for updates"), 0, &UpdateButtonRect, GeneralMetrics))
 						pMenus->ShowQmUpdatePopup();
 				}
+				pMenus->RenderQmSteamSettings(Flow, GeneralMetrics);
 			};
 
 			UseDeclared();

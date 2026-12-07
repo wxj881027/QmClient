@@ -386,69 +386,38 @@ TEST(SettingsCardDeck, ProductionPageProjectionsCoverEveryActiveCardOnce)
 	qm_card_order::CModel Model;
 	Model.LoadMerged("", qm_card_registry::BuildDefaultEntries());
 
-	// 页面清单来源有两类：栖梦分类页用各自的 *CardStableIds()，
-	// 标准目录页用 CatalogPageStableIds()（两者都从注册表派生）。
-	const std::vector<const char *> vCatalogGraphics = qm_card_catalog::CatalogPageStableIds("graphics");
-	const std::vector<const char *> vCatalogSound = qm_card_catalog::CatalogPageStableIds("sound");
-	const std::vector<const char *> vCatalogDdnet = qm_card_catalog::CatalogPageStableIds("ddnet");
-	const std::vector<const char *> vCatalogPlayer = qm_card_catalog::CatalogPageStableIds("player");
-	const std::vector<const char *> vCatalogChat = qm_card_catalog::CatalogPageStableIds("appearance-chat");
-	const std::vector<const char *> vCatalogHud = qm_card_catalog::CatalogPageStableIds("appearance-hud");
-	const std::vector<const char *> vCatalogNamePlate = qm_card_catalog::CatalogPageStableIds("appearance-name-plate");
-	const std::vector<const char *> vCatalogLaser = qm_card_catalog::CatalogPageStableIds("appearance-laser");
-	const std::vector<const char *> vCatalogTClient = qm_card_catalog::CatalogPageStableIds("tclient");
-	struct SPageCards
-	{
-		const char *m_pTab;
-		const std::vector<const char *> *m_pIds;
+	const char *const apTabs[] = {
+		"visual", "hud", "qm-gameplay", "qm-social", "qm-tools", "tee", "tee-effects", "tclient-profiles",
+		"controls", "controls-configs", "general", "graphics", "graphics-visual", "sound", "ddnet", "player",
+		"appearance-chat", "appearance-hud", "appearance-name-plate", "appearance-laser", "appearance-hook-collision",
+		"tclient-bind-wheel", "tclient-warlist", "tclient-chat-binds", "tclient-status-bar",
 	};
-	const SPageCards aPages[] = {
-		{"visual", &qm_card_catalog::VisualCardStableIds()},
-		{"function", &qm_card_catalog::FunctionCardStableIds()},
-		{"hud", &qm_card_catalog::HudCardStableIds()},
-		{"tee", &qm_card_catalog::TeeCardStableIds()},
-		{"controls", &qm_card_catalog::ControlsCardStableIds()},
-		{"general", &qm_card_catalog::GeneralCardStableIds()},
-		{"graphics", &vCatalogGraphics},
-		{"sound", &vCatalogSound},
-		{"ddnet", &vCatalogDdnet},
-		{"player", &vCatalogPlayer},
-		{"appearance-chat", &vCatalogChat},
-		{"appearance-hud", &vCatalogHud},
-		{"appearance-name-plate", &vCatalogNamePlate},
-		{"appearance-laser", &vCatalogLaser},
-		{"tclient", &vCatalogTClient},
-	};
-	for(const SPageCards &Page : aPages)
+	for(const char *pTab : apTabs)
 	{
-		SCOPED_TRACE(Page.m_pTab);
-		ASSERT_NE(Page.m_pIds, nullptr);
-		ASSERT_FALSE(Page.m_pIds->empty()) << Page.m_pTab;
+		SCOPED_TRACE(pTab);
+		const auto &vIds = qm_card_catalog::CatalogPageStableIds(pTab);
+		ASSERT_FALSE(vIds.empty());
 		std::vector<int> vActiveStateIndices;
-		for(const char *pStableId : *Page.m_pIds)
+		for(const char *pStableId : vIds)
 		{
 			const int Index = Model.StateIndexForStableId(pStableId);
 			ASSERT_GE(Index, 0) << pStableId;
-			// 目录页可以把卡片"呈现"在别的页，deck 投影只认模型 tab。
-			const char *pModelTab = Model.Entry(Index).m_pDefaultTab;
-			if(pModelTab == nullptr || std::string(pModelTab) != Page.m_pTab)
-				continue;
+			ASSERT_STREQ(Model.Entry(Index).m_pDefaultTab, pTab) << pStableId;
 			vActiveStateIndices.push_back(Index);
 		}
-		ASSERT_FALSE(vActiveStateIndices.empty()) << Page.m_pTab;
 
-		const std::array<std::vector<int>, 3> aColumns = BuildSettingsCardDeckColumnOrder(Model, Page.m_pTab, vActiveStateIndices);
+		const std::array<std::vector<int>, 3> aColumns = BuildSettingsCardDeckColumnOrder(Model, pTab, vActiveStateIndices);
 		std::vector<int> vVisualOrder;
 		ForEachSettingsCardDeckVisualOrder(aColumns, [&](const int StateIndex, int) { vVisualOrder.push_back(StateIndex); });
-		ASSERT_EQ(vVisualOrder.size(), vActiveStateIndices.size()) << Page.m_pTab;
+		ASSERT_EQ(vVisualOrder.size(), vActiveStateIndices.size()) << pTab;
 		for(const int Index : vActiveStateIndices)
-			EXPECT_EQ(std::count(vVisualOrder.begin(), vVisualOrder.end(), Index), 1) << Page.m_pTab;
+			EXPECT_EQ(std::count(vVisualOrder.begin(), vVisualOrder.end(), Index), 1) << pTab;
 
 		// 全宽卡只在 0 列，其余卡片只在 1/2 列。
 		for(int Column = 0; Column < 3; ++Column)
 		{
 			for(const int Index : aColumns[Column])
-				EXPECT_EQ(Model.Entry(Index).m_Column == 0, Column == 0) << Page.m_pTab;
+				EXPECT_EQ(Model.Entry(Index).m_Column == 0, Column == 0) << pTab;
 		}
 	}
 }

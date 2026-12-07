@@ -49,12 +49,6 @@
 "Hook strength scope" limits which players get the marker, so pick "All" if it seems missing.
 == 通常選「全部」並只開圖示，資訊足夠又不佔寬度；需要精確判斷時再開數值。範圍設得太窄時標記會像消失，先切「全部」排查。
 
-"Ingame mouse sens." changes your aim, so adjust it in small steps and test it on a warm-up map.
-== 遊戲靈敏度小步調整，並在熱身圖確認轉身和微調都穩定；最大距離不要太小，否則遠處目標夠不到。介面靈敏度與瞄準分開調，選單操作會更穩。
-
-"None" hides all name plates including your own team, so choose "Others" if you only want a cleaner screen.
-== 只顯示他人通常最乾淨；需要找隊友時用「他人加自己」。戰隊和 ID 按需開，ID 單獨一行會明顯增高名字牌，擁擠伺服器上慎用。
-
 "Scoreboard filter" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty.
 == 擁擠伺服器開滾動模式最實用；查分依賴外部服務，網路不穩時可能為空。篩選後計分板看起來沒人時先清空篩選，而不是重開。
 
@@ -63,9 +57,6 @@
 
 "Switch weapon on pickup" grabs whatever you walk over, which can override the weapon you wanted to keep.
 == 競速建議關閉動態鏡頭或把平滑度調低，鏡頭延遲會直接影響瞄準；拾取自動換槍容易覆蓋想保留的武器，通常關掉，沒子彈自動換槍可以保留。
-
-"Use original style" hides the color and countdown options below it.
-== 保持原始樣式最省心；想要資訊密度時先開隊伍和歌曲，再開倒計時。三段顏色要能區分，警告和緊急不要用相近色。
 
 "X alignment hint with me" colors another player's X after it matches yours for the set "Detection time".
 == 只顯示他人座標通常夠用；對齊提示用來練同步，視窗時間不要太短。嚴格模式容易閃，普通模式更適合實戰。
@@ -486,9 +477,6 @@ A see-through panel looks fine in the menu but is hard to read in game, so check
 A Tee
 == 其他玩家
 
-A very large cursor can hide small UI elements underneath it.
-== 大螢幕上把縮放調到能一眼找到，但不要大到遮住小控制元件；旋轉保持 0，除非你習慣特定朝向。
-
 A vote is currently active.
 == 目前有投票正在進行。
 
@@ -759,9 +747,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 添加指定敵對條目
 
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== 給皮膚加描邊，讓自訂 Tee 顏色緩慢循環，並在表情後面畫出陰影。
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 給暱稱文字加上邊框、漸變、彩虹和發光效果，並分別作用於遊戲、觀戰和 demo。
 
@@ -773,9 +758,6 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 增加 HUD 列，顯示存活時間、救援與凍結次數、鉤子左右比例，另加地圖進度條。
-
-Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status.
-== 增加 HUD 列，顯示卡鍵、錘子狀態、分身控制與分身同步狀態。
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == 給計分板加上查分、死亡後顯示、人多的伺服器可滾動，以及依名字篩選。
@@ -821,9 +803,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == 調整實體疊加層的不透明度
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== 提示氣泡讀取懸停控制元件的資訊，按設定字號排版，並用彈跳動畫入場；背景色跟隨彈層顏色，不單獨配置。字號隻影響提示，不改變控制元件佈局。
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -926,9 +905,6 @@ All maps
 
 All players
 == 所有人
-
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 其餘所有綁定：計分板、旁觀、控制台、截圖、表情和練習工具。
 
 All sounds
 == 全部音效
@@ -1545,9 +1521,6 @@ Automates what happens right after a hammer wakes your frozen tee: unspec, tee s
 Automatic (Shengyan service)
 == 自動（Shengyan 服務）
 
-Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
-== 別人說出你設定的關鍵詞時自動回覆聊天，可選由你的 dummy 發出。
-
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 == 自動錄影、結束時截圖和 CSV 匯出，它們的檔案上限和儲存目錄，以及截圖浮水印。
 
@@ -2157,9 +2130,6 @@ Camera drift intensity (0-200)
 Camera drift smoothness (0=instant, 100=smoothest)
 == 相機漂移平滑度（0=瞬時，100=最平滑）
 
-Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio.
-== 遊戲內的鏡頭效果：鏡頭漂移、隨速度變化的 FOV、即時開鏡反轉、介面縮放和固定長寬比。
-
 Camera follow cursor dead zone
 == 相機跟隨光標的死區
 
@@ -2366,6 +2336,9 @@ Changes: %d
 
 Changing name to %s near finish
 == 接近終點時改名為 %s
+
+Character effects
+== 角色特效
 
 Chat
 == 聊天
@@ -2574,6 +2547,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == 請先填寫導出名稱。
 
+Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+== 開關倒數可跟隨 Tee、顯示在靈動島中，也可同時顯示在兩處。
+
 Choose Logo (PNG / WebP)
 == 選擇 Logo（PNG / WebP）
 
@@ -2777,9 +2753,6 @@ Click the key field next to "Vote yes" and "Vote no" and press the key you want 
 
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
 == 移動、跳躍、開火和鉤子各自繫結到 DDNet 輸入動作，按下期間持續保持；鏡頭縮放和顯示快捷鍵走同一套按鍵派發。等待中的按鍵欄會捕獲下一次按鍵，並把該鍵從原有動作上解綁，因此一鍵只對應一個動作。
-
-Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
-== 這裡彙集計分板、旁觀、控制檯、截圖、表情和練習工具的剩餘動作；每個按鍵欄對應一個使用者端命令，按下即派發。「主動斷開」只退出當前伺服器，不關閉使用者端；「旁觀傳送」把旁觀鏡頭移到目標。改鍵會覆蓋同一按鍵上原有的動作。
 
 Click to add this community to favorites
 == 點擊將該社區加入收藏
@@ -3129,6 +3102,9 @@ Configure health, ammo, timer, and race HUD
 Configure HJ unfreeze assistance
 == Configure HJ unfreeze assistance
 
+Configure hook and switch countdowns
+== 設定鉤子和開關倒數
+
 Configure hook range and collision guide lines
 == Configure hook range and collision guide lines
 
@@ -3429,6 +3405,9 @@ Controller jitter tolerance
 Controls
 == 控制
 
+Controls / Bindings
+== 控制 / 按鍵
+
 Controls demo recording and playback behavior.
 == 控制回放錄製與播放的行為。
 
@@ -3440,9 +3419,6 @@ Controls laser shape, glow and animation.
 
 Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur.
 == 控制整個介面共用的形狀與顏色：圓角曲線、膠囊端頭、介面表面、強調色、控件與彈層背景、文字顏色模式與模糊。
-
-Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers.
-== 控制其他玩家名稱旁顯示的內容，例如戰隊標籤、好友標記與客戶端識別碼。
 
 Converse
 == 繼續私聊
@@ -4476,9 +4452,6 @@ Do not show Tees visible on screen
 Do not translate server messages
 == 不翻譯伺服器消息
 
-Do not use it to spam: servers may punish repeated automatic messages.
-== 文字寫清「暫時不在」即可，不要自動回覆長句；嚴格伺服器上建議關閉，避免被當成刷屏。
-
 Document too large for the editor (%d of %d bytes)
 == 文件過大，無法在客戶端編輯器內修改（%d / %d 位元組）
 
@@ -5034,9 +5007,6 @@ Edit player and dummy identity information
 Edit skin texture
 == 編輯皮膚貼圖
 
-Edit the name and clan fields; the dummy keeps its own values.
-== 「玩家名稱」「戰隊」在連線和改名時傳送給伺服器，並顯示給其他玩家；分身儲存獨立的一套名稱和戰隊。名稱長度受協議限制，超出部分會被截斷。
-
 Edit touch controls
 == 編輯觸控設置
 
@@ -5066,9 +5036,6 @@ Elastic back
 
 Elastic feel of the ESC menu sliding in from the top
 == ESC 選單從頂部滑入時的彈性手感
-
-Elements too close to the edges overlap on ultrawide screens.
-== 保持生命彈藥常開，分數按模式決定；本地時間只在需要看時間時開。超寬屏上把邊緣元素往內收，避免和計分板或聊天重疊。
 
 Elevated
 == 提升的
@@ -5487,12 +5454,6 @@ Enable Tee trail
 Enable tee trails
 == 啟用 Tee 拖尾
 
-Enable the badges you want; tune the nameplate size where it overlaps the game view.
-== 名字牌附加項包括國家旗幟、延遲圓環和皮膚頭像；每項獨立開關，按當前名字牌佈局繪製。延遲圓環讀取本地測得的 RTT，皮膚頭像使用玩家當前皮膚。
-
-Enable the DDRace elements you use and set their scale.
-== 「DDRace HUD」是總開關；「凍結條」按伺服器同步的凍結倒計時繪製，條內透明度隻影響凍結中的填充。「跳躍指示」「玩家速度」「座標」「角度」「旁觀人數」各自讀取本地預測或伺服器狀態並在角落排版。「分身動作/速度/座標/角度」只顯示分身資料；「凍結星星」是凍結 Tee 的粒子效果。
-
 Enable the effects you like; turn tiny Tees off if distant players become hard to see.
 == 「迷你 Tee」縮小遠處 Tee 的繪製尺寸，「果凍 Tee」在動作時做擠壓變形，可分別作用於他人；「假 CTF 旗幟」和指示器尺寸是獨立裝飾項。全部只改繪製。
 
@@ -5504,6 +5465,9 @@ Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then s
 
 Enable the guide line, then set its length, style and colors.
 == 「顯示自己的鉤子碰撞線」「顯示他人的」控制繪製物件，值為 2 時無視按鍵常亮；「透明度」「線寬」分別控制整條線的可見度和粗細。「可鉤物」「不可鉤」「命中 Tee」三種顏色按射線終點分類，末端顏色單獨覆蓋最後一段。「按鍵時反色」只在常亮模式下按住鉤子鍵時切換顏色；開啟四色自定義後，四種終點各有獨立按下顏色。輔助線在本地用當前世界碰撞資料計算，不向伺服器查詢。
+
+Enable the hook countdown to customize its size, colors, and endless-hook indicator.
+== 啟用鉤子倒數後，可調整大小、顏色和無限鉤指示。
 
 Enable the indicator; choose its distance mode and whether war-list players get a different color.
 == 指示器在螢幕邊緣或玩家位置繪製標記，按存活、死亡、凍結和是否同隊取不同狀態；距離模式決定標記隨距離縮放還是固定，敵對列表玩家可單獨配色。「隱藏可見 Tee」只在目標離開視野時顯示。
@@ -6084,9 +6048,6 @@ Fallback group
 Fast encode
 == 編碼快
 
-Fast flashing colors are hard to read, so keep the speed moderate.
-== 速度保持中低，快速閃爍很難辨認；只給鉤子或武器開彩虹，Tee 本體保持隊伍色更利於判斷。
-
 Fast input
 == 快速輸入
 
@@ -6098,9 +6059,6 @@ Fast input changes how inputs are timed, so disable it if a server reports unusu
 
 Fast input others
 == 快速輸入其他玩家
-
-Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line.
-== 為常用分身、瞄準和救場操作準備現成按鍵：HDF、DF、45 度瞄準、左右跳和武器軌跡線。
 
 Fast practice
 == 快速練習
@@ -6314,9 +6272,6 @@ Flag grab: player side
 
 Flag returned
 == 旗幟歸還
-
-Flags are cosmetic and can be hidden by other clients.
-== 選自己實際所在地區即可；國旗只是身份展示，不影響匹配或延遲。如果不想暴露地區，可以留空。
 
 Flip:
 == 翻轉：
@@ -6638,9 +6593,6 @@ Fun
 
 Function row
 == 功能鍵列
-
-Functions
-== 功能
 
 Game
 == 遊戲
@@ -9846,9 +9798,6 @@ Nameplate X alignment hint highlight color
 Nameplates
 == 名牌
 
-Names are sent to the server and shown to other players.
-== 名稱保持簡短易讀，戰隊按隊伍實際名稱填寫；分身名稱最好能與主角色區分。改名會在伺服器上立即生效，比賽中途改名可能影響他人辨認。
-
 Native scale (1.0)
 == 原生縮放 (1.0)
 
@@ -10665,9 +10614,6 @@ Optional start and end time in seconds. Leave both empty to export the whole dem
 Options
 == 選項
 
-Options here affect networking or identity; test on a server before using them in matches.
-== 只放確認安全的只讀命令或提示，不要在進入時自動發言或改關鍵設定；命令寫錯會在控制檯報錯，先在本機測試再儲存。
-
 Or visit DDNet.org
 == 或造訪 DDNet.org
 
@@ -11018,9 +10964,6 @@ Phrase
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 「圖示顏色」按白色、黑色、自定義或彩虹取色，自定義模式才讀取自定義色值；「圖示樣式」在常規、粗體、填充和輕體之間切換同一套圖示字型的字形。「收藏圖示」「好友圖示」可以單獨取色，不跟隨主圖示。顏色隻影響繪製，不改變圖示語義。
-
-Pick a country for each player.
-== 國家程式碼按 ISO 3166-1 數字碼儲存，使用者端據此在名字旁繪製對應國旗；玩家和分身各存一份。國旗由本地資源繪製，其他使用者端可以隱藏或不顯示。
 
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 == 「介面字型」「中文字型」「圖示字型」分別指定三類字形來源，字重獨立選擇；缺失字型時回退到內建字型。字型隻影響選單和 HUD 文字排版，不改變遊戲世界。
@@ -13152,9 +13095,6 @@ Review and edit custom key bindings
 Review and reset changed configuration values
 == Review and reset changed configuration values
 
-Review the entries and change only what you understand; defaults are tuned for normal play.
-== 這張卡目前只承載剩餘 DDNet 偏好，例如「進入伺服器時執行」的命令串；命令在連線建立後由控制檯依次執行，分號分隔多條。它不會在每個地圖切換時重複執行，也不會繞過伺服器許可權。
-
 Reviews configuration values that differ from their defaults and resets them.
 == 檢查與預設值不同的設定項，並可將其重設。
 
@@ -13292,9 +13232,6 @@ Run selected commands after joining a server
 
 Run server
 == 運行伺服器
-
-Runs commands automatically when you connect to a server, split into a connect part and a join part.
-== 連線到伺服器時自動執行指令，分成連線階段和加入階段。
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 運行屬於你自己的地圖副本，伺服器保留你進入時的真實角色；附帶本次用時與練習指令綁定。
@@ -13755,9 +13692,6 @@ Selecting download source...
 Selection
 == 已選項
 
-Selects the country flag shown for you and for the dummy.
-== 選擇為你和分身顯示的國旗。
-
 Self
 == 本體
 
@@ -13838,9 +13772,6 @@ Sends a command to the antibot
 
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 == 把客戶端裡已儲存的 .map 檔案傳送到公用測圖伺服器，並顯示進度與錯誤。
-
-Sends an automatic chat reply when someone whispers you while you are muted or away.
-== 當你被禁言或暫離時，若有人對你私聊，會自動送出聊天回覆。
 
 Separate Dynamic Island
 == 靈動島分離
@@ -14040,14 +13971,8 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == 設置兩種救援模式之一（自動或手動）。如果沒有提供參數則打印當前模式
 
-Sets player and dummy name, clan and identity information.
-== 設定玩家與分身的名稱、戰隊及身分資訊。
-
 Sets the position, size and text style of the status bar.
 == 設定狀態欄的位置、大小和文字樣式。
-
-Sets the scale of the in-game cursor.
-== 設定遊戲內光標的縮放比例。
 
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 == 決定成片尺寸；選「跟隨視窗」就用目前算繪解析度。
@@ -15939,12 +15864,6 @@ Start skin queue from a random position when entering a map
 Start the export paused
 == 匯出開始時暫停
 
-Start with one or two rows; all four at once crowd the corner during a run.
-== 先開卡鍵和分身控制，跑圖時最常用；錘子和複製狀態只在專門練習時開。四行全開會擠佔角落視野。
-
-Starts Steam automatically when the client is launched from outside, so Steam records your playtime.
-== 從外部啟動客戶端時自動啟動 Steam，讓 Steam 記錄你的遊戲時數。
-
 Statboard
 == 統計板
 
@@ -16761,17 +16680,11 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == 錄像機應以哪個 FPS 錄製回放。
 
-The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
-== 人多時關掉髮射表情可減少視覺噪聲；大表情保留，溝通更直觀。發射鍵放在不易誤觸的位置。
-
 The list only affects your client and is not shared with other players.
 == 只把確認的敵對目標加入列表，避免誤傷路人；遮蔽功能會讓畫面資訊變少，比賽前先確認自己仍能看清隊友和敵人。
 
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == 在聊天中輸入中日韓文字時出現的 IME 候選列的外觀與行為。
-
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== 滑鼠停在按鈕、設定項和綁定列上時彈出的提示氣泡的外觀。
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 進度條放在螢幕上方不擋路線；統計 HUD 只開自己會看的行。非 Gores 地圖進度條不會填充，不要誤以為失效。
@@ -16814,9 +16727,6 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == 伺服器拒絕了地圖上傳。
-
-The two keys that cast your vote: one for yes and one for no.
-== 投出你那一票的兩個鍵：一個贊成，一個反對。
 
 The watermarked screenshot was saved next to the original
 == 含浮水印的螢幕截圖已儲存到原圖旁
@@ -17124,6 +17034,9 @@ Timer is displayed in %s
 Timer isn't displayed.
 == 計時器當前不顯示
 
+Timers
+== 倒數計時
+
 Timestamp
 == 時間戳
 
@@ -17366,6 +17279,9 @@ Too many translation tasks
 
 Toolbox page
 == 工具箱頁面
+
+Tools
+== 工具
 
 Tooltip bounce animation
 == 提示氣泡回彈動畫
@@ -17640,9 +17556,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 座標取玩家當前位置的 tile 小數，顯示在自己的或其他玩家名字牌上，X/Y 可分別開關。「X 對齊提示」在另一名玩家與你或分身的 X 差值持續落在視窗內時給 X 上色；嚴格模式要求整段時間都精確到百分之一 tile，普通模式允許 0.03 tile 誤差。
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== 「皮膚描邊」為本地或其他 Tee 生成外輪廓，寬度、透明度、顏色獨立；「自定義色相迴圈」按角度速度旋轉主角色和分身的自定義顏色；「表情陰影」在表情後繪製陰影。皮膚切換動畫可設定型別、時長、強度、緩動和作用範圍。描邊是執行時生成，不寫回皮膚檔案。
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == 自由觀戰時，滑鼠移動先經過一層平滑再驅動鏡頭；平滑度 0 為立即響應，100 為最慢跟隨。它只作用於實況和回放的自由旁觀，不改變跟隨玩家或正常遊玩鏡頭。
 
@@ -17681,9 +17594,6 @@ Turns on voice chat and sets your microphone, playback volume, voice activation 
 
 Tutorial
 == 教學
-
-Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
-== 調整頂部 HUD 膠囊及其附加內容：背景色、隊伍、歌曲標題、鉤子與切換倒數。
 
 Twinkle strength
 == 閃爍強度
@@ -18023,9 +17933,6 @@ Unterminated quote
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 「其他玩家大表情」控制頭頂大表情，「發射表情」控制帶軌跡的發射表情；兩者隻影響本地繪製。「發射鍵」切換髮射模式，具體表情仍由普通表情鍵選擇。
-
-Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
-== 頂部膠囊有兩種樣式：原始樣式只保留基礎資訊，關閉後解鎖背景色與不透明度、隊伍、歌曲詳情、鉤子倒計時和開關倒計時。鉤子倒計時按剩餘時間分正常/警告/緊急三段取色，可設定圓環大小和無限鉤樣式；開關倒計時可選擇跟隨 Tee、放進靈動島或兩者都顯示。
 
 Untitled
 == 未命名
@@ -18603,9 +18510,6 @@ Vote yes
 Vote yes/no
 == 投票贊成/反對
 
-Votes often appear while you are still moving, so keep both keys easy to reach.
-== 把兩個鍵放在移動手附近但不易誤觸的位置；如果不常投票，可以只綁一個反對鍵，贊成仍用滑鼠點。
-
 Voting
 == 投票
 
@@ -18761,9 +18665,6 @@ Weapon switch rotation
 
 Weapon teleport
 == 武器傳送
-
-Weapon Trajectory
-== 武器輔助線
 
 Weapon trajectory
 == 武器彈道輔助線
@@ -19049,9 +18950,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == 在這裡寫說明
-
-Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized.
-== 當視窗失焦或你遮蔽了對方時，收到私聊會傳送對應預設文字；兩條文字分別用於最小化和遮蔽場景，面板可預設最小化。回覆走正常聊天傳送，受伺服器頻率限制。
 
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 == 你的 Tee 掉水死亡時自動發一條聊天訊息，也可以順便發一個表情。
@@ -19649,28 +19547,12 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == 凍結狀態下讀取本地按住的錘子/鉤子輸入，在 Tee 旁用顏色和圖示提示；顯示範圍同時控制顏色和圖示物件，每個圖示有獨立開關，與方向鍵無關。自己的範圍包含主角色和分身；其他玩家需要同隊且伺服器支援預輸入。
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== 經常直接進服就開跳過主選單；想保留啟動畫面時關掉。崩潰報告建議保持開啟，至少讓它寫日誌；設定和主題目錄只在需要手工備份時開啟。
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== 「跳過主選單」在啟動後直接進入伺服器列表或上次連線；「選單背景地圖」選擇主選單載入的場景。「啟動時顯示崩潰報告」把待處理報告彈窗展示，關閉時只寫日誌。「設定檔案」「主題目錄」是開啟本地路徑的按鈕，不改變配置值。
-
-[card-wiki]
-Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
-== 低端機或遠端桌面選關閉或降低，介面響應會更直接；正常機器保持完整。游標按習慣選豎線或方塊即可，下劃線在小字號下最容易看清。
-
-[card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == 「文字效果」是總開關，位掩碼分別啟用邊框、漸變、彩虹和發光；邊框與發光範圍控制外擴距離，漸變色和發光色獨立。「遊戲範圍」「觀戰範圍」分別決定對局和觀戰或回放中作用於誰；「演示模式」可只對指定玩家或範圍預覽效果。「擁擠時自動降級」按螢幕名字牌數量削減外層效果。效果在本地逐字繪製，人數越多開銷越大。
 
 [card-wiki]
 Use cl_show_perf 1 to show the panel.
 == 面板直接讀取使用者端效能計數器：FPS 和幀時間是實際繪製間隔，RTT 來自網路層，預測提前量顯示本地模擬領先伺服器的時間；幀時間條以 60 FPS 的 16.7 ms 為參考線。它不修改任何遊戲狀態，只做診斷。
-
-[card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== 是否跳過主選單、選單背景地圖、啟動時崩潰報告，以及設定、存檔和主題目錄的入口。
 
 [Collision hitbox]
 All players
@@ -19871,6 +19753,18 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 使用行為
+
+[Settings tab]
+Gameplay
+== 玩法
+
+[Settings tab]
+Profiles
+== 檔案
+
+[Settings tab]
+Social
+== 社交
 
 [Show name plates]
 All

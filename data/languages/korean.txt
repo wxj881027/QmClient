@@ -49,12 +49,6 @@
 "Hook strength scope" limits which players get the marker, so pick "All" if it seems missing.
 == 갈고리 강도 범위는 표시가 붙을 플레이어를 제한하니, 안 보이면 모두를 고르세요.
 
-"Ingame mouse sens." changes your aim, so adjust it in small steps and test it on a warm-up map.
-== 게임 내 마우스 감도는 조준에 바로 영향을 주니 조금씩 바꾸고 워밍업 맵에서 시험해 보세요.
-
-"None" hides all name plates including your own team, so choose "Others" if you only want a cleaner screen.
-== 없음은 자기 팀까지 모든 이름표를 숨기므로, 화면만 깔끔하게 하고 싶다면 다른 플레이어를 고르세요.
-
 "Scoreboard filter" keeps only players whose name or clan matches, so clear it when the scoreboard looks empty.
 == 스코어보드 필터는 이름이나 클랜이 일치하는 플레이어만 남깁니다. 스코어보드가 비어 보이면 필터를 지우세요.
 
@@ -63,9 +57,6 @@
 
 "Switch weapon on pickup" grabs whatever you walk over, which can override the weapon you wanted to keep.
 == 획득 시 무기 자동 장착은 밟고 지나가는 무기를 모두 집어, 남겨 두고 싶은 무기를 바꿔 버릴 수 있습니다.
-
-"Use original style" hides the color and countdown options below it.
-== 원래 스타일 사용을 켜면 그 아래의 색상과 카운트다운 옵션이 숨겨집니다.
 
 "X alignment hint with me" colors another player's X after it matches yours for the set "Detection time".
 == 나와 X 정렬 시 강조는 다른 플레이어의 X가 설정한 감지 시간 동안 내 X와 일치하면 색을 입힙니다.
@@ -486,9 +477,6 @@ A see-through panel looks fine in the menu but is hard to read in game, so check
 A Tee
 == 티
 
-A very large cursor can hide small UI elements underneath it.
-== 커서가 너무 크면 그 아래의 작은 UI 요소를 가릴 수 있습니다.
-
 A vote is currently active.
 == 현재 투표가 진행 중입니다.
 
@@ -759,9 +747,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 특정 전쟁 항목 추가
 
-Adds an outline to skins, slowly cycles your custom Tee colors, and draws a shadow behind emoticons.
-== 스킨에 윤곽선을 더하고, 사용자 지정 Tee 색상을 천천히 순환시키며, 이모티콘 뒤에 그림자를 그립니다.
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 이름표 글자에 테두리, 그라데이션, 무지개, 발광 효과를 넣고 플레이, 관전, demo에 각각 범위를 정합니다.
 
@@ -773,9 +758,6 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 생존 시간, 구조 및 동결 횟수, 훅 좌우 비율의 HUD 줄과 맵 진행 막대를 추가합니다.
-
-Adds HUD rows for stuck keys, hammer state, dummy control and dummy copy status.
-== 키 걸림, 해머 상태, dummy 조작, dummy 복사 상태의 HUD 줄을 추가합니다.
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == 스코어보드에 점수 확인, 사망 후 표시, 사람이 많은 서버를 위한 스크롤, 이름 필터를 추가합니다.
@@ -821,9 +803,6 @@ Adjust the display options; open a vote to check the layout before joining a bus
 
 Adjust the opacity of entity overlays
 == 엔티티 오버레이 불투명도를 조정합니다
-
-Adjust the tooltip font size and bounce animation here. The background follows the popup layer color.
-== 여기서 툴팁 글자 크기와 튕김 애니메이션을 조정합니다. 배경은 팝업 레이어 색을 따릅니다.
 
 Adjust trails rendered behind Tees
 == Adjust trails rendered behind Tees
@@ -926,9 +905,6 @@ All maps
 
 All players
 == 모든 플레이어
-
-All remaining binds: scoreboard, spectating, console, screenshots, emoticon and practice tools.
-== 나머지 모든 바인드로, 점수판, 관전, 콘솔, 스크린샷, 이모티콘, 연습 도구가 있습니다.
 
 All sounds
 == 모든 사운드
@@ -1545,9 +1521,6 @@ Automates what happens right after a hammer wakes your frozen tee: unspec, tee s
 Automatic (Shengyan service)
 == 자동 (Shengyan 서비스)
 
-Automatic chat replies when someone else writes a keyword you set, optionally sent by your dummy.
-== 다른 사람이 설정한 키워드를 입력하면 채팅으로 자동 답장하며, 원하면 dummy가 대신 보냅니다.
-
 Automatic demos, game-end screenshots and CSV exports, their file limits and save folders, plus screenshot watermarks.
 == 데모 자동 녹화, 경기 종료 스크린샷과 CSV 내보내기, 파일 수 제한과 저장 폴더, 그리고 스크린샷 워터마크입니다.
 
@@ -2157,9 +2130,6 @@ Camera drift intensity (0-200)
 Camera drift smoothness (0=instant, 100=smoothest)
 == 카메라 드리프트 부드러움 (0=즉시, 100=가장 부드러움)
 
-Camera effects for gameplay: camera drift, speed-based FOV, instant zoom reverse, UI scale and a fixed aspect ratio.
-== 게임 내 카메라 효과: 카메라 드리프트, 속도 기반 FOV, 즉시 줌 반전, UI 배율, 고정 화면 비율.
-
 Camera follow cursor dead zone
 == 카메라 커서 추적 데드 존
 
@@ -2366,6 +2336,9 @@ Changes: %d
 
 Changing name to %s near finish
 == 결승선 근처에서 이름을 %s(으)로 변경
+
+Character effects
+== 캐릭터 효과
 
 Chat
 == 채팅
@@ -2574,6 +2547,9 @@ Choose default eyes when joining a server
 Choose export name first.
 == 내보내기 이름을 먼저 입력하세요.
 
+Choose Follow Tee, Dynamic Island, or both for the switch countdown.
+== 스위치 카운트다운을 Tee를 따라 표시하거나 다이나믹 아일랜드에 표시하거나 두 곳 모두에 표시할 수 있습니다.
+
 Choose Logo (PNG / WebP)
 == 로고 선택 (PNG / WebP)
 
@@ -2777,9 +2753,6 @@ Click the key field next to "Vote yes" and "Vote no" and press the key you want 
 
 Click the key field next to an action such as "Jump" or "Hook" and press the key you want; a waiting field takes your next key.
 == 점프나 갈고리 같은 동작 옆의 키 칸을 클릭하고 원하는 키를 누르세요. 대기 중인 칸은 다음 키 입력을 받습니다.
-
-Click the key field next to an action such as "Scoreboard", "Spectate mode" or "Pie menu" and press the key you want.
-== 점수판, 관전 모드 또는 파이 메뉴 같은 동작 옆의 키 칸을 클릭하고 원하는 키를 누르세요.
 
 Click to add this community to favorites
 == 이 커뮤니티를 즐겨찾기에 추가하려면 클릭하세요
@@ -3129,6 +3102,9 @@ Configure health, ammo, timer, and race HUD
 Configure HJ unfreeze assistance
 == Configure HJ unfreeze assistance
 
+Configure hook and switch countdowns
+== 훅과 스위치 카운트다운 설정
+
 Configure hook range and collision guide lines
 == Configure hook range and collision guide lines
 
@@ -3429,6 +3405,9 @@ Controller jitter tolerance
 Controls
 == 조작
 
+Controls / Bindings
+== 조작 / 키 설정
+
 Controls demo recording and playback behavior.
 == 데모 녹화와 재생 동작을 제어합니다.
 
@@ -3440,9 +3419,6 @@ Controls laser shape, glow and animation.
 
 Controls the shape and colors shared by the whole interface: corner curve, capsule ends, surfaces, accent, control and popup backgrounds, text color mode and blur.
 == 인터페이스 전체가 공유하는 모양과 색상(모서리 곡선, 캡슐 끝, 표면, 강조색, 컨트롤과 팝업 배경, 텍스트 색상 모드, 흐림)을 제어합니다.
-
-Controls what appears next to other players' names, such as clan tags, friend marks and client identifiers.
-== 다른 플레이어 이름 옆에 표시할 항목(클랜 태그, 친구 표시, 클라이언트 식별자 등)을 제어합니다.
 
 Converse
 == 이어서 귓속말
@@ -4476,9 +4452,6 @@ Do not show Tees visible on screen
 Do not translate server messages
 == 서버 메시지 번역 안 함
 
-Do not use it to spam: servers may punish repeated automatic messages.
-== 도배에 사용하지 마세요. 반복되는 자동 메시지는 서버에서 처벌될 수 있습니다.
-
 Document too large for the editor (%d of %d bytes)
 == 문서가 너무 커서 클라이언트 편집기에서 수정할 수 없습니다(%d / %d바이트)
 
@@ -5034,9 +5007,6 @@ Edit player and dummy identity information
 Edit skin texture
 == 스킨 텍스처 편집
 
-Edit the name and clan fields; the dummy keeps its own values.
-== 이름과 클랜 항목을 편집하세요. 더미는 자기 값을 그대로 유지합니다.
-
 Edit touch controls
 == 터치 컨트롤 편집
 
@@ -5066,9 +5036,6 @@ Elastic back
 
 Elastic feel of the ESC menu sliding in from the top
 == ESC 메뉴가 위에서 내려올 때의 탄성
-
-Elements too close to the edges overlap on ultrawide screens.
-== 울트라와이드 화면에서는 가장자리에 너무 가까운 요소가 겹칩니다.
 
 Elevated
 == 승격됨
@@ -5487,12 +5454,6 @@ Enable Tee trail
 Enable tee trails
 == 티 꼬리 활성화
 
-Enable the badges you want; tune the nameplate size where it overlaps the game view.
-== 원하는 배지를 켜세요. 게임 화면과 겹치면 이름표 크기를 조정하세요.
-
-Enable the DDRace elements you use and set their scale.
-== 사용하는 DDRace 요소를 켜고 크기 배율을 설정합니다.
-
 Enable the effects you like; turn tiny Tees off if distant players become hard to see.
 == 원하는 효과를 켜세요. 멀리 있는 플레이어가 잘 안 보이면 작은 Tee를 끄면 됩니다.
 
@@ -5504,6 +5465,9 @@ Enable the frozen Tee HUD, choose whether to count active or frozen Tees, then s
 
 Enable the guide line, then set its length, style and colors.
 == 안내선을 켠 다음 길이, 스타일, 색상을 설정하세요.
+
+Enable the hook countdown to customize its size, colors, and endless-hook indicator.
+== 훅 카운트다운을 켜면 크기, 색상, 무한 훅 표시를 조정할 수 있습니다.
 
 Enable the indicator; choose its distance mode and whether war-list players get a different color.
 == 표시기를 켜고 거리 모드와 war-list 플레이어에게 다른 색을 적용할지 선택하세요.
@@ -6084,9 +6048,6 @@ Fallback group
 Fast encode
 == 빠른 인코딩
 
-Fast flashing colors are hard to read, so keep the speed moderate.
-== 빠르게 깜빡이는 색은 읽기 어려우니 속도를 적당히 유지하세요.
-
 Fast input
 == 빠른 입력
 
@@ -6098,9 +6059,6 @@ Fast input changes how inputs are timed, so disable it if a server reports unusu
 
 Fast input others
 == 다른 플레이어 빠른 입력
-
-Fast keys for common dummy, aim and rescue actions: HDF, DF, 45-degree aim, jumps and the trajectory line.
-== 더미·조준·복구에 자주 쓰는 동작의 기본 키: HDF, DF, 45도 조준, 좌우 점프, 무기 궤적선.
 
 Fast practice
 == 빠른 연습
@@ -6314,9 +6272,6 @@ Flag grab: player side
 
 Flag returned
 == 깃발 복귀
-
-Flags are cosmetic and can be hidden by other clients.
-== 국기는 겉모습일 뿐이며 다른 클라이언트에서 숨길 수 있습니다.
 
 Flip:
 == 뒤집기:
@@ -6638,9 +6593,6 @@ Fun
 
 Function row
 == 기능 키 행
-
-Functions
-== 기능
 
 Game
 == 게임
@@ -9846,9 +9798,6 @@ Nameplate X alignment hint highlight color
 Nameplates
 == 이름표
 
-Names are sent to the server and shown to other players.
-== 이름은 서버로 전송되어 다른 플레이어에게 표시됩니다.
-
 Native scale (1.0)
 == 네이티브 스케일 (1.0)
 
@@ -10665,9 +10614,6 @@ Optional start and end time in seconds. Leave both empty to export the whole dem
 Options
 == 옵션
 
-Options here affect networking or identity; test on a server before using them in matches.
-== 여기 설정은 네트워크나 신원에 영향을 줍니다. 경기에서 쓰기 전에 서버에서 시험해 보세요.
-
 Or visit DDNet.org
 == 또는 DDNet.org 를 방문하세요
 
@@ -11018,9 +10964,6 @@ Phrase
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 프리셋 색상이나 사용자 지정 색상을 고른 다음 보통 또는 굵게를 선택하세요.
-
-Pick a country for each player.
-== 플레이어마다 국가를 하나씩 고르세요.
 
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 == 패밀리를 고르세요. 굵기가 여러 개라면 작은 크기에서도 잘 읽히는 것을 선택하세요.
@@ -13152,9 +13095,6 @@ Review and edit custom key bindings
 Review and reset changed configuration values
 == Review and reset changed configuration values
 
-Review the entries and change only what you understand; defaults are tuned for normal play.
-== 항목을 살펴보고 이해한 것만 바꾸세요. 기본값은 일반적인 플레이에 맞춰져 있습니다.
-
 Reviews configuration values that differ from their defaults and resets them.
 == 기본값과 다른 설정 값을 검토하고 초기화합니다.
 
@@ -13292,9 +13232,6 @@ Run selected commands after joining a server
 
 Run server
 == 서버 실행
-
-Runs commands automatically when you connect to a server, split into a connect part and a join part.
-== 서버에 연결하면 명령어를 자동으로 실행하며, 연결 단계와 참가 단계로 나뉩니다.
 
 Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands.
 == 자신만의 맵 복사본을 실행하고 서버의 실제 Tee는 입장했던 위치에 남습니다. 이번 시간 표시와 연습 명령 키 지정도 함께 제공합니다.
@@ -13755,9 +13692,6 @@ Selecting download source...
 Selection
 == 선택 항목
 
-Selects the country flag shown for you and for the dummy.
-== 자신과 더미에게 표시할 국기를 선택합니다.
-
 Self
 == 자신
 
@@ -13838,9 +13772,6 @@ Sends a command to the antibot
 
 Sends a saved .map file from your client to the public test server and reports progress and errors.
 == 저장한 .map 파일을 클라이언트에서 공개 테스트 서버로 보내고 진행 상황과 오류를 표시합니다.
-
-Sends an automatic chat reply when someone whispers you while you are muted or away.
-== 음소거 중이거나 자리를 비웠을 때 누군가 귓속말을 보내면 자동으로 채팅 답장을 보냅니다.
 
 Separate Dynamic Island
 == 다이나믹 아일랜드 분리
@@ -14040,14 +13971,8 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == 두 가지 구조 모드 중 하나를 설정합니다 (자동 또는 수동). 인수가 없으면 현재 모드를 출력합니다.
 
-Sets player and dummy name, clan and identity information.
-== 플레이어와 더미의 이름, 클랜, 신원 정보를 설정합니다.
-
 Sets the position, size and text style of the status bar.
 == 상태 표시줄의 위치, 크기, 글자 스타일을 설정합니다.
-
-Sets the scale of the in-game cursor.
-== 게임 내 커서의 크기를 설정합니다.
 
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 == 완성 영상의 크기를 정합니다. "창에 맞추기"는 현재 렌더 해상도를 그대로 씁니다.
@@ -15939,12 +15864,6 @@ Start skin queue from a random position when entering a map
 Start the export paused
 == 내보내기를 일시 정지 상태로 시작
 
-Start with one or two rows; all four at once crowd the corner during a run.
-== 한두 줄로 시작하세요. 네 줄을 모두 켜면 달리는 동안 구석이 꽉 찹니다.
-
-Starts Steam automatically when the client is launched from outside, so Steam records your playtime.
-== 외부에서 클라이언트를 실행할 때 Steam을 자동으로 시작해 Steam이 플레이 시간을 기록하게 합니다.
-
 Statboard
 == 통계판
 
@@ -16761,17 +16680,11 @@ The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
 == 레코더가 리플레이를 녹화해야 하는 FPS입니다.
 
-The launcher key only switches launch mode, so you still choose the emote with your normal emote key.
-== 발사기 키는 발사 모드만 전환하고, 어떤 이모티콘을 쓸지는 평소 이모티콘 키로 고릅니다.
-
 The list only affects your client and is not shared with other players.
 == 이 목록은 내 클라이언트에만 적용되며 다른 플레이어와 공유되지 않습니다.
 
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 == 채팅에서 중국어, 일본어, 한국어를 입력할 때 나타나는 IME 후보 창의 모양과 동작입니다.
-
-The look of the help bubbles that appear when you hover over buttons, settings and bind rows.
-== 버튼, 설정 항목, 바인드 행 위에 마우스를 올렸을 때 나오는 도움말 풍선의 모양을 정합니다.
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 맵 진행 막대는 Gores 맵에서만 채워지며, 나머지 세 줄은 어느 서버에서나 동작합니다.
@@ -16814,9 +16727,6 @@ The server is running a non-standard tuning on a pure game type.
 
 The server rejected the map upload.
 == 서버가 맵 업로드를 거부했습니다.
-
-The two keys that cast your vote: one for yes and one for no.
-== 투표에 쓰는 두 개의 키로, 하나는 찬성, 하나는 반대입니다.
 
 The watermarked screenshot was saved next to the original
 == 워터마크가 적용된 스크린샷을 원본 옆에 저장했습니다
@@ -17124,6 +17034,9 @@ Timer is displayed in %s
 Timer isn't displayed.
 == 타이머가 표시되지 않습니다
 
+Timers
+== 카운트다운
+
 Timestamp
 == 타임스탬프
 
@@ -17366,6 +17279,9 @@ Too many translation tasks
 
 Toolbox page
 == 도구 상자 페이지
+
+Tools
+== 도구
 
 Tooltip bounce animation
 == 도움말 풍선 탄성 애니메이션
@@ -17640,9 +17556,6 @@ Turn on "Show important server prompts as notifications" or "Route Echo messages
 Turn on "Show own coordinates" or "Show other players' coordinates", then choose "Show X" and "Show Y".
 == 내 좌표 표시 또는 다른 플레이어 좌표 표시를 켜고, X 표시와 Y 표시를 선택하세요.
 
-Turn on "Skin outline for self and dummy" or "Skin outline for other players", then tune width and opacity; "Cycle custom Tee hue" animates custom colors.
-== 자신과 dummy의 스킨 윤곽선 또는 다른 플레이어의 스킨 윤곽선을 켜고 두께와 불투명도를 맞추세요. 사용자 지정 Tee 색조 순환이 사용자 지정 색상을 움직입니다.
-
 Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low values stay snappy, high values drift slowly.
 == 자유 관전 카메라 부드럽게를 켜고 영화식 부드러움을 설정하세요. 낮으면 민첩하고 높으면 천천히 흐릅니다.
 
@@ -17681,9 +17594,6 @@ Turns on voice chat and sets your microphone, playback volume, voice activation 
 
 Tutorial
 == 튜토리얼
-
-Tweaks the top HUD pill and its extras: background color, team, song title, hook and switch countdowns.
-== 상단 HUD 알약과 부가 요소를 조정합니다. 배경색, 팀, 곡 제목, 훅 및 전환 카운트다운입니다.
 
 Twinkle strength
 == 반짝임 강도
@@ -18023,9 +17933,6 @@ Unterminated quote
 
 Untick "Show other players' large emoticons" or "Show other players' launched emoticons"; click "Launch emote key" to assign the key that turns launching on and off.
 == 다른 플레이어의 큰 이모티콘 또는 발사 이모티콘 표시를 끄면 화면이 깔끔해집니다. 발사 이모티콘 키를 눌러 발사 모드를 켜고 끄는 키를 지정하세요.
-
-Untick "Use original style" to reach "Background color", the countdown options and "Always show song title and artist"; "Show team" works in both styles.
-== 원래 스타일 사용을 해제해야 배경색, 카운트다운 옵션, 곡 제목과 아티스트 항상 표시를 설정할 수 있습니다. 팀 표시는 두 스타일 모두에서 동작합니다.
 
 Untitled
 == 제목 없음
@@ -18603,9 +18510,6 @@ Vote yes
 Vote yes/no
 == 찬성/반대 투표
 
-Votes often appear while you are still moving, so keep both keys easy to reach.
-== 투표는 아직 움직이는 중에 뜨는 경우가 많으니 두 키 모두 손이 닿기 쉽게 두세요.
-
 Voting
 == 투표
 
@@ -18761,9 +18665,6 @@ Weapon switch rotation
 
 Weapon teleport
 == 무기 텔레포트
-
-Weapon Trajectory
-== 무기 궤적
 
 Weapon trajectory
 == 무기 궤적
@@ -19049,9 +18950,6 @@ Write remote console contents to a text file
 
 Write the guide here
 == 여기에 설명을 작성하세요
-
-Write the reply text; choose whether it triggers for muted players and whether the panel starts minimized.
-== 답장 내용을 입력하고, 음소거된 플레이어에게도 반응할지와 패널을 최소화한 상태로 열지 선택합니다.
 
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 == 내 Tee가 물에 빠져 죽을 때 채팅을 자동으로 보내며, 원하면 이모티콘도 함께 보냅니다.
@@ -19649,28 +19547,12 @@ The display scope controls both tee colors and icons. Each icon has its own swit
 == 표시 대상은 Tee 색상과 아이콘에 모두 적용됩니다. 각 아이콘은 방향키 표시와 별개로 켜거나 끌 수 있습니다.
 
 [card-wiki]
-The update-rate and frame-rate caps moved to the Graphics page; they belong next to the rendering settings, not here.
-== 업데이트 속도와 프레임 속도 상한은 이미지 페이지로 옮겨졌습니다. 렌더링 설정 옆에 있어야 하며 이곳에는 없습니다.
-
-[card-wiki]
-Tick "Skip the main menu", and use "Settings file" or "Themes directory" to open those locations.
-== "메인 메뉴 건너뛰기"를 켜고 "설정 파일" 또는 "테마 폴더"로 해당 위치를 여세요.
-
-[card-wiki]
-Turn motion off on weaker machines; cards then open and scroll immediately. The caret shape is cosmetic: all three styles sit in the same character cell.
-== 성능이 낮은 기기에서는 끄세요. 카드가 즉시 열리고 스크롤도 즉시 반응합니다. 커서 모양은 겉모양일 뿐이며 세 가지 모두 같은 문자 셀에 들어갑니다.
-
-[card-wiki]
 Turn on "Nameplate text effects", open "Personal adjustments", then enable "Border", "Gradient", "Rainbow" or "Glow" and set the matching ranges and colors.
 == "네임플레이트 텍스트 효과"를 켜고 "개별 조정"을 연 뒤 "테두리", "그라데이션", "무지개", "발광"을 켜고 해당 범위와 색상을 설정하세요.
 
 [card-wiki]
 Use cl_show_perf 1 to show the panel.
 == cl_show_perf 1을 입력하면 패널이 표시됩니다.
-
-[card-wiki]
-Whether the main menu is skipped, the community map tags, crash reports on startup, and the folders for settings, saves and themes.
-== 메인 메뉴 건너뛰기, 커뮤니티 지도 태그, 시작 시 충돌 보고서 표시, 설정/저장/테마 폴더 열기 항목입니다.
 
 [Collision hitbox]
 All players
@@ -19871,6 +19753,18 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 사용 작업
+
+[Settings tab]
+Gameplay
+== 게임플레이
+
+[Settings tab]
+Profiles
+== 프로필
+
+[Settings tab]
+Social
+== 소셜
 
 [Show name plates]
 All

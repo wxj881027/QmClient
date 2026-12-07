@@ -358,7 +358,7 @@ TEST(QmCardTabRecovery, KeyBindsInControlsKeepsPlacementAndRepairSurvivesReload)
 	EXPECT_EQ(DeckColumns(Reloaded, "controls", qm_card_catalog::ControlsCardStableIds()),
 		DeckColumns(Model, "controls", qm_card_catalog::ControlsCardStableIds()));
 
-	const auto Results = qm_card_registry::SearchCards("qm_timeout_disconnect", Reloaded);
+	const auto Results = qm_card_registry::SearchCards("Gap aim rescue", Reloaded);
 	const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
 		return Result.m_pStableId != nullptr && std::string(Result.m_pStableId) == "qm:key_binds";
 	});
@@ -366,13 +366,13 @@ TEST(QmCardTabRecovery, KeyBindsInControlsKeepsPlacementAndRepairSurvivesReload)
 	EXPECT_STREQ(It->m_Target.m_pTab, "controls");
 }
 
-TEST(QmCardTabRecovery, BindStatusHudDefaultsAndSearchUseAppearanceHud)
+TEST(QmCardTabRecovery, BindStatusHudSearchResolvesTheDdraceHudCard)
 {
 	qm_card_order::CModel Model;
 	Model.LoadMerged("", qm_card_registry::BuildDefaultEntries());
 	const auto &vHudPageIds = qm_card_catalog::CatalogPageStableIds("appearance-hud");
 	const auto Columns = DeckColumns(Model, "appearance-hud", vHudPageIds);
-	// 默认列由瀑布分配：HUD 页四张卡必须铺满两列（不再出现"左列空一半、右列溢出"），
+	// 默认列由瀑布分配：HUD 页卡片必须铺满两列（不再出现"左列空一半、右列溢出"），
 	// 并且每张卡都恰好出现一次。
 	EXPECT_TRUE(Columns[0].empty());
 	EXPECT_EQ(Columns[1].size() + Columns[2].size(), vHudPageIds.size());
@@ -385,7 +385,7 @@ TEST(QmCardTabRecovery, BindStatusHudDefaultsAndSearchUseAppearanceHud)
 			Occurrences += static_cast<int>(std::count(Column.begin(), Column.end(), std::string(pStableId)));
 		EXPECT_EQ(Occurrences, 1) << pStableId;
 	}
-	EXPECT_TRUE(qm_card_catalog::HasCardModule("qm:bind_status_hud"));
+	EXPECT_FALSE(qm_card_catalog::HasCardModule("qm:bind_status_hud"));
 	const auto &HudIds = qm_card_catalog::HudCardStableIds();
 	EXPECT_TRUE(std::none_of(HudIds.begin(), HudIds.end(), [](const char *pId) { return std::string(pId) == "qm:bind_status_hud"; }));
 	for(const char *pQuery : {"DDRace HUD Pro", "Show key stuck status", "cl_showhud_key_status_sync"})
@@ -393,15 +393,15 @@ TEST(QmCardTabRecovery, BindStatusHudDefaultsAndSearchUseAppearanceHud)
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
 		const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
-			return std::string(Result.m_pStableId) == "qm:bind_status_hud";
+			return std::string(Result.m_pStableId) == "deck:appearance-hud-ddrace";
 		});
 		ASSERT_NE(It, Results.end());
 		EXPECT_STREQ(It->m_Target.m_pTab, "appearance-hud");
-		EXPECT_STREQ(It->m_Target.m_pStableId, "qm:bind_status_hud");
+		EXPECT_STREQ(It->m_Target.m_pStableId, "deck:appearance-hud-ddrace");
 	}
 }
 
-TEST(QmCardTabRecovery, BindStatusHudSavedInQmHudMovesAfterExistingAppearanceCards)
+TEST(QmCardTabRecovery, BindStatusHudSavedInQmHudKeepsTheHostPlacement)
 {
 	const auto Defaults = qm_card_registry::BuildDefaultEntries();
 	qm_card_order::CModel Model;
@@ -413,11 +413,10 @@ TEST(QmCardTabRecovery, BindStatusHudSavedInQmHudMovesAfterExistingAppearanceCar
 	const auto BeforeSource = DeckColumns(Model, "hud", qm_card_catalog::HudCardStableIds());
 	const auto BeforeTarget = DeckColumns(Model, "appearance-hud", qm_card_catalog::CatalogPageStableIds("appearance-hud"));
 	ASSERT_TRUE(qm_card_registry::RepairLegacyBindStatusHudTab(Model));
-	auto ExpectedTarget = BeforeTarget;
-	const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement("qm:bind_status_hud");
-	ASSERT_NE(pPlacement, nullptr);
-	ExpectedTarget[static_cast<size_t>(pPlacement->m_Column)].push_back("qm:bind_status_hud");
-	EXPECT_EQ(DeckColumns(Model, "appearance-hud", qm_card_catalog::CatalogPageStableIds("appearance-hud")), ExpectedTarget);
+	const int AliasIndex = Model.FindByStableId("qm:bind_status_hud");
+	ASSERT_GE(AliasIndex, 0);
+	EXPECT_STREQ(Model.Entry(AliasIndex).m_pDefaultTab, "appearance-hud");
+	EXPECT_EQ(DeckColumns(Model, "appearance-hud", qm_card_catalog::CatalogPageStableIds("appearance-hud")), BeforeTarget);
 	EXPECT_EQ(DeckColumns(Model, "hud", qm_card_catalog::HudCardStableIds()), BeforeSource);
 	const uint64_t Revision = Model.LayoutRevision();
 	EXPECT_FALSE(qm_card_registry::RepairLegacyBindStatusHudTab(Model));
@@ -427,10 +426,12 @@ TEST(QmCardTabRecovery, BindStatusHudSavedInQmHudMovesAfterExistingAppearanceCar
 	qm_card_order::CModel Reloaded;
 	ASSERT_TRUE(Reloaded.LoadMerged(aSaved, Defaults));
 	EXPECT_FALSE(qm_card_registry::RepairLegacyBindStatusHudTab(Reloaded));
-	EXPECT_EQ(DeckColumns(Reloaded, "appearance-hud", qm_card_catalog::CatalogPageStableIds("appearance-hud")), ExpectedTarget);
+	EXPECT_EQ(DeckColumns(Reloaded, "appearance-hud", qm_card_catalog::CatalogPageStableIds("appearance-hud")), BeforeTarget);
 	const auto *pDefault = qm_card_registry::FindByStableId("qm:bind_status_hud");
 	ASSERT_NE(pDefault, nullptr);
-	EXPECT_STREQ(qm_card_registry::ResolveCardNavigationTarget(*pDefault, Reloaded).m_pTab, "appearance-hud");
+	const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pDefault, Reloaded);
+	EXPECT_STREQ(Target.m_pTab, "appearance-hud");
+	EXPECT_STREQ(Target.m_pStableId, "deck:appearance-hud-ddrace");
 }
 
 TEST(QmCardTabRecovery, BindStatusHudAlreadyInAppearanceHudKeepsUserPlacement)
@@ -445,4 +446,112 @@ TEST(QmCardTabRecovery, BindStatusHudAlreadyInAppearanceHudKeepsUserPlacement)
 	char aAfter[32768];
 	ASSERT_TRUE(Model.Serialize(aAfter, sizeof(aAfter)));
 	EXPECT_STREQ(aAfter, aBefore);
+}
+
+TEST(QmCardTabRecovery, RetiredCardsFollowTheSavedHostWithoutRenderingAnotherCard)
+{
+	qm_card_order::CModel Model;
+	const auto vDefaults = qm_card_registry::BuildDefaultEntries();
+	ASSERT_TRUE(Model.LoadMerged("tclient:cursor|tclient|full|0;deck:controls-mouse|controls|right|0;", vDefaults));
+	ASSERT_TRUE(qm_card_registry::RepairMisplacedCardTabs(Model));
+	const auto aColumns = DeckColumns(Model, "controls", qm_card_catalog::CatalogPageStableIds("controls"));
+	ASSERT_FALSE(aColumns[2].empty());
+	EXPECT_EQ(aColumns[2].front(), "deck:controls-mouse");
+
+	struct SCase
+	{
+		const char *m_pAlias;
+		const char *m_pHost;
+		const char *m_pTab;
+	};
+	const SCase aCases[] = {
+		{"qm:steam", "deck:general-client", "general"},
+		{"tclient:execute-on-join", "deck:ddnet-miscellaneous", "ddnet"},
+		{"tclient:visual-nameplates", "deck:appearance-name-plate-settings", "appearance-name-plate"},
+		{"tclient:cursor", "deck:controls-mouse", "controls"},
+		{"qm:tooltip", "deck:graphics-interaction", "graphics-visual"},
+		{"qm:bind_status_hud", "deck:appearance-hud-ddrace", "appearance-hud"},
+		{"deck:controls-voting", "deck:controls-miscellaneous", "controls"},
+		{"tclient:auto-reply", "qm:qiafen", "qm-social"},
+	};
+	for(const auto &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pAlias);
+		const auto *pAlias = qm_card_registry::FindByStableId(Case.m_pAlias);
+		ASSERT_NE(pAlias, nullptr);
+		EXPECT_GE(Model.FindByStableId(Case.m_pAlias), 0);
+		EXPECT_FALSE(qm_card_catalog::HasCardModule(Case.m_pAlias));
+		const auto Target = qm_card_registry::ResolveCardNavigationTarget(*pAlias, Model);
+		EXPECT_STREQ(Target.m_pTab, Case.m_pTab);
+		EXPECT_STREQ(Target.m_pStableId, Case.m_pHost);
+		const auto vResults = qm_card_registry::SearchCards(pAlias->m_pTitle, Model);
+		EXPECT_EQ(std::count_if(vResults.begin(), vResults.end(), [&Case](const auto &Result) {
+			return str_comp(Result.m_pStableId, Case.m_pHost) == 0;
+		}), 1);
+	}
+}
+
+TEST(QmCardTabRecovery, ReorganizedTabsRestoreSavedCardsOnceAtTheirNewWidths)
+{
+	const auto vDefaults = qm_card_registry::BuildDefaultEntries();
+	qm_card_order::CModel Model;
+	ASSERT_TRUE(Model.LoadMerged(
+		"qm:appearance_preset|visual|right|0;"
+		"qm:weapon_animation|visual|left|0;"
+		"qm:voice|hud|full|0;"
+		"qm:coords|hud|right|0;"
+		"qm:gores|function|left|0;"
+		"qm:mini_features|function|right|0;"
+		"tclient:tee-trails|tclient|full|0;"
+		"tclient:font|tclient|right|0;"
+		"tclient:visual-font-cursor|tclient|left|0;"
+		"deck:tclient-configs-actions|tclient-configs|left|0;"
+		"deck:graphics-icons|graphics-visual|right|0;"
+		"deck:graphics-theme|graphics-visual|right|1;",
+		vDefaults));
+	ASSERT_TRUE(qm_card_registry::RepairMisplacedCardTabs(Model));
+
+	struct SMove
+	{
+		const char *m_pStableId;
+		const char *m_pTab;
+		bool m_FullWidth = false;
+	};
+	const SMove aMoves[] = {
+		{"qm:appearance_preset", "graphics-visual", true},
+		{"qm:weapon_animation", "tee-effects"},
+		{"qm:voice", "qm-social"},
+		{"qm:coords", "appearance-name-plate"},
+		{"qm:gores", "qm-gameplay"},
+		{"qm:mini_features", "qm-tools"},
+		{"tclient:tee-trails", "tee-effects"},
+		{"tclient:font", "graphics-visual"},
+		{"deck:tclient-configs-actions", "controls-configs", true},
+	};
+	for(const auto &Move : aMoves)
+	{
+		SCOPED_TRACE(Move.m_pStableId);
+		const auto aColumns = DeckColumns(Model, Move.m_pTab, qm_card_catalog::CatalogPageStableIds(Move.m_pTab));
+		const auto Occurrences = [&](int Column) { return std::count(aColumns[Column].begin(), aColumns[Column].end(), Move.m_pStableId); };
+		EXPECT_EQ(Occurrences(0), Move.m_FullWidth ? 1 : 0);
+		EXPECT_EQ(Occurrences(0) + Occurrences(1) + Occurrences(2), 1);
+	}
+	const auto Graphics = DeckColumns(Model, "graphics-visual", qm_card_catalog::CatalogPageStableIds("graphics-visual"));
+	ASSERT_FALSE(Graphics[0].empty());
+	EXPECT_EQ(Graphics[0].front(), "qm:appearance_preset");
+	ExpectBefore(Graphics[2], "deck:graphics-icons", "deck:graphics-theme");
+	for(int Column = 0; Column < 3; ++Column)
+	{
+		EXPECT_TRUE(Model.ColumnIndices("tclient", Column).empty());
+		EXPECT_TRUE(Model.ColumnIndices("function", Column).empty());
+		EXPECT_TRUE(Model.ColumnIndices("tclient-configs", Column).empty());
+	}
+	char aSaved[32768];
+	ASSERT_TRUE(Model.Serialize(aSaved, sizeof(aSaved)));
+	qm_card_order::CModel Reloaded;
+	ASSERT_TRUE(Reloaded.LoadMerged(aSaved, vDefaults));
+	EXPECT_FALSE(qm_card_registry::RepairMisplacedCardTabs(Reloaded));
+	char aReloaded[32768];
+	ASSERT_TRUE(Reloaded.Serialize(aReloaded, sizeof(aReloaded)));
+	EXPECT_STREQ(aSaved, aReloaded);
 }

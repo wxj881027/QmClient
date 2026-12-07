@@ -80,8 +80,8 @@ TEST(QmCardRegistrySearch, InternalSettingLabelsAndConfigNamesFindTheContainingC
 		const char *m_pCard;
 	};
 	const SCase aCases[] = {
-		{"Emoticon projectile duration", "qm:skin_appearance"},
-		{"qm_emoticon_projectile_duration", "qm:skin_appearance"},
+		{"Emoticon projectile duration", "qm:emoticons"},
+		{"qm_emoticon_projectile_duration", "qm:emoticons"},
 		{"Skin outline for other players", "qm:skin_appearance"},
 		{"qm_skin_outline_others", "qm:skin_appearance"},
 		{"Show key press counts", "qm:input_overlay"},
@@ -121,23 +121,23 @@ TEST(QmCardRegistry, RemovedTranslateUiCardStaysUnregistered)
 	}
 }
 
-TEST(QmCardRegistry, BetterScoreboardCardIsRegisteredInFunctionColumn)
+TEST(QmCardRegistry, BetterScoreboardCardIsRegisteredInToolsColumn)
 {
 	const auto *pCard = qm_card_registry::FindByStableId("qm:better_scoreboard");
 	ASSERT_NE(pCard, nullptr);
-	EXPECT_STREQ(pCard->m_pDefaultTab, "function");
+	EXPECT_STREQ(pCard->m_pDefaultTab, "qm-tools");
 	EXPECT_STREQ(pCard->m_pTitle, "Better scoreboard");
 
-	const auto &vFunctionCards = qm_card_catalog::FunctionCardStableIds();
-	const auto BetterScoreboardIt = std::find_if(vFunctionCards.begin(), vFunctionCards.end(), [](const char *pStableId) {
+	const auto &vToolCards = qm_card_catalog::CatalogPageStableIds("qm-tools");
+	const auto BetterScoreboardIt = std::find_if(vToolCards.begin(), vToolCards.end(), [](const char *pStableId) {
 		return pStableId != nullptr && std::string(pStableId) == "qm:better_scoreboard";
 	});
-	EXPECT_NE(BetterScoreboardIt, vFunctionCards.end());
+	EXPECT_NE(BetterScoreboardIt, vToolCards.end());
 
-	// 默认 placement 来自瀑布：落在 function 页的半宽列且只出现一次。
+	// 默认 placement 来自瀑布：落在工具页的半宽列且只出现一次。
 	const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement("qm:better_scoreboard");
 	ASSERT_NE(pPlacement, nullptr);
-	EXPECT_STREQ(pPlacement->m_pDefaultTab, "function");
+	EXPECT_STREQ(pPlacement->m_pDefaultTab, "qm-tools");
 	EXPECT_GT(pPlacement->m_Column, 0);
 	EXPECT_GE(pPlacement->m_OrderInColumn, 0);
 }
@@ -166,7 +166,7 @@ TEST(QmCardRegistryPlacement, KeyBindsCardIsRegisteredOnControlsPage)
 	EXPECT_GT(pPlacement->m_Column, 0);
 }
 
-TEST(QmCardRegistry, BetterScoreboardSearchTargetsItsFunctionCard)
+TEST(QmCardRegistry, BetterScoreboardSearchTargetsItsToolsCard)
 {
 	qm_card_order::CModel Model;
 	Model.LoadMerged("", qm_card_registry::BuildDefaultEntries());
@@ -177,7 +177,7 @@ TEST(QmCardRegistry, BetterScoreboardSearchTargetsItsFunctionCard)
 			return Result.m_pStableId != nullptr && std::string(Result.m_pStableId) == "qm:better_scoreboard";
 		});
 		ASSERT_NE(It, vResults.end()) << pQuery;
-		EXPECT_STREQ(It->m_Target.m_pTab, "function");
+		EXPECT_STREQ(It->m_Target.m_pTab, "qm-tools");
 		EXPECT_STREQ(It->m_Target.m_pStableId, "qm:better_scoreboard");
 	}
 }
@@ -247,7 +247,7 @@ TEST(QmCardRegistry, BindWheelUsesTwoColumnsByDefault)
 // 意图：注册表必须覆盖当前 Tclient 运行时 section 的 stable card id，并写明每张卡的当前归属页。
 // 归属页是可变的重构结果（预测相关三卡已迁到 DDNet 页的「网络补偿」子页签），所以断言
 // 「注册表覆盖 + 归属正确」，不再用一句「全都属于 tclient」把页面结构焊死。
-TEST(QmCardRegistry, CoversCurrentTClientSectionIds)
+TEST(QmCardRegistry, TClientCardsAreAvailableFromTheirDestinationDecks)
 {
 	struct SExpectation
 	{
@@ -255,58 +255,34 @@ TEST(QmCardRegistry, CoversCurrentTClientSectionIds)
 		const char *m_pTab;
 	};
 	const SExpectation aIds[] = {
-		{"tclient:visual-font-cursor", "tclient"},
-		{"tclient:visual-nameplates", "tclient"},
-		{"tclient:visual-effects", "tclient"},
-		// 预测相关三卡：实现仍是 TClient 卡，归属页是 DDNet 页的「网络补偿」子页签。
+		{"tclient:visual-effects", "tee-effects"},
 		{"tclient:input", "ddnet-prediction"},
 		{"tclient:anti-latency-tools", "ddnet-prediction"},
 		{"tclient:improved-anti-ping", "ddnet-prediction"},
-		{"tclient:execute-on-join", "tclient"},
-		{"tclient:voting", "tclient"},
-		{"tclient:auto-reply", "tclient"},
-		{"tclient:player-indicator", "tclient"},
-		{"tclient:pet", "tclient"},
-		{"tclient:hud", "tclient"},
-		{"tclient:tee-status-bar", "tclient"},
-		{"tclient:ghost-tools", "tclient"},
-		{"tclient:rainbow", "tclient"},
-		{"tclient:tee-trails", "tclient"},
-		{"tclient:background-draw", "tclient"},
-		{"tclient:finish-name", "tclient"},
+		{"tclient:voting", "qm-tools"},
+		{"tclient:player-indicator", "appearance-hud"},
+		{"tclient:pet", "tee-effects"},
+		{"tclient:hud", "appearance-hud"},
+		{"tclient:tee-status-bar", "appearance-hud"},
+		{"tclient:ghost-tools", "ddnet"},
+		{"tclient:rainbow", "tee-effects"},
+		{"tclient:tee-trails", "tee-effects"},
+		{"tclient:background-draw", "qm-tools"},
+		{"tclient:finish-name", "qm-tools"},
+		{"tclient:font", "graphics-visual"},
+		{"deck:tclient-configs-actions", "controls-configs"},
 	};
 	for(const SExpectation &Expectation : aIds)
 	{
+		SCOPED_TRACE(Expectation.m_pStableId);
 		const auto *pDefault = qm_card_registry::FindByStableId(Expectation.m_pStableId);
-		ASSERT_NE(pDefault, nullptr) << Expectation.m_pStableId;
-		EXPECT_STREQ(pDefault->m_pDefaultTab, Expectation.m_pTab) << Expectation.m_pStableId;
+		ASSERT_NE(pDefault, nullptr);
+		EXPECT_STREQ(pDefault->m_pDefaultTab, Expectation.m_pTab);
+		EXPECT_TRUE(qm_card_catalog::IsTClientCard(Expectation.m_pStableId));
+		const auto &vIds = qm_card_catalog::CatalogPageStableIds(Expectation.m_pTab);
+		EXPECT_EQ(std::count_if(vIds.begin(), vIds.end(), [&](const char *pId) { return str_comp(pId, Expectation.m_pStableId) == 0; }), 1);
 	}
-}
-
-// 意图：Tclient 页卡片全部登记在同一 tab 下，默认瀑布把两列都填满并保持高度接近，
-// 不再依赖"逐张交替"的手写列号。页面成员从 CatalogPageStableIds()（生产事实）取，
-// 迁移走的卡片不应再留在 TClient 页。
-TEST(QmCardRegistry, TClientMainCardsFillBothDefaultColumns)
-{
-	const auto &vIds = qm_card_catalog::CatalogPageStableIds("tclient");
-	ASSERT_FALSE(vIds.empty());
-	for(const char *pId : vIds)
-	{
-		const qm_card_order::SEntry *pPlacement = qm_card_registry::FindDefaultPlacement(pId);
-		ASSERT_NE(pPlacement, nullptr) << pId;
-		EXPECT_STREQ(pPlacement->m_pDefaultTab, "tclient") << pId;
-		EXPECT_GT(pPlacement->m_Column, 0) << pId;
-	}
-	// 预测相关三卡整卡迁到 DDNet 页「网络补偿」子页签，TClient 页不再有它们的副本。
-	for(const char *pMoved : {"tclient:input", "tclient:anti-latency-tools", "tclient:improved-anti-ping"})
-	{
-		const bool StillInTClient = std::any_of(vIds.begin(), vIds.end(), [pMoved](const char *pId) { return str_comp(pId, pMoved) == 0; });
-		EXPECT_FALSE(StillInTClient) << pMoved;
-	}
-	const STabColumnBalance Balance = DefaultColumnBalance("tclient");
-	EXPECT_GT(Balance.m_Counts[0], 0);
-	EXPECT_GT(Balance.m_Counts[1], 0);
-	EXPECT_LE(std::max(Balance.m_Heights[0], Balance.m_Heights[1]), std::min(Balance.m_Heights[0], Balance.m_Heights[1]) * 2);
+	EXPECT_TRUE(qm_card_catalog::CatalogPageStableIds("tclient").empty());
 }
 
 TEST(QmCardRegistry, TClientMigrationCommitPlanRetriesOnlyPersistenceFailures)
@@ -642,7 +618,7 @@ TEST(QmCardRegistry, PageDefaultPlacementSurvivesSerialization)
 	ASSERT_TRUE(Source.Serialize(aSerialized, sizeof(aSerialized)));
 	qm_card_order::CModel Reloaded;
 	ASSERT_TRUE(Reloaded.LoadMerged(aSerialized, Defaults));
-	for(const char *pTab : {"visual", "function", "hud", "controls", "general", "player", "tee", "graphics", "sound", "ddnet", "tclient",
+	for(const char *pTab : {"visual", "hud", "qm-gameplay", "qm-social", "qm-tools", "controls", "controls-configs", "general", "player", "tee", "tee-effects", "graphics", "graphics-visual", "sound", "ddnet",
 		    "appearance-chat", "appearance-hud", "appearance-name-plate", "appearance-laser", "appearance-hook-collision", "tclient-status-bar"})
 	{
 		SCOPED_TRACE(pTab);
@@ -751,7 +727,8 @@ TEST(QmCardRegistryPlacement, MisplacedCardTabsAreRestoredToCurrentPages)
 	EXPECT_FALSE(Contains(qm_card_catalog::FunctionCardStableIds(), "qm:key_binds"));
 	EXPECT_TRUE(Contains(qm_card_catalog::ControlsCardStableIds(), "qm:key_binds"));
 	EXPECT_FALSE(Contains(qm_card_catalog::HudCardStableIds(), "qm:bind_status_hud"));
-	EXPECT_TRUE(Contains(qm_card_catalog::CatalogPageStableIds("appearance-hud"), "qm:bind_status_hud"));
+	EXPECT_FALSE(Contains(qm_card_catalog::CatalogPageStableIds("appearance-hud"), "qm:bind_status_hud"));
+	EXPECT_TRUE(Contains(qm_card_catalog::CatalogPageStableIds("appearance-hud"), "deck:appearance-hud-ddrace"));
 
 	// 已迁过一次的布局不能被重复追加。
 	EXPECT_FALSE(qm_card_registry::RepairMisplacedCardTabs(Model));
@@ -1373,13 +1350,13 @@ TEST(QmCardRegistry, TimeoutDisconnectSearchPointsToControls)
 		}
 		if(std::string(pQuery) == "qm_timeout_disconnect")
 		{
-			EXPECT_EQ(UniqueIds.count("qm:key_binds"), 1u);
+			EXPECT_EQ(UniqueIds.count("qm:key_binds"), 0u);
 			EXPECT_EQ(UniqueIds.count("qm:bind_editor"), 1u);
-			const auto KeyBinds = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
-				return Result.m_pStableId != nullptr && std::string(Result.m_pStableId) == "qm:key_binds";
+			const auto Controls = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+				return std::string(Result.m_pStableId) == "deck:controls-miscellaneous";
 			});
-			ASSERT_NE(KeyBinds, Results.end());
-			EXPECT_STREQ(KeyBinds->m_Target.m_pTab, "controls");
+			ASSERT_NE(Controls, Results.end());
+			EXPECT_STREQ(Controls->m_Target.m_pTab, "controls");
 		}
 	}
 }

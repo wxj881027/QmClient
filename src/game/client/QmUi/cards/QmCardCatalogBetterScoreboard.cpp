@@ -10,7 +10,7 @@
 // 卡片和组都不再补行后 Space，所以卡底不会多出一档空白。
 void CMenus::RenderQmFunctionBetterScoreboardContent(CUIRect &Content, float, float, float, float, bool PrewarmOnly)
 {
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, Content,
+	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, Content,
 		{
 			{&g_Config.m_QmBetterScoreboard, "Better scoreboard", Localize("Better scoreboard")},
 			{&g_Config.m_QmScoreboardPoints, "Scoreboard point check", Localize("Scoreboard point check")},
