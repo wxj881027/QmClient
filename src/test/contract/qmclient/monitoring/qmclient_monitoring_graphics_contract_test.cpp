@@ -26,8 +26,26 @@ TEST(QmMonitoringHelpers, AndroidBundledCryptoUsesBoringSslAndSystemCertificates
 
 	EXPECT_NE(FindCrypto.find("set_extra_dirs_lib(CRYPTO boringssl)"), std::string::npos);
 	EXPECT_EQ(FindCrypto.find("set_extra_dirs_lib(CRYPTO openssl)"), std::string::npos);
-	EXPECT_NE(Http.find("curl_easy_setopt(pHandle, CURLOPT_CAPATH, \"/system/etc/security/cacerts\");"), std::string::npos);
-	EXPECT_EQ(Http.find("curl_easy_setopt(pHandle, CURLOPT_CAINFO, \"data/cacert.pem\");"), std::string::npos);
+	const size_t AndroidGuard = Http.find("#elif defined(CONF_PLATFORM_ANDROID)");
+	ASSERT_NE(AndroidGuard, std::string::npos);
+	const size_t AndroidEnd = Http.find("#endif", AndroidGuard);
+	ASSERT_NE(AndroidEnd, std::string::npos);
+	const std::string AndroidBlock = Http.substr(AndroidGuard, AndroidEnd - AndroidGuard);
+	EXPECT_NE(AndroidBlock.find("CURLOPT_CAPATH, \"/system/etc/security/cacerts\""), std::string::npos);
+	EXPECT_EQ(AndroidBlock.find("CURLOPT_CAINFO"), std::string::npos);
+}
+
+TEST(QmMonitoringHelpers, HarmonyOSUsesBundledCertificates)
+{
+	for(const char *pPath : {"src/engine/shared/http.cpp", "src/engine/shared/http_curl.cpp"})
+	{
+		const std::string Source = ReadRepoFile(pPath);
+		const size_t CAInfo = Source.find("CURLOPT_CAINFO, \"data/cacert.pem\"");
+		ASSERT_NE(CAInfo, std::string::npos) << pPath;
+		const size_t Guard = Source.rfind("#if defined(CONF_PLATFORM_HARMONYOS)", CAInfo);
+		ASSERT_NE(Guard, std::string::npos) << pPath;
+		EXPECT_LT(CAInfo - Guard, 256u) << pPath;
+	}
 }
 
 TEST(QmMonitoringHelpers, WindowsReleaseBuildProducesPdbSymbols)

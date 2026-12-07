@@ -239,7 +239,9 @@ bool CHttpRequest::ConfigureHandle(void *pHandle)
 		curl_easy_setopt(pH, CURLOPT_FORBID_REUSE, 1L);
 	}
 
-#ifdef CONF_PLATFORM_ANDROID
+#if defined(CONF_PLATFORM_HARMONYOS)
+	curl_easy_setopt(pH, CURLOPT_CAINFO, "data/cacert.pem");
+#elif defined(CONF_PLATFORM_ANDROID)
 	curl_easy_setopt(pH, CURLOPT_CAPATH, "/system/etc/security/cacerts");
 #endif
 

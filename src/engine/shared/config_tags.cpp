@@ -346,7 +346,7 @@ std::vector<EConfigTag> CConfigTagsManager::GetTagsForVariable(const char *pScri
 bool CConfigTagsManager::HasTag(const char *pScriptName, EConfigTag Tag) const
 {
 	std::vector<EConfigTag> Tags = GetTagsForVariable(pScriptName);
-	return std::ranges::any_of(Tags, [Tag](EConfigTag T) { return T == Tag; });
+	return std::any_of(Tags.begin(), Tags.end(), [Tag](EConfigTag T) { return T == Tag; });
 }
 
 std::vector<EConfigTag> CConfigTagsManager::GetAllAvailableTags() const

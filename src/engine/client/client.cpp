@@ -5643,6 +5643,9 @@ void CClient::Run()
 		int IdleRenderThrottleRate = 0;
 		bool Inactive = false;
 		int64_t WakeTime = std::numeric_limits<int64_t>::max();
+#if defined(CONF_PLATFORM_HARMONYOS)
+		bool QmHarmonyUnlimitedLoop = false;
+#endif
 
 		// render
 		{
@@ -6127,6 +6130,13 @@ void CClient::Run()
 				WakeTime = Now + time_freq() / IdleRenderThrottleRate;
 			if(State() == IClient::STATE_ONLINE && m_aPredTick[g_Config.m_ClDummy] > 0 && !Inactive && WakeTime != std::numeric_limits<int64_t>::max())
 				WakeTime = std::min(WakeTime, Now + (m_aPredTick[g_Config.m_ClDummy] * time_freq() / GameTickSpeed() - m_PredictedTime.Get(Now)));
+#if defined(CONF_PLATFORM_HARMONYOS)
+			// 鸿蒙上图形线程与主线程共享有限的大核预算。完全无限循环时主循环会以
+			// 一万赫兹以上空转，反过来抢走图形线程的 CPU 并拖低帧率。未配置任何
+			// 限帧时给主循环 1000 Hz 上限，对 500+ FPS 目标没有影响。
+			if(!Inactive && m_pGraphics->WindowActive() && RefreshRate == 0 && GfxRefreshRate == 0)
+				QmHarmonyUnlimitedLoop = true;
+#endif
 		}
 
 		AutoScreenshot_Cleanup();
@@ -6152,11 +6162,33 @@ void CClient::Run()
 			break;
 
 		// beNice
-		if(WakeTime != std::numeric_limits<int64_t>::max())
+		if(WakeTime != std::numeric_limits<int64_t>::max()
+#if defined(CONF_PLATFORM_HARMONYOS)
+			|| QmHarmonyUnlimitedLoop
+#endif
+		)
 		{
-			const std::chrono::nanoseconds Deadline(WakeTime);
+			const int64_t EffectiveWakeTime =
+#if defined(CONF_PLATFORM_HARMONYOS)
+				QmHarmonyUnlimitedLoop ? time_get() + time_freq() / 1000 :
+#endif
+							 WakeTime;
+			const std::chrono::nanoseconds Deadline(EffectiveWakeTime);
 			const auto WaitStart = time_get_nanoseconds();
 			std::chrono::nanoseconds WaitTime = Deadline - WaitStart;
+#if defined(CONF_PLATFORM_HARMONYOS)
+			// OpenHarmony 的 select 在 UDP/WebSocket 组合下会立即返回就绪，主循环
+			// 因此完全不休眠并空转。这里直接按 1ms 粒度睡眠，输入和网络仍以
+			// 1000 Hz 轮询，避免主线程抢走图形线程的 CPU。
+			if(QmHarmonyUnlimitedLoop)
+			{
+				const auto LoopTime = std::chrono::duration_cast<std::chrono::nanoseconds>(
+					std::chrono::duration<double, std::milli>(LoopMs));
+				WaitTime = std::chrono::nanoseconds(1000000) - LoopTime;
+			}
+			if(WaitTime > 0ns)
+				SDL_DelayPrecise(std::min(WaitTime, std::chrono::nanoseconds(1000000)).count());
+#else
 			const NETSOCKET Socket = m_aNetClient[CONN_MAIN].m_Socket;
 			if(Inactive || !Socket)
 			{
@@ -6168,6 +6200,7 @@ void CClient::Run()
 				while(WaitTime > 0ns && net_socket_read_wait(Socket, WaitTime > 1000us ? WaitTime / 2 : 0ns) == 0)
 					WaitTime = Deadline - time_get_nanoseconds();
 			}
+#endif
 			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)
 				FrameIdleWaitMs += (time_get_nanoseconds() - WaitStart).count() / 1000000.0;
 		}
@@ -8795,6 +8828,9 @@ extern "C" int TWMain(int argc, const char **argv)
 static int gs_AndroidStarted = false;
 extern "C" [[gnu::visibility("default")]] int SDL_main(int argc, char *argv[]);
 int SDL_main(int argc, char *argv2[])
+#elif defined(CONF_PLATFORM_HARMONYOS)
+extern "C" [[gnu::visibility("default")]] int SDL_main(int argc, char *argv[]);
+int SDL_main(int argc, char *argv2[])
 #elif defined(CONF_PLATFORM_IOS)
 extern "C" int SDL_main(int argc, char *argv[]);
 int SDL_main(int argc, char *argv2[])
@@ -8804,7 +8840,27 @@ int main(int argc, const char **argv)
 {
 	const int64_t MainStart = time_get();
 
+#if defined(CONF_PLATFORM_HARMONYOS)
+	// SDL 的 OpenHarmony 后端以 argc=0/argv=nullptr 调用 SDL_main，而存储初始化
+	// 需要 argv[0] 来定位可执行文件同级的 data 目录。prepareEngine 已把引擎目录
+	// 写入环境变量，这里补一个稳定的程序名，避免空指针访问并保留便携路径语义。
+	static char s_aHarmonyArgv0[IO_MAX_PATH_LENGTH];
+	static char *s_apHarmonyArgv[2];
+	if(argc <= 0 || argv2 == nullptr)
+	{
+		const char *pEngineDirectory = SDL_getenv("QM_HARMONY_ENGINE_DIR");
+		str_format(s_aHarmonyArgv0, sizeof(s_aHarmonyArgv0), "%s/QmClient",
+			pEngineDirectory != nullptr && pEngineDirectory[0] != '\0' ? pEngineDirectory : ".");
+		s_apHarmonyArgv[0] = s_aHarmonyArgv0;
+		s_apHarmonyArgv[1] = nullptr;
+		argc = 1;
+		argv2 = s_apHarmonyArgv;
+	}
+#endif
+
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+	const char **argv = const_cast<const char **>(argv2);
+#elif defined(CONF_PLATFORM_HARMONYOS)
 	const char **argv = const_cast<const char **>(argv2);
 #endif
 #if defined(CONF_PLATFORM_ANDROID)
@@ -8970,6 +9026,8 @@ int main(int argc, const char **argv)
 	std::shared_ptr<ILogger> pStdoutLogger = nullptr;
 #if defined(CONF_PLATFORM_ANDROID)
 	pStdoutLogger = std::shared_ptr<ILogger>(log_logger_android());
+#elif defined(CONF_PLATFORM_HARMONYOS)
+	pStdoutLogger = std::shared_ptr<ILogger>(log_logger_harmonyos());
 #else
 	bool Silent = false;
 	for(int i = 1; i < argc; i++)

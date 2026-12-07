@@ -26,6 +26,10 @@
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_vulkan.h>
 
+#if defined(CONF_PLATFORM_HARMONYOS)
+#include <ace/xcomponent/native_interface_xcomponent.h>
+#endif
+
 #if defined(CONF_VIDEORECORDER)
 #include <engine/shared/video.h>
 #endif
@@ -1876,7 +1880,56 @@ uint32_t CGraphicsBackend_SDL_GL::GetWindowId() const
 
 int CGraphicsBackend_SDL_GL::WindowActive()
 {
+#if defined(CONF_PLATFORM_HARMONYOS)
+	// SDL 的 OpenHarmony 后端目前不会在 Ability/XComponent 获得焦点后更新
+	// SDL_WINDOW_INPUT_FOCUS。单窗口且可见时按前台处理，否则客户端会误判为后台
+	// 并按 cl_refresh_rate_inactive 限帧。
+	static std::atomic_bool s_WindowStateLogged = false;
+	if(!s_WindowStateLogged.exchange(true, std::memory_order_relaxed))
+	{
+		const SDL_WindowFlags Flags = m_pWindow != nullptr ? SDL_GetWindowFlags(m_pWindow) : 0;
+		dbg_msg("gfx/window", "event=ohos_window_state flags=0x%llx input_focus=%d hidden=%d minimized=%d",
+			(unsigned long long)Flags,
+			(Flags & SDL_WINDOW_INPUT_FOCUS) != 0,
+			(Flags & SDL_WINDOW_HIDDEN) != 0,
+			(Flags & SDL_WINDOW_MINIMIZED) != 0);
+	}
+	if(m_pWindow == nullptr)
+		return 0;
+	const SDL_WindowFlags Flags = SDL_GetWindowFlags(m_pWindow);
+	const bool Active = (Flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0;
+
+	// 鸿蒙的帧率提示挂在 XComponent 上，ArkUI 在前后台切换后可能把节点重置为
+	// 默认值；按 2 秒周期重新下发，前台请求 144Hz、后台请求 60Hz，既能稳定
+	// 刷新率又不让休眠窗口持续跑高刷。
+	static OH_NativeXComponent *s_pLastXComponent = nullptr;
+	static bool s_LastActive = false;
+	static Uint64 s_LastApplyTicks = 0;
+	if(auto *pXComponent = static_cast<OH_NativeXComponent *>(
+		   SDL_GetPointerProperty(SDL_GetWindowProperties(m_pWindow), SDL_PROP_WINDOW_OPENHARMONY_XCOMPONENT_POINTER, nullptr));
+		pXComponent != nullptr)
+	{
+		const Uint64 Now = SDL_GetTicks();
+		const bool Reapply = pXComponent != s_pLastXComponent || Active != s_LastActive || Now - s_LastApplyTicks >= 2000;
+		if(Reapply)
+		{
+			OH_NativeXComponent_ExpectedRateRange Range = Active ? OH_NativeXComponent_ExpectedRateRange{144, 144, 144} : OH_NativeXComponent_ExpectedRateRange{60, 60, 60};
+			const int Result = OH_NativeXComponent_SetExpectedFrameRateRange(pXComponent, &Range);
+			if(pXComponent != s_pLastXComponent || Active != s_LastActive)
+			{
+				dbg_msg("gfx/window", "event=ohos_expected_frame_rate active=%d min=%d max=%d expected=%d result=%d",
+					Active ? 1 : 0, Range.min, Range.max, Range.expected, Result);
+			}
+			s_pLastXComponent = pXComponent;
+			s_LastActive = Active;
+			s_LastApplyTicks = Now;
+		}
+	}
+
+	return Active;
+#else
 	return m_pWindow && SDL_GetWindowFlags(m_pWindow) & SDL_WINDOW_INPUT_FOCUS;
+#endif
 }
 
 int CGraphicsBackend_SDL_GL::WindowOpen()

@@ -26,6 +26,20 @@ if(CURL_FOUND)
   is_bundled(CURL_BUNDLED "${CURL_LIBRARY}")
   set(CURL_LIBRARIES ${CURL_LIBRARY})
   set(CURL_INCLUDE_DIRS ${CURL_INCLUDEDIR})
+  if(TARGET_OS STREQUAL "harmonyos")
+    get_filename_component(CURL_LIBRARY_DIR "${CURL_LIBRARY}" DIRECTORY)
+    foreach(CURL_DEP_NAME mbedtls mbedx509 mbedcrypto everest p256m)
+      find_library(CURL_DEP_${CURL_DEP_NAME}
+        NAMES ${CURL_DEP_NAME}
+        PATHS "${CURL_LIBRARY_DIR}"
+        NO_CMAKE_FIND_ROOT_PATH
+        NO_DEFAULT_PATH
+      )
+      if(CURL_DEP_${CURL_DEP_NAME})
+        list(APPEND CURL_LIBRARIES ${CURL_DEP_${CURL_DEP_NAME}})
+      endif()
+    endforeach()
+  endif()
   if (CURL_BUNDLED AND TARGET_OS STREQUAL "windows" AND TARGET_CPU_ARCHITECTURE STREQUAL "arm64")
     set(CURL_COPY_FILES
       "${EXTRA_CURL_LIBDIR}/libcurl-4.dll"

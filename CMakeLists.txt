@@ -116,6 +116,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Haiku")
   set(TARGET_OS "haiku")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
   set(TARGET_OS "android")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+  set(TARGET_OS "harmonyos")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set(TARGET_OS "emscripten")
 endif()
@@ -756,7 +758,7 @@ function(set_extra_dirs_include VARIABLE NAME LIBRARY)
 endfunction()
 
 if(CMAKE_CROSSCOMPILING)
-  if(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "emscripten" OR TARGET_OS STREQUAL "ios")
+  if(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "emscripten" OR TARGET_OS STREQUAL "ios" OR TARGET_OS STREQUAL "harmonyos")
     # be more aggressive with android toolchain
     set(CROSSCOMPILING_NO_CMAKE_SYSTEM_PATH NO_CMAKE_SYSTEM_PATH NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
   else()
@@ -817,7 +819,7 @@ find_package(Freetype)
 if(DOWNLOAD_GTEST)
   find_package(Git)
 endif()
-if(NOT(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "ios"))
+if(NOT(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "ios" OR TARGET_OS STREQUAL "harmonyos"))
   find_package(GLEW)
 endif()
 find_package(EGL QUIET)
@@ -1151,6 +1153,13 @@ elseif(TARGET_OS STREQUAL "android")
     set(PLATFORM_LIBS ${TW_ANDROID_LIBS})
     set(PLATFORM_CLIENT_LIBS ${TW_ANDROID_LIBS_CLIENT})
     set(PLATFORM_CLIENT_INCLUDE_DIRS)
+elseif(TARGET_OS STREQUAL "harmonyos")
+    set(PLATFORM_CLIENT
+      src/harmonyos/harmony_main.cpp
+    )
+    set(PLATFORM_CLIENT_LIBS EGL GLESv3)
+    set(PLATFORM_CLIENT_INCLUDE_DIRS)
+    set(PLATFORM_LIBS ${CMAKE_DL_LIBS})
 elseif(TARGET_OS STREQUAL "emscripten")
   find_package(OpenGL)
   set(PLATFORM_CLIENT_LIBS GL)
@@ -1387,6 +1396,31 @@ if(MSVC AND CMAKE_LINKER)
     list(APPEND CARGO_BUILD_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
     list(APPEND CARGO_TEST_ENV "CARGO_TARGET_${RUST_TARGET_ENV}_LINKER=${CMAKE_LINKER}")
   endif()
+endif()
+
+if(TARGET_OS STREQUAL "harmonyos" AND NOT DEFINED CMAKE_RUST_COMPILER_TARGET)
+  if(OHOS_ARCH STREQUAL "arm64-v8a")
+    set(CMAKE_RUST_COMPILER_TARGET aarch64-unknown-linux-ohos)
+  else()
+    message(FATAL_ERROR "Set CMAKE_RUST_COMPILER_TARGET for HarmonyOS architecture ${OHOS_ARCH}")
+  endif()
+endif()
+if(TARGET_OS STREQUAL "harmonyos")
+  string(REPLACE "-" "_" OHOS_RUST_ENV_TARGET "${CMAKE_RUST_COMPILER_TARGET}")
+  list(APPEND CARGO_BUILD_ENV
+    "CC_${OHOS_RUST_ENV_TARGET}=${CMAKE_C_COMPILER}"
+    "CXX_${OHOS_RUST_ENV_TARGET}=${CMAKE_CXX_COMPILER}"
+    "CC_SHELL_ESCAPED_FLAGS=1"
+    "CXXFLAGS_${OHOS_RUST_ENV_TARGET}=--target=${CMAKE_CXX_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT}"
+  )
+  string(TOUPPER "${CMAKE_RUST_COMPILER_TARGET}" OHOS_RUST_TARGET_ENV)
+  string(REPLACE "-" "_" OHOS_RUST_TARGET_ENV "${OHOS_RUST_TARGET_ENV}")
+  list(APPEND CARGO_BUILD_ENV
+    "CARGO_TARGET_${OHOS_RUST_TARGET_ENV}_LINKER=${CMAKE_CXX_COMPILER}"
+    # rustc 直接调用 clang++ 链接目标产物时不会带上 OHOS 工具链的 target/sysroot/lld 参数，
+    # 缺失时会回退到 PATH 里的主机 GNU ld。这里只对目标三元组生效，避免污染宿主构建脚本。
+    "CARGO_TARGET_${OHOS_RUST_TARGET_ENV}_RUSTFLAGS=-Clink-arg=--target=${CMAKE_CXX_COMPILER_TARGET} -Clink-arg=--sysroot=${CMAKE_SYSROOT} -Clink-arg=-fuse-ld=lld"
+  )
 endif()
 
 if(TARGET_OS STREQUAL "android")
@@ -4638,7 +4672,7 @@ if(CLIENT)
   endif()
 
   # Target
-  if(TARGET_OS STREQUAL "android")
+  if(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "harmonyos")
     add_library(game-client SHARED
       ${CLIENT_SRC}
       ${CLIENT_ICON}
@@ -4705,6 +4739,11 @@ if(CLIENT)
   set_property(TARGET game-client
       PROPERTY OUTPUT_NAME ${CLIENT_EXECUTABLE}
   )
+  if(TARGET_OS STREQUAL "harmonyos")
+    set_target_properties(game-client PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(game-client ace_napi.z ace_ndk.z hilog_ndk.z)
+    include(mobile/harmonyos/StageClient.cmake)
+  endif()
   target_link_libraries(game-client game-client-common)
   if(QMCLIENT_CANDIDATE_BUILD)
     target_compile_definitions(game-client PRIVATE QMCLIENT_CANDIDATE_BUILD=1)

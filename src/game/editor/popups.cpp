@@ -1664,7 +1664,9 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEnvPoint(void *pContext, CUIRect Vie
 		Row.VSplitLeft(10.0f, nullptr, &EditBox);
 		pEditor->Ui()->DoLabel(&Label, Localize("Color:", "Editor"), RowHeight - 2.0f, TEXTALIGN_ML);
 
-		const auto [SelectedIndex, SelectedChannel] = pEditor->Map()->m_vSelectedEnvelopePoints.front();
+		const auto SelectedPoint = pEditor->Map()->m_vSelectedEnvelopePoints.front();
+		const int SelectedIndex = SelectedPoint.first;
+		const int SelectedChannel = SelectedPoint.second;
 		ColorRGBA Color(1, 1, 1, 1);
 		pEnvelope->Eval(pEnvelope->m_vPoints[SelectedIndex].m_Time.AsSeconds(), Color, 4, false);
 		const auto SetColor = [&](ColorRGBA NewColor) {

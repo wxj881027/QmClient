@@ -26,6 +26,10 @@
 #include <android/log.h>
 #endif
 
+#if defined(CONF_PLATFORM_HARMONYOS)
+#include <hilog/log.h>
+#endif
+
 std::atomic<ILogger *> global_logger = nullptr;
 thread_local ILogger *scope_logger = nullptr;
 thread_local bool in_logger = false;
@@ -58,6 +62,8 @@ void log_set_global_logger_default()
 	std::unique_ptr<ILogger> logger;
 #if defined(CONF_PLATFORM_ANDROID)
 	logger = log_logger_android();
+#elif defined(CONF_PLATFORM_HARMONYOS)
+	logger = log_logger_harmonyos();
 #else
 	logger = log_logger_stdout();
 #endif
@@ -198,6 +204,41 @@ std::unique_ptr<ILogger> log_logger_android()
 std::unique_ptr<ILogger> log_logger_android()
 {
 	dbg_assert_failed("Android logger on non-Android");
+	return nullptr;
+}
+#endif
+
+#if defined(CONF_PLATFORM_HARMONYOS)
+class CLoggerHarmonyOS : public ILogger
+{
+public:
+	void Log(const CLogMessage *pMessage) override
+	{
+		if(m_Filter.Filters(pMessage))
+		{
+			return;
+		}
+		LogLevel HarmonyLevel;
+		switch(pMessage->m_Level)
+		{
+		case LEVEL_TRACE: HarmonyLevel = LOG_DEBUG; break;
+		case LEVEL_DEBUG: HarmonyLevel = LOG_DEBUG; break;
+		case LEVEL_INFO: HarmonyLevel = LOG_INFO; break;
+		case LEVEL_WARN: HarmonyLevel = LOG_WARN; break;
+		case LEVEL_ERROR: HarmonyLevel = LOG_ERROR; break;
+		default: HarmonyLevel = LOG_INFO; break;
+		}
+		OH_LOG_Print(LOG_APP, HarmonyLevel, 0, pMessage->m_aSystem, "%{public}s", pMessage->Message());
+	}
+};
+std::unique_ptr<ILogger> log_logger_harmonyos()
+{
+	return std::make_unique<CLoggerHarmonyOS>();
+}
+#else
+std::unique_ptr<ILogger> log_logger_harmonyos()
+{
+	dbg_assert_failed("HarmonyOS logger on non-HarmonyOS");
 	return nullptr;
 }
 #endif

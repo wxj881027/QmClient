@@ -231,7 +231,7 @@ namespace QmRecentGlyphs
 	{
 		if(Collection.Items().empty())
 			return true;
-		detail::CCandidateGuard Candidate{Output};
+		detail::CCandidateGuard<TOutput> Candidate{Output};
 		detail::CCloseGuard Close(Output);
 		try
 		{

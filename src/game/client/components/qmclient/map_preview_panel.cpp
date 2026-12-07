@@ -154,7 +154,7 @@ namespace
 		const float BlockHeight = LabelHeight + ui_token::spacing::SM + TrackHeight;
 		if(BlockWidth <= 2.0f || Rect.h < BlockHeight)
 			return;
-		const CUIRect Block(Rect.x + (Rect.w - BlockWidth) * 0.5f, Rect.y + (Rect.h - BlockHeight) * 0.5f, BlockWidth, BlockHeight);
+		const CUIRect Block{Rect.x + (Rect.w - BlockWidth) * 0.5f, Rect.y + (Rect.h - BlockHeight) * 0.5f, BlockWidth, BlockHeight};
 		CUIRect Label, Track;
 		Block.HSplitTop(LabelHeight, &Label, &Track);
 		Track.HSplitTop(ui_token::spacing::SM, nullptr, &Track);
@@ -209,7 +209,7 @@ namespace
 		const float HintWidth = std::min(HintMaxWidth, HintTextWidth + 2.0f * Metrics.m_Spacing);
 		if(HintHeight <= 2.0f || HintWidth <= 2.0f * Metrics.m_Spacing || Preview.h < HintHeight + 2.0f * Metrics.m_Spacing)
 			return;
-		const CUIRect Hint(Preview.x + Metrics.m_Spacing, Preview.y + Preview.h - HintHeight - Metrics.m_Spacing, HintWidth, HintHeight);
+		const CUIRect Hint{Preview.x + Metrics.m_Spacing, Preview.y + Preview.h - HintHeight - Metrics.m_Spacing, HintWidth, HintHeight};
 
 		IGraphics *pGraphics = pUi->Graphics();
 		if(g_Config.m_QmGaussianBlur && pGraphics->IsRenderTargetGaussianBlurSupported())

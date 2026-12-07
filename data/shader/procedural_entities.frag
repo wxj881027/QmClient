@@ -126,7 +126,7 @@ void main()
 		Base = gEntityParams[9 + clamp(Variant, 0, 3)];
 	else
 		Base = gEntityParams[2 + Category];
-	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
+	float Brightness = Category == 7 ? 1.0 : float(Variant) / 100.0;
 	Base.rgb = clamp(Base.rgb * Brightness, vec3(0.0), vec3(1.0));
 
 	if(Wall || Category < CATEGORY_START)

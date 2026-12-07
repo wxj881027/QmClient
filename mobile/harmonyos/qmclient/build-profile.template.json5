@@ -1,0 +1,40 @@
+// 复制为同目录的 build-profile.json5 后再构建 HAP；该文件含本机签名口令哈希，
+// 已加入 .gitignore，不要提交。
+// 签名材料可用 DevEco/devecocli 生成，例如在 mobile/harmonyos/qmclient 下执行：
+//   devecocli signature generate --force --product default
+// 未配置签名时 hvigor 仍会产出未签名 HAP，可用于编译校验；真机安装前需把
+// signingConfig 指向本地 signingConfigs 项。
+{
+  app: {
+    products: [
+      {
+        name: 'default',
+        compatibleSdkVersion: '5.0.4(16)',
+        targetSdkVersion: '5.0.4(16)',
+        runtimeOS: 'HarmonyOS',
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
+      },
+      {
+        name: 'release',
+      },
+    ],
+  },
+  modules: [
+    {
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
+        {
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
+}

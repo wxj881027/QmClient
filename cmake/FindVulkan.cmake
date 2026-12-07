@@ -15,7 +15,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PREFER_BUNDLED_LIBS)
 endif()
 
 if(NOT VULKAN_FOUND)
-  if(TARGET_OS STREQUAL "android")
+  if(TARGET_OS STREQUAL "android" OR TARGET_OS STREQUAL "harmonyos")
     find_library(VULKAN_LIBRARIES
       NAMES vulkan
     )
