@@ -143,13 +143,37 @@ TEST(QmConsoleCompletion, GhostNeedsAnEndOfLinePrefixAndAcceptsTheRankedCandidat
 	EXPECT_EQ(Edit->m_Cursor, Edit->m_Text.size());
 }
 
-TEST(QmConsoleCompletion, CommentsAndFreeTextHaveNoCommandCandidates)
+TEST(QmConsoleCompletion, QuotedFreeTextCompletesCommandsWithoutTouchingTheClosingQuote)
 {
 	const auto Sources = CompletionSources();
-	for(const std::string_view Text : {"# cl_sh", "echo cl_sh", "say \"cl_sh", "echo 1; # +ju"})
+	for(const std::string_view Text : {"# cl_sh", "echo cl_sh", "echo 1; # +ju"})
 	{
 		SCOPED_TRACE(Text);
 		EXPECT_TRUE(Analyze(Text, Text.size(), Sources).m_Completion.m_vCandidates.empty());
+	}
+	for(const std::string_view Text : {"say \"cl_sh", "say \"cl_sh\""})
+	{
+		SCOPED_TRACE(Text);
+		const size_t Cursor = Text.ends_with('"') ? Text.size() - 1 : Text.size();
+		const auto Context = Analyze(Text, Cursor, Sources).m_Completion;
+		ASSERT_FALSE(Context.m_vCandidates.empty());
+		const auto Edit = ApplyCompletion(Text, Context, Context.m_vCandidates.front(), Sources, 1024);
+		ASSERT_TRUE(Edit);
+		EXPECT_EQ(Edit->m_Text, Text.ends_with('"') ? "say \"cl_show_fps\"" : "say \"cl_show_fps");
+	}
+	for(const std::pair<std::string_view, std::string_view> Case : {
+		    std::pair<std::string_view, std::string_view>{"say \"bin", "say \"bind "},
+		    std::pair<std::string_view, std::string_view>{"say \"bin\"", "say \"bind\""},
+	    })
+	{
+		SCOPED_TRACE(Case.first);
+		const size_t Cursor = Case.first.ends_with('"') ? Case.first.size() - 1 : Case.first.size();
+		const auto Context = Analyze(Case.first, Cursor, Sources).m_Completion;
+		ASSERT_EQ(Context.m_Role, ERole::COMMAND);
+		ASSERT_FALSE(Context.m_vCandidates.empty());
+		const auto Edit = ApplyCompletion(Case.first, Context, Context.m_vCandidates.front(), Sources, 1024);
+		ASSERT_TRUE(Edit);
+		EXPECT_EQ(Edit->m_Text, Case.second);
 	}
 }
 

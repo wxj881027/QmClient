@@ -2849,13 +2849,13 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	}
 	// 滚轮：固定高度的多行输入框没有外层滚动区可借，滚轮必须自己消费，
 	// 否则回顾上文只能靠光标跟随被动移动，往上翻根本没人接手。
-	if(!MeasurementOnly() && Active)
+	if(!MeasurementOnly() && Active && RenderOptions.m_HandleMultilineWheel)
 	{
 		const bool ContentOverflows = BoundingBox.m_H > VisibleBand.h;
 		RegisterWheelOwner(pLineInput, EUiWheelOwnerPriority::POPUP, VisibleBand, ContentOverflows);
 		float WheelDelta = 0.0f;
 		if(ContentOverflows && TryConsumeWheel(pLineInput, &WheelDelta))
-			ScrollOffsetYChange += WheelDelta * FontSize * 1.5f;
+			ScrollOffsetYChange -= WheelDelta * FontSize * 1.5f;
 	}
 	DoSmoothScrollLogic(&ScrollOffsetY, &ScrollOffsetYChange, VisibleBand.h, BoundingBox.m_H, true);
 	pLineInput->SetScrollOffsetY(ScrollOffsetY);

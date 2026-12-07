@@ -297,8 +297,10 @@ namespace QmConsoleSyntax
 				Context.m_Command = Command;
 				Context.m_Domain = Domain;
 				Context.m_Source = Source;
-				Context.m_Role = Index == -1 ? ERole::COMMAND : FreeText ? ERole::FREE_TEXT :
-											   ERole::ARGUMENT;
+				// 引号内自由文本把命令候选映射回 COMMAND，补全后才会按命令参数规则追加空格。
+				const bool QuotedCommand = FreeText && Quoted && Source == ESource::COMMAND;
+				Context.m_Role = Index == -1 || QuotedCommand ? ERole::COMMAND : FreeText ? ERole::FREE_TEXT :
+													    ERole::ARGUMENT;
 				Context.m_Argument = Index;
 				Context.m_OuterQuotes = Layer.m_QuoteDepth;
 				Context.m_Quoted = Quoted;
@@ -323,6 +325,8 @@ namespace QmConsoleSyntax
 					vLiterals = {"0", "1"};
 				if(!vLiterals.empty())
 					Source = ESource::LITERAL;
+				const bool FreeText = Source == ESource::NONE &&
+						      (Param.m_Type == 'r' || Command == "say" || Command == "say_team" || Command == "echo" || Command == "chat");
 
 				EToken Kind = EToken::PARAMETER;
 				if(Arg.m_Quoted)
@@ -361,8 +365,9 @@ namespace QmConsoleSyntax
 						PrefixLength = std::upper_bound(Layer.m_pRawBoundaries + Start, Layer.m_pRawBoundaries + End + 1, *m_Cursor) - (Layer.m_pRawBoundaries + Start) - 1;
 					else
 						PrefixLength = *m_Cursor - Range.m_RawStart;
-					Editing = Complete(Layer, Domain, Range, std::string_view(Arg.m_Value).substr(0, PrefixLength), Command, Index, Source, Arg.m_Quoted,
-						std::move(vLiterals), Source == ESource::NONE && (Param.m_Type == 'r' || Command == "say" || Command == "say_team" || Command == "echo" || Command == "chat"));
+					const ESource CompletionSource = FreeText && Arg.m_Quoted ? ESource::COMMAND : Source;
+					Editing = Complete(Layer, Domain, Range, std::string_view(Arg.m_Value).substr(0, PrefixLength), Command, Index, CompletionSource, Arg.m_Quoted,
+						std::move(vLiterals), FreeText);
 				}
 				if(!Semantic || Editing)
 					return Editing;

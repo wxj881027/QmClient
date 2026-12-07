@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <deque>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -127,6 +128,17 @@ namespace qm_cfg_editor
 	// 从当前绑定生成初始正文：有命令写 bind 行，没有则写 unbind 行。
 	std::string BuildDocument(std::string_view KeyName, std::string_view Command);
 
+	struct SCfgTextEdit
+	{
+		std::string m_Text;
+		size_t m_Cursor;
+	};
+
+	// CFG 编辑器输入双引号时自动补右侧引号；光标已位于右侧引号前时只跨过它。
+	// 光标前的反斜杠为奇数时视为转义输入，只写一个引号。选区交给普通替换语义。
+	std::optional<SCfgTextEdit> ApplyQuotePair(std::string_view Text, size_t Cursor,
+		size_t SelectionStart, size_t SelectionEnd, size_t Capacity);
+
 	// cfg 落盘目录：与内置预设共用 SAVE 目录下的 qm_bind/，这样 exec 相对路径一致。
 	inline constexpr const char *CFG_FOLDER = "qm_bind";
 
@@ -153,6 +165,9 @@ namespace qm_cfg_editor
 	// 保留库内引用的完整路径，同时兼容原有的裸文件名引用。
 	std::string ExecRefCfgPath(std::string_view RefPath);
 
+	// 判断一条原始引用是否指向指定的库内 cfg。
+	bool ExecRefPointsToPath(std::string_view RefPath, std::string_view OwnedPath);
+
 	// 用完整路径生成控制台命令，目录或文件名包含空格等字符时加引号。
 	std::string ExecCommandForPath(std::string_view Path);
 
@@ -162,6 +177,13 @@ namespace qm_cfg_editor
 	// 行号槽、当前行高亮、可视行映射全部用它；用 FontSize + LineSpacing 会逐行漂移。
 	// PixelScale <= 0 时按 1 处理（无图形上下文时的兜底）。
 	float RowStepFor(float FontSize, float LineSpacing, float PixelScale);
+
+	// 单行字形框高度，不含行距；光标与行号视觉中心用它，行高亮仍占完整行步进。
+	float LineHeightFor(float FontSize, float PixelScale);
+
+	// 根据 TextRender 给出的实际字形可见边界，求单行字框在完整行步进中的起点。
+	// VisualTop/VisualBottom 均相对于字框顶端；结果夹在字框完整可见的范围内。
+	float RowContentInsetFor(float RowStep, float LineHeight, float VisualTop, float VisualBottom);
 
 	// 第 RowIndex 行（按可视行计）的上沿 Y，给定首行起点与滚动偏移。
 	// 抽成函数只是为了让「行号与当前行高亮必须同式」这条契约可被单测锁住。
@@ -175,10 +197,15 @@ namespace qm_cfg_editor
 		size_t m_Line = 0;
 		// 玩家写的原始目标（未做目录拼装），用于展示与打开。
 		std::string m_Path;
+		// bind 等嵌套命令只在玩家触发对应按键时执行，不参与立即自递归判断。
+		bool m_Deferred = false;
 	};
 
 	// 收集正文里所有 exec 的目标，按出现顺序；注释行与引号外的 '#' 之后不计。
 	std::vector<SExecRef> CollectExecRefs(std::string_view Text);
+
+	// 正文是否直接或经 bind 引用指定 cfg。
+	bool ReferencesCfgPath(std::string_view Text, std::string_view OwnedPath);
 
 	// 是否 exec 了自身：同一份文件自引用一定无限递归，编辑器必须当错误提示。
 	bool ExecsItself(std::string_view Text, std::string_view OwnPath);

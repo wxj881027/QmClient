@@ -146,6 +146,30 @@ TEST(QmCfgTextEditor, BuildDocumentWritesUnbindForAnEmptyCommand)
 	EXPECT_EQ(BuildDocument("h", ""), "unbind h\n");
 }
 
+TEST(QmCfgTextEditor, QuotePairInsertsClosingQuoteAndSkipsOverExistingOne)
+{
+	auto Edit = ApplyQuotePair("say ", 4, 4, 4, 64);
+	ASSERT_TRUE(Edit);
+	EXPECT_EQ(Edit->m_Text, "say \"\"");
+	EXPECT_EQ(Edit->m_Cursor, 5u);
+
+	Edit = ApplyQuotePair("say \"\"", 5, 5, 5, 64);
+	ASSERT_TRUE(Edit);
+	EXPECT_EQ(Edit->m_Text, "say \"\"");
+	EXPECT_EQ(Edit->m_Cursor, 6u);
+}
+
+TEST(QmCfgTextEditor, QuotePairRespectsEscapesSelectionAndCapacity)
+{
+	auto Edit = ApplyQuotePair("say \\", 5, 5, 5, 64);
+	ASSERT_TRUE(Edit);
+	EXPECT_EQ(Edit->m_Text, "say \\\"");
+	EXPECT_EQ(Edit->m_Cursor, 6u);
+
+	EXPECT_FALSE(ApplyQuotePair("say ", 4, 1, 3, 64));
+	EXPECT_FALSE(ApplyQuotePair("12345", 5, 5, 5, 6));
+}
+
 TEST(QmCfgTextEditor, ParsesModifierPrefixesInDeclarationOrder)
 {
 	const SKeySlot Plain = ParseKeySlot("h", FakeFindKey);
@@ -217,7 +241,10 @@ TEST(QmCfgTextEditor, ExecReferencesUseTheFullNestedPath)
 	const std::string Path = "qm_bind/Team A/rounds/Keys.cfg";
 	EXPECT_EQ(ExecCommandForPath(Path), "exec \"qm_bind/Team A/rounds/Keys.cfg\"");
 	EXPECT_TRUE(ExecsItself(ExecCommandForPath(Path), Path));
-	EXPECT_TRUE(ExecsItself("bind h \"exec \\\"qm_bind/Team A/rounds/Keys.cfg\\\"\"\n", Path));
+	EXPECT_FALSE(ExecsItself("bind h \"exec \\\"qm_bind/Team A/rounds/Keys.cfg\\\"\"\n", Path));
+	EXPECT_TRUE(ReferencesCfgPath("bind h \"exec \\\"qm_bind/Team A/rounds/Keys.cfg\\\"\"\n", Path));
+	EXPECT_TRUE(ExecRefPointsToPath("keys.cfg", "qm_bind/keys.cfg"));
+	EXPECT_FALSE(ExecRefPointsToPath("other/keys.cfg", "qm_bind/keys.cfg"));
 	EXPECT_FALSE(ExecsItself("exec qm_bind/other/Keys.cfg", Path));
 	EXPECT_FALSE(ExecsItself("exec Keys.cfg", Path));
 }
@@ -233,8 +260,10 @@ TEST(QmCfgTextEditor, CollectsExecTargetsAndDetectsSelfExec)
 	ASSERT_EQ(vRefs.size(), 2u);
 	EXPECT_EQ(vRefs[0].m_Line, 2u);
 	EXPECT_EQ(vRefs[0].m_Path, "qm_bind/hammer.cfg");
+	EXPECT_TRUE(vRefs[0].m_Deferred);
 	EXPECT_EQ(vRefs[1].m_Line, 3u);
 	EXPECT_EQ(vRefs[1].m_Path, "qm_bind/extra.cfg");
+	EXPECT_FALSE(vRefs[1].m_Deferred);
 
 	// 引号没闭合的行控制台不执行，也就算不上一条嵌套。
 	EXPECT_TRUE(CollectExecRefs("exec \"qm_bind/broken.cfg\n").empty());

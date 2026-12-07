@@ -1,9 +1,8 @@
 // CFG 编辑器行号对齐契约。
 //
-// 行号、当前行高亮、可视行映射都必须走 qm_cfg_editor::RowStepFor / RowTopFor，
-// 这两个函数就是 text.cpp 绘制推进公式的纯逻辑版本：
+// 行号、当前行高亮、可视行映射必须和 text.cpp 使用同一套物理像素度量：
 //   DrawY += AlignedFontSize + AlignedLineSpacing
-// 其中两项都是 round_truncate(值 × PixelScale) / PixelScale。
+// 行步进包含行距，单行高亮只包含 AlignedFontSize。
 //
 // 这里不做「实现镜像」——断言的是外部可见契约：同一换算在任意像素缩放下
 // 都与引擎推进量一致、行间距恒定、滚动只平移不缩放。
@@ -23,6 +22,11 @@ namespace
 		const int Size = static_cast<int>(FontSize * Scale);
 		const int Spacing = static_cast<int>(LineSpacing * Scale);
 		return static_cast<float>(Size + Spacing) / Scale;
+	}
+
+	float EngineLineHeight(const float FontSize, const float Scale)
+	{
+		return static_cast<float>(static_cast<int>(FontSize * Scale)) / Scale;
 	}
 } // namespace
 
@@ -44,6 +48,40 @@ TEST(QmCfgRowMetrics, RowStepMatchesEngineAdvanceAtEveryPixelScale)
 		EXPECT_NEAR(RowStepFor(FontSize, LineSpacing, Scale), EngineAdvance(FontSize, LineSpacing, Scale), 1e-4f)
 			<< "pixel scale " << Scale;
 	}
+}
+
+// 光标与行号视觉中心跟随字框，不能把下一行的行距也算进本行。
+TEST(QmCfgRowMetrics, CaretLineHeightExcludesRowSpacing)
+{
+	const float FontSize = 10.0f;
+	const float LineSpacing = 4.5f;
+	for(const float Scale : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f})
+	{
+		const float LineHeight = LineHeightFor(FontSize, Scale);
+		EXPECT_FLOAT_EQ(LineHeight, EngineLineHeight(FontSize, Scale)) << "pixel scale " << Scale;
+		EXPECT_LT(LineHeight, RowStepFor(FontSize, LineSpacing, Scale)) << "pixel scale " << Scale;
+	}
+}
+
+// 正文不能只按字框中心猜：TextRender 的字形墨水在字框内并不对称。
+// 以它返回的 VisualTop/VisualBottom 反求字框起点后，实际墨水中心必须落在行中心。
+TEST(QmCfgRowMetrics, VisualInkCenterLandsOnRowCenter)
+{
+	constexpr float RowStep = 42.0f;
+	constexpr float LineHeight = 30.0f;
+	constexpr float VisualTop = 6.0f;
+	constexpr float VisualBottom = 27.0f;
+	const float Inset = RowContentInsetFor(RowStep, LineHeight, VisualTop, VisualBottom);
+	EXPECT_FLOAT_EQ(Inset + (VisualTop + VisualBottom) * 0.5f, RowStep * 0.5f);
+}
+
+TEST(QmCfgRowMetrics, InvalidVisualBoundsFallBackToCellCenter)
+{
+	constexpr float RowStep = 42.0f;
+	constexpr float LineHeight = 30.0f;
+	const float Expected = (RowStep - LineHeight) * 0.5f;
+	EXPECT_FLOAT_EQ(RowContentInsetFor(RowStep, LineHeight, 0.0f, 0.0f), Expected);
+	EXPECT_FLOAT_EQ(RowContentInsetFor(RowStep, LineHeight, NAN, 20.0f), Expected);
 }
 
 // 行步进绝不能把行距压到字号以内：那会让行与行挤在一起、行号被上一行覆盖。

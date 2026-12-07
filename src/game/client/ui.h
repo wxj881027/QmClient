@@ -1543,6 +1543,7 @@ public:
 			m_ReleaseFocusOnEnter(true),
 			m_ProcessInput(true),
 			m_CenterVerticallyByInk(false),
+			m_HandleMultilineWheel(true),
 			m_pColorSplits(nullptr)
 		{
 		}
@@ -1556,6 +1557,8 @@ public:
 		// 数值输入等稳定单行文本按最大字形（墨迹）居中；普通文本框仍按整行框
 		// 居中，避免 ca→ch 这类字形高度变化让整行文字上下跳。
 		bool m_CenterVerticallyByInk;
+		// 多行输入默认自管滚轮；外层滚动容器接管时关闭，避免同帧双重消费。
+		bool m_HandleMultilineWheel;
 		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
 		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
 		const std::vector<STextColorSplit> *m_pColorSplits;
