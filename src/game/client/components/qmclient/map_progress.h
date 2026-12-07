@@ -189,9 +189,12 @@ namespace QmMapProgress
 				size_t Appended = 0;
 				try
 				{
-					for(; Appended < apIndices.size(); ++Appended)
+					while(Appended < apIndices.size())
+					{
 						if(apIndices[Appended])
 							apIndices[Appended]->push_back(Index);
+						++Appended;
+					}
 				}
 				catch(...)
 				{

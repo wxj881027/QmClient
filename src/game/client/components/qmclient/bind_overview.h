@@ -124,6 +124,8 @@ inline constexpr auto s_aFastPracticeBindActions = [] {
 
 inline constexpr auto s_aKnownBindActions = [] {
 	std::array<SKnownBindAction, std::size(s_aStandardBindActions) + s_aFastPracticeBindActions.size()> aActions{};
+	// MSVC 的 std::array 迭代器不是裸指针，不能写成 auto *const。
+	// NOLINTNEXTLINE(readability-qualified-auto)
 	const auto PracticeStart = std::copy(std::begin(s_aStandardBindActions), std::end(s_aStandardBindActions), aActions.begin());
 	std::copy(s_aFastPracticeBindActions.begin(), s_aFastPracticeBindActions.end(), PracticeStart);
 	return aActions;

@@ -134,6 +134,8 @@ namespace qm_outline
 						}
 					};
 					Visit(Cell);
+					// 广度优先队列在遍历中继续增长，range-for 无法表达动态边界。
+					// NOLINTNEXTLINE(modernize-loop-convert)
 					for(size_t Read = 0; Read < vPending.size(); ++Read)
 					{
 						const uint32_t Index = vPending[Read];

@@ -235,7 +235,7 @@ std::string CQmFinishSummary::QueryUrl(EQuery Query) const
 			const std::string Sql = DdqueryChinaRankSql(m_Player, m_Map);
 			std::string Encoded(Sql.size() * 3 + 1, '\0');
 			EscapeUrl(Encoded.data(), Encoded.size(), Sql.c_str());
-			return std::string("https://ddquery.teeworlds.cn/sql?format=json&q=") + Encoded.c_str();
+			return std::string("https://ddquery.teeworlds.cn/sql?format=json&q=") + Encoded;
 		}
 		if(Query == EQuery::PLAYER)
 			str_format(aUrl, sizeof(aUrl), "https://ddnet.org/players/?json2=%s", aPlayer);
@@ -604,7 +604,7 @@ void CQmFinishSummary::UpdatePreview()
 		}
 	}
 	g_Config.m_QmFinishSummaryPreview = 0;
-	if(m_State.Preview(std::move(Best)))
+	if(m_State.Preview(Best))
 	{
 		m_NextCoverRequest = 0.0;
 		RefreshSnapshot();

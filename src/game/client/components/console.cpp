@@ -590,7 +590,7 @@ void CGameConsole::ForceUpdateRemoteCompletionSuggestions()
 	m_LocalConsole.m_CompletionDirty = true;
 }
 
-QmConsoleSyntax::SSources CGameConsole::CInstance::CompletionSources()
+QmConsoleSyntax::SSources CGameConsole::CInstance::CompletionSources() const
 {
 	return QmConsoleLanguage::Sources(*m_pGameConsole->Console(), *m_pGameConsole->ConfigManager(),
 		*m_pGameConsole->Input(), *m_pGameConsole->Client(), *m_pGameConsole->Storage(), m_pGameConsole->m_CompletionCfgFiles);
@@ -2064,6 +2064,7 @@ void CGameConsole::OnRender()
 			const auto vRanges = QmConsoleSyntaxUi::ErrorRanges(pConsole->m_Analysis, CompositionAt, CompositionLength);
 			QmConsoleText::CRangeCursor Glyphs(Display.c_str());
 			std::vector<QmConsoleText::SRange> vGlyphRanges;
+			vGlyphRanges.reserve(vRanges.size());
 			for(const auto &[Start, End] : vRanges)
 				vGlyphRanges.push_back(Glyphs.Next(Display.c_str() + Start, Display.c_str() + End));
 			CTextCursor Layout;

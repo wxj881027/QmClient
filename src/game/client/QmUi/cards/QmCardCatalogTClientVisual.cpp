@@ -367,24 +367,24 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	const SSettingsContentMetrics Metrics = Ctx.m_Metrics;
-	const float LineSize = Metrics.m_LineHeight;
-	const float RowSpacing = Metrics.m_LineSpacing;
+	const float RowHeight = Metrics.m_LineHeight;
+	const float RowGapPx = Metrics.m_LineSpacing;
 	const float BodySize = Metrics.m_BodySize;
 	CUIRect Row;
-	if(Flow.Control("outline-enabled", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+	if(Flow.Control("outline-enabled", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, LineSize, 0.0f, BodySize);
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, RowHeight, 0.0f, BodySize);
 	}
-	if(Flow.Control("outline-entities", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+	if(Flow.Control("outline-entities", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, LineSize, 0.0f, BodySize);
+		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, RowHeight, 0.0f, BodySize);
 	}
 	// 全局透明度作用于所有类型，属于主行，不能和某个类型的具体参数混在一起。
-	if(Flow.Control("outline-opacity", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+	if(Flow.Control("outline-opacity", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
 	{
 		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-opacity", &g_Config.m_QmOutlineAlpha, &g_Config.m_QmOutlineAlpha, &Row, Localize("Outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	if(Flow.Control("outline-solid-opacity", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+	if(Flow.Control("outline-solid-opacity", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
 	{
 		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-solid-opacity", &g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, &Row, Localize("Solid tile outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
@@ -441,9 +441,9 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 		std::optional<CUiScopedControlAlphaScale> RevealFade;
 		if(RevealVisual.m_Fade < ui_token::tclient::visual::FADE_COMPLETE_EPSILON)
 			RevealFade.emplace(Ui(), RevealVisual.m_Fade);
-		if(Flow.Control(WidthId.c_str(), LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
+		if(Flow.Control(WidthId.c_str(), RowHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
-			TypeRow.h = LineSize;
+			TypeRow.h = RowHeight;
 			OutlineSubRowStyle.Apply(TypeRow);
 			DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, WidthId.c_str(), &Width, &Width, &TypeRow, aWidthLabel, 1, 16);
 		}
@@ -457,7 +457,7 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 		}
 		char aPreviewId[64];
 		str_format(aPreviewId, sizeof(aPreviewId), "%s-gradient-preview", pId);
-		if(NumColors > 1 && Flow.Control(aPreviewId, LineSize, TypeRow, ui_token::settings::row::SUB.m_Spacing))
+		if(NumColors > 1 && Flow.Control(aPreviewId, RowHeight, TypeRow, ui_token::settings::row::SUB.m_Spacing))
 		{
 			if(const auto *pGradient = qm_outline::Gradient(Type))
 			{

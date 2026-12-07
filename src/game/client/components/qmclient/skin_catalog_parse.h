@@ -31,7 +31,7 @@ namespace qm_skin_catalog
 
 	using TEntryMap = std::unordered_map<std::string, SEntry, SSkinNameHash, SSkinNameEqual>;
 
-	inline void MergeEntry(TEntryMap &Entries, SEntry Entry)
+	inline void MergeEntry(TEntryMap &Entries, SEntry &&Entry)
 	{
 		const std::string Key = CSkinNameIndex::Key(Entry.m_Name.c_str());
 		const auto Existing = Entries.find(Key);

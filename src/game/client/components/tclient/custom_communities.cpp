@@ -130,7 +130,7 @@ void CCustomCommunities::OnRender()
 		{
 			// 失败保留已经加载的社区；成功只消费内存响应，不在交互帧重读缓存。
 			if(State == EHttpState::DONE)
-				m_pCustomCommunitiesResponseJob = CQmCustomCommunityCacheJob::TryQueue(*Engine(), Storage(), std::move(m_pCustomCommunitiesDDNetInfoTask));
+				m_pCustomCommunitiesResponseJob = CQmCustomCommunityCacheJob::TryQueue(*Engine(), Storage(), m_pCustomCommunitiesDDNetInfoTask);
 			m_pCustomCommunitiesDDNetInfoTask.reset();
 		}
 	}

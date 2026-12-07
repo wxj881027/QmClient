@@ -2922,7 +2922,12 @@ namespace
 			if(pImage != &json_value_none && pImage->type == json_string)
 				Image = json_string_get(pImage);
 			else if(pPreview != &json_value_none && pPreview->type == json_string)
-				Image = Base + json_string_get(pPreview) + ".png" + Suffix;
+			{
+				Image = Base;
+				Image += json_string_get(pPreview);
+				Image += ".png";
+				Image += Suffix;
+			}
 			else
 				Image = Download + Suffix;
 
@@ -3507,7 +3512,7 @@ static void ClearAssetList(std::vector<TName> &vList, IGraphics *pGraphics)
 	vList.clear();
 }
 
-void CMenus::SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds)
+void CMenus::SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds) const
 {
 	SWorkshopHudState *pWorkshopState = WorkshopStateByTab(ASSETS_TAB_ENTITY_BG);
 	if(pWorkshopState == nullptr)

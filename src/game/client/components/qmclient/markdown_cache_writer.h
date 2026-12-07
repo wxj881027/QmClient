@@ -115,7 +115,7 @@ private:
 			return true;
 		}
 
-		void Retry(SRequest Request)
+		void Retry(SRequest &&Request)
 		{
 			const std::lock_guard<std::mutex> Lock(m_pState->m_Mutex);
 			// 写入期间到达的更新优先；失败快照不能覆盖它。

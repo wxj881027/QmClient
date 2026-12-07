@@ -17,6 +17,8 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace QmConsoleLanguage
 {
@@ -204,7 +206,6 @@ namespace QmConsoleLanguage
 	{
 		char aText[512];
 		const char *pValue = Diagnostic.m_Value.c_str();
-		const char *pFormat = nullptr;
 		switch(Diagnostic.m_Issue)
 		{
 		case EIssue::UNTERMINATED_QUOTE: return Localize("Unterminated quote");
@@ -214,20 +215,19 @@ namespace QmConsoleLanguage
 				str_format(aText, sizeof(aText), Localize("Unknown command '%s' (did you mean '%s'?)"), pValue, Diagnostic.m_Suggestion.c_str());
 				return aText;
 			}
-			pFormat = Localize("Unknown command '%s'");
-			break;
-		case EIssue::INVALID_KEY: pFormat = Localize("Unknown key '%s'"); break;
-		case EIssue::UNKNOWN_CONFIG: pFormat = Localize("Unknown setting '%s'"); break;
-		case EIssue::MISSING_ARGUMENT: pFormat = Localize("Missing argument '%s'"); break;
-		case EIssue::INVALID_INTEGER: pFormat = Localize("Invalid integer '%s'"); break;
-		case EIssue::INVALID_FLOAT: pFormat = Localize("Invalid number '%s'"); break;
-		case EIssue::INVALID_COLOR: pFormat = Localize("Invalid color '%s'"); break;
-		case EIssue::INVALID_VICTIM: pFormat = Localize("Invalid player target '%s'"); break;
-		case EIssue::INVALID_LITERAL: pFormat = Localize("Invalid option '%s'"); break;
-		case EIssue::OUT_OF_RANGE: pFormat = Localize("Value '%s' is out of range"); break;
+			str_format(aText, sizeof(aText), Localize("Unknown command '%s'"), pValue);
+			return aText;
+		case EIssue::INVALID_KEY: str_format(aText, sizeof(aText), Localize("Unknown key '%s'"), pValue); return aText;
+		case EIssue::UNKNOWN_CONFIG: str_format(aText, sizeof(aText), Localize("Unknown setting '%s'"), pValue); return aText;
+		case EIssue::MISSING_ARGUMENT: str_format(aText, sizeof(aText), Localize("Missing argument '%s'"), pValue); return aText;
+		case EIssue::INVALID_INTEGER: str_format(aText, sizeof(aText), Localize("Invalid integer '%s'"), pValue); return aText;
+		case EIssue::INVALID_FLOAT: str_format(aText, sizeof(aText), Localize("Invalid number '%s'"), pValue); return aText;
+		case EIssue::INVALID_COLOR: str_format(aText, sizeof(aText), Localize("Invalid color '%s'"), pValue); return aText;
+		case EIssue::INVALID_VICTIM: str_format(aText, sizeof(aText), Localize("Invalid player target '%s'"), pValue); return aText;
+		case EIssue::INVALID_LITERAL: str_format(aText, sizeof(aText), Localize("Invalid option '%s'"), pValue); return aText;
+		case EIssue::OUT_OF_RANGE: str_format(aText, sizeof(aText), Localize("Value '%s' is out of range"), pValue); return aText;
 		case EIssue::TOO_MANY_NESTING: return Localize("Too many nested commands");
 		}
-		str_format(aText, sizeof(aText), pFormat, pValue);
-		return aText;
+		return {};
 	}
 }

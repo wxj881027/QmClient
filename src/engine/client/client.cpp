@@ -3683,13 +3683,13 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 						const CNetObj_PlayerInput Input = {0, 0, -1};
 						const auto aInput = std::bit_cast<std::array<int, sizeof(Input) / sizeof(int)>>(Input);
 						static_assert(aInput.size() == MIN_INPUT_SIZE);
-						CMsgPacker Msg(NETMSG_INPUT, true);
-						Msg.AddInt(GameTick);
-						Msg.AddInt(GameTick);
-						Msg.AddInt(sizeof(Input));
+						CMsgPacker InputMsg(NETMSG_INPUT, true);
+						InputMsg.AddInt(GameTick);
+						InputMsg.AddInt(GameTick);
+						InputMsg.AddInt(sizeof(Input));
 						for(const int Value : aInput)
-							Msg.AddInt(Value);
-						SendMsg(Conn, &Msg, MSGFLAG_FLUSH);
+							InputMsg.AddInt(Value);
+						SendMsg(Conn, &InputMsg, MSGFLAG_FLUSH);
 					}
 
 					// TClient

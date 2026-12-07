@@ -329,7 +329,12 @@ namespace qmclient::media_migration
 			Parent.pop_back();
 		for(int Index = 1; Index < 10000; ++Index)
 		{
-			const std::string Candidate = Join(Parent, Base + " (" + std::to_string(Index) + ")" + Extension);
+			std::string Candidate = Base;
+			Candidate += " (";
+			Candidate += std::to_string(Index);
+			Candidate += ')';
+			Candidate += Extension;
+			Candidate = Join(Parent, Candidate);
 			if(Candidate.empty())
 				return {};
 			if(!pStorage->FileExists(Candidate.c_str(), IStorage::TYPE_ABSOLUTE) &&

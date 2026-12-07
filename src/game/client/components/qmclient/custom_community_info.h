@@ -77,12 +77,12 @@ protected:
 public:
 	explicit CQmCustomCommunityCacheJob(IStorage *pStorage, std::shared_ptr<IHttpRequest> pResponse = nullptr, bool ValidateResponse = false) :
 		m_pStorage(pStorage), m_pResponse(std::move(pResponse)), m_ValidateResponse(ValidateResponse) { Abortable(true); }
-	static std::shared_ptr<CQmCustomCommunityCacheJob> TryQueue(IEngine &Engine, IStorage *pStorage, std::shared_ptr<IHttpRequest> pResponse = nullptr)
+	static std::shared_ptr<CQmCustomCommunityCacheJob> TryQueue(IEngine &Engine, IStorage *pStorage, const std::shared_ptr<IHttpRequest> &pResponse = nullptr)
 	{
 		try
 		{
 			const bool ValidateResponse = pResponse != nullptr;
-			auto pJob = std::make_shared<CQmCustomCommunityCacheJob>(pStorage, std::move(pResponse), ValidateResponse);
+			auto pJob = std::make_shared<CQmCustomCommunityCacheJob>(pStorage, pResponse, ValidateResponse);
 			if(Engine.TryAddJob(pJob))
 				return pJob;
 		}

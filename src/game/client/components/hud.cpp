@@ -5187,8 +5187,8 @@ void CHud::RenderMediaIsland()
 					}
 					else if(LeftPlan.m_RecordingOnLeft)
 					{
-						const float Breath = MotionLevel > 0 ? 0.75f + 0.25f * std::sin(static_cast<float>(std::fmod(static_cast<double>(Now) / time_freq(), 2.0)) * pi) : 1.0f;
-						DrawSmoothCircle(Graphics(), Center, MetaFontSize * 0.32f, ui_token::color::DANGER.WithAlpha(Breath * EntranceContentAlpha));
+						const float RecordingBreath = MotionLevel > 0 ? 0.75f + 0.25f * std::sin(static_cast<float>(std::fmod(static_cast<double>(Now) / time_freq(), 2.0)) * pi) : 1.0f;
+						DrawSmoothCircle(Graphics(), Center, MetaFontSize * 0.32f, ui_token::color::DANGER.WithAlpha(RecordingBreath * EntranceContentAlpha));
 					}
 					else if(LeftPlan.m_MapProgressOnLeft)
 					{

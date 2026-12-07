@@ -128,6 +128,7 @@ inline bool QmPublishDefaultChatBindName(std::vector<CBindChat::CBind> &vBinds, 
 	return Candidate.m_aName[0] == '\0' || QmPublishChatBind(vBinds, Candidate);
 }
 
+// NOLINTNEXTLINE(readability-make-member-function-const) -- 需要记录提交是否待重试
 inline bool CBindChat::CBindDefault::CommitName(std::vector<CBind> &vBinds)
 {
 	m_NameCommitPending = !QmPublishDefaultChatBindName(vBinds, m_Bind, m_LineInput.GetString());

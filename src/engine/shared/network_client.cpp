@@ -18,7 +18,9 @@
 #include <utility>
 
 static constexpr int CNET_QOS_MAX_ATTEMPTS = 3;
+#if defined(CONF_FAMILY_WINDOWS)
 static constexpr int CNET_QOS_RETRY_DELAY_SECONDS = 2;
+#endif
 // 控制包、STUN 包或无效包不能在单次 Recv 调用里长期占用主线程。
 // 达到上限后由下一帧继续读取，UDP socket 本身不会丢弃尚未读取的数据。
 static constexpr int CNET_MAX_DATAGRAMS_PER_RECV = 64;

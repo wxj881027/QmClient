@@ -29,6 +29,8 @@ namespace QmConsoleSyntax
 	public:
 		void Reset();
 		int Selected() const { return m_Selected; }
+		// 返回引用只为避免每帧复制候选列表；调用方传入的都是生命周期覆盖本次使用的左值。
+		// NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
 		const SCompletion &Current(const SCompletion &Completion) const { return m_Original ? *m_Original : Completion; }
 		std::optional<SEdit> Tab(std::string_view Text, const SCompletion &Completion, const SSources &Sources, size_t Capacity, bool Reverse);
 	};

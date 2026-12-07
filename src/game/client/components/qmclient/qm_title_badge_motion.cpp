@@ -727,7 +727,10 @@ double QmTitleSweepProgress(double TimeSec, uint32_t Seed)
 		Time += QM_TITLE_SWEEP_CYCLE_SEC;
 	if(Time < Schedule.m_aStarts[0])
 		Time += QM_TITLE_SWEEP_CYCLE_SEC;
+	// MSVC 的 std::array 迭代器不是裸指针，不能写成 auto *const。
+	// NOLINTNEXTLINE(readability-qualified-auto)
 	const auto Begin = Schedule.m_aStarts.begin();
+	// NOLINTNEXTLINE(readability-qualified-auto)
 	const auto Next = std::upper_bound(Begin, Begin + Schedule.m_Count, Time);
 	const double Elapsed = Time - *(Next - 1);
 	return Elapsed < QM_TITLE_SWEEP_DURATION_SEC ? Elapsed / QM_TITLE_SWEEP_DURATION_SEC : -1.0;

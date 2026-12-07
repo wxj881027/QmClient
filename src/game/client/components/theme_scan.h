@@ -243,7 +243,8 @@ inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const c
 }
 
 // 选中条目后挑实际文件：不分昼夜优先，其次当前时段，最后回退另一时段。
-inline const std::string &ResolveThemeEntryFile(const std::string &AnyFile, const std::string &DayFile, const std::string &NightFile, bool IsDaytime)
+// 返回副本：调用方可能传入临时拼接出来的文件名，引用返回会悬垂。
+inline std::string ResolveThemeEntryFile(const std::string &AnyFile, const std::string &DayFile, const std::string &NightFile, bool IsDaytime)
 {
 	if(!AnyFile.empty())
 		return AnyFile;
@@ -253,7 +254,7 @@ inline const std::string &ResolveThemeEntryFile(const std::string &AnyFile, cons
 	return IsDaytime ? NightFile : DayFile;
 }
 
-inline const std::string &ResolveThemeEntryFile(const SThemeFileEntry &Entry, bool IsDaytime)
+inline std::string ResolveThemeEntryFile(const SThemeFileEntry &Entry, bool IsDaytime)
 {
 	return ResolveThemeEntryFile(Entry.m_AnyFile, Entry.m_DayFile, Entry.m_NightFile, IsDaytime);
 }

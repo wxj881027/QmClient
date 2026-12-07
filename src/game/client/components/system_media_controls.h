@@ -226,6 +226,8 @@ namespace SystemMediaControls
 			Result.m_aBarColors[i] = {Rgb.x, Rgb.y, Rgb.z};
 		}
 		// 三停靠色仍按旧接口的浅色渐变语义生成。
+		// MSVC 的 std::array 迭代器不是裸指针，不能写成 auto *const。
+		// NOLINTNEXTLINE(readability-qualified-auto)
 		const auto Dominant = std::max_element(aSectors.begin(), aSectors.end() - 1, LighterWeight);
 		const auto Tint = [](vec3 Rgb) { return color_cast<ColorHSLA>(ColorRGBA(Rgb.x, Rgb.y, Rgb.z)); };
 		if(Dominant->m_Weight == 0.0f)

@@ -97,7 +97,7 @@ namespace
 	{
 		NONE = -1,
 		CLAN = 0,
-		SKIN,
+		SKIN = 1,
 	};
 
 	bool ProfileHasClanAtom(const CProfile &Profile)
@@ -274,7 +274,7 @@ namespace
 		pUi->TextRender()->TextColor(Previous);
 	}
 
-	CUi::EPopupMenuFunctionResult PopupAtomPicker(void *pContext, CUIRect View, const bool Active);
+	CUi::EPopupMenuFunctionResult PopupAtomPicker(void *pContext, CUIRect View, bool Active);
 } // namespace
 
 void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, CUIRect Content, const CProfile &Profile,
@@ -755,8 +755,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 	const unsigned *pCurrentColorFeet = ActiveDummy ? &g_Config.m_ClDummyColorFeet : &g_Config.m_ClPlayerColorFeet;
 
 	const char *pCurrentSkinName = ActiveDummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin;
-	const int CurrentColorBody = *pCurrentUseCustomColor == 1 ? (int)*pCurrentColorBody : -1;
-	const int CurrentColorFeet = *pCurrentUseCustomColor == 1 ? (int)*pCurrentColorFeet : -1;
 	const int CurrentFlag = ActiveDummy ? g_Config.m_ClDummyCountry : g_Config.m_PlayerCountry;
 	const int Emote = ActiveDummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes;
 	const char *pCurrentName = ActiveDummy ? g_Config.m_ClDummyName : g_Config.m_PlayerName;
@@ -792,7 +790,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 	static CLineInput s_ProfileLabelInput;
 	static CLineInput s_ClanInput;
 	static CLineInput s_SkinInput;
-	static char s_aEmptyInputBuffer[1] = "";
 	static CButtonContainer s_CaptureButton;
 	static CButtonContainer s_NewProfileButton;
 	static CButtonContainer s_aAtomToggleButtons[ui_token::tclient::profiles::ATOM_COUNT];
@@ -983,14 +980,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
 	};
 
-	auto RenderLabel = [&](const CUIRect &Rect, const char *pText, const float FontSize, const int Align, const ColorRGBA &Color) {
+	auto RenderLabel = [&](const CUIRect &Rect, const char *pText, const float LabelFontSize, const int Align, const ColorRGBA &Color) {
 		if(pText == nullptr || pText[0] == '\0' || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		CUIRect LabelRect = Rect;
-		SLabelProperties Props = TClientFixedLabelProperties(FontSize, LabelRect.w);
+		SLabelProperties Props = TClientFixedLabelProperties(LabelFontSize, LabelRect.w);
 		const ColorRGBA PreviousColor = TextRender()->GetTextColor();
 		TextRender()->TextColor(Color);
-		Ui()->DoLabel(&LabelRect, pText, FontSize, Align, Props);
+		Ui()->DoLabel(&LabelRect, pText, LabelFontSize, Align, Props);
 		TextRender()->TextColor(PreviousColor);
 	};
 
@@ -1074,12 +1071,12 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			if(Block.w <= 0.0f || Block.h <= 0.0f)
 				return;
 			const float FlagWidth = std::min(Block.w * ui_token::tclient::HALF, LineHeight * ui_token::tclient::profiles::FLAG_WIDTH_RATIO);
-			CUIRect Content, FlagSlot;
-			Block.VSplitRight(FlagWidth, &Content, &FlagSlot);
-			Content.VSplitRight(ProfileMetrics.m_LineSpacing, &Content, nullptr);
-			const float AvatarSide = std::min(Content.h, std::min(Content.w * ui_token::tclient::profiles::HERO_AVATAR_MAX_WIDTH_RATIO, HeroAvatarSide));
+			CUIRect BlockContent, FlagSlot;
+			Block.VSplitRight(FlagWidth, &BlockContent, &FlagSlot);
+			BlockContent.VSplitRight(ProfileMetrics.m_LineSpacing, &BlockContent, nullptr);
+			const float AvatarSide = std::min(BlockContent.h, std::min(BlockContent.w * ui_token::tclient::profiles::HERO_AVATAR_MAX_WIDTH_RATIO, HeroAvatarSide));
 			CUIRect Avatar, Info;
-			Content.VSplitLeft(AvatarSide, &Avatar, &Info);
+			BlockContent.VSplitLeft(AvatarSide, &Avatar, &Info);
 			Info.VSplitLeft(ProfileMetrics.m_LineSpacing, nullptr, &Info);
 			RenderAvatar(Avatar, Profile, ui_token::tclient::profiles::HERO_TEE_RATIO, true);
 			RenderCountryFlag(FlagSlot, Profile.m_CountryFlag);
@@ -1556,15 +1553,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			Picker.m_Metrics = ProfileMetrics;
 			Picker.m_Ctx = SettingsUiContext("tclient-profile-atom-picker", UiScale);
 			const CUIRect Screen = *Ui()->Screen();
-			const float Margin = ui_token::spacing::LG * UiScale;
+			const float PopupMargin = ui_token::spacing::LG * UiScale;
 			const float Width = std::min(std::clamp(Screen.w * ui_token::tclient::profiles::PICKER_POPUP_WIDTH_RATIO,
 							     ui_token::tclient::profiles::PICKER_POPUP_MIN_WIDTH * UiScale,
 							     ui_token::tclient::profiles::PICKER_POPUP_MAX_WIDTH * UiScale),
-				Screen.w - ui_token::tclient::profiles::PICKER_POPUP_MARGIN_FACTOR * Margin);
+				Screen.w - ui_token::tclient::profiles::PICKER_POPUP_MARGIN_FACTOR * PopupMargin);
 			const float Height = std::min(std::clamp(Screen.h * ui_token::tclient::profiles::PICKER_POPUP_HEIGHT_RATIO,
 							      ui_token::tclient::profiles::PICKER_POPUP_MIN_HEIGHT * UiScale,
 							      ui_token::tclient::profiles::PICKER_POPUP_MAX_HEIGHT * UiScale),
-				Screen.h - ui_token::tclient::profiles::PICKER_POPUP_MARGIN_FACTOR * Margin);
+				Screen.h - ui_token::tclient::profiles::PICKER_POPUP_MARGIN_FACTOR * PopupMargin);
 			Picker.m_BasePopupHeight = Height;
 			SPopupMenuProperties Props = ui_widget::SecondaryPanelProperties();
 			Props.m_RequireSourceRefresh = true;

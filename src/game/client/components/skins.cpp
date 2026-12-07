@@ -3892,7 +3892,7 @@ void CSkins::ProcessSkinCatalogRequests()
 	}
 }
 
-void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot Snapshot)
+void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot &&Snapshot)
 {
 	if(Catalog.m_Snapshot.m_ContentHash == Snapshot.m_ContentHash)
 		return;
@@ -3902,7 +3902,7 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 		vRemovedNames.reserve(Catalog.m_Snapshot.m_Entries.size());
 		for(const auto &[_, Entry] : Catalog.m_Snapshot.m_Entries)
 		{
-			if(Snapshot.m_Entries.find(CSkinNameIndex::Key(Entry.m_Name.c_str())) == Snapshot.m_Entries.end())
+			if(!Snapshot.m_Entries.contains(CSkinNameIndex::Key(Entry.m_Name.c_str())))
 				vRemovedNames.push_back(Entry.m_Name);
 		}
 	}
@@ -3922,7 +3922,7 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 		m_vPendingSkinCatalogEntries.erase(std::remove_if(
 							   m_vPendingSkinCatalogEntries.begin(), m_vPendingSkinCatalogEntries.end(),
 							   [&](const qm_skin_catalog::SEntry &Entry) {
-								   if(RemovedKeys.find(CSkinNameIndex::Key(Entry.m_Name.c_str())) == RemovedKeys.end())
+								   if(!RemovedKeys.contains(CSkinNameIndex::Key(Entry.m_Name.c_str())))
 									   return false;
 								   return CatalogSourcesForName(Entry.m_Name.c_str(), false) == ESkinSourceMask::NONE &&
 									  CatalogSourcesForName(Entry.m_Name.c_str(), true) == ESkinSourceMask::NONE;
@@ -4334,7 +4334,7 @@ const CSkins::CSkinContainer *CSkins::FindContainerImpl(const char *pName, bool 
 	{
 		ApplyCatalogSources(ExistingSkin->second.get());
 	}
-	if(RequestLoad && m_SkinNotFoundKeys.find(CSkinNameIndex::Key(pName)) == m_SkinNotFoundKeys.end())
+	if(RequestLoad && !m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(pName)))
 		ExistingSkin->second->RequestLoad(true);
 	return ExistingSkin->second.get();
 }

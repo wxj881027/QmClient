@@ -169,7 +169,9 @@ namespace qm_cfg_editor
 				const std::string Name(reinterpret_cast<const char *>(NameUtf8.data()), NameUtf8.size());
 				if(!str_utf8_check(Name.c_str()) || !ValidPathComponent(Name) || It->path().u8string().size() >= IO_MAX_PATH_LENGTH)
 					continue;
-				const std::string Path = RelativePath + "/" + Name;
+				std::string Path = RelativePath;
+				Path += '/';
+				Path += Name;
 				if(IsDirectory || IsOwnedCfgPath(Path))
 					vEntries.push_back({Path, Depth, IsDirectory});
 			}

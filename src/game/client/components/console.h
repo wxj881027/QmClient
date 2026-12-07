@@ -240,7 +240,7 @@ private:
 
 		bool IsInputHidden() const;
 		bool UpdateCompletionSuggestions(bool KeepCycle = false);
-		QmConsoleSyntax::SSources CompletionSources();
+		QmConsoleSyntax::SSources CompletionSources() const;
 		QmConsoleSyntax::SGhostInput GhostInput() const;
 		bool ApplyCompletionEdit(const std::optional<QmConsoleSyntax::SEdit> &Edit, bool KeepCycle = false);
 

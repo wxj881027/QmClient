@@ -614,7 +614,7 @@ private:
 
 	bool IncreaseGlyphMapSize()
 	{
-		if(m_TextureDimension >= MAXIMUM_ATLAS_DIMENSION)
+		if(m_TextureDimension == 0 || m_TextureDimension >= MAXIMUM_ATLAS_DIMENSION)
 			return false;
 
 		const size_t NewTextureDimension = m_TextureDimension * 2;
@@ -6527,13 +6527,13 @@ public:
 		const auto &vQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		if(pGlyphFill && TextContainer.m_vGlyphPositions.size() != vQuads.size())
 			return;
-		for(size_t Index = 0; Index < vQuads.size(); ++Index)
+		for(size_t QuadIndex = 0; QuadIndex < vQuads.size(); ++QuadIndex)
 		{
-			const auto &Glyph = vQuads[Index];
+			const auto &Glyph = vQuads[QuadIndex];
 			float Lift = 0.0f;
 			if(pGlyphFill)
 			{
-				const int Character = TextContainer.m_vGlyphPositions[Index].m_Character;
+				const int Character = TextContainer.m_vGlyphPositions[QuadIndex].m_Character;
 				Sampler.m_Origin = vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y);
 				Sampler.m_GlyphScale = vec2(1.0f / std::max(0.001f, Glyph.m_aVertices[1].m_X - Sampler.m_Origin.x),
 					1.0f / std::max(0.001f, Glyph.m_aVertices[1].m_Y - Sampler.m_Origin.y));

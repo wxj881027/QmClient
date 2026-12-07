@@ -223,6 +223,7 @@ namespace
 	{
 		int64_t Value = 0;
 		const char *pEnd = Text.data() + Text.size();
+		// NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) -- from_chars 使用首尾指针，长度已由 pEnd 提供
 		const auto [pAfter, Error] = std::from_chars(Text.data(), pEnd, Value);
 		if(Error != std::errc{} || pAfter == Text.data() || Value <= 0)
 			return std::nullopt;
@@ -333,6 +334,7 @@ namespace QmFinishSummary
 		Message.remove_prefix(English ? ENGLISH.size() : CHINESE.size());
 		int Points;
 		const char *pEnd = Message.data() + Message.size();
+		// NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) -- from_chars 使用首尾指针，长度已由 pEnd 提供
 		const auto [pAfter, Error] = std::from_chars(Message.data(), pEnd, Points);
 		if(Error != std::errc{} || Points < 0)
 			return std::nullopt;

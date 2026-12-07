@@ -374,7 +374,7 @@ void CTouchControls::CTouchButton::Render(std::optional<bool> Selected, std::opt
 	m_pTouchControls->RenderButtonLabel(LabelData, LabelRect, FontSize, TEXTALIGN_MC, LabelProps);
 }
 
-void CTouchControls::CTouchButton::WriteToConfiguration(CJsonWriter *pWriter)
+void CTouchControls::CTouchButton::WriteToConfiguration(CJsonWriter *pWriter) const
 {
 	char aBuf[256];
 

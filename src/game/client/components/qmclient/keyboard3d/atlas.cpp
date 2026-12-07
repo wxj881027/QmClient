@@ -441,7 +441,7 @@ namespace qm_keyboard3d
 					FT_Face Face = ResolveFace(static_cast<FT_ULong>(Cp));
 					if(FT_Load_Char(Face, static_cast<FT_ULong>(Cp), FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT) != 0)
 						continue;
-					const FT_GlyphSlot Slot = Face->glyph;
+					FT_GlyphSlot Slot = Face->glyph;
 					const FT_Bitmap &Bmp = Slot->bitmap;
 					const int DrawX0 = static_cast<int>(std::round(PenX)) + Slot->bitmap_left;
 					const int DrawY0 = static_cast<int>(std::round(BaselineY)) - Slot->bitmap_top;

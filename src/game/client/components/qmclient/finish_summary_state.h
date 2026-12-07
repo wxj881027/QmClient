@@ -58,12 +58,12 @@ namespace QmFinishSummary
 			return true;
 		}
 
-		bool Preview(SSnapshot Best)
+		bool Preview(const SSnapshot &Best)
 		{
 			if(!m_Snapshot && Best.m_TimeMs <= 0)
 				return false;
 			if(!m_Snapshot)
-				m_BestPreview = std::move(Best);
+				m_BestPreview = Best;
 			(m_Snapshot ? *m_Snapshot : *m_BestPreview).m_Id = ++m_NextId;
 			m_ExpandedAt.reset();
 			m_Visible = true;

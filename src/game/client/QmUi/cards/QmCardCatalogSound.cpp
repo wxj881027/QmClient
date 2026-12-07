@@ -165,7 +165,7 @@ static void EnsureSharedAudioPacks(IStorage *pStorage)
 		RefreshSharedAudioPacks(pStorage);
 }
 
-void CMenus::RefreshAudioPackList()
+void CMenus::RefreshAudioPackList() const
 {
 	RefreshSharedAudioPacks(Storage());
 }

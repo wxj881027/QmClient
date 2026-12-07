@@ -594,8 +594,7 @@ namespace qm_media_directory
 				str_format(aInfo, sizeof(aInfo), Localize("%s free of %s"),
 					qmclient::media_drives::FormatByteSize(Drive.m_FreeBytes).c_str(),
 					qmclient::media_drives::FormatByteSize(Drive.m_TotalBytes).c_str());
-				SLabelProperties InfoProps = Props;
-				pMenus->Ui()->DoLabel(&Info, aInfo, Metrics.m_SmallSize, TEXTALIGN_ML, InfoProps);
+				pMenus->Ui()->DoLabel(&Info, aInfo, Metrics.m_SmallSize, TEXTALIGN_ML, Props);
 			}
 		}
 

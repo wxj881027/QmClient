@@ -288,7 +288,7 @@ public:
 		bool IsVisible() const;
 		// Force using Selected for button colors, Rect for rendering rects.
 		void Render(std::optional<bool> Selected = std::nullopt, std::optional<CUnitRect> Rect = std::nullopt) const;
-		void WriteToConfiguration(CJsonWriter *pWriter);
+		void WriteToConfiguration(CJsonWriter *pWriter) const;
 	};
 
 	class CTouchButtonBehavior

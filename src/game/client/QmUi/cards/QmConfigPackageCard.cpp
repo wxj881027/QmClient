@@ -482,7 +482,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 	return true;
 }
 
-void CMenus::PopupConfirmRestoreConfigPackage()
+void CMenus::PopupConfirmRestoreConfigPackage() const
 {
 	auto &State = PackageUi();
 	if(!State.m_PreviewValid)

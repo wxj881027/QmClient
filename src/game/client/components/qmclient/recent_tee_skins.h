@@ -62,7 +62,7 @@ public:
 	const std::vector<SQmRecentTeeSkin> &Entries() const { return m_vEntries; }
 	uint64_t Revision() const { return m_Revision; }
 
-	void Stage(SQmRecentTeeSkin Entry) { m_Pending = std::move(Entry); }
+	void Stage(const SQmRecentTeeSkin &Entry) { m_Pending = Entry; }
 	void CommitPending()
 	{
 		if(!m_Pending.has_value())

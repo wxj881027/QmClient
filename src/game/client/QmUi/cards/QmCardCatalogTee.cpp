@@ -634,7 +634,7 @@ namespace
 	STeeEditorState gs_TeeEditorState;
 }
 
-void CMenus::CommitSettingsTeeSkinEdits()
+void CMenus::CommitSettingsTeeSkinEdits() const
 {
 	if(Ui()->RenderOnly())
 		return;
@@ -787,10 +787,14 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			const float TileSize = Layout.m_TileSize;
 			const float FirstX = Area.x + std::floor((Clip.x - Area.x) / TileSize) * TileSize;
 			const float FirstY = Bottom - (std::floor((Bottom - Clip.y - Clip.h) / TileSize) + 1.0f) * TileSize;
-			for(float Y = FirstY; Y + TileSize > Clip.y; Y -= TileSize)
+			const int Rows = std::max(0, (int)std::ceil((FirstY + TileSize - Clip.y) / TileSize));
+			const int Columns = std::max(0, (int)std::ceil((Clip.x + Clip.w - FirstX) / TileSize));
+			for(int Row = 0; Row < Rows; ++Row)
 			{
-				for(float X = FirstX; X < Clip.x + Clip.w; X += TileSize)
+				const float Y = FirstY - Row * TileSize;
+				for(int Column = 0; Column < Columns; ++Column)
 				{
+					const float X = FirstX + Column * TileSize;
 					if(SmallTexture)
 					{
 						const IGraphics::CQuadItem Tile(X, Y, TileSize, TileSize);
@@ -1012,7 +1016,6 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 {
 	const float UiScale = TeeMetrics.m_UiScale;
 	const float BodySize = TeeMetrics.m_BodySize;
-	const float Gap = TeeMetrics.m_LineSpacing;
 	const int Target = m_Dummy ? 1 : 0;
 	int *pUseCustomColor = m_Dummy ? &g_Config.m_ClDummyUseCustomColor : &g_Config.m_ClPlayerUseCustomColor;
 	unsigned *pColorBody = m_Dummy ? &g_Config.m_ClDummyColorBody : &g_Config.m_ClPlayerColorBody;

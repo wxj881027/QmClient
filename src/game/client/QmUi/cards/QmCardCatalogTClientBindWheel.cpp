@@ -448,15 +448,6 @@ namespace
 		}
 	}
 
-	void ReleasePreviewImage(std::shared_ptr<STooltipImage> &pImage)
-	{
-		if(pImage != nullptr && pImage.use_count() == 1)
-		{
-			pImage->Release();
-			pImage.reset();
-		}
-	}
-
 	std::shared_ptr<STooltipImage> CreateAssetPlaceholderImage(IGraphics *pGraphics, bool Blank)
 	{
 		if(pGraphics == nullptr)
@@ -824,7 +815,7 @@ namespace
 
 				SLegacyMigrationCandidate Candidate;
 				Candidate.m_vSlots.push_back(Slot);
-				Candidate.m_vKeyNames.push_back(aKeyName);
+				Candidate.m_vKeyNames.emplace_back(aKeyName);
 				Candidate.m_SourcePath = *Path;
 				Candidate.m_Name = WheelNameFromPath(Path->c_str(), aKeyName);
 				Candidate.m_Layout = static_cast<EQmBindWheelLayout>(std::clamp(g_Config.m_QmBindWheelLayout, 0, 1));
@@ -1829,15 +1820,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			IdentityEdit.m_Metrics = Metrics;
 			IdentityEdit.m_Ctx = SettingsUiContext("bindwheel-identity-profile", Metrics.m_UiScale);
 			const CUIRect Screen = *Ui()->Screen();
-			const float Margin = ui_token::tclient::bindwheel::MIGRATION_SCREEN_MARGIN;
+			const float PopupMargin = ui_token::tclient::bindwheel::MIGRATION_SCREEN_MARGIN;
 			const float Width = std::min(std::clamp(Screen.w * ui_token::tclient::bindwheel::CHOICE_POPUP_WIDTH_RATIO,
 							     ui_token::tclient::bindwheel::CHOICE_POPUP_MIN_WIDTH,
 							     ui_token::tclient::bindwheel::CHOICE_POPUP_MAX_WIDTH),
-				Screen.w - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * Margin);
+				Screen.w - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * PopupMargin);
 			const float Height = std::min(std::clamp(Screen.h * ui_token::tclient::bindwheel::CHOICE_POPUP_HEIGHT_RATIO,
 							      ui_token::tclient::bindwheel::CHOICE_POPUP_MIN_HEIGHT,
 							      ui_token::tclient::bindwheel::CHOICE_POPUP_MAX_HEIGHT),
-				Screen.h - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * Margin);
+				Screen.h - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * PopupMargin);
 			Ui()->DoPopupMenu(&IdentityEdit.m_PopupId,
 				Screen.x + (Screen.w - Width) * ui_token::tclient::bindwheel::CHOICE_POPUP_HALF,
 				Screen.y + (Screen.h - Height) * ui_token::tclient::bindwheel::CHOICE_POPUP_HALF,
@@ -1861,11 +1852,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			AssetEdit.m_Metrics = Metrics;
 			AssetEdit.m_Ctx = SettingsUiContext("bindwheel-asset-picker", Metrics.m_UiScale);
 			const CUIRect Screen = *Ui()->Screen();
-			const float Margin = ui_token::tclient::bindwheel::MIGRATION_SCREEN_MARGIN;
+			const float PopupMargin = ui_token::tclient::bindwheel::MIGRATION_SCREEN_MARGIN;
 			const float Width = std::min(std::clamp(Screen.w * ui_token::tclient::bindwheel::CHOICE_POPUP_WIDTH_RATIO,
 							     ui_token::tclient::bindwheel::CHOICE_POPUP_MIN_WIDTH,
 							     ui_token::tclient::bindwheel::CHOICE_POPUP_MAX_WIDTH),
-				Screen.w - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * Margin);
+				Screen.w - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * PopupMargin);
 			// 资源列表按选项数自适应：外框只承载标题栏和实际可见行，超过行数上限
 			// 才由列表内部出现滚动条。此前固定取屏幕高度比例，少选项时下方会空出一大块。
 			const auto PanelMetrics = ui_widget::ResolveSecondaryPanelMetrics(Screen.w, ESettingsSecondaryPanelKind::LIBRARY, Metrics.m_UiScale);
@@ -1877,7 +1868,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			const float DesiredHeight = PanelChrome + ui_token::list::PaddedRowsHeight(AssetRows, AssetRowHeight,
 									  ui_token::list::ROW_SPACING, AssetListPadding);
 			const float MaxHeight = std::min(ui_token::tclient::bindwheel::CHOICE_POPUP_MAX_HEIGHT,
-				Screen.h - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * Margin);
+				Screen.h - ui_token::tclient::bindwheel::CHOICE_POPUP_MARGIN_FACTOR * PopupMargin);
 			const float MinHeight = std::min(PanelChrome + ui_token::list::PaddedRowsHeight(1, AssetRowHeight,
 									       ui_token::list::ROW_SPACING, AssetListPadding),
 				MaxHeight);

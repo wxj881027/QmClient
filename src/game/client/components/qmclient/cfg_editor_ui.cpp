@@ -289,7 +289,7 @@ namespace
 
 	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText, bool &rHasBom);
 
-	bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText)
+	[[maybe_unused]] bool ReadCfgText(IStorage *pStorage, const std::string &Path, std::string &rText)
 	{
 		bool HasBom = false;
 		return ReadCfgText(pStorage, Path, rText, HasBom);
@@ -308,11 +308,12 @@ namespace
 		const std::string_view Text(pText, Size);
 		const bool HasBom = Text.starts_with("\xef\xbb\xbf");
 		const std::string_view Body = Text.substr(HasBom ? 3 : 0);
-		const bool Valid = Body.size() < CFG_EDITOR_CAPACITY && Body.find('\0') == std::string_view::npos &&
-				   str_utf8_check(Body.data());
+		std::string BodyText(Body);
+		const bool Valid = BodyText.size() < CFG_EDITOR_CAPACITY && BodyText.find('\0') == std::string::npos &&
+				   str_utf8_check(BodyText.c_str());
 		if(Valid)
 		{
-			rText.assign(Body);
+			rText = std::move(BodyText);
 			rHasBom = HasBom;
 		}
 		free(pContent);
@@ -323,14 +324,6 @@ namespace
 	{
 		const size_t Slash = Path.find_last_of("/\\");
 		return std::string(Slash == std::string_view::npos ? Path : Path.substr(Slash + 1));
-	}
-
-	// 便携包的存档根目录跟着程序走，标签必须能区分，否则玩家会以为写进了系统目录。
-	void BuildRootLabel(char *pBuf, const size_t Size)
-	{
-		str_format(pBuf, Size, "%s / %s",
-			IsQmClientPortableBuild() ? Localize("DDNet (portable)") : Localize("DDNet"),
-			qm_cfg_editor::CFG_FOLDER);
 	}
 
 	void LoadCfgDocument(SCfgEditorState &State, const std::string &Path, const std::string &Text, bool HasBom = false)
@@ -489,9 +482,10 @@ namespace
 		std::optional<size_t> Cursor = std::nullopt)
 	{
 		SCodeLine Line{Start, Text.size(), qm_cfg_editor::AnalyzeLine(Text, Index + 1, Sources, Cursor), {}};
-		QmConsoleText::CRangeCursor Glyphs(Text.data());
+		const std::string Terminated(Text);
+		QmConsoleText::CRangeCursor Glyphs(Terminated.c_str());
 		for(const auto &[Begin, End] : QmConsoleSyntaxUi::ErrorRanges(Line.m_Analysis.m_Syntax))
-			Line.m_vGlyphRanges.push_back(Glyphs.Next(Text.data() + Begin, Text.data() + End));
+			Line.m_vGlyphRanges.push_back(Glyphs.Next(Terminated.c_str() + Begin, Terminated.c_str() + End));
 		return Line;
 	}
 
@@ -642,9 +636,10 @@ namespace
 			return;
 		size_t NewStart = Start;
 		size_t NewEnd = End;
-		for(auto It = vStarts.rbegin(); It != vStarts.rend(); ++It)
+		// 逆序调整偏移：后出现的缩进位置先处理，range-for 无法表达这个顺序。
+		for(size_t Index = vStarts.size(); Index-- > 0;)
 		{
-			const size_t Pos = *It;
+			const size_t Pos = vStarts[Index];
 			const size_t Count = Remove && Pos + 1 < Text.size() && Text[Pos + 1] == ' ' ? 2 : 1;
 			const auto Adjust = [&](size_t &Offset) {
 				if(Offset >= Pos)

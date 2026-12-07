@@ -804,7 +804,6 @@ void CMenus::RenderSettingsQmClientBindCard(CUIRect &Content, const bool Prewarm
 		Flow.Space(LineSpacing);
 		if(!Flow.Declaring())
 			State.m_KeyButtonCount = 0;
-		const bool KeyCaptureActive = GameClient()->m_KeyBinder.IsActive();
 		// 抬起即解除"按下期间冻结"：按下到松手之间悬停不改变选中，松手后立刻恢复悬停跟随。
 		// 真正落在某颗键上的点击会在下面 DoButtonLogic 返回时重新置位，保留用户点选的那颗键。
 		if(!ReadOnly && State.m_KeyPressFrozen && !Ui()->MouseButton(0))
@@ -1654,7 +1653,6 @@ void CMenus::RenderBindEditorWorkspace(CUIRect Screen)
 	const float Scale = Metrics.m_UiScale;
 	const float FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	const float TitleSize = ui_token::bind_studio::FONT_TITLE * Scale;
-	const float BodySize = ui_token::bind_studio::FONT_BODY * Scale;
 	const float SmallSize = ui_token::bind_studio::FONT_SMALL * Scale;
 	const float MicroSize = ui_token::bind_studio::FONT_MICRO * Scale;
 	const float ChipGap = ui_token::bind_studio::CHIP_GAP * Scale;

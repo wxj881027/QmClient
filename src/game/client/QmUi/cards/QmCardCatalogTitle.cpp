@@ -50,7 +50,7 @@ static constexpr float QmSponsorChatPreviewFontSize(float PreviewHeight, float C
 static_assert(QmSponsorChatPreviewFontSize(30.0f, 1.0f) == 8.0f);
 static_assert(QmSponsorChatPreviewFontSize(30.0f, 5.0f) == 10.0f);
 
-void CMenus::ClearQmTitlePreviewContainers()
+void CMenus::ClearQmTitlePreviewContainers() const
 {
 	s_TitleFinishedPreview.DeleteText(TextRender());
 	TextRender()->DeleteTextContainer(s_SponsorChatPreviewContainer);

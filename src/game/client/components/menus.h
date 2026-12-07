@@ -179,18 +179,18 @@ class CMenus : public CComponent
 	static ColorRGBA ms_ColorTabbarHover;
 
 public:
-	// QmUi 卡片辅助代码不是 CMenus 的友元；显式公开组件访问器，
+	// QmUi 卡片辅助代码不是 CMenus 的友元；把基类的组件访问器提升为 public，
 	// 避免目录选择器为了读取 Storage/Ui 而复制一份设置页上下文。
-	IStorage *Storage() const { return CComponentInterfaces::Storage(); }
-	CUi *Ui() const { return CComponentInterfaces::Ui(); }
-	ITextRender *TextRender() const { return CComponentInterfaces::TextRender(); }
-	IClient *Client() const { return CComponentInterfaces::Client(); }
-	CGameClient *GameClient() const { return CComponentInterfaces::GameClient(); }
-	IConfigManager *ConfigManager() const { return CComponentInterfaces::ConfigManager(); }
+	using CComponentInterfaces::Storage;
+	using CComponentInterfaces::Ui;
+	using CComponentInterfaces::TextRender;
+	using CComponentInterfaces::Client;
+	using CComponentInterfaces::GameClient;
+	using CComponentInterfaces::ConfigManager;
 	IUiContext QmSettingsUiContext(const char *pScope, float UiScale = 1.0f) { return SettingsUiContext(pScope, UiScale); }
 	SSettingsContentMetrics QmCurrentSettingsContentMetrics() const { return CurrentSettingsContentMetrics(); }
 
-	int DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, bool Active, unsigned Flags = BUTTONFLAG_LEFT);
+	int DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, bool Active, unsigned Flags = BUTTONFLAG_LEFT) const;
 	int DoButton_Menu(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, unsigned Flags = BUTTONFLAG_LEFT, const char *pImageName = nullptr, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE, float FontFactor = 0.0f, ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), CUIElement *pTextUiElement = nullptr, float TextFontSize = -1.0f, const CUIRect *pUnscaledRect = nullptr, const ColorRGBA *pSurfaceColor = nullptr);
 	// 主菜单插画的两张纹理：未悬浮（灰版）/ 悬浮（彩版）。找不到同名插画时返回无效句柄。
 	// 给 QmUi 组件用——它们拿不到 CMenuImage，只认纹理句柄。
@@ -259,10 +259,10 @@ private:
 	void LoadSettingsCardOrderModel();
 	bool SaveSettingsCardOrderModel();
 	uint64_t UiAnimNodeKey(const char *pScope, uint64_t Id = 0) const;
-	void TriggerUiSwitchAnimation(uint64_t NodeKey, float DurationSec = 0.18f);
+	void TriggerUiSwitchAnimation(uint64_t NodeKey, float DurationSec = 0.18f) const;
 	float ReadUiSwitchAnimation(uint64_t NodeKey) const;
 	float UiSwitchAnimationAlpha(float Strength) const;
-	void DrawUiSwitchTransitionOverlay(const CUIRect &Rect, ColorRGBA Color);
+	void DrawUiSwitchTransitionOverlay(const CUIRect &Rect, ColorRGBA Color) const;
 	float ApplyUiSwitchOffset(CUIRect &View, float Strength, float Direction, bool Vertical, float RelativeOffset, float MinOffset, float MaxOffset) const;
 	float ResolveMenuTabAnimationValue(const void *pButtonId, bool Active, float DurationSec = 0.10f) const;
 	void InitSettingsTabLabelCache();
@@ -289,10 +289,10 @@ private:
 	void RenderQmChatGradientSettings(CUIRect &Content, CChat &Chat, const SSettingsContentMetrics &Metrics);
 
 	void DoLaserPreview(const CUIRect *pRect, ColorHSLA OutlineColor, ColorHSLA InnerColor, int LaserType);
-	int DoButton_GridHeader(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool Descending = false, int Align = TEXTALIGN_ML, const SLabelProperties &Props = {});
-	int DoButton_Favorite(const void *pButtonId, const void *pParentId, bool Checked, const CUIRect *pRect, float IconFontSize = 0.0f);
+	int DoButton_GridHeader(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool Descending = false, int Align = TEXTALIGN_ML, const SLabelProperties &Props = {}) const;
+	int DoButton_Favorite(const void *pButtonId, const void *pParentId, bool Checked, const CUIRect *pRect, float IconFontSize = 0.0f) const;
 	// 好友爱心开关：仅在父行悬浮时淡入；好友实心、非好友空心，动画与社区收藏星同源。
-	int DoButton_FriendHeart(const void *pButtonId, bool ParentHovered, bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, float IconBoxSize = 13.0f);
+	int DoButton_FriendHeart(const void *pButtonId, bool ParentHovered, bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, float IconBoxSize = 13.0f) const;
 
 	bool m_SkinListScrollToSelected = false;
 	int64_t m_TeeEntranceStartTime = 0;
@@ -1516,7 +1516,7 @@ protected:
 
 	void ClearCustomItems(int CurTab);
 	bool RefreshEntityBgHierarchyView();
-	void SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds);
+	void SyncEntityBgInstalledWorkshopSources(std::vector<std::string> &vNames, std::unordered_map<std::string, EEntityBgHierarchyEntrySource> &Kinds) const;
 	void AssetsEditorOpen(int Type);
 
 private:
@@ -1587,7 +1587,7 @@ private:
 
 	SAudioPackEditorState m_AudioPackEditorState;
 	SAssetsEditorState m_AssetsEditorState;
-	void RefreshAudioPackList();
+	void RefreshAudioPackList() const;
 	void AudioPackEditorOpen(const char *pPackName);
 	void AudioPackEditorClose();
 	void AudioPackEditorSetStatus(const char *pMessage, bool IsError);
@@ -2292,17 +2292,17 @@ protected:
 #if defined(CONF_VIDEORECORDER)
 	void PopupConfirmDemoReplaceVideo();
 #endif
-	void PopupConfirmRestoreConfigPackage();
+	void PopupConfirmRestoreConfigPackage() const;
 	// 切往编辑器或外部媒体目录时返回 true，本帧跳过菜单正文。
 	bool RenderMenubar(CUIRect Box, IClient::EClientState ClientState);
 	int DoSegmentedChoiceInternal(CButtonContainer *pButtons, const char *const *ppLabels, int Count, int Current, const CUIRect &Segments, float Rounding, const ui_widget::SCapsuleTabBarStyle *pCapsuleStyle, float FontSize, const void *pConfigValue, const void *pSecondConfigValue, bool Navigation);
-	void RenderNews(CUIRect MainView);
+	void RenderNews(CUIRect MainView) const;
 	void RenderStatistics(CUIRect MainView);
 	// 启动赞助提醒浮层（实现见 components/qmclient/menus_qmclient.cpp）。
 	void RenderSponsorNudge(CUIRect Screen);
 	static void ConchainBackgroundEntities(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainUpdateMusicState(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
-	void UpdateMusicState();
+	void UpdateMusicState() const;
 
 	// found in menus_demo.cpp
 	char m_DemoSeekBarId = 0;
@@ -2492,14 +2492,14 @@ protected:
 	void PopupConfirmChangeSelectedButton();
 	void PopupCancelChangeSelectedButton();
 	void PopupConfirmTurnOffEditor();
-	void PopupConfirmOpenWiki();
+	void PopupConfirmOpenWiki() const;
 	void RenderPlayers(CUIRect MainView);
 	void RenderServerInfo(CUIRect MainView);
 	void RenderServerInfoMotd(CUIRect Motd);
 	CQmMapTagsPanel m_MapTagsPanel;
 	void PrepareIngameServerInfoTextRuntime(const CUIRect *pMainView = nullptr);
 	void RenderIngameServerInfoValueCached(const char *pTextId, unsigned &TextHash, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {});
-	void RenderSnapshotTextContainer(CUIElement &Element, const CUIRect *pRect);
+	void RenderSnapshotTextContainer(CUIElement &Element, const CUIRect *pRect) const;
 	bool RequestSnapshotTextContainer(const char *pScope, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, CUIElement **ppReadyElement = nullptr);
 	void DrainSnapshotTextContainers();
 	bool RequestIngameMotdParagraphCache(CUIRect Motd, float FontSize);
@@ -2598,7 +2598,7 @@ private:
 	void RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, float BodySize = ui_token::font::BODY, bool StackFields = false);
 	void RenderSettingsTee(CUIRect MainView);
 	bool ProcessSettingsTeeEditorInput(CUIRect Content, const SSettingsContentMetrics &Metrics);
-	void CommitSettingsTeeSkinEdits();
+	void CommitSettingsTeeSkinEdits() const;
 	void RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
 	void SetSettingsTeeDrownPreviewFrozen(bool Frozen);
@@ -2627,7 +2627,7 @@ private:
 	// found in menus_settings_controls.cpp
 	// TODO: Change PopupConfirm to avoid using a function pointer to a CMenus
 	//       member function, to move this function to CMenusSettingsControls
-	void ResetSettingsControls();
+	void ResetSettingsControls() const;
 
 	std::vector<CButtonContainer> m_vButtonContainersNamePlateShow = {{}, {}, {}, {}, {}, {}};
 	std::vector<CButtonContainer> m_vButtonContainersNamePlateHookStrongWeakScope = {{}, {}, {}, {}, {}};
@@ -2694,7 +2694,7 @@ public:
 	void RenderLoading(const char *pCaption, const char *pContent, int IncreaseCounter);
 	void FinishLoading();
 	void PrewarmSettingsPages();
-	void EnsureSettingsBindCache();
+	void EnsureSettingsBindCache() const;
 
 	bool IsInit() const { return m_IsInit; }
 
@@ -3052,7 +3052,7 @@ public:
 	int DoIngameMenuButton(int Page, const char *pTextId, CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE, bool Disabled = false);
 	// 游戏内菜单底部动作栏：按文案宽度 + token 内边距从行内切出按钮矩形，
 	// 窄窗口下收敛到剩余宽度。FromRight = false 时从左侧切。
-	CUIRect NextIngameActionButton(CUIRect &Row, const char *pText, bool FromRight = true);
+	CUIRect NextIngameActionButton(CUIRect &Row, const char *pText, bool FromRight = true) const;
 	int DoIngameMenuCheckBox(int Page, const char *pTextId, const void *pId, const char *pText, int Checked, const CUIRect *pRect);
 	void DoIngameMenuLabel(int Page, const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {});
 	void DoIngameMenuTitleLabel(int Page, const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {});
@@ -3152,7 +3152,7 @@ public:
 	void StartSettingsPerfFixedWindow(const char *pOperation, const char *pContext, const char *pPage, const char *pTab, int MaxFrames);
 	void StartSettingsPerfScrollWindow(const char *pOperation, const char *pContext, const char *pPage, const char *pTab);
 	void RecordSettingsPerfWindowFrame(double MenuDurationMs);
-	void LogSettingsPerfWindowSummary(const SQmSettingsPerfWindowSummary &Summary);
+	void LogSettingsPerfWindowSummary(const SQmSettingsPerfWindowSummary &Summary) const;
 	const char *SettingsPerfContextName() const;
 	const char *SettingsPerfActiveOperation() const;
 	const char *SettingsPerfStableTextScope(int Page) const;
@@ -3356,19 +3356,19 @@ private:
 	bool NavigateToSettingsCard(const qm_card_registry::SCardNavigationTarget &Target, const char *pHighlightStableId = nullptr, const std::vector<std::string> &vHighlightKeys = {});
 	void RequestSettingsCardFocus(const char *pStableId);
 	void PrepareSettingsAdaptiveBudgetInput(SSettingsAdaptiveBudgetInput &Input);
-	CUIRect MenuTextOuterScreen();
+	CUIRect MenuTextOuterScreen() const;
 	// 所有 UI 自适应预算共用同一口径：目标帧取当前显示器刷新率，
 	// 已用时间取主线程 CPU 忙时，不能把 vsync 休眠算成预算消耗。
 	float QmUiTargetFrameMs();
-	float QmUiCpuMsAverage();
-	float QmUiCpuMsP95();
+	float QmUiCpuMsAverage() const;
+	float QmUiCpuMsP95() const;
 	SSettingsAdaptiveBudgetOutput BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer Consumer, const char *pSource, SSettingsAdaptiveBudgetInput Input);
-	bool MenuTextContainerNeedsBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor);
+	bool MenuTextContainerNeedsBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const;
 	void QueueMenuTextContainerBuild(EMenuTextScope Scope, CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor);
 	void DrainMenuTextContainerBuildRequests();
 	void RemoveMenuTextContainerBuildRequest(const CUIElement &Element);
 	int TrimMenuTextPoolForInsert(int64_t Now);
-	void DrainMenuTextContainerBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated);
+	void DrainMenuTextContainerBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated) const;
 	void CountMenuTextImmediateFallback();
 	void ClearSettingsAssetsCardMetadataCache();
 	void ClearSettingsAssetPreviewResources();
@@ -3669,9 +3669,9 @@ private:
 	void RenderQmVisualSpectatorModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	bool RenderQmHudCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue);
-	bool HandleQmHudCheckboxInput(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue);
+	bool HandleQmHudCheckboxInput(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue) const;
 	void RenderQmHudLabel(const char *pTextId, CUIRect *pRect, const char *pText, float FontSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {});
-	void RenderQmHudKeyBindRow(CUIRect &Content, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pLabel, const char *pCommand, float LineHeight, float BodySize, float LineSpacing, float LabelWidth);
+	void RenderQmHudKeyBindRow(CUIRect &Content, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pLabel, const char *pCommand, float LineHeight, float BodySize, float LineSpacing, float LabelWidth) const;
 	void RenderQmFunctionKeyBindsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth);
 	void RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
@@ -3715,16 +3715,16 @@ private:
 	void RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly);
 	void RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-	void ClearQmTitlePreviewContainers();
+	void ClearQmTitlePreviewContainers() const;
 	void RenderTeeCute(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, bool CuteEyes, float Alpha = 1.0f);
 
 	void RenderDevSkin(vec2 RenderPos, float Size, const char *pSkinName, const char *pBackupSkin, bool CustomColors, int FeetColor, int BodyColor, int Emote, bool Rainbow, bool Cute,
 		ColorRGBA ColorFeet = ColorRGBA(0, 0, 0, 0), ColorRGBA ColorBody = ColorRGBA(0, 0, 0, 0), const QmSponsorAuthors::STeePresentation *pGlitch = nullptr);
-	void RenderFontIcon(CUIRect Rect, const char *pText, float Size, int Align);
+	void RenderFontIcon(CUIRect Rect, const char *pText, float Size, int Align) const;
 	// 图集优先、字形回退（pFallbackIcon 为 FontIcons::FONT_ICON_* 字形）。
-	void RenderFontIcon_QmIcon(CUIRect Rect, EQmIcon Icon, const char *pFallbackIcon, float Size, int Align);
-	int DoButtonNoRect_FontIcon(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, int Corners = IGraphics::CORNER_ALL);
-	int DoButtonNoRect_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Corners = IGraphics::CORNER_ALL);
+	void RenderFontIcon_QmIcon(CUIRect Rect, EQmIcon Icon, const char *pFallbackIcon, float Size, int Align) const;
+	int DoButtonNoRect_FontIcon(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, int Corners = IGraphics::CORNER_ALL) const;
+	int DoButtonNoRect_QmIcon(CButtonContainer *pButtonContainer, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Corners = IGraphics::CORNER_ALL) const;
 
 	ColorHSLA RenderHSLColorPicker(const CUIRect *pRect, unsigned int *pColor, bool Alpha);
 	bool RenderHslaScrollbars(CUIRect *pRect, unsigned int *pColor, bool Alpha, float DarkestLight, const SSettingsContentMetrics &Metrics);

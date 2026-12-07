@@ -1038,7 +1038,7 @@ void CMenus::PopupConfirmTurnOffEditor()
 	}
 }
 
-void CMenus::PopupConfirmOpenWiki()
+void CMenus::PopupConfirmOpenWiki() const
 {
 	Client()->ViewLink(Localize("https://wiki.ddnet.org/wiki/Touch_controls"));
 }
@@ -1067,7 +1067,7 @@ void CMenus::RenderIngameServerInfoValueCached(const char *pTextId, unsigned &Te
 	}
 }
 
-void CMenus::RenderSnapshotTextContainer(CUIElement &Element, const CUIRect *pRect)
+void CMenus::RenderSnapshotTextContainer(CUIElement &Element, const CUIRect *pRect) const
 {
 	if(pRect == nullptr)
 		return;
@@ -2605,7 +2605,7 @@ void CMenus::SortGhostlist()
 
 // 游戏内菜单底部动作栏的按钮排布：宽度由文案宽度 + token 内边距推导，
 // 窄窗口下收敛到剩余宽度；影子页与 Rank 1 页共用同一份公式。
-CUIRect CMenus::NextIngameActionButton(CUIRect &Row, const char *pText, bool FromRight)
+CUIRect CMenus::NextIngameActionButton(CUIRect &Row, const char *pText, bool FromRight) const
 {
 	const float BodySize = ui_token::font::BODY;
 	const float DesiredWidth = TextRender()->TextWidth(BodySize, pText) + 2.0f * ui_token::control::PadX(BodySize) + ui_token::spacing::SM;

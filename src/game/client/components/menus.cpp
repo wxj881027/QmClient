@@ -910,13 +910,13 @@ float CMenus::QmUiTargetFrameMs()
 	return MenuTextTargetFrameMs(Graphics());
 }
 
-float CMenus::QmUiCpuMsAverage()
+float CMenus::QmUiCpuMsAverage() const
 {
 	const SQmPerformanceMetrics &Performance = GameClient()->m_QmMonitoring.Snapshot().m_Performance;
 	return MenuTextCpuMsAverage(Client(), Performance);
 }
 
-float CMenus::QmUiCpuMsP95()
+float CMenus::QmUiCpuMsP95() const
 {
 	const SQmPerformanceMetrics &Performance = GameClient()->m_QmMonitoring.Snapshot().m_Performance;
 	return MenuTextCpuMsP95(Client(), Performance);
@@ -1448,7 +1448,7 @@ uint64_t CMenus::UiAnimNodeKey(const char *pScope, const uint64_t Id) const
 	return BuildUiAnimNodeKey(ScopeHash, Id);
 }
 
-void CMenus::TriggerUiSwitchAnimation(const uint64_t NodeKey, const float DurationSec)
+void CMenus::TriggerUiSwitchAnimation(const uint64_t NodeKey, const float DurationSec) const
 {
 	if(Ui()->RenderOnly())
 		return;
@@ -1473,7 +1473,7 @@ float CMenus::UiSwitchAnimationAlpha(const float Strength) const
 	return Strength * MENU_SWITCH_ALPHA_MAX;
 }
 
-void CMenus::DrawUiSwitchTransitionOverlay(const CUIRect &Rect, const ColorRGBA Color)
+void CMenus::DrawUiSwitchTransitionOverlay(const CUIRect &Rect, const ColorRGBA Color) const
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	Rect.Draw(Color, IGraphics::CORNER_NONE, 0.0f);
@@ -1546,7 +1546,7 @@ ColorRGBA CMenus::SettingsTabbarColor(float AlphaScale) const
 	return Base.WithAlpha(std::clamp((g_Config.m_QmUiOpacity / 100.0f) * AlphaScale, 0.0f, 1.0f));
 }
 
-int CMenus::DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, bool Active, const unsigned Flags)
+int CMenus::DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, bool Active, const unsigned Flags) const
 {
 	const int Clicked = Active ? Ui()->DoButtonLogic(pId, Checked, pRect, Flags) : 0;
 	Ui()->DoConfigTooltip(pId, pRect, pId);
@@ -1952,7 +1952,7 @@ void CMenus::PrepareSettingsTabLabelCache(float MainViewWidth, float TabBarWidth
 	}
 }
 
-int CMenus::DoButton_GridHeader(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool Descending, int Align, const SLabelProperties &Props)
+int CMenus::DoButton_GridHeader(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool Descending, int Align, const SLabelProperties &Props) const
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	const float SortedAlpha = std::clamp(0.34f + g_Config.m_QmUiOpacity / 100.0f * 0.6f, 0.0f, 0.55f);
@@ -1985,7 +1985,7 @@ int CMenus::DoButton_GridHeader(const void *pId, const char *pText, int Checked,
 	return Ui()->DoButtonLogic(pId, Checked, pRect, BUTTONFLAG_LEFT);
 }
 
-int CMenus::DoButton_Favorite(const void *pButtonId, const void *pParentId, bool Checked, const CUIRect *pRect, float IconFontSize)
+int CMenus::DoButton_Favorite(const void *pButtonId, const void *pParentId, bool Checked, const CUIRect *pRect, float IconFontSize) const
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	const bool ShouldShow = Checked || (pParentId != nullptr && Ui()->HotItem() == pParentId) || Ui()->HotItem() == pButtonId;
@@ -2024,7 +2024,7 @@ int CMenus::DoButton_Favorite(const void *pButtonId, const void *pParentId, bool
 	return Ui()->DoButtonLogic(pButtonId, 0, pRect, BUTTONFLAG_LEFT);
 }
 
-int CMenus::DoButton_FriendHeart(const void *pButtonId, const bool ParentHovered, const bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, const float IconBoxSize)
+int CMenus::DoButton_FriendHeart(const void *pButtonId, const bool ParentHovered, const bool Checked, const CUIRect *pDrawRect, const CUIRect *pHitRect, const float IconBoxSize) const
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	// 和社区收藏星同一套显隐：默认隐藏，父行悬浮或按钮被按住时淡入；好友不常驻。
@@ -3343,7 +3343,7 @@ void CMenus::FinishLoading()
 	m_LoadingState.m_Total = 0;
 }
 
-void CMenus::RenderNews(CUIRect MainView)
+void CMenus::RenderNews(CUIRect MainView) const
 {
 	GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_NEWS);
 
@@ -4592,7 +4592,7 @@ void CMenus::OnInit()
 	PrewarmSettingsTextPlanBeforeFirstFrame();
 }
 
-void CMenus::EnsureSettingsBindCache()
+void CMenus::EnsureSettingsBindCache() const
 {
 	// 绑定索引自带版本校验：设置页提前建好索引，之后每次查询只在 Revision
 	// 变化时重建，cfg 载入与控制台 bind 都能被下一次绘制看到。
@@ -4724,7 +4724,7 @@ void CMenus::ConchainUpdateMusicState(IConsole::IResult *pResult, void *pUserDat
 		pSelf->UpdateMusicState();
 }
 
-void CMenus::UpdateMusicState()
+void CMenus::UpdateMusicState() const
 {
 	const bool ShouldPlay = Client()->State() == IClient::STATE_OFFLINE && g_Config.m_SndEnable && g_Config.m_SndMusic;
 	if(ShouldPlay && !GameClient()->m_Sounds.IsPlaying(SOUND_MENU))
@@ -7466,7 +7466,7 @@ void CMenus::RecordSettingsPerfWindowFrame(double MenuDurationMs)
 		LogSettingsPerfWindowSummary(Result.m_Summary);
 }
 
-void CMenus::LogSettingsPerfWindowSummary(const SQmSettingsPerfWindowSummary &Summary)
+void CMenus::LogSettingsPerfWindowSummary(const SQmSettingsPerfWindowSummary &Summary) const
 {
 	if(!PerfDebugEnabled() || Summary.m_SampleFrames <= 0)
 		return;
@@ -8135,7 +8135,7 @@ void CMenus::DoSettingsLabelStreamed(CUIElement &Element, const CUIRect *pRect, 
 	DoMenuLabelStreamed(MENU_TEXT_SCOPE_SETTINGS, Element, pRect, pText, Size, Align, LabelProps, StrLen, pReadCursor, Render);
 }
 
-bool CMenus::MenuTextContainerNeedsBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor)
+bool CMenus::MenuTextContainerNeedsBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
 {
 	if(pRect == nullptr || pText == nullptr)
 		return false;
@@ -8212,7 +8212,7 @@ void CMenus::RemoveMenuTextContainerBuildRequest(const CUIElement &Element)
 		m_vMenuTextContainerBuildRequests.end());
 }
 
-void CMenus::DrainMenuTextContainerBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated)
+void CMenus::DrainMenuTextContainerBuild(CUIElement &Element, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated) const
 {
 	Ui()->DoLabelStreamed(*Element.Rect(0), pRect, pText, Size, Align, LabelProps, StrLen, pReadCursor, Render, pTextContainerRecreated);
 }
@@ -8631,7 +8631,7 @@ void CMenus::BuildIngameMenuTextPlan(std::vector<SMenuTextPlanItem> &vItems, CUI
 	});
 }
 
-CUIRect CMenus::MenuTextOuterScreen()
+CUIRect CMenus::MenuTextOuterScreen() const
 {
 	if(Ui()->Screen() == nullptr)
 		return CUIRect{0.0f, 0.0f, 0.0f, 0.0f};
