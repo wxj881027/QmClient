@@ -117,6 +117,7 @@ namespace QmMusicLyrics
 		CWorldLyricParticles m_Particles;
 		uint64_t m_Epoch = 0;
 		uint64_t m_EmissionLine = 0;
+		float m_BakeZoom = 0.0f;
 		float m_EmissionCharacter = 0.0f;
 		vec2 m_HeadingPosition = vec2(0.0f, 0.0f);
 		bool m_HasHeadingPosition = false;

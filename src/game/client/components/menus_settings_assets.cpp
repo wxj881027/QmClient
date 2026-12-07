@@ -11,6 +11,7 @@
 #include "qmclient/settings_asset_list_merge.h"
 #include "qmclient/settings_asset_queue.h"
 #include "qmclient/settings_asset_search_view.h"
+#include "qmclient/workshop_texture_catalog.h"
 #include "settings_resource_jobs.h"
 
 #include <base/lock.h>
@@ -27,6 +28,7 @@
 #include <engine/shared/demo_output.h>
 #include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
+#include <engine/shared/jsonwriter.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
@@ -1180,8 +1182,8 @@ static int s_CurCustomTab = ASSETS_TAB_ENTITIES;
 
 namespace
 {
-	constexpr const char *WORKSHOP_ASSETS_URL = "https://www.ddrace.cn/data/assets.json";
-	// 精简贴图源：比 assets.json 小一个数量级，且 map 条目自带预览图哈希。
+	constexpr const char *WORKSHOP_STATIC_CATALOG_URL = "https://www.ddrace.cn/data/assets-all.json";
+	// 紧凑目录同时提供贴图和实体背景的预览与下载信息。
 	constexpr const char *WORKSHOP_TEXTURES_URL = "https://www.ddrace.cn/api/community/v1/textures";
 	const char *AssetResourceCategoryIdByTab(int Tab)
 	{
@@ -1219,17 +1221,9 @@ namespace
 		return pCategory;
 	}
 
-	struct SWorkshopHudAsset
+	struct SWorkshopHudAsset : SWorkshopTexture
 	{
-		std::string m_Id;
-		std::string m_Name;
-		std::string m_Author;
 		std::string m_LocalName;
-		std::string m_ImageUrl;
-		std::string m_DownloadUrl;
-		std::string m_ThumbUrl;
-		// 预览图后缀由服务端下发（当前是 !/format/webp），客户端不要写死。
-		std::string m_ThumbSuffix;
 		std::string m_ThumbCachePath;
 		std::string m_InstallPath;
 		IGraphics::CTextureHandle m_ThumbTexture;
@@ -1252,17 +1246,12 @@ namespace
 		unsigned m_ThumbQueuedEpoch = 0;
 		int m_ThumbQueuedTab = -1;
 
-		SWorkshopHudAsset() = default;
+		explicit SWorkshopHudAsset(SWorkshopTexture &&Texture) :
+			SWorkshopTexture(std::move(Texture)) {}
 
 		SWorkshopHudAsset(const SWorkshopHudAsset &Other) :
-			m_Id(Other.m_Id),
-			m_Name(Other.m_Name),
-			m_Author(Other.m_Author),
+			SWorkshopTexture(Other),
 			m_LocalName(Other.m_LocalName),
-			m_ImageUrl(Other.m_ImageUrl),
-			m_DownloadUrl(Other.m_DownloadUrl),
-			m_ThumbUrl(Other.m_ThumbUrl),
-			m_ThumbSuffix(Other.m_ThumbSuffix),
 			m_ThumbCachePath(Other.m_ThumbCachePath),
 			m_InstallPath(Other.m_InstallPath),
 			m_ThumbTexture(Other.m_ThumbTexture),
@@ -1321,19 +1310,15 @@ namespace
 	struct SWorkshopHudState
 	{
 		std::vector<SWorkshopHudAsset> m_vAssets;
-		std::unordered_map<std::string, std::string> m_vEntityBgPreviewExtByName;
 		std::deque<std::string> m_vDecodeThumbQueue;
 		std::unordered_set<std::string> m_vDecodeThumbQueued;
 		std::deque<std::string> m_vReadyThumbQueue;
 		std::unordered_set<std::string> m_vReadyThumbQueued;
 		std::shared_ptr<IHttpRequest> m_pListTask;
-		std::shared_ptr<IHttpRequest> m_pEntityBgPreviewTask;
-		bool m_TriedLegacyCatalog = false;
+		bool m_UsingStaticCatalog = false;
 		bool m_Requested = false;
 		bool m_RefreshRequested = false;
-		bool m_EntityBgPreviewRequested = false;
 		bool m_LoadFailed = false;
-		std::string m_EntityBgPreviewBaseUrl;
 		char m_aError[128] = "";
 		double m_CacheTime = 0.0;
 		double m_LastRefreshTime = 0.0;
@@ -1861,26 +1846,13 @@ namespace
 			Asset.m_ThumbCacheFailed);
 	}
 
-	static const char *WorkshopThumbSourceUrl(const SWorkshopHudAsset &Asset, int Tab)
-	{
-		const bool RequiresEntityBgPreviewUrl = Tab == ASSETS_TAB_ENTITY_BG;
-		const char *pThumbSourceUrl = Asset.m_ThumbUrl.c_str();
-		if(!RequiresEntityBgPreviewUrl && pThumbSourceUrl[0] == '\0')
-			pThumbSourceUrl = Asset.m_ImageUrl.c_str();
-		return pThumbSourceUrl;
-	}
-
 	static bool StartWorkshopRemoteThumbRequest(SWorkshopHudAsset &Asset, int Tab, int PreviewEpoch, int TargetTextureSize, int &ThumbStartsThisFrame, IStorage *pStorage, IHttp *pHttp)
 	{
-		const char *pThumbSourceUrl = WorkshopThumbSourceUrl(Asset, Tab);
-		if(pThumbSourceUrl[0] == '\0' || Asset.m_ThumbRemoteFailed || pHttp == nullptr || pStorage == nullptr)
+		if(Asset.m_PreviewUrl.empty() || Asset.m_ThumbRemoteFailed || pHttp == nullptr || pStorage == nullptr)
 			return false;
 
 		qm_storage::EnsureFolder(pStorage, qm_storage::CACHE_WORKSHOP_THUMBS_DIR);
-		char aWebpUrl[IO_MAX_PATH_LENGTH];
-		const char *pThumbSuffix = Asset.m_ThumbSuffix.empty() ? "!/format/webp" : Asset.m_ThumbSuffix.c_str();
-		str_format(aWebpUrl, sizeof(aWebpUrl), "%s%s", pThumbSourceUrl, pThumbSuffix);
-		auto pThumbTask = HttpGetFile(aWebpUrl, pStorage, Asset.m_ThumbCachePath.c_str(), IStorage::TYPE_SAVE);
+		auto pThumbTask = HttpGetFile(Asset.m_PreviewUrl.c_str(), pStorage, Asset.m_ThumbCachePath.c_str(), IStorage::TYPE_SAVE);
 		pThumbTask->Timeout(CTimeout{8000, 20000, 100, 10});
 		pThumbTask->LogProgress(HTTPLOG::FAILURE);
 		pThumbTask->FailOnErrorStatus(false);
@@ -2533,12 +2505,12 @@ namespace
 	{
 		OutLocalName.clear();
 		OutInstallPath.clear();
-		if(Category.m_Kind != EAssetResourceKind::NAMED_SINGLE_FILE || Asset.m_ImageUrl.empty())
+		if(Category.m_Kind != EAssetResourceKind::NAMED_SINGLE_FILE || Asset.m_DownloadUrl.empty())
 			return;
 
 		std::unordered_set<std::string> vUsedLocalNames;
 		char aExt[16];
-		GuessUrlExtension(Asset.m_ImageUrl.c_str(), aExt, sizeof(aExt));
+		GuessUrlExtension(Asset.m_DownloadUrl.c_str(), aExt, sizeof(aExt));
 		std::string SafeInstallName = BuildSafeFilename(Asset.m_Name.c_str(), Asset.m_Id.c_str(), aExt);
 		const size_t DotPos = SafeInstallName.find_last_of('.');
 		const std::string PreferredLocalBaseName = DotPos == std::string::npos ? SafeInstallName : SafeInstallName.substr(0, DotPos);
@@ -2719,118 +2691,12 @@ namespace
 			pStorage->RemoveFile(aTargetPath, IStorage::TYPE_SAVE);
 	}
 
-	std::string NormalizeWorkshopAssetUrl(const char *pUrl)
-	{
-		if(!pUrl || pUrl[0] == '\0')
-			return {};
-
-		std::string Url = pUrl;
-		const size_t TransformPos = Url.find("!/");
-		if(TransformPos != std::string::npos)
-			Url.resize(TransformPos);
-		return Url;
-	}
-
-	static constexpr const char *ENTITY_BG_PREVIEW_MAP_URL = "https://www.ddrace.cn/data/entity-bg-preview-map.json";
-
-	bool ParseEntityBgPreviewMap(const json_value *pRoot, std::unordered_map<std::string, std::string> &vPreviewExtByName, std::string &BaseUrl, char *pErr, int ErrSize)
-	{
-		vPreviewExtByName.clear();
-		BaseUrl.clear();
-
-		if(!pRoot || pRoot->type != json_object)
-		{
-			str_copy(pErr, "Invalid entity bg preview response", ErrSize);
-			return false;
-		}
-
-		const json_value *pBaseUrl = json_object_get(pRoot, "baseUrl");
-		const json_value *pPreviewMap = json_object_get(pRoot, "previewMap");
-		if(pBaseUrl == &json_value_none || pBaseUrl->type != json_string || pPreviewMap == &json_value_none || pPreviewMap->type != json_object)
-		{
-			str_copy(pErr, "Entity bg preview data is missing", ErrSize);
-			return false;
-		}
-
-		BaseUrl = NormalizeWorkshopAssetUrl(json_string_get(pBaseUrl));
-		if(BaseUrl.empty())
-		{
-			str_copy(pErr, "Entity bg preview base url is empty", ErrSize);
-			return false;
-		}
-
-		for(unsigned i = 0; i < pPreviewMap->u.object.length; ++i)
-		{
-			const auto &Entry = pPreviewMap->u.object.values[i];
-			if(Entry.name == nullptr || Entry.value == nullptr || Entry.value->type != json_string)
-				continue;
-			const char *pExt = json_string_get(Entry.value);
-			if(pExt == nullptr || pExt[0] == '\0')
-				continue;
-			vPreviewExtByName[Entry.name] = pExt;
-		}
-
-		str_copy(pErr, "", ErrSize);
-		return !vPreviewExtByName.empty();
-	}
-
-	bool BuildEntityBgPreviewThumbUrl(const SWorkshopHudState &WorkshopState, const char *pAssetName, char *pOut, int OutSize)
-	{
-		if(OutSize <= 0)
-			return false;
-		pOut[0] = '\0';
-		if(pAssetName == nullptr || pAssetName[0] == '\0' || WorkshopState.m_EntityBgPreviewBaseUrl.empty())
-			return false;
-
-		const auto It = WorkshopState.m_vEntityBgPreviewExtByName.find(pAssetName);
-		if(It == WorkshopState.m_vEntityBgPreviewExtByName.end())
-			return false;
-
-		char aEscapedName[IO_MAX_PATH_LENGTH * 3];
-		EscapeUrl(aEscapedName, sizeof(aEscapedName), pAssetName);
-		str_format(pOut, OutSize, "%s/%s.%s", WorkshopState.m_EntityBgPreviewBaseUrl.c_str(), aEscapedName, It->second.c_str());
-		return true;
-	}
-
-	void ApplyEntityBgPreviewThumbUrls(SWorkshopHudState &WorkshopState)
-	{
-		// 紧凑目录自带预览地址；没有旧 preview-map 时不要清空已有缩略图 URL。
-		if(WorkshopState.m_EntityBgPreviewBaseUrl.empty() || WorkshopState.m_vEntityBgPreviewExtByName.empty())
-			return;
-		char aThumbUrl[IO_MAX_PATH_LENGTH * 2];
-		for(SWorkshopHudAsset &Asset : WorkshopState.m_vAssets)
-		{
-			if(BuildEntityBgPreviewThumbUrl(WorkshopState, Asset.m_Name.c_str(), aThumbUrl, sizeof(aThumbUrl)))
-				Asset.m_ThumbUrl = aThumbUrl;
-			else
-				Asset.m_ThumbUrl.clear();
-		}
-	}
-
-	bool WorkshopCategoryMatches(const char *pCategoryValue, const SAssetResourceCategory &Category)
-	{
-		if(!pCategoryValue || pCategoryValue[0] == '\0')
-			return false;
-
-		if((Category.m_pWorkshopCategory && Category.m_pWorkshopCategory[0] != '\0' && str_comp(pCategoryValue, Category.m_pWorkshopCategory) == 0) ||
-			(Category.m_pWorkshopCategoryAlt && Category.m_pWorkshopCategoryAlt[0] != '\0' && str_comp(pCategoryValue, Category.m_pWorkshopCategoryAlt) == 0))
-			return true;
-
-		for(const char *pAlias : Category.m_vWorkshopCategoryAliases)
-		{
-			if(pAlias != nullptr && pAlias[0] != '\0' && str_comp(pCategoryValue, pAlias) == 0)
-				return true;
-		}
-
-		return false;
-	}
-
-	// 两个目录格式（完整 assets.json / 紧凑 textures）共用的落盘字段计算。
+	// 两种目录格式共用安装路径和缩略图缓存。
 	static bool FinalizeWorkshopAsset(SWorkshopHudAsset &Asset, const SAssetResourceCategory &Category,
 		std::unordered_set<std::string> &vUsedLocalNames)
 	{
 		char aExt[16];
-		GuessUrlExtension(Asset.m_ImageUrl.c_str(), aExt, sizeof(aExt));
+		GuessUrlExtension(Asset.m_DownloadUrl.c_str(), aExt, sizeof(aExt));
 		if(aExt[0] == '\0')
 			str_copy(aExt, "png", sizeof(aExt));
 
@@ -2863,182 +2729,23 @@ namespace
 		return WorkshopAssetHasRequiredDownloadUrl(Category.m_pId, !Asset.m_DownloadUrl.empty());
 	}
 
-	// 解析 /api/community/v1/textures 的紧凑格式：
-	//   base + h + "." + (x 或 png)     下载地址
-	//   base + w + ".png" + suffix      预览地址（.map 条目）
-	//   u / i                            服务端给出的完整兜底地址
-	bool ParseWorkshopTextureSource(const json_value *pRoot, const SAssetResourceCategory &Category,
-		std::vector<SWorkshopHudAsset> &vOut, char *pErr, int ErrSize)
-	{
-		vOut.clear();
-		std::unordered_set<std::string> vUsedLocalNames;
-		const json_value *pData = pRoot && pRoot->type == json_object ? json_object_get(pRoot, "data") : &json_value_none;
-		if(pData == &json_value_none || pData->type != json_object)
-		{
-			str_copy(pErr, "Texture source is missing data", ErrSize);
-			return false;
-		}
-		const json_value *pBase = json_object_get(pData, "base");
-		const json_value *pSuffix = json_object_get(pData, "suffix");
-		const json_value *pAssets = json_object_get(pData, "assets");
-		if(pBase == &json_value_none || pBase->type != json_string || pAssets == &json_value_none || pAssets->type != json_array)
-		{
-			str_copy(pErr, "Texture source is incomplete", ErrSize);
-			return false;
-		}
-		const std::string Base = json_string_get(pBase);
-		const std::string Suffix = pSuffix != &json_value_none && pSuffix->type == json_string && json_string_get(pSuffix)[0] != '\0' ?
-						   json_string_get(pSuffix) :
-						   "!/format/webp";
-
-		vOut.reserve(pAssets->u.array.length);
-		for(unsigned i = 0; i < pAssets->u.array.length; ++i)
-		{
-			const json_value &Entry = (*pAssets)[i];
-			if(Entry.type != json_object)
-				continue;
-
-			const json_value *pCategory = json_object_get(&Entry, "c");
-			const json_value *pHash = json_object_get(&Entry, "h");
-			if(pCategory == &json_value_none || pCategory->type != json_string ||
-				pHash == &json_value_none || pHash->type != json_string)
-				continue;
-			if(!WorkshopCategoryMatches(json_string_get(pCategory), Category))
-				continue;
-
-			const json_value *pId = json_object_get(&Entry, "id");
-			const json_value *pName = json_object_get(&Entry, "n");
-			const json_value *pAuthor = json_object_get(&Entry, "a");
-			const json_value *pExt = json_object_get(&Entry, "x");
-			const json_value *pPreview = json_object_get(&Entry, "w");
-			const json_value *pUrl = json_object_get(&Entry, "u");
-			const json_value *pImage = json_object_get(&Entry, "i");
-
-			std::string Download = pUrl != &json_value_none && pUrl->type == json_string ?
-						       json_string_get(pUrl) :
-						       Base + json_string_get(pHash) + "." +
-							       (pExt != &json_value_none && pExt->type == json_string ? json_string_get(pExt) : "png");
-			std::string Image;
-			if(pImage != &json_value_none && pImage->type == json_string)
-				Image = json_string_get(pImage);
-			else if(pPreview != &json_value_none && pPreview->type == json_string)
-			{
-				Image = Base;
-				Image += json_string_get(pPreview);
-				Image += ".png";
-				Image += Suffix;
-			}
-			else
-				Image = Download + Suffix;
-
-			SWorkshopHudAsset Asset;
-			Asset.m_Id = pId != &json_value_none && pId->type == json_string ? json_string_get(pId) : std::to_string(i);
-			Asset.m_Name = pName != &json_value_none && pName->type == json_string ? json_string_get(pName) : Asset.m_Id;
-			Asset.m_Author = pAuthor != &json_value_none && pAuthor->type == json_string ? NormalizeWorkshopAuthorName(json_string_get(pAuthor)) : "";
-			Asset.m_ImageUrl = NormalizeWorkshopAssetUrl(Image.c_str());
-			Asset.m_DownloadUrl = NormalizeWorkshopAssetUrl(Download.c_str());
-			if(Asset.m_ImageUrl.empty())
-				continue;
-			Asset.m_ThumbSuffix = Suffix;
-			// 紧凑格式已经给出预览图地址；entity_bg 的 image 就是预览图。
-			Asset.m_ThumbUrl = Asset.m_ImageUrl;
-			if(!FinalizeWorkshopAsset(Asset, Category, vUsedLocalNames))
-				continue;
-			vOut.push_back(std::move(Asset));
-		}
-
-		std::sort(vOut.begin(), vOut.end(), [](const SWorkshopHudAsset &Left, const SWorkshopHudAsset &Right) { return str_comp(Left.m_Name.c_str(), Right.m_Name.c_str()) < 0; });
-		str_copy(pErr, "", ErrSize);
-		return true;
-	}
-
 	bool ParseWorkshopAssets(const json_value *pRoot, const SAssetResourceCategory &Category, std::vector<SWorkshopHudAsset> &vOut, char *pErr, int ErrSize)
 	{
+		std::vector<SWorkshopTexture> vTextures;
+		if(!ParseWorkshopTextureCatalog(pRoot, Category, vTextures, pErr, ErrSize))
+			return false;
+
 		vOut.clear();
+		vOut.reserve(vTextures.size());
 		std::unordered_set<std::string> vUsedLocalNames;
-		if(!pRoot || pRoot->type != json_object)
+		for(SWorkshopTexture &Texture : vTextures)
 		{
-			str_copy(pErr, "Invalid workshop response", ErrSize);
-			return false;
+			SWorkshopHudAsset Asset(std::move(Texture));
+			Asset.m_Author = NormalizeWorkshopAuthorName(Asset.m_Author.c_str());
+			if(FinalizeWorkshopAsset(Asset, Category, vUsedLocalNames))
+				vOut.push_back(std::move(Asset));
 		}
-
-		// 紧凑格式：data 是对象且带 assets 数组。先于旧格式判断。
-		const json_value *pDataProbe = json_object_get(pRoot, "data");
-		if(pDataProbe != &json_value_none && pDataProbe->type == json_object &&
-			json_object_get(pDataProbe, "assets") != &json_value_none)
-			return ParseWorkshopTextureSource(pRoot, Category, vOut, pErr, ErrSize);
-
-		const json_value *pAssets = json_object_get(pRoot, "assets");
-		bool LegacyApi = false;
-		if(pAssets == &json_value_none)
-		{
-			const json_value *pCode = json_object_get(pRoot, "code");
-			if(pCode != &json_value_none && (pCode->type != json_integer || pCode->u.integer != 0))
-			{
-				const json_value *pMessage = json_object_get(pRoot, "message");
-				if(pMessage != &json_value_none && pMessage->type == json_string)
-					str_copy(pErr, json_string_get(pMessage), ErrSize);
-				else
-					str_copy(pErr, "Workshop api returned error", ErrSize);
-				return false;
-			}
-			pAssets = json_object_get(pRoot, "data");
-			LegacyApi = true;
-		}
-
-		if(pAssets == &json_value_none || pAssets->type != json_array)
-		{
-			str_copy(pErr, "Workshop asset list is missing", ErrSize);
-			return false;
-		}
-
-		vOut.reserve(pAssets->u.array.length);
-		for(unsigned i = 0; i < pAssets->u.array.length; ++i)
-		{
-			const json_value &Entry = (*pAssets)[i];
-			if(Entry.type != json_object)
-				continue;
-
-			const json_value *pCategory = json_object_get(&Entry, "category");
-			if(pCategory == &json_value_none || pCategory->type != json_string)
-				continue;
-			const char *pCategoryValue = json_string_get(pCategory);
-			if(!WorkshopCategoryMatches(pCategoryValue, Category))
-				continue;
-
-			const json_value *pImage = json_object_get(&Entry, LegacyApi ? "image" : "image_url");
-			if(pImage == &json_value_none)
-				pImage = json_object_get(&Entry, "image");
-			if(pImage == &json_value_none)
-				pImage = json_object_get(&Entry, "image_url");
-			if(pImage == &json_value_none || pImage->type != json_string)
-				continue;
-
-			const json_value *pId = json_object_get(&Entry, "id");
-			const json_value *pName = json_object_get(&Entry, "name");
-			const json_value *pAuthor = json_object_get(&Entry, "author");
-			const json_value *pDownload = json_object_get(&Entry, "download_url");
-
-			SWorkshopHudAsset Asset;
-			Asset.m_Id = pId != &json_value_none && pId->type == json_string ? json_string_get(pId) : std::to_string(i);
-			Asset.m_Name = pName != &json_value_none && pName->type == json_string ? json_string_get(pName) : Asset.m_Id;
-			Asset.m_Author = pAuthor != &json_value_none && pAuthor->type == json_string ? NormalizeWorkshopAuthorName(json_string_get(pAuthor)) : "";
-			Asset.m_ImageUrl = NormalizeWorkshopAssetUrl(json_string_get(pImage));
-			if(Asset.m_ImageUrl.empty())
-				continue;
-			Asset.m_DownloadUrl = pDownload != &json_value_none && pDownload->type == json_string ? NormalizeWorkshopAssetUrl(json_string_get(pDownload)) : "";
-			if(Asset.m_DownloadUrl.empty() && WorkshopEntityBgAllowsImageUrlFallback(Category.m_pId))
-				Asset.m_DownloadUrl = Asset.m_ImageUrl;
-			Asset.m_ThumbUrl = str_comp(Category.m_pId, "entity_bg") == 0 ? "" : Asset.m_ImageUrl;
-			Asset.m_ThumbSuffix = "!/format/webp";
-			if(!FinalizeWorkshopAsset(Asset, Category, vUsedLocalNames))
-				continue;
-
-			vOut.push_back(std::move(Asset));
-		}
-
 		std::sort(vOut.begin(), vOut.end(), [](const SWorkshopHudAsset &Left, const SWorkshopHudAsset &Right) { return str_comp(Left.m_Name.c_str(), Right.m_Name.c_str()) < 0; });
-		str_copy(pErr, "", ErrSize);
 		return true;
 	}
 
@@ -3048,12 +2755,7 @@ namespace
 		{
 			WorkshopState.m_pListTask->Abort();
 		}
-		if(AbortTasks && WorkshopState.m_pEntityBgPreviewTask)
-		{
-			WorkshopState.m_pEntityBgPreviewTask->Abort();
-		}
 		WorkshopState.m_pListTask.reset();
-		WorkshopState.m_pEntityBgPreviewTask.reset();
 
 		for(SWorkshopHudAsset &Asset : WorkshopState.m_vAssets)
 		{
@@ -3061,15 +2763,12 @@ namespace
 		}
 
 		WorkshopState.m_vAssets.clear();
-		WorkshopState.m_vEntityBgPreviewExtByName.clear();
-		WorkshopState.m_EntityBgPreviewBaseUrl.clear();
 		ClearWorkshopDecodeThumbQueue(WorkshopState);
 		ClearWorkshopReadyThumbQueue(WorkshopState);
 		WorkshopState.m_Requested = false;
 		WorkshopState.m_RefreshRequested = false;
-		WorkshopState.m_EntityBgPreviewRequested = false;
 		WorkshopState.m_LoadFailed = false;
-		WorkshopState.m_TriedLegacyCatalog = false;
+		WorkshopState.m_UsingStaticCatalog = false;
 		// Keep m_CacheTime and m_LastRefreshTime for cache reuse
 		str_copy(WorkshopState.m_aError, "");
 	}
@@ -3077,45 +2776,33 @@ namespace
 	// Serialize Workshop assets to JSON file for local cache
 	static bool SaveWorkshopCache(SWorkshopHudState &WorkshopState, IStorage *pStorage, const char *pCachePath)
 	{
-		if(WorkshopState.m_vAssets.empty())
-			return false;
-
 		qm_storage::EnsureFolder(pStorage, qm_storage::CACHE_WORKSHOP_CATALOG_DIR);
 		char aFullPath[IO_MAX_PATH_LENGTH];
 		str_format(aFullPath, sizeof(aFullPath), "%s/%s", qm_storage::CACHE_WORKSHOP_CATALOG_DIR, pCachePath);
 
-		IOHANDLE File = pStorage->OpenFile(aFullPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		char aTempPath[IO_MAX_PATH_LENGTH];
+		IStorage::FormatTmpPath(aTempPath, sizeof(aTempPath), aFullPath);
+		IOHANDLE File = pStorage->OpenFile(aTempPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 		if(!File)
 			return false;
 
-		std::string JsonStr = "[";
-		for(size_t i = 0; i < WorkshopState.m_vAssets.size(); ++i)
-		{
-			const SWorkshopHudAsset &Asset = WorkshopState.m_vAssets[i];
-			if(i > 0)
-				JsonStr += ",";
-			JsonStr += "{";
-			JsonStr += "\"id\":\"" + JsonEscape(Asset.m_Id) + "\",";
-			JsonStr += "\"name\":\"" + JsonEscape(Asset.m_Name) + "\",";
-			JsonStr += "\"author\":\"" + JsonEscape(Asset.m_Author) + "\",";
-			JsonStr += "\"image_url\":\"" + JsonEscape(Asset.m_ImageUrl) + "\",";
-			JsonStr += "\"download_url\":\"" + JsonEscape(Asset.m_DownloadUrl) + "\",";
-			JsonStr += "\"thumb_url\":\"" + JsonEscape(Asset.m_ThumbUrl) + "\",";
-			JsonStr += "\"thumb_cache\":\"" + JsonEscape(Asset.m_ThumbCachePath) + "\",";
-			JsonStr += "\"install_path\":\"" + JsonEscape(Asset.m_InstallPath) + "\"";
-			JsonStr += "}";
-		}
-		JsonStr += "]";
-
-		io_write(File, JsonStr.c_str(), JsonStr.size());
-		io_close(File);
-		return true;
+		CJsonFileWriter Writer(File);
+		Writer.BeginArray();
+		for(const SWorkshopHudAsset &Asset : WorkshopState.m_vAssets)
+			WriteCachedWorkshopTexture(Writer, Asset, Asset.m_InstallPath.c_str());
+		Writer.EndArray();
+		if(Writer.Finish() && pStorage->RenameFile(aTempPath, aFullPath, IStorage::TYPE_SAVE, false))
+			return true;
+		pStorage->RemoveFile(aTempPath, IStorage::TYPE_SAVE);
+		return false;
 	}
 
 	// Load Workshop assets from local cache
 	static bool LoadWorkshopCache(SWorkshopHudState &WorkshopState, IStorage *pStorage, const char *pCachePath)
 	{
 		const SAssetResourceCategory *pCategory = AssetResourceCategoryByTab(s_CurCustomTab);
+		if(pCategory == nullptr)
+			return false;
 		char aFullPath[IO_MAX_PATH_LENGTH];
 		str_format(aFullPath, sizeof(aFullPath), "%s/%s", qm_storage::CACHE_WORKSHOP_CATALOG_DIR, pCachePath);
 
@@ -3123,22 +2810,11 @@ namespace
 		if(!File)
 			return false;
 
-		char aBuffer[1024 * 512]; // 512KB buffer
-		long FileSize = io_length(File);
-		if(FileSize <= 0 || FileSize >= (long)sizeof(aBuffer))
-		{
-			io_close(File);
+		std::string Buffer;
+		if(!QmReadFileBounded(File, 1024 * 1024, Buffer))
 			return false;
-		}
-
-		io_read(File, aBuffer, FileSize);
-		aBuffer[FileSize] = '\0';
-		io_close(File);
-
-		json_settings JsonSettings = {};
-		char JsonError[1024];
-		json_value *pJson = JsonParseEx(&JsonSettings, aBuffer, FileSize, JsonError);
-		if(!pJson)
+		const std::unique_ptr<json_value, decltype(&json_value_free)> pJson(JsonParse(Buffer.data(), Buffer.size()), json_value_free);
+		if(!pJson || pJson->type != json_array)
 			return false;
 
 		std::vector<SWorkshopHudAsset> vLoadedAssets;
@@ -3151,28 +2827,11 @@ namespace
 			if(pItem->type != json_object)
 				continue;
 
-			SWorkshopHudAsset Asset;
-			for(unsigned j = 0; j < pItem->u.object.length; ++j)
-			{
-				const char *pKey = pItem->u.object.values[j].name;
-				json_value *pVal = pItem->u.object.values[j].value;
-				if(str_comp(pKey, "id") == 0 && pVal->type == json_string)
-					Asset.m_Id = pVal->u.string.ptr;
-				else if(str_comp(pKey, "name") == 0 && pVal->type == json_string)
-					Asset.m_Name = pVal->u.string.ptr;
-				else if(str_comp(pKey, "author") == 0 && pVal->type == json_string)
-					Asset.m_Author = NormalizeWorkshopAuthorName(pVal->u.string.ptr);
-				else if(str_comp(pKey, "image_url") == 0 && pVal->type == json_string)
-					Asset.m_ImageUrl = NormalizeWorkshopAssetUrl(pVal->u.string.ptr);
-				else if(str_comp(pKey, "download_url") == 0 && pVal->type == json_string)
-					Asset.m_DownloadUrl = NormalizeWorkshopAssetUrl(pVal->u.string.ptr);
-				else if(str_comp(pKey, "thumb_url") == 0 && pVal->type == json_string)
-					Asset.m_ThumbUrl = NormalizeWorkshopAssetUrl(pVal->u.string.ptr);
-				else if(str_comp(pKey, "thumb_cache") == 0 && pVal->type == json_string)
-					Asset.m_ThumbCachePath = pVal->u.string.ptr;
-				else if(str_comp(pKey, "install_path") == 0 && pVal->type == json_string)
-					Asset.m_InstallPath = pVal->u.string.ptr;
-			}
+			SWorkshopHudAsset Asset(ReadCachedWorkshopTexture(*pItem, *pCategory));
+			Asset.m_Author = NormalizeWorkshopAuthorName(Asset.m_Author.c_str());
+			const json_value *pInstallPath = json_object_get(pItem, "install_path");
+			if(pInstallPath->type == json_string)
+				Asset.m_InstallPath = json_string_get(pInstallPath);
 			// 旧缓存内保存的是迁移前的缩略图路径；身份 id 不变，按当前布局重建。
 			if(!Asset.m_Id.empty())
 			{
@@ -3185,28 +2844,15 @@ namespace
 				str_format(aThumbPath, sizeof(aThumbPath), "%s/%s.webp", qm_storage::CACHE_WORKSHOP_THUMBS_DIR, aSafeId);
 				Asset.m_ThumbCachePath = aThumbPath;
 			}
-			if(Asset.m_ImageUrl.empty())
-				continue;
 			if(Asset.m_DownloadUrl.empty())
-			{
-				if(WorkshopEntityBgAllowsImageUrlFallback(pCategory != nullptr ? pCategory->m_pId : nullptr))
-					Asset.m_DownloadUrl = Asset.m_ImageUrl;
-				else
-					MissingDownloadMetadata = true;
-			}
-			if(!WorkshopAssetHasRequiredDownloadUrl(pCategory != nullptr ? pCategory->m_pId : nullptr, !Asset.m_DownloadUrl.empty()))
 			{
 				MissingDownloadMetadata = true;
 				continue;
 			}
-			if(pCategory != nullptr)
-				RepairWorkshopAssetInstallState(*pCategory, Asset, pStorage);
-			if(Asset.m_ThumbUrl.empty() && !str_endswith_nocase(Asset.m_ImageUrl.c_str(), ".map"))
-				Asset.m_ThumbUrl = Asset.m_ImageUrl;
+			RepairWorkshopAssetInstallState(*pCategory, Asset, pStorage);
 			vLoadedAssets.push_back(std::move(Asset));
 		}
 
-		json_value_free(pJson);
 		if(MissingDownloadMetadata)
 			return false;
 		WorkshopState.m_vAssets = std::move(vLoadedAssets);
@@ -6594,9 +6240,9 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			}
 		};
 
-		auto StartWorkshopListTask = [&]() {
-			// 优先紧凑贴图源；服务端整体 503 时回退到旧的 assets.json。
-			auto pTask = HttpGet(WorkshopState.m_TriedLegacyCatalog ? WORKSHOP_ASSETS_URL : WORKSHOP_TEXTURES_URL);
+		auto StartWorkshopListTask = [&](bool StaticCatalog) {
+			WorkshopState.m_UsingStaticCatalog = StaticCatalog;
+			auto pTask = HttpGet(StaticCatalog ? WORKSHOP_STATIC_CATALOG_URL : WORKSHOP_TEXTURES_URL);
 			pTask->Timeout(CTimeout{10000, 20000, 200, 10});
 			pTask->LogProgress(HTTPLOG::FAILURE);
 			pTask->FailOnErrorStatus(false);
@@ -6605,15 +6251,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			WorkshopState.m_LoadFailed = false;
 			str_copy(WorkshopState.m_aError, "");
 			Http()->Run(WorkshopState.m_pListTask);
-		};
-
-		auto StartEntityBgPreviewTask = [&]() {
-			auto pTask = HttpGet(ENTITY_BG_PREVIEW_MAP_URL);
-			pTask->Timeout(CTimeout{10000, 20000, 200, 10});
-			pTask->LogProgress(HTTPLOG::FAILURE);
-			pTask->FailOnErrorStatus(false);
-			WorkshopState.m_pEntityBgPreviewTask = std::move(pTask);
-			Http()->Run(WorkshopState.m_pEntityBgPreviewTask);
 		};
 
 		// 缓存可先铺出目录，等待主动同步结果时也可以继续使用。
@@ -6631,15 +6268,10 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 			}
 		}
 
-		if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !WorkshopState.m_EntityBgPreviewRequested && !WorkshopState.m_pEntityBgPreviewTask)
-		{
-			StartEntityBgPreviewTask();
-		}
-
 		if(pCategory->m_WorkshopEnabled && !WorkshopState.m_pListTask &&
 			(WorkshopState.m_RefreshRequested || (!WorkshopState.m_Requested && WorkshopState.m_vAssets.empty())))
 		{
-			StartWorkshopListTask();
+			StartWorkshopListTask(false);
 		}
 
 		if(WorkshopState.m_pListTask && WorkshopState.m_pListTask->Done())
@@ -6679,13 +6311,10 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 			WorkshopState.m_pListTask.reset();
 
-			if(!Parsed && !WorkshopState.m_TriedLegacyCatalog)
+			if(!Parsed && ListTaskState != EHttpState::ABORTED && !WorkshopState.m_UsingStaticCatalog)
 			{
-				// 紧凑源不可用时回退一次完整目录；只在本次运行尝试一次，避免死循环。
-				WorkshopState.m_TriedLegacyCatalog = true;
-				WorkshopState.m_LoadFailed = false;
-				str_copy(WorkshopState.m_aError, "");
-				StartWorkshopListTask();
+				// 每次同步最多回退一次，下次同步仍优先请求紧凑目录。
+				StartWorkshopListTask(true);
 			}
 			else if(Parsed)
 			{
@@ -6723,30 +6352,42 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 							if(!ExistingAsset.m_LocalName.empty())
 								NewAsset.m_LocalName = ExistingAsset.m_LocalName;
 						}
-						NewAsset.m_ThumbTexture = ExistingAsset.m_ThumbTexture;
-						ExistingAsset.m_ThumbTexture = IGraphics::CTextureHandle();
-						NewAsset.m_ThumbImage = std::move(ExistingAsset.m_ThumbImage);
-						NewAsset.m_MemoryLease = std::move(ExistingAsset.m_MemoryLease);
-						NewAsset.m_ThumbBytes = ExistingAsset.m_ThumbBytes;
-						NewAsset.m_ThumbResized = ExistingAsset.m_ThumbResized;
-						NewAsset.m_ThumbRequestedTextureSize = ExistingAsset.m_ThumbRequestedTextureSize;
-						NewAsset.m_ThumbResidentBytes = ExistingAsset.m_ThumbResidentBytes;
-						NewAsset.m_ThumbQueuedTier = ExistingAsset.m_ThumbQueuedTier;
-						NewAsset.m_ThumbQueuedEpoch = ExistingAsset.m_ThumbQueuedEpoch;
-						NewAsset.m_ThumbQueuedTab = ExistingAsset.m_ThumbQueuedTab;
-						ExistingAsset.m_ThumbBytes = 0;
-						ExistingAsset.m_ThumbResized = false;
-						ExistingAsset.m_ThumbRequestedTextureSize = 0;
-						ExistingAsset.m_ThumbResidentBytes = 0;
-						ExistingAsset.m_ThumbQueuedTier = 0;
-						ExistingAsset.m_ThumbQueuedEpoch = 0;
-						ExistingAsset.m_ThumbQueuedTab = -1;
-						NewAsset.m_pDecodeJob = std::move(ExistingAsset.m_pDecodeJob);
-						NewAsset.m_pThumbTask = std::move(ExistingAsset.m_pThumbTask);
-						if(NewAsset.m_DownloadUrl == ExistingAsset.m_DownloadUrl && NewAsset.m_InstallPath == ExistingAsset.m_InstallPath)
+						if(NewAsset.m_DownloadUrl == ExistingAsset.m_DownloadUrl && NewAsset.m_ContentHash == ExistingAsset.m_ContentHash &&
+							NewAsset.m_InstallPath == ExistingAsset.m_InstallPath)
 							NewAsset.m_pDownloadTask = std::move(ExistingAsset.m_pDownloadTask);
 						else if(ExistingAsset.m_pDownloadTask)
 							ExistingAsset.m_pDownloadTask->Abort();
+						if(NewAsset.m_PreviewUrl != ExistingAsset.m_PreviewUrl)
+						{
+							// 同一条目更换预览时丢弃旧图以及仍在排队的预览结果。
+							InvalidateAssetsResourcePreviewScope(s_CurCustomTab, Graphics(), true, ExistingAsset.m_Id.c_str());
+							ResetWorkshopAssetRuntimeState(ExistingAsset, Graphics(), true);
+							Storage()->RemoveFile(ExistingAsset.m_ThumbCachePath.c_str(), IStorage::TYPE_SAVE);
+						}
+						else
+						{
+							NewAsset.m_ThumbTexture = ExistingAsset.m_ThumbTexture;
+							ExistingAsset.m_ThumbTexture = IGraphics::CTextureHandle();
+							NewAsset.m_ThumbImage = std::move(ExistingAsset.m_ThumbImage);
+							NewAsset.m_MemoryLease = std::move(ExistingAsset.m_MemoryLease);
+							NewAsset.m_ThumbBytes = ExistingAsset.m_ThumbBytes;
+							NewAsset.m_ThumbResized = ExistingAsset.m_ThumbResized;
+							NewAsset.m_ThumbRequestedTextureSize = ExistingAsset.m_ThumbRequestedTextureSize;
+							NewAsset.m_ThumbResidentBytes = ExistingAsset.m_ThumbResidentBytes;
+							NewAsset.m_ThumbQueuedTier = ExistingAsset.m_ThumbQueuedTier;
+							NewAsset.m_ThumbQueuedEpoch = ExistingAsset.m_ThumbQueuedEpoch;
+							NewAsset.m_ThumbQueuedTab = ExistingAsset.m_ThumbQueuedTab;
+							ExistingAsset.m_ThumbBytes = 0;
+							ExistingAsset.m_ThumbResized = false;
+							ExistingAsset.m_ThumbRequestedTextureSize = 0;
+							ExistingAsset.m_ThumbResidentBytes = 0;
+							ExistingAsset.m_ThumbQueuedTier = 0;
+							ExistingAsset.m_ThumbQueuedEpoch = 0;
+							ExistingAsset.m_ThumbQueuedTab = -1;
+							NewAsset.m_ThumbDecodeFromRemote = ExistingAsset.m_ThumbDecodeFromRemote;
+							NewAsset.m_pDecodeJob = std::move(ExistingAsset.m_pDecodeJob);
+							NewAsset.m_pThumbTask = std::move(ExistingAsset.m_pThumbTask);
+						}
 						// Replace the existing asset with updated data
 						ExistingAsset = std::move(NewAsset);
 						if(ExistingAsset.m_Installed)
@@ -6775,9 +6416,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 						}),
 					WorkshopState.m_vAssets.end());
 
-				// 紧凑目录已经自带预览地址时，不再用旧的 preview-map 覆盖。
-				if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !WorkshopState.m_EntityBgPreviewBaseUrl.empty())
-					ApplyEntityBgPreviewThumbUrls(WorkshopState);
 				PruneWorkshopDecodeThumbQueue(WorkshopState);
 				PruneWorkshopReadyThumbQueue(WorkshopState);
 
@@ -6874,7 +6512,13 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 			if(Asset.m_pDownloadTask && Asset.m_pDownloadTask->Done())
 			{
-				const bool DownloadOk = Asset.m_pDownloadTask->State() == EHttpState::DONE && Asset.m_pDownloadTask->StatusCode() == 200;
+				bool DownloadOk = false;
+				if(Asset.m_pDownloadTask->State() == EHttpState::DONE)
+				{
+					CHttpResponseValidation Validation(*Asset.m_pDownloadTask);
+					DownloadOk = Asset.m_pDownloadTask->StatusCode() == 200 &&
+						Asset.MatchesDownloadHash(Asset.m_pDownloadTask->ResultSha256()) && Validation.Commit();
+				}
 				Asset.m_pDownloadTask.reset();
 				Asset.m_DownloadFailed = !DownloadOk;
 				char aToastText[512];
@@ -7220,6 +6864,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				return false;
 			return EntityBgWorkshopAssetMatchesFolder(Asset.m_LocalName, m_aEntityBgCurrentFolder);
 		};
+		const char *pWorkshopFilter = s_aFilterInputs[s_CurCustomTab].GetString();
 		for(size_t AssetIndex = 0; AssetIndex < AssetCount; ++AssetIndex)
 		{
 			const SWorkshopHudAsset &Asset = WorkshopState.m_vAssets[AssetIndex];
@@ -7229,8 +6874,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				continue;
 			if(s_CurCustomTab == ASSETS_TAB_ENTITY_BG && !WorkshopAssetMatchesCurrentEntityBgFolder(Asset))
 				continue;
-			if(!s_aFilterInputs[s_CurCustomTab].IsEmpty() &&
-				!SearchFilterMatches(s_aFilterInputs[s_CurCustomTab].GetString(), Asset.m_Name.c_str(), Asset.m_Author.c_str()))
+			if(!SearchFilterMatches(pWorkshopFilter, Asset.m_Name.c_str(), Asset.m_Author.c_str()) && !Asset.MatchesTag(pWorkshopFilter))
 				continue;
 			vVisibleDownloadableAssetIndices.push_back(AssetIndex);
 		}
@@ -7412,7 +7056,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 				}
 
-				if(WorkshopThumbSourceUrl(Asset, s_CurCustomTab)[0] == '\0')
+				if(Asset.m_PreviewUrl.empty())
 					return false;
 				if(Asset.m_ThumbRemoteFailed)
 					return false;
@@ -7975,6 +7619,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 				pDownloadTask->LogProgress(HTTPLOG::FAILURE);
 				pDownloadTask->FailOnErrorStatus(false);
 				pDownloadTask->SkipByFileTime(false);
+				pDownloadTask->ValidateBeforeOverwrite(true);
 				Asset.m_pDownloadTask = std::move(pDownloadTask);
 				Asset.m_DownloadFailed = false;
 				Http()->Run(Asset.m_pDownloadTask);
@@ -8014,38 +7659,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 					}
 				}
 			}
-		}
-
-		if(WorkshopState.m_pEntityBgPreviewTask && WorkshopState.m_pEntityBgPreviewTask->Done())
-		{
-			char aPreviewError[sizeof(WorkshopState.m_aError)] = "";
-			const EHttpState PreviewTaskState = WorkshopState.m_pEntityBgPreviewTask->State();
-			if(PreviewTaskState == EHttpState::DONE && WorkshopState.m_pEntityBgPreviewTask->StatusCode() == 200)
-			{
-				if(json_value *pJson = WorkshopState.m_pEntityBgPreviewTask->ResultJson())
-				{
-					if(ParseEntityBgPreviewMap(pJson, WorkshopState.m_vEntityBgPreviewExtByName, WorkshopState.m_EntityBgPreviewBaseUrl, aPreviewError, sizeof(aPreviewError)))
-						ApplyEntityBgPreviewThumbUrls(WorkshopState);
-					json_value_free(pJson);
-				}
-				else
-				{
-					str_copy(aPreviewError, "Entity bg preview json parse failed", sizeof(aPreviewError));
-				}
-			}
-			else if(PreviewTaskState != EHttpState::DONE)
-			{
-				str_copy(aPreviewError, "Entity bg preview request failed", sizeof(aPreviewError));
-			}
-			else
-			{
-				str_format(aPreviewError, sizeof(aPreviewError), "Entity bg preview request failed (%d)", WorkshopState.m_pEntityBgPreviewTask->StatusCode());
-			}
-
-			WorkshopState.m_pEntityBgPreviewTask.reset();
-			WorkshopState.m_EntityBgPreviewRequested = true;
-			if(aPreviewError[0] != '\0' && WorkshopState.m_vEntityBgPreviewExtByName.empty())
-				dbg_msg("assets", "%s", aPreviewError);
 		}
 	}
 

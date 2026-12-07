@@ -1,0 +1,135 @@
+#include <engine/keys.h>
+
+#include <game/client/QmUi/SettingsRowReveal.h>
+
+#include <test/support/qm_real_ui_fixture.h>
+#include <test/support/qm_ui_test_input.h>
+
+namespace
+{
+	class QmSettingsDependentRows : public qm_ui_test::CRealUiFixture
+	{
+	protected:
+		qm_ui_test::CTestInput m_Input;
+		qm_ui_test::CTestUiClient m_Client;
+		IInput *UiInput() override { return &m_Input; }
+		IClient *UiClient() override { return &m_Client; }
+
+		CSettingsContentLayoutCache m_Cache;
+		CButtonContainer m_Button;
+		bool m_Enabled = false;
+		int m_Motion = 2;
+		int m_Clicks = 0;
+		CUIRect m_Child{}, m_Text{}, m_Clip{};
+		float m_Alpha = 1.0f;
+
+		void Content()
+		{
+			CUIRect Area{40, 40, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(const auto Children = SettingsDependentRows::Reveal("children", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+			{
+				if(Flow.Control("child", 24, Row))
+				{
+					m_Child = Row;
+					m_Alpha = m_Ui.ControlAlphaScale();
+					if(m_Ui.IsClipped())
+						m_Clip = *m_Ui.ClipArea();
+					if(Flow.Input())
+						m_Clicks += m_Ui.DoButtonLogic(&m_Button, 0, &Row, BUTTONFLAG_LEFT);
+				}
+				Flow.Text("description", "wrapped", 0, 10, 0, {}, [this](const CUIRect &Text, const char *) { m_Text = Text; });
+				Flow.MeasuredControl("editor", "multiline", 20, 10, 12, 1, 2, Row, {});
+			}
+			Flow.Control("below", 20, Row);
+		}
+
+		std::shared_ptr<const CSettingsContentLayout> Declare(CSettingsContentLayoutCache &Cache)
+		{
+			auto &vRows = Cache.ScratchDeclarations();
+			{
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				Content();
+			}
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; },
+				[](const auto &, float) { return 40.0f; });
+		}
+
+		void Replay(const CSettingsContentLayout &Layout, ESettingsContentPass Pass)
+		{
+			CSettingsContentLayoutScope Scope(Layout, Pass);
+			Content();
+		}
+	};
+}
+
+TEST_F(QmSettingsDependentRows, InitiallyEnabledStartsFullyOpenInEachView)
+{
+	auto pPage = Declare(m_Cache);
+	m_Enabled = true;
+	Replay(*pPage, ESettingsContentPass::INPUT);
+	pPage = Declare(m_Cache);
+	CSettingsContentLayoutCache Search;
+	auto pSearch = Declare(Search);
+	EXPECT_FLOAT_EQ(pSearch->Height(), 140.0f);
+	EXPECT_LT(pPage->Height(), pSearch->Height());
+	EXPECT_EQ(Declare(m_Cache), pPage);
+}
+
+TEST_F(QmSettingsDependentRows, DrawUsesNaturalRowsInsideThePublishedParentClip)
+{
+	auto pLayout = Declare(m_Cache);
+	m_Enabled = true;
+	Replay(*pLayout, ESettingsContentPass::INPUT);
+	pLayout = Declare(m_Cache);
+	ASSERT_NE(pLayout->FindReveal("children"), nullptr);
+	const float Progress = pLayout->FindReveal("children")->m_Progress;
+	ASSERT_GT(Progress, 0.0f);
+	ASSERT_LT(Progress, 1.0f);
+	EXPECT_NEAR(pLayout->Find("below")->m_Rect.y, 20.0f + 100.0f * Progress, 0.001f);
+	const CUIRect ParentClip{52, 61, 120, 80};
+	m_Ui.ClipEnable(&ParentClip);
+	Replay(*pLayout, ESettingsContentPass::DRAW);
+	EXPECT_FLOAT_EQ(m_Alpha, Progress);
+	EXPECT_FLOAT_EQ(m_Child.y, 60);
+	EXPECT_FLOAT_EQ(m_Child.h, 24);
+	EXPECT_FLOAT_EQ(m_Text.y, 84);
+	EXPECT_FLOAT_EQ(m_Text.h, 36);
+	EXPECT_FLOAT_EQ(pLayout->Find("editor")->m_Rect.h, 40);
+	EXPECT_FLOAT_EQ(m_Clip.x, ParentClip.x);
+	EXPECT_FLOAT_EQ(m_Clip.y, ParentClip.y);
+	EXPECT_NEAR(m_Clip.y + m_Clip.h, 40 + pLayout->Find("below")->m_Rect.y, 0.001f);
+	EXPECT_FLOAT_EQ(m_Ui.ClipArea()->h, ParentClip.h);
+	m_Ui.ClipDisable();
+	EXPECT_FLOAT_EQ(m_Ui.ControlAlphaScale(), 1.0f);
+	EXPECT_EQ(Declare(m_Cache), pLayout);
+}
+
+TEST_F(QmSettingsDependentRows, ClosingChildRejectsPressAndReleaseInsideItsVisiblePart)
+{
+	m_Enabled = true;
+	auto pLayout = Declare(m_Cache);
+	const auto Frame = [&](bool Pressed) {
+		m_Input.m_HeldKey = Pressed ? KEY_MOUSE_1 : 0;
+		const vec2 Pixels = vec2(80, 65) * vec2(m_Ui.Graphics()->WindowWidth(), m_Ui.Graphics()->WindowHeight()) / m_Ui.Screen()->Size();
+		const auto Delta = Pixels - m_Ui.UpdatedMousePos();
+		m_Ui.OnCursorMove(Delta.x, Delta.y);
+		m_Client.AdvanceFrame();
+		m_Ui.Update();
+		Replay(*pLayout, ESettingsContentPass::INPUT);
+		pLayout = Declare(m_Cache);
+	};
+	Frame(false);
+	Frame(true);
+	ASSERT_EQ(m_Ui.ActiveItem(), &m_Button);
+	m_Enabled = false;
+	Frame(false);
+	EXPECT_EQ(m_Clicks, 0);
+	Frame(true);
+	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+	Frame(false);
+	EXPECT_EQ(m_Clicks, 0);
+	EXPECT_GT(pLayout->Height(), 40);
+	EXPECT_FALSE(m_Ui.PointerInputSuppressed());
+}

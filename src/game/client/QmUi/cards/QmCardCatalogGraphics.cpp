@@ -516,8 +516,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			}
 
 			// 自定义频率是从属行：其它模式下不存在、不占高，显隐走统一布局过渡。
-			static SettingsDependentRows s_BackgroundRefreshLimitRows;
-			if(const auto BackgroundRefreshLimitRows = s_BackgroundRefreshLimitRows.Reveal(Ui(), Flow, g_Config.m_QmBackgroundRefreshMode == 1, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+			if(const auto BackgroundRefreshLimitRows = SettingsDependentRows::Reveal("background-refresh-limit", this, Flow, g_Config.m_QmBackgroundRefreshMode == 1))
 			{
 				CUIRect BackgroundRefreshLimitRow;
 				if(Flow.Control("graphics-background-refresh-limit", GraphicsMetrics.m_LineHeight, BackgroundRefreshLimitRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
@@ -753,8 +752,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				// 苹果胶囊端部强度：只在这一档出现，独立于上方的「圆角曲率」。
 				// 胶囊的端头是半圆，和卡片圆角不是同一类形状，共用一个滑杆两边都调不准。
 				// 显隐走设置页统一的布局过渡，和「个性调整」里那些子项同一套动画。
-				static SettingsDependentRows s_CapsuleStrengthRows;
-				if(const auto CapsuleStrengthRows = s_CapsuleStrengthRows.Reveal(Ui(), Flow, g_Config.m_QmUiCapsuleStyle == 2, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto CapsuleStrengthRows = SettingsDependentRows::Reveal("capsule-strength", this, Flow, g_Config.m_QmUiCapsuleStyle == 2))
 				{
 					RowAction("graphics-capsule-strength", GraphicsMetrics.m_LineHeight, [&](CUIRect CapsuleStrengthRow) {
 						DoGraphicsNumericField("graphics-capsule-strength", &g_Config.m_QmUiCapsuleAppleStrength, &g_Config.m_QmUiCapsuleAppleStrength, CapsuleStrengthRow, Localize("Capsule end strength"), 0, 100, &CUi::ms_LinearScrollbarScale, "%", CUi::SCROLLBAR_OPTION_DELAYUPDATE);
@@ -778,12 +776,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 「模糊模式」是「启用背景模糊」的从属行：缩进一档表明从属关系，关闭模糊时不出现，
 			// 显隐走设置页统一的布局过渡，下面的颜色行跟着让位（与胶囊端部强度同一套机制）。
 			// 模糊关掉时模式本身没有任何作用，留着只会让人以为它还在生效。
-			static SettingsDependentRows s_BlurModeRows;
-			if(const auto BlurModeRows = s_BlurModeRows.Reveal(Ui(), Flow, g_Config.m_QmGaussianBlur != 0, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel,
-				   ui_token::settings::MakeSubRowStyle(GraphicsMetrics.m_BodySize, GraphicsMetrics.m_LineSpacing)))
+			if(const auto BlurModeRows = SettingsDependentRows::Reveal("blur-mode", this, Flow, g_Config.m_QmGaussianBlur != 0))
 			{
 				CUIRect BlurModeRow;
-				if(BlurModeRows.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow))
+				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::row::SUB.m_Spacing))
 				{
 					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {

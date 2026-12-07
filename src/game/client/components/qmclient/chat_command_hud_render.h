@@ -78,7 +78,7 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 			// 文字引擎接管未释放的容器。本帧略过此标签，下帧照常重试。
 		}
 	};
-	DrawLabel(Header, Localize("Command completion"), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
+	DrawLabel(Header, Localize(Hud.HeaderLabelKey()), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
 	char aCount[48];
 	str_format(aCount, sizeof(aCount), "%d-%d / %d", Hud.Offset() + 1, Hud.Offset() + Layout.m_VisibleRows, Hud.Count());
 	DrawLabel(CountRect, aCount, FontSize * 0.7f, TEXTALIGN_MR, Ime.m_TextMuted);
@@ -92,7 +92,10 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 		const auto &Candidate = Hud.Candidate(Index);
 		const CUIRect Rect{Panel.x + PanelPaddingX, Panel.y + Layout.m_HeaderHeight + Row * Layout.m_RowHeight, Panel.w - 2.0f * PanelPaddingX, Layout.m_RowHeight};
 		const bool Selected = Hud.Selected() == Index;
-		const bool Highlighted = Selected || HoveredRow == Index;
+		const bool Hovered = HoveredRow == Index;
+		// 未用方向键显式选中时，首项是 Tab / 右方向键的默认接受目标，用更柔和的底色给出视觉提示。
+		const bool DefaultPrimary = Hud.Selected() < 0 && HoveredRow < 0 && Index == 0;
+		const bool Highlighted = Selected || Hovered || DefaultPrimary;
 		if(Highlighted)
 		{
 			// 选中底四周内缩，文字与行背景之间留出呼吸感；末行也不会覆盖面板底圆角。
@@ -110,11 +113,29 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 		const float DetailHeight = Layout.m_DetailFontSize > 0.0f ? CQmChatCommandHud::ROW_LINE_GAP + Layout.m_DetailFontSize : 0.0f;
 		const float TextBlockHeight = FontSize + DetailHeight;
 		const float TextTop = Rect.y + std::max(0.0f, (Rect.h - TextBlockHeight) * 0.5f);
-		const CUIRect Name{Rect.x + RowTextInsetX, TextTop, std::max(0.0f, Rect.w - 2.0f * RowTextInsetX), FontSize + Scale};
+		CUIRect Name{Rect.x + RowTextInsetX, TextTop, std::max(0.0f, Rect.w - 2.0f * RowTextInsetX), FontSize + Scale};
+		const float DetailWidth = Name.w;
+		if(Candidate.m_UsageCount)
+		{
+			namespace Token = ui_token::chat::command_hud;
+			char aUsage[32];
+			str_format(aUsage, sizeof(aUsage), "×%u", Candidate.m_UsageCount);
+			const float Size = FontSize * Token::USAGE_FONT_RATIO;
+			const float Gap = FontSize * Token::USAGE_GAP_EM;
+			const float Width = pTextRender->TextWidth(Size, aUsage);
+			// 命令名优先，窄面板放不下两者时不绘制次数。
+			if(Width + Gap + pTextRender->TextWidth(FontSize, Candidate.m_Name.c_str()) <= Name.w)
+			{
+				CUIRect Badge;
+				Name.VSplitRight(Width, &Name, &Badge);
+				Name.w -= Gap;
+				DrawLabel(Badge, aUsage, Size, TEXTALIGN_MR, Ime.m_TextMuted.WithMultipliedAlpha(Token::USAGE_TEXT_ALPHA));
+			}
+		}
 		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, Highlighted ? Ime.m_TextSelected : Ime.m_Text);
 		if(Layout.m_DetailFontSize > 0.0f)
 		{
-			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, Name.w, Layout.m_DetailFontSize + Scale};
+			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, DetailWidth, Layout.m_DetailFontSize + Scale};
 			DrawLabel(Detail, Candidate.m_Detail.c_str(), Layout.m_DetailFontSize, TEXTALIGN_ML, Ime.m_TextMuted);
 		}
 	}

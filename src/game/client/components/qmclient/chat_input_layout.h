@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-// 翻译按钮占据输入行最左侧，前缀（「全体」／「队伍」／「聊天」）与正文整体右移一个按钮区。
+// 翻译按钮在最左侧，启用表情补全时占用相邻的同尺寸槽位。
 // 正文宽度由行宽、按钮区和前缀宽度决定，光标与选区都从正文起点开始，不与按钮重叠。
 constexpr float QM_CHAT_TRANSLATE_BUTTON_GAP = ui_token::chat::input::BUTTON_GAP;
 
@@ -67,9 +67,9 @@ inline float QmChatTranslateIconGlyphSize(float ButtonSize)
 	return QmChatTranslateIconBoxSize(ButtonSize) * ui_token::control::ICON_INK_RATIO;
 }
 
-inline float QmChatInputMessageWidth(float LineWidth, float FontSize, float PrefixWidth)
+inline float QmChatInputMessageWidth(float LineWidth, float FontSize, float PrefixWidth, bool ShowEmoji = false)
 {
-	return std::max(1.0f, LineWidth - QmChatTranslateButtonSize(FontSize) - QM_CHAT_TRANSLATE_BUTTON_GAP - PrefixWidth);
+	return std::max(1.0f, LineWidth - ui_token::chat::input::ButtonSlotWidth(QmChatTranslateButtonSize(FontSize)) * (ShowEmoji ? 2 : 1) - PrefixWidth);
 }
 
 struct SQmChatInputLayout
@@ -81,12 +81,13 @@ struct SQmChatInputLayout
 	// 前缀之后正文的最大宽度。
 	float m_MessageMaxWidth = 1.0f;
 	float m_ButtonX = 0.0f;
+	float m_EmojiButtonX = 0.0f;
 	float m_ButtonY = 0.0f;
 	float m_ButtonW = 0.0f;
 	float m_ButtonH = 0.0f;
 };
 
-inline SQmChatInputLayout QmChatResolveInputLayout(float X, float Y, float LineWidth, float FontSize, float PrefixWidth)
+inline SQmChatInputLayout QmChatResolveInputLayout(float X, float Y, float LineWidth, float FontSize, float PrefixWidth, bool ShowEmoji = false)
 {
 	const float ButtonSize = QmChatTranslateButtonSize(FontSize);
 	const float ButtonHeight = QmChatTranslateButtonHeight(FontSize);
@@ -98,9 +99,12 @@ inline SQmChatInputLayout QmChatResolveInputLayout(float X, float Y, float LineW
 	Layout.m_ButtonY = Y + (FontSize - ButtonHeight) * 0.5f;
 	Layout.m_ButtonW = ButtonSize;
 	Layout.m_ButtonH = ButtonHeight;
-	Layout.m_TextStartX = X + ButtonSize + QM_CHAT_TRANSLATE_BUTTON_GAP;
-	Layout.m_CursorLineWidth = std::max(1.0f, LineWidth - ButtonSize - QM_CHAT_TRANSLATE_BUTTON_GAP);
-	Layout.m_MessageMaxWidth = QmChatInputMessageWidth(LineWidth, FontSize, PrefixWidth);
+	const float SlotWidth = ui_token::chat::input::ButtonSlotWidth(ButtonSize);
+	const float ButtonsWidth = SlotWidth * (ShowEmoji ? 2 : 1);
+	Layout.m_EmojiButtonX = X + SlotWidth;
+	Layout.m_TextStartX = X + ButtonsWidth;
+	Layout.m_CursorLineWidth = std::max(1.0f, LineWidth - ButtonsWidth);
+	Layout.m_MessageMaxWidth = QmChatInputMessageWidth(LineWidth, FontSize, PrefixWidth, ShowEmoji);
 	return Layout;
 }
 

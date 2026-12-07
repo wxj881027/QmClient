@@ -9444,6 +9444,9 @@ Mention
 Mention option color
 == Cor da opção de menção
 
+Mentioned you
+== Mencionou você
+
 Menu accent panel opacity
 == Opacidade do painel de destaque do menu
 
@@ -11001,6 +11004,9 @@ Panel
 Panel opacity
 == Opacidade do painel
 
+Parameter completion
+== Conclusão de parâmetros
+
 Parent Folder
 == Pasta pai
 
@@ -11444,6 +11450,9 @@ Player chat message
 
 Player clan
 == Clã do jogador
+
+Player completion
+== Conclusão de jogadores
 
 Player count
 == Contagem de jogadores
@@ -12609,6 +12618,9 @@ Receiving
 Recent
 == Recente
 
+Recent whisper
+== Sussurro recente
+
 Reclaim the last detached main or dummy Tee (default: main)
 == Reivindicar o último Tee principal ou dummy separado (padrão: main)
 
@@ -13122,6 +13134,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == Responder ao último destinatário do sussurro: %s
 
+Reply to whisper
+== Responder ao sussurro
+
 Reply with dummy
 == Responder com Dummy
 
@@ -13508,6 +13523,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == Cor do mesmo clã no placar
+
+Same team
+== Mesma equipe
 
 Same-size family
 == Grupo do mesmo tamanho

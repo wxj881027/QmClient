@@ -18,6 +18,12 @@
 #include <optional>
 #include <utility>
 
+SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible)
+{
+	const auto *pRuntime = pMenus->GameClient()->UiRuntimeV2();
+	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, pMenus->CurrentSettingsContentMetrics().m_UiScale, pRuntime->FrameClock().m_FrameId);
+}
+
 namespace qm_card_catalog
 {
 	namespace
@@ -99,12 +105,6 @@ namespace qm_card_catalog
 			if(pRevealOut != nullptr)
 				*pRevealOut = 0.0f;
 			return false;
-		}
-		if(ReadOnly)
-		{
-			if(pRevealOut != nullptr)
-				*pRevealOut = Expanded ? 1.0f : 0.0f;
-			return Expanded;
 		}
 		const float FrameDt = pMenus->GameClient()->UiRuntimeV2()->FrameDt();
 		try

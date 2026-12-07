@@ -113,13 +113,13 @@ bool CMenus::RenderQmFunctionCheckbox(const void *pId, const char *pTextId, cons
 	return Changed;
 }
 
-bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip, float Indent)
+bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	// 行距由本行自己声明：声明阶段记到上一行末尾，行后不再补 Space，
 	// 卡底和下一行都不会再凭空多留一档，调用方也不用为此补边界间距。
-	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing), Indent);
+	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
 	if(!HasRow)
 		return false;
 	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);

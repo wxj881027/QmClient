@@ -47344,3 +47344,35 @@ brazilian_portuguese = "Desative \"Mostrar fantasma do mundo principal\" para oc
 portuguese = "Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tee do servidor, incluindo outros jogadores. Quando está ativo, o controlo de opacidade define a visibilidade. Em «Controlos», abra «Treino rápido» para associar teclas aos comandos do menu de treino."
 turkish = "\"Ana dünya hayaletini göster\" seçeneğini kapatarak sunucudaki diğer oyuncular dahil tüm Tee'leri gizleyin. Açıkken opaklık kaydırıcısı görünürlüklerini belirler. Kontroller bölümünde \"Hızlı alıştırma\" seçeneğini açarak alıştırma menüsündeki komutlara tuş atayın."
 polish = "Wyłącz „Pokazuj ducha głównego świata”, aby ukryć wszystkie Tee na serwerze, w tym innych graczy. Gdy opcja jest włączona, suwak krycia określa ich widoczność. W sekcji „Sterowanie” otwórz „Szybki trening”, aby przypisać klawisze do poleceń menu treningu."
+
+[[message]]
+key = "Parameter completion"
+[message.translations]
+simplified_chinese = "参数补全"
+traditional_chinese = "參數補全"
+japanese = "パラメーター補完"
+korean = "매개변수 자동 완성"
+russian = "Дополнение параметров"
+german = "Parametervervollständigung"
+spanish = "Autocompletado de parámetros"
+french = "Complétion des paramètres"
+brazilian_portuguese = "Conclusão de parâmetros"
+portuguese = "Conclusão de parâmetros"
+turkish = "Parametre tamamlama"
+polish = "Uzupełnianie parametrów"
+
+[[message]]
+key = "Player completion"
+[message.translations]
+simplified_chinese = "玩家补全"
+traditional_chinese = "玩家補全"
+japanese = "プレイヤー補完"
+korean = "플레이어 자동 완성"
+russian = "Дополнение игроков"
+german = "Spielervervollständigung"
+spanish = "Autocompletado de jugadores"
+french = "Complétion des joueurs"
+brazilian_portuguese = "Conclusão de jogadores"
+portuguese = "Conclusão de jogadores"
+turkish = "Oyuncu tamamlama"
+polish = "Uzupełnianie graczy"

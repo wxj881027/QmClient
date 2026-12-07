@@ -3517,6 +3517,7 @@ if(CLIENT)
     QmUi/QmWikiMedia.h
     QmUi/QmWikiStore.cpp
     QmUi/QmWikiStore.h
+    QmUi/SettingsCardSearch.cpp
     QmUi/SettingsSearchQuery.h
     QmUi/MapTagsPanel.cpp
     QmUi/MapTagsPanel.h
@@ -3807,6 +3808,7 @@ if(CLIENT)
     components/qmclient/chat_gradient.h
     components/qmclient/chat_command_hud.h
     components/qmclient/chat_command_hud_render.h
+    components/qmclient/chat_command_usage.h
     components/qmclient/chat_emoji.cpp
     components/qmclient/chat_emoji_hud.h
     components/qmclient/chat_emoji_hud_render.h
@@ -4062,6 +4064,8 @@ if(CLIENT)
     components/qmclient/settings_asset_memory.h
     components/qmclient/settings_asset_list_merge.h
     components/qmclient/settings_asset_queue.h
+    components/qmclient/workshop_texture_catalog.cpp
+    components/qmclient/workshop_texture_catalog.h
     components/qmclient/settings_asset_search_view.h
     components/qmclient/settings_text_gap_sampler.h
     components/qmclient/search_answers.cpp
@@ -5782,6 +5786,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_pet_frame_test.cpp
     src/test/unit/qmclient/client/qm_chat_interactions_test.cpp
     src/test/unit/qmclient/client/qm_chat_message_filter_test.cpp
+    src/test/integration/qmclient/client/qm_chat_command_usage_storage_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp
@@ -6339,6 +6344,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/assets_preview_memory_accounting_test.cpp
     src/test/unit/qmclient/settings/settings_asset_preview_lifecycle_test.cpp
     src/test/unit/qmclient/settings/settings_asset_priority_test.cpp
+    src/test/unit/qmclient/settings/workshop_texture_catalog_test.cpp
     src/test/unit/qmclient/settings/settings_asset_admission_test.cpp
     src/test/unit/qmclient/settings/settings_resource_visible_range_test.cpp
     src/test/unit/qmclient/settings/settings_runtime_cache_test.cpp
@@ -6583,6 +6589,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmImageView.cpp
     src/game/client/QmUi/QmTree.cpp
     src/game/client/QmUi/QmCardRegistry.cpp
+    src/game/client/QmUi/SettingsCardSearch.cpp
     src/game/client/QmUi/QmCardWiki.cpp
     src/game/client/QmUi/QmWikiDocs.cpp
     src/game/client/QmUi/QmWikiEditor.cpp
@@ -6610,6 +6617,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/map_image_decode_job.cpp
     src/game/client/components/qmclient/vote_map_library.cpp
     src/game/client/components/qmclient/vote_map_loader.cpp
+    src/game/client/components/qmclient/workshop_texture_catalog.cpp
     src/game/client/components/qmclient/hammer_hit_detection.cpp
     src/game/client/components/qmclient/axiom_scores.cpp
     src/game/client/components/qmclient/axiom_scores_data.cpp
@@ -7076,6 +7084,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/integration/qmclient/ui/qm_dropdown_search_failure_test.cpp
       src/test/integration/qmclient/ui/qm_popup_selection_preparation_failure_test.cpp
       src/test/integration/qmclient/ui/qm_discrete_slider_spring_test.cpp
+      src/test/integration/qmclient/ui/qm_settings_dependent_rows_test.cpp
       src/test/integration/qmclient/ui/qm_settings_personalization_test.cpp
       src/test/integration/qmclient/ui/qm_numeric_field_enter_test.cpp
       src/test/integration/qmclient/ui/qm_ime_menu_input_test.cpp
@@ -7269,6 +7278,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmAnimResolve.cpp
       src/game/client/QmUi/QmCardOrderModel.cpp
       src/game/client/QmUi/QmCardRegistry.cpp
+      src/game/client/QmUi/SettingsCardSearch.cpp
       src/game/client/QmUi/QmCardWiki.cpp
       src/game/client/QmUi/cards/QmCardCatalogIds.cpp
       src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
@@ -7484,6 +7494,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmModuleLayoutAdapter.cpp
       src/game/client/QmUi/QmCardOrderModel.cpp
       src/game/client/QmUi/QmCardRegistry.cpp
+      src/game/client/QmUi/SettingsCardSearch.cpp
       src/game/client/QmUi/cards/QmCardCatalogIds.cpp
       src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
       src/test/unit/qmclient/settings/settings_text_plan_scope_test.cpp

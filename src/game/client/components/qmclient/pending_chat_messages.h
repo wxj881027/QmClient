@@ -19,6 +19,7 @@ public:
 		int m_ClientId = -1;
 		std::string m_Text;
 		std::string m_Original;
+		bool m_RecordCommand = false;
 	};
 
 	// 前三项顺序与 CChat::EChatSendResult 一致。

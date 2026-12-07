@@ -3,7 +3,6 @@
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_chat_preview[] = {
-		{nullptr, "cl_chat_background_color", nullptr},
 		{nullptr, "cl_chat_old", nullptr},
 		{nullptr, "cl_chat_width", nullptr},
 		{nullptr, "cl_message_client_color", nullptr},
@@ -75,7 +74,7 @@ namespace
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_chat_settings[] = {
 		{Localizable("Always show chat"), nullptr, "始终显示聊天框"},
 		{Localizable("Auto save chat log"), nullptr, "自动保存聊天记录"},
-		{Localizable("Chat background color"), nullptr, "聊天背景色"},
+		{Localizable("Chat background color"), "cl_chat_background_color", "聊天背景色"},
 		{Localizable("Chat font size"), nullptr, "聊天字体大小"},
 		{Localizable("Chat line spacing"), nullptr, "聊天行间隔 聊天间隔"},
 		{Localizable("Chat log retention days"), nullptr, "聊天记录保留天数"},

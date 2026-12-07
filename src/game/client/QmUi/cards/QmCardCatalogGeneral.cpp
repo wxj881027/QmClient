@@ -46,18 +46,16 @@ namespace qm_card_catalog
 				g_Config.m_QmScreenshotWatermark ^= 1;
 		}
 		// 从属行统一走公共显隐组件：关闭父项时平滑收起，下面的内容跟着让位。
-		static SettingsDependentRows s_WatermarkRows;
-		const float FrameDt = pMenus->GameClient()->UiRuntimeV2()->FrameDt();
-		if(const auto WatermarkRows = s_WatermarkRows.Reveal(pMenus->Ui(), Flow, g_Config.m_QmScreenshotWatermark != 0, FrameDt, g_Config.m_QmUiMotionLevel, WatermarkRowStyle))
+		if(const auto WatermarkRows = SettingsDependentRows::Reveal("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
 		{
 			const auto DoToggle = [&](int *pOption, const char *pId, const char *pText) {
-				if(WatermarkRows.Control(pId, Metrics.m_LineHeight, Row) &&
+				if(Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, *pOption, &Row, LabelProps, true, Metrics.m_BodySize))
 					*pOption ^= 1;
 			};
 			DoToggle(&g_Config.m_QmScreenshotWatermarkTimestamp, "screenshot-watermark-timestamp", Localize("Show timestamp on screenshots"));
 			DoToggle(&g_Config.m_QmScreenshotWatermarkMap, "screenshot-watermark-map", Localize("Show map name on screenshots"));
-			if(WatermarkRows.Control("watermark-text", Metrics.m_LineHeight, Row))
+			if(Flow.Control("watermark-text", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
 				CUIRect LabelRect, FieldRect;
 				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
@@ -68,7 +66,7 @@ namespace qm_card_catalog
 				InputOptions.m_FontSize = Metrics.m_BodySize;
 				ui_widget::InputField(Ctx.m_UiContext, &s_WatermarkTextInput, FieldRect, InputOptions);
 			}
-			if(WatermarkRows.Control("watermark-position", Metrics.m_LineHeight, Row))
+			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
 				CUIRect LabelRect, FieldRect;
 				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
@@ -135,10 +133,8 @@ namespace qm_card_catalog
 							g_Config.m_ClMouseFollowfactor = 0;
 					}
 				}
-				static CSettingsConditionalRows s_SmoothDynamicCameraRows;
-				if(s_SmoothDynamicCameraRows.Update(g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+				if(const auto SmoothDynamicCameraRevealScope = SettingsDependentRows::Reveal("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
-					const CSettingsContentRevealScope SmoothDynamicCameraRevealScope(pMenus->Ui(), Flow, s_SmoothDynamicCameraRows.Fade(g_Config.m_QmUiMotionLevel));
 					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
 					{
 						if(g_Config.m_ClDyncamSmoothness)
@@ -270,11 +266,9 @@ namespace qm_card_catalog
 						*pEnabled ^= 1;
 				};
 				DoToggle(&g_Config.m_ClAutoDemoRecord, "general-auto-demo-record", Localize("Automatically record demos"));
-				static SettingsDependentRows s_AutoDemoRows;
-				const auto AutoDemoRowStyle = ui_token::settings::MakeSubRowStyle(GeneralMetrics.m_BodySize, GeneralMetrics.m_LineSpacing);
-				if(const auto AutoDemoRows = s_AutoDemoRows.Reveal(pMenus->Ui(), Flow, g_Config.m_ClAutoDemoRecord != 0, pMenus->GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel, AutoDemoRowStyle))
+				if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 				{
-					if(AutoDemoRows.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button) &&
+					if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
 						pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
 						g_Config.m_ClAutoDemoOnConnect ^= 1;
 				}
@@ -316,7 +310,8 @@ namespace qm_card_catalog
 					return;
 				const CSettingsContentRevealScope SectionRevealScope(pMenus->Ui(), Flow, SectionReveal);
 				const auto DoRetention = [&](bool Enabled, int *pMax, const char *pId, const char *pText) {
-					if(!Enabled)
+					const auto RetentionRows = SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled);
+					if(!RetentionRows)
 						return;
 					// 行距归这一行自己声明；旧写法在行尾补一格、下面再补分区档，会叠成 3×。
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))

@@ -175,8 +175,13 @@ namespace qm_card_registry
 	bool MoveTClientMainCardsToAlternatingColumns(qm_card_order::CModel &Model);
 	ETClientMainCardsMigrationResult MigrateTClientMainCardsToAlternatingColumns(qm_card_order::CModel &Model, char *pSerialized, int SerializedSize);
 
+	// 搜索页空态即可预建当前译文的索引，首次输入复用它。
+	void PrepareSearchIndex();
+	// master 侧本地化索引：拼音、跨字缩写与同义词检索，作为主管线的兜底。
+	void PrepareLocalizedSearchIndex();
 	// 从单一注册表构建本地化搜索视图，并以当前 model placement 返回导航 tab。
 	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model);
+	std::vector<SCardSearchResult> SearchCardsLocalized(const char *pQuery, const qm_card_order::CModel &Model);
 } // namespace qm_card_registry
 
 #endif // GAME_CLIENT_QMUI_QMCARDREGISTRY_H

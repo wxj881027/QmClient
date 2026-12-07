@@ -79,7 +79,7 @@ inline void QmRenderChatEmojiHudWithDrawer(const CQmChatEmojiHud &Hud, CUi *pUi,
 	CUIRect CountRect;
 	const float CountWidth = std::min(Token::HEADER_COUNT_WIDTH, Header.w * 0.4f);
 	Header.VSplitRight(CountWidth, &Header, &CountRect);
-	DrawLabel(Header, Localize("Emoji completion"), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
+	DrawLabel(Header, Hud.Browsing() ? Localize("Emoticons") : Localize("Emoji completion"), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
 
 	const int FirstVisible = Hud.FirstVisibleIndex();
 	const int LastVisible = Hud.LastVisibleIndex();

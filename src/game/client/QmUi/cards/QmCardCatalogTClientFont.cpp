@@ -29,6 +29,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -1129,7 +1130,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 	// 英文可变字重滑杆行：仅当前英文族为可变字体时新增，卡片高度过渡由设置
 	// 卡片外壳按测量变化自动承载。拖动实时预览（节流推进渲染层，渲染层坐标
 	// 真变才清图集），停手稳定后归一配置为族名并做布局收尾。
-	if(LatinVariable && Flow.Control("tclient-latin-weight", LineSize, Button, RowSpacing))
+	if(const auto Rows = SettingsDependentRows::Reveal("latin-weight", this, Flow, LatinVariable); Rows && Flow.Control("tclient-latin-weight", LineSize, Button, RowSpacing))
 	{
 		SplitSettingsControlRow(Button, CurrentSettingsContentMetrics(), &Label, &Button, ESettingsControlWidth::LONG_CHOICE);
 		CUIElement &LatinWeightElement = SettingsTextElement(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-latin-weight-label");
@@ -1137,7 +1138,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 		static int s_LatinWeightSliderId;
 		RenderQmSettingsSliderWithValueInput(&s_LatinWeightSliderId, Button, &g_Config.m_QmCustomFontWeight, LatinVarMin, LatinVarMax, "", false);
 		static SQmWeightThrottleState s_LatinWeightThrottle;
-		if(Flow.Input() && !Ui()->RenderOnly())
+		if(LatinVariable && Flow.Input() && !Ui()->RenderOnly())
 			QmTickVariableWeightThrottle(s_LatinWeightThrottle, g_Config.m_QmCustomFontWeight, Client()->GlobalTime(), [this](int Weight) { TextRender()->SetCustomFontWeight(Weight); }, [&]() {
 				// 权重应用于真实 face；收尾只使用族 API 的可往返配置，保留消歧所需样式。
 				std::string VariableConfig;
@@ -1279,7 +1280,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 	}
 	// CJK 可变字重滑杆行：仅当前 CJK 族为可变字体时新增（CJK 未设置不出现）。
 	// 拖动实时预览与停手收尾逻辑与英文滑杆行一致。
-	if(CjkVariable && Flow.Control("tclient-cjk-weight", LineSize, Button, RowSpacing))
+	if(const auto Rows = SettingsDependentRows::Reveal("cjk-weight", this, Flow, CjkVariable); Rows && Flow.Control("tclient-cjk-weight", LineSize, Button, RowSpacing))
 	{
 		SplitSettingsControlRow(Button, CurrentSettingsContentMetrics(), &Label, &Button, ESettingsControlWidth::LONG_CHOICE);
 		CUIElement &CjkWeightElement = SettingsTextElement(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-cjk-weight-label");
@@ -1287,7 +1288,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 		static int s_CjkWeightSliderId;
 		RenderQmSettingsSliderWithValueInput(&s_CjkWeightSliderId, Button, &g_Config.m_QmCustomFontWeightCjk, CjkVarMin, CjkVarMax, "", false);
 		static SQmWeightThrottleState s_CjkWeightThrottle;
-		if(Flow.Input() && !Ui()->RenderOnly())
+		if(CjkVariable && Flow.Input() && !Ui()->RenderOnly())
 			QmTickVariableWeightThrottle(s_CjkWeightThrottle, g_Config.m_QmCustomFontWeightCjk, Client()->GlobalTime(), [this](int Weight) { TextRender()->SetCustomFontWeightCjk(Weight); }, [&]() {
 				// 归一为族名：可变字重只对族 face 生效，样式段配置会挡住轴调节。
 				std::string VariableConfig;

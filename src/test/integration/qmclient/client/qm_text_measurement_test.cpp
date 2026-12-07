@@ -153,3 +153,22 @@ TEST_F(QmTextMeasurement, EllipsisFitUsesOnlyTheRequestedByteRange)
 	EXPECT_EQ(Cursor.m_GlyphCount, 3);
 	EXPECT_FLOAT_EQ(Cursor.m_LongestLineWidth, PrefixWidth);
 }
+
+TEST_F(QmTextMeasurement, WorldHeadingKeepsTheFirstLetterWhenItFitsWithTheEllipsis)
+{
+	auto *pText = m_Ui.TextRender();
+	pText->SetCustomFace("DejaVu Sans");
+	pText->SetRenderFlags(TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
+			      TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE);
+	constexpr float FontSize = 12.0f;
+	const float PrefixWidth = pText->TextWidth(FontSize, "A…");
+	CTextCursor Cursor;
+	Cursor.m_Flags = TEXTFLAG_ELLIPSIS_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
+	Cursor.m_FontSize = FontSize;
+	Cursor.m_LineWidth = PrefixWidth + 0.001f;
+	pText->TextEx(&Cursor, "ABBBBBB");
+	EXPECT_TRUE(Cursor.m_Truncated);
+	EXPECT_EQ(Cursor.m_CharCount, 1);
+	EXPECT_EQ(Cursor.m_GlyphCount, 2);
+	EXPECT_FLOAT_EQ(Cursor.m_LongestLineWidth, PrefixWidth);
+}

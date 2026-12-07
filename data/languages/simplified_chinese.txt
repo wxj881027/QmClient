@@ -9678,6 +9678,9 @@ Mention
 Mention option color
 == 提及选项颜色
 
+Mentioned you
+== 提到了你
+
 Menu accent panel opacity
 == 菜单强调面板透明度
 
@@ -11295,6 +11298,9 @@ Panel
 Panel opacity
 == 面板不透明度
 
+Parameter completion
+== 参数补全
+
 Parent Folder
 == 上级目录
 
@@ -11744,6 +11750,9 @@ Player chat message
 
 Player clan
 == 玩家战队
+
+Player completion
+== 玩家补全
 
 Player count
 == 人数统计
@@ -12918,6 +12927,9 @@ Receiving
 Recent
 == 最近
 
+Recent whisper
+== 最近私聊
+
 Reclaim the last detached main or dummy Tee (default: main)
 == 认领上次独立重连留下的主号或分身 Tee（默认：main）
 
@@ -13434,6 +13446,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == 对上一个私聊对象说：%s
 
+Reply to whisper
+== 回复私聊
+
 Reply with dummy
 == 使用分身回复
 
@@ -13841,6 +13856,9 @@ Same clan color in scoreboard
 
 Same function
 == 同功能按键
+
+Same team
+== 同队
 
 Same-size family
 == 同族同尺寸

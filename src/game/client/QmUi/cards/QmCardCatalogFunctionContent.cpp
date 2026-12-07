@@ -21,6 +21,7 @@
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -99,17 +100,16 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 	{
 		RenderQmFunctionCheckbox(&g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-enable", Localize("Auto chat in water"), &g_Config.m_QmFreezeChatEnabled, &Row, PrewarmOnly);
 	}
-	if(!g_Config.m_QmFreezeChatEnabled)
+	const auto FreezeChatRows = SettingsDependentRows::Reveal("freeze-chat", this, Flow, g_Config.m_QmFreezeChatEnabled);
+	if(!FreezeChatRows)
 		return;
 
 	if(Flow.Control("RenderQmFunctionGoresActorContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		RenderQmFunctionCheckbox(&g_Config.m_QmFreezeChatEmoticon, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"), &g_Config.m_QmFreezeChatEmoticon, &Row, PrewarmOnly);
 	}
-	static CSettingsConditionalRows s_GoresActorEmoticonRows;
-	if(s_GoresActorEmoticonRows.Update(g_Config.m_QmFreezeChatEmoticon, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto GoresActorEmoticonRevealScope = SettingsDependentRows::Reveal("gores-actor-emoticon", this, Flow, g_Config.m_QmFreezeChatEmoticon))
 	{
-		const CSettingsContentRevealScope GoresActorEmoticonRevealScope(Ui(), Flow, s_GoresActorEmoticonRows.Fade(g_Config.m_QmUiMotionLevel));
 		if(Flow.Control("RenderQmFunctionGoresActorContent-3", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 		{
 			DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-emoticon-id", &g_Config.m_QmFreezeChatEmoticonId, &g_Config.m_QmFreezeChatEmoticonId, &Row, Localize("Emoticon ID"), 0, 15);
@@ -152,10 +152,8 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 
 	// Axiom 账号密码只在勾上自动登录后出现：收起时整块不声明，展开时按进度长高，
 	// 密码行自己带行前间距（A 型），所以这里不需要块外再补一档。
-	static CSettingsConditionalRows s_AxiomAutoLoginRows;
-	if(s_AxiomAutoLoginRows.Update(g_Config.m_QmAxiomAutoLogin, GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel))
+	if(const auto AxiomAutoLoginRevealScope = SettingsDependentRows::Reveal("axiom-auto-login", this, Flow, g_Config.m_QmAxiomAutoLogin))
 	{
-		const CSettingsContentRevealScope AxiomAutoLoginRevealScope(Ui(), Flow, s_AxiomAutoLoginRows.Fade(g_Config.m_QmUiMotionLevel));
 		IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_gores_text_inputs", BodySize / ui_token::font::BODY);
 		auto RenderPassword = [&](const char *pTextId, const char *pText, CLineInput &Input, ui_widget::SPasswordFieldState &State) {
 			if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -185,7 +183,7 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 	}
 
 	RenderCheckbox(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
-	if(g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable)
+	if(const auto GoresOptionsRows = SettingsDependentRows::Reveal("gores-options", this, Flow, g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable))
 	{
 		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_FUNCTION, QMCLIENT_SETTINGS_TAB_FUNCTION, Content,
 			{
@@ -310,7 +308,8 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
 			g_Config.m_QmWeaponTrajectory = WeaponTrajectoryModeNew;
 	}
-	if(g_Config.m_QmWeaponTrajectory == 0)
+	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, g_Config.m_QmWeaponTrajectory != 0);
+	if(!TrajectoryOptionsRows)
 		return;
 
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -392,12 +391,12 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 			{&g_Config.m_QmFriendEnterBroadcast, "Large text announcement for friend joining", Localize("Large text announcement for friend joining")},
 		},
 		CurrentSettingsContentMetrics(), !PrewarmOnly);
-	if(g_Config.m_QmFriendEnterBroadcast)
+	if(const auto FriendAnnouncementRows = SettingsDependentRows::Reveal("friend-announcement", this, Flow, g_Config.m_QmFriendEnterBroadcast))
 	{
 		static CLineInput s_FriendEnterBroadcastText(g_Config.m_QmFriendEnterBroadcastText, sizeof(g_Config.m_QmFriendEnterBroadcastText));
 		RenderText("qmclient-friend-notifications-large-text-content", "Large text content", &s_FriendEnterBroadcastText, "Please use %s as friend name");
 	}
-	if(g_Config.m_QmFriendEnterAutoGreet)
+	if(const auto FriendGreetingRows = SettingsDependentRows::Reveal("friend-greeting", this, Flow, g_Config.m_QmFriendEnterAutoGreet))
 	{
 		static CLineInput s_FriendEnterGreetText(g_Config.m_QmFriendEnterGreetText, sizeof(g_Config.m_QmFriendEnterGreetText));
 		RenderText("qmclient-friend-notifications-greeting-text", "Greeting text", &s_FriendEnterGreetText, "Leave empty to disable");
@@ -407,7 +406,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 	{
 		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 		RenderValue("qmclient-friend-auto-follow-delay", "Auto-follow delay", &s_QmFriendAutoFollowDelayInputId, &g_Config.m_QmFriendAutoFollowDelay, 0, 30, "s");
-		if(g_Config.m_QmFriendOnlineAutoRefresh)
+		if(const auto RefreshIntervalRows = SettingsDependentRows::Reveal("refresh-interval", this, Flow, g_Config.m_QmFriendOnlineAutoRefresh))
 			RenderValue("qmclient-friend-notifications-refresh-interval", "Refresh interval", &s_QmFriendOnlineRefreshSecondsInputId, &g_Config.m_QmFriendOnlineRefreshSeconds, 5, 300, "s");
 	}
 }

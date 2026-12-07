@@ -5768,7 +5768,15 @@ public:
 						}
 						if(pEllipsisGlyph != nullptr)
 						{
-							float AdvanceEllipsis = (((RenderFlags & TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH) != 0) ? (pEllipsisGlyph->m_Width) : (pEllipsisGlyph->m_AdvanceX + ((!ApplyBearingX) ? (-pEllipsisGlyph->m_OffsetX) : 0.f))) * Scale * pCursor->m_AlignedFontSize;
+							// 预留的是当前字之后的末字。世界文字按墨迹度量排版，排除纹理留白。
+							const bool EllipsisBearing = Nameplate ? (RenderFlags & TEXT_RENDER_FLAG_NO_X_BEARING) == 0 : ApplyBearingX;
+							const float EllipsisBearingX = Nameplate ? pEllipsisGlyph->m_LayoutBearingX : pEllipsisGlyph->m_OffsetX;
+							float EllipsisWidth = pEllipsisGlyph->m_AdvanceX - (EllipsisBearing ? 0.0f : EllipsisBearingX);
+							if(Nameplate && (RenderFlags & TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE) != 0)
+								EllipsisWidth = pEllipsisGlyph->m_LayoutWidth + (EllipsisBearing ? EllipsisBearingX : 0.0f);
+							else if((RenderFlags & TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH) != 0)
+								EllipsisWidth = pEllipsisGlyph->m_Width;
+							const float AdvanceEllipsis = EllipsisWidth * Scale * pCursor->m_AlignedFontSize;
 							float CharKerningEllipsis = 0.0f;
 							if((RenderFlags & TEXT_RENDER_FLAG_KERNING) != 0)
 							{

@@ -703,3 +703,102 @@ TEST(QmCatalogSearch, RemovedTranslateUiCardHasNoSearchMetadata)
 		EXPECT_TRUE(qm_card_registry::SearchCards(pStableId, Model).empty());
 	}
 }
+
+namespace
+{
+	void ExpectSearchRow(const qm_card_order::CModel &Model, const char *pQuery, const char *pCard, const char *pKey)
+	{
+		SCOPED_TRACE(pQuery);
+		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [&](const auto &Result) {
+			return str_comp(Result.m_pStableId, pCard) == 0;
+		});
+		ASSERT_NE(It, Results.end());
+		EXPECT_STREQ(It->m_Target.m_pStableId, pCard);
+		EXPECT_TRUE(qm_settings_reveal::KeyMatches(It->m_vMatchKeys, pKey, nullptr));
+	}
+}
+
+TEST(QmCatalogSearch, ChineseAbbreviationsKeepTheMatchingRows)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "深冻轮廓", "tclient:tile-outlines", "Deep freeze");
+	ExpectSearchRow(Model, "实体透明", "qm:entity_overlay", "Overlay entities");
+	ExpectSearchRow(Model, "聊天背景", "deck:appearance-chat-settings", "Chat background color");
+}
+
+TEST(QmCatalogSearch, PinyinUsesLocalizedLabelsAndAliases)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "sd", "tclient:tile-outlines", "Deep freeze");
+	ExpectSearchRow(Model, "shendong", "tclient:tile-outlines", "Deep freeze");
+	ExpectSearchRow(Model, "qtlk", "tclient:tile-outlines", "Tile outlines");
+
+	struct CUnloadLanguage
+	{
+		~CUnloadLanguage() { g_Localization.Load("", nullptr, nullptr); }
+	} Unload;
+	g_Localization.Load("", nullptr, nullptr);
+	g_Localization.AddString("Lyrics language", "紫鹊", "");
+	ExpectSearchRow(Model, "zique", "qm:lyrics", "紫鹊");
+	ExpectSearchRow(Model, "zq", "qm:lyrics", "Lyrics language");
+	g_Localization.AddString("Lyrics language", "白鹤", "");
+	ExpectSearchRow(Model, "baihe", "qm:lyrics", "白鹤");
+	const auto Old = qm_card_registry::SearchCards("zique", Model);
+	EXPECT_TRUE(std::none_of(Old.begin(), Old.end(), [](const auto &Card) {
+		return str_comp(Card.m_pStableId, "qm:lyrics") == 0 && qm_settings_reveal::KeyMatches(Card.m_vMatchKeys, "Lyrics language", nullptr);
+	}));
+}
+
+TEST(QmCatalogSearch, MisspellingsAndTranspositionsKeepTheReferencedRow)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "outlne", "tclient:tile-outlines", "Outline opacity");
+	ExpectSearchRow(Model, "scoreborad", "deck:controls-miscellaneous", "Scoreboard");
+	ExpectSearchRow(Model, "frezee", "tclient:tile-outlines", "Freeze");
+	ExpectSearchRow(Model, "帧虑", "deck:graphics-display", "Render frame rate limit");
+	ExpectSearchRow(Model, "outlne opactiy", "tclient:tile-outlines", "Outline opacity");
+	ExpectSearchRow(Model, "hdu", "deck:appearance-hud-ddrace", "HUD rainbow colors");
+}
+
+TEST(QmCatalogSearch, SynonymsResolveToSettingsWithDifferentLabels)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	ExpectSearchRow(Model, "fps", "deck:graphics-display", "Render frame rate limit");
+	ExpectSearchRow(Model, "假人", "deck:controls-dummy", "Dummy Control");
+	ExpectSearchRow(Model, "勾子", "qm:bind_editor", "Hook");
+}
+
+TEST(QmCatalogSearch, ConfigTyposUseTheSameKeyWithAndWithoutPrefix)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"qm_lyrcs_langauge", "lyrcs_langauge"})
+		ExpectSearchRow(Model, pQuery, "qm:lyrics", "qm_lyrics_language");
+	for(const char *pQuery : {"cl_chat_backgruond_color", "chat_backgruond_color"})
+		ExpectSearchRow(Model, pQuery, "deck:appearance-chat-settings", "cl_chat_background_color");
+}
+
+TEST(QmCatalogSearch, ExactResultsPrecedeFuzzyResultsInTheSameQuery)
+{
+	struct CUnloadLanguage
+	{
+		~CUnloadLanguage() { g_Localization.Load("", nullptr, nullptr); }
+	} Unload;
+	g_Localization.Load("", nullptr, nullptr);
+	g_Localization.AddString("Lyrics language", "outlne", "");
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	const auto Results = qm_card_registry::SearchCards("outlne", Model);
+	ASSERT_FALSE(Results.empty());
+	EXPECT_STREQ(Results.front().m_pStableId, "qm:lyrics");
+	EXPECT_TRUE(std::any_of(Results.begin() + 1, Results.end(), [](const auto &Card) {
+		return str_comp(Card.m_pStableId, "tclient:tile-outlines") == 0;
+	}));
+	for(const char *pNoise : {"qzjxv", "桦鹭渺", "qm_zxq_vjq", "scoreborad zzzznotfound"})
+		EXPECT_TRUE(qm_card_registry::SearchCards(pNoise, Model).empty()) << pNoise;
+}

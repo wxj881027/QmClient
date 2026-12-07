@@ -25,9 +25,9 @@ bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionCheckboxRow(CMenus *pMen
 	return pMenus->RenderQmFunctionCheckboxRow(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly), pTooltip);
 }
 
-bool qm_card_catalog::QmCardRenderHook::RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip, float Indent)
+bool qm_card_catalog::QmCardRenderHook::RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
 {
-	return pMenus->RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, pTooltip, Indent);
+	return pMenus->RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, pTooltip);
 }
 
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualStreamerContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing)

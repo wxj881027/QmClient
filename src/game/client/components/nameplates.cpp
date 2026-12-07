@@ -1828,9 +1828,10 @@ public:
 						Cost += Part->TextRebuildCost();
 					// 小像素姓名只增加有限采样密度，整块名牌继续共用档位、滞回和重建预算。
 					const float SamplingScale = QmNameplateSmallTextSamplingScale(Data.m_FontSize, This.Graphics()->ScreenHeight() / (Y1 - Y0));
+					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiViewActivated;
 					const bool DensityChanged = m_Density.Update(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
 						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, Cost,
-						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0));
+						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0), MultiView);
 					if(DensityChanged && QmPerfEnabled())
 					{
 						char aPayload[256];

@@ -150,7 +150,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.6 动效运行时（animation runtime）
 
 - 定义：所有过渡走同一套轨道解析器，按属性（值/颜色/透明度）补齐；本地时钟动画只在交互趟推进。
-- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
+- 唯一实现：`CUiV2AnimationRuntime`（`src/game/client/QmUi/QmAnimationBackend.h`，`GameClient()->UiRuntimeV2()->AnimRuntime()` + `FrameDt()`）、`SUiSpringConfig` / `SUiBezier` / `SUiAnimRequest`；曲线 `src/game/client/QmUi/QmAnimCurves.h`；解析 `QmAnimResolve.h`；时长与弹簧档 `ui_token::motion::*`（`HOVER_FADE/PRESS_SCALE/PAGE_SLIDE/TAB_SWITCH/POPUP_OPEN_SEC/POPUP_CLOSE_SEC/INTERACTIVE_REVEAL_SEC/TOGGLE_SPRING/SLIDER_SPRING` 等）。弹窗开合使用 `POPUP_OPEN_SPRING/POPUP_CLOSE_SPRING`，Tooltip 跨锚点移动使用 `TOOLTIP_MOVE_SPRING`，卡片宽度与列重排使用 `CARD_LAYOUT_SPRING`，从属行完整档使用 `ROW_REVEAL_OPEN_SPRING/ROW_REVEAL_CLOSE_SPRING`，减弱档使用 `ROW_REVEAL_REDUCED_SPRING`，关闭动效时直接就位，绑定轮盘使用 `BIND_WHEEL_OPEN_SPRING/BIND_WHEEL_CLOSE_SPRING`。
 - 禁止的反面写法：手写 `Lerp(Current, Target, 0.2f)`；写死 `0.15f` 时长；在绘制趟推进本地时钟（出图趟跑完动画，交互趟瞬变）；用 `g_Config.m_QmUiMotionLevel` 之外的第二套动效开关。
 
 ### 2.6a 列表换位（slot reflow）
@@ -168,7 +168,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 2.7 交互趟推进守卫（interactive-pass advance）
 
 - 定义：本地时钟动画只在「输入趟」推进，测量趟与只读趟只读，保证过渡不被后台绘制吃掉。
-- 唯一实现：`QmSettingsRevealShouldAdvance(...)`、`QmInteractiveRevealSeconds(...)`、`QmInteractiveRevealProgress(...)`、`QmSettingsRevealCanMeasureContent(...)`（`src/game/client/QmUi/SettingsRowReveal.h`）。
+- 唯一实现：`QmSettingsRevealShouldAdvance()` 在输入趟放行，`QmSettingsRowProgress` 从卡片实例读取弹簧。声明、重复测量和绘制共用该进度。`QmInteractiveRevealSeconds(...)`、`QmInteractiveRevealProgress(...)`、`QmSettingsRevealCanMeasureContent(...)`（`src/game/client/QmUi/SettingsRowReveal.h`）。
 - 禁止的反面写法：不分趟次直接 `Progress += Dt`；在 `MeasurementOnly` 趟写进度；用进度反推显隐判定。
 
 ### 2.7a UI 帧时钟（UI frame clock）
@@ -293,7 +293,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 机制 | 何时用 | 布局占位 | 唯一实现 | 禁止混用 |
 | --- | --- | --- | --- | --- |
 | 卡片入场/高度过渡 | 卡片出现、内容高变化 | 由 deck 测量，过渡期高度连续 | `SettingsCardMotion.h` + `CUiV2AnimationRuntime` | 用它做单行显隐 |
-| 从属行展开 | 单行随父项出现/消失 | 关闭时不占高、不进命中 | `CSettingsConditionalRows` + `CSettingsContentRevealScope` | 用固定高度留白冒充 |
+| 从属行展开 | 一组行随主控值出现或消失 | 收起时立即停止命中，退场结束后释放全部占高 | `SettingsDependentRows::Reveal` | 用固定高度留白冒充 |
 | 互斥分支切换 | 同一槽位二选一/三选一 | 槽高恒定 | `CSettingsExclusiveReveal` + `CSettingsExclusiveBranchScope` + `SlotPadding()` | 用它写从属行（白占一档槽高） |
 
 ### 2.8b 控制台日志滚动（console log scroll）
@@ -368,13 +368,13 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.16b 聊天输入行（chat input row）
 
-- 定义：游戏内聊天输入行最左侧的翻译按钮、桌面「全体:」文字与手机「全体」前缀块共用一条行高；按钮直径、描边粗细、图标盒子与字形都从这条行高按比例派生，三者永远等高。
-- 唯一实现：`ui_token::chat::input`（`ROW_HEIGHT_EXTRA/ROW_HEIGHT_MIN/BUTTON_GAP/BUTTON_BORDER_RATIO`）+ `QmChatInputRowHeight`、`QmChatTranslateButtonSize`、`QmChatTranslateButtonBorderWidth`、`QmChatTranslateButtonInnerSize`、`QmChatTranslateIconBoxSize`、`QmChatTranslateIconGlyphSize`（`src/game/client/components/qmclient/chat_input_layout.h`）；调用点 `CChat::RenderTranslateButton`（`chat.cpp`）。
+- 定义：游戏内聊天输入行最左侧的翻译、表情按钮、桌面「全体:」文字与手机「全体」前缀块共用一条行高；按钮直径、描边粗细、图标盒子与字形都从这条行高按比例派生，三者永远等高。
+- 唯一实现：`ui_token::chat::input`（`ROW_HEIGHT_EXTRA/ROW_HEIGHT_MIN/BUTTON_GAP/BUTTON_BORDER_RATIO`）+ `QmChatInputRowHeight`、`QmChatTranslateButtonSize`、`QmChatTranslateButtonBorderWidth`、`QmChatTranslateButtonInnerSize`、`QmChatTranslateIconBoxSize`、`QmChatTranslateIconGlyphSize`（`src/game/client/components/qmclient/chat_input_layout.h`）；槽位步长由 `ButtonSlotWidth` 统一计算。调用点 `CChat::RenderInputButton`（`chat.cpp`）。
 - 禁止的反面写法：按钮直径直接取字号（行高与前缀块各算一次就一大一小）；在小圆上画 1 单位的固定描边；把图标盒子与字形尺寸混为一谈（`DoLabel_QmIcon` 收盒子，绘制层再乘墨迹比例）；图标在盒子内再内缩一圈。
 
 ### 2.16c 聊天表情补全宫格（chat emoji completion HUD）
 
-- 定义：聊天输入框键入半角 `:` 或全角 `：` 时浮于光标上方的独立大图表情宫格，按可用宽度自适应列数（默认最多 8 列，16 个内置表情呈 8×2 满格展示），每格上方显示大尺寸表情图、下方居中显示短码，超出可见行数时支持滚轮与方向键行滚动，并支持进入键盘选中后的四方向导航。视觉配色继续共享 `QmChatCompletionAppearance`，不单开颜色配置。
+- 定义：点击表情按钮可浏览全部表情并在光标处插入短码。聊天输入框键入半角 `:` 或全角 `：` 时浮于光标上方的独立大图表情宫格，按可用宽度自适应列数（默认最多 8 列，16 个内置表情呈 8×2 满格展示），每格上方显示大尺寸表情图、下方居中显示短码，超出可见行数时支持滚轮与方向键行滚动，并支持进入键盘选中后的四方向导航。视觉配色继续共享 `QmChatCompletionAppearance`，不单开颜色配置。
 - 唯一实现：`ui_token::chat::emoji_hud`（`src/game/client/QmUi/UiTokens.h`）+ `CQmChatEmojiHud`（`src/game/client/components/qmclient/chat_emoji_hud.h`）+ `QmRenderChatEmojiHud` / `QmRenderChatEmojiHudWithDrawer`（`src/game/client/components/qmclient/chat_emoji_hud_render.h`）；调用点 `CChat`（`src/game/client/components/chat.cpp`）。
 - 禁止的反面写法：把表情补全塞回命令补全的单列文字列表（`CQmChatCommandHud`）并按文字行高压缩表情图；按聊天框宽度乘 `0.6` 强行裁窄表情面板；未进入键盘选中前拦截左右方向键抢占输入光标移动；为表情补全单独新增一套颜色配置项。
 
@@ -384,10 +384,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`ui_token::chat::command_hud`（`src/game/client/QmUi/UiTokens.h`）+ `CQmChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud.h`）+ `QmRenderChatCommandHud`（`src/game/client/components/qmclient/chat_command_hud_render.h`）；选中色取 `QmChatCompletionAppearance` 中由 `ResolveConfiguredAccentColor()` 派生的 `m_SelectedBg`；调用点 `CChat`（`src/game/client/components/chat.cpp`）。
 - 禁止的反面写法：在绘制点写死行内缩、圆角或底栏高度；整个浮层留下直角；选中行画成圆角矩形而不是胶囊；选中底继续取控制台命令语法色；底栏占用候选行命中区；新增一套命令补全专用颜色配置；提示文本与实际按键（`Tab`/`Enter` 应用、上下键选择）不一致。
 
+命令行尾次数使用 `ui_token::chat::command_hud` 的字号、间距和透明度，空间不足时隐藏次数。
+
 | 补全浮层 | 触发条件 | 布局与导航 | 唯一实现 |
 | --- | --- | --- | --- |
 | 聊天命令补全 | 行首首个 token 以 `/` 开头 | 单列两行（命令 + 参数 / 说明），四周内边距、强调色选中底与底栏快捷键提示，上下选择 | `CQmChatCommandHud` + `QmRenderChatCommandHud` |
-| 聊天表情补全 | 当前 token 以 `:` 或 `：` 开头（非命令首个 token） | 自适应大图宫格（贴图 + 短码），上下进入后支持四方向导航，溢出可按行滚动 | `CQmChatEmojiHud` + `QmRenderChatEmojiHud` |
+| 聊天表情补全 | 点击表情按钮或当前 token 以 `:` 或 `：` 开头（非命令首个 token） | 自适应大图宫格（贴图 + 短码），上下进入后支持四方向导航，溢出可按行滚动 | `CQmChatEmojiHud` + `QmRenderChatEmojiHud` |
 
 ### 2.18 图标按钮（icon button）
 
@@ -409,7 +411,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 | 术语 | 是什么 | 何时用 | 代码里唯一正确入口 | 禁止的做法 |
 |---|---|---|---|---|
 | **主控行** | 承载可交互控件的普通行；它的存在与父项无关 | 设置项的默认形态 | `CSettingsContentLayoutFlow::Control(id, 高度, Rect, 行前间距)`（`src/game/client/QmUi/SettingsContentLayout.h`），间距取 `ui_token::settings::RowGap / SubRowGap / SectionGap / ActionGap` | 行后再补 `Flow.Space`（双计）；把间距写在上一行的尾部 |
-| **从属行** | 只有主控行**当前值**成立时才存在的行；父项关掉时**不参与布局、不占高、不可交互** | 开关打开后才出现的参数行 | `SettingsDependentRows::Reveal(Ui(), Flow, 条件, FrameDt, MotionLevel)`（`src/game/client/QmUi/SettingsRowReveal.h`，内部即 `CSettingsConditionalRows` + `CSettingsContentRevealScope`） | 用禁用态/置灰冒充隐藏；用固定高度留白；在 `if` 里直接不声明（高度瞬跳、无过渡）；自己算显隐进度 |
+| **从属行** | 只有主控行**当前值**成立时才存在的行；父项关闭时立即停止指针交互，退场结束后释放占高 | 开关打开后才出现的参数行 | `SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`src/game/client/QmUi/SettingsRowReveal.h`） | 用禁用态/置灰冒充隐藏；用固定高度留白；在 `if` 里直接不声明（高度瞬跳、无过渡）；自己算显隐进度 |
 | **行尾说明** | 同一行内、控件右侧或紧随控件的**常显**短提示 | 单位、当前值、一行内放得下的补充约束 | `DoSettingsInlineHint(CUi*, id, Row, RightReserve, 文本, m_SmallSize)`（`SettingsRowReveal.h`，内部 `TEXT_SECONDARY` + 右对齐 + 省略 + 不占行高）；控件内后缀走 `ui_widget::SInputFieldOptions::m_pTrailingText` + `ResolveInlineTrailingTextLayout`（`src/game/client/QmUi/UiForms.h`） | 写成长句或换行；为它单开一行高度；用 tooltip 代替常显提示；自己 `DoLabel` 且字号/颜色各写一份 |
 | **说明行** | 独立一行、自己占行高的解释文字 | 一句话说不完、需要换行的补充说明 | `CSettingsContentLayoutFlow::Text(id, 文本, 缩进, FontSize, 行后间距, 测量, 绘制)`，字号用 `SSettingsContentMetrics::m_SmallSize` | 把它塞进行尾说明（挤爆同行）；再补 `Flow.Space`（`Text` 第 5 参本身就是行后间距） |
 | **折叠行** | 「个性调整」这类「小字 + chevron」、整行可点的行，控制一段内容的展开 | 把低频高级项收进一段 | `SettingsFoldRow(...)` + `ResolveSettingsFoldRowStyle(...)`（`src/game/client/QmUi/SettingsPersonalization.h`）；展开态进 `qm_expanded_sections` | 再画分割线（已取消）；用标题字号冒充；展开态不持久化 |
@@ -421,9 +423,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.2 从属行（Dependent row）与禁用行（Disabled row）
 
 - 定义：从属行表示「这一行不存在」；禁用行表示「这一行存在，但当前不能改」。两者语义互斥，判定只看一条：把父项关掉，看这一行还剩什么。
-- 唯一实现：`SettingsDependentRows`（`SettingsRowReveal.h`，底层 `CSettingsConditionalRows` + `CSettingsContentRevealScope`）；禁用态只用于存在但不许改的行（`ReadOnly`）。
-- 禁止的反面写法：变灰但占高（禁用态冒充隐藏）；关闭时 push 一个 0 高度行（测高与卡片高度动画都会把它算进去）；绘制趟另算一次显隐。
-- 三条硬约束：① 存在性只依赖父项**当前值**，`CSettingsConditionalRows` 里的进度不是判定依据；② 关闭时声明趟**不 push 这一行**；③ 测高与绘制同一入口（`Update`/`Reveal` → `Fade` → `CSettingsContentRevealScope`）。
+- 唯一实现：`SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`SettingsRowReveal.h`）。区块 ID 在卡片内稳定，普通页面和搜索页的布局缓存各自持有弹簧。首次显示读取当前配置。之后仅在输入趟推进，反向切换保留当前速度。
+- 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。子行间距与缩进取 `ui_token::settings::row::SUB`。
+- 交互：主控值关闭时立即挂起子控件的指针输入。弹簧到达收起终点后，区块退出布局。禁用行继续占高，只限制编辑。
+- 禁止的反面写法：用配置条件直接跳过行声明，在卡片内静态保存从属行进度，按进度缩短滑杆或文字矩形，给单行手工恢复高度，或用固定留白代替退场。互斥内容按 §3.3 切换，手动折叠区沿用 §3.4 的折叠行。
+
 
 ### 3.3 互斥分支（Exclusive branch）
 

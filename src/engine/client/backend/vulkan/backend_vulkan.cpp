@@ -243,6 +243,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		std::vector<SDeviceDescriptorPool> m_vPools;
 		VkDeviceSize m_DefaultAllocSize = 0;
+		uint32_t m_DescriptorsPerSet = 1;
 		bool m_IsUniformPool = false;
 	};
 
@@ -1118,7 +1119,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	std::vector<std::vector<SDelayedBufferCleanupItem>> m_vvFrameDelayedBufferCleanup;
 	std::vector<std::vector<CTexture>> m_vvFrameDelayedTextureCleanup;
-	std::vector<std::vector<std::pair<CTexture, CTexture>>> m_vvFrameDelayedTextTexturesCleanup;
 
 	struct SFrameProfileStats
 	{
@@ -2665,31 +2665,11 @@ protected:
 			vkDestroyImageView(m_VKDevice, Texture.m_Img3DView, nullptr);
 		}
 
+		FreeDescriptorSetFromPool(Texture.m_VKTextDescrSet);
 		DestroyTexturedStandardDescriptorSets(Texture, 0);
 		DestroyTexturedStandardDescriptorSets(Texture, 1);
 
 		DestroyTextured3DStandardDescriptorSets(Texture);
-	}
-
-	void DestroyTextTexture(CTexture &Texture, CTexture &TextureOutline)
-	{
-		if(Texture.m_Img != VK_NULL_HANDLE)
-		{
-			FreeImageMemBlock(Texture.m_ImgMem);
-			vkDestroyImage(m_VKDevice, Texture.m_Img, nullptr);
-
-			vkDestroyImageView(m_VKDevice, Texture.m_ImgView, nullptr);
-		}
-
-		if(TextureOutline.m_Img != VK_NULL_HANDLE)
-		{
-			FreeImageMemBlock(TextureOutline.m_ImgMem);
-			vkDestroyImage(m_VKDevice, TextureOutline.m_Img, nullptr);
-
-			vkDestroyImageView(m_VKDevice, TextureOutline.m_ImgView, nullptr);
-		}
-
-		DestroyTextDescriptorSets(Texture, TextureOutline);
 	}
 
 	void ClearDelayedBuffers(size_t FrameImageIndex)
@@ -2709,7 +2689,7 @@ protected:
 	{
 		if(FrameImageIndex < m_vSwapDrawCommandBufferCursor.size())
 			m_vSwapDrawCommandBufferCursor[FrameImageIndex] = 0;
-		if(FrameImageIndex >= m_vvFrameDelayedBufferCleanup.size() || FrameImageIndex >= m_vvFrameDelayedTextureCleanup.size() || FrameImageIndex >= m_vvFrameDelayedTextTexturesCleanup.size())
+		if(FrameImageIndex >= m_vvFrameDelayedBufferCleanup.size() || FrameImageIndex >= m_vvFrameDelayedTextureCleanup.size())
 			return;
 		if(ReuseAllocations)
 			UploadStagingBuffers();
@@ -2721,12 +2701,6 @@ protected:
 			DestroyTexture(Texture);
 		}
 		m_vvFrameDelayedTextureCleanup[FrameImageIndex].clear();
-
-		for(auto &TexturePair : m_vvFrameDelayedTextTexturesCleanup[FrameImageIndex])
-		{
-			DestroyTextTexture(TexturePair.first, TexturePair.second);
-		}
-		m_vvFrameDelayedTextTexturesCleanup[FrameImageIndex].clear();
 
 		if(!ReuseAllocations)
 			return;
@@ -7039,7 +7013,6 @@ public:
 
 		m_vvFrameDelayedBufferCleanup.clear();
 		m_vvFrameDelayedTextureCleanup.clear();
-		m_vvFrameDelayedTextTexturesCleanup.clear();
 
 		if(IsLastCleanup)
 		{
@@ -7417,7 +7390,7 @@ public:
 			PoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		else
 			PoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		PoolSize.descriptorCount = AllocPoolSize;
+		PoolSize.descriptorCount = AllocPoolSize * DescriptorPools.m_DescriptorsPerSet;
 
 		VkDescriptorPoolCreateInfo PoolInfo{};
 		PoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -7445,6 +7418,7 @@ public:
 		m_StandardTextureDescrPool.m_DefaultAllocSize = 1024;
 		m_TextTextureDescrPool.m_IsUniformPool = false;
 		m_TextTextureDescrPool.m_DefaultAllocSize = 8;
+		m_TextTextureDescrPool.m_DescriptorsPerSet = 2;
 
 		m_vUniformBufferDescrPools.resize(m_ThreadCount);
 		for(auto &UniformBufferDescrPool : m_vUniformBufferDescrPools)
@@ -7676,10 +7650,8 @@ public:
 		FreeDescriptorSetFromPool(DescrSet);
 	}
 
-	[[nodiscard]] bool CreateNewTextDescriptorSets(size_t Texture, size_t TextureOutline)
+	[[nodiscard]] bool CreateTextDescriptorSet(CTexture &TextureText, const CTexture &TextureTextOutline)
 	{
-		auto &TextureText = m_vTextures[Texture];
-		auto &TextureTextOutline = m_vTextures[TextureOutline];
 		auto &DescrSetText = TextureText.m_VKTextDescrSet;
 
 		VkDescriptorSetAllocateInfo DesAllocInfo{};
@@ -7721,12 +7693,6 @@ public:
 		m_FrameProfileStats.m_DescriptorUpdates += aDescriptorWrites.size();
 
 		return true;
-	}
-
-	void DestroyTextDescriptorSets(CTexture &Texture, CTexture &TextureOutline)
-	{
-		auto &DescrSet = Texture.m_VKTextDescrSet;
-		FreeDescriptorSetFromPool(DescrSet);
 	}
 
 	[[nodiscard]] bool HasMultiSampling() const
@@ -7910,7 +7876,6 @@ public:
 
 		m_vvFrameDelayedBufferCleanup.resize(m_SwapChainImageCount);
 		m_vvFrameDelayedTextureCleanup.resize(m_SwapChainImageCount);
-		m_vvFrameDelayedTextTexturesCleanup.resize(m_SwapChainImageCount);
 		m_StagingBufferCache.Init(m_SwapChainImageCount);
 		m_StagingBufferCacheImage.Init(m_SwapChainImageCount);
 		m_VertexBufferCache.Init(m_SwapChainImageCount);
@@ -8946,15 +8911,16 @@ public:
 		return true;
 	}
 
+	void DeferTextureDestruction(size_t Slot)
+	{
+		auto &Texture = m_vTextures[Slot];
+		m_vvFrameDelayedTextureCleanup[m_CurImageIndex].push_back(Texture);
+		Texture = {};
+	}
+
 	[[nodiscard]] bool Cmd_Texture_Destroy(const CCommandBuffer::SCommand_Texture_Destroy *pCommand)
 	{
-		size_t ImageIndex = (size_t)pCommand->m_Slot;
-		auto &Texture = m_vTextures[ImageIndex];
-
-		m_vvFrameDelayedTextureCleanup[m_CurImageIndex].push_back(Texture);
-
-		Texture = CTexture{};
-
+		DeferTextureDestruction(pCommand->m_Slot);
 		return true;
 	}
 
@@ -9006,33 +8972,26 @@ public:
 
 		if(!CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData))
 		{
-			return false;
-		}
-		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2))
-		{
+			DeferTextureDestruction(Slot);
 			return false;
 		}
 
-		if(!CreateNewTextDescriptorSets(Slot, SlotOutline))
+		// 上传命令可能已经引用图像，创建失败也要等当前帧结束再释放纹理及其描述符。
+		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2) ||
+			!CreateTextDescriptorSet(m_vTextures[Slot], m_vTextures[SlotOutline]) ||
+			!CreateTextDescriptorSet(m_vTextures[SlotOutline], m_vTextures[SlotOutline]))
 		{
+			DeferTextureDestruction(Slot);
+			DeferTextureDestruction(SlotOutline);
 			return false;
 		}
-
 		return true;
 	}
 
 	[[nodiscard]] bool Cmd_TextTextures_Destroy(const CCommandBuffer::SCommand_TextTextures_Destroy *pCommand)
 	{
-		size_t ImageIndex = (size_t)pCommand->m_Slot;
-		size_t ImageIndexOutline = (size_t)pCommand->m_SlotOutline;
-		auto &Texture = m_vTextures[ImageIndex];
-		auto &TextureOutline = m_vTextures[ImageIndexOutline];
-
-		m_vvFrameDelayedTextTexturesCleanup[m_CurImageIndex].emplace_back(Texture, TextureOutline);
-
-		Texture = {};
-		TextureOutline = {};
-
+		DeferTextureDestruction(pCommand->m_Slot);
+		DeferTextureDestruction(pCommand->m_SlotOutline);
 		return true;
 	}
 

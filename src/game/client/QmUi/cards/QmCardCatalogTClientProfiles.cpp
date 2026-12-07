@@ -1046,7 +1046,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Picker.m_EditingColor = -1;
 		Picker.m_ColorReveal = {};
 		if(const CProfile *pProfile = pConstSelectedProfile(); pProfile->Has(PROFILE_FIELD_COLORS) && pProfile->m_UseCustomColors)
-			Picker.m_ColorReveal.SnapVisible(QmInteractiveRevealSeconds(g_Config.m_QmUiMotionLevel));
+			Picker.m_ColorReveal.Update(true, 0.0f, 0);
 		Picker.m_RequestPopup = true;
 		Picker.m_PopupOpen = true;
 		Picker.m_CustomClanMode = false;

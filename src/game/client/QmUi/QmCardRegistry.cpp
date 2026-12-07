@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <iterator>
 #include <new>
 #include <span>
@@ -797,7 +798,7 @@ namespace qm_card_registry
 		return vResults;
 	}
 
-	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model)
+	static std::vector<SCardSearchResult> SearchCardsPrimary(const char *pQuery, const qm_card_order::CModel &Model)
 	{
 		if(pQuery == nullptr || !str_utf8_check(pQuery))
 			return {};
@@ -827,6 +828,39 @@ namespace qm_card_registry
 		if(!vResults.empty() || vParticleTokens == vQuestionTokens)
 			return vResults;
 		return SearchCardsMatching(vParticleTokens, Model, true);
+	}
+
+	std::vector<SCardSearchResult> SearchCards(const char *pQuery, const qm_card_order::CModel &Model)
+	{
+		auto vResults = SearchCardsPrimary(pQuery, Model);
+		if(pQuery == nullptr || !str_utf8_check(pQuery))
+			return vResults;
+		// 主检索管线只覆盖整词/错字；未命中时交给本地化索引做拼音与跨字缩写匹配。
+		if(vResults.empty())
+			return SearchCardsLocalized(pQuery, Model);
+		// 主检索可能只命中卡片标题或错字行；用本地化索引补齐行定位键，保持原有排序。
+		for(auto &Localized : SearchCardsLocalized(pQuery, Model))
+		{
+			const auto Existing = std::find_if(vResults.begin(), vResults.end(), [&Localized](const SCardSearchResult &Result) {
+				return str_comp(Result.m_pStableId, Localized.m_pStableId) == 0;
+			});
+			if(Existing == vResults.end())
+				continue;
+			if(Existing->m_vMatches.empty())
+				Existing->m_vMatches = std::move(Localized.m_vMatches);
+			for(std::string &Key : Localized.m_vMatchKeys)
+			{
+				if(std::find(Existing->m_vMatchKeys.begin(), Existing->m_vMatchKeys.end(), Key) == Existing->m_vMatchKeys.end())
+					Existing->m_vMatchKeys.push_back(std::move(Key));
+			}
+		}
+		return vResults;
+	}
+
+	void PrepareSearchIndex()
+	{
+		SearchHaystacks();
+		PrepareLocalizedSearchIndex();
 	}
 
 	const char *MigrateLegacyKey(const char *pLegacyKey)
