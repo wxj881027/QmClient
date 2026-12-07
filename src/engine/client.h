@@ -19,11 +19,13 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #define CONNECTLINK_DOUBLE_SLASH "ddnet://"
 #define CONNECTLINK_NO_SLASH "ddnet:"
 
+class CCollision;
 class CSnapshot;
 class CSnapshotBuffer;
 class IMap;
@@ -522,6 +524,7 @@ public:
 	virtual bool ConnectionResourcePreparationFailed() const { return false; }
 	// 每次替换地图前都通知，即使客户端仍处于加载状态。
 	virtual void OnMapLoadStart() {}
+	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision) {}
 	// Render-only idle throttle requested by the game UI; 0 keeps the configured rate.
 	virtual int RenderThrottleRefreshRate() const = 0;
 	virtual void OnStateChange(int NewState, int OldState) = 0;

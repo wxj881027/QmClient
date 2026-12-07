@@ -262,10 +262,8 @@ namespace qm_card_catalog
 			str_comp(pStableId, "tclient:tee-trails") == 0 ||
 			str_comp(pStableId, "tclient:cursor") == 0)
 			return ETClientCardFamily::MAIN;
-		if(str_comp(pTab, "tclient-bind-wheel") == 0)
+		if(str_comp(pTab, "tclient-bind-wheel") == 0 || str_comp(pTab, "tclient-chat-binds") == 0)
 			return ETClientCardFamily::BIND_WHEEL;
-		if(str_comp(pTab, "tclient-chat-binds") == 0)
-			return ETClientCardFamily::CHAT_BINDS;
 		if(str_comp(pTab, "tclient-warlist") == 0)
 			return ETClientCardFamily::WARLIST;
 		if(str_comp(pTab, "tclient-status-bar") == 0)

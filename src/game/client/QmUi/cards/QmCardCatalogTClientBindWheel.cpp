@@ -1786,6 +1786,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			}
 			else if(Menu == qm_bind_menu::EMenu::CHAT)
 			{
+				const int EditedIndex = s_EntryEditMode == EEntryEditMode::EDIT ? s_EntryEditSource : -1;
+				if(BindWheel.HasDuplicateChatShortcut(s_EntryName.GetString(), EditedIndex) &&
+					Flow.Control("bind-menu-entry-title-warning", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				{
+					Row.x += EntryIndent;
+					Row.w = std::max(0.0f, Row.w - EntryIndent);
+					Ui()->DoLabel(&Row, Localize("Duplicate chat shortcut title"), Metrics.m_SmallSize, TEXTALIGN_ML);
+				}
 				s_EntryChatText.SetEmptyText(Localize("Chat phrase"));
 				InputRow("bind-menu-entry-phrase", Localize("Phrase"), &s_EntryChatText,
 					ui_token::settings::RowGap(Metrics.m_LineSpacing), true);

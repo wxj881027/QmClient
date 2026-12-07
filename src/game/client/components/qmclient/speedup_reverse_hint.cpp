@@ -55,6 +55,7 @@ namespace
 
 void CQmSpeedupReverseHint::ClearMap()
 {
+	m_MapPreparation.Reset();
 	m_vRuns.clear();
 	m_vThresholds.clear();
 	m_vClusters.clear();
@@ -73,13 +74,18 @@ void CQmSpeedupReverseHint::OnStateChange(int NewState, int OldState)
 void CQmSpeedupReverseHint::OnMapLoad()
 {
 	ClearMap();
+}
+
+CMapLoadTask CQmSpeedupReverseHint::PrepareMap()
+{
 	const CCollision &Map = *Collision();
 	if(!Map.GameLayer() || !Map.SpeedupLayer())
-		return;
+		co_return;
+	CMapLoadSliceBudget SliceBudget;
 
 	const int Width = Map.GetWidth();
 	const int Height = Map.GetHeight();
-	m_vRuns = hint::BuildRuns(Width, Height, [&](int X, int Y) {
+	const auto Sample = [&](int X, int Y) {
 		const int Index = Y * Width + X;
 		const int GameTile = Map.GetTileIndex(Index);
 		const int FrontTile = Map.GetFrontTileIndex(Index);
@@ -97,10 +103,23 @@ void CQmSpeedupReverseHint::OnMapLoad()
 			Cell.m_Type = Tile.m_Type;
 		}
 		return Cell;
-	});
+	};
+	for(auto Axis : {hint::EAxis::X, hint::EAxis::Y})
+	{
+		const int AxialSize = Axis == hint::EAxis::X ? Width : Height;
+		const int LaneCount = Axis == hint::EAxis::X ? Height : Width;
+		for(int Lane = 0; Lane < LaneCount; ++Lane)
+		{
+			if(SliceBudget.Expired())
+				co_await std::suspend_always{};
+			hint::AppendRunsForLane(m_vRuns, Axis, AxialSize, Lane, Sample);
+		}
+	}
 
 	for(size_t Index = 0; Index < m_vRuns.size(); ++Index)
 	{
+		if(SliceBudget.Expired())
+			co_await std::suspend_always{};
 		const auto &Run = m_vRuns[Index];
 		std::bitset<TuneZone::NUM> Zones;
 		Zones.set(Run.m_Approach.m_TuneZone);
@@ -120,13 +139,17 @@ void CQmSpeedupReverseHint::OnMapLoad()
 		m_aCachedTuning[Zone] = *GameClient()->GetTuning(Zone);
 	m_vThresholds.reserve(m_vRuns.size());
 	for(const auto &Run : m_vRuns)
+	{
+		if(SliceBudget.Expired())
+			co_await std::suspend_always{};
 		m_vThresholds.push_back(hint::Solve(Run, m_aCachedTuning));
+	}
 	RebuildLabels();
 }
 
 void CQmSpeedupReverseHint::OnUpdate()
 {
-	if(!g_Config.m_QmSpeedupReverseHint)
+	if(!g_Config.m_QmSpeedupReverseHint || m_vThresholds.size() != m_vRuns.size() || m_MapPreparation.Pending())
 		return;
 	std::vector<bool> vDirty;
 	for(int Zone : m_vTuneZones)
@@ -247,8 +270,15 @@ ColorRGBA CQmSpeedupReverseHint::StateColor(EState State)
 
 void CQmSpeedupReverseHint::OnRender()
 {
-	if(!Active() || g_Config.m_QmSpeedupReverseAlpha == 0 ||
-		(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
+	if(!g_Config.m_QmSpeedupReverseHint || g_Config.m_QmSpeedupReverseAlpha == 0)
+	{
+		if(m_MapPreparation.HasWork())
+			ClearMap();
+		return;
+	}
+	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+	if(!m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); }) || !Active())
 		return;
 
 	const auto SavedScreen = Graphics()->GetScreen();

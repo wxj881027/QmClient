@@ -14,8 +14,9 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <vector>
 
-TEST(MapImageDecode, CompressedPixelsOutliveTheSourceMap)
+TEST(MapImageDecode, EmbeddedPixelsOutliveTheWorkerReader)
 {
 	CTestInfo Info;
 	auto pStorage = Info.CreateTestStorage();
@@ -26,16 +27,15 @@ TEST(MapImageDecode, CompressedPixelsOutliveTheSourceMap)
 	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
 	Writer.Finish();
 
-	CMapImageDecodeJob Job(nullptr, "map image", false);
-	CDataFileReader Reader;
-	ASSERT_TRUE(Reader.Open(pStorage.get(), "images.map", IStorage::TYPE_SAVE));
-	Job.m_UncompressedSize = Reader.GetDataSize(Index);
-	ASSERT_TRUE(Reader.ReadCompressedData(Index, Job.m_vCompressed));
-	Reader.Close();
+	CMapImageDecodeJob Job(pStorage.get(), "map image", false);
+	Job.m_pEmbeddedMap = std::make_shared<CDataFileReader>();
+	Job.m_MapPath = "images.map";
+	Job.m_MapDataIndex = Index;
 	Job.m_Image.m_Width = 2;
 	Job.m_Image.m_Height = 1;
 	Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
 	Job.Run();
+	Job.m_pEmbeddedMap.reset();
 	ASSERT_NE(Job.m_Image.m_pData, nullptr);
 	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, aPixels.data(), aPixels.size()), 0);
 }
@@ -56,12 +56,10 @@ TEST(MapImageDecode, MaxDimensionScalesEmbeddedImageInWorker)
 	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
 	Writer.Finish();
 
-	CMapImageDecodeJob Job(nullptr, "map image", false);
-	CDataFileReader Reader;
-	ASSERT_TRUE(Reader.Open(pStorage.get(), "scaled.map", IStorage::TYPE_SAVE));
-	Job.m_UncompressedSize = Reader.GetDataSize(Index);
-	ASSERT_TRUE(Reader.ReadCompressedData(Index, Job.m_vCompressed));
-	Reader.Close();
+	CMapImageDecodeJob Job(pStorage.get(), "map image", false);
+	Job.m_pEmbeddedMap = std::make_shared<CDataFileReader>();
+	Job.m_MapPath = "scaled.map";
+	Job.m_MapDataIndex = Index;
 	Job.m_Image.m_Width = 8;
 	Job.m_Image.m_Height = 4;
 	Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
@@ -97,14 +95,24 @@ TEST(MapImageDecode, ProcessedMapBlocksUseTheMapReader)
 	EXPECT_EQ(*pPixel, 2);
 }
 
-TEST(MapImageDecode, InvalidCompressedPixelsProduceNoUploadableImage)
+TEST(MapImageDecode, TruncatedEmbeddedPixelsProduceNoUploadableImage)
 {
-	CMapImageDecodeJob Job(nullptr, "map image", false);
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "short-image.map"));
+	const std::array<unsigned char, 3> aPixels = {1, 2, 3};
+	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
+	Writer.Finish();
+
+	CMapImageDecodeJob Job(pStorage.get(), "map image", false);
+	Job.m_pEmbeddedMap = std::make_shared<CDataFileReader>();
+	Job.m_MapPath = "short-image.map";
+	Job.m_MapDataIndex = Index;
 	Job.m_Image.m_Width = 1;
 	Job.m_Image.m_Height = 1;
 	Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Job.m_UncompressedSize = 4;
-	Job.m_vCompressed = {1, 2, 3};
 	Job.Run();
 	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
 }
@@ -131,12 +139,12 @@ TEST(MapImageDecode, ExternalRgbPngIsReadyForAMoveOnlyRgbaUpload)
 	EXPECT_EQ(Job.m_Image.m_pData[3], 255);
 }
 
-TEST(MapImageDecode, UnavailableCompressedDataKeepsSynchronousFallback)
+TEST(MapImageDecode, EmptyPreparationDoesNotSubmitAJob)
 {
 	const auto Start = TryStartMapImageDecode(
 		[] { return std::shared_ptr<CMapImageDecodeJob>{}; },
 		[](const auto &) {
-			ADD_FAILURE() << "No job should be submitted for synchronous fallback";
+			ADD_FAILURE() << "An empty preparation should not enter the queue";
 			return false;
 		});
 	EXPECT_EQ(Start.m_Result, SMapImageDecodeStart::EResult::NO_JOB);

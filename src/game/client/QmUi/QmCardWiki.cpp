@@ -371,24 +371,6 @@ namespace
 			Localizable("If the wheel feels crowded, remove unused slots in the editor card."),
 		},
 		{
-			"deck:tclient-chat-binds-kaomoji",
-			Localizable("Manages the kaomoji shortcuts used by chat binds."),
-			Localizable("Add or edit entries, then use the bind in chat to send the text."),
-			Localizable("Very long kaomoji are split by the chat length limit."),
-		},
-		{
-			"deck:tclient-chat-binds-other",
-			Localizable("Manages additional custom chat shortcuts that do not belong to the other groups."),
-			Localizable("Add a shortcut, then use it in chat to send the text."),
-			Localizable("Remove shortcuts you no longer use to keep the list readable."),
-		},
-		{
-			"deck:tclient-chat-binds-warlist",
-			Localizable("Manages chat shortcuts aimed at players on your war list."),
-			Localizable("Add one shortcut per message; it is used when the target is on the list."),
-			Localizable("Keep messages short so they fit in one chat line."),
-		},
-		{
 			"deck:tclient-configs-actions",
 			Localizable("Reviews configuration values that differ from their defaults and resets them."),
 			Localizable("Filter the list by name, select the values to change back, then confirm before resetting."),

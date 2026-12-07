@@ -8,6 +8,7 @@
 #include <game/gamecore.h>
 
 #include <algorithm>
+#include <cstdint>
 
 struct SQmWeaponReloadRotation
 {
@@ -15,27 +16,89 @@ struct SQmWeaponReloadRotation
 	float m_Angle = 0.0f;
 };
 
-struct SQmWeaponReloadAnimationState
+struct SQmWeaponAnimationState
 {
-	int m_ObservedAttackTick = -1;
+	struct SObservation
+	{
+		int m_Weapon;
+		int m_PreviousAttackTick;
+		int m_AttackTick;
+		double m_Clock;
+		bool m_Paused;
+		bool m_Predicted;
+		bool m_AnimateSwitch;
+	};
+
+	int m_LastWeapon = -1;
 	int m_AttackWeapon = -1;
 	int m_AttackTuneZone = 0;
-	bool m_PlayReloadAnimation = false;
+	bool m_PlayReload = false;
+	bool m_FacingLeft = false;
 
-	void ObserveAttack(int AttackTick, int Weapon, int TuneZone, bool PlayReloadAnimation)
+	bool Observe(const SObservation &Observation)
 	{
-		if(AttackTick == m_ObservedAttackTick)
-			return;
+		const auto &[Weapon, PreviousAttackTick, AttackTick, Clock, Paused, Predicted, AnimateSwitch] = Observation;
+		if(m_LastClock > Clock)
+			*this = {};
+		if(m_SwitchStart >= 0.0 && (Paused || m_WasPaused))
+			m_SwitchStart += Clock - m_LastClock;
+		m_LastClock = Clock;
+		m_WasPaused = Paused;
+
+		if(m_LastWeapon != Weapon)
+		{
+			m_SwitchStart = AnimateSwitch && !Paused && m_LastWeapon >= 0 ? Clock : -1.0;
+			m_LastWeapon = Weapon;
+			m_AttackWeapon = -1;
+			m_PlayReload = false;
+		}
+		else if(!AnimateSwitch)
+			m_SwitchStart = -1.0;
+
+		if(m_ObservedAttackTick < 0)
+			m_ObservedAttackTick = m_ReloadAttackTick = PreviousAttackTick;
+		const int PreviousObservedTick = m_ObservedAttackTick;
 		m_ObservedAttackTick = AttackTick;
-		m_AttackWeapon = AttackTick > 0 ? Weapon : -1;
-		m_AttackTuneZone = TuneZone;
-		m_PlayReloadAnimation = AttackTick > 0 && PlayReloadAnimation;
+		if(AttackTick == PreviousObservedTick)
+			return false;
+		if(Paused)
+		{
+			// 服务端暂停时同步推进攻击 tick，保持开火相位与选择结果。
+			if(m_AttackWeapon >= 0)
+				m_ReloadAttackTick += static_cast<int64_t>(AttackTick) - PreviousObservedTick;
+			return false;
+		}
+		if(Predicted && m_AttackWeapon == Weapon && absolute(static_cast<int64_t>(AttackTick) - m_ReloadAttackTick) <= 1)
+			return false;
+
+		m_PlayReload = false;
+		m_AttackWeapon = -1;
+		if(AttackTick <= 0 || AttackTick < PreviousObservedTick)
+			return false;
+		m_AttackWeapon = Weapon;
+		m_ReloadAttackTick = AttackTick;
+		m_SwitchStart = -1.0;
+		return true;
 	}
 
-	bool MatchesAttack(int AttackTick, int Weapon) const
+	float SwitchProgress(float Duration) const
 	{
-		return m_PlayReloadAnimation && AttackTick > 0 && AttackTick == m_ObservedAttackTick && Weapon == m_AttackWeapon;
+		if(m_SwitchStart < 0.0)
+			return 1.0f;
+		return std::clamp(static_cast<float>(m_LastClock - m_SwitchStart) / Duration, 0.0f, 1.0f);
 	}
+
+	float ReloadElapsed(float ObservedElapsed, int TickSpeed) const
+	{
+		return std::max(0.0f, ObservedElapsed + static_cast<float>(m_ObservedAttackTick - m_ReloadAttackTick) / TickSpeed);
+	}
+
+private:
+	int m_ObservedAttackTick = -1;
+	int64_t m_ReloadAttackTick = -1;
+	double m_LastClock = -1.0;
+	double m_SwitchStart = -1.0;
+	bool m_WasPaused = false;
 };
 
 template<typename F>
@@ -67,7 +130,7 @@ inline int QmWeaponReloadTicks(float ReloadSeconds, int TickSpeed)
 
 inline bool QmWeaponReloadAnimationEligible(float ReloadSeconds, float DefaultReloadSeconds, int TickSpeed)
 {
-	return ReloadSeconds > 0.0f && DefaultReloadSeconds > 0.0f && ReloadSeconds < DefaultReloadSeconds * 1.5f && QmWeaponReloadTicks(ReloadSeconds, TickSpeed) > 0;
+	return ReloadSeconds >= 0.20f && DefaultReloadSeconds > 0.0f && ReloadSeconds < DefaultReloadSeconds * 1.5f && QmWeaponReloadTicks(ReloadSeconds, TickSpeed) >= 10;
 }
 
 inline float QmWeaponReloadDelaySeconds(const CTuningParams &Tuning, int Weapon)
@@ -109,13 +172,6 @@ inline SQmWeaponReloadRotation QmWeaponReloadRotation(float TimeSinceAttack, flo
 		return {};
 
 	return {true, QmWeaponFlipAngle(TimeSinceAttack / ReloadDuration, FacingLeft)};
-}
-
-inline float QmResolveWeaponAnimationRotation(float WeaponSwitchRotation, const SQmWeaponReloadRotation &ReloadRotation, bool FireOverridesSwitchRotation)
-{
-	if(ReloadRotation.m_Active)
-		return ReloadRotation.m_Angle;
-	return FireOverridesSwitchRotation ? 0.0f : WeaponSwitchRotation;
 }
 
 // Gores 模式自动切锤会让武器在锤子与原武器之间来回切换，每次都播放切换动画会很吵。

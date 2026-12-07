@@ -4,6 +4,7 @@
 #include <base/vmath.h>
 
 #include <game/client/component.h>
+#include <game/map/map_load_task.h>
 #include <game/client/components/envelope_state.h>
 #include <game/mapitems.h>
 
@@ -51,6 +52,8 @@ class CMovingTiles : public CComponent
 {
 	void Reset();
 	bool ShouldRenderMovingWater() const;
+	COptionalMapPreparation m_MapPreparation;
+	CMapLoadTask PrepareMap();
 	std::vector<CQuadData> m_vQuads;
 	bool m_HasAxiomOrGoresOnlyQuads = false;
 	bool m_RenderAbove;

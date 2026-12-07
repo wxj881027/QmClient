@@ -410,51 +410,6 @@ namespace
 
 namespace
 {
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tclient_chat_binds_kaomoji[] = {
-		{Localizable("Cute:"), nullptr, "可爱："},
-		{Localizable("Flip:"), nullptr, "翻转："},
-		{Localizable("Kaomoji"), nullptr, "表情符号"},
-		{Localizable("Lenny:"), nullptr, "Lenny ͡° ͜ʖ ͡°:"},
-		{Localizable("Shrug:"), nullptr, "耸肩："},
-		{Localizable("Unflip:"), nullptr, "取消翻转："},
-	};
-	QM_CARD_SEARCH_REGISTER("deck:tclient-chat-binds-kaomoji", deck_tclient_chat_binds_kaomoji);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tclient_chat_binds_warlist[] = {
-		{Localizable("Add [group] [clan] [reason]:"), nullptr, "添加 [组名] [战队名] [原因]"},
-		{Localizable("Add [group] [name] [reason]:"), nullptr, "添加 [组名] [玩家名] [原因]"},
-		{Localizable("Add team clan:"), nullptr, "添加友好战队："},
-		{Localizable("Add team name:"), nullptr, "添加友好玩家："},
-		{Localizable("Add war clan:"), nullptr, "添加敌对战队："},
-		{Localizable("Add war name:"), nullptr, "添加敌对玩家："},
-		{Localizable("Remove [group] [clan]:"), nullptr, "删除 [组名] [战队名]："},
-		{Localizable("Remove [group] [name]:"), nullptr, "删除 [组名] [玩家名]："},
-		{Localizable("Remove team clan:"), nullptr, "删除友好战队："},
-		{Localizable("Remove team name:"), nullptr, "删除友好玩家："},
-		{Localizable("Remove war clan:"), nullptr, "删除敌对战队"},
-		{Localizable("Remove war name:"), nullptr, "删除敌对玩家："},
-		{Localizable("Warlist"), nullptr, "敌对列表"},
-	};
-	QM_CARD_SEARCH_REGISTER("deck:tclient-chat-binds-warlist", deck_tclient_chat_binds_warlist);
-}
-
-namespace
-{
-	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tclient_chat_binds_other[] = {
-		{Localizable("Mute:"), nullptr, "禁言："},
-		{Localizable("Other"), nullptr, "其他"},
-		{Localizable("Translate ID:"), nullptr, "翻译 ID："},
-		{Localizable("Translate:"), nullptr, "翻译："},
-		{Localizable("Unmute:"), nullptr, "取消禁言："},
-	};
-	QM_CARD_SEARCH_REGISTER("deck:tclient-chat-binds-other", deck_tclient_chat_binds_other);
-}
-
-namespace
-{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_custom[] = {
 		{Localizable("Command"), nullptr, "命令"},
 		{Localizable("Custom"), nullptr, "自定义"},

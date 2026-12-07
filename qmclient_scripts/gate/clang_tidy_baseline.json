@@ -146,8 +146,6 @@
   "src/game/client/QmUi/cards/QmCardCatalogStandard.cpp|-Wunused-variable": 1,
   "src/game/client/QmUi/cards/QmCardCatalogStandard.cpp|clang-analyzer-deadcode.DeadStores": 1,
   "src/game/client/QmUi/cards/QmCardCatalogTClient.cpp|-Wshadow-uncaptured-local": 1,
-  "src/game/client/QmUi/cards/QmCardCatalogTClientChatBinds.cpp|-Wshadow-uncaptured-local": 1,
-  "src/game/client/QmUi/cards/QmCardCatalogTClientChatBinds.cpp|-Wunused-variable": 1,
   "src/game/client/QmUi/cards/QmCardCatalogTClientConfigs.cpp|-Wshadow-uncaptured-local": 3,
   "src/game/client/QmUi/cards/QmCardCatalogTClientConfigs.cpp|-Wsign-compare": 1,
   "src/game/client/QmUi/cards/QmCardCatalogTClientConfigs.cpp|-Wunused-variable": 1,

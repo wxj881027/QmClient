@@ -36,5 +36,5 @@
 
 ## 相关
 
-- [敌对名单聊天绑定](deck:tclient-chat-binds-warlist)
+- [绑定菜单编辑器](deck:tclient-bind-wheel-editor)
 - [Tee 外发光](deck:tee-glow)

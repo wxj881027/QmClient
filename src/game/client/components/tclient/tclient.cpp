@@ -1778,6 +1778,8 @@ void CTClient::CheckWaterFall()
 
 void CTClient::CheckFriendOnline()
 {
+	if(Client()->State() == IClient::STATE_CONNECTING || Client()->State() == IClient::STATE_LOADING)
+		return;
 	const int Enabled = g_Config.m_QmFriendOnlineNotify;
 	const int IgnoreClanSetting = g_Config.m_ClFriendsIgnoreClan;
 	const uint64_t FriendRevision = GameClient()->Friends()->Revision();

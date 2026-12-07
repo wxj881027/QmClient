@@ -2287,6 +2287,8 @@ protected:
 	// found in menus.cpp
 	void Render();
 	void RenderPopupFullscreen(CUIRect Screen);
+	CUIElement m_ConnectionPopupText;
+	CUIElement m_LoadingPopupText;
 	void RenderPopupConnecting(CUIRect Screen);
 	void RenderPopupLoading(CUIRect Screen);
 #if defined(CONF_VIDEORECORDER)
@@ -2936,14 +2938,12 @@ public:
 
 	std::vector<CGhostItem> m_vGhosts;
 
-	std::chrono::nanoseconds m_GhostPopulateStartTime{0};
-
-	// QmClient: 当前正在扫描的影子目录（ghosts 根目录或其 rank_ghost 子目录）
-	char m_aGhostScanDir[IO_MAX_PATH_LENGTH] = "";
-	bool m_GhostScanIsRankDir = false;
-	int m_GhostScanStorageType = IStorage::TYPE_ALL;
+	class CGhostListLoadJob;
+	std::shared_ptr<CGhostListLoadJob> m_pGhostListLoadJob;
 
 	void GhostlistPopulate();
+	void PollGhostlist();
+	void CancelGhostlistLoad();
 	CGhostItem *GetOwnGhost();
 	bool UpdateOwnGhost(CGhostItem Item);
 	void DeleteGhostItem(int Index);
@@ -3527,8 +3527,6 @@ private:
 	friend class SettingsDependentRows;
 	CMenusStart m_MenusStart;
 
-	static int GhostlistFetchCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser);
-
 	// found in menus_ingame.cpp
 	void RenderInGameNetwork(CUIRect MainView);
 	void RenderGhost(CUIRect MainView);
@@ -3556,7 +3554,6 @@ private:
 	float LayoutTClientFinishNameCard(const qm_card_catalog::SQmCardBuildContext &Ctx, CUIRect &Content, bool Render);
 
 	qm_card_catalog::STClientCardResult RunTClientBindWheelCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
-	qm_card_catalog::STClientCardResult RunTClientChatBindsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientWarListCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientStatusBarCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientProfilesCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
@@ -3601,7 +3598,6 @@ private:
 	bool PrewarmSettingsPageResources(int Page, int Tab, const CUIRect &ContentView);
 	bool PrewarmSettingsAssetResources();
 	void RenderSettingsTClientBindWheel(CUIRect MainView, bool PrewarmOnly = false);
-	void RenderSettingsTClientChatBinds(CUIRect MainView, bool PrewarmOnly);
 	void RenderSettingsTClientWarList(CUIRect MainView, bool PrewarmOnly);
 	void AppendTClientDeveloperCard(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void AppendDdnetContributorCard(std::vector<SSettingsCardDefinition> &vCards, const SSettingsContentMetrics &Metrics, bool ReadOnly);

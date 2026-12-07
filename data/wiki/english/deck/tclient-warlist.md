@@ -36,5 +36,5 @@ The search above the entries list filters by name, clan and group name; the arro
 
 ## Related
 
-- [Warlist chat binds](deck:tclient-chat-binds-warlist)
+- [Bind menu editor](deck:tclient-bind-wheel-editor)
 - [Tee glow](deck:tee-glow)

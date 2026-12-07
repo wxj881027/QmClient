@@ -8,6 +8,9 @@ namespace qm_tclient_menu
 {
 	inline int CanonicalizePersistedTClientTab(int Tab)
 	{
+		constexpr int LEGACY_STATUS_BAR_TAB = 4;
+		if(Tab == LEGACY_STATUS_BAR_TAB)
+			return qm_tclient_cards::TCLIENT_TAB_STATUSBAR;
 		if(Tab < 0 || Tab >= qm_tclient_cards::NUMBER_OF_TCLIENT_TABS)
 			return qm_tclient_cards::TCLIENT_TAB_SETTINGS;
 		return Tab;

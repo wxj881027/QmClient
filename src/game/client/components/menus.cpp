@@ -6470,6 +6470,8 @@ void CMenus::InitDemoRenderInputs()
 
 void CMenus::RenderPopupConnecting(CUIRect Screen)
 {
+	if(!m_ConnectionPopupText.IsRegistered())
+		m_ConnectionPopupText.Init(Ui(), 3);
 	const float FontSize = 20.0f;
 
 	CUIRect Box, Label;
@@ -6478,14 +6480,14 @@ void CMenus::RenderPopupConnecting(CUIRect Screen)
 	Box.Margin(20.0f, &Box);
 
 	Box.HSplitTop(24.0f, &Label, &Box);
-	Ui()->DoLabel(&Label, Localize("Connecting to"), 24.0f, TEXTALIGN_MC);
+	Ui()->DoLabelStreamed(*m_ConnectionPopupText.Rect(0), &Label, Localize("Connecting to"), 24.0f, TEXTALIGN_MC);
 
 	Box.HSplitTop(20.0f, nullptr, &Box);
 	Box.HSplitTop(24.0f, &Label, &Box);
 	SLabelProperties Props;
 	Props.m_MaxWidth = Label.w;
 	Props.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Label, Client()->ConnectAddressString(), FontSize, TEXTALIGN_MC, Props);
+	Ui()->DoLabelStreamed(*m_ConnectionPopupText.Rect(1), &Label, Client()->ConnectAddressString(), FontSize, TEXTALIGN_MC, Props);
 
 	if(time_get() - Client()->StateStartTime() > time_freq())
 	{
@@ -6514,9 +6516,9 @@ void CMenus::RenderPopupConnecting(CUIRect Screen)
 			SLabelProperties ConnectivityLabelProps;
 			ConnectivityLabelProps.m_MaxWidth = Label.w;
 			if(TextRender()->TextWidth(FontSize, pConnectivityLabel) > Label.w)
-				Ui()->DoLabel(&Label, pConnectivityLabel, FontSize, TEXTALIGN_ML, ConnectivityLabelProps);
+				Ui()->DoLabelStreamed(*m_ConnectionPopupText.Rect(2), &Label, pConnectivityLabel, FontSize, TEXTALIGN_ML, ConnectivityLabelProps);
 			else
-				Ui()->DoLabel(&Label, pConnectivityLabel, FontSize, TEXTALIGN_MC);
+				Ui()->DoLabelStreamed(*m_ConnectionPopupText.Rect(2), &Label, pConnectivityLabel, FontSize, TEXTALIGN_MC);
 		}
 	}
 
@@ -6535,6 +6537,8 @@ void CMenus::RenderPopupConnecting(CUIRect Screen)
 
 void CMenus::RenderPopupLoading(CUIRect Screen)
 {
+	if(!m_LoadingPopupText.IsRegistered())
+		m_LoadingPopupText.Init(Ui(), 3);
 	char aTitle[256];
 	char aLabel1[128];
 	char aLabel2[128];
@@ -6609,11 +6613,11 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 	Box.Margin(20.0f, &Box);
 
 	Box.HSplitTop(24.0f, &Label, &Box);
-	Ui()->DoLabel(&Label, aTitle, 24.0f, TEXTALIGN_MC);
+	Ui()->DoLabelStreamed(*m_LoadingPopupText.Rect(0), &Label, aTitle, 24.0f, TEXTALIGN_MC);
 
 	Box.HSplitTop(20.0f, nullptr, &Box);
 	Box.HSplitTop(24.0f, &Label, &Box);
-	Ui()->DoLabel(&Label, aLabel1, FontSize, TEXTALIGN_MC);
+	Ui()->DoLabelStreamed(*m_LoadingPopupText.Rect(1), &Label, aLabel1, FontSize, TEXTALIGN_MC);
 
 	if(aLabel2[0] != '\0')
 	{
@@ -6622,9 +6626,9 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 		SLabelProperties ExtraTextProps;
 		ExtraTextProps.m_MaxWidth = Label.w;
 		if(TextRender()->TextWidth(FontSize, aLabel2) > Label.w)
-			Ui()->DoLabel(&Label, aLabel2, FontSize, TEXTALIGN_ML, ExtraTextProps);
+			Ui()->DoLabelStreamed(*m_LoadingPopupText.Rect(2), &Label, aLabel2, FontSize, TEXTALIGN_ML, ExtraTextProps);
 		else
-			Ui()->DoLabel(&Label, aLabel2, FontSize, TEXTALIGN_MC);
+			Ui()->DoLabelStreamed(*m_LoadingPopupText.Rect(2), &Label, aLabel2, FontSize, TEXTALIGN_MC);
 	}
 
 	if(Client()->MapDownloadTotalsize() > 0)
@@ -7122,7 +7126,7 @@ int CMenus::IdleRenderFrameRate() const
 	if(time_get_nanoseconds() - m_LastMenuInteractionTime < MENU_IDLE_INTERACTION_GRACE_TIME)
 		return 0;
 
-	return maximum(MENU_IDLE_REFRESH_RATE, g_Config.m_GfxScreenRefreshRate);
+	return maximum(MENU_IDLE_REFRESH_RATE, Graphics()->ScreenRefreshRate());
 }
 
 CMenus::SSettingsScrollRegionFrame CMenus::BeginSettingsScrollRegion(CScrollRegion &ScrollRegion, CUIRect *pView, const CScrollRegionParams &Params, float PreviousOffsetY)
@@ -7280,25 +7284,20 @@ bool CMenus::SetSettingsPageFromCardTab(const char *pTab)
 		g_Config.m_UiSettingsPage = SETTINGS_CONTROLS;
 		m_MenusSettingsControls.SetTab(CMenusSettingsControls::ETab::CFG_EDITOR);
 	}
-	else if(str_comp(pTab, "tclient-bind-wheel") == 0)
+	else if(str_comp(pTab, "tclient-bind-wheel") == 0 || str_comp(pTab, "tclient-chat-binds") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 1;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_BINDWHEEL;
 	}
 	else if(str_comp(pTab, "tclient-warlist") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 2;
-	}
-	else if(str_comp(pTab, "tclient-chat-binds") == 0)
-	{
-		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 3;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_WARLIST;
 	}
 	else if(str_comp(pTab, "tclient-status-bar") == 0)
 	{
 		g_Config.m_UiSettingsPage = SETTINGS_TCLIENT;
-		m_TClientSettingsTab = 4;
+		m_TClientSettingsTab = qm_tclient_cards::TCLIENT_TAB_STATUSBAR;
 	}
 	else if(str_comp(pTab, "tclient-info") == 0)
 	{

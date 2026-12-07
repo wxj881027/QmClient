@@ -2,6 +2,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "mapimages.h"
 
+#include <engine/shared/datafile.h>
+
 #include <base/dbg.h>
 #include <base/log.h>
 #include <base/math.h>
@@ -289,7 +291,7 @@ void CMapImages::CancelImageLoad()
 
 void CMapImages::AdvanceImageLoad()
 {
-	if(m_ImageLoad.Resume())
+	if(Graphics()->IsIdle() && m_ImageLoad.Resume())
 		m_ImageLoad = {};
 }
 
@@ -305,7 +307,7 @@ void CMapImages::Unload()
 	m_Count = 0;
 }
 
-CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
+CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath)
 {
 	int Start;
 	pMap->GetType(MAPITEMTYPE_IMAGE, &Start, &m_Count);
@@ -364,6 +366,7 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
 		return Engine()->TryAddJob(pJob);
 	};
 
+	std::shared_ptr<CDataFileReader> pEmbeddedMap;
 	// load new textures
 	for(int i = 0; i < m_Count; i++)
 	{
@@ -454,25 +457,31 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live)
 			const int FileDataSize = pMap->GetDataSize(ImageItem->m_ImageData);
 			char aTexName[IO_MAX_PATH_LENGTH];
 			str_format(aTexName, sizeof(aTexName), "embedded: %s", pName);
-			if(Live && FileDataSize > 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)FileDataSize >= ImageDataSize)
+			if(Live)
 			{
-				Decode = TryStartMapImageDecode([&] {
-					auto pJob = std::make_shared<CMapImageDecodeJob>(nullptr, aTexName, Trace);
-					pJob->m_MaxDimension = MaxTextureDimension;
-					CPerfTimer ReadTimer(Trace);
-					if(pMap->ReadCompressedData(ImageItem->m_ImageData, pJob->m_vCompressed))
-					{
+				if(FileDataSize > 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)FileDataSize >= ImageDataSize)
+				{
+					Decode = TryStartMapImageDecode([&] {
+						if(!pEmbeddedMap)
+							pEmbeddedMap = std::make_shared<CDataFileReader>();
+						auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aTexName, Trace);
+						pJob->m_MaxDimension = MaxTextureDimension;
+						pJob->m_pEmbeddedMap = pEmbeddedMap;
+						pJob->m_MapPath = MapPath;
+						pJob->m_MapDataIndex = ImageItem->m_ImageData;
+						CombinedReadDecode = true;
 						pJob->m_Image = std::move(ImageInfo);
-						pJob->m_UncompressedSize = FileDataSize;
-					}
-					else
-						pJob.reset();
-					ReadMs = ReadTimer.ElapsedMs();
-					return pJob;
-				},
-					SubmitDecode);
+						return pJob;
+					},
+						SubmitDecode);
+				}
+				else
+				{
+					log_error("mapimages", "Failed to load embedded map image %d: invalid pixel data size.", i);
+					ShowWarning = true;
+				}
 			}
-			if(Decode.m_Result == EDecodeStart::NO_JOB)
+			else
 			{
 				CPerfTimer Timer(Trace);
 				ImageInfo.m_pData = static_cast<uint8_t *>(pMap->GetData(ImageItem->m_ImageData));
@@ -560,10 +569,8 @@ void CMapImages::OnMapLoad()
 	// 已经开始的实体纹理预热；若此前被配置切换取消，这里按当前游戏信息重新启动。
 	PrewarmEntities();
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
-	m_ImageLoad = LoadMapImages(pLayers, pMap, Live);
-	if(Live)
-		AdvanceImageLoad();
-	else
+	m_ImageLoad = LoadMapImages(pLayers, pMap, Live, Client()->GetCurrentMapPath());
+	if(!Live)
 		m_ImageLoad.Finish();
 }
 
@@ -1240,6 +1247,8 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 
 void CMapImages::AdvanceEntitiesPrewarm()
 {
+	if(!Graphics()->IsIdle())
+		return;
 	if(m_QmEntityPrewarmState == EQmEntityPrewarmState::NONE ||
 		m_QmEntityPrewarmState == EQmEntityPrewarmState::COMPLETE ||
 		m_QmEntityPrewarmState == EQmEntityPrewarmState::FAILED)
@@ -1254,9 +1263,7 @@ void CMapImages::AdvanceEntitiesPrewarm()
 	const int64_t NowNs = time_get_nanoseconds().count();
 	if(NowNs < m_QmEntityPrewarmNextStepNs)
 		return;
-	int RefreshRate = Graphics() != nullptr ? Graphics()->ScreenRefreshRate() : 0;
-	if(!in_range(RefreshRate, 1, 1000))
-		RefreshRate = in_range(g_Config.m_GfxScreenRefreshRate, 1, 1000) ? g_Config.m_GfxScreenRefreshRate : 60;
+	const int RefreshRate = std::max(60, Graphics()->ScreenRefreshRate());
 	(void)AdvanceEntitiesPrewarmStep();
 	m_QmEntityPrewarmNextStepNs = NowNs + 1000000000LL / RefreshRate;
 }
