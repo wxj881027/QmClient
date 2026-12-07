@@ -173,7 +173,9 @@ void CGLSLCompiler::ParseLine(std::string &Line, const char *pReadLine, EGLSLSha
 
 					if(str_comp(aTmpStr, "noperspective") == 0)
 					{
-						// GLES does not support noperspective. Drop it to use the default (smooth) inexplicitly because shaders fail to compile on iOS otherwise.
+						// GLES 两端的插值限定符必须相同，去掉 noperspective 时也要去掉相邻的 centroid。
+						if(const char *pCentroidEnd = str_startswith(str_skip_whitespaces_const(pBuff), "centroid"))
+							pBuff = pCentroidEnd;
 						Line.append(pBuff);
 						return;
 					}

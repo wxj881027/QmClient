@@ -7089,9 +7089,6 @@ Gradient horizontal position
 Gradient range
 == 渐变范围
 
-Gradient settings
-== 渐变设置
-
 Gradient type
 == 渐变类型
 
@@ -11006,6 +11003,9 @@ Outgoing translation target language code
 
 Outline
 == 描边
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == 轮廓全局透明度
@@ -24306,6 +24306,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == 按 Esc 或 Tab 关闭…
+
+[Important alert message]
+Tap to dismiss…
+== 轻触关闭…
 
 [Ingame controller mode]
 Absolute

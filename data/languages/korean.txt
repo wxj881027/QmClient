@@ -6924,9 +6924,6 @@ Gradient horizontal position
 Gradient range
 == 그라데이션 범위
 
-Gradient settings
-== 그라데이션 설정
-
 Gradient type
 == 그라데이션 유형
 
@@ -10718,6 +10715,9 @@ Outgoing translation target language code
 
 Outline
 == 외곽선
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == 외곽선 전체 불투명도
@@ -19793,6 +19793,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Esc 또는 Tab을 눌러 닫으십시오…
+
+[Important alert message]
+Tap to dismiss…
+== 눌러서 닫기…
 
 [Ingame controller mode]
 Absolute

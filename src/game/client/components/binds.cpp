@@ -7,6 +7,7 @@
 #include <base/log.h>
 #include <base/system.h>
 
+#include <engine/client/keyboard.h>
 #include <engine/config.h>
 #include <engine/console.h>
 #include <engine/graphics.h>
@@ -634,7 +635,7 @@ void CBinds::GetKeyBindName(int Key, int ModifierMask, char *pBuf, size_t BufSiz
 			str_append(pBuf, "+", BufSize);
 		}
 	}
-	str_append(pBuf, Input()->KeyName(Key), BufSize);
+	str_append(pBuf, KeyName(Key), BufSize);
 }
 
 std::optional<std::string> CBinds::GetKeyBindCommand(const CBindSlot &Slot, size_t MaxBytes) const

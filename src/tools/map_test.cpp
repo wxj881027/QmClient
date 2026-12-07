@@ -3,7 +3,7 @@
 #include <base/os.h>
 #include <base/system.h>
 
-#include <engine/shared/datafile.h>
+#include <engine/shared/map.h>
 #include <engine/shared/uuid_manager.h>
 #include <engine/storage.h>
 
@@ -13,28 +13,28 @@ static int TestMap(const char *pMapPath, bool CalcHashes, IStorage *pStorage)
 {
 	log_info(TOOL_NAME, "Testing map '%s'...", pMapPath);
 
-	CDataFileReader Reader;
-	if(!Reader.Open(pStorage, pMapPath, IStorage::TYPE_ABSOLUTE))
+	CMap Map(pStorage);
+	if(!Map.Load(pMapPath, IStorage::TYPE_ABSOLUTE))
 	{
 		log_error(TOOL_NAME, "Failed to open map '%s' for reading", pMapPath);
 		return -1;
 	}
 
 	char aSha256Str[SHA256_MAXSTRSIZE];
-	sha256_str(Reader.Sha256(), aSha256Str, sizeof(aSha256Str));
-	log_info(TOOL_NAME, "File size: %d", Reader.Size());
+	sha256_str(Map.Sha256(), aSha256Str, sizeof(aSha256Str));
+	log_info(TOOL_NAME, "File size: %d", Map.Size());
 	log_info(TOOL_NAME, "File SHA256: %s", aSha256Str);
-	log_info(TOOL_NAME, "File CRC32: %08x", Reader.Crc());
-	log_info(TOOL_NAME, "Num items: %d", Reader.NumItems());
-	log_info(TOOL_NAME, "Num data: %d", Reader.NumData());
+	log_info(TOOL_NAME, "File CRC32: %08x", Map.Crc());
+	log_info(TOOL_NAME, "Num items: %d", Map.NumItems());
+	log_info(TOOL_NAME, "Num data: %d", Map.NumData());
 
-	for(int Index = 0; Index < Reader.NumItems(); Index++)
+	for(int Index = 0; Index < Map.NumItems(); Index++)
 	{
 		log_info(TOOL_NAME, "Item %d:", Index);
 
 		int Type, Id;
 		CUuid Uuid;
-		const void *pItem = Reader.GetItem(Index, &Type, &Id, &Uuid);
+		const void *pItem = Map.GetReader()->GetItem(Index, &Type, &Id, &Uuid);
 
 		log_info(TOOL_NAME, "  Type: %d", Type);
 		log_info(TOOL_NAME, "  ID: %d", Id);
@@ -42,7 +42,7 @@ static int TestMap(const char *pMapPath, bool CalcHashes, IStorage *pStorage)
 		FormatUuid(Uuid, aUuidStr, sizeof(aUuidStr));
 		log_info(TOOL_NAME, "  UUID: %s", aUuidStr);
 
-		const int Size = Reader.GetItemSize(Index);
+		const int Size = Map.GetItemSize(Index);
 		log_info(TOOL_NAME, "  Size: %d bytes", Size);
 
 		if(CalcHashes)
@@ -53,12 +53,12 @@ static int TestMap(const char *pMapPath, bool CalcHashes, IStorage *pStorage)
 		}
 	}
 
-	for(int Index = 0; Index < Reader.NumData(); Index++)
+	for(int Index = 0; Index < Map.NumData(); Index++)
 	{
 		log_info(TOOL_NAME, "Data %d:", Index);
 
-		const void *pData = Reader.GetData(Index);
-		const int Size = Reader.GetDataSize(Index);
+		const void *pData = Map.GetData(Index);
+		const int Size = Map.GetDataSize(Index);
 		log_info(TOOL_NAME, "  Size: %d bytes", Size);
 		if(pData == nullptr)
 		{
@@ -71,10 +71,9 @@ static int TestMap(const char *pMapPath, bool CalcHashes, IStorage *pStorage)
 			log_info(TOOL_NAME, "  Data (SHA256): %s", aSha256Str);
 		}
 
-		Reader.UnloadData(Index);
+		Map.UnloadData(Index);
 	}
 
-	Reader.Close();
 	log_info(TOOL_NAME, "Tested map '%s' successfully", pMapPath);
 	return 0;
 }
@@ -83,6 +82,8 @@ int main(int argc, const char **argv)
 {
 	const CCmdlineFix CmdlineFix(&argc, &argv);
 	log_set_global_logger_default();
+	if(ILogger *pLogger = log_get_scope_logger())
+		pLogger->SetFilter(CLogFilter{LEVEL_DEBUG});
 
 	const char *pMapPath;
 	bool CalcHashes;

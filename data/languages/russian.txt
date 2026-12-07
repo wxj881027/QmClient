@@ -6924,9 +6924,6 @@ Gradient horizontal position
 Gradient range
 == Размер градиента
 
-Gradient settings
-== Настройки градиента
-
 Gradient type
 == Тип градиента
 
@@ -10718,6 +10715,9 @@ Outgoing translation target language code
 
 Outline
 == Контур
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == Глобальная непрозрачность контуров
@@ -19793,6 +19793,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Нажмите Esc или Tab, чтобы закрыть…
+
+[Important alert message]
+Tap to dismiss…
+== Нажмите, чтобы отклонить…
 
 [Ingame controller mode]
 Absolute

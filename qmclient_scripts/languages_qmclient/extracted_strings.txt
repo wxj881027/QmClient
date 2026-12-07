@@ -2361,7 +2361,6 @@ Gradient color
 Gradient direction
 Gradient horizontal position
 Gradient range
-Gradient settings
 Gradient type
 Gradient vertical position
 Graphics
@@ -3667,6 +3666,7 @@ Others only
 Outgoing language
 Outgoing translation target language code
 Outline
+Outline color count
 Outline global opacity
 Outline opacity
 Outline where freeze, deep freeze and death tiles take effect
@@ -7732,6 +7732,7 @@ Zoom to current mouse target
 [Hammer Mode]	Rotate with cursor like gun
 [Hertz]	Hz
 [Important alert message]	Press Esc or Tab to dismiss…
+[Important alert message]	Tap to dismiss…
 [Ingame controller mode]	Absolute
 [Ingame controller mode]	Relative
 [Outlines]	Width

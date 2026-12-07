@@ -6924,9 +6924,6 @@ Gradient horizontal position
 Gradient range
 == Gradyan boyutu
 
-Gradient settings
-== Gradyan ayarları
-
 Gradient type
 == Gradyan türü
 
@@ -10718,6 +10715,9 @@ Outgoing translation target language code
 
 Outline
 == Ana hat
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == Kontur genel opaklığı
@@ -19793,6 +19793,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Kapatmak için Esc veya Sekme tuşuna basın…
+
+[Important alert message]
+Tap to dismiss…
+== Kapatmak için dokun…
 
 [Ingame controller mode]
 Absolute

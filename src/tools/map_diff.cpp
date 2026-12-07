@@ -33,7 +33,13 @@ static bool DiffTileLayer(std::unique_ptr<IEngineMap> apMaps[2], const char **pM
 	const T *apTile[2];
 	for(int i = 0; i < 2; ++i)
 	{
-		apTile[i] = (const T *)apMaps[i]->GetData(aData[i]);
+		apTile[i] = static_cast<const T *>(apMaps[i]->GetData(aData[i]));
+		if(apTile[i] != nullptr && (Width <= 0 || Height <= 0 ||
+			   static_cast<uint64_t>(Width) * Height > static_cast<size_t>(apMaps[i]->GetDataSize(aData[i])) / sizeof(T)))
+		{
+			dbg_msg("map_diff", "invalid tile layer dimensions in \"%s\"", pMapNames[i]);
+			return false;
+		}
 	}
 
 	if(apTile[0] == nullptr || apTile[1] == nullptr)
@@ -43,8 +49,13 @@ static bool DiffTileLayer(std::unique_ptr<IEngineMap> apMaps[2], const char **pM
 			if(apTile[i] == nullptr)
 				dbg_msg("map_diff", "invalid tile layer data in \"%s\"", pMapNames[i]);
 		}
-		// Layers that are invalid in both maps are ignored.
-		return apTile[0] == apTile[1];
+		const bool BothInvalid = apTile[0] == nullptr && apTile[1] == nullptr;
+		for(int i = 0; i < 2; ++i)
+		{
+			if(aData[i] >= 0 && aData[i] < apMaps[i]->NumData())
+				apMaps[i]->UnloadData(aData[i]);
+		}
+		return BothInvalid;
 	}
 
 	for(int y = 0; y < Height; y++)
@@ -67,7 +78,7 @@ static bool Process(IStorage *pStorage, const char **pMapNames)
 
 	for(int i = 0; i < 2; ++i)
 	{
-		apMaps[i].reset(CreateEngineMap());
+		apMaps[i].reset(CreateEngineMap(pStorage));
 		if(!apMaps[i]->Load(pMapNames[i], IStorage::TYPE_ABSOLUTE))
 		{
 			dbg_msg("map_diff", "error opening map '%s'", pMapNames[i]);
@@ -88,44 +99,30 @@ static bool Process(IStorage *pStorage, const char **pMapNames)
 		return false;
 	}
 
-	for(int j = 0; j < aLayersNum[0]; ++j)
-	{
-		for(int i = 0; i < 2; ++i)
-		{
-			CMapItemLayer *pItem = (CMapItemLayer *)apMaps[i]->GetItem(aStart[i] + j);
-			if(pItem->m_Type != LAYERTYPE_TILES)
-				continue;
-			const CMapItemLayerTilemap *pTilemap = (CMapItemLayerTilemap *)pItem;
-			if(pTilemap->m_Version < 4 ||
-				pTilemap->m_Width <= 0 || pTilemap->m_Height <= 0)
-				continue;
-
-			if(apMaps[i]->GetData(pTilemap->m_Data) == nullptr)
-				continue; // invalid data is reported when the layer is compared
-		}
-	}
-
 	// compare
 	for(int j = 0; j < aLayersNum[0]; ++j)
 	{
 		CMapItemLayer *apItem[2];
 		for(int i = 0; i < 2; ++i)
-			apItem[i] = (CMapItemLayer *)apMaps[i]->GetItem(aStart[i] + j);
+		{
+			const int Size = apMaps[i]->GetItemSize(aStart[i] + j);
+			if(Size < static_cast<int>(sizeof(CMapItemLayer)))
+				return false;
+			apItem[i] = static_cast<CMapItemLayer *>(apMaps[i]->GetItem(aStart[i] + j));
+			if(apItem[i]->m_Type == LAYERTYPE_TILES && Size < static_cast<int>(sizeof(CMapItemLayerTilemap)))
+				return false;
+		}
 
 		if(apItem[0]->m_Type != LAYERTYPE_TILES || apItem[1]->m_Type != LAYERTYPE_TILES)
 			continue;
 
 		CMapItemLayerTilemap *apTilemap[2];
-		char aaName[2][12];
+		char aaName[2][sizeof(CMapItemLayerTilemap{}.m_aName)];
 
 		for(int i = 0; i < 2; ++i)
 		{
 			apTilemap[i] = (CMapItemLayerTilemap *)apItem[i];
-			// Tilemaps with version <= 2 do not have a name yet.
-			if(apTilemap[i]->m_Version <= 2)
-				aaName[i][0] = '\0';
-			else
-				IntsToStr(apTilemap[i]->m_aName, std::size(apTilemap[i]->m_aName), aaName[i], std::size(aaName[i]));
+			IntsToStr(apTilemap[i]->m_aName, std::size(apTilemap[i]->m_aName), aaName[i], std::size(aaName[i]));
 		}
 
 		const int PhysicsLayerFlags = TILESLAYERFLAG_TELE | TILESLAYERFLAG_SPEEDUP | TILESLAYERFLAG_FRONT | TILESLAYERFLAG_SWITCH | TILESLAYERFLAG_TUNE;

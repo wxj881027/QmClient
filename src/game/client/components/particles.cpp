@@ -40,8 +40,7 @@ void CParticles::OnReset()
 	m_aParticles[MAX_PARTICLES - 1].m_NextPart = -1;
 	m_FirstFree = 0;
 
-	for(int &FirstPart : m_aFirstPart)
-		FirstPart = -1;
+	std::fill(std::begin(m_aFirstPart), std::end(m_aFirstPart), -1);
 }
 
 bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
@@ -201,7 +200,7 @@ void CParticles::OnInit()
 void CParticles::RenderGroup(int Group)
 {
 	const bool IsExtraGroup = Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA;
-	if((IsExtraGroup && !GameClient()->m_ExtrasSkinLoaded) || (!IsExtraGroup && !GameClient()->m_ParticlesSkinLoaded))
+	if((IsExtraGroup && !GameClient()->m_ExtrasSkin.m_Loaded) || (!IsExtraGroup && !GameClient()->m_ParticlesSkin.m_Loaded))
 		return;
 	IGraphics::CTextureHandle *aParticles = GameClient()->m_ParticlesSkin.m_aSpriteParticles;
 	int FirstParticleOffset = SPRITE_PART_SLICE;

@@ -1271,9 +1271,6 @@ Initializing map logic
 Sending initial client info
 == Enviando información inicial do cliente
 
-Uploading map data to GPU
-== Cargando datos do mapa á GPU
-
 Getting game info
 == Obtendo información da partida
 
@@ -3387,4 +3384,23 @@ Changing name to %s near finish
 
 [translate]
 %s to %s failed: %s
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
+Initializing layers
+== 
+
+Credits
+== 
+
+Join
+== 
+
+'%s' not bound.
+== 
+
+Press '%s' to show cursor.
 == 

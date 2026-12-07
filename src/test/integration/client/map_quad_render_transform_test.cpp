@@ -29,7 +29,6 @@ namespace
 		void TrianglesBegin() override {}
 		void TrianglesEnd() override {}
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
-		void SetColorVertex(const CColorVertex *, size_t) override {}
 		void QuadsDrawFreeform(const CFreeformItem *pItems, int Num) override
 		{
 			ASSERT_EQ(Num, 1);

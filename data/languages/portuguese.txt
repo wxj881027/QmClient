@@ -6924,9 +6924,6 @@ Gradient horizontal position
 Gradient range
 == Dimensão do gradiente
 
-Gradient settings
-== Configurações do gradiente
-
 Gradient type
 == Tipo de gradiente
 
@@ -10718,6 +10715,9 @@ Outgoing translation target language code
 
 Outline
 == Contorno
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == Opacidade global do contorno
@@ -19793,6 +19793,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Carrega Esc ou Tab para dispensar…
+
+[Important alert message]
+Tap to dismiss…
+== Toque para fechar…
 
 [Ingame controller mode]
 Absolute

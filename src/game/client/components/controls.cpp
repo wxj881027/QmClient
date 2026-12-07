@@ -41,8 +41,7 @@ void CControls::OnReset()
 	m_FastInputHookAction = false;
 	m_FastInputFireAction = false;
 
-	for(int &AmmoCount : m_aAmmoCount)
-		AmmoCount = 0;
+	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
 
 	m_LastSendTime = 0;
 }
@@ -57,8 +56,7 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset)
 
 void CControls::OnPlayerDeath()
 {
-	for(int &AmmoCount : m_aAmmoCount)
-		AmmoCount = 0;
+	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
 }
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)

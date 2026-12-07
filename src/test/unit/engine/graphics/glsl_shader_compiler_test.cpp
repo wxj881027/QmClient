@@ -114,3 +114,13 @@ TEST(GlslLegacyCompiler, RepeatedLinesAndTargetChangesDoNotReusePreviousScanStat
 	EXPECT_EQ(Second, "vec4 Color;");
 	EXPECT_EQ(Third, "texture3D(v, uv)");
 }
+
+TEST(GlslLegacyCompiler, GlesRemovesCentroidAlongWithNoperspective)
+{
+	CGLSLCompiler Compiler(3, 0, 0, true, 0.0f);
+	std::string Vertex, Fragment;
+	Compiler.ParseLine(Vertex, "noperspective centroid out vec3 TexCoord;", GLSL_SHADER_COMPILER_TYPE_VERTEX);
+	Compiler.ParseLine(Fragment, "noperspective in vec3 TexCoord;", GLSL_SHADER_COMPILER_TYPE_FRAGMENT);
+	EXPECT_EQ(Vertex, " out vec3 TexCoord;");
+	EXPECT_EQ(Fragment, " in vec3 TexCoord;");
+}

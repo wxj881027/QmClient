@@ -106,7 +106,7 @@ with open("src/engine/client/keynames.cpp", "w", encoding="utf-8") as f:
 	print("", file=f)
 	print("/**", file=f)
 	print(
-		" * Do not use directly! Use the @link IInput::KeyName @endlink function.",
+		" * Do not use directly! Use the @link KeyName @endlink function.",
 		file=f,
 	)
 	print(" */", file=f)
@@ -124,7 +124,7 @@ with open("src/engine/client/keynames.h", "w", encoding="utf-8") as f:
 	print("", file=f)
 	print("/**", file=f)
 	print(
-		" * Do not use directly! Use the @link IInput::KeyName @endlink function.",
+		" * Do not use directly! Use the @link KeyName @endlink function.",
 		file=f,
 	)
 	print(" */", file=f)

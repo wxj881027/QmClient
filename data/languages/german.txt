@@ -6924,9 +6924,6 @@ Gradient horizontal position
 Gradient range
 == Verlaufsgröße
 
-Gradient settings
-== Verlaufseinstellungen
-
 Gradient type
 == Verlaufstyp
 
@@ -10718,6 +10715,9 @@ Outgoing translation target language code
 
 Outline
 == Umriss
+
+Outline color count
+== Outline color count
 
 Outline global opacity
 == Globale Deckkraft der Umrisse
@@ -19793,6 +19793,10 @@ Hz
 [Important alert message]
 Press Esc or Tab to dismiss…
 == Drücke Esc oder Tab, um zu schließen…
+
+[Important alert message]
+Tap to dismiss…
+== Tippen zum Schließen…
 
 [Ingame controller mode]
 Absolute

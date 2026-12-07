@@ -59,6 +59,13 @@ bool CHttpRequestEmscripten::ConfigureAndRun()
 		return false;
 	}
 
+	if(!str_startswith(m_aUrl, "https://") &&
+		(!(m_AllowInsecureProtocol || g_Config.m_HttpAllowInsecure) || !str_startswith(m_aUrl, "http://")))
+	{
+		log_error("http", "unsupported protocol: %s", m_aUrl);
+		return false;
+	}
+
 	HeaderString("User-Agent", USER_AGENT_STRING);
 
 	if(m_Type == REQUEST::POST_JSON)
@@ -94,8 +101,8 @@ bool CHttpRequestEmscripten::ConfigureAndRun()
 	FetchAttributes.onerror = FetchCallbackFailure;
 	FetchAttributes.onprogress = FetchCallbackProgress;
 	FetchAttributes.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY;
-	// Using low speed limit/time properties of timeout is not supported.
-	FetchAttributes.timeoutMSecs = m_Timeout.m_ConnectTimeoutMs + m_Timeout.m_TimeoutMs;
+	// 浏览器 fetch 只支持整次传输的超时。
+	FetchAttributes.timeoutMSecs = m_Timeout.m_TimeoutMs;
 	FetchAttributes.requestHeaders = vpPackedHeaders.data();
 	FetchAttributes.requestData = reinterpret_cast<const char *>(m_pBody);
 	FetchAttributes.requestDataSize = m_BodyLength;
@@ -141,6 +148,15 @@ void CHttpRequestEmscripten::OnProgress(emscripten_fetch_t *pFetch)
 	if(m_CallbackFinished)
 		return;
 	m_pFetch = pFetch;
+	// 仅取响应样本时由 OnData 校验实际保留的字节数。
+	if(!m_ResponseSampleSize && m_MaxResponseSize >= 0 &&
+		(pFetch->totalBytes > static_cast<uint64_t>(m_MaxResponseSize) ||
+			pFetch->dataOffset > static_cast<uint64_t>(m_MaxResponseSize)))
+	{
+		m_CallbackFinished = true;
+		m_pHttp.load()->AddPendingStateChange(*this, EHttpState::ERROR);
+		return;
+	}
 	m_Current.store(pFetch->dataOffset, std::memory_order_relaxed);
 	m_Size.store(pFetch->totalBytes, std::memory_order_relaxed);
 	m_Progress.store(pFetch->totalBytes == 0 ? 0 : (100 * pFetch->dataOffset) / pFetch->totalBytes, std::memory_order_relaxed);

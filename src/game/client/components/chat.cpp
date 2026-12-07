@@ -1018,9 +1018,7 @@ void CChat::Reset()
 	DisableMode();
 	m_vServerCommands.clear();
 	++m_ServerCommandsRevision;
-
-	for(int64_t &LastSoundPlayed : m_aLastSoundPlayed)
-		LastSoundPlayed = 0;
+	std::fill(std::begin(m_aLastSoundPlayed), std::end(m_aLastSoundPlayed), 0);
 }
 
 void CChat::OnRelease()
