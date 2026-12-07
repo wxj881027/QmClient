@@ -8418,6 +8418,9 @@ Laser size
 Laser Size/Thickness (percentage, 100=default)
 == 레이저 크기/굵기 (백분율, 100=기본값)
 
+Laser style
+== 레이저 스타일
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 자신이 쏜 레이저도 자신에게 명중하며 반사 지점 쪽으로 끌어당깁니다 (DDRace Beta 와 유사)
 
@@ -10743,6 +10746,9 @@ Opt out of spectator count and hide auth status to non-authed players (1 = hidde
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
 == 클라이언트 자살 보호는 기본으로 꺼져 있으며 필요할 때 켤 수 있습니다 (참가 후 자동 켜기 포함)
 
+Optical glow
+== 광학 광채
+
 Optimistic prediction along stable direction
 == 안정적인 방향을 따라 낙관적 예측
 
@@ -11210,6 +11216,9 @@ Pixel: Layer Shift
 
 Plain capsule
 == 일반 캡슐
+
+Plasma Arc
+== 플라스마 아크
 
 Plasma gun shots per second
 == 플라즈마 건 초당 발사 수
@@ -11925,6 +11934,9 @@ Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
 == Windows에서 송신 게임 트래픽 우선 처리(최선형)
 
+Prism
+== 프리즘
+
 Privately messages someone's current time in this current running race (your time by default)
 == 현재 진행 중인 레이스에서 특정 플레이어의 현재 시간을 귓속말로 보냅니다 (기본값은 당신의 시간)
 
@@ -12101,6 +12113,9 @@ Pulse speed
 
 Pulse strength
 == 펄스 강도
+
+Pulse Surge
+== 에너지 펄스
 
 Push radius
 == 밀기 반경

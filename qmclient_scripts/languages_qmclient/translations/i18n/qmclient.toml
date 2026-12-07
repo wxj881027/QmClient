@@ -23173,6 +23173,22 @@ turkish = "İstemci kaynaklı intihar koruması varsayılan olarak kapalıdır v
 polish = "Ochrona przed samobójstwem po stronie klienta jest domyślnie wyłączona i włączana w razie potrzeby (także automatycznie po dołączeniu)"
 
 [[message]]
+key = "Optical glow"
+[message.translations]
+simplified_chinese = "光学辉光"
+traditional_chinese = "光學輝光"
+japanese = "光学グロー"
+korean = "광학 광채"
+russian = "Оптическое свечение"
+german = "Optisches Leuchten"
+spanish = "Resplandor óptico"
+french = "Lueur optique"
+brazilian_portuguese = "Brilho óptico"
+portuguese = "Brilho óptico"
+turkish = "Optik parıltı"
+polish = "Poświata optyczna"
+
+[[message]]
 key = "Option color"
 [message.translations]
 simplified_chinese = "选项颜色"
@@ -24307,6 +24323,22 @@ brazilian_portuguese = "Cápsula simples"
 portuguese = "Cápsula simples"
 turkish = "Düz kapsül"
 polish = "Zwykła kapsuła"
+
+[[message]]
+key = "Plasma Arc"
+[message.translations]
+simplified_chinese = "离子电弧"
+traditional_chinese = "離子電弧"
+japanese = "プラズマアーク"
+korean = "플라스마 아크"
+russian = "Плазменная дуга"
+german = "Plasmabogen"
+spanish = "Arco de plasma"
+french = "Arc de plasma"
+brazilian_portuguese = "Arco de plasma"
+portuguese = "Arco de plasma"
+turkish = "Plazma arkı"
+polish = "Łuk plazmowy"
 
 [[message]]
 key = "Platinum highlight"
@@ -25978,6 +26010,22 @@ turkish = "Windows'ta giden oyun trafiğine öncelik ver (en iyi çaba)"
 polish = "Nadaj priorytet wychodzącemu ruchowi gry w systemie Windows (best effort)"
 
 [[message]]
+key = "Prism"
+[message.translations]
+simplified_chinese = "锐利晶棱"
+traditional_chinese = "銳利晶稜"
+japanese = "プリズム"
+korean = "프리즘"
+russian = "Призма"
+german = "Prisma"
+spanish = "Prisma"
+french = "Prisme"
+brazilian_portuguese = "Prisma"
+portuguese = "Prisma"
+turkish = "Prizma"
+polish = "Pryzmat"
+
+[[message]]
 key = "Process UDP RX (est.)"
 [message.translations]
 simplified_chinese = "进程 UDP 接收（估算）"
@@ -26312,6 +26360,22 @@ brazilian_portuguese = "Velocidade do pulso"
 portuguese = "Velocidade do pulso"
 turkish = "Atım hızı"
 polish = "Prędkość pulsu"
+
+[[message]]
+key = "Pulse Surge"
+[message.translations]
+simplified_chinese = "能量流光"
+traditional_chinese = "能量流光"
+japanese = "エネルギーパルス"
+korean = "에너지 펄스"
+russian = "Импульс энергии"
+german = "Energieimpuls"
+spanish = "Pulso de energía"
+french = "Impulsion d’énergie"
+brazilian_portuguese = "Pulso de energia"
+portuguese = "Pulso de energia"
+turkish = "Enerji darbesi"
+polish = "Impuls energii"
 
 [[message]]
 key = "Pulse strength"

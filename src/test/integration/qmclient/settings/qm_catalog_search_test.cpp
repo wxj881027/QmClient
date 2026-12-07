@@ -650,6 +650,23 @@ TEST(QmCatalogSearch, AliasesAndCardLabelsProduceOneEditableResult)
 	}));
 }
 
+TEST(QmCatalogSearch, LaserStyleQueriesFindTheEditableSelector)
+{
+	qm_card_order::CModel Model;
+	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
+	for(const char *pQuery : {"qm_laser_style", "激光样式", "lizi dianhu", "Pulse Surge"})
+	{
+		SCOPED_TRACE(pQuery);
+		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
+		const auto It = std::find_if(Results.begin(), Results.end(), [](const auto &Result) {
+			return std::string(Result.m_pStableId) == "deck:appearance-laser-enhanced";
+		});
+		ASSERT_NE(It, Results.end());
+		EXPECT_STREQ(It->m_Target.m_pStableId, "deck:appearance-laser-enhanced");
+		EXPECT_NE(std::find(It->m_vMatchKeys.begin(), It->m_vMatchKeys.end(), "qm_laser_style"), It->m_vMatchKeys.end());
+	}
+}
+
 TEST(QmCatalogSearch, AliasNavigationUsesTheSavedLocationOfItsEditableCard)
 {
 	const auto Defaults = qm_card_registry::BuildDefaultEntries();

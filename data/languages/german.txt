@@ -8418,6 +8418,9 @@ Laser size
 Laser Size/Thickness (percentage, 100=default)
 == Lasergröße/-dicke (Prozent, 100=Standard)
 
+Laser style
+== Laser-Stil
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == Deine eigenen Laser können dich treffen und dich zum Abprallpunkt ziehen (wie bei DDRace Beta)
 
@@ -10743,6 +10746,9 @@ Opt out of spectator count and hide auth status to non-authed players (1 = hidde
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
 == Clientseitiger Selbstmordschutz ist standardmäßig aus und lässt sich bei Bedarf aktivieren (auch automatisch nach dem Beitritt)
 
+Optical glow
+== Optisches Leuchten
+
 Optimistic prediction along stable direction
 == Optimistische Vorhersage entlang stabiler Richtung
 
@@ -11210,6 +11216,9 @@ Pixel: Layer Shift
 
 Plain capsule
 == Einfache Kapsel
+
+Plasma Arc
+== Plasmabogen
 
 Plasma gun shots per second
 == Plasmaschüsse pro Sekunde
@@ -11925,6 +11934,9 @@ Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
 == Ausgehenden Spielverkehr unter Windows priorisieren (Best Effort)
 
+Prism
+== Prisma
+
 Privately messages someone's current time in this current running race (your time by default)
 == Sendet privat die aktuelle Zeit einer Person in diesem laufenden Rennen (standardmäßig deine Zeit)
 
@@ -12101,6 +12113,9 @@ Pulse speed
 
 Pulse strength
 == Pulsstärke
+
+Pulse Surge
+== Energieimpuls
 
 Push radius
 == Schubradius

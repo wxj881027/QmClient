@@ -8418,6 +8418,9 @@ Laser size
 Laser Size/Thickness (percentage, 100=default)
 == 激光大小/粗細 (百分比，100=默認)
 
+Laser style
+== 雷射樣式
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 你自己發射的雷射也會命中自己，並把你拉向反彈起點（類似 DDRace Beta）
 
@@ -10743,6 +10746,9 @@ Opt out of spectator count and hide auth status to non-authed players (1 = hidde
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
 == 用戶端自殺保護預設關閉，可視需要開啟（含進圖後自動開啟）
 
+Optical glow
+== 光學輝光
+
 Optimistic prediction along stable direction
 == 沿穩定方向更樂觀的預測
 
@@ -11210,6 +11216,9 @@ Pixel: Layer Shift
 
 Plain capsule
 == 普通膠囊
+
+Plasma Arc
+== 離子電弧
 
 Plasma gun shots per second
 == 等離子槍每秒發射多少發子彈
@@ -11925,6 +11934,9 @@ Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
 == 在 Windows 上為本體和分身的出站遊戲包標記優先級。路由器可以忽略標記，因此不保證降低延遲。
 
+Prism
+== 銳利晶稜
+
 Privately messages someone's current time in this current running race (your time by default)
 == 私聊發送某人在當前競速中的時間（默認發送你的時間）
 
@@ -12101,6 +12113,9 @@ Pulse speed
 
 Pulse strength
 == 脈衝強度
+
+Pulse Surge
+== 能量流光
 
 Push radius
 == 推動半徑

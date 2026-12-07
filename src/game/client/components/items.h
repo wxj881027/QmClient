@@ -32,7 +32,8 @@ public:
 	void OnInit() override;
 
 	void ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyTick);
-	void RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, float GlowIntensity = 0.0f) const;
+	// 编辑器省略辉光参数时继续使用普通光束。
+	void RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, float GlowIntensity = -1.0f) const;
 
 private:
 	int m_BlueFlagOffset;

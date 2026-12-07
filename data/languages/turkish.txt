@@ -8418,6 +8418,9 @@ Laser size
 Laser Size/Thickness (percentage, 100=default)
 == Lazer boyutu/kalınlığı (yüzde, 100=varsayılan)
 
+Laser style
+== Lazer stili
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == Kendi attığınız lazerler size de isabet edebilir ve sizi sekme noktasına çeker (DDRace Beta gibi)
 
@@ -10743,6 +10746,9 @@ Opt out of spectator count and hide auth status to non-authed players (1 = hidde
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
 == İstemci kaynaklı intihar koruması varsayılan olarak kapalıdır ve isteğe bağlı açılır (katıldıktan sonra otomatik açma dahil)
 
+Optical glow
+== Optik parıltı
+
 Optimistic prediction along stable direction
 == Kararlı yön boyunca iyimser tahmin
 
@@ -11210,6 +11216,9 @@ Pixel: Layer Shift
 
 Plain capsule
 == Düz kapsül
+
+Plasma Arc
+== Plazma arkı
 
 Plasma gun shots per second
 == Plazma tabancasının saniyedeki atış sayısı
@@ -11925,6 +11934,9 @@ Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
 == Windows'ta giden oyun trafiğine öncelik ver (en iyi çaba)
 
+Prism
+== Prizma
+
 Privately messages someone's current time in this current running race (your time by default)
 == Birinin bu devam eden yarıştaki geçerli süresini özel olarak mesajla (varsayılan olarak senin süren)
 
@@ -12101,6 +12113,9 @@ Pulse speed
 
 Pulse strength
 == Atım gücü
+
+Pulse Surge
+== Enerji darbesi
 
 Push radius
 == İtme yarıçapı

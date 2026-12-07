@@ -8418,6 +8418,9 @@ Laser size
 Laser Size/Thickness (percentage, 100=default)
 == レーザーのサイズ/太さ (パーセント, 100=デフォルト)
 
+Laser style
+== レーザースタイル
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 自分で撃ったレーザーも自分に当たり、跳ね返った起点へ引き寄せられます（DDRace Beta と同様）
 
@@ -10743,6 +10746,9 @@ Opt out of spectator count and hide auth status to non-authed players (1 = hidde
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
 == クライアントの自殺保護は既定でオフ。必要に応じて有効化できます（参加後の自動有効化つき）
 
+Optical glow
+== 光学グロー
+
 Optimistic prediction along stable direction
 == 安定方向に沿った楽観的予測
 
@@ -11210,6 +11216,9 @@ Pixel: Layer Shift
 
 Plain capsule
 == 通常カプセル
+
+Plasma Arc
+== プラズマアーク
 
 Plasma gun shots per second
 == プラズマガンの毎秒発射数
@@ -11925,6 +11934,9 @@ Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
 == Windows で送信ゲーム通信を優先する（ベストエフォート）
 
+Prism
+== プリズム
+
 Privately messages someone's current time in this current running race (your time by default)
 == 現在のレース中の誰かのタイムをプライベートメッセージで送信（デフォルトは自分のタイム）
 
@@ -12101,6 +12113,9 @@ Pulse speed
 
 Pulse strength
 == パルス強度
+
+Pulse Surge
+== エネルギーパルス
 
 Push radius
 == プッシュ半径
