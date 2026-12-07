@@ -45,7 +45,6 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 			Localizable("Settings"),
 			Localizable("Bind Menus"),
 			Localizable("War List"),
-			Localizable("Chat Binds"),
 			Localizable("Status Bar"),
 		});
 	if(TabNamesRefreshed && !ReadOnly)
@@ -95,8 +94,6 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 		{
 			RenderSettingsTClientSettings(ContentView, ReadOnly);
 		}
-		if(ActiveTab == TCLIENT_TAB_BINDCHAT)
-			RenderSettingsTClientChatBinds(ContentView, ReadOnly);
 		if(ActiveTab == TCLIENT_TAB_BINDWHEEL)
 			RenderSettingsTClientBindWheel(ContentView, ReadOnly);
 		if(ActiveTab == TCLIENT_TAB_WARLIST)
@@ -109,8 +106,7 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 		const char *pTabShellStage = nullptr;
 		switch(ActiveTab)
 		{
-		case TCLIENT_TAB_BINDCHAT: pTabShellStage = "tclient_tab_3_shell"; break;
-		case TCLIENT_TAB_STATUSBAR: pTabShellStage = "tclient_tab_4_shell"; break;
+		case TCLIENT_TAB_STATUSBAR: pTabShellStage = "tclient_tab_3_shell"; break;
 		default: break;
 		}
 		if(pTabShellStage != nullptr)
@@ -136,11 +132,6 @@ void CMenus::RenderSettingsTClientSettings(CUIRect MainView, bool PrewarmOnly)
 void CMenus::RenderSettingsTClientBindWheel(CUIRect MainView, bool PrewarmOnly)
 {
 	RenderSettingsCatalogPage(MainView, "tclient-bind-wheel", PrewarmOnly);
-}
-
-void CMenus::RenderSettingsTClientChatBinds(CUIRect MainView, bool PrewarmOnly)
-{
-	RenderSettingsCatalogPage(MainView, "tclient-chat-binds", PrewarmOnly);
 }
 
 void CMenus::RenderSettingsTClientWarList(CUIRect MainView, bool PrewarmOnly)

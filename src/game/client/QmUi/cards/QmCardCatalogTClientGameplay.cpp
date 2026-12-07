@@ -44,7 +44,6 @@
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/section_loader.h>
 #include <game/client/components/skins.h>
-#include <game/client/components/tclient/bindchat.h>
 #include <game/client/components/tclient/bindwheel.h>
 #include <game/client/components/tclient/trails.h>
 #include <game/client/gameclient.h>
@@ -239,14 +238,16 @@ float CMenus::LayoutTClientAutoExecuteCard(const qm_card_catalog::SQmCardBuildCo
 		Box.VSplitMid(&Label, &Button);
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Execute before connecting"), FontSize, TEXTALIGN_ML);
 		static CLineInput s_LineInput(g_Config.m_QmExecuteOnConnect, sizeof(g_Config.m_QmExecuteOnConnect));
-		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, nullptr, EditBoxFontSize);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_LineInput, &Box, g_Config.m_QmExecuteOnConnect, &Label);
+		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, Localize("Console command"), EditBoxFontSize);
 	}
 	if(Flow.Control("on-connect", LineSize, Box, RowSpacing))
 	{
 		Box.VSplitMid(&Label, &Button);
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Execute on connect"), FontSize, TEXTALIGN_ML);
 		static CLineInput s_LineInput(g_Config.m_QmExecuteOnJoin, sizeof(g_Config.m_QmExecuteOnJoin));
-		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, nullptr, EditBoxFontSize);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_LineInput, &Box, g_Config.m_QmExecuteOnJoin, &Label);
+		ui_widget::InputField(TClientAutoExecuteTextInputCtx, &s_LineInput, Button, Localize("Console command"), EditBoxFontSize);
 	}
 	if(Flow.Control("join-delay", LineSize, Button, RowSpacing))
 	{

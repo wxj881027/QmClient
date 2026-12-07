@@ -7,6 +7,7 @@
 
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/component.h>
+#include <game/client/ui.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -448,6 +449,7 @@ inline SQmMonitoringHudLayout QmComputeMonitoringHudLayout(float ScreenWidth, fl
 
 class CQmMonitoring : public CComponent
 {
+	mutable CUIElement m_HudText;
 	SQmMonitoringSnapshot m_Snapshot;
 	std::array<float, QM_MONITORING_HISTORY_CAPACITY> m_aGameTimeMarginHistory = {};
 	std::array<float, QM_MONITORING_HISTORY_CAPACITY> m_aFrameTimeHistory = {};

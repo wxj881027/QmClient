@@ -2898,6 +2898,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   config_variables_tclient.h
   qm_legacy_config.cpp
   qm_default_profile.h
+  qm_loading_frame_budget.h
   qm_legacy_config.h
   qm_legacy_config_aliases.h
   qm_storage_layout.cpp
@@ -3560,7 +3561,6 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogStandard.cpp
     QmUi/cards/QmCardCatalogTClient.cpp
     QmUi/cards/QmCardCatalogTClientBindWheel.cpp
-    QmUi/cards/QmCardCatalogTClientChatBinds.cpp
     QmUi/cards/QmCardCatalogTClientWarList.cpp
     QmUi/cards/QmCardCatalogTClientStatusBar.cpp
     QmUi/cards/QmCardCatalogTClientProfiles.cpp
@@ -4180,6 +4180,7 @@ if(CLIENT)
     components/qmclient/bindwheel_state.h
     components/qmclient/wheel_presets.cpp
     components/qmclient/wheel_presets.h
+    components/qmclient/chat_wheel_shortcuts.h
     components/qmclient/statusbar_items.h
     components/qmclient/warlist_model.cpp
     components/qmclient/warlist_model.h
@@ -6304,6 +6305,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_weapon_trajectory_test.cpp
     src/test/unit/qmclient/client/qm_weapon_trajectory_geometry_test.cpp
     src/test/unit/qmclient/client/qm_weapon_animation_tune_zone_test.cpp
+    src/test/unit/qmclient/client/qm_weapon_animation_test.cpp
     src/test/unit/qmclient/client/qm_snapshot_sample_position_test.cpp
     src/test/unit/qmclient/client/qm_screenshot_watermark_test.cpp
     src/test/unit/qmclient/client/qm_screenshot_export_cleanup_test.cpp
@@ -7161,7 +7163,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_navigation_selection_test.cpp
       src/test/integration/qmclient/ui/qm_listbox_row_spacing_test.cpp
       src/test/integration/qmclient/ui/qm_editor_text_input_test.cpp
-      src/test/integration/qmclient/ui/qm_chatbind_name_input_test.cpp
       src/test/integration/qmclient/ui/qm_ime_popup_snapshot_test.cpp
       src/test/integration/qmclient/ui/qm_offscreen_cursor_test.cpp
       src/test/unit/qmclient/ui/qm_line_input_multiline_test.cpp
@@ -7398,6 +7399,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/tclient/version_compare.cpp
       src/test/unit/client/swap_countdown_tracker_failure_test.cpp
       src/test/unit/qmclient/client/qm_bindwheel_mutation_test.cpp
+      src/test/unit/qmclient/client/qm_bindwheel_chat_shortcut_test.cpp
       src/test/unit/qmclient/client/qm_chatbind_mutation_test.cpp
       src/test/unit/qmclient/client/qm_chatbind_config_test.cpp
       src/test/unit/qmclient/client/qm_markdown_allocation_test.cpp

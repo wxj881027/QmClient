@@ -80,7 +80,6 @@ namespace
 	constexpr int MAX_BACKGROUND_VIDEO_DIMENSION = 4096;
 	constexpr int64_t MAX_BACKGROUND_VIDEO_PIXELS = (int64_t)MAX_BACKGROUND_VIDEO_DIMENSION * (int64_t)MAX_BACKGROUND_VIDEO_DIMENSION;
 	constexpr double MAX_BACKGROUND_VIDEO_FPS = 60.0;
-	constexpr int MAX_BACKGROUND_VIDEO_CATCH_UP_DECODE_STEPS_PER_UPDATE = 4;
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	constexpr size_t MAX_BACKGROUND_VIDEO_QUEUED_FRAMES = 3;
 #endif
@@ -1444,7 +1443,7 @@ bool CBackground::UploadVideoFrame()
 	Image.m_Height = (size_t)m_VideoHeight;
 	Image.m_Format = CImageInfo::FORMAT_RGBA;
 	Image.m_pData = m_vVideoFrameBuffer.data();
-	m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, 0, "background-video");
+	m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "background-video");
 	return m_BackgroundTexture.IsValid();
 }
 #endif
@@ -1497,44 +1496,22 @@ bool CBackground::UpdateVideoBackground()
 
 	const int64_t Now = time_get();
 	const double FrameInterval = EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval);
-	if(m_VideoLastUploadTime != 0)
-	{
-		const double TimeSinceUpload = (double)(Now - m_VideoLastUploadTime) / (double)time_freq();
-		if(TimeSinceUpload + FrameInterval * 0.25 < FrameInterval)
-			return true;
-	}
+	const bool UploadDue = m_VideoLastUploadTime == 0 ||
+			       (double)(Now - m_VideoLastUploadTime) / (double)time_freq() >= FrameInterval * 0.75;
 
 	const double PlaybackTime = (double)(Now - m_VideoStartTime) / (double)time_freq();
 	const double TargetFrameTime = m_VideoDuration > 0.0 ? std::fmod(PlaybackTime, m_VideoDuration) : PlaybackTime;
-
 	if(m_VideoDuration > 0.0 && PlaybackTime >= m_VideoDuration && TargetFrameTime + m_VideoFrameInterval < m_VideoLastFrameTime)
-	{
-		if(!RestartVideoBackground())
-			return false;
-	}
+		return RestartVideoBackground();
 
-	bool Updated = false;
-	const int ScheduledDecodeSteps = maximum(1, static_cast<int>(std::ceil(FrameInterval / m_VideoFrameInterval)) + 1);
-	const int MaxDecodedFrames = maximum(ScheduledDecodeSteps, MAX_BACKGROUND_VIDEO_CATCH_UP_DECODE_STEPS_PER_UPDATE);
-	const int PendingFrames = maximum(0, static_cast<int>(std::floor((TargetFrameTime + m_VideoFrameInterval * 0.5 - m_VideoLastFrameTime) / m_VideoFrameInterval)));
-	const int FramesToDecode = minimum(PendingFrames, MaxDecodedFrames);
-	for(int DecodedFrames = 0; DecodedFrames < FramesToDecode; ++DecodedFrames)
-	{
-		const bool StoreRgbaFrame = DecodedFrames + 1 == FramesToDecode;
-		if(!DecodeNextVideoFrame(StoreRgbaFrame))
-		{
-			if(!RestartVideoBackground() || !DecodeNextVideoFrame(StoreRgbaFrame))
-				return Updated;
-		}
-		m_VideoLastFrameTime += m_VideoFrameInterval;
-		Updated = StoreRgbaFrame;
-	}
-
-	if(Updated)
-	{
-		UploadVideoFrame();
+	// 每次绘制最多解一个源帧。上传限速与源帧推进分别控制。
+	if(TargetFrameTime + m_VideoFrameInterval * 0.5 < m_VideoLastFrameTime + m_VideoFrameInterval)
+		return true;
+	if(!DecodeNextVideoFrame(UploadDue))
+		return RestartVideoBackground();
+	m_VideoLastFrameTime += m_VideoFrameInterval;
+	if(UploadDue && UploadVideoFrame())
 		m_VideoLastUploadTime = Now;
-	}
 	return true;
 #else
 	return false;
@@ -1628,7 +1605,6 @@ void CBackground::CancelMapBackgroundLoad()
 		m_pBackgroundMapLoadJob->Abort();
 		m_pBackgroundMapLoadJob.reset();
 	}
-	m_BackgroundGameTileSkips = {};
 	m_BackgroundImagesLoading = false;
 }
 
@@ -1651,16 +1627,8 @@ bool CBackground::TryAdvanceMapBackground()
 			auto *pMapJob = static_cast<CBackgroundMapLoadJob *>(pJob.get());
 			m_pBackgroundMap->Adopt(std::move(*pMapJob->Map()));
 			m_pLayers->Init(m_pMap, true, false);
-			m_BackgroundGameTileSkips = m_pLayers->PrepareGameTileSkips();
-			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, true);
+			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, true, pMapJob->Path());
 			m_BackgroundImagesLoading = true;
-		}
-
-		if(!m_BackgroundGameTileSkips.Done())
-		{
-			m_BackgroundGameTileSkips.RunUntil(CMapLoadTask::TClock::now() + std::chrono::milliseconds(2));
-			if(!m_BackgroundGameTileSkips.Done())
-				return false;
 		}
 
 		if(m_BackgroundImagesLoading)

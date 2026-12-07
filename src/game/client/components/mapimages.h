@@ -18,6 +18,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 class CMapImageDecodeJob;
@@ -41,7 +42,7 @@ struct SMapImageDecodeStart
 	std::shared_ptr<CMapImageDecodeJob> m_pJob;
 };
 
-// 空候选沿用内嵌图片的同步读取。只有队列接纳后才交出在途作业。
+// 只有队列接纳后才交出在途作业。
 template<typename TPrepare, typename TSubmit>
 SMapImageDecodeStart TryStartMapImageDecode(TPrepare &&Prepare, TSubmit &&Submit)
 {
@@ -159,7 +160,7 @@ public:
 
 private:
 	void CancelImageLoad();
-	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live);
+	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath = {});
 	CMapLoadTask m_ImageLoad;
 	std::shared_ptr<IJob> m_pMapImageDecode;
 

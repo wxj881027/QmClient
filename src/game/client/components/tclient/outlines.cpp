@@ -88,18 +88,21 @@ public:
 			return;
 		Size = {pLayer->m_Width, pLayer->m_Height};
 	}
-	void SetData(CGameClient *pThis, int *pData, const ivec2 &Size) const
+	CMapLoadTask SetData(CGameClient *pThis, int *pData, const ivec2 &Size) const
 	{
 		const auto *pLayer = GetLayer(pThis);
 		if(!pLayer)
-			return;
+			co_return;
 		const auto *pTiles = (CTile *)pThis->Layers()->Map()->GetData(GetLayerData(pThis));
 		if(!pTiles)
-			return;
+			co_return;
+		CMapLoadSliceBudget SliceBudget;
 		for(int y = 0; y < pLayer->m_Height; ++y)
 		{
 			for(int x = 0; x < pLayer->m_Width; ++x)
 			{
+				if(x % 256 == 0 && SliceBudget.Expired())
+					co_await std::suspend_always{};
 				const int Index = y * pLayer->m_Width + x;
 				const int IndexOut = y * Size.x + x;
 				if(m_Type == OutlineLayer::TELE)
@@ -150,11 +153,19 @@ static CQmEntityOverlayBuildPlan::ECategory QmOutlineCategory(int Type)
 
 void COutlines::OnMapLoad()
 {
+	m_MapPreparation.Reset();
+	m_MapDataSize = {0, 0};
+	std::vector<int>().swap(m_vMapData);
 	m_GradientRegions.Clear();
-	QmPrepareOutlineMapCache(m_MapDataSize, m_vMapData, [&] {
-		// 图层集合固定，保留原筛选及覆盖顺序，无需为三个借用指针申请内存。
-		std::array<const COutLineLayer *, std::size(OUTLINE_LAYERS)> apValidLayers{};
-		size_t NumValidLayers = 0;
+}
+
+CMapLoadTask COutlines::PrepareMap()
+{
+	// 图层集合固定，保留原筛选及覆盖顺序。
+	std::array<const COutLineLayer *, std::size(OUTLINE_LAYERS)> apValidLayers{};
+	size_t NumValidLayers = 0;
+	size_t NumTiles = 0;
+	if(!QmPrepareOutlineMapCache(m_MapDataSize, m_vMapData, [&] {
 		for(const auto &Layer : OUTLINE_LAYERS)
 		{
 			ivec2 LayerSize;
@@ -176,29 +187,40 @@ void COutlines::OnMapLoad()
 			m_MapDataSize = {0, 0};
 			return;
 		}
-		const size_t NumTiles = MapWidth * MapHeight;
+		NumTiles = MapWidth * MapHeight;
 		if(NumTiles > MAX_OUTLINE_MAP_TILES)
 		{
 			log_warn("outlines", "Map too large for outline cache: %dx%d", m_MapDataSize.x, m_MapDataSize.y);
 			m_MapDataSize = {0, 0};
+			NumTiles = 0;
 			return;
 		}
 
-		m_vMapData.assign(NumTiles, OUTLINE_NONE);
-		for(size_t i = 0; i < NumValidLayers; ++i)
-			apValidLayers[i]->SetData(GameClient(), m_vMapData.data(), m_MapDataSize);
-	});
+		m_vMapData.reserve(NumTiles);
+	}))
+		co_return;
+	CMapLoadSliceBudget SliceBudget;
+	while(m_vMapData.size() < NumTiles)
+	{
+		if(SliceBudget.Expired())
+			co_await std::suspend_always{};
+		m_vMapData.resize(std::min(NumTiles, m_vMapData.size() + 4096), OUTLINE_NONE);
+	}
+	for(size_t Index = 0; Index < NumValidLayers && NumTiles > 0; ++Index)
+		co_await apValidLayers[Index]->SetData(GameClient(), m_vMapData.data(), m_MapDataSize);
 }
 
 void COutlines::OnRender()
 {
-	if(m_vMapData.empty())
+	if(!g_Config.m_QmOutline || (Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK))
+	{
+		if(m_MapPreparation.HasWork())
+			OnMapLoad();
 		return;
-	if(GameClient()->m_MapLayersBackground.m_OnlineOnly && Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		return;
+	}
 	if(!g_Config.m_ClOverlayEntities && g_Config.m_QmOutlineEntities)
 		return;
-	if(!g_Config.m_QmOutline)
+	if(!Layers()->Map() || !m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); }) || m_vMapData.empty())
 		return;
 
 	const float Scale = 32.0f;

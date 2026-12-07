@@ -125,6 +125,38 @@ namespace qm_speedup_reverse_hint
 	}
 
 	template<typename F>
+	void AppendRunsForLane(std::vector<SRun> &vRuns, EAxis Axis, int AxialSize, int Lane, F &&Sample)
+	{
+		const auto At = [&](int Axial) {
+			if(Axial < 0 || Axial >= AxialSize)
+				return SCell{};
+			return Axis == EAxis::X ? Sample(Axial, Lane) : Sample(Lane, Axial);
+		};
+		for(int Axial = 0; Axial < AxialSize;)
+		{
+			SCell Cell = At(Axial);
+			const int Push = PushOnAxis(Axis, Cell);
+			if(Push == 0)
+			{
+				++Axial;
+				continue;
+			}
+			SRun Run{Axis, Push, Axial, Axial, Lane, {}, {}};
+			do
+			{
+				Run.m_vCells.push_back(Cell);
+				++Axial;
+				Cell = At(Axial);
+			} while(Axial < AxialSize && PushOnAxis(Axis, Cell) == Push);
+			Run.m_Last = Axial - 1;
+			const SCell Before = At(Run.m_First - 1);
+			Run.m_Approach = Push > 0 ? Cell : Before;
+			Run.m_ExitSolid = (Push > 0 ? Before : Cell).m_Solid;
+			vRuns.push_back(std::move(Run));
+		}
+	}
+
+	template<typename F>
 	std::vector<SRun> BuildRuns(int Width, int Height, F &&Sample)
 	{
 		std::vector<SRun> vRuns;
@@ -133,35 +165,7 @@ namespace qm_speedup_reverse_hint
 			const int AxialSize = Axis == EAxis::X ? Width : Height;
 			const int LaneCount = Axis == EAxis::X ? Height : Width;
 			for(int Lane = 0; Lane < LaneCount; ++Lane)
-			{
-				const auto At = [&](int Axial) {
-					if(Axial < 0 || Axial >= AxialSize)
-						return SCell{};
-					return Axis == EAxis::X ? Sample(Axial, Lane) : Sample(Lane, Axial);
-				};
-				for(int Axial = 0; Axial < AxialSize;)
-				{
-					SCell Cell = At(Axial);
-					const int Push = PushOnAxis(Axis, Cell);
-					if(Push == 0)
-					{
-						++Axial;
-						continue;
-					}
-					SRun Run{Axis, Push, Axial, Axial, Lane, {}, {}};
-					do
-					{
-						Run.m_vCells.push_back(Cell);
-						++Axial;
-						Cell = At(Axial);
-					} while(Axial < AxialSize && PushOnAxis(Axis, Cell) == Push);
-					Run.m_Last = Axial - 1;
-					const SCell Before = At(Run.m_First - 1);
-					Run.m_Approach = Push > 0 ? Cell : Before;
-					Run.m_ExitSolid = (Push > 0 ? Before : Cell).m_Solid;
-					vRuns.push_back(std::move(Run));
-				}
-			}
+				AppendRunsForLane(vRuns, Axis, AxialSize, Lane, Sample);
 		}
 		return vRuns;
 	}

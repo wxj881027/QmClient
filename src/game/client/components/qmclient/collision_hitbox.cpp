@@ -280,7 +280,14 @@ bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projec
 
 void CCollisionHitbox::OnMapLoad()
 {
+	m_MapPreparation.Reset();
 	m_MapDataSize = {0, 0};
+	std::vector<int>().swap(m_vMapData);
+}
+
+CMapLoadTask CCollisionHitbox::PrepareMap()
+{
+	CMapLoadSliceBudget SliceBudget;
 	try
 	{
 		const CCollision *pCollision = Collision();
@@ -298,19 +305,18 @@ void CCollisionHitbox::OnMapLoad()
 				log_warn("collision_hitbox", "Map too large for hitbox cache: %dx%d", MapSize.x, MapSize.y);
 		}
 
-		// 容量随当前地图调整，换大图时也先释放旧缓冲，避免同时持有两份缓存。
-		if(NumTiles != m_vMapData.size())
-			std::vector<int>().swap(m_vMapData);
 		if(NumTiles == 0)
-			return;
-		m_vMapData.resize(NumTiles);
+			co_return;
+		m_vMapData.reserve(NumTiles);
 
 		// 碰撞系统按游戏层宽高索引两层，前景层加载失败时只使用游戏层。
 		const CTile *pFrontTiles = pCollision->FrontLayer();
 		for(size_t Index = 0; Index < NumTiles; ++Index)
 		{
+			if(Index % 256 == 0 && SliceBudget.Expired())
+				co_await std::suspend_always{};
 			const auto GameType = HitboxTileType(pGameTiles[Index].m_Index);
-			m_vMapData[Index] = pFrontTiles ? std::max(GameType, HitboxTileType(pFrontTiles[Index].m_Index)) : GameType;
+			m_vMapData.push_back(pFrontTiles ? std::max(GameType, HitboxTileType(pFrontTiles[Index].m_Index)) : GameType);
 		}
 		m_MapDataSize = MapSize;
 	}
@@ -761,11 +767,8 @@ void CCollisionHitbox::OnRender()
 	if(State != IClient::STATE_ONLINE && State != IClient::STATE_DEMOPLAYBACK)
 	{
 		// 进服资源准备期间仍处于加载状态，保留已生成的缓存。
-		if(State == IClient::STATE_OFFLINE && !m_vMapData.empty())
-		{
-			m_MapDataSize = {0, 0};
-			std::vector<int>().swap(m_vMapData);
-		}
+		if(State == IClient::STATE_OFFLINE && m_MapPreparation.HasWork())
+			OnMapLoad();
 		return;
 	}
 
@@ -776,9 +779,15 @@ void CCollisionHitbox::OnRender()
 #endif
 
 	if(!HitboxModeEnabled() && !g_Config.m_QmShowCollisionHitbox)
+	{
+		if(m_MapPreparation.HasWork())
+			OnMapLoad();
 		return;
+	}
 
 	const auto Visibility = ResolveQmCollisionHitboxVisibility(g_Config, GameClient()->ReplaySessionStatus().ViewMode());
+	const bool MapBordersReady = Visibility.m_MapBorders &&
+				     m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); });
 	float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;
 	Graphics()->GetScreen(&SavedScreenX0, &SavedScreenY0, &SavedScreenX1, &SavedScreenY1);
 	float aPoints[4];
@@ -798,7 +807,7 @@ void CCollisionHitbox::OnRender()
 
 	Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
 
-	if(Visibility.m_MapBorders)
+	if(MapBordersReady)
 		RenderTileHitboxes();
 
 	if(Visibility.m_TeeCircle || Visibility.m_TeeCheckPoints)

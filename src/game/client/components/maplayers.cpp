@@ -71,35 +71,21 @@ void CMapLayers::OnMapLoad()
 		return;
 	}
 
-	char aCaption[64 + MAX_MAP_LENGTH];
-	str_format(aCaption, sizeof(aCaption), "%s: %s", Localize("Loading map"), Client()->GetCurrentMap());
 	const bool LiveConnection = m_OnlineOnly && Client()->State() == IClient::STATE_LOADING;
-	const bool RenderProgress = m_OnlineOnly && !LiveConnection;
-
-	FCallbackMapRendererInit ProgressBarCallback = [&](int Completed, int Total) {
-		if(RenderProgress)
-			GameClient()->m_Menus.RenderLoadingDirect(aCaption, Localize("Initializing layers"), Total > 0 ? std::make_optional(Completed / (float)Total) : std::nullopt);
-	};
-
-	if(RenderProgress)
-		GameClient()->m_Menus.RenderLoadingDirect(aCaption, Localize("Initializing layers"), 0.0f);
 
 	// can't do that in CMapLayers::OnInit, because some of this interfaces are not available yet
 	m_MapRenderer.OnInit(Graphics(), TextRender(), RenderMap());
 
 	m_EnvEvaluator = CEnvelopeState(pMap, m_OnlineOnly);
 	m_EnvEvaluator.OnInterfacesInit(GameClient());
-	std::optional<FCallbackMapRendererInit> ProgressCallback;
-	if(RenderProgress)
-		ProgressCallback = ProgressBarCallback;
 	if(m_OnlineOnly && !LiveConnection)
 	{
-		m_MapRenderer.Load(m_Type, m_pLayers, m_pImages, &m_EnvEvaluator, ProgressCallback, true);
+		m_MapRenderer.Load(m_Type, m_pLayers, m_pImages, &m_EnvEvaluator, std::nullopt, true);
 		m_MapLoaded = true;
 	}
 	else
 	{
-		// 连接与菜单背景均分帧准备；不保存引用局部加载文案的回调，避免下一帧访问悬空引用。
+		// 由正常渲染帧驱动连接和菜单背景的图层准备。
 		m_MapRenderer.BeginLoad(m_Type, m_pLayers, m_pImages, &m_EnvEvaluator);
 		m_MapLoadInProgress = true;
 	}

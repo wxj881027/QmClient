@@ -61,7 +61,6 @@ namespace qm_card_catalog
 		NONE,
 		MAIN,
 		BIND_WHEEL,
-		CHAT_BINDS,
 		WARLIST,
 		STATUS_BAR,
 		PROFILES,

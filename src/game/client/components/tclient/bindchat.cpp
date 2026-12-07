@@ -4,11 +4,9 @@
 #include <base/system.h>
 
 #include <engine/shared/config.h>
-#include <engine/shared/localization.h>
 
 #include <game/client/components/qmclient/chat_bind_config.h>
 #include <game/client/gameclient.h>
-#include <game/localization.h>
 
 static constexpr LOG_COLOR BINDCHAT_PRINT_COLOR{255, 255, 204};
 
@@ -18,34 +16,28 @@ CBindChat::CBind::CBind(const char *pName, const char *pCommand)
 	str_copy(m_aCommand, pCommand);
 }
 
-decltype(CBindChat::BIND_DEFAULTS) CBindChat::BIND_DEFAULTS = {
-	{Localizable("Kaomoji"), {
-					 {Localizable("Shrug:"), {"!shrug", "chai qmclient/builtinscripts/sayemoticon.chai ¯\\_(ツ)_/¯D"}},
-					 {Localizable("Flip:"), {"!flip", "chai qmclient/builtinscripts/sayemoticon.chai (╯°□°)╯︵ ┻━┻D"}},
-					 {Localizable("Unflip:"), {"!unflip", "chai qmclient/builtinscripts/sayemoticon.chai ┬─┬ノ( º _ ºノ)D"}},
-					 {Localizable("Cute:"), {"!cute", "chai qmclient/builtinscripts/sayemoticon.chai ૮ ˶ᵔ ᵕ ᵔ˶ აD"}},
-					 {Localizable("Lenny:"), {"!lenny", "chai qmclient/builtinscripts/sayemoticon.chai ( ͡° ͜ʖ ͡°)D"}},
-				 }},
-	{Localizable("Warlist"), {
-					 {Localizable("Add war name:"), {"!war", "war_name_index 1"}},
-					 {Localizable("Add war clan:"), {"!warclan", "war_clan_index 1"}},
-					 {Localizable("Add team name:"), {"!team", "war_name_index 2"}},
-					 {Localizable("Add team clan:"), {"!teamclan", "war_clan_index 2"}},
-					 {Localizable("Remove war name:"), {"!delwar", "remove_war_name_index 1"}},
-					 {Localizable("Remove war clan:"), {"!delwarclan", "remove_war_clan_index 1"}},
-					 {Localizable("Remove team name:"), {"!delteam", "remove_war_name_index 2"}},
-					 {Localizable("Remove team clan:"), {"!delteamclan", "remove_war_clan_index 2"}},
-					 {Localizable("Add [group] [name] [reason]:"), {"!name", "war_name"}},
-					 {Localizable("Add [group] [clan] [reason]:"), {"!clan", "war_clan"}},
-					 {Localizable("Remove [group] [name]:"), {"!delname", "remove_war_name"}},
-					 {Localizable("Remove [group] [clan]:"), {"!delclan", "remove_war_clan"}},
-				 }},
-	{Localizable("Other"), {
-				       {Localizable("Translate:"), {"!translate", "translate"}},
-				       {Localizable("Translate ID:"), {"!translateid", "translate_id"}},
-				       {Localizable("Mute:"), {"!mute", "add_foe"}},
-				       {Localizable("Unmute:"), {"!unmute", "remove_foe"}},
-			       }},
+static const CBindChat::CBind gs_aDefaultChatBinds[] = {
+	{"!shrug", "chai qmclient/builtinscripts/sayemoticon.chai ¯\\_(ツ)_/¯D"},
+	{"!flip", "chai qmclient/builtinscripts/sayemoticon.chai (╯°□°)╯︵ ┻━┻D"},
+	{"!unflip", "chai qmclient/builtinscripts/sayemoticon.chai ┬─┬ノ( º _ ºノ)D"},
+	{"!cute", "chai qmclient/builtinscripts/sayemoticon.chai ૮ ˶ᵔ ᵕ ᵔ˶ აD"},
+	{"!lenny", "chai qmclient/builtinscripts/sayemoticon.chai ( ͡° ͜ʖ ͡°)D"},
+	{"!war", "war_name_index 1"},
+	{"!warclan", "war_clan_index 1"},
+	{"!team", "war_name_index 2"},
+	{"!teamclan", "war_clan_index 2"},
+	{"!delwar", "remove_war_name_index 1"},
+	{"!delwarclan", "remove_war_clan_index 1"},
+	{"!delteam", "remove_war_name_index 2"},
+	{"!delteamclan", "remove_war_clan_index 2"},
+	{"!name", "war_name"},
+	{"!clan", "war_clan"},
+	{"!delname", "remove_war_name"},
+	{"!delclan", "remove_war_clan"},
+	{"!translate", "translate"},
+	{"!translateid", "translate_id"},
+	{"!mute", "add_foe"},
+	{"!unmute", "remove_foe"},
 };
 
 CBindChat::CBindChat()
@@ -103,10 +95,9 @@ void CBindChat::ConBindchatDefaults(IConsole::IResult *pResult, void *pUserData)
 {
 	CBindChat *pThis = static_cast<CBindChat *>(pUserData);
 
-	for(const auto &[_, vBindDefaults] : CBindChat::BIND_DEFAULTS)
-		for(const CBindChat::CBindDefault &BindDefault : vBindDefaults)
-			if(!pThis->AddBind(BindDefault.m_Bind))
-				return;
+	for(const CBind &Bind : gs_aDefaultChatBinds)
+		if(!pThis->AddBind(Bind))
+			return;
 }
 
 bool CBindChat::AddBind(const CBind &Bind)
@@ -130,16 +121,6 @@ bool CBindChat::RemoveBind(const char *pName)
 void CBindChat::RemoveAllBinds()
 {
 	m_vBinds.clear();
-}
-
-CBindChat::CBind *CBindChat::GetBind(const char *pCommand)
-{
-	if(pCommand[0] == '\0')
-		return nullptr;
-	for(auto &Bind : m_vBinds)
-		if(str_comp_nocase(Bind.m_aCommand, pCommand) == 0)
-			return &Bind;
-	return nullptr;
 }
 
 void CBindChat::OnConsoleInit()
@@ -210,9 +191,8 @@ void CBindChat::ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserDa
 {
 	const auto *pThis = static_cast<const CBindChat *>(pUserData);
 	std::vector<std::reference_wrapper<const CBind>> vDefaultBinds;
-	for(const auto &[_, vBindDefaults] : BIND_DEFAULTS)
-		for(const CBindDefault &BindDefault : vBindDefaults)
-			vDefaultBinds.emplace_back(BindDefault.m_Bind);
+	for(const CBind &Bind : gs_aDefaultChatBinds)
+		vDefaultBinds.emplace_back(Bind);
 	const auto vLines = QmPrepareChatBindConfig(pThis->m_vBinds, std::move(vDefaultBinds));
 	for(const auto &Line : vLines)
 		pConfigManager->WriteLine(Line.c_str(), ConfigDomain::TCLIENTCHATBINDS);

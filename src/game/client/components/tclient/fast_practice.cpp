@@ -1829,6 +1829,8 @@ void CFastPractice::RestorePracticeCheckpoint()
 
 void CFastPractice::PublishPracticeWorldState()
 {
+	GameClient()->m_Players.ResetWeaponAnimation(m_EnableLocalClientId);
+	GameClient()->m_Players.ResetWeaponAnimation(m_EnableDummyClientId);
 	// 调用方要么整条时间线重开（/kill、/restart），要么把人挪回检查点：
 	// 两者都只是位置突变，练习计时继续累计，不在这里清零。
 	ResetAttackTickHistory();

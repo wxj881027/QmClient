@@ -187,6 +187,30 @@ catch(...)
 	throw;
 }
 
+void CCollision::AdoptPrepared(CCollision &&Prepared, CLayers *pLayers)
+{
+	Unload();
+	if(!Prepared.m_pTiles)
+		return;
+	// 地图解析器移交文件后，缓存块地址不变。图层接口则换为客户端长期持有的实例。
+	m_pLayers = pLayers;
+	m_Width = Prepared.m_Width;
+	m_Height = Prepared.m_Height;
+	m_pTiles = Prepared.m_pTiles;
+	m_pTele = Prepared.m_pTele;
+	m_pSpeedup = Prepared.m_pSpeedup;
+	m_pFront = Prepared.m_pFront;
+	m_pSwitch = Prepared.m_pSwitch;
+	m_pTune = Prepared.m_pTune;
+	m_pDoor = std::exchange(Prepared.m_pDoor, nullptr);
+	m_HighestSwitchNumber = Prepared.m_HighestSwitchNumber;
+	m_HasHookTeleIns = Prepared.m_HasHookTeleIns;
+	m_TeleIns = std::move(Prepared.m_TeleIns);
+	m_TeleOuts = std::move(Prepared.m_TeleOuts);
+	m_TeleCheckOuts = std::move(Prepared.m_TeleCheckOuts);
+	m_TeleOthers = std::move(Prepared.m_TeleOthers);
+}
+
 void CCollision::Unload()
 {
 	m_pQmAxiomQuads.reset();

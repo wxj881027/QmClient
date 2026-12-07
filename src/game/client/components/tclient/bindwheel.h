@@ -113,6 +113,8 @@ public:
 	bool IsBuiltinWheel(int Index) const;
 	const char *WheelDisplayName(int Index) const;
 	std::vector<int> VisibleBindIndices(int Wheel);
+	const qm_wheel_presets::SPreset *FindChatShortcut(const char *pTitle, int IgnoreIndex = -1);
+	bool HasDuplicateChatShortcut(const char *pTitle, int IgnoreIndex);
 	const char *WheelIdForBind(int Index) const;
 	std::optional<qm_bind_menu::EMenu> ClassifyCommand(const char *pCommand);
 	std::optional<std::string> ReadExecConfig(const char *pPath);

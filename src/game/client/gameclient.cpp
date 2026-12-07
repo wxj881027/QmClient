@@ -83,6 +83,7 @@
 #include <engine/favorites.h>
 #include <engine/friends.h>
 #include <engine/gfx/image_manipulation.h>
+#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/graphics.h>
 #include <engine/map.h>
 #include <engine/serverbrowser.h>
@@ -1393,8 +1394,14 @@ void CGameClient::CancelConnectionResourcePreparation()
 
 void CGameClient::OnConnectionResourceUpdate()
 {
-	if(!m_ConnectionResourcePreparation.Pending())
+	if(!Graphics()->IsIdle())
 		return;
+	const bool MapSoundsReady = m_MapSounds.PollDecode();
+	if(!m_ConnectionResourcePreparation.Pending())
+	{
+		m_MapImages.AdvanceEntitiesPrewarm();
+		return;
+	}
 	if(Client()->State() != IClient::STATE_LOADING)
 	{
 		CancelConnectionResourcePreparation();
@@ -1403,12 +1410,18 @@ void CGameClient::OnConnectionResourceUpdate()
 
 	const bool Trace = QmPerfEnabled();
 	CPerfTimer Timer(Trace);
-	const bool MapSoundsReady = m_MapSounds.PollDecode();
-	const auto Deadline = CMapLoadTask::TClock::now() + std::chrono::milliseconds(2);
+	const auto Deadline = CMapLoadTask::TClock::now() + QmLoadingFrameBudget(Graphics()->ScreenRefreshRate()).m_Resources;
 	bool DataReady = false;
 	const auto Prepare = [&] {
-		if(!m_MapImages.ImagesReady())
-			m_MapImages.AdvanceImageLoad();
+		const bool ImagesWereReady = m_MapImages.ImagesReady();
+		const bool EntitiesWereReady = m_MapImages.EntitiesPrewarmFinished();
+		if(CMapLoadTask::TClock::now() < Deadline)
+		{
+			if(!ImagesWereReady)
+				m_MapImages.AdvanceImageLoad();
+			else if(!EntitiesWereReady)
+				m_MapImages.AdvanceEntitiesPrewarm();
+		}
 
 		// 等贴图解码时可以先做装饰层跳距，创建图层时再读取已经就绪的纹理句柄。
 		if(!m_DesignTileSkips.Done() && CMapLoadTask::TClock::now() < Deadline)
@@ -1419,7 +1432,7 @@ void CGameClient::OnConnectionResourceUpdate()
 				QmPerfLogStage("perf/connect", "map_design_tile_skips", SkipTimer.ElapsedMs(), true, Client());
 		}
 		DataReady = m_MapImages.ImagesReady() && m_DesignTileSkips.Done() && MapSoundsReady;
-		if(DataReady && Graphics()->IsIdle() && CMapLoadTask::TClock::now() < Deadline)
+		if(DataReady && ImagesWereReady && EntitiesWereReady && CMapLoadTask::TClock::now() < Deadline)
 		{
 			if(!m_MapLayersBackground.IsMapLoaded())
 				m_MapLayersBackground.AdvanceMapLoad(1, Deadline);
@@ -1463,13 +1476,7 @@ void CGameClient::OnUpdate()
 		m_QmUpdatePhaseTimes.m_PrewarmIconsMs = Timer.ElapsedMs();
 		LogPerfStage(this, "onupdate_prewarm_icon_glyphs", m_QmUpdatePhaseTimes.m_PrewarmIconsMs);
 	}
-	// 实体纹理解码在 worker，主线程每帧最多构建一层并上传，避免进服首帧长阻塞。
-	{
-		CPerfTimer Timer(QmPerfEnabled());
-		m_MapImages.AdvanceEntitiesPrewarm();
-		m_QmUpdatePhaseTimes.m_EntitiesPrewarmMs = Timer.ElapsedMs();
-		LogPerfStage(this, "onupdate_entities_prewarm", m_QmUpdatePhaseTimes.m_EntitiesPrewarmMs);
-	}
+	m_QmUpdatePhaseTimes.m_EntitiesPrewarmMs = 0.0;
 
 	const bool TeeSettingsActive = m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_TEE;
 	const bool AssetsSettingsActive = m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_ASSETS;
@@ -2097,14 +2104,25 @@ bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const C
 	return false;
 }
 
+void CGameClient::SetPreparedMapCollision(std::shared_ptr<CCollision> pCollision)
+{
+	m_pPreparedMapCollision = std::move(pCollision);
+}
+
 void CGameClient::OnMapLoadStart()
 {
+	m_pPreparedMapCollision.reset();
 	if(m_ConnectionResourcePreparation.Pending())
 		dbg_msg("client/map", "canceled pending resource preparation for '%s'", Client()->GetCurrentMap());
 	// 取消旧任务并先释放借用地图数据的渲染资源，再让引擎替换地图文件。
 	CancelConnectionResourcePreparation();
 	m_MapLayersBackground.UnloadMap();
 	m_MapLayersForeground.UnloadMap();
+	m_Menus.CancelGhostlistLoad();
+	m_CollisionHitbox.OnMapLoad();
+	m_Outlines.OnMapLoad();
+	m_MovingTilesBackground.OnMapLoad();
+	m_MovingTilesForeground.OnMapLoad();
 	m_QmSpeedupReverseHint.ClearMap();
 	Collision()->Unload();
 	Layers()->Unload();
@@ -2125,21 +2143,22 @@ void CGameClient::OnConnected()
 
 	CancelConnectionResourcePreparation();
 	m_FastPractice.InvalidateBufferedInputState();
-	const char *pConnectCaption = DemoPlayer()->IsPlaying() ? Localize("Preparing demo playback") : Localize("Connected");
-	const char *pLoadMapContent = Localize("Initializing map logic");
-	// render loading before skip is calculated
-	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
 	// 直连或命令行走廊没有经过服务器浏览器时，这里按当前已知游戏信息补一次
 	// 实体纹理预热；OnMapLoad 不再取消它，资源准备帧可以继续复用。
 	m_MapImages.PrewarmEntities();
-	LogConnectStage("loading_screen");
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
 	const auto PrepareMapLogic = [&] {
-		m_Layers.Init(Kernel()->RequestInterface<IMap>(), false, true, Live);
+		m_Layers.Init(Kernel()->RequestInterface<IMap>(), false, !m_pPreparedMapCollision, Live);
 		if(Live)
 			m_DesignTileSkips = m_Layers.PrepareDesignTileSkips();
 		LogConnectStage("layers_init");
-		m_Collision.Init(Layers());
+		if(m_pPreparedMapCollision)
+		{
+			m_Collision.AdoptPrepared(std::move(*m_pPreparedMapCollision), Layers());
+			m_pPreparedMapCollision.reset();
+		}
+		else
+			m_Collision.Init(Layers());
 		LogConnectStage("collision_init");
 		m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
 	};
@@ -2149,9 +2168,6 @@ void CGameClient::OnConnected()
 	m_RaceHelper.Init(this);
 	LogConnectStage("world_and_race_init");
 
-	// render loading before going through all components
-	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
-	LogConnectStage("components_loading_screen");
 	for(size_t ComponentIndex = 0; ComponentIndex < m_vpAll.size(); ++ComponentIndex)
 	{
 		auto *pComponent = m_vpAll[ComponentIndex];
@@ -2228,6 +2244,7 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, vec2 Snapsh
 
 void CGameClient::OnReset()
 {
+	m_pPreparedMapCollision.reset();
 	// 离开对局：自杀保护回到配置默认值，本局自动开启的拦截不会漏到下一局。
 	ResetQmSelfKillProtectionRound(false);
 	CancelConnectionResourcePreparation();
@@ -3600,6 +3617,7 @@ bool CGameClient::OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker)
 
 void CGameClient::ResetDemoPlaybackState()
 {
+	m_Players.OnReset();
 	m_DemoHudPlaybackState = {};
 	m_DemoInputPlaybackState = {};
 	m_HammerHitTracker.Reset();
@@ -3961,6 +3979,7 @@ void CGameClient::ProcessEvents()
 		else if(Item.m_Type == NETEVENTTYPE_DEATH)
 		{
 			const CNetEvent_Death *pEvent = (const CNetEvent_Death *)Item.m_pData;
+			m_Players.ResetWeaponAnimation(pEvent->m_ClientId);
 			m_Effects.PlayerDeath(vec2(pEvent->m_X, pEvent->m_Y), pEvent->m_ClientId, QmKnownOwnerEventAlpha(this, pEvent->m_ClientId));
 		}
 		else if(Item.m_Type == NETEVENTTYPE_SOUNDWORLD)
@@ -4403,10 +4422,12 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				{
 					CClientData *pClient = &m_aClients[ClientId];
 
-					if(!IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), pClient->m_aName, std::size(pClient->m_aName)))
-					{
-						str_copy(pClient->m_aName, "nameless tee");
-					}
+					char aName[MAX_NAME_LENGTH];
+					if(!IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), aName, std::size(aName)))
+						str_copy(aName, "nameless tee");
+					if(str_comp(aName, pClient->m_aName) != 0)
+						m_Players.ResetWeaponAnimation(ClientId);
+					str_copy(pClient->m_aName, aName);
 					IntsToStr(pInfo->m_aClan, std::size(pInfo->m_aClan), pClient->m_aClan, std::size(pClient->m_aClan));
 					pClient->m_Country = QmNormalizeCountryCode(pInfo->m_Country);
 
@@ -4821,6 +4842,8 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	// clear out unneeded client data
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
+		if(!m_Snap.m_aCharacters[i].m_Active || !m_Snap.m_apPlayerInfos[i])
+			m_Players.ResetWeaponAnimation(i);
 		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
 		{
 			m_aClients[i].Reset();
@@ -7417,11 +7440,13 @@ ColorRGBA CalculateNameColor(ColorHSLA TextColorHSL)
 
 void CGameClient::UpdateLocalTuning()
 {
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const int Conn = Demo ? 0 : g_Config.m_ClDummy;
 	m_GameWorld.m_WorldConfig.m_UseTuneZones = m_GameInfo.m_PredictDDRaceTiles;
 
-	// always update default tune zone, even without character
-	if(!m_GameWorld.m_WorldConfig.m_UseTuneZones)
-		m_GameWorld.TuningList()[0] = m_aTuning[g_Config.m_ClDummy];
+	// 服务端 Demo 可能没有本地角色或旁观位置；仍需把收到的默认调参发布给武器渲染。
+	if(!m_GameWorld.m_WorldConfig.m_UseTuneZones || (Demo && !m_Snap.m_pLocalCharacter && !m_Snap.m_pSpectatorInfo))
+		m_GameWorld.TuningList()[0] = m_aTuning[Conn];
 
 	if(!m_Snap.m_pLocalCharacter && !m_Snap.m_pSpectatorInfo)
 		return;
@@ -7441,58 +7466,58 @@ void CGameClient::UpdateLocalTuning()
 		if(!HasTuneZoneOverride && TuneZone == 0)
 			TuneZone = Collision()->GetQmAxiomQuadTuneZone(LocalPos);
 
-		if(TuneZone != m_aLocalTuneZone[g_Config.m_ClDummy])
+		if(TuneZone != m_aLocalTuneZone[Conn])
 		{
 			// our tunezone changed, expecting tuning message
-			m_aLocalTuneZone[g_Config.m_ClDummy] = m_aExpectingTuningForZone[g_Config.m_ClDummy] = TuneZone;
-			m_aExpectingTuningSince[g_Config.m_ClDummy] = 0;
+			m_aLocalTuneZone[Conn] = m_aExpectingTuningForZone[Conn] = TuneZone;
+			m_aExpectingTuningSince[Conn] = 0;
 		}
 
 		// tunezone could have changed, send dummy tuning to demo
 		if(m_ActiveRecordings.any() && m_IsDummySwapping && m_aLocalTuneZone[0] != m_aLocalTuneZone[1])
 		{
 			CMsgPacker Msg(NETMSGTYPE_SV_TUNEPARAMS);
-			int *pParams = (int *)&m_aTuning[g_Config.m_ClDummy];
+			int *pParams = (int *)&m_aTuning[Conn];
 			for(unsigned i = 0; i < sizeof(m_aTuning[0]) / sizeof(int); i++)
 				Msg.AddInt(pParams[i]);
 			Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
 		}
 
-		if(m_aExpectingTuningForZone[g_Config.m_ClDummy] >= 0)
+		if(m_aExpectingTuningForZone[Conn] >= 0)
 		{
-			if(m_aReceivedTuning[g_Config.m_ClDummy])
+			if(m_aReceivedTuning[Conn])
 			{
-				TuningList()[m_aExpectingTuningForZone[g_Config.m_ClDummy]] = m_aTuning[g_Config.m_ClDummy];
-				m_GameWorld.TuningList()[m_aExpectingTuningForZone[g_Config.m_ClDummy]] = m_aTuning[g_Config.m_ClDummy];
-				m_aReceivedTuning[g_Config.m_ClDummy] = false;
-				m_aExpectingTuningForZone[g_Config.m_ClDummy] = -1;
+				TuningList()[m_aExpectingTuningForZone[Conn]] = m_aTuning[Conn];
+				m_GameWorld.TuningList()[m_aExpectingTuningForZone[Conn]] = m_aTuning[Conn];
+				m_aReceivedTuning[Conn] = false;
+				m_aExpectingTuningForZone[Conn] = -1;
 			}
-			else if(m_aExpectingTuningSince[g_Config.m_ClDummy] >= 5)
+			else if(m_aExpectingTuningSince[Conn] >= 5)
 			{
 				// if we are expecting tuning for more than 10 snaps (less than a quarter of a second)
 				// it is probably dropped or it was received out of order
 				// or applied to another tunezone.
 				// we need to fallback to current tuning to fix ourselves.
-				m_aExpectingTuningForZone[g_Config.m_ClDummy] = -1;
-				m_aExpectingTuningSince[g_Config.m_ClDummy] = 0;
-				m_aReceivedTuning[g_Config.m_ClDummy] = false;
+				m_aExpectingTuningForZone[Conn] = -1;
+				m_aExpectingTuningSince[Conn] = 0;
+				m_aReceivedTuning[Conn] = false;
 				log_debug("tunezone", "the tuning was missed");
 			}
 			else
 			{
 				// if we are expecting tuning and have not received one yet.
 				// do not update any tuning, so we don't apply it to the wrong tunezone.
-				log_debug("tunezone", "waiting for tuning for zone %d", m_aExpectingTuningForZone[g_Config.m_ClDummy]);
-				m_aExpectingTuningSince[g_Config.m_ClDummy]++;
+				log_debug("tunezone", "waiting for tuning for zone %d", m_aExpectingTuningForZone[Conn]);
+				m_aExpectingTuningSince[Conn]++;
 			}
 		}
 		else
 		{
 			// if we have processed what we need, and the tuning is still wrong due to out of order message
 			// fix our tuning by using the current one
-			m_GameWorld.TuningList()[TuneZone] = m_aTuning[g_Config.m_ClDummy];
-			m_aExpectingTuningSince[g_Config.m_ClDummy] = 0;
-			m_aReceivedTuning[g_Config.m_ClDummy] = false;
+			m_GameWorld.TuningList()[TuneZone] = m_aTuning[Conn];
+			m_aExpectingTuningSince[Conn] = 0;
+			m_aReceivedTuning[Conn] = false;
 		}
 	}
 }

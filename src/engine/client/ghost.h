@@ -125,7 +125,7 @@ class CGhostLoader : public IGhostLoader
 public:
 	CGhostLoader();
 
-	void Init();
+	void Init(IStorage *pStorage = nullptr);
 
 	bool Load(const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc) override;
 	void Close() override;

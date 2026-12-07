@@ -61,6 +61,8 @@ class IConfigManager;
 class IDiscord;
 class CVideoExportTask;
 class CMapLoadJob;
+class CMapDownloadWriteJob;
+class CConnectionLookupJob;
 class IEngine;
 class IEngineInput;
 class IEngineMap;
@@ -252,6 +254,8 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	QmHangDiagnostics::CWatchdog m_HangWatchdog{m_HangInfo};
 	char m_aHangDumpDir[IO_MAX_PATH_LENGTH] = "";
 	int m_NetworkPumpFirstConn = 0;
+	std::chrono::nanoseconds m_LoadingNetworkWindow{};
+	std::chrono::nanoseconds m_LoadingNetworkSpent{};
 
 	// 本进程内是否已经处理过图形致命错误：只处理一次，避免收口流程重入。
 	bool m_QmGraphicsFatalErrorHandled = false;
@@ -333,6 +337,8 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	char m_aMapdownloadName[256] = "";
 	char m_aMapServerUrl[256] = "";
 	std::shared_ptr<CMapLoadJob> m_pMapLoadJob;
+	std::shared_ptr<CConnectionLookupJob> m_pConnectionLookup;
+	uint64_t m_ConnectionGeneration = 0;
 	enum class EMapLoadSource
 	{
 		LOCAL,
@@ -340,7 +346,8 @@ class CClient : public IClient, public CDemoPlayer::IListener
 		GAME_SERVER,
 	};
 	EMapLoadSource m_MapLoadSource = EMapLoadSource::LOCAL;
-	CMapDownloadFile m_MapdownloadFileTemp;
+	std::shared_ptr<CMapDownloadWriteJob> m_pMapDownloadWriter;
+	uint64_t m_MapDownloadWriteSerial = 0;
 	int m_MapdownloadChunk = 0;
 	int m_MapdownloadCrc = 0;
 	int m_MapdownloadAmount = -1;
@@ -495,7 +502,7 @@ private:
 
 	void UpdateDemoIntraTimers();
 	void PrepareMapLoad();
-	void StartMapLoad(std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, EMapLoadSource Source);
+	void StartMapLoad(std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, EMapLoadSource Source, const char *pSearchMap = nullptr, const char *pDownloadTemp = nullptr);
 	void StartMapSearch(const char *pMapName, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc);
 	void StartMapDownload(const char *pMapUrl, int MapSize);
 	void PollMapLoad();
@@ -588,6 +595,7 @@ public:
 	void SendEnterGame(int Conn);
 	void SendReady(int Conn);
 	void SendMapRequest();
+	void PollMapDownloadWriter();
 
 	bool RconAuthed() const override { return m_aRconAuthed[g_Config.m_ClDummy] != 0; }
 	bool UseTempRconCommands() const override { return m_UseTempRconCommands != 0; }
@@ -623,6 +631,7 @@ public:
 
 	void Connect(const char *pAddress, const char *pPassword = nullptr) override;
 	void ConnectInternal(const char *pAddress, const char *pPassword = nullptr);
+	void PollConnectionLookup();
 	void DisconnectWithReason(const char *pReason);
 	void DisconnectInternal();
 	void Disconnect() override;
@@ -712,7 +721,7 @@ public:
 	int MapDownloadAmount() const override { return !m_pMapdownloadTask ? m_MapdownloadAmount : (int)m_pMapdownloadTask->Current(); }
 	int MapDownloadTotalsize() const override
 	{
-		return map_download::ProgressTotalSize(m_pMapdownloadTask != nullptr, (bool)m_MapdownloadFileTemp, m_MapdownloadTotalsize, m_pMapdownloadTask ? (int)m_pMapdownloadTask->Size() : -1);
+		return map_download::ProgressTotalSize(m_pMapdownloadTask != nullptr, m_pMapDownloadWriter != nullptr, m_MapdownloadTotalsize, m_pMapdownloadTask ? (int)m_pMapdownloadTask->Size() : -1);
 	}
 
 	void PumpNetwork();
