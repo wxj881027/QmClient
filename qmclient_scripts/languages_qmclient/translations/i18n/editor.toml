@@ -6313,3 +6313,15 @@ brazilian_portuguese = "Aguarde o carregamento das imagens do mapa antes de salv
 portuguese = "Aguarde o carregamento das imagens do mapa antes de guardar."
 turkish = "Kaydetmeden önce harita görsellerinin yüklenmesini bekleyin."
 polish = "Poczekaj na zakończenie ładowania obrazów mapy przed zapisaniem."
+
+[[message]]
+key = "Time ×%.3f"
+context = "Editor"
+[message.translations]
+simplified_chinese = "时间 ×%.3f"
+
+[[message]]
+key = "Value ×%.3f"
+context = "Editor"
+[message.translations]
+simplified_chinese = "值 ×%.3f"

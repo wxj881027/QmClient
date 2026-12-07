@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s', takımını kilitledi. Yarış başladıktan sonra öldürmek takımındaki herkesi öldürecek.
 
-'%s' not bound.
-== '%s' atanmamış.
-
 '%s' unlocked your team.
 == '%s', takımının kilidini açtı.
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Oyuncu atma oylaması başlatmak için gereken minimum oyuncu sayısı
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Ayrılmış slotları kullanmak için gereken minimum rcon yetki seviyesi. 4 = rcon yetkisi devre dışı.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Ayrılmış bir slotu kullanmak için gereken en düşük RCON yetki düzeyi. "" seçilirse bu slotlar RCON ile kullanılamaz.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Minimum takım boyutu (daha küçük bir takımda bitirmek takım sıralaması vermez).
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == Normal mesaj metni gradyan rengi
+
+not bound
+== atanmamış
 
 NOT CONNECTED
 == BAĞLI DEĞİL
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Dosya seçmek için harita seç düğmesine basın, yüklemenin hedef sunucusunu ve oyuncusunu kontrol edin, sonra haritayı yükle düğmesine basın; iptal durdurur.
-
-Press '%s' to show cursor.
-== İmleci göstermek için '%s' tuşuna basın.
 
 Press a key…
 == Bir tuşa basın…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Sunucular arası takibi göster
+
+Show cursor
+== İmleci göster
 
 Show daily message to client
 == İstemciye günlük mesajı göster

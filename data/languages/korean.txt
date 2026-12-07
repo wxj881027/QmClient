@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s'가 당신의 팀을 잠갔습니다. 레이스가 시작된 후 죽으면 팀 전체가 사망합니다.
 
-'%s' not bound.
-== '%s'이(가) 바인딩되지 않았습니다.
-
 '%s' unlocked your team.
 == '%s'가 당신의 팀 잠금을 해제했습니다.
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == 추방 투표를 시작하는 데 필요한 최소 플레이어 수
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 예약 슬롯을 사용하는 데 필요한 최소 rcon 인증 레벨. 4 = rcon 인증 비활성화
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 예약 슬롯을 사용하는 데 필요한 최소 RCON 권한. ""로 설정하면 RCON 인증으로 예약 슬롯을 사용할 수 없습니다
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 최소 팀 규모 (더 작은 팀으로 완료하면 팀 랭크가 부여되지 않음)
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == 일반 메시지 텍스트 그라데이션 색상
+
+not bound
+== 지정되지 않음
 
 NOT CONNECTED
 == 연결되지 않음
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == 맵 선택으로 파일을 고르고 업로드 대상 서버와 플레이어를 확인한 뒤 맵 업로드를 누릅니다. 취소로 멈출 수 있습니다.
-
-Press '%s' to show cursor.
-== '%s'을(를) 눌러 커서를 표시하세요.
 
 Press a key…
 == 키를 누르세요…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == 서버 간 따라가기 표시
+
+Show cursor
+== 커서 표시
 
 Show daily message to client
 == 클라이언트에게 일일 메시지 표시

@@ -35,11 +35,12 @@ void CMapGrid::Render()
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 
 	const int LineDistance = GridLineDistance();
+	const int GridFactor = Factor();
 
 	const int XOffset = aGroupPoints[0] / LineDistance;
 	const int YOffset = aGroupPoints[1] / LineDistance;
-	const int XGridOffset = XOffset % Factor();
-	const int YGridOffset = YOffset % Factor();
+	const int XGridOffset = XOffset % GridFactor;
+	const int YGridOffset = YOffset % GridFactor;
 
 	const int NumColumns = (int)std::ceil((ScreenX1 - ScreenX0) / LineDistance) + 1;
 	const int NumRows = (int)std::ceil((ScreenY1 - ScreenY0) / LineDistance) + 1;
@@ -47,13 +48,13 @@ void CMapGrid::Render()
 	Graphics()->TextureClear();
 
 	IGraphics::CLineItemBatch LineItemBatch;
-	if(Factor() > 1)
+	if(GridFactor > 1)
 	{
 		Graphics()->LinesBatchBegin(&LineItemBatch);
 		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.15f);
 		for(int y = 0; y < NumRows; y++)
 		{
-			if((y + YGridOffset) % Factor() == 0)
+			if((y + YGridOffset) % GridFactor == 0)
 			{
 				continue;
 			}
@@ -63,7 +64,7 @@ void CMapGrid::Render()
 		}
 		for(int x = 0; x < NumColumns; x++)
 		{
-			if((x + XGridOffset) % Factor() == 0)
+			if((x + XGridOffset) % GridFactor == 0)
 			{
 				continue;
 			}
@@ -78,7 +79,7 @@ void CMapGrid::Render()
 	Graphics()->SetColor(1.0f, 0.3f, 0.3f, 0.3f);
 	for(int y = 0; y < NumRows; y++)
 	{
-		if((y + YGridOffset) % Factor() != 0)
+		if((y + YGridOffset) % GridFactor != 0)
 		{
 			continue;
 		}
@@ -88,7 +89,7 @@ void CMapGrid::Render()
 	}
 	for(int x = 0; x < NumColumns; x++)
 	{
-		if((x + XGridOffset) % Factor() != 0)
+		if((x + XGridOffset) % GridFactor != 0)
 		{
 			continue;
 		}

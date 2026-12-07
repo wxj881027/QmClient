@@ -586,19 +586,14 @@ static ColorRGBA PlayerBackgroundColor(bool Friend, bool Clan, bool Afk, bool In
 	return (Afk ? COLORS_AFK[i] : COLORS[i]).WithAlpha(0.3f + (Inside ? 0.15f : 0.0f) + (InSelectedServer ? 0.12f : 0.0f));
 }
 
-static ColorRGBA GetPingTextColor(int Latency)
-{
-	return color_cast<ColorRGBA>(ColorHSLA((300.0f - std::clamp(Latency, 0, 300)) / 1000.0f, 1.0f, 0.5f));
-}
-
 // QmClient: 延迟列着色。估计延迟（无实测值）按地区匹配而非估计数值：
 // 服务器与本机同地区即视为低延迟显示绿色——按地区分、不看 VPN 实测
 // （估计延迟受代理/路由影响，同区也可能被高估成橙色）。
 static ColorRGBA GetServerListPingColor(const CServerInfo *pInfo, int OwnLocation)
 {
 	if(pInfo->m_LatencyIsEstimated && pInfo->m_Location >= 0 && pInfo->m_Location == OwnLocation)
-		return GetPingTextColor(0);
-	return GetPingTextColor(pInfo->m_Latency);
+		return CRenderTools::GetPingTextColor(0);
+	return CRenderTools::GetPingTextColor(pInfo->m_Latency);
 }
 
 void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)

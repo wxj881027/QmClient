@@ -10,7 +10,7 @@
 
 #include <zlib.h>
 
-static const char *TOOL_NAME = "dummy_map";
+static constexpr const char *const TOOL_NAME = "dummy_map";
 
 static void CreateEmptyMap(IStorage *pStorage)
 {

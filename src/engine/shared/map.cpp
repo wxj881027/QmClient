@@ -618,7 +618,8 @@ bool CMap::UpgradeAndValidateTilesLayerItem(
 	mem_copy(&OverriddenLayerTilemap, pLayerTilemapBase, PrefixSize);
 	if(LegacyVersion)
 	{
-		// 版本 2 没有图层名，物理层名称稍后统一修正。
+		// 写回地图时，新增的图层名必须带版本 3 标记，否则旧格式会把名称读作物理索引。
+		OverriddenLayerTilemap.m_Version = 3;
 		StrToInts(OverriddenLayerTilemap.m_aName, std::size(OverriddenLayerTilemap.m_aName), "");
 	}
 

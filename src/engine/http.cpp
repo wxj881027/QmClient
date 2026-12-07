@@ -176,8 +176,13 @@ void IHttpRequest::OnValidation(bool Success) noexcept
 	{
 		if(Success)
 		{
-			if(m_IfModifiedSince >= 0 && m_StatusCode == 304) // 304 Not Modified
+			if(m_StatusCode == 304) // 304 Not Modified
 			{
+				if(m_IfModifiedSince < 0)
+				{
+					log_error("http", "got unexpected '304 Not Modified' status: %s", m_aDest);
+					m_State = EHttpState::ERROR;
+				}
 				(void)RemoveResponseFile();
 				return;
 			}
@@ -559,10 +564,15 @@ void IHttpRequest::OnCompletionInternal(EHttpState State)
 			{
 				RemoveResponseFileBestEffort();
 			}
-			else if(m_IfModifiedSince >= 0 && m_StatusCode == 304) // 304 Not Modified
+			else if(m_StatusCode == 304) // 304 Not Modified
 			{
 				(void)RemoveResponseFile();
-				if(m_WriteToMemory)
+				if(m_IfModifiedSince < 0)
+				{
+					log_error("http", "got unexpected '304 Not Modified' status: %s", m_aDest);
+					State = EHttpState::ERROR;
+				}
+				else if(m_WriteToMemory)
 				{
 					void *pBuffer = nullptr;
 					unsigned Length = 0;

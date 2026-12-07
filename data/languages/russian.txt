@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' заблокировал(а) вашу команду. После старта заезда убийство убьёт всех в команде.
 
-'%s' not bound.
-== '%s' не назначена.
-
 '%s' unlocked your team.
 == '%s' разблокировал(а) вашу команду.
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Минимальное количество игроков для начала голосования за кик
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Минимальный уровень авторизации rcon для использования зарезервированных слотов. 4 = авторизация rcon отключена.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Минимальный уровень доступа RCON для использования зарезервированного слота. При значении "" доступ к слоту через RCON отключён.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Минимальный размер команды (финиш в меньшей команде не даст командный рейтинг).
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == Цвет градиента текста обычных сообщений
+
+not bound
+== не назначено
 
 NOT CONNECTED
 == НЕ ПОДКЛЮЧЕНО
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Нажмите выбрать карту, проверьте целевой сервер и игрока для загрузки, затем нажмите загрузить карту; отмена остановит её.
-
-Press '%s' to show cursor.
-== Нажмите '%s', чтобы показать курсор.
 
 Press a key…
 == Нажмите клавишу…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Показывать переход за игроком между серверами
+
+Show cursor
+== Показать курсор
 
 Show daily message to client
 == Показывать ежедневное сообщение клиенту
@@ -19796,7 +19796,7 @@ Press Esc or Tab to dismiss…
 
 [Important alert message]
 Tap to dismiss…
-== Нажмите, чтобы отклонить…
+== Нажмите, чтобы закрыть…
 
 [Ingame controller mode]
 Absolute

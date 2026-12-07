@@ -82,7 +82,6 @@
 '%s' joined team 0
 '%s' locked your team.
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
-'%s' not bound.
 '%s' unlocked your team.
 '%s' was force-paused for %s seconds
 '%s' would have timed out, but can use timeout protection now
@@ -3213,7 +3212,7 @@ Minimum delay allowed between invitations.
 Minimum dynamic camera cursor distance
 Minimum match chars
 Minimum players required to initiate a kick vote
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
 Minimum team size (finishing in smaller team won't give team rank).
 Minimum time
 Minimum time between kick votes (in seconds)
@@ -3512,6 +3511,7 @@ Normal
 Normal Color
 Normal message
 Normal message text gradient color
+not bound
 NOT CONNECTED
 Not connected to a game server
 Not connected to server
@@ -3978,7 +3978,6 @@ Preset %d
 Preset bar
 Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
-Press '%s' to show cursor.
 Press a key…
 Press ESC to close. Watch the scale-in spring on open.
 Press Esc to exit the HUD editor
@@ -4882,6 +4881,7 @@ Show copy name option
 Show copy skin option
 Show country flags in nameplates
 Show cross-server follow option
+Show cursor
 Show daily message to client
 Show DDNet config variables
 Show DDNet map finishes in server browser
@@ -7615,6 +7615,7 @@ Zoom to current mouse target
 [Editor]	Time modified %s
 [Editor]	TIME SWITCH: Activates switch (e.g. closes door) with the same number for a set amount of seconds.
 [Editor]	TIME SWITCH: Deactivates switch (e.g. opens door) with the same number for a set amount of seconds.
+[Editor]	Time ×%.3f
 [Editor]	Timebar. Press left-click to drag. Hold ctrl to be more precise.
 [Editor]	Toggle grid
 [Editor]	Toggle preview of how layers will be zoomed ingame.
@@ -7655,6 +7656,7 @@ Zoom to current mouse target
 [Editor]	Use left mouse button to paint with the brush. Right click to clear the brush. Hold Alt to lock the mouse movement to a single axis.
 [Editor]	Use Shift+Mouse wheel up/down to adjust the angle.
 [Editor]	Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.
+[Editor]	Value ×%.3f
 [Editor]	Value:
 [Editor]	Vanilla
 [Editor]	version

@@ -4212,8 +4212,23 @@ Credits
 Join
 == 
 
-'%s' not bound.
+Hold Shift to be more precise.
 == 
 
-Press '%s' to show cursor.
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

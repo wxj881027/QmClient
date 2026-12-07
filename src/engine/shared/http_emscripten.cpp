@@ -5,6 +5,7 @@
 #include <base/log.h>
 #include <base/str.h>
 #include <base/thread.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 #include <engine/shared/http_response_headers.h>
@@ -52,6 +53,18 @@ EM_JS(void, FormatTimestampJsImpl, (char *pBuf, size_t Size, time_t Timestamp), 
 	stringToUTF8(timestampString, pBuf, Size);
 });
 
+EM_JS(bool, IsValidUrlJsImpl, (const char *pUrl), {
+	try
+	{
+		new URL(UTF8ToString(pUrl));
+		return true;
+	}
+	catch(_)
+	{
+		return false;
+	}
+});
+
 bool CHttpRequestEmscripten::ConfigureAndRun()
 {
 	if(!BeforeInit())
@@ -63,6 +76,12 @@ bool CHttpRequestEmscripten::ConfigureAndRun()
 		(!(m_AllowInsecureProtocol || g_Config.m_HttpAllowInsecure) || !str_startswith(m_aUrl, "http://")))
 	{
 		log_error("http", "unsupported protocol: %s", m_aUrl);
+		return false;
+	}
+
+	if(!IsValidUrlJsImpl(m_aUrl))
+	{
+		log_error("http", "invalid URL: %s", m_aUrl);
 		return false;
 	}
 
@@ -92,6 +111,9 @@ bool CHttpRequestEmscripten::ConfigureAndRun()
 		vpPackedHeaders.push_back(Value.c_str());
 	}
 	vpPackedHeaders.push_back(nullptr);
+
+	m_LowSpeedOffset = 0;
+	m_LowSpeedCheckTime = time_get_nanoseconds();
 
 	emscripten_fetch_attr_t FetchAttributes;
 	emscripten_fetch_attr_init(&FetchAttributes);
@@ -140,7 +162,8 @@ void CHttpRequestEmscripten::OnFailure(emscripten_fetch_t *pFetch)
 	m_pFetch = pFetch;
 	m_CallbackFinished = true;
 
-	m_pHttp.load()->AddPendingStateChange(*this, !m_FailOnErrorStatus && pFetch->status >= 400 ? EHttpState::DONE : EHttpState::ERROR);
+	const bool Success = pFetch->status >= 200 && (pFetch->status < 400 || !m_FailOnErrorStatus);
+	m_pHttp.load()->AddPendingStateChange(*this, Success ? EHttpState::DONE : EHttpState::ERROR);
 }
 
 void CHttpRequestEmscripten::OnProgress(emscripten_fetch_t *pFetch)
@@ -157,6 +180,22 @@ void CHttpRequestEmscripten::OnProgress(emscripten_fetch_t *pFetch)
 		m_pHttp.load()->AddPendingStateChange(*this, EHttpState::ERROR);
 		return;
 	}
+	if(m_Timeout.m_LowSpeedLimit > 0 && m_Timeout.m_LowSpeedTime > 0)
+	{
+		const std::chrono::nanoseconds Now = time_get_nanoseconds();
+		if(pFetch->dataOffset - m_LowSpeedOffset >= (uint64_t)m_Timeout.m_LowSpeedLimit)
+		{
+			m_LowSpeedOffset = pFetch->dataOffset;
+			m_LowSpeedCheckTime = Now;
+		}
+		else if(Now - m_LowSpeedCheckTime > std::chrono::seconds(m_Timeout.m_LowSpeedTime))
+		{
+			m_CallbackFinished = true;
+			m_pHttp.load()->AddPendingStateChange(*this, EHttpState::ERROR);
+			return;
+		}
+	}
+
 	m_Current.store(pFetch->dataOffset, std::memory_order_relaxed);
 	m_Size.store(pFetch->totalBytes, std::memory_order_relaxed);
 	m_Progress.store(pFetch->totalBytes == 0 ? 0 : (100 * pFetch->dataOffset) / pFetch->totalBytes, std::memory_order_relaxed);

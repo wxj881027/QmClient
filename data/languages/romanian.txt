@@ -2134,7 +2134,7 @@ All
 == Toate
 
 Name plates offset
-== Decalaj plăcuțe de nume
+== Offset plăcuțe de nume
 
 Show friend icon in name plates
 == Afișați indicatorul de prieten în plăcuțele de nume
@@ -3399,8 +3399,23 @@ Credits
 Join
 == 
 
-'%s' not bound.
+Hold Shift to be more precise.
 == 
 
-Press '%s' to show cursor.
+Dummy is not connected
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
+Practice
+== 
+
+not bound
+== 
+
+Show cursor
 == 

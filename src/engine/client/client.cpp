@@ -1580,7 +1580,7 @@ void CClient::DisconnectWithReason(const char *pReason)
 #endif
 	for(int Recorder = 0; Recorder < RECORDER_MAX; Recorder++)
 	{
-		DemoRecorder(Recorder)->Stop(Recorder == RECORDER_REPLAYS ? IDemoRecorder::EStopMode::REMOVE_FILE : IDemoRecorder::EStopMode::KEEP_FILE);
+		DemoRecorder_Stop(Recorder);
 	}
 
 	m_aRconAuthed[0] = 0;
@@ -2441,14 +2441,14 @@ void CClient::PrepareMapLoad()
 {
 	SetState(IClient::STATE_LOADING);
 	GameClient()->OnMapLoadStart();
-	SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_LOADING_MAP);
+	SetLoadingStateDetail(IClient::ELoadingStateDetail::LOADING_MAP);
 	if((bool)m_LoadingCallback)
-		m_LoadingCallback(IClient::LOADING_CALLBACK_DETAIL_MAP);
+		m_LoadingCallback(IClient::ELoadingCallbackDetail::MAP);
 
 	// 加载新地图前停止 demo 录制。
 	for(int Recorder = 0; Recorder < RECORDER_MAX; Recorder++)
 	{
-		DemoRecorder(Recorder)->Stop(Recorder == RECORDER_REPLAYS ? IDemoRecorder::EStopMode::REMOVE_FILE : IDemoRecorder::EStopMode::KEEP_FILE);
+		DemoRecorder_Stop(Recorder);
 	}
 
 	// 加载新地图前卸载当前地图并重置所有快照，因为快照只对旧地图有效。
@@ -2722,7 +2722,7 @@ void CClient::PollMapLoad()
 	m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client/network", "loading done");
 	if(m_MapLoadSource != EMapLoadSource::LOCAL)
 		ResetMapDownload(true);
-	SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_SENDING_READY);
+	SetLoadingStateDetail(IClient::ELoadingStateDetail::SENDING_READY);
 	SendReady(CONN_MAIN);
 }
 
@@ -3544,7 +3544,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		{
 			// 还不能处理快照。
 			if(State() < IClient::STATE_LOADING ||
-				(State() == IClient::STATE_LOADING && LoadingStateDetail() != IClient::LOADING_STATE_DETAIL_GETTING_READY) ||
+				(State() == IClient::STATE_LOADING && LoadingStateDetail() != IClient::ELoadingStateDetail::GETTING_READY) ||
 				!m_pMap->IsLoaded())
 			{
 				return;
@@ -4195,7 +4195,7 @@ void CClient::PumpNetwork()
 			// we switched to online
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "connected, sending info", gs_ClientNetworkPrintColor);
 			SetState(IClient::STATE_LOADING);
-			SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_INITIAL);
+			SetLoadingStateDetail(IClient::ELoadingStateDetail::INITIAL);
 			SendInfo(CONN_MAIN);
 		}
 		if(m_KcpNegotiationPending && !m_KcpNegotiated && time_get() - m_KcpNegotiationStartTime > time_freq() * 3)
@@ -4799,7 +4799,7 @@ void CClient::Update()
 		DisconnectWithReason(gs_aMapResourcePreparationError);
 		return;
 	}
-	if(State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::LOADING_STATE_DETAIL_GETTING_READY)
+	if(State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::ELoadingStateDetail::GETTING_READY)
 	{
 		if(m_DummyReconnectOnReload && m_DummyConnected)
 		{
@@ -7798,9 +7798,9 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 	m_aNetClient[CONN_MAIN].ResetErrorString();
 
 	SetState(IClient::STATE_LOADING);
-	SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_LOADING_DEMO);
+	SetLoadingStateDetail(IClient::ELoadingStateDetail::LOADING_DEMO);
 	if((bool)m_LoadingCallback)
-		m_LoadingCallback(IClient::LOADING_CALLBACK_DETAIL_DEMO);
+		m_LoadingCallback(IClient::ELoadingCallbackDetail::DEMO);
 
 	// try to start playback
 	m_DemoPlayer.SetListener(this);
@@ -7991,7 +7991,7 @@ void CClient::DemoRecorder_HandleAutoStart()
 
 	if(g_Config.m_ClAutoDemoRecord)
 	{
-		DemoRecorder(RECORDER_AUTO)->Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+		DemoRecorder_Stop(RECORDER_AUTO);
 
 		char aFilename[IO_MAX_PATH_LENGTH];
 		str_format(aFilename, sizeof(aFilename), "auto/%s", m_aCurrentMap);
@@ -8023,6 +8023,24 @@ void CClient::DemoRecorder_UpdateReplayRecorder()
 		str_format(aFilename, sizeof(aFilename), "replays/replay_tmp_%s", m_aCurrentMap);
 		DemoRecorder_Start(aFilename, true, RECORDER_REPLAYS);
 	}
+}
+
+void CClient::DemoRecorder_Stop(int Recorder)
+{
+	auto &Demo = DemoRecorders()[Recorder];
+	if(Recorder == RECORDER_AUTO && Demo.IsRecording() && Demo.HasMarkers())
+	{
+		// 使用开始录制时的实际目录，录制期间修改媒体路径也能保留带时间标记的录像。
+		const char *pCurrent = Demo.CurrentFilename();
+		const char *pBase = fs_filename(pCurrent);
+		const std::string MarkedPath = std::string(pCurrent, pBase) + "marked/" + pBase;
+		if(qmclient::media_paths::PrepareWrite(Storage(), MarkedPath))
+		{
+			Demo.Stop(IDemoRecorder::EStopMode::KEEP_FILE, MarkedPath.c_str());
+			return;
+		}
+	}
+	Demo.Stop(Recorder == RECORDER_REPLAYS ? IDemoRecorder::EStopMode::REMOVE_FILE : IDemoRecorder::EStopMode::KEEP_FILE);
 }
 
 bool CClient::DemoRecorder_AddDemoMarker(int Recorder)
@@ -9864,10 +9882,10 @@ int CClient::PredictionMargin() const
 	return m_PredictionMarginMs;
 }
 
-int CClient::UdpConnectivity(int NetType)
+IClient::EConnectivity CClient::UdpConnectivity(int NetType)
 {
 	static const int NETTYPES[2] = {NETTYPE_IPV6, NETTYPE_IPV4};
-	int Connectivity = CONNECTIVITY_UNKNOWN;
+	EConnectivity Connectivity = EConnectivity::UNKNOWN;
 	for(int PossibleNetType : NETTYPES)
 	{
 		if((NetType & PossibleNetType) == 0)
@@ -9875,33 +9893,33 @@ int CClient::UdpConnectivity(int NetType)
 			continue;
 		}
 		NETADDR GlobalUdpAddr;
-		int NewConnectivity;
+		EConnectivity NewConnectivity;
 		switch(m_aNetClient[CONN_MAIN].GetConnectivity(PossibleNetType, &GlobalUdpAddr))
 		{
 		case CONNECTIVITY::UNKNOWN:
-			NewConnectivity = CONNECTIVITY_UNKNOWN;
+			NewConnectivity = EConnectivity::UNKNOWN;
 			break;
 		case CONNECTIVITY::CHECKING:
-			NewConnectivity = CONNECTIVITY_CHECKING;
+			NewConnectivity = EConnectivity::CHECKING;
 			break;
 		case CONNECTIVITY::UNREACHABLE:
-			NewConnectivity = CONNECTIVITY_UNREACHABLE;
+			NewConnectivity = EConnectivity::UNREACHABLE;
 			break;
 		case CONNECTIVITY::REACHABLE:
-			NewConnectivity = CONNECTIVITY_REACHABLE;
+			NewConnectivity = EConnectivity::REACHABLE;
 			break;
 		case CONNECTIVITY::ADDRESS_KNOWN:
 			GlobalUdpAddr.port = 0;
 			if(m_HaveGlobalTcpAddr && NetType == (int)m_GlobalTcpAddr.type && net_addr_comp(&m_GlobalTcpAddr, &GlobalUdpAddr) != 0)
 			{
-				NewConnectivity = CONNECTIVITY_DIFFERING_UDP_TCP_IP_ADDRESSES;
+				NewConnectivity = EConnectivity::DIFFERING_UDP_TCP_IP_ADDRESSES;
 				break;
 			}
-			NewConnectivity = CONNECTIVITY_REACHABLE;
+			NewConnectivity = EConnectivity::REACHABLE;
 			break;
 		default:
 			dbg_assert(false, "invalid connectivity value");
-			return CONNECTIVITY_UNKNOWN;
+			return EConnectivity::UNKNOWN;
 		}
 		Connectivity = std::max(Connectivity, NewConnectivity);
 	}

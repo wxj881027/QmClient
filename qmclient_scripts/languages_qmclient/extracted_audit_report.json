@@ -1,8 +1,8 @@
 {
   "summary": {
-    "must_i18n": 11650,
-    "business_data": 14610,
-    "test_only": 10007,
+    "must_i18n": 11652,
+    "business_data": 14611,
+    "test_only": 10008,
     "needs_review": 5666,
     "violation": 0
   },
@@ -338,322 +338,322 @@
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8639,
+      "line": 8657,
       "text": "Connect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8640,
+      "line": 8658,
       "text": "Disconnect dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8641,
+      "line": 8659,
       "text": "Reset dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8643,
-      "text": "Quit the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8644,
-      "text": "Quit the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8645,
-      "text": "Restart the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8646,
-      "text": "Minimize the client",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8647,
-      "text": "Connect to the specified host/ip",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8648,
-      "text": "Disconnect from the server",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8649,
-      "text": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8650,
-      "text": "Silently disconnect the dummy",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8651,
-      "text": "Silently reconnect using the same local port",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8652,
-      "text": "Leave the old Tee and reconnect with a fresh port and temporary timeout codes",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8653,
-      "text": "Reclaim the last detached main or dummy Tee (default: main)",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8654,
-      "text": "Show outgoing game traffic QoS status",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8655,
-      "text": "Ping the current server",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8656,
-      "text": "Take a screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8657,
-      "text": "Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8659,
-      "text": "Alias of poses_render",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
       "line": 8661,
-      "text": "Show a MomentCap .poses file in game (no export)",
+      "text": "Quit the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8662,
-      "text": "Leave the pose session",
+      "text": "Quit the client",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8663,
+      "text": "Restart the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8664,
-      "text": "Alias of poses_open",
+      "text": "Minimize the client",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8665,
-      "text": "Alias of poses_close",
+      "text": "Connect to the specified host/ip",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8666,
-      "text": "Rebinds the client's listening address and port",
+      "text": "Disconnect from the server",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8667,
+      "text": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8668,
+      "text": "Silently disconnect the dummy",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8669,
-      "text": "Record a MomentCap .poses scene to a video",
+      "text": "Silently reconnect using the same local port",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8670,
-      "text": "Alias of poses_video",
+      "text": "Leave the old Tee and reconnect with a fresh port and temporary timeout codes",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8671,
+      "text": "Reclaim the last detached main or dummy Tee (default: main)",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8672,
+      "text": "Show outgoing game traffic QoS status",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8673,
-      "text": "Start recording a video",
+      "text": "Ping the current server",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8674,
-      "text": "Stop recording a video",
+      "text": "Take a screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8675,
+      "text": "Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8677,
-      "text": "Send specified command to rcon",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8678,
-      "text": "Authenticate to rcon",
+      "text": "Alias of poses_render",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8679,
-      "text": "Authenticate to rcon with a username",
+      "text": "Show a MomentCap .poses file in game (no export)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8680,
-      "text": "Play back a demo",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8681,
-      "text": "Start recording a demo",
+      "text": "Leave the pose session",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8682,
-      "text": "Stop recording a demo",
+      "text": "Alias of poses_open",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8683,
-      "text": "Add demo timeline marker",
+      "text": "Alias of poses_close",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8684,
-      "text": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8685,
-      "text": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8686,
-      "text": "Add a server as a favorite",
+      "text": "Rebinds the client's listening address and port",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8687,
-      "text": "Remove a server from favorites",
+      "text": "Record a MomentCap .poses scene to a video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8688,
-      "text": "Mark the beginning of a demo cut",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8689,
-      "text": "Mark the end of a demo cut",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/engine/client/client.cpp",
-      "line": 8690,
-      "text": "Play/pause the current demo",
+      "text": "Alias of poses_video",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
       "line": 8691,
+      "text": "Start recording a video",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8692,
+      "text": "Stop recording a video",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8695,
+      "text": "Send specified command to rcon",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8696,
+      "text": "Authenticate to rcon",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8697,
+      "text": "Authenticate to rcon with a username",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8698,
+      "text": "Play back a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8699,
+      "text": "Start recording a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8700,
+      "text": "Stop recording a demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8701,
+      "text": "Add demo timeline marker",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8702,
+      "text": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8703,
+      "text": "Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8704,
+      "text": "Add a server as a favorite",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8705,
+      "text": "Remove a server from favorites",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8706,
+      "text": "Mark the beginning of a demo cut",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8707,
+      "text": "Mark the end of a demo cut",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8708,
+      "text": "Play/pause the current demo",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/engine/client/client.cpp",
+      "line": 8709,
       "text": "Set current demo speed",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8693,
+      "line": 8711,
       "text": "Save a replay of the last defined amount of seconds",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 8694,
+      "line": 8712,
       "text": "Benchmark frame times for number of seconds to file, then quit",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/client/client.cpp",
-      "line": 9670,
+      "line": 9688,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -1017,154 +1017,154 @@
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4976,
+      "line": 5035,
       "text": "Kick player with specified id for any reason",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4977,
+      "line": 5036,
       "text": "List players containing name or all players",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4978,
+      "line": 5037,
       "text": "Shut down",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4979,
+      "line": 5038,
       "text": "Show server uptime",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4980,
+      "line": 5039,
       "text": "Logout of rcon",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4981,
+      "line": 5040,
       "text": "Show IP addresses in rcon commands (1 = on, 0 = off)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4982,
+      "line": 5041,
       "text": "Opt out of spectator count and hide auth status to non-authed players (1 = hidden, 0 = shown)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4983,
+      "line": 5042,
       "text": "Force high bandwidth mode when spectating (1 = on, 0 = off)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4985,
+      "line": 5044,
       "text": "Record to a file",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4986,
+      "line": 5045,
       "text": "Stop recording",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4987,
+      "line": 5046,
       "text": "List KCP/legacy transport status and weak-network simulation metrics",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4989,
+      "line": 5048,
       "text": "Reload the map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4991,
+      "line": 5050,
       "text": "add a sqlserver",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4992,
+      "line": 5051,
       "text": "dumps all sqlservers readservers = r, writeservers = w",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4994,
+      "line": 5053,
       "text": "Add a rcon key",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4995,
+      "line": 5054,
       "text": "Add a prehashed rcon key",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4996,
+      "line": 5055,
       "text": "Update a rcon key",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4997,
+      "line": 5056,
       "text": "Update a rcon key with prehashed data",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4998,
+      "line": 5057,
       "text": "Remove a rcon key",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 4999,
+      "line": 5058,
       "text": "List all rcon keys",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 5001,
+      "line": 5060,
       "text": "Reload the announcements",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/engine/server/server.cpp",
-      "line": 5002,
+      "line": 5061,
       "text": "Reload the maplist",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
@@ -4448,7 +4448,7 @@
     {
       "file": "src/engine/shared/config_variables.h",
       "line": 579,
-      "text": "Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.",
+      "text": "Minimum rcon auth level needed to use a reserved slot. \"\" = rcon auth disabled",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
@@ -68315,385 +68315,385 @@
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1003,
-      "text": "'%s' not bound.",
+      "line": 1002,
+      "text": "not bound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1005,
-      "text": "Press '%s' to show cursor.",
+      "line": 1002,
+      "text": "Show cursor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1232,
+      "line": 1246,
       "text": "Muted",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1232,
+      "line": 1246,
       "text": "Unmuted",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1473,
+      "line": 1487,
       "text": "Score",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1473,
+      "line": 1487,
       "text": "Time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1477,
+      "line": 1491,
       "text": "Score",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1477,
+      "line": 1491,
       "text": "Time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1489,
+      "line": 1503,
       "text": "Playtime (h)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1489,
+      "line": 1503,
       "text": "Points",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1521,
+      "line": 1535,
       "text": "Name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1524,
+      "line": 1538,
       "text": "Clan",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1527,
+      "line": 1541,
       "text": "Ping",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1625,
+      "line": 1639,
       "text": "Super",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1627,
+      "line": 1641,
       "text": "Team %d (%d/%d)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1629,
+      "line": 1643,
       "text": "Team %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1780,
+      "line": 1794,
       "text": "Total playtime from DDStats. The last result stays visible while refreshing.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1781,
+      "line": 1795,
       "text": "Playtime query failed. Retrying shortly.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1781,
+      "line": 1795,
       "text": "Querying playtime from DDStats...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2013,
+      "line": 2027,
       "text": "Manual",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2014,
+      "line": 2028,
       "text": "Race",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2015,
+      "line": 2029,
       "text": "Auto",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2016,
+      "line": 2030,
       "text": "Replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2349,
+      "line": 2363,
       "text": "Current: Ranks",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2352,
+      "line": 2366,
       "text": "Current: Time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2352,
+      "line": 2366,
       "text": "Score",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2356,
+      "line": 2370,
       "text": "Current: Score",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2356,
+      "line": 2370,
       "text": "Current: Time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2373,
+      "line": 2387,
       "text": "Show playtime",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2373,
+      "line": 2387,
       "text": "Show points",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2374,
+      "line": 2388,
       "text": "Show playtime",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2374,
+      "line": 2388,
       "text": "Show points",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2390,
+      "line": 2404,
       "text": "Players",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2420,
+      "line": 2434,
       "text": "Red team wins!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2424,
+      "line": 2438,
       "text": "%s wins!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2432,
+      "line": 2446,
       "text": "Blue team wins!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2436,
+      "line": 2450,
       "text": "%s wins!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2442,
+      "line": 2456,
       "text": "Draw!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2520,
+      "line": 2534,
       "text": "Red team",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2521,
+      "line": 2535,
       "text": "Blue team",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2549,
+      "line": 2563,
       "text": "Game over",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2565,
+      "line": 2579,
       "text": "Scroll mode: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2565,
+      "line": 2579,
       "text": "Scroll mode: On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2894,
+      "line": 2908,
       "text": "Add friend",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2894,
+      "line": 2908,
       "text": "Remove friend",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2902,
+      "line": 2916,
       "text": "Mute",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2902,
+      "line": 2916,
       "text": "Unmute",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2911,
+      "line": 2925,
       "text": "Mute emoticons",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2911,
+      "line": 2925,
       "text": "Unmute emoticons",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2920,
+      "line": 2934,
       "text": "Copy name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2936,
+      "line": 2950,
       "text": "Skin: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2939,
+      "line": 2953,
       "text": "Skin copying is only available for 0.6 skins",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2941,
+      "line": 2955,
       "text": "Copy skin",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2952,
+      "line": 2966,
       "text": "Copy skin ID",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2976,
+      "line": 2990,
       "text": "Spectate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -71738,875 +71738,875 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2231,
+      "line": 2237,
       "text": "Left mouse button to move. Hold ctrl to rotate. Hold alt to ignore grid.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2336,
+      "line": 2346,
       "text": "Click to show the color picker. Shift+right click to copy color to clipboard. Shift+left click to paste color from clipboard.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2568,
+      "line": 2578,
       "text": "Left click to toggle visibility. Right click to show this group only.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2610,
+      "line": 2620,
       "text": "Select group. Shift+left click to select all layers. Double click to collapse.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2610,
+      "line": 2620,
       "text": "Select group. Shift+left click to select all layers. Double click to expand.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2726,
+      "line": 2736,
       "text": "Left click to toggle visibility. Right click to show only this layer within its group.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2772,
+      "line": 2782,
       "text": "Tiles",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2777,
+      "line": 2787,
       "text": "Quads",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2782,
+      "line": 2792,
       "text": "Sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2795,
+      "line": 2805,
       "text": "Select layer. Hold shift to select multiple.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3081,
+      "line": 3091,
       "text": "Collapse all",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3081,
+      "line": 3091,
       "text": "Expand all",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3085,
+      "line": 3095,
       "text": "Expand or collapse all groups.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3134,
+      "line": 3144,
       "text": "Failed to load image from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3141,
+      "line": 3151,
       "text": "Failed to convert image from file \"%s\".",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3150,
+      "line": 3160,
       "text": "Failed to load image from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3165,
+      "line": 3175,
       "text": "No image selected.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3178,
+      "line": 3188,
       "text": "Image named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3218,
+      "line": 3228,
       "text": "Image named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3246,
+      "line": 3256,
       "text": "Failed to open sound file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3252,
+      "line": 3262,
       "text": "Failed to load sound from file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3269,
+      "line": 3279,
       "text": "Sound named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3298,
+      "line": 3308,
       "text": "No sound selected.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3311,
+      "line": 3321,
       "text": "Sound named '%s' was already added.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3396,
+      "line": 3406,
       "text": "Embed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3396,
+      "line": 3406,
       "text": "External",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3426,
+      "line": 3436,
       "text": "Select image.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3519,
+      "line": 3529,
       "text": "Embed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3541,
+      "line": 3551,
       "text": "Select sound.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3572,
+      "line": 3582,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3572,
+      "line": 3582,
       "text": "Load a new sound to use in the map.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3573,
+      "line": 3583,
       "text": "Add",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3573,
+      "line": 3583,
       "text": "Add sound",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3741,
+      "line": 3751,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3751,
+      "line": 3761,
       "text": "Collaboration connection lost; please try again",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3855,
+      "line": 3865,
       "text": "Creating collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3869,
+      "line": 3879,
       "text": "Enter the room code",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3889,
+      "line": 3899,
       "text": "Joining collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3909,
+      "line": 3919,
       "text": "Collaboration connection cancelled",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3916,
+      "line": 3926,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3941,
+      "line": 3951,
       "text": "Left the collaboration room, but could not notify the collaboration service",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3945,
+      "line": 3955,
       "text": "Leaving collaboration room...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3962,
+      "line": 3972,
       "text": "Syncing map snapshot...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3966,
+      "line": 3976,
       "text": "Sync failed: could not save the map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3979,
+      "line": 3989,
       "text": "Sync failed: could not read the map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3986,
+      "line": 3996,
       "text": "Sync failed: the map is too large to sync in real time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4012,
+      "line": 4022,
       "text": "Sync failed: could not connect to the collaboration service",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4030,
+      "line": 4040,
       "text": "Failed to create room: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4030,
+      "line": 4040,
       "text": "Failed to join: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4034,
+      "line": 4044,
       "text": "The room is full; up to 4 people can collaborate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4038,
+      "line": 4048,
       "text": "Failed to join: the room code is invalid or the room has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4042,
+      "line": 4052,
       "text": "Failed to create room: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4042,
+      "line": 4052,
       "text": "Failed to join: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4068,
+      "line": 4078,
       "text": "Joined room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4087,
+      "line": 4097,
       "text": "Left the collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4110,
+      "line": 4120,
       "text": "Sync interrupted: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4114,
+      "line": 4124,
       "text": "Sync interrupted: the room does not exist or has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4122,
+      "line": 4132,
       "text": "Sync interrupted: you are no longer in this room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4130,
+      "line": 4140,
       "text": "Sync failed: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4138,
+      "line": 4148,
       "text": "Synced to room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4166,
+      "line": 4176,
       "text": "Sync interrupted: connection failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4170,
+      "line": 4180,
       "text": "Sync interrupted: the room does not exist or has expired",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4178,
+      "line": 4188,
       "text": "Sync interrupted: you are no longer in this room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4186,
+      "line": 4196,
       "text": "Sync failed: the collaboration service returned an error",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4205,
+      "line": 4215,
       "text": "Received a sync update from room %s (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4210,
+      "line": 4220,
       "text": "Room %s is in sync (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4238,
+      "line": 4248,
       "text": "Sync failed: the received map snapshot is too large",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4246,
+      "line": 4256,
       "text": "Sync failed: the map snapshot data is invalid",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4255,
+      "line": 4265,
       "text": "Sync failed: could not write the remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4261,
+      "line": 4271,
       "text": "Sync failed: could not write the complete remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4273,
+      "line": 4283,
       "text": "Loaded the collaboration room's map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4314,
+      "line": 4324,
       "text": "Sync interrupted: the map was loaded, but the editor could not refresh it",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4316,
+      "line": 4326,
       "text": "Sync failed: could not load the remote map snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4396,
+      "line": 4406,
       "text": "1 new mention",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4398,
+      "line": 4408,
       "text": "%d new mentions",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4400,
+      "line": 4410,
       "text": "9+ new mentions",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4411,
+      "line": 4421,
       "text": "Moved ingame",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4419,
+      "line": 4429,
       "text": "Go to layers management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4426,
+      "line": 4436,
       "text": "Go to images management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4433,
+      "line": 4443,
       "text": "Go to sounds management.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4482,
+      "line": 4492,
       "text": "%s Right click for context menu.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4519,
+      "line": 4529,
       "text": "Editor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4519,
+      "line": 4529,
       "text": "Show map editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4525,
+      "line": 4535,
       "text": "Envelope",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4525,
+      "line": 4535,
       "text": "Show envelope editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4531,
+      "line": 4541,
       "text": "Settings",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 4531,
-      "text": "Show server settings editor history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
       "line": 4541,
+      "text": "Show server settings editor history.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 4551,
       "text": "Editor history. Click on an action to undo all actions above.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4556,
+      "line": 4566,
       "text": "Clear the history.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4605,
+      "line": 4615,
       "text": "Loaded map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4654,
+      "line": 4664,
       "text": "Change the size of the editor by dragging.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4695,
+      "line": 4705,
       "text": "File",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4706,
+      "line": 4716,
       "text": "Tools",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4717,
+      "line": 4727,
       "text": "Settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4728,
+      "line": 4738,
       "text": "Collaboration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4728,
+      "line": 4738,
       "text": "Create or join an editor collaboration room for up to 4 people.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4752,
+      "line": 4762,
       "text": "This map has unsaved changes.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4756,
+      "line": 4766,
       "text": "File: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4765,
+      "line": 4775,
       "text": "X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4769,
+      "line": 4779,
       "text": "[F1] Open the DDNet Wiki page for the map editor in a web browser.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4775,
+      "line": 4785,
       "text": "[Escape] Exit from the editor.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4784,
+      "line": 4794,
       "text": "https://wiki.ddnet.org/wiki/Mapping",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4787,
+      "line": 4797,
       "text": "Failed to open the link '%s' in the default web browser.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4859,
+      "line": 4869,
       "text": "saving current brush to %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4864,
+      "line": 4874,
       "text": "loading brush from slot %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4914,
+      "line": 4924,
       "text": "Append",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4914,
+      "line": 4924,
       "text": "Append map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4936,
+      "line": 4946,
       "text": "Load",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4936,
+      "line": 4946,
       "text": "Load map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4945,
+      "line": 4955,
       "text": "Save copy",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4945,
+      "line": 4955,
       "text": "Save map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4961,
+      "line": 4971,
       "text": "Save",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4961,
+      "line": 4971,
       "text": "Save map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5079,
+      "line": 5089,
       "text": "Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5083,
+      "line": 5093,
       "text": "Use Shift+Mouse wheel up/down to adjust the angle.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5160,
+      "line": 5170,
       "text": "Saving…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5207,
+      "line": 5217,
       "text": "Left click to pick a color from the screen. Right click to cancel pipette mode.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5624,
+      "line": 5634,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5761,
+      "line": 5771,
       "text": "Sync failed: map snapshot save failed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5797,
+      "line": 5807,
       "text": "saving '%s' done",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5927,
+      "line": 5937,
       "text": "Room %s is in sync (%d/%d people)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5929,
+      "line": 5939,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5994,
+      "line": 6004,
       "text": "The file path is too long.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6051,
+      "line": 6061,
       "text": "Loaded map '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6092,
+      "line": 6102,
       "text": "Not in a collaboration room",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -74580,22 +74580,36 @@
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1472,
+      "line": 1471,
       "text": "Bezier out-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1606,
+      "line": 1604,
       "text": "Bezier in-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1677,
+      "line": 1675,
       "text": "Press shift to scale the time. Press alt to scale along midpoint. Press ctrl to be more precise.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/editor/envelope_editor.cpp",
+      "line": 2054,
+      "text": "Time ×%.3f",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/editor/envelope_editor.cpp",
+      "line": 2056,
+      "text": "Value ×%.3f",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -76155,21 +76169,21 @@
     },
     {
       "file": "src/game/editor/map_grid.cpp",
-      "line": 165,
+      "line": 166,
       "text": "Size",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/map_grid.cpp",
-      "line": 182,
+      "line": 183,
       "text": "Default",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/editor/map_grid.cpp",
-      "line": 182,
+      "line": 183,
       "text": "Reset to normal grid size.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -76512,7 +76526,7 @@
     },
     {
       "file": "src/game/editor/mapitems/map.cpp",
-      "line": 827,
+      "line": 830,
       "text": "Tool 'Remove unused envelopes': delete %d envelopes",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -80194,288 +80208,281 @@
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3879,
+      "line": 3880,
       "text": "Tune variable to value or show current value",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3880,
+      "line": 3881,
       "text": "Toggle tune variable",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3881,
+      "line": 3882,
       "text": "Reset all or one tuning variable to default",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3882,
+      "line": 3883,
       "text": "List all tuning variables and their values",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3883,
+      "line": 3884,
       "text": "Tune in zone a variable to value",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3884,
+      "line": 3885,
       "text": "Dump zone tuning in zone x",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3885,
+      "line": 3886,
       "text": "Reset zone tuning in zone x or in all zones",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3886,
+      "line": 3887,
       "text": "Which message to display on zone enter; use 0 for normal area",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3887,
+      "line": 3888,
       "text": "Which message to display on zone leave; use 0 for normal area",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3888,
+      "line": 3889,
       "text": "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3889,
+      "line": 3890,
       "text": "Whether a switch is deactivated by default (otherwise activated)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3890,
+      "line": 3891,
       "text": "Pause/unpause game",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3891,
+      "line": 3892,
       "text": "Change map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3892,
+      "line": 3893,
       "text": "Random map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3893,
+      "line": 3894,
       "text": "Random unfinished map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3894,
+      "line": 3895,
       "text": "Restart in x seconds (0 = abort)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3895,
+      "line": 3896,
       "text": "Send a server alert message to all players",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3896,
+      "line": 3897,
       "text": "Send a moderator alert message to player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3897,
+      "line": 3898,
       "text": "Broadcast message",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3898,
+      "line": 3899,
       "text": "Say in chat",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3899,
+      "line": 3900,
       "text": "Set team for a player (spectators = -1, game = 0)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3900,
+      "line": 3901,
       "text": "Reload the map while preserving the state of tees and teams",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3901,
+      "line": 3902,
       "text": "Reload the censorlist",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3903,
+      "line": 3904,
       "text": "Add a voting option",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3904,
+      "line": 3905,
       "text": "remove a voting option",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3905,
+      "line": 3906,
       "text": "Force a voting option",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3906,
+      "line": 3907,
       "text": "Clears the voting options",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3907,
+      "line": 3908,
       "text": "Automatically adds voting options for all maps",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3908,
+      "line": 3909,
       "text": "Force a vote to yes/no",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3909,
+      "line": 3910,
       "text": "Show all votes (page 0 by default, 20 entries per page)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3910,
+      "line": 3911,
       "text": "Dumps the antibot status",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3911,
+      "line": 3912,
       "text": "Sends a command to the antibot",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3926,
+      "line": 3927,
       "text": "Kills a player and announces the kill",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3927,
+      "line": 3928,
       "text": "Teleports you to teleporter i",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3928,
+      "line": 3929,
       "text": "Teleports you to checkpoint teleporter i",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3929,
+      "line": 3930,
       "text": "Teleports player i (or you) to player i (or you to where you look at)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3930,
+      "line": 3931,
       "text": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3931,
+      "line": 3932,
       "text": "removes weapon with id i from you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3932,
+      "line": 3933,
       "text": "Gives a shotgun to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3933,
-      "text": "Gives a grenade launcher to you",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/game/server/gamecontext.cpp",
       "line": 3934,
-      "text": "Gives a laser to you",
+      "text": "Gives a grenade launcher to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -80489,42 +80496,42 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3936,
-      "text": "Gives jetpack to you",
+      "text": "Gives a laser to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3937,
-      "text": "Gives you as many jumps as you specify",
+      "text": "Gives jetpack to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3938,
-      "text": "Gives all weapons to you",
+      "text": "Gives you as many jumps as you specify",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3939,
-      "text": "Removes the shotgun from you",
+      "text": "Gives all weapons to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3940,
-      "text": "Removes the grenade launcher from you",
+      "text": "Removes the shotgun from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3941,
-      "text": "Removes the laser from you",
+      "text": "Removes the grenade launcher from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -80538,392 +80545,392 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3943,
-      "text": "Removes the jetpack from you",
+      "text": "Removes the laser from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3944,
-      "text": "Removes all weapons from you",
+      "text": "Removes the jetpack from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3945,
-      "text": "Makes you a ninja",
+      "text": "Removes all weapons from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3946,
-      "text": "Removes ninja from you",
+      "text": "Makes you a ninja",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3947,
-      "text": "Makes you super",
+      "text": "Removes ninja from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3948,
-      "text": "Removes super from you",
+      "text": "Makes you super",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3949,
-      "text": "Toggles invincible mode",
+      "text": "Removes super from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3950,
-      "text": "Gives you infinite jump",
+      "text": "Toggles invincible mode",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3951,
-      "text": "Removes infinite jump from you",
+      "text": "Gives you infinite jump",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3952,
-      "text": "Gives you endless hook",
+      "text": "Removes infinite jump from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3953,
-      "text": "Removes endless hook from you",
+      "text": "Gives you endless hook",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3954,
-      "text": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
+      "text": "Removes endless hook from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3955,
-      "text": "Puts you into solo part",
+      "text": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3956,
-      "text": "Puts you out of solo part",
+      "text": "Puts you into solo part",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3957,
-      "text": "Puts you into freeze",
+      "text": "Puts you out of solo part",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3958,
-      "text": "Puts you out of freeze",
+      "text": "Puts you into freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3959,
-      "text": "Puts you into deep freeze",
+      "text": "Puts you out of freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3960,
-      "text": "Puts you out of deep freeze",
+      "text": "Puts you into deep freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3961,
-      "text": "Makes you live frozen",
+      "text": "Puts you out of deep freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3962,
-      "text": "Puts you out of live freeze",
+      "text": "Makes you live frozen",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3963,
-      "text": "Makes you move 1 tile left",
+      "text": "Puts you out of live freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3964,
-      "text": "Makes you move 1 tile right",
+      "text": "Makes you move 1 tile left",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3965,
-      "text": "Makes you move 1 tile up",
+      "text": "Makes you move 1 tile right",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 3966,
+      "text": "Makes you move 1 tile up",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/game/server/gamecontext.cpp",
+      "line": 3967,
       "text": "Makes you move 1 tile down",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3968,
+      "line": 3969,
       "text": "Moves to the tile with x/y-number ii",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3969,
+      "line": 3970,
       "text": "Moves to the point with x/y-coordinates ii",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3970,
+      "line": 3971,
       "text": "Force i to pause for i seconds",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3971,
+      "line": 3972,
       "text": "Set force-pause timer of i to 0.",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3973,
+      "line": 3974,
       "text": "Set ddrace team for a player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3974,
+      "line": 3975,
       "text": "Uninvite player from team",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3976,
+      "line": 3977,
       "text": "Deprecated. Use either 'muteid <client_id> <seconds> <reason>' or 'muteip <ip> <seconds> <reason>'",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3977,
+      "line": 3978,
       "text": "Mute player with client ID",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3978,
+      "line": 3979,
       "text": "Mute player with IP address",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3979,
+      "line": 3980,
       "text": "Unmute player with list index",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3980,
+      "line": 3981,
       "text": "Unmute player with client ID",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3981,
+      "line": 3982,
       "text": "Unmute player with IP address",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3982,
+      "line": 3983,
       "text": "Show list of mutes (page 1 by default, 20 entries per page)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3984,
+      "line": 3985,
       "text": "Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3985,
+      "line": 3986,
       "text": "Remove right to vote from player with client ID",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3986,
+      "line": 3987,
       "text": "Remove right to vote from player with IP address",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3987,
+      "line": 3988,
       "text": "Give back right to vote to player with list index",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3988,
+      "line": 3989,
       "text": "Give back right to vote to player with client ID",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3989,
+      "line": 3990,
       "text": "Give back right to vote to player with IP address",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3990,
+      "line": 3991,
       "text": "Show list of vote mutes (page 1 by default, 20 entries per page)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3992,
+      "line": 3993,
       "text": "Enables/disables active moderator mode for the player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3993,
+      "line": 3994,
       "text": "Same as \"vote no\"",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3994,
+      "line": 3995,
       "text": "Dump the current savestring",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 3995,
+      "line": 3996,
       "text": "Show logs of the last i seconds",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4003,
+      "line": 4004,
       "text": "Show the server rules",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4005,
+      "line": 4006,
       "text": "Sets your tee's eye emote",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4006,
+      "line": 4007,
       "text": "Toggles use of standard eye-emotes on/off, eyeemote s, where s = on for on, off for off, toggle for toggle and nothing to show current status",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4007,
+      "line": 4008,
       "text": "Shows gameplay information for this server",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4008,
+      "line": 4009,
       "text": "Shows help to command r, general help if left blank",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4009,
+      "line": 4010,
       "text": "Show information about this server",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4011,
-      "text": "List connected players with optional case-insensitive substring matching filter",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/game/server/gamecontext.cpp",
       "line": 4012,
-      "text": "Whisper something to someone (private message)",
+      "text": "List connected players with optional case-insensitive substring matching filter",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -80937,7 +80944,7 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4014,
-      "text": "Converse with the last person you whispered to (private message)",
+      "text": "Whisper something to someone (private message)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -80951,126 +80958,126 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4016,
-      "text": "Toggles pause",
+      "text": "Converse with the last person you whispered to (private message)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4017,
-      "text": "Toggles spec (if not available behaves as /pause)",
+      "text": "Toggles pause",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4018,
-      "text": "Toggles pause on the currently voted player",
+      "text": "Toggles spec (if not available behaves as /pause)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4019,
-      "text": "Toggles spec on the currently voted player",
+      "text": "Toggles pause on the currently voted player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4020,
-      "text": "Toggle Do Not Disturb (no chat and server messages)",
+      "text": "Toggles spec on the currently voted player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4021,
-      "text": "Toggle receiving whispers",
+      "text": "Toggle Do Not Disturb (no chat and server messages)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4022,
-      "text": "Show info about the map with name r gives (current map by default)",
+      "text": "Toggle receiving whispers",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4023,
-      "text": "Set timeout protection code s",
+      "text": "Show info about the map with name r gives (current map by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4024,
-      "text": "Enable cheats for your current team's run, but you can't earn a rank",
+      "text": "Set timeout protection code s",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4025,
-      "text": "Kills team and disables practice mode",
+      "text": "Enable cheats for your current team's run, but you can't earn a rank",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4026,
-      "text": "List all commands that are available in practice mode",
+      "text": "Kills team and disables practice mode",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4027,
-      "text": "Request to swap your tee with another team member",
+      "text": "List all commands that are available in practice mode",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4028,
-      "text": "Cancel your swap request",
+      "text": "Request to swap your tee with another team member",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4029,
-      "text": "Save team with code r.",
+      "text": "Cancel your swap request",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4030,
-      "text": "Load with code r. /load to check your existing saves",
+      "text": "Save team with code r.",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4031,
-      "text": "List all saves on the current map",
+      "text": "Load with code r. /load to check your existing saves",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4032,
-      "text": "Vote a map by name",
+      "text": "List all saves on the current map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4034,
-      "text": "Shows the team rank of player with name r (your team rank by default)",
+      "line": 4033,
+      "text": "Vote a map by name",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81083,15 +81090,15 @@
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4037,
-      "text": "Shows the rank of player with name r (your rank by default)",
+      "line": 4036,
+      "text": "Shows the team rank of player with name r (your team rank by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4038,
-      "text": "Shows five team ranks of the ladder or of a player beginning with rank i (1 by default, -1 for worst)",
+      "text": "Shows the rank of player with name r (your rank by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81105,7 +81112,7 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4040,
-      "text": "Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)",
+      "text": "Shows five team ranks of the ladder or of a player beginning with rank i (1 by default, -1 for worst)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81119,133 +81126,133 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4042,
-      "text": "/times ?s?i shows last 5 times of the server or of a player beginning with name s starting with time i (i = 1 by default, -1 for first)",
+      "text": "Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4043,
-      "text": "Shows the global points of a player beginning with name r (your rank by default)",
+      "text": "/times ?s?i shows last 5 times of the server or of a player beginning with name s starting with time i (i = 1 by default, -1 for first)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4044,
-      "text": "Shows five points of the global point ladder beginning with rank i (1 by default)",
+      "text": "Shows the global points of a player beginning with name r (your rank by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4045,
+      "text": "Shows five points of the global point ladder beginning with rank i (1 by default)",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/game/server/gamecontext.cpp",
+      "line": 4046,
       "text": "Set your checkpoints based on another player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4047,
+      "line": 4048,
       "text": "Lets you join team i (shows your team if left blank)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4048,
+      "line": 4049,
       "text": "Toggle team lock so no one else can join and so the team restarts when a player dies. /lock 0 to unlock, /lock 1 to lock",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4049,
+      "line": 4050,
       "text": "Unlock a team",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4050,
+      "line": 4051,
       "text": "Invite a person to a locked team",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4051,
+      "line": 4052,
       "text": "Join the team of the specified player",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4052,
+      "line": 4053,
       "text": "Toggle team between team 0 and team mode. This mode will make your team behave like team 0.",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4054,
+      "line": 4055,
       "text": "Whether to show players from other teams or not (off by default), optional i = 0 for off, i = 1 for on, i = 2 for own team only",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4055,
+      "line": 4056,
       "text": "Whether to show players at any distance (off by default), optional i = 0 for off else for on",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4056,
+      "line": 4057,
       "text": "Whether to show players from other teams when spectating (on by default), optional i = 0 for off else for on",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4057,
+      "line": 4058,
       "text": "Whether to use ninja jetpack or not. Makes jetpack look more awesome",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4058,
+      "line": 4059,
       "text": "Privately messages someone's current time in this current running race (your time by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4059,
+      "line": 4060,
       "text": "Publicly messages everyone your current time in this current running race",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4060,
+      "line": 4061,
       "text": "Privately shows you your current time in this current running race in the broadcast message",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4061,
-      "text": "Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status",
-      "category": "must_i18n",
-      "reason": "active source key (register_help)"
-    },
-    {
-      "file": "src/game/server/gamecontext.cpp",
       "line": 4062,
-      "text": "Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)",
+      "text": "Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81259,21 +81266,21 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4064,
-      "text": "Teleport yourself to the last auto rescue position before you died (use sv_rescue 1 to enable this feature)",
+      "text": "Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4065,
-      "text": "Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided",
+      "text": "Teleport yourself to the last auto rescue position before you died (use sv_rescue 1 to enable this feature)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4066,
-      "text": "Depending on the number of supplied arguments, teleport yourself to; (0.) where you are spectating or aiming; (1.) the specified player name",
+      "text": "Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81287,21 +81294,21 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4068,
-      "text": "Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right",
+      "text": "Depending on the number of supplied arguments, teleport yourself to; (0.) where you are spectating or aiming; (1.) the specified player name",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4069,
-      "text": "Teleport yourself to the last location you teleported to",
+      "text": "Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4070,
-      "text": "Teleport yourself to player or to where you are spectating/or looking if no player name is given",
+      "text": "Teleport yourself to the last location you teleported to",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81315,91 +81322,91 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4072,
-      "text": "Teleports you to teleporter i",
+      "text": "Teleport yourself to player or to where you are spectating/or looking if no player name is given",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4073,
-      "text": "Teleports you to checkpoint teleporter i",
+      "text": "Teleports you to teleporter i",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4074,
-      "text": "Puts you out of solo part",
+      "text": "Teleports you to checkpoint teleporter i",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4075,
-      "text": "Puts you into solo part",
+      "text": "Puts you out of solo part",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4076,
-      "text": "Puts you out of deep freeze",
+      "text": "Puts you into solo part",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4077,
-      "text": "Puts you into deep freeze",
+      "text": "Puts you out of deep freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4078,
-      "text": "Puts you out of live freeze",
+      "text": "Puts you into deep freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4079,
-      "text": "Makes you live frozen",
+      "text": "Puts you out of live freeze",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4080,
-      "text": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
+      "text": "Makes you live frozen",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4081,
-      "text": "removes weapon with id i from you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
+      "text": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4082,
-      "text": "Gives a shotgun to you",
+      "text": "removes weapon with id i from you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4083,
-      "text": "Gives a grenade launcher to you",
+      "text": "Gives a shotgun to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4084,
-      "text": "Gives a laser to you",
+      "text": "Gives a grenade launcher to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81413,42 +81420,42 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4086,
-      "text": "Gives jetpack to you",
+      "text": "Gives a laser to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4087,
-      "text": "Gives you as many jumps as you specify",
+      "text": "Gives jetpack to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4088,
-      "text": "Gives all weapons to you",
+      "text": "Gives you as many jumps as you specify",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4089,
-      "text": "Removes the shotgun from you",
+      "text": "Gives all weapons to you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4090,
-      "text": "Removes the grenade launcher from you",
+      "text": "Removes the shotgun from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4091,
-      "text": "Removes the laser from you",
+      "text": "Removes the grenade launcher from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
@@ -81462,97 +81469,104 @@
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4093,
-      "text": "Removes the jetpack from you",
+      "text": "Removes the laser from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4094,
-      "text": "Removes all weapons from you",
+      "text": "Removes the jetpack from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4095,
-      "text": "Makes you a ninja",
+      "text": "Removes all weapons from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4096,
-      "text": "Removes ninja from you",
+      "text": "Makes you a ninja",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4097,
-      "text": "Gives you infinite jump",
+      "text": "Removes ninja from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4098,
-      "text": "Removes infinite jump from you",
+      "text": "Gives you infinite jump",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4099,
-      "text": "Gives you endless hook",
+      "text": "Removes infinite jump from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4100,
-      "text": "Removes endless hook from you",
+      "text": "Gives you endless hook",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4101,
-      "text": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
+      "text": "Removes endless hook from you",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4102,
-      "text": "Toggles invincible mode",
+      "text": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4103,
-      "text": "Toggles collision",
+      "text": "Toggles invincible mode",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4104,
-      "text": "Toggles hook collision",
+      "text": "Toggles collision",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
       "line": 4105,
+      "text": "Toggles hook collision",
+      "category": "must_i18n",
+      "reason": "active source key (register_help)"
+    },
+    {
+      "file": "src/game/server/gamecontext.cpp",
+      "line": 4106,
       "text": "Toggles hit others",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/server/gamecontext.cpp",
-      "line": 4107,
+      "line": 4108,
       "text": "Kill yourself when kill-protected during a long game (use f1, kill for regular kill)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
@@ -162236,168 +162250,168 @@
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1044,
+      "line": 1058,
       "text": "Sound mute button state mismatch",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1232,
+      "line": 1246,
       "text": "%s (%s)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1385,
+      "line": 1399,
       "text": "Team invalid",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1477,
+      "line": 1491,
       "text": "%s / %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1480,
+      "line": 1494,
       "text": "99999",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1483,
+      "line": 1497,
       "text": ".00",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1483,
+      "line": 1497,
       "text": ".000",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1490,
+      "line": 1504,
       "text": "99999",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1490,
+      "line": 1504,
       "text": "999999",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1576,
+      "line": 1590,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1774,
+      "line": 1788,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1776,
+      "line": 1790,
       "text": "...",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1797,
+      "line": 1811,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1801,
+      "line": 1815,
       "text": "...",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1979,
+      "line": 1993,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 1999,
+      "line": 2013,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2007,
+      "line": 2021,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2009,
+      "line": 2023,
       "text": "  ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2352,
+      "line": 2366,
       "text": "%s / %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2388,
+      "line": 2402,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2390,
+      "line": 2404,
       "text": "%s: %d/%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2766,
+      "line": 2780,
       "text": "Team invalid",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2941,
+      "line": 2955,
       "text": "%s\\n%s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/scoreboard.cpp",
-      "line": 2952,
+      "line": 2966,
       "text": "%s\\n%s",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -174080,105 +174094,98 @@
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 30,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/lineinput.cpp",
-      "line": 263,
+      "line": 258,
       "text": "Selection and cursor offset got desynchronized",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 330,
+      "line": 325,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 341,
+      "line": 336,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 351,
+      "line": 346,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 362,
+      "line": 357,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 509,
+      "line": 504,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 856,
+      "line": 851,
       "text": "%d.",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 926,
+      "line": 921,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 929,
+      "line": 924,
       "text": "%0*X",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 932,
+      "line": 927,
       "text": "Base %d unsupported",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 955,
+      "line": 950,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 958,
+      "line": 953,
       "text": "%0*",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 961,
+      "line": 956,
       "text": "Base %d unsupported",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/lineinput.cpp",
-      "line": 981,
+      "line": 976,
       "text": "%.3f",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -176313,49 +176320,35 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2231,
+      "line": 2237,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2336,
+      "line": 2346,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2568,
+      "line": 2578,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2610,
+      "line": 2620,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2726,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 2772,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 2777,
+      "line": 2736,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -176369,147 +176362,154 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 2795,
+      "line": 2787,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3081,
+      "line": 2792,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3085,
+      "line": 2805,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3134,
+      "line": 3091,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3141,
+      "line": 3095,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3150,
+      "line": 3144,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3165,
+      "line": 3151,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3178,
+      "line": 3160,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3218,
+      "line": 3175,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3246,
+      "line": 3188,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3252,
+      "line": 3228,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3269,
+      "line": 3256,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3298,
+      "line": 3262,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3311,
+      "line": 3279,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3396,
+      "line": 3308,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3426,
+      "line": 3321,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3519,
+      "line": 3406,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3541,
+      "line": 3436,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3572,
+      "line": 3529,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3573,
+      "line": 3551,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3741,
+      "line": 3582,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 3583,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -176523,329 +176523,329 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3855,
+      "line": 3761,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3869,
+      "line": 3865,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3889,
+      "line": 3879,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3909,
+      "line": 3899,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3916,
+      "line": 3919,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3941,
+      "line": 3926,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3945,
+      "line": 3951,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3962,
+      "line": 3955,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3966,
+      "line": 3972,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3979,
+      "line": 3976,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 3986,
+      "line": 3989,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4012,
+      "line": 3996,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4030,
+      "line": 4022,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4034,
+      "line": 4040,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4038,
+      "line": 4044,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4042,
+      "line": 4048,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4068,
+      "line": 4052,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4087,
+      "line": 4078,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4110,
+      "line": 4097,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4114,
+      "line": 4120,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4122,
+      "line": 4124,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4130,
+      "line": 4132,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4138,
+      "line": 4140,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4166,
+      "line": 4148,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4170,
+      "line": 4176,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4178,
+      "line": 4180,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4186,
+      "line": 4188,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4205,
+      "line": 4196,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4210,
+      "line": 4215,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4238,
+      "line": 4220,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4246,
+      "line": 4248,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4255,
+      "line": 4256,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4261,
+      "line": 4265,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4273,
+      "line": 4271,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4314,
+      "line": 4283,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4316,
+      "line": 4324,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4396,
+      "line": 4326,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4398,
+      "line": 4406,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4400,
+      "line": 4408,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4411,
+      "line": 4410,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4419,
+      "line": 4421,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4426,
+      "line": 4429,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4433,
+      "line": 4436,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4482,
+      "line": 4443,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4519,
+      "line": 4492,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4525,
+      "line": 4529,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4531,
+      "line": 4535,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -176859,77 +176859,70 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4556,
+      "line": 4551,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4605,
+      "line": 4566,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4654,
+      "line": 4615,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4695,
+      "line": 4664,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4706,
+      "line": 4705,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4717,
+      "line": 4716,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4728,
+      "line": 4727,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4752,
+      "line": 4738,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4756,
+      "line": 4762,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4765,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/editor/editor.cpp",
-      "line": 4769,
+      "line": 4766,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -176943,140 +176936,154 @@
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4784,
+      "line": 4779,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4787,
+      "line": 4785,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4859,
+      "line": 4794,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4864,
+      "line": 4797,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4914,
+      "line": 4869,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4936,
+      "line": 4874,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4945,
+      "line": 4924,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 4961,
+      "line": 4946,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5079,
+      "line": 4955,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5083,
+      "line": 4971,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5160,
+      "line": 5089,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5207,
+      "line": 5093,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5624,
+      "line": 5170,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5761,
+      "line": 5217,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5797,
+      "line": 5634,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5927,
+      "line": 5771,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5929,
+      "line": 5807,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 5994,
+      "line": 5937,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6051,
+      "line": 5939,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/editor.cpp",
-      "line": 6092,
+      "line": 6004,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 6061,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/editor.cpp",
+      "line": 6102,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -178861,21 +178868,35 @@
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1472,
+      "line": 1471,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1606,
+      "line": 1604,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/envelope_editor.cpp",
-      "line": 1677,
+      "line": 1675,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/envelope_editor.cpp",
+      "line": 2054,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/editor/envelope_editor.cpp",
+      "line": 2056,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -180373,14 +180394,14 @@
     },
     {
       "file": "src/game/editor/map_grid.cpp",
-      "line": 165,
+      "line": 166,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/editor/map_grid.cpp",
-      "line": 182,
+      "line": 183,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -180688,7 +180709,7 @@
     },
     {
       "file": "src/game/editor/mapitems/map.cpp",
-      "line": 827,
+      "line": 830,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -250888,6 +250909,13 @@
       "file": "src/test/unit/qmclient/ui/qm_line_input_multiline_test.cpp",
       "line": 94,
       "text": "a b",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/ui/qm_line_input_multiline_test.cpp",
+      "line": 109,
+      "text": "a界b",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },

@@ -292,7 +292,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4398
+      "line": 4408
     },
     {
       "key": "%d of %d server",
@@ -663,7 +663,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4482
+      "line": 4492
     },
     {
       "key": "%s sec.",
@@ -698,14 +698,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2424
+      "line": 2438
     },
     {
       "key": "%s wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2436
+      "line": 2450
     },
     {
       "key": "%s · Up to date",
@@ -967,13 +967,6 @@
       "line": 288
     },
     {
-      "key": "'%s' not bound.",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/scoreboard.cpp",
-      "context": "",
-      "line": 1003
-    },
-    {
       "key": "'%s' unlocked your team.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/hud_notifications/hud_notification_rules.cpp",
@@ -1167,7 +1160,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4042
+      "line": 4043
     },
     {
       "key": "/times needs 0, 1 or 2 parameter. 1. = name, 2. = start number",
@@ -1251,7 +1244,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4396
+      "line": 4406
     },
     {
       "key": "100%",
@@ -1433,7 +1426,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4400
+      "line": 4410
     },
     {
       "key": "=== All Local Saves ===",
@@ -1727,7 +1720,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4775
+      "line": 4785
     },
     {
       "key": "[Escape] Exit from the editor.",
@@ -1741,7 +1734,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4769
+      "line": 4779
     },
     {
       "key": "[Home] Restore map focus.",
@@ -2343,7 +2336,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3573
+      "line": 3583
     },
     {
       "key": "Add",
@@ -2511,7 +2504,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4995
+      "line": 5054
     },
     {
       "key": "Add a profile",
@@ -2532,14 +2525,14 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4994
+      "line": 5053
     },
     {
       "key": "Add a server as a favorite",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8686
+      "line": 8704
     },
     {
       "key": "Add a shortcut, then use it in chat to send the text.",
@@ -2588,7 +2581,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4991
+      "line": 5050
     },
     {
       "key": "Add a tag",
@@ -2609,7 +2602,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3903
+      "line": 3904
     },
     {
       "key": "Add an entry manually",
@@ -2700,14 +2693,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8683
+      "line": 8701
     },
     {
       "key": "Add friend",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2894
+      "line": 2908
     },
     {
       "key": "Add friends by entering their name below or by clicking their name in the player list.",
@@ -2896,14 +2889,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3572
+      "line": 3582
     },
     {
       "key": "Add sound",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3573
+      "line": 3583
     },
     {
       "key": "Add sound",
@@ -3519,28 +3512,28 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8665
+      "line": 8683
     },
     {
       "key": "Alias of poses_open",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8664
+      "line": 8682
     },
     {
       "key": "Alias of poses_render",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8659
+      "line": 8677
     },
     {
       "key": "Alias of poses_video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8670
+      "line": 8688
     },
     {
       "key": "Align",
@@ -4688,7 +4681,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4914
+      "line": 4924
     },
     {
       "key": "Append",
@@ -4716,7 +4709,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4914
+      "line": 4924
     },
     {
       "key": "Append map",
@@ -5465,14 +5458,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8678
+      "line": 8696
     },
     {
       "key": "Authenticate to rcon with a username",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8679
+      "line": 8697
     },
     {
       "key": "Authentication",
@@ -5612,7 +5605,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2015
+      "line": 2029
     },
     {
       "key": "Auto agree vote",
@@ -6501,7 +6494,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3907
+      "line": 3908
     },
     {
       "key": "Automatically ban blacklisted addresses",
@@ -7558,7 +7551,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8694
+      "line": 8712
     },
     {
       "key": "Best",
@@ -7628,14 +7621,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1606
+      "line": 1604
     },
     {
       "key": "Bezier out-tangent. Left mouse to drag. Hold ctrl to be more precise. Shift+right click to reset.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1472
+      "line": 1471
     },
     {
       "key": "Big icons can overlap names and nearby tees, so shrink \"Size of key press icons\" when many players are close.",
@@ -8153,14 +8146,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2521
+      "line": 2535
     },
     {
       "key": "Blue team wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2432
+      "line": 2446
     },
     {
       "key": "BLUE TELEPORT: After falling into this tile, tees appear on TO with the same number. Speed and hook are kept.",
@@ -8482,7 +8475,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3897
+      "line": 3898
     },
     {
       "key": "Broadcast shown to players using old DDNet client",
@@ -9266,7 +9259,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4028
+      "line": 4029
     },
     {
       "key": "Candidate files",
@@ -9777,7 +9770,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3891
+      "line": 3892
     },
     {
       "key": "Change ready state (0.7 only)",
@@ -9819,7 +9812,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4654
+      "line": 4664
     },
     {
       "key": "Change the skip duration",
@@ -11219,7 +11212,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1524
+      "line": 1538
     },
     {
       "key": "Clan color in friends list",
@@ -11492,7 +11485,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4556
+      "line": 4566
     },
     {
       "key": "Clearable text...",
@@ -11506,7 +11499,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3906
+      "line": 3907
     },
     {
       "key": "Click \"QmClient Settings\", \"Profiles\", \"War List\" or \"Chat Binds\" to open that file, then use \"Configuration packages\" to export or import a whole set.",
@@ -11702,7 +11695,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2336
+      "line": 2346
     },
     {
       "key": "Client",
@@ -12017,7 +12010,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4728
+      "line": 4738
     },
     {
       "key": "Collaboration",
@@ -12031,14 +12024,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3909
+      "line": 3919
     },
     {
       "key": "Collaboration connection lost; please try again",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3751
+      "line": 3761
     },
     {
       "key": "Collapse",
@@ -12052,7 +12045,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3081
+      "line": 3091
     },
     {
       "key": "Collapse console",
@@ -13396,7 +13389,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8639
+      "line": 8657
     },
     {
       "key": "Connect dummy automatically for solo split mode",
@@ -13431,7 +13424,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8647
+      "line": 8665
     },
     {
       "key": "Connected",
@@ -14299,14 +14292,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4014
+      "line": 4015
     },
     {
       "key": "Converse with the last person you whispered to (private message)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4015
+      "line": 4016
     },
     {
       "key": "Convert threads",
@@ -14474,7 +14467,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2920
+      "line": 2934
     },
     {
       "key": "Copy name option color",
@@ -14509,7 +14502,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2941
+      "line": 2955
     },
     {
       "key": "Copy skin from dummy",
@@ -14530,7 +14523,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2952
+      "line": 2966
     },
     {
       "key": "Copy skin option color",
@@ -15111,7 +15104,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4728
+      "line": 4738
     },
     {
       "key": "Create Quadart",
@@ -15146,7 +15139,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3855
+      "line": 3865
     },
     {
       "key": "Credits",
@@ -15405,28 +15398,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2349
+      "line": 2363
     },
     {
       "key": "Current: Score",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2356
+      "line": 2370
     },
     {
       "key": "Current: Time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2352
+      "line": 2366
     },
     {
       "key": "Current: Time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2356
+      "line": 2370
     },
     {
       "key": "Cursor",
@@ -17428,7 +17421,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_grid.cpp",
       "context": "Editor",
-      "line": 182
+      "line": 183
     },
     {
       "key": "Default",
@@ -18289,14 +18282,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4066
+      "line": 4067
     },
     {
       "key": "Depending on the number of supplied arguments, teleport yourself to; (0.) where you are spectating or aiming; (1.) the specified player name",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4067
+      "line": 4068
     },
     {
       "key": "Deprecated compatibility alias for qm_graphics_trace (macOS signposts)",
@@ -18310,14 +18303,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3976
+      "line": 3977
     },
     {
       "key": "Deprecated. Use either 'vote_muteid <client_id> <seconds> <reason>' or 'vote_muteip <ip> <seconds> <reason>'",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3984
+      "line": 3985
     },
     {
       "key": "Depth background",
@@ -18800,14 +18793,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8640
+      "line": 8658
     },
     {
       "key": "Disconnect from the server",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8648
+      "line": 8666
     },
     {
       "key": "Disconnected",
@@ -19906,7 +19899,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2442
+      "line": 2456
     },
     {
       "key": "Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.",
@@ -20872,28 +20865,28 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3994
+      "line": 3995
     },
     {
       "key": "Dump zone tuning in zone x",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3884
+      "line": 3885
     },
     {
       "key": "dumps all sqlservers readservers = r, writeservers = w",
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4992
+      "line": 5051
     },
     {
       "key": "Dumps the antibot status",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3910
+      "line": 3911
     },
     {
       "key": "Duplicate",
@@ -21551,14 +21544,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4519
+      "line": 4529
     },
     {
       "key": "Editor history. Click on an action to undo all actions above.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4541
+      "line": 4551
     },
     {
       "key": "Edits individual Tee 7 skin parts and previews the result.",
@@ -21663,14 +21656,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3396
+      "line": 3406
     },
     {
       "key": "Embed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3519
+      "line": 3529
     },
     {
       "key": "Embed",
@@ -22090,7 +22083,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4024
+      "line": 4025
     },
     {
       "key": "Enable client-initiated self-kill (K key / kill command)",
@@ -22643,7 +22636,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3888
+      "line": 3889
     },
     {
       "key": "Enable mod weapon on %d: %s",
@@ -23448,7 +23441,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3992
+      "line": 3993
     },
     {
       "key": "Encoder",
@@ -23791,7 +23784,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3869
+      "line": 3879
     },
     {
       "key": "Enter the sponsor code, press Redeem, then write the title and press Save. Tick \"Only show with this nickname\" to bind it to one nickname.",
@@ -24092,7 +24085,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4525
+      "line": 4535
     },
     {
       "key": "Envelope",
@@ -24883,7 +24876,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3081
+      "line": 3091
     },
     {
       "key": "Expand console",
@@ -24897,7 +24890,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3085
+      "line": 3095
     },
     {
       "key": "Expanded personalization sections (format: stableId=1;stableId2=0;)",
@@ -25198,7 +25191,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3396
+      "line": 3406
     },
     {
       "key": "External console password. Must be set to enable economy.",
@@ -25562,7 +25555,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3141
+      "line": 3151
     },
     {
       "key": "Failed to copy main asset image.",
@@ -25583,14 +25576,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4030
+      "line": 4040
     },
     {
       "key": "Failed to create room: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4042
+      "line": 4052
     },
     {
       "key": "Failed to create the folder '%s'.",
@@ -25702,21 +25695,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4030
+      "line": 4040
     },
     {
       "key": "Failed to join: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4042
+      "line": 4052
     },
     {
       "key": "Failed to join: the room code is invalid or the room has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4038
+      "line": 4048
     },
     {
       "key": "Failed to load",
@@ -25751,14 +25744,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3134
+      "line": 3144
     },
     {
       "key": "Failed to load image from file '%s'.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3150
+      "line": 3160
     },
     {
       "key": "Failed to load image from file '%s'.",
@@ -25807,7 +25800,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3252
+      "line": 3262
     },
     {
       "key": "Failed to load the image (check the local console for details).",
@@ -25842,7 +25835,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3246
+      "line": 3256
     },
     {
       "key": "Failed to open the directory '%s'.",
@@ -25870,7 +25863,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4787
+      "line": 4797
     },
     {
       "key": "Failed to prepare main asset image.",
@@ -25947,7 +25940,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9670
+      "line": 9688
     },
     {
       "key": "Failed to save demo",
@@ -26542,7 +26535,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4695
+      "line": 4705
     },
     {
       "key": "File",
@@ -26619,7 +26612,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4756
+      "line": 4766
     },
     {
       "key": "Filename %s",
@@ -27669,28 +27662,28 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3908
+      "line": 3909
     },
     {
       "key": "Force a voting option",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3905
+      "line": 3906
     },
     {
       "key": "Force high bandwidth mode when spectating (1 = on, 0 = off)",
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4983
+      "line": 5042
     },
     {
       "key": "Force i to pause for i seconds",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3970
+      "line": 3971
     },
     {
       "key": "Force vote",
@@ -28789,7 +28782,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2549
+      "line": 2563
     },
     {
       "key": "Game paused",
@@ -29251,42 +29244,35 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3988
+      "line": 3989
     },
     {
       "key": "Give back right to vote to player with IP address",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3989
+      "line": 3990
     },
     {
       "key": "Give back right to vote to player with list index",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3987
+      "line": 3988
     },
     {
       "key": "Gives a grenade launcher to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3933
-    },
-    {
-      "key": "Gives a grenade launcher to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4083
-    },
-    {
-      "key": "Gives a laser to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 3934
+    },
+    {
+      "key": "Gives a grenade launcher to you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4084
     },
     {
       "key": "Gives a laser to you",
@@ -29300,7 +29286,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4084
+      "line": 3936
     },
     {
       "key": "Gives a laser to you",
@@ -29310,102 +29296,109 @@
       "line": 4085
     },
     {
-      "key": "Gives a shotgun to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3932
-    },
-    {
-      "key": "Gives a shotgun to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4082
-    },
-    {
-      "key": "Gives all weapons to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3938
-    },
-    {
-      "key": "Gives all weapons to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4088
-    },
-    {
-      "key": "Gives jetpack to you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3936
-    },
-    {
-      "key": "Gives jetpack to you",
+      "key": "Gives a laser to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4086
     },
     {
-      "key": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
+      "key": "Gives a shotgun to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3930
+      "line": 3933
     },
     {
-      "key": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
+      "key": "Gives a shotgun to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4080
+      "line": 4083
     },
     {
-      "key": "Gives you as many jumps as you specify",
+      "key": "Gives all weapons to you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3939
+    },
+    {
+      "key": "Gives all weapons to you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4089
+    },
+    {
+      "key": "Gives jetpack to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 3937
     },
     {
-      "key": "Gives you as many jumps as you specify",
+      "key": "Gives jetpack to you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4087
     },
     {
-      "key": "Gives you endless hook",
+      "key": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3952
+      "line": 3931
+    },
+    {
+      "key": "Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4081
+    },
+    {
+      "key": "Gives you as many jumps as you specify",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3938
+    },
+    {
+      "key": "Gives you as many jumps as you specify",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4088
     },
     {
       "key": "Gives you endless hook",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4099
+      "line": 3953
+    },
+    {
+      "key": "Gives you endless hook",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4100
     },
     {
       "key": "Gives you infinite jump",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3950
+      "line": 3951
     },
     {
       "key": "Gives you infinite jump",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4097
+      "line": 4098
     },
     {
       "key": "Glitch",
@@ -29657,7 +29650,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4426
+      "line": 4436
     },
     {
       "key": "Go to keyframe",
@@ -29671,7 +29664,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4419
+      "line": 4429
     },
     {
       "key": "Go to Live",
@@ -29685,7 +29678,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4433
+      "line": 4443
     },
     {
       "key": "Go!",
@@ -32149,7 +32142,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4784
+      "line": 4794
     },
     {
       "key": "https://wiki.ddnet.org/wiki/Touch_controls",
@@ -32618,14 +32611,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3178
+      "line": 3188
     },
     {
       "key": "Image named '%s' was already added.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3218
+      "line": 3228
     },
     {
       "key": "Image not found",
@@ -34361,7 +34354,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4050
+      "line": 4051
     },
     {
       "key": "Invite team option color",
@@ -34697,7 +34690,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4051
+      "line": 4052
     },
     {
       "key": "Join Tutorial Server",
@@ -34725,14 +34718,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4068
+      "line": 4078
     },
     {
       "key": "Joining collaboration room...",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3889
+      "line": 3899
     },
     {
       "key": "Joining Tutorial server",
@@ -35285,7 +35278,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4976
+      "line": 5035
     },
     {
       "key": "Kick voting requires %s players",
@@ -35418,7 +35411,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4107
+      "line": 4108
     },
     {
       "key": "KILL: Kills the tee.",
@@ -35439,14 +35432,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3926
+      "line": 3927
     },
     {
       "key": "Kills team and disables practice mode",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4025
+      "line": 4026
     },
     {
       "key": "Korean",
@@ -36251,7 +36244,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8652
+      "line": 8670
     },
     {
       "key": "Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\".",
@@ -36265,14 +36258,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8662
+      "line": 8680
     },
     {
       "key": "Leaving collaboration room...",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3945
+      "line": 3955
     },
     {
       "key": "Left",
@@ -36293,21 +36286,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5207
+      "line": 5217
     },
     {
       "key": "Left click to toggle visibility. Right click to show only this layer within its group.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2726
+      "line": 2736
     },
     {
       "key": "Left click to toggle visibility. Right click to show this group only.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2568
+      "line": 2578
     },
     {
       "key": "Left FPS Keypad",
@@ -36342,7 +36335,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2231
+      "line": 2237
     },
     {
       "key": "Left mouse button to move. Hold shift to move pivot. Hold alt to ignore grid. Shift+right click to delete.",
@@ -36363,28 +36356,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3741
+      "line": 3751
     },
     {
       "key": "Left the collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3916
+      "line": 3926
     },
     {
       "key": "Left the collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4087
+      "line": 4097
     },
     {
       "key": "Left the collaboration room, but could not notify the collaboration service",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3941
+      "line": 3951
     },
     {
       "key": "Left/right channel width",
@@ -36503,7 +36496,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4047
+      "line": 4048
     },
     {
       "key": "Lht.",
@@ -36755,7 +36748,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4026
+      "line": 4027
     },
     {
       "key": "List all commands which are accessible for given access level",
@@ -36783,21 +36776,21 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4999
+      "line": 5058
     },
     {
       "key": "List all saves on the current map",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4031
+      "line": 4032
     },
     {
       "key": "List all tuning variables and their values",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3882
+      "line": 3883
     },
     {
       "key": "List available voice devices",
@@ -36811,7 +36804,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4011
+      "line": 4012
     },
     {
       "key": "List filter mode",
@@ -36860,7 +36853,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4987
+      "line": 5046
     },
     {
       "key": "List local saves for current map (or specified map)",
@@ -36874,7 +36867,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4977
+      "line": 5036
     },
     {
       "key": "Listen from camera center when spectating",
@@ -37098,7 +37091,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4936
+      "line": 4946
     },
     {
       "key": "Load",
@@ -37140,7 +37133,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3572
+      "line": 3582
     },
     {
       "key": "Load as ghost",
@@ -37175,7 +37168,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4936
+      "line": 4946
     },
     {
       "key": "Load map",
@@ -37224,7 +37217,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4030
+      "line": 4031
     },
     {
       "key": "Loaded %d items",
@@ -37245,21 +37238,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4605
+      "line": 4615
     },
     {
       "key": "Loaded map '%s'",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6051
+      "line": 6061
     },
     {
       "key": "Loaded the collaboration room's map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4273
+      "line": 4283
     },
     {
       "key": "Loading",
@@ -37343,7 +37336,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4864
+      "line": 4874
     },
     {
       "key": "Loading commands…",
@@ -37910,7 +37903,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4980
+      "line": 5039
     },
     {
       "key": "Looks like an update is available",
@@ -38218,63 +38211,63 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3945
+      "line": 3946
     },
     {
       "key": "Makes you a ninja",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4095
+      "line": 4096
     },
     {
       "key": "Makes you live frozen",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3961
+      "line": 3962
     },
     {
       "key": "Makes you live frozen",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4079
+      "line": 4080
     },
     {
       "key": "Makes you move 1 tile down",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3966
+      "line": 3967
     },
     {
       "key": "Makes you move 1 tile left",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3963
+      "line": 3964
     },
     {
       "key": "Makes you move 1 tile right",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3964
+      "line": 3965
     },
     {
       "key": "Makes you move 1 tile up",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3965
+      "line": 3966
     },
     {
       "key": "Makes you super",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3947
+      "line": 3948
     },
     {
       "key": "Manage additional custom chat shortcuts",
@@ -38379,7 +38372,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2013
+      "line": 2027
     },
     {
       "key": "Manual concurrency: %d",
@@ -39093,7 +39086,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8688
+      "line": 8706
     },
     {
       "key": "Mark the end of a cut (right click to reset)",
@@ -39107,7 +39100,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8689
+      "line": 8707
     },
     {
       "key": "Mark the freeze check at the center and the four death checks around each Tee",
@@ -40031,7 +40024,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8646
+      "line": 8664
     },
     {
       "key": "Minimum",
@@ -40146,7 +40139,7 @@
       "line": 298
     },
     {
-      "key": "Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.",
+      "key": "Minimum rcon auth level needed to use a reserved slot. \"\" = rcon auth disabled",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
       "context": "",
@@ -40682,7 +40675,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4411
+      "line": 4421
     },
     {
       "key": "Movement",
@@ -40731,14 +40724,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3969
+      "line": 3970
     },
     {
       "key": "Moves to the tile with x/y-number ii",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3968
+      "line": 3969
     },
     {
       "key": "Moving block and freeze prediction (experimental)",
@@ -40899,7 +40892,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2902
+      "line": 2916
     },
     {
       "key": "Mute death/respawn sound in Zen Mode",
@@ -40934,7 +40927,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2911
+      "line": 2925
     },
     {
       "key": "Mute flag sounds",
@@ -41053,14 +41046,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3977
+      "line": 3978
     },
     {
       "key": "Mute player with IP address",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3978
+      "line": 3979
     },
     {
       "key": "Mute time for players from different teams after a vote (seconds, 0 to disable mute)",
@@ -41144,7 +41137,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1232
+      "line": 1246
     },
     {
       "key": "Muted players",
@@ -41340,7 +41333,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1521
+      "line": 1535
     },
     {
       "key": "Name",
@@ -42873,7 +42866,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3165
+      "line": 3175
     },
     {
       "key": "No input device available",
@@ -43398,7 +43391,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3298
+      "line": 3308
     },
     {
       "key": "No sounds match this search.",
@@ -43793,6 +43786,13 @@
       "line": 588
     },
     {
+      "key": "not bound",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/scoreboard.cpp",
+      "context": "",
+      "line": 1002
+    },
+    {
       "key": "NOT CONNECTED",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/console.cpp",
@@ -43902,21 +43902,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5624
+      "line": 5634
     },
     {
       "key": "Not in a collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5929
+      "line": 5939
     },
     {
       "key": "Not in a collaboration room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 6092
+      "line": 6102
     },
     {
       "key": "Not in pie menu",
@@ -45526,7 +45526,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4982
+      "line": 5041
     },
     {
       "key": "Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game",
@@ -46989,7 +46989,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3890
+      "line": 3891
     },
     {
       "key": "Peak speed: %.2f blocks/s",
@@ -47136,7 +47136,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4061
+      "line": 4062
     },
     {
       "key": "Pet",
@@ -47514,14 +47514,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1527
+      "line": 1541
     },
     {
       "key": "Ping the current server",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8655
+      "line": 8673
     },
     {
       "key": "Pipette",
@@ -47745,7 +47745,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8680
+      "line": 8698
     },
     {
       "key": "Play background music",
@@ -47850,7 +47850,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8690
+      "line": 8708
     },
     {
       "key": "Playback options",
@@ -48585,7 +48585,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2390
+      "line": 2404
     },
     {
       "key": "Players are just kicked and not banned if they get voted off",
@@ -48746,14 +48746,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1489
+      "line": 1503
     },
     {
       "key": "Playtime query failed. Retrying shortly.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1781
+      "line": 1795
     },
     {
       "key": "Please add a valid cut first",
@@ -48900,7 +48900,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1489
+      "line": 1503
     },
     {
       "key": "Points unavailable",
@@ -49694,13 +49694,6 @@
       "line": 640
     },
     {
-      "key": "Press '%s' to show cursor.",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/scoreboard.cpp",
-      "context": "",
-      "line": 1005
-    },
-    {
       "key": "Press a key…",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/key_binder.cpp",
@@ -49747,7 +49740,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/envelope_editor.cpp",
       "context": "Editor",
-      "line": 1677
+      "line": 1675
     },
     {
       "key": "Pressed hammer icon color",
@@ -50384,14 +50377,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4058
+      "line": 4059
     },
     {
       "key": "Privately shows you your current time in this current running race in the broadcast message",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4060
+      "line": 4061
     },
     {
       "key": "Probability of sending freeze chat message (0-100%)",
@@ -50832,7 +50825,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4059
+      "line": 4060
     },
     {
       "key": "Publish",
@@ -51112,84 +51105,84 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3959
+      "line": 3960
     },
     {
       "key": "Puts you into deep freeze",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4077
+      "line": 4078
     },
     {
       "key": "Puts you into freeze",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3957
-    },
-    {
-      "key": "Puts you into solo part",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3955
-    },
-    {
-      "key": "Puts you into solo part",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4075
-    },
-    {
-      "key": "Puts you out of deep freeze",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3960
-    },
-    {
-      "key": "Puts you out of deep freeze",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4076
-    },
-    {
-      "key": "Puts you out of freeze",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
       "line": 3958
     },
     {
-      "key": "Puts you out of live freeze",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3962
-    },
-    {
-      "key": "Puts you out of live freeze",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4078
-    },
-    {
-      "key": "Puts you out of solo part",
+      "key": "Puts you into solo part",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 3956
     },
     {
+      "key": "Puts you into solo part",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4076
+    },
+    {
+      "key": "Puts you out of deep freeze",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3961
+    },
+    {
+      "key": "Puts you out of deep freeze",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4077
+    },
+    {
+      "key": "Puts you out of freeze",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3959
+    },
+    {
+      "key": "Puts you out of live freeze",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3963
+    },
+    {
+      "key": "Puts you out of live freeze",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4079
+    },
+    {
       "key": "Puts you out of solo part",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4074
+      "line": 3957
+    },
+    {
+      "key": "Puts you out of solo part",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4075
     },
     {
       "key": "Pyramid",
@@ -51413,7 +51406,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2777
+      "line": 2787
     },
     {
       "key": "Quads",
@@ -51588,7 +51581,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1781
+      "line": 1795
     },
     {
       "key": "Querying points for %s...",
@@ -51742,14 +51735,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8643
+      "line": 8661
     },
     {
       "key": "Quit the client",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8644
+      "line": 8662
     },
     {
       "key": "Quitting. Please wait…",
@@ -51812,7 +51805,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2014
+      "line": 2028
     },
     {
       "key": "Race",
@@ -52134,7 +52127,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3892
+      "line": 3893
     },
     {
       "key": "Random perturbation strength.",
@@ -52176,7 +52169,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3893
+      "line": 3894
     },
     {
       "key": "Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]",
@@ -52722,7 +52715,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8666
+      "line": 8684
     },
     {
       "key": "Receive Rate",
@@ -52757,7 +52750,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4205
+      "line": 4215
     },
     {
       "key": "Receiving",
@@ -52806,7 +52799,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8653
+      "line": 8671
     },
     {
       "key": "Recommended settings",
@@ -52841,7 +52834,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8669
+      "line": 8687
     },
     {
       "key": "Record chat replays.",
@@ -52862,7 +52855,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4985
+      "line": 5044
     },
     {
       "key": "Recorded frame rate; higher is smoother and larger",
@@ -52960,14 +52953,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2520
+      "line": 2534
     },
     {
       "key": "Red team wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2420
+      "line": 2434
     },
     {
       "key": "RED TELEPORT: After falling into this tile, tees appear on TO with the same number. Speed and hooks are reset.",
@@ -53471,14 +53464,14 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 5001
+      "line": 5060
     },
     {
       "key": "Reload the censorlist",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3901
+      "line": 3902
     },
     {
       "key": "Reload the draft from news.md",
@@ -53492,21 +53485,21 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4989
+      "line": 5048
     },
     {
       "key": "Reload the map while preserving the state of tees and teams",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3900
+      "line": 3901
     },
     {
       "key": "Reload the maplist",
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 5002
+      "line": 5061
     },
     {
       "key": "Reload word list files",
@@ -53751,14 +53744,14 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4998
+      "line": 5057
     },
     {
       "key": "Remove a server from favorites",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8687
+      "line": 8705
     },
     {
       "key": "Remove a skin from the favorites",
@@ -53779,7 +53772,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3904
+      "line": 3905
     },
     {
       "key": "Remove all unused envelopes from the map.",
@@ -53821,7 +53814,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2894
+      "line": 2908
     },
     {
       "key": "Remove from favorites",
@@ -53884,14 +53877,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3985
+      "line": 3986
     },
     {
       "key": "Remove right to vote from player with IP address",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3986
+      "line": 3987
     },
     {
       "key": "Remove shortcuts you no longer use to keep the list readable.",
@@ -54024,98 +54017,91 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3944
+      "line": 3945
     },
     {
       "key": "Removes all weapons from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4094
+      "line": 4095
     },
     {
       "key": "Removes endless hook from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3953
+      "line": 3954
     },
     {
       "key": "Removes endless hook from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4100
+      "line": 4101
     },
     {
       "key": "Removes infinite jump from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3951
+      "line": 3952
     },
     {
       "key": "Removes infinite jump from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4098
+      "line": 4099
     },
     {
       "key": "Removes ninja from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3946
+      "line": 3947
     },
     {
       "key": "Removes ninja from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4096
+      "line": 4097
     },
     {
       "key": "Removes super from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3948
+      "line": 3949
     },
     {
       "key": "Removes the grenade launcher from you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3940
-    },
-    {
-      "key": "Removes the grenade launcher from you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4090
-    },
-    {
-      "key": "Removes the jetpack from you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3943
-    },
-    {
-      "key": "Removes the jetpack from you",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4093
-    },
-    {
-      "key": "Removes the laser from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 3941
+    },
+    {
+      "key": "Removes the grenade launcher from you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4091
+    },
+    {
+      "key": "Removes the jetpack from you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 3944
+    },
+    {
+      "key": "Removes the jetpack from you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4094
     },
     {
       "key": "Removes the laser from you",
@@ -54129,7 +54115,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4091
+      "line": 3943
     },
     {
       "key": "Removes the laser from you",
@@ -54139,32 +54125,39 @@
       "line": 4092
     },
     {
-      "key": "Removes the shotgun from you",
+      "key": "Removes the laser from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3939
+      "line": 4093
     },
     {
       "key": "Removes the shotgun from you",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4089
+      "line": 3940
+    },
+    {
+      "key": "Removes the shotgun from you",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4090
     },
     {
       "key": "removes weapon with id i from you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3931
+      "line": 3932
     },
     {
       "key": "removes weapon with id i from you (all = -1, hammer = 0, gun = 1, shotgun = 2, grenade = 3, laser = 4, ninja = 5)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4081
+      "line": 4082
     },
     {
       "key": "Rename",
@@ -54325,7 +54318,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8657
+      "line": 8675
     },
     {
       "key": "Render all custom colored feet as white feet skin",
@@ -54773,7 +54766,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2016
+      "line": 2030
     },
     {
       "key": "Replay a saved practice ghost group in demo-style view mode",
@@ -54927,7 +54920,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4027
+      "line": 4028
     },
     {
       "key": "Requesting to join the game",
@@ -55179,7 +55172,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3881
+      "line": 3882
     },
     {
       "key": "Reset both",
@@ -55249,7 +55242,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8641
+      "line": 8659
     },
     {
       "key": "Reset filter",
@@ -55389,7 +55382,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_grid.cpp",
       "context": "Editor",
-      "line": 182
+      "line": 183
     },
     {
       "key": "Reset tooltip appearance",
@@ -55431,7 +55424,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3885
+      "line": 3886
     },
     {
       "key": "Reset zoom",
@@ -55494,7 +55487,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3894
+      "line": 3895
     },
     {
       "key": "Restart server",
@@ -55508,7 +55501,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8645
+      "line": 8663
     },
     {
       "key": "Restarting server",
@@ -55963,14 +55956,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4210
+      "line": 4220
     },
     {
       "key": "Room %s is in sync (%d/%d people)",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5927
+      "line": 5937
     },
     {
       "key": "Room code",
@@ -56390,7 +56383,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3993
+      "line": 3994
     },
     {
       "key": "Same clan color in scoreboard",
@@ -56565,7 +56558,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4961
+      "line": 4971
     },
     {
       "key": "Save",
@@ -56600,7 +56593,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8693
+      "line": 8711
     },
     {
       "key": "Save all changes before switching selected button?",
@@ -56712,7 +56705,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4945
+      "line": 4955
     },
     {
       "key": "Save copy",
@@ -56817,14 +56810,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4945
+      "line": 4955
     },
     {
       "key": "Save map",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4961
+      "line": 4971
     },
     {
       "key": "Save map",
@@ -56943,7 +56936,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4029
+      "line": 4030
     },
     {
       "key": "Save the best demo of each race",
@@ -57160,7 +57153,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5797
+      "line": 5807
     },
     {
       "key": "saving '%s' done",
@@ -57174,7 +57167,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4859
+      "line": 4869
     },
     {
       "key": "Saving failed: Could not move temporary map file '%s' to '%s'.",
@@ -57223,7 +57216,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5160
+      "line": 5170
     },
     {
       "key": "Say in chat",
@@ -57237,7 +57230,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3898
+      "line": 3899
     },
     {
       "key": "Say in team chat",
@@ -57321,21 +57314,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1473
+      "line": 1487
     },
     {
       "key": "Score",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1477
+      "line": 1491
     },
     {
       "key": "Score",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2352
+      "line": 2366
     },
     {
       "key": "Score earned",
@@ -57762,14 +57755,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2565
+      "line": 2579
     },
     {
       "key": "Scroll mode: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2565
+      "line": 2579
     },
     {
       "key": "Scroll step",
@@ -58322,28 +58315,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2610
+      "line": 2620
     },
     {
       "key": "Select group. Shift+left click to select all layers. Double click to expand.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2610
+      "line": 2620
     },
     {
       "key": "Select image.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3426
+      "line": 3436
     },
     {
       "key": "Select layer. Hold shift to select multiple.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2795
+      "line": 2805
     },
     {
       "key": "Select layers by tile",
@@ -58427,7 +58420,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3541
+      "line": 3551
     },
     {
       "key": "Select the country flag for each player",
@@ -58707,14 +58700,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3896
+      "line": 3897
     },
     {
       "key": "Send a server alert message to all players",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3895
+      "line": 3896
     },
     {
       "key": "Send aim data with sub-tick precision",
@@ -58805,7 +58798,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8677
+      "line": 8695
     },
     {
       "key": "Send the ready message to the team channel.",
@@ -58910,7 +58903,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3911
+      "line": 3912
     },
     {
       "key": "Sends a saved .map file from your client to the public test server and reports progress and errors.",
@@ -59386,14 +59379,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8691
+      "line": 8709
     },
     {
       "key": "Set ddrace team for a player",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3973
+      "line": 3974
     },
     {
       "key": "Set default replay length",
@@ -59407,7 +59400,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3971
+      "line": 3972
     },
     {
       "key": "Set friend category",
@@ -59470,14 +59463,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3899
+      "line": 3900
     },
     {
       "key": "Set timeout protection code s",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4023
+      "line": 4024
     },
     {
       "key": "Set up Kugou lyrics",
@@ -59519,7 +59512,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4045
+      "line": 4046
     },
     {
       "key": "Sets chat position, width, font size and visibility.",
@@ -59561,7 +59554,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4065
+      "line": 4066
     },
     {
       "key": "Sets player and dummy name, clan and identity information.",
@@ -59603,7 +59596,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4005
+      "line": 4006
     },
     {
       "key": "Settings",
@@ -59680,14 +59673,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4531
+      "line": 4541
     },
     {
       "key": "Settings",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4717
+      "line": 4727
     },
     {
       "key": "Settings card background",
@@ -60296,7 +60289,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8661
+      "line": 8679
     },
     {
       "key": "Show a per-character wave on text titles locally",
@@ -60394,7 +60387,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3909
+      "line": 3910
     },
     {
       "key": "Show all warlist groups",
@@ -60845,6 +60838,13 @@
       "line": 450
     },
     {
+      "key": "Show cursor",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/scoreboard.cpp",
+      "context": "",
+      "line": 1002
+    },
+    {
       "key": "Show daily message to client",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
@@ -61248,7 +61248,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4525
+      "line": 4535
     },
     {
       "key": "Show existing saves",
@@ -61927,7 +61927,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4022
+      "line": 4023
     },
     {
       "key": "Show info: Dec",
@@ -61955,7 +61955,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4009
+      "line": 4010
     },
     {
       "key": "Show ingame entities",
@@ -62018,7 +62018,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4981
+      "line": 5040
     },
     {
       "key": "Show join team option",
@@ -62172,14 +62172,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3982
+      "line": 3983
     },
     {
       "key": "Show list of vote mutes (page 1 by default, 20 entries per page)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3990
+      "line": 3991
     },
     {
       "key": "Show local time always",
@@ -62207,7 +62207,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3995
+      "line": 3996
     },
     {
       "key": "Show lyrics in a separate island below Dynamic Island",
@@ -62270,7 +62270,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4519
+      "line": 4529
     },
     {
       "key": "Show map progress bar (beta)",
@@ -62718,7 +62718,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8654
+      "line": 8672
     },
     {
       "key": "Show outlines",
@@ -62977,28 +62977,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2373
+      "line": 2387
     },
     {
       "key": "Show playtime",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2374
+      "line": 2388
     },
     {
       "key": "Show points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2373
+      "line": 2387
     },
     {
       "key": "Show points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2374
+      "line": 2388
     },
     {
       "key": "Show position and angle",
@@ -63222,14 +63222,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4531
+      "line": 4541
     },
     {
       "key": "Show server uptime",
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4979
+      "line": 5038
     },
     {
       "key": "Show server-side tees as ghosts during fast practice",
@@ -63761,7 +63761,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4003
+      "line": 4004
     },
     {
       "key": "Show the speed needed to cross axis-aligned speedups in reverse, even when the entity overlay is off.",
@@ -64258,14 +64258,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4044
-    },
-    {
-      "key": "Shows five team ranks of the ladder or of a player beginning with rank i (1 by default, -1 for worst)",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4038
+      "line": 4045
     },
     {
       "key": "Shows five team ranks of the ladder or of a player beginning with rank i (1 by default, -1 for worst)",
@@ -64273,6 +64266,13 @@
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4039
+    },
+    {
+      "key": "Shows five team ranks of the ladder or of a player beginning with rank i (1 by default, -1 for worst)",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4040
     },
     {
       "key": "Shows FPS, frame time, RTT and prediction lead. Frame-time bars above the guide exceed the 60 FPS frame budget.",
@@ -64293,14 +64293,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4007
+      "line": 4008
     },
     {
       "key": "Shows help to command r, general help if left blank",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4008
+      "line": 4009
     },
     {
       "key": "Shows how many Tees in your team are frozen and how many are still active, as a row of Tee icons.",
@@ -64335,7 +64335,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4043
+      "line": 4044
     },
     {
       "key": "Shows the people supporting QmClient development.",
@@ -64349,7 +64349,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4037
+      "line": 4038
     },
     {
       "key": "Shows the real position of other players as a translucent ghost next to the position the client predicts.",
@@ -64363,21 +64363,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4034
+      "line": 4035
     },
     {
       "key": "Shows the team rank of player with name r (your team rank by default)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4035
-    },
-    {
-      "key": "Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4040
+      "line": 4036
     },
     {
       "key": "Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)",
@@ -64385,6 +64378,13 @@
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4041
+    },
+    {
+      "key": "Shows the top ranks of the global and regional ladder beginning with rank i (1 by default, -1 for worst)",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4042
     },
     {
       "key": "Shows whether each tee can still be hooked, as an icon or a number beside the name.",
@@ -64454,7 +64454,7 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4978
+      "line": 5037
     },
     {
       "key": "Shutdown server when empty",
@@ -64524,21 +64524,21 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8650
+      "line": 8668
     },
     {
       "key": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8649
+      "line": 8667
     },
     {
       "key": "Silently reconnect using the same local port",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8651
+      "line": 8669
     },
     {
       "key": "Silky capsule",
@@ -64657,7 +64657,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/map_grid.cpp",
       "context": "Editor",
-      "line": 165
+      "line": 166
     },
     {
       "key": "size",
@@ -64769,7 +64769,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2939
+      "line": 2953
     },
     {
       "key": "Skin could not be found.",
@@ -65168,7 +65168,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2936
+      "line": 2950
     },
     {
       "key": "Skins directory",
@@ -65945,7 +65945,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2782
+      "line": 2792
     },
     {
       "key": "Sound",
@@ -66015,14 +66015,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3269
+      "line": 3279
     },
     {
       "key": "Sound named '%s' was already added.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3311
+      "line": 3321
     },
     {
       "key": "Sound place (x%d)",
@@ -66295,7 +66295,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2976
+      "line": 2990
     },
     {
       "key": "Spectate a player by Id",
@@ -67191,14 +67191,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8681
+      "line": 8699
     },
     {
       "key": "Start recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8673
+      "line": 8691
     },
     {
       "key": "Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.",
@@ -67709,21 +67709,21 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4986
+      "line": 5045
     },
     {
       "key": "Stop recording a demo",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8682
+      "line": 8700
     },
     {
       "key": "Stop recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8674
+      "line": 8692
     },
     {
       "key": "Stop recording and save the practice line as a ghost group",
@@ -68108,7 +68108,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1625
+      "line": 1639
     },
     {
       "key": "SUPER JUMP OFF: You don't have unlimited air jumps.",
@@ -68612,133 +68612,133 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4012
+      "line": 4022
     },
     {
       "key": "Sync failed: could not load the remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4316
+      "line": 4326
     },
     {
       "key": "Sync failed: could not read the map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3979
+      "line": 3989
     },
     {
       "key": "Sync failed: could not save the map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3966
+      "line": 3976
     },
     {
       "key": "Sync failed: could not write the complete remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4261
+      "line": 4271
     },
     {
       "key": "Sync failed: could not write the remote map snapshot",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4255
+      "line": 4265
     },
     {
       "key": "Sync failed: map snapshot save failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5761
+      "line": 5771
     },
     {
       "key": "Sync failed: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4130
+      "line": 4140
     },
     {
       "key": "Sync failed: the collaboration service returned an error",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4186
+      "line": 4196
     },
     {
       "key": "Sync failed: the map is too large to sync in real time",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3986
+      "line": 3996
     },
     {
       "key": "Sync failed: the map snapshot data is invalid",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4246
+      "line": 4256
     },
     {
       "key": "Sync failed: the received map snapshot is too large",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4238
+      "line": 4248
     },
     {
       "key": "Sync interrupted: connection failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4110
+      "line": 4120
     },
     {
       "key": "Sync interrupted: connection failed",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4166
+      "line": 4176
     },
     {
       "key": "Sync interrupted: the map was loaded, but the editor could not refresh it",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4314
+      "line": 4324
     },
     {
       "key": "Sync interrupted: the room does not exist or has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4114
+      "line": 4124
     },
     {
       "key": "Sync interrupted: the room does not exist or has expired",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4170
+      "line": 4180
     },
     {
       "key": "Sync interrupted: you are no longer in this room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4122
+      "line": 4132
     },
     {
       "key": "Sync interrupted: you are no longer in this room",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4178
+      "line": 4188
     },
     {
       "key": "Sync remote stats",
@@ -68780,7 +68780,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4138
+      "line": 4148
     },
     {
       "key": "Syncing",
@@ -68801,7 +68801,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 3962
+      "line": 3972
     },
     {
       "key": "Syncing remote stats",
@@ -68927,7 +68927,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8656
+      "line": 8674
     },
     {
       "key": "Take photo",
@@ -69130,7 +69130,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1629
+      "line": 1643
     },
     {
       "key": "Team %d",
@@ -69151,7 +69151,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1627
+      "line": 1641
     },
     {
       "key": "Team 0",
@@ -70250,21 +70250,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4062
+      "line": 4063
     },
     {
       "key": "Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4063
-    },
-    {
-      "key": "Teleport yourself to player or to where you are spectating/or looking if no player name is given",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4070
+      "line": 4064
     },
     {
       "key": "Teleport yourself to player or to where you are spectating/or looking if no player name is given",
@@ -70274,25 +70267,32 @@
       "line": 4071
     },
     {
+      "key": "Teleport yourself to player or to where you are spectating/or looking if no player name is given",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
+      "line": 4072
+    },
+    {
       "key": "Teleport yourself to the last auto rescue position before you died (use sv_rescue 1 to enable this feature)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4064
+      "line": 4065
     },
     {
       "key": "Teleport yourself to the last location you teleported to",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4069
+      "line": 4070
     },
     {
       "key": "Teleport yourself to the specified coordinates. A tilde (~) can be used to denote your current position, e.g. '/tpxy ~1 ~' to teleport one tile to the right",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4068
+      "line": 4069
     },
     {
       "key": "Teleporter entrance",
@@ -70355,6 +70355,13 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
+      "line": 3930
+    },
+    {
+      "key": "Teleports you to checkpoint teleporter i",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
       "line": 3929
     },
     {
@@ -70362,28 +70369,21 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
+      "line": 4074
+    },
+    {
+      "key": "Teleports you to teleporter i",
+      "category": "register_help",
+      "source": "src/game/server/gamecontext.cpp",
+      "context": "",
       "line": 3928
     },
     {
-      "key": "Teleports you to checkpoint teleporter i",
+      "key": "Teleports you to teleporter i",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4073
-    },
-    {
-      "key": "Teleports you to teleporter i",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 3927
-    },
-    {
-      "key": "Teleports you to teleporter i",
-      "category": "register_help",
-      "source": "src/game/server/gamecontext.cpp",
-      "context": "",
-      "line": 4072
     },
     {
       "key": "Teletile overlay alpha (0-100)",
@@ -70957,7 +70957,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5994
+      "line": 6004
     },
     {
       "key": "The file path is too long.",
@@ -71202,7 +71202,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4034
+      "line": 4044
     },
     {
       "key": "The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.",
@@ -71699,7 +71699,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4752
+      "line": 4762
     },
     {
       "key": "This map path cannot be used.",
@@ -72147,7 +72147,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 2772
+      "line": 2782
     },
     {
       "key": "Tiles",
@@ -72203,14 +72203,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1473
+      "line": 1487
     },
     {
       "key": "Time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1477
+      "line": 1491
     },
     {
       "key": "Time (in s):",
@@ -72393,6 +72393,13 @@
       "source": "src/engine/shared/config_variables.h",
       "context": "",
       "line": 291
+    },
+    {
+      "key": "Time ×%.3f",
+      "category": "localize_or_localizable",
+      "source": "src/game/editor/envelope_editor.cpp",
+      "context": "Editor",
+      "line": 2054
     },
     {
       "key": "Timebar. Press left-click to drag. Hold ctrl to be more precise.",
@@ -72868,7 +72875,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4020
+      "line": 4021
     },
     {
       "key": "Toggle dummy",
@@ -73015,14 +73022,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3954
+      "line": 3955
     },
     {
       "key": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4101
+      "line": 4102
     },
     {
       "key": "Toggle preview of how layers will be zoomed ingame.",
@@ -73050,7 +73057,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4021
+      "line": 4022
     },
     {
       "key": "Toggle remote console",
@@ -73085,7 +73092,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4052
+      "line": 4053
     },
     {
       "key": "Toggle team lock so no one else can join and so the team restarts when a player dies. /lock 0 to unlock, /lock 1 to lock",
@@ -73099,7 +73106,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4048
+      "line": 4049
     },
     {
       "key": "Toggle the editor history view.",
@@ -73127,7 +73134,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3880
+      "line": 3881
     },
     {
       "key": "Toggle use of custom body color",
@@ -73225,63 +73232,63 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4103
+      "line": 4104
     },
     {
       "key": "Toggles hit others",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4105
+      "line": 4106
     },
     {
       "key": "Toggles hook collision",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4104
+      "line": 4105
     },
     {
       "key": "Toggles invincible mode",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3949
+      "line": 3950
     },
     {
       "key": "Toggles invincible mode",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4102
+      "line": 4103
     },
     {
       "key": "Toggles pause",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4016
+      "line": 4017
     },
     {
       "key": "Toggles pause on the currently voted player",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4018
+      "line": 4019
     },
     {
       "key": "Toggles spec (if not available behaves as /pause)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4017
+      "line": 4018
     },
     {
       "key": "Toggles spec on the currently voted player",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4019
+      "line": 4020
     },
     {
       "key": "Toggles the dynamic camera, its smoothing, and automatic weapon switching on pickup or when out of ammo.",
@@ -73295,7 +73302,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4006
+      "line": 4007
     },
     {
       "key": "Token to register this server to a specific community",
@@ -73379,7 +73386,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/mapitems/map.cpp",
       "context": "Editor",
-      "line": 827
+      "line": 830
     },
     {
       "key": "Toolbox page",
@@ -73393,7 +73400,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4706
+      "line": 4716
     },
     {
       "key": "Tooltip bounce animation",
@@ -73582,7 +73589,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1780
+      "line": 1794
     },
     {
       "key": "Total points",
@@ -74226,7 +74233,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3883
+      "line": 3884
     },
     {
       "key": "Tune variable to value",
@@ -74247,7 +74254,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3879
+      "line": 3880
     },
     {
       "key": "Tune zone (map / override)",
@@ -75619,7 +75626,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3974
+      "line": 3975
     },
     {
       "key": "Unix socket server for IP address recording (Unix only)",
@@ -75934,7 +75941,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4049
+      "line": 4050
     },
     {
       "key": "UNLOCK TEAM: Forces team to be unlocked so that team doesn't get killed when one dies.",
@@ -75955,35 +75962,35 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2902
+      "line": 2916
     },
     {
       "key": "Unmute emoticons",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2911
+      "line": 2925
     },
     {
       "key": "Unmute player with client ID",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3980
+      "line": 3981
     },
     {
       "key": "Unmute player with IP address",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3981
+      "line": 3982
     },
     {
       "key": "Unmute player with list index",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3979
+      "line": 3980
     },
     {
       "key": "Unmute:",
@@ -76004,7 +76011,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1232
+      "line": 1246
     },
     {
       "key": "Unpin friend",
@@ -76186,14 +76193,14 @@
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4996
+      "line": 5055
     },
     {
       "key": "Update a rcon key with prehashed data",
       "category": "register_help",
       "source": "src/engine/server/server.cpp",
       "context": "",
-      "line": 4997
+      "line": 5056
     },
     {
       "key": "Update channel",
@@ -77005,14 +77012,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5083
+      "line": 5093
     },
     {
       "key": "Use Shift+Mouse wheel up/down to adjust the tile numbers. Use Ctrl+F to change all tile numbers to the first unused number.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 5079
+      "line": 5089
     },
     {
       "key": "Use skin color for frozen feet",
@@ -77131,14 +77138,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8685
+      "line": 8703
     },
     {
       "key": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8684
+      "line": 8702
     },
     {
       "key": "Use warlist colors instead of regular colors",
@@ -77300,6 +77307,13 @@
       "source": "src/game/client/components/qmclient/console_language.cpp",
       "context": "",
       "line": 203
+    },
+    {
+      "key": "Value ×%.3f",
+      "category": "localize_or_localizable",
+      "source": "src/game/editor/envelope_editor.cpp",
+      "context": "Editor",
+      "line": 2056
     },
     {
       "key": "Value:",
@@ -78160,7 +78174,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4032
+      "line": 4033
     },
     {
       "key": "Vote aborted",
@@ -79189,7 +79203,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3889
+      "line": 3890
     },
     {
       "key": "Whether dummy copies your movement",
@@ -79315,28 +79329,28 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4055
+      "line": 4056
     },
     {
       "key": "Whether to show players from other teams or not (off by default), optional i = 0 for off, i = 1 for on, i = 2 for own team only",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4054
+      "line": 4055
     },
     {
       "key": "Whether to show players from other teams when spectating (on by default), optional i = 0 for off else for on",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4056
+      "line": 4057
     },
     {
       "key": "Whether to use ninja jetpack or not. Makes jetpack look more awesome",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4057
+      "line": 4058
     },
     {
       "key": "Whether unnamed tees have a score",
@@ -79357,7 +79371,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3886
+      "line": 3887
     },
     {
       "key": "Which message to display on zone leave; use 0 for normal area",
@@ -79371,7 +79385,7 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 3887
+      "line": 3888
     },
     {
       "key": "While your tee is frozen, gradually shorten prediction up to the configured limit so displayed movement stays closer to server updates.",
@@ -79427,14 +79441,14 @@
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4012
+      "line": 4013
     },
     {
       "key": "Whisper something to someone (private message)",
       "category": "register_help",
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
-      "line": 4013
+      "line": 4014
     },
     {
       "key": "Whisper target left the game",
@@ -80155,7 +80169,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
       "context": "Editor",
-      "line": 4765
+      "line": 4775
     },
     {
       "key": "Y",

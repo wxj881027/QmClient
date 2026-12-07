@@ -135,6 +135,15 @@ TEST(EditorEnvelopeChannels, MovingFirstXKeyDoesNotShiftOtherAxes)
 	EXPECT_FLOAT_EQ(Evaluate(Envelope, 0.6f).g, 1.0f);
 }
 
+TEST(EditorEnvelopeChannels, EmptyEnvelopeAndDisabledChannelsUseUnitRange)
+{
+	CEnvelope Envelope(CEnvelope::EType::SOUND);
+	EXPECT_EQ(Envelope.GetValueRange(1), (std::pair{0.0f, 1.0f}));
+	Envelope.AddPoint(CFixedTime(0), {512, 0, 0, 0});
+	EXPECT_EQ(Envelope.GetValueRange(0), (std::pair{0.0f, 1.0f}));
+	EXPECT_EQ(Envelope.GetValueRange(2), (std::pair{0.0f, 1.0f}));
+}
+
 TEST(EditorEnvelopeChannels, MissingColorAxisUsesNeutralValueAndHasFiniteRange)
 {
 	CEnvelope Envelope(CEnvelope::EType::COLOR);

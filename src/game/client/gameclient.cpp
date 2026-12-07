@@ -962,7 +962,7 @@ void CGameClient::OnInit()
 
 	pClient->SetLoadingCallback([this](IClient::ELoadingCallbackDetail Detail) {
 		const char *pTitle;
-		if(Detail == IClient::LOADING_CALLBACK_DETAIL_DEMO || DemoPlayer()->IsPlaying())
+		if(Detail == IClient::ELoadingCallbackDetail::DEMO || DemoPlayer()->IsPlaying())
 		{
 			pTitle = Localize("Preparing demo playback");
 		}
@@ -974,10 +974,10 @@ void CGameClient::OnInit()
 		const char *pMessage;
 		switch(Detail)
 		{
-		case IClient::LOADING_CALLBACK_DETAIL_MAP:
+		case IClient::ELoadingCallbackDetail::MAP:
 			pMessage = Localize("Loading map file from storage");
 			break;
-		case IClient::LOADING_CALLBACK_DETAIL_DEMO:
+		case IClient::ELoadingCallbackDetail::DEMO:
 			pMessage = Localize("Loading demo file from storage");
 			break;
 		default:
@@ -2191,7 +2191,7 @@ void CGameClient::OnConnected()
 
 void CGameClient::FinishConnectionResourcePreparation()
 {
-	Client()->SetLoadingStateDetail(IClient::LOADING_STATE_DETAIL_GETTING_READY);
+	Client()->SetLoadingStateDetail(IClient::ELoadingStateDetail::GETTING_READY);
 	// 所有图层已完成，此处才按原顺序发送初始信息和认证；不能重复放行或放行已断开的连接。
 	SendInfo(true);
 	Client()->Rcon("crashmeplx");

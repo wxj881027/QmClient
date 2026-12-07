@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' bloqueou a sua equipa. Depois da corrida começar, matar-se matará todos na sua equipa.
 
-'%s' not bound.
-== '%s' não está atribuído.
-
 '%s' unlocked your team.
 == '%s' desbloqueou a sua equipa.
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Número mínimo de jogadores para iniciar uma votação de expulsão
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Nível mínimo de autenticação rcon para usar vagas reservadas. 4 = autenticação rcon desativada.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Nível mínimo de autorização RCON para usar uma vaga reservada. Com "", não é possível usar essas vagas por RCON.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Tamanho mínimo da equipa (terminar numa equipa mais pequena não dará classificação de equipa).
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == Cor gradiente do texto de mensagens normais
+
+not bound
+== não atribuído
 
 NOT CONNECTED
 == NÃO CONECTADO
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Prima selecionar mapa para escolher um ficheiro, confirme o servidor e o jogador de destino do envio e prima enviar mapa; cancelar interrompe.
-
-Press '%s' to show cursor.
-== Prime '%s' para mostrar o cursor.
 
 Press a key…
 == Carrega numa tecla…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Mostrar seguir entre servidores
+
+Show cursor
+== Mostrar cursor
 
 Show daily message to client
 == Mostrar mensagem diária ao cliente

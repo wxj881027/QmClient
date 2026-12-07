@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' hat dein Team gesperrt. Nach Rennstart führt Töten zum Tod des gesamten Teams.
 
-'%s' not bound.
-== '%s' ist nicht belegt.
-
 '%s' unlocked your team.
 == '%s' hat dein Team entsperrt.
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == Mindestanzahl an Spielern, um ein Kick-Votum zu starten
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== Mindest-Rcon-Auth-Level für reservierte Plätze. 4 = Rcon-Auth deaktiviert.
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== Niedrigste RCON-Berechtigung für reservierte Plätze. Bei "" kann kein reservierter Platz per RCON belegt werden.
 
 Minimum team size (finishing in smaller team won't give team rank).
 == Minimale Teamgröße (Beenden in einem kleineren Team gibt keinen Team-Rang).
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == Farbverlauf für normalen Nachrichtentext
+
+not bound
+== nicht gebunden
 
 NOT CONNECTED
 == NICHT VERBUNDEN
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == Karte auswählen drücken, Datei wählen, Zielserver und Spieler der Übertragung prüfen, dann Karte hochladen drücken; Abbrechen bricht ab.
-
-Press '%s' to show cursor.
-== Drücke '%s', um den Cursor anzuzeigen.
 
 Press a key…
 == Drücke eine Taste…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == Serverübergreifendes Folgen anzeigen
+
+Show cursor
+== Zeige Mauszeiger
 
 Show daily message to client
 == Tägliche Nachricht an Client anzeigen
@@ -19796,7 +19796,7 @@ Press Esc or Tab to dismiss…
 
 [Important alert message]
 Tap to dismiss…
-== Tippen zum Schließen…
+== Tippen zum Schließen …
 
 [Ingame controller mode]
 Absolute

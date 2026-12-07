@@ -250,9 +250,6 @@
 '%s' locked your team. After the race starts, killing will kill everyone in your team.
 == '%s' があなたのチームをロックしました。レース開始後、キルするとチーム全員が死亡します。
 
-'%s' not bound.
-== 「%s」は割り当てられていません。
-
 '%s' unlocked your team.
 == '%s' があなたのチームのロックを解除しました。
 
@@ -9411,8 +9408,8 @@ Minimum match chars
 Minimum players required to initiate a kick vote
 == キック投票を開始するために必要な最小プレイヤー数
 
-Minimum rcon auth level to use reserved slots. 4 = rcon auth disabled.
-== 予約スロットを使用するための最小 rcon 認証レベル。4 = rcon 認証無効
+Minimum rcon auth level needed to use a reserved slot. "" = rcon auth disabled
+== 予約スロットの使用に必要な最低 RCON 権限。"" にすると RCON 認証では予約スロットを使えません
 
 Minimum team size (finishing in smaller team won't give team rank).
 == 最小チームサイズ（これより小さいチームでフィニッシュしてもチームランクは付与されません）
@@ -10265,6 +10262,9 @@ Normal message
 
 Normal message text gradient color
 == 通常メッセージ文字グラデーション色
+
+not bound
+== 未割り当て
 
 NOT CONNECTED
 == 未接続
@@ -11633,9 +11633,6 @@ Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 i
 
 Press "Select map" to choose a file, check the target server and player shown for the upload, then press "Upload map"; "Cancel" stops it.
 == マップを選択のボタンでファイルを選び、アップロード先のサーバーとプレイヤーを確認してからマップをアップロードのボタンを押します。キャンセルで中止できます。
-
-Press '%s' to show cursor.
-== '%s' を押すとカーソルが表示されます。
 
 Press a key…
 == キーを押してください…
@@ -14303,6 +14300,9 @@ Show country flags in nameplates
 
 Show cross-server follow option
 == サーバー間追跡を表示
+
+Show cursor
+== カーソルを表示
 
 Show daily message to client
 == クライアントにデイリーメッセージを表示
