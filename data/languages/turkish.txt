@@ -9297,6 +9297,9 @@ Mention
 Mention option color
 == Bahsetme seçenekleri rengi
 
+Mentioned you
+== Senden bahsetti
+
 Menu accent panel opacity
 == Menü vurgu paneli opaklığı
 
@@ -10812,6 +10815,9 @@ Panel
 Panel opacity
 == Panel opaklığı
 
+Parameter completion
+== Parametre tamamlama
+
 Parent Folder
 == Üst Klasör
 
@@ -11246,6 +11252,9 @@ Player chat message
 
 Player clan
 == Oyuncu klanı
+
+Player completion
+== Oyuncu tamamlama
 
 Player count
 == Oyuncu sayımı
@@ -12402,6 +12411,9 @@ Receiving
 Recent
 == Son
 
+Recent whisper
+== Son fısıltı
+
 Reclaim the last detached main or dummy Tee (default: main)
 == Son ayrılan ana veya kukla Tee'yi geri al (varsayılan: main)
 
@@ -12906,6 +12918,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == Son fısıltı hedefine yanıt ver: %s
 
+Reply to whisper
+== Fısıltıyı yanıtla
+
 Reply with dummy
 == Dummy ile yanıtla
 
@@ -13298,6 +13313,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == Skor tablosunda aynı klan rengi
+
+Same team
+== Aynı takım
 
 Same-size family
 == Aynı boyut grubu

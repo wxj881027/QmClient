@@ -392,6 +392,10 @@ private:
 	std::vector<CCommand> m_vServerCommands;
 	bool m_ServerCommandsNeedSorting;
 	uint64_t m_ServerCommandsRevision = 0;
+	QmChatCommandContext::CInteractionTracker m_InteractionTracker;
+	uint64_t m_OfferedPendingWhisperSeq = 0;
+	uint64_t m_PlayerRosterRevision = 1;
+	uint64_t m_LastPlayerRosterHash = 0;
 	CQmChatCommandHud m_CommandHud;
 	CQmChatEmojiHud m_EmojiHud;
 
@@ -436,6 +440,9 @@ private:
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
 	void HideCompletionHuds();
 	void RenderCompletionHuds();
+	void RefreshPlayerRosterRevision();
+	bool ServerSupportsWhisperCommand() const;
+	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;
 	bool HandleCommandHudInput(const IInput::CEvent &Event);
 	void UpdateCommandHudCandidates();
 	void ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor);

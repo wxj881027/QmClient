@@ -560,9 +560,86 @@ void CChat::RenderCompletionHuds()
 	QmRenderChatEmojiHud(m_EmojiHud, Ui(), TextRender(), MousePos, &GameClient()->m_QmChatEmoji);
 }
 
+void CChat::RefreshPlayerRosterRevision()
+{
+	uint64_t Hash = 14695981039346656037ULL;
+	const auto MixByte = [&](uint8_t Byte) {
+		Hash ^= Byte;
+		Hash *= 1099511628211ULL;
+	};
+	const auto MixInt = [&](int Value) {
+		const uint32_t Bits = static_cast<uint32_t>(Value);
+		MixByte(static_cast<uint8_t>(Bits & 0xFF));
+		MixByte(static_cast<uint8_t>((Bits >> 8) & 0xFF));
+		MixByte(static_cast<uint8_t>((Bits >> 16) & 0xFF));
+		MixByte(static_cast<uint8_t>((Bits >> 24) & 0xFF));
+	};
+
+	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
+	const int LocalTeam = LocalClientId >= 0 && LocalClientId < MAX_CLIENTS ? GameClient()->m_Teams.Team(LocalClientId) : TEAM_FLOCK;
+	MixInt(LocalClientId);
+	MixInt(LocalTeam);
+	for(const auto *pPlayerInfo : GameClient()->m_Snap.m_apInfoByName)
+	{
+		if(pPlayerInfo == nullptr)
+			continue;
+		const int ClientId = pPlayerInfo->m_ClientId;
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+			continue;
+		const CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
+		if(!ClientData.m_Active || ClientData.m_aName[0] == '\0')
+			continue;
+		MixInt(ClientId);
+		MixByte(ClientData.m_Friend ? 1 : 0);
+		MixInt(GameClient()->m_Teams.Team(ClientId));
+		for(const unsigned char *pCur = reinterpret_cast<const unsigned char *>(ClientData.m_aName); *pCur != '\0'; ++pCur)
+			MixByte(*pCur);
+		MixByte(0xFF);
+		for(const unsigned char *pCur = reinterpret_cast<const unsigned char *>(ClientData.m_aClan); *pCur != '\0'; ++pCur)
+			MixByte(*pCur);
+		MixByte(0xFE);
+	}
+	if(Hash != m_LastPlayerRosterHash)
+	{
+		m_LastPlayerRosterHash = Hash;
+		++m_PlayerRosterRevision;
+	}
+}
+
+bool CChat::ServerSupportsWhisperCommand() const
+{
+	return !m_ServerSupportsCommandInfo || FindServerCommand("w") != nullptr || FindServerCommand("whisper") != nullptr;
+}
+
+uint64_t CChat::CommandHudSourceRevision(bool *pOutHasPendingWhisper) const
+{
+	const auto GetLiveName = [this](int ClientId) -> const char * {
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || GameClient()->IsLocalClientId(ClientId))
+			return nullptr;
+		const auto &ClientData = GameClient()->m_aClients[ClientId];
+		return ClientData.m_Active && ClientData.m_aName[0] != '\0' ? ClientData.m_aName : nullptr;
+	};
+	const bool HasPendingWhisper = m_InteractionTracker.PendingWhisperClientId(time(), time_freq(), GetLiveName) >= 0;
+	if(pOutHasPendingWhisper != nullptr)
+		*pOutHasPendingWhisper = HasPendingWhisper;
+
+	uint64_t Hash = 14695981039346656037ULL;
+	const auto Mix64 = [&](uint64_t Value) {
+		Hash ^= Value;
+		Hash *= 1099511628211ULL;
+	};
+	Mix64(m_ServerCommandsRevision);
+	Mix64(m_InteractionTracker.Revision());
+	Mix64(m_PlayerRosterRevision);
+	Mix64(static_cast<uint64_t>(m_Mode));
+	Mix64(HasPendingWhisper ? 1ULL : 0ULL);
+	Mix64(m_ServerSupportsCommandInfo ? 1ULL : 0ULL);
+	return Hash;
+}
+
 bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 {
-	if(!m_CommandHud.MatchesSource(m_ServerCommandsRevision))
+	if(!m_CommandHud.MatchesSource(CommandHudSourceRevision()))
 		m_CommandHud.Hide();
 	const char *pInput = m_Input.GetString();
 	const size_t Cursor = m_Input.GetCursorOffset();
@@ -576,7 +653,40 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 			return m_EmojiHud.MoveSelection(Direction, pInput, Cursor, !m_EditingNewLine);
 		}
 		if(Event.m_Key == KEY_LEFT || Event.m_Key == KEY_RIGHT)
-			return m_EmojiHud.MoveSelectionHorizontal(Event.m_Key == KEY_LEFT ? -1 : 1, pInput, Cursor, !m_EditingNewLine);
+		{
+			if(m_EmojiHud.MoveSelectionHorizontal(Event.m_Key == KEY_LEFT ? -1 : 1, pInput, Cursor, !m_EditingNewLine))
+				return true;
+			if(Event.m_Key == KEY_RIGHT && !Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && !Input()->AltIsPressed() && !m_Input.HasSelection())
+			{
+				std::string Completion;
+				size_t NewCursor = 0;
+				if(m_CommandHud.AcceptGhost(pInput, Cursor, Completion, NewCursor, !m_EditingNewLine))
+				{
+					ApplyCommandHudCompletion(Completion, NewCursor);
+					return true;
+				}
+			}
+			return false;
+		}
+		if(Event.m_Key == KEY_TAB && !m_Input.HasSelection())
+		{
+			if(Input()->ShiftIsPressed())
+			{
+				if(m_CommandHud.MoveSelection(-1, pInput, Cursor, !m_EditingNewLine))
+					return true;
+			}
+			else
+			{
+				std::string Completion;
+				size_t NewCursor = 0;
+				if(m_CommandHud.AcceptCompletion(pInput, Cursor, Completion, NewCursor, !m_EditingNewLine) ||
+					m_EmojiHud.CompleteSelected(pInput, Cursor, Completion, NewCursor))
+				{
+					ApplyCommandHudCompletion(Completion, NewCursor);
+					return true;
+				}
+			}
+		}
 		if((Event.m_Key == KEY_RETURN || Event.m_Key == KEY_KP_ENTER) && !Input()->KeyIsPressed(KEY_LCTRL) && !Input()->KeyIsPressed(KEY_RCTRL))
 		{
 			std::string Completion;
@@ -628,7 +738,7 @@ bool CChat::HandleCommandHudInput(const IInput::CEvent &Event)
 void CChat::ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor)
 {
 	m_Input.Set(Completion.c_str());
-	m_Input.SetCursorOffset(Cursor);
+	m_Input.SetCursorOffset(minimum(Cursor, m_Input.GetLength()));
 	m_Input.SelectNothing();
 	m_CompletionChosen = -1;
 	m_CompletionUsed = false;
@@ -640,17 +750,147 @@ void CChat::UpdateCommandHudCandidates()
 {
 	const char *pInput = m_Input.GetString();
 	const size_t Cursor = m_Input.GetCursorOffset();
-	if(m_CommandHud.BeginUpdate(pInput, Cursor, g_Config.m_QmChatCommandCompletion != 0, m_ServerCommandsRevision))
+	bool HasPendingWhisper = false;
+	const uint64_t SourceRevision = CommandHudSourceRevision(&HasPendingWhisper);
+	const auto GetLiveName = [this](int ClientId) -> const char * {
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || GameClient()->IsLocalClientId(ClientId))
+			return nullptr;
+		const auto &ClientData = GameClient()->m_aClients[ClientId];
+		return ClientData.m_Active && ClientData.m_aName[0] != '\0' ? ClientData.m_aName : nullptr;
+	};
+
+	if(m_CommandHud.BeginUpdate(pInput, Cursor, g_Config.m_QmChatCommandCompletion != 0, SourceRevision))
 	{
+		const int PendingWhisperId = m_InteractionTracker.PendingWhisperClientId(time(), time_freq(), GetLiveName);
 		if(m_CommandHud.Source() == CQmChatCommandHud::ESource::SERVER)
 		{
+			// 仅在收到私信后的首次聊天会话内（待回复未消费）把 /w A 置顶到 / 与 /w，
+			// 关闭后再呼出恢复常规命令列表，手动输入 /w 后仍可在玩家候选顶部找到最近私聊对象。
+			if(m_Mode != MODE_WHISPER && PendingWhisperId >= 0 && ServerSupportsWhisperCommand())
+			{
+				if(const char *pPeerName = GetLiveName(PendingWhisperId))
+				{
+					const char *pPrefix = pInput + 1;
+					size_t PrefixLen = 0;
+					while(pPrefix[PrefixLen] != '\0' && !str_isspace(pPrefix[PrefixLen]))
+						++PrefixLen;
+					const std::string Prefix(pPrefix, PrefixLen);
+					const bool HasShortW = !m_ServerSupportsCommandInfo || FindServerCommand("w") != nullptr;
+					const bool HasLongWhisper = !m_ServerSupportsCommandInfo || FindServerCommand("whisper") != nullptr;
+					const char *pQuickDetail = Localize("Reply to whisper");
+					if(HasShortW && (Prefix.empty() || str_startswith_nocase("w", Prefix.c_str())))
+					{
+						const std::string QuickCmd = QmChatCommandContext::FormatWhisperCommand("w", pPeerName, false);
+						m_CommandHud.AddQuickCommand("w", QuickCmd.c_str(), pQuickDetail, true);
+						m_OfferedPendingWhisperSeq = m_InteractionTracker.PendingWhisperSeq();
+					}
+					else if(HasLongWhisper && !Prefix.empty() && str_startswith_nocase("whisper", Prefix.c_str()))
+					{
+						const std::string QuickCmd = QmChatCommandContext::FormatWhisperCommand("whisper", pPeerName, false);
+						m_CommandHud.AddQuickCommand("whisper", QuickCmd.c_str(), pQuickDetail, true);
+						m_OfferedPendingWhisperSeq = m_InteractionTracker.PendingWhisperSeq();
+					}
+				}
+			}
 			for(const auto &Command : m_vServerCommands)
 				m_CommandHud.AddServerCommand(Command.m_aName, Command.m_aParams, Localize(Command.m_aHelpText));
 		}
+		else if(m_CommandHud.Source() == CQmChatCommandHud::ESource::ARGUMENT)
+		{
+			const std::string &CmdName = m_CommandHud.ArgumentCommandName();
+			const CCommand *pCommand = FindServerCommand(CmdName.c_str());
+			const bool IsWhisperAlias = str_comp_nocase(CmdName.c_str(), "w") == 0 || str_comp_nocase(CmdName.c_str(), "whisper") == 0;
+			if(pCommand != nullptr || !m_ServerSupportsCommandInfo || IsWhisperAlias)
+			{
+				const char *pParams = pCommand != nullptr ? pCommand->m_aParams : nullptr;
+				const char *pHelp = pCommand != nullptr ? Localize(pCommand->m_aHelpText) : "";
+				if(m_CommandHud.ResolveArgumentSpec(pParams, pHelp))
+				{
+					if(m_CommandHud.ArgumentKind() == QmChatCommandContext::EArgKind::PLAYER)
+					{
+						const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
+						const int LocalTeam = LocalClientId >= 0 && LocalClientId < MAX_CLIENTS ? GameClient()->m_Teams.Team(LocalClientId) : TEAM_FLOCK;
+						const bool ExcludeLocal = m_CommandHud.ArgumentExcludesLocal();
+						for(const auto *pPlayerInfo : GameClient()->m_Snap.m_apInfoByName)
+						{
+							if(pPlayerInfo == nullptr)
+								continue;
+							const int ClientId = pPlayerInfo->m_ClientId;
+							if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+								continue;
+							const CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
+							if(!ClientData.m_Active || ClientData.m_aName[0] == '\0')
+								continue;
+							const bool IsLocal = GameClient()->IsLocalClientId(ClientId);
+							if(ExcludeLocal && IsLocal)
+								continue;
+
+							const auto &Entry = m_InteractionTracker.Entry(ClientId);
+							int ContextTier = 6;
+							uint64_t RecencySeq = 0;
+							const char *pDetail = ClientData.m_aClan[0] != '\0' ? ClientData.m_aClan : Localize("Player");
+							if(ClientId == PendingWhisperId)
+							{
+								ContextTier = 0;
+								RecencySeq = Entry.m_WhisperRecvSeq;
+								pDetail = Localize("Reply to whisper");
+							}
+							else if(Entry.m_WhisperRecvSeq > 0 && Entry.m_WhisperRecvSeq >= Entry.m_WhisperSendSeq)
+							{
+								ContextTier = 1;
+								RecencySeq = Entry.m_WhisperRecvSeq;
+								pDetail = Localize("Recent whisper");
+							}
+							else if(Entry.m_WhisperSendSeq > 0)
+							{
+								ContextTier = 2;
+								RecencySeq = Entry.m_WhisperSendSeq;
+								pDetail = Localize("Recent whisper");
+							}
+							else if(Entry.m_MentionSeq > 0)
+							{
+								ContextTier = 3;
+								RecencySeq = Entry.m_MentionSeq;
+								pDetail = Localize("Mentioned you");
+							}
+							else if(!IsLocal && LocalTeam != TEAM_FLOCK && LocalTeam != TEAM_SUPER && GameClient()->m_Teams.Team(ClientId) == LocalTeam)
+							{
+								ContextTier = 4;
+								pDetail = Localize("Same team");
+							}
+							else if(ClientData.m_Friend)
+							{
+								ContextTier = 5;
+								pDetail = Localize("Friend");
+							}
+							m_CommandHud.AddPlayerCandidate(ClientData.m_aName, pDetail, ContextTier, RecencySeq);
+						}
+					}
+					else if(m_CommandHud.ArgumentKind() == QmChatCommandContext::EArgKind::COMMAND)
+					{
+						for(const auto &Command : m_vServerCommands)
+							m_CommandHud.AddCommandArgumentCandidate(Command.m_aName, Localize(Command.m_aHelpText));
+					}
+				}
+			}
+		}
+		else if(m_CommandHud.NeedsEmptyInputGhost())
+		{
+			if(m_Mode == MODE_ALL && HasPendingWhisper && ServerSupportsWhisperCommand())
+			{
+				if(const char *pPeerName = GetLiveName(PendingWhisperId))
+				{
+					const char *pWhisperCmd = (!m_ServerSupportsCommandInfo || FindServerCommand("w") != nullptr) ? "w" : "whisper";
+					const std::string Ghost = QmChatCommandContext::FormatWhisperCommand(pWhisperCmd, pPeerName, true);
+					m_CommandHud.SetEmptyInputGhost(Ghost.c_str());
+					m_OfferedPendingWhisperSeq = m_InteractionTracker.PendingWhisperSeq();
+				}
+			}
+		}
 		m_CommandHud.EndUpdate();
 	}
-	// 首个 token 为斜杠指令时优先由命令补全处理，不叠加表情宫格。
-	if(m_CommandHud.Source() == CQmChatCommandHud::ESource::SERVER)
+	// 命令/参数候选激活时优先由命令补全处理，不叠加表情宫格；自由正文参数位仍交给表情补全。
+	if(m_CommandHud.HasCandidates())
 	{
 		m_EmojiHud.Hide();
 		return;
@@ -1018,6 +1258,10 @@ void CChat::Reset()
 	DisableMode();
 	m_vServerCommands.clear();
 	++m_ServerCommandsRevision;
+	m_InteractionTracker.Reset();
+	m_OfferedPendingWhisperSeq = 0;
+	m_LastPlayerRosterHash = 0;
+	++m_PlayerRosterRevision;
 
 	for(int64_t &LastSoundPlayed : m_aLastSoundPlayed)
 		LastSoundPlayed = 0;
@@ -1764,6 +2008,10 @@ void CChat::EnableMode(int Team)
 		m_CompletionUsed = false;
 		m_EmojiCompletionListLength = 0;
 		m_aEmojiCompletionColon[0] = '\0';
+		// 首次以空输入呼出全体聊天框时登记当前待回复私信序号；即使立刻 Esc 关闭，
+		// 也会在 DisableMode 中消费掉，保证第二次呼出不再出现。
+		m_OfferedPendingWhisperSeq = (m_Mode == MODE_ALL && m_Input.IsEmpty()) ? m_InteractionTracker.PendingWhisperSeq() : 0;
+		RefreshPlayerRosterRevision();
 		m_Input.Activate(EInputPriority::CHAT);
 		// 手机上没有物理键盘：进入聊天必须主动拉起软键盘，不能只等输入框点击。
 		Input()->EnsureScreenKeyboardShown();
@@ -1778,6 +2026,11 @@ void CChat::DisableMode()
 	CloseChatTargetMenu();
 	if(m_Mode != MODE_NONE)
 	{
+		if(m_OfferedPendingWhisperSeq != 0)
+		{
+			m_InteractionTracker.ConsumePendingWhisper(m_OfferedPendingWhisperSeq);
+			m_OfferedPendingWhisperSeq = 0;
+		}
 		ClearInvalidWhisperDraft();
 		m_Mode = MODE_NONE;
 		m_Input.Deactivate();
@@ -2054,6 +2307,14 @@ void CChat::OnNewSnapshot()
 	// 观察到目标离开后，后续进入同一槽位的玩家不能继承这次私聊。
 	if(m_Mode == MODE_WHISPER && m_WhisperClientId >= 0 && !WhisperTargetValid())
 		m_WhisperClientId = -1;
+	m_InteractionTracker.PruneInactive([this](int ClientId) {
+		return ClientId >= 0 && ClientId < MAX_CLIENTS &&
+		       GameClient()->m_aClients[ClientId].m_Active &&
+		       GameClient()->m_aClients[ClientId].m_aName[0] != '\0' &&
+		       !GameClient()->IsLocalClientId(ClientId);
+	});
+	if(IsActive())
+		RefreshPlayerRosterRevision();
 }
 
 void CChat::OnMessage(int MsgType, void *pRawMsg)
@@ -2077,6 +2338,33 @@ void CChat::OnMessage(int MsgType, void *pRawMsg, int SourceConnection)
 		auto &Re = GameClient()->m_TClient.m_RegexChatIgnore;
 		if(Re.error().empty() && Re.test(pMsg->m_pMessage))
 			return;
+
+		if(Client()->State() != IClient::STATE_DEMOPLAYBACK && pMsg->m_ClientId >= 0 && pMsg->m_ClientId < MAX_CLIENTS)
+		{
+			const CGameClient::CClientData &Sender = GameClient()->m_aClients[pMsg->m_ClientId];
+			if(Sender.m_Active && Sender.m_aName[0] != '\0')
+			{
+				if(pMsg->m_Team == TEAM_WHISPER_RECV && !GameClient()->IsLocalClientId(pMsg->m_ClientId))
+				{
+					m_InteractionTracker.RecordWhisperReceived(pMsg->m_ClientId, Sender.m_aName, time());
+				}
+				else if(pMsg->m_Team == TEAM_WHISPER_SEND && !GameClient()->IsLocalClientId(pMsg->m_ClientId))
+				{
+					m_InteractionTracker.RecordWhisperSent(pMsg->m_ClientId, Sender.m_aName);
+				}
+				else if((pMsg->m_Team == 0 || pMsg->m_Team == 1) && !GameClient()->IsLocalClientId(pMsg->m_ClientId))
+				{
+					for(int LocalId : GameClient()->m_aLocalIds)
+					{
+						if(LocalId >= 0 && LineShouldHighlight(pMsg->m_pMessage, GameClient()->m_aClients[LocalId].m_aName))
+						{
+							m_InteractionTracker.RecordMention(pMsg->m_ClientId, Sender.m_aName);
+							break;
+						}
+					}
+				}
+			}
+		}
 
 		if(pMsg->m_ClientId == SERVER_MSG && g_Config.m_ClShowChatSystem)
 		{
@@ -3884,10 +4172,35 @@ void CChat::OnRender()
 			m_Input.SetScrollOffsetChange(ScrollOffsetChange);
 		}
 
+		const bool CanShowCompletionHuds = InputActive && !Input()->HasComposition() && !HudEditorPreview && !GameClient()->m_Menus.IsActive() && !m_LanguageMenuOpen && !AnyChatPopupOpenNow;
+		if(CanShowCompletionHuds)
+			UpdateCommandHudCandidates();
+		else
+			HideCompletionHuds();
+
 		// 补全提示也属于正文区域，不能跨过独立的翻译按钮操作区。
 		Graphics()->ClipEnable(InputPixelClip.m_X, InputPixelClip.m_Y, InputPixelClip.m_W, InputPixelClip.m_H);
-		// 自动补全提示：以半透明文字显示当前补全命令的剩余部分（与官方 DDNet 一致）
-		if(m_Input.GetString()[0] == '/' && m_Input.GetString()[1] != '\0' && !m_vServerCommands.empty())
+		// 自动补全提示：优先展示智能命令/参数/私信行内灰字（与候选浮层实时联动），关闭时回退到官方 DDNet 提示。
+		const std::string CommandGhost = (CanShowCompletionHuds && g_Config.m_QmChatCommandCompletion && !m_Input.HasSelection()) ?
+							 m_CommandHud.GhostText(m_Input.GetString(), m_Input.GetCursorOffset(), !m_EditingNewLine) :
+							 std::string();
+		if(!CommandGhost.empty())
+		{
+			const vec2 CaretPosition = m_Input.GetCaretPosition();
+			const float RemainingWidth = maximum(0.0f, InputContentRect.x + MessageMaxWidth - CaretPosition.x);
+			if(RemainingWidth > 1.0f)
+			{
+				CTextCursor GhostCursor;
+				GhostCursor.SetPosition(CaretPosition);
+				GhostCursor.m_FontSize = InputCursor.m_FontSize;
+				GhostCursor.m_LineWidth = RemainingWidth;
+				GhostCursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
+				TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.48f);
+				TextRender()->TextEx(&GhostCursor, CommandGhost.c_str());
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+			}
+		}
+		else if(!g_Config.m_QmChatCommandCompletion && m_Input.GetString()[0] == '/' && m_Input.GetString()[1] != '\0' && !m_vServerCommands.empty())
 		{
 			for(const auto &Command : m_vServerCommands)
 			{
@@ -3959,7 +4272,7 @@ void CChat::OnRender()
 
 		// 关闭按钮不画在聊天视口里：这个视口的映射与触摸坐标不一致，
 		// 画出来的按钮点不到（实测）。改为由触控聊天按钮承担关闭职责。
-		if(!Input()->HasComposition() && !HudEditorPreview && !GameClient()->m_Menus.IsActive() && !m_LanguageMenuOpen && !Ui()->IsPopupOpen(&m_LanguagePopupContext) && !Ui()->IsPopupOpen(&m_ChatLinePopupContext))
+		if(CanShowCompletionHuds)
 		{
 			const vec2 CaretPosition = m_Input.GetCaretPosition();
 			RenderCommandHud(CaretPosition.x, CaretPosition.y - ui_token::chat::emoji_hud::ANCHOR_GAP, minimum(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);

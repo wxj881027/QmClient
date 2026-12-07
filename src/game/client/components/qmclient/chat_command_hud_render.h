@@ -69,7 +69,7 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 			// 文字引擎接管未释放的容器。本帧略过此标签，下帧照常重试。
 		}
 	};
-	DrawLabel(Header, Localize("Command completion"), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
+	DrawLabel(Header, Localize(Hud.HeaderLabelKey()), Layout.m_HeaderFontSize, TEXTALIGN_ML, Ime.m_Text);
 	char aCount[48];
 	str_format(aCount, sizeof(aCount), "%d-%d / %d", Hud.Offset() + 1, Hud.Offset() + Layout.m_VisibleRows, Hud.Count());
 	DrawLabel(CountRect, aCount, FontSize * 0.7f, TEXTALIGN_MR, Ime.m_TextMuted);
@@ -83,7 +83,10 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 		const auto &Candidate = Hud.Candidate(Index);
 		const CUIRect Rect{Panel.x, Panel.y + Layout.m_HeaderHeight + Row * Layout.m_RowHeight, Panel.w, Layout.m_RowHeight};
 		const bool Selected = Hud.Selected() == Index;
-		const bool Highlighted = Selected || HoveredRow == Index;
+		const bool Hovered = HoveredRow == Index;
+		// 未用方向键显式选中时，首项是 Tab / 右方向键的默认接受目标，用更柔和的底色给出视觉提示。
+		const bool DefaultPrimary = Hud.Selected() < 0 && HoveredRow < 0 && Index == 0;
+		const bool Highlighted = Selected || Hovered || DefaultPrimary;
 		if(Highlighted)
 		{
 			// 内缩并保留圆角，末行选中时不会覆盖面板底部的圆角边界。
@@ -92,10 +95,11 @@ inline void QmRenderChatCommandHud(const CQmChatCommandHud &Hud, CUi *pUi, IText
 			Rect.Margin(Inset, &Selection);
 			SurfaceParams.m_BorderWidth = 0.0f;
 			SurfaceParams.m_Radius = std::min(Rounding - Inset, Selection.h * 0.5f);
-			DrawRoundedSurface(pUi->Graphics(), Selection, Ime.m_SelectedBg.WithMultipliedAlpha(Selected ? 1.0f : 0.65f), ColorRGBA(), SurfaceParams);
+			const float HighlightAlpha = Selected ? 1.0f : (Hovered ? 0.65f : 0.40f);
+			DrawRoundedSurface(pUi->Graphics(), Selection, Ime.m_SelectedBg.WithMultipliedAlpha(HighlightAlpha), ColorRGBA(), SurfaceParams);
 		}
 		const CUIRect Name{Rect.x + 5.0f * Scale, Rect.y + CQmChatCommandHud::ROW_PADDING_Y, Rect.w - 10.0f * Scale, FontSize + Scale};
-		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, Highlighted ? Ime.m_TextSelected : Ime.m_Text);
+		DrawLabel(Name, Candidate.m_Label.c_str(), FontSize, TEXTALIGN_ML, (Selected || Hovered || DefaultPrimary) ? Ime.m_TextSelected : Ime.m_Text);
 		if(Layout.m_DetailFontSize > 0.0f)
 		{
 			const CUIRect Detail{Name.x, Name.y + Name.h + CQmChatCommandHud::ROW_LINE_GAP, Name.w, Layout.m_DetailFontSize + Scale};

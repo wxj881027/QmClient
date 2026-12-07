@@ -9297,6 +9297,9 @@ Mention
 Mention option color
 == 提及選項顏色
 
+Mentioned you
+== 提到了你
+
 Menu accent panel opacity
 == 菜單強調面板透明度
 
@@ -10812,6 +10815,9 @@ Panel
 Panel opacity
 == 面板不透明度
 
+Parameter completion
+== 參數補全
+
 Parent Folder
 == 上級目錄
 
@@ -11246,6 +11252,9 @@ Player chat message
 
 Player clan
 == 玩家戰隊
+
+Player completion
+== 玩家補全
 
 Player count
 == 人數統計
@@ -12402,6 +12411,9 @@ Receiving
 Recent
 == 最近
 
+Recent whisper
+== 最近私聊
+
 Reclaim the last detached main or dummy Tee (default: main)
 == 認領上次獨立重連留下的主號或分身 Tee（預設：main）
 
@@ -12906,6 +12918,9 @@ Reply to the last whisper target
 Reply to the last whisper target: %s
 == 對上一個私聊對象說：%s
 
+Reply to whisper
+== 回覆私聊
+
 Reply with dummy
 == 使用分身回覆
 
@@ -13298,6 +13313,9 @@ Same as "vote no"
 
 Same clan color in scoreboard
 == 相同戰隊在計分板上的顏色
+
+Same team
+== 同隊
 
 Same-size family
 == 同族同尺寸

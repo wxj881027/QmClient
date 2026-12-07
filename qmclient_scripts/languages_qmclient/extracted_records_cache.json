@@ -2798,7 +2798,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5175
+      "line": 5571
     },
     {
       "key": "Add one shortcut per message; it is used when the target is on the list.",
@@ -3008,7 +3008,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5200
+      "line": 5596
     },
     {
       "key": "Add to category",
@@ -3750,14 +3750,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1877
+      "line": 2172
     },
     {
       "key": "All",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 2000
+      "line": 2295
     },
     {
       "key": "All",
@@ -4730,7 +4730,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1273
+      "line": 1546
     },
     {
       "key": "Append to log file instead of overwriting",
@@ -9980,14 +9980,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1889
+      "line": 2184
     },
     {
       "key": "Chat",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5126
+      "line": 5522
     },
     {
       "key": "Chat",
@@ -11422,7 +11422,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1281
+      "line": 1554
     },
     {
       "key": "Clear current cut (right click to clear all cuts)",
@@ -11962,6 +11962,13 @@
       "source": "src/game/client/QmUi/SecondaryPanel.h",
       "context": "",
       "line": 161
+    },
+    {
+      "key": "Close",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 5318
     },
     {
       "key": "Close",
@@ -12561,9 +12568,9 @@
     {
       "key": "Command completion",
       "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/chat_command_hud_render.h",
+      "source": "src/game/client/components/qmclient/chat_command_hud.h",
       "context": "",
-      "line": 72
+      "line": 619
     },
     {
       "key": "Command executed by qm_mod_weapon, target id appended at end",
@@ -14397,7 +14404,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5170
+      "line": 5566
     },
     {
       "key": "Copy a .qmconfig file into the package folder, then refresh.",
@@ -14453,7 +14460,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5205
+      "line": 5601
     },
     {
       "key": "Copy name",
@@ -21096,7 +21103,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1280
+      "line": 1553
     },
     {
       "key": "Echo the text",
@@ -21110,7 +21117,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1279
+      "line": 1552
     },
     {
       "key": "Edge margin",
@@ -21619,6 +21626,13 @@
     {
       "key": "Emoji completion",
       "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 5318
+    },
+    {
+      "key": "Emoji completion",
+      "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/chat_emoji_hud_render.h",
       "context": "",
       "line": 82
@@ -22006,7 +22020,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1277
+      "line": 1550
     },
     {
       "key": "Enable cheats for your current team's run, but you can't earn a rank",
@@ -28076,6 +28090,13 @@
       "source": "src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogFunction.inc",
       "context": "",
       "line": 329
+    },
+    {
+      "key": "Friend",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 891
     },
     {
       "key": "Friend",
@@ -39586,6 +39607,13 @@
       "line": 437
     },
     {
+      "key": "Mentioned you",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 881
+    },
+    {
       "key": "Menu",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/bind_settings.cpp",
@@ -40913,7 +40941,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5195
+      "line": 5591
     },
     {
       "key": "Mute player status sounds",
@@ -46334,6 +46362,13 @@
       "line": 876
     },
     {
+      "key": "Parameter completion",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/chat_command_hud.h",
+      "context": "",
+      "line": 617
+    },
+    {
       "key": "Parent Folder",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_demo.cpp",
@@ -47960,6 +47995,13 @@
     {
       "key": "Player",
       "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 858
+    },
+    {
+      "key": "Player",
+      "category": "localize_or_localizable",
       "source": "src/game/client/components/menus.cpp",
       "context": "",
       "line": 1881
@@ -48012,6 +48054,13 @@
       "source": "src/engine/shared/config_variables.h",
       "context": "",
       "line": 337
+    },
+    {
+      "key": "Player completion",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/chat_command_hud.h",
+      "context": "",
+      "line": 616
     },
     {
       "key": "Player count",
@@ -52627,6 +52676,20 @@
       "line": 5132
     },
     {
+      "key": "Recent whisper",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 869
+    },
+    {
+      "key": "Recent whisper",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 875
+    },
+    {
       "key": "Reclaim the last detached main or dummy Tee (default: main)",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
@@ -53338,7 +53401,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1274
+      "line": 1547
     },
     {
       "key": "Reloaded images.",
@@ -54675,7 +54738,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5180
+      "line": 5576
     },
     {
       "key": "Reply content",
@@ -54718,6 +54781,20 @@
       "source": "src/game/client/components/qmclient/chat_command_preview.h",
       "context": "",
       "line": 194
+    },
+    {
+      "key": "Reply to whisper",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 807
+    },
+    {
+      "key": "Reply to whisper",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 863
     },
     {
       "key": "Reply with dummy",
@@ -55746,14 +55823,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4923
+      "line": 5318
     },
     {
       "key": "Right-click to enable auto-translate",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4923
+      "line": 5318
     },
     {
       "key": "Ring",
@@ -56244,6 +56321,13 @@
       "source": "src/game/client/QmUi/cards/QmCardCatalogBind.cpp",
       "context": "",
       "line": 740
+    },
+    {
+      "key": "Same team",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/chat.cpp",
+      "context": "",
+      "line": 886
     },
     {
       "key": "Same-size family",
@@ -57055,7 +57139,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1275
+      "line": 1548
     },
     {
       "key": "Say in chat",
@@ -57069,7 +57153,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1276
+      "line": 1549
     },
     {
       "key": "Scale %",
@@ -58665,7 +58749,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1970
+      "line": 2265
     },
     {
       "key": "Send translation method",
@@ -60401,7 +60485,7 @@
       "category": "register_help",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1278
+      "line": 1551
     },
     {
       "key": "Show chat (2 always show large chat area)",
@@ -66078,7 +66162,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5185
+      "line": 5581
     },
     {
       "key": "Spectate",
@@ -68906,14 +68990,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1879
+      "line": 2174
     },
     {
       "key": "Team",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 2005
+      "line": 2300
     },
     {
       "key": "Team",
@@ -73652,7 +73736,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 3210
+      "line": 3540
     },
     {
       "key": "Translated text size",
@@ -79140,14 +79224,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 1886
+      "line": 2181
     },
     {
       "key": "Whisper",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4754
+      "line": 5144
     },
     {
       "key": "Whisper",
@@ -79189,7 +79273,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 4828
+      "line": 5218
     },
     {
       "key": "Whisper to %s",
