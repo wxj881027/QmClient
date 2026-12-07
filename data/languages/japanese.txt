@@ -796,7 +796,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
 
 Adjust main-world ghost visibility and the fast practice timer
-== Adjust main-world ghost visibility and the fast practice timer
+== メインワールドのゴースト表示と高速プラクティスのタイマーを設定します
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -4876,10 +4876,10 @@ Dummy name plate strength line Y offset
 == ダミーネームプレート強度行 Y オフセット
 
 Dummy name plate title X offset
-== Dummy name plate title X offset
+== ダミーのネームプレートの称号の X オフセット
 
 Dummy name plate title Y offset
-== Dummy name plate title Y offset
+== ダミーのネームプレートの称号の Y オフセット
 
 Dummy skin
 == ダミースキン
@@ -6874,7 +6874,7 @@ Go to keyframe
 == キーフレームへ移動
 
 Go!
-== Go!
+== 今だ！
 
 Gores
 == ゴア
@@ -9751,10 +9751,10 @@ Name plate strength line Y offset
 == ネームプレート強弱行 Y オフセット
 
 Name plate title X offset
-== Name plate title X offset
+== ネームプレートの称号の X オフセット
 
 Name plate title Y offset
-== Name plate title Y offset
+== ネームプレートの称号の Y オフセット
 
 Name plates offset
 == ネームプレートのオフセット
@@ -10720,7 +10720,7 @@ Outline
 == アウトライン
 
 Outline color count
-== Outline color count
+== アウトラインの色数
 
 Outline global opacity
 == アウトライン全体の不透明度
@@ -17578,7 +17578,7 @@ Tuning parameter
 == 調整パラメーター
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 「水中で自動チャット」をオンにして送りたい「チャットメッセージ」を入力し、必要なら「水中で表情を送信」と表情 ID も設定します。

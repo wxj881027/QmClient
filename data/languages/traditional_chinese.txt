@@ -796,7 +796,7 @@ Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug,
 == 調整日誌文件中的信息量（-3 = 無，-2 = 僅錯誤，-1 = 警告，0 = 信息，1 = 調試，2 = 跟蹤）
 
 Adjust main-world ghost visibility and the fast practice timer
-== Adjust main-world ghost visibility and the fast practice timer
+== 調整主世界影子的可見性和快速練習計時器
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -4876,10 +4876,10 @@ Dummy name plate strength line Y offset
 == 分身名牌鉤子強度行 Y 偏移
 
 Dummy name plate title X offset
-== Dummy name plate title X offset
+== 分身名牌頭銜 X 軸偏移
 
 Dummy name plate title Y offset
-== Dummy name plate title Y offset
+== 分身名牌頭銜 Y 軸偏移
 
 Dummy skin
 == 分身皮膚
@@ -6874,7 +6874,7 @@ Go to keyframe
 == 定位關鍵影格
 
 Go!
-== Go!
+== 走！
 
 Gores
 == Gores 模式
@@ -9751,10 +9751,10 @@ Name plate strength line Y offset
 == 名字板強弱行 Y 偏移
 
 Name plate title X offset
-== Name plate title X offset
+== 名牌頭銜 X 軸偏移
 
 Name plate title Y offset
-== Name plate title Y offset
+== 名牌頭銜 Y 軸偏移
 
 Name plates offset
 == 暱稱距離
@@ -10720,7 +10720,7 @@ Outline
 == 描邊
 
 Outline color count
-== Outline color count
+== 描邊顏色數量
 
 Outline global opacity
 == 輪廓全局透明度
@@ -17578,7 +17578,7 @@ Tuning parameter
 == 調校參數
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+== 關閉「顯示主世界影子」會隱藏伺服器上的所有 Tee，包括其他玩家。開啟時，可以用不透明度滑桿調整它們的可見程度。在「控制」中開啟「快速練習」，即可為練習選單中的指令綁定按鍵。
 
 Turn on "Auto chat in water", type the "Chat message" you want, and optionally enable "Send emoticon in water" with its ID.
 == 落水死亡事件觸發後，按設定機率傳送聊天訊息；「表情」開關額外傳送指定 ID 的表情。訊息文字為空時不傳送，機率低於 100% 時不是每次死亡都觸發。
