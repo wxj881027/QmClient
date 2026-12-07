@@ -381,8 +381,6 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	static CButtonContainer s_aOutlineResetButtons[(int)qm_outline::EType::COUNT];
 	static CButtonContainer s_aOutlineAddButtons[(int)qm_outline::EType::COUNT];
 	static CButtonContainer s_aOutlineRemoveButtons[(int)qm_outline::EType::COUNT];
-	const int MotionLevel = g_Config.m_QmUiMotionLevel;
-	const float FrameDt = Ctx.m_UiContext.m_FrameDt;
 	const auto OutlineType = [&](qm_outline::EType Type, const char *pId, const char *pName, int &Enabled, int &Width, unsigned ColorDefault) {
 		const auto Palette = qm_outline::PaletteConfig(Type);
 		const int Index = (int)Type;
@@ -414,12 +412,9 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			}
 			GameClient()->m_Tooltips.DoToolTip(&s_aOutlineResetButtons[Index], &TypeLayout.m_ResetButtonRect, Localize("Reset"));
 		}
-		const float RevealProgress = QmSettingsRowProgress(pId, Enabled != 0, FrameDt, MotionLevel);
-		if(RevealProgress <= 0.0f)
+		const auto RevealRows = SettingsDependentRows::Reveal(pId, this, Flow, Enabled != 0);
+		if(!RevealRows)
 			return;
-		const CSettingsContentRevealScope RevealScope(Ui(), Flow, RevealProgress, pId,
-			ui_token::settings::row::SUB.m_Indent * Metrics.m_UiScale, !Enabled,
-			ui_token::settings::row::SUB.m_Spacing * Metrics.m_UiScale);
 		// 参数行缩进一级，标签带类型前缀：一屏里出现多组「宽度」时仍能对上号。
 		const std::string WidthId = std::string(pId) + "-width";
 		char aWidthLabel[128];
@@ -450,7 +445,7 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 					Preview.HMargin(Preview.h * ui_token::tclient::visual::GRADIENT_PREVIEW_VERTICAL_MARGIN_RATIO, &Preview);
 					Graphics()->TextureClear();
 					Graphics()->QuadsBegin();
-					qm_outline::DrawGradientRect(Graphics(), {pGradient, Preview.x, Preview.x + Preview.w}, {Preview.x, Preview.y, Preview.w, Preview.h}, RevealProgress);
+					qm_outline::DrawGradientRect(Graphics(), {pGradient, Preview.x, Preview.x + Preview.w}, {Preview.x, Preview.y, Preview.w, Preview.h}, RevealRows.Progress());
 					Graphics()->QuadsEnd();
 				}
 			}

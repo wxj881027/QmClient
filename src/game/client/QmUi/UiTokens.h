@@ -1620,7 +1620,9 @@ namespace ui_token::settings::row
 	inline constexpr SRowMetrics PRIMARY{spacing::SM, 0.0f};
 	// 分组标题行：上方留 LG，与上一组拉开一段，不缩进。
 	inline constexpr SRowMetrics GROUP_HEADER{spacing::LG, 0.0f};
-	// 子行（第二层内容）：上方只留 XS，左侧缩进 MD 表示从属关系。
+	// 子行（第二层内容）：上方只留 XS。整组从属行的左缩进由
+	// ui_token::settings::SubRowIndent(BodySize) 按字号推导（2 个 CJK / 约 4 个拉丁字母），
+	// 不取这里的固定 spacing 档，避免换字号后缩进看起来忽宽忽窄。
 	inline constexpr SRowMetrics SUB{spacing::XS, spacing::MD};
 	// 分隔行：上下对称留 SM，画一条细分隔线。
 	inline constexpr SRowMetrics DIVIDER{spacing::SM, 0.0f};

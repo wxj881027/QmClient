@@ -21,7 +21,8 @@
 SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible)
 {
 	const auto *pRuntime = pMenus->GameClient()->UiRuntimeV2();
-	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, pMenus->CurrentSettingsContentMetrics().m_UiScale, pRuntime->FrameClock().m_FrameId);
+	const SSettingsContentMetrics Metrics = pMenus->CurrentSettingsContentMetrics();
+	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, ui_token::settings::SubRowIndent(Metrics.m_BodySize));
 }
 
 namespace qm_card_catalog
