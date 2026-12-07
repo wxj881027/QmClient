@@ -5,6 +5,7 @@
 
 #include <engine/shared/memheap.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -56,6 +57,7 @@ class CLocalizationDatabase
 	std::vector<CString> m_vStrings;
 	CHeap m_StringsHeap;
 	CHeap::FAllocate m_pfnStringsAllocate;
+	uint64_t m_Revision = 0;
 
 public:
 	explicit CLocalizationDatabase(CHeap::FAllocate Allocate = std::malloc) :
@@ -66,6 +68,7 @@ public:
 
 	bool Load(const char *pFilename, class IStorage *pStorage, class IConsole *pConsole, bool Clear = true);
 
+	uint64_t Revision() const { return m_Revision; }
 	void AddString(const char *pOrgStr, const char *pNewStr, const char *pContext);
 	const char *FindString(unsigned Hash, unsigned ContextHash, bool AllowDefaultContextFallback = true) const;
 };

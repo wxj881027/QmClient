@@ -3518,6 +3518,7 @@ if(CLIENT)
     QmUi/QmWikiMedia.h
     QmUi/QmWikiStore.cpp
     QmUi/QmWikiStore.h
+    QmUi/SettingsCardSearch.cpp
     QmUi/SettingsSearchQuery.h
     QmUi/MapTagsPanel.cpp
     QmUi/MapTagsPanel.h
@@ -6549,6 +6550,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmImageView.cpp
     src/game/client/QmUi/QmTree.cpp
     src/game/client/QmUi/QmCardRegistry.cpp
+    src/game/client/QmUi/SettingsCardSearch.cpp
     src/game/client/QmUi/QmCardWiki.cpp
     src/game/client/QmUi/QmWikiDocs.cpp
     src/game/client/QmUi/QmWikiEditor.cpp
@@ -7235,6 +7237,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmAnimResolve.cpp
       src/game/client/QmUi/QmCardOrderModel.cpp
       src/game/client/QmUi/QmCardRegistry.cpp
+      src/game/client/QmUi/SettingsCardSearch.cpp
       src/game/client/QmUi/QmCardWiki.cpp
       src/game/client/QmUi/cards/QmCardCatalogIds.cpp
       src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
@@ -7450,6 +7453,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmModuleLayoutAdapter.cpp
       src/game/client/QmUi/QmCardOrderModel.cpp
       src/game/client/QmUi/QmCardRegistry.cpp
+      src/game/client/QmUi/SettingsCardSearch.cpp
       src/game/client/QmUi/cards/QmCardCatalogIds.cpp
       src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
       src/test/unit/qmclient/settings/settings_text_plan_scope_test.cpp
