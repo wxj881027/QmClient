@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_timer.h>
+
 namespace
 {
 
@@ -51,10 +54,32 @@ namespace
 		return Undefined;
 	}
 
+napi_value SendEscapeKey(napi_env Env, napi_callback_info Info)
+{
+	(void)Info;
+	SDL_Event Event;
+	SDL_zero(Event);
+	Event.type = SDL_EVENT_KEY_DOWN;
+	Event.key.timestamp = SDL_GetTicksNS();
+	Event.key.scancode = SDL_SCANCODE_ESCAPE;
+	Event.key.key = SDLK_ESCAPE;
+	Event.key.mod = SDL_KMOD_NONE;
+	Event.key.down = true;
+	SDL_PushEvent(&Event);
+	Event.type = SDL_EVENT_KEY_UP;
+	Event.key.down = false;
+	SDL_PushEvent(&Event);
+
+	napi_value Undefined;
+	napi_get_undefined(Env, &Undefined);
+	return Undefined;
+}
+
 	napi_value RegisterQmClient(napi_env Env, napi_value Exports)
 	{
 		const napi_property_descriptor aDescriptors[] = {
 			{"prepareEngine", nullptr, PrepareEngine, nullptr, nullptr, nullptr, napi_default, nullptr},
+		{"sendEscapeKey", nullptr, SendEscapeKey, nullptr, nullptr, nullptr, napi_default, nullptr},
 		};
 		napi_define_properties(Env, Exports, sizeof(aDescriptors) / sizeof(aDescriptors[0]), aDescriptors);
 		return Exports;
