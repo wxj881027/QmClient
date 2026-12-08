@@ -171,11 +171,10 @@ jobs:
       - name: Upload HarmonyOS native libs
         uses: actions/upload-artifact@v6
         with:
-          name: package-harmonyos-native
+          name: package-harmonyos-stage
           path: |
-            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libmain.so
-            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libSDL3.so
-            mobile/harmonyos/qmclient/entry/libs/${{ env.OHOS_ARCH }}/libc++_shared.so
+            mobile/harmonyos/qmclient/entry/libs/
+            mobile/harmonyos/qmclient/entry/src/main/resources/rawfile/engine/
           if-no-files-found: error
           retention-days: 14
 
@@ -187,9 +186,116 @@ jobs:
             echo "- **Platform**: HarmonyOS (OpenHarmony SDK ${OHOS_SDK_VERSION}, ${OHOS_ARCH})"
             echo "- **Status**: ${{ job.status }}"
             echo "- **Libraries**: libmain.so, libSDL3.so, libc++_shared.so"
-            echo "- **HAP packaging**: local DevEco/hvigor only; signing material is not stored in the repository."
+            echo "- **HAP packaging**: unsigned package is built in the \`HarmonyOS HAP\` job."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show ccache statistics (HarmonyOS)
         if: always()
         run: ccache --show-stats || true
+
+  package_harmonyos:
+    name: HarmonyOS HAP (unsigned)
+    needs: build_harmonyos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      HARMONY_TOOLS_VERSION: 6.1.1.280
+      HARMONY_TOOLS_ARCHIVE: commandline-tools-linux-x64-6.1.1.280.zip
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download staged native libs and engine data
+        uses: actions/download-artifact@v6
+        with:
+          name: package-harmonyos-stage
+          path: mobile/harmonyos/qmclient/entry
+
+      - name: Restore HarmonyOS command line tools
+        id: harmony-tools
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/${{ env.HARMONY_TOOLS_ARCHIVE }}
+          key: harmony-tools-${{ env.HARMONY_TOOLS_VERSION }}-linux-x64
+
+      - name: Download HarmonyOS command line tools
+        if: ${{ !steps.harmony-tools.outputs.cache-hit || steps.harmony-tools.outputs.cache-hit == 'false' }}
+        run: |
+          curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+            -o "${RUNNER_TEMP}/${HARMONY_TOOLS_ARCHIVE}" \
+            "https://libsdl.org/harmonyos-devtools/${HARMONY_TOOLS_ARCHIVE}"
+
+      - name: Cache HarmonyOS command line tools
+        if: ${{ !steps.harmony-tools.outputs.cache-hit || steps.harmony-tools.outputs.cache-hit == 'false' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/${{ env.HARMONY_TOOLS_ARCHIVE }}
+          key: harmony-tools-${{ env.HARMONY_TOOLS_VERSION }}-linux-x64
+
+      - name: Extract command line tools
+        run: |
+          set -euo pipefail
+          unzip -q "${RUNNER_TEMP}/${HARMONY_TOOLS_ARCHIVE}" -d "${RUNNER_TEMP}"
+          tools="${RUNNER_TEMP}/command-line-tools"
+          test -x "${tools}/bin/hvigorw"
+          test -d "${tools}/sdk/default/openharmony/ets"
+          {
+            echo "PATH=${tools}/bin:${tools}/sdk/default/openharmony/toolchains:${PATH}"
+            echo "DEVECO_SDK_HOME=${tools}/sdk"
+          } >> "${GITHUB_ENV}"
+          ls "${tools}/bin"
+
+      - name: Build unsigned HAP
+        working-directory: mobile/harmonyos/qmclient
+        run: |
+          set -euo pipefail
+          cp build-profile.template.json5 build-profile.json5
+          hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon
+
+      - name: Verify unsigned HAP
+        run: |
+          set -euo pipefail
+          hap="mobile/harmonyos/qmclient/entry/build/default/outputs/default/entry-default-unsigned.hap"
+          test -f "${hap}"
+          size="$(stat -c%s "${hap}")"
+          echo "HAP size: ${size} bytes"
+          test "${size}" -gt 100000000
+          unzip -l "${hap}" | grep -E 'libs/arm64-v8a/lib(main|SDL3|c\+\+_shared)\.so'
+          unzip -l "${hap}" | grep 'resources/rawfile/engine/data/cacert.pem'
+          unzip -l "${hap}" | grep 'ets/modules.abc'
+          mkdir -p dist
+          cp "${hap}" dist/QmClient-harmonyos-unsigned.hap
+          ls -lah dist
+
+      - name: Upload unsigned HAP
+        uses: actions/upload-artifact@v6
+        with:
+          name: package-harmonyos-hap
+          path: dist/QmClient-harmonyos-unsigned.hap
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "## HAP Summary"
+            echo "- **Platform**: HarmonyOS (unsigned)"
+            echo "- **Command line tools**: ${HARMONY_TOOLS_VERSION}"
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Install**: re-sign locally or install through DevEco before flashing."
+          } >> "$GITHUB_STEP_SUMMARY"

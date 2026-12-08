@@ -22,6 +22,8 @@ struct Index {
         type: XComponentType.SURFACE,
         libraryname: 'SDL3'
       })
+        .focusable(true)
+        .defaultFocus(true)
         .width('100%')
         .height('100%')
     }

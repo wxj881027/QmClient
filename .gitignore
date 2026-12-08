@@ -47,6 +47,9 @@ docs/Promting.md
 /mobile/harmonyos/qmclient/entry/src/main/resources/rawfile/engine/
 /mobile/harmonyos/qmclient/oh_modules/
 /mobile/harmonyos/qmclient/.hvigor/
+/mobile/harmonyos/qmclient/hvigor/node_modules/
+/mobile/harmonyos/qmclient/hvigor/package-lock.json
+/mobile/harmonyos/qmclient/hvigor/package.json
 /mobile/harmonyos/qmclient/local.properties
 # 含本机签名口令哈希，仓库只保留 build-profile.template.json5
 /mobile/harmonyos/qmclient/build-profile.json5
