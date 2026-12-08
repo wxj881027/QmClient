@@ -533,6 +533,7 @@ DOWNLOAD_ASSETS: list[tuple[str, list[tuple[str, str]]]] = [
         ],
     ),
     ("iOS", [("IPA（未签名，需自行签名安装）", "QmClient-iOS.ipa")]),
+    ("HarmonyOS", [("HAP（未签名，需自行签名安装）", "QmClient-harmonyos-unsigned.hap")]),
 ]
 
 

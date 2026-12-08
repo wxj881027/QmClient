@@ -63,6 +63,9 @@ env:
   RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
   # 预览批次永远是预发布；候选版用正式 tag，靠输入显式标记。
   PRERELEASE: ${{ inputs.prerelease == true || contains(inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '', '-preview.') }}
+  OHOS_SDK_VERSION: v7.0
+  OHOS_BUILD_DIR: build-harmonyos
+  OHOS_ARCH: arm64-v8a
 
 permissions:
   contents: read
@@ -924,6 +927,295 @@ jobs:
             echo "- **Artifact**: QmClient-iOS.ipa (unsigned; sign before installing on a device)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  build_harmonyos:
+    name: HarmonyOS arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    if: github.event_name != 'workflow_dispatch' || (inputs.target_platform != 'android' && inputs.target_platform != 'ios') || inputs.release_tag != ''
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Verify HarmonyOS prebuilts
+        run: |
+          set -euo pipefail
+          missing=0
+          for lib in \
+            ddnet-libs/sdl/harmonyos/libarm64/libSDL3.so \
+            ddnet-libs/curl/harmonyos/libarm64/libcurl.a \
+            ddnet-libs/freetype/harmonyos/libarm64/libfreetype.a \
+            ddnet-libs/opus/harmonyos/libarm64/libopus.a \
+            ddnet-libs/png/harmonyos/libarm64/libpng16.a \
+            ddnet-libs/sqlite3/harmonyos/libarm64/libsqlite3.a \
+            ddnet-libs/wavpack/harmonyos/libarm64/libwavpack.a \
+            ddnet-libs/webp/harmonyos/libarm64/libwebp.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavcodec.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavformat.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavutil.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libswscale.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libswresample.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libx264.a; do
+            if [ ! -f "${lib}" ]; then
+              echo "Missing HarmonyOS prebuilt: ${lib}"
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            echo "ddnet-libs is missing HarmonyOS slices; update the submodule first." >&2
+            exit 1
+          fi
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@d62db5f07c26379fc4b4e0916f098a92573c3b03  # v1.2.23
+        with:
+          key: harmonyos-${{ runner.os }}
+          max-size: 500M
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+        with:
+          targets: aarch64-unknown-linux-ohos
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc  # v2.9.1
+
+      - name: Install host dependencies
+        uses: ./.github/actions/linux-deps
+
+      - name: Restore OpenHarmony SDK
+        id: ohos-sdk
+        run: |
+          set -euo pipefail
+          root="${RUNNER_TEMP}/ohos-sdk"
+          mkdir -p "${root}"
+          base="https://github.com/openharmony-rs/ohos-sdk/releases/download/${OHOS_SDK_VERSION}"
+          for part in aa ab; do
+            curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+              -o "${root}/sdk.tar.gz.${part}" \
+              "${base}/ohos-sdk-windows_linux-public.tar.gz.${part}"
+          done
+          cat "${root}/sdk.tar.gz.aa" "${root}/sdk.tar.gz.ab" > "${root}/sdk.tar.gz"
+          expected="$(curl -fsSL --retry 3 "${base}/ohos-sdk-windows_linux-public.tar.gz.sha256" | tr -d '[:space:]')"
+          echo "${expected}  ${root}/sdk.tar.gz" | sha256sum -c -
+          tar -xzf "${root}/sdk.tar.gz" -C "${root}"
+          rm -f "${root}/sdk.tar.gz" "${root}/sdk.tar.gz.aa" "${root}/sdk.tar.gz.ab"
+
+          # 官方公开包内是 native-linux-x64-<version>-Release.zip，需要再解一层；
+          # 旧版镜像如果是裸目录结构则直接使用。
+          native=""
+          toolchain="$(find "${root}" -path '*/linux/native/build/cmake/ohos.toolchain.cmake' -print -quit)"
+          if [ -n "${toolchain}" ]; then
+            native="$(cd "$(dirname "${toolchain}")/../.." && pwd)"
+          fi
+          if [ -z "${native}" ] || [ ! -d "${native}" ]; then
+            native_zip="$(find "${root}" -name 'native-linux-x64-*.zip' -print -quit)"
+            if [ -z "${native_zip}" ]; then
+              echo "OpenHarmony Linux native archive not found" >&2
+              find "${root}" -maxdepth 3 >&2
+              exit 1
+            fi
+            mkdir -p "${root}/linux-sdk"
+            unzip -oq "${native_zip}" -d "${root}/linux-sdk"
+            rm -f "${native_zip}"
+            native="${root}/linux-sdk/native"
+          fi
+          test -f "${native}/build/cmake/ohos.toolchain.cmake"
+          echo "native=${native}" >> "${GITHUB_OUTPUT}"
+          "${native}/llvm/bin/clang" --version
+          test -f "${native}/llvm/lib/aarch64-linux-ohos/libc++_shared.so"
+          test -f "${native}/sysroot/usr/lib/aarch64-linux-ohos/libvulkan.so"
+          du -sh "${root}"
+
+      - name: Configure and build
+        run: |
+          set -euo pipefail
+          chmod +x qmclient_scripts/harmonyos/cmake_harmonyos.sh
+          qmclient_scripts/harmonyos/cmake_harmonyos.sh \
+            "${{ steps.ohos-sdk.outputs.native }}" \
+            "${OHOS_BUILD_DIR}" \
+            Release
+
+      - name: Verify native artifacts
+        run: |
+          set -euo pipefail
+          native="${{ steps.ohos-sdk.outputs.native }}"
+          lib_dir="src/harmonyos/qmclient/entry/libs/${OHOS_ARCH}"
+          for artifact in "${lib_dir}/libmain.so" "${lib_dir}/libSDL3.so"; do
+            if [ ! -f "${artifact}" ]; then
+              echo "Missing staged artifact: ${artifact}" >&2
+              exit 1
+            fi
+            size="$(stat -c%s "${artifact}")"
+            if [ "${size}" -lt 1000000 ]; then
+              echo "Staged artifact too small: ${artifact} (${size} bytes)" >&2
+              exit 1
+            fi
+            echo "Verified ${artifact} (${size} bytes)"
+          done
+          if ! file "${lib_dir}/libmain.so" | grep -q 'ELF 64-bit LSB shared object'; then
+            echo "libmain.so is not an ELF64 shared object:" >&2
+            file "${lib_dir}/libmain.so" >&2
+            exit 1
+          fi
+          if ! file "${lib_dir}/libmain.so" | grep -q 'aarch64'; then
+            echo "libmain.so is not AArch64:" >&2
+            file "${lib_dir}/libmain.so" >&2
+            exit 1
+          fi
+          for needed in libSDL3.so libc++_shared.so; do
+            if ! "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" | grep -q "NEEDED.*${needed}"; then
+              echo "libmain.so is missing DT_NEEDED ${needed}" >&2
+              "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" >&2
+              exit 1
+            fi
+          done
+          "${native}/llvm/bin/llvm-readelf" -d "${lib_dir}/libmain.so" | grep NEEDED
+
+      - name: Upload HarmonyOS native libs
+        uses: actions/upload-artifact@v6
+        with:
+          name: package-harmonyos-stage
+          path: |
+            src/harmonyos/qmclient/entry/libs/
+            src/harmonyos/qmclient/entry/src/main/resources/rawfile/engine/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "## Build Summary"
+            echo "- **Platform**: HarmonyOS (OpenHarmony SDK ${OHOS_SDK_VERSION}, ${OHOS_ARCH})"
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Libraries**: libmain.so, libSDL3.so, libc++_shared.so"
+            echo "- **HAP packaging**: unsigned package is built in the \`package_harmonyos\` job."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show ccache statistics (HarmonyOS)
+        if: always()
+        run: ccache --show-stats || true
+
+  package_harmonyos:
+    name: HarmonyOS HAP (unsigned)
+    needs: build_harmonyos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      HARMONY_TOOLS_VERSION: 6.1.1.280
+      HARMONY_TOOLS_ARCHIVE: commandline-tools-linux-x64-6.1.1.280.zip
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download staged native libs and engine data
+        uses: actions/download-artifact@v6
+        with:
+          name: package-harmonyos-stage
+          path: src/harmonyos/qmclient/entry
+
+      - name: Restore HarmonyOS command line tools
+        id: harmony-tools
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/${{ env.HARMONY_TOOLS_ARCHIVE }}
+          key: harmony-tools-${{ env.HARMONY_TOOLS_VERSION }}-linux-x64
+
+      - name: Download HarmonyOS command line tools
+        if: ${{ !steps.harmony-tools.outputs.cache-hit || steps.harmony-tools.outputs.cache-hit == 'false' }}
+        run: |
+          curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+            -o "${RUNNER_TEMP}/${HARMONY_TOOLS_ARCHIVE}" \
+            "https://libsdl.org/harmonyos-devtools/${HARMONY_TOOLS_ARCHIVE}"
+
+      - name: Cache HarmonyOS command line tools
+        if: ${{ !steps.harmony-tools.outputs.cache-hit || steps.harmony-tools.outputs.cache-hit == 'false' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/${{ env.HARMONY_TOOLS_ARCHIVE }}
+          key: harmony-tools-${{ env.HARMONY_TOOLS_VERSION }}-linux-x64
+
+      - name: Extract command line tools
+        run: |
+          set -euo pipefail
+          unzip -q "${RUNNER_TEMP}/${HARMONY_TOOLS_ARCHIVE}" -d "${RUNNER_TEMP}"
+          tools="${RUNNER_TEMP}/command-line-tools"
+          test -x "${tools}/bin/hvigorw"
+          test -d "${tools}/sdk/default/openharmony/ets"
+          {
+            echo "PATH=${tools}/bin:${tools}/sdk/default/openharmony/toolchains:${PATH}"
+            echo "DEVECO_SDK_HOME=${tools}/sdk"
+          } >> "${GITHUB_ENV}"
+          ls "${tools}/bin"
+
+      - name: Build unsigned HAP
+        working-directory: src/harmonyos/qmclient
+        run: |
+          set -euo pipefail
+          cp build-profile.template.json5 build-profile.json5
+          hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon
+
+      - name: Verify unsigned HAP
+        run: |
+          set -euo pipefail
+          hap="src/harmonyos/qmclient/entry/build/default/outputs/default/entry-default-unsigned.hap"
+          test -f "${hap}"
+          size="$(stat -c%s "${hap}")"
+          echo "HAP size: ${size} bytes"
+          test "${size}" -gt 100000000
+          unzip -l "${hap}" | grep -E 'libs/arm64-v8a/lib(main|SDL3|c\+\+_shared)\.so'
+          unzip -l "${hap}" | grep 'resources/rawfile/engine/data/cacert.pem'
+          unzip -l "${hap}" | grep 'ets/modules.abc'
+          mkdir -p dist
+          cp "${hap}" dist/QmClient-harmonyos-unsigned.hap
+          ls -lah dist
+
+      - name: Upload unsigned HAP
+        uses: actions/upload-artifact@v6
+        with:
+          name: packaged-harmonyos
+          path: dist/QmClient-harmonyos-unsigned.hap
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "## HAP Summary"
+            echo "- **Platform**: HarmonyOS (unsigned)"
+            echo "- **Command line tools**: ${HARMONY_TOOLS_VERSION}"
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Install**: re-sign locally or install through DevEco before flashing."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release-desktop:
     name: Publish Complete Release
     runs-on: ubuntu-24.04
@@ -931,6 +1223,7 @@ jobs:
       - build
       - build_android
       - build_ios
+      - package_harmonyos
     if: (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') && github.repository == 'wxj881027/QmClient'
     permissions:
       contents: write
@@ -1076,6 +1369,7 @@ jobs:
             release-assets/QmClient-ubuntu-24.04.tar.xz
             release-assets/QmClient-macOS.dmg
             release-assets/QmClient-iOS.ipa
+            release-assets/QmClient-harmonyos-unsigned.hap
             release-assets/QmClient-android.apk
             release-assets/QmClient-android-arm64-v8a.apk
             release-assets/QmClient-android-armeabi-v7a.apk
@@ -1092,7 +1386,7 @@ jobs:
           from pathlib import Path
 
           release = json.loads(Path("release-state.json").read_text())
-          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-iOS.ipa", "QmClient-android.apk", "QmClient-android-arm64-v8a.apk", "QmClient-android-armeabi-v7a.apk", "QmClient-android.aab"}
+          expected = {"QmClient-windows-portable.7z", "QmClient-windows-portable.7z.sig", "QmClient-windows-portable-7z-update.json", "QmClient-windows-portable-7z-update.json.sig", "QmClient-windows.7z", "QmClient-windows.7z.sig", "QmClient-windows-7z-update.json", "QmClient-windows-7z-update.json.sig", "QmClient-Setup.exe", "QmClient-Setup.exe.sig", "QmClient-windows-setup-update.json", "QmClient-windows-setup-update.json.sig", "QmClient-Setup-arm64.exe", "QmClient-Setup-arm64.exe.sig", "QmClient-windows-setup-arm64-update.json", "QmClient-windows-setup-arm64-update.json.sig", "QmClient-ubuntu-24.04.tar.xz", "QmClient-macOS.dmg", "QmClient-iOS.ipa", "QmClient-harmonyos-unsigned.hap", "QmClient-android.apk", "QmClient-android-arm64-v8a.apk", "QmClient-android-armeabi-v7a.apk", "QmClient-android.aab"}
           assert release["isDraft"] and release["tagName"] == os.environ["RELEASE_TAG"]
           assert release["isPrerelease"] == (os.environ["PRERELEASE"] == "true")
           assets = {asset["name"]: asset for asset in release["assets"]}

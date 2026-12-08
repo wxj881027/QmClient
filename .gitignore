@@ -41,18 +41,18 @@ qmclient_scripts/languages_qmclient/translations_draft/
 docs/Promting.md
 
 # HarmonyOS Stage 模型：构建产物与本地签名配置
-/mobile/harmonyos/qmclient/build/
-/mobile/harmonyos/qmclient/entry/build/
-/mobile/harmonyos/qmclient/entry/libs/
-/mobile/harmonyos/qmclient/entry/src/main/resources/rawfile/engine/
-/mobile/harmonyos/qmclient/oh_modules/
-/mobile/harmonyos/qmclient/.hvigor/
-/mobile/harmonyos/qmclient/hvigor/node_modules/
-/mobile/harmonyos/qmclient/hvigor/package-lock.json
-/mobile/harmonyos/qmclient/hvigor/package.json
-/mobile/harmonyos/qmclient/local.properties
+/src/harmonyos/qmclient/build/
+/src/harmonyos/qmclient/entry/build/
+/src/harmonyos/qmclient/entry/libs/
+/src/harmonyos/qmclient/entry/src/main/resources/rawfile/engine/
+/src/harmonyos/qmclient/oh_modules/
+/src/harmonyos/qmclient/.hvigor/
+/src/harmonyos/qmclient/hvigor/node_modules/
+/src/harmonyos/qmclient/hvigor/package-lock.json
+/src/harmonyos/qmclient/hvigor/package.json
+/src/harmonyos/qmclient/local.properties
 # 含本机签名口令哈希，仓库只保留 build-profile.template.json5
-/mobile/harmonyos/qmclient/build-profile.json5
+/src/harmonyos/qmclient/build-profile.json5
 
 # 临时文件
 tmp/
