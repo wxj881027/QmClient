@@ -7,7 +7,7 @@ if(NOT CMAKE_CROSSCOMPILING)
   pkg_check_modules(PC_SWRESAMPLE libswresample)
   # x264 可选探测（系统包）：linux/android/ios 的 bundled FFmpeg 静态库内含 libx264
   # 编码，静态链接需同源 x264 一并链入；Windows/Mac 用动态库自携带依赖，无需此步。
-  if(TARGET_OS MATCHES "^(linux|android|ios)$")
+  if(TARGET_OS MATCHES "^(linux|android|ios|harmonyos)$")
     pkg_search_module(PC_X264 libx264 x264)
   endif()
 endif()
@@ -48,7 +48,7 @@ find_library(SWRESAMPLE_LIBRARY
   ${CROSSCOMPILING_NO_CMAKE_SYSTEM_PATH}
 )
 
-if(TARGET_OS MATCHES "^(linux|android|ios)$")
+if(TARGET_OS MATCHES "^(linux|android|ios|harmonyos)$")
   find_library(X264_LIBRARY
     NAMES x264 libx264
     HINTS ${HINTS_FFMPEG_LIBDIR} ${PC_X264_LIBRARY_DIRS}
@@ -92,7 +92,7 @@ find_path(SWRESAMPLE_INCLUDEDIR libswresample
   ${CROSSCOMPILING_NO_CMAKE_SYSTEM_PATH}
 )
 
-if(TARGET_OS MATCHES "^(linux|android|ios)$")
+if(TARGET_OS MATCHES "^(linux|android|ios|harmonyos)$")
   set_extra_dirs_include(X264 x264 "${X264_LIBRARY}")
 endif()
 
@@ -131,7 +131,7 @@ set(FFMPEG_LIBRARIES
   ${SWRESAMPLE_LIBRARY}
 )
 
-if(TARGET_OS MATCHES "^(linux|android|ios)$")
+if(TARGET_OS MATCHES "^(linux|android|ios|harmonyos)$")
   # x264 是可选增强：找不到时不影响 FFMPEG_FOUND，仅当 bundled 静态库需要它时
   # 才必须提供（见上方注释）。
   if(X264_LIBRARY)

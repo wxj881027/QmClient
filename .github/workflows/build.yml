@@ -960,7 +960,13 @@ jobs:
             ddnet-libs/png/harmonyos/libarm64/libpng16.a \
             ddnet-libs/sqlite3/harmonyos/libarm64/libsqlite3.a \
             ddnet-libs/wavpack/harmonyos/libarm64/libwavpack.a \
-            ddnet-libs/webp/harmonyos/libarm64/libwebp.a; do
+            ddnet-libs/webp/harmonyos/libarm64/libwebp.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavcodec.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavformat.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libavutil.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libswscale.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libswresample.a \
+            ddnet-libs/ffmpeg/harmonyos/libarm64/libx264.a; do
             if [ ! -f "${lib}" ]; then
               echo "Missing HarmonyOS prebuilt: ${lib}"
               missing=1
