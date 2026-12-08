@@ -137,6 +137,7 @@ class RenderHeaderTests(unittest.TestCase):
         self.assertIn("QmClient-Setup.exe", md)
         self.assertIn("QmClient-android-arm64-v8a.apk", md)
         self.assertIn("QmClient-iOS.ipa", md)
+        self.assertIn("QmClient-harmonyos-unsigned.hap", md)
         self.assertIn(
             "https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-Setup.exe",
             md,

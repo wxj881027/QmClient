@@ -54,6 +54,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			"QmClient-windows-setup-arm64-update.json.sig",
 			"QmClient-ubuntu-24.04.tar.xz",
 			"QmClient-macOS.dmg",
+			"QmClient-harmonyos-unsigned.hap",
 			"QmClient-android.apk",
 			"QmClient-android-arm64-v8a.apk",
 			"QmClient-android-armeabi-v7a.apk",
@@ -62,6 +63,13 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 			self.assertIn(f"release-assets/{asset}", draft_step)
 		self.assertIn("--draft=false --prerelease --latest=false", workflow[publish_step:])
 		self.assertIn("--draft=false --prerelease=false --latest", workflow[publish_step:])
+
+	def test_release_workflow_includes_harmonyos_hap(self) -> None:
+		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+		self.assertIn("  build_harmonyos:", workflow)
+		self.assertIn("  package_harmonyos:", workflow)
+		self.assertNotIn("uses: ./.github/workflows/harmonyos.yml", workflow)
+		self.assertIn("QmClient-harmonyos-unsigned.hap", workflow)
 
 	def test_candidate_builds_are_marked_before_cmake_configure(self) -> None:
 		workflow = (REPO_ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
