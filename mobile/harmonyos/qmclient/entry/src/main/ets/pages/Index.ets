@@ -1,5 +1,6 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { window } from '@kit.ArkUI';
+import session from 'libmain.so';
 
 @Entry
 @Component
@@ -13,6 +14,11 @@ struct Index {
     }).catch((error: BusinessError) => {
       console.error(`QmClient window setup failed: ${error.code} ${error.message}`);
     });
+  }
+
+  onBackPress(): boolean {
+    session.sendEscapeKey();
+    return true;
   }
 
   build() {

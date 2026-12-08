@@ -8,13 +8,6 @@ import sdl from 'libSDL3.so';
 import { ensureEngineAssets } from './EngineAssets';
 
 export default class EntryAbility extends UIAbility {
-  // 鸿蒙把返回手势/ESC 交给 Ability 处理；转成游戏内 ESC，避免直接退到桌面。
-  onBackPressed(): boolean {
-    hilog.info(0, 'QmClient', 'onBackPressed');
-    session.sendEscapeKey();
-    return true;
-  }
-
   onCreate(_want: Want): void {
     try {
       const directory = ensureEngineAssets(this.context);
