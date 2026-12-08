@@ -2437,7 +2437,7 @@ void CMenus::DoLaserPreview(const CUIRect *pRect, const ColorHSLA LaserOutlineCo
 	else
 	{
 		const vec2 EntityLaserEnd = LaserType == LASERTYPE_DOOR ? Pos - vec2(34.0f, 0.0f) : Pos - vec2(42.0f, 0.0f);
-		GameClient()->m_Items.RenderLaser(From, EntityLaserEnd, OuterColor, InnerColor, 4.0f, TicksHead, LaserType, 100.0f);
+		GameClient()->m_Items.RenderLaser(From, EntityLaserEnd, OuterColor, InnerColor, 4.0f, TicksHead, LaserType, g_Config.m_QmLaserGlowIntensity);
 		switch(LaserType)
 		{
 		case LASERTYPE_DRAGGER:

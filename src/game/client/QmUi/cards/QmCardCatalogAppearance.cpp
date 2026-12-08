@@ -1,7 +1,5 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
-#include <game/client/QmUi/SettingsRowReveal.h>
-
 #include <base/log.h>
 #include <base/math.h>
 #include <base/perf_timer.h>
@@ -28,6 +26,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -1407,6 +1406,34 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, EnhancedCardContent, "deck:appearance-laser-enhanced", AppearanceMetrics, &SectionReveal, RenderOnly))
 					return;
 				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
+				if(const auto StyleReveal = SettingsDependentRows::Reveal("appearance-laser-style-options", this, Flow, g_Config.m_QmLaserEnhanced != 0))
+				{
+					CUIRect Row;
+					if(Flow.Control("appearance-laser-style", LineSize, Row, RowSpacing))
+					{
+						CUIRect Label, Control;
+						SplitSettingsControlRow(Row, AppearanceMetrics, &Label, &Control);
+						CUIElement &LabelElement = SettingsTextElement(SETTINGS_APPEARANCE, APPEARANCE_TAB_LASER, "appearance-laser-style");
+						SLabelProperties LabelProps;
+						LabelProps.m_MaxWidth = Label.w;
+						LabelProps.m_EllipsisAtEnd = true;
+						DoSettingsLabelStreamed(LabelElement, &Label, Localize("Laser style"), AppearanceBodySize, TEXTALIGN_ML, LabelProps);
+
+						static CUi::SDropDownState s_StyleDropdown;
+						static CScrollRegion s_StyleScrollRegion;
+						s_StyleDropdown.m_SelectionPopupContext.m_pScrollRegion = &s_StyleScrollRegion;
+						const char *apStyles[] = {
+							Localize("Optical glow"),
+							Localize("Pulse Surge"),
+							Localize("Plasma Arc"),
+							Localize("Prism"),
+						};
+						const int Style = std::clamp(g_Config.m_QmLaserStyle, 0, (int)std::size(apStyles) - 1);
+						const int Selected = DoSettingsDropDown(&Control, Style, apStyles, (int)std::size(apStyles), s_StyleDropdown, {}, &g_Config.m_QmLaserStyle, nullptr, &Row);
+						if(Flow.Input() && !RenderOnly && !Ui()->RenderOnly() && g_Config.m_QmLaserEnhanced && Selected != Style)
+							g_Config.m_QmLaserStyle = Selected;
+					}
+				}
 				if(Flow.Control("appearance-laser-glow-intensity", LineSize, Button, RowSpacing))
 				{
 					DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-glow-intensity", &g_Config.m_QmLaserGlowIntensity, &g_Config.m_QmLaserGlowIntensity, Button, Localize("Glow intensity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -1424,7 +1451,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				{
 					if(Flow.Control("appearance-laser-pulse-speed", LineSize, Button, RowSpacing))
 					{
-						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-speed", &g_Config.m_QmLaserPulseSpeed, &g_Config.m_QmLaserPulseSpeed, Button, Localize("Pulse speed"), 10, 500);
+						DoAppearanceNumericField(APPEARANCE_TAB_LASER, "appearance-laser-pulse-speed", &g_Config.m_QmLaserPulseSpeed, &g_Config.m_QmLaserPulseSpeed, Button, Localize("Pulse speed"), 10, 300);
 					}
 					if(Flow.Control("appearance-laser-pulse-amplitude", LineSize, Button, RowSpacing))
 					{
@@ -1607,6 +1634,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ qm_card_catalog::NameplateMeasureContentRevision();
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowHookCollOwn != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowHookCollOther != 0);
+	// 增强开关改变激光样式与脉冲行的可见高度。
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmLaserEnhanced != 0);
 	if(pCards != nullptr)
 	{

@@ -15,6 +15,7 @@
 #include <game/client/components/qmclient/collision_position.h>
 #include <game/client/components/qmclient/item_render_math.h>
 #include <game/client/components/qmclient/modes.h>
+#include <game/client/components/qmclient/qm_laser_render.h>
 #include <game/client/components/qmclient/shadow_gun_replay.h>
 #include <game/client/components/tclient/fast_practice.h>
 #include <game/client/gameclient.h>
@@ -31,9 +32,6 @@
 #include <game/mapitems.h>
 
 #include <cmath>
-
-#define m_RiBetterLasers m_QmLaserEnhanced
-#define m_RiLaserGlowIntensity m_QmLaserGlowIntensity
 
 void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect)
 {
@@ -346,16 +344,16 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 
 	float Ticks;
 	float TicksHead = Client()->GameTick(g_Config.m_ClDummy);
-	if(Type == LASERTYPE_DOOR)
-	{
-		Ticks = 1.0f;
-	}
-	else if(ViewTick >= 0)
+	if(ViewTick >= 0)
 	{
 		// 回放暂停时 ManualRenderIntra 冻结，激光不能再跟着本地实时相位闪动。
 		const float Intra = GameClient()->m_Ghost.ManualRenderIntra();
-		Ticks = (float)(ViewTick - pCurrent->m_StartTick) + Intra;
+		Ticks = Type == LASERTYPE_DOOR ? 1.0f : QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + Intra;
 		TicksHead = (float)ViewTick + Intra;
+	}
+	else if(Type == LASERTYPE_DOOR)
+	{
+		Ticks = 1.0f;
 	}
 	else if(IsPredicted)
 	{
@@ -374,140 +372,83 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 		TicksHead *= (((pCurrent->m_Subtype >> 1) % 3) * 4.0f) + 1;
 		TicksHead *= (pCurrent->m_Subtype & 1) ? -1 : 1;
 	}
-	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type, g_Config.m_RiLaserGlowIntensity);
+	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type, g_Config.m_QmLaserGlowIntensity);
 }
 
 void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, float GlowIntensity) const
 {
-	int TuneZone = (Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones) ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
-	float Len = distance(Pos, From);
-	const float GlowScale = GlowIntensity / 100.0f;
+	const float Len = distance(Pos, From);
+	if(!std::isfinite(Len) || !std::isfinite(TicksBody) || !std::isfinite(TicksHead))
+		return;
+
+	const bool Weapon = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN;
+	const int TuneZone = Weapon && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
+	const float Delay = Weapon ? GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay : CTuningParams::DEFAULT.m_LaserBounceDelay;
+	const int TickSpeed = maximum(1, Client()->GameTickSpeed());
+	const float Ia = 1.0f - QmLaserFadeProgress(TicksBody, TickSpeed, Delay);
 	const ColorRGBA CoreColor(1.0f, 1.0f, 1.0f, InnerColor.a);
-	const bool UseEnhancedLaserGlow = g_Config.m_RiBetterLasers && GlowScale > 0.0f;
-	float PulseWidthScale = 1.0f;
-	float PulseAlphaScale = 1.0f;
-	if(UseEnhancedLaserGlow)
+	const bool UseEnhancedLaser = g_Config.m_QmLaserEnhanced && GlowIntensity >= 0.0f;
+	std::optional<qm_laser::SLaser> Optics;
+	if(UseEnhancedLaser)
 	{
-		const float PulseAmplitude = std::clamp(g_Config.m_QmLaserPulseAmplitude / 100.0f, 0.0f, 1.0f);
-		const float PulseSpeed = std::clamp(g_Config.m_QmLaserPulseSpeed / 100.0f, 0.1f, 5.0f);
-		const float PulseTime = TicksHead / maximum(1.0f, (float)Client()->GameTickSpeed());
-		const float PulseWave = 0.5f + 0.5f * std::sin(PulseTime * 2.0f * pi * PulseSpeed);
-		PulseWidthScale = 1.0f + PulseAmplitude * 0.45f * PulseWave;
-		PulseAlphaScale = 1.0f - PulseAmplitude * 0.25f + PulseAmplitude * 0.25f * PulseWave;
+		Optics = qm_laser::PrepareLaser(From, Pos, OuterColor, InnerColor, TicksBody, TicksHead, TickSpeed, Ia, Type, {
+																      static_cast<qm_laser::EStyle>(g_Config.m_QmLaserStyle),
+																      GlowIntensity / 100.0f,
+																      g_Config.m_QmLaserSize / 100.0f,
+																      g_Config.m_QmLaserAlpha / 100.0f,
+																      g_Config.m_QmLaserPulseSpeed / 100.0f,
+																      g_Config.m_QmLaserPulseAmplitude / 100.0f,
+																      g_Config.m_QmLaserRoundCaps != 0,
+															      });
+		if(!Optics)
+			return;
 	}
-	if(UseEnhancedLaserGlow)
+
+	Graphics()->BlendNormal();
+	if(Optics)
+		qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::NORMAL);
+	else if(Len > 0.0f)
 	{
-		if(Len > 0)
+		const vec2 Dir = normalize_pre_length(Pos - From, Len);
+
+		Graphics()->TextureClear();
+		Graphics()->QuadsBegin();
+
+		// do outline
+		Graphics()->SetColor(OuterColor);
+		vec2 Out = vec2(Dir.y, -Dir.x) * (7.0f * Ia);
+
+		IGraphics::CFreeformItem Freeform(
+			From - Out, From + Out,
+			Pos - Out, Pos + Out);
+		Graphics()->QuadsDrawFreeform(&Freeform, 1);
+
+		// do inner
+		Out = vec2(Dir.y, -Dir.x) * (5.0f * Ia);
+		vec2 ExtraOutlinePos = Dir;
+		vec2 ExtraOutlineFrom = Type == LASERTYPE_DOOR ? vec2(0, 0) : Dir;
+		Graphics()->SetColor(InnerColor); // center
+
+		Freeform = IGraphics::CFreeformItem(
+			From - Out + ExtraOutlineFrom, From + Out + ExtraOutlineFrom,
+			Pos - Out - ExtraOutlinePos,
+			Pos + Out - ExtraOutlinePos);
+		Graphics()->QuadsDrawFreeform(&Freeform, 1);
+
+		// 未开启增强时，圆角端点仍可独立使用。
+		if(g_Config.m_QmLaserRoundCaps)
 		{
-			vec2 Dir = normalize_pre_length(Pos - From, Len);
-			const vec2 Perp(Dir.y, -Dir.x);
-			const float SizeScale = std::clamp(g_Config.m_QmLaserSize / 100.0f, 0.5f, 2.0f);
-			const float AlphaScale = std::clamp(g_Config.m_QmLaserAlpha / 100.0f, 0.0f, 1.0f);
-
-			float a = QmLaserFadeProgress(TicksBody, Client()->GameTickSpeed(), GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay);
-			float Ia = 1 - a;
-
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-
-			constexpr int NumLayers = 13;
-			static constexpr float s_aAlphas[NumLayers] = {
-				0.02f, 0.03f, 0.04f, 0.05f, 0.06f, 0.08f, 0.10f,
-				0.15f, 0.25f, 0.45f, 0.65f, 0.85f, 1.0f};
-			static constexpr float s_aWidths[NumLayers] = {
-				24.0f, 22.0f, 20.0f, 18.0f, 16.0f, 14.0f, 12.0f,
-				10.0f, 8.0f, 6.0f, 4.0f, 3.0f, 2.0f};
-
-			for(int i = 0; i < NumLayers; ++i)
-			{
-				float Alpha = s_aAlphas[i] * GlowScale * AlphaScale * PulseAlphaScale;
-				float Offset = s_aWidths[i] * Ia * GlowScale * SizeScale * PulseWidthScale;
-				float EndFade = std::min(std::max(Offset * 0.85f, 1.0f), Len);
-				vec2 EndFadeFrom = Pos - Dir * EndFade;
-				vec2 Out = Perp * Offset;
-
-				const ColorRGBA LayerColor = i == NumLayers - 1 ? CoreColor : (i == NumLayers - 2 ? InnerColor : OuterColor);
-				const ColorRGBA Color = LayerColor.WithMultipliedAlpha(Alpha);
-				ColorRGBA TransparentColor = Color.WithAlpha(0.0f);
-
-				Graphics()->SetColor(Color);
-				IGraphics::CFreeformItem Freeform(
-					From.x - Out.x, From.y - Out.y,
-					From.x + Out.x, From.y + Out.y,
-					EndFadeFrom.x - Out.x, EndFadeFrom.y - Out.y,
-					EndFadeFrom.x + Out.x, EndFadeFrom.y + Out.y);
-				Graphics()->QuadsDrawFreeform(&Freeform, 1);
-
-				Graphics()->SetColor4(Color, Color, TransparentColor, TransparentColor);
-				Freeform = IGraphics::CFreeformItem(
-					EndFadeFrom.x - Out.x, EndFadeFrom.y - Out.y,
-					EndFadeFrom.x + Out.x, EndFadeFrom.y + Out.y,
-					Pos.x, Pos.y,
-					Pos.x, Pos.y);
-				Graphics()->QuadsDrawFreeform(&Freeform, 1);
-
-				if(g_Config.m_QmLaserRoundCaps)
-				{
-					Graphics()->SetColor(Color);
-					Graphics()->DrawCircle(From.x, From.y, Offset, 16);
-				}
-			}
-
-			Graphics()->QuadsEnd();
-		}
-	}
-	else
-	{
-		if(Len > 0)
-		{
-			vec2 Dir = normalize_pre_length(Pos - From, Len);
-
-			const float Delay = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN ?
-						    GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay :
-						    CTuningParams::DEFAULT.m_LaserBounceDelay;
-			float a = QmLaserFadeProgress(TicksBody, Client()->GameTickSpeed(), Delay);
-			float Ia = 1 - a;
-
-			Graphics()->TextureClear();
-			Graphics()->QuadsBegin();
-
-			// do outline
+			const float OutlineWidth = 7.0f * Ia;
+			const float InnerWidth = 5.0f * Ia;
 			Graphics()->SetColor(OuterColor);
-			vec2 Out = vec2(Dir.y, -Dir.x) * (7.0f * Ia);
-
-			IGraphics::CFreeformItem Freeform(
-				From - Out, From + Out,
-				Pos - Out, Pos + Out);
-			Graphics()->QuadsDrawFreeform(&Freeform, 1);
-
-			// do inner
-			Out = vec2(Dir.y, -Dir.x) * (5.0f * Ia);
-			vec2 ExtraOutlinePos = Dir;
-			vec2 ExtraOutlineFrom = Type == LASERTYPE_DOOR ? vec2(0, 0) : Dir;
-			Graphics()->SetColor(InnerColor); // center
-
-			Freeform = IGraphics::CFreeformItem(
-				From - Out + ExtraOutlineFrom, From + Out + ExtraOutlineFrom,
-				Pos - Out - ExtraOutlinePos,
-				Pos + Out - ExtraOutlinePos);
-			Graphics()->QuadsDrawFreeform(&Freeform, 1);
-
-			// Round caps mirror the enhanced-laser path so toggling
-			// QmLaserRoundCaps is visible even without QmLaserEnhanced.
-			if(g_Config.m_QmLaserRoundCaps)
-			{
-				const float OutlineWidth = 7.0f * Ia;
-				const float InnerWidth = 5.0f * Ia;
-				Graphics()->SetColor(OuterColor);
-				Graphics()->DrawCircle(From.x, From.y, OutlineWidth, 16);
-				Graphics()->DrawCircle(Pos.x, Pos.y, OutlineWidth, 16);
-				Graphics()->SetColor(InnerColor);
-				Graphics()->DrawCircle(From.x, From.y, InnerWidth, 16);
-				Graphics()->DrawCircle(Pos.x, Pos.y, InnerWidth, 16);
-			}
-
-			Graphics()->QuadsEnd();
+			Graphics()->DrawCircle(From.x, From.y, OutlineWidth, 16);
+			Graphics()->DrawCircle(Pos.x, Pos.y, OutlineWidth, 16);
+			Graphics()->SetColor(InnerColor);
+			Graphics()->DrawCircle(From.x, From.y, InnerWidth, 16);
+			Graphics()->DrawCircle(Pos.x, Pos.y, InnerWidth, 16);
 		}
+
+		Graphics()->QuadsEnd();
 	}
 
 	// DDNet entity beams reuse the laser rendering path, but their endpoints are
@@ -549,7 +490,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	}
 	else if(Type == LASERTYPE_FREEZE)
 	{
-		const float Pulsation = 6.0f / 5.0f + 1.0f / 10.0f * std::sin(TicksHead / 2.0f);
+		const float Pulsation = qm_laser::FreezePulsation(TicksHead);
 		const float Angle = angle(Pos - From);
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteHectagon);
 		Graphics()->QuadsSetRotation(Angle);
@@ -563,41 +504,28 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	{
 		const SQmLaserSplatFrame SplatFrame = QmLaserSplatFrame(TicksHead);
 		const int CurParticle = SplatFrame.m_Index;
-		Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
 
-		if(UseEnhancedLaserGlow)
+		if(Optics)
 		{
-			vec2 Dir = Len > 0.0f ? normalize(Pos - From) : vec2(1.0f, 0.0f);
-			float ImpactAngle = angle(Dir);
-			Graphics()->QuadsSetRotation(ImpactAngle);
+			qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::ADDITIVE);
+			const float Opacity = Optics->m_Settings.m_Opacity;
+			if(Opacity > 0.0f)
+			{
+				Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
+				Graphics()->QuadsSetRotation(SplatFrame.m_Rotation);
 
-			float ImpactDot = absolute(dot(Dir, vec2(1, 0)));
-			float AngleFactor = 1.0f - (ImpactDot * 0.3f);
-			const float AlphaScale = std::clamp(g_Config.m_QmLaserAlpha / 100.0f, 0.0f, 1.0f);
-			const float SizeScale = std::clamp(g_Config.m_QmLaserSize / 100.0f, 0.5f, 2.0f);
+				const float OuterScale = (22.0f / 24.0f) * Optics->m_ImpactScale;
+				Graphics()->SetColor(Optics->m_Palette.m_Halo.WithMultipliedAlpha(0.42f * Opacity));
+				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, OuterScale, OuterScale);
 
-			float BaseScale = 1.8f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(OuterColor.WithMultipliedAlpha(0.15f * GlowScale * AlphaScale * PulseAlphaScale));
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
-
-			BaseScale = 1.5f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(OuterColor.WithMultipliedAlpha(0.25f * GlowScale * AlphaScale * PulseAlphaScale));
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
-
-			BaseScale = 1.2f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(OuterColor.WithMultipliedAlpha(0.45f * GlowScale * AlphaScale * PulseAlphaScale));
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
-
-			BaseScale = 0.9f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(InnerColor.WithMultipliedAlpha(0.65f * GlowScale * AlphaScale * PulseAlphaScale));
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
-
-			BaseScale = 0.6f * AngleFactor * SizeScale * PulseWidthScale;
-			Graphics()->SetColor(CoreColor.WithMultipliedAlpha(GlowScale * AlphaScale * PulseAlphaScale));
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, BaseScale, BaseScale);
+				const float InnerScale = (15.0f / 24.0f) * Optics->m_ImpactScale;
+				Graphics()->SetColor(Optics->m_Palette.m_HotCore.WithMultipliedAlpha(0.86f * Opacity));
+				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, InnerScale, InnerScale);
+			}
 		}
 		else
 		{
+			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
 			Graphics()->QuadsSetRotation(SplatFrame.m_Rotation);
 			Graphics()->SetColor(OuterColor);
 			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y);
@@ -605,6 +533,12 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, 20.f / 24.f, 20.f / 24.f);
 		}
 	}
+
+	if(Optics && (Type == LASERTYPE_DOOR || Type == LASERTYPE_DRAGGER || Type == LASERTYPE_FREEZE))
+		qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::ADDITIVE);
+	Graphics()->BlendNormal();
+	Graphics()->QuadsSetRotation(0.0f);
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void CItems::OnRender()

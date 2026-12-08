@@ -1,34 +1,23 @@
-## What this controls
+## Enable enhanced lasers
 
-Turns lasers from a two-layer hard-edged beam into a multi-layer beam with glow, with an optional pulse animation. It only changes the picture; hit detection and bounce timing are untouched.
+Open Settings → Appearance → Laser and turn on "Laser effect enhancement" in "Laser settings". The enhanced beam keeps the outline and core colors you chose in "Laser colors" and uses them to tint two glow layers. This setting affects rendering only.
 
-## In game
+## Laser style
 
-With the enhancement off, the beam has only two layers: outline plus core, with a hard-cut edge. With it on, the same beam stacks into 13 layers, wide to narrow, faint to solid: the outermost spreads the widest, it gets brighter toward the center, and the innermost layer is pure white.
+- **Optical glow** (default). Two soft glow layers and a narrow highlight sweep leave the outline visible on light and dark maps.
+- **Pulse Surge**. Energy packets travel along the beam. Dragger packets move toward the pulley. Weapon hits emit an expanding ring.
+- **Plasma Arc**. Two animated strands weave along the beam with both ends anchored to it.
+- **Prism**. A tight halo and thin rails on either side help distinguish individual beams in dense laser walls.
 
-The hit spot also grows from two layers to five, looking bigger and brighter.
+## Adjust the beam
 
-With the pulse on, the whole beam breathes — thick and thin, bright and dim, in turns.
+- **Glow intensity** defaults to 65% and ranges from 0% to 100%. At zero, the halo and corona disappear. The feathered beam, hot spine, and style animation remain visible.
+- **Laser size** defaults to 100% and adjusts the beam width from 50% to 200%.
+- **Opacity** defaults to 100%. At zero, it hides the enhanced beam, additive effects, and weapon impact splat. The original entity markers stay visible.
+- **Rounded caps** starts on and also works with the standard beam. Enhanced weapon beams have a flat muzzle end, and door beams meet the door block directly. With rounded caps off, the glow fades softly past the ends.
+- **Pulse speed** defaults to 100% and ranges from 10% to 300%. **Pulse amplitude** defaults to 40% and ranges from 0% to 100%. These settings control the speed and strength of the beam animation.
 
-## How to tune it
-
-After turning on "Laser effect enhancement", check "Glow intensity" first, 30% by default. Raising it makes the beam thicker and brighter, at the cost of covering terrain more easily.
-
-"Laser size" defaults to 100% and adjusts the beam's thickness between 50% and 200%. "Opacity" only affects the enhanced beam; at 0 it is invisible.
-
-"Pulse speed" at 100% is about one cycle per second, and "Pulse amplitude" defaults to 50%: at 100% the swell is most visible, at 0 the beam stops breathing.
-
-"Rounded caps" works even without the enhancement, making the beam's ends round instead of flat.
-
-## Watch out
-
-With "Glow intensity" at zero, the whole enhancement path is off, and laser size, opacity and pulse stop working with it — easy to mistake for settings that didn't save.
-
-Pulse speed and amplitude only appear while the enhancement is on.
-
-Without the enhancement, the beam has a fixed width and is fully opaque; changing laser size or opacity does nothing.
-
-More layers cost more GPU in brawls and laser walls; if frames drop, lower glow intensity and laser size first.
+The "Laser preview" card shows the changes on rifles, shotguns, doors, freeze lasers, and draggers as you adjust them.
 
 ## Related
 

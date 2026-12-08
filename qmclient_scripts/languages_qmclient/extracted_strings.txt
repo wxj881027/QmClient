@@ -2871,6 +2871,7 @@ Laser Rounded Ends (0=square, 1=round)
 Laser settings
 Laser size
 Laser Size/Thickness (percentage, 100=default)
+Laser style
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 Lasers can't hit you if you shot them, and they pull others towards the shooter
 Last corrected field
@@ -3675,6 +3676,7 @@ Opens the ingame menu immediately when released.
 Opens the spectator menu (this does not work with binds).
 Opt out of spectator count and hide auth status to non-authed players (1 = hidden, 0 = shown)
 Opt-in protection for client-initiated self-kill, with optional auto-enable after joining a game
+Optical glow
 Optimistic prediction along stable direction
 Optional
 Optional authentication key for the DNSBL provider
@@ -3835,6 +3837,7 @@ Pixel budget
 Pixel: Layer Shift
 Plain
 Plain capsule
+Plasma Arc
 Plasma gun shots per second
 Platinum highlight
 Play a flip animation while reloading weapons
@@ -4075,6 +4078,7 @@ Print command executed by this name or all chat binds
 Print daily messages to console
 Prioritize game traffic (QoS, Windows only)
 Prioritize outgoing game traffic on Windows (best effort)
+Prism
 Privately messages someone's current time in this current running race (your time by default)
 Privately shows you your current time in this current running race in the broadcast message
 Probability of sending freeze chat message (0-100%)
@@ -4134,6 +4138,7 @@ Pulse Amplitude (0-100)
 Pulse animation speed (percentage, 100=normal)
 Pulse speed
 Pulse strength
+Pulse Surge
 Push radius
 Push strength
 Push-to-talk for voice chat

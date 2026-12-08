@@ -213,6 +213,7 @@ namespace
 		{Localizable("Glow intensity"), nullptr, "辉光强度"},
 		{Localizable("Laser effect enhancement"), nullptr, "激光效果增强"},
 		{Localizable("Laser size"), nullptr, "激光大小"},
+		{Localizable("Laser style"), "qm_laser_style", "激光样式 jiguang yangshi 光学辉光 guangxue huiguang 能量流光 nengliang liuguang 离子电弧 lizi dianhu 锐利晶棱 ruili jingleng Optical glow Pulse Surge Plasma Arc Prism"},
 		{Localizable("Opacity"), nullptr, "不透明度"},
 		{Localizable("Pulse amplitude"), nullptr, "脉冲幅度"},
 		{Localizable("Pulse speed"), nullptr, "脉冲速度"},
