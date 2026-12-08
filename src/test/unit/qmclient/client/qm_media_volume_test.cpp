@@ -8,9 +8,17 @@ TEST(QmMediaVolume, MatchesPackagedAndExecutablePlayerIdentitiesExactly)
 {
 	EXPECT_TRUE(QmMediaVolume::MatchesPlayer("Player.Package!App", "Player.Package!App", ""));
 	EXPECT_TRUE(QmMediaVolume::MatchesPlayer("Music.EXE", "", "C:\\Apps\\music.exe"));
-	EXPECT_FALSE(QmMediaVolume::MatchesPlayer("music", "", "C:\\Apps\\music.exe"));
 	EXPECT_FALSE(QmMediaVolume::MatchesPlayer("music.exe", "", "C:\\Apps\\othermusic.exe"));
 	EXPECT_FALSE(QmMediaVolume::MatchesPlayer("", "", ""));
+}
+
+TEST(QmMediaVolume, NormalizesExecutablePathsAndAnOptionalExeSuffix)
+{
+	EXPECT_TRUE(QmMediaVolume::MatchesPlayer("music", "", "C:\\Apps\\music.exe"));
+	EXPECT_TRUE(QmMediaVolume::MatchesPlayer("c:/apps/Music.EXE", "", "C:\\Apps\\music.exe"));
+	EXPECT_TRUE(QmMediaVolume::MatchesPlayer("C:\\Apps\\music", "", "C:\\Apps\\Music.exe"));
+	EXPECT_FALSE(QmMediaVolume::MatchesPlayer("D:\\Other\\music.exe", "", "C:\\Apps\\music.exe"));
+	EXPECT_FALSE(QmMediaVolume::MatchesPlayer("package!music", "", "C:\\Apps\\music.exe"));
 }
 
 TEST(QmMediaVolume, SliderUpdatesCoalesceAndClamp)

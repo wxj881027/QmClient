@@ -34,6 +34,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -81,6 +82,7 @@ struct SPlainState
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	// 比较来源和投递命令时使用完整 ID，公开快照仍沿用固定缓冲。
 	std::shared_ptr<const std::string> m_pSourceAppId;
+	uint64_t m_SessionGeneration = 0;
 #endif
 	char m_aTitle[128] = {};
 	char m_aArtist[128] = {};
@@ -96,9 +98,61 @@ using ECommand = CQmMediaCommandQueue::ECommand;
 using SMediaCommand = CQmMediaCommandQueue::SCommand;
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+// WinRT 回调只持有唤醒器。正在派发的事件可以晚于撤销，但不会访问已销毁的会话和共享状态。
+class CSmtcWakeup
+{
+public:
+	void Notify(bool MediaPropertiesChanged = false)
+	{
+		{
+			const std::scoped_lock Lock(m_Mutex);
+			m_Pending = true;
+			m_MediaPropertiesChanged |= MediaPropertiesChanged;
+		}
+		m_Condition.notify_one();
+	}
+
+	bool TakeMediaPropertiesChange()
+	{
+		const std::scoped_lock Lock(m_Mutex);
+		m_Pending = false;
+		return std::exchange(m_MediaPropertiesChanged, false);
+	}
+
+	bool HasMediaPropertiesChange()
+	{
+		const std::scoped_lock Lock(m_Mutex);
+		return m_MediaPropertiesChanged;
+	}
+
+	bool WaitUntil(SystemMediaControls::TSmtcTime Deadline)
+	{
+		std::unique_lock Lock(m_Mutex);
+		m_Condition.wait_until(Lock, Deadline, [&] { return m_Pending || m_Stopping; });
+		return !m_Stopping;
+	}
+
+	void Stop()
+	{
+		{
+			const std::scoped_lock Lock(m_Mutex);
+			m_Stopping = true;
+		}
+		m_Condition.notify_one();
+	}
+
+private:
+	std::mutex m_Mutex;
+	std::condition_variable m_Condition;
+	bool m_Pending = false;
+	bool m_MediaPropertiesChanged = false;
+	bool m_Stopping = false;
+};
+
 struct SDecodedAlbumArt : CQmPreparedMediaArt
 {
 	using CQmPreparedMediaArt::CQmPreparedMediaArt;
+	SystemMediaControls::SAlbumArtFingerprint m_Fingerprint{};
 	SystemMediaControls::SAlbumArtGradient m_Gradient;
 };
 
@@ -114,8 +168,9 @@ struct CSystemMediaControls::SShared
 	CQmMediaCommandQueue m_Commands;
 	QmMediaVolume::CPendingVolume m_PendingVolume;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	std::shared_ptr<CSmtcWakeup> m_pSmtcWakeup = std::make_shared<CSmtcWakeup>();
 	TAlbumArtUpdate m_AlbumArtUpdate;
-	bool m_AlbumArtUploadFailed = false;
+	bool m_AlbumArtRetryRequested = false;
 
 	// 与状态快照使用同一把锁，换下的像素由调用方在锁外释放。
 	void PublishAlbumArtUpdate(TAlbumArtUpdate &Update)
@@ -123,7 +178,7 @@ struct CSystemMediaControls::SShared
 		if(!Update)
 			return;
 		m_AlbumArtUpdate.swap(Update);
-		m_AlbumArtUploadFailed = false;
+		m_AlbumArtRetryRequested = false;
 	}
 #endif
 };
@@ -140,6 +195,9 @@ static void ApplySharedState(const SPlainState &Source, CSystemMediaControls::SS
 	Target.m_VolumeGeneration = Source.m_VolumeGeneration;
 	Target.m_PlaybackState = Source.m_PlaybackState;
 	Target.m_Playing = Source.m_Playing;
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	Target.m_SessionGeneration = Source.m_SessionGeneration;
+#endif
 	str_copy(Target.m_aSourceAppId, Source.m_aSourceAppId, sizeof(Target.m_aSourceAppId));
 	str_copy(Target.m_aTitle, Source.m_aTitle, sizeof(Target.m_aTitle));
 	str_copy(Target.m_aArtist, Source.m_aArtist, sizeof(Target.m_aArtist));
@@ -172,16 +230,44 @@ static void ClearAlbumArtLocal(CSystemMediaControls::SState &State, IGraphics *p
 static void ClearState(CSystemMediaControls::SState &State, IGraphics *pGraphics)
 {
 	ClearAlbumArtLocal(State, pGraphics);
+	const uint64_t Generation = State.m_AlbumArtGeneration;
 	State = CSystemMediaControls::SState{};
+	State.m_AlbumArtGeneration = Generation;
 }
 #endif
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+static void UnloadAlbumArtTextures(SystemMediaControls::TAlbumArtTextures Textures, IGraphics *pGraphics)
+{
+	if(!pGraphics)
+		return;
+	for(auto &Texture : Textures)
+	{
+		if(Texture.IsValid())
+			pGraphics->UnloadTexture(&Texture);
+	}
+}
+
 struct CSystemMediaControls::SWinrt
 {
 	CSystemMediaControls::SState m_State{};
 	std::shared_ptr<const std::string> m_pSourceAppId;
+	SystemMediaControls::TAlbumArtTextures m_aOutgoingAlbumArt;
+	std::optional<uint32_t> m_GraphicsResetVersion;
 	bool m_HasMedia = false;
+
+	void ClearOutgoingAlbumArt(IGraphics *pGraphics)
+	{
+		UnloadAlbumArtTextures(std::exchange(m_aOutgoingAlbumArt, {}), pGraphics);
+	}
+
+	void RetireAlbumArt(IGraphics *pGraphics)
+	{
+		auto Evicted = SystemMediaControls::RetireAlbumArtTextures({m_State.m_AlbumArt, m_State.m_AlbumArtCircular}, m_aOutgoingAlbumArt);
+		UnloadAlbumArtTextures(Evicted, pGraphics);
+		// 清除当前状态的借用句柄。退场快照仍能绘制上一代封面。
+		ClearAlbumArtLocal(m_State, nullptr);
+	}
 };
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
@@ -200,6 +286,7 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	std::unique_ptr<SWinrt> m_pWinrt;
 	uint64_t m_NextVolumeGeneration = 1;
+	uint64_t m_NextSmtcSessionGeneration = 1;
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
 	std::unique_ptr<SMpris> m_pMpris;
@@ -256,6 +343,7 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 				m_pWinrt->m_HasMedia = false;
 				m_pWinrt->m_pSourceAppId.reset();
 				ClearState(m_pWinrt->m_State, m_Owner.Graphics());
+				m_pWinrt->ClearOutgoingAlbumArt(m_Owner.Graphics());
 			}
 #endif
 #if SYSTEM_MEDIA_CONTROLS_MPRIS_ENABLED
@@ -277,13 +365,12 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 using namespace winrt::Windows::Media::Control;
 
-template<typename TAsyncOp>
-static bool WaitForAsync(const TAsyncOp &Operation, const std::atomic_bool &StopFlag)
+template<typename TAsyncOp, typename TStopRequested>
+static bool WaitForAsync(const TAsyncOp &Operation, TStopRequested StopRequested, std::chrono::steady_clock::duration Budget = std::chrono::seconds(3))
 {
 	using SystemMediaControls::EMediaRequestStatus;
 	using winrt::Windows::Foundation::AsyncStatus;
 	AsyncStatus Status = AsyncStatus::Started;
-	const auto StopRequested = [&] { return StopFlag.load(std::memory_order_relaxed); };
 	const bool Completed = SystemMediaControls::WaitForMediaRequest(
 		[&] {
 			Status = Operation.Status();
@@ -293,8 +380,9 @@ static bool WaitForAsync(const TAsyncOp &Operation, const std::atomic_bool &Stop
 		},
 		StopRequested,
 		[] { return std::chrono::steady_clock::now(); },
-		[](std::chrono::steady_clock::duration Delay) { std::this_thread::sleep_for(Delay); });
-	if(!Completed && Status == AsyncStatus::Started && !StopRequested())
+		[](std::chrono::steady_clock::duration Delay) { std::this_thread::sleep_for(Delay); },
+		Budget);
+	if(!Completed && Status == AsyncStatus::Started)
 	{
 		try
 		{
@@ -306,13 +394,6 @@ static bool WaitForAsync(const TAsyncOp &Operation, const std::atomic_bool &Stop
 		}
 	}
 	return Completed;
-}
-
-static void ClearMediaText(SPlainState &State)
-{
-	State.m_aTitle[0] = '\0';
-	State.m_aArtist[0] = '\0';
-	State.m_aAlbum[0] = '\0';
 }
 
 static bool IsAppleMusicPlayerId(const char *pSourceAppId)
@@ -345,82 +426,80 @@ static void ApplyAppleMusicMetadataFix(const char *pSourceAppId, std::string &Ar
 	RemoveSuffixNoCase(Album, " - EP");
 }
 
-static void ClearMediaDetails(SPlainState &State, std::string &AlbumArtKey, TAlbumArtUpdate &AlbumArtUpdate)
+static void ResetSmtcSharedState(CSystemMediaControls::SShared &Shared)
 {
-	ClearMediaText(State);
-	AlbumArtKey.clear();
-	AlbumArtUpdate.emplace();
-}
-
-static void ResetSharedState(CSystemMediaControls::SShared *pShared, SPlainState &State, bool &HasMedia, std::string &AlbumArtKey)
-{
-	HasMedia = false;
-	State = SPlainState{};
-	AlbumArtKey.clear();
 	TAlbumArtUpdate ClearAlbumArt(std::in_place);
-	std::scoped_lock Lock(pShared->m_Mutex);
-	pShared->m_State = State;
-	pShared->m_HasMedia = false;
-	pShared->m_PendingVolume.Reset();
-	pShared->m_Commands.Clear();
-	pShared->PublishAlbumArtUpdate(ClearAlbumArt);
+	const std::scoped_lock Lock(Shared.m_Mutex);
+	Shared.m_State = {};
+	Shared.m_HasMedia = false;
+	Shared.m_PendingVolume.Reset();
+	Shared.m_Commands.Clear();
+	Shared.PublishAlbumArtUpdate(ClearAlbumArt);
 }
 
 static void ApplyRoundedMask(std::vector<uint8_t> &Pixels, int Width, int Height, float Radius);
 static void ApplyCircularFeatherMask(std::vector<uint8_t> &Pixels, int Width, int Height);
 
-static std::unique_ptr<SDecodedAlbumArt> PrepareAlbumArt(const winrt::Windows::Storage::Streams::IRandomAccessStreamReference &Thumbnail, const std::atomic_bool &StopFlag)
+template<typename TStopRequested>
+static std::unique_ptr<SDecodedAlbumArt> PrepareAlbumArt(const winrt::Windows::Storage::Streams::IRandomAccessStreamReference &Thumbnail, TStopRequested StopRequested)
 {
 	try
 	{
 		const auto StreamOp = Thumbnail.OpenReadAsync();
-		if(!WaitForAsync(StreamOp, StopFlag))
+		if(!WaitForAsync(StreamOp, StopRequested, std::chrono::milliseconds(350)))
 			return nullptr;
 		const auto Stream = StreamOp.GetResults();
 		if(!Stream)
 			return nullptr;
 
 		const auto DecoderOp = winrt::Windows::Graphics::Imaging::BitmapDecoder::CreateAsync(Stream);
-		if(!WaitForAsync(DecoderOp, StopFlag))
+		if(!WaitForAsync(DecoderOp, StopRequested, std::chrono::milliseconds(350)))
 			return nullptr;
 		const auto Decoder = DecoderOp.GetResults();
 		if(!Decoder)
 			return nullptr;
-		const SystemMediaControls::SAlbumArtDecodeSize DecodeSize = SystemMediaControls::CalculateAlbumArtDecodeSize(Decoder.PixelWidth(), Decoder.PixelHeight());
+		const uint32_t Width = Decoder.PixelWidth();
+		const uint32_t Height = Decoder.PixelHeight();
+		const auto DecodeSize = SystemMediaControls::CalculateAlbumArtDecodeSize(Width, Height);
 		if(DecodeSize.m_Width == 0 || DecodeSize.m_Height == 0)
 			return nullptr;
 
+		const bool SwapAxes = Width != Decoder.OrientedPixelWidth();
+		const auto Crop = SystemMediaControls::AlbumArtCenterCrop(
+			SwapAxes ? DecodeSize.m_Height : DecodeSize.m_Width,
+			SwapAxes ? DecodeSize.m_Width : DecodeSize.m_Height);
 		winrt::Windows::Graphics::Imaging::BitmapTransform Transform;
 		Transform.ScaledWidth(DecodeSize.m_Width);
 		Transform.ScaledHeight(DecodeSize.m_Height);
 		Transform.InterpolationMode(winrt::Windows::Graphics::Imaging::BitmapInterpolationMode::Fant);
+		Transform.Bounds({Crop.m_X, Crop.m_Y, Crop.m_Size, Crop.m_Size});
 		const auto PixelDataOp = Decoder.GetPixelDataAsync(
 			winrt::Windows::Graphics::Imaging::BitmapPixelFormat::Rgba8,
 			winrt::Windows::Graphics::Imaging::BitmapAlphaMode::Straight,
 			Transform,
-			winrt::Windows::Graphics::Imaging::ExifOrientationMode::IgnoreExifOrientation,
+			winrt::Windows::Graphics::Imaging::ExifOrientationMode::RespectExifOrientation,
 			winrt::Windows::Graphics::Imaging::ColorManagementMode::DoNotColorManage);
-		if(!WaitForAsync(PixelDataOp, StopFlag))
+		if(!WaitForAsync(PixelDataOp, StopRequested, std::chrono::milliseconds(350)))
 			return nullptr;
 		const auto PixelData = PixelDataOp.GetResults();
 		if(!PixelData)
 			return nullptr;
 
 		const auto Pixels = PixelData.DetachPixelData();
-		const size_t ExpectedSize = (size_t)DecodeSize.m_Width * (size_t)DecodeSize.m_Height * 4;
-		if(Pixels.size() < ExpectedSize)
+		const size_t ExpectedSize = static_cast<size_t>(Crop.m_Size) * Crop.m_Size * 4;
+		if(Pixels.size() != ExpectedSize)
 			return nullptr;
 
-		std::vector<uint8_t> Copy(Pixels.begin(), Pixels.begin() + ExpectedSize);
+		const int Side = static_cast<int>(Crop.m_Size);
+		std::vector<uint8_t> Copy(Pixels.begin(), Pixels.end());
 		std::vector<uint8_t> CircularCopy = Copy;
-		ApplyCircularFeatherMask(CircularCopy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height);
-		const float RoundingRatio = 2.0f / 14.0f;
-		const float Radius = (float)std::min(DecodeSize.m_Width, DecodeSize.m_Height) * RoundingRatio;
-		ApplyRoundedMask(Copy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height, Radius);
-		auto pPrepared = std::make_unique<SDecodedAlbumArt>(Copy, CircularCopy, (int)DecodeSize.m_Width, (int)DecodeSize.m_Height);
+		ApplyCircularFeatherMask(CircularCopy, Side, Side);
+		ApplyRoundedMask(Copy, Side, Side, Side * (2.0f / 14.0f));
+		auto pPrepared = std::make_unique<SDecodedAlbumArt>(Copy, CircularCopy, Side, Side);
 		if(!pPrepared->m_Original.m_pData || !pPrepared->m_Circular.m_pData)
 			return nullptr;
-		pPrepared->m_Gradient = SystemMediaControls::ExtractAlbumArtGradient(Pixels.data(), DecodeSize.m_Width, DecodeSize.m_Height);
+		pPrepared->m_Fingerprint = SystemMediaControls::AlbumArtFingerprint({Pixels.data(), Pixels.size()});
+		pPrepared->m_Gradient = SystemMediaControls::ExtractAlbumArtGradient(Pixels.data(), Crop.m_Size, Crop.m_Size);
 		return pPrepared;
 	}
 	catch(const winrt::hresult_error &)
@@ -549,42 +628,59 @@ static IGraphics::CTextureHandle LoadAlbumArtTexture(IGraphics *pGraphics, CImag
 	return pGraphics->LoadTextureRawMove(Image, 0, pName);
 }
 
-static void RequestAlbumArtRetry(CSystemMediaControls::SShared *pShared)
+static void RequestAlbumArtRetry(CSystemMediaControls::SShared &Shared)
 {
-	std::scoped_lock Lock(pShared->m_Mutex);
-	// 已有待上传封面时，由它的上传结果决定是否重试。
-	if(!pShared->m_AlbumArtUpdate)
-		pShared->m_AlbumArtUploadFailed = true;
+	{
+		const std::scoped_lock Lock(Shared.m_Mutex);
+		// 已排队的像素仍可用于重建后的渲染后端。
+		if(Shared.m_AlbumArtUpdate && *Shared.m_AlbumArtUpdate)
+			return;
+		Shared.m_AlbumArtRetryRequested = true;
+	}
+	Shared.m_pSmtcWakeup->Notify();
 }
 
-static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared *pShared, const TAlbumArtUpdate &Update, CSystemMediaControls::SState &State, IGraphics *pGraphics, const IClient *pClient)
+static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared &Shared, const TAlbumArtUpdate &Update, CSystemMediaControls::SWinrt &Winrt, IGraphics *pGraphics, const IClient *pClient, uint64_t &Generation)
 {
 	if(!Update)
 		return;
 	const auto &pAlbumArt = *Update;
-	const int AlbumArtWidth = pAlbumArt ? (int)pAlbumArt->m_Original.m_Width : 0;
-	const int AlbumArtHeight = pAlbumArt ? (int)pAlbumArt->m_Original.m_Height : 0;
+	const int Width = pAlbumArt ? static_cast<int>(pAlbumArt->m_Original.m_Width) : 0;
+	const int Height = pAlbumArt ? static_cast<int>(pAlbumArt->m_Original.m_Height) : 0;
 	CPerfTimer ApplyTimer;
 
-	ClearAlbumArtLocal(State, pGraphics);
+	auto &State = Winrt.m_State;
+	const bool HadAlbumArt = State.m_AlbumArt.IsValid() || State.m_AlbumArtCircular.IsValid();
+	IGraphics::CTextureHandle Original;
+	IGraphics::CTextureHandle Circular;
+	if(pAlbumArt)
+	{
+		Original = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Original, "smtc_album_art");
+		Circular = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Circular, "smtc_album_art_circular");
+	}
 
-	if(pAlbumArt != nullptr)
+	Winrt.RetireAlbumArt(pGraphics);
+	const bool Uploaded = Original.IsValid() && !Original.IsNullTexture() && Circular.IsValid() && !Circular.IsNullTexture();
+	if(Uploaded)
 	{
-		State.m_AlbumArt = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Original, "smtc_album_art");
-		if(State.m_AlbumArt.IsValid())
-			State.m_AlbumArtGradient = pAlbumArt->m_Gradient;
-		State.m_AlbumArtCircular = LoadAlbumArtTexture(pGraphics, pAlbumArt->m_Circular, "smtc_album_art_circular");
-		if(!State.m_AlbumArt.IsValid() || !State.m_AlbumArtCircular.IsValid())
-			RequestAlbumArtRetry(pShared);
+		State.m_AlbumArt = Original;
+		State.m_AlbumArtCircular = Circular;
+		State.m_AlbumArtGradient = pAlbumArt->m_Gradient;
+		State.m_AlbumArtWidth = Width;
+		State.m_AlbumArtHeight = Height;
 	}
-	if(State.m_AlbumArt.IsValid())
+	else if(pAlbumArt)
 	{
-		State.m_AlbumArtWidth = AlbumArtWidth;
-		State.m_AlbumArtHeight = AlbumArtHeight;
+		pGraphics->UnloadTexture(&Original);
+		pGraphics->UnloadTexture(&Circular);
+		RequestAlbumArtRetry(Shared);
 	}
+
+	if(HadAlbumArt || Uploaded)
+		State.m_AlbumArtGeneration = ++Generation;
 
 	char aExtra[128];
-	str_format(aExtra, sizeof(aExtra), "width=%d height=%d valid=%d circular_valid=%d", AlbumArtWidth, AlbumArtHeight, State.m_AlbumArt.IsValid() ? 1 : 0, State.m_AlbumArtCircular.IsValid() ? 1 : 0);
+	str_format(aExtra, sizeof(aExtra), "width=%d height=%d valid=%d circular_valid=%d", Width, Height, State.m_AlbumArt.IsValid() ? 1 : 0, State.m_AlbumArtCircular.IsValid() ? 1 : 0);
 	QmPerfLogStage("perf/system_media_controls", "album_art_apply", ApplyTimer.ElapsedMs(), true, pClient, nullptr, nullptr, aExtra);
 }
 
@@ -642,407 +738,558 @@ bool CSystemMediaControls::SyncNeteaseHookConfiguration() noexcept
 }
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+namespace
+{
+	using namespace SystemMediaControls;
+	using namespace std::chrono_literals;
+	using TSmtcSession = GlobalSystemMediaTransportControlsSession;
+	using TSmtcManager = GlobalSystemMediaTransportControlsSessionManager;
+	using TSmtcPlaybackInfo = GlobalSystemMediaTransportControlsSessionPlaybackInfo;
+	using TSmtcProperties = GlobalSystemMediaTransportControlsSessionMediaProperties;
+
+	template<typename TSubscribe>
+	std::optional<winrt::event_token> TrySubscribeSmtcEvent(TSubscribe Subscribe)
+	{
+		try
+		{
+			return Subscribe();
+		}
+		catch(...)
+		{
+			// 部分会话可能拒绝注册事件，轮询仍可刷新。
+			return std::nullopt;
+		}
+	}
+
+	struct SSmtcManagerEvents
+	{
+		TSmtcManager m_Manager;
+		std::optional<winrt::event_token> m_Current;
+		std::optional<winrt::event_token> m_Sessions;
+
+		SSmtcManagerEvents(TSmtcManager Manager, const std::shared_ptr<CSmtcWakeup> &pWakeup) :
+			m_Manager(std::move(Manager))
+		{
+			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->Notify(true); };
+			m_Current = TrySubscribeSmtcEvent([&] { return m_Manager.CurrentSessionChanged(Notify); });
+			m_Sessions = TrySubscribeSmtcEvent([&] { return m_Manager.SessionsChanged(Notify); });
+		}
+
+		SSmtcManagerEvents(const SSmtcManagerEvents &) = delete;
+		SSmtcManagerEvents &operator=(const SSmtcManagerEvents &) = delete;
+
+		~SSmtcManagerEvents()
+		{
+			if(m_Current)
+				m_Manager.CurrentSessionChanged(*m_Current);
+			if(m_Sessions)
+				m_Manager.SessionsChanged(*m_Sessions);
+		}
+	};
+
+	STimelineProperties ReadSmtcTimeline(const TSmtcSession &Session)
+	{
+		try
+		{
+			if(const auto Timeline = Session.GetTimelineProperties())
+			{
+				return {Timeline.StartTime().count(), Timeline.EndTime().count(), Timeline.Position().count(),
+					Timeline.LastUpdatedTime().time_since_epoch().count()};
+			}
+		}
+		catch(const winrt::hresult_error &)
+		{
+			// 没有时间轴的会话仍可显示媒体信息和控制按钮。
+		}
+		return {};
+	}
+
+	struct SSmtcCandidate
+	{
+		TSmtcSession m_Session{nullptr};
+		winrt::Windows::Foundation::IUnknown m_Identity{nullptr};
+		std::string m_Source;
+		TSmtcPlaybackInfo m_PlaybackInfo{nullptr};
+		CSystemMediaControls::EPlaybackState m_PlaybackState = CSystemMediaControls::EPlaybackState::Unknown;
+		ESessionActivity m_Activity = ESessionActivity::UNKNOWN;
+		double m_PlaybackRate = 1.0;
+		std::optional<STimelineProperties> m_PlayingTimeline;
+	};
+
+	std::optional<SSmtcCandidate> ReadSmtcCandidate(const TSmtcSession &Session, int64_t NowUtc)
+	{
+		if(!Session)
+			return std::nullopt;
+		try
+		{
+			using EStatus = GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+			using EPlaybackState = CSystemMediaControls::EPlaybackState;
+			SSmtcCandidate Candidate;
+			Candidate.m_Session = Session;
+			Candidate.m_Identity = Session.as<winrt::Windows::Foundation::IUnknown>();
+			Candidate.m_Source = winrt::to_string(Session.SourceAppUserModelId());
+			Candidate.m_PlaybackInfo = Session.GetPlaybackInfo();
+			if(!Candidate.m_PlaybackInfo)
+				return Candidate;
+
+			switch(Candidate.m_PlaybackInfo.PlaybackStatus())
+			{
+			case EStatus::Closed:
+				Candidate.m_Activity = ESessionActivity::CLOSED;
+				break;
+			case EStatus::Playing:
+			{
+				Candidate.m_PlaybackState = EPlaybackState::Playing;
+				const auto Rate = Candidate.m_PlaybackInfo.PlaybackRate();
+				const double Value = Rate ? Rate.Value() : 1.0;
+				Candidate.m_PlaybackRate = std::isfinite(Value) ? std::max(0.0, Value) : 0.0;
+				Candidate.m_PlayingTimeline = ReadSmtcTimeline(Session);
+				Candidate.m_Activity = SmtcPlayingActivity(*Candidate.m_PlayingTimeline, NowUtc, Candidate.m_PlaybackRate);
+				break;
+			}
+			case EStatus::Paused:
+				Candidate.m_PlaybackState = EPlaybackState::Paused;
+				Candidate.m_Activity = ESessionActivity::PAUSED;
+				break;
+			case EStatus::Stopped:
+				Candidate.m_PlaybackState = EPlaybackState::Stopped;
+				Candidate.m_Activity = ESessionActivity::STOPPED;
+				break;
+			default:
+				break;
+			}
+			return Candidate;
+		}
+		catch(const winrt::hresult_error &)
+		{
+			// 该会话可能已从列表消失，继续评估其余会话。
+			return std::nullopt;
+		}
+	}
+
+	struct SSmtcSessionEvents
+	{
+		TSmtcSession m_Session;
+		winrt::Windows::Foundation::IUnknown m_Identity;
+		std::string m_Source;
+		std::optional<winrt::event_token> m_Media;
+		std::optional<winrt::event_token> m_Playback;
+		std::optional<winrt::event_token> m_Timeline;
+
+		SSmtcSessionEvents(const SSmtcCandidate &Candidate, const std::shared_ptr<CSmtcWakeup> &pWakeup) :
+			m_Session(Candidate.m_Session),
+			m_Identity(Candidate.m_Identity),
+			m_Source(Candidate.m_Source)
+		{
+			m_Media = TrySubscribeSmtcEvent([&] {
+				return m_Session.MediaPropertiesChanged([pWakeup](const auto &, const auto &) { pWakeup->Notify(true); });
+			});
+			const auto Notify = [pWakeup](const auto &, const auto &) { pWakeup->Notify(); };
+			m_Playback = TrySubscribeSmtcEvent([&] { return m_Session.PlaybackInfoChanged(Notify); });
+			m_Timeline = TrySubscribeSmtcEvent([&] { return m_Session.TimelinePropertiesChanged(Notify); });
+		}
+
+		SSmtcSessionEvents(const SSmtcSessionEvents &) = delete;
+		SSmtcSessionEvents &operator=(const SSmtcSessionEvents &) = delete;
+
+		~SSmtcSessionEvents()
+		{
+			if(m_Media)
+				m_Session.MediaPropertiesChanged(*m_Media);
+			if(m_Playback)
+				m_Session.PlaybackInfoChanged(*m_Playback);
+			if(m_Timeline)
+				m_Session.TimelinePropertiesChanged(*m_Timeline);
+		}
+	};
+
+	int ReadSmtcSessions(const TSmtcManager &Manager, std::vector<SSmtcCandidate> &vCandidates, std::vector<int> &vPriorities)
+	{
+		TSmtcSession Current{nullptr};
+		winrt::Windows::Foundation::IUnknown CurrentIdentity{nullptr};
+		std::string CurrentSource;
+		try
+		{
+			Current = Manager.GetCurrentSession();
+			if(Current)
+			{
+				CurrentIdentity = Current.as<winrt::Windows::Foundation::IUnknown>();
+				CurrentSource = winrt::to_string(Current.SourceAppUserModelId());
+			}
+		}
+		catch(const winrt::hresult_error &)
+		{
+			Current = nullptr;
+		}
+
+		const int64_t NowUtc = winrt::clock::now().time_since_epoch().count();
+		int CurrentIndex = -1;
+		const auto AddCandidate = [&](const TSmtcSession &Session) {
+			if(auto Candidate = ReadSmtcCandidate(Session, NowUtc))
+			{
+				const int Priority = SessionActivityPriority(Candidate->m_Activity, true);
+				if(Priority < 0)
+					return;
+				if(SameSmtcSession(winrt::get_abi(CurrentIdentity), CurrentSource, winrt::get_abi(Candidate->m_Identity), Candidate->m_Source))
+					CurrentIndex = static_cast<int>(vCandidates.size());
+				vPriorities.push_back(Priority);
+				vCandidates.push_back(std::move(*Candidate));
+			}
+		};
+		try
+		{
+			if(const auto Sessions = Manager.GetSessions())
+			{
+				vCandidates.reserve(Sessions.Size());
+				vPriorities.reserve(Sessions.Size());
+				for(const auto &Session : Sessions)
+					AddCandidate(Session);
+			}
+		}
+		catch(const winrt::hresult_error &)
+		{
+			// 系统当前会话仍可单独读取。
+		}
+		if(CurrentIndex < 0)
+			AddCandidate(Current);
+		return CurrentIndex;
+	}
+
+	struct SSmtcMediaProperties
+	{
+		TSmtcProperties m_Properties;
+		SMediaText m_Text;
+	};
+
+	std::optional<SSmtcMediaProperties> ReadSmtcMediaProperties(const SSmtcCandidate &Candidate, const std::atomic_bool &Stop)
+	{
+		try
+		{
+			const auto Operation = Candidate.m_Session.TryGetMediaPropertiesAsync();
+			if(!WaitForAsync(Operation, [&] { return Stop.load(std::memory_order_relaxed); }, 300ms))
+				return std::nullopt;
+			const auto Properties = Operation.GetResults();
+			if(!Properties)
+				return std::nullopt;
+
+			SMediaText Text{
+				TrimMediaText(winrt::to_string(Properties.Title())),
+				SelectMediaArtist(winrt::to_string(Properties.Artist()), winrt::to_string(Properties.AlbumArtist()), winrt::to_string(Properties.Subtitle())),
+				TrimMediaText(winrt::to_string(Properties.AlbumTitle()))};
+			ApplyAppleMusicMetadataFix(Candidate.m_Source.c_str(), Text.m_Artist, Text.m_Album);
+			if(Text.Empty())
+				return std::nullopt;
+			return SSmtcMediaProperties{Properties, std::move(Text)};
+		}
+		catch(const winrt::hresult_error &)
+		{
+			return std::nullopt;
+		}
+	}
+
+	void ApplySmtcPlayback(const SSmtcCandidate &Candidate, SPlainState &State, CTimelineGenerationTracker &TimelineTracker)
+	{
+		State.m_PlaybackState = Candidate.m_PlaybackState;
+		State.m_Playing = State.m_PlaybackState == CSystemMediaControls::EPlaybackState::Playing;
+		State.m_PlaybackRate = Candidate.m_PlaybackRate;
+		State.m_CanPlay = State.m_CanPause = State.m_CanPrev = State.m_CanNext = false;
+		try
+		{
+			if(const auto Controls = Candidate.m_PlaybackInfo ? Candidate.m_PlaybackInfo.Controls() : nullptr)
+			{
+				State.m_CanPlay = Controls.IsPlayEnabled();
+				State.m_CanPause = Controls.IsPauseEnabled();
+				State.m_CanPrev = Controls.IsPreviousEnabled();
+				State.m_CanNext = Controls.IsNextEnabled();
+			}
+		}
+		catch(const winrt::hresult_error &)
+		{
+			// 控件在读取期间消失时继续保留会话元数据。
+		}
+
+		const STimelineProperties Timeline = Candidate.m_PlayingTimeline ? *Candidate.m_PlayingTimeline : ReadSmtcTimeline(Candidate.m_Session);
+		const auto Snapshot = NormalizeTimelineProperties(Timeline, winrt::clock::now().time_since_epoch().count(), time_get_impl(), time_freq());
+		State.m_PositionMs = Snapshot.m_PositionMs;
+		State.m_DurationMs = Snapshot.m_DurationMs;
+		State.m_PositionUpdatedTick = Snapshot.m_PositionUpdatedTick;
+		State.m_TimelineGeneration = TimelineTracker.Update(Timeline);
+	}
+
+	bool DispatchSmtcCommands(CSystemMediaControls::SShared &Shared, const TSmtcSession &Session, const SPlainState &State, const std::atomic_bool &Stop)
+	{
+		CQmMediaCommandQueue::TBatch Commands;
+		{
+			const std::scoped_lock Lock(Shared.m_Mutex);
+			Shared.m_Commands.Take(Commands);
+		}
+		const auto pWakeup = Shared.m_pSmtcWakeup;
+		bool Issued = false;
+		for(const auto &Command : Commands)
+		{
+			if(Stop.load(std::memory_order_relaxed))
+				break;
+			if(Command.m_Generation != State.m_SessionGeneration || Command.m_SourceAppId != *State.m_pSourceAppId)
+				continue;
+			try
+			{
+				winrt::Windows::Foundation::IAsyncOperation<bool> Operation{nullptr};
+				switch(Command.m_Type)
+				{
+				case ECommand::Prev:
+					Operation = Session.TrySkipPreviousAsync();
+					break;
+				case ECommand::PlayPause:
+					Operation = Session.TryTogglePlayPauseAsync();
+					break;
+				case ECommand::Next:
+					Operation = Session.TrySkipNextAsync();
+					break;
+				}
+				Issued = true;
+				if(Operation)
+					Operation.Completed([pWakeup](const auto &, auto) { pWakeup->Notify(true); });
+			}
+			catch(const winrt::hresult_error &)
+			{
+				// 命令对应的会话可能已结束，下一次刷新将重新选源。
+			}
+		}
+		return Issued;
+	}
+
+	template<typename TStopRequested>
+	std::unique_ptr<SDecodedAlbumArt> ReadSmtcAlbumArt(const TSmtcProperties &Properties, TStopRequested StopRequested)
+	{
+		try
+		{
+			if(const auto Thumbnail = Properties.Thumbnail())
+				return PrepareAlbumArt(Thumbnail, StopRequested);
+		}
+		catch(const winrt::hresult_error &)
+		{
+			// 缩略图读取错误按尚未就绪处理。
+		}
+		return nullptr;
+	}
+}
+
 void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool &Stop)
 {
-	auto *pShared = Runtime.m_pShared.get();
+	using namespace SystemMediaControls;
+	using namespace std::chrono_literals;
 	struct CApartmentScope
 	{
 		CApartmentScope() { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
 		~CApartmentScope() { winrt::uninit_apartment(); }
 	} Apartment;
 
-	{
-		// Release WinRT objects before tearing down the apartment.
-		GlobalSystemMediaTransportControlsSessionManager Manager{nullptr};
-		GlobalSystemMediaTransportControlsSession Session{nullptr};
-		SPlainState State{};
-		bool HasMedia = false;
-		std::string AlbumArtKey;
-		SystemMediaControls::CTimelineGenerationTracker TimelineGenerationTracker;
-		CQmPlayerVolume PlayerVolume(Runtime.m_NextVolumeGeneration);
-		auto LastPropsUpdate = std::chrono::steady_clock::now() - std::chrono::seconds(2);
+	auto &Shared = *Runtime.m_pShared;
+	const auto pWakeup = Shared.m_pSmtcWakeup;
+	std::optional<SSmtcManagerEvents> ManagerEvents;
+	std::optional<SSmtcSessionEvents> SessionEvents;
+	winrt::Windows::Foundation::IUnknown Identity{nullptr};
+	SPlainState State{};
+	CSmtcMetadataRecovery MetadataRecovery;
+	CAlbumArtRefresh AlbumArt;
+	CTimelineGenerationTracker TimelineTracker;
+	CQmPlayerVolume PlayerVolume(Runtime.m_NextVolumeGeneration);
+	TSmtcTime NextPropertiesRead{};
+	const auto ClearSelection = [&] {
+		if(!State.m_pSourceAppId)
+			return;
+		ResetSmtcSharedState(Shared);
+		State = {};
+		Identity = nullptr;
+		MetadataRecovery.Reset();
+		AlbumArt = {};
+		TimelineTracker.Reset();
+		PlayerVolume.Reset();
+	};
 
-		while(!Stop)
+	const auto Refresh = [&](bool MediaPropertiesChanged) -> TSmtcTime {
+		if(!m_BackendEnabled.load(std::memory_order_relaxed))
 		{
-			try
-			{
-				if(!m_BackendEnabled.load(std::memory_order_relaxed))
-				{
-					PlayerVolume.Reset();
-					if(HasMedia)
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					std::this_thread::sleep_for(std::chrono::milliseconds(200));
-					continue;
-				}
-
-				if(!Manager)
-				{
-					try
-					{
-						const auto RequestOp = GlobalSystemMediaTransportControlsSessionManager::RequestAsync();
-						if(!WaitForAsync(RequestOp, Stop))
-						{
-							if(Stop.load(std::memory_order_relaxed))
-								break;
-							Manager = nullptr;
-						}
-						else
-						{
-							// NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-							Manager = RequestOp.GetResults();
-						}
-					}
-					catch(const winrt::hresult_error &)
-					{
-						Manager = nullptr;
-					}
-				}
-
-				if(!Manager)
-				{
-					if(HasMedia)
-					{
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					}
-					std::this_thread::sleep_for(std::chrono::milliseconds(500));
-					continue;
-				}
-
-				// 系统的「当前会话」不会因为浏览器视频停下就自动让位：它要等下一次媒体
-				// 事件（典型是切歌）才切换，于是会出现「网页早就停了还显示网页媒体」。
-				// 这里自己枚举会话按播放状态挑：正在播放 > 暂停 > 未知 > 停止/关闭，
-				// 同档才保留系统当前会话。时间轴停住的「假播放」按暂停参与选源。
-				const auto ScoreSession = [](const GlobalSystemMediaTransportControlsSession &Candidate, int64_t NowUtc100ns) {
-					using Activity = SystemMediaControls::ESessionActivity;
-					int Priority = SystemMediaControls::SessionActivityPriority(Activity::UNKNOWN);
-					try
-					{
-						const auto Info = Candidate.GetPlaybackInfo();
-						if(!Info)
-							return Priority;
-						const auto Status = Info.PlaybackStatus();
-						if(Status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
-						{
-							Priority = SystemMediaControls::SessionActivityPriority(Activity::PLAYING);
-							const auto Timeline = Candidate.GetTimelineProperties();
-							if(Timeline)
-							{
-								SystemMediaControls::STimelineProperties Properties;
-								Properties.m_Start100ns = Timeline.StartTime().count();
-								Properties.m_End100ns = Timeline.EndTime().count();
-								Properties.m_LastUpdatedUtc100ns = Timeline.LastUpdatedTime().time_since_epoch().count();
-								if(SystemMediaControls::MediaTimelineLooksStale(Properties, NowUtc100ns))
-									Priority = SystemMediaControls::SessionActivityPriority(Activity::PAUSED);
-							}
-						}
-						else if(Status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused)
-						{
-							Priority = SystemMediaControls::SessionActivityPriority(Activity::PAUSED);
-						}
-						else if(Status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Stopped ||
-							Status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed)
-						{
-							Priority = SystemMediaControls::SessionActivityPriority(Activity::STOPPED);
-						}
-					}
-					catch(const winrt::hresult_error &)
-					{
-					}
-					return Priority;
-				};
-				GlobalSystemMediaTransportControlsSession CurrentSession{nullptr};
-				try
-				{
-					CurrentSession = Manager.GetCurrentSession();
-				}
-				catch(const winrt::hresult_error &)
-				{
-					CurrentSession = nullptr;
-				}
-				Session = CurrentSession;
-				try
-				{
-					const auto Sessions = Manager.GetSessions();
-					constexpr int MAX_SESSION_CANDIDATES = 8;
-					// WinRT 会话对象没有默认构造函数，用 vector 而不是 std::array，
-					// 数量最多 8 个，reserve 后不会反复分配。
-					std::vector<GlobalSystemMediaTransportControlsSession> vSessions;
-					std::array<int, MAX_SESSION_CANDIDATES> aPriorities{};
-					const int CandidateCount = minimum(static_cast<int>(Sessions.Size()), MAX_SESSION_CANDIDATES);
-					vSessions.reserve(CandidateCount);
-					const int64_t NowUtc100ns = winrt::clock::now().time_since_epoch().count();
-					const std::string CurrentAppId = CurrentSession ? winrt::to_string(CurrentSession.SourceAppUserModelId()) : std::string();
-					int CurrentIndex = -1;
-					for(int i = 0; i < CandidateCount; ++i)
-					{
-						const auto &Candidate = Sessions.GetAt(i);
-						vSessions.push_back(Candidate);
-						if(!CurrentAppId.empty() && winrt::to_string(Candidate.SourceAppUserModelId()) == CurrentAppId)
-							CurrentIndex = i;
-						aPriorities[i] = ScoreSession(Candidate, NowUtc100ns);
-					}
-					const int Chosen = SystemMediaControls::PickMediaSession(aPriorities.data(), CandidateCount, CurrentIndex);
-					if(Chosen >= 0)
-						Session = vSessions[Chosen];
-				}
-				catch(const winrt::hresult_error &)
-				{
-					Session = CurrentSession;
-				}
-				if(!Session)
-				{
-					PlayerVolume.Reset();
-					if(HasMedia)
-					{
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					}
-					std::this_thread::sleep_for(std::chrono::milliseconds(200));
-					continue;
-				}
-
-				const auto PlaybackInfo = Session.GetPlaybackInfo();
-				if(!PlaybackInfo)
-				{
-					if(HasMedia)
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					std::this_thread::sleep_for(std::chrono::milliseconds(200));
-					continue;
-				}
-				const auto Controls = PlaybackInfo.Controls();
-				if(!Controls)
-				{
-					if(HasMedia)
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					std::this_thread::sleep_for(std::chrono::milliseconds(200));
-					continue;
-				}
-				State.m_CanPlay = Controls.IsPlayEnabled();
-				State.m_CanPause = Controls.IsPauseEnabled();
-				State.m_CanPrev = Controls.IsPreviousEnabled();
-				State.m_CanNext = Controls.IsNextEnabled();
-				const auto PlaybackStatus = PlaybackInfo.PlaybackStatus();
-				switch(PlaybackStatus)
-				{
-				case GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing:
-					State.m_PlaybackState = CSystemMediaControls::EPlaybackState::Playing;
-					break;
-				case GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused:
-					State.m_PlaybackState = CSystemMediaControls::EPlaybackState::Paused;
-					break;
-				case GlobalSystemMediaTransportControlsSessionPlaybackStatus::Stopped:
-				case GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed:
-					State.m_PlaybackState = CSystemMediaControls::EPlaybackState::Stopped;
-					break;
-				default:
-					State.m_PlaybackState = CSystemMediaControls::EPlaybackState::Unknown;
-					break;
-				}
-				State.m_Playing = State.m_PlaybackState == CSystemMediaControls::EPlaybackState::Playing;
-				const auto PlaybackRate = PlaybackInfo.PlaybackRate();
-				State.m_PlaybackRate = PlaybackRate ? std::max(0.0, PlaybackRate.Value()) : 1.0;
-				std::string SelectedAppId = winrt::to_string(Session.SourceAppUserModelId());
-				const bool SourceChanged = !State.m_pSourceAppId ||
-							   SystemMediaControls::MediaSourceChanged(State.m_pSourceAppId->c_str(), SelectedAppId.c_str());
-				TAlbumArtUpdate AlbumArtUpdate;
-				if(SourceChanged)
-				{
-					// 换来源后立即重读属性，旧播放器的文字和封面不能一起带过去。
-					State.m_pSourceAppId = std::make_shared<const std::string>(std::move(SelectedAppId));
-					str_copy(State.m_aSourceAppId, State.m_pSourceAppId->c_str(), sizeof(State.m_aSourceAppId));
-					ClearMediaDetails(State, AlbumArtKey, AlbumArtUpdate);
-					TimelineGenerationTracker.Reset();
-				}
-				const std::string &SourceAppId = *State.m_pSourceAppId;
-
-				auto Volume = PlayerVolume.Refresh(SourceAppId);
-				std::optional<QmMediaVolume::SRequest> VolumeRequest;
-				{
-					std::scoped_lock Lock(pShared->m_Mutex);
-					VolumeRequest = pShared->m_PendingVolume.Take(Volume.m_Generation);
-				}
-				if(VolumeRequest && Volume.m_Available &&
-					!Stop.load(std::memory_order_relaxed) && m_BackendEnabled.load(std::memory_order_relaxed))
-				{
-					PlayerVolume.SetVolume(VolumeRequest->m_Generation, VolumeRequest->m_Level);
-					Volume = PlayerVolume.Refresh(SourceAppId);
-				}
-				State.m_CanSetVolume = Volume.m_Available;
-				State.m_Volume = Volume.m_Level;
-				State.m_VolumeGeneration = Volume.m_Generation;
-				if(Volume.m_Generation != 0)
-					Runtime.m_NextVolumeGeneration = Volume.m_Generation + 1;
-
-				const auto Timeline = Session.GetTimelineProperties();
-				if(!Timeline)
-				{
-					if(HasMedia)
-						ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-					std::this_thread::sleep_for(std::chrono::milliseconds(200));
-					continue;
-				}
-				const int64_t TimelineReadTick = time_get_impl();
-				const auto TimelineObservedUtc = winrt::clock::now();
-				SystemMediaControls::STimelineProperties TimelineProperties;
-				TimelineProperties.m_Start100ns = Timeline.StartTime().count();
-				TimelineProperties.m_End100ns = Timeline.EndTime().count();
-				TimelineProperties.m_Position100ns = Timeline.Position().count();
-				TimelineProperties.m_LastUpdatedUtc100ns = Timeline.LastUpdatedTime().time_since_epoch().count();
-				const SystemMediaControls::STimelineSnapshot TimelineSnapshot = SystemMediaControls::NormalizeTimelineProperties(
-					TimelineProperties,
-					TimelineObservedUtc.time_since_epoch().count(),
-					TimelineReadTick,
-					time_freq());
-				State.m_PositionMs = TimelineSnapshot.m_PositionMs;
-				State.m_DurationMs = TimelineSnapshot.m_DurationMs;
-				State.m_PositionUpdatedTick = TimelineSnapshot.m_PositionUpdatedTick;
-				State.m_TimelineGeneration = TimelineGenerationTracker.Update(TimelineProperties);
-				HasMedia = true;
-
-				const auto Now = std::chrono::steady_clock::now();
-				if(SourceChanged || Now - LastPropsUpdate >= std::chrono::seconds(1))
-				{
-					LastPropsUpdate = Now;
-					try
-					{
-						const auto MediaPropsOp = Session.TryGetMediaPropertiesAsync();
-						if(!WaitForAsync(MediaPropsOp, Stop))
-						{
-							if(Stop.load(std::memory_order_relaxed))
-								break;
-							ClearMediaDetails(State, AlbumArtKey, AlbumArtUpdate);
-						}
-						else
-						{
-							const auto MediaProps = MediaPropsOp.GetResults();
-							if(!MediaProps)
-							{
-								ClearMediaDetails(State, AlbumArtKey, AlbumArtUpdate);
-							}
-							else
-							{
-								const std::string Title = winrt::to_string(MediaProps.Title());
-								std::string Artist = winrt::to_string(MediaProps.Artist());
-								std::string Album = winrt::to_string(MediaProps.AlbumTitle());
-								ApplyAppleMusicMetadataFix(SourceAppId.c_str(), Artist, Album);
-
-								if(!Title.empty())
-								{
-									str_copy(State.m_aTitle, Title.c_str(), sizeof(State.m_aTitle));
-								}
-								else
-								{
-									State.m_aTitle[0] = '\0';
-								}
-
-								if(!Artist.empty())
-								{
-									str_copy(State.m_aArtist, Artist.c_str(), sizeof(State.m_aArtist));
-								}
-								else
-								{
-									State.m_aArtist[0] = '\0';
-								}
-
-								if(!Album.empty())
-								{
-									str_copy(State.m_aAlbum, Album.c_str(), sizeof(State.m_aAlbum));
-								}
-								else
-								{
-									State.m_aAlbum[0] = '\0';
-								}
-
-								const bool HasText = !Title.empty() || !Artist.empty() || !Album.empty();
-								if(HasText)
-								{
-									bool UploadFailed;
-									{
-										std::scoped_lock Lock(pShared->m_Mutex);
-										UploadFailed = std::exchange(pShared->m_AlbumArtUploadFailed, false);
-									}
-									std::string NewKey = Title;
-									NewKey.push_back('\n');
-									NewKey.append(Artist);
-									NewKey.push_back('\n');
-									NewKey.append(Album);
-									SystemMediaControls::RefreshAlbumArt(AlbumArtKey, std::move(NewKey), UploadFailed, [&] {
-										const auto Thumbnail = MediaProps.Thumbnail();
-										AlbumArtUpdate.emplace(Thumbnail ? PrepareAlbumArt(Thumbnail, Stop) : nullptr);
-										return !Thumbnail || *AlbumArtUpdate != nullptr;
-									});
-								}
-								else
-								{
-									ClearMediaDetails(State, AlbumArtKey, AlbumArtUpdate);
-								}
-							}
-						}
-					}
-					catch(const winrt::hresult_error &)
-					{
-						ClearMediaDetails(State, AlbumArtKey, AlbumArtUpdate);
-					}
-				}
-
-				if(Stop.load(std::memory_order_relaxed))
-					break;
-				{
-					std::scoped_lock Lock(pShared->m_Mutex);
-					pShared->m_State = State;
-					pShared->m_HasMedia = HasMedia;
-					pShared->PublishAlbumArtUpdate(AlbumArtUpdate);
-				}
-
-				CQmMediaCommandQueue::TBatch Commands;
-				{
-					std::scoped_lock Lock(pShared->m_Mutex);
-					pShared->m_Commands.Take(Commands);
-				}
-				if(Session)
-				{
-					for(const auto &Command : Commands)
-					{
-						if(Stop.load(std::memory_order_relaxed))
-							break;
-						try
-						{
-							// 当前选中的播放会话可能与系统前台会话不同，按所选应用 id 分派。
-							if(!m_BackendEnabled.load(std::memory_order_relaxed) || Command.m_SourceAppId != SourceAppId)
-								continue;
-							switch(Command.m_Type)
-							{
-							case ECommand::Prev:
-								Session.TrySkipPreviousAsync();
-								break;
-							case ECommand::PlayPause:
-								Session.TryTogglePlayPauseAsync();
-								break;
-							case ECommand::Next:
-								Session.TrySkipNextAsync();
-								break;
-							}
-						}
-						catch(const winrt::hresult_error &)
-						{
-							continue;
-						}
-					}
-				}
-			}
-
-			catch(const winrt::hresult_error &)
-			{
-				PlayerVolume.Reset();
-				ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-			}
-			catch(...)
-			{
-				PlayerVolume.Reset();
-				ResetSharedState(pShared, State, HasMedia, AlbumArtKey);
-			}
-
-			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+			SessionEvents.reset();
+			ManagerEvents.reset();
+			ClearSelection();
+			return std::chrono::steady_clock::now() + 500ms;
 		}
+
+		if(!ManagerEvents)
+		{
+			const auto Request = TSmtcManager::RequestAsync();
+			if(!WaitForAsync(Request, [&] { return Stop.load(std::memory_order_relaxed); }))
+				return std::chrono::steady_clock::now() + 500ms;
+			const auto Manager = Request.GetResults();
+			if(!Manager)
+				return std::chrono::steady_clock::now() + 500ms;
+			ManagerEvents.emplace(Manager, pWakeup);
+		}
+
+		std::vector<SSmtcCandidate> vCandidates;
+		std::vector<int> vPriorities;
+		const int CurrentIndex = ReadSmtcSessions(ManagerEvents->m_Manager, vCandidates, vPriorities);
+		const auto Now = std::chrono::steady_clock::now();
+		bool ReloadArt;
+		{
+			const std::scoped_lock Lock(Shared.m_Mutex);
+			ReloadArt = std::exchange(Shared.m_AlbumArtRetryRequested, false);
+		}
+		if(MediaPropertiesChanged || ReloadArt)
+			AlbumArt.RequestProbe(Now, ReloadArt);
+
+		const auto IsSelected = [&](const SSmtcCandidate &Candidate) {
+			return State.m_pSourceAppId &&
+			       SameSmtcSession(winrt::get_abi(Identity), *State.m_pSourceAppId, winrt::get_abi(Candidate.m_Identity), Candidate.m_Source);
+		};
+		const int Count = static_cast<int>(vCandidates.size());
+		const int First = PickMediaSession(vPriorities.data(), Count, CurrentIndex);
+		const SSmtcCandidate *pSelected = nullptr;
+		std::optional<SSmtcMediaProperties> Media;
+		for(int Index = First; Index >= 0 && !Stop.load(std::memory_order_relaxed); Index = PickMediaSession(vPriorities.data(), Count, CurrentIndex))
+		{
+			const auto &Candidate = vCandidates[Index];
+			const bool SameSession = IsSelected(Candidate);
+			if(SameSession && !MediaPropertiesChanged && Now < NextPropertiesRead && !AlbumArt.ProbeDue(Now))
+			{
+				pSelected = &Candidate;
+				break;
+			}
+
+			Media = ReadSmtcMediaProperties(Candidate, Stop);
+			const auto Observed = std::chrono::steady_clock::now();
+			if(Media)
+			{
+				MetadataRecovery.Reset();
+				NextPropertiesRead = Observed + 1s;
+				pSelected = &Candidate;
+				break;
+			}
+
+			if(SameSession && MetadataRecovery.KeepCachedAfterFailure(Observed))
+			{
+				NextPropertiesRead = Observed + SMTC_METADATA_RETRY_DELAY;
+				if(AlbumArt.ProbeDue(Observed))
+					AlbumArt.FinishProbe(Observed, std::nullopt);
+				pSelected = &Candidate;
+				break;
+			}
+			vPriorities[Index] = SessionActivityPriority(Candidate.m_Activity, false);
+		}
+
+		if(Stop.load(std::memory_order_relaxed) || !m_BackendEnabled.load(std::memory_order_relaxed))
+			return std::chrono::steady_clock::now();
+		const SSmtcCandidate *pWatched = pSelected;
+		if(!pWatched && First >= 0)
+			pWatched = &vCandidates[First];
+		if(!pWatched)
+			SessionEvents.reset();
+		else if(!SessionEvents ||
+			!SameSmtcSession(winrt::get_abi(SessionEvents->m_Identity), SessionEvents->m_Source, winrt::get_abi(pWatched->m_Identity), pWatched->m_Source))
+		{
+			SessionEvents.reset();
+			SessionEvents.emplace(*pWatched, pWakeup);
+		}
+
+		if(!pSelected)
+		{
+			ClearSelection();
+			return std::chrono::steady_clock::now() + 500ms;
+		}
+
+		if(!IsSelected(*pSelected))
+		{
+			auto pSourceAppId = std::make_shared<const std::string>(pSelected->m_Source);
+			Identity = pSelected->m_Identity;
+			State = {};
+			State.m_pSourceAppId = std::move(pSourceAppId);
+			State.m_SessionGeneration = Runtime.m_NextSmtcSessionGeneration++;
+			str_copy(State.m_aSourceAppId, State.m_pSourceAppId->c_str());
+			TimelineTracker.Reset();
+			PlayerVolume.Reset();
+		}
+
+		TAlbumArtUpdate ArtUpdate;
+		if(Media)
+		{
+			str_copy(State.m_aTitle, Media->m_Text.m_Title.c_str());
+			str_copy(State.m_aArtist, Media->m_Text.m_Artist.c_str());
+			str_copy(State.m_aAlbum, Media->m_Text.m_Album.c_str());
+			if(AlbumArt.BeginTrack({State.m_SessionGeneration, Media->m_Text}, std::chrono::steady_clock::now()))
+				ArtUpdate.emplace();
+		}
+		ApplySmtcPlayback(*pSelected, State, TimelineTracker);
+
+		auto Volume = PlayerVolume.Refresh(*State.m_pSourceAppId);
+		std::optional<QmMediaVolume::SRequest> VolumeRequest;
+		{
+			const std::scoped_lock Lock(Shared.m_Mutex);
+			VolumeRequest = Shared.m_PendingVolume.Take(Volume.m_Generation);
+		}
+		if(VolumeRequest && Volume.m_Available &&
+			!Stop.load(std::memory_order_relaxed) && m_BackendEnabled.load(std::memory_order_relaxed))
+		{
+			PlayerVolume.SetVolume(VolumeRequest->m_Generation, VolumeRequest->m_Level);
+			Volume = PlayerVolume.Refresh(*State.m_pSourceAppId);
+		}
+		State.m_CanSetVolume = Volume.m_Available;
+		State.m_Volume = Volume.m_Level;
+		State.m_VolumeGeneration = Volume.m_Generation;
+		if(Volume.m_Generation != 0)
+			Runtime.m_NextVolumeGeneration = Volume.m_Generation + 1;
+
+		{
+			const std::scoped_lock Lock(Shared.m_Mutex);
+			Shared.m_State = State;
+			Shared.m_HasMedia = true;
+			Shared.PublishAlbumArtUpdate(ArtUpdate);
+		}
+
+		if(m_BackendEnabled.load(std::memory_order_relaxed) && DispatchSmtcCommands(Shared, pSelected->m_Session, State, Stop))
+		{
+			pWakeup->Notify(true);
+			return std::chrono::steady_clock::now();
+		}
+
+		// 先发布选源、时间轴和文字，缩略图慢时也能更新标题和响应控制。
+		if(Media && AlbumArt.ProbeDue(std::chrono::steady_clock::now()))
+		{
+			const auto ArtSuperseded = [&] {
+				return Stop.load(std::memory_order_relaxed) || !m_BackendEnabled.load(std::memory_order_relaxed) || pWakeup->HasMediaPropertiesChange();
+			};
+			auto pPrepared = ReadSmtcAlbumArt(Media->m_Properties, ArtSuperseded);
+			if(!ArtSuperseded())
+			{
+				const std::optional<SAlbumArtFingerprint> Fingerprint = pPrepared ? std::optional{pPrepared->m_Fingerprint} : std::nullopt;
+				if(AlbumArt.FinishProbe(std::chrono::steady_clock::now(), Fingerprint) == EAlbumArtProbeResult::PUBLISH)
+				{
+					TAlbumArtUpdate PreparedUpdate(std::in_place, std::move(pPrepared));
+					const std::scoped_lock Lock(Shared.m_Mutex);
+					Shared.PublishAlbumArtUpdate(PreparedUpdate);
+				}
+			}
+		}
+
+		return std::min(NextPropertiesRead, AlbumArt.NextProbe());
+	};
+
+	while(!Stop.load(std::memory_order_relaxed))
+	{
+		TSmtcTime NextRefresh;
+		try
+		{
+			NextRefresh = Refresh(pWakeup->TakeMediaPropertiesChange());
+		}
+		catch(...)
+		{
+			SessionEvents.reset();
+			ManagerEvents.reset();
+			ClearSelection();
+			NextRefresh = std::chrono::steady_clock::now() + 500ms;
+		}
+		if(!pWakeup->WaitUntil(NextRefresh))
+			break;
 	}
 }
 #endif
@@ -1681,8 +1928,12 @@ void CSystemMediaControls::OnShutdown()
 {
 	m_Initialized = false;
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	m_Worker.Stop();
 	m_BackendEnabled.store(false, std::memory_order_relaxed);
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	if(auto *pRuntime = Runtime())
+		pRuntime->m_pShared->m_pSmtcWakeup->Stop();
+#endif
+	m_Worker.Stop();
 #endif
 	m_HookRetry.Reset();
 	m_pNeteaseHook.reset();
@@ -1755,6 +2006,9 @@ void CSystemMediaControls::OnUpdate()
 			QmPerfLogStage("perf/system_media_controls", "netease_total", NeteaseTotalMs, true);
 	}
 	const bool BackendEnabled = g_Config.m_QmSmtcEnable != 0;
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	const bool BackendChanged = m_BackendEnabled.load(std::memory_order_relaxed) != BackendEnabled;
+#endif
 	m_BackendEnabled.store(BackendEnabled, std::memory_order_relaxed);
 	{
 		const int64_t Start = time_get_nanoseconds().count();
@@ -1774,15 +2028,37 @@ void CSystemMediaControls::OnUpdate()
 	if(!pShared || !pMainState)
 		return;
 
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	auto &Winrt = *pRuntime->m_pWinrt;
+	IGraphics *pGraphics = Graphics();
+	if(BackendChanged)
+		pShared->m_pSmtcWakeup->Notify();
+	if(pGraphics)
+	{
+		const uint32_t GraphicsVersion = pGraphics->GraphicsResourcesResetVersion();
+		if(Winrt.m_GraphicsResetVersion && *Winrt.m_GraphicsResetVersion != GraphicsVersion)
+		{
+			// 重建已释放旧资源，直接丢弃句柄。退出动画也不能再绑定上一代图形资源。
+			ClearAlbumArtLocal(*pMainState, nullptr);
+			Winrt.ClearOutgoingAlbumArt(nullptr);
+			pMainState->m_AlbumArtGeneration = ++m_AlbumArtGeneration;
+			if(BackendEnabled)
+				RequestAlbumArtRetry(*pShared);
+		}
+		Winrt.m_GraphicsResetVersion = GraphicsVersion;
+	}
+#endif
+
 	if(!BackendEnabled || !m_Worker.Running())
 	{
 		if(MainHasMedia())
 		{
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-			pRuntime->m_pWinrt->m_pSourceAppId.reset();
+			Winrt.m_pSourceAppId.reset();
+			Winrt.ClearOutgoingAlbumArt(pGraphics);
 			// 快速关闭再打开时，后台可能还保留当前曲目的封面缓存键。
 			if(!BackendEnabled && (pMainState->m_AlbumArt.IsValid() || pMainState->m_AlbumArtCircular.IsValid()))
-				RequestAlbumArtRetry(pShared);
+				RequestAlbumArtRetry(*pShared);
 #endif
 			ClearState(*pMainState, Graphics());
 			SetMainHasMedia(false);
@@ -1793,7 +2069,6 @@ void CSystemMediaControls::OnUpdate()
 	SPlainState SharedState{};
 	bool HasMedia = false;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	IGraphics *pGraphics = Graphics();
 	TAlbumArtUpdate AlbumArtUpdate;
 #endif
 	{
@@ -1818,7 +2093,8 @@ void CSystemMediaControls::OnUpdate()
 			ClearState(*pMainState, Graphics());
 		SetMainHasMedia(false);
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		pRuntime->m_pWinrt->m_pSourceAppId.reset();
+		Winrt.m_pSourceAppId.reset();
+		Winrt.ClearOutgoingAlbumArt(pGraphics);
 #endif
 	}
 	else
@@ -1827,9 +2103,10 @@ void CSystemMediaControls::OnUpdate()
 		SetMainHasMedia(true);
 		ApplySharedState(SharedState, *pMainState);
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-		pRuntime->m_pWinrt->m_pSourceAppId = SharedState.m_pSourceAppId;
+		Winrt.m_pSourceAppId = SharedState.m_pSourceAppId;
+		pMainState->m_AlbumArtGeneration = m_AlbumArtGeneration;
 		if(pGraphics)
-			ApplyAlbumArtUpdate(pShared, AlbumArtUpdate, *pMainState, pGraphics, Client());
+			ApplyAlbumArtUpdate(*pShared, AlbumArtUpdate, Winrt, pGraphics, Client(), m_AlbumArtGeneration);
 #endif
 		const double ApplyMs = (double)(time_get_nanoseconds().count() - ApplyStart) * 1000.0 / time_freq();
 		if(ApplyMs >= 20.0)
@@ -1846,19 +2123,21 @@ void CSystemMediaControls::OnUpdate()
 bool CSystemMediaControls::GetStateSnapshot(SState &State) const
 {
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	if(!g_Config.m_QmSmtcEnable)
-	{
-		State = SState{};
-		return false;
-	}
-
-	if(const SState *pMainState = MainState(); m_Worker.Running() && pMainState != nullptr && MainHasMedia())
+	if(const auto *pMainState = ActiveState())
 	{
 		State = *pMainState;
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+		// 图形也可能在 OnUpdate 与读取快照之间重置。
+		if(const auto *pGraphics = Graphics(); pGraphics && Runtime()->m_pWinrt->m_GraphicsResetVersion != pGraphics->GraphicsResourcesResetVersion())
+			ClearAlbumArtLocal(State, nullptr);
+#endif
 		return true;
 	}
 #endif
 	State = SState{};
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	State.m_AlbumArtGeneration = m_AlbumArtGeneration;
+#endif
 	return false;
 }
 
@@ -1959,12 +2238,20 @@ void CSystemMediaControls::SubmitCommand(CQmMediaCommandQueue::ECommand Command)
 		if(!pFullSourceAppId)
 			return;
 		const char *pSourceAppId = pFullSourceAppId->c_str();
+		const uint64_t Generation = pMainState->m_SessionGeneration;
 #else
 		const char *pSourceAppId = pMainState->m_aSourceAppId;
+		const uint64_t Generation = pMainState->m_VolumeGeneration;
 #endif
 		auto *pShared = pRuntime->m_pShared.get();
-		std::scoped_lock Lock(pShared->m_Mutex);
-		pShared->m_Commands.TryEnqueue(Command, pSourceAppId, pMainState->m_VolumeGeneration);
+		{
+			const std::scoped_lock Lock(pShared->m_Mutex);
+			if(!pShared->m_Commands.TryEnqueue(Command, pSourceAppId, Generation))
+				return;
+		}
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+		pShared->m_pSmtcWakeup->Notify(true);
+#endif
 	}
 	catch(...)
 	{
@@ -1997,8 +2284,14 @@ void CSystemMediaControls::SetVolume(uint64_t Generation, float Volume)
 	if(!g_Config.m_QmSmtcEnable || !m_Worker.Running() || !pRuntime)
 		return;
 	auto *pShared = pRuntime->m_pShared.get();
-	std::scoped_lock Lock(pShared->m_Mutex);
-	if(pShared->m_HasMedia && pShared->m_State.m_CanSetVolume && pShared->m_State.m_VolumeGeneration == Generation)
+	{
+		const std::scoped_lock Lock(pShared->m_Mutex);
+		if(!pShared->m_HasMedia || !pShared->m_State.m_CanSetVolume || pShared->m_State.m_VolumeGeneration != Generation)
+			return;
 		pShared->m_PendingVolume.Set(Generation, Volume);
+	}
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	pShared->m_pSmtcWakeup->Notify();
+#endif
 #endif
 }

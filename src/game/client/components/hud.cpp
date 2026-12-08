@@ -966,10 +966,10 @@ namespace
 
 	// Rotation 为弧度，绕四边形中心旋转（QuadsSetRotation 的中心就是 quad 中心）；
 	// 封面是圆形贴图，转起来只是图案在转，轮廓不变。
-	void DrawTexturedQuad(IGraphics *pGraphics, IGraphics::CTextureHandle Texture, vec2 Center, float Radius, float Alpha = 1.0f, float Rotation = 0.0f)
+	bool DrawTexturedQuad(IGraphics *pGraphics, IGraphics::CTextureHandle Texture, vec2 Center, float Radius, float Alpha = 1.0f, float Rotation = 0.0f)
 	{
-		if(pGraphics == nullptr || !Texture.IsValid() || Radius <= 0.0f)
-			return;
+		if(pGraphics == nullptr || !Texture.IsValid() || Texture.IsNullTexture() || Radius <= 0.0f || !pGraphics->IsTextureHandleAllocated(Texture))
+			return false;
 
 		pGraphics->WrapClamp();
 		pGraphics->TextureSet(Texture);
@@ -982,6 +982,7 @@ namespace
 		pGraphics->QuadsSetRotation(0.0f);
 		pGraphics->WrapNormal();
 		pGraphics->TextureClear();
+		return true;
 	}
 
 	bool BuildSwapCountdownInfo(const CGameClient &GameClient, IClient &Client, int Dummy, const SSwapCountdownState &State, SSwapCountdownInfo &Out)
@@ -4096,6 +4097,7 @@ void CHud::RenderMediaIsland()
 	const int64_t AutoCollapseTicks = std::max<int64_t>(1, (int64_t)3000 * time_freq() / 1000);
 	const bool WasLyricsActive = AnimState.m_LyricsActive;
 	// bool MediaChanged = HasMediaState != AnimState.m_HasTrackIdentity;
+	EHudMediaIslandTrackUpdate TrackUpdate = EHudMediaIslandTrackUpdate::NONE;
 
 	if(HasMediaState)
 	{
@@ -4108,10 +4110,12 @@ void CHud::RenderMediaIsland()
 		TrackInput.m_HasBarColors = MediaState.m_AlbumArtGradient.m_HasBarColors;
 		TrackInput.m_aCoverGradient = MediaState.m_AlbumArtGradient.m_aStops;
 		TrackInput.m_HasCoverGradient = MediaState.m_AlbumArtGradient.m_Valid;
+		TrackInput.m_SessionGeneration = MediaState.m_SessionGeneration;
+		TrackInput.m_AlbumArtGeneration = MediaState.m_AlbumArtGeneration;
 		TrackInput.m_Cover = MediaState.m_AlbumArtCircular;
 		TrackInput.m_HasCover = MediaState.m_AlbumArtCircular.IsValid() && !MediaState.m_AlbumArtCircular.IsNullTexture();
 		TrackInput.m_DurationMs = MediaState.m_DurationMs;
-		const EHudMediaIslandTrackUpdate TrackUpdate = QmHudMediaIslandUpdateTrackSnapshots(
+		TrackUpdate = QmHudMediaIslandUpdateTrackSnapshots(
 			AnimState.m_CurrentTrack,
 			AnimState.m_OutgoingTrack,
 			AnimState.m_HasTrackIdentity,
@@ -4455,36 +4459,44 @@ void CHud::RenderMediaIsland()
 		AnimState.m_LayoutInitialized = true;
 	}
 
+	const bool KeepCoverExit = TrackUpdate == EHudMediaIslandTrackUpdate::COVER_ARRIVED_DURING_FADE;
+	if(AnimState.m_TrackTransitionNeedsNodeReset || TrackUpdate == EHudMediaIslandTrackUpdate::COVER_CHANGED || KeepCoverExit)
+	{
+		if(!KeepCoverExit)
+		{
+			const float CurrentCoverAlpha = AnimRuntime.GetValue(CoverInNode, EUiAnimProperty::ALPHA, 1.0f);
+			const float CurrentCoverScale = AnimRuntime.GetValue(CoverInNode, EUiAnimProperty::SCALE, 1.0f);
+			SetUiPresentationStateValue(AnimRuntime, CoverOutNode, EUiAnimProperty::ALPHA, CurrentCoverAlpha);
+			SetUiPresentationStateValue(AnimRuntime, CoverOutNode, EUiAnimProperty::SCALE, CurrentCoverScale);
+			AnimState.m_TargetCoverOutAlpha = CurrentCoverAlpha;
+			AnimState.m_TargetCoverOutScale = CurrentCoverScale;
+		}
+		SetUiPresentationStateValue(AnimRuntime, CoverInNode, EUiAnimProperty::ALPHA, 0.0f);
+		SetUiPresentationStateValue(AnimRuntime, CoverInNode, EUiAnimProperty::SCALE, CoverEnterScale);
+		AnimState.m_TargetCoverInAlpha = 0.0f;
+		AnimState.m_TargetCoverInScale = CoverEnterScale;
+	}
+
 	if(AnimState.m_TrackTransitionNeedsNodeReset)
 	{
-		const float CurrentCoverAlpha = AnimRuntime.GetValue(CoverInNode, EUiAnimProperty::ALPHA, 1.0f);
-		const float CurrentCoverScale = AnimRuntime.GetValue(CoverInNode, EUiAnimProperty::SCALE, 1.0f);
 		const float CurrentTitleAlpha = AnimRuntime.GetValue(TrackTitleInNode, EUiAnimProperty::ALPHA, 1.0f);
 		const float CurrentTitleOffset = AnimRuntime.GetValue(TrackTitleInNode, EUiAnimProperty::POS_X, 0.0f);
 		const float CurrentMetaAlpha = AnimRuntime.GetValue(TrackMetaInNode, EUiAnimProperty::ALPHA, 1.0f);
 		const float CurrentMetaOffset = AnimRuntime.GetValue(TrackMetaInNode, EUiAnimProperty::POS_X, 0.0f);
 
-		SetUiPresentationStateValue(AnimRuntime, CoverOutNode, EUiAnimProperty::ALPHA, CurrentCoverAlpha);
-		SetUiPresentationStateValue(AnimRuntime, CoverOutNode, EUiAnimProperty::SCALE, CurrentCoverScale);
 		SetUiPresentationStateValue(AnimRuntime, TrackTitleOutNode, EUiAnimProperty::ALPHA, CurrentTitleAlpha);
 		SetUiPresentationStateValue(AnimRuntime, TrackTitleOutNode, EUiAnimProperty::POS_X, CurrentTitleOffset);
 		SetUiPresentationStateValue(AnimRuntime, TrackMetaOutNode, EUiAnimProperty::ALPHA, CurrentMetaAlpha);
 		SetUiPresentationStateValue(AnimRuntime, TrackMetaOutNode, EUiAnimProperty::POS_X, CurrentMetaOffset);
-		SetUiPresentationStateValue(AnimRuntime, CoverInNode, EUiAnimProperty::ALPHA, 0.0f);
-		SetUiPresentationStateValue(AnimRuntime, CoverInNode, EUiAnimProperty::SCALE, CoverEnterScale);
 		SetUiPresentationStateValue(AnimRuntime, TrackTitleInNode, EUiAnimProperty::ALPHA, 0.0f);
 		SetUiPresentationStateValue(AnimRuntime, TrackTitleInNode, EUiAnimProperty::POS_X, TrackTextOffset);
 		SetUiPresentationStateValue(AnimRuntime, TrackMetaInNode, EUiAnimProperty::ALPHA, 0.0f);
 		SetUiPresentationStateValue(AnimRuntime, TrackMetaInNode, EUiAnimProperty::POS_X, TrackTextOffset);
 
-		AnimState.m_TargetCoverOutAlpha = CurrentCoverAlpha;
-		AnimState.m_TargetCoverOutScale = CurrentCoverScale;
 		AnimState.m_TargetTrackTitleOutAlpha = CurrentTitleAlpha;
 		AnimState.m_TargetTrackTitleOutOffset = CurrentTitleOffset;
 		AnimState.m_TargetTrackMetaOutAlpha = CurrentMetaAlpha;
 		AnimState.m_TargetTrackMetaOutOffset = CurrentMetaOffset;
-		AnimState.m_TargetCoverInAlpha = 0.0f;
-		AnimState.m_TargetCoverInScale = CoverEnterScale;
 		AnimState.m_TargetTrackTitleInAlpha = 0.0f;
 		AnimState.m_TargetTrackTitleInOffset = TrackTextOffset;
 		AnimState.m_TargetTrackMetaInAlpha = 0.0f;
@@ -5073,11 +5085,8 @@ void CHud::RenderMediaIsland()
 			return;
 
 		const float CoverDrawRadius = CoverRadius * std::max(0.01f, Scale);
-		if(Track.m_HasCover && Track.m_Cover.IsValid())
-		{
-			DrawTexturedQuad(Graphics(), Track.m_Cover, CoverCenter, CoverDrawRadius, Alpha, CoverSpinAngle);
+		if(Track.m_HasCover && DrawTexturedQuad(Graphics(), Track.m_Cover, CoverCenter, CoverDrawRadius, Alpha, CoverSpinAngle))
 			return;
-		}
 
 		DrawSmoothCircle(Graphics(), CoverCenter, CoverDrawRadius, ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f * Alpha));
 		const float PlaceholderFontSize = MetaFontSize * Scale;

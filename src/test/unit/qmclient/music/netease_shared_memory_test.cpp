@@ -121,10 +121,3 @@ TEST(NeteaseSharedMemory, HookRefreshCadenceUsesElapsedTimeNotMainLoopFrames)
 	EXPECT_TRUE(SystemMediaControls::ShouldRefreshNeteaseHookSnapshot(10, 0, true, Interval));
 	EXPECT_TRUE(SystemMediaControls::ShouldRefreshNeteaseHookSnapshot(9, 10, true, Interval));
 }
-
-TEST(NeteaseSharedMemory, SmtcSourceChangesForceImmediateMetadataRefresh)
-{
-	EXPECT_TRUE(SystemMediaControls::MediaSourceChanged("cloudmusic.exe", "chrome.exe"));
-	EXPECT_TRUE(SystemMediaControls::MediaSourceChanged("", "cloudmusic.exe"));
-	EXPECT_FALSE(SystemMediaControls::MediaSourceChanged("cloudmusic.exe", "cloudmusic.exe"));
-}

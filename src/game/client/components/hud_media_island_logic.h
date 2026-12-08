@@ -277,6 +277,8 @@ struct SHudMediaIslandTrackInput
 	const char *m_pTitle = "";
 	const char *m_pArtist = "";
 	const char *m_pAlbum = "";
+	uint64_t m_SessionGeneration = 0;
+	uint64_t m_AlbumArtGeneration = 0;
 	IGraphics::CTextureHandle m_Cover;
 	bool m_HasCover = false;
 	int64_t m_DurationMs = 0;
@@ -284,6 +286,8 @@ struct SHudMediaIslandTrackInput
 	bool m_HasCoverGradient = false;
 	std::array<ColorRGBA, 7> m_aBarColors{};
 	bool m_HasBarColors = false;
+
+	bool HasValidCover() const { return m_HasCover && m_Cover.IsValid() && !m_Cover.IsNullTexture(); }
 };
 
 struct SHudMediaIslandTrackSnapshot
@@ -291,6 +295,8 @@ struct SHudMediaIslandTrackSnapshot
 	char m_aTitle[128] = {};
 	char m_aArtist[128] = {};
 	char m_aAlbum[128] = {};
+	uint64_t m_SessionGeneration = 0;
+	uint64_t m_AlbumArtGeneration = 0;
 	IGraphics::CTextureHandle m_Cover;
 	bool m_HasCover = false;
 	int64_t m_DurationMs = 0;
@@ -304,7 +310,9 @@ struct SHudMediaIslandTrackSnapshot
 		m_aTitle[0] = '\0';
 		m_aArtist[0] = '\0';
 		m_aAlbum[0] = '\0';
-		m_Cover = IGraphics::CTextureHandle();
+		m_SessionGeneration = 0;
+		m_AlbumArtGeneration = 0;
+		m_Cover.Invalidate();
 		m_aBarColors = {};
 		m_HasBarColors = false;
 		m_aCoverGradient = {};
@@ -322,9 +330,22 @@ struct SHudMediaIslandTrackSnapshot
 		m_HasBarColors = Input.m_HasBarColors;
 		m_aCoverGradient = Input.m_aCoverGradient;
 		m_HasCoverGradient = Input.m_HasCoverGradient;
+		m_SessionGeneration = Input.m_SessionGeneration;
+		m_AlbumArtGeneration = Input.m_AlbumArtGeneration;
 		m_Cover = Input.m_Cover;
-		m_HasCover = Input.m_HasCover && Input.m_Cover.IsValid();
+		m_HasCover = Input.HasValidCover();
 		m_DurationMs = Input.m_DurationMs;
+	}
+
+	void CopyCoverFrom(const SHudMediaIslandTrackSnapshot &Track)
+	{
+		m_AlbumArtGeneration = Track.m_AlbumArtGeneration;
+		m_Cover = Track.m_Cover;
+		m_HasCover = Track.m_HasCover;
+		m_aCoverGradient = Track.m_aCoverGradient;
+		m_HasCoverGradient = Track.m_HasCoverGradient;
+		m_aBarColors = Track.m_aBarColors;
+		m_HasBarColors = Track.m_HasBarColors;
 	}
 
 	bool HasMeaningfulIdentity() const
@@ -338,6 +359,8 @@ enum class EHudMediaIslandTrackUpdate
 	NONE,
 	FIRST_IDENTITY,
 	TRACK_CHANGED,
+	COVER_CHANGED,
+	COVER_ARRIVED_DURING_FADE,
 };
 
 inline bool QmHudMediaIslandShouldRevealTrackDetails(
@@ -1545,28 +1568,22 @@ inline float QmHudTopEffectY(float DefaultY, float EffectHeight, float EffectLef
 	return std::max(DefaultY, IslandBottom + Gap);
 }
 
-inline bool QmHudMediaIslandTrackChanged(const SHudMediaIslandTrackSnapshot &Current, const SHudMediaIslandTrackInput &Next)
-{
-	if(!Current.HasMeaningfulIdentity())
-		return false;
-
-	const char *pNextTitle = Next.m_pTitle != nullptr ? Next.m_pTitle : "";
-	const char *pNextArtist = Next.m_pArtist != nullptr ? Next.m_pArtist : "";
-	const char *pNextAlbum = Next.m_pAlbum != nullptr ? Next.m_pAlbum : "";
-	const bool HasComparableTitle = Current.m_aTitle[0] != '\0' && pNextTitle[0] != '\0';
-	const bool HasComparableArtist = Current.m_aArtist[0] != '\0' && pNextArtist[0] != '\0';
-	const bool HasComparableAlbum = Current.m_aAlbum[0] != '\0' && pNextAlbum[0] != '\0';
-
-	return (HasComparableTitle && str_comp(Current.m_aTitle, pNextTitle) != 0) ||
-	       (HasComparableArtist && str_comp(Current.m_aArtist, pNextArtist) != 0) ||
-	       (HasComparableAlbum && str_comp(Current.m_aAlbum, pNextAlbum) != 0);
-}
-
 inline bool QmHudMediaIslandTrackInputHasMeaningfulIdentity(const SHudMediaIslandTrackInput &Input)
 {
 	return (Input.m_pTitle != nullptr && Input.m_pTitle[0] != '\0') ||
 	       (Input.m_pArtist != nullptr && Input.m_pArtist[0] != '\0') ||
 	       (Input.m_pAlbum != nullptr && Input.m_pAlbum[0] != '\0');
+}
+
+inline bool QmHudMediaIslandTrackChanged(const SHudMediaIslandTrackSnapshot &Current, const SHudMediaIslandTrackInput &Next)
+{
+	if(!Current.HasMeaningfulIdentity() || !QmHudMediaIslandTrackInputHasMeaningfulIdentity(Next))
+		return false;
+
+	return Current.m_SessionGeneration != Next.m_SessionGeneration ||
+	       str_comp(Current.m_aTitle, Next.m_pTitle ? Next.m_pTitle : "") != 0 ||
+	       str_comp(Current.m_aArtist, Next.m_pArtist ? Next.m_pArtist : "") != 0 ||
+	       str_comp(Current.m_aAlbum, Next.m_pAlbum ? Next.m_pAlbum : "") != 0;
 }
 
 inline EHudMediaIslandTrackUpdate QmHudMediaIslandUpdateTrackSnapshots(
@@ -1590,11 +1607,26 @@ inline EHudMediaIslandTrackUpdate QmHudMediaIslandUpdateTrackSnapshots(
 		return EHudMediaIslandTrackUpdate::FIRST_IDENTITY;
 	}
 
+	if(!QmHudMediaIslandTrackInputHasMeaningfulIdentity(Next))
+		return EHudMediaIslandTrackUpdate::NONE;
+
 	if(!QmHudMediaIslandTrackChanged(Current, Next))
 	{
-		if(QmHudMediaIslandTrackInputHasMeaningfulIdentity(Next))
+		const bool CoverChanged = Current.m_AlbumArtGeneration != Next.m_AlbumArtGeneration &&
+					  (Current.m_HasCover || Next.HasValidCover());
+		if(!CoverChanged)
+		{
 			Current.SetFrom(Next);
-		return EHudMediaIslandTrackUpdate::NONE;
+			return EHudMediaIslandTrackUpdate::NONE;
+		}
+
+		// 封面在切歌动画中到达时，继续淡出上一首的封面。
+		const bool KeepOutgoingCover = TrackTransitionActive && Outgoing.m_HasCover && !Current.m_HasCover;
+		if(!KeepOutgoingCover)
+			Outgoing.CopyCoverFrom(Current);
+		Current.SetFrom(Next);
+		TrackTransitionActive = true;
+		return KeepOutgoingCover ? EHudMediaIslandTrackUpdate::COVER_ARRIVED_DURING_FADE : EHudMediaIslandTrackUpdate::COVER_CHANGED;
 	}
 
 	Outgoing = Current;

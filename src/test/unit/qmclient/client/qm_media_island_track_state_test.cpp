@@ -7,6 +7,7 @@
 #include <game/client/components/tclient/pet.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 #include <algorithm>
 #include <array>
@@ -15,6 +16,12 @@
 
 namespace
 {
+	class CHandleFactory : public CIconBenchmarkGraphics
+	{
+	public:
+		using IGraphics::CreateTextureHandle;
+	};
+
 	SHudMediaIslandTrackInput Track(const char *pTitle, const char *pArtist = "", const char *pAlbum = "")
 	{
 		SHudMediaIslandTrackInput Input;
@@ -110,6 +117,95 @@ TEST(QmHudMediaIslandLogic, TitleChangeWithEmptyArtistStillCountsAsTrackChange)
 	Current.SetFrom(Track("Song A"));
 
 	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Track("Song B")));
+}
+
+TEST(QmHudMediaIslandLogic, DroppingANonemptyFieldChangesTrackIdentity)
+{
+	SHudMediaIslandTrackSnapshot Current;
+	Current.SetFrom(Track("Title", "Artist", "Album"));
+	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Track("Title", "", "Album")));
+	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Track("Title", "Artist")));
+}
+
+TEST(QmHudMediaIslandLogic, SwitchingBetweenTitleAndArtistOnlyChangesTrackIdentity)
+{
+	SHudMediaIslandTrackSnapshot Current;
+	Current.SetFrom(Track("Title"));
+	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Track("", "Artist")));
+	Current.SetFrom(Track("", "Artist"));
+	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Track("Title")));
+}
+
+TEST(QmHudMediaIslandLogic, ChangingSameAppTabsWithIdenticalTextStillChangesTrack)
+{
+	SHudMediaIslandTrackSnapshot Current;
+	auto Input = Track("Title", "Artist");
+	Input.m_SessionGeneration = 1;
+	Current.SetFrom(Input);
+	Input.m_SessionGeneration = 2;
+	EXPECT_TRUE(QmHudMediaIslandTrackChanged(Current, Input));
+}
+
+TEST(QmHudMediaIslandLogic, LateCoverStartsAnArtTransitionWithoutRevealingTrackDetails)
+{
+	SHudMediaIslandTrackSnapshot Current;
+	SHudMediaIslandTrackSnapshot Outgoing;
+	bool HasIdentity = false;
+	bool TransitionActive = false;
+	bool NeedsNodeReset = false;
+	int64_t StartTick = 0;
+	auto Input = Track("Song");
+	ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 100, Input);
+
+	CHandleFactory Graphics;
+	Input.m_AlbumArtGeneration = 1;
+	Input.m_Cover = Graphics.CreateTextureHandle(1, 1);
+	Input.m_HasCover = true;
+	const auto Update = ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 200, Input);
+
+	EXPECT_EQ(Update, EHudMediaIslandTrackUpdate::COVER_CHANGED);
+	EXPECT_TRUE(TransitionActive);
+	EXPECT_FALSE(NeedsNodeReset);
+	EXPECT_EQ(StartTick, 0);
+	EXPECT_EQ(Current.m_AlbumArtGeneration, 1u);
+	EXPECT_EQ(Outgoing.m_AlbumArtGeneration, 0u);
+	EXPECT_FALSE(QmHudMediaIslandShouldRevealTrackDetails(Update, true, true));
+	EXPECT_EQ(ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 220, Input),
+		EHudMediaIslandTrackUpdate::NONE);
+}
+
+TEST(QmHudMediaIslandLogic, CoverArrivingMidFadePreservesTheOutgoingCoverAndTitle)
+{
+	CHandleFactory Graphics;
+	SHudMediaIslandTrackSnapshot Current;
+	SHudMediaIslandTrackSnapshot Outgoing;
+	bool HasIdentity = false;
+	bool TransitionActive = false;
+	bool NeedsNodeReset = false;
+	int64_t StartTick = 0;
+	auto First = Track("First");
+	First.m_AlbumArtGeneration = 1;
+	First.m_Cover = Graphics.CreateTextureHandle(10, 1);
+	First.m_HasCover = true;
+	ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 100, First);
+
+	auto Next = Track("Next");
+	Next.m_AlbumArtGeneration = 2;
+	ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 200, Next);
+	NeedsNodeReset = false;
+
+	Next.m_AlbumArtGeneration = 3;
+	Next.m_Cover = Graphics.CreateTextureHandle(11, 1);
+	Next.m_HasCover = true;
+	const auto Update = ApplyTrack(Current, Outgoing, HasIdentity, TransitionActive, NeedsNodeReset, StartTick, 220, Next);
+
+	EXPECT_EQ(Update, EHudMediaIslandTrackUpdate::COVER_ARRIVED_DURING_FADE);
+	EXPECT_EQ(Outgoing.m_Cover.Id(), 10);
+	EXPECT_STREQ(Outgoing.m_aTitle, "First");
+	EXPECT_EQ(Current.m_Cover.Id(), 11);
+	EXPECT_EQ(StartTick, 200);
+	EXPECT_FALSE(NeedsNodeReset);
+	EXPECT_FALSE(QmHudMediaIslandShouldRevealTrackDetails(Update, true, true));
 }
 
 TEST(QmHudMediaIslandLogic, SameTrackRefreshDoesNotRestartTransition)
