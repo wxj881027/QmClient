@@ -630,7 +630,7 @@ void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)
 	m_MapPreviewPanel.Open(ui_widget::ControlContext(Ui()), &m_MapPreviewPopupContext, Target);
 }
 
-void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated)
+void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated, float EntryAlpha)
 {
 	static CListBox s_ListBox;
 	static CQmBrowserHeaderGesture s_HeaderGesture;
@@ -644,12 +644,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	bool ResetColumnWidths = false;
 	// 上次保存的服务器地址只用于高亮，启动后保持顶部；用户选择和键盘导航再显式定位。
 	s_ListBox.SuppressInitialSelectionScroll();
-	static int s_LastRestartSeq = -1;
-	if(s_LastRestartSeq != m_BrowserListEntryRestartSeq)
-	{
-		s_ListBox.RestartEntryAnimation();
-		s_LastRestartSeq = m_BrowserListEntryRestartSeq;
-	}
 
 	// 难度排序依赖客户端注入的目录（引擎侧没有星级/分数数据）。首次渲染列表时
 	// 注入一次，并补偿启动期已持久化的难度排序——注入前的 Sort 只能拿到 -1。
@@ -894,7 +888,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const bool HeaderStale = s_LastHeaderTime != 0 && HeaderNow - s_LastHeaderTime > 2 * time_freq();
 	SQmBrowserHeaderGestureState HeaderState;
 	HeaderState.m_Interactive = HeaderInteractive;
-	HeaderState.m_RestartChanged = s_LastHeaderRestartSeq != m_BrowserListEntryRestartSeq;
+	HeaderState.m_RestartChanged = s_LastHeaderRestartSeq != m_BrowserPageChangeSeq;
 	HeaderState.m_Stale = HeaderStale;
 	HeaderState.m_ResizeActive = ResizeColumn >= 0;
 	HeaderState.m_ActiveItemOwned = ResizeColumn >= 0 && Ui()->IsActiveItem(pResizeId);
@@ -908,7 +902,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		s_ReorderInsertSlot = -1;
 	}
 	s_LastHeaderTime = HeaderNow;
-	s_LastHeaderRestartSeq = m_BrowserListEntryRestartSeq;
+	s_LastHeaderRestartSeq = m_BrowserPageChangeSeq;
 
 	// 可用宽度包含所有列与间隙；窗口过窄时仅裁剪文字，字号保持不变。
 	Headers.w = std::max(0.0f, Headers.w);
@@ -1461,7 +1455,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	s_ListBox.SetContainerPadding(ui_token::list::ContainerPadding(BrowserRowStep));
 	const int ServerVisibleRows = maximum(1, (int)std::floor(std::max(0.0f, View.h - 2.0f * ui_token::list::ContainerPadding(BrowserRowStep)) / BrowserRowStep));
 	s_ListBox.SetVisibleRowRange(1, ServerVisibleRows);
-	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false);
+	s_ListBox.DoStart(BrowserRowStep, NumServers, 1, 3, SelectedServerIndex, &View, false, IGraphics::CORNER_ALL, EntryAlpha);
 
 	const bool RevealSelection = m_ServerBrowserShouldRevealSelection;
 	if(m_ServerBrowserShouldRevealSelection)
@@ -1491,9 +1485,13 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	if(FirstVisibleItem > 0)
 		s_ListBox.SkipItems(FirstVisibleItem);
 
-	const auto &&RenderBrowserIcons = [this](CUIElement::SUIElementRect &UIRect, CUIRect *pRect, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, EQmIcon Icon, const char *pText, int TextAlign, float FontSize = 14.0f) {
-		TextRender()->TextColor(TextColor);
-		TextRender()->TextOutlineColor(TextOutlineColor);
+	// 列绘制会显式重设文字颜色，高亮和图标也要使用当前行的透明度。
+	const auto SetRowTextColor = [this](ColorRGBA Color) {
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(Color));
+	};
+	const auto &&RenderBrowserIcons = [this, &SetRowTextColor](CUIElement::SUIElementRect &UIRect, CUIRect *pRect, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, EQmIcon Icon, const char *pText, int TextAlign, float FontSize = 14.0f) {
+		SetRowTextColor(TextColor);
+		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextOutlineColor));
 		if(Icon != EQmIcon::COUNT)
 		{
 			// 图集优先；pText 为回退字形。
@@ -1507,8 +1505,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			TextRender()->SetRenderFlags(0);
 			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		}
-		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextRender()->DefaultTextOutlineColor()));
+		SetRowTextColor(TextRender()->DefaultTextColor());
 	};
 
 	std::vector<CUIElement *> &vpServerBrowserUiElements = m_avpServerBrowserUiElements[ServerBrowser()->GetCurrentType()];
@@ -1678,7 +1676,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 							const float IconSize = std::clamp(14.0f * StarScale, 2.0f, 22.0f);
 							// 只改这一帧的文本色，退出时恢复进入前颜色，避免污染后续列。
 							const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
-							TextRender()->TextColor(ColorRGBA(1.0f, 0.85f, 0.3f, StarAlpha));
+							SetRowTextColor(ColorRGBA(1.0f, 0.85f, 0.3f, StarAlpha));
 							Ui()->DoLabel_QmIcon(&Button, EQmIcon::STAR, FONT_ICON_STAR, IconSize, TEXTALIGN_MC);
 							TextRender()->TextColor(PreviousTextColor);
 						}
@@ -1722,9 +1720,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				if(g_Config.m_BrFilterString[0] && (g_Config.m_QmShortServerNames || (pItem->m_QuickSearchHit & IServerBrowser::QUICK_SERVERNAME)))
 					Printed = PrintHighlighted(pDisplayServerName, [&](const char *pFilteredStr, const int FilterLen) {
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_1), &Button, pDisplayServerName, FontSize, TEXTALIGN_ML, Props, (int)(pFilteredStr - pDisplayServerName));
-						TextRender()->TextColor(gs_HighlightedTextColor);
+						SetRowTextColor(gs_HighlightedTextColor);
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_2), &Button, pFilteredStr, FontSize, TEXTALIGN_ML, Props, FilterLen, &pUiElement->Rect(UI_ELEM_NAME_1)->m_Cursor);
-						TextRender()->TextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(TextRender()->DefaultTextColor());
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_3), &Button, pFilteredStr + FilterLen, FontSize, TEXTALIGN_ML, Props, -1, &pUiElement->Rect(UI_ELEM_NAME_2)->m_Cursor);
 					});
 				if(!Printed)
@@ -1765,14 +1763,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				else
 				{
 					// 未收录地图：灰色占位与有难度的行明确区分。
-					TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
-					TextRender()->TextColor(TextRender()->DefaultTextColor().WithAlpha(0.45f));
+					TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextRender()->DefaultTextOutlineColor()));
+					SetRowTextColor(TextRender()->DefaultTextColor().WithAlpha(0.45f));
 					SLabelProperties Props;
 					Props.m_MaxWidth = Button.w;
 					Props.m_StopAtEnd = true;
 					Props.m_EnableWidthCheck = false;
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, "--", FontSize, TEXTALIGN_ML, Props);
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					SetRowTextColor(TextRender()->DefaultTextColor());
 				}
 			}
 			else if(Id == COL_GAMETYPE)
@@ -1785,10 +1783,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_GAMETYPE);
 				if(g_Config.m_UiColorizeGametype)
 				{
-					TextRender()->TextColor(pItem->m_GametypeColor);
+					SetRowTextColor(pItem->m_GametypeColor);
 				}
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_GAMETYPE), &Button, pItem->m_aGameType, FontSize, TEXTALIGN_ML, Props);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(TextRender()->DefaultTextColor());
 			}
 			else if(Id == COL_MAP)
 			{
@@ -1832,7 +1830,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					// 检查是否是收藏地图
 					const bool IsFavoriteMap = GameClient()->m_TClient.IsFavoriteMap(pItem->m_aMap);
 					if(IsFavoriteMap)
-						TextRender()->TextColor(ui_token::color::FAVORITE);
+						SetRowTextColor(ui_token::color::FAVORITE);
 					SLabelProperties Props;
 					Props.m_MaxWidth = Button.w;
 					Props.m_StopAtEnd = true;
@@ -1843,9 +1841,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_MAPNAME))
 						Printed = PrintHighlighted(pItem->m_aMap, [&](const char *pFilteredStr, const int FilterLen) {
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_1), &Button, pItem->m_aMap, FontSize, TEXTALIGN_ML, Props, (int)(pFilteredStr - pItem->m_aMap));
-							TextRender()->TextColor(gs_HighlightedTextColor);
+							SetRowTextColor(gs_HighlightedTextColor);
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_2), &Button, pFilteredStr, FontSize, TEXTALIGN_ML, Props, FilterLen, &pUiElement->Rect(UI_ELEM_MAP_1)->m_Cursor);
-							TextRender()->TextColor(TextRender()->DefaultTextColor());
+							SetRowTextColor(TextRender()->DefaultTextColor());
 							Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_3), &Button, pFilteredStr + FilterLen, FontSize, TEXTALIGN_ML, Props, -1, &pUiElement->Rect(UI_ELEM_MAP_2)->m_Cursor);
 						});
 					if(!Printed)
@@ -1861,7 +1859,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					}
 
 					if(IsFavoriteMap)
-						TextRender()->TextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(TextRender()->DefaultTextColor());
 				}
 			}
 			else if(Id == COL_FRIENDS)
@@ -1873,10 +1871,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(pItem->m_FriendNum > 1)
 					{
 						str_format(aTemp, sizeof(aTemp), "%d", pItem->m_FriendNum);
-						TextRender()->TextColor(0.94f, 0.8f, 0.8f, 1.0f);
+						SetRowTextColor(ColorRGBA(0.94f, 0.8f, 0.8f, 1.0f));
 						MeasureColumn(Id, aTemp, 9.0f);
 						Ui()->DoLabel(&Button, aTemp, 9.0f, TEXTALIGN_MC, QmBrowserTableLabelProperties(Button.w));
-						TextRender()->TextColor(TextRender()->DefaultTextColor());
+						SetRowTextColor(TextRender()->DefaultTextColor());
 					}
 				}
 			}
@@ -1887,11 +1885,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				str_format(aTemp, sizeof(aTemp), "%i/%i", pItem->m_NumFilteredPlayers, ServerBrowser()->Max(*pItem));
 				if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_PLAYER))
 				{
-					TextRender()->TextColor(gs_HighlightedTextColor);
+					SetRowTextColor(gs_HighlightedTextColor);
 				}
 				MeasureColumn(Id, aTemp, FontSize, 4.0f);
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PLAYERS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(TextRender()->DefaultTextColor());
 			}
 			else if(Id == COL_QM_CLIENTS)
 			{
@@ -1900,10 +1898,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				{
 					Button.VMargin(2.0f, &Button);
 					str_format(aTemp, sizeof(aTemp), "%d", QmClients);
-					TextRender()->TextColor(gs_QmClientCountColor);
+					SetRowTextColor(gs_QmClientCountColor);
 					MeasureColumn(Id, aTemp, FontSize, 4.0f);
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_QM_CLIENTS), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					SetRowTextColor(TextRender()->DefaultTextColor());
 				}
 			}
 			else if(Id == COL_PING)
@@ -1913,11 +1911,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				// 占位符 "--"（地区未知/测量超时）保持默认色，不按 999ms 涂红。
 				if(g_Config.m_UiColorizePing && CServerInfo::IsUsableLatency(pItem->m_Latency))
 				{
-					TextRender()->TextColor(GetServerListPingColor(pItem, ServerBrowser()->GetCurrentClientLocation()));
+					SetRowTextColor(GetServerListPingColor(pItem, ServerBrowser()->GetCurrentClientLocation()));
 				}
 				MeasureColumn(Id, aTemp, FontSize, 8.0f);
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_PING), &Button, aTemp, FontSize, Col.m_TextAlign, QmBrowserTableLabelProperties(Button.w));
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				SetRowTextColor(TextRender()->DefaultTextColor());
 			}
 			Ui()->ClipDisable();
 		}
@@ -2337,8 +2335,6 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 			FILTERTAB_TYPES,
 		};
 		static EFilterTab s_ActiveTab = FILTERTAB_COUNTRIES;
-		static EFilterTab s_PrevFilterTab = FILTERTAB_COUNTRIES;
-		static float s_FilterTabDirection = 0.0f;
 		const CUIRect aFilterTabSlots[] = {CountriesTab, TypesTab};
 		const int Pressed = ui_widget::CapsuleTabBarPressedIndex(TabBarUiContext(), aFilterTabSlots, std::size(aFilterTabSlots), 0.0f);
 		if(Pressed >= 0)
@@ -2350,41 +2346,10 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 		static CButtonContainer s_TypesButton;
 		DoButton_MenuTab(&s_TypesButton, Localize("Types"), s_ActiveTab == FILTERTAB_TYPES, &TypesTab, IGraphics::CORNER_TR, nullptr, &ColorInactive, &TabSelectedColor, nullptr, ui_token::radius::MENU);
 
-		if(s_ActiveTab != s_PrevFilterTab)
-		{
-			s_FilterTabDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("browser_filter_tab_switch"), s_FilterTabDirection, s_ActiveTab > s_PrevFilterTab ? 1.0f : -1.0f);
-			TriggerUiSwitchAnimation(UiAnimNodeKey("browser_filter_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
-			s_PrevFilterTab = s_ActiveTab;
-		}
-		const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_filter_tab_switch"));
-		const bool TransitionActive = TransitionStrength > 0.0f && s_FilterTabDirection != 0.0f;
-		const float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
-		CUIRect AnimatedTabContents = TabContents;
-		if(TransitionActive)
-		{
-			Ui()->ClipEnable(&TabContents);
-			ApplyUiSwitchOffset(AnimatedTabContents, TransitionStrength, s_FilterTabDirection, false, 0.08f, 24.0f, 120.0f);
-		}
-
-		// 内容按动画中的偏移绘制时只允许绘制：命中与按钮状态必须在目标位置结算。
-		{
-			CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), TransitionActive);
-			if(s_ActiveTab == FILTERTAB_COUNTRIES)
-			{
-				RenderServerbrowserCountriesFilter(AnimatedTabContents);
-			}
-			else if(s_ActiveTab == FILTERTAB_TYPES)
-			{
-				RenderServerbrowserTypesFilter(AnimatedTabContents);
-			}
-		}
-
-		if(TransitionActive)
-		{
-			if(TransitionAlpha > 0.0f)
-				DrawUiSwitchTransitionOverlay(TabContents, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
-			Ui()->ClipDisable();
-		}
+		if(s_ActiveTab == FILTERTAB_COUNTRIES)
+			RenderServerbrowserCountriesFilter(TabContents);
+		else
+			RenderServerbrowserTypesFilter(TabContents);
 	}
 
 	s_FilterScrollRegion.AddRect({View.x, ContentTop, View.w, std::max(0.0f, View.y - ContentTop)});
@@ -2496,24 +2461,8 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 
 	CUIRect Row;
 	int ColumnIndex = 0;
-	// 依次淡入 + 上浮：与服务器列表同一套入场语言。三个过滤列表（社区/国家/
-	// 类型）共享本函数的静态生命周期，同帧顺序驱动等效于一条时间线；页面
-	// 切换时由重启序号统一重播。
-	static CQmListEntryAnimation s_EntryAnimation;
-	static int s_LastRestartSeq = -1;
-	if(s_LastRestartSeq != m_BrowserListEntryRestartSeq)
-	{
-		s_EntryAnimation.Reset();
-		s_LastRestartSeq = m_BrowserListEntryRestartSeq;
-	}
-	const int64_t EntryNow = time_get();
-	const int64_t EntryFreq = maximum<int64_t>(1, time_freq());
-	const bool EntryEnabled = g_Config.m_QmUiMotionLevel > 0;
-	const float EntryElapsed = s_EntryAnimation.Resolve(EntryNow, EntryFreq, EntryEnabled, g_Config.m_QmUiMotionLevel,
-		Ui()->MeasurementOnly() ? EQmListEntryRenderPass::MEASUREMENT : EQmListEntryRenderPass::INTERACTIVE);
 	for(int ItemIndex = 0; ItemIndex < MaxItems; ++ItemIndex)
 	{
-		const int RowIndex = ItemIndex / ItemsPerRow;
 		CUIRect Cell;
 		if(ColumnIndex == 0)
 			Layout.HSplitTop(RowStep, &Row, &Layout);
@@ -2521,12 +2470,6 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 		ColumnIndex = (ColumnIndex + 1) % ItemsPerRow;
 		if(!ScrollRegion.AddRect(Cell))
 			continue;
-
-		const SQmListEntryVisual EntryVisual = QmListEntryVisual(EntryElapsed, RowIndex, g_Config.m_QmUiMotionLevel);
-		std::optional<CUiScopedControlAlphaScale> EntryFade;
-		if(EntryVisual.m_Fade < 0.999f)
-			EntryFade.emplace(Ui(), EntryVisual.m_Fade);
-		Cell.y += EntryVisual.m_OffsetY;
 
 		const void *pItemId = &vItemIds[ItemIndex];
 		const char *pName = GetItemName(ItemIndex);
@@ -2619,7 +2562,7 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 			// 填充取主题选中色（与 CListBox 的选中/悬浮同一份 m_Selected，alpha 0.22），
 			// 不掺白色 token、也不乘任何系数；更不能过 BrowserOpacityColor——那是背板
 			// 与描边的表面染色，会把 alpha 再乘一档 qm_ui_opacity（默认 12%），
-			// 悬浮因此几乎看不出来。这里只叠入场淡入。
+			// 悬浮因此几乎看不出来。
 			const ColorRGBA HoverFill = Ui()->QmControlTheme().m_Selected;
 			DrawRoundedSurface(Ui(), Cell, HoverFill.WithAlpha(HoverFill.a * Ui()->ControlAlphaScale()), ColorRGBA(), CellRadius);
 		}
@@ -3254,7 +3197,8 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 	s_ListBox.DoAutoSpacing(0.0f);
 	s_ListBox.SetItemSelectionInset(ui_token::list::ROW_SPACING * 0.5f);
 	s_ListBox.SetVisibleRowRange(1, maximum(1, (int)std::floor(std::max(0.0f, View.h) / PlayerRowStep)));
-	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE);
+	// 整个工具箱共用浏览器的过渡，这里的玩家行直接使用最终位置。
+	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE, 1.0f);
 
 	for(size_t i = 0; i < pSelectedServer->m_vClients.size(); i++)
 	{
@@ -3378,15 +3322,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 {
 	const bool MenuUiPerfEnabled = QmPerfEnabled();
 	const auto MenuUiStartTime = MenuUiPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
-	// 好友卡片进场淡入的状态：记录每张卡片首次出现的时间；面板重新出现时整列重播，
-	// 与列表组件「重新显示即重播进场」保持一致。
-	const int64_t FadeNow = time_get();
-	const int64_t FadeFreq = maximum<int64_t>(1, time_freq());
-	static int64_t s_FriendListLastDraw = 0;
-	static std::unordered_map<uintptr_t, int64_t> s_FriendCardFirstSeen;
-	if(s_FriendListLastDraw == 0 || FadeNow - s_FriendListLastDraw > FadeFreq / 20 || s_FriendCardFirstSeen.size() > 512)
-		s_FriendCardFirstSeen.clear();
-	s_FriendListLastDraw = FadeNow;
+	const int64_t ExpandNow = time_get();
+	const int64_t ExpandFreq = maximum<int64_t>(1, time_freq());
 	const float FontSize = 10.0f;
 	const float SpacingH = 2.0f;
 	// 标签按译文实测宽度收窄，不再常驻预留 32 单位；只在真正跟随时占位。
@@ -3704,8 +3641,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		// m_From/m_To 推到目标，交互趟再来时 Current() 已经是终点——展开动画被吃掉，
 		// 只剩瞬变（实机「完全没有动画」就是这条路径）。
 		if(LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), ExpandAnim.m_To, ExpandTarget))
-			ExpandAnim.Retarget(ExpandTarget, FadeNow, FadeFreq);
-		const float ExpandT = ExpandMotion ? ExpandAnim.Current(FadeNow, FadeFreq) : ExpandTarget;
+			ExpandAnim.Retarget(ExpandTarget, ExpandNow, ExpandFreq);
+		const float ExpandT = ExpandMotion ? ExpandAnim.Current(ExpandNow, ExpandFreq) : ExpandTarget;
 		const bool GroupExpanded = ExpandT > 0.001f;
 		const IUiContext GroupIconCtx = ui_widget::ControlContext(Ui());
 		RenderSettingsCardCollapseButton(GroupIconCtx, GroupIcon, !WantsExpanded, 1.0f, &m_vFriendsCategoryExpanded[CategoryIndex]);
@@ -3822,9 +3759,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				++VisibleFriendItems;
 
 				const SQmFriendLastSeenEntry *pLastSeen = ShowLastSeen ? pProfile : nullptr;
-				const CUIRect RowHit = Rect;
-				CUIRect FriendRow = Rect;
-				const bool Inside = Ui()->MouseHovered(&RowHit);
+				const CUIRect FriendRow = Rect;
+				const bool Inside = Ui()->MouseHovered(&FriendRow);
 
 				if(Friend.ServerInfo() || HasNote || IsPlayerFriend)
 				{
@@ -3869,24 +3805,9 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				const bool FollowingThisFriend = GameClient()->m_CrossServerFollow.IsFollowing(Friend.Name(), Friend.Clan());
 				const bool InSelectedServer = pSelectedServer != nullptr && Friend.ServerInfo() && Friend.ServerInfo()->m_ServerIndex == pSelectedServer->m_ServerIndex;
 				const ColorRGBA Color = PlayerBackgroundColor(Friend.FriendState() == IFriends::FRIEND_PLAYER, Friend.FriendState() == IFriends::FRIEND_CLAN, IsOffline ? true : Friend.IsAfk(), InSelectedServer, Inside);
-				// 只看动效档位：该面板在部分渲染通道里 AnimationsBlocked 为真，
-				// 带上它会让进场动画整个失效（表现为卡片「闪一下」）。
 				const bool FeedbackMotion = g_Config.m_QmUiMotionLevel > 0 && !Ui()->MeasurementOnly();
 				CUiV2AnimationRuntime *pAnimRuntime = Ui()->QmAnimationRuntime();
-				// 卡片进场淡入：底板颜色直接乘 alpha（DrawRoundedSurface 不过 ControlAlphaScale），
-				// 文字与图标走作用域缩放，两者同时从透明过渡到不透明。
-				const int64_t CardFirstSeen = s_FriendCardFirstSeen.try_emplace(FriendUiIdBase, FadeNow).first->second;
-				const float CardElapsed = std::max(0.0f, (float)(FadeNow - CardFirstSeen) / (float)FadeFreq);
-				// 与服务器列表/设置列表同一套入场：淡入 + 临界阻尼上浮，行间错开。
-				const SQmListEntryVisual CardVisual = FeedbackMotion ? QmListEntryVisual(CardElapsed, (int)FriendIndex, g_Config.m_QmUiMotionLevel) : SQmListEntryVisual{1.0f, 0.0f};
-				const float CardAlpha = CardVisual.m_Fade;
-				ColorRGBA CardFill = Color;
-				CardFill.a *= CardAlpha;
-				const CUiScopedControlAlphaScale CardFade(Ui(), CardAlpha);
-				// 上浮归位：绘制矩形整体下移，动画结束后回到布局位置。
-				Rect.y += CardVisual.m_OffsetY;
-				FriendRow.y += CardVisual.m_OffsetY;
-				DrawRoundedSurface(Ui(), Rect, CardFill, ColorRGBA(), ui_token::server_browser::FRIENDS_CARD_RADIUS);
+				DrawRoundedSurface(Ui(), Rect, Color, ColorRGBA(), ui_token::server_browser::FRIENDS_CARD_RADIUS);
 				Rect.Margin(2.0f, &Rect);
 				const uint64_t FollowTagKey = BuildUiAnimNodeKey(MakeUiScopeHash("browser_friend_follow_tag"), FriendUiIdBase);
 				const float FollowTagTargetWidth = FollowingThisFriend ? FollowTagSlotWidth : 0.0f;
@@ -3928,7 +3849,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 
 				const auto Actions = QmBrowserFriendActions(Rect, Inside, IsPlayerFriend, CanFollow, Friend.IsPinned());
 				const unsigned RowFlags = Actions.RowButtonFlags(Ui()->MousePos());
-				int ButtonResult = Ui()->DoButtonLogic(pListItemId, 0, &RowHit, RowFlags);
+				int ButtonResult = Ui()->DoButtonLogic(pListItemId, 0, &FriendRow, RowFlags);
 				CUIRect NameLabel, ClanLabel, InfoLabel;
 				Rect.VSplitLeft(2.0f, nullptr, &Rect);
 
@@ -5796,50 +5717,18 @@ void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 void CMenus::RenderServerbrowserToolBox(CUIRect ToolBox)
 {
 	NormalizeServerbrowserToolboxPage();
-	static int s_PrevToolboxPage = UI_TOOLBOX_PAGE_FILTERS;
-	static float s_ToolboxDirection = 0.0f;
-	if(g_Config.m_UiToolboxPage != s_PrevToolboxPage)
+	switch(g_Config.m_UiToolboxPage)
 	{
-		s_ToolboxDirection = ResolveUiSwitchDirection(GameClient()->UiRuntimeV2()->AnimRuntime(), UiAnimNodeKey("browser_toolbox_tab_switch"), s_ToolboxDirection, g_Config.m_UiToolboxPage > s_PrevToolboxPage ? 1.0f : -1.0f);
-		TriggerUiSwitchAnimation(UiAnimNodeKey("browser_toolbox_tab_switch"), ui_token::motion::TAB_SWITCH.m_DurationSec);
-		s_PrevToolboxPage = g_Config.m_UiToolboxPage;
-	}
-
-	const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_toolbox_tab_switch"));
-	const bool TransitionActive = TransitionStrength > 0.0f && s_ToolboxDirection != 0.0f;
-	const float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
-	const CUIRect ContentClip = ToolBox;
-	if(TransitionActive)
-	{
-		Ui()->ClipEnable(&ContentClip);
-		ApplyUiSwitchOffset(ToolBox, TransitionStrength, s_ToolboxDirection, false, 0.08f, 24.0f, 120.0f);
-	}
-
-	{
-		// 内容按动画中的偏移绘制时只允许绘制：命中与按钮状态必须在目标位置结算。
-		CUiScopedPointerInputSuppression ContentInputSuppression(Ui(), TransitionActive);
-		switch(g_Config.m_UiToolboxPage)
-		{
-		case UI_TOOLBOX_PAGE_FILTERS:
-			RenderServerbrowserFilters(ToolBox);
-			break;
-		case UI_TOOLBOX_PAGE_INFO:
-			RenderServerbrowserInfo(ToolBox);
-			break;
-		case UI_TOOLBOX_PAGE_FRIENDS:
-			RenderServerbrowserFriends(ToolBox);
-			break;
-		default:
-			RenderServerbrowserFilters(ToolBox);
-			break;
-		}
-	}
-
-	if(TransitionActive)
-	{
-		if(TransitionAlpha > 0.0f)
-			DrawUiSwitchTransitionOverlay(ContentClip, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
-		Ui()->ClipDisable();
+	case UI_TOOLBOX_PAGE_INFO:
+		RenderServerbrowserInfo(ToolBox);
+		break;
+	case UI_TOOLBOX_PAGE_FRIENDS:
+		RenderServerbrowserFriends(ToolBox);
+		break;
+	case UI_TOOLBOX_PAGE_FILTERS:
+	default:
+		RenderServerbrowserFilters(ToolBox);
+		break;
 	}
 }
 
@@ -5943,36 +5832,18 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	const CUIRect ServerListBase = PanelLayout.m_ListContent;
 	const CUIRect StatusBox = PanelLayout.m_StatusViewport;
 	const CUIRect ToolBoxBase = PanelLayout.m_ToolboxContent;
-	CUIRect TabBar;
-
-	float TransitionOffset = 0.0f;
-	const float TransitionStrength = ReadUiSwitchAnimation(UiAnimNodeKey("browser_page_switch"));
-	const bool DoClip = TransitionStrength > 0.0f && m_BrowserTabTransitionDirection != 0.0f;
-	float TransitionAlpha = UiSwitchAnimationAlpha(TransitionStrength);
-	if(DoClip)
-	{
-		TransitionOffset = TransitionStrength * std::clamp(View.w * 0.08f, 24.0f, 120.0f) * m_BrowserTabTransitionDirection;
-	}
+	CUiRuntimeV2 &UiRuntime = *GameClient()->UiRuntimeV2();
+	const EQmListEntryRenderPass EntryPass = Ui()->MeasurementOnly()  ? EQmListEntryRenderPass::MEASUREMENT :
+						 Ui()->BackgroundRender() ? EQmListEntryRenderPass::BACKGROUND :
+									    EQmListEntryRenderPass::INTERACTIVE;
+	const float EntryAlpha = m_BrowserEntryAnimation.Resolve(UiRuntime.AnimRuntime(), UiAnimNodeKey("browser_page_switch"),
+		UiRuntime.FrameClock().m_FrameId, g_Config.m_UiPage, g_Config.m_QmUiMotionLevel, EntryPass);
 
 	bool WasListboxItemActivated = false;
 	if(ServerListBase.w > 0.0f && ServerListBase.h > ms_ListheaderHeight)
 	{
 		CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelColor());
-		CUIRect ServerList = ServerListBase;
-		if(DoClip)
-		{
-			Ui()->ClipEnable(&ServerListBase);
-			ServerList.x += TransitionOffset;
-		}
-		RenderServerbrowserServerList(ServerList, WasListboxItemActivated);
-		if(DoClip)
-		{
-			if(TransitionAlpha > 0.0f)
-			{
-				DrawUiSwitchTransitionOverlay(ServerListBase, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
-			}
-			Ui()->ClipDisable();
-		}
+		RenderServerbrowserServerList(ServerListBase, WasListboxItemActivated, EntryAlpha);
 	}
 
 	{
@@ -5984,11 +5855,6 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	{
 		CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelColor());
 		CUIRect ToolBox = ToolBoxBase;
-		if(DoClip)
-		{
-			Ui()->ClipEnable(&ToolBoxBase);
-			ToolBox.x += TransitionOffset;
-		}
 
 		if(g_Config.m_UiPage == PAGE_INTERNET || g_Config.m_UiPage == PAGE_FAVORITES)
 		{
@@ -6000,17 +5866,15 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 			RenderServerbrowserCommunitiesFilter(CommunityFilter, CommunitiesExpandT);
 		}
 
+		CUIRect TabBar;
 		ToolBox.HSplitTop(24.0f, &TabBar, &ToolBox);
 		RenderServerbrowserTabBar(TabBar);
 		RenderServerbrowserToolBox(ToolBox);
 
-		if(DoClip)
+		if(EntryAlpha < 1.0f)
 		{
-			if(TransitionAlpha > 0.0f)
-			{
-				DrawUiSwitchTransitionOverlay(ToolBoxBase, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, TransitionAlpha)));
-			}
-			Ui()->ClipDisable();
+			// 整个右栏随列表一起恢复，旗帜、皮肤预览和卡片底色也共用这层过渡。
+			DrawUiSwitchTransitionOverlay(ToolBoxBase, BrowserPanelColor().WithAlpha(1.0f - EntryAlpha));
 		}
 	}
 }

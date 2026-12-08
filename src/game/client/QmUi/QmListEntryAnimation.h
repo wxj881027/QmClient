@@ -1,12 +1,14 @@
 #ifndef GAME_CLIENT_QMUI_QMLISTENTRYANIMATION_H
 #define GAME_CLIENT_QMUI_QMLISTENTRYANIMATION_H
 
+#include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 enum class EQmListEntryRenderPass
 {
@@ -119,6 +121,46 @@ public:
 		if(!MeasurementOnly)
 			m_LastRenderTime = Now;
 		return Elapsed;
+	}
+};
+
+// 容器的一组可见内容共用一条透明度轨道。条目、滚动和后台遮挡不改变内容身份。
+class CQmSynchronizedListEntryAnimation
+{
+	std::optional<int> m_LastContentId;
+	uint64_t m_LastVisibleFrame = 0;
+
+public:
+	float Resolve(CUiV2AnimationRuntime &Runtime, uint64_t NodeKey, uint64_t FrameId, int ContentId, int MotionLevel, EQmListEntryRenderPass Pass)
+	{
+		if(Pass == EQmListEntryRenderPass::MEASUREMENT)
+			return 1.0f;
+
+		// 控制台后的可见绘制也登记显示帧。时间只由 UI 运行时推进。
+		const bool Entering = m_LastContentId != ContentId || FrameId - m_LastVisibleFrame > 1;
+		m_LastContentId = ContentId;
+		m_LastVisibleFrame = FrameId;
+
+		const bool Active = Runtime.HasActiveAnimation(NodeKey, EUiAnimProperty::ALPHA);
+		if(MotionLevel <= 0)
+		{
+			if(Active)
+				Runtime.SetValue(NodeKey, EUiAnimProperty::ALPHA, 1.0f);
+			return 1.0f;
+		}
+
+		// 动画期间只更新内容，保持当前透明度与收尾时刻，避免连点反复闪暗。
+		if(Entering && !Active && Pass == EQmListEntryRenderPass::INTERACTIVE)
+		{
+			Runtime.SetValue(NodeKey, EUiAnimProperty::ALPHA, ui_token::motion::LIST_ENTRY_SYNCHRONIZED_INITIAL_ALPHA);
+			SUiAnimRequest Request;
+			Request.m_NodeKey = NodeKey;
+			Request.m_Property = EUiAnimProperty::ALPHA;
+			Request.m_Target = 1.0f;
+			Request.m_Transition = MotionLevel == 1 ? ui_token::motion::LIST_ENTRY_SYNCHRONIZED_FADE_REDUCED : ui_token::motion::LIST_ENTRY_SYNCHRONIZED_FADE;
+			Runtime.RequestAnimation(Request);
+		}
+		return Runtime.GetValue(NodeKey, EUiAnimProperty::ALPHA, 1.0f);
 	}
 };
 
