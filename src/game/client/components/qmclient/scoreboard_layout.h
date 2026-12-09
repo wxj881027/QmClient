@@ -3,10 +3,57 @@
 
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/qmclient/scoreboard_media_controls.h>
 #include <game/client/components/scoreboard.h>
 
 #include <algorithm>
 #include <cmath>
+
+inline constexpr float QmScoreboardSoundMuteButtonSize = 28.0f;
+inline constexpr float QmScoreboardSoundMuteButtonGap = 4.0f;
+inline constexpr float QmScoreboardSoundMutePanelGap = 6.0f;
+inline constexpr float QmScoreboardSoundMuteScreenMargin = ui_token::spacing::SM;
+inline constexpr float QmScoreboardSoundMuteActivationWidth = 70.0f;
+
+// 左侧静音按钮列挂在计分板面板左缘之外：面板间隙 + 按钮宽度 + 屏幕留白。
+inline float QmScoreboardSoundMuteReserveWidth()
+{
+	return QmScoreboardSoundMutePanelGap + QmScoreboardSoundMuteButtonSize + QmScoreboardSoundMuteScreenMargin;
+}
+
+// 面板居中时两侧按外挂控件取最大让位宽度，保证桌面端静音列与右侧媒体条都不贴边截断。
+inline float QmScoreboardMaxPanelWidth(float ScreenWidth, bool ReserveSoundMuteBar, bool ReserveMediaRail)
+{
+	const float SideReserve = std::max(
+		ReserveSoundMuteBar ? QmScoreboardSoundMuteReserveWidth() : 0.0f,
+		ReserveMediaRail ? QmScoreboardMediaReserveWidth() : 0.0f);
+	if(SideReserve > 0.0f)
+		return std::max(0.0f, ScreenWidth - 2.0f * SideReserve);
+	return std::max(200.0f, ScreenWidth - 10.0f);
+}
+
+struct SQmScoreboardSoundMuteBarLayout
+{
+	float m_ColumnX = 0.0f;
+	float m_ColumnY = 0.0f;
+	float m_ActivationLeft = 0.0f;
+	CUIRect m_ClipRect{};
+	bool m_HasSpace = false;
+};
+
+// Panel 是计分板外面板矩形，不是按圆角内缩后的内容区：静音列与裁剪边界必须贴齐面板左缘。
+inline SQmScoreboardSoundMuteBarLayout QmScoreboardResolveSoundMuteBarLayout(const CUIRect &Panel, const CUIRect &Screen, int NumButtons)
+{
+	SQmScoreboardSoundMuteBarLayout Layout;
+	const float ColumnHeight = NumButtons > 0 ? NumButtons * QmScoreboardSoundMuteButtonSize + (NumButtons - 1) * QmScoreboardSoundMuteButtonGap : 0.0f;
+	const float ClipWidth = std::max(0.0f, Panel.x - Screen.x);
+	Layout.m_HasSpace = ClipWidth > 0.0f;
+	Layout.m_ClipRect = {Screen.x, Screen.y, ClipWidth, Screen.h};
+	Layout.m_ColumnX = std::max(Screen.x, Panel.x - QmScoreboardSoundMuteButtonSize - QmScoreboardSoundMutePanelGap);
+	Layout.m_ColumnY = Panel.y + (Panel.h - ColumnHeight) * 0.5f;
+	Layout.m_ActivationLeft = std::max(Screen.x, Panel.x - QmScoreboardSoundMuteActivationWidth);
+	return Layout;
+}
 
 inline constexpr float QmScoreboardHeaderFontSize = ui_token::font::SMALL;
 inline constexpr float QmScoreboardHeaderButtonHeight = QmScoreboardHeaderFontSize + 2.0f * ui_token::spacing::XS;
