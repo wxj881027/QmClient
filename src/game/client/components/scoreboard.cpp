@@ -722,7 +722,10 @@ void CScoreboard::RenderServerPlayerCount(CUIRect Rect, const char *pText)
 	if(Rect.w <= 1.0f || Rect.h <= 1.0f)
 		return;
 
-	Rect.Draw(ScoreboardUiColorSurface(ContentAlpha, 0.18f), IGraphics::CORNER_ALL, 5.0f);
+	{
+		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
+		Rect.Draw(ScoreboardUiColorSurface(ContentAlpha, 0.18f), IGraphics::CORNER_ALL, 5.0f);
+	}
 
 	const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha);
 	CUIRect Content = Rect;
@@ -1058,18 +1061,17 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 	const int NumButtons = static_cast<int>(sizeof(gs_aSoundMuteButtonDefs) / sizeof(gs_aSoundMuteButtonDefs[0]));
 	dbg_assert(NumButtons == SOUND_MUTE_BUTTON_COUNT, "Sound mute button state mismatch");
 
-	const float ButtonSize = 28.0f;
-	const float Gap = 4.0f;
-	const float ColumnHeight = NumButtons * ButtonSize + (NumButtons - 1) * Gap;
-	const float ColumnX = maximum(0.0f, ScoreboardRect.x - ButtonSize - 6.0f);
-	const float ColumnY = ScoreboardRect.y + (ScoreboardRect.h - ColumnHeight) * 0.5f;
+	const float ButtonSize = QmScoreboardSoundMuteButtonSize;
+	const float Gap = QmScoreboardSoundMuteButtonGap;
 	const CUIRect *pScreen = Ui()->Screen();
+	const SQmScoreboardSoundMuteBarLayout Layout = QmScoreboardResolveSoundMuteBarLayout(ScoreboardRect, *pScreen, NumButtons);
+	const float ColumnX = Layout.m_ColumnX;
+	const float ColumnY = Layout.m_ColumnY;
 
 	const float MouseX = Ui()->MouseX();
 	const float MouseY = Ui()->MouseY();
-	const float ActivationLeft = maximum(0.0f, ScoreboardRect.x - 70.0f);
-	const bool InActivationZone = m_MouseUnlocked &&
-				      MouseX >= ActivationLeft && MouseX <= ScoreboardRect.x &&
+	const bool InActivationZone = Layout.m_HasSpace && m_RenderInteractions && !Ui()->IsPopupOpen() &&
+				      MouseX >= Layout.m_ActivationLeft && MouseX <= ScoreboardRect.x &&
 				      MouseY >= ScoreboardRect.y && MouseY <= ScoreboardRect.y + ScoreboardRect.h;
 
 	int NearestIndex = -1;
@@ -1122,14 +1124,8 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 	}
 
 	int HoveredNearestIndex = -1;
-	const float ClipWidth = ScoreboardRect.x - pScreen->x;
-	const bool ClipEnabled = ClipWidth > 0.0f;
-	CUIRect ClipRect = *pScreen;
-	if(ClipEnabled)
-	{
-		ClipRect.w = ClipWidth;
-		Ui()->ClipEnable(&ClipRect);
-	}
+	if(Layout.m_HasSpace)
+		Ui()->ClipEnable(&Layout.m_ClipRect);
 	for(int i = 0; i < NumButtons; ++i)
 	{
 		const bool IsNearest = InActivationZone && i == NearestIndex;
@@ -1182,7 +1178,7 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 		}
 
 		Alpha = std::clamp(Alpha, 0.0f, 1.0f);
-		if(Alpha <= 0.01f)
+		if(!Layout.m_HasSpace || Alpha <= 0.01f)
 			continue;
 
 		CUIRect Button = {ColumnX, ColumnY + i * (ButtonSize + Gap), ButtonSize, ButtonSize};
@@ -1212,7 +1208,7 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 		if(Clickable && Ui()->HotItem() == &s_aButtons[i])
 			HoveredNearestIndex = i;
 	}
-	if(ClipEnabled)
+	if(Layout.m_HasSpace)
 		Ui()->ClipDisable();
 
 	const float InfoTargetAlpha = HoveredNearestIndex >= 0 ? 1.0f : 0.0f;
@@ -1259,7 +1255,15 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 	if(InfoRect.w <= 0.0f)
 		return;
 
-	InfoRect.Draw(ScoreboardUiColorSurface(InfoAlpha * ContentAlpha, 0.18f), IGraphics::CORNER_ALL, 6.0f);
+	const ColorRGBA InfoSurface = ScoreboardUiColorSurface(InfoAlpha * ContentAlpha, 0.18f);
+	{
+		// 说明卡浮在计分板上方：以当前后缓冲刷新模糊并跟随自身淡入透明度，
+		// 避免把未压暗的旧背景模糊带到圆角外缘形成亮边噪点。
+		CUiScopedGaussianBlur InfoBlurScope(Ui(), InfoAlpha * ContentAlpha);
+		if(InfoSurface.a > 0.0f && InfoSurface.a < 1.0f)
+			Ui()->RefreshGaussianBlurFromCurrentBackbuffer();
+		InfoRect.Draw(InfoSurface, IGraphics::CORNER_ALL, 6.0f);
+	}
 
 	CUIRect InfoContent = InfoRect;
 	InfoContent.Margin(Padding, &InfoContent);
@@ -2341,10 +2345,9 @@ void CScoreboard::OnRender()
 	}
 
 	// Scoreboard width: clamp to screen width for narrow aspect ratios
-	const float ScreenMargin = 10.0f;
 	CSystemMediaControls::SState MediaState;
 	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
-	const float MaxScoreboardWidth = HasMedia ? QmScoreboardMediaMaxWidth(Screen.w, true) : maximum(200.0f, Screen.w - ScreenMargin);
+	const float MaxScoreboardWidth = QmScoreboardMaxPanelWidth(Screen.w, !QmUiMobilePlatform(), HasMedia);
 	const int ScoreboardColumns = ScrollMode ? 1 : (Teams ? 2 : (NumPlayers <= 16 ? 1 : (NumPlayers <= 64 ? 2 : 3)));
 	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? maximum(TextRender()->TextWidth(BaseRowFontSize, "Qm"), TextRender()->TextWidth(BaseRowFontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
 	const float BaseScoreboardWidth = QmScoreboardPanelBaseWidth(ScoreboardColumns, ClientBrandExtraWidth, StatsExtraWidth);
@@ -2731,15 +2734,15 @@ void CScoreboard::OnRender()
 		}
 	}
 
-	// 尾部区块（声音条、媒体、观众、页脚、投票、录像提示）排在玩家行之后出场。
+	// 尾部区块（媒体、观众、页脚、投票、录像提示、声音条）排在玩家行之后出场。
+	// 外挂与相邻面板均以计分板外面板矩形 Scoreboard 为锚点，不使用按圆角内缩的 ScoreboardContent。
 	{
 		SScoreboardEntryAlphaScope EntryAlpha(m_AnimContentAlpha,
 			ScoreboardTextEntryFade(m_TextEntryElapsedSec, SCOREBOARD_TEXT_ENTRY_FOOTER_INDEX, g_Config.m_QmUiMotionLevel, NumPlayers));
-		RenderSoundMuteBar(ScoreboardContent);
 		m_MediaControls.Render(*Ui(), *TextRender(), GameClient()->m_Tooltips, GameClient()->m_SystemMediaControls, Scoreboard,
 			ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha, ScoreboardUiColorSurface(m_AnimContentAlpha));
 
-		CUIRect Spectators = {ScoreboardContent.x, ScoreboardContent.y + ScoreboardContent.h + 5.0f, ScoreboardContent.w, 100.0f};
+		CUIRect Spectators = {Scoreboard.x, Scoreboard.y + Scoreboard.h + 5.0f, Scoreboard.w, 100.0f};
 		if(pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent)))
 		{
 			CUIRect Goals;
@@ -2762,10 +2765,12 @@ void CScoreboard::OnRender()
 			RenderGoals(Goals);
 		}
 		RenderFooter(Spectators);
-		GameClient()->m_Voting.RenderScoreboard(ScoreboardContent, ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha);
+		GameClient()->m_Voting.RenderScoreboard(Scoreboard, ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha);
 
 		if(!g_Config.m_ClShowhudTimer)
 			RenderRecordingNotification((Screen.w / 7) * 4 + 10);
+
+		RenderSoundMuteBar(Scoreboard);
 	}
 
 	if(ScoreboardUiInteractive)
