@@ -612,6 +612,14 @@ namespace
 			Localizable("Switch on only the ones you recognize; chat completion affects the chat input, and \"Show Qm badge\" adds the Qm marker next to names on the scoreboard."),
 			Localizable("These options are independent, so enable only the features you use to keep chat and the scoreboard uncluttered."),
 		},
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+		{
+			"qm:mobile_spectator_mode",
+			Localizable("Treats this phone or tablet as a spectator-only client."),
+			Localizable("Turn on \"Treat this device as a spectator client\" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls."),
+			Localizable("Turn it off to play normally; the switch applies immediately without restarting the client."),
+		},
+#endif
 		{
 			"qm:pie_menu",
 			Localizable("A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin."),

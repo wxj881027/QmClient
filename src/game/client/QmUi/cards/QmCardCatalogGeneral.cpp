@@ -290,7 +290,7 @@ namespace qm_card_catalog
 				Flow.Space(RowGap);
 				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
 				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
-				if(qm_mobile_spectator::Enabled())
+				if(qm_mobile_spectator::PlatformSupported())
 				{
 					CUIRect MediaRow;
 					if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))
@@ -309,7 +309,7 @@ namespace qm_card_catalog
 					[&](float *pReveal) { return PersonalizationReveal(pMenus, Content, "deck:general-recording", GeneralMetrics, pReveal); },
 					[&] {
 						qm_media_directory::Render(pMenus, Flow, GeneralMetrics, GeneralCardCtx);
-						if(qm_mobile_spectator::Enabled())
+						if(qm_mobile_spectator::PlatformSupported())
 						{
 							CUIRect MediaRow;
 							if(Flow.Control("general-mobile-media", GeneralMetrics.m_ButtonHeight, MediaRow))

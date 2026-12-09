@@ -4481,7 +4481,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		static CButtonContainer s_DemosDirectoryButton;
 		if(DoButton_Menu(&s_DemosDirectoryButton, BrowsingScreenshots ? Localize("Screenshots directory") : Localize("Demos directory"), 0, &DemosDirectoryButton))
 		{
-			if(qm_mobile_spectator::Enabled() && !BrowsingScreenshots)
+			if(qm_mobile_spectator::PlatformSupported() && !BrowsingScreenshots)
 				GameClient()->m_QmMobileSpectator.ShowMediaFiles(false);
 			else
 			{
@@ -4656,7 +4656,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 #if !defined(CONF_VIDEORECORDER)
 		// 手机端没有视频渲染（Android 的 VIDEORECORDER 关闭），但必须有导出入口：
 		// 打开系统文件对话框，把选中的 demo 另存到手机可见的位置。
-		if(qm_mobile_spectator::Enabled() && pSelectedItem != nullptr && !pSelectedItem->m_IsDir)
+		if(qm_mobile_spectator::PlatformSupported() && pSelectedItem != nullptr && !pSelectedItem->m_IsDir)
 		{
 			CUIRect ExportButton;
 			RightGroup.VSplitRight(ButtonWidth, &RightGroup, &ExportButton);

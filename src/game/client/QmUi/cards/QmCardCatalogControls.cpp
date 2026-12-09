@@ -258,6 +258,20 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 		DoSettingsControlsNumericField("tclient-cursor-rotation", &g_Config.m_QmCursorRotation, &g_Config.m_QmCursorRotation, Button, Localize("Ingame cursor rotation"), -720, 720, &CUi::ms_LinearScrollbarScale, 0, "deg/s");
 }
 
+void CMenusSettingsControls::RenderMobileSpectator(CUIRect View, const bool ReadOnly)
+{
+	CSettingsContentLayoutFlow Flow(View);
+	CUIRect Button;
+	if(!Flow.Control("controls-mobile-spectator-mode", m_CardMetrics.m_LineHeight, Button))
+		return;
+	if(DoSettingsControlsCheckBox(&g_Config.m_QmMobileSpectatorMode, "controls-mobile-spectator-mode", Localize("Treat this device as a spectator client"), g_Config.m_QmMobileSpectatorMode, &Button, !ReadOnly))
+	{
+		g_Config.m_QmMobileSpectatorMode ^= 1;
+		// 热切换：立刻清掉触控与自动进观战的重试状态，下一帧按新值接管。
+		GameClient()->m_QmMobileSpectator.OnReset();
+	}
+}
+
 void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 {
 	CSettingsContentLayoutFlow Flow(View);
@@ -510,6 +524,12 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 		Out.m_RenderMeasured = [Render](CUIRect &Rect) { Render(Rect); };
 		qm_settings_content::UseDeclaredContent(Out, Ui(), TextRender());
 	};
+	if(str_comp(pStableId, "qm:mobile_spectator_mode") == 0)
+	{
+		Out.m_Render = [this, ReadOnly](CUIRect Rect) { RenderMobileSpectator(Rect, ReadOnly); };
+		UseDeclared();
+		return true;
+	}
 	if(str_comp(pStableId, "deck:controls-mouse") == 0)
 	{
 		Out.m_Render = [this](CUIRect Rect) { RenderSettingsMouse(Rect); };

@@ -184,6 +184,10 @@ namespace qm_card_registry
 			{"qm:laser", "visual", false, "Laser", "激光设置 jiguang laser 增强特效 zengqiang texiao 激光样式 jiguang yangshi 辉光强度 huiguang qiangdu 激光大小 daxiao 半透明 bantouming 圆角端点 yuanjiao duandian 脉冲速度 maichong sudu 脉冲幅度 maichong fudu visual", "Customize laser shape and effects", "appearance-laser", "deck:appearance-laser-enhanced"}, // 数据债：原无 tab 归属，B1 补 visual；功能由外观页承载
 			{"qm:bind_editor", "controls", true, Localizable("Bind"), "控制 控制页 绑定 bangding bind keyboard 键盘 anjian 按键 mouse 鼠标 wheel 滚轮 modifier 修饰键 command 命令", Localizable("Configure keyboard, mouse, wheel, and modifier bindings"), "bind"},
 			{"qm:bind_overview", "controls", true, Localizable("Bind overview"), "控制 控制页 绑定一览 bangding yilan bind overview 所有按键 suoyou anjian key bindings 键位列表 jianwei liebiao 分组展示 fenzu zhanshi 复制全部 fuzhi quanbu copy all", Localizable("Browse all key bindings grouped by function"), "bind"},
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+			// 仅移动端注册：桌面端不会出现这张卡，也不能从桌面设置页切到观战端模式。
+			{"qm:mobile_spectator_mode", "controls", false, Localizable("Mobile spectator client"), "手机 平板 移动端 观战端 观战模式 旁观 guanzhan pangguan spectator client mobile mode 自动进入观战 游戏操作 触控 qm_mobile_spectator_mode", Localizable("Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.")},
+#endif
 
 			// === Tclient section（19）· tclient:<name>（id 不变；行序即两列默认阅读序）===
 			{"tclient:visual-font-cursor", "graphics-visual", false, "Font cursor", "font cursor tclient visual", "Choose the menu font and cursor appearance", "graphics-visual", "tclient:font"},
@@ -638,7 +642,9 @@ namespace qm_card_registry
 			{
 				const SCardSettingSearch &Setting = pSettings[SettingIndex];
 				AppendLowerUtf8(Haystack, Setting.m_pLabel);
-				AppendLowerUtf8(Haystack, Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr);
+				// 上下文为空时必须走默认上下文，否则 Localize 内部会对空指针构造 string_view。
+				const char *pContext = Setting.m_pContext != nullptr ? Setting.m_pContext : "";
+				AppendLowerUtf8(Haystack, Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, pContext) : nullptr);
 				AppendLowerUtf8(Haystack, Setting.m_pConfigName);
 				AppendLowerUtf8(Haystack, Setting.m_pAliases);
 			}
@@ -721,7 +727,8 @@ namespace qm_card_registry
 				for(size_t Index = 0; Index < SettingCount; ++Index)
 				{
 					const SCardSettingSearch &Setting = pSettings[Index];
-					const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, Setting.m_pContext) : nullptr;
+					const char *pContext = Setting.m_pContext != nullptr ? Setting.m_pContext : "";
+					const char *pLocalizedLabel = Setting.m_pLabel != nullptr ? Localize(Setting.m_pLabel, pContext) : nullptr;
 					const int LabelScore = std::max(FieldScore(Setting.m_pLabel, TokenIndex, SEARCH_WEIGHT_LABEL), FieldScore(pLocalizedLabel, TokenIndex, SEARCH_WEIGHT_LABEL));
 					const int ConfigScore = FieldScore(Setting.m_pConfigName, TokenIndex, SEARCH_WEIGHT_CONFIG, false);
 					TokenScore = std::max(TokenScore, LabelScore);
