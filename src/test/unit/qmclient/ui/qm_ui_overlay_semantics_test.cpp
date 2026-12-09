@@ -140,7 +140,7 @@ TEST(QmPopconfirmLayout, ClampsInsideViewport)
 	const CUIRect Screen = MakeRect(0.0f, 0.0f, 1000.0f, 800.0f);
 	const CUIRect Rect = qm_popconfirm_layout::ResolveRect(Anchor, 200.0f, 60.0f, Screen);
 	EXPECT_FLOAT_EQ(Rect.x, ui_token::popconfirm::VIEWPORT_MARGIN);
-	EXPECT_GE(Rect.y, qm_popconfirm_layout::SCREEN_MARGIN);
+	EXPECT_GE(Rect.y, ui_token::popconfirm::VIEWPORT_MARGIN);
 	EXPECT_LE(Rect.x + Rect.w, Screen.w);
 }
 
