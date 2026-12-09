@@ -244,7 +244,7 @@ void CMenus::RenderSettingsContributors(CUIRect MainView, bool PrewarmOnly)
 		}
 		for(int Tab = 0; Tab < CREDITS_SETTINGS_TAB_NUM; ++Tab)
 		{
-			DoButton_MenuTab(&s_aPageTabs[Tab], apCreditsTabNames[Tab], m_CreditsSettingsTab == Tab, &aTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+			DoButton_MenuTab(&s_aPageTabs[Tab], apCreditsTabNames[Tab], m_CreditsSettingsTab == Tab, &aTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 		}
 	}
 

@@ -8,8 +8,9 @@ Under personalization, choose a text style, moon or sun badge. Check the title a
 
 ## Local display
 
-- **Show titles on nameplates** controls nameplate titles. Chat badges have their own setting.
+- **Show titles on nameplates** and **Show sponsor badges in chat** control titles in those two places independently.
 - **Show my titles locally** lets you show your main tee, dummy, both or neither on your own screen.
+- With a developer credential, you can turn the developer title off, show it when there is no custom title, or give it priority. It is off by default.
 - Expand personalization to adjust nameplate title size, per-character waves and sponsor chat effects. These settings apply locally as soon as you change them.
 
 ## Redemption credential

@@ -26,6 +26,17 @@ TEST(SkinTransition, DurationMillisecondsMapToExactSeconds)
 	EXPECT_FLOAT_EQ(SkinChangeTransitionDurationSeconds(0), 0.0f);
 }
 
+TEST(SkinTransition, SameSkinPaletteChangeStartsAnIdleTransition)
+{
+	EXPECT_EQ(ResolveSkinChangeTransitionAction(true, false, true, true, false), ESkinChangeTransitionAction::START);
+}
+
+TEST(SkinTransition, ChangesToAnActivePaletteKeepTheCurrentTransitionClock)
+{
+	EXPECT_EQ(ResolveSkinChangeTransitionAction(true, false, true, true, true), ESkinChangeTransitionAction::KEEP);
+	EXPECT_EQ(ResolveSkinChangeTransitionAction(true, true, true, true, true), ESkinChangeTransitionAction::START);
+}
+
 TEST(SkinTransition, ProgressUsesConfiguredDurationAndZeroMeansDisabled)
 {
 	EXPECT_FLOAT_EQ(ResolveSkinChangeTransitionProgress(0.25f, 500), 0.5f);

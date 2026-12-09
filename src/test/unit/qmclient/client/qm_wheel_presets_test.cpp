@@ -1,8 +1,28 @@
 #include <game/client/components/qmclient/wheel_presets.h>
+#include <game/client/components/tclient/skinprofiles.h>
 
 #include <gtest/gtest.h>
 
 using namespace qm_wheel_presets;
+
+TEST(QmWheelPresets, ExactUnnamedProfileTakesPriorityOverAnEarlierNamedSuperset)
+{
+	CProfile LabelOnly;
+	str_copy(LabelOnly.m_Label, "Clan style");
+	str_copy(LabelOnly.m_Clan, "Qm");
+	LabelOnly.Set(PROFILE_FIELD_CLAN, true);
+	CProfile WithName = LabelOnly;
+	str_copy(WithName.m_Name, "Fixed");
+	str_copy(WithName.m_Label, "Fixed name profile");
+	WithName.Set(PROFILE_FIELD_NAME, true);
+
+	SPreset Preset;
+	ApplyProfileToIdentity(LabelOnly, 0, Preset);
+	const std::vector<CProfile> vProfiles{WithName, LabelOnly};
+	EXPECT_EQ(MatchProfile(Preset.m_aTees[0], vProfiles), 1);
+	EXPECT_STREQ(DefaultIdentityTitle(Preset, vProfiles, "Identity"), "Clan style");
+	EXPECT_EQ(MatchProfile(Preset.m_aTees[0], {WithName}), 0);
+}
 
 TEST(QmWheelPresets, NamePresetChangesOnlyTheSelectedTeeName)
 {

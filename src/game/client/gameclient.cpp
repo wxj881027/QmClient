@@ -6556,6 +6556,7 @@ void CGameClient::CClientData::UpdateRenderInfo()
 		const CTeeRenderInfo SkinProperties = NewRenderInfo;
 		NewRenderInfo = m_RenderInfo;
 		CopySkinColorsOnly(NewRenderInfo, SkinProperties);
+		RenderSkinDescriptor = m_RenderInfoSkinDescriptor;
 	}
 	else if(!DescriptorRenderInfoReady)
 	{
@@ -6674,8 +6675,6 @@ void CGameClient::CClientData::UpdateRenderInfo()
 		m_SkinTransitionPreviousRenderInfo.Reset();
 		m_SkinTransitionStart.reset();
 	}
-	if(!DescriptorRenderInfoReady)
-		RenderSkinDescriptor = m_RenderInfoSkinDescriptor;
 	const auto SameTexture = [](const IGraphics::CTextureHandle &Left, const IGraphics::CTextureHandle &Right) {
 		return Left.Id() == Right.Id() && Left.Generation() == Right.Generation();
 	};
@@ -6777,16 +6776,25 @@ void CGameClient::CClientData::UpdateSkinChangeTransition(const CTeeRenderInfo &
 		return;
 	}
 
+	// 等待贴图期间保留已提交的外观键；回退皮肤和新配色不会提前开始过渡。
+	if(m_HasSkinTransitionKey && !m_pSkinInfo->DescriptorRenderInfoReady())
+		return;
+
+	if(m_HasSkinTransitionKey && m_LastSkinTransitionKey == Key)
+		return;
+
+	const bool SkinChanged = m_LastSkinTransitionKey.m_SkinDescriptor != Key.m_SkinDescriptor;
+	const bool ResourcesChanged = m_LastSkinTransitionKey.m_SkinGeneration != Key.m_SkinGeneration;
+	// 这里只比较配置和快照。彩虹与色相循环在渲染副本上应用。
+	const bool ColorsChanged = !SkinChanged && !m_pGameClient->IsTeamPlay() && !m_LastSkinTransitionKey.HasSameColors(Key);
+	const std::chrono::nanoseconds Now = time_get_nanoseconds();
+	const bool TransitionActive = m_SkinTransitionStart.has_value() &&
+				      m_SkinTransitionPreviousRenderInfo.Valid() &&
+				      SkinChangeTransitionProgress(Now) < 1.0f;
 	const ESkinChangeTransitionAction Action = ResolveSkinChangeTransitionAction(
-		m_HasSkinTransitionKey,
-		!(m_LastSkinTransitionKey.m_SkinDescriptor == Key.m_SkinDescriptor),
-		!(m_LastSkinTransitionKey == Key));
+		m_HasSkinTransitionKey, SkinChanged, SkinChanged || ColorsChanged || ResourcesChanged, ColorsChanged, TransitionActive);
 	if(Action == ESkinChangeTransitionAction::START && m_RenderInfo.Valid() && NewRenderInfo.Valid())
 	{
-		const std::chrono::nanoseconds Now = time_get_nanoseconds();
-		const bool TransitionActive = m_SkinTransitionStart.has_value() &&
-					      m_SkinTransitionPreviousRenderInfo.Valid() &&
-					      SkinChangeTransitionProgress(Now) < 1.0f;
 		m_SkinTransitionPreviousRenderInfo = TransitionActive ? m_SkinTransitionPreviousRenderInfo : m_RenderInfo;
 		m_SkinTransitionStart = Now;
 	}
@@ -6915,6 +6923,7 @@ void CGameClient::CClientData::Reset()
 
 	// Chat bubble
 	m_aChatBubbleText[0] = '\0';
+	m_ChatBubbleEmojiMessage = {};
 	m_ChatBubbleStartTick = 0;
 	m_ChatBubbleExpireTick = 0;
 
@@ -8467,21 +8476,26 @@ void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pMan
 	if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX)
 	{
 		const char *pSkinName = CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : "default";
-		// 节日活动前缀是整包替换；普通 cl_skin_prefix 只作用于回退 default 和冻结忍者皮肤，
-		// 不再把玩家显式选择的皮肤整体改写成 santa_<name>。
-		const bool PrefixAppliesToName = m_Skins.HasEventSkinPrefix() ||
-						 str_comp_nocase(pSkinName, "default") == 0 ||
-						 str_comp_nocase(pSkinName, "x_ninja") == 0;
+		const bool PrefixAppliesToName = m_Skins.PlayerSkinUsesPrefix(pSkinName);
 		const CSkin *pSkin = PrefixAppliesToName ? m_Skins.FindOrNullptr(pSkinName) : m_Skins.FindOrNullptrUnprefixed(pSkinName);
+		bool WaitingForSkin = false;
 		if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
 		{
-			// 目标皮肤尚未加载完成或被卸载，先退回 "default"，避免把空贴图提交为可绘制皮肤。
+			if(str_comp_nocase(pSkinName, "default") != 0)
+			{
+				const auto *pContainer = PrefixAppliesToName ? m_Skins.FindContainerOrNullptr(pSkinName, false) : m_Skins.FindContainerOrNullptrUnprefixed(pSkinName, false);
+				using EState = CSkins::CSkinContainer::EState;
+				WaitingForSkin = pContainer != nullptr && pContainer->State() != EState::ERROR && pContainer->State() != EState::NOT_FOUND;
+			}
+			// 加载中也保留可绘制的默认皮肤，等目标就绪或确认失败才提交过渡键。
 			pSkin = m_Skins.Find("default");
 		}
 		if(pSkin != nullptr)
 		{
 			TeeInfo.Apply(pSkin);
 			SixReady = TeeInfo.SixDescriptorReady();
+			if(WaitingForSkin)
+				SixReady = false;
 		}
 	}
 

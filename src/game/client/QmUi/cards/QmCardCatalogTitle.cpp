@@ -196,26 +196,28 @@ void qm_card_catalog::QmCardRenderHook::RenderQmSponsorChatMessagePreview(CMenus
 	NameCursor.SetPosition(vec2(X, CenterY - FontSize / 2.0f));
 	NameCursor.m_FontSize = FontSize;
 	pTextRender->TextColor(ui_token::color::TEXT_SECONDARY);
-	if(g_Config.m_ClShowIds && HaveLocal)
+	if(g_Config.m_QmChatShowIds && HaveLocal)
 	{
 		char aClientId[16] = "";
-		pMenus->GameClient()->FormatClientId(LocalId, aClientId, EClientIdFormat::INDENT_FORCE);
+		pMenus->GameClient()->FormatClientId(LocalId, aClientId, EClientIdFormat::NO_INDENT);
 		pTextRender->TextEx(&NameCursor, aClientId, -1);
 	}
 	auto &Auth = pMenus->GameClient()->m_QmClient;
 	const bool ShowLocalTitle = HaveLocal ? Auth.ShouldShowPlayerTitle(LocalId) && !pMenus->GameClient()->ShouldHideStreamerIdentity(LocalId) : g_Config.m_QmShowMainTitle != 0;
 	if(g_Config.m_QmChatSponsorBadges && ShowLocalTitle)
 	{
-		if(QmUseDeveloperBadgeFallback(pTitle, HaveLocal && Auth.PlayerHasDeveloperBadge(LocalId), Auth.DeveloperBadge().Available()))
+		const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, Auth.HasDeveloperCredential());
+		const char *pVisibleTitle = Policy.m_PreferDeveloperBadge ? "" : pTitle;
+		if(QmUseDeveloperBadgeFallback(pVisibleTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
 		{
 			const CUIRect BadgeRect = QmLayoutDeveloperBadge(NameCursor);
 			Auth.DeveloperBadge().Render(pMenus->Graphics(), BadgeRect, 1.0f, TimeSeconds);
 		}
-		else if(pTitle[0])
+		else if(pVisibleTitle[0])
 		{
 			const CUIRect Area{NameCursor.m_X, Rect.y, Rect.x + Rect.w - NameCursor.m_X, Rect.h};
 			const float Width = RenderQmTitlePreview(pMenus->Graphics(), pTextRender, Auth.TitleBadge(), s_ChatTitlePreview,
-				Area, pTitle, FontSize, TimeSeconds, false);
+				Area, pVisibleTitle, FontSize, TimeSeconds, false);
 			NameCursor.m_X += Width + FontSize * 0.15f;
 		}
 	}
@@ -407,6 +409,22 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 				*pValue ^= 1;
 		};
 		Toggle(&g_Config.m_QmShowNameplateTitle, "qm-title-show-nameplate", Localize("Show titles on nameplates"));
+		Toggle(&g_Config.m_QmChatSponsorBadges, "qm-title-show-chat-badges", Localize("Show sponsor badges in chat"));
+
+		if(Auth.HasDeveloperCredential())
+		{
+			RowAction("title-developer-mode", [&](CUIRect Row) {
+				CUIRect Label, Control;
+				SplitSettingsControlRow(Row, Metrics, &Label, &Control, ESettingsControlWidth::LONG_CHOICE);
+				pMenus->Ui()->DoLabel(&Label, Localize("Developer title"), BodySize, TEXTALIGN_ML, SingleLineProps);
+				static CButtonContainer s_aModeButtons[3];
+				const char *apLabels[] = {Localize("Off"), Localize("When no custom title"), Localize("Prefer developer title")};
+				const int Selected = pMenus->DoSegmentedChoice(s_aModeButtons, apLabels, std::size(apLabels), g_Config.m_QmDeveloperTitle,
+					Control, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmDeveloperTitle);
+				if(Flow.Input() && !ReadOnly && Selected >= 0)
+					g_Config.m_QmDeveloperTitle = Selected;
+			});
+		}
 
 		RowAction("title-local-visibility", [&](CUIRect Row) {
 			CUIRect Label, Control;
@@ -543,15 +561,20 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			TitlePreviewArea.Draw(ui_token::color::PREVIEW_SURFACE, IGraphics::CORNER_ALL, ui_token::radius::BASE);
 			TitlePreviewArea.Margin(TipSize * 0.45f, &TitlePreviewArea);
 			pMenus->Ui()->ClipEnable(&TitlePreviewArea);
-			if(QmUseDeveloperBadgeFallback(Draft.m_Title.GetString(), Auth.PlayerHasDeveloperBadge(pMenus->GameClient()->m_Snap.m_LocalClientId), Auth.DeveloperBadge().Available()))
+			const int LocalId = pMenus->GameClient()->m_Snap.m_LocalClientId;
+			const bool ShowNameplateTitle = g_Config.m_QmShowNameplateTitle &&
+						       (LocalId >= 0 ? Auth.ShouldShowPlayerTitle(LocalId) : g_Config.m_QmShowMainTitle != 0);
+			const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, Auth.HasDeveloperCredential());
+			const char *pPreviewTitle = Policy.m_PreferDeveloperBadge ? "" : Draft.m_Title.GetString();
+			if(ShowNameplateTitle && QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
 			{
 				const vec2 Size = QmDeveloperBadgeSize(QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale));
 				Auth.DeveloperBadge().Render(pMenus->Graphics(),
 					{TitlePreviewArea.x + (TitlePreviewArea.w - Size.x) * 0.5f, TitlePreviewArea.y + (TitlePreviewArea.h - Size.y) * 0.5f, Size.x, Size.y}, 1.0f, Auth.TitleAnimationTime());
 			}
-			else
+			else if(ShowNameplateTitle && !Policy.m_PreferDeveloperBadge)
 				RenderQmTitlePreview(pMenus->Graphics(), pMenus->TextRender(), Auth.TitleBadge(), s_TitleFinishedPreview, TitlePreviewArea,
-					Draft.m_Title.GetString()[0] ? Draft.m_Title.GetString() : Localize("Sponsor title"),
+					pPreviewTitle[0] ? pPreviewTitle : Localize("Sponsor title"),
 					QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale), Auth.TitleAnimationTime(), true);
 			pMenus->Ui()->ClipDisable();
 		}

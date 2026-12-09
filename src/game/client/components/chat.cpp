@@ -395,6 +395,7 @@ void CChat::CLine::DeleteTextContainers(ITextRender *pTextRender)
 		Badge.DeleteText(pTextRender);
 	m_vDeveloperBadgeRects.clear();
 	m_vTitleBadges.clear();
+	m_vInlineEmojis.clear();
 }
 
 void CChat::CLine::Reset(CChat &This)
@@ -409,10 +410,13 @@ void CChat::CLine::Reset(CChat &This)
 	m_aName[0] = '\0';
 	m_aQmTitle[0] = '\0';
 	m_DeveloperBadge = false;
+	m_LocalTitleAuthor = false;
 	m_TitleAppearance = {};
-	m_ChatEmoji = EQmChatEmoji::NONE;
+	m_EmojiMessage = {};
+	m_LocalOriginalEmojiMask = 0;
 	m_ChatEmojiImageLayout = false;
 	m_ChatEmojiRect = {};
+	m_ReadyInlineEmojiMask = 0;
 	m_SponsorChatStyle = EQmSponsorChatStyle::NONE;
 	m_RenderSponsorChatStyle = EQmSponsorChatStyle::NONE;
 	m_ColorPreparationPending = false;
@@ -548,13 +552,26 @@ bool CChat::BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufS
 	return QmChatCommandPreview::Build(pInput, pCommandInfo, pBuf, BufSize);
 }
 
-void CChat::HideCompletionHuds()
+void CChat::HideCompletionHuds(bool KeepEmojiButtonPress)
 {
 	m_CommandHud.Hide();
 	m_EmojiHud.Hide();
-	m_EmojiButtonInput.Reset();
-	m_TouchEmojiPressed = false;
+	if(!KeepEmojiButtonPress)
+	{
+		m_EmojiButtonInput.Reset();
+		m_TouchEmojiPressed = false;
+	}
 	m_TouchEmojiPanelPressed = false;
+}
+
+void CChat::ToggleEmojiBrowser()
+{
+	if(Input()->HasComposition())
+	{
+		Input()->StopTextInput();
+		Input()->StartTextInput();
+	}
+	m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
 }
 
 void CChat::RenderCompletionHuds()
@@ -1591,21 +1608,24 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	const bool TargetMenuOpen = Ui()->IsPopupOpen(&m_TargetPopupContext);
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || TargetMenuOpen;
 	const bool CommandHudEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion;
-	if(AnyChatPopupOpen || Input()->HasComposition() || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CommandHudEnabled)
-		HideCompletionHuds();
+	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CommandHudEnabled;
+	if(CompletionBlocked || Input()->HasComposition())
+		HideCompletionHuds(!CompletionBlocked && g_Config.m_QmChatEmojiCompletion != 0);
 	else
-	{
 		// 同一批输入可能包含前缀和方向键，候选不能依赖上一帧渲染。
 		UpdateCommandHudCandidates();
+
+	if(!CompletionBlocked && g_Config.m_QmChatEmojiCompletion)
+	{
 		// 桌面按钮按下与释放配对；触屏由同一帧的指针状态处理。
 		if(Event.m_Key == KEY_MOUSE_1 && Input()->TouchFingerStates().empty() && !m_PointerFinger.has_value())
 		{
 			const bool Inside = m_EmojiButtonRect.w > 0 && m_EmojiButtonRect.Inside(GetChatLocalMousePos());
-			const auto Action = m_EmojiButtonInput.Update(Event.m_Key, Event.m_Flags, Inside, g_Config.m_QmChatEmojiCompletion && m_EmojiButtonRect.w > 0);
+			const auto Action = m_EmojiButtonInput.Update(Event.m_Key, Event.m_Flags, Inside, m_EmojiButtonRect.w > 0);
 			if(Action != CQmChatTranslateButton::EAction::NONE)
 			{
 				if(Action == CQmChatTranslateButton::EAction::OPEN_SETTINGS)
-					m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+					ToggleEmojiBrowser();
 				return true;
 			}
 		}
@@ -1613,9 +1633,9 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 		if(Event.m_Key == KEY_MOUSE_1 && (!Input()->TouchFingerStates().empty() || m_PointerFinger.has_value()) &&
 			(m_TouchEmojiPressed || m_TouchEmojiPanelPressed || m_EmojiHud.Active()))
 			return true;
-		if(HandleCommandHudInput(Event))
-			return true;
 	}
+	if(!CompletionBlocked && !Input()->HasComposition() && HandleCommandHudInput(Event))
+		return true;
 	const bool IsWheelEvent = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
 	// 聊天弹层由公共弹层栈绘制，滚轮增量只在 CUi 的滚轮归属帧里从 CUi 热键取；
 	// 聊天组件不向 CUi 转发按键，弹层里的列表因此只能拖动滚动条。只转发滚轮，
@@ -2765,8 +2785,9 @@ void CChat::AddMergedAuthor(CLine &Line, int ClientId)
 	Author.m_ClientId = ClientId;
 	GameClient()->FormatStreamerName(ClientId, Author.m_aName, sizeof(Author.m_aName));
 	str_copy(Author.m_aPlayerName, GameClient()->m_aClients[ClientId].m_aName);
-	str_copy(Author.m_aQmTitle, GameClient()->m_QmClient.PlayerTitle(ClientId));
+	str_copy(Author.m_aQmTitle, GameClient()->m_QmClient.PlayerCustomTitle(ClientId));
 	Author.m_DeveloperBadge = GameClient()->m_QmClient.PlayerHasDeveloperBadge(ClientId);
+	Author.m_LocalTitleAuthor = GameClient()->IsLocalClientId(ClientId);
 	Author.m_TitleAppearance = GameClient()->m_QmClient.PlayerTitleAppearance(ClientId);
 
 	int NameColor = -2;
@@ -2921,6 +2942,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 {
 	if(pLine == nullptr || ClientId < CLIENT_MSG || ClientId >= MAX_CLIENTS)
 		return;
+	const char *pOriginalLine = pLine;
 
 	// 只领取本地发送者的真实服务器回显；接收连接可以是另一分身连接。
 	const int LocalConnection = ClientId >= 0 && ClientId == GameClient()->m_aLocalIds[0] ? 0 : ClientId >= 0 && ClientId == GameClient()->m_aLocalIds[1] ? 1 :
@@ -3033,14 +3055,17 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		QmStreamerWordFilter::Filter(aStreamerLine, true);
 		pLine = aStreamerLine;
 	}
-	const EQmChatEmoji ChatEmoji = QmChatEmojiFromText(pLine);
-	char aChatBubbleText[256];
-	str_copy(aChatBubbleText, pLine);
-
 	// 显示层的裁剪只写本地副本。调用方可能传入只读字符串，或继续用原文写日志。
 	char aDisplayLine[4 * MAX_LINE_LENGTH + 1];
 	str_utf8_truncate(aDisplayLine, sizeof(aDisplayLine), pLine, MAX_LINE_LENGTH);
 	str_utf8_trim_right(aDisplayLine);
+	char aChatBubbleText[MAX_LINE_LENGTH];
+	str_copy(aChatBubbleText, aDisplayLine);
+	str_utf8_trim_right(aChatBubbleText);
+	auto EmojiMessage = QmDescribeChatEmojis(aChatBubbleText);
+	// 显示串裁剪可能去掉残缺的 UTF-8 尾部。只在命中表情时校验原文。
+	if(EmojiMessage.m_Mask != 0 && !str_utf8_check(pOriginalLine))
+		EmojiMessage = {};
 	const char *pHighlightLine = g_Config.m_QmStreamerFilterWords ? pUnmaskedLine : aDisplayLine;
 	pLine = aDisplayLine;
 
@@ -3080,7 +3105,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	// 以收到消息时的认证身份为准，之后不按可能复用的玩家编号改变历史消息。
 	const EQmSponsorChatStyle SponsorChatStyle = QmSponsorChatMessageStyle(
 		GameClient()->m_QmClient.PlayerChatStyle(ClientId), Highlighted, Team == 1, Team >= 2,
-		CustomColor.has_value(), ChatEmoji != EQmChatEmoji::NONE);
+		CustomColor.has_value(), EmojiMessage.m_OnlyEmoji);
 
 	if(g_Config.m_QmMessageMerge && !Highlighted &&
 		PreviousLine.m_LocalOriginal == LocalOriginal &&
@@ -3089,7 +3114,8 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		PreviousLine.m_CustomColor == CustomColor &&
 		PreviousLine.m_ForceVisible == ForceVisible &&
 		PreviousLine.m_ConsoleSuppressed == BlockWordsConsolePrinted &&
-		PreviousLine.m_ChatEmoji == ChatEmoji &&
+		PreviousLine.m_EmojiMessage.m_Mask == EmojiMessage.m_Mask &&
+		PreviousLine.m_EmojiMessage.m_Single == EmojiMessage.m_Single &&
 		CanMergePlayerMessages(PreviousLine.m_ClientId, PreviousLine.m_TeamNumber, PreviousLine.m_aMergeText, PreviousLine.m_Time, ClientId, Team, aMergeText, Now, Highlighted))
 	{
 		PreviousLine.m_TimesRepeated++;
@@ -3121,6 +3147,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 
 		CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
 		str_copy(ClientData.m_aChatBubbleText, aChatBubbleText, sizeof(ClientData.m_aChatBubbleText));
+		ClientData.m_ChatBubbleEmojiMessage = EmojiMessage;
 		ClientData.m_ChatBubbleStartTick = Now;
 		ClientData.m_ChatBubbleExpireTick = Now + time_freq() * g_Config.m_QmChatBubbleDuration;
 		return;
@@ -3132,6 +3159,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	CLine &CurrentLine = m_aLines[m_CurrentLine];
 	CurrentLine.Reset(*this);
 	CurrentLine.m_LocalOriginal = LocalOriginal;
+	CurrentLine.m_LocalOriginalEmojiMask = QmDescribeChatEmojis(LocalOriginal.c_str()).m_Mask;
 	CurrentLine.m_Initialized = true;
 	CurrentLine.m_Time = Now;
 	BeginLinePresentation(CurrentLine.m_Presentation, CurrentLine.m_Time, false);
@@ -3149,9 +3177,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 
 	CurrentLine.m_Highlighted = Highlighted;
 
-	str_copy(CurrentLine.m_aText, pLine);
+	str_copy(CurrentLine.m_aText, aChatBubbleText);
 	str_copy(CurrentLine.m_aMergeText, aMergeText);
-	CurrentLine.m_ChatEmoji = ChatEmoji;
+	CurrentLine.m_EmojiMessage = EmojiMessage;
 	CurrentLine.m_ServerMessageClass = ResolveLineServerMessageClass(ClientId, CurrentLine.m_aText, KnownServerMessageClass);
 	if(m_BacklogCurLine > 0 && ChatLinePassesFocusFilter(GetQmFocusModeDecisions(), ClientId, ForceVisible, CurrentLine.m_ServerMessageClass))
 		m_BacklogCurLine = ClampBacklogLine(m_BacklogCurLine + 1, CountInitializedLines(), 1);
@@ -3163,8 +3191,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	else
 	{
 		const auto &LineAuthor = GameClient()->m_aClients[CurrentLine.m_ClientId];
-		str_copy(CurrentLine.m_aQmTitle, GameClient()->m_QmClient.PlayerTitle(CurrentLine.m_ClientId));
+		str_copy(CurrentLine.m_aQmTitle, GameClient()->m_QmClient.PlayerCustomTitle(CurrentLine.m_ClientId));
 		CurrentLine.m_DeveloperBadge = GameClient()->m_QmClient.PlayerHasDeveloperBadge(CurrentLine.m_ClientId);
+		CurrentLine.m_LocalTitleAuthor = GameClient()->IsLocalClientId(CurrentLine.m_ClientId);
 		CurrentLine.m_TitleAppearance = GameClient()->m_QmClient.PlayerTitleAppearance(CurrentLine.m_ClientId);
 		char aDisplayName[MAX_NAME_LENGTH];
 		GameClient()->FormatStreamerName(CurrentLine.m_ClientId, aDisplayName, sizeof(aDisplayName));
@@ -3287,13 +3316,14 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	{
 		CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
 		str_copy(ClientData.m_aChatBubbleText, aChatBubbleText, sizeof(ClientData.m_aChatBubbleText));
+		ClientData.m_ChatBubbleEmojiMessage = EmojiMessage;
 		const int64_t BubbleStartTick = time();
 		ClientData.m_ChatBubbleStartTick = BubbleStartTick;
 		ClientData.m_ChatBubbleExpireTick = BubbleStartTick + time_freq() * g_Config.m_QmChatBubbleDuration;
 	}
 
-	// 表情码保留原文，但不应进入翻译任务。
-	if(QmChatEmojiShouldTranslate(CurrentLine.m_ChatEmoji))
+	// 纯表情消息跳过翻译，混合消息保留双语正文。
+	if(!CurrentLine.m_EmojiMessage.m_OnlyEmoji)
 		GameClient()->m_Translate.AutoTranslate(CurrentLine);
 }
 
@@ -3306,7 +3336,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 5> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix};
+	const std::array<int, 6> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
 	if(m_PreparedGlyphAtlasRevision != GlyphAtlasRevision || m_aPreparedChatTextSettings != aChatTextSettings)
 	{
 		m_PreparedGlyphAtlasRevision = GlyphAtlasRevision;
@@ -3314,7 +3344,9 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		RebuildChat();
 	}
 
-	const std::array<int, 5> aTitleVisibility = {g_Config.m_QmShowMainTitle, g_Config.m_QmShowDummyTitle, g_Config.m_QmChatSponsorBadges,
+	const auto &QmClient = GameClient()->m_QmClient;
+	const bool HasDeveloperCredential = QmClient.HasDeveloperCredential();
+	const std::array<int, 7> aTitleVisibility = {g_Config.m_QmShowMainTitle, g_Config.m_QmShowDummyTitle, g_Config.m_QmChatSponsorBadges, g_Config.m_QmDeveloperTitle, HasDeveloperCredential,
 		GameClient()->m_aLocalIds[IClient::CONN_MAIN], GameClient()->m_aLocalIds[IClient::CONN_DUMMY]};
 	m_PrevShowChat = ShowLargeArea;
 	if(aTitleVisibility != m_aPrevTitleVisibility)
@@ -3327,10 +3359,14 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		m_PrevSponsorChatEffects = g_Config.m_QmSponsorChatEffects != 0;
 		RebuildChat();
 	}
-	const bool DeveloperBadgeAvailable = GameClient()->m_QmClient.DeveloperBadge().Available();
+	const bool DeveloperBadgeAvailable = QmClient.DeveloperBadge().Available();
+	const auto LocalDeveloperTitle = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, HasDeveloperCredential);
 	// 保留消息原始头衔，重新开启本地显示后可以恢复历史消息。
-	const auto VisibleTitle = [this](const char *pTitle, int ClientId) {
-		return g_Config.m_QmChatSponsorBadges && GameClient()->m_QmClient.ShouldShowPlayerTitle(ClientId) ? pTitle : "";
+	const auto VisibleTitle = [&](const auto &Author) {
+		return g_Config.m_QmChatSponsorBadges && QmClient.ShouldShowPlayerTitle(Author.m_ClientId) &&
+			       !(Author.m_LocalTitleAuthor && LocalDeveloperTitle.m_PreferDeveloperBadge) ?
+			       Author.m_aQmTitle :
+			       "";
 	};
 
 	const int TeeSize = MessageTeeSize();
@@ -3377,8 +3413,13 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			continue;
 		}
 
-		const bool RenderChatEmoji = GameClient()->m_QmChatEmoji.CanRender(Line.m_ChatEmoji);
-		const bool LineEmojiLayoutChanged = QmChatEmojiInvalidateChangedLayout(RenderChatEmoji, Line.m_ChatEmojiImageLayout, Line.m_Layout.m_Height);
+		const auto &Emojis = GameClient()->m_QmChatEmoji;
+		const EQmChatEmoji SingleEmoji = Line.m_LocalOriginal.empty() ? Line.m_EmojiMessage.m_Single : EQmChatEmoji::NONE;
+		const bool RenderChatEmoji = Emojis.CanRender(SingleEmoji);
+		const bool SingleEmojiChanged = QmChatEmojiInvalidateChangedLayout(RenderChatEmoji, Line.m_ChatEmojiImageLayout, Line.m_Layout.m_Height);
+		const uint32_t ReadyInlineEmojis = SingleEmoji == EQmChatEmoji::NONE ? Emojis.ReadyMask(Line.m_EmojiMessage.m_Mask | Line.m_LocalOriginalEmojiMask) : 0;
+		const bool LineEmojiLayoutChanged = SingleEmojiChanged || ReadyInlineEmojis != Line.m_ReadyInlineEmojiMask;
+		Line.m_ReadyInlineEmojiMask = ReadyInlineEmojis;
 		EmojiLayoutChanged |= LineEmojiLayoutChanged;
 		// 隐藏身份后清除旧消息的头衔，并重新计算包含头衔的布局缓存。
 		bool TitleHidden = false;
@@ -3410,7 +3451,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		const bool MergedPlayerMessages = Line.m_TimesRepeated > 0 && !Line.m_vMergedAuthors.empty();
 		const auto HasWavyTitle = [&](const auto &Author) {
 			return Author.m_TitleAppearance.m_Opacity > 0 &&
-			       VisibleTitle(Author.m_aQmTitle, Author.m_ClientId)[0] != '\0';
+			       VisibleTitle(Author)[0] != '\0';
 		};
 		const bool WaveVisible = g_Config.m_QmTitleTextWave && (MergedPlayerMessages ?
 										       std::any_of(Line.m_vMergedAuthors.begin(), Line.m_vMergedAuthors.end(), HasWavyTitle) :
@@ -3426,7 +3467,9 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		Line.m_Layout.SelectView(ShowLargeArea);
 		if(Line.m_ColorPreparationPending)
 			Line.m_Layout.m_Height = -1.0f;
-		const bool LinePrepared = !Line.m_ColorPreparationPending && (RenderChatEmoji ? Line.m_ChatEmojiRect.w > 0.0f : Line.m_TextContainerIndex.Valid() && Line.m_ChatEmojiRect.w <= 0.0f);
+		const bool PreparedContent = RenderChatEmoji ? Line.m_ChatEmojiRect.w > 0.0f :
+							       Line.m_TextContainerIndex.Valid() || !Line.m_vInlineEmojis.empty();
+		const bool LinePrepared = !Line.m_ColorPreparationPending && PreparedContent;
 		if(LinePrepared && Line.m_Layout.m_Height >= 0.0f)
 		{
 			const float LayoutBottom = y;
@@ -3443,8 +3486,11 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		const auto LayoutTitle = [&](CTextCursor &Cursor, const auto &Author, bool Prepare) {
 			if(!g_Config.m_QmChatSponsorBadges || !GameClient()->m_QmClient.ShouldShowPlayerTitle(Author.m_ClientId))
 				return;
-			const char *pTitle = VisibleTitle(Author.m_aQmTitle, Author.m_ClientId);
-			if(QmUseDeveloperBadgeFallback(pTitle, Author.m_DeveloperBadge, DeveloperBadgeAvailable))
+			const char *pTitle = VisibleTitle(Author);
+			const bool DeveloperBadge = Author.m_LocalTitleAuthor ?
+							    LocalDeveloperTitle.m_ShowDeveloperBadge && !GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId) :
+							    Author.m_DeveloperBadge;
+			if(QmUseDeveloperBadgeFallback(pTitle, DeveloperBadge, DeveloperBadgeAvailable))
 			{
 				const CUIRect Rect = QmLayoutDeveloperBadge(Cursor);
 				if(Prepare)
@@ -3484,9 +3530,9 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		}
 
 		char aClientId[16] = "";
-		if(!MultipleAuthors && g_Config.m_ClShowIds && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && !GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
+		if(!MultipleAuthors && g_Config.m_QmChatShowIds && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && !GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
 		{
-			GameClient()->FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::INDENT_AUTO);
+			GameClient()->FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::NO_INDENT);
 		}
 
 		char aCount[12];
@@ -3529,7 +3575,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		Line.m_RenderSponsorChatStyle = QmSponsorChatMessageStyle(
 			g_Config.m_QmSponsorChatEffects ? Line.m_SponsorChatStyle : EQmSponsorChatStyle::NONE,
 			Line.m_Highlighted, Line.m_Team, Line.m_Whisper,
-			Line.m_CustomColor.has_value() || !ColoredParts.Colors().empty(), Line.m_ChatEmoji != EQmChatEmoji::NONE);
+			Line.m_CustomColor.has_value() || !ColoredParts.Colors().empty(), Line.m_EmojiMessage.m_OnlyEmoji);
 
 		const char *pTranslatedError = nullptr;
 		const char *pTranslatedText = nullptr;
@@ -3577,6 +3623,14 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			pTranslatedText = Blocks.m_pSecondary;
 			PrimaryIsNetworkText = Blocks.m_PrimaryIsNetworkText;
 		}
+		const auto InlineEmojiMask = [&](bool NetworkText) {
+			return ReadyInlineEmojis & (NetworkText ? Line.m_EmojiMessage.m_Mask : Line.m_LocalOriginalEmojiMask);
+		};
+		const auto MeasureMessage = [&](CTextCursor &Cursor, const char *pMessage, bool NetworkText) {
+			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineEmojiMask(NetworkText),
+				[&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); },
+				[](EQmChatEmoji, const CUIRect &) {});
+		};
 
 		// get the y offset (calculate it if we haven't done that yet)
 		if(Line.m_Layout.m_Height < 0.0f)
@@ -3624,7 +3678,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 				if(RenderChatEmoji)
 					LayoutQmChatEmoji(InlineCursor, QmChatEmojiChatDisplaySize(FontSize));
 				else
-					TextRender()->TextEx(&InlineCursor, pText);
+					MeasureMessage(InlineCursor, pText, PrimaryIsNetworkText);
 			});
 
 			if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
@@ -3650,8 +3704,8 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			}
 			else if(pTranslatedText || pTranslatedError)
 			{
-				Line.m_Layout.m_TextBlocks = QmChatMeasureTextBlocks(AppendCursor, QmChatTranslationFontSize(FontSize, g_Config.m_QmChatTranslationSize), [&](CTextCursor &Cursor) { TextRender()->TextEx(&Cursor, pText); }, [&](CTextCursor &Cursor) {
-						TextRender()->TextEx(&Cursor, pTranslatedText ? pTranslatedText : pTranslatedError);
+				Line.m_Layout.m_TextBlocks = QmChatMeasureTextBlocks(AppendCursor, QmChatTranslationFontSize(FontSize, g_Config.m_QmChatTranslationSize), [&](CTextCursor &Cursor) { MeasureMessage(Cursor, pText, PrimaryIsNetworkText); }, [&](CTextCursor &Cursor) {
+						MeasureMessage(Cursor, pTranslatedText ? pTranslatedText : pTranslatedError, !PrimaryIsNetworkText);
 						if(pTranslatedLanguage)
 						{
 							TextRender()->TextEx(&Cursor, " [");
@@ -3662,7 +3716,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			}
 			else
 			{
-				TextRender()->TextEx(&AppendCursor, pText);
+				MeasureMessage(AppendCursor, pText, PrimaryIsNetworkText);
 			}
 
 			if(!RenderChatEmoji && !pTranslatedText && !pTranslatedError)
@@ -3825,16 +3879,29 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 				TextRender()->RecreateTextContainerSoft(Line.m_BodyTextContainerIndex, &ClearCursor, "");
 			}
 		}
-		const auto AppendMessage = [&](CTextCursor &Cursor, const char *pMessage, bool UseGradient, bool UseColoredParts) {
+		const auto AppendMessage = [&](CTextCursor &Cursor, const char *pMessage, bool UseGradient, bool NetworkText) {
 			const bool Platinum = Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM;
 			if(UseGradient && Platinum)
 				QmSponsorChatAddPlatinumSplits(Cursor, pMessage, Color.a);
-			if(UseColoredParts && !FilteredAfterColors && !ColoredParts.TryAddSplitsToCursor(Cursor))
+			if(NetworkText && !FilteredAfterColors && !ColoredParts.TryAddSplitsToCursor(Cursor))
 				Line.m_ColorPreparationPending = true;
 			const bool SpatialGradient = UseGradient && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::NONE && Line.m_CustomColor == std::nullopt && ColoredParts.Colors().empty();
 			const auto Gradient = QmChatGradientStyle(g_Config, GradientRole, Color);
 			const CQmChatGradientPaint Paint(TextRender(), Cursor, pMessage, SpatialGradient ? &Gradient : nullptr);
-			TextRender()->CreateOrAppendTextContainer(BodyContainer, &Cursor, pMessage);
+			const uint32_t InlineMask = InlineEmojiMask(NetworkText);
+			const auto EmitText = [&](const char *pSegment, int Length) {
+				if(InlineMask != 0 && !Cursor.m_vColorSplits.empty())
+				{
+					const auto FirstActive = std::find_if(Cursor.m_vColorSplits.begin(), Cursor.m_vColorSplits.end(), [&](const STextColorSplit &Split) {
+						return Split.m_Length < 0 || Split.m_CharIndex + Split.m_Length > Cursor.m_CharCount;
+					});
+					Cursor.m_vColorSplits.erase(Cursor.m_vColorSplits.begin(), FirstActive);
+				}
+				TextRender()->CreateOrAppendTextContainer(BodyContainer, &Cursor, pSegment, Length);
+			};
+			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineMask, EmitText, [&](EQmChatEmoji Emoji, const CUIRect &Rect) {
+				Line.m_vInlineEmojis.push_back({Emoji, Rect});
+			});
 			Cursor.m_vColorSplits.clear();
 		};
 
@@ -3947,7 +4014,8 @@ void CChat::OnRender()
 			{
 				if(!Line.m_Initialized)
 					continue;
-				QmStreamerWordFilter::Filter(Line.m_aText, true);
+				if(QmStreamerWordFilter::Filter(Line.m_aText, true) && Line.m_EmojiMessage.m_Mask != 0)
+					Line.m_EmojiMessage = QmDescribeChatEmojis(Line.m_aText);
 				QmStreamerWordFilter::Filter(Line.m_aName, true);
 				for(auto &Author : Line.m_vMergedAuthors)
 				{
@@ -4048,7 +4116,7 @@ void CChat::OnRender()
 	const bool MobileChannelChips = QmUiMobilePlatform();
 	const float InputPrefixWidth = MobileChannelChips ? InputModeLabelWidth + InputChannelChipWidth + 8.0f : InputModeLabelWidth + TextRender()->TextWidth(ScaledFontSize, ": ");
 	// 翻译按钮在输入行最左侧，行宽先扣除按钮区，再扣除「全体」等前缀。
-	const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion && !Input()->HasComposition();
+	const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion != 0;
 	const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 	char aCommandPreview[MAX_LINE_LENGTH];
 	const char *pChatInput = m_Input.GetString();
@@ -4130,7 +4198,8 @@ void CChat::OnRender()
 		const bool PointerInsideText = m_InputTextRect.Inside(InputMousePos);
 		const bool PointerInsideTranslate = InputTranslateButtonRect.Inside(InputMousePos);
 		CLineInput::SMouseSelection *pMouseSelection = m_Input.GetMouseSelection();
-		if(ShowEmojiButton && InputActive && !HudEditorPreview && !AnyChatPopupOpenNow)
+		if(ShowEmojiButton && InputActive && !HudEditorPreview && !AnyChatPopupOpenNow && !m_LanguageMenuOpen &&
+			!GameClient()->m_Menus.IsActive() && !GameClient()->m_HudEditor.IsActive())
 		{
 			const bool InsideEmoji = EmojiButtonRect.Inside(InputMousePos);
 			const SQmChatViewport TouchViewport{m_ChatInputMapRect, vec2(300.0f * Graphics()->ScreenAspect(), 300.0f)};
@@ -4148,7 +4217,7 @@ void CChat::OnRender()
 			if(!PointerDown())
 			{
 				if(m_TouchEmojiPressed && InsideEmoji)
-					m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
+					ToggleEmojiBrowser();
 				if(m_TouchEmojiPanelPressed)
 				{
 					std::string Completion;
@@ -4260,11 +4329,13 @@ void CChat::OnRender()
 			m_Input.SetScrollOffsetChange(ScrollOffsetChange);
 		}
 
-		const bool CanShowCompletionHuds = InputActive && !Input()->HasComposition() && !HudEditorPreview && !GameClient()->m_Menus.IsActive() && !m_LanguageMenuOpen && !AnyChatPopupOpenNow;
+		const bool CompletionBlocked = !InputActive || HudEditorPreview || GameClient()->m_HudEditor.IsActive() ||
+					       GameClient()->m_Menus.IsActive() || m_LanguageMenuOpen || AnyChatPopupOpenNow;
+		const bool CanShowCompletionHuds = !CompletionBlocked && !Input()->HasComposition();
 		if(CanShowCompletionHuds)
 			UpdateCommandHudCandidates();
 		else
-			HideCompletionHuds();
+			HideCompletionHuds(!CompletionBlocked && ShowEmojiButton);
 
 		// 补全提示也属于正文区域，不能跨过独立的翻译按钮操作区。
 		Graphics()->ClipEnable((int)InputPixelClip.x, (int)InputPixelClip.y, (int)InputPixelClip.w, (int)InputPixelClip.h);
@@ -4367,8 +4438,6 @@ void CChat::OnRender()
 			const vec2 CaretPosition = m_Input.GetCaretPosition();
 			RenderCommandHud(CaretPosition.x, CaretPosition.y - ui_token::chat::emoji_hud::ANCHOR_GAP, minimum(InputLineWidth, ChatRect.w - x), ScaledFontSize, ChatRect, HudEditorScope.m_Applied ? HudEditorScope.m_TargetRect : ChatRect);
 		}
-		else
-			HideCompletionHuds();
 	}
 	else
 	{
@@ -4402,7 +4471,7 @@ void CChat::OnRender()
 
 	const float HeightLimit = ShowLargeArea ? CHAT_HEIGHT_MIN : CHAT_HEIGHT_FULL;
 	const ColorRGBA ConfigBackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true));
-	const ColorRGBA BackgroundBaseColor = g_Config.m_ClChatOld ? ConfigBackgroundColor : ConfigBackgroundColor.Multiply(ColorRGBA(0.78f, 0.86f, 1.0f, 1.0f));
+	const ColorRGBA BackgroundBaseColor = QmChatBubbleBackground(ConfigBackgroundColor, g_Config.m_ClChatOld != 0);
 	const ColorRGBA DefaultTextColor = TextRender()->DefaultTextColor();
 	const ColorRGBA DefaultTextOutlineColor = TextRender()->DefaultTextOutlineColor();
 	const int TeeSize = MessageTeeSize();
@@ -4765,15 +4834,16 @@ void CChat::OnRender()
 			DrawRoundedSurface(Ui(), CUIRect{RenderedTextRect.x, RenderedTextRect.y, RenderedTextRect.w, RenderedTextRect.h}, SelectionColor, ui_token::color::COLOR_TRANSPARENT, SelectionSurface);
 		}
 
-		const bool RenderChatEmoji = Line.m_ChatEmojiRect.w > 0.0f && GameClient()->m_QmChatEmoji.CanRender(Line.m_ChatEmoji);
-		if(Line.m_ClientId == SERVER_MSG && !RenderChatEmoji && !Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled() && !Line.m_DiagnosticInvalidTextLogged)
+		const bool RenderChatEmoji = Line.m_ChatEmojiRect.w > 0.0f && GameClient()->m_QmChatEmoji.CanRender(Line.m_EmojiMessage.m_Single);
+		const bool HasInlineEmojis = !Line.m_vInlineEmojis.empty();
+		if(Line.m_ClientId == SERVER_MSG && !RenderChatEmoji && !HasInlineEmojis && !Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled() && !Line.m_DiagnosticInvalidTextLogged)
 		{
 			char aPayload[192];
 			str_format(aPayload, sizeof(aPayload), "event=server_message_render_skip reason=invalid_text_container class=%d text_container=%d", static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index);
 			QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
 			Line.m_DiagnosticInvalidTextLogged = true;
 		}
-		if(Line.m_TextContainerIndex.Valid() || RenderChatEmoji)
+		if(Line.m_TextContainerIndex.Valid() || RenderChatEmoji || HasInlineEmojis)
 		{
 			RenderedAnyLines = true;
 			// 横向入场动画不改变 HUD 锚点，避免贴边时边界反馈推动整个聊天区域。
@@ -4793,13 +4863,15 @@ void CChat::OnRender()
 			if(RenderChatEmoji)
 			{
 				GameClient()->m_QmChatEmoji.Render(
-					Line.m_ChatEmoji,
+					Line.m_EmojiMessage.m_Single,
 					Line.m_ChatEmojiRect.x + AnimOffsetX,
 					Line.m_ChatEmojiRect.y + AnimOffsetY,
 					Line.m_ChatEmojiRect.w,
 					Line.m_ChatEmojiRect.h,
 					AnimAlpha);
 			}
+			for(const auto &Emoji : Line.m_vInlineEmojis)
+				GameClient()->m_QmChatEmoji.Render(Emoji.m_Emoji, Emoji.m_Rect.x + AnimOffsetX, Emoji.m_Rect.y + AnimOffsetY, Emoji.m_Rect.w, Emoji.m_Rect.h, AnimAlpha);
 
 			const float TitleAlpha = AnimAlpha * DefaultTextColor.a;
 			if(!Line.m_vTitleBadges.empty() && TitleAlpha > 0.0f)
@@ -5184,11 +5256,12 @@ CChat::EChatSendResult CChat::SendChatQueued(int Team, const char *pLine, bool A
 
 	const auto SendSensitive = [&] { return SendChat(Team, pLine, nullptr, Connection, ManualInput ? pLine : nullptr); };
 	const auto SendOrdinary = [&] {
+		const bool Translate = AllowOutgoingTranslation && QmChatEmojiShouldTranslate(pLine);
 		// 显式语言后缀先于自动检测，已识别请求的失败也不能漏发原文。
-		if(AllowOutgoingTranslation && GameClient()->m_Translate.TryTranslateOutgoingChat(Team, pLine, TranslateOnce))
+		if(Translate && GameClient()->m_Translate.TryTranslateOutgoingChat(Team, pLine, TranslateOnce))
 			return EChatSendResult::HANDLED;
 		// 自动出站翻译
-		if(AllowOutgoingTranslation && QmChatEmojiShouldTranslate(QmChatEmojiFromText(pLine)) && GameClient()->m_Translate.ShouldAutoTranslateOutgoing(pLine))
+		if(Translate && GameClient()->m_Translate.ShouldAutoTranslateOutgoing(pLine))
 		{
 			GameClient()->m_Translate.StartAutoOutgoingTranslate(Team, pLine);
 			return EChatSendResult::HANDLED;
@@ -5364,7 +5437,7 @@ bool CChat::TranslateVisibleChatLines()
 			continue;
 		if(Line.m_Layout.HeightFor(ShowLargeArea) < 0.0f)
 			continue;
-		if(!QmChatEmojiShouldTranslate(Line.m_ChatEmoji))
+		if(Line.m_EmojiMessage.m_OnlyEmoji)
 			continue;
 		if(!IsManualVisibleTranslateCandidate(Line.m_ClientId, Line.m_aText[0] != '\0', TranslateResponseBlocksRequest(Line.m_pTranslateResponse.get()), GameClient()->m_aLocalIds, std::size(GameClient()->m_aLocalIds)))
 			continue;

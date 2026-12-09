@@ -14,6 +14,17 @@
 
 class CQmTitleBadge;
 
+struct SQmDeveloperTitlePolicy
+{
+	bool m_ShowDeveloperBadge;
+	bool m_PreferDeveloperBadge;
+};
+
+inline SQmDeveloperTitlePolicy QmDeveloperTitlePolicy(int Mode, bool HasCredential)
+{
+	return {HasCredential && (Mode == 1 || Mode == 2), HasCredential && Mode == 2};
+}
+
 inline bool QmUseDeveloperBadgeFallback(const char *pTitle, bool HasDeveloperBadge, bool BadgeAvailable)
 {
 	return (!pTitle || !pTitle[0]) && HasDeveloperBadge && BadgeAvailable;

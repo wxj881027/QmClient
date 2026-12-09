@@ -144,6 +144,7 @@ namespace
 		bool m_CaptureSucceeds = true, m_BlurSucceeds = true;
 		bool m_MultisampleTargets = false;
 		int m_Captures = 0, m_Blurs = 0, m_Created = 0;
+		std::vector<int> m_vSurfacesAtCapture;
 		std::vector<ivec2> m_vCreatedSizes;
 		SGaussianBlurParams m_LastBlurParams{};
 		std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> m_LastBlurTemporary{};
@@ -226,6 +227,7 @@ namespace
 		{
 			EXPECT_TRUE(Target.IsValid());
 			++m_Captures;
+			m_vSurfacesAtCapture.push_back(m_Surfaces);
 			return m_CaptureSucceeds;
 		}
 		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
@@ -297,6 +299,7 @@ namespace
 
 TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCapture)
 {
+	EXPECT_FALSE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	m_Ui.RenderGaussianBlur(m_Rect);
 	EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
 	EXPECT_EQ(m_Graphics.m_Captures, 0);
@@ -369,6 +372,7 @@ TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupport
 	ASSERT_TRUE(m_Ui.BeginBackgroundLayer(ColorRGBA(0.1f, 0.2f, 0.3f, 1.0f)));
 	m_Ui.EndBackgroundLayer();
 	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	m_Ui.RenderGaussianBlur(m_Rect);
 	EXPECT_EQ(m_Graphics.m_MultisampleTargetsCreated, 1);
 	EXPECT_GE(m_Graphics.m_BeginTargets, 2); // 背景层 + 1/4 降采样
@@ -471,6 +475,7 @@ TEST_F(QmUiBlurGraphics, CaptureFailureDoesNotRetryUntilNextFrameThenRecovers)
 	m_Ui.BeginBackgroundFrame();
 	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
 	m_Graphics.m_CaptureSucceeds = true;
+	EXPECT_FALSE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	m_Ui.RenderGaussianBlur(m_Rect);
 	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
@@ -716,11 +721,14 @@ TEST_F(QmPopupBlurScope, BackgroundRenderBlocksControlsAndHotkeysWithoutClipping
 
 TEST_F(QmUiBlurGraphics, PopupStackRefreshesPageSnapshotAndReusesItAcrossDropdowns)
 {
-	g_Config.m_QmGaussianBlur = 1;
 	m_Ui.BeginBackgroundFrame();
 	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
-	SPopupMenuId First, Second;
+	m_Graphics.DrawRect(0, 0, 500, 500, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), IGraphics::CORNER_NONE, 0.0f);
+	SPopupMenuId Panel, First, Second;
+	auto PanelProps = ui_widget::SecondaryPanelProperties();
+	PanelProps.m_Animate = false;
+	m_Ui.DoPopupMenu(&Panel, 20, 30, 360, 200, nullptr, KeepCenteredPopupOpen, PanelProps);
 	SPopupMenuProperties Props;
 	Props.m_Animate = false;
 	Props.m_HasAnchorSurface = true;
@@ -729,9 +737,22 @@ TEST_F(QmUiBlurGraphics, PopupStackRefreshesPageSnapshotAndReusesItAcrossDropdow
 	Props.m_AnchorSurface = {200, 10, 160, 20};
 	m_Ui.DoPopupMenu(&Second, 200, 30, 160, 100, nullptr, KeepCenteredPopupOpen, Props);
 	m_Ui.RenderPopupMenus();
+	EXPECT_EQ(m_Graphics.m_vSurfacesAtCapture, (std::vector<int>{0, 1}));
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	EXPECT_GE(m_Graphics.m_vDraws.size(), 3u);
+	EXPECT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	EXPECT_EQ(m_Graphics.m_Captures, 2);
+}
+
+TEST_F(QmUiBlurGraphics, OverlayRefreshReusesExplicitOffscreenSource)
+{
+	m_Ui.BeginBackgroundFrame();
+	auto Source = m_Graphics.CreateRenderTarget(1920, 1080);
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	EXPECT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
-	EXPECT_EQ(m_Graphics.m_Blurs, 1);
-	EXPECT_GE(m_Graphics.m_vDraws.size(), 2u);
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	m_Graphics.DestroyRenderTarget(&Source);
 }
 
 TEST_F(QmUiBlurGraphics, DisabledBackdropBlurDoesNotRefreshOrDrawCachedMenuBlur)
@@ -805,6 +826,6 @@ TEST_F(QmUiBlurGraphics, PopupBlurRecoversWhenMasterSwitchIsEnabledAgain)
 	m_Client.AdvanceFrame();
 	m_Ui.BeginBackgroundFrame();
 	m_Ui.RenderPopupMenus();
-	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	EXPECT_EQ(m_Graphics.m_Captures, 2);
 	EXPECT_FALSE(m_Graphics.m_vDraws.empty());
 }

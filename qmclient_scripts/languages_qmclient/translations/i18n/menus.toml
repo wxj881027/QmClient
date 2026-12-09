@@ -17271,22 +17271,6 @@ turkish = "Skor tablosu yüzeyi"
 polish = "Powierzchnia tablicy wyników"
 
 [[message]]
-key = "Scoreboard, chat, spectating"
-[message.translations]
-simplified_chinese = "计分板、聊天、观战"
-traditional_chinese = "計分板、聊天、觀戰"
-japanese = "スコアボード、チャット、観戦"
-korean = "점수판, 채팅, 관전"
-russian = "таблица лидеров, чат, наблюдение"
-german = "Bestenliste, Chat, Zuschauen"
-spanish = "tabla de puntuaciones, chat, espectando"
-french = "tableau des scores, chat, spectateur"
-brazilian_portuguese = "placar, chat, espectando"
-portuguese = "placar, chat, a espetar"
-turkish = "skor tablosu, sohbet, izleme"
-polish = "tablica wyników, czat, obserwowanie"
-
-[[message]]
 key = "Screen"
 [message.translations]
 simplified_chinese = "屏幕"
@@ -18359,22 +18343,6 @@ turkish = "İstemci kimliğini göster"
 polish = "Pokaż ID klienta"
 
 [[message]]
-key = "Show client ID in scoreboard, chat and spectator menu"
-[message.translations]
-simplified_chinese = "是否在计分板、聊天框和观众菜单中显示客户端 ID"
-traditional_chinese = "是否在記分板、聊天和觀眾菜單中顯示客戶端 ID"
-japanese = "スコアボード、チャット、観戦メニューにクライアント ID を表示"
-korean = "점수판, 채팅 및 관전자 메뉴에 클라이언트 ID 표시"
-russian = "Показывать ID клиента в таблице очков, чате и меню зрителя"
-german = "Client-ID in Bestenliste, Chat und Zuschauermenü anzeigen"
-spanish = "Mostrar ID del cliente en la tabla de puntuaciones, chat y menú de espectador"
-french = "Afficher l'ID client dans le tableau des scores, le chat et le menu spectateur"
-brazilian_portuguese = "Mostrar ID do cliente no placar, chat e menu de espectador"
-portuguese = "Mostrar ID do cliente no placar, chat e menu de espectador"
-turkish = "Skor tablosu, sohbet ve izleyici menüsünde istemci kimliğini göster"
-polish = "Pokaż ID klienta w tabeli wyników, czacie i menu widza"
-
-[[message]]
 key = "Show client ID on a separate line in nametag"
 [message.translations]
 simplified_chinese = "在铭牌中的单独行中显示客户端 ID"
@@ -18405,22 +18373,6 @@ brazilian_portuguese = "Mostrar IDs do cliente"
 portuguese = "Mostrar IDs do cliente"
 turkish = "İstemci kimliklerini göster"
 polish = "Pokaż ID klienta"
-
-[[message]]
-key = "Show client IDs (scoreboard, chat, spectating)"
-[message.translations]
-simplified_chinese = "显示客户端 ID（计分板、聊天、观战）"
-traditional_chinese = "顯示客戶端 ID（計分板、聊天、觀戰）"
-japanese = "クライアント ID を表示（スコアボード、チャット、観戦）"
-korean = "클라이언트 ID 표시 (점수판, 채팅, 관전)"
-russian = "Показывать ID клиента (таблица лидеров, чат, наблюдение)"
-german = "Client-IDs anzeigen (Bestenliste, Chat, Zuschauen)"
-spanish = "Mostrar IDs de cliente (tabla de puntuaciones, chat, espectando)"
-french = "Afficher les ID clients (tableau des scores, chat, spectateur)"
-brazilian_portuguese = "Mostrar IDs do cliente (placar, chat, espectando)"
-portuguese = "Mostrar IDs do cliente (placar, chat, a espetar)"
-turkish = "İstemci kimliklerini göster (skor tablosu, sohbet, izleme)"
-polish = "Pokaż ID klienta (tablica wyników, czat, obserwowanie)"
 
 [[message]]
 key = "Show client IDs in name plates"
@@ -25484,3 +25436,19 @@ brazilian_portuguese = "Perfis"
 portuguese = "Perfis"
 turkish = "Profiller"
 polish = "Profile"
+
+[[message]]
+key = "Show client IDs in scoreboard and spectator menu"
+[message.translations]
+simplified_chinese = "在计分板和观战菜单中显示客户端 ID"
+traditional_chinese = "在記分板和觀戰選單中顯示客戶端 ID"
+japanese = "スコアボードと観戦メニューにクライアント ID を表示"
+korean = "점수판과 관전자 메뉴에 클라이언트 ID 표시"
+russian = "Показывать ID клиентов в таблице очков и меню зрителя"
+german = "Client-IDs in Bestenliste und Zuschauermenü anzeigen"
+spanish = "Mostrar ID de cliente en la tabla de puntuaciones y el menú de espectador"
+french = "Afficher les ID clients dans le tableau des scores et le menu spectateur"
+brazilian_portuguese = "Mostrar IDs de cliente no placar e no menu de espectador"
+portuguese = "Mostrar IDs de cliente na tabela de pontuações e no menu de espectador"
+turkish = "Skor tablosunda ve izleyici menüsünde istemci kimliklerini göster"
+polish = "Pokazuj ID klientów w tabeli wyników i menu obserwatora"

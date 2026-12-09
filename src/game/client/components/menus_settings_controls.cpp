@@ -122,7 +122,7 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	const char *const apTabLabels[] = {Localize("Controls / Bindings"), Localize("Config"), Localize("Command Workshop"), Localize("CFG")};
 	static_assert(sizeof(apTabLabels) / sizeof(apTabLabels[0]) == static_cast<size_t>(ETab::NUM), "control tab labels must match ETab");
 	for(size_t Index = 0; Index < static_cast<size_t>(ETab::NUM); ++Index)
-		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * m_CardMetrics.m_UiScale, true);
+		GameClient()->m_Menus.DoButton_MenuTab(&s_aControlsTabs[Index], apTabLabels[Index], m_Tab == static_cast<ETab>(Index), &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 
 	if(m_Tab != ETab::CONTROLS)
 	{

@@ -450,7 +450,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.5 胶囊页签（Capsule tab bar）
 
-- 定义：一排等分胶囊，选中项由指示条滑块表达；页签高度与字号走设置页档位。
+- 定义：选中项由胶囊指示条表达，页签高度与字号走设置页档位。槽位默认等分，外观页译名超出等分宽度且总宽足够时按标签宽度分配槽位。
 - 唯一实现：`ui_widget::CapsuleTabBar` / `CapsuleTabBarChrome` / `CapsuleTabBarSlotAtPoint`（`src/game/client/QmUi/UiNavigation.h`）；样式 `ui_widget::SCapsuleTabBarStyle`、`CapsuleTabBarStyleFor(表面色)`、`SettingsCapsuleTabBarStyle()`；上下文 `TabBarUiContext()`；标签按钮 `DoButton_MenuTab`（`src/game/client/components/menus.h`）；尺寸 `ui_token::settings::TAB_HEIGHT` / `TAB_FONT_SIZE` / `TAB_GAP` / `SUB_TAB_HEIGHT`。
 - 禁止的反面写法：手写一排按钮 + 自绘滑块；页签高度按窗口高度浮出 22~28；页签字号按行高反推（与设置页不一致）。
 
@@ -677,9 +677,10 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.13c 背景模糊来源（blur source）
 
-- 定义：`CUIRect::Draw` 在 `Color.a ∈ (0,1)` 时会向「本帧的模糊源」取一张已模糊的图。菜单壳层默认从背景层（`CMenus::RenderBackgroundLayer` 产出的 `m_BackgroundLayerTarget`）降采样；**整屏 3D 画布不经过背景层**，必须由画布自己把离屏目标交上去。
+- 定义：`CUIRect::Draw` 在 `Color.a ∈ (0,1)` 时采样当前模糊源。菜单壳层使用背景边界的快照。公共弹层栈在主菜单绘制后、遮罩绘制前刷新一次快照，二级面板和提示共用。无法读取交换链时沿用已解析的离屏背景层。
 - 唯一实现：`CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle)`（`src/game/client/ui.h` / `.cpp`）。调用时机是「该目标本帧内容已写入（`EndRenderTarget` 已 resolve）之后、任何半透明面板绘制之前」；内部做一次 1/4 降采样再跑同一条 blur pass，并把来源句柄记进 `m_GaussianBlurSourceTarget`，同一帧后续 `PrepareGaussianBlur()` 会直接复用（不会再去捕获背景层）。落地调用点：`CMenus::RenderBindEditorWorkspace` 在 `g_BindKeyboard3DRenderer.Render(...)` 之后立刻交视口目标。
 - 禁止的反面写法：**只开 `CUiScopedGaussianBlur` 而不给源**（3D 工作区没有背景层，面板要么不模糊、要么模糊到交换链上一帧的内容）；按模式把作用域 alpha 压成 `0.0f` 来「避免问题」（等于玻璃面板永远不模糊）；让玻璃面板自己去 `CaptureBackbufferToRenderTarget`（会把已经画好的文字一起糊进去）。
+- 叠层入口：`CUi::RefreshGaussianBlurFromCurrentBackbuffer()` 负责刷新页面快照，每帧最多捕获一次。`PrepareGaussianBlurFromTarget` 提交的显式来源和同帧失败闩锁继续生效。
 
 
 ### 3.14 提示（Tooltip）

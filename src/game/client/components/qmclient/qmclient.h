@@ -297,6 +297,8 @@ public:
 	int TitleRevision() const { return m_TitleRevision; }
 	// 名牌测量可读取被屏蔽内容，但绘制时仍须遵循隐私状态。
 	const char *PlayerTitle(int ClientId, bool ForNameplateLayout = false) const;
+	// 保存聊天作者快照时保留自定义头衔，重排时再应用当前显示模式。
+	const char *PlayerCustomTitle(int ClientId, bool ForNameplateLayout = false) const;
 	bool PlayerHasDeveloperBadge(int ClientId, bool ForNameplateLayout = false) const;
 	const CQmDeveloperBadge &DeveloperBadge() const { return m_DeveloperBadge; }
 	bool ShouldShowPlayerTitle(int ClientId) const;

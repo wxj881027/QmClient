@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_BUBBLE_STATE_H
 
 #include "chat_bubble_geometry.h"
+#include "chat_emoji.h"
 #include "nameplate_text_build.h"
 
 #include <base/str.h>
@@ -28,6 +29,7 @@ struct SQmChatBubbleMetadata
 	float m_CachedFontSize = -INFINITY;
 	float m_CachedLineWidth = -INFINITY;
 	char m_aCachedText[256] = "";
+	SQmChatEmojiMessage m_CachedEmojiMessage;
 	char m_aLayoutText[256] = "";
 };
 

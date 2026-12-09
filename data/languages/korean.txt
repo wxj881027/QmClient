@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s'가 team 0 모드를 활성화했습니다. 이제 당신의 팀이 team 0처럼 작동합니다.
 
+'%s' entered and joined the game
+== '%s' 님이 게임에 참가했습니다
+
 '%s' invited '%s' to your team.
 == '%s'가 '%s'를 당신 팀에 초대했습니다.
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == 채팅 명령어 (예: showall 1)
 
 Chat completion appearance
-== Chat completion appearance
+== 채팅 자동 완성 모양
 
 Chat emoji completion
 == 채팅 이모지 자동 완성
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == 경주 팀별로 각 Tee 주위에 색깔 후광을 그려 아군과 상대를 쉽게 구분하게 합니다.
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== 채팅 명령어 및 이모지 자동 완성 색상
 
 Colors of the hook collision line, in case of a possible collision with:
 == 갈고리 보조선 색상 (다음 대상에 충돌 가능할 경우):
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == 개발자 게시
 
+Developer title
+== 개발자 칭호
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== 개발자 칭호 모드 (0=끔, 1=사용자 지정 칭호가 없을 때, 2=개발자 칭호 우선)
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == 이즈 아웃 큐빅
+
+Echo command executed
+== Echo 명령을 실행했습니다
 
 Echo follows the original chat color
 == Echo는 원래 채팅 색상을 따릅니다
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == ui_widget::Modal 에서 온 인사
 
+Hello there
+== 안녕!
+
 Help: %s
 == 도움말: %s
+
+Hey fools, I'm spamming here!
+== 어이, 바보들아, 도배한다!
+
+Hey, how are you %s?
+== 안녕, %s, 잘 지내?
 
 Hi!
 == 안녕!
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == 함께 놀아요!
+
+Let's speedrun this!
+== 빨리 깨 보자!
 
 Lets you join team i (shows your team if left blank)
 == 팀 i에 가입할 수 있게 합니다 (비워두면 현재 팀을 표시)
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == 예측 시간
 
+Prefer developer title
+== 개발자 칭호 우선
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == 시작할 때와 메뉴가 유휴 상태일 때 여러 프레임에 걸쳐 설정 페이지를 준비해 처음 열 때의 끊김을 줄입니다.
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == 맵 입장 시 무작위 스킨
+
+Random Tee
+== 지나가던 Tee
 
 Random unfinished map
 == 무작위 미완료 맵
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == 점수판 텍스트 등장: 0=함께, 1=줄마다, 2=느린 물결
 
-Scoreboard, chat, spectating
-== 점수판, 채팅, 관전
+Scoreboard, spectating
+== 점수판, 관전
 
 Scores are private on this server
 == 이 서버의 점수는 비공개입니다
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == 클라이언트 ID 표시
 
-Show client ID in scoreboard, chat and spectator menu
-== 점수판, 채팅 및 관전자 메뉴에 클라이언트 ID 표시
-
 Show client ID on a separate line in nametag
 == 이름표의 별도 줄에 클라이언트 ID 표시
 
 Show client IDs
 == 클라이언트 ID 표시
 
-Show client IDs (scoreboard, chat, spectating)
-== 클라이언트 ID 표시 (점수판, 채팅, 관전)
+Show client IDs in chat
+== 채팅에 클라이언트 ID 표시
 
 Show client IDs in name plates
 == 이름표에 클라이언트 ID 표시
+
+Show client IDs in scoreboard and spectator menu
+== 점수판과 관전자 메뉴에 클라이언트 ID 표시
 
 Show client IDs on a separate line
 == 클라이언트 ID를 별도 줄에 표시
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == 스팸 방지: 팀 전환, 채팅, 스킨 변경, 이모트, 투표 스팸 방지
+
+Spammer
+== 도배꾼
 
 Spawn effects filtered
 == 필터링한 등장 효과
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == 다른 플레이어가 망치로 본체나 더미를 깨우면 반대쪽 로컬 캐릭터의 왼쪽 위나 오른쪽 위에 무작위로 알립니다. 해당 캐릭터가 접속해 있고 살아 있어야 합니다.
 
+When no custom title
+== 사용자 지정 칭호가 없을 때
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == 다른 플레이어의 잔상 표시가 켜져 있으면 티 본체는 서버 위치에, 잔상은 예측 위치에 표시합니다.
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == 팀 잠금 해제 타일로 인해 팀이 잠금 해제되었습니다
+
+Your Teammate
+== 팀원
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == 타임아웃 코드가 설정되었습니다. 0.7 클라이언트는 타임아웃 시 티를 되찾을 수 없지만, 0.6 클라이언트는 당신의 티를 차지할 수 있습니다

@@ -20,6 +20,26 @@ TEST(QmDeveloperBadge, ScalingPreservesDesignAspectRatio)
 	EXPECT_FLOAT_EQ(Large.y, Small.y * 3.0f);
 }
 
+TEST(QmDeveloperBadge, OffAndFallbackModesKeepTheCustomTitle)
+{
+	const auto Off = QmDeveloperTitlePolicy(0, true);
+	EXPECT_FALSE(Off.m_ShowDeveloperBadge);
+	EXPECT_FALSE(Off.m_PreferDeveloperBadge);
+	const auto Fallback = QmDeveloperTitlePolicy(1, true);
+	EXPECT_TRUE(Fallback.m_ShowDeveloperBadge);
+	EXPECT_FALSE(Fallback.m_PreferDeveloperBadge);
+}
+
+TEST(QmDeveloperBadge, DeveloperTitlePriorityRequiresACredential)
+{
+	const auto MissingCredential = QmDeveloperTitlePolicy(2, false);
+	EXPECT_FALSE(MissingCredential.m_ShowDeveloperBadge);
+	EXPECT_FALSE(MissingCredential.m_PreferDeveloperBadge);
+	const auto PreferDeveloper = QmDeveloperTitlePolicy(2, true);
+	EXPECT_TRUE(PreferDeveloper.m_ShowDeveloperBadge);
+	EXPECT_TRUE(PreferDeveloper.m_PreferDeveloperBadge);
+}
+
 TEST(QmDeveloperBadge, SharedLogoKeepsItsOriginalSvgPlacementWhenScaling)
 {
 	for(const float Height : {7.0f, 24.0f, 48.0f})

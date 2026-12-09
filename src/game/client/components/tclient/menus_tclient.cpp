@@ -57,7 +57,7 @@ void CMenus::RenderSettingsTClient(CUIRect MainView, bool PrewarmOnly)
 	if(!ReadOnly)
 		m_TClientSettingsTab = Tab;
 	for(int Index = 0; Index < NUMBER_OF_TCLIENT_TABS; ++Index)
-		DoButton_MenuTab(&s_aPageTabs[Index], s_TClientTabNames.Get(Index), Tab == Index, &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * Metrics.m_UiScale, true);
+		DoButton_MenuTab(&s_aPageTabs[Index], s_TClientTabNames.Get(Index), Tab == Index, &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 
 	CUIRect ContentView = MainView;
 	// 子 Tab 的入场由设置 Card Deck 统一处理，避免和页面级位移动效叠加。

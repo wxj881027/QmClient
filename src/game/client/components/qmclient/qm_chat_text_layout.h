@@ -8,6 +8,11 @@
 #include <algorithm>
 #include <string>
 
+inline ColorRGBA QmChatBubbleBackground(ColorRGBA ConfiguredColor, bool OldStyle)
+{
+	return OldStyle ? ConfiguredColor : ConfiguredColor.Multiply(ColorRGBA(0.78f, 0.86f, 1.0f, 1.0f));
+}
+
 // 隐私隐藏与词表遮蔽分别处理；过滤副本不能使未命中的本地原文消失。
 inline std::string QmChatTranslationDisplayText(const std::string &Text, bool Hidden, bool FilterWords)
 {

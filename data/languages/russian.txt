@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s' включил(а) режим команды 0. Теперь ваша команда будет вести себя как команда 0.
 
+'%s' entered and joined the game
+== Игрок «%s» присоединился к игре
+
 '%s' invited '%s' to your team.
 == '%s' пригласил(а) '%s' в вашу команду.
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == Команда чата (например: showall 1)
 
 Chat completion appearance
-== Chat completion appearance
+== Оформление автодополнения в чате
 
 Chat emoji completion
 == Автодополнение эмодзи в чате
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == Окрашивает ореол вокруг каждого Tee по его команде в гонке, чтобы легко отличать союзников от соперников.
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== Цвета автодополнения команд и эмодзи в чате
 
 Colors of the hook collision line, in case of a possible collision with:
 == Цвета линии захвата при возможном столкновении с:
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == Публикация для разработчиков
 
+Developer title
+== Титул разработчика
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== Режим титула разработчика (0=выкл., 1=если нет своего титула, 2=приоритет титула разработчика)
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == Плавное замедление кубическое
+
+Echo command executed
+== Команда Echo выполнена
 
 Echo follows the original chat color
 == Echo следует за фактическим цветом чата
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == Привет от ui_widget::Modal
 
+Hello there
+== Привет!
+
 Help: %s
 == Помощь: %s
+
+Hey fools, I'm spamming here!
+== Эй, балбесы, я тут спамлю!
+
+Hey, how are you %s?
+== Привет, %s, как дела?
 
 Hi!
 == Привет!
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == Давайте играть вместе!
+
+Let's speedrun this!
+== Давай пройдём на скорость!
 
 Lets you join team i (shows your team if left blank)
 == Позволяет присоединиться к команде i (оставьте пустым, чтобы показать вашу команду)
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == Время предсказания
 
+Prefer developer title
+== Приоритет титула разработчика
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == Готовит страницы настроек за несколько кадров при запуске и простое меню, чтобы уменьшить задержку при первом открытии.
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == Случайный скин при входе на карту
+
+Random Tee
+== Случайный Tee
 
 Random unfinished map
 == Случайная незавершённая карта
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == Появление текста табло: 0=сразу, 1=по строкам, 2=медленная волна
 
-Scoreboard, chat, spectating
-== таблица лидеров, чат, наблюдение
+Scoreboard, spectating
+== Таблица очков, наблюдение
 
 Scores are private on this server
 == Очки на этом сервере приватны
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == Показывать ID клиента
 
-Show client ID in scoreboard, chat and spectator menu
-== Показывать ID клиента в таблице очков, чате и меню зрителя
-
 Show client ID on a separate line in nametag
 == Показывать ID клиента на отдельной строке в табличке с именем
 
 Show client IDs
 == Показывать ID клиента
 
-Show client IDs (scoreboard, chat, spectating)
-== Показывать ID клиента (таблица лидеров, чат, наблюдение)
+Show client IDs in chat
+== Показывать ID клиентов в чате
 
 Show client IDs in name plates
 == Показывать ID клиента в табличках с именами
+
+Show client IDs in scoreboard and spectator menu
+== Показывать ID клиентов в таблице очков и меню зрителя
 
 Show client IDs on a separate line
 == Показывать ID клиента на отдельной строке
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == Защита от спама: предотвращает спам при смене команды, в чате, смене скина, эмоциях и голосовании
+
+Spammer
+== Спамер
 
 Spawn effects filtered
 == Отфильтрованные эффекты появления
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Когда другой игрок размораживает молотком основного персонажа или дамми, подсказка появляется случайно слева или справа над вторым локальным персонажем, только если тот подключён и жив.
 
+When no custom title
+== Если нет своего титула
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == Когда включены призраки других игроков, сам tee отображается в серверной позиции, а призрак — в предсказанной.
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == Ваша команда была разблокирована тайлом разблокировки команды
+
+Your Teammate
+== Твой напарник
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == Ваш код тайм-аута установлен. Клиенты 0.7 не могут вернуть своих ти после тайм-аута; однако клиент 0.6 может завладеть вашим ти

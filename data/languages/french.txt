@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s' a activé le mode équipe 0. Votre équipe se comportera désormais comme l'équipe 0.
 
+'%s' entered and joined the game
+== « %s » a rejoint la partie
+
 '%s' invited '%s' to your team.
 == '%s' a invité '%s' à rejoindre votre équipe.
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == Commande de chat (ex. : showall 1)
 
 Chat completion appearance
-== Chat completion appearance
+== Apparence de la complétion du chat
 
 Chat emoji completion
 == Complétion des émojis dans le chat
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == Colore un halo autour de chaque Tee selon son équipe de course, pour distinguer alliés et adversaires.
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== Couleurs de la complétion des commandes et des émojis du chat
 
 Colors of the hook collision line, in case of a possible collision with:
 == Couleurs de la ligne de guidage du crochet, en cas de collision possible avec :
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == Publication développeur
 
+Developer title
+== Titre de développeur
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== Mode du titre de développeur (0=Désactivé, 1=Sans titre personnalisé, 2=Privilégier le titre de développeur)
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == Cubique sortie
+
+Echo command executed
+== Commande Echo exécutée
 
 Echo follows the original chat color
 == Echo suit la couleur de chat d'origine
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == Bonjour depuis ui_widget::Modal
 
+Hello there
+== Salut !
+
 Help: %s
 == Aide : %s
+
+Hey fools, I'm spamming here!
+== Hé, les idiots, je spamme le chat !
+
+Hey, how are you %s?
+== Salut %s, ça va ?
 
 Hi!
 == Salut !
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == Jouons ensemble !
+
+Let's speedrun this!
+== On tente un speedrun !
 
 Lets you join team i (shows your team if left blank)
 == Vous permet de rejoindre l'équipe i (affiche votre équipe si laissé vide)
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == Temps de prédiction
 
+Prefer developer title
+== Privilégier le titre de développeur
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == Prépare les pages de réglages sur plusieurs images au démarrage et pendant les temps morts du menu pour limiter les pauses à la première ouverture.
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == Skin aléatoire en rejoignant une carte
+
+Random Tee
+== Un Tee au hasard
 
 Random unfinished map
 == Carte non terminée aléatoire
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == Apparition du texte du tableau : 0=ensemble, 1=ligne par ligne, 2=cascade lente
 
-Scoreboard, chat, spectating
-== tableau des scores, chat, spectateur
+Scoreboard, spectating
+== Tableau des scores et mode spectateur
 
 Scores are private on this server
 == Les scores sont privés sur ce serveur
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == Afficher l'ID client
 
-Show client ID in scoreboard, chat and spectator menu
-== Afficher l'ID client dans le tableau des scores, le chat et le menu spectateur
-
 Show client ID on a separate line in nametag
 == Afficher l'ID client sur une ligne séparée dans la plaque nominative
 
 Show client IDs
 == Afficher les ID clients
 
-Show client IDs (scoreboard, chat, spectating)
-== Afficher les ID clients (tableau des scores, chat, spectateur)
+Show client IDs in chat
+== Afficher les ID clients dans le chat
 
 Show client IDs in name plates
 == Afficher les ID clients dans les plaques de nom
+
+Show client IDs in scoreboard and spectator menu
+== Afficher les ID clients dans le tableau des scores et le menu spectateur
 
 Show client IDs on a separate line
 == Afficher les ID clients sur une ligne séparée
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == Protection anti-spam : empêche le spam de changement d'équipe, de chat, de skins, d'émoticônes et de votes
+
+Spammer
+== Spammeur
 
 Spawn effects filtered
 == Effets d’apparition filtrés
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Si un autre joueur dégèle ton tee principal ou ton dummy au marteau, un indice apparaît au hasard en haut à gauche ou à droite de ton autre personnage, seulement si celui-ci est connecté et vivant.
 
+When no custom title
+== Sans titre personnalisé
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == Lorsque les fantômes des autres joueurs sont visibles, affiche le tee à sa position serveur et le fantôme à sa position prédite.
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == Votre équipe a été déverrouillée par une tuile de déverrouillage d'équipe
+
+Your Teammate
+== Ton coéquipier
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == Votre code de timeout a été défini. Les clients 0.7 ne peuvent pas récupérer leur tee en cas de timeout ; cependant, un client 0.6 peut réclamer votre tee

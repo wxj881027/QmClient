@@ -478,6 +478,8 @@ void CTooltips::OnRender()
 	if(HasText && BodyGlyphCount <= 0)
 		return;
 
+	if(GameClient()->m_Menus.IsActive())
+		Ui()->RefreshGaussianBlurFromCurrentBackbuffer();
 	const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 	ColorRGBA Background = Theme.m_Surface;
 	Background.a *= AlphaFactor;

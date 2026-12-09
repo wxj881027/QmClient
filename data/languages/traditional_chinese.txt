@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s' 開啟了 team 0 模式。你們的隊伍現在會按 team 0 規則運作
 
+'%s' entered and joined the game
+== 「%s」加入了遊戲
+
 '%s' invited '%s' to your team.
 == '%s' 邀請了 '%s' 加入你們的隊伍。
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == 聊天指令（例如：showall 1）
 
 Chat completion appearance
-== Chat completion appearance
+== 聊天補全外觀
 
 Chat emoji completion
 == 聊天表情補全
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == 按競速隊伍給每個 Tee 畫一圈彩色光暈，方便分清隊友和對手。
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== 聊天指令和表情補全的配色
 
 Colors of the hook collision line, in case of a possible collision with:
 == 鉤子輔助線顏色（瞄準以下目標時）：
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == 開發者發布
 
+Developer title
+== 開發者頭銜
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== 開發者頭銜模式（0=關閉，1=無自訂頭銜時顯示，2=優先顯示開發者頭銜）
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == 緩出三次
+
+Echo command executed
+== 已執行 Echo 指令
 
 Echo follows the original chat color
 == Echo 跟隨聊天裡當時的實際顏色
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == 來自 ui_widget::Modal 的問候
 
+Hello there
+== 你好呀
+
 Help: %s
 == 幫助：%s
+
+Hey fools, I'm spamming here!
+== 嘿，笨蛋們，我在洗版！
+
+Hey, how are you %s?
+== 嘿，%s，你好嗎？
 
 Hi!
 == 你好啊!
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == 一起玩吧！
+
+Let's speedrun this!
+== 這場來速通吧！
 
 Lets you join team i (shows your team if left blank)
 == 讓你加入隊伍 i（留空則顯示你的隊伍）
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == 預測耗時
 
+Prefer developer title
+== 優先顯示開發者頭銜
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == 在啟動和選單閒置時分幀準備設定頁，減少首次打開時集中載入造成的卡頓。
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == 進圖隨機換膚
+
+Random Tee
+== 路人 Tee
 
 Random unfinished map
 == 隨機未通關地圖
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == 計分板文字進場：0=一起，1=逐行，2=慢速波浪
 
-Scoreboard, chat, spectating
-== 計分板、聊天、觀戰
+Scoreboard, spectating
+== 記分板、觀戰
 
 Scores are private on this server
 == 本伺服器的成績是私密的
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == 顯示客戶端 ID
 
-Show client ID in scoreboard, chat and spectator menu
-== 是否在記分板、聊天和觀眾菜單中顯示客戶端 ID
-
 Show client ID on a separate line in nametag
 == 在銘牌中的單獨行中顯示客戶端 ID
 
 Show client IDs
 == 顯示客戶端 ID
 
-Show client IDs (scoreboard, chat, spectating)
-== 顯示客戶端 ID（計分板、聊天、觀戰）
+Show client IDs in chat
+== 在聊天中顯示客戶端 ID
 
 Show client IDs in name plates
 == 顯示客戶端 ID
+
+Show client IDs in scoreboard and spectator menu
+== 在記分板和觀戰選單中顯示客戶端 ID
 
 Show client IDs on a separate line
 == 客戶端 ID 換行顯示
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == 刷屏保護：防止切換隊伍、聊天、換皮膚、表情和投票的刷屏
+
+Spammer
+== 洗版玩家
 
 Spawn effects filtered
 == 過濾的出生特效
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == 其他玩家用錘子敲醒本體或分身時，隨機在另一個本機角色的左上方或右上方提示。另一個角色須已連線且存活。
 
+When no custom title
+== 無自訂頭銜時
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == 顯示他人影子時，實體角色畫在伺服器位置，影子畫在本機預測位置。
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == 你的隊伍已被「解鎖隊伍」圖塊解鎖
+
+Your Teammate
+== 你的隊友
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == 你的逾時保護碼已設置。0.7 客戶端逾時後無法取回自己的 tee，但 0.6 客戶端可以接管你的 tee

@@ -100,7 +100,7 @@ void CMenus::RenderSettingsQmClientContent(CUIRect MainView, bool PrewarmOnly)
 	};
 	static_assert(std::size(apLabels) == NumTabs);
 	for(int Index = 0; Index < NumTabs; ++Index)
-		DoButton_MenuTab(&s_aTabButtons[Index], apLabels[Index], Tab == Index, &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * UiScale, true);
+		DoButton_MenuTab(&s_aTabButtons[Index], apLabels[Index], Tab == Index, &aTabSlots[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	char aExtra[96];
 	str_format(aExtra, sizeof(aExtra), "tab=%s", ms_apQmClientSettingsTabKeys[Tab]);
 	LogQmPerfStage(Client(), "tabbar", StageTimer.ElapsedMs(), false, aExtra);

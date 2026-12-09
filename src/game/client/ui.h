@@ -918,8 +918,9 @@ private:
 	int m_BackgroundLayerSamples = 0;
 	bool m_BackgroundLayerActive = false;
 	uint64_t m_BackgroundFrame = 0;
-	// 本帧模糊源已尝试准备（成功或失败）；同帧任何弹层重绘都不得再次捕获。
+	// 背景边界和前景叠层各准备一次快照。
 	uint64_t m_BackgroundBlurFrame = 0;
+	uint64_t m_OverlayBlurFrame = 0;
 	int m_GaussianBlurWidth = 0;
 	int m_GaussianBlurHeight = 0;
 	int m_GaussianBlurTargetWidth = 0;
@@ -1133,6 +1134,7 @@ private:
 	void RenderQuadContainerBatchable(int QuadContainerIndex, float X, float Y, const ColorRGBA &Color) const;
 	void DestroyGaussianBlurTargets();
 	void DestroyBackgroundLayerTarget();
+	bool PrepareGaussianBlur(bool RefreshFromBackbuffer);
 
 public:
 	// 背景层：世界/菜单背景单独写入多采样离屏目标并 resolve，供模糊采样。
@@ -1235,6 +1237,8 @@ public:
 	// 不经过背景层，岛上玻璃面板要模糊的是它而不是空背景层）。
 	// 必须在该目标本帧内容已写入之后、任何玻璃面板绘制之前调用。
 	bool PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget);
+	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。
+	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
 	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;

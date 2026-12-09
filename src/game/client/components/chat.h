@@ -177,6 +177,7 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
+		bool m_LocalTitleAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		ColorRGBA m_NameColor;
 	};
@@ -199,13 +200,22 @@ private:
 		char m_aName[MAX_CLIENTS * (MAX_NAME_LENGTH + 1)];
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
+		bool m_LocalTitleAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		char m_aText[MAX_LINE_LENGTH];
 		// 合并比较保留内置显示过滤前的文本，避免不同原文都变成星号后合并。
 		char m_aMergeText[MAX_LINE_LENGTH] = "";
-		EQmChatEmoji m_ChatEmoji = EQmChatEmoji::NONE;
+		SQmChatEmojiMessage m_EmojiMessage;
+		uint32_t m_LocalOriginalEmojiMask = 0;
 		bool m_ChatEmojiImageLayout = false;
 		CUIRect m_ChatEmojiRect = {};
+		uint32_t m_ReadyInlineEmojiMask = 0;
+		struct SInlineEmoji
+		{
+			EQmChatEmoji m_Emoji;
+			CUIRect m_Rect;
+		};
+		std::vector<SInlineEmoji> m_vInlineEmojis;
 		std::vector<SMergedAuthor> m_vMergedAuthors;
 		bool m_Friend;
 		bool m_Highlighted;
@@ -250,7 +260,7 @@ private:
 	};
 
 	bool m_PrevShowChat;
-	std::array<int, 5> m_aPrevTitleVisibility = {};
+	std::array<int, 7> m_aPrevTitleVisibility = {};
 	bool m_PrevSponsorChatEffects = true;
 	int m_LastStreamerFilterWords = -1;
 	uint64_t m_LastStreamerFilterRevision = 0;
@@ -258,7 +268,7 @@ private:
 	QmWordFilterList::CFileList m_BlockWordsFile;
 	QmWordFilterList::CFileList m_StreamerWordsFile;
 	uint64_t m_PreparedGlyphAtlasRevision = 0;
-	std::array<int, 5> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1};
+	std::array<int, 6> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1, -1};
 	int64_t m_LargeAreaOpenTick;
 	bool m_LastPresentationShowLargeArea;
 	int m_PendingConsoleLineIndex;
@@ -439,7 +449,8 @@ private:
 	const CCommand *FindServerCommand(const char *pName) const;
 	// 斜杠指令用法提示：/xxx 下方显示的一行小字说明
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
-	void HideCompletionHuds();
+	void HideCompletionHuds(bool KeepEmojiButtonPress = false);
+	void ToggleEmojiBrowser();
 	void RenderCompletionHuds();
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;
