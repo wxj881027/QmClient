@@ -47,6 +47,7 @@
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/qm_chat_text_layout.h>
+#include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/components/qmclient/tee_color_code.h>
 #include <game/client/components/qmclient/tee_hue_cycle.h>
@@ -1063,7 +1064,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						if(g_Config.m_QmHookCollPressedCustom)
 							ColorModified = color_cast<ColorRGBA>(ColorHSLA(PressedColor, true));
 						else
-							ColorModified = color_invert(ColorModified);
+							ColorModified = QmInvertHookCollColor(ColorModified);
 						// 提示段：与 players.cpp 一致，原提示色可见时才套用按下态颜色
 						if(g_Config.m_QmHookCollPressedCustom && TipColor.a > 0.0f)
 						{

@@ -540,21 +540,21 @@ TEST(ServerBrowserPanelLayout, FriendsSearchBarSharesAddressInputBottomInset)
 	const float AddressGap = (Panels.m_Status.y + Panels.m_Status.h) - (Status.m_AddressInput.y + Status.m_AddressInput.h);
 
 	const auto Search = QmFriendsSearchLayout(Panels.m_ToolboxContent,
-		ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT,
-		ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+		ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT);
 	const float SearchGap = (Panels.m_Toolbox.y + Panels.m_Toolbox.h) - (Search.m_SearchBar.y + Search.m_SearchBar.h);
 
 	EXPECT_NEAR(AddressGap, SearchGap, 0.5f);
 	EXPECT_FLOAT_EQ(SearchGap, ui_token::panel::PADDING + ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET);
 	EXPECT_FLOAT_EQ(Search.m_SearchBar.h, ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
 	EXPECT_FLOAT_EQ(Search.m_Results.h, ui_token::server_browser::FRIENDS_SEARCH_RESULT_CARD_HEIGHT);
-	EXPECT_FLOAT_EQ(Search.m_Results.y + Search.m_Results.h + ui_token::server_browser::FRIENDS_SEARCH_RESULT_GAP, Search.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Search.m_Results.y + Search.m_Results.h + ui_token::server_browser::FRIENDS_SEARCH_RESULT_GAP, Search.m_ModeTabs.y);
 	EXPECT_FLOAT_EQ(Search.m_SearchBar.y + Search.m_SearchBar.h,
 		Panels.m_ToolboxContent.y + Panels.m_ToolboxContent.h - ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET);
 	ExpectBrowserRectWithin(Search.m_Results, Panels.m_ToolboxContent);
+	ExpectBrowserRectWithin(Search.m_ModeTabs, Panels.m_ToolboxContent);
 	ExpectBrowserRectWithin(Search.m_SearchBar, Panels.m_ToolboxContent);
 
-	const auto Empty = QmFriendsSearchLayout(Panels.m_ToolboxContent, 0.0f, ui_token::server_browser::FRIENDS_ADD_ROW_HEIGHT);
+	const auto Empty = QmFriendsSearchLayout(Panels.m_ToolboxContent, 0.0f);
 	EXPECT_FLOAT_EQ(Empty.m_Results.h, 0.0f);
 	EXPECT_FLOAT_EQ(Empty.m_SearchBar.y, Search.m_SearchBar.y);
 	EXPECT_FLOAT_EQ(Empty.m_SearchBar.h, Search.m_SearchBar.h);
@@ -1076,13 +1076,13 @@ TEST_F(CServerBrowserStateTest, FriendListMovesOnlineEntriesAndKeepsServerSnapsh
 	CServerBrowserTestAccess::Sort(m_Browser);
 	List.Update(m_Friends, m_Browser, false);
 	const int Team = m_Friends.FindCategory("Team");
-	const int Clan = m_Friends.FindCategory(IFriends::CLAN_MEMBERS_CATEGORY);
 	ASSERT_EQ(List.Groups()[Team].size(), 1u);
 	EXPECT_STREQ(List.Groups()[Team][0].Name(), "Alice");
 	ASSERT_NE(List.Groups()[Team][0].ServerInfo(), nullptr);
 	EXPECT_STREQ(List.Groups()[Team][0].ServerInfo()->m_aName, "Old server");
-	ASSERT_EQ(List.Groups()[Clan].size(), 1u);
-	EXPECT_EQ(List.Groups()[Clan][0].FriendState(), IFriends::FRIEND_CLAN);
+	ASSERT_EQ(List.FollowedClans().size(), 1u);
+	ASSERT_EQ(List.FollowedClans()[0].m_vMembers.size(), 1u);
+	EXPECT_EQ(List.FollowedClans()[0].m_vMembers[0].FriendState(), IFriends::FRIEND_CLAN);
 	ASSERT_EQ(List.Groups()[Offline].size(), 1u);
 	EXPECT_STREQ(List.Groups()[Offline][0].Name(), "Bob");
 
@@ -1101,6 +1101,85 @@ TEST_F(CServerBrowserStateTest, FriendListMovesOnlineEntriesAndKeepsServerSnapsh
 	const int Default = m_Friends.FindCategory(IFriends::DEFAULT_CATEGORY);
 	ASSERT_EQ(List.Groups()[Default].size(), 1u);
 	EXPECT_STREQ(List.Groups()[Default][0].Name(), "Alice");
+}
+
+TEST_F(CServerBrowserStateTest, FollowedClansAreSortedByOnlineCountAndKeepEmptyClans)
+{
+	m_Friends.AddFriend("", "empty");
+	m_Friends.AddFriend("", "Beta");
+	m_Friends.AddFriend("", "alpha");
+	m_Friends.AddFriend("", "Crowded");
+	AddServer("127.0.0.1:8303", "First", 4, 4, {
+		Client("FirstMember", "Crowded"), Client("Lowercase", "crowded"), Client("AlphaTee", "alpha"), Client("BetaTee", "Beta")});
+	AddServer("127.0.0.1:8304", "Second", 1, 1, {Client("SecondMember", "Crowded")});
+	CQmBrowserFriendList List;
+	ASSERT_TRUE(List.Update(m_Friends, m_Browser, false));
+	const auto &Clans = List.FollowedClans();
+	ASSERT_EQ(Clans.size(), 4u);
+	EXPECT_EQ(Clans[0].m_Tag, "Crowded");
+	EXPECT_EQ(Clans[0].m_vMembers.size(), 2u);
+	EXPECT_EQ(Clans[1].m_Tag, "alpha");
+	EXPECT_EQ(Clans[1].m_vMembers.size(), 1u);
+	EXPECT_EQ(Clans[2].m_Tag, "Beta");
+	EXPECT_EQ(Clans[2].m_vMembers.size(), 1u);
+	EXPECT_EQ(Clans[3].m_Tag, "empty");
+	EXPECT_TRUE(Clans[3].m_vMembers.empty());
+}
+
+TEST_F(CServerBrowserStateTest, IndividuallyFollowedPlayerAlsoAppearsInTheirClan)
+{
+	m_Friends.AddFriend("", "Guild");
+	m_Friends.AddFriend("Alice", "Guild");
+	AddServer("127.0.0.1:8303", "Server", 2, 2, {Client("Alice", "Guild"), Client("Bob", "Guild")});
+	CQmBrowserFriendList List;
+	ASSERT_TRUE(List.Update(m_Friends, m_Browser, false));
+	const int Default = m_Friends.FindCategory(IFriends::DEFAULT_CATEGORY);
+	const int ClanCategory = m_Friends.FindCategory(IFriends::CLAN_MEMBERS_CATEGORY);
+	ASSERT_EQ(List.Groups()[Default].size(), 1u);
+	EXPECT_TRUE(List.Groups()[ClanCategory].empty());
+	ASSERT_EQ(List.FollowedClans().size(), 1u);
+	const auto &Members = List.FollowedClans()[0].m_vMembers;
+	ASSERT_EQ(Members.size(), 2u);
+	EXPECT_STREQ(Members[0].Name(), "Alice");
+	EXPECT_TRUE(Members[0].IsIndividuallyFollowed());
+	EXPECT_EQ(Members[0].FriendState(), IFriends::FRIEND_CLAN);
+	EXPECT_EQ(Members[0].ServerInfo(), List.Groups()[Default][0].ServerInfo());
+	EXPECT_STREQ(Members[1].Name(), "Bob");
+	EXPECT_FALSE(Members[1].IsIndividuallyFollowed());
+
+	m_Friends.RemoveFriend("", "Guild");
+	ASSERT_TRUE(List.Update(m_Friends, m_Browser, false));
+	EXPECT_TRUE(List.FollowedClans().empty());
+	ASSERT_EQ(List.Groups()[Default].size(), 1u);
+	EXPECT_STREQ(List.Groups()[Default][0].Name(), "Alice");
+}
+
+TEST_F(CServerBrowserStateTest, ClanPreviewLocallyCountsOnlyTheExactTag)
+{
+	AddServer("127.0.0.1:8303", "Server", 3, 3, {Client("Alice", "Guild"), Client("Bob", "Guild"), Client("Other", "guild")});
+	CQmBrowserFollowSearch Search;
+	Search.Update(m_Browser, "Guild", true);
+	EXPECT_EQ(Search.ClanPreview().m_Online, 2);
+	EXPECT_EQ(Search.ClanPreview().m_aNames[0], "Alice");
+	EXPECT_EQ(Search.ClanPreview().m_aNames[1], "Bob");
+	EXPECT_EQ(Search.OnlinePlayer().m_pClient, nullptr);
+
+	Search.Update(m_Browser, "Unknown", true);
+	EXPECT_EQ(Search.ClanPreview().m_Online, 0);
+	EXPECT_TRUE(Search.ClanPreview().m_aNames[0].empty());
+}
+
+TEST_F(CServerBrowserStateTest, PlayerPreviewFindsAnUnfollowedPlayerInTheLocalBrowser)
+{
+	AddServer("127.0.0.1:8303", "Server", 1, 1, {Client("NewbieZero", "Guild")});
+	CQmBrowserFollowSearch Search;
+	Search.Update(m_Browser, "NewbieZero", false);
+	const auto Match = Search.OnlinePlayer();
+	ASSERT_NE(Match.m_pClient, nullptr);
+	EXPECT_STREQ(Match.m_pClient->m_aClan, "Guild");
+	EXPECT_STREQ(Match.m_pServer->m_aName, "Server");
+	Search.Update(m_Browser, "newbiezero", false);
+	EXPECT_EQ(Search.OnlinePlayer().m_pClient, nullptr);
 }
 
 TEST_F(CServerBrowserStateTest, FriendListRefreshesLatencyAfterPingUpdate)

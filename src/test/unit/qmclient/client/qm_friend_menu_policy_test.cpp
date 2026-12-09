@@ -1,4 +1,5 @@
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/browser_status_layout.h>
 
 #include <gtest/gtest.h>
 
@@ -31,6 +32,37 @@ TEST(QmNewUiMenuGameplaySocialContract, ServerBrowserEnterDoesNotStealTextInput)
 	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(false, true));
 	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(true, false));
 	EXPECT_FALSE(CMenus::ServerBrowserShouldConnectOnEnter(true, true));
+}
+
+TEST(QmFriendMenuPolicy, ClanPreviewAndQuickFollowKeepModeAndInputAnchored)
+{
+	using namespace ui_token::server_browser;
+	const CUIRect Panel{8.0f, 16.0f, 180.0f, 300.0f};
+	const auto Empty = QmFriendsSearchLayout(Panel, 0.0f);
+	const auto Quick = QmFriendsSearchLayout(Panel, FRIENDS_SEARCH_QUICK_HEIGHT);
+	const auto Preview = QmFriendsSearchLayout(Panel, FRIENDS_SEARCH_RESULT_CARD_HEIGHT);
+
+	EXPECT_FLOAT_EQ(Preview.m_TotalHeight, Empty.m_TotalHeight + FRIENDS_SEARCH_RESULT_CARD_HEIGHT + FRIENDS_SEARCH_RESULT_GAP);
+	EXPECT_FLOAT_EQ(Quick.m_TotalHeight, Empty.m_TotalHeight + FRIENDS_SEARCH_QUICK_HEIGHT + FRIENDS_SEARCH_RESULT_GAP);
+	EXPECT_FLOAT_EQ(Preview.m_ModeTabs.h, FRIENDS_SEARCH_MODE_HEIGHT);
+	EXPECT_FLOAT_EQ(Preview.m_ModeTabs.y + Preview.m_ModeTabs.h + FRIENDS_SEARCH_MODE_GAP, Preview.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Preview.m_Results.y + Preview.m_Results.h + FRIENDS_SEARCH_RESULT_GAP, Preview.m_ModeTabs.y);
+	EXPECT_FLOAT_EQ(Preview.m_ModeTabs.y, Empty.m_ModeTabs.y);
+	EXPECT_FLOAT_EQ(Preview.m_SearchBar.y, Quick.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Preview.m_SearchBar.y, Empty.m_SearchBar.y);
+	EXPECT_FLOAT_EQ(Preview.m_SearchBar.y + Preview.m_SearchBar.h + FRIENDS_SEARCH_BOTTOM_INSET, Panel.y + Panel.h);
+}
+
+TEST(QmFriendMenuPolicy, ShortAndNarrowPanelPreservesInputBeforeThePreview)
+{
+	using namespace ui_token::server_browser;
+	const CUIRect Panel{20.0f, 30.0f, 8.0f, FRIENDS_ADD_ROW_HEIGHT + FRIENDS_SEARCH_BOTTOM_INSET + 4.0f};
+	const auto Layout = QmFriendsSearchLayout(Panel, FRIENDS_SEARCH_RESULT_CARD_HEIGHT);
+	EXPECT_FLOAT_EQ(Layout.m_SearchBar.h, FRIENDS_ADD_ROW_HEIGHT);
+	EXPECT_FLOAT_EQ(Layout.m_Results.h, 0.0f);
+	EXPECT_GE(Layout.m_ModeTabs.y, Panel.y);
+	EXPECT_GE(Layout.m_SearchBar.w, 0.0f);
+	EXPECT_LE(Layout.m_SearchBar.x + Layout.m_SearchBar.w, Panel.x + Panel.w);
 }
 
 TEST(QmNewUiMenuGameplaySocialContract, CommunityFilterHeightFollowsExpandProgress)

@@ -640,7 +640,7 @@ void CPlayers::RenderHookCollLine(
 			   else if(vTeleOuts.size() > 1)
 			   {
 				   // we don't know which teleout the hook takes, just invert the color
-				   HookCollColor = color_invert(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
+				   HookCollColor = QmInvertHookCollColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
 				   HookCollPressedColor = g_Config.m_QmHookCollPressedTee; // "结果不确定"：与"碰到其他玩家"同源，套用其按下色
 				   break;
 			   }
@@ -666,7 +666,7 @@ void CPlayers::RenderHookCollLine(
 		   if(HookTick >= MaxHookTicks && vLineSegments.empty())
 		   {
 			   // we simply don't know if we hit anything or not
-			   HookCollColor = color_invert(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
+			   HookCollColor = QmInvertHookCollColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
 			   HookCollPressedColor = g_Config.m_QmHookCollPressedTee; // "结果不确定"：与"碰到其他玩家"同源，套用其按下色
 			   vLineSegments.emplace_back(LineStartPos, BasePos + QuantizedDirection * HookLength);
 		   }
@@ -683,7 +683,7 @@ void CPlayers::RenderHookCollLine(
 			   if(g_Config.m_QmHookCollPressedCustom)
 				   HookCollColor = color_cast<ColorRGBA>(ColorHSLA(HookCollPressedColor, true));
 			   else
-				   HookCollColor = color_invert(HookCollColor);
+				   HookCollColor = QmInvertHookCollColor(HookCollColor);
 		   }
 
 		   // 按下态辅助线提示段：开关开启时取"按下后"颜色（始终生效）；开关关闭保持原色。

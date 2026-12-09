@@ -18,6 +18,22 @@ namespace
 	}
 }
 
+TEST(QmHookCollColor, AutomaticInversionKeepsOpaqueMainLineVisible)
+{
+	const ColorRGBA MainLine(0.25f, 0.5f, 0.75f, 1.0f);
+	const ColorRGBA Pressed = QmInvertHookCollColor(MainLine).WithMultipliedAlpha(0.5f);
+	EXPECT_FLOAT_EQ(Pressed.r, 0.75f);
+	EXPECT_FLOAT_EQ(Pressed.g, 0.5f);
+	EXPECT_FLOAT_EQ(Pressed.b, 0.25f);
+	EXPECT_FLOAT_EQ(Pressed.a, 0.5f);
+}
+
+TEST(QmHookCollColor, InversionPreservesTranslucentLineOpacity)
+{
+	const ColorRGBA MainLine(0.25f, 0.5f, 0.75f, 0.25f);
+	EXPECT_FLOAT_EQ(QmInvertHookCollColor(MainLine).a, 0.25f);
+}
+
 TEST(QmHookCollGeometryPreparation, ThinPreparationDropsPreviousWideGeometry)
 {
 	SQmHookCollLineScratch Scratch;

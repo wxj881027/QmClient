@@ -34,28 +34,33 @@ TEST(QmBrowserFriendActions, PinnedPlayerKeepsOnlyThePinTargetAfterLeaving)
 	EXPECT_FALSE(Left.m_Remove);
 }
 
-TEST(QmBrowserFriendActions, NamelessClanOnlyOffersCopyAndRemoveOnHover)
+TEST(QmBrowserFriendActions, ClanMemberCanBeFollowedSeparatelyWithoutADeleteTarget)
 {
-	const auto Hover = QmBrowserFriendActions(Content, true, false, false, false);
+	const auto Hover = QmBrowserFriendActions(Content, true, false, true, false);
 	EXPECT_FALSE(Hover.m_Pin);
-	EXPECT_FALSE(Hover.m_Follow);
-	ASSERT_TRUE(Hover.m_Copy);
-	EXPECT_TRUE(Hover.m_Remove);
-	EXPECT_LT(Hover.m_LabelRight, Hover.m_Copy->x);
+	EXPECT_TRUE(Hover.m_Follow);
+	EXPECT_TRUE(Hover.m_Copy);
+	EXPECT_FALSE(Hover.m_Remove);
+	ASSERT_TRUE(Hover.m_FollowPlayer);
+	EXPECT_EQ(Hover.RowButtonFlags(Hover.m_FollowPlayer->Center()) & BUTTONFLAG_LEFT, 0u);
 
-	const auto Left = QmBrowserFriendActions(Content, false, false, false, false);
-	EXPECT_FALSE(Left.m_Pin);
-	EXPECT_FALSE(Left.m_Follow);
-	EXPECT_FALSE(Left.m_Copy);
-	EXPECT_FALSE(Left.m_Remove);
+	const auto Left = QmBrowserFriendActions(Content, false, false, true, false);
+	EXPECT_FALSE(Left.m_FollowPlayer);
+	EXPECT_FLOAT_EQ(Left.m_LabelRight, Hover.m_LabelRight);
 }
 
-TEST(QmBrowserFriendActions, NamedClanMemberCanBeFollowedWithoutAPinTarget)
+TEST(QmBrowserFriendActions, IndividuallyFollowedClanMemberShowsStatusWithoutChangingClanActions)
 {
-	const auto Actions = QmBrowserFriendActions(Content, true, false, true, false);
-	EXPECT_FALSE(Actions.m_Pin);
-	ASSERT_TRUE(Actions.m_Follow);
-	EXPECT_LT(Actions.m_LabelRight, Actions.m_Follow->x);
+	const auto Hover = QmBrowserFriendActions(Content, true, false, true, false, 36.0f);
+	const auto Left = QmBrowserFriendActions(Content, false, false, true, false, 36.0f);
+	ASSERT_TRUE(Hover.m_IndividuallyFollowed);
+	EXPECT_TRUE(Left.m_IndividuallyFollowed);
+	EXPECT_TRUE(Hover.m_Follow);
+	EXPECT_TRUE(Hover.m_Copy);
+	EXPECT_FALSE(Hover.m_Pin);
+	EXPECT_FALSE(Hover.m_Remove);
+	EXPECT_FALSE(Hover.m_FollowPlayer);
+	EXPECT_NE(Hover.RowButtonFlags(Hover.m_IndividuallyFollowed->Center()) & BUTTONFLAG_LEFT, 0u);
 }
 
 TEST(QmBrowserFriendActions, OnlyVisibleActionHitAreasReserveTheLeftPress)

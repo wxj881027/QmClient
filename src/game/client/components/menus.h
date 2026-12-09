@@ -1062,7 +1062,9 @@ public:
 	}
 	static float FriendsCategoryActionsPopupHeight()
 	{
-		return 5.0f * 2.0f + 12.0f + 3.0f + 18.0f + 3.0f + 18.0f + 3.0f + 18.0f;
+		using namespace ui_token::server_browser;
+		return 2.0f * FRIENDS_MANAGE_MENU_PADDING + FRIENDS_MANAGE_MENU_TITLE_HEIGHT +
+		       3.0f * (FRIENDS_MANAGE_MENU_ROW_GAP + FRIENDS_MANAGE_MENU_ROW_HEIGHT);
 	}
 	static float FriendsCategoryAddPopupHeight()
 	{
@@ -2210,6 +2212,35 @@ protected:
 		}
 	};
 	CQmBrowserFriendList m_BrowserFriendList;
+	CQmBrowserFollowSearch m_BrowserFollowSearch;
+	CLineInputBuffered<MAX_NAME_LENGTH> m_BrowserPlayerFollowInput;
+	CLineInputBuffered<MAX_CLAN_LENGTH> m_BrowserClanFollowInput;
+	bool m_BrowserClanSearchMode = false;
+	bool m_BrowserClanInputFocusPending = false;
+	struct SLocalEasedProgress
+	{
+		float m_From = 1.0f;
+		float m_To = 1.0f;
+		int64_t m_StartTick = 0;
+		float Current(int64_t Now, int64_t Freq) const;
+		void Retarget(float Target, int64_t Now, int64_t Freq);
+		void SnapTo(float Value)
+		{
+			m_From = Value;
+			m_To = Value;
+			m_StartTick = 0;
+		}
+	};
+	struct SFollowedClanUi
+	{
+		bool m_Expanded = true;
+		SLocalEasedProgress m_Progress;
+		CButtonContainer m_CopyButton;
+		CButtonContainer m_RemoveButton;
+	};
+	std::unordered_map<std::string, SFollowedClanUi> m_FollowedClanUi;
+	uint64_t m_FollowedClanUiRevision = 0;
+	char m_aFollowedClanLocateTag[MAX_CLAN_LENGTH] = {};
 
 	std::vector<unsigned char> m_vFriendsCategoryExpanded;
 	std::vector<std::string> m_vFriendsCategoryNames;
@@ -2223,9 +2254,9 @@ protected:
 	bool m_HasFriendAddCategory = false;
 	bool m_OpenFriendAddCategoryPopup = false;
 	char m_aFriendAddCategoryName[MAX_NAME_LENGTH] = {0};
-	bool m_FriendSearchLocatePending = false;
-	char m_aFriendSearchLocateName[MAX_NAME_LENGTH] = {0};
-	bool m_FriendSearchRemoveRequested = false;
+	char m_aFriendAddCategoryClan[MAX_CLAN_LENGTH] = {};
+	char m_aFriendLocateName[MAX_NAME_LENGTH] = {};
+	char m_aFriendLocateClan[MAX_CLAN_LENGTH] = {};
 	class CFriendsCategoryPopupContext : public SPopupMenuId
 	{
 	public:
@@ -2239,15 +2270,19 @@ protected:
 		CMenus *m_pMenus = nullptr;
 		char m_aCategoryName[IFriends::MAX_FRIEND_CATEGORY_LENGTH] = {};
 		char m_aAddFriendTarget[MAX_NAME_LENGTH] = {};
+		char m_aAddFriendTargetClan[MAX_CLAN_LENGTH] = {};
 		EMode m_Mode = MODE_ACTIONS;
 		CLineInputBuffered<IFriends::MAX_FRIEND_CATEGORY_LENGTH> m_NameInput;
 		CButtonContainer m_AddButton;
 		CButtonContainer m_RenameButton;
 		CButtonContainer m_DeleteButton;
+		CButtonContainer m_ExpandClansButton;
+		CButtonContainer m_CollapseClansButton;
 		CButtonContainer m_ConfirmButton;
 		CButtonContainer m_CancelButton;
 	} m_FriendsCategoryPopupContext;
 	CUi::SSelectionPopupContext m_FriendsMoveCategoryPopupContext;
+	std::vector<std::string> m_vFriendMoveCategoryNames;
 	bool m_HasMoveCategoryFriend = false;
 	char m_aMoveCategoryFriendName[MAX_NAME_LENGTH] = {0};
 	char m_aMoveCategoryFriendClan[MAX_CLAN_LENGTH] = {0};
@@ -2258,6 +2293,9 @@ protected:
 		FRIEND_ACTION_CLEAR_NOTE,
 		FRIEND_ACTION_FOLLOW,
 		FRIEND_ACTION_STOP_FOLLOW,
+		FRIEND_ACTION_FOLLOW_PLAYER,
+		FRIEND_ACTION_FOLLOW_CLAN,
+		FRIEND_ACTION_COPY_NAME,
 		FRIEND_ACTION_REMOVE,
 	};
 	CUi::SSelectionPopupContext m_FriendsActionPopupContext;
@@ -2266,7 +2304,6 @@ protected:
 	char m_aFriendActionName[MAX_NAME_LENGTH] = {0};
 	char m_aFriendActionClan[MAX_CLAN_LENGTH] = {0};
 	std::string m_FriendActionServerAddress;
-	int m_FriendActionState = IFriends::FRIEND_NO;
 	class CFriendNotePopupContext : public SPopupMenuId
 	{
 	public:
@@ -2566,6 +2603,17 @@ private:
 	void RenderServerbrowserInfo(CUIRect View);
 	void RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *pSelectedServer);
 	void RenderServerbrowserFriends(CUIRect View);
+	float RenderServerbrowserFriendsSearch(CUIRect View);
+	void RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize);
+	void RenderBrowserQuickFollowClan(CUIRect Area, const char *pTag, CButtonContainer &Button);
+	void FocusBrowserClanSearch();
+	void OpenBrowserPlayerFollowCategories(const char *pName, const char *pClan);
+	void AddBrowserFollowedPlayer(const char *pName, const char *pClan, const char *pCategory);
+	void AddBrowserFollowedClan(const char *pTag);
+	void ExpandBrowserFriendsCategory(int CategoryIndex);
+	void LocateBrowserFollowedPlayer(const char *pName, const char *pClan);
+	void LocateBrowserFollowedClan(const char *pTag);
+	void ShowBrowserUnfollowConfirmation(const char *pName, const char *pClan);
 	CQmMapDifficultyCatalog m_MapDifficultyCatalog;
 	// 难度缓存合批落盘：多次请求结果在同一窗口内只写一次磁盘。
 	int64_t m_NextDifficultySave = 0;

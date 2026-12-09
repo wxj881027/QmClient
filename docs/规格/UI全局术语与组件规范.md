@@ -102,9 +102,16 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.1d 服务器浏览器好友面板（server browser friends panel）
 
-- 定义：好友分类表头高度由好友卡动作图标（`FRIENDS_ACTION_ICON_SIZE`，与置顶/跟随/复制/删除同档）加上下内边距派生，左侧展开/折叠使用设置卡片的 chevron，右侧齿轮与它同尺寸；好友卡与搜索结果卡共用 `FRIENDS_CARD_RADIUS`，跟随光环也取同一半径。好友、战队成员、离线是功能分类，只有玩家自建分类可重排，且只有 Tee 头像可作为好友拖拽起点。社区卡片标题栏右侧也使用同一枚 chevron，展开/收起由同一条 0.15s 缓动驱动真实高度与内容裁剪，四行卡片在过渡中保持原尺寸，收起后仅保留标题行。底部搜索框按官方 DDNet 玩家名精确查询，搜索行的左右内缩、顶部缝与底部补距分别取独立 Token，底部补距叠加 `ui_token::panel::PADDING` 后与状态栏「服务器地址」输入框到面板底的留白对齐；结果卡片显示总积分、`已添加/未添加` 标签与 DDStats 最近使用皮肤，离线卡底部以「离线 · 最近在线」标明状态与日期；已添加卡片整卡点击定位到好友行、右侧垃圾桶走删除确认，未添加卡片的 `+` 打开分类选择并允许新建分类，确认分类后自动加入。战队成员标题显示当前战队名与当前在线成员数；官方 DDNet 没有可靠的战队总成员接口，不伪造总人数。服务器信息玩家行的左列是分数而不是逐玩家延迟（官方服务器信息不提供该数据），观战者 `SPEC` 标签使用延迟色带中段的黄色 `ui_token::color::SPECTATOR`。
-- 唯一实现：`ui_token::server_browser`（`src/game/client/QmUi/UiTokens.h`）、`QmFriendsSearchHeight` / `QmFriendsSearchLayout`（`src/game/client/components/qmclient/browser_status_layout.h`）、`QmFriendsCategoryCanReorder` / `QmFriendsCategoryIsPreset`（`src/game/client/components/qmclient/friends_category_drag.h`）、`CMenus::RenderServerbrowserFriends` / `CMenus::RenderServerbrowserCommunitiesFilter`（`src/game/client/components/menus_browser.cpp`）、`CQmDdnetPlayerSearch`（`src/game/client/components/qmclient/ddnet_player_search.h`）、`CQmFriendLastSeen::GetProfile` 与 DDStats 档案缓存（`src/game/client/components/qmclient/friend_last_seen*.{h,cpp}`）、`RenderSettingsCardCollapseButton`（`src/game/client/QmUi/SettingsCard.cpp`）。
-- 禁止的反面写法：把“好友 / 战队成员 / 离线”拖进排序或作为好友落点；用整行作为好友拖拽起点；把好友搜索接回 Axiom 或每键自动请求；搜索卡片固定用 `default` 皮肤而不读 DDStats 缓存；已添加卡片仍显示 `+` 或直接跳过删除确认；未添加卡片绕过分类选择直接塞进默认好友；把战队总成员数当作在线人数或每帧重拉战队榜。
+关注是单向的。右栏包含「关注玩家」「关注战队」「离线玩家」和自建分组。只有自建分组可拖拽重排，只有单独关注的玩家卡可通过 Tee 头像拖换分组。玩家分组保留置顶、备注、跨服跟随光环和左侧提示。好友卡、搜索结果卡与跟随光环共用 `FRIENDS_CARD_RADIUS`。
+
+- **关注战队**只统计已关注标签及其在当前服务器列表中的在线成员。每个精确标签对应一个子分组，有成员在线的战队按在线人数降序，同人数按标签忽略大小写升序，零在线战队沉底保留。成员可以同时出现在玩家分组和战队子分组中，战队内显示「已单关」或悬浮的「单独关注此玩家」。战队子表头和战队预览卡提供取消关注整个战队的危险确认，单独关注的玩家仍留在关注名单。当前佩戴的标签只用于明确标注的快捷关注入口。
+- **底部关注区**在输入行上方使用「玩家 / 战队」胶囊。输入行贴底，底部补距叠加 `ui_token::panel::PADDING` 后与状态栏地址输入框对齐。玩家模式在提交后先按输入名匹配本地名单和在线玩家，再补查官方 DDNet 积分。查询中、零分、未收录或请求失败时均可打开分组选择，新建分组后自动加入。在线卡显示实时皮肤及地图、模式和延迟。离线卡使用 DDStats 皮肤或 `default`，保留「离线 · 最近在线」与单向关注说明。玩家上线匹配沿用现有的「忽略战队标签」设置。
+- **战队模式**按协议标签长度接收输入，使用本地服务器列表实时预览在线人数和成员名。未关注标签可以按回车或点加号关注。两种模式的已关注卡片均可点击定位到对应分组，取消关注需确认。输入提交消费回车，连接动作继续由服务器列表和状态栏处理。
+- **展开与折叠**统一使用设置卡片的 chevron，顶层分类、战队子项和社区卡片的可见高度由 0.15s 缓动与裁剪驱动。只有交互趟推进缓动。社区卡片四行内容保留原行高，收起后保留标题行。服务器信息玩家行继续用悬浮爱心关注玩家，左列显示分数，观战者 `SPEC` 标签使用 `ui_token::color::SPECTATOR`。
+
+实现入口为 `ui_token::server_browser`、`QmFriendsSearchHeight` / `QmFriendsSearchLayout`、`CQmBrowserFriendList::FollowedClans`、`CQmBrowserFollowSearch`、`QmFriendsCategoryCanReorder` / `QmFriendsCategoryIsPreset`、`CMenus::RenderServerbrowserFriends` / `CMenus::RenderServerbrowserFriendsSearch`、`CQmDdnetPlayerSearch`、`CQmFriendLastSeen::GetProfile` 与 `RenderSettingsCardCollapseButton`。
+
+玩家模式仅在提交名字时请求 DDNet 档案，战队模式只扫描本地列表。整行点击用于选择服务器或定位，拖换分组从 Tee 头像开始，战队成员卡上的加号只作用于当前玩家。玩家和战队继续使用原有 `add_friend` 配置记录。
 
 #### 材质编辑器画布角色色（assets editor canvas roles）
 

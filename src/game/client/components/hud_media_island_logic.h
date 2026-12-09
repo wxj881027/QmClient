@@ -1704,6 +1704,26 @@ inline float QmHudMediaIslandExpandedRadius(float BaseRadius, float ExpandedRadi
 	return BaseRadius + (ExpandedRadius - BaseRadius) * Blend;
 }
 
+// 胶囊纵向舒展使外框圆角放大到 SurfaceRadius 时，顶行向内同步收进 SurfaceRadius - BaseRadius：
+// 左上角圆形封面的圆心始终落在 (IslandX + SurfaceRadius, IslandY + SurfaceRadius)，
+// 与外框大圆角保持严格同心（四周弧线间隙恒为 SurfaceRadius - CoverRadius），无需把外圆角缩扁。
+inline float QmHudMediaIslandHeaderCornerInset(float BaseRadius, float SurfaceRadius, bool HasHeaderRow)
+{
+	return HasHeaderRow ? std::max(0.0f, SurfaceRadius - BaseRadius) : 0.0f;
+}
+
+inline float QmHudMediaIslandTargetHeaderCornerInset(float BaseRadius, float ExpandedRadius, float BaseHeight, float BaseTargetHeight, bool HasHeaderRow)
+{
+	if(!HasHeaderRow || ExpandedRadius <= BaseRadius || BaseTargetHeight <= BaseHeight)
+		return 0.0f;
+	// 求解 Inset = ExpandedRadius(BaseTargetHeight + Inset) - BaseRadius 的不动点，
+	// 使目标总高与稳态 SurfaceRadius 严格一致（映射斜率上限 < 0.2，4 次迭代已达亚像素精度）。
+	float Inset = 0.0f;
+	for(int i = 0; i < 4; ++i)
+		Inset = std::max(0.0f, QmHudMediaIslandExpandedRadius(BaseRadius, ExpandedRadius, BaseHeight, BaseTargetHeight + Inset) - BaseRadius);
+	return Inset;
+}
+
 // 投票理由判定：空串、纯空白与默认占位（如队伍练习模式投票）均视为无理由，隐藏理由胶囊把空间让给标题。
 inline bool QmHudIslandVoteHasReason(const char *pReason, const char *pLocalizedDefault = nullptr)
 {

@@ -76,8 +76,6 @@ TEST(QmNewUiMenuRenderBrowserContract, ServerInfoPlayerCardUsesFriendHeart)
 	EXPECT_NE(Scoreboard.find("Ui()->MouseHovered(&RowRect)"), std::string::npos);
 	EXPECT_EQ(Scoreboard.find("CQmFriendHeartFillScope"), std::string::npos);
 	EXPECT_EQ(Scoreboard.find("DoButton_QmIcon"), std::string::npos);
-	EXPECT_NE(Scoreboard.find("Localize(\"Remove friend\")"), std::string::npos);
-	EXPECT_NE(Scoreboard.find("Localize(\"Add friend\")"), std::string::npos);
 }
 
 TEST(QmNewUiMenuRenderBrowserContract, FriendHeartSharesFavoriteStarMotion)

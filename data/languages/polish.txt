@@ -91,6 +91,9 @@
 %d of %d servers
 == %d z %d serwerów
 
+%d online across servers
+== Na wszystkich serwerach online: %d
+
 %d player
 == %d gracz
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == %i sekund pozostało
+
+%lld pts
+== %lld pkt
 
 %s (/%s %s)
 == %s (/%s %s)
@@ -322,6 +328,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0 wyłącza rotację czasową; skórki zmieniają się tylko przy losowym starcie
 
+0 pts (not listed)
+== 0 pkt (brak w rankingu)
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == Od 0 do 51: mniej znaczy wyraźniej i większy plik. Puste pole oznacza CRF z ustawień kodowania wideo.
 
@@ -409,6 +418,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (mapa: %s, czas: %s)
+
+[]
+[%s] · %d online
+== [%s] · %d online
 
 []
 [Clan] %s
@@ -710,9 +723,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Dodaj/usuń ID klientów, aby obserwować ich wyłącznie (-1 aby zresetować)
-
-Added
-== Dodano
 
 Added %d missing required slot(s).
 == Dodano %d brakujących wymaganych slotów.
@@ -1202,12 +1212,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == Usunąć „%s” z listy wrogów?
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== Czy na pewno chcesz usunąć klan '%s' z listy znajomych?
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== Czy na pewno chcesz usunąć gracza '%s' z listy znajomych?
 
 Are you sure that you want to reset the controls to their defaults?
 == Czy na pewno chcesz zresetować sterowanie do ustawień domyślnych?
@@ -2679,9 +2683,6 @@ Clan friend
 Clan member entry color in friend list
 == Kolor wpisu członka klanu na liście znajomych
 
-Clan Members
-== Członkowie klanu
-
 Clan Name
 == Nazwa klanu
 
@@ -2817,26 +2818,14 @@ Click to copy map name
 Click to copy the map name
 == Kliknij, aby skopiować nazwę mapy
 
-Click to copy this clan's name to clipboard
-== Kliknij, aby skopiować nazwę tego klanu do schowka
-
-Click to copy this player's name to clipboard
-== Kliknij, aby skopiować nazwę tego gracza do schowka
-
 Click to expand or collapse; right-click or use the gear to manage
 == Kliknij, aby rozwinąć lub zwinąć; kliknij prawym lub użyj zębatki, aby zarządzać
-
-Click to remove this clan from your friends list.
-== Kliknij, aby usunąć ten klan z listy znajomych.
 
 Click to remove this community from favorites
 == Kliknij, aby usunąć tę społeczność z ulubionych
 
-Click to remove this player from your friends list.
-== Kliknij, aby usunąć tego gracza z listy znajomych.
-
-Click to select server. Double click to join your friend.
-== Kliknij, aby wybrać serwer. Kliknij dwukrotnie, aby dołączyć do znajomego.
+Click to select the server. Double-click to join the player.
+== Kliknij, aby wybrać serwer. Kliknij dwukrotnie, aby dołączyć do gracza.
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == Kliknij, aby wybrać. Kliknij dwukrotnie, aby zabarwić. Przeciągnij, aby zastąpić część. Prawy przycisk myszy przywraca ustawienia.
@@ -2909,6 +2898,9 @@ Cloud bubble
 
 Collapse
 == Zwiń
+
+Collapse all clans
+== Zwiń wszystkie klany
 
 Collapse console
 == Zwiń konsolę
@@ -3513,6 +3505,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == Kopiuj wszystko
 
+Copy clan tag
+== Kopiuj tag klanu
+
 Copy friend code
 == Kopiuj kod znajomych
 
@@ -3524,6 +3519,9 @@ Copy name
 
 Copy name option color
 == Kolor opcji kopiowania nazwy
+
+Copy player name
+== Kopiuj nazwę gracza
 
 Copy skin
 == Kopiuj skin
@@ -4686,8 +4684,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Przeciągnij wybrany znak wodny, aby go przesunąć. Oryginalny obraz zostanie zachowany.
 
-Drag the Tee avatar to another category to move this friend.
-== Przeciągnij awatar Tee do innej kategorii, aby przenieść tego znajomego.
+Drag the Tee avatar to move the player to another category.
+== Przeciągnij awatar Tee, aby przenieść gracza do innej grupy.
 
 Drag the three sliders; master scales the other two.
 == Przeciągnij trzy suwaki; głośność główna skaluje pozostałe dwa.
@@ -5736,6 +5734,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == Wpisz nazwę klanu (pasuje do wszystkich członków)
 
+Enter clan tag
+== Wpisz tag klanu
+
 Enter fast practice
 == Wejdź w szybką praktykę
 
@@ -5942,6 +5943,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == Rozwiń
+
+Expand all clans
+== Rozwiń wszystkie klany
 
 Expand console
 == Rozwiń konsolę
@@ -6405,8 +6409,17 @@ Folder name
 Follow
 == Obserwuj
 
+Follow a new clan
+== Obserwuj nowy klan
+
 Follow a player across servers for this session
 == Śledź gracza między serwerami w tej sesji
+
+Follow clan
+== Obserwuj klan
+
+Follow clans by tag. Their members appear here when online.
+== Obserwuj klany według tagu. Ich członkowie pojawią się tutaj, gdy będą online.
 
 Follow display
 == Według ekranu
@@ -6417,11 +6430,17 @@ Follow entity skin
 Follow graphics setting
 == Zgodnie z ustawieniami grafiki
 
+Follow list
+== Lista obserwowanych
+
 Follow main island width
 == Dopasuj szerokość wyspy tekstu do głównej
 
 Follow option color
 == Kolor podążania
+
+Follow player
+== Obserwuj gracza
 
 Follow remote placements in the collaborative editor
 == Podczas wspólnej edycji mapy przenoś widok do obszaru, w którym inni dodają lub zastępują elementy
@@ -6432,11 +6451,38 @@ Follow server
 Follow Tee
 == Podążaj za Tee
 
+Follow their clan [%s]
+== Obserwuj klan gracza [%s]
+
+Follow this player across servers
+== Podążaj za tym graczem między serwerami
+
+Follow this player separately
+== Obserwuj tego gracza osobno
+
 Follow UI icon color
 == Jak kolor ikon interfejsu
 
 Follow window
 == Dopasuj do okna
+
+Follow your current clan [%s]
+== Obserwuj swój obecny klan [%s]
+
+Followed
+== Obserwowane
+
+Followed clans
+== Obserwowane klany
+
+Followed clans (%d · %d online)
+== Obserwowane klany (%d · %d online)
+
+Followed players
+== Obserwowani gracze
+
+Followed separately
+== Obserwowany osobno
 
 Following
 == Obserwowany
@@ -6632,9 +6678,6 @@ Friend message heart color
 
 Friend message text gradient color
 == Kolor gradientu tekstu wiadomości znajomego
-
-Friend note
-== Notatka o znajomym
 
 Friend notification refresh interval (sec)
 == Interwał odświeżania powiadomień o znajomych (s)
@@ -9009,6 +9052,9 @@ Manage categories
 Manage client theme and menu preferences
 == Manage client theme and menu preferences
 
+Manage followed clans
+== Zarządzaj obserwowanymi klanami
+
 Manage hostile players, groups, and display rules
 == Manage hostile players, groups, and display rules
 
@@ -10152,6 +10198,9 @@ No corresponding vote option found
 No data
 == Brak danych
 
+No DDNet points record
+== Brak rekordu punktów DDNet
+
 No demo is being recorded
 == Żadne demo nie jest nagrywane
 
@@ -10242,6 +10291,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == Nie znaleziono pasujących ustawień, wpisz /settings, aby je zobaczyć
 
+No members of this clan are online. Members will appear when they come online.
+== Brak członków tego klanu online. Pojawią się tutaj po zalogowaniu.
+
+No members online. Follow to see members when they come online.
+== Brak członków online. Obserwuj klan, aby zobaczyć ich po zalogowaniu.
+
 No menu background image
 == Nie pokazuj obrazu tła menu
 
@@ -10259,9 +10314,6 @@ No password
 
 No peer
 == Brak peera
-
-No player found with that exact name.
-== Nie znaleziono gracza o tej dokładnej nazwie.
 
 No player nearby
 == Żaden gracz w pobliżu
@@ -10389,9 +10441,6 @@ Normal message
 Normal message text gradient color
 == Kolor gradientu tekstu zwykłych wiadomości
 
-Not added
-== Nie dodano
-
 Not applied
 == Nie zastosowano
 
@@ -10412,6 +10461,9 @@ Not downloaded
 
 Not enabled
 == Nie włączono
+
+Not followed
+== Nieobserwowane
 
 Not in pie menu
 == Poza menu kołowym
@@ -10541,6 +10593,12 @@ Official site: DDNet.org
 
 Offline
 == Offline
+
+Offline players
+== Gracze offline
+
+Offline · Follow by name to see the player when they come online
+== Offline · Obserwuj gracza według nazwy, aby zobaczyć go po zalogowaniu
 
 OK
 == OK
@@ -11217,8 +11275,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Lista nazw menu kołowego (| rozdziela wpisy; główna postać,dummy zmienia obie nazwy)
 
-Pin friend
-== Przypnij znajomego
+Pin player
+== Przypnij gracza
 
 Ping
 == Ping
@@ -11460,9 +11518,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == Siła 3D cząstek tła popychanych przez gracza
 
-Player search failed.
-== Wyszukiwanie gracza nie powiodło się.
-
 Player skin
 == Skóra gracza
 
@@ -11585,6 +11640,12 @@ Please wait…
 
 Points
 == Punkty
+
+Points lookup failed
+== Nie udało się pobrać punktów
+
+Points lookup failed · You can still follow
+== Nie udało się pobrać punktów · Wciąż możesz obserwować gracza
 
 Points unavailable
 == Punkty niedostępne
@@ -13716,6 +13777,9 @@ Search
 Search and navigate settings
 == Wyszukuj ustawienia i przechodź do nich
 
+Search by name below or use the heart in the server info tab to follow a player.
+== Wyszukaj gracza według nazwy poniżej albo użyj serca w zakładce informacji o serwerze, aby go obserwować.
+
 Search country flag…
 == Szukaj flagi kraju…
 
@@ -13724,9 +13788,6 @@ Search donor asset
 
 Search entries or reasons
 == Szukaj wpisów lub powodów
-
-Search for a player by name below, or add one from the player list.
-== Wyszukaj gracza po nazwie poniżej lub dodaj go z listy graczy.
 
 Search ghosts
 == Szukaj duchów
@@ -13781,9 +13842,6 @@ Searching
 
 Searching all map folders...
 == Przeszukiwanie wszystkich folderów map...
-
-Searching...
-== Wyszukiwanie…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Sec-WebSocket-Protocol wysyłany podczas uzgadniania w czasie rzeczywistym
@@ -16158,6 +16216,9 @@ Stop following
 Stop following a player across servers
 == Przestań podążać za graczem między serwerami
 
+Stop following across servers
+== Zakończ podążanie między serwerami
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == Zatrzymaj wprowadzanie klawiszy przy przełączaniu (0=wył., 1=kukła, 2=gracz)
 
@@ -18051,6 +18112,18 @@ Unfinished maps
 Unfinished maps are shown first
 == Nieukończone mapy są wyświetlane jako pierwsze
 
+Unfollow clan
+== Przestań obserwować klan
+
+Unfollow player
+== Przestań obserwować gracza
+
+Unfollow player '%s'?
+== Przestać obserwować gracza „%s”?
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== Przestać obserwować cały klan [%s]? Gracze obserwowani osobno pozostaną na liście.
+
 Unfreeze
 == Odmroź
 
@@ -18153,8 +18226,8 @@ Unmute player with list index
 Unmuted
 == Dźwięk włączony
 
-Unpin friend
-== Odepnij znajomego
+Unpin player
+== Odepnij gracza
 
 Unpredictable ghost opacity (0-100)
 == Nieprzezroczystość ducha nieprzewidywalnego (0-100)
@@ -19893,14 +19966,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Względne celowanie
-
-[Friend auto follow]
-Follow this friend across servers
-== Podążaj za tym znajomym między serwerami
-
-[Friend auto follow]
-Stop following this friend
-== Przestań podążać za tym znajomym
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

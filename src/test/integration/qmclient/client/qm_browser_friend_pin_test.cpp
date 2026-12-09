@@ -173,7 +173,8 @@ TEST_F(CQmBrowserFriendPinTest, ClanMatchesRemainUnpinned)
 	m_Browser.SetClients(m_Friends, {Client("Member", "Guild")});
 	Update();
 
-	const auto &Items = m_List.Groups()[m_Friends.FindCategory(IFriends::CLAN_MEMBERS_CATEGORY)];
+	ASSERT_EQ(m_List.FollowedClans().size(), 1u);
+	const auto &Items = m_List.FollowedClans()[0].m_vMembers;
 	ASSERT_EQ(Items.size(), 1u);
 	EXPECT_EQ(Items[0].FriendState(), IFriends::FRIEND_CLAN);
 	EXPECT_FALSE(Items[0].IsPinned());

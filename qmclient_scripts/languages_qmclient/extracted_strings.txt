@@ -29,6 +29,7 @@
 %d more cut segments
 %d of %d server
 %d of %d servers
+%d online across servers
 %d player
 %d players
 %d points
@@ -42,6 +43,7 @@
 %i minutes left
 %i second left
 %i seconds left
+%lld pts
 %s (/%s %s)
 %s and %s have swapped
 %s canceled the swap with %s
@@ -107,6 +109,7 @@
 0 = auto
 0 = never
 0 disables timed rotation; skins only switch on random start events
+0 pts (not listed)
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 0-51, empty = default
 100%
@@ -137,6 +140,7 @@
 === Saves for '%s' ===
 ?!Stuck keys!?
 [%s] %s (Map: %s, Time: %s)
+[%s] · %d online
 [Clan] %s
 _ or ' ' = blank spacer
 a = View angle
@@ -240,7 +244,6 @@ Add to blocked words
 Add to queue
 Add to war list
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
-Added
 Added %d missing required slot(s).
 Added %s as friend
 Added to the dummy tee identity menu.
@@ -408,8 +411,6 @@ Are you sure that you want to import the touch controls from the clipboard? This
 Are you sure that you want to quit?
 Are you sure that you want to remove '%s' from your war groups?
 Are you sure that you want to remove '%s' from your war list?
-Are you sure that you want to remove the clan '%s' from your friends list?
-Are you sure that you want to remove the player '%s' from your friends list?
 Are you sure that you want to reset the controls to their defaults?
 Are you sure that you want to reset the touch controls to default?
 Are you sure that you want to restart?
@@ -916,7 +917,6 @@ Clan
 Clan color in friends list
 Clan friend
 Clan member entry color in friend list
-Clan Members
 Clan Name
 Clan name
 Clan name size on nameplate
@@ -962,14 +962,10 @@ Click the key field next to an action such as "Jump" or "Hook" and press the key
 Click to add this community to favorites
 Click to copy map name
 Click to copy the map name
-Click to copy this clan's name to clipboard
-Click to copy this player's name to clipboard
 Click to expand or collapse; right-click or use the gear to manage
 Click to manage this tag, drag to reorder
-Click to remove this clan from your friends list.
 Click to remove this community from favorites
-Click to remove this player from your friends list.
-Click to select server. Double click to join your friend.
+Click to select the server. Double-click to join the player.
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 Client
 Client CPU usage is high
@@ -995,6 +991,7 @@ Close window after changing settings
 Cloud bubble
 Cloud tags:
 Collapse
+Collapse all clans
 Collapse console
 Collect CP %d before teleporting
 Collects the remaining DDNet client preferences that do not belong to other cards.
@@ -1200,10 +1197,12 @@ Copied bind command
 Copy
 Copy a .qmconfig file into the package folder, then refresh.
 Copy all
+Copy clan tag
 Copy friend code
 Copy info
 Copy name
 Copy name option color
+Copy player name
 Copy skin
 Copy skin from dummy
 Copy skin from player
@@ -1598,7 +1597,7 @@ Drag HUD modules with the left mouse button
 Drag options here to hide them
 Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
-Drag the Tee avatar to another category to move this friend.
+Drag the Tee avatar to move the player to another category.
 Drag the three sliders; master scales the other two.
 Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
@@ -1953,6 +1952,7 @@ Enter a player or clan name first
 Enter a preset name
 Enter a valid group name (other than none)
 Enter clan name (matches all members)
+Enter clan tag
 Enter fast practice
 Enter group name
 Enter Password
@@ -2024,6 +2024,7 @@ Exit replay view
 Exit solo mode
 Exit spectating on both tees when either is hammered awake by another player
 Expand
+Expand all clans
 Expand console
 Expanded personalization sections (format: stableId=1;stableId2=0;)
 Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems.
@@ -2187,17 +2188,31 @@ Folder
 Folder Link
 Folder name
 Follow
+Follow a new clan
 Follow a player across servers for this session
+Follow clan
+Follow clans by tag. Their members appear here when online.
 Follow display
 Follow entity skin
 Follow graphics setting
+Follow list
 Follow main island width
 Follow option color
+Follow player
 Follow remote placements in the collaborative editor
 Follow server
 Follow Tee
+Follow their clan [%s]
+Follow this player across servers
+Follow this player separately
 Follow UI icon color
 Follow window
+Follow your current clan [%s]
+Followed
+Followed clans
+Followed clans (%d · %d online)
+Followed players
+Followed separately
 Following
 Following %s across servers
 Following %s to %s
@@ -2263,7 +2278,6 @@ Friend message
 Friend message color
 Friend message heart color
 Friend message text gradient color
-Friend note
 Friend notification refresh interval (sec)
 Friend notify
 Friend online and join notifications
@@ -3078,6 +3092,7 @@ Makes you super
 Manage additional custom chat shortcuts
 Manage categories
 Manage client theme and menu preferences
+Manage followed clans
 Manage hostile players, groups, and display rules
 Manage hostile-list chat shortcuts
 Manage kaomoji chat shortcuts
@@ -3466,6 +3481,7 @@ No content yet
 No controller found. Plug in a controller.
 No corresponding vote option found
 No data
+No DDNet points record
 No delay: same-frame only
 No demo is being recorded
 No demo selected
@@ -3499,13 +3515,14 @@ No matching features found. Try other keywords
 No matching presets
 No matching Rank 1 replay
 no matching settings found, type /settings to view them
+No members of this clan are online. Members will appear when they come online.
+No members online. Follow to see members when they come online.
 No menu background image
 No noise reduction
 No obvious anomaly
 No output device available
 No password
 No peer
-No player found with that exact name.
 No player nearby
 No player with this name found.
 No players match
@@ -3553,7 +3570,6 @@ Normal
 Normal Color
 Normal message
 Normal message text gradient color
-Not added
 Not applied
 not bound
 NOT CONNECTED
@@ -3561,6 +3577,7 @@ Not connected to a game server
 Not connected to server
 Not downloaded
 Not enabled
+Not followed
 Not in pie menu
 Not installed
 Not open, check input device or mic permission
@@ -3606,6 +3623,8 @@ Official
 Official community links
 Official site: DDNet.org
 Offline
+Offline players
+Offline · Follow by name to see the player when they come online
 OK
 Ok
 Old chat style: no tee icons, no background
@@ -3836,7 +3855,7 @@ Pie menu highlight tint
 Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
-Pin friend
+Pin player
 Ping
 Ping the current server
 Pistol
@@ -3918,7 +3937,6 @@ Player not found on Axiom
 Player preview
 Player push radius for background 3D particles
 Player push strength for background 3D particles
-Player search failed.
 Player skin
 Player skin body
 Player skin decoration
@@ -3960,6 +3978,8 @@ Please use %s as friend name
 Please use a different filename
 Please wait…
 Points
+Points lookup failed
+Points lookup failed · You can still follow
 Points unavailable
 Popup animation
 Popup background color
@@ -4682,10 +4702,10 @@ Scroll to browse
 Scroll to browse the credits.
 Search
 Search and navigate settings
+Search by name below or use the heart in the server info tab to follow a player.
 Search country flag…
 Search donor asset
 Search entries or reasons
-Search for a player by name below, or add one from the player list.
 Search ghosts
 Search main asset
 Search maps and downloadedmaps, including subfolders
@@ -4705,7 +4725,6 @@ Searches every skin the client knows and keeps favorite and recently used ones i
 Searches settings by card title, feature name or keyword.
 Searching
 Searching all map folders...
-Searching...
 Sec-WebSocket-Protocol sent during the realtime handshake
 Secondary
 Seconds to wait before reconnecting (0=off, when server is full)
@@ -5507,6 +5526,7 @@ Still free after %d sponsors. Take a look?
 Stop and save recording
 Stop following
 Stop following a player across servers
+Stop following across servers
 Stop key input on switch (0=off, 1=dummy, 2=player)
 Stop practice
 Stop preview
@@ -6154,6 +6174,10 @@ Unfinished map data not fetched
 Unfinished map data refreshing
 Unfinished maps
 Unfinished maps are shown first
+Unfollow clan
+Unfollow player
+Unfollow player '%s'?
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
 Unfreeze
 Unfreeze opacity
 Unfreeze tile outline color
@@ -6189,7 +6213,7 @@ Unmute player with client ID
 Unmute player with IP address
 Unmute player with list index
 Unmuted
-Unpin friend
+Unpin player
 Unpredictable ghost opacity (0-100)
 Unpredictable shadow tee transparency (0 invisible, 100 fully visible)
 Unpredicted ghost opacity
@@ -7774,8 +7798,6 @@ Zoom to current mouse target
 [Editor tile action]	Construct game tiles from this layer.
 [Editor tile shift]	shift
 [Editor tile shift amount]	Shift by
-[Friend auto follow]	Follow this friend across servers
-[Friend auto follow]	Stop following this friend
 [Graphics error]	A render command failed. Try to update your GPU drivers.
 [Graphics error]	An error during command recording occurred. Try to update your GPU drivers.
 [Graphics error]	Could not initialize the given graphics backend, reverting to the default backend now.

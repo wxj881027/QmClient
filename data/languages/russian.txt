@@ -91,6 +91,9 @@
 %d of %d servers
 == %d из %d серверов
 
+%d online across servers
+== В сети на всех серверах: %d
+
 %d player
 == %d игрок
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == Осталось %i секунд
+
+%lld pts
+== %lld очк.
 
 %s (/%s %s)
 == %s (/%s %s)
@@ -322,6 +328,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0 отключает ротацию по времени; скины меняются только при случайном старте
 
+0 pts (not listed)
+== 0 очков (нет в списке)
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == От 0 до 51: меньше — чётче и больше файл. Пустое поле означает CRF из настроек кодирования видео.
 
@@ -409,6 +418,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (карта: %s, время: %s)
+
+[]
+[%s] · %d online
+== [%s] · %d в сети
 
 []
 [Clan] %s
@@ -710,9 +723,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Добавить/удалить ID клиентов для наблюдения только за ними (-1 для сброса)
-
-Added
-== Добавлено
 
 Added %d missing required slot(s).
 == Добавлено %d недостающих обязательных слотов.
@@ -1202,12 +1212,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == Удалить «%s» из списка врагов?
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== Вы уверены, что хотите удалить клан '%s' из списка друзей?
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== Вы уверены, что хотите удалить игрока '%s' из списка друзей?
 
 Are you sure that you want to reset the controls to their defaults?
 == Вы уверены, что хотите сбросить управление на стандартное?
@@ -2679,9 +2683,6 @@ Clan friend
 Clan member entry color in friend list
 == Цвет записи участника клана в списке друзей
 
-Clan Members
-== Члены клана
-
 Clan Name
 == Название клана
 
@@ -2817,26 +2818,14 @@ Click to copy map name
 Click to copy the map name
 == Нажмите, чтобы скопировать название карты
 
-Click to copy this clan's name to clipboard
-== Нажмите, чтобы скопировать название этого клана в буфер обмена
-
-Click to copy this player's name to clipboard
-== Нажмите, чтобы скопировать имя этого игрока в буфер обмена
-
 Click to expand or collapse; right-click or use the gear to manage
 == Нажмите, чтобы развернуть или свернуть; правый клик или шестерёнка для управления
-
-Click to remove this clan from your friends list.
-== Нажмите, чтобы удалить этот клан из списка друзей.
 
 Click to remove this community from favorites
 == Нажмите, чтобы удалить это сообщество из избранного
 
-Click to remove this player from your friends list.
-== Нажмите, чтобы удалить этого игрока из списка друзей.
-
-Click to select server. Double click to join your friend.
-== Нажмите, чтобы выбрать сервер. Дважды нажмите, чтобы присоединиться к другу.
+Click to select the server. Double-click to join the player.
+== Щелчок выбирает сервер. Двойной щелчок подключает к серверу игрока.
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == Щелчок выбирает деталь, двойной щелчок открывает палитру. Перетащите деталь для замены. Правая кнопка сбрасывает изменения.
@@ -2909,6 +2898,9 @@ Cloud bubble
 
 Collapse
 == Свернуть
+
+Collapse all clans
+== Свернуть все кланы
 
 Collapse console
 == Уменьшить консоль
@@ -3513,6 +3505,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == Копировать все
 
+Copy clan tag
+== Скопировать тег клана
+
 Copy friend code
 == Копировать код друзей
 
@@ -3524,6 +3519,9 @@ Copy name
 
 Copy name option color
 == Цвет действия копирования имени
+
+Copy player name
+== Скопировать имя игрока
 
 Copy skin
 == Копировать скин
@@ -4686,8 +4684,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Перетащите выбранный водяной знак. Исходное изображение сохраняется.
 
-Drag the Tee avatar to another category to move this friend.
-== Перетащите аватар Tee в другую категорию, чтобы переместить этого друга.
+Drag the Tee avatar to move the player to another category.
+== Перетащите аватар Tee, чтобы переместить игрока в другую группу.
 
 Drag the three sliders; master scales the other two.
 == Двигайте три ползунка; общая громкость масштабирует две остальные.
@@ -5736,6 +5734,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == Введите название клана (совпадает со всеми участниками)
 
+Enter clan tag
+== Введите тег клана
+
 Enter fast practice
 == Войти в быструю практику
 
@@ -5942,6 +5943,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == Развернуть
+
+Expand all clans
+== Развернуть все кланы
 
 Expand console
 == Развернуть консоль
@@ -6405,8 +6409,17 @@ Folder name
 Follow
 == Следовать
 
+Follow a new clan
+== Подписаться на новый клан
+
 Follow a player across servers for this session
 == Следовать за игроком между серверами в этом сеансе
+
+Follow clan
+== Подписаться на клан
+
+Follow clans by tag. Their members appear here when online.
+== Подпишитесь на клан по тегу. Его участники появятся здесь, когда будут в сети.
 
 Follow display
 == По монитору
@@ -6417,11 +6430,17 @@ Follow entity skin
 Follow graphics setting
 == Как в настройках графики
 
+Follow list
+== Список подписок
+
 Follow main island width
 == Ширина текста по основному острову
 
 Follow option color
 == Цвет следования
+
+Follow player
+== Подписаться на игрока
 
 Follow remote placements in the collaborative editor
 == При совместном редактировании перемещать вид к области, добавленной или заменённой другим участником
@@ -6432,11 +6451,38 @@ Follow server
 Follow Tee
 == Следовать за Tee
 
+Follow their clan [%s]
+== Подписаться на клан игрока [%s]
+
+Follow this player across servers
+== Следовать за игроком между серверами
+
+Follow this player separately
+== Подписаться на игрока отдельно
+
 Follow UI icon color
 == Как цвет значков интерфейса
 
 Follow window
 == По размеру окна
+
+Follow your current clan [%s]
+== Подписаться на текущий клан [%s]
+
+Followed
+== Подписка активна
+
+Followed clans
+== Кланы в подписках
+
+Followed clans (%d · %d online)
+== Кланы в подписках (%d · %d в сети)
+
+Followed players
+== Игроки в подписках
+
+Followed separately
+== Отдельная подписка
 
 Following
 == Следую
@@ -6632,9 +6678,6 @@ Friend message heart color
 
 Friend message text gradient color
 == Цвет градиента текста сообщения друга
-
-Friend note
-== Заметка о друге
 
 Friend notification refresh interval (sec)
 == Интервал обновления уведомлений друга (сек)
@@ -9009,6 +9052,9 @@ Manage categories
 Manage client theme and menu preferences
 == Manage client theme and menu preferences
 
+Manage followed clans
+== Управление подписками на кланы
+
 Manage hostile players, groups, and display rules
 == Manage hostile players, groups, and display rules
 
@@ -10152,6 +10198,9 @@ No corresponding vote option found
 No data
 == Нет данных
 
+No DDNet points record
+== Нет записи об очках DDNet
+
 No demo is being recorded
 == Демка не записывается
 
@@ -10242,6 +10291,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == Подходящих настроек не найдено, введите /settings для просмотра
 
+No members of this clan are online. Members will appear when they come online.
+== Участников клана сейчас нет в сети. Они появятся здесь, когда подключатся.
+
+No members online. Follow to see members when they come online.
+== Участников нет в сети. Подпишитесь, чтобы видеть их при подключении.
+
 No menu background image
 == Не показывать фоновое изображение меню
 
@@ -10259,9 +10314,6 @@ No password
 
 No peer
 == Нет пира
-
-No player found with that exact name.
-== Игрок с таким точным именем не найден.
 
 No player nearby
 == Рядом нет игроков
@@ -10389,9 +10441,6 @@ Normal message
 Normal message text gradient color
 == Цвет градиента текста обычных сообщений
 
-Not added
-== Не добавлено
-
 Not applied
 == Не применять
 
@@ -10412,6 +10461,9 @@ Not downloaded
 
 Not enabled
 == Не включено
+
+Not followed
+== Нет подписки
 
 Not in pie menu
 == Не в круговом меню
@@ -10541,6 +10593,12 @@ Official site: DDNet.org
 
 Offline
 == Офлайн
+
+Offline players
+== Игроки не в сети
+
+Offline · Follow by name to see the player when they come online
+== Не в сети · Подпишитесь по имени, чтобы видеть игрока при подключении
 
 OK
 == OK
@@ -11217,8 +11275,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Список имён кругового меню (| разделяет пункты; основной,дамми меняет оба имени)
 
-Pin friend
-== Закрепить друга
+Pin player
+== Закрепить игрока
 
 Ping
 == Ping
@@ -11460,9 +11518,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == Интенсивность отталкивания 3D частиц фона игроком
 
-Player search failed.
-== Не удалось выполнить поиск игрока.
-
 Player skin
 == Скин игрока
 
@@ -11585,6 +11640,12 @@ Please wait…
 
 Points
 == Очки
+
+Points lookup failed
+== Не удалось получить очки
+
+Points lookup failed · You can still follow
+== Не удалось получить очки · Подписка доступна
 
 Points unavailable
 == Очки недоступны
@@ -13716,6 +13777,9 @@ Search
 Search and navigate settings
 == Поиск и переход к настройкам
 
+Search by name below or use the heart in the server info tab to follow a player.
+== Чтобы подписаться на игрока, найдите его по имени ниже или нажмите на сердечко в информации о сервере.
+
 Search country flag…
 == Поиск флага страны…
 
@@ -13724,9 +13788,6 @@ Search donor asset
 
 Search entries or reasons
 == Поиск записей или причин
-
-Search for a player by name below, or add one from the player list.
-== Найдите игрока по имени ниже или добавьте его из списка игроков.
 
 Search ghosts
 == Поиск призраков
@@ -13781,9 +13842,6 @@ Searching
 
 Searching all map folders...
 == Поиск во всех папках карт...
-
-Searching...
-== Поиск…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Sec-WebSocket-Protocol, отправляемый при рукопожатии реального времени
@@ -16158,6 +16216,9 @@ Stop following
 Stop following a player across servers
 == Прекратить следование за игроком между серверами
 
+Stop following across servers
+== Прекратить следование между серверами
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == Остановка ввода клавиш при переключении (0=выкл, 1=дамми, 2=игрок)
 
@@ -18051,6 +18112,18 @@ Unfinished maps
 Unfinished maps are shown first
 == Незавершённые карты отображаются первыми
 
+Unfollow clan
+== Отписаться от клана
+
+Unfollow player
+== Отписаться от игрока
+
+Unfollow player '%s'?
+== Отписаться от игрока «%s»?
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== Отписаться от всего клана [%s]? Игроки, на которых вы подписаны отдельно, останутся в списке.
+
 Unfreeze
 == Разморозка
 
@@ -18153,8 +18226,8 @@ Unmute player with list index
 Unmuted
 == Звук включён
 
-Unpin friend
-== Открепить друга
+Unpin player
+== Открепить игрока
 
 Unpredictable ghost opacity (0-100)
 == Непрозрачность непредсказуемого призрака (0-100)
@@ -19893,14 +19966,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Относительное прицеливание
-
-[Friend auto follow]
-Follow this friend across servers
-== Следовать за другом между серверами
-
-[Friend auto follow]
-Stop following this friend
-== Прекратить следование за этим другом
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

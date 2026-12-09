@@ -1,10 +1,17 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_QM_HOOK_COLL_GEOMETRY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_QM_HOOK_COLL_GEOMETRY_H
 
+#include <base/color.h>
 #include <engine/graphics.h>
 
 #include <optional>
 #include <vector>
+
+constexpr ColorRGBA QmInvertHookCollColor(const ColorRGBA &Color)
+{
+	// 钩线反色只改变 RGB，保留后续叠乘全局透明度所需的 alpha。
+	return color_invert(Color).WithAlpha(Color.a);
+}
 
 // 每条提示线独占可见结果；跨玩家和视口只复用容量。
 struct SQmHookCollLineScratch

@@ -91,6 +91,9 @@
 %d of %d servers
 == %d/%d 서버
 
+%d online across servers
+== 전체 서버에서 %d명 접속 중
+
 %d player
 == %d 명의 플레이어
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == %i 초 남음
+
+%lld pts
+== %lld점
 
 %s (/%s %s)
 == %s (/%s %s)
@@ -322,6 +328,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0이면 시간 순환을 비활성화하고 무작위 시작 이벤트 때만 스킨을 전환합니다
 
+0 pts (not listed)
+== 0점 (기록 없음)
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0~51이며 작을수록 선명하고 파일이 커집니다. 비워 두면 설정 페이지의 비디오 인코딩 CRF를 사용합니다.
 
@@ -409,6 +418,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (맵: %s, 시간: %s)
+
+[]
+[%s] · %d online
+== [%s] · %d명 접속 중
 
 []
 [Clan] %s
@@ -710,9 +723,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 독점적으로 관전할 클라이언트 ID 추가/제거 (-1은 초기화)
-
-Added
-== 추가됨
 
 Added %d missing required slot(s).
 == 누락된 필수 슬롯 %d개를 추가했습니다.
@@ -1202,12 +1212,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == 「%s」을(를) 적대 목록에서 삭제할까요?
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== 정말로 클랜 '%s'을(를) 친구 목록에서 제거하시겠습니까?
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== 정말로 플레이어 '%s'을(를) 친구 목록에서 제거하시겠습니까?
 
 Are you sure that you want to reset the controls to their defaults?
 == 컨트롤을 기본값으로 초기화하시겠습니까?
@@ -2679,9 +2683,6 @@ Clan friend
 Clan member entry color in friend list
 == 친구 목록에서 클랜 멤버 항목 색상
 
-Clan Members
-== 클랜 멤버
-
 Clan Name
 == 클랜 이름
 
@@ -2817,26 +2818,14 @@ Click to copy map name
 Click to copy the map name
 == 클릭하여 맵 이름 복사
 
-Click to copy this clan's name to clipboard
-== 이 클랜 이름을 클립보드에 복사하려면 클릭하세요
-
-Click to copy this player's name to clipboard
-== 이 플레이어 이름을 클립보드에 복사하려면 클릭하세요
-
 Click to expand or collapse; right-click or use the gear to manage
 == 클릭하여 펼치거나 접기. 마우스 오른쪽 버튼이나 톱니바퀴로 관리
-
-Click to remove this clan from your friends list.
-== 친구 목록에서 이 클랜을 제거하려면 클릭하세요.
 
 Click to remove this community from favorites
 == 이 커뮤니티를 즐겨찾기에서 제거하려면 클릭하세요
 
-Click to remove this player from your friends list.
-== 친구 목록에서 이 플레이어를 제거하려면 클릭하세요.
-
-Click to select server. Double click to join your friend.
-== 클릭하여 서버를 선택하세요. 더블 클릭하여 친구의 서버에 접속하세요.
+Click to select the server. Double-click to join the player.
+== 클릭하면 서버를 선택하고, 두 번 클릭하면 플레이어가 있는 서버에 접속합니다.
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == 클릭하면 선택하고 두 번 클릭하면 색을 바꿉니다. 끌어서 부품을 교체하고 우클릭으로 초기화합니다.
@@ -2909,6 +2898,9 @@ Cloud bubble
 
 Collapse
 == 접기
+
+Collapse all clans
+== 모든 클랜 접기
 
 Collapse console
 == 콘솔 축소
@@ -3513,6 +3505,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == 모두 복사
 
+Copy clan tag
+== 클랜 태그 복사
+
 Copy friend code
 == 친구 코드 복사
 
@@ -3524,6 +3519,9 @@ Copy name
 
 Copy name option color
 == 이름 복사 항목 색상
+
+Copy player name
+== 플레이어 이름 복사
 
 Copy skin
 == 스킨 복사
@@ -4686,8 +4684,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 선택한 워터마크를 드래그하여 이동하세요. 원본 이미지는 유지됩니다.
 
-Drag the Tee avatar to another category to move this friend.
-== 이 친구를 이동하려면 Tee 아바타를 다른 카테고리로 드래그하세요.
+Drag the Tee avatar to move the player to another category.
+== Tee 아바타를 끌어 플레이어를 다른 그룹으로 옮길 수 있습니다.
 
 Drag the three sliders; master scales the other two.
 == 슬라이더 세 개를 드래그하세요. 마스터는 나머지 두 볼륨을 비례하여 조절합니다.
@@ -5736,6 +5734,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == 클랜 이름 입력 (모든 멤버와 일치)
 
+Enter clan tag
+== 클랜 태그 입력
+
 Enter fast practice
 == 빠른 연습 시작
 
@@ -5942,6 +5943,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == 펼치기
+
+Expand all clans
+== 모든 클랜 펼치기
 
 Expand console
 == 콘솔 확장
@@ -6405,8 +6409,17 @@ Folder name
 Follow
 == 따라가기
 
+Follow a new clan
+== 새 클랜 팔로우
+
 Follow a player across servers for this session
 == 이 세션 동안 서버를 넘나들며 플레이어 따라가기
+
+Follow clan
+== 클랜 팔로우
+
+Follow clans by tag. Their members appear here when online.
+== 태그로 클랜을 팔로우하세요. 접속한 멤버가 여기에 표시됩니다.
 
 Follow display
 == 디스플레이 따름
@@ -6417,11 +6430,17 @@ Follow entity skin
 Follow graphics setting
 == 그래픽 설정 따르기
 
+Follow list
+== 팔로우 목록
+
 Follow main island width
 == 가사 섬 너비를 메인 섬에 맞춤
 
 Follow option color
 == 따라가기 색상
+
+Follow player
+== 플레이어 팔로우
 
 Follow remote placements in the collaborative editor
 == 공동 지도 편집 중 다른 편집자가 추가하거나 교체한 영역으로 시점을 이동합니다
@@ -6432,11 +6451,38 @@ Follow server
 Follow Tee
 == Tee 따라가기
 
+Follow their clan [%s]
+== 이 플레이어의 클랜 [%s] 팔로우
+
+Follow this player across servers
+== 이 플레이어를 서버 간 따라가기
+
+Follow this player separately
+== 이 플레이어를 개별 팔로우
+
 Follow UI icon color
 == UI 아이콘 색상 따르기
 
 Follow window
 == 창 크기 따르기
+
+Follow your current clan [%s]
+== 현재 사용 중인 클랜 [%s] 팔로우
+
+Followed
+== 팔로우 중
+
+Followed clans
+== 팔로우한 클랜
+
+Followed clans (%d · %d online)
+== 팔로우한 클랜 (%d개 · %d명 접속 중)
+
+Followed players
+== 팔로우한 플레이어
+
+Followed separately
+== 개별 팔로우 중
 
 Following
 == 현재
@@ -6632,9 +6678,6 @@ Friend message heart color
 
 Friend message text gradient color
 == 친구 메시지 텍스트 그라데이션 색상
-
-Friend note
-== 친구 메모
 
 Friend notification refresh interval (sec)
 == 친구 알림 새로고침 간격 (초)
@@ -9009,6 +9052,9 @@ Manage categories
 Manage client theme and menu preferences
 == Manage client theme and menu preferences
 
+Manage followed clans
+== 팔로우한 클랜 관리
+
 Manage hostile players, groups, and display rules
 == Manage hostile players, groups, and display rules
 
@@ -10152,6 +10198,9 @@ No corresponding vote option found
 No data
 == 데이터 없음
 
+No DDNet points record
+== DDNet 점수 기록 없음
+
 No demo is being recorded
 == 녹화 중인 데모가 없습니다
 
@@ -10242,6 +10291,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == 해당하는 설정을 찾지 못했습니다. /settings 를 입력하면 확인할 수 있습니다
 
+No members of this clan are online. Members will appear when they come online.
+== 현재 접속한 클랜 멤버가 없습니다. 멤버가 접속하면 여기에 표시됩니다.
+
+No members online. Follow to see members when they come online.
+== 접속한 멤버가 없습니다. 팔로우하면 멤버가 접속할 때 표시됩니다.
+
 No menu background image
 == 메뉴 배경 이미지를 표시하지 않습니다
 
@@ -10259,9 +10314,6 @@ No password
 
 No peer
 == 상대 없음
-
-No player found with that exact name.
-== 정확히 일치하는 이름의 플레이어를 찾지 못했습니다.
 
 No player nearby
 == 근처에 플레이어 없음
@@ -10389,9 +10441,6 @@ Normal message
 Normal message text gradient color
 == 일반 메시지 텍스트 그라데이션 색상
 
-Not added
-== 추가 안 됨
-
 Not applied
 == 적용 안 함
 
@@ -10412,6 +10461,9 @@ Not downloaded
 
 Not enabled
 == 활성화되지 않음
+
+Not followed
+== 팔로우 안 함
 
 Not in pie menu
 == 파이 메뉴에 없음
@@ -10541,6 +10593,12 @@ Official site: DDNet.org
 
 Offline
 == 오프라인
+
+Offline players
+== 오프라인 플레이어
+
+Offline · Follow by name to see the player when they come online
+== 오프라인 · 이름으로 팔로우하면 접속할 때 표시됩니다
 
 OK
 == OK
@@ -11217,8 +11275,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 파이 메뉴 이름 변경 목록 (|로 항목 구분; 본체이름,더미이름으로 둘 다 변경)
 
-Pin friend
-== 친구 고정
+Pin player
+== 플레이어 고정
 
 Ping
 == Ping
@@ -11460,9 +11518,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == 플레이어가 배경 3D 입자를 밀어내는 강도
 
-Player search failed.
-== 플레이어 검색에 실패했습니다.
-
 Player skin
 == 플레이어 스킨
 
@@ -11585,6 +11640,12 @@ Please wait…
 
 Points
 == 점수
+
+Points lookup failed
+== 점수 조회 실패
+
+Points lookup failed · You can still follow
+== 점수 조회 실패 · 팔로우는 가능합니다
 
 Points unavailable
 == 포인트를 조회할 수 없음
@@ -13716,6 +13777,9 @@ Search
 Search and navigate settings
 == 설정 검색 및 이동
 
+Search by name below or use the heart in the server info tab to follow a player.
+== 아래에서 이름을 검색하거나 서버 정보 탭의 하트를 눌러 플레이어를 팔로우하세요.
+
 Search country flag…
 == 국기 검색…
 
@@ -13724,9 +13788,6 @@ Search donor asset
 
 Search entries or reasons
 == 항목 또는 사유 검색
-
-Search for a player by name below, or add one from the player list.
-== 아래에서 플레이어 이름을 검색하거나 플레이어 목록에서 추가하세요.
 
 Search ghosts
 == 고스트 검색
@@ -13781,9 +13842,6 @@ Searching
 
 Searching all map folders...
 == 모든 맵 폴더 검색 중...
-
-Searching...
-== 검색 중…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == 실시간 핸드셰이크에서 보내는 Sec-WebSocket-Protocol
@@ -16158,6 +16216,9 @@ Stop following
 Stop following a player across servers
 == 플레이어의 서버 간 따라가기 중지
 
+Stop following across servers
+== 서버 간 따라가기 중지
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == 전환 시 키 입력 중지 (0=끄기, 1=더미, 2=플레이어)
 
@@ -18051,6 +18112,18 @@ Unfinished maps
 Unfinished maps are shown first
 == 미완료 맵이 먼저 표시됩니다
 
+Unfollow clan
+== 클랜 팔로우 취소
+
+Unfollow player
+== 플레이어 팔로우 취소
+
+Unfollow player '%s'?
+== 플레이어 '%s'의 팔로우를 취소할까요?
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== 클랜 [%s] 전체의 팔로우를 취소할까요? 개별 팔로우한 플레이어는 목록에 남습니다.
+
 Unfreeze
 == 얼음 해제
 
@@ -18153,8 +18226,8 @@ Unmute player with list index
 Unmuted
 == 음소거 해제됨
 
-Unpin friend
-== 친구 고정 해제
+Unpin player
+== 플레이어 고정 해제
 
 Unpredictable ghost opacity (0-100)
 == 예측 불가능한 유령 불투명도 (0-100)
@@ -19893,14 +19966,6 @@ Hook
 [Direct touch input]
 Relative aim
 == 상대 조준
-
-[Friend auto follow]
-Follow this friend across servers
-== 서버 간 친구 따라가기
-
-[Friend auto follow]
-Stop following this friend
-== 이 친구 따라가기 중지
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

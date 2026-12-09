@@ -91,6 +91,9 @@
 %d of %d servers
 == %d/%d 个服务器
 
+%d online across servers
+== 全服 %d 人在线
+
 %d player
 == %d 在线玩家
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == 还剩下 %i 秒钟
+
+%lld pts
+== %lld 积分
 
 %s (/%s %s)
 == %s（/%s %s）
@@ -325,6 +331,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0 表示不做时间轮换；仅在随机起点事件时切换皮肤
 
+0 pts (not listed)
+== 0 pts（未收录）
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0 到 51，数字越小越清晰、文件越大。留空则沿用设置页里的视频编码 CRF。
 
@@ -415,6 +424,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (地图：%s，时间：%s)
+
+[]
+[%s] · %d online
+== [%s] · %d 在线
 
 []
 [Clan] %s
@@ -725,9 +738,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 添加/移除要专门旁观的客户端 ID（-1 重置）
-
-Added
-== 已添加
 
 Added %d missing required slot(s).
 == 已补充 %d 个缺失的必需槽位。
@@ -1229,12 +1239,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == 确定要把「%s」从敌对列表里删掉吗？
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== 确定要将战队 "%s" 从你的好友列表中删除？
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== 确定要将好友 "%s" 从你的好友列表中删除？
 
 Are you sure that you want to reset the controls to their defaults?
 == 确定要将当前的控制恢复至默认设置？
@@ -2754,9 +2758,6 @@ Clan friend
 Clan member entry color in friend list
 == 好友列表中战队成员条目颜色
 
-Clan Members
-== 战队成员
-
 Clan Name
 == 战队名称
 
@@ -2892,29 +2893,17 @@ Click to copy map name
 Click to copy the map name
 == 点击复制地图名
 
-Click to copy this clan's name to clipboard
-== 点击复制该战队名字到剪贴板
-
-Click to copy this player's name to clipboard
-== 点击复制该玩家名字到剪贴板
-
 Click to expand or collapse; right-click or use the gear to manage
 == 点击展开或折叠；右键或齿轮可管理分类
 
 Click to manage this tag, drag to reorder
 == 点击管理该标签，拖动可调整顺序
 
-Click to remove this clan from your friends list.
-== 单击从你的好友列表移除此战队
-
 Click to remove this community from favorites
 == 点击将该社区移出收藏
 
-Click to remove this player from your friends list.
-== 单击从你的好友列表移除此玩家
-
-Click to select server. Double click to join your friend.
-== 单击选择服务器；双击加入好友所在服
+Click to select the server. Double-click to join the player.
+== 单击选中服务器，双击加入玩家所在的服务器。
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == 单击选中，双击调色。拖动替换部件，右键重置。
@@ -2990,6 +2979,9 @@ Cloud tags:
 
 Collapse
 == 折叠
+
+Collapse all clans
+== 全部折叠子战队
 
 Collapse console
 == 收起控制台
@@ -3606,6 +3598,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == 复制全部
 
+Copy clan tag
+== 复制战队标签
+
 Copy friend code
 == 复制好友码
 
@@ -3617,6 +3612,9 @@ Copy name
 
 Copy name option color
 == 复制名字选项颜色
+
+Copy player name
+== 复制玩家名
 
 Copy skin
 == 复制皮肤
@@ -4800,8 +4798,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 拖动选中的水印可调整位置，原图会保留。
 
-Drag the Tee avatar to another category to move this friend.
-== 拖动 Tee 头像到其他分类以移动此好友。
+Drag the Tee avatar to move the player to another category.
+== 拖动 Tee 头像可将玩家移到其他分组。
 
 Drag the three sliders; master scales the other two.
 == 「主音量」先乘到所有声道，再分别应用地图环境、背景音乐、聊天提示和游戏音效音量；任一子音量过高都可能在主音量下削波。滑块只改本地输出，不影响其他玩家。
@@ -5865,6 +5863,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == 输入战队名称（匹配全队成员）
 
+Enter clan tag
+== 输入战队标签
+
 Enter fast practice
 == 进入快速练习
 
@@ -6077,6 +6078,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == 展开
+
+Expand all clans
+== 全部展开子战队
 
 Expand console
 == 展开控制台
@@ -6567,8 +6571,17 @@ Folder name
 Follow
 == 跟随
 
+Follow a new clan
+== 关注新战队
+
 Follow a player across servers for this session
 == 本次会话中跨服务器跟随玩家
+
+Follow clan
+== 关注战队
+
+Follow clans by tag. Their members appear here when online.
+== 按标签单向关注战队，成员上线后会自动显示在这里。
 
 Follow display
 == 跟随显示器
@@ -6579,11 +6592,17 @@ Follow entity skin
 Follow graphics setting
 == 跟随图形设置
 
+Follow list
+== 关注列表
+
 Follow main island width
 == 歌词岛跟随主岛宽度
 
 Follow option color
 == 跟随颜色
+
+Follow player
+== 关注玩家
 
 Follow remote placements in the collaborative editor
 == 协作制图时，将视角移到其他协作者新增或替换的放置区域
@@ -6594,11 +6613,38 @@ Follow server
 Follow Tee
 == 跟随 Tee
 
+Follow their clan [%s]
+== 关注其战队 [%s]
+
+Follow this player across servers
+== 跨服跟随此玩家
+
+Follow this player separately
+== 单独关注此玩家
+
 Follow UI icon color
 == 跟随界面图标颜色
 
 Follow window
 == 跟随窗口
+
+Follow your current clan [%s]
+== 快捷关注当前佩戴的战队 [%s]
+
+Followed
+== 已关注
+
+Followed clans
+== 关注战队
+
+Followed clans (%d · %d online)
+== 关注战队 (%d 个 · %d 在线)
+
+Followed players
+== 关注玩家
+
+Followed separately
+== 已单关
 
 Following
 == 当前
@@ -6794,9 +6840,6 @@ Friend message heart color
 
 Friend message text gradient color
 == 好友消息文字渐变颜色
-
-Friend note
-== 好友备注
 
 Friend notification refresh interval (sec)
 == 好友提醒刷新间隔（秒）
@@ -9240,6 +9283,9 @@ Manage categories
 Manage client theme and menu preferences
 == 管理客户端主题和菜单偏好
 
+Manage followed clans
+== 管理关注战队
+
 Manage hostile players, groups, and display rules
 == 管理敌对玩家、分组和显示规则
 
@@ -10404,6 +10450,9 @@ No corresponding vote option found
 No data
 == 暂无数据
 
+No DDNet points record
+== 无 DDNet 积分记录
+
 No delay: same-frame only
 == 无延时：全部同帧执行
 
@@ -10503,6 +10552,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == 没有找到对应设置。输入 /settings 可以查看可用设置
 
+No members of this clan are online. Members will appear when they come online.
+== 当前暂无该战队成员在线，成员上线后将自动显示。
+
+No members online. Follow to see members when they come online.
+== 当前暂无在线成员 · 关注后成员上线自动归入
+
 No menu background image
 == 不显示菜单背景图
 
@@ -10520,9 +10575,6 @@ No password
 
 No peer
 == 暂无对端
-
-No player found with that exact name.
-== 没有找到该精确名字的玩家。
 
 No player nearby
 == 没有玩家在准心附近
@@ -10665,9 +10717,6 @@ Normal message
 Normal message text gradient color
 == 普通消息文字渐变颜色
 
-Not added
-== 未添加
-
 Not applied
 == 不应用
 
@@ -10688,6 +10737,9 @@ Not downloaded
 
 Not enabled
 == 未启用
+
+Not followed
+== 未关注
 
 Not in pie menu
 == 饼菜单排除
@@ -10823,6 +10875,12 @@ Official site: DDNet.org
 
 Offline
 == 离线
+
+Offline players
+== 离线玩家
+
+Offline · Follow by name to see the player when they come online
+== 离线 · 单向按名关注，上线后自动显示
 
 OK
 == OK
@@ -11514,8 +11572,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 饼菜单改名名单（| 分隔选项；C,D 同时改名，C 为本体，D 为分身）
 
-Pin friend
-== 置顶好友
+Pin player
+== 置顶玩家
 
 Ping
 == 延迟
@@ -11760,9 +11818,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == 玩家推动背景 3D 粒子的强度
 
-Player search failed.
-== 玩家搜索失败。
-
 Player skin
 == 玩家皮肤
 
@@ -11885,6 +11940,12 @@ Please wait…
 
 Points
 == 分数
+
+Points lookup failed
+== 积分查询失败
+
+Points lookup failed · You can still follow
+== 积分查询失败 · 仍可直接关注
 
 Points unavailable
 == 积分暂不可用
@@ -14052,6 +14113,9 @@ Search
 Search and navigate settings
 == 搜索并跳转到设置项
 
+Search by name below or use the heart in the server info tab to follow a player.
+== 在下方按名字搜索，或点服务器信息页的爱心关注玩家。
+
 Search country flag…
 == 搜索国家旗帜…
 
@@ -14060,9 +14124,6 @@ Search donor asset
 
 Search entries or reasons
 == 搜索敌对条目或备注原因
-
-Search for a player by name below, or add one from the player list.
-== 在下方搜索玩家名称，或从玩家列表中添加。
 
 Search ghosts
 == 搜索影子
@@ -14120,9 +14181,6 @@ Searching
 
 Searching all map folders...
 == 正在搜索全部地图文件夹…
-
-Searching...
-== 正在搜索…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == 实时握手时发送的 Sec-WebSocket-Protocol
@@ -16527,6 +16585,9 @@ Stop following
 Stop following a player across servers
 == 停止跨服跟随玩家
 
+Stop following across servers
+== 停止跨服跟随
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == 切换时分身或玩家是否停止按键（0 = 关闭，1 = 分身，2 = 玩家）
 
@@ -18468,6 +18529,18 @@ Unfinished maps
 Unfinished maps are shown first
 == 未完成地图优先显示
 
+Unfollow clan
+== 取消关注战队
+
+Unfollow player
+== 取消关注玩家
+
+Unfollow player '%s'?
+== 确定取消关注玩家「%s」吗？
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== 确定取消关注整个战队 [%s] 吗？单独关注的玩家仍会保留。
+
 Unfreeze
 == 解冻
 
@@ -18573,8 +18646,8 @@ Unmute player with list index
 Unmuted
 == 未静音
 
-Unpin friend
-== 取消置顶好友
+Unpin player
+== 取消置顶玩家
 
 Unpredictable ghost opacity (0-100)
 == 不可预测幽灵透明度（0-100）
@@ -24417,14 +24490,6 @@ shift
 [Editor tile shift amount]
 Shift by
 == 平移量
-
-[Friend auto follow]
-Follow this friend across servers
-== 跟随好友换服
-
-[Friend auto follow]
-Stop following this friend
-== 停止跟随此好友
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.
