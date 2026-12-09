@@ -3952,7 +3952,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(BackbufferPresented)
 		{
 			m_LastPresentTimeNs = time_get_nanoseconds();
-			if(!m_VSync && RefreshRate > 0)
+			// iOS 模拟器的 MTLSimCommandBuffer 未实现 afterMinimumDuration 变体，
+			// 直接调用会抛 unrecognized selector，这里按能力回退到普通呈现。
+			if(!m_VSync && RefreshRate > 0 && [m_CurrentCommandBuffer respondsToSelector:@selector(presentDrawable:afterMinimumDuration:)])
 			{
 				// present pacing：把呈现时刻锚定到固定节奏序列，使每帧显示间隔
 				// 精确等于刷新周期、帧内容年龄恒定，消除快速移动时的速度感波动。
