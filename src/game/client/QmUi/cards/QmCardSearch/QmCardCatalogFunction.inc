@@ -108,28 +108,16 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_gores[] = {
-		{Localizable("Moving block and freeze prediction (experimental)"), nullptr, "移动方块预测 移动水预测 延迟补偿"},
-		{Localizable("Show moving tiles in entities"), nullptr, "在实体层显示移动方块 移动水"},
-		{nullptr, "qm_axiom_quad_prediction", nullptr},
-		{nullptr, "qm_moving_tiles_entities", nullptr},
 		{Localizable("Auto enable in Gores mode"), nullptr, "Gores 模式自动启用"},
-		{Localizable("Auto login Axiom server"), nullptr, "自动登录 Axiom 服务器账号 Axiom自动登录"},
 		{Localizable("Auto weapon switch"), nullptr, "自动切锤 Gores自动切锤 自动切锤切枪"},
 		{Localizable("Auto-toggle fast input"), nullptr, "自动开关快速输入"},
 		{Localizable("Auto-toggle fast input others"), nullptr, "自动开关快速输入其他玩家"},
-		{Localizable("Axiom dummy password"), nullptr, "Axiom 分身密码"},
-		{Localizable("Axiom main account password"), nullptr, "Axiom 主号密码"},
-		{Localizable("Axiom website"), nullptr, "Axiom 官网"},
 		{Localizable("Disable after picking up other weapons"), nullptr, "拿到其他武器时停用"},
 		{Localizable("Enable Gores mode"), nullptr, "启用 Gores 模式"},
 		{Localizable("Gores mode key"), nullptr, "Gores 模式按键"},
 		{Localizable("Hide guide lines"), nullptr, "隐藏辅助线"},
 		{Localizable("Skip switch animation when hammering"), nullptr, "锤击时不播放切换武器动画"},
 		{Localizable("Temporarily disable dummy hammering"), nullptr, "临时禁用分身锤"},
-		{Localizable("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts."), nullptr, "账号即游戏内名字，请先在 Axiom 官网注册。分别填入主号与分身的注册密码；不会自动注册账号。"},
-		{nullptr, "qm_axiom_auto_login", nullptr},
-		{nullptr, "qm_axiom_dummy_login_password", nullptr},
-		{nullptr, "qm_axiom_login_password", nullptr},
 		{nullptr, "qm_gores", nullptr},
 		{nullptr, "qm_gores_auto_enable", nullptr},
 		{nullptr, "qm_gores_auto_weapon_switch", nullptr},
@@ -141,6 +129,26 @@ namespace
 		{nullptr, "qm_gores_suppress_switch_anim", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:gores", qm_gores);
+}
+
+// 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_axiom_gores[] = {
+		{Localizable("Moving block and freeze prediction (experimental)"), nullptr, "移动方块预测 移动水预测 延迟补偿"},
+		{Localizable("Show moving tiles in entities"), nullptr, "在实体层显示移动方块 移动水"},
+		{Localizable("Auto login Axiom server"), nullptr, "自动登录 Axiom 服务器账号 Axiom自动登录"},
+		{Localizable("Axiom dummy password"), nullptr, "Axiom 分身密码"},
+		{Localizable("Axiom main account password"), nullptr, "Axiom 主号密码"},
+		{Localizable("Axiom website"), nullptr, "Axiom 官网"},
+		{Localizable("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts."), nullptr, "账号即游戏内名字，请先在 Axiom 官网注册。分别填入主号与分身的注册密码；不会自动注册账号。"},
+		{nullptr, "qm_axiom_auto_login", nullptr},
+		{nullptr, "qm_axiom_dummy_login_password", nullptr},
+		{nullptr, "qm_axiom_login_password", nullptr},
+		{nullptr, "qm_axiom_quad_prediction", nullptr},
+		{nullptr, "qm_moving_tiles_entities", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:axiom_gores", qm_axiom_gores);
 }
 
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。

@@ -439,6 +439,12 @@ namespace
 			Localizable("Applying overwrites your font, UI scale, animation and panel colors at once, so note the values you like first."),
 		},
 		{
+			"qm:axiom_gores",
+			Localizable("集中管理 Axiom 服的移动水、移动方块预测、账号自动登录和官网入口。"),
+			Localizable("「移动方块与移动水预测」启用实验性移动实体预测；「在实体层显示移动方块」让移动实体参与实体层渲染；「自动登录 Axiom 服务器账号」展开主号与分身密码输入；「Axiom 官网」打开注册与找回密码页面。"),
+			Localizable("先在官网注册账号，再填写主号与分身密码；移动预测只建议在 Axiom 服开启，遇到异常先关闭。"),
+		},
+		{
 			"qm:background_3d",
 			Localizable("Draws drifting 3D shapes such as cubes, hearts or rings in the background, with size, speed, color and glow."),
 			Localizable("Tick \"Enable 3D background particles\", pick a \"Particle type\", then set \"Particle count\", \"Particle speed\" and \"Particle color\"."),

@@ -90,6 +90,11 @@ void qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresContent(CMenus *pMe
 	pMenus->RenderQmFunctionGoresContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
 
+void qm_card_catalog::QmCardRenderHook::RenderQmFunctionAxiomGoresContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
+{
+	pMenus->RenderQmFunctionAxiomGoresContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
+}
+
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualFocusModeContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float ColumnGap, float LabelWidth)
 {
 	pMenus->RenderQmVisualFocusModeContent(Content, LineHeight, BodySize, LineSpacing, ColumnGap, LabelWidth);

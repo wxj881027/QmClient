@@ -30,6 +30,7 @@ namespace qm_card_catalog
 		const std::vector<const char *> s_vFunctionCards = {
 			"qm:gores_actor",
 			"qm:gores",
+			"qm:axiom_gores",
 			"qm:emoticons",
 			"qm:better_scoreboard",
 			"qm:mini_features",

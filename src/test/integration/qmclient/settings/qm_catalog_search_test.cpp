@@ -93,7 +93,8 @@ TEST(QmCatalogSearch, InternalLabelsAliasesAndConfigsResolveWithoutOpeningTheirP
 		// 预测相关行已从「游戏玩法」搬到 DDNet 页「网络补偿」子页签的「客户端预测」卡：
 		// 查询必须命中新卡，而不是继续指向搬走行的旧卡。
 		{"cl_predict_events", "deck:ddnet-prediction"},
-		{"Axiom dummy password", "qm:gores"},
+		{"Axiom dummy password", "qm:axiom_gores"},
+		{"qm_axiom_auto_login", "qm:axiom_gores"},
 		{"qm_ime_auto_manage", "qm:ime"},
 		{"qm_auto_accept_team_invite", "qm:mini_features"},
 		{"Show dummy position in movement info HUD", "deck:appearance-hud-ddrace"},

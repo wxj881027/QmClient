@@ -22,8 +22,9 @@ namespace qm_card_catalog
 		case EQmModuleId::GoresActor:
 			return g_Config.m_QmFreezeChatEnabled ? 1u | (g_Config.m_QmFreezeChatEmoticon ? 2u : 0u) : 0u;
 		case EQmModuleId::Gores:
-			return (g_Config.m_QmAxiomAutoLogin ? 1u : 0u) |
-			       ((g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 2u : 0u);
+			return (g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 1u : 0u;
+		case EQmModuleId::AxiomGores:
+			return g_Config.m_QmAxiomAutoLogin ? 1u : 0u;
 		case EQmModuleId::Emoticons:
 			return (g_Config.m_QmShowOtherSuperEmotes ? 1u : 0u) |
 			       (g_Config.m_QmShowOtherLaunchEmotes ? 2u : 0u);
