@@ -2889,6 +2889,10 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		return;
 	if(FocusModeHidesChat())
 		return;
+	// 快速练习是独立时间线：聊天框照常显示，但头顶气泡属于主世界/参照物，
+	// 不跟随分支 Tee，留在画面上只会误导位置。
+	if(GameClient()->m_FastPractice.Enabled())
+		return;
 
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return;
@@ -3246,7 +3250,7 @@ void CNamePlates::OnRender()
 	const bool RenderRegularNameplates = RenderNames || RenderClan || RenderClientIds || RenderStrongWeak || RenderTClientExtras || RenderDirection || RenderWaterIcons || ShowCoords || ShowCoordXAlignHint;
 	const bool RenderSpeedupHint = GameClient()->m_QmSpeedupReverseHint.Active() && !GetQmFocusModeDecisions().m_HideNameplates;
 	const bool RenderNameplates = RenderRegularNameplates || RenderSpeedupHint;
-	const bool RenderChatBubbles = g_Config.m_QmChatBubble != 0 && !FocusModeHidesChat();
+	const bool RenderChatBubbles = g_Config.m_QmChatBubble != 0 && !FocusModeHidesChat() && !GameClient()->m_FastPractice.Enabled();
 	const bool RenderFreezeWakeupPopups = GameClient()->HasFreezeWakeupPopups();
 	// 自适应特效档位每帧开场算一次，同帧内所有名牌共用，避免同屏不同玩家效果不一致。
 	if(RenderNameplates)

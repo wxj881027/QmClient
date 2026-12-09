@@ -191,7 +191,19 @@ void CFastPractice::CaptureServerLockedInputs()
 			Input = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
 		}
 
-		m_InputLock.Capture(Slot, Input);
+		// 进入练习时把当前可见武器作为一次直接选择发给服务器。练习期间本体
+		// 输入被锁定，服务器不会自己切枪；不补这一下，客户端预测里刚切出的
+		// 锤子会在退出练习后丢失，退回服务器快照里的手枪。
+		int WantedWeapon = 0;
+		const int ClientId = GameClient()->m_aLocalIds[Slot];
+		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+		{
+			const CCharacterCore &Predicted = GameClient()->m_aClients[ClientId].m_Predicted;
+			if(Predicted.m_ActiveWeapon >= 0 && Predicted.m_ActiveWeapon < NUM_WEAPONS &&
+				Predicted.m_aWeapons[Predicted.m_ActiveWeapon].m_Got)
+				WantedWeapon = Predicted.m_ActiveWeapon + 1;
+		}
+		m_InputLock.Capture(Slot, Input, WantedWeapon);
 	}
 }
 

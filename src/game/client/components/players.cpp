@@ -1304,7 +1304,7 @@ void CPlayers::RenderPlayer(
 
 		// 服务器时间线上 Tee 的落点影子，练习期间和其它服务器侧 Tee 一起受
 		// 影子开关约束：整组隐藏时不该只剩这一圈残影。
-		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, GameClient()->OtherTeamAlpha(ClientId));
+		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeShadowAlpha(ClientId, GameClient()->OtherTeamAlpha(ClientId));
 		if(ShadowAlpha > 0.0f)
 			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
@@ -1879,7 +1879,8 @@ void CPlayers::RenderPlayerGhost(
 	}
 
 	// render the "shadow" tee
-	if(Local && ((g_Config.m_Debug && g_Config.m_ClUnpredictedShadow >= 0) || g_Config.m_ClUnpredictedShadow == 1))
+	if(Local && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) &&
+		((g_Config.m_Debug && g_Config.m_ClUnpredictedShadow >= 0) || g_Config.m_ClUnpredictedShadow == 1))
 	{
 		vec2 ShadowPosition = Position;
 		if(ClientId >= 0)

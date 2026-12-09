@@ -58,10 +58,13 @@ public:
 	bool IsPracticeParticipant(int ClientId) const;
 	// 练习参与者的表情以分支时间线为准：服务器 AFK 或快照失活时用本地默认眼睛，
 	// 手动 /emote 在有效期内覆盖；非参与者仍返回服务器快照值。
-	int ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk) const;
+	int ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk);
 	// 非参与者都停在服务器时间线上，练习期间只作画面参照物。影子开关和
 	// 不透明度统一管这一整组，不是只管自己的主世界影子。
 	float ServerTeeAlpha(int ClientId, float DefaultAlpha) const;
+	// 未预测影子（cl_unpredicted_shadow）的透明度。练习参与者的影子来自
+	// 主世界快照，缩放视野时会从分支 Tee 背后露出来，练习期间必须隐藏。
+	float ServerTeeShadowAlpha(int ClientId, float DefaultAlpha) const;
 	int CurrentPracticeDummyId() const;
 	bool IsPracticeDummy(int ClientId) const;
 	int PracticeDummyId() const;
@@ -129,6 +132,10 @@ private:
 		bool m_InvincibleAddedEndlessJump = false;
 		SQmPracticeSavedTee m_AutoTee;
 		SQmPracticeSavedTee m_ManualTee;
+		// 当前平台上最近一次安全站立点；离开地面/冻结时固化成 /r 的自动救援点。
+		// 站地期间不直接改 m_AutoTee，/r 才能回到“上一个平台”而不是原地。
+		bool m_HasGroundTee = false;
+		SQmPracticeSavedTee m_GroundTee;
 		// /back 与 /lasttp 的记录，写入规则见 practice_commands.h。
 		SQmPracticeCommandRecords m_Records;
 		// 用户显式设置的重生点，独立于救援点，重开世界后依然保留。
@@ -178,6 +185,11 @@ private:
 	SGhostData m_DummyGhost;
 	SAnchorData m_MainAnchor;
 	SAnchorData m_DummyAnchor;
+	// 旁观时预测循环停摆，镜头/渲染仍要按预测 tick 插值。这里存的是分支世界
+	// 每 tick 推进前的核心，槽位 0 本体、1 分身；每次推进前覆盖。
+	CCharacterCore m_aPracticePrevCore[NUM_DUMMIES];
+	int m_aPracticePrevCoreTick[NUM_DUMMIES] = {};
+	bool m_aPracticePrevCoreValid[NUM_DUMMIES] = {};
 	std::array<int, MAX_CLIENTS> m_aLastAttackTick{};
 	std::array<SPracticeCommandState, MAX_CLIENTS> m_aPracticeCommandState{};
 
@@ -246,6 +258,8 @@ private:
 	// 旁观时 m_PredictedWorld 归服务器预测所有；这里直接推进分支世界，
 	// 用中性输入继续计时、机关与轨迹采样，退出旁观无需追赶。
 	void TickPracticeWorldDuringSpectate();
+	// 分支每推进一 tick 前把当前核心记成“上一 tick”，供旁观插值。
+	void CapturePracticePrevCores();
 	// 分支时钟的对齐目标：取预测 tick 与当前分支 tick 的较大值，绝不倒退。
 	int PracticeClockTarget() const;
 	void FreezePracticeWorldForServerPause();
@@ -318,6 +332,9 @@ public:
 	// 分支世界里重建的静态激光。网络裁剪外的服务器快照没有它们，
 	// 渲染层必须自己遍历这棵树，才能让画面与分支碰撞一致。
 	CGameWorld *PracticeLightWorld();
+	// 旁观时分支角色上一 tick 的核心；预测循环停摆后供镜头与 Tee 渲染插值。
+	// 返回 nullptr 表示该 client 不是参与者或上一 tick 快照不可用。
+	const CCharacterCore *ResolvePracticePreviousCore(int ClientId) const;
 
 private:
 	// 服务器重进会换 client id，重新 fork 前必须把参与者 id 换成本次连接的实际 id。

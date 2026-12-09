@@ -5132,7 +5132,11 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	const int PrevGameTick = Client()->PrevGameTick(g_Config.m_ClDummy);
 	const int CurGameTick = Client()->GameTick(g_Config.m_ClDummy);
 	const int PredictedLocalDummy = g_Config.m_ClDummy ^ m_IsDummySwapping;
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	// 快速练习：这些快照属于主世界，其他 Tee 已被裁剪。二段跳粒子由分支
+	// 练习循环自己播放，不能在这里按主世界快照补播，否则会看到“看不见的
+	// Tee 在跳”。
+	const bool DetectSnapshotAirJumps = !m_FastPractice.Enabled();
+	for(int i = 0; i < MAX_CLIENTS && DetectSnapshotAirJumps; i++)
 	{
 		const auto &Character = m_Snap.m_aCharacters[i];
 		if(!Character.m_Active)
@@ -5825,13 +5829,14 @@ void CGameClient::OnPredict()
 			vec2 Pos = pLocalChar->Core()->m_Pos;
 			int Events = pLocalChar->Core()->m_TriggeredEvents;
 
-			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
+			// 练习旁观时这里跑的是主世界预测：Tee 已被隐藏，事件不能漏出来。
+			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup() && !m_FastPractice.Enabled())
 				if(Events & COREEVENT_AIR_JUMP)
 				{
 					m_aLastPredictedAirJumpTick[Dummy] = Tick;
 					m_Effects.AirJump(Pos, 1.0f, 1.0f);
 				}
-			if(g_Config.m_SndGame && !m_SuppressEvents)
+			if(g_Config.m_SndGame && !m_SuppressEvents && !m_FastPractice.Enabled())
 			{
 				// QmClient: 这些本地角色核心事件声音在预测侧立即播放，
 				// 必须同时登记已处理屏障事件，否则快照确认路径会因为
@@ -5867,7 +5872,7 @@ void CGameClient::OnPredict()
 			m_aLastNewPredictedTick[!Dummy] = Tick;
 			vec2 Pos = pDummyChar->Core()->m_Pos;
 			int Events = pDummyChar->Core()->m_TriggeredEvents;
-			if(g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
+			if(!m_FastPractice.Enabled() && g_Config.m_ClPredict && m_PredictedWorld.m_WorldConfig.m_PredictEvents && !m_SuppressEvents && !Client()->IsSixup())
 				if(Events & COREEVENT_AIR_JUMP)
 				{
 					m_aLastPredictedAirJumpTick[!Dummy] = Tick;
@@ -5876,7 +5881,14 @@ void CGameClient::OnPredict()
 		}
 
 		if(!QmFinishRegularPredictionTick(m_PredictedWorld, m_RegularPredictedWorld, FinalTickRegular,
-			   [this](int EventTick) { HandlePredictedEvents(EventTick); }))
+			   [this](int EventTick) {
+				   // 练习旁观时 OverridePredict 只推进分支并返回 false，本函数继续按
+				   // 服务器世界跑预测；这些事件属于主世界，Tee 已被隐藏，特效/枪声
+				   // 不能跟着漏出来。分支自己的事件由练习循环单独消费。
+				   if(m_FastPractice.Enabled())
+					   return;
+				   HandlePredictedEvents(EventTick);
+			   }))
 			return;
 		if(Tick == FinalTickRegular)
 		{
@@ -7192,7 +7204,10 @@ void CGameClient::SendDummyInfo(bool Start)
 void CGameClient::SendKill()
 {
 	if(m_FastPractice.ConsumeKillCommand())
+	{
+		m_QmSelfKillProtection.ResetKillAttempt();
 		return;
+	}
 
 	// 自杀保护：只拦截客户端主动发起的自杀（K 键 / kill 命令）。
 	// fast practice 直杀与服务端发起的击杀不受影响；demo 回放路径不拦截。
@@ -7450,6 +7465,13 @@ void CGameClient::UpdateHookCollTargets()
 			Target.m_Pos = PracticePos;
 			Target.m_Super = PracticeSuper;
 			Target.m_HookHitDisabled = PracticeHookHitDisabled;
+			continue;
+		}
+		// 分支世界裁剪了其他玩家：主世界快照里的 Tee 不在这条时间线上，
+		// 辅助线不能把它们当作可钩目标，否则会对着看不见/已裁掉的人停线变色。
+		if(m_FastPractice.PracticeWorldClockActive())
+		{
+			Target.m_Valid = false;
 			continue;
 		}
 		Target.m_Pos = HookCollTargetPosition(i, Intra);
@@ -7981,12 +8003,16 @@ void CGameClient::UpdateRenderedCharacters()
 			if(m_FastPractice.ResolvePracticeCharacterCore(i, &pPracticeCore, PracticeTick) && pPracticeCore)
 			{
 				m_aClients[i].m_Predicted = *pPracticeCore;
-				m_aClients[i].m_PrevPredicted = *pPracticeCore;
+				const CCharacterCore *pPrevPracticeCore = m_FastPractice.ResolvePracticePreviousCore(i);
+				m_aClients[i].m_PrevPredicted = pPrevPracticeCore ? *pPrevPracticeCore : *pPracticeCore;
 				pPracticeCore->Write(&m_aClients[i].m_RenderCur);
-				pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
+				if(pPrevPracticeCore)
+					pPrevPracticeCore->Write(&m_aClients[i].m_RenderPrev);
+				else
+					pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
 				m_aClients[i].m_IsPredicted = true;
 				m_aClients[i].m_IsPredictedLocal = true;
-				Pos = pPracticeCore->m_Pos;
+				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, Client()->PredIntraGameTick(g_Config.m_ClDummy)) : pPracticeCore->m_Pos;
 				// 武器与挥锤相位不在核心字段里：旁观时反向预测（AntiPingGunfire）
 				// 不再接管，RenderCur 会保留服务器快照里的武器，分身会从锤子跳成手枪。
 				if(pPracticeChar)
@@ -8007,14 +8033,11 @@ void CGameClient::UpdateRenderedCharacters()
 			m_aClients[i].m_RenderCur.m_Emote = Emote;
 			m_aClients[i].m_RenderPrev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
-			// players/hud 在渲染阶段统一读 ClientData，因此在这里覆盖一次，冻结隐身、
-			// 解冻进度与 HUD 计数才会和分支里的实际碰撞状态一致。
+			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
+			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
 			if(pPracticeChar)
 			{
-				const CCharacterCore *pCore = pPracticeChar->Core();
-				m_aClients[i].m_FreezeEnd = pCore->m_FreezeEnd;
-				m_aClients[i].m_DeepFrozen = pCore->m_DeepFrozen;
-				m_aClients[i].m_LiveFrozen = pCore->m_LiveFrozen;
+				QmApplyPracticeRenderFreeze(m_aClients[i], QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
 			}
 		}
 		m_aClients[i].m_RenderPos = Pos;

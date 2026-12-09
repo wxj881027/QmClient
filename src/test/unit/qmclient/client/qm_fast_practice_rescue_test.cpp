@@ -27,6 +27,66 @@ TEST(QmPracticeRescue, FreezePickupRangeBlocksSavingARescuePoint)
 	EXPECT_FALSE(QmPracticeCanSetRescuePoint(false, false, true, true));
 }
 
+TEST(QmPracticeRescue, FrozenOutsideFreezeTileStillBlocksRescueRefresh)
+{
+	// 水里/冻结后落到普通地面：m_IsInFreeze 可能已经为 false，但只要冻结计时
+	// 还在，就不能把救援点覆盖到水里，否则 /r 只会原地解冻。
+	EXPECT_TRUE(QmPracticeIsFrozenForRescue(50, false, false, 0));
+	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, false, true, false));
+}
+
+TEST(QmPracticeRescue, NonFrozenSafeGroundKeepsRefreshingTheRescuePoint)
+{
+	EXPECT_FALSE(QmPracticeIsFrozenForRescue(0, false, false, 0));
+	EXPECT_TRUE(QmPracticeCanRefreshRescuePoint(false, false, false, true, false));
+}
+
+TEST(QmPracticeRescue, DeepLiveAndFreezeEndStatesAllBlockRescueRefresh)
+{
+	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, true, false, 0));
+	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, false, true, 0));
+	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, false, false, -1));
+	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, true, true, false));
+	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, false, true, false));
+}
+
+TEST(QmPracticeRescue, FirstSafeGroundSeedsTheRescuePoint)
+{
+	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(true, false, false);
+	EXPECT_TRUE(Plan.m_CaptureGround);
+	EXPECT_TRUE(Plan.m_SeedRescue);
+	EXPECT_FALSE(Plan.m_PromoteGround);
+}
+
+TEST(QmPracticeRescue, StandingOnANewPlatformDoesNotOverwriteTheRescuePoint)
+{
+	// 已经站在新平台上：只更新待定点，不覆盖 /r 的“上一个平台”。
+	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(true, true, true);
+	EXPECT_TRUE(Plan.m_CaptureGround);
+	EXPECT_FALSE(Plan.m_SeedRescue);
+	EXPECT_FALSE(Plan.m_PromoteGround);
+}
+
+TEST(QmPracticeRescue, LeavingGroundPromotesThePreviousPlatform)
+{
+	const SQmPracticeRescueRefreshPlan JumpOff = QmPlanPracticeRescueRefresh(false, true, true);
+	EXPECT_FALSE(JumpOff.m_CaptureGround);
+	EXPECT_FALSE(JumpOff.m_SeedRescue);
+	EXPECT_TRUE(JumpOff.m_PromoteGround);
+
+	const SQmPracticeRescueRefreshPlan AlreadyAirborne = QmPlanPracticeRescueRefresh(false, false, true);
+	EXPECT_FALSE(AlreadyAirborne.m_PromoteGround);
+}
+
+TEST(QmPracticeRescue, CollisionBoxCatchesWaterThatOnlyTouchesTheBody)
+{
+	// 水面只在中心上方：只看中心会漏掉，碰撞盒上沿必须命中水体。
+	auto IsWaterAboveCenter = [](vec2 Pos) { return Pos.y <= -5.0f; };
+	EXPECT_FALSE(IsWaterAboveCenter(vec2(0.0f, 0.0f)));
+	EXPECT_TRUE(QmPracticeBoxTouchesPenaltyVolume(vec2(0.0f, 0.0f), 28.0f, IsWaterAboveCenter));
+	EXPECT_FALSE(QmPracticeBoxTouchesPenaltyVolume(vec2(0.0f, 100.0f), 28.0f, IsWaterAboveCenter));
+}
+
 TEST(QmPracticeRescue, AutoModeTeleportsToTheSavedPoint)
 {
 	const SQmPracticeRescueDecision Decision = QmEvaluatePracticeRescue(false, false, true, false);
