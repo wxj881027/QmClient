@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == Muestra u oculta los emoticonos grandes y lanzados de otros jugadores, y elige la tecla que abre el lanzador de emoticonos.
 
-Show original text below outgoing translation
-== Mostrar el texto original debajo de la traducción de mensajes salientes
+Show original text below translations
+== Mostrar el texto original debajo de las traducciones
 
 Show other players' coordinates
 == Mostrar coordenadas de otros jugadores
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == Mostrar ocasionalmente el recordatorio en el menú principal
 
-Show the original text locally below translated outgoing messages
-== Mostrar el texto original solo localmente debajo de los mensajes traducidos enviados, sin enviar el original al servidor
+Show the original text below translated messages (local display only)
+== Mostrar el texto original debajo de los mensajes traducidos (solo local)
 
 Show the pet
 == Mostrar la mascota
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == Texto traducido oculto debido al modo streamer
 
-Translated text size
-== Tamaño del texto traducido
+Translated/original text size
+== Tamaño del texto traducido/original inferior
 
 Translating to %s...
 == Traduciendo a %s...

@@ -5097,7 +5097,7 @@ Show only modified config variables
 Show only servers with unfinished maps
 Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
-Show original text below outgoing translation
+Show original text below translations
 Show other players' coordinates
 Show other players' hook collision lines
 Show other players' hook collision lines (2 always shown)
@@ -5200,7 +5200,7 @@ Show the Gores team drown board
 Show the number of frozen tees
 Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
-Show the original text locally below translated outgoing messages
+Show the original text below translated messages (local display only)
 Show the pet
 Show the practice run timer in the HUD
 Show the QmClient logo on the title
@@ -6034,7 +6034,7 @@ Translate received messages to
 Translated chat text size as a percentage of the original text (50-100)
 Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
-Translated text size
+Translated/original text size
 Translating to %s...
 Translation canceled because the sender changed
 Translation diagnostics

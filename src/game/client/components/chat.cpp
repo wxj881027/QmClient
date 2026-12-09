@@ -3336,7 +3336,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 6> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
+	const std::array<int, 7> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
 	if(m_PreparedGlyphAtlasRevision != GlyphAtlasRevision || m_aPreparedChatTextSettings != aChatTextSettings)
 	{
 		m_PreparedGlyphAtlasRevision = GlyphAtlasRevision;
@@ -3618,7 +3618,7 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 		bool PrimaryIsNetworkText = true;
 		if(pTranslatedText)
 		{
-			const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty());
+			const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty(), g_Config.m_QmTranslateOutgoingShowOriginal != 0);
 			pText = Blocks.m_pPrimary;
 			pTranslatedText = Blocks.m_pSecondary;
 			PrimaryIsNetworkText = Blocks.m_PrimaryIsNetworkText;

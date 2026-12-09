@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 他のプレイヤーの大きな表情と発射表情を表示するかを決め、表情ランチャーを開くキーを選びます。
 
-Show original text below outgoing translation
-== 送信する翻訳文の下に原文を表示
+Show original text below translations
+== 翻訳文の下に原文を表示
 
 Show other players' coordinates
 == 他のプレイヤーの座標を表示
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == メインメニューでスポンサー通知を時々表示する
 
-Show the original text locally below translated outgoing messages
-== 送信した翻訳メッセージの下に原文をローカルでのみ表示し、原文はサーバーに送信しません
+Show the original text below translated messages (local display only)
+== 翻訳メッセージの下に原文を表示（ローカル表示のみ）
 
 Show the pet
 == ペットを表示
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == ストリーマーモードのため翻訳テキストを非表示
 
-Translated text size
-== 翻訳文の文字サイズ
+Translated/original text size
+== 下部の翻訳/原文の文字サイズ
 
 Translating to %s...
 == %s に翻訳中...

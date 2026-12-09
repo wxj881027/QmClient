@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 다른 플레이어의 큰 이모티콘과 발사 이모티콘 표시 여부를 정하고, 이모티콘 발사기를 여는 키를 고릅니다.
 
-Show original text below outgoing translation
-== 발신 번역문 아래에 원문 표시
+Show original text below translations
+== 번역문 아래에 원문 표시
 
 Show other players' coordinates
 == 다른 플레이어의 좌표 표시
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == 메인 메뉴에서 후원 알림을 가끔 표시
 
-Show the original text locally below translated outgoing messages
-== 전송한 번역 메시지 아래에 원문을 로컬에서만 표시하며, 원문은 서버로 전송하지 않습니다
+Show the original text below translated messages (local display only)
+== 번역된 메시지 아래에 원문 표시(로컬 표시 전용)
 
 Show the pet
 == 펫 표시
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == 스트리머 모드로 인해 번역 텍스트 숨김
 
-Translated text size
-== 번역문 글자 크기
+Translated/original text size
+== 아래 번역/원문 글자 크기
 
 Translating to %s...
 == %s(으)로 번역 중...

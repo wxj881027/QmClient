@@ -42,6 +42,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -51,7 +52,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 {
 	// 标签宽度必须按当前卡片内容计算；沿用整页宽度会把端点和模型输入框压缩到不可读。
 	const auto Metrics = CurrentSettingsContentMetrics();
-	const float HelpIndent = ResolveSettingsControlRowLayout({Content.x, Content.y, Content.w, LineHeight}, Metrics).m_ControlRect.x - Content.x;
 	CSettingsContentLayoutFlow Flow(Content);
 	// 声明不执行控件；正式只读绘制由 UI 阻断输入，保留控件自己的动画反馈。
 	PrewarmOnly = PrewarmOnly || Flow.Declaring();
@@ -70,14 +70,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &LabelCol);
 		RenderQmSettingsSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 	};
-	const auto RenderHelp = [this, &Flow, HelpIndent, SmallSize, LineSpacing](const char *pId, const char *pText, float FontSize = 0.0f) {
-		const float TextSize = FontSize > 0.0f ? FontSize : SmallSize;
-		Flow.Text(pId, pText, HelpIndent, TextSize, ui_token::settings::RowGap(LineSpacing), [this](const char *pValue, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pValue, -1, Width).m_H + Size * 0.25f; }, [this, TextSize](const CUIRect &HelpRow, const char *pValue) {
-				SLabelProperties Props;
-				Props.m_MaxWidth = HelpRow.w;
-				Props.m_EnableWidthCheck = false;
-				Ui()->DoLabel(&HelpRow, pValue, TextSize, TEXTALIGN_ML, Props); });
-	};
 	// 标题和文本输入共用整行提示，内部输入不改变已登记的标题锚点。
 	const auto RenderTextInput = [this, &TextInputCtx, &Row, &LabelCol](CLineInput *pInput, const CUIRect &Rect, auto &&...Arguments) {
 		if(pInput != nullptr)
@@ -93,29 +85,127 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		Options.m_FontSize = FontSize;
 		return ui_widget::PasswordField(TextInputCtx, pInput, Rect, pState, Options);
 	};
+	auto RenderLanguageDropDownWithCustomInput = [this, BodySize, PrewarmOnly, &RenderTextInput](const CUIRect &HelpRow, const CUIRect &ControlColumn, const char *const *apNames, const char *const *apCodes, int Count, CUi::SDropDownState &DropDownState, char *pConfigValue, size_t ConfigValueSize, CLineInput &LineInput, const char *pEmptyText) {
+		CUIRect DropRect, EditRect;
+		ControlColumn.VSplitMid(&DropRect, &EditRect);
+		DropRect.VMargin(1.0f, &DropRect);
+		EditRect.VMargin(1.0f, &EditRect);
+
+		auto FindIndex = [](const char *pValue, const char *const *apConfigCodes, int ConfigCodeCount) -> int {
+			for(int i = 0; i < ConfigCodeCount; ++i)
+			{
+				if(str_comp(pValue, apConfigCodes[i]) == 0)
+					return i;
+			}
+			return -1;
+		};
+
+		const int OldSel = FindIndex(pConfigValue, apCodes, Count);
+		// 自定义语言代码不能在普通重绘时被第一项覆盖；显式展示“自定义”项。
+		std::vector<const char *> vNames(apNames, apNames + Count);
+		vNames.push_back(Localize("Custom…"));
+		const int SelectedIndex = NTranslateUi::CustomSelectionIndex(OldSel, Count);
+		const int NewSel = DoSettingsDropDown(&DropRect, SelectedIndex, vNames.data(), static_cast<int>(vNames.size()), DropDownState, {}, pConfigValue, nullptr, &HelpRow);
+		if(!PrewarmOnly && !Ui()->RenderOnly())
+			NTranslateUi::CommitSelection(pConfigValue, ConfigValueSize, apCodes, Count, SelectedIndex, NewSel);
+
+		// 输入框直接绑定配置缓冲区，编辑时已经写入。
+		LineInput.SetEmptyText(pEmptyText);
+		ui_widget::STextFieldOptions LanguageInputOptions;
+		LanguageInputOptions.m_pPlaceholder = pEmptyText;
+		LanguageInputOptions.m_FontSize = BodySize;
+		LanguageInputOptions.m_Corners = IGraphics::CORNER_ALL;
+		LanguageInputOptions.m_TextAlign = TEXTALIGN_MC;
+		RenderTextInput(&LineInput, EditRect, LanguageInputOptions);
+	};
+	auto RenderSliderWithNumberInput = [&RenderSliderWithValueInput](const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
+		RenderSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix);
+	};
 	if(Flow.Control("translate-row-1", LineHeight, Row))
 	{
 		RenderCheckbox(&g_Config.m_QmTranslateAuto, "Auto translate received messages", Localize("Auto translate received messages"), &g_Config.m_QmTranslateAuto, &Row, LineHeight);
+	}
+	if(const auto ReceiveModeRows = SettingsDependentRows::Reveal("translate-receive-mode", this, Flow, g_Config.m_QmTranslateAuto != 0))
+	{
+		if(Flow.Control("translate-row-12", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			CUIElement &TargetLanguageLabel = SettingsTextElement(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-target-language");
+			DoSettingsLabelStreamed(TargetLanguageLabel, &LabelCol, Localize("Translate received messages to"), BodySize, TEXTALIGN_ML);
+
+			const auto &LangNames = NTranslateUi::LanguageNames();
+			const auto &LangCodes = NTranslateUi::LanguageCodes();
+			static CUi::SDropDownState s_TargetLangDropDown;
+			static CLineInput s_TranslateTarget(g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget));
+			RenderLanguageDropDownWithCustomInput(Row, ControlCol, LangNames.data(), LangCodes.data(), LangCodes.size(), s_TargetLangDropDown, g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget), s_TranslateTarget, "zh");
+		}
+		if(Flow.Control("translate-row-35", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			RenderLabel("qmclient-translate-receive-method", &LabelCol, Localize("Receive translation method"), BodySize);
+			const std::array<const char *, 2> apIncomingModeNames = {
+				Localize("Translate only when not in target language"),
+				Localize("Always translate"),
+			};
+			static CUi::SDropDownState s_IncomingModeDropDown;
+			const int OldIncomingMode = std::clamp(g_Config.m_QmTranslateAutoMode, 0, 1);
+			const int NewIncomingMode = DoSettingsDropDown(&ControlCol, OldIncomingMode, apIncomingModeNames.data(), apIncomingModeNames.size(), s_IncomingModeDropDown, {}, &g_Config.m_QmTranslateAutoMode, nullptr, &Row);
+			if(!PrewarmOnly && !Ui()->RenderOnly() && NewIncomingMode != OldIncomingMode)
+				g_Config.m_QmTranslateAutoMode = NewIncomingMode;
+		}
 	}
 
 	if(Flow.Control("translate-row-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		RenderCheckbox(&g_Config.m_QmTranslateAutoOutgoing, "Auto translate sent messages", Localize("Auto translate sent messages"), &g_Config.m_QmTranslateAutoOutgoing, &Row, LineHeight);
 	}
+	if(const auto SendModeRows = SettingsDependentRows::Reveal("translate-send-mode", this, Flow, g_Config.m_QmTranslateAutoOutgoing != 0))
+	{
+		if(Flow.Control("translate-row-25", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			RenderLabel("qmclient-translate-send-target-language", &LabelCol, Localize("Translate outgoing messages to"), BodySize);
+
+			const auto &OutTargetNames = NTranslateUi::LanguageNames();
+			const auto &OutTargetCodes = NTranslateUi::LanguageCodes();
+			static CUi::SDropDownState s_OutTargetLangDropDown;
+			static CLineInput s_TargetLang(g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget));
+			RenderLanguageDropDownWithCustomInput(Row, ControlCol, OutTargetNames.data(), OutTargetCodes.data(), OutTargetCodes.size(), s_OutTargetLangDropDown, g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget), s_TargetLang, "en");
+		}
+		if(Flow.Control("translate-row-36", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			RenderLabel("qmclient-translate-send-method", &LabelCol, Localize("Send translation method"), BodySize);
+			const std::array<const char *, 2> apOutgoingModeNames = {
+				Localize("Translate only when needed"),
+				Localize("Always translate"),
+			};
+			static CUi::SDropDownState s_OutgoingModeDropDown;
+			const int OldMode = std::clamp(g_Config.m_QmTranslateAutoOutgoingMode, 0, 1);
+			const int NewMode = DoSettingsDropDown(&ControlCol, OldMode, apOutgoingModeNames.data(), apOutgoingModeNames.size(), s_OutgoingModeDropDown, {}, &g_Config.m_QmTranslateAutoOutgoingMode, nullptr, &Row);
+			if(!PrewarmOnly && !Ui()->RenderOnly() && NewMode != OldMode)
+				g_Config.m_QmTranslateAutoOutgoingMode = NewMode;
+		}
+	}
+	const bool UsesLocalDetection = NTranslateUi::UsesLocalLanguageDetection(
+		g_Config.m_QmTranslateAuto, g_Config.m_QmTranslateAutoMode,
+		g_Config.m_QmTranslateAutoOutgoing, g_Config.m_QmTranslateAutoOutgoingMode);
 
 	if(Flow.Control("translate-row-3", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
-		RenderCheckbox(&g_Config.m_QmTranslateOutgoingShowOriginal, "Show original text below outgoing translation", Localize("Show original text below outgoing translation"), &g_Config.m_QmTranslateOutgoingShowOriginal, &Row, LineHeight);
+		RenderCheckbox(&g_Config.m_QmTranslateOutgoingShowOriginal, "Show original text below translations", Localize("Show original text below translations"), &g_Config.m_QmTranslateOutgoingShowOriginal, &Row, LineHeight);
 	}
-
-	if(Flow.Control("translate-row-4", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(const auto SecondaryTextRows = SettingsDependentRows::Reveal("translate-secondary-text-size", this, Flow, g_Config.m_QmTranslateOutgoingShowOriginal != 0))
 	{
-		SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-		RenderLabel("qmclient-translation-text-size", &LabelCol, Localize("Translated text size"), BodySize);
-		RenderSliderWithValueInput(&g_Config.m_QmChatTranslationSize, ControlCol, &g_Config.m_QmChatTranslationSize, 50, 100, "%");
+		if(Flow.Control("translate-row-4", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+			RenderLabel("qmclient-translation-text-size", &LabelCol, Localize("Translated/original text size"), BodySize);
+			RenderSliderWithValueInput(&g_Config.m_QmChatTranslationSize, ControlCol, &g_Config.m_QmChatTranslationSize, 50, 100, "%");
+		}
 	}
 
-	const auto TranslateBackendDropDownNames = NTranslateUi::NamesWithCustom(NTranslateUi::BackendNames());
+	const auto TranslateBackendDropDownNames = NTranslateUi::BackendNames();
 	if(!PrewarmOnly && !Ui()->RenderOnly())
 		NTranslateUi::NormalizeBackend(g_Config.m_QmTranslateBackend, sizeof(g_Config.m_QmTranslateBackend));
 	static CUi::SDropDownState s_TranslateBackendDropDownState;
@@ -188,55 +278,79 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	// 探测通过相同生产后端执行；预热和 RenderOnly 不创建请求或延长 owner。
 	if(!PrewarmOnly && !Ui()->RenderOnly())
 		m_TranslateProbe.Touch();
-	if(Flow.Control("translate-row-9", LineHeight, Row))
-	{
-		static CButtonContainer s_TestTranslationButton;
-		static CButtonContainer s_CancelTranslationTestButton;
-		const bool PendingTest = m_TranslateProbe.Pending();
-		if(PendingTest)
-		{
-			const bool Clicked = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_CancelTranslationTestButton, "translate-test-cancel", Localize("Cancel translation test"), 0, &Row, Metrics);
-			if(!PrewarmOnly && !Ui()->RenderOnly() && Clicked)
-				m_TranslateProbe.Cancel();
-		}
-		else
-		{
-			const bool Clicked = DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_TestTranslationButton, "translate-test-start", Localize("Test translation"), 0, &Row, Metrics);
-			if(!PrewarmOnly && !Ui()->RenderOnly() && Clicked)
-				m_TranslateProbe.Start(*Http(), "Hello, please hook me.", g_Config.m_QmTranslateTarget, "en");
-		}
-	}
-	if(Flow.Control("translate-row-10", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-	{
-		RenderCheckbox(&m_TranslateProbeDiagnostics, "Translation diagnostics", Localize("Translation diagnostics"), &m_TranslateProbeDiagnostics, &Row, LineHeight);
-	}
-	Flow.Space(ui_token::settings::RowGap(LineSpacing));
+	// 测试即诊断：同一行里左侧常显诊断结论（译文 + 服务/HTTP），右侧是测试/取消按钮，
+	// 不再用独立开关决定是否显示 HTTP 细节。
+	std::string DiagnosticsStatus;
 	if(m_TranslateProbe.Pending())
-		RenderHelp("translate-help-1", Localize("Testing translation..."));
+		DiagnosticsStatus = Localize("Testing translation...");
 	else if(m_TranslateProbe.HasResult())
 	{
 		const CTranslateResponse &Result = m_TranslateProbe.Response();
 		if(Result.m_Error)
-			RenderHelp("translate-help-2", Localize(TranslateNoticeSource(Result.m_Notice == ETranslateNotice::NONE ? ETranslateNotice::INVALID_RESPONSE : Result.m_Notice)));
+			DiagnosticsStatus = Localize(TranslateNoticeSource(Result.m_Notice == ETranslateNotice::NONE ? ETranslateNotice::INVALID_RESPONSE : Result.m_Notice));
 		else
-			RenderHelp("translate-help-3", Result.m_Text);
-		if(m_TranslateProbeDiagnostics)
-		{
-			char aDiagnostic[128];
-			str_format(aDiagnostic, sizeof(aDiagnostic), "%s | HTTP %d | %s", m_TranslateProbe.Service(), Result.m_HttpStatus, Result.m_Error ? Localize("Failed") : Localize("Success"));
-			RenderHelp("translate-help-4", aDiagnostic);
-		}
+			DiagnosticsStatus = Result.m_Text;
+		char aDiagnostic[160];
+		str_format(aDiagnostic, sizeof(aDiagnostic), " · %s | HTTP %d | %s", m_TranslateProbe.Service(), Result.m_HttpStatus, Result.m_Error ? Localize("Failed") : Localize("Success"));
+		DiagnosticsStatus += aDiagnostic;
 	}
-
-	if(m_TranslateProbeDiagnostics)
+	else
 	{
 		const STranslateDiagnostic &Diagnostic = GameClient()->m_Translate.LastDiagnostic();
 		if(Diagnostic.m_aService[0])
 		{
-			char aStatus[128];
+			char aStatus[160];
 			str_format(aStatus, sizeof(aStatus), "%s | HTTP %d", Diagnostic.m_aService, Diagnostic.m_HttpStatus);
-			RenderHelp("translate-help-5", aStatus);
-			RenderHelp("translate-help-6", Localize(TranslateNoticeSource(Diagnostic.m_Notice)));
+			DiagnosticsStatus = aStatus;
+			const char *pNotice = TranslateNoticeSource(Diagnostic.m_Notice);
+			if(pNotice != nullptr && pNotice[0] != '\0')
+			{
+				DiagnosticsStatus += " · ";
+				DiagnosticsStatus += Localize(pNotice);
+			}
+		}
+	}
+
+	if(Flow.Control("translate-row-9", LineHeight, Row))
+	{
+		static CButtonContainer s_TestTranslationButton;
+		static CButtonContainer s_CancelTranslationTestButton;
+		static ui_widget::SSettingsActionGroupState s_TestTranslationWidths;
+
+		const bool PendingTest = m_TranslateProbe.Pending();
+		const char *apActions[] = {PendingTest ? Localize("Cancel translation test") : Localize("Test translation")};
+		const auto ActionLayout = ui_widget::PrepareSettingsActionGroup(*Ui(), s_TestTranslationWidths, Row, apActions, 1, Metrics, ESettingsActionGroupWidth::CONTENT);
+		CUIRect ButtonRect = ActionLayout.m_aButtons[0];
+		ButtonRect.x = Row.x + std::max(0.0f, Row.w - ButtonRect.w);
+
+		CUIRect StatusColumn = Row;
+		StatusColumn.w = std::max(0.0f, ButtonRect.x - Row.x - Metrics.m_LineSpacing);
+		const float LabelWidth = std::min(StatusColumn.w, TextRender()->TextWidth(BodySize, Localize("Translation diagnostics"), -1, -1.0f) + ui_token::control::LabelControlGap(BodySize));
+		CUIRect LabelColumn = StatusColumn;
+		LabelColumn.w = LabelWidth;
+		CUIRect StatusLabelRect = StatusColumn;
+		StatusLabelRect.x += LabelWidth;
+		StatusLabelRect.w = std::max(0.0f, StatusLabelRect.w - LabelWidth);
+		RenderLabel("qmclient-translation-diagnostics", &LabelColumn, Localize("Translation diagnostics"), BodySize);
+		if(!DiagnosticsStatus.empty())
+		{
+			SLabelProperties StatusProps;
+			StatusProps.m_MaxWidth = StatusLabelRect.w;
+			StatusProps.m_DisallowNewline = true;
+			StatusProps.m_EllipsisAtEnd = true;
+			StatusProps.m_MinimumFontSize = SmallSize;
+			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), StatusLabelRect, DiagnosticsStatus.c_str(), SmallSize, TEXTALIGN_ML, StatusProps);
+		}
+
+		if(PendingTest)
+		{
+			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_CancelTranslationTestButton, "translate-test-cancel", apActions[0], 0, &ButtonRect, Metrics) && !PrewarmOnly && !Ui()->RenderOnly())
+				m_TranslateProbe.Cancel();
+		}
+		else
+		{
+			if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, &s_TestTranslationButton, "translate-test-start", apActions[0], 0, &ButtonRect, Metrics) && !PrewarmOnly && !Ui()->RenderOnly())
+				m_TranslateProbe.Start(*Http(), "Hello, please hook me.", g_Config.m_QmTranslateTarget, "en");
 		}
 	}
 
@@ -250,60 +364,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
 
-	auto RenderLanguageDropDownWithCustomInput = [this, BodySize, PrewarmOnly, &RenderTextInput](const CUIRect &HelpRow, const CUIRect &ControlColumn, const char *const *apNames, const char *const *apCodes, int Count, CUi::SDropDownState &DropDownState, char *pConfigValue, size_t ConfigValueSize, CLineInput &LineInput, const char *pEmptyText) {
-		CUIRect DropRect, EditRect;
-		ControlColumn.VSplitMid(&DropRect, &EditRect);
-		DropRect.VMargin(1.0f, &DropRect);
-		EditRect.VMargin(1.0f, &EditRect);
-
-		auto FindIndex = [](const char *pValue, const char *const *apConfigCodes, int ConfigCodeCount) -> int {
-			for(int i = 0; i < ConfigCodeCount; ++i)
-			{
-				if(str_comp(pValue, apConfigCodes[i]) == 0)
-					return i;
-			}
-			return -1;
-		};
-
-		const int OldSel = FindIndex(pConfigValue, apCodes, Count);
-		// 自定义语言代码不能在普通重绘时被第一项覆盖；显式展示“自定义”项。
-		std::vector<const char *> vNames(apNames, apNames + Count);
-		vNames.push_back(Localize("Custom…"));
-		const int SelectedIndex = NTranslateUi::CustomSelectionIndex(OldSel, Count);
-		const int NewSel = DoSettingsDropDown(&DropRect, SelectedIndex, vNames.data(), static_cast<int>(vNames.size()), DropDownState, {}, pConfigValue, nullptr, &HelpRow);
-		if(!PrewarmOnly && !Ui()->RenderOnly())
-			NTranslateUi::CommitSelection(pConfigValue, ConfigValueSize, apCodes, Count, SelectedIndex, NewSel);
-
-		// 输入框直接绑定配置缓冲区，编辑时已经写入。
-		LineInput.SetEmptyText(pEmptyText);
-		ui_widget::STextFieldOptions LanguageInputOptions;
-		LanguageInputOptions.m_pPlaceholder = pEmptyText;
-		LanguageInputOptions.m_FontSize = BodySize;
-		LanguageInputOptions.m_Corners = IGraphics::CORNER_ALL;
-		LanguageInputOptions.m_TextAlign = TEXTALIGN_MC;
-		RenderTextInput(&LineInput, EditRect, LanguageInputOptions);
-	};
-	auto RenderSliderWithNumberInput = [&RenderSliderWithValueInput](const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		RenderSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix);
-	};
-
-	if(Flow.Control("translate-row-12", LineHeight, Row))
-	{
-		SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-		CUIElement &TargetLanguageLabel = SettingsTextElement(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-target-language");
-		DoSettingsLabelStreamed(TargetLanguageLabel, &LabelCol, Localize("Translate received messages to"), BodySize, TEXTALIGN_ML);
-
-		// 下拉框 + 输入框组合
-		{
-			const auto &LangNames = NTranslateUi::LanguageNames();
-			const auto &LangCodes = NTranslateUi::LanguageCodes();
-			static CUi::SDropDownState s_TargetLangDropDown;
-
-			static CLineInput s_TranslateTarget(g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget));
-			RenderLanguageDropDownWithCustomInput(Row, ControlCol, LangNames.data(), LangCodes.data(), LangCodes.size(), s_TargetLangDropDown, g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget), s_TranslateTarget, "zh");
-		}
-	}
-	Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	// Endpoint 配置 - 根据后端类型显示不同的端点输入。
 	// 腾讯云与 LibreTranslate 是同一个槽位里的互斥二选一：目标索引直接就是分支号，
 	// 切换后端时旧分支收起、新分支展开共用一条进度，槽高由互补的补齐撑住，
@@ -609,23 +669,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 	}
 
-	// 出站目标语言（常驻）
-	if(Flow.Control("translate-row-25", LineHeight, Row))
-	{
-		SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-		RenderLabel("qmclient-translate-send-target-language", &LabelCol, Localize("Translate outgoing messages to"), BodySize);
-
-		// 下拉框 + 输入框组合
-		{
-			const auto &apOutTargetNames = NTranslateUi::LanguageNames();
-			const auto &apOutTargetCodes = NTranslateUi::LanguageCodes();
-			static CUi::SDropDownState s_OutTargetLangDropDown;
-
-			static CLineInput s_TargetLang(g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget));
-			RenderLanguageDropDownWithCustomInput(Row, ControlCol, apOutTargetNames.data(), apOutTargetCodes.data(), apOutTargetCodes.size(), s_OutTargetLangDropDown, g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget), s_TargetLang, "en");
-		}
-	}
-
 	// 「个性调整」折叠行：展开状态仍写回原配置位（m_QmTranslateShowAdvanced），行 id 不变。
 	// 下面的高级分组各自已由 SettingsDependentRows 驱动显隐，折叠行本身不再套第二层
 	// 显隐：两层进度相乘会让动画变成 ease²，收起时还会两处同时缩高。
@@ -642,7 +685,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			g_Config.m_QmTranslateShowAdvanced = g_Config.m_QmTranslateShowAdvanced ? 0 : 1;
 	}
 
-	if(const auto TranslateAdvancedDetectRevealScope = SettingsDependentRows::Reveal("translate-advanced-detect", this, Flow, g_Config.m_QmTranslateShowAdvanced))
+	if(const auto TranslateAdvancedDetectRevealScope = SettingsDependentRows::Reveal("translate-advanced-detect", this, Flow, g_Config.m_QmTranslateShowAdvanced && UsesLocalDetection))
 	{
 		// 本地语言检测阈值：块首间距按 A 型规则由这一行自己声明（折叠行之后不再补 Space）。
 		if(Flow.Control("translate-row-27", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
@@ -805,41 +848,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			}
 		}
 
-		// 接收翻译方式
-		if(Flow.Control("translate-row-35", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-			RenderLabel("qmclient-translate-receive-method", &LabelCol, Localize("Receive translation method"), BodySize);
-			{
-				const std::array<const char *, 2> apIncomingModeNames = {
-					Localize("Translate only when not in target language"),
-					Localize("Always translate"),
-				};
-				static CUi::SDropDownState s_IncomingModeDropDown;
-				const int OldIncomingMode = std::clamp(g_Config.m_QmTranslateAutoMode, 0, 1);
-				const int NewIncomingMode = DoSettingsDropDown(&ControlCol, OldIncomingMode, apIncomingModeNames.data(), apIncomingModeNames.size(), s_IncomingModeDropDown, {}, &g_Config.m_QmTranslateAutoMode, nullptr, &Row);
-				if(!PrewarmOnly && !Ui()->RenderOnly() && NewIncomingMode != OldIncomingMode)
-					g_Config.m_QmTranslateAutoMode = NewIncomingMode;
-			}
-		}
-
-		// 发送翻译方式
-		if(Flow.Control("translate-row-36", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-			RenderLabel("qmclient-translate-send-method", &LabelCol, Localize("Send translation method"), BodySize);
-			{
-				const std::array<const char *, 2> apOutgoingModeNames = {
-					Localize("Translate only when needed"),
-					Localize("Always translate"),
-				};
-				static CUi::SDropDownState s_OutgoingModeDropDown;
-				const int OldMode = std::clamp(g_Config.m_QmTranslateAutoOutgoingMode, 0, 1);
-				const int NewMode = DoSettingsDropDown(&ControlCol, OldMode, apOutgoingModeNames.data(), apOutgoingModeNames.size(), s_OutgoingModeDropDown, {}, &g_Config.m_QmTranslateAutoOutgoingMode, nullptr, &Row);
-				if(!PrewarmOnly && !Ui()->RenderOnly() && NewMode != OldMode)
-					g_Config.m_QmTranslateAutoOutgoingMode = NewMode;
-			}
-		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
 }

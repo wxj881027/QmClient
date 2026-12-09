@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == Diğer oyuncuların büyük ve fırlatılan ifadelerini gösterip gizler ve ifade başlatıcıyı açan tuşu seçer.
 
-Show original text below outgoing translation
-== Giden mesajın çevirisinin altında orijinal metni göster
+Show original text below translations
+== Çevirilerin altında orijinal metni göster
 
 Show other players' coordinates
 == Diğer oyuncuların koordinatlarını göster
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == Ana menüde ara sıra destekçi hatırlatması göster
 
-Show the original text locally below translated outgoing messages
-== Orijinal metni gönderilen çevrilmiş mesajların altında yalnızca yerel olarak göster; orijinal metni sunucuya gönderme
+Show the original text below translated messages (local display only)
+== Çevrilmiş mesajların altında orijinal metni göster (yalnızca yerel)
 
 Show the pet
 == Evcil hayvanı göster
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == Yayıncı modu nedeniyle çevrilen metin gizlendi
 
-Translated text size
-== Çevrilmiş metin boyutu
+Translated/original text size
+== Alttaki çeviri/orijinal metin boyutu
 
 Translating to %s...
 == %s diline çevriliyor...

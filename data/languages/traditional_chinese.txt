@@ -10901,7 +10901,7 @@ Outgoing language
 == 發送語言
 
 Outgoing translation target language code
-== 出站翻譯目標語言代碼
+== 發送訊息的翻譯目標語言代碼
 
 Outline
 == 描邊
@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == 決定是否顯示其他玩家的大表情和發射表情，並選擇開啟表情發射器的按鍵。
 
-Show original text below outgoing translation
-== 在送出譯文下方顯示原文
+Show original text below translations
+== 下方顯示原始資訊
 
 Show other players' coordinates
 == 顯示他人座標
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == 在主選單偶爾顯示贊助提醒
 
-Show the original text locally below translated outgoing messages
-== 發送譯文後，在自己的聊天視窗中把原文顯示在譯文下方。伺服器和其他玩家只收到譯文。
+Show the original text below translated messages (local display only)
+== 下方顯示原始資訊；僅影響本機顯示，伺服器和其他玩家只會收到譯文。
 
 Show the pet
 == 顯示寵物
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == 由於主播模式，隱藏翻譯文本
 
-Translated text size
-== 譯文字號
+Translated/original text size
+== 下方的譯文/原文字號
 
 Translating to %s...
 == 正在翻譯為 %s……

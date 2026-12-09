@@ -14944,8 +14944,8 @@ Show only team chat messages
 Show or hide other players' large and launched emoticons, and choose the key that opens the emote launcher.
 == Показывает или скрывает большие и запускаемые эмоции других игроков, а также задаёт клавишу запуска своих эмоций.
 
-Show original text below outgoing translation
-== Показывать оригинал под переводом исходящего сообщения
+Show original text below translations
+== Показывать оригинал под переводом
 
 Show other players' coordinates
 == Показывать координаты других игроков
@@ -15253,8 +15253,8 @@ Show the number of tees still alive
 Show the occasional sponsor reminder in the main menu
 == Иногда показывать напоминание о спонсорстве в главном меню
 
-Show the original text locally below translated outgoing messages
-== Показывать оригинал под отправленными переведёнными сообщениями только локально, не отправляя оригинал на сервер
+Show the original text below translated messages (local display only)
+== Показывать оригинал под переведёнными сообщениями (только локально)
 
 Show the pet
 == Показать питомца
@@ -17695,8 +17695,8 @@ Translated message could not be queued; original was not sent
 Translated text hidden due to streamer mode
 == Переведённый текст скрыт из-за режима стримера
 
-Translated text size
-== Размер текста перевода
+Translated/original text size
+== Размер текста перевода/оригинала ниже
 
 Translating to %s...
 == Перевод на %s...
