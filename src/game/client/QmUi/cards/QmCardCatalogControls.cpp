@@ -78,9 +78,9 @@ void CMenusSettingsControls::DoSettingsControlsMenuLabel(const char *pTextId, co
 	GameClient()->m_Menus.DoSettingsMenuLabel(CMenus::SETTINGS_CONTROLS, -1, -1, pTextId, pRect, pText, Size, Align, Props, MaxWidth);
 }
 
-int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect) const
+int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const bool ProcessInput) const
 {
-	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect);
+	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect, SLabelProperties{}, ProcessInput);
 }
 
 bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags, const char *pSuffix)
@@ -103,6 +103,11 @@ bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId,
 void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, bool ReadOnly)
 {
 	CSettingsContentLayoutFlow Flow(View);
+	if(Group == EBindOptionGroup::FAST_PRACTICE)
+	{
+		RenderFastPracticeSettings(Flow, ReadOnly);
+		Flow.Space(ui_token::settings::SectionGap(m_CardMetrics.m_LineSpacing));
+	}
 	for(CBindOption &BindOption : m_vBindOptions)
 	{
 		if(BindOption.m_Group != Group && !(Group == EBindOptionGroup::MISCELLANEOUS && BindOption.m_Group == EBindOptionGroup::VOTING))

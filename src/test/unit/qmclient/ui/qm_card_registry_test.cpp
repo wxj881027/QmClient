@@ -1381,7 +1381,8 @@ TEST(QmCardRegistry, TimeoutDisconnectSearchPointsToControls)
 TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 {
 	const auto Model = RegistryModelAfterRoundTrip();
-	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost"})
+	EXPECT_EQ(qm_card_registry::FindByStableId("qm:fast_practice"), nullptr);
+	for(const char *pQuery : {"practice_restart", "Stop and save recording", "Toggle main-world ghost", "qm_fast_practice_show_main_world", "Main-world ghost opacity", "Show practice timer"})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
@@ -1391,8 +1392,7 @@ TEST(QmCardRegistrySearch, FastPracticeBindingSearchShowsTheControlsCard)
 		ASSERT_NE(Controls, Results.end());
 		EXPECT_STREQ(Controls->m_Target.m_pTab, "controls");
 		EXPECT_EQ(std::count_if(Results.begin(), Results.end(), [](const auto &Result) {
-			const std::string Id = Result.m_pStableId;
-			return Id == "qm:fast_practice" || Id == "deck:controls-miscellaneous";
+			return std::string(Result.m_pStableId) == "deck:controls-miscellaneous";
 		}),
 			0);
 	}

@@ -286,8 +286,3 @@ void qm_card_catalog::QmCardRenderHook::RenderQmSelfKillProtectionContent(CMenus
 {
 	pMenus->RenderQmSelfKillProtectionContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
-
-void qm_card_catalog::QmCardRenderHook::RenderQmFastPracticeContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly)
-{
-	pMenus->RenderQmFastPracticeContent(Content, LineHeight, BodySize, LineSpacing, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
