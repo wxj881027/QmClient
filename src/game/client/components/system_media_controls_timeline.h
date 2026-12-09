@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_SYSTEM_MEDIA_CONTROLS_TIMELINE_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -94,6 +95,22 @@ namespace SystemMediaControls
 			}
 		}
 		return Snapshot;
+	}
+
+	// 只用于上报 Playing 的会话。多数播放器只在跳转或状态改变时重发时间轴。
+	inline bool MediaTimelineLooksStale(const STimelineProperties &Properties, int64_t NowUtc100ns, double PlaybackRate)
+	{
+		if(Properties.m_LastUpdatedUtc100ns <= 0 || NowUtc100ns <= Properties.m_LastUpdatedUtc100ns ||
+			!std::isfinite(PlaybackRate) || PlaybackRate <= 0.0)
+			return false;
+
+		const STimelineSnapshot Timeline = NormalizeTimelineProperties(Properties, 0, 0, 0);
+		if(Timeline.m_DurationMs <= 1000)
+			return false;
+
+		constexpr int64_t END_GRACE_MS = 5000;
+		const double ElapsedMs = (NowUtc100ns - Properties.m_LastUpdatedUtc100ns) / 10000.0;
+		return ElapsedMs * PlaybackRate > Timeline.m_DurationMs - Timeline.m_PositionMs + END_GRACE_MS;
 	}
 
 } // namespace SystemMediaControls

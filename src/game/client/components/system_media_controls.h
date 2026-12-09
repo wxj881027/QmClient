@@ -4,6 +4,8 @@
 
 #include "system_media_controls_timeline.h"
 
+#include <base/str.h>
+
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
@@ -18,6 +20,8 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -37,58 +41,88 @@ namespace SystemMediaControls
 		return NowTicks - LastReadTicks >= IntervalTicks;
 	}
 
-	inline bool MediaSourceChanged(const char *pPrevious, const char *pCurrent)
+	inline bool SameSmtcSession(const void *pLeft, std::string_view LeftAppId, const void *pRight, std::string_view RightAppId)
 	{
-		return std::string_view(pPrevious != nullptr ? pPrevious : "") != std::string_view(pCurrent != nullptr ? pCurrent : "");
+		return pLeft != nullptr && pLeft == pRight && LeftAppId == RightAppId;
 	}
 
-	// 会话活跃度：选源优先级只认这四档。数值只用于比较，不参与任何显示逻辑。
 	enum class ESessionActivity
 	{
+		CLOSED = -1,
 		STOPPED = 0,
-		UNKNOWN = 1,
-		PAUSED = 2,
-		PLAYING = 3,
+		UNKNOWN,
+		PAUSED,
+		PLAYING,
 	};
 
-	inline int SessionActivityPriority(ESessionActivity Activity)
+	inline int SessionActivityPriority(ESessionActivity Activity, bool HasMetadata)
 	{
-		return static_cast<int>(Activity);
+		return HasMetadata ? static_cast<int>(Activity) : -1;
 	}
 
-	// 多个媒体会话里挑一个：分数最高者，同分保留系统当前会话（CurrentIndex），
-	// 当前会话无效时取第一个最高分。返回下标；空列表返回 -1。
-	// 系统的「当前会话」在浏览器视频停下后不会自动让位给另一个正在播放的播放器
-	// （要等下一次媒体事件，典型就是切歌），所以不能只信 GetCurrentSession()。
+	inline ESessionActivity SmtcPlayingActivity(const STimelineProperties &Timeline, int64_t NowUtc100ns, double PlaybackRate)
+	{
+		return MediaTimelineLooksStale(Timeline, NowUtc100ns, PlaybackRate) ? ESessionActivity::PAUSED : ESessionActivity::PLAYING;
+	}
+
+	// 同分保留系统当前会话。当前会话无效时取第一个最高分，负分不可选。
 	inline int PickMediaSession(const int *pPriorities, int Count, int CurrentIndex)
 	{
-		if(Count <= 0)
-			return -1;
-		int Best = (CurrentIndex >= 0 && CurrentIndex < Count) ? CurrentIndex : 0;
+		int Best = CurrentIndex >= 0 && CurrentIndex < Count && pPriorities[CurrentIndex] >= 0 ? CurrentIndex : -1;
 		for(int i = 0; i < Count; ++i)
 		{
-			if(pPriorities[i] > pPriorities[Best])
+			if(pPriorities[i] >= 0 && (Best < 0 || pPriorities[i] > pPriorities[Best]))
 				Best = i;
 		}
 		return Best;
 	}
 
-	// 「状态说在播、时间轴却停住」判定：有明确时长（>1s）且最近一次位置更新时间
-	// 超过 5 秒，按暂停参与选源。只影响选中哪个会话，不改写实际播放状态。
-	inline bool MediaTimelineLooksStale(bool Playing, int64_t DurationMs, int64_t LastUpdatedUtc100ns, int64_t NowUtc100ns)
+	struct SMediaText
 	{
-		// 有的播放器根本不填 LastUpdatedTime（值为 0）：那是「没上报」，不是「很久没更新」。
-		if(!Playing || DurationMs <= 1000 || LastUpdatedUtc100ns <= 0 || NowUtc100ns <= LastUpdatedUtc100ns)
-			return false;
-		constexpr int64_t STALE_SECONDS = 5;
-		return NowUtc100ns - LastUpdatedUtc100ns > STALE_SECONDS * HUNDRED_NS_PER_SECOND;
+		std::string m_Title;
+		std::string m_Artist;
+		std::string m_Album;
+
+		bool Empty() const { return m_Title.empty() && m_Artist.empty() && m_Album.empty(); }
+		bool operator==(const SMediaText &Other) const = default;
+	};
+
+	inline std::string TrimMediaText(std::string Value)
+	{
+		Value.erase(0, str_utf8_skip_whitespaces(Value.c_str()) - Value.c_str());
+		str_utf8_trim_right(Value.data());
+		Value.resize(str_length(Value.c_str()));
+		return Value;
 	}
 
-	inline bool MediaTimelineLooksStale(const STimelineProperties &Timeline, int64_t NowUtc100ns)
+	inline std::string SelectMediaArtist(std::string Artist, std::string AlbumArtist, std::string Subtitle)
 	{
-		const int64_t DurationMs = NormalizeTimelineProperties(Timeline, 0, 0, 0).m_DurationMs;
-		return MediaTimelineLooksStale(true, DurationMs, Timeline.m_LastUpdatedUtc100ns, NowUtc100ns);
+		Artist = TrimMediaText(std::move(Artist));
+		if(!Artist.empty())
+			return Artist;
+		AlbumArtist = TrimMediaText(std::move(AlbumArtist));
+		return AlbumArtist.empty() ? TrimMediaText(std::move(Subtitle)) : std::move(AlbumArtist);
 	}
+
+	using TSmtcTime = std::chrono::steady_clock::time_point;
+	constexpr auto SMTC_METADATA_RETRY_DELAY = std::chrono::milliseconds(150);
+
+	class CSmtcMetadataRecovery
+	{
+	public:
+		bool KeepCachedAfterFailure(TSmtcTime Now)
+		{
+			if(!m_FirstFailure)
+				m_FirstFailure = Now;
+			return ++m_Failures < 3 && Now - *m_FirstFailure < std::chrono::milliseconds(1200);
+		}
+
+		void Reset() { *this = {}; }
+
+	private:
+		std::optional<TSmtcTime> m_FirstFailure;
+		int m_Failures = 0;
+	};
 
 	enum class EMediaRequestStatus
 	{
@@ -98,11 +132,11 @@ namespace SystemMediaControls
 	};
 
 	template<typename TReadStatus, typename TStopRequested, typename TNow, typename TSleep>
-	bool WaitForMediaRequest(TReadStatus ReadStatus, TStopRequested StopRequested, TNow Now, TSleep Sleep)
+	bool WaitForMediaRequest(TReadStatus ReadStatus, TStopRequested StopRequested, TNow Now, TSleep Sleep, std::chrono::steady_clock::duration Budget = std::chrono::seconds(3))
 	{
 		using TDuration = std::chrono::steady_clock::duration;
 		constexpr auto PollInterval = std::chrono::duration_cast<TDuration>(std::chrono::milliseconds(20));
-		const auto Deadline = Now() + std::chrono::seconds(3);
+		const auto Deadline = Now() + Budget;
 		while(!StopRequested())
 		{
 			const auto Status = ReadStatus();
@@ -116,15 +150,124 @@ namespace SystemMediaControls
 		return false;
 	}
 
-	template<typename TPrepare>
-	void RefreshAlbumArt(std::string &PreparedKey, std::string NewKey, bool UploadFailed, TPrepare Prepare)
+	struct SAlbumArtKey
 	{
-		if(!UploadFailed && NewKey == PreparedKey)
-			return;
-		if(Prepare())
-			PreparedKey = std::move(NewKey);
-		else
-			PreparedKey.clear();
+		uint64_t m_SessionGeneration;
+		SMediaText m_Text;
+
+		bool operator==(const SAlbumArtKey &Other) const = default;
+	};
+
+	struct SAlbumArtFingerprint
+	{
+		size_t m_ByteCount;
+		uint64_t m_Hash;
+
+		bool operator==(const SAlbumArtFingerprint &Other) const = default;
+	};
+
+	inline SAlbumArtFingerprint AlbumArtFingerprint(std::span<const uint8_t> Pixels)
+	{
+		uint64_t Hash = 14695981039346656037ULL;
+		for(uint8_t Byte : Pixels)
+			Hash = (Hash ^ Byte) * 1099511628211ULL;
+		return {Pixels.size(), Hash};
+	}
+
+	enum class EAlbumArtProbeResult
+	{
+		PUBLISH,
+		UNCHANGED,
+		RETRY_MISSING,
+		RETRY_PREVIOUS,
+		NO_ART,
+	};
+
+	class CAlbumArtRefresh
+	{
+	public:
+		bool BeginTrack(SAlbumArtKey Key, TSmtcTime Now)
+		{
+			if(m_Key == Key)
+				return false;
+			m_Key = std::move(Key);
+			if(m_CurrentFingerprint)
+				m_PreviousFingerprint = std::exchange(m_CurrentFingerprint, std::nullopt);
+			m_Reload = false;
+			m_Pending = false;
+			m_NextProbe = Now;
+			RequestProbe(Now);
+			return true;
+		}
+
+		void RequestProbe(TSmtcTime Now, bool Reload = false)
+		{
+			if(!m_Key)
+				return;
+			m_Reload |= Reload;
+			if(!m_Pending)
+			{
+				m_Pending = true;
+				m_Deadline = Now + std::chrono::seconds(4);
+				m_Backoff = std::chrono::milliseconds(150);
+			}
+		}
+
+		TSmtcTime NextProbe() const { return m_Pending ? m_NextProbe : TSmtcTime::max(); }
+		bool ProbeDue(TSmtcTime Now) const { return Now >= NextProbe(); }
+
+		EAlbumArtProbeResult FinishProbe(TSmtcTime Now, std::optional<SAlbumArtFingerprint> Fingerprint)
+		{
+			const bool PreviousArt = Fingerprint && !m_CurrentFingerprint && Fingerprint == m_PreviousFingerprint;
+			if(Now < m_Deadline && (!Fingerprint || PreviousArt))
+			{
+				m_NextProbe = std::min(m_Deadline, Now + m_Backoff);
+				m_Backoff = std::min(m_Backoff * 2, std::chrono::milliseconds(750));
+				return PreviousArt ? EAlbumArtProbeResult::RETRY_PREVIOUS : EAlbumArtProbeResult::RETRY_MISSING;
+			}
+
+			m_Pending = false;
+			m_NextProbe = Now + std::chrono::milliseconds(150);
+			const bool Reload = std::exchange(m_Reload, false);
+			if(!Fingerprint)
+				return EAlbumArtProbeResult::NO_ART;
+			if(Fingerprint == m_CurrentFingerprint && !Reload)
+				return EAlbumArtProbeResult::UNCHANGED;
+			m_CurrentFingerprint = Fingerprint;
+			return EAlbumArtProbeResult::PUBLISH;
+		}
+
+	private:
+		std::optional<SAlbumArtKey> m_Key;
+		std::optional<SAlbumArtFingerprint> m_PreviousFingerprint;
+		std::optional<SAlbumArtFingerprint> m_CurrentFingerprint;
+		TSmtcTime m_Deadline{};
+		TSmtcTime m_NextProbe{};
+		std::chrono::milliseconds m_Backoff{};
+		bool m_Pending = false;
+		bool m_Reload = false;
+	};
+
+	using TAlbumArtTextures = std::array<IGraphics::CTextureHandle, 2>;
+
+	inline TAlbumArtTextures RetireAlbumArtTextures(TAlbumArtTextures Current, TAlbumArtTextures &Outgoing)
+	{
+		if(!Current[0].IsValid() && !Current[1].IsValid())
+			return {};
+		return std::exchange(Outgoing, Current);
+	}
+
+	struct SAlbumArtCrop
+	{
+		uint32_t m_X;
+		uint32_t m_Y;
+		uint32_t m_Size;
+	};
+
+	constexpr SAlbumArtCrop AlbumArtCenterCrop(uint32_t Width, uint32_t Height)
+	{
+		const uint32_t Side = std::min(Width, Height);
+		return {(Width - Side) / 2, (Height - Side) / 2, Side};
 	}
 
 	inline bool AnyMediaSourceEnabled(bool SmtcEnabled, bool NeteaseHookEnabled)
@@ -358,6 +501,7 @@ public:
 		EPlaybackState m_PlaybackState = EPlaybackState::Unknown;
 		bool m_Playing = false;
 		char m_aSourceAppId[128] = {};
+		uint64_t m_SessionGeneration = 0;
 		char m_aTitle[128] = {};
 		char m_aArtist[128] = {};
 		char m_aAlbum[128] = {};
@@ -366,6 +510,7 @@ public:
 		int64_t m_PositionUpdatedTick = 0;
 		uint64_t m_TimelineGeneration = 0;
 		double m_PlaybackRate = 1.0;
+		uint64_t m_AlbumArtGeneration = 0;
 		IGraphics::CTextureHandle m_AlbumArt;
 		IGraphics::CTextureHandle m_AlbumArtCircular;
 		SystemMediaControls::SAlbumArtGradient m_AlbumArtGradient{};
@@ -418,6 +563,9 @@ private:
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
 	// 主线程发布开关快照；先析构 worker，再结束后台读取的原子值寿命。
 	std::atomic_bool m_BackendEnabled{false};
+#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	uint64_t m_AlbumArtGeneration = 0;
+#endif
 	CQmMediaWorker m_Worker;
 
 	void EnsureBackendStarted() noexcept;

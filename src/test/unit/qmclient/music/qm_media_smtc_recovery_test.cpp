@@ -1,6 +1,7 @@
 #include <game/client/components/system_media_controls.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 #include <chrono>
 #include <cstdint>
@@ -12,6 +13,12 @@ namespace
 {
 	using namespace std::chrono_literals;
 	using SystemMediaControls::EMediaRequestStatus;
+
+	class CHandleFactory : public CIconBenchmarkGraphics
+	{
+	public:
+		using IGraphics::CreateTextureHandle;
+	};
 
 	struct SMediaPoll
 	{
@@ -76,51 +83,193 @@ TEST(QmMediaSmtcRecovery, CompletionDuringPollingReturnsBeforeTheDeadline)
 	EXPECT_LT(Time.time_since_epoch(), 1s);
 }
 
-TEST(QmMediaSmtcRecovery, PreservesStaleSelectionAcrossTheFullNativeTimelineRange)
+TEST(QmMediaSmtcRecovery, ProjectsNearEndAcrossTheFullNativeTimelineRange)
 {
-	constexpr int64_t NOW = 100'000'000'000LL;
-	SystemMediaControls::STimelineProperties Timeline;
-	Timeline.m_Start100ns = std::numeric_limits<int64_t>::min();
-	Timeline.m_End100ns = std::numeric_limits<int64_t>::max();
-	Timeline.m_LastUpdatedUtc100ns = NOW - 6 * SystemMediaControls::HUNDRED_NS_PER_SECOND;
-	EXPECT_TRUE(SystemMediaControls::MediaTimelineLooksStale(Timeline, NOW));
-
+	using namespace SystemMediaControls;
+	constexpr int64_t Now = 100'000'000'000LL;
+	STimelineProperties Timeline{
+		std::numeric_limits<int64_t>::min(),
+		std::numeric_limits<int64_t>::max(),
+		0,
+		Now - 6 * HUNDRED_NS_PER_SECOND,
+	};
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, 1.0));
+	Timeline.m_Position100ns = Timeline.m_End100ns;
+	EXPECT_TRUE(MediaTimelineLooksStale(Timeline, Now, 1.0));
 	std::swap(Timeline.m_Start100ns, Timeline.m_End100ns);
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(Timeline, NOW));
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, 1.0));
 }
 
-TEST(QmMediaSmtcRecovery, FutureUpdateCannotBeAnOldPlayingSession)
+TEST(QmMediaSmtcRecovery, InvalidTimelineStampOrRateCannotDemotePlaying)
 {
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(true, 10'000, 1, std::numeric_limits<int64_t>::min()));
+	using namespace SystemMediaControls;
+	constexpr int64_t Now = 100'000'000'000LL;
+	STimelineProperties Timeline{0, 10 * HUNDRED_NS_PER_SECOND, 10 * HUNDRED_NS_PER_SECOND, Now + 1};
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, 1.0));
+	Timeline.m_LastUpdatedUtc100ns = 0;
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, 1.0));
+	Timeline.m_LastUpdatedUtc100ns = Now - 6 * HUNDRED_NS_PER_SECOND;
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, 0.0));
+	EXPECT_FALSE(MediaTimelineLooksStale(Timeline, Now, std::numeric_limits<double>::infinity()));
 }
 
-TEST(QmMediaSmtcRecovery, FailedCoverPreparationCanRetryTheSameTrack)
+TEST(QmMediaSmtcRecovery, TrimsUnicodeWhitespaceAndUsesAlbumArtistBeforeSubtitle)
 {
-	std::string PreparedKey = "previous";
-	int Reads = 0;
-	auto Prepare = [&] { return ++Reads == 2; };
-
-	SystemMediaControls::RefreshAlbumArt(PreparedKey, "next", false, Prepare);
-	EXPECT_TRUE(PreparedKey.empty());
-	EXPECT_EQ(Reads, 1);
-
-	SystemMediaControls::RefreshAlbumArt(PreparedKey, "next", false, Prepare);
-	EXPECT_EQ(PreparedKey, "next");
-	EXPECT_EQ(Reads, 2);
-
-	SystemMediaControls::RefreshAlbumArt(PreparedKey, "next", false, Prepare);
-	EXPECT_EQ(PreparedKey, "next");
-	EXPECT_EQ(Reads, 2);
+	using namespace SystemMediaControls;
+	EXPECT_EQ(TrimMediaText(" \t　A Theme　\n"), "A Theme");
+	EXPECT_EQ(TrimMediaText("\r\n　"), "");
+	EXPECT_EQ(SelectMediaArtist(" Artist ", "Album Artist", "Subtitle"), "Artist");
+	EXPECT_EQ(SelectMediaArtist("　", " Album Artist ", "Subtitle"), "Album Artist");
+	EXPECT_EQ(SelectMediaArtist("", "\t", " Subtitle "), "Subtitle");
 }
 
-TEST(QmMediaSmtcRecovery, FailedUploadReloadsThePreviouslyPreparedCover)
+TEST(QmMediaSmtcRecovery, TransientMetadataFailureKeepsLastGoodMetadata)
 {
-	std::string PreparedKey = "same track";
-	int Reads = 0;
-	SystemMediaControls::RefreshAlbumArt(PreparedKey, "same track", true, [&] {
-		++Reads;
-		return true;
-	});
-	EXPECT_EQ(PreparedKey, "same track");
-	EXPECT_EQ(Reads, 1);
+	SystemMediaControls::CSmtcMetadataRecovery Recovery;
+	const std::chrono::steady_clock::time_point Now{};
+	EXPECT_TRUE(Recovery.KeepCachedAfterFailure(Now));
+	Recovery.Reset();
+	EXPECT_TRUE(Recovery.KeepCachedAfterFailure(Now + 50ms));
+	EXPECT_TRUE(Recovery.KeepCachedAfterFailure(Now + 200ms));
+	EXPECT_FALSE(Recovery.KeepCachedAfterFailure(Now + 350ms));
+}
+
+TEST(QmMediaSmtcRecovery, MetadataGraceAlsoExpiresAfterAWait)
+{
+	SystemMediaControls::CSmtcMetadataRecovery Recovery;
+	const std::chrono::steady_clock::time_point Now{};
+	EXPECT_TRUE(Recovery.KeepCachedAfterFailure(Now));
+	EXPECT_FALSE(Recovery.KeepCachedAfterFailure(Now + 2s));
+}
+
+TEST(QmMediaSmtcRecovery, MissingThumbnailRetriesAndCanArriveLate)
+{
+	using namespace SystemMediaControls;
+	constexpr SAlbumArtFingerprint Art{16, 0x123};
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+
+	EXPECT_TRUE(Refresh.BeginTrack({1, {"Track", "Artist", "Album"}}, Now));
+	EXPECT_TRUE(Refresh.ProbeDue(Now));
+	EXPECT_EQ(Refresh.FinishProbe(Now, std::nullopt), EAlbumArtProbeResult::RETRY_MISSING);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 10ms));
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 300ms));
+	EXPECT_EQ(Refresh.FinishProbe(Now + 300ms, Art), EAlbumArtProbeResult::PUBLISH);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 1s));
+}
+
+TEST(QmMediaSmtcRecovery, ExpiredThumbnailWindowCanReopenOnMediaEvent)
+{
+	using namespace SystemMediaControls;
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+	Refresh.BeginTrack({1, {"Track", "", ""}}, Now);
+	EXPECT_EQ(Refresh.FinishProbe(Now + 4s, std::nullopt), EAlbumArtProbeResult::NO_ART);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 10s));
+	Refresh.RequestProbe(Now + 10s);
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 10s));
+	EXPECT_EQ(Refresh.FinishProbe(Now + 10s, SAlbumArtFingerprint{16, 0x123}), EAlbumArtProbeResult::PUBLISH);
+}
+
+TEST(QmMediaSmtcRecovery, PreviousTrackFingerprintDoesNotLockInTheNewTrack)
+{
+	using namespace SystemMediaControls;
+	constexpr SAlbumArtFingerprint OldArt{16, 0x123};
+	constexpr SAlbumArtFingerprint NewArt{16, 0x456};
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+
+	Refresh.BeginTrack({1, {"First", "Artist", "Album"}}, Now);
+	ASSERT_EQ(Refresh.FinishProbe(Now, OldArt), EAlbumArtProbeResult::PUBLISH);
+	Refresh.BeginTrack({1, {"Next", "Artist", "Album"}}, Now + 1s);
+	EXPECT_EQ(Refresh.FinishProbe(Now + 1s, OldArt), EAlbumArtProbeResult::RETRY_PREVIOUS);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 1010ms));
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 1300ms));
+	EXPECT_EQ(Refresh.FinishProbe(Now + 1300ms, NewArt), EAlbumArtProbeResult::PUBLISH);
+}
+
+TEST(QmMediaSmtcRecovery, SharedAlbumCoverCanBeAcceptedAfterTheRetryWindow)
+{
+	using namespace SystemMediaControls;
+	constexpr SAlbumArtFingerprint Art{16, 0x123};
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+
+	Refresh.BeginTrack({1, {"First", "Artist", "Album"}}, Now);
+	ASSERT_EQ(Refresh.FinishProbe(Now, Art), EAlbumArtProbeResult::PUBLISH);
+	Refresh.BeginTrack({1, {"Next", "Artist", "Album"}}, Now + 1s);
+	EXPECT_EQ(Refresh.FinishProbe(Now + 1s, Art), EAlbumArtProbeResult::RETRY_PREVIOUS);
+	EXPECT_EQ(Refresh.FinishProbe(Now + 5s, Art), EAlbumArtProbeResult::PUBLISH);
+	EXPECT_FALSE(Refresh.ProbeDue(Now + 6s));
+}
+
+TEST(QmMediaSmtcRecovery, AlbumArtKeySeparatesIdenticalMetadataAcrossSessions)
+{
+	using namespace SystemMediaControls;
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+	const SMediaText Text{"Track", "Artist", "Album"};
+	ASSERT_TRUE(Refresh.BeginTrack({1, Text}, Now));
+	EXPECT_FALSE(Refresh.BeginTrack({1, Text}, Now));
+	EXPECT_TRUE(Refresh.BeginTrack({2, Text}, Now));
+	EXPECT_TRUE(Refresh.ProbeDue(Now));
+}
+
+TEST(QmMediaSmtcRecovery, RetainsOutgoingTexturesAcrossAnEmptyCoverAndItsLateReplacement)
+{
+	using namespace SystemMediaControls;
+	CHandleFactory Graphics;
+	const TAlbumArtTextures First{Graphics.CreateTextureHandle(1, 1), Graphics.CreateTextureHandle(2, 1)};
+	const TAlbumArtTextures Second{Graphics.CreateTextureHandle(3, 1), Graphics.CreateTextureHandle(4, 1)};
+	TAlbumArtTextures Outgoing{};
+
+	EXPECT_FALSE(RetireAlbumArtTextures(First, Outgoing)[1].IsValid());
+	EXPECT_EQ(Outgoing[1].Id(), 2);
+	EXPECT_FALSE(RetireAlbumArtTextures({}, Outgoing)[1].IsValid());
+	EXPECT_EQ(Outgoing[1].Id(), 2);
+
+	const auto Evicted = RetireAlbumArtTextures(Second, Outgoing);
+	EXPECT_EQ(Evicted[0].Id(), 1);
+	EXPECT_EQ(Evicted[1].Id(), 2);
+	EXPECT_EQ(Outgoing[0].Id(), 3);
+	EXPECT_EQ(Outgoing[1].Id(), 4);
+}
+
+TEST(QmMediaSmtcRecovery, ResourceResetCanRepublishAnUnchangedCover)
+{
+	using namespace SystemMediaControls;
+	constexpr SAlbumArtFingerprint Art{16, 0x123};
+	const std::chrono::steady_clock::time_point Now{};
+	CAlbumArtRefresh Refresh;
+	Refresh.BeginTrack({1, {"Track", "", ""}}, Now);
+	ASSERT_EQ(Refresh.FinishProbe(Now, Art), EAlbumArtProbeResult::PUBLISH);
+	Refresh.RequestProbe(Now + 1s);
+	EXPECT_EQ(Refresh.FinishProbe(Now + 1s, Art), EAlbumArtProbeResult::UNCHANGED);
+	Refresh.RequestProbe(Now + 2s, true);
+	EXPECT_TRUE(Refresh.ProbeDue(Now + 2s));
+	EXPECT_EQ(Refresh.FinishProbe(Now + 2s, Art), EAlbumArtProbeResult::PUBLISH);
+}
+
+TEST(QmMediaSmtcRecovery, CoverFingerprintChangesWithDecodedPixels)
+{
+	const uint8_t aBefore[] = {255, 0, 0, 255};
+	const uint8_t aUnchanged[] = {255, 0, 0, 255};
+	const uint8_t aAfter[] = {254, 0, 0, 255};
+	EXPECT_EQ(SystemMediaControls::AlbumArtFingerprint(aBefore), SystemMediaControls::AlbumArtFingerprint(aUnchanged));
+	EXPECT_NE(SystemMediaControls::AlbumArtFingerprint(aBefore), SystemMediaControls::AlbumArtFingerprint(aAfter));
+}
+
+TEST(QmMediaSmtcRecovery, WideAndTallThumbnailsAreCenterCropped)
+{
+	using namespace SystemMediaControls;
+	constexpr SAlbumArtCrop Wide = AlbumArtCenterCrop(256, 144);
+	EXPECT_EQ(Wide.m_X, 56u);
+	EXPECT_EQ(Wide.m_Y, 0u);
+	EXPECT_EQ(Wide.m_Size, 144u);
+	constexpr SAlbumArtCrop Tall = AlbumArtCenterCrop(143, 256);
+	EXPECT_EQ(Tall.m_X, 0u);
+	EXPECT_EQ(Tall.m_Y, 56u);
+	EXPECT_EQ(Tall.m_Size, 143u);
+	EXPECT_EQ(AlbumArtCenterCrop(128, 128).m_Size, 128u);
+	EXPECT_EQ(AlbumArtCenterCrop(0, 160).m_Size, 0u);
 }

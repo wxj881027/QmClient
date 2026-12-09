@@ -5,11 +5,13 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 namespace
 {
 	int Priority(SystemMediaControls::ESessionActivity Activity)
 	{
-		return SystemMediaControls::SessionActivityPriority(Activity);
+		return SystemMediaControls::SessionActivityPriority(Activity, true);
 	}
 }
 
@@ -44,19 +46,51 @@ TEST(QmMediaSessionPick, EmptySessionListHasNoSelection)
 	EXPECT_EQ(SystemMediaControls::PickMediaSession(nullptr, 0, -1), -1);
 }
 
-TEST(QmMediaSessionPick, StaleTimelineDemotesFakePlaying)
+TEST(QmMediaSessionPick, CurrentSessionMayAppearAfterTheFirstEightCandidates)
 {
+	std::array<int, 12> aPriorities;
+	aPriorities.fill(Priority(SystemMediaControls::ESessionActivity::PLAYING));
+	EXPECT_EQ(SystemMediaControls::PickMediaSession(aPriorities.data(), aPriorities.size(), 11), 11);
+}
+
+TEST(QmMediaSessionPick, TabsWithTheSameAppIdHaveDistinctSessions)
+{
+	int FirstTab;
+	int SecondTab;
+	EXPECT_TRUE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &FirstTab, "Chrome"));
+	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &SecondTab, "Chrome"));
+	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(&FirstTab, "Chrome", &FirstTab, "Edge"));
+	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(&FirstTab, "", &FirstTab, "Chrome"));
+	EXPECT_FALSE(SystemMediaControls::SameSmtcSession(nullptr, "Chrome", nullptr, "Chrome"));
+}
+
+TEST(QmMediaSessionPick, RejectsClosedAndEmptyStoppedSessions)
+{
+	using Activity = SystemMediaControls::ESessionActivity;
+	const int aPriorities[] = {
+		SystemMediaControls::SessionActivityPriority(Activity::STOPPED, false),
+		SystemMediaControls::SessionActivityPriority(Activity::CLOSED, true),
+	};
+	EXPECT_EQ(SystemMediaControls::PickMediaSession(aPriorities, 2, 1), -1);
+}
+
+TEST(QmMediaSessionPick, PlayerStillWithinTrackRemainsPreferredWithoutTimelineEvents)
+{
+	using namespace SystemMediaControls;
 	constexpr int64_t Now = 100'000'000'000LL;
-	// 时间单位是 100ns：1 秒 = 10'000'000。
-	constexpr int64_t TwoSeconds = 20'000'000LL;
-	constexpr int64_t SixSeconds = 60'000'000LL;
-	// 正常播放：位置刚更新过。
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(true, 180'000, Now - TwoSeconds, Now));
-	// 状态说在播，但六秒没更新过位置（视频早停了）。
-	EXPECT_TRUE(SystemMediaControls::MediaTimelineLooksStale(true, 180'000, Now - SixSeconds, Now));
-	// 没有明确时长（直播/未知）不做判断；暂停状态也不该被误判。
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(true, 0, Now - SixSeconds, Now));
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(false, 180'000, Now - SixSeconds, Now));
-	// 播放器没填 LastUpdatedTime（=0）算「没上报」，不能当成停住了。
-	EXPECT_FALSE(SystemMediaControls::MediaTimelineLooksStale(true, 180'000, 0, Now));
+	constexpr STimelineProperties Timeline{0, 180 * HUNDRED_NS_PER_SECOND, 20 * HUNDRED_NS_PER_SECOND, Now - 60 * HUNDRED_NS_PER_SECOND};
+	const int aPriorities[] = {Priority(ESessionActivity::PAUSED), Priority(SmtcPlayingActivity(Timeline, Now, 1.0))};
+	EXPECT_EQ(PickMediaSession(aPriorities, 2, 0), 1);
+}
+
+TEST(QmMediaSessionPick, ProjectsToEndUsingPlaybackRateAndAllowingGrace)
+{
+	using namespace SystemMediaControls;
+	constexpr int64_t Now = 100'000'000'000LL;
+	constexpr int64_t Second = HUNDRED_NS_PER_SECOND;
+	constexpr STimelineProperties Timeline{10 * Second, 190 * Second, 188 * Second, Now - 4 * Second};
+
+	EXPECT_EQ(SmtcPlayingActivity(Timeline, Now, 1.0), ESessionActivity::PLAYING);
+	EXPECT_EQ(SmtcPlayingActivity(Timeline, Now, 2.0), ESessionActivity::PAUSED);
+	EXPECT_EQ(SmtcPlayingActivity({}, Now, 1.0), ESessionActivity::PLAYING);
 }

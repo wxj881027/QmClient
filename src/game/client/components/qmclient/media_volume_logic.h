@@ -10,13 +10,17 @@
 namespace QmMediaVolume
 {
 
-	inline bool SameIdentity(std::string_view Left, std::string_view Right)
+	inline bool SameIdentity(std::string_view Left, std::string_view Right, bool Path = false)
 	{
 		if(Left.empty() || Left.size() != Right.size())
 			return false;
-		const auto Lower = [](unsigned char Character) { return Character >= 'A' && Character <= 'Z' ? Character + ('a' - 'A') : Character; };
+		const auto Normalize = [Path](unsigned char Character) {
+			if(Path && Character == '\\')
+				return static_cast<int>('/');
+			return Character >= 'A' && Character <= 'Z' ? Character + ('a' - 'A') : Character;
+		};
 		for(size_t Index = 0; Index < Left.size(); ++Index)
-			if(Lower(Left[Index]) != Lower(Right[Index]))
+			if(Normalize(Left[Index]) != Normalize(Right[Index]))
 				return false;
 		return true;
 	}
@@ -25,10 +29,26 @@ namespace QmMediaVolume
 	{
 		if(SameIdentity(Source, AppId))
 			return true;
-		// 传统播放器常用完整 exe 名作为 SMTC 身份；不做子串或模糊匹配。
-		const size_t Separator = Executable.find_last_of("/\\");
-		const std::string_view File = Separator == std::string_view::npos ? Executable : Executable.substr(Separator + 1);
-		return File.size() > 4 && SameIdentity(File.substr(File.size() - 4), ".exe") && SameIdentity(Source, File);
+		if(Source.find('!') != std::string_view::npos)
+			return false;
+
+		// SMTC 可以上报文件名或完整路径。显式路径必须与进程路径相同。
+		constexpr std::string_view SEPARATORS = "/\\";
+		const bool SourceIsPath = Source.find_first_of(SEPARATORS) != std::string_view::npos;
+		if(!SourceIsPath)
+		{
+			const size_t Separator = Executable.find_last_of(SEPARATORS);
+			if(Separator != std::string_view::npos)
+				Executable.remove_prefix(Separator + 1);
+		}
+		const auto HasExeSuffix = [](std::string_view Name) {
+			return Name.size() > 4 && SameIdentity(Name.substr(Name.size() - 4), ".exe");
+		};
+		if(!HasExeSuffix(Executable))
+			return false;
+		if(!HasExeSuffix(Source))
+			Executable.remove_suffix(4);
+		return SameIdentity(Source, Executable, SourceIsPath);
 	}
 
 	struct SRequest
