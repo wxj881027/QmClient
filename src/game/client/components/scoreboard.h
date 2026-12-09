@@ -227,13 +227,7 @@ inline CUIRect ScoreboardSoundInfoRect(const CUIRect &Screen, const CUIRect &Anc
 
 class CScoreboard : public CComponent
 {
-	struct CScoreboardRenderState
-	{
-		int m_CurrentDDTeamSize;
-
-		CScoreboardRenderState() :
-			m_CurrentDDTeamSize(0) {}
-	};
+	struct CScoreboardRenderState;
 	struct CScoreboardPlayerRow
 	{
 		const CNetObj_PlayerInfo *m_pInfo = nullptr;

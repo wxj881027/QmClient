@@ -50,6 +50,7 @@ namespace
 	// 记分板未打开时每帧预热的 Axiom 分数条数：够让打开时立刻有数据，又不会无谓刷接口。
 	constexpr int AXIOM_SCOREBOARD_PREFETCH_BUDGET = 12;
 	static constexpr const char *TIME_WIDTH_TEXT = "00:00:00";
+	constexpr float SCOREBOARD_HEADLINE_FONT_SIZE = 11.0f;
 	constexpr char DEAD_TEE_TEXTURE_PATH[] = "deadtee.png";
 	static constexpr ColorRGBA TEAM_RED_TITLE_COLOR(0.975f, 0.17f, 0.17f);
 	static constexpr ColorRGBA TEAM_BLUE_TITLE_COLOR(0.17f, 0.46f, 0.975f);
@@ -1394,6 +1395,15 @@ void CScoreboard::RenderTeamModeIcons(float x, float y, float IconSize, const SQ
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
+struct CScoreboard::CScoreboardRenderState
+{
+	int m_CurrentDDTeamSize = 0;
+	EQmScoreboardStatsColumn m_StatsColumn = EQmScoreboardStatsColumn::NONE;
+	const char *m_pStatsLabel = nullptr;
+	float m_StatsLabelWidth = 0.0f;
+	float m_StatsLength = 0.0f;
+};
+
 void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart, int CountEnd, const CScoreboardPlayerRowPlan &Plan, CScoreboardRenderState &State, bool Scroll, int NumPlayersForSize)
 {
 	dbg_assert(Team == TEAM_RED || Team == TEAM_BLUE, "Team invalid");
@@ -1402,11 +1412,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const CNetObj_GameData *pGameDataObj = GameClient()->m_Snap.m_pGameDataObj;
 	const auto ScoreColumn = GameClient()->m_Snap.m_ScoreColumn;
 	const int NumPlayers = Scroll ? 16 : (NumPlayersForSize >= 0 ? NumPlayersForSize : CountEnd - CountStart);
-	const bool LowScoreboardWidth = Scoreboard.w < 350.0f;
-	const bool ShowPlaytime = g_Config.m_QmScoreboardPlaytime != 0;
-	// 积分视图在 Axiom 服显示当前模式分数，游玩时间独立使用 DDStats。
-	const bool AxiomScoreColumn = !ShowPlaytime && HasQmAxiomScoreMode();
-	const bool ShowStatistics = ShowPlaytime || AxiomScoreColumn || g_Config.m_QmScoreboardPoints != 0;
+	const bool ShowStatistics = State.m_StatsColumn != EQmScoreboardStatsColumn::NONE;
 	const float ContentAlpha = m_AnimContentAlpha;
 	const ColorRGBA BaseTextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha);
 	const ColorRGBA BaseOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(ContentAlpha);
@@ -1432,8 +1438,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	}
 
 	// calculate measurements
-	constexpr float HeadlineFontsize = 11.0f;
-	const CUIRect PlayerRows = ScoreboardPlayerRowsRect(Scoreboard, HeadlineFontsize * 2.0f);
+	const CUIRect PlayerRows = ScoreboardPlayerRowsRect(Scoreboard, SCOREBOARD_HEADLINE_FONT_SIZE * 2.0f);
 	// 按原分列容量规划密度，短末列不能因实际人数少而放大字号。
 	const float TeamBottomPadding = EndRow > FirstRow ? QmScoreboardTeamBottomPadding(Plan.m_aRows[EndRow - 1].m_DDTeam) : 0.0f;
 	const SQmScoreboardRowMetrics RowMetrics = QmScoreboardRowMetrics(maximum(0.0f, PlayerRows.h - TeamBottomPadding), NumPlayers, NumTeamLabels, NumTeamModeLabels, Scroll);
@@ -1478,9 +1483,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const bool ShowClientBrand = RowDetail.m_ShowClientBrand && g_Config.m_QmClientShowBadge;
 	const float ClientBrandLength = ShowClientBrand ? maximum(TextRender()->TextWidth(FontSize, "Qm"), TextRender()->TextWidth(FontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
 	const float ClientBrandOffset = Scoreboard.x + QmScoreboardRowInsetX;
-	const float ScoreOffset = Scoreboard.x + 20.0f + ClientBrandLength;
-	// 0.6 服务器带毫秒完赛数据时，时间列要为「.000」留出宽度；
-	// 小数按 0.7 倍字号绘制，与 RenderTime 的排版一致。
+	const float ScoreOffset = ClientBrandOffset + ClientBrandLength;
 	const bool MillisecondScore = GameClient()->m_Snap.m_ScoreMode.UseFinishFields(GameClient()->m_ReceivedDDNetPlayer, GameClient()->m_ReceivedDDNetPlayerFinishTimes);
 	const bool TrueMilliseconds = GameClient()->m_ReceivedDDNetPlayerFinishTimesMillis;
 	const bool ShowTimes = ScoreColumn != scoreboard_score::EColumn::SCORE;
@@ -1494,16 +1497,16 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	float ScoreLength = TextRender()->TextWidth(FontSize, ShowTimes ? TIME_WIDTH_TEXT : "99999");
 	if(ShowTimes && MillisecondScore && !GameClient()->m_Snap.m_ScoreMode.m_Race7)
 	{
+		const float MinutesLength = TextRender()->TextWidth(FontSize, "00:00");
+		// 小数按 CUi::RenderTime 的 0.7 倍字号测量。
 		const float MillisLength = TextRender()->TextWidth(FontSize * 0.7f, TrueMilliseconds ? ".000" : ".00");
-		// 小数块与秒数有意少量重叠，避免视觉断裂（见 CUi::RenderTime 的 FractionKern）。
-		ScoreLength += MillisLength * 0.65f;
+		ScoreLength = QmScoreboardTimeColumnWidth(ScoreLength, MinutesLength, MillisLength, TrueMilliseconds);
 	}
-	ScoreLength = maximum(ScoreLength, TextRender()->TextWidth(HeadlineFontsize, pScore));
-	// 统计列复用积分位置，并为带单位的表头预留宽度。
-	const char *pStatsLabel = ShowPlaytime ? Localize("Playtime (h)") : (AxiomScoreColumn ? QmAxiomModeName(m_QmAxiomScoreModeFrame) : Localize("Points"));
-	const float StatsLength = ShowStatistics ? maximum(TextRender()->TextWidth(FontSize, LowScoreboardWidth ? "99999" : "999999"), TextRender()->TextWidth(HeadlineFontsize, pStatsLabel)) : 0.0f;
-	const float StatsOffset = ScoreOffset + ScoreLength + 10.0f;
-	const float TeeOffset = ShowStatistics ? (StatsOffset + StatsLength + 10.0f) : (ScoreOffset + ScoreLength + 10.0f);
+	const float ScoreLabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pScore);
+	ScoreLength = maximum(ScoreLength, ScoreLabelWidth);
+	const float StatsLength = State.m_StatsLength;
+	const float StatsOffset = ScoreOffset + ScoreLength + ui_token::spacing::SM;
+	const float TeeOffset = ShowStatistics ? StatsOffset + StatsLength + ui_token::spacing::SM : StatsOffset;
 	const float TeeLength = 60.0f * TeeSizeMod;
 	const float NameOffset = TeeOffset + TeeLength;
 	const float CountryFlagSize = TeeSizeMod * 5.0f;
@@ -1511,35 +1514,47 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	constexpr float PingLength = 27.5f;
 	const float PingOffset = Scoreboard.x + Scoreboard.w - PingLength - QmScoreboardRowInsetX;
 	const float CountryOffset = RowDetail.m_ShowCountry ? PingOffset - CountryLength : PingOffset;
-	float NameLength = RowDetail.m_ShowClan ? (LowScoreboardWidth ? 90.0f : 150.0f) - TeeLength : maximum(0.0f, PingOffset - NameOffset - 5.0f);
-	if(RowDetail.m_ShowClan)
-	{
-		// 分列后单列更窄：名字与 clan 之间至少留出 5px，剩余宽度按 7:3 分给名字和 clan。
-		constexpr float MinMiddleGap = 5.0f;
-		const float AvailableMiddle = CountryOffset - NameOffset;
-		if(NameLength + MinMiddleGap > AvailableMiddle)
-			NameLength = maximum(0.0f, (AvailableMiddle - MinMiddleGap) * 0.7f);
-	}
-	const float ClanOffset = NameOffset + NameLength + 2.5f;
-	const float ClanLength = maximum(0.0f, CountryOffset - ClanOffset - 2.5f);
+	const char *pClanLabel = RowDetail.m_ShowClan ? Localize("Clan") : "";
+	const float ClanHeaderWidth = RowDetail.m_ShowClan ? TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pClanLabel) : 0.0f;
+	const auto Middle = QmScoreboardResolveMiddleColumns(CountryOffset - NameOffset, FontSize, ClanHeaderWidth, RowDetail.m_ShowClan);
+	const float NameLength = Middle.m_NameLength;
+	const float ClanOffset = NameOffset + Middle.m_ClanOffsetDelta;
+	const float ClanLength = Middle.m_ClanLength;
+	constexpr int MiddleTextFlags = TEXTFLAG_ELLIPSIS_AT_END | TEXTFLAG_STOP_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
 
 	// render headlines
 	CUIRect Headline;
-	Scoreboard.HSplitTop(HeadlineFontsize * 2.0f, &Headline, nullptr);
-	const float HeadlineY = Headline.y + Headline.h / 2.0f - HeadlineFontsize / 2.0f;
-	TextRender()->Text(ScoreOffset + ScoreLength - TextRender()->TextWidth(HeadlineFontsize, pScore), HeadlineY, HeadlineFontsize, pScore);
+	Scoreboard.HSplitTop(SCOREBOARD_HEADLINE_FONT_SIZE * 2.0f, &Headline, nullptr);
+	const float HeadlineY = Headline.y + Headline.h / 2.0f - SCOREBOARD_HEADLINE_FONT_SIZE / 2.0f;
+	TextRender()->Text(ScoreOffset + ScoreLength - ScoreLabelWidth, HeadlineY, SCOREBOARD_HEADLINE_FONT_SIZE, pScore);
 	if(ShowStatistics)
 	{
-		TextRender()->Text(StatsOffset + StatsLength - TextRender()->TextWidth(HeadlineFontsize, pStatsLabel), HeadlineY, HeadlineFontsize, pStatsLabel);
+		TextRender()->Text(StatsOffset + StatsLength - State.m_StatsLabelWidth, HeadlineY, SCOREBOARD_HEADLINE_FONT_SIZE, State.m_pStatsLabel);
 	}
-	TextRender()->Text(NameOffset, HeadlineY, HeadlineFontsize, Localize("Name"));
-	if(RowDetail.m_ShowClan)
+	if(NameLength > 0.0f)
 	{
-		const char *pClanLabel = Localize("Clan");
-		TextRender()->Text(ClanOffset + (ClanLength - TextRender()->TextWidth(HeadlineFontsize, pClanLabel)) / 2.0f, HeadlineY, HeadlineFontsize, pClanLabel);
+		CTextCursor Cursor;
+		Cursor.SetPosition(vec2(NameOffset, HeadlineY));
+		Cursor.m_FontSize = SCOREBOARD_HEADLINE_FONT_SIZE;
+		Cursor.m_Flags |= MiddleTextFlags;
+		Cursor.m_LineWidth = NameLength;
+		TextRender()->TextEx(&Cursor, Localize("Name"));
+	}
+	if(ClanLength > 0.0f)
+	{
+		float LabelWidth = ClanHeaderWidth;
+		if(LabelWidth > ClanLength)
+			LabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pClanLabel, -1, ClanLength, MiddleTextFlags);
+		const float LabelInset = maximum(0.0f, (ClanLength - LabelWidth) * 0.5f);
+		CTextCursor Cursor;
+		Cursor.SetPosition(vec2(ClanOffset + LabelInset, HeadlineY));
+		Cursor.m_FontSize = SCOREBOARD_HEADLINE_FONT_SIZE;
+		Cursor.m_Flags |= MiddleTextFlags;
+		Cursor.m_LineWidth = ClanLength - LabelInset;
+		TextRender()->TextEx(&Cursor, pClanLabel);
 	}
 	const char *pPingLabel = Localize("Ping");
-	TextRender()->Text(PingOffset + PingLength - TextRender()->TextWidth(HeadlineFontsize, pPingLabel), HeadlineY, HeadlineFontsize, pPingLabel);
+	TextRender()->Text(PingOffset + PingLength - TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, pPingLabel), HeadlineY, SCOREBOARD_HEADLINE_FONT_SIZE, pPingLabel);
 
 	const CUIRect &RowsViewport = Scroll ? ScrollViewport : PlayerRows;
 	Scoreboard = RowsViewport;
@@ -1777,7 +1792,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		if(ShowStatistics)
 		{
 			char aPointsValue[32];
-			if(ShowPlaytime)
+			if(State.m_StatsColumn == EQmScoreboardStatsColumn::PLAYTIME)
 			{
 				if(HideIdentity)
 					aPointsValue[0] = '\0';
@@ -1797,7 +1812,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					}
 				}
 			}
-			else if(AxiomScoreColumn)
+			else if(State.m_StatsColumn == EQmScoreboardStatsColumn::AXIOM)
 			{
 				// 隐藏主播身份的玩家不暴露 Axiom 分数。
 				const bool PointsVisible = !HideIdentity && !GameClient()->ShouldHideStreamerIdentity(ClientId);
@@ -1882,11 +1897,12 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 
 		// name
+		if(NameLength > 0.0f)
 		{
 			CTextCursor Cursor;
 			Cursor.SetPosition(vec2(NameOffset, TextY));
 			Cursor.m_FontSize = FontSize;
-			Cursor.m_Flags |= TEXTFLAG_ELLIPSIS_AT_END;
+			Cursor.m_Flags |= MiddleTextFlags;
 			Cursor.m_LineWidth = NameLength;
 			ColorRGBA NameColor = TextColor;
 			if(ClientData.m_AuthLevel)
@@ -1949,7 +1965,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 
 		// clan
-		if(RowDetail.m_ShowClan)
+		if(ClanLength > 0.0f)
 		{
 			const char *pClanName = aClanBuf;
 			if(IsSameClan)
@@ -1965,11 +1981,12 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			if(HasWar)
 				TextRender()->TextColor(GameClient()->m_WarList.GetClanColor(ClientId).WithMultipliedAlpha(ItemAlpha));
 
+			const float ClanInset = maximum(0.0f, (ClanLength - TextRender()->TextWidth(FontSize, pClanName)) * 0.5f);
 			CTextCursor Cursor;
-			Cursor.SetPosition(vec2(ClanOffset + (ClanLength - minimum(TextRender()->TextWidth(FontSize, pClanName), ClanLength)) / 2.0f, TextY));
+			Cursor.SetPosition(vec2(ClanOffset + ClanInset, TextY));
 			Cursor.m_FontSize = FontSize;
-			Cursor.m_Flags |= TEXTFLAG_ELLIPSIS_AT_END;
-			Cursor.m_LineWidth = ClanLength;
+			Cursor.m_Flags |= MiddleTextFlags;
+			Cursor.m_LineWidth = ClanLength - ClanInset;
 			TextRender()->TextEx(&Cursor, pClanName);
 		}
 
@@ -2305,16 +2322,32 @@ void CScoreboard::OnRender()
 		m_ScrollRegion.Reset();
 	const auto ScoreColumn = GameClient()->m_Snap.m_ScoreColumn;
 
+	// 本帧的面板预算和所有玩家列共用统计列度量，表头按钮切换在下一帧一起生效。
+	CScoreboardRenderState RenderState{};
+	const float BaseRowFontSize = SQmScoreboardRowMetrics{}.m_FontSize;
+	RenderState.m_StatsColumn = QmScoreboardResolveStatsColumn(g_Config.m_QmScoreboardPlaytime != 0, HasQmAxiomScoreMode(), g_Config.m_QmScoreboardPoints != 0);
+	float StatsExtraWidth = 0.0f;
+	if(RenderState.m_StatsColumn != EQmScoreboardStatsColumn::NONE)
+	{
+		if(RenderState.m_StatsColumn == EQmScoreboardStatsColumn::PLAYTIME)
+			RenderState.m_pStatsLabel = Localize("Playtime (h)");
+		else if(RenderState.m_StatsColumn == EQmScoreboardStatsColumn::AXIOM)
+			RenderState.m_pStatsLabel = QmAxiomModeName(m_QmAxiomScoreModeFrame);
+		else
+			RenderState.m_pStatsLabel = Localize("Points");
+		RenderState.m_StatsLabelWidth = TextRender()->TextWidth(SCOREBOARD_HEADLINE_FONT_SIZE, RenderState.m_pStatsLabel);
+		RenderState.m_StatsLength = maximum(TextRender()->TextWidth(BaseRowFontSize, "999999"), RenderState.m_StatsLabelWidth);
+		StatsExtraWidth = RenderState.m_StatsLength + ui_token::spacing::SM;
+	}
+
 	// Scoreboard width: clamp to screen width for narrow aspect ratios
 	const float ScreenMargin = 10.0f;
 	CSystemMediaControls::SState MediaState;
 	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
 	const float MaxScoreboardWidth = HasMedia ? QmScoreboardMediaMaxWidth(Screen.w, true) : maximum(200.0f, Screen.w - ScreenMargin);
 	const int ScoreboardColumns = ScrollMode ? 1 : (Teams ? 2 : (NumPlayers <= 16 ? 1 : (NumPlayers <= 64 ? 2 : 3)));
-	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? maximum(TextRender()->TextWidth(12.0f, "Qm"), TextRender()->TextWidth(12.0f, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
-	const float BaseScoreboardSmallWidth = ((g_Config.m_QmScoreboardPoints || g_Config.m_QmScoreboardPlaytime) ? (450.0f + 10.0f) : 450.0f) + ClientBrandExtraWidth;
-	const float ScoreboardSmallWidth = minimum(BaseScoreboardSmallWidth, MaxScoreboardWidth);
-	const float BaseScoreboardWidth = ScrollMode || (!Teams && NumPlayers <= 16) ? ScoreboardSmallWidth : 850.0f + ClientBrandExtraWidth * ScoreboardColumns;
+	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? maximum(TextRender()->TextWidth(BaseRowFontSize, "Qm"), TextRender()->TextWidth(BaseRowFontSize, "Arg")) + CLIENT_BRAND_LABEL_GAP : 0.0f;
+	const float BaseScoreboardWidth = QmScoreboardPanelBaseWidth(ScoreboardColumns, ClientBrandExtraWidth, StatsExtraWidth);
 	const float ScoreboardWidth = minimum(BaseScoreboardWidth, MaxScoreboardWidth);
 	const float TitleHeight = 30.0f;
 
@@ -2325,6 +2358,9 @@ void CScoreboard::OnRender()
 	if(ExtraAnimations)
 	{
 		Scoreboard = ScaleRectAroundCenter(Scoreboard, PanelScale);
+		// 入场过冲期间也为外挂媒体条保留横向空间。
+		if(Scoreboard.w > MaxScoreboardWidth)
+			Scoreboard.VMargin((Scoreboard.w - MaxScoreboardWidth) * 0.5f, &Scoreboard);
 		Scoreboard.y += PanelOffsetY;
 	}
 	if(Screen.w > 0.0f && Screen.h > 0.0f)
@@ -2352,7 +2388,6 @@ void CScoreboard::OnRender()
 	ScoreboardContent.y += ContentOffset;
 	ScoreboardContent.h = std::max(0.0f, ScoreboardContent.h - std::max(0.0f, ContentOffset));
 	ScoreboardContent.VMargin(std::min(ScoreboardContent.w * 0.5f, SCOREBOARD_PANEL_RADIUS), &ScoreboardContent);
-	CScoreboardRenderState RenderState{};
 	static CButtonContainer s_ScoreboardSortButton;
 	const float SortButtonFontSize = QmScoreboardHeaderFontSize;
 	const char *pSortLabel = nullptr;

@@ -4272,6 +4272,13 @@ void CHud::RenderMediaIsland()
 	const QmHudMapProgress::SIslandRows ProgressRows = QmHudMapProgress::IslandRows(
 		ShowTopRow || HasSatellitePresentation || SwapSliceActive, ShowMapProgressRow, SwapRows.m_BottomLineCount,
 		BaseIslandHeight, BottomRowLineHeight, BottomRowPaddingY);
+	const auto VoteRows = QmHudIslandVoteRows(AnimState.m_VoteActive, ShowTopRow, ShowMapProgressRow, ShowLyricsIslandLine, SwapSliceActive, BaseIslandHeight, ProgressRows.m_BottomHeight,
+		QmHudMediaIslandScaled(ui_token::island_vote::EXPANDED_HEIGHT), QmHudMediaIslandScaled(ui_token::island_vote::COMPACT_HEIGHT), Vote.m_CompactProgress);
+	const float BaseRadius = BaseIslandHeight * 0.5f;
+	const float ExpandedRadius = QmHudMediaIslandScaled(ui_token::island_vote::EXPANDED_RADIUS);
+	const bool HasHeaderRow = ShowTopRow && !VoteRows.m_Standalone;
+	const float TargetHeaderCornerInset = QmHudMediaIslandTargetHeaderCornerInset(
+		BaseRadius, ExpandedRadius, BaseIslandHeight, VoteRows.m_TargetIslandHeight, HasHeaderRow);
 	const bool ShowBottomRow = ProgressRows.m_BottomHeight > 0.0f;
 	float DesiredBottomUnifiedWidth = QmHudMediaIslandDesiredBottomWidth(
 		ShowLyricsIslandLine,
@@ -4285,7 +4292,9 @@ void CHud::RenderMediaIsland()
 		DesiredBottomUnifiedWidth = std::min(MaxUnifiedWidth, std::max(DesiredBottomUnifiedWidth, QmHudMapProgress::MeasureMinimumWidth(*TextRender(), QmHudMediaIslandDesignScale, Client()->GetCurrentMap())));
 	const bool ShowCover = HasMediaState;
 	const int MetaItemCount = (ShowTeam ? 1 : 0) + (ShowWaveform ? 1 : 0);
-	float BaseWidth = PaddingX;
+	const float TargetLeftPaddingX = PaddingX + TargetHeaderCornerInset;
+	const float TargetRightPaddingX = (TimerCapsule.m_Visible || PlannedStatusWidth > 0.0f) ? PaddingX : TargetLeftPaddingX;
+	float BaseWidth = TargetLeftPaddingX;
 	if(ShowCover)
 		BaseWidth += CoverSize;
 	if(ShowCover && MetaItemCount > 0)
@@ -4296,14 +4305,14 @@ void CHud::RenderMediaIsland()
 		BaseWidth += Gap;
 	if(ShowWaveform)
 		BaseWidth += WaveformSlotWidth;
-	BaseWidth += PaddingX;
+	BaseWidth += TargetRightPaddingX;
 	if(!ShowCover && MetaItemCount == 0)
 		BaseWidth = 0.0f;
 	if(Detail.Width() > 0)
-		BaseWidth = PaddingX * 2 + Detail.Width() + (ShowTeam ? Gap + TeamWidth : 0.0f);
+		BaseWidth = TargetLeftPaddingX + Detail.Width() + (ShowTeam ? Gap + TeamWidth : 0.0f) + TargetRightPaddingX;
 	// 状态区（时钟/冰冻统计）在计时器右侧，不属于主胶囊内容，不能作为保留依据。
 	if(QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, ShowTeam, AnimState.HasVisibleCountdownSatellite(), TimerCapsule.m_Visible))
-		BaseWidth = std::max(BaseWidth, BaseIslandHeight);
+		BaseWidth = std::max(BaseWidth, BaseIslandHeight + TargetHeaderCornerInset);
 	QmHudMediaIslandEqualizeWingWidths(HasMediaState, TrackDetailsExpanded, TimerCapsule.m_Visible, LeftPlan.HasNonMediaLeftContent(), BaseWidth, PlannedStatusWidth);
 	const float MaxIslandWidth = TimerCapsule.m_Visible ?
 					     std::max(BaseWidth, (MaxUnifiedWidth - TimerCapsule.m_BoxW) * 0.5f - GapToTimer) :
@@ -4341,9 +4350,7 @@ void CHud::RenderMediaIsland()
 	const float TargetX = TimerCapsule.m_Visible ?
 				      QmHudMediaIslandAnchorTimer(m_Width * 0.5f, TimerCapsule.m_BoxW, TargetWidth, MainToTimerGap).m_MainX :
 				      std::clamp(m_Width * 0.5f - PlannedUnifiedWidth * 0.5f, ScreenPadding, MaxTargetX);
-	const auto VoteRows = QmHudIslandVoteRows(AnimState.m_VoteActive, ShowTopRow, ShowMapProgressRow, ShowLyricsIslandLine, SwapSliceActive, BaseIslandHeight, ProgressRows.m_BottomHeight,
-		QmHudMediaIslandScaled(ui_token::island_vote::EXPANDED_HEIGHT), QmHudMediaIslandScaled(ui_token::island_vote::COMPACT_HEIGHT), Vote.m_CompactProgress);
-	const float TargetHeight = VoteRows.m_TargetIslandHeight;
+	const float TargetHeight = VoteRows.m_TargetIslandHeight + TargetHeaderCornerInset;
 	const float TitleAlphaTarget = TrackDetailsExpanded && TitleWidth > 0.0f ? 1.0f : 0.0f;
 	const float TitleOffsetTarget = TrackDetailsExpanded ? 0.0f : QmHudMediaIslandScaled(4.0f);
 	const float BottomAlphaTarget = ShowBottomRow ? 1.0f : 0.0f;
@@ -4641,18 +4648,23 @@ void CHud::RenderMediaIsland()
 	const float UnifiedRight = BaseUnifiedRight + HalfPanelExtra;
 	const float UnifiedWidth = BaseUnifiedWidth + HalfPanelExtra * 2.0f;
 
-	const float Radius = BaseIslandHeight * 0.5f;
-	const float CoverX = IslandX + PaddingX;
-	const float CoverY = IslandY + (BaseIslandHeight - CoverSize) * 0.5f;
+	const float Radius = BaseRadius;
+	const float SurfaceRadius = QmHudMediaIslandExpandedRadius(Radius, ExpandedRadius, BaseIslandHeight, AnimatedIslandHeight);
+	const float HeaderCornerInset = QmHudMediaIslandHeaderCornerInset(Radius, SurfaceRadius, HasHeaderRow);
+	const float HeaderY = IslandY + HeaderCornerInset;
+	const float LeftPaddingX = PaddingX + HeaderCornerInset;
+	const float RightPaddingX = (TimerCapsule.m_Visible || RenderStatusSection) ? PaddingX : LeftPaddingX;
+	const float CoverX = IslandX + LeftPaddingX;
+	const float CoverY = HeaderY + (BaseIslandHeight - CoverSize) * 0.5f;
 	const vec2 CoverCenter(CoverX + CoverSize * 0.5f, CoverY + CoverSize * 0.5f);
 	const float CoverRadius = CoverSize * 0.5f;
-	const auto RightMeta = QmHudMediaIslandRightMetaLayout(IslandX, IslandWidth, PaddingX, Gap, ShowWaveform, WaveformSlotWidth, ShowTeam, TeamWidth);
-	const float MetaY = IslandY + (BaseIslandHeight - MetaFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
+	const auto RightMeta = QmHudMediaIslandRightMetaLayout(IslandX, IslandWidth, RightPaddingX, Gap, ShowWaveform, WaveformSlotWidth, ShowTeam, TeamWidth);
+	const float MetaY = HeaderY + (BaseIslandHeight - MetaFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
 	const float TeamX = RightMeta.m_TeamX;
 	const float TitleBaseX = CoverX + CoverSize + Gap;
 	const float TitleX = TitleBaseX + TitleOffset;
 	const float TitleAvailableWidth = std::max(0.0f, RightMeta.m_TitleRight - TitleX);
-	const float TitleY = IslandY + (BaseIslandHeight - TitleFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
+	const float TitleY = HeaderY + (BaseIslandHeight - TitleFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
 
 	const float SatelliteRadius = Radius;
 	const float SatelliteDiameter = SatelliteRadius * 2.0f;
@@ -4661,7 +4673,7 @@ void CHud::RenderMediaIsland()
 	const float SatelliteRingRadius = SatelliteRadius * MEDIA_ISLAND_SATELLITE_RING_RADIUS_SCALE;
 	const float SatelliteRingThickness = std::max(QmHudMediaIslandScaled(1.25f), SatelliteRadius * MEDIA_ISLAND_SATELLITE_RING_THICKNESS_SCALE);
 	const float SatelliteIconSize = SatelliteRadius * 0.94f;
-	const float SatelliteCenterY = IslandY + BaseIslandHeight * 0.5f;
+	const float SatelliteCenterY = HeaderY + BaseIslandHeight * 0.5f;
 
 	std::array<SHudMediaIslandAnimState::SSatelliteItem *, SHudMediaIslandAnimState::SATELLITE_MAX_ITEMS> aActiveSatelliteItems{};
 	std::array<float, SHudMediaIslandAnimState::SATELLITE_MAX_ITEMS> aActiveSatelliteTargetWidths{};
@@ -4848,7 +4860,7 @@ void CHud::RenderMediaIsland()
 	}
 	const bool RenderLeftSection = ShowCover || LeftPlan.HasNonMediaLeftContent() || ShowWaveform;
 	const bool ShowTimerSecondaryLine = Checkpoint > 0;
-	const SHudMediaIslandTimerRowLayout TimerRows = QmHudMediaIslandTimerRows(TimerCapsule.m_BoxY, TimerCapsule.m_BoxH, ShowTimerSecondaryLine);
+	const SHudMediaIslandTimerRowLayout TimerRows = QmHudMediaIslandTimerRows(TimerCapsule.m_BoxY + HeaderCornerInset, TimerCapsule.m_BoxH, ShowTimerSecondaryLine);
 	const float TimerRaceFontSize = std::min(TimerCapsule.m_FontSize, TimerRows.m_RaceH);
 	const float TimerRaceTextWidth = TextRender()->TextWidth(TimerRaceFontSize, TimerCapsule.m_aText);
 	const float TimerTextX = TimerBoxX + (TimerWidth - TimerRaceTextWidth) * 0.5f;
@@ -4864,7 +4876,6 @@ void CHud::RenderMediaIsland()
 	float TransformedScreenX0, TransformedScreenY0, TransformedScreenX1, TransformedScreenY1;
 	Graphics()->GetScreen(&TransformedScreenX0, &TransformedScreenY0, &TransformedScreenX1, &TransformedScreenY1);
 	const CUIRect TargetMainIslandSdfRect = {IslandX, IslandY, UnifiedWidth, AnimatedIslandHeight};
-	const float SurfaceRadius = QmHudMediaIslandExpandedRadius(Radius, QmHudMediaIslandScaled(ui_token::island_vote::EXPANDED_RADIUS), BaseIslandHeight, AnimatedIslandHeight);
 	const SHudMediaIslandEntrancePose EntrancePose = QmHudMediaIslandEntrancePose(TargetMainIslandSdfRect, SurfaceRadius, IslandBackgroundColor, EntranceSprings.m_ExpandProgress, EntranceSprings.m_DropProgress, TransformedScreenY0);
 	const float BaseEntranceContentAlpha = EntrancePose.m_ContentAlpha;
 	const CUIRect MainIslandSdfRect = EntrancePose.m_Rect;
@@ -5100,7 +5111,7 @@ void CHud::RenderMediaIsland()
 		const float EffectiveTitleAlpha = TitleAlpha * TitleLayerAlpha;
 		const float EffectiveMetaAlpha = TitleAlpha * MetaLayerAlpha;
 		const bool RenderMeta = HasMeta && EffectiveMetaAlpha > 0.001f && TitleAvailableWidth > QmHudMediaIslandScaled(12.0f);
-		const float TitleDrawY = RenderMeta ? (IslandY + QmHudMediaIslandScaled(2.0f)) : TitleY;
+		const float TitleDrawY = RenderMeta ? (HeaderY + QmHudMediaIslandScaled(2.0f)) : TitleY;
 		if(pTitle[0] != '\0' && EffectiveTitleAlpha > 0.001f)
 		{
 			CTextCursor Cursor;
@@ -5117,7 +5128,7 @@ void CHud::RenderMediaIsland()
 			Cursor.m_FontSize = MetaFontSize;
 			Cursor.m_LineWidth = TitleAvailableWidth;
 			Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
-			Cursor.SetPosition(vec2(TitleX + MetaLayerOffset, IslandY + QmHudMediaIslandScaled(8.3f)));
+			Cursor.SetPosition(vec2(TitleX + MetaLayerOffset, HeaderY + QmHudMediaIslandScaled(8.3f)));
 			TextRender()->TextColor(0.85f, 0.88f, 0.94f, 0.68f * EffectiveMetaAlpha);
 			TextRender()->TextEx(&Cursor, pMeta);
 		}
@@ -5159,7 +5170,7 @@ void CHud::RenderMediaIsland()
 			WaveSampleTime = AnimState.m_WaveformSettling ? AnimState.m_WaveformSettleSampleTime : WaveTime;
 		}
 
-		const CUIRect HeaderRect{IslandX, IslandY, UnifiedWidth, BaseIslandHeight};
+		const CUIRect HeaderRect{IslandX, HeaderY, UnifiedWidth, BaseIslandHeight};
 		const float CompositeAlpha = EntranceContentAlpha;
 		const auto DrawHeaderLayer = [&](float LayerAlpha, float ClipHudX0, float ClipHudX1) {
 			const auto SpanOverlaps = [ClipHudX0, ClipHudX1](float X0, float X1) {
@@ -5184,7 +5195,7 @@ void CHud::RenderMediaIsland()
 				if(Detail.Width() > 0)
 				{
 					const float X = ShowTeam ? TeamX - Gap - Detail.Width() : CoverX;
-					const float CenterY = IslandY + BaseIslandHeight * 0.5f;
+					const float CenterY = HeaderY + BaseIslandHeight * 0.5f;
 					const vec2 Center(X + MetaFontSize * 0.5f, CenterY);
 					const ColorRGBA White = ui_token::color::NEUTRAL_WHITE.WithAlpha(EntranceContentAlpha);
 					const char *pLabel = Detail.m_aLabel;
@@ -5211,7 +5222,7 @@ void CHud::RenderMediaIsland()
 					}
 					else if(LeftPlan.m_SignalSplitLeft)
 					{
-						const CUIRect Rect{X, QmHudConnectionSignalIconY(IslandY, ConnectionSlot.m_Size, (int)ConnectionQuality), ConnectionSlot.m_Size, ConnectionSlot.m_Size};
+						const CUIRect Rect{X, QmHudConnectionSignalIconY(HeaderY, ConnectionSlot.m_Size, (int)ConnectionQuality), ConnectionSlot.m_Size, ConnectionSlot.m_Size};
 						const auto Color = HudConnectionQualityColor(ConnectionQuality).WithAlpha(EntranceContentAlpha);
 						Ui()->DrawQmIcon(Rect, HudConnectionQualityIcon(ConnectionQuality), HudConnectionQualityFontIcon(ConnectionQuality), ConfiguredQmSignalIconColor(Color, Color));
 					}
@@ -5240,7 +5251,7 @@ void CHud::RenderMediaIsland()
 					constexpr float WaveMaxHeight = QmHudMediaIslandScaled(7.2f);
 					const float WaveWidth = WaveBarCount * WaveBarWidth + (WaveBarCount - 1) * WaveBarGap;
 					const float WaveX = RightMeta.m_WaveformSlotX + (WaveformSlotWidth - WaveWidth) * 0.5f;
-					const float WaveCenterY = IslandY + BaseIslandHeight * 0.5f;
+					const float WaveCenterY = HeaderY + BaseIslandHeight * 0.5f;
 					const bool WaveMotionEnabled = g_Config.m_QmUiMotionLevel > 0;
 					for(int Bar = 0; Bar < WaveBarCount; ++Bar)
 					{
@@ -5279,7 +5290,7 @@ void CHud::RenderMediaIsland()
 				if(RenderLeftSection)
 				{
 					const float LeftDividerX = TimerBoxX - GapToTimer * 0.5f;
-					Graphics()->DrawRect(LeftDividerX, IslandY + QmHudMediaIslandScaled(4.0f), QmHudMediaIslandScaled(0.75f), BaseIslandHeight - QmHudMediaIslandScaled(8.0f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * EntranceContentAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
+					Graphics()->DrawRect(LeftDividerX, HeaderY + QmHudMediaIslandScaled(4.0f), QmHudMediaIslandScaled(0.75f), BaseIslandHeight - QmHudMediaIslandScaled(8.0f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * EntranceContentAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
 				}
 
 				if(TimerCapsule.m_IsCritical)
@@ -5301,7 +5312,7 @@ void CHud::RenderMediaIsland()
 				if(StatusSectionGap > 0.0f)
 				{
 					const float DividerX = StatusAnchorRight + StatusSectionGap * 0.5f;
-					Graphics()->DrawRect(DividerX, IslandY + QmHudMediaIslandScaled(4.0f), QmHudMediaIslandScaled(0.75f), BaseIslandHeight - QmHudMediaIslandScaled(8.0f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * StatusAlpha * EntranceContentAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
+					Graphics()->DrawRect(DividerX, HeaderY + QmHudMediaIslandScaled(4.0f), QmHudMediaIslandScaled(0.75f), BaseIslandHeight - QmHudMediaIslandScaled(8.0f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * StatusAlpha * EntranceContentAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
 				}
 
 				if(ShowInfoStack)
@@ -5311,7 +5322,7 @@ void CHud::RenderMediaIsland()
 					// 连接质量图标（数据流量语义，常驻）：对局中按延迟分档，其余空信号档；
 					// 驻信息栈左缘，文本组整体右移让位。
 					const CUIRect SignalIconRect{StatusSectionX + StatusPaddingLeft + ConnectionSlot.m_Inset,
-						QmHudConnectionSignalIconY(IslandY, ConnectionSlot.m_Size, (int)ConnectionQuality),
+						QmHudConnectionSignalIconY(HeaderY, ConnectionSlot.m_Size, (int)ConnectionQuality),
 						ConnectionSlot.m_Size, ConnectionSlot.m_Size};
 					const ColorRGBA SignalQualityColor = HudConnectionQualityColor(ConnectionQuality).WithAlpha(0.92f * StatusAlpha * EntranceContentAlpha);
 					if(!LeftPlan.m_SignalSplitLeft)
@@ -5333,8 +5344,8 @@ void CHud::RenderMediaIsland()
 					// 单行时主行居中；两行时主行上移、次行出现在下方。两者都按 StackBlend 插值，
 					// 次行透明度同源，所以录像/冻结状态的出现与消失都是滑动 + 淡入淡出。
 					// 两行位置按次行字号（4.4）固定计算：它是两行布局的基准，不随过渡改变。
-					const float SingleCenterY = IslandY + BaseIslandHeight * 0.5f;
-					const SHudMediaIslandInfoStackLayout InfoStackLayout = QmHudMediaIslandMirroredInfoStack(IslandY, BaseIslandHeight, StackedStatusFontSize, InfoStackGap);
+					const float SingleCenterY = HeaderY + BaseIslandHeight * 0.5f;
+					const SHudMediaIslandInfoStackLayout InfoStackLayout = QmHudMediaIslandMirroredInfoStack(HeaderY, BaseIslandHeight, StackedStatusFontSize, InfoStackGap);
 					const float PrimaryCenterY = mix(SingleCenterY, InfoStackLayout.m_TopCenterY, StackBlend);
 					const float SecondaryCenterY = mix(SingleCenterY, InfoStackLayout.m_BottomCenterY, StackBlend);
 					RenderInfoLine(InfoStackLines.m_pPrimary, PrimaryFontSize, PrimaryCenterY, ColorRGBA(0.98f, 0.99f, 1.0f, 0.94f * StatusAlpha * EntranceContentAlpha));
@@ -5349,7 +5360,7 @@ void CHud::RenderMediaIsland()
 					// 不依赖信息栈）。录制文本已并入信息栈（计分板展开时与本地时间并列），
 					// 这里不再单独绘制。
 					const CUIRect SignalIconRect{StatusSectionX + StatusPaddingLeft + ConnectionSlot.m_Inset,
-						QmHudConnectionSignalIconY(IslandY, ConnectionSlot.m_Size, (int)ConnectionQuality),
+						QmHudConnectionSignalIconY(HeaderY, ConnectionSlot.m_Size, (int)ConnectionQuality),
 						ConnectionSlot.m_Size, ConnectionSlot.m_Size};
 					const ColorRGBA SignalQualityColor = HudConnectionQualityColor(ConnectionQuality).WithAlpha(0.92f * StatusAlpha * EntranceContentAlpha);
 					if(!LeftPlan.m_SignalSplitLeft)
@@ -5388,7 +5399,7 @@ void CHud::RenderMediaIsland()
 
 		if(ShowMapProgressRow)
 		{
-			const float RowY = IslandY + ProgressRows.m_ProgressY;
+			const float RowY = HeaderY + ProgressRows.m_ProgressY;
 			const float RowHeight = std::min(BottomRowLineHeight, std::max(0.0f, IslandY + AnimatedIslandHeight - BottomRowPaddingY - RowY));
 			const float ProgressAlpha = EntranceContentAlpha * (ProgressRows.m_ProgressInHeader ? 1.0f : BottomAlpha);
 			QmHudMapProgress::RenderIslandStrip(*Graphics(), *TextRender(), {IslandX, RowY, UnifiedWidth, RowHeight},
@@ -5412,13 +5423,14 @@ void CHud::RenderMediaIsland()
 			Input.m_ShowTopDivider = !VoteRows.m_Standalone;
 			Input.m_Scale = QmHudMediaIslandDesignScale;
 			Input.m_Alpha *= EntranceContentAlpha;
-			const float H = std::min(VoteRows.m_VoteBlockHeight, AnimatedIslandHeight - VoteRows.m_VoteTopY);
-			qm_island_vote::Render(*Graphics(), *TextRender(), {IslandX, IslandY + VoteRows.m_VoteTopY, UnifiedWidth, H}, Input);
+			const float VoteTopY = VoteRows.m_VoteTopY + (VoteRows.m_Standalone ? 0.0f : HeaderCornerInset);
+			const float H = std::min(VoteRows.m_VoteBlockHeight, AnimatedIslandHeight - VoteTopY);
+			qm_island_vote::Render(*Graphics(), *TextRender(), {IslandX, IslandY + VoteTopY, UnifiedWidth, H}, Input);
 		}
 		const float VisibleBottomAlpha = BottomAlpha * EntranceContentAlpha;
-		if(VisibleBottomAlpha > 0.01f && AnimatedIslandHeight > BaseIslandHeight + QmHudMediaIslandScaled(0.5f))
+		if(VisibleBottomAlpha > 0.01f && AnimatedIslandHeight > BaseIslandHeight + HeaderCornerInset + QmHudMediaIslandScaled(0.5f))
 		{
-			const float BottomRowY = IslandY + BaseIslandHeight;
+			const float BottomRowY = HeaderY + BaseIslandHeight;
 			const float DividerInset = std::min(BottomRowDividerInset, UnifiedWidth * 0.25f);
 			const float DividerWidth = std::max(0.0f, UnifiedWidth - DividerInset * 2.0f);
 			if(DividerWidth > 0.0f && !ShowMapProgressRow && !AnimState.m_VoteActive)
@@ -5426,7 +5438,7 @@ void CHud::RenderMediaIsland()
 				Graphics()->DrawRect(IslandX + DividerInset, BottomRowY, DividerWidth, QmHudMediaIslandScaled(0.75f), ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f * VisibleBottomAlpha), IGraphics::CORNER_ALL, QmHudMediaIslandScaled(0.375f));
 			}
 
-			const float BottomTextY = IslandY + ProgressRows.m_TextY;
+			const float BottomTextY = HeaderY + ProgressRows.m_TextY;
 			const float ContentX = IslandX + BottomRowPaddingX;
 			const float ContentWidth = std::max(0.0f, UnifiedWidth - BottomRowPaddingX * 2.0f);
 			if(ShowLyricsIslandLine)

@@ -14,6 +14,8 @@ struct SQmBrowserFriendActions
 	std::optional<CUIRect> m_Follow;
 	std::optional<CUIRect> m_Copy;
 	std::optional<CUIRect> m_Remove;
+	std::optional<CUIRect> m_FollowPlayer;
+	std::optional<CUIRect> m_IndividuallyFollowed;
 	float m_LabelRight;
 
 	float LabelMaxWidth(float LabelX) const { return std::max(0.0f, m_LabelRight - LabelX); }
@@ -24,7 +26,7 @@ struct SQmBrowserFriendActions
 	static CUIRect HitRect(const CUIRect &Icon)
 	{
 		CUIRect Hit = Icon;
-		Hit.h = std::max(Icon.h, 20.0f);
+		Hit.h = std::max(Icon.h, ui_token::server_browser::FRIENDS_ACTION_HIT_HEIGHT);
 		Hit.y -= (Hit.h - Icon.h) * 0.5f;
 		return Hit;
 	}
@@ -34,44 +36,41 @@ struct SQmBrowserFriendActions
 		const auto Hovered = [Mouse](const std::optional<CUIRect> &Icon) {
 			return Icon && HitRect(*Icon).Inside(Mouse);
 		};
-		if(Hovered(m_Pin) || Hovered(m_Follow) || Hovered(m_Copy) || Hovered(m_Remove))
+		if(Hovered(m_Pin) || Hovered(m_Follow) || Hovered(m_Copy) || Hovered(m_Remove) || Hovered(m_FollowPlayer))
 			return BUTTONFLAG_RIGHT | BUTTONFLAG_CURRENT_HIT;
 		return BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT;
 	}
 };
 
 // Content 已扣除跟随胶囊的当前槽宽。按条目支持的动作预留文字空间，悬停不改变截断位置。
-inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bool Hovered, bool IsPlayerFriend, bool HasName, bool Pinned)
+inline SQmBrowserFriendActions QmBrowserFriendActions(const CUIRect &Content, bool Hovered, bool IsPlayerFriend, bool HasName, bool Pinned, float IndividuallyFollowedWidth = 0.0f, bool CanFollowPlayer = true)
 {
-	constexpr float IconSize = ui_token::server_browser::FRIENDS_ACTION_ICON_SIZE;
-	constexpr float Gap = 2.0f;
-	constexpr float RowHeight = 16.0f;
+	using namespace ui_token::server_browser;
 	float Right = Content.x + Content.w;
-	const auto TakeSlot = [&]() {
-		const CUIRect Icon{Right - IconSize, Content.y + (RowHeight - IconSize) * 0.5f, IconSize, IconSize};
-		Right = Icon.x - Gap;
-		return Icon;
+	const auto TakeSlot = [&](float Width, bool Visible) -> std::optional<CUIRect> {
+		if(Width <= 0.0f || Right - Content.x < Width)
+			return std::nullopt;
+		const CUIRect Icon{Right - Width, Content.y + (FRIENDS_ACTION_ROW_HEIGHT - FRIENDS_ACTION_ICON_SIZE) * 0.5f, Width, FRIENDS_ACTION_ICON_SIZE};
+		Right = std::max(Content.x, Icon.x - FRIENDS_ACTION_GAP);
+		return Visible ? std::optional<CUIRect>{Icon} : std::nullopt;
 	};
 
 	SQmBrowserFriendActions Actions{};
-	const CUIRect Remove = TakeSlot();
-	const CUIRect Copy = TakeSlot();
-	if(Hovered)
-	{
-		Actions.m_Remove = Remove;
-		Actions.m_Copy = Copy;
-	}
 	if(HasName)
 	{
-		const CUIRect Follow = TakeSlot();
-		if(Hovered)
-			Actions.m_Follow = Follow;
 		if(IsPlayerFriend)
+			Actions.m_Remove = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
+		else if(IndividuallyFollowedWidth > 0.0f)
 		{
-			const CUIRect Pin = TakeSlot();
-			if(Hovered || Pinned)
-				Actions.m_Pin = Pin;
+			const float KeepWidth = 2.0f * (FRIENDS_ACTION_ICON_SIZE + FRIENDS_ACTION_GAP) + FRIENDS_CARD_BODY_HEIGHT + FRIENDS_CARD_NAME_MIN_WIDTH;
+			Actions.m_IndividuallyFollowed = TakeSlot(std::min(IndividuallyFollowedWidth, Content.w - KeepWidth), true);
 		}
+		else if(CanFollowPlayer)
+			Actions.m_FollowPlayer = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
+		Actions.m_Copy = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
+		Actions.m_Follow = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered);
+		if(IsPlayerFriend)
+			Actions.m_Pin = TakeSlot(FRIENDS_ACTION_ICON_SIZE, Hovered || Pinned);
 	}
 	Actions.m_LabelRight = Right;
 	return Actions;

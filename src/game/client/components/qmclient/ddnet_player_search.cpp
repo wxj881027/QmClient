@@ -110,8 +110,9 @@ try
 }
 catch(...)
 {
-	m_Result.m_Status = EQmDdnetPlayerSearchStatus::INVALID_RESPONSE;
-	m_Result.m_ErrorDetail = "request could not start";
+	// 提交失败时保留本地关注候选，并使未成功提交的请求失效。
+	AbortRequest(false);
+	m_Result.m_Status = EQmDdnetPlayerSearchStatus::HTTP_ERROR;
 }
 
 void CQmDdnetPlayerSearch::OnUpdate()

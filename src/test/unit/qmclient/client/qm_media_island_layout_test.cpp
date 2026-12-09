@@ -62,6 +62,34 @@ TEST(QmHudMediaIslandLayout, ExpandedRadiusBlendsAndStopsAtExpandedHeight)
 	EXPECT_FLOAT_EQ(QmHudMediaIslandExpandedRadius(5, 8, 10, 60), 8);
 }
 
+TEST(QmHudMediaIslandLayout, HeaderCornerInsetKeepsCircularCoverConcentricWithExpandedRadius)
+{
+	constexpr float BaseHeight = QmHudMediaIslandScaled(QmHudMediaIslandBaseHeight);
+	constexpr float BaseRadius = BaseHeight * 0.5f;
+	constexpr float ExpandedRadius = QmHudMediaIslandScaled(10.8f);
+	constexpr float CoverSize = QmHudMediaIslandScaled(12.0f);
+	constexpr float PaddingX = QmHudMediaIslandScaled(2.0f);
+
+	EXPECT_FLOAT_EQ(QmHudMediaIslandHeaderCornerInset(BaseRadius, BaseRadius, true), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandHeaderCornerInset(BaseRadius, ExpandedRadius, false), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandTargetHeaderCornerInset(BaseRadius, ExpandedRadius, BaseHeight, BaseHeight, true), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandTargetHeaderCornerInset(BaseRadius, ExpandedRadius, BaseHeight, BaseHeight + QmHudMediaIslandScaled(30.0f), false), 0.0f);
+
+	// 完全展开（如投票卡片）：封面圆心落在 (SurfaceRadius, SurfaceRadius)，与外框左上圆角严格同心。
+	const float FullInset = QmHudMediaIslandTargetHeaderCornerInset(BaseRadius, ExpandedRadius, BaseHeight, BaseHeight + QmHudMediaIslandScaled(40.0f), true);
+	EXPECT_NEAR(FullInset, ExpandedRadius - BaseRadius, 0.001f);
+	const float CoverCenterX = PaddingX + FullInset + CoverSize * 0.5f;
+	const float CoverCenterY = FullInset + (BaseHeight - CoverSize) * 0.5f + CoverSize * 0.5f;
+	EXPECT_NEAR(CoverCenterX, ExpandedRadius, 0.001f);
+	EXPECT_NEAR(CoverCenterY, ExpandedRadius, 0.001f);
+
+	// 半展开高度（如仅地图进度条）：目标内收量与稳态圆角满足不动点一致。
+	const float MidBaseHeight = BaseHeight + QmHudMediaIslandScaled(12.0f);
+	const float MidInset = QmHudMediaIslandTargetHeaderCornerInset(BaseRadius, ExpandedRadius, BaseHeight, MidBaseHeight, true);
+	const float SettledRadius = QmHudMediaIslandExpandedRadius(BaseRadius, ExpandedRadius, BaseHeight, MidBaseHeight + MidInset);
+	EXPECT_NEAR(MidInset, QmHudMediaIslandHeaderCornerInset(BaseRadius, SettledRadius, true), 0.002f);
+}
+
 TEST(QmHudMediaIslandVote, OmitsEmptyAndDefaultPracticeReasons)
 {
 	for(const char *pReason : {"", " \t\r\n", "No reason given", "未提供理由"})

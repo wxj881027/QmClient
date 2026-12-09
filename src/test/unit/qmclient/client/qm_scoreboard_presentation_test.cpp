@@ -1,6 +1,9 @@
 #include <game/client/components/qmclient/scoreboard_layout.h>
+#include <game/client/components/qmclient/scoreboard_media_controls.h>
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
 
 TEST(QmScoreboardPresentation, SoundInfoStaysHiddenWhenWindowIsTooNarrow)
 {
@@ -72,4 +75,112 @@ TEST(QmScoreboardPresentation, SelectedTeamRowKeepsTrailingPingClearOfTheCapsule
 	EXPECT_FLOAT_EQ(Highlight.h, Row.h);
 	EXPECT_FLOAT_EQ(QmScoreboardSelectedRowRect(Row, false).w, Row.w);
 	EXPECT_GE(QmScoreboardSelectedRowRect({Row.x, Row.y, 5.0f, Row.h}, true).w, 0.0f);
+}
+
+TEST(QmScoreboardPresentation, NameAndClanWidthsNeverDecreaseAsSpaceGrows)
+{
+	constexpr float MiddleGap = 5.0f;
+	for(const float ClanHeaderWidth : {22.0f, 120.0f})
+	{
+		SCOPED_TRACE(ClanHeaderWidth);
+		SQmScoreboardMiddleColumns Previous{};
+		for(int QuarterPixels = 0; QuarterPixels <= 320 * 4; ++QuarterPixels)
+		{
+			const float AvailableMiddle = QuarterPixels * 0.25f;
+			SCOPED_TRACE(AvailableMiddle);
+			const auto Columns = QmScoreboardResolveMiddleColumns(AvailableMiddle, 12.0f, ClanHeaderWidth, true, MiddleGap);
+			EXPECT_GE(Columns.m_NameLength, Previous.m_NameLength);
+			EXPECT_GE(Columns.m_ClanLength, Previous.m_ClanLength);
+			EXPECT_LE(Columns.m_NameLength + Columns.m_ClanLength + std::min(MiddleGap, AvailableMiddle), AvailableMiddle + 0.0001f);
+			EXPECT_GE(Columns.m_ClanOffsetDelta, Columns.m_NameLength);
+			EXPECT_LE(Columns.m_ClanOffsetDelta + Columns.m_ClanLength, AvailableMiddle + 0.0001f);
+			Previous = Columns;
+		}
+	}
+}
+
+TEST(QmScoreboardPresentation, TwoColumnsWithStatisticsAndBadgeLeaveRoomForFourClanCharacters)
+{
+	constexpr float FontSize = 12.0f;
+	// 模拟双列扣除统计列、Qm 徽章和其他固定列后的剩余宽度。
+	for(const float AvailableMiddle : {128.0f, 145.0f, 160.0f})
+	{
+		SCOPED_TRACE(AvailableMiddle);
+		const auto Columns = QmScoreboardResolveMiddleColumns(AvailableMiddle, FontSize, 22.0f, true);
+		EXPECT_GE(Columns.m_ClanLength, 4.0f * FontSize);
+		EXPECT_GE(Columns.m_NameLength, 5.5f * FontSize);
+	}
+}
+
+TEST(QmScoreboardPresentation, HiddenClanLeavesAllAvailableSpaceForName)
+{
+	const auto Columns = QmScoreboardResolveMiddleColumns(128.0f, 12.0f, 120.0f, false);
+	EXPECT_FLOAT_EQ(Columns.m_NameLength, 128.0f);
+	EXPECT_FLOAT_EQ(Columns.m_ClanLength, 0.0f);
+}
+
+TEST(QmScoreboardPresentation, MiddleColumnsCanCollapseToZero)
+{
+	for(const float AvailableMiddle : {-1.0f, 0.0f, 2.0f, 5.0f})
+	{
+		SCOPED_TRACE(AvailableMiddle);
+		const auto Columns = QmScoreboardResolveMiddleColumns(AvailableMiddle, 12.0f, 120.0f, true);
+		EXPECT_FLOAT_EQ(Columns.m_NameLength, 0.0f);
+		EXPECT_FLOAT_EQ(Columns.m_ClanLength, 0.0f);
+		EXPECT_GE(Columns.m_ClanOffsetDelta, 0.0f);
+		EXPECT_LE(Columns.m_ClanOffsetDelta, std::max(0.0f, AvailableMiddle));
+	}
+}
+
+TEST(QmScoreboardPresentation, ClanWidthCapCanAccommodateAWiderHeader)
+{
+	const auto DefaultHeader = QmScoreboardResolveMiddleColumns(320.0f, 12.0f, 22.0f, true);
+	const auto WideHeader = QmScoreboardResolveMiddleColumns(320.0f, 12.0f, 120.0f, true);
+	EXPECT_FLOAT_EQ(DefaultHeader.m_ClanLength, 90.0f);
+	EXPECT_FLOAT_EQ(WideHeader.m_ClanLength, 120.0f);
+}
+
+TEST(QmScoreboardPresentation, TimeColumnUsesWholeHoursWidthWhenItIsWider)
+{
+	EXPECT_FLOAT_EQ(QmScoreboardTimeColumnWidth(64.0f, 40.0f, 15.0f, false), 64.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardTimeColumnWidth(64.0f, 40.0f, 20.0f, true), 64.0f);
+}
+
+TEST(QmScoreboardPresentation, TimeColumnFitsShortTimesWithEitherFractionPrecision)
+{
+	// 小数点在 18px 的三字形或 24px 的四字形中都占 6px，RenderTime 将它向左靠拢 2.1px。
+	EXPECT_FLOAT_EQ(QmScoreboardTimeColumnWidth(60.0f, 46.0f, 18.0f, false), 61.9f);
+	EXPECT_FLOAT_EQ(QmScoreboardTimeColumnWidth(60.0f, 46.0f, 24.0f, true), 67.9f);
+}
+
+TEST(QmScoreboardPresentation, PlaytimeAndAxiomCanShowStatisticsWithDdnetPointsDisabled)
+{
+	EXPECT_EQ(QmScoreboardResolveStatsColumn(false, false, false), EQmScoreboardStatsColumn::NONE);
+	EXPECT_EQ(QmScoreboardResolveStatsColumn(false, false, true), EQmScoreboardStatsColumn::POINTS);
+	EXPECT_EQ(QmScoreboardResolveStatsColumn(false, true, false), EQmScoreboardStatsColumn::AXIOM);
+	EXPECT_EQ(QmScoreboardResolveStatsColumn(false, true, true), EQmScoreboardStatsColumn::AXIOM);
+	EXPECT_EQ(QmScoreboardResolveStatsColumn(true, true, false), EQmScoreboardStatsColumn::PLAYTIME);
+}
+
+TEST(QmScoreboardPresentation, PanelReservesBadgeAndStatisticsWidthForEachColumn)
+{
+	constexpr float BrandWidth = 24.0f;
+	constexpr float StatsExtraWidth = 58.0f;
+	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(1, BrandWidth, 0.0f), 474.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(2, BrandWidth, 0.0f), 898.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(1, BrandWidth, StatsExtraWidth), 532.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(2, BrandWidth, StatsExtraWidth), 1014.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(3, BrandWidth, StatsExtraWidth), 1096.0f);
+}
+
+TEST(QmScoreboardPresentation, ExpandedPanelCanBeClampedToLeaveRoomForMedia)
+{
+	const CUIRect Screen{0.0f, 0.0f, 1024.0f, 600.0f};
+	const float BaseWidth = QmScoreboardPanelBaseWidth(2, 24.0f, 58.0f);
+	const float Width = std::min(BaseWidth, QmScoreboardMediaMaxWidth(Screen.w, true));
+	ASSERT_LT(Width, BaseWidth);
+	const CUIRect Panel{(Screen.w - Width) * 0.5f, 75.0f, Width, 385.0f};
+	const CUIRect Rail = QmScoreboardMediaRail(Panel, Screen);
+	EXPECT_GE(Rail.x - (Panel.x + Panel.w), QmScoreboardMediaRailGap);
+	EXPECT_LE(Rail.x + Rail.w + QmScoreboardMediaRailScreenMargin, Screen.w);
 }

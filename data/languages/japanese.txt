@@ -91,6 +91,9 @@
 %d of %d servers
 == %d/%d サーバー
 
+%d online across servers
+== 全サーバーで %d 人オンライン
+
 %d player
 == %d プレイヤー
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == 残り %i 秒
+
+%lld pts
+== %lld ポイント
 
 %s (/%s %s)
 == %s（/%s %s）
@@ -322,6 +328,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0 で時間によるローテーションを無効化。ランダム開始時のみスキンを切り替えます
 
+0 pts (not listed)
+== 0 ポイント（未登録）
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0〜51 で、小さいほど高画質・大容量です。空欄なら設定ページの映像エンコード CRF を使います。
 
@@ -409,6 +418,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s（マップ: %s、時間: %s）
+
+[]
+[%s] · %d online
+== [%s] · %d 人オンライン
 
 []
 [Clan] %s
@@ -710,9 +723,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == 専用観戦するクライアント ID を追加/削除（-1 でリセット）
-
-Added
-== 追加済み
 
 Added %d missing required slot(s).
 == 不足している必須スロット %d 個を追加しました。
@@ -1202,12 +1212,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == 「%s」を敵対リストから削除してもよいですか？
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== フレンドリストからクラン '%s' を削除してもよろしいですか？
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== フレンドリストからプレイヤー '%s' を削除してもよろしいですか？
 
 Are you sure that you want to reset the controls to their defaults?
 == コントロールをデフォルトにリセットしてもよろしいですか？
@@ -2679,9 +2683,6 @@ Clan friend
 Clan member entry color in friend list
 == フレンドリストのクランメンバー項目の色
 
-Clan Members
-== クランメンバー
-
 Clan Name
 == クラン名
 
@@ -2817,26 +2818,14 @@ Click to copy map name
 Click to copy the map name
 == クリックしてマップ名をコピー
 
-Click to copy this clan's name to clipboard
-== クリックしてこのクラン名をクリップボードにコピー
-
-Click to copy this player's name to clipboard
-== クリックしてこのプレイヤー名をクリップボードにコピー
-
 Click to expand or collapse; right-click or use the gear to manage
 == クリックで展開・折りたたみ。右クリックまたは歯車で管理
-
-Click to remove this clan from your friends list.
-== クリックしてこのクランをフレンドリストから削除します。
 
 Click to remove this community from favorites
 == クリックしてこのコミュニティをお気に入りから削除
 
-Click to remove this player from your friends list.
-== クリックしてこのプレイヤーをフレンドリストから削除します。
-
-Click to select server. Double click to join your friend.
-== クリックでサーバー選択、ダブルクリックで友達のサーバーに参加。
+Click to select the server. Double-click to join the player.
+== クリックでサーバーを選択し、ダブルクリックでプレイヤーに合流します。
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == クリックで選択、ダブルクリックで着色。ドラッグでパーツを置換し、右クリックで元に戻します。
@@ -2909,6 +2898,9 @@ Cloud bubble
 
 Collapse
 == 折りたたむ
+
+Collapse all clans
+== すべてのクランを折りたたむ
 
 Collapse console
 == コンソールを縮小
@@ -3513,6 +3505,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == すべてコピー
 
+Copy clan tag
+== クランタグをコピー
+
 Copy friend code
 == フレンドコードをコピー
 
@@ -3524,6 +3519,9 @@ Copy name
 
 Copy name option color
 == 名前コピー項目の色
+
+Copy player name
+== プレイヤー名をコピー
 
 Copy skin
 == スキンをコピー
@@ -4686,8 +4684,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == 選択した透かしをドラッグして移動します。元の画像は保持されます。
 
-Drag the Tee avatar to another category to move this friend.
-== Tee のアバターを別のカテゴリにドラッグして、このフレンドを移動します。
+Drag the Tee avatar to move the player to another category.
+== Tee のアバターをドラッグするとプレイヤーを別のグループに移動できます。
 
 Drag the three sliders; master scales the other two.
 == 3 つのスライダーをドラッグします。マスターは残り 2 つの音量をまとめて増減させます。
@@ -5736,6 +5734,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == クラン名を入力（全メンバーに一致）
 
+Enter clan tag
+== クランタグを入力
+
 Enter fast practice
 == 高速練習に入る
 
@@ -5942,6 +5943,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == 展開する
+
+Expand all clans
+== すべてのクランを展開
 
 Expand console
 == コンソールを展開
@@ -6405,8 +6409,17 @@ Folder name
 Follow
 == フォロー
 
+Follow a new clan
+== 新しいクランをフォロー
+
 Follow a player across servers for this session
 == このセッション中、サーバーをまたいでプレイヤーを追跡
+
+Follow clan
+== クランをフォロー
+
+Follow clans by tag. Their members appear here when online.
+== タグでクランをフォローできます。メンバーがオンラインになるとここに表示されます。
 
 Follow display
 == ディスプレイに追従
@@ -6417,11 +6430,17 @@ Follow entity skin
 Follow graphics setting
 == グラフィック設定に従う
 
+Follow list
+== フォロー一覧
+
 Follow main island width
 == 歌詞アイランドをメインと同じ幅にする
 
 Follow option color
 == 追跡の色
+
+Follow player
+== プレイヤーをフォロー
 
 Follow remote placements in the collaborative editor
 == 共同編集時に、他の編集者が追加または置換した領域へ視点を移動する
@@ -6432,11 +6451,38 @@ Follow server
 Follow Tee
 == Tee を追従
 
+Follow their clan [%s]
+== このプレイヤーのクラン [%s] をフォロー
+
+Follow this player across servers
+== このプレイヤーをサーバー間で追跡
+
+Follow this player separately
+== このプレイヤーを個別にフォロー
+
 Follow UI icon color
 == UIアイコン色に追従
 
 Follow window
 == ウィンドウに合わせる
+
+Follow your current clan [%s]
+== 現在のクラン [%s] をフォロー
+
+Followed
+== フォロー済み
+
+Followed clans
+== フォロー中のクラン
+
+Followed clans (%d · %d online)
+== フォロー中のクラン (%d 件 · %d 人オンライン)
+
+Followed players
+== フォロー中のプレイヤー
+
+Followed separately
+== 個別フォロー済み
 
 Following
 == フォロー中
@@ -6632,9 +6678,6 @@ Friend message heart color
 
 Friend message text gradient color
 == フレンドメッセージテキストのグラデーションカラー
-
-Friend note
-== フレンドメモ
 
 Friend notification refresh interval (sec)
 == フレンド通知の更新間隔（秒）
@@ -9009,6 +9052,9 @@ Manage categories
 Manage client theme and menu preferences
 == Manage client theme and menu preferences
 
+Manage followed clans
+== フォロー中のクランを管理
+
 Manage hostile players, groups, and display rules
 == Manage hostile players, groups, and display rules
 
@@ -10152,6 +10198,9 @@ No corresponding vote option found
 No data
 == データなし
 
+No DDNet points record
+== DDNet ポイントの記録なし
+
 No demo is being recorded
 == デモは録画されていません
 
@@ -10242,6 +10291,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == 該当する設定が見つかりません。/settings と入力すると一覧を確認できます
 
+No members of this clan are online. Members will appear when they come online.
+== このクランのメンバーはオフラインです。オンラインになるとここに表示されます。
+
+No members online. Follow to see members when they come online.
+== オンラインのメンバーはいません。フォローするとオンライン時に表示されます。
+
 No menu background image
 == メニュー背景画像を表示しません
 
@@ -10259,9 +10314,6 @@ No password
 
 No peer
 == ピアなし
-
-No player found with that exact name.
-== その正確な名前のプレイヤーは見つかりませんでした。
 
 No player nearby
 == 近くにプレイヤーがいません
@@ -10389,9 +10441,6 @@ Normal message
 Normal message text gradient color
 == 通常メッセージ文字グラデーション色
 
-Not added
-== 未追加
-
 Not applied
 == 適用しない
 
@@ -10412,6 +10461,9 @@ Not downloaded
 
 Not enabled
 == 有効ではありません
+
+Not followed
+== 未フォロー
 
 Not in pie menu
 == パイメニュー外
@@ -10541,6 +10593,12 @@ Official site: DDNet.org
 
 Offline
 == オフライン
+
+Offline players
+== オフラインのプレイヤー
+
+Offline · Follow by name to see the player when they come online
+== オフライン · 名前でフォローすると、オンライン時に表示されます
 
 OK
 == OK
@@ -11217,8 +11275,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == パイメニュー名前変更リスト（| で項目を区切る。メイン名,ダミー名で両方を変更）
 
-Pin friend
-== フレンドを固定
+Pin player
+== プレイヤーを固定
 
 Ping
 == Ping
@@ -11460,9 +11518,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == プレイヤーが押す背景 3D パーティクルの強度
 
-Player search failed.
-== プレイヤー検索に失敗しました。
-
 Player skin
 == プレイヤースキン
 
@@ -11585,6 +11640,12 @@ Please wait…
 
 Points
 == ポイント
+
+Points lookup failed
+== ポイントの取得に失敗しました
+
+Points lookup failed · You can still follow
+== ポイントの取得に失敗しました · フォローはできます
 
 Points unavailable
 == ポイントを取得できません
@@ -13716,6 +13777,9 @@ Search
 Search and navigate settings
 == 設定を検索して移動
 
+Search by name below or use the heart in the server info tab to follow a player.
+== 下の欄で名前を検索するか、サーバー情報タブのハートでプレイヤーをフォローできます。
+
 Search country flag…
 == 国旗を検索…
 
@@ -13724,9 +13788,6 @@ Search donor asset
 
 Search entries or reasons
 == 項目や理由を検索
-
-Search for a player by name below, or add one from the player list.
-== 下の検索欄でプレイヤー名を検索するか、プレイヤーリストから追加します。
 
 Search ghosts
 == ゴーストを検索
@@ -13781,9 +13842,6 @@ Searching
 
 Searching all map folders...
 == すべてのマップフォルダーを検索中…
-
-Searching...
-== 検索中…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == リアルタイムハンドシェイクで送信する Sec-WebSocket-Protocol
@@ -16158,6 +16216,9 @@ Stop following
 Stop following a player across servers
 == プレイヤーのサーバー間追跡を停止
 
+Stop following across servers
+== サーバー間の追跡を停止
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == 切り替え時のキー入力を停止（0 = オフ、1 = ダミー、2 = プレイヤー）
 
@@ -18051,6 +18112,18 @@ Unfinished maps
 Unfinished maps are shown first
 == 未完了のマップを優先表示
 
+Unfollow clan
+== クランのフォローを解除
+
+Unfollow player
+== プレイヤーのフォローを解除
+
+Unfollow player '%s'?
+== プレイヤー「%s」のフォローを解除しますか？
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== クラン [%s] 全体のフォローを解除しますか？個別にフォローしたプレイヤーは一覧に残ります。
+
 Unfreeze
 == 解凍
 
@@ -18153,8 +18226,8 @@ Unmute player with list index
 Unmuted
 == ミュート解除済み
 
-Unpin friend
-== フレンドの固定を解除
+Unpin player
+== プレイヤーの固定を解除
 
 Unpredictable ghost opacity (0-100)
 == 予測不可能なゴーストの不透明度（0-100）
@@ -19893,14 +19966,6 @@ Hook
 [Direct touch input]
 Relative aim
 == 相対照準
-
-[Friend auto follow]
-Follow this friend across servers
-== このフレンドをサーバー間で追跡
-
-[Friend auto follow]
-Stop following this friend
-== このフレンドのフォローを停止
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

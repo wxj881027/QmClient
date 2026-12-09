@@ -91,6 +91,9 @@
 %d of %d servers
 == %d / %d sunucu
 
+%d online across servers
+== Tüm sunucularda %d kişi çevrimiçi
+
 %d player
 == %d oyuncu
 
@@ -129,6 +132,9 @@
 
 %i seconds left
 == %i saniye kaldı
+
+%lld pts
+== %lld puan
 
 %s (/%s %s)
 == %s (/%s %s)
@@ -322,6 +328,9 @@
 0 disables timed rotation; skins only switch on random start events
 == 0, zamanlanmış döndürmeyi devre dışı bırakır; skinler yalnızca rastgele başlangıç olaylarında değişir
 
+0 pts (not listed)
+== 0 puan (kayıt yok)
+
 0 to 51, lower is clearer and bigger. Leave it empty to use the video encoding CRF from the settings page.
 == 0-51 arası; düşük değer daha net ve daha büyük dosya demektir. Boş bırakırsan ayarlardaki video kodlama CRF değeri kullanılır.
 
@@ -409,6 +418,10 @@
 []
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (harita: %s, zaman: %s)
+
+[]
+[%s] · %d online
+== [%s] · %d kişi çevrimiçi
 
 []
 [Clan] %s
@@ -710,9 +723,6 @@ Add to war list
 
 Add/remove Client-IDs to spectate them exclusively (-1 to reset)
 == Yalnızca onları izlemek için İstemci Kimlikleri ekle/kaldır (-1 sıfırlar)
-
-Added
-== Eklendi
 
 Added %d missing required slot(s).
 == %d adet eksik zorunlu yuva eklendi.
@@ -1202,12 +1212,6 @@ Are you sure that you want to remove '%s' from your war groups?
 
 Are you sure that you want to remove '%s' from your war list?
 == "%s" düşman listesinden kaldırılsın mı?
-
-Are you sure that you want to remove the clan '%s' from your friends list?
-== '%s' klanını arkadaş listenizden kaldırmak istediğinize emin misiniz?
-
-Are you sure that you want to remove the player '%s' from your friends list?
-== '%s' oyuncusunu arkadaş listenizden kaldırmak istediğinize emin misiniz?
 
 Are you sure that you want to reset the controls to their defaults?
 == Kontrolleri varsayılanlarına sıfırlamak istediğinizden emin misiniz?
@@ -2679,9 +2683,6 @@ Clan friend
 Clan member entry color in friend list
 == Arkadaş listesinde klan üyesi giriş rengi
 
-Clan Members
-== Klan Üyeleri
-
 Clan Name
 == Klan adı
 
@@ -2817,26 +2818,14 @@ Click to copy map name
 Click to copy the map name
 == Harita adını kopyalamak için tıklayın
 
-Click to copy this clan's name to clipboard
-== Bu klanın adını panoya kopyalamak için tıklayın
-
-Click to copy this player's name to clipboard
-== Bu oyuncunun adını panoya kopyalamak için tıklayın
-
 Click to expand or collapse; right-click or use the gear to manage
 == Genişletmek veya daraltmak için tıklayın; yönetmek için sağ tıklayın veya dişliyi kullanın
-
-Click to remove this clan from your friends list.
-== Bu klanı arkadaş listenizden kaldırmak için tıklayın.
 
 Click to remove this community from favorites
 == Bu topluluğu favorilerden kaldırmak için tıklayın
 
-Click to remove this player from your friends list.
-== Bu oyuncuyu arkadaş listenizden kaldırmak için tıklayın.
-
-Click to select server. Double click to join your friend.
-== Sunucuyu seçmek için tıklayın. Arkadaşınıza katılmak için çift tıklayın.
+Click to select the server. Double-click to join the player.
+== Sunucuyu seçmek için tıkla. Oyuncuya katılmak için çift tıkla.
 
 Click to select, double-click to tint. Drag to replace a part. Right-click to reset.
 == Seçmek için tıklayın, renklendirmek için çift tıklayın. Parçayı değiştirmek için sürükleyin, sıfırlamak için sağ tıklayın.
@@ -2909,6 +2898,9 @@ Cloud bubble
 
 Collapse
 == Daralt
+
+Collapse all clans
+== Tüm klanları daralt
 
 Collapse console
 == Konsolu daralt
@@ -3513,6 +3505,9 @@ Copy a .qmconfig file into the package folder, then refresh.
 Copy all
 == Tümünü kopyala
 
+Copy clan tag
+== Klan etiketini kopyala
+
 Copy friend code
 == Arkadaş kodunu kopyala
 
@@ -3524,6 +3519,9 @@ Copy name
 
 Copy name option color
 == İsim kopyalama seçeneğinin rengi
+
+Copy player name
+== Oyuncu adını kopyala
 
 Copy skin
 == Skin'i kopyala
@@ -4686,8 +4684,8 @@ Drag options here to show them
 Drag the selected watermark to move it. The original image is preserved.
 == Seçili filigranı sürükleyerek taşıyın. Orijinal görüntü korunur.
 
-Drag the Tee avatar to another category to move this friend.
-== Bu arkadaşı taşımak için Tee avatarını başka bir kategoriye sürükleyin.
+Drag the Tee avatar to move the player to another category.
+== Oyuncuyu başka bir gruba taşımak için Tee avatarını sürükle.
 
 Drag the three sliders; master scales the other two.
 == Üç kaydırıcıyı sürükleyin; ana ses diğer ikisini ölçekler.
@@ -5736,6 +5734,9 @@ Enter a valid group name (other than none)
 Enter clan name (matches all members)
 == Klan adı girin (tüm üyelerle eşleşir)
 
+Enter clan tag
+== Klan etiketi gir
+
 Enter fast practice
 == Hızlı pratiğe gir
 
@@ -5942,6 +5943,9 @@ Exit spectating on both tees when either is hammered awake by another player
 
 Expand
 == Genişlet
+
+Expand all clans
+== Tüm klanları genişlet
 
 Expand console
 == Konsolu genişlet
@@ -6405,8 +6409,17 @@ Folder name
 Follow
 == Takip et
 
+Follow a new clan
+== Yeni bir klanı takip et
+
 Follow a player across servers for this session
 == Bu oturumda oyuncuyu sunucular arası takip et
+
+Follow clan
+== Klanı takip et
+
+Follow clans by tag. Their members appear here when online.
+== Klanları etiketleriyle takip et. Üyeleri çevrimiçi olduğunda burada görünür.
 
 Follow display
 == Ekranı izle
@@ -6417,11 +6430,17 @@ Follow entity skin
 Follow graphics setting
 == Grafik ayarını izle
 
+Follow list
+== Takip listesi
+
 Follow main island width
 == Ana adanın genişliğini izle
 
 Follow option color
 == Takip rengi
+
+Follow player
+== Oyuncuyu takip et
 
 Follow remote placements in the collaborative editor
 == Ortak harita düzenlemede görünümü diğer katılımcıların içerik eklediği veya değiştirdiği alana taşı
@@ -6432,11 +6451,38 @@ Follow server
 Follow Tee
 == Tee'yi takip et
 
+Follow their clan [%s]
+== Oyuncunun [%s] klanını takip et
+
+Follow this player across servers
+== Sunucu değiştirirken bu oyuncunun peşinden git
+
+Follow this player separately
+== Bu oyuncuyu ayrıca takip et
+
 Follow UI icon color
 == Arayüz simge rengine göre
 
 Follow window
 == Pencereyi izle
+
+Follow your current clan [%s]
+== Şu anki [%s] klanını takip et
+
+Followed
+== Takip ediliyor
+
+Followed clans
+== Takip edilen klanlar
+
+Followed clans (%d · %d online)
+== Takip edilen klanlar (%d · %d kişi çevrimiçi)
+
+Followed players
+== Takip edilen oyuncular
+
+Followed separately
+== Ayrıca takip ediliyor
 
 Following
 == Takip Ediliyor
@@ -6632,9 +6678,6 @@ Friend message heart color
 
 Friend message text gradient color
 == Arkadaş mesajı metin gradyan rengi
-
-Friend note
-== Arkadaş notu
 
 Friend notification refresh interval (sec)
 == Arkadaş bildirimi yenileme aralığı (sn)
@@ -9009,6 +9052,9 @@ Manage categories
 Manage client theme and menu preferences
 == Manage client theme and menu preferences
 
+Manage followed clans
+== Takip edilen klanları yönet
+
 Manage hostile players, groups, and display rules
 == Manage hostile players, groups, and display rules
 
@@ -10152,6 +10198,9 @@ No corresponding vote option found
 No data
 == Veri yok
 
+No DDNet points record
+== DDNet puan kaydı yok
+
 No demo is being recorded
 == Kaydedilen bir demo yok
 
@@ -10242,6 +10291,12 @@ No matching Rank 1 replay
 no matching settings found, type /settings to view them
 == Eşleşen ayar bulunamadı, görmek için /settings yazın
 
+No members of this clan are online. Members will appear when they come online.
+== Bu klanın çevrimiçi üyesi yok. Üyeler bağlandığında burada görünür.
+
+No members online. Follow to see members when they come online.
+== Çevrimiçi üye yok. Bağlandıklarında görmek için klanı takip et.
+
 No menu background image
 == Menü arka plan görselini gösterme
 
@@ -10259,9 +10314,6 @@ No password
 
 No peer
 == Eş yok
-
-No player found with that exact name.
-== Bu tam ada sahip bir oyuncu bulunamadı.
 
 No player nearby
 == Yakınlarda oyuncu yok
@@ -10389,9 +10441,6 @@ Normal message
 Normal message text gradient color
 == Normal mesaj metni gradyan rengi
 
-Not added
-== Eklenmedi
-
 Not applied
 == Uygulanmadı
 
@@ -10412,6 +10461,9 @@ Not downloaded
 
 Not enabled
 == Etkin değil
+
+Not followed
+== Takip edilmiyor
 
 Not in pie menu
 == Dairesel menüde değil
@@ -10541,6 +10593,12 @@ Official site: DDNet.org
 
 Offline
 == Çevrimdışı
+
+Offline players
+== Çevrimdışı oyuncular
+
+Offline · Follow by name to see the player when they come online
+== Çevrimdışı · Bağlandığında görmek için oyuncuyu adıyla takip et
 
 OK
 == OK
@@ -11217,8 +11275,8 @@ Pie menu opening and closing effects
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Dairesel menü ad listesi (| girdileri ayırır; ana karakter,dummy iki adı da değiştirir)
 
-Pin friend
-== Arkadaşı sabitle
+Pin player
+== Oyuncuyu sabitle
 
 Ping
 == Ping
@@ -11460,9 +11518,6 @@ Player push radius for background 3D particles
 Player push strength for background 3D particles
 == Oyuncu itme arka plan 3D parçacık yoğunluğu
 
-Player search failed.
-== Oyuncu araması başarısız oldu.
-
 Player skin
 == Oyuncu derisi
 
@@ -11585,6 +11640,12 @@ Please wait…
 
 Points
 == Puanlar
+
+Points lookup failed
+== Puan sorgulaması başarısız
+
+Points lookup failed · You can still follow
+== Puan sorgulaması başarısız · Oyuncuyu yine de takip edebilirsin
 
 Points unavailable
 == Puanlar kullanılamıyor
@@ -13716,6 +13777,9 @@ Search
 Search and navigate settings
 == Ayarları ara ve gezin
 
+Search by name below or use the heart in the server info tab to follow a player.
+== Bir oyuncuyu takip etmek için aşağıda adını ara veya sunucu bilgisi sekmesindeki kalbe tıkla.
+
 Search country flag…
 == Ülke bayrağı ara…
 
@@ -13724,9 +13788,6 @@ Search donor asset
 
 Search entries or reasons
 == Kayıt veya neden ara
-
-Search for a player by name below, or add one from the player list.
-== Aşağıda oyuncu adı arayın veya oyuncu listesinden ekleyin.
 
 Search ghosts
 == Hayaletleri ara
@@ -13781,9 +13842,6 @@ Searching
 
 Searching all map folders...
 == Tüm harita klasörleri aranıyor...
-
-Searching...
-== Aranıyor…
 
 Sec-WebSocket-Protocol sent during the realtime handshake
 == Gerçek zamanlı el sıkışmada gönderilen Sec-WebSocket-Protocol
@@ -16158,6 +16216,9 @@ Stop following
 Stop following a player across servers
 == Oyuncuyu sunucular arasında takip etmeyi durdur
 
+Stop following across servers
+== Sunucular arası takibi durdur
+
 Stop key input on switch (0=off, 1=dummy, 2=player)
 == Geçişte tuş girişini durdur (0=kapalı, 1=dummy, 2=oyuncu)
 
@@ -18051,6 +18112,18 @@ Unfinished maps
 Unfinished maps are shown first
 == Tamamlanmamış haritalar önce gösterilir
 
+Unfollow clan
+== Klanı takip etmeyi bırak
+
+Unfollow player
+== Oyuncuyu takip etmeyi bırak
+
+Unfollow player '%s'?
+== “%s” oyuncusunu takip etmeyi bırakmak istiyor musun?
+
+Unfollow the entire clan [%s]? Individually followed players will stay on your list.
+== [%s] klanının tamamını takip etmeyi bırakmak istiyor musun? Ayrı olarak takip ettiğin oyuncular listende kalır.
+
 Unfreeze
 == Çözülme
 
@@ -18153,8 +18226,8 @@ Unmute player with list index
 Unmuted
 == Sessiz değil
 
-Unpin friend
-== Arkadaşın sabitlemesini kaldır
+Unpin player
+== Oyuncunun sabitlemesini kaldır
 
 Unpredictable ghost opacity (0-100)
 == Tahmin edilemez hayalet opaklığı (0-100)
@@ -19893,14 +19966,6 @@ Hook
 [Direct touch input]
 Relative aim
 == Göreli nişan
-
-[Friend auto follow]
-Follow this friend across servers
-== Bu arkadaşı sunucular arasında takip et
-
-[Friend auto follow]
-Stop following this friend
-== Bu arkadaşı takip etmeyi durdur
 
 [Graphics error]
 A render command failed. Try to update your GPU drivers.

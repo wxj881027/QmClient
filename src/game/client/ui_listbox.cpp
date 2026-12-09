@@ -601,7 +601,10 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 	// 轨道把背板淡化到 0.28，以前在调用点手写 /0.28 反算，其余列表没有，于是同一个
 	// token 在不同页面显示成两档——实机反馈「悬浮色不一致、更浅」）。行内容本身也不受
 	// 该作用域影响，所以这里不做任何补偿才是唯一口径。
-	const float SelectionAlpha = m_SelectedFeedback.Alpha(Index);
+	// 但行级入场淡入与弹窗显隐（ControlAlphaScale）必须同步作用到反馈底板，
+	// 避免逐行淡入时选中/悬浮底板先于行文字一步满不透明度闪现。
+	const float EntryAlpha = Ui()->ControlAlphaScale();
+	const float SelectionAlpha = m_SelectedFeedback.Alpha(Index) * EntryAlpha;
 	if(SelectionAlpha > 0.001f)
 	{
 		CUIRect SelectionRect = Rect;
@@ -610,7 +613,7 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 		const ColorRGBA SelectionFill = (m_Active ? m_SelectedItemActiveColor : m_SelectedItemInactiveColor).WithMultipliedAlpha(SelectionAlpha);
 		DrawRoundedSurface(Ui(), SelectionRect, SelectionFill, ColorRGBA(), CornerRadius);
 	}
-	const float HoverAlpha = m_HoverFeedback.Alpha(Index);
+	const float HoverAlpha = m_HoverFeedback.Alpha(Index) * EntryAlpha;
 	if(HoverAlpha > 0.001f && !m_ScrollRegion.Animating())
 	{
 		CUIRect HoverRect = Rect;
@@ -619,7 +622,7 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 		// 卡片形态列表（资源贴图/皮肤/指令工坊）在悬浮时勾一圈白边：卡片本身是
 		// 独立视觉件，只有填充时读作"变亮一点"，加边才读作"这张卡被指向"。
 		// 行列表保持纯填充——整行那么大的白框会把列表读成一排按钮。
-		const ColorRGBA HoverBorder = m_RowFeedbackBorder ? ui_token::feedback::HOVER_BORDER : ColorRGBA();
+		const ColorRGBA HoverBorder = m_RowFeedbackBorder ? ui_token::feedback::HOVER_BORDER.WithMultipliedAlpha(EntryAlpha) : ColorRGBA();
 		DrawRoundedSurface(Ui(), HoverRect, m_HoveredItemColor.WithMultipliedAlpha(HoverAlpha), HoverBorder, CornerRadius, m_RowFeedbackBorder ? ui_token::feedback::ICON_BORDER_WIDTH : 0.0f);
 	}
 }

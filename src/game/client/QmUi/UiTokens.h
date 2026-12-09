@@ -1049,13 +1049,39 @@ namespace ui_token::server_browser
 
 	// 好友/战队卡片行内动作图标（置顶、跟随、复制、删除）的统一尺寸。
 	inline constexpr float FRIENDS_ACTION_ICON_SIZE = 13.0f;
+	inline constexpr float FRIENDS_ACTION_GAP = 2.0f;
+	inline constexpr float FRIENDS_ACTION_HIT_HEIGHT = 20.0f;
+	inline constexpr float FRIENDS_ACTION_ROW_HEIGHT = 16.0f;
 	// 好友分类表头：动作图标与卡片置顶图标同档，高度 = 图标 + 上下内边距，
 	// 不再单独取更粗的一档把表头撑高。
 	inline constexpr float FRIENDS_CATEGORY_BUTTON_INSET = 3.0f;
 	inline constexpr float FRIENDS_CATEGORY_HEIGHT = FRIENDS_ACTION_ICON_SIZE + 2.0f * FRIENDS_CATEGORY_BUTTON_INSET;
 	inline constexpr float FRIENDS_CATEGORY_ROW_GAP = 2.0f;
+	inline constexpr float FRIENDS_LIST_TOP_INSET = 5.0f;
+	inline constexpr float FRIENDS_CLAN_GROUP_INDENT = 5.0f;
+	inline constexpr float FRIENDS_CLAN_MEMBER_INDENT = 4.0f;
+	inline constexpr float FRIENDS_CLAN_CHEVRON_INSET = 4.0f;
+	inline constexpr float FRIENDS_CLAN_EMPTY_ROW_HEIGHT = 16.0f;
+	inline constexpr float FRIENDS_CLAN_HEADER_ALPHA = 0.20f;
+	inline constexpr float FRIENDS_CLAN_HEADER_OFFLINE_ALPHA = 0.10f;
+	inline constexpr float FRIENDS_CLAN_HEADER_HOVER_ALPHA = 0.32f;
+	inline constexpr float FRIENDS_TOOLTIP_WIDTH = 320.0f;
+	inline constexpr float FRIENDS_MANAGE_MENU_WIDTH = 220.0f;
+	inline constexpr float FRIENDS_MANAGE_MENU_PADDING = 5.0f;
+	inline constexpr float FRIENDS_MANAGE_MENU_TITLE_HEIGHT = 12.0f;
+	inline constexpr float FRIENDS_MANAGE_MENU_ROW_GAP = 3.0f;
+	inline constexpr float FRIENDS_MANAGE_MENU_ROW_HEIGHT = 18.0f;
 	// 好友卡（含搜索结果卡）圆角：比原来的小菜单档再软一档，跟随光环共用同一值。
 	inline constexpr float FRIENDS_CARD_RADIUS = radius::BASE;
+	inline constexpr float FRIENDS_CARD_PADDING = 2.0f;
+	inline constexpr float FRIENDS_CARD_NAME_HEIGHT = 11.0f;
+	inline constexpr float FRIENDS_CARD_NAME_MIN_WIDTH = 24.0f;
+	inline constexpr float FRIENDS_CARD_DETAIL_HEIGHT = 10.0f;
+	inline constexpr float FRIENDS_CARD_BODY_HEIGHT = FRIENDS_CARD_NAME_HEIGHT + FRIENDS_CARD_DETAIL_HEIGHT;
+	inline constexpr float FRIENDS_CARD_BOTTOM_SPACE = 1.0f;
+	inline constexpr float FRIENDS_CARD_BASE_HEIGHT = FRIENDS_CARD_BODY_HEIGHT + 2.0f * FRIENDS_CARD_PADDING + FRIENDS_CARD_BOTTOM_SPACE;
+	inline constexpr float FRIENDS_CARD_ONLINE_HEIGHT = FRIENDS_CARD_BASE_HEIGHT + FRIENDS_CARD_DETAIL_HEIGHT;
+	inline constexpr float FRIENDS_CARD_COMMUNITY_WIDTH = FRIENDS_CARD_BODY_HEIGHT;
 	// 服务器信息玩家卡片右侧的好友爱心：与旗标同高，单独留一个方形按钮槽，
 	// 不再把「点击整行加好友」藏在行点击里。
 	inline constexpr float PLAYER_CARD_HEART_SLOT_WIDTH = 20.0f;
@@ -1066,11 +1092,15 @@ namespace ui_token::server_browser
 	inline constexpr float INFO_COPY_ICON_SIZE = 13.0f;
 	inline constexpr float INFO_COPY_ICON_GAP = 6.0f;
 
-	// 添加好友区：搜索框、结果行和操作按钮共用常规控件高度。
+	// 底部关注区：模式胶囊、输入行和不同结果卡共用好友卡的行高。
 	inline constexpr float FRIENDS_ADD_ROW_HEIGHT = 22.0f;
-	inline constexpr float FRIENDS_SEARCH_RESULT_CARD_HEIGHT = 36.0f;
-	inline constexpr float FRIENDS_SEARCH_RESULT_STATUS_HEIGHT = 12.0f;
+	inline constexpr float FRIENDS_SEARCH_RESULT_CARD_HEIGHT = FRIENDS_CARD_ONLINE_HEIGHT;
+	inline constexpr float FRIENDS_SEARCH_OFFLINE_CARD_HEIGHT = FRIENDS_SEARCH_RESULT_CARD_HEIGHT + FRIENDS_CARD_DETAIL_HEIGHT;
+	inline constexpr float FRIENDS_SEARCH_QUICK_HEIGHT = FRIENDS_ACTION_HIT_HEIGHT;
 	inline constexpr float FRIENDS_SEARCH_RESULT_GAP = 2.0f;
+	inline constexpr float FRIENDS_SEARCH_MODE_HEIGHT = 18.0f;
+	inline constexpr float FRIENDS_SEARCH_MODE_WIDTH = 108.0f;
+	inline constexpr float FRIENDS_SEARCH_MODE_GAP = 3.0f;
 	// 搜索行左右内缩与「好友列表 → 结果卡」的顶部缝。此前这两个方向与底部留白
 	// 共用同一个 5，结果搜索框底边比状态栏地址输入框高出 3px。
 	inline constexpr float FRIENDS_SEARCH_SIDE_INSET = 5.0f;

@@ -194,6 +194,7 @@ inline SQmBrowserPanelLayout QmBrowserPanelLayout(CUIRect View, bool ShowNotice)
 struct SQmFriendsSearchLayout
 {
 	CUIRect m_Results{};
+	CUIRect m_ModeTabs{};
 	CUIRect m_SearchBar{};
 	float m_TotalHeight = 0.0f;
 };
@@ -201,30 +202,35 @@ struct SQmFriendsSearchLayout
 // 好友页底部搜索区：结果卡在上、搜索行贴底。TotalHeight 是从面板内容区底部
 // 应预留的总高度；搜索行底边到内容区只留 FRIENDS_SEARCH_BOTTOM_INSET，
 // 叠加 panel::PADDING 后与状态栏「服务器地址」输入框到面板底的留白一致。
-inline float QmFriendsSearchHeight(float ResultHeight, float RowHeight)
+inline float QmFriendsSearchHeight(float ResultHeight)
 {
+	using namespace ui_token::server_browser;
 	const float SafeResult = QmBrowserLayoutExtent(ResultHeight);
-	const float SafeRow = QmBrowserLayoutExtent(RowHeight);
-	const float ResultGap = SafeResult > 0.0f ? ui_token::server_browser::FRIENDS_SEARCH_RESULT_GAP : 0.0f;
-	return ui_token::server_browser::FRIENDS_SEARCH_TOP_GAP + SafeResult + ResultGap + SafeRow +
-	       ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET;
+	const float ResultGap = SafeResult > 0.0f ? FRIENDS_SEARCH_RESULT_GAP : 0.0f;
+	return FRIENDS_SEARCH_TOP_GAP + SafeResult + ResultGap + FRIENDS_SEARCH_MODE_HEIGHT + FRIENDS_SEARCH_MODE_GAP +
+	       FRIENDS_ADD_ROW_HEIGHT + FRIENDS_SEARCH_BOTTOM_INSET;
 }
 
-inline SQmFriendsSearchLayout QmFriendsSearchLayout(CUIRect Area, float ResultHeight, float RowHeight)
+inline SQmFriendsSearchLayout QmFriendsSearchLayout(CUIRect Area, float ResultHeight)
 {
+	using namespace ui_token::server_browser;
 	SQmFriendsSearchLayout Result;
 	const float SafeResult = QmBrowserLayoutExtent(ResultHeight);
-	const float SafeRow = QmBrowserLayoutExtent(RowHeight);
-	Result.m_TotalHeight = QmFriendsSearchHeight(SafeResult, SafeRow);
+	Result.m_TotalHeight = QmFriendsSearchHeight(SafeResult);
 	const float AreaHeight = QmBrowserLayoutExtent(Area.h);
 	CUIRect Content = Area;
+	Content.w = QmBrowserLayoutExtent(Area.w);
 	Content.h = std::min(AreaHeight, Result.m_TotalHeight);
 	Content.y = Area.y + AreaHeight - Content.h;
-	Content.VMargin(ui_token::server_browser::FRIENDS_SEARCH_SIDE_INSET, &Content);
-	Content.HSplitTop(std::min(ui_token::server_browser::FRIENDS_SEARCH_TOP_GAP, Content.h), nullptr, &Content);
-	Content.HSplitBottom(std::min(ui_token::server_browser::FRIENDS_SEARCH_BOTTOM_INSET, Content.h), &Content, nullptr);
-	Content.HSplitBottom(std::min(SafeRow, Content.h), &Result.m_Results, &Result.m_SearchBar);
-	Result.m_Results.h = std::min(SafeResult, Result.m_Results.h);
+	Content.VMargin(std::min(FRIENDS_SEARCH_SIDE_INSET, Content.w * 0.5f), &Content);
+	Content.HSplitBottom(std::min(FRIENDS_SEARCH_BOTTOM_INSET, Content.h), &Content, nullptr);
+	Content.HSplitBottom(std::min(FRIENDS_ADD_ROW_HEIGHT, Content.h), &Content, &Result.m_SearchBar);
+	Content.HSplitBottom(std::min(FRIENDS_SEARCH_MODE_GAP, Content.h), &Content, nullptr);
+	Content.HSplitBottom(std::min(FRIENDS_SEARCH_MODE_HEIGHT, Content.h), &Content, &Result.m_ModeTabs);
+	Result.m_ModeTabs.w = std::min(FRIENDS_SEARCH_MODE_WIDTH, Result.m_ModeTabs.w);
+	if(SafeResult > 0.0f)
+		Content.HSplitBottom(std::min(FRIENDS_SEARCH_RESULT_GAP, Content.h), &Content, nullptr);
+	Content.HSplitBottom(std::min(SafeResult, Content.h), nullptr, &Result.m_Results);
 	return Result;
 }
 

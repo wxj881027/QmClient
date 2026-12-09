@@ -4,6 +4,7 @@
 
 #include <engine/http.h>
 #include <engine/shared/json.h>
+#include <engine/shared/protocol.h>
 
 #include <memory>
 #include <utility>
@@ -26,6 +27,27 @@ namespace
 		Out.assign(pValue->u.string.ptr, pValue->u.string.length);
 		return true;
 	}
+}
+
+SQmDdnetPlayerFollowCandidate QmDdnetPlayerFollowCandidate(const SQmDdnetPlayerSearchResult &Result, const char *pInput)
+{
+	if(Result.m_Query.empty() || Result.m_Query.size() >= MAX_NAME_LENGTH || !str_utf8_check(Result.m_Query.c_str()))
+		return {};
+	char aInput[MAX_NAME_LENGTH];
+	str_copy(aInput, str_utf8_skip_whitespaces(pInput != nullptr ? pInput : ""));
+	str_utf8_trim_right(aInput);
+	if(Result.m_Query != aInput)
+		return {};
+
+	SQmDdnetPlayerFollowCandidate Candidate{Result.m_Query.c_str(), std::nullopt, Result.m_Status};
+	if(Result.m_Status == EQmDdnetPlayerSearchStatus::READY)
+	{
+		if(Result.m_PlayerName == Result.m_Query)
+			Candidate.m_Points = Result.m_Points;
+		else
+			Candidate.m_Status = EQmDdnetPlayerSearchStatus::INVALID_RESPONSE;
+	}
+	return Candidate;
 }
 
 std::string QmBuildDdnetPlayerSearchUrl(const char *pPlayerName)

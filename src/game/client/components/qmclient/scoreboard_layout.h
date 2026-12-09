@@ -5,6 +5,9 @@
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/scoreboard.h>
 
+#include <algorithm>
+#include <cmath>
+
 inline constexpr float QmScoreboardHeaderFontSize = ui_token::font::SMALL;
 inline constexpr float QmScoreboardHeaderButtonHeight = QmScoreboardHeaderFontSize + 2.0f * ui_token::spacing::XS;
 
@@ -31,6 +34,64 @@ inline float QmScoreboardTeamBottomPadding(int LastTeam)
 // 行内容与行左右缘的内边距：左侧品牌、右侧延迟都从这里退让。
 // 选中胶囊不得侵入这段留白，否则延迟数字会压进胶囊半圆弧。
 inline constexpr float QmScoreboardRowInsetX = 10.0f;
+
+inline float QmScoreboardTimeColumnWidth(float HoursWidth, float MinutesWidth, float FractionWidth, bool TrueMilliseconds)
+{
+	// CUi::RenderTime 只在不足一小时时绘制小数，重叠量按小数点宽度计算。
+	constexpr float FractionKern = 0.35f;
+	const float DotWidth = FractionWidth / (TrueMilliseconds ? 4.0f : 3.0f);
+	const float MinutesWithFractionWidth = MinutesWidth + (FractionWidth - DotWidth * FractionKern);
+	return std::max(HoursWidth, MinutesWithFractionWidth);
+}
+
+struct SQmScoreboardMiddleColumns
+{
+	float m_NameLength;
+	float m_ClanOffsetDelta;
+	float m_ClanLength;
+};
+
+inline SQmScoreboardMiddleColumns QmScoreboardResolveMiddleColumns(float AvailableMiddle, float FontSize, float ClanHeaderWidth, bool ShowClan, float MiddleGap = 5.0f)
+{
+	const float Available = std::max(0.0f, AvailableMiddle);
+	if(!ShowClan)
+		return {Available, Available, 0.0f};
+
+	const float Gap = std::clamp(MiddleGap, 0.0f, Available);
+	const float Usable = Available - Gap;
+	// 战队名缓冲区只有 MAX_CLAN_LENGTH 字节，宽列按表头和常见战队名的宽度封顶。
+	const float MaxClan = std::max(ClanHeaderWidth, FontSize * 7.5f);
+	const float PreferredMinClan = std::max(ClanHeaderWidth, FontSize * 4.5f);
+	const float MinClan = std::min(Usable * 0.42f, PreferredMinClan);
+	const float PreferredClan = std::clamp(Usable * 0.36f, std::min(MinClan, MaxClan), MaxClan);
+	const float ClanLength = std::clamp(PreferredClan, 0.0f, Usable);
+	const float NameLength = std::max(0.0f, Usable - ClanLength);
+	// 战队区两侧各留半档间距。
+	return {NameLength, NameLength + Gap * 0.5f, ClanLength};
+}
+
+enum class EQmScoreboardStatsColumn
+{
+	NONE,
+	POINTS,
+	PLAYTIME,
+	AXIOM,
+};
+
+inline EQmScoreboardStatsColumn QmScoreboardResolveStatsColumn(bool ShowPlaytime, bool HasAxiomScoreMode, bool ShowPoints)
+{
+	if(ShowPlaytime)
+		return EQmScoreboardStatsColumn::PLAYTIME;
+	if(HasAxiomScoreMode)
+		return EQmScoreboardStatsColumn::AXIOM;
+	return ShowPoints ? EQmScoreboardStatsColumn::POINTS : EQmScoreboardStatsColumn::NONE;
+}
+
+inline float QmScoreboardPanelBaseWidth(int ScoreboardColumns, float ClientBrandExtraWidth, float StatsExtraWidth)
+{
+	const float BaseWidth = ScoreboardColumns == 1 ? 450.0f : 850.0f;
+	return BaseWidth + ScoreboardColumns * (ClientBrandExtraWidth + StatsExtraWidth);
+}
 
 inline SRoundedSurfaceParams QmScoreboardTeamBandSurface(int PreviousTeam, int NextTeam, float LineHeight)
 {

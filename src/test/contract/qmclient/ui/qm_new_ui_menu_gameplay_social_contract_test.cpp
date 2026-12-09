@@ -65,34 +65,25 @@ TEST(QmNewUiMenuGameplaySocialContract, CommunitiesFilterCollapsesFromTitleButto
 	EXPECT_NE(RenderBrowser.find("LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_CommunitiesFilterExpand.m_To, CommunitiesExpandTarget)"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplaySocialContract, FriendAddPanelUsesOfficialDdnetPlayerSearch)
+TEST(QmNewUiMenuGameplaySocialContract, FriendSearchKeepsTheRetiredAxiomIdentityApiRemoved)
 {
-	const std::string Header = ReadTextFile("src/game/client/components/menus.h");
+	// 迁移终态与行为测试分开。查分场景由 qm_ddnet_player_search_test.cpp 验证。
 	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
-
-	EXPECT_EQ(Header.find("m_FriendsAddCategoryCreateButton"), std::string::npos);
-	EXPECT_EQ(Header.find("m_FriendsAddCategoryDropDownState"), std::string::npos);
-	EXPECT_NE(Header.find("m_FriendAddCategoryIndex"), std::string::npos);
 	EXPECT_EQ(Source.find("SearchPlayerIdentity"), std::string::npos);
 	EXPECT_EQ(Source.find("PlayerIdentitySearch"), std::string::npos);
 	EXPECT_EQ(Source.find("EnsureClanSummary"), std::string::npos);
 	EXPECT_EQ(Source.find("ClanSummary()"), std::string::npos);
-	EXPECT_NE(Source.find("m_QmDdnetPlayerSearch.Search"), std::string::npos);
-	EXPECT_NE(Source.find("EQmIcon::SEARCH"), std::string::npos);
-	EXPECT_NE(Source.find("ui_tag::DrawInRect"), std::string::npos);
-	EXPECT_NE(Source.find("\"%lldpts\""), std::string::npos);
-	EXPECT_NE(Source.find("CFriendsCategoryPopupContext::MODE_ADD"), std::string::npos);
-	EXPECT_NE(Source.find("Ui()->DoPopupMenu(&m_FriendsCategoryPopupContext"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplaySocialContract, OfflineCardsPrefixBothLastSeenRows)
+TEST(QmNewUiMenuGameplaySocialContract, ChineseRuntimeCatalogContainsFollowAndOfflineLabels)
 {
-	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
-	const std::string Friends = FunctionBody(Source, "void CMenus::RenderServerbrowserFriends(");
-
-	EXPECT_NE(Source.find("static void FormatOfflineLastSeenLabel"), std::string::npos);
-	EXPECT_EQ(CountSubstring(Source, "Localize(\"Last seen (DDStats): %s\")"), 1u);
-	EXPECT_EQ(CountSubstring(Friends, "FormatOfflineLastSeenLabel("), 2u);
+	// 生成链合同核对运行时资源；玩家关注状态、动作和布局由生产接口的行为测试覆盖。
+	const std::string Chinese = ReadTextFile("data/languages/simplified_chinese.txt");
+	EXPECT_NE(Chinese.find("\nFollowed clans (%d · %d online)\n== 关注战队 (%d 个 · %d 在线)\n"), std::string::npos);
+	EXPECT_NE(Chinese.find("\nFollowed separately\n== 已单关\n"), std::string::npos);
+	EXPECT_NE(Chinese.find("\nNo DDNet points record\n== 无 DDNet 积分记录\n"), std::string::npos);
+	EXPECT_NE(Chinese.find("\nPoints lookup failed · You can still follow\n== 积分查询失败 · 仍可直接关注\n"), std::string::npos);
+	EXPECT_NE(Chinese.find("\nLast seen (DDStats): %s\n== "), std::string::npos);
 }
 
 TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryPopupHasRoomForInputAndActions)
