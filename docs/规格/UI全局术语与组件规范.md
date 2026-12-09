@@ -433,6 +433,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：从属行表示「这一行不存在」；禁用行表示「这一行存在，但当前不能改」。两者语义互斥，判定只看一条：把父项关掉，看这一行还剩什么。
 - 唯一实现：`SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`SettingsRowReveal.h`）。区块 ID 在卡片内稳定，普通页面和搜索页的布局缓存各自持有弹簧。首次显示读取当前配置。之后仅在输入趟推进，反向切换保留当前速度。
 - 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。子行间距取 `ui_token::settings::row::SUB.m_Spacing`；整组左缩进取 `ui_token::settings::SubRowIndent(Metrics.m_BodySize)`（2 个 CJK / 约 4 个拉丁字母，随字号与 UI 缩放）。
+- 多级从属行最多只加一层左缩进：模式的参数组与模式行同缩进，不再叠加第二层 TAB。互斥模式参数走 `CSettingsExclusiveBranchScope`（分支自身缩进为 0）；普通嵌套从属组用 `SettingsDependentRows::Reveal(..., IndentOverride = 0.0f)`。禁止为第二层再手写 `SubRowIndent` 或改 `CUIRect`。
 - 交互：主控值关闭时立即挂起子控件的指针输入。弹簧到达收起终点后，区块退出布局。禁用行继续占高，只限制编辑。
 - 禁止的反面写法：用配置条件直接跳过行声明，在卡片内静态保存从属行进度，按进度缩短滑杆或文字矩形，给单行手工恢复高度，或用固定留白代替退场。互斥内容按 §3.3 切换，手动折叠区沿用 §3.4 的折叠行。
 

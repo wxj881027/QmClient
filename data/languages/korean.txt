@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == 에셋 편집기
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== 자살 금지와 자살 허용 키를 각각 지정하세요. 금지 키를 누른 뒤에는 허용 키를 누를 때까지 K가 무시됩니다.
-
 Assigned group
 == 할당된 그룹
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == 블록: 다음 글자의 문자 셀을 채움
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== 클라이언트 자살을 차단합니다. 허용 키를 누를 때까지 또는 kill을 3번 누를 때까지 기다리는 방식을 선택할 수 있습니다.
 
 Blue
 == 파랑
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == 팀을 위한 연습 모드 활성화. /rescue 사용 가능하나 점수는 기록되지 않음
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== 보호를 켜고 "차단" 또는 "3회 누르기"를 선택하세요. "차단"은 "자살 금지/자살 허용" 키 행을 사용하고, "3회 누르기"는 아래의 연속 입력 시간을 사용합니다.
 
 Enable QmClient style background 3D particles
 == QmClient 스타일 배경 3D 파티클 활성화
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 자유 관전에만 적용되고 일반 플레이에는 영향이 없습니다. 영화식 부드러움을 0으로 두면 즉시 반응합니다.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== 차단되는 것은 내 클라이언트가 보내는 자살뿐이고 서버 명령은 그대로 동작합니다. 달리기가 끝나면 금지 키를 다시 눌러 두세요.
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== 자신의 클라이언트가 보낸 자살만 차단되며 서버 명령은 계속 작동합니다. 자동 활성화와 키 전환은 두 모드 모두에 적용됩니다.
 
 Only save ghost if better than previous record
 == 이전 기록보다 나은 경우에만 고스트 저장
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == F2를 눌러 로그인한 후 change_map map_name을 입력하세요
 
+Press window
+== 연속 입력 시간
+
 Pressed hammer icon color
 == 해머를 누를 때 아이콘 색상
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == 스트리밍 중 이름과 스킨 보호
+
+Protection mode
+== 보호 모드
 
 PTT release delay (ms)
 == PTT 해제 지연 (밀리초)
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == 자살 보호가 자동으로 켜졌습니다
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== 자살 보호 모드: 0 = 허용 키를 누를 때까지 차단, 1 = kill을 3번 눌러 확인.
 
 Send & Receive
 == 보내기 및 받기
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 비활성 플레이어를 처리하기 전 대기 시간 (분)
 
+Time window in seconds for the triple-press self-kill confirmation.
+== 3회 입력 자살 확인에 사용할 시간 창(초).
+
 Timeout code to use for dummy
 == 더미에 사용할 타임아웃 코드
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == 서버 설정을 확인하려면 /settings 와 설정 이름을 입력하세요. 설정 이름은 다음과 같습니다:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 레이스 중 실수 방지: 위의 두 바인딩 행으로 전환하세요. 자살하려면 먼저 활성화 키를 누른 뒤 K를 누릅니다. 서버 명령은 영향을 받지 않습니다
-
 To save all players in your team have to be alive and not in '/spec'
 == 팀을 저장하려면 모든 팀원이 살아 있고 '/spec' 상태가 아니어야 합니다
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == 점수판 커서 전환
+
+Toggle self-kill protection
+== 자살 보호 전환
 
 Toggle solo split mode
 == 솔로 스플릿 모드 전환
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == 반짝임 강도
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== K로 자살할 수 있는지를 막거나 허용하는 두 개의 키로, 달리는 중 실수로 죽는 일을 막습니다.
 
 Type
 == 유형
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 사용 작업
+
+[Self-kill protection]
+Block
+== 차단
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== 「자살 허용」키를 누를 때까지 K와 kill 명령이 무시됩니다.
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== 클라이언트가 보낸 K / kill에만 적용되며 서버 명령과 맵 사망에는 영향이 없습니다.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== 시간 내에 kill을 3번 눌러 확인하세요. 시간이 지나면 횟수가 초기화됩니다.
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== 자살 확인 %d/%d: kill을 한 번 더 눌러 확인
+
+[Self-kill protection]
+Self-kill protection: off
+== 자살 보호: 꺼짐
+
+[Self-kill protection]
+Self-kill protection: on
+== 자살 보호: 켜짐
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 전환: 자살 보호
+
+[Self-kill protection]
+Triple press
+== 3회 누르기
 
 [Settings tab]
 Gameplay

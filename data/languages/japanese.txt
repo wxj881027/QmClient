@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == アセットエディタ
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== 自殺禁止と自殺許可の2つを割り当てます。禁止キーを押した後は、許可キーを押すまでKは無視されます。
-
 Assigned group
 == 割り当て先グループ
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == ブロック：次の文字の文字枠を塗りつぶす
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== クライアント側の自殺をブロックします。許可キーを押すまで、または kill を3回押すまで待つ方式を選べます。
 
 Blue
 == 青
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == チームの練習モードを有効にする。/rescue が使用可能になるが、スコアは記録されない
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== 保護を有効にして「ブロック」または「3回押し」を選びます。「ブロック」は「自殺禁止/自殺許可」の2つのキー行を使い、「3回押し」は下の連打ウィンドウを使います。
 
 Enable QmClient style background 3D particles
 == QmClient スタイルの背景 3D パーティクルを有効化
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 影響するのは自由観戦だけで、通常のプレイは変わりません。映画的平滑度を 0 にすると即時反応に戻ります。
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== ブロックされるのは自分のクライアントが送る自殺だけで、サーバーからのコマンドは有効なままです。走り終えたら禁止キーをもう一度押しておきましょう。
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== ブロックされるのは自分のクライアントが送る自殺だけで、サーバーコマンドは有効なままです。自動有効化とキー切り替えは両モードに適用されます。
 
 Only save ghost if better than previous record
 == 以前の記録より良い場合のみゴーストを保存
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == F2 を押してログイン後、change_map map_name を実行します
 
+Press window
+== 連打ウィンドウ
+
 Pressed hammer icon color
 == ハンマー押下時のアイコン色
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == 配信時に名前とスキンを保護
+
+Protection mode
+== 保護モード
 
 PTT release delay (ms)
 == PTT 解放遅延（ミリ秒）
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == 自殺保護が自動で有効になりました
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== 自殺保護モード: 0 = 許可キーを押すまでブロック、1 = kill を3回押して確認。
 
 Send & Receive
 == 送受信
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 非アクティブプレイヤーを処理する前の待機時間（分）
 
+Time window in seconds for the triple-press self-kill confirmation.
+== 3回押しの自殺確認に使う時間ウィンドウ（秒）。
+
 Timeout code to use for dummy
 == ダミーに使用するタイムアウトコード
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == サーバー設定を確認するには /settings と設定名を入力します。設定名は次のとおりです:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 走行中の誤爆防止：上の2つのバインド行で切り替えてください。自殺したい場合は、有効化キーを押してから K を押します。サーバーのコマンドには影響しません
-
 To save all players in your team have to be alive and not in '/spec'
 == 保存するには、チーム内の全プレイヤーが生存し、'/spec' 状態でない必要があります
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == スコアボードカーソルを切り替え
+
+Toggle self-kill protection
+== 自殺保護を切り替え
 
 Toggle solo split mode
 == ソロスプリットモードを切り替え
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == きらめきの強さ
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Kで自殺できるかどうかを切り替える2つのキーです。走行中の誤爆で落ちるのを防げます。
 
 Type
 == タイプ
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == アクションを使用
+
+[Self-kill protection]
+Block
+== ブロック
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== 「自殺許可」キーを押すまで、K と kill は無視されます。
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== クライアント側の K / kill のみが対象で、サーバーコマンドやマップ内の死亡には影響しません。
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== ウィンドウ内で kill を3回押すと確定します。時間切れでカウントはリセットされます。
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== 自殺確認 %d/%d：もう一度 kill を押して確定
+
+[Self-kill protection]
+Self-kill protection: off
+== 自殺保護：オフ
+
+[Self-kill protection]
+Self-kill protection: on
+== 自殺保護：オン
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 切り替え：自殺保護
+
+[Self-kill protection]
+Triple press
+== 3回押し
 
 [Settings tab]
 Gameplay

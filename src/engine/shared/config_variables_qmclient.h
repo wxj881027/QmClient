@@ -1118,6 +1118,10 @@ MACRO_CONFIG_INT(QmPoseCaptureMaxMegapixels, qm_pose_capture_max_megapixels, 40,
 // 默认关闭：需要玩家自己按下绑定键（qm_self_kill_off / qm_self_kill_on）或设置卡开关才会拦截，
 // 不会"自己打开"。
 MACRO_CONFIG_INT(QmSelfKillEnabled, qm_self_kill_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.")
+// 保护模式：0 = 一直拦到按下允许键；1 = 时间窗内连按 3 次 kill 才放行。
+MACRO_CONFIG_INT(QmSelfKillMode, qm_self_kill_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.")
+// 连按放行的时间窗（秒）：窗口从第一次计入的 kill 开始计时，超时后重新计数。
+MACRO_CONFIG_INT(QmSelfKillTripleWindow, qm_self_kill_triple_window, 2, 1, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Time window in seconds for the triple-press self-kill confirmation.")
 // 进图后自动开启保护的延迟（分钟）。0 = 不自动开启，保持配置里的默认状态。
 // 自动开启只改本局运行时状态，不写回 qm_self_kill_enabled。
 MACRO_CONFIG_INT(QmSelfKillAutoDelay, qm_self_kill_auto_delay, 0, 0, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-enable self-kill protection this many minutes after joining a game (0 = never)")

@@ -1,11 +1,11 @@
-#include <algorithm>
-
 #include <engine/keys.h>
 
 #include <game/client/QmUi/SettingsRowReveal.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_input.h>
+
+#include <algorithm>
 
 namespace
 {
@@ -47,6 +47,45 @@ namespace
 			Flow.Control("below", 20, Row);
 		}
 
+		void NestedContent()
+		{
+			CUIRect Area{40, 40, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(const auto Outer = SettingsDependentRows::Reveal("outer", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+			{
+				Flow.Control("mode", 24, Row);
+				// 模式参数挂在模式行下，但显式关掉缩进：多级从属行最多只留一层 TAB。
+				if(const auto Inner = SettingsDependentRows::Reveal("inner", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f, UINT64_MAX, 0.0f))
+					Flow.Control("param", 24, Row);
+			}
+		}
+
+		void ExclusiveContent()
+		{
+			CUIRect Area{40, 40, 200, 300}, Row;
+			CSettingsContentLayoutFlow Flow(Area);
+			Flow.Control("parent", 20, Row);
+			if(const auto Outer = SettingsDependentRows::Reveal("outer", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+			{
+				Flow.Control("mode", 24, Row);
+				CSettingsExclusiveReveal Fallback;
+				auto &Group = QmSettingsExclusiveGroup("exclusive", Fallback);
+				Group.Update(0, 2, 0.016f, m_Motion);
+				{
+					const CSettingsExclusiveBranchScope Branch(&m_Ui, Flow, Group, 0);
+					if(Branch.Visible())
+						Flow.Control("param", 24, Row);
+				}
+				{
+					const CSettingsExclusiveBranchScope Branch(&m_Ui, Flow, Group, 1);
+					if(Branch.Visible())
+						Flow.Control("other-param", 24, Row);
+				}
+				Flow.SpaceExact(Group.SlotPadding());
+			}
+		}
+
 		std::shared_ptr<const CSettingsContentLayout> Declare(CSettingsContentLayoutCache &Cache)
 		{
 			auto &vRows = Cache.ScratchDeclarations();
@@ -54,8 +93,27 @@ namespace
 				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
 				Content();
 			}
-			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; },
-				[](const auto &, float) { return 40.0f; });
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
+		}
+
+		std::shared_ptr<const CSettingsContentLayout> DeclareNested(CSettingsContentLayoutCache &Cache)
+		{
+			auto &vRows = Cache.ScratchDeclarations();
+			{
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				NestedContent();
+			}
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
+		}
+
+		std::shared_ptr<const CSettingsContentLayout> DeclareExclusive(CSettingsContentLayoutCache &Cache)
+		{
+			auto &vRows = Cache.ScratchDeclarations();
+			{
+				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				ExclusiveContent();
+			}
+			return Cache.Resolve(vRows, 200, 0, [](const char *, float, float) { return 36.0f; }, [](const auto &, float) { return 40.0f; });
 		}
 
 		void Replay(const CSettingsContentLayout &Layout, ESettingsContentPass Pass)
@@ -139,4 +197,40 @@ TEST_F(QmSettingsDependentRows, ClosingChildRejectsPressAndReleaseInsideItsVisib
 	EXPECT_EQ(m_Clicks, 0);
 	EXPECT_GT(pLayout->Height(), 40);
 	EXPECT_FALSE(m_Ui.PointerInputSuppressed());
+}
+
+// 模式的参数行是模式的从属行，但视觉上不能再缩进一层：
+// 多级从属行最多只加一层 SubRowIndent。
+TEST_F(QmSettingsDependentRows, NestedModeParametersKeepTheSingleParentIndent)
+{
+	m_Motion = 0;
+	m_Enabled = true;
+	const auto pLayout = DeclareNested(m_Cache);
+
+	const auto *pMode = pLayout->Find("mode");
+	const auto *pParam = pLayout->Find("param");
+	ASSERT_NE(pMode, nullptr);
+	ASSERT_NE(pParam, nullptr);
+	const float ExpectedIndent = ui_token::settings::SubRowIndent(ui_token::control::BodySizeFromScale(1.0f));
+	// 布局里的 m_Rect 相对内容原点，只校验缩进本身；绝对坐标由 Replay 的 Row 提供。
+	EXPECT_FLOAT_EQ(pMode->m_Rect.x, ExpectedIndent);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.x, pMode->m_Rect.x);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w);
+}
+
+// 设置卡里的模式参数走互斥分支；分支自身缩进为 0，仍与模式行同层。
+TEST_F(QmSettingsDependentRows, ExclusiveModeParametersKeepTheSingleParentIndent)
+{
+	m_Motion = 0;
+	m_Enabled = true;
+	const auto pLayout = DeclareExclusive(m_Cache);
+
+	const auto *pMode = pLayout->Find("mode");
+	const auto *pParam = pLayout->Find("param");
+	const auto *pOther = pLayout->Find("other-param");
+	ASSERT_NE(pMode, nullptr);
+	ASSERT_NE(pParam, nullptr);
+	EXPECT_EQ(pOther, nullptr);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.x, pMode->m_Rect.x);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w);
 }

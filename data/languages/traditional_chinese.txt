@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == 材質編輯器
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== 開啟後攔截本地發出的 K 鍵和 kill 命令，直到按下允許鍵；「自動開啟延遲」在進服若干分鐘後自動啟用，0 表示不自動。快速練習的重置命令優先於保護。
-
 Assigned group
 == 所屬群組
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == 方塊：填滿下一個字元所在的字元格
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== 攔截客戶端主動自殺：可以一直攔截到按下允許鍵，也可以要求連按 3 次 kill 放行。
 
 Blue
 == 藍色
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == 為隊伍啟用練習模式。意味著可以使用 /rescue，但成績不計入排行榜
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== 開啟保護並選擇「攔截」或「連按三次」。「攔截」使用「關閉自殺/開啟自殺」兩條按鍵列；「連按三次」使用下方的連按視窗。
 
 Enable QmClient style background 3D particles
 == 啟用 QmClient 風格背景 3D 粒子
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 錄影片或看回放時用中等平滑，日常觀戰保持低值；覺得鏡頭拖沓就把平滑度降到 20 以下。
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== 跑圖前按一次禁止鍵，跑完再按允許鍵；自動延遲適合經常忘記的情況。保護只攔截本地輸入，伺服器指令仍能殺死你。
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== 只會攔截你的客戶端發出的自殺，伺服器指令仍然有效。自動開啟和按鍵開關對兩種模式都生效。
 
 Only save ghost if better than previous record
 == 只保存比之前記錄更好的鬼魂。
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == 按 F2 登入管理後，輸入：change_map 地圖名
 
+Press window
+== 連按視窗
+
 Pressed hammer icon color
 == 卡錘按下顏色
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == 串流時保護名稱與外觀
+
+Protection mode
+== 保護模式
 
 PTT release delay (ms)
 == PTT 釋放延遲（毫秒）
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == 自殺保護已自動開啟
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== 自殺保護模式：0 = 一直攔截到按下允許鍵，1 = 連按 3 次 kill 確認。
 
 Send & Receive
 == 收發
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 處理不活躍玩家前等待的時間（單位：分鐘）
 
+Time window in seconds for the triple-press self-kill confirmation.
+== 連按三次自殺確認的時間視窗（秒）。
+
 Timeout code to use for dummy
 == 要使用的分身超時代碼
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == 輸入 /settings 加設定名即可查看伺服器設定。可用設定的名稱有：
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== 跑圖防誤觸：用上方兩行綁定開關鍵，需要自殺時先按開啟鍵再按 K；服務端命令不受影響
-
 To save all players in your team have to be alive and not in '/spec'
 == 要保存隊伍，隊內所有玩家都必須存活且不能處於 '/spec'
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == 切換計分板光標
+
+Toggle self-kill protection
+== 切換自殺保護
 
 Toggle solo split mode
 == 切換單刷模式
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == 閃爍強度
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== 兩個用於禁止或允許按 K 自殺的按鍵，避免跑圖中誤觸直接死掉。
 
 Type
 == 類型
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == 使用行為
+
+[Self-kill protection]
+Block
+== 攔截
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== 在按下「開啟自殺」鍵之前，K 鍵和 kill 命令都會被忽略。
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== 只影響客戶端主動發出的 K / kill；伺服器指令和地圖死亡不受影響。
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== 在視窗內按 3 次 kill 確認；視窗過期後計數重置。
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== 自殺確認 %d/%d：再按一次 kill 確認
+
+[Self-kill protection]
+Self-kill protection: off
+== 自殺保護：關
+
+[Self-kill protection]
+Self-kill protection: on
+== 自殺保護：開
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== 切換：自殺保護
+
+[Self-kill protection]
+Triple press
+== 連按三次
 
 [Settings tab]
 Gameplay

@@ -783,6 +783,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Register("kill", "", CFGFLAG_CLIENT, ConKill, this, "Kill yourself to restart");
 	pConsole->Register("qm_self_kill_off", "", CFGFLAG_CLIENT, ConQmSelfKillOff, this, "Disable client-initiated self-kill (K key / kill command)");
 	pConsole->Register("qm_self_kill_on", "", CFGFLAG_CLIENT, ConQmSelfKillOn, this, "Enable client-initiated self-kill (K key / kill command)");
+	pConsole->Register("qm_self_kill_toggle", "", CFGFLAG_CLIENT, ConQmSelfKillToggle, this, "Toggle self-kill protection");
 	pConsole->Register("ready_change", "", CFGFLAG_CLIENT, ConReadyChange7, this, "Change ready state (0.7 only)");
 	// 调试用：不计数、不写盘，直接预览启动赞助提醒浮层。
 	pConsole->Register("qm_sponsor_nudge_preview", "", CFGFLAG_CLIENT, ConQmSponsorNudgePreview, this, "Preview the sponsor reminder without changing the launch count");
@@ -1982,6 +1983,8 @@ void CGameClient::RecordDemoInputWheelEvent() const
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	const bool PreviousRepeat = m_QmInputDispatchRepeat;
+	m_QmInputDispatchRepeat = (Event.m_Flags & IInput::FLAG_REPEAT) != 0;
 	for(auto &pComponent : m_vpInput)
 	{
 		// Events with flag `FLAG_RELEASE` must always be forwarded to all components so keys being
@@ -1989,6 +1992,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 		if(pComponent->OnInput(Event) && (Event.m_Flags & ~IInput::FLAG_RELEASE) != 0)
 			break;
 	}
+	m_QmInputDispatchRepeat = PreviousRepeat;
 }
 
 void CGameClient::OnDummySwap()
@@ -7196,21 +7200,37 @@ void CGameClient::SendKill()
 	// 之后只由玩家按键/勾选或显式配置的自动开启延迟改变。
 	if(m_QmSelfKillProtection.BlocksKill() && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		// 提示每秒最多刷一次，避免按住 K 键刷屏。
 		const int64_t Now = time_get();
-		if(m_QmSelfKillHintLastTime == 0 || Now - m_QmSelfKillHintLastTime >= time_freq())
+		const int WindowSeconds = std::clamp(g_Config.m_QmSelfKillTripleWindow, 1, 5);
+		const SQmSelfKillAttempt Attempt = m_QmSelfKillProtection.RegisterKillAttempt(
+			Now, static_cast<int64_t>(WindowSeconds) * time_freq(), m_QmInputDispatchRepeat);
+		if(!Attempt.m_Allowed)
 		{
-			m_QmSelfKillHintLastTime = Now;
+			// 按键自动重复和同一 tick 的重复命令既不计入连按，也不回显。
+			if(Attempt.m_Ignored)
+				return;
 			char aBuf[256];
-			str_copy(aBuf, Localize("Client self-kill is disabled (server commands are not affected)"), sizeof(aBuf));
+			if(Attempt.m_Press > 0)
+			{
+				str_format(aBuf, sizeof(aBuf), Localize("Self-kill %d/%d: press kill again to confirm", "Self-kill protection"), Attempt.m_Press, Attempt.m_Required);
+			}
+			else
+			{
+				// 拦截模式的提示每秒最多刷一次，避免按住 K 键刷屏。
+				if(m_QmSelfKillHintLastTime != 0 && Now - m_QmSelfKillHintLastTime < time_freq())
+					return;
+				m_QmSelfKillHintLastTime = Now;
+				str_copy(aBuf, Localize("Client self-kill is disabled (server commands are not affected)"), sizeof(aBuf));
+			}
 			// 优先走通知栏本地回显；回显开关关闭时退回控制台输出，保证提示不丢。
 			// 颜色与聊天客户端消息一致（cl_message_client_color），入队固化避免后续配置变化改写旧通知。
 			if(!m_QmHudNotifications.QueueEcho(aBuf, g_Config.m_ClMessageClientColor))
 				dbg_msg("client", "%s", aBuf);
+			return;
 		}
-		return;
 	}
 
+	m_QmSelfKillProtection.ResetKillAttempt();
 	CNetMsg_Cl_Kill Msg;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
 
@@ -7259,6 +7279,19 @@ void CGameClient::ConQmSelfKillOn(IConsole::IResult *pResult, void *pUserData)
 	pSelf->SetQmSelfKillProtection(true, true);
 }
 
+void CGameClient::ConQmSelfKillToggle(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameClient *pSelf = static_cast<CGameClient *>(pUserData);
+	const bool Enabled = !pSelf->m_QmSelfKillProtection.Enabled();
+	pSelf->SetQmSelfKillProtection(Enabled, false);
+	// 与 Gores / 禅模式一致：开启用红、关闭用绿；Echo 会解析并固化颜色码。
+	char aBuf[192];
+	str_format(aBuf, sizeof(aBuf), "%s%s",
+		Enabled ? "[[$FF7F7F]]" : "[[$A5FFA5]]",
+		Localize(Enabled ? "Self-kill protection: on" : "Self-kill protection: off", "Self-kill protection"));
+	pSelf->Echo(aBuf);
+}
+
 // 手动开关：同时写运行时状态与配置。配置是玩家的默认状态，
 // 让"这次关掉"在换图、重连后仍然有效；自动开启只会读配置里的延迟，
 // 不会把自动触发的结果写回配置（否则下次启动会自己开着）。
@@ -7279,7 +7312,7 @@ void CGameClient::SetQmSelfKillProtection(bool Enabled, bool Announce)
 // 用墙钟时间推进而不是渲染帧时间：帧时间被夹在 0.1s，掉帧时"进图 N 分钟"会被拉长。
 void CGameClient::UpdateQmSelfKillProtection()
 {
-	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60);
+	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60, g_Config.m_QmSelfKillMode);
 	// 只在真正进入对局（在线）时计时：菜单、连接中、demo 回放都不推进，
 	// 玩家看到的"开始游戏后 N 分钟"才是他实际在玩的时间。
 	const bool InGame = Client()->State() == IClient::STATE_ONLINE;
@@ -7307,7 +7340,7 @@ void CGameClient::UpdateQmSelfKillProtection()
 // 避免上一局自动开启的状态漏到下一局的开局瞬间。
 void CGameClient::ResetQmSelfKillProtectionRound(bool InRound)
 {
-	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60);
+	m_QmSelfKillProtection.Configure(g_Config.m_QmSelfKillEnabled != 0, g_Config.m_QmSelfKillAutoDelay * 60, g_Config.m_QmSelfKillMode);
 	// 进出对局都从零开始计，避免把上一段的时间带进这一局的开头。
 	m_QmSelfKillWallClockLastTime = 0;
 	if(InRound)

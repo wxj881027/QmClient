@@ -108,7 +108,9 @@ namespace ui_widget
 		// 圆角表面直绘不自动模糊；只给容器补背景，避免滑块与槽位底色重复覆盖。
 		if(Style.m_CapsuleColor.a > 0.0f && Style.m_CapsuleColor.a < 1.0f && Ctx.m_pUi->GaussianBlurScopeActive())
 			Ctx.m_pUi->RenderGaussianBlur(Capsule, Ctx.m_pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, ui_token::radius::PILL);
-		DrawRoundedSurface(Ctx, Capsule, Style.m_CapsuleColor, ColorRGBA(), ui_token::radius::PILL);
+		// 胶囊底色与滑块同样属于控件外观：父层（从属行/页面）淡入淡出时必须一起变透明，
+		// 否则外层在播显隐动画时，这块表面会提前以满不透明度出现，看起来像「没动画」。
+		DrawRoundedSurface(Ctx, Capsule, Ctx.m_pUi->ScaleControlAlpha(Style.m_CapsuleColor), ColorRGBA(), ui_token::radius::PILL);
 
 		// 单槽位自定义底色：压在容器上、藏在滑块下，几何与滑块一致（同内缩的胶囊形），
 		// alpha 为 0 视为该槽位无底色。
@@ -120,7 +122,7 @@ namespace ui_widget
 			Tints.m_pSlots[i].Margin(Style.m_IndicatorInset, &TintRect);
 			if(TintRect.w <= 0.0f || TintRect.h <= 0.0f)
 				continue;
-			DrawRoundedSurface(Ctx, TintRect, Tints.m_pColors[i], ColorRGBA(), ui_token::radius::PILL);
+			DrawRoundedSurface(Ctx, TintRect, Ctx.m_pUi->ScaleControlAlpha(Tints.m_pColors[i]), ColorRGBA(), ui_token::radius::PILL);
 		}
 
 		// 选中块从无到有、从有到无都走淡入淡出：没有选中槽位时按上一次记录的
@@ -200,7 +202,7 @@ namespace ui_widget
 
 		ColorRGBA IndicatorColor = Style.m_IndicatorColor;
 		IndicatorColor.a *= Alpha;
-		DrawRoundedSurface(Ctx, Indicator, IndicatorColor, ColorRGBA(), ui_token::radius::PILL);
+		DrawRoundedSurface(Ctx, Indicator, Ctx.m_pUi->ScaleControlAlpha(IndicatorColor), ColorRGBA(), ui_token::radius::PILL);
 	}
 
 	void NestedSegmentChrome(const IUiContext &Ctx, const uint64_t GroupId, const CUIRect &ContainerRect, const CUIRect *pMainSlot, const CUIRect *pSubSlot, const SNestedSegmentStyle &Style)
@@ -212,7 +214,7 @@ namespace ui_widget
 		if(Ctx.m_pUi->MeasurementOnly())
 			return;
 
-		DrawRoundedSurface(Ctx, ContainerRect, Style.m_ContainerColor, ColorRGBA(), ui_token::radius::PILL);
+		DrawRoundedSurface(Ctx, ContainerRect, Ctx.m_pUi->ScaleControlAlpha(Style.m_ContainerColor), ColorRGBA(), ui_token::radius::PILL);
 
 		// 主滑块与次级滑块各占一条弹簧轨道（节点索引 0 / 1），互不干扰。
 		const auto DrawIndicator = [&](const CUIRect *pSlot, const float Inset, const ColorRGBA &Fill, const ColorRGBA &Border, const int TrackIndex) {
@@ -234,7 +236,7 @@ namespace ui_widget
 				Indicator.h = ResolveUiAnimSpringValue(*Ctx.m_pAnim, NodeKey, EUiAnimProperty::HEIGHT, Target.h, ui_token::motion::NAVIGATION_SPRING, 2);
 			}
 			const bool HasBorder = Border.a > 0.0f;
-			DrawRoundedSurface(Ctx, Indicator, Fill, Border, ui_token::radius::PILL, HasBorder ? Ctx.m_pUi->PixelSize() : 0.0f);
+			DrawRoundedSurface(Ctx, Indicator, Ctx.m_pUi->ScaleControlAlpha(Fill), Ctx.m_pUi->ScaleControlAlpha(Border), ui_token::radius::PILL, HasBorder ? Ctx.m_pUi->PixelSize() : 0.0f);
 		};
 		DrawIndicator(pMainSlot, Style.m_IndicatorInset, Style.m_MainIndicatorColor, ColorRGBA(), 0);
 		DrawIndicator(pSubSlot, Style.m_SubIndicatorInset, Style.m_SubIndicatorColor, Style.m_SubIndicatorBorderColor, 1);

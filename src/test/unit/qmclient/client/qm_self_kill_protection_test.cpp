@@ -124,3 +124,138 @@ TEST(QmSelfKillProtection, AutoEnableKeepsAnAlreadyEnabledStateWithoutAnnouncing
 	// 触发之后计时不再冒出剩余秒数。
 	EXPECT_FLOAT_EQ(Protection.SecondsUntilAutoEnable(), 0.0f);
 }
+
+// 拦截模式永远不放行，也不产生连按进度。
+TEST(QmSelfKillProtection, BlockModeNeverCountsKillAttempts)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::BLOCK));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	for(int AttemptIndex = 0; AttemptIndex < 5; ++AttemptIndex)
+	{
+		const SQmSelfKillAttempt Attempt = Protection.RegisterKillAttempt(1000 + AttemptIndex * 10, 100, false);
+		EXPECT_FALSE(Attempt.m_Allowed);
+		EXPECT_FALSE(Attempt.m_Counted);
+		EXPECT_FALSE(Attempt.m_Ignored);
+		EXPECT_EQ(Attempt.m_Press, 0);
+		EXPECT_EQ(Attempt.m_Required, 3);
+	}
+}
+
+// 连按模式：同一时间窗内第 3 次才放行，放行后计数归零。
+TEST(QmSelfKillProtection, TriplePressAllowsOnTheThirdCountedAttempt)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	SQmSelfKillAttempt Attempt = Protection.RegisterKillAttempt(1000, 100, false);
+	EXPECT_FALSE(Attempt.m_Allowed);
+	EXPECT_TRUE(Attempt.m_Counted);
+	EXPECT_EQ(Attempt.m_Press, 1);
+
+	Attempt = Protection.RegisterKillAttempt(1010, 100, false);
+	EXPECT_FALSE(Attempt.m_Allowed);
+	EXPECT_TRUE(Attempt.m_Counted);
+	EXPECT_EQ(Attempt.m_Press, 2);
+
+	Attempt = Protection.RegisterKillAttempt(1020, 100, false);
+	EXPECT_TRUE(Attempt.m_Allowed);
+	EXPECT_TRUE(Attempt.m_Counted);
+	EXPECT_EQ(Attempt.m_Press, 3);
+
+	// 放行后下一次重新从 1 开始。
+	Attempt = Protection.RegisterKillAttempt(1030, 100, false);
+	EXPECT_FALSE(Attempt.m_Allowed);
+	EXPECT_EQ(Attempt.m_Press, 1);
+}
+
+// 时间窗从第一次计数开始；超时后下一次请求重新从 1 开始。
+TEST(QmSelfKillProtection, TriplePressWindowExpiryRestartsTheCount)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	EXPECT_EQ(Protection.RegisterKillAttempt(1000, 100, false).m_Press, 1);
+	// 超出窗口：第二次请求不算第二击，而是新序列的第一击。
+	EXPECT_EQ(Protection.RegisterKillAttempt(1101, 100, false).m_Press, 1);
+	EXPECT_EQ(Protection.RegisterKillAttempt(1150, 100, false).m_Press, 2);
+	const SQmSelfKillAttempt Attempt = Protection.RegisterKillAttempt(1200, 100, false);
+	EXPECT_TRUE(Attempt.m_Allowed);
+	EXPECT_EQ(Attempt.m_Press, 3);
+}
+
+// 按住 K 的自动重复不推进连按，也不会重置窗口；真实按下三次才放行。
+TEST(QmSelfKillProtection, RepeatedInputDoesNotAdvanceOrResetTheTriplePressCount)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	EXPECT_EQ(Protection.RegisterKillAttempt(1000, 100, false).m_Press, 1);
+	SQmSelfKillAttempt Repeated = Protection.RegisterKillAttempt(1010, 100, true);
+	EXPECT_TRUE(Repeated.m_Ignored);
+	EXPECT_FALSE(Repeated.m_Counted);
+	EXPECT_EQ(Repeated.m_Press, 0);
+
+	EXPECT_EQ(Protection.RegisterKillAttempt(1020, 100, false).m_Press, 2);
+	Repeated = Protection.RegisterKillAttempt(1030, 100, true);
+	EXPECT_TRUE(Repeated.m_Ignored);
+	EXPECT_FALSE(Repeated.m_Allowed);
+
+	const SQmSelfKillAttempt Attempt = Protection.RegisterKillAttempt(1040, 100, false);
+	EXPECT_TRUE(Attempt.m_Allowed);
+	EXPECT_EQ(Attempt.m_Press, 3);
+}
+
+// 同一 tick 内执行多条 kill 命令（例如宏）不能一次算成多击。
+TEST(QmSelfKillProtection, SameTickDuplicateKillCommandsDoNotDoubleCount)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	EXPECT_EQ(Protection.RegisterKillAttempt(1000, 100, false).m_Press, 1);
+	SQmSelfKillAttempt Duplicate = Protection.RegisterKillAttempt(1000, 100, false);
+	EXPECT_TRUE(Duplicate.m_Ignored);
+	EXPECT_FALSE(Duplicate.m_Allowed);
+	EXPECT_EQ(Protection.RegisterKillAttempt(1001, 100, false).m_Press, 2);
+	EXPECT_TRUE(Protection.RegisterKillAttempt(1002, 100, false).m_Allowed);
+}
+
+// time_get() 在进程极早期可能正好为 0；第一击不能被“同 tick 去重”吞掉。
+TEST(QmSelfKillProtection, TriplePressCountsTheFirstAttemptAtTickZero)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	const SQmSelfKillAttempt Attempt = Protection.RegisterKillAttempt(0, 100, false);
+	EXPECT_TRUE(Attempt.m_Counted);
+	EXPECT_FALSE(Attempt.m_Ignored);
+	EXPECT_EQ(Attempt.m_Press, 1);
+}
+
+// 切换模式会清空进行中的连按序列，避免把旧模式的进度带进新模式。
+TEST(QmSelfKillProtection, SwitchingModeResetsTriplePressProgress)
+{
+	CQmSelfKillProtection Protection;
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	Protection.BeginRound();
+	Protection.SetEnabled(true);
+
+	EXPECT_EQ(Protection.RegisterKillAttempt(1000, 100, false).m_Press, 1);
+	EXPECT_EQ(Protection.RegisterKillAttempt(1010, 100, false).m_Press, 2);
+
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::BLOCK));
+	Protection.Configure(false, 0, static_cast<int>(EQmSelfKillMode::TRIPLE_PRESS));
+	EXPECT_EQ(Protection.RegisterKillAttempt(1020, 100, false).m_Press, 1);
+}

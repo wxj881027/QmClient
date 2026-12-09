@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == Éditeur d'éléments
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== Attribue « Suicide désactivé » et « Suicide activé » ; après la touche de désactivation, K est ignoré jusqu'à la touche d'activation.
-
 Assigned group
 == Groupe attribué
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == Bloc : remplit la cellule du caractère suivant
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== Bloque le suicide côté client jusqu'à l'appui sur la touche d'autorisation ou trois appuis sur kill.
 
 Blue
 == Bleu
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == Activer le mode entraînement pour les équipes. Permet /rescue mais les scores ne sont pas enregistrés
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== Activez la protection et choisissez « Bloquer » ou « Triple appui ». « Bloquer » utilise les lignes « Interdire le suicide/Autoriser le suicide » ; « Triple appui » utilise la fenêtre ci-dessous.
 
 Enable QmClient style background 3D particles
 == Activer les particules 3D d'arrière-plan de style QmClient
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Seule l'observation libre est concernée, pas le jeu normal ; une douceur à 0 rend la réponse immédiate.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== Seul le suicide envoyé par ton client est bloqué, les commandes du serveur fonctionnent toujours ; repense donc à réactiver la protection après ta course.
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== Seuls les suicides envoyés par votre client sont bloqués ; les commandes serveur fonctionnent toujours. L'activation automatique et les touches s'appliquent aux deux modes.
 
 Only save ghost if better than previous record
 == Sauvegarder le fantôme uniquement s'il est meilleur que le précédent record
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == Appuyez sur F2, connectez-vous, puis utilisez : change_map map_name
 
+Press window
+== Fenêtre d'appui
+
 Pressed hammer icon color
 == Couleur du marteau maintenu
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == Protéger les noms et skins pendant le streaming
+
+Protection mode
+== Mode de protection
 
 PTT release delay (ms)
 == Délai de relâchement PTT (ms)
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == Protection contre le suicide activée automatiquement
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== Mode de protection contre le suicide : 0 = bloquer jusqu'à la touche d'autorisation, 1 = confirmer avec 3 appuis sur kill.
 
 Send & Receive
 == Envoyer et recevoir
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Temps d'attente avant de gérer les joueurs inactifs (en minutes)
 
+Time window in seconds for the triple-press self-kill confirmation.
+== Fenêtre en secondes pour la confirmation par triple appui.
+
 Timeout code to use for dummy
 == Code de temporisation à utiliser pour le dummy
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == Pour consulter un paramètre du serveur, tapez /settings et son nom. Les noms sont :
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== Pour éviter les suicides accidentels en course, utilisez les deux lignes de liaison ci-dessus pour basculer. Pour vous suicider, appuyez d'abord sur la touche d'activation, puis sur K. Les commandes du serveur ne sont pas affectées
-
 To save all players in your team have to be alive and not in '/spec'
 == Pour sauvegarder, tous les joueurs de votre équipe doivent être en vie et ne pas être en '/spec'
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == Basculer le curseur du tableau des scores
+
+Toggle self-kill protection
+== Basculer la protection contre le suicide
 
 Toggle solo split mode
 == Basculer le mode séparation solo
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == Force du scintillement
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Deux touches qui bloquent ou autorisent le suicide avec K, pour qu'une fausse frappe en course ne termine pas ton essai.
 
 Type
 == Type
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Utiliser l'action
+
+[Self-kill protection]
+Block
+== Bloquer
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== K et kill sont ignorés jusqu'à ce que vous appuyiez sur la touche « Autoriser le suicide ».
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== Seuls K / kill envoyés par le client sont concernés ; les commandes serveur et les morts de la carte ne le sont pas.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== Appuyez 3 fois sur kill dans la fenêtre pour confirmer ; le compteur se réinitialise à l'expiration.
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== Confirmer le suicide %d/%d : appuyez encore sur kill
+
+[Self-kill protection]
+Self-kill protection: off
+== Protection contre le suicide : désactivée
+
+[Self-kill protection]
+Self-kill protection: on
+== Protection contre le suicide : activée
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== Basculer : protection contre le suicide
+
+[Self-kill protection]
+Triple press
+== Triple appui
 
 [Settings tab]
 Gameplay

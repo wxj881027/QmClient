@@ -632,9 +632,9 @@ namespace
 		},
 		{
 			"qm:self_kill_protection",
-			Localizable("Two keys that block or allow killing yourself with K, so you cannot die by accident while racing."),
-			Localizable("Assign \"Self-kill off\" and \"Self-kill on\"; after pressing the off key, K is ignored until you press the on key."),
-			Localizable("Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing."),
+			Localizable("Blocks client-side self-kill, either until you press the allow key or until you press kill three times."),
+			Localizable("Enable protection and choose Block or Triple press. Block uses the \"Self-kill off\" and \"Self-kill on\" key rows; Triple press uses the press window below."),
+			Localizable("Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes."),
 		},
 		{
 			"qm:skin_appearance",

@@ -1735,7 +1735,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 			HoverColor.a *= AnimValue;
 			CUIRect HoverRect;
 			pRect->Margin(ui_widget::CAPSULE_TAB_INDICATOR_INSET, &HoverRect);
-			DrawRoundedSurface(Ui(), HoverRect, HoverColor, ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
+			DrawRoundedSurface(Ui(), HoverRect, Ui()->ScaleControlAlpha(HoverColor), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
 		}
 	}
 	else if(Checked)
@@ -1813,7 +1813,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor());
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
 
 	if(pCommunityIcon)
 	{
@@ -2742,7 +2742,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 			// 与旧版独立退出按钮「红底、悬停变亮红」的观感一致。
 			CUIRect HoverRect;
 			pRect->Margin(ui_widget::CAPSULE_TAB_INDICATOR_INSET, &HoverRect);
-			DrawRoundedSurface(Ui(), HoverRect, pCustomHover != nullptr ? Resolved : MenuCapsuleTabHoverColor(), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
+			DrawRoundedSurface(Ui(), HoverRect, Ui()->ScaleControlAlpha(pCustomHover != nullptr ? Resolved : MenuCapsuleTabHoverColor()), ColorRGBA(), ui_token::radius::PILL, 0.0f, Corners);
 		}
 	}
 	else
@@ -2758,7 +2758,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor());
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
 
 	if(pCommunityIcon != nullptr)
 	{

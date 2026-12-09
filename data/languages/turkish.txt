@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == Varlık düzenleyicisi
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== Kendini öldürme kapalı ve kendini öldürme açık tuşlarını ata; kapalı tuşuna bastıktan sonra açık tuşuna basana kadar K yok sayılır.
-
 Assigned group
 == Atanan grup
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == Blok: sonraki karakterin hücresini doldurur
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== İstemci intiharını, izin tuşuna basana veya kill'e üç kez basana kadar engeller.
 
 Blue
 == Mavi
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == Takımlar için pratik modunu etkinleştir. /rescue'ya izin verir ancak skorlar kaydedilmez
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== Korumayı açın ve "Engelle" veya "Üç kez bas" seçin. "Engelle" "İntiharı yasakla/İntiharı serbest bırak" tuş satırlarını, "Üç kez bas" aşağıdaki zaman aralığını kullanır.
 
 Enable QmClient style background 3D particles
 == QmClient tarzı arka plan 3D parçacıklarını etkinleştir
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Yalnızca serbest izlemeyi etkiler, normal oyunu değil; sinematik yumuşatmayı 0 yaparsan kamera anında tepki verir.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== Yalnızca kendi istemcinin gönderdiği intiharlar engellenir; sunucu komutları çalışmaya devam eder, bu yüzden parkurdan sonra kapalı tuşuna yeniden bas.
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== Yalnızca kendi istemcinizin gönderdiği intiharlar engellenir; sunucu komutları çalışmaya devam eder. Otomatik etkinleştirme ve tuş geçişleri iki modda da geçerlidir.
 
 Only save ghost if better than previous record
 == Yalnızca önceki kayıttan daha iyiyse hayalet kaydet
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == F2'ye basın, giriş yapın ve şunu kullanın: change_map map_name
 
+Press window
+== Basma aralığı
+
 Pressed hammer icon color
 == Çekiç basılıyken simge rengi
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == Yayın yaparken isimleri ve skinleri koru
+
+Protection mode
+== Koruma modu
 
 PTT release delay (ms)
 == PTT bırakma gecikmesi (ms)
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == İntihar koruması otomatik olarak açıldı
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== İntihar koruması modu: 0 = izin tuşuna kadar engelle, 1 = kill'e 3 kez basarak onayla.
 
 Send & Receive
 == Gönder ve Al
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Pasif oyuncuları işlemeden önce beklenecek süre (dakika)
 
+Time window in seconds for the triple-press self-kill confirmation.
+== Üç kez basma onayı için saniye cinsinden zaman aralığı.
+
 Timeout code to use for dummy
 == Dummy için kullanılacak zaman aşımı kodu
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == Bir sunucu ayarını görmek için /settings ve ayar adını yazın. Ayar adları şunlardır:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== Yarışlarda yanlışlıkla intiharları önlemek için yukarıdaki iki bağlama satırını kullanarak açıp kapatın. İntihar için önce etkinleştirme tuşuna, sonra K'ya basın. Sunucu komutları etkilenmez
-
 To save all players in your team have to be alive and not in '/spec'
 == Takımdaki tüm oyuncuları kaydetmek için hayatta olmalı ve '/spec' durumunda olmamalıdır
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == Skor tablosu imlecini değiştir
+
+Toggle self-kill protection
+== İntihar korumasını aç/kapat
 
 Toggle solo split mode
 == Solo bölme modunu değiştir
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == Parıltı gücü
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== K ile kendini öldürmeyi engelleyen veya izin veren iki tuş; böylece parkurda yanlışlıkla ölmezsin.
 
 Type
 == Tür
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Eylemi Kullan
+
+[Self-kill protection]
+Block
+== Engelle
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== "İntihara izin ver" tuşuna basana kadar K ve kill yok sayılır.
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== Yalnızca istemcinin gönderdiği K / kill etkilenir; sunucu komutları ve harita ölümleri etkilenmez.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== Onaylamak için zaman aralığında kill'e 3 kez basın; süre bitince sayaç sıfırlanır.
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== İntiharı onayla %d/%d: kill'e tekrar bas
+
+[Self-kill protection]
+Self-kill protection: off
+== İntihar koruması: kapalı
+
+[Self-kill protection]
+Self-kill protection: on
+== İntihar koruması: açık
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== Değiştir: intihar koruması
+
+[Self-kill protection]
+Triple press
+== Üç kez bas
 
 [Settings tab]
 Gameplay

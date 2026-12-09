@@ -1246,9 +1246,6 @@ Assets directory
 Assets editor
 == Edytor zasobów
 
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== Przypisz klawisze samobójstwo wyłączone i samobójstwo włączone; po wciśnięciu klawisza wyłączania K jest ignorowany do czasu wciśnięcia klawisza włączania.
-
 Assigned group
 == Przypisana grupa
 
@@ -1965,6 +1962,9 @@ Block words
 
 Block: fills the character cell behind the next character
 == Blok: wypełnia komórkę następnego znaku
+
+Blocks client-side self-kill, either until you press the allow key or until you press kill three times.
+== Blokuje samobójstwo po stronie klienta do naciśnięcia klawisza zgody lub trzech naciśnięć kill.
 
 Blue
 == Niebieski
@@ -5454,6 +5454,9 @@ Enable practice commands by default. Requires sv_test_cmds 1
 
 Enable practice mode for teams. Allows /rescue but scores not recorded
 == Włącz tryb treningowy dla drużyn. Pozwala na /rescue, ale wyniki nie są zapisywane
+
+Enable protection and choose Block or Triple press. Block uses the "Self-kill off" and "Self-kill on" key rows; Triple press uses the press window below.
+== Włącz ochronę i wybierz „Blokuj” lub „Potrójne naciśnięcie”. „Blokuj” używa wierszy „Zabroń samobójstwa/Zezwól na samobójstwo”, a „Potrójne naciśnięcie” okna poniżej.
 
 Enable QmClient style background 3D particles
 == Włącz tło 3D cząsteczek w stylu QmClient
@@ -10648,8 +10651,8 @@ Only allow authorized clients to vote
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Dotyczy tylko swobodnego oglądania, nie zwykłej gry; wygładzenie 0 przywraca natychmiastową reakcję.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== Blokowane jest tylko samobójstwo wysłane przez twój klient, polecenia serwera nadal działają, więc po przejeździe ponownie naciśnij klawisz wyłączania.
+Only kills sent by your own client are blocked and server commands still work. Auto-enable and the key toggles apply to both modes.
+== Blokowane są tylko samobójstwa wysyłane przez twojego klienta; polecenia serwera nadal działają. Automatyczne włączanie i przełączniki klawiszy dotyczą obu trybów.
 
 Only save ghost if better than previous record
 == Zapisz ducha tylko jeśli jest lepszy od poprzedniego rekordu
@@ -11854,6 +11857,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == Naciśnij F2, zaloguj się i użyj: change_map map_name
 
+Press window
+== Okno naciśnięć
+
 Pressed hammer icon color
 == Kolor ikony przytrzymanego młota
 
@@ -12156,6 +12162,9 @@ ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 
 
 Protect names and skins while streaming
 == Chroń nazwy i skórki podczas streamowania
+
+Protection mode
+== Tryb ochrony
 
 PTT release delay (ms)
 == Opóźnienie zwolnienia PTT (ms)
@@ -13950,6 +13959,9 @@ Self-kill on
 
 Self-kill protection enabled automatically
 == Ochrona przed samobójstwem włączona automatycznie
+
+Self-kill protection mode: 0 = block until the allow key, 1 = confirm by pressing kill 3 times.
+== Tryb ochrony przed samobójstwem: 0 = blokuj do naciśnięcia klawisza zgody, 1 = potwierdź trzema naciśnięciami kill.
 
 Send & Receive
 == Wyślij i odbierz
@@ -17332,6 +17344,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == Czas oczekiwania przed obsługą nieaktywnych graczy (w minutach)
 
+Time window in seconds for the triple-press self-kill confirmation.
+== Okno czasowe w sekundach dla potwierdzenia potrójnym naciśnięciem.
+
 Timeout code to use for dummy
 == Kod limitu czasu do użycia dla kukły
 
@@ -17437,9 +17452,6 @@ To
 to check a server setting say /settings and setting's name, setting names are:
 == Aby sprawdzić ustawienie serwera, wpisz /settings i nazwę ustawienia. Nazwy ustawień:
 
-To prevent accidental kills while racing, toggle the switch above or use the two bind rows. To self-kill, enable first, then press K. Auto-enable counts from the moment you join a game; 0 minutes keeps it off. Server commands are not affected
-== Aby uniknąć przypadkowego samobójstwa podczas jazdy, przełączaj za pomocą dwóch wierszy przypisania powyżej. Aby popełnić samobójstwo, najpierw naciśnij klawisz włączenia, a potem K. Polecenia serwera nie są objęte
-
 To save all players in your team have to be alive and not in '/spec'
 == Aby zapisać, wszyscy gracze w twojej drużynie muszą żyć i nie być w '/spec'
 
@@ -17514,6 +17526,9 @@ Toggle remote console
 
 Toggle scoreboard cursor
 == Przełącz kursor tablicy wyników
+
+Toggle self-kill protection
+== Przełącz ochronę przed samobójstwem
 
 Toggle solo split mode
 == Przełącz tryb podziału solo
@@ -17904,9 +17919,6 @@ Tutorial
 
 Twinkle strength
 == Siła migotania
-
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Dwa klawisze blokujące lub zezwalające na samobójstwo klawiszem K, aby przypadkowe naciśnięcie nie kończyło przejazdu.
 
 Type
 == Typ
@@ -20082,6 +20094,42 @@ Swap Action
 [Predefined touch button behaviors]
 Use Action
 == Użyj akcji
+
+[Self-kill protection]
+Block
+== Blokuj
+
+[Self-kill protection]
+K and kill stay ignored until you press the "Self-kill on" key.
+== K i kill są ignorowane, dopóki nie naciśniesz klawisza „Zezwól na samobójstwo”.
+
+[Self-kill protection]
+Only client-initiated K / kill is affected; server commands and map deaths are not.
+== Dotyczy tylko K / kill wysyłanych przez klienta; polecenia serwera i śmierć na mapie nie są objęte ochroną.
+
+[Self-kill protection]
+Press kill 3 times within the window to confirm; the count resets when the window expires.
+== Naciśnij kill 3 razy w oknie, aby potwierdzić; po jego upływie licznik się resetuje.
+
+[Self-kill protection]
+Self-kill %d/%d: press kill again to confirm
+== Potwierdź samobójstwo %d/%d: naciśnij kill ponownie
+
+[Self-kill protection]
+Self-kill protection: off
+== Ochrona przed samobójstwem: wyłączona
+
+[Self-kill protection]
+Self-kill protection: on
+== Ochrona przed samobójstwem: włączona
+
+[Self-kill protection]
+Toggle: Self-kill protection
+== Przełącz: ochrona przed samobójstwem
+
+[Self-kill protection]
+Triple press
+== Potrójne naciśnięcie
 
 [Settings tab]
 Gameplay
