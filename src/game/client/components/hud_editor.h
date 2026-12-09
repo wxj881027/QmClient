@@ -469,6 +469,65 @@ namespace QmHudEditor
 		}
 		return -1;
 	}
+
+	// 与 qm_jump_hint_text 配置容量一致；cpp 中的 static_assert 保证两边不漂移。
+	inline constexpr int JUMP_HINT_TEXT_SIZE = 512;
+
+	// 固定容量的撤销/重做栈：记录快照本身，撤销时把当前快照压回另一侧。
+	// 栈满后丢弃最旧条目，避免长时间编辑无限占用内存。
+	template<typename TSnapshot, size_t MaxEntries>
+	class CUndoHistory
+	{
+		static_assert(MaxEntries > 0);
+
+		std::vector<TSnapshot> m_vUndo;
+		std::vector<TSnapshot> m_vRedo;
+
+		static void PushCapped(std::vector<TSnapshot> &vEntries, const TSnapshot &Snapshot)
+		{
+			if(vEntries.size() >= MaxEntries)
+				vEntries.erase(vEntries.begin());
+			vEntries.push_back(Snapshot);
+		}
+
+	public:
+		void Clear()
+		{
+			m_vUndo.clear();
+			m_vRedo.clear();
+		}
+		bool CanUndo() const { return !m_vUndo.empty(); }
+		bool CanRedo() const { return !m_vRedo.empty(); }
+
+		// 一次修改完成后调用：前后状态相同则不入栈，避免空拖动占历史。
+		void Record(const TSnapshot &Before, const TSnapshot &After)
+		{
+			if(Before == After)
+				return;
+			PushCapped(m_vUndo, Before);
+			m_vRedo.clear();
+		}
+
+		bool Undo(const TSnapshot &Current, TSnapshot &Restored)
+		{
+			if(m_vUndo.empty())
+				return false;
+			PushCapped(m_vRedo, Current);
+			Restored = m_vUndo.back();
+			m_vUndo.pop_back();
+			return true;
+		}
+
+		bool Redo(const TSnapshot &Current, TSnapshot &Restored)
+		{
+			if(m_vRedo.empty())
+				return false;
+			PushCapped(m_vUndo, Current);
+			Restored = m_vRedo.back();
+			m_vRedo.pop_back();
+			return true;
+		}
+	};
 } // namespace QmHudEditor
 
 class CHudEditor : public CComponent
@@ -538,6 +597,30 @@ private:
 	static constexpr int POSITION_SCALE = 10000;
 	static constexpr int MIN_SCALE_PERCENT = QmHudEditor::MIN_SCALE_PERCENT;
 	static constexpr int MAX_SCALE_PERCENT = QmHudEditor::MAX_SCALE_PERCENT;
+	static constexpr size_t UNDO_HISTORY_LIMIT = 64;
+
+	struct SLayoutSnapshot
+	{
+		std::array<SElementState, ELEMENT_COUNT> m_aElementStates{};
+		char m_aJumpHintText[QmHudEditor::JUMP_HINT_TEXT_SIZE] = {};
+
+		bool operator==(const SLayoutSnapshot &Other) const
+		{
+			if(std::strcmp(m_aJumpHintText, Other.m_aJumpHintText) != 0)
+				return false;
+			for(int i = 0; i < ELEMENT_COUNT; ++i)
+			{
+				const SElementState &Left = m_aElementStates[i];
+				const SElementState &Right = Other.m_aElementStates[i];
+				if(Left.m_HasCustom != Right.m_HasCustom ||
+					Left.m_PosXPermille != Right.m_PosXPermille ||
+					Left.m_PosYPermille != Right.m_PosYPermille ||
+					Left.m_ScalePercent != Right.m_ScalePercent)
+					return false;
+			}
+			return true;
+		}
+	};
 
 	bool m_Active = false;
 	bool m_DirtyLayout = false;
@@ -558,12 +641,22 @@ private:
 	bool m_JumpHintTextEditorActive = false;
 	bool m_JumpHintTextEditorNeedsFocus = false;
 	CLineInputBuffered<512> m_JumpHintTextInput;
+	QmHudEditor::CUndoHistory<SLayoutSnapshot, UNDO_HISTORY_LIMIT> m_LayoutHistory;
+	bool m_UndoCaptureActive = false;
+	SLayoutSnapshot m_UndoCapture{};
 
 	void ResetRuntimeState();
 	void SyncLayoutConfig();
 	void ParseLayoutConfig(const char *pConfig);
 	void SaveLayoutConfig();
 	void ResetLayoutConfig();
+	SLayoutSnapshot CaptureLayoutSnapshot();
+	void ApplyLayoutSnapshot(const SLayoutSnapshot &Snapshot);
+	void BeginUndoCapture();
+	void CommitUndoCapture();
+	void CancelUndoCapture();
+	void Undo();
+	void Redo();
 	void ClampStateToScreen(SElementState &State, float BaseWidth, float BaseHeight, float StateOffsetX, float StateOffsetY) const;
 	void BeginCustomPosition(SElementState &State, const SVisibleElement &Visible, const CUIRect &Screen) const;
 	SElementState &EnsureState(EHudEditorElement Element);
