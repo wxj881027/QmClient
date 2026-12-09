@@ -3959,7 +3959,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 
 	for(int Tab = ASSETS_TAB_ENTITIES; Tab < NUMBER_OF_ASSETS_TABS; ++Tab)
 	{
-		DoButton_MenuTab(&s_aPageTabs[Tab], s_AssetsTabNames.Get(Tab), s_CurCustomTab == Tab, &aAssetsTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+		DoButton_MenuTab(&s_aPageTabs[Tab], s_AssetsTabNames.Get(Tab), s_CurCustomTab == Tab, &aAssetsTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	}
 
 	if(!s_AssetsTransitionInitialized)

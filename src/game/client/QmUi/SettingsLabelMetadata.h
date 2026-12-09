@@ -16,7 +16,7 @@ struct SSettingsLabelMetadata
 inline const SSettingsLabelMetadata *SettingsLabelMetadata(const char *pId)
 {
 	static constexpr SSettingsLabelMetadata aMetadata[] = {
-		{"appearance-show-client-ids", Localizable("Show client IDs"), Localizable("Scoreboard, chat, spectating")},
+		{"appearance-show-client-ids", Localizable("Show client IDs"), Localizable("Scoreboard, spectating")},
 		{"Predict events (experimental)", Localizable("Predict events"), Localizable("If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.")},
 		{"AntiPing (latency compensation)", Localizable("AntiPing"), Localizable("Predict other tees and projectiles locally to show movement sooner. Their positions may shift when server updates arrive.")},
 		{"graphics-lower-update-rate", Localizable("Cap update rate to save power"), Localizable("Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).")},

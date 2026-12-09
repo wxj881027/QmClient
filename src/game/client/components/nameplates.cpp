@@ -2937,7 +2937,10 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 
 		const bool HasSourceText = pBubbleText && pBubbleText[0] != '\0';
 		if(HasSourceText)
+		{
 			str_copy(AnimState.m_aCachedText, pBubbleText);
+			AnimState.m_CachedEmojiMessage = IsTyping ? QmDescribeChatEmojis(pBubbleText) : ClientData.m_ChatBubbleEmojiMessage;
+		}
 
 		if(!HasSourceText && AnimState.m_aCachedText[0] == '\0')
 		{
@@ -3006,8 +3009,10 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		const float CloudAssembly = Alpha > 0.0f ? BubbleAlpha / Alpha : 0.0f;
 
 		const char *pRenderText = HasSourceText ? pBubbleText : AnimState.m_aCachedText;
-		const EQmChatEmoji ChatEmoji = QmChatEmojiFromText(pRenderText);
-		const bool RenderChatEmoji = GameClient()->m_QmChatEmoji.CanRender(ChatEmoji);
+		const auto &EmojiMessage = AnimState.m_CachedEmojiMessage;
+		const auto &EmojiRenderer = GameClient()->m_QmChatEmoji;
+		const bool RenderChatEmoji = EmojiRenderer.CanRender(EmojiMessage.m_Single);
+		const uint32_t InlineEmojiMask = !IsTyping && EmojiMessage.m_Single == EQmChatEmoji::NONE ? EmojiRenderer.ReadyMask(EmojiMessage.m_Mask) : 0;
 		char aAnimatedText[sizeof(AnimState.m_aCachedText)];
 		aAnimatedText[0] = '\0';
 		const char *pDisplayText = pRenderText;
@@ -3098,9 +3103,12 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		if(!Anchor || (!RenderChatEmoji && !QmChatBubbleTextSizeSafe(FontSize, InterfaceHeight, Graphics()->ScreenHeight())))
 			return;
 
-		const bool UseTextContainer = !RenderChatEmoji && !IsTyping && std::abs(AnimScale - 1.0f) <= 0.001f;
-		if(RenderChatEmoji)
-			AnimState.ClearLayout(*TextRender());
+		const bool UseTextContainer = !RenderChatEmoji && InlineEmojiMask == 0 && !IsTyping && std::abs(AnimScale - 1.0f) <= 0.001f;
+		if(RenderChatEmoji || InlineEmojiMask != 0)
+		{
+			if(AnimState.HasTextResources())
+				AnimState.ClearLayout(*TextRender());
+		}
 		else if(!IsTyping)
 			AnimState.PrepareLayout(*TextRender(), FontSize, MaxWidth, pDisplayText);
 
@@ -3111,13 +3119,15 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 			TextHeight = QmChatEmojiBubbleDisplaySize(FontSize);
 			TextWidth = TextHeight;
 		}
-		else if(IsTyping)
+		else if(IsTyping || InlineEmojiMask != 0)
 		{
 			CTextCursor MeasureCursor;
 			MeasureCursor.m_FontSize = FontSize;
 			MeasureCursor.m_LineWidth = MaxWidth;
 			MeasureCursor.m_Flags = 0;
-			TextRender()->TextEx(&MeasureCursor, pDisplayText);
+			QmLayoutInlineChatEmojis(MeasureCursor, pDisplayText, InlineEmojiMask,
+				[&](const char *pSegment, int Length) { TextRender()->TextEx(&MeasureCursor, pSegment, Length); },
+				[](EQmChatEmoji, const CUIRect &) {});
 			TextHeight = MeasureCursor.Height();
 			TextWidth = MeasureCursor.m_LongestLineWidth;
 		}
@@ -3155,8 +3165,8 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 
 		if(RenderChatEmoji)
 		{
-			GameClient()->m_QmChatEmoji.Render(
-				ChatEmoji,
+			EmojiRenderer.Render(
+				EmojiMessage.m_Single,
 				Geometry->m_ContentPosition.x, Geometry->m_ContentPosition.y,
 				Geometry->m_ContentSize.x, Geometry->m_ContentSize.y,
 				BubbleColors.m_Text.a);
@@ -3182,7 +3192,14 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 				Cursor.m_LineWidth = DrawLineWidth;
 				Cursor.m_Flags = TEXTFLAG_RENDER;
 				Cursor.SetPosition(Geometry->m_ContentPosition);
-				qm_chat_bubble::RenderText(TextRender(), Cursor, pDisplayText, TextColor, OutlineColor);
+				if(InlineEmojiMask != 0)
+				{
+					QmLayoutInlineChatEmojis(Cursor, pDisplayText, InlineEmojiMask,
+						[&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); },
+						[&](EQmChatEmoji Emoji, const CUIRect &Rect) { EmojiRenderer.Render(Emoji, Rect.x, Rect.y, Rect.w, Rect.h, TextColor.a); });
+				}
+				else
+					qm_chat_bubble::RenderText(TextRender(), Cursor, pDisplayText, TextColor, OutlineColor);
 			}
 		}
 

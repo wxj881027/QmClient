@@ -708,7 +708,7 @@ void CPlayers::RenderHookCollLine(
 		auto &vLineQuadSegments = m_HookCollLineScratch.m_vLineQuadSegments;
 
 		Graphics()->QuadsBegin();
-		Graphics()->SetColor(HookCollColor.WithAlpha(Alpha));
+		Graphics()->SetColor(HookCollColor.WithMultipliedAlpha(Alpha));
 		Graphics()->QuadsDrawFreeform(vLineQuadSegments.data(), vLineQuadSegments.size());
 		if(m_HookCollLineScratch.m_TipQuad)
 		{
@@ -720,7 +720,7 @@ void CPlayers::RenderHookCollLine(
 	else
 	{
 		Graphics()->LinesBegin();
-		Graphics()->SetColor(HookCollColor.WithAlpha(Alpha));
+		Graphics()->SetColor(HookCollColor.WithMultipliedAlpha(Alpha));
 		Graphics()->LinesDraw(vLineSegments.data(), vLineSegments.size());
 		if(HookTipLineSegment.has_value() && HookCollTipColor.a > 0.0f && !g_Config.m_QmRevertHookLine)
 		{

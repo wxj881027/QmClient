@@ -258,17 +258,23 @@ namespace
 		if(Picked)
 		{
 			const CProfile &Profile = vProfiles[pState->m_PopupSelected];
-			// 旧条目名若是跟着身份名走的默认值（例如 DYL），选身份后同步成 Profile 名；
-			// 玩家自己起过的条目名保持不变。
-			const std::string OldIdentityName = pState->m_Preset.m_aTees[pState->m_PopupTee].m_aValues[qm_wheel_presets::NAME].value_or("");
-			std::string OldEntryName;
-			if(pState->m_pEntryName != nullptr)
-				OldEntryName = pState->m_pEntryName->GetString();
+			const auto &OldIdentity = pState->m_Preset.m_aTees[pState->m_PopupTee];
+			const auto OldMatch = qm_wheel_presets::MatchProfile(OldIdentity, vProfiles);
+			const char *pOldTitle = pState->m_pEntryName != nullptr ? pState->m_pEntryName->GetString() : "";
+			const char *pFallback = Localize("Identity");
+			// 旧条目的占位标题和上一份身份自动填入的标题跟随选中的身份。
+			const bool UseAutomaticTitle = pOldTitle[0] == '\0' ||
+						       str_comp(pOldTitle, pFallback) == 0 ||
+						       str_comp(pOldTitle, "Identity") == 0 ||
+						       str_comp(pOldTitle, "身份") == 0 ||
+						       str_comp(pOldTitle, OldIdentity.FixedName()) == 0 ||
+						       (OldMatch && str_comp(pOldTitle, vProfiles[*OldMatch].m_Label) == 0);
 			qm_wheel_presets::ApplyProfileToIdentity(Profile, pState->m_PopupTee, pState->m_Preset);
-			const char *pProfileLabel = Profile.m_Label[0] != '\0' ? Profile.m_Label : (Profile.m_Name[0] != '\0' ? Profile.m_Name : nullptr);
-			if(pState->m_pEntryName != nullptr && pProfileLabel != nullptr &&
-				(OldEntryName.empty() || OldEntryName == OldIdentityName))
-				pState->m_pEntryName->Set(pProfileLabel);
+			if(pState->m_pEntryName != nullptr && UseAutomaticTitle)
+			{
+				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : qm_wheel_presets::DefaultIdentityTitle(pState->m_Preset, vProfiles, pFallback);
+				pState->m_pEntryName->Set(TruncateLabel(pTitle, pFallback).c_str());
+			}
 			pState->m_Rebuildable = true;
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
@@ -1144,6 +1150,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	if(s_Wheel < 0 || s_Wheel >= static_cast<int>(BindWheel.m_vWheels.size()))
 		s_Wheel = 0;
 	const auto &vBinds = BindWheel.m_vBinds;
+	const auto &vProfiles = GameClient()->m_SkinProfiles.m_Profiles;
 	const int InitialWheel = s_Wheel;
 	if(BindWheel.m_vWheels.empty())
 		return {0.0f, 0};
@@ -1271,6 +1278,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		s_Selection.Clear();
 		SelectedSource = -1;
 	};
+	const auto IdentityNeedsTitle = [&] {
+		return Menu == qm_bind_menu::EMenu::IDENTITY &&
+		       IdentityEdit.m_Preset.m_aTees[0].FixedName()[0] == '\0' &&
+		       IdentityEdit.m_Preset.m_aTees[1].FixedName()[0] == '\0';
+	};
 	const auto CommitEntry = [&] {
 		const bool Editing = s_EntryEditMode == EEntryEditMode::EDIT && s_EntryEditSource >= 0;
 		const int Target = Editing ? s_EntryEditSource : -1;
@@ -1354,14 +1366,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 					s_pStatus = Localize("Could not add this entry.");
 					return;
 				}
-				const std::string MainName = IdentityEdit.m_Preset.m_aTees[0].m_aValues[qm_wheel_presets::NAME].value_or("");
-				const std::string DummyName = IdentityEdit.m_Preset.m_aTees[1].m_aValues[qm_wheel_presets::NAME].value_or("");
-				if(!MainName.empty())
-					Fallback = MainName;
-				else if(!DummyName.empty())
-					Fallback = DummyName;
-				else
-					Fallback = Localize("Identity");
+				Fallback = qm_wheel_presets::DefaultIdentityTitle(IdentityEdit.m_Preset, vProfiles, Localize("Identity"));
 			}
 		}
 		const std::string Label = TruncateLabel(s_EntryName.GetString(), Fallback.c_str());
@@ -1418,16 +1423,25 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 			DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
-			const auto Match = qm_wheel_presets::MatchProfile(IdentityEdit.m_Preset.m_aTees[Tee], GameClient()->m_SkinProfiles.m_Profiles);
-			char aText[BINDWHEEL_MAX_NAME + 64];
-			if(Match && *Match >= 0 && *Match < (int)GameClient()->m_SkinProfiles.m_Profiles.size())
+			const auto &Identity = IdentityEdit.m_Preset.m_aTees[Tee];
+			const auto Match = qm_wheel_presets::MatchProfile(Identity, vProfiles);
+			char aText[BINDWHEEL_MAX_NAME + MAX_NAME_LENGTH + MAX_CLAN_LENGTH + 16];
+			if(Match)
 			{
-				const CProfile &Profile = GameClient()->m_SkinProfiles.m_Profiles[*Match];
-				const char *pName = Profile.m_Name[0] != '\0' ? Profile.m_Name : Localize("Identity");
-				if(Profile.m_Clan[0] != '\0')
-					str_format(aText, sizeof(aText), "%s  ·  %s", pName, Profile.m_Clan);
-				else
-					str_copy(aText, pName);
+				const CProfile &Profile = vProfiles[*Match];
+				const char *pName = Identity.FixedName();
+				const char *pTitle = Profile.m_Label[0] != '\0' ? Profile.m_Label : pName[0] != '\0' ? pName : Localize("Identity");
+				str_copy(aText, pTitle);
+				if(pName[0] != '\0' && str_comp(pName, pTitle) != 0)
+				{
+					str_append(aText, " · ");
+					str_append(aText, pName);
+				}
+				if(const auto &Clan = Identity.m_aValues[qm_wheel_presets::CLAN]; Clan && !Clan->empty())
+				{
+					str_append(aText, " · ");
+					str_append(aText, Clan->c_str());
+				}
 			}
 			else
 				str_copy(aText, Localize("Choose a profile"));
@@ -1766,11 +1780,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 
 		if(s_EntryEditMode != EEntryEditMode::NONE)
 		{
-			const bool TitleField = Menu == qm_bind_menu::EMenu::CHAT || Menu == qm_bind_menu::EMenu::ASSETS;
-			s_EntryName.SetEmptyText(TitleField ? Localize("Title") : Localize("Name"));
-			// 身份条目的名称完全由所选 Profile 决定，名称输入行没有意义。
-			if(Menu != qm_bind_menu::EMenu::IDENTITY)
-				InputRow("bind-menu-entry-name", TitleField ? Localize("Title") : Localize("Name"), &s_EntryName,
+			const bool TitleField = Menu == qm_bind_menu::EMenu::CHAT || Menu == qm_bind_menu::EMenu::ASSETS || Menu == qm_bind_menu::EMenu::IDENTITY;
+			const char *pNameLabel = TitleField ? Localize("Title") : Localize("Name");
+			s_EntryName.SetEmptyText(pNameLabel);
+			if(Menu != qm_bind_menu::EMenu::IDENTITY || IdentityNeedsTitle())
+				InputRow("bind-menu-entry-name", pNameLabel, &s_EntryName,
 					ui_token::settings::RowGap(Metrics.m_LineSpacing), true);
 			if(Menu == qm_bind_menu::EMenu::IDENTITY)
 			{
@@ -1892,10 +1906,17 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			TextRow("bind-menu-status", s_pStatus, "bind-menu-status-label", Metrics.m_SmallSize, 0.0f);
 	};
 
-	const uint64_t CardRevision = ((uint64_t)vBinds.size() << 8) ^ (uint64_t)s_Wheel ^ ((uint64_t)(SelectedSource + 1) << 16) ^
+	uint64_t CardRevision = ((uint64_t)vBinds.size() << 8) ^ (uint64_t)s_Wheel ^ ((uint64_t)(SelectedSource + 1) << 16) ^
 				      ((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
 				      ((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
 				      ((uint64_t)(s_EntryEditSource + 1) << 52);
+	if(Menu == qm_bind_menu::EMenu::IDENTITY)
+	{
+		CardRevision = CardRevision * 1099511628211ULL ^ IdentityNeedsTitle();
+		CardRevision = CardRevision * 1099511628211ULL ^ str_quickhash(s_EntryName.GetString());
+		if(SelectedSource >= 0)
+			CardRevision = CardRevision * 1099511628211ULL ^ str_quickhash(vBinds[SelectedSource].m_aName);
+	}
 	if(Pass == qm_card_catalog::ETClientCardPass::REVISION)
 		return {0.0f, CardRevision};
 	if(str_comp(pStableId, "deck:tclient-bind-wheel-editor") == 0)

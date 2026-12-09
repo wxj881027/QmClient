@@ -1644,10 +1644,11 @@ std::string CQmClient::BuildQmRealtimePresence(bool Hello) const
 	Writer.WriteStrValue(m_aQmDeveloperSessionId);
 	if(QmRealtimeAllowsCredentials(m_aQmRealtimeUrl))
 	{
+		const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, HasDeveloperCredential());
 		Writer.WriteAttribute("title_token");
-		Writer.WriteStrValue(m_aTitleToken);
+		Writer.WriteStrValue(Policy.m_PreferDeveloperBadge ? "" : m_aTitleToken);
 		Writer.WriteAttribute("developer_token");
-		Writer.WriteStrValue(m_aQmDeveloperToken);
+		Writer.WriteStrValue(Policy.m_ShowDeveloperBadge ? m_aQmDeveloperToken : "");
 	}
 	Writer.WriteAttribute("players");
 	Writer.BeginArray();
@@ -3157,17 +3158,32 @@ void CQmClient::ResetTitlePresences()
 
 bool CQmClient::PlayerHasDeveloperBadge(int ClientId, bool ForNameplateLayout) const
 {
-	return GameClient()->IsQmDeveloperAuthenticated(ClientId) && (ForNameplateLayout || !GameClient()->ShouldHideStreamerIdentity(ClientId));
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_aClients[ClientId].m_Active ||
+		(!ForNameplateLayout && GameClient()->ShouldHideStreamerIdentity(ClientId)))
+		return false;
+	if(GameClient()->IsLocalClientId(ClientId))
+		return QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, HasDeveloperCredential()).m_ShowDeveloperBadge;
+	return GameClient()->IsQmDeveloperAuthenticated(ClientId);
 }
 
 const char *CQmClient::PlayerTitle(int ClientId, bool ForNameplateLayout) const
 {
+	if(GameClient()->IsLocalClientId(ClientId) && QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, HasDeveloperCredential()).m_PreferDeveloperBadge)
+		return "";
+	return PlayerCustomTitle(ClientId, ForNameplateLayout);
+}
+
+const char *CQmClient::PlayerCustomTitle(int ClientId, bool ForNameplateLayout) const
+{
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_aClients[ClientId].m_Active || (!ForNameplateLayout && GameClient()->ShouldHideStreamerIdentity(ClientId)))
 		return "";
-	// 开发者身份只由名牌上的徽章表示；头衔文字与样式完全交给本人设置，
-	// 否则开发者无法使用自己配置的头衔文本。
-	if(m_aTitleExpires[ClientId] > time_get() && str_comp(m_aaTitleNames[ClientId], GameClient()->m_aClients[ClientId].m_aName) == 0)
+	const char *pName = GameClient()->m_aClients[ClientId].m_aName;
+	if(m_aTitleExpires[ClientId] > time_get() && str_comp(m_aaTitleNames[ClientId], pName) == 0)
 		return m_aaPlayerTitles[ClientId];
+	// 优先开发者头衔时同步服务可能不返回自定义头衔，本机仍保留已认证的资料。
+	if(GameClient()->IsLocalClientId(ClientId) && TitleAuthenticated() &&
+		(m_aTitleBoundName[0] == '\0' || str_comp(m_aTitleBoundName, pName) == 0))
+		return m_aTitleText;
 	return "";
 }
 
@@ -3188,9 +3204,10 @@ const char *CQmClient::PlayerTitleStyle(int ClientId, bool ForNameplateLayout) c
 SQmTitleAppearance CQmClient::PlayerTitleAppearance(int ClientId, bool ForNameplateLayout) const
 {
 	// 与头衔文字共用昵称、租约和隐私检查，不让过期槽位的外观泄漏给新玩家。
-	if(PlayerTitle(ClientId, ForNameplateLayout)[0] == '\0')
+	const char *pTitle = PlayerCustomTitle(ClientId, ForNameplateLayout);
+	if(pTitle[0] == '\0')
 		return {};
-	return m_aPlayerTitleAppearances[ClientId];
+	return pTitle == m_aTitleText ? m_TitleAppearance : m_aPlayerTitleAppearances[ClientId];
 }
 
 EQmSponsorChatStyle CQmClient::PlayerChatStyle(int ClientId) const

@@ -709,6 +709,7 @@ public:
 	}
 
 	const CSkinContainer *FindContainerOrNullptr(const char *pName, bool RequestLoad = true);
+	bool PlayerSkinUsesPrefix(const char *pName) const;
 	const CSkin *FindOrNullptr(const char *pName);
 	const CSkin *Find(const char *pName);
 	// 设置页的皮肤列表与本地预览按条目原名取皮肤，不套 cl_skin_prefix。

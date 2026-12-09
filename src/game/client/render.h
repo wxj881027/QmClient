@@ -417,11 +417,15 @@ inline bool SkinPreviewColorsChanged(const CTeeRenderInfo &Previous, const CTeeR
 	       (Current.m_CustomColoredSkin && (Previous.m_ColorBody != Current.m_ColorBody || Previous.m_ColorFeet != Current.m_ColorFeet));
 }
 
-inline ESkinChangeTransitionAction ResolveSkinChangeTransitionAction(bool HasPreviousAppearance, bool SkinChanged, bool AppearanceChanged)
+inline ESkinChangeTransitionAction ResolveSkinChangeTransitionAction(bool HasPreviousAppearance, bool SkinChanged, bool AppearanceChanged, bool ColorsChanged, bool TransitionActive)
 {
 	if(!HasPreviousAppearance || !AppearanceChanged)
 		return ESkinChangeTransitionAction::KEEP;
-	return SkinChanged ? ESkinChangeTransitionAction::START : ESkinChangeTransitionAction::CANCEL;
+	if(SkinChanged)
+		return ESkinChangeTransitionAction::START;
+	if(ColorsChanged)
+		return TransitionActive ? ESkinChangeTransitionAction::KEEP : ESkinChangeTransitionAction::START;
+	return ESkinChangeTransitionAction::CANCEL;
 }
 
 inline bool ShouldRunLiveSkinChangeTransition(bool DemoPlayback)

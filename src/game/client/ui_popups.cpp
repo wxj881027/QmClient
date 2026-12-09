@@ -307,7 +307,9 @@ void CUi::RenderPopupMenus()
 	CUiScopedGaussianBlur PopupBlurScope(this);
 	// 禁用弹层模糊时，背景和分隔线的半透明绘制也不能触发自动背板模糊。
 	CUiScopedGaussianBlurSuppression PopupBlurSuppression(this, g_Config.m_QmGaussianBlur == 0);
-	// 弹层沿用本帧在文字之前冻结的背景层；不能再捕获页面文字作为背板。
+	// 页面已经绘制完毕。整个弹层栈共用遮罩绘制前的页面快照。
+	if(!m_vPopupMenus.empty() && GaussianBlurScopeActive())
+		RefreshGaussianBlurFromCurrentBackbuffer();
 	m_RenderingPopupMenus = true;
 	for(size_t i = 0; i < m_vPopupMenus.size(); ++i)
 	{

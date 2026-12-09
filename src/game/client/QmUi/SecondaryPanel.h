@@ -96,10 +96,19 @@ namespace ui_widget
 	inline CUIRect DrawSecondaryPanelShell(const IUiContext &Ctx, const CUIRect &Viewport, const ESettingsSecondaryPanelKind Kind = ESettingsSecondaryPanelKind::LIBRARY, const float UiScale = 1.0f)
 	{
 		// 遮罩覆盖根视口，面板沿用调用方的既有安全区，避免修遮罩时放大布局。
-		const CUIRect MaskViewport = Ctx.m_pUi != nullptr ? *Ctx.m_pUi->Screen() : Viewport;
-		MaskViewport.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
+		CUi *pUi = Ctx.m_pUi;
+		const CUiScopedGaussianBlur BlurScope(pUi);
+		const CUIRect MaskViewport = pUi != nullptr ? *pUi->Screen() : Viewport;
+		if(pUi != nullptr)
+			pUi->RefreshGaussianBlurFromCurrentBackbuffer();
+		{
+			const CUiScopedGaussianBlurSuppression MaskBlurSuppression(pUi);
+			MaskViewport.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_NONE, 0.0f);
+		}
 		const CUIRect Panel = ResolveSettingsSecondaryPanelRect(Viewport, Kind, UiScale);
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
+		if(pUi != nullptr && pUi->GaussianBlurScopeActive() && Theme.m_Surface.a > 0.0f && Theme.m_Surface.a < 1.0f)
+			pUi->RenderGaussianBlur(Panel, pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, ui_token::radius::CARD);
 		DrawRoundedSurface(Ctx, Panel, Theme.m_Surface, Theme.m_Border, ui_token::radius::CARD);
 		return Panel;
 	}

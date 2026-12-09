@@ -105,7 +105,7 @@ namespace
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_appearance_hud_ddrace[] = {
 		{Localizable("HUD rainbow colors"), nullptr, "HUD 彩虹色"},
 		{Localizable("Show DDRace HUD"), nullptr, "显示 DDRace HUD"},
-		{Localizable("Show client IDs (scoreboard, chat, spectating)"), nullptr, "显示客户端 ID（计分板、聊天、观战）"},
+		{Localizable("Show client IDs"), "cl_show_ids", "显示客户端 ID 计分板 观战"},
 		{Localizable("Show dummy actions"), nullptr, "显示分身状态"},
 		{Localizable("Show dummy angle in movement info HUD"), nullptr, "在运动信息 HUD 中显示分身角度"},
 		{Localizable("Show dummy position in movement info HUD"), nullptr, "在运动信息 HUD 中显示分身坐标"},

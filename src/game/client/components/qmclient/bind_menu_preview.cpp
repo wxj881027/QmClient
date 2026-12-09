@@ -82,7 +82,19 @@ namespace qm_bind_menu_preview
 			return std::any_of(Identity.m_aValues.begin(), Identity.m_aValues.end(), [](const auto &Entry) { return Entry.has_value(); });
 		}
 
-		void RenderIdentity(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, const qm_wheel_presets::SPreset &Preset,
+		const char *IdentityRowTitle(const qm_wheel_presets::SIdentity &Identity, const std::vector<CProfile> &vProfiles, const SOption &Option)
+		{
+			if(Identity.FixedName()[0] != '\0')
+				return Identity.FixedName();
+			const char *pFallback = Localize("Identity");
+			if(Option.m_pName[0] != '\0' && str_comp(Option.m_pName, pFallback) != 0 &&
+				str_comp(Option.m_pName, "Identity") != 0 && str_comp(Option.m_pName, "身份") != 0)
+				return Option.m_pName;
+			const auto Match = qm_wheel_presets::MatchProfile(Identity, vProfiles);
+			return Match && vProfiles[*Match].m_Label[0] != '\0' ? vProfiles[*Match].m_Label : pFallback;
+		}
+
+		void RenderIdentity(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, const SOption &Option, const qm_wheel_presets::SPreset &Preset,
 			const SUiTheme &Theme, float UiScale, float Alpha)
 		{
 			const bool Main = HasIdentity(Preset.m_aTees[0]);
@@ -91,8 +103,14 @@ namespace qm_bind_menu_preview
 			const auto RenderTeeAvatar = [&](int Tee, const CUIRect &Target) {
 				const auto &Identity = Preset.m_aTees[Tee];
 				const std::string SkinName = Value(Identity, qm_wheel_presets::SKIN).value_or("default");
+				auto &Skins = pGameClient->m_Skins;
+				const CSkin *pSkin = Skins.PlayerSkinUsesPrefix(SkinName.c_str()) ?
+							 Skins.FindOrNullptr(SkinName.c_str()) :
+							 Skins.FindOrNullptrUnprefixed(SkinName.c_str());
+				if(pSkin == nullptr || !CTeeRenderInfo::IsDrawableTexture(pSkin->m_OriginalSkin.m_Body))
+					pSkin = Skins.Find("default");
 				CTeeRenderInfo Info;
-				Info.Apply(pGameClient->m_Skins.Find(SkinName.c_str()));
+				Info.Apply(pSkin);
 				const bool CustomColors = IntValue(Identity, qm_wheel_presets::CUSTOM_COLORS, 0) != 0;
 				Info.ApplyColors(CustomColors,
 					IntValue(Identity, qm_wheel_presets::BODY_COLOR, 0),
@@ -104,8 +122,7 @@ namespace qm_bind_menu_preview
 				pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &Info, Emote, vec2(1.0f, 0.0f), Position, Alpha);
 			};
 			const auto NameFor = [&](int Tee) {
-				std::string Name = Value(Preset.m_aTees[Tee], qm_wheel_presets::NAME).value_or("");
-				return Name.empty() ? std::string(Localize("Identity")) : Name;
+				return IdentityRowTitle(Preset.m_aTees[Tee], pGameClient->m_SkinProfiles.m_Profiles, Option);
 			};
 
 			if(Layout.m_Compact)
@@ -157,7 +174,7 @@ namespace qm_bind_menu_preview
 				const auto &Row = Layout.m_aRows[RowIndex++];
 				RenderTeeAvatar(Tee, Row.m_Avatar);
 				const std::string Clan = Value(Identity, qm_wheel_presets::CLAN).value_or("");
-				Label(pUi, Row.m_Name, NameFor(Tee).c_str(), Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
+				Label(pUi, Row.m_Name, NameFor(Tee), Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML,
 					Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 				Label(pUi, Row.m_Clan, Clan.c_str(), Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
 					SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
@@ -255,7 +272,7 @@ namespace qm_bind_menu_preview
 			return s_Parsed ? &*s_Parsed : nullptr;
 		}
 
-		std::string CompactIdentitySummary(const qm_wheel_presets::SPreset &Preset)
+		std::string CompactIdentitySummary(const qm_wheel_presets::SPreset &Preset, const std::vector<CProfile> &vProfiles, const SOption &Option)
 		{
 			std::string Summary;
 			for(int Tee = 0; Tee < 2; ++Tee)
@@ -263,13 +280,10 @@ namespace qm_bind_menu_preview
 				const auto &Identity = Preset.m_aTees[Tee];
 				if(!HasIdentity(Identity))
 					continue;
-				const std::string Name = Value(Identity, qm_wheel_presets::NAME).value_or("");
 				const std::string Clan = Value(Identity, qm_wheel_presets::CLAN).value_or("");
-				if(Name.empty() && Clan.empty())
-					continue;
 				if(!Summary.empty())
 					Summary += "  /  ";
-				Summary += Name.empty() ? Localize("Identity") : Name.c_str();
+				Summary += IdentityRowTitle(Identity, vProfiles, Option);
 				if(!Clan.empty())
 				{
 					Summary += " · ";
@@ -321,11 +335,13 @@ namespace qm_bind_menu_preview
 			{
 				if(CompactRow)
 				{
-					const std::string Summary = CompactIdentitySummary(*pPreset);
-					return Label(pUi, Rect, Summary.empty() ? Localize("Identity") : Summary.c_str(),
+					const auto &vProfiles = pGameClient->m_SkinProfiles.m_Profiles;
+					const std::string Summary = CompactIdentitySummary(*pPreset, vProfiles, Option);
+					const char *pFallback = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Identity");
+					return Label(pUi, Rect, Summary.empty() ? pFallback : Summary.c_str(),
 						Scaled(ui_token::font::BODY, UiScale), TEXTALIGN_ML, Theme.m_TextTitle.WithMultipliedAlpha(Alpha));
 				}
-				RenderIdentity(pUi, pGameClient, Rect, *pPreset, Theme, UiScale, Alpha);
+				RenderIdentity(pUi, pGameClient, Rect, Option, *pPreset, Theme, UiScale, Alpha);
 			}
 			else if(Menu == qm_bind_menu::EMenu::CHAT)
 			{

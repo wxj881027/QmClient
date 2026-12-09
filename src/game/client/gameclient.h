@@ -835,6 +835,7 @@ public:
 
 		// Chat bubble above player's head
 		char m_aChatBubbleText[256] = "";
+		SQmChatEmojiMessage m_ChatBubbleEmojiMessage;
 		int64_t m_ChatBubbleStartTick = 0;
 		int64_t m_ChatBubbleExpireTick = 0;
 
@@ -857,10 +858,31 @@ public:
 			int m_aaSixupUseCustomColors[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {};
 			int m_aaSixupSkinPartColors[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {};
 
+			bool HasSameColors(const CSkinTransitionKey &Other) const
+			{
+				if((m_SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX) &&
+					(m_UseCustomColor != Other.m_UseCustomColor ||
+						(m_UseCustomColor && (m_ColorBody != Other.m_ColorBody || m_ColorFeet != Other.m_ColorFeet))))
+					return false;
+				if(m_SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN)
+				{
+					for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+					{
+						for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
+						{
+							const int UseCustomColor = m_aaSixupUseCustomColors[Dummy][Part];
+							if(UseCustomColor != Other.m_aaSixupUseCustomColors[Dummy][Part] ||
+								(UseCustomColor && m_aaSixupSkinPartColors[Dummy][Part] != Other.m_aaSixupSkinPartColors[Dummy][Part]))
+								return false;
+						}
+					}
+				}
+				return true;
+			}
+
 			bool operator==(const CSkinTransitionKey &Other) const
 			{
-				// 颜色变化只更新渲染颜色，不应触发皮肤切换动画。
-				return m_SkinDescriptor == Other.m_SkinDescriptor && m_SkinGeneration == Other.m_SkinGeneration;
+				return m_SkinDescriptor == Other.m_SkinDescriptor && m_SkinGeneration == Other.m_SkinGeneration && HasSameColors(Other);
 			}
 		} m_LastSkinTransitionKey;
 		bool m_HasSkinTransitionKey = false;

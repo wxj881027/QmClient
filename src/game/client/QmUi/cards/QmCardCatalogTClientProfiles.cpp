@@ -117,15 +117,6 @@ namespace
 		}
 	}
 
-	const char *ProfileDisplayLabel(const CProfile &Profile)
-	{
-		if(Profile.m_Label[0] != '\0')
-			return Profile.m_Label;
-		if(Profile.m_Name[0] != '\0')
-			return Profile.m_Name;
-		return Localize("Identity");
-	}
-
 	// 标题旁的英文别名只用于页签；卡片标题与计数需要紧邻，裁掉末尾的
 	// “(Profiles) / （Profiles）” 一类别名，避免字体回退把测宽和绘制拆开。
 	void TrimLocalizedTitleAlias(char *pText)
@@ -304,7 +295,7 @@ void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, C
 		Flag.VSplitLeft(std::min(Flag.w, LineHeight * ui_token::tclient::profiles::FLAG_WIDTH_RATIO), &Flag, pDots);
 	else if(pDots)
 		*pDots = Flag;
-	const char *pTitle = ProfileDisplayLabel(Profile);
+	const char *pTitle = ProfileDisplayTitle(Profile, Localize("Identity"));
 	RenderPickerRowText(pUi, Name, pTitle, Metrics.m_BodySize, ui_token::color::TEXT_PRIMARY);
 	const char *pPlayerName = Profile.Has(PROFILE_FIELD_NAME) && str_comp(Profile.m_Name, pTitle) != 0 ? Profile.m_Name : "";
 	const char *pClan = Profile.AppliedClan();
@@ -360,7 +351,7 @@ namespace
 		else if(pState->m_Mode == EProfilePicker::SKIN)
 			pTitle = Localize("Choose skin");
 		// 战队弹层标题右侧留给新增按钮。
-		const char *pCaption = pState->m_Mode == EProfilePicker::SKIN ? ProfileDisplayLabel(Profile) : nullptr;
+		const char *pCaption = pState->m_Mode == EProfilePicker::SKIN ? ProfileDisplayTitle(Profile, Localize("Identity")) : nullptr;
 		if(Panel.Header(pState->m_Title, pState->m_Close, pTitle, pCaption != nullptr ? &pState->m_Caption : nullptr, pCaption))
 			return CUi::POPUP_CLOSE_CURRENT;
 		View = Panel.ContentRect();
@@ -903,34 +894,29 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 	};
 
 	auto BuildPreviewProfile = [&]() {
-		// 预览以中性身份为底稿，而不是当前 Tee：身份里没填的字段保持空，
-		// 不能显示成“当前皮肤/当前名字”，否则会误导为身份已保存这些值。
+		// 预览只显示身份启用的原子，关闭后保留的旧值仍留在原身份中。
 		CProfile PreviewProfile;
 		const CProfile *pProfile = pConstSelectedProfile();
 		if(!pProfile)
 			return PreviewProfile;
-		if(pProfile->m_Name[0] != '\0')
+		PreviewProfile.m_Fields = pProfile->m_Fields;
+		str_copy(PreviewProfile.m_Label, pProfile->m_Label);
+		if(pProfile->Has(PROFILE_FIELD_NAME))
 			str_copy(PreviewProfile.m_Name, pProfile->m_Name);
-		if(pProfile->Has(PROFILE_FIELD_CLAN_CLEAR))
-			PreviewProfile.m_Clan[0] = '\0';
-		else if(pProfile->m_Clan[0] != '\0')
-			str_copy(PreviewProfile.m_Clan, pProfile->m_Clan);
-		if(pProfile->m_SkinName[0] != '\0')
-			str_copy(PreviewProfile.m_SkinName, pProfile->m_SkinName);
-		if(pProfile->m_BodyColor >= 0 && pProfile->m_FeetColor >= 0)
+		if(const char *pClan = pProfile->AppliedClan())
+			str_copy(PreviewProfile.m_Clan, pClan);
+		if(const char *pSkin = pProfile->AppliedSkin())
+			str_copy(PreviewProfile.m_SkinName, pSkin);
+		if(pProfile->Has(PROFILE_FIELD_COLORS))
 		{
-			PreviewProfile.Set(PROFILE_FIELD_COLORS, pProfile->Has(PROFILE_FIELD_COLORS));
 			PreviewProfile.m_UseCustomColors = pProfile->m_UseCustomColors;
 			PreviewProfile.m_BodyColor = pProfile->m_BodyColor;
 			PreviewProfile.m_FeetColor = pProfile->m_FeetColor;
 		}
-		if(pProfile->m_CountryFlag != -2)
+		if(pProfile->Has(PROFILE_FIELD_FLAG))
 			PreviewProfile.m_CountryFlag = pProfile->m_CountryFlag;
-		if(pProfile->m_Emote >= 0)
-		{
+		if(pProfile->Has(PROFILE_FIELD_EMOTE))
 			PreviewProfile.m_Emote = pProfile->m_Emote;
-			PreviewProfile.Set(PROFILE_FIELD_EMOTE, pProfile->Has(PROFILE_FIELD_EMOTE));
-		}
 		return PreviewProfile;
 	};
 
@@ -954,7 +940,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			return;
 		}
 		char aLabel[BINDWHEEL_MAX_NAME];
-		str_copy(aLabel, ProfileDisplayLabel(*pProfile));
+		str_copy(aLabel, ProfileDisplayTitle(*pProfile, Localize("Identity")));
 		const char *pWheelId = "identity";
 		if(!GameClient()->m_BindWheel.SetBindForWheel(pWheelId, -1, aLabel, Command.c_str()))
 		{
@@ -972,7 +958,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		s_PendingDeleteIndex = Index;
 		s_PendingDeleteCount = (int)vProfiles.size();
 		str_copy(s_DeleteConfirm.m_aTitle, Localize("Delete"));
-		str_format(s_DeleteConfirm.m_aMessage, sizeof(s_DeleteConfirm.m_aMessage), "%s: %s", Localize("Delete"), ProfileDisplayLabel(vProfiles[Index]));
+		str_format(s_DeleteConfirm.m_aMessage, sizeof(s_DeleteConfirm.m_aMessage), "%s: %s", Localize("Delete"), ProfileDisplayTitle(vProfiles[Index], Localize("Identity")));
 		str_copy(s_DeleteConfirm.m_aPositiveButtonLabel, Localize("Delete"));
 		str_copy(s_DeleteConfirm.m_aNegativeButtonLabel, Localize("Cancel"));
 		s_DeleteConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
@@ -1085,7 +1071,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			Info.HSplitTop(LineHeight, &NameLine, &Info);
 			Info.HSplitTop(LineHeight, &DetailLine, nullptr);
 			RenderLabel(LabelLine, pRoleLabel, ProfileMetrics.m_SmallSize, TEXTALIGN_ML, ui_token::color::TEXT_TIP);
-			RenderLabel(NameLine, Profile.m_Name[0] ? Profile.m_Name : Localize("Identity"), ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
+			RenderLabel(NameLine, ProfileDisplayTitle(Profile, Localize("Identity")), ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
 			char aDetail[256];
 			if(Profile.m_Clan[0])
 				str_format(aDetail, sizeof(aDetail), "%s  ·  %s", Profile.m_Clan, Profile.m_SkinName[0] ? Profile.m_SkinName : Localize("No preview"));
@@ -1311,7 +1297,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Details.HSplitTop(ProfileMetrics.m_LineHeight, &ClanRect, &Details);
 		Details.HSplitTop(ProfileMetrics.m_LineHeight, &SkinRect, nullptr);
 		NameRect.VSplitRight(ProfileMetrics.m_LineHeight * ui_token::tclient::profiles::FLAG_WIDTH_RATIO, &NameRect, &FlagSlot);
-		RenderLabel(NameRect, PreviewProfile.m_Name[0] ? PreviewProfile.m_Name : Localize("Identity"), ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
+		RenderLabel(NameRect, ProfileDisplayTitle(PreviewProfile, Localize("Identity")), ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
 		RenderCountryFlag(FlagSlot, PreviewProfile.m_CountryFlag);
 		char aBuf[256];
 		if(PreviewProfile.m_Clan[0])

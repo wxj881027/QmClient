@@ -4270,6 +4270,12 @@ CSkins::CSkinListEntry CSkins::MakeSkinListEntry(const CSkinContainer *pSkinCont
 	return CSkinListEntry(const_cast<CSkinContainer *>(pSkinContainer), Favorite, SelectedMain, SelectedDummy, ColorKey, NameMatch);
 }
 
+bool CSkins::PlayerSkinUsesPrefix(const char *pName) const
+{
+	// 活动前缀作用于整包皮肤，普通 cl_skin_prefix 只作用于默认和忍者皮肤。
+	return HasEventSkinPrefix() || str_comp_nocase(pName, "default") == 0 || str_comp_nocase(pName, "x_ninja") == 0;
+}
+
 const CSkin *CSkins::Find(const char *pName)
 {
 	const auto *pSkin = FindOrNullptr(pName);

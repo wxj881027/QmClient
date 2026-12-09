@@ -42,6 +42,8 @@ namespace qm_wheel_presets
 	{
 		// 空 optional 表示保持原值；空字符串仍可用于清空战队。
 		std::array<std::optional<std::string>, NUM_IDENTITY_FIELDS> m_aValues;
+
+		const char *FixedName() const { return m_aValues[NAME] ? m_aValues[NAME]->c_str() : ""; }
 	};
 
 	struct SPreset
@@ -86,9 +88,9 @@ namespace qm_wheel_presets
 	// 身份轮盘与个人身份（Profiles）联动：把 Profile 中显式包含的原子字段写进指定 Tee 的身份字段。
 	// 只改内存中的预设，由调用方决定何时 BuildCommand 落盘。
 	void ApplyProfileToIdentity(const CProfile &Profile, int Tee, SPreset &Preset);
-	// 按当前身份字段反查 Profile，用于重新打开编辑区时显示已选身份。
-	// 字段可能只是 Profile 的子集，因此只比较预设中实际存在的字段。
+	// 优先匹配字段集合完全一致的身份，兼容只保存了部分字段的旧轮盘条目。
 	std::optional<int> MatchProfile(const SIdentity &Identity, const std::vector<CProfile> &vProfiles);
+	const char *DefaultIdentityTitle(const SPreset &Preset, const std::vector<CProfile> &vProfiles, const char *pFallback);
 
 } // namespace qm_wheel_presets
 

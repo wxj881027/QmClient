@@ -545,12 +545,7 @@ void CMenus::RenderSettingsTeeIdentity(CUIRect MainView, CUIRect *pFlagButton, f
 
 	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-name-label", &NameLabel, Localize("Name"), BodySize, TEXTALIGN_ML);
 	DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-clan-label", &ClanLabel, Localize("Clan"), BodySize, TEXTALIGN_ML);
-	IUiContext TeeIdentityTextInputCtx;
-	TeeIdentityTextInputCtx.m_pUi = Ui();
-	TeeIdentityTextInputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	TeeIdentityTextInputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
-	TeeIdentityTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tee_identity_text_inputs");
-	TeeIdentityTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	const IUiContext TeeIdentityTextInputCtx = SettingsUiContext("settings_tee_identity_text_inputs", Metrics.m_UiScale);
 	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_NameInput, NameInputRect, Client()->PlayerName(), BodySize, nullptr, true))
 		SetNeedSendInfo(m_Dummy);
 	if(ui_widget::InputField(TeeIdentityTextInputCtx, &s_ClanInput, ClanInput, "", BodySize, nullptr, true))
@@ -604,8 +599,8 @@ void CMenus::RenderSettingsPlayer(CUIRect MainView)
 	{
 		m_TeeEntranceStartTime = time_get();
 	}
-	DoButton_MenuTab(&s_PlayerTabButton, Localize("Player"), !m_Dummy, &PlayerTab, IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
-	DoButton_MenuTab(&s_DummyTabButton, Localize("Dummy"), m_Dummy, &DummyTab, IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+	DoButton_MenuTab(&s_PlayerTabButton, Localize("Player"), !m_Dummy, &PlayerTab, IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
+	DoButton_MenuTab(&s_DummyTabButton, Localize("Dummy"), m_Dummy, &DummyTab, IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	RenderSettingsCatalogPage(MainView, "player");
 }
 
@@ -631,7 +626,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	if(!RenderOnly)
 		m_TeeSettingsSubTab = Tab;
 	for(int Index = 0; Index < NUMBER_OF_TEE_TABS; ++Index)
-		DoButton_MenuTab(&s_aTabs[Index], apLabels[Index], Tab == Index, &aTabs[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE * Metrics.m_UiScale, true);
+		DoButton_MenuTab(&s_aTabs[Index], apLabels[Index], Tab == Index, &aTabs[Index], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	if(!m_MenuTextPlanCollecting && !Ui()->MeasurementOnly())
 	{
 		const uint64_t DisplayKey = (static_cast<uint64_t>(SETTINGS_TEE) << 32) | static_cast<uint64_t>(m_TeeSettingsSubTab + 1);
@@ -1236,8 +1231,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 		for(int Index = 0; Index < Count; ++Index)
 		{
 			const int Page = aPages[Index];
-			// 字号必须和预热缓存（menus.cpp 里用 TAB_FONT_SIZE 建缓存）同一个值：
-			// 不传就走行高反推 17.6，与 13 不一致，缓存容器每帧被判脏、13 根本不生效。
+			// 一级页签、预热缓存和子页签共用 TAB_FONT_SIZE。
 			DoButton_MenuTab(&m_aSettingsTabButtons[Page], m_SettingsTabLabels.Get(Page), g_Config.m_UiSettingsPage == Page, &aSlots[Index], IGraphics::CORNER_ALL, &m_aAnimatorsSettingsTab[Page], nullptr, &SettingsNavigationSelected, &SettingsNavigationHover, ui_token::radius::PILL, nullptr, &m_aSettingsTabLabelElements[Page], ui_token::settings::TAB_FONT_SIZE);
 		}
 
@@ -1696,16 +1690,32 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 		});
 
 	CUIRect aAppearanceTabSlots[NUMBER_OF_APPEARANCE_TABS];
+	float aLabelWidths[NUMBER_OF_APPEARANCE_TABS];
+	float CombinedWidth = 0.0f;
+	float LongestLabel = 0.0f;
+	for(int Tab = APPEARANCE_TAB_HUD; Tab < NUMBER_OF_APPEARANCE_TABS; ++Tab)
+	{
+		const float Width = TextRender()->TextWidth(ui_token::settings::TAB_FONT_SIZE, s_AppearanceTabNames.Get(Tab)) + 2.0f * ui_token::spacing::SM;
+		aLabelWidths[Tab] = Width;
+		CombinedWidth += Width;
+		LongestLabel = std::max(LongestLabel, Width);
+	}
+	// 长译名可使用短页签的余量，字号和描边继续与其它页面一致。
+	const bool FitLabels = LongestLabel > TabWidth && CombinedWidth <= TabBar.w;
+	const float ExtraWidth = (TabBar.w - CombinedWidth) / NUMBER_OF_APPEARANCE_TABS;
 	CUIRect AppearanceTabsRemainder = TabBar;
 	for(int Tab = APPEARANCE_TAB_HUD; Tab < NUMBER_OF_APPEARANCE_TABS; ++Tab)
-		AppearanceTabsRemainder.VSplitLeft(TabWidth, &aAppearanceTabSlots[Tab], &AppearanceTabsRemainder);
+	{
+		const float Width = FitLabels ? aLabelWidths[Tab] + ExtraWidth : TabWidth;
+		AppearanceTabsRemainder.VSplitLeft(Width, &aAppearanceTabSlots[Tab], &AppearanceTabsRemainder);
+	}
 	const int ActiveAppearanceTab = std::clamp(m_AppearanceSettingsTab, (int)APPEARANCE_TAB_HUD, (int)NUMBER_OF_APPEARANCE_TABS - 1);
 	const IUiContext AppearanceTabBarCtx = TabBarUiContext();
 	m_AppearanceSettingsTab = ui_widget::CapsuleTabBar(AppearanceTabBarCtx, MakeUiScopeHash("settings_appearance_tabs_capsule"), aAppearanceTabSlots, NUMBER_OF_APPEARANCE_TABS, ActiveAppearanceTab, SettingsCapsuleTabBarStyle());
 
 	for(int Tab = APPEARANCE_TAB_HUD; Tab < NUMBER_OF_APPEARANCE_TABS; ++Tab)
 	{
-		DoButton_MenuTab(&s_aPageTabs[Tab], s_AppearanceTabNames.Get(Tab), m_AppearanceSettingsTab == Tab, &aAppearanceTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+		DoButton_MenuTab(&s_aPageTabs[Tab], s_AppearanceTabNames.Get(Tab), m_AppearanceSettingsTab == Tab, &aAppearanceTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	}
 
 	static const char *const s_apTabs[] = {"appearance-hud", "appearance-chat", "appearance-name-plate", "appearance-hook-collision", "appearance-entity", "appearance-laser"};
@@ -1742,7 +1752,7 @@ void CMenus::RenderSettingsDDNet(CUIRect MainView)
 	if(!Ui()->RenderOnly())
 		g_Config.m_QmDdnetTab = EffectiveDdnetTab;
 	for(int Tab = DDNET_TAB_GENERAL; Tab < NUMBER_OF_DDNET_TABS; ++Tab)
-		DoButton_MenuTab(&s_aDdnetPageTabs[Tab], s_DdnetTabNames.Get(Tab), EffectiveDdnetTab == Tab, &aDdnetTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, -1.0f, true);
+		DoButton_MenuTab(&s_aDdnetPageTabs[Tab], s_DdnetTabNames.Get(Tab), EffectiveDdnetTab == Tab, &aDdnetTabSlots[Tab], IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 4.0f, nullptr, nullptr, ui_token::settings::TAB_FONT_SIZE, true);
 	// 子页签直接对应卡片目录页 key：卡片归属页由注册表决定，这里只决定渲染哪一页。
 	RenderSettingsCatalogPage(MainView, EffectiveDdnetTab == DDNET_TAB_PREDICTION ? "ddnet-prediction" : "ddnet");
 }

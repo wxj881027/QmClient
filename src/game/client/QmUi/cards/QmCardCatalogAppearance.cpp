@@ -43,8 +43,10 @@
 #include <game/client/components/qmclient/chat_gradient.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/chat_scrollbar.h>
+#include <game/client/components/qmclient/friend_heart_icon.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/qm_chat_text_layout.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/components/qmclient/tee_color_code.h>
 #include <game/client/components/qmclient/tee_hue_cycle.h>
@@ -82,6 +84,190 @@ namespace
 	void LogPerfStage(IClient *pClient, const char *pStage, double DurationMs, bool Force = false, const char *pExtra = nullptr)
 	{
 		QmPerfLogStage("perf/menu", pStage, DurationMs, Force, pClient, nullptr, nullptr, pExtra);
+	}
+
+	float LayoutAppearanceChatPreview(CGameClient &GameClient, const CUIRect &Content, float Margin, bool Draw)
+	{
+		using ERole = EQmChatGradientRole;
+		const CChat &Chat = GameClient.m_Chat;
+		CUi *pUi = GameClient.Ui();
+		ITextRender *pTextRender = GameClient.TextRender();
+		constexpr float PreviewScale = 2.0f;
+		const bool Modern = g_Config.m_ClChatOld == 0;
+		const bool OnRight = g_Config.m_QmChatScrollbarRight != 0;
+		const float FontSize = Chat.FontSize() * PreviewScale;
+		const float PaddingX = Modern ? Chat.MessagePaddingX() * PreviewScale : 0.0f;
+		const float PaddingY = Modern ? Chat.MessagePaddingY() * PreviewScale : 0.0f;
+		const float TeeSize = Modern ? Chat.MessageTeeSize() * PreviewScale : 0.0f;
+		const float RowHeight = FontSize + PaddingY;
+		const float ChatUnitsPerPixel = 300.0f / std::max(1, GameClient.Graphics()->ScreenHeight());
+		const float LineSpacing = g_Config.m_QmChatLineSpacing * ChatUnitsPerPixel * PreviewScale;
+		CUIRect Inner;
+		Content.Margin(Margin, &Inner);
+		Inner.w = std::max(0.0f, Inner.w);
+		const float ScrollbarReserve = std::min(Inner.w, QmChatScrollbarWidth(Inner, PreviewScale) + 2.0f * QmChatScrollbarBaseMargin(OnRight, PreviewScale));
+		const float MessagesX = Inner.x + (OnRight ? 0.0f : ScrollbarReserve);
+		const float TextX = MessagesX + PaddingX / 2.0f;
+		const float MessagesWidth = std::max(0.0f, std::min(g_Config.m_ClChatWidth * PreviewScale, Inner.w - ScrollbarReserve));
+		const float LineWidth = std::max(1.0f, MessagesWidth - 1.5f * PaddingX);
+		const float TeeAdvance = Modern ? std::min(TeeSize + CChat::MESSAGE_TEE_PADDING_RIGHT * PreviewScale, std::max(0.0f, LineWidth - FontSize)) : 0.0f;
+
+		const QmChatMessageFilter::SSettings Filter{g_Config.m_QmChatRelatedOnly != 0, g_Config.m_ClShowChatFriends != 0, g_Config.m_ClShowChatTeamMembersOnly != 0};
+		const auto ShowPlayerMessage = [&](bool Friend, bool OtherTeam, bool Mentioned = false) {
+			QmChatMessageFilter::SMessage Message;
+			Message.m_ClientId = 0;
+			Message.m_Friend = Friend;
+			Message.m_OtherTeam = OtherTeam;
+			Message.m_Mentioned = Mentioned;
+			return QmChatMessageFilter::ShouldShow(Filter, Message);
+		};
+
+		char aSystemText[256], aHighlightText[256];
+		const char *pPlayerName = GameClient.Client()->PlayerName();
+		str_format(aSystemText, sizeof(aSystemText), Localize("'%s' entered and joined the game"), pPlayerName);
+		str_format(aHighlightText, sizeof(aHighlightText), Localize("Hey, how are you %s?"), pPlayerName);
+		const bool HidePrefix = g_Config.m_QmChatHideSystemPrefix != 0;
+		struct SChatPreviewLine
+		{
+			bool m_Visible;
+			int m_ClientId;
+			const char *m_pName;
+			const char *m_pText;
+			const char *m_pSkin;
+			ERole m_Role;
+			unsigned m_Color;
+			const char *m_pCount = "";
+		};
+		const SChatPreviewLine aLines[] = {
+			{g_Config.m_ClShowChatSystem != 0, -1, CChat::SystemMessageNamePrefix(HidePrefix), aSystemText, nullptr, ERole::SYSTEM, g_Config.m_ClMessageSystemColor},
+			{ShowPlayerMessage(false, true, true), 7, Localize("Random Tee"), aHighlightText, "pinky", ERole::HIGHLIGHT, g_Config.m_ClMessageHighlightColor},
+			{ShowPlayerMessage(false, false), 11, Localize("Your Teammate"), Localize("Let's speedrun this!"), "default", ERole::TEAM, g_Config.m_ClMessageTeamColor},
+			{ShowPlayerMessage(true, true), 8, Localize("Friend"), Localize("Hello there"), "cammostripes", ERole::FRIEND, g_Config.m_ClMessageFriendColor},
+			{ShowPlayerMessage(false, true), 9, Localize("Spammer"), Localize("Hey fools, I'm spamming here!"), "beast", ERole::NORMAL, g_Config.m_ClMessageColor, " [6]"},
+			{g_Config.m_QmShowChatClient != 0, -1, CChat::ClientMessageNamePrefix(HidePrefix), Localize("Echo command executed"), nullptr, ERole::CLIENT, g_Config.m_ClMessageClientColor},
+		};
+
+		const int PreviousFlags = pTextRender->GetRenderFlags();
+		const ColorRGBA PreviousColor = pTextRender->GetTextColor();
+		// 测高使用相同字形尺寸和换行规则，排版不随容器的亚像素位置改变。
+		pTextRender->SetRenderFlags(PreviousFlags | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+		struct SLineLayout
+		{
+			float m_Width;
+			float m_Height;
+			float m_TextTopPadding;
+		};
+		const auto LayoutText = [&](const SChatPreviewLine &Line, float TextY, bool Render) {
+			CTextCursor Prefix;
+			Prefix.SetPosition({TextX, TextY});
+			Prefix.m_FontSize = FontSize;
+			Prefix.m_LineWidth = LineWidth;
+			Prefix.m_Flags = Render ? TEXTFLAG_RENDER : 0;
+			Prefix.m_CalculateVisualBoundingBox = true;
+			const bool Player = Line.m_ClientId >= 0;
+			const bool Friend = Line.m_Role == ERole::FRIEND && g_Config.m_ClMessageFriend;
+			const ERole Role = Line.m_Role == ERole::FRIEND && !Friend ? ERole::NORMAL : Line.m_Role;
+			const auto MessageColor = color_cast<ColorRGBA>(ColorHSLA(Line.m_Role != Role ? g_Config.m_ClMessageColor : Line.m_Color));
+			if(Player)
+				Prefix.m_X += TeeAdvance;
+			const auto EmitPrefix = [&](const char *pText, ColorRGBA Color) {
+				if(pText[0] == '\0')
+					return;
+				if(Render)
+					pTextRender->TextColor(Color);
+				pTextRender->TextEx(&Prefix, pText);
+			};
+			if(Friend)
+			{
+				const EFontPreset PreviousPreset = pTextRender->GetFontPreset();
+				pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
+				EmitPrefix(QM_FRIEND_HEART_ICON_WITH_SPACE, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor)));
+				pTextRender->SetFontPreset(PreviousPreset);
+			}
+
+			ColorRGBA NameColor = Player ? ColorRGBA(0.8f, 0.8f, 0.8f, 1.0f) : MessageColor;
+			if(Role == ERole::TEAM)
+				NameColor = g_Config.m_ClChatTeamColors ? GameClient.GetDDTeamColor(1, 0.75f) : CalculateNameColor(ColorHSLA(g_Config.m_ClMessageTeamColor));
+			if(g_Config.m_QmChatShowIds && Player)
+			{
+				char aClientId[16];
+				GameClient.FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::NO_INDENT);
+				EmitPrefix(aClientId, NameColor);
+			}
+			EmitPrefix(Line.m_pName, NameColor);
+			EmitPrefix(Line.m_pCount, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.3f));
+			if(Player)
+				EmitPrefix(": ", NameColor);
+
+			CTextCursor Body = Prefix;
+			Body.m_LongestLineWidth = 0.0f;
+			if(Modern)
+				QmChatApplyMessageIndent(Body);
+			SQmColorGradient Gradient{};
+			if(Render)
+			{
+				pTextRender->TextColor(MessageColor);
+				Gradient = QmChatGradientStyle(g_Config, Role, MessageColor);
+			}
+			const CQmChatGradientPaint Paint(pTextRender, Body, Line.m_pText, Render ? &Gradient : nullptr);
+			pTextRender->TextEx(&Body, Line.m_pText);
+
+			const float Width = std::clamp(QmChatIndentedContentWidth(Prefix, Body) + 1.5f * PaddingX, 0.0f, MessagesWidth);
+			const float TopPadding = Body.m_HasVisualBoundingBox ? std::max(0.0f, Body.m_StartY - Body.m_VisualTop) : 0.0f;
+			const float Height = std::max(FontSize, QmChatTextBlockBottom(Body)) + PaddingY + TopPadding;
+			return SLineLayout{Width, Height, TopPadding};
+		};
+
+		const CUiScopedGaussianBlur BlurScope(Draw ? pUi : nullptr);
+		if(Draw)
+		{
+			Content.Draw(ui_token::color::PREVIEW_SURFACE, IGraphics::CORNER_ALL, ui_token::radius::BASE);
+			pUi->ClipEnable(&Content);
+		}
+		const ColorRGBA Background = QmChatBubbleBackground(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true)), !Modern);
+		float Y = Inner.y;
+		bool HasPreviousLine = false;
+		for(const SChatPreviewLine &Line : aLines)
+		{
+			if(!Line.m_Visible)
+				continue;
+			if(HasPreviousLine)
+				Y += LineSpacing;
+			const SLineLayout Layout = LayoutText(Line, Y + PaddingY * 0.5f, false);
+			if(Draw)
+			{
+				if(Modern)
+				{
+					const CUIRect Bubble{MessagesX, Y, Layout.m_Width, Layout.m_Height};
+					const float Radius = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(Bubble.h, RowHeight), Bubble.h, RowHeight);
+					if(g_Config.m_QmGaussianBlur && pUi->GaussianBlurScopeActive())
+						pUi->RenderGaussianBlur(Bubble, pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, Radius);
+					DrawRoundedSurface(pUi, Bubble, Background, ui_token::color::COLOR_TRANSPARENT, Radius);
+					if(Line.m_pSkin != nullptr && TeeAdvance > 0.0f)
+					{
+						CTeeRenderInfo Info;
+						Info.Apply(GameClient.m_Skins.FindUnprefixed(Line.m_pSkin));
+						Info.m_Size = std::min(TeeSize, TeeAdvance);
+						GameClient.RenderTools()->RenderIdleTeeAtCenter(&Info, vec2(TextX + Info.m_Size * 0.5f, Y + Layout.m_TextTopPadding + RowHeight * 0.5f), EMOTE_NORMAL, vec2(1.0f, 0.1f));
+					}
+				}
+				LayoutText(Line, Y + PaddingY * 0.5f + Layout.m_TextTopPadding, true);
+			}
+			Y += Layout.m_Height;
+			HasPreviousLine = true;
+		}
+		const float HistoryHeight = std::max(RowHeight, Y - Inner.y);
+		if(Draw)
+		{
+			const float RailHeight = std::min(Inner.h, HistoryHeight);
+			const auto Scrollbar = QmResolveChatScrollbarFrame(Inner, Inner.y, RailHeight, RailHeight * 2.0f, 1.0f, OnRight, PreviewScale);
+			if(Scrollbar.m_Visible)
+				QmDrawChatScrollbar(pUi, Scrollbar.m_Rail, Scrollbar.m_Thumb, false);
+			pUi->ClipDisable();
+		}
+		pTextRender->SetRenderFlags(PreviousFlags);
+		pTextRender->TextColor(PreviousColor);
+		return HistoryHeight + 2.0f * Margin;
 	}
 }
 
@@ -311,7 +497,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					if(Flow.Control(pTextId, LineSize, Row, Gap))
 						DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, pId, pTextId, pText, pValue, &Row, LineSize, 0.0f, AppearanceBodySize);
 				};
-				CheckboxRow(&g_Config.m_ClShowIds, "appearance-show-client-ids", Localize("Show client IDs (scoreboard, chat, spectating)"), &g_Config.m_ClShowIds);
+				CheckboxRow(&g_Config.m_ClShowIds, "appearance-show-client-ids", Localize("Show client IDs"), &g_Config.m_ClShowIds);
 				CheckboxRow(&g_Config.m_ClShowhudDDRace, "appearance-show-ddrace-hud", Localize("Show DDRace HUD"), &g_Config.m_ClShowhudDDRace);
 				// DDRace HUD 的子项：开关打开才出现，显隐走布局过渡。
 				if(const auto SubRowsScope = SettingsDependentRows::Reveal("ddrace-sub", this, Flow, g_Config.m_ClShowhudDDRace != 0))
@@ -418,15 +604,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 		else if(AppearanceTab == APPEARANCE_TAB_CHAT)
 		{
 			CChat *pChat = &GameClient()->m_Chat;
-			const auto ShowChatPreview = [](bool Friend, bool OtherTeam, bool Mentioned = false) {
-				const QmChatMessageFilter::SSettings Settings{g_Config.m_QmChatRelatedOnly != 0, g_Config.m_ClShowChatFriends != 0, g_Config.m_ClShowChatTeamMembersOnly != 0};
-				QmChatMessageFilter::SMessage Message;
-				Message.m_ClientId = 0;
-				Message.m_Friend = Friend;
-				Message.m_OtherTeam = OtherTeam;
-				Message.m_Mentioned = Mentioned;
-				return QmChatMessageFilter::ShouldShow(Settings, Message);
-			};
 			static int s_AppearanceAlwaysShowChat = 0;
 			// ***** Chat ***** //
 			SSettingsCardDefinition ChatSettingsDefinition;
@@ -456,7 +633,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, LeftView,
 					{
 						{&g_Config.m_ClChatTeamColors, "appearance-chat-team-colors", Localize("Show names in chat in team colors")},
-						{&g_Config.m_QmChatSponsorBadges, "appearance-chat-sponsor-badges", Localize("Show sponsor badges in chat")},
+						{&g_Config.m_QmChatShowIds, "appearance-chat-show-ids", Localize("Show client IDs in chat")},
 						{&g_Config.m_ClShowChatFriends, "appearance-chat-friends-only", Localize("Show only chat messages from friends")},
 						{&g_Config.m_ClShowChatTeamMembersOnly, "appearance-chat-team-members-only", Localize("Show only chat messages from team members")},
 						{&g_Config.m_QmChatRelatedOnly, "appearance-chat-related-only", Localize("Only show messages related to me")},
@@ -588,374 +765,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				RenderQmChatGradientSettings(RightView, *pChat, AppearanceMetrics);
 			});
-			const auto MeasureChatPreview = [this, pChat, RowSpacing, ShowChatPreview](float ContentWidth) {
-				const float RealFontSize = pChat->FontSize() * 2.0f;
-				const float RealMsgPaddingX = (!g_Config.m_ClChatOld ? pChat->MessagePaddingX() : 0.0f) * 2.0f;
-				const float RealMsgPaddingY = (!g_Config.m_ClChatOld ? pChat->MessagePaddingY() : 0.0f) * 2.0f;
-				const float RealMsgPaddingTee = (!g_Config.m_ClChatOld ? pChat->MessageTeeSize() + CChat::MESSAGE_TEE_PADDING_RIGHT : 0.0f) * 2.0f;
-				const float RealLineSpacing = g_Config.m_QmChatLineSpacing * 2.0f;
-				const float ConfiguredLineWidth = g_Config.m_ClChatWidth * 2.0f - RealMsgPaddingX * 1.5f - RealMsgPaddingTee;
-				const float CardLineWidth = maximum(RealFontSize, ContentWidth - 2.0f * RowSpacing - QM_CHAT_SCROLLBAR_RESERVE * 2.0f - RealMsgPaddingX * 1.5f - RealMsgPaddingTee);
-				const float LineWidth = maximum(RealFontSize, minimum(ConfiguredLineWidth, CardLineWidth));
-				char aPlayerName[64];
-				str_copy(aPlayerName, Client()->PlayerName());
-				float Height = 2.0f * RowSpacing;
-				const auto AddPreviewLine = [&](const char *pName, const char *pText, bool AppendNameSeparator = true) {
-					char aLine[384];
-					str_format(aLine, sizeof(aLine), "%s%s%s", pName, AppendNameSeparator && pName[0] != '\0' ? ": " : "", pText);
-					Height += maximum(RealFontSize, TextRender()->TextBoundingBox(RealFontSize, aLine, -1, LineWidth).m_H) + RealMsgPaddingY + RealLineSpacing;
-				};
-				if(g_Config.m_ClShowChatSystem)
-				{
-					char aSystemText[128];
-					str_format(aSystemText, sizeof(aSystemText), "'%s' entered and joined the game", aPlayerName);
-					AddPreviewLine(CChat::SystemMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), aSystemText, false);
-				}
-				if(ShowChatPreview(false, true, true))
-				{
-					char aHighlightText[128];
-					str_format(aHighlightText, sizeof(aHighlightText), "Hey, how are you %s?", aPlayerName);
-					AddPreviewLine("Random Tee", aHighlightText);
-				}
-				if(ShowChatPreview(false, false))
-					AddPreviewLine("Your Teammate", "Let's speedrun this!");
-				if(ShowChatPreview(true, true))
-					AddPreviewLine("Friend", "Hello there");
-				if(ShowChatPreview(false, true))
-					AddPreviewLine("Spammer", "Hey fools, I'm spamming here!");
-				if(g_Config.m_QmShowChatClient)
-					AddPreviewLine(CChat::ClientMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), "Echo command executed", false);
-				return maximum(Height, 2.0f * RowSpacing + RealFontSize + RealMsgPaddingY);
-			};
-			AddMeasuredCard(5, MeasureChatPreview, [=, this](CUIRect ContentRect) mutable {
-				if(Ui()->DrawingSuppressed())
-					return;
-			// 和头衔卡的「发言预览」共用同一份聊天框预览实现。
-				CMenus *pMenus = this;
-			CChat *pChat = &pMenus->GameClient()->m_Chat;
-			const auto ShowChatPreview = [](bool Friend, bool OtherTeam, bool Mentioned = false) {
-				const QmChatMessageFilter::SSettings Settings{g_Config.m_QmChatRelatedOnly != 0, g_Config.m_ClShowChatFriends != 0, g_Config.m_ClShowChatTeamMembersOnly != 0};
-				QmChatMessageFilter::SMessage Message;
-				Message.m_ClientId = 0;
-				Message.m_Friend = Friend;
-				Message.m_OtherTeam = OtherTeam;
-				Message.m_Mentioned = Mentioned;
-				return QmChatMessageFilter::ShouldShow(Settings, Message);
-			};
-			char aBuf[128];
-			CUIRect PreviewView = ContentRect;
-			// ***** Chat Preview ***** //
-			PreviewView.Draw(ui_token::color::PREVIEW_SURFACE, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-			// 底部预留出来的高度不排消息行，调用方在那里画自己的那一行。
-			PreviewView.Margin(RowSpacing, &PreviewView);
-			const CUIRect PreviewRailBounds = PreviewView;
-			const float ScrollbarReserve = std::min(PreviewView.w, QM_CHAT_SCROLLBAR_RESERVE * 2.0f);
-			if(g_Config.m_QmChatScrollbarRight)
-				PreviewView.VSplitRight(ScrollbarReserve, &PreviewView, nullptr);
-			else
-				PreviewView.VSplitLeft(ScrollbarReserve, nullptr, &PreviewView);
-
-			ColorRGBA SystemColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageSystemColor));
-			ColorRGBA HighlightedColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageHighlightColor));
-			ColorRGBA TeamColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageTeamColor));
-			ColorRGBA FriendColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageFriendColor));
-			ColorRGBA FriendHeartColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor));
-			ColorRGBA NormalColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageColor));
-			ColorRGBA ClientColor = color_cast<ColorRGBA, ColorHSLA>(ColorHSLA(g_Config.m_ClMessageClientColor));
-			ColorRGBA DefaultNameColor(0.8f, 0.8f, 0.8f, 1.0f);
-
-			const float RealFontSize = pChat->FontSize() * 2;
-			const float RealMsgPaddingX = (!g_Config.m_ClChatOld ? pChat->MessagePaddingX() : 0) * 2;
-			const float RealMsgPaddingY = (!g_Config.m_ClChatOld ? pChat->MessagePaddingY() : 0) * 2;
-			const float RealMsgPaddingTee = (!g_Config.m_ClChatOld ? pChat->MessageTeeSize() + CChat::MESSAGE_TEE_PADDING_RIGHT : 0) * 2;
-			const float RealOffsetY = RealFontSize + RealMsgPaddingY;
-			// 行间隔与游戏内 AdvanceChatLineStack 对齐：按 2 倍缩放换算，堆叠推进时消耗，底色矩形不包含。
-			const float RealLineSpacing = g_Config.m_QmChatLineSpacing * 2.0f;
-
-			const float X = RealMsgPaddingX / 2.0f + PreviewView.x;
-			float Y = PreviewView.y;
-			const float ConfiguredLineWidth = g_Config.m_ClChatWidth * 2.0f - RealMsgPaddingX * 1.5f - RealMsgPaddingTee;
-			const float CardLineWidth = maximum(RealFontSize, PreviewView.w - RealMsgPaddingX * 1.5f - RealMsgPaddingTee);
-			float LineWidth = maximum(RealFontSize, minimum(ConfiguredLineWidth, CardLineWidth));
-
-			str_copy(aBuf, pMenus->Client()->PlayerName());
-
-			const CAnimState *pIdleState = CAnimState::GetIdle();
-			const float RealTeeSize = pChat->MessageTeeSize() * 2;
-			const float RealTeeSizeHalved = pChat->MessageTeeSize();
-			constexpr float TWSkinUnreliableOffset = -0.25f;
-			const float OffsetTeeY = RealTeeSizeHalved;
-			const float FullHeightMinusTee = RealOffsetY - RealTeeSize;
-
-			struct SPreviewLine
-			{
-				int m_ClientId;
-				bool m_Team;
-				char m_aName[64];
-				char m_aText[256];
-				bool m_Friend;
-				bool m_Player;
-				bool m_Client;
-				bool m_Highlighted;
-				int m_TimesRepeated;
-
-				CTeeRenderInfo m_RenderInfo;
-			};
-
-			static std::vector<SPreviewLine> s_vLines;
-
-			enum ELineFlag
-			{
-				FLAG_TEAM = 1 << 0,
-				FLAG_FRIEND = 1 << 1,
-				FLAG_HIGHLIGHT = 1 << 2,
-				FLAG_CLIENT = 1 << 3
-			};
-			enum
-			{
-				PREVIEW_SYS,
-				PREVIEW_HIGHLIGHT,
-				PREVIEW_TEAM,
-				PREVIEW_FRIEND,
-				PREVIEW_SPAMMER,
-				PREVIEW_CLIENT
-			};
-			auto &&SetPreviewLine = [](int Index, int ClientId, const char *pName, const char *pText, int Flag, int Repeats) {
-				SPreviewLine *pLine;
-				if((int)s_vLines.size() <= Index)
-				{
-					s_vLines.emplace_back();
-					pLine = &s_vLines.back();
-				}
-				else
-				{
-					pLine = &s_vLines[Index];
-				}
-				pLine->m_ClientId = ClientId;
-				pLine->m_Team = Flag & FLAG_TEAM;
-				pLine->m_Friend = Flag & FLAG_FRIEND;
-				pLine->m_Player = ClientId >= 0;
-				pLine->m_Highlighted = Flag & FLAG_HIGHLIGHT;
-				pLine->m_Client = Flag & FLAG_CLIENT;
-				pLine->m_TimesRepeated = Repeats;
-				str_copy(pLine->m_aName, pName);
-				str_copy(pLine->m_aText, pText);
-			};
-			auto &&SetLineSkin = [RealTeeSize](int Index, const CSkin *pSkin) {
-				if(Index >= (int)s_vLines.size())
-					return;
-				s_vLines[Index].m_RenderInfo.m_Size = RealTeeSize;
-				s_vLines[Index].m_RenderInfo.Apply(pSkin);
-			};
-
-			auto &&RenderPreview = [&](int LineIndex, int x, int y, bool Render = true) {
-				if(LineIndex >= (int)s_vLines.size())
-					return vec2(0, 0);
-				CTextCursor LocalCursor;
-				LocalCursor.SetPosition(vec2(x, y));
-				LocalCursor.m_FontSize = RealFontSize;
-				LocalCursor.m_Flags = Render ? TEXTFLAG_RENDER : 0;
-				LocalCursor.m_LineWidth = LineWidth;
-				const auto &Line = s_vLines[LineIndex];
-
-				char aClientId[16] = "";
-				if(g_Config.m_ClShowIds && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
-				{
-					pMenus->GameClient()->FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::INDENT_FORCE);
-				}
-
-				char aCount[12];
-				if(Line.m_ClientId < 0)
-					str_format(aCount, sizeof(aCount), "[%d] ", Line.m_TimesRepeated + 1);
-				else
-					str_format(aCount, sizeof(aCount), " [%d]", Line.m_TimesRepeated + 1);
-
-				if(Line.m_Player)
-				{
-					LocalCursor.m_X += RealMsgPaddingTee;
-
-					if(Line.m_Friend && g_Config.m_ClMessageFriend)
-					{
-						if(Render)
-							pMenus->TextRender()->TextColor(FriendHeartColor);
-						pMenus->TextRender()->TextEx(&LocalCursor, "♥ ", -1);
-					}
-				}
-
-				ColorRGBA NameColor;
-				if(Line.m_Team)
-					NameColor = CalculateNameColor(color_cast<ColorHSLA>(TeamColor));
-				else if(Line.m_Player)
-					NameColor = DefaultNameColor;
-				else if(Line.m_Client)
-					NameColor = ClientColor;
-				else
-					NameColor = SystemColor;
-
-				if(Render)
-					pMenus->TextRender()->TextColor(NameColor);
-
-				pMenus->TextRender()->TextEx(&LocalCursor, aClientId);
-				pMenus->TextRender()->TextEx(&LocalCursor, Line.m_aName);
-
-				if(Line.m_TimesRepeated > 0)
-				{
-					if(Render)
-						pMenus->TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.3f);
-					pMenus->TextRender()->TextEx(&LocalCursor, aCount, -1);
-				}
-
-				if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
-				{
-					if(Render)
-						pMenus->TextRender()->TextColor(NameColor);
-					pMenus->TextRender()->TextEx(&LocalCursor, ": ", -1);
-				}
-
-				CTextCursor AppendCursor = LocalCursor;
-				AppendCursor.m_LongestLineWidth = 0.0f;
-				if(!g_Config.m_ClChatOld)
-				{
-					AppendCursor.m_StartX = LocalCursor.m_X;
-					AppendCursor.m_LineWidth -= LocalCursor.m_LongestLineWidth;
-				}
-
-				if(Render)
-				{
-					if(Line.m_Highlighted)
-						pMenus->TextRender()->TextColor(HighlightedColor);
-					else if(Line.m_Friend && g_Config.m_ClMessageFriend)
-						pMenus->TextRender()->TextColor(FriendColor);
-					else if(Line.m_Team)
-						pMenus->TextRender()->TextColor(TeamColor);
-					else if(Line.m_Player)
-						pMenus->TextRender()->TextColor(NormalColor);
-				}
-
-				const EQmChatGradientRole Role = Line.m_Highlighted                          ? EQmChatGradientRole::HIGHLIGHT :
-								 Line.m_Friend && g_Config.m_ClMessageFriend ? EQmChatGradientRole::FRIEND :
-								 Line.m_Team                                 ? EQmChatGradientRole::TEAM :
-								 Line.m_Player                               ? EQmChatGradientRole::NORMAL :
-								 Line.m_Client                               ? EQmChatGradientRole::CLIENT :
-													       EQmChatGradientRole::SYSTEM;
-				const auto Gradient = QmChatGradientStyle(g_Config, Role, pMenus->TextRender()->GetTextColor());
-				const CQmChatGradientPaint Paint(pMenus->TextRender(), AppendCursor, Line.m_aText, &Gradient);
-				pMenus->TextRender()->TextEx(&AppendCursor, Line.m_aText, -1);
-				if(Render)
-					pMenus->TextRender()->TextColor(pMenus->TextRender()->DefaultTextColor());
-
-				return vec2{LocalCursor.m_LongestLineWidth + AppendCursor.m_LongestLineWidth, AppendCursor.Height() + RealMsgPaddingY + RealLineSpacing};
-			};
-
-			// Set preview lines
-			{
-				char aLineBuilder[128];
-
-				str_format(aLineBuilder, sizeof(aLineBuilder), "'%s' entered and joined the game", aBuf);
-				SetPreviewLine(PREVIEW_SYS, -1, CChat::SystemMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), aLineBuilder, 0, 0);
-
-				str_format(aLineBuilder, sizeof(aLineBuilder), "Hey, how are you %s?", aBuf);
-				SetPreviewLine(PREVIEW_HIGHLIGHT, 7, "Random Tee", aLineBuilder, FLAG_HIGHLIGHT, 0);
-
-				SetPreviewLine(PREVIEW_TEAM, 11, "Your Teammate", "Let's speedrun this!", FLAG_TEAM, 0);
-				SetPreviewLine(PREVIEW_FRIEND, 8, "Friend", "Hello there", FLAG_FRIEND, 0);
-				SetPreviewLine(PREVIEW_SPAMMER, 9, "Spammer", "Hey fools, I'm spamming here!", 0, 5);
-				SetPreviewLine(PREVIEW_CLIENT, -1, CChat::ClientMessageNamePrefix(g_Config.m_QmChatHideSystemPrefix != 0), "Echo command executed", FLAG_CLIENT, 0);
-			}
-
-			SetLineSkin(1, pMenus->GameClient()->m_Skins.FindUnprefixed("pinky"));
-			SetLineSkin(2, pMenus->GameClient()->m_Skins.FindUnprefixed("default"));
-			SetLineSkin(3, pMenus->GameClient()->m_Skins.FindUnprefixed("cammostripes"));
-			SetLineSkin(4, pMenus->GameClient()->m_Skins.FindUnprefixed("beast"));
-
-			// Backgrounds first
-			if(!g_Config.m_ClChatOld)
-			{
-				const ColorRGBA BackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true));
-
-				float TempY = Y;
-				// 预览是 2 倍尺度：单行行高按同一倍数折算，圆角与聊天框同一条派生
-				// （单行胶囊、多行圆角矩形），预览里多行消息才能看到应有的圆角矩形。
-				const float SingleLinePreviewHeight = (pChat->FontSize() + pChat->MessagePaddingY()) * 2.0f;
-
-				auto &&RenderMessageBackground = [&](int LineIndex) {
-					const auto Size = RenderPreview(LineIndex, 0, 0, false);
-					const CUIRect MessageBackground{PreviewView.x, TempY - RealMsgPaddingY / 2.0f, PreviewView.w, Size.y - RealLineSpacing};
-					const bool SingleLine = ui_token::chat::BubbleIsSingleLine(MessageBackground.h, SingleLinePreviewHeight);
-					DrawRoundedSurface(pMenus->Ui(), MessageBackground, BackgroundColor, ColorRGBA(), ui_token::chat::BubbleRadius(SingleLine, MessageBackground.h, SingleLinePreviewHeight));
-					return Size.y;
-				};
-
-				if(g_Config.m_ClShowChatSystem)
-				{
-					TempY += RenderMessageBackground(PREVIEW_SYS);
-				}
-
-				if(ShowChatPreview(false, true, true))
-					TempY += RenderMessageBackground(PREVIEW_HIGHLIGHT);
-				if(ShowChatPreview(false, false))
-					TempY += RenderMessageBackground(PREVIEW_TEAM);
-
-				if(ShowChatPreview(true, true))
-					TempY += RenderMessageBackground(PREVIEW_FRIEND);
-
-				if(ShowChatPreview(false, true))
-				{
-					TempY += RenderMessageBackground(PREVIEW_SPAMMER);
-				}
-
-				if(g_Config.m_QmShowChatClient)
-				{
-					TempY += RenderMessageBackground(PREVIEW_CLIENT);
-				}
-			}
-
-			// System
-			if(g_Config.m_ClShowChatSystem)
-			{
-				Y += RenderPreview(PREVIEW_SYS, X, Y).y;
-			}
-
-			if(ShowChatPreview(false, true, true))
-			{
-				// Highlighted
-				if(!g_Config.m_ClChatOld)
-					pMenus->RenderTools()->RenderTee(pIdleState, &s_vLines[PREVIEW_HIGHLIGHT].m_RenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), vec2(X + RealTeeSizeHalved, Y + OffsetTeeY + FullHeightMinusTee / 2.0f + TWSkinUnreliableOffset));
-				Y += RenderPreview(PREVIEW_HIGHLIGHT, X, Y).y;
-			}
-
-			if(ShowChatPreview(false, false))
-			{
-				// Team
-				if(!g_Config.m_ClChatOld)
-					pMenus->RenderTools()->RenderTee(pIdleState, &s_vLines[PREVIEW_TEAM].m_RenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), vec2(X + RealTeeSizeHalved, Y + OffsetTeeY + FullHeightMinusTee / 2.0f + TWSkinUnreliableOffset));
-				Y += RenderPreview(PREVIEW_TEAM, X, Y).y;
-			}
-
-			// Friend
-			if(!g_Config.m_ClChatOld && ShowChatPreview(true, true))
-				pMenus->RenderTools()->RenderTee(pIdleState, &s_vLines[PREVIEW_FRIEND].m_RenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), vec2(X + RealTeeSizeHalved, Y + OffsetTeeY + FullHeightMinusTee / 2.0f + TWSkinUnreliableOffset));
-			if(ShowChatPreview(true, true))
-				Y += RenderPreview(PREVIEW_FRIEND, X, Y).y;
-
-			// Normal
-			if(ShowChatPreview(false, true))
-			{
-				if(!g_Config.m_ClChatOld)
-					pMenus->RenderTools()->RenderTee(pIdleState, &s_vLines[PREVIEW_SPAMMER].m_RenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), vec2(X + RealTeeSizeHalved, Y + OffsetTeeY + FullHeightMinusTee / 2.0f + TWSkinUnreliableOffset));
-				Y += RenderPreview(PREVIEW_SPAMMER, X, Y).y;
-			}
-			// Client
-			if(g_Config.m_QmShowChatClient)
-			{
-				Y += RenderPreview(PREVIEW_CLIENT, X, Y).y;
-
-				// 滚动条照旧画在预览边缘，和聊天页的观感保持一致。
-				const CUIRect Rail = QmChatScrollbarRail(PreviewRailBounds, PreviewRailBounds.y, std::min(PreviewRailBounds.h, std::max(RealFontSize, Y - PreviewRailBounds.y)), g_Config.m_QmChatScrollbarRight != 0, 2.0f);
-				const float HandleHeight = QmChatScrollbarHandleHeight(Rail.h, 3, 6, 2.0f);
-				const CUIRect Handle = QmChatScrollbarHandle(Rail, HandleHeight, 1.0f);
-				QmDrawChatScrollbar(pMenus->Ui(), Rail, Handle, false);
-			} });
+			AddMeasuredCard(5, [this, RowSpacing](float Width) {
+				return LayoutAppearanceChatPreview(*GameClient(), CUIRect{0.0f, 0.0f, Width, 0.0f}, RowSpacing, false);
+			}, [this, RowSpacing](CUIRect ContentRect) {
+				if(!Ui()->DrawingSuppressed())
+					LayoutAppearanceChatPreview(*GameClient(), ContentRect, RowSpacing, true);
+			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_NAME_PLATE)
 		{
@@ -1222,6 +1037,20 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			});
 			AddCard(9, HookCollisionRightMinCardHeight, [=, this](CUIRect ContentRect) mutable {
 				CUIRect RightView = ContentRect;
+				CUIRect aRows[5];
+				for(CUIRect &Row : aRows)
+				{
+					RightView.HSplitTop(50.0f, &Row, &RightView);
+					RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				}
+
+				static bool s_HookCollPressed = false;
+				RightView.HSplitTop(LineSize, &Button, &RightView);
+				if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_HookCollPressed, "appearance-preview-hook-collisions-pressed", Localize("Preview 'Hook collisions' being pressed"), s_HookCollPressed, &Button))
+					s_HookCollPressed = !s_HookCollPressed;
+				if(Ui()->DrawingSuppressed())
+					return;
+
 				// ***** Hook collisions preview ***** //
 				// PressedColor/PressedTipColor：对应分类的"按下后"配置色（开关开启时始终生效），
 				// 与 players.cpp 按下态渲染逻辑保持一致
@@ -1241,8 +1070,9 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 							TipColorModified = color_cast<ColorRGBA>(ColorHSLA(PressedTipColor, true));
 						}
 					}
-					ColorModified = ColorModified.WithAlpha((float)g_Config.m_ClHookCollAlpha / 100);
+					ColorModified = ColorModified.WithMultipliedAlpha((float)g_Config.m_ClHookCollAlpha / 100);
 					TipColorModified = TipColorModified.WithMultipliedAlpha((float)g_Config.m_ClHookCollAlpha / 100);
+					const bool DrawTip = TipColor.a > 0.0f && !g_Config.m_QmRevertHookLine;
 					Graphics()->TextureClear();
 					if(Size > 0)
 					{
@@ -1251,7 +1081,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						float LineWidth = 0.5f + (float)(Size - 1) * 0.25f;
 						IGraphics::CQuadItem QuadItem(Pos.x, Pos.y - LineWidth, Length, LineWidth * 2.f);
 						Graphics()->QuadsDrawTL(&QuadItem, 1);
-						if(TipColor.a > 0.0f)
+						if(DrawTip)
 						{
 							Graphics()->SetColor(TipColorModified);
 							IGraphics::CQuadItem TipQuadItem(Pos.x + Length, Pos.y - LineWidth, 15.f, LineWidth * 2.f);
@@ -1265,7 +1095,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						Graphics()->SetColor(ColorModified);
 						IGraphics::CLineItem LineItem(Pos.x, Pos.y, Pos.x + Length, Pos.y);
 						Graphics()->LinesDraw(&LineItem, 1);
-						if(TipColor.a > 0.0f)
+						if(DrawTip)
 						{
 							Graphics()->SetColor(TipColorModified);
 							IGraphics::CLineItem TipLineItem(Pos.x + Length, Pos.y, Pos.x + Length + 15.f, Pos.y);
@@ -1317,22 +1147,17 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				};
 
-				// Toggled via checkbox later, inverts some previews
-				static bool s_HookCollPressed = false;
-
-				CUIRect PreviewColl;
-				const auto PrepareHookPreviewRow = [&](CUIRect &Preview) {
+				for(CUIRect &Preview : aRows)
+				{
 					Preview.Draw(ui_token::color::SURFACE_OVERLAY, IGraphics::CORNER_ALL, ui_token::radius::CARD);
 					Preview.Margin(RowSpacing, &Preview);
-				};
+				}
 
 				// ***** Unhookable Tile Preview *****
-				CUIRect PreviewNoColl;
-				RightView.HSplitTop(50.0f, &PreviewNoColl, &RightView);
-				PrepareHookPreviewRow(PreviewNoColl);
-				RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				CUIRect PreviewNoColl = aRows[0];
 				TeeRenderPos = vec2(PreviewNoColl.x + LeftMargin, PreviewNoColl.y + PreviewNoColl.h / 2.0f);
-				DoHookCollision(TeeRenderPos, PreviewNoColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl);
+				if(g_Config.m_ClShowHookCollOwn != 0)
+					DoHookCollision(TeeRenderPos, PreviewNoColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				CUIRect NoHookTileRect;
@@ -1344,11 +1169,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				DrawHookPreviewTile(TILE_NOHOOK, NoHookTileRect);
 
 				// ***** Hookable Tile Preview *****
-				RightView.HSplitTop(50.0f, &PreviewColl, &RightView);
-				PrepareHookPreviewRow(PreviewColl);
-				RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				CUIRect PreviewColl = aRows[1];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
-				DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedHookable);
+				if(g_Config.m_ClShowHookCollOwn != 0)
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedHookable);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				CUIRect HookTileRect;
@@ -1360,37 +1184,29 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				DrawHookPreviewTile(TILE_SOLID, HookTileRect);
 
 				// ***** Hook Dummy Preview *****
-				RightView.HSplitTop(50.0f, &PreviewColl, &RightView);
-				PrepareHookPreviewRow(PreviewColl);
-				RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				PreviewColl = aRows[2];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				DummyRenderPos = vec2(PreviewColl.x + PreviewColl.w - LineLength - 5.f + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
-				DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee);
+				if(g_Config.m_ClShowHookCollOwn != 0)
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &DummySkinInfo, 0, vec2(1.0f, 0.0f), DummyRenderPos);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				// ***** Hook Dummy Reverse Preview *****
-				RightView.HSplitTop(50.0f, &PreviewColl, &RightView);
-				PrepareHookPreviewRow(PreviewColl);
-				RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				PreviewColl = aRows[3];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
 				DummyRenderPos = vec2(PreviewColl.x + PreviewColl.w - LineLength - 5.f + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
-				DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSizeOther, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, false);
+				if(g_Config.m_ClShowHookCollOther != 0)
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSizeOther, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)), ui_token::color::COLOR_TRANSPARENT, s_HookCollPressed, g_Config.m_QmHookCollPressedTee);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), DummyRenderPos);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &DummySkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
 
 				// ***** Hook tip preview *****
-				RightView.HSplitTop(50.0f, &PreviewColl, &RightView);
-				PrepareHookPreviewRow(PreviewColl);
-				RightView.HSplitTop(4 * RowSpacing, nullptr, &RightView);
+				PreviewColl = aRows[4];
 				TeeRenderPos = vec2(PreviewColl.x + LeftMargin, PreviewColl.y + PreviewColl.h / 2.0f);
-				DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollTipColor, true)), s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl, g_Config.m_QmHookCollPressedTip);
+				if(g_Config.m_ClShowHookCollOwn != 0)
+					DoHookCollision(TeeRenderPos, PreviewColl.w - LineLength - 15.f, g_Config.m_ClHookCollSize, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl)), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollTipColor, true)), s_HookCollPressed, g_Config.m_QmHookCollPressedNoColl, g_Config.m_QmHookCollPressedTip);
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, 0, vec2(1.0f, 0.0f), TeeRenderPos);
-
-				// ***** Preview +hookcoll pressed toggle *****
-				RightView.HSplitTop(LineSize, &Button, &RightView);
-				if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_HookCollPressed, "appearance-preview-hook-collisions-pressed", Localize("Preview 'Hook collisions' being pressed"), s_HookCollPressed, &Button))
-					s_HookCollPressed = !s_HookCollPressed;
 			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_LASER)
@@ -1628,12 +1444,23 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatRelatedOnly != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowChatTeamMembersOnly != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmShowChatClient != 0);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatLineSpacing);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowIds);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClMessageFriend);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatHideSystemPrefix);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatScrollbarRight);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClChatTeamColors);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatSponsorBadges);
+	if(AppearanceTab == APPEARANCE_TAB_CHAT)
+		AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(Graphics()->ScreenHeight());
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_ClChatFontSize, 0, 255));
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_ClChatWidth, 0, 1023));
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(str_quickhash(Client()->PlayerName()));
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ qm_card_catalog::NameplateMeasureContentRevision();
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowHookCollOwn != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowHookCollOther != 0);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmRevertHookLine != 0);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmHookCollPressedCustom != 0);
 	// 增强开关改变激光样式与脉冲行的可见高度。
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmLaserEnhanced != 0);
 	if(pCards != nullptr)

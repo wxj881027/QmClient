@@ -53,6 +53,20 @@ bool CQmChatEmoji::CanRender(EQmChatEmoji Emoji) const
 	return QmChatEmojiShouldRenderImage(Emoji, m_aTextures[TextureIndex].IsValid());
 }
 
+uint32_t CQmChatEmoji::ReadyMask(uint32_t Requested) const
+{
+	if(Requested == 0)
+		return 0;
+	uint32_t Ready = 0;
+	for(const auto &Definition : QM_CHAT_EMOJI_DEFINITIONS)
+	{
+		const uint32_t Bit = QmChatEmojiBit(Definition.m_Emoji);
+		if((Requested & Bit) && CanRender(Definition.m_Emoji))
+			Ready |= Bit;
+	}
+	return Ready;
+}
+
 void CQmChatEmoji::Render(EQmChatEmoji Emoji, float X, float Y, float Width, float Height, float Alpha) const
 {
 	if(!CanRender(Emoji))

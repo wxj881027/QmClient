@@ -5,16 +5,20 @@
 
 #include <engine/graphics.h>
 #include <engine/shared/jobs.h>
+#include <engine/textrender.h>
 
 #include <game/client/component.h>
+#include <game/client/ui_rect.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 enum class EQmChatEmoji
@@ -67,7 +71,7 @@ inline constexpr std::array<SQmChatEmojiDefinition, QM_CHAT_EMOJI_COUNT> QM_CHAT
 	{":zc", EQmChatEmoji::SUPPORT, "qmclient/chat_emojis/support.webp"},
 }};
 
-// 半角 ':' 或全角 '：'（U+FF1A）开头时返回冒号 UTF-8 字节数，否则返回 0。
+// 识别半角、全角和小冒号，返回其 UTF-8 字节数。
 inline int QmChatEmojiColonUtf8Length(const char *pText)
 {
 	if(pText == nullptr || pText[0] == '\0')
@@ -76,6 +80,9 @@ inline int QmChatEmojiColonUtf8Length(const char *pText)
 		return 1;
 	// U+FF1A FULLWIDTH COLON: EF BC 9A
 	if((unsigned char)pText[0] == 0xEF && (unsigned char)pText[1] == 0xBC && (unsigned char)pText[2] == 0x9A)
+		return 3;
+	// U+FE55 SMALL COLON: EF B9 95
+	if((unsigned char)pText[0] == 0xEF && (unsigned char)pText[1] == 0xB9 && (unsigned char)pText[2] == 0x95)
 		return 3;
 	return 0;
 }
@@ -125,18 +132,130 @@ inline bool QmChatEmojiFormatCandidates(const SQmChatEmojiDefinition *const *apM
 	return pOut[0] != '\0';
 }
 
+constexpr bool QmChatEmojiIsKnown(EQmChatEmoji Emoji)
+{
+	const std::size_t Value = static_cast<std::size_t>(Emoji);
+	return Value > static_cast<std::size_t>(EQmChatEmoji::NONE) && Value < static_cast<std::size_t>(EQmChatEmoji::COUNT);
+}
+
+constexpr uint32_t QmChatEmojiBit(EQmChatEmoji Emoji)
+{
+	static_assert(static_cast<unsigned>(EQmChatEmoji::COUNT) <= 32);
+	return QmChatEmojiIsKnown(Emoji) ? 1u << static_cast<unsigned>(Emoji) : 0;
+}
+
+struct SQmChatEmojiSegment
+{
+	std::string_view m_Text;
+	EQmChatEmoji m_Emoji = EQmChatEmoji::NONE;
+};
+
+namespace qm_chat_emoji_detail
+{
+	inline bool IsBoundary(int Code)
+	{
+		return Code >= 0 && (str_utf8_isspace(Code) ||
+					     std::u32string_view(U"()[]{}\"'“”‘’（）【】《》「」『』，。！？、；,.!?;").find(static_cast<char32_t>(Code)) != std::u32string_view::npos);
+	}
+
+	inline SQmChatEmojiSegment ReadToken(const char *pText, int ColonLength)
+	{
+		for(const SQmChatEmojiDefinition &Definition : QM_CHAT_EMOJI_DEFINITIONS)
+		{
+			const char *pEnd = str_startswith_nocase(pText + ColonLength, Definition.m_pText + 1);
+			if(pEnd == nullptr)
+				continue;
+			pEnd += QmChatEmojiColonUtf8Length(pEnd);
+			const char *pNext = pEnd;
+			if(IsBoundary(str_utf8_decode(&pNext)))
+				return {std::string_view(pText, pEnd - pText), Definition.m_Emoji};
+		}
+		return {};
+	}
+}
+
+// 分段借用原串。图片未就绪时可按原样绘制码字和空白。
+template<typename TVisit>
+void QmVisitChatEmojiSegments(const char *pText, TVisit Visit)
+{
+	if(pText == nullptr || pText[0] == '\0')
+		return;
+	const std::string_view Text(pText);
+	if((Text.find(':') == Text.npos && Text.find("：") == Text.npos && Text.find("﹕") == Text.npos) || !str_utf8_check(pText))
+	{
+		Visit(SQmChatEmojiSegment{Text});
+		return;
+	}
+
+	const char *pPlainStart = pText;
+	const char *pCursor = pText;
+	int Previous = 0;
+	while(*pCursor)
+	{
+		const int ColonLength = QmChatEmojiColonUtf8Length(pCursor);
+		if(ColonLength != 0 && qm_chat_emoji_detail::IsBoundary(Previous))
+		{
+			const auto Token = qm_chat_emoji_detail::ReadToken(pCursor, ColonLength);
+			if(Token.m_Emoji != EQmChatEmoji::NONE)
+			{
+				if(pPlainStart != pCursor)
+					Visit(SQmChatEmojiSegment{std::string_view(pPlainStart, pCursor - pPlainStart)});
+				Visit(Token);
+				pCursor += Token.m_Text.size();
+				pPlainStart = pCursor;
+				Previous = ':';
+				continue;
+			}
+		}
+		Previous = str_utf8_decode(&pCursor);
+	}
+	if(pCursor != pPlainStart)
+		Visit(SQmChatEmojiSegment{std::string_view(pPlainStart, pCursor - pPlainStart)});
+}
+
+struct SQmChatEmojiMessage
+{
+	EQmChatEmoji m_Single = EQmChatEmoji::NONE;
+	uint32_t m_Mask = 0;
+	bool m_OnlyEmoji = false;
+};
+
+inline SQmChatEmojiMessage QmDescribeChatEmojis(const char *pText)
+{
+	SQmChatEmojiMessage Result;
+	int Count = 0;
+	bool HasText = false;
+	QmVisitChatEmojiSegments(pText, [&](const SQmChatEmojiSegment &Segment) {
+		if(Segment.m_Emoji != EQmChatEmoji::NONE)
+		{
+			++Count;
+			Result.m_Single = Segment.m_Emoji;
+			Result.m_Mask |= QmChatEmojiBit(Segment.m_Emoji);
+		}
+		else if(!HasText)
+		{
+			const char *pCursor = Segment.m_Text.data();
+			const char *pEnd = pCursor + Segment.m_Text.size();
+			while(pCursor < pEnd)
+			{
+				const int Code = str_utf8_decode(&pCursor);
+				if(Code < 0 || !str_utf8_isspace(Code))
+				{
+					HasText = true;
+					break;
+				}
+			}
+		}
+	});
+	Result.m_OnlyEmoji = Count != 0 && !HasText;
+	if(Count != 1 || HasText)
+		Result.m_Single = EQmChatEmoji::NONE;
+	return Result;
+}
+
 inline EQmChatEmoji QmChatEmojiFromText(const char *pText)
 {
-	const int ColonLength = QmChatEmojiColonUtf8Length(pText);
-	if(ColonLength <= 0)
-		return EQmChatEmoji::NONE;
-	const char *pCode = pText + ColonLength;
-	for(const SQmChatEmojiDefinition &Definition : QM_CHAT_EMOJI_DEFINITIONS)
-	{
-		if(str_comp(pCode, Definition.m_pText + 1) == 0)
-			return Definition.m_Emoji;
-	}
-	return EQmChatEmoji::NONE;
+	return QmDescribeChatEmojis(pText).m_Single;
 }
 
 inline const char *QmChatEmojiTexturePath(EQmChatEmoji Emoji)
@@ -149,12 +268,6 @@ inline const char *QmChatEmojiTexturePath(EQmChatEmoji Emoji)
 	return nullptr;
 }
 
-constexpr bool QmChatEmojiIsKnown(EQmChatEmoji Emoji)
-{
-	const std::size_t Value = static_cast<std::size_t>(Emoji);
-	return Value > static_cast<std::size_t>(EQmChatEmoji::NONE) && Value < static_cast<std::size_t>(EQmChatEmoji::COUNT);
-}
-
 constexpr bool QmChatEmojiShouldRenderImage(EQmChatEmoji Emoji, bool TextureAvailable)
 {
 	return QmChatEmojiIsKnown(Emoji) && TextureAvailable;
@@ -163,6 +276,55 @@ constexpr bool QmChatEmojiShouldRenderImage(EQmChatEmoji Emoji, bool TextureAvai
 constexpr bool QmChatEmojiShouldTranslate(EQmChatEmoji Emoji)
 {
 	return !QmChatEmojiIsKnown(Emoji);
+}
+
+inline bool QmChatEmojiShouldTranslate(const char *pText)
+{
+	return !QmDescribeChatEmojis(pText).m_OnlyEmoji;
+}
+
+// 行内表情使用文字行高，在整张图放不下时换到下一行。
+inline CUIRect QmLayoutInlineChatEmoji(CTextCursor &Cursor)
+{
+	if(Cursor.m_AlignedFontSize <= 0.0f)
+	{
+		Cursor.m_AlignedFontSize = Cursor.m_FontSize;
+		Cursor.m_AlignedLineSpacing = Cursor.m_LineSpacing;
+	}
+	const float FontSize = Cursor.m_AlignedFontSize;
+	const float Size = Cursor.m_LineWidth > 0.0f ? std::min(FontSize, Cursor.m_LineWidth) : FontSize;
+	if(Cursor.m_LineWidth > 0.0f && Cursor.m_X > Cursor.m_StartX && Cursor.m_X - Cursor.m_StartX + Size > Cursor.m_LineWidth)
+	{
+		Cursor.m_X = Cursor.m_StartX;
+		Cursor.m_Y += FontSize + Cursor.m_AlignedLineSpacing;
+		++Cursor.m_LineCount;
+	}
+	const CUIRect Rect{Cursor.m_X, Cursor.m_Y + FontSize - Size, Size, Size};
+	Cursor.m_X += Size;
+	Cursor.m_LongestLineWidth = std::max(Cursor.m_LongestLineWidth, Cursor.m_X - Cursor.m_StartX);
+	Cursor.m_MaxCharacterHeight = std::max(Cursor.m_MaxCharacterHeight, Size);
+	return Rect;
+}
+
+template<typename TText, typename TEmoji>
+void QmLayoutInlineChatEmojis(CTextCursor &Cursor, const char *pText, uint32_t ReadyMask, TText EmitText, TEmoji EmitEmoji)
+{
+	const char *pPending = pText;
+	if(ReadyMask != 0)
+	{
+		QmVisitChatEmojiSegments(pText, [&](const SQmChatEmojiSegment &Segment) {
+			if((ReadyMask & QmChatEmojiBit(Segment.m_Emoji)) == 0)
+				return;
+			const char *pToken = Segment.m_Text.data();
+			if(pToken > pPending)
+				EmitText(pPending, static_cast<int>(pToken - pPending));
+			EmitEmoji(Segment.m_Emoji, QmLayoutInlineChatEmoji(Cursor));
+			// 文本颜色分段按原串字节定位，图片替换后仍沿用原来的偏移。
+			Cursor.m_CharCount += static_cast<int>(Segment.m_Text.size());
+			pPending = pToken + Segment.m_Text.size();
+		});
+	}
+	EmitText(pPending, -1);
 }
 
 constexpr bool QmChatEmojiShouldLoadTexture(EQmChatEmoji Emoji, bool LoadAttempted)
@@ -385,6 +547,7 @@ public:
 	void OnShutdown() override;
 
 	bool CanRender(EQmChatEmoji Emoji) const;
+	uint32_t ReadyMask(uint32_t Requested) const;
 	void Render(EQmChatEmoji Emoji, float X, float Y, float Width, float Height, float Alpha) const;
 };
 

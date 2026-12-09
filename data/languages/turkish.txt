@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s', takım 0 modunu açtı. Bu, takımının takım 0 gibi davranmasını sağlayacak.
 
+'%s' entered and joined the game
+== “%s” oyuna katıldı
+
 '%s' invited '%s' to your team.
 == '%s', '%s' takımınıza davet etti.
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == Sohbet komutu (ör. showall 1)
 
 Chat completion appearance
-== Chat completion appearance
+== Sohbet tamamlama görünümü
 
 Chat emoji completion
 == Sohbette emoji tamamlama
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == Her Tee'nin çevresini yarış takımına göre renklendirir, böylece takım arkadaşlarıyla rakipleri kolayca ayırırsın.
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== Sohbet komutu ve emoji tamamlama renkleri
 
 Colors of the hook collision line, in case of a possible collision with:
 == Olası çarpma durumunda kanca yardım çizgisi renkleri:
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == Geliştirici yayını
 
+Developer title
+== Geliştirici unvanı
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== Geliştirici unvanı modu (0=Kapalı, 1=Özel unvan yoksa, 2=Geliştirici unvanını tercih et)
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == Yavaş çıkış üçüncü derece
+
+Echo command executed
+== Echo komutu çalıştırıldı
 
 Echo follows the original chat color
 == Echo, orijinal sohbet rengini takip eder
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == ui_widget::Modal'dan merhaba
 
+Hello there
+== Merhaba!
+
 Help: %s
 == Yardım: %s
+
+Hey fools, I'm spamming here!
+== Hey, aptallar, burada spam yapıyorum!
+
+Hey, how are you %s?
+== Selam %s, nasılsın?
 
 Hi!
 == Merhaba!
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == Birlikte oynayalım!
+
+Let's speedrun this!
+== Hadi hızlıca bitirelim!
 
 Lets you join team i (shows your team if left blank)
 == i takımına katılmanı sağlar (boş bırakılırsa takımını gösterir)
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == Tahmin süresi
 
+Prefer developer title
+== Geliştirici unvanını tercih et
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == Ayar sayfalarını başlangıçta ve menü boştayken birkaç kareye yayarak hazırlar, böylece ilk açılıştaki takılmalar azalır.
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == Haritaya girişte rastgele skin
+
+Random Tee
+== Rastgele Tee
 
 Random unfinished map
 == Rastgele bitmemiş harita
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == Skor tablosu metin girişi: 0=hep birlikte, 1=satır satır, 2=yavaş kademeli
 
-Scoreboard, chat, spectating
-== skor tablosu, sohbet, izleme
+Scoreboard, spectating
+== Skor tablosu, izleme
 
 Scores are private on this server
 == Bu sunucuda skorlar gizli
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == İstemci kimliğini göster
 
-Show client ID in scoreboard, chat and spectator menu
-== Skor tablosu, sohbet ve izleyici menüsünde istemci kimliğini göster
-
 Show client ID on a separate line in nametag
 == İsim etiketinde ayrı bir satırda istemci kimliğini göster
 
 Show client IDs
 == İstemci kimliklerini göster
 
-Show client IDs (scoreboard, chat, spectating)
-== İstemci kimliklerini göster (skor tablosu, sohbet, izleme)
+Show client IDs in chat
+== Sohbette istemci kimliklerini göster
 
 Show client IDs in name plates
 == İsim plakalarında istemci kimliklerini göster
+
+Show client IDs in scoreboard and spectator menu
+== Skor tablosunda ve izleyici menüsünde istemci kimliklerini göster
 
 Show client IDs on a separate line
 == İstemci kimliklerini ayrı bir satırda göster
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == Spam koruması: takım değiştirme, sohbet, skin değiştirme, ifade ve oylama spamını önler
+
+Spammer
+== Spamcı
 
 Spawn effects filtered
 == Filtrelenen doğma efektleri
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == Başka bir oyuncu ana tee'yi veya kuklayı çekiçle çözdüğünde, diğer yerel karakter bağlı ve hayattaysa onun sol veya sağ üstünde rastgele bir ipucu gösterir.
 
+When no custom title
+== Özel unvan yoksa
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == Diğer oyuncuların hayaletleri açıkken tee'yi sunucudaki konumda, hayaleti ise tahmin edilen konumda gösterir.
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == Takımınız bir takım kilidi açma karosu tarafından kilidi açıldı
+
+Your Teammate
+== Takım arkadaşın
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == Zaman aşımı kodunuz ayarlandı. 0.7 istemcileri zaman aşımında teelerini geri alamaz; ancak bir 0.6 istemcisi teenizi alabilir

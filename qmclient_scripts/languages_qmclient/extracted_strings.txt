@@ -73,6 +73,7 @@
 '%s' disabled practice mode for your team
 '%s' disabled team 0 mode.
 '%s' enabled team 0 mode. This will make your team behave like team 0.
+'%s' entered and joined the game
 '%s' invited '%s' to your team.
 '%s' invited you to team %s. Use /team %s to join
 '%s' is not a valid option on this server
@@ -1484,6 +1485,8 @@ Detect Steam again
 Detection distance
 Detection time
 Developer publishing
+Developer title
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
 DF
 Diamond
 Diamond gradient
@@ -1727,6 +1730,7 @@ Each service needs its own API key and network access; run "Test translation" af
 Earth
 Ease in out quad
 Ease out cubic
+Echo command executed
 Echo follows the original chat color
 Echo text color when not inheriting chat color
 Echo the config value in chat window
@@ -2437,7 +2441,10 @@ Heavens theme
 Heavy glow costs fill rate; disable it if frame time rises in big fights.
 Height
 Hello from ui_widget::Modal
+Hello there
 Help: %s
+Hey fools, I'm spamming here!
+Hey, how are you %s?
 Hi!
 Hide AFK
 Hide all
@@ -2927,6 +2934,7 @@ Length
 Let server start ghost
 Let server start race recorder
 Let's play together!
+Let's speedrun this!
 Lets you join team i (shows your team if left blank)
 Lht.
 LibreTranslate API Key
@@ -4009,6 +4017,7 @@ Prediction lead is high, check prediction settings and server timing
 Prediction margin
 Prediction margin when frozen
 Prediction time
+Prefer developer title
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 Preparing chat export: %d%%
 Preparing demo playback
@@ -4224,6 +4233,7 @@ Random emoticon
 Random map
 Random pick
 Random skin on map join
+Random Tee
 Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 Rank 1
@@ -4645,7 +4655,7 @@ Scoreboard score lookup
 Scoreboard sort mode (0=Score, 1=Points)
 Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
-Scoreboard, chat, spectating
+Scoreboard, spectating
 Scores are private on this server
 Scores are public on this server
 Screen
@@ -4896,11 +4906,11 @@ Show clan for enemies
 Show clan name on nameplate
 Show clan on nameplates for enemies
 Show client ID
-Show client ID in scoreboard, chat and spectator menu
 Show client ID on a separate line in nametag
 Show client IDs
-Show client IDs (scoreboard, chat, spectating)
+Show client IDs in chat
 Show client IDs in name plates
+Show client IDs in scoreboard and spectator menu
 Show client IDs on a separate line
 Show client-generated chat messages, e.g., echo
 Show Collision Borders
@@ -5381,6 +5391,7 @@ Source file is empty.
 Source language code for translation (auto=auto-detect)
 Space
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
+Spammer
 Spawn effects filtered
 Spawn events received
 Spawn particle failures
@@ -6458,6 +6469,7 @@ Wheel style
 Wheel to zoom - drag empty space to pan
 Wheel up
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
+When no custom title
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 When racing, you can keep "Freeze projectiles and lasers" on and turn off the other weapon ranges to see incoming freeze hazards more clearly.
 When TClient rainbow Tee is enabled, this feature has no effect.
@@ -6650,6 +6662,7 @@ Your team has not started yet
 Your team is currently saving
 Your team was killed because it couldn't finish anymore and hasn't entered /practice mode
 Your team was unlocked by an unlock team tile
+Your Teammate
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 Your weapon slides and rotates in when you switch, and flips while reloading.
 yourself

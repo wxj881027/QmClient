@@ -549,6 +549,7 @@ void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
 	m_BackgroundBlurFrame = 0;
 	m_GaussianBlurPrepared = false;
 	m_GaussianBlurPreparedFrame = 0;
+	m_GaussianBlurSourceTarget.Invalidate();
 	m_GaussianBlurFailedFrame = 0;
 	if(!g_Config.m_QmGaussianBlur)
 	{
@@ -694,12 +695,34 @@ bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTar
 
 bool CUi::PrepareGaussianBlur()
 {
+	return PrepareGaussianBlur(false);
+}
+
+bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
+{
+	if(!g_Config.m_QmGaussianBlur || m_pGraphics == nullptr || DrawingSuppressed() ||
+		m_GaussianBlurSuppressionDepth > 0 || !BackgroundFrameBegun() || m_BackgroundLayerActive)
+		return false;
+
+	const uint64_t PerfFrame = Client()->PerfFrame();
+	if(m_OverlayBlurFrame == PerfFrame || !Graphics()->IsBackbufferCaptureSupported() ||
+		(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid()))
+		return PrepareGaussianBlur();
+	if(m_GaussianBlurFailedFrame == PerfFrame || !Graphics()->IsRenderTargetGaussianBlurSupported())
+		return false;
+
+	m_OverlayBlurFrame = PerfFrame;
+	return PrepareGaussianBlur(true);
+}
+
+bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
+{
 	const uint64_t PerfFrame = Client()->PerfFrame();
 	// 本帧已经由显式来源（3D 工作区视口）备好模糊：玻璃面板直接复用，
 	// 不能再去降采样背景层，否则面板会模糊到视口以外的内容。
 	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
 		return true;
-	if(m_BackgroundBlurFrame == PerfFrame)
+	if(!RefreshFromBackbuffer && m_BackgroundBlurFrame == PerfFrame)
 		return g_Config.m_QmGaussianBlur != 0 && m_GaussianBlurPrepared;
 	if(!g_Config.m_QmGaussianBlur)
 	{
@@ -725,6 +748,9 @@ bool CUi::PrepareGaussianBlur()
 		return false;
 	}
 	m_BackgroundBlurFrame = PerfFrame;
+	// 捕获或模糊在本帧失败后直接回退到普通表面，避免重复提交。
+	if(m_GaussianBlurFailedFrame == PerfFrame)
+		return false;
 
 	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
 	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
@@ -757,6 +783,7 @@ bool CUi::PrepareGaussianBlur()
 		if(!m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
 		{
 			DestroyGaussianBlurTargets();
+			m_GaussianBlurFailedFrame = PerfFrame;
 			return false;
 		}
 		m_GaussianBlurWidth = BlurWidth;
@@ -766,16 +793,12 @@ bool CUi::PrepareGaussianBlur()
 		m_GaussianBlurMode = BlurMode;
 	}
 
-	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame)
+	if(!RefreshFromBackbuffer && m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame)
 		return true;
-	// 同帧失败闩：GPU 侧失败在帧内不会自行恢复，后续矩形重试只会重复
-	// FlushQuadBatch + 背板捕获 + 模糊提交的开销，直接跳过。
-	if(m_GaussianBlurFailedFrame == PerfFrame)
-		return false;
 
 	FlushQuadBatch();
 	Graphics()->FlushVertices();
-	if(m_BackgroundLayerTarget.IsValid())
+	if(!RefreshFromBackbuffer && m_BackgroundLayerTarget.IsValid())
 	{
 		// 背景层已经 resolve 成单采样纹理；这里只做 1/4 降采样，不读取交换链。
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;

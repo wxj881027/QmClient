@@ -89,6 +89,13 @@ public:
 	}
 };
 
+inline const char *ProfileDisplayTitle(const CProfile &Profile, const char *pFallback)
+{
+	if(Profile.m_Label[0] != '\0')
+		return Profile.m_Label;
+	return Profile.Has(PROFILE_FIELD_NAME) && Profile.m_Name[0] != '\0' ? Profile.m_Name : pFallback;
+}
+
 enum class EProfileAtom : int
 {
 	NAME = 0,

@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 TEST(QmChatEmoji, MatchesAllBuiltInCodes)
 {
 	struct STestCase
@@ -36,17 +38,13 @@ TEST(QmChatEmoji, MatchesAllBuiltInCodes)
 	}
 }
 
-TEST(QmChatEmoji, MatchesOnlyExactCodes)
+TEST(QmChatEmoji, WholeMessageMatcherRequiresOneKnownCode)
 {
 	EXPECT_EQ(QmChatEmojiFromText(nullptr), EQmChatEmoji::NONE);
 	EXPECT_EQ(QmChatEmojiFromText(""), EQmChatEmoji::NONE);
 	EXPECT_EQ(QmChatEmojiFromText("/sq"), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText(":SQ"), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText(" :sq"), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText(":sq "), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText(":sq\n"), EQmChatEmoji::NONE);
 	EXPECT_EQ(QmChatEmojiFromText("hello :sq"), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText(":sq:"), EQmChatEmoji::NONE);
+	EXPECT_EQ(QmChatEmojiFromText(":sq :mr"), EQmChatEmoji::NONE);
 	EXPECT_EQ(QmChatEmojiFromText(":unknown"), EQmChatEmoji::NONE);
 	EXPECT_EQ(QmChatEmojiTexturePath(EQmChatEmoji::NONE), nullptr);
 	EXPECT_EQ(QmChatEmojiTexturePath(static_cast<EQmChatEmoji>(999)), nullptr);
@@ -63,9 +61,69 @@ TEST(QmChatEmoji, MatchesFullWidthColonCodes)
 	EXPECT_EQ(QmChatEmojiFromText("：ax"), EQmChatEmoji::LOVE);
 	EXPECT_EQ(QmChatEmojiFromText("：sq"), EQmChatEmoji::ANGRY);
 	EXPECT_EQ(QmChatEmojiFromText("：zc"), EQmChatEmoji::SUPPORT);
-	EXPECT_EQ(QmChatEmojiFromText("：SQ"), EQmChatEmoji::NONE);
+	EXPECT_EQ(QmChatEmojiFromText("：SQ"), EQmChatEmoji::ANGRY);
 	EXPECT_EQ(QmChatEmojiFromText("：unknown"), EQmChatEmoji::NONE);
-	EXPECT_EQ(QmChatEmojiFromText("：sq "), EQmChatEmoji::NONE);
+	EXPECT_EQ(QmChatEmojiFromText("：sq "), EQmChatEmoji::ANGRY);
+}
+
+TEST(QmChatEmoji, AcceptsWhitespaceAndOptionalClosingColon)
+{
+	for(const char *pText : {" :MR\t\n", ":mr ", "\xC2\xA0：mR：　", "﹕MR﹕", ":mr:"})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmChatEmojiFromText(pText), EQmChatEmoji::INSULT);
+	}
+}
+
+TEST(QmChatEmoji, SegmentsMixedTextWithoutLosingOriginalSpelling)
+{
+	std::vector<SQmChatEmojiSegment> vSegments;
+	QmVisitChatEmojiSegments("hello :MR:　：sq！", [&](const SQmChatEmojiSegment &Segment) {
+		vSegments.push_back(Segment);
+	});
+	ASSERT_EQ(vSegments.size(), 5u);
+	EXPECT_EQ(vSegments[0].m_Text, "hello ");
+	EXPECT_EQ(vSegments[1].m_Text, ":MR:");
+	EXPECT_EQ(vSegments[1].m_Emoji, EQmChatEmoji::INSULT);
+	EXPECT_EQ(vSegments[2].m_Text, "　");
+	EXPECT_EQ(vSegments[3].m_Emoji, EQmChatEmoji::ANGRY);
+	EXPECT_EQ(vSegments[4].m_Text, "！");
+}
+
+TEST(QmChatEmoji, IgnoresEmbeddedColonsAndMalformedUtf8)
+{
+	for(const char *pText : {"http://example.org/:mr", "12:30", "a:mr", "abc :mrSuffix", "abc :mr:\xE4\xB8"})
+	{
+		SCOPED_TRACE(pText);
+		const auto Result = QmDescribeChatEmojis(pText);
+		EXPECT_EQ(Result.m_Mask, 0u);
+		EXPECT_FALSE(Result.m_OnlyEmoji);
+	}
+}
+
+TEST(QmChatEmoji, OnlyPureEmojiMessagesSkipTranslation)
+{
+	EXPECT_FALSE(QmChatEmojiShouldTranslate("　:MR:　﹕sq "));
+	EXPECT_TRUE(QmChatEmojiShouldTranslate("Good game :mr"));
+	EXPECT_TRUE(QmChatEmojiShouldTranslate(":mr, nice run"));
+	EXPECT_TRUE(QmChatEmojiShouldTranslate(":unknown"));
+}
+
+TEST(QmChatEmoji, InlineImageFitsTheGlyphHeightAndWrapsAsAUnit)
+{
+	CTextCursor Cursor;
+	Cursor.SetPosition({10.0f, 12.0f});
+	Cursor.m_FontSize = 8.0f;
+	Cursor.m_LineSpacing = 2.0f;
+	Cursor.m_LineWidth = 30.0f;
+	Cursor.m_X = 36.0f;
+	const CUIRect Rect = QmLayoutInlineChatEmoji(Cursor);
+	EXPECT_EQ(Cursor.m_LineCount, 2);
+	EXPECT_FLOAT_EQ(Rect.x, 10.0f);
+	EXPECT_FLOAT_EQ(Rect.y, 22.0f);
+	EXPECT_FLOAT_EQ(Rect.w, 8.0f);
+	EXPECT_FLOAT_EQ(Rect.h, 8.0f);
+	EXPECT_FLOAT_EQ(Cursor.m_X, 18.0f);
 }
 
 TEST(QmChatEmoji, DetectsHalfAndFullWidthColonPrefix)

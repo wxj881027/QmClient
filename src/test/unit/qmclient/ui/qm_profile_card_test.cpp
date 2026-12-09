@@ -100,6 +100,19 @@ TEST(QmProfileFields, LegacyColorsWithoutSkinStayColorOnly)
 	EXPECT_FALSE((Fields & PROFILE_FIELD_SKIN) != 0);
 }
 
+TEST(QmProfileFields, DisplayTitleUsesTheLabelWithoutAnEnabledName)
+{
+	CProfile Profile;
+	str_copy(Profile.m_Name, "Stored name");
+	EXPECT_STREQ(ProfileDisplayTitle(Profile, "Identity"), "Identity");
+	str_copy(Profile.m_Label, "Night mode");
+	EXPECT_STREQ(ProfileDisplayTitle(Profile, "Identity"), "Night mode");
+	Profile.Set(PROFILE_FIELD_NAME, true);
+	EXPECT_STREQ(ProfileDisplayTitle(Profile, "Identity"), "Night mode");
+	Profile.m_Label[0] = '\0';
+	EXPECT_STREQ(ProfileDisplayTitle(Profile, "Identity"), "Stored name");
+}
+
 TEST(QmProfileFields, EnabledEmptyClanAndSkinHaveExplicitValues)
 {
 	CProfile Profile;

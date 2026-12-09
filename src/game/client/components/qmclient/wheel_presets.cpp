@@ -219,6 +219,31 @@ namespace qm_wheel_presets
 			return Result;
 		}
 
+		bool ProfileUsesCustomColors(const CProfile &Profile)
+		{
+			return Profile.Has(PROFILE_FIELD_COLORS) && Profile.m_UseCustomColors && Profile.m_BodyColor >= 0 && Profile.m_FeetColor >= 0;
+		}
+
+		unsigned ProfileIdentityFields(const CProfile &Profile)
+		{
+			unsigned Fields = 0;
+			if(Profile.Has(PROFILE_FIELD_NAME) && Profile.m_Name[0] != '\0')
+				Fields |= 1u << NAME;
+			if(Profile.AppliedClan() != nullptr)
+				Fields |= 1u << CLAN;
+			if(Profile.AppliedSkin() != nullptr)
+				Fields |= 1u << SKIN;
+			if(Profile.Has(PROFILE_FIELD_COLORS))
+				Fields |= 1u << CUSTOM_COLORS;
+			if(ProfileUsesCustomColors(Profile))
+				Fields |= (1u << BODY_COLOR) | (1u << FEET_COLOR);
+			if(Profile.Has(PROFILE_FIELD_FLAG))
+				Fields |= 1u << COUNTRY;
+			if(Profile.Has(PROFILE_FIELD_EMOTE))
+				Fields |= 1u << EYES;
+			return Fields;
+		}
+
 		bool IdentityMatchesProfile(const SIdentity &Identity, const CProfile &Profile)
 		{
 			const auto &Values = Identity.m_aValues;
@@ -228,8 +253,7 @@ namespace qm_wheel_presets
 			const auto MatchesInt = [](const std::optional<std::string> &Value, int Expected) {
 				return !Value || str_toint(Value->c_str()) == Expected;
 			};
-			const bool HasColors = Profile.Has(PROFILE_FIELD_COLORS);
-			const bool CustomColors = HasColors && Profile.m_UseCustomColors;
+			const bool CustomColors = ProfileUsesCustomColors(Profile);
 			const char *pClan = Profile.AppliedClan();
 			const char *pSkin = Profile.AppliedSkin();
 			return MatchesText(Values[NAME], Profile.Has(PROFILE_FIELD_NAME) ? Profile.m_Name : "") &&
@@ -656,7 +680,7 @@ namespace qm_wheel_presets
 			Values[SKIN] = pSkin;
 		if(Profile.Has(PROFILE_FIELD_COLORS))
 		{
-			const bool CustomColors = Profile.m_UseCustomColors && Profile.m_BodyColor >= 0 && Profile.m_FeetColor >= 0;
+			const bool CustomColors = ProfileUsesCustomColors(Profile);
 			Values[CUSTOM_COLORS] = CustomColors ? "1" : "0";
 			if(CustomColors)
 			{
@@ -672,15 +696,44 @@ namespace qm_wheel_presets
 
 	std::optional<int> MatchProfile(const SIdentity &Identity, const std::vector<CProfile> &vProfiles)
 	{
-		const bool HasValue = std::any_of(Identity.m_aValues.begin(), Identity.m_aValues.end(), [](const auto &Value) { return Value.has_value(); });
-		if(!HasValue)
+		unsigned Fields = 0;
+		for(int Field = 0; Field < NUM_IDENTITY_FIELDS; ++Field)
+		{
+			if(Identity.m_aValues[Field])
+				Fields |= 1u << Field;
+		}
+		if(Fields == 0)
 			return std::nullopt;
+
+		std::optional<int> FirstSubset;
 		for(size_t Index = 0; Index < vProfiles.size(); ++Index)
 		{
-			if(IdentityMatchesProfile(Identity, vProfiles[Index]))
+			const CProfile &Profile = vProfiles[Index];
+			const unsigned ProfileFields = ProfileIdentityFields(Profile);
+			if((Fields & ProfileFields) != Fields || !IdentityMatchesProfile(Identity, Profile))
+				continue;
+			if(ProfileFields == Fields)
 				return static_cast<int>(Index);
+			if(!FirstSubset)
+				FirstSubset = static_cast<int>(Index);
 		}
-		return std::nullopt;
+		return FirstSubset;
+	}
+
+	const char *DefaultIdentityTitle(const SPreset &Preset, const std::vector<CProfile> &vProfiles, const char *pFallback)
+	{
+		for(const SIdentity &Identity : Preset.m_aTees)
+		{
+			const auto Match = MatchProfile(Identity, vProfiles);
+			if(Match && vProfiles[*Match].m_Label[0] != '\0')
+				return vProfiles[*Match].m_Label;
+		}
+		for(const SIdentity &Identity : Preset.m_aTees)
+		{
+			if(Identity.FixedName()[0] != '\0')
+				return Identity.FixedName();
+		}
+		return pFallback;
 	}
 
 } // namespace qm_wheel_presets

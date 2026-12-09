@@ -223,6 +223,9 @@
 '%s' enabled team 0 mode. This will make your team behave like team 0.
 == '%s' がチーム 0 モードを有効にしました。あなたのチームはチーム 0 のように動作します。
 
+'%s' entered and joined the game
+== 「%s」がゲームに参加しました
+
 '%s' invited '%s' to your team.
 == '%s' が '%s' をあなたのチームに招待しました
 
@@ -2413,7 +2416,7 @@ Chat command (e.g. showall 1)
 == チャットコマンド（例：showall 1）
 
 Chat completion appearance
-== Chat completion appearance
+== チャット補完の外観
 
 Chat emoji completion
 == チャットの絵文字補完
@@ -2968,7 +2971,7 @@ Colors a halo around each tee by its race team, so teammates and opponents are e
 == チームごとに各 Tee の周囲に光輪を色付けし、味方と相手を見分けやすくします。
 
 Colors for chat command and emoji completion
-== Colors for chat command and emoji completion
+== チャットコマンドと絵文字の補完色
 
 Colors of the hook collision line, in case of a possible collision with:
 == フック補助線の色（以下の対象と衝突する可能性がある場合）：
@@ -4347,6 +4350,12 @@ Detection time
 Developer publishing
 == 開発者向け公開
 
+Developer title
+== 開発者の称号
+
+Developer title mode (0=Off, 1=When no custom title, 2=Prefer developer title)
+== 開発者の称号の表示モード（0=オフ、1=カスタム称号がないとき、2=開発者の称号を優先）
+
 DF
 == DF
 
@@ -5063,6 +5072,9 @@ Ease in out quad
 
 Ease out cubic
 == イーズアウトキュービック
+
+Echo command executed
+== Echo コマンドを実行しました
 
 Echo follows the original chat color
 == Echo は元のチャット色に従う
@@ -7152,8 +7164,17 @@ Height
 Hello from ui_widget::Modal
 == ui_widget::Modal からのこんにちは
 
+Hello there
+== こんにちは
+
 Help: %s
 == ヘルプ：%s
+
+Hey fools, I'm spamming here!
+== おい、バカども、連投するぞ！
+
+Hey, how are you %s?
+== やあ、%s、元気？
 
 Hi!
 == やあ!
@@ -8579,6 +8600,9 @@ Let server start race recorder
 
 Let's play together!
 == 一緒に遊ぼう！
+
+Let's speedrun this!
+== 最速クリアを狙おう！
 
 Lets you join team i (shows your team if left blank)
 == チーム i に参加できます（空白の場合は自分のチームを表示）
@@ -11727,6 +11751,9 @@ Prediction margin when frozen
 Prediction time
 == 予測時間
 
+Prefer developer title
+== 開発者の称号を優先
+
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 == 起動時やメニューの待機中に設定画面を数フレームに分けて準備し、初めて開くときの引っかかりを減らします。
 
@@ -12368,6 +12395,9 @@ Random pick
 
 Random skin on map join
 == マップ参加時にランダムなスキン
+
+Random Tee
+== 通りすがりの Tee
 
 Random unfinished map
 == 未クリアのランダムマップ
@@ -13608,8 +13638,8 @@ Scoreboard text entry
 Scoreboard text entry: 0=together, 1=by row, 2=slow cascade
 == スコアボード文字の登場：0=一斉、1=行ごと、2=ゆっくり連鎖
 
-Scoreboard, chat, spectating
-== スコアボード、チャット、観戦
+Scoreboard, spectating
+== スコアボード・観戦
 
 Scores are private on this server
 == このサーバーではスコアは非公開です
@@ -14346,20 +14376,20 @@ Show clan on nameplates for enemies
 Show client ID
 == クライアント ID を表示
 
-Show client ID in scoreboard, chat and spectator menu
-== スコアボード、チャット、観戦メニューにクライアント ID を表示
-
 Show client ID on a separate line in nametag
 == ネームタグの別の行にクライアント ID を表示
 
 Show client IDs
 == クライアント ID を表示
 
-Show client IDs (scoreboard, chat, spectating)
-== クライアント ID を表示（スコアボード、チャット、観戦）
+Show client IDs in chat
+== チャットにクライアント ID を表示
 
 Show client IDs in name plates
 == ネームプレートにクライアント ID を表示
+
+Show client IDs in scoreboard and spectator menu
+== スコアボードと観戦メニューにクライアント ID を表示
 
 Show client IDs on a separate line
 == クライアント ID を別の行に表示
@@ -15791,6 +15821,9 @@ Space
 
 Spam protection: prevent spamming of team switching, chat, skin changes, emotes, votes
 == スパム対策：チーム切り替え、チャット、スキン変更、エモート、投票のスパムを防止
+
+Spammer
+== 連投プレイヤー
 
 Spawn effects filtered
 == 除外した出現エフェクト
@@ -18921,6 +18954,9 @@ Wheel style
 When another player hammers your main tee or dummy awake, show a hint above the other local tee, randomly on the left or right, only if it is connected and alive.
 == 他のプレイヤーが本体かダミーをハンマーで解凍すると、もう一方が接続中で生存している場合に限り、その左上か右上にランダムに通知を表示します。
 
+When no custom title
+== カスタム称号がないとき
+
 When other players' ghosts are visible, draw the solid tee at the server position and the ghost at the predicted position.
 == 他のプレイヤーのゴーストを表示している間、ティー本体をサーバー位置に、ゴーストを予測位置に描きます。
 
@@ -19490,6 +19526,9 @@ Your team was killed because it couldn't finish anymore and hasn't entered /prac
 
 Your team was unlocked by an unlock team tile
 == チームロック解除タイルによってチームがロック解除されました
+
+Your Teammate
+== チームメイト
 
 Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee
 == タイムアウトコードが設定されました。0.7 クライアントはタイムアウト時に Tee を取り戻せませんが、0.6 クライアントはあなたの Tee を引き継げます
