@@ -314,17 +314,18 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 
 			// 主控行：延迟补偿。关掉时三个「延迟补偿：预测…」开关整组不存在（约定 A）。
-			if(Flow.Control("anti-ping", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(DDNetMetrics.m_LineSpacing)))
+			// 这张卡没有分区标题，所有顶级行统一走 RowGap；行距只由行自己声明，
+			// 行尾不再补 Flow.Space。
+			if(Flow.Control("anti-ping", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
 			{
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPing, "AntiPing (latency compensation)", Localize("AntiPing (latency compensation)"), g_Config.m_ClAntiPing, &Button) && CanCommit)
 				{
 					g_Config.m_ClAntiPing ^= 1;
 				}
 			}
-			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(const auto AntiPingRows = SettingsDependentRows::Reveal("anti-ping", this, Flow, g_Config.m_ClAntiPing != 0))
 			{
-				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button))
+				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
 				{
 					int Choice = QmAntiPingPlayersSettings::BaseChoice(g_Config.m_ClAntiPingPlayers);
 					if(DoSettingsLine_RadioMenu(SETTINGS_DDNET, -1, -1, Button, "anti-ping-players-label", Localize("AntiPing: predict other players"),
@@ -341,7 +342,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				// 冻结玩家是 Interact 档的从属行：选 Off / All 时不参与布局、不占高。
 				if(const auto AntiPingFrozenRows = SettingsDependentRows::Reveal("anti-ping-frozen", this, Flow, QmAntiPingPlayersSettings::ShowsFrozenOption(g_Config.m_ClAntiPingPlayers)))
 				{
-					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
 					{
 						static CButtonContainer s_AntiPingFrozenId;
 						const bool FrozenOption = QmAntiPingPlayersSettings::FrozenOptionEnabled(g_Config.m_ClAntiPingPlayers);
@@ -352,25 +353,24 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 						}
 					}
 				}
-				if(Flow.Control("anti-ping-weapons", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("anti-ping-weapons", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
 				{
 					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingWeapons, "AntiPing: predict weapons", Localize("AntiPing: predict weapons"), g_Config.m_ClAntiPingWeapons, &Button) && CanCommit)
 					{
 						g_Config.m_ClAntiPingWeapons ^= 1;
 					}
 				}
-				if(Flow.Control("anti-ping-grenade", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("anti-ping-grenade", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
 				{
 					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingGrenade, "AntiPing: predict grenade path", Localize("AntiPing: predict grenade path"), g_Config.m_ClAntiPingGrenade, &Button) && CanCommit)
 					{
 						g_Config.m_ClAntiPingGrenade ^= 1;
 					}
 				}
-				Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			}
 			// 预测事件：常显行 + 行尾说明（约定 B）。行尾说明是常显短提示，
 			// 完整解释仍走 tooltip/配置说明，不占独立行高。
-			if(Flow.Control("predict-events", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("predict-events", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
 			{
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClPredictEvents, "Predict events (experimental)", Localize("Predict events (experimental)"), g_Config.m_ClPredictEvents, &Button) && CanCommit)
 				{
@@ -385,23 +385,20 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmUpstreamRedundancy, "Upstream redundancy (experimental)", Localize("Upstream redundancy (experimental)"), g_Config.m_QmUpstreamRedundancy, &Button) && CanCommit)
 					g_Config.m_QmUpstreamRedundancy ^= 1;
 			}
-			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			// 约定 A：最大包份数是上行冗余发送的从属行。
 			if(const auto UpstreamRedundancyRows = SettingsDependentRows::Reveal("upstream-redundancy", this, Flow, g_Config.m_QmUpstreamRedundancy != 0))
 			{
-				if(Flow.Control("upstream-redundancy-copies", DDNetMetrics.m_LineHeight, Button))
+				if(Flow.Control("upstream-redundancy-copies", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
 					DoDDNetNumericField("ddnet-upstream-redundancy-copies", &g_Config.m_QmUpstreamRedundancyMaxCopies, &g_Config.m_QmUpstreamRedundancyMaxCopies, Button, Localize("Maximum packet copies"), 2, 3);
-				Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			}
 			// 优先游戏流量：属于传输层，不参与预测，所以放在本卡末尾。
 			// 它只做 DSCP/802.1p 标记（Windows qWave），不预留带宽；路由器不认标记时没有效果。
-			if(Flow.Control("net-qos", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SectionGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("net-qos", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
 			{
 				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmNetQos, "net-qos", Localize("Prioritize game traffic (QoS, Windows only)"), g_Config.m_QmNetQos, &Button) && CanCommit)
 					g_Config.m_QmNetQos ^= 1;
 				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmNetQos, &Button, Localize("Best-effort DSCP marking of the game connection; may be ignored by routers"));
 			}
-			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(CanCommit)
 				LogPerfStage(Client(), "ddnet_prediction_section", PredictionSectionTimer.ElapsedMs(), false, "page=ddnet section=prediction");
 		});
