@@ -114,6 +114,9 @@ public:
 	bool m_RenderText;
 	bool m_RenderInvalidTiles;
 	bool m_RenderTileBorder;
+	// 仅供缩略图/编辑器预览使用：忽略 cl_background_show_tiles_layers、
+	// cl_show_quads、gfx_high_detail 与 gfx_noclip，保证输出不受玩家画质设置影响。
+	bool m_PreviewOnly = false;
 	bool m_DebugRenderGroupClips;
 	bool m_DebugRenderQuadClips;
 	bool m_DebugRenderClusterClips;

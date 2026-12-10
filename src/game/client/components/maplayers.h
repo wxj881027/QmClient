@@ -52,8 +52,11 @@ public:
 	// 100 = 只渲染实体层（贴图层与四边形全部跳过，引擎既有语义）。
 protected:
 	int m_EntityOverlayValOverride = -1;
+	// 预览渲染参数：忽略玩家画质开关，保证缩略图输出稳定。
+	bool m_PreviewOnly = false;
 
 public:
+	void SetPreviewOnly(bool PreviewOnly) { m_PreviewOnly = PreviewOnly; }
 	CEnvelopeState &EnvEvaluator() { return m_EnvEvaluator; }
 
 private:
