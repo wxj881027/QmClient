@@ -60,6 +60,7 @@
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
 #include <game/client/components/qmclient/demo_cut.h>
+#include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
 #include <game/client/components/qmclient/map_preview_panel.h>
@@ -2058,6 +2059,14 @@ protected:
 	bool m_DemoHeaderFetchComplete = true;
 	bool m_DemoDateFetchComplete = true;
 	bool m_DemoBrowserMetadataBackgroundAllowed = true;
+	std::shared_ptr<qm_demo_list::CListJob> m_pDemoListJob;
+	std::shared_ptr<qm_demo_list::CMetadataJob> m_pDemoMetadataJob;
+	bool m_DemoListLoading = false;
+	bool m_DemoListPendingReset = false;
+	bool m_DemoListLoaded = false;
+	char m_aDemoListLoadedFolder[IO_MAX_PATH_LENGTH] = "";
+	int m_DemoListLoadedStorageType = IStorage::TYPE_ALL;
+	bool m_DemoListLoadedScreenshots = false;
 	int m_Speed = 4;
 	bool m_StartPaused = false;
 
@@ -2108,7 +2117,12 @@ protected:
 	void PumpDemoScreenshotWatermark();
 	void DemolistOnUpdate(bool Reset);
 	void DemolistSelectNeighbor();
-	static int DemolistFetchCallback(const char *pName, int IsDir, int StorageType, void *pUser);
+	void DemolistPopulate(bool UpdateSelection = false);
+	void DemolistPopulateSync();
+	void DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, bool UpdateSelection);
+	void DemolistFinish(bool UpdateSelection);
+	void DemolistPoll();
+	void DemolistCancelJob();
 	bool EnsureDemoDate(CDemoItem &Item);
 	bool EnsureDemoSize(CDemoItem &Item);
 	void EnsureAllDemoDates();
@@ -2359,6 +2373,8 @@ protected:
 	static bool DemoFilterChat(const void *pData, int Size, void *pUser);
 	bool FetchHeader(CDemoItem &Item);
 	void FetchAllHeaders();
+	void StartDemoMetadataJob();
+	void ApplyDemoMetadataResults(std::vector<qm_demo_list::SMetadataResult> &&vResults);
 	IDemoPlayer *PlaybackPlayer() const;
 	uint64_t m_OnlineReplayControlsGeneration = 0;
 	bool m_DemoControlsWereOnline = false;
@@ -2751,7 +2767,8 @@ public:
 
 	bool OnlineReplayPopupActive() const { return m_DemoPlayerState != DEMOPLAYER_NONE; }
 	bool OnlineReplayPanelContains(vec2 Pos) const { return m_OnlineReplayPanelRect.Inside(Pos); }
-	bool PlaybackShortcutsActive() const;
+	bool PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting = false) const;
+	bool PlaybackDirectionShortcutsActive() const;
 	bool ClaimOnlineReplaySpectatorBind(int Key);
 	bool IsActive() const { return m_MenuActive; }
 	// 收起动画期间仍绘制菜单，但输入已经交回游戏；绑定释放不能被当成菜单占用输入。
@@ -2951,7 +2968,6 @@ public:
 	int DoButton_CheckBox_Tristate(const void *pId, const char *pText, TRISTATE Checked, const CUIRect *pRect);
 	std::vector<CDemoItem> m_vDemos;
 	std::vector<CDemoItem *> m_vpFilteredDemos;
-	void DemolistPopulate();
 	void RefreshFilteredDemos();
 	void DemoSeekTick(IDemoPlayer::ETickOffset TickOffset);
 	bool DemoSeekToTick(int Tick);

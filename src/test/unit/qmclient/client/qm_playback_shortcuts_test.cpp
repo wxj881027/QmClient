@@ -32,6 +32,19 @@ TEST(QmPlaybackShortcuts, SeekAndStepKeysAreRegistered)
 		EXPECT_TRUE(QmPlaybackShortcutKey(Key));
 }
 
+// 方向键仍是回放导航键，但和 K/J/L 一样受“回放快捷键”总开关控制；
+// 这里只验证分类，开关状态由 PlaybackDirectionShortcutsActive 统一判定。
+TEST(QmPlaybackShortcuts, DirectionKeysAreClassified)
+{
+	EXPECT_TRUE(QmPlaybackDirectionKey(KEY_UP));
+	EXPECT_TRUE(QmPlaybackDirectionKey(KEY_DOWN));
+	EXPECT_TRUE(QmPlaybackDirectionKey(KEY_LEFT));
+	EXPECT_TRUE(QmPlaybackDirectionKey(KEY_RIGHT));
+	EXPECT_FALSE(QmPlaybackDirectionKey(KEY_J));
+	EXPECT_FALSE(QmPlaybackDirectionKey(KEY_L));
+	EXPECT_FALSE(QmPlaybackDirectionKey(KEY_SPACE));
+}
+
 // 玩图按键必须留在绑定层：查看回放时玩家仍连着服务器，移动/钩子不能被截走。
 TEST(QmPlaybackShortcuts, GameplayKeysAreNotClaimed)
 {

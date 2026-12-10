@@ -6949,7 +6949,9 @@ void CMenus::SetActive(bool Active)
 		{
 			m_MenuOpenFrame = 0;
 			// 入场动效的唯一起点：轨道值钉到屏幕外，插值交给运行时。
-			StartMenuSlide(GameClient(), Ui(), 0.0f, true);
+			// demo 回放的 HUD 铺满整屏、没有可滑动的菜单外壳，等轨道入场只会白等一帧。
+			if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
+				StartMenuSlide(GameClient(), Ui(), 0.0f, true);
 			if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK &&
 				((m_MenuPage >= PAGE_INTERNET && m_MenuPage <= PAGE_FAVORITE_COMMUNITY_5) || m_MenuPage == PAGE_FAVORITE_MAPS))
 			{
@@ -7007,7 +7009,10 @@ void CMenus::BeginMenuClose()
 		return;
 
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
-	const bool Animated = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
+	// demo 回放没有菜单壳层，滑出偏移根本不参与 HUD 绘制；若仍等轨道收敛，
+	// HUD 会原地停留到下一条看不见的动画结束才消失，手感就是按了 ESC 却延迟关闭。
+	const bool Immediate = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool Animated = !Immediate && g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
 	m_MenuClosing = true;
 	// 收起期间输入已经交回游戏；旧绑定必须现在就释放，
 	// 不能等滑出结束再清，否则会连带清掉期间新按住的计分板。
@@ -7624,6 +7629,7 @@ void CMenus::LogSettingsTextVisibleLatency()
 void CMenus::OnReset()
 {
 	m_DemoPlayerState = DEMOPLAYER_NONE;
+	DemolistCancelJob();
 	ClearDemoCutOverwriteConfirmation();
 	m_ScreenshotEditor.Close(this);
 	m_TranslateProbe.Cancel();
@@ -7634,6 +7640,7 @@ void CMenus::OnReset()
 
 void CMenus::OnShutdown()
 {
+	DemolistCancelJob();
 	ClearDemoCutOverwriteConfirmation();
 	m_MapDifficultyCatalog.CancelDdnetRequests();
 	m_MapDifficultyCatalog.CancelAxiomRequests();

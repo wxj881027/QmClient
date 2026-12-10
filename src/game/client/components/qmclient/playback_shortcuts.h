@@ -47,4 +47,11 @@ inline bool QmPlaybackShortcutKey(int Key)
 	}
 }
 
+// 方向键同样属于回放快捷键：总开关关闭后上下调倍速、左右跳转一起停用，
+// 否则用户点「禁用键盘快捷键」后方向键仍然生效，会误以为按钮没有工作。
+inline bool QmPlaybackDirectionKey(int Key)
+{
+	return Key == KEY_UP || Key == KEY_DOWN || Key == KEY_LEFT || Key == KEY_RIGHT;
+}
+
 #endif
