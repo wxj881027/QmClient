@@ -5633,8 +5633,14 @@ void CGameClient::OnPredict()
 
 	// 快速练习是平行世界：全服暂停不冻结练习，先由练习预测接管渲染。
 	// 服务器侧本地角色死亡/短暂失活时也必须继续推进分支，不能先被快照门挡掉。
-	if(m_FastPractice.Enabled() && m_FastPractice.OverridePredict())
-		return;
+	if(m_FastPractice.Enabled())
+	{
+		if(m_FastPractice.OverridePredict())
+			return;
+		// 旁观/服务器暂停时练习分支让出主预测循环。两个世界共用碰撞图，
+		// 先恢复主世界的激光门状态，避免远端玩家预测读到练习分支的开关状态。
+		m_GameWorld.ResetDoorCollision();
+	}
 
 	// we can't predict without our own id or own character
 	if(m_Snap.m_LocalClientId == -1 || !m_Snap.m_aCharacters[m_Snap.m_LocalClientId].m_Active)

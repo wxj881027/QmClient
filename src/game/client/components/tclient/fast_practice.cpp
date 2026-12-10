@@ -20,6 +20,7 @@
 #include <game/client/components/qmclient/practice_predict_publish.h>
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/practice_tick_shift.h>
+#include <game/client/components/qmclient/practice_timeline.h>
 #include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
@@ -563,10 +564,9 @@ bool CFastPractice::IsPracticeDummy(int ClientId) const
 	return ClientId >= 0 && ClientId == CurrentPracticeDummyId();
 }
 
-int CFastPractice::PracticeRunCentiseconds() const
+int64_t CFastPractice::PracticeRunCentiseconds() const
 {
-	const int TickSpeed = std::max(Client()->GameTickSpeed(), 1);
-	return (int)((int64_t)m_PracticeRunTicks * 100 / TickSpeed);
+	return QmPracticeRunCentiseconds(m_PracticeRunTicks, Client()->GameTickSpeed());
 }
 
 bool CFastPractice::IsPracticeServerPauseActive() const

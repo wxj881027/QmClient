@@ -5,8 +5,14 @@
 #include <game/client/components/qmclient/rank_view_timeline.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
 #include <vector>
+
+inline int64_t QmPracticeRunCentiseconds(int64_t RunTicks, int TickSpeed)
+{
+	return RunTicks * 100 / std::max(TickSpeed, 1);
+}
 
 // 练习录制层与查看模式磁盘格式之间的唯一适配点。
 // local_world 刻意不认识 .qmevt；由这一层把中性的轨迹事件/开关快照转成

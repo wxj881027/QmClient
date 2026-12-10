@@ -70,7 +70,7 @@ public:
 	int PracticeDummyId() const;
 	// 本次练习会话的累计用时（百分之一秒）：只累计分支世界真正推进的 tick，
 	// 进入练习起算，/r、传送、重开、死亡回退都不清零。
-	int PracticeRunCentiseconds() const;
+	int64_t PracticeRunCentiseconds() const;
 	struct SPracticeTileFeedbackDecision
 	{
 		bool m_RecordDeath = false;
@@ -146,7 +146,7 @@ private:
 
 	bool m_Enabled = false;
 	bool m_RequireDummy = false;
-	int m_PracticeRunTicks = 0;
+	int64_t m_PracticeRunTicks = 0;
 	// 启用时本体所在连接：服务器重进换 id 后，用它把参与者重绑回同一条连接。
 	int m_EnableLocalConn = -1;
 	int m_EnableLocalClientId = -1;
