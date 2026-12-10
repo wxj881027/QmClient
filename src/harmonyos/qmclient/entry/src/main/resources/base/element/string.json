@@ -1,8 +1,8 @@
 {
   "string": [
     {
-      "name": "app_name",
-      "value": "QmClient"
+      "name": "microphone_permission_reason",
+      "value": "用于语音聊天时采集麦克风输入"
     }
   ]
 }

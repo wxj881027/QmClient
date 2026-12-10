@@ -43,6 +43,60 @@ static constexpr int VOICE_CONFIG_SNAPSHOT_INTERVAL_MS = 50;
 static constexpr int VOICE_OVERLAY_VISIBLE_MS = 180;
 static constexpr int VOICE_OVERLAY_MAX_SPEAKERS = 5;
 
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+enum class EMobileRecordPermissionState
+{
+	UNKNOWN,
+	PENDING,
+	GRANTED,
+	DENIED,
+};
+
+#if defined(CONF_PLATFORM_HARMONYOS)
+namespace
+{
+	// SDL 的权限回调可能来自其他线程，且可能晚于 Voice 组件生命周期；状态放在
+	// 进程期原子变量里，只传递授权结果，不持有对象指针。
+	std::atomic<EMobileRecordPermissionState> gs_OpenHarmonyRecordPermission = EMobileRecordPermissionState::UNKNOWN;
+
+	void SDLCALL OpenHarmonyPermissionResult(void *pUser, const char *pPermission, bool Granted)
+	{
+		(void)pUser;
+		(void)pPermission;
+		gs_OpenHarmonyRecordPermission.store(Granted ? EMobileRecordPermissionState::GRANTED : EMobileRecordPermissionState::DENIED);
+	}
+}
+#endif
+
+EMobileRecordPermissionState MobileRecordPermissionState()
+{
+#if defined(CONF_PLATFORM_ANDROID)
+	switch(AndroidAudioRecordPermission())
+	{
+	case EAndroidPermissionState::PENDING: return EMobileRecordPermissionState::PENDING;
+	case EAndroidPermissionState::GRANTED: return EMobileRecordPermissionState::GRANTED;
+	case EAndroidPermissionState::DENIED: return EMobileRecordPermissionState::DENIED;
+	case EAndroidPermissionState::UNKNOWN:
+	default: return EMobileRecordPermissionState::UNKNOWN;
+	}
+#else
+	return gs_OpenHarmonyRecordPermission.load();
+#endif
+}
+
+void RequestMobileRecordPermission()
+{
+#if defined(CONF_PLATFORM_ANDROID)
+	RequestAndroidAudioRecordPermission();
+#else
+	if(gs_OpenHarmonyRecordPermission.exchange(EMobileRecordPermissionState::PENDING) == EMobileRecordPermissionState::PENDING)
+		return;
+	if(!SDL_RequestOpenHarmonyPermission("ohos.permission.MICROPHONE", OpenHarmonyPermissionResult, nullptr))
+		gs_OpenHarmonyRecordPermission.store(EMobileRecordPermissionState::DENIED);
+#endif
+}
+#endif
+
 void CVoiceOverlayState::Reset()
 {
 	m_aLastHeard.fill(0);
@@ -656,8 +710,8 @@ bool CRClientVoice::EnsureAudio()
 
 	if(!m_pCaptureStream)
 	{
-#if defined(CONF_PLATFORM_ANDROID)
-		if(!m_AndroidRecordPermissionGranted.load())
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+		if(!m_MobileRecordPermissionGranted.load())
 		{
 			m_CaptureReady.store(false);
 			m_CaptureUnavailable = true;
@@ -1110,10 +1164,10 @@ void CRClientVoice::Shutdown()
 	}
 	m_CaptureUnavailable = false;
 	m_OutputUnavailable = false;
-#if defined(CONF_PLATFORM_ANDROID)
-	m_AndroidRecordPermissionRequested = false;
-	m_AndroidRecordPermissionKnown = false;
-	m_AndroidRecordPermissionGranted = false;
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+	m_MobileRecordPermissionRequested = false;
+	m_MobileRecordPermissionKnown = false;
+	m_MobileRecordPermissionGranted = false;
 #endif
 	m_AudioRetry.Reset();
 	m_AudioRefreshRequested.store(true);
@@ -2188,8 +2242,8 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 	while(!m_Worker.StopRequested())
 	{
 		bool CaptureNeedsRetry = m_CaptureUnavailable.load();
-#if defined(CONF_PLATFORM_ANDROID)
-		if(m_AndroidRecordPermissionKnown && !m_AndroidRecordPermissionGranted)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+		if(m_MobileRecordPermissionKnown.load() && !m_MobileRecordPermissionGranted.load())
 			CaptureNeedsRetry = false;
 #endif
 		// 工作线程使用未缓存的单调时间，避开主循环的帧时钟缓存。
@@ -2367,21 +2421,21 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 		m_RoomMemberTokenHash.load(),
 		RuntimeConfig.m_QmVoiceTokenHash);
 
-#if defined(CONF_PLATFORM_ANDROID)
-	if(!m_AndroidRecordPermissionRequested)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+	if(!m_MobileRecordPermissionRequested)
 	{
-		RequestAndroidAudioRecordPermission();
-		m_AndroidRecordPermissionRequested = true;
+		RequestMobileRecordPermission();
+		m_MobileRecordPermissionRequested = true;
 	}
-	const auto Permission = AndroidAudioRecordPermission();
-	const bool Granted = Permission == EAndroidPermissionState::GRANTED;
-	const bool WasGranted = m_AndroidRecordPermissionGranted.exchange(Granted);
-	m_AndroidRecordPermissionKnown.store(Granted || Permission == EAndroidPermissionState::DENIED);
+	const auto Permission = MobileRecordPermissionState();
+	const bool Granted = Permission == EMobileRecordPermissionState::GRANTED;
+	const bool WasGranted = m_MobileRecordPermissionGranted.exchange(Granted);
+	m_MobileRecordPermissionKnown.store(Granted || Permission == EMobileRecordPermissionState::DENIED);
 	if(Granted != WasGranted)
 		m_AudioRefreshRequested.store(true);
-	if(Permission == EAndroidPermissionState::DENIED)
+	if(Permission == EMobileRecordPermissionState::DENIED)
 	{
-		LogDiagnosticErrorOnce(m_aAudioErrorLog, sizeof(m_aAudioErrorLog), "Microphone permission denied on Android");
+		LogDiagnosticErrorOnce(m_aAudioErrorLog, sizeof(m_aAudioErrorLog), "Microphone permission denied");
 		m_CaptureUnavailable = true;
 		m_CaptureReady.store(false);
 	}
@@ -2408,8 +2462,8 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 	RefreshState.m_CaptureUnavailable = m_CaptureUnavailable.load();
 	RefreshState.m_CurrentOutputChannels = m_OutputChannels.load();
 	RefreshState.m_DesiredOutputChannels = DesiredChannels;
-#if defined(CONF_PLATFORM_ANDROID)
-	if(m_AndroidRecordPermissionKnown && !m_AndroidRecordPermissionGranted)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+	if(m_MobileRecordPermissionKnown.load() && !m_MobileRecordPermissionGranted.load())
 		RefreshState.m_CaptureUnavailable = true;
 #endif
 	const bool NeedReinit = VoiceUtils::VoiceNeedsAudioRefresh(RefreshState);

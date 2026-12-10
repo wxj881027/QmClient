@@ -10,6 +10,7 @@
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmPopupPointer.h"
 #include "QmUi/QmPopupSource.h"
+#include "QmUi/QmUiFormFactor.h"
 #include "QmUi/QmUiLifetime.h"
 #include "QmUi/UiTokens.h"
 #include "components/tooltips.h"
@@ -45,28 +46,6 @@ class CUiScopedGaussianBlurSuppression;
 namespace ui_widget
 {
 	struct SIconButtonIconDraw;
-}
-
-// 手机屏幕物理尺寸小，同一套虚拟尺寸看着明显偏小；这里给移动端一个固定放大系数，
-// 作用在虚拟屏幕高度上，菜单、服务器列表、卡片等按虚拟单位布局的界面会一起等比放大
-// （不是单独放大字号，避免只放大文字把排版挤坏）。
-// 桌面端保持 1.0，只由 qm_ui_scale 控制，不能被手机端默认值连带放大。
-inline float QmUiMobileScaleBoost()
-{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return 1.3f;
-#else
-	return 1.0f;
-#endif
-}
-
-inline bool QmUiMobilePlatform()
-{
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
-	return true;
-#else
-	return false;
-#endif
 }
 
 inline float QmUiScaleFactor(int ScalePercent)

@@ -2,6 +2,10 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "ui.h"
 
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+#include <SDL3/SDL.h>
+#endif
+
 #include "QmUi/QmDropdown.h"
 #include "QmUi/QmUiPerf.h"
 #include "QmUi/UiButtons.h"
@@ -53,6 +57,36 @@ namespace
 		if(pText[0] == '\0' && pLineInput->GetEmptyText() != nullptr)
 			pText = pLineInput->GetEmptyText();
 		pTextRender->TextBoundingBox(FontSize, pText, -1, LineWidth, LineSpacing);
+	}
+}
+
+namespace
+{
+	void UpdateQmUiFormFactor()
+	{
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
+		float DisplayScale = 1.0f;
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+		// 游戏侧没有窗口句柄接口；SDL 单窗口应用缓存首个窗口即可拿到显示缩放。
+		static SDL_Window *s_pFormFactorWindow = nullptr;
+		if(s_pFormFactorWindow == nullptr)
+		{
+			int WindowCount = 0;
+			SDL_Window **ppWindows = SDL_GetWindows(&WindowCount);
+			if(ppWindows != nullptr)
+			{
+				if(WindowCount > 0)
+					s_pFormFactorWindow = ppWindows[0];
+				SDL_free(ppWindows);
+			}
+		}
+		if(s_pFormFactorWindow != nullptr)
+			DisplayScale = SDL_GetWindowDisplayScale(s_pFormFactorWindow);
+#endif
+		QmUiSetFormFactor(QmUiResolveFormFactorForDisplay(true, g_Config.m_GfxScreenWidth, g_Config.m_GfxScreenHeight, DisplayScale));
+#else
+		QmUiSetFormFactor(EQmUiFormFactor::DESKTOP);
+#endif
 	}
 }
 
@@ -1110,6 +1144,7 @@ void CUi::ReleaseTrackedTextInput()
 
 void CUi::Update()
 {
+	UpdateQmUiFormFactor();
 	m_PopupSourceClock.Update(Client()->PerfFrame());
 	if(!IsPopupOpen() && PopupSourceFrame() > m_KeyboardFocus.m_Frame + 1)
 		m_KeyboardFocus = {};
@@ -1721,6 +1756,7 @@ float CUi::ButtonColorMul(const void *pId)
 
 const CUIRect *CUi::Screen()
 {
+	UpdateQmUiFormFactor();
 	m_Screen.h = QmUiVirtualScreenHeight(g_Config.m_QmUiScale);
 	m_Screen.w = Graphics()->ScreenAspect() * m_Screen.h;
 	return &m_Screen;
