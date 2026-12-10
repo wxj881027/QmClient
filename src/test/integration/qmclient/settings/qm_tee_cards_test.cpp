@@ -61,7 +61,7 @@ TEST(QmTeeCards, SearchReturnsTheCardThatOwnsTheEditedSetting)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "qm:skin_appearance"}, std::pair{"fat", "qm:skin_appearance"}, std::pair{"outline", "qm:skin_appearance"}, std::pair{"qm_jelly_tee", "tclient:visual-effects"}, std::pair{"qm_fake_ctf_flags", "tclient:visual-effects"}, std::pair{"qm_tiny_tees", "tclient:visual-effects"}})
+	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "qm:skin_appearance"}, std::pair{"fat", "qm:skin_appearance"}, std::pair{"outline", "qm:skin_appearance"}, std::pair{"qm_team_tee_glow_strength", "deck:tee-glow"}, std::pair{"qm_team_tee_glow_size", "deck:tee-glow"}, std::pair{"qm_jelly_tee", "tclient:visual-effects"}, std::pair{"qm_fake_ctf_flags", "tclient:visual-effects"}, std::pair{"qm_tiny_tees", "tclient:visual-effects"}})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);

@@ -388,6 +388,83 @@ void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInf
 	Graphics()->QuadsSetRotation(0);
 }
 
+void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 Dir, vec2 Pos, ColorRGBA GlowColor, int GlowRadius, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
+{
+	if(pAnim == nullptr || pInfo == nullptr || GlowRadius <= 0)
+		return;
+	const float FinalAlpha = std::isfinite(Alpha) && std::isfinite(GlowColor.a) ? std::clamp(GlowColor.a * Alpha, 0.0f, 1.0f) : 0.0f;
+	if(FinalAlpha <= 0.0f)
+		return;
+
+	const ColorRGBA Color = GlowColor.WithAlpha(FinalAlpha);
+	// 使用皮肤纯白距离场光晕遮罩（CQmSkinOutline::RenderGlow），避免经典黑描边贴图乘色变黑。
+	const auto &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
+	const bool SixupBodyValid = IsDrawableTextureAlive(Graphics(), Sixup.PartTexture(protocol7::SKINPART_BODY));
+	const bool SixBodyValid = IsDrawableTextureAlive(Graphics(), pInfo->m_CustomColoredSkin ? pInfo->m_ColorableRenderSkin.m_Body : pInfo->m_OriginalRenderSkin.m_Body);
+	if(SixupBodyValid)
+	{
+		const float AnimScale = pInfo->m_Size / 64.0f;
+		if(Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET])
+		{
+			for(int Front = 0; Front < 2; ++Front)
+			{
+				if(!HasTeePreviewLayer(pInfo->m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
+					continue;
+				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
+				Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET]->RenderGlow(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
+					FeetScale * (pInfo->m_Size / 2.1f), pFoot->m_Angle * pi * 2 + FeetAngle, Color, GlowRadius);
+			}
+		}
+		if(HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
+		{
+			for(int Part : {protocol7::SKINPART_DECORATION, protocol7::SKINPART_BODY})
+			{
+				if(Sixup.m_apQmSkinOutlines[Part])
+					Sixup.m_apQmSkinOutlines[Part]->RenderGlow(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale,
+						BodyScale * pInfo->m_Size, pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, GlowRadius);
+			}
+		}
+	}
+	else if(SixBodyValid)
+	{
+		const float TinyBodyScale = 0.7f;
+		const float TinyFeetScale = 0.85f;
+		const float SizeMultiplier = g_Config.m_QmTinyTeeSize / 100.0f;
+		bool TinyTee = g_Config.m_QmTinyTees != 0;
+		if(!m_LocalTeeRender && !g_Config.m_QmTinyTeesOthers)
+			TinyTee = false;
+
+		float AnimScale, BaseSize;
+		GetRenderTeeAnimScaleAndBaseSize(pInfo, AnimScale, BaseSize);
+		const auto &pFeetOutline = pInfo->m_OriginalRenderSkin.m_QmFeetOutline;
+		if(pFeetOutline)
+		{
+			const float FeetWidth = BaseSize * FeetScale.x * (TinyTee ? TinyFeetScale * SizeMultiplier : 1.0f);
+			const float FeetHeight = (BaseSize * 0.5f) * FeetScale.y * (TinyTee ? TinyFeetScale * SizeMultiplier : 1.0f);
+			for(int Front = 0; Front < 2; ++Front)
+			{
+				if(!HasTeePreviewLayer(pInfo->m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
+					continue;
+				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
+				pFeetOutline->RenderGlow(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
+					vec2(FeetWidth, FeetHeight), pFoot->m_Angle * pi * 2 + FeetAngle, Color, GlowRadius, Dir.x < 0 && pInfo->m_FeetFlipped);
+			}
+		}
+		if(pInfo->m_OriginalRenderSkin.m_QmBodyOutline && HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
+		{
+			const float BodyAnimScale = AnimScale * (TinyTee ? TinyBodyScale * SizeMultiplier : 1.0f);
+			const float BodyBaseSize = BaseSize * (TinyTee ? TinyBodyScale * SizeMultiplier : 1.0f);
+			float RenderBodyScale;
+			GetRenderTeeBodyScale(BodyBaseSize, RenderBodyScale);
+			pInfo->m_OriginalRenderSkin.m_QmBodyOutline->RenderGlow(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * BodyAnimScale,
+				BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, GlowRadius);
+		}
+	}
+
+	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
+	Graphics()->QuadsSetRotation(0);
+}
+
 void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
 {
 	vec2 Direction = Dir;
