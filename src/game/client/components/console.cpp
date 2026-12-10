@@ -43,7 +43,7 @@
 #include <game/localization.h>
 #include <game/version.h>
 
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 #include <SDL3/SDL_misc.h>
 #endif
 
@@ -1964,7 +1964,7 @@ void CGameConsole::OnRender()
 				LinkClickPos = ReleasePos;
 				LinkClickPress = pConsole->m_MousePress;
 			}
-#if !defined(CONF_PLATFORM_IOS) && !defined(CONF_PLATFORM_ANDROID)
+#if !defined(CONF_PLATFORM_IOS) && !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_HARMONYOS)
 			// 桌面端：在控制台面板下方按下并松开鼠标即关闭，排除拖拽滚动条与面板边框。
 			else if(m_ConsoleState == CONSOLE_OPEN && !pConsole->m_ScrollbarDragging &&
 				pConsole->m_MousePress.y > ConsoleHeight + 1.0f && ReleasePos.y > ConsoleHeight + 1.0f)
@@ -1976,7 +1976,7 @@ void CGameConsole::OnRender()
 		const bool ButtonReleased = WasMousePressed && !pConsole->m_MouseIsPress;
 		const bool MousePressedThisFrame = !WasMousePressed && pConsole->m_MouseIsPress;
 		const vec2 ButtonMousePosition = ButtonReleased ? pConsole->m_MouseRelease : GetMousePosition();
-#if defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_ANDROID)
+#if defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
 		// 手机没有键盘，必须给控制台一个可见的关闭入口；顶部留出一行画 X。
 		CUIRect CloseButtonBar, CloseButton;
 		Screen.HSplitTop(RowHeight, &CloseButtonBar, nullptr);
@@ -2524,7 +2524,7 @@ void CGameConsole::OnRender()
 					{
 #if defined(CONF_PLATFORM_ANDROID)
 						Opened = Client()->ViewLink(Url.c_str());
-#elif defined(CONF_PLATFORM_IOS)
+#elif defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 						Opened = SDL_OpenURL(Url.c_str());
 #else
 						Opened = str_startswith(Url.c_str(), "http://") ? os_open_link(Url.c_str()) != 0 : Client()->ViewLink(Url.c_str());

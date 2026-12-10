@@ -41,7 +41,7 @@ constexpr bool QmScrollRegionShouldRevealSelection(bool ReScrollSelection, bool 
 // 桌面仍以滚轮和滚动条为准，避免和列表内的拖拽交互（卡片排序、滑块）抢同一次按住。
 constexpr bool QmScrollRegionContentDragEnabled()
 {
-#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS) || defined(CONF_PLATFORM_HARMONYOS)
 	return true;
 #else
 	return false;
