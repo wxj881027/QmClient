@@ -3787,13 +3787,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 		std::array<CCommandBuffer::SVertex, 4> aVertices{};
 		aVertices[0].m_Pos = vec2(0.0f, 0.0f);
-		aVertices[0].m_Tex = vec2(0.0f, 0.0f);
+		// Vulkan 的背板捕获在 blit 里做了 Y 翻转（dst y=H..0），Metal 这里保持
+		// 同样的目标方向，后续共用采样代码才能在各后端得到一致的模糊背景。
+		aVertices[0].m_Tex = vec2(0.0f, 1.0f);
 		aVertices[1].m_Pos = vec2(static_cast<float>(Target.m_Width), 0.0f);
-		aVertices[1].m_Tex = vec2(1.0f, 0.0f);
+		aVertices[1].m_Tex = vec2(1.0f, 1.0f);
 		aVertices[2].m_Pos = vec2(static_cast<float>(Target.m_Width), static_cast<float>(Target.m_Height));
-		aVertices[2].m_Tex = vec2(1.0f, 1.0f);
+		aVertices[2].m_Tex = vec2(1.0f, 0.0f);
 		aVertices[3].m_Pos = vec2(0.0f, static_cast<float>(Target.m_Height));
-		aVertices[3].m_Tex = vec2(0.0f, 1.0f);
+		aVertices[3].m_Tex = vec2(0.0f, 0.0f);
 		for(CCommandBuffer::SVertex &Vertex : aVertices)
 			Vertex.m_Color = CCommandBuffer::SColor{255, 255, 255, 255};
 
