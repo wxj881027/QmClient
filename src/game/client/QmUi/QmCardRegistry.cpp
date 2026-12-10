@@ -228,7 +228,7 @@ namespace qm_card_registry
 			{"deck:tee-skin-options", "tee", false, "Skin options", "tee skin download options metadata", "Configure skin downloads and prefixes"},
 			{"deck:tee-skin-list", "tee", true, "Skin search", "tee skins search filter list favorite recent 最近 使用 皮肤 收藏", "Search, filter, and manage skins"},
 			{"deck:tee-skin-queue", "tee", false, "Skin queue", "tee skin queue rotation random preset interval", "Manage the skin rotation queue"},
-			{"deck:tee-glow", "tee", false, "Team tee glow", "tee team glow color rainbow spectate", "Color tee outlines by team for spectating"},
+			{"deck:tee-glow", "tee", false, "Team tee glow", "tee team glow color rainbow spectate 队伍 外发光 光晕 光环 组队 强度 大小", "Color tee outlines by team for spectating"},
 			{"qm:skin_appearance", "tee", false, "Tee appearance", "Tee外观 tee waiguan 皮肤描边 pifu miaobian skin outline 边缘 bianyuan 颜色 yanse 粗细 cuxi 透明度 toumingdu 锤中偷皮 chuizhong toupi hammer skin steal 胖皮肤 fat skins DDFat 皮肤前缀 skin prefix santa kitty 落水预览 drown water freeze visual", "Configure Tee appearance and skins"},
 			{"qm:skin_transition", "tee", false, "Skin animation", "皮肤动画 pifu donghua skin transition animation 换皮 huanpi 动画 donghua 类型 leixing 范围 fanwei 时长 shichang 缓动 huandong 强度 qiangdu", "Plays an animation whenever your skin changes, including skins stolen with the hammer."},
 			{"deck:tee7-editor", "tee7", true, "Skin", "tee sixup skin editor", "Edit individual Tee 7 skin parts"},

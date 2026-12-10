@@ -5,8 +5,40 @@
 #include <base/math.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
+
+// 解析 Tee 本体的基础发光色：0.7 与 0.6 分支隔离，未开自定义色时回落到皮肤主色 m_BloodColor。
+inline ColorRGBA QmResolveTeeBodyGlowColor(
+	bool SixupBodyValid,
+	bool SixupUseCustomColor,
+	ColorRGBA SixupBodyColor,
+	ColorRGBA SixupBloodColor,
+	bool CustomColoredSkin,
+	ColorRGBA BodyColor,
+	ColorRGBA BloodColor)
+{
+	if(SixupBodyValid)
+		return (SixupUseCustomColor ? SixupBodyColor : SixupBloodColor).WithAlpha(1.0f);
+	return (CustomColoredSkin ? BodyColor : BloodColor).WithAlpha(1.0f);
+}
+
+// 经典红蓝队模式（CTF / TDM）：按与 DDTeam 同档亮度的红/蓝阵营色上色，旁观者不发光。
+inline bool QmResolveTeamPlayTeeGlowColor(bool Enabled, bool Active, int PlayerTeam, int RedTeam, int BlueTeam, ColorRGBA &Color)
+{
+	if(!Enabled || !Active)
+		return false;
+	if(PlayerTeam == RedTeam)
+	{
+		Color = color_cast<ColorRGBA>(ColorHSLA(0.0f, 1.0f, 0.60f));
+		return true;
+	}
+	if(PlayerTeam == BlueTeam)
+	{
+		Color = color_cast<ColorRGBA>(ColorHSLA(215.0f / 360.0f, 1.0f, 0.60f));
+		return true;
+	}
+	return false;
+}
 
 // 颜色与强度独立；忽略旧选择器保存的零 alpha，兼容已有配置。
 inline bool QmResolveTeamTeeGlowColor(bool Enabled, bool Active, int Team, bool SuperTeam, int Mode, unsigned CustomColor, ColorRGBA TeeColor, ColorRGBA TeamColor, double Seconds, int ClientId, ColorRGBA &Color)
@@ -36,21 +68,32 @@ inline bool QmResolveTeamTeeGlowColor(bool Enabled, bool Active, int Team, bool 
 	return true;
 }
 
-struct SQmTeamTeeGlowLayer
+struct SQmTeamTeeGlowParams
 {
-	float m_Scale;
-	float m_Alpha;
+	int m_Radius = 0;
+	float m_Alpha = 0.0f;
 };
 
-// 固定三层；强度和尺寸只改变参数，不增加绘制次数。
-inline std::array<SQmTeamTeeGlowLayer, 3> QmTeamTeeGlowLayers(int Strength, int Size, float PlayerAlpha)
+// 强度与光晕半径完全独立；任一为 0 时直接跳过绘制，避免无效提交。
+inline SQmTeamTeeGlowParams QmResolveTeamTeeGlowParams(int Strength, int Size, float PlayerAlpha)
 {
-	const float Opacity = std::clamp(Strength, 0, 100) / 100.0f;
-	const float Radius = std::clamp(Size, 0, 100) / 100.0f;
+	const int ClampedStrength = std::clamp(Strength, 0, 100);
+	const int ClampedSize = std::clamp(Size, 0, 100);
 	const float Alpha = std::isfinite(PlayerAlpha) ? std::clamp(PlayerAlpha, 0.0f, 1.0f) : 0.0f;
-	return {{{1.0f + Radius * 0.60f, Alpha * Opacity * 0.30f},
-		{1.0f + Radius * 0.36f, Alpha * Opacity * 0.55f},
-		{1.0f + Radius * 0.14f, Alpha * Opacity * 0.85f}}};
+	if(ClampedStrength <= 0 || ClampedSize <= 0 || Alpha <= 0.0f)
+		return {};
+	const int Radius = std::clamp(static_cast<int>(std::lround(2.0f + (static_cast<float>(ClampedSize) / 100.0f) * 20.0f)), 2, 22);
+	const float GlowAlpha = Alpha * (static_cast<float>(ClampedStrength) / 100.0f) * 0.95f;
+	return {Radius, GlowAlpha};
+}
+
+// 敌对列表外发光使用固定的中等半径与高可读性不透明度。
+inline SQmTeamTeeGlowParams QmWarListTeeGlowParams(float PlayerAlpha)
+{
+	const float Alpha = std::isfinite(PlayerAlpha) ? std::clamp(PlayerAlpha, 0.0f, 1.0f) : 0.0f;
+	if(Alpha <= 0.0f)
+		return {};
+	return {8, Alpha * 0.80f};
 }
 
 #endif

@@ -82,45 +82,72 @@ TEST(QmTeamTeeGlow, RainbowIsDeterministicPeriodicAndChangesWithTimeAndPlayer)
 	EXPECT_NE(First, Other);
 }
 
-TEST(QmTeamTeeGlow, StrengthAndSizeAreIndependentWithFixedLayerCount)
+TEST(QmTeamTeeGlow, TeeBodyColorFallsBackToSkinBloodColorAndIsolatesSixup)
 {
-	const auto Default = QmTeamTeeGlowLayers(80, 40, 1.0f);
-	const auto Strong = QmTeamTeeGlowLayers(100, 40, 1.0f);
-	const auto Large = QmTeamTeeGlowLayers(80, 100, 1.0f);
-	const auto Hidden = QmTeamTeeGlowLayers(0, 100, 1.0f);
-	const auto NoRadius = QmTeamTeeGlowLayers(80, 0, 1.0f);
-	ASSERT_EQ(Default.size(), 3u);
-	for(size_t i = 0; i < Default.size(); ++i)
-	{
-		SCOPED_TRACE(i);
-		EXPECT_GT(Strong[i].m_Alpha, Default[i].m_Alpha);
-		EXPECT_FLOAT_EQ(Strong[i].m_Scale, Default[i].m_Scale);
-		EXPECT_GT(Large[i].m_Scale, Default[i].m_Scale);
-		EXPECT_FLOAT_EQ(Large[i].m_Alpha, Default[i].m_Alpha);
-		EXPECT_FLOAT_EQ(Hidden[i].m_Alpha, 0.0f);
-		EXPECT_FLOAT_EQ(NoRadius[i].m_Scale, 1.0f);
-	}
-	EXPECT_GT(Default[0].m_Scale, Default[1].m_Scale);
-	EXPECT_GT(Default[1].m_Scale, Default[2].m_Scale);
-	EXPECT_LT(Default[0].m_Alpha, Default[1].m_Alpha);
-	EXPECT_LT(Default[1].m_Alpha, Default[2].m_Alpha);
+	const ColorRGBA SixupBody(0.9f, 0.2f, 0.1f, 0.5f);
+	const ColorRGBA SixupBlood(0.1f, 0.8f, 0.3f, 0.5f);
+	const ColorRGBA SixBody(0.2f, 0.3f, 0.9f, 0.5f);
+	const ColorRGBA SixBlood(0.7f, 0.5f, 0.2f, 0.5f);
+
+	EXPECT_EQ(QmResolveTeeBodyGlowColor(false, false, SixupBody, SixupBlood, false, SixBody, SixBlood), SixBlood.WithAlpha(1.0f));
+	EXPECT_EQ(QmResolveTeeBodyGlowColor(false, false, SixupBody, SixupBlood, true, SixBody, SixBlood), SixBody.WithAlpha(1.0f));
+	EXPECT_EQ(QmResolveTeeBodyGlowColor(true, false, SixupBody, SixupBlood, true, SixBody, SixBlood), SixupBlood.WithAlpha(1.0f));
+	EXPECT_EQ(QmResolveTeeBodyGlowColor(true, true, SixupBody, SixupBlood, false, SixBody, SixBlood), SixupBody.WithAlpha(1.0f));
 }
 
-TEST(QmTeamTeeGlow, LayersClampInputsAndRespectPlayerTransparency)
+TEST(QmTeamTeeGlow, TeamPlayUsesRedAndBlueAndSkipsSpectators)
 {
-	const auto Max = QmTeamTeeGlowLayers(100, 100, 1.0f);
-	const auto Oversized = QmTeamTeeGlowLayers(300, 300, 2.0f);
-	const auto Half = QmTeamTeeGlowLayers(100, 100, 0.5f);
-	const auto Negative = QmTeamTeeGlowLayers(-1, -1, -1.0f);
-	const auto Invalid = QmTeamTeeGlowLayers(100, 100, std::numeric_limits<float>::quiet_NaN());
-	for(size_t i = 0; i < Max.size(); ++i)
-	{
-		SCOPED_TRACE(i);
-		EXPECT_FLOAT_EQ(Oversized[i].m_Alpha, Max[i].m_Alpha);
-		EXPECT_FLOAT_EQ(Oversized[i].m_Scale, Max[i].m_Scale);
-		EXPECT_FLOAT_EQ(Half[i].m_Alpha, Max[i].m_Alpha * 0.5f);
-		EXPECT_FLOAT_EQ(Negative[i].m_Alpha, 0.0f);
-		EXPECT_FLOAT_EQ(Negative[i].m_Scale, 1.0f);
-		EXPECT_FLOAT_EQ(Invalid[i].m_Alpha, 0.0f);
-	}
+	ColorRGBA Red, Blue, Spec;
+	ASSERT_TRUE(QmResolveTeamPlayTeeGlowColor(true, true, 0, 0, 1, Red));
+	ASSERT_TRUE(QmResolveTeamPlayTeeGlowColor(true, true, 1, 0, 1, Blue));
+	EXPECT_GT(Red.r, Red.b);
+	EXPECT_GT(Blue.b, Blue.r);
+	EXPECT_FALSE(QmResolveTeamPlayTeeGlowColor(true, true, -1, 0, 1, Spec));
+	EXPECT_FALSE(QmResolveTeamPlayTeeGlowColor(false, true, 0, 0, 1, Spec));
+	EXPECT_FALSE(QmResolveTeamPlayTeeGlowColor(true, false, 1, 0, 1, Spec));
+}
+
+TEST(QmTeamTeeGlow, StrengthAndSizeAreIndependentAndSkipZeroParams)
+{
+	const auto Default = QmResolveTeamTeeGlowParams(80, 40, 1.0f);
+	const auto Strong = QmResolveTeamTeeGlowParams(100, 40, 1.0f);
+	const auto Large = QmResolveTeamTeeGlowParams(80, 100, 1.0f);
+	const auto HiddenStrength = QmResolveTeamTeeGlowParams(0, 100, 1.0f);
+	const auto HiddenSize = QmResolveTeamTeeGlowParams(80, 0, 1.0f);
+
+	EXPECT_GT(Default.m_Radius, 0);
+	EXPECT_GT(Default.m_Alpha, 0.0f);
+	EXPECT_GT(Strong.m_Alpha, Default.m_Alpha);
+	EXPECT_EQ(Strong.m_Radius, Default.m_Radius);
+	EXPECT_GT(Large.m_Radius, Default.m_Radius);
+	EXPECT_FLOAT_EQ(Large.m_Alpha, Default.m_Alpha);
+	EXPECT_EQ(HiddenStrength.m_Radius, 0);
+	EXPECT_FLOAT_EQ(HiddenStrength.m_Alpha, 0.0f);
+	EXPECT_EQ(HiddenSize.m_Radius, 0);
+	EXPECT_FLOAT_EQ(HiddenSize.m_Alpha, 0.0f);
+}
+
+TEST(QmTeamTeeGlow, ParamsClampInputsAndRespectPlayerTransparency)
+{
+	const auto Max = QmResolveTeamTeeGlowParams(100, 100, 1.0f);
+	const auto Oversized = QmResolveTeamTeeGlowParams(300, 300, 2.0f);
+	const auto Half = QmResolveTeamTeeGlowParams(100, 100, 0.5f);
+	const auto Negative = QmResolveTeamTeeGlowParams(-1, -1, -1.0f);
+	const auto Invalid = QmResolveTeamTeeGlowParams(100, 100, std::numeric_limits<float>::quiet_NaN());
+	EXPECT_FLOAT_EQ(Oversized.m_Alpha, Max.m_Alpha);
+	EXPECT_EQ(Oversized.m_Radius, Max.m_Radius);
+	EXPECT_FLOAT_EQ(Half.m_Alpha, Max.m_Alpha * 0.5f);
+	EXPECT_EQ(Half.m_Radius, Max.m_Radius);
+	EXPECT_EQ(Negative.m_Radius, 0);
+	EXPECT_FLOAT_EQ(Negative.m_Alpha, 0.0f);
+	EXPECT_EQ(Invalid.m_Radius, 0);
+	EXPECT_FLOAT_EQ(Invalid.m_Alpha, 0.0f);
+
+	const auto WarListFull = QmWarListTeeGlowParams(1.0f);
+	const auto WarListHalf = QmWarListTeeGlowParams(0.5f);
+	const auto WarListZero = QmWarListTeeGlowParams(0.0f);
+	EXPECT_GT(WarListFull.m_Radius, 0);
+	EXPECT_FLOAT_EQ(WarListHalf.m_Alpha, WarListFull.m_Alpha * 0.5f);
+	EXPECT_EQ(WarListZero.m_Radius, 0);
+	EXPECT_FLOAT_EQ(WarListZero.m_Alpha, 0.0f);
 }
