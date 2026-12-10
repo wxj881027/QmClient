@@ -641,25 +641,16 @@ bool CBindWheel::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 bool CBindWheel::OnInput(const IInput::CEvent &Event)
 {
-	if(!IsActive())
+	if(!m_State.CapturesMousePress(Event))
 		return false;
-	// 释放事件必须继续下发，触发键的 "-bindmenu" 才能到达按键系统。
-	if(Event.m_Flags & IInput::FLAG_RELEASE)
-		return false;
-	// 按下事件不能在这里截断：绑定分发位于输入栈末尾，吞掉它会让同一帧的
-	// "+emote" 等浮层按键完全收不到按下。游戏操作由 Controls::SnapInput
-	// 在 BindWheel::IsActive() 时统一归零并标记 PLAYERFLAG_IN_MENU。
-	if(Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN)
+
+	if((Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN) && ActiveLayout() == EQmBindWheelLayout::LIST)
 	{
-		if(ActiveLayout() == EQmBindWheelLayout::LIST)
-		{
-			const int Direction = Event.m_Key == KEY_MOUSE_WHEEL_UP ? -1 : 1;
-			m_ListScroll = std::max(0, m_ListScroll + Direction * ui_token::bind_menu::PANEL_SCROLL_ROWS_PER_STEP);
-			ClampListScroll();
-		}
-		return true;
+		const int Direction = Event.m_Key == KEY_MOUSE_WHEEL_UP ? -1 : 1;
+		m_ListScroll = std::max(0, m_ListScroll + Direction * ui_token::bind_menu::PANEL_SCROLL_ROWS_PER_STEP);
+		ClampListScroll();
 	}
-	return false;
+	return true;
 }
 
 void CBindWheel::OpenMenu(qm_bind_menu::EMenu Menu)
