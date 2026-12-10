@@ -1385,6 +1385,7 @@ void CClient::SetState(EClientState State)
 
 	if(State == IClient::STATE_ONLINE)
 	{
+		m_QmJoinWatchdog.OnOnline();
 		const NETADDR *pServerAddr = ServerAddress();
 		dbg_assert(pServerAddr != nullptr, "online state requires server address");
 		const bool Registered = m_ServerBrowser.IsRegistered(*pServerAddr);
@@ -1603,8 +1604,10 @@ void CClient::Connect(const char *pAddress, const char *pPassword)
 	ConnectInternal(pAddress, pPassword);
 }
 
-void CClient::ConnectInternal(const char *pAddress, const char *pPassword)
+void CClient::ConnectInternal(const char *pAddress, const char *pPassword, bool IsJoinWatchdogRetry)
 {
+	if(!IsJoinWatchdogRetry)
+		m_QmJoinWatchdog.Reset();
 	// Disconnect will not change the state if we are already quitting/restarting
 	if(m_State == IClient::STATE_QUITTING || m_State == IClient::STATE_RESTARTING)
 		return;
@@ -1820,6 +1823,7 @@ void CClient::DisconnectWithReason(const char *pReason)
 
 void CClient::Disconnect()
 {
+	m_QmJoinWatchdog.Reset();
 	if(GameClient())
 		GameClient()->NotifyManualDisconnect();
 	if(m_State == STATE_OFFLINE)
@@ -4823,6 +4827,44 @@ void CClient::UpdateUpstreamRedundancy()
 	}
 }
 
+void CClient::UpdateQmJoinWatchdog()
+{
+	const bool LoadingInitial = State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::ELoadingStateDetail::INITIAL;
+	const EQmJoinWatchdogAction Action = m_QmJoinWatchdog.Update(
+		LoadingInitial, time_get(), time_freq(), g_Config.m_QmJoinWatchdog != 0,
+		g_Config.m_QmJoinWatchdogTimeoutMs, g_Config.m_QmJoinWatchdogMaxRetries);
+	if(Action == EQmJoinWatchdogAction::NONE)
+		return;
+
+	const int64_t Now = time_get();
+	const int64_t LoadingMs = (Now - StateStartTime()) * 1000 / time_freq();
+	const NETADDR *pServer = m_aNetClient[CONN_MAIN].ServerAddress();
+	char aServer[NETADDR_MAXSTRSIZE] = "";
+	if(pServer != nullptr)
+		net_addr_str(pServer, aServer, sizeof(aServer), true);
+	char aBuf[640];
+	str_format(aBuf, sizeof(aBuf),
+		"join watchdog action=%s connect='%s' server='%s' loading_ms=%lld retries=%d/%d net_state=%d rtt_ms=%d pending_resends=%d packet_loss=%.1f%% caps_recv=%d caps_sent=%d",
+		Action == EQmJoinWatchdogAction::RETRY ? "retry" : "abort",
+		m_aConnectAddressStr, aServer, (long long)LoadingMs, m_QmJoinWatchdog.Retries(),
+		g_Config.m_QmJoinWatchdogMaxRetries, m_aNetClient[CONN_MAIN].State(), (int)PingMs(),
+		m_aNetClient[CONN_MAIN].PendingResendCount(),
+		m_aNetClient[CONN_MAIN].PacketLoss(), (int)m_CanReceiveServerCapabilities, (int)m_ServerSentCapabilities);
+	log_warn("client/network", "%s", aBuf);
+	if(m_pConsole != nullptr)
+	{
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client/network", aBuf,
+			Action == EQmJoinWatchdogAction::RETRY ? gs_ClientNetworkPrintColor : gs_ClientNetworkErrPrintColor);
+	}
+
+	if(Action == EQmJoinWatchdogAction::ABORT || m_aConnectAddressStr[0] == '\0')
+	{
+		DisconnectWithReason("Server did not send map info");
+		return;
+	}
+	ConnectInternal(m_aConnectAddressStr, m_aPassword[0] != '\0' ? m_aPassword : nullptr, true);
+}
+
 void CClient::Update()
 {
 	m_QmPerfLastSnapshotPredictMs = 0.0;
@@ -5368,6 +5410,8 @@ void CClient::Update()
 			ConnectInternal(m_aConnectAddressStr);
 		m_ReconnectTime = 0;
 	}
+
+	UpdateQmJoinWatchdog();
 }
 
 void CClient::RegisterInterfaces()

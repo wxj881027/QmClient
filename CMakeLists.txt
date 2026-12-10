@@ -2933,6 +2933,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   qm_legacy_config.cpp
   qm_default_profile.h
   qm_loading_frame_budget.h
+  qm_join_watchdog.h
   qm_legacy_config.h
   qm_legacy_config_aliases.h
   qm_storage_layout.cpp
@@ -5303,6 +5304,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/client_snapshot_ticks_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
+    src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp
     src/test/unit/engine/unpacker_boundary_test.cpp
