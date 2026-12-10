@@ -858,6 +858,15 @@ namespace VoiceUtils
 		       VoiceContainsNoCase(pError, "not permitted") ||
 		       VoiceContainsNoCase(pError, "not authorized") ||
 		       VoiceContainsNoCase(pError, "microphone access") ||
+		       VoiceContainsNoCase(pError, "microphone permission") ||
+		       VoiceContainsNoCase(pError, "recording permission") ||
+		       VoiceContainsNoCase(pError, "record permission") ||
+		       VoiceContainsNoCase(pError, "input permission") ||
+		       VoiceContainsNoCase(pError, "record_audio") ||
+		       // iOS/AVAudioSession 拒绝麦克风时通常只给出 OSStatus，不再附带文案。
+		       VoiceContainsNoCase(pError, "avaudiosession") ||
+		       VoiceContainsNoCase(pError, "com.apple.coreaudio.avfaudio") ||
+		       VoiceContainsNoCase(pError, "561145187") ||
 		       VoiceContainsNoCase(pError, "privacy") ||
 		       VoiceContainsNoCase(pError, "kAudioHardwareNotPermittedError");
 	}

@@ -14,6 +14,11 @@ enum class EQmUiFormFactor
 // 手机横屏短边；折叠屏展开、平板和 iPad 则进入按宽度自适应的平板布局。
 inline constexpr int QM_UI_TABLET_MIN_SHORT_SIDE = 600;
 
+// 形态切换迟滞：折叠屏半展开或桌面窗口拖拽时短边会在阈值附近抖动，
+// 进入平板要跨过 640，退回手机要跌破 560，避免每帧反复切换布局与字号。
+inline constexpr int QM_UI_TABLET_ENTER_SHORT_SIDE = 640;
+inline constexpr int QM_UI_TABLET_EXIT_SHORT_SIDE = 560;
+
 inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int Width, int Height)
 {
 	if(!MobilePlatform)
@@ -25,16 +30,27 @@ inline constexpr EQmUiFormFactor QmUiResolveFormFactor(bool MobilePlatform, int 
 	return ShortSide >= QM_UI_TABLET_MIN_SHORT_SIDE ? EQmUiFormFactor::TABLET : EQmUiFormFactor::PHONE;
 }
 
+inline constexpr EQmUiFormFactor QmUiApplyFormFactorHysteresis(int ShortSide, EQmUiFormFactor Current)
+{
+	if(ShortSide <= 0)
+		return Current;
+	if(Current == EQmUiFormFactor::TABLET)
+		return ShortSide > QM_UI_TABLET_EXIT_SHORT_SIDE ? EQmUiFormFactor::TABLET : EQmUiFormFactor::PHONE;
+	return ShortSide >= QM_UI_TABLET_ENTER_SHORT_SIDE ? EQmUiFormFactor::TABLET : EQmUiFormFactor::PHONE;
+}
+
 // Android/鸿蒙窗口尺寸是物理像素，iOS 是逻辑点；先按 SDL 显示缩放折算成
 // 逻辑短边，避免 1080p 手机被 600 阈值误判为平板。缩放无效时保持原尺寸。
-inline EQmUiFormFactor QmUiResolveFormFactorForDisplay(bool MobilePlatform, int Width, int Height, float DisplayScale)
+inline int QmUiLogicalShortSide(int Width, int Height, float DisplayScale)
 {
 	if(DisplayScale > 0.0f && DisplayScale != 1.0f)
 	{
 		Width = static_cast<int>(Width / DisplayScale + 0.5f);
 		Height = static_cast<int>(Height / DisplayScale + 0.5f);
 	}
-	return QmUiResolveFormFactor(MobilePlatform, Width, Height);
+	if(Width <= 0 || Height <= 0)
+		return 0;
+	return Width < Height ? Width : Height;
 }
 
 // 供 CUi 每帧根据窗口逻辑尺寸刷新。使用内联静态量是为了让只链接 UI 组件的
@@ -57,6 +73,17 @@ inline EQmUiFormFactor QmUiFormFactor()
 inline void QmUiSetFormFactor(EQmUiFormFactor FormFactor)
 {
 	QmUiFormFactorStorage() = FormFactor;
+}
+
+// 实时路径：读取上一帧形态做迟滞，ui.cpp 每帧调用后写回结果。
+inline EQmUiFormFactor QmUiResolveFormFactorForDisplay(bool MobilePlatform, int Width, int Height, float DisplayScale)
+{
+	if(!MobilePlatform)
+		return EQmUiFormFactor::DESKTOP;
+	const int ShortSide = QmUiLogicalShortSide(Width, Height, DisplayScale);
+	if(ShortSide <= 0)
+		return QmUiFormFactor() == EQmUiFormFactor::DESKTOP ? EQmUiFormFactor::PHONE : QmUiFormFactor();
+	return QmUiApplyFormFactorHysteresis(ShortSide, QmUiFormFactor());
 }
 
 inline bool QmUiMobilePlatform()
