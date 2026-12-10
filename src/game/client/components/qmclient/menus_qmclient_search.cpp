@@ -378,15 +378,9 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			return;
 		const vec2 MascotCenter = MascotRect.Center() + vec2(0.0f, -MascotRect.h * 0.12f);
 		const vec2 MouseDelta = Ui()->MousePos() - MascotCenter;
-		const float MouseDistance = length(MouseDelta);
-		const bool NearCursor = MouseDistance < MascotRect.h * ui_token::global_search::MASCOT_LOOK_RADIUS_RATIO;
-		vec2 LookDirection(1.0f, 0.0f);
-		if(MouseDistance > 0.001f)
-		{
-			vec2 RawDirection = MouseDelta / MouseDistance;
-			RawDirection.x = std::max(RawDirection.x, 0.05f);
-			LookDirection = normalize(RawDirection);
-		}
+		const float LookRadius = MascotRect.h * ui_token::global_search::MASCOT_LOOK_RADIUS_RATIO;
+		const bool NearCursor = dot(MouseDelta, MouseDelta) < LookRadius * LookRadius;
+		const vec2 LookDirection = qm_search_mascot::ResolveLookDirection(MouseDelta);
 		const float LeanTarget = NearCursor ? std::clamp(MouseDelta.x / (MascotRect.w * 1.6f), -1.0f, 1.0f) : 0.0f;
 		const bool MotionEnabled = g_Config.m_QmUiMotionLevel > 0;
 		bool Poked = false;
@@ -413,7 +407,8 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 
 		const char *pTip = qm_search_mascot::TIPS[std::clamp(m_GlobalSearchTipIndex, 0, qm_search_mascot::NUM_TIPS - 1)];
 		const float TipFontSize = SmallSize;
-		const vec2 TipTextSize(TextRender()->TextWidth(TipFontSize, pTip), TextRender()->TextBoundingBox(TipFontSize, pTip).m_H);
+		const STextBoundingBox TipBounds = TextRender()->TextBoundingBox(TipFontSize, pTip, -1, -1.0f, 0.0f, TEXTFLAG_DISALLOW_NEWLINE);
+		const vec2 TipTextSize(TipBounds.m_W, TipBounds.m_H);
 		const auto BubbleStyle = qm_chat_bubble::EStyle::COMIC;
 		const auto NaturalBubble = qm_chat_bubble::Layout(vec2(0.0f, 0.0f), TipTextSize, TipFontSize, 1.0f, BubbleStyle);
 		const vec2 BubbleAnchor = qm_search_mascot::ResolveBubbleAnchor(Page.m_ContentViewport, MascotRect, NaturalBubble.m_Size, NaturalBubble.m_TailHeight, UiScale);
@@ -424,7 +419,9 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 						 BubbleRect.x + BubbleRect.w > AnimatedBarRect.x &&
 						 BubbleRect.y < AnimatedBarRect.y + AnimatedBarRect.h + FieldGap &&
 						 BubbleRect.y + BubbleRect.h > AnimatedBarRect.y - FieldGap;
-		const bool BubbleTooWide = Bubble.m_Size.x > ui_token::global_search::MASCOT_BUBBLE_MAX_WIDTH * std::max(UiScale, 0.1f);
+		const float MaxBubbleWidth = std::min(Page.m_ContentViewport.w,
+			ui_token::global_search::MASCOT_BUBBLE_MAX_WIDTH * std::max(UiScale, 0.1f));
+		const bool BubbleTooWide = Bubble.m_Size.x > MaxBubbleWidth;
 		if(BubbleOverlapsField || BubbleTooWide)
 			return;
 
@@ -433,8 +430,9 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		qm_chat_bubble::Render(Graphics(), Bubble, BubbleColors);
 		CTextCursor BubbleCursor;
 		BubbleCursor.m_FontSize = TipFontSize;
-		BubbleCursor.m_LineWidth = TipTextSize.x + 1.0f;
-		BubbleCursor.m_Flags = TEXTFLAG_RENDER;
+		// 气泡按单行测量，绘制也使用自然宽度，避免 fallback 字形把末尾挤到下一行。
+		BubbleCursor.m_LineWidth = -1.0f;
+		BubbleCursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_DISALLOW_NEWLINE;
 		BubbleCursor.SetPosition(Bubble.m_TextPosition);
 		qm_chat_bubble::RenderText(TextRender(), BubbleCursor, pTip, BubbleColors.m_Text,
 			TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(BubbleColors.m_Text.a));

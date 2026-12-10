@@ -972,16 +972,16 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	{
 		const SPreviewOverlay &Overlay = aOverlays[OverlayIndex];
 		const int FreezeEnd = Overlay.m_DeepFrozen ? -1 : (Overlay.m_Frozen ? 1 : 0);
-		const EFreezeOverlay Effect = FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars);
+		const SFreezeOverlay Effect = FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars);
 		const float Scale = Overlay.m_Size / 64.0f;
 		constexpr int CountdownSeconds = 3;
 		const double Elapsed = std::fmod(NowSeconds, CountdownSeconds);
-		if(Effect == EFreezeOverlay::BAR)
+		if(Effect.m_Bar)
 		{
 			const float Progress = 1.0f - (float)(Elapsed / CountdownSeconds);
 			GameClient()->m_FreezeBars.RenderBarAt(Overlay.m_TeePos, Progress, FreezeAlpha, Scale);
 		}
-		else if(Effect == EFreezeOverlay::STARS)
+		if(Effect.m_Stars)
 		{
 			const int64_t Burst = (int64_t)std::floor(NowSeconds);
 			const int Amount = FreezeStarAmount(FreezeEnd, CountdownSeconds - (int)Elapsed, 1);

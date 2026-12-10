@@ -1,61 +1,124 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SELF_KILL_PROTECTION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SELF_KILL_PROTECTION_H
 
-#include <base/types.h>
+#include <base/vmath.h>
+
+#include <engine/client/enums.h>
+
+#include <array>
+#include <chrono>
+#include <optional>
 
 // 自杀保护的状态机。
 //
-// 语义：默认不拦截，只拦客户端主动发起的 K 键 / kill 命令；服务端命令不受影响。
-// 拦截状态只在玩家自己按下绑定键（qm_self_kill_off / qm_self_kill_on）或
-// 在设置卡里勾选后成立，不会"自己打开"。
-//
-// "开局 N 分钟后自动开启"是可选项，默认关闭（DelaySeconds = 0 = 永不自动开启）。
-// 自动开启只改本局的运行时状态，不写回配置：否则一次触发会留在存档里，
-// 下一次启动就变成"莫名其妙自己开着"。配置只记录玩家的意图（键位、默认状态、延迟）。
+// 默认关闭。启用后也要等本次跑图过了起点才拦截本地 kill。
+// 进图后的自动开启只影响本局；主 Tee 和分身各自记录是否过了起点。
 class CQmSelfKillProtection
 {
 public:
-	// 读取配置与开局状态。Enabled 是配置里的默认状态，DelaySeconds 是自动开启延迟。
-	// 配置值本身变了（玩家在设置卡或控制台改了）就当作一次手动开关立即生效，
-	// 对局中改也照做；只有"配置没变"时才靠 BeginRound 取默认值。
-	void Configure(bool Enabled, int DelaySeconds)
+	struct SRaceObservation
+	{
+		int m_ClientId;
+		int m_Tick;
+		std::optional<vec2> m_Position;
+		bool m_Paused;
+		bool m_ServerStarted;
+	};
+
+	// 次数为零时保持锁定，直到玩家关闭保护。
+	void Configure(bool Enabled, int DelaySeconds, int PressesToConfirm = 0)
 	{
 		m_AutoDelaySeconds = DelaySeconds > 0 ? DelaySeconds : 0;
-		if(Enabled != m_ConfiguredEnabled)
+		if(PressesToConfirm != m_PressesToConfirm)
 		{
-			m_ConfiguredEnabled = Enabled;
-			m_Blocking = Enabled;
+			m_PressesToConfirm = PressesToConfirm;
+			ResetPresses();
+		}
+		if(Enabled != m_ConfiguredEnabled || !m_RoundActive)
+			SetEnabled(Enabled);
+		m_ConfiguredEnabled = Enabled;
+	}
+
+	void BeginRound() { ResetRound(true); }
+	void EndRound() { ResetRound(false); }
+
+	void SetEnabled(bool Enabled)
+	{
+		if(m_Enabled != Enabled)
+			ResetPresses();
+		m_Enabled = Enabled;
+	}
+
+	bool Enabled() const { return m_Enabled; }
+
+	void ResetPresses() { m_Confirmation = {}; }
+
+	void ResetRace(int Connection)
+	{
+		SRunner &Runner = m_aRunners[Connection];
+		if(Runner.m_Started && m_Confirmation.Targets(Connection))
+			ResetPresses();
+		Runner = {};
+	}
+
+	template<typename FIsStartLine>
+	void ObserveRace(int Connection, const SRaceObservation &Observation, FIsStartLine &&IsStartLine)
+	{
+		SRunner &Runner = m_aRunners[Connection];
+		if(Runner.m_ClientId == Observation.m_ClientId && Runner.m_Tick == Observation.m_Tick)
+			return;
+		if(Runner.m_ClientId != Observation.m_ClientId || Runner.m_Tick > Observation.m_Tick ||
+			(!Observation.m_Position && !Observation.m_Paused))
+			ResetRace(Connection);
+
+		Runner.m_ClientId = Observation.m_ClientId;
+		Runner.m_Tick = Observation.m_Tick;
+		if(Observation.m_Paused || !Observation.m_Position)
+		{
+			Runner.m_Position.reset();
 			return;
 		}
-		m_ConfiguredEnabled = Enabled;
-		if(!m_RoundActive)
-			m_Blocking = Enabled;
+
+		const vec2 Pos = *Observation.m_Position;
+		if(!Runner.m_Started &&
+			(Observation.m_ServerStarted || (Runner.m_Position && *Runner.m_Position != Pos && IsStartLine(*Runner.m_Position, Pos))) &&
+			!IsStartLine(Pos, Pos))
+		{
+			Runner.m_Started = true;
+			if(m_Confirmation.Targets(Connection))
+				ResetPresses();
+		}
+		Runner.m_Position = Pos;
 	}
 
-	// 进入一局：本局状态回到配置默认值，自动开启重新计时。
-	void BeginRound()
+	bool BlocksKill(int Connection, bool CopyMoves, std::chrono::nanoseconds Now)
 	{
-		m_RoundActive = true;
-		m_RoundSeconds = 0.0f;
-		m_AutoFiredThisRound = false;
-		m_Blocking = m_ConfiguredEnabled;
+		const bool Started = m_aRunners[Connection].m_Started || (CopyMoves && m_aRunners[!Connection].m_Started);
+		if(!m_RoundActive || !m_Enabled || !Started)
+		{
+			ResetPresses();
+			return false;
+		}
+		if(m_PressesToConfirm == 0)
+			return true;
+
+		if(m_Confirmation.m_Connection != Connection || m_Confirmation.m_CopyMoves != CopyMoves)
+			m_Confirmation = {Connection, CopyMoves};
+		if(const auto LastPress = m_Confirmation.m_LastPress)
+		{
+			// 一次输入可能执行多个 kill 命令，同一帧只算一次。
+			if(Now == *LastPress)
+				return true;
+			if(Now < *LastPress || Now - *LastPress > std::chrono::milliseconds(500))
+				m_Confirmation.m_Count = 0;
+		}
+		m_Confirmation.m_LastPress = Now;
+		if(++m_Confirmation.m_Count < m_PressesToConfirm)
+			return true;
+
+		m_Confirmation.m_Count = 0;
+		return false;
 	}
-
-	// 离开对局 / 切换服务器：回到配置默认值并停止计时。
-	void EndRound()
-	{
-		m_RoundActive = false;
-		m_RoundSeconds = 0.0f;
-		m_AutoFiredThisRound = false;
-		m_Blocking = m_ConfiguredEnabled;
-	}
-
-	// 玩家手动开关：写运行时状态（并按需写回配置由调用方处理）。
-	void SetEnabled(bool Enabled) { m_Blocking = Enabled; }
-	bool Enabled() const { return m_Blocking; }
-
-	// 是否拦截客户端的自杀请求。
-	bool BlocksKill() const { return m_Blocking; }
 
 	// 每帧推进；返回 true 表示这一帧刚好自动开启，调用方据此回显提示。
 	// 本局只触发一次：之后玩家手动关掉，不会被同一次延迟再打开。
@@ -69,8 +132,8 @@ public:
 			return false;
 		m_AutoFiredThisRound = true;
 		// 已经开着就不再重复回显，但延迟仍然算用掉。
-		const bool Changed = !m_Blocking;
-		m_Blocking = true;
+		const bool Changed = !m_Enabled;
+		SetEnabled(true);
 		return Changed;
 	}
 
@@ -87,12 +150,43 @@ public:
 	bool AutoEnableScheduled() const { return m_AutoDelaySeconds > 0 && !m_AutoFiredThisRound; }
 
 private:
+	void ResetRound(bool InRound)
+	{
+		m_RoundActive = InRound;
+		m_RoundSeconds = 0.0f;
+		m_AutoFiredThisRound = false;
+		m_Enabled = m_ConfiguredEnabled;
+		m_aRunners = {};
+		ResetPresses();
+	}
+
+	struct SRunner
+	{
+		int m_ClientId = -1;
+		int m_Tick = -1;
+		std::optional<vec2> m_Position;
+		bool m_Started = false;
+	};
+
+	struct SConfirmation
+	{
+		int m_Connection = -1;
+		bool m_CopyMoves = false;
+		int m_Count = 0;
+		std::optional<std::chrono::nanoseconds> m_LastPress{};
+
+		bool Targets(int Connection) const { return m_Connection == Connection || m_CopyMoves; }
+	};
+
 	bool m_ConfiguredEnabled = false;
 	int m_AutoDelaySeconds = 0;
 	bool m_RoundActive = false;
-	bool m_Blocking = false;
+	bool m_Enabled = false;
 	float m_RoundSeconds = 0.0f;
 	bool m_AutoFiredThisRound = false;
+	int m_PressesToConfirm = 0;
+	std::array<SRunner, NUM_DUMMIES> m_aRunners{};
+	SConfirmation m_Confirmation;
 };
 
 #endif

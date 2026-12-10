@@ -83,7 +83,7 @@ void CDamageInd::OnRender()
 	int aFreezeStarAmount[MAX_CLIENTS]{};
 	int64_t aFreezeBurst[MAX_CLIENTS];
 	std::fill_n(aFreezeBurst, MAX_CLIENTS, -1);
-	if(g_Config.m_ClShowFreezeBars && g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
+	if(g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 		for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
@@ -96,7 +96,7 @@ void CDamageInd::OnRender()
 				continue;
 
 			const int FreezeEnd = InPractice ? pPracticeCore->m_FreezeEnd : Character.m_ExtendedData.m_FreezeEnd;
-			if(FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars) != EFreezeOverlay::STARS ||
+			if(!FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Stars ||
 				(FreezeEnd >= 0 && FreezeEnd <= Tick))
 				continue;
 

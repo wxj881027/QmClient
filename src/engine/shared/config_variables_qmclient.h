@@ -335,10 +335,10 @@ MACRO_CONFIG_INT(QmSpeedupReverseAlpha, qm_speedup_reverse_alpha, 85, 0, 100, CF
 // Enhanced Laser Effects (Glow + Pulse) / 增强激光效果（辉光+脉冲）
 MACRO_CONFIG_INT(QmLaserEnhanced, qm_laser_enhanced, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable enhanced laser effect (glow + pulse animation)")
 MACRO_CONFIG_INT(QmLaserStyle, qm_laser_style, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser style")
-MACRO_CONFIG_INT(QmLaserGlowIntensity, qm_laser_glow_intensity, 65, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser glow intensity (0-100)")
+MACRO_CONFIG_INT(QmLaserGlowIntensity, qm_laser_glow_intensity, 40, 0, 80, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser glow intensity (0-80)")
 MACRO_CONFIG_INT(QmLaserPulseSpeed, qm_laser_pulse_speed, 100, 10, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pulse animation speed (percentage, 100=normal)")
 MACRO_CONFIG_INT(QmLaserPulseAmplitude, qm_laser_pulse_amplitude, 40, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pulse Amplitude (0-100)")
-MACRO_CONFIG_INT(QmLaserSize, qm_laser_size, 100, 50, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Size/Thickness (percentage, 100=default)")
+MACRO_CONFIG_INT(QmLaserSize, qm_laser_size, 100, 50, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Size/Thickness (percentage, 100=default)")
 MACRO_CONFIG_INT(QmLaserRoundCaps, qm_laser_round_caps, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Rounded Ends (0=square, 1=round)")
 MACRO_CONFIG_INT(QmLaserAlpha, qm_laser_alpha, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Laser Opacity (0=transparent, 100=opaque)")
 
@@ -1117,7 +1117,9 @@ MACRO_CONFIG_INT(QmPoseCaptureMaxMegapixels, qm_pose_capture_max_megapixels, 40,
 // Self-kill protection / 自杀保护 - 仅拦截客户端主动自杀（K 键 / kill 命令），服务端命令不受影响。
 // 默认关闭：需要玩家自己按下绑定键（qm_self_kill_off / qm_self_kill_on）或设置卡开关才会拦截，
 // 不会"自己打开"。
-MACRO_CONFIG_INT(QmSelfKillEnabled, qm_self_kill_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.")
+MACRO_CONFIG_INT(QmSelfKillEnabled, qm_self_kill_enabled, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.")
+MACRO_CONFIG_INT(QmSelfKillMode, qm_self_kill_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Self-kill protection mode (0 = locked, 1 = repeated presses)")
+MACRO_CONFIG_INT(QmSelfKillPressCount, qm_self_kill_press_count, 3, 2, 10, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Presses needed to confirm a kill (at most 0.5 seconds between presses)")
 // 进图后自动开启保护的延迟（分钟）。0 = 不自动开启，保持配置里的默认状态。
 // 自动开启只改本局运行时状态，不写回 qm_self_kill_enabled。
 MACRO_CONFIG_INT(QmSelfKillAutoDelay, qm_self_kill_auto_delay, 0, 0, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-enable self-kill protection this many minutes after joining a game (0 = never)")

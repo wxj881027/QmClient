@@ -284,17 +284,11 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_FreezeBarAlphaId, &Row, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, &Label);
 			RenderQmSettingsSliderWithValueInput(&s_FreezeBarAlphaId, Control, &g_Config.m_ClFreezeBarsAlphaInsideFreeze, 0, 100, "%", PrewarmOnly);
 		}
-		if(Flow.Control("tee-freeze-stars", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-		{
-			if(DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_ClFreezeStars, "tee-freeze-stars", Localize("Freeze stars"), g_Config.m_ClFreezeStars, &Row, SLabelProperties{}, true, BodySize))
-			{
-				g_Config.m_ClFreezeStars ^= 1;
-				if(g_Config.m_ClFreezeStars)
-					SetSettingsTeeDrownPreviewFrozen(true);
-			}
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_ClFreezeStars, &Row, &g_Config.m_ClFreezeStars, &Row);
-		}
 	}
+
+	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_ClFreezeStars, "tee-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars) &&
+		g_Config.m_ClFreezeStars != 0 && Flow.Input() && !Ui()->RenderOnly())
+		SetSettingsTeeDrownPreviewFrozen(true);
 }
 
 void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)

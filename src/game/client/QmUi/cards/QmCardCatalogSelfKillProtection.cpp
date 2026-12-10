@@ -9,24 +9,22 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
-// 自杀保护独立卡片（qm:self_kill_protection）：开关 + 绑定行 + 自动开启延迟。
-// 状态本体是 qm_self_kill_enabled（默认关闭），可用卡内开关或绑定命令
-// qm_self_kill_off / qm_self_kill_on 手动切换（带 Echo 回显）。
-// 自动开启是可选项：默认 0 分钟 = 永不自动开启，只有玩家显式设了分钟数，
-// 才会在进图后到点自动拦截；本卡只负责渲染，不含决策逻辑。
+#include <iterator>
+
+// 自动开启只改运行态；卡片显示当前开关状态，并保留玩家保存的默认值。
 void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 卡内直接提供开关与两行绑定控件，交互与绑定卡/功能卡键位行一致（点击改键、Esc 取消、垃圾桶清除）。
-	// 开关显示的是"现在是否真的在拦"，而不只是配置里的默认值：
-	// 自动开启把保护打开之后，卡片必须同步显示成勾选状态，否则玩家会以为它没生效。
+	// 自动开启后显示为勾选。过起点之前，开启的保护暂不拦截。
 	static const void *s_EnabledCheckboxId = &s_EnabledCheckboxId;
 	if(Flow.Control("self-kill-protection-enabled", LineHeight, Row))
 	{
@@ -47,13 +45,36 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 			GameClient()->SetQmSelfKillProtection(Enabled, false);
 	}
 
+	if(Flow.Control("self-kill-protection-mode", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	{
+		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-protection-mode", &LabelColumn, Localize("Mode"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+		const char *apModes[] = {Localize("Lock until protection is off"), Localize("Confirm with repeated presses")};
+		static CUi::SDropDownState s_ModeDropDown;
+		static CScrollRegion s_ModeScroll;
+		s_ModeDropDown.m_SelectionPopupContext.m_pScrollRegion = &s_ModeScroll;
+		const int Selected = DoSettingsDropDown(&ControlColumn, g_Config.m_QmSelfKillMode, apModes, static_cast<int>(std::size(apModes)), s_ModeDropDown, {}, &g_Config.m_QmSelfKillMode, nullptr, &Row);
+		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
+			g_Config.m_QmSelfKillMode = Selected;
+	}
+
+	if(const auto CountRows = SettingsDependentRows::Reveal("self-kill-confirmation", this, Flow, g_Config.m_QmSelfKillMode != 0))
+	{
+		if(Flow.Control("self-kill-press-count", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-press-count", &LabelColumn, Localize("Presses to confirm"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmSelfKillPressCount, &Row, &g_Config.m_QmSelfKillPressCount, &LabelColumn);
+			RenderQmSettingsSliderWithValueInput(&g_Config.m_QmSelfKillPressCount, ControlColumn, &g_Config.m_QmSelfKillPressCount, 2, 10, "", PrewarmOnly);
+		}
+	}
+
 	static CButtonContainer s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff;
 	static CButtonContainer s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn;
-	// 命令的开关指保护状态，按键行写的是客户端自杀是否可用。
 	if(Flow.Control("self-kill-protection-bind-on", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn, Localize("Self-kill off"), "qm_self_kill_on", LineHeight, BodySize, 0.0f, LabelWidth);
+		RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn, Localize("Protection on key"), "qm_self_kill_on", LineHeight, BodySize, 0.0f, LabelWidth);
 	if(Flow.Control("self-kill-protection-bind-off", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff, Localize("Self-kill on"), "qm_self_kill_off", LineHeight, BodySize, 0.0f, LabelWidth);
+		RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff, Localize("Protection off key"), "qm_self_kill_off", LineHeight, BodySize, 0.0f, LabelWidth);
 
 	// 自动开启：0 = 永不自动开启（默认），大于 0 表示进图后第几分钟自动拦下 K 键。
 	// 与其它卡的数值行同一套标签 + 滑杆 + 数值输入布局。
@@ -81,7 +102,7 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 		Ui()->DoLabel(&Hint, pText, HintSize, TEXTALIGN_ML, Props);
 	};
 	Flow.Text("self-kill-protection-auto-delay-hint", Localize("0 = never"), 0.0f, HintSize, ui_token::settings::RowGap(LineSpacing), MeasureHint, DrawHint);
-	Flow.Text("self-kill-protection-hint", Localize("Assign \"Self-kill off\" and \"Self-kill on\"; after pressing the off key, K is ignored until you press the on key."), 0.0f, HintSize, 0.0f, MeasureHint, DrawHint);
+	Flow.Text("self-kill-protection-hint", Localize("Protection only applies after crossing the start line. Fast practice still resets normally."), 0.0f, HintSize, 0.0f, MeasureHint, DrawHint);
 }
 
 namespace qm_card_catalog
