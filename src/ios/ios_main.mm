@@ -7,9 +7,6 @@
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
-#import <UIKit/UIKit.h>
-
-#include <cmath>
 
 #if !defined(QM_IOS_NO_MAIN)
 extern "C" int SDL_main(int argc, char **argv);
@@ -22,30 +19,12 @@ int main(int argc, char **argv)
 
 void IosDisplayCutoutInsets(SDL_Window *pWindow, int *pLeft, int *pRight)
 {
+	// QmClient 采用全屏渲染：不把刘海/灵动岛安全区从视口里裁掉。
+	// 横屏时安全区只覆盖左侧边缘的一条区域，裁视口会让整条左边变成黑边，
+	// 与 Android 端不一致；菜单和 HUD 的关键内容都避开了该区域。
 	*pLeft = 0;
 	*pRight = 0;
-
-	UIWindow *pUiWindow = (UIWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(pWindow), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
-	UIView *pView = pUiWindow.rootViewController.view;
-	// SDL 可能未能写入 UIKit 窗口属性，此时保留零边距，下一帧再读取。
-	if(pView == nil)
-		return;
-
-	// SDL uses the root view controller's view to render to, so its scale factor
-	// converts the insets from points to the pixels of the drawable area.
-	const UIEdgeInsets Insets = pView.safeAreaInsets;
-	const CGFloat Scale = pView.contentScaleFactor;
-
-	// The same inset is reported for both sides so that content stays centered, but
-	// only the side that the cutout is on actually hides content.
-	if(pUiWindow.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeRight)
-	{
-		*pLeft = std::ceil(Insets.left * Scale);
-	}
-	else
-	{
-		*pRight = std::ceil(Insets.right * Scale);
-	}
+	(void)pWindow;
 }
 
 const char *InitIos()
