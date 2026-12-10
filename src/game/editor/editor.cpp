@@ -5136,6 +5136,8 @@ void CEditor::Render()
 		RenderTooltip(TooltipRect);
 
 	Ui()->RenderBackButton();
+	if(g_Config.m_ClEditor)
+		Ui()->OnRenderTooltip();
 	RenderMousePointer();
 }
 
@@ -5630,6 +5632,7 @@ void CEditor::Init()
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pSound = Kernel()->RequestInterface<ISound>();
 	m_UI.Init(Kernel());
+	m_UI.InitTooltips();
 	// 编辑器拥有独立 CUi，但图标资源与客户端共享，避免永远落入字体回退。
 	str_copy(m_aCollabStatus, Localize("Not in a collaboration room", "Editor"));
 	m_UI.SetPopupMenuClosedCallback([this]() {
@@ -5946,6 +5949,7 @@ void CEditor::OnWindowResize()
 
 void CEditor::OnClose()
 {
+	Ui()->OnReset();
 	m_pCollabRealtime.reset();
 	m_CollabConnectedTick = 0;
 	m_CollabJoinedTransport = false;

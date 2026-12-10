@@ -510,29 +510,28 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuSettings(void *pContext, CUIRect
 		Slot.VMargin(5.0f, &Slot);
 
 		CUIRect Label, Selector;
-		Slot.VSplitMid(&Label, &Selector);
-		CUIRect Off, Dec, Hex;
-		Selector.VSplitLeft(Selector.w / 3.0f, &Off, &Selector);
-		Selector.VSplitMid(&Dec, &Hex);
-
-		pEditor->Ui()->DoLabel(&Label, Localize("Show info", "Editor"), 10.0f, TEXTALIGN_ML);
-		static int s_ButtonOff = 0;
-		static int s_ButtonDec = 0;
-		static int s_ButtonHex = 0;
-		CQuickAction *pAction = &pEditor->m_QuickActionShowInfoOff;
-		if(pEditor->DoButton_Ex(&s_ButtonOff, pAction->LabelShort(), pAction->Active(), &Off, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_L))
+		Slot.VSplitLeft(Slot.w * 0.4f, &Label, &Selector);
+		Label.VSplitRight(ui_token::spacing::XS, &Label, nullptr);
+		SLabelProperties LabelProps;
+		LabelProps.m_MaxWidth = Label.w;
+		LabelProps.m_EllipsisAtEnd = true;
+		LabelProps.m_EnableWidthCheck = false;
+		pEditor->Ui()->DoLabel(&Label, Localize("Show info", "Editor"), ui_token::font::BODY, TEXTALIGN_ML, LabelProps);
+		CQuickAction *const apActions[] = {&pEditor->m_QuickActionShowInfoOff, &pEditor->m_QuickActionShowInfoDec, &pEditor->m_QuickActionShowInfoHex};
+		static int s_aButtonIds[std::size(apActions)];
+		constexpr int aCorners[] = {IGraphics::CORNER_L, IGraphics::CORNER_NONE, IGraphics::CORNER_R};
+		const float SegmentWidth = Selector.w / std::size(apActions);
+		for(size_t i = 0; i < std::size(apActions); ++i)
 		{
-			pAction->Call();
-		}
-		pAction = &pEditor->m_QuickActionShowInfoDec;
-		if(pEditor->DoButton_Ex(&s_ButtonDec, pAction->LabelShort(), pAction->Active(), &Dec, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_NONE))
-		{
-			pAction->Call();
-		}
-		pAction = &pEditor->m_QuickActionShowInfoHex;
-		if(pEditor->DoButton_Ex(&s_ButtonHex, pAction->LabelShort(), pAction->Active(), &Hex, BUTTONFLAG_LEFT, pAction->Description(), IGraphics::CORNER_R))
-		{
-			pAction->Call();
+			CQuickAction &Action = *apActions[i];
+			CUIRect Segment;
+			Selector.VSplitLeft(SegmentWidth, &Segment, &Selector);
+			const void *pId = &s_aButtonIds[i];
+			const char *pDescription = Action.Description();
+			if(pEditor->DoButton_Ex(pId, Action.LabelShort(), Action.Active(), &Segment, BUTTONFLAG_LEFT, pDescription, aCorners[i], ui_token::font::BODY))
+				Action.Call();
+			if(Active && pEditor->Ui()->MouseHovered(&Segment))
+				pEditor->Ui()->DoButtonTooltip(pId, &Segment, pDescription);
 		}
 	}
 

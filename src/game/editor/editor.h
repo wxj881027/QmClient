@@ -269,6 +269,7 @@ public:
 
 	~CEditor() override
 	{
+		Ui()->OnReset();
 		// 界面只借用这些消息弹窗上下文。
 		for(const auto &Entry : m_PopupMessageContexts)
 			delete Entry.second;

@@ -1318,9 +1318,9 @@ public:
 	void SetDropDownFontSize(float FontSize) { m_DropDownFontSize = FontSize; }
 	void SetQmAnimationRuntime(CUiV2AnimationRuntime *pRuntime) { m_pQmAnimationRuntime = pRuntime; }
 	CUiV2AnimationRuntime *QmAnimationRuntime() const { return m_pQmAnimationRuntime; }
-	void InitTooltips(CGameClient *pClient)
+	void InitTooltips(CGameClient *pClient = nullptr)
 	{
-		m_Tooltips.OnInterfacesInit(pClient);
+		m_Tooltips.Init(this, pClient);
 		m_TooltipsInitialized = true;
 	}
 	CTooltips &Tooltips() { return m_Tooltips; }
