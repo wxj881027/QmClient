@@ -32,6 +32,8 @@ namespace
 	{
 		switch(Pair)
 		{
+		case EQmIconSwapPair::CLEAR_UNDO:
+			return {FontIcons::FONT_ICON_XMARK, FontIcons::FONT_ICON_UNDO};
 		case EQmIconSwapPair::CHEVRON:
 			return {FontIcons::FONT_ICON_CHEVRON_DOWN, FontIcons::FONT_ICON_CHEVRON_UP};
 		case EQmIconSwapPair::PLAY_PAUSE:
@@ -55,6 +57,7 @@ namespace
 	{
 		switch(Pair)
 		{
+		case EQmIconSwapPair::CLEAR_UNDO: return EQmIcon::CLOSE;
 		case EQmIconSwapPair::CHEVRON: return EQmIcon::CHEVRON_DOWN;
 		case EQmIconSwapPair::PLAY_PAUSE:
 		case EQmIconSwapPair::PLAY_STOP: return EQmIcon::PLAY;

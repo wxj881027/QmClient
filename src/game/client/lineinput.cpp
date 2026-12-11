@@ -298,12 +298,6 @@ bool CLineInput::Redo()
 	return true;
 }
 
-void CLineInput::ArmClearConfirm(int64_t NowNs, int64_t WindowNs)
-{
-	m_ClearAction = EClearAction::CONFIRM;
-	m_ClearActionDeadlineNs = NowNs + WindowNs;
-}
-
 void CLineInput::BeginClearUndo(int64_t NowNs, int64_t WindowNs)
 {
 	m_ClearAction = EClearAction::UNDO;
@@ -1108,8 +1102,6 @@ void CLineInput::OnDeactivate()
 	if(!TextInputAutoManaged())
 		Input()->StopTextInput();
 	m_MouseSelection.m_Selecting = false;
-	if(m_ClearAction == EClearAction::CONFIRM)
-		CancelClearAction();
 	if(IsHidden())
 		ClearUndoHistory();
 }

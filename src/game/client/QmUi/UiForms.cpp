@@ -177,6 +177,8 @@ namespace ui_widget
 
 		void DrawInputFieldIconGlyph(const IUiContext &Ctx, const CUIRect &Rect, const char *pIcon, float FontSize, const ColorRGBA &Color);
 
+		constexpr float INPUT_ICON_FONT_RATIO = 0.58f * 0.8f;
+
 		void DrawInputFieldIcon(const IUiContext &Ctx, const CUIRect &Rect, const char *pIcon, const ColorRGBA &Color, const int QmIcon = -1, const void *pAnimationId = nullptr)
 		{
 			const bool HasQmIcon = QmIcon >= 0 && QmIcon < static_cast<int>(EQmIcon::COUNT);
@@ -185,7 +187,7 @@ namespace ui_widget
 			// 输入框图标的两档字号：带语义图标沿用 0.58×0.8 倍方框，纯字形图标用 0.65。
 			// 静止态、交叉淡化、形变帧条三条路径必须共用同一个值——字号不一致时，
 			// 同一帧里重复绘制的第二层会变成「大一圈的影子」。
-			const float IconFontSize = HasQmIcon ? minimum(Rect.w, Rect.h) * 0.58f * 0.8f : minimum(Rect.w, Rect.h) * 0.65f;
+			const float IconFontSize = minimum(Rect.w, Rect.h) * (HasQmIcon ? INPUT_ICON_FONT_RATIO : 0.65f);
 			const bool IsEyeMorphIcon = QmIcon == static_cast<int>(EQmIcon::EYE) || QmIcon == static_cast<int>(EQmIcon::EYE_OFF);
 			if(IsEyeMorphIcon && pAnimationId != nullptr && Ctx.m_pUi != nullptr && g_Config.m_QmUiMotionLevel > 0)
 			{
@@ -282,9 +284,7 @@ namespace ui_widget
 		const bool Clearable = Options.m_Clearable && Options.m_ProcessInput &&
 				       (Options.m_AllowClearWithTrailingAction || !HasTrailingAction);
 		const int64_t NowNs = time_get_nanoseconds().count();
-		const CLineInput::EClearAction ClearAction = pInput->ResolveClearAction(NowNs);
-		const bool ConfirmClear = Clearable && ClearAction == CLineInput::EClearAction::CONFIRM;
-		const bool UndoClear = Clearable && ClearAction == CLineInput::EClearAction::UNDO;
+		const bool UndoClear = Clearable && pInput->ResolveClearAction(NowNs) == CLineInput::EClearAction::UNDO;
 		const float TrailingWidth = HasTrailingAction ? std::max(Options.m_TrailingWidth, Rect.h) : Options.m_TrailingWidth;
 		// 字号只允许「调用方给定」或「行高兜底」二者之一；以前是 min(给定, 0.8h*0.8)，
 		// 双 0.8 叠加会把正文压到 0.64 行高，行高一大文字就偏小。
@@ -295,7 +295,7 @@ namespace ui_widget
 		const float BodySize = FontSize > 0.0f ? FontSize : ui_token::control::BodySizeFromScale(Ctx.m_UiScale);
 		const SInputFieldLayout Layout = ResolveInputFieldLayout(Rect, HasIcon, Clearable, Ctx.m_UiScale, InlineTrailingText ? 0.0f : TrailingWidth, BodySize, Options.m_MinTextWidth);
 		const bool ShowClear = Layout.m_ClearRect.w > 0.0f &&
-				       (QmInputFieldClearVisible(pInput->IsEmpty(), WasActive, WasEmpty) || ConfirmClear || UndoClear);
+				       (QmInputFieldClearVisible(pInput->IsEmpty(), WasActive, WasEmpty) || UndoClear);
 		const float ClearAlpha = Clearable ? AnimateStateValue(Ctx, pInput->GetClearButtonId(), EUiAnimProperty::ALPHA, ShowClear ? 1.0f : 0.0f, ui_token::motion::HOVER_FADE) : 0.0f;
 		// 编辑框始终拿整块内容框：DoEditBox 自己按行高垂直居中，光标高度按字号算，
 		// 若把矩形收成「正文框」会把光标上沿裁掉 1~2px（选区同理）。PadY 只参与
@@ -433,7 +433,7 @@ namespace ui_widget
 		if(RenderOnly)
 			pInput->SetEmptyText(pPreviousPlaceholder);
 
-		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && ClearAlpha > 0.01f)
+		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && (ShowClear || ClearAlpha > 0.01f))
 		{
 			const CUIRect ClearRect = ResolveInputInlineActionRect(Layout.m_ClearRect, Ctx.m_UiScale, Options.m_FullPill);
 			const bool JoinedActions = !Options.m_FullPill && HasTrailingAction && TrailingRect.w > 0.0f;
@@ -450,25 +450,22 @@ namespace ui_widget
 													   ShellRadius;
 			ActionOptions.m_UseCallerRadius = JoinedActions;
 			DrawButtonSurface(Ctx, pInput->GetClearButtonId(), ClearRect, ActionOptions);
-			ColorRGBA ClearIconColor = InputIconColor;
-			const char *pClearIcon = FontIcons::FONT_ICON_XMARK;
-			int ClearQmIcon = static_cast<int>(EQmIcon::CLOSE);
-			if(ConfirmClear)
+			const uint64_t MorphKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0xC1EA2ull, reinterpret_cast<uint64_t>(pInput->GetClearButtonId()));
+			const float Target = UndoClear ? 1.0f : 0.0f;
+			bool Morphing = false;
+			const float Progress = ResolveIconSwapProgress(Ctx, MorphKey, EQmIconSwapPair::CLEAR_UNDO, Target, &Morphing, ui_token::motion::HOVER_FADE.m_DurationSec);
+			const ColorRGBA Accent = Ctx.m_pUi->QmControlTheme().m_Accent;
+			const ColorRGBA IconColor(mix(InputIconColor.r, Accent.r, Progress), mix(InputIconColor.g, Accent.g, Progress), mix(InputIconColor.b, Accent.b, Progress), mix(InputIconColor.a, Accent.a, Progress));
+			if(!Ctx.m_pUi->DrawingSuppressed())
 			{
-				ClearIconColor = ui_token::color::DANGER;
-				pClearIcon = FontIcons::FONT_ICON_CHECK;
-				ClearQmIcon = static_cast<int>(EQmIcon::CHECK);
+				const ColorRGBA Color = IconColor.WithMultipliedAlpha(ClearAlpha);
+				if(Morphing)
+					DrawIconSwap(Ctx, ClearRect, EQmIconSwapPair::CLEAR_UNDO, minimum(ClearRect.w, ClearRect.h) * INPUT_ICON_FONT_RATIO, Progress, Color);
+				else
+					DrawInputFieldIcon(Ctx, ClearRect, UndoClear ? FontIcons::FONT_ICON_UNDO : FontIcons::FONT_ICON_XMARK, Color, static_cast<int>(UndoClear ? EQmIcon::UNDO : EQmIcon::CLOSE));
 			}
-			else if(UndoClear)
-			{
-				ClearIconColor = Ctx.m_pUi->QmControlTheme().m_Accent;
-				pClearIcon = FontIcons::FONT_ICON_UNDO;
-				ClearQmIcon = static_cast<int>(EQmIcon::UNDO);
-			}
-			DrawInputFieldIcon(Ctx, ClearRect, pClearIcon, ClearIconColor.WithMultipliedAlpha(ClearAlpha), ClearQmIcon);
-			if(Ctx.m_pTooltips != nullptr && (ConfirmClear || UndoClear))
-				Ctx.m_pTooltips->DoToolTipForRect(pInput->GetClearButtonId(), &ClearRect,
-					ConfirmClear ? Localize("Clear") : Localize("Undo"));
+			if(Ctx.m_pTooltips != nullptr && ShowClear)
+				Ctx.m_pTooltips->DoToolTipForRect(pInput->GetClearButtonId(), &ClearRect, UndoClear ? Localize("Undo") : Localize("Clear"));
 			if(ShowClear && ProcessInput && Ctx.m_pUi->DoButtonLogic(pInput->GetClearButtonId(), 0, &ClearRect, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT))
 			{
 				if(UndoClear)
@@ -476,15 +473,10 @@ namespace ui_widget
 					Changed = pInput->Undo();
 					pInput->CancelClearAction();
 				}
-				else if(ConfirmClear)
+				else
 				{
 					pInput->ClearWithUndo(NowNs, 8'000'000'000LL);
 					Changed = true;
-				}
-				else
-				{
-					// 第一次点击只进入确认态：宽输入框（含多行词表）也不会误清空。
-					pInput->ArmClearConfirm(NowNs, 3'000'000'000LL);
 				}
 				Ctx.m_pUi->FocusTextInput(pInput);
 			}

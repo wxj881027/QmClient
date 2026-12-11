@@ -177,13 +177,15 @@ TEST(LineInputUndo, ProgrammaticSetAndCursorMovesDoNotFillHistory)
 	EXPECT_FALSE(Line.CanUndo());
 }
 
-TEST(LineInputUndo, ClearConfirmExpiresWithoutClearing)
+TEST(LineInputUndo, ClearUndoButtonExpiresWhileKeyboardUndoRemainsAvailable)
 {
 	CLineInputBuffered<64> Line;
 	Line.SetUndoEnabled(true);
 	Line.Set("x");
-	Line.ArmClearConfirm(0, 100);
-	EXPECT_EQ(Line.ResolveClearAction(50), CLineInput::EClearAction::CONFIRM);
+	Line.ClearWithUndo(0, 100);
+	EXPECT_EQ(Line.ResolveClearAction(50), CLineInput::EClearAction::UNDO);
 	EXPECT_EQ(Line.ResolveClearAction(101), CLineInput::EClearAction::NONE);
+	EXPECT_TRUE(Line.IsEmpty());
+	EXPECT_TRUE(Line.Undo());
 	EXPECT_STREQ(Line.GetString(), "x");
 }

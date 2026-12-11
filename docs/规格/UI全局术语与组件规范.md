@@ -433,7 +433,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：从属行表示「这一行不存在」；禁用行表示「这一行存在，但当前不能改」。两者语义互斥，判定只看一条：把父项关掉，看这一行还剩什么。
 - 唯一实现：`SettingsDependentRows::Reveal(区块 ID, 菜单, Flow, 条件)`（`SettingsRowReveal.h`）。区块 ID 在卡片内稳定，普通页面和搜索页的布局缓存各自持有弹簧。首次显示读取当前配置。之后仅在输入趟推进，反向切换保留当前速度。
 - 占高与绘制：以墙体轮廓的类型参数为基准。`CSettingsContentLayoutFlow` 先按从属缩进和可用宽度测量完整子行，再以进度计算整个区块的占高。开关、文本、双列说明和多行输入保留自然高度。输入与绘制复用已发布的区块矩形，过渡期间与父层裁切取交集，透明度随进度变化。子行间距取 `ui_token::settings::row::SUB.m_Spacing`；整组左缩进取 `ui_token::settings::SubRowIndent(Metrics.m_BodySize)`（2 个 CJK / 约 4 个拉丁字母，随字号与 UI 缩放）。
-- 多级从属行最多只加一层左缩进：模式的参数组与模式行同缩进，不再叠加第二层 TAB。互斥模式参数走 `CSettingsExclusiveBranchScope`（分支自身缩进为 0）；普通嵌套从属组用 `SettingsDependentRows::Reveal(..., IndentOverride = 0.0f)`。禁止为第二层再手写 `SubRowIndent` 或改 `CUIRect`。
+- 从属行由 `SettingsDependentRows::Reveal` 统一计算行首缩进。第一、第二层各增加一档 `SubRowIndent`，第三层起沿用第二层的左边缘。`CSettingsExclusiveBranchScope` 的分支自身缩进为 0，也不占用从属缩进层级。调用方直接嵌套从属组，由组件处理缩进上限。
 - 交互：主控值关闭时立即挂起子控件的指针输入。弹簧到达收起终点后，区块退出布局。禁用行继续占高，只限制编辑。
 - 禁止的反面写法：用配置条件直接跳过行声明，在卡片内静态保存从属行进度，按进度缩短滑杆或文字矩形，给单行手工恢复高度，或用固定留白代替退场。互斥内容按 §3.3 切换，手动折叠区沿用 §3.4 的折叠行。
 
@@ -494,8 +494,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.9a 输入框同行动作（input actions row）
 
 - 定义：输入框填充余宽，右侧动作共用行高和间距；窄行保留输入空间，动作等宽收缩。输入框自身的清除叉与尾部动作共存时，两个命中槽直接相接形成一条内部动作带：清除叉是矩形中段，尾部动作只在外壳右端保留胶囊曲率，不再各自画成独立圆形图标按钮。
-- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField` 负责清除叉与尾部动作槽的接合；`SInputFieldOptions::m_Clearable` 默认关闭，仅在需要一键清空的输入框显式开启；短输入框、纯数值框不放清除叉，整块可替换的多行词表/文本列表是例外（保留清除叉，但同样走二次确认），不可交互（只读或弹层禁用）时槽位也不保留；与尾部动作共存由 `m_AllowClearWithTrailingAction` 显式打开，开启后清除叉让到动作左侧。共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius` 决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则的单个输入框在右端用尾部动作切换正则模式，关闭时透明底、悬浮时描边，开启时通过 `m_TrailingActionSelected` 常驻主题选中底色和描边，并按合成底色解析图标对比度；保留模式 tooltip；删除动作属于列表行尾，不进入输入框动作带。
-- 清除与撤销：有内容时清除叉是普通 X；第一次点击只进入确认态（对勾 + 危险色，3 秒内有效），第二次点击才真正清空，并原位切换为撤销按钮（8 秒内有效，强调色）。点击撤销或按 `Ctrl+Z` 恢复清空前的正文、光标与选区。密码框的清空同样要二次确认，失去焦点且处于隐藏态时丢弃其文字历史。输入框内的 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 优先撤销该框自己的文字历史；字段没有历史时，才交给当前菜单/设置页的页面级撤销，且只在菜单活动时生效，切页或离开菜单即清空。批量删除/清空（整个词表、全部规则、删除条目）同样必须先确认。
+- 唯一实现：`ResolveInputFieldLayout` + `ui_widget::InputField` 负责清除叉与尾部动作槽的接合；`SInputFieldOptions::m_Clearable` 默认关闭，仅在需要一键清空的输入框显式开启；短输入框、纯数值框不放清除叉，整块可替换的多行词表/文本列表是例外（可保留清除叉），不可交互（只读或弹层禁用）时槽位也不保留；与尾部动作共存由 `m_AllowClearWithTrailingAction` 显式打开，开启后清除叉让到动作左侧。共用表面 `ui_widget::SButtonSurfaceOptions::m_UseCallerRadius` 决定是否保留调用方圆角。设置页同行动作走 `ResolveSettingsInputActionsLayout` + `SSettingsInputActionsLayout`（`src/game/client/QmUi/SettingsPageLayout.h`），图标走 `CUi::DoButton_QmIcon`。关键词规则的单个输入框在右端用尾部动作切换正则模式，关闭时透明底、悬浮时描边，开启时通过 `m_TrailingActionSelected` 常驻主题选中底色和描边，并按合成底色解析图标对比度；保留模式 tooltip；删除动作属于列表行尾，不进入输入框动作带。
+- 清除与撤销：可清除的输入框单击 X 即清空。`ui_widget::InputField` 在同一槽位将叉的笔画变形为撤销箭头（8 秒内有效，强调色），撤销后反向变形。动画遵循全局动效等级，按钮动作即时生效。点击撤销或按 `Ctrl+Z` 恢复清空前的正文、光标与选区。密码框失去焦点且处于隐藏态时丢弃其文字历史。输入框内的 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 优先撤销该框自己的文字历史；字段没有历史时，才交给当前菜单/设置页的页面级撤销，且只在菜单活动时生效，切页或离开菜单即清空。实际删除列表条目或清空已保存的规则仍须先确认。
 - 禁止的反面写法：调用点用固定像素逐个切右侧按钮；按钮与输入框紧贴；为同行图标另设行高；图标开关缺少选中态或 tooltip；输入框内共存的清除叉与尾部动作之间保留 gap，或让两颗图标各自显示圆形 hover 底。
 
 ### 3.9b 全局悬浮搜索栏（Global search bar）

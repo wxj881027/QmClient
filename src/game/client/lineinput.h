@@ -79,7 +79,6 @@ public:
 	enum class EClearAction
 	{
 		NONE,
-		CONFIRM,
 		UNDO,
 	};
 
@@ -297,7 +296,6 @@ public:
 	bool Redo();
 	bool CanUndo() const { return !m_vUndo.empty(); }
 	bool CanRedo() const { return !m_vRedo.empty(); }
-	void ArmClearConfirm(int64_t NowNs, int64_t WindowNs);
 	void BeginClearUndo(int64_t NowNs, int64_t WindowNs);
 	void CancelClearAction();
 	EClearAction ResolveClearAction(int64_t NowNs);

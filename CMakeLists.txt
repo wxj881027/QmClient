@@ -2335,6 +2335,9 @@ set(EXPECTED_DATA
   qmclient/ui/chevron_swap_bold.png
   qmclient/ui/chevron_swap_light.png
   qmclient/ui/chevron_swap_regular.png
+  qmclient/ui/clear_undo_swap_bold.png
+  qmclient/ui/clear_undo_swap_light.png
+  qmclient/ui/clear_undo_swap_regular.png
   qmclient/ui/play_pause_swap_bold.png
   qmclient/ui/play_pause_swap_light.png
   qmclient/ui/play_pause_swap_regular.png

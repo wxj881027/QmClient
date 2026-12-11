@@ -55,10 +55,15 @@ namespace
 			if(const auto Outer = SettingsDependentRows::Reveal("outer", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
 			{
 				Flow.Control("mode", 24, Row);
-				// 模式参数挂在模式行下，但显式关掉缩进：多级从属行最多只留一层 TAB。
-				if(const auto Inner = SettingsDependentRows::Reveal("inner", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f, UINT64_MAX, 0.0f))
+				if(const auto Inner = SettingsDependentRows::Reveal("inner", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+				{
 					Flow.Control("param", 24, Row);
+					if(const auto Details = SettingsDependentRows::Reveal("details", &m_Ui, Flow, m_Enabled, 0.016f, m_Motion, 1.0f))
+						Flow.Control("detail", 24, Row);
+				}
+				Flow.Control("mode-sibling", 24, Row);
 			}
+			Flow.Control("parent-sibling", 24, Row);
 		}
 
 		void ExclusiveContent()
@@ -199,9 +204,7 @@ TEST_F(QmSettingsDependentRows, ClosingChildRejectsPressAndReleaseInsideItsVisib
 	EXPECT_FALSE(m_Ui.PointerInputSuppressed());
 }
 
-// 模式的参数行是模式的从属行，但视觉上不能再缩进一层：
-// 多级从属行最多只加一层 SubRowIndent。
-TEST_F(QmSettingsDependentRows, NestedModeParametersKeepTheSingleParentIndent)
+TEST_F(QmSettingsDependentRows, NestedRowsAddAtMostTwoIndentLevels)
 {
 	m_Motion = 0;
 	m_Enabled = true;
@@ -209,13 +212,23 @@ TEST_F(QmSettingsDependentRows, NestedModeParametersKeepTheSingleParentIndent)
 
 	const auto *pMode = pLayout->Find("mode");
 	const auto *pParam = pLayout->Find("param");
+	const auto *pDetail = pLayout->Find("detail");
+	const auto *pModeSibling = pLayout->Find("mode-sibling");
+	const auto *pParentSibling = pLayout->Find("parent-sibling");
 	ASSERT_NE(pMode, nullptr);
 	ASSERT_NE(pParam, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	ASSERT_NE(pModeSibling, nullptr);
+	ASSERT_NE(pParentSibling, nullptr);
 	const float ExpectedIndent = ui_token::settings::SubRowIndent(ui_token::control::BodySizeFromScale(1.0f));
 	// 布局里的 m_Rect 相对内容原点，只校验缩进本身；绝对坐标由 Replay 的 Row 提供。
 	EXPECT_FLOAT_EQ(pMode->m_Rect.x, ExpectedIndent);
-	EXPECT_FLOAT_EQ(pParam->m_Rect.x, pMode->m_Rect.x);
-	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.x, 2.0f * ExpectedIndent);
+	EXPECT_FLOAT_EQ(pParam->m_Rect.w, pMode->m_Rect.w - ExpectedIndent);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.x, pParam->m_Rect.x);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.w, pParam->m_Rect.w);
+	EXPECT_FLOAT_EQ(pModeSibling->m_Rect.x, pMode->m_Rect.x);
+	EXPECT_FLOAT_EQ(pParentSibling->m_Rect.x, 0.0f);
 }
 
 // 设置卡里的模式参数走互斥分支；分支自身缩进为 0，仍与模式行同层。

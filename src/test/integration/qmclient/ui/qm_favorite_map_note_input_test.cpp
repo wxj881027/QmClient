@@ -180,6 +180,9 @@ TEST_F(QmFavoriteMapNoteInput, ClearButtonKeepsEditingAndEnterRemovesTheNote)
 	Frame(Clear);
 	Click(Clear);
 	ASSERT_NE(CLineInput::GetActiveInput(), nullptr);
+	EXPECT_TRUE(CLineInput::GetActiveInput()->IsEmpty());
+	Click(Clear);
+	ASSERT_NE(CLineInput::GetActiveInput(), nullptr);
 	EXPECT_STREQ(CLineInput::GetActiveInput()->GetString(), "original A");
 	Click(Clear);
 	ASSERT_TRUE(m_Editor.IsEditing("A"));
