@@ -73,6 +73,8 @@ std::optional<std::string> windows_wide_to_utf8(const wchar_t *wide_str) noexcep
 
 // 转换有界 UTF-16 字符串，读取止于 wide_end；缺少终止符或转换失败时返回空值。
 std::optional<std::string> windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end) noexcept;
+// 写入现有字符串，内存分配异常由调用方处理。
+bool windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end, std::string &result);
 
 // 注册表容量按wchar_t元素计，返回长度按字节计；终止符必须位于返回范围内。
 std::optional<std::string> windows_registry_string_to_utf8(const wchar_t *wide_str, size_t capacity, size_t bytes) noexcept;

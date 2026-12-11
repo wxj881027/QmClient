@@ -179,3 +179,18 @@ TEST(QmDemoCameraPath, MultipleCutsUseDemoEditorTickOffsetsAndDoNotBridgeMissing
 	}
 	EXPECT_FALSE(Track.Cut({{200, 100}}).has_value());
 }
+
+TEST(QmDemoCameraPath, PreservingClipOrderRemapsKeyframesAtTheJoin)
+{
+	CTrack Track;
+	ASSERT_EQ(Track.Insert({100.0, {{10.0f, 0.0f}, 1.0f}}), 0);
+	ASSERT_EQ(Track.Insert({200.0, {{20.0f, 0.0f}, 1.0f}}), 1);
+	ASSERT_EQ(Track.Insert({300.0, {{30.0f, 0.0f}, 1.0f}}), 2);
+	ASSERT_EQ(Track.Insert({400.0, {{40.0f, 0.0f}, 1.0f}}), 3);
+	const auto Cut = Track.Cut({{300, 400}, {100, 200}}, true);
+	ASSERT_TRUE(Cut.has_value());
+	ASSERT_TRUE(Cut->Sample(400.0).has_value());
+	ASSERT_TRUE(Cut->Sample(401.0).has_value());
+	EXPECT_FLOAT_EQ(Cut->Sample(400.0)->m_Center.x, 40.0f);
+	EXPECT_FLOAT_EQ(Cut->Sample(401.0)->m_Center.x, 10.0f);
+}

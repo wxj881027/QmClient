@@ -79,3 +79,12 @@ TEST(QmViewTimelineEventFreshness, NonPositiveLagStillKeepsTheCurrentTick)
 	EXPECT_TRUE(ViewEventFresh(999, 1000, 0));
 	EXPECT_FALSE(ViewEventFresh(998, 1000, 0));
 }
+
+TEST(QmPlaybackShortcuts, ClipEditingKeysStayOutOfOnlineReplay)
+{
+	for(int Key : {KEY_TAB, KEY_I, KEY_O, KEY_N, KEY_S, KEY_DELETE, KEY_Z, KEY_Y})
+	{
+		EXPECT_TRUE(QmPlaybackShortcutKey(Key, true));
+		EXPECT_FALSE(QmPlaybackShortcutKey(Key));
+	}
+}

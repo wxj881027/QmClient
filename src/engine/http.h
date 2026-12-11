@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string_view>
 
 typedef struct _json_value json_value;
 class IStorage;
@@ -35,6 +36,16 @@ constexpr bool HttpShouldLogFailure(EHttpState State, bool AbortTriggeredByProgr
 {
 	return State == EHttpState::ERROR || (State == EHttpState::ABORTED && !AbortTriggeredByProgressCallback);
 }
+
+enum class EHttpDohHost
+{
+	DDNET,
+	AXIOM,
+	DDSTATS,
+	NUM_HOSTS,
+};
+
+std::optional<EHttpDohHost> HttpDohFallbackHost(std::string_view Url);
 
 enum class HTTPLOG
 {

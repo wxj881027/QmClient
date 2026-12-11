@@ -57,8 +57,6 @@ namespace qm_demo_ui
 	constexpr float RENDER_SECTION_PADDING = 8.0f;
 	constexpr float RENDER_SECTION_TITLE_HEIGHT = 18.0f;
 	constexpr float RENDER_SECTION_TITLE_GAP = 4.0f;
-	constexpr float RENDER_SECTION_GAP = 10.0f;
-	constexpr float RENDER_TOP_GAP = 4.0f;
 
 	// 分辨率行：自定义时左侧两个等宽输入框，中间乘号，右侧保留下拉框。
 	constexpr float RESOLUTION_DROPDOWN_MIN_WIDTH = 150.0f;
@@ -177,18 +175,15 @@ namespace qm_demo_ui
 	constexpr float DISPLAY_GROUP_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
 					       RENDER_SECTION_TITLE_GAP + 3.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
 
-	// 视频导出分组：标题 + 10 行（分辨率/编码器/画质/像素格式/抗锯齿/容器/导出预设/GOP/名称/范围）= 278。
-	constexpr float EXPORT_GROUP_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
-					      RENDER_SECTION_TITLE_GAP + 10.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
-
-	// 播放选项分组：标题 + 纯净渲染开关 + HUD/聊天/声音行 + 速度行 = 110。
+	// 常用视频参数占两行，编码格式占六行，编码管线占七行。
+	constexpr float VIDEO_FORMAT_COMMON_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
+						     RENDER_SECTION_TITLE_GAP + 2.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
+	constexpr float VIDEO_FORMAT_ADVANCED_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
+						       RENDER_SECTION_TITLE_GAP + 6.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
 	constexpr float PLAYBACK_GROUP_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
 						RENDER_SECTION_TITLE_GAP + 3.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
-
-	// 视频编码分组：标题 + CRF + 渲染预设 + 录制帧率 + 转换线程 + 采集队列
-	// + 分段时长 + 分段预热 + ProRes 档位 = 8 行。
 	constexpr float ENCODE_HEIGHT = 2.0f * RENDER_SECTION_PADDING + RENDER_SECTION_TITLE_HEIGHT +
-					RENDER_SECTION_TITLE_GAP + 8.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
+					RENDER_SECTION_TITLE_GAP + 7.0f * (RENDER_ROW_HEIGHT + RENDER_ROW_GAP);
 
 	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, bool CameraExpanded = false, bool ShowCutControls = true)
 	{
@@ -209,31 +204,6 @@ namespace qm_demo_ui
 		return std::clamp((PanelWidth - 16.0f - TransportWidth(0.0f, ShowSkipDuration)) / 10.0f, 0.0f, TRANSPORT_BUTTON_MAX);
 	}
 
-	struct SCutControls
-	{
-		CUIRect m_Start;
-		CUIRect m_End;
-		CUIRect m_Add;
-		CUIRect m_Clear;
-		CUIRect m_Preview;
-		CUIRect m_Export;
-	};
-
-	inline SCutControls CutControls(CUIRect Bar, float ButtonSize)
-	{
-		SCutControls Controls;
-		Bar.VSplitRight(Bar.h, &Bar, &Controls.m_Export);
-		Bar.VSplitRight(3.0f, &Bar, nullptr);
-		Bar.VSplitRight(Bar.h, &Bar, &Controls.m_Preview);
-		Bar.VSplitRight(8.0f, &Bar, nullptr);
-		Bar.VSplitRight(ButtonSize, &Bar, &Controls.m_Clear);
-		Bar.VSplitRight(3.0f, &Bar, nullptr);
-		Bar.VSplitRight(ButtonSize, &Bar, &Controls.m_Add);
-		Bar.VSplitRight(8.0f, &Bar, nullptr);
-		Bar.VSplitMid(&Controls.m_Start, &Controls.m_End, 3.0f);
-		return Controls;
-	}
-
 	inline CUIRect PanelDragRect(const CUIRect &Panel, CUIRect Title, bool DirectTouch)
 	{
 		if(!DirectTouch)
@@ -250,27 +220,6 @@ namespace qm_demo_ui
 			std::clamp(Base.y + OffsetY, Screen.y, std::max(Screen.y, Screen.y + Screen.h - Base.h)),
 			Base.w,
 			Base.h};
-	}
-
-	inline float SliceContentHeight(int SegmentCount, float DisplayExpandProgress)
-	{
-		const int VisibleSegments = std::min(std::max(SegmentCount, 0), 4);
-		const float SegmentsHeight = SegmentCount > 0 ? 20.0f + VisibleSegments * 20.0f + (SegmentCount > 4 ? 16.0f : 0.0f) + 10.0f : 0.0f;
-		return 154.0f + SegmentsHeight + (DISPLAY_HEIGHT + 4.0f) * std::clamp(DisplayExpandProgress, 0.0f, 1.0f);
-	}
-
-	inline float SliceContentHeight(int SegmentCount, bool DisplayExpanded)
-	{
-		return SliceContentHeight(SegmentCount, DisplayExpanded ? 1.0f : 0.0f);
-	}
-
-	// 渲染回放弹窗内容总高：顶部 4 + 回放显示 110 + 10 + 视频导出 278 + 10 +
-	// 播放选项 110 + 10 + 视频编码 110 = 642；在线时追加断线提示 30。
-	inline float RenderContentHeight(bool Online)
-	{
-		return RENDER_TOP_GAP + DISPLAY_GROUP_HEIGHT + RENDER_SECTION_GAP + EXPORT_GROUP_HEIGHT +
-		       RENDER_SECTION_GAP + PLAYBACK_GROUP_HEIGHT + RENDER_SECTION_GAP + ENCODE_HEIGHT +
-		       (Online ? 30.0f : 0.0f);
 	}
 
 	inline CUIRect PopupRect(const CUIRect &Screen, float ContentHeight, float Width = 560.0f)

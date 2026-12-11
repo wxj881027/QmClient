@@ -270,6 +270,7 @@ private:
 	CSnapshotDelta *m_pSnapshotDelta;
 	CSnapshotDelta *m_pSnapshotDeltaSixup;
 
+	bool m_KeepOpenAtVideoEnd = false;
 	bool m_UseVideo;
 #if defined(CONF_VIDEORECORDER)
 	bool m_WasRecording = false;
@@ -327,6 +328,7 @@ public:
 	const CInfo *BaseInfo() const override { return &m_Info.m_Info; }
 	void GetDemoName(char *pBuffer, size_t BufferSize) const override;
 	bool GetDemoInfo(class IStorage *pStorage, const char *pFilename, int StorageType, CDemoHeader *pDemoHeader, CTimelineMarkers *pTimelineMarkers, CMapInfo *pMapInfo, IOHANDLE *pFile = nullptr, char *pErrorMessage = nullptr, size_t ErrorMessageSize = 0) const override;
+	void KeepOpenAtVideoEnd(bool KeepOpen) { m_KeepOpenAtVideoEnd = KeepOpen; }
 	const char *Filename() const override { return m_aFilename; }
 	const char *ErrorMessage() const override { return m_aErrorMessage; }
 
@@ -346,12 +348,12 @@ class CDemoEditor : public IDemoEditor
 	CDemoPlayer::CMapDataOperations *m_pMapDataOperations = nullptr;
 	demo_output::COperations *m_pOutputOperations = nullptr;
 	CDemoRecorder::CFileOperations *m_pRecordOperations = nullptr;
-	bool SliceImpl(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser);
+	bool SliceImpl(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser, EDemoSliceOrder Order);
 
 public:
 	virtual void Init(CSnapshotDelta *pSnapshotDelta, CSnapshotDelta *pSnapshotDeltaSixup, class IStorage *pStorage, CDemoPlayer::CMapDataOperations *pMapDataOperations = nullptr, demo_output::COperations *pOutputOperations = nullptr, CDemoRecorder::CFileOperations *pRecordOperations = nullptr);
 	bool Slice(const char *pDemo, const char *pDst, int StartTick, int EndTick, DEMOFUNC_FILTER pfnFilter, void *pUser) noexcept override;
-	bool Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser) noexcept override;
+	bool Slice(const char *pDemo, const char *pDst, const std::vector<SDemoSliceSegment> &vSegments, DEMOFUNC_FILTER pfnFilter, void *pUser, EDemoSliceOrder Order = EDemoSliceOrder::CHRONOLOGICAL) noexcept override;
 };
 
 #endif

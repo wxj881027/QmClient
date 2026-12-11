@@ -16,6 +16,16 @@ namespace
 		return pTask;
 	}
 
+	// ConfigureClips 只接受绝对输出路径；POSIX 的 /videos 在 Windows 上仍是相对路径。
+	std::string AbsoluteVideoPath(const char *pName)
+	{
+#if defined(CONF_FAMILY_WINDOWS)
+		return std::string("C:/videos/") + pName;
+#else
+		return std::string("/videos/") + pName;
+#endif
+	}
+
 }
 
 TEST(VideoExportTask, PlanSegmentsCoversWholeRangeWithoutGaps)
@@ -195,4 +205,44 @@ TEST(VideoExportTask, SegmentPlanningAvoidsTickAndDurationOverflow)
 	const auto vLong = CVideoExportTask::PlanSegments(0, End, End);
 	ASSERT_EQ(vLong.size(), 1u);
 	EXPECT_EQ(vLong[0].m_EndTick, End);
+}
+
+TEST(VideoExport, ClipPlanKeepsCustomOrderAndSplitsLongClipsInternally)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{700, 940}, {110, 180}}, {{"clips", AbsoluteVideoPath("clips.mp4"), false}}};
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	const auto &vSegments = pTask->Segments();
+	ASSERT_EQ(vSegments.size(), 4u);
+	EXPECT_EQ(vSegments[0].m_StartTick, 700);
+	EXPECT_EQ(vSegments[1].m_StartTick, 800);
+	EXPECT_EQ(vSegments[2].m_EndTick, 940);
+	EXPECT_EQ(vSegments[3].m_StartTick, 110);
+	ASSERT_EQ(pTask->Outputs().size(), 1u);
+	EXPECT_EQ(pTask->Outputs()[0].m_EndSegment, 4);
+}
+
+TEST(VideoExport, SeparateOutputsGroupAllPartsOfEachUserClip)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 2);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::SEPARATE_FILES,
+		{{700, 940}, {110, 180}}, {{"finish", AbsoluteVideoPath("finish.mp4"), false}, {"start", AbsoluteVideoPath("start.mp4"), true}}};
+	ASSERT_TRUE(pTask->ConfigureClips(Request));
+	const auto &vOutputs = pTask->Outputs();
+	ASSERT_EQ(vOutputs.size(), 2u);
+	EXPECT_EQ(vOutputs[0].m_Target.m_Name, "finish");
+	EXPECT_EQ(vOutputs[0].m_FirstSegment, 0);
+	EXPECT_EQ(vOutputs[0].m_EndSegment, 3);
+	EXPECT_EQ(vOutputs[1].m_FirstSegment, 3);
+	EXPECT_EQ(vOutputs[1].m_EndSegment, 4);
+}
+
+TEST(VideoExport, ClipSelectionOutsideTheSourceDoesNotFallBackToFullVideo)
+{
+	auto pTask = MakeTask("clips", 100, 1000, 0);
+	const SClipVideoExport Request{"replay.demo", 0, 4, EVideoExportMode::MERGE_SINGLE,
+		{{700, 1100}}, {{"clips", AbsoluteVideoPath("clips.mp4"), false}}};
+	EXPECT_FALSE(pTask->ConfigureClips(Request));
+	EXPECT_FALSE(pTask->ExplicitOutputs());
 }

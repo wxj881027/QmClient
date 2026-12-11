@@ -24,19 +24,24 @@
 %.2f MiB
 %c Team %d
 %d / %d maps
+%d enabled clips · %s
 %d entries
+%d files still need a decision.
 %d items selected
-%d more cut segments
+%d more outputs
+%d of %d outputs processed
 %d of %d server
 %d of %d servers
 %d online across servers
 %d player
 %d players
 %d points
+%d saved · %d failed · %d skipped or canceled
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 %d teams
 %d words loaded
 %d. %s | main: %s | dummy: %s
+%d/%d clips enabled · %s
 %d/%d KiB (%.1f KiB/s)
 %ds left
 %i minute left
@@ -45,6 +50,7 @@
 %i seconds left
 %lld pts
 %s (/%s %s)
+%s (draft)
 %s and %s have swapped
 %s canceled the swap with %s
 %s canceled the swap with you
@@ -139,6 +145,7 @@
 === All Local Saves ===
 === Saves for '%s' ===
 ?!Stuck keys!?
+[%d/%d %d%%] Rendering replay
 [%s] %s (Map: %s, Time: %s)
 [%s] · %d online
 [Clan] %s
@@ -224,7 +231,6 @@ Add by
 Add category
 Add clan name
 Add command
-Add current cut to the export list
 Add debug dummy to server (Debug build only)
 Add demo timeline marker
 Add Entry
@@ -276,6 +282,7 @@ Adjusts DDRace-specific HUD parts such as team state, freeze bars and race time.
 Adjusts helpers that hide latency, such as removing anti-ping and predicting margins inside freeze.
 Adjusts TClient-specific HUD elements that are not part of the standard DDNet HUD.
 Advanced
+Advanced encoding and segmentation
 Advanced options
 After a successful upload, log in with F2 and run the change_map command; files must stay under 64 MiB.
 After hammer fly, whether dummy switches back to previous weapon
@@ -329,6 +336,7 @@ Alphas
 Already first (none is the fixed fallback group)
 Already last
 Also apply to dummy
+Also save the cut replay (.demo)
 Always show
 Always show chat
 Always show local time
@@ -340,6 +348,7 @@ Always translate
 Amount
 An export preset applies an encoder, container and quality combination. Choose Custom to edit each setting.
 An import replaces settings and binds and then restarts the client, so export your current setup first.
+An output path is unavailable or belongs to a source replay.
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 And pick one randomly
 Angle
@@ -417,6 +426,7 @@ Are you sure that you want to reset the touch controls to default?
 Are you sure that you want to restart?
 Are you sure you want to save your skin? If a skin with this name already exists, it will be replaced.
 Arrow assets
+Ask for each file
 Aspect ratio preset
 Aspect ratio preset (0=off, 1=5:4, 2=4:3, 3=3:2, 4=16:9, 5=21:9, 6=custom)
 Asset with this name already exists.
@@ -497,6 +507,7 @@ Auto-follow friend server switch delay (seconds)
 Auto-lock after joining lockable team
 Auto-lock delay (seconds)
 Auto-login after entering Axiom community server
+Auto-number
 Auto-record replay when player sets a new personal best time.
 Auto-refresh server list for friend notifications
 Auto-reply to muted players
@@ -616,6 +627,8 @@ Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
 Base prediction margin
 Basic
+Batch export of %d replays
+Batch render (%d)
 Be nice.
 Bearer API key
 Before I die
@@ -747,9 +760,12 @@ Can't invite this quickly
 Can't recognize specified arguments. Usage: /tpxy x y, e.g. /tpxy 9 3.
 Can't swap with yourself
 Cancel
+Cancel export
 Cancel move
+Cancel replay export?
 Cancel translation test
 Cancel your swap request
+Canceled
 Candidate files
 Candy gradient
 Cannot create the qm_bind folder in the config directory
@@ -939,7 +955,6 @@ Clear all favorite maps
 Clear all history
 Clear Changes
 Clear chat messages
-Clear current cut (right click to clear all cuts)
 Clear current queue
 Clear finished
 Clear friend note
@@ -985,6 +1000,9 @@ Client update rate
 Client uptime
 Client-side prediction and latency compensation
 Client-side self-kill protection
+Clip %d
+Clip list
+Clips from markers
 Close
 Close the demo player
 Close window after changing settings
@@ -1041,6 +1059,7 @@ Compatible with single-player area hints from other servers
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 Complete snapshots are arriving late or not arriving
 Completed
+Completed files will stay on disk.
 Completion records unavailable. Try refreshing.
 Compressor attack time (ms)
 Compressor makeup gain (percent)
@@ -1166,6 +1185,7 @@ Container format: MP4 is the most compatible, MOV suits editing, MKV suits lossl
 Container:
 Contents
 Continue anyway?
+Continue export
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 Contributors
 Control background color
@@ -1243,8 +1263,10 @@ Could not save downloaded map. Try manually deleting this file: %s
 Could not save keyword rules. Edit a rule to retry.
 Could not save title credential
 Could not save touch controls to file. See local console for details.
+Could not slice or save the replay.
 Could not stage configuration restore.
 Could not start the directory migration
+Could not start the replay export job.
 Count
 Count players only
 Countries
@@ -1272,7 +1294,6 @@ Current
 Current aspect ratio:
 Current aspect ratio: Show default
 Current clan: %s
-Current cut is invalid or already added
 Current dummy tee
 Current file
 Current main tee
@@ -1323,10 +1344,7 @@ Customize RGB lighting
 Customize the position jump hint
 Customize vote display and interaction
 Custom…
-Cut interval
-Cut length
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
-Cut segments
 Cyber
 Cycle custom Tee hue
 Cycle custom Tee hue for dummy simultaneously
@@ -1454,7 +1472,6 @@ Delete wheel
 Deleted
 Deleted "%s"
 Demo
-Demo cut saved, but its camera path could not be saved
 Demo directory
 Demo display
 Demo effects
@@ -1593,7 +1610,11 @@ Downloading rank 1 demo
 Downloading update...
 Downloading…
 Downscaled (0.78)
+Draft
+Draft autosaved
 Draft file is empty
+Draft load failed
+Draft save failed
 Draft: %d characters · saved as %s
 Drag
 Drag a slider like "Death opacity" or "Teleport opacity" from 0 to 100%, or use "Overlay entities" to fade the whole entity layer.
@@ -1713,6 +1734,7 @@ dumps all sqlservers readservers = r, writeservers = w
 Dumps the antibot status
 Duplicate
 Duplicate chat shortcut title
+Duplicate clip
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
@@ -1743,6 +1765,7 @@ Echo the text in chat window
 Edge margin
 Edges
 Edit
+Edit (%d clips)
 Edit audio pack
 Edit camera
 Edit color
@@ -1789,6 +1812,7 @@ Enable absolute controller aiming in game
 Enable and calibrate controller input
 Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
+Enable at least one clip to export.
 Enable audio output and choose a device
 Enable backdrop blur
 Enable backdrop blur for translucent interface and all HUD backgrounds
@@ -1804,6 +1828,7 @@ Enable chat message sound
 Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 Enable client-initiated self-kill (K key / kill command)
+Enable clip
 Enable collision hitboxes
 Enable colored console output
 Enable coloring and hearts for friends
@@ -1937,7 +1962,7 @@ Enables/disables active moderator mode for the player
 Encoder
 Encoder used for export. Hardware encoders appear only when available.
 Encoder:
-End (s)
+Encoding format
 End bounce
 End marker of replay slice
 Endless hook
@@ -2037,21 +2062,25 @@ Experimental: with PingEx support, use main connection probe reply statistics to
 Explode
 EXPLORER
 Export
+Export %d replays
+Export (%d clips)
+Export camera path
 Export cfg
+Export clips separately
 Export configuration package
-Export cut as a separate demo
-Export demo cut
 Export failed
 Export failed. Could not compose %d edited slot(s).
+Export full replay
+Export in progress
 Export name contains invalid characters.
 Export output height in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
-Export playback speed. The value snaps to the nearest available speed.
 Export preset
 Export preset:
 Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=editing(all-intra H.264/mp4), 4=exchange(ProRes/mov), 5=best quality(all-intra H.264 4:4:4/mp4), 6=fastest(hardware h264/mp4)
 Export range
-Export range (seconds):
+Export replay
+Export results
 Export selected
 Export to clipboard
 Export to downloads
@@ -2088,7 +2117,6 @@ Failed to create bgdraw folder
 Failed to create the update working directory
 Failed to download the rank 1 demo
 Failed to export audio pack file.
-Failed to export demo cut
 Failed to export skin files.
 Failed to fetch the replay list
 Failed to load
@@ -2115,7 +2143,6 @@ Fast input changes how inputs are timed, so disable it if a server reports unusu
 Fast input others
 Fast practice
 Fast, lightweight blur with a softer approximation.
-Faster export playback
 Faster presets encode quicker but produce larger files
 Fastest (hardware H.264 / MP4)
 Fastest encode, largest files
@@ -2133,16 +2160,17 @@ FIFO
 Fifo file (non-Windows) or named pipe (Windows) for server console input
 Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
-File '%s' already exists, do you want to overwrite it?
-File already exists, do you want to overwrite it?
 File executed on map change/reload to set default server settings
 File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 File information
+File name
+File name prefix
 File to write the server's port to (used when running a server from the client)
 File with announcements, one per line.
 File: %s
 Fill
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
+Fill missing points from replay bounds
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 Filter by group
 Filter chat messages by regular expression
@@ -2173,11 +2201,13 @@ Finish or reset the current race before restoring a save.
 Finish this map before submitting tags.
 Finished
 Finished maps
+Finishing cancellation
 Finite border
 Fire
 Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
+Fit full replay
 Fit view
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
@@ -2190,6 +2220,7 @@ Flow library
 Flow loaded
 Fluid
 Flying
+Focus clip
 Folder
 Folder Link
 Folder name
@@ -2304,8 +2335,10 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 Full
 Full map listen in same room
 Full quality nameplate count
+Full replay: %s
 Full site set
 Full width
+Full-length clip
 Full: uses the complete transition everywhere
 Fullscreen
 Fully block enemy players
@@ -2612,6 +2645,7 @@ HUD rainbow colors
 Hue
 Hue speed
 Humming
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
 i = Receive rate
 I am away from the game window
 I muted you
@@ -2628,6 +2662,7 @@ If both tees are frozen and another player hammers the inactive tee awake first,
 If chat score exceeds this value, the player is muted for sv_spam_mute_duration seconds
 If lasers can hit you when shot and pull you to bounce origin (0 for all new maps), or lasers cannot hit you and pull others to shooter.
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
+If the output exists
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 If the wheel feels crowded, remove unused slots in the editor card.
 Ignis: Ember Spirit
@@ -3164,9 +3199,7 @@ Maps
 Maps finished
 Margin when notification is docked
 Mark demo
-Mark the beginning of a cut (right click to reset)
 Mark the beginning of a demo cut
-Mark the end of a cut (right click to reset)
 Mark the end of a demo cut
 Mark the freeze check at the center and the four death checks around each Tee
 Markers
@@ -3242,6 +3275,7 @@ Menu panel color
 Menu panel opacity
 Merge consecutive identical echo messages within this window in milliseconds (0 disables merging)
 Merge consecutive identical player messages within 2 seconds
+Merge into one file
 Merges chat messages repeated within a short time into a single line.
 Message color
 Message displayed to players on join.
@@ -3312,12 +3346,14 @@ Mouse size
 Mouse speed for aiming and for menus, and how far your cursor may travel from the tee.
 Move a friend category to a position
 Move and switch
+Move down
 Move down (decrease priority)
 Move left
 Move player to spectators
 Move right
 Move the free camera, then add a keyframe at the current demo time.
 Move to category
+Move up
 Move up (increase match color priority)
 Moved %d files and removed %d duplicates
 Moved %d files to the new directory
@@ -3442,6 +3478,7 @@ new
 New button
 New category name
 New cfg
+New clip
 New features
 New features (unread)
 New flow
@@ -3725,7 +3762,6 @@ Optimistic prediction along stable direction
 Optional
 Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
-Optional export range in seconds. Leave empty to export the whole demo.
 Optional reason (can appear under the name plate)
 Optional start and end time in seconds. Leave both empty to export the whole demo.
 Options
@@ -3755,7 +3791,6 @@ Output device
 Output device not found
 Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
-Output file name without extension.
 Output resolution
 Output switch
 Output voice debug log
@@ -3768,6 +3803,8 @@ Override Entity Alpha for Unfreeze Tiles (0-100)
 Override Freeze Tile Entity Alpha (0-100)
 Override location for ping estimation, available: auto, af, as, as:cn, eu, na, oc, sa (Automatic, Africa, Asia, China, Europe, North America, Oceania/Australia, South America
 Overview
+Overwrite
+Overwrite all
 Overwrites
 overwrites
 Own hook line width
@@ -3986,14 +4023,12 @@ Playing effects
 Plays an animation whenever your skin changes, including skins stolen with the hammer.
 Playtime (h)
 Playtime query failed. Retrying shortly.
-Please add a valid cut first
 Please balance teams!
 Please enable finished indicator first
 Please enable voice first
 Please enter your nickname below.
 Please save your changes before duplicating a button.
 Please use %s as friend name
-Please use a different filename
 Please wait…
 Points
 Points lookup failed
@@ -4059,6 +4094,7 @@ Prefer developer title
 Prepare settings pages over several frames at startup and while the menu is idle to reduce pauses on first opening.
 Preparing chat export: %d%%
 Preparing demo playback
+Preparing video segment
 Present mode
 Preset %d
 Preset bar
@@ -4093,8 +4129,9 @@ Preview and apply a fixed appearance preset
 Preview builds may be less stable; switch back to "Stable" if you see unexpected behavior.
 Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
-Preview cut (P)
+Preview clip
 Preview dummy nameplate
+Preview enabled clips (Shift+P)
 Preview failed. Check the image and Logo, then retry.
 Preview finish summary
 Preview hook collision colors and line styles
@@ -4188,6 +4225,7 @@ Publish
 Publish failed
 Publish this draft to the news feed
 Published
+Publishing video
 Publishing…
 Pulse
 Pulse amplitude
@@ -4345,7 +4383,6 @@ Record a MomentCap .poses scene to a video
 Record chat replays.
 Record demo
 Record to a file
-Recorded frame rate; higher is smoother and larger
 Recorder FPS
 Red
 Red team
@@ -4447,10 +4484,7 @@ Render
 Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
 Render all custom colored feet as white feet skin
 Render all feet as solid white base
-Render complete
 Render crosshair in free spectate mode
-Render cut to video
-Render demo
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 Render demo only
 Render entity text data
@@ -4489,6 +4523,7 @@ Replace your entire friend list, categories, notes and pins with the pasted code
 Replacement chars
 Replaces or hides chat lines that match words on your own list before they are shown to you.
 Replay
+Replay (.demo)
 Replay a saved practice ghost group in demo-style view mode
 Replay downloaded
 Replay feature is disabled!
@@ -4496,6 +4531,7 @@ Replay ghost sounds and effects
 Replay list: failed to load, press Refresh to retry
 Replay list: loading ...
 Replay list: not loaded yet
+Replay saved, camera path failed
 Replays directory
 Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server.
 Reply
@@ -4585,6 +4621,7 @@ Reverse zoom direction instantly when the opposite zoom key is pressed (0=keep o
 Revert
 Review and edit custom key bindings
 Review and reset changed configuration values
+Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 Rewind practice world
 RGB
@@ -4678,6 +4715,7 @@ Saved
 Saved with your title and shared with other QmClient players.
 Saves and loads complete client profiles, including name, chat settings and bind wheel presets.
 Saves file
+Saving draft
 Saving…
 Say in chat
 Say in team chat
@@ -4869,10 +4907,13 @@ Set force-pause timer of i to 0.
 Set friend category
 Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
+Set in point
 Set microphone mute state (0=on, 1=mute)
+Set out point
 Set practice respawn point
 Set server to singleplayer mode (no player interaction, must be set before loading map)
 Set team for a player (spectators = -1, game = 0)
+Set the missing clip points before exporting.
 Set timeout protection code s
 Set up Kugou lyrics
 Set voice input device
@@ -5371,17 +5412,20 @@ Skin transition intensity
 Skin transition type
 Skin: %s
 Skins directory
+Skip
+Skip clip
+Skip existing files
 Skip render frames if waiting for previous frame during update cycle
 Skip start menu
 Skip switch animation when hammering
 Skip the main menu
 Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
+Skipped
 Slide left
 Slightly fast encode
 Slow down the demo
 Slower +%s
-Slower export playback
 Slower than personal best
 Small Tee size
 Smaller tees
@@ -5481,6 +5525,7 @@ Speedup pass threshold (0: stable, 1: minimum, 2: range).
 Speedup reverse hint
 Sphere
 Spin pop
+Split at playhead
 Split main and dummy into different teams for solo-run sync
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 Sponsor chat style draft: 0=Normal, 1=Platinum highlight, 2=Fluid
@@ -5512,10 +5557,10 @@ Star aura
 Star horizon
 Stardust: Constellation
 Start
-Start (s)
 Start and connect to local server
 Start at a random queue position on every map join
 Start dummy skin queue from a random position when entering a map
+Start export
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 Start here to quickly diagnose if the issue is with device, server, or room
 Start holding the hook before loading the savegame to keep the hook
@@ -5528,7 +5573,6 @@ Start recording a video
 Start recording only on connect
 Start recording the fast-practice line, or resume after a pause. Recording is always manual: nothing is recorded until this is pressed.
 Start skin queue from a random position when entering a map
-Start the export paused
 Statboard
 State - Toggle
 State - Toggle restore
@@ -5567,7 +5611,6 @@ Stop following across servers
 Stop key input on switch (0=off, 1=dummy, 2=player)
 Stop practice
 Stop preview
-Stop preview (P)
 Stop record
 Stop recording
 Stop recording a demo
@@ -5952,6 +5995,7 @@ Time limit: %d min
 Time to finish
 Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
+Timeline
 Timeout code to use for dummy
 Timeout code used
 Timeout in seconds before swap option expires
@@ -6318,6 +6362,7 @@ Use current map as background
 Use current name
 Use current skin and colors
 Use custom chat bubble colors
+Use custom clip names
 Use custom colors
 Use custom skins instead of the ninja tee
 Use custom UI icon color
@@ -6330,6 +6375,7 @@ Use emote
 Use enemy color instead of frozen color
 Use enemy list to drive player indicators
 Use high bandwidth mode (doubles server bandwidth, LAN only)
+Use I and O to mark a clip, or add the full replay.
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 Use large emote
 Use mouse sensitivity when dynamic camera is on
@@ -6396,16 +6442,13 @@ Very fast encode
 Very high
 Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
+Video (MP4 / MOV / MKV)
 Video Background
 Video directory
 Video encoder for demo export (empty = default software encoder, e.g. h264_nvenc)
 Video encoding
 Video export
-Video name
-Video name:
 Video quality CRF
-Video rendering is unavailable during online replay.
-Video was saved to '%s'
 Videos directory
 View details
 View latest updates
@@ -6625,6 +6668,7 @@ Write remote console contents to a text file
 Write the guide here
 Writes a chat message, and optionally sends an emoticon, whenever your tee dies in water.
 Writing item %d failed
+Writing replay files
 Written %d items
 x = DDNet CPU% / total CPU%
 X alignment color
@@ -6824,6 +6868,8 @@ Zoom to current mouse target
 [Demo playback]	Live
 [Demo player duration]	%s min.
 [Demo player duration]	%s sec.
+[Demo workbench]	Redo
+[Demo workbench]	Undo
 [Direct touch input]	Active action
 [Direct touch input]	Aim
 [Direct touch input]	Disabled

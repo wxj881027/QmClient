@@ -98,31 +98,38 @@ std::wstring windows_utf8_to_wide(const char *str)
 	return wide_string;
 }
 
-static std::optional<std::string> windows_wide_to_utf8_length(const wchar_t *wide_str, size_t length) noexcept
+static bool windows_wide_to_utf8_length(const wchar_t *wide_str, size_t length, std::string &result)
 {
 	if(length == 0)
-		return std::string();
+	{
+		result.clear();
+		return true;
+	}
 	if(!std::in_range<int>(length))
-		return {};
+		return false;
 	const int orig_length = static_cast<int>(length);
 	const int size_needed = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_str, orig_length, nullptr, 0, nullptr, nullptr);
 	if(size_needed <= 0)
+		return false;
+	result.resize(size_needed);
+	return WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_str, orig_length, result.data(), size_needed, nullptr, nullptr) == size_needed;
+}
+
+static std::optional<std::string> windows_wide_to_utf8_length(const wchar_t *wide_str, size_t length) noexcept
+try
+{
+	std::string result("", 0);
+	if(!windows_wide_to_utf8_length(wide_str, length, result))
 		return {};
-	try
-	{
-		std::string string(size_needed, '\0');
-		if(WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_str, orig_length, string.data(), size_needed, nullptr, nullptr) != size_needed)
-			return {};
-		return string;
-	}
-	catch(const std::bad_alloc &)
-	{
-		return {};
-	}
-	catch(const std::length_error &)
-	{
-		return {};
-	}
+	return result;
+}
+catch(const std::bad_alloc &)
+{
+	return {};
+}
+catch(const std::length_error &)
+{
+	return {};
 }
 
 std::optional<std::string> windows_wide_to_utf8(const wchar_t *wide_str) noexcept
@@ -132,15 +139,25 @@ std::optional<std::string> windows_wide_to_utf8(const wchar_t *wide_str) noexcep
 	return windows_wide_to_utf8_length(wide_str, std::wcslen(wide_str));
 }
 
-std::optional<std::string> windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end) noexcept
+static const wchar_t *windows_bounded_wide_terminator(const wchar_t *wide_str, const wchar_t *wide_end) noexcept
 {
 	if(wide_str == nullptr || wide_end == nullptr || wide_str >= wide_end)
-		return {};
+		return nullptr;
 
-	const wchar_t *pTerminator = std::find(wide_str, wide_end, L'\0');
-	if(pTerminator == wide_end)
-		return {};
-	return windows_wide_to_utf8_length(wide_str, pTerminator - wide_str);
+	const wchar_t *terminator = std::find(wide_str, wide_end, L'\0');
+	return terminator == wide_end ? nullptr : terminator;
+}
+
+std::optional<std::string> windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end) noexcept
+{
+	const wchar_t *terminator = windows_bounded_wide_terminator(wide_str, wide_end);
+	return terminator != nullptr ? windows_wide_to_utf8_length(wide_str, terminator - wide_str) : std::nullopt;
+}
+
+bool windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end, std::string &result)
+{
+	const wchar_t *terminator = windows_bounded_wide_terminator(wide_str, wide_end);
+	return terminator != nullptr && windows_wide_to_utf8_length(wide_str, terminator - wide_str, result);
 }
 
 std::optional<std::string> windows_registry_string_to_utf8(const wchar_t *wide_str, size_t capacity, size_t bytes) noexcept

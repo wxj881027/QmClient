@@ -441,6 +441,12 @@ public:
 	bool ServerCapAnyPlayerFlag() const override { return m_ServerCapabilities.m_AnyPlayerFlag; }
 
 #if defined(CONF_VIDEORECORDER)
+	const char *DemoPlayer_RenderClips(const SClipVideoExport &Request) override;
+	bool ClipVideoExportActive() const override;
+	int ClipVideoProgress() const override;
+	std::vector<std::string> TakeClipVideoOutputs() override;
+	void PauseClipVideoExport(bool Paused) override;
+	void SetDemoExportWindowTitle(const char *pTitle) override;
 	// 分段导出的后台拼接是否仍未结束。UI 用它推迟"渲染完成"弹窗，
 	// 否则用户在成片写出前点"Videos directory"会看到文件不存在或不可播放。
 	bool VideoExportConcatPending() const override
@@ -804,13 +810,20 @@ public:
 		STARTED,
 		FAILED,
 	};
-	EVideoExportStartResult StartSegmentedVideoExport(const char *pName, bool AppendTimestamp, float RangeStartSec = -1.0f, float RangeEndSec = -1.0f);
+	EVideoExportStartResult StartSegmentedVideoExport(const char *pName, bool AppendTimestamp, float RangeStartSec = -1.0f, float RangeEndSec = -1.0f, const SClipVideoExport *pClips = nullptr);
 	void CancelSegmentedVideoExport();
+	void AdvanceClipVideoExport();
+	void CollectClipVideoOutput();
+	int m_NextClipVideoOutput = 0;
+	bool m_ClipVideoPaused = false;
+	std::string m_PublishingClipVideoOutput;
+	std::vector<std::string> m_vPublishedClipVideoOutputs;
+	std::optional<std::string> m_DemoExportWindowTitle;
 	void FinishSegmentedExport();
 	void DriveSegmentedExport(int CurrentTick);
 	// 把全部已渲染段流复制拼接为最终输出（后台线程）；段缺失时跳过并保留独立片段。
 	// 线程为可 join 成员：析构时等待完成（防止退出撕裂输出文件）；进行中拒绝新的拼接请求。
-	void StartSegmentConcat(const CVideoExportTask *pTask);
+	void StartSegmentConcat(const CVideoExportTask *pTask, int OutputIndex = -1);
 	// 导出容器扩展名（M6）：qm_video_container 的合法值（mp4/mov/mkv），非法回退 mp4。
 	const char *ContainerName() const;
 	// 拼接 muxer 格式名：mkv 对应 libavformat 的 "matroska"，mp4/mov 同名。
@@ -985,6 +998,10 @@ public:
 	bool RaceRecord_IsRecording() override;
 	EDemoMarkerResult AddDemoMarker() override;
 
+	int m_DemoSourceStorageType = IStorage::TYPE_ALL_OR_ABSOLUTE;
+	int DemoSourceStorageType() const override { return m_DemoSourceStorageType; }
+	std::shared_ptr<CDemoExportJob> StartDemoExport(std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
+		DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> ExportCamera) override;
 	void DemoSliceBegin() override;
 	void DemoSliceEnd() override;
 	bool DemoSlice(const char *pDstPath, CLIENTFUNC_FILTER pfnFilter, void *pUser) override;

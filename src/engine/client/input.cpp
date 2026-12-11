@@ -92,11 +92,22 @@ void CInput::Init()
 #endif
 	// Windows 在建窗时已缓存 hint；后续接管和绘制沿用有效值，保留环境变量覆盖。
 	const char *pImeUi = SDL_GetHint(SDL_HINT_IME_IMPLEMENTED_UI);
-	m_UsesNativeImeUi = QmImeShouldUseSystemCandidateUi(pImeUi == nullptr || str_find(pImeUi, "candidates") == nullptr);
+	const bool ImplementsCandidates = pImeUi != nullptr && str_find(pImeUi, "candidates") != nullptr;
+	m_UsesNativeImeUi = QmImeShouldUseSystemCandidateUi(!ImplementsCandidates);
 #if defined(CONF_FAMILY_WINDOWS)
+	// 只记录已知的 UI 能力，避免输出环境变量的原始内容。
+	const char *pLoggedHint = "unset";
+	if(pImeUi != nullptr)
+	{
+		if(str_find(pImeUi, "composition") != nullptr)
+			pLoggedHint = ImplementsCandidates ? "composition,candidates" : "composition";
+		else
+			pLoggedHint = ImplementsCandidates ? "candidates" : (str_comp(pImeUi, "none") == 0 ? "none" : "other");
+	}
 	// 补充 TSF 界面回调，同时接管候选数据，避免仅隐藏系统窗口后缺失候选。
 	if(!m_UsesNativeImeUi)
-		m_TsfUiLess.Activate(m_ImeCandidates);
+		m_TsfUiLess.Activate(m_ImeCandidates, &g_Config.m_Loglevel);
+	dbg_msg("input/ime", "event=ime_init hint=%s native_ui=%d tsf_active=%d", pLoggedHint, m_UsesNativeImeUi, m_TsfUiLess.IsActive());
 #endif
 	StopTextInput();
 	if(Window() != nullptr)
@@ -415,9 +426,11 @@ void CInput::StartTextInput()
 	m_TsfUiLess.SetTextInputActive(Window() != nullptr);
 	SDL_SetWindowsMessageHook(WindowsMessageHook, this);
 #endif
-	if(Window() != nullptr)
-		SDL_StartTextInput(Window());
+	SDL_Window *pWindow = Window();
+	const bool Started = pWindow != nullptr && SDL_StartTextInput(pWindow);
 	m_ImeCandidates.ResumeComposition();
+	if(g_Config.m_Loglevel >= 1)
+		log_debug("input/ime", "event=text_input_start has_window=%d result=%d", pWindow != nullptr, Started);
 }
 
 void CInput::StopTextInput()
@@ -431,9 +444,11 @@ void CInput::StopTextInput()
 		SDL_FlushEvent(m_WindowsMessageEvent);
 	m_QueuedWindowsMessages.clear();
 #endif
-	if(Window() != nullptr)
-		SDL_StopTextInput(Window());
+	SDL_Window *pWindow = Window();
+	const bool Stopped = pWindow != nullptr && SDL_StopTextInput(pWindow);
 	ClearImeState();
+	if(g_Config.m_Loglevel >= 1)
+		log_debug("input/ime", "event=text_input_stop has_window=%d result=%d", pWindow != nullptr, Stopped);
 }
 
 void CInput::EnsureScreenKeyboardShown()
@@ -888,6 +903,8 @@ int CInput::Update()
 		switch(Event.type)
 		{
 		case SDL_EVENT_TEXT_EDITING:
+			if(g_Config.m_Loglevel >= 1)
+				log_debug("input/ime", "event=sdl_text_editing len=%d", str_length(Event.edit.text));
 			if(Event.edit.text[0] != '\0' && !m_PendingCancelledComposition.empty())
 			{
 				AddTextEvent(m_PendingCancelledComposition.c_str());
@@ -913,12 +930,20 @@ int CInput::Update()
 #else
 			constexpr bool WindowsNumberedCandidates = false;
 #endif
+			const size_t NativeCount = NativeCandidates ? NativeCandidates->m_vCandidates.size() : 0;
+			const bool AcceptsSdl = m_ImeCandidates.AcceptsSdlCandidates();
 			m_ImeCandidates.UpdateFromSdl(Event.edit_candidates.candidates, Event.edit_candidates.num_candidates,
 				Event.edit_candidates.selected_candidate, WindowsNumberedCandidates, std::move(NativeCandidates), HasActiveComposition);
+			if(g_Config.m_Loglevel >= 1)
+				log_debug("input/ime", "event=sdl_candidates num=%d native_count=%zu has_comp=%d accepts_sdl=%d active_tsf=%d result_count=%d",
+					Event.edit_candidates.num_candidates, NativeCount, HasActiveComposition || !m_CompositionString.empty(),
+					AcceptsSdl, m_ImeCandidates.HasTsfCandidates(), GetCandidateCount());
 			break;
 		}
 
 		case SDL_EVENT_TEXT_INPUT:
+			if(g_Config.m_Loglevel >= 1)
+				log_debug("input/ime", "event=sdl_text_input len=%d", str_length(Event.text.text));
 			m_PendingCancelledComposition.clear();
 			AddTextEvent(Event.text.text);
 			ClearImeState();
@@ -1173,7 +1198,11 @@ std::optional<SQmImeCandidateList> CInput::ReadWindowsImeCandidates(void *pWindo
 			}
 		}
 		if(ImeContext == nullptr)
+		{
+			if(g_Config.m_Loglevel >= 1)
+				log_debug("input/ime", "event=win_imm_no_context candidate_flags=%u active_tsf=%d", CandidateListFlags, m_ImeCandidates.HasTsfCandidates());
 			return std::nullopt;
+		}
 		// 仅在提交后恢复判断时查询，且上下文由外层持有并统一释放。
 		if(pHasActiveComposition != nullptr)
 			*pHasActiveComposition = ImmGetCompositionStringW(ImeContext, GCS_COMPSTR, nullptr, 0) > 0;
@@ -1274,21 +1303,21 @@ void CInput::ProcessSystemMessage(MSG *pMsg)
 	if(pMsg == nullptr)
 		return;
 
+	const char *pMessage = nullptr;
+	size_t NativeCount = 0;
 	if(pMsg->message == WM_IME_STARTCOMPOSITION)
 	{
 		m_ImeCandidates.ResumeComposition();
-		return;
+		pMessage = "start_composition";
 	}
-
-	if(pMsg->message == WM_IME_ENDCOMPOSITION)
+	else if(pMsg->message == WM_IME_ENDCOMPOSITION)
 	{
 		// 删除或取消组合输入时也要清理旧候选，不能只依赖文本提交或关闭候选通知。
 		ClearImeState();
 		m_ImeCandidates.EndComposition();
-		return;
+		pMessage = "end_composition";
 	}
-
-	if(pMsg->message == WM_IME_NOTIFY)
+	else if(pMsg->message == WM_IME_NOTIFY)
 	{
 		switch(pMsg->wParam)
 		{
@@ -1296,17 +1325,23 @@ void CInput::ProcessSystemMessage(MSG *pMsg)
 		case IMN_CHANGECANDIDATE:
 		{
 			const bool IsOpenNotify = pMsg->wParam == IMN_OPENCANDIDATE;
+			pMessage = IsOpenNotify ? "open_candidate" : "change_candidate";
 			bool HasActiveComposition = false;
 			auto Candidates = ReadWindowsImeCandidates(pMsg->hwnd, (unsigned)pMsg->lParam,
 				!IsOpenNotify && !m_ImeCandidates.AcceptsSdlCandidates() ? &HasActiveComposition : nullptr);
+			NativeCount = Candidates ? Candidates->m_vCandidates.size() : 0;
 			m_ImeCandidates.UpdateFromNative(std::move(Candidates), IsOpenNotify, HasActiveComposition);
 			break;
 		}
 		case IMN_CLOSECANDIDATE:
 			ClearImeCandidates();
+			pMessage = "close_candidate";
 			break;
 		}
 	}
+	if(pMessage != nullptr && g_Config.m_Loglevel >= 1)
+		log_debug("input/ime", "event=win_ime_msg msg=%s native_count=%zu active_tsf=%d result_count=%d",
+			pMessage, NativeCount, m_ImeCandidates.HasTsfCandidates(), GetCandidateCount());
 }
 #endif
 

@@ -76,14 +76,23 @@
 %d / %d maps
 == %d / %d 张地图
 
+%d enabled clips · %s
+== 已启用 %d 段 · %s
+
 %d entries
 == %d 项
+
+%d files still need a decision.
+== 还有 %d 个文件需要确认。
 
 %d items selected
 == 已选择 %d 项
 
-%d more cut segments
-== 还有 %d 个裁剪片段
+%d more outputs
+== 另有 %d 个输出文件
+
+%d of %d outputs processed
+== 已处理 %d/%d 个输出文件
 
 %d of %d server
 == %d/%d 个服务器
@@ -103,6 +112,9 @@
 %d points
 == %d 分
 
+%d saved · %d failed · %d skipped or canceled
+== 已保存 %d 个 · 失败 %d 个 · 跳过或取消 %d 个
+
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 == 已删除 %d 个选中项，但有 %d 项无法删除。第一个失败项是“%s”。
 
@@ -114,6 +126,9 @@
 
 %d. %s | main: %s | dummy: %s
 == %d. %s | 本体：%s | 分身：%s
+
+%d/%d clips enabled · %s
+== 已启用 %d/%d 段 · %s
 
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB（%.1f KiB/s）
@@ -138,6 +153,9 @@
 
 %s (/%s %s)
 == %s（/%s %s）
+
+%s (draft)
+== %s（草稿）
 
 %s and %s have swapped
 == %s 与 %s 已完成交换
@@ -422,6 +440,10 @@
 == ?!卡键!?
 
 []
+[%d/%d %d%%] Rendering replay
+== [%d/%d %d%%] 正在渲染回放
+
+[]
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (地图：%s，时间：%s)
 
@@ -679,9 +701,6 @@ Add clan name
 Add command
 == 添加命令
 
-Add current cut to the export list
-== 将当前片段加入导出列表
-
 Add debug dummy to server (Debug build only)
 == 向服务器添加调试用分身（仅 Debug 构建）
 
@@ -834,6 +853,9 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 
 Advanced
 == 高阶
+
+Advanced encoding and segmentation
+== 高级编码与分段设置
 
 Advanced options
 == 高级选项
@@ -994,6 +1016,9 @@ Already last
 Also apply to dummy
 == 同时应用到分身
 
+Also save the cut replay (.demo)
+== 同时保存裁剪后的回放（.demo）
+
 Always show
 == 始终显示
 
@@ -1026,6 +1051,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 导入前先导出当前配置包备份；只想改一项时直接编辑对应文件，不要用整包导入覆盖。
+
+An output path is unavailable or belongs to a source replay.
+== 输出路径不可用，或与源回放路径相同。
 
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 == 更新已就绪。现在退出将直接安装，安装完成后客户端会自动重新启动。
@@ -1257,6 +1285,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 
 Arrow assets
 == 箭头资源
+
+Ask for each file
+== 逐一询问
 
 Aspect ratio preset
 == 纵横比预设
@@ -1497,6 +1528,9 @@ Auto-lock delay (seconds)
 
 Auto-login after entering Axiom community server
 == 进入 Axiom 社区服务器后自动登录
+
+Auto-number
+== 自动编号
 
 Auto-record replay when player sets a new personal best time.
 == 刷新个人最佳成绩时自动录制回放
@@ -1854,6 +1888,12 @@ Base prediction margin
 
 Basic
 == 基本
+
+Batch export of %d replays
+== 批量导出 %d 个回放
+
+Batch render (%d)
+== 批量渲染（%d）
 
 Be nice.
 == 请友善交流。
@@ -2248,14 +2288,23 @@ Can't swap with yourself
 Cancel
 == 取消
 
+Cancel export
+== 取消导出
+
 Cancel move
 == 取消迁移
+
+Cancel replay export?
+== 取消回放导出？
 
 Cancel translation test
 == 取消翻译测试
 
 Cancel your swap request
 == 取消你的交换请求
+
+Canceled
+== 已取消
 
 Candidate files
 == 候选文件
@@ -2824,9 +2873,6 @@ Clear Changes
 Clear chat messages
 == 清除聊天消息
 
-Clear current cut (right click to clear all cuts)
-== 清除当前片段（右键清除全部片段）
-
 Clear current queue
 == 清空当前队列
 
@@ -2961,6 +3007,15 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 客户端侧自杀保护
+
+Clip %d
+== 片段 %d
+
+Clip list
+== 片段清单
+
+Clips from markers
+== 按标记生成片段
 
 Close
 == 关闭
@@ -3129,6 +3184,9 @@ Complete snapshots are arriving late or not arriving
 
 Completed
 == 已完成
+
+Completed files will stay on disk.
+== 已导出的文件会保留在磁盘上。
 
 Completion records unavailable. Try refreshing.
 == 通关记录暂不可用，请尝试刷新。
@@ -3505,6 +3563,9 @@ Contents
 Continue anyway?
 == 仍要退出？
 
+Continue export
+== 继续导出
+
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 == 界面圆角连续曲率（0 = 经典圆弧，100 = 最强）
 
@@ -3736,11 +3797,17 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 == 无法将触控设置保存到文件。检查本地控制台以获取详情。
 
+Could not slice or save the replay.
+== 无法裁剪或保存回放。
+
 Could not stage configuration restore.
 == 无法准备配置恢复文件。
 
 Could not start the directory migration
 == 无法启动目录迁移
+
+Could not start the replay export job.
+== 无法启动回放导出任务。
 
 Count
 == 数量
@@ -3822,9 +3889,6 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == 当前战队：%s
-
-Current cut is invalid or already added
-== 当前裁剪无效或已添加
 
 Current dummy tee
 == 当前分身
@@ -3976,17 +4040,8 @@ Customize vote display and interaction
 Custom…
 == 自定义…
 
-Cut interval
-== 裁剪区间
-
-Cut length
-== 裁剪时长
-
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == 剪辑切点只能落在关键帧上；数值越小切点越密、文件越大；0 使用编码器默认值。
-
-Cut segments
-== 裁剪片段
 
 Cyber
 == 赛博
@@ -4368,9 +4423,6 @@ Deleted "%s"
 
 Demo
 == 回放
-
-Demo cut saved, but its camera path could not be saved
-== 裁剪回放已保存，但相机路径保存失败
 
 Demo directory
 == 回放保存目录
@@ -4786,8 +4838,20 @@ Downloading…
 Downscaled (0.78)
 == 缩小 (0.78)
 
+Draft
+== 草稿
+
+Draft autosaved
+== 草稿已自动保存
+
 Draft file is empty
 == 草稿文件为空
+
+Draft load failed
+== 草稿加载失败
+
+Draft save failed
+== 草稿保存失败
 
 Draft: %d characters · saved as %s
 == 草稿：%d 个字符 · 文件 %s
@@ -5146,6 +5210,9 @@ Duplicate
 Duplicate chat shortcut title
 == 聊天快捷项标题重复
 
+Duplicate clip
+== 复制片段
+
 Duration
 == 持续时间
 
@@ -5235,6 +5302,9 @@ Edges
 
 Edit
 == 更改
+
+Edit (%d clips)
+== 剪辑（%d 段）
 
 Edit audio pack
 == 编辑音频包
@@ -5374,6 +5444,9 @@ Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
 == 为原版 0.6 客户端启用反欺骗
 
+Enable at least one clip to export.
+== 请至少启用一个片段。
+
 Enable audio output and choose a device
 == 启用音频输出并选择设备
 
@@ -5418,6 +5491,9 @@ Enable cheats for your current team's run, but you can't earn a rank
 
 Enable client-initiated self-kill (K key / kill command)
 == 启用客户端发起的自杀（K 键 / kill 命令）
+
+Enable clip
+== 启用片段
 
 Enable collision hitboxes
 == 启用碰撞箱
@@ -5818,8 +5894,8 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoder:
 == 编码器：
 
-End (s)
-== 结束 (秒)
+Encoding format
+== 编码格式
 
 End bounce
 == 边界回弹
@@ -6118,23 +6194,35 @@ EXPLORER
 Export
 == 导出
 
+Export %d replays
+== 导出 %d 个回放
+
+Export (%d clips)
+== 导出（%d 段）
+
+Export camera path
+== 同步导出镜头路径
+
 Export cfg
 == 导出 cfg
 
+Export clips separately
+== 逐段分别导出
+
 Export configuration package
 == 导出配置包
-
-Export cut as a separate demo
-== 另存为新回放文件
-
-Export demo cut
-== 另存裁剪部分
 
 Export failed
 == 导出失败
 
 Export failed. Could not compose %d edited slot(s).
 == 导出失败：无法合成 %d 个已编辑槽位。
+
+Export full replay
+== 导出完整回放
+
+Export in progress
+== 正在导出
 
 Export name contains invalid characters.
 == 导出名称包含无效字符。
@@ -6144,9 +6232,6 @@ Export output height in pixels (0 = follow window render size; smaller than wind
 
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 == 导出输出宽度（像素）（0 = 跟随窗口渲染尺寸；小于窗口 = 超采样后缩小）
-
-Export playback speed. The value snaps to the nearest available speed.
-== 导出播放速度；输入值会吸附到最接近的可用速度。
 
 Export preset
 == 导出预设
@@ -6160,8 +6245,11 @@ Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=ed
 Export range
 == 导出范围
 
-Export range (seconds):
-== 导出范围 (秒):
+Export replay
+== 导出回放
+
+Export results
+== 导出结果
 
 Export selected
 == 导出选中项
@@ -6271,9 +6359,6 @@ Failed to download the rank 1 demo
 Failed to export audio pack file.
 == 导出音频包文件失败
 
-Failed to export demo cut
-== 导出回放裁剪失败
-
 Failed to export skin files.
 == 导出皮肤文件失败。
 
@@ -6352,9 +6437,6 @@ Fast practice
 Fast, lightweight blur with a softer approximation.
 == 快速、轻量的模糊效果，采用较柔和的近似处理。
 
-Faster export playback
-== 提高导出播放速度
-
 Faster presets encode quicker but produce larger files
 == 越快的预设编码越快，但文件更大
 
@@ -6406,12 +6488,6 @@ Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
 == 文件
 
-File '%s' already exists, do you want to overwrite it?
-== 文件「%s」已存在，是否覆盖？
-
-File already exists, do you want to overwrite it?
-== 文件已存在，是否覆盖？
-
 File executed on map change/reload to set default server settings
 == 在地图更改或重新加载时执行的文件以设置默认服务器设置
 
@@ -6420,6 +6496,12 @@ File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 
 File information
 == 文件信息
+
+File name
+== 文件名
+
+File name prefix
+== 文件名前缀
 
 File to write the server's port to (used when running a server from the client)
 == 写入服务器端口的文件（从客户端启动服务器时使用）
@@ -6435,6 +6517,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 「连接时执行」在建立连接后立即运行，「加入时执行」在进入地图后按延迟运行；多条命令用分号分隔。每次连接只执行一次，不随换图重复。
+
+Fill missing points from replay bounds
+== 用回放首尾补全缺失的入出点
 
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 按地址筛选，支持部分匹配，例如 127.0.0.1:8303
@@ -6526,6 +6611,9 @@ Finished
 Finished maps
 == 完成地图次数
 
+Finishing cancellation
+== 正在结束导出任务
+
 Finite border
 == 有限边界
 
@@ -6540,6 +6628,9 @@ First finish
 
 First page in console
 == 控制台第一页
+
+Fit full replay
+== 适合全长
 
 Fit view
 == 适配取景
@@ -6576,6 +6667,9 @@ Fluid
 
 Flying
 == 飞行
+
+Focus clip
+== 聚焦片段
 
 Folder
 == 文件夹
@@ -6919,11 +7013,17 @@ Full map listen in same room
 Full quality nameplate count
 == 保持完整质量的名牌数量上限
 
+Full replay: %s
+== 完整回放 %s
+
 Full site set
 == 站点完整设置
 
 Full width
 == 全宽
+
+Full-length clip
+== 添加全长片段
 
 Full: uses the complete transition everywhere
 == 完整：所有过渡使用完整时长
@@ -7843,6 +7943,9 @@ Hue speed
 Humming
 == 哼歌
 
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
+== I / O 设入出点 N 新片段 S 切分 P / Shift+P 预览 Alt 关闭吸附 Shift 微调
+
 i = Receive rate
 == i = 接收速率
 
@@ -7890,6 +7993,9 @@ If lasers can hit you when shot and pull you to bounce origin (0 for all new map
 
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
 == 候选栏挡住聊天时先降不透明度和字号，再考虑关闭新样式；自动管理在窗口切换频繁时最有用，遇到输入法卡住可以临时关掉。
+
+If the output exists
+== 遇到同名文件时
 
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 == 服务器允许事件预测时，提前播放预测的音效和粒子效果。一次锤击可能响两次。
@@ -9499,14 +9605,8 @@ Margin when notification is docked
 Mark demo
 == 标记回放
 
-Mark the beginning of a cut (right click to reset)
-== 标记裁剪起点 (右键重置)
-
 Mark the beginning of a demo cut
 == 标记回放剪辑起点
-
-Mark the end of a cut (right click to reset)
-== 标记裁剪终点 (右键重置)
 
 Mark the end of a demo cut
 == 标记回放剪辑终点
@@ -9733,6 +9833,9 @@ Merge consecutive identical echo messages within this window in milliseconds (0 
 Merge consecutive identical player messages within 2 seconds
 == 合并 2 秒内连续出现的相同玩家消息
 
+Merge into one file
+== 合并为单个文件
+
 Merges chat messages repeated within a short time into a single line.
 == 短时间内重复的聊天消息会合并成一条。
 
@@ -9943,6 +10046,9 @@ Move a friend category to a position
 Move and switch
 == 移动并切换
 
+Move down
+== 下移
+
 Move down (decrease priority)
 == 下移（降低优先级）
 
@@ -9960,6 +10066,9 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 移动到分类
+
+Move up
+== 上移
 
 Move up (increase match color priority)
 == 上移（提高匹配颜色优先级）
@@ -10332,6 +10441,9 @@ New category name
 
 New cfg
 == 新建 cfg
+
+New clip
+== 新片段
 
 New features
 == 新功能
@@ -11182,9 +11294,6 @@ Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
 == 可选的 Axiom API 密钥，用于计分板积分和地图查询（留空则以匿名方式查询）
 
-Optional export range in seconds. Leave empty to export the whole demo.
-== 可选的导出范围（秒）；留空导出整个回放。
-
 Optional reason (can appear under the name plate)
 == 可选：备注原因（可显示在名牌下方）
 
@@ -11272,9 +11381,6 @@ Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 == 输出设备打开失败，建议重插耳机/扬声器后刷新，或重新选择输出设备
 
-Output file name without extension.
-== 输出文件名，不含扩展名。
-
 Output resolution
 == 输出分辨率
 
@@ -11310,6 +11416,12 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == 概览
+
+Overwrite
+== 覆盖
+
+Overwrite all
+== 覆盖全部
 
 Overwrites
 == 会覆盖
@@ -11965,9 +12077,6 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 游玩时长查询失败，稍后重试。
 
-Please add a valid cut first
-== 请先添加有效裁剪片段
-
 Please balance teams!
 == 队伍人数不平衡！
 
@@ -11985,9 +12094,6 @@ Please save your changes before duplicating a button.
 
 Please use %s as friend name
 == 请使用 %s 作为好友名称
-
-Please use a different filename
-== 请使用不同的文件名
 
 Please wait…
 == 请稍等…
@@ -12184,6 +12290,9 @@ Preparing chat export: %d%%
 Preparing demo playback
 == 正在准备回放
 
+Preparing video segment
+== 正在准备视频片段
+
 Present mode
 == 呈现模式
 
@@ -12286,11 +12395,14 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 按键编辑器打开时用于预览按键的可见度
 
-Preview cut (P)
-== 预览片段 (P)
+Preview clip
+== 预览片段
 
 Preview dummy nameplate
 == 预览分身名牌
+
+Preview enabled clips (Shift+P)
+== 串播预览（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == 预览失败，请检查图片和 Logo 后重试。
@@ -12570,6 +12682,9 @@ Publish this draft to the news feed
 
 Published
 == 已发布
+
+Publishing video
+== 正在写出视频文件
 
 Publishing…
 == 发布中…
@@ -13042,9 +13157,6 @@ Record demo
 Record to a file
 == 记录到文件
 
-Recorded frame rate; higher is smoother and larger
-== 录制帧率；越高越流畅、文件越大
-
 Recorder FPS
 == 录制帧率
 
@@ -13348,17 +13460,8 @@ Render all custom colored feet as white feet skin
 Render all feet as solid white base
 == 将所有脚部渲染为纯白底色
 
-Render complete
-== 渲染完毕
-
 Render crosshair in free spectate mode
 == 自由视角旁观时渲染准星
-
-Render cut to video
-== 渲染裁剪部分
-
-Render demo
-== 渲染回放
 
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 == 仅渲染 demo：导出时隐藏 HUD、聊天框和旁观信息
@@ -13474,6 +13577,9 @@ Replaces or hides chat lines that match words on your own list before they are s
 Replay
 == 回放
 
+Replay (.demo)
+== 回放文件（.demo）
+
 Replay a saved practice ghost group in demo-style view mode
 == 以 demo 式查看模式回放已保存的练习影子组
 
@@ -13494,6 +13600,9 @@ Replay list: loading ...
 
 Replay list: not loaded yet
 == 回放列表：尚未加载
+
+Replay saved, camera path failed
+== 回放已保存，镜头路径导出失败
 
 Replays directory
 == 回放目录
@@ -13761,6 +13870,9 @@ Review and edit custom key bindings
 
 Review and reset changed configuration values
 == 查看并重置已更改的配置值
+
+Review existing files
+== 确认同名文件
 
 Reviews configuration values that differ from their defaults and resets them.
 == 检查与默认值不同的配置项，并把它们重置。
@@ -14040,6 +14152,9 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == 存档密码文件
+
+Saving draft
+== 正在保存草稿
 
 Saving…
 == 正在保存…
@@ -14614,8 +14729,14 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 设置全屏模式：0=无全屏，1=纯全屏，2=桌面全屏，3=窗口全屏
 
+Set in point
+== 设入点
+
 Set microphone mute state (0=on, 1=mute)
 == 设置麦克风静音状态（0=开启，1=静音）
+
+Set out point
+== 设出点
 
 Set practice respawn point
 == 设置练习重生点
@@ -14625,6 +14746,9 @@ Set server to singleplayer mode (no player interaction, must be set before loadi
 
 Set team for a player (spectators = -1, game = 0)
 == 设置玩家队伍（旁观 = -1，游戏 = 0）
+
+Set the missing clip points before exporting.
+== 请先补全片段的入出点。
 
 Set timeout protection code s
 == 设置超时保护码
@@ -16120,6 +16244,15 @@ Skin: %s
 Skins directory
 == 皮肤目录
 
+Skip
+== 跳过
+
+Skip clip
+== 跳过片段
+
+Skip existing files
+== 跳过已存在的文件
+
 Skip render frames if waiting for previous frame during update cycle
 == 在更新周期期间，如果渲染周期需要等待前一个渲染周期完成，则跳过渲染周期
 
@@ -16138,6 +16271,9 @@ Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
 == 跳过教学
 
+Skipped
+== 已跳过
+
 Slide left
 == 向左滑切
 
@@ -16149,9 +16285,6 @@ Slow down the demo
 
 Slower +%s
 == 退步 +%s
-
-Slower export playback
-== 降低导出播放速度
 
 Slower than personal best
 == 慢于个人最佳
@@ -16450,6 +16583,9 @@ Sphere
 Spin pop
 == 旋转弹出
 
+Split at playhead
+== 在播放头切分
+
 Split main and dummy into different teams for solo-run sync
 == 本体和分身分别进队，方便开局 solo 同步（部分地图不好同步时使用）
 
@@ -16543,9 +16679,6 @@ Stardust: Constellation
 Start
 == 开始
 
-Start (s)
-== 开始 (秒)
-
 Start and connect to local server
 == 启动并连接到本地服务器
 
@@ -16554,6 +16687,9 @@ Start at a random queue position on every map join
 
 Start dummy skin queue from a random position when entering a map
 == 进入地图时从分身皮肤队列随机位置开始
+
+Start export
+== 开始导出
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == 改进抗延迟在基础 AntiPing 上增加负缓冲、稳定方向和不确定度缩放：负缓冲允许提前量回退，稳定方向抑制来回抖动，不确定度缩放决定预测位置的可信范围。数值只影响本地外推。
@@ -16590,9 +16726,6 @@ Start recording the fast-practice line, or resume after a pause. Recording is al
 
 Start skin queue from a random position when entering a map
 == 进入地图时从皮肤队列随机位置开始
-
-Start the export paused
-== 导出开始时暂停
 
 Statboard
 == 统计板
@@ -16707,9 +16840,6 @@ Stop practice
 
 Stop preview
 == 停止预览
-
-Stop preview (P)
-== 停止预览 (P)
 
 Stop record
 == 停止录制
@@ -17863,6 +17993,9 @@ Time to wait before changing team: %s
 Time to wait before handling inactive players (in minutes)
 == 处理不活跃玩家前等待的时间（单位：分钟）
 
+Timeline
+== 时间轴
+
 Timeout code to use for dummy
 == 要使用的分身超时代码
 
@@ -18961,6 +19094,9 @@ Use current skin and colors
 Use custom chat bubble colors
 == 使用自定义消息气泡颜色
 
+Use custom clip names
+== 使用自定义片段名
+
 Use custom colors
 == 使用自定义颜色
 
@@ -18996,6 +19132,9 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 使用高带宽模式。服务器所需的带宽加倍。仅限局域网使用
+
+Use I and O to mark a clip, or add the full replay.
+== 按 I 和 O 标记片段，也可以添加整个回放。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == 使用 K 键自杀（重新开始），Q 键暂停并旁观其他玩家。其他按键绑定可在设置中查看。
@@ -19195,6 +19334,9 @@ Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
 == 保持边框开启并把不透明度设在能区分卡片又不遮住背景的范围；彩虹标题适合展示，长时间阅读时关掉更省眼。边框不要过粗，否则文字边缘会发糊。
 
+Video (MP4 / MOV / MKV)
+== 视频文件（MP4 / MOV / MKV）
+
 Video Background
 == 视频背景
 
@@ -19210,20 +19352,8 @@ Video encoding
 Video export
 == 视频导出
 
-Video name
-== 视频名称
-
-Video name:
-== 视频名称：
-
 Video quality CRF
 == 渲染质量 CRF
-
-Video rendering is unavailable during online replay.
-== 在线回放期间无法渲染视频。
-
-Video was saved to '%s'
-== 视频保存至 "%s"
 
 Videos directory
 == 视频目录
@@ -19881,6 +20011,9 @@ Writes a chat message, and optionally sends an emoticon, whenever your tee dies 
 
 Writing item %d failed
 == 写入第 %d 项失败
+
+Writing replay files
+== 正在写入回放文件
 
 Written %d items
 == 已写入 %d 项
@@ -20548,6 +20681,14 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
+
+[Demo workbench]
+Redo
+== 重做
+
+[Demo workbench]
+Undo
+== 撤销
 
 [Direct touch input]
 Active action

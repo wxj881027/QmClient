@@ -612,6 +612,49 @@ TEST(QmImeTsfCandidateState, BeginOwnsDisplayBeforeFirstSnapshot)
 	EXPECT_TRUE(State.Candidates().m_vCandidates.empty());
 }
 
+TEST(QmImeTsfCandidateState, CancellingOnlyElementRestoresPreviousSnapshotWithoutEndingComposition)
+{
+	CQmImeCandidateState State;
+	const char *apCandidates[] = {"1 当前候选"};
+	State.UpdateFromSdl(apCandidates, 1, 0, true);
+	State.BeginTsfCandidates(1);
+	ASSERT_EQ(State.TsfElementCount(), 1u);
+	ASSERT_TRUE(State.HasTsfCandidates());
+
+	State.CancelTsfCandidates(1);
+
+	EXPECT_EQ(State.TsfElementCount(), 0u);
+	EXPECT_FALSE(State.HasTsfCandidates());
+	EXPECT_TRUE(State.AcceptsSdlCandidates());
+	EXPECT_EQ(State.Candidates().m_vCandidates, (std::vector<std::string>{"当前候选"}));
+}
+
+TEST(QmImeTsfCandidateState, CancellingOneElementPreservesOtherTsfSnapshots)
+{
+	CQmImeCandidateState State;
+	State.BeginTsfCandidates(1);
+	State.UpdateTsfCandidates(1, SQmImeCandidateList{{"当前组合"}});
+	State.BeginTsfCandidates(2);
+
+	State.CancelTsfCandidates(2);
+
+	EXPECT_EQ(State.TsfElementCount(), 1u);
+	EXPECT_FALSE(State.AcceptsSdlCandidates());
+	EXPECT_EQ(State.Candidates().m_vCandidates, (std::vector<std::string>{"当前组合"}));
+}
+
+TEST(QmImeTsfCandidateState, CancellingElementPreservesExistingStaleReloadSuppression)
+{
+	CQmImeCandidateState State;
+	State.EndComposition();
+	State.BeginTsfCandidates(1);
+
+	State.CancelTsfCandidates(1);
+
+	EXPECT_FALSE(State.HasTsfCandidates());
+	EXPECT_FALSE(State.AcceptsSdlCandidates());
+}
+
 TEST(QmImeTsfCandidateState, SnapshotPreservesSelectionAndUnevenPageWithoutImm)
 {
 	CQmImeCandidateState State;

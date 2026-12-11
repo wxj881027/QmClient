@@ -1,3 +1,4 @@
+#include <engine/http.h>
 #include <engine/shared/http_url.h>
 
 #include <gtest/gtest.h>
@@ -72,4 +73,47 @@ TEST(HttpUrlHost, EncodedDelimitersAndControlCharactersCannotCreateAnotherHost)
 	}
 	const char aUrl[] = "https://safe.test\0.other.test/";
 	EXPECT_TRUE(HttpUrlHost(std::string_view(aUrl, sizeof(aUrl) - 1)).empty());
+}
+
+TEST(HttpDohWhitelist, MatchesOnlyTheSelectedHttpsEndpoints)
+{
+	EXPECT_EQ(HttpDohFallbackHost("https://ddnet.org/players/?json2=Player%20Name"), EHttpDohHost::DDNET);
+	EXPECT_EQ(HttpDohFallbackHost("https://api.axiom.teeworlds.cn/v1/open/user/points?name=a"), EHttpDohHost::AXIOM);
+	EXPECT_EQ(HttpDohFallbackHost("https://ddstats.tw/player/json?player=a"), EHttpDohHost::DDSTATS);
+
+	for(const char *pUrl : {
+		    "http://ddnet.org/players/?json2=a",
+		    "http://api.axiom.teeworlds.cn/v1/open",
+		    "http://ddstats.tw/player/json?player=a",
+		    "https://ddnet.org.test/players/?json2=a",
+		    "https://api.axiom.teeworlds.cn.test/v1/open",
+		    "https://ddstats.tw.test/player/json?player=a",
+		    "https://ddnet.org@other.test/players/?json2=a",
+		    "https://ddnet.org/players/?json=2",
+		    "https://ddstats.tw/player/json?players=a",
+		    "https://master1.ddnet.org/ddnet/15/servers.json",
+		    "https://other.test/?url=https://ddnet.org/players/?json2=a",
+	    })
+	{
+		SCOPED_TRACE(pUrl);
+		EXPECT_FALSE(HttpDohFallbackHost(pUrl).has_value());
+	}
+}
+
+TEST(HttpDohWhitelist, AxiomOpenRequiresAPathBoundary)
+{
+	EXPECT_EQ(HttpDohFallbackHost("https://api.axiom.teeworlds.cn/v1/open"), EHttpDohHost::AXIOM);
+	EXPECT_EQ(HttpDohFallbackHost("https://api.axiom.teeworlds.cn/v1/open/"), EHttpDohHost::AXIOM);
+	EXPECT_EQ(HttpDohFallbackHost("https://api.axiom.teeworlds.cn/v1/open?mode=gores"), EHttpDohHost::AXIOM);
+
+	for(const char *pUrl : {
+		    "https://api.axiom.teeworlds.cn/v1/openapi",
+		    "https://api.axiom.teeworlds.cn/v1/open-api/",
+		    "https://api.axiom.teeworlds.cn/v1/open%2Fuser",
+		    "https://api.axiom.teeworlds.cn/v1/open#fragment",
+	    })
+	{
+		SCOPED_TRACE(pUrl);
+		EXPECT_FALSE(HttpDohFallbackHost(pUrl).has_value());
+	}
 }

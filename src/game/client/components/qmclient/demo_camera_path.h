@@ -123,13 +123,14 @@ namespace qm_demo_camera
 		}
 
 		// 与 demo 编辑器一致：首段保留原 tick，后续片段依次拼接，边界相隔一个 tick。
-		std::optional<CTrack> Cut(std::vector<SRange> vRanges) const
+		std::optional<CTrack> Cut(std::vector<SRange> vRanges, bool PreserveOrder = false) const
 		{
 			if(Empty() || vRanges.empty())
 				return std::nullopt;
-			std::sort(vRanges.begin(), vRanges.end(), [](const SRange &Left, const SRange &Right) {
-				return Left.m_StartTick < Right.m_StartTick || (Left.m_StartTick == Right.m_StartTick && Left.m_EndTick < Right.m_EndTick);
-			});
+			if(!PreserveOrder)
+				std::sort(vRanges.begin(), vRanges.end(), [](const SRange &Left, const SRange &Right) {
+					return Left.m_StartTick < Right.m_StartTick || (Left.m_StartTick == Right.m_StartTick && Left.m_EndTick < Right.m_EndTick);
+				});
 			CTrack Result;
 			Result.m_Aspect = m_Aspect;
 			int64_t OutputTick = vRanges.front().m_StartTick;

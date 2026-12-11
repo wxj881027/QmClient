@@ -9,10 +9,19 @@
 // 漏进在线游戏（默认 k = kill，按 K 暂停会顺手杀掉自己的 tee）。
 // 新增快捷键时先在这里登记，菜单侧再调用同一个键；漏登记会直接失效，
 // 不会静默漏进绑定层。
-inline bool QmPlaybackShortcutKey(int Key)
+inline bool QmPlaybackShortcutKey(int Key, bool LocalEditing = false)
 {
 	switch(Key)
 	{
+	case KEY_TAB:
+	case KEY_I:
+	case KEY_O:
+	case KEY_N:
+	case KEY_S:
+	case KEY_DELETE:
+	case KEY_Z:
+	case KEY_Y:
+		return LocalEditing;
 	case KEY_P:
 	case KEY_UP:
 	case KEY_DOWN:
@@ -47,8 +56,8 @@ inline bool QmPlaybackShortcutKey(int Key)
 	}
 }
 
-// 方向键同样属于回放快捷键：总开关关闭后上下调倍速、左右跳转一起停用，
-// 否则用户点「禁用键盘快捷键」后方向键仍然生效，会误以为按钮没有工作。
+// 方向键是回放 HUD 的基础播放控制：总开关只约束其余可选快捷键，
+// 但方向键仍要让位于输入框、聊天、控制台与弹层。
 inline bool QmPlaybackDirectionKey(int Key)
 {
 	return Key == KEY_UP || Key == KEY_DOWN || Key == KEY_LEFT || Key == KEY_RIGHT;

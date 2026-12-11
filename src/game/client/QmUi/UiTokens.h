@@ -218,6 +218,24 @@ namespace ui_token::replay
 	inline constexpr ColorRGBA LIVE_OFF{0.6f, 0.6f, 0.6f, 1.0f};
 	// 导出弹窗的压暗层；比 SURFACE_OVERLAY 深一档，保证弹窗文字压得住地图。
 	inline constexpr ColorRGBA POPUP_BACKDROP{0.0f, 0.0f, 0.0f, 0.5f};
+	// 剪辑工作台的轨道、时间标尺、侧栏与导出中心度量。
+	inline constexpr float WORKBENCH_HEIGHT = 320.0f;
+	inline constexpr float WORKBENCH_MIN_COLUMNS = 720.0f;
+	inline constexpr float WORKBENCH_WRAP_WIDTH = 420.0f;
+	inline constexpr float WORKBENCH_SIDEBAR_WIDTH = 288.0f;
+	inline constexpr float WORKBENCH_ROW = 24.0f;
+	inline constexpr float WORKBENCH_CLIP_ROW = 32.0f;
+	inline constexpr float WORKBENCH_RULER_LABEL = 56.0f;
+	inline constexpr float WORKBENCH_CLIP_HANDLE = 6.0f;
+	inline constexpr float WORKBENCH_SNAP_DISTANCE = 8.0f;
+	inline constexpr float WORKBENCH_MARKER_WIDTH = 2.0f;
+	inline constexpr float WORKBENCH_KEYFRAME_SIZE = 7.0f;
+	inline constexpr float WORKBENCH_CONTEXT_WIDTH = 176.0f;
+	inline constexpr float CLIP_FILL_ALPHA = 0.38f;
+	inline constexpr float CLIP_SKIPPED_ALPHA = 0.16f;
+	inline constexpr float CLIP_SELECTED_ALPHA = 0.70f;
+	inline constexpr float EXPORT_WIDTH = 620.0f;
+	inline constexpr float EXPORT_HEIGHT = 448.0f;
 } // namespace ui_token::replay
 
 // 完成摘要卡（结算分享图）的角色色：数字渐变与差值好坏属于成绩语义，

@@ -50,7 +50,7 @@ class CVideo : public IVideo
 public:
 	// Width/Height 是渲染（readback）尺寸；OutputWidth/OutputHeight 是编码输出尺寸，
 	// 0 表示跟随渲染尺寸。输出小于渲染时 swscale 以高质量滤波下采样（超采样抗锯齿，M7）。
-	CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Width, int Height, int64_t LocalStartTime, const char *pName, int OutputWidth = 0, int OutputHeight = 0, const SVideoDisplaySnapshot *pDisplaySnapshot = nullptr);
+	CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Width, int Height, int64_t LocalStartTime, const char *pName, int OutputWidth = 0, int OutputHeight = 0, const SVideoDisplaySnapshot *pDisplaySnapshot = nullptr, bool Segmented = false);
 	~CVideo() override;
 
 	bool Start() override REQUIRES(!m_WriteLock);
@@ -188,6 +188,7 @@ private:
 
 	std::atomic<int32_t> m_ProcessingAudioFrame;
 
+	const bool m_Segmented;
 	const bool m_HasAudio;
 
 	class CAudioBuffer

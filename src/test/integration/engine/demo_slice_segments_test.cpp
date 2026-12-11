@@ -343,3 +343,18 @@ TEST_F(DemoSliceSegmentsIntegration, ALookbackBeforeTheSourceDoesNotShiftItsReco
 	ASSERT_TRUE(Slice({{MIN_TICK, 200}}));
 	ExpectOutput(100, 200, {170});
 }
+
+TEST_F(DemoSliceSegmentsIntegration, ExplicitReviewOrderCanReturnEarlierInTheSource)
+{
+	ASSERT_NO_FATAL_FAILURE(CreateChangingTimeline({100, 200, 300, 400}, {150, 350}));
+	ASSERT_TRUE(m_Editor.Slice("source.demo", "target.demo", {{300, 400}, {100, 200}}, nullptr, nullptr, EDemoSliceOrder::AS_GIVEN));
+	ExpectOutput(300, 501, {350, 451}, {300, 400, 401, 501}, {300, 400, 100, 200});
+}
+
+TEST_F(DemoSliceSegmentsIntegration, ExplicitInvalidSelectionPreservesThePreviousDestination)
+{
+	ASSERT_NO_FATAL_FAILURE(CreateChangingTimeline({100, 200, 300, 400}, {150, 350}));
+	m_State.Write("target.demo", "previous");
+	EXPECT_FALSE(m_Editor.Slice("source.demo", "target.demo", {{250, 460}}, nullptr, nullptr, EDemoSliceOrder::AS_GIVEN));
+	EXPECT_EQ(m_State.Read("target.demo"), "previous");
+}

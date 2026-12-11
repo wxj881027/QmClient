@@ -25,6 +25,7 @@
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 #include <engine/shared/qm_storage_layout.h>
+#include <engine/shared/video.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
@@ -115,9 +116,6 @@ extern bool gs_SettingsAssetsEntityGamePreview;
 namespace
 {
 	// 覆盖视频文件的二次确认：渲染弹窗在点「Ok」时已经把 m_Popup 置空，
-	// 这里先把弹窗恢复成渲染页，再弹居中确认，取消后用户还能改名字。
-	CUi::SConfirmPopupContext gs_ReplaceVideoConfirm;
-	bool gs_ReplaceVideoPending = false;
 
 	// 胶囊行高与内容缩放常量已提升到 menus.h（menus_ingame.cpp 的服务器导航栏也用）。
 	constexpr float MENU_MENUBAR_GAP_NEW = 8.0f; // 导航→内容间隙（统一边距基准）
@@ -947,7 +945,6 @@ CMenus::CMenus()
 	str_copy(m_aCurrentDemoFolder, DemoBrowserBaseFolder());
 	m_DemolistStorageType = IStorage::TYPE_ALL;
 
-	m_DemoPlayerState = DEMOPLAYER_NONE;
 	m_Dummy = false;
 
 	for(SUIAnimator &Animator : m_aAnimatorsSettingsTab)
@@ -5384,14 +5381,13 @@ static CUi::SConfirmPopupContext::EConfirmationResult ReadFullscreenConfirmation
 
 void CMenus::RenderPopupFullscreen(CUIRect Screen)
 {
-	const bool DemoRenderPopup = m_Popup == POPUP_RENDER_DEMO;
-	// 合影地图选择复用渲染回放弹窗的紧凑外壳：同样的 12 内边距、16px 左对齐标题，
-	// 不再走另外那套 24px 居中标题 + 大片留白的通用弹窗。
+	if(m_Popup == POPUP_DEMO_EXPORT || m_Popup == POPUP_DEMO_EXPORT_DONE)
+	{
+		RenderDemoExportPopup(Screen);
+		return;
+	}
 	const bool PoseMapPopup = m_Popup == POPUP_QM_POSE_MAP;
-	const bool CompactPopup = DemoRenderPopup || PoseMapPopup;
-#if defined(CONF_VIDEORECORDER)
-	const float DemoRenderContentHeight = qm_demo_ui::RenderContentHeight(Client()->State() == IClient::STATE_ONLINE);
-#endif
+	const bool CompactPopup = PoseMapPopup;
 	if(m_Popup == POPUP_QM_UPDATE)
 	{
 		return;
@@ -5427,16 +5423,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		dbg_assert(m_DemolistSelectedIndex >= 0, "m_DemolistSelectedIndex invalid for POPUP_RENAME_DEMO");
 		pTitle = m_vpFilteredDemos[m_DemolistSelectedIndex]->m_IsDir ? Localize("Rename folder") : (DemoBrowserBrowsingScreenshots() ? Localize("Rename screenshot") : Localize("Rename demo"));
 	}
-#if defined(CONF_VIDEORECORDER)
-	else if(m_Popup == POPUP_RENDER_DEMO)
-	{
-		pTitle = Localize("Render demo");
-	}
-	else if(m_Popup == POPUP_RENDER_DONE)
-	{
-		pTitle = Localize("Render complete");
-	}
-#endif
 	else if(m_Popup == POPUP_PASSWORD)
 	{
 		pTitle = Localize("Password incorrect");
@@ -5513,10 +5499,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	{
 		Box.Margin(QmUiCenteredMargin(Box, 150.0f, 300.0f, 300.0f), &Box);
 	}
-#if defined(CONF_VIDEORECORDER)
-	if(DemoRenderPopup)
-		Box = qm_demo_ui::PopupRect(Screen, DemoRenderContentHeight + 86.0f);
-#endif
 	// 合影地图选择：高度跟着可见行数走，不预留空白；渲染时多两行（输出格式 + 分辨率倍数）。
 	if(PoseMapPopup)
 	{
@@ -5824,190 +5806,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		RenameInputOptions.m_Clearable = true;
 		ui_widget::InputField(DemoRenameTextInputCtx, &m_DemoRenameInput, TextBox, RenameInputOptions);
 	}
-#if defined(CONF_VIDEORECORDER)
-	else if(m_Popup == POPUP_RENDER_DEMO)
-	{
-		// 覆盖确认的结果：确认才启动渲染，取消/被切页收掉时留在渲染页。
-		if(gs_ReplaceVideoPending)
-		{
-			const CUi::SConfirmPopupContext::EConfirmationResult Result = gs_ReplaceVideoConfirm.m_Result;
-			if(Result != CUi::SConfirmPopupContext::UNSET || !Ui()->IsPopupOpen(&gs_ReplaceVideoConfirm))
-			{
-				gs_ReplaceVideoPending = false;
-				if(Result == CUi::SConfirmPopupContext::CONFIRMED)
-				{
-					m_Popup = POPUP_NONE;
-					PopupConfirmDemoReplaceVideo();
-				}
-			}
-		}
-
-		CUIRect Row, Ok, Abort;
-
-		Box.HSplitBottom(26.0f, &Box, &Row);
-		Box.HSplitBottom(8.0f, &Box, nullptr);
-		Row.VMargin(40.0f, &Row);
-		Row.VSplitMid(&Abort, &Ok, 40.0f);
-
-		static CButtonContainer s_ButtonAbort;
-		if(DoButton_Menu(&s_ButtonAbort, Localize("Abort"), 0, &Abort) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
-		{
-			m_DemoRenderInput.Clear();
-			m_DemoRenderRangeStart.Clear();
-			m_DemoRenderRangeEnd.Clear();
-			m_DemoRenderEncoder.Clear();
-			m_DemoRenderQuality.Clear();
-			m_DemoRenderContainer.Clear();
-			m_DemoRenderOutputWidth.Clear();
-			m_DemoRenderOutputHeight.Clear();
-			m_DemoRenderGop.Clear();
-			m_DemoRenderPresetSel = -1;
-			m_DemoRenderPixelFormat = -1;
-			m_DemoRenderFsaa = -2;
-			m_DemoRenderResolutionPreset = -1;
-			m_HasPendingDemoRenderSource = false;
-			m_Popup = POPUP_NONE;
-		}
-
-		static CButtonContainer s_ButtonOk;
-		if(DoButton_Menu(&s_ButtonOk, Localize("Ok"), 0, &Ok) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
-		{
-			m_Popup = POPUP_NONE;
-			// render video
-			char aVideoPath[IO_MAX_PATH_LENGTH];
-			const char *pContainer = m_DemoRenderContainer.GetString()[0] != '\0' ? m_DemoRenderContainer.GetString() : "mp4";
-			const std::string VideoPath = qmclient::media_paths::Resolve(Storage(), g_Config, (std::string("videos/") + m_DemoRenderInput.GetString() + "." + pContainer).c_str());
-			str_copy(aVideoPath, VideoPath.c_str());
-
-			if(!str_valid_filename(m_DemoRenderInput.GetString()))
-			{
-				// 点 Ok 时已经关掉了渲染页，这里把它恢复回来，方便直接改名字。
-				m_Popup = POPUP_RENDER_DEMO;
-				qm_ui::Toast(EQmToastKind::FAILED, Localize("This name cannot be used for files and folders"));
-			}
-			else if(!qmclient::media_paths::PrepareWrite(Storage(), VideoPath))
-			{
-				m_Popup = POPUP_RENDER_DEMO;
-				qm_ui::Toast(EQmToastKind::FAILED, Localize("Failed to save video"));
-			}
-			else if(Storage()->FolderExists(aVideoPath, IStorage::TYPE_SAVE_OR_ABSOLUTE))
-			{
-				m_Popup = POPUP_RENDER_DEMO;
-				qm_ui::Toast(EQmToastKind::FAILED, Localize("A folder with this name already exists"));
-			}
-			else if(Storage()->FileExists(aVideoPath, IStorage::TYPE_SAVE_OR_ABSOLUTE))
-			{
-				char aMessage[128 + IO_MAX_PATH_LENGTH];
-				str_format(aMessage, sizeof(aMessage), Localize("File '%s' already exists, do you want to overwrite it?"), m_DemoRenderInput.GetString());
-				gs_ReplaceVideoConfirm.Reset();
-				gs_ReplaceVideoConfirm.DefaultButtons();
-				gs_ReplaceVideoConfirm.m_Tone = CUi::SConfirmPopupContext::ETone::DANGER;
-				str_copy(gs_ReplaceVideoConfirm.m_aMessage, aMessage, sizeof(gs_ReplaceVideoConfirm.m_aMessage));
-				m_Popup = POPUP_RENDER_DEMO;
-				Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &gs_ReplaceVideoConfirm);
-				gs_ReplaceVideoPending = true;
-			}
-			else
-			{
-				PopupConfirmDemoReplaceVideo();
-			}
-		}
-
-		static CScrollRegion s_DemoRenderScroll;
-		vec2 ScrollOffset;
-		s_DemoRenderScroll.Begin(&Box, &ScrollOffset);
-		Box.y += ScrollOffset.y;
-		Box.h = DemoRenderContentHeight;
-		s_DemoRenderScroll.AddRect(Box);
-
-		CUIRect Content = Box;
-		Content.HSplitTop(qm_demo_ui::RENDER_TOP_GAP, nullptr, &Content);
-		CUIRect Group;
-
-		// 回放显示直接平铺（无折叠按钮）：显示按键/强弱钩/钩索强度三组段选。
-		Content.HSplitTop(qm_demo_ui::DISPLAY_GROUP_HEIGHT, &Group, &Content);
-		RenderDemoDisplaySettings(Group, !Ui()->IsPopupOpen(), false);
-		Content.HSplitTop(qm_demo_ui::RENDER_SECTION_GAP, nullptr, &Content);
-
-		// 视频导出：分辨率/编码器/容器/画质/导出预设/GOP/名称/范围。
-		Content.HSplitTop(qm_demo_ui::EXPORT_GROUP_HEIGHT, &Group, &Content);
-		RenderDemoExportSettings(Group);
-		Content.HSplitTop(qm_demo_ui::RENDER_SECTION_GAP, nullptr, &Content);
-
-		// 播放选项：HUD/聊天/声音与导出速度。
-		Content.HSplitTop(qm_demo_ui::PLAYBACK_GROUP_HEIGHT, &Group, &Content);
-		RenderDemoPlaybackSettings(Group);
-		Content.HSplitTop(qm_demo_ui::RENDER_SECTION_GAP, nullptr, &Content);
-
-		// 视频编码：CRF/渲染预设/录制帧率，改动即时写 g_Config。
-		Content.HSplitTop(qm_demo_ui::ENCODE_HEIGHT, &Group, &Content);
-		RenderDemoEncodeSettings(Group);
-
-		// Warn about disconnect if online
-		if(Client()->State() == IClient::STATE_ONLINE)
-		{
-			Content.HSplitTop(10.0f, nullptr, &Content);
-			Content.HSplitTop(20.0f, &Row, &Content);
-			SLabelProperties LabelProperties;
-			LabelProperties.SetColor(ColorRGBA(1.0f, 0.0f, 0.0f));
-			Ui()->DoLabel(&Row, Localize("You will be disconnected from the server."), 12.8f, TEXTALIGN_MC, LabelProperties);
-		}
-		s_DemoRenderScroll.End();
-	}
-	else if(m_Popup == POPUP_RENDER_DONE)
-	{
-		CUIRect Ok, OpenFolder;
-
-		char aFilePath[IO_MAX_PATH_LENGTH];
-		char aSaveFolder[IO_MAX_PATH_LENGTH];
-		str_copy(aFilePath, m_aDemoRenderedVideoPath);
-		str_copy(aSaveFolder, aFilePath);
-		fs_parent_dir(aSaveFolder);
-
-		Box.HSplitBottom(20.f, &Box, &Part);
-		Box.HSplitBottom(24.f, &Box, &Part);
-		Part.VMargin(80.0f, &Part);
-
-		Part.VSplitMid(&OpenFolder, &Ok);
-
-		Ok.VMargin(20.0f, &Ok);
-		OpenFolder.VMargin(20.0f, &OpenFolder);
-
-		static CButtonContainer s_ButtonOpenFolder;
-		if(DoButton_Menu(&s_ButtonOpenFolder, Localize("Videos directory"), 0, &OpenFolder))
-		{
-			Client()->ViewFile(aSaveFolder);
-		}
-
-		static CButtonContainer s_ButtonOk;
-		if(DoButton_Menu(&s_ButtonOk, Localize("Ok"), 0, &Ok) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
-		{
-			m_Popup = POPUP_NONE;
-			m_DemoRenderInput.Clear();
-			m_DemoRenderRangeStart.Clear();
-			m_DemoRenderRangeEnd.Clear();
-			m_DemoRenderEncoder.Clear();
-			m_DemoRenderQuality.Clear();
-			m_DemoRenderContainer.Clear();
-			m_DemoRenderOutputWidth.Clear();
-			m_DemoRenderOutputHeight.Clear();
-			m_DemoRenderGop.Clear();
-			m_DemoRenderPresetSel = -1;
-			m_DemoRenderPixelFormat = -1;
-			m_DemoRenderFsaa = -2;
-			m_DemoRenderResolutionPreset = -1;
-		}
-
-		Box.HSplitBottom(160.f, &Box, &Part);
-		Part.VMargin(20.0f, &Part);
-
-		str_format(aBuf, sizeof(aBuf), Localize("Video was saved to '%s'"), aFilePath);
-
-		SLabelProperties MessageProps;
-		MessageProps.m_MaxWidth = (int)Part.w;
-		Ui()->DoLabel(&Part, aBuf, 18.0f, TEXTALIGN_TL, MessageProps);
-	}
-#endif
 	else if(m_Popup == POPUP_FIRST_LAUNCH)
 	{
 		CUIRect Label, TextBox, Skip, Join;
@@ -6425,45 +6223,6 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Ui()->SetActiveItem(nullptr);
 }
 
-#if defined(CONF_VIDEORECORDER)
-void CMenus::InitDemoRenderInputs()
-{
-	// 只在弹窗打开时调用一次：把当前配置回填为输入初值。此后输入框完全由用户
-	// 控制（清空 = Ok 时沿用默认），不每帧回填，否则清空会被旧配置值弹回。
-	if(m_DemoRenderEncoder.IsEmpty())
-		m_DemoRenderEncoder.Set(g_Config.m_QmVideoEncoder);
-	if(m_DemoRenderContainer.IsEmpty())
-		m_DemoRenderContainer.Set("mp4");
-	if(m_DemoRenderQuality.IsEmpty() && g_Config.m_QmVideoQuality >= 0)
-	{
-		char aQuality[8];
-		str_format(aQuality, sizeof(aQuality), "%d", g_Config.m_QmVideoQuality);
-		m_DemoRenderQuality.Set(aQuality);
-	}
-	if(m_DemoRenderOutputWidth.IsEmpty() && g_Config.m_QmVideoWidth > 0)
-	{
-		char aRes[8];
-		str_format(aRes, sizeof(aRes), "%d", g_Config.m_QmVideoWidth);
-		m_DemoRenderOutputWidth.Set(aRes);
-	}
-	if(m_DemoRenderOutputHeight.IsEmpty() && g_Config.m_QmVideoHeight > 0)
-	{
-		char aRes[8];
-		str_format(aRes, sizeof(aRes), "%d", g_Config.m_QmVideoHeight);
-		m_DemoRenderOutputHeight.Set(aRes);
-	}
-	if(m_DemoRenderResolutionPreset < 0)
-		m_DemoRenderResolutionPreset = qm_demo_ui::MatchResolutionPreset(str_toint(m_DemoRenderOutputWidth.GetString()), str_toint(m_DemoRenderOutputHeight.GetString()));
-	if(m_DemoRenderGop.IsEmpty())
-	{
-		char aGop[8];
-		str_format(aGop, sizeof(aGop), "%d", g_Config.m_QmVideoGop > 0 ? g_Config.m_QmVideoGop : 60);
-		m_DemoRenderGop.Set(aGop);
-	}
-	if(m_DemoRenderPixelFormat < 0)
-		m_DemoRenderPixelFormat = std::clamp(g_Config.m_QmVideoPixelFormat, 0, 3);
-}
-#endif
 
 void CMenus::RenderPopupConnecting(CUIRect Screen)
 {
@@ -6650,122 +6409,6 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 	}
 }
 
-#if defined(CONF_VIDEORECORDER)
-void CMenus::PopupConfirmDemoReplaceVideo()
-{
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK && GameClient()->m_DemoCamera.Dirty() && !GameClient()->m_DemoCamera.Save())
-	{
-		qm_ui::Toast(EQmToastKind::FAILED, Localize("Failed to save camera path"));
-		return;
-	}
-	char aBuf[IO_MAX_PATH_LENGTH];
-	char aDemoFilename[IO_MAX_PATH_LENGTH];
-	const char *pDemoFolder = m_HasPendingDemoRenderSource ? m_aPendingDemoRenderFolder : m_aCurrentDemoFolder;
-	const char *pDemoSelectionName = m_HasPendingDemoRenderSource ? m_aPendingDemoRenderSelectionName : m_aCurrentDemoSelectionName;
-	const int DemoStorageType = m_HasPendingDemoRenderSource ? m_PendingDemoRenderStorageType : m_DemolistStorageType;
-	str_copy(aDemoFilename, pDemoSelectionName);
-	if(str_endswith_nocase(aDemoFilename, ".demo") == nullptr)
-		str_append(aDemoFilename, ".demo", sizeof(aDemoFilename));
-	str_format(aBuf, sizeof(aBuf), "%s/%s", pDemoFolder, aDemoFilename);
-	char aVideoName[IO_MAX_PATH_LENGTH];
-	str_copy(aVideoName, m_DemoRenderInput.GetString());
-
-	// 编码器与质量值（M4/M6）：弹窗选择写入配置，渲染管线按配置选择编码器并映射质量参数。
-	str_copy(g_Config.m_QmVideoEncoder, m_DemoRenderEncoder.GetString());
-	if(m_DemoRenderQuality.GetString()[0] != '\0')
-		g_Config.m_QmVideoQuality = std::clamp(str_toint(m_DemoRenderQuality.GetString()), 0, 51);
-	else
-		g_Config.m_QmVideoQuality = -1;
-	str_copy(g_Config.m_QmVideoContainer, m_DemoRenderContainer.GetString());
-	// 输出分辨率（M7 超采样）：空 = 0（跟随窗口渲染分辨率）；非空 clamp 到支持的边界。
-	// CVideo 构造时会把大于渲染分辨率的值回退到渲染分辨率，此处只做数值合法性。
-	g_Config.m_QmVideoWidth = m_DemoRenderOutputWidth.GetString()[0] != '\0' ? std::clamp(str_toint(m_DemoRenderOutputWidth.GetString()), 16, 7680) : 0;
-	g_Config.m_QmVideoHeight = m_DemoRenderOutputHeight.GetString()[0] != '\0' ? std::clamp(str_toint(m_DemoRenderOutputHeight.GetString()), 16, 4320) : 0;
-	// 关键帧间隔（M9 UI）：非空 clamp 到 0-600（0 = 编码器默认）；空 = 沿用现有配置
-	if(m_DemoRenderGop.GetString()[0] != '\0')
-		g_Config.m_QmVideoGop = std::clamp(str_toint(m_DemoRenderGop.GetString()), 0, 600);
-	// 提交本会话预设选择（仅确认时落盘；手动改过编码器/容器时已自动回到 Custom）
-	if(m_DemoRenderPresetSel >= 0)
-		g_Config.m_QmVideoPreset = m_DemoRenderPresetSel;
-	// 色彩采样同样是会话态：只在确认导出时落盘，取消或只是打开弹窗不会改全局配置。
-	if(m_DemoRenderPixelFormat >= 0)
-		g_Config.m_QmVideoPixelFormat = std::clamp(m_DemoRenderPixelFormat, 0, 3);
-	// 导出抗锯齿同上：-2 = 弹窗里没动过，保持原配置不动。
-	if(m_DemoRenderFsaa != -2)
-		g_Config.m_QmVideoFsaa = std::clamp(m_DemoRenderFsaa, -1, 8);
-	// 预设展开兜底：按预设配置覆盖编码器/容器，保证与选择一致。
-	// GOP、采样格式与质量在弹窗切换预设时已写回（剪辑/最高画质=1 + 4:4:4，其余=60 + 自动），
-	// 这里只在输入为空时补剪辑预设的兜底，不覆盖用户手填值。
-	switch(g_Config.m_QmVideoPreset)
-	{
-	case 1:
-		str_copy(g_Config.m_QmVideoEncoder, "");
-		str_copy(g_Config.m_QmVideoContainer, "mp4");
-		break;
-	case 2:
-		str_copy(g_Config.m_QmVideoEncoder, "hevc");
-		str_copy(g_Config.m_QmVideoContainer, "mp4");
-		break;
-	case qm_demo_ui::EXPORT_PRESET_EDITING:
-		// 剪辑预设：全帧内 H.264。与 ProRes 同样可以任意点切，体积约为其 1/17。
-		str_copy(g_Config.m_QmVideoEncoder, "");
-		str_copy(g_Config.m_QmVideoContainer, "mp4");
-		// GOP 以弹窗输入框为准（选预设时已写回 1，用户可再改）；只有输入框为空时才兜底，
-		// 避免覆盖用户手填的值。
-		if(m_DemoRenderGop.IsEmpty())
-			g_Config.m_QmVideoGop = qm_demo_ui::PRESET_GOP_ALL_INTRA;
-		break;
-	case 4:
-		str_copy(g_Config.m_QmVideoEncoder, "prores_ks");
-		str_copy(g_Config.m_QmVideoContainer, "mov");
-		break;
-	case qm_demo_ui::EXPORT_PRESET_BEST_QUALITY:
-		// 最高画质：剪辑组合（全帧内 + 4:4:4 + 软件 H.264）之上把质量压到 14（肉眼无损档）。
-		str_copy(g_Config.m_QmVideoEncoder, "");
-		str_copy(g_Config.m_QmVideoContainer, "mp4");
-		if(m_DemoRenderGop.IsEmpty())
-			g_Config.m_QmVideoGop = qm_demo_ui::PRESET_GOP_ALL_INTRA;
-		break;
-	case qm_demo_ui::EXPORT_PRESET_FASTEST:
-		// 最快速度：h264 家族别名（NVENC → QSV → AMF → VideoToolbox → 软件回落），
-		// 质量写回 23 换编码速度；没有硬件的机器仍能出片，只是回落到软件速度。
-		str_copy(g_Config.m_QmVideoEncoder, "h264");
-		str_copy(g_Config.m_QmVideoContainer, "mp4");
-		break;
-	default: break;
-	}
-
-	const std::string VideoPath = qmclient::media_paths::Resolve(Storage(), g_Config, (std::string("videos/") + aVideoName + "." + g_Config.m_QmVideoContainer).c_str());
-	const std::string WholePath = qmclient::media_paths::CompletePath(Storage(), VideoPath);
-	str_copy(m_aDemoRenderedVideoPath, WholePath.c_str());
-	GameClient()->m_DemoCamera.PrepareSource(aBuf, DemoStorageType);
-	float RangeStartSec = -1.0f;
-	float RangeEndSec = -1.0f;
-	if(m_DemoRenderRangeStart.GetString()[0] != '\0')
-		RangeStartSec = str_tofloat(m_DemoRenderRangeStart.GetString());
-	if(m_DemoRenderRangeEnd.GetString()[0] != '\0')
-		RangeEndSec = str_tofloat(m_DemoRenderRangeEnd.GetString());
-	const char *pError = Client()->DemoPlayer_Render(aBuf, DemoStorageType, aVideoName, m_Speed, m_StartPaused, RangeStartSec, RangeEndSec);
-	m_HasPendingDemoRenderSource = false;
-	m_vDemoCutSegments.clear();
-	m_DemoCutPreview.Reset();
-	g_Config.m_ClDemoSliceBegin = -1;
-	g_Config.m_ClDemoSliceEnd = -1;
-	m_Speed = DEMO_SPEED_INDEX_DEFAULT;
-	m_StartPaused = false;
-	m_LastPauseChange = -1.0f;
-	m_LastSpeedChange = -1.0f;
-	if(pError)
-	{
-		m_DemoRenderInput.Clear();
-		// demo 载入失败要读具体原因：居中 Alert，不用结果 Toast。
-		static CUi::SMessagePopupContext s_DemoLoadError;
-		str_copy(s_DemoLoadError.m_aMessage, pError, sizeof(s_DemoLoadError.m_aMessage));
-		s_DemoLoadError.ErrorColor();
-		Ui()->ShowPopupMessage(0.0f, 0.0f, &s_DemoLoadError);
-	}
-}
-#endif
 
 static const char *ThemeTooltipText(const CTheme &Theme)
 {
@@ -7633,9 +7276,9 @@ void CMenus::LogSettingsTextVisibleLatency()
 
 void CMenus::OnReset()
 {
-	m_DemoPlayerState = DEMOPLAYER_NONE;
 	DemolistCancelJob();
-	ClearDemoCutOverwriteConfirmation();
+	if(!m_DemoExport.m_Running || !m_DemoExport.m_FromPlayer)
+		ResetDemoWorkbench();
 	m_ScreenshotEditor.Close(this);
 	m_TranslateProbe.Cancel();
 	ResetDemoScreenshotPreview();
@@ -7646,7 +7289,7 @@ void CMenus::OnReset()
 void CMenus::OnShutdown()
 {
 	DemolistCancelJob();
-	ClearDemoCutOverwriteConfirmation();
+	ResetDemoWorkbench();
 	m_MapDifficultyCatalog.CancelDdnetRequests();
 	m_MapDifficultyCatalog.CancelAxiomRequests();
 	if(m_MapDifficultyCatalog.DdnetCacheDirty() && !m_MapDifficultyCatalog.SaveDdnetCache(Storage()))
@@ -10117,6 +9760,20 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 bool CMenus::OnInput(const IInput::CEvent &Event)
 {
 	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
+	if((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE)
+	{
+		if(m_DemoExport.m_Running && !m_DemoExport.m_CancelPrompt)
+		{
+			PromptCancelDemoExport();
+			return true;
+		}
+		if(m_DemoWorkbench.m_RenameId != 0)
+		{
+			m_DemoWorkbench.m_RenameId = 0;
+			Ui()->SetActiveItem(nullptr);
+			return true;
+		}
+	}
 	if(!IsActive() && GameClient()->m_HudEditor.IsActive())
 		return false;
 
@@ -10209,11 +9866,10 @@ void CMenus::OnStateChange(int NewState, int OldState)
 {
 	CloseBindEditorWorkspace();
 	Ui()->CancelTouchInput();
-	if(m_DemoPlayerState == DEMOPLAYER_SLICE_SAVE)
-	{
-		m_DemoPlayerState = DEMOPLAYER_NONE;
-		ClearDemoCutOverwriteConfirmation();
-	}
+	if(OldState == IClient::STATE_DEMOPLAYBACK && (!m_DemoExport.m_Running || !m_DemoExport.m_FromPlayer))
+		ResetDemoWorkbench();
+	if(m_Popup == POPUP_DEMO_EXPORT && !m_DemoExport.m_Running)
+		CloseDemoExport(false);
 	m_DemoTouchSeeking = false;
 	m_QmVoteMenu.m_Loader.Suspend();
 	m_QmVoteMenu.m_SelectedName.clear();
@@ -10228,7 +9884,6 @@ void CMenus::OnStateChange(int NewState, int OldState)
 	if(NewState == IClient::STATE_DEMOPLAYBACK)
 	{
 		m_DemoDisplayExpanded = false;
-		m_DemoExportDisplayExpanded = false;
 	}
 
 	// reset active item
@@ -10383,7 +10038,10 @@ void CMenus::PrewarmIngameMenuGlyphs()
 
 void CMenus::OnUpdate()
 {
+	UpdateDemoExport();
 	const int64_t Now = time_get();
+	if(m_DemoWorkbench.m_SavedRevision != m_DemoWorkbench.m_Clips.Revision() && Now >= m_DemoWorkbench.m_SaveRetry)
+		SaveDemoClips();
 	const int UiScale = std::clamp(g_Config.m_QmUiScale, 50, 200);
 	const int HiDpiMilli = Graphics() != nullptr ? round_to_int(Graphics()->ScreenHiDPIScale() * 1000.0f) : 1000;
 	if(m_LastSettingsUiScale >= 0 && m_LastSettingsUiScale != UiScale)
@@ -10459,6 +10117,10 @@ void CMenus::OnUpdate()
 void CMenus::OnRender()
 {
 	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
+#if defined(CONF_VIDEORECORDER)
+	if(m_DemoExport.m_Running && IVideo::Current() && IVideo::Current()->IsRecording())
+		return;
+#endif
 	if(!Ui()->RenderOnly())
 		m_MenuHitRegions.Reset();
 	m_BrowserColumnResizeCursor = false;

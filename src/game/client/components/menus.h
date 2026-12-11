@@ -27,6 +27,8 @@
 #include <game/client/QmUi/QmAuthorName.h>
 #include <game/client/QmUi/QmAuthorTee.h>
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/QmDemoExport.h>
+#include <game/client/QmUi/QmDemoWorkbench.h>
 #include <game/client/QmUi/QmIslandNotice.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/QmLocalizedLabels.h>
@@ -59,7 +61,6 @@
 #include <game/client/components/qmclient/audio_pack_catalog.h>
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
-#include <game/client/components/qmclient/demo_cut.h>
 #include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
@@ -1909,34 +1910,19 @@ protected:
 		bool m_IsDir;
 	};
 
-	using SDemoCutSegment = SDemoSliceSegment;
-	struct SDemoCutTarget
-	{
-		std::string m_Directory;
-		std::string m_Path;
-	};
-
 	char m_aCurrentDemoFolder[IO_MAX_PATH_LENGTH];
 	char m_aDemoBrowserBaseFolder[IO_MAX_PATH_LENGTH] = "demos";
 	char m_aDemoBrowserDirectorySetting[IO_MAX_PATH_LENGTH] = "";
 	char m_aCurrentDemoSelectionName[IO_MAX_PATH_LENGTH];
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoRenameInput;
-	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoSliceInput;
-	CUi::SConfirmPopupContext m_DemoCutOverwriteConfirm;
-	SDemoCutTarget m_PendingDemoCutTarget;
-	// 导出/预览弹窗里的「Demo display」折叠状态：展开后显示回放专用显示选项。
-	bool m_DemoExportDisplayExpanded = false;
+	SQmDemoWorkbench m_DemoWorkbench;
+	SQmDemoExport m_DemoExport;
 	bool m_DemoDisplayExpanded = false;
 	CButtonContainer m_DemoDisplayButton;
 	CButtonContainer m_DemoCameraButton;
-	CButtonContainer m_DemoExportDisplayButton;
 	COnlineReplayShortcutClaims m_OnlineReplayShortcutClaims;
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoSearchInput;
 #if defined(CONF_VIDEORECORDER)
-	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoRenderInput;
-	// 渲染选区（秒）：空字符串 = 使用 demo 全范围
-	CLineInputBuffered<16> m_DemoRenderRangeStart;
-	CLineInputBuffered<16> m_DemoRenderRangeEnd;
 	// 编码器（M4）：留空 = 默认软件编码器；质量值留空 = 沿用 cl_video_crf
 	CLineInputBuffered<64> m_DemoRenderEncoder;
 	CLineInputBuffered<8> m_DemoRenderQuality;
@@ -1962,11 +1948,6 @@ protected:
 	// 弹窗打开时对编码器/质量/容器/分辨率/GOP 做一次性初始化（从当前配置回填）；
 	// 之后不再每帧回填——否则用户清空输入想恢复默认时，下一帧就被旧配置值弹回。
 	void InitDemoRenderInputs();
-	bool m_HasPendingDemoRenderSource = false;
-	char m_aPendingDemoRenderFolder[IO_MAX_PATH_LENGTH] = "";
-	char m_aDemoRenderedVideoPath[IO_MAX_PATH_LENGTH] = "";
-	char m_aPendingDemoRenderSelectionName[IO_MAX_PATH_LENGTH] = "";
-	int m_PendingDemoRenderStorageType = IStorage::TYPE_SAVE;
 #endif
 	int m_DemolistSelectedIndex;
 	bool m_DemolistSelectedReveal = false;
@@ -1975,8 +1956,6 @@ protected:
 	EDemoBrowserSource m_DemoBrowserSource;
 	std::vector<SDemoSelectionEntry> m_vDemoSelection;
 	std::vector<SDemoDeleteTarget> m_vDemoDeleteTargets;
-	std::vector<SDemoCutSegment> m_vDemoCutSegments;
-	qm_demo_cut::CPreview m_DemoCutPreview;
 	int m_DemoSelectionAnchorIndex = -1;
 	CQmScreenshotEditor m_ScreenshotEditor;
 	bool m_DemoScreenshotPreviewLoadFailed = false;
@@ -2067,8 +2046,7 @@ protected:
 	char m_aDemoListLoadedFolder[IO_MAX_PATH_LENGTH] = "";
 	int m_DemoListLoadedStorageType = IStorage::TYPE_ALL;
 	bool m_DemoListLoadedScreenshots = false;
-	int m_Speed = 4;
-	bool m_StartPaused = false;
+	int m_DemoRenderSpeed = DEMO_SPEED_INDEX_DEFAULT;
 
 	std::chrono::nanoseconds m_DemoPopulateStartTime{0};
 
@@ -2343,9 +2321,6 @@ protected:
 	CUIElement m_LoadingPopupText;
 	void RenderPopupConnecting(CUIRect Screen);
 	void RenderPopupLoading(CUIRect Screen);
-#if defined(CONF_VIDEORECORDER)
-	void PopupConfirmDemoReplaceVideo();
-#endif
 	void PopupConfirmRestoreConfigPackage() const;
 	// 切往编辑器或外部媒体目录时返回 true，本帧跳过菜单正文。
 	bool RenderMenubar(CUIRect Box, IClient::EClientState ClientState);
@@ -2370,7 +2345,6 @@ protected:
 	float m_LastSpeedChange = -1.0f;
 	static constexpr int DEFAULT_SKIP_DURATION_INDEX = 3;
 	int m_SkipDurationIndex = DEFAULT_SKIP_DURATION_INDEX;
-	static bool DemoFilterChat(const void *pData, int Size, void *pUser);
 	bool FetchHeader(CDemoItem &Item);
 	void FetchAllHeaders();
 	void StartDemoMetadataJob();
@@ -2380,23 +2354,49 @@ protected:
 	bool m_DemoControlsWereOnline = false;
 	// 查看模式控制卡最近一帧的实际矩形（含拖动偏移），供“点外部关闭”判定。
 	CUIRect m_OnlineReplayPanelRect = {};
-	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek = -1);
+	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek, int TickToSeek = -1, bool PreserveClipPreview = false);
 	void RenderDemoCard(const CUIRect &Rect);
 	void RenderDemoPlayer(CUIRect MainView);
-	void RenderDemoPlayerSliceSavePopup(CUIRect MainView);
-	void ClearDemoCutOverwriteConfirmation();
+	void SyncDemoClips();
+	void SaveDemoClips();
+	void ResetDemoWorkbench();
+	void SetDemoWorkbenchExpanded(bool Expanded);
+	void RenderDemoWorkbench(CUIRect Screen);
+	void RenderDemoTimeline(CUIRect View);
+	void RenderDemoTracks(const CUIRect &Ruler, const CUIRect &MarkerRow, const CUIRect &ClipRow);
+	void RenderDemoClipList(CUIRect View);
+	void ShowDemoClipContext(int Id);
+	void PreviewDemoClips(bool All);
+	void OpenPlayerDemoExport();
+	void OpenBrowserDemoExport();
+	int NumSelectedExportableDemos() const;
+	void OpenDemoExport(std::vector<qm_demo_export::SSource> vSources, bool FromPlayer);
+	void CloseDemoExport(bool RestorePlayback = true);
+	void RebuildDemoExportPlan();
+	void StartDemoExportQueue();
+	void UpdateDemoExport();
+	void FinishDemoExport();
+	void PromptCancelDemoExport();
+	void RenderDemoExportPopup(CUIRect Screen);
+	void RenderDemoExportOptions(CUIRect &View);
+	void RenderDemoExportSummary(CUIRect &View);
+#if defined(CONF_VIDEORECORDER)
+	void ApplyDemoVideoOptions();
+#endif
+	void RenderDemoPlayerActions(CUIRect View, bool Enabled);
+	void RenderDemoClipHighlights(CUIRect SeekBar, float Rounding);
+	void DemoExportLabel(char *pBuffer, size_t Size) const;
 	// 回放/导出共用的显示选项面板与其折叠开关；WithToggles=false 时只渲染标题与三组段选
 	//（渲染弹窗平铺用，HUD/聊天开关由弹窗主区提供）。
-	void RenderDemoDisplaySettings(CUIRect View, bool Enabled = true, bool WithToggles = true);
+	void RenderDemoDisplaySettings(CUIRect View, bool Enabled = true, bool WithToggles = true, CConfig *pExportOptions = nullptr);
 	// 渲染回放确认弹窗中的视频导出分组（分辨率/编码器/容器/画质/导出预设/GOP/名称/范围）。
-	void RenderDemoExportSettings(CUIRect View);
+	void RenderDemoExportSettings(CUIRect View, bool Advanced);
 	// 渲染回放确认弹窗中的播放选项分组（HUD/聊天/声音开关与导出速度）。
 	void RenderDemoPlaybackSettings(CUIRect View);
 	// 渲染回放确认弹窗中的视频编码分组（cl_video_crf / cl_video_preset / cl_video_recorder_fps），
 	// 改动即时写 g_Config。
 	void RenderDemoEncodeSettings(CUIRect View);
 	void RenderDemoCameraPanel(CUIRect View, bool Enabled);
-	void RenderDemoDisplayToggle(const CUIRect &Rect, bool &Expanded, CButtonContainer &Button, bool Enabled = true);
 	bool m_DemoBrowserListInitialized = false;
 	void RenderDemoBrowser(CUIRect MainView);
 	void RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivated);
@@ -2765,7 +2765,9 @@ public:
 
 	bool IsInit() const { return m_IsInit; }
 
-	bool OnlineReplayPopupActive() const { return m_DemoPlayerState != DEMOPLAYER_NONE; }
+	bool OnlineReplayPopupActive() const { return m_Popup == POPUP_DEMO_EXPORT; }
+	void SetDemoClipPoint(bool In, int Tick);
+	void AdvanceDemoClipPreview();
 	bool OnlineReplayPanelContains(vec2 Pos) const { return m_OnlineReplayPanelRect.Inside(Pos); }
 	bool PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting = false) const;
 	bool PlaybackDirectionShortcutsActive() const;
@@ -3029,8 +3031,6 @@ public:
 	std::chrono::nanoseconds m_PopupWarningLastTime;
 	std::chrono::nanoseconds m_PopupWarningDuration;
 
-	int m_DemoPlayerState;
-
 	enum
 	{
 		POPUP_NONE = 0,
@@ -3040,8 +3040,8 @@ public:
 		POPUP_DISCONNECTED,
 		POPUP_LANGUAGE,
 		POPUP_RENAME_DEMO,
-		POPUP_RENDER_DEMO,
-		POPUP_RENDER_DONE,
+		POPUP_DEMO_EXPORT,
+		POPUP_DEMO_EXPORT_DONE,
 		POPUP_QM_POSE_MAP, // .poses 没有地图：让玩家选择用于打开/渲染的地图
 		POPUP_PASSWORD,
 		POPUP_QUIT,
@@ -3050,13 +3050,6 @@ public:
 		POPUP_SAVE_SKIN,
 		POPUP_QM_NEW_FEATURES,
 		POPUP_QM_UPDATE,
-	};
-
-	enum
-	{
-		// demo player states
-		DEMOPLAYER_NONE = 0,
-		DEMOPLAYER_SLICE_SAVE,
 	};
 
 	void SetMenuPage(int NewPage);

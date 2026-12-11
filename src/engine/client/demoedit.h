@@ -6,7 +6,9 @@
 #include <engine/shared/jobs.h>
 #include <engine/shared/snapshot.h>
 
+#include <functional>
 #include <memory>
+#include <string>
 
 class IStorage;
 
@@ -44,4 +46,37 @@ public:
 	const char *Destination() const { return m_aDst; }
 	bool Success() const { return m_Success; }
 };
+// 编辑器导出保留源回放；剪辑和相机路径写入共用一个作业。
+class CDemoExportJob : public IJob
+{
+public:
+	enum class EResult
+	{
+		FAILED,
+		SAVED,
+		CAMERA_FAILED,
+	};
+	using FExportCamera = std::function<bool()>;
+
+	CDemoExportJob(const CSnapshotDelta &Delta, const CSnapshotDelta &DeltaSixup, IStorage &Storage,
+		std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
+		DEMOFUNC_FILTER pFilter, bool ReplaceExisting, FExportCamera ExportCamera);
+	EResult Result() const { return m_Result; }
+
+protected:
+	void Run() override;
+
+private:
+	CSnapshotDelta m_Delta;
+	CSnapshotDelta m_DeltaSixup;
+	IStorage &m_Storage;
+	std::string m_Source;
+	std::string m_Destination;
+	std::vector<SDemoSliceSegment> m_vSegments;
+	DEMOFUNC_FILTER m_pFilter;
+	bool m_ReplaceExisting;
+	FExportCamera m_ExportCamera;
+	EResult m_Result = EResult::FAILED;
+};
+
 #endif

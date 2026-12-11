@@ -2490,6 +2490,7 @@ void CGameClient::UpdatePositions()
 
 void CGameClient::OnRender()
 {
+	m_Menus.AdvanceDemoClipPreview();
 	// 地图库和结算卡共享封面缓存，菜单关闭时仍完成后台任务。
 	m_MapCovers.Update(Http(), Engine(), Graphics(), Storage(), Client()->LocalTime());
 	UpdateQmAxiomPrediction();
@@ -3560,6 +3561,11 @@ void CGameClient::OnClientBrandsMessage(CUnpacker *pUnpacker)
 
 	mem_copy(m_aaClientBrandNames, aaClientBrandNames, sizeof(m_aaClientBrandNames));
 	mem_copy(m_aClientBrands, aClientBrands, sizeof(m_aClientBrands));
+}
+
+void CGameClient::OnDemoClipPoint(bool In, int Tick)
+{
+	m_Menus.SetDemoClipPoint(In, Tick);
 }
 
 bool CGameClient::OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker)

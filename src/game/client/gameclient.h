@@ -1034,6 +1034,7 @@ public:
 	void CommitSnapshotTranslation(const SSixupSnapshotTranslation &Translation) override;
 	void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) override;
 	void OnClientBrandsMessage(CUnpacker *pUnpacker) override;
+	void OnDemoClipPoint(bool In, int Tick) override;
 	bool OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker) override;
 	void ResetDemoPlaybackState() override;
 	void InvalidateSnapshot() override;
