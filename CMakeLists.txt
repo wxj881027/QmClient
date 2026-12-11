@@ -6069,7 +6069,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_label_metadata_test.cpp
     src/test/unit/qmclient/settings/settings_content_layout_test.cpp
     src/test/unit/qmclient/settings/settings_search_reveal_scope_test.cpp
-    src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_emote_slider_test.cpp
     src/test/unit/qmclient/settings/settings_tee_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_skin_list_state_test.cpp
@@ -7206,6 +7205,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/settings/qm_bind_command_card_commit_test.cpp
       src/test/unit/qmclient/settings/qm_graphics_mode_choice_test.cpp
       src/test/unit/qmclient/settings/qm_menu_settings_card_layout_migration_test.cpp
+      src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
       src/test/integration/qmclient/ui/qm_popup_blur_scope_test.cpp
       src/test/integration/qmclient/ui/qm_clip_suspend_test.cpp
       src/test/integration/qmclient/ui/qm_author_name_blur_test.cpp
@@ -7528,6 +7528,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/qm_markdown_broadcast.cpp
       src/game/client/components/qmclient/qm_markdown.cpp
       src/game/client/components/qmclient/bind_editor.cpp
+      src/game/client/components/qmclient/wheel_presets.cpp
       src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp
       src/game/client/components/tclient/swap_countdown_message.cpp
       src/test/integration/client/prediction_door_rebuild_test.cpp
