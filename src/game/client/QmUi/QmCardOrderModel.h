@@ -94,6 +94,8 @@ namespace qm_card_order
 		void ClearDirty() { m_Dirty = false; }
 
 	private:
+		void NormalizeColumns(std::vector<int> &vIndices);
+
 		std::vector<SEntry> m_vEntries;
 		std::deque<std::string> m_vOwnedTabs;
 		std::unordered_map<std::string, int> m_StableIdToState; // stableId→连续 index 注册表（让位 lerp O(1) 查找）

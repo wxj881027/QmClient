@@ -227,7 +227,8 @@ TEST_F(MusicWorldLyricsRenderer, AtlasOutlineUsesFivePercentAcrossBothUiThreshol
 	{
 		SCOPED_TRACE(Pixels);
 		Device().m_vGlyphUploads.clear();
-		DrawAt(1.0, DefaultPixels / Pixels, false);
+		// 取像素档位的中间值，避免缩放换算后截断到相邻档位。
+		DrawAt(1.0, DefaultPixels / (Pixels + 0.5f), false);
 		ASSERT_EQ(Device().m_vGlyphUploads.size(), 2u);
 		const auto &Fill = Device().m_vGlyphUploads.front();
 		const auto &Outline = Device().m_vGlyphUploads.back();

@@ -92,7 +92,10 @@ def build_setup(source: Path, output: Path, native_build: Path, version: str, *,
 	engine_log = native_build / "engine-compile.log"
 	engine_log.write_bytes(result.stdout)
 	if result.returncode or b"Warning:" in result.stdout:
-		raise RuntimeError(f"Setup engine compilation failed or emitted warnings; see {engine_log}")
+		lines = result.stdout.decode("utf-8", errors="replace").splitlines()
+		warnings = [line for line in lines[:-20] if "Warning:" in line][-20:]
+		diagnostics = "\n".join(warnings + lines[-20:])
+		raise RuntimeError(f"Setup engine compilation failed or emitted warnings; see {engine_log}\n{diagnostics}")
 	engine = engine_output / "QmClient-Setup.exe"
 	if not engine.is_file() or engine.stat().st_size == 0:
 		raise RuntimeError("Setup compiler did not produce the installation engine")

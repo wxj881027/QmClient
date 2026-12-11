@@ -72,8 +72,9 @@ class BuildWindowsSetupTest(unittest.TestCase):
 		self.assertEqual(previous.read_bytes(), b"previous installer")
 
 	def test_inno_warning_stops_before_native_build_and_publication(self) -> None:
-		with patch.object(setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"Warning: missing translation")) as runner:
-			with self.assertRaisesRegex(RuntimeError, "emitted warnings"):
+		log = b"Warning: missing translation\n" + b"Compressing...\n" * 30
+		with patch.object(setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, log)) as runner:
+			with self.assertRaisesRegex(RuntimeError, "Warning: missing translation"):
 				self.build()
 		self.assertEqual(runner.call_count, 1)
 		self.assertFalse(self.output.exists())
