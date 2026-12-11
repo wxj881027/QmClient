@@ -613,6 +613,9 @@ Add a queue preset
 Add a rcon key
 == rcon キーを追加
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+
 Add a server as a favorite
 == サーバーをお気に入りに追加
 
@@ -706,9 +709,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == プレイヤーやグループを追加し、適用するマーカーやチャットの強調表示を選びます。
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== ルール一覧でルールを追加し、返信内容に答えを入れてから、トリガー制限でキーワード返信を有効にするをオンにし、自動返信のクールダウンを設定します。
-
 Add the entire clan '%s' to '%s'
 == クラン「%s」全体を「%s」に追加
 
@@ -777,9 +777,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == ログファイルの詳細度を調整（-3=なし、-2=エラーのみ、-1=警告、0=情報、1=デバッグ、2=トレース）
-
-Adjust main-world ghost visibility and the fast practice timer
-== メインワールドのゴースト表示と高速プラクティスのタイマーを設定します
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1098,6 +1095,9 @@ Appearance
 
 Appearance of help bubbles
 == ヘルプ吹き出しの外観
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == 保存済み単語リストの断片を追加
@@ -1560,6 +1560,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == 完走後に自動でチーム 0 に再参加（ロック解除時のみ）
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == デモを自動録画
@@ -2800,9 +2803,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == ダミー切り替え、ダミージャンプ、ダミーコピーの横にあるキー欄をクリックし、使いたいキーを押します。
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== 操作の横にあるキー欄をクリックし、使用したいキーを押してください。練習メニューに表示される操作と同じです。
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 賛成と反対の横にあるキー欄をクリックし、それぞれに使いたいキーを押します。
 
@@ -3174,6 +3174,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4696,8 +4699,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == ドラッグで並べ替え。右クリックまたは歯車で管理
 
-Drag to the other list to show or hide this option
-== もう一方のリストへドラッグすると表示/非表示を切り替えます
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == ドラッガー内側の色
@@ -5421,6 +5427,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == %d で mod 武器を有効化：%s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == SQLite の代わりに MySQL バックエンドを有効にする（MySQL サーバーに接続できない場合は sv_sqlite_file にフォールバック）
@@ -8203,6 +8212,12 @@ Join the team of the specified player
 Join Tutorial Server
 == チュートリアルサーバーに参加
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == 参加、バージョン、ルール、ヘルプメッセージはポップアップではなくチャットに残ります
 
@@ -8344,9 +8359,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、ジャンプ、射撃、フックのキーに加え、カメラズームと表示まわりのショートカット。
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== 練習用の救助、チェックポイント、練習ワールドの再開始、テレポート、録画、練習メニューを開くキー。
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 二つ目の tee 用のキー。切り替え、ジャンプ・射撃・フック、そして自分の動きのコピーです。
 
@@ -8355,6 +8367,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == 各武器を選ぶキーと、次・前の武器に切り替えるキー。
+
+Keyword
+== Keyword
 
 Keyword reply
 == キーワード返信
@@ -8779,6 +8794,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == リテラル
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == ライブディレクター
 
@@ -9153,9 +9171,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == マッププレビューはエンティティ層のみ表示（テクスチャを隠す）
-
-Map Preview TODO
-== マッププレビュー TODO
 
 Map preview unavailable
 == マッププレビューを利用できません
@@ -9598,8 +9613,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == モバイルのみ：次回起動時にクラッシュレポートを Downloads/QmClient にコピーします（0 = アプリのサンドボックス内に保持）
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == モバイル観戦のカメラ操作：0=ジョイスティック、1=画面ドラッグ
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == モード
@@ -10543,8 +10564,8 @@ Notification text size
 Notify when friends come online
 == フレンドがオンラインになったら通知
 
-Notify when only one tee is still alive:
-== Tee が1人だけ生存している時に通知：
+Notify when only one tee is still alive
+== Tee が1人だけ生存している時に通知
 
 Notify when someone highlights you
 == 誰かがあなたをハイライトしたときに通知
@@ -10680,6 +10701,9 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == もう一方のTeeが画面にいない場合のみ表示
+
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 変更は選択中の Tee にだけ効くので、dummy の色を変える前に Dummy へ切り替えてください。
@@ -11275,6 +11299,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == 円形メニューの開閉エフェクト
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == パイメニュー名前変更リスト（| で項目を区切る。メイン名,ダミー名で両方を変更）
 
@@ -11847,6 +11874,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 
 Press a key…
 == キーを押してください…
+
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
 
 Press ESC to close. Watch the scale-in spring on open.
 == ESCで閉じます。開くときのスケールインスプリングを確認してください。
@@ -12717,6 +12747,9 @@ Regex
 
 Region
 == 地域
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 公開リスト用にマスターサーバーにサーバーを登録、カンマ区切りのプロトコルを受け入れます。例: 'ipv4,ipv6'
@@ -16549,6 +16582,9 @@ TClient
 TClient Developers
 == TClient 開発者
 
+TClient HUD
+== TClient HUD
+
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient 設定カード並び順（形式 id:col:order; セミコロン区切り）
 
@@ -17764,6 +17800,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == プレイヤー名を info.ddnet.org に送信します
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == トリガーキー
 
@@ -17814,6 +17859,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == 調整パラメーター
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
@@ -17883,6 +17931,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == チーム Tee の発光をオンにし、チーム Tee の発光強度と光輪サイズを設定します。チーム 0 のグローはチームなしのプレイヤーを扱います。
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 武器の持ち替えアニメーションかリロード時のフリップアニメーションをオンにし、アニメーション範囲を選んで長さ・距離・回転を調整します。
@@ -18372,9 +18423,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 凍結中は固定の予測マージンを使用する
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== 再開始キーはすぐ押せる位置に置き、録画キーは移動操作から離してください。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし

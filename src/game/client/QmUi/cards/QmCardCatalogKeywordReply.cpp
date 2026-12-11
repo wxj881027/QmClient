@@ -443,7 +443,7 @@ void CMenus::RenderQmFunctionKeywordReplyContent(CUIRect &Content, float UiScale
 		if(Flow.Control("keyword-rule-rename", LineHeight, Row, RowGap))
 		{
 			Changes.m_Rename |= RenderQmFunctionCheckbox(&pRule->m_AutoRename, "keyword-rule-rename",
-				Localize("Append 恰 to my name after replying"), &pRule->m_AutoRename, &Row, !CanEdit,
+				Localize("Append Qia to my name after replying"), &pRule->m_AutoRename, &Row, !CanEdit,
 				Localize("Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."));
 		}
 	}

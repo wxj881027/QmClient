@@ -1,10 +1,10 @@
 {
   "summary": {
-    "must_i18n": 11896,
+    "must_i18n": 11901,
     "business_data": 14883,
     "test_only": 10484,
     "needs_review": 5736,
-    "violation": 5
+    "violation": 0
   },
   "must_i18n": [
     {
@@ -14800,6 +14800,13 @@
     },
     {
       "file": "src/game/client/QmUi/QmCardRegistry.cpp",
+      "line": 153,
+      "text": "Gores · Axiom",
+      "category": "must_i18n",
+      "reason": "active source key (card_registry)"
+    },
+    {
+      "file": "src/game/client/QmUi/QmCardRegistry.cpp",
       "line": 154,
       "text": "Solo split",
       "category": "must_i18n",
@@ -18239,6 +18246,27 @@
       "file": "src/game/client/QmUi/QmCardWiki.cpp",
       "line": 439,
       "text": "Applying overwrites your font, UI scale, animation and panel colors at once, so note the values you like first.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/QmCardWiki.cpp",
+      "line": 443,
+      "text": "Configure moving tile and water prediction, automatic login, and website access for Axiom.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/QmCardWiki.cpp",
+      "line": 444,
+      "text": "Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/QmCardWiki.cpp",
+      "line": 445,
+      "text": "Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -27283,6 +27311,13 @@
       "file": "src/game/client/QmUi/cards/QmCardCatalogKeywordReply.cpp",
       "line": 434,
       "text": "Reply content",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogKeywordReply.cpp",
+      "line": 446,
+      "text": "Append Qia to my name after replying",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -217440,14 +217475,14 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_dropdown_search_failure_test.cpp",
-      "line": 127,
+      "line": 136,
       "text": "borrowed scroll region",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_dropdown_search_failure_test.cpp",
-      "line": 127,
+      "line": 136,
       "text": "owned scroll region",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -301007,41 +301042,5 @@
       "reason": "unclassified human-readable client string"
     }
   ],
-  "violation": [
-    {
-      "file": "src/game/client/QmUi/QmCardRegistry.cpp",
-      "line": 153,
-      "text": "Axiom 服（Gores）",
-      "category": "violation",
-      "reason": "source key contains CJK"
-    },
-    {
-      "file": "src/game/client/QmUi/QmCardWiki.cpp",
-      "line": 443,
-      "text": "集中管理 Axiom 服的移动水、移动方块预测、账号自动登录和官网入口。",
-      "category": "violation",
-      "reason": "source key contains CJK"
-    },
-    {
-      "file": "src/game/client/QmUi/QmCardWiki.cpp",
-      "line": 444,
-      "text": "「移动方块与移动水预测」启用实验性移动实体预测；「在实体层显示移动方块」让移动实体参与实体层渲染；「自动登录 Axiom 服务器账号」展开主号与分身密码输入；「Axiom 官网」打开注册与找回密码页面。",
-      "category": "violation",
-      "reason": "source key contains CJK"
-    },
-    {
-      "file": "src/game/client/QmUi/QmCardWiki.cpp",
-      "line": 445,
-      "text": "先在官网注册账号，再填写主号与分身密码；移动预测只建议在 Axiom 服开启，遇到异常先关闭。",
-      "category": "violation",
-      "reason": "source key contains CJK"
-    },
-    {
-      "file": "src/game/client/QmUi/cards/QmCardCatalogKeywordReply.cpp",
-      "line": 446,
-      "text": "Append 恰 to my name after replying",
-      "category": "violation",
-      "reason": "source key contains CJK"
-    }
-  ]
+  "violation": []
 }

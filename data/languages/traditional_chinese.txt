@@ -613,6 +613,9 @@ Add a queue preset
 Add a rcon key
 == 添加 rcon 鍵
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== 在關鍵詞規則列表右上角新增規則，在列表下方編輯關鍵詞和回覆內容，然後開啟列表上方的「啟用關鍵詞回覆」並設定「自動回覆冷卻」。
+
 Add a server as a favorite
 == 將伺服器添加為收藏夾
 
@@ -706,9 +709,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == 敵對列表按玩家名或分組匹配；「隱藏敵人聊天」「遮蔽敵人」在繪製前過濾聊天、替換名字為 ID 並使用預設皮膚；「計分板」「觀戰」「戰隊名」開關決定標記出現在哪些介面。列表只存在本地。
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== 規則列表每行儲存關鍵詞、可選正則和回覆文字；聊天命中後按冷卻傳送回覆，可指定由分身傳送。規則按順序匹配，冷卻對所有規則共用。
-
 Add the entire clan '%s' to '%s'
 == 將整個戰隊「%s」加入「%s」
 
@@ -777,9 +777,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == 調整日誌文件中的信息量（-3 = 無，-2 = 僅錯誤，-1 = 警告，0 = 信息，1 = 調試，2 = 跟蹤）
-
-Adjust main-world ghost visibility and the fast practice timer
-== 調整主世界影子的可見性和快速練習計時器
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1098,6 +1095,9 @@ Appearance
 
 Appearance of help bubbles
 == 提示氣泡外觀
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == 附加已儲存的詞表片段
@@ -1560,6 +1560,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == 完賽後自動回到 0 隊（僅未鎖定時）
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == 自動錄製回放
@@ -2800,9 +2803,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == 「切換分身」連線或斷開分身；「分身跳躍」「分身開火」「分身鉤子」把對應輸入直接寫給分身；「複製操作」把當前移動與開火同步給分身。分身輸入仍走正常使用者端預測和伺服器同步，切換鍵同時改變當前受控 Tee。
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== 點擊操作旁的按鍵欄並按下你想使用的鍵。這些操作與練習選單中顯示的相同。
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == 「贊成」「反對」分別把當前投票結果設為 yes 或 no，按下即傳送一次，不改變已投出的票。投票視窗出現時按鍵才有效，視窗關閉後按鍵不會快取。
 
@@ -3174,6 +3174,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4696,8 +4699,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == 拖曳排序；右鍵或齒輪可管理分類
 
-Drag to the other list to show or hide this option
-== 拖到另一個列表即可顯示或隱藏該選項
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == 光索實心顏色
@@ -5421,6 +5427,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == 在 %d 上啟用模組武器：%s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == 啟用 MySQL 後端而不是 SQLite 後端（當沒有 MySQL 伺服器可訪問時，sv_sqlite_file 仍用作後備寫入伺服器）
@@ -8203,6 +8212,12 @@ Join the team of the specified player
 Join Tutorial Server
 == 進入教學伺服器
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == 入服、版本、規則和幫助消息會留在聊天裡，不彈出顯示
 
@@ -8344,9 +8359,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == 移動、跳躍、開火和鉤索的按鍵，還有鏡頭縮放和顯示相關的快捷鍵。
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== 用於練習救援、檢查點、重開練習世界、傳送、錄製和開啟練習選單的按鍵。
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == 第二個 tee 的按鍵：切換到它、讓它跳躍、開火或鉤索，以及複製你的操作。
 
@@ -8355,6 +8367,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == 選擇每種武器的按鍵，以及切換到下一件或上一件武器的按鍵。
+
+Keyword
+== Keyword
 
 Keyword reply
 == 關鍵字回覆
@@ -8779,6 +8794,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == 字面
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == 直播導播
 
@@ -9153,9 +9171,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == 地圖預覽只顯示實體層（隱藏貼圖）
-
-Map Preview TODO
-== 地圖預覽待做
 
 Map preview unavailable
 == 地圖預覽無法使用
@@ -9598,8 +9613,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == 僅行動端：下次啟動時把崩潰報告複製到 Downloads/QmClient（0 = 保留在應用沙箱內）
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == 手機觀戰取景方式：0=搖桿，1=拖曳畫面
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == 模式
@@ -10543,8 +10564,8 @@ Notification text size
 Notify when friends come online
 == 好友上線提醒
 
-Notify when only one tee is still alive:
-== 當只剩一名存活者時提示：
+Notify when only one tee is still alive
+== 當只剩一名存活者時提示
 
 Notify when someone highlights you
 == 有人提及你時通知
@@ -10680,6 +10701,9 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == 僅當另一個 Tee 不在屏幕上時顯示
+
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== 只有發出這條規則回覆的帳號會改名：你，或開啟「使用分身回覆」時的分身；觸發關鍵詞的發言者不會被改名。
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == 先切到要改的角色再動顏色，避免改錯物件；預設眼睛選正常或眨眼最不干擾，名稱和戰隊保持簡短。
@@ -11275,6 +11299,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == 圓盤選單開合效果
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == 餅選單改名名單（| 分隔選項；C,D 同時改名，C 為本體，D 為分身）
 
@@ -11847,6 +11874,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 
 Press a key…
 == 按任意鍵…
+
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
 
 Press ESC to close. Watch the scale-in spring on open.
 == 按 ESC 關閉。開啟時可以觀察縮放彈簧動畫。
@@ -12717,6 +12747,9 @@ Regex
 
 Region
 == 地域
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == 向主伺服器註冊伺服器以進行公開列表，還可以接受要註冊的以逗號分隔的協議列表，例如“ipv4，ipv6”
@@ -16549,6 +16582,9 @@ TClient
 TClient Developers
 == TClient 開發人員
 
+TClient HUD
+== TClient HUD
+
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient 設置卡片排序（格式 id:col:order; 分號分隔）
 
@@ -17764,6 +17800,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == 會將玩家暱稱發送到 info.ddnet.org
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == 觸發鍵
 
@@ -17814,6 +17859,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == 調校參數
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == 關閉「顯示主世界影子」會隱藏伺服器上的所有 Tee，包括其他玩家。開啟時，可以用不透明度滑桿調整它們的可見程度。在「控制」中開啟「快速練習」，即可為練習選單中的指令綁定按鍵。
@@ -17883,6 +17931,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == 「隊伍 Tee 光暈」按競速隊伍給 Tee 外圈著色；「強度」控制光暈亮度，「光暈大小」控制外擴半徑。無隊伍的 Team 0 可關閉、跟隨 Tee 顏色、使用自定義色或彩虹。光暈在本地繪製，不改變皮膚檔案。
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == 切槍動畫在武器切換時按持續時間、滑入距離、旋轉角度和緩動播放，作用範圍可選自己、本地加分身或全部玩家；換彈動畫按機率觸發翻轉。「錘子跟隨游標」讓錘子持續朝向滑鼠，即使兩個動畫都關閉也生效。動畫只改繪製。
@@ -18372,9 +18423,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == 凍結時使用固定預測量
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== 把重開鍵放在容易按到的位置，並讓錄製鍵與移動按鍵分開。
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，與 cl_antiping_smooth 不兼容

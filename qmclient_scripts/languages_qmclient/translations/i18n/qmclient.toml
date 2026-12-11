@@ -47602,3 +47602,93 @@ brazilian_portuguese = "Add a rule in the keyword list, edit its keyword and rep
 portuguese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
 turkish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
 polish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+
+[[message]]
+key = "Append Qia to my name after replying"
+[message.translations]
+simplified_chinese = "回复后在我的名字末尾加上「恰」"
+
+[[message]]
+key = "Automatically reconnect when the server does not send map info after connecting"
+[message.translations]
+simplified_chinese = "连接后未收到服务器地图信息时自动重连"
+
+[[message]]
+key = "Configure moving tile and water prediction, automatic login, and website access for Axiom."
+[message.translations]
+simplified_chinese = "配置 Axiom 服的移动方块与移动水预测、自动登录和官网入口。"
+
+[[message]]
+key = "Drag to the other list to hide this option"
+[message.translations]
+simplified_chinese = "拖到另一个列表以隐藏此选项"
+
+[[message]]
+key = "Drag to the other list to include this option"
+[message.translations]
+simplified_chinese = "拖到另一个列表以显示此选项"
+
+[[message]]
+key = "Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery."
+[message.translations]
+simplified_chinese = "可开启移动实体预测，或在实体层显示移动方块。开启自动登录后可分别填写主号和分身的密码。Axiom 官网提供注册和密码找回。"
+
+[[message]]
+key = "Join watchdog automatic reconnect attempts before giving up"
+[message.translations]
+simplified_chinese = "进服监控放弃前的自动重连次数"
+
+[[message]]
+key = "Join watchdog timeout before reconnecting (milliseconds)"
+[message.translations]
+simplified_chinese = "进服监控等待重连的时间（毫秒）"
+
+[[message]]
+key = "Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately."
+[message.translations]
+simplified_chinese = "仅移动端：将此设备用作观战客户端，自动进入观战、忽略游戏操作并启用移动端观战控件。立即生效。"
+
+[[message]]
+key = "Mobile spectator client"
+[message.translations]
+simplified_chinese = "移动端观战客户端"
+
+[[message]]
+key = "Pie menu preview"
+[message.translations]
+simplified_chinese = "饼菜单预览"
+
+[[message]]
+key = "Press Ctrl+Z to undo and Ctrl+Y to redo"
+[message.translations]
+simplified_chinese = "按 Ctrl+Z 撤销，按 Ctrl+Y 重做"
+
+[[message]]
+key = "Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems."
+[message.translations]
+simplified_chinese = "先在 Axiom 官网注册，再填写密码。建议仅在 Axiom 服启用移动实体预测，遇到异常时请关闭。"
+
+[[message]]
+key = "Treat this device as a spectator client"
+[message.translations]
+simplified_chinese = "将此设备用作观战客户端"
+
+[[message]]
+key = "Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately."
+[message.translations]
+simplified_chinese = "将此设备用作仅观战客户端，自动进入观战、忽略游戏操作并使用移动端观战控件。立即生效。"
+
+[[message]]
+key = "Treats this phone or tablet as a spectator-only client."
+[message.translations]
+simplified_chinese = "将此手机或平板用作仅观战客户端。"
+
+[[message]]
+key = "Turn it off to play normally; the switch applies immediately without restarting the client."
+[message.translations]
+simplified_chinese = "关闭后可正常游玩。此开关立即生效，无需重启客户端。"
+
+[[message]]
+key = "Turn on \"Treat this device as a spectator client\" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls."
+[message.translations]
+simplified_chinese = "在「设置 → 控制」中开启「将此设备用作观战客户端」，即可自动进入观战、忽略游戏操作并显示移动端观战控件。"

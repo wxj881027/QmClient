@@ -370,9 +370,9 @@ API key
 APP ID
 Appearance
 Appearance of help bubbles
+Append Qia to my name after replying
 Append saved word list chunk
 Append to log file instead of overwriting
-Append 恰 to my name after replying
 Apple
 Apple capsule
 Applied to %d same-family part(s).
@@ -556,7 +556,6 @@ Axiom main account password
 Axiom rank
 Axiom score request failed
 Axiom website
-Axiom 服（Gores）
 Axis
 Back
 Back to server list
@@ -1086,6 +1085,7 @@ Configure interface shape, theme, icons and animations
 Configure keyboard, mouse, wheel, and modifier bindings
 Configure keyword-based automatic replies
 Configure laser shape, glow, and animation
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
 Configure nameplate text, badges, and visibility
 Configure player identity and country
 Configure QmClient gameplay helpers
@@ -1850,6 +1850,7 @@ Enable LX Music lyrics
 Enable lyrics
 Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)
 Enable mod weapon on %d: %s
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 Enable nameplate text effects (master switch)
 Enable Netease music Hook
@@ -4350,6 +4351,7 @@ Refresh isolated serverlist consumer
 Refresh the demo list
 Regex
 Region
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 Registered sound; no direct trigger was found in this DDNet server. Other servers may use it.
 Regular
@@ -6726,9 +6728,6 @@ Zoom increase
 Zoom is allowed on this server.
 Zoom out
 Zoom to current mouse target
-「移动方块与移动水预测」启用实验性移动实体预测；「在实体层显示移动方块」让移动实体参与实体层渲染；「自动登录 Axiom 服务器账号」展开主号与分身密码输入；「Axiom 官网」打开注册与找回密码页面。
-先在官网注册账号，再填写主号与分身密码；移动预测只建议在 Axiom 服开启，遇到异常先关闭。
-集中管理 Axiom 服的移动水、移动方块预测、账号自动登录和官网入口。
 [AntiPing: predict other players]	All
 [AntiPing: predict other players]	Always predict frozen players
 [AntiPing: predict other players]	Interact

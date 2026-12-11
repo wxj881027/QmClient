@@ -613,6 +613,9 @@ Add a queue preset
 Add a rcon key
 == Dodaj klucz rcon
 
+Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+== Add a rule in the keyword list, edit its keyword and reply below the list, then turn on "Enable keyword reply" above the list and set "Auto reply cooldown".
+
 Add a server as a favorite
 == Dodaj serwer jako ulubiony
 
@@ -706,9 +709,6 @@ Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 == Dodaj graczy lub grupy, a następnie wybierz, jakie znaczniki i wyróżnienia czatu ich dotyczą.
 
-Add rules in "Rule list", fill the answer in "Reply content", then under "Trigger limits" turn on "Enable keyword reply" and set "Auto reply cooldown".
-== Dodaj reguły na liście reguł, wpisz odpowiedź w treści odpowiedzi, a potem w limitach wyzwalania włącz odpowiedź na słowa kluczowe i ustaw czas odnowienia automatycznej odpowiedzi.
-
 Add the entire clan '%s' to '%s'
 == Dodaj cały klan „%s” do „%s”
 
@@ -777,9 +777,6 @@ Adjust local/remote console verbosity (-3=None, -2=Errors only, -1=Warning, 0=In
 
 Adjust log file verbosity (-3=None, -2=Errors only, -1=Warning, 0=Info, 1=Debug, 2=Trace)
 == Dostosuj szczegółowość pliku dziennika (-3=Brak, -2=Tylko błędy, -1=Ostrzeżenia, 0=Informacje, 1=Debugowanie, 2=Śledzenie)
-
-Adjust main-world ghost visibility and the fast practice timer
-== Ustaw widoczność duchów głównego świata i licznik czasu szybkiego ćwiczenia
 
 Adjust mouse sensitivity and cursor limits
 == Adjust mouse sensitivity and cursor limits
@@ -1098,6 +1095,9 @@ Appearance
 
 Appearance of help bubbles
 == Wygląd dymków pomocy
+
+Append Qia to my name after replying
+== Append Qia to my name after replying
 
 Append saved word list chunk
 == Dopisz zapisany fragment listy słów
@@ -1560,6 +1560,9 @@ Automatically launch Steam when the client is started externally, so Steam can t
 
 Automatically re-join team 0 after finish (only if unlocked).
 == Automatycznie dołącz ponownie do drużyny 0 po ukończeniu (tylko jeśli odblokowane)
+
+Automatically reconnect when the server does not send map info after connecting
+== Automatically reconnect when the server does not send map info after connecting
 
 Automatically record demos
 == Automatycznie nagrywaj dema
@@ -2800,9 +2803,6 @@ Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and pr
 Click the key field beside "Toggle dummy", "Dummy jump" or "Dummy copy" and press the key you want.
 == Kliknij pole klawisza obok Przełącz kukłę, Skok dummy lub Kopia Dummy i naciśnij wybrany klawisz.
 
-Click the key field beside an action and press the key you want. These are the same actions shown in the practice menu.
-== Kliknij pole klawisza obok akcji i naciśnij wybrany klawisz. To te same akcje, które pokazuje menu treningu.
-
 Click the key field next to "Vote yes" and "Vote no" and press the key you want for each.
 == Kliknij pole klawisza obok Głosuj za i Głosuj przeciw i naciśnij wybrany klawisz dla każdego.
 
@@ -3174,6 +3174,9 @@ Configure keyword-based automatic replies
 
 Configure laser shape, glow, and animation
 == Configure laser shape, glow, and animation
+
+Configure moving tile and water prediction, automatic login, and website access for Axiom.
+== Configure moving tile and water prediction, automatic login, and website access for Axiom.
 
 Configure nameplate text, badges, and visibility
 == Configure nameplate text, badges, and visibility
@@ -4696,8 +4699,11 @@ Drag to pan, scroll to zoom
 Drag to reorder; right-click or use the gear to manage
 == Przeciągnij, aby zmienić kolejność; kliknij prawym lub użyj zębatki, aby zarządzać
 
-Drag to the other list to show or hide this option
-== Przeciągnij do drugiej listy, aby pokazać lub ukryć tę opcję
+Drag to the other list to hide this option
+== Drag to the other list to hide this option
+
+Drag to the other list to include this option
+== Drag to the other list to include this option
 
 Dragger Inner Color
 == Kolor wewnętrzny przeciągacza
@@ -5421,6 +5427,9 @@ Enable map compatibility mode using the specified bug (example: grenade-doubleex
 
 Enable mod weapon on %d: %s
 == Włącz broń moda na %d: %s
+
+Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
+== Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.
 
 Enable MySQL backend instead of SQLite (fallback to sv_sqlite_file when no MySQL server is reachable)
 == Włącz backend MySQL zamiast SQLite (powrót do sv_sqlite_file, gdy serwer MySQL jest nieosiągalny)
@@ -8203,6 +8212,12 @@ Join the team of the specified player
 Join Tutorial Server
 == Dołącz do serwera samouczka
 
+Join watchdog automatic reconnect attempts before giving up
+== Join watchdog automatic reconnect attempts before giving up
+
+Join watchdog timeout before reconnecting (milliseconds)
+== Join watchdog timeout before reconnecting (milliseconds)
+
 Join, version, rules, and help messages stay in chat instead of popups
 == Komunikaty wejścia, wersji, zasad i pomocy zostają na czacie zamiast w popupach
 
@@ -8344,9 +8359,6 @@ Keypad
 Keys for moving, jumping, firing and hooking, plus camera zoom and visibility shortcuts.
 == Klawisze ruchu, skoku, strzału i haka oraz zoom kamery i skróty widoczności.
 
-Keys for practice rescue, checkpoints, restarting the practice world, teleporting, recording, and the practice menu.
-== Klawisze do ratunku treningowego, punktów kontrolnych, restartu świata treningowego, teleportacji, nagrywania i menu treningu.
-
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 == Klawisze drugiego tee: przełączanie na niego, skok, strzał i hak oraz kopiowanie twoich ruchów.
 
@@ -8355,6 +8367,9 @@ Keys that open chat, team chat and chat commands, plus voice chat and repeating 
 
 Keys that select each weapon and step to the next or previous one.
 == Klawisze wybierające każdą broń i przełączające na następną lub poprzednią.
+
+Keyword
+== Keyword
 
 Keyword reply
 == Odpowiedź słowem kluczowym
@@ -8779,6 +8794,9 @@ Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 == Dosłowny
 
+Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+== Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text.
+
 Live director
 == Reżyser na żywo
 
@@ -9153,9 +9171,6 @@ Map preview rendering unavailable
 
 Map preview shows the entity layer only (hides textures)
 == Podgląd mapy pokazuje tylko warstwę encji (ukrywa tekstury)
-
-Map Preview TODO
-== Podgląd mapy do zrobienia
 
 Map preview unavailable
 == Podgląd mapy niedostępny
@@ -9598,8 +9613,14 @@ Mixed
 Mobile only: copy the crash report to Downloads/QmClient on the next launch (0 = keep it inside the app sandbox)
 == Tylko mobile: skopiuj raport awarii do Downloads/QmClient przy następnym uruchomieniu (0 = zostaw w piaskownicy aplikacji)
 
+Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+== Mobile only: treat this device as a spectator client (auto-join spectators, ignore gameplay input, enable mobile spectator controls). Applies immediately.
+
 Mobile spectator camera: 0=joystick pad, 1=drag the view
 == Kamera mobilnego widza: 0=dżojstik, 1=przeciąganie widoku
+
+Mobile spectator client
+== Mobile spectator client
 
 Mode
 == Tryb
@@ -10543,8 +10564,8 @@ Notification text size
 Notify when friends come online
 == Powiadom, gdy znajomi wchodzą online
 
-Notify when only one tee is still alive:
-== Powiadom, gdy tylko jeden tee żyje:
+Notify when only one tee is still alive
+== Powiadom, gdy tylko jeden tee żyje
 
 Notify when someone highlights you
 == Powiadom, gdy ktoś cię wyróżni
@@ -10680,6 +10701,9 @@ Only show skins available in Vanilla Teeworlds
 
 Only show when the other Tee is not on screen
 == Pokaż tylko wtedy, gdy drugi tee nie jest na ekranie
+
+Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
+== Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed.
 
 Only the selected tee changes, so switch to "Dummy" before editing the colors you want on your dummy.
 == Zmienia się tylko wybrany Tee, więc przełącz na Dummy, zanim ustawisz kolory swojego dummy.
@@ -11275,6 +11299,9 @@ Pie menu highlight tint (alpha controls tint strength)
 Pie menu opening and closing effects
 == Efekty otwierania i zamykania menu kołowego
 
+Pie menu preview
+== Pie menu preview
+
 Pie menu rename list (| separates entries; main,dummy renames both)
 == Lista nazw menu kołowego (| rozdziela wpisy; główna postać,dummy zmienia obie nazwy)
 
@@ -11847,6 +11874,9 @@ Press "Select map" to choose a file, check the target server and player shown fo
 
 Press a key…
 == Naciśnij klawisz…
+
+Press Ctrl+Z to undo and Ctrl+Y to redo
+== Press Ctrl+Z to undo and Ctrl+Y to redo
 
 Press ESC to close. Watch the scale-in spring on open.
 == Naciśnij ESC, aby zamknąć. Zobacz sprężyste skalowanie przy otwieraniu.
@@ -12717,6 +12747,9 @@ Regex
 
 Region
 == Region
+
+Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
+== Register on the Axiom website before entering your passwords. Use moving entity prediction on Axiom and turn it off if you encounter problems.
 
 Register server with master server for public list, accepts comma-separated protocols e.g. 'ipv4,ipv6'
 == Zarejestruj serwer u serwera głównego dla publicznej listy, akceptuje protokoły oddzielone przecinkami, np. 'ipv4,ipv6'
@@ -16549,6 +16582,9 @@ TClient
 TClient Developers
 == Deweloperzy TClient
 
+TClient HUD
+== TClient HUD
+
 Tclient settings card ordering (format: id:col:order; semicolon-separated)
 == Tclient Sortowanie kart ustawień (format id:col:order; średnik jako separator)
 
@@ -17764,6 +17800,15 @@ Transmit without holding the talk key when the microphone level reaches or excee
 transmits your player name to info.ddnet.org
 == przesyła Twoją nazwę gracza do info.ddnet.org
 
+Treat this device as a spectator client
+== Treat this device as a spectator client
+
+Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+== Treat this device as a spectator-only client: auto-join spectators, ignore gameplay input, and use the mobile spectator controls. Applies immediately.
+
+Treats this phone or tablet as a spectator-only client.
+== Treats this phone or tablet as a spectator-only client.
+
 Trigger key
 == Klawisz wyzwalający
 
@@ -17814,6 +17859,9 @@ Tune zone (map / override)
 
 Tuning parameter
 == Parametr strojenia
+
+Turn it off to play normally; the switch applies immediately without restarting the client.
+== Turn it off to play normally; the switch applies immediately without restarting the client.
 
 Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
 == Wyłącz „Pokaż ducha głównego świata”, aby ukryć wszystkie Tee z serwera, również te należące do innych graczy. Gdy ta opcja jest włączona, widoczność Tee można regulować suwakiem krycia. W sekcji „Sterowanie” otwórz „Szybkie ćwiczenie”, aby przypisać klawisze do poleceń z menu ćwiczeń.
@@ -17883,6 +17931,9 @@ Turn on "Smooth free spectator camera" and set "Cinematic smoothness": low value
 
 Turn on "Team tee glow", then set "Team tee glow intensity" and "Team tee glow halo size"; "Team 0 glow" handles players without a team.
 == Włącz Poświatę Tee drużyny, ustaw intensywność poświaty i rozmiar aureoli; Poświata drużyny 0 obsługuje graczy bez drużyny.
+
+Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
+== Turn on "Treat this device as a spectator client" in Settings - Controls; the client joins spectators automatically, ignores gameplay input and shows the mobile spectator controls.
 
 Turn on "Weapon switch animation" or "Play a flip animation while reloading weapons", then pick an "Animation range" and tune duration, distance and rotation.
 == Włącz animację zmiany broni lub obrót przy przeładowaniu, wybierz zasięg animacji i ustaw czas, odległość oraz obrót.
@@ -18372,9 +18423,6 @@ Use 12-hour clock for local time
 
 Use a fixed prediction margin while frozen
 == Używaj stałego marginesu predykcji podczas zamrożenia
-
-Use a restart key you can reach quickly, and keep recording keys separate from movement controls.
-== Umieść klawisz restartu w łatwo dostępnym miejscu, a klawisze nagrywania trzymaj osobno od sterowania ruchem.
 
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Użyj alternatywnego wygładzania antiping, niekompatybilnego z cl_antiping_smooth

@@ -6325,3 +6325,57 @@ key = "Value ×%.3f"
 context = "Editor"
 [message.translations]
 simplified_chinese = "值 ×%.3f"
+
+[[message]]
+key = "An entity background export is already running."
+context = "Editor"
+[message.translations]
+simplified_chinese = "实体背景导出正在进行。"
+
+[[message]]
+key = "Entity background image exported to '%s'."
+context = "Editor"
+[message.translations]
+simplified_chinese = "实体背景图已导出到「%s」。"
+
+[[message]]
+key = "Export background"
+context = "Editor"
+[message.translations]
+simplified_chinese = "导出背景"
+
+[[message]]
+key = "Export entity background"
+context = "Editor"
+[message.translations]
+simplified_chinese = "导出实体背景"
+
+[[message]]
+key = "Failed to create the temporary map folder."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法创建临时地图目录。"
+
+[[message]]
+key = "Failed to export the entity background image to '%s'."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法将实体背景图导出到「%s」。"
+
+[[message]]
+key = "Failed to export the entity background image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法导出实体背景图。"
+
+[[message]]
+key = "Failed to save a temporary map for the entity background export."
+context = "Editor"
+[message.translations]
+simplified_chinese = "无法保存导出实体背景所需的临时地图。"
+
+[[message]]
+key = "Render the background layers of the current map to an image."
+context = "Editor"
+[message.translations]
+simplified_chinese = "将当前地图的背景图层渲染为图像。"
