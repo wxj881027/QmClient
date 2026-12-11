@@ -5,6 +5,9 @@
 
 #include <base/vmath.h>
 
+#include <engine/input.h>
+#include <engine/keys.h>
+
 #include <cmath>
 #include <limits>
 #include <new>
@@ -31,6 +34,14 @@ public:
 	bool IsActive() const { return m_Active; }
 	qm_bind_menu::EMenu Menu() const { return m_Menu; }
 	int Wheel() const { return m_Wheel; }
+
+	bool CapturesMousePress(const IInput::CEvent &Event) const
+	{
+		// 滚轮同时携带按下和释放标记。单独的释放事件继续交给绑定。
+		return m_Active && (Event.m_Flags & IInput::FLAG_PRESS) != 0 &&
+		       Event.m_Key >= KEY_MOUSE_1 && Event.m_Key <= KEY_MOUSE_WHEEL_RIGHT;
+	}
+
 	void Open(qm_bind_menu::EMenu Menu)
 	{
 		Open(-1, Menu);

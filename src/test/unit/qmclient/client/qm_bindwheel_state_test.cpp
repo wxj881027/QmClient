@@ -34,6 +34,44 @@ TEST(QmBindMenu, IdentityRowsDoNotRequestAHoverBubble)
 	EXPECT_TRUE(qm_bind_menu::HasHoverDetails(qm_bind_menu::EMenu::CUSTOM));
 }
 
+TEST(QmBindWheelState, ActiveMenuForwardsKeyboardPressRepeatAndRelease)
+{
+	CQmBindWheelState State;
+	State.Open(qm_bind_menu::EMenu::CHAT);
+
+	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_A, 0, {}}));
+	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_PRESS | IInput::FLAG_REPEAT, KEY_SPACE, 0, {}}));
+	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_RELEASE, KEY_A, 0, {}}));
+}
+
+TEST(QmBindWheelState, ActiveMenuCapturesMousePressAndForwardsTriggerRelease)
+{
+	CQmBindWheelState State;
+	State.Open(qm_bind_menu::EMenu::CUSTOM);
+
+	EXPECT_TRUE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_MOUSE_1, 0, {}}));
+	EXPECT_TRUE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_MOUSE_2, 0, {}}));
+	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_RELEASE, KEY_MOUSE_4, 0, {}}));
+}
+
+TEST(QmBindWheelState, ActiveMenuCapturesWheelEventsWithBothPressAndRelease)
+{
+	CQmBindWheelState State;
+	State.Open(qm_bind_menu::EMenu::CHAT);
+
+	for(const int Key : {KEY_MOUSE_WHEEL_UP, KEY_MOUSE_WHEEL_DOWN, KEY_MOUSE_WHEEL_LEFT, KEY_MOUSE_WHEEL_RIGHT})
+		EXPECT_TRUE(State.CapturesMousePress({IInput::FLAG_PRESS | IInput::FLAG_RELEASE, Key, 0, {}}));
+}
+
+TEST(QmBindWheelState, ClickingAnEntryReturnsMouseInputToTheGame)
+{
+	CQmBindWheelState State;
+	State.Open(qm_bind_menu::EMenu::CUSTOM);
+	State.ApplyClick(1);
+
+	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_MOUSE_1, 0, {}}));
+}
+
 TEST(QmBindWheelState, ReleaseCommitsSelectionOnce)
 {
 	CQmBindWheelState State;
