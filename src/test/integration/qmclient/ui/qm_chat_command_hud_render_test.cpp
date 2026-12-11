@@ -91,7 +91,7 @@ TEST_F(QmChatCommandHudRender, DefaultTopCandidateHighlightsSubtlyAndArgumentMod
 	auto &vSurfaces = Graphics().m_vRoundedSubmissions;
 	vSurfaces.clear();
 	QmRenderChatCommandHud(Hud, &m_Ui, m_Ui.TextRender(), vec2(0.0f, 0.0f));
-	const ColorRGBA ExpectedPrimaryTint = ResolveConfiguredAccentColor().WithAlpha(0.22f).WithMultipliedAlpha(ui_token::chat::command_hud::HOVER_BG_ALPHA);
+	const ColorRGBA ExpectedPrimaryTint = ResolveConfiguredAccentColor().WithAlpha(0.22f).WithMultipliedAlpha(0.65f);
 	const bool HasPrimaryTint = std::any_of(vSurfaces.begin(), vSurfaces.end(), [&](const auto &Surface) {
 		return Surface.m_FillColor == vec4(ExpectedPrimaryTint.r, ExpectedPrimaryTint.g, ExpectedPrimaryTint.b, ExpectedPrimaryTint.a);
 	});
