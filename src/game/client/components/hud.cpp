@@ -2284,28 +2284,6 @@ void CHud::RenderTextInfo()
 		}
 	}
 
-	if(GameClient()->m_FastPractice.Enabled())
-	{
-		constexpr const char *pLine1 = "practice mode";
-		constexpr const char *pLine2 = "(you can use practice commands /tc /invincible)";
-		const float Line1Size = 10.0f;
-		const float Line2Size = 8.0f;
-		const float Line1X = m_Width / 2.0f - TextRender()->TextWidth(Line1Size, Localize(pLine1), -1, -1.0f) / 2.0f;
-		const float Line2X = m_Width / 2.0f - TextRender()->TextWidth(Line2Size, Localize(pLine2), -1, -1.0f) / 2.0f;
-		TextRender()->Text(Line1X, 34.0f, Line1Size, Localize(pLine1), -1.0f);
-		TextRender()->Text(Line2X, 45.0f, Line2Size, Localize(pLine2), -1.0f);
-		// 计时只跟着分支世界推进的 tick 走，不走墙钟：进入练习起算，
-		// /r、传送、重开、死亡回退都不清零，显示的是整段练习会话的用时。
-		if(g_Config.m_QmFastPracticeTimer)
-		{
-			char aTime[32];
-			str_time(GameClient()->m_FastPractice.PracticeRunCentiseconds(), TIME_MINS_CENTISECS, aTime, sizeof(aTime));
-			const float TimeSize = 10.0f;
-			const float TimeX = m_Width / 2.0f - TextRender()->TextWidth(TimeSize, aTime, -1, -1.0f) / 2.0f;
-			TextRender()->Text(TimeX, 56.0f, TimeSize, aTime, -1.0f);
-		}
-	}
-
 	const auto &Snap = GameClient()->m_Snap;
 	const auto MiniDebugTarget = g_Config.m_QmMiniDebug ?
 					     QmHudMiniDebugTarget(Snap.m_SpecInfo.m_Active, Snap.m_LocalClientId, Snap.m_SpecInfo.m_SpectatorId) :
@@ -7422,6 +7400,7 @@ void CHud::OnRender()
 			RenderLegacyMediaInfo();
 		}
 		RenderLyricsIsland();
+		RenderPracticeIsland();
 		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
 			RenderDDRaceEffects();
 		RenderGoresDrownBoard();
@@ -7927,4 +7906,63 @@ void CHud::RenderLyricsIsland()
 	const CUIRect Anchor = m_LyricsIslandAnchorValid || RetainAnchor ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
 	QmRenderLyricsIsland(*Graphics(), *TextRender(), GameClient()->m_HudEditor, Anchor, m_Width, m_Height,
 		apRows, Count, Progress, MediaIslandBlurBackdrop(), Visibility.m_Position);
+}
+
+void CHud::RenderPracticeIsland()
+{
+	// 计时只跟着分支世界推进的 tick 走，不走墙钟：进入练习起算，
+	// /r、传送、重开、死亡回退都不清零，显示的是整段练习会话的用时。
+	const SHudPracticeIslandText Text = QmHudPracticeIslandText(
+		GameClient()->m_FastPractice.Enabled(), g_Config.m_QmFastPracticeTimer != 0,
+		GameClient()->m_FastPractice.PracticeRunCentiseconds(),
+		Localize("Fast practice"), Localize("Available practice commands: "));
+	if(Text.m_RowCount <= 0)
+		return;
+
+	CUIRect Anchor = m_LyricsIslandAnchorValid ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
+	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
+	// 歌词附岛与练习提示都挂在主岛下方；两者同时存在时练习提示顺延到歌词下方。
+	if(g_Config.m_QmLyricsSeparateIsland && g_Config.m_QmLyricsInMediaIsland &&
+		m_LyricsVisibility.m_Presence > 0.005f)
+	{
+		const int LyricsRowCount = std::clamp(m_LyricsVisibility.m_CachedRowCount, 1, 2);
+		const CUIRect LyricsAnchor = m_LyricsIslandAnchorValid || m_LyricsIslandAnchor.w > 0.0f ? m_LyricsIslandAnchor : Anchor;
+		Anchor = QmLyricsIslandLayout(LyricsAnchor, m_Width, m_Height, LyricsRowCount, FollowWidth);
+	}
+
+	constexpr float FontSize = 4.368f;
+	constexpr float PaddingX = 4.9f;
+	constexpr float RowHeight = 4.9f;
+	constexpr float VerticalPadding = 1.75f;
+	const float PanelHeight = VerticalPadding * 2.0f + RowHeight * Text.m_RowCount;
+
+	const auto PreviousPreset = TextRender()->GetFontPreset();
+	const auto PreviousFlags = TextRender()->GetRenderFlags();
+	const auto PreviousOutline = TextRender()->GetTextOutlineColor();
+	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+	TextRender()->SetRenderFlags(0);
+	TextRender()->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.42f);
+
+	const float RowsWidth = std::max(TextRender()->TextWidth(FontSize, Text.m_aPrimary),
+		TextRender()->TextWidth(FontSize, Text.m_aSecondary));
+	// 跟随主岛宽度时与歌词附岛同宽；关闭跟随时至少保留 105 单位，长译文按内容扩张。
+	const float ContentWidth = std::max(FollowWidth ? Anchor.w : 105.0f, RowsWidth + PaddingX * 2.0f);
+	const float PanelWidth = std::clamp(ContentWidth, 70.0f, std::max(70.0f, m_Width - 8.0f));
+	const float PanelX = std::clamp(Anchor.x + (Anchor.w - PanelWidth) * 0.5f, 4.0f, std::max(4.0f, m_Width - 4.0f - PanelWidth));
+	const float PanelY = std::clamp(Anchor.y + Anchor.h + 3.5f, 0.0f, std::max(0.0f, m_Height - PanelHeight));
+
+	ColorRGBA Background = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudIslandBgColor));
+	Background.a = std::clamp(g_Config.m_QmHudIslandBgOpacity / 100.0f, 0.0f, 1.0f);
+	DrawSmoothRoundedRect(Graphics(), PanelX, PanelY, PanelWidth, PanelHeight,
+		std::min(PanelHeight * 0.5f, 4.9f), Background);
+
+	const char *apRows[] = {Text.m_aPrimary, Text.m_aSecondary};
+	const CUIRect TextRect{PanelX + PaddingX, PanelY + VerticalPadding,
+		std::max(0.0f, PanelWidth - PaddingX * 2.0f), std::max(0.0f, PanelHeight - VerticalPadding * 2.0f)};
+	QmRenderLyricsRows(*Graphics(), *TextRender(), TextRect, apRows, Text.m_RowCount, FontSize,
+		ui_token::color::ADAPTIVE_ON_DARK.WithAlpha(0.90f), 0.0f);
+
+	TextRender()->SetFontPreset(PreviousPreset);
+	TextRender()->SetRenderFlags(PreviousFlags);
+	TextRender()->TextOutlineColor(PreviousOutline);
 }
