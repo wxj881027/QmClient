@@ -580,6 +580,7 @@ namespace qm_card_order
 		const bool Parsed = ParsedModel.LoadExplicit(pStr, vDefaults);
 
 		std::vector<SEntry> vMerged;
+		std::vector<SEntry> vNewDefaults;
 		vMerged.reserve(vDefaults.size());
 		for(const SEntry &Default : vDefaults)
 		{
@@ -588,7 +589,7 @@ namespace qm_card_order
 			const int ParsedIndex = ParsedModel.FindByStableId(Default.m_pStableId);
 			if(ParsedIndex < 0)
 			{
-				vMerged.push_back(Default);
+				vNewDefaults.push_back(Default);
 				continue;
 			}
 
@@ -598,6 +599,8 @@ namespace qm_card_order
 			vMerged.push_back(Entry);
 		}
 
+		// 同一列中序号相同时，已保存的卡片排在新增的默认卡片之前。
+		vMerged.insert(vMerged.end(), vNewDefaults.begin(), vNewDefaults.end());
 		ParsedModel.SetEntries(std::move(vMerged));
 		ParsedModel.NormalizeColumns();
 		ParsedModel.ClearDirty();

@@ -62,7 +62,7 @@ namespace
 			Options.m_Clearable = true;
 			Options.m_SearchHotkeyEnabled = SearchHotkeyEnabled;
 			Options.m_ReleaseFocusOnEnter = ReleaseFocusOnEnter;
-			Options.m_FontSize = 12.0f;
+			Options.m_FontSize = INPUT_FONT_SIZE;
 			return ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &Field, m_Rect, Options);
 		}
 
@@ -119,9 +119,58 @@ namespace
 			return nullptr;
 		}
 
-		float TextWidth(const char *pText) const
+		CTextCursor ReferenceCursor(float LineWidth, float LineSpacing) const
 		{
-			return m_Ui.TextRender()->TextWidth(INPUT_FONT_SIZE, pText);
+			CTextCursor Cursor;
+			Cursor.SetPosition(m_Rect.TopLeft());
+			Cursor.m_FontSize = INPUT_FONT_SIZE;
+			Cursor.m_LineWidth = LineWidth;
+			Cursor.m_LineSpacing = LineSpacing;
+			Cursor.m_UseByteOffsets = true;
+			return Cursor;
+		}
+
+		CTextCursor DrawReference(const char *pText, int CaretByte = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f)
+		{
+			m_Ui.MapScreen();
+			auto Cursor = ReferenceCursor(LineWidth, LineSpacing);
+			if(CaretByte >= 0)
+			{
+				Cursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
+				Cursor.m_CursorCharacter = CaretByte;
+				Cursor.m_RenderCursor = false;
+			}
+			m_Ui.TextRender()->TextEx(&Cursor, pText);
+			return Cursor;
+		}
+
+		STextBoundingBox DrawAndCheckComposition(const char *pDisplay, int SelectionStart, int SelectionEnd, int CaretByte, float LineWidth = -1.0f, float LineSpacing = 0.0f)
+		{
+			// 对照预期显示串的同一排版；前缀单独量宽会丢失相邻字形的布局信息。
+			m_Ui.MapScreen();
+			auto ExpectedSelection = ReferenceCursor(LineWidth, LineSpacing);
+			ExpectedSelection.m_Flags = 0;
+			ExpectedSelection.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
+			ExpectedSelection.m_RenderSelection = false;
+			ExpectedSelection.m_SelectionStart = SelectionStart;
+			ExpectedSelection.m_SelectionEnd = SelectionEnd;
+			m_Ui.TextRender()->TextEx(&ExpectedSelection, pDisplay);
+
+			const auto Box = DrawLine(LineWidth, LineSpacing);
+			const auto *pUnderline = CompositionUnderline();
+			EXPECT_NE(pUnderline, nullptr);
+			EXPECT_EQ(ExpectedSelection.m_vSelectionQuads.size(), 1u);
+			if(pUnderline && ExpectedSelection.m_vSelectionQuads.size() == 1)
+			{
+				const auto &Expected = ExpectedSelection.m_vSelectionQuads.front();
+				EXPECT_NEAR(pUnderline->m_X, Expected.m_X, m_Ui.PixelSize());
+				EXPECT_NEAR(pUnderline->m_Width, Expected.m_Width, m_Ui.PixelSize());
+			}
+			const auto ExpectedLine = DrawReference(pDisplay, CaretByte, LineWidth, LineSpacing);
+			EXPECT_TRUE(ExpectedLine.m_HasCursorRenderedPosition);
+			EXPECT_FLOAT_EQ(Box.m_W, ExpectedLine.m_LongestLineWidth);
+			EXPECT_NEAR(m_Search.GetCaretPosition().x, ExpectedLine.m_CursorRenderedPosition.x, m_Ui.PixelSize());
+			return Box;
 		}
 	};
 
@@ -168,13 +217,7 @@ namespace
 			m_Input.m_Composing = true;
 			m_Input.m_CompositionText = "sd";
 			m_Input.m_CompositionCursor = 1;
-			const auto Box = DrawLine();
-			EXPECT_FLOAT_EQ(Box.m_W, TextWidth("sd"));
-			EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("s"), m_Ui.PixelSize());
-			const auto *pUnderline = CompositionUnderline();
-			ASSERT_NE(pUnderline, nullptr);
-			EXPECT_NEAR(pUnderline->m_X, m_Rect.x, m_Ui.PixelSize());
-			EXPECT_NEAR(pUnderline->m_Width, TextWidth("sd"), m_Ui.PixelSize());
+			DrawAndCheckComposition("sd", 0, 2, 1);
 			EXPECT_STREQ(m_Search.GetString(), "DYL");
 			EXPECT_EQ(m_Search.GetSelectionLength(), 3u);
 			m_Input.m_Composing = false;
@@ -211,13 +254,8 @@ namespace
 			m_Input.m_Composing = true;
 			m_Input.m_CompositionText = "输入";
 			m_Input.m_CompositionCursor = 3;
-			const auto Box = DrawLine();
-			EXPECT_FLOAT_EQ(Box.m_W, TextWidth(Case.m_pDisplay));
-			EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth(Case.m_pCaretPrefix), m_Ui.PixelSize());
-			const auto *pUnderline = CompositionUnderline();
-			ASSERT_NE(pUnderline, nullptr);
-			EXPECT_NEAR(pUnderline->m_X, m_Rect.x + TextWidth(Case.m_pPrefix), m_Ui.PixelSize());
-			EXPECT_NEAR(pUnderline->m_Width, TextWidth("输入"), m_Ui.PixelSize());
+			const int Start = str_length(Case.m_pPrefix);
+			DrawAndCheckComposition(Case.m_pDisplay, Start, Start + str_length("输入"), str_length(Case.m_pCaretPrefix));
 			EXPECT_STREQ(m_Search.GetString(), Case.m_pOriginal);
 			m_Input.m_Composing = false;
 		}
@@ -233,11 +271,10 @@ namespace
 		m_Input.m_Composing = true;
 		m_Input.m_CompositionText = "输入";
 		m_Input.m_CompositionCursor = 3;
-		const auto Box = DrawLine(m_Rect.w, 2.0f);
+		const int Start = str_length("first\n甲 ");
+		const auto Box = DrawAndCheckComposition("first\n甲 输入Z", Start, Start + str_length("输入"), Start + str_length("输"), m_Rect.w, 2.0f);
 		EXPECT_EQ(Box.m_LineCount, 2);
-		EXPECT_FLOAT_EQ(Box.m_W, TextWidth("甲 输入Z"));
 		EXPECT_GT(m_Search.GetCaretPosition().y, Box.m_Y);
-		EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("甲 输"), m_Ui.PixelSize());
 		EXPECT_STREQ(m_Search.GetString(), "first\n甲 DYL\nZ");
 	}
 
@@ -251,13 +288,12 @@ namespace
 		m_Input.m_Composing = true;
 		m_Input.m_CompositionText = "输入";
 		m_Input.m_CompositionCursor = 6;
-		const auto Box = DrawLine(m_Rect.w, 2.0f);
+		const int Start = str_length("first\n");
+		const int End = Start + str_length("输入");
+		const auto Box = DrawAndCheckComposition("first\n输入\nZ", Start, End, End, m_Rect.w, 2.0f);
 		EXPECT_EQ(Box.m_LineCount, 3);
 		const auto *pUnderline = CompositionUnderline();
 		ASSERT_NE(pUnderline, nullptr);
-		EXPECT_NEAR(pUnderline->m_X, m_Rect.x, m_Ui.PixelSize());
-		EXPECT_NEAR(pUnderline->m_Width, TextWidth("输入"), m_Ui.PixelSize());
-		EXPECT_NEAR(m_Search.GetCaretPosition().x, m_Rect.x + TextWidth("输入"), m_Ui.PixelSize());
 		EXPECT_LT(m_Search.GetCaretPosition().y, pUnderline->m_Y);
 	}
 
@@ -270,7 +306,7 @@ namespace
 		m_Search.SetEmptyText("Search for settings");
 		m_Input.m_Composing = true;
 		m_Input.m_CompositionText = "sd";
-		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("sd"));
+		EXPECT_FLOAT_EQ(DrawLine().m_W, DrawReference("sd").m_LongestLineWidth);
 
 		m_Input.m_Composing = false;
 		m_Input.m_CandidateCount = 3;
@@ -292,7 +328,7 @@ namespace
 		m_Search.SetSelection(3, 6);
 		m_Input.m_Composing = true;
 		m_Input.m_CompositionText = "sd";
-		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲sd尾"));
+		EXPECT_FLOAT_EQ(DrawLine().m_W, DrawReference("甲sd尾").m_LongestLineWidth);
 		Key(KEY_RETURN);
 		EXPECT_STREQ(m_Search.GetString(), "甲DYL尾");
 
@@ -312,12 +348,12 @@ namespace
 		m_Search.SetSelection(3, 6);
 		m_Input.m_Composing = true;
 		m_Input.m_CompositionText = "sd";
-		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲sd尾"));
+		EXPECT_FLOAT_EQ(DrawLine().m_W, DrawReference("甲sd尾").m_LongestLineWidth);
 
 		// 模拟输入法消费 Esc 后结束组合，没有提交文字。
 		m_Input.m_Composing = false;
 		Text("");
-		EXPECT_FLOAT_EQ(DrawLine().m_W, TextWidth("甲DYL尾"));
+		EXPECT_FLOAT_EQ(DrawLine().m_W, DrawReference("甲DYL尾").m_LongestLineWidth);
 		EXPECT_EQ(CompositionUnderline(), nullptr);
 		EXPECT_STREQ(m_Search.GetString(), "甲DYL尾");
 		EXPECT_EQ(m_Search.GetCursorOffset(), 6u);
