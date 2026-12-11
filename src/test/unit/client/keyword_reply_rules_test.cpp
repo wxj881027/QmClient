@@ -1,3 +1,4 @@
+#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/cards/QmKeywordReplyCardPersistence.h>
 #include <game/client/components/qmclient/keyword_reply_rules.h>
 
@@ -5,6 +6,33 @@
 
 #include <cstring>
 #include <string>
+
+TEST(KeywordReplyRules, FailedUndoKeepsHistoryAndLeavesPublishedRulesIntact)
+{
+	struct SResetUndo
+	{
+		SResetUndo() { qm_ui_undo::Clear(); }
+		~SResetUndo() { qm_ui_undo::Clear(); }
+	} ResetUndo;
+
+	char aConfig[32] = "";
+	std::vector<QmKeywordReplyRules::SRule> vRestoredRules = {{"hello", std::string(32, 'x'), false, false}};
+	qm_ui_undo::Push("Delete entry", [&] { return qm_keyword_reply_card::SaveRules(vRestoredRules, aConfig) == qm_keyword_reply_card::ESaveResult::SAVED; }, [&] { return qm_keyword_reply_card::SaveRules({}, aConfig) == qm_keyword_reply_card::ESaveResult::SAVED; });
+
+	std::string Label;
+	EXPECT_FALSE(qm_ui_undo::Undo(&Label));
+	EXPECT_TRUE(Label.empty());
+	EXPECT_STREQ(aConfig, "");
+	EXPECT_TRUE(qm_ui_undo::CanUndo());
+	EXPECT_FALSE(qm_ui_undo::CanRedo());
+
+	vRestoredRules.front().m_Reply = "world";
+	ASSERT_TRUE(qm_ui_undo::Undo(&Label));
+	EXPECT_EQ(Label, "Delete entry");
+	EXPECT_STREQ(aConfig, "hello=>world");
+	ASSERT_TRUE(qm_ui_undo::Redo());
+	EXPECT_STREQ(aConfig, "");
+}
 
 TEST(KeywordReplyRules, EachReplyUsesOneSlotInTheSameRandomRange)
 {

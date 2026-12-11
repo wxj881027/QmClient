@@ -8,10 +8,11 @@ When someone mentions a keyword in public chat, the reply appears in public chat
 
 ## How to tune it
 
-The panel has three tabs: "Rule list" to add or remove rules and fill in trigger words; "Reply content" to fill in the reply for each rule; "Trigger limits" holds the master switch, "Reply with dummy" and "Auto reply cooldown".
+The master switch is at the top. Below it, the rule list shows each rule as a keyword title plus its reply; select a row to edit the title and reply in the input fields underneath. Use the pencil to focus the selected rule's title and the plus to add a rule. Delete a rule with its trash button. "Trigger limits" below the list holds "Reply with dummy" and "Auto reply cooldown".
 
 - Separate trigger words with commas, semicolons or vertical bars, full-width or half-width punctuation both fine; with several words written, matching any one counts.
-- Tick "Rename" on a rule and the character "Qia" (恰) is appended after your (or your dummy's) name after a successful reply; if the name already ends with it, nothing is added.
+- "Rename + 恰" is a per-rule option: after that rule replies successfully, the character "Qia" (恰) is appended to your (or your dummy's) name; if the name already ends with it, nothing is added.
+- "Mode" chooses how the keyword is matched: "Literal" treats the trigger as plain text (multiple triggers separated by punctuation), while "Regular expression" treats it as a regex and also accepts `/pattern/i` form. This is per rule because regex syntax changes the meaning of plain trigger words.
 - With "Reply with dummy" on and the dummy connected, replies are sent from the dummy.
 - "Auto reply cooldown" runs 0–30 seconds, default 3 seconds, shared globally: after one reply goes out, every other keyword also has to wait for the cooldown to end.
 

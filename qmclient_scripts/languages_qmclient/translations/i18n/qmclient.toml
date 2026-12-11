@@ -17087,6 +17087,22 @@ turkish = "Anahtar Kelime Yanıtı"
 polish = "Odpowiedź na słowa kluczowe"
 
 [[message]]
+key = "Keyword"
+[message.translations]
+simplified_chinese = "关键词"
+traditional_chinese = "Keyword"
+japanese = "Keyword"
+korean = "Keyword"
+russian = "Keyword"
+german = "Keyword"
+spanish = "Keyword"
+french = "Keyword"
+brazilian_portuguese = "Keyword"
+portuguese = "Keyword"
+turkish = "Keyword"
+polish = "Keyword"
+
+[[message]]
 key = "Keyword reply rules (each line: [rename] [regex] keyword=>reply)"
 [message.translations]
 simplified_chinese = "关键词回复规则（每行：[rename] [regex] 关键词=>回复）"
@@ -17103,6 +17119,22 @@ turkish = "Anahtar kelime yanıt kuralları (her satır: [rename] [regex] anahta
 polish = "Zasady odpowiedzi na słowa kluczowe (każda linia: [rename] [regex] słowo kluczowe=>odpowiedź)"
 
 [[message]]
+key = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+[message.translations]
+simplified_chinese = "字面量：按 , ; | 分词并做大小写不敏感子串匹配。正则：把关键词编译为正则表达式。正则只作用于关键词，不作用于回复内容。"
+traditional_chinese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+japanese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+korean = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+russian = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+german = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+spanish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+french = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+brazilian_portuguese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+portuguese = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+turkish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+polish = "Literal: split by , ; | and match a case-insensitive substring. Regex: compile the keyword as a regular expression. Regex applies only to the keyword, not the reply text."
+
+[[message]]
 key = "Keyword reply use Dummy"
 [message.translations]
 simplified_chinese = "关键词回复使用分身"
@@ -17117,6 +17149,22 @@ brazilian_portuguese = "Resposta a palavras-chave usando Dummy"
 portuguese = "Usar Dummy para respostas de palavras-chave"
 turkish = "Anahtar kelime yanıtı için Dummy kullan"
 polish = "Odpowiedzi na słowa kluczowe używają kukły"
+
+[[message]]
+key = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+[message.translations]
+simplified_chinese = "此规则发送回复后，在回复者（你或分身）的名字后追加「恰」。"
+traditional_chinese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+japanese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+korean = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+russian = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+german = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+spanish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+french = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+brazilian_portuguese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+portuguese = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+turkish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
+polish = "After this rule sends its reply, append 恰 to the name of the replying player (you or your dummy)."
 
 [[message]]
 key = "Keyword rules"
@@ -47506,3 +47554,51 @@ brazilian_portuguese = "Janela de tempo em segundos para a confirmação com tr�
 portuguese = "Janela de tempo em segundos para a confirmação com três toques."
 turkish = "Üç kez basma onayı için saniye cinsinden zaman aralığı."
 polish = "Okno czasowe w sekundach dla potwierdzenia potrójnym naciśnięciem."
+
+[[message]]
+key = "Append 恰 to my name after replying"
+[message.translations]
+simplified_chinese = "回复后在自己名字后加「恰」"
+traditional_chinese = "回覆後在自己名字後加「恰」"
+japanese = "Append 恰 to my name after replying"
+korean = "Append 恰 to my name after replying"
+russian = "Append 恰 to my name after replying"
+german = "Append 恰 to my name after replying"
+spanish = "Append 恰 to my name after replying"
+french = "Append 恰 to my name after replying"
+brazilian_portuguese = "Append 恰 to my name after replying"
+portuguese = "Append 恰 to my name after replying"
+turkish = "Append 恰 to my name after replying"
+polish = "Append 恰 to my name after replying"
+
+[[message]]
+key = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+[message.translations]
+simplified_chinese = "只有发出这条规则回复的账号会改名：你，或开启「使用分身回复」时的分身；触发关键词的发言者不会被改名。"
+traditional_chinese = "只有發出這條規則回覆的帳號會改名：你，或開啟「使用分身回覆」時的分身；觸發關鍵詞的發言者不會被改名。"
+japanese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+korean = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+russian = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+german = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+spanish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+french = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+brazilian_portuguese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+portuguese = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+turkish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+polish = "Only the account that sends this rule's reply is renamed: you, or your dummy when Reply with dummy is on. The player who triggered the keyword is not renamed."
+
+[[message]]
+key = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+[message.translations]
+simplified_chinese = "在关键词规则列表右上角添加规则，在列表下方编辑关键词和回复内容，然后打开列表上方的「启用关键词回复」并设置「自动回复冷却」。"
+traditional_chinese = "在關鍵詞規則列表右上角新增規則，在列表下方編輯關鍵詞和回覆內容，然後開啟列表上方的「啟用關鍵詞回覆」並設定「自動回覆冷卻」。"
+japanese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+korean = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+russian = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+german = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+spanish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+french = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+brazilian_portuguese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+portuguese = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+turkish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."
+polish = "Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."

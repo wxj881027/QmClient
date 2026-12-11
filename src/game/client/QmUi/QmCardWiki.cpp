@@ -635,7 +635,7 @@ namespace
 		{
 			"qm:qiafen",
 			Localizable("Define automatic chat reply rules"),
-			Localizable("Add rules in \"Rule list\", fill the answer in \"Reply content\", then under \"Trigger limits\" turn on \"Enable keyword reply\" and set \"Auto reply cooldown\"."),
+			Localizable("Add a rule in the keyword list, edit its keyword and reply below the list, then turn on \"Enable keyword reply\" above the list and set \"Auto reply cooldown\"."),
 			Localizable("Replies go to public chat and share one cooldown, so keep keywords specific or a common word will spam the server."),
 		},
 		{
