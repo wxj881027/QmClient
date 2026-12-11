@@ -358,7 +358,9 @@ const char *CBindWheel::DefaultWheelName(qm_bind_menu::EMenu Type) const
 
 void CBindWheel::EnsureDefaultWheels()
 {
-	for(const qm_bind_menu::EMenu Type : {qm_bind_menu::EMenu::IDENTITY, qm_bind_menu::EMenu::CHAT, qm_bind_menu::EMenu::ASSETS, qm_bind_menu::EMenu::CUSTOM})
+	// Identity, Chat and Assets are protected factory wheels. Custom is the
+	// editable factory wheel, so it follows the same deletion rules as user wheels.
+	for(const qm_bind_menu::EMenu Type : {qm_bind_menu::EMenu::IDENTITY, qm_bind_menu::EMenu::CHAT, qm_bind_menu::EMenu::ASSETS})
 	{
 		if(FindWheel(DefaultWheelId(Type)) >= 0)
 			continue;
@@ -440,6 +442,16 @@ bool CBindWheel::IsBuiltinWheel(int Index) const
 	return false;
 }
 
+bool CBindWheel::CanDeleteWheel(int Index) const
+{
+	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()))
+		return false;
+	// 身份、聊天和资源预设受保护；自定义预设允许删除。
+	return str_comp(m_vWheels[Index].m_aId, DefaultWheelId(qm_bind_menu::EMenu::IDENTITY)) != 0 &&
+	       str_comp(m_vWheels[Index].m_aId, DefaultWheelId(qm_bind_menu::EMenu::CHAT)) != 0 &&
+	       str_comp(m_vWheels[Index].m_aId, DefaultWheelId(qm_bind_menu::EMenu::ASSETS)) != 0;
+}
+
 const char *CBindWheel::WheelDisplayName(int Index) const
 {
 	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()))
@@ -453,7 +465,7 @@ const char *CBindWheel::WheelDisplayName(int Index) const
 
 bool CBindWheel::RemoveWheel(int Index)
 {
-	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()) || IsBuiltinWheel(Index))
+	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()) || !CanDeleteWheel(Index))
 		return false;
 	const std::string WheelId = m_vWheels[Index].m_aId;
 	const bool Changed = m_State.TryChangeBinds([&] {
