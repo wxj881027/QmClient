@@ -31,7 +31,7 @@ class CVoting : public CComponent
 	char m_aReason[VOTE_REASON_LENGTH];
 	int m_Voted;
 	int m_Yes, m_No, m_Pass, m_Total;
-	bool m_ReceivingOptions;
+	CQmVoteOptionBatch m_OptionBatch;
 
 	uint64_t m_OptionsRevision = 0;
 	int m_NumVoteOptions;
@@ -125,7 +125,9 @@ public:
 	int TakenChoice() const { return m_Voted; }
 	const char *VoteDescription() const { return m_aDescription; }
 	const char *VoteReason() const { return m_aReason; }
-	bool IsReceivingOptions() const { return m_ReceivingOptions; }
+	// 自动投票和分类解析仍等待批次结束，手动投票页可显示已收到的选项。
+	bool IsReceivingOptions() const { return m_OptionBatch.IsOpen(); }
+	CQmVoteOptionBatch::EStatus OptionBatchStatus() const;
 	int NumOptions() const { return m_NumVoteOptions; }
 	uint64_t OptionsRevision() const { return m_OptionsRevision; }
 	const CVoteOptionClient *FirstOption() const { return m_pFirst; }

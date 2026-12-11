@@ -22,6 +22,13 @@ void CMenus::RenderServerVoteList(CUIRect MainView)
 	auto &List = m_QmVoteMenu.m_ServerList;
 	auto &SearchInput = m_QmVoteMenu.m_ServerSearch;
 	auto &Voting = GameClient()->m_Voting;
+	const auto BatchStatus = Voting.OptionBatchStatus();
+	const bool Receiving = BatchStatus == CQmVoteOptionBatch::EStatus::RECEIVING;
+	const char *pStatus = nullptr;
+	if(Receiving)
+		pStatus = Localize("Loading…");
+	else if(BatchStatus == CQmVoteOptionBatch::EStatus::INCOMPLETE)
+		pStatus = Localize("Failed to load");
 
 	const ColorRGBA PanelColor = MenuPanelColor();
 	AddMenuHitRegion(MainView);
@@ -97,7 +104,7 @@ void CMenus::RenderServerVoteList(CUIRect MainView)
 	List.Select(s_Options.DoEnd());
 	const bool Activated = s_Options.WasItemActivated();
 	if(List.Visible().empty())
-		Label(MainView, Voting.IsReceivingOptions() ? Localize("Loading…") : Localize("No results"), TEXTALIGN_MC);
+		Label(MainView, pStatus != nullptr ? pStatus : Localize("No results"), TEXTALIGN_MC);
 
 	CUIRect CallButton, ForceButton, Reason;
 	Bottom.VSplitRight(std::min(112.0f, Bottom.w * 0.3f), &Bottom, &CallButton);
@@ -121,9 +128,9 @@ void CMenus::RenderServerVoteList(CUIRect MainView)
 	}
 	ui_widget::InputField(Ctx, &m_CallvoteReasonInput, Reason, InputOptions);
 	const int Option = List.SelectedOption(Voting.OptionsRevision());
-	const bool CanCall = Option >= 0 && !Voting.IsReceivingOptions();
-	if(Voting.IsReceivingOptions())
-		Label(Bottom, Localize("Loading…"));
+	const bool CanCall = Option >= 0 && !Receiving;
+	if(pStatus != nullptr && !List.Visible().empty())
+		Label(Bottom, pStatus);
 	else if(Option >= 0)
 		Label(Bottom, List.Options()[Option].c_str());
 	static CButtonContainer s_Call, s_Force;
