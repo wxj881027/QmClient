@@ -179,6 +179,9 @@ TEST_F(QmFavoriteMapNoteInput, ClearButtonKeepsEditingAndEnterRemovesTheNote)
 	const vec2 Clear = ui_widget::ResolveInputFieldLayout(m_A.m_Rect, false, true, 1.0f, 0.0f, 11.0f).m_ClearRect.Center();
 	Frame(Clear);
 	Click(Clear);
+	ASSERT_NE(CLineInput::GetActiveInput(), nullptr);
+	EXPECT_STREQ(CLineInput::GetActiveInput()->GetString(), "original A");
+	Click(Clear);
 	ASSERT_TRUE(m_Editor.IsEditing("A"));
 	ASSERT_NE(CLineInput::GetActiveInput(), nullptr);
 	EXPECT_TRUE(CLineInput::GetActiveInput()->IsEmpty());

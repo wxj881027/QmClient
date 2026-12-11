@@ -363,7 +363,7 @@ namespace
 		EXPECT_STREQ(m_Search.GetString(), "skin");
 	}
 
-	TEST_F(QmImeMenuInput, ClickingClearWithoutHoverLetsSearchAcceptTextImmediately)
+	TEST_F(QmImeMenuInput, ConfirmingClearKeepsTheSearchReadyForTyping)
 	{
 		m_Search.Set("old skin");
 		MoveMouse(m_Rect.Center());
@@ -378,6 +378,13 @@ namespace
 		Draw(m_Search);
 		m_Session.UpdateFocus(m_Input, CLineInput::GetActiveInput());
 
+		m_Input.m_HeldKey = 0;
+		BeginFrame();
+		EXPECT_FALSE(Draw(m_Search).m_Cleared);
+		EXPECT_STREQ(m_Search.GetString(), "old skin");
+		m_Input.m_HeldKey = KEY_MOUSE_1;
+		BeginFrame();
+		Draw(m_Search);
 		m_Input.m_HeldKey = 0;
 		BeginFrame();
 		EXPECT_TRUE(Draw(m_Search).m_Cleared);

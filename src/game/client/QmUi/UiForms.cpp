@@ -413,6 +413,7 @@ namespace ui_widget
 		if(Clearable && ShowClear && Layout.m_ClearRect.w > 0.0f)
 			InputHitRect.VSplitRight(Layout.m_ClearRect.w, &InputHitRect, nullptr);
 		RenderOptions.m_pHitRect = &InputHitRect;
+		RenderOptions.m_pKeepFocusRect = ShowClear ? &Layout.m_ClearRect : nullptr;
 		if(ProcessInput && Options.m_SearchHotkeyEnabled && Search && Ctx.m_pUi->Input()->ModifierIsPressed() && Ctx.m_pUi->Input()->KeyPress(KEY_F))
 		{
 			const CUIRect Visible = Ctx.m_pUi->IsClipped() ? InputHitRect.Intersection(*Ctx.m_pUi->ClipArea()) : InputHitRect;

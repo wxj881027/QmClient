@@ -6061,7 +6061,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_label_metadata_test.cpp
     src/test/unit/qmclient/settings/settings_content_layout_test.cpp
     src/test/unit/qmclient/settings/settings_search_reveal_scope_test.cpp
-    src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_emote_slider_test.cpp
     src/test/unit/qmclient/settings/settings_tee_layout_test.cpp
     src/test/unit/qmclient/settings/settings_tee_skin_list_state_test.cpp
@@ -7331,6 +7330,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmModuleLayoutAdapter.cpp
       src/game/client/QmUi/QmLineInputMotion.cpp
       src/test/unit/qmclient/ui/qm_entry_list_editor_test.cpp
+      src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
       src/game/client/QmUi/QmTextSwap.cpp
       src/test/unit/qmclient/ui/qm_text_swap_test.cpp
       src/game/client/QmUi/UiButtons.cpp
@@ -7456,6 +7456,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/client/swap_countdown_tracker_failure_test.cpp
       src/test/unit/qmclient/client/qm_bindwheel_mutation_test.cpp
       src/test/unit/qmclient/client/qm_bindwheel_chat_shortcut_test.cpp
+      src/game/client/components/qmclient/wheel_presets.cpp
       src/test/unit/qmclient/client/qm_chatbind_mutation_test.cpp
       src/test/unit/qmclient/client/qm_chatbind_config_test.cpp
       src/test/unit/qmclient/client/qm_markdown_allocation_test.cpp

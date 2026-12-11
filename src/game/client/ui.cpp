@@ -2004,9 +2004,13 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 		// 没有机会在上一帧处理释放，此处同时释放陈旧状态和文本输入焦点。
 		if(m_pActiveItem != nullptr || m_pLastActiveItem != nullptr)
 		{
-			if(CLineInput *pActiveInput = CLineInput::GetActiveInput())
-				pActiveInput->Deactivate();
-			m_pLastActiveItem = nullptr;
+			CLineInput *pActiveInput = CLineInput::GetActiveInput();
+			if(pActiveInput == nullptr || pActiveInput->GetClearButtonId() != pId)
+			{
+				if(pActiveInput != nullptr)
+					pActiveInput->Deactivate();
+				m_pLastActiveItem = nullptr;
+			}
 			SetActiveItem(nullptr);
 		}
 		m_pHotItem = pId;
@@ -2043,6 +2047,8 @@ int CUi::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, const
 			if(UseCurrentHit ? CurrentPress == Button : (TouchInputActive ? Inside : HotItem() == pId))
 			{
 				SetActiveItem(pId);
+				if(CLineInput *pActiveInput = CLineInput::GetActiveInput(); pActiveInput != nullptr && pActiveInput->GetClearButtonId() == pId)
+					m_pLastActiveItem = pActiveInput;
 				m_ActiveButtonLogicButton = Button;
 			}
 		}
@@ -2721,7 +2727,8 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	const bool CursorChanged = pLineInput->WasCursorChanged();
 	// 只查看已路由的确认事件，保留给外层提交；IME 已消费的 Enter 不应从原始按键状态绕回来。
 	const bool SubmitPressed = Active && RenderOptions.m_ReleaseFocusOnEnter && HotkeyPressed(HOTKEY_ENTER);
-	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside;
+	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
+		!(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 
 	if(Inside && MouseButtonClicked(0) && pLineInput->IsActive() && (Input()->HasComposition() || Input()->GetCandidateCount()))
 	{
@@ -2868,7 +2875,8 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	UpdateEditBoxFocus(pLineInput, *pHitRect);
 	const bool Inside = MouseHovered(pHitRect);
 	bool Active = ActiveItem() == pLineInput || pLineInput->IsActive();
-	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside;
+	const bool ClickedOutside = (MouseButtonClicked(0) || MouseButtonClicked(1)) && !Inside &&
+		!(RenderOptions.m_pKeepFocusRect && MouseHovered(RenderOptions.m_pKeepFocusRect));
 	const bool Changed = pLineInput->WasChanged();
 	const bool CursorChanged = pLineInput->WasCursorChanged();
 

@@ -1527,6 +1527,7 @@ public:
 		SEditBoxRenderOptions() :
 			m_DrawBackground(true),
 			m_pHitRect(nullptr),
+			m_pKeepFocusRect(nullptr),
 			m_ReleaseFocusOnEnter(true),
 			m_ProcessInput(true),
 			m_CenterVerticallyByInk(false),
@@ -1539,6 +1540,7 @@ public:
 
 		bool m_DrawBackground;
 		const CUIRect *m_pHitRect;
+		const CUIRect *m_pKeepFocusRect;
 		// 编辑器等调用者需要保留焦点与确认热键，供外层执行数值／命令提交。
 		bool m_ReleaseFocusOnEnter;
 		// 输入权限与文字排版分离，禁用编辑仍使用相同内边距和滚动偏移。
