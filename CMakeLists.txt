@@ -3955,6 +3955,7 @@ if(CLIENT)
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
+    components/qmclient/hud_weapon_bar_anim.h
     components/qmclient/hud_island_soft_body.h
     components/qmclient/player_state_hud_bounds.h
     components/qmclient/modes.cpp
@@ -6148,6 +6149,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_checkpoint_guide_test.cpp
     src/test/unit/qmclient/client/qm_checkpoint_guide_geometry_test.cpp
     src/test/unit/qmclient/client/qm_hud_map_progress_test.cpp
+    src/test/unit/qmclient/client/qm_hud_weapon_bar_anim_test.cpp
     src/test/unit/qmclient/client/qm_island_idle_easter_egg_test.cpp
     src/test/unit/qmclient/client/qm_config_save_value_override_test.cpp
     src/test/integration/qmclient/client/qm_removed_ui_config_test.cpp

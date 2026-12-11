@@ -1201,6 +1201,7 @@ void CHud::ResetHudContainers()
 	ResetSwitchCountdownRings();
 	m_SwitchCountdownTracker.Reset();
 	m_HookCountdownRing.Reset();
+	m_WeaponBarAnim.Reset();
 }
 
 void CHud::OnWindowResize()
@@ -5573,8 +5574,7 @@ void CHud::RenderPlayerState(const int ClientId)
 	{
 		constexpr float aWeaponWidth[NUM_WEAPONS] = {16, 12, 12, 12, 12, 12};
 		constexpr float aWeaponInitialOffset[NUM_WEAPONS] = {-3, -4, -1, -1, -2, -4};
-		float aWeaponTargetX[NUM_WEAPONS] = {};
-		bool aWeaponVisible[NUM_WEAPONS] = {};
+		std::array<qm_hud_weapon_bar::SWeaponTarget, NUM_WEAPONS> aWeaponTargets{};
 		float WeaponLayoutX = x;
 		bool InitialOffsetAdded = false;
 		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
@@ -5586,27 +5586,36 @@ void CHud::RenderPlayerState(const int ClientId)
 				WeaponLayoutX += aWeaponInitialOffset[Weapon];
 				InitialOffsetAdded = true;
 			}
-			aWeaponVisible[Weapon] = true;
-			aWeaponTargetX[Weapon] = WeaponLayoutX;
+			aWeaponTargets[Weapon] = {true, WeaponLayoutX};
 			WeaponLayoutX += aWeaponWidth[Weapon];
 		}
 
-		const float WeaponLayoutEndX = WeaponLayoutX;
+		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
+		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
+		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
+		const auto RenderWeapon = [&](int Weapon) {
+			const auto &Slot = m_WeaponBarAnim.Slot(Weapon);
+			if(Slot.m_Alpha <= 0.0f)
+				return;
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Slot.m_Alpha);
+			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpritePickupWeapons[Weapon]);
+			Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aWeaponOffset[Weapon], Slot.m_PosX, y, Slot.m_Scale, Slot.m_Scale);
+		};
 
+		Graphics()->QuadsSetRotation(pi * 7 / 4);
 		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
 		{
-			if(!aWeaponVisible[Weapon])
-				continue;
-			const bool ActiveWeapon = pPlayer->m_Weapon == Weapon;
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, ActiveWeapon ? 1.0f : 0.4f);
-			Graphics()->QuadsSetRotation(pi * 7 / 4);
-			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpritePickupWeapons[Weapon]);
-			Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aWeaponOffset[Weapon], aWeaponTargetX[Weapon], y);
-			VisibleBounds.AddWeapon(aWeaponTargetX[Weapon], y, m_aWeaponHudSize[Weapon]);
-			Graphics()->QuadsSetRotation(0);
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			const auto &Target = aWeaponTargets[Weapon];
+			if(Target.m_Held)
+				VisibleBounds.AddWeapon(Target.m_PosX, y, m_aWeaponHudSize[Weapon] * qm_hud_weapon_bar::SteadyScale(Weapon == ActiveWeapon));
+			if(Weapon != ActiveWeapon)
+				RenderWeapon(Weapon);
 		}
-		x = WeaponLayoutEndX;
+		if(ActiveWeapon >= 0)
+			RenderWeapon(ActiveWeapon);
+		Graphics()->QuadsSetRotation(0);
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+		x = WeaponLayoutX;
 
 		if(pCharacter->m_aWeapons[WEAPON_NINJA].m_Got)
 		{
@@ -5777,7 +5786,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		RenderStatusIcon(m_LiveFrozenOffset, x, y);
 	}
 
-	// 使用实际绘制范围更新选中、拖动和吸附边界；旧式媒体保留自己的编辑元素。
+	// 编辑边界按玩家状态的内容范围计算，武器栏使用稳态位置和尺寸。
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::HudPlayerState, VisibleBounds.Rect());
 }
 
@@ -7338,6 +7347,7 @@ void CHud::OnRender()
 	const bool LocalCharacterHudVisible = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_pLocalCharacter &&
 					      !GameClient()->m_Snap.m_SpecInfo.m_Active &&
 					      !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER);
+	bool PlayerStateRendered = false;
 	if(MainHudVisible)
 	{
 		if(LocalCharacterHudVisible)
@@ -7357,6 +7367,7 @@ void CHud::OnRender()
 			{
 				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
 				RenderPlayerState(GameClient()->m_Snap.m_LocalClientId);
+				PlayerStateRendered = true;
 				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
 			}
 			if(!ShowMediaIsland && g_Config.m_QmHudIslandUseOriginalStyle)
@@ -7394,6 +7405,7 @@ void CHud::OnRender()
 			{
 				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
 				RenderPlayerState(SpectatorId);
+				PlayerStateRendered = true;
 				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
 			}
 			RenderMovementInformation();
@@ -7438,6 +7450,8 @@ void CHud::OnRender()
 	{
 		RenderSpectatorHud();
 	}
+	if(!PlayerStateRendered)
+		m_WeaponBarAnim.Reset();
 	if(!RenderDemoOnly)
 	{
 		GameClient()->m_Voice.RenderOverlay();
