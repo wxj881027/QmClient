@@ -1193,11 +1193,13 @@ void CUi::Update()
 			if(Input()->KeyIsPressed(MouseKey))
 				SampledMouseButtons |= 1u << (MouseKey - KEY_MOUSE_1);
 		}
+		m_MouseButtonsBlockedUntilRelease &= SampledMouseButtons;
 		// 有事件的按钮以事件锁存状态为准；没有事件时仍按物理状态采样。
 		// 待处理按下额外保留一帧，让“按下+抬起”都落在空档时仍能形成一次点击。
 		m_UpdatedMouseButtons = (SampledMouseButtons & ~m_MouseEventButtons) |
 					(m_LatchedMouseButtons & m_MouseEventButtons) |
 					m_PendingMousePresses;
+		m_UpdatedMouseButtons &= ~m_MouseButtonsBlockedUntilRelease;
 		m_MouseEventButtons = 0;
 		m_PendingMousePresses = 0;
 	}
@@ -1474,6 +1476,20 @@ void CUi::CancelTouchInput()
 	m_TouchScrollRegionSeen = false;
 }
 
+void CUi::ResetPointerInputForHandoff()
+{
+	CancelTouchItem();
+	m_UpdatedMouseButtons = m_MouseButtons = m_LastMouseButtons = 0;
+	m_LatchedMouseButtons = m_MouseEventButtons = m_PendingMousePresses = 0;
+	m_MouseDelta = m_UpdatedMouseDelta = vec2(0.0f, 0.0f);
+	m_MouseButtonsBlockedUntilRelease = 0;
+	for(int MouseKey = KEY_MOUSE_1; MouseKey <= KEY_MOUSE_3; ++MouseKey)
+	{
+		if(Input()->KeyIsPressed(MouseKey))
+			m_MouseButtonsBlockedUntilRelease |= 1u << (MouseKey - KEY_MOUSE_1);
+	}
+}
+
 bool CUi::CaptureTouchDrag(const void *pId, const CUIRect *pRect)
 {
 	if(!m_DirectTouchInput || !m_TouchState.m_PrimaryPressed || RenderOnly() || UnderlyingPointerInputBlocked())
@@ -1696,10 +1712,11 @@ bool CUi::OnInput(const IInput::CEvent &Event)
 		{
 			m_LatchedMouseButtons |= Button;
 			m_MouseEventButtons |= Button;
-			m_PendingMousePresses |= Button;
+			m_PendingMousePresses |= Button & ~m_MouseButtonsBlockedUntilRelease;
 		}
 		else if(Event.m_Flags & IInput::FLAG_RELEASE)
 		{
+			m_MouseButtonsBlockedUntilRelease &= ~Button;
 			m_LatchedMouseButtons &= ~Button;
 			m_MouseEventButtons |= Button;
 		}

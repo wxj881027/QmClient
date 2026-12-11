@@ -982,6 +982,7 @@ private:
 	// 下一次 Update 至少输出一个按下脉冲，再在下一可见帧释放。
 	unsigned m_LatchedMouseButtons = 0;
 	unsigned m_MouseEventButtons = 0;
+	unsigned m_MouseButtonsBlockedUntilRelease = 0;
 	unsigned m_PendingMousePresses = 0;
 	// 每帧最多激活一个按钮：触摸按下导致页面切换后，原位置的另一个按钮
 	// 会在同一帧读到同一次按下/抬起，产生双重点击。
@@ -1474,6 +1475,7 @@ public:
 	// 拖动控件在处理新按下前认领；同一手指离开矩形后仍归原控件，直到松手或中断。
 	bool CaptureTouchDrag(const void *pId, const CUIRect *pRect);
 	void CancelTouchInput();
+	void ResetPointerInputForHandoff();
 	void RegisterTouchScrollRegion(CScrollRegion *pRegion, const CUIRect *pRect, bool Horizontal, EUiWheelOwnerPriority Priority, bool Eligible);
 	vec2 ConsumeTouchScroll(CScrollRegion *pRegion);
 	void SetMouseSlow(bool MouseSlow) { m_MouseSlow = MouseSlow; }

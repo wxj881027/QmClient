@@ -112,6 +112,8 @@ enum
 	PROPTYPE_AUTOMAPPER_REFERENCE,
 };
 
+class CQmEditorEntityBgExportJob;
+
 class CEditor : public IEditor
 {
 	friend class CEditorDrawingTools;
@@ -159,6 +161,8 @@ class CEditor : public IEditor
 	static constexpr ColorRGBA ms_DefaultPropColor = ColorRGBA(1, 1, 1, 0.5f);
 
 public:
+	~CEditor();
+
 	class IInput *Input() const { return m_pInput; }
 	class IClient *Client() const { return m_pClient; }
 	class IConfigManager *ConfigManager() const { return m_pConfigManager; }
@@ -202,80 +206,7 @@ public:
 #include <game/editor/quick_actions.h>
 #undef REGISTER_QUICK_ACTION
 
-	CEditor() :
-#define REGISTER_QUICK_ACTION(name, text, callback, disabled, active, button_color, description) m_QuickAction##name(text, description, callback, disabled, active, button_color),
-#include <game/editor/quick_actions.h>
-#undef REGISTER_QUICK_ACTION
-		m_MapSettingsBackend()
-	{
-		m_EntitiesTexture.Invalidate();
-		m_FrontTexture.Invalidate();
-		m_TeleTexture.Invalidate();
-		m_SpeedupTexture.Invalidate();
-		m_SwitchTexture.Invalidate();
-		m_TuneTexture.Invalidate();
-
-		m_Mode = MODE_LAYERS;
-		m_Dialog = 0;
-
-		m_BrushColorEnabled = true;
-
-		m_aFilenamePendingLoad[0] = '\0';
-
-		m_PopupEventActivated = false;
-		m_PopupEventWasActivated = false;
-
-		m_ToolbarPreviewSound = -1;
-
-		m_SelectEntitiesImage = "DDNet";
-
-		m_ShowMousePointer = true;
-
-		m_GuiActive = true;
-
-		m_ShowTileInfo = SHOW_TILE_OFF;
-
-		for(size_t i = 0; i < std::size(m_aSavedColors); ++i)
-		{
-			m_aSavedColors[i] = color_cast<ColorRGBA>(ColorHSLA(i / (float)std::size(m_aSavedColors), 1.0f, 0.5f));
-		}
-
-		m_CheckerTexture.Invalidate();
-		for(auto &CursorTexture : m_aCursorTextures)
-			CursorTexture.Invalidate();
-
-		m_CursorType = CURSOR_NORMAL;
-
-		// DDRace
-
-		m_TeleNumber = 1;
-		m_TeleCheckpointNumber = 1;
-		m_ViewTeleNumber = 0;
-
-		m_TuningNumber = 1;
-		m_ViewTuning = 0;
-
-		m_SwitchNumber = 1;
-		m_SwitchDelay = 0;
-		m_ViewSwitch = 0;
-		m_SpeedupForce = 50;
-		m_SpeedupMaxSpeed = 0;
-		m_SpeedupAngle = 0;
-		m_LargeLayerWasWarned = false;
-		m_PreventUnusedTilesWasWarned = false;
-		m_AllowPlaceUnusedTiles = EUnusedEntities::NOT_ALLOWED;
-		m_BrushDrawDestructive = true;
-	}
-
-	~CEditor() override
-	{
-		Ui()->OnReset();
-		// 界面只借用这些消息弹窗上下文。
-		for(const auto &Entry : m_PopupMessageContexts)
-			delete Entry.second;
-		m_TileartImageInfo.Free();
-		m_QuadArtImageInfo.Free();
-	}
+	CEditor();
 
 	void Init() override;
 	void OnUpdate() override;
@@ -351,6 +282,11 @@ public:
 	bool m_CollabJoinedTransport = false;
 	CEditorMap *m_pCollabMap = nullptr;
 	std::shared_ptr<CDataFileWriterFinishJob> m_pCollabSnapshotJob;
+	std::unique_ptr<CQmEditorEntityBgExportJob> m_pEntityBgExportJob;
+	// 未保存/已修改的地图先写临时快照，再交给渲染任务。
+	std::string m_EntityBgExportTempMap;
+	std::string m_EntityBgExportOutputPath;
+	bool m_EntityBgExportPreparing = false;
 	bool m_CollabSnapshotReady = false;
 	int m_CollabSnapshotRevision = 0;
 	bool IsCollabMapValid() const;
@@ -403,12 +339,18 @@ public:
 	};
 	std::map<const char *, CUi::SMessagePopupContext *, CStringKeyComparator> m_PopupMessageContexts;
 	[[gnu::format(printf, 2, 3)]] void ShowFileDialogError(const char *pFormat, ...);
+	[[gnu::format(printf, 2, 3)]] void ShowMessage(const char *pFormat, ...);
 
 	void Reset(bool CreateDefault = true);
 	void AddDefaultMap();
 	void CloseMap(size_t Index, bool Confirm);
 	bool Save(const char *pFilename) override;
 	bool Load(const char *pFilename, int StorageType) override;
+	// 把当前地图（必要时先写临时快照）的实体层背景渲染成图片。
+	void StartEntityBgExport(const char *pFilename);
+	void UpdateEntityBgExport();
+	bool EntityBgExportBusy() const { return m_pEntityBgExportJob != nullptr || m_EntityBgExportPreparing; }
+	void CreateEntityBgExportJob(const char *pMapPath, const char *pOutputPath);
 	bool HandleMapDrop(const char *pFilename, int StorageType) override;
 	void LoadCurrentMap();
 	void Render();
@@ -585,7 +527,7 @@ public:
 	int DoButton_FontIcon(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
 	// 图集优先、字形回退（pFallbackIcon 为 FontIcons::FONT_ICON_* 字形）。
 	int DoButton_QmIcon(const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize = 10.0f);
-	int DoButton_MenuItem(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, const char *pToolTip = nullptr);
+	int DoButton_MenuItem(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, const char *pToolTip = nullptr, float FontSize = EditorFontSizes::MENU);
 	int DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip = nullptr, int Corners = IGraphics::CORNER_ALL, float FontSize = 10.0f);
 	bool DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
 	bool DoClearableEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize, int Corners = IGraphics::CORNER_ALL, const char *pToolTip = nullptr, const std::vector<STextColorSplit> &vColorSplits = {});
@@ -603,6 +545,11 @@ public:
 	static CUi::EPopupMenuFunctionResult PopupMenuTools(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupMenuSettings(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupCollab(void *pContext, CUIRect View, bool Active);
+	static CUi::EPopupMenuFunctionResult PopupMenubar(void *pContext, CUIRect View, bool Active);
+	SPopupMenuId m_MenubarPopupId;
+	CUi::FPopupMenuFunction m_pfnMenubarPopup = nullptr;
+	float m_MenubarPopupContentHeight = 0.0f;
+	CScrollRegion m_MenubarPopupScroll;
 	class CPopupMapTab : public SPopupMenuId
 	{
 	public:
@@ -683,6 +630,7 @@ public:
 	static bool CallbackAppendMap(const char *pFilename, int StorageType, void *pUser);
 	static bool CallbackSaveMap(const char *pFilename, int StorageType, void *pUser);
 	static bool CallbackSaveCopyMap(const char *pFilename, int StorageType, void *pUser);
+	static bool CallbackExportEntityBg(const char *pFilename, int StorageType, void *pUser);
 	static bool CallbackAddTileart(const char *pFilepath, int StorageType, void *pUser);
 	static bool CallbackAddQuadArt(const char *pFilepath, int StorageType, void *pUser);
 	static bool CallbackSaveImage(const char *pFilename, int StorageType, void *pUser);
