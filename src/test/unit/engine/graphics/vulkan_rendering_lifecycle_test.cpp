@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -208,6 +209,29 @@ TEST(VulkanRenderingRecovery, SingleRecordingFrameCannotBeReclaimed)
 	int Calls = 0;
 	ReclaimQmVulkanCompletedFrames(1, 0, [&](size_t) { ++Calls; });
 	EXPECT_EQ(Calls, 0);
+}
+
+TEST(VulkanRenderingRecovery, CachedHeapIsRemovedBeforeBackingMemoryIsReleased)
+{
+	std::vector<std::unique_ptr<int>> vpHeaps;
+	vpHeaps.emplace_back(std::make_unique<int>(1));
+	vpHeaps.emplace_back(std::make_unique<int>(2));
+	vpHeaps.emplace_back(std::make_unique<int>(3));
+	const int *pRemovedHeap = vpHeaps[1].get();
+	int Releases = 0;
+
+	const auto Next = ReleaseQmVulkanCacheHeap(vpHeaps, vpHeaps.begin() + 1, [&](const int &Heap) {
+		++Releases;
+		EXPECT_EQ(&Heap, pRemovedHeap);
+		EXPECT_EQ(Heap, 2);
+		ASSERT_EQ(vpHeaps.size(), 2u);
+		EXPECT_EQ(*vpHeaps[0], 1);
+		EXPECT_EQ(*vpHeaps[1], 3);
+	});
+
+	EXPECT_EQ(Releases, 1);
+	ASSERT_EQ(Next, vpHeaps.begin() + 1);
+	EXPECT_EQ(**Next, 3);
 }
 
 TEST(VulkanRenderingRecovery, PartialCommandBufferAllocationFreesOnlyCreatedHandles)

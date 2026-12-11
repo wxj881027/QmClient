@@ -453,19 +453,14 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	template<size_t Id>
 	struct SMemoryBlockCache
 	{
-		struct SMemoryCacheType
+		struct SMemoryCacheHeap
 		{
-			struct SMemoryCacheHeap
-			{
-				SMemoryHeap m_Heap;
-				VkBuffer m_Buffer;
-
-				SDeviceMemoryBlock m_BufferMem;
-				void *m_pMappedBuffer;
-			};
-			std::vector<SMemoryCacheHeap *> m_vpMemoryHeaps;
+			SMemoryHeap m_Heap;
+			VkBuffer m_Buffer = VK_NULL_HANDLE;
+			SDeviceMemoryBlock m_BufferMem{};
+			void *m_pMappedBuffer = nullptr;
 		};
-		SMemoryCacheType m_MemoryCaches;
+		std::vector<std::unique_ptr<SMemoryCacheHeap>> m_vpMemoryHeaps;
 		std::vector<std::vector<SMemoryBlock<Id>>> m_vvFrameDelayedCachedBufferCleanup;
 
 		bool m_CanShrink = false;
@@ -482,22 +477,19 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 			m_vvFrameDelayedCachedBufferCleanup.clear();
 		}
 
+		static void ReleaseBackingMemory(VkDevice Device, const SMemoryCacheHeap &Heap)
+		{
+			if(Heap.m_pMappedBuffer != nullptr)
+				vkUnmapMemory(Device, Heap.m_BufferMem.m_Mem);
+			if(Heap.m_Buffer != VK_NULL_HANDLE)
+				vkDestroyBuffer(Device, Heap.m_Buffer, nullptr);
+			vkFreeMemory(Device, Heap.m_BufferMem.m_Mem, nullptr);
+		}
+
 		void Destroy(VkDevice &Device)
 		{
-			for(auto HeapIterator = m_MemoryCaches.m_vpMemoryHeaps.begin(); HeapIterator != m_MemoryCaches.m_vpMemoryHeaps.end();)
-			{
-				auto *pHeap = *HeapIterator;
-				if(pHeap->m_pMappedBuffer != nullptr)
-					vkUnmapMemory(Device, pHeap->m_BufferMem.m_Mem);
-				if(pHeap->m_Buffer != VK_NULL_HANDLE)
-					vkDestroyBuffer(Device, pHeap->m_Buffer, nullptr);
-				vkFreeMemory(Device, pHeap->m_BufferMem.m_Mem, nullptr);
-
-				delete pHeap;
-				HeapIterator = m_MemoryCaches.m_vpMemoryHeaps.erase(HeapIterator);
-			}
-
-			m_MemoryCaches.m_vpMemoryHeaps.clear();
+			while(!m_vpMemoryHeaps.empty())
+				ReleaseQmVulkanCacheHeap(m_vpMemoryHeaps, m_vpMemoryHeaps.begin(), [Device](const SMemoryCacheHeap &Heap) { ReleaseBackingMemory(Device, Heap); });
 			m_vvFrameDelayedCachedBufferCleanup.clear();
 		}
 
@@ -523,35 +515,21 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		// returns the total free'd memory
 		size_t Shrink(VkDevice &Device)
 		{
+			if(!std::exchange(m_CanShrink, false))
+				return 0;
+
 			size_t FreedMemory = 0;
-			if(m_CanShrink)
+			for(auto Heap = m_vpMemoryHeaps.begin(); Heap != m_vpMemoryHeaps.end() && m_vpMemoryHeaps.size() > 1;)
 			{
-				m_CanShrink = false;
-				if(m_MemoryCaches.m_vpMemoryHeaps.size() > 1)
+				if(!(*Heap)->m_Heap.IsUnused())
 				{
-					for(auto HeapIterator = m_MemoryCaches.m_vpMemoryHeaps.begin(); HeapIterator != m_MemoryCaches.m_vpMemoryHeaps.end();)
-					{
-						auto *pHeap = *HeapIterator;
-						if(pHeap->m_Heap.IsUnused())
-						{
-							if(pHeap->m_pMappedBuffer != nullptr)
-								vkUnmapMemory(Device, pHeap->m_BufferMem.m_Mem);
-							if(pHeap->m_Buffer != VK_NULL_HANDLE)
-								vkDestroyBuffer(Device, pHeap->m_Buffer, nullptr);
-							vkFreeMemory(Device, pHeap->m_BufferMem.m_Mem, nullptr);
-							FreedMemory += pHeap->m_BufferMem.m_Size;
-
-							delete pHeap;
-							HeapIterator = m_MemoryCaches.m_vpMemoryHeaps.erase(HeapIterator);
-							if(m_MemoryCaches.m_vpMemoryHeaps.size() == 1)
-								break;
-						}
-						else
-							++HeapIterator;
-					}
+					++Heap;
+					continue;
 				}
-			}
 
+				FreedMemory += (*Heap)->m_BufferMem.m_Size;
+				Heap = ReleaseQmVulkanCacheHeap(m_vpMemoryHeaps, Heap, [Device](const SMemoryCacheHeap &Entry) { ReleaseBackingMemory(Device, Entry); });
+			}
 			return FreedMemory;
 		}
 	};
@@ -2235,69 +2213,49 @@ protected:
 		bool Res = true;
 
 		auto &&CreateCacheBlock = [&]() -> bool {
-			bool FoundAllocation = false;
 			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			SDeviceMemoryBlock TmpBufferMemory;
-			typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap *pCacheHeap = nullptr;
-			auto &Heaps = MemoryCache.m_MemoryCaches.m_vpMemoryHeaps;
-			for(size_t i = 0; i < Heaps.size(); ++i)
+			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
+			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
+			for(const auto &pHeap : Heaps)
 			{
-				auto *pHeap = Heaps[i];
 				if(pHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
 				{
-					TmpBufferMemory = pHeap->m_BufferMem;
-					FoundAllocation = true;
-					pCacheHeap = pHeap;
+					pCacheHeap = pHeap.get();
 					break;
 				}
 			}
-			if(!FoundAllocation)
+			if(pCacheHeap == nullptr)
 			{
-				typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap *pNewHeap = new typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap();
-
-				VkBuffer TmpBuffer;
-				if(!GetBufferImpl(MemoryBlockSize * BlockCount, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, TmpBuffer, TmpBufferMemory, BufferUsage, BufferProperties))
+				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
+				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
+				if(!pNewHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
 				{
-					delete pNewHeap;
+					SetError(RequiresMapping ? GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Heap allocation failed directly after creating fresh heap.");
 					return false;
 				}
-				void *pMapData = nullptr;
 
+				// Vulkan 分配失败时可能回收已有堆。新堆准备好后才加入缓存。
+				Heaps.reserve(Heaps.size() + 1);
+				if(!GetBufferImpl(MemoryBlockSize * BlockCount, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, pNewHeap->m_Buffer, pNewHeap->m_BufferMem, BufferUsage, BufferProperties))
+					return false;
 				if(RequiresMapping)
 				{
-					if(vkMapMemory(m_VKDevice, TmpBufferMemory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapData) != VK_SUCCESS)
+					if(vkMapMemory(m_VKDevice, pNewHeap->m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pNewHeap->m_pMappedBuffer) != VK_SUCCESS)
 					{
-						SetError(RequiresMapping ? EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Failed to map buffer block memory.");
-						CleanBufferPair(m_CurImageIndex, TmpBuffer, TmpBufferMemory);
-						delete pNewHeap;
+						SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING, "Failed to map buffer block memory.");
+						CleanBufferPair(m_CurImageIndex, pNewHeap->m_Buffer, pNewHeap->m_BufferMem);
 						return false;
 					}
 					m_FrameProfileStats.m_StagingBufferAllocations++;
-					m_FrameProfileStats.m_StagingBufferAllocationBytes += TmpBufferMemory.m_Size;
+					m_FrameProfileStats.m_StagingBufferAllocationBytes += pNewHeap->m_BufferMem.m_Size;
 				}
 
-				pNewHeap->m_Buffer = TmpBuffer;
-
-				pNewHeap->m_BufferMem = TmpBufferMemory;
-				pNewHeap->m_pMappedBuffer = pMapData;
-
-				pCacheHeap = pNewHeap;
-				Heaps.emplace_back(pNewHeap);
-				Heaps.back()->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!Heaps.back()->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
-				{
-					SetError(RequiresMapping ? EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : EGfxErrorType::GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Heap allocation failed directly after creating fresh heap.");
-					if(pNewHeap->m_pMappedBuffer != nullptr)
-						vkUnmapMemory(m_VKDevice, pNewHeap->m_BufferMem.m_Mem);
-					CleanBufferPair(m_CurImageIndex, pNewHeap->m_Buffer, pNewHeap->m_BufferMem);
-					Heaps.pop_back();
-					delete pNewHeap;
-					return false;
-				}
+				pCacheHeap = pNewHeap.get();
+				Heaps.emplace_back(std::move(pNewHeap));
 			}
 
 			RetBlock.m_Buffer = pCacheHeap->m_Buffer;
-			RetBlock.m_BufferMem = TmpBufferMemory;
+			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
 			if(RequiresMapping)
 				RetBlock.m_pMappedBuffer = ((uint8_t *)pCacheHeap->m_pMappedBuffer) + AllocatedMem.m_OffsetToAlign;
 			else
@@ -2471,48 +2429,37 @@ protected:
 	[[nodiscard]] bool GetImageMemoryBlockImpl(SMemoryImageBlock<Id> &RetBlock, SMemoryBlockCache<Id> &MemoryCache, VkMemoryPropertyFlags BufferProperties, VkDeviceSize RequiredSize, VkDeviceSize RequiredAlignment, uint32_t RequiredMemoryTypeBits)
 	{
 		auto &&CreateCacheBlock = [&]() -> bool {
-			bool FoundAllocation = false;
 			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			SDeviceMemoryBlock TmpBufferMemory;
-			typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap *pCacheHeap = nullptr;
-			for(size_t i = 0; i < MemoryCache.m_MemoryCaches.m_vpMemoryHeaps.size(); ++i)
+			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
+			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
+			for(const auto &pHeap : Heaps)
 			{
-				auto *pHeap = MemoryCache.m_MemoryCaches.m_vpMemoryHeaps[i];
 				if(pHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
 				{
-					TmpBufferMemory = pHeap->m_BufferMem;
-					FoundAllocation = true;
-					pCacheHeap = pHeap;
+					pCacheHeap = pHeap.get();
 					break;
 				}
 			}
-			if(!FoundAllocation)
+			if(pCacheHeap == nullptr)
 			{
-				typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap *pNewHeap = new typename SMemoryBlockCache<Id>::SMemoryCacheType::SMemoryCacheHeap();
-
-				if(!GetImageMemoryImpl(MemoryBlockSize * BlockCount, RequiredMemoryTypeBits, TmpBufferMemory, BufferProperties))
+				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
+				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
+				if(!pNewHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
 				{
-					delete pNewHeap;
+					SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE, "Heap allocation failed directly after creating fresh heap for image.");
 					return false;
 				}
 
-				pNewHeap->m_Buffer = VK_NULL_HANDLE;
+				Heaps.reserve(Heaps.size() + 1);
+				if(!GetImageMemoryImpl(MemoryBlockSize * BlockCount, RequiredMemoryTypeBits, pNewHeap->m_BufferMem, BufferProperties))
+					return false;
 
-				pNewHeap->m_BufferMem = TmpBufferMemory;
-				pNewHeap->m_pMappedBuffer = nullptr;
-
-				auto &Heaps = MemoryCache.m_MemoryCaches.m_vpMemoryHeaps;
-				pCacheHeap = pNewHeap;
-				Heaps.emplace_back(pNewHeap);
-				Heaps.back()->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!Heaps.back()->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
-				{
-					dbg_assert_failed("Heap allocation failed directly after creating fresh heap for image");
-				}
+				pCacheHeap = pNewHeap.get();
+				Heaps.emplace_back(std::move(pNewHeap));
 			}
 
 			RetBlock.m_Buffer = VK_NULL_HANDLE;
-			RetBlock.m_BufferMem = TmpBufferMemory;
+			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
 			RetBlock.m_pMappedBuffer = nullptr;
 			RetBlock.m_IsCached = true;
 			RetBlock.m_pHeap = &pCacheHeap->m_Heap;
@@ -2550,11 +2497,9 @@ protected:
 
 	[[nodiscard]] bool GetImageMemory(SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &RetBlock, VkDeviceSize RequiredSize, VkDeviceSize RequiredAlignment, uint32_t RequiredMemoryTypeBits)
 	{
-		auto BufferCacheIterator = m_ImageBufferCaches.find(RequiredMemoryTypeBits);
-		if(BufferCacheIterator == m_ImageBufferCaches.end())
+		auto [BufferCacheIterator, Inserted] = m_ImageBufferCaches.try_emplace(RequiredMemoryTypeBits);
+		if(Inserted)
 		{
-			BufferCacheIterator = m_ImageBufferCaches.insert({RequiredMemoryTypeBits, {}}).first;
-
 			// 重建交换链期间，延迟释放仍由上一组帧资源接管。
 			const size_t FrameCount = m_VulkanInitializationComplete ? m_vvFrameDelayedBufferCleanup.size() : m_SwapChainImageCount;
 			BufferCacheIterator->second.Init(FrameCount);

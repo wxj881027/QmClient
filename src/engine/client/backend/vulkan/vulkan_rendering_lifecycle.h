@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -105,6 +106,16 @@ void ReclaimQmVulkanCompletedFrames(size_t FrameCount, size_t RecordingImageInde
 	for(size_t ImageIndex = 0; ImageIndex < FrameCount; ++ImageIndex)
 		if(ImageIndex != RecordingImageIndex)
 			Release(ImageIndex);
+}
+
+template<typename THeap, typename TRelease>
+auto ReleaseQmVulkanCacheHeap(std::vector<std::unique_ptr<THeap>> &vpHeaps, typename std::vector<std::unique_ptr<THeap>>::iterator Entry, TRelease &&Release)
+{
+	// 从分配列表摘除后才释放 Vulkan 资源，释放期间仍由局部指针持有堆元数据。
+	auto pHeap = std::move(*Entry);
+	const auto Next = vpHeaps.erase(Entry);
+	Release(*pHeap);
+	return Next;
 }
 
 template<typename TFree>
