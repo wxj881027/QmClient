@@ -103,7 +103,7 @@ namespace QmSetup
 		return Result;
 	}
 
-	inline std::vector<std::wstring> NativeArguments(const SOptions &Options, const std::wstring &Directory, bool DesktopIcon)
+	inline std::vector<std::wstring> NativeArguments(const SOptions &Options, const std::wstring &Directory, bool DesktopIcon, bool Tools, bool MediaHooks)
 	{
 		std::vector<std::wstring> vResult;
 		for(const auto &Argument : Options.m_vArguments)
@@ -111,7 +111,21 @@ namespace QmSetup
 			if(Lower(Argument).rfind(L"/dir=", 0) != 0)
 				vResult.push_back(Argument);
 		}
-		vResult.insert(vResult.end(), {L"/VERYSILENT", L"/SUPPRESSMSGBOXES", L"/SP-", L"/NORESTART", L"/NORESTARTAPPLICATIONS", L"/DIR=" + Directory, DesktopIcon ? L"/TASKS=desktopicon" : L"/TASKS="});
+		std::vector<std::wstring> vTasks;
+		if(DesktopIcon)
+			vTasks.push_back(L"desktopicon");
+		if(Tools)
+			vTasks.push_back(L"tools");
+		if(MediaHooks)
+			vTasks.push_back(L"mediahooks");
+		std::wstring Tasks;
+		for(const auto &Task : vTasks)
+		{
+			if(!Tasks.empty())
+				Tasks += L',';
+			Tasks += Task;
+		}
+		vResult.insert(vResult.end(), {L"/VERYSILENT", L"/SUPPRESSMSGBOXES", L"/SP-", L"/NORESTART", L"/NORESTARTAPPLICATIONS", L"/DIR=" + Directory, L"/TASKS=" + Tasks});
 		return vResult;
 	}
 }

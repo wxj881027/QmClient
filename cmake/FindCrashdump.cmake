@@ -17,12 +17,12 @@ if(TARGET_OS STREQUAL "windows")
       "${EXTRA_CRASHDUMP_LIBDIR}/mgwhelp.dll"
     )
   else()
+    # 不随包分发 2019 年的系统 dbghelp/dbgcore/symsrv 副本：
+    # 这些 DLL 由 Windows 提供，应用目录内的旧副本会遮挡系统版本。
+    # exchndl/mgwhelp 继续使用系统 dbghelp。
     set(CRASHDUMP_COPY_FILES
       "${EXTRA_CRASHDUMP_LIBDIR}/exchndl.dll"
-      "${EXTRA_CRASHDUMP_LIBDIR}/dbgcore.dll"
-      "${EXTRA_CRASHDUMP_LIBDIR}/dbghelp.dll"
       "${EXTRA_CRASHDUMP_LIBDIR}/mgwhelp.dll"
-      "${EXTRA_CRASHDUMP_LIBDIR}/symsrv.dll"
     )
   endif()
 endif()

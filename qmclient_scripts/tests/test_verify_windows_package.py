@@ -26,6 +26,7 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 		self.runtime.write_text("DDNet.exe\nDDNet-Server.exe\nQmClient-Updater.exe\nqm-nmt-helper.exe\nqm-nmt-hook64.dll\n", encoding="utf-8")
 		self.tools.write_text("map_extract.exe\ntwping.exe\n", encoding="utf-8")
 		self.runtime_names = {"DDNet.exe", "DDNet-Server.exe", "QmClient-Updater.exe", "qm-nmt-helper.exe"}
+		self.root_files = {"license.txt", "steam_api.dll", "vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll"}
 		# 每个基线包都带一套匹配捆绑版本的 FFmpeg 运行时，否则校验会先因缺 DLL 失败。
 		self.ffmpeg_names = {"avcodec-63.dll", "avformat-63.dll", "avutil-61.dll", "swresample-7.dll", "swscale-10.dll"}
 
@@ -34,12 +35,33 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 		with zipfile.ZipFile(self.package, "w") as archive:
 			for name in sorted((names - {missing}) | self.ffmpeg_names):
 				archive.writestr(f"QmClient/{name}", b"binary")
+			for name in sorted(self.root_files):
+				archive.writestr(f"QmClient/{name}", b"runtime")
 			archive.writestr("QmClient/data/fonts/中文字体.ttf", b"font")
 			archive.writestr("QmClient/freetype.dll", b"runtime")
 			if steam_appid:
 				archive.writestr("QmClient/steam_appid.txt", b"412220")
 			for name in extra:
 				archive.writestr(name, b"extra")
+
+	def write_setup_source(self, *, extra: tuple[str, ...] = (), include_storage: bool = True) -> Path:
+		source = self.root / "setup-source"
+		shutil.rmtree(source, ignore_errors=True)
+		source.mkdir()
+		names = self.runtime_names | {"QmClient-Uninstaller.exe", "map_extract.exe", "twping.exe"} | self.ffmpeg_names | self.root_files | {"steam_appid.txt"}
+		if include_storage:
+			names.add("storage.cfg")
+		for name in sorted(names):
+			path = source / name
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_bytes(b"setup")
+		for name in extra:
+			path = source / name
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_bytes(b"extra")
+		(source / "data/fonts/中文字体.ttf").parent.mkdir(parents=True)
+		(source / "data/fonts/中文字体.ttf").write_bytes(b"font")
+		return source
 
 	def test_obsolete_sdl2_runtime_is_rejected(self) -> None:
 		self.write_package(extra=("QmClient/SDL2.dll",))
@@ -76,8 +98,8 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 				with self.assertRaisesRegex(ValueError, "missing/duplicate"):
 					MODULE.verify(self.package, self.runtime, self.tools, False)
 
-	def test_test_and_developer_programs_are_rejected(self) -> None:
-		for name in ("testrunner.exe", "qm-nmt-tests.exe", "qm-benchmarks.exe", "dummy_map.exe", "crapnet.exe", "packetgen.exe"):
+	def test_test_developer_and_setup_only_programs_are_rejected(self) -> None:
+		for name in ("testrunner.exe", "qm-nmt-tests.exe", "qm-benchmarks.exe", "dummy_map.exe", "crapnet.exe", "packetgen.exe", "QmClient-Uninstaller.exe"):
 			with self.subTest(name=name):
 				self.write_package(extra=(f"QmClient/{name}",))
 				with self.assertRaisesRegex(ValueError, "extra"):
@@ -99,12 +121,58 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 		with self.assertRaisesRegex(ValueError, "steam_appid"):
 			MODULE.verify(self.package, self.runtime, self.tools, False)
 
+	def test_missing_required_runtime_or_license_is_rejected(self) -> None:
+		for name in ("license.txt", "steam_api.dll", "vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll"):
+			with self.subTest(name=name):
+				with zipfile.ZipFile(self.package, "w") as archive:
+					for package_name in sorted(self.runtime_names | self.ffmpeg_names | {"map_extract.exe", "twping.exe"}):
+						archive.writestr(f"QmClient/{package_name}", b"binary")
+					for package_name in sorted(self.root_files - {name}):
+						archive.writestr(f"QmClient/{package_name}", b"runtime")
+					archive.writestr("QmClient/steam_appid.txt", b"412220")
+				with self.assertRaisesRegex(ValueError, "required root files"):
+					MODULE.verify(self.package, self.runtime, self.tools, False)
+
+	def test_setup_source_requires_runtime_tools_uninstaller_and_default_storage(self) -> None:
+		source = self.write_setup_source()
+		setup_runtime = self.root / "setup-runtime.txt"
+		setup_runtime.write_text(self.runtime.read_text(encoding="utf-8") + "QmClient-Uninstaller.exe\n", encoding="utf-8")
+		MODULE.verify_setup_source(source, setup_runtime, self.tools)
+		(source / "map_extract.exe").unlink()
+		with self.assertRaisesRegex(ValueError, "missing/duplicate"):
+			MODULE.verify_setup_source(source, setup_runtime, self.tools)
+		source = self.write_setup_source(include_storage=False)
+		with self.assertRaisesRegex(ValueError, "missing required setup files"):
+			MODULE.verify_setup_source(source, setup_runtime, self.tools)
+
+	def test_setup_source_rejects_missing_uninstaller_or_extra_program(self) -> None:
+		source = self.write_setup_source()
+		(source / "QmClient-Uninstaller.exe").unlink()
+		setup_runtime = self.root / "setup-runtime.txt"
+		setup_runtime.write_text(self.runtime.read_text(encoding="utf-8") + "QmClient-Uninstaller.exe\n", encoding="utf-8")
+		with self.assertRaisesRegex(ValueError, "missing/duplicate"):
+			MODULE.verify_setup_source(source, setup_runtime, self.tools)
+		# 即使清单也漏掉卸载器，Setup 专用程序清单仍应阻断。
+		with self.assertRaisesRegex(ValueError, "required setup executables"):
+			MODULE.verify_setup_source(source, self.runtime, self.tools)
+		source = self.write_setup_source(extra=("testrunner.exe",))
+		with self.assertRaisesRegex(ValueError, "extra"):
+			MODULE.verify_setup_source(source, setup_runtime, self.tools)
+
+	def test_non_portable_package_rejects_empty_tool_manifest(self) -> None:
+		self.tools.write_text("", encoding="utf-8")
+		self.write_package()
+		with self.assertRaisesRegex(ValueError, "must declare the release tool set"):
+			MODULE.verify(self.package, self.runtime, self.tools, False)
+
 	@unittest.skipUnless(shutil.which("7z"), "7z CLI is not installed")
 	def test_real_sevenzip_archive_inventory_rejects_unexpected_program(self) -> None:
 		directory = self.root / "QmClient"
 		directory.mkdir()
 		for name in self.runtime_names | {"map_extract.exe", "twping.exe"} | self.ffmpeg_names:
 			(directory / name).write_bytes(b"program")
+		for name in self.root_files:
+			(directory / name).write_bytes(b"runtime")
 		(directory / "steam_appid.txt").write_bytes(b"412220")
 		package = self.root / "package.7z"
 		subprocess.run(["7z", "a", "-t7z", str(package), directory.name], cwd=self.root, check=True, capture_output=True, timeout=30)
@@ -154,6 +222,8 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 				with zipfile.ZipFile(self.package, "w") as archive:
 					for name in sorted((self.runtime_names | self.ffmpeg_names | {"map_extract.exe", "twping.exe"}) - {missing}):
 						archive.writestr(f"QmClient/{name}", b"binary")
+					for name in sorted(self.root_files):
+						archive.writestr(f"QmClient/{name}", b"runtime")
 					archive.writestr("QmClient/steam_appid.txt", b"412220")
 				with self.assertRaisesRegex(ValueError, "missing FFmpeg runtime DLLs"):
 					MODULE.verify(self.package, self.runtime, self.tools, False)
@@ -168,6 +238,8 @@ class VerifyWindowsPackageTest(unittest.TestCase):
 		with zipfile.ZipFile(self.package, "w") as archive:
 			for name in sorted(self.runtime_names | {"map_extract.exe", "twping.exe"} | set(old)):
 				archive.writestr(f"QmClient/{name}", b"binary")
+			for name in sorted(self.root_files):
+				archive.writestr(f"QmClient/{name}", b"runtime")
 			archive.writestr("QmClient/steam_appid.txt", b"412220")
 		with self.assertRaisesRegex(ValueError, "does not match bundled libraries"):
 			MODULE.verify(self.package, self.runtime, self.tools, False, libdir)

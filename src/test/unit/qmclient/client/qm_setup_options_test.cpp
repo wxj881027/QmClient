@@ -92,7 +92,7 @@ TEST(QmSetupOptions, AdvancedAndUnattendedCommandsUseTheOriginalEngine)
 TEST(QmSetupOptions, EditedPathAndUncheckedDesktopOverridePreviousChoices)
 {
 	const auto Options = QmSetup::ParseOptions({L"/DIR=C:\\old", L"/NOICONS", L"/LOG=D:\\日志 文件.log"});
-	const auto Arguments = QmSetup::NativeArguments(Options, L"D:\\新的 安装", false);
+	const auto Arguments = QmSetup::NativeArguments(Options, L"D:\\新的 安装", false, false, false);
 	const std::vector<std::wstring> Expected{L"/NOICONS", L"/LOG=D:\\日志 文件.log", L"/VERYSILENT", L"/SUPPRESSMSGBOXES", L"/SP-", L"/NORESTART", L"/NORESTARTAPPLICATIONS", L"/DIR=D:\\新的 安装", L"/TASKS="};
 	EXPECT_EQ(Arguments, Expected);
 	EXPECT_EQ(Options.m_Directory, L"C:\\old");
@@ -100,8 +100,16 @@ TEST(QmSetupOptions, EditedPathAndUncheckedDesktopOverridePreviousChoices)
 
 TEST(QmSetupOptions, CheckedDesktopRequestsTheExistingInnoTask)
 {
-	const auto Arguments = QmSetup::NativeArguments({}, L"C:\\QmClient", true);
+	const auto Arguments = QmSetup::NativeArguments({}, L"C:\\QmClient", true, false, false);
 	EXPECT_EQ(Arguments.back(), L"/TASKS=desktopicon");
+}
+
+TEST(QmSetupOptions, CheckedComponentsRequestTheirInnoTasks)
+{
+	const auto MediaHooks = QmSetup::NativeArguments({}, L"C:\\QmClient", false, false, true);
+	EXPECT_EQ(MediaHooks.back(), L"/TASKS=mediahooks");
+	const auto All = QmSetup::NativeArguments({}, L"C:\\QmClient", true, true, true);
+	EXPECT_EQ(All.back(), L"/TASKS=desktopicon,tools,mediahooks");
 }
 
 TEST(QmSetupArguments, KeepsTheOriginalDirectorySeparatorWhenForwardingToInno)

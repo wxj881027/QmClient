@@ -18,6 +18,7 @@ BEGIN
       VALUE "FileVersion", "@QM_SETUP_VERSION@"
       VALUE "ProductName", "QmClient"
       VALUE "ProductVersion", "@QM_SETUP_VERSION@"
+      VALUE "LegalCopyright", "Copyright (C) DDNet Team; QmClient fork modifications"
       VALUE "OriginalFilename", "QmClient-Setup.exe"
     END
   END

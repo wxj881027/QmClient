@@ -9,6 +9,33 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+MEDIA_HOOK_FILES = (
+	"qm-nmt-helper.exe",
+	"qm-nmt-hook64.dll",
+	"qm-nmt-bootstrap.dll",
+	"qm-soda-helper.exe",
+	"qm-music-helper.exe",
+)
+TOOL_FILES = (
+	"config_retrieve.exe",
+	"config_store.exe",
+	"demo_extract_chat.exe",
+	"dilate.exe",
+	"map_convert_07.exe",
+	"map_diff.exe",
+	"map_extract.exe",
+	"map_find_env.exe",
+	"map_generator.exe",
+	"map_optimize.exe",
+	"map_replace_area.exe",
+	"map_replace_image.exe",
+	"map_resave.exe",
+	"map_test.exe",
+	"stun.exe",
+	"twping.exe",
+	"unicode_confusables.exe",
+	"uuid.exe",
+)
 SPEC = importlib.util.spec_from_file_location("prepare_setup_source", REPO_ROOT / "qmclient_scripts/prepare_setup_source.py")
 assert SPEC is not None and SPEC.loader is not None
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -27,10 +54,14 @@ class PrepareSetupSourceTest(unittest.TestCase):
 		(self.source / "DDNet.exe").write_bytes(b"client")
 		(self.source / "DDNet-Server.exe").write_bytes(b"server")
 		(self.source / "runtime.dll").write_bytes(b"runtime")
+		for dll in ("steam_api.dll", "vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll"):
+			(self.source / dll).write_bytes(dll.encode())
 		for helper in ("qm-nmt-helper.exe", "qm-soda-helper.exe", "qm-music-helper.exe"):
 			(self.source / helper).write_bytes(helper.encode())
+		(self.source / "map_extract.exe").write_bytes(b"tool")
 		(self.source / "qmclient-setup-runtime.txt").write_text("DDNet.exe\nDDNet-Server.exe\nqm-nmt-helper.exe\nqm-soda-helper.exe\nqm-music-helper.exe\n", encoding="utf-8")
-		(self.source / "qmclient-setup-dlls.txt").write_text("runtime.dll\n", encoding="utf-8")
+		(self.source / "qmclient-setup-dlls.txt").write_text("runtime.dll\nsteam_api.dll\nvcruntime140.dll\nmsvcp140.dll\nvcruntime140_1.dll\n", encoding="utf-8")
+		(self.source / "qmclient-archive-tools.txt").write_text("map_extract.exe\n", encoding="utf-8")
 		(self.source / "qmclient-setup-generated.txt").write_text("", encoding="utf-8")
 		(self.data / "asset.txt").write_bytes(b"asset")
 		self.steam_appid = self.root / "steam_appid.txt"
@@ -43,8 +74,25 @@ class PrepareSetupSourceTest(unittest.TestCase):
 		(self.output / "obsolete.txt").write_bytes(b"old")
 		MODULE.prepare(self.source, self.data, self.output, steam_appid_file=self.steam_appid)
 		files = {p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file()}
-		self.assertEqual(files, {"DDNet.exe", "DDNet-Server.exe", "runtime.dll", "data/asset.txt", "qm-nmt-helper.exe", "qm-soda-helper.exe", "qm-music-helper.exe", "steam_appid.txt", "storage.cfg"})
+		self.assertEqual(files, {
+			"DDNet.exe",
+			"DDNet-Server.exe",
+			"runtime.dll",
+			"steam_api.dll",
+			"vcruntime140.dll",
+			"msvcp140.dll",
+			"vcruntime140_1.dll",
+			"data/asset.txt",
+			"qm-nmt-helper.exe",
+			"qm-soda-helper.exe",
+			"qm-music-helper.exe",
+			"map_extract.exe",
+			"steam_appid.txt",
+			"license.txt",
+			"storage.cfg",
+		})
 		self.assertEqual((self.output / "steam_appid.txt").read_bytes(), b"412220\n")
+		self.assertEqual((self.output / "license.txt").read_bytes(), MODULE.DEFAULT_LICENSE.read_bytes())
 		self.assertEqual((self.output / "data/asset.txt").read_bytes(), b"asset")
 		for helper in ("qm-nmt-helper.exe", "qm-soda-helper.exe", "qm-music-helper.exe"):
 			self.assertEqual((self.output / helper).read_bytes(), helper.encode())
@@ -69,6 +117,35 @@ class PrepareSetupSourceTest(unittest.TestCase):
 		with self.assertRaisesRegex(ValueError, "missing storage.cfg"):
 			MODULE.prepare(self.source, self.data, self.output, storage_cfg_file=self.root / "missing.cfg")
 		self.assertEqual((self.output / "previous.txt").read_bytes(), b"old")
+
+	def test_missing_license_preserves_previous_payload(self) -> None:
+		self.output.mkdir()
+		(self.output / "previous.txt").write_bytes(b"old")
+		with self.assertRaisesRegex(ValueError, "missing license file"):
+			MODULE.prepare(self.source, self.data, self.output, license_file=self.root / "missing-license.txt")
+		self.assertEqual((self.output / "previous.txt").read_bytes(), b"old")
+
+	def test_windows_steam_payload_requires_runtime_dlls(self) -> None:
+		(self.source / "vcruntime140_1.dll").unlink()
+		(self.source / "qmclient-setup-dlls.txt").write_text("runtime.dll\nsteam_api.dll\nvcruntime140.dll\nmsvcp140.dll\n", encoding="utf-8")
+		with self.assertRaisesRegex(ValueError, "vcruntime140_1.dll"):
+			MODULE.prepare(self.source, self.data, self.output, steam_appid_file=self.steam_appid)
+
+	def test_setup_payload_strips_bundled_ffmpeg_runtime(self) -> None:
+		ffmpeg_names = ("avcodec-63.dll", "avformat-63.dll")
+		for name in ffmpeg_names:
+			(self.source / name).write_bytes(b"unstripped")
+		with (self.source / "qmclient-setup-dlls.txt").open("a", encoding="utf-8") as manifest:
+			for name in ffmpeg_names:
+				manifest.write(f"{name}\n")
+		llvm_strip = self.root / "llvm-strip.exe"
+		llvm_strip.write_bytes(b"fake")
+		with mock.patch.object(MODULE.subprocess, "run") as runner:
+			MODULE.prepare(self.source, self.data, self.output, llvm_strip=llvm_strip)
+		stripped = [Path(call.args[0][-1]).name for call in runner.call_args_list]
+		self.assertEqual(stripped, list(ffmpeg_names))
+		for call in runner.call_args_list:
+			self.assertEqual(call.args[0][:2], [str(llvm_strip), "--strip-all"])
 
 	def test_steam_appid_file_is_optional_and_defaults_to_absent(self) -> None:
 		MODULE.prepare(self.source, self.data, self.output)
@@ -124,14 +201,38 @@ class PrepareSetupSourceTest(unittest.TestCase):
 				finally:
 					path.write_bytes(content)
 
-	def test_runtime_manifest_includes_new_targets_without_copying_tools(self) -> None:
+	def test_setup_copies_declared_tools_without_copying_unlisted_programs(self) -> None:
 		(self.source / "qm-client-updater.exe").write_bytes(b"updater")
 		(self.source / "map_convert.exe").write_bytes(b"tool")
 		with (self.source / "qmclient-setup-runtime.txt").open("a", encoding="utf-8") as manifest:
 			manifest.write("qm-client-updater.exe\n")
 		MODULE.prepare(self.source, self.data, self.output)
 		self.assertEqual((self.output / "qm-client-updater.exe").read_bytes(), b"updater")
+		self.assertEqual((self.output / "map_extract.exe").read_bytes(), b"tool")
 		self.assertFalse((self.output / "map_convert.exe").exists())
+
+	def test_missing_tool_manifest_preserves_previous_payload(self) -> None:
+		(self.source / "qmclient-archive-tools.txt").unlink()
+		self.output.mkdir()
+		(self.output / "previous.txt").write_bytes(b"old")
+		with self.assertRaisesRegex(ValueError, "archive tool manifest"):
+			MODULE.prepare(self.source, self.data, self.output)
+		self.assertEqual((self.output / "previous.txt").read_bytes(), b"old")
+
+	def test_missing_tool_executable_preserves_previous_payload(self) -> None:
+		(self.source / "map_extract.exe").unlink()
+		self.output.mkdir()
+		(self.output / "previous.txt").write_bytes(b"old")
+		with self.assertRaisesRegex(ValueError, "missing required tool executable"):
+			MODULE.prepare(self.source, self.data, self.output)
+		self.assertEqual((self.output / "previous.txt").read_bytes(), b"old")
+
+	def test_tool_manifest_rejects_directory_traversal_and_non_executables(self) -> None:
+		for content in ("../map_extract.exe\n", "C:/map_extract.exe\n", "map_extract.dll\n", "map_extract.exe\nMAP_EXTRACT.exe\n"):
+			with self.subTest(content=content):
+				(self.source / "qmclient-archive-tools.txt").write_text(content, encoding="utf-8")
+				with self.assertRaisesRegex(ValueError, "archive tool manifest"):
+					MODULE.prepare(self.source, self.data, self.output)
 
 	def test_disabled_helper_is_not_required_when_absent_from_runtime_manifest(self) -> None:
 		helper = "qm-nmt-helper.exe"
@@ -235,8 +336,41 @@ class PrepareSetupSourceTest(unittest.TestCase):
 	def test_installer_deletes_obsolete_runtime_dlls(self) -> None:
 		installer = (REPO_ROOT / "qmclient_scripts/installer/QmClient.iss").read_text(encoding="utf-8")
 		install_delete = installer.split("[InstallDelete]", 1)[1].split("[", 1)[0]
-		for name in ("SDL2.dll", "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll", "swresample-5.dll", "swscale-8.dll"):
+		for name in ("SDL2.dll", "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll", "swresample-5.dll", "swscale-8.dll", "dbgcore.dll", "dbghelp.dll", "symsrv.dll"):
 			self.assertIn(f'Name: "{{app}}\\{name}"', install_delete)
+
+	def test_installer_has_license_publisher_and_optional_component_tasks(self) -> None:
+		installer = (REPO_ROOT / "qmclient_scripts/installer/QmClient.iss").read_text(encoding="utf-8")
+		setup = installer.split("[Setup]", 1)[1].split("[Languages]", 1)[0]
+		self.assertIn("LicenseFile={#SourceDir}\\license.txt", setup)
+		self.assertIn("AppPublisher=QmClient", setup)
+		self.assertIn("AppSupportURL=", setup)
+		self.assertIn("AppUpdatesURL=", setup)
+		self.assertIn("AppCopyright=", setup)
+		self.assertIn("MinVersion=10.0", setup)
+		tasks = installer.split("[Tasks]", 1)[1].split("[", 1)[0]
+		task_lines = {line.split('Name: "', 1)[1].split('"', 1)[0]: line for line in tasks.splitlines() if 'Name: "' in line}
+		self.assertIn("desktopicon", task_lines)
+		self.assertIn("mediahooks", task_lines)
+		self.assertIn("tools", task_lines)
+		self.assertNotIn("unchecked", task_lines["mediahooks"])
+		self.assertIn("unchecked", task_lines["tools"])
+		files = installer.split("[Files]", 1)[1].split("[", 1)[0]
+		wildcard = next(line for line in files.splitlines() if line.startswith('Source: "{#SourceDir}\\*"'))
+		for name in (*MEDIA_HOOK_FILES, *TOOL_FILES):
+			self.assertIn(f"\\{name}", wildcard)
+		for name in MEDIA_HOOK_FILES:
+			self.assertIn(f'Source: "{{#SourceDir}}\\{name}"; DestDir: "{{app}}"; Flags: ignoreversion; Tasks: mediahooks', files)
+		for name in TOOL_FILES:
+			self.assertIn(f'Source: "{{#SourceDir}}\\{name}"; DestDir: "{{app}}"; Flags: ignoreversion; Tasks: tools', files)
+		install_delete = installer.split("[InstallDelete]", 1)[1].split("[", 1)[0]
+		for name in MEDIA_HOOK_FILES:
+			self.assertIn(f'Type: files; Name: "{{app}}\\{name}"; Tasks: not mediahooks', install_delete)
+		for name in TOOL_FILES:
+			self.assertIn(f'Type: files; Name: "{{app}}\\{name}"; Tasks: not tools', install_delete)
+		self.assertIn('Source: "{#SourceDir}\\storage.cfg"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall', files)
+		uninstall_delete = installer.split("[UninstallDelete]", 1)[1].split("[", 1)[0]
+		self.assertNotIn("storage.cfg", uninstall_delete)
 
 	def test_installer_registers_the_native_uninstaller(self) -> None:
 		installer = (REPO_ROOT / "qmclient_scripts/installer/QmClient.iss").read_text(encoding="utf-8")
