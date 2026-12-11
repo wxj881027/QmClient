@@ -32,6 +32,25 @@
 
 static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS = 16;
 static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST = 4;
+static constexpr auto HTTP_DOH_MEMORY_DURATION = std::chrono::seconds(120);
+static constexpr char HTTP_DOH_HOST[] = "dns.alidns.com";
+
+static const char *EnvironmentProxy(bool Https)
+{
+	for(const char *pName : {Https ? "https_proxy" : "http_proxy", Https ? "HTTPS_PROXY" : "", "all_proxy", "ALL_PROXY"})
+	{
+		const char *pValue = *pName ? std::getenv(pName) : nullptr;
+		if(pValue && *pValue)
+			return pValue;
+	}
+	return nullptr;
+}
+
+static const char *NoProxyList()
+{
+	const char *pNoProxy = std::getenv("no_proxy");
+	return pNoProxy && *pNoProxy ? pNoProxy : std::getenv("NO_PROXY");
+}
 
 static int CurlDebug(CURL *pHandle, curl_infotype Type, char *pData, size_t DataSize, void *pUser)
 {
@@ -61,7 +80,8 @@ static int CurlDebug(CURL *pHandle, curl_infotype Type, char *pData, size_t Data
 }
 
 CHttpRequestCurl::CHttpRequestCurl(const char *pUrl) :
-	IHttpRequest(pUrl)
+	IHttpRequest(pUrl),
+	m_DohHost(HttpDohFallbackHost(m_aUrl))
 {
 }
 
@@ -69,9 +89,19 @@ CHttpRequestCurl::~CHttpRequestCurl()
 {
 	dbg_assert(m_File == nullptr, "HTTP request file was not closed");
 	curl_slist_free_all(m_pRequestHeaders);
+	CleanupDoh();
+}
+
+void CHttpRequestCurl::CleanupDoh()
+{
+	// easy handle 及其 DoH 子请求释放后，才可销毁它们引用的引导地址和 DNS 缓存。
 	curl_slist_free_all(m_pDnsBootstrap);
+	m_pDnsBootstrap = nullptr;
 	if(m_pDnsShare)
+	{
 		curl_share_cleanup(m_pDnsShare);
+		m_pDnsShare = nullptr;
+	}
 }
 
 void CHttpRequestCurl::Header(const char *pNameColonValue)
@@ -92,7 +122,8 @@ curl_slist *CHttpRequestCurl::AppendRequestHeader(curl_slist *pHeaders, const ch
 
 bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 {
-	if(m_RequestHeadersFailed || !BeforeInit())
+	// 首次解析失败时尚未收到响应，重试继续使用已准备的文件和请求头。
+	if(m_RequestHeadersFailed || (m_DohMode != EDohMode::RETRY && !BeforeInit()))
 	{
 		return false;
 	}
@@ -141,12 +172,15 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 	{
 		curl_easy_setopt(pHandle, CURLOPT_FAILONERROR, 1L);
 	}
-	if(m_RevocationBestEffort)
+	const bool AutomaticDoh = m_DohMode != EDohMode::SYSTEM;
+	if(m_RevocationBestEffort || AutomaticDoh)
 	{
 		// 吊销分发点缺失或离线时尽力校验，保留 Schannel 对已知吊销证书的拒绝。
-		curl_easy_setopt(pHandle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
+		const CURLcode Result = curl_easy_setopt(pHandle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
+		if(AutomaticDoh && Result != CURLE_OK)
+			return false;
 	}
-	if(m_ServerListDnsFallback)
+	if(m_ServerListDnsFallback || AutomaticDoh)
 	{
 		// 独立 DNS 缓存防止 multi 复用普通解析的错误地址；连接同样不能复用。
 		m_pDnsShare = curl_share_init();
@@ -159,14 +193,16 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 			curl_easy_setopt(pHandle, CURLOPT_DOH_URL, "https://dns.alidns.com/dns-query") != CURLE_OK ||
 			curl_easy_setopt(pHandle, CURLOPT_RESOLVE, m_pDnsBootstrap) != CURLE_OK)
 			return false;
-		curl_easy_setopt(pHandle, CURLOPT_DOH_SSL_VERIFYPEER, 1L);
-		curl_easy_setopt(pHandle, CURLOPT_DOH_SSL_VERIFYHOST, 2L);
-		curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYPEER, 1L);
-		curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYHOST, 2L);
-		curl_easy_setopt(pHandle, CURLOPT_FRESH_CONNECT, 1L);
-		curl_easy_setopt(pHandle, CURLOPT_FORBID_REUSE, 1L);
-		// 恢复请求不能被重定向扩展到任意其他域名。
-		curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 0L);
+		const CURLcode DohVerifyPeer = curl_easy_setopt(pHandle, CURLOPT_DOH_SSL_VERIFYPEER, 1L);
+		const CURLcode DohVerifyHost = curl_easy_setopt(pHandle, CURLOPT_DOH_SSL_VERIFYHOST, 2L);
+		// 旧版 curl 可能没有 DoH 证书选项，原有服务器列表恢复仍可使用 curl 默认值。
+		if(curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYPEER, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYHOST, 2L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_FRESH_CONNECT, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_FORBID_REUSE, 1L) != CURLE_OK ||
+			curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 0L) != CURLE_OK ||
+			(AutomaticDoh && (DohVerifyPeer != CURLE_OK || DohVerifyHost != CURLE_OK)))
+			return false;
 	}
 	curl_easy_setopt(pHandle, CURLOPT_URL, m_aUrl);
 	if(m_ProxyConfigured)
@@ -175,16 +211,8 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 	{
 		// 连接代理失败时 USED_PROXY 仍可能为零，保留所选环境路由用于官方直连回退。
 		// 不设置 CURLOPT_PROXY，继续由 curl 原生处理 NO_PROXY、认证及代理优先级。
-		const bool Https = str_startswith_nocase(m_aUrl, "https:");
-		for(const char *pName : {Https ? "https_proxy" : "http_proxy", Https ? "HTTPS_PROXY" : "", "all_proxy", "ALL_PROXY"})
-		{
-			const char *pValue = *pName ? std::getenv(pName) : nullptr;
-			if(pValue && *pValue)
-			{
-				str_copy(m_aProxy, pValue);
-				break;
-			}
-		}
+		if(const char *pProxy = EnvironmentProxy(str_startswith_nocase(m_aUrl, "https:") != nullptr))
+			str_copy(m_aProxy, pProxy);
 	}
 	curl_easy_setopt(pHandle, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(pHandle, CURLOPT_USERAGENT, USER_AGENT_STRING);
@@ -237,14 +265,8 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 	case REQUEST::POST:
 	case REQUEST::POST_FORM:
 	case REQUEST::POST_JSON:
-		if(m_Type == REQUEST::POST_JSON)
-		{
-			Header("Content-Type: application/json");
-		}
-		else
-		{
-			Header("Content-Type:");
-		}
+		if(m_DohMode != EDohMode::RETRY)
+			Header(m_Type == REQUEST::POST_JSON ? "Content-Type: application/json" : "Content-Type:");
 		curl_easy_setopt(pHandle, CURLOPT_POSTFIELDS, m_pBody);
 		curl_easy_setopt(pHandle, CURLOPT_POSTFIELDSIZE, m_BodyLength);
 		break;
@@ -400,6 +422,44 @@ bool CHttpRequestCurl::ProxyFallbackBypassed(int StatusCode, std::optional<bool>
 	return BypassEvidence && (!FinalResponse || !UsedProxy.has_value() || !*UsedProxy);
 }
 
+bool CHttpRequestCurl::CanUseDoh() const noexcept
+try
+{
+	if(m_ServerListDnsFallback || (m_ProxyConfigured && m_aProxy[0] != '\0'))
+		return false;
+	if(!EnvironmentProxy(true))
+		return true;
+
+	// DoH 子请求独立读取环境代理；目标与解析器都需要直连证据。
+	const char *pNoProxy = NoProxyList();
+	const auto *pVersion = curl_version_info(CURLVERSION_NOW);
+	return pNoProxy && pVersion &&
+	       ProxyBypassEvidence(HTTP_DOH_HOST, pNoProxy, pVersion->version_num) &&
+	       (m_ProxyConfigured || ProxyBypassEvidence(m_HostKey, pNoProxy, pVersion->version_num));
+}
+catch(...)
+{
+	return false;
+}
+
+bool CHttpRequestCurl::ShouldRetryWithDoh(CURL *pHandle, CURLcode Code) const
+{
+	if(Code != CURLE_COULDNT_RESOLVE_HOST || !m_DohHost || m_DohMode != EDohMode::SYSTEM ||
+		IsAbortRequested() || m_StatusCode != 0 || m_ResponseLength != 0)
+		return false;
+
+	// 只恢复原始 URL 的解析失败；已经发送过的请求不能重放。
+	long RedirectCount = 0;
+	if(curl_easy_getinfo(pHandle, CURLINFO_REDIRECT_COUNT, &RedirectCount) != CURLE_OK || RedirectCount != 0)
+		return false;
+#if LIBCURL_VERSION_NUM >= 0x080700
+	long UsedProxy = 0;
+	if(curl_easy_getinfo(pHandle, CURLINFO_USED_PROXY, &UsedProxy) == CURLE_OK && UsedProxy != 0)
+		return false;
+#endif
+	return CanUseDoh();
+}
+
 size_t CHttpRequestCurl::OnHeader(char *pHeader, size_t HeaderSize) noexcept
 try
 {
@@ -514,9 +574,7 @@ void CHttpRequestCurl::OnCompletionInternal(CURL *pHandle, CURLcode Code)
 				const std::string Host = HttpUrlHost(pEffectiveUrl);
 				if(!Host.empty())
 				{
-					const char *pNoProxy = std::getenv("no_proxy");
-					if(!pNoProxy || !*pNoProxy)
-						pNoProxy = std::getenv("NO_PROXY");
+					const char *pNoProxy = NoProxyList();
 					// 实测最终连接优先，早期失败才使用与运行库兼容的旁路证据。
 					const auto *pVersion = curl_version_info(CURLVERSION_NOW);
 					const bool FinalProxyKnown = UsedProxyResult.has_value() && m_StatusCode >= 200 && (m_StatusCode < 300 || m_StatusCode >= 400);
@@ -769,15 +827,40 @@ size_t CHttpCurl::RunningForHost(std::string_view Host) const
 	});
 }
 
-void CHttpCurl::CompleteRunningRequest(CURL *pHandle, CURLcode Code)
+void CHttpCurl::CompleteRunningRequest(CURL *pHandle, CURLcode Code, CClock::time_point Now)
 {
 	auto RequestIt = m_RunningRequests.find(pHandle);
 	dbg_assert(RequestIt != m_RunningRequests.end(), "Running handle not added to map");
 	auto pRequest = std::move(RequestIt->second);
 	m_RunningRequests.erase(RequestIt);
 	curl_multi_remove_handle(m_pMultiH, pHandle);
-	pRequest->OnCompletionInternal(pHandle, Code);
+
+	const bool Retry = !m_Shutdown && pRequest->ShouldRetryWithDoh(pHandle, Code);
+	if(!Retry)
+		pRequest->OnCompletionInternal(pHandle, Code);
 	m_pfnEasyCleanup(pHandle);
+	pRequest->CleanupDoh();
+
+	if(!Retry)
+	{
+		if(pRequest->m_DohMode == CHttpRequestCurl::EDohMode::RETRY && pRequest->State() == EHttpState::DONE)
+			m_aDohUntil[static_cast<size_t>(*pRequest->m_DohHost)] = Now + HTTP_DOH_MEMORY_DURATION;
+		return;
+	}
+
+	pRequest->m_DohMode = CHttpRequestCurl::EDohMode::RETRY;
+	pRequest->m_aErr[0] = '\0';
+	if(g_Config.m_DbgHttp)
+		log_debug("http", "%s host resolution failed, retrying with DNS over HTTPS", pRequest->m_HostKey.c_str());
+	const EPrepareResult Result = PrepareRequest(pRequest, Now);
+	if(Result == EPrepareResult::RUNNING)
+		return;
+	if(Result == EPrepareResult::SYSTEM_ERROR)
+	{
+		std::unique_lock Lock(m_Lock);
+		m_State = CHttpCurl::ERROR;
+	}
+	pRequest->OnCompletionInternal(nullptr, Result == EPrepareResult::ABORTED ? CURLE_ABORTED_BY_CALLBACK : CURLE_FAILED_INIT);
 }
 
 void CHttpCurl::CancelAbortedRequests()
@@ -790,7 +873,7 @@ void CHttpCurl::CancelAbortedRequests()
 	}
 }
 
-CHttpCurl::EPrepareResult CHttpCurl::PrepareRequest(const std::shared_ptr<CHttpRequestCurl> &pRequest)
+CHttpCurl::EPrepareResult CHttpCurl::PrepareRequest(const std::shared_ptr<CHttpRequestCurl> &pRequest, CClock::time_point Now)
 {
 	CURL *pHandle = nullptr;
 	bool Tracked = false;
@@ -805,13 +888,24 @@ CHttpCurl::EPrepareResult CHttpCurl::PrepareRequest(const std::shared_ptr<CHttpR
 		}
 		if(g_Config.m_DbgHttp)
 			log_debug("http", "task: %s %s", CHttpRequestCurl::GetRequestType(pRequest->m_Type), pRequest->m_aUrl);
-		if(pRequest->ShouldSkipRequest())
-			return EPrepareResult::CACHED;
+		// 重试接替刚移除的同主机句柄，沿用本次请求的调度槽位。
+		if(pRequest->m_DohMode != CHttpRequestCurl::EDohMode::RETRY)
+		{
+			if(pRequest->ShouldSkipRequest())
+				return EPrepareResult::CACHED;
 
-		pRequest->m_HostKey = HttpUrlHost(pRequest->m_aUrl);
-		if(m_RunningRequests.size() >= HTTP_MAX_CONCURRENT_REQUESTS ||
-			(!pRequest->m_HostKey.empty() && RunningForHost(pRequest->m_HostKey) >= HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST))
-			return EPrepareResult::DEFERRED;
+			pRequest->m_HostKey = HttpUrlHost(pRequest->m_aUrl);
+			if(m_RunningRequests.size() >= HTTP_MAX_CONCURRENT_REQUESTS ||
+				(!pRequest->m_HostKey.empty() && RunningForHost(pRequest->m_HostKey) >= HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST))
+				return EPrepareResult::DEFERRED;
+
+			if(pRequest->m_DohHost)
+			{
+				const auto &DohUntil = m_aDohUntil[static_cast<size_t>(*pRequest->m_DohHost)];
+				if(DohUntil && Now < *DohUntil && pRequest->CanUseDoh())
+					pRequest->m_DohMode = CHttpRequestCurl::EDohMode::REMEMBERED;
+			}
+		}
 
 		pHandle = m_pfnEasyInit();
 		if(!pHandle)
@@ -849,11 +943,14 @@ CHttpCurl::EPrepareResult CHttpCurl::PrepareRequest(const std::shared_ptr<CHttpR
 	if(Tracked)
 		m_RunningRequests.erase(pHandle);
 	if(pHandle)
+	{
 		m_pfnEasyCleanup(pHandle);
+		pRequest->CleanupDoh();
+	}
 	return Result;
 }
 
-bool CHttpCurl::ProcessPendingRequests()
+bool CHttpCurl::ProcessPendingRequests(CClock::time_point Now)
 {
 	dbg_assert(m_WorkRequests.empty() && m_DeferredRequests.empty(), "HTTP batch was not consumed");
 	{
@@ -863,7 +960,7 @@ bool CHttpCurl::ProcessPendingRequests()
 	while(!m_WorkRequests.empty())
 	{
 		auto pRequest = m_WorkRequests.front();
-		const EPrepareResult Result = PrepareRequest(pRequest);
+		const EPrepareResult Result = PrepareRequest(pRequest, Now);
 		if(Result == EPrepareResult::DEFERRED)
 		{
 			m_DeferredRequests.splice(m_DeferredRequests.end(), m_WorkRequests, m_WorkRequests.begin());
@@ -987,13 +1084,16 @@ void CHttpCurl::RunLoop()
 		}
 
 		struct CURLMsg *pMsg;
-		while((pMsg = curl_multi_info_read(m_pMultiH, &Events)))
+		while(m_State == CHttpCurl::RUNNING && (pMsg = curl_multi_info_read(m_pMultiH, &Events)))
 		{
 			if(pMsg->msg == CURLMSG_DONE)
 			{
 				CompleteRunningRequest(pMsg->easy_handle, pMsg->data.result);
 			}
 		}
+
+		if(m_State != CHttpCurl::RUNNING)
+			break;
 
 		// 连接建立期间也主动释放取消请求，不依赖 curl 进度回调。
 		CancelAbortedRequests();

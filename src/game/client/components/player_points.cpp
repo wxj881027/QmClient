@@ -320,12 +320,13 @@ std::shared_ptr<IHttpRequest> CPlayerPoints::CreateRequest(const char *pPlayerNa
 
 	// 创建并配置 HTTP 请求。
 	std::shared_ptr<IHttpRequest> pRequest = HttpGet(aUrl);
-	pRequest->MaxResponseSize(Playtime ? 8 * 1024 * 1024 : 1024 * 1000);
+	pRequest->MaxResponseSize(Playtime ? 8 * 1024 * 1024 : 2 * 1024 * 1024);
+	pRequest->IpResolve(IPRESOLVE::V4);
+	pRequest->RevocationBestEffort(true);
 	if(Playtime)
 	{
-		// DDStats 现算历史数据，沿用现有采集器的慢响应及 IPv4 策略。
+		// DDStats 现算历史数据，沿用现有采集器的慢响应超时。
 		pRequest->Timeout(CTimeout{5000, 90000, 0, 0});
-		pRequest->IpResolve(IPRESOLVE::V4);
 	}
 	else
 		pRequest->Timeout(CTimeout{10000, 30000, 100, 10});
