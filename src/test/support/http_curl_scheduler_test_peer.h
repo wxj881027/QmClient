@@ -36,8 +36,21 @@ public:
 	bool Ready() const { return m_Http.m_pMultiH != nullptr; }
 	IHttp &Http() { return m_Http; }
 	void SetEasyInit(decltype(&curl_easy_init) pfnEasyInit) { m_Http.m_pfnEasyInit = pfnEasyInit; }
+	void SetEasyCleanup(decltype(&curl_easy_cleanup) pfnEasyCleanup) { m_Http.m_pfnEasyCleanup = pfnEasyCleanup; }
 	void Run(const std::shared_ptr<IHttpRequest> &pRequest) { m_Http.Run(pRequest); }
-	bool Pump() { return m_Http.ProcessPendingRequests(); }
+	bool Pump(std::chrono::steady_clock::time_point Now = std::chrono::steady_clock::now()) { return m_Http.ProcessPendingRequests(Now); }
+	bool Complete(const IHttpRequest *pRequest, CURLcode Code, std::chrono::steady_clock::time_point Now = std::chrono::steady_clock::now())
+	{
+		for(const auto &Entry : m_Http.m_RunningRequests)
+		{
+			if(Entry.second.get() == pRequest)
+			{
+				m_Http.CompleteRunningRequest(Entry.first, Code, Now);
+				return true;
+			}
+		}
+		return false;
+	}
 	void RejectNewRequests() { m_Http.m_State = CHttpCurl::ERROR; }
 	void Drain() { m_Http.DrainRequests(); }
 	void Cancel() { m_Http.CancelAbortedRequests(); }

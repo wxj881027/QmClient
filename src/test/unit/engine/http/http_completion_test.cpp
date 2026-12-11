@@ -1,4 +1,9 @@
+#include <engine/shared/http_curl.h>
 #include <engine/shared/http_request_completion.h>
+
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+#include <test/support/http_curl_test_peer.h>
+#endif
 
 #include <gtest/gtest.h>
 
@@ -239,3 +244,35 @@ TEST(HttpCompletionConsumer, CancellationIsPreservedAfterProgressConsumerFailure
 	Request.Complete(EHttpState::ABORTED);
 	EXPECT_EQ(Request.State(), EHttpState::ABORTED);
 }
+
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+TEST(HttpDohRetry, OnlyHostResolutionFailureCanTriggerDoh)
+{
+	CScopedHttpEnvironmentVariable NoProxy("no_proxy");
+	ASSERT_EQ(NoProxy.Set("*"), 0);
+	const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> pHandle(curl_easy_init(), curl_easy_cleanup);
+	ASSERT_NE(pHandle, nullptr);
+	CHttpRequestCurl Request("https://ddnet.org/players/?json2=a");
+	Request.Proxy("");
+
+	EXPECT_TRUE(CHttpRequestCurlTestPeer::ShouldRetryWithDoh(Request, pHandle.get(), CURLE_COULDNT_RESOLVE_HOST));
+	for(const CURLcode Code : {CURLE_OK, CURLE_COULDNT_RESOLVE_PROXY, CURLE_OPERATION_TIMEDOUT, CURLE_PEER_FAILED_VERIFICATION})
+	{
+		SCOPED_TRACE(Code);
+		EXPECT_FALSE(CHttpRequestCurlTestPeer::ShouldRetryWithDoh(Request, pHandle.get(), Code));
+	}
+}
+
+TEST(HttpDohRetry, ReceivedResponsePreventsRetryingARequestThatWasSent)
+{
+	CScopedHttpEnvironmentVariable NoProxy("no_proxy");
+	ASSERT_EQ(NoProxy.Set("*"), 0);
+	const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> pHandle(curl_easy_init(), curl_easy_cleanup);
+	ASSERT_NE(pHandle, nullptr);
+	CHttpRequestCurl Request("https://ddnet.org/players/?json2=a");
+	Request.Proxy("");
+
+	CHttpRequestCurlTestPeer::Header(Request, "HTTP/1.1 302 Found\r\n");
+	EXPECT_FALSE(CHttpRequestCurlTestPeer::ShouldRetryWithDoh(Request, pHandle.get(), CURLE_COULDNT_RESOLVE_HOST));
+}
+#endif

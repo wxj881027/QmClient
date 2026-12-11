@@ -9,6 +9,7 @@
 
 #include <curl/curl.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -42,6 +43,15 @@ protected:
 	virtual curl_slist *AppendRequestHeader(curl_slist *pHeaders, const char *pHeader) noexcept;
 
 private:
+	enum class EDohMode
+	{
+		SYSTEM,
+		RETRY,
+		REMEMBERED,
+	};
+
+	const std::optional<EHttpDohHost> m_DohHost;
+	EDohMode m_DohMode = EDohMode::SYSTEM;
 	curl_slist *m_pRequestHeaders = nullptr;
 	bool m_RequestHeadersFailed = false;
 	curl_slist *m_pDnsBootstrap = nullptr;
@@ -52,6 +62,10 @@ private:
 	bool m_ResponseHeadersEnded = false;
 	bool m_Submitted = false;
 	std::string m_HostKey;
+
+	bool CanUseDoh() const noexcept;
+	bool ShouldRetryWithDoh(CURL *pHandle, CURLcode Code) const;
+	void CleanupDoh();
 
 	// Abort the request if `OnHeader()` returns something other than
 	// `DataSize`. `pHeader` is NOT null-terminated.
@@ -99,6 +113,8 @@ private:
 		SYSTEM_ERROR,
 	};
 
+	using CClock = std::chrono::steady_clock;
+
 	void *m_pThread = nullptr;
 	THREAD_CREATE m_pfnCreate;
 	decltype(&curl_easy_init) m_pfnEasyInit = curl_easy_init;
@@ -116,6 +132,7 @@ private:
 	std::list<std::shared_ptr<CHttpRequestCurl>> m_WorkRequests;
 	std::list<std::shared_ptr<CHttpRequestCurl>> m_DeferredRequests;
 	std::unordered_map<CURL *, std::shared_ptr<CHttpRequestCurl>> m_RunningRequests;
+	std::array<std::optional<CClock::time_point>, static_cast<size_t>(EHttpDohHost::NUM_HOSTS)> m_aDohUntil{};
 	std::chrono::milliseconds m_ShutdownDelay{};
 	std::optional<std::chrono::time_point<std::chrono::steady_clock>> m_ShutdownTime;
 	std::atomic<bool> m_Shutdown = false;
@@ -127,10 +144,10 @@ private:
 	static void ThreadMain(void *pUser);
 	void RunLoop();
 	size_t RunningForHost(std::string_view Host) const;
-	EPrepareResult PrepareRequest(const std::shared_ptr<CHttpRequestCurl> &pRequest);
-	bool ProcessPendingRequests();
+	EPrepareResult PrepareRequest(const std::shared_ptr<CHttpRequestCurl> &pRequest, CClock::time_point Now);
+	bool ProcessPendingRequests(CClock::time_point Now = CClock::now());
 	void DrainRequests();
-	void CompleteRunningRequest(CURL *pHandle, CURLcode Code);
+	void CompleteRunningRequest(CURL *pHandle, CURLcode Code, CClock::time_point Now = CClock::now());
 	void CancelAbortedRequests();
 };
 

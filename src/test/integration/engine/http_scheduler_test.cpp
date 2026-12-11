@@ -9,6 +9,7 @@
 
 #include <test/support/async_io_wait.h>
 #include <test/support/http_curl_scheduler_test_peer.h>
+#include <test/support/http_curl_test_peer.h>
 #include <test/test.h>
 
 #include <functional>
@@ -80,6 +81,193 @@ namespace
 			return pRequest;
 		}
 	};
+
+	class HttpDohFallback : public HttpScheduler
+	{
+	protected:
+		static constexpr const char *DDNET_URL = "https://ddnet.org/players/?json2=a";
+		const std::chrono::steady_clock::time_point m_Now{};
+		CScopedHttpEnvironmentVariable m_NoProxy{"no_proxy"};
+
+		void SetUp() override
+		{
+			HttpScheduler::SetUp();
+			ASSERT_EQ(m_NoProxy.Set("*"), 0);
+		}
+	};
+}
+
+TEST_F(HttpDohFallback, ReplacesFailedHandleAndPublishesOnlyTheFinalError)
+{
+	static thread_local int s_CleanupCalls;
+	s_CleanupCalls = 0;
+	m_Http.SetEasyCleanup([](CURL *pHandle) {
+		++s_CleanupCalls;
+		curl_easy_cleanup(pHandle);
+	});
+
+	auto pRequest = std::make_shared<CPreparedRequest>(DDNET_URL);
+	pRequest->Proxy("");
+	pRequest->PostJson("{}");
+	pRequest->Header("X-Test: kept");
+	auto pCompletion = std::make_shared<CCompletion>();
+	pRequest->SetProgressCallback(pCompletion);
+	m_Http.Run(pRequest);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pRequest), nullptr);
+	const auto *pHeaders = CHttpRequestCurlTestPeer::RequestHeaders(*pRequest);
+	ASSERT_NE(pHeaders, nullptr);
+
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(s_CleanupCalls, 1);
+	EXPECT_EQ(pRequest->State(), EHttpState::RUNNING);
+	EXPECT_EQ(pCompletion->m_Calls, 0);
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 2);
+	EXPECT_EQ(m_Http.RunningForHost("ddnet.org"), 1u);
+	EXPECT_NE(CHttpRequestCurlTestPeer::DnsShare(*pRequest), nullptr);
+	const auto *pBootstrap = CHttpRequestCurlTestPeer::DnsBootstrap(*pRequest);
+	ASSERT_NE(pBootstrap, nullptr);
+	EXPECT_STREQ(pBootstrap->data, "dns.alidns.com:443:223.5.5.5,223.6.6.6");
+	EXPECT_EQ(CHttpRequestCurlTestPeer::RequestHeaders(*pRequest), pHeaders);
+	ASSERT_NE(pHeaders->next, nullptr);
+	EXPECT_STREQ(pHeaders->next->data, "Content-Type: application/json");
+	EXPECT_EQ(pHeaders->next->next, nullptr);
+
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(s_CleanupCalls, 2);
+	EXPECT_EQ(pRequest->State(), EHttpState::ERROR);
+	EXPECT_EQ(pCompletion->m_Calls, 1);
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 2);
+	EXPECT_EQ(m_Http.Running(), 0u);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pRequest), nullptr);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsBootstrap(*pRequest), nullptr);
+
+	auto pNext = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pNext), nullptr);
+}
+
+TEST_F(HttpDohFallback, CancelledRequestDoesNotRetry)
+{
+	auto pRequest = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	pRequest->Abort();
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pRequest->State(), EHttpState::ABORTED);
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 1);
+	EXPECT_EQ(m_Http.Running(), 0u);
+}
+
+TEST_F(HttpDohFallback, AnEnvironmentProxyRoutePreventsRetry)
+{
+	CScopedHttpEnvironmentVariable Proxy("https_proxy");
+	ASSERT_EQ(Proxy.Set("socks5://proxy.test:1080"), 0);
+	ASSERT_EQ(m_NoProxy.Set("unrelated.test"), 0);
+
+	auto pRequest = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pRequest->State(), EHttpState::ERROR);
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 1);
+}
+
+TEST_F(HttpDohFallback, EnvironmentBypassMustAlsoCoverTheDohResolver)
+{
+	CScopedHttpEnvironmentVariable Proxy("https_proxy");
+	ASSERT_EQ(Proxy.Set("socks5://proxy.test:1080"), 0);
+
+	ASSERT_EQ(m_NoProxy.Set("ddnet.org"), 0);
+	auto pProxiedResolver = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pProxiedResolver.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pProxiedResolver->State(), EHttpState::ERROR);
+	EXPECT_EQ(pProxiedResolver->m_ConfigureCalls, 1);
+
+	ASSERT_EQ(m_NoProxy.Set("ddnet.org,dns.alidns.com"), 0);
+	auto pDirect = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pDirect.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pDirect->State(), EHttpState::RUNNING);
+	EXPECT_NE(CHttpRequestCurlTestPeer::DnsShare(*pDirect), nullptr);
+}
+
+TEST_F(HttpDohFallback, UnlistedUrlOnTheSameHostCannotRetry)
+{
+	auto pRequest = Submit("https://ddnet.org/players/?json=a");
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pRequest->State(), EHttpState::ERROR);
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 1);
+}
+
+TEST_F(HttpDohFallback, SuccessfulRetryRemembersOnlyAllowlistedRequestsOnTheSameHost)
+{
+	auto pFirst = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pFirst.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	ASSERT_TRUE(m_Http.Complete(pFirst.get(), CURLE_OK, m_Now));
+	ASSERT_EQ(pFirst->State(), EHttpState::DONE);
+
+	auto pSameHost = Submit("https://ddnet.org/players/?json2=b");
+	auto pOtherPath = Submit("https://ddnet.org/about/");
+	auto pOtherHost = Submit("https://ddstats.tw/player/json?player=a");
+	auto pProxy = std::make_shared<CPreparedRequest>(DDNET_URL);
+	pProxy->Proxy("socks5://proxy.test:1080");
+	m_Http.Run(pProxy);
+	ASSERT_TRUE(m_Http.Pump(m_Now + std::chrono::seconds(119)));
+	EXPECT_NE(CHttpRequestCurlTestPeer::DnsShare(*pSameHost), nullptr);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pOtherPath), nullptr);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pOtherHost), nullptr);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pProxy), nullptr);
+	ASSERT_TRUE(m_Http.Complete(pProxy.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pProxy->State(), EHttpState::ERROR);
+	EXPECT_EQ(pProxy->m_ConfigureCalls, 1);
+
+	// 记忆期直接走 DoH 的请求只执行一次。
+	ASSERT_TRUE(m_Http.Complete(pSameHost.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now + std::chrono::seconds(119)));
+	EXPECT_EQ(pSameHost->State(), EHttpState::ERROR);
+	EXPECT_EQ(pSameHost->m_ConfigureCalls, 1);
+}
+
+TEST_F(HttpDohFallback, RememberedSuccessDoesNotExtendTheWindow)
+{
+	auto pFirst = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(m_Http.Complete(pFirst.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	ASSERT_TRUE(m_Http.Complete(pFirst.get(), CURLE_OK, m_Now));
+	ASSERT_EQ(pFirst->State(), EHttpState::DONE);
+
+	auto pRemembered = Submit(DDNET_URL);
+	const auto BeforeExpiry = m_Now + std::chrono::seconds(119);
+	ASSERT_TRUE(m_Http.Pump(BeforeExpiry));
+	ASSERT_NE(CHttpRequestCurlTestPeer::DnsShare(*pRemembered), nullptr);
+	ASSERT_TRUE(m_Http.Complete(pRemembered.get(), CURLE_OK, BeforeExpiry));
+	EXPECT_EQ(pRemembered->State(), EHttpState::DONE);
+
+	auto pExpired = Submit(DDNET_URL);
+	ASSERT_TRUE(m_Http.Pump(m_Now + std::chrono::seconds(120)));
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pExpired), nullptr);
+}
+
+TEST_F(HttpDohFallback, FailedRetryPreparationReleasesDnsAndTheCandidateFile)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	auto pRequest = std::make_shared<CPreparedRequest>(DDNET_URL);
+	pRequest->WriteToFile(pStorage.get(), "score.json", IStorage::TYPE_SAVE);
+	m_Http.Run(pRequest);
+	ASSERT_TRUE(m_Http.Pump(m_Now));
+	ASSERT_TRUE(fs_is_file(pRequest->TemporaryPath().c_str()));
+
+	pRequest->m_ThrowAfter = true;
+	ASSERT_TRUE(m_Http.Complete(pRequest.get(), CURLE_COULDNT_RESOLVE_HOST, m_Now));
+	EXPECT_EQ(pRequest->m_ConfigureCalls, 2);
+	EXPECT_EQ(pRequest->State(), EHttpState::ERROR);
+	EXPECT_EQ(m_Http.Running(), 0u);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsShare(*pRequest), nullptr);
+	EXPECT_EQ(CHttpRequestCurlTestPeer::DnsBootstrap(*pRequest), nullptr);
+	EXPECT_FALSE(fs_is_file(pRequest->TemporaryPath().c_str()));
 }
 
 TEST_F(HttpScheduler, DuplicateQueuedOrRunningSubmissionDoesNotStartAnotherTransfer)
