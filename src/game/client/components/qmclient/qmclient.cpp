@@ -12,7 +12,6 @@
 #include "qmclient_users_parse_job.h"
 #include "statistics_file.h"
 #include "statistics_save_job.h"
-#include "voice/voice_utils.h"
 
 #include <base/hash.h>
 #include <base/lock.h>
@@ -195,8 +194,6 @@ static int64_t SaturatingAddInt64(int64_t Base, int64_t Add)
 // 与 tclient 一致：默认英文 source key，空模板回退用
 static constexpr const char *s_pFriendEnterBroadcastDefaultText = "%s joined this server";
 
-[[maybe_unused]] static int AutoReplySeparatorLength(const char *pStr);
-[[maybe_unused]] static bool AppendAutoReplyRuleBlock(char *pOutRules, size_t OutRulesSize, const char *pRules);
 static const json_value *JsonObjectField(const json_value *pObject, const char *pName);
 static bool JsonReadNonNegativeInt64(const json_value *pValue, int64_t &OutValue);
 
@@ -404,23 +401,6 @@ namespace
 
 }
 
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-struct SKeywordReplyRule
-{
-	std::string m_Keywords;
-	std::string m_Reply;
-	bool m_AutoRename = false;
-	bool m_Regex = false;
-	bool m_HasExplicitRenameFlag = false;
-	bool m_HasExplicitRegexFlag = false;
-};
-
-// NOLINTNEXTLINE(misc-use-internal-linkage)
-const char *GetEffectiveQmVoiceServer()
-{
-	return VoiceUtils::EffectiveVoiceWebSocketUrl(g_Config.m_QmVoiceServer);
-}
-
 static void TrimQmClientTextInPlace(char *pText)
 {
 	if(!pText || pText[0] == '\0')
@@ -429,120 +409,6 @@ static void TrimQmClientTextInPlace(char *pText)
 	str_utf8_trim_right(pTrimmed);
 	if(pTrimmed != pText)
 		mem_move(pText, pTrimmed, str_length(pTrimmed) + 1);
-}
-
-static char *ParseAutoReplyRulePrefixes(char *pLine, bool &OutAutoRename, bool &OutRegex, bool &OutHasExplicitRenameFlag, bool &OutHasExplicitRegexFlag)
-{
-	OutAutoRename = false;
-	OutRegex = false;
-	OutHasExplicitRenameFlag = false;
-	OutHasExplicitRegexFlag = false;
-
-	char *pTrimmedLine = (char *)str_utf8_skip_whitespaces(pLine);
-	while(true)
-	{
-		const char *pAfterPrefix = str_startswith_nocase(pTrimmedLine, "[rename]");
-		if(!pAfterPrefix)
-			pAfterPrefix = str_startswith_nocase(pTrimmedLine, "[r]");
-		if(pAfterPrefix)
-		{
-			OutAutoRename = true;
-			OutHasExplicitRenameFlag = true;
-			pTrimmedLine = (char *)str_utf8_skip_whitespaces(pAfterPrefix);
-			continue;
-		}
-
-		pAfterPrefix = str_startswith_nocase(pTrimmedLine, "[regex]");
-		if(!pAfterPrefix)
-			pAfterPrefix = str_startswith_nocase(pTrimmedLine, "[re]");
-		if(!pAfterPrefix)
-			pAfterPrefix = str_startswith_nocase(pTrimmedLine, "[rx]");
-		if(pAfterPrefix)
-		{
-			OutRegex = true;
-			OutHasExplicitRegexFlag = true;
-			pTrimmedLine = (char *)str_utf8_skip_whitespaces(pAfterPrefix);
-			continue;
-		}
-
-		break;
-	}
-
-	return pTrimmedLine;
-}
-
-[[maybe_unused]] static void ParseKeywordReplyRules(const char *pRules, std::vector<SKeywordReplyRule> &vOutRules)
-{
-	vOutRules.clear();
-	if(!pRules || pRules[0] == '\0')
-		return;
-
-	const char *pCursor = pRules;
-	while(*pCursor)
-	{
-		char aLine[sizeof(g_Config.m_QmKeywordReplyRules)];
-		int LineLen = 0;
-		while(*pCursor && *pCursor != '\n' && *pCursor != '\r')
-		{
-			if(LineLen < (int)sizeof(aLine) - 1)
-				aLine[LineLen++] = *pCursor;
-			++pCursor;
-		}
-		aLine[LineLen] = '\0';
-
-		while(*pCursor == '\n' || *pCursor == '\r')
-			++pCursor;
-
-		char *pLine = (char *)str_utf8_skip_whitespaces(aLine);
-		str_utf8_trim_right(pLine);
-		if(pLine[0] == '\0' || pLine[0] == '#')
-			continue;
-
-		bool AutoRename = false;
-		bool RegexRule = false;
-		bool HasExplicitRenameFlag = false;
-		bool HasExplicitRegexFlag = false;
-		char *pRuleText = ParseAutoReplyRulePrefixes(pLine, AutoRename, RegexRule, HasExplicitRenameFlag, HasExplicitRegexFlag);
-		const char *pArrowConst = str_find(pRuleText, "=>");
-		if(!pArrowConst)
-			continue;
-
-		char *pArrow = pRuleText + (pArrowConst - pRuleText);
-		*pArrow = '\0';
-		pArrow += 2;
-
-		char *pKeywords = (char *)str_utf8_skip_whitespaces(pRuleText);
-		str_utf8_trim_right(pKeywords);
-		char *pReply = (char *)str_utf8_skip_whitespaces(pArrow);
-		str_utf8_trim_right(pReply);
-		if(pKeywords[0] == '\0' || pReply[0] == '\0')
-			continue;
-
-		vOutRules.push_back({pKeywords, pReply, AutoRename, RegexRule, HasExplicitRenameFlag, HasExplicitRegexFlag});
-	}
-}
-
-[[maybe_unused]] static void BuildKeywordReplyRules(const std::vector<SKeywordReplyRule> &vRules, char *pOutRules, size_t OutRulesSize)
-{
-	if(!pOutRules || OutRulesSize == 0)
-		return;
-
-	pOutRules[0] = '\0';
-	for(const auto &Rule : vRules)
-	{
-		if(Rule.m_Keywords.empty() || Rule.m_Reply.empty())
-			continue;
-
-		if(pOutRules[0] != '\0')
-			str_append(pOutRules, "\n", OutRulesSize);
-		if(Rule.m_AutoRename)
-			str_append(pOutRules, "[rename] ", OutRulesSize);
-		if(Rule.m_Regex)
-			str_append(pOutRules, "[regex] ", OutRulesSize);
-		str_append(pOutRules, Rule.m_Keywords.c_str(), OutRulesSize);
-		str_append(pOutRules, "=>", OutRulesSize);
-		str_append(pOutRules, Rule.m_Reply.c_str(), OutRulesSize);
-	}
 }
 
 template<size_t Size>
