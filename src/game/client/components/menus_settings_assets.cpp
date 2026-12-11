@@ -790,27 +790,29 @@ namespace
 			CachePath = aCachePath;
 
 		// 已经生成过：走普通图片解码，后续完全不再加载/渲染地图。
-		if(!CachePath.empty() && pStorage->FileExists(CachePath.c_str(), IStorage::TYPE_SAVE))
+		const auto CachedPath = gs_vEntityBgCachedPreviewPaths.find(PreviewKey);
+		const bool RejectedCacheFile = CachedPath != gs_vEntityBgCachedPreviewPaths.end() && CachedPath->second == CachePath;
+		if(!CachePath.empty() && !RejectedCacheFile && pStorage->FileExists(CachePath.c_str(), IStorage::TYPE_SAVE))
 		{
-			const bool Started = TryStartSettingsResourcePreviewJob(gs_SettingsAssetsResourcePreviewCache, m_vEntityBgPreviewJobs, PreviewKey, *pEngine,
-				[&]() -> std::shared_ptr<CSettingsResourcePreviewJob> {
-					return CSettingsResourcePreviewJob::FromPath(PreviewKey.m_Id, CachePath, pStorage, IStorage::TYPE_SAVE, TargetTextureSize);
-				});
-			if(Started)
+			try
 			{
-				try
-				{
-					gs_vEntityBgCachedPreviewPaths[PreviewKey] = CachePath;
-				}
-				catch(const std::bad_alloc &)
-				{
-				}
-				catch(const std::length_error &)
-				{
-				}
-				++ResourcePreviewTelemetry.m_PreviewJobsStarted;
+				const auto PathIt = gs_vEntityBgCachedPreviewPaths.insert_or_assign(PreviewKey, CachePath).first;
+				const bool Started = TryStartSettingsResourcePreviewJob(gs_SettingsAssetsResourcePreviewCache, m_vEntityBgPreviewJobs, PreviewKey, *pEngine,
+					[&]() -> std::shared_ptr<CSettingsResourcePreviewJob> {
+						return CSettingsResourcePreviewJob::FromPath(PreviewKey.m_Id, CachePath, pStorage, IStorage::TYPE_SAVE, TargetTextureSize);
+					});
+				if(Started)
+					++ResourcePreviewTelemetry.m_PreviewJobsStarted;
+				else
+					gs_vEntityBgCachedPreviewPaths.erase(PathIt);
+				return Started;
 			}
-			return Started;
+			catch(const std::bad_alloc &)
+			{
+			}
+			catch(const std::length_error &)
+			{
+			}
 		}
 
 		// 地图渲染持有地图、图层 GPU 缓冲和离屏目标；只允许少量并发，
@@ -866,18 +868,20 @@ namespace
 				continue;
 			}
 
-			// 生成缓存损坏时删掉它，下一帧回落到地图渲染，而不是无限重试坏图。
-			const SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first);
-			if(pState != nullptr && pState->m_Failed)
+			const auto CachePathIt = gs_vEntityBgCachedPreviewPaths.find(It->first);
+			if(CachePathIt != gs_vEntityBgCachedPreviewPaths.end())
 			{
-				const auto CachePathIt = gs_vEntityBgCachedPreviewPaths.find(It->first);
-				if(CachePathIt != gs_vEntityBgCachedPreviewPaths.end())
+				SResourcePreviewState *pState = gs_SettingsAssetsResourcePreviewCache.Find(It->first);
+				if(pState != nullptr && pState->m_Failed)
 				{
-					if(pStorage != nullptr)
-						pStorage->RemoveFile(CachePathIt->second.c_str(), IStorage::TYPE_SAVE);
-					gs_vEntityBgCachedPreviewPaths.erase(CachePathIt);
+					// 删除失败时保留路径，当前预览仍直接回落到地图渲染。
+					if(pStorage != nullptr && pStorage->RemoveFile(CachePathIt->second.c_str(), IStorage::TYPE_SAVE))
+						gs_vEntityBgCachedPreviewPaths.erase(CachePathIt);
+					pState->m_Failed = false;
 					gs_vEntityBgMapPreviewRetryAt.erase(It->first);
 				}
+				else
+					gs_vEntityBgCachedPreviewPaths.erase(CachePathIt);
 			}
 			It = m_vEntityBgPreviewJobs.erase(It);
 		}

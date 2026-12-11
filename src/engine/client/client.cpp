@@ -407,18 +407,18 @@ public:
 	const uint64_t m_Generation;
 	const NETADDR m_LastAddr;
 	const std::optional<std::string> m_Password;
-	const bool m_UseSilentPassword;
+	const bool m_PreservePassword;
 	NETADDR m_aConnectAddrs[MAX_SERVER_ADDRESSES]{};
 	int m_NumConnectAddrs = 0;
 	bool m_OnlySixup = true;
 
-	CConnectionLookupJob(const char *pAddress, int NetType, uint64_t Generation, NETADDR LastAddr, const char *pPassword, bool UseSilentPassword) :
+	CConnectionLookupJob(const char *pAddress, int NetType, uint64_t Generation, NETADDR LastAddr, const char *pPassword, bool PreservePassword) :
 		m_Address(pAddress),
 		m_NetType(NetType),
 		m_Generation(Generation),
 		m_LastAddr(LastAddr),
 		m_Password(pPassword ? std::make_optional<std::string>(pPassword) : std::nullopt),
-		m_UseSilentPassword(UseSilentPassword)
+		m_PreservePassword(PreservePassword)
 	{
 		Abortable(true);
 	}
@@ -1635,7 +1635,7 @@ void CClient::ConnectInternal(const char *pAddress, const char *pPassword, bool 
 
 	try
 	{
-		m_pConnectionLookup = std::make_shared<CConnectionLookupJob>(m_aConnectAddressStr, m_aNetClient[CONN_MAIN].NetType(), m_ConnectionGeneration, LastAddr, pPassword, UseSilentPassword);
+		m_pConnectionLookup = std::make_shared<CConnectionLookupJob>(m_aConnectAddressStr, m_aNetClient[CONN_MAIN].NetType(), m_ConnectionGeneration, LastAddr, pPassword, UseSilentPassword || IsJoinWatchdogRetry);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -1693,7 +1693,7 @@ void CClient::PollConnectionLookup()
 		return;
 
 	const char *pPassword = pJob->m_Password ? pJob->m_Password->c_str() : nullptr;
-	if(m_SendPassword && !pJob->m_UseSilentPassword)
+	if(m_SendPassword && !pJob->m_PreservePassword)
 		pPassword = g_Config.m_Password;
 	str_copy(m_aPassword, pPassword ? pPassword : "");
 	m_SendPassword = false;
@@ -4862,7 +4862,7 @@ void CClient::UpdateQmJoinWatchdog()
 		DisconnectWithReason("Server did not send map info");
 		return;
 	}
-	ConnectInternal(m_aConnectAddressStr, m_aPassword[0] != '\0' ? m_aPassword : nullptr, true);
+	ConnectInternal(m_aConnectAddressStr, m_aPassword, true);
 }
 
 void CClient::Update()
