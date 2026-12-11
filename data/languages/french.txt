@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == Accepter
 
+Ahead
+== Devant
+
 Aim
 == Viser
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == Type de comportement
+
+Behind
+== Derrière
 
 Benchmark frame times for number of seconds to file, then quit
 == Benchmark des temps d'image pendant un nombre de secondes dans un fichier, puis quitter
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == Impossible de démarrer la migration du dossier
 
+Count
+== Nombre
+
 Count players only
 == Compter uniquement les joueurs
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == Options d'affichage
+
+Display style
+== Style d'affichage
 
 Display your race time
 == Affiche votre temps de course
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == Acteur Gores
 
+Gores ahead/behind panel opacity
+== Opacité du panneau devant/derrière Gores
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Style du panneau devant/derrière Gores (0=nombre, 1=skins Tee)
+
 Gores auto weapon switch
 == Changement d'arme automatique Gores
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == Taille maximale de l'équipe.
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Nombre maximal de Tees affichés par côté dans le panneau devant/derrière Gores
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == Nombre maximal d'étapes d'annulation dans l'historique de l'éditeur (l'éditeur, l'éditeur d'enveloppes et l'éditeur de paramètres du serveur sont indépendants)
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Autoriser uniquement les clients autorisés à voter
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Ne compter que les Tees non gelés dans le panneau devant/derrière Gores
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Seule l'observation libre est concernée, pas le jeu normal ; une douceur à 0 rend la réponse immédiate.
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == Afficher uniquement les cartes favorites
+
+Only show Gores ahead/behind panel in a non-zero team
+== Afficher le panneau devant/derrière Gores uniquement dans une équipe non nulle
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Afficher uniquement les mentions, messages privés et personnels sans tenir compte des filtres d'amis ou d'équipe ; conserver les messages système et respecter les joueurs masqués
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == Afficher les options de traduction avancées
 
+Show ahead/behind Tees
+== Afficher le panneau des Tees devant/derrière
+
 Show air jump indicator
 == Afficher l'indicateur de saut aérien
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == Afficher la direction du fantôme
+
+Show Gores ahead/behind Tee panel
+== Afficher le panneau des Tees devant/derrière en Gores
 
 Show Gores drown board
 == Afficher le tableau des noyades Gores
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == Le changement de mode d'équipe est désactivé sur ce serveur.
 
+Team only
+== Équipe uniquement
+
 Team save already in progress
 == Sauvegarde de l'équipe déjà en cours
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Taille du tee
 
+Tee skins
+== Skins Tee
+
 Tee status bar
 == Barre d'état du tee
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Traînées de Tee
+
+Tees per side
+== Tees par côté
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Niveau de difficulté Teeworlds 0.7 (0 = Décontracté, 1 = Normal, 2 = Compétitif)
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == Épaisseur du contour des tuiles de dégel
+
+Unfrozen Tees only
+== Uniquement les Tees non gelés
 
 Unhookable tile outline color
 == Couleur du contour des tuiles non accrochables

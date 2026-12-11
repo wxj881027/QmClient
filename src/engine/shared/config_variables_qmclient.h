@@ -849,6 +849,14 @@ MACRO_CONFIG_INT(QmGoresDrownBoardMaxPlayers, qm_gores_drown_board_max_players, 
 MACRO_CONFIG_INT(QmGoresDrownBoardOpacity, qm_gores_drown_board_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores team drown board opacity")
 MACRO_CONFIG_INT(QmGoresDrownBoardShowTee, qm_gores_drown_board_show_tee, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Tees in the Gores team drown board")
 
+// Gores 前后玩家统计面板
+MACRO_CONFIG_INT(QmGoresRelativeProgress, qm_gores_relative_progress, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show Gores ahead/behind Tee panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressMode, qm_gores_relative_progress_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores ahead/behind panel style (0=count, 1=Tee skins)")
+MACRO_CONFIG_INT(QmGoresRelativeProgressTeamOnly, qm_gores_relative_progress_team_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only show Gores ahead/behind panel in a non-zero team")
+MACRO_CONFIG_INT(QmGoresRelativeProgressUnfrozenOnly, qm_gores_relative_progress_unfrozen_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only count unfrozen Tees in Gores ahead/behind panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressMaxTees, qm_gores_relative_progress_max_tees, 6, 1, 16, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum Tees shown per side in Gores ahead/behind panel")
+MACRO_CONFIG_INT(QmGoresRelativeProgressOpacity, qm_gores_relative_progress_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores ahead/behind panel opacity")
+
 // Camera / View - 相机、视野
 MACRO_CONFIG_INT(QmCameraDrift, qm_camera_drift, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable camera drift effect, slightly drags camera based on speed")
 MACRO_CONFIG_INT(QmCameraDriftAmount, qm_camera_drift_amount, 50, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Camera drift intensity (0-200)")

@@ -700,6 +700,9 @@ public:
 	bool TryHandleLocalSaveReply(const char *pLine);
 	void HandleLocalSaveMessage(const CNetMsg_Sv_Chat *pMsg, int Conn);
 	bool IsGoresMapProgressEnabled() const;
+	bool IsGoresRelativeProgressEnabled() const;
+	bool HasGoresDistanceField() const;
+	int QueryGoresDistanceToFinish(vec2 Pos) const;
 	bool ShouldHideGoresGuides(bool ManualGuideVisible = false) const;
 	int GetGoresMapProgressClientId(int Dummy = 0) const { return GoresMapProgressClientId(GoresMapProgressSlot(Dummy)); }
 	bool HasGoresMapProgress(int Dummy = 0) const;

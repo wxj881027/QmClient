@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == Zgadzam się
 
+Ahead
+== Z przodu
+
 Aim
 == Celowanie
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == Typ zachowania
+
+Behind
+== Z tyłu
 
 Benchmark frame times for number of seconds to file, then quit
 == Testuj czasy klatek przez liczbę sekund do pliku, a następnie wyjdź
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == Nie można rozpocząć przenoszenia katalogu
 
+Count
+== Liczba
+
 Count players only
 == Licz tylko graczy
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == Opcje wyświetlania
+
+Display style
+== Styl wyświetlania
 
 Display your race time
 == Wyświetla twój czas wyścigu
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == Aktor Gores
 
+Gores ahead/behind panel opacity
+== Przezroczystość panelu z przodu/z tyłu Gores
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Styl panelu z przodu/z tyłu Gores (0=liczba, 1=skórki Tee)
+
 Gores auto weapon switch
 == Automatyczne przełączanie broni Gores
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == Maksymalny rozmiar drużyny.
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Maksymalna liczba Tee na stronę w panelu z przodu/z tyłu Gores
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == Maksymalna liczba kroków cofania w historii edytora (edytor, edytor obwiedni i edytor ustawień serwera są niezależne)
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Zezwalaj tylko autoryzowanym klientom na głosowanie
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Zliczaj tylko niezamrożone Tee w panelu z przodu/z tyłu Gores
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Dotyczy tylko swobodnego oglądania, nie zwykłej gry; wygładzenie 0 przywraca natychmiastową reakcję.
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == Pokaż tylko ulubione mapy
+
+Only show Gores ahead/behind panel in a non-zero team
+== Pokazuj panel z przodu/z tyłu Gores tylko w drużynie innej niż 0
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Pokazuj tylko wzmianki, wiadomości prywatne i własne niezależnie od filtrów znajomych i drużyny; zachowaj wiadomości systemowe i wyciszenie graczy
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == Pokaż zaawansowane opcje tłumaczenia
 
+Show ahead/behind Tees
+== Pokaż panel Tee z przodu i z tyłu
+
 Show air jump indicator
 == Pokaż wskaźnik skoku w powietrzu
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == Pokaż kierunek ducha
+
+Show Gores ahead/behind Tee panel
+== Pokaż panel Tee z przodu i z tyłu w Gores
 
 Show Gores drown board
 == Pokaż tablicę utonięć Gores
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == Zmiana trybu drużyny jest wyłączona na tym serwerze.
 
+Team only
+== Tylko w drużynie
+
 Team save already in progress
 == Zapisywanie drużyny już trwa
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Rozmiar tee
 
+Tee skins
+== Skórki Tee
+
 Tee status bar
 == Pasek statusu tee
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Ślady Tee
+
+Tees per side
+== Tee na stronę
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Poziom trudności Teeworlds 0.7 (0 = Swobodny, 1 = Normalny, 2 = Rywalizacyjny).
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == Grubość obrysu kafelków rozmrożenia
+
+Unfrozen Tees only
+== Tylko niezamrożone Tee
 
 Unhookable tile outline color
 == Kolor obrysu kafelków niezaczepialnych

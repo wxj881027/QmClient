@@ -841,6 +841,9 @@ Afterimage pop
 Agree
 == Concordar
 
+Ahead
+== À frente
+
 Aim
 == Mirar
 
@@ -1827,6 +1830,9 @@ Behavior
 
 Behavior type
 == Tipo de comportamento
+
+Behind
+== Atrás
 
 Benchmark frame times for number of seconds to file, then quit
 == Tempos de frame de benchmark por número de segundos para ficheiro, depois sair
@@ -3643,6 +3649,9 @@ Could not stage configuration restore.
 Could not start the directory migration
 == Não foi possível iniciar a migração da pasta
 
+Count
+== Contagem
+
 Count players only
 == Contar apenas jogadores
 
@@ -4470,6 +4479,9 @@ Display modes
 
 Display options
 == Opções de apresentação
+
+Display style
+== Estilo de apresentação
 
 Display your race time
 == Mostra o teu tempo de corrida
@@ -7003,6 +7015,12 @@ Gores
 Gores actor
 == Ator Gores
 
+Gores ahead/behind panel opacity
+== Opacidade do painel à frente/atrás do Gores
+
+Gores ahead/behind panel style (0=count, 1=Tee skins)
+== Estilo do painel à frente/atrás do Gores (0=contagem, 1=skins de Tee)
+
 Gores auto weapon switch
 == Troca automática de arma Gores
 
@@ -9406,6 +9424,9 @@ Maximum rows
 Maximum team size.
 == Tamanho máximo da equipa.
 
+Maximum Tees shown per side in Gores ahead/behind panel
+== Máximo de Tees mostrados por lado no painel à frente/atrás do Gores
+
 Maximum undo steps in editor history (editor, envelope editor, and server settings editor are independent)
 == Máximo de passos de desfazer no histórico do editor (editor, editor de envelopes e editor de configurações do servidor são independentes)
 
@@ -10645,6 +10666,9 @@ Only affects the fallback default skin and the frozen ninja skin; matching prefi
 Only allow authorized clients to vote
 == Permitir apenas que clientes autorizados votem
 
+Only count unfrozen Tees in Gores ahead/behind panel
+== Contar apenas Tees não congelados no painel à frente/atrás do Gores
+
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Só afeta a observação livre, não o jogo normal; com suavidade 0 a câmara responde de imediato.
 
@@ -10662,6 +10686,9 @@ Only show after joining a team
 
 Only show favorite maps
 == Mostrar apenas mapas favoritos
+
+Only show Gores ahead/behind panel in a non-zero team
+== Mostrar o painel à frente/atrás do Gores apenas em equipas diferentes de zero
 
 Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players
 == Mostrar apenas menções, mensagens privadas e próprias, independentemente dos filtros de amigos ou equipa; manter mensagens do sistema e respeitar jogadores silenciados
@@ -14344,6 +14371,9 @@ Show a subtle shimmer on title text
 Show advanced translation options
 == Mostrar opções avançadas de tradução
 
+Show ahead/behind Tees
+== Mostrar painel de Tees à frente e atrás
+
 Show air jump indicator
 == Mostrar indicador de salto aéreo
 
@@ -14661,6 +14691,9 @@ Show ghost
 
 Show ghost direction
 == Mostrar a direção do fantasma
+
+Show Gores ahead/behind Tee panel
+== Mostrar o painel de Tees à frente e atrás no Gores
 
 Show Gores drown board
 == Mostrar o quadro de afogamentos do Gores
@@ -16612,6 +16645,9 @@ Team mode change disabled
 Team mode change is disabled on this server.
 == A alteração do modo de equipa está desativada neste servidor.
 
+Team only
+== Apenas em equipa
+
 Team save already in progress
 == Guardar da equipa já em andamento
 
@@ -16708,6 +16744,9 @@ Tee icon size in frozen Tee HUD (default 15)
 Tee size
 == Tamanho do Tee
 
+Tee skins
+== Skins de Tee
+
 Tee status bar
 == Barra de estado do Tee
 
@@ -16728,6 +16767,9 @@ Tee Trails
 
 Tee trails
 == Rastros do Tee
+
+Tees per side
+== Tees por lado
 
 Teeworlds 0.7 difficulty level (0 = Casual, 1 = Normal, 2 = Competitive).
 == Nível de dificuldade do Teeworlds 0.7 (0 = Casual, 1 = Normal, 2 = Competitivo)
@@ -18135,6 +18177,9 @@ Unfreeze tile outline color
 
 Unfreeze tile outline width
 == Espessura do contorno dos blocos de descongelamento
+
+Unfrozen Tees only
+== Apenas Tees não congelados
 
 Unhookable tile outline color
 == Cor do contorno dos blocos não gancháveis
