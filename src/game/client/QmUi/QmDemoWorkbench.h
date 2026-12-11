@@ -3,6 +3,7 @@
 
 #include <game/client/components/qmclient/demo_timeline.h>
 #include <game/client/lineinput.h>
+#include <game/client/ui.h>
 #include <game/client/ui_scrollregion.h>
 
 #include <map>
@@ -33,7 +34,7 @@ struct SQmDemoWorkbench
 	char m_ScrubId = 0;
 	char m_PanId = 0;
 	char m_TrimHandle = 0;
-	CUi::SPopupMenuId m_ContextPopup;
+	SPopupMenuId m_ContextPopup;
 	CScrollRegion m_TimelineScroll;
 	CScrollRegion m_ClipScroll;
 	CLineInputBuffered<qm_demo_clips::MAX_NAME_BYTES> m_RenameInput;
