@@ -11,6 +11,7 @@
 #include <base/hash.h>
 #include <base/system.h>
 
+#include <engine/demo.h>
 #include <engine/shared/video.h>
 
 #include <algorithm>
@@ -91,7 +92,7 @@ public:
 	const char *TargetPath() const { return m_Target.c_str(); }
 	const char *TemporaryPath() const { return m_Temporary.c_str(); }
 	void Opened() { m_OwnsTemporary = true; }
-	bool Commit() noexcept;
+	bool Commit(bool Replace = true) noexcept;
 };
 
 // 在任务启动时记录实际编码与 demo 显示配置，用于续渲一致性校验。
@@ -107,6 +108,29 @@ struct SVideoExportIo
 	char *(*m_pReadText)(IOHANDLE) = io_read_all_str;
 };
 
+enum class EVideoExportMode
+{
+	MERGE_SINGLE,
+	SEPARATE_FILES,
+};
+
+struct SClipVideoTarget
+{
+	std::string m_Name;
+	std::string m_Path;
+	bool m_Replace;
+};
+
+struct SClipVideoExport
+{
+	std::string m_Source;
+	int m_StorageType;
+	int m_SpeedIndex;
+	EVideoExportMode m_Mode;
+	std::vector<SDemoSliceSegment> m_vClips;
+	std::vector<SClipVideoTarget> m_vTargets;
+};
+
 class CVideoExportTask
 {
 public:
@@ -116,6 +140,13 @@ public:
 		int m_EndTick = 0; // demo tick（不含）
 		bool m_Done = false;
 		int64_t m_FileSize = -1; // 成功收尾时的实际文件大小；-1 表示旧进度未记录
+	};
+
+	struct SOutput
+	{
+		SClipVideoTarget m_Target;
+		int m_FirstSegment;
+		int m_EndSegment;
 	};
 
 	enum class EState
@@ -141,6 +172,13 @@ public:
 	// 任务指纹：demo 文件属性 + 导出参数（渲染尺寸/质量/段长/选区）与调用方传入的附加参数
 	// （编码器、容器、输出尺寸等）。断点续渲时据此判断进度文件是否仍适用，任一参数变化都必须重渲。
 	void ComputeFingerprint(uint64_t DemoFileSize, int64_t DemoMtime, const char *pExtraParams);
+
+	// 片段顺序来自工作台。未传片段表示整个源回放。
+	bool ConfigureClips(const SClipVideoExport &Request);
+	const std::vector<SOutput> &Outputs() const { return m_vOutputs; }
+	bool ExplicitOutputs() const { return !m_vOutputs.empty(); }
+	std::string WorkName() const;
+	int ProgressPercent(int Tick) const;
 
 	const char *Name() const { return m_aName; }
 	const char *DemoPath() const { return m_aDemoPath; }
@@ -224,6 +262,7 @@ private:
 	int m_LastTick;
 	int m_WarmupTicks;
 	std::vector<CSegment> m_vSegments;
+	std::vector<SOutput> m_vOutputs;
 	EState m_State = EState::IDLE;
 	int m_CurrentSegment = -1;
 	int m_Fps;
@@ -239,6 +278,6 @@ private:
 
 // 流复制拼接：把参数一致的片段按顺序拷贝封装为单个输出文件（无重编码）。
 // 返回 false 时输出文件不应被使用；调用方按「保留独立片段」处理。
-bool ConcatVideoFiles(const std::vector<std::string> &vInputs, const char *pOutput, const char *pFormatName, const SVideoExportIo *pIo = nullptr);
+bool ConcatVideoFiles(const std::vector<std::string> &vInputs, const char *pOutput, const char *pFormatName, const SVideoExportIo *pIo = nullptr, bool Replace = true);
 
 #endif

@@ -76,14 +76,23 @@
 %d / %d maps
 == %d / %d map
 
+%d enabled clips · %s
+== Włączone klipy: %d · %s
+
 %d entries
 == %d wpisów
+
+%d files still need a decision.
+== Pozostało %d plików do rozstrzygnięcia.
 
 %d items selected
 == Wybrano %d elementów
 
-%d more cut segments
-== Jeszcze %d przyciętych segmentów
+%d more outputs
+== Jeszcze %d plików wyjściowych
+
+%d of %d outputs processed
+== Przetworzono %d z %d plików
 
 %d of %d server
 == %d z %d serwer
@@ -103,6 +112,9 @@
 %d points
 == %d punktów
 
+%d saved · %d failed · %d skipped or canceled
+== Zapisano: %d · Błędy: %d · Pominięto lub anulowano: %d
+
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 == Usunięto %d wybranych elementów, ale %d elementów nie można było usunąć. Pierwszym nieudanym elementem był „%s”.
 
@@ -114,6 +126,9 @@
 
 %d. %s | main: %s | dummy: %s
 == %d. %s | główny: %s | dummy: %s
+
+%d/%d clips enabled · %s
+== Włączone klipy: %d/%d · %s
 
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
@@ -138,6 +153,9 @@
 
 %s (/%s %s)
 == %s (/%s %s)
+
+%s (draft)
+== %s (wersja robocza)
 
 %s and %s have swapped
 == %s i %s zamienili się miejscami
@@ -416,6 +434,10 @@
 == ?!Przytrzymane klawisze!?
 
 []
+[%d/%d %d%%] Rendering replay
+== [%d/%d %d%%] Renderowanie powtórki
+
+[]
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (mapa: %s, czas: %s)
 
@@ -661,9 +683,6 @@ Add clan name
 Add command
 == Dodaj komendę
 
-Add current cut to the export list
-== Dodaj bieżące przycięcie do listy eksportu
-
 Add debug dummy to server (Debug build only)
 == Dodaj debug dummy do serwera (tylko wersja Debug)
 
@@ -823,6 +842,9 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 Advanced
 == Zaawansowane
 
+Advanced encoding and segmentation
+== Zaawansowane kodowanie i segmentacja
+
 Advanced options
 == Opcje zaawansowane
 
@@ -979,6 +1001,9 @@ Already last
 Also apply to dummy
 == Zastosuj również do manekina
 
+Also save the cut replay (.demo)
+== Zapisz również przyciętą powtórkę (.demo)
+
 Always show
 == Zawsze pokazuj
 
@@ -1011,6 +1036,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == Import zastępuje ustawienia i wiązania, a potem restartuje klienta, więc najpierw wyeksportuj obecną konfigurację.
+
+An output path is unavailable or belongs to a source replay.
+== Ścieżka wyjściowa jest niedostępna lub należy do powtórki źródłowej.
 
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 == Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi się ponownie po zakończeniu.
@@ -1231,6 +1259,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == Zasoby strzałek
 
+Ask for each file
+== Pytaj o każdy plik
+
 Aspect ratio preset
 == Predefiniowany współczynnik proporcji
 
@@ -1248,9 +1279,6 @@ Assets directory
 
 Assets editor
 == Edytor zasobów
-
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== Przypisz klawisze samobójstwo wyłączone i samobójstwo włączone; po wciśnięciu klawisza wyłączania K jest ignorowany do czasu wciśnięcia klawisza włączania.
 
 Assigned group
 == Przypisana grupa
@@ -1471,6 +1499,9 @@ Auto-lock delay (seconds)
 Auto-login after entering Axiom community server
 == Automatyczne logowanie po wejściu na serwer społeczności Axiom
 
+Auto-number
+== Numeruj automatycznie
+
 Auto-record replay when player sets a new personal best time.
 == Automatycznie nagrywaj powtórkę, gdy gracz osiągnie nowy rekord życiowy
 
@@ -1605,6 +1636,9 @@ Average payload
 
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == Średnia %.*f   ↓ %.*f   ↑ %.*f
+
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
 
 Axiom API returned an error
 == API Axiom zwróciło błąd
@@ -1816,6 +1850,12 @@ Base prediction margin
 Basic
 == Podstawowe
 
+Batch export of %d replays
+== Eksport grupowy %d powtórek
+
+Batch render (%d)
+== Renderowanie grupowe (%d)
+
 Be nice.
 == Bądź miły.
 
@@ -1959,9 +1999,6 @@ Block
 
 Block enemy chat
 == Blokuj czat wrogów
-
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== Podczas zwykłej gry blokuje samobójstwo klawiszem K i poleceniem kill. W szybkim treningu pierwszeństwo ma reset ćwiczenia.
 
 Block votes from blacklisted addresses
 == Blokuj głosowania z adresów z czarnej listy
@@ -2194,14 +2231,23 @@ Can't swap with yourself
 Cancel
 == Anuluj
 
+Cancel export
+== Anuluj eksport
+
 Cancel move
 == Anuluj przenoszenie
+
+Cancel replay export?
+== Anulować eksport powtórki?
 
 Cancel translation test
 == Anuluj test tłumaczenia
 
 Cancel your swap request
 == Anuluj swoją prośbę o zamianę
+
+Canceled
+== Anulowano
 
 Candidate files
 == Pliki kandydujące
@@ -2632,6 +2678,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == Wybierz, kiedy zaczyna się nagrywanie i jak nazywane są dema; prędkość odtwarzania i podążanie kamery ustawia się osobno.
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == Wybierz, które części mają tęczę; prędkość i nasycenie dopasuj do upodobań.
 
@@ -2745,9 +2794,6 @@ Clear Changes
 
 Clear chat messages
 == Wyczyść wiadomości czatu
-
-Clear current cut (right click to clear all cuts)
-== Wyczyść bieżące przycięcie (kliknij prawym, aby wyczyścić wszystkie)
 
 Clear current queue
 == Wyczyść bieżącą kolejkę
@@ -2869,14 +2915,8 @@ Client prediction
 Client prediction time is high
 == Czas przewidywania klienta jest wysoki
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== Samobójstwo zainicjowane przez klienta jest wyłączone (klawisz K / polecenie kill zostanie zignorowane)
-
 Client self-kill is disabled (server commands are not affected)
 == Samobójstwo zainicjowane przez klienta jest wyłączone (polecenia serwera nie są objęte)
-
-Client self-kill is enabled
-== Samobójstwo zainicjowane przez klienta jest włączone
 
 Client update rate
 == Częstotliwość aktualizacji klienta
@@ -2889,6 +2929,15 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == Ochrona przed samobójstwem po stronie klienta
+
+Clip %d
+== Klip %d
+
+Clip list
+== Lista klipów
+
+Clips from markers
+== Utwórz klipy ze znaczników
 
 Close
 == Zamknij
@@ -3051,6 +3100,9 @@ Complete snapshots are arriving late or not arriving
 
 Completed
 == Ukończono
+
+Completed files will stay on disk.
+== Ukończone pliki pozostaną na dysku.
 
 Compressor attack time (ms)
 == Czas ataku kompresora (ms)
@@ -3256,6 +3308,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 Confirm quit after game end (minutes, -1 off, 0 always)
 == Potwierdź wyjście po zakończeniu gry (minuty, -1 wyłączone, 0 zawsze)
 
+Confirm with repeated presses
+== Confirm with repeated presses
+
 Conic Bezier
 == Bézier stożkowa
 
@@ -3414,6 +3469,9 @@ Contents
 
 Continue anyway?
 == Mimo to kontynuować?
+
+Continue export
+== Kontynuuj eksport
 
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 == Ciągła krzywizna narożników interfejsu (0 = klasyczny łuk, 100 = maksimum)
@@ -3643,11 +3701,17 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 == Nie udało się zapisać sterowania dotykowego do pliku. Sprawdź konsolę lokalną, aby uzyskać szczegóły.
 
+Could not slice or save the replay.
+== Nie udało się przyciąć lub zapisać powtórki.
+
 Could not stage configuration restore.
 == Nie udało się przygotować plików do przywrócenia konfiguracji.
 
 Could not start the directory migration
 == Nie można rozpocząć przenoszenia katalogu
+
+Could not start the replay export job.
+== Nie udało się rozpocząć eksportu powtórki.
 
 Count
 == Liczba
@@ -3729,9 +3793,6 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == Obecny klan: %s
-
-Current cut is invalid or already added
-== Bieżące przycięcie jest nieprawidłowe lub już dodane
 
 Current dummy tee
 == Bieżący dubler
@@ -3880,17 +3941,8 @@ Customize vote display and interaction
 Custom…
 == Niestandardowy…
 
-Cut interval
-== Interwał przycięcia
-
-Cut length
-== Długość przycięcia
-
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == Punkty cięcia mogą wypadać tylko na klatkach kluczowych. Mniejsze wartości dają więcej punktów cięcia i większe pliki; 0 używa domyślnej wartości kodera.
-
-Cut segments
-== Segmenty przycięcia
 
 Cyber
 == Cybernetyczny
@@ -4258,9 +4310,6 @@ Deleted "%s"
 Demo
 == Demo
 
-Demo cut saved, but its camera path could not be saved
-== Zapisano fragment dema, ale nie udało się zapisać ścieżki kamery
-
 Demo directory
 == Katalog nagrań demo
 
@@ -4411,8 +4460,8 @@ disable
 Disable after picking up other weapons
 == Wyłącz po podniesieniu innej broni
 
-Disable client-initiated self-kill (K key / kill command)
-== Wyłącz samobójstwo inicjowane przez klienta (klawisz K / polecenie kill)
+Disable client-side self-kill protection
+== Disable client-side self-kill protection
 
 Disable clipping
 == Wyłącz przycinanie
@@ -4672,8 +4721,20 @@ Downloading…
 Downscaled (0.78)
 == Pomniejszone (0.78)
 
+Draft
+== Wersja robocza
+
+Draft autosaved
+== Wersja robocza zapisana automatycznie
+
 Draft file is empty
 == Plik roboczy jest pusty
+
+Draft load failed
+== Nie udało się wczytać wersji roboczej
+
+Draft save failed
+== Nie udało się zapisać wersji roboczej
 
 Draft: %d characters · saved as %s
 == Szkic: %d znaków · plik %s
@@ -5020,6 +5081,9 @@ Duplicate
 Duplicate chat shortcut title
 == Ten tytuł skrótu czatu jest już używany
 
+Duplicate clip
+== Powiel klip
+
 Duration
 == Czas trwania
 
@@ -5106,6 +5170,9 @@ Edge margin
 
 Edit
 == Edytuj
+
+Edit (%d clips)
+== Edytuj (%d klipów)
 
 Edit audio pack
 == Edytuj pakiet audio
@@ -5242,6 +5309,9 @@ Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
 == Włącz ochronę przed podszywaniem dla klientów Vanilla 0.6
 
+Enable at least one clip to export.
+== Włącz co najmniej jeden klip do eksportu.
+
 Enable audio output and choose a device
 == Enable audio output and choose a device
 
@@ -5284,8 +5354,8 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == Włącz oszustwa dla bieżącego biegu twojej drużyny, ale nie zdobędziesz rangi
 
-Enable client-initiated self-kill (K key / kill command)
-== Włącz samobójstwo inicjowane przez klienta (klawisz K / polecenie kill)
+Enable clip
+== Włącz klip
 
 Enable collision hitboxes
 == Włącz hitboxy
@@ -5683,8 +5753,8 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoder:
 == Koder:
 
-End (s)
-== Koniec (s)
+Encoding format
+== Format kodowania
 
 End bounce
 == Odbicie na krawędzi
@@ -5977,20 +6047,32 @@ EXPLORER
 Export
 == Eksportuj
 
+Export %d replays
+== Eksportuj %d powtórek
+
+Export (%d clips)
+== Eksportuj (%d klipów)
+
+Export camera path
+== Eksportuj ścieżkę kamery
+
+Export clips separately
+== Eksportuj klipy osobno
+
 Export configuration package
 == Eksportuj pakiet konfiguracji
-
-Export cut as a separate demo
-== Eksportuj przycięcie jako osobne demo
-
-Export demo cut
-== Eksportuj przycięcie demo
 
 Export failed
 == Eksport nie powiódł się
 
 Export failed. Could not compose %d edited slot(s).
 == Eksport nie powiódł się. Nie można złożyć %d edytowanych slotów.
+
+Export full replay
+== Eksportuj całą powtórkę
+
+Export in progress
+== Eksport w toku
 
 Export name contains invalid characters.
 == Nazwa eksportu zawiera niedozwolone znaki.
@@ -6000,9 +6082,6 @@ Export output height in pixels (0 = follow window render size; smaller than wind
 
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 == Szerokość wyjściowa eksportu w pikselach (0 = zgodnie z rozmiarem renderowania okna; mniejsze niż okno = downscaling z supersamplingu)
-
-Export playback speed. The value snaps to the nearest available speed.
-== Prędkość odtwarzania przy eksporcie. Wartość przyciąga do najbliższej dostępnej prędkości.
 
 Export preset
 == Preset eksportu
@@ -6016,8 +6095,11 @@ Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=ed
 Export range
 == Zakres eksportu
 
-Export range (seconds):
-== Zakres eksportu (sekundy):
+Export replay
+== Eksportuj powtórkę
+
+Export results
+== Wyniki eksportu
 
 Export selected
 == Eksportuj zaznaczone
@@ -6118,9 +6200,6 @@ Failed to download the rank 1 demo
 Failed to export audio pack file.
 == Nie udało się wyeksportować pliku pakietu audio.
 
-Failed to export demo cut
-== Nie udało się wyeksportować przycięcia demo
-
 Failed to export skin files.
 == Nie udało się wyeksportować plików skina.
 
@@ -6199,9 +6278,6 @@ Fast practice
 Fast, lightweight blur with a softer approximation.
 == Szybkie i lekkie rozmycie z łagodniejszym przybliżeniem.
 
-Faster export playback
-== Przyspiesz odtwarzanie eksportu
-
 Faster presets encode quicker but produce larger files
 == Szybsze presety kodują szybciej, ale dają większe pliki
 
@@ -6253,12 +6329,6 @@ Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
 == Plik
 
-File '%s' already exists, do you want to overwrite it?
-== Plik '%s' już istnieje, czy chcesz go nadpisać?
-
-File already exists, do you want to overwrite it?
-== Plik już istnieje, czy chcesz go nadpisać?
-
 File executed on map change/reload to set default server settings
 == Plik wykonywany przy zmianie/przeładowaniu mapy w celu ustawienia domyślnych ustawień serwera
 
@@ -6267,6 +6337,12 @@ File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 
 File information
 == Informacje o pliku
+
+File name
+== Nazwa pliku
+
+File name prefix
+== Prefiks nazwy pliku
 
 File to write the server's port to (used when running a server from the client)
 == Plik do zapisania portu serwera (używany przy uruchamianiu serwera z klienta)
@@ -6282,6 +6358,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == Wypełnij pola poleceń połączenia i dołączania, oddziel kilka poleceń średnikami, a jeśli serwer nie jest jeszcze gotowy, zwiększ opóźnienie.
+
+Fill missing points from replay bounds
+== Uzupełnij brakujące punkty granicami powtórki
 
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == Filtruj po adresie; obsługiwane jest częściowe dopasowanie, np. 127.0.0.1:8303
@@ -6370,6 +6449,9 @@ Finished
 Finished maps
 == Ukończone mapy
 
+Finishing cancellation
+== Kończenie anulowania
+
 Finite border
 == Skończona krawędź
 
@@ -6381,6 +6463,9 @@ First finish
 
 First page in console
 == Pierwsza strona w konsoli
+
+Fit full replay
+== Dopasuj całą powtórkę
 
 Fit view
 == Dopasuj widok
@@ -6408,6 +6493,9 @@ Flag returned
 
 Fluid
 == Płyn
+
+Focus clip
+== Skup na klipie
 
 Folder
 == Folder
@@ -6751,8 +6839,14 @@ Full map listen in same room
 Full quality nameplate count
 == Liczba tabliczek z pełną jakością
 
+Full replay: %s
+== Cała powtórka: %s
+
 Full width
 == Pełna szerokość
+
+Full-length clip
+== Dodaj klip pełnej długości
 
 Full: uses the complete transition everywhere
 == Pełne: wszędzie pełne przejścia
@@ -7654,6 +7748,9 @@ Hue speed
 Humming
 == Nucenie
 
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
+== I / O: początek / koniec    N: nowy    S: podziel    P / Shift+P: podgląd    Alt: bez przyciągania    Shift: precyzyjna pozycja
+
 i = Receive rate
 == i = Szybkość odbioru
 
@@ -7701,6 +7798,9 @@ If lasers can hit you when shot and pull you to bounce origin (0 for all new map
 
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
 == Jeśli pasek zasłania czat, najpierw zmniejsz krycie lub rozmiar czcionki IME; przywróć wygląd IME przywraca ustawienia domyślne.
+
+If the output exists
+== Gdy plik wyjściowy istnieje
 
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 == Jeśli serwer zezwala na przewidywanie zdarzeń, odtwarza przewidziane dźwięki i efekty cząsteczkowe przed odpowiedzią. Jedno uderzenie młotkiem może być słyszalne dwukrotnie.
@@ -8482,8 +8582,8 @@ Laser effect enhancement
 Laser fire
 == Strzał z lasera
 
-Laser glow intensity (0-100)
-== Intensywność poświaty lasera (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == Półprzezroczystość lasera (0=całkowicie przezroczysty, 100=nieprzezroczysty)
@@ -8947,6 +9047,9 @@ Lock team
 Lock the team so other players cannot join directly
 == Zablokuj drużynę, aby inni gracze nie mogli dołączyć bezpośrednio
 
+Lock until protection is off
+== Lock until protection is off
+
 Locked
 == Zablokowane
 
@@ -9253,14 +9356,8 @@ Margin when notification is docked
 Mark demo
 == Oznacz demo
 
-Mark the beginning of a cut (right click to reset)
-== Oznacz początek przycięcia (kliknij prawym, aby zresetować)
-
 Mark the beginning of a demo cut
 == Oznacz początek cięcia dema
-
-Mark the end of a cut (right click to reset)
-== Oznacz koniec przycięcia (kliknij prawym, aby zresetować)
 
 Mark the end of a demo cut
 == Oznacz koniec cięcia dema
@@ -9487,6 +9584,9 @@ Merge consecutive identical echo messages within this window in milliseconds (0 
 Merge consecutive identical player messages within 2 seconds
 == Łącz kolejne identyczne wiadomości gracza w ciągu 2 sekund
 
+Merge into one file
+== Scal w jeden plik
+
 Merges chat messages repeated within a short time into a single line.
 == Scala powtórzone w krótkim czasie wiadomości czatu w jedną linię.
 
@@ -9688,6 +9788,9 @@ Move a friend category to a position
 Move and switch
 == Przenieś i przełącz
 
+Move down
+== W dół
+
 Move down (decrease priority)
 == Przenieś w dół (zmniejsz priorytet)
 
@@ -9705,6 +9808,9 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == Przenieś do kategorii
+
+Move up
+== W górę
 
 Move up (increase match color priority)
 == Przenieś w górę (zwiększ priorytet koloru dopasowania)
@@ -10071,6 +10177,9 @@ New category name
 
 New cfg
 == Nowy cfg
+
+New clip
+== Nowy klip
 
 New features
 == Nowe funkcje
@@ -10672,9 +10781,6 @@ Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == Dotyczy tylko swobodnego oglądania, nie zwykłej gry; wygładzenie 0 przywraca natychmiastową reakcję.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== Blokowane jest tylko samobójstwo wysłane przez twój klient, polecenia serwera nadal działają, więc po przejeździe ponownie naciśnij klawisz wyłączania.
-
 Only save ghost if better than previous record
 == Zapisz ducha tylko jeśli jest lepszy od poprzedniego rekordu
 
@@ -10870,9 +10976,6 @@ Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
 == Opcjonalny klucz API Axiom do punktów tablicy wyników i zapytań o mapy (pozostaw puste dla zapytań anonimowych)
 
-Optional export range in seconds. Leave empty to export the whole demo.
-== Opcjonalny zakres eksportu w sekundach. Pozostaw puste, aby wyeksportować całe demo.
-
 Optional reason (can appear under the name plate)
 == Opcjonalny powód (może pojawić się pod tabliczką z nazwą)
 
@@ -10960,9 +11063,6 @@ Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 == Otwarcie urządzenia wyjściowego nie powiodło się, spróbuj ponownie podłączyć głośniki/słuchawki lub wybrać inne urządzenie wyjściowe
 
-Output file name without extension.
-== Nazwa pliku wyjściowego bez rozszerzenia.
-
 Output resolution
 == Rozdzielczość wyjściowa
 
@@ -10998,6 +11098,12 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == Przegląd
+
+Overwrite
+== Zastąp
+
+Overwrite all
+== Zastąp wszystkie
 
 Own hook line width
 == Szerokość linii własnego haka
@@ -11638,9 +11744,6 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == Nie udało się pobrać czasu gry. Próba zostanie wkrótce ponowiona.
 
-Please add a valid cut first
-== Najpierw dodaj prawidłowe przycięcie
-
 Please balance teams!
 == Proszę zrównoważyć drużyny!
 
@@ -11658,9 +11761,6 @@ Please save your changes before duplicating a button.
 
 Please use %s as friend name
 == Użyj %s jako nazwy znajomego
-
-Please use a different filename
-== Użyj innej nazwy pliku
 
 Please wait…
 == Proszę czekać…
@@ -11851,6 +11951,9 @@ Preparing chat export: %d%%
 Preparing demo playback
 == Przygotowywanie odtwarzania dema
 
+Preparing video segment
+== Przygotowywanie segmentu filmu
+
 Present mode
 == Tryb prezentacji
 
@@ -11880,6 +11983,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Naciśnij F2, zaloguj się i użyj: change_map map_name
+
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
 
 Pressed hammer icon color
 == Kolor ikony przytrzymanego młota
@@ -11914,6 +12020,12 @@ Pressed: Nothing hookable
 Pressed: Something hookable
 == Po wciśnięciu: Coś do zahaczenia
 
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
+
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == Ponowne naciśnięcie klawisza wychodzi z podziału, a oba Tee wracają do drużyny ustawionej w opcji drużyny przy wyjściu z podziału solo.
 
@@ -11938,11 +12050,14 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == Widoczność przycisku podglądu podczas edycji.
 
-Preview cut (P)
-== Podgląd fragmentu (P)
+Preview clip
+== Podgląd klipu
 
 Preview dummy nameplate
 == Podgląd tabliczki kukły
+
+Preview enabled clips (Shift+P)
+== Podgląd włączonych klipów (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == Podgląd nie powiódł się. Sprawdź obraz i logo, a następnie spróbuj ponownie.
@@ -12181,8 +12296,20 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == Nadpisanie profilu ProRes: -1=auto (4444 dla 4:4:4, w innym wypadku HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == Chroń nazwy i skórki podczas streamowania
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == Opóźnienie zwolnienia PTT (ms)
@@ -12207,6 +12334,9 @@ Publish this draft to the news feed
 
 Published
 == Opublikowano
+
+Publishing video
+== Zapisywanie pliku wideo
 
 Publishing…
 == Publikowanie…
@@ -12676,9 +12806,6 @@ Record demo
 Record to a file
 == Nagraj do pliku
 
-Recorded frame rate; higher is smoother and larger
-== Klatkaż nagrania; wyższy jest płynniejszy i większy
-
 Recorder FPS
 == FPS nagrywania
 
@@ -12976,17 +13103,8 @@ Render all custom colored feet as white feet skin
 Render all feet as solid white base
 == Renderuj wszystkie stopy jako jednolity biały kolor
 
-Render complete
-== Renderowanie zakończone
-
 Render crosshair in free spectate mode
 == Renderuj celownik w trybie wolnej obserwacji
-
-Render cut to video
-== Renderuj przycięcie do wideo
-
-Render demo
-== Renderuj demo
 
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 == Renderuj tylko demo: ukryj HUD, czat i informacje widza podczas eksportu
@@ -13102,6 +13220,9 @@ Replaces or hides chat lines that match words on your own list before they are s
 Replay
 == Powtórka
 
+Replay (.demo)
+== Powtórka (.demo)
+
 Replay a saved practice ghost group in demo-style view mode
 == Odtwórz zapisaną grupę duchów ćwiczeń w trybie podglądu typu demo
 
@@ -13122,6 +13243,9 @@ Replay list: loading ...
 
 Replay list: not loaded yet
 == Lista nagrań: jeszcze nie wczytana
+
+Replay saved, camera path failed
+== Powtórka zapisana, eksport ścieżki kamery nie powiódł się
 
 Replays directory
 == Katalog nagrań
@@ -13374,6 +13498,9 @@ Review and edit custom key bindings
 
 Review and reset changed configuration values
 == Review and reset changed configuration values
+
+Review existing files
+== Sprawdź istniejące pliki
 
 Reviews configuration values that differ from their defaults and resets them.
 == Przegląda wartości konfiguracji różne od domyślnych i przywraca je.
@@ -13647,6 +13774,9 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == Plik zapisów
+
+Saving draft
+== Zapisywanie wersji roboczej
 
 Saving…
 == Zapisywanie…
@@ -13975,8 +14105,17 @@ Self-kill off
 Self-kill on
 == Włącz samobójstwo
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == Ochrona przed samobójstwem włączona automatycznie
+
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == Wyślij i odbierz
@@ -14194,8 +14333,14 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == Ustaw tryb pełnoekranowy: 0=wyłączony, 1=ekskluzywny, 2=pełny pulpit, 3=okienkowy pełnoekranowy
 
+Set in point
+== Ustaw punkt wejścia
+
 Set microphone mute state (0=on, 1=mute)
 == Ustaw stan wyciszenia mikrofonu (0=włączony, 1=wyciszony)
+
+Set out point
+== Ustaw punkt wyjścia
 
 Set practice respawn point
 == Ustaw punkt odrodzenia ćwiczeń
@@ -14205,6 +14350,9 @@ Set server to singleplayer mode (no player interaction, must be set before loadi
 
 Set team for a player (spectators = -1, game = 0)
 == Ustaw drużynę dla gracza (obserwatorzy = -1, gra = 0)
+
+Set the missing clip points before exporting.
+== Ustaw brakujące punkty klipów przed eksportem.
 
 Set timeout protection code s
 == Ustaw kod ochrony przed timeoutem s
@@ -15691,6 +15839,15 @@ Skin: %s
 Skins directory
 == Katalog skinów
 
+Skip
+== Pomiń
+
+Skip clip
+== Pomiń klip
+
+Skip existing files
+== Pomiń istniejące pliki
+
 Skip render frames if waiting for previous frame during update cycle
 == Pomiń klatki renderowania, jeśli oczekiwanie na poprzednią klatkę podczas cyklu aktualizacji
 
@@ -15709,6 +15866,9 @@ Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
 == Pomiń samouczek
 
+Skipped
+== Pominięto
+
 Slide left
 == Przesuń w lewo
 
@@ -15720,9 +15880,6 @@ Slow down the demo
 
 Slower +%s
 == Wolniej +%s
-
-Slower export playback
-== Zwalniaj odtwarzanie eksportu
 
 Slower than personal best
 == Wolniej niż rekord osobisty
@@ -16012,6 +16169,9 @@ Sphere
 Spin pop
 == Obrót z wyskokiem
 
+Split at playhead
+== Podziel w pozycji głowicy
+
 Split main and dummy into different teams for solo-run sync
 == Rozdziela główną postać i dummy do różnych drużyn w celu synchronizacji biegów solo
 
@@ -16105,9 +16265,6 @@ Stardust: Constellation
 Start
 == Start
 
-Start (s)
-== Początek (s)
-
 Start and connect to local server
 == Uruchom i połącz z lokalnym serwerem
 
@@ -16116,6 +16273,9 @@ Start at a random queue position on every map join
 
 Start dummy skin queue from a random position when entering a map
 == Rozpoczynaj kolejkę skórek Dummy od losowej pozycji przy wejściu na mapę
+
+Start export
+== Rozpocznij eksport
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == Zacznij od wartości domyślnej: nieco ją zwiększ, jeśli inni gracze wyglądają na skaczących, i zmniejsz, jeśli wydaje ci się, że zostajesz z tyłu.
@@ -16152,9 +16312,6 @@ Start recording the fast-practice line, or resume after a pause. Recording is al
 
 Start skin queue from a random position when entering a map
 == Rozpoczynaj kolejkę skórek od losowej pozycji przy wejściu na mapę
-
-Start the export paused
-== Rozpocznij eksport wstrzymany
 
 Statboard
 == Tablica statystyk
@@ -16260,9 +16417,6 @@ Stop practice
 
 Stop preview
 == Zatrzymaj podgląd
-
-Stop preview (P)
-== Zatrzymaj podgląd (P)
 
 Stop record
 == Zatrzymaj nagrywanie
@@ -16963,6 +17117,9 @@ The audio device couldn't be initialised.
 The auth level you need to tele others
 == Poziom uprawnień wymagany do teleportowania innych graczy
 
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+
 The bind menu is full.
 == Menu bindów jest pełne.
 
@@ -17373,6 +17530,9 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == Czas oczekiwania przed obsługą nieaktywnych graczy (w minutach)
+
+Timeline
+== Oś czasu
 
 Timeout code to use for dummy
 == Kod limitu czasu do użycia dla kukły
@@ -17947,9 +18107,6 @@ Tutorial
 Twinkle strength
 == Siła migotania
 
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Dwa klawisze blokujące lub zezwalające na samobójstwo klawiszem K, aby przypadkowe naciśnięcie nie kończyło przejazdu.
-
 Type
 == Typ
 
@@ -18436,6 +18593,9 @@ Use current skin and colors
 Use custom chat bubble colors
 == Użyj własnych kolorów dymków czatu
 
+Use custom clip names
+== Użyj własnych nazw klipów
+
 Use custom colors
 == Użyj własnych kolorów
 
@@ -18471,6 +18631,9 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == Użyj trybu wysokiej przepustowości (podwaja przepustowość serwera, tylko LAN)
+
+Use I and O to mark a clip, or add the full replay.
+== Zaznacz klip klawiszami I i O lub dodaj całą powtórkę.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == Użyj klawisza k, aby zabić (zrestartować), q, aby wstrzymać i obserwować innych graczy. Zobacz ustawienia, aby poznać inne przypisania klawiszy.
@@ -18652,6 +18815,9 @@ Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
 == Bardzo grube obramowania rozmazują tekst; trzymaj się wartości domyślnych.
 
+Video (MP4 / MOV / MKV)
+== Plik wideo (MP4 / MOV / MKV)
+
 Video Background
 == Tło wideo
 
@@ -18667,20 +18833,8 @@ Video encoding
 Video export
 == Eksport wideo
 
-Video name
-== Nazwa wideo
-
-Video name:
-== Nazwa wideo:
-
 Video quality CRF
 == Jakość wideo (CRF)
-
-Video rendering is unavailable during online replay.
-== Renderowanie wideo jest niedostępne podczas powtórki online.
-
-Video was saved to '%s'
-== Wideo zostało zapisane jako '%s'
 
 Videos directory
 == Katalog wideo
@@ -19326,6 +19480,9 @@ Writes a chat message, and optionally sends an emoticon, whenever your tee dies 
 
 Writing item %d failed
 == Zapis elementu %d nie powiódł się
+
+Writing replay files
+== Zapisywanie plików powtórek
 
 Written %d items
 == Zapisano %d elementów
@@ -19987,6 +20144,14 @@ Live
 [Demo player duration]
 %s sec.
 == %s sek.
+
+[Demo workbench]
+Redo
+== Ponów
+
+[Demo workbench]
+Undo
+== Cofnij
 
 [Direct touch input]
 Active action

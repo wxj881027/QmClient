@@ -76,14 +76,23 @@
 %d / %d maps
 == %d / %d マップ
 
+%d enabled clips · %s
+== 有効なクリップ %d 件 · %s
+
 %d entries
 == %d 件
+
+%d files still need a decision.
+== 確認待ちのファイルが %d 件あります。
 
 %d items selected
 == %d 個のアイテムが選択されました
 
-%d more cut segments
-== さらに %d 個のカットセグメント
+%d more outputs
+== ほか %d 件の出力
+
+%d of %d outputs processed
+== %d/%d 件の出力を処理済み
 
 %d of %d server
 == %d/%d サーバー
@@ -103,6 +112,9 @@
 %d points
 == %d ポイント
 
+%d saved · %d failed · %d skipped or canceled
+== 保存 %d 件 · 失敗 %d 件 · スキップまたは中止 %d 件
+
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 == 選択された %d 個のアイテムは削除されましたが、%d 個のアイテムは削除できませんでした。最初に失敗したアイテムは「%s」です。
 
@@ -114,6 +126,9 @@
 
 %d. %s | main: %s | dummy: %s
 == %d. %s | メイン：%s | ダミー：%s
+
+%d/%d clips enabled · %s
+== 有効なクリップ %d/%d 件 · %s
 
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
@@ -138,6 +153,9 @@
 
 %s (/%s %s)
 == %s（/%s %s）
+
+%s (draft)
+== %s（下書き）
 
 %s and %s have swapped
 == %s と %s が交換しました
@@ -416,6 +434,10 @@
 == ?!押しっぱなし!?
 
 []
+[%d/%d %d%%] Rendering replay
+== [%d/%d %d%%] リプレイをレンダリング中
+
+[]
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s（マップ: %s、時間: %s）
 
@@ -661,9 +683,6 @@ Add clan name
 Add command
 == コマンドを追加
 
-Add current cut to the export list
-== 現在のカットをエクスポートリストに追加
-
 Add debug dummy to server (Debug build only)
 == サーバーにデバッグダミーを追加（Debug ビルドのみ）
 
@@ -823,6 +842,9 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 Advanced
 == 詳細設定
 
+Advanced encoding and segmentation
+== 詳細なエンコードと分割設定
+
 Advanced options
 == 詳細オプション
 
@@ -979,6 +1001,9 @@ Already last
 Also apply to dummy
 == ダミーにも適用する
 
+Also save the cut replay (.demo)
+== カット済みリプレイも保存（.demo）
+
 Always show
 == 常に表示
 
@@ -1011,6 +1036,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 読み込むと設定とバインドが置き換わり、その後クライアントが再起動します。先に今の設定を書き出しておきましょう。
+
+An output path is unavailable or belongs to a source replay.
+== 出力先を使用できないか、元のリプレイと重複しています。
 
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 == 更新の準備ができています。今すぐ終了するとインストールされ、完了後にクライアントが自動的に再起動します。
@@ -1231,6 +1259,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 矢印アセット
 
+Ask for each file
+== ファイルごとに確認
+
 Aspect ratio preset
 == アスペクト比プリセット
 
@@ -1248,9 +1279,6 @@ Assets directory
 
 Assets editor
 == アセットエディタ
-
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== 自殺禁止と自殺許可の2つを割り当てます。禁止キーを押した後は、許可キーを押すまでKは無視されます。
 
 Assigned group
 == 割り当て先グループ
@@ -1471,6 +1499,9 @@ Auto-lock delay (seconds)
 Auto-login after entering Axiom community server
 == Axiom コミュニティサーバー参加時に自動ログイン
 
+Auto-number
+== 自動で連番を付ける
+
 Auto-record replay when player sets a new personal best time.
 == 自己ベストタイムを更新したときにリプレイを自動録画
 
@@ -1605,6 +1636,9 @@ Average payload
 
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == 平均 %.*f   ↓ %.*f   ↑ %.*f
+
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
 
 Axiom API returned an error
 == Axiom API がエラーを返しました
@@ -1816,6 +1850,12 @@ Base prediction margin
 Basic
 == 基本
 
+Batch export of %d replays
+== リプレイ %d 件を一括出力
+
+Batch render (%d)
+== 一括レンダリング（%d 件）
+
 Be nice.
 == 仲良くしましょう。
 
@@ -1959,9 +1999,6 @@ Block
 
 Block enemy chat
 == 敵対プレイヤーのチャットをブロック
-
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== 通常のプレイでは K キーと kill コマンドによる自滅を防ぎます。高速練習モードでは練習のリセットが優先されます。
 
 Block votes from blacklisted addresses
 == ブラックリストのアドレスからの投票をブロック
@@ -2194,14 +2231,23 @@ Can't swap with yourself
 Cancel
 == キャンセル
 
+Cancel export
+== 出力を中止
+
 Cancel move
 == 移動をキャンセル
+
+Cancel replay export?
+== リプレイの出力を中止しますか？
 
 Cancel translation test
 == 翻訳テストをキャンセル
 
 Cancel your swap request
 == 交換リクエストをキャンセル
+
+Canceled
+== 中止済み
 
 Candidate files
 == 候補ファイル
@@ -2632,6 +2678,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == 録画を始めるタイミングとデモの命名方法を選びます。再生速度とカメラ追従は別項目です。
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 虹色を適用する部分を選び、速度と彩度を好みに合わせて調整します。
 
@@ -2745,9 +2794,6 @@ Clear Changes
 
 Clear chat messages
 == チャットメッセージをクリア
-
-Clear current cut (right click to clear all cuts)
-== 現在のカットをクリア（右クリックですべてのカットをクリア）
 
 Clear current queue
 == 現在のキューをクリア
@@ -2869,14 +2915,8 @@ Client prediction
 Client prediction time is high
 == クライアントの予測時間が長い
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== クライアントの自殺は無効になりました（K キー / kill コマンドは無視されます）
-
 Client self-kill is disabled (server commands are not affected)
 == クライアントの自殺は無効になっています（サーバーのコマンドは影響を受けません）
-
-Client self-kill is enabled
-== クライアントの自殺は有効になりました
 
 Client update rate
 == クライアント更新レート
@@ -2889,6 +2929,15 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == クライアント側自殺保護
+
+Clip %d
+== クリップ %d
+
+Clip list
+== クリップ一覧
+
+Clips from markers
+== マーカーからクリップを作成
 
 Close
 == 閉じる
@@ -3051,6 +3100,9 @@ Complete snapshots are arriving late or not arriving
 
 Completed
 == 完了
+
+Completed files will stay on disk.
+== 出力済みのファイルはディスクに残ります。
 
 Compressor attack time (ms)
 == コンプレッサーのアタックタイム（ミリ秒）
@@ -3256,6 +3308,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 Confirm quit after game end (minutes, -1 off, 0 always)
 == ゲーム終了後の終了確認（分、-1 でオフ、0 で常時）
 
+Confirm with repeated presses
+== Confirm with repeated presses
+
 Conic Bezier
 == 円錐ベジェ
 
@@ -3414,6 +3469,9 @@ Contents
 
 Continue anyway?
 == それでも続行しますか？
+
+Continue export
+== 出力を続ける
 
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 == UI の角の連続曲率（0 = クラシック円弧、100 = 最強）
@@ -3643,11 +3701,17 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 == タッチコントロールをファイルに保存できませんでした。詳細はローカルコンソールを確認してください。
 
+Could not slice or save the replay.
+== リプレイをカットまたは保存できませんでした。
+
 Could not stage configuration restore.
 == 設定復元用のファイルを準備できませんでした。
 
 Could not start the directory migration
 == ディレクトリの移動を開始できませんでした
+
+Could not start the replay export job.
+== リプレイの出力を開始できませんでした。
 
 Count
 == 人数
@@ -3729,9 +3793,6 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == 現在のクラン：%s
-
-Current cut is invalid or already added
-== 現在のカットは無効か、すでに追加されています
 
 Current dummy tee
 == 現在のダミー
@@ -3880,17 +3941,8 @@ Customize vote display and interaction
 Custom…
 == カスタム…
 
-Cut interval
-== カット間隔
-
-Cut length
-== カット長
-
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == カット位置はキーフレーム上のみ指定できます。小さい値ほどカット位置が増え、ファイルも大きくなります。0 はエンコーダーの既定値です。
-
-Cut segments
-== カットセグメント
 
 Cyber
 == サイバー
@@ -4258,9 +4310,6 @@ Deleted "%s"
 Demo
 == デモ
 
-Demo cut saved, but its camera path could not be saved
-== 切り出したデモは保存されましたが、カメラパスを保存できませんでした
-
 Demo directory
 == デモの保存先
 
@@ -4411,8 +4460,8 @@ disable
 Disable after picking up other weapons
 == 他の武器を拾ったら無効化
 
-Disable client-initiated self-kill (K key / kill command)
-== クライアント発の自殺を無効化（Kキー / killコマンド）
+Disable client-side self-kill protection
+== Disable client-side self-kill protection
 
 Disable clipping
 == クリッピングを無効化
@@ -4672,8 +4721,20 @@ Downloading…
 Downscaled (0.78)
 == ダウンスケール (0.78)
 
+Draft
+== 下書き
+
+Draft autosaved
+== 下書きを自動保存しました
+
 Draft file is empty
 == 下書きファイルが空です
+
+Draft load failed
+== 下書きの読み込みに失敗しました
+
+Draft save failed
+== 下書きの保存に失敗しました
 
 Draft: %d characters · saved as %s
 == 下書き: %d 文字 · ファイル %s
@@ -5020,6 +5081,9 @@ Duplicate
 Duplicate chat shortcut title
 == チャットショートカットのタイトルが重複しています
 
+Duplicate clip
+== クリップを複製
+
 Duration
 == 持続時間
 
@@ -5106,6 +5170,9 @@ Edge margin
 
 Edit
 == 編集
+
+Edit (%d clips)
+== 編集（クリップ %d 件）
 
 Edit audio pack
 == オーディオパックを編集
@@ -5242,6 +5309,9 @@ Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
 == バニラ 0.6 クライアントのなりすまし防止を有効化
 
+Enable at least one clip to export.
+== 出力するクリップを少なくとも 1 件有効にしてください。
+
 Enable audio output and choose a device
 == Enable audio output and choose a device
 
@@ -5284,8 +5354,8 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == 現在のチームのランでチートを有効にしますが、ランクは獲得できません
 
-Enable client-initiated self-kill (K key / kill command)
-== クライアント発の自殺を有効化（Kキー / killコマンド）
+Enable clip
+== クリップを有効にする
 
 Enable collision hitboxes
 == ヒットボックスを有効化
@@ -5683,8 +5753,8 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoder:
 == エンコーダー:
 
-End (s)
-== 終了 (秒)
+Encoding format
+== エンコード形式
 
 End bounce
 == 端での跳ね返り
@@ -5977,20 +6047,32 @@ EXPLORER
 Export
 == エクスポート
 
+Export %d replays
+== リプレイを %d 件出力
+
+Export (%d clips)
+== 出力（クリップ %d 件）
+
+Export camera path
+== カメラパスを出力
+
+Export clips separately
+== クリップを個別に出力
+
 Export configuration package
 == 設定パッケージをエクスポート
-
-Export cut as a separate demo
-== カットを別のデモとしてエクスポート
-
-Export demo cut
-== デモカットをエクスポート
 
 Export failed
 == エクスポートに失敗しました
 
 Export failed. Could not compose %d edited slot(s).
 == エクスポートに失敗しました。編集済みスロット %d 個を合成できませんでした。
+
+Export full replay
+== リプレイ全体を出力
+
+Export in progress
+== 出力中
 
 Export name contains invalid characters.
 == エクスポート名に無効な文字が含まれています。
@@ -6000,9 +6082,6 @@ Export output height in pixels (0 = follow window render size; smaller than wind
 
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 == 書き出し出力の幅（ピクセル）（0 = ウィンドウのレンダリングサイズに従う。ウィンドウより小さい = 超サンプリングして縮小）
-
-Export playback speed. The value snaps to the nearest available speed.
-== 書き出しの再生速度です。入力値は利用可能な最も近い速度にスナップします。
 
 Export preset
 == 書き出しプリセット
@@ -6016,8 +6095,11 @@ Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=ed
 Export range
 == 書き出し範囲
 
-Export range (seconds):
-== 書き出し範囲 (秒):
+Export replay
+== リプレイを出力
+
+Export results
+== 出力結果
 
 Export selected
 == 選択項目をエクスポート
@@ -6118,9 +6200,6 @@ Failed to download the rank 1 demo
 Failed to export audio pack file.
 == オーディオパックファイルのエクスポートに失敗しました
 
-Failed to export demo cut
-== デモカットのエクスポートに失敗しました
-
 Failed to export skin files.
 == スキンファイルのエクスポートに失敗しました。
 
@@ -6199,9 +6278,6 @@ Fast practice
 Fast, lightweight blur with a softer approximation.
 == 高速で軽量なぼかしで、やや柔らかい近似表現になります。
 
-Faster export playback
-== 書き出しの再生を速くする
-
 Faster presets encode quicker but produce larger files
 == 速いプリセットはエンコードが速くなりますが、ファイルは大きくなります
 
@@ -6253,12 +6329,6 @@ Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
 == ファイル
 
-File '%s' already exists, do you want to overwrite it?
-== ファイル「%s」は既に存在します、上書きしますか？
-
-File already exists, do you want to overwrite it?
-== ファイルは既に存在します。上書きしますか？
-
 File executed on map change/reload to set default server settings
 == マップ変更/リロード時に実行され、デフォルトのサーバー設定を設定するファイル
 
@@ -6267,6 +6337,12 @@ File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 
 File information
 == ファイル情報
+
+File name
+== ファイル名
+
+File name prefix
+== ファイル名の接頭辞
 
 File to write the server's port to (used when running a server from the client)
 == サーバーのポートを書き込むファイル（クライアントからサーバーを起動するときに使用）
@@ -6282,6 +6358,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 接続コマンドと参加コマンドの欄を入力し、複数のコマンドはセミコロンで区切ります。サーバーの準備ができていないときは遅延を増やしてください。
+
+Fill missing points from replay bounds
+== 未設定の編集点をリプレイの端で補う
 
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == アドレスで絞り込みます。部分一致に対応。例: 127.0.0.1:8303
@@ -6370,6 +6449,9 @@ Finished
 Finished maps
 == クリアしたマップ数
 
+Finishing cancellation
+== 中止処理中
+
 Finite border
 == 有限境界
 
@@ -6381,6 +6463,9 @@ First finish
 
 First page in console
 == コンソールの最初のページ
+
+Fit full replay
+== リプレイ全体を表示
 
 Fit view
 == 全体を収める
@@ -6408,6 +6493,9 @@ Flag returned
 
 Fluid
 == 流体
+
+Focus clip
+== クリップにズーム
 
 Folder
 == フォルダ
@@ -6751,8 +6839,14 @@ Full map listen in same room
 Full quality nameplate count
 == フル品質を保つネームプレート数
 
+Full replay: %s
+== リプレイ全体: %s
+
 Full width
 == 全幅
+
+Full-length clip
+== 全長クリップを追加
 
 Full: uses the complete transition everywhere
 == フル：すべてのトランジションを完全に再生
@@ -7654,6 +7748,9 @@ Hue speed
 Humming
 == 口ずさむ
 
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
+== I / O: 開始・終了    N: 新規    S: 分割    P / Shift+P: プレビュー    Alt: スナップ解除    Shift: 微調整
+
 i = Receive rate
 == i = 受信レート
 
@@ -7701,6 +7798,9 @@ If lasers can hit you when shot and pull you to bounce origin (0 for all new map
 
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
 == バーがチャットを覆うなら、まず不透明度か IME のフォントサイズを下げてください。IME の外観をリセットで既定に戻ります。
+
+If the output exists
+== 同名の出力がある場合
 
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 == サーバーがイベント予測を許可している場合、応答を待たずに予測した音とパーティクルを再生します。ハンマーの打撃音が二重に鳴ることがあります。
@@ -8482,8 +8582,8 @@ Laser effect enhancement
 Laser fire
 == レーザー発射
 
-Laser glow intensity (0-100)
-== レーザーのグロー強度 (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == レーザーの半透明度 (0=完全透明, 100=不透明)
@@ -8947,6 +9047,9 @@ Lock team
 Lock the team so other players cannot join directly
 == チームをロックして他のプレイヤーが直接参加できないようにする
 
+Lock until protection is off
+== Lock until protection is off
+
 Locked
 == ロック済み
 
@@ -9253,14 +9356,8 @@ Margin when notification is docked
 Mark demo
 == デモをマーク
 
-Mark the beginning of a cut (right click to reset)
-== カットの開始をマーク（右クリックでリセット）
-
 Mark the beginning of a demo cut
 == デモカットの開始をマーク
-
-Mark the end of a cut (right click to reset)
-== カットの終了をマーク（右クリックでリセット）
 
 Mark the end of a demo cut
 == デモカットの終了をマーク
@@ -9487,6 +9584,9 @@ Merge consecutive identical echo messages within this window in milliseconds (0 
 Merge consecutive identical player messages within 2 seconds
 == 2 秒以内に連続した同一プレイヤーの同じメッセージを統合
 
+Merge into one file
+== 1 つのファイルに結合
+
 Merges chat messages repeated within a short time into a single line.
 == 短時間に繰り返されたチャットメッセージを1行にまとめます。
 
@@ -9688,6 +9788,9 @@ Move a friend category to a position
 Move and switch
 == 移動して切り替え
 
+Move down
+== 下へ移動
+
 Move down (decrease priority)
 == 下へ移動（優先度を下げる）
 
@@ -9705,6 +9808,9 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == カテゴリに移動
+
+Move up
+== 上へ移動
 
 Move up (increase match color priority)
 == 上へ移動（マッチ色の優先度を上げる）
@@ -10071,6 +10177,9 @@ New category name
 
 New cfg
 == 新規 cfg
+
+New clip
+== 新規クリップ
 
 New features
 == 新機能
@@ -10672,9 +10781,6 @@ Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 影響するのは自由観戦だけで、通常のプレイは変わりません。映画的平滑度を 0 にすると即時反応に戻ります。
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== ブロックされるのは自分のクライアントが送る自殺だけで、サーバーからのコマンドは有効なままです。走り終えたら禁止キーをもう一度押しておきましょう。
-
 Only save ghost if better than previous record
 == 以前の記録より良い場合のみゴーストを保存
 
@@ -10870,9 +10976,6 @@ Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
 == スコアボードのポイントとマップ検索用の Axiom API キー（任意、匿名検索なら空欄）
 
-Optional export range in seconds. Leave empty to export the whole demo.
-== 省略可能な書き出し範囲（秒）。空欄ならデモ全体を書き出します。
-
 Optional reason (can appear under the name plate)
 == 任意の理由（ネームプレートの下に表示可能）
 
@@ -10960,9 +11063,6 @@ Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 == 出力デバイスのオープンに失敗しました。スピーカー/ヘッドフォンを再接続するか、出力デバイスを再選択してください
 
-Output file name without extension.
-== 拡張子を除いた出力ファイル名です。
-
 Output resolution
 == 出力解像度
 
@@ -10998,6 +11098,12 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == 概要
+
+Overwrite
+== 上書き
+
+Overwrite all
+== すべて上書き
 
 Own hook line width
 == 自分のフックラインの幅
@@ -11638,9 +11744,6 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == プレイ時間の取得に失敗しました。まもなく再試行します。
 
-Please add a valid cut first
-== 有効なカットを先に追加してください
-
 Please balance teams!
 == チームのバランスを取ってください！
 
@@ -11658,9 +11761,6 @@ Please save your changes before duplicating a button.
 
 Please use %s as friend name
 == フレンド名として %s を使用してください
-
-Please use a different filename
-== 別のファイル名を使用してください
 
 Please wait…
 == お待ちください…
@@ -11851,6 +11951,9 @@ Preparing chat export: %d%%
 Preparing demo playback
 == デモ再生を準備中
 
+Preparing video segment
+== 動画セグメントを準備中
+
 Present mode
 == 表示モード
 
@@ -11880,6 +11983,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2 を押してログイン後、change_map map_name を実行します
+
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
 
 Pressed hammer icon color
 == ハンマー押下時のアイコン色
@@ -11914,6 +12020,12 @@ Pressed: Nothing hookable
 Pressed: Something hookable
 == 押下時：フック可能なもの
 
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
+
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == もう一度キーを押すと分割を解除し、両方の Tee はソロ分割終了時のチーム設定で選んだチームに戻ります。
 
@@ -11938,11 +12050,14 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == エディターがアクティブな間、ボタンの表示状態をプレビューします。
 
-Preview cut (P)
-== カットをプレビュー (P)
+Preview clip
+== クリップをプレビュー
 
 Preview dummy nameplate
 == ダミーのネームプレートをプレビュー
+
+Preview enabled clips (Shift+P)
+== 有効なクリップを連続プレビュー（Shift+P）
 
 Preview failed. Check the image and Logo, then retry.
 == プレビューに失敗しました。画像とロゴを確認して再試行してください。
@@ -12181,8 +12296,20 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == ProRes プロファイル上書き: -1=自動（4:4:4 は 4444、その他は HQ）、0=Proxy、1=LT、2=422、3=HQ、4=4444、5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == 配信時に名前とスキンを保護
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == PTT 解放遅延（ミリ秒）
@@ -12207,6 +12334,9 @@ Publish this draft to the news feed
 
 Published
 == 公開しました
+
+Publishing video
+== 動画ファイルを保存中
 
 Publishing…
 == 公開中…
@@ -12676,9 +12806,6 @@ Record demo
 Record to a file
 == ファイルに記録
 
-Recorded frame rate; higher is smoother and larger
-== 録画フレームレート。高いほど滑らかでファイルも大きくなります
-
 Recorder FPS
 == 録画フレームレート
 
@@ -12976,17 +13103,8 @@ Render all custom colored feet as white feet skin
 Render all feet as solid white base
 == すべての足を無地の白ベースでレンダリング
 
-Render complete
-== レンダリング完了
-
 Render crosshair in free spectate mode
 == フリースペクテートモードでクロスヘアをレンダリング
-
-Render cut to video
-== カットを動画にレンダリング
-
-Render demo
-== デモをレンダリング
 
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 == デモのみを書き出す：書き出し中は HUD、チャット、観戦情報を非表示にします
@@ -13102,6 +13220,9 @@ Replaces or hides chat lines that match words on your own list before they are s
 Replay
 == リプレイ
 
+Replay (.demo)
+== リプレイ（.demo）
+
 Replay a saved practice ghost group in demo-style view mode
 == 保存済みの練習ゴーストグループをデモ風の表示モードで再生
 
@@ -13122,6 +13243,9 @@ Replay list: loading ...
 
 Replay list: not loaded yet
 == リプレイ一覧：未読み込み
+
+Replay saved, camera path failed
+== リプレイは保存しましたが、カメラパスの出力に失敗しました
 
 Replays directory
 == リプレイフォルダ
@@ -13374,6 +13498,9 @@ Review and edit custom key bindings
 
 Review and reset changed configuration values
 == Review and reset changed configuration values
+
+Review existing files
+== 同名ファイルを確認
 
 Reviews configuration values that differ from their defaults and resets them.
 == 既定値と異なる設定値を確認し、リセットできます。
@@ -13647,6 +13774,9 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == ファイルを保存
+
+Saving draft
+== 下書きを保存中
 
 Saving…
 == 保存中…
@@ -13975,8 +14105,17 @@ Self-kill off
 Self-kill on
 == 自殺を有効化
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == 自殺保護が自動で有効になりました
+
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == 送受信
@@ -14194,8 +14333,14 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == フルスクリーンモードを設定：0=オフ、1=排他、2=デスクトップ、3=ウィンドウフルスクリーン
 
+Set in point
+== 開始点を設定
+
 Set microphone mute state (0=on, 1=mute)
 == マイクのミュート状態を設定（0=オン、1=ミュート）
+
+Set out point
+== 終了点を設定
 
 Set practice respawn point
 == 練習用リスポーン地点を設定
@@ -14205,6 +14350,9 @@ Set server to singleplayer mode (no player interaction, must be set before loadi
 
 Set team for a player (spectators = -1, game = 0)
 == プレイヤーのチームを設定（観戦 = -1、ゲーム = 0）
+
+Set the missing clip points before exporting.
+== 出力前に未設定の編集点を指定してください。
 
 Set timeout protection code s
 == タイムアウト保護コード s を設定
@@ -15691,6 +15839,15 @@ Skin: %s
 Skins directory
 == スキンディレクトリ
 
+Skip
+== スキップ
+
+Skip clip
+== クリップをスキップ
+
+Skip existing files
+== 既存のファイルをスキップ
+
 Skip render frames if waiting for previous frame during update cycle
 == 更新サイクル中に前のフレームを待つ場合、レンダリングフレームをスキップ
 
@@ -15709,6 +15866,9 @@ Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
 == チュートリアルをスキップ
 
+Skipped
+== スキップ済み
+
 Slide left
 == 左スライド
 
@@ -15720,9 +15880,6 @@ Slow down the demo
 
 Slower +%s
 == 自己ベストより遅い +%s
-
-Slower export playback
-== 書き出しの再生を遅くする
 
 Slower than personal best
 == 自己ベストより遅い
@@ -16012,6 +16169,9 @@ Sphere
 Spin pop
 == スピンポップ
 
+Split at playhead
+== 再生ヘッド位置で分割
+
 Split main and dummy into different teams for solo-run sync
 == 本体と分身を別々のチームに入れ、solo ランの開始を同期します（team-0 で同期しにくいマップ向け）
 
@@ -16105,9 +16265,6 @@ Stardust: Constellation
 Start
 == スタート
 
-Start (s)
-== 開始 (秒)
-
 Start and connect to local server
 == ローカルサーバーを起動して接続
 
@@ -16116,6 +16273,9 @@ Start at a random queue position on every map join
 
 Start dummy skin queue from a random position when entering a map
 == マップ参加時にダミーのスキンキューをランダムな位置から開始
+
+Start export
+== 出力を開始
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == デフォルト値から始め、他のプレイヤーの動きが飛んで見えるなら少し上げ、自分が遅れて見えるなら下げます。
@@ -16152,9 +16312,6 @@ Start recording the fast-practice line, or resume after a pause. Recording is al
 
 Start skin queue from a random position when entering a map
 == マップ参加時にスキンキューをランダムな位置から開始
-
-Start the export paused
-== 書き出しを一時停止状態で開始
 
 Statboard
 == 統計ボード
@@ -16260,9 +16417,6 @@ Stop practice
 
 Stop preview
 == プレビューを停止
-
-Stop preview (P)
-== プレビューを停止 (P)
 
 Stop record
 == 録画を停止
@@ -16963,6 +17117,9 @@ The audio device couldn't be initialised.
 The auth level you need to tele others
 == 他のプレイヤーをテレポートさせるのに必要な権限レベル
 
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+
 The bind menu is full.
 == バインドメニューがいっぱいです。
 
@@ -17373,6 +17530,9 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 非アクティブプレイヤーを処理する前の待機時間（分）
+
+Timeline
+== タイムライン
 
 Timeout code to use for dummy
 == ダミーに使用するタイムアウトコード
@@ -17947,9 +18107,6 @@ Tutorial
 Twinkle strength
 == きらめきの強さ
 
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== Kで自殺できるかどうかを切り替える2つのキーです。走行中の誤爆で落ちるのを防げます。
-
 Type
 == タイプ
 
@@ -18436,6 +18593,9 @@ Use current skin and colors
 Use custom chat bubble colors
 == チャット吹き出しにカスタムカラーを使用
 
+Use custom clip names
+== カスタムクリップ名を使う
+
 Use custom colors
 == カスタムカラーを使用
 
@@ -18471,6 +18631,9 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 高帯域モードを使用（サーバー帯域を 2 倍、LAN のみ）
+
+Use I and O to mark a clip, or add the full replay.
+== I と O でクリップを指定するか、リプレイ全体を追加します。
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K キーで自殺（再スタート）、Q キーで一時停止して他のプレイヤーを観戦します。他のキーバインドは設定で確認してください。
@@ -18652,6 +18815,9 @@ Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
 == 枠線が太すぎると文字がぼやけます。既定値付近に保ってください。
 
+Video (MP4 / MOV / MKV)
+== 動画（MP4 / MOV / MKV）
+
 Video Background
 == ビデオ背景
 
@@ -18667,20 +18833,8 @@ Video encoding
 Video export
 == 動画の書き出し
 
-Video name
-== ビデオ名
-
-Video name:
-== ビデオ名：
-
 Video quality CRF
 == 動画品質 CRF
-
-Video rendering is unavailable during online replay.
-== オンラインリプレイ中は動画を書き出せません。
-
-Video was saved to '%s'
-== ビデオは '%s' に保存されました
 
 Videos directory
 == ビデオディレクトリ
@@ -19326,6 +19480,9 @@ Writes a chat message, and optionally sends an emoticon, whenever your tee dies 
 
 Writing item %d failed
 == アイテム %d の書き込みに失敗しました
+
+Writing replay files
+== リプレイファイルを書き込み中
 
 Written %d items
 == %d 個のアイテムを書き込みました
@@ -19987,6 +20144,14 @@ Live
 [Demo player duration]
 %s sec.
 == %s 秒
+
+[Demo workbench]
+Redo
+== やり直し
+
+[Demo workbench]
+Undo
+== 元に戻す
 
 [Direct touch input]
 Active action

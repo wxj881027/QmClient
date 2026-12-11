@@ -68,12 +68,14 @@ std::unique_ptr<CVideoExportOutput> CVideoExportOutput::PrepareRecording(IStorag
 	return pOutput;
 }
 
-bool CVideoExportOutput::Commit() noexcept
+bool CVideoExportOutput::Commit(bool Replace) noexcept
 {
 	try
 	{
 		// 禁用 Windows 的先删除目标再重试兜底，替换失败必须保留旧文件。
-		if(!m_OwnsTemporary || fs_rename(m_Temporary.c_str(), m_Target.c_str(), false) != 0)
+		if(!m_OwnsTemporary || (Replace ?
+						       fs_rename(m_Temporary.c_str(), m_Target.c_str(), false) :
+						       fs_move_file_no_replace(m_Temporary.c_str(), m_Target.c_str())) != 0)
 			return false;
 	}
 	catch(...)
@@ -171,13 +173,79 @@ CVideoExportTask::CVideoExportTask(const char *pName, const char *pDemoPath, int
 	m_aFingerprint[0] = '\0';
 }
 
+bool CVideoExportTask::ConfigureClips(const SClipVideoExport &Request)
+{
+	const auto &vClips = Request.m_vClips;
+	const bool Separate = Request.m_Mode == EVideoExportMode::SEPARATE_FILES;
+	if(Request.m_vTargets.size() != (Separate ? vClips.size() : 1) || (Separate && vClips.empty()))
+		return false;
+	for(const auto &Target : Request.m_vTargets)
+		if(!str_valid_filename(Target.m_Name.c_str()) || Target.m_Path.empty() || fs_is_relative_path(Target.m_Path.c_str()))
+			return false;
+
+	std::vector<CSegment> vSegments;
+	std::vector<SOutput> vOutputs;
+	if(vClips.empty())
+		vSegments = PlanSegments(m_FirstTick, m_LastTick, m_SegmentSeconds);
+	for(size_t i = 0; i < vClips.size(); ++i)
+	{
+		const auto &Clip = vClips[i];
+		if(Clip.m_StartTick < m_FirstTick || Clip.m_EndTick > m_LastTick || Clip.m_StartTick >= Clip.m_EndTick)
+			return false;
+
+		const int FirstSegment = static_cast<int>(vSegments.size());
+		const auto vParts = PlanSegments(Clip.m_StartTick, Clip.m_EndTick, m_SegmentSeconds);
+		vSegments.insert(vSegments.end(), vParts.begin(), vParts.end());
+		if(Separate)
+			vOutputs.push_back({Request.m_vTargets[i], FirstSegment, static_cast<int>(vSegments.size())});
+	}
+	if(vSegments.empty())
+		return false;
+	if(!Separate)
+		vOutputs.push_back({Request.m_vTargets.front(), 0, static_cast<int>(vSegments.size())});
+
+	m_vSegments = std::move(vSegments);
+	m_vOutputs = std::move(vOutputs);
+	return true;
+}
+
+std::string CVideoExportTask::WorkName() const
+{
+	return ExplicitOutputs() ? std::string(".qm-clip-export/") + m_aFingerprint : m_aName;
+}
+
+int CVideoExportTask::ProgressPercent(int Tick) const
+{
+	int64_t Total = 0;
+	int64_t Completed = 0;
+	for(size_t i = 0; i < m_vSegments.size(); ++i)
+	{
+		const auto &Segment = m_vSegments[i];
+		const int64_t Length = static_cast<int64_t>(Segment.m_EndTick) - Segment.m_StartTick;
+		Total += Length;
+		if(Segment.m_Done)
+			Completed += Length;
+		else if(static_cast<int>(i) == m_CurrentSegment && m_State == EState::RECORDING)
+			Completed += std::clamp(static_cast<int64_t>(Tick) - Segment.m_StartTick, int64_t{0}, Length);
+	}
+	return Total > 0 ? static_cast<int>(Completed * 100 / Total) : 0;
+}
+
 void CVideoExportTask::ComputeFingerprint(uint64_t DemoFileSize, int64_t DemoMtime, const char *pExtraParams)
 {
 	char aInput[2048];
 	str_format(aInput, sizeof(aInput), "%" PRIu64 "|%" PRIi64 "|%s|%d|%dx%d|%d|%d|%d|%d|%d|%d|%s",
 		DemoFileSize, DemoMtime, m_aDemoPath, m_Fps, m_Width, m_Height, m_Crf, m_Preset, m_SegmentSeconds,
 		m_FirstTick, m_LastTick, m_WarmupTicks, pExtraParams != nullptr ? pExtraParams : "");
-	MD5_DIGEST Digest = md5(aInput, str_length(aInput));
+	std::string Input = aInput;
+	if(ExplicitOutputs())
+	{
+		for(const auto &Segment : m_vSegments)
+			Input += "|" + std::to_string(Segment.m_StartTick) + ":" + std::to_string(Segment.m_EndTick);
+		for(const auto &Output : m_vOutputs)
+			Input += "|" + std::to_string(Output.m_EndSegment) + ":" + std::to_string(Output.m_Target.m_Name.size()) + ":" + Output.m_Target.m_Name;
+	}
+	const MD5_DIGEST Digest = md5(Input.data(), Input.size());
 	md5_str(Digest, m_aFingerprint, sizeof(m_aFingerprint));
 }
 
@@ -203,7 +271,7 @@ int CVideoExportTask::NextPendingSegment() const
 
 void CVideoExportTask::SegmentFilename(int SegmentIndex, char *pBuffer, size_t BufferSize) const
 {
-	str_format(pBuffer, BufferSize, "%s_p%03d", m_aName, SegmentIndex + 1);
+	str_format(pBuffer, BufferSize, "%s_p%03d", WorkName().c_str(), SegmentIndex + 1);
 }
 
 void CVideoExportTask::FinalOutputName(char *pBuffer, size_t BufferSize) const
@@ -442,7 +510,7 @@ bool CVideoExportTask::VerifySegmentFile(const char *pPath)
 // 阶段一：以首个片段为基准建立输出流并写入表头；阶段二：逐段拷贝包并平移时间戳。
 // 时间轴：CFR 网格步长已知时按「包序 × 步长」重建 dts（matroska 段首缺 dts 不丢包），
 // pts 保留真实值；步长未知时回退「段首 dts 归零 + 全局累计偏移」。流参数不一致时失败（调用方保留独立片段）。
-bool ConcatVideoFiles(const std::vector<std::string> &vInputs, const char *pOutput, const char *pFormatName, const SVideoExportIo *pIo)
+bool ConcatVideoFiles(const std::vector<std::string> &vInputs, const char *pOutput, const char *pFormatName, const SVideoExportIo *pIo, bool Replace)
 {
 	if(vInputs.empty())
 		return false;
@@ -888,7 +956,7 @@ bool ConcatVideoFiles(const std::vector<std::string> &vInputs, const char *pOutp
 	}
 
 	// 关掉输出后才替换目标文件，保证目标要么是完整的旧成片、要么是完整的新成片。
-	if(!Output.Commit())
+	if(!Output.Commit(Replace))
 	{
 		log_error("video_export", "Could not replace concat output '%s'", pOutput);
 		return false;

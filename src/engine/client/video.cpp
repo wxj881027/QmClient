@@ -102,11 +102,12 @@ void CVideo::Init()
 	av_log_set_callback(AvLogCallback);
 }
 
-CVideo::CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Width, int Height, int64_t LocalStartTime, const char *pName, int OutputWidth, int OutputHeight, const SVideoDisplaySnapshot *pDisplaySnapshot) :
+CVideo::CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Width, int Height, int64_t LocalStartTime, const char *pName, int OutputWidth, int OutputHeight, const SVideoDisplaySnapshot *pDisplaySnapshot, bool Segmented) :
 	m_pGraphics(pGraphics),
 	m_pStorage(pStorage),
 	m_pSound(pSound),
 	m_FrameCapture(Width, Height),
+	m_Segmented(Segmented),
 	m_HasAudio(pSound->IsSoundEnabled() && g_Config.m_ClVideoSndEnable)
 {
 	if(pDisplaySnapshot)
@@ -1273,7 +1274,7 @@ bool CVideo::AddStream(COutputStream *pStream, AVFormatContext *pFormatContext, 
 		// 在段边界携带上一段尾部状态，导致段 2 首包推导出倒退 dts（EINVAL）。
 		// 无 B 帧时 pts==dts==解码序，网格严格单调，拼接天然无重排序。
 		// 全帧内导出同样禁用 B 帧：I 帧之间没有参考帧，B 帧没有收益。
-		if(g_Config.m_QmVideoSegmentSeconds > 0 || RequestedGop <= 1)
+		if(m_Segmented || g_Config.m_QmVideoSegmentSeconds > 0 || RequestedGop <= 1)
 			pContext->max_b_frames = 0;
 		// 像素格式协商（M4/M6）：家族默认列表叠加 qm_video_pixfmt 偏好。
 		const video_encoder::EPixelFormat PixFmtPreference = (video_encoder::EPixelFormat)std::clamp(g_Config.m_QmVideoPixelFormat, 0, 3);

@@ -5045,7 +5045,7 @@ void CClient::Update()
 #if defined(CONF_VIDEORECORDER)
 			// demo 自然结束路径的停录发生在 CDemoPlayer::Stop 内部（同样走 IVideo::Stop）：
 			// 闭锁同样被置位，这里消费掉并把结果传给任务，防止错误段被记成已完成。
-			if(m_pVideoExportTask && m_pVideoExportTask->Active())
+			if(m_pVideoExportTask && m_pVideoExportTask->Active() && m_PublishingClipVideoOutput.empty())
 			{
 				if(IVideo::TakeStopResult())
 					m_pVideoExportTask->MarkSegmentRecordingFailed();
@@ -7305,7 +7305,7 @@ void CClient::Con_StartVideo(IConsole::IResult *pResult, void *pUserData)
 
 // —— 分段渲染与断点续渲（M3）——
 // 区分无需分段与启动失败，只有前者允许调用方回退整段导出。
-CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *pName, bool AppendTimestamp, float RangeStartSec, float RangeEndSec)
+CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *pName, bool AppendTimestamp, float RangeStartSec, float RangeEndSec, const SClipVideoExport *pClips)
 {
 	if(State() != IClient::STATE_DEMOPLAYBACK || !m_DemoPlayer.IsPlaying())
 	{
@@ -7371,22 +7371,47 @@ CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *
 		g_Config.m_QmVideoSegmentSeconds, g_Config.m_ClVideoRecorderFPS,
 		Graphics()->ScreenWidth(), Graphics()->ScreenHeight(),
 		g_Config.m_ClVideoX264Crf, g_Config.m_ClVideoX264Preset, g_Config.m_QmVideoSegmentWarmup);
+	if(pClips && !pTask->ConfigureClips(*pClips))
+		return EVideoExportStartResult::FAILED;
+
 	// 导出启动时冻结显示配置：所有段都用这一份渲染，指纹也用它判断旧段是否仍适用。
 	const SVideoDisplaySnapshot DisplaySnapshot = qm_demo_display::Capture(g_Config);
 	pTask->SetDisplaySnapshot(DisplaySnapshot);
 	// 指纹附加参数：只影响产物、不影响段切分的导出设置。任一变化都必须让旧段失效，
 	// 否则续渲会把不同编码器/质量/容器/尺寸的旧段拼进同一个文件。
-	const std::string FingerprintParams = VideoExportConfigParams(g_Config, DisplaySnapshot);
+	std::string FingerprintParams = VideoExportConfigParams(g_Config, DisplaySnapshot);
+	if(pClips)
+	{
+		FingerprintParams += "|speed:" + std::to_string(pClips->m_SpeedIndex) +
+				     "|fsaa:" + std::to_string(g_Config.m_QmVideoFsaa);
+		const std::string CameraPath = std::string(aDemoWhole) + ".qm-camera.json";
+		const std::unique_ptr<void, decltype(&io_close)> pCamera(io_open_read_regular_checked(CameraPath.c_str(), nullptr), &io_close);
+		if(pCamera)
+		{
+			// 镜头端点可以在同一秒内修改，续渲按内容区分。
+			const int64_t Size = io_length(pCamera.get());
+			if(Size > 0 && Size <= 512 * 1024)
+			{
+				std::string Json(static_cast<size_t>(Size), '\0');
+				if(io_read(pCamera.get(), Json.data(), static_cast<unsigned>(Size)) == Size && io_error(pCamera.get()) == 0)
+				{
+					char aCameraDigest[MD5_MAXSTRSIZE];
+					md5_str(md5(Json.data(), Json.size()), aCameraDigest, sizeof(aCameraDigest));
+					FingerprintParams += std::string("|camera:") + aCameraDigest;
+				}
+			}
+		}
+	}
 	pTask->ComputeFingerprint(DemoSize, DemoMtime, FingerprintParams.c_str());
 
 	// 未指定 Range 且只有一段：走原有整段导出，省去分段任务与流复制拼接的开销。
 	// 指定了 Range 时必须留在任务里，否则选区会被 StartVideo 的整段导出静默丢弃。
-	if(pTask->Segments().size() <= 1 && !HasRange)
+	if(pTask->Segments().size() <= 1 && !HasRange && !pClips)
 		return EVideoExportStartResult::FALLBACK;
 
 	// 复用已有进度：进度文件损坏或指纹不匹配时整单从头渲染（新任务段默认未完成）
 	char aProgress[IO_MAX_PATH_LENGTH];
-	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", aName);
+	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", pTask->WorkName().c_str());
 	const std::string ProgressPath = qmclient::media_paths::CompletePath(Storage(),
 		qmclient::media_paths::Resolve(Storage(), g_Config, aProgress));
 	pTask->LoadProgress(ProgressPath.c_str()); // 失败/不匹配时保留默认（全部未完成）
@@ -7403,6 +7428,15 @@ CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *
 		str_copy(aWhole, Whole.c_str());
 		return Whole.empty() ? nullptr : aWhole;
 	});
+
+	if(pClips)
+	{
+		m_DemoPlayer.KeepOpenAtVideoEnd(true);
+		m_NextClipVideoOutput = 0;
+		m_pVideoExportTask = std::move(pTask);
+		AdvanceClipVideoExport();
+		return EVideoExportStartResult::STARTED;
+	}
 
 	const int Pending = pTask->NextPendingSegment();
 	if(Pending < 0)
@@ -7430,10 +7464,72 @@ CClient::EVideoExportStartResult CClient::StartSegmentedVideoExport(const char *
 
 void CClient::CancelSegmentedVideoExport()
 {
+	m_DemoPlayer.KeepOpenAtVideoEnd(false);
+	m_ClipVideoPaused = false;
 	if(!m_pVideoExportTask)
 		return;
 	log_info("video_export", "Segmented export '%s' cancelled; progress kept.", m_pVideoExportTask->Name());
 	m_pVideoExportTask.reset();
+}
+
+void CClient::CollectClipVideoOutput()
+{
+	if(m_PublishingClipVideoOutput.empty() || m_SegmentConcat.Pending())
+		return;
+	if(!m_SegmentConcat.Failed())
+		m_vPublishedClipVideoOutputs.push_back(m_PublishingClipVideoOutput);
+	m_PublishingClipVideoOutput.clear();
+}
+
+void CClient::AdvanceClipVideoExport()
+{
+	auto *pTask = m_pVideoExportTask.get();
+	if(!pTask || m_ClipVideoPaused || m_SegmentConcat.Pending())
+		return;
+	CollectClipVideoOutput();
+
+	if(m_NextClipVideoOutput == static_cast<int>(pTask->Outputs().size()))
+	{
+		if(m_vPublishedClipVideoOutputs.size() == pTask->Outputs().size())
+		{
+			const std::string Path = qmclient::media_paths::Resolve(Storage(), g_Config, ("videos/" + pTask->WorkName() + ".progress").c_str());
+			if(!Path.empty())
+				Storage()->RemoveFile(Path.c_str(), fs_is_relative_path(Path.c_str()) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
+			for(int i = 0; i < static_cast<int>(pTask->Segments().size()); ++i)
+			{
+				char aName[IO_MAX_PATH_LENGTH];
+				pTask->SegmentFilename(i, aName, sizeof(aName));
+				const std::string Part = qmclient::media_paths::Resolve(Storage(), g_Config, (std::string("videos/") + aName + "." + ContainerName()).c_str());
+				if(!Part.empty())
+					Storage()->RemoveFile(Part.c_str(), fs_is_relative_path(Part.c_str()) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE);
+			}
+		}
+		m_pVideoExportTask.reset();
+		m_DemoPlayer.KeepOpenAtVideoEnd(false);
+		m_DemoPlayer.Pause();
+		return;
+	}
+
+	const auto &Output = pTask->Outputs()[m_NextClipVideoOutput];
+	const int Pending = pTask->NextPendingSegment();
+	if(Pending < 0 || Pending >= Output.m_EndSegment)
+	{
+		m_DemoPlayer.Pause();
+		m_PublishingClipVideoOutput = Output.m_Target.m_Name;
+		StartSegmentConcat(pTask, m_NextClipVideoOutput++);
+		return;
+	}
+
+	m_SegmentConcat.ResetResult();
+	pTask->BeginSegment(Pending);
+	const int NextTick = std::max(pTask->FirstTick(), pTask->Segments()[Pending].m_StartTick - pTask->WarmupTicks());
+	if(!m_DemoPlayer.SetPos(NextTick))
+	{
+		m_SegmentConcat.MarkFailed();
+		CancelSegmentedVideoExport();
+		return;
+	}
+	m_DemoPlayer.Unpause();
 }
 
 // 导出容器扩展名（M6）：仅允许 mp4/mov/mkv（libavformat 按文件名匹配的容器），
@@ -7470,8 +7566,7 @@ void CClient::FinishSegmentedExport()
 		log_error("video_export", "Segment %d recording failed; keeping it pending for the next run.", SegmentIndex + 1);
 		// 本次导出失败：让 UI 不弹"渲染完成"。
 		m_SegmentConcat.MarkFailed();
-		pTask->ResetToIdle();
-		m_pVideoExportTask.reset();
+		CancelSegmentedVideoExport();
 		return;
 	}
 
@@ -7487,18 +7582,23 @@ void CClient::FinishSegmentedExport()
 		// 段文件不完整：终止任务（进度文件保留，续渲时将重渲该段），避免状态滞留被误判为外部停录
 		log_error("video_export", "Segment file '%s' is incomplete; segmented export cancelled (will re-render on resume).", aSegmentName);
 		m_SegmentConcat.MarkFailed();
-		pTask->ResetToIdle();
-		m_pVideoExportTask.reset();
+		CancelSegmentedVideoExport();
 		return;
 	}
 
 	char aProgress[IO_MAX_PATH_LENGTH];
-	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", pTask->Name());
+	str_format(aProgress, sizeof(aProgress), "videos/%s.progress", pTask->WorkName().c_str());
 	const std::string ProgressPath = qmclient::media_paths::CompletePath(Storage(),
 		qmclient::media_paths::Resolve(Storage(), g_Config, aProgress));
 	// 写失败时续渲会重渲本段（安全但耗时），必须让用户知道原因。
 	if(!pTask->SaveProgress(ProgressPath.c_str()))
 		log_warn("video_export", "Could not write progress file '%s'; the next resume will re-render this segment.", ProgressPath.c_str());
+
+	if(pTask->ExplicitOutputs())
+	{
+		AdvanceClipVideoExport();
+		return;
+	}
 
 	// 推进到下一段或收尾
 	const bool WasLast = pTask->NextPendingSegment() < 0;
@@ -7520,7 +7620,7 @@ void CClient::FinishSegmentedExport()
 }
 
 // 收尾拼接：检查全部段文件在位后在后台线程流复制拼接（libavformat 裸 IO，用绝对路径）。
-void CClient::StartSegmentConcat(const CVideoExportTask *pTask)
+void CClient::StartSegmentConcat(const CVideoExportTask *pTask, int OutputIndex)
 try
 {
 	// 仍在拼接时拒绝新请求，避免并发访问同名的段文件和输出文件。
@@ -7530,8 +7630,11 @@ try
 		return;
 	}
 
+	const auto *pOutput = OutputIndex >= 0 ? &pTask->Outputs()[OutputIndex] : nullptr;
+	const int Begin = pOutput ? pOutput->m_FirstSegment : 0;
+	const int End = pOutput ? pOutput->m_EndSegment : static_cast<int>(pTask->Segments().size());
 	std::vector<std::string> vFiles;
-	for(int i = 0; i < (int)pTask->Segments().size(); ++i)
+	for(int i = Begin; i < End; ++i)
 	{
 		char aName[IO_MAX_PATH_LENGTH];
 		pTask->SegmentFilename(i, aName, sizeof(aName));
@@ -7550,16 +7653,27 @@ try
 	}
 
 	char aOutName[IO_MAX_PATH_LENGTH];
-	pTask->FinalOutputName(aOutName, sizeof(aOutName));
+	if(pOutput)
+		str_copy(aOutName, pOutput->m_Target.m_Name.c_str());
+	else
+		pTask->FinalOutputName(aOutName, sizeof(aOutName));
 	char aOutFull[IO_MAX_PATH_LENGTH];
 	str_format(aOutFull, sizeof(aOutFull), "videos/%s.%s", aOutName, ContainerName());
-	std::string OutputPath = qmclient::media_paths::CompletePath(Storage(),
-		qmclient::media_paths::Resolve(Storage(), g_Config, aOutFull));
+	std::string OutputPath = pOutput ? pOutput->m_Target.m_Path : qmclient::media_paths::CompletePath(Storage(), qmclient::media_paths::Resolve(Storage(), g_Config, aOutFull));
 
 	// muxer 格式名跟随容器（mkv → "matroska"），避免容器与后缀不一致
 	std::string FormatName = ConcatFormatName();
-	m_SegmentConcat.Start([vFiles = std::move(vFiles), OutputPath = std::move(OutputPath), FormatName = std::move(FormatName)] {
-		return ConcatVideoFiles(vFiles, OutputPath.c_str(), FormatName.c_str());
+	const bool MoveSinglePart = pOutput && vFiles.size() == 1;
+	const bool Replace = !pOutput || pOutput->m_Target.m_Replace;
+	m_SegmentConcat.Start([vFiles = std::move(vFiles), OutputPath = std::move(OutputPath), FormatName = std::move(FormatName), MoveSinglePart, Replace] {
+		if(OutputPath.empty() || fs_makedir_rec_for(OutputPath.c_str()) != 0)
+			return false;
+		if(MoveSinglePart)
+		{
+			const char *pInput = vFiles.front().c_str();
+			return (Replace ? fs_rename(pInput, OutputPath.c_str(), false) : fs_move_file_no_replace(pInput, OutputPath.c_str())) == 0;
+		}
+		return ConcatVideoFiles(vFiles, OutputPath.c_str(), FormatName.c_str(), nullptr, Replace);
 	});
 }
 catch(...)
@@ -7571,7 +7685,14 @@ catch(...)
 void CClient::DriveSegmentedExport(int CurrentTick)
 {
 	CVideoExportTask *pTask = m_pVideoExportTask.get();
-	if(!pTask || pTask->State() == CVideoExportTask::EState::IDLE)
+	if(!pTask || m_ClipVideoPaused)
+		return;
+	if(!m_PublishingClipVideoOutput.empty())
+	{
+		AdvanceClipVideoExport();
+		return;
+	}
+	if(pTask->State() == CVideoExportTask::EState::IDLE)
 		return;
 
 	// 录制态但录像器已不存在：段末自动停录（demo 播完经 CDemoPlayer::Stop）属正常路径，
@@ -7582,8 +7703,7 @@ void CClient::DriveSegmentedExport(int CurrentTick)
 		if(CurrentTick < SegmentEnd)
 		{
 			log_info("video_export", "Recording stopped externally; segmented export '%s' cancelled.", pTask->Name());
-			pTask->ResetToIdle();
-			m_pVideoExportTask.reset();
+			CancelSegmentedVideoExport();
 			return;
 		}
 	}
@@ -7685,7 +7805,7 @@ void CClient::StartVideo(const char *pFilename, bool WithTimestamp)
 		   m_VideoOffscreenFailed = false;
 		   const int RenderWidth = m_VideoOffscreenPlan.m_Offscreen ? m_VideoOffscreenPlan.m_RenderWidth : Graphics()->ScreenWidth();
 		   const int RenderHeight = m_VideoOffscreenPlan.m_Offscreen ? m_VideoOffscreenPlan.m_RenderHeight : Graphics()->ScreenHeight();
-		   return new CVideo(Graphics(), Sound(), Storage(), RenderWidth, RenderHeight, m_LocalStartTime, aFilename, g_Config.m_QmVideoWidth, g_Config.m_QmVideoHeight, &DisplaySnapshot);
+		   return new CVideo(Graphics(), Sound(), Storage(), RenderWidth, RenderHeight, m_LocalStartTime, aFilename, g_Config.m_QmVideoWidth, g_Config.m_QmVideoHeight, &DisplaySnapshot, m_pVideoExportTask != nullptr);
 	   }))
 	{
 		log_error("videorecorder", "Failed to start recording to '%s'", aFilename);
@@ -7826,16 +7946,14 @@ void CClient::Con_RemoveFavorite(IConsole::IResult *pResult, void *pUserData)
 
 void CClient::DemoSliceBegin()
 {
-	const CDemoPlayer::CPlaybackInfo *pInfo = m_DemoPlayer.Info();
-	g_Config.m_ClDemoSliceBegin = pInfo->m_Info.m_CurrentTick;
+	if(State() == IClient::STATE_DEMOPLAYBACK && m_DemoPlayer.IsPlaying())
+		GameClient()->OnDemoClipPoint(true, m_DemoPlayer.BaseInfo()->m_CurrentTick);
 }
-
 void CClient::DemoSliceEnd()
 {
-	const CDemoPlayer::CPlaybackInfo *pInfo = m_DemoPlayer.Info();
-	g_Config.m_ClDemoSliceEnd = pInfo->m_Info.m_CurrentTick;
+	if(State() == IClient::STATE_DEMOPLAYBACK && m_DemoPlayer.IsPlaying())
+		GameClient()->OnDemoClipPoint(false, m_DemoPlayer.BaseInfo()->m_CurrentTick);
 }
-
 void CClient::Con_DemoSliceBegin(IConsole::IResult *pResult, void *pUserData)
 {
 	CClient *pSelf = (CClient *)pUserData;
@@ -7962,6 +8080,21 @@ bool CClient::DemoSlice(const char *pDstPath, const std::vector<SDemoSliceSegmen
 	return false;
 }
 
+std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(std::string Source, std::string Destination, std::vector<SDemoSliceSegment> vSegments,
+	DEMOFUNC_FILTER pFilter, bool ReplaceExisting, std::function<bool()> ExportCamera)
+{
+	try
+	{
+		auto pJob = std::make_shared<CDemoExportJob>(m_SnapshotDelta, m_SnapshotDeltaSixup, *Storage(), std::move(Source), std::move(Destination),
+			std::move(vSegments), pFilter, ReplaceExisting, std::move(ExportCamera));
+		return Engine()->TryAddJob(pJob) ? pJob : nullptr;
+	}
+	catch(...)
+	{
+		return nullptr;
+	}
+}
+
 const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 {
 	// Don't disconnect unless the file exists (only for play command)
@@ -7984,6 +8117,7 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 		return m_DemoPlayer.ErrorMessage();
 	}
 
+	m_DemoSourceStorageType = StorageType;
 	m_Sixup = m_DemoPlayer.IsSixup();
 
 	// load map
@@ -8041,6 +8175,72 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 }
 
 #if defined(CONF_VIDEORECORDER)
+const char *CClient::DemoPlayer_RenderClips(const SClipVideoExport &Request)
+{
+	if(IVideo::Current() || m_pVideoExportTask || m_SegmentConcat.Pending() || Request.m_vTargets.empty())
+		return Localize("Failed to save video");
+
+	m_vPublishedClipVideoOutputs.clear();
+	m_PublishingClipVideoOutput.clear();
+	m_ClipVideoPaused = false;
+	if(const char *pError = DemoPlayer_Play(Request.m_Source.c_str(), Request.m_StorageType))
+		return pError;
+	m_DemoPlayer.SetSpeedIndex(Request.m_SpeedIndex);
+	if(StartSegmentedVideoExport(Request.m_vTargets.front().m_Name.c_str(), false, -1.0f, -1.0f, &Request) != EVideoExportStartResult::STARTED)
+		return Localize("Failed to save video");
+	return nullptr;
+}
+
+bool CClient::ClipVideoExportActive() const
+{
+	return (m_pVideoExportTask && m_pVideoExportTask->ExplicitOutputs()) ||
+	       (!m_PublishingClipVideoOutput.empty() && m_SegmentConcat.Pending());
+}
+
+int CClient::ClipVideoProgress() const
+{
+	return m_pVideoExportTask ? m_pVideoExportTask->ProgressPercent(m_DemoPlayer.BaseInfo()->m_CurrentTick) : 100;
+}
+
+std::vector<std::string> CClient::TakeClipVideoOutputs()
+{
+	CollectClipVideoOutput();
+	return std::exchange(m_vPublishedClipVideoOutputs, std::vector<std::string>{});
+}
+
+void CClient::PauseClipVideoExport(bool Paused)
+{
+	m_ClipVideoPaused = Paused;
+	if(Paused)
+		m_DemoPlayer.Pause();
+	else if(m_PublishingClipVideoOutput.empty())
+		m_DemoPlayer.Unpause();
+	// 确认 UI 只在采集完全暂停后显示，不受「随回放暂停」配置影响。
+	if(IVideo::Current())
+		IVideo::Current()->Pause(Paused);
+}
+
+void CClient::SetDemoExportWindowTitle(const char *pTitle)
+{
+	SDL_Window *pWindow = SDL_GetWindowFromID(Graphics()->GetWindowId());
+	if(!pWindow)
+		return;
+	if(pTitle)
+	{
+		if(!m_DemoExportWindowTitle)
+		{
+			const char *pOriginal = SDL_GetWindowTitle(pWindow);
+			m_DemoExportWindowTitle = pOriginal ? pOriginal : "";
+		}
+		SDL_SetWindowTitle(pWindow, pTitle);
+	}
+	else if(m_DemoExportWindowTitle)
+	{
+		SDL_SetWindowTitle(pWindow, m_DemoExportWindowTitle->c_str());
+		m_DemoExportWindowTitle.reset();
+	}
+}
+
 const char *CClient::DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused, float RangeStartSec, float RangeEndSec)
 {
 	const char *pError = DemoPlayer_Play(pFilename, StorageType);

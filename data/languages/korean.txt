@@ -76,14 +76,23 @@
 %d / %d maps
 == %d / %d개 맵
 
+%d enabled clips · %s
+== 활성 클립 %d개 · %s
+
 %d entries
 == %d개 항목
+
+%d files still need a decision.
+== 확인이 필요한 파일이 %d개 남았습니다.
 
 %d items selected
 == %d개 항목 선택됨
 
-%d more cut segments
-== 추가로 %d개의 잘라낸 구간
+%d more outputs
+== 추가 출력 %d개
+
+%d of %d outputs processed
+== 출력 %d/%d개 처리 완료
 
 %d of %d server
 == %d/%d 서버
@@ -103,6 +112,9 @@
 %d points
 == %d 포인트
 
+%d saved · %d failed · %d skipped or canceled
+== 저장 %d개 · 실패 %d개 · 건너뛰거나 취소 %d개
+
 %d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.
 == %d개의 선택된 항목이 삭제되었지만, %d개 항목은 삭제할 수 없습니다. 첫 번째 실패 항목은 '%s'입니다.
 
@@ -114,6 +126,9 @@
 
 %d. %s | main: %s | dummy: %s
 == %d. %s | 본체: %s | 더미: %s
+
+%d/%d clips enabled · %s
+== 활성 클립 %d/%d개 · %s
 
 %d/%d KiB (%.1f KiB/s)
 == %d/%d KiB (%.1f KiB/s)
@@ -138,6 +153,9 @@
 
 %s (/%s %s)
 == %s (/%s %s)
+
+%s (draft)
+== %s (임시 저장)
 
 %s and %s have swapped
 == %s와 %s가 교환했습니다
@@ -416,6 +434,10 @@
 == ?!누른 키!?
 
 []
+[%d/%d %d%%] Rendering replay
+== [%d/%d %d%%] 리플레이 렌더링 중
+
+[]
 [%s] %s (Map: %s, Time: %s)
 == [%s] %s (맵: %s, 시간: %s)
 
@@ -661,9 +683,6 @@ Add clan name
 Add command
 == 명령어 추가
 
-Add current cut to the export list
-== 현재 잘라낸 구간을 내보내기 목록에 추가
-
 Add debug dummy to server (Debug build only)
 == 서버에 디버그 더미 추가 (디버그 빌드 전용)
 
@@ -823,6 +842,9 @@ Adjusts TClient-specific HUD elements that are not part of the standard DDNet HU
 Advanced
 == 고급
 
+Advanced encoding and segmentation
+== 고급 인코딩 및 분할 설정
+
 Advanced options
 == 고급 옵션
 
@@ -979,6 +1001,9 @@ Already last
 Also apply to dummy
 == 더미에도 적용
 
+Also save the cut replay (.demo)
+== 편집한 리플레이도 저장 (.demo)
+
 Always show
 == 항상 표시
 
@@ -1011,6 +1036,9 @@ An export preset applies an encoder, container and quality combination. Choose C
 
 An import replaces settings and binds and then restarts the client, so export your current setup first.
 == 가져오기는 설정과 바인드를 덮어쓴 뒤 클라이언트를 다시 시작하니, 먼저 지금 설정을 내보내 두세요.
+
+An output path is unavailable or belongs to a source replay.
+== 출력 경로를 사용할 수 없거나 원본 리플레이 경로와 같습니다.
 
 An update is ready. Quitting now installs it; the client will restart when the installer finishes.
 == 업데이트가 준비되었습니다. 지금 종료하면 설치되며, 설치가 끝나면 클라이언트가 자동으로 다시 시작됩니다.
@@ -1231,6 +1259,9 @@ Are you sure you want to save your skin? If a skin with this name already exists
 Arrow assets
 == 화살표 에셋
 
+Ask for each file
+== 파일마다 확인
+
 Aspect ratio preset
 == 화면 비율 프리셋
 
@@ -1248,9 +1279,6 @@ Assets directory
 
 Assets editor
 == 에셋 편집기
-
-Assign "Self-kill off" and "Self-kill on"; after pressing the off key, K is ignored until you press the on key.
-== 자살 금지와 자살 허용 키를 각각 지정하세요. 금지 키를 누른 뒤에는 허용 키를 누를 때까지 K가 무시됩니다.
 
 Assigned group
 == 할당된 그룹
@@ -1471,6 +1499,9 @@ Auto-lock delay (seconds)
 Auto-login after entering Axiom community server
 == Axiom 커뮤니티 서버 입장 시 자동 로그인
 
+Auto-number
+== 자동 번호 매기기
+
 Auto-record replay when player sets a new personal best time.
 == 플레이어가 새로운 개인 최고 기록을 세울 때 리플레이 자동 녹화
 
@@ -1605,6 +1636,9 @@ Average payload
 
 Avg %.*f   ↓ %.*f   ↑ %.*f
 == 평균 %.*f   ↓ %.*f   ↑ %.*f
+
+Avoid accidental use of the kill command after crossing the start line.
+== Avoid accidental use of the kill command after crossing the start line.
 
 Axiom API returned an error
 == Axiom API에서 오류를 반환했습니다
@@ -1816,6 +1850,12 @@ Base prediction margin
 Basic
 == 기본
 
+Batch export of %d replays
+== 리플레이 %d개 일괄 내보내기
+
+Batch render (%d)
+== 일괄 렌더링 (%d개)
+
 Be nice.
 == 서로 예의를 지켜 주세요.
 
@@ -1959,9 +1999,6 @@ Block
 
 Block enemy chat
 == 적대 플레이어 채팅 차단
-
-Block the K key and kill command in normal play. In fast practice, the practice reset takes priority.
-== 일반 게임에서는 K 키와 kill 명령으로 자살하는 것을 막습니다. 빠른 연습 모드에서는 연습 초기화가 우선합니다.
 
 Block votes from blacklisted addresses
 == 블랙리스트 주소의 투표 차단
@@ -2194,14 +2231,23 @@ Can't swap with yourself
 Cancel
 == 취소
 
+Cancel export
+== 내보내기 취소
+
 Cancel move
 == 이동 취소
+
+Cancel replay export?
+== 리플레이 내보내기를 취소할까요?
 
 Cancel translation test
 == 번역 테스트 취소
 
 Cancel your swap request
 == 스왑 요청 취소
+
+Canceled
+== 취소됨
 
 Candidate files
 == 후보 파일
@@ -2632,6 +2678,9 @@ Choose value
 Choose when recording starts and how demos are named; playback speed and camera follow are separate.
 == 녹화 시작 시점과 데모 이름을 붙이는 방식을 고릅니다. 재생 속도와 카메라 추적은 따로 설정합니다.
 
+Choose whether to lock the kill key or let it through after several quick presses.
+== Choose whether to lock the kill key or let it through after several quick presses.
+
 Choose which parts get the rainbow; adjust speed and saturation to taste.
 == 무지개 효과를 적용할 부분을 선택하고 속도와 채도를 원하는 대로 조정하세요.
 
@@ -2745,9 +2794,6 @@ Clear Changes
 
 Clear chat messages
 == 채팅 메시지 지우기
-
-Clear current cut (right click to clear all cuts)
-== 현재 잘라낸 구간 지우기 (우클릭 시 모든 구간 지우기)
 
 Clear current queue
 == 현재 큐 비우기
@@ -2869,14 +2915,8 @@ Client prediction
 Client prediction time is high
 == 클라이언트 예측 시간이 높습니다
 
-Client self-kill is disabled (K key / kill command will be ignored)
-== 클라이언트 자살이 꺼졌습니다 (K 키 / kill 명령이 무시됩니다)
-
 Client self-kill is disabled (server commands are not affected)
 == 클라이언트 자살이 비활성화되었습니다 (서버 명령은 영향을 받지 않습니다)
-
-Client self-kill is enabled
-== 클라이언트 자살이 켜졌습니다
 
 Client update rate
 == 클라이언트 업데이트 속도
@@ -2889,6 +2929,15 @@ Client-side prediction and latency compensation
 
 Client-side self-kill protection
 == 클라이언트 측 자살 보호
+
+Clip %d
+== 클립 %d
+
+Clip list
+== 클립 목록
+
+Clips from markers
+== 마커로 클립 만들기
 
 Close
 == 닫기
@@ -3051,6 +3100,9 @@ Complete snapshots are arriving late or not arriving
 
 Completed
 == 완료
+
+Completed files will stay on disk.
+== 내보낸 파일은 디스크에 남습니다.
 
 Compressor attack time (ms)
 == 컴프레서 어택 타임 (ms)
@@ -3256,6 +3308,9 @@ Confirm disconnect after game end (minutes, -1 off, 0 always)
 Confirm quit after game end (minutes, -1 off, 0 always)
 == 게임 종료 후 종료 확인 (분, -1=끄기, 0=항상)
 
+Confirm with repeated presses
+== Confirm with repeated presses
+
 Conic Bezier
 == 원뿔 베지어
 
@@ -3414,6 +3469,9 @@ Contents
 
 Continue anyway?
 == 그래도 계속하시겠습니까?
+
+Continue export
+== 내보내기 계속
 
 Continuous-curvature UI corners (0 = classic arc, 100 = strongest)
 == UI 모서리 연속 곡률(0 = 클래식 원호, 100 = 최대)
@@ -3643,11 +3701,17 @@ Could not save title credential
 Could not save touch controls to file. See local console for details.
 == 터치 컨트롤을 파일에 저장할 수 없습니다. 자세한 내용은 로컬 콘솔을 확인하세요.
 
+Could not slice or save the replay.
+== 리플레이를 자르거나 저장하지 못했습니다.
+
 Could not stage configuration restore.
 == 설정 복원용 파일을 준비할 수 없습니다.
 
 Could not start the directory migration
 == 디렉터리 이동을 시작할 수 없습니다
+
+Could not start the replay export job.
+== 리플레이 내보내기 작업을 시작하지 못했습니다.
 
 Count
 == 숫자
@@ -3729,9 +3793,6 @@ Current aspect ratio: Show default
 
 Current clan: %s
 == 현재 클랜: %s
-
-Current cut is invalid or already added
-== 현재 잘라낸 구간이 유효하지 않거나 이미 추가되었습니다
 
 Current dummy tee
 == 현재 더미
@@ -3880,17 +3941,8 @@ Customize vote display and interaction
 Custom…
 == 사용자 지정…
 
-Cut interval
-== 잘라낸 구간
-
-Cut length
-== 잘라낸 길이
-
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 == 잘라내기 지점은 키프레임에만 놓을 수 있습니다. 값이 작을수록 잘라내기 지점이 많아지고 파일이 커집니다. 0은 인코더 기본값을 사용합니다.
-
-Cut segments
-== 잘라낸 구간들
 
 Cyber
 == 사이버
@@ -4258,9 +4310,6 @@ Deleted "%s"
 Demo
 == 데모
 
-Demo cut saved, but its camera path could not be saved
-== 잘라낸 데모는 저장되었지만 카메라 경로를 저장할 수 없습니다
-
 Demo directory
 == 데모 저장 폴더
 
@@ -4411,8 +4460,8 @@ disable
 Disable after picking up other weapons
 == 다른 무기를 획득한 후 비활성화
 
-Disable client-initiated self-kill (K key / kill command)
-== 클라이언트 발 자살 비활성화 (K키 / kill 명령)
+Disable client-side self-kill protection
+== Disable client-side self-kill protection
 
 Disable clipping
 == 클리핑 비활성화
@@ -4672,8 +4721,20 @@ Downloading…
 Downscaled (0.78)
 == 축소됨 (0.78)
 
+Draft
+== 초안
+
+Draft autosaved
+== 초안 자동 저장됨
+
 Draft file is empty
 == 초안 파일이 비어 있습니다
+
+Draft load failed
+== 초안 불러오기 실패
+
+Draft save failed
+== 초안 저장 실패
 
 Draft: %d characters · saved as %s
 == 초안: %d자 · 파일 %s
@@ -5020,6 +5081,9 @@ Duplicate
 Duplicate chat shortcut title
 == 채팅 바로가기 제목이 중복됩니다
 
+Duplicate clip
+== 클립 복제
+
 Duration
 == 지속 시간
 
@@ -5106,6 +5170,9 @@ Edge margin
 
 Edit
 == 편집
+
+Edit (%d clips)
+== 편집 (클립 %d개)
 
 Edit audio pack
 == 오디오 팩 편집
@@ -5242,6 +5309,9 @@ Enable antiping (more aggressive prediction)
 Enable antispoof for vanilla 0.6 clients
 == 바닐라 0.6 클라이언트의 스푸핑 방지 활성화
 
+Enable at least one clip to export.
+== 내보낼 클립을 하나 이상 활성화하세요.
+
 Enable audio output and choose a device
 == Enable audio output and choose a device
 
@@ -5284,8 +5354,8 @@ Enable chat with all/team mode
 Enable cheats for your current team's run, but you can't earn a rank
 == 현재 팀의 실행에 치트를 활성화하지만, 순위를 획득할 수 없습니다
 
-Enable client-initiated self-kill (K key / kill command)
-== 클라이언트 발 자살 활성화 (K키 / kill 명령)
+Enable clip
+== 클립 활성화
 
 Enable collision hitboxes
 == 히트박스 활성화
@@ -5683,8 +5753,8 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoder:
 == 인코더:
 
-End (s)
-== 끝 (초)
+Encoding format
+== 인코딩 형식
 
 End bounce
 == 끝단 반동
@@ -5977,20 +6047,32 @@ EXPLORER
 Export
 == 내보내기
 
+Export %d replays
+== 리플레이 %d개 내보내기
+
+Export (%d clips)
+== 내보내기 (클립 %d개)
+
+Export camera path
+== 카메라 경로 내보내기
+
+Export clips separately
+== 클립을 개별로 내보내기
+
 Export configuration package
 == 설정 패키지 내보내기
-
-Export cut as a separate demo
-== 잘라낸 구간을 별도의 데모로 내보내기
-
-Export demo cut
-== 데모 잘라낸 구간 내보내기
 
 Export failed
 == 내보내기 실패
 
 Export failed. Could not compose %d edited slot(s).
 == 내보내기 실패: 편집한 슬롯 %d개를 합성할 수 없습니다.
+
+Export full replay
+== 전체 리플레이 내보내기
+
+Export in progress
+== 내보내는 중
 
 Export name contains invalid characters.
 == 내보내기 이름에 유효하지 않은 문자가 포함되어 있습니다.
@@ -6000,9 +6082,6 @@ Export output height in pixels (0 = follow window render size; smaller than wind
 
 Export output width in pixels (0 = follow window render size; smaller than window = supersampled downscale)
 == 내보내기 출력 너비(픽셀) (0 = 창 렌더링 크기 따름. 창보다 작으면 슈퍼샘플링 후 축소)
-
-Export playback speed. The value snaps to the nearest available speed.
-== 내보내기 재생 속도입니다. 입력값은 사용 가능한 가장 가까운 속도로 맞춰집니다.
 
 Export preset
 == 내보내기 프리셋
@@ -6016,8 +6095,11 @@ Export preset: 0=custom, 1=daily(libx264/mp4), 2=efficient share(hevc/mp4), 3=ed
 Export range
 == 내보내기 범위
 
-Export range (seconds):
-== 내보내기 범위(초):
+Export replay
+== 리플레이 내보내기
+
+Export results
+== 내보내기 결과
 
 Export selected
 == 선택 항목 내보내기
@@ -6118,9 +6200,6 @@ Failed to download the rank 1 demo
 Failed to export audio pack file.
 == 오디오 팩 파일 내보내기 실패
 
-Failed to export demo cut
-== 데모 잘라낸 구간 내보내기 실패
-
 Failed to export skin files.
 == 스킨 파일 내보내기 실패
 
@@ -6199,9 +6278,6 @@ Fast practice
 Fast, lightweight blur with a softer approximation.
 == 빠르고 가벼운 블러로, 더 부드러운 근사 효과를 제공합니다.
 
-Faster export playback
-== 내보내기 재생 속도 높이기
-
 Faster presets encode quicker but produce larger files
 == 빠른 프리셋은 인코딩이 빠르지만 파일이 커집니다
 
@@ -6253,12 +6329,6 @@ Fifo file (non-Windows) or named pipe (Windows) used as input for client console
 File
 == 파일
 
-File '%s' already exists, do you want to overwrite it?
-== 파일 '%s'이(가) 이미 존재합니다. 덮어쓰시겠습니까?
-
-File already exists, do you want to overwrite it?
-== 파일이 이미 존재합니다. 덮어쓰시겠습니까?
-
 File executed on map change/reload to set default server settings
 == 맵 변경/재로드 시 실행되어 기본 서버 설정을 지정하는 파일
 
@@ -6267,6 +6337,12 @@ File for storing ranks if sv_use_sql is disabled or as backup SQL server.
 
 File information
 == 파일 정보
+
+File name
+== 파일 이름
+
+File name prefix
+== 파일 이름 접두사
 
 File to write the server's port to (used when running a server from the client)
 == 서버 포트를 기록할 파일(클라이언트에서 서버를 실행할 때 사용)
@@ -6282,6 +6358,9 @@ Fill
 
 Fill in the connect and join command fields, separate several commands with semicolons, and raise the delay if the server is not ready yet.
 == 연결 명령어와 참가 명령어 입력란을 채우고, 여러 명령어는 세미콜론으로 구분하세요. 서버가 아직 준비되지 않았다면 지연을 늘리세요.
+
+Fill missing points from replay bounds
+== 리플레이의 처음과 끝으로 누락된 지점 채우기
 
 Filter by address; partial match supported. e.g. 127.0.0.1:8303
 == 주소로 필터링합니다. 부분 일치를 지원합니다. 예: 127.0.0.1:8303
@@ -6370,6 +6449,9 @@ Finished
 Finished maps
 == 완료한 맵
 
+Finishing cancellation
+== 취소 처리 중
+
 Finite border
 == 유한 경계
 
@@ -6381,6 +6463,9 @@ First finish
 
 First page in console
 == 콘솔 첫 페이지
+
+Fit full replay
+== 전체 리플레이 맞춤
 
 Fit view
 == 화면에 맞추기
@@ -6408,6 +6493,9 @@ Flag returned
 
 Fluid
 == 유체
+
+Focus clip
+== 클립에 맞춤
 
 Folder
 == 폴더
@@ -6751,8 +6839,14 @@ Full map listen in same room
 Full quality nameplate count
 == 전체 품질을 유지할 네임플레이트 수
 
+Full replay: %s
+== 전체 리플레이: %s
+
 Full width
 == 전체 너비
+
+Full-length clip
+== 전체 길이 클립 추가
 
 Full: uses the complete transition everywhere
 == 전체: 모든 전환을 전체 길이로 사용
@@ -7654,6 +7748,9 @@ Hue speed
 Humming
 == 흥얼거리기
 
+I / O: in / out    N: new    S: split    P / Shift+P: preview    Alt: disable snap    Shift: fine seek
+== I / O: 시작 / 끝    N: 새 클립    S: 분할    P / Shift+P: 미리 보기    Alt: 스냅 해제    Shift: 미세 탐색
+
 i = Receive rate
 == i = 수신 속도
 
@@ -7701,6 +7798,9 @@ If lasers can hit you when shot and pull you to bounce origin (0 for all new map
 
 If the bar covers your chat, lower "Opacity" or "IME font size" first; "Reset IME appearance" brings back the defaults.
 == 창이 채팅을 가리면 먼저 불투명도나 IME 글꼴 크기를 낮추세요. IME 모양 초기화하면 기본값으로 돌아갑니다.
+
+If the output exists
+== 같은 이름의 출력이 있을 때
 
 If the server allows event prediction, play predicted sounds and particles before its reply. A hammer hit can sound twice.
 == 서버에서 이벤트 예측을 허용하면 응답을 기다리지 않고 예측한 소리와 입자 효과를 재생합니다. 망치 타격음이 두 번 들릴 수 있습니다.
@@ -8482,8 +8582,8 @@ Laser effect enhancement
 Laser fire
 == 레이저 발사
 
-Laser glow intensity (0-100)
-== 레이저 광선 강도 (0-100)
+Laser glow intensity (0-80)
+== Laser glow intensity (0-80)
 
 Laser Opacity (0=transparent, 100=opaque)
 == 레이저 반투명도 (0=완전 투명, 100=불투명)
@@ -8947,6 +9047,9 @@ Lock team
 Lock the team so other players cannot join directly
 == 다른 플레이어가 직접 가입할 수 없도록 팀 잠그기
 
+Lock until protection is off
+== Lock until protection is off
+
 Locked
 == 잠김
 
@@ -9253,14 +9356,8 @@ Margin when notification is docked
 Mark demo
 == 데모 표시
 
-Mark the beginning of a cut (right click to reset)
-== 잘라내기 시작 지점 표시 (우클릭 시 초기화)
-
 Mark the beginning of a demo cut
 == 데모 컷의 시작을 표시합니다
-
-Mark the end of a cut (right click to reset)
-== 잘라내기 끝 지점 표시 (우클릭 시 초기화)
 
 Mark the end of a demo cut
 == 데모 컷의 끝을 표시합니다
@@ -9487,6 +9584,9 @@ Merge consecutive identical echo messages within this window in milliseconds (0 
 Merge consecutive identical player messages within 2 seconds
 == 2초 안에 연속으로 표시된 동일 플레이어의 같은 메시지 병합
 
+Merge into one file
+== 한 파일로 합치기
+
 Merges chat messages repeated within a short time into a single line.
 == 짧은 시간 안에 반복된 채팅 메시지를 한 줄로 합칩니다.
 
@@ -9688,6 +9788,9 @@ Move a friend category to a position
 Move and switch
 == 이동 후 전환
 
+Move down
+== 아래로 이동
+
 Move down (decrease priority)
 == 아래로 이동 (우선순위 낮춤)
 
@@ -9705,6 +9808,9 @@ Move the free camera, then add a keyframe at the current demo time.
 
 Move to category
 == 카테고리로 이동
+
+Move up
+== 위로 이동
 
 Move up (increase match color priority)
 == 위로 이동 (일치 색상 우선순위 높임)
@@ -10071,6 +10177,9 @@ New category name
 
 New cfg
 == 새 cfg
+
+New clip
+== 새 클립
 
 New features
 == 새 기능
@@ -10672,9 +10781,6 @@ Only count unfrozen Tees in Gores ahead/behind panel
 Only free spectating is affected, not normal play; set "Cinematic smoothness" to 0 to keep instant camera response.
 == 자유 관전에만 적용되고 일반 플레이에는 영향이 없습니다. 영화식 부드러움을 0으로 두면 즉시 반응합니다.
 
-Only kills sent by your own client are blocked and server commands still work, so press your off key again after racing.
-== 차단되는 것은 내 클라이언트가 보내는 자살뿐이고 서버 명령은 그대로 동작합니다. 달리기가 끝나면 금지 키를 다시 눌러 두세요.
-
 Only save ghost if better than previous record
 == 이전 기록보다 나은 경우에만 고스트 저장
 
@@ -10870,9 +10976,6 @@ Optional authentication key for the DNSBL provider
 Optional Axiom API key for scoreboard points and map queries (leave empty for anonymous queries)
 == 스코어보드 포인트와 지도 조회용 Axiom API 키 (선택 사항, 익명 조회 시 비워 두세요)
 
-Optional export range in seconds. Leave empty to export the whole demo.
-== 선택적 내보내기 범위(초)입니다. 비워 두면 전체 데모를 내보냅니다.
-
 Optional reason (can appear under the name plate)
 == 선택 사유 (이름표 아래에 표시 가능)
 
@@ -10960,9 +11063,6 @@ Output device open failed
 Output device open failed, try reconnecting speakers/headphones or reselecting output device
 == 출력 장치 열기 실패, 스피커/헤드폰을 다시 연결하거나 출력 장치를 다시 선택해 보세요
 
-Output file name without extension.
-== 확장자를 제외한 출력 파일 이름입니다.
-
 Output resolution
 == 출력 해상도
 
@@ -10998,6 +11098,12 @@ Override location for ping estimation, available: auto, af, as, as:cn, eu, na, o
 
 Overview
 == 개요
+
+Overwrite
+== 덮어쓰기
+
+Overwrite all
+== 모두 덮어쓰기
 
 Own hook line width
 == 자신의 갈고리 선 너비
@@ -11638,9 +11744,6 @@ Playtime (h)
 Playtime query failed. Retrying shortly.
 == 플레이 시간 조회에 실패했습니다. 잠시 후 다시 시도합니다.
 
-Please add a valid cut first
-== 먼저 유효한 잘라내기 구간을 추가하세요
-
 Please balance teams!
 == 팀 균형을 맞춰주세요!
 
@@ -11658,9 +11761,6 @@ Please save your changes before duplicating a button.
 
 Please use %s as friend name
 == 친구 이름으로 %s를 사용해 주세요
-
-Please use a different filename
-== 다른 파일 이름을 사용하세요
 
 Please wait…
 == 잠시 기다려 주세요…
@@ -11851,6 +11951,9 @@ Preparing chat export: %d%%
 Preparing demo playback
 == 데모 재생 준비 중
 
+Preparing video segment
+== 동영상 세그먼트 준비 중
+
 Present mode
 == 표시 모드
 
@@ -11880,6 +11983,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2를 눌러 로그인한 후 change_map map_name을 입력하세요
+
+Press your kill key %d times quickly to confirm
+== Press your kill key %d times quickly to confirm
 
 Pressed hammer icon color
 == 해머를 누를 때 아이콘 색상
@@ -11914,6 +12020,12 @@ Pressed: Nothing hookable
 Pressed: Something hookable
 == 누른 후: 걸 수 있는 대상
 
+Presses needed to confirm a kill (at most 0.5 seconds between presses)
+== Presses needed to confirm a kill (at most 0.5 seconds between presses)
+
+Presses to confirm
+== Presses to confirm
+
 Pressing the key again leaves the split and returns both Tees to the team set in "Team when leaving solo split".
 == 키를 다시 누르면 분할이 해제되고 두 Tee 모두 솔로 분할 종료 시 팀 설정에서 고른 팀으로 돌아갑니다.
 
@@ -11938,11 +12050,14 @@ Preview built with %d skipped slot(s).
 Preview button visibility while the editor is active.
 == 편집기 활성화 시 버튼 가시성 미리보기
 
-Preview cut (P)
-== 구간 미리 보기 (P)
+Preview clip
+== 클립 미리 보기
 
 Preview dummy nameplate
 == 더미 이름표 미리보기
+
+Preview enabled clips (Shift+P)
+== 활성 클립 이어서 미리 보기 (Shift+P)
 
 Preview failed. Check the image and Logo, then retry.
 == 미리보기에 실패했습니다. 이미지와 로고를 확인한 후 다시 시도하세요.
@@ -12181,8 +12296,20 @@ ProRes profile for 4:4:4 input; other encoders ignore it.
 ProRes profile override: -1=auto (4444 for 4:4:4, HQ otherwise), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 == ProRes 프로필 재정의: -1=자동 (4:4:4는 4444, 그 외는 HQ), 0=Proxy, 1=LT, 2=422, 3=HQ, 4=4444, 5=4444XQ
 
+Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+== Protect against accidental use of the kill command after crossing the start line. Fast practice reset takes priority.
+
 Protect names and skins while streaming
 == 스트리밍 중 이름과 스킨 보호
+
+Protection off key
+== Protection off key
+
+Protection on key
+== Protection on key
+
+Protection only applies after crossing the start line. Fast practice still resets normally.
+== Protection only applies after crossing the start line. Fast practice still resets normally.
 
 PTT release delay (ms)
 == PTT 해제 지연 (밀리초)
@@ -12207,6 +12334,9 @@ Publish this draft to the news feed
 
 Published
 == 게시됨
+
+Publishing video
+== 동영상 파일 저장 중
 
 Publishing…
 == 게시 중…
@@ -12676,9 +12806,6 @@ Record demo
 Record to a file
 == 파일에 기록
 
-Recorded frame rate; higher is smoother and larger
-== 녹화 프레임 레이트. 높을수록 부드럽고 파일이 커집니다
-
 Recorder FPS
 == 녹화 FPS
 
@@ -12976,17 +13103,8 @@ Render all custom colored feet as white feet skin
 Render all feet as solid white base
 == 모든 발을 단색 흰색 베이스로 렌더링
 
-Render complete
-== 렌더링 완료
-
 Render crosshair in free spectate mode
 == 자유 관전 모드에서 조준선 렌더링
-
-Render cut to video
-== 잘라낸 구간을 비디오로 렌더링
-
-Render demo
-== 데모 렌더링
 
 Render demo content only during video export (hide HUD, chat and spectator overlays)
 == 데모만 렌더링: 내보내는 동안 HUD, 채팅, 관전 정보를 숨깁니다
@@ -13102,6 +13220,9 @@ Replaces or hides chat lines that match words on your own list before they are s
 Replay
 == 리플레이
 
+Replay (.demo)
+== 리플레이 (.demo)
+
 Replay a saved practice ghost group in demo-style view mode
 == 저장된 연습 고스트 그룹을 데모 방식 보기 모드로 재생
 
@@ -13122,6 +13243,9 @@ Replay list: loading ...
 
 Replay list: not loaded yet
 == 리플레이 목록: 아직 불러오지 않음
+
+Replay saved, camera path failed
+== 리플레이는 저장했지만 카메라 경로 내보내기에 실패했습니다
 
 Replays directory
 == 리플레이 디렉터리
@@ -13374,6 +13498,9 @@ Review and edit custom key bindings
 
 Review and reset changed configuration values
 == Review and reset changed configuration values
+
+Review existing files
+== 기존 파일 확인
 
 Reviews configuration values that differ from their defaults and resets them.
 == 기본값과 다른 설정 값을 검토하고 초기화합니다.
@@ -13647,6 +13774,9 @@ Saves and loads complete client profiles, including name, chat settings and bind
 
 Saves file
 == 파일 저장
+
+Saving draft
+== 초안 저장 중
 
 Saving…
 == 저장 중…
@@ -13975,8 +14105,17 @@ Self-kill off
 Self-kill on
 == 자살 켜기
 
+Self-kill protection disabled
+== Self-kill protection disabled
+
+Self-kill protection enabled
+== Self-kill protection enabled
+
 Self-kill protection enabled automatically
 == 자살 보호가 자동으로 켜졌습니다
+
+Self-kill protection mode (0 = locked, 1 = repeated presses)
+== Self-kill protection mode (0 = locked, 1 = repeated presses)
 
 Send & Receive
 == 보내기 및 받기
@@ -14194,8 +14333,14 @@ Set friend note
 Set fullscreen mode: 0=off, 1=exclusive, 2=desktop, 3=windowed fullscreen
 == 전체 화면 모드 설정: 0=끄기, 1=독점, 2=데스크탑, 3=창 전체 화면
 
+Set in point
+== 시작점 설정
+
 Set microphone mute state (0=on, 1=mute)
 == 마이크 음소거 상태 설정 (0=켜짐, 1=음소거)
+
+Set out point
+== 끝점 설정
 
 Set practice respawn point
 == 연습 리스폰 지점 설정
@@ -14205,6 +14350,9 @@ Set server to singleplayer mode (no player interaction, must be set before loadi
 
 Set team for a player (spectators = -1, game = 0)
 == 플레이어의 팀 설정 (관전자 = -1, 게임 = 0)
+
+Set the missing clip points before exporting.
+== 내보내기 전에 누락된 클립 지점을 설정하세요.
 
 Set timeout protection code s
 == 타임아웃 보호 코드 s 설정
@@ -15691,6 +15839,15 @@ Skin: %s
 Skins directory
 == 스킨 디렉터리
 
+Skip
+== 건너뛰기
+
+Skip clip
+== 클립 건너뛰기
+
+Skip existing files
+== 기존 파일 건너뛰기
+
 Skip render frames if waiting for previous frame during update cycle
 == 업데이트 주기 중 이전 프레임을 기다려야 하면 렌더 프레임 건너뛰기
 
@@ -15709,6 +15866,9 @@ Skip the weapon switch animation for hammer switches in Gores mode
 Skip Tutorial
 == 튜토리얼 건너뛰기
 
+Skipped
+== 건너뜀
+
 Slide left
 == 왼쪽으로 슬라이드
 
@@ -15720,9 +15880,6 @@ Slow down the demo
 
 Slower +%s
 == 기록 지연 +%s
-
-Slower export playback
-== 내보내기 재생 속도 낮추기
 
 Slower than personal best
 == 개인 최고 기록보다 느림
@@ -16012,6 +16169,9 @@ Sphere
 Spin pop
 == 회전 팝
 
+Split at playhead
+== 재생 헤드에서 분할
+
 Split main and dummy into different teams for solo-run sync
 == 본체와 분신을 서로 다른 팀에 넣어 solo 런 시작을 동기화합니다（team-0 동기화가 어려운 맵용）
 
@@ -16105,9 +16265,6 @@ Stardust: Constellation
 Start
 == 시작
 
-Start (s)
-== 시작 (초)
-
 Start and connect to local server
 == 로컬 서버를 시작하고 연결
 
@@ -16116,6 +16273,9 @@ Start at a random queue position on every map join
 
 Start dummy skin queue from a random position when entering a map
 == 맵 입장 시 더미 스킨 큐를 무작위 위치에서 시작
+
+Start export
+== 내보내기 시작
 
 Start from the default value; raise it slightly if other players look jumpy, lower it if you seem behind them.
 == 기본값에서 시작하세요. 다른 플레이어가 튀어 보이면 조금 올리고, 내가 뒤처져 보이면 낮추세요.
@@ -16152,9 +16312,6 @@ Start recording the fast-practice line, or resume after a pause. Recording is al
 
 Start skin queue from a random position when entering a map
 == 맵 입장 시 스킨 큐를 무작위 위치에서 시작
-
-Start the export paused
-== 내보내기를 일시 정지 상태로 시작
 
 Statboard
 == 통계판
@@ -16260,9 +16417,6 @@ Stop practice
 
 Stop preview
 == 미리 보기 중지
-
-Stop preview (P)
-== 미리 보기 중지 (P)
 
 Stop record
 == 녹화 중지
@@ -16963,6 +17117,9 @@ The audio device couldn't be initialised.
 The auth level you need to tele others
 == 다른 플레이어를 순간이동시키는 데 필요한 권한 레벨
 
+The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+== The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
+
 The bind menu is full.
 == 바인드 메뉴가 가득 찼습니다.
 
@@ -17373,6 +17530,9 @@ Time to wait before changing team: %s
 
 Time to wait before handling inactive players (in minutes)
 == 비활성 플레이어를 처리하기 전 대기 시간 (분)
+
+Timeline
+== 타임라인
 
 Timeout code to use for dummy
 == 더미에 사용할 타임아웃 코드
@@ -17947,9 +18107,6 @@ Tutorial
 Twinkle strength
 == 반짝임 강도
 
-Two keys that block or allow killing yourself with K, so you cannot die by accident while racing.
-== K로 자살할 수 있는지를 막거나 허용하는 두 개의 키로, 달리는 중 실수로 죽는 일을 막습니다.
-
 Type
 == 유형
 
@@ -18436,6 +18593,9 @@ Use current skin and colors
 Use custom chat bubble colors
 == 사용자 지정 채팅 말풍선 색상 사용
 
+Use custom clip names
+== 사용자 지정 클립 이름 사용
+
 Use custom colors
 == 사용자 지정 색상 사용
 
@@ -18471,6 +18631,9 @@ Use enemy list to drive player indicators
 
 Use high bandwidth mode (doubles server bandwidth, LAN only)
 == 높은 대역폭 모드 사용 (서버 대역폭 두 배, LAN 전용)
+
+Use I and O to mark a clip, or add the full replay.
+== I와 O로 클립을 지정하거나 전체 리플레이를 추가하세요.
 
 Use k key to kill (restart), q to pause and watch other players. See settings for other key binds.
 == K 키를 사용하여 죽기(재시작), Q 키를 사용하여 일시 중지 및 다른 플레이어 관전. 다른 키 바인딩은 설정에서 확인하세요.
@@ -18652,6 +18815,9 @@ Very high quality, very slow
 Very thick borders make text look blurry; keep them near the defaults.
 == 테두리가 너무 두꺼우면 글자가 흐려 보입니다. 기본값 근처로 유지하세요.
 
+Video (MP4 / MOV / MKV)
+== 동영상 (MP4 / MOV / MKV)
+
 Video Background
 == 비디오 배경
 
@@ -18667,20 +18833,8 @@ Video encoding
 Video export
 == 동영상 내보내기
 
-Video name
-== 비디오 이름
-
-Video name:
-== 비디오 이름:
-
 Video quality CRF
 == 동영상 품질 CRF
-
-Video rendering is unavailable during online replay.
-== 온라인 리플레이 중에는 동영상을 렌더링할 수 없습니다.
-
-Video was saved to '%s'
-== 비디오가 '%s'에 저장되었습니다
 
 Videos directory
 == 비디오 디렉토리
@@ -19326,6 +19480,9 @@ Writes a chat message, and optionally sends an emoticon, whenever your tee dies 
 
 Writing item %d failed
 == %d번 항목 쓰기 실패
+
+Writing replay files
+== 리플레이 파일 쓰는 중
 
 Written %d items
 == %d개 항목 작성됨
@@ -19987,6 +20144,14 @@ Live
 [Demo player duration]
 %s sec.
 == %s초
+
+[Demo workbench]
+Redo
+== 다시 실행
+
+[Demo workbench]
+Undo
+== 실행 취소
 
 [Direct touch input]
 Active action

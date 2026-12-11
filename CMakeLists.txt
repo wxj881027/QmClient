@@ -3383,6 +3383,11 @@ if(CLIENT)
   set_src(GAME_CLIENT GLOB_RECURSE src/game/client
     QmUi/QmDemoCameraPanel.cpp
     QmUi/QmDemoEncoderChoices.h
+    QmUi/QmDemoExport.cpp
+    QmUi/QmDemoExport.h
+    QmUi/QmDemoExportVideoSettings.cpp
+    QmUi/QmDemoWorkbench.cpp
+    QmUi/QmDemoWorkbench.h
     QmUi/QmAnimationBackend.cpp
     QmUi/QmAnimationBackend.h
     QmUi/QmSeasonalSidebar.cpp
@@ -3674,6 +3679,12 @@ if(CLIENT)
     components/qmclient/demo_camera_path.h
     components/qmclient/demo_camera_file.h
     components/qmclient/demo_camera_session.h
+    components/qmclient/demo_clips.cpp
+    components/qmclient/demo_clips.h
+    components/qmclient/demo_export.cpp
+    components/qmclient/demo_render_queue.cpp
+    components/qmclient/demo_render_queue.h
+    components/qmclient/demo_timeline.h
     components/qmclient/ghost_path.h
     components/qmclient/ghost_timeline.h
     components/qmclient/race_timing.h
@@ -6023,6 +6034,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_ghost_manual_path_test.cpp
     src/test/unit/qmclient/client/qm_ghost_render_test.cpp
     src/test/integration/qmclient/client/qm_demo_camera_storage_test.cpp
+    src/test/integration/qmclient/client/qm_demo_clips_storage_test.cpp
     src/test/unit/qmclient/client/qm_camera_effects_test.cpp
     src/test/unit/qmclient/client/qm_touch_controls_state_test.cpp
     src/test/integration/qmclient/client/qm_touch_controls_persistence_test.cpp
@@ -6077,8 +6089,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_scripting_file_test.cpp
     src/test/unit/qmclient/client/qm_scripting_execution_scope_test.cpp
     src/test/integration/qmclient/client/qm_scripting_execution_test.cpp
-    src/test/contract/qmclient/client/qm_demo_cut_contract_test.cpp
-    src/test/unit/qmclient/client/qm_demo_cut_test.cpp
+    src/test/unit/qmclient/client/qm_demo_clips_test.cpp
+    src/test/unit/qmclient/client/qm_demo_render_queue_test.cpp
+    src/test/unit/qmclient/ui/qm_demo_timeline_test.cpp
     src/test/integration/qmclient/client/qm_demo_cut_output_directory_test.cpp
     src/test/unit/qmclient/client/qm_local_saves_test.cpp
     src/test/unit/qmclient/client/qm_local_save_post_send_test.cpp
@@ -6572,6 +6585,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/projectile_data.cpp
     src/game/client/pickup_data.cpp
     src/game/client/components/countryflags_load_job.cpp
+    src/game/client/components/qmclient/demo_clips.cpp
+    src/game/client/components/qmclient/demo_render_queue.cpp
     src/engine/client/demoedit.cpp
     src/engine/client/ghost.cpp
     src/game/editor/collab_camera.cpp

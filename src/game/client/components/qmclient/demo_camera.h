@@ -53,7 +53,8 @@ public:
 	bool GoToKeyframe();
 	bool Preview();
 	bool Save();
-	bool ExportCut(const char *pDemoPath, const std::vector<SDemoSliceSegment> &vSegments);
+	static bool ExportCut(IStorage *pStorage, const std::string &Source, const std::string &Destination,
+		const std::vector<SDemoSliceSegment> &vSegments, bool IncludeCamera) noexcept;
 	double CurrentTick() const;
 	float AspectOverride() const;
 	std::optional<qm_demo_camera::SView> PlaybackView();

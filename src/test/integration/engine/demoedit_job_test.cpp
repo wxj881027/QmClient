@@ -305,3 +305,29 @@ TEST_F(DemoEditJobIntegration, UnknownNotificationExceptionDoesNotRequeueTheResu
 	EXPECT_TRUE(replay_save::ConsumeCompleted(Jobs, [](const auto &) { throw 7; }));
 	EXPECT_TRUE(Jobs.empty());
 }
+
+TEST_F(DemoEditJobIntegration, ClipExportDoesNotReplaceAFileCreatedAfterPlanning)
+{
+	auto &Data = m_pState->m_Data;
+	char aSource[IO_MAX_PATH_LENGTH], aTarget[IO_MAX_PATH_LENGTH];
+	Data.m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, "source.demo", aSource, sizeof(aSource));
+	Data.m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, "late.demo", aTarget, sizeof(aTarget));
+	auto pExport = std::make_shared<CDemoExportJob>(*Data.m_pDelta, *Data.m_pDeltaSixup, *Data.m_pStorage,
+		aSource, aTarget, std::vector<SDemoSliceSegment>{{100, 150}}, nullptr, false, nullptr);
+	const std::string SourceBefore = Data.Read("source.demo");
+	Data.Write("late.demo", "created after planning");
+
+	const auto pState = m_pState;
+	ASSERT_TRUE(WaitForAsyncIo([pState, pExport] {
+		CJobPool Pool;
+		if(!Pool.TryInit(1))
+			return;
+		pState->m_Accepted = Pool.TryAdd(pExport);
+		Pool.Shutdown();
+	}));
+	ASSERT_TRUE(pState->m_Accepted);
+	ASSERT_EQ(pExport->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pExport->Result(), CDemoExportJob::EResult::FAILED);
+	EXPECT_EQ(Data.Read("late.demo"), "created after planning");
+	EXPECT_EQ(Data.Read("source.demo"), SourceBefore);
+}

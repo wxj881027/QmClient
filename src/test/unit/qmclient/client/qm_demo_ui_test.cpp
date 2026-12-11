@@ -135,40 +135,6 @@ TEST(QmDemoUi, CameraPanelKeepsTheBottomEdgeAndFitsTheShortPlayerViewport)
 	EXPECT_LE(Dragged.y + Dragged.h, Screen.y + Screen.h);
 }
 
-TEST(QmDemoUi, CutControlsStaySeparateAndInsideThePlayer)
-{
-	for(const float ScreenWidth : {320.0f, 400.0f, 1000.0f})
-	{
-		SCOPED_TRACE(ScreenWidth);
-		const CUIRect Panel = qm_demo_ui::PlayerRect({40.0f, 20.0f, ScreenWidth, 600.0f}, false);
-		const CUIRect Bar{Panel.x + 8.0f, Panel.y + Panel.h - 32.0f, Panel.w - 16.0f, 24.0f};
-		const auto Controls = qm_demo_ui::CutControls(Bar, qm_demo_ui::TransportButtonSize(Panel.w, true));
-		float PreviousRight = Bar.x;
-		for(const CUIRect &Button : {Controls.m_Start, Controls.m_End, Controls.m_Add, Controls.m_Clear, Controls.m_Preview, Controls.m_Export})
-		{
-			EXPECT_GT(Button.w, 0.0f);
-			EXPECT_GE(Button.x, PreviousRight);
-			EXPECT_LE(Button.x + Button.w, Bar.x + Bar.w);
-			EXPECT_FLOAT_EQ(Button.y, Bar.y);
-			EXPECT_FLOAT_EQ(Button.h, Bar.h);
-			PreviousRight = Button.x + Button.w;
-		}
-	}
-}
-
-TEST(QmDemoUi, SliceContentAccountsForFourVisibleSegmentsAndDisplayOptions)
-{
-	EXPECT_FLOAT_EQ(qm_demo_ui::SliceContentHeight(0, false), 154.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::SliceContentHeight(1, false), 204.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::SliceContentHeight(4, false), 264.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::SliceContentHeight(5, false), 280.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::SliceContentHeight(5, true), 414.0f);
-	// 顶部 4 + 回放显示 110 + 10 + 视频导出 278 + 10 + 播放选项 110 + 10 + 视频编码 230 = 762。
-	// 视频编码分组自 3 行扩到 8 行（转换线程/采集队列/分段时长/分段预热/ProRes 档位）。
-	// 在线时追加断线提示 30。
-	EXPECT_FLOAT_EQ(qm_demo_ui::RenderContentHeight(false), 762.0f);
-	EXPECT_FLOAT_EQ(qm_demo_ui::RenderContentHeight(true), 792.0f);
-}
 
 TEST(QmDemoUi, PresetGopMakesEditingAllIntraAndResetsOthers)
 {

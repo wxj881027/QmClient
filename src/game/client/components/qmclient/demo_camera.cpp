@@ -262,26 +262,38 @@ bool CQmDemoCamera::Preview()
 	return true;
 }
 
-bool CQmDemoCamera::ExportCut(const char *pDemoPath, const std::vector<SDemoSliceSegment> &vSegments)
+bool CQmDemoCamera::ExportCut(IStorage *pStorage, const std::string &Source, const std::string &Destination,
+	const std::vector<SDemoSliceSegment> &vSegments, bool IncludeCamera) noexcept
 {
-	if(!EnsureSession())
-		return false;
 	try
 	{
-		if(Track().Empty())
+		using namespace qm_demo_camera;
+		const std::string Output = SidecarPath(Destination);
+		if(Output.empty())
+			return false;
+		SProject Project;
+		if(IncludeCamera)
 		{
-			// 覆盖已有剪辑时也清空旧镜头，避免给新文件套上上次导出的轨迹。
-			qm_demo_camera::SProject Existing;
-			const std::string Path = qm_demo_camera::SidecarPath(pDemoPath);
-			const auto Loaded = qm_demo_camera::Load(Storage(), Path, Existing);
-			return Loaded == qm_demo_camera::ELoadResult::MISSING ||
-			       (Loaded != qm_demo_camera::ELoadResult::UNAVAILABLE && qm_demo_camera::Save(Storage(), Path, {}));
+			const auto Result = Load(pStorage, SidecarPath(Source), Project);
+			if(Result != ELoadResult::LOADED && Result != ELoadResult::MISSING)
+				return false;
 		}
-		std::vector<qm_demo_camera::SRange> vRanges;
-		for(const auto &Segment : vSegments)
-			vRanges.push_back({Segment.m_StartTick, Segment.m_EndTick});
-		const auto Cut = Track().Cut(std::move(vRanges));
-		return Cut.has_value() && qm_demo_camera::Save(Storage(), qm_demo_camera::SidecarPath(pDemoPath), {*Cut, Enabled()});
+		if(Project.m_Track.Empty())
+		{
+			// 同名输出换了回放内容，不能继续使用该路径上旧的镜头。
+			return !pStorage->FileExists(Output.c_str(), IStorage::TYPE_ABSOLUTE) || Save(pStorage, Output, {});
+		}
+		if(!vSegments.empty())
+		{
+			std::vector<SRange> vRanges;
+			for(const auto &Segment : vSegments)
+				vRanges.push_back({Segment.m_StartTick, Segment.m_EndTick});
+			auto Cut = Project.m_Track.Cut(std::move(vRanges), true);
+			if(!Cut)
+				return false;
+			Project.m_Track = std::move(*Cut);
+		}
+		return Save(pStorage, Output, Project);
 	}
 	catch(...)
 	{
