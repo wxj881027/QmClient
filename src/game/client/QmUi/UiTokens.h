@@ -2521,6 +2521,9 @@ namespace ui_token::motion
 	inline constexpr float CARET_BLINK_PERIOD_SEC = 1.0f;
 	// 一个周期内可见的比例：0.5 表示亮半周期、灭半周期。
 	inline constexpr float CARET_BLINK_DUTY = 0.5f;
+	// 文本切换过渡：同一位置从旧文本换到新文本时的交叉淡化 + 轻微上浮。
+	// 用于规则详情、选项预览等「选中项换了，文字也跟着换」的场合。
+	inline constexpr SUiAnimTransition TEXT_SWAP{.m_DurationSec = 0.18f, .m_Easing = EEasing::EASE_OUT_QUART};
 
 	// 语义别名：调用点按「哪个控件」取，不必记具体是哪条时长。
 	// 按钮悬停：与 HOVER_FADE 同一条曲线，按控件命名方便调用点取用。
@@ -2532,6 +2535,13 @@ namespace ui_token::motion
 	// 开关拨动：与 TOGGLE_SPRING 同一条弹簧。
 	inline constexpr const SUiSpringConfig &TOGGLE = TOGGLE_SPRING;
 } // namespace ui_token::motion
+
+namespace ui_token::text_swap
+{
+	// 旧文本向上退场、新文本从下方归位的距离；减弱动效档减半。
+	inline constexpr float SLIDE = 6.0f;
+	inline constexpr float SLIDE_REDUCED = 3.0f;
+} // namespace ui_token::text_swap
 
 // 覆盖式滚动条的出现/消失复用菜单悬停反馈的时长与曲线：同一档节奏，不再新开一套。
 // 放在 motion 之后是因为 token 引用声明顺序，语义仍属于列表。

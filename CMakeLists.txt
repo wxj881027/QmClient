@@ -3507,6 +3507,10 @@ if(CLIENT)
     QmUi/SettingsCardWidth.h
     QmUi/SettingsCardGeometry.cpp
     QmUi/SettingsCardGeometry.h
+    QmUi/QmEntryListEditor.cpp
+    QmUi/QmEntryListEditor.h
+    QmUi/QmTextSwap.cpp
+    QmUi/QmTextSwap.h
     QmUi/UiButtons.cpp
     QmUi/UiButtons.h
     QmUi/ThemeSelectionLayout.h
@@ -7326,6 +7330,9 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/SettingsCardWidthState.cpp
       src/game/client/QmUi/QmModuleLayoutAdapter.cpp
       src/game/client/QmUi/QmLineInputMotion.cpp
+      src/test/unit/qmclient/ui/qm_entry_list_editor_test.cpp
+      src/game/client/QmUi/QmTextSwap.cpp
+      src/test/unit/qmclient/ui/qm_text_swap_test.cpp
       src/game/client/QmUi/UiButtons.cpp
       src/game/client/QmUi/UiSurface.cpp
       src/game/client/QmUi/UiForms.cpp

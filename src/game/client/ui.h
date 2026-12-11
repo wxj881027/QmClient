@@ -1531,7 +1531,9 @@ public:
 			m_ProcessInput(true),
 			m_CenterVerticallyByInk(false),
 			m_HandleMultilineWheel(true),
-			m_pColorSplits(nullptr)
+			m_pColorSplits(nullptr),
+			m_TextAlpha(1.0f),
+			m_TextOffsetY(0.0f)
 		{
 		}
 
@@ -1549,6 +1551,11 @@ public:
 		// 多行正文的语法着色：与单行 DoEditBox 同一套 STextColorSplit 语义
 		// （字符序号与长度都按字形计），生命周期由调用方持有到本次绘制结束。
 		const std::vector<STextColorSplit> *m_pColorSplits;
+		// 文本切换过渡用：只淡化正文/光标，不动外壳与边框；淡出到 0 时看起来
+		// 就是「旧文字退场」，调用点可在同一位置叠画旧文本。
+		float m_TextAlpha;
+		// 与 m_TextAlpha 配套的纵向偏移；正值向下、负值向上。
+		float m_TextOffsetY;
 	};
 
 	void DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}, int StrLen = -1, const CTextCursor *pReadCursor = nullptr) const;

@@ -382,7 +382,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderLabel("qmclient-translate-tencent-endpoint", &LabelCol, Localize("Endpoint"), BodySize);
 				static CLineInput s_TranslateEndpoint(g_Config.m_QmTranslateTcEndpoint, sizeof(g_Config.m_QmTranslateTcEndpoint));
 				s_TranslateEndpoint.SetEmptyText("https://tmt.tencentcloudapi.com/");
-				RenderTextInput(&s_TranslateEndpoint, ControlCol, "https://tmt.tencentcloudapi.com/", BodySize);
+				RenderTextInput(&s_TranslateEndpoint, ControlCol, "https://tmt.tencentcloudapi.com/", BodySize, nullptr, true);
 			}
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
@@ -397,7 +397,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderLabel("qmclient-translate-aliyun-endpoint", &LabelCol, Localize("Endpoint"), BodySize);
 				static CLineInput s_TranslateEndpoint(g_Config.m_QmTranslateLibreEndpoint, sizeof(g_Config.m_QmTranslateLibreEndpoint));
 				s_TranslateEndpoint.SetEmptyText("http://localhost:5000");
-				RenderTextInput(&s_TranslateEndpoint, ControlCol, "http://localhost:5000", BodySize);
+				RenderTextInput(&s_TranslateEndpoint, ControlCol, "http://localhost:5000", BodySize, nullptr, true);
 			}
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
@@ -746,7 +746,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				break;
 			}
 			if(pActiveEndpointInput)
-				RenderTextInput(pActiveEndpointInput, ControlCol, pActiveEndpointInput->GetEmptyText(), BodySize);
+				RenderTextInput(pActiveEndpointInput, ControlCol, pActiveEndpointInput->GetEmptyText(), BodySize, nullptr, true);
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
@@ -821,7 +821,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderLabel("qmclient-translate-custom-prompt-template", &LabelCol, Localize("Custom prompt template"), BodySize);
 				static CLineInput s_CustomPrompt(g_Config.m_QmTranslateSystemPrompt, sizeof(g_Config.m_QmTranslateSystemPrompt));
 				s_CustomPrompt.SetEmptyText(Localize("Leave empty to use default prompt"));
-				RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize);
+				RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize, nullptr, true);
 			}
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));

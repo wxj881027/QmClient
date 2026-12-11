@@ -65,6 +65,7 @@ namespace qm_card_catalog
 				ui_widget::SInputFieldOptions InputOptions;
 				InputOptions.m_pPlaceholder = Localize("E.g. @yourname");
 				InputOptions.m_FontSize = Metrics.m_BodySize;
+				InputOptions.m_Clearable = true;
 				ui_widget::InputField(Ctx.m_UiContext, &s_WatermarkTextInput, FieldRect, InputOptions);
 			}
 			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))

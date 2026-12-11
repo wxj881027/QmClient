@@ -40,6 +40,7 @@
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/QmTree.h>
+#include <game/client/QmUi/QmUndo.h>
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -5821,6 +5822,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ui_widget::SInputFieldOptions RenameInputOptions;
 		RenameInputOptions.m_pPlaceholder = Localize("New name");
 		RenameInputOptions.m_FontSize = 12.0f;
+		RenameInputOptions.m_Clearable = true;
 		ui_widget::InputField(DemoRenameTextInputCtx, &m_DemoRenameInput, TextBox, RenameInputOptions);
 	}
 #if defined(CONF_VIDEORECORDER)
@@ -6063,6 +6065,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		ui_widget::SInputFieldOptions PlayerNameInputOptions;
 		PlayerNameInputOptions.m_pPlaceholder = Client()->PlayerName();
 		PlayerNameInputOptions.m_FontSize = 12.0f;
+		PlayerNameInputOptions.m_Clearable = true;
 		ui_widget::InputField(FirstLaunchTextInputCtx, &s_PlayerNameInput, TextBox, PlayerNameInputOptions);
 	}
 	else if(m_Popup == POPUP_JOIN_TUTORIAL)
@@ -6939,7 +6942,10 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 void CMenus::SetActive(bool Active)
 {
 	if(!Active)
+	{
 		m_QmVoteMenu.m_Loader.Suspend();
+		qm_ui_undo::Clear();
+	}
 	if(Active != m_MenuActive)
 	{
 		if(!Active)
@@ -10111,6 +10117,7 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 bool CMenus::OnInput(const IInput::CEvent &Event)
 {
+	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
 	if(!IsActive() && GameClient()->m_HudEditor.IsActive())
 		return false;
 
@@ -10178,7 +10185,22 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 	if((Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_ESCAPE) || IsActive() || QmPoseMapPopupOpen() || QmPoseHudActive())
 	{
 		MarkMenuInteraction();
-		Ui()->OnInput(Event);
+		const bool UiConsumed = Ui()->OnInput(Event);
+		if(!UiConsumed && IsActive() && !Ui()->IsPopupOpen() &&
+			(Event.m_Flags & IInput::FLAG_PRESS) && Input()->ModifierIsPressed() && !Input()->AltIsPressed() &&
+			(Event.m_Key == KEY_Z || Event.m_Key == KEY_Y))
+		{
+			const bool RedoRequested = Event.m_Key == KEY_Y || Input()->ShiftIsPressed();
+			std::string Label;
+			const bool Done = RedoRequested ? qm_ui_undo::Redo(&Label) : qm_ui_undo::Undo(&Label);
+			if(Done)
+			{
+				char aStatus[192];
+				str_format(aStatus, sizeof(aStatus), "%s: %s", Localize(RedoRequested ? "Redo" : "Undo"), Label.c_str());
+				qm_ui::Toast(EQmToastKind::INFO, aStatus);
+			}
+			return true;
+		}
 		return true;
 	}
 	return false;
@@ -10437,6 +10459,7 @@ void CMenus::OnUpdate()
 
 void CMenus::OnRender()
 {
+	qm_ui_undo::SetPageKey(qm_ui_undo::HashPageContext(TooltipContext()));
 	if(!Ui()->RenderOnly())
 		m_MenuHitRegions.Reset();
 	m_BrowserColumnResizeCursor = false;

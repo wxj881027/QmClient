@@ -2680,6 +2680,15 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	pLineInput->SetMultiline(false);
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
+	if(RenderOptions.m_TextAlpha < 0.999f)
+	{
+		const float Alpha = std::clamp(RenderOptions.m_TextAlpha, 0.0f, 1.0f);
+		TextRender()->TextColor(TextRender()->GetTextColor().WithMultipliedAlpha(Alpha));
+		// 描边比正文退得更快：换字淡出时黑色轮廓若和正文同速，会先糊成一层
+		// 灰黑边，看起来像文字在变黑而不是变透明。与 CUiScopedControlAlphaScale
+		// 的从属行退场保持同一条口径。
+		TextRender()->TextOutlineColor(TextRender()->GetTextOutlineColor().WithMultipliedAlpha(Alpha * Alpha));
+	}
 	const float VSpacing = 2.0f;
 	const float EditBoxRounding = ui_token::radius::BASE;
 	const CUIRect *pHitRect = RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect;
@@ -2688,6 +2697,7 @@ bool CUi::DoEditBox(CLineInput *pLineInput, const CUIRect *pRect, float FontSize
 	// （例如就地编辑标题）自己在外面缩一次矩形。
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
+	Textbox.y += RenderOptions.m_TextOffsetY;
 	if(MeasurementOnly())
 	{
 		MeasureEditBoxText(TextRender(), pLineInput, FontSize);
@@ -2823,12 +2833,20 @@ bool CUi::DoEditBoxMultiLine(CLineInput *pLineInput, const CUIRect *pRect, float
 	pLineInput->SetMultiline(true);
 	DoConfigTooltip(pLineInput, RenderOptions.m_pHitRect != nullptr ? RenderOptions.m_pHitRect : pRect, pLineInput->GetString());
 	CUiScopedSurfaceText SurfaceText(TextRender(), ResolveConfiguredInputSurface(), RenderOptions.m_DrawBackground);
+	if(RenderOptions.m_TextAlpha < 0.999f)
+	{
+		const float Alpha = std::clamp(RenderOptions.m_TextAlpha, 0.0f, 1.0f);
+		TextRender()->TextColor(TextRender()->GetTextColor().WithMultipliedAlpha(Alpha));
+		// 多行编辑器的换字过渡与单行共用同一条描边退场口径。
+		TextRender()->TextOutlineColor(TextRender()->GetTextOutlineColor().WithMultipliedAlpha(Alpha * Alpha));
+	}
 
 	// 上下内边距由 ui_token::cfg_editor::EDITBOX_V_SPACING 统一给：行号槽与
 	// 当前行高亮要叠加同一个值才能和正文逐行对齐，所以不能在这里各写一份 2.0f。
 	const float VSpacing = ui_token::cfg_editor::EDITBOX_V_SPACING;
 	CUIRect Textbox;
 	pRect->VMargin(VSpacing, &Textbox);
+	Textbox.y += RenderOptions.m_TextOffsetY;
 	const float LineWidth = Textbox.w;
 	if(MeasurementOnly())
 	{

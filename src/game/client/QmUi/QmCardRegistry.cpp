@@ -198,7 +198,7 @@ namespace qm_card_registry
 			{"tclient:auto-reply", "qm-social", false, "Auto reply", "auto reply tclient", "Define automatic chat reply rules", nullptr, "qm:qiafen"},
 			{"tclient:player-indicator", "appearance-hud", false, "Player indicator", "player indicator tclient", "Highlight selected players in the game world"},
 			{"tclient:pet", "tee-effects", false, "Pet", "pet tclient", "Configure the companion appearance and movement"},
-			{"tclient:hud", "appearance-hud", false, "HUD", "hud tclient", "Adjust TClient heads-up display elements"},
+			{"tclient:hud", "appearance-hud", false, "TClient HUD", "hud tclient", "Adjust TClient heads-up display elements"},
 			{"tclient:tee-status-bar", "appearance-hud", false, "Tee status bar", "tee status bar tclient", "Build the status text shown above Tees"},
 			{"tclient:tile-outlines", "appearance-entity", false, "Tile outlines", "tile outlines tclient 墙体轮廓 qiangti lunkuo 轮廓 lunkuo 描边 miaobian 轮廓宽度 可钩方块 不可钩方块 qm_outline qm_outline_alpha qm_outline_solid_alpha qm_outline_in_entities", "Show configurable outlines around map tiles"},
 			{"tclient:ghost-tools", "ddnet", false, "Ghost tools", "ghost tools tclient", "Configure ghost recording and playback tools"},

@@ -889,6 +889,7 @@ namespace qm_media_directory
 				ui_widget::SInputFieldOptions InputOptions;
 				InputOptions.m_FontSize = Metrics.m_BodySize;
 				InputOptions.m_pPlaceholder = Localize("Invalid path");
+				InputOptions.m_Clearable = true;
 				ui_widget::InputField(Ctx, &Input, InputRect, InputOptions);
 				if(InputActive && pMenus->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
 				{

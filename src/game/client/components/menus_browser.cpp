@@ -4916,6 +4916,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 	const IUiContext FriendsCategoryTextInputCtx = pMenus->SettingsUiContext("server_browser_friends_category_text_input");
 	ui_widget::SInputFieldOptions CategoryInputOptions;
 	CategoryInputOptions.m_FontSize = FontSize + 1.0f;
+	CategoryInputOptions.m_Clearable = true;
 	ui_widget::InputField(FriendsCategoryTextInputCtx, &pPopupContext->m_NameInput, Input, CategoryInputOptions);
 
 	View.HSplitTop(6.0f, nullptr, &View);
@@ -4985,6 +4986,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendNote(void *pContext, CUIRect Vi
 	const IUiContext FriendNoteTextInputCtx = pMenus->SettingsUiContext("server_browser_friend_note_text_input");
 	ui_widget::SInputFieldOptions NoteInputOptions;
 	NoteInputOptions.m_FontSize = FontSize + 1.0f;
+	NoteInputOptions.m_Clearable = true;
 	ui_widget::InputField(FriendNoteTextInputCtx, &pPopupContext->m_NoteInput, Input, NoteInputOptions);
 
 	View.HSplitTop(4.0f, nullptr, &View);

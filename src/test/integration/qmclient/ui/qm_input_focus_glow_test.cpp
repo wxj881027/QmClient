@@ -398,3 +398,35 @@ TEST_F(CInputFocusGlow, FullPillSearchFieldSubmitsHalfHeightRadiusAndClickableTr
 	const auto Result = RenderHero();
 	EXPECT_TRUE(Result.m_TrailingAction);
 }
+
+TEST_F(CInputFocusGlow, TrailingToggleKeepsSelectedFillAndBorderWithoutHover)
+{
+	g_Config.m_QmUiMotionLevel = 0;
+	CButtonContainer ToggleButton;
+	ui_widget::SInputFieldOptions Options;
+	Options.m_pTrailingActionId = &ToggleButton;
+	Options.m_pTrailingActionIcon = FontIcons::FONT_ICON_TERMINAL;
+	const auto Layout = ui_widget::ResolveInputFieldLayout(m_Rect, false, false, 1.0f, m_Rect.h);
+	const CUIRect Action = ui_widget::ResolveInputInlineActionRect(Layout.m_TrailingRect, 1.0f, false);
+	const auto RenderAction = [&](bool Selected) {
+		AdvanceFrame();
+		EXPECT_FALSE(m_Ui.VisualMouseHovered(&Action));
+		UiGraphics()->m_vRoundedSubmissions.clear();
+		Options.m_TrailingActionSelected = Selected;
+		ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Plain, m_Rect, Options);
+		for(const auto &Surface : UiGraphics()->m_vRoundedSubmissions)
+		{
+			if(std::abs(Surface.m_Rect.x - Action.x) <= 1.0f && std::abs(Surface.m_Rect.z - Action.w) <= 1.0f)
+				return Surface;
+		}
+		return IGraphics::SRoundedRectSdfParams{};
+	};
+
+	const auto Idle = RenderAction(false);
+	const auto Enabled = RenderAction(true);
+	const auto DisabledAgain = RenderAction(false);
+	EXPECT_GT(Enabled.m_FillColor.a, Idle.m_FillColor.a);
+	EXPECT_GT(Enabled.m_BorderColor.a, Idle.m_BorderColor.a);
+	EXPECT_FLOAT_EQ(DisabledAgain.m_FillColor.a, Idle.m_FillColor.a);
+	EXPECT_FLOAT_EQ(DisabledAgain.m_BorderColor.a, Idle.m_BorderColor.a);
+}

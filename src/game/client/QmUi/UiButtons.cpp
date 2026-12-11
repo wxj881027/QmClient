@@ -4,13 +4,19 @@
 #include "UiButtons.h"
 
 #include "QmAnimResolve.h"
+#include "QmPopconfirm.h"
 #include "UiSurface.h"
 #include "UiSurfaceText.h"
+
+#include <game/localization.h>
 
 #include <game/client/qm_icon.h>
 #include <game/client/qm_icon_label.h>
 #include <game/client/ui.h>
 #include <game/client/ui_rect.h>
+
+#include <memory>
+#include <unordered_map>
 
 namespace ui_widget
 {
@@ -215,7 +221,7 @@ namespace ui_widget
 		return Fill;
 	}
 
-	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride, float IconSize)
+	int DoIconButton(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect &Rect, unsigned Flags, int Corners, bool Enabled, std::optional<ColorRGBA> Color, bool TransparentInactive, const CUIRect *pHitRect, const SIconButtonIconDraw *pIconDraw, float Radius, std::optional<bool> HoveredOverride, float IconSize, std::optional<ColorRGBA> ForegroundOverride, std::optional<ColorRGBA> BorderOverride)
 	{
 		if(Ctx.m_pUi == nullptr || pId == nullptr || (Ctx.m_pUi->DrawingSuppressed() && !Ctx.m_pUi->PreLayoutInput()))
 			return 0;
@@ -236,6 +242,7 @@ namespace ui_widget
 		Options.m_Color = Color;
 		Options.m_TransparentInactive = TransparentInactive;
 		Options.m_pHitRect = &HitRect;
+		Options.m_BorderOverride = BorderOverride;
 		if(Radius >= 0.0f)
 			Options.m_Radius = Radius;
 		Options.m_HoveredOverride = HoveredOverride;
@@ -251,6 +258,8 @@ namespace ui_widget
 		ColorRGBA Foreground = ResolveUiSurfaceForeground(SurfaceText.Surface()).WithAlpha(pUi->TextRender()->GetTextColor().a);
 		if(CQmIconSemanticColorScope::Active())
 			Foreground = ResolveUiSurfaceIconColor(SurfaceText.Surface(), SemanticColor);
+		if(ForegroundOverride.has_value())
+			Foreground = *ForegroundOverride;
 		if(!Options.m_Enabled)
 			Foreground.a *= ui_token::color::TEXT_DISABLED.a;
 		// 自定义图标与默认字形共用同一个 Box 和前景色：换绘制方式不该改变图标在按钮里
@@ -262,27 +271,135 @@ namespace ui_widget
 		return Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
 	}
 
-	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled)
-	{
-		const CUIRect ButtonRect = QmUiSquareIconButtonRect(Rect);
-		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
-			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, std::nullopt,
-			       ui_token::list::TrailingActionIconSize(BodySize)) != 0;
-	}
-
-	bool DoListRowDelete(const IUiContext &Ctx, const void *pId, const CUIRect &Row, const CUIRect &Rect, float BodySize, bool Selected, bool Enabled)
+	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled, const ColorRGBA *pSurfaceColor)
 	{
 		if(Ctx.m_pUi == nullptr)
 			return false;
-		const bool Show = Enabled && (Selected || Ctx.m_pUi->VisualMouseHovered(&Row));
+		CUi *pUi = Ctx.m_pUi;
+		const CUIRect ButtonRect = QmUiSquareIconButtonRect(Rect);
+		// 选中色是半透明行反馈，必须先合成到真实卡片表面再计算垃圾桶前景色。
+		// 把它当成独立底色会误判浅色行，导致图标与行背景融在一起。
+		const ColorRGBA Backdrop = CUiScopedSurfaceText::CurrentSurface();
+		const ColorRGBA RowSurface = pSurfaceColor != nullptr ? CompositeUiSurface(*pSurfaceColor, Backdrop) : Backdrop;
+		const ColorRGBA PreferredIconColor = pUi->TextRender()->GetTextColor();
+		const ColorRGBA IconColor = ResolveUiSurfaceIconColor(RowSurface, PreferredIconColor);
+		const bool Hovered = Enabled && pUi->VisualSurfaceHovered(&ButtonRect);
+		const std::optional<ColorRGBA> BorderColor = Hovered ?
+			std::optional<ColorRGBA>(ResolveUiSurfaceForeground(RowSurface).WithAlpha(ui_token::feedback::ICON_BORDER_ALPHA)) :
+			std::nullopt;
+		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
+			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, Hovered,
+			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, BorderColor) != 0;
+	}
+
+	namespace
+	{
+		struct SRowDeleteConfirm
+		{
+			SQmPopconfirmContext m_Context;
+			CUIRect m_Anchor = {};
+			CUIRect m_Bounds = {};
+			bool m_Pending = false;
+			bool m_HasBounds = false;
+		};
+
+		// 行尾删除按钮的确认气泡状态以 pId 为键跨帧保存。pId 都是调用点的静态
+		// CButtonContainer，地址稳定；行滚出视口后不再调用本函数，弹层由
+		// RequireSourceRefresh 自动关闭，下次绘制时再清掉取消态。
+		std::unordered_map<const void *, std::unique_ptr<SRowDeleteConfirm>> &RowDeleteConfirms()
+		{
+			static std::unordered_map<const void *, std::unique_ptr<SRowDeleteConfirm>> s_States;
+			return s_States;
+		}
+
+		void OpenRowDeleteConfirm(SRowDeleteConfirm &State, const CUIRect &Anchor, const char *pMessage, const CUIRect *pBounds)
+		{
+			State.m_Context.Reset();
+			State.m_Context.DefaultButtons();
+			State.m_Context.m_ToneDanger = true;
+			str_copy(State.m_Context.m_aMessage,
+				pMessage != nullptr && pMessage[0] != '\0' ? pMessage : Localize("Delete entry"),
+				sizeof(State.m_Context.m_aMessage));
+			State.m_Anchor = Anchor;
+			State.m_HasBounds = pBounds != nullptr;
+			if(pBounds != nullptr)
+				State.m_Bounds = *pBounds;
+			State.m_Pending = true;
+		}
+	} // namespace
+
+	bool DoListRowDelete(const IUiContext &Ctx, const void *pId, const CUIRect &Row, const CUIRect &Rect, float BodySize, bool Selected, bool Enabled, const ColorRGBA *pSurfaceColor, const char *pConfirmMessage, bool AlwaysVisible, const CUIRect *pBounds)
+	{
+		if(Ctx.m_pUi == nullptr || pId == nullptr)
+			return false;
+		CUi *pUi = Ctx.m_pUi;
+		auto &States = RowDeleteConfirms();
+		auto Iterator = States.find(pId);
+		SRowDeleteConfirm *pConfirm = Iterator != States.end() ? Iterator->second.get() : nullptr;
+		const bool Pending = pConfirm != nullptr && pConfirm->m_Pending;
+		const bool Show = Enabled && (AlwaysVisible || Pending || Selected || pUi->VisualMouseHovered(&Row));
 		float Alpha = Show ? 1.0f : 0.0f;
-		if(Ctx.m_pAnim != nullptr && g_Config.m_QmUiMotionLevel > 0)
+		// 常显删除按钮不参与显隐弹簧：它每帧都应是满不透明度。测量/回放趟
+		// 也不得创建或推进弹簧，否则烘焙进背景趟的 Alpha 会停在 0，图标整行消失。
+		if(!AlwaysVisible && Ctx.m_pAnim != nullptr && !pUi->AnimationsBlocked() && g_Config.m_QmUiMotionLevel > 0)
 			Alpha = ResolveUiAnimSpringValue(*Ctx.m_pAnim, BuildUiAnimNodeKey(Ctx.m_ScopeHash, reinterpret_cast<uintptr_t>(pId)),
 				EUiAnimProperty::ALPHA, Alpha, ui_token::motion::ROW_REVEAL_OPEN_SPRING);
 		if(Alpha <= 0.0f && !Show)
 			return false;
-		const CUiScopedControlAlphaScale Fade(Ctx.m_pUi, Alpha);
-		return DoListRowAction(Ctx, pId, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, Rect, BodySize, Show);
+		bool Clicked = false;
+		{
+			const CUiScopedControlAlphaScale Fade(pUi, Alpha);
+			// 设置卡片的最终内容绘制属于 RenderOnly 回放；DoIconButton 会在该趟
+			// 正常绘制，只在内部跳过点击逻辑。这里不能用 RenderOnly 包住整个调用，
+			// 否则回放趟连垃圾桶图标和悬浮描边一起跳过。
+			Clicked = Alpha > 0.0f &&
+				  DoListRowAction(Ctx, pId, EQmIcon::TRASH, FontIcons::FONT_ICON_TRASH, Rect, BodySize, Enabled && !Pending, pSurfaceColor);
+		}
+		if(Clicked)
+		{
+			if(Iterator == States.end())
+			{
+				auto pState = std::make_unique<SRowDeleteConfirm>();
+				pConfirm = pState.get();
+				Iterator = States.emplace(pId, std::move(pState)).first;
+			}
+			OpenRowDeleteConfirm(*pConfirm, Rect, pConfirmMessage, pBounds);
+		}
+
+		if(pConfirm != nullptr && pConfirm->m_Pending)
+		{
+			// 只让「当前可编辑」的那一趟消费确认结果。设置卡片预布局/只读
+			// 回放同样会调用到这里，若在那一趟清掉 pending，真正输入趟
+			// 就永远收不到删除事件。
+			if(!Enabled)
+				return false;
+			if(pConfirm->m_Context.m_Confirmed)
+			{
+				// 设置卡片会画多趟；只在真实输入趟把删除结果交给调用点，
+				// 避免在 RenderOnly 回放里直接改业务状态。
+				if(pUi->RenderOnly())
+					return false;
+				// 弹层关闭动画仍持有 context 指针，不能在这里析构；重置到
+				// 未激活状态即可，下一次点击会重新 Reset 并复用。
+				pConfirm->m_Pending = false;
+				return true;
+			}
+			if(pConfirm->m_Context.m_Canceled)
+			{
+				pConfirm->m_Pending = false;
+				return false;
+			}
+			// 列表滚动时锚点跟着删除按钮走；弹层不会停在旧位置。
+			pConfirm->m_Anchor = Rect;
+			pConfirm->m_HasBounds = pBounds != nullptr;
+			if(pBounds != nullptr)
+				pConfirm->m_Bounds = *pBounds;
+			if(pConfirm->m_HasBounds)
+				QmShowPopconfirm(pUi, &pConfirm->m_Context, pConfirm->m_Anchor, &pConfirm->m_Bounds);
+			else
+				QmShowPopconfirm(pUi, &pConfirm->m_Context, pConfirm->m_Anchor);
+		}
+		return false;
 	}
 
 	namespace

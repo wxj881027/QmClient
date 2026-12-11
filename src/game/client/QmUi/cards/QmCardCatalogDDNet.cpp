@@ -447,6 +447,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				DDNetBackgroundEntitiesTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_ddnet_background_entities_text_input");
 				ui_widget::SInputFieldOptions InputOptions;
 				InputOptions.m_FontSize = BodySize;
+				InputOptions.m_Clearable = true;
 				const auto InputResult = ui_widget::InputField(DDNetBackgroundEntitiesTextInputCtx, &s_BackgroundEntitiesInput, EditBox, InputOptions);
 				if(CanCommit && InputResult.m_Committed)
 					BackgroundChanged = CommitBackgroundEntitiesInput(*Ui(), s_BackgroundEntitiesInput, pLastBackgroundPath);

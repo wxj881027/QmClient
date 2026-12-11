@@ -113,6 +113,7 @@ void CMenus::RenderServerVoteList(CUIRect MainView)
 	InputOptions = {};
 	InputOptions.m_pPlaceholder = Localize("Reason (optional)");
 	InputOptions.m_FontSize = 12.0f;
+	InputOptions.m_Clearable = true;
 	Ctx.m_ScopeHash = MakeUiScopeHash("qm_server_vote_reason");
 	if(Input()->KeyPress(KEY_R) && Input()->ModifierIsPressed())
 	{

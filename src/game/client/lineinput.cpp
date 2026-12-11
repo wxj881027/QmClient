@@ -30,6 +30,10 @@ float CLineInput::ms_CompositionLineHeight = 0.0f;
 
 namespace
 {
+	constexpr size_t QM_LINEINPUT_UNDO_LIMIT = 32;
+	constexpr size_t QM_LINEINPUT_UNDO_BYTES = 64 * 1024;
+	constexpr int64_t QM_LINEINPUT_UNDO_COALESCE_NS = 600'000'000;
+
 	// 粘贴文本清洗：单行输入把控制字符压成空格（既有语义）；
 	// 多行输入保留换行，并把 CRLF / 单独 CR 统一成 LF，方便 Markdown 等长文本编辑。
 	void SanitizePastedText(std::string &Text, bool Multiline)
@@ -133,19 +137,190 @@ void CLineInput::SetBuffer(char *pStr, size_t MaxSize, size_t MaxChars)
 	}
 	if(m_pStr && m_pStr != pLastStr)
 		UpdateStrData();
+	if(m_pStr != pLastStr)
+		ClearUndoHistory();
 }
 
 void CLineInput::Clear()
 {
 	mem_zero(m_pStr, m_MaxSize);
 	UpdateStrData();
+	ClearUndoHistory();
+}
+
+void CLineInput::ClearWithUndo(int64_t NowNs, int64_t WindowNs)
+{
+	RecordUndoSnapshot();
+	mem_zero(m_pStr, m_MaxSize);
+	UpdateStrData();
+	SetCursorOffset(0);
+	m_WasChanged = true;
+	BeginClearUndo(NowNs, WindowNs);
 }
 
 void CLineInput::Set(const char *pString)
 {
+	const bool Changed = m_pStr == nullptr || str_comp(m_pStr, pString) != 0;
 	str_copy(m_pStr, pString, m_MaxSize);
 	UpdateStrData();
 	SetCursorOffset(m_Len);
+	if(Changed)
+		ClearUndoHistory();
+}
+
+CLineInput::SEditSnapshot CLineInput::CaptureEditSnapshot() const
+{
+	SEditSnapshot Snapshot;
+	Snapshot.m_Text = m_pStr != nullptr ? m_pStr : "";
+	Snapshot.m_Cursor = m_CursorPos;
+	Snapshot.m_SelectionStart = m_SelectionStart;
+	Snapshot.m_SelectionEnd = m_SelectionEnd;
+	return Snapshot;
+}
+
+void CLineInput::RestoreEditSnapshot(const SEditSnapshot &Snapshot)
+{
+	if(m_pStr == nullptr)
+		return;
+	str_copy(m_pStr, Snapshot.m_Text.c_str(), m_MaxSize);
+	UpdateStrData();
+	// 快照恢复必须一次性落字段：SetCursorOffset() 会把选区收成空选区，
+	// 之后再 SetSelection() 会触发「光标与选区边界不一致」的调试断言。
+	m_SelectionStart = std::min(Snapshot.m_SelectionStart, m_Len);
+	m_SelectionEnd = std::min(Snapshot.m_SelectionEnd, m_Len);
+	m_LastCompositionCursorPos = m_CursorPos =
+		std::clamp(Snapshot.m_Cursor, m_SelectionStart, m_SelectionEnd);
+	m_WasChanged = true;
+	m_WasCursorChanged = true;
+}
+
+void CLineInput::ClearUndoHistory()
+{
+	m_vUndo.clear();
+	m_vRedo.clear();
+	m_UndoBytes = 0;
+	m_LastUndoRecordNs = 0;
+	m_LastUndoCoalesced = false;
+	CancelClearAction();
+}
+
+void CLineInput::TrimUndoHistory()
+{
+	while(m_vUndo.size() > QM_LINEINPUT_UNDO_LIMIT ||
+	      (m_UndoBytes > QM_LINEINPUT_UNDO_BYTES && m_vUndo.size() > 1))
+	{
+		m_UndoBytes -= m_vUndo.front().m_Text.size();
+		m_vUndo.erase(m_vUndo.begin());
+	}
+	while(m_vRedo.size() > QM_LINEINPUT_UNDO_LIMIT)
+		m_vRedo.erase(m_vRedo.begin());
+}
+
+void CLineInput::PushUndoSnapshot(const SEditSnapshot &Snapshot)
+{
+	if(!m_UndoEnabled)
+		return;
+	if(!m_vUndo.empty())
+	{
+		const SEditSnapshot &Last = m_vUndo.back();
+		if(Last.m_Text == Snapshot.m_Text && Last.m_Cursor == Snapshot.m_Cursor &&
+		   Last.m_SelectionStart == Snapshot.m_SelectionStart && Last.m_SelectionEnd == Snapshot.m_SelectionEnd)
+			return;
+	}
+	m_vUndo.push_back(Snapshot);
+	m_UndoBytes += Snapshot.m_Text.size();
+	m_vRedo.clear();
+	TrimUndoHistory();
+}
+
+void CLineInput::RecordUndoIfChanged(const SEditSnapshot &Before, bool Coalesce)
+{
+	if(!m_UndoEnabled || m_pStr == nullptr)
+		return;
+	// 只有正文变化才进历史：方向键、Home/End、单纯拖选只移动光标/选区，
+	// 不能让 Ctrl+Z 先做几十次「撤销光标移动」才轮到撤销文字。
+	if(Before.m_Text == m_pStr)
+		return;
+
+	const int64_t NowNs = time_get_nanoseconds().count();
+	if(Coalesce && m_LastUndoCoalesced && !m_vUndo.empty() &&
+	   NowNs - m_LastUndoRecordNs <= QM_LINEINPUT_UNDO_COALESCE_NS)
+	{
+		m_LastUndoRecordNs = NowNs;
+		CancelClearAction();
+		return;
+	}
+
+	PushUndoSnapshot(Before);
+	m_LastUndoCoalesced = Coalesce;
+	m_LastUndoRecordNs = NowNs;
+	CancelClearAction();
+}
+
+void CLineInput::RecordUndoSnapshot()
+{
+	if(!m_UndoEnabled || m_pStr == nullptr)
+		return;
+	PushUndoSnapshot(CaptureEditSnapshot());
+	m_LastUndoCoalesced = false;
+	m_LastUndoRecordNs = time_get_nanoseconds().count();
+}
+
+bool CLineInput::Undo()
+{
+	if(!m_UndoEnabled || m_vUndo.empty())
+		return false;
+	const SEditSnapshot Current = CaptureEditSnapshot();
+	const SEditSnapshot Restored = m_vUndo.back();
+	m_vUndo.pop_back();
+	m_UndoBytes -= Restored.m_Text.size();
+	m_vRedo.push_back(Current);
+	TrimUndoHistory();
+	RestoreEditSnapshot(Restored);
+	m_LastUndoCoalesced = false;
+	CancelClearAction();
+	return true;
+}
+
+bool CLineInput::Redo()
+{
+	if(!m_UndoEnabled || m_vRedo.empty())
+		return false;
+	const SEditSnapshot Current = CaptureEditSnapshot();
+	const SEditSnapshot Restored = m_vRedo.back();
+	m_vRedo.pop_back();
+	m_vUndo.push_back(Current);
+	m_UndoBytes += Current.m_Text.size();
+	TrimUndoHistory();
+	RestoreEditSnapshot(Restored);
+	m_LastUndoCoalesced = false;
+	CancelClearAction();
+	return true;
+}
+
+void CLineInput::ArmClearConfirm(int64_t NowNs, int64_t WindowNs)
+{
+	m_ClearAction = EClearAction::CONFIRM;
+	m_ClearActionDeadlineNs = NowNs + WindowNs;
+}
+
+void CLineInput::BeginClearUndo(int64_t NowNs, int64_t WindowNs)
+{
+	m_ClearAction = EClearAction::UNDO;
+	m_ClearActionDeadlineNs = NowNs + WindowNs;
+}
+
+void CLineInput::CancelClearAction()
+{
+	m_ClearAction = EClearAction::NONE;
+	m_ClearActionDeadlineNs = 0;
+}
+
+CLineInput::EClearAction CLineInput::ResolveClearAction(int64_t NowNs)
+{
+	if(m_ClearAction != EClearAction::NONE && NowNs > m_ClearActionDeadlineNs)
+		CancelClearAction();
+	return m_ClearAction;
 }
 
 void CLineInput::SetRange(const char *pString, size_t Begin, size_t End)
@@ -283,6 +458,9 @@ bool CLineInput::ProcessInput(const IInput::CEvent &Event)
 	// update derived attributes to handle external changes to the buffer
 	UpdateStrData();
 
+	const SEditSnapshot UndoBefore = m_UndoEnabled ? CaptureEditSnapshot() : SEditSnapshot{};
+	const bool UndoCoalesce = (Event.m_Flags & IInput::FLAG_TEXT) != 0 ||
+				  Event.m_Key == KEY_BACKSPACE || Event.m_Key == KEY_DELETE;
 	const size_t OldCursorPos = m_CursorPos;
 	const bool Selecting = Input()->ShiftIsPressed();
 	const size_t SelectionLength = GetSelectionLength();
@@ -302,10 +480,18 @@ bool CLineInput::ProcessInput(const IInput::CEvent &Event)
 		// 输入法处于组合输入状态时，退格、删除、导航与回车由 IME 内部消费，避免误删现有文本或移位光标。
 		if(Input()->HasComposition() && QmImeKeyConsumedByComposition(Event.m_Key))
 		{
+			RecordUndoIfChanged(UndoBefore, UndoCoalesce);
 			return true;
 		}
 		const bool ModPressed = Input()->ModifierIsPressed();
 		const bool AltPressed = Input()->AltIsPressed();
+
+		if(ModPressed && !AltPressed && (Event.m_Key == KEY_Z || Event.m_Key == KEY_Y))
+		{
+			const bool RedoRequested = Event.m_Key == KEY_Y || Input()->ShiftIsPressed();
+			// 字段没有历史时不要把按键吞掉：交给菜单的页面级撤销。
+			return RedoRequested ? Redo() : Undo();
+		}
 
 #ifdef CONF_PLATFORM_MACOSX
 		const bool MoveWord = AltPressed && !ModPressed;
@@ -515,6 +701,7 @@ bool CLineInput::ProcessInput(const IInput::CEvent &Event)
 
 	m_WasCursorChanged |= OldCursorPos != m_CursorPos;
 	m_WasCursorChanged |= SelectionLength != GetSelectionLength();
+	RecordUndoIfChanged(UndoBefore, UndoCoalesce);
 	return KeyHandled;
 }
 
@@ -921,6 +1108,10 @@ void CLineInput::OnDeactivate()
 	if(!TextInputAutoManaged())
 		Input()->StopTextInput();
 	m_MouseSelection.m_Selecting = false;
+	if(m_ClearAction == EClearAction::CONFIRM)
+		CancelClearAction();
+	if(IsHidden())
+		ClearUndoHistory();
 }
 
 void CLineInputNumber::SetInteger(int Number, int Base, int HexPrefix)
